@@ -40,12 +40,15 @@ export {
   PART_TOOLBOX_GROUPS,
 } from './registry';
 export type {
+  CanvasActions,
   DrawContext,
   HdlContext,
   HdlLang,
   AnalysisContext,
   DriveContext,
   PartBoolean,
+  PartChrono,
+  PartChronoRow,
   PartNet,
   HdlPortContext,
   HdlPortSource,

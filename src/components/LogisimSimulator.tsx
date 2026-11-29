@@ -153,7 +153,7 @@ import {
   imageShownSize,
   subcircuitLayoutOf,
 } from '../utils/circuitEngine';
-import { PART_TOOLBOX_GROUPS, copyParts, getPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, toolboxGroupTitle, type ToolboxGroup } from '../parts';
+import { PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, getPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, toolboxGroupTitle, type ToolboxGroup } from '../parts';
 import { AppearanceShapesSvg } from './AppearanceShapes';
 import { resolveDynamicLive, resolveDynamicTemplate } from '../utils/dynamicElements';
 import AppearanceEditor from './AppearanceEditor';
@@ -419,7 +419,8 @@ const RADIX_LABEL: Record<Radix, string> = { '2': 'BIN', '8': 'OCT', '10u': 'DEC
  * into a group of registry parts listed after the built-in groups and before the TTL groups.
  */
 function withPartGroups<G extends { id: string; title: string; icon: string; types: ComponentType[] }>(groups: G[]) {
-  const merged = groups.map((g) => ({ ...g, types: [...g.types, ...partsInGroup(g.id as ToolboxGroup)] }));
+  // A registry part the group already names (a part moved out of the old code) keeps its place in the list
+  const merged = groups.map((g) => ({ ...g, types: [...g.types, ...partsInGroup(g.id as ToolboxGroup).filter((t) => !g.types.includes(t))] }));
   const extra = PART_TOOLBOX_GROUPS.filter((g) => partsInGroup(g).length > 0).map((g) => ({
     id: g,
     // a getter, so the title follows the UI language although the list is memoized
@@ -1885,6 +1886,19 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       setWires(sim.wires);
       return sim.components;
     });
+  };
+
+  // The pointer actions above, for the bodies of component-registry parts (DrawContext.actions)
+  const canvasActions: CanvasActions = {
+    toggle: handleToggleSwitch,
+    dipSwitch: handleToggleDipSwitch,
+    extraSwitch: handleExtraSwitch,
+    portPin: handlePortPin,
+    keypadDown: handleKeypadDown,
+    joystickDown: handleJoystickDown,
+    sliderDown: handleSliderDown,
+    button: handlePushbuttonState,
+    keyboardChar: handleToggleKeyboardChar,
   };
 
   // Web Audio Chiptune Buzzer Tone Generator (Supports 16 Musical Notes, Authentic ADSR Envelope & Sequenced Articulation)
@@ -4249,12 +4263,16 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       } else if (c.type === 'asciiKeyboard') {
         rows.push({ key: `${c.id}_st`, name: `${name} (ST Strobe)`, kind: 'input', width: 1, value: c.outputs[7]?.value ?? 0, color: '#22c55e' });
         rows.push({ key: `${c.id}_d0`, name: `${name} (D0 LSB)`, kind: 'input', width: 1, value: c.outputs[0]?.value ?? 0 });
+      } else {
+        // Parts of the component registry give their own rows
+        const own = getPart(c.type)?.chrono;
+        if (own) rows.push(...own.rows(c, name));
       }
       return rows;
     };
     // evolution counts Button, Clock, input Pin and Random as inputs
     const isInputPart = (c: CircuitComponentInstance, rows: Row[]) =>
-      rows[0].kind === 'clock' || rows[0].kind === 'input' || c.type === 'random';
+      rows[0].kind === 'clock' || rows[0].kind === 'input' || c.type === 'random' || !!getPart(c.type)?.chrono?.input;
 
     components.forEach((c) => {
       const rows = partRows(c, inputNames.get(c.id) || c.label || c.type);
@@ -7633,7 +7651,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         // Parts of the component registry (Aşama 6+); built-in parts never get here
         const part = getPart(comp.type);
         if (!part) return null;
-        if (part.draw) return part.draw(comp, { cadTheme, isSelected, strokeColor, strokeWidth, fillColor, gateTextClass });
+        if (part.draw) return part.draw(comp, { cadTheme, isSelected, strokeColor, strokeWidth, fillColor, gateTextClass, components, actions: canvasActions });
         // No draw() yet: a plain box with the part's name
         const { width, height } = partSize(part, comp);
         return (

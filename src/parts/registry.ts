@@ -7,12 +7,13 @@
 // Dependency rule: part modules must not import circuitEngine, LogisimSimulator or the other old modules.
 // Everything a hook needs from them is handed in through its context object. Only `import type` of the
 // shared types is allowed. This keeps the old code depending on the registry and never the other way.
-import type { ComponentType, ReactNode } from 'react';
+import type { ComponentType, MouseEvent, ReactNode } from 'react';
 import i18n, { registerNamespace } from '../i18n';
 import type { CircuitComponentInstance, CircuitWire, ComponentCategory, ComponentMetadata, PinDefinition } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import type { BoardIoKind } from '../fpga/board/model';
 import type { PartId } from './ids';
+import { CATALOG_ORDER } from './catalogOrder';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
 
@@ -59,6 +60,27 @@ export interface DriveContext {
   setBitsOut(index: number, bits: SignalValue[]): void;
   /** The simulation's tick count (see SimContext.tick) */
   tick: number;
+}
+
+/** One row of the chronogram (the wave panel): a 1-bit trace or a bus */
+export interface PartChronoRow {
+  /** Unique in the circuit: start it with the part's id */
+  key: string;
+  name: string;
+  kind: 'clock' | 'input' | 'output' | 'state' | 'gate';
+  width: number;
+  /** The value now: a level, or the bits LSB first for a bus */
+  value: SignalValue | SignalValue[];
+  /** Trace colour; default the panel's next colour */
+  color?: string;
+}
+
+/** The part in the chronogram */
+export interface PartChrono {
+  /** The part's rows, named after `name` (its label or variable name) */
+  rows(comp: CircuitComponentInstance, name: string): PartChronoRow[];
+  /** The part counts as an input of the circuit (listed with them) even when its first row is no input */
+  input?: boolean;
 }
 
 /** How the part's pins take part in the nets, beyond driving its outputs */
@@ -111,6 +133,34 @@ export interface DrawContext {
   fillColor: string;
   /** Tailwind fill class for text on the body */
   gateTextClass: string;
+  /** Every part of the circuit on the canvas (e.g. to find other parts sharing a setting) */
+  components: readonly CircuitComponentInstance[];
+  /** The canvas's pointer actions a body can bind to its elements */
+  actions: CanvasActions;
+}
+
+/**
+ * Pointer actions of the canvas for part bodies. A click on a part not yet selected only selects it; the next one
+ * acts. They update the circuit and run the simulation, as the built-in parts' bodies do.
+ */
+export interface CanvasActions {
+  /** Toggles a switch (0, 1, then Z on a three-state pin), ticks a clock or a programmable generator, restarts a power-on reset */
+  toggle(e: MouseEvent, compId: string): void;
+  /** Flips switch `index` of a DIP switch */
+  dipSwitch(e: MouseEvent, compId: string, index: number): void;
+  /** Moves the lever of a pass / two-way switch */
+  extraSwitch(e: MouseEvent, compId: string): void;
+  /** Flips pin `pin` of a Port I/O */
+  portPin(e: MouseEvent, compId: string, pin: number): void;
+  /** Presses a key of a matrix keypad (released when the pointer comes up) */
+  keypadDown(e: MouseEvent, compId: string, row: number, col: number): void;
+  /** Starts dragging a joystick's stick / a slider's knob */
+  joystickDown(e: MouseEvent, comp: CircuitComponentInstance): void;
+  sliderDown(e: MouseEvent, comp: CircuitComponentInstance): void;
+  /** A push button goes down / up */
+  button(e: MouseEvent, compId: string, down: boolean): void;
+  /** Types a character on an ASCII keyboard */
+  keyboardChar(e: MouseEvent, compId: string, char: string): void;
 }
 
 export type PartAttrValue = string | number;
@@ -387,6 +437,8 @@ export interface PartDefinition {
   drive?(comp: CircuitComponentInstance, ctx: DriveContext): void;
   /** How the part's pins take part in the nets; without it its outputs always drive and its pins set their width */
   net?: PartNet;
+  /** The part's rows in the chronogram; without it the part has none */
+  chrono?: PartChrono;
   /** The part in the Boolean expressions; without it the part is a logic part with its name as formula */
   boolean?: PartBoolean;
   /** Role and ports of the part in the HDL export; without it the part is a block written by hdl() */
@@ -578,10 +630,14 @@ function partMetadata(def: PartDefinition): ComponentMetadata {
 export function mergePartCatalog<T extends Record<string, ComponentMetadata>>(
   builtIn: T,
 ): T & Record<PartId, ComponentMetadata> {
-  const merged: Record<string, ComponentMetadata> = { ...builtIn };
+  const all: Record<string, ComponentMetadata> = { ...builtIn };
   for (const def of parts.values()) {
     if (def.id in builtIn) throw new Error(`Part id "${def.id}" clashes with a built-in part type`);
-    merged[def.id] = partMetadata(def);
+    all[def.id] = partMetadata(def);
   }
+  // In the fixed catalog order, so a part keeps its place when it moves into the registry; new parts after it
+  const merged: Record<string, ComponentMetadata> = {};
+  for (const id of CATALOG_ORDER) if (id in all) merged[id] = all[id];
+  for (const id of Object.keys(all)) if (!(id in merged)) merged[id] = all[id];
   return merged as T & Record<PartId, ComponentMetadata>;
 }
