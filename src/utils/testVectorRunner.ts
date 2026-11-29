@@ -161,6 +161,18 @@ function unsupportedInput(type: string, dir: string): string | undefined {
   return undefined;
 }
 
+// Input ports of registry parts (Aşama 6+) that a test cannot drive: the part tells why
+function partUnsupportedInput(components: CircuitComponentInstance[], compId: string): string | undefined {
+  const c = components.find((x) => x.id === compId);
+  return c && getPart(c.type)?.test?.unsupportedInput?.(c);
+}
+
+// A registry part that keeps state between test steps
+function partHasState(c: CircuitComponentInstance): boolean {
+  const has = getPart(c.type)?.test?.hasState;
+  return typeof has === 'function' ? has(c) : !!has;
+}
+
 /** Every signal of the circuit a test can use, named as the HDL top-level ports */
 export function getTestSignals(components: CircuitComponentInstance[], wires: CircuitWire[]): TvSignal[] {
   return getTopLevelPorts('digital_circuit', components, wires)
@@ -172,7 +184,7 @@ export function getTestSignals(components: CircuitComponentInstance[], wires: Ci
       compId: p.source!.compId,
       type: p.source!.type,
       pins: p.source!.pins!,
-      unsupported: p.dir === 'out' ? undefined : unsupportedInput(p.source!.type, p.dir),
+      unsupported: p.dir === 'out' ? undefined : unsupportedInput(p.source!.type, p.dir) ?? partUnsupportedInput(components, p.source!.compId),
     }));
 }
 
@@ -360,7 +372,13 @@ const cloneComp = (c: CircuitComponentInstance): CircuitComponentInstance => ({
 export function circuitHasState(components: CircuitComponentInstance[]): boolean {
   return components.some(
     (c) =>
-      MEM_TYPES.has(c.type) || RAM_TYPES.has(c.type) || TTL_SEQ_TYPES.has(c.type) || c.type === 'srLatch' || c.type === 'subcircuit' || c.type === 'clock'
+      MEM_TYPES.has(c.type) ||
+      RAM_TYPES.has(c.type) ||
+      TTL_SEQ_TYPES.has(c.type) ||
+      c.type === 'srLatch' ||
+      c.type === 'subcircuit' ||
+      c.type === 'clock' ||
+      partHasState(c)
   );
 }
 
@@ -440,7 +458,9 @@ function driveInput(comps: CircuitComponentInstance[], sig: TvSignal, cell: TvCe
     } else st.portValue = b;
     return null;
   }
-  return null;
+  // Parts of the component registry drive their own port
+  const own = getPart(c.type)?.test?.drive;
+  return own ? own(c, bits, sig.name) : null;
 }
 
 // Current bits (LSB first) of a signal in a simulated circuit

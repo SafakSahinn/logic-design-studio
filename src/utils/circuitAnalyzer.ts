@@ -22,6 +22,7 @@ import {
   getPlaRomConfig,
 } from './circuitEngine';
 import { TTL_SEQ_TYPES, ttlChipOf } from './ttlChips';
+import { getPart } from '../parts';
 import type { TtlChipId } from '../types/circuit';
 
 /**
@@ -155,7 +156,8 @@ function ramSyncRead(c: CircuitComponentInstance): boolean {
   const cfg = getRamConfig(c);
   return (cfg.trigger === 'rising' || cfg.trigger === 'falling') && !c.state.ramAsyncRead;
 }
-const breaksPath = (c: CircuitComponentInstance) => PATH_BREAK_TYPES.includes(c.type) || ramSyncRead(c);
+const breaksPath = (c: CircuitComponentInstance) =>
+  PATH_BREAK_TYPES.includes(c.type) || ramSyncRead(c) || !!getPart(c.type)?.analysis?.breaksPath?.(c);
 // Parts that are only wiring / display and add no logic level
 const NO_DELAY_TYPES = [...INPUT_TYPES, ...OUTPUT_TYPES, 'doNotConnect', 'tunnel', 'textLabel', 'image', 'splitter4', 'busSplitter', 'splitter', 'bitExtender'];
 
@@ -232,7 +234,8 @@ function calculateCriticalPath(components: CircuitComponentInstance[], wires: Ci
     if (w.fromCompId && w.toCompId && w.fromCompId !== w.toCompId) preds.get(w.toCompId)?.add(w.fromCompId);
   }
 
-  const weight = (c: CircuitComponentInstance) => (NO_DELAY_TYPES.includes(c.type) || breaksPath(c) ? 0 : 1);
+  const weight = (c: CircuitComponentInstance) =>
+    NO_DELAY_TYPES.includes(c.type) || !!getPart(c.type)?.analysis?.noDelay || breaksPath(c) ? 0 : 1;
   // Arrival = logic levels up to and including this part's output
   const arrival = new Map<string, number>();
   const onStack = new Set<string>();
@@ -508,6 +511,8 @@ function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Se
     default: {
       const chip = ttlChipOf(c.type);
       if (chip) return TTL_TRANSISTORS[chip.id] ?? 0;
+      const own = getPart(c.type)?.analysis?.transistors;
+      if (own) return own(c, { wired });
       return CMOS_TRANSISTOR_TABLE[c.type] || 0;
     }
   }
@@ -551,8 +556,14 @@ export function analyzeCircuit(
       gateCount++;
     } else if (SEQUENTIAL_TYPES.includes(c.type)) {
       sequentialCount++;
-    } else if (!['tunnel', 'textLabel', 'image', 'doNotConnect'].includes(c.type)) {
-      combinationalCount++;
+    } else {
+      // Parts of the component registry say which count they add to (other logic by default)
+      const role = getPart(c.type)?.analysis?.role ?? (['tunnel', 'textLabel', 'image', 'doNotConnect'].includes(c.type) ? 'none' : 'combinational');
+      if (role === 'input') inputCount++;
+      else if (role === 'output') outputCount++;
+      else if (role === 'gate') gateCount++;
+      else if (role === 'sequential') sequentialCount++;
+      else if (role === 'combinational') combinationalCount++;
     }
   });
 
@@ -588,7 +599,7 @@ export function analyzeCircuit(
                     ? `PLA (${getPlaConfig(c).inWidth} → ${getPlaConfig(c).outWidth} bit, ${getPlaConfig(c).rows.length} satır)`
                     : ttlChipOf(c.type)
                       ? `TTL ${ttlChipOf(c.type)!.id} (${ttlChipOf(c.type)!.title})`
-                      : c.type.toUpperCase();
+                      : getPart(c.type)?.analysis?.groupName?.(c, { wired }) ?? c.type.toUpperCase();
     const g = groups.get(name) || { gateType: name, count: 0, transistorsPerUnit: t, totalTransistors: 0 };
     g.count++;
     g.totalTransistors += t;

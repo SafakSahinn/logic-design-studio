@@ -10,6 +10,7 @@ import type { PortDecl } from '../../utils/hdlGenerator';
 import type { BoardMapping, MappablePart, PinDir, PinTarget } from './model';
 import { boardIoKey, canMapWhole, dirCompatible, ioLogicalPinCount, ioLogicalPinDir, isInternalResource, isRgbArray, mapRgbOnArray, mapRun, mapWhole } from './model';
 import { occupiedFpgaPins } from './resolve';
+import { getPart } from '../../parts';
 
 /** A remark about a part (or a clock port) the suggestion could not settle by itself; text from fpga:note.<code> */
 export interface MapNote {
@@ -40,7 +41,7 @@ const NO_RESOURCE_TYPES = new Set([
   'dotMatrix',
 ]);
 
-function kindsFor(type: string, dir: PinDir): BoardIoKind[] {
+function kindsFor(type: string, dir: PinDir): readonly BoardIoKind[] {
   switch (type) {
     case 'pushbutton':
     case 'powerOnReset':
@@ -58,7 +59,8 @@ function kindsFor(type: string, dir: PinDir): BoardIoKind[] {
     case 'hexDigit':
       return LED_KINDS;
     default:
-      return dir === 'in' ? INPUT_KINDS : dir === 'out' ? LED_KINDS : INOUT_KINDS;
+      // a part of the component registry names its own kinds
+      return getPart(type)?.fpga?.kinds ?? (dir === 'in' ? INPUT_KINDS : dir === 'out' ? LED_KINDS : INOUT_KINDS);
   }
 }
 
@@ -93,12 +95,12 @@ function take(a: Allocator, targets: (PinTarget | null)[]) {
 const fitsFree = (a: Allocator, io: BoardIo, targets: (PinTarget | null)[] | null): targets is (PinTarget | null)[] =>
   !!targets && targets.every((t) => t?.kind === 'pin' && isFree(a, io, t.pin));
 
-function resourcesOf(board: BoardDefinition, kinds: BoardIoKind[]): BoardIo[] {
+function resourcesOf(board: BoardDefinition, kinds: readonly BoardIoKind[]): BoardIo[] {
   return kinds.flatMap((k) => board.components.filter((io) => io.kind === k && ioLogicalPinCount(io) > 0));
 }
 
 /** A whole free resource, then a free run, of the given kinds */
-function placeBlock(a: Allocator, part: MappablePart, kinds: BoardIoKind[]): (PinTarget | null)[] | null {
+function placeBlock(a: Allocator, part: MappablePart, kinds: readonly BoardIoKind[]): (PinTarget | null)[] | null {
   const resources = resourcesOf(a.board, kinds);
   for (const io of resources) {
     if (!canMapWhole(part, io)) continue;

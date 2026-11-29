@@ -11,6 +11,7 @@ import type { ComponentType, ReactNode } from 'react';
 import i18n, { registerNamespace } from '../i18n';
 import type { CircuitComponentInstance, CircuitWire, ComponentCategory, ComponentMetadata, PinDefinition } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
+import type { BoardIoKind } from '../fpga/board/model';
 import type { PartId } from './ids';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
@@ -173,6 +174,57 @@ export interface HdlContext {
   topPort(hint: string, dir: 'in' | 'out' | 'inout', width: number): string | null;
 }
 
+/** How the circuit report counts a part: board inputs / outputs, gates, state-holding parts, other logic, or not at all */
+export type PartAnalysisRole = 'input' | 'output' | 'gate' | 'sequential' | 'combinational' | 'none';
+
+/** What a part's analysis hooks get from the circuit report */
+export interface AnalysisContext {
+  /** Ids of the pins wired to something in the circuit */
+  wired: ReadonlySet<string>;
+}
+
+/** The part in the circuit report (component counts, CMOS transistor estimate, critical path) */
+export interface PartAnalysis {
+  /** Which count the part adds to; default 'combinational' */
+  role?: PartAnalysisRole;
+  /** Wiring / display / outside-world part: adds no logic level to the critical path */
+  noDelay?: boolean;
+  /** Timing paths end at the part's inputs and restart at its outputs (a register) */
+  breaksPath?(comp: CircuitComponentInstance): boolean;
+  /** Estimated CMOS transistor count of the part; default 0 (not listed in the breakdown) */
+  transistors?(comp: CircuitComponentInstance, ctx: AnalysisContext): number;
+  /** Row name in the transistor breakdown: parts with the same name are counted together; default the type id in capitals */
+  groupName?(comp: CircuitComponentInstance, ctx: AnalysisContext): string;
+}
+
+/** A bit driven by a test vector: 0 / 1, floating (Z) or unknown (X) */
+export type PartTestBit = 0 | 1 | 'Z' | 'X';
+
+/** The part in test vectors (and the HDL testbench built from them) */
+export interface PartTest {
+  /**
+   * The part keeps state between test steps (memory, latches), so a test runs its rows in order from a reset;
+   * default false
+   */
+  hasState?: boolean | ((comp: CircuitComponentInstance) => boolean);
+  /**
+   * The part's input port cannot be driven by a test: the reason, already translated (shown in the test report).
+   * Default: it can be driven.
+   */
+  unsupportedInput?(comp: CircuitComponentInstance): string | undefined;
+  /**
+   * Drives the part's input port with a test row's bits (LSB first): `comp` is the test's own copy, set its state.
+   * Returns an error text when it cannot take these bits, null when done. Default: the port is not driven.
+   */
+  drive?(comp: CircuitComponentInstance, bits: PartTestBit[], signal: string): string | null;
+}
+
+/** The part in the FPGA mapping suggestion */
+export interface PartFpga {
+  /** Board resource kinds the part's pins go on, best first; default by pin direction (inputs on switches, outputs on LEDs) */
+  kinds?: readonly BoardIoKind[];
+}
+
 export interface PartDefinition {
   id: PartId;
   /** Palette tab; not 'custom', whose tab lists the user's ICs instead of the catalog */
@@ -212,6 +264,12 @@ export interface PartDefinition {
    * driven. Without it the part is reported as not convertible and its outputs are tied to 0.
    */
   hdl?(comp: CircuitComponentInstance, ctx: HdlContext): void;
+  /** The part in the circuit report; without it the part counts as other logic with no transistors */
+  analysis?: PartAnalysis;
+  /** The part in test vectors; without it the part keeps no state and its ports are not driven */
+  test?: PartTest;
+  /** The part in the FPGA mapping suggestion */
+  fpga?: PartFpga;
   /**
    * Puts the part's run state back to power-on when the circuit is reset (test vectors). `comp` is already a
    * copy of the part with its own state object: assign to comp.state fields.
