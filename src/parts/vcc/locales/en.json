@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Constant 1 (VCC)",
+    "toolbox": "Constant 1 (High)",
+    "badge": "VCC",
+    "description": "A steady logic 1 level"
+  }
+}

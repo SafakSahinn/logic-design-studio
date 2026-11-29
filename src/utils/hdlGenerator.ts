@@ -205,7 +205,7 @@ function wrap(e: string): string {
 // ---------------------------------------------------------------------------
 // Joystick and real-time clock values come from outside (an FPGA pin / a board resource); a matrix keypad
 // and a port I/O are blocks (their pins go both ways), see their cases below
-const INPUT_TYPES = ['switch', 'pushbutton', 'clock', 'programmableGenerator', 'vcc', 'gnd', 'constant', 'dipSwitch', 'asciiKeyboard', 'joystick', 'realTimeClock', 'powerOnReset', 'slider'];
+const INPUT_TYPES = ['switch', 'pushbutton', 'clock', 'programmableGenerator', 'constant', 'dipSwitch', 'asciiKeyboard', 'joystick', 'realTimeClock', 'powerOnReset', 'slider'];
 const OUTPUT_TYPES = ['led', 'probe', 'buzzer', 'sevenSegment', 'hexDigit', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'evoBuzzer', 'twoPinLed'];
 const PASSIVE_TYPES = ['tunnel', 'textLabel', 'image', 'pullResistor', 'doNotConnect'];
 const TRI_TYPES = ['triState', 'controlledInverter', 'transistor', 'transmissionGate', 'passSwitch', 'twoWaySwitch'];
@@ -502,14 +502,6 @@ function buildModule(
     if (!isHdlInput(c)) continue;
     if (!INPUT_TYPES.includes(c.type)) {
       getPart(c.type)?.hdlIo?.ports?.(c, portContext(c));
-      continue;
-    }
-    if (c.type === 'vcc') {
-      if (c.outputs[0]) pinExpr.set(c.outputs[0].id, L.one);
-      continue;
-    }
-    if (c.type === 'gnd') {
-      if (c.outputs[0]) pinExpr.set(c.outputs[0].id, L.zero);
       continue;
     }
     const outW = c.outputs[0]?.width ?? 1;

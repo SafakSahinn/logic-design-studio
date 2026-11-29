@@ -17,6 +17,9 @@ import './socJtagUart';
 import './socVga';
 import './socDma';
 import './reptarLocalBus';
+// Aşama 0-5 parts moved into the registry (7e)
+import './vcc';
+import './gnd';
 
 export {
   allParts,

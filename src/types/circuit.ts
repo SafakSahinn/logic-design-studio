@@ -24,8 +24,6 @@ export type ComponentType =
   | 'switch'
   | 'pushbutton'
   | 'clock'
-  | 'vcc'
-  | 'gnd'
   | 'constant'
   | 'tunnel'
   | 'pullResistor'

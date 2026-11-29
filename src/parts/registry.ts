@@ -583,12 +583,12 @@ export function toolboxGroupTitle(group: (typeof PART_TOOLBOX_GROUPS)[number]): 
 }
 
 /**
- * Toolbox entry of a registered part: its name and the short badge from "meta.badge" (when the part has one),
+ * Toolbox entry of a registered part: its short name ("meta.toolbox", else its name) and the badge from "meta.badge" (when the part has them),
  * or undefined for a type that is not a registered part.
  */
 export function partToolboxName(type: string): { label: string; badge?: string } | undefined {
   const def = parts.get(type);
-  return def && { label: partName(def.id), badge: partTextOptional(def.id, 'meta.badge') };
+  return def && { label: partTextOptional(def.id, 'meta.toolbox') ?? partName(def.id), badge: partTextOptional(def.id, 'meta.badge') };
 }
 
 /** Display name of a part in the current UI language */

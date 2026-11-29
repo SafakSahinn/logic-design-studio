@@ -2616,26 +2616,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     outputs: [{ id: 'out', name: 'CLK', type: 'output', relX: 60, relY: 30 }],
     description: 'Periyodik 0-1 kare dalga darbe üreteci',
   },
-  vcc: {
-    type: 'vcc',
-    name: 'Sabit 1 (VCC)',
-    category: 'inputs',
-    width: 50,
-    height: 38,
-    inputs: [],
-    outputs: [{ id: 'out', name: '1', type: 'output', relX: 50, relY: 20 }],
-    description: 'Sürekli Lojik 1 seviyesi',
-  },
-  gnd: {
-    type: 'gnd',
-    name: 'Sabit 0 (GND)',
-    category: 'inputs',
-    width: 50,
-    height: 38,
-    inputs: [],
-    outputs: [{ id: 'out', name: '0', type: 'output', relX: 50, relY: 20 }],
-    description: 'Sürekli Lojik 0 seviyesi',
-  },
   constant: {
     type: 'constant',
     name: 'Sabit (Constant)',
@@ -3415,7 +3395,7 @@ export function createComponentInstance(
     type: 'output',
     // Q' starts at 1 like the flip-flop state (q = 0, qBar = 1); a 0 there rose to 1 on the first step and
     // clocked whatever it drives
-    value: POWER_UP_X_TYPES.has(type) ? 'X' : type === 'vcc' || pin.id === 'outQBar' || pin.id === 'qn' ? 1 : 0,
+    value: POWER_UP_X_TYPES.has(type) ? 'X' : pin.id === 'outQBar' || pin.id === 'qn' ? 1 : 0,
     ...(pin.width && pin.width > 1 ? { width: pin.width } : {}),
     x: x + pin.relX,
     y: y + pin.relY,
@@ -3431,7 +3411,7 @@ export function createComponentInstance(
     inputs,
     outputs,
     state: {
-      on: type === 'vcc' ? true : false,
+      on: false,
       frequencyHz: 1,
       q: 0,
       qBar: 1,
@@ -6234,16 +6214,6 @@ export function simulateCircuitStep(
         comp.outputs[0].value = targetVal;
         hasChanged = true;
       }
-    } else if (comp.type === 'vcc') {
-      if (comp.outputs[0] && comp.outputs[0].value !== 1) {
-        comp.outputs[0].value = 1;
-        hasChanged = true;
-      }
-    } else if (comp.type === 'gnd') {
-      if (comp.outputs[0] && comp.outputs[0].value !== 0) {
-        comp.outputs[0].value = 0;
-        hasChanged = true;
-      }
     } else if (comp.type === 'dipSwitch') {
       const bits = comp.state.dipBits ?? 0;
       comp.outputs.forEach((p, i) => {
@@ -8551,8 +8521,6 @@ function booleanExprOf(
     if (isWidePin(comp.outputs[0])) return OPAQUE_EXPR;
     return ctx.inputNames.get(comp.id) || (comp.type === 'switch' ? 'SW' : 'BTN');
   }
-  if (comp.type === 'vcc') return '1';
-  if (comp.type === 'gnd') return '0';
   if (comp.type === 'constant') return isWidePin(comp.outputs[0]) ? OPAQUE_EXPR : String((comp.state.constValue ?? 1) % 2);
   if (comp.type === 'clock') return 'CLK';
   if (comp.type === 'powerOnReset') return 'POR';
@@ -8749,8 +8717,6 @@ function getObservableOutputs(components: CircuitComponentInstance[]) {
       c.type !== 'pushbutton' &&
       c.type !== 'clock' &&
       c.type !== 'powerOnReset' &&
-      c.type !== 'vcc' &&
-      c.type !== 'gnd' &&
       c.type !== 'constant' &&
       c.type !== 'dipSwitch' &&
       c.type !== 'asciiKeyboard' &&

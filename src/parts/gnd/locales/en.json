@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Constant 0 (GND)",
+    "toolbox": "Constant 0 (Low)",
+    "badge": "GND",
+    "description": "A steady logic 0 level"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Sabit 1 (VCC)",
+    "toolbox": "Sabit 1 (High)",
+    "badge": "VCC",
+    "description": "Sürekli Lojik 1 seviyesi"
+  }
+}

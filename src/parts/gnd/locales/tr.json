@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Sabit 0 (GND)",
+    "toolbox": "Sabit 0 (Low)",
+    "badge": "GND",
+    "description": "Sürekli Lojik 0 seviyesi"
+  }
+}
