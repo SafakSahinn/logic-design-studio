@@ -1399,8 +1399,8 @@ export function ttyScreen(comp: CircuitComponentInstance): { rows: string[]; cur
 
 /**
  * Bytes from the Telnet client (TelnetServer.dataReceived, after telnet escapes are removed): kept while the
- * server's buffer has room. The server is shared by the parts on one port, so the caller gives the bytes to each
- * of them; their copies stay identical.
+ * server's buffer has room. The server is shared by the parts on one port, so the caller gives the bytes to one of
+ * them (the next simulation step copies its buffer to the others); giving them to each would add them once per part.
  */
 export function telnetReceive(comp: CircuitComponentInstance, bytes: number[]): CircuitComponentInstance {
   const cap = comp.state.telnetSrvBuf ?? getIo5cConfig(comp).telnetBufLen;

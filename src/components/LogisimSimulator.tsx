@@ -2550,8 +2550,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   };
 
   // ---- Telnet parts (Aşama 5c-2b, 7d-1). Desktop: each part asks the main process for the TCP server on its port
-  // (shared per port, see electron/telnetServer.cjs); client bytes go into every part on that port, whose copies
-  // of the shared buffer stay identical (the engine shares them like evolution's ServerHolder), and the bytes the
+  // (shared per port, see electron/telnetServer.cjs); client bytes go into the port's shared buffer once (the
+  // engine keeps every part's copy identical, like evolution's ServerHolder), and the bytes the
   // circuit sends go to the newest client once per port (telnetOutgoing). Web: no sockets, a part's terminal
   // window is a client of its port. Only the parts of the open sheet's top level are served (not inside an IC).
   const ldsNet = useMemo(() => getLdsNet(), []);
@@ -2560,12 +2560,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // per part: the port|mode its server was opened with; telnetOutgoing's marks of the bytes passed on already
   const telnetOpenRef = useRef(new Map<string, string>());
   const telnetSentRef = useRef(new Map<string, number>());
-  // bytes from a client (network or terminal window) go into every part on the port
+  // bytes from a client (network or terminal window) go into the port's shared buffer once: they are given to one
+  // part on the port (one that already uses the shared server, else the first) and the simulation the poke runs
+  // copies its buffer to the other parts (giving them to every part added them once per part)
   const telnetReceivePort = useCallback((port: number, bytes: number[]) => {
     const { components: comps, poke } = telnetRef.current;
-    for (const c of comps) {
-      if (c.type === 'telnet' && getIo5cConfig(c).telnetPort === port) poke(c.id, (x) => telnetReceive(x, bytes));
-    }
+    const onPort = comps.filter((c) => c.type === 'telnet' && getIo5cConfig(c).telnetPort === port);
+    const target = onPort.find((c) => c.state.telnetJoin === `${c.id}|${port}`) ?? onPort[0];
+    if (target) poke(target.id, (x) => telnetReceive(x, bytes));
   }, []);
 
   useEffect(() => {

@@ -16,8 +16,8 @@ import { t } from './text';
 
 function renderVhdl(name: string): string {
   return [
-    `-- Reptar Local Bus (Logisim-evolution ReptarLB): the FPGA side of the REPTAR board's local bus.`,
-    `-- Needs the Xilinx UNISIM library (IOBUF), as in evolution: Spartan-6 / ISE.`,
+    `-- Reptar Local Bus: the FPGA side of the REPTAR board's local bus.`,
+    `-- Needs the Xilinx UNISIM library (IOBUF): Spartan-6 / ISE.`,
     'library IEEE;',
     'use IEEE.STD_LOGIC_1164.ALL;',
     'library UNISIM;',
@@ -71,8 +71,8 @@ function renderVhdl(name: string): string {
 
 function renderVerilog(name: string): string {
   return [
-    `// Reptar Local Bus (Logisim-evolution ReptarLB): the FPGA side of the REPTAR board's local bus.`,
-    `// Uses the Xilinx IOBUF primitive (UNISIM), as evolution's VHDL does: Spartan-6 / ISE.`,
+    `// Reptar Local Bus: the FPGA side of the REPTAR board's local bus.`,
+    `// Uses the Xilinx IOBUF primitive (UNISIM): Spartan-6 / ISE.`,
     `module ${name} (`,
     `  inout  wire [${DATA_WIDTH - 1}:0] Addr_Data_LB_io,`,
     '  output wire        SP6_LB_nCS3_o,',
