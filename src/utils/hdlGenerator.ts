@@ -359,7 +359,7 @@ function buildModule(
       const ws = new Set<number>();
       for (const id of keyPins(key)) {
         const owner = pinOwner.get(id);
-        if (owner && WIDTH_FOLLOWERS.includes(owner.type)) continue;
+        if (owner && (WIDTH_FOLLOWERS.includes(owner.type) || getPart(owner.type)?.net?.widthFollower)) continue;
         const w = pinById.get(id)?.width ?? 1;
         if (w > 0) ws.add(w);
       }

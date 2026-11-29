@@ -46,6 +46,57 @@ export interface SimContext {
    * one tick), new for the next run. A part can tell "inputs still settling after a tick" from a later change.
    */
   run: number;
+  /** The `width` bits input pin `index` reads, LSB first: undriven, floating or missing bits read X */
+  readBits(index: number, width: number): SignalValue[];
+}
+
+/**
+ * What a source part's drive() gets: it runs in the first phase of every simulation step, before the nets carry
+ * values, as switches and constants do (a value set in simulate() reaches the readers one step later)
+ */
+export interface DriveContext {
+  setOut(index: number, value: SignalValue): void;
+  setBitsOut(index: number, bits: SignalValue[]): void;
+  /** The simulation's tick count (see SimContext.tick) */
+  tick: number;
+}
+
+/** How the part's pins take part in the nets, beyond driving its outputs */
+export interface PartNet {
+  /** The part's outputs never drive their net (a tunnel or a splitter only joins nets) */
+  passive?: boolean;
+  /** The part does not drive its outputs now (a tri-state buffer while disabled) */
+  released?(comp: CircuitComponentInstance): boolean;
+  /** The part's pins take the width of their net instead of setting it (a probe, a tunnel) */
+  widthFollower?: boolean;
+  /** The level the part pulls its net to while nothing drives it: 0, 1, or E for an unknown pull */
+  pull?(comp: CircuitComponentInstance): 0 | 1 | 'E' | undefined;
+  /** The part's output pins also take their net's value (a tunnel shows the net it sits on) */
+  readsNet?: boolean;
+}
+
+/** The part in the Boolean expressions and the truth table */
+export interface PartBoolean {
+  /**
+   * source: an input variable or constant (formula from source()); sink: a display that shows its input's formula
+   * as an observable output; bus: its bits only make sense as a bus (no formula); logic: a formula from expr().
+   * Default 'logic'.
+   */
+  kind?: 'source' | 'sink' | 'bus' | 'logic';
+  /** Source parts: the formula of the output; `name` is the circuit's variable name for the part, when it has one */
+  source?(comp: CircuitComponentInstance, name: string | undefined): string;
+  /** Sink parts: the output's name when the part has no label */
+  sinkName?: string;
+  /**
+   * Logic parts, open inputs: 'skip' leaves inputs without a driver out (a gate; none left = no formula), 'single'
+   * has no formula when its only input is open (NOT, buffer), 'fixed' reads them as 0. Default 'fixed'.
+   */
+  openInputs?: 'skip' | 'fixed' | 'single';
+  /**
+   * Logic parts: the formula of output `pinIndex` from the inputs' formulas (`inputs` after the open-input rule,
+   * `traced` one per pin, null = no driver). null = the output has no formula. Without it the part's name is used.
+   */
+  expr?(comp: CircuitComponentInstance, pinIndex: number | undefined, inputs: string[], traced: (string | null)[]): string | null;
 }
 
 /** What a part's draw() gets from the canvas renderer (the same colours the built-in parts use) */
@@ -332,6 +383,12 @@ export interface PartDefinition {
    * driven. Without it the part is reported as not convertible and its outputs are tied to 0.
    */
   hdl?(comp: CircuitComponentInstance, ctx: HdlContext): void;
+  /** Drives a source part's outputs in the first phase of every simulation step (see DriveContext) */
+  drive?(comp: CircuitComponentInstance, ctx: DriveContext): void;
+  /** How the part's pins take part in the nets; without it its outputs always drive and its pins set their width */
+  net?: PartNet;
+  /** The part in the Boolean expressions; without it the part is a logic part with its name as formula */
+  boolean?: PartBoolean;
   /** Role and ports of the part in the HDL export; without it the part is a block written by hdl() */
   hdlIo?: PartHdl;
   /** The part in the circuit report; without it the part counts as other logic with no transistors */

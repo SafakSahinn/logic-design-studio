@@ -16,7 +16,7 @@ import { subcircuitLayout, type SubcircuitLayout } from './subcircuitAppearance'
 import { repairWires, setComponentBodySizeResolver } from './wiringEngine';
 import { TTL_CHIPS, evalTtl, isTtlType, ttlChipOf, ttlInKey, ttlPinOfKey, ttlPinPoint, ttlPorts, ttlRcOf, ttlNow, ttlSeqCopy, ttlSeqInit, ttlSize, type TtlChip } from './ttlChips';
 import type { TtlType } from '../types/circuit';
-import { createPart, getPart, mergePartCatalog, partSize, syncPartsForRun, type PartId } from '../parts';
+import { createPart, getPart, mergePartCatalog, partSize, syncPartsForRun, type DriveContext, type PartId } from '../parts';
 
 // ---- Arithmetic geometry (Logisim std/arith). Function declarations: the catalog below uses them -------------
 
@@ -6164,6 +6164,33 @@ export function simulateCircuitStep(
     }
   };
 
+  // Output setters of a registry source part in step 1 (the same rules as step 3's setOut / setBitsOut)
+  const sourceDriver = (comp: CircuitComponentInstance): DriveContext => {
+    const setOut = (idx: number, val: SignalValue) => {
+      if (comp.outputs[idx] && comp.outputs[idx].value !== val) {
+        comp.outputs[idx].value = val;
+        hasChanged = true;
+      }
+    };
+    return {
+      setOut,
+      setBitsOut: (idx, bits) => {
+        const out = comp.outputs[idx];
+        if (!out) return;
+        if (bits.length === 1) {
+          setOut(idx, bits[0]);
+          return;
+        }
+        if (!sameBits(out.bits, bits)) {
+          out.bits = bits;
+          out.value = summarizeBits(bits);
+          hasChanged = true;
+        }
+      },
+      tick: tickFrozen?.tick ?? clockTickOf(components),
+    };
+  };
+
   // Step 1: Update source components outputs (switch, vcc, gnd, clock)
   newComps.forEach((comp) => {
     const portBits = comp.state.portBits;
@@ -6240,6 +6267,10 @@ export function simulateCircuitStep(
         comp.outputs[7].value = strobeVal;
         hasChanged = true;
       }
+    } else {
+      // A source part of the component registry drives its outputs here too, before the nets carry values
+      const drive = getPart(comp.type)?.drive;
+      if (drive) drive(comp, sourceDriver(comp));
     }
   });
 
@@ -6335,6 +6366,9 @@ export function simulateCircuitStep(
     if (!pin || pin.type !== 'output') return false;
     const ownerComp = pinOwner.get(pinId);
     if ((ownerComp?.type === 'triState' || ownerComp?.type === 'controlledInverter') && ownerComp.state.hiZ) return false;
+    // A registry part says whether its outputs drive (always, never, or not right now)
+    const net = ownerComp && getPart(ownerComp.type)?.net;
+    if (net && (net.passive || net.released?.(ownerComp!))) return false;
     // Tunnels and splitters are passive: a splitter only joins bit threads (bitLinks below)
     return ownerComp?.type !== 'tunnel' && ownerComp?.type !== 'splitter';
   };
@@ -6345,6 +6379,8 @@ export function simulateCircuitStep(
     pinsInNet.forEach((pinId) => {
       const owner = pinOwner.get(pinId);
       if (owner?.type === 'pullResistor') pulls.add(owner.state.pullValue === 1 ? 1 : owner.state.pullValue === 'X' ? 'E' : 0);
+      const ownPull = owner && getPart(owner.type)?.net?.pull?.(owner);
+      if (ownPull !== undefined && ownPull !== null) pulls.add(ownPull);
       // TTL pins with a built-in pull-up (evolution setPullPorts, 7447 BI/RBO)
       const chip = owner ? ttlChipOf(owner.type) : undefined;
       if (chip?.pullUp && owner) {
@@ -6368,7 +6404,7 @@ export function simulateCircuitStep(
     const widths = new Set<number>();
     pinsInNet.forEach((pinId) => {
       const owner = pinOwner.get(pinId);
-      if (owner && WIDTH_FOLLOWERS.has(owner.type)) return;
+      if (owner && (WIDTH_FOLLOWERS.has(owner.type) || getPart(owner.type)?.net?.widthFollower)) return;
       const w = pinMap.get(pinId)!.width ?? 1;
       // A splitter end with no bits mapped to it carries nothing (Logisim width-0 end)
       if (w > 0) widths.add(w);
@@ -6430,7 +6466,7 @@ export function simulateCircuitStep(
       const pin = pinMap.get(pinId);
       if (!pin) return;
       const ownerComp = pinOwner.get(pinId);
-      if (pin.type === 'input' || ownerComp?.type === 'tunnel') {
+      if (pin.type === 'input' || ownerComp?.type === 'tunnel' || (!!ownerComp && !!getPart(ownerComp.type)?.net?.readsNet)) {
         if (pin.value !== value) {
           pin.value = value;
           hasChanged = true;
@@ -7208,7 +7244,15 @@ export function simulateCircuitStep(
       }
       default:
         // Parts of the component registry (Aşama 6+); built-in parts never get here
-        getPart(comp.type)?.simulate?.(comp, { raw, setOut, setBitsOut, isConnected: isPinConnected, tick: simTick.tick, run: simTick.run });
+        getPart(comp.type)?.simulate?.(comp, {
+          raw,
+          setOut,
+          setBitsOut,
+          isConnected: isPinConnected,
+          tick: simTick.tick,
+          run: simTick.run,
+          readBits: (i, w) => readBits(comp.inputs[i], w),
+        });
     }
   });
 
@@ -8512,8 +8556,11 @@ function booleanExprOf(
   if (comp.type === 'constant') return isWidePin(comp.outputs[0]) ? OPAQUE_EXPR : String((comp.state.constValue ?? 1) % 2);
   if (comp.type === 'clock') return 'CLK';
   if (comp.type === 'powerOnReset') return 'POR';
+  // Parts of the component registry say what kind of formula they have
+  const own = getPart(comp.type)?.boolean;
+  if (own?.kind === 'source') return own.source?.(comp, ctx.inputNames.get(comp.id)) ?? OPAQUE_EXPR;
 
-  if (comp.type === 'led' || comp.type === 'probe' || comp.type === 'buzzer') {
+  if (comp.type === 'led' || comp.type === 'probe' || comp.type === 'buzzer' || own?.kind === 'sink') {
     const inPin = comp.inputs[0];
     if (!inPin) return '?';
     if (isWidePin(inPin)) return OPAQUE_EXPR;
@@ -8528,6 +8575,7 @@ function booleanExprOf(
   if (visited.has(comp.id)) return '...';
   if (
     BUS_ONLY_TYPES.has(comp.type) ||
+    own?.kind === 'bus' ||
     (pinIndex !== undefined && isWidePin(comp.outputs[pinIndex])) ||
     comp.inputs.some(isWidePin)
   ) {
@@ -8556,13 +8604,13 @@ function booleanExprOf(
     return e !== null && negated.includes(i) ? (/^[A-Za-z0-9_]+$/.test(e) ? `${e}'` : `(${e})'`) : e;
   });
   let inputExprs: string[];
-  if (SKIP_OPEN_INPUT_GATES.has(comp.type)) {
+  if (SKIP_OPEN_INPUT_GATES.has(comp.type) || own?.openInputs === 'skip') {
     // Like the simulator (and Logisim), a gate leaves inputs without a driver out
     inputExprs = traced.filter((e): e is string => e !== null);
     if (inputExprs.length === 0) return NO_EXPR;
     // "Exactly one 1" over three or more inputs is no XOR chain (Logisim's analyzer refuses it too)
     if ((comp.type === 'xor' || comp.type === 'xnor') && comp.state.xorMode === 'one' && inputExprs.length > 2) return OPAQUE_EXPR;
-  } else if ((comp.type === 'not' || comp.type === 'buffer') && traced[0] === null) {
+  } else if ((comp.type === 'not' || comp.type === 'buffer' || own?.openInputs === 'single') && traced[0] === null) {
     return NO_EXPR;
   } else {
     // Other parts read a fixed level (or x) on an open input; a driver without a formula hides the cone
@@ -8656,8 +8704,13 @@ function booleanExprOf(
       result = pinIndex === 2 ? (en ? `(${enT} · ${any})` : any) : en ? `(${enT} · ${any}')` : `${any}'`;
       break;
     }
-    default:
-      return `${comp.label || comp.type}`;
+    default: {
+      // A registry logic part writes its own formula (null = none); other parts are named
+      if (!own?.expr) return `${comp.label || comp.type}`;
+      const e = own.expr(comp, pinIndex, inputExprs, traced);
+      if (e === null) return OPAQUE_EXPR;
+      result = e;
+    }
   }
   if (result.length > MAX_EXPR_LENGTH) result = `${comp.label || comp.type}`;
   // Text that cut a feedback loop depends on where the loop was entered, so it is not reused
@@ -8680,10 +8733,13 @@ export function generateBooleanExpression(
 function getObservableOutputs(components: CircuitComponentInstance[]) {
   const outputList: { id: string; name: string; compId: string; pinIndex?: number; width: number }[] = [];
   components.forEach((c) => {
-    if (c.type === 'led' || c.type === 'probe' || c.type === 'buzzer') {
+    // A registry part: a sink is shown like an LED, a source has no output to show
+    const own = getPart(c.type)?.boolean;
+    if (own?.kind === 'source') return;
+    if (c.type === 'led' || c.type === 'probe' || c.type === 'buzzer' || own?.kind === 'sink') {
       outputList.push({
         id: c.id,
-        name: c.label || (c.type === 'led' ? 'LED' : c.type === 'buzzer' ? 'Buzzer' : 'Prob'),
+        name: c.label || (c.type === 'led' ? 'LED' : c.type === 'buzzer' ? 'Buzzer' : own?.sinkName ?? 'Prob'),
         compId: c.id,
         width: c.inputs[0]?.width ?? 1,
       });
