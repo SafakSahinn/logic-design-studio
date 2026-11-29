@@ -51,7 +51,7 @@ import {
 import { getSubcircuitDefinition, subcircuitPortWidth } from './subcircuitManager';
 import { formatEng, formatMonoWidth, monoWidthNanos, ttlChipOf, ttlPinOfKey, ttlRcOf } from './ttlChips';
 import { hasTtlHdl, renderTtlModule, ttlHdlPorts } from './ttlHdl';
-import { getPart, partName, type PartId } from '../parts';
+import { getPart, partName, type HdlPortContext, type PartId } from '../parts';
 
 /*
  * Verilog / VHDL export.
@@ -209,6 +209,11 @@ const INPUT_TYPES = ['switch', 'pushbutton', 'clock', 'programmableGenerator', '
 const OUTPUT_TYPES = ['led', 'probe', 'buzzer', 'sevenSegment', 'hexDigit', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'evoBuzzer', 'twoPinLed'];
 const PASSIVE_TYPES = ['tunnel', 'textLabel', 'image', 'pullResistor', 'doNotConnect'];
 const TRI_TYPES = ['triState', 'controlledInverter', 'transistor', 'transmissionGate', 'passSwitch', 'twoWaySwitch'];
+// Parts of the component registry say their role themselves (a block by default)
+const partHdlRole = (c: CircuitComponentInstance) => getPart(c.type)?.hdlIo?.role;
+const isHdlInput = (c: CircuitComponentInstance) => INPUT_TYPES.includes(c.type) || partHdlRole(c) === 'input';
+const isHdlOutput = (c: CircuitComponentInstance) => OUTPUT_TYPES.includes(c.type) || partHdlRole(c) === 'output';
+const isHdlPassive = (c: CircuitComponentInstance) => PASSIVE_TYPES.includes(c.type) || partHdlRole(c) === 'passive';
 // Plexers whose outputs can float: a floating disabled output (with an enable input; the priority
 // encoder always has one) or three-state unselected outputs
 const plexerFloats = (c: CircuitComponentInstance) =>
@@ -223,7 +228,7 @@ const ttlFloats = (c: CircuitComponentInstance) => {
 // three-state input pins
 const canFloat = (c?: CircuitComponentInstance) =>
   !!c &&
-  (TRI_TYPES.includes(c.type) || c.type === 'ram' || c.type === 'rom' || c.type === 'dualRam' || (OUTPUT_MODE_TYPES.includes(c.type) && !!c.state.outputMode && c.state.outputMode !== '01') || plexerFloats(c) || ttlFloats(c) || (c.type === 'switch' && !!c.state.pinTristate) || c.type === 'portIo' || (c.type === 'matrixKeypad' && getIo5Config(c).keypadMode === 'raw'));
+  (TRI_TYPES.includes(c.type) || c.type === 'ram' || c.type === 'rom' || c.type === 'dualRam' || (OUTPUT_MODE_TYPES.includes(c.type) && !!c.state.outputMode && c.state.outputMode !== '01') || plexerFloats(c) || ttlFloats(c) || (c.type === 'switch' && !!c.state.pinTristate) || c.type === 'portIo' || (c.type === 'matrixKeypad' && getIo5Config(c).keypadMode === 'raw') || !!getPart(c.type)?.hdlIo?.canFloat?.(c));
 // TTL pin with a built-in pull-up (7447 BI'/RBO')
 const isTtlPullUp = (c: CircuitComponentInstance | undefined, pin: CircuitPin | undefined): boolean => {
   const chip = c ? ttlChipOf(c.type) : undefined;
@@ -337,7 +342,7 @@ function buildModule(
   // Real drivers of a net: output pins of non-passive, non-sink parts (a splitter only joins bits)
   const isDriverPin = (id: string): boolean => {
     const owner = pinOwner.get(id);
-    return !!pinIsOutput.get(id) && !!owner && !PASSIVE_TYPES.includes(owner.type) && !OUTPUT_TYPES.includes(owner.type) && owner.type !== 'splitter';
+    return !!pinIsOutput.get(id) && !!owner && !isHdlPassive(owner) && !isHdlOutput(owner) && owner.type !== 'splitter';
   };
   const netDrivers = (pinId: string): string[] => (netOfPin.get(pinId) || []).filter(isDriverPin);
 
@@ -454,8 +459,51 @@ function buildModule(
     });
   }
 
+  // What an input / output part of the component registry writes its ports through (the same steps as the
+  // built-in cases around it)
+  const portContext = (c: CircuitComponentInstance): HdlPortContext => ({
+    lang,
+    zero: L.zero,
+    one: L.one,
+    inIc: !!spec.subPorts,
+    name: (hint, fallback) => names.make(hint, fallback),
+    port: (name, dir, width, source) =>
+      addPort({
+        name,
+        dir,
+        width,
+        source: source && (source.group !== undefined ? { compId: c.id, type: c.type, group: source.group, pins: source.pins } : { compId: c.id, type: c.type, pins: source.pins }),
+      }),
+    drive: (pinId, expr) => {
+      pinExpr.set(pinId, expr);
+    },
+    driven: (pinId) => pinExpr.has(pinId),
+    constant: (pinId, value, width) => {
+      if (width > 1) setWideConstant(pinId, value, width);
+      else pinExpr.set(pinId, value % 2 === 1 ? L.one : L.zero);
+    },
+    read: (pinId, floating) => inputExpr(pinId, floating),
+    readBits: (pinId, width) => compose(readBits(pinId, width).bits),
+    netWidth: (pinId) => netWidth(pinId),
+    bit: (name, i) => vecIndex(name, i),
+    and: (terms) => L.and(terms),
+    not: (term) => L.not(term),
+    declare: (name, width) => declare(name, width),
+    assign: (target, expr) => emit(target, expr),
+    lines: (...text) => {
+      body.push(...text);
+    },
+    warn: (text) => {
+      warnings.push(text);
+    },
+  });
+
   for (const c of comps) {
-    if (!INPUT_TYPES.includes(c.type)) continue;
+    if (!isHdlInput(c)) continue;
+    if (!INPUT_TYPES.includes(c.type)) {
+      getPart(c.type)?.hdlIo?.ports?.(c, portContext(c));
+      continue;
+    }
     if (c.type === 'vcc') {
       if (c.outputs[0]) pinExpr.set(c.outputs[0].id, L.one);
       continue;
@@ -594,7 +642,7 @@ function buildModule(
 
   // --- internal signals for every block output pin ------------------------
   const internalComps = comps.filter(
-    (c) => !INPUT_TYPES.includes(c.type) && !OUTPUT_TYPES.includes(c.type) && !PASSIVE_TYPES.includes(c.type) && c.type !== 'splitter'
+    (c) => !isHdlInput(c) && !isHdlOutput(c) && !isHdlPassive(c) && c.type !== 'splitter'
   );
   const compNames = new Map<string, string>();
   // Short block prefix so pin suffixes (_q0, _cout ...) survive in the signal names
@@ -2576,12 +2624,12 @@ function buildModule(
       addPort({ name: pn, dir: 'out', width });
       const target = compById.get(p.targetCompId);
       if (width > 1) {
-        const readPin = target && OUTPUT_TYPES.includes(target.type) ? target.inputs[0]?.id : p.targetPinId;
+        const readPin = target && isHdlOutput(target) ? target.inputs[0]?.id : p.targetPinId;
         emit(pn, pinIsOutput.get(p.targetPinId) ? pinExpr.get(p.targetPinId) || bitLiteral(new Array(width).fill(0)) : compose(readBits(readPin ?? '', width).bits));
         return;
       }
       const expr =
-        target && OUTPUT_TYPES.includes(target.type)
+        target && isHdlOutput(target)
           ? inputExpr(target.inputs[0]?.id)
           : pinIsOutput.get(p.targetPinId)
             ? pinExpr.get(p.targetPinId) || L.zero
@@ -2590,7 +2638,11 @@ function buildModule(
     });
   } else {
     for (const c of comps) {
-      if (!OUTPUT_TYPES.includes(c.type)) continue;
+      if (!isHdlOutput(c)) continue;
+      if (!OUTPUT_TYPES.includes(c.type)) {
+        getPart(c.type)?.hdlIo?.ports?.(c, portContext(c));
+        continue;
+      }
       const label = c.label || c.type;
       if (c.type === 'twoPinLed') {
         // Evolution has no HDL for it: 1 while the LED lights forward (anode 1, cathode 0); a bipolar LED also has

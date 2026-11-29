@@ -2,6 +2,7 @@ import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
 import { EXTRA_SWITCH_TYPES, clockLevelAt, getClockConfig, getPorConfig, pgTick, portPokeOf, resetPgState, simulateCircuit } from './circuitEngine';
 import { getTopLevelPorts, getTopModuleName, type PortDecl } from './hdlGenerator';
 import { cellText, circuitHasState, parseTestVector, type TvRow, type TvSignal } from './testVectorRunner';
+import { getPart } from '../parts';
 
 /*
  * HDL testbenches from test vectors (Aşama 3i). The testbench instantiates the module that generateVerilog /
@@ -102,7 +103,10 @@ function plan(
     const pins = p.source?.pins ?? [];
     const pinOf = (id: string) => comp?.outputs.find((q) => q.id === id) ?? comp?.inputs.find((q) => q.id === id);
     let bits: Bit[];
-    if (comp?.type === 'switch' && comp.state.pinTristate) bits = Array<Bit>(p.width).fill('Z');
+    const ownHeld = comp && getPart(comp.type)?.test?.held;
+    // A part of the component registry says what its port holds
+    if (comp && ownHeld) bits = ownHeld(comp, p.width);
+    else if (comp?.type === 'switch' && comp.state.pinTristate) bits = Array<Bit>(p.width).fill('Z');
     // A power-on reset is held at the level of its pulse, as the test runner's reset leaves it
     else if (comp?.type === 'powerOnReset') bits = [getPorConfig(comp).startHigh ? 1 : 0];
     // A pass / two-way switch's lever is held where it is on the canvas (a test vector cannot move it)
@@ -204,6 +208,11 @@ function plan(
   }
   if (components.some((c) => c.type === 'random' && !(c.state.randomSeed ?? 0))) {
     notes.push('Tohumu 0 olan rastgele sayı üreteci simülatörde her açılışta farklı başlar; beklenen değerleri tutmayabilir.');
+  }
+  // Notes of component-registry parts, once per part type, in the order the types first appear
+  for (const type of new Set(components.map((c) => c.type))) {
+    const note = getPart(type)?.test?.benchNote;
+    if (note) notes.push(note());
   }
   const name = `${top}_tb`;
   return { plan: { top, name, ports, columns: tv.columns, rows: tv.rows, groups, held, clocks, clockFlips, resets, merged, notes }, errors: [] };

@@ -217,12 +217,80 @@ export interface PartTest {
    * Returns an error text when it cannot take these bits, null when done. Default: the port is not driven.
    */
   drive?(comp: CircuitComponentInstance, bits: PartTestBit[], signal: string): string | null;
+  /**
+   * HDL testbench: the bits (LSB first) the part's input port of `width` bits holds from power-up; default the
+   * settled canvas values of the pins behind it. `comp` is the part after the canvas settled.
+   */
+  held?(comp: CircuitComponentInstance, width: number): PartTestBit[];
+  /** HDL testbench: a note (already translated) added once when the circuit has the part */
+  benchNote?(): string;
 }
 
 /** The part in the FPGA mapping suggestion */
 export interface PartFpga {
   /** Board resource kinds the part's pins go on, best first; default by pin direction (inputs on switches, outputs on LEDs) */
   kinds?: readonly BoardIoKind[];
+}
+
+/**
+ * Where a part meets the HDL module: an input gives top-level input ports (or constants inside an IC) before the
+ * blocks are written, an output reads its nets into output ports after them, a passive part is wiring only (it
+ * drives nothing), a block is written with hdl(). Default 'block'.
+ */
+export type PartHdlRole = 'input' | 'output' | 'passive' | 'block';
+
+/** The canvas pins behind a port's bits, LSB first ([] = none: test vectors and the FPGA dialog leave such bits out) */
+export interface HdlPortSource {
+  /** Which of the part's ports it is, when it has several (FPGA dialog rows) */
+  group?: string;
+  pins: string[];
+}
+
+/** What an input / output part's hdlPorts() gets from the Verilog / VHDL generator */
+export interface HdlPortContext {
+  lang: HdlLang;
+  zero: string;
+  one: string;
+  /** The module is a custom IC's: it has no ports of its own (an input part usually becomes a constant) */
+  inIc: boolean;
+  /** A net name unique in the module, made from `hint` (or `fallback` when the hint gives no valid name) */
+  name(hint: string, fallback: string): string;
+  /** Adds a port to the module */
+  port(name: string, dir: 'in' | 'out' | 'inout', width: number, source?: HdlPortSource): void;
+  /** Input parts: what output pin `pinId` of the part drives */
+  drive(pinId: string, expr: string): void;
+  /** The pin already drives something (inside an IC, an IC port bound to it) */
+  driven(pinId: string): boolean;
+  /** Input parts: output pin `pinId` drives the number `value`, `width` bits */
+  constant(pinId: string, value: number, width: number): void;
+  /** Output parts: the value read on input pin `pinId` (`floating` when nothing drives it; default 0) */
+  read(pinId: string | undefined, floating?: string): string;
+  /** Output parts: the `width` bits read on input pin `pinId`, as one vector expression */
+  readBits(pinId: string, width: number): string;
+  /** Width of the net on pin `pinId` (0 = pins of different widths meet) */
+  netWidth(pinId: string): number;
+  /** Bit `i` of vector `name` */
+  bit(name: string, i: number): string;
+  /** Logic of the target language */
+  and(terms: string[]): string;
+  not(term: string): string;
+  /** Declares an internal signal of the module */
+  declare(name: string, width: number): void;
+  /** Drives a port or signal with an expression */
+  assign(target: string, expr: string): void;
+  /** Adds lines to the module body as written */
+  lines(...text: string[]): void;
+  /** A note for the export report, as written (already translated) */
+  warn(text: string): void;
+}
+
+/** The part in the Verilog / VHDL export beyond its hdl() body */
+export interface PartHdl {
+  role?: PartHdlRole;
+  /** Input / output parts: writes the part's ports (or IC constants) through `ctx` */
+  ports?(comp: CircuitComponentInstance, ctx: HdlPortContext): void;
+  /** The part can leave its output net floating (tri-state, open collector): such drivers may share a net */
+  canFloat?(comp: CircuitComponentInstance): boolean;
 }
 
 export interface PartDefinition {
@@ -264,6 +332,8 @@ export interface PartDefinition {
    * driven. Without it the part is reported as not convertible and its outputs are tied to 0.
    */
   hdl?(comp: CircuitComponentInstance, ctx: HdlContext): void;
+  /** Role and ports of the part in the HDL export; without it the part is a block written by hdl() */
+  hdlIo?: PartHdl;
   /** The part in the circuit report; without it the part counts as other logic with no transistors */
   analysis?: PartAnalysis;
   /** The part in test vectors; without it the part keeps no state and its ports are not driven */
