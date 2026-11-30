@@ -60,6 +60,8 @@ export interface DriveContext {
   setBitsOut(index: number, bits: SignalValue[]): void;
   /** The simulation's tick count (see SimContext.tick) */
   tick: number;
+  /** Wall clock of this run (ms since 1970, the real-time clock's source: read once per run, test rigs replace it) */
+  now: number;
 }
 
 /** One row of the chronogram (the wave panel): a 1-bit trace or a bus */
@@ -152,7 +154,7 @@ export interface DrawContext {
  * acts. They update the circuit and run the simulation, as the built-in parts' bodies do.
  */
 export interface CanvasActions {
-  /** Toggles a switch (0, 1, then Z on a three-state pin), ticks a clock or a programmable generator, restarts a power-on reset */
+  /** Toggles a switch (0, 1, then Z on a three-state pin), ticks a clock or a programmable generator, pokes a registry part (PartDefinition.poke) */
   toggle(e: MouseEvent, compId: string): void;
   /** Flips switch `index` of a DIP switch */
   dipSwitch(e: MouseEvent, compId: string, index: number): void;
@@ -467,6 +469,17 @@ export interface PartDefinition {
    * copy of the part with its own state object: assign to comp.state fields.
    */
   resetState?(comp: CircuitComponentInstance): void;
+  /**
+   * A click on the part's body through CanvasActions.toggle (evolution's poke): returns the part after it, a copy
+   * with its own state object. The canvas simulates the circuit afterwards.
+   */
+  poke?(comp: CircuitComponentInstance): CircuitComponentInstance;
+  /**
+   * The wall-clock time (ms, see DriveContext.now) at which the part's outputs change by themselves, undefined for
+   * never: the canvas simulates again then, whether the simulation runs or not. `top` is false for a part inside an
+   * IC. 0 = at once.
+   */
+  wakeAt?(comp: CircuitComponentInstance, top: boolean): number | undefined;
   /**
    * A new part was made from the catalog (or a file importer made a default one): give it what must be unique per
    * part, e.g. an id other parts refer to. Returns the part to use; `comp` is the fresh default and may be changed.

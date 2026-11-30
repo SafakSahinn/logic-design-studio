@@ -44,7 +44,6 @@ const NO_RESOURCE_TYPES = new Set([
 function kindsFor(type: string, dir: PinDir): readonly BoardIoKind[] {
   switch (type) {
     case 'pushbutton':
-    case 'powerOnReset':
       return BUTTON_KINDS;
     case 'switch':
     case 'dipSwitch':

@@ -1,0 +1,39 @@
+{
+  "meta": {
+    "name": "Açılış Sıfırlaması (Power-on Reset)",
+    "toolbox": "Açılış Sıfırlaması",
+    "badge": "Power-on Reset",
+    "description": "Açılış sıfırlaması: devre açıldığında 1-10 saniye boyunca başlangıç seviyesini verir, sonra öbür seviyeye geçip orada kalır; parçaya tıklamak darbeyi yeniden başlatır"
+  },
+  "attributes": {
+    "porSize": {
+      "label": "Boyut",
+      "title": "Gövde boyutu: geniş 200 x 40 (adı yazılı), orta 40 x 40 ve dar 20 x 20 (darbe grafiği)",
+      "options": {
+        "wide": "Geniş",
+        "medium": "Orta",
+        "narrow": "Dar"
+      }
+    },
+    "porTransition": {
+      "label": "Geçiş",
+      "title": "Darbenin yönü: açılışta 1 verip süre sonunda 0'a düşer ya da açılışta 0 verip 1'e çıkar"
+    },
+    "porDuration": {
+      "label": "Süre (sn)",
+      "title": "Başlangıç seviyesinin sürdüğü gerçek süre, 1-10 saniye; simülasyon durmuş olsa da işler. Değiştirince darbe yeniden başlar"
+    }
+  },
+  "draw": {
+    "tipRunning": "Açılış sıfırlaması: {{seconds}} sn boyunca {{start}}, sonra {{end}}. Darbe sürüyor; tıklayınca yeniden başlar",
+    "tipDone": "Açılış sıfırlaması: {{seconds}} sn boyunca {{start}}, sonra {{end}}. Darbe bitti; tıklayınca yeniden başlar"
+  },
+  "hdl": {
+    "defaultName": "Açılış sıfırlaması",
+    "inIc": "{{name}}: simülatörde {{seconds}} sn süren açılış darbesi ({{start}} → {{end}}); burada darbenin bittiği seviyede sabit.",
+    "port": "{{name}}: açılış sıfırlaması simülatörde {{seconds}} sn süren bir darbedir ({{start}} → {{end}}); burada dışarıdan gelen bir giriştir, darbeyi kartın sıfırlama devresi (ya da test tezgâhı) vermelidir."
+  },
+  "test": {
+    "unsupported": "açılış sıfırlaması test vektörüyle sürülemiyor (testte darbenin başlangıç seviyesinde kalır)"
+  }
+}

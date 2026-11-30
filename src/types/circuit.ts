@@ -41,8 +41,6 @@ export type ComponentType =
   // Logisim-evolution Input/Output-Extra Programmable Generator: a 1-bit source stepping through high / low durations
   // on the simulation's ticks (Aşama 5h-f; evolution's own copy is switched off there, as it never gets the ticks)
   | 'programmableGenerator'
-  // Logisim-evolution Wiring: power-on reset pulse (Aşama 5g-d)
-  | 'powerOnReset'
   // Parametric DIP switch (Logisim-evolution DipSwitch, Aşama 3g)
   | 'dipSwitch'
   | 'asciiKeyboard'

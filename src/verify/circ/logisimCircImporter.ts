@@ -117,7 +117,6 @@ import {
   updatePinPositions,
   floatingSwitchState,
   getClockConfig,
-  getPorConfig,
   resetClockState,
 } from '../../utils/circuitEngine';
 import { rawTextToMem } from '../../utils/memImage';
@@ -127,7 +126,7 @@ import { appearanceShapeFromSvg, subcircuitAppearanceShapes, subcircuitLayout, t
 import { DYNAMIC_ELEMENT_OF, DYNAMIC_ELEMENT_TYPE, DYNAMIC_FACTORY, dynamicElementOfTag, dynamicShapeFromSvg, parseDynamicPath, type DynamicPathStep } from '../../utils/dynamicElements';
 import { repairWires } from '../../utils/wiringEngine';
 import { isTtlType, parseEng, ttlChipOf, ttlEvoOffset, ttlEvoPin, ttlEvoRemapped, ttlInKey, ttlPorts, ttlRcOf } from '../../utils/ttlChips';
-import { getPart } from '../../parts';
+import { getPart, getPorConfig } from '../../parts';
 import { circOf, partOfCirc } from './partCirc';
 import './parts';
 

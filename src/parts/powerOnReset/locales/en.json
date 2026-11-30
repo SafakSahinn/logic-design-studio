@@ -1,0 +1,39 @@
+{
+  "meta": {
+    "name": "Power-on Reset",
+    "toolbox": "Power-on Reset",
+    "badge": "Reset pulse",
+    "description": "Power-on reset: when the circuit is switched on it gives its start level for 1-10 seconds, then changes to the other level and stays there; clicking the part starts the pulse again"
+  },
+  "attributes": {
+    "porSize": {
+      "label": "Size",
+      "title": "Body size: wide 200 x 40 (with its name), medium 40 x 40 and narrow 20 x 20 (a graph of the pulse)",
+      "options": {
+        "wide": "Wide",
+        "medium": "Medium",
+        "narrow": "Narrow"
+      }
+    },
+    "porTransition": {
+      "label": "Transition",
+      "title": "Direction of the pulse: gives 1 at power-on and falls to 0 when the time is up, or gives 0 at power-on and rises to 1"
+    },
+    "porDuration": {
+      "label": "Duration (s)",
+      "title": "Real time the start level lasts, 1-10 seconds; it runs even while the simulation is stopped. Changing it starts the pulse again"
+    }
+  },
+  "draw": {
+    "tipRunning": "Power-on reset: {{start}} for {{seconds}} s, then {{end}}. Pulse running; click to start it again",
+    "tipDone": "Power-on reset: {{start}} for {{seconds}} s, then {{end}}. Pulse over; click to start it again"
+  },
+  "hdl": {
+    "defaultName": "Power-on reset",
+    "inIc": "{{name}}: in the simulator a power-on pulse lasting {{seconds}} s ({{start}} → {{end}}); here fixed at the level the pulse ends on.",
+    "port": "{{name}}: in the simulator the power-on reset is a pulse lasting {{seconds}} s ({{start}} → {{end}}); here it is an input from outside, the board's reset circuit (or the testbench) must give the pulse."
+  },
+  "test": {
+    "unsupported": "a power-on reset cannot be driven by a test vector (in a test it stays at the start level of its pulse)"
+  }
+}

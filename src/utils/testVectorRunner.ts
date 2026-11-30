@@ -8,7 +8,6 @@ import {
   floatingSwitchState,
   resetClockState,
   resetPgState,
-  restartPor,
   tickClocks,
   getInputSignalNames,
   portPokeState,
@@ -155,7 +154,6 @@ function unsupportedInput(type: string, dir: string): string | undefined {
   if (type === 'programmableGenerator') return 'programlanabilir üreteç test vektörüyle sürülemiyor (her tikte kendi sürelerinden gelir)';
   if (type === 'matrixKeypad') return 'tuş takımının sütunları test vektörüyle sürülemiyor (simülatörde satırlardan ve basılı tuşlardan gelir)';
   if (type === 'realTimeClock') return 'gerçek zaman saati test vektörüyle sürülemiyor';
-  if (type === 'powerOnReset') return 'açılış sıfırlaması test vektörüyle sürülemiyor (testte darbenin başlangıç seviyesinde kalır)';
   if (type === 'keyboard') return 'klavyenin OUT / AV çıkışları test vektörüyle sürülemiyor (simülatörde tampondan gelir)';
   if (type === 'telnet') return "Telnet'in OUT / AV çıkışları test vektörüyle sürülemiyor (simülatörde ağdan gelen tampondan gelir)";
   return undefined;
@@ -411,8 +409,6 @@ export function resetCircuitState(components: CircuitComponentInstance[]): Circu
     if (c.type === 'programmableGenerator') resetPgState(st);
     // Parts of the component registry (Aşama 6+) reset their own run state
     getPart(c.type)?.resetState?.(n);
-    // Power on again: a new reset pulse starts
-    if (c.type === 'powerOnReset') restartPor(st);
     // A three-state input pin starts floating again, as Logisim resets its pin state
     if (c.type === 'switch' && st.pinTristate) {
       delete st.portValue;

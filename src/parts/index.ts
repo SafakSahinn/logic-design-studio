@@ -24,6 +24,7 @@ import './constant';
 import './doNotConnect';
 import './pullResistor';
 import './tunnel';
+import './powerOnReset';
 
 export {
   allParts,
@@ -79,3 +80,4 @@ export type {
 export { PART_IDS, type PartId } from './ids';
 // Behaviour the old code shares with moved parts until its own parts move too
 export { clampBitWidth, maskToWidth, widePinWidth, withWidePinWidth, type WidePinSide } from './shared/widePin';
+export { getPorConfig, porSizeOf } from './powerOnReset/model';

@@ -102,7 +102,8 @@ import type { LogicValue } from '../../types/logic';
 import { isTtlType, ttlChipOf, ttlEvoOffset, ttlEvoPin, ttlEvoRemapped, ttlInKey, ttlPorts, ttlRcOf } from '../../utils/ttlChips';
 import { circOf, type CircLibrary } from './partCirc';
 import './parts';
-import { TWO_PIN_LED_DEFAULTS, getEvoBuzzerConfig, getOscConfig, pgStateCount, getClockConfig, getExtraSwitchConfig, getPlaConfig, getPlaRomConfig, getPorConfig, getSliderConfig, getTtlConfig, plaRomContents, plaTableText, porSizeOf } from '../../utils/circuitEngine';
+import { TWO_PIN_LED_DEFAULTS, getEvoBuzzerConfig, getOscConfig, pgStateCount, getClockConfig, getExtraSwitchConfig, getPlaConfig, getPlaRomConfig, getSliderConfig, getTtlConfig, plaRomContents, plaTableText } from '../../utils/circuitEngine';
+import { getPorConfig, porSizeOf } from '../../parts';
 
 /** Library number of evolution's #TTL in the exported file */
 const TTL_LIB = 6;

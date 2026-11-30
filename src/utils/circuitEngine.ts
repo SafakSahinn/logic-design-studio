@@ -943,6 +943,8 @@ function clockTickOf(components: CircuitComponentInstance[]): number {
   for (const c of components) if (c.type === 'clock') tick = Math.max(tick, c.state.clockTick ?? 0);
   return tick;
 }
+/** The wall clock now (ms): one value for a whole simulateCircuit run, as the real-time clocks read it */
+export const wallClockNow = (): number => rtcFrozen ?? rtcClock();
 export function setRtcClock(fn?: () => number): void {
   rtcClock = fn ?? (() => Date.now());
 }
@@ -2743,17 +2745,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
   },
   // Logisim-evolution Digital Oscilloscope (Input/Output-Extra): oscGeometry gives the box and pins for its settings
   digitalOscilloscope: oscMeta(),
-  // Logisim-evolution Power-on Reset: the wide body (200 x 40); getComponentSize gives the other sizes
-  powerOnReset: {
-    type: 'powerOnReset',
-    name: 'Açılış Sıfırlaması (Power-on Reset)',
-    category: 'inputs',
-    width: 200,
-    height: 40,
-    inputs: [],
-    outputs: [{ id: 'out', name: 'POR', type: 'output', relX: 200, relY: 20 }],
-    description: 'Açılış sıfırlaması: devre açıldığında 1-10 saniye boyunca başlangıç seviyesini verir, sonra öbür seviyeye geçip orada kalır; parçaya tıklamak darbeyi yeniden başlatır',
-  },
   dipSwitch: ioMeta('dipSwitch', 'DIP Anahtar', 'Tek pakette 1-32 açma/kapama anahtarı; her anahtarın kendi 1 bitlik çıkışı var, anahtara tıklayınca değişir'),
   joystick: io5Meta('joystick', 'Joystick', 'Fareyle sürüklenen kumanda kolu: X ve Y çıkışları 2-5 bit; kol ortadayken yaklaşık yarı değer, bırakınca ortaya döner'),
   matrixKeypad: io5Meta('matrixKeypad', 'Matris Tuş Takımı', '4x4 tuş takımı: basılı tuş, alttaki satır girişinin değerini sağdaki sütun çıkışına geçirir (ham mod; basılı tuş yokken sütun boşta). PmodKYPD modunda sütunlar 1, basılı tuşun satırı 0 ise 0'),
@@ -3507,7 +3498,6 @@ export function getComponentSize(comp: CircuitComponentInstance): { width: numbe
   }
   const ttl = ttlChipOf(comp.type);
   if (ttl) return ttlSize(ttl);
-  if (comp.type === 'powerOnReset') return porSizeOf(getPorConfig(comp).size);
   if (w > 1) return { width: Math.min(w, 8) * 10 + 20, height: Math.ceil(w / 8) * 20 + 20 };
   return { width: meta?.width ?? 60, height: meta?.height ?? 50 };
 }
@@ -3526,54 +3516,6 @@ export function setBitWidth(comp: CircuitComponentInstance, width: number): Circ
     Object.assign(next.state, floatingSwitchState(w));
   }
   return updatePinPositions(next);
-}
-
-// ---- Power-on reset (Logisim-evolution std/wiring PowerOnReset) -------------------------------------
-// The output holds the start level for `seconds` of real time after power-on (evolution runs a Swing timer,
-// whether the simulation runs or not), then the other level for good. Power-on is the first run of a session
-// that sees the part, a restart (a click on the part, evolution's poke) or a simulation reset.
-export interface PorConfig {
-  size: 'wide' | 'medium' | 'narrow';
-  /** The pulse is high and falls (evolution's default) / is low and rises */
-  startHigh: boolean;
-  seconds: number;
-}
-export const POR_MIN_SECONDS = 1;
-export const POR_MAX_SECONDS = 10;
-export function getPorConfig(comp: CircuitComponentInstance): PorConfig {
-  const s = comp.state;
-  const sec = Math.round(s.porDuration ?? 2);
-  return {
-    size: s.porSize ?? 'wide',
-    startHigh: s.porTransition !== 'lh',
-    seconds: Math.max(POR_MIN_SECONDS, Math.min(POR_MAX_SECONDS, Number.isFinite(sec) ? sec : 2)),
-  };
-}
-/** Body sizes of evolution's getOffsetBounds: wide 200 x 40, medium 40 x 40, narrow 20 x 20 */
-export const porSizeOf = (size: PorConfig['size']): { width: number; height: number } =>
-  size === 'medium' ? { width: 40, height: 40 } : size === 'narrow' ? { width: 20, height: 20 } : { width: 200, height: 40 };
-// One token per page load / process: timing state saved with a circuit belongs to the session that wrote it
-const POR_SESSION = Date.now();
-/** The wall clock the pulse is timed on (the real-time clock's source, which test rigs replace) */
-export const porNow = (): number => rtcFrozen ?? rtcClock();
-/** Is the pulse still running (the start level is out)? */
-export const porActive = (comp: CircuitComponentInstance): boolean => !(comp.state.porRun === POR_SESSION && comp.state.porDone);
-/** When the running pulse ends (wall clock, ms); undefined when it is over or has not been started by a run yet */
-export const porDeadline = (comp: CircuitComponentInstance): number | undefined =>
-  comp.state.porRun === POR_SESSION && !comp.state.porDone ? comp.state.porEnd : undefined;
-/** Power on again: the next run starts a new pulse */
-export function restartPor(state: CircuitComponentInstance['state']): void {
-  delete state.porEnd;
-  delete state.porDone;
-  delete state.porRun;
-}
-/** Advance the pulse to `now`; returns the state to keep (the same object when nothing changed) */
-function stepPor(comp: CircuitComponentInstance, now: number): CircuitComponentInstance['state'] {
-  const s = comp.state;
-  if (s.porRun !== POR_SESSION || (!s.porDone && s.porEnd === undefined))
-    return { ...s, porRun: POR_SESSION, porDone: undefined, porEnd: now + getPorConfig(comp).seconds * 1000 };
-  if (!s.porDone && now >= (s.porEnd as number)) return { ...s, porDone: true, porEnd: undefined };
-  return s;
 }
 
 // ---- Clock durations (Logisim highDuration / lowDuration, evolution phaseOffset) -------------------
@@ -5700,9 +5642,7 @@ export function updatePinPositions(comp: CircuitComponentInstance): CircuitCompo
   const cx = size.width / 2;
   const cy = size.height / 2;
   // A wide switch/LED keeps its pin on the middle of its side
-  const sizedPin = comp.type === 'powerOnReset'
-    ? { relX: size.width, relY: size.height / 2 }
-    : (comp.type === 'switch' || comp.type === 'led') && getBitWidth(comp) > 1
+  const sizedPin = (comp.type === 'switch' || comp.type === 'led') && getBitWidth(comp) > 1
     ? { relX: comp.type === 'led' ? 0 : size.width, relY: Math.round(size.height / 2 / 10) * 10 }
     : undefined;
 
@@ -6124,6 +6064,7 @@ export function simulateCircuitStep(
         }
       },
       tick: tickFrozen?.tick ?? clockTickOf(components),
+      now: wallClockNow(),
     };
   };
 
@@ -6155,15 +6096,6 @@ export function simulateCircuitStep(
     } else if (comp.type === 'clock' || comp.type === 'programmableGenerator') {
       // A programmable generator drives the level its last tick gave (ProgrammableGenerator.propagate: 'sending')
       const targetVal: SignalValue = comp.state.portValue ?? (comp.state.on ? 1 : 0);
-      if (comp.outputs[0] && comp.outputs[0].value !== targetVal) {
-        comp.outputs[0].value = targetVal;
-        hasChanged = true;
-      }
-    } else if (comp.type === 'powerOnReset') {
-      const st = stepPor(comp, porNow());
-      if (st !== comp.state) comp.state = st;
-      const start = getPorConfig(comp).startHigh ? 1 : 0;
-      const targetVal: SignalValue = comp.state.portValue ?? (porActive(comp) ? start : start ? 0 : 1);
       if (comp.outputs[0] && comp.outputs[0].value !== targetVal) {
         comp.outputs[0].value = targetVal;
         hasChanged = true;
@@ -8472,7 +8404,6 @@ function booleanExprOf(
     return ctx.inputNames.get(comp.id) || (comp.type === 'switch' ? 'SW' : 'BTN');
   }
   if (comp.type === 'clock') return 'CLK';
-  if (comp.type === 'powerOnReset') return 'POR';
   // Parts of the component registry say what kind of formula they have
   const own = getPart(comp.type)?.boolean;
   if (own?.kind === 'source') return own.source?.(comp, ctx.inputNames.get(comp.id)) ?? OPAQUE_EXPR;
@@ -8665,7 +8596,6 @@ function getObservableOutputs(components: CircuitComponentInstance[]) {
       c.type !== 'switch' &&
       c.type !== 'pushbutton' &&
       c.type !== 'clock' &&
-      c.type !== 'powerOnReset' &&
       c.type !== 'dipSwitch' &&
       c.type !== 'asciiKeyboard' &&
       c.type !== 'joystick' &&

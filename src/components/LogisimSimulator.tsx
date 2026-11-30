@@ -92,12 +92,7 @@ import {
   oscRunOf,
   oscCycleNumber,
   getEvoBuzzerConfig,
-  getPorConfig,
-  porSizeOf,
-  porActive,
-  porDeadline,
-  porNow,
-  restartPor,
+  wallClockNow,
   getPlaConfig,
   configurePla,
   plaRowComment,
@@ -462,7 +457,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   slider: { label: 'Kaydırıcı', badge: 'Slider' },
   programmableGenerator: { label: 'Prog. Üreteç', badge: 'Prog. Gen' },
   twoPinLed: { label: 'İki Uçlu LED', badge: 'Anot / Katot' },
-  powerOnReset: { label: 'Açılış Sıfırlaması', badge: 'Power-on Reset' },
   controlledInverter: { label: 'Tri-State NOT', badge: 'Kontrollü Evirici' },
   switch: { label: 'Anahtar', badge: 'Toggle' },
   pushbutton: { label: 'Basma Butonu', badge: 'Pulse' },
@@ -1251,17 +1245,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     return () => clearTimeout(timer);
   }, [rtcTick, components, wires]);
 
-  // A running power-on reset pulse ends on the wall clock, whether the simulation runs or not (evolution's Swing
-  // timer): simulate again when the soonest one is due. A pulse no run has started yet (a part just placed or
-  // loaded) is due at once; inside an IC only pulses already started count
-  const porWake = useMemo(() => {
+  // Parts whose outputs change on the wall clock by themselves (a power-on reset pulse ends whether the simulation
+  // runs or not, evolution's Swing timer): simulate again when the soonest one is due
+  const partWake = useMemo(() => {
     let soonest = Infinity;
     const scan = (list: CircuitComponentInstance[], top: boolean) => {
       for (const c of list) {
-        if (c.type === 'powerOnReset' && porActive(c)) {
-          const t = porDeadline(c) ?? (top ? 0 : undefined);
-          if (t !== undefined && t < soonest) soonest = t;
-        }
+        const t = getPart(c.type)?.wakeAt?.(c, top);
+        if (t !== undefined && t < soonest) soonest = t;
         if (c.state.subcircuitInternal) scan(c.state.subcircuitInternal.components, false);
       }
     };
@@ -1270,16 +1261,16 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   }, [components]);
 
   useEffect(() => {
-    if (porWake === Infinity) return;
+    if (partWake === Infinity) return;
     const timer = setTimeout(() => {
       setComponents((prev) => {
         const sim = simulateCircuit(prev, wires);
         setWires(sim.wires);
         return sim.components;
       });
-    }, Math.max(0, Math.ceil(porWake - porNow()) + 5));
+    }, Math.max(0, Math.ceil(partWake - wallClockNow()) + 5));
     return () => clearTimeout(timer);
-  }, [porWake, components, wires]);
+  }, [partWake, components, wires]);
 
   // Read once at the first render: the mount effect removes it from the address (and may run twice in dev)
   const urlPresetIdRef = useRef<string | null>(
@@ -1646,15 +1637,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       return;
     }
     setComponents((prev) => {
-      // A click on a power-on reset starts its pulse again (evolution's poke)
-      if (prev.some((c) => c.id === compId && c.type === 'powerOnReset')) {
-        const restarted = prev.map((c) => {
-          if (c.id !== compId) return c;
-          const st = { ...c.state };
-          restartPor(st);
-          return { ...c, state: st };
-        });
-        const sim = simulateCircuit(restarted, wires);
+      // A registry part acts on the click itself (a power-on reset starts its pulse again, evolution's poke)
+      const poked = prev.find((c) => c.id === compId);
+      const poke = poked && getPart(poked.type)?.poke;
+      if (poke) {
+        const sim = simulateCircuit(prev.map((c) => (c.id === compId ? poke(c) : c)), wires);
         setWires(sim.wires);
         return sim.components;
       }
@@ -5080,56 +5067,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             <line x1={11} y1={20 - 11 * s} x2={29} y2={20 - 11 * s} stroke={strokeColor} strokeWidth={2} />
             <path d="M9,13 H31 M9,27 H31" stroke={channel} strokeWidth={2} />
             <path d="M19,18 L21,20 L19,22" stroke={channel} strokeWidth={1} />
-          </g>
-        );
-      }
-
-      // Logisim-evolution PowerOnReset.paintInstance: a white box; the wide one carries the name, the medium and
-      // narrow ones a small graph of the pulse (blue axes, red step) that stays upright whatever the facing.
-      // Ours only: the part of the step that is out now is drawn stronger. A click starts the pulse again
-      case 'powerOnReset': {
-        const cfg = getPorConfig(comp);
-        const { width: W, height: H } = porSizeOf(cfg.size);
-        const rot = comp.rotation || 0;
-        const active = porActive(comp);
-        const tip = `Açılış sıfırlaması: ${cfg.seconds} sn boyunca ${cfg.startHigh ? 1 : 0}, sonra ${cfg.startHigh ? 0 : 1}. ${active ? 'Darbe sürüyor' : 'Darbe bitti'}; tıklayınca yeniden başlar`;
-        if (cfg.size === 'wide') {
-          return (
-            <g onClick={(e) => handleToggleSwitch(e, comp.id)} className="cursor-pointer">
-              <title>{tip}</title>
-              <rect x={0} y={0} width={W} height={H} fill="#ffffff" stroke={strokeColor} strokeWidth={2} />
-              <text
-                x={W / 2}
-                y={H / 2}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fontSize={16}
-                fontWeight={700}
-                fill="#000000"
-                className="select-none"
-                transform={rot === 180 ? `rotate(180, ${W / 2}, ${H / 2})` : undefined}
-              >
-                Power-On Reset
-              </text>
-            </g>
-          );
-        }
-        const narrow = cfg.size === 'narrow';
-        const off = narrow ? 7 : 13;
-        const yStart = cfg.startHigh ? off + 2 : H - 5;
-        const yEnd = cfg.startHigh ? H - 5 : off + 2;
-        return (
-          <g onClick={(e) => handleToggleSwitch(e, comp.id)} className="cursor-pointer">
-            <title>{tip}</title>
-            <rect x={0} y={0} width={W} height={H} fill="#ffffff" stroke={strokeColor} strokeWidth={2} />
-            <g fill="none" transform={rot ? `rotate(${-rot}, ${W / 2}, ${H / 2})` : undefined}>
-              <path d={`M3,${H - 4} H${W - 4} M4,${off} V${H - 3}`} stroke="#0000ff" strokeWidth={1} />
-              <path d={`M4,${yStart} H${W / 2} V${yEnd} H${W - 4}`} stroke="#ff0000" strokeWidth={1} />
-              <path d={active ? `M4,${yStart} H${W / 2}` : `M${W / 2},${yEnd} H${W - 4}`} stroke="#ff0000" strokeWidth={narrow ? 2 : 3} />
-              <text x={2} y={off - 1} fontSize={narrow ? 6 : 14} fontWeight={700} fill={isSelected ? strokeColor : '#000000'} className="select-none">
-                POR
-              </text>
-            </g>
           </g>
         );
       }
