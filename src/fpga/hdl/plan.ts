@@ -11,6 +11,7 @@ import type { PortDecl } from '../../utils/hdlGenerator';
 import type { BoardDefinition, BoardIo, DriveStrength, IoStandard, LedArrayDrive, PullBehavior, ScanningDrive } from '../board/model';
 import type { ResolvedPin } from '../map/resolve';
 import { boardIoKey } from '../map/model';
+import { isClockPart } from '../../parts';
 
 /** evo TickComponentHdlGeneratorFactory.FPGA_CLOCK */
 export const FPGA_CLOCK = 'fpgaGlobalClock';
@@ -347,7 +348,7 @@ export function planTopLevel(input: PlanInput): TopLevelPlan {
     'dut',
     ...driverPorts.map((p) => p.name),
     ...input.designPorts.map((p) => `s_${p.name}`),
-    ...input.designPorts.filter((p) => p.source?.type === 'clock').map((p) => `s_clock_${p.name}`),
+    ...input.designPorts.filter((p) => !!p.source && isClockPart(p.source.type)).map((p) => `s_clock_${p.name}`),
     ...drivers.flatMap((d) => driverSignals(d)),
   ]);
 
@@ -365,7 +366,7 @@ export function planTopLevel(input: PlanInput): TopLevelPlan {
 
   for (const port of input.designPorts) {
     const plan: DesignPortPlan = { name: port.name, dir: port.dir, width: port.width, bits: [] };
-    if (port.source?.type === 'clock') {
+    if (port.source && isClockPart(port.source.type)) {
       const rate = input.clockRates[port.source.compId] ?? input.clock.defaultHz;
       plan.clock = clocks.length;
       clocks.push(planClock(port.name, rate, oscillatorHz, input.clock.fullSpeed, input.clockShapes?.[port.source.compId]));

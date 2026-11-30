@@ -23,7 +23,6 @@ export type ComponentType =
   // Inputs
   | 'switch'
   | 'pushbutton'
-  | 'clock'
   // Logisim Wiring: a single P / N transistor and the P + N pair (Aşama 5g-c)
   | 'transistor'
   | 'transmissionGate'
@@ -38,9 +37,6 @@ export type ComponentType =
   | 'evoBuzzer'
   // Logisim-evolution Input/Output-Extra Digital Oscilloscope: draws its inputs' levels at each clock change (Aşama 5h-e)
   | 'digitalOscilloscope'
-  // Logisim-evolution Input/Output-Extra Programmable Generator: a 1-bit source stepping through high / low durations
-  // on the simulation's ticks (Aşama 5h-f; evolution's own copy is switched off there, as it never gets the ticks)
-  | 'programmableGenerator'
   // Parametric DIP switch (Logisim-evolution DipSwitch, Aşama 3g)
   | 'dipSwitch'
   | 'asciiKeyboard'

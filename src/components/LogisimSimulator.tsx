@@ -84,11 +84,6 @@ import {
   evoBuzzerSounding,
   getOscConfig,
   oscGeometry,
-  pgTick,
-  pgStateCount,
-  pgDecode,
-  clearPg,
-  setPgDurations,
   oscRunOf,
   oscCycleNumber,
   getEvoBuzzerConfig,
@@ -135,7 +130,6 @@ import {
   splitterThreads,
   getComponentSize,
   nextSwitchBit,
-  getClockConfig,
   switchBits,
   tickClocks,
   switchStateFor,
@@ -148,7 +142,7 @@ import {
   imageShownSize,
   subcircuitLayoutOf,
 } from '../utils/circuitEngine';
-import { PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, getPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, toolboxGroupTitle, type ToolboxGroup } from '../parts';
+import { PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, toolboxGroupTitle, type ToolboxGroup } from '../parts';
 import { AppearanceShapesSvg } from './AppearanceShapes';
 import { resolveDynamicLive, resolveDynamicTemplate } from '../utils/dynamicElements';
 import AppearanceEditor from './AppearanceEditor';
@@ -275,7 +269,6 @@ import { LanguageSwitcher } from '../i18n/LanguageSwitcher';
 import MemoryHexEditor from './MemoryHexEditor';
 import PlaTableEditor from './PlaTableEditor';
 import PlaRomEditor from './PlaRomEditor';
-import PgEditor from './PgEditor';
 
 /**
  * A saved part this version can draw and simulate. Parts of an unknown type (the fixed 4-bit parts removed in
@@ -455,7 +448,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   passSwitch: { label: 'Geçiş Anahtarı', badge: 'Switch' },
   twoWaySwitch: { label: 'İki Yollu Anahtar', badge: 'Two-Way' },
   slider: { label: 'Kaydırıcı', badge: 'Slider' },
-  programmableGenerator: { label: 'Prog. Üreteç', badge: 'Prog. Gen' },
   twoPinLed: { label: 'İki Uçlu LED', badge: 'Anot / Katot' },
   controlledInverter: { label: 'Tri-State NOT', badge: 'Kontrollü Evirici' },
   switch: { label: 'Anahtar', badge: 'Toggle' },
@@ -465,7 +457,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   matrixKeypad: { label: 'Matris Tuş Takımı', badge: '4x4' },
   portIo: { label: 'Port G/Ç', badge: 'PIO' },
   realTimeClock: { label: 'Gerçek Zamanlı Saat', badge: 'RTC' },
-  clock: { label: 'Saat Sinyali', badge: 'CLK' },
   led: { label: 'LED Lamba' },
   rgbLed: { label: 'RGB LED', badge: 'RGB' },
   sevenSegment: { label: '7-Segment', badge: 'LED' },
@@ -870,7 +861,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [memEditorCompId, setMemEditorCompId] = useState<string | null>(null);
   const [plaEditorCompId, setPlaEditorCompId] = useState<string | null>(null);
   const [plaRomEditorCompId, setPlaRomEditorCompId] = useState<string | null>(null);
-  const [pgEditorCompId, setPgEditorCompId] = useState<string | null>(null);
 
   // Automated Test Vector / Testbench Runner state
   const [showTestbenchModal, setShowTestbenchModal] = useState<boolean>(false);
@@ -1122,10 +1112,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // runs at that rate, the others follow the global clockHz. Clocks of one rate get a tick
   // together every half period (500 / hz ms) and take the level their high / low durations and
   // phase give for that tick (Logisim); the timer runs at the half period of the fastest clock.
-  // Programmable generators take the simulation's global tick: they always run at the global clockHz
+  // Programmable generators take the simulation's global tick: they always run at the global clockHz (each ticked
+  // part names its rate, PartTick.rateHz)
   const clockRatesKey = components
-    .filter((c) => c.type === 'clock' || c.type === 'programmableGenerator')
-    .map((c) => `${c.id}=${c.type === 'clock' ? c.state?.clockRateHz ?? clockHz : clockHz}`)
+    .flatMap((c) => {
+      const tk = getPart(c.type)?.tick;
+      return tk ? [`${c.id}=${tk.rateHz?.(c, clockHz) ?? clockHz}`] : [];
+    })
     .join(',');
   // Time accumulated toward each rate's next tick; kept across effect re-runs because the
   // effect restarts on every tick (wires change), which would otherwise stall slower clocks
@@ -1637,27 +1630,16 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       return;
     }
     setComponents((prev) => {
-      // A registry part acts on the click itself (a power-on reset starts its pulse again, evolution's poke)
+      // A registry part acts on the click itself (evolution's poke: a power-on reset starts its pulse again, a
+      // programmable generator takes one tick of its own), or the click is one tick for every ticked part (a clock,
+      // as Logisim's poke: "all clocks tick together")
       const poked = prev.find((c) => c.id === compId);
-      const poke = poked && getPart(poked.type)?.poke;
-      if (poke) {
-        const sim = simulateCircuit(prev.map((c) => (c.id === compId ? poke(c) : c)), wires);
-        setWires(sim.wires);
-        return sim.components;
-      }
-      // A click on a programmable generator is one tick of its own (evolution's poke)
-      if (prev.some((c) => c.id === compId && c.type === 'programmableGenerator')) {
-        const ticked = prev.map((c) => (c.id === compId ? pgTick(c) : c));
-        playSwitchSound(!!ticked.find((c) => c.id === compId)?.state.on);
-        const sim = simulateCircuit(ticked, wires);
-        setWires(sim.wires);
-        return sim.components;
-      }
-      // A click on a clock is one tick for every clock, as Logisim's poke ("all clocks tick together")
-      if (prev.some((c) => c.id === compId && c.type === 'clock')) {
-        const ticked = tickClocks(prev);
-        playSwitchSound(!!ticked.find((c) => c.id === compId)?.state.on);
-        const sim = simulateCircuit(ticked, wires);
+      const def = poked && getPart(poked.type);
+      if (def?.poke || def?.tick?.pokeTicksAll) {
+        const poke = def.poke;
+        const next = poke ? prev.map((c) => (c.id === compId ? poke(c) : c)) : tickClocks(prev);
+        if (def.clickControl) playSwitchSound(!!next.find((c) => c.id === compId)?.state.on);
+        const sim = simulateCircuit(next, wires);
         setWires(sim.wires);
         return sim.components;
       }
@@ -1898,7 +1880,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         const freq = CHIPTUNE_NOTE_FREQS[noteIdx] ?? 659.25;
 
         // Detect if there is an active clock / counter running in the circuit
-        const clockComp = components.find((c) => c.type === 'clock');
+        const clockComp = components.find((c) => isClockPart(c.type));
         const counterQ = components.find((c) => c.type === 'counter')?.outputs[0];
         const isClockOn = clockComp ? !!clockComp.state.on : true;
         const currentCount = counterQ
@@ -2897,29 +2879,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     setWires(sim.wires);
     setPlaRomEditorCompId(null);
     showToast('PLA ROM matrisi güncellendi.');
-  };
-
-  // Save a programmable generator's durations (undoable). The editor's Clear starts it over at its first state, as
-  // evolution's clearValues; a plain save keeps the state it is in
-  const handleSavePgEditor = (high: number[], low: number[], cleared: boolean) => {
-    if (!pgEditorCompId) return;
-    recordHistory();
-    const updated = components.map((c) => (c.id === pgEditorCompId ? setPgDurations(cleared ? clearPg(c) : c, high, low) : c));
-    const sim = simulateCircuit(updated, wires);
-    setComponents(sim.components);
-    setWires(sim.wires);
-    setPgEditorCompId(null);
-    showToast('Üreteç süreleri güncellendi.');
-  };
-
-  // Evolution's "Clear contents" on a programmable generator: every duration 1, back to the first state (undoable)
-  const handleClearPg = (compId: string) => {
-    recordHistory();
-    const updated = components.map((c) => (c.id === compId && c.type === 'programmableGenerator' ? clearPg(c) : c));
-    const sim = simulateCircuit(updated, wires);
-    setComponents(sim.components);
-    setWires(sim.wires);
-    showToast('Üreteç süreleri 1 yapıldı, ilk durumdan başlıyor.');
   };
 
   // Run Testbench Handler
@@ -4026,7 +3985,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         return;
       }
       // Interactive canvas controls should NOT open the rename modal on rapid double-click
-      if (['pushbutton', 'switch', 'dipSwitch', 'clock', 'programmableGenerator', 'asciiKeyboard', 'keyboard', 'joystick', 'matrixKeypad', 'portIo', 'passSwitch', 'twoWaySwitch', 'slider'].includes(comp.type)) {
+      if (['pushbutton', 'switch', 'dipSwitch', 'asciiKeyboard', 'keyboard', 'joystick', 'matrixKeypad', 'portIo', 'passSwitch', 'twoWaySwitch', 'slider'].includes(comp.type) || getPart(comp.type)?.clickControl) {
         return;
       }
       setRenameModalCompId(comp.id);
@@ -4161,12 +4120,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
     const partRows = (c: CircuitComponentInstance, name: string): Row[] => {
       const rows: Row[] = [];
-      if (c.type === 'clock') {
-        rows.push({ key: c.id, name: `${name} (CLK)`, kind: 'clock', width: 1, value: c.state.on ? 1 : 0 });
-      } else if (c.type === 'programmableGenerator') {
-        // a source like a clock, but not a time base (evolution logs it as a 1-bit value)
-        rows.push({ key: c.id, name: `${name} (PG)`, kind: 'input', width: 1, value: c.state.on ? 1 : 0 });
-      } else if (c.type === 'switch' || c.type === 'pushbutton') {
+      if (c.type === 'switch' || c.type === 'pushbutton') {
         // A wide switch is one bus row (evolution chronogram), named with its width
         const w = c.type === 'switch' ? c.outputs[0]?.width ?? 1 : 1;
         const value: WaveformValue =
@@ -4984,53 +4938,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         );
       }
 
-      case 'clock': {
-        const isOn = !!comp.state.on;
-        // Two cycles of the wave, the low part first, in the proportion of the low / high durations
-        const { high: clkHigh, low: clkLow } = getClockConfig(comp);
-        const clkLowW = Math.min(10, Math.max(2, Math.round((12 * clkLow) / (clkHigh + clkLow))));
-        const clkWave = [12, 24].map((x0) => `L ${x0 + clkLowW},30 L ${x0 + clkLowW},22 L ${x0 + 12},22${x0 === 12 ? ' L 24,30' : ''}`).join(' ');
-        return (
-          <g onClick={(e) => handleToggleSwitch(e, comp.id)} className="cursor-pointer group" filter="url(#gateShadow)">
-            {/* Quartz Crystal Metallic Can Case */}
-            <rect
-              x={0}
-              y={0}
-              width={64}
-              height={44}
-              rx={12}
-              fill="url(#crystalBody)"
-              stroke="#94a3b8"
-              strokeWidth={1.5}
-            />
-            <rect x={3} y={3} width={58} height={38} rx={10} fill="none" stroke="#cbd5e1" strokeWidth={1} />
-
-            <text x={28} y={17} textAnchor="middle" className="text-[10px] font-mono font-extrabold fill-slate-800 select-none">
-              1.000 MHz
-            </text>
-
-            {/* Clock Square Wave Icon */}
-            <path
-              d={`M 12,30 ${clkWave}`}
-              fill="none"
-              stroke="#475569"
-              strokeWidth={1.8}
-            />
-
-            {/* Active Pulse LED */}
-            <circle
-              cx={50}
-              cy={22}
-              r={4}
-              fill={isOn ? '#3b82f6' : '#cbd5e1'}
-              stroke="#64748b"
-              strokeWidth={1}
-              filter={isOn ? 'drop-shadow(0 0 6px #3b82f6)' : undefined}
-            />
-          </g>
-        );
-      }
-
       // Logisim-evolution's own drawings (Transistor / TransmissionGate.drawInstance) in the unrotated body: source
       // on the left, drain on the right, the gate (the P gate, with the bubble) on side s. The channel takes the
       // colour of the value the part puts out, like Logisim's
@@ -5209,29 +5116,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               <text x={142} y={11} textAnchor="middle" dominantBaseline="central" fontSize={10} fontWeight="bold" fontFamily="sans-serif" fill="#000000" className="select-none">
                 {formatBits(bits, comp.state.radix ?? '2')}
               </text>
-            </g>
-          </g>
-        );
-      }
-
-      // Logisim-evolution ProgrammableGenerator.paintInstance: Probe's 20 x 20 box with round corners filled in the
-      // output level's colour (evolution's 1 / 0 colours), a small white wave (up while the output is 1) and a white
-      // 'P'-like mark. The marks stay upright when the part turns, as evolution draws them
-      case 'programmableGenerator': {
-        const on = !!comp.state.on;
-        const line = isSelected ? '#2563eb' : '#000000';
-        const n = pgStateCount(comp);
-        const d = pgDecode(comp.state.pgContents, n);
-        const cur = Math.min(comp.state.pgCur ?? 0, n - 1);
-        const ys = on ? '15 13 13 17 17 15' : '15 17 17 13 13 15';
-        const pts = [11, 11, 14, 14, 17, 17].map((x, i) => `${x},${ys.split(' ')[i]}`).join(' ');
-        return (
-          <g onClick={(e) => handleToggleSwitch(e, comp.id)} className="cursor-pointer">
-            <title>{`Programlanabilir üreteç: ${n} durum; çıkış ${on ? 1 : 0}, durum ${cur + 1} (yüksek ${d.high[cur]}, düşük ${d.low[cur]} tik), bu durumda ${comp.state.pgTicks ?? 0} tik. Simülasyonun her tikinde ilerler; seçiliyken tıklamak tek tik ilerletir, süreler öznitelik panelinden düzenlenir`}</title>
-            <rect x={1} y={1} width={18} height={18} rx={5} fill={on ? '#00d200' : '#006400'} stroke={line} strokeWidth={2} />
-            <g transform={comp.rotation ? `rotate(${-comp.rotation} 10 10)` : undefined} fill="none" stroke="#ffffff">
-              <polyline points={pts} strokeWidth={1} />
-              <polyline points="5,15 5,5 11,5 11,10 6,10" strokeWidth={2} />
             </g>
           </g>
         );
@@ -7569,7 +7453,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Active truth table summary of current canvas
   const canvasSummary = useMemo(() => {
-    const inputs = components.filter((c) => c.type === 'switch' || c.type === 'clock');
+    const inputs = components.filter((c) => c.type === 'switch' || isClockPart(c.type));
     const outputs = components.filter((c) => c.type === 'led' || c.type === 'probe');
     return { inputs, outputs };
   }, [components]);
@@ -11787,7 +11671,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   // (a tool run) reaches the newest state
                   const Editor = def.editor;
                   return Editor && single ? (
-                    <Editor key={first.id} comp={first} dark={dark} apply={(v) => applyAttrRef.current(def, v, ids)} />
+                    <Editor key={first.id} comp={first} dark={dark} apply={(v) => applyAttrRef.current(def, v, ids)} notify={(text) => showToast(text)} />
                   ) : null;
                 }
                 case 'info':
@@ -11893,18 +11777,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <button onClick={() => setPlaEditorCompId(first.id)} className={btnCls(false)} title="PLA tablosunu düzenle (parçaya çift tıklamak da açar)">
                   Düzenle… ({getPlaConfig(first).rows.length} satır)
                 </button>
-              </div>
-            ) : single && first.type === 'programmableGenerator' ? (
-              <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2">
-                <span className={`text-[11px] font-semibold ${rowLabel}`}>Süreler</span>
-                <div className="flex flex-wrap gap-1">
-                  <button onClick={() => setPgEditorCompId(first.id)} className={btnCls(false)} title="Her durumun yüksek / düşük süresini düzenle">
-                    Düzenle… ({pgStateCount(first)} durum)
-                  </button>
-                  <button onClick={() => handleClearPg(first.id)} className={btnCls(false)} title="Bütün süreleri 1 yap ve ilk durumdan başlat">
-                    Temizle
-                  </button>
-                </div>
               </div>
             ) : single && first.type === 'plaRom' ? (
               <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2">
@@ -14096,15 +13968,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           const target = components.find((c) => c.id === plaRomEditorCompId && c.type === 'plaRom');
           return target ? (
             <PlaRomEditor key={target.id} comp={target} dark={cadTheme === 'dark'} onSave={handleSavePlaRomEditor} onClose={() => setPlaRomEditorCompId(null)} />
-          ) : null;
-        })()}
-
-      {/* Duration editor of a programmable generator */}
-      {pgEditorCompId &&
-        (() => {
-          const target = components.find((c) => c.id === pgEditorCompId && c.type === 'programmableGenerator');
-          return target ? (
-            <PgEditor key={target.id} comp={target} dark={cadTheme === 'dark'} onSave={handleSavePgEditor} onClose={() => setPgEditorCompId(null)} />
           ) : null;
         })()}
 

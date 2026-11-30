@@ -25,12 +25,15 @@ import './doNotConnect';
 import './pullResistor';
 import './tunnel';
 import './powerOnReset';
+import './clock';
+import './programmableGenerator';
 
 export {
   allParts,
   copyParts,
   createPart,
   getPart,
+  isClockPart,
   mergePartCatalog,
   onSimulationRequest,
   partFixedLabel,
@@ -64,10 +67,12 @@ export type {
   PartHdlRole,
   PartAnalysis,
   PartAnalysisRole,
+  PartAttrContext,
   PartAttrEdit,
   PartFpga,
   PartTest,
   PartTestBit,
+  PartTick,
   PartAttribute,
   PartAttrKind,
   PartAttrOption,
@@ -81,3 +86,5 @@ export { PART_IDS, type PartId } from './ids';
 // Behaviour the old code shares with moved parts until its own parts move too
 export { clampBitWidth, maskToWidth, widePinWidth, withWidePinWidth, type WidePinSide } from './shared/widePin';
 export { getPorConfig, porSizeOf } from './powerOnReset/model';
+export { getClockConfig, resetClockState } from './clock/model';
+export { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, pgStateCount } from './programmableGenerator/model';

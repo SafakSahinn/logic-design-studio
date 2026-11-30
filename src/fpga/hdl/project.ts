@@ -11,7 +11,7 @@ import { collectMappableParts, type BoardMapping } from '../map/model';
 import { resolveMapping } from '../map/resolve';
 import { writeConstraints, type ConstraintFile } from './constraints';
 import type { HdlLang } from './drivers';
-import { getClockConfig } from '../../utils/circuitEngine';
+import { getClockConfig, isClockPart } from '../../parts';
 import { planTopLevel, type ClockOptions, type ClockShape, type TopLevelPlan } from './plan';
 import { writeTopLevel } from './wrapper';
 
@@ -55,7 +55,7 @@ export function buildFpgaProject(input: FpgaProjectInput): FpgaProject {
   const clockRates: Record<string, number | undefined> = {};
   const clockShapes: Record<string, ClockShape> = {};
   for (const c of components) {
-    if (c.type !== 'clock') continue;
+    if (!isClockPart(c.type)) continue;
     clockRates[c.id] = c.state?.clockRateHz;
     clockShapes[c.id] = getClockConfig(c);
   }

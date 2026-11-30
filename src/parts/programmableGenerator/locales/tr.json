@@ -1,0 +1,55 @@
+{
+  "meta": {
+    "name": "Programlanabilir Üreteç (Programmable Generator)",
+    "toolbox": "Prog. Üreteç",
+    "badge": "Prog. Gen",
+    "description": "Programlanabilir üreteç: 1-32 durumun her birinde önce \"yüksek\" süre kadar tik 1, sonra \"düşük\" süre kadar tik 0 verir, sonra sıradaki duruma geçer. Simülasyonun tikleriyle (genel saat hızı, adım, saate tıklama) ilerler; üstüne tıklamak tek tik ilerletir"
+  },
+  "attributes": {
+    "pgStates": {
+      "label": "Durum sayısı",
+      "title": "Üretecin durum sayısı (1-32); değişince ilk durumların süreleri kalır, yeniler 1 / 1 olur ve üreteç ilk durumdan başlar"
+    },
+    "pgDurations": {
+      "label": "Süreler",
+      "edit": "Düzenle… ({{count}} durum)",
+      "editTitle": "Her durumun yüksek / düşük süresini düzenle",
+      "clear": "Temizle",
+      "clearTitle": "Bütün süreleri 1 yap ve ilk durumdan başlat",
+      "saved": "Üreteç süreleri güncellendi.",
+      "cleared": "Üreteç süreleri 1 yapıldı, ilk durumdan başlıyor."
+    }
+  },
+  "draw": {
+    "tip": "Programlanabilir üreteç: {{n}} durum; çıkış {{level}}, durum {{state}} (yüksek {{high}}, düşük {{low}} tik), bu durumda {{ticks}} tik. Simülasyonun her tikinde ilerler; seçiliyken tıklamak tek tik ilerletir, süreler öznitelik panelinden düzenlenir"
+  },
+  "editor": {
+    "title": "{{name}} süreleri",
+    "defaultName": "Programlanabilir üreteç",
+    "states": "{{count}} durum",
+    "intro": "Her durumda çıkış önce \"yüksek\" süre kadar tik 1, sonra \"düşük\" süre kadar tik 0 olur, sonra sıradaki duruma geçilir (sondan sonra ilk). Süreler tik cinsinden, en az 1; alandaki rakam dışı karakterler yok sayılır. Durum sayısı öznitelik panelinden değişir.",
+    "close": "Kapat (Esc)",
+    "state": "Durum",
+    "high": "Yüksek (tik)",
+    "low": "Düşük (tik)",
+    "current": "Üreteç şu an bu durumda",
+    "badField": "Geçerli bir sayı yok: kaydedince eski değer ({{old}}) kalır",
+    "round": "Bir tur: {{total}} tik",
+    "roundCut": "Bir tur: {{total}} tik (ilk {{shown}} tik çiziliyor)",
+    "clear": "Temizle",
+    "clearTitle": "Bütün süreleri 1 yap; kaydedince üreteç ilk durumdan yeniden başlar",
+    "clearedNote": "Kaydedince üreteç ilk durumdan başlar.",
+    "keepNote": "Kaydetmek üretecin şimdiki durumunu ve tik sayısını değiştirmez.",
+    "cancel": "İptal",
+    "save": "Kaydet ve uygula"
+  },
+  "hdl": {
+    "defaultName": "Programlanabilir üreteç",
+    "inIc": "{{name}}: IC içinde programlanabilir üreteç şimdiki seviyesinde sabit ({{level}}).",
+    "port": "{{name}}: programlanabilir üreteç simülatörde her tikte kendi yüksek / düşük sürelerini izler; burada dışarıdan gelen bir giriştir (bu dalga biçimi yalnız test tezgâhında uygulanır)."
+  },
+  "test": {
+    "unsupported": "programlanabilir üreteç test vektörüyle sürülemiyor (her tikte kendi sürelerinden gelir)",
+    "benchNote": "Programlanabilir üreteç portları ({{ports}}) saat gibi sürülür: sıfırlamada 0, sonraki her satırdan önce bir tik."
+  }
+}

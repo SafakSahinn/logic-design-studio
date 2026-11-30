@@ -1,13 +1,14 @@
 /**
  * Duration editor of a programmable generator (Logisim-evolution's ProgrammableGeneratorState.editWindow): one row per
  * state with its high and low duration in ticks. As in evolution only the digits of a field count and a field left
- * empty or 0 keeps the old value; "Temizle" sets every duration to 1 and, once saved, starts the generator over at
- * its first state (evolution's Clear). A strip under the table draws one round through every state.
+ * empty or 0 keeps the old value; Clear sets every duration to 1 and, once saved, starts the generator over at its
+ * first state (evolution's Clear). A strip under the table draws one round through every state.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Eraser, Activity, X } from 'lucide-react';
-import type { CircuitComponentInstance } from '../types/circuit';
-import { pgDecode, pgStateCount } from '../utils/circuitEngine';
+import type { CircuitComponentInstance } from '../../types/circuit';
+import { pgDecode, pgStateCount } from './model';
+import { t } from './text';
 
 export interface PgEditorProps {
   comp: CircuitComponentInstance;
@@ -97,7 +98,7 @@ export default function PgEditor({ comp, dark, onSave, onClose }: PgEditorProps)
           setDirty(true);
         }}
         className={`w-24 px-2 py-1 rounded-lg border text-center font-mono text-xs outline-none focus:ring-2 focus:ring-emerald-400 ${c.field} ${bad ? 'border-amber-500 bg-amber-50/10' : c.border}`}
-        title={bad ? `Geçerli bir sayı yok: kaydedince eski değer (${what === 'h' ? base.high[i] : base.low[i]}) kalır` : undefined}
+        title={bad ? t('editor.badField', { old: what === 'h' ? base.high[i] : base.low[i] }) : undefined}
         inputMode="numeric"
       />
     );
@@ -123,15 +124,13 @@ export default function PgEditor({ comp, dark, onSave, onClose }: PgEditorProps)
             </div>
             <div>
               <h3 className="font-extrabold text-base flex items-center gap-2">
-                <span>{comp.label || 'Programlanabilir üreteç'} süreleri</span>
-                <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-mono font-bold rounded-full">{n} durum</span>
+                <span>{t('editor.title', { name: comp.label || t('editor.defaultName') })}</span>
+                <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-mono font-bold rounded-full">{t('editor.states', { count: n })}</span>
               </h3>
-              <p className={`text-xs mt-0.5 ${c.sub}`}>
-                Her durumda çıkış önce "yüksek" süre kadar tik 1, sonra "düşük" süre kadar tik 0 olur, sonra sıradaki duruma geçilir (sondan sonra ilk). Süreler tik cinsinden, en az 1; alandaki rakam dışı karakterler yok sayılır. Durum sayısı öznitelik panelinden değişir.
-              </p>
+              <p className={`text-xs mt-0.5 ${c.sub}`}>{t('editor.intro')}</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 opacity-60 hover:opacity-100 rounded-xl cursor-pointer" title="Kapat (Esc)">
+          <button onClick={onClose} className="p-1.5 opacity-60 hover:opacity-100 rounded-xl cursor-pointer" title={t('editor.close')}>
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -140,15 +139,15 @@ export default function PgEditor({ comp, dark, onSave, onClose }: PgEditorProps)
           <table className="mx-auto text-xs">
             <thead>
               <tr className={c.sub}>
-                <th className="px-3 py-1 text-right">Durum</th>
-                <th className="px-3 py-1">Yüksek (tik)</th>
-                <th className="px-3 py-1">Düşük (tik)</th>
+                <th className="px-3 py-1 text-right">{t('editor.state')}</th>
+                <th className="px-3 py-1">{t('editor.high')}</th>
+                <th className="px-3 py-1">{t('editor.low')}</th>
               </tr>
             </thead>
             <tbody>
               {Array.from({ length: n }, (_, i) => (
                 <tr key={i}>
-                  <td className="px-3 py-1 text-right font-bold text-base" title={!cleared && i === curState ? 'Üreteç şu an bu durumda' : undefined}>
+                  <td className="px-3 py-1 text-right font-bold text-base" title={!cleared && i === curState ? t('editor.current') : undefined}>
                     {!cleared && i === curState && <span className="text-emerald-500 mr-1">▸</span>}
                     {i + 1}
                   </td>
@@ -162,7 +161,7 @@ export default function PgEditor({ comp, dark, onSave, onClose }: PgEditorProps)
 
         <div className={`px-4 py-2 border-t ${c.canvas} ${dark ? 'border-slate-700' : 'border-slate-200'}`}>
           <div className={`text-[11px] mb-1 ${c.sub}`}>
-            Bir tur: {total} tik{total > PREVIEW_TICKS ? ` (ilk ${PREVIEW_TICKS} tik çiziliyor)` : ''}
+            {total > PREVIEW_TICKS ? t('editor.roundCut', { total, shown: PREVIEW_TICKS }) : t('editor.round', { total })}
           </div>
           <svg width={8 + shown * tickW} height={40} className="block max-w-full" style={{ overflow: 'visible' }}>
             {segs.map((s) =>
@@ -174,21 +173,21 @@ export default function PgEditor({ comp, dark, onSave, onClose }: PgEditorProps)
 
         <div className={`p-4 border-t flex items-center justify-between gap-2 ${dark ? 'border-slate-700' : 'border-slate-200 bg-slate-50'}`}>
           <div className="flex items-center gap-3">
-            <button onClick={clear} className={`px-2.5 py-1 rounded-lg border font-semibold text-xs flex items-center gap-1 cursor-pointer ${c.btn}`} title="Bütün süreleri 1 yap; kaydedince üreteç ilk durumdan yeniden başlar">
-              <Eraser className="w-3.5 h-3.5" /> Temizle
+            <button onClick={clear} className={`px-2.5 py-1 rounded-lg border font-semibold text-xs flex items-center gap-1 cursor-pointer ${c.btn}`} title={t('editor.clearTitle')}>
+              <Eraser className="w-3.5 h-3.5" /> {t('editor.clear')}
             </button>
-            <span className={`text-[11px] ${c.sub}`}>{cleared ? 'Kaydedince üreteç ilk durumdan başlar.' : 'Kaydetmek üretecin şimdiki durumunu ve tik sayısını değiştirmez.'}</span>
+            <span className={`text-[11px] ${c.sub}`}>{t(cleared ? 'editor.clearedNote' : 'editor.keepNote')}</span>
           </div>
           <div className="flex items-center gap-2">
             <button onClick={onClose} className={`px-4 py-2 font-semibold text-xs rounded-xl cursor-pointer ${dark ? 'bg-slate-800 hover:bg-slate-700' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'}`}>
-              İptal
+              {t('editor.cancel')}
             </button>
             <button
               onClick={() => onSave(outHigh, outLow, cleared)}
               disabled={!dirty}
               className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs rounded-xl cursor-pointer"
             >
-              Kaydet ve uygula
+              {t('editor.save')}
             </button>
           </div>
         </div>

@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "name": "Clock",
+    "toolbox": "Clock",
+    "badge": "CLK",
+    "description": "Periodic 0-1 square wave pulse generator"
+  },
+  "attributes": {
+    "clockRateHz": {
+      "label": "Rate",
+      "options": {
+        "global": "Global ({{hz}}Hz)",
+        "globalTitle": "Use the global clock rate"
+      }
+    },
+    "clockHigh": {
+      "label": "High duration (ticks)",
+      "title": "Ticks the clock stays at 1 in every cycle. A tick is half a period at the clock's rate: at 1 / 1 the clock changes on every tick"
+    },
+    "clockLow": {
+      "label": "Low duration (ticks)",
+      "title": "Ticks the clock stays at 0 in every cycle; the cycle starts with the low part"
+    },
+    "clockPhase": {
+      "label": "Phase offset (ticks)",
+      "title": "The clock's wave is moved forward by this many ticks; clocks of the same rate count ticks together, so a phase difference can be set between them"
+    }
+  },
+  "hdl": {
+    "wave": "{{name}}: in the simulator the clock is {{high}} ticks high / {{low}} ticks low; here the clock is an input from outside, this waveform is only applied in the testbench.",
+    "wavePhase": "{{name}}: in the simulator the clock is {{high}} ticks high / {{low}} ticks low, phase offset {{phase}} ticks; here the clock is an input from outside, this waveform is only applied in the testbench."
+  }
+}

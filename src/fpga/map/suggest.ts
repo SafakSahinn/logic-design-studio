@@ -24,9 +24,8 @@ const BUTTON_KINDS: BoardIoKind[] = ['button', 'dipSwitch', 'pin', 'portIo'];
 const LED_KINDS: BoardIoKind[] = ['led', 'ledArray', 'pin', 'portIo'];
 const INOUT_KINDS: BoardIoKind[] = ['portIo', 'pin'];
 
-/** Part types that have no board resource to go on: the note tells what to connect them to */
-const NO_RESOURCE_TYPES = new Set([
-  'programmableGenerator',
+/** Part types that have no board resource to go on: the note tells what to connect them to (registry parts: fpga.noResource) */
+const NO_RESOURCE_BUILT_IN = new Set([
   'matrixKeypad',
   'joystick',
   'realTimeClock',
@@ -40,6 +39,7 @@ const NO_RESOURCE_TYPES = new Set([
   'buzzer',
   'dotMatrix',
 ]);
+const noResource = (type: string) => NO_RESOURCE_BUILT_IN.has(type) || !!getPart(type)?.fpga?.noResource;
 
 function kindsFor(type: string, dir: PinDir): readonly BoardIoKind[] {
   switch (type) {
@@ -194,7 +194,7 @@ export function suggestMapping(
   for (const part of parts) {
     if (mapping.parts[part.compId]) continue;
     const name = partName(part);
-    if (NO_RESOURCE_TYPES.has(part.type)) {
+    if (noResource(part.type)) {
       mapping.parts[part.compId] = part.pins.map(() => null);
       notes.push({ code: `noResource.${part.type}`, compId: part.compId, values: { name } });
       continue;
@@ -230,7 +230,7 @@ export function suggestMapping(
   // A part the user mapped only partly: its own targets stay, its open pins get free pins one by one (after the
   // other parts, which still get whole resources first)
   for (const part of parts) {
-    if (!keptIds.has(part.compId) || NO_RESOURCE_TYPES.has(part.type) || part.type === 'reptarLocalBus') continue;
+    if (!keptIds.has(part.compId) || noResource(part.type) || part.type === 'reptarLocalBus') continue;
     const current = mapping.parts[part.compId];
     if (current.every((t) => t)) continue;
     const openIdx = current.flatMap((t, i) => (t ? [] : [i]));

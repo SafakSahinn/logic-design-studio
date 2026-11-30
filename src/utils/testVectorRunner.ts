@@ -6,15 +6,13 @@ import {
   MEM_TYPES,
   RAM_TYPES,
   floatingSwitchState,
-  resetClockState,
-  resetPgState,
   tickClocks,
   getInputSignalNames,
   portPokeState,
   simulateCircuit,
 } from './circuitEngine';
 import { getTopLevelPorts } from './hdlGenerator';
-import { getPart } from '../parts';
+import { getPart, isClockPart } from '../parts';
 import { TTL_SEQ_TYPES } from './ttlChips';
 
 /*
@@ -151,7 +149,6 @@ function unsupportedInput(type: string, dir: string): string | undefined {
   if (type === 'asciiKeyboard') return 'ASCII klavye test vektörüyle sürülemiyor';
   if (type === 'joystick') return 'joystick test vektörüyle sürülemiyor (çubuğun konumu elle verilir)';
   if (type === 'slider') return 'kaydırıcı test vektörüyle sürülemiyor (düğmenin konumu elle verilir)';
-  if (type === 'programmableGenerator') return 'programlanabilir üreteç test vektörüyle sürülemiyor (her tikte kendi sürelerinden gelir)';
   if (type === 'matrixKeypad') return 'tuş takımının sütunları test vektörüyle sürülemiyor (simülatörde satırlardan ve basılı tuşlardan gelir)';
   if (type === 'realTimeClock') return 'gerçek zaman saati test vektörüyle sürülemiyor';
   if (type === 'keyboard') return 'klavyenin OUT / AV çıkışları test vektörüyle sürülemiyor (simülatörde tampondan gelir)';
@@ -178,7 +175,7 @@ export function getTestSignals(components: CircuitComponentInstance[], wires: Ci
     .map((p) => ({
       name: p.name,
       width: p.width,
-      role: p.dir === 'out' ? 'out' : p.source!.type === 'clock' ? 'clock' : 'in',
+      role: p.dir === 'out' ? 'out' : isClockPart(p.source!.type) ? 'clock' : 'in',
       compId: p.source!.compId,
       type: p.source!.type,
       pins: p.source!.pins!,
@@ -375,7 +372,6 @@ export function circuitHasState(components: CircuitComponentInstance[]): boolean
       TTL_SEQ_TYPES.has(c.type) ||
       c.type === 'srLatch' ||
       c.type === 'subcircuit' ||
-      c.type === 'clock' ||
       partHasState(c)
   );
 }
@@ -405,8 +401,6 @@ export function resetCircuitState(components: CircuitComponentInstance[]): Circu
       delete st.randomLastRst;
       delete st.randomValue;
     }
-    if (c.type === 'clock') resetClockState(st);
-    if (c.type === 'programmableGenerator') resetPgState(st);
     // Parts of the component registry (Aşama 6+) reset their own run state
     getPart(c.type)?.resetState?.(n);
     // A three-state input pin starts floating again, as Logisim resets its pin state
@@ -538,8 +532,8 @@ export function evaluateTestRows(
   let curSet = -1;
   let curSeq = 0;
   let oscillating = false;
-  // programmable generators take the tick as well
-  const clockIds = new Set(components.filter((c) => c.type === 'clock' || c.type === 'programmableGenerator').map((c) => c.id));
+  // the parts the ticks move (clocks, programmable generators)
+  const clockIds = new Set(components.filter((c) => !!getPart(c.type)?.tick).map((c) => c.id));
   for (const row of rows) {
     const reset = row.seq === 0 || curSeq === 0 || row.set !== curSet;
     curSet = row.set;
@@ -675,10 +669,11 @@ export function generateExhaustiveTestVector(
   const ins = signals.filter((s) => s.role === 'in' && !s.unsupported);
   const clocks = signals.filter((s) => s.role === 'clock');
   const outs = signals.filter((s) => s.role === 'out');
-  if (ins.length === 0 && clocks.length === 0 && !components.some((c) => c.type === 'programmableGenerator')) return '# Tuvalde test edilecek giriş (anahtar, buton, DIP anahtar) ya da saat bulunamadı.';
+  // a part with its own tick count (a programmable generator) moves on each tick, so its circuit is tested as a sequence too
+  const ownTicks = components.some((c) => !!getPart(c.type)?.tick && !isClockPart(c.type));
+  if (ins.length === 0 && clocks.length === 0 && !ownTicks) return '# Tuvalde test edilecek giriş (anahtar, buton, DIP anahtar) ya da saat bulunamadı.';
 
-  // (a programmable generator moves on each tick, so its circuit is tested as a sequence too)
-  const sequential = clocks.length > 0 || circuitHasState(components) || components.some((c) => c.type === 'programmableGenerator');
+  const sequential = clocks.length > 0 || circuitHasState(components) || ownTicks;
   let swept = 0;
   let sweptBits = 0;
   while (swept < ins.length && sweptBits + ins[swept].width <= maxInputs) sweptBits += ins[swept++].width;

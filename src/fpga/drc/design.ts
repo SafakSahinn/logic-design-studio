@@ -2,6 +2,7 @@
 // has I/O, the I/O parts have labels the board map and the HDL can use, the clocks come straight from clock
 // parts, and what the HDL export warns about.
 import type { CircuitComponentInstance, CircuitWire } from '../../types/circuit';
+import { isClockPart } from '../../parts';
 import { pinKey } from '../../utils/circuitEngine';
 import { getHdlWarnings, getTopLevelPorts } from '../../utils/hdlGenerator';
 import { getLogicalConnections } from '../../utils/wiringEngine';
@@ -91,7 +92,7 @@ export function checkDesign(circuitName: string, components: CircuitComponentIns
   const ownerOf = new Map<string, CircuitComponentInstance>();
   for (const c of components) for (const p of [...c.inputs, ...c.outputs]) ownerOf.set(p.id, c);
 
-  const clocks = components.filter((c) => c.type === 'clock');
+  const clocks = components.filter((c) => isClockPart(c.type));
   for (const c of components) {
     for (const p of c.inputs) {
       if (!isClockInput(pinKey(c, p))) continue;
@@ -126,7 +127,7 @@ function traceClock(pinId: string, driverOf: Map<string, string>, ownerOf: Map<s
   for (;;) {
     const owner = ownerOf.get(driver);
     if (!owner) return 'none';
-    if (owner.type === 'clock') return 'clock';
+    if (isClockPart(owner.type)) return 'clock';
     if (!PASS_THROUGH.has(owner.type) || seenDirect.has(owner.id)) break;
     seenDirect.add(owner.id);
     const next = owner.inputs.map((p) => driverOf.get(p.id)).find((d): d is string => !!d);
@@ -139,7 +140,7 @@ function traceClock(pinId: string, driverOf: Map<string, string>, ownerOf: Map<s
   const seen = new Set([start.id]);
   while (queue.length) {
     const c = queue.shift()!;
-    if (c.type === 'clock') return 'gated';
+    if (isClockPart(c.type)) return 'gated';
     // A flip-flop / counter output used as a clock is a derived clock, not a gated one (ripple counters)
     if (c.inputs.some((p) => isClockInput(pinKey(c, p)))) continue;
     for (const p of c.inputs) {

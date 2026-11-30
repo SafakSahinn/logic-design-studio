@@ -1,0 +1,57 @@
+{
+  "meta": {
+    "name": "Programmable Generator",
+    "toolbox": "Prog. Generator",
+    "badge": "Prog. Gen",
+    "description": "Programmable generator: in each of its 1-32 states it gives 1 for the \"high\" number of ticks, then 0 for the \"low\" number, then goes on to the next state. It moves with the simulation's ticks (global clock rate, step, a click on a clock); a click on it moves it one tick"
+  },
+  "attributes": {
+    "pgStates": {
+      "label": "Number of states",
+      "title": "The generator's number of states (1-32); on a change the first states keep their durations, new ones get 1 / 1 and the generator starts over at the first state"
+    },
+    "pgDurations": {
+      "label": "Durations",
+      "edit": "Edit… ({{count}} states)",
+      "edit_one": "Edit… (1 state)",
+      "editTitle": "Edit the high / low duration of every state",
+      "clear": "Clear",
+      "clearTitle": "Set every duration to 1 and start over at the first state",
+      "saved": "Generator durations updated.",
+      "cleared": "Generator durations set to 1, starting over at the first state."
+    }
+  },
+  "draw": {
+    "tip": "Programmable generator: {{n}} states; output {{level}}, state {{state}} (high {{high}}, low {{low}} ticks), {{ticks}} ticks in this state. It moves on every tick of the simulation; a click while selected moves it one tick, the durations are edited in the attribute panel"
+  },
+  "editor": {
+    "title": "{{name}} durations",
+    "defaultName": "Programmable generator",
+    "states": "{{count}} states",
+    "states_one": "1 state",
+    "intro": "In every state the output is 1 for the \"high\" number of ticks, then 0 for the \"low\" number, then the next state follows (after the last, the first). Durations are in ticks, at least 1; characters other than digits in a field are ignored. The number of states is changed in the attribute panel.",
+    "close": "Close (Esc)",
+    "state": "State",
+    "high": "High (ticks)",
+    "low": "Low (ticks)",
+    "current": "The generator is in this state now",
+    "badField": "No valid number: saving keeps the old value ({{old}})",
+    "round": "One round: {{total}} ticks",
+    "roundCut": "One round: {{total}} ticks (the first {{shown}} ticks are drawn)",
+    "clear": "Clear",
+    "clearTitle": "Set every duration to 1; once saved the generator starts over at its first state",
+    "clearedNote": "Once saved the generator starts over at its first state.",
+    "keepNote": "Saving does not change the generator's current state and tick count.",
+    "cancel": "Cancel",
+    "save": "Save and apply"
+  },
+  "hdl": {
+    "defaultName": "Programmable generator",
+    "inIc": "{{name}}: inside an IC the programmable generator is fixed at its current level ({{level}}).",
+    "port": "{{name}}: in the simulator the programmable generator follows its own high / low durations on every tick; here it is an input from outside (this waveform is only applied in the testbench)."
+  },
+  "test": {
+    "unsupported": "a programmable generator cannot be driven by a test vector (it follows its own durations on every tick)",
+    "benchNote": "Programmable generator ports ({{ports}}) are driven like clocks: 0 at a reset, then one tick before every following row."
+  }
+}

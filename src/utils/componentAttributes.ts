@@ -7,9 +7,6 @@ import type { CircuitComponentInstance, CircuitPin, CircuitWire, ComponentType }
 import { MAX_BIT_WIDTH, type Radix } from '../types/logic';
 import {
   ARITH_TYPES,
-  CLOCK_DURATION_MAX,
-  clockLevelAt,
-  getClockConfig,
   BIT_ADDER_MAX_INPUTS,
   LEVEL_TRIGGER_TYPES,
   MEM_TYPES,
@@ -36,10 +33,6 @@ import {
   configureEvoBuzzer,
   getEvoBuzzerConfig,
   configureOsc,
-  configurePg,
-  pgStateCount,
-  PG_MIN_STATES,
-  PG_MAX_STATES,
   getOscConfig,
   OSC_DEFAULT_COLOR,
   OSC_MIN_INPUTS,
@@ -208,8 +201,8 @@ function partAttrDef(id: PartId, a: PartAttribute): AttrDef {
     kind: a.kind,
     options:
       options &&
-      ((comp: CircuitComponentInstance) =>
-        (typeof options === 'function' ? options(comp) : options).map((o) => ({
+      ((comp: CircuitComponentInstance, ctx: AttrContext) =>
+        (typeof options === 'function' ? options(comp, ctx) : options).map((o) => ({
           value: o.value,
           label: o.labelKey ? partText(id, o.labelKey) : o.label ?? String(o.value),
           title: o.titleKey ? partText(id, o.titleKey) : undefined,
@@ -1032,18 +1025,6 @@ const oscResize = (c: CircuitComponentInstance, patch: { inputs?: number; states
   }
   return { comp: next, remap };
 };
-// ---- Programmable generator (Logisim-evolution Input/Output-Extra Programmable Generator): the durations are edited
-// in their own window (the attribute panel's "Süreler" row); a new state count keeps the first states' durations
-const pgStatesAttr: AttrDef = {
-  key: 'pgStates',
-  label: 'Durum sayısı',
-  kind: 'select',
-  title: 'Üretecin durum sayısı (1-32); değişince ilk durumların süreleri kalır, yeniler 1 / 1 olur ve üreteç ilk durumdan başlar',
-  options: numberOptions(PG_MIN_STATES, PG_MAX_STATES),
-  get: (c) => pgStateCount(c),
-  set: (c, v) => (pgStateCount(c) === Number(v) ? null : { comp: configurePg(c, { states: Number(v) }), stateOnly: true }),
-};
-
 const oscAttrs: AttrDef[] = [
   {
     key: 'oscInputs',
@@ -1220,58 +1201,6 @@ const ledColorAttr: AttrDef = {
   set: (c, v) => ((c.state.ledColor || 'green') === v ? null : withState(c, { ledColor: v as 'green' | 'red' | 'blue' | 'yellow' })),
 };
 
-const CLOCK_RATES = [0.5, 1, 2, 4, 6, 8];
-const clockRateAttr: AttrDef = {
-  key: 'clockRateHz',
-  label: 'Hız',
-  kind: 'buttons',
-  options: (_c, ctx) => [
-    { value: 'global', label: `Genel (${ctx.clockHz}Hz)`, title: 'Genel saat hızını kullan' },
-    ...CLOCK_RATES.map((hz) => ({ value: hz, label: `${hz}Hz` })),
-  ],
-  get: (c) => c.state.clockRateHz ?? 'global',
-  set: (c, v) => {
-    if ((c.state.clockRateHz ?? 'global') === v) return null;
-    if (v === 'global') {
-      const { clockRateHz: _drop, ...rest } = c.state;
-      void _drop;
-      return { comp: { ...c, state: rest }, stateOnly: true };
-    }
-    return withState(c, { clockRateHz: Number(v) });
-  },
-};
-
-// Clock durations in ticks (Logisim "High Duration" / "Low Duration", evolution "Phase Offset"). The level
-// follows at once from the tick count the clock has reached (Logisim waits for the next tick).
-const clockTicksAttr = (key: 'clockHigh' | 'clockLow' | 'clockPhase', field: 'high' | 'low' | 'phase', label: string, title: string): AttrDef => ({
-  key,
-  label,
-  kind: 'int',
-  title,
-  get: (c) => getClockConfig(c)[field],
-  set: (c, v) => {
-    const min = field === 'phase' ? 0 : 1;
-    const n = Math.min(CLOCK_DURATION_MAX, Math.max(min, Math.round(Number(v)) || min));
-    if (n === getClockConfig(c)[field]) return null;
-    const next = { ...c, state: { ...c.state, [key]: n } };
-    next.state.on = clockLevelAt(c.state.clockTick ?? 0, getClockConfig(next));
-    return { comp: next, stateOnly: true };
-  },
-});
-const clockHighAttr = clockTicksAttr(
-  'clockHigh',
-  'high',
-  'Yüksek süre (tik)',
-  "Saatin her çevrimde 1'de kaldığı tik sayısı. Bir tik, saatin hızındaki yarım periyottur: 1 / 1 ayarında saat her tikte değişir"
-);
-const clockLowAttr = clockTicksAttr('clockLow', 'low', 'Düşük süre (tik)', "Saatin her çevrimde 0'da kaldığı tik sayısı; çevrim düşük kısımla başlar");
-const clockPhaseAttr = clockTicksAttr(
-  'clockPhase',
-  'phase',
-  'Faz kayması (tik)',
-  'Saatin dalgası bu kadar tik öne alınır; aynı hızdaki saatler ortak tik sayar, böylece aralarında faz farkı kurulabilir'
-);
-
 const labelPosAttr: AttrDef = {
   key: 'labelPos',
   label: 'Etiket yeri',
@@ -1370,14 +1299,8 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
     case 'evoBuzzer':
       list.push(...evoBuzzerAttrs);
       break;
-    case 'programmableGenerator':
-      list.push(pgStatesAttr);
-      break;
     case 'digitalOscilloscope':
       list.push(...oscAttrs);
-      break;
-    case 'clock':
-      list.push(clockRateAttr, clockHighAttr, clockLowAttr, clockPhaseAttr);
       break;
     case 'register':
       list.push(memWidthAttr, triggerAttr);

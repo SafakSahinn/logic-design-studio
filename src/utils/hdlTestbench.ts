@@ -1,8 +1,8 @@
 import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
-import { EXTRA_SWITCH_TYPES, clockLevelAt, getClockConfig, pgTick, portPokeOf, resetPgState, simulateCircuit } from './circuitEngine';
+import { EXTRA_SWITCH_TYPES, portPokeOf, simulateCircuit } from './circuitEngine';
 import { getTopLevelPorts, getTopModuleName, type PortDecl } from './hdlGenerator';
 import { cellText, circuitHasState, parseTestVector, type TvRow, type TvSignal } from './testVectorRunner';
-import { getPart } from '../parts';
+import { getPart, isClockPart } from '../parts';
 
 /*
  * HDL testbenches from test vectors (Aşama 3i). The testbench instantiates the module that generateVerilog /
@@ -82,21 +82,22 @@ function plan(
   const canvas = simulateCircuit(components.map((c) => ({ ...c, inputs: c.inputs.map((p) => ({ ...p })), outputs: c.outputs.map((p) => ({ ...p })), state: { ...c.state } })), wires).components;
   const held = new Map<string, Bit[]>();
   const clocks: string[] = [];
-  const clockCfg = new Map<string, ReturnType<typeof getClockConfig>>();
+  // Ports of parts the ticks move (clocks first, then parts with their own tick count such as a programmable
+  // generator): at power-up they hold the level of the part reset, then the level each tick of the runner gives
+  const ticked = new Map<string, CircuitComponentInstance>();
   const generators: string[] = [];
+  const freshPart = (src: CircuitComponentInstance): CircuitComponentInstance => {
+    const n = { ...src, state: { ...src.state } };
+    getPart(src.type)?.resetState?.(n);
+    return n;
+  };
   for (const p of ports) {
     if (p.dir !== 'in') continue;
-    if (p.source?.type === 'clock') {
-      clocks.push(p.name);
-      const src = components.find((c) => c.id === p.source?.compId);
-      clockCfg.set(p.name, getClockConfig(src ?? ({ state: {} } as CircuitComponentInstance)));
-      held.set(p.name, [clockLevelAt(0, clockCfg.get(p.name)!) ? 1 : 0]);
-      continue;
-    }
-    if (p.source?.type === 'programmableGenerator') {
-      // Driven like a clock: 0 at power-up, then the level each tick of the runner gives it (flips below)
-      generators.push(p.name);
-      held.set(p.name, [0]);
+    if (p.source && getPart(p.source.type)?.tick) {
+      (isClockPart(p.source.type) ? clocks : generators).push(p.name);
+      const src = components.find((c) => c.id === p.source?.compId) ?? ({ type: p.source.type, state: {} } as CircuitComponentInstance);
+      ticked.set(p.name, src);
+      held.set(p.name, [freshPart(src).state.on ? 1 : 0]);
       continue;
     }
     const comp = canvas.find((c) => c.id === p.source?.compId);
@@ -132,49 +133,38 @@ function plan(
     curSet = r.set;
     curSeq = r.seq;
   }
-  // The runner gives every clock one tick before each row that is no reset; a reset is tick 0
+  // The runner gives every ticked part one tick before each row that is no reset (a clock moves to the next shared
+  // tick, a part with its own count takes one of its own); a reset puts the part back to its reset state
   const clockFlips = new Map<string, boolean[]>();
-  for (const name of clocks) {
-    const cfg = clockCfg.get(name)!;
+  for (const name of [...clocks, ...generators]) {
+    const src = ticked.get(name)!;
+    const tk = getPart(src.type)!.tick!;
+    let g = freshPart(src);
     let tick = 0;
     clockFlips.set(
       name,
       resets.map((reset) => {
         if (reset) {
+          g = freshPart(src);
           tick = 0;
           return false;
         }
-        tick += 1;
-        return clockLevelAt(tick, cfg) !== clockLevelAt(tick - 1, cfg);
-      })
-    );
-  }
-  // A programmable generator starts over at a reset and takes one tick before each other row, as in the runner
-  for (const name of generators) {
-    const src = components.find((c) => c.id === ports.find((p) => p.name === name)?.source?.compId);
-    const fresh = () => {
-      const st = { ...(src?.state ?? {}) };
-      resetPgState(st);
-      return { ...(src as CircuitComponentInstance), state: st };
-    };
-    let g = fresh();
-    clockFlips.set(
-      name,
-      resets.map((reset) => {
-        if (reset) {
-          g = fresh();
-          return false;
-        }
         const before = !!g.state.on;
-        g = pgTick(g);
+        tick += 1;
+        g = tk.advance(g, tick);
         return !!g.state.on !== before;
       })
     );
-    clocks.push(name);
   }
-  if (generators.length > 0)
-    notes.push(`Programlanabilir üreteç portları (${generators.join(', ')}) saat gibi sürülür: sıfırlamada 0, sonraki her satırdan önce bir tik.`);
-  const stateful = circuitHasState(components.filter((c) => c.type !== 'clock'));
+  // Each part type with its own tick count adds a note about its ports
+  const benchNotes = new Map<string, string[]>();
+  for (const name of generators) benchNotes.set(ticked.get(name)!.type, [...(benchNotes.get(ticked.get(name)!.type) ?? []), name]);
+  for (const [type, names] of benchNotes) {
+    const note = getPart(type)?.tick?.benchNote?.(names);
+    if (note) notes.push(note);
+  }
+  clocks.push(...generators);
+  const stateful = circuitHasState(components.filter((c) => !isClockPart(c.type)));
   let groups: number[][] = [];
   if (stateful) {
     tv.rows.forEach((_, i) => {

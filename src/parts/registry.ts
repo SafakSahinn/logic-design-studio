@@ -217,6 +217,14 @@ export interface PartEditorProps {
   apply(value: PartAttrValue): void;
   /** The canvas colour scheme */
   dark: boolean;
+  /** Shows a short message on the canvas (already translated), e.g. after an edit */
+  notify(text: string): void;
+}
+
+/** What a part's attribute options get from the canvas */
+export interface PartAttrContext {
+  /** The global clock rate (Hz) of the run loop */
+  clockHz: number;
 }
 
 /**
@@ -226,7 +234,7 @@ export interface PartEditorProps {
 export interface PartAttribute {
   key: string;
   kind: PartAttrKind;
-  options?: PartAttrOption[] | ((comp: CircuitComponentInstance) => PartAttrOption[]);
+  options?: PartAttrOption[] | ((comp: CircuitComponentInstance, ctx: PartAttrContext) => PartAttrOption[]);
   get(comp: CircuitComponentInstance): PartAttrValue;
   /** New part for a value, or null when nothing changes. `wires` are canonical when canonicalWires is set */
   set?(comp: CircuitComponentInstance, value: PartAttrValue, wires: CircuitWire[]): PartAttrEdit | null;
@@ -337,10 +345,33 @@ export interface PartTest {
   benchNote?(): string;
 }
 
+/**
+ * A part the simulation's ticks move (every tick of the run loop, every manual step, a test vector's row): a clock,
+ * which shares one tick count with every other clock (Logisim has one for the whole simulation), or a part that
+ * counts its own ticks (a programmable generator)
+ */
+export interface PartTick {
+  /**
+   * Clocks: the shared tick count the part has reached. A part with it is a clock: test vectors and the HDL
+   * testbench drive its port as a clock, the FPGA checks trace clock nets back to it.
+   */
+  count?(comp: CircuitComponentInstance): number;
+  /** The part after one tick (a copy); `tick` is the shared count the clocks move to */
+  advance(comp: CircuitComponentInstance, tick: number): CircuitComponentInstance;
+  /** The rate (Hz) the canvas run loop ticks the part at; default the global clock rate */
+  rateHz?(comp: CircuitComponentInstance, globalHz: number): number;
+  /** A click on the part is one tick for every ticked part, as Logisim's poke of a clock */
+  pokeTicksAll?: boolean;
+  /** HDL testbench: a note (already translated) about the part's ports `ports`, which it drives tick by tick */
+  benchNote?(ports: string[]): string;
+}
+
 /** The part in the FPGA mapping suggestion */
 export interface PartFpga {
   /** Board resource kinds the part's pins go on, best first; default by pin direction (inputs on switches, outputs on LEDs) */
   kinds?: readonly BoardIoKind[];
+  /** No board resource fits the part: the suggestion leaves it out with the note "noResource.<id>" of the FPGA texts */
+  noResource?: boolean;
 }
 
 /**
@@ -464,6 +495,13 @@ export interface PartDefinition {
   test?: PartTest;
   /** The part in the FPGA mapping suggestion */
   fpga?: PartFpga;
+  /** The simulation's ticks move the part (a clock, a programmable generator) */
+  tick?: PartTick;
+  /**
+   * Clicking the body works the part (a switch, a clock): the click sounds like a switch, and a double-click does
+   * not open the rename box (the label stays editable in the attribute panel)
+   */
+  clickControl?: boolean;
   /**
    * Puts the part's run state back to power-on when the circuit is reset (test vectors). `comp` is already a
    * copy of the part with its own state object: assign to comp.state fields.
@@ -587,6 +625,11 @@ export function registerPart(def: PartDefinition): void {
 
 export function getPart(type: string): PartDefinition | undefined {
   return parts.get(type);
+}
+
+/** A clock: a part whose ticks share the simulation's one tick count (see PartTick.count) */
+export function isClockPart(type: string): boolean {
+  return !!parts.get(type)?.tick?.count;
 }
 
 export function allParts(): PartDefinition[] {

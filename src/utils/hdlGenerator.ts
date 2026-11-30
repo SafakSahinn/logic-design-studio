@@ -36,7 +36,6 @@ import {
   getVideoConfig,
   VIDEO_COLOR_MODELS,
   joystickValue,
-  getClockConfig,
   getExtraSwitchConfig,
   EXTRA_SWITCH_TYPES,
   sliderValue,
@@ -204,7 +203,7 @@ function wrap(e: string): string {
 // ---------------------------------------------------------------------------
 // Joystick and real-time clock values come from outside (an FPGA pin / a board resource); a matrix keypad
 // and a port I/O are blocks (their pins go both ways), see their cases below
-const INPUT_TYPES = ['switch', 'pushbutton', 'clock', 'programmableGenerator', 'dipSwitch', 'asciiKeyboard', 'joystick', 'realTimeClock', 'slider'];
+const INPUT_TYPES = ['switch', 'pushbutton', 'dipSwitch', 'asciiKeyboard', 'joystick', 'realTimeClock', 'slider'];
 const OUTPUT_TYPES = ['led', 'probe', 'buzzer', 'sevenSegment', 'hexDigit', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'evoBuzzer', 'twoPinLed'];
 const PASSIVE_TYPES = ['textLabel', 'image'];
 const TRI_TYPES = ['triState', 'controlledInverter', 'transistor', 'transmissionGate', 'passSwitch', 'twoWaySwitch'];
@@ -542,31 +541,8 @@ function buildModule(
       }
       continue;
     }
-    if (c.type === 'programmableGenerator') {
-      // Evolution has no HDL for it. Its waveform comes from the simulation's ticks: inside an IC the level it gives
-      // now, on the top level an input of the module (a board signal, or the testbench, gives the waveform)
-      const lvl = c.state.on ? 1 : 0;
-      if (spec.subPorts) {
-        if (c.outputs[0] && !pinExpr.has(c.outputs[0].id)) pinExpr.set(c.outputs[0].id, lvl ? L.one : L.zero);
-        warnings.push(`${c.label || 'Programlanabilir üreteç'}: IC içinde programlanabilir üreteç şimdiki seviyesinde sabit (${lvl}).`);
-        continue;
-      }
-      const pn = names.make(c.label ? `pg_${c.label}` : 'pg', 'pg');
-      addPort({ name: pn, dir: 'in', width: 1, source: { compId: c.id, type: c.type, pins: c.outputs.slice(0, 1).map((p) => p.id) } });
-      if (c.outputs[0]) pinExpr.set(c.outputs[0].id, pn);
-      warnings.push(`${pn}: programlanabilir üreteç simülatörde her tikte kendi yüksek / düşük sürelerini izler; burada dışarıdan gelen bir giriştir (bu dalga biçimi yalnız test tezgâhında uygulanır).`);
-      continue;
-    }
     const label = c.label || c.type;
-    if (c.type === 'clock') {
-      const pn = names.make(/clk|saat|clock/i.test(label) ? label : `clk_${label}`, 'clk');
-      addPort({ name: pn, dir: 'in', width: 1, source: { compId: c.id, type: c.type, pins: c.outputs.slice(0, 1).map((p) => p.id) } });
-      if (c.outputs[0]) pinExpr.set(c.outputs[0].id, pn);
-      // The clock is an input of the module: its durations only shape the simulator's (and the testbench's) wave
-      const ck = getClockConfig(c);
-      if (ck.high !== 1 || ck.low !== 1 || ck.phase !== 0)
-        warnings.push(`${pn}: saat simülatörde ${ck.high} tik yüksek / ${ck.low} tik düşük${ck.phase ? `, faz kayması ${ck.phase} tik` : ''}; burada saat dışarıdan gelen bir giriştir, bu dalga biçimi yalnız test tezgâhında uygulanır.`);
-    } else if (c.type === 'dipSwitch') {
+    if (c.type === 'dipSwitch') {
       // one input port, bit i = switch i+1
       const pn = names.make(`in_${label}`, 'in_dip');
       addPort({ name: pn, dir: 'in', width: c.outputs.length, source: { compId: c.id, type: c.type, pins: c.outputs.map((p) => p.id) } });

@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "name": "Saat Darbesi (Clock)",
+    "toolbox": "Saat Sinyali",
+    "badge": "CLK",
+    "description": "Periyodik 0-1 kare dalga darbe üreteci"
+  },
+  "attributes": {
+    "clockRateHz": {
+      "label": "Hız",
+      "options": {
+        "global": "Genel ({{hz}}Hz)",
+        "globalTitle": "Genel saat hızını kullan"
+      }
+    },
+    "clockHigh": {
+      "label": "Yüksek süre (tik)",
+      "title": "Saatin her çevrimde 1'de kaldığı tik sayısı. Bir tik, saatin hızındaki yarım periyottur: 1 / 1 ayarında saat her tikte değişir"
+    },
+    "clockLow": {
+      "label": "Düşük süre (tik)",
+      "title": "Saatin her çevrimde 0'da kaldığı tik sayısı; çevrim düşük kısımla başlar"
+    },
+    "clockPhase": {
+      "label": "Faz kayması (tik)",
+      "title": "Saatin dalgası bu kadar tik öne alınır; aynı hızdaki saatler ortak tik sayar, böylece aralarında faz farkı kurulabilir"
+    }
+  },
+  "hdl": {
+    "wave": "{{name}}: saat simülatörde {{high}} tik yüksek / {{low}} tik düşük; burada saat dışarıdan gelen bir giriştir, bu dalga biçimi yalnız test tezgâhında uygulanır.",
+    "wavePhase": "{{name}}: saat simülatörde {{high}} tik yüksek / {{low}} tik düşük, faz kayması {{phase}} tik; burada saat dışarıdan gelen bir giriştir, bu dalga biçimi yalnız test tezgâhında uygulanır."
+  }
+}

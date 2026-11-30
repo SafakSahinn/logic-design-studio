@@ -16,6 +16,7 @@
 // their real pins (evo FpgaIoInformationContainer, nrOfExternalPins).
 import type { PortDecl } from '../../utils/hdlGenerator';
 import { COMPONENT_CATALOG } from '../../utils/circuitEngine';
+import { isClockPart } from '../../parts';
 import type { BoardDefinition, BoardIo } from '../board/model';
 import { boardIoPin, boardIoPinCount } from '../board/model';
 
@@ -81,7 +82,7 @@ export function collectMappableParts(ports: PortDecl[], components: { id: string
   const parts = new Map<string, MappablePart>();
   for (const p of ports) {
     const src = p.source;
-    if (!src || src.type === 'clock') continue;
+    if (!src || isClockPart(src.type)) continue;
     let part = parts.get(src.compId);
     if (!part) {
       const label = labels.get(src.compId);
@@ -104,7 +105,7 @@ export function collectMappableParts(ports: PortDecl[], components: { id: string
 
 /** The clock ports of the design (they take the board oscillator) */
 export function collectClockPorts(ports: PortDecl[]): PortDecl[] {
-  return ports.filter((p) => p.source?.type === 'clock');
+  return ports.filter((p) => !!p.source && isClockPart(p.source.type));
 }
 
 // --- board resources ---------------------------------------------------------------------------------------
