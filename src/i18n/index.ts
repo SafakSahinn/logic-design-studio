@@ -3,7 +3,8 @@
 // Conventions:
 // - One namespace per module: "common", "toolbar", "part.<componentId>", ...
 // - Keys are nested camelCase: "<area>.<item>.<property>", e.g. "attr.file.label".
-// - English is the default and the fallback language, so a missing Turkish
+// - The start language is the stored choice, else the browser language, else
+//   English. English is also the fallback language, so a missing Turkish
 //   string falls back to English instead of showing a raw key.
 // - Component modules (Aşama 6.0b) ship their own dictionaries and register
 //   them with registerNamespace() when they register themselves.
@@ -23,6 +24,18 @@ function isLanguage(value: unknown): value is Language {
   return typeof value === 'string' && (SUPPORTED_LANGUAGES as readonly string[]).includes(value);
 }
 
+/** First supported language among the browser's preferred languages ("tr-TR" -> "tr"), if any */
+function browserLanguage(): Language | undefined {
+  if (typeof navigator === 'undefined') return undefined;
+  const preferred = navigator.languages?.length ? navigator.languages : [navigator.language];
+  for (const tag of preferred) {
+    const base = typeof tag === 'string' ? tag.toLowerCase().split('-')[0] : undefined;
+    if (isLanguage(base)) return base;
+  }
+  return undefined;
+}
+
+/** The language the user picked before, else the browser's language, else English */
 function readStoredLanguage(): Language {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
@@ -30,7 +43,7 @@ function readStoredLanguage(): Language {
   } catch {
     // Storage can be unavailable (private mode, blocked site data).
   }
-  return DEFAULT_LANGUAGE;
+  return browserLanguage() ?? DEFAULT_LANGUAGE;
 }
 
 void i18n.use(initReactI18next).init({
