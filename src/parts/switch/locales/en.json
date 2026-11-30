@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "name": "Input Switch",
+    "toolbox": "Switch",
+    "badge": "Toggle",
+    "description": "On/off switch that gives a 0 or 1 logic level"
+  },
+  "attributes": {
+    "width": {
+      "label": "Bit width",
+      "title": "Number of bits the pin carries (1-32)"
+    },
+    "pinTristate": {
+      "label": "Behavior",
+      "title": "A three-state input starts floating (Z) and cycles 0 → 1 → Z with each click",
+      "options": {
+        "simple": "Normal",
+        "simpleTitle": "Each click: 0 ↔ 1",
+        "tristate": "Three-state",
+        "tristateTitle": "Starts floating (Z), each click: 0 → 1 → Z"
+      }
+    }
+  },
+  "body": {
+    "floating": "FLOAT Z",
+    "on": "ON · 1",
+    "off": "OFF · 0"
+  }
+}

@@ -50,6 +50,7 @@ import {
   multiInputGateHeight,
   getGateWidth,
   getInputSignalNames,
+  isInputVariable,
   minimizeBooleanExpression,
   truthTableColumnTerms,
   OUTPUT_MODE_TYPES,
@@ -129,10 +130,7 @@ import {
   splitterEndLabels,
   splitterThreads,
   getComponentSize,
-  nextSwitchBit,
-  switchBits,
   tickClocks,
-  switchStateFor,
   configureImage,
   getImageConfig,
   getTextConfig,
@@ -142,7 +140,7 @@ import {
   imageShownSize,
   subcircuitLayoutOf,
 } from '../utils/circuitEngine';
-import { PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, toolboxGroupTitle, type ToolboxGroup } from '../parts';
+import { PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, drawWidePin, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, toolboxGroupTitle, type ToolboxGroup } from '../parts';
 import { AppearanceShapesSvg } from './AppearanceShapes';
 import { resolveDynamicLive, resolveDynamicTemplate } from '../utils/dynamicElements';
 import AppearanceEditor from './AppearanceEditor';
@@ -243,7 +241,7 @@ import {
   withPortWidths,
 } from '../utils/subcircuitManager';
 import type { CustomSubcircuit, SubcircuitAppearance, SubcircuitAppearanceStyle, SubcircuitPortDefinition } from '../types/circuit';
-import { bitsToNumber, bitsToString, formatBits, numberToBits, type LogicValue, type Radix, type SignalValue } from '../types/logic';
+import { bitsToNumber, bitsToString, formatBits, type LogicValue, type Radix, type SignalValue } from '../types/logic';
 import { solveKMap } from '../utils/kmapSolver';
 import { generateVCD, type WaveformValue } from '../utils/vcdGenerator';
 import {
@@ -450,8 +448,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   slider: { label: 'Kaydırıcı', badge: 'Slider' },
   twoPinLed: { label: 'İki Uçlu LED', badge: 'Anot / Katot' },
   controlledInverter: { label: 'Tri-State NOT', badge: 'Kontrollü Evirici' },
-  switch: { label: 'Anahtar', badge: 'Toggle' },
-  pushbutton: { label: 'Basma Butonu', badge: 'Pulse' },
   dipSwitch: { label: 'DIP Anahtar', badge: 'DIP' },
   joystick: { label: 'Joystick', badge: 'Kol' },
   matrixKeypad: { label: 'Matris Tuş Takımı', badge: '4x4' },
@@ -1502,17 +1498,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       return;
     }
     setComponents((prev) => {
-      let toggledTo = false;
       const updated = prev.map((c) => {
-        if (c.id !== compId) return c;
-        // 0 → 1 → 0, or 0 → 1 → Z → 0 on a three-state pin
-        const bits = switchBits(c);
-        bits[bit] = nextSwitchBit(bits[bit], !!c.state.pinTristate);
-        toggledTo = bits[bit] === 1;
-        return { ...c, state: { ...c.state, ...switchStateFor(bits) } };
+        const pokeBit = c.id === compId ? getPart(c.type)?.pokeBit : undefined;
+        return pokeBit ? pokeBit(c, bit) : c;
       });
-      playSwitchSound(toggledTo);
       const sim = simulateCircuit(updated, wires);
+      // The sound follows the bit the part drives now (0 → 1 is "on", 1 → Z or 0 "off")
+      const out = sim.components.find((c) => c.id === compId)?.outputs[0];
+      playSwitchSound((out?.bits?.[bit] ?? out?.value) === 1);
       setWires(sim.wires);
       return sim.components;
     });
@@ -1635,26 +1628,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       // as Logisim's poke: "all clocks tick together")
       const poked = prev.find((c) => c.id === compId);
       const def = poked && getPart(poked.type);
-      if (def?.poke || def?.tick?.pokeTicksAll) {
-        const poke = def.poke;
-        const next = poke ? prev.map((c) => (c.id === compId ? poke(c) : c)) : tickClocks(prev);
-        if (def.clickControl) playSwitchSound(!!next.find((c) => c.id === compId)?.state.on);
-        const sim = simulateCircuit(next, wires);
-        setWires(sim.wires);
-        return sim.components;
-      }
-      let toggledTo = false;
-      const updated = prev.map((c) => {
-        if (c.id === compId) {
-          // 0 → 1 → 0, or 0 → 1 → Z → 0 on a three-state pin
-          const next = nextSwitchBit(switchBits(c)[0], !!c.state.pinTristate);
-          toggledTo = next === 1;
-          return { ...c, state: { ...c.state, ...switchStateFor([next]) } };
-        }
-        return c;
-      });
-      playSwitchSound(toggledTo);
-      const sim = simulateCircuit(updated, wires);
+      if (!def?.poke && !def?.tick?.pokeTicksAll) return prev;
+      const poke = def.poke;
+      const next = poke ? prev.map((c) => (c.id === compId ? poke(c) : c)) : tickClocks(prev);
+      const sim = simulateCircuit(next, wires);
+      // A control part sounds like a switch: "on" when its output is 1 now (a switch going to Z is "off")
+      if (def.clickControl) playSwitchSound(sim.components.find((c) => c.id === compId)?.outputs[0]?.value === 1);
       setWires(sim.wires);
       return sim.components;
     });
@@ -1861,6 +1840,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     joystickDown: handleJoystickDown,
     sliderDown: handleSliderDown,
     button: handlePushbuttonState,
+    toggleBit: handleToggleSwitchBit,
     keyboardChar: handleToggleKeyboardChar,
   };
 
@@ -3419,7 +3399,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Turn another project sheet into a modular IC block and place on active canvas
   const handleAddSheetAsSubcircuit = (sheet: CircuitSheet) => {
     const inputComps = sheet.components.filter((c) =>
-      ['switch', 'pushbutton', 'clock', 'tunnel'].includes(c.type)
+      !!getPart(c.type)?.icInput || c.type === 'tunnel'
     );
     const outputComps = sheet.components.filter((c) =>
       ['led', 'sevenSegment', 'buzzer', 'probe', 'tunnel'].includes(c.type)
@@ -3985,7 +3965,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         return;
       }
       // Interactive canvas controls should NOT open the rename modal on rapid double-click
-      if (['pushbutton', 'switch', 'dipSwitch', 'asciiKeyboard', 'keyboard', 'joystick', 'matrixKeypad', 'portIo', 'passSwitch', 'twoWaySwitch', 'slider'].includes(comp.type) || getPart(comp.type)?.clickControl) {
+      if (['dipSwitch', 'asciiKeyboard', 'keyboard', 'joystick', 'matrixKeypad', 'portIo', 'passSwitch', 'twoWaySwitch', 'slider'].includes(comp.type) || getPart(comp.type)?.clickControl) {
         return;
       }
       setRenameModalCompId(comp.id);
@@ -4120,21 +4100,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
     const partRows = (c: CircuitComponentInstance, name: string): Row[] => {
       const rows: Row[] = [];
-      if (c.type === 'switch' || c.type === 'pushbutton') {
-        // A wide switch is one bus row (evolution chronogram), named with its width
-        const w = c.type === 'switch' ? c.outputs[0]?.width ?? 1 : 1;
-        const value: WaveformValue =
-          c.type === 'pushbutton'
-            ? c.state.on
-              ? 1
-              : 0
-            : w > 1
-              ? c.outputs[0].bits
-                ? [...c.outputs[0].bits]
-                : numberToBits(c.state.inputValue ?? 0, w)
-              : switchBits(c)[0];
-        rows.push({ key: c.id, name: `${name}${sfx(w)} (${c.type === 'switch' ? 'SW' : 'BTN'})`, kind: 'input', width: w, value });
-      } else if (c.type === 'led' || c.type === 'probe' || c.type === 'buzzer') {
+      if (c.type === 'led' || c.type === 'probe' || c.type === 'buzzer') {
         const w = c.inputs[0]?.width ?? 1;
         rows.push({ key: c.id, name: `${name}${sfx(w)} (OUT)`, kind: 'output', width: w, value: w > 1 ? busOf(c.inputs[0]) : c.inputs[0]?.value ?? 0 });
       } else if (c.type === 'srLatch' || FLIP_FLOP_TYPES.has(c.type)) {
@@ -4571,15 +4537,15 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       draggingWireJointRef.current = null;
       setDraggingWireJoint(null);
       setComponents((prev) => {
-        let hasActivePushbutton = false;
+        // Parts held down while pressed (push buttons) are let go
+        let released = false;
         const updated = prev.map((c) => {
-          if (c.type === 'pushbutton' && c.state.on) {
-            hasActivePushbutton = true;
-            return { ...c, state: { ...c.state, on: false } };
-          }
-          return c;
+          const next = getPart(c.type)?.release?.(c);
+          if (!next) return c;
+          released = true;
+          return next;
         });
-        if (!hasActivePushbutton) return prev;
+        if (!released) return prev;
         const sim = simulateCircuit(updated, wires);
         setWires(sim.wires);
         return sim.components;
@@ -4641,54 +4607,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     try {
       localStorage.removeItem('logic_workspace_autosave');
     } catch {}
-  };
-
-  // A switch/LED wider than 1 bit, drawn like a Logisim pin: one cell per bit, MSB first, 8 bits a row with the
-  // last row holding bits 7..0; an input pin has square corners and every cell flips its bit, an output pin is rounded
-  const renderWidePin = (comp: CircuitComponentInstance, isSelected: boolean) => {
-    const w = getBitWidth(comp);
-    const size = getComponentSize(comp);
-    const isInput = comp.type === 'switch';
-    const pinBits: SignalValue[] = isInput
-      ? switchBits(comp)
-      : comp.inputs[0]?.bits ?? new Array<SignalValue>(w).fill(comp.inputs[0]?.value ?? 'Z');
-    const rows = Math.ceil(w / 8);
-    const dark = cadTheme === 'dark';
-    return (
-      <g filter="url(#gateShadow)">
-        <rect
-          x={0}
-          y={0}
-          width={size.width}
-          height={size.height}
-          rx={isInput ? 2 : 10}
-          fill={dark ? '#0f172a' : '#f8fafc'}
-          stroke={isSelected ? (dark ? '#38bdf8' : '#2563eb') : dark ? '#64748b' : '#334155'}
-          strokeWidth={isSelected ? 2.5 : 1.8}
-        />
-        {pinBits.map((b, i) => {
-          const row = rows - 1 - Math.floor(i / 8);
-          const col = Math.min(w, 8) - 1 - (i % 8);
-          const cx = 10 + col * 10;
-          const cy = 10 + row * 20;
-          const ch = b === 1 ? '1' : b === 0 ? '0' : b === 'E' ? 'E' : 'x';
-          const fill = b === 1 ? '#16a34a' : b === 0 ? (dark ? '#94a3b8' : '#475569') : b === 'E' ? '#dc2626' : '#4f46e5';
-          return (
-            <g
-              key={i}
-              onClick={isInput ? (e) => handleToggleSwitchBit(e, comp.id, i) : undefined}
-              className={isInput ? 'cursor-pointer' : undefined}
-            >
-              <rect x={cx} y={cy} width={10} height={20} fill="transparent" />
-              <text x={cx + 5} y={cy + 14} textAnchor="middle" fill={fill} className="text-[12px] font-mono font-bold select-none">
-                {ch}
-              </text>
-              <title>{`bit ${i}`}</title>
-            </g>
-          );
-        })}
-      </g>
-    );
   };
 
   // Render Realistic Electronic & ANSI Gate SVG Symbols
@@ -4775,169 +4693,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     }
 
     switch (comp.type) {
-      case 'switch': {
-        if (getBitWidth(comp) > 1) return renderWidePin(comp, isSelected);
-        const cur = switchBits(comp)[0];
-        const isOn = cur === 1;
-        // A three-state pin left floating: lever in the middle, indigo like Logisim's x
-        const isFloat = cur !== 0 && cur !== 1;
-        return (
-          <g onClick={(e) => handleToggleSwitch(e, comp.id)} className="cursor-pointer group" filter="url(#gateShadow)">
-            {/* Brushed Aluminum Faceplate */}
-            <rect
-              x={0}
-              y={0}
-              width={66}
-              height={56}
-              rx={8}
-              fill="url(#metalPlate)"
-              stroke="#94a3b8"
-              strokeWidth={1.5}
-            />
-            {/* 4 Corner Screws */}
-            <circle cx={5.5} cy={5.5} r={1.5} fill="#64748b" />
-            <circle cx={60.5} cy={5.5} r={1.5} fill="#64748b" />
-            <circle cx={5.5} cy={50.5} r={1.5} fill="#64748b" />
-            <circle cx={60.5} cy={50.5} r={1.5} fill="#64748b" />
-            {/* Terminal Lead to 10px grid pin */}
-            <line x1={66} y1={30} x2={70} y2={30} stroke="#64748b" strokeWidth={2} />
-
-            {/* Recessed Bezel Plate */}
-            <rect
-              x={14}
-              y={6}
-              width={38}
-              height={28}
-              rx={5}
-              fill="#1e293b"
-              stroke="#0f172a"
-              strokeWidth={1.2}
-            />
-            <rect
-              x={17}
-              y={9}
-              width={32}
-              height={22}
-              rx={3}
-              fill="#090d16"
-            />
-
-            {/* Status Indicator Jewelled LED */}
-            <circle
-              cx={isFloat ? 33 : isOn ? 23 : 43}
-              cy={isFloat ? 29 : 20}
-              r={3}
-              fill={isFloat ? '#6366f1' : isOn ? '#22c55e' : '#ef4444'}
-              filter={isOn ? 'drop-shadow(0 0 5px #22c55e)' : undefined}
-            />
-
-            {/* Realistic Chrome Bat Lever */}
-            {isFloat ? (
-              <g>
-                <line x1={33} y1={20} x2={33} y2={10} stroke="url(#metalLever)" strokeWidth={6} strokeLinecap="round" />
-                <circle cx={33} cy={10} r={5.5} fill="url(#metalPlate)" stroke="#475569" strokeWidth={1} filter="drop-shadow(0 2px 3px rgba(0,0,0,0.35))" />
-                <circle cx={31.5} cy={8.5} r={1.5} fill="#ffffff" opacity={0.8} />
-              </g>
-            ) : isOn ? (
-              <g>
-                <line x1={33} y1={20} x2={47} y2={12} stroke="url(#metalLever)" strokeWidth={6} strokeLinecap="round" />
-                <circle cx={47} cy={12} r={5.5} fill="url(#metalPlate)" stroke="#475569" strokeWidth={1} filter="drop-shadow(0 2px 3px rgba(0,0,0,0.35))" />
-                <circle cx={45.5} cy={10.5} r={1.5} fill="#ffffff" opacity={0.8} />
-              </g>
-            ) : (
-              <g>
-                <line x1={33} y1={20} x2={19} y2={12} stroke="url(#metalLever)" strokeWidth={6} strokeLinecap="round" />
-                <circle cx={19} cy={12} r={5.5} fill="url(#metalPlate)" stroke="#475569" strokeWidth={1} filter="drop-shadow(0 2px 3px rgba(0,0,0,0.35))" />
-                <circle cx={17.5} cy={10.5} r={1.5} fill="#ffffff" opacity={0.8} />
-              </g>
-            )}
-
-            {/* Spacious Dedicated Recessed Status Plaque */}
-            <rect
-              x={11}
-              y={37}
-              width={44}
-              height={14}
-              rx={3}
-              fill="#090d16"
-              stroke="#1e293b"
-              strokeWidth={1}
-            />
-            <text
-              x={33}
-              y={48}
-              textAnchor="middle"
-              className={`text-[9.5px] font-mono font-black tracking-wider select-none ${
-                isFloat ? 'fill-indigo-400' : isOn ? 'fill-emerald-400' : 'fill-slate-400'
-              }`}
-            >
-              {isFloat ? 'KAYAN Z' : isOn ? 'ON · 1' : 'OFF · 0'}
-            </text>
-          </g>
-        );
-      }
-
-      case 'pushbutton': {
-        const isDown = !!comp.state.on;
-        return (
-          <g
-            onMouseDown={(e) => handlePushbuttonState(e, comp.id, true)}
-            onMouseUp={(e) => handlePushbuttonState(e, comp.id, false)}
-            onMouseLeave={(e) => handlePushbuttonState(e, comp.id, false)}
-            className="cursor-pointer group"
-            filter="url(#gateShadow)"
-          >
-            {/* Metallic Mounting Faceplate */}
-            <rect
-              x={0}
-              y={0}
-              width={60}
-              height={52}
-              rx={10}
-              fill="url(#metalPlate)"
-              stroke="#94a3b8"
-              strokeWidth={1.5}
-            />
-            {/* Corner Screws */}
-            <circle cx={6} cy={6} r={1.3} fill="#64748b" />
-            <circle cx={54} cy={6} r={1.3} fill="#64748b" />
-            <circle cx={6} cy={46} r={1.3} fill="#64748b" />
-            <circle cx={54} cy={46} r={1.3} fill="#64748b" />
-
-            {/* Recessed Bezel Well */}
-            <circle cx={30} cy={26} r={18} fill="#0f172a" stroke="#1e293b" strokeWidth={1.5} />
-
-            {/* Tactile Red Cap */}
-            <circle
-              cx={30}
-              cy={isDown ? 27 : 25}
-              r={isDown ? 13 : 14}
-              fill={isDown ? '#dc2626' : '#ef4444'}
-              stroke="#b91c1c"
-              strokeWidth={1.5}
-              filter={isDown ? 'drop-shadow(0 0 6px #ef4444)' : 'drop-shadow(0 3px 2px rgba(0,0,0,0.4))'}
-            />
-            {/* Gloss arc */}
-            <path
-              d="M 23,20 A 10,10 0 0,1 37,20"
-              stroke="#fca5a5"
-              strokeWidth={2}
-              strokeLinecap="round"
-              fill="none"
-              opacity={isDown ? 0.3 : 0.8}
-            />
-            <text
-              x={30}
-              y={isDown ? 30 : 28}
-              textAnchor="middle"
-              className="text-[7.5px] font-sans font-black fill-white select-none pointer-events-none"
-            >
-              {isDown ? '1' : 'PUSH'}
-            </text>
-          </g>
-        );
-      }
-
       // Logisim-evolution's own drawings (Transistor / TransmissionGate.drawInstance) in the unrotated body: source
       // on the left, drain on the right, the gate (the P gate, with the bubble) on side s. The channel takes the
       // colour of the value the part puts out, like Logisim's
@@ -5343,7 +5098,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       }
 
       case 'led': {
-        if (getBitWidth(comp) > 1) return renderWidePin(comp, isSelected);
+        if (getBitWidth(comp) > 1)
+          return drawWidePin({
+            dark: cadTheme === 'dark',
+            isSelected,
+            width: getBitWidth(comp),
+            bits: comp.inputs[0]?.bits ?? new Array<SignalValue>(getBitWidth(comp)).fill(comp.inputs[0]?.value ?? 'Z'),
+            size: getComponentSize(comp),
+          });
         const inVal = comp.inputs[0]?.value === 1;
         const color = comp.state.ledColor || 'green';
 
@@ -7428,7 +7190,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const cache = hudExpressionsCacheRef.current;
     if (cache.key !== key) {
       cache.key = key;
-      cache.value = components.some((c) => c.type === 'switch' || c.type === 'pushbutton')
+      cache.value = components.some(isInputVariable)
         ? generateBooleanExpressions(components, wires)
         : {};
     }
@@ -7453,7 +7215,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Active truth table summary of current canvas
   const canvasSummary = useMemo(() => {
-    const inputs = components.filter((c) => c.type === 'switch' || isClockPart(c.type));
+    const inputs = components.filter((c) => isInputVariable(c) || isClockPart(c.type));
     const outputs = components.filter((c) => c.type === 'led' || c.type === 'probe');
     return { inputs, outputs };
   }, [components]);

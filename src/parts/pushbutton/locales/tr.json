@@ -1,0 +1,11 @@
+{
+  "meta": {
+    "name": "Anlık Buton (Push Button)",
+    "toolbox": "Basma Butonu",
+    "badge": "Pulse",
+    "description": "Basılı tutulduğunda 1, bırakıldığında otomatik 0 olan yaylı anlık bas-bırak buton"
+  },
+  "body": {
+    "push": "PUSH"
+  }
+}

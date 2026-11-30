@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "name": "Giriş Anahtarı",
+    "toolbox": "Anahtar",
+    "badge": "Toggle",
+    "description": "0 veya 1 mantık seviyesi sağlayan açma/kapama anahtarı"
+  },
+  "attributes": {
+    "width": {
+      "label": "Bit genişliği",
+      "title": "Pinin taşıdığı bit sayısı (1-32)"
+    },
+    "pinTristate": {
+      "label": "Davranış",
+      "title": "3 durumlu giriş kayan (Z) başlar, tıklandıkça 0 → 1 → Z sırasıyla döner",
+      "options": {
+        "simple": "Normal",
+        "simpleTitle": "Tıklandıkça 0 ↔ 1",
+        "tristate": "3 durumlu",
+        "tristateTitle": "Kayan (Z) başlar, tıklandıkça 0 → 1 → Z"
+      }
+    }
+  },
+  "body": {
+    "floating": "KAYAN Z",
+    "on": "ON · 1",
+    "off": "OFF · 0"
+  }
+}

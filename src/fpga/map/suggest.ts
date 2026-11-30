@@ -20,7 +20,6 @@ export interface MapNote {
 }
 
 const INPUT_KINDS: BoardIoKind[] = ['dipSwitch', 'button', 'pin', 'portIo'];
-const BUTTON_KINDS: BoardIoKind[] = ['button', 'dipSwitch', 'pin', 'portIo'];
 const LED_KINDS: BoardIoKind[] = ['led', 'ledArray', 'pin', 'portIo'];
 const INOUT_KINDS: BoardIoKind[] = ['portIo', 'pin'];
 
@@ -43,9 +42,6 @@ const noResource = (type: string) => NO_RESOURCE_BUILT_IN.has(type) || !!getPart
 
 function kindsFor(type: string, dir: PinDir): readonly BoardIoKind[] {
   switch (type) {
-    case 'pushbutton':
-      return BUTTON_KINDS;
-    case 'switch':
     case 'dipSwitch':
     case 'slider':
     case 'passSwitch':

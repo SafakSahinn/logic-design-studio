@@ -17,13 +17,15 @@ import { repairWires, setComponentBodySizeResolver } from './wiringEngine';
 import { TTL_CHIPS, evalTtl, isTtlType, ttlChipOf, ttlInKey, ttlPinOfKey, ttlPinPoint, ttlPorts, ttlRcOf, ttlNow, ttlSeqCopy, ttlSeqInit, ttlSize, type TtlChip } from './ttlChips';
 import type { TtlType } from '../types/circuit';
 import {
+  allParts,
   clampBitWidth,
   createPart,
   getPart,
-  maskToWidth,
   mergePartCatalog,
+  partNamesAll,
   partSize,
   syncPartsForRun,
+  widePinBodySize,
   widePinWidth,
   withWidePinWidth,
   type DriveContext,
@@ -2449,26 +2451,6 @@ function ttlCatalog(): Record<TtlType, ComponentMetadata> {
 }
 
 const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata> = {
-  switch: {
-    type: 'switch',
-    name: 'Giriş Anahtarı',
-    category: 'inputs',
-    width: 70,
-    height: 60,
-    inputs: [],
-    outputs: [{ id: 'out', name: 'Q', type: 'output', relX: 70, relY: 30 }],
-    description: '0 veya 1 mantık seviyesi sağlayan açma/kapama anahtarı',
-  },
-  pushbutton: {
-    type: 'pushbutton',
-    name: 'Anlık Buton (Push Button)',
-    category: 'inputs',
-    width: 60,
-    height: 52,
-    inputs: [],
-    outputs: [{ id: 'out', name: 'OUT', type: 'output', relX: 60, relY: 30 }],
-    description: 'Basılı tutulduğunda 1, bırakıldığında otomatik 0 olan yaylı anlık bas-bırak buton',
-  },
   // Logisim-evolution Transistor / Transmission Gate at Logisim's own size: source on the left, drain on the
   // right, the gate(s) above / below the middle (transistorGateOnTop)
   transistor: {
@@ -3250,8 +3232,8 @@ export function createComponentInstance(
 export const MULTI_INPUT_GATE_TYPES: ComponentType[] = ['and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity'];
 
 // Parts whose single pin can be wider than 1 bit (Logisim Pin); the pin's width is the part's width. Registry parts
-// say so themselves (PartDefinition.widePin: constant, do-not-connect mark)
-const BUILT_IN_WIDE_PINS: Partial<Record<ComponentType, WidePinSide>> = { switch: 'output', led: 'input' };
+// say so themselves (PartDefinition.widePin: switch, constant, do-not-connect mark)
+const BUILT_IN_WIDE_PINS: Partial<Record<ComponentType, WidePinSide>> = { led: 'input' };
 const widePinSide = (type: ComponentType): WidePinSide | undefined => getPart(type)?.widePin ?? BUILT_IN_WIDE_PINS[type];
 
 export function getBitWidth(comp: CircuitComponentInstance): number {
@@ -3324,23 +3306,16 @@ export function getComponentSize(comp: CircuitComponentInstance): { width: numbe
   }
   const ttl = ttlChipOf(comp.type);
   if (ttl) return ttlSize(ttl);
-  if (w > 1) return { width: Math.min(w, 8) * 10 + 20, height: Math.ceil(w / 8) * 20 + 20 };
+  if (w > 1) return widePinBodySize(w);
   return { width: meta?.width ?? 60, height: meta?.height ?? 50 };
 }
 
 // Give a part with a wide pin (switch, LED, constant, ...) a new bit width: the pin gets the width (and moves with
-// the body), the stored value keeps only the bits that still exist
+// the body), the stored value keeps only the bits that still exist (a registry part's withWidth says how)
 export function setBitWidth(comp: CircuitComponentInstance, width: number): CircuitComponentInstance {
   const w = clampBitWidth(width);
-  const next = withWidePinWidth(comp, widePinSide(comp.type) ?? 'output', w, {
-    inputValue: comp.type === 'switch' && w > 1 ? (maskToWidth(comp.state.inputValue, w) ?? (comp.state.on ? 1 : 0)) : undefined,
-  });
-  if (comp.type === 'switch' && w === 1) next.state.on = (comp.state.inputValue ?? (comp.state.on ? 1 : 0)) % 2 === 1;
-  if (comp.type === 'switch' && comp.state.pinTristate) {
-    delete next.state.portValue;
-    delete next.state.portBits;
-    Object.assign(next.state, floatingSwitchState(w));
-  }
+  const own = getPart(comp.type)?.withWidth;
+  const next = own ? own(comp, w) : withWidePinWidth(comp, widePinSide(comp.type) ?? 'output', w, { inputValue: undefined });
   return updatePinPositions(next);
 }
 
@@ -3368,34 +3343,6 @@ export function tickClocks(components: CircuitComponentInstance[], ids?: Set<str
     const tk = tickOf(c);
     return tk ? tk.advance(c, tick) : c;
   });
-}
-
-// ---- Three-state input pin (Logisim Pin 'tristate', evolution behavior="tristate") ----------------
-// It starts floating and a click cycles a bit 0 → 1 → Z → 0, like Logisim's poke. Floating bits live in
-// portValue (1 bit) / portBits (wide), the fields an outside driver of an IC port uses as well.
-
-/** The bits a switch drives now, LSB first */
-export function switchBits(c: CircuitComponentInstance): SignalValue[] {
-  const w = c.outputs[0]?.width ?? 1;
-  if (w > 1) return c.state.portBits && c.state.portBits.length === w ? [...c.state.portBits] : numberToBits(c.state.inputValue ?? 0, w);
-  return [c.state.portValue ?? (c.state.on ? 1 : 0)];
-}
-
-/** State fields that make a switch drive these bits (LSB first) */
-export function switchStateFor(bits: SignalValue[]): Partial<CircuitComponentInstance['state']> {
-  const known = bits.every((b) => b === 0 || b === 1);
-  if (bits.length > 1) return known ? { inputValue: bitsToNumber(bits), portBits: undefined } : { portBits: [...bits] };
-  return known ? { on: bits[0] === 1, portValue: undefined } : { portValue: bits[0] };
-}
-
-/** A switch of this width with every bit floating (three-state start and reset) */
-export function floatingSwitchState(width: number): Partial<CircuitComponentInstance['state']> {
-  return width > 1 ? { portBits: Array<SignalValue>(width).fill('Z') } : { portValue: 'Z' };
-}
-
-/** One click on a switch bit: 0 → 1, 1 → Z (three-state) or 0, anything else → 0 */
-export function nextSwitchBit(b: SignalValue, tristate: boolean): SignalValue {
-  return b === 0 ? 1 : b === 1 ? (tristate ? 'Z' : 0) : 0;
 }
 
 // ---- Splitter (Logisim circuit/Splitter*) ----------------------------------------------------------
@@ -5432,9 +5379,10 @@ export function updatePinPositions(comp: CircuitComponentInstance): CircuitCompo
   const size = getComponentSize(comp);
   const cx = size.width / 2;
   const cy = size.height / 2;
-  // A wide switch/LED keeps its pin on the middle of its side
-  const sizedPin = (comp.type === 'switch' || comp.type === 'led') && getBitWidth(comp) > 1
-    ? { relX: comp.type === 'led' ? 0 : size.width, relY: Math.round(size.height / 2 / 10) * 10 }
+  // A wide pin drawn one cell per bit (LED, a registry part with widePinBody: switch) stays on the middle of its side
+  const sizedSide = comp.type === 'led' || getPart(comp.type)?.widePinBody ? widePinSide(comp.type) : undefined;
+  const sizedPin = sizedSide && getBitWidth(comp) > 1
+    ? { relX: sizedSide === 'input' ? 0 : size.width, relY: Math.round(size.height / 2 / 10) * 10 }
     : undefined;
 
   const rotatePoint = (relX: number, relY: number) => {
@@ -5810,27 +5758,6 @@ export function simulateCircuitStep(
     });
   });
 
-  // A wide source drives its number as bits
-  const driveNumber = (comp: CircuitComponentInstance, n: number) => {
-    const out = comp.outputs[0];
-    if (!out) return;
-    const w = out.width ?? 1;
-    if (w === 1) {
-      const v: SignalValue = n % 2 === 1 ? 1 : 0;
-      if (out.value !== v) {
-        out.value = v;
-        hasChanged = true;
-      }
-      return;
-    }
-    const bits = numberToBits(n, w);
-    if (!sameBits(out.bits, bits)) {
-      out.bits = bits;
-      out.value = summarizeBits(bits);
-      hasChanged = true;
-    }
-  };
-
   // Output setters of a registry source part in step 1 (the same rules as step 3's setOut / setBitsOut)
   const sourceDriver = (comp: CircuitComponentInstance): DriveContext => {
     const setOut = (idx: number, val: SignalValue) => {
@@ -5861,30 +5788,7 @@ export function simulateCircuitStep(
 
   // Step 1: Update source components outputs (switch, vcc, gnd, clock)
   newComps.forEach((comp) => {
-    const portBits = comp.state.portBits;
-    if (comp.type === 'switch' && portBits && portBits.length > 1 && comp.outputs[0]) {
-      // A wide IC port inside: the outside bits as they are (x/E/Z included)
-      const out = comp.outputs[0];
-      if (!sameBits(out.bits, portBits)) {
-        out.bits = [...portBits];
-        out.value = summarizeBits(portBits);
-        hasChanged = true;
-      }
-    } else if (comp.type === 'switch' && (comp.outputs[0]?.width ?? 1) > 1) {
-      driveNumber(comp, comp.state.inputValue ?? 0);
-    } else if (comp.type === 'switch') {
-      const targetVal: SignalValue = comp.state.portValue ?? (comp.state.on ? 1 : 0);
-      if (comp.outputs[0] && comp.outputs[0].value !== targetVal) {
-        comp.outputs[0].value = targetVal;
-        hasChanged = true;
-      }
-    } else if (comp.type === 'pushbutton') {
-      const targetVal: SignalValue = comp.state.portValue ?? (comp.state.on ? 1 : 0);
-      if (comp.outputs[0] && comp.outputs[0].value !== targetVal) {
-        comp.outputs[0].value = targetVal;
-        hasChanged = true;
-      }
-    } else if (comp.type === 'dipSwitch') {
+    if (comp.type === 'dipSwitch') {
       const bits = comp.state.dipBits ?? 0;
       comp.outputs.forEach((p, i) => {
         const targetVal: SignalValue = (bits >>> i) & 1 ? 1 : 0;
@@ -8064,13 +7968,14 @@ export const CHIPTUNE_NOTE_NAMES: Record<number, string> = {
  * Recursively trace boolean algebraic expressions backwards from an output pin to input switches
  */
 /**
- * Names of the input switches/buttons as they appear in formulas and truth tables. A part keeps its own
- * label when that label is unique and not the default one; the others become A, B, C ... (otherwise every
- * fresh switch is called "Giriş Anahtarı" and formulas read "Giriş Anahtarı · Giriş Anahtarı").
+ * Names of the input variables (switches, buttons: PartBoolean.variable) as they appear in formulas and truth
+ * tables. A part keeps its own label when that label is unique and not a default one (an input part's name in any
+ * UI language); the others become A, B, C ... (otherwise every fresh switch is called "Input Switch" and formulas
+ * read "Input Switch · Input Switch").
  */
 export function getInputSignalNames(components: CircuitComponentInstance[]): Map<string, string> {
-  const inputs = components.filter((c) => c.type === 'switch' || c.type === 'pushbutton');
-  const defaults = new Set([COMPONENT_CATALOG.switch.name, COMPONENT_CATALOG.pushbutton.name, '']);
+  const inputs = components.filter(isInputVariable);
+  const defaults = new Set(['', ...allParts().filter((d) => d.boolean?.variable).flatMap((d) => partNamesAll(d.id))]);
   const count = new Map<string, number>();
   for (const c of inputs) {
     const l = (c.label || '').trim();
@@ -8183,10 +8088,6 @@ function booleanExprOf(
   const comp = ctx.byId.get(compId);
   if (!comp) return '?';
 
-  if (comp.type === 'switch' || comp.type === 'pushbutton') {
-    if (isWidePin(comp.outputs[0])) return OPAQUE_EXPR;
-    return ctx.inputNames.get(comp.id) || (comp.type === 'switch' ? 'SW' : 'BTN');
-  }
   // Parts of the component registry say what kind of formula they have
   const own = getPart(comp.type)?.boolean;
   if (own?.kind === 'source') return own.source?.(comp, ctx.inputNames.get(comp.id)) ?? OPAQUE_EXPR;
@@ -8376,8 +8277,6 @@ function getObservableOutputs(components: CircuitComponentInstance[]) {
       });
     } else if (
       c.outputs.length > 0 &&
-      c.type !== 'switch' &&
-      c.type !== 'pushbutton' &&
       c.type !== 'dipSwitch' &&
       c.type !== 'asciiKeyboard' &&
       c.type !== 'joystick' &&
@@ -8438,12 +8337,15 @@ export function generateBooleanExpressions(
 export const MAX_TRUTH_TABLE_INPUT_BITS = 8;
 export const MAX_MINIMIZE_INPUT_BITS = 6;
 
+// An input variable of the formulas and the truth table (a switch, a push button)
+export const isInputVariable = (c: CircuitComponentInstance): boolean => !!getPart(c.type)?.boolean?.variable;
+
 // Bit width of an input source as the truth table drives it (a push button is always 1 bit)
-const truthInputWidth = (c: CircuitComponentInstance) => (c.type === 'switch' ? c.outputs[0]?.width ?? 1 : 1);
+const truthInputWidth = (c: CircuitComponentInstance) => getPart(c.type)?.boolean?.variable?.width?.(c) ?? 1;
 
 // Bit `bit` of an input source's current value
 const truthInputBit = (c: CircuitComponentInstance, bit: number): 0 | 1 =>
-  truthInputWidth(c) > 1 ? ((Math.floor((c.state.inputValue ?? 0) / 2 ** bit) % 2) as 0 | 1) : c.state.on ? 1 : 0;
+  (Math.floor((getPart(c.type)?.boolean?.variable?.value(c) ?? 0) / 2 ** bit) % 2) as 0 | 1;
 
 /**
  * Sets input sources to the bits of one truth-table row. `values` follows `columns` (one entry per bit,
@@ -8463,13 +8365,11 @@ export function applyTruthTableInputs(
   });
   return components.map((c) => {
     const bits = byComp.get(c.id);
-    if (!bits) return c;
-    if (truthInputWidth(c) > 1) {
-      let n = c.state.inputValue ?? 0;
-      for (const { bit, v } of bits) n += (v - (Math.floor(n / 2 ** bit) % 2)) * 2 ** bit;
-      return { ...c, state: { ...c.state, inputValue: n, portBits: undefined } };
-    }
-    return { ...c, state: { ...c.state, on: bits[0].v === 1, portValue: undefined } };
+    const variable = getPart(c.type)?.boolean?.variable;
+    if (!bits || !variable) return c;
+    let n = variable.value(c);
+    for (const { bit, v } of bits) n += (v - (Math.floor(n / 2 ** bit) % 2)) * 2 ** bit;
+    return variable.set(c, n);
   });
 }
 
@@ -8482,7 +8382,7 @@ export function generateTruthTable(
   wires: CircuitWire[]
 ): TruthTableData | null {
   // 1. Identify input switches & buttons
-  const switchComps = components.filter((c) => c.type === 'switch' || c.type === 'pushbutton');
+  const switchComps = components.filter(isInputVariable);
   if (switchComps.length === 0) return null;
 
   // 2. Identify observable outputs (LEDs, Probes, Buzzer, or output pins of gates/blocks)

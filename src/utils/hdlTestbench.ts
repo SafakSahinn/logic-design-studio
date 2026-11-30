@@ -104,10 +104,9 @@ function plan(
     const pins = p.source?.pins ?? [];
     const pinOf = (id: string) => comp?.outputs.find((q) => q.id === id) ?? comp?.inputs.find((q) => q.id === id);
     let bits: Bit[];
-    const ownHeld = comp && getPart(comp.type)?.test?.held;
-    // A part of the component registry says what its port holds
-    if (comp && ownHeld) bits = ownHeld(comp, p.width);
-    else if (comp?.type === 'switch' && comp.state.pinTristate) bits = Array<Bit>(p.width).fill('Z');
+    // A part of the component registry may say what its port holds (a three-state switch floats)
+    const ownHeld = comp && getPart(comp.type)?.test?.held?.(comp, p.width);
+    if (ownHeld) bits = ownHeld;
     // A pass / two-way switch's lever is held where it is on the canvas (a test vector cannot move it)
     else if (comp && EXTRA_SWITCH_TYPES.has(comp.type)) bits = [comp.state.switchClosed ? 1 : 0];
     else if (comp?.type === 'portIo') bits = Array.from({ length: p.width }, (_, k) => portPokeOf(comp, k) as Bit);

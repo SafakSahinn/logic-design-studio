@@ -1,6 +1,6 @@
 // A part whose single pin may be wider than 1 bit (Aşama 7e-2): the pin's width is the part's bit width, like a
 // Pin, a Constant or a Do Not Connect mark. The registry parts that have such a pin (PartDefinition.widePin) share
-// this; the old switch / LED use it through getBitWidth / setBitWidth until they move too.
+// this; the old LED uses it through getBitWidth / setBitWidth until it moves too.
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
 import { MAX_BIT_WIDTH } from '../../types/logic';
 import type { PartAttribute } from '../registry';
@@ -11,6 +11,11 @@ export type WidePinSide = 'input' | 'output';
 /** Bit width of the part's wide pin */
 export function widePinWidth(comp: CircuitComponentInstance, side: WidePinSide): number {
   return (side === 'input' ? comp.inputs[0]?.width : comp.outputs[0]?.width) ?? 1;
+}
+
+/** Body of a pin wider than 1 bit, drawn like Logisim's: one 10px cell per bit, 8 bits a row */
+export function widePinBodySize(width: number): { width: number; height: number } {
+  return { width: Math.min(width, 8) * 10 + 20, height: Math.ceil(width / 8) * 20 + 20 };
 }
 
 /** A width the user asked for, rounded and kept within 1..MAX_BIT_WIDTH */

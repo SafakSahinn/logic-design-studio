@@ -1,0 +1,11 @@
+{
+  "meta": {
+    "name": "Push Button",
+    "toolbox": "Push Button",
+    "badge": "Pulse",
+    "description": "Spring-loaded momentary button: 1 while held down, back to 0 when released"
+  },
+  "body": {
+    "push": "PUSH"
+  }
+}

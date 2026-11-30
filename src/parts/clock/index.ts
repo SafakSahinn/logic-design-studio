@@ -3,6 +3,7 @@
 // Moved into the registry in Aşama 7e-3a.
 import { registerNamespace } from '../../i18n';
 import { partNamespace, registerPart } from '../registry';
+import { icInputBit } from '../shared/icInput';
 import { drawClock } from './draw';
 import { PART_ID } from './id';
 import en from './locales/en.json';
@@ -72,6 +73,8 @@ registerPart({
     pokeTicksAll: true,
   },
   clickControl: true,
+  // An IC input port: the outside value as it is
+  icInput: icInputBit,
   // Back to tick 0 when the circuit is reset (test vectors)
   resetState(comp) {
     resetClockState(comp.state);

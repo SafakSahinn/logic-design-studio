@@ -5,9 +5,9 @@ import {
   FLIP_FLOP_TYPES,
   MEM_TYPES,
   RAM_TYPES,
-  floatingSwitchState,
   tickClocks,
   getInputSignalNames,
+  isInputVariable,
   portPokeState,
   simulateCircuit,
 } from './circuitEngine';
@@ -130,7 +130,6 @@ export interface ParsedTestVector {
 
 // Output parts of the older format, in canvas order: own label when unique and not the default, else OUT0, OUT1...
 const LEGACY_OUTPUT_TYPES = ['led', 'probe', 'buzzer'];
-const LEGACY_INPUT_TYPES = ['switch', 'pushbutton'];
 const legacyOutputNames = (outputs: CircuitComponentInstance[]): Map<string, string> => {
   const count = new Map<string, number>();
   for (const c of outputs) count.set((c.label || '').trim(), (count.get((c.label || '').trim()) || 0) + 1);
@@ -213,7 +212,7 @@ export function parseTestVector(
   // --- the app's older format: "inputs | expected outputs" -------------------------------------------
   if (stripComment(lines[firstData]).includes('|')) {
     const errors: string[] = [];
-    const inComps = components.filter((c) => LEGACY_INPUT_TYPES.includes(c.type));
+    const inComps = components.filter(isInputVariable);
     const outComps = components.filter((c) => LEGACY_OUTPUT_TYPES.includes(c.type));
     const inCols = inComps.map((c) => firstPortOf(c.id));
     const outCols = outComps.map((c) => firstPortOf(c.id));
@@ -403,12 +402,6 @@ export function resetCircuitState(components: CircuitComponentInstance[]): Circu
     }
     // Parts of the component registry (Aşama 6+) reset their own run state
     getPart(c.type)?.resetState?.(n);
-    // A three-state input pin starts floating again, as Logisim resets its pin state
-    if (c.type === 'switch' && st.pinTristate) {
-      delete st.portValue;
-      delete st.portBits;
-      Object.assign(st, floatingSwitchState(c.outputs[0]?.width ?? 1));
-    }
     return n;
   });
 }
@@ -431,21 +424,6 @@ function driveInput(comps: CircuitComponentInstance[], sig: TvSignal, cell: TvCe
     // An input-only port: the levels the user sets on its pins (floating = not set)
     if (bits.some((b) => b !== 0 && b !== 1 && b !== 'Z')) return `${sig.name}: Port I/O pini yalnız 0, 1 ya da boşta (Z) olur`;
     Object.assign(st, portPokeState(bits));
-    return null;
-  }
-  if (c.type === 'switch' && sig.width > 1) {
-    if (known) {
-      delete st.portBits;
-      st.inputValue = toNumber(bits as (0 | 1)[]);
-    } else st.portBits = bits as SignalValue[];
-    return null;
-  }
-  if (c.type === 'switch' || c.type === 'pushbutton') {
-    const b = bits[0];
-    if (b === 0 || b === 1) {
-      delete st.portValue;
-      st.on = b === 1;
-    } else st.portValue = b;
     return null;
   }
   // Parts of the component registry drive their own port

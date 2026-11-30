@@ -440,17 +440,10 @@ export function evaluateSubcircuitStateful(
     const comp = intComps.find((c) => c.id === port.targetCompId);
     if (!comp) return;
 
-    if (comp.type === 'switch' && w > 1) {
-      // A wide switch drives the outside bits instead of its own number
-      comp.state.portBits = [...bits];
-      if (comp.outputs[0]) {
-        comp.outputs[0].bits = [...bits];
-        comp.outputs[0].value = val;
-      }
-    } else if (comp.type === 'switch' || comp.type === 'pushbutton' || comp.type === 'clock') {
-      comp.state.on = val === 1;
-      comp.state.portValue = val;
-      if (comp.outputs[0]) comp.outputs[0].value = val;
+    // An input part (switch, button, clock) drives the outside bits itself
+    const ownInput = getPart(comp.type)?.icInput;
+    if (ownInput) {
+      ownInput(comp, bits);
     } else {
       // A bare pin as port: writing its value would be undone by net resolution (an undriven net floats),
       // so put a hidden driver on the pin's location for this evaluation
@@ -548,7 +541,7 @@ export function buildSubcircuitFromSelection(
   let inPortCount = 0;
 
   selectedComponents.forEach((c) => {
-    if (['switch', 'pushbutton', 'clock'].includes(c.type)) {
+    if (getPart(c.type)?.icInput) {
       inPorts.push({
         id: `port_in_${inPortCount++}`,
         name: c.label || `IN${inPortCount}`,

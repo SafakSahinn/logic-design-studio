@@ -27,6 +27,8 @@ import './tunnel';
 import './powerOnReset';
 import './clock';
 import './programmableGenerator';
+import './switch';
+import './pushbutton';
 
 export {
   allParts,
@@ -38,6 +40,7 @@ export {
   onSimulationRequest,
   partFixedLabel,
   partName,
+  partNamesAll,
   partNamespace,
   partSize,
   partText,
@@ -73,6 +76,7 @@ export type {
   PartTest,
   PartTestBit,
   PartTick,
+  PartVariable,
   PartAttribute,
   PartAttrKind,
   PartAttrOption,
@@ -84,7 +88,9 @@ export type {
 } from './registry';
 export { PART_IDS, type PartId } from './ids';
 // Behaviour the old code shares with moved parts until its own parts move too
-export { clampBitWidth, maskToWidth, widePinWidth, withWidePinWidth, type WidePinSide } from './shared/widePin';
+export { clampBitWidth, maskToWidth, widePinBodySize, widePinWidth, withWidePinWidth, type WidePinSide } from './shared/widePin';
+export { drawWidePin } from './shared/widePinDraw';
 export { getPorConfig, porSizeOf } from './powerOnReset/model';
 export { getClockConfig, resetClockState } from './clock/model';
+export { floatingSwitchState, nextSwitchBit, switchBits, switchStateFor } from './switch/model';
 export { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, pgStateCount } from './programmableGenerator/model';

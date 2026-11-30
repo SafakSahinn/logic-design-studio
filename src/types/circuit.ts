@@ -20,9 +20,6 @@ export type TtlChipId = (typeof TTL_CHIP_IDS)[number];
 export type TtlType = `ttl${TtlChipId}`;
 
 export type ComponentType =
-  // Inputs
-  | 'switch'
-  | 'pushbutton'
   // Logisim Wiring: a single P / N transistor and the P + N pair (Aşama 5g-c)
   | 'transistor'
   | 'transmissionGate'

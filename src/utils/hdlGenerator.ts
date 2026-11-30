@@ -203,7 +203,7 @@ function wrap(e: string): string {
 // ---------------------------------------------------------------------------
 // Joystick and real-time clock values come from outside (an FPGA pin / a board resource); a matrix keypad
 // and a port I/O are blocks (their pins go both ways), see their cases below
-const INPUT_TYPES = ['switch', 'pushbutton', 'dipSwitch', 'asciiKeyboard', 'joystick', 'realTimeClock', 'slider'];
+const INPUT_TYPES = ['dipSwitch', 'asciiKeyboard', 'joystick', 'realTimeClock', 'slider'];
 const OUTPUT_TYPES = ['led', 'probe', 'buzzer', 'sevenSegment', 'hexDigit', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'evoBuzzer', 'twoPinLed'];
 const PASSIVE_TYPES = ['textLabel', 'image'];
 const TRI_TYPES = ['triState', 'controlledInverter', 'transistor', 'transmissionGate', 'passSwitch', 'twoWaySwitch'];
@@ -226,7 +226,7 @@ const ttlFloats = (c: CircuitComponentInstance) => {
 // three-state input pins
 const canFloat = (c?: CircuitComponentInstance) =>
   !!c &&
-  (TRI_TYPES.includes(c.type) || c.type === 'ram' || c.type === 'rom' || c.type === 'dualRam' || (OUTPUT_MODE_TYPES.includes(c.type) && !!c.state.outputMode && c.state.outputMode !== '01') || plexerFloats(c) || ttlFloats(c) || (c.type === 'switch' && !!c.state.pinTristate) || c.type === 'portIo' || (c.type === 'matrixKeypad' && getIo5Config(c).keypadMode === 'raw') || !!getPart(c.type)?.hdlIo?.canFloat?.(c));
+  (TRI_TYPES.includes(c.type) || c.type === 'ram' || c.type === 'rom' || c.type === 'dualRam' || (OUTPUT_MODE_TYPES.includes(c.type) && !!c.state.outputMode && c.state.outputMode !== '01') || plexerFloats(c) || ttlFloats(c) || c.type === 'portIo' || (c.type === 'matrixKeypad' && getIo5Config(c).keypadMode === 'raw') || !!getPart(c.type)?.hdlIo?.canFloat?.(c));
 // The level a registry part pulls its net to (a pull resistor), as in the simulator
 const partPull = (c: CircuitComponentInstance) => getPart(c.type)?.net?.pull?.(c) ?? undefined;
 // TTL pin with a built-in pull-up (7447 BI'/RBO')
@@ -449,7 +449,8 @@ function buildModule(
       const width = spec.subDef ? subcircuitPortWidth(spec.subDef, p) : 1;
       addPort({ name: pn, dir: 'in', width });
       const target = compById.get(p.targetCompId);
-      if (target && (target.type === 'switch' || target.type === 'pushbutton')) {
+      // An input part bound to the port (a switch, a button) is driven by it directly
+      if (target && getPart(target.type)?.hdlIo?.boundInIc) {
         if (target.outputs[0]) pinExpr.set(target.outputs[0].id, pn);
       } else {
         portBound.set(p.targetPinId, pn);
@@ -533,14 +534,6 @@ function buildModule(
       warnings.push(`${c.label || 'Kaydırıcı'}: IC içinde kaydırıcı şimdiki değerinde sabit (${v}).`);
       continue;
     }
-    if (spec.subPorts && (c.type === 'switch' || c.type === 'pushbutton')) {
-      // Inside an IC an unbound switch is a constant at its current position
-      if (c.outputs[0] && !pinExpr.has(c.outputs[0].id)) {
-        if (outW > 1) setWideConstant(c.outputs[0].id, c.state.inputValue ?? 0, outW);
-        else pinExpr.set(c.outputs[0].id, c.state.on ? L.one : L.zero);
-      }
-      continue;
-    }
     const label = c.label || c.type;
     if (c.type === 'dipSwitch') {
       // one input port, bit i = switch i+1
@@ -580,11 +573,6 @@ function buildModule(
       addPort({ name: ps, dir: 'in', width: 1, source: { compId: c.id, type: c.type, group: 'strobe', pins: c.outputs.slice(7, 8).map((p) => p.id) } });
       c.outputs.slice(0, 7).forEach((p, i) => pinExpr.set(p.id, vecIndex(pd, i)));
       if (c.outputs[7]) pinExpr.set(c.outputs[7].id, ps);
-    } else {
-      // switch (also a multi-bit one), push button
-      const pn = names.make(`in_${label}`, 'in_sig');
-      addPort({ name: pn, dir: 'in', width: c.type === 'switch' ? outW : 1, source: { compId: c.id, type: c.type, pins: c.outputs.slice(0, 1).map((p) => p.id) } });
-      if (c.outputs[0]) pinExpr.set(c.outputs[0].id, pn);
     }
   }
 
@@ -664,7 +652,7 @@ function buildModule(
     for (const d of key.split('|')) {
       const owner = pinOwner.get(d);
       const pe = pinExpr.get(d);
-      if (owner?.type !== 'switch' || !owner.state.pinTristate || !pe || pe === bn) continue;
+      if (!owner || partHdlRole(owner) !== 'input' || !getPart(owner.type)?.hdlIo?.canFloat?.(owner) || !pe || pe === bn) continue;
       body.push(L.assign(bn, pe));
       pinExpr.set(d, bn);
     }

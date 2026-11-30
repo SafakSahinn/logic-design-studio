@@ -8,7 +8,7 @@
 // Everything a hook needs from them is handed in through its context object. Only `import type` of the
 // shared types is allowed. This keeps the old code depending on the registry and never the other way.
 import type { ComponentType, MouseEvent, ReactNode } from 'react';
-import i18n, { registerNamespace } from '../i18n';
+import i18n, { registerNamespace, SUPPORTED_LANGUAGES } from '../i18n';
 import type { CircuitComponentInstance, CircuitWire, ComponentCategory, ComponentMetadata, PinDefinition } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import type { BoardIoKind } from '../fpga/board/model';
@@ -129,6 +129,22 @@ export interface PartBoolean {
    * `traced` one per pin, null = no driver). null = the output has no formula. Without it the part's name is used.
    */
   expr?(comp: CircuitComponentInstance, pinIndex: number | undefined, inputs: string[], traced: (string | null)[]): string | null;
+  /**
+   * Source parts that are input variables of the circuit (a switch, a push button): they get the variable names
+   * (A, B, ... unless their label is their own), the truth table sweeps their bits and the older test-vector format
+   * reads them as its inputs
+   */
+  variable?: PartVariable;
+}
+
+/** An input variable of the truth table: its value as a number of `width` bits */
+export interface PartVariable {
+  /** Bits the truth table sweeps; default 1 */
+  width?(comp: CircuitComponentInstance): number;
+  /** The value the part gives now (bit i = variable bit i) */
+  value(comp: CircuitComponentInstance): number;
+  /** The part set to give `value` (a copy) */
+  set(comp: CircuitComponentInstance, value: number): CircuitComponentInstance;
 }
 
 /** What a part's draw() gets from the canvas renderer (the same colours the built-in parts use) */
@@ -169,6 +185,8 @@ export interface CanvasActions {
   sliderDown(e: MouseEvent, comp: CircuitComponentInstance): void;
   /** A push button goes down / up */
   button(e: MouseEvent, compId: string, down: boolean): void;
+  /** Clicks bit `bit` of a part's wide pin (PartDefinition.pokeBit: a wide switch flips that bit) */
+  toggleBit(e: MouseEvent, compId: string, bit: number): void;
   /** Types a character on an ASCII keyboard */
   keyboardChar(e: MouseEvent, compId: string, char: string): void;
 }
@@ -338,9 +356,10 @@ export interface PartTest {
   drive?(comp: CircuitComponentInstance, bits: PartTestBit[], signal: string): string | null;
   /**
    * HDL testbench: the bits (LSB first) the part's input port of `width` bits holds from power-up; default the
-   * settled canvas values of the pins behind it. `comp` is the part after the canvas settled.
+   * settled canvas values of the pins behind it (also when it returns undefined). `comp` is the part after the
+   * canvas settled.
    */
-  held?(comp: CircuitComponentInstance, width: number): PartTestBit[];
+  held?(comp: CircuitComponentInstance, width: number): PartTestBit[] | undefined;
   /** HDL testbench: a note (already translated) added once when the circuit has the part */
   benchNote?(): string;
 }
@@ -433,6 +452,11 @@ export interface PartHdl {
   ports?(comp: CircuitComponentInstance, ctx: HdlPortContext): void;
   /** The part can leave its output net floating (tri-state, open collector): such drivers may share a net */
   canFloat?(comp: CircuitComponentInstance): boolean;
+  /**
+   * Input parts that are IC ports (PartDefinition.icInput): in the IC's module the port bound to the part drives its
+   * output pin directly (a switch, a push button), instead of the part writing its own ports
+   */
+  boundInIc?: boolean;
 }
 
 export interface PartDefinition {
@@ -472,6 +496,16 @@ export interface PartDefinition {
    * first output's (see shared/widePin.ts)
    */
   widePin?: 'input' | 'output';
+  /**
+   * Wide-pin parts drawn one cell per bit when wider than 1 bit (widePinBodySize): the pin then sits on the middle of
+   * its side (placed by the canvas, so the part needs no pinPoints)
+   */
+  widePinBody?: boolean;
+  /**
+   * Wide-pin parts: the part with its pin set to `width` bits (already within 1..32) when its stored state must
+   * follow the width (a switch's value); default withWidePinWidth. The pins are placed again afterwards.
+   */
+  withWidth?(comp: CircuitComponentInstance, width: number): CircuitComponentInstance;
   /** Rows of the attribute panel, in order; the label-position row is added after them */
   attributes?: PartAttribute[];
   /**
@@ -512,6 +546,19 @@ export interface PartDefinition {
    * with its own state object. The canvas simulates the circuit afterwards.
    */
   poke?(comp: CircuitComponentInstance): CircuitComponentInstance;
+  /** A click on bit `bit` of the part's wide pin (CanvasActions.toggleBit): the part after it, a copy */
+  pokeBit?(comp: CircuitComponentInstance, bit: number): CircuitComponentInstance;
+  /**
+   * The pointer came up anywhere (or the window lost focus): a part held down while pressed (a push button) returns
+   * itself let go, a copy; null when it is not held
+   */
+  release?(comp: CircuitComponentInstance): CircuitComponentInstance | null;
+  /**
+   * The part is an input port of an IC made from its circuit (switches, push buttons, clocks): puts the outside bits
+   * (LSB first, as wide as the port) on its output before the inner circuit runs. `comp` is the IC's own copy of the
+   * part (its state and pins copied): change it in place.
+   */
+  icInput?(comp: CircuitComponentInstance, bits: SignalValue[]): void;
   /**
    * The wall-clock time (ms, see DriveContext.now) at which the part's outputs change by themselves, undefined for
    * never: the canvas simulates again then, whether the simulation runs or not. `top` is false for a part inside an
@@ -663,6 +710,11 @@ export function partToolboxName(type: string): { label: string; badge?: string }
 /** Display name of a part in the current UI language */
 export function partName(id: PartId): string {
   return partText(id, 'meta.name');
+}
+
+/** Display names of a part in every UI language (e.g. to tell a default label from one the user gave) */
+export function partNamesAll(id: PartId): string[] {
+  return SUPPORTED_LANGUAGES.map((lng) => i18n.getFixedT(lng, partNamespace(id))('meta.name'));
 }
 
 /** Text of a part's i18n key in the current UI language */
