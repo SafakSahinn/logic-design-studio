@@ -95,6 +95,11 @@ export interface PartNet {
   pull?(comp: CircuitComponentInstance): 0 | 1 | 'E' | undefined;
   /** The part's output pins also take their net's value (a tunnel shows the net it sits on) */
   readsNet?: boolean;
+  /**
+   * A wireless conduit (a tunnel): all of the part's pins are one net, joined with every part that gives the same
+   * key. The simulator, the netlist (HDL, report) and the Boolean tracer never take its outputs as the net's driver.
+   */
+  joinKey?(comp: CircuitComponentInstance): string;
 }
 
 /** The part in the Boolean expressions and the truth table */

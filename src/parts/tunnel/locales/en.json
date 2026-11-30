@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Tunnel",
+    "toolbox": "Tunnel",
+    "badge": "Net",
+    "description": "Connects its net to every other tunnel with the same name, without a wire (keeps the canvas free of long wires)"
+  }
+}

@@ -2629,26 +2629,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     outputs: [{ id: 'out', name: 'CLK', type: 'output', relX: 60, relY: 30 }],
     description: 'Periyodik 0-1 kare dalga darbe üreteci',
   },
-  tunnel: {
-    type: 'tunnel',
-    name: 'Tünel (Kablosuz Hat)',
-    category: 'inputs',
-    width: 64,
-    height: 32,
-    inputs: [{ id: 'in', name: 'T', type: 'input', relX: 0, relY: 20 }],
-    outputs: [{ id: 'out', name: 'T', type: 'output', relX: 64, relY: 20 }],
-    description: 'Aynı ada sahip diğer tünellerle havadan elektriksel bağlantı kurar (Kablo kalabalığını önler)',
-  },
-  pullResistor: {
-    type: 'pullResistor',
-    name: 'Pull Direnci (Pull Resistor)',
-    category: 'inputs',
-    width: 30,
-    height: 56,
-    inputs: [{ id: 'in', name: 'P', type: 'input', relX: 15, relY: 0 }],
-    outputs: [],
-    description: 'Bağlı olduğu hat hiçbir parça tarafından sürülmüyorsa (Hi-Z / x) hattı 0 (pull-down) ya da 1 (pull-up) seviyesine çeker',
-  },
   // Logisim-evolution Transistor / Transmission Gate at Logisim's own size: source on the left, drain on the
   // right, the gate(s) above / below the middle (transistorGateOnTop)
   transistor: {
@@ -5948,7 +5928,7 @@ const readBits = (pin: CircuitPin | undefined, w: number): SignalValue[] => {
 
 
 // Parts whose pins take the width of the net they sit on instead of setting it
-const WIDTH_FOLLOWERS = new Set<ComponentType>(['tunnel', 'probe', 'pullResistor']);
+const WIDTH_FOLLOWERS = new Set<ComponentType>(['probe']);
 
 // Same bit arrays (both absent counts as same)
 export const sameBits = (a: SignalValue[] | undefined, b: SignalValue[] | undefined): boolean => {
@@ -6267,18 +6247,16 @@ export function simulateCircuitStep(
     }
   });
 
-  // Connect matching Tunnels wirelessly into the same electrical net (Global Net Wireless Bus)
+  // Connect parts with the same join key (tunnels with the same name) wirelessly into one electrical net
   const tunnelsByLabel = new Map<string, string[]>();
-  newComps
-    .filter((c) => c.type === 'tunnel')
-    .forEach((t) => {
-      const lbl = (t.label || 'Tünel').trim();
-      if (!tunnelsByLabel.has(lbl)) tunnelsByLabel.set(lbl, []);
-      const inPin = t.inputs[0]?.id;
-      const outPin = t.outputs[0]?.id;
-      if (inPin && outPin) unionPins(inPin, outPin);
-      if (inPin) tunnelsByLabel.get(lbl)!.push(inPin);
-    });
+  newComps.forEach((t) => {
+    const lbl = getPart(t.type)?.net?.joinKey?.(t);
+    if (lbl === undefined) return;
+    if (!tunnelsByLabel.has(lbl)) tunnelsByLabel.set(lbl, []);
+    const pins = [...t.inputs, ...t.outputs];
+    for (let i = 1; i < pins.length; i++) unionPins(pins[0].id, pins[i].id);
+    if (pins[0]) tunnelsByLabel.get(lbl)!.push(pins[0].id);
+  });
   tunnelsByLabel.forEach((pinIds) => {
     for (let i = 1; i < pinIds.length; i++) {
       if (pinIds[0] && pinIds[i]) unionPins(pinIds[0], pinIds[i]);
@@ -6313,8 +6291,8 @@ export function simulateCircuitStep(
     // A registry part says whether its outputs drive (always, never, or not right now)
     const net = ownerComp && getPart(ownerComp.type)?.net;
     if (net && (net.passive || net.released?.(ownerComp!))) return false;
-    // Tunnels and splitters are passive: a splitter only joins bit threads (bitLinks below)
-    return ownerComp?.type !== 'tunnel' && ownerComp?.type !== 'splitter';
+    // Splitters are passive: a splitter only joins bit threads (bitLinks below)
+    return ownerComp?.type !== 'splitter';
   };
   // Logisim pull resistors only act on a net nothing drives to a defined value: one level pulls
   // it there, differing pulls (or an X pull) make it E
@@ -6322,7 +6300,6 @@ export function simulateCircuitStep(
     const pulls = new Set<SignalValue>();
     pinsInNet.forEach((pinId) => {
       const owner = pinOwner.get(pinId);
-      if (owner?.type === 'pullResistor') pulls.add(owner.state.pullValue === 1 ? 1 : owner.state.pullValue === 'X' ? 'E' : 0);
       const ownPull = owner && getPart(owner.type)?.net?.pull?.(owner);
       if (ownPull !== undefined && ownPull !== null) pulls.add(ownPull);
       // TTL pins with a built-in pull-up (evolution setPullPorts, 7447 BI/RBO)
@@ -6410,7 +6387,7 @@ export function simulateCircuitStep(
       const pin = pinMap.get(pinId);
       if (!pin) return;
       const ownerComp = pinOwner.get(pinId);
-      if (pin.type === 'input' || ownerComp?.type === 'tunnel' || (!!ownerComp && !!getPart(ownerComp.type)?.net?.readsNet)) {
+      if (pin.type === 'input' || (!!ownerComp && !!getPart(ownerComp.type)?.net?.readsNet)) {
         if (pin.value !== value) {
           pin.value = value;
           hasChanged = true;
@@ -7181,9 +7158,8 @@ export function simulateCircuitStep(
       case 'probe':
       case 'buzzer':
       case 'textLabel':
-      case 'image':
-      case 'tunnel': {
-        // Output displays & wireless tunnels reflect network resolution
+      case 'image': {
+        // Output displays reflect network resolution
         break;
       }
       default:
@@ -8468,7 +8444,7 @@ function createBooleanExprContext(components: CircuitComponentInstance[], wires:
   });
   const driverByRoot = new Map<string, { comp: CircuitComponentInstance; outIdx: number }>();
   for (const c of components) {
-    if (c.type === 'tunnel') continue;
+    if (getPart(c.type)?.net?.joinKey) continue;
     c.outputs.forEach((o, idx) => {
       const r = findR(o.id);
       if (!driverByRoot.has(r)) driverByRoot.set(r, { comp: c, outIdx: idx });
@@ -8703,7 +8679,7 @@ function getObservableOutputs(components: CircuitComponentInstance[]) {
       c.type !== 'textLabel' &&
       c.type !== 'image' &&
       c.type !== 'splitter' &&
-      c.type !== 'tunnel'
+      !getPart(c.type)?.net?.joinKey
     ) {
       c.outputs.forEach((pin, pIdx) => {
         outputList.push({

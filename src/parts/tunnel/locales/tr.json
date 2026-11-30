@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Tünel (Kablosuz Hat)",
+    "toolbox": "Kablosuz Tünel",
+    "badge": "Net",
+    "description": "Aynı ada sahip diğer tünellerle havadan elektriksel bağlantı kurar (Kablo kalabalığını önler)"
+  }
+}

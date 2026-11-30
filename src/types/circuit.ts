@@ -24,8 +24,6 @@ export type ComponentType =
   | 'switch'
   | 'pushbutton'
   | 'clock'
-  | 'tunnel'
-  | 'pullResistor'
   // Logisim Wiring: a single P / N transistor and the P + N pair (Aşama 5g-c)
   | 'transistor'
   | 'transmissionGate'

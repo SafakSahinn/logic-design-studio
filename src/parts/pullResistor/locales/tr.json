@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "Pull Direnci (Pull Resistor)",
+    "toolbox": "Pull Direnci",
+    "badge": "Pull",
+    "description": "Bağlı olduğu hat hiçbir parça tarafından sürülmüyorsa (Hi-Z / x) hattı 0 (pull-down) ya da 1 (pull-up) seviyesine çeker"
+  },
+  "attributes": {
+    "pullValue": {
+      "label": "Çekilen değer",
+      "options": {
+        "0": "Pull-down (0)",
+        "1": "Pull-up (1)",
+        "X": "Hata (E)"
+      }
+    }
+  }
+}

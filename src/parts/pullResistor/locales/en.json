@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "Pull Resistor",
+    "toolbox": "Pull Resistor",
+    "badge": "Pull",
+    "description": "When nothing drives its net (Hi-Z / x), pulls it to 0 (pull-down) or 1 (pull-up)"
+  },
+  "attributes": {
+    "pullValue": {
+      "label": "Pull value",
+      "options": {
+        "0": "Pull-down (0)",
+        "1": "Pull-up (1)",
+        "X": "Error (E)"
+      }
+    }
+  }
+}

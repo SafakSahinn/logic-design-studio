@@ -1254,19 +1254,6 @@ const findTypeAttr: AttrDef = {
   set: (c, v) => ((c.state.findType ?? 'low1') === v ? null : withState(c, { findType: v as 'low1' | 'high1' | 'low0' | 'high0' })),
 };
 
-const pullAttr: AttrDef = {
-  key: 'pullValue',
-  label: 'Çekilen değer',
-  kind: 'buttons',
-  options: [
-    { value: 0, label: '0', title: 'Pull-down (0)' },
-    { value: 1, label: '1', title: 'Pull-up (1)' },
-    { value: 'X', label: 'X', title: 'Hata (E)' },
-  ],
-  get: (c) => c.state.pullValue ?? 0,
-  set: (c, v) => ((c.state.pullValue ?? 0) === v ? null : withState(c, { pullValue: v as 0 | 1 | 'X' })),
-};
-
 const ledColorAttr: AttrDef = {
   key: 'ledColor',
   label: 'Renk',
@@ -1409,9 +1396,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
       break;
     case 'bitAdder':
       list.push(arithWidthAttr, bitAdderInputsAttr);
-      break;
-    case 'pullResistor':
-      list.push(pullAttr);
       break;
     case 'transistor':
       list.push(transistorTypeAttr, transistorGateLocAttr);

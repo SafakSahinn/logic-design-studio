@@ -207,7 +207,7 @@ function wrap(e: string): string {
 // and a port I/O are blocks (their pins go both ways), see their cases below
 const INPUT_TYPES = ['switch', 'pushbutton', 'clock', 'programmableGenerator', 'dipSwitch', 'asciiKeyboard', 'joystick', 'realTimeClock', 'powerOnReset', 'slider'];
 const OUTPUT_TYPES = ['led', 'probe', 'buzzer', 'sevenSegment', 'hexDigit', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'evoBuzzer', 'twoPinLed'];
-const PASSIVE_TYPES = ['tunnel', 'textLabel', 'image', 'pullResistor'];
+const PASSIVE_TYPES = ['textLabel', 'image'];
 const TRI_TYPES = ['triState', 'controlledInverter', 'transistor', 'transmissionGate', 'passSwitch', 'twoWaySwitch'];
 // Parts of the component registry say their role themselves (a block by default)
 const partHdlRole = (c: CircuitComponentInstance) => getPart(c.type)?.hdlIo?.role;
@@ -229,6 +229,8 @@ const ttlFloats = (c: CircuitComponentInstance) => {
 const canFloat = (c?: CircuitComponentInstance) =>
   !!c &&
   (TRI_TYPES.includes(c.type) || c.type === 'ram' || c.type === 'rom' || c.type === 'dualRam' || (OUTPUT_MODE_TYPES.includes(c.type) && !!c.state.outputMode && c.state.outputMode !== '01') || plexerFloats(c) || ttlFloats(c) || (c.type === 'switch' && !!c.state.pinTristate) || c.type === 'portIo' || (c.type === 'matrixKeypad' && getIo5Config(c).keypadMode === 'raw') || !!getPart(c.type)?.hdlIo?.canFloat?.(c));
+// The level a registry part pulls its net to (a pull resistor), as in the simulator
+const partPull = (c: CircuitComponentInstance) => getPart(c.type)?.net?.pull?.(c) ?? undefined;
 // TTL pin with a built-in pull-up (7447 BI'/RBO')
 const isTtlPullUp = (c: CircuitComponentInstance | undefined, pin: CircuitPin | undefined): boolean => {
   const chip = c ? ttlChipOf(c.type) : undefined;
@@ -272,7 +274,7 @@ interface ModuleSpec {
 }
 
 // Parts whose pins take the width of the net they sit on (as in the simulator)
-const WIDTH_FOLLOWERS = ['tunnel', 'probe', 'pullResistor'];
+const WIDTH_FOLLOWERS = ['probe'];
 
 // One bit of a reader's value: a constant, bit i of a vector signal, or a 1-bit expression
 type Bit = { k: 'lit'; v: 0 | 1 } | { k: 'idx'; sig: string; i: number } | { k: 'sig'; e: string };
@@ -716,7 +718,8 @@ function buildModule(
     const levels = new Set<0 | 1 | 'E'>();
     for (const id of netOfPin.get(pinId) || []) {
       const owner = pinOwner.get(id);
-      if (owner?.type === 'pullResistor') levels.add(owner.state.pullValue === 1 ? 1 : owner.state.pullValue === 'X' ? 'E' : 0);
+      const ownPull = owner && partPull(owner);
+      if (ownPull !== undefined) levels.add(ownPull);
       if (isTtlPullUp(owner, pinById.get(id))) levels.add(1);
     }
     return levels.size === 0 ? undefined : levels.size === 1 ? levels.values().next().value : 'E';
@@ -759,7 +762,7 @@ function buildModule(
   };
   for (const c of comps) {
     // Pull resistors, and TTL pins with a built-in pull-up (on the net of the pin's input half)
-    const pulled = c.type === 'pullResistor' ? c.inputs.slice(0, 1) : c.inputs.filter((p) => isTtlPullUp(c, p));
+    const pulled = getPart(c.type)?.net?.pull ? c.inputs.slice(0, 1) : c.inputs.filter((p) => isTtlPullUp(c, p));
     for (const pin of pulled) {
       if (!isScalarNet(pin.id)) continue;
       const drivers = netDrivers(pin.id);
@@ -819,7 +822,8 @@ function buildModule(
         for (const id of keyPins(key)) {
           if (isDriverPin(id) || portBound.has(id)) drivers.push({ id, b });
           const owner = pinOwner.get(id);
-          if (owner?.type === 'pullResistor') pulls.add(owner.state.pullValue === 1 ? 1 : owner.state.pullValue === 'X' ? 'E' : 0);
+          const ownPull = owner && partPull(owner);
+          if (ownPull !== undefined) pulls.add(ownPull);
         }
       }
       const pull = pulls.size === 0 ? undefined : pulls.size === 1 ? pulls.values().next().value! : 'E';

@@ -159,7 +159,7 @@ function ramSyncRead(c: CircuitComponentInstance): boolean {
 const breaksPath = (c: CircuitComponentInstance) =>
   PATH_BREAK_TYPES.includes(c.type) || ramSyncRead(c) || !!getPart(c.type)?.analysis?.breaksPath?.(c);
 // Parts that are only wiring / display and add no logic level
-const NO_DELAY_TYPES = [...INPUT_TYPES, ...OUTPUT_TYPES, 'tunnel', 'textLabel', 'image', 'splitter4', 'busSplitter', 'splitter', 'bitExtender'];
+const NO_DELAY_TYPES = [...INPUT_TYPES, ...OUTPUT_TYPES, 'textLabel', 'image', 'splitter4', 'busSplitter', 'splitter', 'bitExtender'];
 
 export interface CMOSGateStats {
   gateType: string;
@@ -558,7 +558,7 @@ export function analyzeCircuit(
       sequentialCount++;
     } else {
       // Parts of the component registry say which count they add to (other logic by default)
-      const role = getPart(c.type)?.analysis?.role ?? (['tunnel', 'textLabel', 'image'].includes(c.type) ? 'none' : 'combinational');
+      const role = getPart(c.type)?.analysis?.role ?? (['textLabel', 'image'].includes(c.type) ? 'none' : 'combinational');
       if (role === 'input') inputCount++;
       else if (role === 'output') outputCount++;
       else if (role === 'gate') gateCount++;

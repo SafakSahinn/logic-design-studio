@@ -22,6 +22,8 @@ import './vcc';
 import './gnd';
 import './constant';
 import './doNotConnect';
+import './pullResistor';
+import './tunnel';
 
 export {
   allParts,

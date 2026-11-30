@@ -1,5 +1,6 @@
 import type { CircuitWire, CircuitPin, CircuitComponentInstance } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
+import { getPart } from '../parts';
 
 export const GRID_SIZE = 10;
 
@@ -581,12 +582,13 @@ export const getLogicalConnections = (
       union(p.id, loc(p));
     }
   }
+  // Parts with the same join key (tunnels with the same name) are one net
   const tunnelByLabel = new Map<string, string>();
   for (const c of components) {
-    if (c.type !== 'tunnel') continue;
+    const label = getPart(c.type)?.net?.joinKey?.(c);
+    if (label === undefined) continue;
     const pins = [...c.inputs, ...c.outputs];
     for (let i = 1; i < pins.length; i++) union(pins[0].id, pins[i].id);
-    const label = (c.label || 'Tünel').trim();
     if (pins[0]) {
       if (tunnelByLabel.has(label)) union(tunnelByLabel.get(label)!, pins[0].id);
       else tunnelByLabel.set(label, pins[0].id);
@@ -612,7 +614,7 @@ export const getLogicalConnections = (
   for (const pins of nets.values()) {
     if (pins.length < 2) continue;
     const driver =
-      pins.find((id) => pinIsOutput.get(id) && pinOwner.get(id)?.type !== 'tunnel') ||
+      pins.find((id) => pinIsOutput.get(id) && !getPart(pinOwner.get(id)!.type)?.net?.joinKey) ||
       pins.find((id) => pinIsOutput.get(id)) ||
       pins[0];
     for (const id of pins) {

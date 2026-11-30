@@ -455,7 +455,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   pla: { label: 'PLA', badge: 'Program' },
   plaRom: { label: 'PLA ROM', badge: 'VE / VEYA' },
   triState: { label: 'Tri-State', badge: 'Kontrollü Tampon' },
-  pullResistor: { label: 'Pull Direnci', badge: 'Pull' },
   transistor: { label: 'Transistör', badge: 'P / N' },
   transmissionGate: { label: 'İletim Kapısı', badge: 'Transmission Gate' },
   passSwitch: { label: 'Geçiş Anahtarı', badge: 'Switch' },
@@ -473,7 +472,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   portIo: { label: 'Port G/Ç', badge: 'PIO' },
   realTimeClock: { label: 'Gerçek Zamanlı Saat', badge: 'RTC' },
   clock: { label: 'Saat Sinyali', badge: 'CLK' },
-  tunnel: { label: 'Kablosuz Tünel', badge: 'Net' },
   led: { label: 'LED Lamba' },
   rgbLed: { label: 'RGB LED', badge: 'RGB' },
   sevenSegment: { label: '7-Segment', badge: 'LED' },
@@ -5046,35 +5044,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         );
       }
 
-      case 'pullResistor': {
-        const pv = comp.state.pullValue ?? 0;
-        const net = comp.inputs[0]?.value;
-        const stroke = isSelected ? '#2563eb' : '#64748b';
-        return (
-          <g>
-            <line x1={15} y1={0} x2={15} y2={8} stroke="#64748b" strokeWidth={2} />
-            <polyline
-              points="15,8 22,12 8,18 22,24 8,30 22,36 15,40"
-              fill="none"
-              stroke={stroke}
-              strokeWidth={isSelected ? 2.5 : 2}
-              strokeLinejoin="round"
-            />
-            <line x1={15} y1={40} x2={15} y2={44} stroke="#64748b" strokeWidth={2} />
-            <text
-              x={15}
-              y={54}
-              textAnchor="middle"
-              className={`text-[11px] font-mono font-black select-none ${
-                net === 1 ? 'fill-emerald-600' : net === 'E' ? 'fill-red-600' : 'fill-slate-700'
-              }`}
-            >
-              {pv}
-            </text>
-          </g>
-        );
-      }
-
       // Logisim-evolution's own drawings (Transistor / TransmissionGate.drawInstance) in the unrotated body: source
       // on the left, drain on the right, the gate (the P gate, with the bubble) on side s. The channel takes the
       // colour of the value the part puts out, like Logisim's
@@ -5371,31 +5340,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             </g>
             <circle cx={20} cy={20} r={5} fill="#000000" />
             <circle cx={20} cy={20} r={20} fill="none" stroke={line} strokeWidth={2} />
-          </g>
-        );
-      }
-
-      case 'tunnel': {
-        const lbl = comp.label || 'Tünel';
-        const isHigh = comp.inputs[0]?.value === 1 || comp.outputs[0]?.value === 1;
-        return (
-          <g filter="url(#gateShadow)">
-            <polygon
-              points="0,4 48,4 64,16 48,28 0,28"
-              fill={isHigh ? '#dcfce7' : '#f8fafc'}
-              stroke={isSelected ? '#2563eb' : isHigh ? '#16a34a' : '#64748b'}
-              strokeWidth={isSelected ? 2.5 : 1.5}
-            />
-            <text
-              x={24}
-              y={20}
-              textAnchor="middle"
-              className={`text-[10px] font-mono font-black select-none ${
-                isHigh ? 'fill-emerald-800' : 'fill-slate-700'
-              }`}
-            >
-              {lbl}
-            </text>
           </g>
         );
       }

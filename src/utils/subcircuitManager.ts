@@ -12,6 +12,7 @@ import {
   updatePinPositions,
 } from './circuitEngine';
 import { getInternalWires, snapTo10 } from './wiringEngine';
+import { getPart } from '../parts';
 import { upgradeLegacySubcircuit } from './legacyMemory';
 import { projectReplacer, projectReviver } from './projectCodec';
 
@@ -352,7 +353,8 @@ export function evaluateSubcircuit(
 }
 
 // Readers whose width follows their net; as a port their width is the net's
-const WIDTH_FOLLOWER_PORTS = new Set(['probe', 'tunnel', 'pullResistor']);
+const WIDTH_FOLLOWER_PORTS = new Set(['probe']);
+const followsNetWidth = (comp: CircuitComponentInstance) => WIDTH_FOLLOWER_PORTS.has(comp.type) || !!getPart(comp.type)?.net?.widthFollower;
 
 /** The inner pin a port stands for (an LED/probe/buzzer port is its input). */
 function portPin(components: CircuitComponentInstance[], port: SubcircuitPortDefinition) {
@@ -383,7 +385,7 @@ export function withPortWidths(
   return ports.map((port) => {
     const { comp, pin } = portPin(components, port);
     let w = pin?.width ?? 1;
-    if (comp && pin && !pin.width && WIDTH_FOLLOWER_PORTS.has(comp.type)) {
+    if (comp && pin && !pin.width && followsNetWidth(comp)) {
       settled = settled ?? simulateCircuit(components, wires).components;
       const after = portPin(settled, port).pin;
       w = after?.bits?.length ?? 1;
