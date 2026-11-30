@@ -466,18 +466,6 @@ const bitWidthAttr: AttrDef = {
   set: (c, v) => (getBitWidth(c) === Number(v) ? null : resized(c, setBitWidth(c, Number(v)))),
 };
 
-const constantValueAttr: AttrDef = {
-  key: 'constValue',
-  label: 'Değer (hex)',
-  kind: 'hex',
-  title: 'Onaltılı değer; genişliğe sığmayan üst bitler atılır',
-  get: (c) => c.state.constValue ?? 1,
-  set: (c, v) => {
-    const n = Number(v) % 2 ** getBitWidth(c);
-    return n === (c.state.constValue ?? 1) ? null : withState(c, { constValue: n });
-  },
-};
-
 const RADIX_OPTIONS: AttrOption[] = [
   { value: '2', label: 'BIN', title: 'İkili (taban 2)' },
   { value: '8', label: 'OCT', title: 'Sekizli (taban 8)' },
@@ -1374,9 +1362,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
     case 'led':
       list.push(bitWidthAttr);
       break;
-    case 'constant':
-      list.push(bitWidthAttr, constantValueAttr);
-      break;
     case 'probe':
       list.push(radixAttr);
       break;
@@ -1457,9 +1442,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
       break;
     case 'powerOnReset':
       list.push(porSizeAttr, porTransitionAttr, porDurationAttr);
-      break;
-    case 'doNotConnect':
-      list.push(bitWidthAttr);
       break;
     case 'clock':
       list.push(clockRateAttr, clockHighAttr, clockLowAttr, clockPhaseAttr);

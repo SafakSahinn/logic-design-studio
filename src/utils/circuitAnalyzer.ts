@@ -133,7 +133,7 @@ const TTL_TRANSISTORS: Record<TtlChipId, number> = {
 
 // Board / outside I/O parts (a keypad's columns and a port's pins come from outside like a switch; the keyboard and
 // Telnet are the outside world's in the HDL too, so no transistors are counted for their buffers)
-const INPUT_TYPES = ['switch', 'pushbutton', 'clock', 'programmableGenerator', 'constant', 'dipSwitch', 'asciiKeyboard', 'joystick', 'matrixKeypad', 'portIo', 'realTimeClock', 'keyboard', 'telnet', 'powerOnReset', 'passSwitch', 'twoWaySwitch', 'slider'];
+const INPUT_TYPES = ['switch', 'pushbutton', 'clock', 'programmableGenerator', 'dipSwitch', 'asciiKeyboard', 'joystick', 'matrixKeypad', 'portIo', 'realTimeClock', 'keyboard', 'telnet', 'powerOnReset', 'passSwitch', 'twoWaySwitch', 'slider'];
 // Displays carry no logic (no transistors counted; the terminal and the RGB Video are the outside world's in the HDL)
 const OUTPUT_TYPES = ['led', 'probe', 'sevenSegment', 'hexDigit', 'buzzer', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'twoPinLed', 'evoBuzzer', 'tty', 'rgbVideo'];
 const GATE_TYPES = ['not', 'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity', 'triState', 'controlledInverter', 'transistor', 'transmissionGate'];
@@ -159,7 +159,7 @@ function ramSyncRead(c: CircuitComponentInstance): boolean {
 const breaksPath = (c: CircuitComponentInstance) =>
   PATH_BREAK_TYPES.includes(c.type) || ramSyncRead(c) || !!getPart(c.type)?.analysis?.breaksPath?.(c);
 // Parts that are only wiring / display and add no logic level
-const NO_DELAY_TYPES = [...INPUT_TYPES, ...OUTPUT_TYPES, 'doNotConnect', 'tunnel', 'textLabel', 'image', 'splitter4', 'busSplitter', 'splitter', 'bitExtender'];
+const NO_DELAY_TYPES = [...INPUT_TYPES, ...OUTPUT_TYPES, 'tunnel', 'textLabel', 'image', 'splitter4', 'busSplitter', 'splitter', 'bitExtender'];
 
 export interface CMOSGateStats {
   gateType: string;
@@ -558,7 +558,7 @@ export function analyzeCircuit(
       sequentialCount++;
     } else {
       // Parts of the component registry say which count they add to (other logic by default)
-      const role = getPart(c.type)?.analysis?.role ?? (['tunnel', 'textLabel', 'image', 'doNotConnect'].includes(c.type) ? 'none' : 'combinational');
+      const role = getPart(c.type)?.analysis?.role ?? (['tunnel', 'textLabel', 'image'].includes(c.type) ? 'none' : 'combinational');
       if (role === 'input') inputCount++;
       else if (role === 'output') outputCount++;
       else if (role === 'gate') gateCount++;

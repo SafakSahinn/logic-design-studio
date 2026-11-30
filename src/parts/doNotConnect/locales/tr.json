@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "name": "Bağlanmaz (Do Not Connect)",
+    "toolbox": "Bağlanmaz",
+    "badge": "Do Not Connect",
+    "description": "Bağlanmaz işareti: bir ucun bilerek boş bırakıldığını gösteren kırmızı çarpı; hattı sürmez, yalnız bit genişliği taşır"
+  },
+  "attributes": {
+    "width": {
+      "label": "Bit genişliği",
+      "title": "Pinin taşıdığı bit sayısı (1-32)"
+    }
+  }
+}

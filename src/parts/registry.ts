@@ -105,8 +105,11 @@ export interface PartBoolean {
    * Default 'logic'.
    */
   kind?: 'source' | 'sink' | 'bus' | 'logic';
-  /** Source parts: the formula of the output; `name` is the circuit's variable name for the part, when it has one */
-  source?(comp: CircuitComponentInstance, name: string | undefined): string;
+  /**
+   * Source parts: the formula of the output, null when it has none (a wide value); `name` is the circuit's variable
+   * name for the part, when it has one
+   */
+  source?(comp: CircuitComponentInstance, name: string | undefined): string | null;
   /** Sink parts: the output's name when the part has no label */
   sinkName?: string;
   /**
@@ -426,6 +429,11 @@ export interface PartDefinition {
    * attributes; defaults to the relX / relY of the default pins. The canvas rotates and snaps them.
    */
   pinPoints?(comp: CircuitComponentInstance): { inputs: { x: number; y: number }[]; outputs: { x: number; y: number }[] };
+  /**
+   * The part's single pin may be wider than 1 bit and its width is the part's bit width: the first input's or the
+   * first output's (see shared/widePin.ts)
+   */
+  widePin?: 'input' | 'output';
   /** Rows of the attribute panel, in order; the label-position row is added after them */
   attributes?: PartAttribute[];
   /**

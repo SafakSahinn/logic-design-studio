@@ -24,7 +24,6 @@ export type ComponentType =
   | 'switch'
   | 'pushbutton'
   | 'clock'
-  | 'constant'
   | 'tunnel'
   | 'pullResistor'
   // Logisim Wiring: a single P / N transistor and the P + N pair (Aşama 5g-c)
@@ -44,9 +43,8 @@ export type ComponentType =
   // Logisim-evolution Input/Output-Extra Programmable Generator: a 1-bit source stepping through high / low durations
   // on the simulation's ticks (Aşama 5h-f; evolution's own copy is switched off there, as it never gets the ticks)
   | 'programmableGenerator'
-  // Logisim-evolution Wiring: power-on reset pulse and the do-not-connect mark (Aşama 5g-d)
+  // Logisim-evolution Wiring: power-on reset pulse (Aşama 5g-d)
   | 'powerOnReset'
-  | 'doNotConnect'
   // Parametric DIP switch (Logisim-evolution DipSwitch, Aşama 3g)
   | 'dipSwitch'
   | 'asciiKeyboard'

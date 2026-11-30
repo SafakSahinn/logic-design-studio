@@ -20,6 +20,8 @@ import './reptarLocalBus';
 // Aşama 0-5 parts moved into the registry (7e)
 import './vcc';
 import './gnd';
+import './constant';
+import './doNotConnect';
 
 export {
   allParts,
@@ -73,3 +75,5 @@ export type {
   ToolboxGroup,
 } from './registry';
 export { PART_IDS, type PartId } from './ids';
+// Behaviour the old code shares with moved parts until its own parts move too
+export { clampBitWidth, maskToWidth, widePinWidth, withWidePinWidth, type WidePinSide } from './shared/widePin';

@@ -464,7 +464,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   programmableGenerator: { label: 'Prog. Üreteç', badge: 'Prog. Gen' },
   twoPinLed: { label: 'İki Uçlu LED', badge: 'Anot / Katot' },
   powerOnReset: { label: 'Açılış Sıfırlaması', badge: 'Power-on Reset' },
-  doNotConnect: { label: 'Bağlanmaz', badge: 'Do Not Connect' },
   controlledInverter: { label: 'Tri-State NOT', badge: 'Kontrollü Evirici' },
   switch: { label: 'Anahtar', badge: 'Toggle' },
   pushbutton: { label: 'Basma Butonu', badge: 'Pulse' },
@@ -474,7 +473,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   portIo: { label: 'Port G/Ç', badge: 'PIO' },
   realTimeClock: { label: 'Gerçek Zamanlı Saat', badge: 'RTC' },
   clock: { label: 'Saat Sinyali', badge: 'CLK' },
-  constant: { label: 'Sabit', badge: 'Const' },
   tunnel: { label: 'Kablosuz Tünel', badge: 'Net' },
   led: { label: 'LED Lamba' },
   rgbLed: { label: 'RGB LED', badge: 'RGB' },
@@ -5048,20 +5046,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         );
       }
 
-      case 'constant': {
-        const w = getBitWidth(comp);
-        const size = getComponentSize(comp);
-        const text = formatBits(numberToBits(comp.state.constValue ?? 1, w), '16');
-        return (
-          <g filter="url(#gateShadow)">
-            <rect x={0} y={0} width={size.width} height={size.height} rx={3} fill={cadTheme === 'dark' ? '#1e293b' : '#f1f5f9'} stroke={strokeColor} strokeWidth={strokeWidth} />
-            <text x={size.width / 2} y={14} textAnchor="middle" className={`text-[12px] font-mono font-bold select-none ${cadTheme === 'dark' ? 'fill-amber-300' : 'fill-amber-700'}`}>
-              {text}
-            </text>
-          </g>
-        );
-      }
-
       case 'pullResistor': {
         const pv = comp.state.pullValue ?? 0;
         const net = comp.inputs[0]?.value;
@@ -5242,15 +5226,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           </g>
         );
       }
-
-      // Logisim-evolution DoNotConnect: a red cross on the pin
-      case 'doNotConnect':
-        return (
-          <g fill="none">
-            <rect x={0} y={0} width={20} height={20} fill="transparent" stroke="none" />
-            <path d="M5,5 L15,15 M5,15 L15,5" stroke={isSelected ? strokeColor : '#ff0000'} strokeWidth={getBitWidth(comp) > 1 ? 2.5 : 1.5} strokeLinecap="round" />
-          </g>
-        );
 
       // Logisim-evolution Switch.paint (facing east: the 'vertical' rocker, DEPTH 3) in the 20 x 30 body 5 below the
       // box top: a darker side and the face in the body colour, the face tilted towards the lever's side

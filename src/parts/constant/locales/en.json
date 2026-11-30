@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "Constant",
+    "toolbox": "Constant",
+    "badge": "Const",
+    "description": "Drives a fixed value of the chosen bit width"
+  },
+  "attributes": {
+    "width": {
+      "label": "Bit width",
+      "title": "Number of bits the pin carries (1-32)"
+    },
+    "constValue": {
+      "label": "Value (hex)",
+      "title": "Hexadecimal value; upper bits that do not fit the width are dropped"
+    }
+  }
+}

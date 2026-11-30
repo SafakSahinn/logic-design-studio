@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "name": "Do Not Connect",
+    "toolbox": "Do Not Connect",
+    "badge": "Do Not Connect",
+    "description": "Do-not-connect mark: a red cross showing that a pin is left open on purpose; it never drives the net and only carries a bit width"
+  },
+  "attributes": {
+    "width": {
+      "label": "Bit width",
+      "title": "Number of bits the pin carries (1-32)"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "Sabit (Constant)",
+    "toolbox": "Sabit",
+    "badge": "Const",
+    "description": "Seçilen bit genişliğinde sabit bir değer sürer"
+  },
+  "attributes": {
+    "width": {
+      "label": "Bit genişliği",
+      "title": "Pinin taşıdığı bit sayısı (1-32)"
+    },
+    "constValue": {
+      "label": "Değer (hex)",
+      "title": "Onaltılı değer; genişliğe sığmayan üst bitler atılır"
+    }
+  }
+}

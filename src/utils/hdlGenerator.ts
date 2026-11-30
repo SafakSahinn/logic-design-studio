@@ -205,9 +205,9 @@ function wrap(e: string): string {
 // ---------------------------------------------------------------------------
 // Joystick and real-time clock values come from outside (an FPGA pin / a board resource); a matrix keypad
 // and a port I/O are blocks (their pins go both ways), see their cases below
-const INPUT_TYPES = ['switch', 'pushbutton', 'clock', 'programmableGenerator', 'constant', 'dipSwitch', 'asciiKeyboard', 'joystick', 'realTimeClock', 'powerOnReset', 'slider'];
+const INPUT_TYPES = ['switch', 'pushbutton', 'clock', 'programmableGenerator', 'dipSwitch', 'asciiKeyboard', 'joystick', 'realTimeClock', 'powerOnReset', 'slider'];
 const OUTPUT_TYPES = ['led', 'probe', 'buzzer', 'sevenSegment', 'hexDigit', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'evoBuzzer', 'twoPinLed'];
-const PASSIVE_TYPES = ['tunnel', 'textLabel', 'image', 'pullResistor', 'doNotConnect'];
+const PASSIVE_TYPES = ['tunnel', 'textLabel', 'image', 'pullResistor'];
 const TRI_TYPES = ['triState', 'controlledInverter', 'transistor', 'transmissionGate', 'passSwitch', 'twoWaySwitch'];
 // Parts of the component registry say their role themselves (a block by default)
 const partHdlRole = (c: CircuitComponentInstance) => getPart(c.type)?.hdlIo?.role;
@@ -505,11 +505,6 @@ function buildModule(
       continue;
     }
     const outW = c.outputs[0]?.width ?? 1;
-    if (c.type === 'constant') {
-      if (outW > 1) setWideConstant(c.outputs[0].id, c.state.constValue ?? 1, outW);
-      else if (c.outputs[0]) pinExpr.set(c.outputs[0].id, (c.state.constValue ?? 1) % 2 === 1 ? L.one : L.zero);
-      continue;
-    }
     if (spec.subPorts && c.type === 'dipSwitch') {
       // Inside an IC a DIP switch is a constant at its current switch positions
       const bits = c.state.dipBits ?? 0;

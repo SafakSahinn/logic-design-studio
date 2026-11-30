@@ -16,7 +16,20 @@ import { subcircuitLayout, type SubcircuitLayout } from './subcircuitAppearance'
 import { repairWires, setComponentBodySizeResolver } from './wiringEngine';
 import { TTL_CHIPS, evalTtl, isTtlType, ttlChipOf, ttlInKey, ttlPinOfKey, ttlPinPoint, ttlPorts, ttlRcOf, ttlNow, ttlSeqCopy, ttlSeqInit, ttlSize, type TtlChip } from './ttlChips';
 import type { TtlType } from '../types/circuit';
-import { createPart, getPart, mergePartCatalog, partSize, syncPartsForRun, type DriveContext, type PartId } from '../parts';
+import {
+  clampBitWidth,
+  createPart,
+  getPart,
+  maskToWidth,
+  mergePartCatalog,
+  partSize,
+  syncPartsForRun,
+  widePinWidth,
+  withWidePinWidth,
+  type DriveContext,
+  type PartId,
+  type WidePinSide,
+} from '../parts';
 
 // ---- Arithmetic geometry (Logisim std/arith). Function declarations: the catalog below uses them -------------
 
@@ -2616,16 +2629,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     outputs: [{ id: 'out', name: 'CLK', type: 'output', relX: 60, relY: 30 }],
     description: 'Periyodik 0-1 kare dalga darbe üreteci',
   },
-  constant: {
-    type: 'constant',
-    name: 'Sabit (Constant)',
-    category: 'inputs',
-    width: 30,
-    height: 20,
-    inputs: [],
-    outputs: [{ id: 'out', name: 'K', type: 'output', relX: 30, relY: 10 }],
-    description: 'Seçilen bit genişliğinde sabit bir değer sürer',
-  },
   tunnel: {
     type: 'tunnel',
     name: 'Tünel (Kablosuz Hat)',
@@ -2770,17 +2773,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     inputs: [],
     outputs: [{ id: 'out', name: 'POR', type: 'output', relX: 200, relY: 20 }],
     description: 'Açılış sıfırlaması: devre açıldığında 1-10 saniye boyunca başlangıç seviyesini verir, sonra öbür seviyeye geçip orada kalır; parçaya tıklamak darbeyi yeniden başlatır',
-  },
-  // Logisim-evolution Do Not Connect: a red cross on its single pin, which never drives
-  doNotConnect: {
-    type: 'doNotConnect',
-    name: 'Bağlanmaz (Do Not Connect)',
-    category: 'inputs',
-    width: 20,
-    height: 20,
-    inputs: [{ id: 'in', name: 'NC', type: 'input', relX: 10, relY: 10 }],
-    outputs: [],
-    description: 'Bağlanmaz işareti: bir ucun bilerek boş bırakıldığını gösteren kırmızı çarpı; hattı sürmez, yalnız bit genişliği taşır',
   },
   dipSwitch: ioMeta('dipSwitch', 'DIP Anahtar', 'Tek pakette 1-32 açma/kapama anahtarı; her anahtarın kendi 1 bitlik çıkışı var, anahtara tıklayınca değişir'),
   joystick: io5Meta('joystick', 'Joystick', 'Fareyle sürüklenen kumanda kolu: X ve Y çıkışları 2-5 bit; kol ortadayken yaklaşık yarı değer, bırakınca ortaya döner'),
@@ -3421,7 +3413,6 @@ export function createComponentInstance(
       asciiChar: type === 'asciiKeyboard' ? 'A' : undefined,
       asciiCode: type === 'asciiKeyboard' ? 65 : undefined,
       strobe: type === 'asciiKeyboard' ? false : undefined,
-      constValue: type === 'constant' ? 1 : undefined,
     },
   };
   // A new transistor is evolution's default: P type, gate on the top / right side
@@ -3461,18 +3452,17 @@ export function createComponentInstance(
 // Logic gates whose inputs Logisim can negate one by one (AbstractGate), and that ignore open inputs
 export const MULTI_INPUT_GATE_TYPES: ComponentType[] = ['and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity'];
 
-// Parts whose single pin can be wider than 1 bit (Logisim Pin and Constant); the pin's width is the part's width
-// (a do-not-connect mark has the width too, on its only pin, but keeps its size)
-const WIDE_PIN_TYPES = new Set<ComponentType>(['switch', 'led', 'constant', 'doNotConnect']);
-const WIDE_INPUT_PIN_TYPES = new Set<ComponentType>(['led', 'doNotConnect']);
+// Parts whose single pin can be wider than 1 bit (Logisim Pin); the pin's width is the part's width. Registry parts
+// say so themselves (PartDefinition.widePin: constant, do-not-connect mark)
+const BUILT_IN_WIDE_PINS: Partial<Record<ComponentType, WidePinSide>> = { switch: 'output', led: 'input' };
+const widePinSide = (type: ComponentType): WidePinSide | undefined => getPart(type)?.widePin ?? BUILT_IN_WIDE_PINS[type];
 
 export function getBitWidth(comp: CircuitComponentInstance): number {
-  if (!WIDE_PIN_TYPES.has(comp.type)) return 1;
-  return (WIDE_INPUT_PIN_TYPES.has(comp.type) ? comp.inputs[0]?.width : comp.outputs[0]?.width) ?? 1;
+  const side = widePinSide(comp.type);
+  return side ? widePinWidth(comp, side) : 1;
 }
 
-// Body size of a part: a pin wider than 1 bit is drawn like Logisim's, one 10px cell per bit, 8 bits a row;
-// a constant is as wide as its hex digits
+// Body size of a part: a pin wider than 1 bit is drawn like Logisim's, one 10px cell per bit, 8 bits a row
 export function getComponentSize(comp: CircuitComponentInstance): { width: number; height: number } {
   if (comp.type === 'subcircuit') {
     const layout = subcircuitLayoutOf(comp);
@@ -3538,31 +3528,17 @@ export function getComponentSize(comp: CircuitComponentInstance): { width: numbe
   const ttl = ttlChipOf(comp.type);
   if (ttl) return ttlSize(ttl);
   if (comp.type === 'powerOnReset') return porSizeOf(getPorConfig(comp).size);
-  if (comp.type === 'doNotConnect') return { width: meta.width, height: meta.height };
-  if (comp.type === 'constant') return { width: Math.max(30, Math.ceil((Math.ceil(w / 4) * 8 + 14) / 10) * 10), height: 20 };
   if (w > 1) return { width: Math.min(w, 8) * 10 + 20, height: Math.ceil(w / 8) * 20 + 20 };
   return { width: meta?.width ?? 60, height: meta?.height ?? 50 };
 }
 
-// Give a switch/LED/constant a new bit width: the pin gets the width (and moves with the body), the
-// stored value keeps only the bits that still exist
+// Give a part with a wide pin (switch, LED, constant, ...) a new bit width: the pin gets the width (and moves with
+// the body), the stored value keeps only the bits that still exist
 export function setBitWidth(comp: CircuitComponentInstance, width: number): CircuitComponentInstance {
-  const w = Math.max(1, Math.min(MAX_BIT_WIDTH, Math.round(width)));
-  const mask = (n: number | undefined) => (n === undefined ? undefined : n % 2 ** w);
-  const pinW = (p: CircuitPin): CircuitPin => {
-    const { bits: _bits, width: _width, ...rest } = p;
-    return w > 1 ? { ...rest, width: w } : rest;
-  };
-  const next: CircuitComponentInstance = {
-    ...comp,
-    inputs: WIDE_INPUT_PIN_TYPES.has(comp.type) ? comp.inputs.map(pinW) : comp.inputs,
-    outputs: WIDE_INPUT_PIN_TYPES.has(comp.type) ? comp.outputs : comp.outputs.map(pinW),
-    state: {
-      ...comp.state,
-      inputValue: comp.type === 'switch' && w > 1 ? (mask(comp.state.inputValue) ?? (comp.state.on ? 1 : 0)) : undefined,
-      constValue: mask(comp.state.constValue),
-    },
-  };
+  const w = clampBitWidth(width);
+  const next = withWidePinWidth(comp, widePinSide(comp.type) ?? 'output', w, {
+    inputValue: comp.type === 'switch' && w > 1 ? (maskToWidth(comp.state.inputValue, w) ?? (comp.state.on ? 1 : 0)) : undefined,
+  });
   if (comp.type === 'switch' && w === 1) next.state.on = (comp.state.inputValue ?? (comp.state.on ? 1 : 0)) % 2 === 1;
   if (comp.type === 'switch' && comp.state.pinTristate) {
     delete next.state.portValue;
@@ -5743,10 +5719,10 @@ export function updatePinPositions(comp: CircuitComponentInstance): CircuitCompo
   const size = getComponentSize(comp);
   const cx = size.width / 2;
   const cy = size.height / 2;
-  // A wide switch/LED/constant keeps its pin on the middle of its side
+  // A wide switch/LED keeps its pin on the middle of its side
   const sizedPin = comp.type === 'powerOnReset'
     ? { relX: size.width, relY: size.height / 2 }
-    : WIDE_PIN_TYPES.has(comp.type) && comp.type !== 'doNotConnect' && (comp.type === 'constant' || getBitWidth(comp) > 1)
+    : (comp.type === 'switch' || comp.type === 'led') && getBitWidth(comp) > 1
     ? { relX: comp.type === 'led' ? 0 : size.width, relY: Math.round(size.height / 2 / 10) * 10 }
     : undefined;
 
@@ -6184,8 +6160,6 @@ export function simulateCircuitStep(
       }
     } else if (comp.type === 'switch' && (comp.outputs[0]?.width ?? 1) > 1) {
       driveNumber(comp, comp.state.inputValue ?? 0);
-    } else if (comp.type === 'constant') {
-      driveNumber(comp, comp.state.constValue ?? 1);
     } else if (comp.type === 'switch') {
       const targetVal: SignalValue = comp.state.portValue ?? (comp.state.on ? 1 : 0);
       if (comp.outputs[0] && comp.outputs[0].value !== targetVal) {
@@ -8521,7 +8495,6 @@ function booleanExprOf(
     if (isWidePin(comp.outputs[0])) return OPAQUE_EXPR;
     return ctx.inputNames.get(comp.id) || (comp.type === 'switch' ? 'SW' : 'BTN');
   }
-  if (comp.type === 'constant') return isWidePin(comp.outputs[0]) ? OPAQUE_EXPR : String((comp.state.constValue ?? 1) % 2);
   if (comp.type === 'clock') return 'CLK';
   if (comp.type === 'powerOnReset') return 'POR';
   // Parts of the component registry say what kind of formula they have
@@ -8717,7 +8690,6 @@ function getObservableOutputs(components: CircuitComponentInstance[]) {
       c.type !== 'pushbutton' &&
       c.type !== 'clock' &&
       c.type !== 'powerOnReset' &&
-      c.type !== 'constant' &&
       c.type !== 'dipSwitch' &&
       c.type !== 'asciiKeyboard' &&
       c.type !== 'joystick' &&
