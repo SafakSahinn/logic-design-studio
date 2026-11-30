@@ -4,7 +4,7 @@
  * change to every selected part of the same type in one undo step.
  */
 import type { CircuitComponentInstance, CircuitPin, CircuitWire, ComponentType } from '../types/circuit';
-import { MAX_BIT_WIDTH, type Radix } from '../types/logic';
+import { MAX_BIT_WIDTH } from '../types/logic';
 import {
   ARITH_TYPES,
   BIT_ADDER_MAX_INPUTS,
@@ -26,9 +26,6 @@ import {
   PLA_ROM_MAX,
   configureExtraSwitch,
   getExtraSwitchConfig,
-  configureSlider,
-  getSliderConfig,
-  SLIDER_MAX_BITS,
   TWO_PIN_LED_DEFAULTS,
   configureEvoBuzzer,
   getEvoBuzzerConfig,
@@ -452,23 +449,6 @@ const bitWidthAttr: AttrDef = {
   set: (c, v) => (getBitWidth(c) === Number(v) ? null : resized(c, setBitWidth(c, Number(v)))),
 };
 
-const RADIX_OPTIONS: AttrOption[] = [
-  { value: '2', label: 'BIN', title: 'İkili (taban 2)' },
-  { value: '8', label: 'OCT', title: 'Sekizli (taban 8)' },
-  { value: '10u', label: 'DEC', title: 'Onluk, işaretsiz' },
-  { value: '10s', label: '±DEC', title: 'Onluk, işaretli (ikiye tümleyen)' },
-  { value: '16', label: 'HEX', title: 'Onaltılı (taban 16)' },
-];
-
-const radixAttr: AttrDef = {
-  key: 'radix',
-  label: 'Taban',
-  kind: 'buttons',
-  options: RADIX_OPTIONS,
-  get: (c) => c.state.radix ?? '2',
-  set: (c, v) => ((c.state.radix ?? '2') === v ? null : withState(c, { radix: v as Radix })),
-};
-
 const splitterAttrs: AttrDef[] = [
   {
     key: 'incoming',
@@ -817,31 +797,6 @@ const extraSwitchColorAttr: AttrDef = {
     if ((c.state.switchColor ?? '#ffffff') === color) return null;
     return withState(c, { switchColor: color === '#ffffff' ? undefined : color });
   },
-};
-
-// ---- Slider / two-pin LED (Logisim-evolution Input/Output-Extra) -----------------------------------------------
-const sliderWidthAttr: AttrDef = {
-  key: 'sliderWidth',
-  label: 'Bit genişliği',
-  kind: 'select',
-  title: `Çıkışın bit sayısı (1-${SLIDER_MAX_BITS}); düğmenin 8 bitlik konumunun üst bitleri`,
-  options: Array.from({ length: SLIDER_MAX_BITS }, (_, i) => ({ value: i + 1, label: String(i + 1) })),
-  get: (c) => getSliderConfig(c).width,
-  set: (c, v) => (getSliderConfig(c).width === Number(v) ? null : { comp: configureSlider(c, { width: Number(v) }), stateOnly: true }),
-};
-
-// A new direction mirrors the knob, so the value stays (evolution SliderValue.setDirection)
-const sliderDirAttr: AttrDef = {
-  key: 'sliderRtl',
-  label: 'Yön',
-  kind: 'buttons',
-  title: 'Değerin hangi uçtan büyüdüğü; yön değişince düğme aynalanır, değer aynı kalır',
-  options: [
-    { value: 'ltr', label: 'Soldan sağa' },
-    { value: 'rtl', label: 'Sağdan sola' },
-  ],
-  get: (c) => (getSliderConfig(c).rtl ? 'rtl' : 'ltr'),
-  set: (c, v) => ((getSliderConfig(c).rtl ? 'rtl' : 'ltr') === v ? null : { comp: configureSlider(c, { rtl: v === 'rtl' }), stateOnly: true }),
 };
 
 const LED_COLOR_CHOICES: AttrOption[] = [
@@ -1204,9 +1159,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
     case 'led':
       list.push(bitWidthAttr);
       break;
-    case 'probe':
-      list.push(radixAttr);
-      break;
     case 'splitter':
       list.push(...splitterAttrs);
       break;
@@ -1263,9 +1215,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
       break;
     case 'twoWaySwitch':
       list.push(twoWayModeAttr, extraSwitchWidthAttr, extraSwitchColorAttr);
-      break;
-    case 'slider':
-      list.push(sliderWidthAttr, sliderDirAttr, radixAttr, extraSwitchColorAttr);
       break;
     case 'twoPinLed':
       list.push(...twoPinLedAttrs);

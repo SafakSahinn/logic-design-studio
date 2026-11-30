@@ -102,8 +102,8 @@ import type { LogicValue } from '../../types/logic';
 import { isTtlType, ttlChipOf, ttlEvoOffset, ttlEvoPin, ttlEvoRemapped, ttlInKey, ttlPorts, ttlRcOf } from '../../utils/ttlChips';
 import { circOf, type CircLibrary } from './partCirc';
 import './parts';
-import { TWO_PIN_LED_DEFAULTS, getEvoBuzzerConfig, getOscConfig, getExtraSwitchConfig, getPlaConfig, getPlaRomConfig, getSliderConfig, getTtlConfig, plaRomContents, plaTableText } from '../../utils/circuitEngine';
-import { getClockConfig, getPorConfig, pgStateCount, porSizeOf } from '../../parts';
+import { TWO_PIN_LED_DEFAULTS, getEvoBuzzerConfig, getOscConfig, getExtraSwitchConfig, getPlaConfig, getPlaRomConfig, getTtlConfig, plaRomContents, plaTableText } from '../../utils/circuitEngine';
+import { getClockConfig, getPart, getPorConfig, getSliderConfig, pgStateCount, porSizeOf } from '../../parts';
 
 /** Library number of evolution's #TTL in the exported file */
 const TTL_LIB = 6;
@@ -519,7 +519,7 @@ export function exportLogisimCirc(circuitName: string, components: CircuitCompon
       outPorts.forEach((p, i) => {
         const net = `_port_out${i}`;
         const target = def.components.find((x) => x.id === p.targetCompId);
-        const pinId = target && ['led', 'probe', 'buzzer'].includes(target.type) ? target.inputs[0]?.id : p.targetPinId;
+        const pinId = target && (['led', 'buzzer'].includes(target.type) || getPart(target.type)?.icOutput) ? target.inputs[0]?.id : p.targetPinId;
         if (pinId) alias.set(pinId, net);
         fixed.push({ x: PORT_OUT_X, y: portY(i), prim: { kind: 'outpin', label: p.name, in: net, width: subcircuitPortWidth(def, p) } });
       });

@@ -1,0 +1,56 @@
+{
+  "meta": {
+    "name": "Slider",
+    "toolbox": "Slider",
+    "badge": "Knob",
+    "description": "Slider: drag its knob with the mouse; the output is a number from 0 to 2^width - 1 by the knob's position (1-8 bits). The direction is left to right or right to left"
+  },
+  "attributes": {
+    "sliderWidth": {
+      "label": "Bit width",
+      "title": "Number of output bits (1-8): the top bits of the knob's 8-bit position"
+    },
+    "sliderRtl": {
+      "label": "Direction",
+      "title": "Which end the value grows from; changing it mirrors the knob, so the value stays",
+      "options": {
+        "ltr": "Left to right",
+        "rtl": "Right to left"
+      }
+    },
+    "radix": {
+      "label": "Radix",
+      "options": {
+        "bin": "Binary (base 2)",
+        "oct": "Octal (base 8)",
+        "dec": "Decimal, unsigned",
+        "sdec": "Decimal, signed (two's complement)",
+        "hex": "Hexadecimal (base 16)"
+      }
+    },
+    "switchColor": {
+      "label": "Color",
+      "title": "Body color; white leaves a two-way switch's body empty",
+      "options": {
+        "white": "White",
+        "red": "Red",
+        "green": "Green",
+        "blue": "Blue",
+        "yellow": "Yellow",
+        "gray": "Gray"
+      }
+    }
+  },
+  "body": {
+    "tip": "Slider, {{width}} bits, {{direction}}. Drag the knob while it is selected",
+    "ltr": "left to right",
+    "rtl": "right to left"
+  },
+  "hdl": {
+    "defaultName": "Slider",
+    "inIc": "{{name}}: inside an IC the slider is a constant at its current value ({{value}})."
+  },
+  "test": {
+    "unsupported": "a slider cannot be driven by a test vector (its knob is set by hand)"
+  }
+}

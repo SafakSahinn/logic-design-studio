@@ -1,0 +1,56 @@
+{
+  "meta": {
+    "name": "Kaydırıcı (Slider)",
+    "toolbox": "Kaydırıcı",
+    "badge": "Slider",
+    "description": "Kaydırıcı: düğmesi fareyle sürüklenir, çıkış düğmenin konumuna göre 0 ile 2^genişlik - 1 arası bir sayı (1-8 bit). Yön soldan sağa ya da sağdan sola seçilir"
+  },
+  "attributes": {
+    "sliderWidth": {
+      "label": "Bit genişliği",
+      "title": "Çıkışın bit sayısı (1-8); düğmenin 8 bitlik konumunun üst bitleri"
+    },
+    "sliderRtl": {
+      "label": "Yön",
+      "title": "Değerin hangi uçtan büyüdüğü; yön değişince düğme aynalanır, değer aynı kalır",
+      "options": {
+        "ltr": "Soldan sağa",
+        "rtl": "Sağdan sola"
+      }
+    },
+    "radix": {
+      "label": "Taban",
+      "options": {
+        "bin": "İkili (taban 2)",
+        "oct": "Sekizli (taban 8)",
+        "dec": "Onluk, işaretsiz",
+        "sdec": "Onluk, işaretli (ikiye tümleyen)",
+        "hex": "Onaltılı (taban 16)"
+      }
+    },
+    "switchColor": {
+      "label": "Renk",
+      "title": "Gövdenin rengi; beyaz iki yollu anahtarda gövdeyi boş bırakır",
+      "options": {
+        "white": "Beyaz",
+        "red": "Kırmızı",
+        "green": "Yeşil",
+        "blue": "Mavi",
+        "yellow": "Sarı",
+        "gray": "Gri"
+      }
+    }
+  },
+  "body": {
+    "tip": "Kaydırıcı, {{width}} bit, {{direction}}. Seçiliyken düğmesi sürüklenir",
+    "ltr": "soldan sağa",
+    "rtl": "sağdan sola"
+  },
+  "hdl": {
+    "defaultName": "Kaydırıcı",
+    "inIc": "{{name}}: IC içinde kaydırıcı şimdiki değerinde sabit ({{value}})."
+  },
+  "test": {
+    "unsupported": "kaydırıcı test vektörüyle sürülemiyor (düğmenin konumu elle verilir)"
+  }
+}

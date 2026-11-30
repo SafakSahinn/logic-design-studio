@@ -19,7 +19,6 @@ import {
   configureBitExtender,
   configureBitSelector,
   configureExtraSwitch,
-  configureSlider,
   configureEvoBuzzer,
   configureOsc,
   OSC_DEFAULT_COLOR,
@@ -119,7 +118,7 @@ import { appearanceShapeFromSvg, subcircuitAppearanceShapes, subcircuitLayout, t
 import { DYNAMIC_ELEMENT_OF, DYNAMIC_ELEMENT_TYPE, DYNAMIC_FACTORY, dynamicElementOfTag, dynamicShapeFromSvg, parseDynamicPath, type DynamicPathStep } from '../../utils/dynamicElements';
 import { repairWires } from '../../utils/wiringEngine';
 import { isTtlType, parseEng, ttlChipOf, ttlEvoOffset, ttlEvoPin, ttlEvoRemapped, ttlInKey, ttlPorts, ttlRcOf } from '../../utils/ttlChips';
-import { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, floatingSwitchState, getClockConfig, getPart, getPorConfig, resetClockState } from '../../parts';
+import { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, configureSlider, floatingSwitchState, getClockConfig, getPart, getPorConfig, resetClockState } from '../../parts';
 import { circOf, partOfCirc } from './partCirc';
 import './parts';
 
@@ -2398,7 +2397,7 @@ export function importCircXmlFile(xmlText: string): ImportedCircFile {
               ...(color && color !== '#ffffff' ? { switchColor: color } : {}),
               ...(radix && radix !== '2' ? { radix } : {}),
             };
-            inst = configureSlider(inst, { width, rtl: attr.Direction === 'right_to_left' });
+            inst = updatePinPositions(configureSlider(inst, { width, rtl: attr.Direction === 'right_to_left' }));
             place(inst, inst.outputs[0].id, loc, label, [[inst.outputs[0].id, loc]]);
           } else {
             const on = hex(attr.color);

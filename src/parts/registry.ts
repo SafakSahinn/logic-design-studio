@@ -560,6 +560,11 @@ export interface PartDefinition {
    */
   icInput?(comp: CircuitComponentInstance, bits: SignalValue[]): void;
   /**
+   * The part is an output port of an IC made from its circuit (a probe): the port stands for its first input, whose
+   * value goes out of the IC
+   */
+  icOutput?: boolean;
+  /**
    * The wall-clock time (ms, see DriveContext.now) at which the part's outputs change by themselves, undefined for
    * never: the canvas simulates again then, whether the simulation runs or not. `top` is false for a part inside an
    * IC. 0 = at once.

@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "name": "Mantık Probu (0/1 Gösterge)",
+    "toolbox": "Mantık Probu",
+    "description": "Sinyalin anlık 0 veya 1 değerini sayısal olarak gösterir"
+  },
+  "attributes": {
+    "radix": {
+      "label": "Taban",
+      "options": {
+        "bin": "İkili (taban 2)",
+        "oct": "Sekizli (taban 8)",
+        "dec": "Onluk, işaretsiz",
+        "sdec": "Onluk, işaretli (ikiye tümleyen)",
+        "hex": "Onaltılı (taban 16)"
+      }
+    }
+  }
+}

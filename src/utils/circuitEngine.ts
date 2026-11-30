@@ -2506,18 +2506,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     ],
     description: 'İki yollu (değiştirici) anahtar: tıklayınca kol öbür tarafa geçer. 1 giriş / 2 çıkış kipinde giriş koldaki çıkışa gider, öbür çıkış boşta (x); 2 giriş / 1 çıkış kipinde çıkış koldaki girişi alır',
   },
-  // Logisim-evolution Input/Output-Extra Slider: a 275 x 30 body (the track 255 pixels long) placed 5 below the box top
-  // and 5 short of its output side, so the output stays on the grid. Unlike evolution, the body turns with the part
-  slider: {
-    type: 'slider',
-    name: 'Kaydırıcı (Slider)',
-    category: 'inputs',
-    width: 280,
-    height: 40,
-    inputs: [],
-    outputs: [{ id: 'out', name: 'out', type: 'output', relX: 280, relY: 20 }],
-    description: 'Kaydırıcı: düğmesi fareyle sürüklenir, çıkış düğmenin konumuna göre 0 ile 2^genişlik - 1 arası bir sayı (1-8 bit). Yön soldan sağa ya da sağdan sola seçilir',
-  },
   // Logisim-evolution TWOPINLED: a 20 x 20 round body with the anode and the cathode on opposite sides (facing west in
   // evolution = not turned here: the anode on the left)
   twoPinLed: {
@@ -2771,16 +2759,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     inputs: [{ id: 'in', name: 'D', type: 'input', relX: 0, relY: 30 }],
     outputs: [],
     description: 'Giriş 1 olduğunda parlayan dikey gerçekçi 5mm LED',
-  },
-  probe: {
-    type: 'probe',
-    name: 'Mantık Probu (0/1 Gösterge)',
-    category: 'outputs',
-    width: 50,
-    height: 40,
-    inputs: [{ id: 'in', name: 'IN', type: 'input', relX: 0, relY: 30 }],
-    outputs: [],
-    description: 'Sinyalin anlık 0 veya 1 değerini sayısal olarak gösterir',
   },
   buzzer: {
     type: 'buzzer',
@@ -3205,8 +3183,6 @@ export function createComponentInstance(
   if (type === 'plaRom') return configurePlaRom(inst, { inputs: 4, terms: 4, outputs: 4 });
   // A new two-way switch is evolution's default: one input to two outputs, on the first side
   if (type === 'twoWaySwitch') return configureExtraSwitch(inst, { width: 1, mode: '1in2out' });
-  // A new slider is evolution's: 8 bits, left to right, the knob at the start
-  if (type === 'slider') return configureSlider(inst, { width: SLIDER_MAX_BITS });
   // A new evolution buzzer is evolution's: a 7-bit volume, the duty cycle input on the bottom, the label above the body
   // A new oscilloscope is evolution's: 3 inputs, 10 cycles, the clock trace shown, the label above the body
   if (type === 'digitalOscilloscope') return configureOsc({ ...inst, state: { ...inst.state, labelPos: 'top' } }, {});
@@ -3836,84 +3812,7 @@ export function parsePlaRomContents(text: string, inputs: number, terms: number,
   return { and: andM.map((r) => r.join('')), or: orM.map((r) => r.join('')), bad };
 }
 
-// ---- Slider / two-pin LED (Logisim-evolution std/io/extra Slider, TwoPinLed) -----------------------------------
-export const SLIDER_MAX_BITS = 8;
-/** Last knob position: the track is 255 pixels long, one pixel a step of the full 8-bit value */
-export const SLIDER_MAX_POS = (1 << SLIDER_MAX_BITS) - 1;
-
-export interface SliderConfig {
-  width: number;
-  rtl: boolean;
-}
-
-export function getSliderConfig(comp: CircuitComponentInstance): SliderConfig {
-  return { width: comp.outputs[0]?.width ?? 1, rtl: comp.state.sliderRtl === true };
-}
-
-/** Knob position in pixels from the left end of the track (evolution draws a new slider at the value-0 end) */
-export function sliderPosition(comp: CircuitComponentInstance): number {
-  return comp.state.sliderPos ?? (comp.state.sliderRtl ? SLIDER_MAX_POS : 0);
-}
-
-/**
- * SliderValue.getCurrentValue: the position read from the direction's start, as an 8-bit number cut to the width
- * by dropping its low bits. A slider never moved gives 0 whatever its direction (evolution has no data yet)
- */
-export function sliderValue(comp: CircuitComponentInstance): number {
-  if (comp.state.sliderPos === undefined) return 0;
-  const { width, rtl } = getSliderConfig(comp);
-  const pos = sliderPosition(comp);
-  return (rtl ? SLIDER_MAX_POS - pos : pos) >> (SLIDER_MAX_BITS - width);
-}
-
-/** A slider turned by 90 / 180 degrees is drawn turned once more by 180, so its value grows to the right / upwards */
-export const sliderFlipped = (comp: CircuitComponentInstance): boolean => {
-  const rot = comp.rotation || 0;
-  return rot === 90 || rot === 180;
-};
-
-/**
- * Knob position under a canvas point: the point taken back into the unturned drawing (the body 5 from the box's
- * left, the track starting 10 further), as evolution's Poker.mouseDragged measures it from the body's left edge
- */
-export function sliderPositionAt(comp: CircuitComponentInstance, x: number, y: number): { pos: number; along: number; across: number } {
-  const turn = ((comp.rotation || 0) + (sliderFlipped(comp) ? 180 : 0)) % 360;
-  const cx = comp.x + 140;
-  const cy = comp.y + 20;
-  const dx = x - cx;
-  const dy = y - cy;
-  // undo a clockwise turn by `turn` degrees
-  const [ux, uy] = turn === 90 ? [dy, -dx] : turn === 180 ? [-dx, -dy] : turn === 270 ? [-dy, dx] : [dx, dy];
-  const along = ux + 140;
-  const across = uy + 20;
-  return { pos: along - 15, along, across };
-}
-
-/** The knob moved to a position (SliderValue.setSliderPosition: clamped to the track) */
-export function setSliderPosition(comp: CircuitComponentInstance, pos: number): CircuitComponentInstance {
-  const p = Math.max(0, Math.min(SLIDER_MAX_POS, Math.round(pos)));
-  return comp.state.sliderPos === p ? comp : { ...comp, state: { ...comp.state, sliderPos: p } };
-}
-
-/**
- * New width (1-8) / direction of a slider. A new direction mirrors a moved knob, so the value stays
- * (SliderValue.setDirection); a knob never moved stays at the new direction's start
- */
-export function configureSlider(comp: CircuitComponentInstance, patch: { width?: number; rtl?: boolean }): CircuitComponentInstance {
-  const cur = getSliderConfig(comp);
-  const w = Math.max(1, Math.min(SLIDER_MAX_BITS, Math.round(patch.width ?? cur.width)));
-  const rtl = patch.rtl ?? cur.rtl;
-  const state = { ...comp.state };
-  if (rtl !== cur.rtl && state.sliderPos !== undefined) state.sliderPos = SLIDER_MAX_POS - state.sliderPos;
-  if (rtl) state.sliderRtl = true;
-  else delete state.sliderRtl;
-  return updatePinPositions({
-    ...comp,
-    outputs: [pinWithWidth(comp.outputs[0] ?? newPin(comp, 'out', 'out', 'output'), w)],
-    state,
-  });
-}
-
+// ---- Two-pin LED (Logisim-evolution std/io/extra TwoPinLed) -----------------------------------------------------
 export type TwoPinLedState = 'off' | 'forward' | 'reverse';
 
 /**
@@ -5606,9 +5505,6 @@ const readBits = (pin: CircuitPin | undefined, w: number): SignalValue[] => {
 };
 
 
-// Parts whose pins take the width of the net they sit on instead of setting it
-const WIDTH_FOLLOWERS = new Set<ComponentType>(['probe']);
-
 // Same bit arrays (both absent counts as same)
 export const sameBits = (a: SignalValue[] | undefined, b: SignalValue[] | undefined): boolean => {
   if (a === b) return true;
@@ -5945,7 +5841,7 @@ export function simulateCircuitStep(
     const widths = new Set<number>();
     pinsInNet.forEach((pinId) => {
       const owner = pinOwner.get(pinId);
-      if (owner && (WIDTH_FOLLOWERS.has(owner.type) || getPart(owner.type)?.net?.widthFollower)) return;
+      if (owner && getPart(owner.type)?.net?.widthFollower) return;
       const w = pinMap.get(pinId)!.width ?? 1;
       // A splitter end with no bits mapped to it carries nothing (Logisim width-0 end)
       if (w > 0) widths.add(w);
@@ -6500,12 +6396,6 @@ export function simulateCircuitStep(
         }
         break;
       }
-      case 'slider': {
-        // Logisim-evolution Slider.propagate: always a known value, the knob's
-        const w = getSliderConfig(comp).width;
-        setBitsOut(0, numberToBits(sliderValue(comp), w));
-        break;
-      }
       case 'pla': {
         // Logisim-evolution Pla.propagate: the output is always a fully defined value, the first fitting row's or 0.
         // An input with nothing attached reads 0 (evolution finds no bus there: Value.NIL, whose long value is 0);
@@ -6775,7 +6665,6 @@ export function simulateCircuitStep(
       }
       case 'led':
       case 'twoPinLed':
-      case 'probe':
       case 'buzzer':
       case 'textLabel':
       case 'image': {
@@ -8092,7 +7981,7 @@ function booleanExprOf(
   const own = getPart(comp.type)?.boolean;
   if (own?.kind === 'source') return own.source?.(comp, ctx.inputNames.get(comp.id)) ?? OPAQUE_EXPR;
 
-  if (comp.type === 'led' || comp.type === 'probe' || comp.type === 'buzzer' || own?.kind === 'sink') {
+  if (comp.type === 'led' || comp.type === 'buzzer' || own?.kind === 'sink') {
     const inPin = comp.inputs[0];
     if (!inPin) return '?';
     if (isWidePin(inPin)) return OPAQUE_EXPR;
@@ -8268,7 +8157,7 @@ function getObservableOutputs(components: CircuitComponentInstance[]) {
     // A registry part: a sink is shown like an LED, a source has no output to show
     const own = getPart(c.type)?.boolean;
     if (own?.kind === 'source') return;
-    if (c.type === 'led' || c.type === 'probe' || c.type === 'buzzer' || own?.kind === 'sink') {
+    if (c.type === 'led' || c.type === 'buzzer' || own?.kind === 'sink') {
       outputList.push({
         id: c.id,
         name: c.label || (c.type === 'led' ? 'LED' : c.type === 'buzzer' ? 'Buzzer' : own?.sinkName ?? 'Prob'),
@@ -8280,7 +8169,6 @@ function getObservableOutputs(components: CircuitComponentInstance[]) {
       c.type !== 'dipSwitch' &&
       c.type !== 'asciiKeyboard' &&
       c.type !== 'joystick' &&
-      c.type !== 'slider' &&
       c.type !== 'matrixKeypad' &&
       c.type !== 'portIo' &&
       c.type !== 'realTimeClock' &&
@@ -8466,7 +8354,7 @@ export function generateTruthTable(
     outputList.forEach((out) => {
       const found = simById.get(out.compId);
       let pin: CircuitPin | undefined;
-      if (found && (found.type === 'led' || found.type === 'probe' || found.type === 'buzzer')) {
+      if (found && (found.type === 'led' || found.type === 'buzzer' || getPart(found.type)?.boolean?.kind === 'sink')) {
         pin = found.inputs[0];
       } else if (found && out.pinIndex !== undefined) {
         pin = found.outputs[out.pinIndex];

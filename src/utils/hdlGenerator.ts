@@ -38,7 +38,6 @@ import {
   joystickValue,
   getExtraSwitchConfig,
   EXTRA_SWITCH_TYPES,
-  sliderValue,
   getPlaConfig,
   getPlaRomConfig,
   plaMatch,
@@ -203,8 +202,8 @@ function wrap(e: string): string {
 // ---------------------------------------------------------------------------
 // Joystick and real-time clock values come from outside (an FPGA pin / a board resource); a matrix keypad
 // and a port I/O are blocks (their pins go both ways), see their cases below
-const INPUT_TYPES = ['dipSwitch', 'asciiKeyboard', 'joystick', 'realTimeClock', 'slider'];
-const OUTPUT_TYPES = ['led', 'probe', 'buzzer', 'sevenSegment', 'hexDigit', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'evoBuzzer', 'twoPinLed'];
+const INPUT_TYPES = ['dipSwitch', 'asciiKeyboard', 'joystick', 'realTimeClock'];
+const OUTPUT_TYPES = ['led', 'buzzer', 'sevenSegment', 'hexDigit', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'evoBuzzer', 'twoPinLed'];
 const PASSIVE_TYPES = ['textLabel', 'image'];
 const TRI_TYPES = ['triState', 'controlledInverter', 'transistor', 'transmissionGate', 'passSwitch', 'twoWaySwitch'];
 // Parts of the component registry say their role themselves (a block by default)
@@ -270,9 +269,6 @@ interface ModuleSpec {
   subPorts?: CustomSubcircuit['ports'];
   subDef?: CustomSubcircuit;
 }
-
-// Parts whose pins take the width of the net they sit on (as in the simulator)
-const WIDTH_FOLLOWERS = ['probe'];
 
 // One bit of a reader's value: a constant, bit i of a vector signal, or a 1-bit expression
 type Bit = { k: 'lit'; v: 0 | 1 } | { k: 'idx'; sig: string; i: number } | { k: 'sig'; e: string };
@@ -359,7 +355,7 @@ function buildModule(
       const ws = new Set<number>();
       for (const id of keyPins(key)) {
         const owner = pinOwner.get(id);
-        if (owner && (WIDTH_FOLLOWERS.includes(owner.type) || getPart(owner.type)?.net?.widthFollower)) continue;
+        if (owner && getPart(owner.type)?.net?.widthFollower) continue;
         const w = pinById.get(id)?.width ?? 1;
         if (w > 0) ws.add(w);
       }
@@ -505,7 +501,6 @@ function buildModule(
       getPart(c.type)?.hdlIo?.ports?.(c, portContext(c));
       continue;
     }
-    const outW = c.outputs[0]?.width ?? 1;
     if (spec.subPorts && c.type === 'dipSwitch') {
       // Inside an IC a DIP switch is a constant at its current switch positions
       const bits = c.state.dipBits ?? 0;
@@ -524,16 +519,6 @@ function buildModule(
       }
       continue;
     }
-    if (spec.subPorts && c.type === 'slider') {
-      // Inside an IC a slider is a constant at its knob's current value (an IC has no pins of its own for it)
-      const v = sliderValue(c);
-      if (c.outputs[0] && !pinExpr.has(c.outputs[0].id)) {
-        if (outW > 1) setWideConstant(c.outputs[0].id, v, outW);
-        else pinExpr.set(c.outputs[0].id, v ? L.one : L.zero);
-      }
-      warnings.push(`${c.label || 'Kaydırıcı'}: IC içinde kaydırıcı şimdiki değerinde sabit (${v}).`);
-      continue;
-    }
     const label = c.label || c.type;
     if (c.type === 'dipSwitch') {
       // one input port, bit i = switch i+1
@@ -547,11 +532,6 @@ function buildModule(
         addPort({ name: pn, dir: 'in', width: p.width ?? 1, source: { compId: c.id, type: c.type, group: i ? 'y' : 'x', pins: [p.id] } });
         pinExpr.set(p.id, pn);
       });
-    } else if (c.type === 'slider') {
-      // The knob's value from outside, as wide as the slider (evolution has no HDL for it; on a board, switches)
-      const pn = names.make(`in_${label}`, 'in_sld');
-      addPort({ name: pn, dir: 'in', width: outW, source: { compId: c.id, type: c.type, pins: c.outputs.slice(0, 1).map((p) => p.id) } });
-      if (c.outputs[0]) pinExpr.set(c.outputs[0].id, pn);
     } else if (c.type === 'realTimeClock') {
       // The 64-bit time from outside, one port (evolution has no HDL for the clock; an FPGA has no wall clock). The
       // T[31:0] / T[63:32] outputs read its halves through a signal each (a wide pin's bits index a plain name)
@@ -2618,11 +2598,11 @@ function buildModule(
         if (g.pins.length === 0) continue;
         const prefix = c.type === 'sevenSegment' ? 'out_seg' : c.type === 'hexDigit' ? 'out_hex' : 'out';
         const pn = names.make(`${prefix}_${label}${g.suffix ? `_${g.suffix}` : ''}`, 'out_sig');
-        // A multi-bit LED / display input has its own width, a probe takes the width of its net; a group of
+        // A multi-bit LED / display input has its own width; a group of
         // 1-bit inputs (7-segment, separated LED bar) is one vector, bit i = input i
         const wide = g.pins.length === 1 && (g.pins[0].width ?? 1) > 1;
-        const busWidth = c.type === 'led' || wide ? (g.pins[0].width ?? 1) : c.type === 'probe' ? Math.max(1, netWidth(g.pins[0].id)) : 0;
-        const width = c.type === 'led' || c.type === 'probe' || wide ? busWidth : g.pins.length;
+        const busWidth = c.type === 'led' || wide ? (g.pins[0].width ?? 1) : 0;
+        const width = c.type === 'led' || wide ? busWidth : g.pins.length;
         const pins = (busWidth > 1 ? g.pins.slice(0, 1) : g.pins.slice(0, width)).map((p) => p.id);
         addPort({ name: pn, dir: 'out', width, source: { compId: c.id, type: c.type, group: g.suffix || undefined, pins } });
         if (busWidth > 1) emit(pn, compose(readBits(g.pins[0].id, busWidth).bits));

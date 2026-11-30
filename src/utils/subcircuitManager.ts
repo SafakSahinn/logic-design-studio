@@ -353,15 +353,14 @@ export function evaluateSubcircuit(
 }
 
 // Readers whose width follows their net; as a port their width is the net's
-const WIDTH_FOLLOWER_PORTS = new Set(['probe']);
-const followsNetWidth = (comp: CircuitComponentInstance) => WIDTH_FOLLOWER_PORTS.has(comp.type) || !!getPart(comp.type)?.net?.widthFollower;
+const followsNetWidth = (comp: CircuitComponentInstance) => !!getPart(comp.type)?.net?.widthFollower;
 
 /** The inner pin a port stands for (an LED/probe/buzzer port is its input). */
 function portPin(components: CircuitComponentInstance[], port: SubcircuitPortDefinition) {
   const comp = components.find((c) => c.id === port.targetCompId);
   if (!comp) return { comp: undefined, pin: undefined };
   const pin =
-    port.type === 'output' && ['led', 'probe', 'buzzer'].includes(comp.type)
+    port.type === 'output' && (['led', 'buzzer'].includes(comp.type) || !!getPart(comp.type)?.icOutput)
       ? comp.inputs[0]
       : [...comp.inputs, ...comp.outputs].find((p) => p.id === port.targetPinId);
   return { comp, pin };
@@ -557,7 +556,7 @@ export function buildSubcircuitFromSelection(
   let outPortCount = 0;
 
   selectedComponents.forEach((c) => {
-    if (['led', 'probe', 'buzzer'].includes(c.type)) {
+    if (['led', 'buzzer'].includes(c.type) || getPart(c.type)?.icOutput) {
       outPorts.push({
         id: `port_out_${outPortCount++}`,
         name: c.label || `OUT${outPortCount}`,

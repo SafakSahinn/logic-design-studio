@@ -74,11 +74,6 @@ import {
   transistorGateOnTop,
   twoWayPairSwapped,
   getExtraSwitchConfig,
-  getSliderConfig,
-  setSliderPosition,
-  sliderFlipped,
-  sliderPosition,
-  sliderPositionAt,
   twoPinLedColor,
   twoPinLedState,
   evoBuzzerSamples,
@@ -140,7 +135,7 @@ import {
   imageShownSize,
   subcircuitLayoutOf,
 } from '../utils/circuitEngine';
-import { PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, drawWidePin, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, toolboxGroupTitle, type ToolboxGroup } from '../parts';
+import { PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, drawWidePin, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup } from '../parts';
 import { AppearanceShapesSvg } from './AppearanceShapes';
 import { resolveDynamicLive, resolveDynamicTemplate } from '../utils/dynamicElements';
 import AppearanceEditor from './AppearanceEditor';
@@ -241,7 +236,7 @@ import {
   withPortWidths,
 } from '../utils/subcircuitManager';
 import type { CustomSubcircuit, SubcircuitAppearance, SubcircuitAppearanceStyle, SubcircuitPortDefinition } from '../types/circuit';
-import { bitsToNumber, bitsToString, formatBits, type LogicValue, type Radix, type SignalValue } from '../types/logic';
+import { bitsToNumber, bitsToString, type LogicValue, type SignalValue } from '../types/logic';
 import { solveKMap } from '../utils/kmapSolver';
 import { generateVCD, type WaveformValue } from '../utils/vcdGenerator';
 import {
@@ -398,7 +393,6 @@ const truthEntryTextClass = (v: TruthTableEntry): string =>
     : 'text-slate-400';
 
 // Probe display bases (Logisim RadixOption)
-const RADIX_LABEL: Record<Radix, string> = { '2': 'BIN', '8': 'OCT', '10u': 'DEC', '10s': '±DEC', '16': 'HEX' };
 
 /**
  * Adds the parts of the component registry (Aşama 6+) to the desktop toolbox: each into its built-in group, or
@@ -445,7 +439,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   transmissionGate: { label: 'İletim Kapısı', badge: 'Transmission Gate' },
   passSwitch: { label: 'Geçiş Anahtarı', badge: 'Switch' },
   twoWaySwitch: { label: 'İki Yollu Anahtar', badge: 'Two-Way' },
-  slider: { label: 'Kaydırıcı', badge: 'Slider' },
   twoPinLed: { label: 'İki Uçlu LED', badge: 'Anot / Katot' },
   controlledInverter: { label: 'Tri-State NOT', badge: 'Kontrollü Evirici' },
   dipSwitch: { label: 'DIP Anahtar', badge: 'DIP' },
@@ -460,7 +453,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   hexDigit: { label: 'Hex Gösterge', badge: 'HEX' },
   ledBar: { label: 'LED Çubuk', badge: 'Bar' },
   dotMatrix: { label: 'Nokta Matris', badge: 'Matris' },
-  probe: { label: 'Mantık Probu' },
   buzzer: { label: 'Buzzer', badge: 'Ses' },
   evoBuzzer: { label: 'Ses Üreteci', badge: 'Hz' },
   digitalOscilloscope: { label: 'Dijital Osiloskop', badge: 'Osilo' },
@@ -3402,7 +3394,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       !!getPart(c.type)?.icInput || c.type === 'tunnel'
     );
     const outputComps = sheet.components.filter((c) =>
-      ['led', 'sevenSegment', 'buzzer', 'probe', 'tunnel'].includes(c.type)
+      ['led', 'sevenSegment', 'buzzer', 'tunnel'].includes(c.type) || !!getPart(c.type)?.icOutput
     );
 
     if (inputComps.length === 0 && outputComps.length === 0) {
@@ -3965,7 +3957,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         return;
       }
       // Interactive canvas controls should NOT open the rename modal on rapid double-click
-      if (['dipSwitch', 'asciiKeyboard', 'keyboard', 'joystick', 'matrixKeypad', 'portIo', 'passSwitch', 'twoWaySwitch', 'slider'].includes(comp.type) || getPart(comp.type)?.clickControl) {
+      if (['dipSwitch', 'asciiKeyboard', 'keyboard', 'joystick', 'matrixKeypad', 'portIo', 'passSwitch', 'twoWaySwitch'].includes(comp.type) || getPart(comp.type)?.clickControl) {
         return;
       }
       setRenameModalCompId(comp.id);
@@ -4100,7 +4092,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
     const partRows = (c: CircuitComponentInstance, name: string): Row[] => {
       const rows: Row[] = [];
-      if (c.type === 'led' || c.type === 'probe' || c.type === 'buzzer') {
+      if (c.type === 'led' || c.type === 'buzzer') {
         const w = c.inputs[0]?.width ?? 1;
         rows.push({ key: c.id, name: `${name}${sfx(w)} (OUT)`, kind: 'output', width: w, value: w > 1 ? busOf(c.inputs[0]) : c.inputs[0]?.value ?? 0 });
       } else if (c.type === 'srLatch' || FLIP_FLOP_TYPES.has(c.type)) {
@@ -4850,32 +4842,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         );
       }
 
-      // Logisim-evolution Slider.paintInstance in the 275 x 30 body 5 below the box top: a rounded outline in the body
-      // colour, the track 10 above the bottom, the dark grey knob and the output value above it in the chosen base.
-      // Turned by 90 / 180 degrees the drawing is turned once more by 180, so the value always grows to the right / up
-      case 'slider': {
-        const flip = sliderFlipped(comp);
-        const pos = sliderPosition(comp);
-        const line = isSelected ? '#2563eb' : '#000000';
-        const out = comp.outputs[0];
-        const w = getSliderConfig(comp).width;
-        const bits = w > 1 ? (out?.bits && out.bits.length === w ? out.bits : new Array<SignalValue>(w).fill('X')) : [out?.value ?? 'X'];
-        return (
-          <g onMouseDown={(e) => handleSliderDown(e, comp)} className="cursor-pointer">
-            <title>{`Kaydırıcı, ${w} bit, ${getSliderConfig(comp).rtl ? 'sağdan sola' : 'soldan sağa'}. Seçiliyken düğmesi sürüklenir`}</title>
-            <rect x={0} y={0} width={280} height={40} fill="transparent" stroke="none" />
-            <g transform={flip ? 'rotate(180, 140, 20)' : undefined}>
-              <rect x={5} y={5} width={275} height={30} rx={5} fill={comp.state.switchColor ?? '#ffffff'} stroke={line} strokeWidth={2} />
-              <line x1={15} y1={25} x2={270} y2={25} stroke={line} strokeWidth={2} />
-              <rect x={pos + 10} y={20} width={10} height={10} rx={2} fill="#404040" stroke={line} strokeWidth={2} />
-              <text x={142} y={11} textAnchor="middle" dominantBaseline="central" fontSize={10} fontWeight="bold" fontFamily="sans-serif" fill="#000000" className="select-none">
-                {formatBits(bits, comp.state.radix ?? '2')}
-              </text>
-            </g>
-          </g>
-        );
-      }
-
       // Logisim-evolution TwoPinLed.paintInstance (facing west, anode on the left): a round LED in its state's colour
       // with the diode symbol through it, the triangle pointing from the anode to the cathode
       case 'twoPinLed': {
@@ -5235,73 +5201,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               }`}
             >
               {`LED (${comp.inputs[0]?.value === 1 ? 1 : comp.inputs[0]?.value === 0 ? 0 : comp.inputs[0]?.value === 'E' ? 'E' : 'x'})`}
-            </text>
-          </g>
-        );
-      }
-
-      case 'probe': {
-        const probeBits = comp.inputs[0]?.bits;
-        if (probeBits) {
-          const text = formatBits(probeBits, comp.state.radix ?? '2');
-          const boxW = Math.max(54, text.length * 8 + 16);
-          const hasE = probeBits.includes('E');
-          const undef = probeBits.some((b) => b === 'X' || b === 'Z');
-          return (
-            <g filter="url(#gateShadow)">
-              <rect x={0} y={0} width={boxW} height={42} rx={8} fill="#1e293b" stroke="#0f172a" strokeWidth={2} />
-              <rect x={6} y={6} width={boxW - 12} height={30} rx={4} fill={hasE ? '#fef2f2' : undef ? '#eef2ff' : '#f8fafc'} stroke="#334155" strokeWidth={1} />
-              <text x={boxW / 2} y={25} textAnchor="middle" className={`text-[13px] font-mono font-extrabold select-none ${hasE ? 'fill-red-600' : undef ? 'fill-indigo-600' : 'fill-slate-700'}`}>
-                {text}
-              </text>
-              <text x={boxW / 2} y={34} textAnchor="middle" className="text-[7px] font-mono font-bold fill-slate-400 select-none">
-                {`${probeBits.length} BIT · ${RADIX_LABEL[comp.state.radix ?? '2']}`}
-              </text>
-            </g>
-          );
-        }
-        const probeVal = comp.inputs[0]?.value ?? 0;
-        const inVal = probeVal === 1 ? '1' : probeVal === 0 ? '0' : probeVal === 'Z' ? 'x' : probeVal;
-        const probeFloat = probeVal === 'Z' || probeVal === 'X';
-        return (
-          <g filter="url(#gateShadow)">
-            <rect
-              x={0}
-              y={0}
-              width={54}
-              height={42}
-              rx={8}
-              fill="#1e293b"
-              stroke="#0f172a"
-              strokeWidth={2}
-            />
-            <rect
-              x={6}
-              y={6}
-              width={42}
-              height={30}
-              rx={4}
-              fill={inVal === '1' ? '#ecfdf5' : probeVal === 'E' ? '#fef2f2' : probeFloat ? '#eef2ff' : '#f8fafc'}
-              stroke="#334155"
-              strokeWidth={1}
-            />
-            <text
-              x={27}
-              y={27}
-              textAnchor="middle"
-              className={`text-xl font-mono font-extrabold select-none ${
-                inVal === '1' ? 'fill-emerald-600' : probeVal === 'E' ? 'fill-red-600' : probeFloat ? 'fill-indigo-600' : 'fill-slate-600'
-              }`}
-            >
-              {inVal}
-            </text>
-            <text
-              x={27}
-              y={34}
-              textAnchor="middle"
-              className="text-[7px] font-mono font-bold fill-slate-400 select-none"
-            >
-              {inVal === '1' ? 'HIGH' : inVal === '0' ? 'LOW' : probeVal === 'E' ? 'ERROR' : probeVal === 'Z' ? 'HI-Z' : 'UNKNOWN'}
             </text>
           </g>
         );
@@ -7216,7 +7115,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Active truth table summary of current canvas
   const canvasSummary = useMemo(() => {
     const inputs = components.filter((c) => isInputVariable(c) || isClockPart(c.type));
-    const outputs = components.filter((c) => c.type === 'led' || c.type === 'probe');
+    const outputs = components.filter((c) => c.type === 'led' || getPart(c.type)?.boolean?.kind === 'sink');
     return { inputs, outputs };
   }, [components]);
 

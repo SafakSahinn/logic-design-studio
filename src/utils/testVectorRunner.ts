@@ -12,7 +12,7 @@ import {
   simulateCircuit,
 } from './circuitEngine';
 import { getTopLevelPorts } from './hdlGenerator';
-import { getPart, isClockPart } from '../parts';
+import { getPart, isClockPart, partNamesAll, type PartId } from '../parts';
 import { TTL_SEQ_TYPES } from './ttlChips';
 
 /*
@@ -129,14 +129,14 @@ export interface ParsedTestVector {
 }
 
 // Output parts of the older format, in canvas order: own label when unique and not the default, else OUT0, OUT1...
-const LEGACY_OUTPUT_TYPES = ['led', 'probe', 'buzzer'];
+const isLegacyOutput = (c: CircuitComponentInstance) => ['led', 'buzzer'].includes(c.type) || !!getPart(c.type)?.icOutput;
 const legacyOutputNames = (outputs: CircuitComponentInstance[]): Map<string, string> => {
   const count = new Map<string, number>();
   for (const c of outputs) count.set((c.label || '').trim(), (count.get((c.label || '').trim()) || 0) + 1);
   const names = new Map<string, string>();
   outputs.forEach((c, i) => {
     const l = (c.label || '').trim();
-    const isDefault = !l || l === COMPONENT_CATALOG[c.type]?.name;
+    const isDefault = !l || l === COMPONENT_CATALOG[c.type]?.name || (!!getPart(c.type) && partNamesAll(c.type as PartId).includes(l));
     names.set(c.id, !isDefault && count.get(l) === 1 ? l : `OUT${i}`);
   });
   return names;
@@ -147,7 +147,6 @@ function unsupportedInput(type: string, dir: string): string | undefined {
   if (dir === 'inout') return "Port I/O'nun giriş/çıkış portu test vektörüyle sürülemiyor (yön portun EN girişine bağlı)";
   if (type === 'asciiKeyboard') return 'ASCII klavye test vektörüyle sürülemiyor';
   if (type === 'joystick') return 'joystick test vektörüyle sürülemiyor (çubuğun konumu elle verilir)';
-  if (type === 'slider') return 'kaydırıcı test vektörüyle sürülemiyor (düğmenin konumu elle verilir)';
   if (type === 'matrixKeypad') return 'tuş takımının sütunları test vektörüyle sürülemiyor (simülatörde satırlardan ve basılı tuşlardan gelir)';
   if (type === 'realTimeClock') return 'gerçek zaman saati test vektörüyle sürülemiyor';
   if (type === 'keyboard') return 'klavyenin OUT / AV çıkışları test vektörüyle sürülemiyor (simülatörde tampondan gelir)';
@@ -213,7 +212,7 @@ export function parseTestVector(
   if (stripComment(lines[firstData]).includes('|')) {
     const errors: string[] = [];
     const inComps = components.filter(isInputVariable);
-    const outComps = components.filter((c) => LEGACY_OUTPUT_TYPES.includes(c.type));
+    const outComps = components.filter(isLegacyOutput);
     const inCols = inComps.map((c) => firstPortOf(c.id));
     const outCols = outComps.map((c) => firstPortOf(c.id));
     if (inCols.some((s) => !s) || outCols.some((s) => !s)) errors.push('Bazı giriş/çıkış parçaları HDL portu olmadığı için okunamadı.');
@@ -259,7 +258,7 @@ export function parseTestVector(
   // Name lookup: port name, in-app name, label without spaces, <clk>
   const byName = new Map<string, TvSignal>();
   const inAppIn = getInputSignalNames(components);
-  const inAppOut = legacyOutputNames(components.filter((c) => LEGACY_OUTPUT_TYPES.includes(c.type)));
+  const inAppOut = legacyOutputNames(components.filter(isLegacyOutput));
   const addAlias = (name: string, s?: TvSignal) => {
     if (s && name && !/\s/.test(name) && !byName.has(name)) byName.set(name, s);
   };

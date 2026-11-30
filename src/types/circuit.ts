@@ -27,8 +27,7 @@ export type ComponentType =
   // (changeover) switch (Aşama 5h-a)
   | 'passSwitch'
   | 'twoWaySwitch'
-  // Logisim-evolution Input/Output-Extra: a slider giving a number and an LED with an anode and a cathode (Aşama 5h-b)
-  | 'slider'
+  // Logisim-evolution Input/Output-Extra: an LED with an anode and a cathode (Aşama 5h-b; the slider is a registry part)
   | 'twoPinLed'
   // Logisim-evolution Input/Output-Extra Buzzer, a tone generator next to our own buzzer (Aşama 5h-d)
   | 'evoBuzzer'
@@ -61,7 +60,6 @@ export type ComponentType =
   | 'controlledInverter'
   // Outputs
   | 'led'
-  | 'probe'
   | 'buzzer'
   | 'textLabel'
   | 'sevenSegment'

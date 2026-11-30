@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "name": "Logic Probe (0/1 Display)",
+    "toolbox": "Logic Probe",
+    "description": "Shows the signal's present value (0 or 1, or a bus value) as a number"
+  },
+  "attributes": {
+    "radix": {
+      "label": "Radix",
+      "options": {
+        "bin": "Binary (base 2)",
+        "oct": "Octal (base 8)",
+        "dec": "Decimal, unsigned",
+        "sdec": "Decimal, signed (two's complement)",
+        "hex": "Hexadecimal (base 16)"
+      }
+    }
+  }
+}
