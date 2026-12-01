@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "name": "Bit Genişletici (Bit Extender)",
+    "toolbox": "Bit Genişletici",
+    "badge": "Extend",
+    "description": "Veri yolunu genişletir ya da daraltır; üst bitler 0, 1, işaret biti ya da ek girişle doldurulur"
+  },
+  "attributes": {
+    "inWidth": {
+      "label": "Giriş bit",
+      "title": "Girişteki veri yolunun genişliği (1-32)"
+    },
+    "outWidth": {
+      "label": "Çıkış bit",
+      "title": "Çıkış genişliği (1-32); girişten darsa üst bitler atılır"
+    },
+    "extendType": {
+      "label": "Doldurma",
+      "options": {
+        "sign": "İşaret",
+        "input": "Giriş"
+      },
+      "titles": {
+        "zero": "Üst bitler 0 (işaretsiz genişletme)",
+        "one": "Üst bitler 1",
+        "sign": "Üst bitler girişin en üst biti (işaretli sayı, ikiye tümleyen)",
+        "input": "Üst bitler üstteki 1 bitlik ek girişten"
+      }
+    }
+  },
+  "draw": {
+    "sign": "işaret",
+    "input": "giriş",
+    "extend": "genişlet"
+  }
+}

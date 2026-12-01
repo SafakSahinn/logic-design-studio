@@ -19,6 +19,7 @@ import type { TtlType } from '../types/circuit';
 import {
   allParts,
   clampBitWidth,
+  configureBitExtender,
   createPart,
   getPart,
   mergePartCatalog,
@@ -2935,21 +2936,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     ],
     description: 'Çok bitli bir veri yolunu uçlara ayırır ya da uçları birleştirir (iki yönlü)',
   },
-  bitExtender: {
-    type: 'bitExtender',
-    name: 'Bit Genişletici (Bit Extender)',
-    category: 'combinational',
-    width: 40,
-    height: 40,
-    // Logisim Bit Extender (facing east): input on the left, output on the right, the extension
-    // input (type 'input' only; configureBitExtender drops it otherwise) on top
-    inputs: [
-      { id: 'in0', name: 'in', type: 'input', relX: 0, relY: 20, width: 8 },
-      { id: 'in1', name: 'ext', type: 'input', relX: 20, relY: 0 },
-    ],
-    outputs: [{ id: 'out0', name: 'out', type: 'output', relX: 40, relY: 20, width: 16 }],
-    description: 'Veri yolunu genişletir ya da daraltır; üst bitler 0, 1, işaret biti ya da ek girişle doldurulur',
-  },
   bitSelector: {
     type: 'bitSelector',
     name: 'Bit Seçici (Bit Selector)',
@@ -3149,8 +3135,6 @@ export function createComponentInstance(
   // A new transistor is evolution's default: P type, gate on the top / right side
   if (TRANSISTOR_TYPES.has(type)) inst.state.selectLoc = 'tr';
   if (type === 'transistor') inst.state.transistorType = 'p';
-  // A new bit extender is type zero (Logisim default), which has no extension input
-  if (type === 'bitExtender') return configureBitExtender(inst, {});
   // A new PLA is evolution's: 2 input bits, 2 output bits, an empty program
   if (type === 'pla') return configurePla(inst, { inWidth: 2, outWidth: 2, rows: [] });
   // A new PLA ROM is evolution's: 4 inputs, 4 AND gates, 4 outputs, no dots, chip select active low
@@ -3396,9 +3380,7 @@ export function configureSplitter(
   });
 }
 
-// ---- Bit extender / bit selector (Logisim wiring/BitExtender, plexers/BitSelector) -----------------
-
-export type ExtendType = 'zero' | 'one' | 'sign' | 'input';
+// ---- Pin / width helpers of the parts set up by attributes (bit selector, PLA, ...) ------------------
 
 const clampWidth = (n: number) => Math.max(1, Math.min(MAX_BIT_WIDTH, Math.round(n)));
 
@@ -3416,24 +3398,6 @@ const newPin = (comp: CircuitComponentInstance, id: string, name: string, type: 
   x: comp.x,
   y: comp.y,
 });
-
-/** New bit extender settings; the extension input exists only for type 'input' (pin ids are kept). */
-export function configureBitExtender(
-  comp: CircuitComponentInstance,
-  patch: { inWidth?: number; outWidth?: number; type?: ExtendType }
-): CircuitComponentInstance {
-  const inW = clampWidth(patch.inWidth ?? comp.inputs[0]?.width ?? 1);
-  const outW = clampWidth(patch.outWidth ?? comp.outputs[0]?.width ?? 1);
-  const type = patch.type ?? comp.state.extendType ?? 'zero';
-  const inputs = [pinWithWidth(comp.inputs[0] ?? newPin(comp, 'in0', 'in', 'input'), inW)];
-  if (type === 'input') inputs.push(pinWithWidth(comp.inputs[1] ?? newPin(comp, 'in1', 'ext', 'input'), 1));
-  return updatePinPositions({
-    ...comp,
-    inputs,
-    outputs: [pinWithWidth(comp.outputs[0] ?? newPin(comp, 'out0', 'out', 'output'), outW)],
-    state: { ...comp.state, extendType: type },
-  });
-}
 
 // ---- PLA (Logisim-evolution std/gates Pla + PlaTable) -----------------------------------------------
 // The program is a list of rows "input pattern -> output value", tried top to bottom: the first row whose
@@ -6311,17 +6275,6 @@ export function simulateCircuitStep(
         setBitsOut(0, plaRomOutputValues(cfg, plaRomTermValues(cfg, inBits)));
         break;
       }
-      case 'bitExtender': {
-        // Logisim Value.extendWidth: the low bits pass as they are (x/E included, extra ones cut off),
-        // new high bits are 0, 1, the top input bit (sign) or the extension input (x when open)
-        const inW = comp.inputs[0]?.width ?? 1;
-        const src = readBits(comp.inputs[0], inW);
-        const t = comp.state.extendType ?? 'zero';
-        const ext: SignalValue = t === 'one' ? 1 : t === 'sign' ? src[inW - 1] : t === 'input' ? readBits(comp.inputs[1], 1)[0] : 0;
-        const outW = comp.outputs[0]?.width ?? 1;
-        setBitsOut(0, Array.from({ length: outW }, (_, i) => (i < inW ? src[i] : ext)));
-        break;
-      }
       case 'multiplexer':
       case 'demultiplexer':
       case 'decoder': {
@@ -6682,12 +6635,13 @@ function simulateCircuitRun(
  * Preset builder: a part by type, position, label and id with its width / splitter / extender / selector /
  * parametric settings (multi-bit bus demos since Aşama 2l, every preset with a parametric part since 3h).
  */
+type ExtenderPatch = Parameters<typeof configureBitExtender>[1];
 type BusPartOptions = {
   width?: number;
   state?: Partial<CircuitComponentInstance['state']>;
   rotation?: CircuitComponentInstance['rotation'];
   splitter?: Parameters<typeof configureSplitter>[1];
-  extender?: Parameters<typeof configureBitExtender>[1];
+  extender?: ExtenderPatch;
   selector?: Parameters<typeof configureBitSelector>[1];
   /** Parametric part settings (configureMem / configureRam / configurePlexer / ...) */
   configure?: (c: CircuitComponentInstance) => CircuitComponentInstance;
@@ -7799,7 +7753,7 @@ const isWidePin = (p: CircuitPin | undefined) => (p?.width ?? 1) > 1;
 // Parts whose bits are only meaningful as a bus: their outputs are not single-bit formulas
 // (a transistor / transmission gate has no formula in Logisim's analyzer either: its output can float)
 // (nor has a PLA or a PLA ROM: Logisim's analyzer cannot read their matrices)
-const BUS_ONLY_TYPES = new Set(['splitter', 'bitExtender', 'bitSelector', 'transistor', 'transmissionGate', 'pla', 'plaRom']);
+const BUS_ONLY_TYPES = new Set(['splitter', 'bitSelector', 'transistor', 'transmissionGate', 'pla', 'plaRom']);
 
 interface BooleanExprContext {
   driverOf: (pinId: string) => { comp: CircuitComponentInstance; outIdx: number } | null;

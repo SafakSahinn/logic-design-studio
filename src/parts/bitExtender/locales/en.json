@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "name": "Bit Extender",
+    "toolbox": "Bit Extender",
+    "badge": "Extend",
+    "description": "Widens or narrows a bus; the high bits are filled with 0, 1, the sign bit or the extension input"
+  },
+  "attributes": {
+    "inWidth": {
+      "label": "Input bits",
+      "title": "Width of the input bus (1-32)"
+    },
+    "outWidth": {
+      "label": "Output bits",
+      "title": "Output width (1-32); when narrower than the input the high bits are dropped"
+    },
+    "extendType": {
+      "label": "Fill",
+      "options": {
+        "sign": "Sign",
+        "input": "Input"
+      },
+      "titles": {
+        "zero": "High bits 0 (unsigned extension)",
+        "one": "High bits 1",
+        "sign": "High bits copy the input's top bit (signed number, two's complement)",
+        "input": "High bits come from the 1-bit extension input on top"
+      }
+    }
+  },
+  "draw": {
+    "sign": "sign",
+    "input": "input",
+    "extend": "extend"
+  }
+}

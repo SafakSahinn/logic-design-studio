@@ -17,7 +17,6 @@ import {
   PLEXER_MAX_SELECT,
   SPLITTER_MAX_FANOUT,
   configureArith,
-  configureBitExtender,
   configureBitSelector,
   configurePla,
   getPlaConfig,
@@ -542,43 +541,6 @@ const plaRomAttrs: AttrDef[] = [
     ],
     get: (c) => (getPlaRomConfig(c).csHigh ? 'high' : 'low'),
     set: (c, v) => ((getPlaRomConfig(c).csHigh ? 'high' : 'low') === v ? null : { comp: configurePlaRom(c, { csHigh: v === 'high' }), stateOnly: true }),
-  },
-];
-
-const bitExtenderAttrs: AttrDef[] = [
-  {
-    key: 'inWidth',
-    label: 'Giriş bit',
-    kind: 'select',
-    title: 'Girişteki veri yolunun genişliği (1-32)',
-    options: WIDTH_OPTIONS,
-    get: (c) => c.inputs[0]?.width ?? 1,
-    set: (c, v) => ((c.inputs[0]?.width ?? 1) === Number(v) ? null : resized(c, configureBitExtender(c, { inWidth: Number(v) }))),
-  },
-  {
-    key: 'outWidth',
-    label: 'Çıkış bit',
-    kind: 'select',
-    title: 'Çıkış genişliği (1-32); girişten darsa üst bitler atılır',
-    options: WIDTH_OPTIONS,
-    get: (c) => c.outputs[0]?.width ?? 1,
-    set: (c, v) => ((c.outputs[0]?.width ?? 1) === Number(v) ? null : resized(c, configureBitExtender(c, { outWidth: Number(v) }))),
-  },
-  {
-    key: 'extendType',
-    label: 'Doldurma',
-    kind: 'buttons',
-    options: [
-      { value: 'zero', label: '0', title: 'Üst bitler 0 (işaretsiz genişletme)' },
-      { value: 'one', label: '1', title: 'Üst bitler 1' },
-      { value: 'sign', label: 'İşaret', title: 'Üst bitler girişin en üst biti (işaretli sayı, ikiye tümleyen)' },
-      { value: 'input', label: 'Giriş', title: 'Üst bitler üstteki 1 bitlik ek girişten' },
-    ],
-    get: (c) => c.state.extendType ?? 'zero',
-    set: (c, v) =>
-      (c.state.extendType ?? 'zero') === v
-        ? null
-        : resized(c, configureBitExtender(c, { type: v as 'zero' | 'one' | 'sign' | 'input' })),
   },
 ];
 
@@ -1115,9 +1077,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
       break;
     case 'plaRom':
       list.push(...plaRomAttrs);
-      break;
-    case 'bitExtender':
-      list.push(...bitExtenderAttrs);
       break;
     case 'bitSelector':
       list.push(...bitSelectorAttrs);

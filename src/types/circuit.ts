@@ -103,7 +103,6 @@ export type ComponentType =
   | 'alu'
   | 'splitter4'
   | 'splitter'
-  | 'bitExtender'
   | 'bitSelector'
   // Sequential & Memory Elements (Ardışıl Mantık & Bellek)
   | 'srLatch'

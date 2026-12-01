@@ -46,7 +46,7 @@ import {
 import { getSubcircuitDefinition, subcircuitPortWidth } from './subcircuitManager';
 import { formatEng, formatMonoWidth, monoWidthNanos, ttlChipOf, ttlPinOfKey, ttlRcOf } from './ttlChips';
 import { hasTtlHdl, renderTtlModule, ttlHdlPorts } from './ttlHdl';
-import { getPart, partName, type HdlPortContext, type PartId } from '../parts';
+import { getPart, partName, type HdlBit, type HdlPortContext, type PartId } from '../parts';
 
 /*
  * Verilog / VHDL export.
@@ -1938,22 +1938,6 @@ function buildModule(
         else body.push(`  ${out[0]} <= ${arms.map(([cond, v]) => `${v} when ${cond} else `).join('')}${last};`);
         break;
       }
-      case 'bitExtender': {
-        // Lower bits pass, the rest are filled (0, 1, the top input bit or the extension input);
-        // a narrower output keeps only the low bits
-        if (!out[0]) break;
-        const src = wideBits(0);
-        const outW = c.outputs[0].width ?? 1;
-        const type = c.state.extendType ?? 'zero';
-        let fill: Bit = { k: 'lit', v: type === 'one' ? 1 : 0 };
-        if (type === 'sign') fill = src[src.length - 1];
-        if (type === 'input') {
-          const e = inp(1);
-          fill = e === L.one || e === L.zero ? { k: 'lit', v: e === L.one ? 1 : 0 } : { k: 'sig', e };
-        }
-        emit(out[0], compose(Array.from({ length: outW }, (_, b) => (b < src.length ? src[b] : fill))));
-        break;
-      }
       case 'multiplexer':
       case 'demultiplexer':
       case 'decoder': {
@@ -2442,6 +2426,9 @@ function buildModule(
             zero: L.zero,
             one: L.one,
             input: (i) => ((c.inputs[i]?.width ?? 1) > 1 ? compose(wideBits(i)) : inp(i)),
+            inputBits: (i) => wideBits(i) as unknown as HdlBit[],
+            bit: (e) => (e === L.one || e === L.zero ? { k: 'lit', v: e === L.one ? 1 : 0 } : { k: 'sig', e }) as unknown as HdlBit,
+            concat: (bits) => compose(bits as unknown as Bit[]),
             attached: (i) => {
               const pin = c.inputs[i];
               return !!pin && (isConnected(pin.id) || portBound.has(pin.id));

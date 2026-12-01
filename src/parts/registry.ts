@@ -270,6 +270,11 @@ export interface PartAttribute {
 
 export type HdlLang = 'verilog' | 'vhdl';
 
+/** One bit of a value in the HDL generator (opaque: made by HdlContext.inputBits / bit, read by concat) */
+export interface HdlBit {
+  readonly __hdlBit: never;
+}
+
 /**
  * What a part's hdl() gets from the Verilog / VHDL generator: the module's net names for its pins and ways to
  * add lines to the module body. Expressions are in the target language (`lang`).
@@ -286,6 +291,15 @@ export interface HdlContext {
   input(index: number): string;
   /** Input pin `index` is wired to something or bound to an IC port (an unattached one drives nothing in the simulator) */
   attached(index: number): boolean;
+  /**
+   * Every bit of input pin `index` (as wide as the pin), LSB first: open or mismatched bits are 0 and noted like
+   * input(). Rearrange them and join them with concat() to work on single bits (an extender, a bit swap).
+   */
+  inputBits(index: number): HdlBit[];
+  /** A 1-bit expression as a bit for concat(); `zero` / `one` become constant bits */
+  bit(expr: string): HdlBit;
+  /** LSB-first bits as one expression: neighbouring bits of a signal become a slice, constant bits a literal */
+  concat(bits: HdlBit[]): string;
   /** High impedance as wide as `width` bits (a 1-bit Z or an all-Z vector) */
   highZ(width: number): string;
   /** `whenOne` while the 1-bit `sel` is 1, else `whenZero` (Verilog ?:, VHDL when / else) */

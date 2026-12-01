@@ -461,7 +461,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   bcdToSevenSegment: { label: 'BCD → 7-Seg', badge: 'BFH' },
   splitter4: { label: "4'lü Paralel Geçiş", badge: '4×1' },
   splitter: { label: 'Splitter', badge: 'Ayırıcı' },
-  bitExtender: { label: 'Bit Genişletici', badge: 'Extend' },
   bitSelector: { label: 'Bit Seçici', badge: 'Sel' },
   multiplexer: { label: 'Çoklayıcı (MUX)', badge: 'MUX' },
   demultiplexer: { label: 'Çoklayıcı Çözücü (DEMUX)', badge: 'DMX' },
@@ -6280,30 +6279,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 </g>
               );
             })}
-          </g>
-        );
-      }
-
-      case 'bitExtender': {
-        // Logisim BitExtender painter: a box with the fill type above "extend", the port widths at the ports
-        const t = comp.state.extendType ?? 'zero';
-        const typeText = t === 'zero' ? '0' : t === 'one' ? '1' : t === 'sign' ? 'işaret' : 'giriş';
-        const small = cadTheme === 'dark' ? '#94a3b8' : '#475569';
-        return (
-          <g>
-            <rect x={0} y={0} width={40} height={40} rx={2} fill={fillColor} stroke={strokeColor} strokeWidth={strokeWidth} />
-            <text x={20} y={14} textAnchor="middle" fontSize={t === 'zero' || t === 'one' ? 10 : 8} fontWeight="bold" fontFamily="monospace" className={`${gateTextClass} select-none`}>
-              {typeText}
-            </text>
-            <text x={20} y={36} textAnchor="middle" fontSize={6} fontWeight="bold" fontFamily="monospace" className={`${gateTextClass} select-none`}>
-              genişlet
-            </text>
-            <text x={3} y={27} fontSize={6} fontFamily="monospace" fill={small} className="select-none">
-              {comp.inputs[0]?.width ?? 1}
-            </text>
-            <text x={37} y={27} textAnchor="end" fontSize={6} fontFamily="monospace" fill={small} className="select-none">
-              {comp.outputs[0]?.width ?? 1}
-            </text>
           </g>
         );
       }

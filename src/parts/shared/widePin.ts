@@ -51,7 +51,14 @@ export function withWidePinWidth(
   };
 }
 
-const WIDTH_OPTIONS = Array.from({ length: MAX_BIT_WIDTH }, (_, i) => ({ value: i + 1, label: String(i + 1) }));
+/** Options of a bit width row: 1..MAX_BIT_WIDTH */
+export const WIDTH_OPTIONS = Array.from({ length: MAX_BIT_WIDTH }, (_, i) => ({ value: i + 1, label: String(i + 1) }));
+
+/** A pin with a new width (no stale bits); width 1 is stored as no width */
+export function pinWithWidth(p: CircuitPin, w: number): CircuitPin {
+  const { bits: _bits, width: _width, ...rest } = p;
+  return w > 1 ? { ...rest, width: w } : rest;
+}
 
 /** The "Bit width" row (texts in the part's attributes.width keys); a change places the pins again */
 export function widePinWidthAttribute(side: WidePinSide): PartAttribute {
