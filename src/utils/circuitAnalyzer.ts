@@ -159,7 +159,7 @@ function ramSyncRead(c: CircuitComponentInstance): boolean {
 const breaksPath = (c: CircuitComponentInstance) =>
   PATH_BREAK_TYPES.includes(c.type) || ramSyncRead(c) || !!getPart(c.type)?.analysis?.breaksPath?.(c);
 // Parts that are only wiring / display and add no logic level
-const NO_DELAY_TYPES = [...INPUT_TYPES, ...OUTPUT_TYPES, 'textLabel', 'image', 'splitter4', 'busSplitter', 'splitter'];
+const NO_DELAY_TYPES = [...INPUT_TYPES, ...OUTPUT_TYPES, 'textLabel', 'image', 'busSplitter', 'splitter'];
 
 export interface CMOSGateStats {
   gateType: string;
@@ -208,7 +208,6 @@ const CMOS_TRANSISTOR_TABLE: Record<string, number> = {
   bcdToSevenSegment: 110,
   comparator4bit: 64,
   alu4bit: 280,
-  splitter4: 0,
   splitter: 0,
   busSplitter: 0,
   asciiKeyboard: 140,

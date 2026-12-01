@@ -963,9 +963,6 @@ function buildModule(
       case 'controlledInverter':
         emit(out[0], L.mux(inp(1), L.not(gateIn(0)), hiZW));
         break;
-      case 'splitter4':
-        for (let i = 0; i < 4; i++) if (out[i]) emit(out[i], inp(i));
-        break;
       case 'halfAdder':
         emit(out[0], L.xor([inp(0), inp(1)]));
         emit(out[1], L.and([inp(0), inp(1)]));

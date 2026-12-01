@@ -2873,26 +2873,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     ],
     description: '4-bit sayıyı (A-D, 0-F) ortak katotlu 7-segment göstergenin segment sinyallerine (a-g, aktif-yüksek) dönüştürür; 10-15 için A-F harflerini gösterir (yalnız 0-9 çözen parça: BCD → 7-Segment Kod Çözücü). Gerçek 74LS47 aktif-düşüktür (ortak anot) ve yalnızca 0-9 içindir',
   },
-  splitter4: {
-    type: 'splitter4',
-    name: "4'lü Paralel Geçiş (D0-D3 → Y0-Y3)",
-    category: 'combinational',
-    width: 84,
-    height: 72,
-    inputs: [
-      { id: 'in0', name: 'D0', type: 'input', relX: 0, relY: 20 },
-      { id: 'in1', name: 'D1', type: 'input', relX: 0, relY: 30 },
-      { id: 'in2', name: 'D2', type: 'input', relX: 0, relY: 50 },
-      { id: 'in3', name: 'D3', type: 'input', relX: 0, relY: 60 },
-    ],
-    outputs: [
-      { id: 'out0', name: 'Y0', type: 'output', relX: 84, relY: 20 },
-      { id: 'out1', name: 'Y1', type: 'output', relX: 84, relY: 30 },
-      { id: 'out2', name: 'Y2', type: 'output', relX: 84, relY: 50 },
-      { id: 'out3', name: 'Y3', type: 'output', relX: 84, relY: 60 },
-    ],
-    description: '4-Bit paralel veri yolu hatlarını ayırır ve dağıtır (D0-D3 -> Y0-Y3)',
-  },
   splitter: {
     type: 'splitter',
     name: 'Splitter (Ayırıcı)',
@@ -6294,11 +6274,6 @@ export function simulateCircuitStep(
           const b = sel * gW + i;
           return b < dW ? data[b] : 0;
         }));
-        break;
-      }
-      case 'splitter4': {
-        // Like a Logisim splitter, every bit passes through unchanged (x/E included)
-        for (let i = 0; i < 4; i++) setOut(i, raw[i] ?? 'Z');
         break;
       }
       case 'halfAdder':

@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "4-Bit Parallel Pass (D0-D3 → Y0-Y3)",
+    "toolbox": "4-Bit Parallel Pass",
+    "badge": "4×1",
+    "description": "Separates and passes on the lines of a 4-bit parallel bus (D0-D3 -> Y0-Y3)"
+  }
+}

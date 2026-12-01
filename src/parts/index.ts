@@ -36,6 +36,7 @@ import './twoWaySwitch';
 import './bitExtender';
 import './transistor';
 import './transmissionGate';
+import './splitter4';
 
 export {
   allParts,

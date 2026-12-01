@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "4'lü Paralel Geçiş (D0-D3 → Y0-Y3)",
+    "toolbox": "4'lü Paralel Geçiş",
+    "badge": "4×1",
+    "description": "4-Bit paralel veri yolu hatlarını ayırır ve dağıtır (D0-D3 -> Y0-Y3)"
+  }
+}
