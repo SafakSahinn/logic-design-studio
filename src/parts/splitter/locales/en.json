@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "name": "Splitter",
+    "toolbox": "Splitter",
+    "badge": "Split",
+    "description": "Splits a multi-bit bus into ends or joins the ends into a bus (works both ways)"
+  },
+  "attributes": {
+    "incoming": {
+      "label": "Bus bits",
+      "title": "Width of the bus on the combined end (1-32)"
+    },
+    "fanout": {
+      "label": "Ends",
+      "title": "Number of split ends (1-32); changing it spreads the bits again in the default order"
+    },
+    "appear": {
+      "label": "Appearance",
+      "options": {
+        "left": "Left",
+        "center": "Center",
+        "right": "Right"
+      },
+      "titles": {
+        "left": "Left-handed: the ends on one side of the combined end (default)",
+        "center": "Centered: the ends spread on both sides of the combined end",
+        "right": "Right-handed: the ends on the other side of the combined end"
+      }
+    },
+    "bitEnd": {
+      "label": "Bit distribution",
+      "title": "Which end every bit goes to",
+      "show": "Show ({{bits}} bits)",
+      "hide": "Hide",
+      "ascending": "Ascending",
+      "ascendingTitle": "Low bits to end 1",
+      "descending": "Descending",
+      "descendingTitle": "High bits to end 1",
+      "bit": "Bit {{bit}}",
+      "none": "none",
+      "end": "end {{end}}"
+    }
+  }
+}

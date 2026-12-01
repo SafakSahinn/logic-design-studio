@@ -16,7 +16,6 @@ import {
   getMemConfig,
   getPlexerConfig,
   getRamConfig,
-  getSplitterConfig,
   getTrigger,
   getIoConfig,
   getIo5cConfig,
@@ -44,7 +43,6 @@ import {
   KEYPAD_DEFAULT_CUSTOM,
   pinKey,
   ramPinWidth,
-  splitterThreads,
   COMPONENT_CATALOG,
 } from '../../utils/circuitEngine';
 import { getSubcircuitDefinition, subcircuitPortWidth } from '../../utils/subcircuitManager';
@@ -103,7 +101,7 @@ import { isTtlType, ttlChipOf, ttlEvoOffset, ttlEvoPin, ttlEvoRemapped, ttlInKey
 import { circOf, type CircLibrary } from './partCirc';
 import './parts';
 import { TWO_PIN_LED_DEFAULTS, getEvoBuzzerConfig, getOscConfig, getPlaConfig, getPlaRomConfig, getTtlConfig, plaRomContents, plaTableText } from '../../utils/circuitEngine';
-import { getClockConfig, getExtraSwitchConfig, getPart, getPorConfig, getSliderConfig, pgStateCount, porSizeOf } from '../../parts';
+import { getClockConfig, getExtraSwitchConfig, getPart, getPorConfig, getSliderConfig, getSplitterConfig, pgStateCount, porSizeOf, splitterThreads } from '../../parts';
 
 /** Library number of evolution's #TTL in the exported file */
 const TTL_LIB = 6;

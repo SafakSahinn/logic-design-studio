@@ -55,7 +55,6 @@ import {
   truthTableColumnTerms,
   OUTPUT_MODE_TYPES,
   getBitWidth,
-  getSplitterConfig,
   getPlexerConfig,
   arithLayout,
   memLayout,
@@ -118,9 +117,6 @@ import {
   portIoPins,
   portPokeOf,
   rgbLedBits,
-  splitterDistribution,
-  splitterEndLabels,
-  splitterThreads,
   getComponentSize,
   tickClocks,
   configureImage,
@@ -456,7 +452,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   bcdTo7Seg: { label: 'Hex → 7-Seg', badge: 'Hex' },
   binToBcd: { label: 'İkili → BCD', badge: 'BFH' },
   bcdToSevenSegment: { label: 'BCD → 7-Seg', badge: 'BFH' },
-  splitter: { label: 'Splitter', badge: 'Ayırıcı' },
   bitSelector: { label: 'Bit Seçici', badge: 'Sel' },
   multiplexer: { label: 'Çoklayıcı (MUX)', badge: 'MUX' },
   demultiplexer: { label: 'Çoklayıcı Çözücü (DEMUX)', badge: 'DMX' },
@@ -512,7 +507,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [showNumberConverterModal, setShowNumberConverterModal] = useState<boolean>(false);
   const [showAboutModal, setShowAboutModal] = useState<boolean>(false);
   // Splitter bit distribution list in the attribute panel
-  const [splitterDistOpen, setSplitterDistOpen] = useState<boolean>(false);
   // Attribute panel folded to its title row (remembered per browser)
   const [attrPanelCollapsed, setAttrPanelCollapsed] = useState<boolean>(() => {
     try {
@@ -1486,9 +1480,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       return sim.components;
     });
   };
-
-  // The splitter bit popover belongs to one selected part
-  useEffect(() => setSplitterDistOpen(false), [selectedCompIds]);
 
   // Attribute panel: one attribute value for the given parts (all of one type) in one undo step. Wires on
   // pins that moved follow them (a removed pin leaves an open wire end); a state-only change keeps the wires.
@@ -6189,56 +6180,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
 
 
-      case 'splitter': {
-        // Logisim SplitterPainter (facing east): combined end lead, a spine, one lead per end and its bit range
-        const { fanout, bitEnd, appear } = getSplitterConfig(comp);
-        const { endWidth } = splitterThreads(bitEnd, fanout);
-        const labels = splitterEndLabels(bitEnd, fanout);
-        const { height } = getComponentSize(comp);
-        const cy = appear === 'right' ? 0 : appear === 'center' ? 10 * Math.floor(fanout / 2) : 10 * fanout;
-        const ey0 = appear === 'right' ? 10 : 0;
-        const ink = isSelected ? strokeColor : cadTheme === 'dark' ? '#e2e8f0' : '#1e293b';
-        const spineTop = Math.min(cy, ey0);
-        const spineBot = Math.max(cy, ey0 + 10 * (fanout - 1));
-        return (
-          <g>
-            <rect x={0} y={Math.min(0, spineTop)} width={20} height={Math.max(height, spineBot - spineTop)} fill="transparent" />
-            <line x1={0} y1={cy} x2={6} y2={cy} stroke={ink} strokeWidth={bitEnd.length > 1 ? 4.5 : 2.5} strokeLinecap="round" />
-            {spineBot > spineTop && <line x1={6} y1={spineTop} x2={6} y2={spineBot} stroke={ink} strokeWidth={4} strokeLinecap="round" />}
-            {Array.from({ length: fanout }, (_, i) => {
-              const ey = ey0 + 10 * i;
-              const w = endWidth[i];
-              return (
-                <g key={i}>
-                  <line
-                    x1={6}
-                    y1={ey}
-                    x2={20}
-                    y2={ey}
-                    stroke={w === 0 ? (cadTheme === 'dark' ? '#475569' : '#94a3b8') : ink}
-                    strokeWidth={w > 1 ? 3.5 : w === 1 ? 2 : 1}
-                    strokeDasharray={w === 0 ? '2,2' : undefined}
-                  />
-                  {labels[i] && (
-                    <text
-                      x={9}
-                      y={ey - 2.5}
-                      fontSize={6.5}
-                      fontFamily="monospace"
-                      fontWeight="bold"
-                      fill={cadTheme === 'dark' ? '#94a3b8' : '#475569'}
-                      className="select-none pointer-events-none"
-                    >
-                      {labels[i]}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
-          </g>
-        );
-      }
-
       case 'multiplexer':
       case 'demultiplexer':
       case 'decoder':
@@ -10460,6 +10401,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             {components.map((comp) => {
               const isSelected = selectedCompIds.includes(comp.id);
               const { width: compW, height: compH } = getComponentSize(comp);
+              const smallPinDots = !!getPart(comp.type)?.smallPinDots;
 
               return (
                 <g
@@ -10631,11 +10573,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                         <circle
                           cx={0}
                           cy={0}
-                          // Splitter ends are 10px apart and carry no value of their own (the wire shows it)
-                          r={comp.type === 'splitter' ? 2.5 : 4.5}
-                          fill={comp.type === 'splitter' ? '#94a3b8' : pinDotFill(pin.value)}
+                          // Small grey dots: the pins are close together and carry no value of their own (a splitter)
+                          r={smallPinDots ? 2.5 : 4.5}
+                          fill={smallPinDots ? '#94a3b8' : pinDotFill(pin.value)}
                           stroke="#ffffff"
-                          strokeWidth={comp.type === 'splitter' ? 1 : 1.5}
+                          strokeWidth={smallPinDots ? 1 : 1.5}
                           className="group-hover:scale-125 transition-transform pointer-events-none"
                           pointerEvents="none"
                         />
@@ -10707,11 +10649,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                         <circle
                           cx={0}
                           cy={0}
-                          // Splitter ends are 10px apart and carry no value of their own (the wire shows it)
-                          r={comp.type === 'splitter' ? 2.5 : 4.5}
-                          fill={comp.type === 'splitter' ? '#94a3b8' : pinDotFill(pin.value)}
+                          // Small grey dots: the pins are close together and carry no value of their own (a splitter)
+                          r={smallPinDots ? 2.5 : 4.5}
+                          fill={smallPinDots ? '#94a3b8' : pinDotFill(pin.value)}
                           stroke="#ffffff"
-                          strokeWidth={comp.type === 'splitter' ? 1 : 1.5}
+                          strokeWidth={smallPinDots ? 1 : 1.5}
                           className="group-hover:scale-125 transition-transform pointer-events-none"
                           pointerEvents="none"
                         />
@@ -11137,59 +11079,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     </div>
                   );
                 }
-                case 'bitMap': {
-                  // Splitter bit distribution (single part): Logisim bit0..bitN, 0 = no end
-                  const cfg = getSplitterConfig(first);
-                  const ends = Array.from({ length: cfg.fanout }, (_, i) => i + 1);
-                  return (
-                    <div>
-                      <button onClick={() => setSplitterDistOpen((v) => !v)} className={btnCls(splitterDistOpen)} title={def.title}>
-                        {splitterDistOpen ? 'Gizle' : `Göster (${cfg.bitEnd.length} bit)`}
-                      </button>
-                      {splitterDistOpen && (
-                        <div className="mt-1.5">
-                          <div className="flex gap-1 mb-1.5">
-                            <button
-                              onClick={() => handleApplyAttribute(def, splitterDistribution(cfg.fanout, cfg.bitEnd.length, true).join(','), ids)}
-                              className={`flex-1 ${btnCls(false)}`}
-                              title="Düşük bitler 1. uca"
-                            >
-                              Artan dağıt
-                            </button>
-                            <button
-                              onClick={() => handleApplyAttribute(def, splitterDistribution(cfg.fanout, cfg.bitEnd.length, false).join(','), ids)}
-                              className={`flex-1 ${btnCls(false)}`}
-                              title="Yüksek bitler 1. uca"
-                            >
-                              Azalan dağıt
-                            </button>
-                          </div>
-                          <div className="max-h-56 overflow-y-auto pr-1 space-y-1">
-                            {cfg.bitEnd.map((e, i) => (
-                              <label key={i} className="flex items-center justify-between gap-2 text-[11px]">
-                                <span className={`font-mono ${dark ? 'text-slate-300' : 'text-slate-600'}`}>Bit {i}</span>
-                                <select
-                                  value={e}
-                                  onChange={(ev) => {
-                                    const next = [...cfg.bitEnd];
-                                    next[i] = Number(ev.target.value);
-                                    handleApplyAttribute(def, next.join(','), ids);
-                                  }}
-                                  className={`${fieldCls} !w-auto`}
-                                >
-                                  <option value={0}>yok</option>
-                                  {ends.map((n) => (
-                                    <option key={n} value={n}>{n}. uç</option>
-                                  ))}
-                                </select>
-                              </label>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                }
               }
             };
 
@@ -11351,7 +11240,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       <React.Fragment key={def.key}>
                         {/* RAM / ROM contents: just above the label placement row */}
                         {def.key === 'labelPos' && contentsRow}
-                        <div className={def.kind === 'bitMap' ? 'space-y-1' : 'grid grid-cols-[5.5rem_1fr] items-center gap-2'}>
+                        <div className={def.stacked ? 'space-y-1' : 'grid grid-cols-[5.5rem_1fr] items-center gap-2'}>
                           <span className={`text-[11px] font-semibold ${rowLabel}`} title={def.title}>{def.label}</span>
                           {renderValue(def)}
                         </div>

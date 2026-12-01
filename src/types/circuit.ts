@@ -98,7 +98,6 @@ export type ComponentType =
   | 'bitAdder'
   | 'bitFinder'
   | 'alu'
-  | 'splitter'
   | 'bitSelector'
   // Sequential & Memory Elements (Ardışıl Mantık & Bellek)
   | 'srLatch'

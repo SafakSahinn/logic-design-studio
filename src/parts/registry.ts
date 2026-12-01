@@ -102,6 +102,12 @@ export interface PartNet {
    * key. The simulator, the netlist (HDL, report) and the Boolean tracer never take its outputs as the net's driver.
    */
   joinKey?(comp: CircuitComponentInstance): string;
+  /**
+   * The bits the part joins between its pins' nets (a splitter unites the threads of its ends), as [pinA, bitA, pinB,
+   * bitB]: bit bitA of pinA's net is one with bit bitB of pinB's net. Nets on a link are resolved bit by bit, in the
+   * simulator and in the HDL netlist; clock checks pass straight through such a part. Set passive too.
+   */
+  bitLinks?(comp: CircuitComponentInstance): [pinA: string, bitA: number, pinB: string, bitB: number][];
 }
 
 /** The part in the Boolean expressions and the truth table */
@@ -266,6 +272,8 @@ export interface PartAttribute {
   maxLength?: number;
   /** 'editor' rows: the component drawn as the row's value; set to singleOnly as well */
   editor?: ComponentType<PartEditorProps>;
+  /** The label sits above the value, which takes the panel's full width (a tall editor), instead of beside it */
+  stacked?: boolean;
 }
 
 export type HdlLang = 'verilog' | 'vhdl';
@@ -533,6 +541,8 @@ export interface PartDefinition {
    * its side (placed by the canvas, so the part needs no pinPoints)
    */
   widePinBody?: boolean;
+  /** The canvas draws the pin dots small and grey: the pins sit close together and carry no value of their own (a splitter) */
+  smallPinDots?: boolean;
   /**
    * Wide-pin parts: the part with its pin set to `width` bits (already within 1..32) when its stored state must
    * follow the width (a switch's value); default withWidePinWidth. The pins are placed again afterwards.

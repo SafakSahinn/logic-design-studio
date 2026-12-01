@@ -15,7 +15,6 @@ import {
   MULTI_INPUT_GATE_TYPES,
   OUTPUT_MODE_TYPES,
   PLEXER_MAX_SELECT,
-  SPLITTER_MAX_FANOUT,
   configureArith,
   configureBitSelector,
   configurePla,
@@ -91,7 +90,6 @@ import {
   RAM_ADDR_MAX,
   RAM_ADDR_MIN,
   type RamConfig,
-  configureSplitter,
   getArithConfig,
   getArithMode,
   getBitWidth,
@@ -100,7 +98,6 @@ import {
   getMemConfig,
   getTrigger,
   getPlexerConfig,
-  getSplitterConfig,
   pinKey,
   type ArithConfig,
   type MemConfig,
@@ -151,7 +148,6 @@ export type AttrKind =
   | 'multiline' // free text box, line breaks kept (Enter = new line, Ctrl+Enter / leaving the box = apply)
   | 'info' // read-only value (a number is shown as a bit width)
   | 'image' // picture chooser (data URL value)
-  | 'bitMap' // splitter: one drop-down per incoming bit
   | 'flags' // row of on/off buttons; value = selected option values joined by ',', set takes '+v' / '-v'
   | 'editor'; // a registry part's own React editor, see AttrDef.editor
 
@@ -176,6 +172,8 @@ export interface AttrDef {
   maxLength?: number;
   /** 'editor' rows: the registry part's editor component */
   editor?: PartAttribute['editor'];
+  /** The label sits above the value, which takes the full width */
+  stacked?: boolean;
 }
 
 /**
@@ -211,6 +209,7 @@ function partAttrDef(id: PartId, a: PartAttribute): AttrDef {
     visible: a.visible && ((comp) => a.visible!(comp)),
     maxLength: a.maxLength,
     editor: a.editor,
+    stacked: a.stacked,
   };
 }
 
@@ -445,52 +444,6 @@ const bitWidthAttr: AttrDef = {
   get: (c) => getBitWidth(c),
   set: (c, v) => (getBitWidth(c) === Number(v) ? null : resized(c, setBitWidth(c, Number(v)))),
 };
-
-const splitterAttrs: AttrDef[] = [
-  {
-    key: 'incoming',
-    label: 'Gelen bit',
-    kind: 'select',
-    title: 'Birleşik uçtaki veri yolunun genişliği (1-32)',
-    options: WIDTH_OPTIONS,
-    get: (c) => getSplitterConfig(c).bitEnd.length,
-    set: (c, v) => (getSplitterConfig(c).bitEnd.length === Number(v) ? null : resized(c, configureSplitter(c, { incoming: Number(v) }))),
-  },
-  {
-    key: 'fanout',
-    label: 'Uç sayısı',
-    kind: 'select',
-    title: 'Ayrılan uç sayısı (1-32); değişince bitler varsayılan düzende yeniden dağıtılır',
-    options: numberOptions(1, SPLITTER_MAX_FANOUT),
-    get: (c) => getSplitterConfig(c).fanout,
-    set: (c, v) => (getSplitterConfig(c).fanout === Number(v) ? null : resized(c, configureSplitter(c, { fanout: Number(v) }))),
-  },
-  {
-    key: 'appear',
-    label: 'Görünüm',
-    kind: 'buttons',
-    options: [
-      { value: 'left', label: 'Sol', title: 'Sol elli: uçlar birleşik ucun bir yanında (varsayılan)' },
-      { value: 'center', label: 'Orta', title: 'Ortalı: uçlar birleşik ucun iki yanına dağılır' },
-      { value: 'right', label: 'Sağ', title: 'Sağ elli: uçlar birleşik ucun öbür yanında' },
-    ],
-    get: (c) => getSplitterConfig(c).appear,
-    set: (c, v) =>
-      getSplitterConfig(c).appear === v ? null : resized(c, configureSplitter(c, { appear: v as 'left' | 'right' | 'center' })),
-  },
-  {
-    key: 'bitEnd',
-    label: 'Bit dağılımı',
-    kind: 'bitMap',
-    title: 'Her bitin hangi uca gideceği',
-    singleOnly: true,
-    get: (c) => getSplitterConfig(c).bitEnd.join(','),
-    set: (c, v) => {
-      const bitEnd = String(v).split(',').map(Number);
-      return getSplitterConfig(c).bitEnd.join(',') === bitEnd.join(',') ? null : resized(c, configureSplitter(c, { bitEnd }));
-    },
-  },
-];
 
 // PLA (Logisim-evolution "Bit width in" / "Bit width out"): the rows are cut or padded with 0 to the new width
 const plaAttrs: AttrDef[] = [
@@ -1031,9 +984,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   switch (type) {
     case 'led':
       list.push(bitWidthAttr);
-      break;
-    case 'splitter':
-      list.push(...splitterAttrs);
       break;
     case 'pla':
       list.push(...plaAttrs);

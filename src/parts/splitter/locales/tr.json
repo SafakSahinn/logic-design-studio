@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "name": "Splitter (Ayırıcı)",
+    "toolbox": "Splitter",
+    "badge": "Ayırıcı",
+    "description": "Çok bitli bir veri yolunu uçlara ayırır ya da uçları birleştirir (iki yönlü)"
+  },
+  "attributes": {
+    "incoming": {
+      "label": "Gelen bit",
+      "title": "Birleşik uçtaki veri yolunun genişliği (1-32)"
+    },
+    "fanout": {
+      "label": "Uç sayısı",
+      "title": "Ayrılan uç sayısı (1-32); değişince bitler varsayılan düzende yeniden dağıtılır"
+    },
+    "appear": {
+      "label": "Görünüm",
+      "options": {
+        "left": "Sol",
+        "center": "Orta",
+        "right": "Sağ"
+      },
+      "titles": {
+        "left": "Sol elli: uçlar birleşik ucun bir yanında (varsayılan)",
+        "center": "Ortalı: uçlar birleşik ucun iki yanına dağılır",
+        "right": "Sağ elli: uçlar birleşik ucun öbür yanında"
+      }
+    },
+    "bitEnd": {
+      "label": "Bit dağılımı",
+      "title": "Her bitin hangi uca gideceği",
+      "show": "Göster ({{bits}} bit)",
+      "hide": "Gizle",
+      "ascending": "Artan dağıt",
+      "ascendingTitle": "Düşük bitler 1. uca",
+      "descending": "Azalan dağıt",
+      "descendingTitle": "Yüksek bitler 1. uca",
+      "bit": "Bit {{bit}}",
+      "none": "yok",
+      "end": "{{end}}. uç"
+    }
+  }
+}

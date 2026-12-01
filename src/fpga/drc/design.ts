@@ -2,7 +2,7 @@
 // has I/O, the I/O parts have labels the board map and the HDL can use, the clocks come straight from clock
 // parts, and what the HDL export warns about.
 import type { CircuitComponentInstance, CircuitWire } from '../../types/circuit';
-import { isClockPart } from '../../parts';
+import { getPart, isClockPart } from '../../parts';
 import { pinKey } from '../../utils/circuitEngine';
 import { getHdlWarnings, getTopLevelPorts } from '../../utils/hdlGenerator';
 import { getLogicalConnections } from '../../utils/wiringEngine';
@@ -49,8 +49,8 @@ export function labelProblem(label: string): { reason: 'char'; char: string } | 
 // A clock input of a part: its pin key is clk, clk1 ... (flip-flops, registers, counters, memories, I/O parts)
 const isClockInput = (key: string) => /^clk\d*$/.test(key);
 
-// Parts a clock goes through without being gated (a splitter only regroups bits)
-const PASS_THROUGH = new Set(['splitter']);
+// Parts a clock goes through without being gated: they only regroup bits (a splitter, PartNet.bitLinks)
+const passesThrough = (type: string) => !!getPart(type)?.net?.bitLinks;
 
 export function checkDesign(circuitName: string, components: CircuitComponentInstance[], wires: CircuitWire[]): DrcIssue[] {
   const issues: DrcIssue[] = [];
@@ -128,7 +128,7 @@ function traceClock(pinId: string, driverOf: Map<string, string>, ownerOf: Map<s
     const owner = ownerOf.get(driver);
     if (!owner) return 'none';
     if (isClockPart(owner.type)) return 'clock';
-    if (!PASS_THROUGH.has(owner.type) || seenDirect.has(owner.id)) break;
+    if (!passesThrough(owner.type) || seenDirect.has(owner.id)) break;
     seenDirect.add(owner.id);
     const next = owner.inputs.map((p) => driverOf.get(p.id)).find((d): d is string => !!d);
     if (!next) return 'logic';

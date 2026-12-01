@@ -23,14 +23,12 @@ import {
   getCounterMax,
   getMemConfig,
   getRamConfig,
-  getSplitterConfig,
   getTrigger,
   memPinKeys,
   MEM_PAGE_SIZE,
   ramByteEnableCount,
   ramPinKeys,
   shifterDistBits,
-  splitterThreads,
   pinKey,
   getIo5Config,
   getVideoConfig,
@@ -333,10 +331,10 @@ function buildModule(
   for (const pins of byDriver.values()) for (const p of pins) netOfPin.set(p, pins);
   const isConnected = (pinId: string) => (netOfPin.get(pinId)?.length || 0) > 1;
 
-  // Real drivers of a net: output pins of non-passive, non-sink parts (a splitter only joins bits)
+  // Real drivers of a net: output pins of non-passive, non-sink parts (a splitter is passive: it only joins bits)
   const isDriverPin = (id: string): boolean => {
     const owner = pinOwner.get(id);
-    return !!pinIsOutput.get(id) && !!owner && !isHdlPassive(owner) && !isHdlOutput(owner) && owner.type !== 'splitter';
+    return !!pinIsOutput.get(id) && !!owner && !isHdlPassive(owner) && !isHdlOutput(owner);
   };
   const netDrivers = (pinId: string): string[] => (netOfPin.get(pinId) || []).filter(isDriverPin);
 
@@ -373,22 +371,19 @@ function buildModule(
   };
   const linkedKeys = new Set<string>();
   for (const c of comps) {
-    if (c.type !== 'splitter' || !c.inputs[0]) continue;
-    const { fanout, bitEnd } = getSplitterConfig(c);
-    const { thread } = splitterThreads(bitEnd, fanout);
-    const a = netKey(c.inputs[0].id);
-    bitEnd.forEach((e, i) => {
-      const end = e > 0 ? c.outputs[e - 1] : undefined;
-      if (!end) return;
-      const b = netKey(end.id);
+    const links = getPart(c.type)?.net?.bitLinks?.(c);
+    if (!links) continue;
+    for (const [pinA, bitA, pinB, bitB] of links) {
+      const a = netKey(pinA);
+      const b = netKey(pinB);
       linkedKeys.add(a);
       linkedKeys.add(b);
       // Links into a net of the wrong width are dropped, as in the simulator
-      if (netWidthInfo(a).width <= i || netWidthInfo(b).width <= thread[i]) return;
-      const ra = bitFind(`${a}#${i}`);
-      const rb = bitFind(`${b}#${thread[i]}`);
+      if (netWidthInfo(a).width <= bitA || netWidthInfo(b).width <= bitB) continue;
+      const ra = bitFind(`${a}#${bitA}`);
+      const rb = bitFind(`${b}#${bitB}`);
       if (ra !== rb) bitParent.set(ra, rb);
-    });
+    }
   }
   // 1-bit nets no splitter touches keep the scalar path below
   const isScalarNet = (pinId: string) => {
@@ -556,7 +551,7 @@ function buildModule(
 
   // --- internal signals for every block output pin ------------------------
   const internalComps = comps.filter(
-    (c) => !isHdlInput(c) && !isHdlOutput(c) && !isHdlPassive(c) && c.type !== 'splitter'
+    (c) => !isHdlInput(c) && !isHdlOutput(c) && !isHdlPassive(c)
   );
   const compNames = new Map<string, string>();
   // Short block prefix so pin suffixes (_q0, _cout ...) survive in the signal names
