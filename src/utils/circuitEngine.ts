@@ -2671,32 +2671,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     outputs: [{ id: 'out', name: 'out', type: 'output', relX: 60, relY: 30, width: 4 }],
     description: 'PLA ROM: her VE kapısı seçilen girişlerin kendisini ya da tersini VE\'ler, her çıkış kendisine bağlanan VE kapılarını VEYA\'lar. Matris çift tıklayınca açılan şemada noktalar konarak programlanır; seçme (sel) girişi pasifken çıkış boşta',
   },
-  triState: {
-    type: 'triState',
-    name: '3 Durumlu Tampon (Tri-State)',
-    category: 'gates',
-    width: 70,
-    height: 48,
-    inputs: [
-      { id: 'inA', name: 'A', type: 'input', relX: 0, relY: 30 },
-      { id: 'inEN', name: 'EN', type: 'input', relX: 40, relY: 50 },
-    ],
-    outputs: [{ id: 'outY', name: 'Y', type: 'output', relX: 70, relY: 30 }],
-    description: 'EN=1 iken A girişini çıkışa aktarır; EN=0 iken yüksek empedans (Hi-Z) verir',
-  },
-  controlledInverter: {
-    type: 'controlledInverter',
-    name: 'Kontrollü Evirici',
-    category: 'gates',
-    width: 70,
-    height: 48,
-    inputs: [
-      { id: 'inA', name: 'A', type: 'input', relX: 0, relY: 30 },
-      { id: 'inEN', name: 'EN', type: 'input', relX: 40, relY: 50 },
-    ],
-    outputs: [{ id: 'outY', name: "A'", type: 'output', relX: 70, relY: 30 }],
-    description: "EN=1 iken A girişinin tersini çıkışa verir (A'); EN=0 iken yüksek empedans (Hi-Z) verir",
-  },
   led: {
     type: 'led',
     name: 'Işıklı Gösterge (LED)',
@@ -5228,7 +5202,7 @@ export const OUTPUT_MODE_TYPES = ['not', 'buffer', 'and', 'or', 'nand', 'nor', '
 const gateOutput = (comp: CircuitComponentInstance, v: SignalValue): SignalValue =>
   (comp.state.outputMode === '0Z' && v === 1) || (comp.state.outputMode === 'Z1' && v === 0) ? 'Z' : v;
 
-const POWER_UP_X_TYPES = new Set<string>(['not', 'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity', 'triState', 'controlledInverter']);
+const POWER_UP_X_TYPES = new Set<string>(['not', 'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity']);
 
 
 // Gate outputs Logisim computes bit by bit with the 1-bit rules (Value.and/or/xor/not on each bit)
@@ -5263,7 +5237,8 @@ const logicGateBits = (comp: CircuitComponentInstance, connected: CircuitPin[], 
 };
 
 // ---- Gate width (Logisim 'Data Bits' of the gates library) -----------------------------------------------
-// (also the registry's transistor and transmission gate: src/parts/shared/transistor.ts)
+// (also the registry's transistor, transmission gate, controlled buffer and inverter: src/parts/shared/transistor.ts,
+// src/parts/shared/controlledBuffer.ts)
 const TRANSISTOR_TYPES = new Set<string>(['transistor', 'transmissionGate']);
 export const GATE_WIDTH_TYPES: ComponentType[] = ['not', 'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity', 'triState', 'controlledInverter', 'transistor', 'transmissionGate'];
 // Controlled buffer / inverter, transistor, transmission gate: the data pin and the output take the width, the
@@ -5467,12 +5442,11 @@ export function simulateCircuitStep(
     if (!netPins.has(root)) netPins.set(root, []);
   });
 
-  // Active driving output pins: a high-impedance tri-state buffer and the passive tunnel conduits don't drive
+  // Active driving output pins: a high-impedance tri-state buffer (net.released) and the passive tunnel conduits don't drive
   const isDriver = (pinId: string): boolean => {
     const pin = pinMap.get(pinId);
     if (!pin || pin.type !== 'output') return false;
     const ownerComp = pinOwner.get(pinId);
-    if ((ownerComp?.type === 'triState' || ownerComp?.type === 'controlledInverter') && ownerComp.state.hiZ) return false;
     // A registry part says whether its outputs drive (always, never, or not right now)
     const net = ownerComp && getPart(ownerComp.type)?.net;
     if (net && (net.passive || net.released?.(ownerComp!))) return false;
@@ -5952,28 +5926,6 @@ export function simulateCircuitStep(
       case 'evenParity':
         setBitsOut(0, logicGateBits(comp, connectedInputs, getGateWidth(comp)));
         break;
-      case 'triState':
-      case 'controlledInverter': {
-        // Logisim-evolution ControlledBuffer.propagate: enable 1 passes the data (inverted: undefined bits -> E),
-        // an error enable is an error on every bit, and 0 or an x / open enable floats (evolution's default
-        // "gate undefined: ignore"; Logisim 2.7.1 gave E on an x / open enable too)
-        const w = getGateWidth(comp);
-        const en = comp.inputs[1]?.value ?? 'Z';
-        const isHiZ = en !== 1 && en !== 'E';
-        comp.state.hiZ = isHiZ;
-        const data = readBits(comp.inputs[0], w);
-        setBitsOut(
-          0,
-          isHiZ
-            ? new Array<SignalValue>(w).fill('Z')
-            : en === 1
-              ? comp.type === 'controlledInverter'
-                ? data.map(sigNot)
-                : data
-              : new Array<SignalValue>(w).fill('E')
-        );
-        break;
-      }
       case 'evoBuzzer': {
         // Logisim-evolution Buzzer.propagate: plays while enable is 1. A fully known frequency is taken in Hz (tenths
         // of a Hz cut to whole Hz); one with an x / E bit is 440 Hz; an open frequency input reads 0 (evolution finds
@@ -7688,12 +7640,6 @@ function booleanExprOf(
         pinIndex === 1
           ? `(${inputExprs[0]}'·${inputExprs[1]} + (${inputExprs[0]}⊕${inputExprs[1]})'·${inputExprs[2]})`
           : `(${inputExprs[0]} ⊕ ${inputExprs[1]} ⊕ ${inputExprs[2]})`;
-      break;
-    case 'triState':
-      result = `(${inputExprs[1]} ? ${inputExprs[0]} : Z)`;
-      break;
-    case 'controlledInverter':
-      result = `(${inputExprs[1]} ? ${inputExprs[0].length === 1 ? `${inputExprs[0]}'` : `(${inputExprs[0]})'`} : Z)`;
       break;
     case 'multiplexer':
     case 'demultiplexer':

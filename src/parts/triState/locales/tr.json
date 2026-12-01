@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "3 Durumlu Tampon (Tri-State)",
+    "toolbox": "Tri-State",
+    "badge": "Kontrollü Tampon",
+    "description": "EN=1 iken A girişini çıkışa aktarır; EN=0 iken yüksek empedans (Hi-Z) verir"
+  }
+}

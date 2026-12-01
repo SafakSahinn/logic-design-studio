@@ -420,9 +420,7 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   evenParity: { label: 'Çift Eşlik', badge: 'Even Parity' },
   pla: { label: 'PLA', badge: 'Program' },
   plaRom: { label: 'PLA ROM', badge: 'VE / VEYA' },
-  triState: { label: 'Tri-State', badge: 'Kontrollü Tampon' },
   twoPinLed: { label: 'İki Uçlu LED', badge: 'Anot / Katot' },
-  controlledInverter: { label: 'Tri-State NOT', badge: 'Kontrollü Evirici' },
   dipSwitch: { label: 'DIP Anahtar', badge: 'DIP' },
   joystick: { label: 'Joystick', badge: 'Kol' },
   matrixKeypad: { label: 'Matris Tuş Takımı', badge: '4x4' },
@@ -4890,55 +4888,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <title>Çok girişli: tam bir tane 1</title>
               </text>
             )}
-          </g>
-        );
-      }
-
-      case 'triState': {
-        const enVal = comp.inputs[1]?.value === 1;
-        return (
-          <g filter="url(#gateShadow)">
-            <line x1={0} y1={30} x2={16} y2={30} stroke="#64748b" strokeWidth={getGateWidth(comp) > 1 ? 4 : 2} />
-            <line x1={35} y1={50} x2={35} y2={36} stroke="#64748b" strokeWidth={2} />
-            <circle cx={35} cy={50} r={3} fill={enVal ? '#3b82f6' : '#64748b'} />
-            <polygon
-              points="16,14 54,30 16,46"
-              fill={fillColor}
-              stroke={strokeColor}
-              strokeWidth={strokeWidth}
-            />
-            <line x1={54} y1={30} x2={70} y2={30} stroke="#64748b" strokeWidth={getGateWidth(comp) > 1 ? 4 : 2} />
-            <text x={30} y={33} textAnchor="middle" className="text-[9px] font-mono font-bold fill-slate-700 select-none">
-              TRI
-            </text>
-            <text x={44} y={48} className="text-[7.5px] font-mono font-bold fill-blue-600 select-none">
-              EN
-            </text>
-          </g>
-        );
-      }
-
-      case 'controlledInverter': {
-        const enVal = comp.inputs[1]?.value === 1;
-        return (
-          <g filter="url(#gateShadow)">
-            <line x1={0} y1={30} x2={16} y2={30} stroke="#64748b" strokeWidth={getGateWidth(comp) > 1 ? 4 : 2} />
-            <line x1={35} y1={50} x2={35} y2={36} stroke="#64748b" strokeWidth={2} />
-            <circle cx={35} cy={50} r={3} fill={enVal ? '#3b82f6' : '#64748b'} />
-            <polygon
-              points="16,14 52,30 16,46"
-              fill={fillColor}
-              stroke={strokeColor}
-              strokeWidth={strokeWidth}
-            />
-            <circle cx={57.5} cy={30} r={5.5} fill="#ffffff" stroke={strokeColor} strokeWidth={strokeWidth} />
-            <line x1={63} y1={30} x2={70} y2={30} stroke="#64748b" strokeWidth={getGateWidth(comp) > 1 ? 4 : 2} />
-            <text x={29} y={33} textAnchor="middle" className="text-[9px] font-mono font-bold fill-slate-700 select-none">
-              TRI
-            </text>
-            <text x={44} y={48} className="text-[7.5px] font-mono font-bold fill-blue-600 select-none">
-              EN
-            </text>
           </g>
         );
       }

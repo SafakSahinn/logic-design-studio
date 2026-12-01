@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Controlled Inverter",
+    "toolbox": "Tri-State NOT",
+    "badge": "Controlled Inverter",
+    "description": "Gives the inverse of input A at the output (A') while EN=1; gives high impedance (Hi-Z) while EN=0"
+  }
+}

@@ -136,9 +136,9 @@ const TTL_TRANSISTORS: Record<TtlChipId, number> = {
 const INPUT_TYPES = ['dipSwitch', 'asciiKeyboard', 'joystick', 'matrixKeypad', 'portIo', 'realTimeClock', 'keyboard', 'telnet'];
 // Displays carry no logic (no transistors counted; the terminal and the RGB Video are the outside world's in the HDL)
 const OUTPUT_TYPES = ['led', 'sevenSegment', 'hexDigit', 'buzzer', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'twoPinLed', 'evoBuzzer', 'tty', 'rgbVideo'];
-const GATE_TYPES = ['not', 'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity', 'triState', 'controlledInverter'];
+const GATE_TYPES = ['not', 'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity'];
 // (gates whose input count is not part of their name in the transistor table)
-const FIXED_INPUT_GATES = ['not', 'buffer', 'triState', 'controlledInverter'];
+const FIXED_INPUT_GATES = ['not', 'buffer'];
 // State-holding parts: timing paths start at their outputs and end at their inputs
 const SEQUENTIAL_TYPES: string[] = [
   'srLatch',
@@ -192,8 +192,6 @@ const CMOS_TRANSISTOR_TABLE: Record<string, number> = {
   xnor: 8,
   oddParity: 8,
   evenParity: 8,
-  triState: 6,
-  controlledInverter: 4,
   halfAdder: 12,
   fullAdder: 28,
   halfSubtractor: 14,

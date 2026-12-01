@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Kontrollü Evirici",
+    "toolbox": "Tri-State NOT",
+    "badge": "Kontrollü Evirici",
+    "description": "EN=1 iken A girişinin tersini çıkışa verir (A'); EN=0 iken yüksek empedans (Hi-Z) verir"
+  }
+}

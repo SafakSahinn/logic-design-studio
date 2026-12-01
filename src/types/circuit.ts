@@ -51,8 +51,6 @@ export type ComponentType =
   | 'pla'
   // Logisim-evolution Input/Output-Extra: PLA ROM, an AND matrix of input literals and an OR matrix of the AND terms (Aşama 5h-c)
   | 'plaRom'
-  | 'triState'
-  | 'controlledInverter'
   // Outputs
   | 'led'
   | 'buzzer'

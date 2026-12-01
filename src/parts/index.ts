@@ -38,6 +38,8 @@ import './transistor';
 import './transmissionGate';
 import './splitter4';
 import './splitter';
+import './triState';
+import './controlledInverter';
 
 export {
   allParts,

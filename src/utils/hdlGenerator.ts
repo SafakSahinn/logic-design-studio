@@ -201,7 +201,6 @@ function wrap(e: string): string {
 const INPUT_TYPES = ['dipSwitch', 'asciiKeyboard', 'joystick', 'realTimeClock'];
 const OUTPUT_TYPES = ['led', 'buzzer', 'sevenSegment', 'hexDigit', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'evoBuzzer', 'twoPinLed'];
 const PASSIVE_TYPES = ['textLabel', 'image'];
-const TRI_TYPES = ['triState', 'controlledInverter'];
 // Parts of the component registry say their role themselves (a block by default)
 const partHdlRole = (c: CircuitComponentInstance) => getPart(c.type)?.hdlIo?.role;
 const isHdlInput = (c: CircuitComponentInstance) => INPUT_TYPES.includes(c.type) || partHdlRole(c) === 'input';
@@ -217,11 +216,11 @@ const ttlFloats = (c: CircuitComponentInstance) => {
   const chip = ttlChipOf(c.type);
   return !!chip && (!!chip.openCollector || !!chip.triState || !!chip.inout || c.state.ttlVccGnd === true);
 };
-// Parts that can leave their output net floating: tri-state parts, open collector / emitter gates, plexers,
-// three-state input pins
+// Parts that can leave their output net floating: memories, open collector / emitter gates, plexers, three-state
+// input pins, registry parts that say so (tri-state buffers, transistors)
 const canFloat = (c?: CircuitComponentInstance) =>
   !!c &&
-  (TRI_TYPES.includes(c.type) || c.type === 'ram' || c.type === 'rom' || c.type === 'dualRam' || (OUTPUT_MODE_TYPES.includes(c.type) && !!c.state.outputMode && c.state.outputMode !== '01') || plexerFloats(c) || ttlFloats(c) || c.type === 'portIo' || (c.type === 'matrixKeypad' && getIo5Config(c).keypadMode === 'raw') || !!getPart(c.type)?.hdlIo?.canFloat?.(c));
+  (c.type === 'ram' || c.type === 'rom' || c.type === 'dualRam' || (OUTPUT_MODE_TYPES.includes(c.type) && !!c.state.outputMode && c.state.outputMode !== '01') || plexerFloats(c) || ttlFloats(c) || c.type === 'portIo' || (c.type === 'matrixKeypad' && getIo5Config(c).keypadMode === 'raw') || !!getPart(c.type)?.hdlIo?.canFloat?.(c));
 // The level a registry part pulls its net to (a pull resistor), as in the simulator
 const partPull = (c: CircuitComponentInstance) => getPart(c.type)?.net?.pull?.(c) ?? undefined;
 // TTL pin with a built-in pull-up (7447 BI'/RBO')
@@ -894,9 +893,8 @@ function buildModule(
       const sel = lang === 'vhdl' ? wrap(f) : f;
       emit(out[0], c.state.outputMode === '0Z' ? L.mux(sel, L.hiZ, L.zero) : c.state.outputMode === 'Z1' ? L.mux(sel, L.one, L.hiZ) : f);
     };
-    // All-0 / all-Z value of the gate's width
+    // All-0 value of the gate's width
     const zeroW = gateW > 1 ? bitLiteral(new Array<0 | 1>(gateW).fill(0)) : L.zero;
-    const hiZW = gateW > 1 ? (lang === 'verilog' ? `${gateW}'bz` : "(others => 'Z')") : L.hiZ;
     // All bits of input pin i (multi-bit readers); open or mismatched bits are 0 and noted like inp()
     const wideBits = (i: number): Bit[] => {
       const pin = c.inputs[i];
@@ -952,12 +950,6 @@ function buildModule(
         emitGate(c.type === 'nand' || c.type === 'nor' || c.type === 'xnor' || c.type === 'evenParity' ? L.not(base) : base);
         break;
       }
-      case 'triState':
-        emit(out[0], L.mux(inp(1), gateIn(0), hiZW));
-        break;
-      case 'controlledInverter':
-        emit(out[0], L.mux(inp(1), L.not(gateIn(0)), hiZW));
-        break;
       case 'halfAdder':
         emit(out[0], L.xor([inp(0), inp(1)]));
         emit(out[1], L.and([inp(0), inp(1)]));

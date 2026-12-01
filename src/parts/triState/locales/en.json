@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Tri-State Buffer",
+    "toolbox": "Tri-State",
+    "badge": "Controlled Buffer",
+    "description": "Passes input A to the output while EN=1; gives high impedance (Hi-Z) while EN=0"
+  }
+}
