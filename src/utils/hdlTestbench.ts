@@ -1,5 +1,5 @@
 import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
-import { EXTRA_SWITCH_TYPES, portPokeOf, simulateCircuit } from './circuitEngine';
+import { portPokeOf, simulateCircuit } from './circuitEngine';
 import { getTopLevelPorts, getTopModuleName, type PortDecl } from './hdlGenerator';
 import { cellText, circuitHasState, parseTestVector, type TvRow, type TvSignal } from './testVectorRunner';
 import { getPart, isClockPart } from '../parts';
@@ -107,8 +107,6 @@ function plan(
     // A part of the component registry may say what its port holds (a three-state switch floats)
     const ownHeld = comp && getPart(comp.type)?.test?.held?.(comp, p.width);
     if (ownHeld) bits = ownHeld;
-    // A pass / two-way switch's lever is held where it is on the canvas (a test vector cannot move it)
-    else if (comp && EXTRA_SWITCH_TYPES.has(comp.type)) bits = [comp.state.switchClosed ? 1 : 0];
     else if (comp?.type === 'portIo') bits = Array.from({ length: p.width }, (_, k) => portPokeOf(comp, k) as Bit);
     // A real-time clock's one port is its outputs side by side (T[31:0], then T[63:32])
     else if (comp?.type === 'realTimeClock')

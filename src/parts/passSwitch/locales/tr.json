@@ -1,0 +1,32 @@
+{
+  "meta": {
+    "name": "Geçiş Anahtarı (Switch)",
+    "toolbox": "Geçiş Anahtarı",
+    "badge": "Switch",
+    "description": "Geçiş anahtarı: tıklayınca kapanır ya da açılır; kapalıyken girişi olduğu gibi çıkışa geçirir, açıkken çıkış boşta (x)"
+  },
+  "attributes": {
+    "extraSwitchWidth": {
+      "label": "Bit genişliği",
+      "title": "Anahtarın geçirdiği bit sayısı (1-32); bütün uçlar bu genişlikte"
+    },
+    "switchColor": {
+      "label": "Renk",
+      "title": "Gövdenin rengi; beyaz iki yollu anahtarda gövdeyi boş bırakır",
+      "options": {
+        "white": "Beyaz",
+        "red": "Kırmızı",
+        "green": "Yeşil",
+        "blue": "Mavi",
+        "yellow": "Sarı",
+        "gray": "Gri"
+      }
+    }
+  },
+  "hdl": {
+    "lever": "kol: {{lever}} (1 = kapalı)",
+    "inIc": "IC içinde geçiş anahtarının kolu şimdiki konumunda sabit ({{position}}).",
+    "closed": "kapalı",
+    "open": "açık"
+  }
+}

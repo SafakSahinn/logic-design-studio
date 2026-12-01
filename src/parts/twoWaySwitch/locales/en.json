@@ -1,0 +1,40 @@
+{
+  "meta": {
+    "name": "Two-Way Switch",
+    "toolbox": "Two-Way Switch",
+    "badge": "Two-Way",
+    "description": "Two-way (changeover) switch: a click moves the lever to the other side. In 1 input / 2 outputs mode the input goes to the output on the lever's side, the other output floats (x); in 2 inputs / 1 output mode the output takes the input on the lever's side"
+  },
+  "attributes": {
+    "twoWayMode": {
+      "label": "Mode",
+      "title": "1 input / 2 outputs: the input goes to the output on the lever's side. 2 inputs / 1 output: the output takes the input on the lever's side",
+      "options": {
+        "1in2out": "1 input → 2 outputs",
+        "2in1out": "2 inputs → 1 output"
+      }
+    },
+    "extraSwitchWidth": {
+      "label": "Bit width",
+      "title": "Number of bits the switch passes (1-32); every end has this width"
+    },
+    "switchColor": {
+      "label": "Color",
+      "title": "Body color; white leaves a two-way switch's body empty",
+      "options": {
+        "white": "White",
+        "red": "Red",
+        "green": "Green",
+        "blue": "Blue",
+        "yellow": "Yellow",
+        "gray": "Gray"
+      }
+    }
+  },
+  "hdl": {
+    "lever": "lever: {{lever}} (1 = second side)",
+    "inIc": "inside an IC the two-way switch's lever stays where it is now ({{position}}).",
+    "first": "first side",
+    "second": "second side"
+  }
+}

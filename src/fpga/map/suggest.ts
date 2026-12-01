@@ -43,8 +43,6 @@ const noResource = (type: string) => NO_RESOURCE_BUILT_IN.has(type) || !!getPart
 function kindsFor(type: string, dir: PinDir): readonly BoardIoKind[] {
   switch (type) {
     case 'dipSwitch':
-    case 'passSwitch':
-    case 'twoWaySwitch':
       return INPUT_KINDS;
     case 'led':
     case 'ledBar':

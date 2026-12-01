@@ -1,0 +1,32 @@
+{
+  "meta": {
+    "name": "Pass Switch",
+    "toolbox": "Pass Switch",
+    "badge": "Switch",
+    "description": "Pass switch: a click closes or opens it; closed it passes its input as it is, open its output floats (x)"
+  },
+  "attributes": {
+    "extraSwitchWidth": {
+      "label": "Bit width",
+      "title": "Number of bits the switch passes (1-32); every end has this width"
+    },
+    "switchColor": {
+      "label": "Color",
+      "title": "Body color; white leaves a two-way switch's body empty",
+      "options": {
+        "white": "White",
+        "red": "Red",
+        "green": "Green",
+        "blue": "Blue",
+        "yellow": "Yellow",
+        "gray": "Gray"
+      }
+    }
+  },
+  "hdl": {
+    "lever": "lever: {{lever}} (1 = closed)",
+    "inIc": "inside an IC the pass switch's lever stays where it is now ({{position}}).",
+    "closed": "closed",
+    "open": "open"
+  }
+}

@@ -31,6 +31,8 @@ import './switch';
 import './pushbutton';
 import './probe';
 import './slider';
+import './passSwitch';
+import './twoWaySwitch';
 
 export {
   allParts,
@@ -95,5 +97,6 @@ export { drawWidePin } from './shared/widePinDraw';
 export { getPorConfig, porSizeOf } from './powerOnReset/model';
 export { getClockConfig, resetClockState } from './clock/model';
 export { SLIDER_MAX_BITS, configureSlider, getSliderConfig, setSliderPosition, sliderPosition, sliderPositionAt, sliderValue } from './slider/model';
+export { configureExtraSwitch, getExtraSwitchConfig, twoWayPairSwapped, type ExtraSwitchConfig, type TwoWayMode } from './shared/extraSwitch';
 export { floatingSwitchState, nextSwitchBit, switchBits, switchStateFor } from './switch/model';
 export { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, pgStateCount } from './programmableGenerator/model';

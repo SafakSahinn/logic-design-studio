@@ -1,0 +1,40 @@
+{
+  "meta": {
+    "name": "İki Yollu Anahtar (Two-Way Switch)",
+    "toolbox": "İki Yollu Anahtar",
+    "badge": "Two-Way",
+    "description": "İki yollu (değiştirici) anahtar: tıklayınca kol öbür tarafa geçer. 1 giriş / 2 çıkış kipinde giriş koldaki çıkışa gider, öbür çıkış boşta (x); 2 giriş / 1 çıkış kipinde çıkış koldaki girişi alır"
+  },
+  "attributes": {
+    "twoWayMode": {
+      "label": "Kip",
+      "title": "1 giriş / 2 çıkış: giriş koldaki çıkışa gider. 2 giriş / 1 çıkış: çıkış koldaki girişi alır",
+      "options": {
+        "1in2out": "1 giriş → 2 çıkış",
+        "2in1out": "2 giriş → 1 çıkış"
+      }
+    },
+    "extraSwitchWidth": {
+      "label": "Bit genişliği",
+      "title": "Anahtarın geçirdiği bit sayısı (1-32); bütün uçlar bu genişlikte"
+    },
+    "switchColor": {
+      "label": "Renk",
+      "title": "Gövdenin rengi; beyaz iki yollu anahtarda gövdeyi boş bırakır",
+      "options": {
+        "white": "Beyaz",
+        "red": "Kırmızı",
+        "green": "Yeşil",
+        "blue": "Mavi",
+        "yellow": "Sarı",
+        "gray": "Gri"
+      }
+    }
+  },
+  "hdl": {
+    "lever": "kol: {{lever}} (1 = ikinci taraf)",
+    "inIc": "IC içinde iki yollu anahtarın kolu şimdiki konumunda sabit ({{position}}).",
+    "first": "ilk taraf",
+    "second": "ikinci taraf"
+  }
+}

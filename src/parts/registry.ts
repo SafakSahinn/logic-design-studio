@@ -284,6 +284,12 @@ export interface HdlContext {
    * and is noted in the output, as for the built-in parts.
    */
   input(index: number): string;
+  /** Input pin `index` is wired to something or bound to an IC port (an unattached one drives nothing in the simulator) */
+  attached(index: number): boolean;
+  /** High impedance as wide as `width` bits (a 1-bit Z or an all-Z vector) */
+  highZ(width: number): string;
+  /** `whenOne` while the 1-bit `sel` is 1, else `whenZero` (Verilog ?:, VHDL when / else) */
+  mux(sel: string, whenOne: string, whenZero: string): string;
   /** Signal that output pin `index` drives (already declared, as wide as the pin) */
   output(index: number): string;
   /** Drives output pin `index` with an expression */

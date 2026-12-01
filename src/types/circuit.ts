@@ -25,8 +25,6 @@ export type ComponentType =
   | 'transmissionGate'
   // Logisim-evolution Input/Output-Extra: a switch that passes its input while closed, and a two-way
   // (changeover) switch (Aşama 5h-a)
-  | 'passSwitch'
-  | 'twoWaySwitch'
   // Logisim-evolution Input/Output-Extra: an LED with an anode and a cathode (Aşama 5h-b; the slider is a registry part)
   | 'twoPinLed'
   // Logisim-evolution Input/Output-Extra Buzzer, a tone generator next to our own buzzer (Aşama 5h-d)
