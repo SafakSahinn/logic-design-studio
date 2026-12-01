@@ -34,6 +34,8 @@ import './slider';
 import './passSwitch';
 import './twoWaySwitch';
 import './bitExtender';
+import './transistor';
+import './transmissionGate';
 
 export {
   allParts,

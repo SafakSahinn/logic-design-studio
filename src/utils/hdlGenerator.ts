@@ -203,7 +203,7 @@ function wrap(e: string): string {
 const INPUT_TYPES = ['dipSwitch', 'asciiKeyboard', 'joystick', 'realTimeClock'];
 const OUTPUT_TYPES = ['led', 'buzzer', 'sevenSegment', 'hexDigit', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'evoBuzzer', 'twoPinLed'];
 const PASSIVE_TYPES = ['textLabel', 'image'];
-const TRI_TYPES = ['triState', 'controlledInverter', 'transistor', 'transmissionGate'];
+const TRI_TYPES = ['triState', 'controlledInverter'];
 // Parts of the component registry say their role themselves (a block by default)
 const partHdlRole = (c: CircuitComponentInstance) => getPart(c.type)?.hdlIo?.role;
 const isHdlInput = (c: CircuitComponentInstance) => INPUT_TYPES.includes(c.type) || partHdlRole(c) === 'input';
@@ -963,29 +963,6 @@ function buildModule(
       case 'controlledInverter':
         emit(out[0], L.mux(inp(1), L.not(gateIn(0)), hiZW));
         break;
-      case 'transistor': {
-        // A three-state driver of one level: P drives 1 while its gate is 0 and the source is 1, N drives 0
-        // while its gate is 1 and the source is 0; otherwise the drain floats (bit by bit on a vector)
-        const isN = c.state.transistorType === 'n';
-        const gate = inp(1);
-        body.push(L.comment(`${isN ? 'N' : 'P'} transistör: kapı tanımsızken simülatörde çıkış E, burada karşılığı yok`));
-        const bit = (src: string) => {
-          const sel = isN ? L.and([gate, L.not(src)]) : L.and([L.not(gate), src]);
-          return L.mux(lang === 'vhdl' ? wrap(sel) : sel, isN ? L.zero : L.one, L.hiZ);
-        };
-        if (gateW > 1) {
-          const v = asName(gateIn(0), gateW, `${nm}_s`);
-          for (let b = 0; b < gateW; b++) emit(vecIndex(out[0], b), bit(vecIndex(v, b)));
-        } else emit(out[0], bit(inp(0)));
-        break;
-      }
-      case 'transmissionGate': {
-        // Passes the source while the P gate is 0 and the N gate is 1, floats otherwise
-        body.push(L.comment('iletim kapısı: iki kapı aynı seviyedeyken (ya da tanımsızken) simülatörde çıkış E, burada yüksek empedans'));
-        const sel = L.and([L.not(inp(1)), inp(2)]);
-        emit(out[0], L.mux(lang === 'vhdl' ? wrap(sel) : sel, gateIn(0), hiZW));
-        break;
-      }
       case 'splitter4':
         for (let i = 0; i < 4; i++) if (out[i]) emit(out[i], inp(i));
         break;
@@ -2434,10 +2411,18 @@ function buildModule(
               return !!pin && (isConnected(pin.id) || portBound.has(pin.id));
             },
             highZ: (w) => (w > 1 ? (lang === 'verilog' ? `${w}'bz` : "(others => 'Z')") : L.hiZ),
-            mux: (sel, a, b) => L.mux(sel, a, b),
+            // (VHDL tests the select as "sel = '1'", so a compound one gets its own parentheses)
+            mux: (sel, a, b) => L.mux(lang === 'vhdl' ? wrap(sel) : sel, a, b),
+            and: (terms) => L.and(terms),
+            not: (term) => L.not(term),
+            named: (expr, width, hint) => asName(expr, width, `${nm}_${hint}`),
+            index: (name, i) => vecIndex(name, i),
             output: (i) => out[i] ?? '',
             assign: (i, expr) => {
               if (out[i]) emit(out[i], expr);
+            },
+            assignBit: (i, b, expr) => {
+              if (out[i]) emit(vecIndex(out[i], b), expr);
             },
             signal: (hint, width = 1) => {
               const n = names.make(`${nm}_${hint}`, 's');

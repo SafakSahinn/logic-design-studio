@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Transmission Gate",
+    "toolbox": "Transmission Gate",
+    "badge": "P + N",
+    "description": "Transmission gate: passes the input to the output as it is while the P gate is 0 and the N gate is 1, the output floats while P = 1 and N = 0; both gates at the same level or either undefined gives an error (E)"
+  },
+  "attributes": {
+    "gateLoc": {
+      "label": "Gate location",
+      "title": "The side the gate input is on; on a transmission gate the P gate's side, the N gate on the opposite side",
+      "options": {
+        "bl": "Bottom / Left",
+        "tr": "Top / Right"
+      }
+    }
+  },
+  "hdl": {
+    "gatesUndefined": "transmission gate: with both gates at the same level (or undefined) the simulator gives E, here high impedance"
+  }
+}

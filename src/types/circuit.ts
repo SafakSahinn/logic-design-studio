@@ -20,9 +20,6 @@ export type TtlChipId = (typeof TTL_CHIP_IDS)[number];
 export type TtlType = `ttl${TtlChipId}`;
 
 export type ComponentType =
-  // Logisim Wiring: a single P / N transistor and the P + N pair (Aşama 5g-c)
-  | 'transistor'
-  | 'transmissionGate'
   // Logisim-evolution Input/Output-Extra: a switch that passes its input while closed, and a two-way
   // (changeover) switch (Aşama 5h-a)
   // Logisim-evolution Input/Output-Extra: an LED with an anode and a cathode (Aşama 5h-b; the slider is a registry part)

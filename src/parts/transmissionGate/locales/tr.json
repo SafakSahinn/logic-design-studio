@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "İletim Kapısı (Transmission Gate)",
+    "toolbox": "İletim Kapısı",
+    "badge": "Transmission Gate",
+    "description": "İletim kapısı: P kapısı 0 ve N kapısı 1 iken girişi olduğu gibi çıkışa geçirir, P = 1 ve N = 0 iken çıkış boşta; iki kapı aynı seviyedeyse ya da biri tanımsızsa hata (E)"
+  },
+  "attributes": {
+    "gateLoc": {
+      "label": "Kapı bacağı",
+      "title": "Kapı girişinin bulunduğu kenar; iletim kapısında P kapısının kenarı, N kapısı karşı kenarda",
+      "options": {
+        "bl": "Alt / Sol",
+        "tr": "Üst / Sağ"
+      }
+    }
+  },
+  "hdl": {
+    "gatesUndefined": "iletim kapısı: iki kapı aynı seviyedeyken (ya da tanımsızken) simülatörde çıkış E, burada yüksek empedans"
+  }
+}

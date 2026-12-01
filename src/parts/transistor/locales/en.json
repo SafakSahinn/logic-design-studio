@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "name": "Transistor",
+    "toolbox": "Transistor",
+    "badge": "P / N",
+    "description": "Single transistor: a P type conducts while its gate is 0 and passes only the 1 level (a 0 leaves the output floating), an N type conducts while its gate is 1 and passes only the 0 level; when not conducting the output floats, an undefined gate gives an error (E)"
+  },
+  "attributes": {
+    "transistorType": {
+      "label": "Type",
+      "title": "A P type conducts while its gate is 0 and passes only the 1 level; an N type conducts while its gate is 1 and passes only the 0 level",
+      "options": {
+        "p": "P type",
+        "n": "N type"
+      }
+    },
+    "gateLoc": {
+      "label": "Gate location",
+      "title": "The side the gate input is on; on a transmission gate the P gate's side, the N gate on the opposite side",
+      "options": {
+        "bl": "Bottom / Left",
+        "tr": "Top / Right"
+      }
+    }
+  },
+  "hdl": {
+    "gateUndefined": "{{kind}} transistor: with an undefined gate the simulator gives E, which has no equivalent here"
+  }
+}

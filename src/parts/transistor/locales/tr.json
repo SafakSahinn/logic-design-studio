@@ -1,0 +1,29 @@
+{
+  "meta": {
+    "name": "Transistör (Transistor)",
+    "toolbox": "Transistör",
+    "badge": "P / N",
+    "description": "Tek transistör: P tipi kapı 0 iken iletir ve yalnız 1 seviyesini geçirir (0 gelirse çıkış boşta kalır), N tipi kapı 1 iken iletir ve yalnız 0 seviyesini geçirir; iletmezken çıkış boşta, kapı tanımsızsa hata (E)"
+  },
+  "attributes": {
+    "transistorType": {
+      "label": "Tip",
+      "title": "P tipi kapı 0 iken iletir ve yalnız 1 seviyesini geçirir; N tipi kapı 1 iken iletir ve yalnız 0 seviyesini geçirir",
+      "options": {
+        "p": "P tipi",
+        "n": "N tipi"
+      }
+    },
+    "gateLoc": {
+      "label": "Kapı bacağı",
+      "title": "Kapı girişinin bulunduğu kenar; iletim kapısında P kapısının kenarı, N kapısı karşı kenarda",
+      "options": {
+        "bl": "Alt / Sol",
+        "tr": "Üst / Sağ"
+      }
+    }
+  },
+  "hdl": {
+    "gateUndefined": "{{kind}} transistör: kapı tanımsızken simülatörde çıkış E, burada karşılığı yok"
+  }
+}

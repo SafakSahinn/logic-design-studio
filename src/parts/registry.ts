@@ -302,8 +302,20 @@ export interface HdlContext {
   concat(bits: HdlBit[]): string;
   /** High impedance as wide as `width` bits (a 1-bit Z or an all-Z vector) */
   highZ(width: number): string;
-  /** `whenOne` while the 1-bit `sel` is 1, else `whenZero` (Verilog ?:, VHDL when / else) */
+  /** `whenOne` while the 1-bit `sel` is 1, else `whenZero` (Verilog ?:, VHDL when / else); `sel` may be compound */
   mux(sel: string, whenOne: string, whenZero: string): string;
+  /** Bitwise AND / NOT of expressions of the same width (operands parenthesised as needed) */
+  and(terms: string[]): string;
+  not(term: string): string;
+  /**
+   * `expr` as something that can be indexed: a plain name or slice as it is, anything else gets its own `width`-bit
+   * signal named after `hint`
+   */
+  named(expr: string, width: number, hint: string): string;
+  /** Bit `i` of the vector `name` (Verilog name[i], VHDL name(i)) */
+  index(name: string, i: number): string;
+  /** Drives bit `bit` of output pin `index` with the 1-bit `expr` (an output written bit by bit) */
+  assignBit(index: number, bit: number, expr: string): void;
   /** Signal that output pin `index` drives (already declared, as wide as the pin) */
   output(index: number): string;
   /** Drives output pin `index` with an expression */
