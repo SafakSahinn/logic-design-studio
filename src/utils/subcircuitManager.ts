@@ -266,6 +266,10 @@ export function deleteCustomSubcircuit(id: string): void {
   }
 }
 
+// Ids carry a per-session counter next to the time: many instances are made in the same millisecond (a project
+// load, a pasted block), and a random suffix there could repeat and merge two chips into one in the simulation
+let subcircuitIdCounter = 1;
+
 /**
  * Create a new CircuitComponentInstance of type 'subcircuit' on the canvas
  */
@@ -275,7 +279,7 @@ export function createSubcircuitInstance(
   y: number,
   customLabel?: string
 ): CircuitComponentInstance {
-  const compId = `comp_sub_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+  const compId = `comp_sub_${Date.now()}_${subcircuitIdCounter++}`;
 
   const inPorts = subDef.ports.filter((p) => p.type === 'input');
   const outPorts = subDef.ports.filter((p) => p.type === 'output');
@@ -643,7 +647,7 @@ export function buildSubcircuitFromSelection(
   const ports = withPortWidths([...inPorts, ...outPorts], normalizedComps, normalizedWires);
 
   const subDef: CustomSubcircuit = {
-    id: `sub_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
+    id: `sub_${Date.now()}_${subcircuitIdCounter++}`,
     name: name.trim() || 'Özel Entegre Devre',
     chipCode: chipCode.trim() || `IC-${Math.floor(Math.random() * 900 + 100)}`,
     description: description.trim() || 'Kullanıcı tarafından paketlenmiş özel alt devre.',
