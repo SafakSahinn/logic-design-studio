@@ -904,18 +904,10 @@ function buildModule(
       return r.bits;
     };
     const connectedIns = c.inputs.filter((p) => isConnected(p.id) || portBound.has(p.id)).map((p) => inputExpr(p.id));
-    // Data input i of a gate: a vector for a wide gate (open bits 0, noted)
-    const gateIn = (i: number) => (gateW > 1 ? compose(wideBits(i)) : inp(i));
     body.push(L.comment(`${c.label || c.type} (${c.type})`));
     const noteAt = body.length;
 
     switch (c.type) {
-      case 'not':
-        emitGate(L.not(gateIn(0)));
-        break;
-      case 'buffer':
-        emitGate(gateIn(0));
-        break;
       case 'and':
       case 'or':
       case 'nand':

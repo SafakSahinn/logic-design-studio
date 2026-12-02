@@ -1,0 +1,11 @@
+{
+  "meta": {
+    "name": "NOT Gate",
+    "toolbox": "NOT",
+    "badge": "Inverter",
+    "description": "Inverts its input: 0 gives 1, 1 gives 0 (A')"
+  },
+  "chrono": {
+    "gate": "GATE"
+  }
+}

@@ -136,9 +136,7 @@ const TTL_TRANSISTORS: Record<TtlChipId, number> = {
 const INPUT_TYPES = ['dipSwitch', 'asciiKeyboard', 'joystick', 'matrixKeypad', 'portIo', 'realTimeClock', 'keyboard', 'telnet'];
 // Displays carry no logic (no transistors counted; the terminal and the RGB Video are the outside world's in the HDL)
 const OUTPUT_TYPES = ['led', 'sevenSegment', 'hexDigit', 'buzzer', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'twoPinLed', 'evoBuzzer', 'tty', 'rgbVideo'];
-const GATE_TYPES = ['not', 'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity'];
-// (gates whose input count is not part of their name in the transistor table)
-const FIXED_INPUT_GATES = ['not', 'buffer'];
+const GATE_TYPES = ['and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity'];
 // State-holding parts: timing paths start at their outputs and end at their inputs
 const SEQUENTIAL_TYPES: string[] = [
   'srLatch',
@@ -182,8 +180,6 @@ export interface CircuitAnalysisReport {
 }
 
 const CMOS_TRANSISTOR_TABLE: Record<string, number> = {
-  not: 2,
-  buffer: 4,
   nand: 4,
   nor: 4,
   and: 6,
@@ -313,10 +309,6 @@ function plexerGroupDetail(c: CircuitComponentInstance): string {
 function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Set<string> = new Set()): number {
   const n = Math.max(1, c.inputs.length);
   switch (c.type) {
-    case 'not':
-      return 2;
-    case 'buffer':
-      return 4; // two inverters
     case 'nand':
     case 'nor':
       return 2 * n; // n series + n parallel transistors
@@ -574,7 +566,7 @@ export function analyzeCircuit(
     const name =
       c.type === 'subcircuit'
         ? `IC: ${c.state.subcircuitName || c.label || 'Alt devre'}`
-        : GATE_TYPES.includes(c.type) && !FIXED_INPUT_GATES.includes(c.type)
+        : GATE_TYPES.includes(c.type)
           ? `${c.type.toUpperCase()} (${c.inputs.length} giriş)`
           : ARITH_TYPES.has(c.type)
             ? `${c.type.toUpperCase()} (${arithGroupDetail(c)})`

@@ -1,0 +1,11 @@
+{
+  "meta": {
+    "name": "Buffer",
+    "toolbox": "Buffer",
+    "badge": "Non-inverting",
+    "description": "Passes its input to the output unchanged (Y = A); an undefined input comes out as x"
+  },
+  "chrono": {
+    "gate": "GATE"
+  }
+}

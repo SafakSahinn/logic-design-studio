@@ -1,0 +1,11 @@
+{
+  "meta": {
+    "name": "Tampon (Buffer)",
+    "toolbox": "Buffer",
+    "badge": "Tampon",
+    "description": "Girişi değiştirmeden çıkışa aktarır (Y = A); tanımsız giriş x olarak geçer"
+  },
+  "chrono": {
+    "gate": "KAPI"
+  }
+}

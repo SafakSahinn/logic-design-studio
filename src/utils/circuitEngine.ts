@@ -2520,26 +2520,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     ],
     description: 'Klavyeden basılan tuşun 7-bit standart ASCII kodunu (D0-D6) ve veri hazır (ST) sinyalini üretir',
   },
-  not: {
-    type: 'not',
-    name: 'NOT Kapısı (Değil)',
-    category: 'gates',
-    width: 70,
-    height: 60,
-    inputs: [{ id: 'in', name: 'A', type: 'input', relX: 0, relY: 30 }],
-    outputs: [{ id: 'out', name: "A'", type: 'output', relX: 70, relY: 30 }],
-    description: "Girişin tersini alır: 0 ise 1, 1 ise 0 (A')",
-  },
-  buffer: {
-    type: 'buffer',
-    name: 'Tampon (Buffer)',
-    category: 'gates',
-    width: 70,
-    height: 60,
-    inputs: [{ id: 'in', name: 'A', type: 'input', relX: 0, relY: 30 }],
-    outputs: [{ id: 'out', name: 'Y', type: 'output', relX: 70, relY: 30 }],
-    description: 'Girişi değiştirmeden çıkışa aktarır (Y = A); tanımsız giriş x olarak geçer',
-  },
   and: {
     type: 'and',
     name: 'AND Kapısı (VE)',
@@ -5196,13 +5176,13 @@ const logisimDiff = (a: SignalValue[], b: SignalValue[], bin: SignalValue): { di
 
 // Gates power up unknown like in Logisim, so feedback loops such as a NAND latch only settle
 // once something drives them; combinational logic overwrites the X on the first step
-// Parts with Logisim's "Output Value" attribute
+// Parts with Logisim's "Output Value" attribute (the registry's NOT and buffer apply it with src/parts/shared/gate.ts)
 export const OUTPUT_MODE_TYPES = ['not', 'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity'];
 // 0/floating leaves the net on a 1, floating/1 on a 0; x and E pass unchanged (Logisim pullOutput)
 const gateOutput = (comp: CircuitComponentInstance, v: SignalValue): SignalValue =>
   (comp.state.outputMode === '0Z' && v === 1) || (comp.state.outputMode === 'Z1' && v === 0) ? 'Z' : v;
 
-const POWER_UP_X_TYPES = new Set<string>(['not', 'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity']);
+const POWER_UP_X_TYPES = new Set<string>(['and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity']);
 
 
 // Gate outputs Logisim computes bit by bit with the 1-bit rules (Value.and/or/xor/not on each bit)
@@ -5237,8 +5217,8 @@ const logicGateBits = (comp: CircuitComponentInstance, connected: CircuitPin[], 
 };
 
 // ---- Gate width (Logisim 'Data Bits' of the gates library) -----------------------------------------------
-// (also the registry's transistor, transmission gate, controlled buffer and inverter: src/parts/shared/transistor.ts,
-// src/parts/shared/controlledBuffer.ts)
+// (also the registry's NOT, buffer, transistor, transmission gate, controlled buffer and inverter:
+// src/parts/shared/singleGate.tsx, src/parts/shared/transistor.ts, src/parts/shared/controlledBuffer.ts)
 const TRANSISTOR_TYPES = new Set<string>(['transistor', 'transmissionGate']);
 export const GATE_WIDTH_TYPES: ComponentType[] = ['not', 'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity', 'triState', 'controlledInverter', 'transistor', 'transmissionGate'];
 // Controlled buffer / inverter, transistor, transmission gate: the data pin and the output take the width, the
@@ -5904,18 +5884,6 @@ export function simulateCircuitStep(
       case 'bcdToSevenSegment':
         bcdSegmentValues(readBits(comp.inputs[0], 4)).forEach((v, i) => setOut(i, v));
         break;
-      case 'not': {
-        // Logisim NOT: each bit inverted, an undefined bit (or an open input) gives E
-        const w = getGateWidth(comp);
-        setBitsOut(0, readBits(comp.inputs[0], w).map((v) => gateOutput(comp, sigNot(v))));
-        break;
-      }
-      case 'buffer': {
-        // Logisim buffer: passes 0/1/E unchanged, an undriven or open input comes out as x
-        const w = getGateWidth(comp);
-        setBitsOut(0, readBits(comp.inputs[0], w).map((v) => gateOutput(comp, v)));
-        break;
-      }
       case 'and':
       case 'or':
       case 'nand':
@@ -7584,7 +7552,7 @@ function booleanExprOf(
     if (inputExprs.length === 0) return NO_EXPR;
     // "Exactly one 1" over three or more inputs is no XOR chain (Logisim's analyzer refuses it too)
     if ((comp.type === 'xor' || comp.type === 'xnor') && comp.state.xorMode === 'one' && inputExprs.length > 2) return OPAQUE_EXPR;
-  } else if ((comp.type === 'not' || comp.type === 'buffer' || own?.openInputs === 'single') && traced[0] === null) {
+  } else if (own?.openInputs === 'single' && traced[0] === null) {
     return NO_EXPR;
   } else {
     // Other parts read a fixed level (or x) on an open input; a driver without a formula hides the cone
@@ -7595,12 +7563,6 @@ function booleanExprOf(
 
   let result: string;
   switch (comp.type) {
-    case 'not':
-      result = inputExprs[0].length === 1 ? `${inputExprs[0]}'` : `(${inputExprs[0]})'`;
-      break;
-    case 'buffer':
-      result = inputExprs[0];
-      break;
     case 'and':
       if (inputExprs.length === 0) result = '0';
       else if (inputExprs.length === 1) result = inputExprs[0];

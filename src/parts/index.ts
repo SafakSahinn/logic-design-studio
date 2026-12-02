@@ -40,6 +40,8 @@ import './splitter4';
 import './splitter';
 import './triState';
 import './controlledInverter';
+import './not';
+import './buffer';
 
 export {
   allParts,

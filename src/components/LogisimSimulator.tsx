@@ -408,8 +408,6 @@ const compactNameOf = (type: string): { label: string; badge?: string } | undefi
 const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }> = {
   // TTL chips (Aşama 4): "7400 NAND x4" style label, chip number as badge
   ...Object.fromEntries(Object.values(TTL_CHIPS).map((c) => [`ttl${c.id}`, { label: c.title, badge: c.id }])),
-  not: { label: 'NOT', badge: 'Değil' },
-  buffer: { label: 'Buffer', badge: 'Tampon' },
   and: { label: 'AND', badge: 'VE' },
   or: { label: 'OR', badge: 'VEYA' },
   nand: { label: 'NAND', badge: 'VE DEĞİL' },
@@ -4113,7 +4111,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           width: w,
           value: bits.length > 1 ? bits : bits[0] ?? 'Z',
         });
-      } else if (['and', 'or', 'not', 'buffer', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity'].includes(c.type)) {
+      } else if (['and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity'].includes(c.type)) {
         rows.push({ key: c.id, name: `${name} (KAPI)`, kind: 'gate', width: 1, value: c.outputs[0]?.value ?? 0 });
       } else if (IO5C_WAVE_PINS[c.type]) {
         // Keyboard / TTY / Telnet / RGB Video: one row per data or strobe pin, the wide data lines as bus rows
@@ -4760,50 +4758,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             </g>
             <circle cx={20} cy={20} r={5} fill="#000000" />
             <circle cx={20} cy={20} r={20} fill="none" stroke={line} strokeWidth={2} />
-          </g>
-        );
-      }
-
-      case 'not': {
-        return (
-          <g filter="url(#gateShadow)">
-            <line x1={0} y1={30} x2={12} y2={30} stroke="#64748b" strokeWidth={getGateWidth(comp) > 1 ? 4 : 2} />
-            <polygon
-              points="12,14 54,30 12,46"
-              fill={fillColor}
-              stroke={strokeColor}
-              strokeWidth={strokeWidth}
-            />
-            <circle
-              cx={60}
-              cy={30}
-              r={5.5}
-              fill="#ffffff"
-              stroke={strokeColor}
-              strokeWidth={strokeWidth}
-            />
-            <line x1={65.5} y1={30} x2={70} y2={30} stroke="#64748b" strokeWidth={getGateWidth(comp) > 1 ? 4 : 2} />
-            <text x={28} y={33} textAnchor="middle" className={`text-[11px] font-bold ${gateTextClass} select-none`}>
-              NOT
-            </text>
-          </g>
-        );
-      }
-
-      case 'buffer': {
-        return (
-          <g filter="url(#gateShadow)">
-            <line x1={0} y1={30} x2={12} y2={30} stroke="#64748b" strokeWidth={getGateWidth(comp) > 1 ? 4 : 2} />
-            <polygon
-              points="12,14 58,30 12,46"
-              fill={fillColor}
-              stroke={strokeColor}
-              strokeWidth={strokeWidth}
-            />
-            <line x1={58} y1={30} x2={70} y2={30} stroke="#64748b" strokeWidth={getGateWidth(comp) > 1 ? 4 : 2} />
-            <text x={29} y={33} textAnchor="middle" className={`text-[10px] font-bold ${gateTextClass} select-none`}>
-              BUF
-            </text>
           </g>
         );
       }

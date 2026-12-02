@@ -37,8 +37,6 @@ export type ComponentType =
   | 'portIo'
   | 'realTimeClock'
   // Basic Gates
-  | 'not'
-  | 'buffer'
   | 'and'
   | 'or'
   | 'nand'
