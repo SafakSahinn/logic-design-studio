@@ -1,0 +1,72 @@
+{
+  "meta": {
+    "name": "PLA ROM (AND / OR Matrix)",
+    "toolbox": "PLA ROM",
+    "badge": "AND / OR",
+    "description": "PLA ROM: each AND gate ANDs the chosen inputs or their inverses, each output ORs the AND gates connected to it. The matrix is programmed by placing dots in the diagram a double-click opens; while the select (sel) input is inactive the output floats"
+  },
+  "attributes": {
+    "plaRom_inputs": {
+      "label": "Input bits",
+      "title": "Number of inputs (1-32); the matrix keeps its first (most significant) columns, new ones are empty"
+    },
+    "plaRom_terms": {
+      "label": "AND gates",
+      "title": "Number of AND gates (1-32); the top gates are kept, new ones are empty"
+    },
+    "plaRom_outputs": {
+      "label": "Output bits",
+      "title": "Number of outputs (1-32); the first (most significant) columns are kept, new ones are empty"
+    },
+    "plaRomCsHigh": {
+      "label": "Select (sel)",
+      "title": "The select level that makes the part work; at the other level the output floats. An unconnected, x or E select input makes the part work",
+      "options": {
+        "low": "Active at 0",
+        "high": "Active at 1"
+      }
+    },
+    "matrix": {
+      "label": "Matrix",
+      "title": "Edit the AND / OR matrix (double-clicking the part opens it too)"
+    }
+  },
+  "row": {
+    "button": "Edit…"
+  },
+  "draw": {
+    "title": "PLA ROM, {{inputs}} inputs, {{terms}} AND gates, {{outputs}} outputs, {{dots}} dots. The select input (sel) is active at {{level}}. Double-click to edit the matrix",
+    "titleOff": "PLA ROM, {{inputs}} inputs, {{terms}} AND gates, {{outputs}} outputs, {{dots}} dots. The select input (sel) is active at {{level}} (inactive now, the output floats). Double-click to edit the matrix"
+  },
+  "hdl": {
+    "undefined": "the input is not fully defined: E in the simulator, 0 here",
+    "open": "nothing is attached to the input: E in the simulator, 0 here",
+    "emptyGates": "AND gates without a dot ({{gates}}): E in the simulator, left out of the OR here",
+    "noGate": "output {{bit}}: no connected (dotted) AND gate, E in the simulator, 0 here"
+  },
+  "analysis": {
+    "group": "PLA ROM ({{inputs}} inputs, {{terms}} AND, {{outputs}} outputs)"
+  },
+  "dialog": {
+    "title": "Matrix of {{name}}",
+    "size": "{{inputs}} inputs × {{terms}} AND × {{outputs}} outputs",
+    "help": "Each AND gate ANDs the input lines it has a dot on (the bit itself or its inverse through a NOT); each output ORs the AND gates with a dot in its column. Clicking a crossing places / removes a dot. An AND gate without a dot and an unconnected output give E. The sizes are changed in the attribute panel.",
+    "close": "Close (Esc)",
+    "gateTitle": "AND {{gate}}: {{term}} = {{value}}",
+    "outTitle": "Output {{bit}} = {{sum}}",
+    "emptyGate": "AND{{gate}}(empty: E)",
+    "noGate": "E (no AND gate connected)",
+    "inputArrow": "← input",
+    "outputArrow": "output →",
+    "ringInverse": "AND {{gate}} ← inverse of input {{bit}}",
+    "ringInput": "AND {{gate}} ← input {{bit}}",
+    "ringOutput": "AND {{gate}} → output {{bit}}",
+    "clear": "Clear",
+    "clearTitle": "Remove every dot",
+    "live": "The values are computed from the circuit's current input.",
+    "liveOff": "The values are computed from the circuit's current input; the select input (sel) is inactive, the output floats.",
+    "cancel": "Cancel",
+    "save": "Save and apply",
+    "saved": "PLA ROM matrix updated."
+  }
+}

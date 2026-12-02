@@ -26,8 +26,6 @@ import {
   OSC_MAX_INPUTS,
   OSC_MIN_STATES,
   OSC_MAX_STATES,
-  configurePlaRom,
-  parsePlaRomContents,
   TWO_PIN_LED_DEFAULTS,
   configureMem,
   configurePlexer,
@@ -112,7 +110,7 @@ import { appearanceShapeFromSvg, subcircuitAppearanceShapes, subcircuitLayout, t
 import { DYNAMIC_ELEMENT_OF, DYNAMIC_ELEMENT_TYPE, DYNAMIC_FACTORY, dynamicElementOfTag, dynamicShapeFromSvg, parseDynamicPath, type DynamicPathStep } from '../../utils/dynamicElements';
 import { repairWires } from '../../utils/wiringEngine';
 import { isTtlType, parseEng, ttlChipOf, ttlEvoOffset, ttlEvoPin, ttlEvoRemapped, ttlInKey, ttlPorts, ttlRcOf } from '../../utils/ttlChips';
-import { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configureBitExtender, configureExtraSwitch, configurePg, configureSlider, configurePla, configureSplitter, floatingSwitchState, getClockConfig, getPart, getPorConfig, parsePlaTable, resetClockState, splitterDistribution } from '../../parts';
+import { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configureBitExtender, configureExtraSwitch, configurePg, configureSlider, configurePla, configurePlaRom, configureSplitter, floatingSwitchState, getClockConfig, getPart, getPorConfig, parsePlaRomContents, parsePlaTable, resetClockState, splitterDistribution } from '../../parts';
 import { circOf, partOfCirc } from './partCirc';
 import './parts';
 

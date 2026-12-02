@@ -1,21 +1,16 @@
 /**
- * Matrix editor of a PLA ROM (Logisim-evolution's PlaRomPanel): the inputs come down from the top, each as its own
+ * Matrix window of a PLA ROM (Logisim-evolution's PlaRomPanel): the inputs come down from the top, each as its own
  * line and its inverse (through a NOT); every AND gate is a row, every output an OR at the bottom. A click on a
  * crossing puts or takes a dot: on the AND side a dot on a bit takes the dot off its inverse, as in evolution. The
- * lines show the live values the drawn matrix gives for the circuit's input. Edits are kept in a draft until saved.
+ * lines show the live values the drawn matrix gives for the circuit's input. Edits are kept in a draft until saved; a
+ * save goes through the "Matrix" attribute row (one undo step).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Eraser, Grid3x3, X } from 'lucide-react';
-import type { CircuitComponentInstance } from '../types/circuit';
-import type { SignalValue } from '../types/logic';
-import { getPlaRomConfig, plaRomOutputValues, plaRomSelected, plaRomTermValues, type PlaRomConfig } from '../utils/circuitEngine';
-
-export interface PlaRomEditorProps {
-  comp: CircuitComponentInstance;
-  dark: boolean;
-  onSave: (and: string[], or: string[]) => void;
-  onClose: () => void;
-}
+import type { SignalValue } from '../../types/logic';
+import type { PartDialogProps } from '../registry';
+import { getPlaRomConfig, plaRomOutputValues, plaRomSelected, plaRomTermValues, type PlaRomConfig } from './model';
+import { t } from './text';
 
 // Drawing grid (evolution's panel: 40 per input, 40 per AND gate, 40 per output, a 20 border)
 const B = 20;
@@ -26,7 +21,7 @@ const tx = (c: number) => B + 40 * c + 30; // the input's own line
 const ay = (r: number) => TOP + 40 * r; // AND gate r
 const show = (v: SignalValue | undefined) => (v === 0 ? '0' : v === 1 ? '1' : v === 'E' ? 'E' : 'x');
 
-export default function PlaRomEditor({ comp, dark, onSave, onClose }: PlaRomEditorProps) {
+export function PlaRomMatrixDialog({ comp, dark, apply, notify, close }: PartDialogProps): ReactNode {
   const saved = getPlaRomConfig(comp);
   const [and, setAnd] = useState<string[]>(() => [...saved.and]);
   const [or, setOr] = useState<string[]>(() => [...saved.or]);
@@ -38,7 +33,7 @@ export default function PlaRomEditor({ comp, dark, onSave, onClose }: PlaRomEdit
     boxRef.current?.focus();
   }, []);
 
-  const { inputs: n, terms: t, outputs: m } = saved;
+  const { inputs: n, terms: tm, outputs: m } = saved;
   const cfg: PlaRomConfig = { ...saved, and, or };
   // the circuit's input now, LSB first (open / floating bits read as x, as the engine reads them)
   const inPin = comp.inputs[0];
@@ -66,13 +61,17 @@ export default function PlaRomEditor({ comp, dark, onSave, onClose }: PlaRomEdit
     setOr(or.map(() => '0'.repeat(m)));
     setDirty(true);
   };
+  const save = () => {
+    apply(JSON.stringify({ and, or }));
+    notify(t('dialog.saved'));
+    close();
+  };
 
   const ink = dark ? '#cbd5e1' : '#1e293b';
-  const valColor = (v: SignalValue | undefined) =>
-    v === 1 ? '#16a34a' : v === 0 ? (dark ? '#166534' : '#14532d') : v === 'E' ? '#dc2626' : '#2563eb';
+  const valColor = (v: SignalValue | undefined) => (v === 1 ? '#16a34a' : v === 0 ? (dark ? '#166534' : '#14532d') : v === 'E' ? '#dc2626' : '#2563eb');
   const andX = B + 40 * n + 16; // left edge of the AND gates
   const ox = (k: number) => B + 40 * n + 80 + 40 * k; // OR column k (most significant first)
-  const bottom = ay(t - 1);
+  const bottom = ay(tm - 1);
   const W = ox(m - 1) + 20 + B;
   const H = bottom + 110;
 
@@ -83,7 +82,7 @@ export default function PlaRomEditor({ comp, dark, onSave, onClose }: PlaRomEdit
   };
   const outText = (k: number) => {
     const ts = or.flatMap((s, r) => (s[k] === '1' ? [r] : []));
-    return ts.length ? ts.map((r) => (and[r].includes('0') || and[r].includes('1') ? termText(r) : `VE${r}(boş: E)`)).join(' + ') : 'E (bağlı VE kapısı yok)';
+    return ts.length ? ts.map((r) => (and[r].includes('0') || and[r].includes('1') ? termText(r) : t('dialog.emptyGate', { gate: r }))).join(' + ') : t('dialog.noGate');
   };
 
   const ring = (key: string, x: number, y: number, onClick: () => void, title: string) => (
@@ -104,10 +103,11 @@ export default function PlaRomEditor({ comp, dark, onSave, onClose }: PlaRomEdit
       <div
         ref={boxRef}
         tabIndex={-1}
+        data-plarom="matrix-dialog"
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.preventDefault();
-            onClose();
+            close();
           }
         }}
         className={`rounded-3xl max-w-6xl w-full border shadow-2xl overflow-hidden flex flex-col max-h-[92vh] outline-none animate-in fade-in zoom-in-95 duration-150 ${c.panel}`}
@@ -119,17 +119,13 @@ export default function PlaRomEditor({ comp, dark, onSave, onClose }: PlaRomEdit
             </div>
             <div>
               <h3 className="font-extrabold text-base flex items-center gap-2">
-                <span>{comp.label || 'PLA ROM'} matrisi</span>
-                <span className="px-2 py-0.5 bg-sky-100 text-sky-800 text-[10px] font-mono font-bold rounded-full">
-                  {n} giriş × {t} VE × {m} çıkış
-                </span>
+                <span>{t('dialog.title', { name: comp.label || 'PLA ROM' })}</span>
+                <span className="px-2 py-0.5 bg-sky-100 text-sky-800 text-[10px] font-mono font-bold rounded-full">{t('dialog.size', { inputs: n, terms: tm, outputs: m })}</span>
               </h3>
-              <p className={`text-xs mt-0.5 ${c.sub}`}>
-                Her VE kapısı üzerinde nokta olan giriş çizgilerini VE'ler (bitin kendisi ya da NOT'tan geçen tersi); her çıkış, sütununda nokta olan VE kapılarını VEYA'lar. Kesişime tıklamak noktayı koyar / kaldırır. Noktasız VE kapısı ve bağlantısız çıkış E verir. Boyutlar öznitelik panelinden değişir.
-              </p>
+              <p className={`text-xs mt-0.5 ${c.sub}`}>{t('dialog.help')}</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 opacity-60 hover:opacity-100 rounded-xl cursor-pointer" title="Kapat (Esc)">
+          <button onClick={close} className="p-1.5 opacity-60 hover:opacity-100 rounded-xl cursor-pointer" title={t('dialog.close')}>
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -144,8 +140,12 @@ export default function PlaRomEditor({ comp, dark, onSave, onClose }: PlaRomEdit
               const mid = B + 40 * col + 20;
               return (
                 <g key={`i${col}`}>
-                  <text x={mid} y={14} textAnchor="middle" fontSize={11} fontWeight="bold" fill={ink}>{bit}</text>
-                  <text x={mid} y={30} textAnchor="middle" fontSize={11} fontWeight="bold" fill={valColor(v)}>{show(v)}</text>
+                  <text x={mid} y={14} textAnchor="middle" fontSize={11} fontWeight="bold" fill={ink}>
+                    {bit}
+                  </text>
+                  <text x={mid} y={30} textAnchor="middle" fontSize={11} fontWeight="bold" fill={valColor(v)}>
+                    {show(v)}
+                  </text>
                   <g stroke={valColor(v)} strokeWidth={2} fill="none">
                     <line x1={mid} y1={36} x2={mid} y2={44} />
                     <line x1={nx(col)} y1={44} x2={tx(col)} y2={44} />
@@ -160,12 +160,14 @@ export default function PlaRomEditor({ comp, dark, onSave, onClose }: PlaRomEdit
               );
             })}
             {/* AND gates: the row of input crossings, the gate, its output running through the OR columns */}
-            {Array.from({ length: t }, (_, r) => (
+            {Array.from({ length: tm }, (_, r) => (
               <g key={`a${r}`}>
-                <title>{`VE ${r}: ${termText(r)} = ${show(termVals[r])}`}</title>
+                <title>{t('dialog.gateTitle', { gate: r, term: termText(r), value: show(termVals[r]) })}</title>
                 <line x1={B} y1={ay(r)} x2={andX} y2={ay(r)} stroke={ink} strokeWidth={1.5} />
                 <path d={`M ${andX} ${ay(r) - 14} h 16 a 14 14 0 0 1 0 28 h -16 Z`} fill={dark ? '#1e293b' : '#ffffff'} stroke={ink} strokeWidth={1.5} />
-                <text x={andX + 13} y={ay(r) + 4} textAnchor="middle" fontSize={10} fill={ink}>&amp;</text>
+                <text x={andX + 13} y={ay(r) + 4} textAnchor="middle" fontSize={10} fill={ink}>
+                  &amp;
+                </text>
                 <line x1={andX + 30} y1={ay(r)} x2={ox(m - 1) + 10} y2={ay(r)} stroke={valColor(termVals[r])} strokeWidth={2} />
               </g>
             ))}
@@ -177,28 +179,43 @@ export default function PlaRomEditor({ comp, dark, onSave, onClose }: PlaRomEdit
               const x = ox(k);
               return (
                 <g key={`o${k}`}>
-                  <title>{`Çıkış ${bit} = ${outText(k)}`}</title>
+                  <title>{t('dialog.outTitle', { bit, sum: outText(k) })}</title>
                   <line x1={x} y1={ay(0) - 20} x2={x} y2={y0 + 4} stroke={ink} strokeWidth={1.5} />
-                  <path d={`M ${x - 14} ${y0} Q ${x} ${y0 + 8} ${x + 14} ${y0} Q ${x + 14} ${y0 + 18} ${x} ${y0 + 28} Q ${x - 14} ${y0 + 18} ${x - 14} ${y0} Z`} fill={dark ? '#1e293b' : '#ffffff'} stroke={ink} strokeWidth={1.5} />
-                  <text x={x} y={y0 + 15} textAnchor="middle" fontSize={8} fill={ink}>≥1</text>
+                  <path
+                    d={`M ${x - 14} ${y0} Q ${x} ${y0 + 8} ${x + 14} ${y0} Q ${x + 14} ${y0 + 18} ${x} ${y0 + 28} Q ${x - 14} ${y0 + 18} ${x - 14} ${y0} Z`}
+                    fill={dark ? '#1e293b' : '#ffffff'}
+                    stroke={ink}
+                    strokeWidth={1.5}
+                  />
+                  <text x={x} y={y0 + 15} textAnchor="middle" fontSize={8} fill={ink}>
+                    ≥1
+                  </text>
                   <line x1={x} y1={y0 + 28} x2={x} y2={y0 + 38} stroke={valColor(v)} strokeWidth={2} />
-                  <text x={x} y={y0 + 52} textAnchor="middle" fontSize={11} fontWeight="bold" fill={valColor(v)}>{show(v)}</text>
-                  <text x={x} y={y0 + 68} textAnchor="middle" fontSize={11} fontWeight="bold" fill={ink}>{bit}</text>
+                  <text x={x} y={y0 + 52} textAnchor="middle" fontSize={11} fontWeight="bold" fill={valColor(v)}>
+                    {show(v)}
+                  </text>
+                  <text x={x} y={y0 + 68} textAnchor="middle" fontSize={11} fontWeight="bold" fill={ink}>
+                    {bit}
+                  </text>
                 </g>
               );
             })}
-            <text x={B} y={bottom + 70} fontSize={12} fontWeight="bold" fill={ink}>← giriş</text>
-            <text x={ox(0) - 30} y={bottom + 70} textAnchor="end" fontSize={12} fontWeight="bold" fill={ink}>çıkış →</text>
+            <text x={B} y={bottom + 70} fontSize={12} fontWeight="bold" fill={ink}>
+              {t('dialog.inputArrow')}
+            </text>
+            <text x={ox(0) - 30} y={bottom + 70} textAnchor="end" fontSize={12} fontWeight="bold" fill={ink}>
+              {t('dialog.outputArrow')}
+            </text>
             {/* dots, then the click areas over every crossing */}
             {and.flatMap((s, r) => [...s].flatMap((ch, col) => (ch === '1' ? [dot(`d${r}_${col}`, tx(col), ay(r))] : ch === '0' ? [dot(`d${r}_${col}`, nx(col), ay(r))] : [])))}
             {or.flatMap((s, r) => [...s].flatMap((ch, k) => (ch === '1' ? [dot(`e${r}_${k}`, ox(k), ay(r))] : [])))}
-            {Array.from({ length: t }, (_, r) =>
+            {Array.from({ length: tm }, (_, r) =>
               Array.from({ length: n }, (_, col) => [
-                ring(`n${r}_${col}`, nx(col), ay(r), () => clickAnd(r, col, '0'), `VE ${r} ← giriş ${n - 1 - col} tersi`),
-                ring(`t${r}_${col}`, tx(col), ay(r), () => clickAnd(r, col, '1'), `VE ${r} ← giriş ${n - 1 - col}`),
+                ring(`n${r}_${col}`, nx(col), ay(r), () => clickAnd(r, col, '0'), t('dialog.ringInverse', { gate: r, bit: n - 1 - col })),
+                ring(`t${r}_${col}`, tx(col), ay(r), () => clickAnd(r, col, '1'), t('dialog.ringInput', { gate: r, bit: n - 1 - col })),
               ])
             )}
-            {Array.from({ length: t }, (_, r) => Array.from({ length: m }, (_, k) => ring(`o${r}_${k}`, ox(k), ay(r), () => clickOr(r, k), `VE ${r} → çıkış ${m - 1 - k}`)))}
+            {Array.from({ length: tm }, (_, r) => Array.from({ length: m }, (_, k) => ring(`o${r}_${k}`, ox(k), ay(r), () => clickOr(r, k), t('dialog.ringOutput', { gate: r, bit: m - 1 - k }))))}
           </svg>
         </div>
 
@@ -212,23 +229,17 @@ export default function PlaRomEditor({ comp, dark, onSave, onClose }: PlaRomEdit
 
         <div className={`p-4 border-t flex items-center justify-between gap-2 ${dark ? 'border-slate-700' : 'border-slate-200 bg-slate-50'}`}>
           <div className="flex items-center gap-3">
-            <button onClick={clear} className={`px-2.5 py-1 rounded-lg border font-semibold text-xs flex items-center gap-1 cursor-pointer ${c.btn}`} title="Bütün noktaları kaldır">
-              <Eraser className="w-3.5 h-3.5" /> Temizle
+            <button onClick={clear} className={`px-2.5 py-1 rounded-lg border font-semibold text-xs flex items-center gap-1 cursor-pointer ${c.btn}`} title={t('dialog.clearTitle')}>
+              <Eraser className="w-3.5 h-3.5" /> {t('dialog.clear')}
             </button>
-            <span className={`text-[11px] ${c.sub}`}>
-              Değerler devrenin şimdiki girişiyle hesaplanır{selected ? '' : '; seçme girişi (sel) pasif, çıkış boşta'}.
-            </span>
+            <span className={`text-[11px] ${c.sub}`}>{t(selected ? 'dialog.live' : 'dialog.liveOff')}</span>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={onClose} className={`px-4 py-2 font-semibold text-xs rounded-xl cursor-pointer ${dark ? 'bg-slate-800 hover:bg-slate-700' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'}`}>
-              İptal
+            <button onClick={close} className={`px-4 py-2 font-semibold text-xs rounded-xl cursor-pointer ${dark ? 'bg-slate-800 hover:bg-slate-700' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'}`}>
+              {t('dialog.cancel')}
             </button>
-            <button
-              onClick={() => onSave(and, or)}
-              disabled={!dirty}
-              className="px-4 py-2 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white font-bold text-xs rounded-xl cursor-pointer"
-            >
-              Kaydet ve uygula
+            <button data-plarom="save" onClick={save} disabled={!dirty} className="px-4 py-2 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white font-bold text-xs rounded-xl cursor-pointer">
+              {t('dialog.save')}
             </button>
           </div>
         </div>

@@ -1,0 +1,72 @@
+{
+  "meta": {
+    "name": "PLA ROM (AND / OR Matrisi)",
+    "toolbox": "PLA ROM",
+    "badge": "VE / VEYA",
+    "description": "PLA ROM: her VE kapısı seçilen girişlerin kendisini ya da tersini VE'ler, her çıkış kendisine bağlanan VE kapılarını VEYA'lar. Matris çift tıklayınca açılan şemada noktalar konarak programlanır; seçme (sel) girişi pasifken çıkış boşta"
+  },
+  "attributes": {
+    "plaRom_inputs": {
+      "label": "Giriş bit",
+      "title": "Giriş sayısı (1-32); matristeki ilk (en anlamlı) sütunlar korunur, yeniler boş"
+    },
+    "plaRom_terms": {
+      "label": "VE kapısı",
+      "title": "VE kapısı sayısı (1-32); üstteki kapılar korunur, yeniler boş"
+    },
+    "plaRom_outputs": {
+      "label": "Çıkış bit",
+      "title": "Çıkış sayısı (1-32); ilk (en anlamlı) sütunlar korunur, yeniler boş"
+    },
+    "plaRomCsHigh": {
+      "label": "Seçme (sel)",
+      "title": "Parçayı çalıştıran seçme girişi seviyesi; öbür seviyede çıkış boşta kalır. Bağlanmamış, x ya da E seçme girişi parçayı çalıştırır",
+      "options": {
+        "low": "0 iken etkin",
+        "high": "1 iken etkin"
+      }
+    },
+    "matrix": {
+      "label": "Matris",
+      "title": "VE / VEYA matrisini düzenle (parçaya çift tıklamak da açar)"
+    }
+  },
+  "row": {
+    "button": "Düzenle…"
+  },
+  "draw": {
+    "title": "PLA ROM, {{inputs}} giriş, {{terms}} VE kapısı, {{outputs}} çıkış, {{dots}} nokta. Seçme girişi (sel) {{level}} iken etkin. Çift tıklayınca matris düzenlenir",
+    "titleOff": "PLA ROM, {{inputs}} giriş, {{terms}} VE kapısı, {{outputs}} çıkış, {{dots}} nokta. Seçme girişi (sel) {{level}} iken etkin (şimdi pasif, çıkış boşta). Çift tıklayınca matris düzenlenir"
+  },
+  "hdl": {
+    "undefined": "giriş tam tanımlı değil: simülatörde çıkış E, burada 0",
+    "open": "girişe hiçbir şey bağlı değil: simülatörde çıkış E, burada 0",
+    "emptyGates": "noktasız VE kapısı ({{gates}}): simülatörde E, burada VEYA'ya katılmadı",
+    "noGate": "çıkış {{bit}}: bağlı (noktalı) VE kapısı yok, simülatörde E, burada 0"
+  },
+  "analysis": {
+    "group": "PLA ROM ({{inputs}} giriş, {{terms}} VE, {{outputs}} çıkış)"
+  },
+  "dialog": {
+    "title": "{{name}} matrisi",
+    "size": "{{inputs}} giriş × {{terms}} VE × {{outputs}} çıkış",
+    "help": "Her VE kapısı üzerinde nokta olan giriş çizgilerini VE'ler (bitin kendisi ya da NOT'tan geçen tersi); her çıkış, sütununda nokta olan VE kapılarını VEYA'lar. Kesişime tıklamak noktayı koyar / kaldırır. Noktasız VE kapısı ve bağlantısız çıkış E verir. Boyutlar öznitelik panelinden değişir.",
+    "close": "Kapat (Esc)",
+    "gateTitle": "VE {{gate}}: {{term}} = {{value}}",
+    "outTitle": "Çıkış {{bit}} = {{sum}}",
+    "emptyGate": "VE{{gate}}(boş: E)",
+    "noGate": "E (bağlı VE kapısı yok)",
+    "inputArrow": "← giriş",
+    "outputArrow": "çıkış →",
+    "ringInverse": "VE {{gate}} ← giriş {{bit}} tersi",
+    "ringInput": "VE {{gate}} ← giriş {{bit}}",
+    "ringOutput": "VE {{gate}} → çıkış {{bit}}",
+    "clear": "Temizle",
+    "clearTitle": "Bütün noktaları kaldır",
+    "live": "Değerler devrenin şimdiki girişiyle hesaplanır.",
+    "liveOff": "Değerler devrenin şimdiki girişiyle hesaplanır; seçme girişi (sel) pasif, çıkış boşta.",
+    "cancel": "İptal",
+    "save": "Kaydet ve uygula",
+    "saved": "PLA ROM matrisi güncellendi."
+  }
+}

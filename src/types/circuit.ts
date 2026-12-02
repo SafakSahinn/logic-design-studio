@@ -37,8 +37,6 @@ export type ComponentType =
   | 'portIo'
   | 'realTimeClock'
   // Basic Gates
-  // Logisim-evolution Input/Output-Extra: PLA ROM, an AND matrix of input literals and an OR matrix of the AND terms (Aşama 5h-c)
-  | 'plaRom'
   // Outputs
   | 'led'
   | 'buzzer'

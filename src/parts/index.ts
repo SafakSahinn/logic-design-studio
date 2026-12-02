@@ -51,6 +51,7 @@ import './xnor';
 import './oddParity';
 import './evenParity';
 import './pla';
+import './plaRom';
 
 export {
   allParts,
@@ -122,4 +123,5 @@ export { configureSplitter, getSplitterConfig, splitterDistribution, splitterThr
 export { configureExtraSwitch, getExtraSwitchConfig, twoWayPairSwapped, type ExtraSwitchConfig, type TwoWayMode } from './shared/extraSwitch';
 export { floatingSwitchState, nextSwitchBit, switchBits, switchStateFor } from './switch/model';
 export { configurePla, getPlaConfig, parsePlaTable, plaTableText, type PlaConfig } from './pla/model';
+export { PLA_ROM_MAX, configurePlaRom, getPlaRomConfig, parsePlaRomContents, plaRomContents, type PlaRomConfig } from './plaRom/model';
 export { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, pgStateCount } from './programmableGenerator/model';
