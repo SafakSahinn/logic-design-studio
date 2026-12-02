@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Demultiplexer (DEMUX)",
+    "toolbox": "Demultiplexer (DEMUX)",
+    "badge": "DMX",
+    "description": "Routes the data input to the output numbered by the select input, the other outputs are 0 (or floating); select 1-5 bits, data 1-32 bits"
+  }
+}

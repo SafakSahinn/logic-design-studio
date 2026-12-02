@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Çoklayıcı (MUX)",
+    "toolbox": "Çoklayıcı (MUX)",
+    "badge": "MUX",
+    "description": "Seçme girişinin değerindeki veri girişini çıkışa aktarır; seçme 1-5 bit, veri 1-32 bit, isteğe bağlı enable"
+  }
+}

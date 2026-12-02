@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Öncelikli Kodlayıcı (Priority Encoder)",
+    "toolbox": "Öncelikli Kodlayıcı",
+    "badge": "PRI",
+    "description": "1 olan en yüksek numaralı girişin numarasını verir; GS bir giriş aktifken 1, EO hiçbiri aktif değilken 1 (2-32 giriş)"
+  },
+  "attributes": {
+    "plexSelect": {
+      "label": "Giriş sayısı",
+      "title": "Giriş sayısı (2-32); kod çıkışı log2(giriş) bittir",
+      "option": "{{n}}  ({{bits}} bit kod)"
+    }
+  },
+  "analysis": {
+    "group": "{{type}} ({{select}} seçme)"
+  },
+  "hdl": {
+    "noneCode": "hiçbir giriş 1 değilken kod simülatörde x, burada 0"
+  }
+}

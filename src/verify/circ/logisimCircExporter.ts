@@ -14,7 +14,6 @@ import {
   getCounterMax,
   getGateWidth,
   getMemConfig,
-  getPlexerConfig,
   getRamConfig,
   getTrigger,
   getIoConfig,
@@ -101,7 +100,7 @@ import { isTtlType, ttlChipOf, ttlEvoOffset, ttlEvoPin, ttlEvoRemapped, ttlInKey
 import { circOf, type CircLibrary } from './partCirc';
 import './parts';
 import { TWO_PIN_LED_DEFAULTS, getEvoBuzzerConfig, getOscConfig, getTtlConfig } from '../../utils/circuitEngine';
-import { getClockConfig, getExtraSwitchConfig, getPart, getPlaConfig, getPlaRomConfig, getPorConfig, getSliderConfig, getSplitterConfig, pgStateCount, plaRomContents, plaTableText, porSizeOf, splitterThreads } from '../../parts';
+import { getClockConfig, getExtraSwitchConfig, getPart, getPlaConfig, getPlaRomConfig, getPlexerConfig, getPorConfig, getSliderConfig, getSplitterConfig, pgStateCount, plaRomContents, plaTableText, porSizeOf, splitterThreads } from '../../parts';
 
 /** Library number of evolution's #TTL in the exported file */
 const TTL_LIB = 6;

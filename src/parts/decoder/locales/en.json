@@ -1,0 +1,11 @@
+{
+  "meta": {
+    "name": "Decoder",
+    "toolbox": "Decoder",
+    "badge": "DEC",
+    "description": "Sets the output numbered by the select input to 1, the others to 0 (or floating); select 1-5 bits, optional enable"
+  },
+  "analysis": {
+    "group": "{{type}} ({{select}} select)"
+  }
+}

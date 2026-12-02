@@ -310,9 +310,10 @@ export interface HdlContext {
   /**
    * Value read by input pin `index`: a 1-bit expression, or a vector as wide as the pin. An open pin reads 0
    * and is noted in the output, as for the built-in parts; `quiet` leaves the note out (a gate reads only its
-   * attached inputs and leaves the rest out, as the simulator does).
+   * attached inputs and leaves the rest out, as the simulator does). `open`: the 1-bit expression an open 1-bit pin
+   * reads instead of 0, without a note (an open enable counts as enabled).
    */
-  input(index: number, quiet?: boolean): string;
+  input(index: number, quiet?: boolean, open?: string): string;
   /** Input pin `index` is wired to something or bound to an IC port (an unattached one drives nothing in the simulator) */
   attached(index: number): boolean;
   /**

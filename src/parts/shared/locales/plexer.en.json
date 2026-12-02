@@ -1,0 +1,42 @@
+{
+  "attributes": {
+    "plexSelect": {
+      "label": "Select bits",
+      "title": "Width of the select input; 2^n data inputs / outputs (1-5)",
+      "option": "{{bits}}  ({{n}})"
+    },
+    "plexWidth": {
+      "label": "Data bits",
+      "title": "Width of the data inputs and outputs (1-32)"
+    },
+    "plexEnable": {
+      "label": "Enable",
+      "yes": "Yes",
+      "yesTitle": "Has an enable input; while it is 0 the outputs take the disabled value",
+      "no": "No",
+      "noTitle": "No enable input, the part always works"
+    },
+    "plexDisabled": {
+      "label": "Disabled output",
+      "title": "Value of the outputs while enable is 0"
+    },
+    "plexTristate": {
+      "label": "Unselected output",
+      "title": "Value of the outputs that are not selected"
+    },
+    "selectLoc": {
+      "label": "Select pin",
+      "title": "Side the select (and enable) input sits on",
+      "bl": "Bottom / Left",
+      "tr": "Top / Right"
+    },
+    "float": {
+      "zeroTitle": "The output is 0",
+      "z": "Floating (x)",
+      "zTitle": "The output is not driven (x); it may share a net with another driver"
+    }
+  },
+  "analysis": {
+    "group": "{{type}} ({{select}} select, {{width}} bits)"
+  }
+}

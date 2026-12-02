@@ -1,0 +1,42 @@
+{
+  "attributes": {
+    "plexSelect": {
+      "label": "Seçme bit",
+      "title": "Seçme girişinin genişliği; 2^n veri girişi / çıkışı (1-5)",
+      "option": "{{bits}}  ({{n}})"
+    },
+    "plexWidth": {
+      "label": "Veri bit",
+      "title": "Veri girişlerinin ve çıkışlarının genişliği (1-32)"
+    },
+    "plexEnable": {
+      "label": "Enable",
+      "yes": "Var",
+      "yesTitle": "Enable girişi var; 0 iken çıkışlar devre dışı değerini alır",
+      "no": "Yok",
+      "noTitle": "Enable girişi yok, parça hep çalışır"
+    },
+    "plexDisabled": {
+      "label": "Devre dışı çıkış",
+      "title": "Enable 0 iken çıkışların değeri"
+    },
+    "plexTristate": {
+      "label": "Seçilmeyen çıkış",
+      "title": "Seçilmeyen çıkışların değeri"
+    },
+    "selectLoc": {
+      "label": "Seçme bacağı",
+      "title": "Seçme (ve enable) girişinin bulunduğu kenar",
+      "bl": "Alt / Sol",
+      "tr": "Üst / Sağ"
+    },
+    "float": {
+      "zeroTitle": "Çıkış 0",
+      "z": "Yüzer (x)",
+      "zTitle": "Çıkış sürülmez (x); başka bir sürücüyle aynı hatta bağlanabilir"
+    }
+  },
+  "analysis": {
+    "group": "{{type}} ({{select}} seçme, {{width}} bit)"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Priority Encoder",
+    "toolbox": "Priority Encoder",
+    "badge": "PRI",
+    "description": "Gives the number of the highest-numbered input at 1; GS is 1 while an input is active, EO is 1 while none is (2-32 inputs)"
+  },
+  "attributes": {
+    "plexSelect": {
+      "label": "Number of inputs",
+      "title": "Number of inputs (2-32); the code output has log2(inputs) bits",
+      "option": "{{n}}  ({{bits}}-bit code)"
+    }
+  },
+  "analysis": {
+    "group": "{{type}} ({{select}} select)"
+  },
+  "hdl": {
+    "noneCode": "with no input at 1 the code is x in the simulator, 0 here"
+  }
+}

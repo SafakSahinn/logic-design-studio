@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Çoklayıcı Çözücü (DEMUX)",
+    "toolbox": "Çoklayıcı Çözücü (DEMUX)",
+    "badge": "DMX",
+    "description": "Veri girişini seçme girişinin gösterdiği çıkışa yönlendirir, öbür çıkışlar 0 (ya da yüzer); seçme 1-5 bit, veri 1-32 bit"
+  }
+}

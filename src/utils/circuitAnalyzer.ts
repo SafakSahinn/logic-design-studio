@@ -5,12 +5,10 @@ import {
   ARITH_TYPES,
   FLIP_FLOP_TYPES,
   MEM_TYPES,
-  PLEXER_TYPES,
   RAM_TYPES,
   getArithConfig,
   getArithMode,
   getMemConfig,
-  getPlexerConfig,
   getRamConfig,
   getTrigger,
   ramByteEnableCount,
@@ -289,27 +287,10 @@ function ramClearWired(c: CircuitComponentInstance, wired: Set<string>): boolean
   const clr = c.inputs.find((p) => pinKey(c, p) === 'clr');
   return !!clr && wired.has(clr.id);
 }
-function plexerGroupDetail(c: CircuitComponentInstance): string {
-  const { select, width } = getPlexerConfig(c);
-  return c.type === 'multiplexer' || c.type === 'demultiplexer' ? `${select} seçme, ${width} bit` : `${select} seçme`;
-}
 
 // Transistor count of one part: custom ICs count their contents
 function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Set<string> = new Set()): number {
   switch (c.type) {
-    case 'multiplexer':
-    case 'demultiplexer':
-    case 'decoder':
-    case 'priorityEncoder': {
-      // Same scale as the fixed parts in the table (2:1 MUX 14, 4:1 34, 1:4 DEMUX 28, 3:8 decoder 52,
-      // 4:2 priority encoder 48), per data bit for MUX / DEMUX
-      const { select, width } = getPlexerConfig(c);
-      const k = 1 << select;
-      if (c.type === 'multiplexer') return width * (10 * k - 6);
-      if (c.type === 'demultiplexer') return width * (8 * k - 4);
-      if (c.type === 'decoder') return 7 * k - 4;
-      return 12 * k;
-    }
     case 'adder':
     case 'subtractor':
     case 'multiplier':
@@ -510,17 +491,15 @@ export function analyzeCircuit(
         ? `IC: ${c.state.subcircuitName || c.label || 'Alt devre'}`
         : ARITH_TYPES.has(c.type)
             ? `${c.type.toUpperCase()} (${arithGroupDetail(c)})`
-            : PLEXER_TYPES.has(c.type)
-              ? `${c.type.toUpperCase()} (${plexerGroupDetail(c)})`
-              : MEM_TYPES.has(c.type)
-                ? withDetail(c.type.toUpperCase(), memGroupDetail(c, flipFlopEnableWired(c, wired)))
-                : RAM_TYPES.has(c.type)
-                  ? withDetail(c.type.toUpperCase(), ramGroupDetail(c, wired))
-                  : c.type === 'binToBcd'
-                    ? `BINTOBCD (${binToBcdBits(c)} bit)`
-                    : ttlChipOf(c.type)
-                      ? `TTL ${ttlChipOf(c.type)!.id} (${ttlChipOf(c.type)!.title})`
-                      : getPart(c.type)?.analysis?.groupName?.(c, { wired }) ?? c.type.toUpperCase();
+            : MEM_TYPES.has(c.type)
+              ? withDetail(c.type.toUpperCase(), memGroupDetail(c, flipFlopEnableWired(c, wired)))
+              : RAM_TYPES.has(c.type)
+                ? withDetail(c.type.toUpperCase(), ramGroupDetail(c, wired))
+                : c.type === 'binToBcd'
+                  ? `BINTOBCD (${binToBcdBits(c)} bit)`
+                  : ttlChipOf(c.type)
+                    ? `TTL ${ttlChipOf(c.type)!.id} (${ttlChipOf(c.type)!.title})`
+                    : getPart(c.type)?.analysis?.groupName?.(c, { wired }) ?? c.type.toUpperCase();
     const g = groups.get(name) || { gateType: name, count: 0, transistorsPerUnit: t, totalTransistors: 0 };
     g.count++;
     g.totalTransistors += t;

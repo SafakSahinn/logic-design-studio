@@ -52,6 +52,10 @@ import './oddParity';
 import './evenParity';
 import './pla';
 import './plaRom';
+import './multiplexer';
+import './demultiplexer';
+import './decoder';
+import './priorityEncoder';
 
 export {
   allParts,
@@ -124,4 +128,5 @@ export { configureExtraSwitch, getExtraSwitchConfig, twoWayPairSwapped, type Ext
 export { floatingSwitchState, nextSwitchBit, switchBits, switchStateFor } from './switch/model';
 export { configurePla, getPlaConfig, parsePlaTable, plaTableText, type PlaConfig } from './pla/model';
 export { PLA_ROM_MAX, configurePlaRom, getPlaRomConfig, parsePlaRomContents, plaRomContents, type PlaRomConfig } from './plaRom/model';
+export { PLEXER_MAX_SELECT, PLEXER_TYPES, configurePlexer, getPlexerConfig, plexerLayout, type PlexerConfig, type PlexerType } from './shared/plexer';
 export { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, pgStateCount } from './programmableGenerator/model';

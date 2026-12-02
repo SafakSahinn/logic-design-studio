@@ -50,7 +50,6 @@ import {
   minimizeBooleanExpression,
   truthTableColumnTerms,
   getBitWidth,
-  getPlexerConfig,
   arithLayout,
   memLayout,
   getMemConfig,
@@ -64,7 +63,6 @@ import {
   ramPinLabel,
   memRead,
   pinKey as plexerPinKey,
-  plexerLayout,
   twoPinLedColor,
   twoPinLedState,
   evoBuzzerSamples,
@@ -426,10 +424,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   binToBcd: { label: 'İkili → BCD', badge: 'BFH' },
   bcdToSevenSegment: { label: 'BCD → 7-Seg', badge: 'BFH' },
   bitSelector: { label: 'Bit Seçici', badge: 'Sel' },
-  multiplexer: { label: 'Çoklayıcı (MUX)', badge: 'MUX' },
-  demultiplexer: { label: 'Çoklayıcı Çözücü (DEMUX)', badge: 'DMX' },
-  decoder: { label: 'Kod Çözücü', badge: 'DEC' },
-  priorityEncoder: { label: 'Öncelikli Kodlayıcı', badge: 'PRI' },
   adder: { label: 'Toplayıcı', badge: '+' },
   subtractor: { label: 'Çıkarıcı', badge: '−' },
   multiplier: { label: 'Çarpıcı', badge: '×' },
@@ -5882,77 +5876,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
 
 
-
-      case 'multiplexer':
-      case 'demultiplexer':
-      case 'decoder':
-      case 'priorityEncoder': {
-        // Logisim plexer painters: a trapezoid narrowing towards the MUX output (towards the DEMUX / decoder
-        // input), the name inside, a grey "0" next to pin 0 and a grey dot just inside the select pin
-        const l = plexerLayout(comp);
-        const W = l.width;
-        const H = l.height;
-        const { select } = getPlexerConfig(comp);
-        const grey = cadTheme === 'dark' ? '#94a3b8' : '#64748b';
-        const pinOf = (key: string) => comp.inputs.concat(comp.outputs).find((p) => plexerPinKey(comp, p) === key);
-        const lead = (key: string, x: number, y0: number, y1: number) => {
-          const p = pinOf(key);
-          if (!p) return null;
-          return <line key={key} x1={x} y1={y0} x2={x} y2={y1} stroke={strokeColor} strokeWidth={(p.width ?? 1) > 1 ? 4 : 1.8} />;
-        };
-        if (comp.type === 'priorityEncoder') {
-          const pe = l.pins;
-          return (
-            <g>
-              <rect x={0} y={0} width={W} height={H} rx={2} fill={fillColor} stroke={strokeColor} strokeWidth={strokeWidth} />
-              <text x={W / 2} y={H / 2 + 3} textAnchor="middle" fontSize={9} fontWeight="bold" fontFamily="monospace" className={`${gateTextClass} select-none`}>
-                Pri
-              </text>
-              <text x={3} y={pe.in0.y + 3} fontSize={6.5} fontFamily="monospace" fill={grey} className="select-none">0</text>
-              <text x={pe.en.x} y={pe.en.y === 0 ? 9 : H - 3} textAnchor="middle" fontSize={6} fontFamily="monospace" fill={grey} className="select-none">EI</text>
-              <text x={pe.eo.x} y={pe.eo.y === 0 ? 9 : H - 3} textAnchor="middle" fontSize={6} fontFamily="monospace" fill={grey} className="select-none">EO</text>
-              <text x={W - 3} y={pe.gs.y + 2.5} textAnchor="end" fontSize={6} fontFamily="monospace" fill={grey} className="select-none">GS</text>
-            </g>
-          );
-        }
-        const sl = select === 1 ? 10 : 20;
-        const isMux = comp.type === 'multiplexer';
-        // y of the top / bottom edge at x (the slanted sides)
-        const topY = (x: number) => (isMux ? (sl * x) / W : sl * (1 - x / W));
-        const botY = (x: number) => H - topY(x);
-        const points = isMux ? `0,0 ${W},${sl} ${W},${H - sl} 0,${H}` : `0,${sl} ${W},0 ${W},${H} 0,${H - sl}`;
-        const atTop = l.pins.sel.y === 0;
-        const edgeLead = (key: string) => {
-          const at = l.pins[key];
-          return at ? lead(key, at.x, atTop ? 0 : H, atTop ? topY(at.x) : botY(at.x)) : null;
-        };
-        const selAt = l.pins.sel;
-        const dotY = atTop ? topY(selAt.x) + 4.5 : botY(selAt.x) - 4.5;
-        const first = isMux ? l.pins.in0 : l.pins.out0;
-        const name = isMux ? 'MUX' : comp.type === 'demultiplexer' ? 'DMX' : 'DEC';
-        return (
-          <g>
-            <polygon points={points} fill={fillColor} stroke={strokeColor} strokeWidth={strokeWidth} strokeLinejoin="round" />
-            {edgeLead('sel')}
-            {edgeLead('en')}
-            <circle cx={selAt.x} cy={dotY} r={2.2} fill={grey} opacity={0.6} />
-            <text
-              x={isMux ? 3 : W - 3}
-              y={first.y + 3}
-              textAnchor={isMux ? 'start' : 'end'}
-              fontSize={6.5}
-              fontFamily="monospace"
-              fill={grey}
-              className="select-none"
-            >
-              0
-            </text>
-            <text x={W / 2} y={H / 2 + 3} textAnchor="middle" fontSize={W < 50 ? 8 : 9} fontWeight="bold" fontFamily="monospace" className={`${gateTextClass} select-none`}>
-              {name}
-            </text>
-          </g>
-        );
-      }
 
       case 'adder':
       case 'subtractor':

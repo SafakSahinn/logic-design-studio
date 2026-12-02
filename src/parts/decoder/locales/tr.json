@@ -1,0 +1,11 @@
+{
+  "meta": {
+    "name": "Kod Çözücü (Decoder)",
+    "toolbox": "Kod Çözücü",
+    "badge": "DEC",
+    "description": "Seçme girişinin değerindeki çıkışı 1 yapar, öbürleri 0 (ya da yüzer); seçme 1-5 bit, isteğe bağlı enable"
+  },
+  "analysis": {
+    "group": "{{type}} ({{select}} seçme)"
+  }
+}

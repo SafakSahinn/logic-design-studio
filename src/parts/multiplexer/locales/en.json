@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Multiplexer (MUX)",
+    "toolbox": "Multiplexer (MUX)",
+    "badge": "MUX",
+    "description": "Passes the data input numbered by the select input to the output; select 1-5 bits, data 1-32 bits, optional enable"
+  }
+}
