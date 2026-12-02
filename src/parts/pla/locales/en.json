@@ -1,0 +1,77 @@
+{
+  "meta": {
+    "name": "PLA (Programmable Logic Array)",
+    "toolbox": "PLA",
+    "badge": "Program",
+    "description": "Programmable logic array: the table's rows are tried from top to bottom and the first row whose pattern fits the input gives the output (x = don't care); when no row fits the output is 0"
+  },
+  "attributes": {
+    "plaInWidth": {
+      "label": "Input bits",
+      "title": "Input width (1-32); the table's input patterns are cut to this width or padded with 0 at the top"
+    },
+    "plaOutWidth": {
+      "label": "Output bits",
+      "title": "Output width (1-32); the table's output values are cut to this width or padded with 0 at the top"
+    },
+    "program": {
+      "label": "Program",
+      "title": "Edit the PLA table (double-clicking the part opens it too)"
+    }
+  },
+  "row": {
+    "button": "Edit… (rows: {{rows}})"
+  },
+  "draw": {
+    "title": "PLA, {{inW}} input / {{outW}} output bits, rows: {{rows}}. {{state}}. Double-click to edit the program",
+    "hit": "The input fits row {{row}}",
+    "hitComment": "The input fits row {{row}}: {{comment}}",
+    "noHit": "No row fits the input, the output is 0"
+  },
+  "parse": {
+    "badInBit": "invalid input bit in line \"{{line}}\": {{bit}}",
+    "badOutBit": "invalid output bit in line \"{{line}}\": {{bit}}",
+    "inBits": "line \"{{line}}\" must have exactly {{n}} input bits",
+    "outBits": "line \"{{line}}\" must have exactly {{n}} output bits"
+  },
+  "hdl": {
+    "undefined": "the input is not fully defined: as in the simulator all its bits read 1, the fixed row is written",
+    "open": "nothing is attached to the input: as in the simulator it reads 0, the fixed row is written"
+  },
+  "analysis": {
+    "group": "PLA ({{inW}} → {{outW}} bits, rows: {{rows}})"
+  },
+  "dialog": {
+    "title": "Program of {{name}}",
+    "size": "{{inW}} input × {{outW}} output bits",
+    "help": "Rows are tried from top to bottom; the first row that fits the input gives the output, and when none fits the output is 0. Clicking an input bit cycles 0 → 1 → x (don't care), clicking an output bit toggles 0 ↔ 1. The bit widths are changed in the attribute panel.",
+    "close": "Close (Esc)",
+    "addRow": "Add row",
+    "addRowTitle": "Add a new row at the end of the table",
+    "open": "Open file",
+    "openTitle": "Open a PLA program file",
+    "download": "Save to file",
+    "downloadTitle": "Download the program as a PLA file",
+    "empty": "The table has no rows: the output is 0 for every input. Start with “Add row”.",
+    "inputs": "inputs",
+    "outputs": "outputs",
+    "comment": "comment",
+    "hitRow": "The circuit's input fits this row",
+    "inBit": "Input bit {{bit}}",
+    "outBit": "Output bit {{bit}}",
+    "commentTitle": "Shown in the PLA's body while this row is selected (the part after a # is not shown)",
+    "up": "Move up (tried earlier)",
+    "down": "Move down",
+    "delete": "Delete the row",
+    "rowCount": "Rows: {{rows}}",
+    "liveRow": "Circuit input: row {{row}}",
+    "liveNone": "No row fits the circuit's input (output 0)",
+    "cancel": "Cancel",
+    "save": "Save and apply",
+    "saved": "PLA program updated (rows: {{rows}}).",
+    "noRows": "No PLA row was found in the file.",
+    "widthMismatch": "The file's table has {{fileIn}} input / {{fileOut}} output bits; this PLA has {{inW}} / {{outW}}.",
+    "read": "Rows read: {{rows}}.",
+    "readSkipped": "Rows read: {{rows}}; lines skipped: {{skipped}} ({{first}})."
+  }
+}

@@ -15,8 +15,6 @@ import {
   PLEXER_MAX_SELECT,
   configureArith,
   configureBitSelector,
-  configurePla,
-  getPlaConfig,
   configurePlaRom,
   getPlaRomConfig,
   PLA_ROM_MAX,
@@ -255,28 +253,6 @@ const bitWidthAttr: AttrDef = {
   get: (c) => getBitWidth(c),
   set: (c, v) => (getBitWidth(c) === Number(v) ? null : resized(c, setBitWidth(c, Number(v)))),
 };
-
-// PLA (Logisim-evolution "Bit width in" / "Bit width out"): the rows are cut or padded with 0 to the new width
-const plaAttrs: AttrDef[] = [
-  {
-    key: 'plaInWidth',
-    label: 'Giriş bit',
-    kind: 'select',
-    title: 'Giriş genişliği (1-32); tablodaki giriş desenleri bu genişliğe kırpılır ya da üstten 0 ile uzatılır',
-    options: WIDTH_OPTIONS,
-    get: (c) => getPlaConfig(c).inWidth,
-    set: (c, v) => (getPlaConfig(c).inWidth === Number(v) ? null : resized(c, configurePla(c, { inWidth: Number(v) }))),
-  },
-  {
-    key: 'plaOutWidth',
-    label: 'Çıkış bit',
-    kind: 'select',
-    title: 'Çıkış genişliği (1-32); tablodaki çıkış değerleri bu genişliğe kırpılır ya da üstten 0 ile uzatılır',
-    options: WIDTH_OPTIONS,
-    get: (c) => getPlaConfig(c).outWidth,
-    set: (c, v) => (getPlaConfig(c).outWidth === Number(v) ? null : resized(c, configurePla(c, { outWidth: Number(v) }))),
-  },
-];
 
 // PLA ROM (Logisim-evolution "Bit width in", "Number of And gates", "Bit width out", "Select"): a new size keeps the
 // dots of the columns and gates that stay (the first, most significant columns and the top gates)
@@ -792,9 +768,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   switch (type) {
     case 'led':
       list.push(bitWidthAttr);
-      break;
-    case 'pla':
-      list.push(...plaAttrs);
       break;
     case 'plaRom':
       list.push(...plaRomAttrs);

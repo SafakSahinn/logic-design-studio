@@ -1,0 +1,77 @@
+{
+  "meta": {
+    "name": "PLA (Programlanabilir Mantık Dizisi)",
+    "toolbox": "PLA",
+    "badge": "Program",
+    "description": "Programlanabilir mantık dizisi: tablodaki satırlar yukarıdan aşağı denenir, giriş desenine uyan ilk satırın çıkışı verilir (x = fark etmez); hiçbir satır uymazsa çıkış 0"
+  },
+  "attributes": {
+    "plaInWidth": {
+      "label": "Giriş bit",
+      "title": "Giriş genişliği (1-32); tablodaki giriş desenleri bu genişliğe kırpılır ya da üstten 0 ile uzatılır"
+    },
+    "plaOutWidth": {
+      "label": "Çıkış bit",
+      "title": "Çıkış genişliği (1-32); tablodaki çıkış değerleri bu genişliğe kırpılır ya da üstten 0 ile uzatılır"
+    },
+    "program": {
+      "label": "Program",
+      "title": "PLA tablosunu düzenle (parçaya çift tıklamak da açar)"
+    }
+  },
+  "row": {
+    "button": "Düzenle… ({{rows}} satır)"
+  },
+  "draw": {
+    "title": "PLA, {{inW}} giriş / {{outW}} çıkış bit, {{rows}} satır. {{state}}. Çift tıklayınca program düzenlenir",
+    "hit": "Giriş {{row}}. satıra uyuyor",
+    "hitComment": "Giriş {{row}}. satıra uyuyor: {{comment}}",
+    "noHit": "Girişe uyan satır yok, çıkış 0"
+  },
+  "parse": {
+    "badInBit": "\"{{line}}\" satırında geçersiz giriş biti: {{bit}}",
+    "badOutBit": "\"{{line}}\" satırında geçersiz çıkış biti: {{bit}}",
+    "inBits": "\"{{line}}\" satırında tam {{n}} giriş biti olmalı",
+    "outBits": "\"{{line}}\" satırında tam {{n}} çıkış biti olmalı"
+  },
+  "hdl": {
+    "undefined": "giriş tam tanımlı değil: simülatördeki gibi bütün bitleri 1 okunur, sabit satır yazıldı",
+    "open": "girişe hiçbir şey bağlı değil: simülatördeki gibi 0 okunur, sabit satır yazıldı"
+  },
+  "analysis": {
+    "group": "PLA ({{inW}} → {{outW}} bit, {{rows}} satır)"
+  },
+  "dialog": {
+    "title": "{{name}} programı",
+    "size": "{{inW}} giriş × {{outW}} çıkış bit",
+    "help": "Satırlar yukarıdan aşağı denenir; girişe uyan ilk satırın çıkışı verilir, hiçbiri uymazsa çıkış 0. Giriş bitine tıklamak 0 → 1 → x (fark etmez), çıkış bitine tıklamak 0 ↔ 1 yapar. Bit genişlikleri öznitelik panelinden değişir.",
+    "close": "Kapat (Esc)",
+    "addRow": "Satır ekle",
+    "addRowTitle": "Tablonun sonuna yeni satır ekle",
+    "open": "Dosyadan aç",
+    "openTitle": "PLA program dosyası aç",
+    "download": "Dosyaya kaydet",
+    "downloadTitle": "Programı PLA dosyası olarak indir",
+    "empty": "Tabloda satır yok: çıkış her girişte 0. “Satır ekle” ile başlayın.",
+    "inputs": "giriş",
+    "outputs": "çıkış",
+    "comment": "yorum",
+    "hitRow": "Devredeki giriş bu satıra uyuyor",
+    "inBit": "Giriş biti {{bit}}",
+    "outBit": "Çıkış biti {{bit}}",
+    "commentTitle": "Bu satır seçiliyken PLA gövdesinde gösterilir (# işaretinden sonrası gösterilmez)",
+    "up": "Yukarı taşı (önce denenir)",
+    "down": "Aşağı taşı",
+    "delete": "Satırı sil",
+    "rowCount": "{{rows}} satır",
+    "liveRow": "Devredeki giriş: {{row}}. satır",
+    "liveNone": "Devredeki girişe uyan satır yok (çıkış 0)",
+    "cancel": "İptal",
+    "save": "Kaydet ve uygula",
+    "saved": "PLA programı güncellendi ({{rows}} satır).",
+    "noRows": "Dosyada PLA satırı bulunamadı.",
+    "widthMismatch": "Dosyadaki tablo {{fileIn}} giriş / {{fileOut}} çıkış bitlik; bu PLA {{inW}} / {{outW}} bitlik.",
+    "read": "{{rows}} satır okundu.",
+    "readSkipped": "{{rows}} satır okundu; {{skipped}} satır atlandı ({{first}})."
+  }
+}

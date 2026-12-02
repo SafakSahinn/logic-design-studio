@@ -250,6 +250,14 @@ export interface PartEditorProps {
   dark: boolean;
   /** Shows a short message on the canvas (already translated), e.g. after an edit */
   notify(text: string): void;
+  /** Opens the part's own window (PartDefinition.dialog); set only in the row that window applies through */
+  openDialog?(): void;
+}
+
+/** What a part's own window gets (PartDefinition.dialog): apply() goes through the window's attribute row */
+export interface PartDialogProps extends PartEditorProps {
+  /** Closes the window (after a save, or without one) */
+  close(): void;
 }
 
 /** What a part's attribute options get from the canvas */
@@ -307,6 +315,11 @@ export interface HdlContext {
   input(index: number, quiet?: boolean): string;
   /** Input pin `index` is wired to something or bound to an IC port (an unattached one drives nothing in the simulator) */
   attached(index: number): boolean;
+  /**
+   * Every bit of input pin `index` has a driver and its net is as wide as the pin (nothing is noted): a part that
+   * reads an undefined input otherwise than as 0 (a PLA reads it as all ones) writes that case itself
+   */
+  defined(index: number): boolean;
   /**
    * Every bit of input pin `index` (as wide as the pin), LSB first: open or mismatched bits are 0 and noted like
    * input(). Rearrange them and join them with concat() to work on single bits (an extender, a bit swap).
@@ -570,6 +583,12 @@ export interface PartDefinition {
   withWidth?(comp: CircuitComponentInstance, width: number): CircuitComponentInstance;
   /** Rows of the attribute panel, in order; the label-position row is added after them */
   attributes?: PartAttribute[];
+  /**
+   * A window of the part's own for what a panel row cannot show (a PLA's program): a double-click on the part opens
+   * it, and so does the 'editor' row `attribute` through PartEditorProps.openDialog. The window's apply() runs that
+   * row's set(), so a save is one undoable edit like any other attribute change.
+   */
+  dialog?: { attribute: string; component: ComponentType<PartDialogProps> };
   /**
    * Writes the part's behaviour into the Verilog / VHDL module through `ctx`; every output pin should be
    * driven. Without it the part is reported as not convertible and its outputs are tied to 0.

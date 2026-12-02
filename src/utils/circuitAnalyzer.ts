@@ -18,7 +18,6 @@ import {
   shifterDistBits,
   binToBcdAdd3Cells,
   binToBcdBits,
-  getPlaConfig,
   getPlaRomConfig,
 } from './circuitEngine';
 import { TTL_SEQ_TYPES, ttlChipOf } from './ttlChips';
@@ -446,20 +445,6 @@ function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Se
       if (c.inputs[1] && wired.has(c.inputs[1].id)) total += 6 * cfg.outputs;
       return total;
     }
-    case 'pla': {
-      // The logic the HDL describes (evolution has no count): an inverter per input bit for its complement, per
-      // row an AND of its defined bits (NAND + NOT, 2k + 2) and a 2:1 MUX per output bit choosing it over the
-      // rows below (14 each). A row of only x needs no AND and ends the chain in place of the 0 default; the
-      // rows after it are never reached
-      const cfg = getPlaConfig(c);
-      let total = cfg.rows.length ? 2 * cfg.inWidth : 0;
-      for (const row of cfg.rows) {
-        const k = [...row.in].filter((ch) => ch !== 'x').length;
-        if (k === 0) break;
-        total += 2 * k + 2 + 14 * cfg.outWidth;
-      }
-      return total;
-    }
     case 'binToBcd':
       // Shift-and-add-3 array: one add-3 cell per binToBcdAdd3Cells entry. A cell is two-level NAND logic over
       // the 4 bits with 10-15 as don't cares (S3 = A3 + A2A0 + A2A1, S2 = A3A0 + A2A1'A0', S1 = A2'A1 + A1A0 +
@@ -555,8 +540,6 @@ export function analyzeCircuit(
                     ? `BINTOBCD (${binToBcdBits(c)} bit)`
                     : c.type === 'plaRom'
                     ? `PLA ROM (${getPlaRomConfig(c).inputs} giriş, ${getPlaRomConfig(c).terms} VE, ${getPlaRomConfig(c).outputs} çıkış)`
-                    : c.type === 'pla'
-                    ? `PLA (${getPlaConfig(c).inWidth} → ${getPlaConfig(c).outWidth} bit, ${getPlaConfig(c).rows.length} satır)`
                     : ttlChipOf(c.type)
                       ? `TTL ${ttlChipOf(c.type)!.id} (${ttlChipOf(c.type)!.title})`
                       : getPart(c.type)?.analysis?.groupName?.(c, { wired }) ?? c.type.toUpperCase();

@@ -29,7 +29,6 @@ import type {
   CircuitPin,
   ComponentCategory,
   CircuitAnnotation,
-  PlaRow,
   TruthTableEntry,
   TruthTableData,
 } from '../types/circuit';
@@ -76,9 +75,6 @@ import {
   oscCycleNumber,
   getEvoBuzzerConfig,
   wallClockNow,
-  getPlaConfig,
-  configurePla,
-  plaRowComment,
   getPlaRomConfig,
   configurePlaRom,
   plaRomSelected,
@@ -249,7 +245,6 @@ import { useChronoLogFile } from './useChronoLogFile';
 import { useTranslation } from 'react-i18next';
 import { LanguageSwitcher } from '../i18n/LanguageSwitcher';
 import MemoryHexEditor from './MemoryHexEditor';
-import PlaTableEditor from './PlaTableEditor';
 import PlaRomEditor from './PlaRomEditor';
 
 /**
@@ -404,7 +399,6 @@ const compactNameOf = (type: string): { label: string; badge?: string } | undefi
 const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }> = {
   // TTL chips (Aşama 4): "7400 NAND x4" style label, chip number as badge
   ...Object.fromEntries(Object.values(TTL_CHIPS).map((c) => [`ttl${c.id}`, { label: c.title, badge: c.id }])),
-  pla: { label: 'PLA', badge: 'Program' },
   plaRom: { label: 'PLA ROM', badge: 'VE / VEYA' },
   twoPinLed: { label: 'İki Uçlu LED', badge: 'Anot / Katot' },
   dipSwitch: { label: 'DIP Anahtar', badge: 'DIP' },
@@ -809,7 +803,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Hex Memory Editor Modal state (RAM & ROM Matrix)
   // Hex editor of a parametric RAM / ROM (paged contents)
   const [memEditorCompId, setMemEditorCompId] = useState<string | null>(null);
-  const [plaEditorCompId, setPlaEditorCompId] = useState<string | null>(null);
+  // A registry part's own window (PartDefinition.dialog), opened by double-click or its attribute row
+  const [partDialogCompId, setPartDialogCompId] = useState<string | null>(null);
   const [plaRomEditorCompId, setPlaRomEditorCompId] = useState<string | null>(null);
 
   // Automated Test Vector / Testbench Runner state
@@ -2788,18 +2783,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     showToast('Bellek içeriği güncellendi.');
   };
 
-  // Save a PLA's edited program (undoable; the widths stay those of the part)
-  const handleSavePlaEditor = (rows: PlaRow[]) => {
-    if (!plaEditorCompId) return;
-    recordHistory();
-    const updated = components.map((c) => (c.id === plaEditorCompId ? configurePla(c, { rows }) : c));
-    const sim = simulateCircuit(updated, wires);
-    setComponents(sim.components);
-    setWires(sim.wires);
-    setPlaEditorCompId(null);
-    showToast(`PLA programı güncellendi (${rows.length} satır).`);
-  };
-
   // Save a PLA ROM's edited matrices (undoable; the sizes stay those of the part)
   const handleSavePlaRomEditor = (and: string[], or: string[]) => {
     if (!plaRomEditorCompId) return;
@@ -3885,9 +3868,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           return;
         }
       }
-      // PLA: double-click opens its program (evolution's "Edit PLA Program…")
-      if (comp.type === 'pla') {
-        setPlaEditorCompId(comp.id);
+      // A registry part with a window of its own (a PLA's program): double-click opens it
+      if (getPart(comp.type)?.dialog) {
+        setPartDialogCompId(comp.id);
         return;
       }
       // PLA ROM: double-click opens its matrix (evolution's "Edit…")
@@ -4642,31 +4625,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     }
 
     switch (comp.type) {
-      // Logisim-evolution Pla.paintInstance: a 50 x 50 box with "PLA" in its upper third and, below it, the comment
-      // of the row the input selects ("n/a" for none), both upright whatever the facing. The box is drawn inside
-      // our 60 x 60 part, its ports on the middle line. Double-click edits the program
-      case 'pla': {
-        const cfg = getPlaConfig(comp);
-        const rot = comp.rotation || 0;
-        const row = cfg.rows[comp.state.plaHit ?? -1];
-        const full = plaRowComment(row);
-        const shown = full.length > 10 ? `${full.slice(0, 9)}…` : full;
-        return (
-          <g>
-            <title>{`PLA, ${cfg.inWidth} giriş / ${cfg.outWidth} çıkış bit, ${cfg.rows.length} satır. ${row ? `Giriş ${(comp.state.plaHit ?? 0) + 1}. satıra uyuyor${full ? `: ${full}` : ''}` : 'Girişe uyan satır yok, çıkış 0'}. Çift tıklayınca program düzenlenir`}</title>
-            <rect x={0} y={5} width={50} height={50} fill={fillColor} stroke={strokeColor} strokeWidth={2} />
-            <g transform={rot ? `rotate(${-rot}, 25, 30)` : undefined}>
-              <text x={25} y={21.7} textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight="bold" className={`${gateTextClass} select-none`}>
-                PLA
-              </text>
-              <text x={25} y={38.3} textAnchor="middle" dominantBaseline="central" fontSize={8} fontFamily="monospace" fill={cadTheme === 'dark' ? '#94a3b8' : '#475569'} className="select-none">
-                {shown}
-              </text>
-            </g>
-          </g>
-        );
-      }
-
       // Logisim-evolution PlaRom.paintInstance: a white rounded 60 x 60 box with "PLA ROM" in its upper third, the sizes
       // (inputs x AND gates x outputs) below and "sel" over the chip select, the texts upright whatever the facing.
       // Double-click edits the matrix
@@ -10835,8 +10793,16 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   // A registry part's own editor; it applies through the ref so a value set after an await
                   // (a tool run) reaches the newest state
                   const Editor = def.editor;
+                  const opens = getPart(first.type)?.dialog?.attribute === def.key;
                   return Editor && single ? (
-                    <Editor key={first.id} comp={first} dark={dark} apply={(v) => applyAttrRef.current(def, v, ids)} notify={(text) => showToast(text)} />
+                    <Editor
+                      key={first.id}
+                      comp={first}
+                      dark={dark}
+                      apply={(v) => applyAttrRef.current(def, v, ids)}
+                      notify={(text) => showToast(text)}
+                      openDialog={opens ? () => setPartDialogCompId(first.id) : undefined}
+                    />
                   ) : null;
                 }
                 case 'info':
@@ -10881,13 +10847,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <span className={`text-[11px] font-semibold ${rowLabel}`}>İçerik</span>
                 <button onClick={() => handleOpenHexEditor(first.id)} className={btnCls(false)} title="Kelimeleri onaltılı düzenleyicide aç">
                   Düzenle…
-                </button>
-              </div>
-            ) : single && first.type === 'pla' ? (
-              <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2">
-                <span className={`text-[11px] font-semibold ${rowLabel}`}>Program</span>
-                <button onClick={() => setPlaEditorCompId(first.id)} className={btnCls(false)} title="PLA tablosunu düzenle (parçaya çift tıklamak da açar)">
-                  Düzenle… ({getPlaConfig(first).rows.length} satır)
                 </button>
               </div>
             ) : single && first.type === 'plaRom' ? (
@@ -13083,20 +13042,24 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           ) : null;
         })()}
 
-      {/* Program editor of a PLA */}
-      {plaEditorCompId &&
+      {/* A registry part's own window: it applies through its attribute row, so a save is one undoable edit */}
+      {partDialogCompId &&
         (() => {
-          const target = components.find((c) => c.id === plaEditorCompId && c.type === 'pla');
-          return target ? (
-            <PlaTableEditor
+          const target = components.find((c) => c.id === partDialogCompId);
+          const dialog = target ? getPart(target.type)?.dialog : undefined;
+          const def = dialog ? getComponentAttributes(target!.type).find((d) => d.key === dialog.attribute) : undefined;
+          if (!target || !dialog || !def) return null;
+          const Dialog = dialog.component;
+          return (
+            <Dialog
               key={target.id}
               comp={target}
               dark={cadTheme === 'dark'}
-              onSave={handleSavePlaEditor}
-              onClose={() => setPlaEditorCompId(null)}
-              onToast={showToast}
+              apply={(v) => applyAttrRef.current(def, v, [target.id])}
+              notify={(text) => showToast(text)}
+              close={() => setPartDialogCompId(null)}
             />
-          ) : null;
+          );
         })()}
 
       {/* Automated Test Vector / Testbench Runner Modal */}

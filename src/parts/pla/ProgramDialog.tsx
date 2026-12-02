@@ -1,32 +1,26 @@
 /**
- * Program editor of a PLA (Logisim-evolution's PlaTable.EditorDialog): one row per line, the input bits (most
+ * Program window of a PLA (Logisim-evolution's PlaTable.EditorDialog): one row per line, the input bits (most
  * significant first) cycle 0 -> 1 -> x on a click, the output bits 0 <-> 1, each row has a comment. Rows are tried
  * top to bottom, so they can be moved. The program can be read from and written to evolution's text files.
- * Edits are kept in a draft until saved.
+ * Edits are kept in a draft until saved; a save goes through the "Program" attribute row (one undo step).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Download, FolderOpen, Plus, Table2, Trash2, X } from 'lucide-react';
-import type { CircuitComponentInstance, PlaRow } from '../types/circuit';
-import { getPlaConfig, parsePlaTable, plaTableText } from '../utils/circuitEngine';
-
-export interface PlaTableEditorProps {
-  comp: CircuitComponentInstance;
-  dark: boolean;
-  onSave: (rows: PlaRow[]) => void;
-  onClose: () => void;
-  onToast: (message: string) => void;
-}
+import type { PlaRow } from '../../types/circuit';
+import type { PartDialogProps } from '../registry';
+import { getPlaConfig, parsePlaTable, plaTableText } from './model';
+import { t } from './text';
 
 const nextIn = (ch: string) => (ch === '0' ? '1' : ch === '1' ? 'x' : '0');
 
-export default function PlaTableEditor({ comp, dark, onSave, onClose, onToast }: PlaTableEditorProps) {
+export function PlaProgramDialog({ comp, dark, apply, notify, close }: PartDialogProps): ReactNode {
   const cfg = getPlaConfig(comp);
   const [rows, setRows] = useState<PlaRow[]>(() => cfg.rows.map((r) => ({ ...r })));
   const [dirty, setDirty] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   // The row the circuit selects now (only meaningful while the draft has the saved rows)
-  const hit = dirty ? -1 : comp.state.plaHit ?? -1;
+  const hit = dirty ? -1 : (comp.state.plaHit ?? -1);
 
   useEffect(() => {
     boxRef.current?.focus();
@@ -45,6 +39,11 @@ export default function PlaTableEditor({ comp, dark, onSave, onClose, onToast }:
     [next[i], next[j]] = [next[j], next[i]];
     change(next);
   };
+  const save = () => {
+    apply(JSON.stringify(rows));
+    notify(t('dialog.saved', { rows: rows.length }));
+    close();
+  };
 
   const exportText = () => {
     // (evolution's file: a comment line, then the rows)
@@ -61,16 +60,16 @@ export default function PlaTableEditor({ comp, dark, onSave, onClose, onToast }:
     file.text().then((text) => {
       const res = parsePlaTable(text);
       if (!res) {
-        onToast('Dosyada PLA satırı bulunamadı.');
+        notify(t('dialog.noRows'));
         return;
       }
       // Like evolution the widths must be the part's own (they are set in the attribute panel)
       if (res.inWidth !== cfg.inWidth || res.outWidth !== cfg.outWidth) {
-        onToast(`Dosyadaki tablo ${res.inWidth} giriş / ${res.outWidth} çıkış bitlik; bu PLA ${cfg.inWidth} / ${cfg.outWidth} bitlik.`);
+        notify(t('dialog.widthMismatch', { fileIn: res.inWidth, fileOut: res.outWidth, inW: cfg.inWidth, outW: cfg.outWidth }));
         return;
       }
       change(res.rows);
-      onToast(res.errors.length ? `${res.rows.length} satır okundu; ${res.errors.length} satır atlandı (${res.errors[0]}).` : `${res.rows.length} satır okundu.`);
+      notify(res.errors.length ? t('dialog.readSkipped', { rows: res.rows.length, skipped: res.errors.length, first: res.errors[0] }) : t('dialog.read', { rows: res.rows.length }));
     });
   };
 
@@ -109,10 +108,11 @@ export default function PlaTableEditor({ comp, dark, onSave, onClose, onToast }:
       <div
         ref={boxRef}
         tabIndex={-1}
+        data-pla="program-dialog"
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.preventDefault();
-            onClose();
+            close();
           }
         }}
         className={`rounded-3xl max-w-5xl w-full border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] outline-none animate-in fade-in zoom-in-95 duration-150 ${c.panel}`}
@@ -124,35 +124,32 @@ export default function PlaTableEditor({ comp, dark, onSave, onClose, onToast }:
             </div>
             <div>
               <h3 className="font-extrabold text-base flex items-center gap-2">
-                <span>{comp.label || 'PLA'} programı</span>
-                <span className="px-2 py-0.5 bg-sky-100 text-sky-800 text-[10px] font-mono font-bold rounded-full">
-                  {cfg.inWidth} giriş × {cfg.outWidth} çıkış bit
-                </span>
+                <span>{t('dialog.title', { name: comp.label || 'PLA' })}</span>
+                <span className="px-2 py-0.5 bg-sky-100 text-sky-800 text-[10px] font-mono font-bold rounded-full">{t('dialog.size', { inW: cfg.inWidth, outW: cfg.outWidth })}</span>
               </h3>
-              <p className={`text-xs mt-0.5 ${c.sub}`}>
-                Satırlar yukarıdan aşağı denenir; girişe uyan ilk satırın çıkışı verilir, hiçbiri uymazsa çıkış 0. Giriş bitine tıklamak 0 → 1 → x (fark etmez), çıkış bitine tıklamak 0 ↔ 1 yapar. Bit genişlikleri öznitelik panelinden değişir.
-              </p>
+              <p className={`text-xs mt-0.5 ${c.sub}`}>{t('dialog.help')}</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 opacity-60 hover:opacity-100 rounded-xl cursor-pointer" title="Kapat (Esc)">
+          <button onClick={close} className="p-1.5 opacity-60 hover:opacity-100 rounded-xl cursor-pointer" title={t('dialog.close')}>
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className={`px-4 py-2.5 border-b flex flex-wrap items-center gap-2 text-xs ${dark ? 'border-slate-700' : 'border-slate-200'}`}>
           <button
+            data-pla="add-row"
             onClick={() => change([...rows, { in: '0'.repeat(cfg.inWidth), out: '0'.repeat(cfg.outWidth) }])}
             className={`px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1 cursor-pointer ${c.btn}`}
-            title="Tablonun sonuna yeni satır ekle"
+            title={t('dialog.addRowTitle')}
           >
-            <Plus className="w-3.5 h-3.5" /> Satır ekle
+            <Plus className="w-3.5 h-3.5" /> {t('dialog.addRow')}
           </button>
           <div className="flex-1" />
-          <button onClick={() => fileRef.current?.click()} className={`px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1 cursor-pointer ${c.btn}`} title="PLA program dosyası aç">
-            <FolderOpen className="w-3.5 h-3.5" /> Dosyadan aç
+          <button onClick={() => fileRef.current?.click()} className={`px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1 cursor-pointer ${c.btn}`} title={t('dialog.openTitle')}>
+            <FolderOpen className="w-3.5 h-3.5" /> {t('dialog.open')}
           </button>
-          <button onClick={exportText} className={`px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1 cursor-pointer ${c.btn}`} title="Programı PLA dosyası olarak indir">
-            <Download className="w-3.5 h-3.5" /> Dosyaya kaydet
+          <button onClick={exportText} className={`px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1 cursor-pointer ${c.btn}`} title={t('dialog.downloadTitle')}>
+            <Download className="w-3.5 h-3.5" /> {t('dialog.download')}
           </button>
           <input
             ref={fileRef}
@@ -169,40 +166,44 @@ export default function PlaTableEditor({ comp, dark, onSave, onClose, onToast }:
 
         <div className="px-4 py-3 overflow-auto">
           {rows.length === 0 ? (
-            <p className={`text-xs py-6 text-center ${c.sub}`}>Tabloda satır yok: çıkış her girişte 0. “Satır ekle” ile başlayın.</p>
+            <p className={`text-xs py-6 text-center ${c.sub}`}>{t('dialog.empty')}</p>
           ) : (
             <table className="text-xs border-separate border-spacing-0">
               <thead>
                 <tr className={c.sub}>
                   <th className="pr-2 text-right font-semibold">#</th>
                   <th className="px-2 text-left font-semibold">
-                    giriş
+                    {t('dialog.inputs')}
                     <div className="flex gap-0.5 font-mono text-[9px] font-normal">
                       {numbers(cfg.inWidth).map((n) => (
-                        <span key={n} className="w-6 text-center">{n}</span>
+                        <span key={n} className="w-6 text-center">
+                          {n}
+                        </span>
                       ))}
                     </div>
                   </th>
                   <th className="px-2 text-left font-semibold">
-                    çıkış
+                    {t('dialog.outputs')}
                     <div className="flex gap-0.5 font-mono text-[9px] font-normal">
                       {numbers(cfg.outWidth).map((n) => (
-                        <span key={n} className="w-6 text-center">{n}</span>
+                        <span key={n} className="w-6 text-center">
+                          {n}
+                        </span>
                       ))}
                     </div>
                   </th>
-                  <th className="px-2 text-left font-semibold">yorum</th>
+                  <th className="px-2 text-left font-semibold">{t('dialog.comment')}</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r, i) => (
-                  <tr key={i} className={i === hit ? c.hit : ''} title={i === hit ? 'Devredeki giriş bu satıra uyuyor' : undefined}>
+                  <tr key={i} className={i === hit ? c.hit : ''} title={i === hit ? t('dialog.hitRow') : undefined}>
                     <td className={`pr-2 text-right font-mono border-t ${c.row} ${c.sub}`}>{i + 1}</td>
                     <td className={`px-2 py-1 border-t ${c.row}`}>
                       <div className="flex gap-0.5">
                         {[...r.in].map((ch, j) => (
-                          <button key={j} className={`${bitBtn} ${bitCls(ch)}`} onClick={() => setRow(i, { in: flip(r.in, j, nextIn) })} title={`Giriş biti ${cfg.inWidth - 1 - j}`}>
+                          <button key={j} className={`${bitBtn} ${bitCls(ch)}`} onClick={() => setRow(i, { in: flip(r.in, j, nextIn) })} title={t('dialog.inBit', { bit: cfg.inWidth - 1 - j })}>
                             {ch}
                           </button>
                         ))}
@@ -211,7 +212,12 @@ export default function PlaTableEditor({ comp, dark, onSave, onClose, onToast }:
                     <td className={`px-2 py-1 border-t ${c.row}`}>
                       <div className="flex gap-0.5">
                         {[...r.out].map((ch, j) => (
-                          <button key={j} className={`${bitBtn} ${bitCls(ch)}`} onClick={() => setRow(i, { out: flip(r.out, j, (b) => (b === '1' ? '0' : '1')) })} title={`Çıkış biti ${cfg.outWidth - 1 - j}`}>
+                          <button
+                            key={j}
+                            className={`${bitBtn} ${bitCls(ch)}`}
+                            onClick={() => setRow(i, { out: flip(r.out, j, (b) => (b === '1' ? '0' : '1')) })}
+                            title={t('dialog.outBit', { bit: cfg.outWidth - 1 - j })}
+                          >
                             {ch}
                           </button>
                         ))}
@@ -223,17 +229,17 @@ export default function PlaTableEditor({ comp, dark, onSave, onClose, onToast }:
                         onChange={(e) => setRow(i, { comment: e.target.value })}
                         className={`w-48 px-2 py-0.5 rounded-md border outline-none focus:border-sky-500 ${c.input}`}
                         placeholder="—"
-                        title="Bu satır seçiliyken PLA gövdesinde gösterilir (# işaretinden sonrası gösterilmez)"
+                        title={t('dialog.commentTitle')}
                       />
                     </td>
                     <td className={`pl-1 py-1 border-t whitespace-nowrap ${c.row}`}>
-                      <button onClick={() => move(i, -1)} disabled={i === 0} className="p-1 opacity-60 hover:opacity-100 disabled:opacity-20 cursor-pointer" title="Yukarı taşı (önce denenir)">
+                      <button onClick={() => move(i, -1)} disabled={i === 0} className="p-1 opacity-60 hover:opacity-100 disabled:opacity-20 cursor-pointer" title={t('dialog.up')}>
                         <ArrowUp className="w-3.5 h-3.5" />
                       </button>
-                      <button onClick={() => move(i, 1)} disabled={i === rows.length - 1} className="p-1 opacity-60 hover:opacity-100 disabled:opacity-20 cursor-pointer" title="Aşağı taşı">
+                      <button onClick={() => move(i, 1)} disabled={i === rows.length - 1} className="p-1 opacity-60 hover:opacity-100 disabled:opacity-20 cursor-pointer" title={t('dialog.down')}>
                         <ArrowDown className="w-3.5 h-3.5" />
                       </button>
-                      <button onClick={() => change(rows.filter((_, k) => k !== i))} className="p-1 opacity-60 hover:opacity-100 hover:text-rose-500 cursor-pointer" title="Satırı sil">
+                      <button onClick={() => change(rows.filter((_, k) => k !== i))} className="p-1 opacity-60 hover:opacity-100 hover:text-rose-500 cursor-pointer" title={t('dialog.delete')}>
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </td>
@@ -246,19 +252,15 @@ export default function PlaTableEditor({ comp, dark, onSave, onClose, onToast }:
 
         <div className={`p-4 border-t flex items-center justify-between gap-2 ${dark ? 'border-slate-700' : 'border-slate-200 bg-slate-50'}`}>
           <span className={`text-[11px] font-mono ${c.sub}`}>
-            {rows.length} satır
-            {!dirty && <span className="ml-3 text-amber-600">{hit >= 0 ? `Devredeki giriş: ${hit + 1}. satır` : 'Devredeki girişe uyan satır yok (çıkış 0)'}</span>}
+            {t('dialog.rowCount', { rows: rows.length })}
+            {!dirty && <span className="ml-3 text-amber-600">{hit >= 0 ? t('dialog.liveRow', { row: hit + 1 }) : t('dialog.liveNone')}</span>}
           </span>
           <div className="flex items-center gap-2">
-            <button onClick={onClose} className={`px-4 py-2 font-semibold text-xs rounded-xl cursor-pointer ${dark ? 'bg-slate-800 hover:bg-slate-700' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'}`}>
-              İptal
+            <button onClick={close} className={`px-4 py-2 font-semibold text-xs rounded-xl cursor-pointer ${dark ? 'bg-slate-800 hover:bg-slate-700' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'}`}>
+              {t('dialog.cancel')}
             </button>
-            <button
-              onClick={() => onSave(rows)}
-              disabled={!dirty}
-              className="px-4 py-2 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white font-bold text-xs rounded-xl cursor-pointer"
-            >
-              Kaydet ve uygula
+            <button data-pla="save" onClick={save} disabled={!dirty} className="px-4 py-2 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white font-bold text-xs rounded-xl cursor-pointer">
+              {t('dialog.save')}
             </button>
           </div>
         </div>

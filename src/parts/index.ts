@@ -50,6 +50,7 @@ import './xor';
 import './xnor';
 import './oddParity';
 import './evenParity';
+import './pla';
 
 export {
   allParts,
@@ -104,6 +105,7 @@ export type {
   PartAttrOption,
   PartAttrValue,
   PartDefinition,
+  PartDialogProps,
   PartEditorProps,
   SimContext,
   ToolboxGroup,
@@ -119,4 +121,5 @@ export { configureBitExtender, type ExtendType } from './bitExtender/model';
 export { configureSplitter, getSplitterConfig, splitterDistribution, splitterThreads, type SplitterAppear } from './splitter/model';
 export { configureExtraSwitch, getExtraSwitchConfig, twoWayPairSwapped, type ExtraSwitchConfig, type TwoWayMode } from './shared/extraSwitch';
 export { floatingSwitchState, nextSwitchBit, switchBits, switchStateFor } from './switch/model';
+export { configurePla, getPlaConfig, parsePlaTable, plaTableText, type PlaConfig } from './pla/model';
 export { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, pgStateCount } from './programmableGenerator/model';
