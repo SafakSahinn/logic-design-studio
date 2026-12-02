@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Tek Eşlik Kapısı (Odd Parity)",
+    "toolbox": "Tek Eşlik",
+    "badge": "Odd Parity",
+    "description": "1 olan girişlerin sayısı tek olduğunda 1 verir"
+  }
+}

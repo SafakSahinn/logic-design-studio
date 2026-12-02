@@ -219,6 +219,8 @@ export interface PartAttrOption {
   labelKey?: string;
   /** i18n key of the option's tooltip in the part's namespace */
   titleKey?: string;
+  /** The option's tooltip shown as is (already translated, e.g. with a number in it); titleKey wins */
+  title?: string;
   /** Colour swatch drawn instead of the label */
   swatch?: string;
 }
@@ -231,6 +233,11 @@ export interface PartAttrEdit {
   remap?: Map<string, string | null>;
   /** Only the state changed (no pin moved), so the wires stay as they are */
   stateOnly?: boolean;
+  /**
+   * Id of a pin that stays where it was: after its pins are placed again the part moves by what the pin moved
+   * (Logisim keeps a part's location when it grows, e.g. a gate's output when its input count changes)
+   */
+  keepPin?: string;
 }
 
 /** What a part's own attribute editor gets (kind 'editor'; only offered for a single selected part) */
@@ -294,9 +301,10 @@ export interface HdlContext {
   one: string;
   /**
    * Value read by input pin `index`: a 1-bit expression, or a vector as wide as the pin. An open pin reads 0
-   * and is noted in the output, as for the built-in parts.
+   * and is noted in the output, as for the built-in parts; `quiet` leaves the note out (a gate reads only its
+   * attached inputs and leaves the rest out, as the simulator does).
    */
-  input(index: number): string;
+  input(index: number, quiet?: boolean): string;
   /** Input pin `index` is wired to something or bound to an IC port (an unattached one drives nothing in the simulator) */
   attached(index: number): boolean;
   /**
@@ -312,8 +320,10 @@ export interface HdlContext {
   highZ(width: number): string;
   /** `whenOne` while the 1-bit `sel` is 1, else `whenZero` (Verilog ?:, VHDL when / else); `sel` may be compound */
   mux(sel: string, whenOne: string, whenZero: string): string;
-  /** Bitwise AND / NOT of expressions of the same width (operands parenthesised as needed) */
+  /** Bitwise AND / OR / XOR / NOT of expressions of the same width (operands parenthesised as needed) */
   and(terms: string[]): string;
+  or(terms: string[]): string;
+  xor(terms: string[]): string;
   not(term: string): string;
   /**
    * `expr` as something that can be indexed: a plain name or slice as it is, anything else gets its own `width`-bit
@@ -343,6 +353,11 @@ export interface HdlContext {
   instance(module: string, hint: string, ports: [port: string, expr: string][]): void;
   /** A note for the export report (already translated, e.g. with partText) */
   warn(text: string): void;
+  /**
+   * The part's HDL differs from the simulator because of open inputs (e.g. a gate with none attached gives E there
+   * and 0 here): it is listed in the export report's note on open inputs
+   */
+  floating(): void;
   /**
    * Declares a port of the top-level module that belongs to this part (FPGA pins, evo's "bubble" buses), named after
    * `hint` (made unique), and returns its name; the FPGA dialog maps its bits on board pins. An IC's module has no
@@ -541,6 +556,11 @@ export interface PartDefinition {
    * its side (placed by the canvas, so the part needs no pinPoints)
    */
   widePinBody?: boolean;
+  /**
+   * pinPoints parts: every placement renames the pins after the part's id (`<id>_<default pin id>`, `<id>_in<i>` /
+   * `<id>_out<i>` past the default pins), so a copy whose id was replaced afterwards (a preset) gets matching pin ids
+   */
+  canonicalPinIds?: boolean;
   /** The canvas draws the pin dots small and grey: the pins sit close together and carry no value of their own (a splitter) */
   smallPinDots?: boolean;
   /**

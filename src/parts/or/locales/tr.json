@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "OR Kapısı (VEYA)",
+    "toolbox": "OR",
+    "badge": "VEYA",
+    "description": "En az bir giriş 1 olduğunda çıkışı 1 verir (A + B)"
+  }
+}

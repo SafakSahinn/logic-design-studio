@@ -37,14 +37,6 @@ export type ComponentType =
   | 'portIo'
   | 'realTimeClock'
   // Basic Gates
-  | 'and'
-  | 'or'
-  | 'nand'
-  | 'nor'
-  | 'xor'
-  | 'xnor'
-  | 'oddParity'
-  | 'evenParity'
   // Logisim-evolution Gates: programmable logic array, a table of input patterns and their outputs (Aşama 5g-e)
   | 'pla'
   // Logisim-evolution Input/Output-Extra: PLA ROM, an AND matrix of input literals and an OR matrix of the AND terms (Aşama 5h-c)

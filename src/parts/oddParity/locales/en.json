@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Odd Parity Gate",
+    "toolbox": "Odd Parity",
+    "badge": "2k+1",
+    "description": "Gives 1 when an odd number of inputs is 1"
+  }
+}

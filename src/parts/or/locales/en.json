@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "OR Gate",
+    "toolbox": "OR",
+    "badge": "Disjunction",
+    "description": "Gives 1 when at least one input is 1 (A + B)"
+  }
+}

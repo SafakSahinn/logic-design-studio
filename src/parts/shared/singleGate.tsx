@@ -4,22 +4,23 @@
 import type { ReactNode } from 'react';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
+import type { PartId } from '../ids';
 import type { DrawContext, PartDefinition } from '../registry';
-import { gateHdlAssign, gateOutput, gateWidth, notBit, powerUpX } from './gate';
+import { gateHdlAssign, gateOutput, gateText, gateWidth, notBit, outputModeRow, powerUpX } from './gate';
+import { outputModeMark } from './outputModeMark';
 
-/**
- * Everything of the NOT gate (inverted) / the buffer but its id and output pin. `gateText` is the chronogram's word
- * for a gate row in the UI language.
- */
-export function singleGatePart(inverted: boolean, gateText: () => string): Omit<PartDefinition, 'id' | 'outputs'> {
+/** Everything of the NOT gate (inverted) / the buffer but its output pin */
+export function singleGatePart(id: PartId, inverted: boolean): Omit<PartDefinition, 'outputs'> {
   return {
+    id,
     category: 'gates',
     group: 'gates',
     width: 70,
     height: 60,
     inputs: [{ id: 'in', name: 'A', type: 'input', relX: 0, relY: 30 }],
     create: powerUpX,
-    // (the bit width and output mode rows come from the engine's rows shared with the multi-input gates)
+    // (the bit width row is the engine's, shared with the other gates)
+    attributes: [outputModeRow],
     // Logisim NOT: each bit inverted, an undefined bit (or an open input) gives E. Logisim buffer: passes 0 / 1 / E
     // unchanged, an undriven or open input comes out as x.
     simulate: (comp, ctx) => {
@@ -35,9 +36,16 @@ export function singleGatePart(inverted: boolean, gateText: () => string): Omit<
       openInputs: 'single',
       expr: (_comp, _pin, inputs) => (!inverted ? inputs[0] : inputs[0].length === 1 ? `${inputs[0]}'` : `(${inputs[0]})'`),
     },
+    // Open collector / emitter: the output net can float (tri-state net, pull resistors)
+    hdlIo: { canFloat: (c) => !!c.state.outputMode && c.state.outputMode !== '01' },
     analysis: { role: 'gate', transistors: () => (inverted ? 2 : 4) },
-    chrono: { rows: (c, name) => [{ key: c.id, name: `${name} (${gateText()})`, kind: 'gate', width: 1, value: c.outputs[0]?.value ?? 0 }] },
-    draw: (comp, ctx) => drawSingleGate(comp, ctx, inverted),
+    chrono: { rows: (c, name) => [{ key: c.id, name: `${name} (${gateText(id, 'chrono.gate')})`, kind: 'gate', width: 1, value: c.outputs[0]?.value ?? 0 }] },
+    draw: (comp, ctx) => (
+      <>
+        {drawSingleGate(comp, ctx, inverted)}
+        {outputModeMark(comp, 70, 60)}
+      </>
+    ),
   };
 }
 

@@ -4,8 +4,5 @@
     "toolbox": "NOT",
     "badge": "Değil",
     "description": "Girişin tersini alır: 0 ise 1, 1 ise 0 (A')"
-  },
-  "chrono": {
-    "gate": "KAPI"
   }
 }

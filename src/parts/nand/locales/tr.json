@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "NAND Kapısı (VE DEĞİL)",
+    "toolbox": "NAND",
+    "badge": "VE DEĞİL",
+    "description": "AND kapısının değili: (A · B)'"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "XNOR Gate",
+    "toolbox": "XNOR",
+    "badge": "Exclusive NOR",
+    "description": "Gives 1 when the inputs are equal (equality gate)"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "attributes": {
+    "inputs": {
+      "label": "Giriş sayısı",
+      "title": "Kapının giriş sayısı; bağlı teller yeni girişlere dağıtılır"
+    },
+    "negated": {
+      "label": "Giriş evirme",
+      "title": "Seçilen girişler kapıya girmeden terslenir (girişte baloncuk)",
+      "option": "{{n}}. girişi evir"
+    },
+    "xorMode": {
+      "label": "Çok girişli",
+      "title": "İkiden çok girişte çıkış ne zaman 1 olur (iki girişte ikisi aynıdır)",
+      "options": {
+        "odd": "Tek sayıda 1",
+        "oddTitle": "Parite: 1 olan giriş sayısı tekse 1",
+        "one": "Tam bir tane 1",
+        "oneTitle": "Yalnızca bir giriş 1 ise 1 (varsayılan)"
+      }
+    },
+    "outputMode": {
+      "label": "Çıkış değeri",
+      "options": {
+        "01": "Normal çıkış (0 ve 1 sürer)",
+        "0Z": "Açık kollektör: 0 sürer, 1 yerine hattı boş bırakır",
+        "Z1": "Açık emitör: 1 sürer, 0 yerine hattı boş bırakır"
+      }
+    }
+  },
+  "chrono": {
+    "gate": "KAPI"
+  },
+  "hdl": {
+    "noInputs": "hiçbir girişi bağlı değil: simülatörde çıkış E, burada 0"
+  },
+  "analysis": {
+    "group": "{{type}} ({{n}} giriş)"
+  },
+  "draw": {
+    "negated": "{{name}} girişi evrilir",
+    "odd": "1 olan giriş sayısı tekse 1",
+    "even": "1 olan giriş sayısı çiftse 1",
+    "exactlyOne": "Çok girişli: tam bir tane 1"
+  }
+}

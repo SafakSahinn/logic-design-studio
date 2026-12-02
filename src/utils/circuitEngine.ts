@@ -2520,110 +2520,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     ],
     description: 'Klavyeden basılan tuşun 7-bit standart ASCII kodunu (D0-D6) ve veri hazır (ST) sinyalini üretir',
   },
-  and: {
-    type: 'and',
-    name: 'AND Kapısı (VE)',
-    category: 'gates',
-    width: 80,
-    height: 60,
-    inputs: [
-      { id: 'in0', name: 'A', type: 'input', relX: 0, relY: 20 },
-      { id: 'in1', name: 'B', type: 'input', relX: 0, relY: 40 },
-    ],
-    outputs: [{ id: 'out', name: 'Y', type: 'output', relX: 80, relY: 30 }],
-    description: 'Her iki giriş 1 olduğunda çıkışı 1 verir (A · B)',
-  },
-  or: {
-    type: 'or',
-    name: 'OR Kapısı (VEYA)',
-    category: 'gates',
-    width: 80,
-    height: 60,
-    inputs: [
-      { id: 'in0', name: 'A', type: 'input', relX: 0, relY: 20 },
-      { id: 'in1', name: 'B', type: 'input', relX: 0, relY: 40 },
-    ],
-    outputs: [{ id: 'out', name: 'Y', type: 'output', relX: 80, relY: 30 }],
-    description: 'En az bir giriş 1 olduğunda çıkışı 1 verir (A + B)',
-  },
-  nand: {
-    type: 'nand',
-    name: 'NAND Kapısı (VE DEĞİL)',
-    category: 'gates',
-    width: 80,
-    height: 60,
-    inputs: [
-      { id: 'in0', name: 'A', type: 'input', relX: 0, relY: 20 },
-      { id: 'in1', name: 'B', type: 'input', relX: 0, relY: 40 },
-    ],
-    outputs: [{ id: 'out', name: 'Y', type: 'output', relX: 80, relY: 30 }],
-    description: "AND kapısının değili: (A · B)'",
-  },
-  nor: {
-    type: 'nor',
-    name: 'NOR Kapısı (VEYA DEĞİL)',
-    category: 'gates',
-    width: 80,
-    height: 60,
-    inputs: [
-      { id: 'in0', name: 'A', type: 'input', relX: 0, relY: 20 },
-      { id: 'in1', name: 'B', type: 'input', relX: 0, relY: 40 },
-    ],
-    outputs: [{ id: 'out', name: 'Y', type: 'output', relX: 80, relY: 30 }],
-    description: "OR kapısının değili: (A + B)'",
-  },
-  xor: {
-    type: 'xor',
-    name: 'XOR Kapısı (Özel VEYA)',
-    category: 'gates',
-    width: 80,
-    height: 60,
-    inputs: [
-      { id: 'in0', name: 'A', type: 'input', relX: 0, relY: 20 },
-      { id: 'in1', name: 'B', type: 'input', relX: 0, relY: 40 },
-    ],
-    outputs: [{ id: 'out', name: 'Y', type: 'output', relX: 80, relY: 30 }],
-    description: 'Girişler birbirinden farklı olduğunda 1 verir (A ⊕ B)',
-  },
-  xnor: {
-    type: 'xnor',
-    name: 'XNOR Kapısı (Özel VEYA DEĞİL)',
-    category: 'gates',
-    width: 80,
-    height: 60,
-    inputs: [
-      { id: 'in0', name: 'A', type: 'input', relX: 0, relY: 20 },
-      { id: 'in1', name: 'B', type: 'input', relX: 0, relY: 40 },
-    ],
-    outputs: [{ id: 'out', name: 'Y', type: 'output', relX: 80, relY: 30 }],
-    description: 'Girişler birbirine eşit olduğunda 1 verir (Eşitlik kapısı)',
-  },
-  oddParity: {
-    type: 'oddParity',
-    name: 'Tek Eşlik Kapısı (Odd Parity)',
-    category: 'gates',
-    width: 80,
-    height: 60,
-    inputs: [
-      { id: 'in0', name: 'A', type: 'input', relX: 0, relY: 20 },
-      { id: 'in1', name: 'B', type: 'input', relX: 0, relY: 40 },
-    ],
-    outputs: [{ id: 'out', name: 'Y', type: 'output', relX: 80, relY: 30 }],
-    description: '1 olan girişlerin sayısı tek olduğunda 1 verir',
-  },
-  evenParity: {
-    type: 'evenParity',
-    name: 'Çift Eşlik Kapısı (Even Parity)',
-    category: 'gates',
-    width: 80,
-    height: 60,
-    inputs: [
-      { id: 'in0', name: 'A', type: 'input', relX: 0, relY: 20 },
-      { id: 'in1', name: 'B', type: 'input', relX: 0, relY: 40 },
-    ],
-    outputs: [{ id: 'out', name: 'Y', type: 'output', relX: 80, relY: 30 }],
-    description: '1 olan girişlerin sayısı çift olduğunda 1 verir',
-  },
   // Logisim-evolution PLA: a 50 x 50 body whose ports sit 50 apart on its middle line. The part's box is 60 x 60
   // (the body 5 below its top, 10 short of its right side), so the ports stay on the grid whatever the facing
   pla: {
@@ -2996,7 +2892,7 @@ export function createComponentInstance(
     type: 'output',
     // Q' starts at 1 like the flip-flop state (q = 0, qBar = 1); a 0 there rose to 1 on the first step and
     // clocked whatever it drives
-    value: POWER_UP_X_TYPES.has(type) ? 'X' : pin.id === 'outQBar' || pin.id === 'qn' ? 1 : 0,
+    value: pin.id === 'outQBar' || pin.id === 'qn' ? 1 : 0,
     ...(pin.width && pin.width > 1 ? { width: pin.width } : {}),
     x: x + pin.relX,
     y: y + pin.relY,
@@ -3049,9 +2945,6 @@ export function createComponentInstance(
   return createPart(inst);
 }
 
-// Logic gates whose inputs Logisim can negate one by one (AbstractGate), and that ignore open inputs
-export const MULTI_INPUT_GATE_TYPES: ComponentType[] = ['and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity'];
-
 // Parts whose single pin can be wider than 1 bit (Logisim Pin); the pin's width is the part's width. Registry parts
 // say so themselves (PartDefinition.widePin: switch, constant, do-not-connect mark)
 const BUILT_IN_WIDE_PINS: Partial<Record<ComponentType, WidePinSide>> = { led: 'input' };
@@ -3075,7 +2968,6 @@ export function getComponentSize(comp: CircuitComponentInstance): { width: numbe
   if (part) return partSize(part, comp);
   const meta = COMPONENT_CATALOG[comp.type];
   const w = getBitWidth(comp);
-  if (MULTI_INPUT_GATE_TYPES.includes(comp.type)) return { width: meta.width, height: multiInputGateHeight(comp.inputs.length) };
   if (PLEXER_TYPES.has(comp.type)) {
     const l = plexerLayout(comp);
     return { width: l.width, height: l.height };
@@ -4867,24 +4759,6 @@ export function segmentsLit(comp: CircuitComponentInstance): boolean[] {
   });
 }
 
-export function getMultiInputGatePinRelY(count: number, idx: number, height: number): number {
-  if (count === 2) return idx === 0 ? 20 : 40;
-  if (count === 3) return idx === 0 ? 10 : idx === 1 ? 30 : 50;
-  if (count === 4) return idx === 0 ? 10 : idx === 1 ? 20 : idx === 2 ? 40 : 50;
-  if (count === 5) return (idx + 1) * 10;
-  // More than 5 inputs: 10px apart around the output like Logisim (an even count skips the middle point)
-  const mid = multiInputGateHeight(count) / 2;
-  void height;
-  if (count % 2 === 1) return mid + 10 * (idx - (count - 1) / 2);
-  return mid + 10 * (idx - count / 2) + (idx >= count / 2 ? 10 : 0);
-}
-
-/** Body height of a logic gate with `count` inputs: 60 up to 5 inputs, then 10px per input (output stays mid-height on the grid) */
-export function multiInputGateHeight(count: number): number {
-  if (count <= 5) return 60;
-  return (count % 2 === 1 ? count + 1 : count + 2) * 10;
-}
-
 /**
  * The drawn appearance of a subcircuit instance (classic / evolution / logisim_evolution / custom), or null for
  * our chip look (also when its definition is not known)
@@ -4956,16 +4830,18 @@ export function updatePinPositions(comp: CircuitComponentInstance): CircuitCompo
   };
 
   // Parts of the component registry whose pins depend on their attributes place them themselves
-  const partPins = getPart(comp.type)?.pinPoints?.(comp);
-  if (partPins) {
-    const place = (pin: CircuitPin, at: { x: number; y: number } | undefined) => {
+  const part = getPart(comp.type);
+  const partPins = part?.pinPoints?.(comp);
+  if (part && partPins) {
+    // canonicalPinIds: pin ids follow the part's id (`<id>_<default pin id>`, `<id>_in<i>` past the defaults)
+    const place = (pin: CircuitPin, at: { x: number; y: number } | undefined, key: string) => {
       const p = rotatePoint(at?.x ?? 0, at?.y ?? 0);
-      return { ...pin, x: comp.x + p.x, y: comp.y + p.y };
+      return { ...pin, ...(part.canonicalPinIds ? { id: `${comp.id}_${key}` } : {}), x: comp.x + p.x, y: comp.y + p.y };
     };
     return {
       ...comp,
-      inputs: comp.inputs.map((pin, i) => place(pin, partPins.inputs[i])),
-      outputs: comp.outputs.map((pin, i) => place(pin, partPins.outputs[i])),
+      inputs: comp.inputs.map((pin, i) => place(pin, partPins.inputs[i], part.inputs[i]?.id || `in${i}`)),
+      outputs: comp.outputs.map((pin, i) => place(pin, partPins.outputs[i], part.outputs[i]?.id || (i === 0 ? 'out' : `out${i}`))),
     };
   }
 
@@ -5061,37 +4937,22 @@ export function updatePinPositions(comp: CircuitComponentInstance): CircuitCompo
     return { ...comp, inputs: comp.inputs.map(place), outputs: comp.outputs.map(place) };
   }
 
-  const isMultiInputGate = MULTI_INPUT_GATE_TYPES.includes(comp.type);
-
   const newInputs = comp.inputs.map((pin, idx) => {
-    let relX = 0;
-    let relY = 0;
-    let pinSuffix = `in${idx}`;
-    if (isMultiInputGate) {
-      relX = 0;
-      relY = getMultiInputGatePinRelY(comp.inputs.length, idx, size.height);
-      pinSuffix = meta.inputs[idx]?.id || `in${idx}`;
-    } else {
-      const pinDef = meta.inputs[idx] || { relX: 0, relY: 0, id: `in${idx}` };
-      relX = sizedPin?.relX ?? pinDef.relX;
-      relY = sizedPin?.relY ?? pinDef.relY;
-      pinSuffix = pinDef.id || `in${idx}`;
-    }
-    const p = rotatePoint(relX, relY);
-    const canonicalId = `${comp.id}_${pinSuffix}`;
-    const pinId = isMultiInputGate ? canonicalId : (pin.id.startsWith(`${comp.id}_`) ? pin.id : canonicalId);
+    const pinDef = meta.inputs[idx] || { relX: 0, relY: 0, id: `in${idx}` };
+    const p = rotatePoint(sizedPin?.relX ?? pinDef.relX, sizedPin?.relY ?? pinDef.relY);
+    const canonicalId = `${comp.id}_${pinDef.id || `in${idx}`}`;
+    const pinId = pin.id.startsWith(`${comp.id}_`) ? pin.id : canonicalId;
     return { ...pin, id: pinId, x: comp.x + p.x, y: comp.y + p.y };
   });
 
   const newOutputs = comp.outputs.map((pin, idx) => {
     const defaultRelY = Math.round((meta.height / 2) / 10) * 10;
     const pinDef = meta.outputs[idx] || { relX: meta.width, relY: defaultRelY, id: idx === 0 ? 'out' : `out${idx}` };
-    // A tall gate keeps its output in the middle of its side
-    const rawRelY = isMultiInputGate && size.height !== meta.height ? size.height / 2 : pinDef.relY !== undefined ? pinDef.relY : defaultRelY;
+    const rawRelY = pinDef.relY !== undefined ? pinDef.relY : defaultRelY;
     const p = rotatePoint(sizedPin?.relX ?? pinDef.relX, sizedPin?.relY ?? rawRelY);
     const pinSuffix = pinDef.id || (idx === 0 ? 'out' : `out${idx}`);
     const canonicalId = `${comp.id}_${pinSuffix}`;
-    const pinId = isMultiInputGate ? canonicalId : (pin.id.startsWith(`${comp.id}_`) ? pin.id : canonicalId);
+    const pinId = pin.id.startsWith(`${comp.id}_`) ? pin.id : canonicalId;
     return { ...pin, id: pinId, x: comp.x + p.x, y: comp.y + p.y };
   });
 
@@ -5174,51 +5035,9 @@ const logisimDiff = (a: SignalValue[], b: SignalValue[], bin: SignalValue): { di
   return { diff: sum, borrow: sigNot(carry) };
 };
 
-// Gates power up unknown like in Logisim, so feedback loops such as a NAND latch only settle
-// once something drives them; combinational logic overwrites the X on the first step
-// Parts with Logisim's "Output Value" attribute (the registry's NOT and buffer apply it with src/parts/shared/gate.ts)
-export const OUTPUT_MODE_TYPES = ['not', 'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity'];
-// 0/floating leaves the net on a 1, floating/1 on a 0; x and E pass unchanged (Logisim pullOutput)
-const gateOutput = (comp: CircuitComponentInstance, v: SignalValue): SignalValue =>
-  (comp.state.outputMode === '0Z' && v === 1) || (comp.state.outputMode === 'Z1' && v === 0) ? 'Z' : v;
-
-const POWER_UP_X_TYPES = new Set<string>(['and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity']);
-
-
-// Gate outputs Logisim computes bit by bit with the 1-bit rules (Value.and/or/xor/not on each bit)
-const logicGateBits = (comp: CircuitComponentInstance, connected: CircuitPin[], w: number): SignalValue[] => {
-  // No connected input: Logisim gives an error value of the gate's width
-  if (connected.length === 0) return new Array<SignalValue>(w).fill('E');
-  const negated = comp.state.negated;
-  const ins = connected.map((p) => {
-    const bits = readBits(p, w);
-    return negated?.includes(comp.inputs.indexOf(p)) ? bits.map(sigNot) : bits;
-  });
-  const t = comp.type;
-  // The parity gates are Logisim's Odd Parity / Even Parity: always the odd-parity rule, whatever the input count
-  const invert = t === 'nand' || t === 'nor' || t === 'xnor' || t === 'evenParity';
-  const one = (t === 'xor' || t === 'xnor') && comp.state.xorMode === 'one';
-  const out: SignalValue[] = [];
-  for (let b = 0; b < w; b++) {
-    const col = ins.map((bits) => bits[b]);
-    let v: SignalValue;
-    if (t === 'and' || t === 'nand') v = col.reduce((acc, x) => sigAnd(acc, x));
-    else if (t === 'or' || t === 'nor') v = col.reduce((acc, x) => sigOr(acc, x));
-    else if (one) {
-      // Exactly one 1 (GateFunctions.computeExactlyOne): any undefined bit makes it E
-      v = col.every(isLevel) ? (col.filter((x) => x === 1).length === 1 ? 1 : 0) : 'E';
-    } else {
-      // Odd parity; a single input passes as it is (x stays x) like Logisim's computeOddParity
-      v = col.reduce((acc, x) => sigXor(acc, x));
-    }
-    out.push(gateOutput(comp, invert ? sigNot(v) : v));
-  }
-  return out;
-};
-
 // ---- Gate width (Logisim 'Data Bits' of the gates library) -----------------------------------------------
-// (also the registry's NOT, buffer, transistor, transmission gate, controlled buffer and inverter:
-// src/parts/shared/singleGate.tsx, src/parts/shared/transistor.ts, src/parts/shared/controlledBuffer.ts)
+// (the registry's logic gates, transistor, transmission gate, controlled buffer and inverter: src/parts/shared/
+// singleGate.tsx, multiGate.tsx, transistor.ts, controlledBuffer.ts)
 const TRANSISTOR_TYPES = new Set<string>(['transistor', 'transmissionGate']);
 export const GATE_WIDTH_TYPES: ComponentType[] = ['not', 'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity', 'triState', 'controlledInverter', 'transistor', 'transmissionGate'];
 // Controlled buffer / inverter, transistor, transmission gate: the data pin and the output take the width, the
@@ -5647,8 +5466,6 @@ export function simulateCircuitStep(
         hasChanged = true;
       }
     };
-    // In Logisim, multi-input logic gates ignore unconnected (floating) input pins
-    const connectedInputs = comp.inputs.filter((p) => isPinConnected(p.id));
 
     const ttlChip = ttlChipOf(comp.type);
     if (ttlChip) {
@@ -5883,16 +5700,6 @@ export function simulateCircuitStep(
       }
       case 'bcdToSevenSegment':
         bcdSegmentValues(readBits(comp.inputs[0], 4)).forEach((v, i) => setOut(i, v));
-        break;
-      case 'and':
-      case 'or':
-      case 'nand':
-      case 'nor':
-      case 'xor':
-      case 'xnor':
-      case 'oddParity':
-      case 'evenParity':
-        setBitsOut(0, logicGateBits(comp, connectedInputs, getGateWidth(comp)));
         break;
       case 'evoBuzzer': {
         // Logisim-evolution Buzzer.propagate: plays while enable is 1. A fully known frequency is taken in Hz (tenths
@@ -7306,9 +7113,6 @@ const RAW_CIRCUIT_PRESETS: CircuitPreset[] = [
 
 export const CIRCUIT_PRESETS: CircuitPreset[] = RAW_CIRCUIT_PRESETS.map((preset) => ({
   ...preset,
-  components: preset.components.map((c) =>
-    POWER_UP_X_TYPES.has(c.type) ? { ...c, outputs: c.outputs.map((p) => ({ ...p, value: 'X' as SignalValue })) } : c
-  ),
   wires: repairWires(preset.wires, preset.components),
 }));
 
@@ -7426,8 +7230,6 @@ const OPAQUE_EXPR = '\u0000';
 // A gate none of whose inputs has a driver has no formula at all (Logisim's ExpressionComputer leaves
 // its output out); a gate reading it skips that input like an open one
 const NO_EXPR = '\u0001';
-// Gates that ignore inputs without a driver, like Logisim's analyzer
-const SKIP_OPEN_INPUT_GATES = new Set(['and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity']);
 const isWidePin = (p: CircuitPin | undefined) => (p?.width ?? 1) > 1;
 // Parts whose bits are only meaningful as a bus: their outputs are not single-bit formulas
 // (nor has a PLA or a PLA ROM: Logisim's analyzer cannot read their matrices)
@@ -7546,12 +7348,10 @@ function booleanExprOf(
     return e !== null && negated.includes(i) ? (/^[A-Za-z0-9_]+$/.test(e) ? `${e}'` : `(${e})'`) : e;
   });
   let inputExprs: string[];
-  if (SKIP_OPEN_INPUT_GATES.has(comp.type) || own?.openInputs === 'skip') {
+  if (own?.openInputs === 'skip') {
     // Like the simulator (and Logisim), a gate leaves inputs without a driver out
     inputExprs = traced.filter((e): e is string => e !== null);
     if (inputExprs.length === 0) return NO_EXPR;
-    // "Exactly one 1" over three or more inputs is no XOR chain (Logisim's analyzer refuses it too)
-    if ((comp.type === 'xor' || comp.type === 'xnor') && comp.state.xorMode === 'one' && inputExprs.length > 2) return OPAQUE_EXPR;
   } else if (own?.openInputs === 'single' && traced[0] === null) {
     return NO_EXPR;
   } else {
@@ -7563,28 +7363,6 @@ function booleanExprOf(
 
   let result: string;
   switch (comp.type) {
-    case 'and':
-      if (inputExprs.length === 0) result = '0';
-      else if (inputExprs.length === 1) result = inputExprs[0];
-      else result = inputExprs.map((e) => (e.includes('+') || e.includes('⊕') ? `(${e})` : e)).join(' · ');
-      break;
-    case 'or':
-      result = inputExprs.join(' + ');
-      break;
-    case 'nand':
-      result = `(${inputExprs.map((e) => (e.includes('+') || e.includes('⊕') ? `(${e})` : e)).join(' · ')})'`;
-      break;
-    case 'nor':
-      result = `(${inputExprs.join(' + ')})'`;
-      break;
-    case 'xor':
-    case 'oddParity':
-      result = inputExprs.map((e) => (e.includes('+') ? `(${e})` : e)).join(' ⊕ ');
-      break;
-    case 'xnor':
-    case 'evenParity':
-      result = `(${inputExprs.map((e) => (e.includes('+') ? `(${e})` : e)).join(' ⊕ ')})'`;
-      break;
     case 'halfAdder':
       result = pinIndex === 1 ? `(${inputExprs[0]} · ${inputExprs[1]})` : `(${inputExprs[0]} ⊕ ${inputExprs[1]})`;
       break;

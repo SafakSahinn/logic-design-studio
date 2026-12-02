@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "XNOR Kapısı (Özel VEYA DEĞİL)",
+    "toolbox": "XNOR",
+    "badge": "Özel VEYA DEĞİL",
+    "description": "Girişler birbirine eşit olduğunda 1 verir (Eşitlik kapısı)"
+  }
+}

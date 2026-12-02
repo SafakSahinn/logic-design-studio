@@ -136,7 +136,6 @@ const TTL_TRANSISTORS: Record<TtlChipId, number> = {
 const INPUT_TYPES = ['dipSwitch', 'asciiKeyboard', 'joystick', 'matrixKeypad', 'portIo', 'realTimeClock', 'keyboard', 'telnet'];
 // Displays carry no logic (no transistors counted; the terminal and the RGB Video are the outside world's in the HDL)
 const OUTPUT_TYPES = ['led', 'sevenSegment', 'hexDigit', 'buzzer', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'twoPinLed', 'evoBuzzer', 'tty', 'rgbVideo'];
-const GATE_TYPES = ['and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity'];
 // State-holding parts: timing paths start at their outputs and end at their inputs
 const SEQUENTIAL_TYPES: string[] = [
   'srLatch',
@@ -180,14 +179,6 @@ export interface CircuitAnalysisReport {
 }
 
 const CMOS_TRANSISTOR_TABLE: Record<string, number> = {
-  nand: 4,
-  nor: 4,
-  and: 6,
-  or: 6,
-  xor: 8,
-  xnor: 8,
-  oddParity: 8,
-  evenParity: 8,
   halfAdder: 12,
   fullAdder: 28,
   halfSubtractor: 14,
@@ -305,21 +296,9 @@ function plexerGroupDetail(c: CircuitComponentInstance): string {
   return c.type === 'multiplexer' || c.type === 'demultiplexer' ? `${select} seçme, ${width} bit` : `${select} seçme`;
 }
 
-// Transistor count of one part: n-input gates scale with n, custom ICs count their contents
+// Transistor count of one part: custom ICs count their contents
 function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Set<string> = new Set()): number {
-  const n = Math.max(1, c.inputs.length);
   switch (c.type) {
-    case 'nand':
-    case 'nor':
-      return 2 * n; // n series + n parallel transistors
-    case 'and':
-    case 'or':
-      return 2 * n + 2; // NAND/NOR + inverter
-    case 'xor':
-    case 'xnor':
-    case 'oddParity':
-    case 'evenParity':
-      return 8 * Math.max(1, n - 1); // chain of 2-input stages (a parity gate is an XOR / XNOR chain)
     case 'multiplexer':
     case 'demultiplexer':
     case 'decoder':
@@ -537,8 +516,6 @@ export function analyzeCircuit(
       inputCount++;
     } else if (OUTPUT_TYPES.includes(c.type)) {
       outputCount++;
-    } else if (GATE_TYPES.includes(c.type)) {
-      gateCount++;
     } else if (SEQUENTIAL_TYPES.includes(c.type)) {
       sequentialCount++;
     } else {
@@ -566,9 +543,7 @@ export function analyzeCircuit(
     const name =
       c.type === 'subcircuit'
         ? `IC: ${c.state.subcircuitName || c.label || 'Alt devre'}`
-        : GATE_TYPES.includes(c.type)
-          ? `${c.type.toUpperCase()} (${c.inputs.length} giriş)`
-          : ARITH_TYPES.has(c.type)
+        : ARITH_TYPES.has(c.type)
             ? `${c.type.toUpperCase()} (${arithGroupDetail(c)})`
             : PLEXER_TYPES.has(c.type)
               ? `${c.type.toUpperCase()} (${plexerGroupDetail(c)})`

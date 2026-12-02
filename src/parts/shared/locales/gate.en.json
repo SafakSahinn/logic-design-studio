@@ -1,0 +1,46 @@
+{
+  "attributes": {
+    "inputs": {
+      "label": "Number of inputs",
+      "title": "How many inputs the gate has; wired inputs spread over the new pins"
+    },
+    "negated": {
+      "label": "Negate inputs",
+      "title": "The chosen inputs are inverted before they enter the gate (a bubble on the input)",
+      "option": "Negate input {{n}}"
+    },
+    "xorMode": {
+      "label": "Multiple inputs",
+      "title": "When the output is 1 with more than two inputs (with two inputs both rules agree)",
+      "options": {
+        "odd": "Odd number of 1s",
+        "oddTitle": "Parity: 1 when an odd number of inputs is 1",
+        "one": "Exactly one 1",
+        "oneTitle": "1 only when exactly one input is 1 (the usual default)"
+      }
+    },
+    "outputMode": {
+      "label": "Output value",
+      "options": {
+        "01": "Normal output (drives 0 and 1)",
+        "0Z": "Open collector: drives 0, leaves the net floating instead of 1",
+        "Z1": "Open emitter: drives 1, leaves the net floating instead of 0"
+      }
+    }
+  },
+  "chrono": {
+    "gate": "GATE"
+  },
+  "hdl": {
+    "noInputs": "no input is connected: the output is E in the simulator, 0 here"
+  },
+  "analysis": {
+    "group": "{{type}} ({{n}} inputs)"
+  },
+  "draw": {
+    "negated": "Input {{name}} is negated",
+    "odd": "1 when an odd number of inputs is 1",
+    "even": "1 when an even number of inputs is 1",
+    "exactlyOne": "Multiple inputs: exactly one 1"
+  }
+}

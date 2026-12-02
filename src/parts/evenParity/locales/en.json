@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Even Parity Gate",
+    "toolbox": "Even Parity",
+    "badge": "2k",
+    "description": "Gives 1 when an even number of inputs is 1"
+  }
+}

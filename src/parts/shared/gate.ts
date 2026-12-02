@@ -1,10 +1,32 @@
-// What the logic gates of the registry share (Aşama 7e-5b: NOT and buffer; the multi-input gates follow in 7e-5c and
-// still use the engine's copy of these rules until then). A gate's data pins and its output take the gate width (the
-// engine's GATE_WIDTH_TYPES / setGateWidth); its "Output Value" attribute (state.outputMode, the engine's
-// OUTPUT_MODE_TYPES row) makes it open collector (0Z: a 1 floats) or open emitter (Z1: a 0 floats).
+// What the logic gates of the registry share (Aşama 7e-5b: NOT and buffer; 7e-5c: the multi-input gates). A gate's
+// data pins and its output take the gate width (the engine's GATE_WIDTH_TYPES / setGateWidth, shared with the
+// controlled buffers and the transistors); its "Output Value" attribute (state.outputMode, outputModeRow) makes it
+// open collector (0Z: a 1 floats) or open emitter (Z1: a 0 floats). The gates' common texts (rows, chronogram, HDL
+// note, report, drawing) live in ./locales/gate.*.json and are merged into each gate's namespace.
+import i18n, { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
-import type { HdlContext } from '../registry';
+import type { PartId } from '../ids';
+import { partNamespace, type HdlContext, type PartAttribute } from '../registry';
+import en from './locales/gate.en.json';
+import tr from './locales/gate.tr.json';
+
+/** Registers a gate's texts: its own (meta) on top of the texts all gates share */
+export function registerGateTexts(id: PartId, own: { en: Record<string, unknown>; tr: Record<string, unknown> }): void {
+  registerNamespace(partNamespace(id), { en: { ...en, ...own.en }, tr: { ...tr, ...own.tr } });
+}
+
+/** A gate's text in the UI language (shared keys such as "chrono.gate" included) */
+export const gateText = (id: PartId, key: string, params: Record<string, unknown> = {}): string => i18n.t(`${partNamespace(id)}:${key}`, params);
+
+/** The "Output Value" row (Logisim's out attribute): normal, open collector, open emitter */
+export const outputModeRow: PartAttribute = {
+  key: 'outputMode',
+  kind: 'buttons',
+  options: (['01', '0Z', 'Z1'] as const).map((v) => ({ value: v, label: v === '01' ? '0/1' : v === '0Z' ? '0/Z' : 'Z/1', titleKey: `attributes.outputMode.options.${v}` })),
+  get: (c) => c.state.outputMode ?? '01',
+  set: (c, v) => ((c.state.outputMode ?? '01') === v ? null : { comp: { ...c, state: { ...c.state, outputMode: v as '01' | '0Z' | 'Z1' } }, stateOnly: true }),
+};
 
 /** Bits of the gate's data pins and output */
 export const gateWidth = (comp: CircuitComponentInstance): number => comp.outputs[0]?.width ?? 1;

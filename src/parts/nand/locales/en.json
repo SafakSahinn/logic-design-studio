@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "NAND Gate",
+    "toolbox": "NAND",
+    "badge": "NOT AND",
+    "description": "The inverse of the AND gate: (A · B)'"
+  }
+}

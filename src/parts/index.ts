@@ -42,6 +42,14 @@ import './triState';
 import './controlledInverter';
 import './not';
 import './buffer';
+import './and';
+import './or';
+import './nand';
+import './nor';
+import './xor';
+import './xnor';
+import './oddParity';
+import './evenParity';
 
 export {
   allParts,

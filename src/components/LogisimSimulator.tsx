@@ -46,14 +46,10 @@ import {
   applyTruthTableInputs,
   generateBooleanExpressions,
   synthesizeCircuitFromBooleanExpression,
-  getMultiInputGatePinRelY,
-  multiInputGateHeight,
-  getGateWidth,
   getInputSignalNames,
   isInputVariable,
   minimizeBooleanExpression,
   truthTableColumnTerms,
-  OUTPUT_MODE_TYPES,
   getBitWidth,
   getPlexerConfig,
   arithLayout,
@@ -408,14 +404,6 @@ const compactNameOf = (type: string): { label: string; badge?: string } | undefi
 const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }> = {
   // TTL chips (Aşama 4): "7400 NAND x4" style label, chip number as badge
   ...Object.fromEntries(Object.values(TTL_CHIPS).map((c) => [`ttl${c.id}`, { label: c.title, badge: c.id }])),
-  and: { label: 'AND', badge: 'VE' },
-  or: { label: 'OR', badge: 'VEYA' },
-  nand: { label: 'NAND', badge: 'VE DEĞİL' },
-  nor: { label: 'NOR', badge: 'VEYA DEĞİL' },
-  xor: { label: 'XOR', badge: 'Özel VEYA' },
-  xnor: { label: 'XNOR', badge: 'Özel VEYA DEĞİL' },
-  oddParity: { label: 'Tek Eşlik', badge: 'Odd Parity' },
-  evenParity: { label: 'Çift Eşlik', badge: 'Even Parity' },
   pla: { label: 'PLA', badge: 'Program' },
   plaRom: { label: 'PLA ROM', badge: 'VE / VEYA' },
   twoPinLed: { label: 'İki Uçlu LED', badge: 'Anot / Katot' },
@@ -4111,8 +4099,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           width: w,
           value: bits.length > 1 ? bits : bits[0] ?? 'Z',
         });
-      } else if (['and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity'].includes(c.type)) {
-        rows.push({ key: c.id, name: `${name} (KAPI)`, kind: 'gate', width: 1, value: c.outputs[0]?.value ?? 0 });
       } else if (IO5C_WAVE_PINS[c.type]) {
         // Keyboard / TTY / Telnet / RGB Video: one row per data or strobe pin, the wide data lines as bus rows
         // (Telnet OUT is 8 x while RD is not 1: shown as the x box, not as 0)
@@ -4758,90 +4744,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             </g>
             <circle cx={20} cy={20} r={5} fill="#000000" />
             <circle cx={20} cy={20} r={20} fill="none" stroke={line} strokeWidth={2} />
-          </g>
-        );
-      }
-
-      case 'and':
-      case 'or':
-      case 'nand':
-      case 'nor':
-      case 'xor':
-      case 'xnor':
-      case 'oddParity':
-      case 'evenParity': {
-        // One drawing for every logic gate: the body grows with the input count (more than 5 inputs),
-        // a wide gate has thick leads and a negated input a bubble where its lead meets the body
-        const t = comp.type;
-        const H = multiInputGateHeight(comp.inputs.length);
-        const top = 10;
-        const bot = H - 10;
-        const mid = H / 2;
-        const isOrShape = t === 'or' || t === 'nor';
-        const isXorShape = t === 'xor' || t === 'xnor';
-        const bubbleOut = t === 'nand' || t === 'nor' || t === 'xnor';
-        // The parity gates are a plain box with Logisim's label: 2k+1 (odd count of 1s) or 2k (even), no bubble
-        const isParity = t === 'oddParity' || t === 'evenParity';
-        // Where an input lead meets the back of the body: the OR/XOR back is a quadratic curve
-        // (x = start + 2·bulge·t(1-t) over t = 0..1 from top to bottom), the AND back is straight
-        const leadEndAt = (y: number) => {
-          const u = Math.min(1, Math.max(0, (y - top) / (bot - top)));
-          return isXorShape ? 6 + 28 * u * (1 - u) : isOrShape ? 12 + 24 * u * (1 - u) : 12;
-        };
-        const leadW = getGateWidth(comp) > 1 ? 4.5 : 2;
-        const negated = comp.state.negated ?? [];
-        const bodyEnd = isXorShape ? 72 : isOrShape ? 68 : 65;
-        const bubbleCx = t === 'nand' ? 70 : t === 'nor' ? 73 : 75;
-        const bubbleR = t === 'xnor' ? 4.5 : 5;
-        const body = isXorShape
-          ? `M 14,${top} Q 28,${mid} 14,${bot} Q 50,${bot} 72,${mid} Q 50,${top} 14,${top} Z`
-          : isOrShape
-            ? `M 12,${top} Q 24,${mid} 12,${bot} Q 48,${bot} 68,${mid} Q 48,${top} 12,${top} Z`
-            : isParity
-              ? `M 12,${top} L 65,${top} L 65,${bot} L 12,${bot} Z`
-              : `M 12,${top} L 45,${top} A 20,${(bot - top) / 2} 0 0,1 45,${bot} L 12,${bot} Z`;
-        const name = t === 'oddParity' ? '2k+1' : t === 'evenParity' ? '2k' : t.toUpperCase();
-        return (
-          <g filter="url(#gateShadow)">
-            {comp.inputs.map((pin, idx) => {
-              const relY = getMultiInputGatePinRelY(comp.inputs.length, idx, H);
-              return <line key={pin.id} x1={0} y1={relY} x2={leadEndAt(relY) + 1} y2={relY} stroke="#64748b" strokeWidth={leadW} />;
-            })}
-            {isXorShape && <path d={`M 6,${top} Q 20,${mid} 6,${bot}`} fill="none" stroke={strokeColor} strokeWidth={strokeWidth} />}
-            <path d={body} fill={fillColor} stroke={strokeColor} strokeWidth={strokeWidth} />
-            {comp.inputs.map((pin, idx) =>
-              negated.includes(idx) ? (
-                <circle
-                  key={`neg_${pin.id}`}
-                  cx={leadEndAt(getMultiInputGatePinRelY(comp.inputs.length, idx, H)) + (isXorShape ? 4 : -3.5)}
-                  cy={getMultiInputGatePinRelY(comp.inputs.length, idx, H)}
-                  r={3.5}
-                  fill="#ffffff"
-                  stroke={strokeColor}
-                  strokeWidth={1.4}
-                >
-                  <title>{`${pin.name} girişi evrilir`}</title>
-                </circle>
-              ) : null
-            )}
-            {bubbleOut && <circle cx={bubbleCx} cy={mid} r={bubbleR} fill="#ffffff" stroke={strokeColor} strokeWidth={strokeWidth} />}
-            <line x1={bubbleOut ? bubbleCx + bubbleR : bodyEnd} y1={mid} x2={80} y2={mid} stroke="#64748b" strokeWidth={leadW} />
-            <text
-              x={isXorShape ? 38 : isOrShape ? 36 : isParity ? 38.5 : 35}
-              y={mid + 4}
-              textAnchor="middle"
-              className={`${name.length > 3 ? (name.length > 4 ? 'text-[10px]' : 'text-[11px]') : 'text-xs'} font-bold fill-slate-800 select-none`}
-            >
-              {name}
-              {comp.inputs.length > 2 && !isParity ? ` (${comp.inputs.length})` : ''}
-              {isParity && <title>{t === 'oddParity' ? '1 olan giriş sayısı tekse 1' : '1 olan giriş sayısı çiftse 1'}</title>}
-            </text>
-            {isXorShape && comp.state.xorMode === 'one' && (
-              <text x={38} y={mid + 14} textAnchor="middle" className="text-[8px] font-mono font-bold fill-slate-600 select-none">
-                =1
-                <title>Çok girişli: tam bir tane 1</title>
-              </text>
-            )}
           </g>
         );
       }
@@ -10374,17 +10276,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   {/* Component Shape Body with Rotation */}
                   <g transform={comp.rotation ? `rotate(${comp.rotation}, ${compW / 2}, ${compH / 2})` : undefined}>
                     {renderGateBody(comp)}
-                    {/* Open collector / emitter output (Logisim draws no mark; shown here so the mode is not hidden) */}
-                    {OUTPUT_MODE_TYPES.includes(comp.type) && comp.state.outputMode && comp.state.outputMode !== '01' && (
-                      <text
-                        x={compW - 2}
-                        y={compH / 2 - 7}
-                        textAnchor="end"
-                        className="text-[8px] font-mono font-black fill-amber-600 select-none pointer-events-none"
-                      >
-                        {comp.state.outputMode === '0Z' ? '0/Z' : 'Z/1'}
-                      </text>
-                    )}
                   </g>
 
                   {/* Component Label Text with Alignment (Top, Bottom, Center, Hidden) */}

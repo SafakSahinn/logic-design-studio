@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "XOR Gate",
+    "toolbox": "XOR",
+    "badge": "Exclusive OR",
+    "description": "Gives 1 when the inputs differ (A ⊕ B)"
+  }
+}

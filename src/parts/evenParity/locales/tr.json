@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Çift Eşlik Kapısı (Even Parity)",
+    "toolbox": "Çift Eşlik",
+    "badge": "Even Parity",
+    "description": "1 olan girişlerin sayısı çift olduğunda 1 verir"
+  }
+}

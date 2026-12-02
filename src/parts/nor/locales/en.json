@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "NOR Gate",
+    "toolbox": "NOR",
+    "badge": "NOT OR",
+    "description": "The inverse of the OR gate: (A + B)'"
+  }
+}

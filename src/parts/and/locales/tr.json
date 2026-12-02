@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "AND Kapısı (VE)",
+    "toolbox": "AND",
+    "badge": "VE",
+    "description": "Her iki giriş 1 olduğunda çıkışı 1 verir (A · B)"
+  }
+}

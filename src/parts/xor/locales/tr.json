@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "XOR Kapısı (Özel VEYA)",
+    "toolbox": "XOR",
+    "badge": "Özel VEYA",
+    "description": "Girişler birbirinden farklı olduğunda 1 verir (A ⊕ B)"
+  }
+}

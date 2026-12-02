@@ -5,18 +5,15 @@ import { getLogicalConnections } from './wiringEngine';
 import {
   ALU_OP_BITS,
   ARITH_PINS,
-  GATE_WIDTH_TYPES,
   HEX_7SEG_MAP,
   BCD_7SEG_CODES,
   binToBcdAdd3Cells,
   binToBcdBits,
-  OUTPUT_MODE_TYPES,
   PLEXER_TYPES,
   bitAdderOutBits,
   bitFinderOutBits,
   getArithConfig,
   getArithMode,
-  getGateWidth,
   getPlexerConfig,
   FLIP_FLOP_TYPES,
   flipFlopDataKeys,
@@ -216,11 +213,11 @@ const ttlFloats = (c: CircuitComponentInstance) => {
   const chip = ttlChipOf(c.type);
   return !!chip && (!!chip.openCollector || !!chip.triState || !!chip.inout || c.state.ttlVccGnd === true);
 };
-// Parts that can leave their output net floating: memories, open collector / emitter gates, plexers, three-state
-// input pins, registry parts that say so (tri-state buffers, transistors)
+// Parts that can leave their output net floating: memories, plexers, three-state input pins, registry parts that say
+// so (tri-state buffers, transistors, open collector / emitter gates)
 const canFloat = (c?: CircuitComponentInstance) =>
   !!c &&
-  (c.type === 'ram' || c.type === 'rom' || c.type === 'dualRam' || (OUTPUT_MODE_TYPES.includes(c.type) && !!c.state.outputMode && c.state.outputMode !== '01') || plexerFloats(c) || ttlFloats(c) || c.type === 'portIo' || (c.type === 'matrixKeypad' && getIo5Config(c).keypadMode === 'raw') || !!getPart(c.type)?.hdlIo?.canFloat?.(c));
+  (c.type === 'ram' || c.type === 'rom' || c.type === 'dualRam' || plexerFloats(c) || ttlFloats(c) || c.type === 'portIo' || (c.type === 'matrixKeypad' && getIo5Config(c).keypadMode === 'raw') || !!getPart(c.type)?.hdlIo?.canFloat?.(c));
 // The level a registry part pulls its net to (a pull resistor), as in the simulator
 const partPull = (c: CircuitComponentInstance) => getPart(c.type)?.net?.pull?.(c) ?? undefined;
 // TTL pin with a built-in pull-up (7447 BI'/RBO')
@@ -876,25 +873,6 @@ function buildModule(
       if (pin && floating === undefined && isFloating(pin.id)) openIns.add(pin.name);
       return inputExpr(pin?.id, floating);
     };
-    // Gate output value: open collector drives only 0 (a 1 floats), open emitter only 1
-    // (VHDL tests the select as "sel = '1'", so a compound one needs its own parentheses)
-    // Gates wider than 1 bit work on vectors: the operators are bitwise in both languages
-    const gateW = GATE_WIDTH_TYPES.includes(c.type) ? getGateWidth(c) : 1;
-    const emitGate = (f: string) => {
-      if (gateW > 1 && c.state.outputMode && c.state.outputMode !== '01') {
-        // Open collector / emitter on a vector: every bit floats on its own
-        const v = asName(f, gateW, `${nm}_f`);
-        for (let b = 0; b < gateW; b++) {
-          const sel = vecIndex(v, b);
-          emit(vecIndex(out[0], b), c.state.outputMode === '0Z' ? L.mux(sel, L.hiZ, L.zero) : L.mux(sel, L.one, L.hiZ));
-        }
-        return;
-      }
-      const sel = lang === 'vhdl' ? wrap(f) : f;
-      emit(out[0], c.state.outputMode === '0Z' ? L.mux(sel, L.hiZ, L.zero) : c.state.outputMode === 'Z1' ? L.mux(sel, L.one, L.hiZ) : f);
-    };
-    // All-0 value of the gate's width
-    const zeroW = gateW > 1 ? bitLiteral(new Array<0 | 1>(gateW).fill(0)) : L.zero;
     // All bits of input pin i (multi-bit readers); open or mismatched bits are 0 and noted like inp()
     const wideBits = (i: number): Bit[] => {
       const pin = c.inputs[i];
@@ -903,45 +881,10 @@ function buildModule(
       if (r.floating || r.mismatch) openIns.add(pin.name);
       return r.bits;
     };
-    const connectedIns = c.inputs.filter((p) => isConnected(p.id) || portBound.has(p.id)).map((p) => inputExpr(p.id));
     body.push(L.comment(`${c.label || c.type} (${c.type})`));
     const noteAt = body.length;
 
     switch (c.type) {
-      case 'and':
-      case 'or':
-      case 'nand':
-      case 'nor':
-      case 'xor':
-      case 'xnor':
-      case 'oddParity':
-      case 'evenParity': {
-        // Open inputs are left out like in the simulator; a negated input is inverted first
-        const negated = c.state.negated ?? [];
-        const ins =
-          gateW > 1 || negated.length
-            ? c.inputs.flatMap((p, i) => {
-                if (!isConnected(p.id) && !portBound.has(p.id)) return [];
-                const e = gateW > 1 ? compose(wideBits(i)) : inputExpr(p.id);
-                return [negated.includes(i) ? L.not(e) : e];
-              })
-            : connectedIns;
-        if (ins.length === 0) {
-          body.push(L.comment('hiçbir girişi bağlı değil: simülatörde çıkış E, burada 0'));
-          floatingParts.push(c.label || c.type);
-          emit(out[0], zeroW);
-          break;
-        }
-        let base: string;
-        if (c.type === 'and' || c.type === 'nand') base = L.and(ins);
-        else if (c.type === 'or' || c.type === 'nor') base = L.or(ins);
-        else if ((c.type === 'xor' || c.type === 'xnor') && c.state.xorMode === 'one' && ins.length > 2) {
-          // Exactly one 1: some input is 1 while every other one is 0
-          base = L.or(ins.map((_, i) => L.and(ins.map((y, j) => (i === j ? y : L.not(y))))));
-        } else base = L.xor(ins); // odd parity: XOR / XNOR in parity mode and the Odd / Even Parity gates
-        emitGate(c.type === 'nand' || c.type === 'nor' || c.type === 'xnor' || c.type === 'evenParity' ? L.not(base) : base);
-        break;
-      }
       case 'halfAdder':
         emit(out[0], L.xor([inp(0), inp(1)]));
         emit(out[1], L.and([inp(0), inp(1)]));
@@ -2378,7 +2321,11 @@ function buildModule(
             lang,
             zero: L.zero,
             one: L.one,
-            input: (i) => ((c.inputs[i]?.width ?? 1) > 1 ? compose(wideBits(i)) : inp(i)),
+            input: (i, quiet) => {
+              const pin = c.inputs[i];
+              if ((pin?.width ?? 1) > 1) return compose(quiet ? readBits(pin!.id, pin!.width!).bits : wideBits(i));
+              return quiet ? inputExpr(pin?.id) : inp(i);
+            },
             inputBits: (i) => wideBits(i) as unknown as HdlBit[],
             bit: (e) => (e === L.one || e === L.zero ? { k: 'lit', v: e === L.one ? 1 : 0 } : { k: 'sig', e }) as unknown as HdlBit,
             concat: (bits) => compose(bits as unknown as Bit[]),
@@ -2390,6 +2337,8 @@ function buildModule(
             // (VHDL tests the select as "sel = '1'", so a compound one gets its own parentheses)
             mux: (sel, a, b) => L.mux(lang === 'vhdl' ? wrap(sel) : sel, a, b),
             and: (terms) => L.and(terms),
+            or: (terms) => L.or(terms),
+            xor: (terms) => L.xor(terms),
             not: (term) => L.not(term),
             named: (expr, width, hint) => asName(expr, width, `${nm}_${hint}`),
             index: (name, i) => vecIndex(name, i),
@@ -2424,6 +2373,9 @@ function buildModule(
             },
             warn: (text) => {
               warnings.push(`${c.label || partName(c.type as PartId)}: ${text}`);
+            },
+            floating: () => {
+              floatingParts.push(c.label || c.type);
             },
             topPort: (hint, dir, width) => {
               if (spec.subPorts) return null;

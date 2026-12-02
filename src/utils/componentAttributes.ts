@@ -3,7 +3,7 @@
  * from a part and how to give a part a new value; the attribute panel draws the rows and applies the
  * change to every selected part of the same type in one undo step.
  */
-import type { CircuitComponentInstance, CircuitPin, CircuitWire, ComponentType } from '../types/circuit';
+import type { CircuitComponentInstance, CircuitWire, ComponentType } from '../types/circuit';
 import { MAX_BIT_WIDTH } from '../types/logic';
 import {
   ARITH_TYPES,
@@ -12,8 +12,6 @@ import {
   MEM_TYPES,
   SHIFT_REGISTER_MAX_LENGTH,
   GATE_WIDTH_TYPES,
-  MULTI_INPUT_GATE_TYPES,
-  OUTPUT_MODE_TYPES,
   PLEXER_MAX_SELECT,
   configureArith,
   configureBitSelector,
@@ -194,14 +192,22 @@ function partAttrDef(id: PartId, a: PartAttribute): AttrDef {
         (typeof options === 'function' ? options(comp, ctx) : options).map((o) => ({
           value: o.value,
           label: o.labelKey ? partText(id, o.labelKey) : o.label ?? String(o.value),
-          title: o.titleKey ? partText(id, o.titleKey) : undefined,
+          title: o.titleKey ? partText(id, o.titleKey) : o.title,
           swatch: o.swatch,
         }))),
     get: (comp) => a.get(comp),
     set: a.set
       ? (comp, value, wires) => {
           const edit = a.set!(comp, value, wires);
-          return edit && !edit.stateOnly ? { ...edit, comp: updatePinPositions(edit.comp) } : edit;
+          if (!edit || edit.stateOnly) return edit;
+          let placed = updatePinPositions(edit.comp);
+          // The part moves so that keepPin stays where it was (Logisim keeps a part's location when it grows)
+          const pinOf = (c: CircuitComponentInstance) => [...c.inputs, ...c.outputs].find((p) => p.id === edit.keepPin);
+          const was = edit.keepPin ? pinOf(comp) : undefined;
+          const now = edit.keepPin ? pinOf(placed) : undefined;
+          if (was && now && (was.x !== now.x || was.y !== now.y)) placed = updatePinPositions({ ...placed, x: placed.x + was.x - now.x, y: placed.y + was.y - now.y });
+          const { keepPin: _keep, ...rest } = edit;
+          return { ...rest, comp: placed };
         }
       : undefined,
     canonicalWires: a.canonicalWires,
@@ -227,169 +233,8 @@ const withState = (comp: CircuitComponentInstance, patch: Partial<CircuitCompone
 const resized = (old: CircuitComponentInstance, next: CircuitComponentInstance): AttrEdit | null => (next === old ? null : { comp: next });
 
 // ---------------------------------------------------------------------------------------------------------
-// Gate input count. Wires keep their pins like in Logisim: wired inputs spread over the new pins (first
-// stays first, last stays last), wires of a removed pin stay as open wire ends.
-// ---------------------------------------------------------------------------------------------------------
-
-export const MIN_GATE_INPUTS = 2;
-export const MAX_GATE_INPUTS = 32;
-
-export function changeGateInputCount(
-  comp: CircuitComponentInstance,
-  canonicalWires: CircuitWire[],
-  targetCount: number
-): AttrEdit | null {
-  const currentCount = comp.inputs.length;
-  const newCount = Math.max(MIN_GATE_INPUTS, Math.min(MAX_GATE_INPUTS, targetCount));
-  if (newCount === currentCount) return null;
-  const compId = comp.id;
-
-  const oldInputs = comp.inputs;
-  const oldPinLocations = oldInputs.map((p) => snapPt10({ x: p.x, y: p.y }));
-
-  const width = getGateWidth(comp);
-  const newInputs: CircuitPin[] = Array.from({ length: newCount }).map((_, idx) => {
-    const existing = oldInputs[idx];
-    return {
-      id: compId + '_in' + idx,
-      name: String.fromCharCode(65 + idx),
-      type: 'input' as const,
-      value: existing ? existing.value : 0,
-      ...(width > 1 ? { width } : {}),
-      x: comp.x,
-      y: comp.y, // placed by updatePinPositions
-    };
-  });
-  // A negation belongs to an input slot (like Logisim's negateN): slots that are gone lose theirs
-  const negated = comp.state.negated?.filter((i) => i < newCount);
-  const state = { ...comp.state, gateInputsCount: newCount };
-  if (negated?.length) state.negated = negated;
-  else delete state.negated;
-  let updatedComp = updatePinPositions({ ...comp, inputs: newInputs, state });
-  // A taller (or shorter) body grows around the output like in Logisim: the output pin stays where it was
-  const oldOut = comp.outputs[0];
-  const newOut = updatedComp.outputs[0];
-  if (oldOut && newOut && (oldOut.x !== newOut.x || oldOut.y !== newOut.y)) {
-    updatedComp = updatePinPositions({ ...updatedComp, x: updatedComp.x + oldOut.x - newOut.x, y: updatedComp.y + oldOut.y - newOut.y });
-  }
-
-  // Which old input pins have wires on them
-  const attachedOld = new Set<number>();
-  for (const w of canonicalWires) {
-    if (w.endPoint) {
-      const ep = snapPt10(w.endPoint);
-      for (let i = 0; i < currentCount; i++) {
-        const loc = oldPinLocations[i];
-        if (
-          (w.toCompId === compId && w.toPinId === oldInputs[i].id) ||
-          ((!w.toCompId || w.toCompId === compId) && ep.x === loc.x && ep.y === loc.y)
-        ) {
-          attachedOld.add(i);
-          break;
-        }
-      }
-    }
-    if (w.startPoint) {
-      const sp = snapPt10(w.startPoint);
-      for (let i = 0; i < currentCount; i++) {
-        const loc = oldPinLocations[i];
-        if (
-          (w.fromCompId === compId && w.fromPinId === oldInputs[i].id) ||
-          ((!w.fromCompId || w.fromCompId === compId) && sp.x === loc.x && sp.y === loc.y)
-        ) {
-          attachedOld.add(i);
-          break;
-        }
-      }
-    }
-  }
-  const connectedOldIndices = Array.from(attachedOld).sort((a, b) => a - b);
-  const K = connectedOldIndices.length;
-
-  // Collision-free mapping from old pin index to new pin
-  const targetMap = new Map<number, CircuitPin>();
-  const claimed = new Set<number>();
-  if (K === 1) {
-    const oldIdx = connectedOldIndices[0];
-    let newIdx = 0;
-    if (oldIdx === currentCount - 1 && newCount > 1) newIdx = newCount - 1;
-    else if (oldIdx > 0 && oldIdx < currentCount - 1) newIdx = Math.round((oldIdx / (currentCount - 1)) * (newCount - 1));
-    targetMap.set(oldIdx, updatedComp.inputs[newIdx]);
-    claimed.add(newIdx);
-  } else if (K === 2 && newCount >= 2) {
-    targetMap.set(connectedOldIndices[0], updatedComp.inputs[0]);
-    targetMap.set(connectedOldIndices[1], updatedComp.inputs[newCount - 1]);
-    claimed.add(0);
-    claimed.add(newCount - 1);
-  } else if (K <= newCount) {
-    connectedOldIndices.forEach((oldIdx, i) => {
-      let newIdx: number;
-      if (i === 0) newIdx = 0;
-      else if (i === K - 1) newIdx = newCount - 1;
-      else newIdx = Math.round((i / (K - 1)) * (newCount - 1));
-      while (claimed.has(newIdx) && newIdx < newCount - 1) newIdx++;
-      while (claimed.has(newIdx) && newIdx > 0) newIdx--;
-      targetMap.set(oldIdx, updatedComp.inputs[newIdx]);
-      claimed.add(newIdx);
-    });
-  } else {
-    // More wired pins than new pins (e.g. 3 wires, 2 pins)
-    targetMap.set(connectedOldIndices[0], updatedComp.inputs[0]);
-    claimed.add(0);
-    targetMap.set(connectedOldIndices[K - 1], updatedComp.inputs[newCount - 1]);
-    claimed.add(newCount - 1);
-    for (let i = 1; i < K - 1; i++) {
-      for (let cand = 1; cand < newCount - 1; cand++) {
-        if (!claimed.has(cand)) {
-          targetMap.set(connectedOldIndices[i], updatedComp.inputs[cand]);
-          claimed.add(cand);
-          break;
-        }
-      }
-    }
-  }
-  // Unwired old pins keep their slot where it still exists
-  for (let i = 0; i < currentCount; i++) {
-    if (!targetMap.has(i) && i < newCount && !claimed.has(i)) {
-      targetMap.set(i, updatedComp.inputs[i]);
-      claimed.add(i);
-    }
-  }
-
-  const remap = new Map<string, string | null>();
-  oldPinLocations.forEach((loc, i) => remap.set(`${loc.x},${loc.y}`, targetMap.get(i)?.id ?? null));
-  return { comp: updatedComp, remap };
-}
-
-// ---------------------------------------------------------------------------------------------------------
 // Attribute tables
 // ---------------------------------------------------------------------------------------------------------
-
-const MULTI_INPUT_GATES = new Set<ComponentType>(MULTI_INPUT_GATE_TYPES as ComponentType[]);
-
-const gateInputsAttr: AttrDef = {
-  key: 'inputs',
-  label: 'Giriş sayısı',
-  kind: 'select',
-  title: 'Kapının giriş sayısı; bağlı teller yeni girişlere dağıtılır',
-  options: numberOptions(MIN_GATE_INPUTS, MAX_GATE_INPUTS),
-  get: (c) => c.inputs.length,
-  set: (c, v, wires) => changeGateInputCount(c, wires, Number(v)),
-  canonicalWires: true,
-};
-
-const outputModeAttr: AttrDef = {
-  key: 'outputMode',
-  label: 'Çıkış değeri',
-  kind: 'buttons',
-  options: [
-    { value: '01', label: '0/1', title: 'Normal çıkış (0 ve 1 sürer)' },
-    { value: '0Z', label: '0/Z', title: 'Açık kollektör: 0 sürer, 1 yerine hattı boş bırakır' },
-    { value: 'Z1', label: 'Z/1', title: 'Açık emitör: 1 sürer, 0 yerine hattı boş bırakır' },
-  ],
-  get: (c) => c.state.outputMode ?? '01',
-  set: (c, v) => ((c.state.outputMode ?? '01') === v ? null : withState(c, { outputMode: v as '01' | '0Z' | 'Z1' })),
-};
 
 const gateWidthAttr: AttrDef = {
   key: 'gateWidth',
@@ -399,40 +244,6 @@ const gateWidthAttr: AttrDef = {
   options: WIDTH_OPTIONS,
   get: (c) => getGateWidth(c),
   set: (c, v) => (getGateWidth(c) === Number(v) ? null : { comp: setGateWidth(c, Number(v)), stateOnly: true }),
-};
-
-const negateAttr: AttrDef = {
-  key: 'negated',
-  label: 'Giriş evirme',
-  kind: 'flags',
-  title: 'Seçilen girişler kapıya girmeden terslenir (girişte baloncuk)',
-  options: (c) => c.inputs.map((p, i) => ({ value: i, label: p.name || String(i + 1), title: `${i + 1}. girişi evir` })),
-  get: (c) => [...(c.state.negated ?? [])].sort((a, b) => a - b).join(','),
-  set: (c, v) => {
-    const op = String(v);
-    const idx = Number(op.slice(1));
-    if (!/^[+-]\d+$/.test(op) || idx >= c.inputs.length) return null;
-    const cur = c.state.negated ?? [];
-    const has = cur.includes(idx);
-    if ((op[0] === '+') === has) return null;
-    const next = op[0] === '+' ? [...cur, idx].sort((a, b) => a - b) : cur.filter((i) => i !== idx);
-    const state: CircuitComponentInstance['state'] = { ...c.state, negated: next };
-    if (next.length === 0) delete state.negated;
-    return { comp: { ...c, state }, stateOnly: true };
-  },
-};
-
-const xorModeAttr: AttrDef = {
-  key: 'xorMode',
-  label: 'Çok girişli',
-  kind: 'buttons',
-  title: 'İkiden çok girişte çıkış ne zaman 1 olur (iki girişte ikisi aynıdır)',
-  options: [
-    { value: 'odd', label: 'Tek sayıda 1', title: 'Parite: 1 olan giriş sayısı tekse 1' },
-    { value: 'one', label: 'Tam bir tane 1', title: 'Yalnızca bir giriş 1 ise 1 (varsayılan)' },
-  ],
-  get: (c) => c.state.xorMode ?? 'odd',
-  set: (c, v) => ((c.state.xorMode ?? 'odd') === v ? null : withState(c, { xorMode: v as 'odd' | 'one' })),
 };
 
 const bitWidthAttr: AttrDef = {
@@ -978,9 +789,6 @@ const labelPosAttr: AttrDef = {
 export function getComponentAttributes(type: ComponentType): AttrDef[] {
   const list: AttrDef[] = [];
   if (GATE_WIDTH_TYPES.includes(type)) list.push(gateWidthAttr);
-  if (MULTI_INPUT_GATES.has(type)) list.push(gateInputsAttr, negateAttr);
-  if (type === 'xor' || type === 'xnor') list.push(xorModeAttr);
-  if (OUTPUT_MODE_TYPES.includes(type)) list.push(outputModeAttr);
   switch (type) {
     case 'led':
       list.push(bitWidthAttr);
