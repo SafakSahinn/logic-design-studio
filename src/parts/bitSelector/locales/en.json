@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "Bit Selector",
+    "toolbox": "Bit Selector",
+    "badge": "Sel",
+    "description": "Puts the group of bits of the data bus numbered by the select input on the output"
+  },
+  "attributes": {
+    "dataWidth": {
+      "label": "Data bits",
+      "title": "Width of the data input (1-32)"
+    },
+    "groupWidth": {
+      "label": "Group bits",
+      "title": "Width of the group put on the output (1-32); bits past the end of the data are 0"
+    },
+    "selectWidth": {
+      "label": "Select bits",
+      "title": "The select input's width follows from the number of groups"
+    }
+  }
+}

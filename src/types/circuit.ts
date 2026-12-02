@@ -78,7 +78,6 @@ export type ComponentType =
   | 'bitAdder'
   | 'bitFinder'
   | 'alu'
-  | 'bitSelector'
   // Sequential & Memory Elements (Ardışıl Mantık & Bellek)
   | 'srLatch'
   // Parametric memory (Logisim std/memory, Aşama 3e)

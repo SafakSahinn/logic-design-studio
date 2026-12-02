@@ -19,6 +19,7 @@ import {
   allParts,
   clampBitWidth,
   configureBitExtender,
+  configureBitSelector,
   configurePlexer,
   configureSplitter,
   createPart,
@@ -2697,20 +2698,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     ],
     description: '4-bit sayıyı (A-D, 0-F) ortak katotlu 7-segment göstergenin segment sinyallerine (a-g, aktif-yüksek) dönüştürür; 10-15 için A-F harflerini gösterir (yalnız 0-9 çözen parça: BCD → 7-Segment Kod Çözücü). Gerçek 74LS47 aktif-düşüktür (ortak anot) ve yalnızca 0-9 içindir',
   },
-  bitSelector: {
-    type: 'bitSelector',
-    name: 'Bit Seçici (Bit Selector)',
-    category: 'combinational',
-    width: 40,
-    height: 40,
-    // Logisim BitSelector (facing east): data on the left, the selected group on the right, select below
-    inputs: [
-      { id: 'in0', name: 'D', type: 'input', relX: 0, relY: 20, width: 8 },
-      { id: 'in1', name: 'S', type: 'input', relX: 30, relY: 40, width: 3 },
-    ],
-    outputs: [{ id: 'out0', name: 'Q', type: 'output', relX: 40, relY: 20 }],
-    description: 'Veri yolundan seçme girişinin gösterdiği bit grubunu çıkışa verir',
-  },
   // Parametric arithmetic (Logisim std/arith). configureArith rebuilds the pins and arithLayout places them
   // by key with Logisim's geometry (a 40x40 body, the main output in the middle of the right side)
   adder: arithMeta('adder', 'Toplayıcı (Adder)', [['a', 'A'], ['b', 'B'], ['cin', 'Cin']], [['out', 'S'], ['cout', 'Cout']],
@@ -3132,36 +3119,6 @@ export function evoBuzzerSamples(
     }
   }
   return { sampleRate, left, right };
-}
-
-/** Logisim BitSelector.updatePorts: enough select bits to number every group (at least 1). */
-export function bitSelectorSelectWidth(dataWidth: number, groupWidth: number): number {
-  let groups = Math.ceil(dataWidth / groupWidth) - 1;
-  let bits = 1;
-  if (groups > 0) {
-    while (groups !== 1) {
-      groups >>= 1;
-      bits++;
-    }
-  }
-  return bits;
-}
-
-/** New bit selector settings: data width and output group width; the select width follows. */
-export function configureBitSelector(
-  comp: CircuitComponentInstance,
-  patch: { dataWidth?: number; groupWidth?: number }
-): CircuitComponentInstance {
-  const dW = clampWidth(patch.dataWidth ?? comp.inputs[0]?.width ?? 1);
-  const gW = clampWidth(patch.groupWidth ?? comp.outputs[0]?.width ?? 1);
-  return updatePinPositions({
-    ...comp,
-    inputs: [
-      pinWithWidth(comp.inputs[0] ?? newPin(comp, 'in0', 'D', 'input'), dW),
-      pinWithWidth(comp.inputs[1] ?? newPin(comp, 'in1', 'S', 'input'), bitSelectorSelectWidth(dW, gW)),
-    ],
-    outputs: [pinWithWidth(comp.outputs[0] ?? newPin(comp, 'out0', 'Q', 'output'), gW)],
-  });
 }
 
 // ---- Pin keys of the parametric parts ----------------------------------------------------------------
@@ -5250,20 +5207,6 @@ export function simulateCircuitStep(
       case 'dualRam':
         stepRam(comp, comp.inputs.map((p) => readBits(p, p.width ?? 1))).forEach((bits, i) => setBitsOut(i, bits));
         break;
-      case 'bitSelector': {
-        // Logisim BitSelector: group `select` of the data (bits past the data end are 0); a select
-        // with any x/E bit gives all x
-        const dW = comp.inputs[0]?.width ?? 1;
-        const gW = comp.outputs[0]?.width ?? 1;
-        const data = readBits(comp.inputs[0], dW);
-        const sel = bitsToNumber(readBits(comp.inputs[1], comp.inputs[1]?.width ?? 1));
-        setBitsOut(0, Array.from({ length: gW }, (_, i): SignalValue => {
-          if (sel === undefined) return 'X';
-          const b = sel * gW + i;
-          return b < dW ? data[b] : 0;
-        }));
-        break;
-      }
       case 'halfAdder':
       case 'fullAdder': {
         // Logisim 1-bit adder; the half adder is one with its carry-in left open
@@ -6633,9 +6576,6 @@ const OPAQUE_EXPR = '\u0000';
 // its output out); a gate reading it skips that input like an open one
 const NO_EXPR = '\u0001';
 const isWidePin = (p: CircuitPin | undefined) => (p?.width ?? 1) > 1;
-// Parts whose bits are only meaningful as a bus: their outputs are not single-bit formulas
-const BUS_ONLY_TYPES = new Set(['bitSelector']);
-
 interface BooleanExprContext {
   driverOf: (pinId: string) => { comp: CircuitComponentInstance; outIdx: number } | null;
   byId: Map<string, CircuitComponentInstance>;
@@ -6719,7 +6659,6 @@ function booleanExprOf(
 
   if (visited.has(comp.id)) return '...';
   if (
-    BUS_ONLY_TYPES.has(comp.type) ||
     own?.kind === 'bus' ||
     (pinIndex !== undefined && isWidePin(comp.outputs[pinIndex])) ||
     comp.inputs.some(isWidePin)

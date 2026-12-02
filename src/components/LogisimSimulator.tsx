@@ -423,7 +423,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   bcdTo7Seg: { label: 'Hex → 7-Seg', badge: 'Hex' },
   binToBcd: { label: 'İkili → BCD', badge: 'BFH' },
   bcdToSevenSegment: { label: 'BCD → 7-Seg', badge: 'BFH' },
-  bitSelector: { label: 'Bit Seçici', badge: 'Sel' },
   adder: { label: 'Toplayıcı', badge: '+' },
   subtractor: { label: 'Çıkarıcı', badge: '−' },
   multiplier: { label: 'Çarpıcı', badge: '×' },
@@ -6336,20 +6335,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             {clockMark}
             {inside}
             {labels}
-          </g>
-        );
-      }
-
-      case 'bitSelector': {
-        // Logisim BitSelector painter: a trapezoid narrowing towards the output, "Sel" inside; the select
-        // input meets the slanted bottom edge
-        return (
-          <g>
-            <polygon points="0,0 40,10 40,30 0,40" fill={fillColor} stroke={strokeColor} strokeWidth={strokeWidth} strokeLinejoin="round" />
-            <line x1={30} y1={32.5} x2={30} y2={40} stroke={strokeColor} strokeWidth={1.8} />
-            <text x={18} y={23} textAnchor="middle" fontSize={8} fontWeight="bold" fontFamily="monospace" className={`${gateTextClass} select-none`}>
-              Sel
-            </text>
           </g>
         );
       }

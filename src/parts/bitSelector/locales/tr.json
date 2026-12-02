@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "Bit Seçici (Bit Selector)",
+    "toolbox": "Bit Seçici",
+    "badge": "Sel",
+    "description": "Veri yolundan seçme girişinin gösterdiği bit grubunu çıkışa verir"
+  },
+  "attributes": {
+    "dataWidth": {
+      "label": "Veri bit",
+      "title": "Veri girişinin genişliği (1-32)"
+    },
+    "groupWidth": {
+      "label": "Grup bit",
+      "title": "Çıkışa verilen grubun genişliği (1-32); verinin dışına taşan bitler 0 olur"
+    },
+    "selectWidth": {
+      "label": "Seçme bit",
+      "title": "Seçme girişinin genişliği grup sayısına göre kendiliğinden belirlenir"
+    }
+  }
+}

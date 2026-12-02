@@ -1793,31 +1793,6 @@ function buildModule(
         });
         break;
       }
-      case 'bitSelector': {
-        // Group k of the data (bits k*g .. k*g+g-1); bits past the data read 0, as in the simulator
-        if (!out[0]) break;
-        const data = wideBits(0);
-        const selW = c.inputs[1]?.width ?? 1;
-        const sel = compose(wideBits(1));
-        const g = c.outputs[0].width ?? 1;
-        const n = (1 << selW) * g;
-        const ext = names.make(`${nm}_ext`, 'ext');
-        declare(ext, n);
-        emit(ext, compose(Array.from({ length: n }, (_, b) => (b < data.length ? data[b] : ({ k: 'lit', v: 0 } as Bit)))));
-        if (lang === 'verilog') {
-          emit(out[0], g === 1 ? `${ext}[${sel}]` : `${ext}[${wrap(sel)} * ${g} +: ${g}]`);
-        } else {
-          const s = asName(sel, selW, `${nm}_sel`);
-          const slice = (k: number) => (g === 1 ? `${ext}(${k})` : `${ext}(${k * g + g - 1} downto ${k * g})`);
-          const choice = (k: number) => (selW === 1 ? `'${k}'` : `"${k.toString(2).padStart(selW, '0')}"`);
-          body.push(
-            `  with ${s} select ${out[0]} <=`,
-            ...Array.from({ length: 1 << selW }, (_, k) => `    ${slice(k)} when ${choice(k)},`),
-            `    ${g === 1 ? "'X'" : "(others => 'X')"} when others;`
-          );
-        }
-        break;
-      }
       case 'matrixKeypad': {
         const label = c.label || c.type;
         const rowIdx = [0, 1, 2, 3].map((r) => c.inputs.findIndex((p) => pinKey(c, p) === `r${r}`));

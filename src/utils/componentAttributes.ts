@@ -13,7 +13,6 @@ import {
   SHIFT_REGISTER_MAX_LENGTH,
   GATE_WIDTH_TYPES,
   configureArith,
-  configureBitSelector,
   TWO_PIN_LED_DEFAULTS,
   configureEvoBuzzer,
   getEvoBuzzerConfig,
@@ -246,34 +245,6 @@ const bitWidthAttr: AttrDef = {
   get: (c) => getBitWidth(c),
   set: (c, v) => (getBitWidth(c) === Number(v) ? null : resized(c, setBitWidth(c, Number(v)))),
 };
-
-const bitSelectorAttrs: AttrDef[] = [
-  {
-    key: 'dataWidth',
-    label: 'Veri bit',
-    kind: 'select',
-    title: 'Veri girişinin genişliği (1-32)',
-    options: WIDTH_OPTIONS,
-    get: (c) => c.inputs[0]?.width ?? 1,
-    set: (c, v) => ((c.inputs[0]?.width ?? 1) === Number(v) ? null : resized(c, configureBitSelector(c, { dataWidth: Number(v) }))),
-  },
-  {
-    key: 'groupWidth',
-    label: 'Grup bit',
-    kind: 'select',
-    title: 'Çıkışa verilen grubun genişliği (1-32); verinin dışına taşan bitler 0 olur',
-    options: WIDTH_OPTIONS,
-    get: (c) => c.outputs[0]?.width ?? 1,
-    set: (c, v) => ((c.outputs[0]?.width ?? 1) === Number(v) ? null : resized(c, configureBitSelector(c, { groupWidth: Number(v) }))),
-  },
-  {
-    key: 'selectWidth',
-    label: 'Seçme bit',
-    kind: 'info',
-    title: 'Seçme girişinin genişliği grup sayısına göre kendiliğinden belirlenir',
-    get: (c) => c.inputs[1]?.width ?? 1,
-  },
-];
 
 const LED_COLOR_CHOICES: AttrOption[] = [
   { value: '#f00000', label: 'Kırmızı', swatch: '#f00000' },
@@ -631,9 +602,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   switch (type) {
     case 'led':
       list.push(bitWidthAttr);
-      break;
-    case 'bitSelector':
-      list.push(...bitSelectorAttrs);
       break;
     case 'comparator':
     case 'divider':
