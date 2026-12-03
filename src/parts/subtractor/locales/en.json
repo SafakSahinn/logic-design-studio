@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Subtractor",
+    "toolbox": "Subtractor",
+    "badge": "−",
+    "description": "A - B - borrow in; the borrow out is 1 when the result drops below zero. Data 1-32 bits"
+  }
+}

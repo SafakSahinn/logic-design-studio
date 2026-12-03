@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Adder",
+    "toolbox": "Adder",
+    "badge": "+",
+    "description": "A + B + carry in; the carry out is the bit that overflows the sum. Data 1-32 bits, an open or x carry in counts as 0"
+  }
+}

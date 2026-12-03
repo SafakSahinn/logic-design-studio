@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Negatif Alıcı (Negator)",
+    "toolbox": "Negatif Alıcı",
+    "badge": "-x",
+    "description": "Girişin ikiye tümleyenini (−X) verir; veri 1-32 bit"
+  }
+}

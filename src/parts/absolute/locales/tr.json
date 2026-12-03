@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Mutlak Değer (Absolute)",
+    "toolbox": "Mutlak Değer",
+    "badge": "Abs",
+    "description": "İşaretli girişin mutlak değeri; en küçük negatif sayıda taşma (OV) 1 olur"
+  }
+}

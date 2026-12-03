@@ -50,7 +50,6 @@ import {
   minimizeBooleanExpression,
   truthTableColumnTerms,
   getBitWidth,
-  arithLayout,
   memLayout,
   getMemConfig,
   getTrigger,
@@ -115,7 +114,7 @@ import {
   imageShownSize,
   subcircuitLayoutOf,
 } from '../utils/circuitEngine';
-import { PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, drawWidePin, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup } from '../parts';
+import { PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, drawArith, drawWidePin, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup } from '../parts';
 import { AppearanceShapesSvg } from './AppearanceShapes';
 import { resolveDynamicLive, resolveDynamicTemplate } from '../utils/dynamicElements';
 import AppearanceEditor from './AppearanceEditor';
@@ -423,12 +422,8 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   bcdTo7Seg: { label: 'Hex → 7-Seg', badge: 'Hex' },
   binToBcd: { label: 'İkili → BCD', badge: 'BFH' },
   bcdToSevenSegment: { label: 'BCD → 7-Seg', badge: 'BFH' },
-  adder: { label: 'Toplayıcı', badge: '+' },
-  subtractor: { label: 'Çıkarıcı', badge: '−' },
   multiplier: { label: 'Çarpıcı', badge: '×' },
   divider: { label: 'Bölücü', badge: '÷' },
-  negator: { label: 'Negatif Alıcı', badge: '-x' },
-  absolute: { label: 'Mutlak Değer', badge: 'Abs' },
   comparator: { label: 'Karşılaştırıcı', badge: '≶' },
   minMax: { label: 'Min / Max', badge: 'Min' },
   shifter: { label: 'Kaydırıcı', badge: '<<' },
@@ -5876,12 +5871,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
 
 
-      case 'adder':
-      case 'subtractor':
       case 'multiplier':
       case 'divider':
-      case 'negator':
-      case 'absolute':
       case 'comparator':
       case 'minMax':
       case 'shifter':
@@ -5889,159 +5880,90 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       case 'exponentiator':
       case 'bitAdder':
       case 'bitFinder':
-      case 'alu': {
-        // Logisim std/arith painters: a plain box, a symbol just left of the location (the main output) and
-        // small port labels just inside their pins. Logisim has no facing for these; here the body turns as a
-        // whole, so text and symbols are turned back around their own point and stay upright
-        const l = arithLayout(comp);
-        const W = l.width;
-        const H = l.height;
-        const grey = cadTheme === 'dark' ? '#94a3b8' : '#64748b';
-        const rot = (((comp.rotation ?? 0) % 360) + 360) % 360;
-        const rad = (rot * Math.PI) / 180;
-        const cos = Math.round(Math.cos(rad));
-        const sin = Math.round(Math.sin(rad));
-        const upright = (x: number, y: number) => (rot ? `rotate(${-rot}, ${x}, ${y})` : undefined);
-        // body frame <-> on-screen frame (the body group turns by `rot` around its centre)
-        const toScreen = (x: number, y: number) => ({ x: W / 2 + (x - W / 2) * cos - (y - H / 2) * sin, y: H / 2 + (x - W / 2) * sin + (y - H / 2) * cos });
-        const toBody = (x: number, y: number) => ({ x: W / 2 + (x - W / 2) * cos + (y - H / 2) * sin, y: H / 2 - (x - W / 2) * sin + (y - H / 2) * cos });
-        const has = (key: string) => [...comp.inputs, ...comp.outputs].some((p) => plexerPinKey(comp, p) === key);
-        // Port label (Logisim drawPort(port, label, dir)): placed on screen just inside the pin's edge
-        const portLabel = (key: string, text: string, secondary: boolean) => {
-          const at = l.pins[key];
-          if (!at || !has(key)) return null;
-          const inward = at.x <= 0 ? { x: 1, y: 0 } : at.x >= W ? { x: -1, y: 0 } : at.y <= 0 ? { x: 0, y: 1 } : { x: 0, y: -1 };
-          const p = toScreen(at.x, at.y);
-          const d = { x: inward.x * cos - inward.y * sin, y: inward.x * sin + inward.y * cos };
-          // A top / bottom label turned onto a side would cross the box: it runs along that side instead
-          const alongSide = inward.y !== 0 && d.x !== 0;
-          const off = d.x !== 0 && !alongSide ? 6 : 7;
-          const q = toBody(p.x + d.x * off, p.y + d.y * off);
-          return (
-            <text
-              key={`lbl-${key}`}
-              x={q.x}
-              y={q.y}
-              transform={alongSide ? `rotate(${-90 - rot}, ${q.x}, ${q.y})` : upright(q.x, q.y)}
-              textAnchor={alongSide ? 'middle' : d.x > 0 ? 'start' : d.x < 0 ? 'end' : 'middle'}
-              dominantBaseline="central"
-              fontSize={7}
-              fontFamily="monospace"
-              fill={secondary ? grey : undefined}
-              className={`${secondary ? '' : gateTextClass} select-none`}
-            >
-              {text}
-            </text>
-          );
-        };
-        // Symbols centre 10px left of the location, like Logisim's (x - 15 .. x - 5)
-        const sx = l.anchor.x - 10;
-        const sy = l.anchor.y;
-        const ln = (x1: number, y1: number, x2: number, y2: number, k: string) => (
-          <line key={k} x1={sx + x1} y1={sy + y1} x2={sx + x2} y2={sy + y2} stroke={strokeColor} strokeWidth={2} strokeLinecap="round" />
-        );
-        let symbol: React.ReactNode = null;
-        const labels: React.ReactNode[] = [];
-        switch (comp.type) {
-          case 'adder':
-            symbol = [ln(-5, 0, 5, 0, 'h'), ln(0, -5, 0, 5, 'v')];
-            labels.push(portLabel('cin', 'c in', true), portLabel('cout', 'c out', true));
-            break;
-          case 'subtractor':
-            symbol = ln(-5, 0, 5, 0, 'h');
-            labels.push(portLabel('bin', 'b in', true), portLabel('bout', 'b out', true));
-            break;
-          case 'multiplier':
-            symbol = [ln(-5, -5, 5, 5, 'a'), ln(-5, 5, 5, -5, 'b')];
-            labels.push(portLabel('cin', 'c in', true), portLabel('cout', 'c out', true));
-            break;
-          case 'divider':
-            symbol = [ln(-5, 0, 5, 0, 'h'), <circle key="d1" cx={sx} cy={sy - 5} r={2} fill={strokeColor} />, <circle key="d2" cx={sx} cy={sy + 5} r={2} fill={strokeColor} />];
-            labels.push(portLabel('upper', 'upper', true), portLabel('rem', 'rem', true));
-            break;
-          case 'squareRoot':
-            symbol = (
-              <polyline
-                points={`${sx - 5},${sy} ${sx - 2},${sy + 5} ${sx + 1},${sy - 5} ${sx + 5},${sy - 5}`}
-                fill="none"
-                stroke={strokeColor}
-                strokeWidth={2}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
-            );
-            labels.push(portLabel('upper', 'upper', true), portLabel('rem', 'rem', true));
-            break;
-          case 'bitAdder':
-            symbol = [ln(-2, -5, -2, 5, 'a'), ln(2, -5, 2, 5, 'b'), ln(-5, -2, 5, -2, 'c'), ln(-5, 2, 5, 2, 'd')];
-            break;
-          case 'shifter': {
-            // Logisim's shift glyphs, drawn from x0 = location - 15
-            const x0 = sx - 5;
-            const r = (x: number, y: number, w: number, h: number, k: string) => <rect key={k} x={x0 + x} y={sy + y} width={w} height={h} fill={strokeColor} />;
-            const arrow = (x: number, d: number) => <polygon key="arr" points={`${x0 + x + d},${sy + d} ${x0 + x},${sy} ${x0 + x + d},${sy - d}`} fill={strokeColor} />;
-            const t = comp.state.shiftType ?? 'll';
-            if (t === 'lr') symbol = [r(0, -1, 8, 3, 'a'), arrow(10, -4)];
-            else if (t === 'ar') symbol = [r(0, -1, 2, 3, 'a'), r(3, -1, 5, 3, 'b'), arrow(10, -4)];
-            else if (t === 'rr') symbol = [r(0, -1, 5, 3, 'a'), r(8, -7, 2, 8, 'b'), r(0, -7, 2, 8, 'c'), r(0, -7, 10, 2, 'd'), arrow(8, -4)];
-            else if (t === 'rl') symbol = [r(6, -1, 4, 3, 'a'), r(8, -7, 2, 8, 'b'), r(0, -7, 2, 8, 'c'), r(0, -7, 10, 2, 'd'), arrow(3, 4)];
-            else symbol = [r(2, -1, 8, 3, 'a'), arrow(0, 4)];
-            break;
-          }
-          case 'negator':
-            labels.push(portLabel('out', '-x', false));
-            break;
-          case 'absolute':
-            labels.push(portLabel('out', 'Abs', false));
-            break;
-          case 'comparator':
-            labels.push(portLabel('gt', '>', false), portLabel('eq', '=', false), portLabel('lt', '<', false));
-            break;
-          case 'minMax':
-            labels.push(portLabel('min', 'Min', false), portLabel('max', 'Max', false));
-            break;
-          case 'exponentiator':
-            labels.push(portLabel('out', 'yˣ', false), portLabel('upper', 'upper', true));
-            break;
-          case 'alu':
-            // No Logisim counterpart: "ALU" in the middle, the select / carry-in and flag pins labelled
-            symbol = (
-              <text x={W / 2} y={H / 2} transform={upright(W / 2, H / 2)} textAnchor="middle" dominantBaseline="central" fontSize={10} fontWeight="bold" fontFamily="monospace" className={`${gateTextClass} select-none`}>
-                ALU
-              </text>
-            );
-            labels.push(
-              portLabel('op', 'op', true),
-              portLabel('cin', 'c in', true),
-              portLabel('z', 'Z', false),
-              portLabel('n', 'N', false),
-              portLabel('c', 'C', false),
-              portLabel('v', 'V', false),
-            );
-            break;
-          case 'bitFinder': {
-            const t = comp.state.findType ?? 'low1';
-            const lines = ['find', t.startsWith('high') ? 'high' : 'low', t.endsWith('0') ? '0' : '1'];
-            symbol = (
-              <g transform={upright(W / 2, H / 2)}>
-                {lines.map((s, i) => (
-                  <text key={i} x={W / 2} y={H / 2 - 12 + i * 12} textAnchor="middle" dominantBaseline="central" fontSize={8} fontFamily="monospace" className={`${gateTextClass} select-none`}>
-                    {s}
+      case 'alu':
+        // The arithmetic parts not yet in the registry: the registry's painter frame (src/parts/shared/arithPart.tsx)
+        // with each part's symbol and port labels
+        return drawArith(comp, { cadTheme, strokeColor, strokeWidth, fillColor, gateTextClass }, ({ W, H, sx, sy, ln, portLabel, upright }) => {
+          switch (comp.type) {
+            case 'multiplier':
+              return { symbol: [ln(-5, -5, 5, 5, 'a'), ln(-5, 5, 5, -5, 'b')], labels: [portLabel('cin', 'c in', true), portLabel('cout', 'c out', true)] };
+            case 'divider':
+              return {
+                symbol: [ln(-5, 0, 5, 0, 'h'), <circle key="d1" cx={sx} cy={sy - 5} r={2} fill={strokeColor} />, <circle key="d2" cx={sx} cy={sy + 5} r={2} fill={strokeColor} />],
+                labels: [portLabel('upper', 'upper', true), portLabel('rem', 'rem', true)],
+              };
+            case 'squareRoot':
+              return {
+                symbol: (
+                  <polyline
+                    points={`${sx - 5},${sy} ${sx - 2},${sy + 5} ${sx + 1},${sy - 5} ${sx + 5},${sy - 5}`}
+                    fill="none"
+                    stroke={strokeColor}
+                    strokeWidth={2}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                  />
+                ),
+                labels: [portLabel('upper', 'upper', true), portLabel('rem', 'rem', true)],
+              };
+            case 'bitAdder':
+              return { symbol: [ln(-2, -5, -2, 5, 'a'), ln(2, -5, 2, 5, 'b'), ln(-5, -2, 5, -2, 'c'), ln(-5, 2, 5, 2, 'd')] };
+            case 'shifter': {
+              // Logisim's shift glyphs, drawn from x0 = location - 15
+              const x0 = sx - 5;
+              const r = (x: number, y: number, w: number, h: number, k: string) => <rect key={k} x={x0 + x} y={sy + y} width={w} height={h} fill={strokeColor} />;
+              const arrow = (x: number, d: number) => <polygon key="arr" points={`${x0 + x + d},${sy + d} ${x0 + x},${sy} ${x0 + x + d},${sy - d}`} fill={strokeColor} />;
+              const t = comp.state.shiftType ?? 'll';
+              if (t === 'lr') return { symbol: [r(0, -1, 8, 3, 'a'), arrow(10, -4)] };
+              if (t === 'ar') return { symbol: [r(0, -1, 2, 3, 'a'), r(3, -1, 5, 3, 'b'), arrow(10, -4)] };
+              if (t === 'rr') return { symbol: [r(0, -1, 5, 3, 'a'), r(8, -7, 2, 8, 'b'), r(0, -7, 2, 8, 'c'), r(0, -7, 10, 2, 'd'), arrow(8, -4)] };
+              if (t === 'rl') return { symbol: [r(6, -1, 4, 3, 'a'), r(8, -7, 2, 8, 'b'), r(0, -7, 2, 8, 'c'), r(0, -7, 10, 2, 'd'), arrow(3, 4)] };
+              return { symbol: [r(2, -1, 8, 3, 'a'), arrow(0, 4)] };
+            }
+            case 'comparator':
+              return { labels: [portLabel('gt', '>', false), portLabel('eq', '=', false), portLabel('lt', '<', false)] };
+            case 'minMax':
+              return { labels: [portLabel('min', 'Min', false), portLabel('max', 'Max', false)] };
+            case 'exponentiator':
+              return { labels: [portLabel('out', 'yˣ', false), portLabel('upper', 'upper', true)] };
+            case 'alu':
+              // No Logisim counterpart: "ALU" in the middle, the select / carry-in and flag pins labelled
+              return {
+                free: true,
+                symbol: (
+                  <text x={W / 2} y={H / 2} transform={upright(W / 2, H / 2)} textAnchor="middle" dominantBaseline="central" fontSize={10} fontWeight="bold" fontFamily="monospace" className={`${gateTextClass} select-none`}>
+                    ALU
                   </text>
-                ))}
-              </g>
-            );
-            break;
+                ),
+                labels: [
+                  portLabel('op', 'op', true),
+                  portLabel('cin', 'c in', true),
+                  portLabel('z', 'Z', false),
+                  portLabel('n', 'N', false),
+                  portLabel('c', 'C', false),
+                  portLabel('v', 'V', false),
+                ],
+              };
+            case 'bitFinder': {
+              const t = comp.state.findType ?? 'low1';
+              const lines = ['find', t.startsWith('high') ? 'high' : 'low', t.endsWith('0') ? '0' : '1'];
+              return {
+                free: true,
+                symbol: (
+                  <g transform={upright(W / 2, H / 2)}>
+                    {lines.map((s, i) => (
+                      <text key={i} x={W / 2} y={H / 2 - 12 + i * 12} textAnchor="middle" dominantBaseline="central" fontSize={8} fontFamily="monospace" className={`${gateTextClass} select-none`}>
+                        {s}
+                      </text>
+                    ))}
+                  </g>
+                ),
+              };
+            }
+            default:
+              return {};
           }
-        }
-        return (
-          <g>
-            <rect x={0} y={0} width={W} height={H} fill={fillColor} stroke={strokeColor} strokeWidth={strokeWidth} />
-            {comp.type === 'bitFinder' || comp.type === 'alu' ? symbol : symbol && <g transform={upright(sx, sy)}>{symbol}</g>}
-            {labels}
-          </g>
-        );
-      }
+        });
 
       case 'flipFlopD':
       case 'flipFlopT':

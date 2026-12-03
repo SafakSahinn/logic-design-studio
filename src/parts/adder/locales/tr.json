@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Toplayıcı (Adder)",
+    "toolbox": "Toplayıcı",
+    "badge": "+",
+    "description": "A + B + elde girişi; elde çıkışı toplamın taşan biti. Veri 1-32 bit, açık ya da x elde girişi 0 sayılır"
+  }
+}

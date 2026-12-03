@@ -291,12 +291,8 @@ function ramClearWired(c: CircuitComponentInstance, wired: Set<string>): boolean
 // Transistor count of one part: custom ICs count their contents
 function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Set<string> = new Set()): number {
   switch (c.type) {
-    case 'adder':
-    case 'subtractor':
     case 'multiplier':
     case 'divider':
-    case 'negator':
-    case 'absolute':
     case 'comparator':
     case 'minMax':
     case 'shifter':
@@ -311,14 +307,6 @@ function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Se
       const { width: w, inputs: n } = getArithConfig(c);
       const signed = getArithMode(c) !== 'unsigned';
       switch (c.type) {
-        case 'adder':
-          return 28 * w;
-        case 'subtractor':
-          return 32 * w;
-        case 'negator':
-          return 14 * w;
-        case 'absolute':
-          return 20 * w;
         case 'comparator':
           return 16 * w;
         case 'minMax':
@@ -489,7 +477,7 @@ export function analyzeCircuit(
     const name =
       c.type === 'subcircuit'
         ? `IC: ${c.state.subcircuitName || c.label || 'Alt devre'}`
-        : ARITH_TYPES.has(c.type)
+        : ARITH_TYPES.has(c.type) && !getPart(c.type)
             ? `${c.type.toUpperCase()} (${arithGroupDetail(c)})`
             : MEM_TYPES.has(c.type)
               ? withDetail(c.type.toUpperCase(), memGroupDetail(c, flipFlopEnableWired(c, wired)))

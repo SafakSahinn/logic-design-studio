@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Absolute Value",
+    "toolbox": "Absolute Value",
+    "badge": "Abs",
+    "description": "Absolute value of the signed input; the overflow (OV) is 1 for the most negative number"
+  }
+}

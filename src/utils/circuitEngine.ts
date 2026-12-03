@@ -17,6 +17,20 @@ import { TTL_CHIPS, evalTtl, isTtlType, ttlChipOf, ttlInKey, ttlPinOfKey, ttlPin
 import type { TtlType } from '../types/circuit';
 import {
   allParts,
+  ARITH_TYPES,
+  arithGeometry,
+  arithLayout,
+  arithPinWidth,
+  bigToBits,
+  bitAdderOutBits,
+  bitFinderOutBits,
+  bitsToBig,
+  bitsToSignedBig,
+  configureArithPins,
+  getArithConfig,
+  getArithMode,
+  logisimDiff,
+  logisimSum,
   clampBitWidth,
   configureBitExtender,
   configureBitSelector,
@@ -35,118 +49,21 @@ import {
   type PartId,
   type WidePinSide,
 } from '../parts';
-
-// ---- Arithmetic geometry (Logisim std/arith). Function declarations: the catalog below uses them -------------
-
-/** Shifter distance width: enough bits to count to the data width (at least 1), like Logisim. */
-export function shifterDistBits(w: number): number {
-  let s = 1;
-  while (1 << s < w) s++;
-  return s;
-}
-
-/** Bit adder output width: enough bits to count every input bit (Logisim BitAdder.computeOutputBits). */
-export function bitAdderOutBits(w: number, n: number): number {
-  let o = 1;
-  while (2 ** o <= w * n) o++;
-  return o;
-}
-
-/** Bit finder index width: enough bits to number every input bit (at least 1). */
-export function bitFinderOutBits(w: number): number {
-  let o = 1;
-  while (2 ** o <= w - 1) o++;
-  return o;
-}
-
-/** ALU operation select width (declared before the catalog, which needs it) */
-export const ALU_OP_BITS = 3;
-
-/** Width of an arithmetic part's pin for data width w (bit adder: n inputs). */
-export function arithPinWidth(type: ComponentType, key: string, w: number, n: number): number {
-  if (type === 'alu') return key === 'a' || key === 'b' || key === 'out' ? w : key === 'op' ? ALU_OP_BITS : 1;
-  if (key === 'gt' || key === 'eq' || key === 'lt' || key === 'ovf' || key === 'present') return 1;
-  if (key === 'cin' || key === 'cout' || key === 'bin' || key === 'bout') return type === 'multiplier' ? w : 1;
-  if (key === 'dist') return shifterDistBits(w);
-  if (key === 'out' && type === 'bitAdder') return bitAdderOutBits(w, n);
-  if (key === 'out' && type === 'bitFinder') return bitFinderOutBits(w);
-  return w;
-}
-
-/**
- * Unrotated layout of an arithmetic part, the frame's origin at the body's top-left corner. Logisim's
- * geometry: a 40x40 body whose location is the main output in the middle of the right side; operands on the
- * left (A above, B below, a single input in the middle), carry / borrow / upper-half input on top, carry /
- * borrow / remainder / flag output at the bottom. The bit adder grows 10px per input past 3 (its box is
- * rounded out to the 10px grid). `anchor` is Logisim's location in this frame.
- */
-export function arithGeometry(type: ComponentType, n: number): {
-  width: number;
-  height: number;
-  pins: Record<string, { x: number; y: number }>;
-  anchor: { x: number; y: number };
-} {
-  if (type === 'alu') {
-    // No Logisim counterpart: A and B on the left, Y in the middle of the right side (the location, like
-    // the other arithmetic parts), operation select and carry-in on top, the four flags along the bottom.
-    // Square, so a turned body keeps its pins on the 10px grid
-    return {
-      width: 60,
-      height: 60,
-      pins: {
-        a: { x: 0, y: 20 },
-        b: { x: 0, y: 40 },
-        op: { x: 20, y: 0 },
-        cin: { x: 40, y: 0 },
-        out: { x: 60, y: 30 },
-        z: { x: 10, y: 60 },
-        n: { x: 20, y: 60 },
-        c: { x: 40, y: 60 },
-        v: { x: 50, y: 60 },
-      },
-      anchor: { x: 60, y: 30 },
-    };
-  }
-  if (type === 'bitAdder') {
-    const top = n < 4 ? 20 : Math.floor((n - 1) / 2) * 10 + 5;
-    const h = Math.max(40, 10 * n);
-    const t = Math.ceil(top / 10) * 10;
-    const height = t + Math.ceil((h - top) / 10) * 10;
-    let y = 0;
-    let dy = 10;
-    if (n === 2) {
-      y = -10;
-      dy = 20;
-    } else if (n === 3) y = -10;
-    else if (n > 3) y = Math.floor((n - 1) / 2) * -10;
-    const pins: Record<string, { x: number; y: number }> = { out: { x: 40, y: t } };
-    for (let i = 0; i < n; i++) pins[`in${i}`] = { x: 0, y: t + y + i * dy };
-    return { width: 40, height, pins, anchor: { x: 40, y: t } };
-  }
-  const top = { x: 20, y: 0 };
-  const bottom = { x: 20, y: 40 };
-  const pins: Record<string, { x: number; y: number }> = {
-    a: { x: 0, y: 10 },
-    b: { x: 0, y: 30 },
-    dist: { x: 0, y: 30 },
-    in: { x: 0, y: 20 },
-    out: { x: 40, y: 20 },
-    cin: top,
-    bin: top,
-    upper: type === 'exponentiator' ? bottom : top,
-    cout: bottom,
-    bout: bottom,
-    rem: bottom,
-    ovf: bottom,
-    present: bottom,
-    gt: { x: 40, y: 10 },
-    eq: { x: 40, y: 20 },
-    lt: { x: 40, y: 30 },
-    min: { x: 40, y: 10 },
-    max: { x: 40, y: 30 },
-  };
-  return { width: 40, height: 40, pins, anchor: { x: 40, y: 20 } };
-}
+export {
+  ALU_OP_BITS,
+  ALU_OPS,
+  ARITH_PINS,
+  ARITH_TYPES,
+  BIT_ADDER_MAX_INPUTS,
+  arithGeometry,
+  arithLayout,
+  bitAdderOutBits,
+  bitFinderOutBits,
+  getArithConfig,
+  getArithMode,
+  shifterDistBits,
+  type ArithConfig,
+} from '../parts';
 
 // Catalog entry of an arithmetic part with its default settings (8 bits, Logisim's default; exponentiator 32
 // like evolution; bit adder 1 input)
@@ -2700,18 +2617,10 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
   },
   // Parametric arithmetic (Logisim std/arith). configureArith rebuilds the pins and arithLayout places them
   // by key with Logisim's geometry (a 40x40 body, the main output in the middle of the right side)
-  adder: arithMeta('adder', 'Toplayıcı (Adder)', [['a', 'A'], ['b', 'B'], ['cin', 'Cin']], [['out', 'S'], ['cout', 'Cout']],
-    'A + B + elde girişi; elde çıkışı toplamın taşan biti. Veri 1-32 bit, açık ya da x elde girişi 0 sayılır'),
-  subtractor: arithMeta('subtractor', 'Çıkarıcı (Subtractor)', [['a', 'A'], ['b', 'B'], ['bin', 'Bin']], [['out', 'D'], ['bout', 'Bout']],
-    'A - B - borç girişi; borç çıkışı sonuç eksiye düştüğünde 1. Veri 1-32 bit'),
   multiplier: arithMeta('multiplier', 'Çarpıcı (Multiplier)', [['a', 'A'], ['b', 'B'], ['cin', 'Cin']], [['out', 'P'], ['cout', 'Cout']],
     'A × B + elde girişi (veri genişliğinde); alt yarı P, üst yarı Cout. İşaretsiz, işaretli ya da işaretli×işaretsiz'),
   divider: arithMeta('divider', 'Bölücü (Divider)', [['a', 'A'], ['b', 'B'], ['upper', 'Üst']], [['out', 'Q'], ['rem', 'R']],
     '(Üst:A) / B; bölüm Q, kalan R. Sıfıra bölmede bölen 1 sayılır. İşaretsiz ya da işaretli'),
-  negator: arithMeta('negator', 'Negatif Alıcı (Negator)', [['in', 'X']], [['out', '-X']],
-    'Girişin ikiye tümleyenini (−X) verir; veri 1-32 bit'),
-  absolute: arithMeta('absolute', 'Mutlak Değer (Absolute)', [['in', 'X']], [['out', '|X|'], ['ovf', 'OV']],
-    'İşaretli girişin mutlak değeri; en küçük negatif sayıda taşma (OV) 1 olur'),
   comparator: arithMeta('comparator', 'Karşılaştırıcı (Comparator)', [['a', 'A'], ['b', 'B']], [['gt', '>'], ['eq', '='], ['lt', '<']],
     'A ile B’yi karşılaştırır: A>B, A=B, A<B. İşaretli (varsayılan) ya da işaretsiz, veri 1-32 bit'),
   minMax: arithMeta('minMax', 'En Küçük / En Büyük (Min/Max)', [['a', 'A'], ['b', 'B']], [['min', 'Min'], ['max', 'Max']],
@@ -2826,7 +2735,7 @@ export function createComponentInstance(
   // A new oscilloscope is evolution's: 3 inputs, 10 cycles, the clock trace shown, the label above the body
   if (type === 'digitalOscilloscope') return configureOsc({ ...inst, state: { ...inst.state, labelPos: 'top' } }, {});
   if (type === 'evoBuzzer') return configureEvoBuzzer({ ...inst, state: { ...inst.state, labelPos: 'top' } }, { volWidth: EVO_BUZZER_DEFAULT_VOL_WIDTH });
-  if (ARITH_TYPES.has(type)) return configureArith(inst, {});
+  if (ARITH_TYPES.has(type) && !getPart(type)) return configureArith(inst, {});
   if (MEM_TYPES.has(type)) return configureMem(inst, {});
   if (RAM_TYPES.has(type)) return configureRam(inst, {});
   if (IO_TYPES.has(type)) return configureIo(inst, {});
@@ -3128,84 +3037,13 @@ export const pinKey = (comp: CircuitComponentInstance, pin: CircuitPin): string 
   pin.id.startsWith(`${comp.id}_`) ? pin.id.slice(comp.id.length + 1) : pin.id;
 
 // ---- Parametric arithmetic (Logisim std/arith; Absolute, Min/Max, Square Root, Exponentiator from evolution) --
+// Settings, pins and layout: src/parts/shared/arith.ts. Adder, subtractor, negator and absolute are registry parts.
 
-export const ARITH_TYPES = new Set<ComponentType>([
-  'adder', 'subtractor', 'multiplier', 'divider', 'negator', 'absolute', 'comparator', 'minMax', 'shifter',
-  'squareRoot', 'exponentiator', 'bitAdder', 'bitFinder', 'alu',
-]);
-export const BIT_ADDER_MAX_INPUTS = 32;
-/** ALU operation codes (op value -> operation) */
-export const ALU_OPS = ['ADD', 'SUB', 'AND', 'OR', 'XOR', 'NOR', 'SLT', 'PASS-B'] as const;
-
-/** Pin keys of each arithmetic part in the order the simulator relies on (bit adder inputs: in0..in(n-1)) */
-export const ARITH_PINS: Partial<Record<ComponentType, { inputs: string[]; outputs: string[] }>> = {
-  adder: { inputs: ['a', 'b', 'cin'], outputs: ['out', 'cout'] },
-  subtractor: { inputs: ['a', 'b', 'bin'], outputs: ['out', 'bout'] },
-  multiplier: { inputs: ['a', 'b', 'cin'], outputs: ['out', 'cout'] },
-  divider: { inputs: ['a', 'b', 'upper'], outputs: ['out', 'rem'] },
-  negator: { inputs: ['in'], outputs: ['out'] },
-  absolute: { inputs: ['in'], outputs: ['out', 'ovf'] },
-  comparator: { inputs: ['a', 'b'], outputs: ['gt', 'eq', 'lt'] },
-  minMax: { inputs: ['a', 'b'], outputs: ['min', 'max'] },
-  shifter: { inputs: ['a', 'dist'], outputs: ['out'] },
-  squareRoot: { inputs: ['in', 'upper'], outputs: ['out', 'rem'] },
-  exponentiator: { inputs: ['a', 'b'], outputs: ['out', 'upper'] },
-  bitAdder: { inputs: [], outputs: ['out'] },
-  bitFinder: { inputs: ['in'], outputs: ['out', 'present'] },
-  alu: { inputs: ['a', 'b', 'op', 'cin'], outputs: ['out', 'z', 'n', 'c', 'v'] },
-};
-
-export interface ArithConfig {
-  /** Data width (1-32) */
-  width: number;
-  /** Bit adder: number of inputs (1-32); 1 for the others */
-  inputs: number;
+/** New data width / bit adder input count, pins placed (configureArithPins + updatePinPositions) */
+export function configureArith(comp: CircuitComponentInstance, patch: Parameters<typeof configureArithPins>[1]): CircuitComponentInstance {
+  return updatePinPositions(configureArithPins(comp, patch));
 }
 
-export function getArithConfig(comp: CircuitComponentInstance): ArithConfig {
-  return { width: comp.inputs[0]?.width ?? 1, inputs: comp.type === 'bitAdder' ? Math.max(1, comp.inputs.length) : 1 };
-}
-
-/** Operand reading of an arithmetic part (Logisim 'mode'): the comparator is signed unless set, the others unsigned */
-export function getArithMode(comp: CircuitComponentInstance): 'signed' | 'signedUnsigned' | 'unsigned' {
-  const m = comp.state.arithMode;
-  if (m === 'signedUnsigned' && comp.type !== 'multiplier') return 'signed';
-  return m ?? (comp.type === 'comparator' ? 'signed' : 'unsigned');
-}
-
-export function arithLayout(comp: CircuitComponentInstance) {
-  return arithGeometry(comp.type, getArithConfig(comp).inputs);
-}
-
-/** New data width / bit adder input count; pins keep their ids (and wires), widths follow the data width. */
-export function configureArith(comp: CircuitComponentInstance, patch: Partial<ArithConfig>): CircuitComponentInstance {
-  const cur = comp.inputs.length ? getArithConfig(comp) : { width: comp.type === 'exponentiator' ? 32 : 8, inputs: 1 };
-  const w = clampWidth(patch.width ?? cur.width);
-  const n = comp.type === 'bitAdder' ? Math.max(1, Math.min(BIT_ADDER_MAX_INPUTS, Math.round(patch.inputs ?? cur.inputs))) : 1;
-  const spec = ARITH_PINS[comp.type]!;
-  const meta = COMPONENT_CATALOG[comp.type];
-  const old = new Map<string, CircuitPin>();
-  for (const p of [...comp.inputs, ...comp.outputs]) old.set(pinKey(comp, p), p);
-  const pin = (key: string, type: 'input' | 'output'): CircuitPin => {
-    const name = [...meta.inputs, ...meta.outputs].find((d) => d.id === key)?.name ?? '';
-    return { ...pinWithWidth(old.get(key) ?? newPin(comp, key, name, type), arithPinWidth(comp.type, key, w, n)), name };
-  };
-  const inKeys = comp.type === 'bitAdder' ? Array.from({ length: n }, (_, i) => `in${i}`) : spec.inputs;
-  return updatePinPositions({
-    ...comp,
-    inputs: inKeys.map((k) => pin(k, 'input')),
-    outputs: spec.outputs.map((k) => pin(k, 'output')),
-  });
-}
-
-// BigInt views of fully defined bits (LSB first)
-const bitsToBig = (b: SignalValue[]): bigint => b.reduce<bigint>((acc, v, i) => (v === 1 ? acc | (1n << BigInt(i)) : acc), 0n);
-const bitsToSignedBig = (b: SignalValue[]): bigint => (b[b.length - 1] === 1 ? bitsToBig(b) - (1n << BigInt(b.length)) : bitsToBig(b));
-const bigToBits = (n: bigint, w: number): SignalValue[] => {
-  const m = 1n << BigInt(w);
-  const v = ((n % m) + m) % m;
-  return Array.from({ length: w }, (_, i) => ((v >> BigInt(i)) & 1n ? 1 : 0));
-};
 const isqrtBig = (n: bigint): bigint => {
   if (n < 2n) return n;
   let x = BigInt(Math.floor(Math.sqrt(Number(n))));
@@ -3237,15 +3075,6 @@ export function computeArith(comp: CircuitComponentInstance, ins: SignalValue[][
   const allX = (b: SignalValue[]) => b.every((v) => v === 'X');
   const mode = getArithMode(comp);
   switch (comp.type) {
-    case 'adder': {
-      // A carry-in that is x or open counts as 0; an E / x bit makes that sum bit E / x and the carry spreads it
-      const { sum, carry } = logisimSum(ins[0], ins[1], ins[2][0]);
-      return [sum, [carry]];
-    }
-    case 'subtractor': {
-      const { diff, borrow } = logisimDiff(ins[0], ins[1], ins[2][0]);
-      return [diff, [borrow]];
-    }
     case 'multiplier': {
       // Carry-in x or open (every bit) = 0. Undefined operands: the product bits below the first undefined
       // operand bit are still known, then x up to the first E bit, then E; the upper half is all x (or E)
@@ -3295,40 +3124,6 @@ export function computeArith(comp: CircuitComponentInstance, ins: SignalValue[][
       }
       const bad: SignalValue = [a, b, up].some((v) => v.includes('E')) ? 'E' : 'X';
       return [fill(w, bad), fill(w, bad)];
-    }
-    case 'negator':
-    case 'absolute': {
-      const x = ins[0];
-      if (defined(x)) {
-        if (comp.type === 'negator') return [bigToBits(-bitsToBig(x), w)];
-        const v = bitsToSignedBig(x);
-        const out = bigToBits(v < 0n ? -v : v, w);
-        return [out, [out[w - 1] === 1 ? 1 : 0]];
-      }
-      // Logisim's bitwise two's complement: low 0 bits stay 0 up to the first 1 (an x / E on the way spreads
-      // to the bits after it), every bit above that first 1 is inverted (x and E stay). Evolution's Absolute
-      // stops after the first phase (no inversion) and reports an E overflow
-      const bits = [...x];
-      let f: SignalValue = 0;
-      let pos = 0;
-      while (pos < w) {
-        const v = bits[pos];
-        if (v === 0) bits[pos] = f;
-        else if (v === 1) {
-          if (f !== 0) bits[pos] = f;
-          pos++;
-          break;
-        } else if (v === 'E') f = 'E';
-        else if (f === 0) f = v;
-        else bits[pos] = f;
-        pos++;
-      }
-      if (comp.type === 'absolute') return [bits, ['E']];
-      for (; pos < w; pos++) {
-        if (bits[pos] === 1) bits[pos] = 0;
-        else if (bits[pos] === 0) bits[pos] = 1;
-      }
-      return [bits];
     }
     case 'comparator': {
       // From the MSB down, the first differing pair decides (signed: the sign bits count the other way
@@ -4439,38 +4234,6 @@ const busValue = (vals: SignalValue[]): number | 'X' | 'E' => {
   return vals.reduce<number>((acc, v, i) => acc | ((v as number) << i), 0);
 };
 
-// Logisim's adder (Adder.computeSum): a carry-in that is x or floating counts as 0; an E or
-// undefined bit makes that sum bit E or x, and the carry spreads it to every higher bit
-const logisimSum = (a: SignalValue[], b: SignalValue[], cin: SignalValue): { sum: SignalValue[]; carry: SignalValue } => {
-  let carry: SignalValue = cin === 'X' || cin === 'Z' ? 0 : cin;
-  const sum: SignalValue[] = [];
-  for (let i = 0; i < a.length; i++) {
-    const ai = a[i];
-    const bi = b[i];
-    if (carry === 'E' || carry === 'X') {
-      sum.push(carry);
-    } else if (ai === 'E' || bi === 'E') {
-      sum.push('E');
-      carry = 'E';
-    } else if (!isLevel(ai) || !isLevel(bi) || !isLevel(carry)) {
-      sum.push('X');
-      carry = 'X';
-    } else {
-      const s: number = ai + bi + carry;
-      sum.push((s & 1) as 0 | 1);
-      carry = s >= 2 ? 1 : 0;
-    }
-  }
-  return { sum, carry };
-};
-
-// Logisim's subtractor: A + NOT B + NOT Bin, borrow = NOT carry (NOT of a non-level is E,
-// so an undefined B gives E); a borrow-in that is x or floating counts as 0
-const logisimDiff = (a: SignalValue[], b: SignalValue[], bin: SignalValue): { diff: SignalValue[]; borrow: SignalValue } => {
-  const { sum, carry } = logisimSum(a, b.map(sigNot), sigNot(bin === 'X' || bin === 'Z' ? 0 : bin));
-  return { diff: sum, borrow: sigNot(carry) };
-};
-
 // ---- Gate width (Logisim 'Data Bits' of the gates library) -----------------------------------------------
 // (the registry's logic gates, transistor, transmission gate, controlled buffer and inverter: src/parts/shared/
 // singleGate.tsx, multiGate.tsx, transistor.ts, controlledBuffer.ts)
@@ -5176,12 +4939,8 @@ export function simulateCircuitStep(
         }
         break;
       }
-      case 'adder':
-      case 'subtractor':
       case 'multiplier':
       case 'divider':
-      case 'negator':
-      case 'absolute':
       case 'comparator':
       case 'minMax':
       case 'shifter':

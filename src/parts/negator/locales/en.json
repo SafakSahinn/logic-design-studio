@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Negator",
+    "toolbox": "Negator",
+    "badge": "-x",
+    "description": "Gives the two's complement of the input (−X); data 1-32 bits"
+  }
+}

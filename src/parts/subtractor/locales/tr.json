@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Çıkarıcı (Subtractor)",
+    "toolbox": "Çıkarıcı",
+    "badge": "−",
+    "description": "A - B - borç girişi; borç çıkışı sonuç eksiye düştüğünde 1. Veri 1-32 bit"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "attributes": {
+    "arithWidth": {
+      "label": "Data bits",
+      "title": "Width of the data inputs and outputs (1-32)"
+    }
+  },
+  "analysis": {
+    "group": "{{type}} ({{width}} bits)"
+  }
+}

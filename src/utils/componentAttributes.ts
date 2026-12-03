@@ -714,8 +714,8 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   if (isTtlType(type)) list.push(ttlVccGndAttr, ttlInternalAttr);
   if (type === 'ttl74123') list.push(...MONO_RC_ATTRS);
   if (MEM_TYPES.has(type) && !list.includes(triggerAttr)) list.push(triggerAttr);
-  // Adder, subtractor, negator, absolute, square root: data width only
-  if (ARITH_TYPES.has(type) && !list.includes(arithWidthAttr)) list.push(arithWidthAttr);
+  // Square root: data width only (the registry's arithmetic parts have their own row)
+  if (ARITH_TYPES.has(type) && !getPart(type) && !list.includes(arithWidthAttr)) list.push(arithWidthAttr);
   if (type === 'led') list.push(ledColorAttr);
   if (type !== 'textLabel' && type !== 'image') list.push(labelPosAttr);
   return list;

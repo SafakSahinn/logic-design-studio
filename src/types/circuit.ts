@@ -64,12 +64,8 @@ export type ComponentType =
   | 'rgbVideo'
   // Logisim-evolution decorative image of the Base library (Aşama 5e)
   | 'image'
-  | 'adder'
-  | 'subtractor'
   | 'multiplier'
   | 'divider'
-  | 'negator'
-  | 'absolute'
   | 'comparator'
   | 'minMax'
   | 'shifter'

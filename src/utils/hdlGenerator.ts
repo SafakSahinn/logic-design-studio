@@ -1741,12 +1741,8 @@ function buildModule(
         }
         break;
       }
-      case 'adder':
-      case 'subtractor':
       case 'multiplier':
       case 'divider':
-      case 'negator':
-      case 'absolute':
       case 'comparator':
       case 'minMax':
       case 'shifter':
@@ -2139,7 +2135,16 @@ function buildModule(
               if (open !== undefined) return inp(i, open);
               return quiet ? inputExpr(pin?.id) : inp(i);
             },
-            inputBits: (i) => wideBits(i) as unknown as HdlBit[],
+            inputBits: (i, quiet) => {
+              const pin = c.inputs[i];
+              if (!quiet || !pin) return wideBits(i) as unknown as HdlBit[];
+              const r = readBits(pin.id, pin.width ?? 1);
+              return (r.mismatch ? wideBits(i) : r.bits) as unknown as HdlBit[];
+            },
+            floats: (i) => {
+              const pin = c.inputs[i];
+              return !pin || readBits(pin.id, pin.width ?? 1).floating;
+            },
             bit: (e) => (e === L.one || e === L.zero ? { k: 'lit', v: e === L.one ? 1 : 0 } : { k: 'sig', e }) as unknown as HdlBit,
             concat: (bits) => compose(bits as unknown as Bit[]),
             attached: (i) => {
@@ -2171,6 +2176,14 @@ function buildModule(
             signal: (hint, width = 1) => {
               const n = names.make(`${nm}_${hint}`, 's');
               declare(n, width);
+              return n;
+            },
+            assignTo: (name, expr) => {
+              emit(name, expr);
+            },
+            declare: (hint, fallback, render) => {
+              const n = names.make(`${nm}_${hint}`, fallback);
+              extraDecls.push(...render(n));
               return n;
             },
             lines: (...text) => {
@@ -2362,20 +2375,6 @@ function arithModel(lang: Lang, c: CircuitComponentInstance, hasUpper: boolean):
   });
   const sg = mode !== 'unsigned';
   switch (c.type) {
-    case 'adder':
-    case 'subtractor': {
-      // w+1 bits: the top one is the carry, or the borrow (A - B - Bin below zero)
-      const op = c.type === 'adder' ? '+' : '-';
-      const r = (p: string) => `resize(unsigned(${p}), ${w + 1})`;
-      return make(
-        [w, w, 1],
-        [w, 1],
-        [`reg [${w}:0] s`],
-        [`s = p0 ${op} p1 ${op} p2;`, '$R = s;'],
-        [`s : ${vec(w + 1)}`],
-        [`s := ${r('p0')} ${op} ${r('p1')} ${op} ${r('p2')};`, 'return std_logic_vector(s);']
-      );
-    }
     case 'multiplier': {
       // A * B + Cin over 2w bits (low half = product, high half = carry out); signed operands sign-extended
       const ua = mode === 'unsigned';
@@ -2422,18 +2421,6 @@ function arithModel(lang: Lang, c: CircuitComponentInstance, hasUpper: boolean):
         ]
       );
     }
-    case 'negator':
-      return make([w], [w], [], ['$R = -p0;'], [], ['return std_logic_vector(0 - unsigned(p0));']);
-    case 'absolute':
-      // |A| (the most negative value stays itself); overflow = the result's top bit
-      return make(
-        [w],
-        [w, 1],
-        [`reg [${w - 1}:0] a`],
-        [`a = p0[${w - 1}] ? -p0 : p0;`, `$R = {a[${w - 1}], a};`],
-        [`a : ${vec(w)}`],
-        ['a := unsigned(p0);', `if a(${w - 1}) = '1' then a := 0 - a; end if;`, `return a(${w - 1}) & std_logic_vector(a);`]
-      );
     case 'comparator':
     case 'minMax': {
       // Signed: inverting both sign bits turns the signed order into the unsigned one

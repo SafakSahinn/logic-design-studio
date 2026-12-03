@@ -324,8 +324,11 @@ export interface HdlContext {
   /**
    * Every bit of input pin `index` (as wide as the pin), LSB first: open or mismatched bits are 0 and noted like
    * input(). Rearrange them and join them with concat() to work on single bits (an extender, a bit swap).
+   * `quiet`: open bits read 0 without a note (a net of mismatched widths is still noted).
    */
-  inputBits(index: number): HdlBit[];
+  inputBits(index: number, quiet?: boolean): HdlBit[];
+  /** Some bit of input pin `index` has no driver, or the pin is missing (a net of mismatched widths does not float) */
+  floats(index: number): boolean;
   /** A 1-bit expression as a bit for concat(); `zero` / `one` become constant bits */
   bit(expr: string): HdlBit;
   /** LSB-first bits as one expression: neighbouring bits of a signal become a slice, constant bits a literal */
@@ -354,6 +357,13 @@ export interface HdlContext {
   assign(index: number, expr: string): void;
   /** Declares an internal signal of the module and returns its unique name */
   signal(hint: string, width?: number): string;
+  /** Drives an internal signal (from signal()) with an expression */
+  assignTo(name: string, expr: string): void;
+  /**
+   * Declarations of the module's declarative part (a Verilog / VHDL function of the part): `render` gets their unique
+   * name, made from the part's name and `hint` (`fallback` when that gives no identifier), and returns their lines
+   */
+  declare(hint: string, fallback: string, render: (name: string) => string[]): string;
   /** Adds lines to the module body as written (indent them by two spaces) */
   lines(...text: string[]): void;
   /** Adds a comment line to the module body */

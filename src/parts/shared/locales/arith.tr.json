@@ -1,0 +1,11 @@
+{
+  "attributes": {
+    "arithWidth": {
+      "label": "Veri bit",
+      "title": "Veri girişlerinin ve çıkışlarının genişliği (1-32)"
+    }
+  },
+  "analysis": {
+    "group": "{{type}} ({{width}} bit)"
+  }
+}
