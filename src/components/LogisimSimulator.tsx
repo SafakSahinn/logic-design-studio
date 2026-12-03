@@ -422,13 +422,7 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   bcdTo7Seg: { label: 'Hex → 7-Seg', badge: 'Hex' },
   binToBcd: { label: 'İkili → BCD', badge: 'BFH' },
   bcdToSevenSegment: { label: 'BCD → 7-Seg', badge: 'BFH' },
-  multiplier: { label: 'Çarpıcı', badge: '×' },
-  divider: { label: 'Bölücü', badge: '÷' },
-  comparator: { label: 'Karşılaştırıcı', badge: '≶' },
-  minMax: { label: 'Min / Max', badge: 'Min' },
   shifter: { label: 'Kaydırıcı', badge: '<<' },
-  squareRoot: { label: 'Karekök', badge: '√' },
-  exponentiator: { label: 'Üs Alıcı', badge: 'yˣ' },
   bitAdder: { label: 'Bit Sayıcı', badge: '#1' },
   bitFinder: { label: 'Bit Bulucu', badge: 'Bul' },
   alu: { label: 'ALU', badge: 'ALU' },
@@ -5871,41 +5865,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
 
 
-      case 'multiplier':
-      case 'divider':
-      case 'comparator':
-      case 'minMax':
       case 'shifter':
-      case 'squareRoot':
-      case 'exponentiator':
       case 'bitAdder':
       case 'bitFinder':
       case 'alu':
         // The arithmetic parts not yet in the registry: the registry's painter frame (src/parts/shared/arithPart.tsx)
         // with each part's symbol and port labels
-        return drawArith(comp, { cadTheme, strokeColor, strokeWidth, fillColor, gateTextClass }, ({ W, H, sx, sy, ln, portLabel, upright }) => {
+        return drawArith(comp, { cadTheme, strokeColor, strokeWidth, fillColor, gateTextClass }, ({ W, H, sx, sy, ln, upright, portLabel }) => {
           switch (comp.type) {
-            case 'multiplier':
-              return { symbol: [ln(-5, -5, 5, 5, 'a'), ln(-5, 5, 5, -5, 'b')], labels: [portLabel('cin', 'c in', true), portLabel('cout', 'c out', true)] };
-            case 'divider':
-              return {
-                symbol: [ln(-5, 0, 5, 0, 'h'), <circle key="d1" cx={sx} cy={sy - 5} r={2} fill={strokeColor} />, <circle key="d2" cx={sx} cy={sy + 5} r={2} fill={strokeColor} />],
-                labels: [portLabel('upper', 'upper', true), portLabel('rem', 'rem', true)],
-              };
-            case 'squareRoot':
-              return {
-                symbol: (
-                  <polyline
-                    points={`${sx - 5},${sy} ${sx - 2},${sy + 5} ${sx + 1},${sy - 5} ${sx + 5},${sy - 5}`}
-                    fill="none"
-                    stroke={strokeColor}
-                    strokeWidth={2}
-                    strokeLinejoin="round"
-                    strokeLinecap="round"
-                  />
-                ),
-                labels: [portLabel('upper', 'upper', true), portLabel('rem', 'rem', true)],
-              };
             case 'bitAdder':
               return { symbol: [ln(-2, -5, -2, 5, 'a'), ln(2, -5, 2, 5, 'b'), ln(-5, -2, 5, -2, 'c'), ln(-5, 2, 5, 2, 'd')] };
             case 'shifter': {
@@ -5920,12 +5887,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               if (t === 'rl') return { symbol: [r(6, -1, 4, 3, 'a'), r(8, -7, 2, 8, 'b'), r(0, -7, 2, 8, 'c'), r(0, -7, 10, 2, 'd'), arrow(3, 4)] };
               return { symbol: [r(2, -1, 8, 3, 'a'), arrow(0, 4)] };
             }
-            case 'comparator':
-              return { labels: [portLabel('gt', '>', false), portLabel('eq', '=', false), portLabel('lt', '<', false)] };
-            case 'minMax':
-              return { labels: [portLabel('min', 'Min', false), portLabel('max', 'Max', false)] };
-            case 'exponentiator':
-              return { labels: [portLabel('out', 'yˣ', false), portLabel('upper', 'upper', true)] };
             case 'alu':
               // No Logisim counterpart: "ALU" in the middle, the select / carry-in and flag pins labelled
               return {

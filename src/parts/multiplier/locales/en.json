@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Multiplier",
+    "toolbox": "Multiplier",
+    "badge": "×",
+    "description": "A × B + carry in (data width); low half P, high half Cout. Unsigned, signed or signed × unsigned"
+  }
+}

@@ -24,11 +24,9 @@ import {
   bigToBits,
   bitAdderOutBits,
   bitFinderOutBits,
-  bitsToBig,
   bitsToSignedBig,
   configureArithPins,
   getArithConfig,
-  getArithMode,
   logisimDiff,
   logisimSum,
   clampBitWidth,
@@ -2617,20 +2615,8 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
   },
   // Parametric arithmetic (Logisim std/arith). configureArith rebuilds the pins and arithLayout places them
   // by key with Logisim's geometry (a 40x40 body, the main output in the middle of the right side)
-  multiplier: arithMeta('multiplier', 'Çarpıcı (Multiplier)', [['a', 'A'], ['b', 'B'], ['cin', 'Cin']], [['out', 'P'], ['cout', 'Cout']],
-    'A × B + elde girişi (veri genişliğinde); alt yarı P, üst yarı Cout. İşaretsiz, işaretli ya da işaretli×işaretsiz'),
-  divider: arithMeta('divider', 'Bölücü (Divider)', [['a', 'A'], ['b', 'B'], ['upper', 'Üst']], [['out', 'Q'], ['rem', 'R']],
-    '(Üst:A) / B; bölüm Q, kalan R. Sıfıra bölmede bölen 1 sayılır. İşaretsiz ya da işaretli'),
-  comparator: arithMeta('comparator', 'Karşılaştırıcı (Comparator)', [['a', 'A'], ['b', 'B']], [['gt', '>'], ['eq', '='], ['lt', '<']],
-    'A ile B’yi karşılaştırır: A>B, A=B, A<B. İşaretli (varsayılan) ya da işaretsiz, veri 1-32 bit'),
-  minMax: arithMeta('minMax', 'En Küçük / En Büyük (Min/Max)', [['a', 'A'], ['b', 'B']], [['min', 'Min'], ['max', 'Max']],
-    'A ve B’den küçüğünü ve büyüğünü verir; işaretsiz ya da işaretli'),
   shifter: arithMeta('shifter', 'Kaydırıcı (Shifter)', [['a', 'X'], ['dist', 'D']], [['out', 'Y']],
     'Veriyi D bit kaydırır ya da döndürür: mantıksal sola/sağa, aritmetik sağa, sola/sağa döndürme'),
-  squareRoot: arithMeta('squareRoot', 'Karekök (Square Root)', [['in', 'X'], ['upper', 'Üst']], [['out', '√'], ['rem', 'R']],
-    '(Üst:X) sayısının tam karekökü ve kalanı'),
-  exponentiator: arithMeta('exponentiator', 'Üs Alıcı (Exponentiator)', [['a', 'A'], ['b', 'B']], [['out', 'Alt'], ['upper', 'Üst']],
-    'A üzeri B; sonucun alt yarısı ve üst yarısı. İşaretsiz ya da işaretli'),
   bitAdder: arithMeta('bitAdder', 'Bit Sayıcı (Bit Adder)', [['in0', '']], [['out', '#']],
     'Girişlerdeki 1 bitlerini sayar; 1-32 giriş, her biri 1-32 bit'),
   bitFinder: arithMeta('bitFinder', 'Bit Bulucu (Bit Finder)', [['in', 'X']], [['out', 'i'], ['present', '?']],
@@ -3044,117 +3030,16 @@ export function configureArith(comp: CircuitComponentInstance, patch: Parameters
   return updatePinPositions(configureArithPins(comp, patch));
 }
 
-const isqrtBig = (n: bigint): bigint => {
-  if (n < 2n) return n;
-  let x = BigInt(Math.floor(Math.sqrt(Number(n))));
-  while (x * x > n) x--;
-  while ((x + 1n) * (x + 1n) <= n) x++;
-  return x;
-};
-const powModBig = (base: bigint, exp: bigint, mod: bigint): bigint => {
-  let r = 1n % mod;
-  let b = ((base % mod) + mod) % mod;
-  let e = exp;
-  while (e > 0n) {
-    if (e & 1n) r = (r * b) % mod;
-    e >>= 1n;
-    if (e > 0n) b = (b * b) % mod;
-  }
-  return r;
-};
-
 /**
  * Outputs of an arithmetic part (bits LSB first, in ARITH_PINS output order) from its input bits (open or
- * undriven bits are x). Rules of Logisim 2.7.1 and evolution (std/arith), checked against the 2.7.1 jar;
- * the multiplier / divider modes and the four extra parts are evolution's.
+ * undriven bits are x) for the parts not yet in the registry: shifter, bit adder, bit finder, ALU. Rules of
+ * Logisim 2.7.1 (std/arith), checked against the 2.7.1 jar; the ALU has no Logisim counterpart.
  */
 export function computeArith(comp: CircuitComponentInstance, ins: SignalValue[][]): SignalValue[][] {
   const { width: w } = getArithConfig(comp);
   const fill = (n: number, v: SignalValue): SignalValue[] => new Array<SignalValue>(n).fill(v);
   const defined = (b: SignalValue[]) => b.every(isLevel);
-  const allX = (b: SignalValue[]) => b.every((v) => v === 'X');
-  const mode = getArithMode(comp);
   switch (comp.type) {
-    case 'multiplier': {
-      // Carry-in x or open (every bit) = 0. Undefined operands: the product bits below the first undefined
-      // operand bit are still known, then x up to the first E bit, then E; the upper half is all x (or E)
-      const [a, b] = ins;
-      const c = allX(ins[2]) ? fill(w, 0) : ins[2];
-      if (defined(a) && defined(b) && defined(c)) {
-        const ua = mode === 'unsigned';
-        const ub = mode !== 'signed';
-        const r = (ua ? bitsToBig(a) : bitsToSignedBig(a)) * (ub ? bitsToBig(b) : bitsToSignedBig(b)) + (ua && ub ? bitsToBig(c) : bitsToSignedBig(c));
-        return [bigToBits(r, w), bigToBits(r >> BigInt(w), w)];
-      }
-      const firstBad = (pred: (v: SignalValue) => boolean) =>
-        Math.min(...[a, b, c].map((v) => {
-          const i = v.findIndex(pred);
-          return i < 0 ? w : i;
-        }));
-      const known = firstBad((v) => !isLevel(v));
-      const err = firstBad((v) => v === 'E');
-      const low = (v: SignalValue[]) => bitsToBig(v.slice(0, known));
-      const r = low(a) * low(b) + low(c);
-      const out = Array.from({ length: w }, (_, i): SignalValue => (i < known ? ((r >> BigInt(i)) & 1n ? 1 : 0) : i < err ? 'X' : 'E'));
-      return [out, fill(w, err < w ? 'E' : 'X')];
-    }
-    case 'divider': {
-      // (upper:A) / B, an open or all-x upper half counts as 0, a divisor of 0 counts as 1; any undefined
-      // operand bit makes both outputs all E (an E bit somewhere) or all x
-      const [a, b] = ins;
-      const hasUpper = !allX(ins[2]);
-      const up = hasUpper ? ins[2] : fill(w, 0);
-      if (defined(a) && defined(b) && defined(up)) {
-        const W = BigInt(w);
-        let q: bigint;
-        let r: bigint;
-        if (mode === 'unsigned') {
-          const den = bitsToBig(b) || 1n;
-          const num = hasUpper ? (bitsToBig(up) << W) | bitsToBig(a) : bitsToBig(a);
-          q = num / den;
-          r = num % den;
-        } else {
-          const bb = bitsToSignedBig(b);
-          const den = bb === 0n ? 1n : bb;
-          const num = hasUpper ? (bitsToSignedBig(up) << W) | bitsToBig(a) : bitsToSignedBig(a);
-          q = num / den;
-          r = num % den;
-        }
-        return [bigToBits(q, w), bigToBits(r, w)];
-      }
-      const bad: SignalValue = [a, b, up].some((v) => v.includes('E')) ? 'E' : 'X';
-      return [fill(w, bad), fill(w, bad)];
-    }
-    case 'comparator': {
-      // From the MSB down, the first differing pair decides (signed: the sign bits count the other way
-      // round); an E or undefined bit met first gives E or x on all three outputs
-      let res: SignalValue[] = [0, 1, 0];
-      for (let pos = w - 1; pos >= 0; pos--) {
-        let ab = ins[0][pos];
-        let bb = ins[1][pos];
-        if (pos === w - 1 && ab !== bb && mode !== 'unsigned') [ab, bb] = [bb, ab];
-        if (ab === 'E' || bb === 'E') {
-          res = ['E', 'E', 'E'];
-          break;
-        }
-        if (!isLevel(ab) || !isLevel(bb)) {
-          res = ['X', 'X', 'X'];
-          break;
-        }
-        if (ab !== bb) {
-          res = ab === 1 ? [1, 0, 0] : [0, 0, 1];
-          break;
-        }
-      }
-      return res.map((v) => [v]);
-    }
-    case 'minMax': {
-      const [a, b] = ins;
-      if (!defined(a) || !defined(b)) return [fill(w, 'E'), fill(w, 'E')];
-      const av = mode === 'unsigned' ? bitsToBig(a) : bitsToSignedBig(a);
-      const bv = mode === 'unsigned' ? bitsToBig(b) : bitsToSignedBig(b);
-      return av <= bv ? [a, b] : [b, a];
-    }
     case 'shifter': {
       // A distance with any undefined bit gives all E. Logical shifts fill 0, arithmetic right fills the top
       // bit, rotations move bits round (a distance past the width wraps once); undefined data bits move along
@@ -3176,31 +3061,6 @@ export function computeArith(comp: CircuitComponentInstance, ins: SignalValue[][
         for (let i = 0; i < w; i++) y[i] = t === 'rr' ? x[(i + d) % w] : x[(i - d + w) % w];
       }
       return [y];
-    }
-    case 'squareRoot': {
-      const a = ins[0];
-      const up = allX(ins[1]) ? fill(w, 0) : ins[1];
-      if (defined(a) && defined(up)) {
-        const num = (bitsToBig(up) << BigInt(w)) | bitsToBig(a);
-        const root = isqrtBig(num);
-        return [bigToBits(root, w), bigToBits(num - root * root, w)];
-      }
-      const bad: SignalValue = a.includes('E') || up.includes('E') ? 'E' : 'X';
-      return [fill(w, bad), fill(w, bad)];
-    }
-    case 'exponentiator': {
-      // A^B, low half and high half of the (wrapped) result; signed: a negative exponent gives 0. An undefined
-      // operand gives E / x (evolution outputs all ones there, a bug not copied)
-      const [a, b] = ins;
-      if (!defined(a) || !defined(b)) {
-        const bad: SignalValue = a.includes('E') || b.includes('E') ? 'E' : 'X';
-        return [fill(w, bad), fill(w, bad)];
-      }
-      const signed = mode !== 'unsigned';
-      const base = signed ? bitsToSignedBig(a) : bitsToBig(a);
-      const exp = signed ? bitsToSignedBig(b) : bitsToBig(b);
-      const r = bitsToBig(a) === 1n ? 1n : exp < 0n ? 0n : powModBig(base, exp, 1n << BigInt(2 * w));
-      return [bigToBits(r, w), bigToBits(r >> BigInt(w), w)];
     }
     case 'bitAdder': {
       // Counts the 1 bits; every bit that is x or E could be either, so output bits that could differ are E
@@ -4939,13 +4799,7 @@ export function simulateCircuitStep(
         }
         break;
       }
-      case 'multiplier':
-      case 'divider':
-      case 'comparator':
-      case 'minMax':
       case 'shifter':
-      case 'squareRoot':
-      case 'exponentiator':
       case 'bitAdder':
       case 'bitFinder':
       case 'alu':

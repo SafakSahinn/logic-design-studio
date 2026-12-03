@@ -3,6 +3,18 @@
     "arithWidth": {
       "label": "Data bits",
       "title": "Width of the data inputs and outputs (1-32)"
+    },
+    "arithMode": {
+      "label": "Number type",
+      "title": "How the inputs are read",
+      "options": {
+        "signed": "Signed",
+        "signedTitle": "Two's complement",
+        "signedUnsigned": "Signed × unsigned",
+        "signedUnsignedTitle": "A is read signed, B unsigned",
+        "unsigned": "Unsigned",
+        "unsignedTitle": "Unsigned number"
+      }
     }
   },
   "analysis": {

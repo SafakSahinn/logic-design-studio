@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "name": "Bölücü (Divider)",
+    "toolbox": "Bölücü",
+    "badge": "÷",
+    "description": "(Üst:A) / B; bölüm Q, kalan R. Sıfıra bölmede bölen 1 sayılır. İşaretsiz ya da işaretli"
+  },
+  "hdl": {
+    "divideByZero": "bölen 0 ise 1 ile bölünür (simülatördeki gibi)"
+  },
+  "analysis": {
+    "groupSigned": "{{type}} ({{width}} bit, işaretli)"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Minimum / Maximum",
+    "toolbox": "Min / Max",
+    "badge": "Min",
+    "description": "Gives the smaller and the larger of A and B; unsigned or signed"
+  }
+}

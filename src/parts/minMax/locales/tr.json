@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "En Küçük / En Büyük (Min/Max)",
+    "toolbox": "Min / Max",
+    "badge": "Min",
+    "description": "A ve B’den küçüğünü ve büyüğünü verir; işaretsiz ya da işaretli"
+  }
+}

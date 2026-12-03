@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Çarpıcı (Multiplier)",
+    "toolbox": "Çarpıcı",
+    "badge": "×",
+    "description": "A × B + elde girişi (veri genişliğinde); alt yarı P, üst yarı Cout. İşaretsiz, işaretli ya da işaretli×işaretsiz"
+  }
+}

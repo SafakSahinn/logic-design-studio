@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "name": "Divider",
+    "toolbox": "Divider",
+    "badge": "÷",
+    "description": "(Upper:A) / B; quotient Q, remainder R. Dividing by zero divides by 1. Unsigned or signed"
+  },
+  "hdl": {
+    "divideByZero": "a divisor of 0 divides by 1 (as in the simulator)"
+  },
+  "analysis": {
+    "groupSigned": "{{type}} ({{width}} bits, signed)"
+  }
+}

@@ -274,6 +274,13 @@ export function configureArithPins(comp: CircuitComponentInstance, patch: Partia
 
 export const isLevel = (v: SignalValue): v is 0 | 1 => v === 0 || v === 1;
 export const sigNot = (a: SignalValue): SignalValue => (isLevel(a) ? (a === 1 ? 0 : 1) : 'E');
+export const fillBits = (n: number, v: SignalValue): SignalValue[] => new Array<SignalValue>(n).fill(v);
+/** Every bit 0 or 1 */
+export const definedBits = (b: SignalValue[]): boolean => b.every(isLevel);
+/** Every bit x: an open input (an open carry in / upper half counts as 0) */
+export const allX = (b: SignalValue[]): boolean => b.every((v) => v === 'X');
+/** E when some bit of the operands is E, else x */
+export const badOf = (...ops: SignalValue[][]): SignalValue => (ops.some((v) => v.includes('E')) ? 'E' : 'X');
 
 // BigInt views of fully defined bits (LSB first)
 export const bitsToBig = (b: SignalValue[]): bigint => b.reduce<bigint>((acc, v, i) => (v === 1 ? acc | (1n << BigInt(i)) : acc), 0n);

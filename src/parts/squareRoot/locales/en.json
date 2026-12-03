@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Square Root",
+    "toolbox": "Square Root",
+    "badge": "√",
+    "description": "Integer square root of (Upper:X) and its remainder"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Karşılaştırıcı (Comparator)",
+    "toolbox": "Karşılaştırıcı",
+    "badge": "≶",
+    "description": "A ile B’yi karşılaştırır: A>B, A=B, A<B. İşaretli (varsayılan) ya da işaretsiz, veri 1-32 bit"
+  }
+}

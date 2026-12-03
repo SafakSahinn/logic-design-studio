@@ -3,6 +3,18 @@
     "arithWidth": {
       "label": "Veri bit",
       "title": "Veri girişlerinin ve çıkışlarının genişliği (1-32)"
+    },
+    "arithMode": {
+      "label": "Sayı türü",
+      "title": "Girişlerin nasıl okunduğu",
+      "options": {
+        "signed": "İşaretli",
+        "signedTitle": "İkiye tümleyen",
+        "signedUnsigned": "İşaretli × işaretsiz",
+        "signedUnsignedTitle": "A işaretli, B işaretsiz okunur",
+        "unsigned": "İşaretsiz",
+        "unsignedTitle": "İşaretsiz sayı"
+      }
     }
   },
   "analysis": {

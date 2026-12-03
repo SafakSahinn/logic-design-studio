@@ -61,6 +61,12 @@ import './adder';
 import './subtractor';
 import './negator';
 import './absolute';
+import './multiplier';
+import './divider';
+import './comparator';
+import './minMax';
+import './squareRoot';
+import './exponentiator';
 
 export {
   allParts,

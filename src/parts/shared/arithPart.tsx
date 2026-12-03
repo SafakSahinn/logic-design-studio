@@ -56,6 +56,22 @@ export const arithWidthRow: PartAttribute = {
   set: (c, v) => (getArithConfig(c).width === Number(v) ? null : reconfigureArith(c, { width: Number(v) })),
 };
 
+/**
+ * The operand mode row (Logisim's mode attribute): signed or unsigned, the multiplier also signed x unsigned (A signed,
+ * B unsigned)
+ */
+export function arithModeRow(signedUnsigned = false): PartAttribute {
+  const opt = (value: string) => ({ value, labelKey: `attributes.arithMode.options.${value}`, titleKey: `attributes.arithMode.options.${value}Title` });
+  return {
+    key: 'arithMode',
+    kind: 'buttons',
+    options: [opt('signed'), ...(signedUnsigned ? [opt('signedUnsigned')] : []), opt('unsigned')],
+    get: (c) => getArithMode(c),
+    set: (c, v) =>
+      getArithMode(c) === v ? null : { comp: { ...c, state: { ...c.state, arithMode: v as 'signed' | 'signedUnsigned' | 'unsigned' } }, stateOnly: true },
+  };
+}
+
 // ---- Painter: Logisim std/arith's plain box, a symbol just left of the location (the main output) and small port
 // labels just inside their pins. Logisim has no facing for these; here the body turns as a whole, so text and symbols
 // are turned back around their own point and stay upright
@@ -253,6 +269,8 @@ export interface ArithSpec {
   transistors(comp: CircuitComponentInstance): number;
   /** Rows after the data width row */
   rows?: PartAttribute[];
+  /** Key of the report group text (default "analysis.group"; it gets type and width) */
+  groupKey?(comp: CircuitComponentInstance): string;
 }
 
 function simulateArith(spec: ArithSpec) {
@@ -279,7 +297,7 @@ export function arithPart(id: PartId & ArithType, spec: ArithSpec): PartDefiniti
     hdl: (c, ctx) => arithHdl(c, ctx, spec.hdl, spec.hdlComment),
     analysis: {
       transistors: spec.transistors,
-      groupName: (c) => text(id, 'analysis.group', { type: id.toUpperCase(), width: getArithConfig(c).width }),
+      groupName: (c) => text(id, spec.groupKey?.(c) ?? 'analysis.group', { type: id.toUpperCase(), width: getArithConfig(c).width }),
     },
     draw: (comp, ctx) => drawArith(comp, ctx, spec.decorate),
   };

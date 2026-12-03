@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Exponentiator",
+    "toolbox": "Exponentiator",
+    "badge": "yˣ",
+    "description": "A to the power B; the low half and the upper half of the result. Unsigned or signed"
+  }
+}

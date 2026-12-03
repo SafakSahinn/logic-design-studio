@@ -7,7 +7,6 @@ import {
   MEM_TYPES,
   RAM_TYPES,
   getArithConfig,
-  getArithMode,
   getMemConfig,
   getRamConfig,
   getTrigger,
@@ -248,7 +247,6 @@ function arithGroupDetail(c: CircuitComponentInstance): string {
   const { width, inputs } = getArithConfig(c);
   const parts = [`${width} bit`];
   if (c.type === 'bitAdder') parts.push(`${inputs} giriş`);
-  if (c.type === 'divider' && getArithMode(c) !== 'unsigned') parts.push('işaretli');
   if (c.type === 'bitFinder') parts.push(c.state.findType ?? 'low1');
   return parts.join(', ');
 }
@@ -291,36 +289,16 @@ function ramClearWired(c: CircuitComponentInstance, wired: Set<string>): boolean
 // Transistor count of one part: custom ICs count their contents
 function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Set<string> = new Set()): number {
   switch (c.type) {
-    case 'multiplier':
-    case 'divider':
-    case 'comparator':
-    case 'minMax':
     case 'shifter':
-    case 'squareRoot':
-    case 'exponentiator':
     case 'bitAdder':
     case 'bitFinder':
     case 'alu': {
       // Same scale as the fixed parts (full adder 28, full subtractor 32, 2:1 MUX 14, 4-bit comparator 64):
-      // ripple adder / subtractor, invert + increment, array multiplier (w^2 AND + FA cells), restoring array
-      // divider (w^2 subtract + select cells), barrel shifter, square-and-multiply exponentiator
+      // barrel shifter, bit counter, priority scan, ALU (the registry's arithmetic parts give their own)
       const { width: w, inputs: n } = getArithConfig(c);
-      const signed = getArithMode(c) !== 'unsigned';
       switch (c.type) {
-        case 'comparator':
-          return 16 * w;
-        case 'minMax':
-          return 44 * w;
         case 'shifter':
           return 14 * w * shifterDistBits(w);
-        case 'multiplier':
-          return 34 * w * w;
-        case 'divider':
-          return 46 * w * w + (signed ? 80 * w : 0); // signed: conditional negation of 2 inputs + 2 outputs
-        case 'squareRoot':
-          return 23 * w * w;
-        case 'exponentiator':
-          return 68 * w * w * w;
         case 'bitAdder':
           return 28 * n * w;
         case 'alu':

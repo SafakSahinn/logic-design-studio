@@ -81,7 +81,6 @@ import {
   RAM_ADDR_MIN,
   type RamConfig,
   getArithConfig,
-  getArithMode,
   getBitWidth,
   getGateWidth,
   getCounterMax,
@@ -512,29 +511,6 @@ const bitAdderInputsAttr: AttrDef = {
   set: (c, v) => (getArithConfig(c).inputs === Number(v) ? null : reconfigureArith(c, { inputs: Number(v) })),
 };
 
-const SIGNED_OPTION: AttrOption = { value: 'signed', label: 'İşaretli', title: 'İkiye tümleyen' };
-const UNSIGNED_OPTION: AttrOption = { value: 'unsigned', label: 'İşaretsiz', title: 'İşaretsiz sayı' };
-
-const arithModeAttr: AttrDef = {
-  key: 'arithMode',
-  label: 'Sayı türü',
-  kind: 'buttons',
-  title: 'Girişlerin nasıl okunduğu',
-  options: [SIGNED_OPTION, UNSIGNED_OPTION],
-  get: (c) => getArithMode(c),
-  set: (c, v) => (getArithMode(c) === v ? null : withState(c, { arithMode: v as 'signed' | 'unsigned' })),
-};
-
-const multiplierModeAttr: AttrDef = {
-  ...arithModeAttr,
-  options: [
-    SIGNED_OPTION,
-    { value: 'signedUnsigned', label: 'İşaretli × işaretsiz', title: 'A işaretli, B işaretsiz okunur' },
-    UNSIGNED_OPTION,
-  ],
-  set: (c, v) => (getArithMode(c) === v ? null : withState(c, { arithMode: v as 'signed' | 'signedUnsigned' | 'unsigned' })),
-};
-
 const shiftTypeAttr: AttrDef = {
   key: 'shiftType',
   label: 'Kaydırma',
@@ -602,15 +578,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   switch (type) {
     case 'led':
       list.push(bitWidthAttr);
-      break;
-    case 'comparator':
-    case 'divider':
-    case 'minMax':
-    case 'exponentiator':
-      list.push(arithWidthAttr, arithModeAttr);
-      break;
-    case 'multiplier':
-      list.push(arithWidthAttr, multiplierModeAttr);
       break;
     case 'shifter':
       list.push(arithWidthAttr, shiftTypeAttr);
@@ -714,7 +681,7 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   if (isTtlType(type)) list.push(ttlVccGndAttr, ttlInternalAttr);
   if (type === 'ttl74123') list.push(...MONO_RC_ATTRS);
   if (MEM_TYPES.has(type) && !list.includes(triggerAttr)) list.push(triggerAttr);
-  // Square root: data width only (the registry's arithmetic parts have their own row)
+  // ALU: data width only (the registry's arithmetic parts have their own row)
   if (ARITH_TYPES.has(type) && !getPart(type) && !list.includes(arithWidthAttr)) list.push(arithWidthAttr);
   if (type === 'led') list.push(ledColorAttr);
   if (type !== 'textLabel' && type !== 'image') list.push(labelPosAttr);
