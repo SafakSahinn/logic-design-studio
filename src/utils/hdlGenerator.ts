@@ -9,8 +9,6 @@ import {
   BCD_7SEG_CODES,
   binToBcdAdd3Cells,
   binToBcdBits,
-  bitAdderOutBits,
-  bitFinderOutBits,
   getArithConfig,
   FLIP_FLOP_TYPES,
   flipFlopDataKeys,
@@ -22,7 +20,6 @@ import {
   MEM_PAGE_SIZE,
   ramByteEnableCount,
   ramPinKeys,
-  shifterDistBits,
   pinKey,
   getIo5Config,
   getVideoConfig,
@@ -1740,14 +1737,11 @@ function buildModule(
         }
         break;
       }
-      case 'shifter':
-      case 'bitAdder':
-      case 'bitFinder':
       case 'alu': {
-        // The arithmetic parts not yet in the registry (src/parts/shared/arithPart.tsx has the rest): data inputs
-        // read like any multi-bit reader (open bits 0, noted); an open ALU carry in counts as 0 in the simulator
-        // too, so no note for it
-        const keys = c.type === 'bitAdder' ? c.inputs.map((_, i) => `in${i}`) : ARITH_PINS[c.type]!.inputs;
+        // The one arithmetic part not yet in the registry (src/parts/shared/arithPart.tsx has the rest): data inputs
+        // read like any multi-bit reader (open bits 0, noted); an open carry in counts as 0 in the simulator too, so
+        // no note for it
+        const keys = ARITH_PINS[c.type]!.inputs;
         const quietBits = (i: number): { bits: Bit[]; floating: boolean } => {
           const pin = c.inputs[i];
           if (!pin) return { bits: [{ k: 'lit', v: 0 }], floating: true };
@@ -2328,8 +2322,7 @@ interface ArithModel {
 }
 
 function arithModel(lang: Lang, c: CircuitComponentInstance): ArithModel {
-  const { width: w, inputs: nIn } = getArithConfig(c);
-  const W2 = 2 * w;
+  const { width: w } = getArithConfig(c);
   const v = lang === 'verilog';
   const vec = (n: number) => `unsigned(${n - 1} downto 0)`;
   // Verilog: '$R = x;' assigns the function's result; VHDL: 'return x;'
@@ -2359,81 +2352,6 @@ function arithModel(lang: Lang, c: CircuitComponentInstance): ArithModel {
     },
   });
   switch (c.type) {
-    case 'shifter': {
-      // Logical shifts past the width give 0, arithmetic right fills the top bit; rotations wrap a distance
-      // past the width once (the distance is below 2w), numeric_std rotates modulo the length
-      const s = shifterDistBits(w);
-      const t = c.state.shiftType ?? 'll';
-      const vBody: Record<string, string[]> = {
-        ll: ['$R = p0 << p1;'],
-        lr: ['$R = p0 >> p1;'],
-        ar: [`k = (p1 >= ${w}) ? ${w} : p1;`, `t = {{${w}{p0[${w - 1}]}}, p0} >> k;`, `$R = t[${w - 1}:0];`],
-        rl: [`k = (p1 >= ${w}) ? p1 - ${w} : p1;`, 't = {p0, p0} << k;', `$R = t[${W2 - 1}:${w}];`],
-        rr: [`k = (p1 >= ${w}) ? p1 - ${w} : p1;`, 't = {p0, p0} >> k;', `$R = t[${w - 1}:0];`],
-      };
-      const hCall: Record<string, string> = {
-        ll: 'shift_left(unsigned(p0), n)',
-        lr: 'shift_right(unsigned(p0), n)',
-        ar: 'shift_right(signed(p0), n)',
-        rl: 'rotate_left(unsigned(p0), n)',
-        rr: 'rotate_right(unsigned(p0), n)',
-      };
-      return make(
-        [w, s],
-        [w],
-        t === 'll' || t === 'lr' ? [] : [`reg [${W2 - 1}:0] t`, `reg [${s}:0] k`],
-        vBody[t] ?? vBody.ll,
-        ['n : natural'],
-        ['n := to_integer(unsigned(p1));', `return std_logic_vector(${hCall[t] ?? hCall.ll});`]
-      );
-    }
-    case 'bitAdder': {
-      // Number of 1 bits over every input
-      const ow = bitAdderOutBits(w, nIn);
-      const ins = Array.from({ length: nIn }, (_, j) => j);
-      return make(
-        ins.map(() => w),
-        [ow],
-        [`reg [${ow - 1}:0] s`, 'integer i'],
-        ['s = 0;', `for (i = 0; i < ${w}; i = i + 1) s = s + ${ins.map((j) => `p${j}[i]`).join(' + ')};`, '$R = s;'],
-        [`s : ${vec(ow)}`],
-        [
-          "s := (others => '0');",
-          `for i in 0 to ${w - 1} loop`,
-          ...ins.map((j) => `  if p${j}(i) = '1' then s := s + 1; end if;`),
-          'end loop;',
-          'return std_logic_vector(s);',
-        ]
-      );
-    }
-    case 'bitFinder': {
-      // Index of the lowest / highest bit at the wanted value (the last match of the scan wins); none: 0, present 0
-      const ow = bitFinderOutBits(w);
-      const t = c.state.findType ?? 'low1';
-      const want = t === 'low1' || t === 'high1' ? 1 : 0;
-      const high = t === 'high1' || t === 'high0';
-      return make(
-        [w],
-        [ow, 1],
-        [`reg [${ow - 1}:0] k`, 'reg f', 'integer i'],
-        [
-          'k = 0;',
-          'f = 0;',
-          high ? `for (i = 0; i < ${w}; i = i + 1)` : `for (i = ${w - 1}; i >= 0; i = i - 1)`,
-          `  if (p0[i] == 1'b${want}) begin k = i; f = 1; end`,
-          '$R = {f, k};',
-        ],
-        [`k : ${vec(ow)}`, 'f : std_logic'],
-        [
-          "k := (others => '0');",
-          "f := '0';",
-          `for i in ${high ? `0 to ${w - 1}` : `${w - 1} downto 0`} loop`,
-          `  if p0(i) = '${want}' then k := to_unsigned(i, ${ow}); f := '1'; end if;`,
-          'end loop;',
-          'return f & std_logic_vector(k);',
-        ]
-      );
-    }
     case 'alu': {
       // p0 = A, p1 = B, p2 = op, p3 = carry-in; packed {V, C, N, Z, Y}. ADD / SUB over w+1 bits (the top bit
       // is the carry, or the borrow of A - B - Cin), V from the sign bits; C and V are 0 for the other operations

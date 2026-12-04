@@ -422,9 +422,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   bcdTo7Seg: { label: 'Hex → 7-Seg', badge: 'Hex' },
   binToBcd: { label: 'İkili → BCD', badge: 'BFH' },
   bcdToSevenSegment: { label: 'BCD → 7-Seg', badge: 'BFH' },
-  shifter: { label: 'Kaydırıcı', badge: '<<' },
-  bitAdder: { label: 'Bit Sayıcı', badge: '#1' },
-  bitFinder: { label: 'Bit Bulucu', badge: 'Bul' },
   alu: { label: 'ALU', badge: 'ALU' },
   flipFlopD: { label: 'D Flip-Flop', badge: 'D' },
   flipFlopT: { label: 'T Flip-Flop', badge: 'T' },
@@ -5865,28 +5862,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
 
 
-      case 'shifter':
-      case 'bitAdder':
-      case 'bitFinder':
       case 'alu':
-        // The arithmetic parts not yet in the registry: the registry's painter frame (src/parts/shared/arithPart.tsx)
-        // with each part's symbol and port labels
-        return drawArith(comp, { cadTheme, strokeColor, strokeWidth, fillColor, gateTextClass }, ({ W, H, sx, sy, ln, upright, portLabel }) => {
+        // The one arithmetic part not yet in the registry: the registry's painter frame (src/parts/shared/arithPart.tsx)
+        // with its text and port labels
+        return drawArith(comp, { cadTheme, strokeColor, strokeWidth, fillColor, gateTextClass }, ({ W, H, upright, portLabel }) => {
           switch (comp.type) {
-            case 'bitAdder':
-              return { symbol: [ln(-2, -5, -2, 5, 'a'), ln(2, -5, 2, 5, 'b'), ln(-5, -2, 5, -2, 'c'), ln(-5, 2, 5, 2, 'd')] };
-            case 'shifter': {
-              // Logisim's shift glyphs, drawn from x0 = location - 15
-              const x0 = sx - 5;
-              const r = (x: number, y: number, w: number, h: number, k: string) => <rect key={k} x={x0 + x} y={sy + y} width={w} height={h} fill={strokeColor} />;
-              const arrow = (x: number, d: number) => <polygon key="arr" points={`${x0 + x + d},${sy + d} ${x0 + x},${sy} ${x0 + x + d},${sy - d}`} fill={strokeColor} />;
-              const t = comp.state.shiftType ?? 'll';
-              if (t === 'lr') return { symbol: [r(0, -1, 8, 3, 'a'), arrow(10, -4)] };
-              if (t === 'ar') return { symbol: [r(0, -1, 2, 3, 'a'), r(3, -1, 5, 3, 'b'), arrow(10, -4)] };
-              if (t === 'rr') return { symbol: [r(0, -1, 5, 3, 'a'), r(8, -7, 2, 8, 'b'), r(0, -7, 2, 8, 'c'), r(0, -7, 10, 2, 'd'), arrow(8, -4)] };
-              if (t === 'rl') return { symbol: [r(6, -1, 4, 3, 'a'), r(8, -7, 2, 8, 'b'), r(0, -7, 2, 8, 'c'), r(0, -7, 10, 2, 'd'), arrow(3, 4)] };
-              return { symbol: [r(2, -1, 8, 3, 'a'), arrow(0, 4)] };
-            }
             case 'alu':
               // No Logisim counterpart: "ALU" in the middle, the select / carry-in and flag pins labelled
               return {
@@ -5905,22 +5885,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   portLabel('v', 'V', false),
                 ],
               };
-            case 'bitFinder': {
-              const t = comp.state.findType ?? 'low1';
-              const lines = ['find', t.startsWith('high') ? 'high' : 'low', t.endsWith('0') ? '0' : '1'];
-              return {
-                free: true,
-                symbol: (
-                  <g transform={upright(W / 2, H / 2)}>
-                    {lines.map((s, i) => (
-                      <text key={i} x={W / 2} y={H / 2 - 12 + i * 12} textAnchor="middle" dominantBaseline="central" fontSize={8} fontFamily="monospace" className={`${gateTextClass} select-none`}>
-                        {s}
-                      </text>
-                    ))}
-                  </g>
-                ),
-              };
-            }
             default:
               return {};
           }

@@ -64,9 +64,6 @@ export type ComponentType =
   | 'rgbVideo'
   // Logisim-evolution decorative image of the Base library (Aşama 5e)
   | 'image'
-  | 'shifter'
-  | 'bitAdder'
-  | 'bitFinder'
   | 'alu'
   // Sequential & Memory Elements (Ardışıl Mantık & Bellek)
   | 'srLatch'

@@ -217,6 +217,7 @@ function functionLines(lang: HdlLang, f: string, m: ArithFunction): string[] {
 
 /** Context of a part's HDL function */
 export interface ArithHdlInfo {
+  comp: CircuitComponentInstance;
   lang: HdlLang;
   w: number;
   mode: ReturnType<typeof getArithMode>;
@@ -233,7 +234,7 @@ function arithHdl(comp: CircuitComponentInstance, ctx: HdlContext, model: (info:
   const keys = arithInputKeys(comp.type, getArithConfig(comp).inputs);
   const upperIdx = keys.indexOf('upper');
   const hasUpper = upperIdx >= 0 && !ctx.floats(upperIdx);
-  const m = model({ lang, w: getArithConfig(comp).width, mode: getArithMode(comp), hasUpper });
+  const m = model({ comp, lang, w: getArithConfig(comp).width, mode: getArithMode(comp), hasUpper });
   const fname = ctx.declare('f', 'f', (f) => functionLines(lang, f, m));
   const args = m.params.map((pw, i) => {
     const quiet = keys[i] === 'cin' || keys[i] === 'bin' || keys[i] === 'upper';
@@ -271,6 +272,8 @@ export interface ArithSpec {
   rows?: PartAttribute[];
   /** Key of the report group text (default "analysis.group"; it gets type and width) */
   groupKey?(comp: CircuitComponentInstance): string;
+  /** More values for the report group text */
+  groupParams?(comp: CircuitComponentInstance): Record<string, unknown>;
 }
 
 function simulateArith(spec: ArithSpec) {
@@ -297,7 +300,7 @@ export function arithPart(id: PartId & ArithType, spec: ArithSpec): PartDefiniti
     hdl: (c, ctx) => arithHdl(c, ctx, spec.hdl, spec.hdlComment),
     analysis: {
       transistors: spec.transistors,
-      groupName: (c) => text(id, spec.groupKey?.(c) ?? 'analysis.group', { type: id.toUpperCase(), width: getArithConfig(c).width }),
+      groupName: (c) => text(id, spec.groupKey?.(c) ?? 'analysis.group', { type: id.toUpperCase(), width: getArithConfig(c).width, ...spec.groupParams?.(c) }),
     },
     draw: (comp, ctx) => drawArith(comp, ctx, spec.decorate),
   };

@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Bit Sayıcı (Bit Adder)",
+    "toolbox": "Bit Sayıcı",
+    "badge": "#1",
+    "description": "Girişlerdeki 1 bitlerini sayar; 1-32 giriş, her biri 1-32 bit"
+  },
+  "attributes": {
+    "arithInputs": {
+      "label": "Giriş sayısı",
+      "title": "Bitleri sayılan giriş sayısı (1-32); çıkış, en büyük toplamı tutacak kadar geniştir"
+    }
+  },
+  "analysis": {
+    "groupDetail": "{{type}} ({{width}} bit, {{inputs}} giriş)"
+  }
+}

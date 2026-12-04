@@ -7,7 +7,6 @@ import type { CircuitComponentInstance, CircuitWire, ComponentType } from '../ty
 import { MAX_BIT_WIDTH } from '../types/logic';
 import {
   ARITH_TYPES,
-  BIT_ADDER_MAX_INPUTS,
   LEVEL_TRIGGER_TYPES,
   MEM_TYPES,
   SHIFT_REGISTER_MAX_LENGTH,
@@ -501,47 +500,6 @@ const arithWidthAttr: AttrDef = {
   set: (c, v) => (getArithConfig(c).width === Number(v) ? null : reconfigureArith(c, { width: Number(v) })),
 };
 
-const bitAdderInputsAttr: AttrDef = {
-  key: 'arithInputs',
-  label: 'Giriş sayısı',
-  kind: 'select',
-  title: 'Bitleri sayılan giriş sayısı (1-32); çıkış, en büyük toplamı tutacak kadar geniştir',
-  options: numberOptions(1, BIT_ADDER_MAX_INPUTS),
-  get: (c) => getArithConfig(c).inputs,
-  set: (c, v) => (getArithConfig(c).inputs === Number(v) ? null : reconfigureArith(c, { inputs: Number(v) })),
-};
-
-const shiftTypeAttr: AttrDef = {
-  key: 'shiftType',
-  label: 'Kaydırma',
-  kind: 'select',
-  title: 'Kaydırma türü',
-  options: [
-    { value: 'll', label: 'Mantıksal sola' },
-    { value: 'lr', label: 'Mantıksal sağa' },
-    { value: 'ar', label: 'Aritmetik sağa' },
-    { value: 'rl', label: 'Sola döndür' },
-    { value: 'rr', label: 'Sağa döndür' },
-  ],
-  get: (c) => c.state.shiftType ?? 'll',
-  set: (c, v) => ((c.state.shiftType ?? 'll') === v ? null : withState(c, { shiftType: v as 'll' | 'lr' | 'ar' | 'rl' | 'rr' })),
-};
-
-const findTypeAttr: AttrDef = {
-  key: 'findType',
-  label: 'Aranan',
-  kind: 'select',
-  title: 'Hangi bitin numarası verilir',
-  options: [
-    { value: 'low1', label: 'En düşük 1' },
-    { value: 'high1', label: 'En yüksek 1' },
-    { value: 'low0', label: 'En düşük 0' },
-    { value: 'high0', label: 'En yüksek 0' },
-  ],
-  get: (c) => c.state.findType ?? 'low1',
-  set: (c, v) => ((c.state.findType ?? 'low1') === v ? null : withState(c, { findType: v as 'low1' | 'high1' | 'low0' | 'high0' })),
-};
-
 const ledColorAttr: AttrDef = {
   key: 'ledColor',
   label: 'Renk',
@@ -578,15 +536,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   switch (type) {
     case 'led':
       list.push(bitWidthAttr);
-      break;
-    case 'shifter':
-      list.push(arithWidthAttr, shiftTypeAttr);
-      break;
-    case 'bitFinder':
-      list.push(arithWidthAttr, findTypeAttr);
-      break;
-    case 'bitAdder':
-      list.push(arithWidthAttr, bitAdderInputsAttr);
       break;
     case 'twoPinLed':
       list.push(...twoPinLedAttrs);

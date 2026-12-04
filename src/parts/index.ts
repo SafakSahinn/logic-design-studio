@@ -67,6 +67,9 @@ import './comparator';
 import './minMax';
 import './squareRoot';
 import './exponentiator';
+import './shifter';
+import './bitAdder';
+import './bitFinder';
 
 export {
   allParts,

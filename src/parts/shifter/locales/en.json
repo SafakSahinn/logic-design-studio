@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Shifter",
+    "toolbox": "Shifter",
+    "badge": "<<",
+    "description": "Shifts or rotates the data by D bits: logical left / right, arithmetic right, rotate left / right"
+  },
+  "attributes": {
+    "shiftType": {
+      "label": "Shift",
+      "title": "Shift type",
+      "options": {
+        "ll": "Logical left",
+        "lr": "Logical right",
+        "ar": "Arithmetic right",
+        "rl": "Rotate left",
+        "rr": "Rotate right"
+      }
+    }
+  }
+}

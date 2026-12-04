@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Bit Adder",
+    "toolbox": "Bit Adder",
+    "badge": "#1",
+    "description": "Counts the 1 bits on its inputs; 1-32 inputs, each 1-32 bits"
+  },
+  "attributes": {
+    "arithInputs": {
+      "label": "Inputs",
+      "title": "Number of inputs whose bits are counted (1-32); the output is wide enough for the largest sum"
+    }
+  },
+  "analysis": {
+    "groupDetail": "{{type}} ({{width}} bits, {{inputs}} inputs)"
+  }
+}

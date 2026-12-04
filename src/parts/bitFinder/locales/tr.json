@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "name": "Bit Bulucu (Bit Finder)",
+    "toolbox": "Bit Bulucu",
+    "badge": "Bul",
+    "description": "En düşük ya da en yüksek 1 (veya 0) bitinin numarasını verir; bulunduysa ? çıkışı 1"
+  },
+  "attributes": {
+    "findType": {
+      "label": "Aranan",
+      "title": "Hangi bitin numarası verilir",
+      "options": {
+        "low1": "En düşük 1",
+        "high1": "En yüksek 1",
+        "low0": "En düşük 0",
+        "high0": "En yüksek 0"
+      }
+    }
+  },
+  "analysis": {
+    "groupDetail": "{{type}} ({{width}} bit, {{find}})"
+  }
+}

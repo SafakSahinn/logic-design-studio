@@ -21,9 +21,6 @@ import {
   arithGeometry,
   arithLayout,
   arithPinWidth,
-  bigToBits,
-  bitAdderOutBits,
-  bitFinderOutBits,
   bitsToSignedBig,
   configureArithPins,
   getArithConfig,
@@ -2615,12 +2612,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
   },
   // Parametric arithmetic (Logisim std/arith). configureArith rebuilds the pins and arithLayout places them
   // by key with Logisim's geometry (a 40x40 body, the main output in the middle of the right side)
-  shifter: arithMeta('shifter', 'Kaydırıcı (Shifter)', [['a', 'X'], ['dist', 'D']], [['out', 'Y']],
-    'Veriyi D bit kaydırır ya da döndürür: mantıksal sola/sağa, aritmetik sağa, sola/sağa döndürme'),
-  bitAdder: arithMeta('bitAdder', 'Bit Sayıcı (Bit Adder)', [['in0', '']], [['out', '#']],
-    'Girişlerdeki 1 bitlerini sayar; 1-32 giriş, her biri 1-32 bit'),
-  bitFinder: arithMeta('bitFinder', 'Bit Bulucu (Bit Finder)', [['in', 'X']], [['out', 'i'], ['present', '?']],
-    'En düşük ya da en yüksek 1 (veya 0) bitinin numarasını verir; bulunduysa ? çıkışı 1'),
   alu: arithMeta('alu', 'Aritmetik Mantık Birimi (ALU)', [['a', 'A'], ['b', 'B'], ['op', 'OP'], ['cin', 'Cin']],
     [['out', 'Y'], ['z', 'Z'], ['n', 'N'], ['c', 'C'], ['v', 'V']],
     '3 bitlik OP ile 8 işlem: 000 ADD (A+B+Cin), 001 SUB (A−B−Cin), 010 AND, 011 OR, 100 XOR, 101 NOR, 110 SLT (işaretli A<B), 111 PASS-B. Bayraklar: Z sıfır, N işaret, C elde/borç, V işaretli taşma (C ve V yalnız ADD/SUB). Veri 1-32 bit'),
@@ -3032,66 +3023,13 @@ export function configureArith(comp: CircuitComponentInstance, patch: Parameters
 
 /**
  * Outputs of an arithmetic part (bits LSB first, in ARITH_PINS output order) from its input bits (open or
- * undriven bits are x) for the parts not yet in the registry: shifter, bit adder, bit finder, ALU. Rules of
- * Logisim 2.7.1 (std/arith), checked against the 2.7.1 jar; the ALU has no Logisim counterpart.
+ * undriven bits are x) for the one part not yet in the registry, the ALU (no Logisim counterpart).
  */
 export function computeArith(comp: CircuitComponentInstance, ins: SignalValue[][]): SignalValue[][] {
   const { width: w } = getArithConfig(comp);
   const fill = (n: number, v: SignalValue): SignalValue[] => new Array<SignalValue>(n).fill(v);
   const defined = (b: SignalValue[]) => b.every(isLevel);
   switch (comp.type) {
-    case 'shifter': {
-      // A distance with any undefined bit gives all E. Logical shifts fill 0, arithmetic right fills the top
-      // bit, rotations move bits round (a distance past the width wraps once); undefined data bits move along
-      const x = ins[0];
-      const dv = bitsToNumber(ins[1]);
-      if (dv === undefined) return [fill(w, 'E')];
-      let d = dv;
-      if (d === 0) return [x];
-      const t = comp.state.shiftType ?? 'll';
-      const y = new Array<SignalValue>(w);
-      if (t === 'lr' || t === 'll' || t === 'ar') {
-        if (d >= w) d = w;
-        for (let i = 0; i < w; i++) {
-          if (t === 'll') y[i] = i < d ? 0 : x[i - d];
-          else y[i] = i < w - d ? x[i + d] : t === 'ar' ? x[w - 1] : 0;
-        }
-      } else {
-        if (d >= w) d -= w;
-        for (let i = 0; i < w; i++) y[i] = t === 'rr' ? x[(i + d) % w] : x[(i - d + w) % w];
-      }
-      return [y];
-    }
-    case 'bitAdder': {
-      // Counts the 1 bits; every bit that is x or E could be either, so output bits that could differ are E
-      let min = 0;
-      let max = 0;
-      for (const v of ins) {
-        for (const bit of v) {
-          if (bit === 1) min++;
-          if (bit !== 0) max++;
-        }
-      }
-      let mask = 0;
-      for (let i = min + 1; i <= max; i++) mask |= min ^ i;
-      const ow = bitAdderOutBits(w, ins.length);
-      return [Array.from({ length: ow }, (_, i): SignalValue => ((mask >> i) & 1 ? 'E' : (min >> i) & 1 ? 1 : 0))];
-    }
-    case 'bitFinder': {
-      // Scans from the low (or high) end past the bits that are not wanted; the first other bit is the
-      // wanted one (index, present 1), x or E (both outputs E), or none left (index 0, present 0)
-      const x = ins[0];
-      const t = comp.state.findType ?? 'low1';
-      const want: SignalValue = t === 'low1' || t === 'high1' ? 1 : 0;
-      const skip: SignalValue = want === 1 ? 0 : 1;
-      const high = t === 'high1' || t === 'high0';
-      let i = high ? w - 1 : 0;
-      while (i >= 0 && i < w && x[i] === skip) i += high ? -1 : 1;
-      const ow = bitFinderOutBits(w);
-      if (i < 0 || i >= w) return [fill(ow, 0), [0]];
-      if (x[i] === want) return [bigToBits(BigInt(i), ow), [1]];
-      return [fill(ow, 'E'), ['E']];
-    }
     case 'alu': {
       // No Logisim counterpart. An E bit in the operation select makes every output E, an x / open bit x.
       // ADD / SUB follow Logisim's adder / subtractor (an open or x carry-in is 0, C = carry / borrow), the
@@ -4799,9 +4737,6 @@ export function simulateCircuitStep(
         }
         break;
       }
-      case 'shifter':
-      case 'bitAdder':
-      case 'bitFinder':
       case 'alu':
         computeArith(comp, comp.inputs.map((p) => readBits(p, p.width ?? 1))).forEach((bits, i) => setBitsOut(i, bits));
         break;

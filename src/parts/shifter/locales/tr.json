@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Kaydırıcı (Shifter)",
+    "toolbox": "Kaydırıcı",
+    "badge": "<<",
+    "description": "Veriyi D bit kaydırır ya da döndürür: mantıksal sola/sağa, aritmetik sağa, sola/sağa döndürme"
+  },
+  "attributes": {
+    "shiftType": {
+      "label": "Kaydırma",
+      "title": "Kaydırma türü",
+      "options": {
+        "ll": "Mantıksal sola",
+        "lr": "Mantıksal sağa",
+        "ar": "Aritmetik sağa",
+        "rl": "Sola döndür",
+        "rr": "Sağa döndür"
+      }
+    }
+  }
+}
