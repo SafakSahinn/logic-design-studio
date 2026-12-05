@@ -1,0 +1,25 @@
+{
+  "meta": {
+    "name": "Rastgele Sayı Üreteci",
+    "toolbox": "Rastgele Sayı",
+    "badge": "RND",
+    "description": "Saat kenarında NXT 0 değilken bir sonraki sayıya geçer (xoshiro256++ dizisi, tohum ayarlı; tohum 0 = zamandan). RST = 1 başa döndürür. Genişlik 1-32 bit"
+  },
+  "attributes": {
+    "randomWidth": {
+      "label": "Bit genişliği",
+      "title": "Çıkışın genişliği (1-32): üretilen 64 bitlik sayının düşük bitleri"
+    },
+    "randomSeed": {
+      "label": "Tohum",
+      "title": "Dizinin başlangıcı (Seed); 0 = her başlangıçta zamandan. Yeni tohum, RST 0'dan 1'e geçince geçerli olur"
+    }
+  },
+  "hdl": {
+    "seedZero": "tohum 0: simülatör saate göre rastgele bir başlangıç seçer; HDL sabit bir başlangıç ister, burada 0x5DEECE66D tohumuyla başlar",
+    "levelTrigger": "seviye tetikleme: simülatör saat etkin seviyedeyken her değerlendirmede adım atar, burada seviyeye geçişte bir adım",
+    "rstAlways": "RST hep 1: değer hep tohumda kalır",
+    "clockOpenRst": "saat girişi boşta: yalnız RST değeri tohuma döndürür",
+    "clockOpen": "saat girişi boşta: değer hiç değişmez"
+  }
+}

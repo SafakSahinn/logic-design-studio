@@ -2,7 +2,6 @@ import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
 import { getLogicalConnections } from './wiringEngine';
 import { getSubcircuitDefinition } from './subcircuitManager';
 import {
-  getRamConfig,
   binToBcdAdd3Cells,
   binToBcdBits,
 } from './circuitEngine';
@@ -122,10 +121,7 @@ const INPUT_TYPES = ['dipSwitch', 'asciiKeyboard', 'joystick', 'matrixKeypad', '
 // Displays carry no logic (no transistors counted; the terminal and the RGB Video are the outside world's in the HDL)
 const OUTPUT_TYPES = ['led', 'sevenSegment', 'hexDigit', 'buzzer', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'twoPinLed', 'evoBuzzer', 'tty', 'rgbVideo'];
 // State-holding parts: timing paths start at their outputs and end at their inputs
-const SEQUENTIAL_TYPES: string[] = [
-  ...TTL_SEQ_TYPES,
-  'random',
-];
+const SEQUENTIAL_TYPES: string[] = [...TTL_SEQ_TYPES];
 // Timing paths end at these parts' inputs and restart at their outputs (registry parts say so themselves: a RAM only
 // with a clocked read)
 const breaksPath = (c: CircuitComponentInstance) => SEQUENTIAL_TYPES.includes(c.type) || !!getPart(c.type)?.analysis?.breaksPath?.(c);
@@ -219,15 +215,6 @@ function calculateCriticalPath(components: CircuitComponentInstance[], wires: Ci
 // Transistor count of one part: custom ICs count their contents
 function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Set<string> = new Set()): number {
   switch (c.type) {
-    case 'random':
-    {
-      // Logisim-evolution's xoshiro256++ (as the HDL): state registers 4 x 64 x 28, seed load + next hold MUXes
-      // 2 x 256 x 14, the next state's XOR2s (s3 ^ s1, s0 ^ that, s2 ^ s0, s1 ^ that, ^ s1 << 17 on 47 bits: 303 x 8)
-      // and the output adders, cut to the bits the output needs: s0 + s3 up to bit 40 + w (rotated by 23, its
-      // bits 41 .. 40 + w are the low w), then + s0 on w bits (full adders 28)
-      const w = getRamConfig(c).dataWidth;
-      return 256 * 28 + 2 * 256 * 14 + 303 * 8 + (41 + w) * 28 + w * 28;
-    }
     case 'binToBcd':
       // Shift-and-add-3 array: one add-3 cell per binToBcdAdd3Cells entry. A cell is two-level NAND logic over
       // the 4 bits with 10-15 as don't cares (S3 = A3 + A2A0 + A2A1, S2 = A3A0 + A2A1'A0', S1 = A2'A1 + A1A0 +

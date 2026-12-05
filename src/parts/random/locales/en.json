@@ -1,0 +1,25 @@
+{
+  "meta": {
+    "name": "Random Generator",
+    "toolbox": "Random",
+    "badge": "RND",
+    "description": "On a clock edge with NXT not 0 it moves to the next number (xoshiro256++ sequence, seed setting; seed 0 = from the time). RST = 1 goes back to the start. Width 1-32 bits"
+  },
+  "attributes": {
+    "randomWidth": {
+      "label": "Data bits",
+      "title": "Width of the output (1-32): the low bits of the 64-bit number generated"
+    },
+    "randomSeed": {
+      "label": "Seed",
+      "title": "Start of the sequence; 0 = from the time at every start. A new seed takes effect when RST goes from 0 to 1"
+    }
+  },
+  "hdl": {
+    "seedZero": "seed 0: the simulator picks a random start from the time; HDL needs a fixed start, here it starts from the seed 0x5DEECE66D",
+    "levelTrigger": "level trigger: the simulator steps at every evaluation while the clock is at its active level, here one step on reaching the level",
+    "rstAlways": "RST always 1: the value stays at the seed",
+    "clockOpenRst": "clock input open: only RST takes the value back to the seed",
+    "clockOpen": "clock input open: the value never changes"
+  }
+}

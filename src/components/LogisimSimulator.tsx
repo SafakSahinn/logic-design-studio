@@ -50,10 +50,7 @@ import {
   minimizeBooleanExpression,
   truthTableColumnTerms,
   getBitWidth,
-  getTrigger,
   RAM_TYPES,
-  getRamConfig,
-  ramGeometry,
   pinKey as plexerPinKey,
   twoPinLedColor,
   twoPinLedState,
@@ -410,7 +407,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   bcdTo7Seg: { label: 'Hex → 7-Seg', badge: 'Hex' },
   binToBcd: { label: 'İkili → BCD', badge: 'BFH' },
   bcdToSevenSegment: { label: 'BCD → 7-Seg', badge: 'BFH' },
-  random: { label: 'Rastgele Sayı', badge: 'RND' },
 };
 
 export interface LogicCircuitSimulatorProps {
@@ -3969,11 +3965,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       if (c.type === 'led' || c.type === 'buzzer') {
         const w = c.inputs[0]?.width ?? 1;
         rows.push({ key: c.id, name: `${name}${sfx(w)} (OUT)`, kind: 'output', width: w, value: w > 1 ? busOf(c.inputs[0]) : c.inputs[0]?.value ?? 0 });
-      } else if (c.type === 'random') {
-        // Random generator: Q
-        const o = c.outputs[0];
-        const w = o?.width ?? 1;
-        rows.push({ key: `${c.id}_q`, name: `${name} Q${sfx(w)}`, kind: 'state', width: w, value: w > 1 ? busOf(o) : o?.value ?? 0 });
       } else if (c.type === 'dipSwitch' || c.type === 'ledBar' || c.type === 'hexDigit') {
         // one bus trace: the switches (bit i = switch i+1), the LED bar inputs (D0.. or D) or the hex digit's D
         const w = c.type === 'hexDigit' ? 4 : getIoConfig(c).size;
@@ -4026,7 +4017,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     };
     // evolution counts Button, Clock, input Pin and Random as inputs
     const isInputPart = (c: CircuitComponentInstance, rows: Row[]) =>
-      rows[0].kind === 'clock' || rows[0].kind === 'input' || c.type === 'random' || !!getPart(c.type)?.chrono?.input;
+      rows[0].kind === 'clock' || rows[0].kind === 'input' || !!getPart(c.type)?.chrono?.input;
 
     components.forEach((c) => {
       const rows = partRows(c, inputNames.get(c.id) || c.label || c.type);
@@ -5710,111 +5701,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
 
 
-
-      case 'random': {
-        // Logisim std/memory classic painters: a plain box, the clock as a triangle on its pin (Logisim draws it
-        // for every trigger; here edges get the triangle, levels none, falling / low a bubble too), port labels
-        // just inside the pins (reset "0", preset "1", enable "en" in grey) and the stored value in the box.
-        // The body turns as a whole; text is turned back around its own point and stays upright
-        const ramCfg = getRamConfig(comp);
-        const l = ramGeometry(comp.type, ramCfg);
-        const w = ramCfg.dataWidth;
-        const W = l.width;
-        const H = l.height;
-        const grey = cadTheme === 'dark' ? '#94a3b8' : '#64748b';
-        const rot = (((comp.rotation ?? 0) % 360) + 360) % 360;
-        const rad = (rot * Math.PI) / 180;
-        const cos = Math.round(Math.cos(rad));
-        const sin = Math.round(Math.sin(rad));
-        const upright = (x: number, y: number) => (rot ? `rotate(${-rot}, ${x}, ${y})` : undefined);
-        const toScreen = (x: number, y: number) => ({ x: W / 2 + (x - W / 2) * cos - (y - H / 2) * sin, y: H / 2 + (x - W / 2) * sin + (y - H / 2) * cos });
-        const toBody = (x: number, y: number) => ({ x: W / 2 + (x - W / 2) * cos + (y - H / 2) * sin, y: H / 2 - (x - W / 2) * sin + (y - H / 2) * cos });
-        const has = (key: string) => [...comp.inputs, ...comp.outputs].some((p) => plexerPinKey(comp, p) === key);
-        const inwardOf = (at: { x: number; y: number }) => (at.x <= 0 ? { x: 1, y: 0 } : at.x >= W ? { x: -1, y: 0 } : at.y <= 0 ? { x: 0, y: 1 } : { x: 0, y: -1 });
-        // `slide` moves a label along its side (body frame) where two labels would meet at a corner
-        const portLabel = (key: string, text: string, secondary: boolean, extra = 0, slide = 0) => {
-          const at = l.pins[key];
-          if (!at || !has(key)) return null;
-          const inward = inwardOf(at);
-          const p = toScreen(at.x + (inward.x === 0 ? slide : 0), at.y + (inward.y === 0 ? slide : 0));
-          const d = { x: inward.x * cos - inward.y * sin, y: inward.x * sin + inward.y * cos };
-          const alongSide = inward.y !== 0 && d.x !== 0;
-          const off = (d.x !== 0 && !alongSide ? 6 : secondary ? 8.5 : 7) + extra;
-          const q = toBody(p.x + d.x * off, p.y + d.y * off);
-          return (
-            <text
-              key={`lbl-${key}`}
-              x={q.x}
-              y={q.y}
-              transform={alongSide ? `rotate(${-90 - rot}, ${q.x}, ${q.y})` : upright(q.x, q.y)}
-              textAnchor={alongSide ? 'middle' : d.x > 0 ? 'start' : d.x < 0 ? 'end' : 'middle'}
-              dominantBaseline="central"
-              fontSize={secondary ? 5.5 : 7}
-              fontFamily="monospace"
-              fill={secondary ? grey : undefined}
-              className={`${secondary ? '' : gateTextClass} select-none`}
-            >
-              {text}
-            </text>
-          );
-        };
-        // Clock mark in the body frame (it turns with the body)
-        const clkKeys = ['ck'];
-        const trig = getTrigger(comp);
-        const edge = trig === 'rising' || trig === 'falling';
-        const negated = trig === 'falling' || trig === 'low';
-        const clockMark = clkKeys.map((clkKey) => {
-          if (!has(clkKey)) return null;
-          const clk = l.pins[clkKey] ?? { x: 0, y: 0 };
-          const ci = inwardOf(clk);
-          const along = { x: -ci.y, y: ci.x };
-          return (
-            <g key={clkKey}>
-              {edge && (
-                <polyline
-                  points={`${clk.x + along.x * 4},${clk.y + along.y * 4} ${clk.x + ci.x * 8},${clk.y + ci.y * 8} ${clk.x - along.x * 4},${clk.y - along.y * 4}`}
-                  fill="none"
-                  stroke={strokeColor}
-                  strokeWidth={1.2}
-                />
-              )}
-              {negated && <circle cx={clk.x + ci.x * (edge ? 10.5 : 7)} cy={clk.y + ci.y * (edge ? 10.5 : 7)} r={2.2} fill="none" stroke={strokeColor} strokeWidth={1.2} />}
-              {!edge && portLabel(clkKey, 'C', false, negated ? 5 : 0)}
-            </g>
-          );
-        });
-        const labels: React.ReactNode[] = [];
-        let inside: React.ReactNode = null;
-        // Text drawn in the screen frame (the group turns back the body's rotation)
-        const screenText = (x: number, y: number, t: string, size: number, k: string, extra: React.SVGProps<SVGTextElement> = {}) => (
-          <text key={k} x={x} y={y} textAnchor="middle" dominantBaseline="central" fontSize={size} fontFamily="monospace" className={`${gateTextClass} select-none`} {...extra}>
-            {t}
-          </text>
-        );
-        const unturn = rot ? `rotate(${-rot}, ${W / 2}, ${H / 2})` : undefined;
-        if (comp.type === 'random') {
-          // Logisim Random: Q at the output, the value in hex (two lines past 4 digits), here kept upright in the
-          // middle so no turn puts it on the clock mark
-          labels.push(portLabel('out', 'Q', false));
-          const s = (comp.state.randomValue ?? 0) % 2 ** w;
-          const t = s.toString(16).toUpperCase().padStart(Math.ceil(w / 4), '0');
-          inside = (
-            <g key="v" transform={unturn}>
-              {t.length <= 4
-                ? screenText(W / 2, H / 2, t, 7, 'v')
-                : [screenText(W / 2, H / 2 - 5, t.slice(0, t.length - 4), 7, 'v1'), screenText(W / 2, H / 2 + 5, t.slice(-4), 7, 'v2')]}
-            </g>
-          );
-        }
-        return (
-          <g>
-            <rect x={0} y={0} width={W} height={H} fill={fillColor} stroke={strokeColor} strokeWidth={strokeWidth} />
-            {clockMark}
-            {inside}
-            {labels}
-          </g>
-        );
-      }
 
       default: {
         // Parts of the component registry (Aşama 6+); built-in parts never get here

@@ -62,7 +62,6 @@ export type ComponentType =
   | 'image'
   // Sequential & Memory Elements (Ardışıl Mantık & Bellek)
   // Parametric random generator (Logisim std/memory, Aşama 3f)
-  | 'random'
   // Modular Subcircuits (Özel Alt Devre & IC Paketleme)
   | 'subcircuit'
   | TtlType

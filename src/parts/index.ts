@@ -86,6 +86,7 @@ import './shiftRegister';
 import './ram';
 import './rom';
 import './dualRam';
+import './random';
 
 export {
   allParts,

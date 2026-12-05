@@ -1,5 +1,4 @@
 import type { CircuitComponentInstance, CircuitPin, CircuitWire, CustomSubcircuit } from '../types/circuit';
-import { XOSHIRO_HDL_DEFAULT_SEED, xoshiroInitialState } from './xoshiro';
 import { numberToBits } from '../types/logic';
 import { getLogicalConnections } from './wiringEngine';
 import {
@@ -7,9 +6,6 @@ import {
   BCD_7SEG_CODES,
   binToBcdAdd3Cells,
   binToBcdBits,
-  getRamConfig,
-  getTrigger,
-  ramPinKeys,
   pinKey,
   getIo5Config,
   getVideoConfig,
@@ -22,7 +18,7 @@ import {
 import { getSubcircuitDefinition, subcircuitPortWidth } from './subcircuitManager';
 import { formatEng, formatMonoWidth, monoWidthNanos, ttlChipOf, ttlPinOfKey, ttlRcOf } from './ttlChips';
 import { hasTtlHdl, renderTtlModule, ttlHdlPorts } from './ttlHdl';
-import { getPart, isHdlSignalName as isSignalName, partName, vPowerUpGuard, type HdlBit, type HdlPortContext, type PartId } from '../parts';
+import { getPart, partName, type HdlBit, type HdlPortContext, type PartId } from '../parts';
 
 /*
  * Verilog / VHDL export.
@@ -954,107 +950,6 @@ function buildModule(
         declare(segs, 7);
         emit(segs, `${fn}(${compose(r.bits)})`);
         out.forEach((o, i) => o && emit(o, vecIndex(segs, i)));
-        break;
-      }
-      case 'random': {
-        // Controls read like the simulator: open NXT counts as on, open reset as off
-        const v = lang === 'verilog';
-        const cfg = getRamConfig(c);
-        const keys = ramPinKeys(c.type, cfg).inputs;
-        const at = (k: string) => keys.indexOf(k);
-        const w = cfg.dataWidth;
-        const notes: string[] = [];
-        const T = 'true';
-        const F = 'false';
-        const lit = (n: number | bigint, k: number) =>
-          bitLiteral(Array.from({ length: k }, (_, i) => ((BigInt(n) >> BigInt(i)) & 1n ? 1 : 0)) as (0 | 1)[]);
-        const ind = (ls: string[]) => ls.map((l) => `  ${l}`);
-        const pinOf = (k: string) => (at(k) < 0 ? undefined : c.inputs[at(k)]);
-        // 1-bit control: a constant, or a plain signal (edge lists and VHDL sensitivity lists need names)
-        const ctl = (k: string, open: string): string => {
-          const i = at(k);
-          if (i < 0) return open;
-          const e = inp(i, open);
-          if (e === L.one || e === L.zero) return e;
-          return asName(e, 1, `${nm}_${k}`);
-        };
-        // Conditions ('true' / 'false' fold away)
-        const is1c = (x: string) => (x === L.one ? T : x === L.zero ? F : v ? x : `${x} = '1'`);
-        const ifs = (cond: string, then: string[], els: string[] = []): string[] => {
-          if (cond === T) return then;
-          if (cond === F) return els;
-          const chained = els.length > 0 && els[0].startsWith('if ');
-          if (v) {
-            if (!els.length) return [`if (${cond}) begin`, ...ind(then), 'end'];
-            return [`if (${cond}) begin`, ...ind(then), ...(chained ? [`end else ${els[0]}`, ...els.slice(1)] : ['end else begin', ...ind(els), 'end'])];
-          }
-          if (chained) return [`if ${cond} then`, ...ind(then), `els${els[0]}`, ...els.slice(1)];
-          return [`if ${cond} then`, ...ind(then), ...(els.length ? ['else', ...ind(els)] : []), 'end if;'];
-        };
-        // A clocked process: Verilog always block, VHDL process with its sensitivity list
-        // `clocked`: the first Verilog event is the clock (power-up guard), else all are asynchronous controls
-        const proc = (sens: string[], lines: string[], vEvents?: string, clocked = true) => {
-          if (!lines.length) return;
-          if (v) body.push(`  always @(${vEvents ?? '*'}) begin`, ...ind(ind(vEvents && clocked ? vPowerUpGuard(vEvents, lines) : lines)), '  end');
-          else body.push(`  process (${[...new Set(sens.map((s) => s.replace(/[[(].*$/, '')))].join(', ')})`, '  begin', ...ind(ind(lines)), '  end process;');
-        };
-        const sigs = (...xs: string[]) => xs.filter((x) => x !== L.one && x !== L.zero && x !== T && x !== F && /^[a-z]/.test(x));
-        const d = out[0];
-        // Logisim-evolution (RandomHdlGeneratorFactory): xoshiro256++, four 64-bit state registers starting from
-        // the seed's SplitMix64 state; the output is the low bits of rotl(s0 + s3, 23) + s0
-        const trig = getTrigger(c);
-        const clkPin = pinOf('ck');
-        const clk = !clkPin || isFloating(clkPin.id) ? L.zero : ctl('ck', L.zero);
-        const nxt = ctl('nxt', L.one);
-        const rst = ctl('rst', L.zero);
-        const seed = (c.state.randomSeed ?? 0) >>> 0;
-        if (seed === 0) notes.push('tohum 0: simülatör saate göre rastgele bir başlangıç seçer; HDL sabit bir başlangıç ister, burada 0x5DEECE66D tohumuyla başlar');
-        const start = xoshiroInitialState(seed ? BigInt(seed) : XOSHIRO_HDL_DEFAULT_SEED);
-        const s = start.map((x, i) => {
-          const n = names.make(`${nm}_s${i}`, `s${i}`);
-          declare(n, 64, x.toString(2).padStart(64, '0'));
-          return n;
-        });
-        const wire = (hint: string, rhs: string) => {
-          const n = names.make(`${nm}_${hint}`, hint);
-          declare(n, 64);
-          emit(n, rhs);
-          return n;
-        };
-        const sl = (x: string, hi: number, lo: number) => (v ? `${x}[${hi}:${lo}]` : `${x}(${hi} downto ${lo})`);
-        const cat = (a: string, b: string) => (v ? `{${a}, ${b}}` : `${a} & ${b}`);
-        const add = (a: string, b: string) => (v ? `${a} + ${b}` : `std_logic_vector(unsigned(${a}) + unsigned(${b}))`);
-        const xor = (...xs: string[]) => xs.join(v ? ' ^ ' : ' xor ');
-        const sum = wire('sum', add(s[0], s[3]));
-        const rot = wire('rot', cat(sl(sum, 40, 0), sl(sum, 63, 41)));
-        const res = wire('res', add(rot, s[0]));
-        const mix = wire('s31', xor(s[3], s[1]));
-        const shifted = v ? `{${sl(s[1], 46, 0)}, 17'b0}` : `(${sl(s[1], 46, 0)} & "${'0'.repeat(17)}")`;
-        const reset = s.map((n, i) => `${n} <= ${lit(start[i], 64)};`);
-        const step = ifs(is1c(nxt), [
-          `${s[0]} <= ${xor(s[0], mix)};`,
-          `${s[1]} <= ${xor(s[1], s[2], s[0])};`,
-          `${s[2]} <= ${xor(s[2], s[0], shifted)};`,
-          `${s[3]} <= ${cat(sl(mix, 18, 0), sl(mix, 63, 19))};`,
-        ]);
-        if (trig === 'high' || trig === 'low') notes.push('seviye tetikleme: simülatör saat etkin seviyedeyken her değerlendirmede adım atar, burada seviyeye geçişte bir adım');
-        const falling = trig === 'falling' || trig === 'low';
-        if (rst === L.one) notes.push('RST hep 1: değer hep tohumda kalır');
-        else if (isSignalName(clk)) {
-          const edge = `${falling ? 'negedge' : 'posedge'} ${clk}`;
-          if (v) proc([], ifs(is1c(rst), reset, step), rst === L.zero ? edge : `${edge} or posedge ${rst}`);
-          else {
-            const ev = `${falling ? 'falling_edge' : 'rising_edge'}(${clk})`;
-            const lines = rst === L.zero ? [`if ${ev} then`, ...ind(step), 'end if;'] : [`if ${rst} = '1' then`, ...ind(reset), `elsif ${ev} then`, ...ind(step), 'end if;'];
-            proc(sigs(clk, rst), lines);
-          }
-        } else if (rst !== L.zero) {
-          notes.push('saat girişi boşta: yalnız RST değeri tohuma döndürür');
-          if (v) proc([], reset, `posedge ${rst}`, false);
-          else proc([rst], ifs(is1c(rst), reset));
-        } else notes.push('saat girişi boşta: değer hiç değişmez');
-        emit(d, w === 1 ? vecIndex(res, 0) : sl(res, w - 1, 0));
-        for (const n of notes) body.push(L.comment(n));
         break;
       }
       case 'subcircuit': {

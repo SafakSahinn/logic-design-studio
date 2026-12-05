@@ -39,7 +39,8 @@ const text = (id: string, key: string, params: Record<string, unknown> = {}): st
 
 const snap10 = (v: number) => Math.round(v / 10) * 10;
 
-function reconfigureRam(c: CircuitComponentInstance, patch: Partial<RamConfig>): PartAttrEdit | null {
+/** A RAM-family settings edit (the random generator's width row too) */
+export function reconfigureRam(c: CircuitComponentInstance, patch: Partial<RamConfig>): PartAttrEdit | null {
   const cur = getRamConfig(c);
   if ((Object.keys(patch) as (keyof RamConfig)[]).every((k) => cur[k] === patch[k])) return null;
   const next = configureRamPins(c, patch);

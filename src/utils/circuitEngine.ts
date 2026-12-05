@@ -8,7 +8,6 @@ import type {
   TruthTableData,
   TruthTableEntry,
 } from '../types/circuit';
-import { xoshiroBumpSeed, xoshiroInitialState, xoshiroStep, xoshiroValue } from './xoshiro';
 import { MAX_BIT_WIDTH, bitsToNumber, numberToBits, resolveDrivers, summarizeBits, type SignalValue } from '../types/logic';
 import { evaluateSubcircuitStateful, getSubcircuitDefinition, peekSubcircuitDefinition, subcircuitPortWidth } from './subcircuitManager';
 import { subcircuitLayout, type SubcircuitLayout } from './subcircuitAppearance';
@@ -18,7 +17,6 @@ import type { TtlType } from '../types/circuit';
 import {
   allParts,
   ARITH_TYPES,
-  clockActs,
   configureMemPins,
   configureRamPins,
   getCounterMax,
@@ -34,15 +32,10 @@ import {
   configureSplitter,
   createPart,
   getPart,
-  getRamConfig,
   MEM_PAGE_SIZE,
   mergePartCatalog,
-  numBits,
   partNamesAll,
   partSize,
-  ramDefaults,
-  ramGeometry,
-  ramPinKeys,
   syncPartsForRun,
   widePinBodySize,
   widePinWidth,
@@ -101,11 +94,6 @@ export {
   ramPinWidth,
   type RamConfig,
 } from '../parts';
-
-/** The random generator's catalog entry */
-function ramMeta(type: ComponentType, name: string, description: string): ComponentMetadata {
-  return { type, name, category: 'sequential', ...ramDefaults(type), description };
-}
 
 // ---- Parametric I/O parts (Logisim std/io; Aşama 3g) ------------------------------------------------
 // dipSwitch = Logisim-evolution DipSwitch, ledBar = evolution LedBar, dotMatrix = Logisim DotMatrix,
@@ -2259,7 +2247,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     ],
     description: '4-bit sayıyı (A-D, 0-F) ortak katotlu 7-segment göstergenin segment sinyallerine (a-g, aktif-yüksek) dönüştürür; 10-15 için A-F harflerini gösterir (yalnız 0-9 çözen parça: BCD → 7-Segment Kod Çözücü). Gerçek 74LS47 aktif-düşüktür (ortak anot) ve yalnızca 0-9 içindir',
   },
-  random: ramMeta('random', 'Rastgele Sayı Üreteci', 'Saat kenarında NXT 0 değilken bir sonraki sayıya geçer (xoshiro256++ dizisi, tohum ayarlı; tohum 0 = zamandan). RST = 1 başa döndürür. Genişlik 1-32 bit'),
   subcircuit: {
     type: 'subcircuit',
     name: 'Özel Alt Devre (IC)',
@@ -2346,7 +2333,6 @@ export function createComponentInstance(
   // A new oscilloscope is evolution's: 3 inputs, 10 cycles, the clock trace shown, the label above the body
   if (type === 'digitalOscilloscope') return configureOsc({ ...inst, state: { ...inst.state, labelPos: 'top' } }, {});
   if (type === 'evoBuzzer') return configureEvoBuzzer({ ...inst, state: { ...inst.state, labelPos: 'top' } }, { volWidth: EVO_BUZZER_DEFAULT_VOL_WIDTH });
-  if (type === 'random') return configureRam(inst, {});
   if (IO_TYPES.has(type)) return configureIo(inst, {});
   if (IO5_TYPES.has(type)) return configureIo5(inst, {});
   if (BFH_TYPES.has(type)) return configureBfh(inst, {});
@@ -2382,10 +2368,6 @@ export function getComponentSize(comp: CircuitComponentInstance): { width: numbe
   const w = getBitWidth(comp);
   if (ARITH_TYPES.has(comp.type)) {
     const g = arithLayout(comp);
-    return { width: g.width, height: g.height };
-  }
-  if (comp.type === 'random') {
-    const g = ramGeometry(comp.type, getRamConfig(comp));
     return { width: g.width, height: g.height };
   }
   if (IO_TYPES.has(comp.type)) {
@@ -2657,63 +2639,13 @@ export function configureMem(comp: CircuitComponentInstance, patch: Parameters<t
   return updatePinPositions(configureMemPins(comp, patch));
 }
 
-// ---- RAM / ROM / dual-port RAM / random generator (Logisim std/memory): the RAM, ROM and dual-port RAM are registry
-// parts (src/parts/<id>; settings, pins, layout and simulation in src/parts/shared/ram.ts). This stays for the demo
-// circuits, the IC datasheets, the old-file converter and the .circ importer, which set up a new part.
+// ---- RAM / ROM / dual-port RAM / random generator (Logisim std/memory): registry parts (src/parts/<id>; settings,
+// pins, layout and the RAM simulation in src/parts/shared/ram.ts). This stays for the demo circuits, the IC
+// datasheets, the old-file converter and the .circ importer, which set up a new part.
 
 /** New RAM / ROM / random generator settings, pins placed (configureRamPins + updatePinPositions) */
 export function configureRam(comp: CircuitComponentInstance, patch: Partial<RamConfig>): CircuitComponentInstance {
   return updatePinPositions(configureRamPins(comp, patch));
-}
-
-// Logisim-evolution Random (std/memory/Random.java): xoshiro256++ (utils/xoshiro)
-
-/** The seed a (re)start uses (Random.StateData.getRandomSeed): the unsigned 32-bit seed, 0 = from the time */
-function randomSeedValue(comp: CircuitComponentInstance): bigint {
-  const seed = BigInt((comp.state.randomSeed ?? 0) >>> 0);
-  if (seed !== 0n) return seed;
-  const now = BigInt(Date.now());
-  const last = comp.state.randomStart;
-  return last !== undefined && now === BigInt(last) ? xoshiroBumpSeed(now) : now;
-}
-
-const putRandomState = (comp: CircuitComponentInstance, s: bigint[]): void => {
-  comp.state.randomState = s.map((x) => x.toString(16));
-  comp.state.randomValue = Number(BigInt.asUintN(32, xoshiroValue(s)));
-};
-
-/** Start again from the seed picked last (Random.StateData.reset) */
-function randomReset(comp: CircuitComponentInstance): void {
-  const st = comp.state;
-  // a part of an older file holds the 2.7.1 generator's state: drop it
-  delete st.randomCur;
-  delete st.randomInit;
-  if (st.randomStart === undefined) st.randomStart = randomSeedValue(comp).toString();
-  putRandomState(comp, xoshiroInitialState(BigInt(st.randomStart)));
-}
-
-function randomStep(comp: CircuitComponentInstance): void {
-  putRandomState(comp, xoshiroStep((comp.state.randomState ?? []).map((x) => BigInt(`0x${x}`))));
-}
-
-/**
- * One evaluation of the random generator (Logisim-evolution Random): RST = 1 restarts from the seed, else the clock
- * edge with NXT not 0 steps the xoshiro256++ generator; the output is the low bits of its 64-bit value. The seed is
- * read again only when RST goes from 0 to 1 (a seed of 0 then picks a new time seed).
- */
-function stepRandom(comp: CircuitComponentInstance, ins: SignalValue[][]): SignalValue[][] {
-  const cfg = getRamConfig(comp);
-  const keys = ramPinKeys(comp.type, cfg).inputs;
-  const st = comp.state;
-  const one = (k: string): SignalValue => ins[keys.indexOf(k)]?.[0] ?? 'X';
-  if (st.randomState?.length !== 4) randomReset(comp);
-  const acts = clockActs(comp, one('ck'), getTrigger(comp));
-  const rst = one('rst');
-  if (st.randomLastRst === 0 && rst === 1) st.randomStart = randomSeedValue(comp).toString();
-  st.randomLastRst = rst;
-  if (rst === 1) randomReset(comp);
-  else if (acts && one('nxt') !== 0) randomStep(comp);
-  return [numBits(st.randomValue ?? 0, cfg.dataWidth)];
 }
 
 /**
@@ -3051,18 +2983,16 @@ export function updatePinPositions(comp: CircuitComponentInstance): CircuitCompo
     };
     return { ...comp, inputs: comp.inputs.map(place), outputs: comp.outputs.map(place) };
   }
-  if (comp.type === 'random' || IO_TYPES.has(comp.type) || IO5_TYPES.has(comp.type) || BFH_TYPES.has(comp.type) || IO5C_TYPES.has(comp.type) || comp.type === 'rgbVideo') {
-    const g = comp.type === 'random'
-      ? ramGeometry(comp.type, getRamConfig(comp))
-      : IO5_TYPES.has(comp.type)
-        ? io5Geometry(comp.type, getIo5Config(comp))
-        : BFH_TYPES.has(comp.type)
-          ? bfhGeometry(comp.type, binToBcdBits(comp))
-          : IO5C_TYPES.has(comp.type)
-            ? io5cGeometry(comp.type, getIo5cConfig(comp))
-            : comp.type === 'rgbVideo'
-              ? videoGeometry(getVideoConfig(comp))
-              : ioGeometry(comp.type, getIoConfig(comp));
+  if (IO_TYPES.has(comp.type) || IO5_TYPES.has(comp.type) || BFH_TYPES.has(comp.type) || IO5C_TYPES.has(comp.type) || comp.type === 'rgbVideo') {
+    const g = IO5_TYPES.has(comp.type)
+      ? io5Geometry(comp.type, getIo5Config(comp))
+      : BFH_TYPES.has(comp.type)
+        ? bfhGeometry(comp.type, binToBcdBits(comp))
+        : IO5C_TYPES.has(comp.type)
+          ? io5cGeometry(comp.type, getIo5cConfig(comp))
+          : comp.type === 'rgbVideo'
+            ? videoGeometry(getVideoConfig(comp))
+            : ioGeometry(comp.type, getIoConfig(comp));
     const place = (pin: CircuitPin) => {
       const at = g.pins[pinKey(comp, pin)] ?? { x: 0, y: 0 };
       const p = rotatePoint(at.x, at.y);
@@ -3835,9 +3765,6 @@ export function simulateCircuitStep(
         }
         break;
       }
-      case 'random':
-        stepRandom(comp, comp.inputs.map((p) => readBits(p, p.width ?? 1))).forEach((bits, i) => setBitsOut(i, bits));
-        break;
       case 'bcdTo7Seg': {
         // No Logisim counterpart: an E input makes every segment output E, any other undefined one x
         const code = busValue(raw.slice(0, 4));

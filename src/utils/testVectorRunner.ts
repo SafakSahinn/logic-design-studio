@@ -362,7 +362,6 @@ const cloneComp = (c: CircuitComponentInstance): CircuitComponentInstance => ({
 export function circuitHasState(components: CircuitComponentInstance[]): boolean {
   return components.some(
     (c) =>
-      c.type === 'random' ||
       TTL_SEQ_TYPES.has(c.type) ||
       c.type === 'subcircuit' ||
       partHasState(c)
@@ -382,14 +381,6 @@ export function resetCircuitState(components: CircuitComponentInstance[]): Circu
     delete st.regBits;
     delete st.subcircuitInternal;
     delete st.oscillating;
-    if (c.type === 'random') {
-      delete st.randomCur;
-      delete st.randomInit;
-      delete st.randomState;
-      delete st.randomStart;
-      delete st.randomLastRst;
-      delete st.randomValue;
-    }
     // Parts of the component registry (Aşama 6+) reset their own run state
     getPart(c.type)?.resetState?.(n);
     return n;

@@ -19,7 +19,6 @@ import {
   OSC_MIN_STATES,
   OSC_MAX_STATES,
   type OscFrontLines,
-  configureRam,
   configureIo,
   configureIo5,
   configureBfh,
@@ -70,8 +69,6 @@ import {
   PORT_IO_MAX,
   IO_MAX_SIZE,
   type IoConfig,
-  getRamConfig,
-  type RamConfig,
   getBitWidth,
   getGateWidth,
   getTrigger,
@@ -504,9 +501,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
     case 'digitalOscilloscope':
       list.push(...oscAttrs);
       break;
-    case 'random':
-      list.push(randomWidthAttr, randomSeedAttr, triggerAttr);
-      break;
     case 'dipSwitch':
       list.push(dipSizeAttr);
       break;
@@ -590,24 +584,6 @@ const triggerAttr: AttrDef = {
   get: (c) => getTrigger(c),
   set: (c, v) => (getTrigger(c) === v ? null : withState(c, { trigger: v as TriggerMode })),
 };
-
-// ---- Random generator (Logisim std/memory Random; the RAM, ROM and dual-port RAM rows are their parts'). The box never changes size, so pins keep
-// their places; pins a setting removes are named null (their wires stay as open ends)
-function reconfigureRam(c: CircuitComponentInstance, patch: Partial<RamConfig>): AttrEdit | null {
-  const cur = getRamConfig(c);
-  if ((Object.keys(patch) as (keyof RamConfig)[]).every((k) => cur[k] === patch[k])) return null;
-  const next = configureRam(c, patch);
-  const kept = new Set([...next.inputs, ...next.outputs].map((p) => p.id));
-  const remap = new Map<string, string | null>();
-  for (const p of [...c.outputs, ...c.inputs]) {
-    const sp = snapPt10(p);
-    // 'd' and 'dio' share a point: the output's id names the point when it stays
-    const key = `${sp.x},${sp.y}`;
-    if (remap.get(key)) continue;
-    remap.set(key, kept.has(p.id) ? p.id : null);
-  }
-  return { comp: next, remap };
-}
 
 // ---- I/O parts (Logisim std/io, Aşama 3g): the part keeps its top-left corner; pins a smaller size removes are
 // named null (their wires stay as open ends), the other pins keep their ids and their wires follow them
@@ -1472,28 +1448,6 @@ const ioColorAttr: AttrDef = {
   },
   get: (c) => c.state.ioOnColor ?? ioDefaultOnColor(c.type),
   set: (c, v) => ((c.state.ioOnColor ?? ioDefaultOnColor(c.type)) === v ? null : withState(c, { ioOnColor: String(v) })),
-};
-
-const randomWidthAttr: AttrDef = {
-  key: 'randomWidth',
-  label: 'Bit genişliği',
-  kind: 'select',
-  title: 'Çıkışın genişliği (1-32): üretilen 64 bitlik sayının düşük bitleri',
-  options: WIDTH_OPTIONS,
-  get: (c) => getRamConfig(c).dataWidth,
-  set: (c, v) => reconfigureRam(c, { dataWidth: Number(v) }),
-};
-
-const randomSeedAttr: AttrDef = {
-  key: 'randomSeed',
-  label: 'Tohum',
-  kind: 'int',
-  title: 'Dizinin başlangıcı (Seed); 0 = her başlangıçta zamandan. Yeni tohum, RST 0\'dan 1\'e geçince geçerli olur',
-  get: (c) => c.state.randomSeed ?? 0,
-  set: (c, v) => {
-    const n = Number(v) | 0;
-    return n === (c.state.randomSeed ?? 0) ? null : withState(c, { randomSeed: n });
-  },
 };
 
 /** Parse a decimal integer field (32-bit signed); undefined when it isn't one */

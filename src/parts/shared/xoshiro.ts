@@ -1,7 +1,7 @@
 /**
  * Logisim-evolution's random generator (std/memory/Xoshiro256PlusPlus.java): xoshiro256++ with its 4 x 64-bit
- * state set up from the seed by SplitMix64. Shared by the simulator (Random part) and the HDL generator, which
- * loads the same starting state.
+ * state set up from the seed by SplitMix64. Shared by the random generator's simulation and its Verilog / VHDL
+ * (src/parts/random), which loads the same starting state.
  */
 const M64 = (1n << 64n) - 1n;
 const GAMMA = 0x9e3779b97f4a7c15n;
