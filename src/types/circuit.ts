@@ -49,10 +49,6 @@ export type ComponentType =
   // Logisim-evolution RGB LED (Aşama 5a)
   | 'rgbLed'
   // Combinational Blocks
-  | 'halfAdder'
-  | 'fullAdder'
-  | 'halfSubtractor'
-  | 'fullSubtractor'
   | 'bcdTo7Seg'
   // Logisim-evolution BFH library (Aşama 5b)
   | 'binToBcd'
@@ -64,7 +60,6 @@ export type ComponentType =
   | 'rgbVideo'
   // Logisim-evolution decorative image of the Base library (Aşama 5e)
   | 'image'
-  | 'alu'
   // Sequential & Memory Elements (Ardışıl Mantık & Bellek)
   | 'srLatch'
   // Parametric memory (Logisim std/memory, Aşama 3e)

@@ -3,13 +3,10 @@ import { XOSHIRO_HDL_DEFAULT_SEED, xoshiroInitialState } from './xoshiro';
 import { numberToBits } from '../types/logic';
 import { getLogicalConnections } from './wiringEngine';
 import {
-  ALU_OP_BITS,
-  ARITH_PINS,
   HEX_7SEG_MAP,
   BCD_7SEG_CODES,
   binToBcdAdd3Cells,
   binToBcdBits,
-  getArithConfig,
   FLIP_FLOP_TYPES,
   flipFlopDataKeys,
   getCounterMax,
@@ -871,26 +868,6 @@ function buildModule(
     const noteAt = body.length;
 
     switch (c.type) {
-      case 'halfAdder':
-        emit(out[0], L.xor([inp(0), inp(1)]));
-        emit(out[1], L.and([inp(0), inp(1)]));
-        break;
-      case 'fullAdder': {
-        const [a, b, ci] = [inp(0), inp(1), inp(2, L.zero)];
-        emit(out[0], L.xor([a, b, ci]));
-        emit(out[1], L.or([L.and([a, b]), L.and([ci, L.xor([a, b])])]));
-        break;
-      }
-      case 'halfSubtractor':
-        emit(out[0], L.xor([inp(0), inp(1)]));
-        emit(out[1], L.and([L.not(inp(0)), inp(1)]));
-        break;
-      case 'fullSubtractor': {
-        const [a, b, bi] = [inp(0), inp(1), inp(2, L.zero)];
-        emit(out[0], L.xor([a, b, bi]));
-        emit(out[1], L.or([L.and([L.not(a), b]), L.and([L.not(L.xor([a, b])), bi])]));
-        break;
-      }
       case 'bcdTo7Seg': {
         // Constant lookup tables as sum-of-minterms over the 4 address bits (bit 0 = LSB)
         const addr = [inp(0), inp(1), inp(2), inp(3)];
@@ -1737,43 +1714,6 @@ function buildModule(
         }
         break;
       }
-      case 'alu': {
-        // The one arithmetic part not yet in the registry (src/parts/shared/arithPart.tsx has the rest): data inputs
-        // read like any multi-bit reader (open bits 0, noted); an open carry in counts as 0 in the simulator too, so
-        // no note for it
-        const keys = ARITH_PINS[c.type]!.inputs;
-        const quietBits = (i: number): { bits: Bit[]; floating: boolean } => {
-          const pin = c.inputs[i];
-          if (!pin) return { bits: [{ k: 'lit', v: 0 }], floating: true };
-          const r = readBits(pin.id, pin.width ?? 1);
-          return r.mismatch ? { bits: wideBits(i), floating: false } : r;
-        };
-        const m = arithModel(lang, c);
-        const fname = names.make(`${nm}_f`, 'f');
-        extraDecls.push(...m.decl(fname));
-        const args = m.params.map((pw, i) => {
-          const quiet = keys[i] === 'cin' || keys[i] === 'bin' || keys[i] === 'upper';
-          const e = compose(quiet ? quietBits(i).bits : wideBits(i));
-          return lang === 'vhdl' && pw === 1 ? `(0 => ${e})` : e;
-        });
-        const R = m.outWidths.reduce((a, b) => a + b, 0);
-        const res = names.make(`${nm}_res`, 'res');
-        declare(res, R);
-        const call = `${fname}(${args.join(', ')})`;
-        emit(res, lang === 'vhdl' && R === 1 ? `${call}(0)` : call);
-        let lo = 0;
-        m.outWidths.forEach((ow, k) => {
-          if (out[k]) {
-            const hi = lo + ow - 1;
-            emit(
-              out[k],
-              R === 1 ? res : ow === 1 ? vecIndex(res, lo) : lang === 'verilog' ? `${res}[${hi}:${lo}]` : `${res}(${hi} downto ${lo})`
-            );
-          }
-          lo += ow;
-        });
-        break;
-      }
       case 'matrixKeypad': {
         const label = c.label || c.type;
         const rowIdx = [0, 1, 2, 3].map((r) => c.inputs.findIndex((p) => pinKey(c, p) === `r${r}`));
@@ -2309,97 +2249,6 @@ function subPortNames(ports: CustomSubcircuit['ports']): { inputs: string[]; out
 
 function isSignalName(e: string): boolean {
   return /^[a-z][a-z0-9_]*(\[\d+\]|\(\d+\))?$/.test(e);
-}
-
-// ---- Parametric arithmetic parts -------------------------------------------
-// One function per part computes all of its outputs packed LSB first (in ARITH_PINS output order). The
-// operands are read with plain unsigned arithmetic, so Verilog and VHDL give the bits computeArith gives for
-// defined inputs.
-interface ArithModel {
-  params: number[]; // widths of the function's inputs p0, p1, ...
-  outWidths: number[]; // packed outputs, LSB first
-  decl: (fname: string) => string[];
-}
-
-function arithModel(lang: Lang, c: CircuitComponentInstance): ArithModel {
-  const { width: w } = getArithConfig(c);
-  const v = lang === 'verilog';
-  const vec = (n: number) => `unsigned(${n - 1} downto 0)`;
-  // Verilog: '$R = x;' assigns the function's result; VHDL: 'return x;'
-  const make = (params: number[], outWidths: number[], vLocals: string[], vBody: string[], hLocals: string[], hBody: string[]): ArithModel => ({
-    params,
-    outWidths,
-    decl: (f) => {
-      const R = outWidths.reduce((a, b) => a + b, 0);
-      if (v) {
-        return [
-          `  function [${R - 1}:0] ${f};`,
-          ...params.map((pw, i) => `    input [${pw - 1}:0] p${i};`),
-          ...vLocals.map((l) => `    ${l};`),
-          '    begin',
-          ...vBody.map((l) => `      ${l.replace('$R', f)}`),
-          '    end',
-          '  endfunction',
-        ];
-      }
-      return [
-        `  function ${f}(${params.map((pw, i) => `p${i} : std_logic_vector(${pw - 1} downto 0)`).join('; ')}) return std_logic_vector is`,
-        ...hLocals.map((l) => `    variable ${l};`),
-        '  begin',
-        ...hBody.map((l) => `    ${l}`),
-        `  end function ${f};`,
-      ];
-    },
-  });
-  switch (c.type) {
-    case 'alu': {
-      // p0 = A, p1 = B, p2 = op, p3 = carry-in; packed {V, C, N, Z, Y}. ADD / SUB over w+1 bits (the top bit
-      // is the carry, or the borrow of A - B - Cin), V from the sign bits; C and V are 0 for the other operations
-      const t = w - 1;
-      const r = (p: string) => `resize(unsigned(${p}), ${w + 1})`;
-      const vOvf = (eq: string) => `v = (p0[${t}] ${eq} p1[${t}]) && (y[${t}] != p0[${t}]);`;
-      const hOvf = (eq: string) => `if p0(${t}) ${eq} p1(${t}) and y(${t}) /= p0(${t}) then v := '1'; end if;`;
-      return make(
-        [w, w, ALU_OP_BITS, 1],
-        [w, 1, 1, 1, 1],
-        [`reg [${w}:0] s`, `reg [${t}:0] y`, 'reg c, v'],
-        [
-          'c = 0;',
-          'v = 0;',
-          'case (p2)',
-          `  3'd0: begin s = p0 + p1 + p3; y = s[${t}:0]; c = s[${w}]; ${vOvf('==')} end`,
-          `  3'd1: begin s = p0 - p1 - p3; y = s[${t}:0]; c = s[${w}]; ${vOvf('!=')} end`,
-          "  3'd2: y = p0 & p1;",
-          "  3'd3: y = p0 | p1;",
-          "  3'd4: y = p0 ^ p1;",
-          "  3'd5: y = ~(p0 | p1);",
-          "  3'd6: y = ($signed(p0) < $signed(p1)) ? 1 : 0;",
-          '  default: y = p1;',
-          'endcase',
-          `$R = {v, c, y[${t}], y == 0, y};`,
-        ],
-        [`s : ${vec(w + 1)}`, `y : ${vec(w)}`, 'c, v, z : std_logic'],
-        [
-          "c := '0';",
-          "v := '0';",
-          'case p2 is',
-          `  when "000" => s := ${r('p0')} + ${r('p1')} + ${r('p3')}; y := s(${t} downto 0); c := s(${w}); ${hOvf('=')}`,
-          `  when "001" => s := ${r('p0')} - ${r('p1')} - ${r('p3')}; y := s(${t} downto 0); c := s(${w}); ${hOvf('/=')}`,
-          '  when "010" => y := unsigned(p0 and p1);',
-          '  when "011" => y := unsigned(p0 or p1);',
-          '  when "100" => y := unsigned(p0 xor p1);',
-          '  when "101" => y := unsigned(p0 nor p1);',
-          `  when "110" => y := (others => '0'); if signed(p0) < signed(p1) then y(0) := '1'; end if;`,
-          '  when others => y := unsigned(p1);',
-          'end case;',
-          "if y = 0 then z := '1'; else z := '0'; end if;",
-          `return v & c & y(${t}) & z & std_logic_vector(y);`,
-        ]
-      );
-    }
-    default:
-      return make([], [], [], [], [], []);
-  }
 }
 
 // ---- VHDL expression helpers (VHDL-93 has no ?: operator) -----------------

@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "1-Bit Yarım Çıkarıcı (HS)",
+    "toolbox": "Yarım Çıkarıcı",
+    "badge": "HS",
+    "description": "İki biti çıkarır: Fark D (A ⊕ B) ve Borç B (A' · B)"
+  }
+}

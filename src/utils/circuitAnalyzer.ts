@@ -2,11 +2,9 @@ import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
 import { getLogicalConnections } from './wiringEngine';
 import { getSubcircuitDefinition } from './subcircuitManager';
 import {
-  ARITH_TYPES,
   FLIP_FLOP_TYPES,
   MEM_TYPES,
   RAM_TYPES,
-  getArithConfig,
   getMemConfig,
   getRamConfig,
   getTrigger,
@@ -173,10 +171,6 @@ export interface CircuitAnalysisReport {
 }
 
 const CMOS_TRANSISTOR_TABLE: Record<string, number> = {
-  halfAdder: 12,
-  fullAdder: 28,
-  halfSubtractor: 14,
-  fullSubtractor: 32,
   mux2to1: 14,
   mux4to1: 34,
   mux8to1: 72,
@@ -242,9 +236,6 @@ function calculateCriticalPath(components: CircuitComponentInstance[], wires: Ci
 }
 
 // Breakdown row detail of a parametric part: its count depends on these settings
-function arithGroupDetail(c: CircuitComponentInstance): string {
-  return `${getArithConfig(c).width} bit`;
-}
 // Memory parts: width / stages, a level trigger (latches) and a wired flip-flop enable change the count
 const withDetail = (name: string, detail: string) => (detail ? `${name} (${detail})` : name);
 function memGroupDetail(c: CircuitComponentInstance, enWired: boolean): string {
@@ -284,13 +275,6 @@ function ramClearWired(c: CircuitComponentInstance, wired: Set<string>): boolean
 // Transistor count of one part: custom ICs count their contents
 function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Set<string> = new Set()): number {
   switch (c.type) {
-    case 'alu': {
-      // Same scale as the fixed parts (full adder 28, full subtractor 32, 2:1 MUX 14, 4-bit comparator 64):
-      // the ALU (the registry's arithmetic parts give their own). One ripple adder shared by ADD / SUB with an XOR
-      // inverting B (28w + 8w), AND 6w, XOR 8w, NOR 4w with OR as NOR + inverter (2w), an 8:1 MUX per bit (7 x 14),
-      // the w-input NOR for Z (2w); V, SLT, the C select and the op decoder about 40
-      return 156 * getArithConfig(c).width + 40;
-    }
     case 'flipFlopD':
     case 'flipFlopT':
     case 'flipFlopJK':
@@ -434,9 +418,7 @@ export function analyzeCircuit(
     const name =
       c.type === 'subcircuit'
         ? `IC: ${c.state.subcircuitName || c.label || 'Alt devre'}`
-        : ARITH_TYPES.has(c.type) && !getPart(c.type)
-            ? `${c.type.toUpperCase()} (${arithGroupDetail(c)})`
-            : MEM_TYPES.has(c.type)
+        : MEM_TYPES.has(c.type)
               ? withDetail(c.type.toUpperCase(), memGroupDetail(c, flipFlopEnableWired(c, wired)))
               : RAM_TYPES.has(c.type)
                 ? withDetail(c.type.toUpperCase(), ramGroupDetail(c, wired))

@@ -18,14 +18,8 @@ import type { TtlType } from '../types/circuit';
 import {
   allParts,
   ARITH_TYPES,
-  arithGeometry,
   arithLayout,
-  arithPinWidth,
-  bitsToSignedBig,
   configureArithPins,
-  getArithConfig,
-  logisimDiff,
-  logisimSum,
   clampBitWidth,
   configureBitExtender,
   configureBitSelector,
@@ -59,27 +53,6 @@ export {
   shifterDistBits,
   type ArithConfig,
 } from '../parts';
-
-// Catalog entry of an arithmetic part with its default settings (8 bits, Logisim's default; exponentiator 32
-// like evolution; bit adder 1 input)
-function arithMeta(type: ComponentType, name: string, ins: [string, string][], outs: [string, string][], description: string): ComponentMetadata {
-  const w = type === 'exponentiator' ? 32 : 8;
-  const g = arithGeometry(type, 1);
-  const pin = ([id, label]: [string, string], kind: 'input' | 'output') => {
-    const width = arithPinWidth(type, id, w, 1);
-    return { id, name: label, type: kind, relX: g.pins[id].x, relY: g.pins[id].y, ...(width > 1 ? { width } : {}) };
-  };
-  return {
-    type,
-    name,
-    category: 'arithmetic',
-    width: g.width,
-    height: g.height,
-    inputs: ins.map((p) => pin(p, 'input')),
-    outputs: outs.map((p) => pin(p, 'output')),
-    description,
-  };
-}
 
 // ---- Memory geometry (Logisim std/memory, classic appearance). Function declarations: the catalog uses them ----
 
@@ -2521,72 +2494,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     ],
     description: 'Temel asenkron bellek hücresi: S (Set) kurar, R (Reset) sıfırlar',
   },
-  halfAdder: {
-    type: 'halfAdder',
-    name: '1-Bit Yarım Toplayıcı (HA)',
-    category: 'arithmetic',
-    width: 90,
-    height: 64,
-    inputs: [
-      { id: 'inA', name: 'A', type: 'input', relX: 0, relY: 20 },
-      { id: 'inB', name: 'B', type: 'input', relX: 0, relY: 40 },
-    ],
-    outputs: [
-      { id: 'outS', name: 'S', type: 'output', relX: 90, relY: 20 },
-      { id: 'outC', name: 'C', type: 'output', relX: 90, relY: 40 },
-    ],
-    description: 'İki biti toplar: Toplam S (XOR) ve Elde C (AND)',
-  },
-  fullAdder: {
-    type: 'fullAdder',
-    name: '1-Bit Tam Toplayıcı (FA)',
-    category: 'arithmetic',
-    width: 96,
-    height: 76,
-    inputs: [
-      { id: 'inA', name: 'A', type: 'input', relX: 0, relY: 20 },
-      { id: 'inB', name: 'B', type: 'input', relX: 0, relY: 40 },
-      { id: 'inCin', name: 'Cin', type: 'input', relX: 0, relY: 60 },
-    ],
-    outputs: [
-      { id: 'outS', name: 'S', type: 'output', relX: 96, relY: 20 },
-      { id: 'outCout', name: 'Cout', type: 'output', relX: 96, relY: 50 },
-    ],
-    description: 'Elde girişi (Cin) ile 3 biti toplayarak S ve Cout üretir',
-  },
-  halfSubtractor: {
-    type: 'halfSubtractor',
-    name: '1-Bit Yarım Çıkarıcı (HS)',
-    category: 'arithmetic',
-    width: 90,
-    height: 64,
-    inputs: [
-      { id: 'inA', name: 'A', type: 'input', relX: 0, relY: 20 },
-      { id: 'inB', name: 'B', type: 'input', relX: 0, relY: 40 },
-    ],
-    outputs: [
-      { id: 'outD', name: 'D', type: 'output', relX: 90, relY: 20 },
-      { id: 'outB', name: 'B', type: 'output', relX: 90, relY: 40 },
-    ],
-    description: 'İki biti çıkarır: Fark D (A ⊕ B) ve Borç B (A\' · B)',
-  },
-  fullSubtractor: {
-    type: 'fullSubtractor',
-    name: '1-Bit Tam Çıkarıcı (FS)',
-    category: 'arithmetic',
-    width: 96,
-    height: 76,
-    inputs: [
-      { id: 'inA', name: 'A', type: 'input', relX: 0, relY: 20 },
-      { id: 'inB', name: 'B', type: 'input', relX: 0, relY: 40 },
-      { id: 'inBin', name: 'Bin', type: 'input', relX: 0, relY: 60 },
-    ],
-    outputs: [
-      { id: 'outD', name: 'D', type: 'output', relX: 96, relY: 20 },
-      { id: 'outBout', name: 'Bout', type: 'output', relX: 96, relY: 50 },
-    ],
-    description: 'Borç girişi (Bin) ile 3 biti çıkararak Fark D ve Borç Çıkışı Bout üretir',
-  },
   bcdTo7Seg: {
     type: 'bcdTo7Seg',
     name: 'Hex → 7-Segment Kod Çözücü (aktif-yüksek)',
@@ -2610,11 +2517,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     ],
     description: '4-bit sayıyı (A-D, 0-F) ortak katotlu 7-segment göstergenin segment sinyallerine (a-g, aktif-yüksek) dönüştürür; 10-15 için A-F harflerini gösterir (yalnız 0-9 çözen parça: BCD → 7-Segment Kod Çözücü). Gerçek 74LS47 aktif-düşüktür (ortak anot) ve yalnızca 0-9 içindir',
   },
-  // Parametric arithmetic (Logisim std/arith). configureArith rebuilds the pins and arithLayout places them
-  // by key with Logisim's geometry (a 40x40 body, the main output in the middle of the right side)
-  alu: arithMeta('alu', 'Aritmetik Mantık Birimi (ALU)', [['a', 'A'], ['b', 'B'], ['op', 'OP'], ['cin', 'Cin']],
-    [['out', 'Y'], ['z', 'Z'], ['n', 'N'], ['c', 'C'], ['v', 'V']],
-    '3 bitlik OP ile 8 işlem: 000 ADD (A+B+Cin), 001 SUB (A−B−Cin), 010 AND, 011 OR, 100 XOR, 101 NOR, 110 SLT (işaretli A<B), 111 PASS-B. Bayraklar: Z sıfır, N işaret, C elde/borç, V işaretli taşma (C ve V yalnız ADD/SUB). Veri 1-32 bit'),
   flipFlopD: memMeta('flipFlopD', 'D Flip-Flop', 'Saat tetiklendiğinde D girişini saklar. Tetikleme: yükselen / düşen kenar ya da yüksek / düşük seviye (seviyede D mandalı gibi saydamdır). CLR (0) ve PRE (1) asenkron, yalnız 1 iken etkili; EN yalnız 0 iken engeller'),
   flipFlopT: memMeta('flipFlopT', 'T Flip-Flop', 'Saat kenarında T = 1 ise durumunu tersler, aksi halde korur. Yükselen veya düşen kenar; CLR / PRE asenkron, EN yalnız 0 iken engeller'),
   flipFlopJK: memMeta('flipFlopJK', 'J-K Flip-Flop', 'Saat kenarında J=1 K=0 kurar, J=0 K=1 sıfırlar, J=K=1 tersler, J=K=0 korur. Yükselen veya düşen kenar; CLR / PRE asenkron, EN yalnız 0 iken engeller'),
@@ -2712,7 +2614,6 @@ export function createComponentInstance(
   // A new oscilloscope is evolution's: 3 inputs, 10 cycles, the clock trace shown, the label above the body
   if (type === 'digitalOscilloscope') return configureOsc({ ...inst, state: { ...inst.state, labelPos: 'top' } }, {});
   if (type === 'evoBuzzer') return configureEvoBuzzer({ ...inst, state: { ...inst.state, labelPos: 'top' } }, { volWidth: EVO_BUZZER_DEFAULT_VOL_WIDTH });
-  if (ARITH_TYPES.has(type) && !getPart(type)) return configureArith(inst, {});
   if (MEM_TYPES.has(type)) return configureMem(inst, {});
   if (RAM_TYPES.has(type)) return configureRam(inst, {});
   if (IO_TYPES.has(type)) return configureIo(inst, {});
@@ -3014,92 +2915,12 @@ export const pinKey = (comp: CircuitComponentInstance, pin: CircuitPin): string 
   pin.id.startsWith(`${comp.id}_`) ? pin.id.slice(comp.id.length + 1) : pin.id;
 
 // ---- Parametric arithmetic (Logisim std/arith; Absolute, Min/Max, Square Root, Exponentiator from evolution) --
-// Settings, pins and layout: src/parts/shared/arith.ts. Adder, subtractor, negator and absolute are registry parts.
+// Every arithmetic part is a registry part (src/parts/<id>, settings, pins and layout in src/parts/shared/arith.ts);
+// this stays for the demo circuits and the IC datasheets, which set a width on a new part.
 
 /** New data width / bit adder input count, pins placed (configureArithPins + updatePinPositions) */
 export function configureArith(comp: CircuitComponentInstance, patch: Parameters<typeof configureArithPins>[1]): CircuitComponentInstance {
   return updatePinPositions(configureArithPins(comp, patch));
-}
-
-/**
- * Outputs of an arithmetic part (bits LSB first, in ARITH_PINS output order) from its input bits (open or
- * undriven bits are x) for the one part not yet in the registry, the ALU (no Logisim counterpart).
- */
-export function computeArith(comp: CircuitComponentInstance, ins: SignalValue[][]): SignalValue[][] {
-  const { width: w } = getArithConfig(comp);
-  const fill = (n: number, v: SignalValue): SignalValue[] => new Array<SignalValue>(n).fill(v);
-  const defined = (b: SignalValue[]) => b.every(isLevel);
-  switch (comp.type) {
-    case 'alu': {
-      // No Logisim counterpart. An E bit in the operation select makes every output E, an x / open bit x.
-      // ADD / SUB follow Logisim's adder / subtractor (an open or x carry-in is 0, C = carry / borrow), the
-      // logic operations go bit by bit like the gates (0 AND x = 0), SLT is a signed A < B (any undefined
-      // operand bit leaves its bit 0 undefined), PASS-B copies B. Z and N always describe Y; C and V are 0
-      // outside ADD / SUB
-      const [a, b, opBits, cinBits] = ins;
-      const op = bitsToNumber(opBits);
-      if (op === undefined) {
-        const bad: SignalValue = opBits.includes('E') ? 'E' : 'X';
-        return [fill(w, bad), [bad], [bad], [bad], [bad]];
-      }
-      const lvl = (v: SignalValue): SignalValue => (v === 'Z' ? 'X' : v);
-      let y: SignalValue[];
-      let c: SignalValue = 0;
-      let v: SignalValue = 0;
-      // Signed overflow from the sign bits: ADD when A and B agree and Y differs, SUB when A and B differ
-      // and Y differs from A
-      const overflow = (sub: boolean): SignalValue => {
-        const sa = a[w - 1];
-        const sb = b[w - 1];
-        const sy = y[w - 1];
-        if ([sa, sb, sy].includes('E')) return 'E';
-        if (!isLevel(sa) || !isLevel(sb) || !isLevel(sy)) return 'X';
-        return (sub ? sa !== sb : sa === sb) && sy !== sa ? 1 : 0;
-      };
-      switch (op) {
-        case 0: {
-          const r = logisimSum(a, b, cinBits[0]);
-          y = r.sum;
-          c = r.carry;
-          v = overflow(false);
-          break;
-        }
-        case 1: {
-          const r = logisimDiff(a, b, cinBits[0]);
-          y = r.diff;
-          c = r.borrow;
-          v = overflow(true);
-          break;
-        }
-        case 2:
-          y = a.map((ai, i) => sigAnd(ai, b[i]));
-          break;
-        case 3:
-          y = a.map((ai, i) => sigOr(ai, b[i]));
-          break;
-        case 4:
-          y = a.map((ai, i) => sigXor(ai, b[i]));
-          break;
-        case 5:
-          y = a.map((ai, i) => sigNot(sigOr(ai, b[i])));
-          break;
-        case 6: {
-          y = fill(w, 0);
-          if (defined(a) && defined(b)) y[0] = bitsToSignedBig(a) < bitsToSignedBig(b) ? 1 : 0;
-          else y[0] = a.includes('E') || b.includes('E') ? 'E' : 'X';
-          break;
-        }
-        default:
-          y = b.map(lvl);
-          break;
-      }
-      y = y.map(lvl);
-      const z: SignalValue = y.includes(1) ? 0 : y.every((bit) => bit === 0) ? 1 : y.includes('E') ? 'E' : 'X';
-      return [y, [z], [y[w - 1]], [lvl(c)], [lvl(v)]];
-    }
-    default:
-      return [];
-  }
 }
 
 // ---- Parametric memory (Logisim std/memory: flip-flops, register, counter, shift register) ------------------
@@ -4001,13 +3822,6 @@ setComponentBodySizeResolver((comp) => (comp.type === 'subcircuit' || COMPONENT_
 // Logisim value algebra for gates: a floating or unknown input is not a valid level, so it
 // turns into E unless a controlling value (0 for AND, 1 for OR) decides the output anyway
 const isLevel = (v: SignalValue): v is 0 | 1 => v === 0 || v === 1;
-const sigNot = (a: SignalValue): SignalValue => (isLevel(a) ? (a === 1 ? 0 : 1) : 'E');
-const sigAnd = (a: SignalValue, b: SignalValue): SignalValue =>
-  a === 0 || b === 0 ? 0 : a === 1 && b === 1 ? 1 : 'E';
-const sigOr = (a: SignalValue, b: SignalValue): SignalValue =>
-  a === 1 || b === 1 ? 1 : a === 0 && b === 0 ? 0 : 'E';
-const sigXor = (a: SignalValue, b: SignalValue): SignalValue =>
-  isLevel(a) && isLevel(b) ? ((a ^ b) as 0 | 1) : 'E';
 
 // Bits an input pin reads (LSB first): undriven or open bits are x, like Logisim's unknown value
 const readBits = (pin: CircuitPin | undefined, w: number): SignalValue[] => {
@@ -4737,9 +4551,6 @@ export function simulateCircuitStep(
         }
         break;
       }
-      case 'alu':
-        computeArith(comp, comp.inputs.map((p) => readBits(p, p.width ?? 1))).forEach((bits, i) => setBitsOut(i, bits));
-        break;
       case 'flipFlopD':
       case 'flipFlopT':
       case 'flipFlopJK':
@@ -4755,21 +4566,6 @@ export function simulateCircuitStep(
       case 'dualRam':
         stepRam(comp, comp.inputs.map((p) => readBits(p, p.width ?? 1))).forEach((bits, i) => setBitsOut(i, bits));
         break;
-      case 'halfAdder':
-      case 'fullAdder': {
-        // Logisim 1-bit adder; the half adder is one with its carry-in left open
-        const { sum, carry } = logisimSum([raw[0]], [raw[1]], raw[2] ?? 'Z');
-        setOut(0, sum[0]);
-        setOut(1, carry);
-        break;
-      }
-      case 'halfSubtractor':
-      case 'fullSubtractor': {
-        const { diff, borrow } = logisimDiff([raw[0]], [raw[1]], raw[2] ?? 'Z');
-        setOut(0, diff[0]);
-        setOut(1, borrow);
-        break;
-      }
       case 'bcdTo7Seg': {
         // No Logisim counterpart: an E input makes every segment output E, any other undefined one x
         const code = busValue(raw.slice(0, 4));
@@ -6249,34 +6045,11 @@ function booleanExprOf(
   }
   if (inputExprs.some((e) => e.includes(OPAQUE_EXPR))) return OPAQUE_EXPR;
 
-  let result: string;
-  switch (comp.type) {
-    case 'halfAdder':
-      result = pinIndex === 1 ? `(${inputExprs[0]} · ${inputExprs[1]})` : `(${inputExprs[0]} ⊕ ${inputExprs[1]})`;
-      break;
-    case 'fullAdder':
-      result =
-        pinIndex === 1
-          ? `(${inputExprs[0]}·${inputExprs[1]} + ${inputExprs[2]}·(${inputExprs[0]}⊕${inputExprs[1]}))`
-          : `(${inputExprs[0]} ⊕ ${inputExprs[1]} ⊕ ${inputExprs[2]})`;
-      break;
-    case 'halfSubtractor':
-      result = pinIndex === 1 ? `(${inputExprs[0]}' · ${inputExprs[1]})` : `(${inputExprs[0]} ⊕ ${inputExprs[1]})`;
-      break;
-    case 'fullSubtractor':
-      result =
-        pinIndex === 1
-          ? `(${inputExprs[0]}'·${inputExprs[1]} + (${inputExprs[0]}⊕${inputExprs[1]})'·${inputExprs[2]})`
-          : `(${inputExprs[0]} ⊕ ${inputExprs[1]} ⊕ ${inputExprs[2]})`;
-      break;
-    default: {
-      // A registry logic part writes its own formula (null = none); other parts are named
-      if (!own?.expr) return `${comp.label || comp.type}`;
-      const e = own.expr(comp, pinIndex, inputExprs, traced);
-      if (e === null) return OPAQUE_EXPR;
-      result = e;
-    }
-  }
+  // A registry logic part writes its own formula (null = none); other parts are named
+  if (!own?.expr) return `${comp.label || comp.type}`;
+  const e = own.expr(comp, pinIndex, inputExprs, traced);
+  if (e === null) return OPAQUE_EXPR;
+  let result = e;
   if (result.length > MAX_EXPR_LENGTH) result = `${comp.label || comp.type}`;
   // Text that cut a feedback loop depends on where the loop was entered, so it is not reused
   if (!hitLoop) ctx.memo.set(memoKey, result);

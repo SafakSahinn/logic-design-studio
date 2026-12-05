@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "1-Bit Full Subtractor (FS)",
+    "toolbox": "Full Subtractor",
+    "badge": "FS",
+    "description": "Subtracts 3 bits with the borrow in (Bin), giving the difference D and the borrow out Bout"
+  }
+}

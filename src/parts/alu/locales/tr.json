@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Aritmetik Mantık Birimi (ALU)",
+    "toolbox": "ALU",
+    "badge": "ALU",
+    "description": "3 bitlik OP ile 8 işlem: 000 ADD (A+B+Cin), 001 SUB (A−B−Cin), 010 AND, 011 OR, 100 XOR, 101 NOR, 110 SLT (işaretli A<B), 111 PASS-B. Bayraklar: Z sıfır, N işaret, C elde/borç, V işaretli taşma (C ve V yalnız ADD/SUB). Veri 1-32 bit"
+  }
+}

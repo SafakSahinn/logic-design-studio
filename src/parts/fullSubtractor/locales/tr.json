@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "1-Bit Tam Çıkarıcı (FS)",
+    "toolbox": "Tam Çıkarıcı",
+    "badge": "FS",
+    "description": "Borç girişi (Bin) ile 3 biti çıkararak Fark D ve Borç Çıkışı Bout üretir"
+  }
+}

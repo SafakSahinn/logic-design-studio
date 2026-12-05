@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "1-Bit Full Adder (FA)",
+    "toolbox": "Full Adder",
+    "badge": "FA",
+    "description": "Adds 3 bits with the carry in (Cin), giving S and Cout"
+  }
+}

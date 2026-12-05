@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "1-Bit Half Adder (HA)",
+    "toolbox": "Half Adder",
+    "badge": "HA",
+    "description": "Adds two bits: sum S (XOR) and carry C (AND)"
+  }
+}

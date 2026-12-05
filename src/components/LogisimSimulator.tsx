@@ -114,7 +114,7 @@ import {
   imageShownSize,
   subcircuitLayoutOf,
 } from '../utils/circuitEngine';
-import { PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, drawArith, drawWidePin, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup } from '../parts';
+import { PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, drawWidePin, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup } from '../parts';
 import { AppearanceShapesSvg } from './AppearanceShapes';
 import { resolveDynamicLive, resolveDynamicTemplate } from '../utils/dynamicElements';
 import AppearanceEditor from './AppearanceEditor';
@@ -415,14 +415,9 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   telnet: { label: 'Telnet', badge: 'NET' },
   textLabel: { label: 'Metin' },
   image: { label: 'Resim', badge: 'IMG' },
-  halfAdder: { label: 'Yarım Toplayıcı', badge: 'HA' },
-  fullAdder: { label: 'Tam Toplayıcı', badge: 'FA' },
-  halfSubtractor: { label: 'Yarım Çıkarıcı', badge: 'HS' },
-  fullSubtractor: { label: 'Tam Çıkarıcı', badge: 'FS' },
   bcdTo7Seg: { label: 'Hex → 7-Seg', badge: 'Hex' },
   binToBcd: { label: 'İkili → BCD', badge: 'BFH' },
   bcdToSevenSegment: { label: 'BCD → 7-Seg', badge: 'BFH' },
-  alu: { label: 'ALU', badge: 'ALU' },
   flipFlopD: { label: 'D Flip-Flop', badge: 'D' },
   flipFlopT: { label: 'T Flip-Flop', badge: 'T' },
   flipFlopJK: { label: 'J-K Flip-Flop', badge: 'JK' },
@@ -4889,74 +4884,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         );
       }
 
-      case 'halfAdder':
-      case 'fullAdder':
-      case 'halfSubtractor':
-      case 'fullSubtractor': {
-        const meta = COMPONENT_CATALOG[comp.type];
-        const isFA = comp.type === 'fullAdder';
-        const isFS = comp.type === 'fullSubtractor';
-        const isHS = comp.type === 'halfSubtractor';
-
-        // Generic parts carry no real chip code
-        const icPartCode = isFA ? 'FA-1' : isFS ? 'FS-1' : isHS ? 'HS-1' : 'HA-1';
-        const icTitle = isFA ? 'FULL ADDER' : isFS ? 'FULL SUB' : isHS ? 'HALF SUB' : 'HALF ADDER';
-        const pinLegsCount = Math.floor(meta.width / 14);
-
-        return (
-          <g filter="url(#gateShadow)">
-            {/* Metallic Silver IC Pins extending top & bottom */}
-            {Array.from({ length: pinLegsCount }).map((_, i) => (
-              <g key={i}>
-                <rect x={12 + i * 14} y={-4} width={5} height={6} rx={1} fill="url(#icPin)" stroke="#64748b" strokeWidth={0.5} />
-                <rect x={12 + i * 14} y={meta.height - 2} width={5} height={6} rx={1} fill="url(#icPin)" stroke="#64748b" strokeWidth={0.5} />
-              </g>
-            ))}
-
-            {/* Molded Charcoal Epoxy Body */}
-            <rect
-              x={0}
-              y={2}
-              width={meta.width}
-              height={meta.height - 4}
-              rx={6}
-              fill="url(#icBody)"
-              stroke={isSelected ? '#3b82f6' : '#334155'}
-              strokeWidth={isSelected ? 2.5 : 1.5}
-            />
-
-            {/* Left Orientation Notch */}
-            <path
-              d={`M 0,${meta.height / 2 - 6} A 6,6 0 0,0 0,${meta.height / 2 + 6} Z`}
-              fill="#020617"
-              stroke="#334155"
-              strokeWidth={1}
-            />
-
-            {/* Pin 1 Indent Dot */}
-            <circle cx={10} cy={10} r={2} fill="#020617" stroke="#1e293b" strokeWidth={0.8} />
-
-            {/* Laser-Etched Serigraphy Text */}
-            <text
-              x={meta.width / 2}
-              y={meta.height / 2 - 2}
-              textAnchor="middle"
-              className="text-[11px] font-mono font-extrabold fill-slate-200 tracking-wider select-none"
-            >
-              {icPartCode}
-            </text>
-            <text
-              x={meta.width / 2}
-              y={meta.height / 2 + 12}
-              textAnchor="middle"
-              className="text-[9px] font-mono font-bold fill-slate-400 tracking-widest select-none"
-            >
-              {icTitle}
-            </text>
-          </g>
-        );
-      }
-
       case 'subcircuit': {
         // A drawn appearance (Logisim classic / evolution / custom): its shapes, a dashed frame when selected
         const layout = subcircuitLayoutOf(comp);
@@ -5861,34 +5788,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
 
 
-
-      case 'alu':
-        // The one arithmetic part not yet in the registry: the registry's painter frame (src/parts/shared/arithPart.tsx)
-        // with its text and port labels
-        return drawArith(comp, { cadTheme, strokeColor, strokeWidth, fillColor, gateTextClass }, ({ W, H, upright, portLabel }) => {
-          switch (comp.type) {
-            case 'alu':
-              // No Logisim counterpart: "ALU" in the middle, the select / carry-in and flag pins labelled
-              return {
-                free: true,
-                symbol: (
-                  <text x={W / 2} y={H / 2} transform={upright(W / 2, H / 2)} textAnchor="middle" dominantBaseline="central" fontSize={10} fontWeight="bold" fontFamily="monospace" className={`${gateTextClass} select-none`}>
-                    ALU
-                  </text>
-                ),
-                labels: [
-                  portLabel('op', 'op', true),
-                  portLabel('cin', 'c in', true),
-                  portLabel('z', 'Z', false),
-                  portLabel('n', 'N', false),
-                  portLabel('c', 'C', false),
-                  portLabel('v', 'V', false),
-                ],
-              };
-            default:
-              return {};
-          }
-        });
 
       case 'flipFlopD':
       case 'flipFlopT':

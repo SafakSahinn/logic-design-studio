@@ -6,12 +6,10 @@
 import type { CircuitComponentInstance, CircuitWire, ComponentType } from '../types/circuit';
 import { MAX_BIT_WIDTH } from '../types/logic';
 import {
-  ARITH_TYPES,
   LEVEL_TRIGGER_TYPES,
   MEM_TYPES,
   SHIFT_REGISTER_MAX_LENGTH,
   GATE_WIDTH_TYPES,
-  configureArith,
   TWO_PIN_LED_DEFAULTS,
   configureEvoBuzzer,
   getEvoBuzzerConfig,
@@ -79,14 +77,12 @@ import {
   RAM_ADDR_MAX,
   RAM_ADDR_MIN,
   type RamConfig,
-  getArithConfig,
   getBitWidth,
   getGateWidth,
   getCounterMax,
   getMemConfig,
   getTrigger,
   pinKey,
-  type ArithConfig,
   type MemConfig,
   type TriggerMode,
   setBitWidth,
@@ -471,35 +467,6 @@ const oscAttrs: AttrDef[] = [
   },
 ];
 
-// ---- Arithmetic (Logisim std/arith): like Logisim the part keeps its location, the main output; a bit adder
-// with more inputs grows around it
-function reconfigureArith(c: CircuitComponentInstance, patch: Partial<ArithConfig>): AttrEdit {
-  const anchor = c.outputs.find((p) => pinKey(c, p) === 'out');
-  let next = configureArith(c, patch);
-  const moved = next.outputs.find((p) => pinKey(next, p) === 'out');
-  if (anchor && moved && (anchor.x !== moved.x || anchor.y !== moved.y)) {
-    next = updatePinPositions({ ...next, x: next.x + anchor.x - moved.x, y: next.y + anchor.y - moved.y });
-  }
-  // Pins keep their ids (and wires); a removed bit adder input is named null so its wires stay as open ends
-  const kept = new Set([...next.inputs, ...next.outputs].map((p) => p.id));
-  const remap = new Map<string, string | null>();
-  for (const p of [...c.inputs, ...c.outputs]) {
-    const sp = snapPt10(p);
-    remap.set(`${sp.x},${sp.y}`, kept.has(p.id) ? p.id : null);
-  }
-  return { comp: next, remap };
-}
-
-const arithWidthAttr: AttrDef = {
-  key: 'arithWidth',
-  label: 'Veri bit',
-  kind: 'select',
-  title: 'Veri girişlerinin ve çıkışlarının genişliği (1-32)',
-  options: WIDTH_OPTIONS,
-  get: (c) => getArithConfig(c).width,
-  set: (c, v) => (getArithConfig(c).width === Number(v) ? null : reconfigureArith(c, { width: Number(v) })),
-};
-
 const ledColorAttr: AttrDef = {
   key: 'ledColor',
   label: 'Renk',
@@ -630,8 +597,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   if (isTtlType(type)) list.push(ttlVccGndAttr, ttlInternalAttr);
   if (type === 'ttl74123') list.push(...MONO_RC_ATTRS);
   if (MEM_TYPES.has(type) && !list.includes(triggerAttr)) list.push(triggerAttr);
-  // ALU: data width only (the registry's arithmetic parts have their own row)
-  if (ARITH_TYPES.has(type) && !getPart(type) && !list.includes(arithWidthAttr)) list.push(arithWidthAttr);
   if (type === 'led') list.push(ledColorAttr);
   if (type !== 'textLabel' && type !== 'image') list.push(labelPosAttr);
   return list;

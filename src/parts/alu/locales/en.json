@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Arithmetic Logic Unit (ALU)",
+    "toolbox": "ALU",
+    "badge": "ALU",
+    "description": "8 operations picked by the 3-bit OP: 000 ADD (A+B+Cin), 001 SUB (A−B−Cin), 010 AND, 011 OR, 100 XOR, 101 NOR, 110 SLT (signed A<B), 111 PASS-B. Flags: Z zero, N sign, C carry/borrow, V signed overflow (C and V only for ADD/SUB). Data 1-32 bits"
+  }
+}

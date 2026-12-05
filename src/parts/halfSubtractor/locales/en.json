@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "1-Bit Half Subtractor (HS)",
+    "toolbox": "Half Subtractor",
+    "badge": "HS",
+    "description": "Subtracts two bits: difference D (A ⊕ B) and borrow B (A' · B)"
+  }
+}

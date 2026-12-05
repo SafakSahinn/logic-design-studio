@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "1-Bit Yarım Toplayıcı (HA)",
+    "toolbox": "Yarım Toplayıcı",
+    "badge": "HA",
+    "description": "İki biti toplar: Toplam S (XOR) ve Elde C (AND)"
+  }
+}

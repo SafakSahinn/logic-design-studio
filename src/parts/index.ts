@@ -70,6 +70,11 @@ import './exponentiator';
 import './shifter';
 import './bitAdder';
 import './bitFinder';
+import './alu';
+import './halfAdder';
+import './fullAdder';
+import './halfSubtractor';
+import './fullSubtractor';
 
 export {
   allParts,

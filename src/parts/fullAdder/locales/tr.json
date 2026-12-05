@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "1-Bit Tam Toplayıcı (FA)",
+    "toolbox": "Tam Toplayıcı",
+    "badge": "FA",
+    "description": "Elde girişi (Cin) ile 3 biti toplayarak S ve Cout üretir"
+  }
+}
