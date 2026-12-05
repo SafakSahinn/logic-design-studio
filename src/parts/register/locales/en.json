@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Register",
+    "toolbox": "Register",
+    "badge": "REG",
+    "description": "Stores the D data when the clock triggers and EN is not 0 (x / E bits are stored too). CLR clears asynchronously. Width 1-32 bits, edge or level trigger"
+  }
+}

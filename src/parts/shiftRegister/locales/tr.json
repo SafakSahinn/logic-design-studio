@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Kaydırmalı Yazmaç (Shift Register)",
+    "toolbox": "Kaydırmalı Yazmaç",
+    "badge": "SHR",
+    "description": "Saat kenarında SH 0 değilken IN verisi ilk aşamaya girer, her aşama bir sonrakine kayar, OUT son aşamadır. Paralel yükleme açıkken LD = 1 tüm aşamaları üstteki girişlerden yükler, aşamalar alttan çıkar. CLR asenkron sıfırlar. Genişlik 1-32 bit, 1-32 aşama"
+  }
+}

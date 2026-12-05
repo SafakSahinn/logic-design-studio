@@ -24,7 +24,6 @@ import {
   getCounterMax,
   getMemConfig,
   getTrigger,
-  memDefaults,
   memLayout,
   arithLayout,
   configureArithPins,
@@ -75,14 +74,6 @@ export {
   type TriggerMode,
 } from '../parts';
 export { getCounterMax, getMemConfig, getTrigger, memLayout };
-
-// ---- Memory catalog entries (pins and layout: src/parts/shared/memory.ts). A function declaration: the catalog uses it
-
-// Catalog entry of a memory part with Logisim's defaults (register / counter 8 bits; shift register 1 bit,
-// 8 stages, parallel load)
-function memMeta(type: ComponentType, name: string, description: string): ComponentMetadata {
-  return { type, name, category: 'sequential', ...memDefaults(type), description };
-}
 
 // ---- RAM / ROM / random geometry (Logisim std/memory Mem, Random). Function declarations: the catalog uses them ----
 
@@ -2420,13 +2411,10 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     ],
     description: '4-bit sayıyı (A-D, 0-F) ortak katotlu 7-segment göstergenin segment sinyallerine (a-g, aktif-yüksek) dönüştürür; 10-15 için A-F harflerini gösterir (yalnız 0-9 çözen parça: BCD → 7-Segment Kod Çözücü). Gerçek 74LS47 aktif-düşüktür (ortak anot) ve yalnızca 0-9 içindir',
   },
-  register: memMeta('register', 'Yazmaç (Register)', 'Saat tetiklendiğinde ve EN 0 değilken D verisini saklar (x / E bitleri de saklanır). CLR asenkron sıfırlar. Genişlik 1-32 bit, kenar veya seviye tetikleme'),
-  counter: memMeta('counter', 'Sayaç (Counter)', 'Saat kenarında LD = 1 ise D yüklenir, değilse CT 0 değilken UD yönünde (açık / 1 yukarı, 0 aşağı) sayar. Üst sınır ve sınırda davranış (başa dön / dur / devam / yükle) ayarlanır; C çıkışı değer hedefteyken 1 (yukarı: üst sınır, aşağı: 0). CLR asenkron sıfırlar. 1-32 bit'),
   ram: ramMeta('ram', 'RAM', 'Rastgele erişimli bellek: adres 2-24 bit, veri 1-32 bit. WE bacağı, tetikleme seçimi (kenar ya da seviye), ayrı ya da çift yönlü veri yolu, saatli ya da anında okuma, bayt etkinleştirme, CLR bacağı'),
   rom: ramMeta('rom', 'ROM', 'Salt okunur bellek: adres 2-24 bit, veri 1-32 bit; adresteki kelimeyi D çıkışına verir'),
   dualRam: ramMeta('dualRam', 'Çift Portlu RAM', "İki bağımsız portlu bellek: her portun kendi adresi, veri girişi/çıkışı, OE, WE ve saati var; iki port aynı içeriği paylaşır, aynı anda okunup yazılabilir. Adres 2-24 bit, veri 1-32 bit; tetikleme, saatli ya da asenkron okuma, bayt etkinleştirme ve ortak CLR bacağı RAM'deki gibi. Aynı adrese aynı anda iki yazmada port 1 kazanır"),
   random: ramMeta('random', 'Rastgele Sayı Üreteci', 'Saat kenarında NXT 0 değilken bir sonraki sayıya geçer (xoshiro256++ dizisi, tohum ayarlı; tohum 0 = zamandan). RST = 1 başa döndürür. Genişlik 1-32 bit'),
-  shiftRegister: memMeta('shiftRegister','Kaydırmalı Yazmaç (Shift Register)', 'Saat kenarında SH 0 değilken IN verisi ilk aşamaya girer, her aşama bir sonrakine kayar, OUT son aşamadır. Paralel yükleme açıkken LD = 1 tüm aşamaları üstteki girişlerden yükler, aşamalar alttan çıkar. CLR asenkron sıfırlar. Genişlik 1-32 bit, 1-32 aşama'),
   subcircuit: {
     type: 'subcircuit',
     name: 'Özel Alt Devre (IC)',
@@ -2513,7 +2501,6 @@ export function createComponentInstance(
   // A new oscilloscope is evolution's: 3 inputs, 10 cycles, the clock trace shown, the label above the body
   if (type === 'digitalOscilloscope') return configureOsc({ ...inst, state: { ...inst.state, labelPos: 'top' } }, {});
   if (type === 'evoBuzzer') return configureEvoBuzzer({ ...inst, state: { ...inst.state, labelPos: 'top' } }, { volWidth: EVO_BUZZER_DEFAULT_VOL_WIDTH });
-  if (MEM_TYPES.has(type)) return configureMem(inst, {});
   if (RAM_TYPES.has(type)) return configureRam(inst, {});
   if (IO_TYPES.has(type)) return configureIo(inst, {});
   if (IO5_TYPES.has(type)) return configureIo5(inst, {});
@@ -2550,10 +2537,6 @@ export function getComponentSize(comp: CircuitComponentInstance): { width: numbe
   const w = getBitWidth(comp);
   if (ARITH_TYPES.has(comp.type)) {
     const g = arithLayout(comp);
-    return { width: g.width, height: g.height };
-  }
-  if (MEM_TYPES.has(comp.type)) {
-    const g = memLayout(comp);
     return { width: g.width, height: g.height };
   }
   if (RAM_TYPES.has(comp.type)) {
@@ -2822,10 +2805,9 @@ export function configureArith(comp: CircuitComponentInstance, patch: Parameters
   return updatePinPositions(configureArithPins(comp, patch));
 }
 
-// ---- Parametric memory (Logisim std/memory: register, counter, shift register; the flip-flops are registry parts).
-// Settings, pins and layout: src/parts/shared/memory.ts
-
-export const MEM_TYPES = new Set<ComponentType>(['register', 'counter', 'shiftRegister']);
+// ---- Parametric memory (Logisim std/memory): every flip-flop, register, counter and shift register is a registry
+// part (src/parts/<id>; settings, pins and layout in src/parts/shared/memory.ts). This stays for the demo circuits and
+// the .circ importer, which set a width on a new part.
 
 const memMask = (w: number): number => (w >= 32 ? 0xffffffff : 2 ** w - 1);
 
@@ -2841,74 +2823,6 @@ const numBits = (n: number, w: number): SignalValue[] => {
   return Array.from({ length: w }, (_, i) => (Math.floor(v / 2 ** i) % 2 === 1 ? 1 : 0));
 };
 const defined = (b: SignalValue[]): boolean => b.every((v) => v === 0 || v === 1);
-
-/**
- * One evaluation of a register / counter / shift register: reads its inputs (bits LSB first, in memPinKeys order;
- * open bits x), updates its stored state and returns its outputs. Rules of Logisim 2.7.1 and evolution (std/memory):
- * - clear (reset 0) acts only at 1, at any time; enable / count / shift block only at 0
- * - register stores D as it is, x / E bits included (evolution; 2.7.1 skips an undefined D)
- * - counter (evolution's Counter.propagate): up/down pin (open = up), load before count (2.7.1 counts down on
- *   load + count); a D with any x / E bit reads as all ones, so loading it (also at the goal in load mode)
- *   stores the maximum; a value above the maximum is masked with it. Carry = value at the goal (max up, 0
- *   down). Only a pre-7a-3 project can hold an undefined value: counting from it gives E (evolution never
- *   gets there), the carry is E while it lasts
- * - shift register: stage values move as they are (x included); load needs 1, shift is on unless 0
- */
-export function stepMem(comp: CircuitComponentInstance, ins: SignalValue[][]): SignalValue[][] {
-  const { width: w, length: len, parallel } = getMemConfig(comp);
-  const trig = getTrigger(comp);
-  const one = (i: number): SignalValue => ins[i]?.[0] ?? 'X';
-  if (comp.type === 'register') {
-    const acts = clockActs(comp, one(1), trig);
-    let v = fitBits(comp.state.seqBits, w);
-    if (one(2) === 1) v = fitBits(undefined, w);
-    else if (acts && one(3) !== 0) v = fitBits(ins[0], w);
-    comp.state.seqBits = v;
-    return [v];
-  }
-  if (comp.type === 'counter') {
-    const acts = clockActs(comp, one(1), trig);
-    const max = getCounterMax(comp);
-    const up = one(5) !== 0;
-    const old = fitBits(comp.state.seqBits, w);
-    let v = old;
-    if (one(2) === 1) {
-      comp.state.seqBits = fitBits(undefined, w);
-      return [comp.state.seqBits, [0]];
-    }
-    const load = (): SignalValue[] => {
-      const d = fitBits(ins[0], w);
-      if (!defined(d)) return numBits(max, w);
-      const n = bitsBig(d);
-      return numBits(n > max ? (n & max) >>> 0 : n, w);
-    };
-    if (acts) {
-      if (one(3) === 1) v = load();
-      else if (!defined(old)) v = new Array<SignalValue>(w).fill('E');
-      else if (one(4) !== 0) {
-        const o = bitsBig(old);
-        const step = (): SignalValue[] => numBits(up ? o + 1 : o - 1, w);
-        if (o === (up ? max : 0)) {
-          const goal = comp.state.counterGoal ?? 'wrap';
-          v = goal === 'wrap' ? numBits(up ? 0 : max, w) : goal === 'stay' ? old : goal === 'load' ? load() : step();
-        } else v = step();
-      }
-    }
-    comp.state.seqBits = v;
-    const carry: SignalValue = defined(v) ? (bitsBig(v) === (up ? max : 0) ? 1 : 0) : 'E';
-    return [v, [carry]];
-  }
-  // shift register
-  const acts = clockActs(comp, one(2), trig);
-  let s = Array.from({ length: len }, (_, i) => fitBits(comp.state.shiftStages?.[i], w));
-  if (one(3) === 1) s = s.map(() => fitBits(undefined, w));
-  else if (acts) {
-    if (parallel && one(4) === 1) s = s.map((_, i) => fitBits(ins[5 + i], w));
-    else if (one(0) !== 0) s = [fitBits(ins[1], w), ...s.slice(0, len - 1)];
-  }
-  comp.state.shiftStages = s;
-  return [s[len - 1], ...(parallel ? s : [])];
-}
 
 // ---- Parametric RAM / ROM / random generator (Logisim std/memory Ram, Rom, Random) --------------------------
 
@@ -3541,20 +3455,18 @@ export function updatePinPositions(comp: CircuitComponentInstance): CircuitCompo
     };
     return { ...comp, inputs: comp.inputs.map(place), outputs: comp.outputs.map(place) };
   }
-  if (MEM_TYPES.has(comp.type) || RAM_TYPES.has(comp.type) || IO_TYPES.has(comp.type) || IO5_TYPES.has(comp.type) || BFH_TYPES.has(comp.type) || IO5C_TYPES.has(comp.type) || comp.type === 'rgbVideo') {
-    const g = MEM_TYPES.has(comp.type)
-      ? memLayout(comp)
-      : RAM_TYPES.has(comp.type)
-        ? ramGeometry(comp.type, getRamConfig(comp))
-        : IO5_TYPES.has(comp.type)
-          ? io5Geometry(comp.type, getIo5Config(comp))
-          : BFH_TYPES.has(comp.type)
-            ? bfhGeometry(comp.type, binToBcdBits(comp))
-            : IO5C_TYPES.has(comp.type)
-              ? io5cGeometry(comp.type, getIo5cConfig(comp))
-              : comp.type === 'rgbVideo'
-                ? videoGeometry(getVideoConfig(comp))
-                : ioGeometry(comp.type, getIoConfig(comp));
+  if (RAM_TYPES.has(comp.type) || IO_TYPES.has(comp.type) || IO5_TYPES.has(comp.type) || BFH_TYPES.has(comp.type) || IO5C_TYPES.has(comp.type) || comp.type === 'rgbVideo') {
+    const g = RAM_TYPES.has(comp.type)
+      ? ramGeometry(comp.type, getRamConfig(comp))
+      : IO5_TYPES.has(comp.type)
+        ? io5Geometry(comp.type, getIo5Config(comp))
+        : BFH_TYPES.has(comp.type)
+          ? bfhGeometry(comp.type, binToBcdBits(comp))
+          : IO5C_TYPES.has(comp.type)
+            ? io5cGeometry(comp.type, getIo5cConfig(comp))
+            : comp.type === 'rgbVideo'
+              ? videoGeometry(getVideoConfig(comp))
+              : ioGeometry(comp.type, getIoConfig(comp));
     const place = (pin: CircuitPin) => {
       const at = g.pins[pinKey(comp, pin)] ?? { x: 0, y: 0 };
       const p = rotatePoint(at.x, at.y);
@@ -4327,11 +4239,6 @@ export function simulateCircuitStep(
         }
         break;
       }
-      case 'register':
-      case 'counter':
-      case 'shiftRegister':
-        stepMem(comp, comp.inputs.map((p) => readBits(p, p.width ?? 1))).forEach((bits, i) => setBitsOut(i, bits));
-        break;
       case 'ram':
       case 'rom':
       case 'random':

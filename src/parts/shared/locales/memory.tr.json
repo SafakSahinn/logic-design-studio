@@ -13,17 +13,56 @@
         "low": "Düşük seviye",
         "lowTitle": "Saat 0 olduğu sürece; mandal gibi saydamdır"
       }
+    },
+    "memWidth": {
+      "label": "Veri bit",
+      "title": "Saklanan değerin ve veri pinlerinin genişliği (1-32)"
+    },
+    "counterMax": {
+      "label": "Üst sınır (hex)",
+      "title": "Sayacın en büyük değeri; genişliğe sığmayan üst bitler atılır"
+    },
+    "counterGoal": {
+      "label": "Sınırda",
+      "title": "Sayaç hedefe (yukarı: üst sınır, aşağı: 0) ulaşmışken gelen sayma darbesi",
+      "options": {
+        "wrap": "Başa dön",
+        "wrapTitle": "Yukarı sayarken 0'a, aşağı sayarken üst sınıra geçer",
+        "stay": "Dur",
+        "stayTitle": "Değer hedefte kalır",
+        "continue": "Devam et",
+        "continueTitle": "Sınırı aşıp saymaya devam eder (genişlik dolunca başa döner)",
+        "load": "Yükle",
+        "loadTitle": "D girişindeki değeri yükler"
+      }
+    },
+    "shiftLength": {
+      "label": "Aşama sayısı",
+      "title": "Kaydırmalı yazmacın aşama sayısı (1-32)"
+    },
+    "shiftParallel": {
+      "label": "Paralel yükleme",
+      "title": "Üstte paralel girişler + LD, altta aşama çıkışları",
+      "options": {
+        "on": "Açık",
+        "off": "Kapalı"
+      }
     }
   },
   "analysis": {
     "latch": "mandal",
     "falling": "düşen kenar",
-    "enable": "EN"
+    "enable": "EN",
+    "bits": "{{n}} bit",
+    "stages": "{{n}} aşama",
+    "parallel": "paralel",
+    "serial": "seri"
   },
   "hdl": {
     "openData": "boştaki {{pins}}: simülatörde x, flip-flop hiç yüklenmez; burada da yüklenmez",
     "clearAndPreset": "CLR 1 iken PRE de 1 ise, CLR bırakılınca simülatör hemen 1 olur; Verilog bunu bir sonraki saat kenarında yapar",
     "clockOpen": "saat girişi boşta: değer hiç değişmez",
-    "neverChanges": "değer hiç değişmez"
+    "neverChanges": "değer hiç değişmez",
+    "counterOpenD": "boştaki D: simülatörde x, yükleme en büyük değeri saklar; burada da öyle"
   }
 }

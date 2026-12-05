@@ -2,11 +2,8 @@ import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
 import { getLogicalConnections } from './wiringEngine';
 import { getSubcircuitDefinition } from './subcircuitManager';
 import {
-  MEM_TYPES,
   RAM_TYPES,
-  getMemConfig,
   getRamConfig,
-  getTrigger,
   ramByteEnableCount,
   pinKey,
   binToBcdAdd3Cells,
@@ -129,7 +126,6 @@ const INPUT_TYPES = ['dipSwitch', 'asciiKeyboard', 'joystick', 'matrixKeypad', '
 const OUTPUT_TYPES = ['led', 'sevenSegment', 'hexDigit', 'buzzer', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'twoPinLed', 'evoBuzzer', 'tty', 'rgbVideo'];
 // State-holding parts: timing paths start at their outputs and end at their inputs
 const SEQUENTIAL_TYPES: string[] = [
-  ...MEM_TYPES,
   ...TTL_SEQ_TYPES,
   'ram',
   'random',
@@ -235,16 +231,6 @@ function calculateCriticalPath(components: CircuitComponentInstance[], wires: Ci
 // Breakdown row detail of a parametric part: its count depends on these settings
 // Memory parts: width / stages and a level trigger (latches) change the count
 const withDetail = (name: string, detail: string) => (detail ? `${name} (${detail})` : name);
-function memGroupDetail(c: CircuitComponentInstance): string {
-  const { width, length, parallel } = getMemConfig(c);
-  const t = getTrigger(c);
-  const parts: string[] = [];
-  if (c.type === 'register' || c.type === 'counter' || c.type === 'shiftRegister') parts.push(`${width} bit`);
-  if (c.type === 'shiftRegister') parts.push(`${length} aşama`, parallel ? 'paralel' : 'seri');
-  if (t === 'high' || t === 'low') parts.push('mandal');
-  else if (t === 'falling') parts.push('düşen kenar');
-  return parts.join(', ');
-}
 // RAM / ROM: size and the settings the count depends on
 function ramGroupDetail(c: CircuitComponentInstance, wired: Set<string>): string {
   if (c.type === 'random') return '';
@@ -271,20 +257,6 @@ function ramClearWired(c: CircuitComponentInstance, wired: Set<string>): boolean
 // Transistor count of one part: custom ICs count their contents
 function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Set<string> = new Set()): number {
   switch (c.type) {
-    case 'register':
-    case 'counter':
-    case 'shiftRegister': {
-      // Same scale (2:1 MUX 14; an edge-triggered master-slave D flip-flop 28, a transmission-gate D latch 14, as
-      // the flip-flop parts count them). Register = D flip-flop + enable MUX per bit (latches when level-triggered); counter = flip-flop + load
-      // MUX + up/down half adder + goal compare per bit + 20 control; shift register stage = flip-flop + shift
-      // hold MUX, + load MUX when parallel
-      const { width: w, length: len, parallel } = getMemConfig(c);
-      const t = getTrigger(c);
-      const level = t === 'high' || t === 'low';
-      if (c.type === 'register') return (level ? 28 : 42) * w;
-      if (c.type === 'counter') return 82 * w + 20;
-      return (parallel ? 56 : 42) * w * len;
-    }
     case 'ram':
     case 'rom': {
       // N = 2^n words of w bits. RAM: 6T SRAM cell per bit, n -> 2^n row decoder (7N - 4, as the decoder part),
@@ -399,9 +371,7 @@ export function analyzeCircuit(
     const name =
       c.type === 'subcircuit'
         ? `IC: ${c.state.subcircuitName || c.label || 'Alt devre'}`
-        : MEM_TYPES.has(c.type)
-              ? withDetail(c.type.toUpperCase(), memGroupDetail(c))
-              : RAM_TYPES.has(c.type)
+        : RAM_TYPES.has(c.type)
                 ? withDetail(c.type.toUpperCase(), ramGroupDetail(c, wired))
                 : c.type === 'binToBcd'
                   ? `BINTOBCD (${binToBcdBits(c)} bit)`

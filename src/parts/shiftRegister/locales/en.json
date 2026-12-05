@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Shift Register",
+    "toolbox": "Shift Register",
+    "badge": "SHR",
+    "description": "On a clock edge, while SH is not 0, the IN data enters the first stage, each stage moves to the next and OUT is the last stage. With parallel load on, LD = 1 loads every stage from the inputs on top; the stages leave at the bottom. CLR clears asynchronously. Width 1-32 bits, 1-32 stages"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Sayaç (Counter)",
+    "toolbox": "Sayaç",
+    "badge": "CTR",
+    "description": "Saat kenarında LD = 1 ise D yüklenir, değilse CT 0 değilken UD yönünde (açık / 1 yukarı, 0 aşağı) sayar. Üst sınır ve sınırda davranış (başa dön / dur / devam / yükle) ayarlanır; C çıkışı değer hedefteyken 1 (yukarı: üst sınır, aşağı: 0). CLR asenkron sıfırlar. 1-32 bit"
+  }
+}

@@ -80,6 +80,9 @@ import './flipFlopD';
 import './flipFlopT';
 import './flipFlopJK';
 import './flipFlopSR';
+import './register';
+import './counter';
+import './shiftRegister';
 
 export {
   allParts,

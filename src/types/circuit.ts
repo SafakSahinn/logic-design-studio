@@ -61,10 +61,6 @@ export type ComponentType =
   // Logisim-evolution decorative image of the Base library (Aşama 5e)
   | 'image'
   // Sequential & Memory Elements (Ardışıl Mantık & Bellek)
-  // Parametric memory (Logisim std/memory, Aşama 3e)
-  | 'register'
-  | 'counter'
-  | 'shiftRegister'
   // Parametric RAM / ROM / random generator (Logisim std/memory, Aşama 3f)
   | 'ram'
   | 'rom'

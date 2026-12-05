@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Counter",
+    "toolbox": "Counter",
+    "badge": "CTR",
+    "description": "On a clock edge loads D when LD = 1, otherwise counts in the UD direction (open / 1 up, 0 down) while CT is not 0. The maximum and the behaviour at the limit (wrap / stay / continue / load) are set; the C output is 1 while the value is at the goal (up: the maximum, down: 0). CLR clears asynchronously. 1-32 bits"
+  }
+}

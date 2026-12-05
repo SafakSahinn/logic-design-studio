@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Yazmaç (Register)",
+    "toolbox": "Yazmaç",
+    "badge": "REG",
+    "description": "Saat tetiklendiğinde ve EN 0 değilken D verisini saklar (x / E bitleri de saklanır). CLR asenkron sıfırlar. Genişlik 1-32 bit, kenar veya seviye tetikleme"
+  }
+}

@@ -50,10 +50,7 @@ import {
   minimizeBooleanExpression,
   truthTableColumnTerms,
   getBitWidth,
-  memLayout,
-  getMemConfig,
   getTrigger,
-  MEM_TYPES,
   RAM_TYPES,
   getRamConfig,
   ramGeometry,
@@ -417,9 +414,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   bcdTo7Seg: { label: 'Hex → 7-Seg', badge: 'Hex' },
   binToBcd: { label: 'İkili → BCD', badge: 'BFH' },
   bcdToSevenSegment: { label: 'BCD → 7-Seg', badge: 'BFH' },
-  register: { label: 'Yazmaç', badge: 'REG' },
-  counter: { label: 'Sayaç', badge: 'CTR' },
-  shiftRegister: { label: 'Kaydırmalı Yazmaç', badge: 'SHR' },
   ram: { label: 'RAM', badge: 'RAM' },
   dualRam: { label: 'Çift Portlu RAM', badge: 'D-RAM' },
   rom: { label: 'ROM', badge: 'ROM' },
@@ -3982,9 +3976,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       if (c.type === 'led' || c.type === 'buzzer') {
         const w = c.inputs[0]?.width ?? 1;
         rows.push({ key: c.id, name: `${name}${sfx(w)} (OUT)`, kind: 'output', width: w, value: w > 1 ? busOf(c.inputs[0]) : c.inputs[0]?.value ?? 0 });
-      } else if (MEM_TYPES.has(c.type) || RAM_TYPES.has(c.type)) {
-        // Register / counter / random generator: Q; shift register: OUT (the first output); RAM / ROM: D
-        const port = c.type === 'shiftRegister' ? 'OUT' : c.type === 'ram' || c.type === 'rom' ? 'D' : c.type === 'dualRam' ? 'D0' : 'Q';
+      } else if (RAM_TYPES.has(c.type)) {
+        // Random generator: Q; RAM / ROM: D
+        const port = c.type === 'ram' || c.type === 'rom' ? 'D' : c.type === 'dualRam' ? 'D0' : 'Q';
         (c.type === 'dualRam' ? [0, 1] : [0]).forEach((oi) => {
           const o = c.outputs[oi];
           const w = o?.width ?? 1;
@@ -5733,9 +5727,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
 
 
-      case 'register':
-      case 'counter':
-      case 'shiftRegister':
       case 'ram':
       case 'rom':
       case 'random':
@@ -5744,9 +5735,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         // for every trigger; here edges get the triangle, levels none, falling / low a bubble too), port labels
         // just inside the pins (reset "0", preset "1", enable "en" in grey) and the stored value in the box.
         // The body turns as a whole; text is turned back around its own point and stays upright
-        const ramCfg = RAM_TYPES.has(comp.type) ? getRamConfig(comp) : null;
-        const l = ramCfg ? ramGeometry(comp.type, ramCfg) : memLayout(comp);
-        const { width: w, length: len, parallel } = ramCfg ? { width: ramCfg.dataWidth, length: 1, parallel: false } : getMemConfig(comp);
+        const ramCfg = getRamConfig(comp);
+        const l = ramGeometry(comp.type, ramCfg);
+        const w = ramCfg.dataWidth;
         const W = l.width;
         const H = l.height;
         const grey = cadTheme === 'dark' ? '#94a3b8' : '#64748b';
@@ -5789,7 +5780,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         // Clock mark in the body frame (it turns with the body). A RAM with a level trigger has no clock pin
         const clkKeys = comp.type === 'random' ? ['ck'] : comp.type === 'dualRam' ? ['clk', 'clk1'] : ['clk'];
         const trig =
-          comp.type === 'ram' || comp.type === 'dualRam' ? ramCfg!.trigger : getTrigger(comp);
+          comp.type === 'ram' || comp.type === 'dualRam' ? ramCfg.trigger : getTrigger(comp);
         const edge = trig === 'rising' || trig === 'falling';
         const negated = trig === 'falling' || trig === 'low';
         const clockMark = clkKeys.map((clkKey) => {
@@ -5812,16 +5803,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             </g>
           );
         });
-        // Stored value as Logisim shows it: hex digits; an undefined nibble shows x (E if it has an E bit)
-        const hexOf = (bits: SignalValue[] | undefined, width: number) => {
-          const b = Array.from({ length: width }, (_, i) => bits?.[i] ?? 0);
-          let s = '';
-          for (let i = 0; i < width; i += 4) {
-            const nib = b.slice(i, i + 4);
-            s = (nib.includes('E') ? 'E' : nib.some((v) => v !== 0 && v !== 1) ? 'x' : nib.reduce<number>((a, v, k) => a + (v === 1 ? 1 << k : 0), 0).toString(16).toUpperCase()) + s;
-          }
-          return s;
-        };
         const labels: React.ReactNode[] = [];
         let inside: React.ReactNode = null;
         const textAt = (x: number, y: number, t: string, size: number, k: string, bold = false) => (
@@ -5855,7 +5836,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 : [screenText(W / 2, H / 2 - 5, t.slice(0, t.length - 4), 7, 'v1'), screenText(W / 2, H / 2 + 5, t.slice(-4), 7, 'v2')]}
             </g>
           );
-        } else if (comp.type === 'dualRam' && ramCfg) {
+        } else if (comp.type === 'dualRam') {
           // Dual-port RAM: port labels A0 / A1, D0 / D1, ... (evolution's classic names) and one two-row word
           // table per port, each following its port's address (both addresses marked in both: own port filled,
           // the other one dashed). The tables stay upright; turned 180 degrees port 1 is on top, so the upper
@@ -5922,7 +5903,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               <title>{`Çift portlu RAM ${memSizeText(addrBits)} × ${w} bit`}</title>
             </g>
           );
-        } else if (ramCfg) {
+        } else {
           // Logisim Mem / MemState: port labels (evolution's OE, WE, CLR, BE)
           // and, as Logisim shows a running memory, four rows of words with the current address highlighted.
           // Logisim memories never turn; here the table stays upright, and a quarter-turned (tall) body shows a
@@ -5987,21 +5968,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               <title>{`${comp.type === 'rom' ? 'ROM' : 'RAM'} ${memSizeText(addrBits)} × ${w} bit`}</title>
             </g>
           );
-        } else if (comp.type === 'shiftRegister') {
-          labels.push(portLabel('sh', 'sh', true), portLabel('clr', '0', true), portLabel('ld', 'ld', true, 0, 6));
-          const st = comp.state.shiftStages;
-          if (parallel && w <= 4) {
-            inside = <g key="stages">{Array.from({ length: len }, (_, i) => textAt(20 + 10 * i, H / 2, hexOf(st?.[i], w), 7, `s${i}`))}</g>;
-          } else {
-            inside = <g key="dims">{textAt(W / 2 + 4, H / 2 - 5, 'Shift', 7, 'a')}{textAt(W / 2 + 4, H / 2 + 5, `${len}×${w}`, 7, 'b')}</g>;
-          }
-        } else {
-          labels.push(portLabel('d', 'D', false), portLabel('q', 'Q', false), portLabel('clr', '0', true));
-          // enable / count sit next to the clock mark: nudged up; up/down slides right of the load label
-          if (comp.type === 'register') labels.push(portLabel('en', 'en', true, 0, -2));
-          else labels.push(portLabel('ld', 'ld', true), portLabel('ct', 'ct', true, 0, -2), portLabel('ud', 'ud', true, 0, 6), portLabel('carry', 'C', true));
-          const s = hexOf(comp.state.seqBits, w);
-          inside = s.length <= 4 ? textAt(W / 2, H / 2, s, 8, 'v', true) : <g key="v">{textAt(W / 2, H / 2 - 5, s.slice(0, s.length - 4), 8, 'v1', true)}{textAt(W / 2, H / 2 + 5, s.slice(-4), 8, 'v2', true)}</g>;
         }
         return (
           <g>

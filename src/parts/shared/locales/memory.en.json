@@ -13,17 +13,56 @@
         "low": "Low level",
         "lowTitle": "While the clock is 0; transparent like a latch"
       }
+    },
+    "memWidth": {
+      "label": "Data bits",
+      "title": "Width of the stored value and of the data pins (1-32)"
+    },
+    "counterMax": {
+      "label": "Maximum (hex)",
+      "title": "The counter's largest value; high bits that do not fit the width are dropped"
+    },
+    "counterGoal": {
+      "label": "At the limit",
+      "title": "What a count pulse does while the counter is at its goal (up: the maximum, down: 0)",
+      "options": {
+        "wrap": "Wrap around",
+        "wrapTitle": "Goes to 0 counting up, to the maximum counting down",
+        "stay": "Stay",
+        "stayTitle": "The value stays at the goal",
+        "continue": "Continue",
+        "continueTitle": "Counts on past the limit (wraps when the width is full)",
+        "load": "Load",
+        "loadTitle": "Loads the value on the D input"
+      }
+    },
+    "shiftLength": {
+      "label": "Stages",
+      "title": "Number of stages of the shift register (1-32)"
+    },
+    "shiftParallel": {
+      "label": "Parallel load",
+      "title": "Parallel inputs + LD on top, stage outputs at the bottom",
+      "options": {
+        "on": "On",
+        "off": "Off"
+      }
     }
   },
   "analysis": {
     "latch": "latch",
     "falling": "falling edge",
-    "enable": "EN"
+    "enable": "EN",
+    "bits": "{{n}} bit",
+    "stages": "{{n}} stages",
+    "parallel": "parallel",
+    "serial": "serial"
   },
   "hdl": {
     "openData": "open {{pins}}: x in the simulator, the flip-flop never loads; it does not load here either",
     "clearAndPreset": "with CLR at 1 and PRE also 1, the simulator goes to 1 as soon as CLR is released; Verilog does so at the next clock edge",
     "clockOpen": "clock input open: the value never changes",
-    "neverChanges": "the value never changes"
+    "neverChanges": "the value never changes",
+    "counterOpenD": "open D: x in the simulator, a load stores the maximum; here too"
   }
 }

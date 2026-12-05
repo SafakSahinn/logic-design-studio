@@ -7,7 +7,6 @@ import type { CircuitComponentInstance, CircuitWire, ComponentType } from '../ty
 import { MAX_BIT_WIDTH } from '../types/logic';
 import {
   LEVEL_TRIGGER_TYPES,
-  SHIFT_REGISTER_MAX_LENGTH,
   GATE_WIDTH_TYPES,
   TWO_PIN_LED_DEFAULTS,
   configureEvoBuzzer,
@@ -20,7 +19,6 @@ import {
   OSC_MIN_STATES,
   OSC_MAX_STATES,
   type OscFrontLines,
-  configureMem,
   configureRam,
   configureIo,
   configureIo5,
@@ -78,11 +76,7 @@ import {
   type RamConfig,
   getBitWidth,
   getGateWidth,
-  getCounterMax,
-  getMemConfig,
   getTrigger,
-  pinKey,
-  type MemConfig,
   type TriggerMode,
   setBitWidth,
   setGateWidth,
@@ -512,15 +506,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
     case 'digitalOscilloscope':
       list.push(...oscAttrs);
       break;
-    case 'register':
-      list.push(memWidthAttr, triggerAttr);
-      break;
-    case 'counter':
-      list.push(memWidthAttr, counterMaxAttr, counterGoalAttr, triggerAttr);
-      break;
-    case 'shiftRegister':
-      list.push(memWidthAttr, shiftLengthAttr, shiftParallelAttr, triggerAttr);
-      break;
     case 'ram':
       list.push(ramAddrAttr, ramDataAttr, ramDataBusAttr, ramTriggerAttr, ramAsyncReadAttr, ramReadBehaviorAttr, ramByteEnablesAttr, ramClearPinAttr);
       break;
@@ -600,26 +585,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   return list;
 }
 
-// ---- Memory (Logisim std/memory): like Logisim the part keeps its location (register / counter: Q; shift
-// register: the serial input); stage pins of a shorter shift register vanish and their wires stay as open ends
-function reconfigureMem(c: CircuitComponentInstance, patch: Partial<MemConfig>): AttrEdit {
-  const key = c.type === 'shiftRegister' ? 'in' : 'q';
-  const find = (x: CircuitComponentInstance) => [...x.inputs, ...x.outputs].find((p) => pinKey(x, p) === key);
-  const anchor = find(c);
-  let next = configureMem(c, patch);
-  const moved = find(next);
-  if (anchor && moved && (anchor.x !== moved.x || anchor.y !== moved.y)) {
-    next = updatePinPositions({ ...next, x: next.x + anchor.x - moved.x, y: next.y + anchor.y - moved.y });
-  }
-  const kept = new Set([...next.inputs, ...next.outputs].map((p) => p.id));
-  const remap = new Map<string, string | null>();
-  for (const p of [...c.inputs, ...c.outputs]) {
-    const sp = snapPt10(p);
-    remap.set(`${sp.x},${sp.y}`, kept.has(p.id) ? p.id : null);
-  }
-  return { comp: next, remap };
-}
-
 const TRIGGER_OPTIONS: AttrOption[] = [
   { value: 'rising', label: 'Yükselen kenar', title: '0 → 1 geçişinde' },
   { value: 'falling', label: 'Düşen kenar', title: '1 → 0 geçişinde' },
@@ -635,66 +600,6 @@ const triggerAttr: AttrDef = {
   options: (c) => (LEVEL_TRIGGER_TYPES.has(c.type) ? TRIGGER_OPTIONS : TRIGGER_OPTIONS.slice(0, 2)),
   get: (c) => getTrigger(c),
   set: (c, v) => (getTrigger(c) === v ? null : withState(c, { trigger: v as TriggerMode })),
-};
-
-const memWidthAttr: AttrDef = {
-  key: 'memWidth',
-  label: 'Veri bit',
-  kind: 'select',
-  title: 'Saklanan değerin ve veri pinlerinin genişliği (1-32)',
-  options: WIDTH_OPTIONS,
-  get: (c) => getMemConfig(c).width,
-  set: (c, v) => (getMemConfig(c).width === Number(v) ? null : reconfigureMem(c, { width: Number(v) })),
-};
-
-const counterMaxAttr: AttrDef = {
-  key: 'counterMax',
-  label: 'Üst sınır (hex)',
-  kind: 'hex',
-  title: 'Sayacın en büyük değeri; genişliğe sığmayan üst bitler atılır',
-  get: (c) => getCounterMax(c),
-  set: (c, v) => {
-    const n = Number(v) % 2 ** getMemConfig(c).width;
-    return n === getCounterMax(c) ? null : withState(c, { counterMax: n });
-  },
-};
-
-const counterGoalAttr: AttrDef = {
-  key: 'counterGoal',
-  label: 'Sınırda',
-  kind: 'select',
-  title: 'Sayaç hedefe (yukarı: üst sınır, aşağı: 0) ulaşmışken gelen sayma darbesi',
-  options: [
-    { value: 'wrap', label: 'Başa dön', title: "Yukarı sayarken 0'a, aşağı sayarken üst sınıra geçer" },
-    { value: 'stay', label: 'Dur', title: 'Değer hedefte kalır' },
-    { value: 'continue', label: 'Devam et', title: 'Sınırı aşıp saymaya devam eder (genişlik dolunca başa döner)' },
-    { value: 'load', label: 'Yükle', title: 'D girişindeki değeri yükler' },
-  ],
-  get: (c) => c.state.counterGoal ?? 'wrap',
-  set: (c, v) => ((c.state.counterGoal ?? 'wrap') === v ? null : withState(c, { counterGoal: v as 'wrap' | 'stay' | 'continue' | 'load' })),
-};
-
-const shiftLengthAttr: AttrDef = {
-  key: 'shiftLength',
-  label: 'Aşama sayısı',
-  kind: 'select',
-  title: 'Kaydırmalı yazmacın aşama sayısı (1-32)',
-  options: numberOptions(1, SHIFT_REGISTER_MAX_LENGTH),
-  get: (c) => getMemConfig(c).length,
-  set: (c, v) => (getMemConfig(c).length === Number(v) ? null : reconfigureMem(c, { length: Number(v) })),
-};
-
-const shiftParallelAttr: AttrDef = {
-  key: 'shiftParallel',
-  label: 'Paralel yükleme',
-  kind: 'buttons',
-  title: 'Üstte paralel girişler + LD, altta aşama çıkışları',
-  options: [
-    { value: 'on', label: 'Açık' },
-    { value: 'off', label: 'Kapalı' },
-  ],
-  get: (c) => (getMemConfig(c).parallel ? 'on' : 'off'),
-  set: (c, v) => ((getMemConfig(c).parallel ? 'on' : 'off') === v ? null : reconfigureMem(c, { parallel: v === 'on' })),
 };
 
 // ---- RAM / ROM / random generator (Logisim std/memory Ram, Rom, Random). The box never changes size, so pins keep
