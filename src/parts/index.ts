@@ -83,6 +83,9 @@ import './flipFlopSR';
 import './register';
 import './counter';
 import './shiftRegister';
+import './ram';
+import './rom';
+import './dualRam';
 
 export {
   allParts,
@@ -202,5 +205,25 @@ export {
   type TriggerMode,
 } from './shared/memory';
 export { isHdlSignalName, vPowerUpGuard } from './shared/hdlText';
+export {
+  MEM_PAGE_SIZE,
+  RAM_ADDR_MAX,
+  RAM_ADDR_MIN,
+  RAM_TYPES,
+  configureRamPins,
+  defaultRamConfig,
+  dualRamPinKeys,
+  getRamConfig,
+  memRead,
+  memWrite,
+  numBits,
+  ramByteEnableCount,
+  ramDefaults,
+  ramGeometry,
+  ramPinKeys,
+  ramPinLabel,
+  ramPinWidth,
+  type RamConfig,
+} from './shared/ram';
 export { PLEXER_MAX_SELECT, PLEXER_TYPES, configurePlexer, getPlexerConfig, plexerLayout, type PlexerConfig, type PlexerType } from './shared/plexer';
 export { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, pgStateCount } from './programmableGenerator/model';

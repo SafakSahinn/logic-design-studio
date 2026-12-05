@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Dual-Port RAM",
+    "toolbox": "Dual-Port RAM",
+    "badge": "D-RAM",
+    "description": "Memory with two independent ports: each port has its own address, data input / output, OE, WE and clock; both ports share the contents and can be read and written at the same time. Address 2-24 bits, data 1-32 bits; trigger, clocked or asynchronous read, byte enables and the shared CLR pin as on the RAM. On two writes to the same address at once, port 1 wins"
+  }
+}

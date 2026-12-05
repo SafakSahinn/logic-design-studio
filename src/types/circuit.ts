@@ -61,12 +61,8 @@ export type ComponentType =
   // Logisim-evolution decorative image of the Base library (Aşama 5e)
   | 'image'
   // Sequential & Memory Elements (Ardışıl Mantık & Bellek)
-  // Parametric RAM / ROM / random generator (Logisim std/memory, Aşama 3f)
-  | 'ram'
-  | 'rom'
+  // Parametric random generator (Logisim std/memory, Aşama 3f)
   | 'random'
-  // Logisim-evolution 5 dual-port RAM (Aşama 3f-5)
-  | 'dualRam'
   // Modular Subcircuits (Özel Alt Devre & IC Paketleme)
   | 'subcircuit'
   | TtlType

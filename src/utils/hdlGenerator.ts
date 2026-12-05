@@ -9,8 +9,6 @@ import {
   binToBcdBits,
   getRamConfig,
   getTrigger,
-  MEM_PAGE_SIZE,
-  ramByteEnableCount,
   ramPinKeys,
   pinKey,
   getIo5Config,
@@ -192,7 +190,7 @@ const ttlFloats = (c: CircuitComponentInstance) => {
 // (plexers, tri-state buffers, transistors, open collector / emitter gates)
 const canFloat = (c?: CircuitComponentInstance) =>
   !!c &&
-  (c.type === 'ram' || c.type === 'rom' || c.type === 'dualRam' || ttlFloats(c) || c.type === 'portIo' || (c.type === 'matrixKeypad' && getIo5Config(c).keypadMode === 'raw') || !!getPart(c.type)?.hdlIo?.canFloat?.(c));
+  (ttlFloats(c) || c.type === 'portIo' || (c.type === 'matrixKeypad' && getIo5Config(c).keypadMode === 'raw') || !!getPart(c.type)?.hdlIo?.canFloat?.(c));
 // The level a registry part pulls its net to (a pull resistor), as in the simulator
 const partPull = (c: CircuitComponentInstance) => getPart(c.type)?.net?.pull?.(c) ?? undefined;
 // TTL pin with a built-in pull-up (7447 BI'/RBO')
@@ -958,13 +956,8 @@ function buildModule(
         out.forEach((o, i) => o && emit(o, vecIndex(segs, i)));
         break;
       }
-      case 'ram':
-      case 'rom':
-      case 'random':
-      case 'dualRam': {
-        // As stepRam. Controls read like the simulator: open select / OE / 2.7.1 WE / NXT count as on, open
-        // clear / reset / evolution WE / byte enables as off. An open address bit never addresses a word (the
-        // output floats, nothing is written); open data bits make the stored word all ones, as there
+      case 'random': {
+        // Controls read like the simulator: open NXT counts as on, open reset as off
         const v = lang === 'verilog';
         const cfg = getRamConfig(c);
         const keys = ramPinKeys(c.type, cfg).inputs;
@@ -975,15 +968,8 @@ function buildModule(
         const F = 'false';
         const lit = (n: number | bigint, k: number) =>
           bitLiteral(Array.from({ length: k }, (_, i) => ((BigInt(n) >> BigInt(i)) & 1n ? 1 : 0)) as (0 | 1)[]);
-        const zeros = lit(0, w);
-        const ones = lit(2 ** w - 1, w);
-        const allZ = w > 1 ? (v ? `${w}'bz` : "(others => 'Z')") : L.hiZ;
         const ind = (ls: string[]) => ls.map((l) => `  ${l}`);
         const pinOf = (k: string) => (at(k) < 0 ? undefined : c.inputs[at(k)]);
-        const isOpen = (k: string) => {
-          const p = pinOf(k);
-          return !p || isFloating(p.id);
-        };
         // 1-bit control: a constant, or a plain signal (edge lists and VHDL sensitivity lists need names)
         const ctl = (k: string, open: string): string => {
           const i = at(k);
@@ -992,23 +978,8 @@ function buildModule(
           if (e === L.one || e === L.zero) return e;
           return asName(e, 1, `${nm}_${k}`);
         };
-        const vec = (k: string, width: number): string => {
-          const e = width > 1 ? compose(wideBits(at(k))) : inp(at(k));
-          return e === L.one || e === L.zero ? e : asName(e, width, `${nm}_${k}`);
-        };
         // Conditions ('true' / 'false' fold away)
         const is1c = (x: string) => (x === L.one ? T : x === L.zero ? F : v ? x : `${x} = '1'`);
-        const is0c = (x: string) => (x === L.zero ? T : x === L.one ? F : v ? `!${x}` : `${x} = '0'`);
-        const cJoin = (op: 'and' | 'or', xs: string[]) => {
-          const unit = op === 'and' ? T : F;
-          const absorb = op === 'and' ? F : T;
-          const ys = xs.filter((x) => x !== unit);
-          if (ys.includes(absorb)) return absorb;
-          if (ys.length === 0) return unit;
-          if (ys.length === 1) return ys[0];
-          return ys.map((y) => `(${y})`).join(v ? (op === 'and' ? ' && ' : ' || ') : ` ${op} `);
-        };
-        const cAnd = (...xs: string[]) => cJoin('and', xs);
         const ifs = (cond: string, then: string[], els: string[] = []): string[] => {
           if (cond === T) return then;
           if (cond === F) return els;
@@ -1020,21 +991,7 @@ function buildModule(
           if (chained) return [`if ${cond} then`, ...ind(then), `els${els[0]}`, ...els.slice(1)];
           return [`if ${cond} then`, ...ind(then), ...(els.length ? ['else', ...ind(els)] : []), 'end if;'];
         };
-        // Output by priority: the first arm whose condition holds, else the last value
-        const select = (lhs: string, arms: [string, string][], last: string) => {
-          const live: [string, string][] = [];
-          for (const [cond, val] of arms) {
-            if (cond === F) continue;
-            if (cond === T) {
-              last = val;
-              break;
-            }
-            live.push([cond, val]);
-          }
-          if (v) emit(lhs, live.reduceRight((acc, [cond, val]) => `${wrap(cond)} ? ${wrap(val)} : ${wrap(acc)}`, last));
-          else body.push(`  ${lhs} <= ${live.map(([cond, val]) => `${val} when ${cond} else `).join('')}${last};`);
-        };
-        // A clocked / level process: Verilog always block, VHDL process with its sensitivity list
+        // A clocked process: Verilog always block, VHDL process with its sensitivity list
         // `clocked`: the first Verilog event is the clock (power-up guard), else all are asynchronous controls
         const proc = (sens: string[], lines: string[], vEvents?: string, clocked = true) => {
           if (!lines.length) return;
@@ -1043,395 +1000,60 @@ function buildModule(
         };
         const sigs = (...xs: string[]) => xs.filter((x) => x !== L.one && x !== L.zero && x !== T && x !== F && /^[a-z]/.test(x));
         const d = out[0];
-
-        if (c.type === 'random') {
-          // Logisim-evolution (RandomHdlGeneratorFactory): xoshiro256++, four 64-bit state registers starting from
-          // the seed's SplitMix64 state; the output is the low bits of rotl(s0 + s3, 23) + s0
-          const trig = getTrigger(c);
-          const clkPin = pinOf('ck');
-          const clk = !clkPin || isFloating(clkPin.id) ? L.zero : ctl('ck', L.zero);
-          const nxt = ctl('nxt', L.one);
-          const rst = ctl('rst', L.zero);
-          const seed = (c.state.randomSeed ?? 0) >>> 0;
-          if (seed === 0) notes.push('tohum 0: simülatör saate göre rastgele bir başlangıç seçer; HDL sabit bir başlangıç ister, burada 0x5DEECE66D tohumuyla başlar');
-          const start = xoshiroInitialState(seed ? BigInt(seed) : XOSHIRO_HDL_DEFAULT_SEED);
-          const s = start.map((x, i) => {
-            const n = names.make(`${nm}_s${i}`, `s${i}`);
-            declare(n, 64, x.toString(2).padStart(64, '0'));
-            return n;
-          });
-          const wire = (hint: string, rhs: string) => {
-            const n = names.make(`${nm}_${hint}`, hint);
-            declare(n, 64);
-            emit(n, rhs);
-            return n;
-          };
-          const sl = (x: string, hi: number, lo: number) => (v ? `${x}[${hi}:${lo}]` : `${x}(${hi} downto ${lo})`);
-          const cat = (a: string, b: string) => (v ? `{${a}, ${b}}` : `${a} & ${b}`);
-          const add = (a: string, b: string) => (v ? `${a} + ${b}` : `std_logic_vector(unsigned(${a}) + unsigned(${b}))`);
-          const xor = (...xs: string[]) => xs.join(v ? ' ^ ' : ' xor ');
-          const sum = wire('sum', add(s[0], s[3]));
-          const rot = wire('rot', cat(sl(sum, 40, 0), sl(sum, 63, 41)));
-          const res = wire('res', add(rot, s[0]));
-          const mix = wire('s31', xor(s[3], s[1]));
-          const shifted = v ? `{${sl(s[1], 46, 0)}, 17'b0}` : `(${sl(s[1], 46, 0)} & "${'0'.repeat(17)}")`;
-          const reset = s.map((n, i) => `${n} <= ${lit(start[i], 64)};`);
-          const step = ifs(is1c(nxt), [
-            `${s[0]} <= ${xor(s[0], mix)};`,
-            `${s[1]} <= ${xor(s[1], s[2], s[0])};`,
-            `${s[2]} <= ${xor(s[2], s[0], shifted)};`,
-            `${s[3]} <= ${cat(sl(mix, 18, 0), sl(mix, 63, 19))};`,
-          ]);
-          if (trig === 'high' || trig === 'low') notes.push('seviye tetikleme: simülatör saat etkin seviyedeyken her değerlendirmede adım atar, burada seviyeye geçişte bir adım');
-          const falling = trig === 'falling' || trig === 'low';
-          if (rst === L.one) notes.push('RST hep 1: değer hep tohumda kalır');
-          else if (isSignalName(clk)) {
-            const edge = `${falling ? 'negedge' : 'posedge'} ${clk}`;
-            if (v) proc([], ifs(is1c(rst), reset, step), rst === L.zero ? edge : `${edge} or posedge ${rst}`);
-            else {
-              const ev = `${falling ? 'falling_edge' : 'rising_edge'}(${clk})`;
-              const lines = rst === L.zero ? [`if ${ev} then`, ...ind(step), 'end if;'] : [`if ${rst} = '1' then`, ...ind(reset), `elsif ${ev} then`, ...ind(step), 'end if;'];
-              proc(sigs(clk, rst), lines);
-            }
-          } else if (rst !== L.zero) {
-            notes.push('saat girişi boşta: yalnız RST değeri tohuma döndürür');
-            if (v) proc([], reset, `posedge ${rst}`, false);
-            else proc([rst], ifs(is1c(rst), reset));
-          } else notes.push('saat girişi boşta: değer hiç değişmez');
-          emit(d, w === 1 ? vecIndex(res, 0) : sl(res, w - 1, 0));
-          for (const n of notes) body.push(L.comment(n));
-          break;
-        }
-
-        const N = 2 ** cfg.addrWidth;
-        const aOpen = (() => {
-          const p = pinOf('a');
-          return !p || readBits(p.id, cfg.addrWidth).floating || readBits(p.id, cfg.addrWidth).mismatch;
-        })();
-        // Stored words (RAM: its current contents, the simulator's starting point)
-        const words: [number, number][] = [];
-        for (const [k, page] of Object.entries(c.state.memPages ?? {})) {
-          page.forEach((val, i) => {
-            const addr = Number(k) * MEM_PAGE_SIZE + i;
-            if (val && addr < N) words.push([addr, val]);
-          });
-        }
-        words.sort((x, y) => x[0] - y[0]);
-        // RAM: memory array starting at the contents (the simulator's starting point)
-        const mem = names.make(`${nm}_mem`, 'mem');
-        const ii = v && c.type !== 'rom' ? names.make(`${nm}_i`, 'i') : '';
-        const declareMem = () => {
-          if (v) {
-            extraDecls.push(
-              `  reg ${w > 1 ? `[${w - 1}:0] ` : ''}${mem} [0:${N - 1}];`,
-              `  integer ${ii};`,
-              '  initial begin',
-              `    for (${ii} = 0; ${ii} < ${N}; ${ii} = ${ii} + 1) ${mem}[${ii}] = ${zeros};`,
-              ...words.map(([k, val]) => `    ${mem}[${k}] = ${lit(val, w)};`),
-              '  end'
-            );
-          } else {
-            const typ = names.make(`${nm}_mem_t`, 'mem_t');
-            const el = w > 1 ? `std_logic_vector(${w - 1} downto 0)` : 'std_logic';
-            const zero = w > 1 ? "(others => '0')" : "'0'";
-            extraDecls.push(
-              `  type ${typ} is array (0 to ${N - 1}) of ${el};`,
-              `  signal ${mem} : ${typ} := (${[...words.map(([k, val]) => `${k} => ${lit(val, w)}`), `others => ${zero}`].join(', ')});`
-            );
-          }
-        };
-        const clearAll = v
-          ? (blocking: boolean) => {
-              return [`for (${ii} = 0; ${ii} < ${N}; ${ii} = ${ii} + 1) ${mem}[${ii}] ${blocking ? '=' : '<='} ${zeros};`];
-            }
-          : () => [`${mem} <= (others => ${w > 1 ? "(others => '0')" : "'0'"});`];
-        // if / else that never folds the else part into an else-if chain (it may hold several statements)
-        const ifElse = (cond: string, then: string[], els: string[]): string[] => {
-          if (cond === T) return then;
-          if (cond === F) return els;
-          if (!els.length) return ifs(cond, then);
-          return v ? [`if (${cond}) begin`, ...ind(then), 'end else begin', ...ind(els), 'end'] : [`if ${cond} then`, ...ind(then), 'else', ...ind(els), 'end if;'];
-        };
-
-        if (c.type === 'dualRam') {
-          // Two evolution RAM ports on one memory array (as stepDualRam): the shared clear pin, each port's own
-          // address, data, OE, WE, clock and byte enables. Writes: one process for both ports when they share the
-          // clock (port 1 after port 0, so it wins on the same word); else Verilog has one always block per
-          // port and VHDL one process with both edges (a signal has one driver). Reads per port like the single
-          // RAM; a clocked read with a shared clock sees the other port's write of the same edge too
-          declareMem();
-          const trig = cfg.trigger;
-          const level = trig === 'high' || trig === 'low';
-          const falling = trig === 'falling';
-          const sepData = cfg.dataBus !== 'bidir';
-          const floatsOff = cfg.dataBus !== 'separate';
-          const clrVal = sepData ? zeros : allZ;
-          const clr = cfg.clearPin ? ctl('clr', L.zero) : L.zero;
-          const nBE = ramByteEnableCount(cfg);
-          const ports = [0, 1].map((p) => {
-            const sfx = p ? '1' : '';
-            const pin = pinOf('a' + sfx);
-            const open = !pin || readBits(pin.id, cfg.addrWidth).floating || readBits(pin.id, cfg.addrWidth).mismatch;
-            if (open) {
-              notes.push(`port ${p} adres girişinin bir kısmı boşta: simülatörde bu port kelime seçmez, çıkışı tanımsız (x), yazmaz; burada çıkış Z`);
-              return { p, sfx, open, a: '', word: '', din: '', we: L.zero, oe: L.one, clk: L.zero, weOn: F, rd: '', writeLines: [] as string[], applyTo: (_q: string) => [] as string[] };
-            }
-            const a = vec('a' + sfx, cfg.addrWidth);
-            const word = v ? `${mem}[${a}]` : `${mem}(to_integer(unsigned(${a})))`;
-            let din: string;
-            if (sepData) {
-              if (isOpen('din' + sfx) || readBits(pinOf('din' + sfx)!.id, w).floating) {
-                notes.push(`port ${p} veri girişinin bir kısmı boşta: simülatör tanımsız kelimeyi hepsi 1 olarak yazar; burada da öyle`);
-                din = ones;
-              } else din = vec('din' + sfx, w);
-            } else {
-              const bus = vec('dio' + sfx, w);
-              din = names.make(`${nm}_wdata${p}`, 'wdata');
-              declare(din, w);
-              if (v) emit(din, `(^${wrap(bus)} === 1'bx) ? ${ones} : ${bus}`);
-              else body.push(`  ${din} <= ${ones} when is_x(${bus}) else ${bus};`);
-            }
-            const we = ctl('we' + sfx, L.zero);
-            const oe = ctl('oe' + sfx, L.one);
-            const clkPin = pinOf('clk' + sfx);
-            const clk = level || !clkPin || isFloating(clkPin.id) ? L.zero : ctl('clk' + sfx, L.zero);
-            const weOn = level ? (trig === 'high' ? is1c(we) : isOpen('we' + sfx) ? F : is0c(we)) : is1c(we);
-            const bytes = Array.from({ length: nBE }, (_, i) => {
-              const lo = 8 * i;
-              const hi = Math.min(w - 1, lo + 7);
-              const sl = (x: string) => (hi === lo ? (v ? `${x}[${lo}]` : `${x}(${lo})`) : v ? `${x}[${hi}:${lo}]` : `${x}(${hi} downto ${lo})`);
-              const src = din === ones ? lit(2 ** (hi - lo + 1) - 1, hi - lo + 1) : sl(din);
-              return { sl, src, be: is1c(ctl(`be${p * nBE + i}`, L.zero)) };
-            });
-            // This port's write into a word (memory or the captured output): the whole word or each enabled byte
-            const applyTo = (x: string, blocking = false) =>
-              nBE === 0 ? [`${x} ${blocking && v ? '=' : '<='} ${din};`] : bytes.flatMap((b) => ifs(b.be, [`${b.sl(x)} ${blocking && v ? '=' : '<='} ${b.src};`]));
-            const rd = names.make(`${nm}_rdata${p}`, 'rdata');
-            declare(rd, w);
-            if (v) emit(rd, word);
-            else body.push(`  ${rd} <= ${word};`);
-            return { p, sfx, open, a, word, din, we, oe, clk, weOn, rd, writeLines: applyTo(word), applyTo };
-          });
-          if (!sepData) notes.push('veri yolunda tanımsız bit varken yazılan kelime hepsi 1 olur (simülatördeki gibi; sentezde bu denetim yok sayılır)');
-          if (cfg.clearPin && clr !== L.zero && !level) notes.push('CLR 1 iken saat değişir ve CLR bırakıldığında saat başka seviyedeyse simülatör bunu bir kenar sayıp yazar; HDL saymaz');
-          if (level && !sepData) notes.push('çift yönlü yolda OE ve yazma aynı anda etkinse RAM kendi çıkışını geri yazar (kombinasyonel döngü); HDL simülasyonu salınabilir');
-          const live = ports.filter((q) => !q.open && q.weOn !== F && (level || isSignalName(q.clk)));
-          const shared = !level && live.length === 2 && live[0].clk === live[1].clk;
-          const evOf = (clk: string) => (v ? `${falling ? 'negedge' : 'posedge'} ${clk}` : `${falling ? 'falling_edge' : 'rising_edge'}(${clk})`);
-          if (clr === L.one) notes.push('CLR hep 1: bellek hep sıfır, yazılmaz');
-          else if (level) {
-            const ws = live.flatMap((q) => ifs(q.weOn, ports[q.p].applyTo(q.word, true)));
-            proc(sigs(clr, ...live.flatMap((q) => [q.we, q.a, q.din])), ifElse(is1c(clr), clearAll(true), ws));
-          } else if (live.length) {
-            if (live.length === 2 && !shared) notes.push('iki portun saati farklı: aynı anda gelen iki kenarda aynı kelimeye iki yazmanın sırası HDL\'de tanımsız (simülatörde port 1 kazanır)');
-            if (v) {
-              const groups = shared ? [live] : live.map((q) => [q]);
-              for (const g of groups) {
-                const ws = g.flatMap((q) => ifs(q.weOn, q.writeLines));
-                proc([], ifElse(is1c(clr), clearAll(false), ws), `${evOf(g[0].clk)}${clr === L.zero ? '' : ` or posedge ${clr}`}`);
-              }
-            } else {
-              const ws = (shared ? [live] : live.map((q) => [q])).flatMap((g) => [`if ${evOf(g[0].clk)} then`, ...ind(g.flatMap((q) => ifs(q.weOn, q.writeLines))), 'end if;']);
-              proc(sigs(...live.map((q) => q.clk), clr), ifElse(is1c(clr), clearAll(false), ws));
-            }
-          } else if (clr !== L.zero) {
-            if (v) proc([], clearAll(false), `posedge ${clr}`, false);
-            else proc([clr], ifs(is1c(clr), clearAll(false)));
-          }
-          // Outputs: q holds what the simulator's output shows (starts floating)
-          for (const q of ports) {
-            const d = out[q.p];
-            if (!d) continue;
-            if (q.open) {
-              emit(d, allZ);
-              continue;
-            }
-            if (clr === L.one) {
-              emit(d, clrVal);
-              continue;
-            }
-            const qs = names.make(`${nm}_dout${q.p}`, 'dout');
-            declare(qs, w, 'Z'.repeat(w));
-            if (level || c.state.ramAsyncRead) {
-              const set = (x: string) => `${qs} ${v ? '=' : '<='} ${x};`;
-              proc(sigs(clr, q.oe, q.rd), ifs(is1c(clr), [set(clrVal)], ifs(is0c(q.oe), floatsOff ? [set(allZ)] : v ? [] : ['null;'], [set(q.rd)])));
-              emit(d, qs);
-              continue;
-            }
-            // Captured at this port's edge: the word before the edge's writes ('war'), or after them ('raw': this
-            // port's write; with a shared clock also the other one's when it writes the same word, port 1 last)
-            const capture = (): string[] => {
-              const lines = [`${qs} <= ${q.word};`];
-              if (c.state.ramReadBehavior === 'war' || !isSignalName(q.clk)) return lines;
-              for (const o of ports) {
-                if (o.open || o.weOn === F) continue;
-                if (o.p !== q.p && !(shared || (o.clk === q.clk && isSignalName(o.clk)))) continue;
-                const same = o.p === q.p ? T : v ? `${o.a} == ${q.a}` : `${o.a} = ${q.a}`;
-                lines.push(...ifs(cAnd(o.weOn, same), o.applyTo(qs)));
-              }
-              return lines;
-            };
-            if (v) {
-              const evs = [
-                ...(isSignalName(q.clk) ? [evOf(q.clk)] : []),
-                ...(clr !== L.zero ? [`posedge ${clr}`] : []),
-                ...(floatsOff && isSignalName(q.oe) ? [`negedge ${q.oe}`] : []),
-              ];
-              if (evs.length) {
-                proc([], ifs(is1c(clr), [`${qs} <= ${clrVal};`], ifs(is0c(q.oe), floatsOff ? [`${qs} <= ${allZ};`] : [], isSignalName(q.clk) ? capture() : [])), evs.join(' or '), isSignalName(q.clk));
-                if (cfg.clearPin && floatsOff) notes.push(`port ${q.p}: CLR, OE 0 iken bırakılırsa simülatör çıkışı Z tutar; Verilog bir sonraki saat kenarına kadar 0 gösterebilir`);
-              }
-            } else {
-              const chain = ifs(is1c(clr), [`${qs} <= ${clrVal};`], ifs(is0c(q.oe), [floatsOff ? `${qs} <= ${allZ};` : 'null;'], isSignalName(q.clk) ? ifs(evOf(q.clk), capture()) : []));
-              if (isSignalName(q.clk) || clr !== L.zero || (floatsOff && isSignalName(q.oe))) proc(sigs(q.clk, clr, q.oe), chain);
-            }
-            emit(d, qs);
-          }
-          for (const n of notes) body.push(L.comment(n));
-          break;
-        }
-        if (aOpen) {
-          body.push(L.comment('adres girişinin bir kısmı boşta: simülatörde hiçbir kelime seçilmez, çıkış tanımsız (x), yazma olmaz; burada çıkış Z'));
-          emit(d, allZ);
-          break;
-        }
-        const a = vec('a', cfg.addrWidth);
-        const idx = (m: string) => (v ? `${m}[${a}]` : `${m}(to_integer(unsigned(${a})))`);
-        const rd = names.make(`${nm}_rdata`, 'rdata');
-
-        if (c.type === 'rom') {
-          // Contents as a case table (only the words that are not 0)
-          if (!words.length) {
-            declare(rd, w);
-            emit(rd, zeros);
-          }
-          else if (v) {
-            declare(rd, w, '0'.repeat(w));
-            body.push(
-              '  always @(*) begin',
-              `    case (${a})`,
-              ...words.map(([k, val]) => `      ${cfg.addrWidth}'d${k}: ${rd} = ${lit(val, w)};`),
-              `      default: ${rd} = ${zeros};`,
-              '    endcase',
-              '  end'
-            );
-          } else {
-            declare(rd, w);
-            body.push(`  with ${a} select ${rd} <=`, ...words.map(([k, val]) => `    ${lit(val, w)} when ${lit(k, cfg.addrWidth)},`), `    ${zeros} when others;`);
-          }
-          if (!declared.has(rd)) declare(rd, w);
-          select(d, [], rd);
-          break;
-        }
-
-        // RAM
-        declareMem();
-        declare(rd, w);
-        if (v) emit(rd, idx(mem));
-        else body.push(`  ${rd} <= ${idx(mem)};`);
-        // Data to store: a separate input with open bits stores all ones; a bus word with an undefined bit too
-        const sepData = cfg.dataBus !== 'bidir';
-        let din: string;
-        if (sepData) {
-          if (isOpen('din') || readBits(pinOf('din')!.id, w).floating) {
-            notes.push('veri girişinin bir kısmı boşta: simülatör tanımsız kelimeyi hepsi 1 olarak yazar; burada da öyle');
-            din = ones;
-          } else din = vec('din', w);
-        } else {
-          const bus = vec('dio', w);
-          din = names.make(`${nm}_wdata`, 'wdata');
-          declare(din, w);
-          if (v) emit(din, `(^${wrap(bus)} === 1'bx) ? ${ones} : ${bus}`);
-          else body.push(`  ${din} <= ${ones} when is_x(${bus}) else ${bus};`);
-          notes.push('veri yolunda tanımsız bit varken yazılan kelime hepsi 1 olur (simülatördeki gibi; sentezde bu denetim yok sayılır)');
-        }
-        const store = (blocking: boolean, value: string) => `${idx(mem)} ${blocking && v ? '=' : '<='} ${value};`;
-
-        // RAM (evolution's rules): the clear pin (1) clears and drives 0 (separate) or floats (bidir); a write needs WE = 1 at
-        // the clock edge, or WE at the trigger level (high: 1, low: 0); byte enables pick the bytes. OE = 0 floats
-        // a bidir / controlled bus and keeps a plain separate one; an asynchronous read (or a level trigger)
-        // shows the word at once, a clocked read takes it at the edge (after the write, or before it with 'war')
-        const trig = cfg.trigger;
-        const level = trig === 'high' || trig === 'low';
-        const falling = trig === 'falling';
-        const clr = cfg.clearPin ? ctl('clr', L.zero) : L.zero;
-        const oe = ctl('oe', L.one);
-        const we = ctl('we', L.zero);
-        const floatsOff = cfg.dataBus !== 'separate';
-        const clrVal = sepData ? zeros : allZ;
-        const clkPin = pinOf('clk');
-        const clk = level || !clkPin || isFloating(clkPin.id) ? L.zero : ctl('clk', L.zero);
-        // Clocked processes read the stored word by its address (not through rdata, which follows a delta later)
-        const word = idx(mem);
-        const nBE = ramByteEnableCount(cfg);
-        const bytes = Array.from({ length: nBE }, (_, i) => {
-          const lo = 8 * i;
-          const hi = Math.min(w - 1, lo + 7);
-          const sl = (x: string) => (hi === lo ? (v ? `${x}[${lo}]` : `${x}(${lo})`) : v ? `${x}[${hi}:${lo}]` : `${x}(${hi} downto ${lo})`);
-          const src = din === ones ? lit(2 ** (hi - lo + 1) - 1, hi - lo + 1) : sl(din);
-          return { sl, src, be: is1c(ctl(`be${i}`, L.zero)) };
+        // Logisim-evolution (RandomHdlGeneratorFactory): xoshiro256++, four 64-bit state registers starting from
+        // the seed's SplitMix64 state; the output is the low bits of rotl(s0 + s3, 23) + s0
+        const trig = getTrigger(c);
+        const clkPin = pinOf('ck');
+        const clk = !clkPin || isFloating(clkPin.id) ? L.zero : ctl('ck', L.zero);
+        const nxt = ctl('nxt', L.one);
+        const rst = ctl('rst', L.zero);
+        const seed = (c.state.randomSeed ?? 0) >>> 0;
+        if (seed === 0) notes.push('tohum 0: simülatör saate göre rastgele bir başlangıç seçer; HDL sabit bir başlangıç ister, burada 0x5DEECE66D tohumuyla başlar');
+        const start = xoshiroInitialState(seed ? BigInt(seed) : XOSHIRO_HDL_DEFAULT_SEED);
+        const s = start.map((x, i) => {
+          const n = names.make(`${nm}_s${i}`, `s${i}`);
+          declare(n, 64, x.toString(2).padStart(64, '0'));
+          return n;
         });
-        // Write at the edge: the whole word, or each enabled byte
-        const writeLines = (): string[] => (nBE === 0 ? [store(false, din)] : bytes.flatMap((b) => ifs(b.be, [`${b.sl(word)} <= ${b.src};`])));
-        const weOn = level ? (trig === 'high' ? is1c(we) : isOpen('we') ? F : is0c(we)) : is1c(we);
-        if (cfg.clearPin && clr !== L.zero && !level) notes.push('CLR 1 iken saat değişir ve CLR bırakıldığında saat başka seviyedeyse simülatör bunu bir kenar sayıp yazar; HDL saymaz');
-        if (level && !sepData) notes.push('çift yönlü yolda OE ve yazma aynı anda etkinse RAM kendi çıkışını geri yazar (kombinasyonel döngü); HDL simülasyonu salınabilir');
-        if (clr === L.one) notes.push('CLR hep 1: bellek hep sıfır, yazılmaz');
-        else if (level) {
-          proc(sigs(clr, we, a, din), ifs(is1c(clr), clearAll(true), ifs(weOn, [store(true, din)])));
-        } else if (isSignalName(clk) && weOn !== F) {
-          if (v) proc([], ifs(is1c(clr), clearAll(false), ifs(weOn, writeLines())), `${falling ? 'negedge' : 'posedge'} ${clk}${clr === L.zero ? '' : ` or posedge ${clr}`}`);
+        const wire = (hint: string, rhs: string) => {
+          const n = names.make(`${nm}_${hint}`, hint);
+          declare(n, 64);
+          emit(n, rhs);
+          return n;
+        };
+        const sl = (x: string, hi: number, lo: number) => (v ? `${x}[${hi}:${lo}]` : `${x}(${hi} downto ${lo})`);
+        const cat = (a: string, b: string) => (v ? `{${a}, ${b}}` : `${a} & ${b}`);
+        const add = (a: string, b: string) => (v ? `${a} + ${b}` : `std_logic_vector(unsigned(${a}) + unsigned(${b}))`);
+        const xor = (...xs: string[]) => xs.join(v ? ' ^ ' : ' xor ');
+        const sum = wire('sum', add(s[0], s[3]));
+        const rot = wire('rot', cat(sl(sum, 40, 0), sl(sum, 63, 41)));
+        const res = wire('res', add(rot, s[0]));
+        const mix = wire('s31', xor(s[3], s[1]));
+        const shifted = v ? `{${sl(s[1], 46, 0)}, 17'b0}` : `(${sl(s[1], 46, 0)} & "${'0'.repeat(17)}")`;
+        const reset = s.map((n, i) => `${n} <= ${lit(start[i], 64)};`);
+        const step = ifs(is1c(nxt), [
+          `${s[0]} <= ${xor(s[0], mix)};`,
+          `${s[1]} <= ${xor(s[1], s[2], s[0])};`,
+          `${s[2]} <= ${xor(s[2], s[0], shifted)};`,
+          `${s[3]} <= ${cat(sl(mix, 18, 0), sl(mix, 63, 19))};`,
+        ]);
+        if (trig === 'high' || trig === 'low') notes.push('seviye tetikleme: simülatör saat etkin seviyedeyken her değerlendirmede adım atar, burada seviyeye geçişte bir adım');
+        const falling = trig === 'falling' || trig === 'low';
+        if (rst === L.one) notes.push('RST hep 1: değer hep tohumda kalır');
+        else if (isSignalName(clk)) {
+          const edge = `${falling ? 'negedge' : 'posedge'} ${clk}`;
+          if (v) proc([], ifs(is1c(rst), reset, step), rst === L.zero ? edge : `${edge} or posedge ${rst}`);
           else {
             const ev = `${falling ? 'falling_edge' : 'rising_edge'}(${clk})`;
-            const lines = clr === L.zero
-              ? [`if ${ev} then`, ...ind(ifs(weOn, writeLines())), 'end if;']
-              : [`if ${clr} = '1' then`, ...ind(clearAll(false)), `elsif ${ev} then`, ...ind(ifs(weOn, writeLines())), 'end if;'];
-            proc(sigs(clk, clr), lines);
+            const lines = rst === L.zero ? [`if ${ev} then`, ...ind(step), 'end if;'] : [`if ${rst} = '1' then`, ...ind(reset), `elsif ${ev} then`, ...ind(step), 'end if;'];
+            proc(sigs(clk, rst), lines);
           }
-        } else if (clr !== L.zero) {
-          if (v) proc([], clearAll(false), `posedge ${clr}`, false);
-          else proc([clr], ifs(is1c(clr), clearAll(false)));
-        }
-        // Output: q holds what the simulator's output shows (starts floating)
-        const q = names.make(`${nm}_dout`, 'dout');
-        declare(q, w, 'Z'.repeat(w));
-        const oeArm = (blocking: boolean, capture: string[]): string[] => {
-          const set = (x: string) => `${q} ${blocking && v ? '=' : '<='} ${x};`;
-          return ifs(is1c(clr), [set(clrVal)], ifs(is0c(oe), floatsOff ? [set(allZ)] : v ? [] : ['null;'], capture.map((x) => set(x))));
-        };
-        if (clr === L.one) {
-          emit(d, clrVal);
-        } else if (level || c.state.ramAsyncRead) {
-          // The output follows the word at once while OE allows it
-          proc(sigs(clr, oe, rd), oeArm(true, [rd]));
-          emit(d, q);
-        } else {
-          // Captured at the edge: the stored word, after this edge's write ('raw') or before it ('war')
-          const capIf = (_blocking: boolean): string[] => {
-            const keep = [`${q} <= ${word};`];
-            if (c.state.ramReadBehavior === 'war') return keep;
-            const written = nBE === 0 ? [`${q} <= ${din};`] : bytes.flatMap((b) => ifs(b.be, [`${b.sl(q)} <= ${b.src};`], [`${b.sl(q)} <= ${b.sl(word)};`]));
-            return ifs(weOn, written, keep);
-          };
-          if (v) {
-            const evs = [
-              ...(isSignalName(clk) ? [`${falling ? 'negedge' : 'posedge'} ${clk}`] : []),
-              ...(clr !== L.zero ? [`posedge ${clr}`] : []),
-              ...(floatsOff && isSignalName(oe) ? [`negedge ${oe}`] : []),
-            ];
-            if (evs.length) {
-              const chain = ifs(is1c(clr), [`${q} <= ${clrVal};`], ifs(is0c(oe), floatsOff ? [`${q} <= ${allZ};`] : [], isSignalName(clk) ? capIf(false) : []));
-              // a negedge-only event list never reaches the capture branch; an 'else' with nothing to do drops out
-              proc([], chain, evs.join(' or '), isSignalName(clk));
-              if (cfg.clearPin && floatsOff) notes.push('CLR, OE 0 iken bırakılırsa simülatör çıkışı Z tutar; Verilog bir sonraki saat kenarına kadar 0 gösterebilir');
-            }
-          } else {
-            const ev = `${falling ? 'falling_edge' : 'rising_edge'}(${clk})`;
-            const chain = ifs(is1c(clr), [`${q} <= ${clrVal};`], ifs(is0c(oe), [floatsOff ? `${q} <= ${allZ};` : 'null;'], isSignalName(clk) ? ifs(ev, capIf(false)) : []));
-            if (isSignalName(clk) || clr !== L.zero || (floatsOff && isSignalName(oe))) proc(sigs(clk, clr, oe), chain);
-          }
-          emit(d, q);
-        }
+        } else if (rst !== L.zero) {
+          notes.push('saat girişi boşta: yalnız RST değeri tohuma döndürür');
+          if (v) proc([], reset, `posedge ${rst}`, false);
+          else proc([rst], ifs(is1c(rst), reset));
+        } else notes.push('saat girişi boşta: değer hiç değişmez');
+        emit(d, w === 1 ? vecIndex(res, 0) : sl(res, w - 1, 0));
         for (const n of notes) body.push(L.comment(n));
         break;
       }
@@ -1865,6 +1487,9 @@ function buildModule(
               const n = names.make(`${nm}_${hint}`, fallback);
               extraDecls.push(...render(n));
               return n;
+            },
+            declarations: (...text) => {
+              extraDecls.push(...text);
             },
             lines: (...text) => {
               body.push(...text);

@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "ROM",
+    "toolbox": "ROM",
+    "badge": "ROM",
+    "description": "Salt okunur bellek: adres 2-24 bit, veri 1-32 bit; adresteki kelimeyi D çıkışına verir"
+  }
+}

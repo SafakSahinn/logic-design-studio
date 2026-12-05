@@ -2,10 +2,7 @@ import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
 import { getLogicalConnections } from './wiringEngine';
 import { getSubcircuitDefinition } from './subcircuitManager';
 import {
-  RAM_TYPES,
   getRamConfig,
-  ramByteEnableCount,
-  pinKey,
   binToBcdAdd3Cells,
   binToBcdBits,
 } from './circuitEngine';
@@ -127,20 +124,11 @@ const OUTPUT_TYPES = ['led', 'sevenSegment', 'hexDigit', 'buzzer', 'ledBar', 'do
 // State-holding parts: timing paths start at their outputs and end at their inputs
 const SEQUENTIAL_TYPES: string[] = [
   ...TTL_SEQ_TYPES,
-  'ram',
   'random',
-  'dualRam',
 ];
-// Timing paths end at these parts' inputs and restart at their outputs (RAM reads asynchronously, so it is not one)
-const PATH_BREAK_TYPES = SEQUENTIAL_TYPES.filter((t) => t !== 'ram' && t !== 'dualRam');
-/** RAM with a clocked read: its output changes only at the clock edge, so it starts a new path */
-function ramSyncRead(c: CircuitComponentInstance): boolean {
-  if (c.type !== 'ram' && c.type !== 'dualRam') return false;
-  const cfg = getRamConfig(c);
-  return (cfg.trigger === 'rising' || cfg.trigger === 'falling') && !c.state.ramAsyncRead;
-}
-const breaksPath = (c: CircuitComponentInstance) =>
-  PATH_BREAK_TYPES.includes(c.type) || ramSyncRead(c) || !!getPart(c.type)?.analysis?.breaksPath?.(c);
+// Timing paths end at these parts' inputs and restart at their outputs (registry parts say so themselves: a RAM only
+// with a clocked read)
+const breaksPath = (c: CircuitComponentInstance) => SEQUENTIAL_TYPES.includes(c.type) || !!getPart(c.type)?.analysis?.breaksPath?.(c);
 // Parts that are only wiring / display and add no logic level
 const NO_DELAY_TYPES = [...INPUT_TYPES, ...OUTPUT_TYPES, 'textLabel', 'image', 'busSplitter'];
 
@@ -228,62 +216,9 @@ function calculateCriticalPath(components: CircuitComponentInstance[], wires: Ci
   return maxDepth;
 }
 
-// Breakdown row detail of a parametric part: its count depends on these settings
-// Memory parts: width / stages and a level trigger (latches) change the count
-const withDetail = (name: string, detail: string) => (detail ? `${name} (${detail})` : name);
-// RAM / ROM: size and the settings the count depends on
-function ramGroupDetail(c: CircuitComponentInstance, wired: Set<string>): string {
-  if (c.type === 'random') return '';
-  const cfg = getRamConfig(c);
-  const parts = [`${2 ** cfg.addrWidth}×${cfg.dataWidth}`];
-  if (c.type === 'dualRam') parts.push('2 port');
-  if (ramTriState(c)) parts.push('üç durumlu');
-  if (ramSyncRead(c)) parts.push('eşzamanlı okuma');
-  if ((c.type === 'ram' || c.type === 'dualRam') && ramClearWired(c, wired)) parts.push('CLR');
-  const nBE = c.type === 'ram' ? ramByteEnableCount(cfg) : c.type === 'dualRam' ? 2 * ramByteEnableCount(cfg) : 0;
-  if (nBE) parts.push(`${nBE} bayt`);
-  return parts.join(', ');
-}
-// The data output can float: a bidirectional or OE-controlled RAM bus
-function ramTriState(c: CircuitComponentInstance): boolean {
-  const cfg = getRamConfig(c);
-  return (c.type === 'ram' || c.type === 'dualRam') && cfg.dataBus !== 'separate';
-}
-function ramClearWired(c: CircuitComponentInstance, wired: Set<string>): boolean {
-  const clr = c.inputs.find((p) => pinKey(c, p) === 'clr');
-  return !!clr && wired.has(clr.id);
-}
-
 // Transistor count of one part: custom ICs count their contents
 function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Set<string> = new Set()): number {
   switch (c.type) {
-    case 'ram':
-    case 'rom': {
-      // N = 2^n words of w bits. RAM: 6T SRAM cell per bit, n -> 2^n row decoder (7N - 4, as the decoder part),
-      // sense amplifier + write driver + precharge per bit 14, control 20; a floating output adds a three-state
-      // buffer per bit (6), an evolution clocked read an output register (28 per bit), a wired clear a reset
-      // transistor per cell, byte enables a write gate (AND, 6) each. ROM: NOR ROM, one transistor per bit
-      // position, decoder, pull-up + inverter per bit 3
-      const cfg = getRamConfig(c);
-      const N = 2 ** cfg.addrWidth;
-      const w = cfg.dataWidth;
-      const tri = ramTriState(c) ? 6 * w : 0;
-      if (c.type === 'rom') return N * w + 7 * N - 4 + 3 * w + tri;
-      return (
-        6 * N * w + 7 * N - 4 + 14 * w + 20 + tri + (ramSyncRead(c) ? 28 * w : 0) +
-        (ramClearWired(c, wired) ? N * w : 0) + 6 * ramByteEnableCount(cfg)
-      );
-    }
-    case 'dualRam': {
-      // Dual-port SRAM: the standard 8T cell (6T + a second pair of access transistors), and per port its own
-      // row decoder, sense amplifier / write driver / precharge column circuit, control, output buffers and
-      // registers and byte-enable gates as in the single RAM; one clear transistor per cell for the shared pin
-      const cfg = getRamConfig(c);
-      const N = 2 ** cfg.addrWidth;
-      const w = cfg.dataWidth;
-      const perPort = 7 * N - 4 + 14 * w + 20 + (ramTriState(c) ? 6 * w : 0) + (ramSyncRead(c) ? 28 * w : 0) + 6 * ramByteEnableCount(cfg);
-      return 8 * N * w + 2 * perPort + (ramClearWired(c, wired) ? N * w : 0);
-    }
     case 'random':
     {
       // Logisim-evolution's xoshiro256++ (as the HDL): state registers 4 x 64 x 28, seed load + next hold MUXes
@@ -371,9 +306,7 @@ export function analyzeCircuit(
     const name =
       c.type === 'subcircuit'
         ? `IC: ${c.state.subcircuitName || c.label || 'Alt devre'}`
-        : RAM_TYPES.has(c.type)
-                ? withDetail(c.type.toUpperCase(), ramGroupDetail(c, wired))
-                : c.type === 'binToBcd'
+        : c.type === 'binToBcd'
                   ? `BINTOBCD (${binToBcdBits(c)} bit)`
                   : ttlChipOf(c.type)
                     ? `TTL ${ttlChipOf(c.type)!.id} (${ttlChipOf(c.type)!.title})`

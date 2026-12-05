@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Çift Portlu RAM",
+    "toolbox": "Çift Portlu RAM",
+    "badge": "D-RAM",
+    "description": "İki bağımsız portlu bellek: her portun kendi adresi, veri girişi/çıkışı, OE, WE ve saati var; iki port aynı içeriği paylaşır, aynı anda okunup yazılabilir. Adres 2-24 bit, veri 1-32 bit; tetikleme, saatli ya da asenkron okuma, bayt etkinleştirme ve ortak CLR bacağı RAM'deki gibi. Aynı adrese aynı anda iki yazmada port 1 kazanır"
+  }
+}

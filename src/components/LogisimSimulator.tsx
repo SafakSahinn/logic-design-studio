@@ -54,9 +54,6 @@ import {
   RAM_TYPES,
   getRamConfig,
   ramGeometry,
-  ramByteEnableCount,
-  ramPinLabel,
-  memRead,
   pinKey as plexerPinKey,
   twoPinLedColor,
   twoPinLedState,
@@ -184,7 +181,6 @@ import {
   getComponentAttributes,
   parseHexAttr,
   parseIntAttr,
-  memSizeText,
   resolveAttrOptions,
   imageEditAttr,
   imageSrcAttr,
@@ -414,9 +410,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   bcdTo7Seg: { label: 'Hex → 7-Seg', badge: 'Hex' },
   binToBcd: { label: 'İkili → BCD', badge: 'BFH' },
   bcdToSevenSegment: { label: 'BCD → 7-Seg', badge: 'BFH' },
-  ram: { label: 'RAM', badge: 'RAM' },
-  dualRam: { label: 'Çift Portlu RAM', badge: 'D-RAM' },
-  rom: { label: 'ROM', badge: 'ROM' },
   random: { label: 'Rastgele Sayı', badge: 'RND' },
 };
 
@@ -3976,20 +3969,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       if (c.type === 'led' || c.type === 'buzzer') {
         const w = c.inputs[0]?.width ?? 1;
         rows.push({ key: c.id, name: `${name}${sfx(w)} (OUT)`, kind: 'output', width: w, value: w > 1 ? busOf(c.inputs[0]) : c.inputs[0]?.value ?? 0 });
-      } else if (RAM_TYPES.has(c.type)) {
-        // Random generator: Q; RAM / ROM: D
-        const port = c.type === 'ram' || c.type === 'rom' ? 'D' : c.type === 'dualRam' ? 'D0' : 'Q';
-        (c.type === 'dualRam' ? [0, 1] : [0]).forEach((oi) => {
-          const o = c.outputs[oi];
-          const w = o?.width ?? 1;
-          rows.push({
-            key: `${c.id}_q${oi ? oi : ''}`,
-            name: `${name} ${oi ? 'D1' : port}${sfx(w)}`,
-            kind: 'state',
-            width: w,
-            value: w > 1 ? busOf(o) : o?.value ?? 0,
-          });
-        });
+      } else if (c.type === 'random') {
+        // Random generator: Q
+        const o = c.outputs[0];
+        const w = o?.width ?? 1;
+        rows.push({ key: `${c.id}_q`, name: `${name} Q${sfx(w)}`, kind: 'state', width: w, value: w > 1 ? busOf(o) : o?.value ?? 0 });
       } else if (c.type === 'dipSwitch' || c.type === 'ledBar' || c.type === 'hexDigit') {
         // one bus trace: the switches (bit i = switch i+1), the LED bar inputs (D0.. or D) or the hex digit's D
         const w = c.type === 'hexDigit' ? 4 : getIoConfig(c).size;
@@ -5727,10 +5711,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
 
 
-      case 'ram':
-      case 'rom':
-      case 'random':
-      case 'dualRam': {
+      case 'random': {
         // Logisim std/memory classic painters: a plain box, the clock as a triangle on its pin (Logisim draws it
         // for every trigger; here edges get the triangle, levels none, falling / low a bubble too), port labels
         // just inside the pins (reset "0", preset "1", enable "en" in grey) and the stored value in the box.
@@ -5777,10 +5758,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             </text>
           );
         };
-        // Clock mark in the body frame (it turns with the body). A RAM with a level trigger has no clock pin
-        const clkKeys = comp.type === 'random' ? ['ck'] : comp.type === 'dualRam' ? ['clk', 'clk1'] : ['clk'];
-        const trig =
-          comp.type === 'ram' || comp.type === 'dualRam' ? ramCfg.trigger : getTrigger(comp);
+        // Clock mark in the body frame (it turns with the body)
+        const clkKeys = ['ck'];
+        const trig = getTrigger(comp);
         const edge = trig === 'rising' || trig === 'falling';
         const negated = trig === 'falling' || trig === 'low';
         const clockMark = clkKeys.map((clkKey) => {
@@ -5805,11 +5785,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         });
         const labels: React.ReactNode[] = [];
         let inside: React.ReactNode = null;
-        const textAt = (x: number, y: number, t: string, size: number, k: string, bold = false) => (
-          <text key={k} x={x} y={y} transform={upright(x, y)} textAnchor="middle" dominantBaseline="central" fontSize={size} fontWeight={bold ? 'bold' : undefined} fontFamily="monospace" className={`${gateTextClass} select-none`}>
-            {t}
-          </text>
-        );
         // Text drawn in the screen frame (the group turns back the body's rotation)
         const screenText = (x: number, y: number, t: string, size: number, k: string, extra: React.SVGProps<SVGTextElement> = {}) => (
           <text key={k} x={x} y={y} textAnchor="middle" dominantBaseline="central" fontSize={size} fontFamily="monospace" className={`${gateTextClass} select-none`} {...extra}>
@@ -5817,12 +5792,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           </text>
         );
         const unturn = rot ? `rotate(${-rot}, ${W / 2}, ${H / 2})` : undefined;
-        // Screen-frame size of the body (a quarter turn swaps the sides)
-        const quarter = rot === 90 || rot === 270;
-        const SW = quarter ? H : W;
-        const SH = quarter ? W : H;
-        const sx0 = (W - SW) / 2;
-        const sy0 = (H - SH) / 2;
         if (comp.type === 'random') {
           // Logisim Random: Q at the output, the value in hex (two lines past 4 digits), here kept upright in the
           // middle so no turn puts it on the clock mark
@@ -5834,138 +5803,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               {t.length <= 4
                 ? screenText(W / 2, H / 2, t, 7, 'v')
                 : [screenText(W / 2, H / 2 - 5, t.slice(0, t.length - 4), 7, 'v1'), screenText(W / 2, H / 2 + 5, t.slice(-4), 7, 'v2')]}
-            </g>
-          );
-        } else if (comp.type === 'dualRam') {
-          // Dual-port RAM: port labels A0 / A1, D0 / D1, ... (evolution's classic names) and one two-row word
-          // table per port, each following its port's address (both addresses marked in both: own port filled,
-          // the other one dashed). The tables stay upright; turned 180 degrees port 1 is on top, so the upper
-          // table shows it. A quarter-turned body shows a summary
-          for (const k of ['a', 'din', 'oe', 'we', 'd', 'a1', 'din1', 'oe1', 'we1', 'd1', 'clr']) labels.push(portLabel(k, ramPinLabel(k, 'dualRam'), false));
-          const nBE = ramByteEnableCount(ramCfg);
-          for (let i = 0; i < 2 * nBE; i++) labels.push(portLabel(`be${i}`, `BE${i}`, true));
-          if (!edge) labels.push(<g key="lvl">{textAt(50, 8, trig === 'high' ? 'C=1' : 'C=0', 5.5, 'lv0')}{textAt(50, 152, trig === 'high' ? 'C=1' : 'C=0', 5.5, 'lv1')}</g>);
-          const addrBits = ramCfg.addrWidth;
-          const words = 2 ** addrBits;
-          const curs = [comp.state.memCurrent ?? -1, comp.state.memCurrentB ?? -1];
-          const hexDigits = (n: number, bits: number) => (n >>> 0).toString(16).toUpperCase().padStart(Math.ceil(bits / 4), '0');
-          const mask = w >= 32 ? 0xffffffff : 2 ** w - 1;
-          const cells: React.ReactNode[] = [];
-          const ink = cadTheme === 'dark' ? '#e2e8f0' : '#1e293b';
-          if (quarter) {
-            const cx = sx0 + SW / 2;
-            const cy = sy0 + SH / 2;
-            cells.push(screenText(cx, cy - 30, 'RAM ×2', 8, 'k', { fontWeight: 'bold' }), screenText(cx, cy - 18, `${memSizeText(addrBits)}×${w}`, 6.5, 's', { fill: grey, className: 'select-none' }));
-            curs.forEach((cur, p) => {
-              if (cur < 0 || cur >= words) return;
-              cells.push(screenText(cx, cy + 22 * p, `${p}: @${hexDigits(cur, addrBits)}`, 6.5, `ca${p}`, { fill: grey, className: 'select-none' }));
-              cells.push(screenText(cx, cy + 22 * p + 10, hexDigits((memRead(comp, cur) & mask) >>> 0, w), 7.5, `cv${p}`, { fontWeight: 'bold' }));
-            });
-          } else {
-            const cols = addrBits <= 12 ? (w <= 4 ? 8 : w <= 8 ? 4 : w <= 16 ? 2 : 1) : w <= 8 ? 2 : 1;
-            const boxX = addrBits <= 12 ? 50 : 65;
-            const boxW = addrBits <= 12 ? 90 : 75;
-            const rowH = 14;
-            const rows = Math.ceil(words / cols);
-            const entryW = boxW / cols;
-            [0, 1].forEach((half) => {
-              const port = rot === 180 ? 1 - half : half;
-              const own = curs[port];
-              const boxY = half === 0 ? 24 : 108;
-              const top = own < 0 ? 0 : Math.max(0, Math.min(Math.floor(own / cols) - 1, rows - 2));
-              cells.push(<rect key={`tbl${half}`} x={boxX} y={boxY} width={boxW} height={rowH * 2} fill="none" stroke={strokeColor} strokeWidth={0.8} />);
-              cells.push(screenText(boxX + boxW + 4, boxY + rowH, String(port), 6, `pn${half}`, { textAnchor: 'start', fill: grey, className: 'select-none' }));
-              for (let r = 0; r < 2 && top + r < rows; r++) {
-                const rowAddr = (top + r) * cols;
-                const y = boxY + rowH * r + rowH / 2;
-                cells.push(screenText(boxX - 2, y, hexDigits(rowAddr, addrBits), 6, `a${half}${r}`, { textAnchor: 'end', fill: grey, className: 'select-none' }));
-                for (let c = 0; c < cols && rowAddr + c < words; c++) {
-                  const addr = rowAddr + c;
-                  const x = boxX + entryW * c;
-                  const filled = addr === own;
-                  if (filled) cells.push(<rect key={`h${half}${addr}`} x={x} y={boxY + rowH * r} width={entryW} height={rowH} fill={ink} />);
-                  else if (addr === curs[1 - port])
-                    cells.push(<rect key={`o${half}${addr}`} x={x + 0.8} y={boxY + rowH * r + 0.8} width={entryW - 1.6} height={rowH - 1.6} fill="none" stroke={ink} strokeWidth={0.9} strokeDasharray="2 1.5" />);
-                  cells.push(
-                    screenText(x + entryW / 2, y, hexDigits((memRead(comp, addr) & mask) >>> 0, w), w > 24 && cols === 1 ? 6.5 : 7, `v${half}${addr}`, {
-                      fill: filled ? (cadTheme === 'dark' ? '#0f172a' : '#ffffff') : undefined,
-                      className: `${filled ? '' : gateTextClass} select-none`,
-                    })
-                  );
-                }
-              }
-            });
-          }
-          inside = (
-            <g key="mem" transform={unturn}>
-              {!quarter && <line x1={sx0 + 28} y1={sy0 + SH / 2} x2={sx0 + SW - 28} y2={sy0 + SH / 2} stroke={grey} strokeWidth={0.6} strokeDasharray="3 3" opacity={0.7} />}
-              {cells}
-              <title>{`Çift portlu RAM ${memSizeText(addrBits)} × ${w} bit`}</title>
-            </g>
-          );
-        } else {
-          // Logisim Mem / MemState: port labels (evolution's OE, WE, CLR, BE)
-          // and, as Logisim shows a running memory, four rows of words with the current address highlighted.
-          // Logisim memories never turn; here the table stays upright, and a quarter-turned (tall) body shows a
-          // short summary instead
-          labels.push(portLabel('a', 'A', false), portLabel('d', 'D', false), portLabel('din', 'DIN', false));
-          labels.push(portLabel('oe', 'OE', false), portLabel('clr', 'CLR', false), portLabel('we', 'WE', false));
-          for (let i = 0; i < 4; i++) labels.push(portLabel(`be${i}`, `BE${i}`, true));
-          if (!edge && comp.type === 'ram') labels.push(<g key="lvl">{textAt(70, 72, trig === 'high' ? 'C=1' : 'C=0', 5.5, 'lv')}</g>);
-          const addrBits = ramCfg.addrWidth;
-          const words = 2 ** addrBits;
-          const cur = comp.state.memCurrent ?? -1;
-          const hexDigits = (n: number, bits: number) => (n >>> 0).toString(16).toUpperCase().padStart(Math.ceil(bits / 4), '0');
-          const mask = w >= 32 ? 0xffffffff : 2 ** w - 1;
-          const kind = comp.type === 'rom' ? 'ROM' : 'RAM';
-          const cells: React.ReactNode[] = [];
-          if (quarter) {
-            const cx = sx0 + SW / 2;
-            const cy = sy0 + SH / 2;
-            cells.push(screenText(cx, cy - 20, kind, 8, 'k', { fontWeight: 'bold' }), screenText(cx, cy - 8, `${memSizeText(addrBits)}×${w}`, 6.5, 's', { fill: grey, className: 'select-none' }));
-            if (cur >= 0 && cur < words) {
-              cells.push(screenText(cx, cy + 8, `@${hexDigits(cur, addrBits)}`, 6.5, 'ca', { fill: grey, className: 'select-none' }));
-              cells.push(screenText(cx, cy + 19, hexDigits((memRead(comp, cur) & mask) >>> 0, w), 7.5, 'cv', { fontWeight: 'bold' }));
-            }
-          } else {
-            const cols = addrBits <= 12 ? (w <= 4 ? 8 : w <= 8 ? 4 : w <= 16 ? 2 : 1) : w <= 8 ? 2 : 1;
-            const boxX = addrBits <= 12 ? 40 : 60;
-            const boxW = addrBits <= 12 ? 80 : 65;
-            // Port labels on the screen's top / bottom edge push the table; both there make it shorter
-            const sideHas = (keys: string[]) => keys.some((k) => has(k));
-            const controls = sideHas(['we', 'clk', 'oe', 'clr']) || (!edge && comp.type === 'ram');
-            const bytes = sideHas(['be0']);
-            const topBusy = rot === 180 ? controls : bytes;
-            const bottomBusy = rot === 180 ? bytes : controls;
-            const rowH = topBusy && bottomBusy ? 12 : 15;
-            const boxY = topBusy ? 13 : 5;
-            const rows = Math.ceil(words / cols);
-            // Logisim keeps the current word in view; walking forward it sits on the bottom row
-            const top = cur < 0 ? 0 : Math.max(0, Math.min(Math.floor(cur / cols) - 3, rows - 4));
-            const entryW = boxW / cols;
-            cells.push(<rect key="tbl" x={boxX} y={boxY} width={boxW} height={rowH * 4} fill="none" stroke={strokeColor} strokeWidth={0.8} />);
-            for (let r = 0; r < 4 && top + r < rows; r++) {
-              const rowAddr = (top + r) * cols;
-              const y = boxY + rowH * r + rowH / 2;
-              cells.push(screenText(boxX - 2, y, hexDigits(rowAddr, addrBits), 6, `a${r}`, { textAnchor: 'end', fill: grey, className: 'select-none' }));
-              for (let c = 0; c < cols && rowAddr + c < words; c++) {
-                const addr = rowAddr + c;
-                const x = boxX + entryW * c;
-                const isCur = addr === cur;
-                if (isCur) cells.push(<rect key={`h${addr}`} x={x} y={boxY + rowH * r} width={entryW} height={rowH} fill={cadTheme === 'dark' ? '#e2e8f0' : '#1e293b'} />);
-                cells.push(
-                  screenText(x + entryW / 2, y, hexDigits((memRead(comp, addr) & mask) >>> 0, w), w > 24 && cols === 1 ? 6.5 : 7, `v${addr}`, {
-                    fill: isCur ? (cadTheme === 'dark' ? '#0f172a' : '#ffffff') : undefined,
-                    className: `${isCur ? '' : gateTextClass} select-none`,
-                  })
-                );
-              }
-            }
-          }
-          inside = (
-            <g key="mem" transform={unturn}>
-              {cells}
-              <title>{`${comp.type === 'rom' ? 'ROM' : 'RAM'} ${memSizeText(addrBits)} × ${w} bit`}</title>
             </g>
           );
         }

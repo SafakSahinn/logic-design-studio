@@ -2,7 +2,6 @@ import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import {
   COMPONENT_CATALOG,
-  RAM_TYPES,
   tickClocks,
   getInputSignalNames,
   isInputVariable,
@@ -363,7 +362,7 @@ const cloneComp = (c: CircuitComponentInstance): CircuitComponentInstance => ({
 export function circuitHasState(components: CircuitComponentInstance[]): boolean {
   return components.some(
     (c) =>
-      RAM_TYPES.has(c.type) ||
+      c.type === 'random' ||
       TTL_SEQ_TYPES.has(c.type) ||
       c.type === 'subcircuit' ||
       partHasState(c)

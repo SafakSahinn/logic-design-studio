@@ -47,6 +47,76 @@
         "on": "Açık",
         "off": "Kapalı"
       }
+    },
+    "ramAddr": {
+      "label": "Adres bit",
+      "title": "Adres girişinin genişliği (2-24); bellek 2^n kelimedir. Küçülünce aralık dışındaki kelimeler silinir"
+    },
+    "ramData": {
+      "label": "Veri bit",
+      "title": "Kelime genişliği (1-32); küçülünce saklanan kelimelerin üst bitleri atılır"
+    },
+    "ramDataBus": {
+      "label": "Veri yolu",
+      "title": "Verinin hangi bacaklardan okunup yazıldığı",
+      "options": {
+        "separate": "Ayrı (D + DIN)",
+        "separateTitle": "Okuma D'den, yazma DIN'den; OE = 0 iken D son değerini korur",
+        "controlled": "Ayrı, kontrollü",
+        "controlledTitle": "Ayrı D ve DIN; OE = 0 iken D yüzer",
+        "bidir": "Çift yönlü (tek D)",
+        "bidirTitle": "Okuma ve yazma aynı D bacağından; OE = 0 iken D yüzer"
+      }
+    },
+    "ramTrigger": {
+      "label": "Tetikleme",
+      "title": "Yazmanın ne zaman olduğu; seviyede saat bacağı yoktur, WE seviyesi yazar",
+      "options": {
+        "rising": "Yükselen kenar",
+        "risingTitle": "0 → 1 geçişinde",
+        "falling": "Düşen kenar",
+        "fallingTitle": "1 → 0 geçişinde",
+        "high": "Yüksek seviye",
+        "highTitle": "Saat 1 olduğu sürece; mandal gibi saydamdır",
+        "low": "Düşük seviye",
+        "lowTitle": "Saat 0 olduğu sürece; mandal gibi saydamdır"
+      }
+    },
+    "ramAsyncRead": {
+      "label": "Okuma",
+      "title": "Verinin saat kenarında mı, adres değişince hemen mi okunduğu; seviye tetiklemede okuma hep anındadır",
+      "options": {
+        "off": "Saatli",
+        "offTitle": "D yalnız saat kenarında güncellenir (varsayılan)",
+        "on": "Anında",
+        "onTitle": "D, adres değişince hemen güncellenir"
+      }
+    },
+    "ramReadBehavior": {
+      "label": "Aynı kenarda",
+      "title": "Saatli okumada, aynı adrese yazılan kenarda D'ye çıkan değer",
+      "options": {
+        "raw": "Yeni değer",
+        "rawTitle": "Read after write: yazılan değer okunur",
+        "war": "Eski değer",
+        "warTitle": "Write after read: yazmadan önceki değer okunur"
+      }
+    },
+    "ramByteEnables": {
+      "label": "Bayt seçme",
+      "title": "Her 8 veri biti için bir BE bacağı; yalnız 1 olan baytlar yazılır. Veri 8 bitten geniş ve tetikleme kenar olmalı",
+      "options": {
+        "on": "Açık",
+        "off": "Kapalı"
+      }
+    },
+    "ramClearPin": {
+      "label": "CLR bacağı",
+      "title": "CLR = 1 iken bütün kelimeler 0 olur",
+      "options": {
+        "on": "Var",
+        "off": "Yok"
+      }
     }
   },
   "analysis": {
@@ -56,13 +126,31 @@
     "bits": "{{n}} bit",
     "stages": "{{n}} aşama",
     "parallel": "paralel",
-    "serial": "seri"
+    "serial": "seri",
+    "twoPorts": "2 port",
+    "triState": "üç durumlu",
+    "syncRead": "eşzamanlı okuma",
+    "bytes": "{{n}} bayt"
   },
   "hdl": {
     "openData": "boştaki {{pins}}: simülatörde x, flip-flop hiç yüklenmez; burada da yüklenmez",
     "clearAndPreset": "CLR 1 iken PRE de 1 ise, CLR bırakılınca simülatör hemen 1 olur; Verilog bunu bir sonraki saat kenarında yapar",
     "clockOpen": "saat girişi boşta: değer hiç değişmez",
     "neverChanges": "değer hiç değişmez",
-    "counterOpenD": "boştaki D: simülatörde x, yükleme en büyük değeri saklar; burada da öyle"
+    "counterOpenD": "boştaki D: simülatörde x, yükleme en büyük değeri saklar; burada da öyle",
+    "addrOpen": "adres girişinin bir kısmı boşta: simülatörde hiçbir kelime seçilmez, çıkış tanımsız (x), yazma olmaz; burada çıkış Z",
+    "dataOpen": "veri girişinin bir kısmı boşta: simülatör tanımsız kelimeyi hepsi 1 olarak yazar; burada da öyle",
+    "busUndefined": "veri yolunda tanımsız bit varken yazılan kelime hepsi 1 olur (simülatördeki gibi; sentezde bu denetim yok sayılır)",
+    "clearEdge": "CLR 1 iken saat değişir ve CLR bırakıldığında saat başka seviyedeyse simülatör bunu bir kenar sayıp yazar; HDL saymaz",
+    "levelBidir": "çift yönlü yolda OE ve yazma aynı anda etkinse RAM kendi çıkışını geri yazar (kombinasyonel döngü); HDL simülasyonu salınabilir",
+    "clearAlways": "CLR hep 1: bellek hep sıfır, yazılmaz",
+    "clearOeRelease": "CLR, OE 0 iken bırakılırsa simülatör çıkışı Z tutar; Verilog bir sonraki saat kenarına kadar 0 gösterebilir",
+    "portAddrOpen": "port {{p}} adres girişinin bir kısmı boşta: simülatörde bu port kelime seçmez, çıkışı tanımsız (x), yazmaz; burada çıkış Z",
+    "portDataOpen": "port {{p}} veri girişinin bir kısmı boşta: simülatör tanımsız kelimeyi hepsi 1 olarak yazar; burada da öyle",
+    "portClocks": "iki portun saati farklı: aynı anda gelen iki kenarda aynı kelimeye iki yazmanın sırası HDL'de tanımsız (simülatörde port 1 kazanır)",
+    "portClearOeRelease": "port {{p}}: CLR, OE 0 iken bırakılırsa simülatör çıkışı Z tutar; Verilog bir sonraki saat kenarına kadar 0 gösterebilir"
+  },
+  "draw": {
+    "dualRamTitle": "Çift portlu RAM {{size}} × {{w}} bit"
   }
 }

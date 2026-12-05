@@ -25,6 +25,8 @@ export interface MemDrawKit {
   textAt(x: number, y: number, t: string, size: number, k: string, bold?: boolean): React.ReactNode;
   /** Stored bits as Logisim shows them: hex digits; an undefined nibble shows x (E if it has an E bit) */
   hexOf(bits: SignalValue[] | undefined, width: number): string;
+  /** The part has the pin with this key now */
+  has(key: string): boolean;
 }
 
 export interface MemDrawSpec {
@@ -119,7 +121,7 @@ export function drawMemory(
       {t}
     </text>
   );
-  const { inside = null, labels = [] } = spec.decorate({ W, H, rot, grey, upright, portLabel, textAt, hexOf });
+  const { inside = null, labels = [] } = spec.decorate({ W, H, rot, grey, upright, portLabel, textAt, hexOf, has });
   return (
     <g>
       <rect x={0} y={0} width={W} height={H} fill={fillColor} stroke={strokeColor} strokeWidth={strokeWidth} />

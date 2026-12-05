@@ -374,6 +374,11 @@ export interface HdlContext {
    * name, made from the part's name and `hint` (`fallback` when that gives no identifier), and returns their lines
    */
   declare(hint: string, fallback: string, render: (name: string) => string[]): string;
+  /**
+   * Adds lines to the module's declarative part as written, after the declarations so far (a memory array whose
+   * names came from reserve())
+   */
+  declarations(...text: string[]): void;
   /** Adds lines to the module body as written (indent them by two spaces) */
   lines(...text: string[]): void;
   /** Adds a comment line to the module body */

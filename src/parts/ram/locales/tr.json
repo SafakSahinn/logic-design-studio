@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "RAM",
+    "toolbox": "RAM",
+    "badge": "RAM",
+    "description": "Rastgele erişimli bellek: adres 2-24 bit, veri 1-32 bit. WE bacağı, tetikleme seçimi (kenar ya da seviye), ayrı ya da çift yönlü veri yolu, saatli ya da anında okuma, bayt etkinleştirme, CLR bacağı"
+  }
+}

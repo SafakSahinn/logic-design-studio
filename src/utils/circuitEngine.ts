@@ -20,7 +20,7 @@ import {
   ARITH_TYPES,
   clockActs,
   configureMemPins,
-  fitBits,
+  configureRamPins,
   getCounterMax,
   getMemConfig,
   getTrigger,
@@ -34,15 +34,22 @@ import {
   configureSplitter,
   createPart,
   getPart,
+  getRamConfig,
+  MEM_PAGE_SIZE,
   mergePartCatalog,
+  numBits,
   partNamesAll,
   partSize,
+  ramDefaults,
+  ramGeometry,
+  ramPinKeys,
   syncPartsForRun,
   widePinBodySize,
   widePinWidth,
   withWidePinWidth,
   type DriveContext,
   type PartId,
+  type RamConfig,
   type WidePinSide,
 } from '../parts';
 export {
@@ -75,188 +82,29 @@ export {
 } from '../parts';
 export { getCounterMax, getMemConfig, getTrigger, memLayout };
 
-// ---- RAM / ROM / random geometry (Logisim std/memory Mem, Random). Function declarations: the catalog uses them ----
+// ---- RAM / ROM / dual-port RAM / random generator (Logisim std/memory): settings, pins and layout in
+// src/parts/shared/ram.ts (the RAM, ROM and dual-port RAM are registry parts, src/parts/<id>)
+export {
+  MEM_PAGE_SIZE,
+  RAM_ADDR_MAX,
+  RAM_ADDR_MIN,
+  RAM_TYPES,
+  defaultRamConfig,
+  dualRamPinKeys,
+  getRamConfig,
+  memRead,
+  memWrite,
+  ramByteEnableCount,
+  ramGeometry,
+  ramPinKeys,
+  ramPinLabel,
+  ramPinWidth,
+  type RamConfig,
+} from '../parts';
 
-export interface RamConfig {
-  /** Address bits (2-24) */
-  addrWidth: number;
-  /** Data bits (1-32; random generator: its output width) */
-  dataWidth: number;
-  /** RAM data bus (evolution 'databus') */
-  dataBus: 'bidir' | 'separate' | 'controlled';
-  /** RAM trigger */
-  trigger: 'rising' | 'falling' | 'high' | 'low';
-  /** RAM: byte enable pins wanted (they exist only above 8 data bits with an edge trigger) */
-  byteEnables: boolean;
-  /** RAM: clear pin */
-  clearPin: boolean;
-}
-
-/**
- * Default settings: Logisim-evolution's RAM / ROM (8 address and 8 data bits, separate data bus, rising trigger;
- * random generator: 8 bits). Every memory follows evolution's rules; a 2.7.1 RAM / ROM of an older project file
- * is converted when it is opened (utils/legacyMemory).
- */
-export function defaultRamConfig(): RamConfig {
-  return { addrWidth: 8, dataWidth: 8, dataBus: 'separate', trigger: 'rising', byteEnables: false, clearPin: false };
-}
-
-/** Byte enable pins of a RAM (evolution RamAppearance.getNrBEPorts) */
-export function ramByteEnableCount(cfg: RamConfig): number {
-  const edge = cfg.trigger === 'rising' || cfg.trigger === 'falling';
-  return cfg.byteEnables && edge && cfg.dataWidth > 8 ? Math.ceil(cfg.dataWidth / 8) : 0;
-}
-
-/**
- * Pin keys of a RAM / ROM / random generator in the order the simulator relies on. A bidirectional data bus
- * is the output 'd' plus the input 'dio' on the same point, which reads the bus back.
- */
-export function ramPinKeys(type: ComponentType, cfg: RamConfig): { inputs: string[]; outputs: string[] } {
-  if (type === 'random') return { inputs: ['ck', 'nxt', 'rst'], outputs: ['out'] };
-  if (type === 'dualRam') return dualRamPinKeys(cfg);
-  if (type === 'rom') return { inputs: ['a'], outputs: ['d'] };
-  const edge = cfg.trigger === 'rising' || cfg.trigger === 'falling';
-  const bidir = cfg.dataBus === 'bidir';
-  return {
-    inputs: [
-      'a',
-      ...(bidir ? [] : ['din']),
-      'oe',
-      'we',
-      ...(edge ? ['clk'] : []),
-      ...Array.from({ length: ramByteEnableCount(cfg) }, (_, i) => `be${i}`),
-      ...(cfg.clearPin ? ['clr'] : []),
-      ...(bidir ? ['dio'] : []),
-    ],
-    outputs: ['d'],
-  };
-}
-
-/**
- * Pin keys of a dual-port RAM (Logisim-evolution 5 DualRam, port order of DualRamAppearance): port 0 keeps the
- * single RAM's keys, port 1 adds '1' (a1, din1, oe1, we1, clk1, dio1, d1). Byte enables are numbered like
- * evolution's: be0..be(n-1) port 0, be(n)..be(2n-1) port 1 (n = bytes per word). One clear pin for both ports.
- */
-export function dualRamPinKeys(cfg: RamConfig): { inputs: string[]; outputs: string[] } {
-  const edge = cfg.trigger === 'rising' || cfg.trigger === 'falling';
-  const bidir = cfg.dataBus === 'bidir';
-  const nBE = ramByteEnableCount(cfg);
-  return {
-    inputs: [
-      'a',
-      'a1',
-      ...(bidir ? [] : ['din', 'din1']),
-      'oe',
-      'oe1',
-      'we',
-      'we1',
-      ...(edge ? ['clk', 'clk1'] : []),
-      ...Array.from({ length: 2 * nBE }, (_, i) => `be${i}`),
-      ...(cfg.clearPin ? ['clr'] : []),
-      ...(bidir ? ['dio', 'dio1'] : []),
-    ],
-    outputs: ['d', 'd1'],
-  };
-}
-
-/** Width of a RAM / ROM / random generator pin */
-export function ramPinWidth(type: ComponentType, key: string, cfg: RamConfig): number {
-  if (type === 'random') return key === 'out' ? cfg.dataWidth : 1;
-  if (key === 'a' || key === 'a1') return cfg.addrWidth;
-  return ['d', 'dio', 'din', 'd1', 'dio1', 'din1'].includes(key) ? cfg.dataWidth : 1;
-}
-
-/**
- * Unrotated layout, origin at the body's top-left corner. RAM / ROM: Logisim's 140 x 80 box (Mem bounds -140,-40):
- * address on the left, data on the right (its location), separate data input below the address, controls along
- * the bottom (WE, CLK, OE, CLR; 'cs' is where Logisim 2.7.1's select pin sat, kept so that a 2.7.1 part of an
- * older file still has a place until it is converted), byte enables on top. Random generator: Logisim's 30 x 40 box made 10px wider on the right (a quarter turn about the
- * centre keeps the pins on the grid), clock and next on the left, reset at the bottom.
- */
-export function ramGeometry(type: ComponentType, _cfg: RamConfig): {
-  width: number;
-  height: number;
-  pins: Record<string, { x: number; y: number }>;
-  anchor: { x: number; y: number };
-} {
-  if (type === 'random') {
-    return { width: 40, height: 40, pins: { out: { x: 40, y: 20 }, ck: { x: 0, y: 10 }, nxt: { x: 0, y: 30 }, rst: { x: 10, y: 40 } }, anchor: { x: 40, y: 20 } };
-  }
-  if (type === 'dualRam') {
-    // 180 x 160: port 0 in the upper half (controls on top), port 1 in the lower half (controls at the bottom),
-    // addresses and data inputs on the left, data on the right, the shared clear pin between the ports
-    const pins: Record<string, { x: number; y: number }> = {
-      a: { x: 0, y: 40 },
-      din: { x: 0, y: 60 },
-      clr: { x: 0, y: 80 },
-      a1: { x: 0, y: 120 },
-      din1: { x: 0, y: 140 },
-      d: { x: 180, y: 40 },
-      dio: { x: 180, y: 40 },
-      d1: { x: 180, y: 120 },
-      dio1: { x: 180, y: 120 },
-      we: { x: 30, y: 0 },
-      clk: { x: 50, y: 0 },
-      oe: { x: 70, y: 0 },
-      we1: { x: 30, y: 160 },
-      clk1: { x: 50, y: 160 },
-      oe1: { x: 70, y: 160 },
-    };
-    const nBE = ramByteEnableCount(_cfg);
-    for (let i = 0; i < nBE; i++) {
-      pins[`be${i}`] = { x: 90 + 20 * i, y: 0 };
-      pins[`be${nBE + i}`] = { x: 90 + 20 * i, y: 160 };
-    }
-    return { width: 180, height: 160, pins, anchor: { x: 180, y: 40 } };
-  }
-  const pins: Record<string, { x: number; y: number }> = {
-    a: { x: 0, y: 40 },
-    d: { x: 140, y: 40 },
-    dio: { x: 140, y: 40 },
-    din: { x: 0, y: 60 },
-    we: { x: 30, y: 80 },
-    cs: { x: 50, y: 80 },
-    clk: { x: 70, y: 80 },
-    oe: { x: 90, y: 80 },
-    clr: { x: 110, y: 80 },
-  };
-  for (let i = 0; i < 4; i++) pins[`be${i}`] = { x: 30 + 20 * i, y: 0 };
-  return { width: 140, height: 80, pins, anchor: { x: 140, y: 40 } };
-}
-
-const RAM_PIN_LABELS: Record<string, string> = {
-  a: 'A', d: 'D', dio: 'D', din: 'DIN', cs: 'sel', oe: 'OE', clr: 'CLR', clk: 'CLK', we: 'WE', ck: 'CK', nxt: 'NXT', rst: 'RST', out: 'Q',
-};
-export function ramPinLabel(key: string, type?: ComponentType): string {
-  if (type === 'dualRam') {
-    // evolution's classic labels: A0 / A1, D0 / D1, ... (byte enables keep their running number)
-    if (/^be\d+$/.test(key)) return key.toUpperCase();
-    if (key === 'clr') return 'CLR';
-    const port = key.endsWith('1') ? '1' : '0';
-    const base = port === '1' ? key.slice(0, -1) : key;
-    return (RAM_PIN_LABELS[base] ?? base.toUpperCase()) + port;
-  }
-  return RAM_PIN_LABELS[key] ?? key.toUpperCase();
-}
-
+/** The random generator's catalog entry */
 function ramMeta(type: ComponentType, name: string, description: string): ComponentMetadata {
-  const cfg = defaultRamConfig();
-  const g = ramGeometry(type, cfg);
-  const keys = ramPinKeys(type, cfg);
-  const pin = (id: string, kind: 'input' | 'output') => {
-    const width = ramPinWidth(type, id, cfg);
-    return { id, name: ramPinLabel(id, type), type: kind, relX: g.pins[id].x, relY: g.pins[id].y, ...(width > 1 ? { width } : {}) };
-  };
-  return {
-    type,
-    name,
-    category: 'sequential',
-    width: g.width,
-    height: g.height,
-    inputs: keys.inputs.map((k) => pin(k, 'input')),
-    outputs: keys.outputs.map((k) => pin(k, 'output')),
-    description,
-  };
+  return { type, name, category: 'sequential', ...ramDefaults(type), description };
 }
 
 // ---- Parametric I/O parts (Logisim std/io; Aşama 3g) ------------------------------------------------
@@ -2411,9 +2259,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     ],
     description: '4-bit sayıyı (A-D, 0-F) ortak katotlu 7-segment göstergenin segment sinyallerine (a-g, aktif-yüksek) dönüştürür; 10-15 için A-F harflerini gösterir (yalnız 0-9 çözen parça: BCD → 7-Segment Kod Çözücü). Gerçek 74LS47 aktif-düşüktür (ortak anot) ve yalnızca 0-9 içindir',
   },
-  ram: ramMeta('ram', 'RAM', 'Rastgele erişimli bellek: adres 2-24 bit, veri 1-32 bit. WE bacağı, tetikleme seçimi (kenar ya da seviye), ayrı ya da çift yönlü veri yolu, saatli ya da anında okuma, bayt etkinleştirme, CLR bacağı'),
-  rom: ramMeta('rom', 'ROM', 'Salt okunur bellek: adres 2-24 bit, veri 1-32 bit; adresteki kelimeyi D çıkışına verir'),
-  dualRam: ramMeta('dualRam', 'Çift Portlu RAM', "İki bağımsız portlu bellek: her portun kendi adresi, veri girişi/çıkışı, OE, WE ve saati var; iki port aynı içeriği paylaşır, aynı anda okunup yazılabilir. Adres 2-24 bit, veri 1-32 bit; tetikleme, saatli ya da asenkron okuma, bayt etkinleştirme ve ortak CLR bacağı RAM'deki gibi. Aynı adrese aynı anda iki yazmada port 1 kazanır"),
   random: ramMeta('random', 'Rastgele Sayı Üreteci', 'Saat kenarında NXT 0 değilken bir sonraki sayıya geçer (xoshiro256++ dizisi, tohum ayarlı; tohum 0 = zamandan). RST = 1 başa döndürür. Genişlik 1-32 bit'),
   subcircuit: {
     type: 'subcircuit',
@@ -2501,7 +2346,7 @@ export function createComponentInstance(
   // A new oscilloscope is evolution's: 3 inputs, 10 cycles, the clock trace shown, the label above the body
   if (type === 'digitalOscilloscope') return configureOsc({ ...inst, state: { ...inst.state, labelPos: 'top' } }, {});
   if (type === 'evoBuzzer') return configureEvoBuzzer({ ...inst, state: { ...inst.state, labelPos: 'top' } }, { volWidth: EVO_BUZZER_DEFAULT_VOL_WIDTH });
-  if (RAM_TYPES.has(type)) return configureRam(inst, {});
+  if (type === 'random') return configureRam(inst, {});
   if (IO_TYPES.has(type)) return configureIo(inst, {});
   if (IO5_TYPES.has(type)) return configureIo5(inst, {});
   if (BFH_TYPES.has(type)) return configureBfh(inst, {});
@@ -2539,7 +2384,7 @@ export function getComponentSize(comp: CircuitComponentInstance): { width: numbe
     const g = arithLayout(comp);
     return { width: g.width, height: g.height };
   }
-  if (RAM_TYPES.has(comp.type)) {
+  if (comp.type === 'random') {
     const g = ramGeometry(comp.type, getRamConfig(comp));
     return { width: g.width, height: g.height };
   }
@@ -2617,8 +2462,6 @@ export function tickClocks(components: CircuitComponentInstance[], ids?: Set<str
 }
 
 // ---- Pin / width helpers of the parts set up by attributes (bit selector, PLA, ...) ------------------
-
-const clampWidth = (n: number) => Math.max(1, Math.min(MAX_BIT_WIDTH, Math.round(n)));
 
 // A pin with a new width (no stale bits); width 1 is stored as no width
 const pinWithWidth = (p: CircuitPin, w: number): CircuitPin => {
@@ -2809,110 +2652,18 @@ export function configureArith(comp: CircuitComponentInstance, patch: Parameters
 // part (src/parts/<id>; settings, pins and layout in src/parts/shared/memory.ts). This stays for the demo circuits and
 // the .circ importer, which set a width on a new part.
 
-const memMask = (w: number): number => (w >= 32 ? 0xffffffff : 2 ** w - 1);
-
 /** New data width / shift register length / parallel setting, pins placed (configureMemPins + updatePinPositions) */
 export function configureMem(comp: CircuitComponentInstance, patch: Parameters<typeof configureMemPins>[1]): CircuitComponentInstance {
   return updatePinPositions(configureMemPins(comp, patch));
 }
 
-const bitsBig = (b: SignalValue[]): number => b.reduce<number>((acc, v, i) => (v === 1 ? acc + 2 ** i : acc), 0);
-const numBits = (n: number, w: number): SignalValue[] => {
-  const m = 2 ** w;
-  const v = ((n % m) + m) % m;
-  return Array.from({ length: w }, (_, i) => (Math.floor(v / 2 ** i) % 2 === 1 ? 1 : 0));
-};
-const defined = (b: SignalValue[]): boolean => b.every((v) => v === 0 || v === 1);
+// ---- RAM / ROM / dual-port RAM / random generator (Logisim std/memory): the RAM, ROM and dual-port RAM are registry
+// parts (src/parts/<id>; settings, pins, layout and simulation in src/parts/shared/ram.ts). This stays for the demo
+// circuits, the IC datasheets, the old-file converter and the .circ importer, which set up a new part.
 
-// ---- Parametric RAM / ROM / random generator (Logisim std/memory Ram, Rom, Random) --------------------------
-
-export const RAM_TYPES = new Set<ComponentType>(['ram', 'rom', 'random', 'dualRam']);
-export const RAM_ADDR_MIN = 2;
-export const RAM_ADDR_MAX = 24;
-/** Words per contents page (memPages) */
-export const MEM_PAGE_SIZE = 256;
-
-export function getRamConfig(comp: CircuitComponentInstance): RamConfig {
-  const d = defaultRamConfig();
-  const find = (key: string) => [...comp.inputs, ...comp.outputs].find((p) => pinKey(comp, p) === key);
-  const st = comp.state;
-  if (comp.type === 'random') return { ...d, dataWidth: find('out')?.width ?? 1 };
-  return {
-    addrWidth: find('a')?.width ?? d.addrWidth,
-    dataWidth: find('d')?.width ?? 1,
-    dataBus: st.ramDataBus ?? 'separate',
-    trigger: st.trigger ?? 'rising',
-    byteEnables: st.ramByteEnables ?? false,
-    clearPin: st.ramClearPin ?? false,
-  };
-}
-
-/** Stored word (0 where nothing was written) */
-export function memRead(comp: CircuitComponentInstance, addr: number): number {
-  if (addr < 0) return 0;
-  return comp.state.memPages?.[Math.floor(addr / MEM_PAGE_SIZE)]?.[addr % MEM_PAGE_SIZE] ?? 0;
-}
-
-/** Store a word; copy on write (the pages are shared with earlier steps' states and with undo history) */
-export function memWrite(comp: CircuitComponentInstance, addr: number, value: number): void {
-  const k = String(Math.floor(addr / MEM_PAGE_SIZE));
-  const pages = { ...(comp.state.memPages ?? {}) };
-  const page = pages[k] ? [...pages[k]] : new Array<number>(MEM_PAGE_SIZE).fill(0);
-  page[addr % MEM_PAGE_SIZE] = value;
-  pages[k] = page;
-  comp.state.memPages = pages;
-}
-
-/**
- * New RAM / ROM / random generator settings; pins keep their ids (and wires), widths follow the settings. Like
- * Logisim's MemContents.setDimensions, words past a smaller address range go and stored words keep only the
- * bits that still exist.
- */
+/** New RAM / ROM / random generator settings, pins placed (configureRamPins + updatePinPositions) */
 export function configureRam(comp: CircuitComponentInstance, patch: Partial<RamConfig>): CircuitComponentInstance {
-  const cur = comp.inputs.length ? getRamConfig(comp) : defaultRamConfig();
-  const cfg: RamConfig = { ...cur, ...patch };
-  cfg.dataWidth = clampWidth(cfg.dataWidth);
-  cfg.addrWidth = Math.max(RAM_ADDR_MIN, Math.min(RAM_ADDR_MAX, Math.round(cfg.addrWidth)));
-  const keys = ramPinKeys(comp.type, cfg);
-  const old = new Map<string, CircuitPin>();
-  for (const p of [...comp.inputs, ...comp.outputs]) old.set(pinKey(comp, p), p);
-  const pin = (key: string, type: 'input' | 'output'): CircuitPin => {
-    const name = ramPinLabel(key, comp.type);
-    return { ...pinWithWidth(old.get(key) ?? newPin(comp, key, name, type), ramPinWidth(comp.type, key, cfg)), name };
-  };
-  const state = { ...comp.state };
-  if (comp.type !== 'random') {
-    // every memory follows evolution's rules: the mark tells a converted or new part from a 2.7.1 one of an
-    // older file (utils/legacyMemory)
-    state.memFlavor = 'evolution';
-    delete state.ramBus;
-    if (comp.type === 'ram' || comp.type === 'dualRam') {
-      state.ramDataBus = cfg.dataBus;
-      state.trigger = cfg.trigger;
-      state.ramByteEnables = cfg.byteEnables;
-      state.ramClearPin = cfg.clearPin;
-    }
-    if (state.memPages && (cfg.addrWidth < cur.addrWidth || cfg.dataWidth < cur.dataWidth)) {
-      const size = 2 ** cfg.addrWidth;
-      const mask = memMask(cfg.dataWidth);
-      const pages: Record<string, number[]> = {};
-      for (const [k, page] of Object.entries(state.memPages)) {
-        const base = Number(k) * MEM_PAGE_SIZE;
-        if (base >= size) continue;
-        pages[k] = page.map((v, i) => (base + i < size ? (v & mask) >>> 0 : 0));
-      }
-      state.memPages = pages;
-    }
-    delete state.memOut;
-  } else if (state.randomValue !== undefined) {
-    delete state.memOut;
-  }
-  return updatePinPositions({
-    ...comp,
-    inputs: keys.inputs.map((k) => pin(k, 'input')),
-    outputs: keys.outputs.map((k) => pin(k, 'output')),
-    state,
-  });
+  return updatePinPositions(configureRamPins(comp, patch));
 }
 
 // Logisim-evolution Random (std/memory/Random.java): xoshiro256++ (utils/xoshiro)
@@ -2945,179 +2696,24 @@ function randomStep(comp: CircuitComponentInstance): void {
   putRandomState(comp, xoshiroStep((comp.state.randomState ?? []).map((x) => BigInt(`0x${x}`))));
 }
 
-const fillBits = (w: number, v: SignalValue): SignalValue[] => new Array<SignalValue>(w).fill(v);
-
 /**
- * One evaluation of a RAM / ROM / random generator: reads its inputs (bits LSB first, in ramPinKeys order) and
- * returns its outputs; an output it does not drive this time keeps its last value, like a Logisim port nobody
- * sets. A floating output (Logisim's unknown value) is Z.
- *
- * RAM / ROM follow Logisim-evolution (Ram.propagateByteEnables, Rom.propagate): CLR pin = 1 clears and drives 0 (separate) or floats (bidir),
- * without looking at the clock; the write needs WE = 1 at the edge, or WE at the level of a high / low trigger
- * (no clock then); byte enables at 1 pick the bytes written. Reading: OE = 0 floats a bidir / controlled bus and
- * leaves a plain separate one as it is; an address with an E bit gives E, an undefined one x; asynchronous read
- * (or a level trigger) shows the word at once, a clocked read only at the edge (the word after the write, or
- * before it with 'war'). ROM: E address -> E, undefined -> x.
- *
- * An undefined data word is stored as all ones in both (Value.toIntValue / toLongValue = -1).
- *
- * Random (Logisim-evolution): RST = 1 restarts from the seed, else the clock edge with NXT not 0 steps the
- * xoshiro256++ generator; the output is the low bits of its 64-bit value. The seed is read again only when RST goes
- * from 0 to 1 (a seed of 0 then picks a new time seed).
+ * One evaluation of the random generator (Logisim-evolution Random): RST = 1 restarts from the seed, else the clock
+ * edge with NXT not 0 steps the xoshiro256++ generator; the output is the low bits of its 64-bit value. The seed is
+ * read again only when RST goes from 0 to 1 (a seed of 0 then picks a new time seed).
  */
-export function stepRam(comp: CircuitComponentInstance, ins: SignalValue[][]): SignalValue[][] {
+function stepRandom(comp: CircuitComponentInstance, ins: SignalValue[][]): SignalValue[][] {
   const cfg = getRamConfig(comp);
   const keys = ramPinKeys(comp.type, cfg).inputs;
   const st = comp.state;
-  const at = (k: string): SignalValue[] | undefined => {
-    const i = keys.indexOf(k);
-    return i < 0 ? undefined : ins[i];
-  };
-  const one = (k: string): SignalValue => at(k)?.[0] ?? 'X';
-  if (comp.type === 'random') {
-    if (st.randomState?.length !== 4) randomReset(comp);
-    const acts = clockActs(comp, one('ck'), getTrigger(comp));
-    const rst = one('rst');
-    if (st.randomLastRst === 0 && rst === 1) st.randomStart = randomSeedValue(comp).toString();
-    st.randomLastRst = rst;
-    if (rst === 1) randomReset(comp);
-    else if (acts && one('nxt') !== 0) randomStep(comp);
-    return [numBits(st.randomValue ?? 0, cfg.dataWidth)];
-  }
-  if (comp.type === 'dualRam') return stepDualRam(comp, cfg, at);
-  const w = cfg.dataWidth;
-  const mask = memMask(w);
-  let out: SignalValue[] = st.memOut?.[0]?.length === w ? st.memOut[0] : fillBits(w, 'Z');
-  const finish = (bits: SignalValue[]): SignalValue[][] => {
-    st.memOut = [bits];
-    return [bits];
-  };
-  const word = (k: string): number => {
-    const b = fitBits(at(k), w);
-    return defined(b) ? bitsBig(b) : mask;
-  };
-  const aBits = fitBits(at('a'), cfg.addrWidth);
-  const addr = defined(aBits) ? bitsBig(aBits) : -1;
-  const show = (n: number): SignalValue[] => numBits(n, w);
-
-  if (comp.type === 'rom') {
-    if (aBits.includes('E')) return finish(fillBits(w, 'E'));
-    if (addr < 0) return finish(fillBits(w, 'Z'));
-    st.memCurrent = addr;
-    return finish(show(memRead(comp, addr)));
-  }
-
-  const sep = cfg.dataBus !== 'bidir';
-  if (cfg.clearPin && one('clr') === 1) {
-    st.memPages = {};
-    return finish(sep ? show(0) : fillBits(w, 'Z'));
-  }
-  if (addr >= 0) st.memCurrent = addr;
-  const cur = st.memCurrent ?? -1;
-  const oldVal = memRead(comp, cur);
-  let newVal = oldVal;
-  const trig = cfg.trigger;
-  const async = trig === 'high' || trig === 'low';
-  const edge = !async && clockActs(comp, one('clk'), trig);
-  const we = one('we');
-  const weTriggered = (async && ((trig === 'high' && we === 1) || (trig === 'low' && we === 0))) || (edge && we === 1);
-  if (addr >= 0 && weTriggered) {
-    const din = word(sep ? 'din' : 'dio');
-    const nBE = ramByteEnableCount(cfg);
-    if (nBE === 0) newVal = din;
-    else {
-      for (let i = 0; i < nBE; i++) {
-        if (one(`be${i}`) !== 1) continue;
-        const unit = 2 ** (8 * i);
-        const byteOf = (n: number) => Math.floor(n / unit) % 256;
-        newVal += (byteOf(din) - byteOf(newVal)) * unit;
-      }
-      newVal = newVal % 2 ** w;
-    }
-    memWrite(comp, addr, newVal);
-  }
-  if (one('oe') === 0) {
-    if (!sep || cfg.dataBus === 'controlled') out = fillBits(w, 'Z');
-    return finish(out);
-  }
-  if (aBits.includes('E')) return finish(fillBits(w, 'E'));
-  if (addr < 0) return finish(fillBits(w, 'Z'));
-  if (async || st.ramAsyncRead) return finish(show(newVal));
-  if (edge) return finish(show(st.ramReadBehavior === 'war' ? oldVal : newVal));
-  return finish(out);
-}
-
-/**
- * Dual-port RAM (Logisim-evolution 5 DualRam.propagate): two evolution RAM ports on one contents. CLR = 1 clears
- * and drives both data outputs like the single RAM, without looking at the clocks. Each port writes with WE = 1
- * at its own clock's edge (a level trigger: WE at the active level, no clocks) and reads like the single RAM
- * (OE, E / undefined address, asynchronous or clocked read with raw / war).
- *
- * Where the two ports meet, the part behaves like a real dual-port SRAM rather than copying evolution's
- * evaluation order: both writes happen first (port 0, then port 1, so port 1 wins on the same word, byte enables
- * merge), then both ports read the contents after the writes (war: the word before this evaluation's writes).
- * evolution instead reads port 0 before port 1 writes and does not update an asynchronous read when only the other
- * port wrote, and its low-level trigger never writes (it asks for WE = 1 and WE = 0 at once); here a low trigger
- * writes at WE = 0 like the single RAM.
- */
-function stepDualRam(comp: CircuitComponentInstance, cfg: RamConfig, at: (k: string) => SignalValue[] | undefined): SignalValue[][] {
-  const st = comp.state;
-  const w = cfg.dataWidth;
-  const mask = memMask(w);
-  const one = (k: string): SignalValue => at(k)?.[0] ?? 'X';
-  const sep = cfg.dataBus !== 'bidir';
-  const prev = st.memOut?.length === 2 && st.memOut[0].length === w ? st.memOut : [fillBits(w, 'Z'), fillBits(w, 'Z')];
-  const finish = (outs: SignalValue[][]): SignalValue[][] => {
-    st.memOut = outs;
-    return outs;
-  };
-  if (cfg.clearPin && one('clr') === 1) {
-    st.memPages = {};
-    const v = sep ? numBits(0, w) : fillBits(w, 'Z');
-    return finish([v, [...v]]);
-  }
-  const trig = cfg.trigger;
-  const async = trig === 'high' || trig === 'low';
-  const nBE = ramByteEnableCount(cfg);
-  const ports = (['', '1'] as const).map((sfx, p) => {
-    const aBits = fitBits(at('a' + sfx), cfg.addrWidth);
-    const addr = defined(aBits) ? bitsBig(aBits) : -1;
-    if (addr >= 0) {
-      if (p === 0) st.memCurrent = addr;
-      else st.memCurrentB = addr;
-    }
-    const we = one('we' + sfx);
-    const edge = !async && clockActs(comp, one('clk' + sfx), trig, p === 0 ? 'lastClk' : 'lastClkB');
-    const write = addr >= 0 && ((async && we === (trig === 'high' ? 1 : 0)) || (edge && we === 1));
-    const din = fitBits(at((sep ? 'din' : 'dio') + sfx), w);
-    return { sfx, p, aBits, addr, edge, write, din: defined(din) ? bitsBig(din) : mask, old: memRead(comp, addr) };
-  });
-  for (const q of ports) {
-    if (!q.write) continue;
-    let val = memRead(comp, q.addr);
-    if (nBE === 0) val = q.din;
-    else {
-      for (let i = 0; i < nBE; i++) {
-        if (one(`be${q.p * nBE + i}`) !== 1) continue;
-        const unit = 2 ** (8 * i);
-        const byteOf = (n: number) => Math.floor(n / unit) % 256;
-        val += (byteOf(q.din) - byteOf(val)) * unit;
-      }
-      val = val % 2 ** w;
-    }
-    memWrite(comp, q.addr, val);
-  }
-  return finish(
-    ports.map((q) => {
-      const kept = prev[q.p];
-      if (one('oe' + q.sfx) === 0) return !sep || cfg.dataBus === 'controlled' ? fillBits(w, 'Z') : kept;
-      if (q.aBits.includes('E')) return fillBits(w, 'E');
-      if (q.addr < 0) return fillBits(w, 'Z');
-      if (async || st.ramAsyncRead) return numBits(memRead(comp, q.addr), w);
-      if (q.edge) return numBits(st.ramReadBehavior === 'war' ? q.old : memRead(comp, q.addr), w);
-      return kept;
-    })
-  );
+  const one = (k: string): SignalValue => ins[keys.indexOf(k)]?.[0] ?? 'X';
+  if (st.randomState?.length !== 4) randomReset(comp);
+  const acts = clockActs(comp, one('ck'), getTrigger(comp));
+  const rst = one('rst');
+  if (st.randomLastRst === 0 && rst === 1) st.randomStart = randomSeedValue(comp).toString();
+  st.randomLastRst = rst;
+  if (rst === 1) randomReset(comp);
+  else if (acts && one('nxt') !== 0) randomStep(comp);
+  return [numBits(st.randomValue ?? 0, cfg.dataWidth)];
 }
 
 /**
@@ -3455,8 +3051,8 @@ export function updatePinPositions(comp: CircuitComponentInstance): CircuitCompo
     };
     return { ...comp, inputs: comp.inputs.map(place), outputs: comp.outputs.map(place) };
   }
-  if (RAM_TYPES.has(comp.type) || IO_TYPES.has(comp.type) || IO5_TYPES.has(comp.type) || BFH_TYPES.has(comp.type) || IO5C_TYPES.has(comp.type) || comp.type === 'rgbVideo') {
-    const g = RAM_TYPES.has(comp.type)
+  if (comp.type === 'random' || IO_TYPES.has(comp.type) || IO5_TYPES.has(comp.type) || BFH_TYPES.has(comp.type) || IO5C_TYPES.has(comp.type) || comp.type === 'rgbVideo') {
+    const g = comp.type === 'random'
       ? ramGeometry(comp.type, getRamConfig(comp))
       : IO5_TYPES.has(comp.type)
         ? io5Geometry(comp.type, getIo5Config(comp))
@@ -4239,11 +3835,8 @@ export function simulateCircuitStep(
         }
         break;
       }
-      case 'ram':
-      case 'rom':
       case 'random':
-      case 'dualRam':
-        stepRam(comp, comp.inputs.map((p) => readBits(p, p.width ?? 1))).forEach((bits, i) => setBitsOut(i, bits));
+        stepRandom(comp, comp.inputs.map((p) => readBits(p, p.width ?? 1))).forEach((bits, i) => setBitsOut(i, bits));
         break;
       case 'bcdTo7Seg': {
         // No Logisim counterpart: an E input makes every segment output E, any other undefined one x

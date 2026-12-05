@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "RAM",
+    "toolbox": "RAM",
+    "badge": "RAM",
+    "description": "Random-access memory: address 2-24 bits, data 1-32 bits. WE pin, trigger choice (edge or level), separate or bidirectional data bus, clocked or immediate read, byte enables, CLR pin"
+  }
+}

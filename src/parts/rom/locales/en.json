@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "ROM",
+    "toolbox": "ROM",
+    "badge": "ROM",
+    "description": "Read-only memory: address 2-24 bits, data 1-32 bits; puts the word at the address on the D output"
+  }
+}

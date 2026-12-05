@@ -71,8 +71,6 @@ import {
   IO_MAX_SIZE,
   type IoConfig,
   getRamConfig,
-  RAM_ADDR_MAX,
-  RAM_ADDR_MIN,
   type RamConfig,
   getBitWidth,
   getGateWidth,
@@ -506,15 +504,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
     case 'digitalOscilloscope':
       list.push(...oscAttrs);
       break;
-    case 'ram':
-      list.push(ramAddrAttr, ramDataAttr, ramDataBusAttr, ramTriggerAttr, ramAsyncReadAttr, ramReadBehaviorAttr, ramByteEnablesAttr, ramClearPinAttr);
-      break;
-    case 'dualRam':
-      list.push(ramAddrAttr, ramDataAttr, ramDataBusAttr, ramTriggerAttr, ramAsyncReadAttr, ramReadBehaviorAttr, ramByteEnablesAttr, ramClearPinAttr);
-      break;
-    case 'rom':
-      list.push(ramAddrAttr, ramDataAttr);
-      break;
     case 'random':
       list.push(randomWidthAttr, randomSeedAttr, triggerAttr);
       break;
@@ -602,7 +591,7 @@ const triggerAttr: AttrDef = {
   set: (c, v) => (getTrigger(c) === v ? null : withState(c, { trigger: v as TriggerMode })),
 };
 
-// ---- RAM / ROM / random generator (Logisim std/memory Ram, Rom, Random). The box never changes size, so pins keep
+// ---- Random generator (Logisim std/memory Random; the RAM, ROM and dual-port RAM rows are their parts'). The box never changes size, so pins keep
 // their places; pins a setting removes are named null (their wires stay as open ends)
 function reconfigureRam(c: CircuitComponentInstance, patch: Partial<RamConfig>): AttrEdit | null {
   const cur = getRamConfig(c);
@@ -1485,110 +1474,6 @@ const ioColorAttr: AttrDef = {
   set: (c, v) => ((c.state.ioOnColor ?? ioDefaultOnColor(c.type)) === v ? null : withState(c, { ioOnColor: String(v) })),
 };
 
-const isEdge = (c: CircuitComponentInstance) => {
-  const t = c.state.trigger ?? 'rising';
-  return t === 'rising' || t === 'falling';
-};
-
-const ramAddrAttr: AttrDef = {
-  key: 'ramAddr',
-  label: 'Adres bit',
-  kind: 'select',
-  title: `Adres girişinin genişliği (${RAM_ADDR_MIN}-${RAM_ADDR_MAX}); bellek 2^n kelimedir. Küçülünce aralık dışındaki kelimeler silinir`,
-  options: range(RAM_ADDR_MIN, RAM_ADDR_MAX).map((n) => ({ value: n, label: `${n}  (${memSizeText(n)})` })),
-  get: (c) => getRamConfig(c).addrWidth,
-  set: (c, v) => reconfigureRam(c, { addrWidth: Number(v) }),
-};
-
-const ramDataAttr: AttrDef = {
-  key: 'ramData',
-  label: 'Veri bit',
-  kind: 'select',
-  title: 'Kelime genişliği (1-32); küçülünce saklanan kelimelerin üst bitleri atılır',
-  options: WIDTH_OPTIONS,
-  get: (c) => getRamConfig(c).dataWidth,
-  set: (c, v) => reconfigureRam(c, { dataWidth: Number(v) }),
-};
-
-const ramDataBusAttr: AttrDef = {
-  key: 'ramDataBus',
-  label: 'Veri yolu',
-  kind: 'select',
-  title: 'Verinin hangi bacaklardan okunup yazıldığı',
-  options: [
-    { value: 'separate', label: 'Ayrı (D + DIN)', title: 'Okuma D\'den, yazma DIN\'den; OE = 0 iken D son değerini korur' },
-    { value: 'controlled', label: 'Ayrı, kontrollü', title: 'Ayrı D ve DIN; OE = 0 iken D yüzer' },
-    { value: 'bidir', label: 'Çift yönlü (tek D)', title: 'Okuma ve yazma aynı D bacağından; OE = 0 iken D yüzer' },
-  ],
-  get: (c) => getRamConfig(c).dataBus,
-  set: (c, v) => reconfigureRam(c, { dataBus: v as RamConfig['dataBus'] }),
-};
-
-const ramTriggerAttr: AttrDef = {
-  key: 'ramTrigger',
-  label: 'Tetikleme',
-  kind: 'select',
-  title: 'Yazmanın ne zaman olduğu; seviyede saat bacağı yoktur, WE seviyesi yazar',
-  options: TRIGGER_OPTIONS,
-  get: (c) => getRamConfig(c).trigger,
-  set: (c, v) => reconfigureRam(c, { trigger: v as RamConfig['trigger'] }),
-};
-
-const ramAsyncReadAttr: AttrDef = {
-  key: 'ramAsyncRead',
-  label: 'Okuma',
-  kind: 'buttons',
-  title: 'Verinin saat kenarında mı, adres değişince hemen mi okunduğu; seviye tetiklemede okuma hep anındadır',
-  options: [
-    { value: 'off', label: 'Saatli', title: 'D yalnız saat kenarında güncellenir (varsayılan)' },
-    { value: 'on', label: 'Anında', title: 'D, adres değişince hemen güncellenir' },
-  ],
-  visible: isEdge,
-  get: (c) => (c.state.ramAsyncRead ? 'on' : 'off'),
-  set: (c, v) => ((c.state.ramAsyncRead ? 'on' : 'off') === v ? null : withState(c, { ramAsyncRead: v === 'on' })),
-};
-
-const ramReadBehaviorAttr: AttrDef = {
-  key: 'ramReadBehavior',
-  label: 'Aynı kenarda',
-  kind: 'buttons',
-  title: 'Saatli okumada, aynı adrese yazılan kenarda D\'ye çıkan değer',
-  options: [
-    { value: 'raw', label: 'Yeni değer', title: 'Read after write: yazılan değer okunur' },
-    { value: 'war', label: 'Eski değer', title: 'Write after read: yazmadan önceki değer okunur' },
-  ],
-  visible: (c) => isEdge(c) && !c.state.ramAsyncRead,
-  get: (c) => c.state.ramReadBehavior ?? 'raw',
-  set: (c, v) => ((c.state.ramReadBehavior ?? 'raw') === v ? null : withState(c, { ramReadBehavior: v as 'raw' | 'war' })),
-};
-
-const ramByteEnablesAttr: AttrDef = {
-  key: 'ramByteEnables',
-  label: 'Bayt seçme',
-  kind: 'buttons',
-  title: 'Her 8 veri biti için bir BE bacağı; yalnız 1 olan baytlar yazılır. Veri 8 bitten geniş ve tetikleme kenar olmalı',
-  options: [
-    { value: 'on', label: 'Açık' },
-    { value: 'off', label: 'Kapalı' },
-  ],
-  visible: (c) => isEdge(c) && getRamConfig(c).dataWidth > 8,
-  get: (c) => (getRamConfig(c).byteEnables ? 'on' : 'off'),
-  set: (c, v) => reconfigureRam(c, { byteEnables: v === 'on' }),
-};
-
-const ramClearPinAttr: AttrDef = {
-  key: 'ramClearPin',
-  label: 'CLR bacağı',
-  kind: 'buttons',
-  title: 'CLR = 1 iken bütün kelimeler 0 olur',
-  options: [
-    { value: 'on', label: 'Var' },
-    { value: 'off', label: 'Yok' },
-  ],
-  get: (c) => (getRamConfig(c).clearPin ? 'on' : 'off'),
-  set: (c, v) => reconfigureRam(c, { clearPin: v === 'on' }),
-};
-
 const randomWidthAttr: AttrDef = {
   key: 'randomWidth',
   label: 'Bit genişliği',
@@ -1610,13 +1495,6 @@ const randomSeedAttr: AttrDef = {
     return n === (c.state.randomSeed ?? 0) ? null : withState(c, { randomSeed: n });
   },
 };
-
-/** Memory size text: 256, 1K, 64K, 16M words */
-export function memSizeText(addrBits: number): string {
-  if (addrBits >= 20) return `${2 ** (addrBits - 20)}M`;
-  if (addrBits >= 10) return `${2 ** (addrBits - 10)}K`;
-  return String(2 ** addrBits);
-}
 
 /** Parse a decimal integer field (32-bit signed); undefined when it isn't one */
 export function parseIntAttr(text: string): number | undefined {

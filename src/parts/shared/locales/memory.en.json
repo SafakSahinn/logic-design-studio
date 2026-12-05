@@ -47,6 +47,76 @@
         "on": "On",
         "off": "Off"
       }
+    },
+    "ramAddr": {
+      "label": "Address bits",
+      "title": "Width of the address input (2-24); the memory holds 2^n words. Making it smaller deletes the words outside the range"
+    },
+    "ramData": {
+      "label": "Data bits",
+      "title": "Word width (1-32); making it smaller drops the high bits of the stored words"
+    },
+    "ramDataBus": {
+      "label": "Data bus",
+      "title": "Which pins the data is read from and written to",
+      "options": {
+        "separate": "Separate (D + DIN)",
+        "separateTitle": "Reads on D, writes from DIN; while OE = 0, D keeps its last value",
+        "controlled": "Separate, controlled",
+        "controlledTitle": "Separate D and DIN; while OE = 0, D floats",
+        "bidir": "Bidirectional (one D)",
+        "bidirTitle": "Reads and writes on the same D pin; while OE = 0, D floats"
+      }
+    },
+    "ramTrigger": {
+      "label": "Trigger",
+      "title": "When a write happens; a level trigger has no clock pin, the WE level writes",
+      "options": {
+        "rising": "Rising edge",
+        "risingTitle": "On a 0 → 1 step",
+        "falling": "Falling edge",
+        "fallingTitle": "On a 1 → 0 step",
+        "high": "High level",
+        "highTitle": "While the clock is 1; transparent like a latch",
+        "low": "Low level",
+        "lowTitle": "While the clock is 0; transparent like a latch"
+      }
+    },
+    "ramAsyncRead": {
+      "label": "Read",
+      "title": "Whether the data is read at the clock edge or as soon as the address changes; a level trigger always reads at once",
+      "options": {
+        "off": "Clocked",
+        "offTitle": "D changes only at the clock edge (default)",
+        "on": "Immediate",
+        "onTitle": "D changes as soon as the address changes"
+      }
+    },
+    "ramReadBehavior": {
+      "label": "On the same edge",
+      "title": "With a clocked read, the value D shows on an edge that writes the same address",
+      "options": {
+        "raw": "New value",
+        "rawTitle": "Read after write: the written value is read",
+        "war": "Old value",
+        "warTitle": "Write after read: the value before the write is read"
+      }
+    },
+    "ramByteEnables": {
+      "label": "Byte enables",
+      "title": "One BE pin per 8 data bits; only the bytes whose pin is 1 are written. Needs data wider than 8 bits and an edge trigger",
+      "options": {
+        "on": "On",
+        "off": "Off"
+      }
+    },
+    "ramClearPin": {
+      "label": "CLR pin",
+      "title": "While CLR = 1 every word is 0",
+      "options": {
+        "on": "On",
+        "off": "Off"
+      }
     }
   },
   "analysis": {
@@ -56,13 +126,31 @@
     "bits": "{{n}} bit",
     "stages": "{{n}} stages",
     "parallel": "parallel",
-    "serial": "serial"
+    "serial": "serial",
+    "twoPorts": "2 ports",
+    "triState": "three-state",
+    "syncRead": "clocked read",
+    "bytes": "{{n}} bytes"
   },
   "hdl": {
     "openData": "open {{pins}}: x in the simulator, the flip-flop never loads; it does not load here either",
     "clearAndPreset": "with CLR at 1 and PRE also 1, the simulator goes to 1 as soon as CLR is released; Verilog does so at the next clock edge",
     "clockOpen": "clock input open: the value never changes",
     "neverChanges": "the value never changes",
-    "counterOpenD": "open D: x in the simulator, a load stores the maximum; here too"
+    "counterOpenD": "open D: x in the simulator, a load stores the maximum; here too",
+    "addrOpen": "part of the address input is open: in the simulator no word is selected, the output is undefined (x) and nothing is written; here the output is Z",
+    "dataOpen": "part of the data input is open: the simulator writes the undefined word as all ones; here too",
+    "busUndefined": "a word written while the data bus has an undefined bit is all ones (as in the simulator; synthesis ignores this check)",
+    "clearEdge": "if the clock changes while CLR is 1 and is at the other level when CLR is released, the simulator counts that as an edge and writes; HDL does not",
+    "levelBidir": "on a bidirectional bus with OE and the write active at once the RAM writes its own output back (a combinational loop); the HDL simulation may oscillate",
+    "clearAlways": "CLR always 1: the memory is always zero and never written",
+    "clearOeRelease": "if CLR is released while OE is 0, the simulator keeps the output at Z; Verilog may show 0 until the next clock edge",
+    "portAddrOpen": "part of the port {{p}} address input is open: in the simulator this port selects no word, its output is undefined (x) and it does not write; here the output is Z",
+    "portDataOpen": "part of the port {{p}} data input is open: the simulator writes the undefined word as all ones; here too",
+    "portClocks": "the two ports have different clocks: the order of two writes to the same word on edges that come at once is undefined in HDL (in the simulator port 1 wins)",
+    "portClearOeRelease": "port {{p}}: if CLR is released while OE is 0, the simulator keeps the output at Z; Verilog may show 0 until the next clock edge"
+  },
+  "draw": {
+    "dualRamTitle": "Dual-port RAM {{size}} × {{w}} bit"
   }
 }
