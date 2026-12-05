@@ -88,7 +88,7 @@ import {
   createComponentInstance,
   defaultRamConfig,
   flipFlopDataKeys,
-  MEM_TYPES,
+  STD_MEMORY_TYPES,
   RAM_ADDR_MAX,
   RAM_ADDR_MIN,
   RAM_TYPES,
@@ -2084,7 +2084,7 @@ export function importCircXmlFile(xmlText: string): ImportedCircFile {
       if (nativeType === 'probe' && compName.trim().toLowerCase() === 'pin') nativeType = 'led';
       const where = `${compName}${label ? ` "${label}"` : ''} (${loc.x},${loc.y})`;
       // (the RGB Video's width is its screen width in pixels, the Image's its frame width, not a bit width)
-      if (width > 1 && !getPart(nativeType) && !WIDE_IMPORT.has(nativeType) && !ARITH_TYPES.has(nativeType) && !MEM_TYPES.has(nativeType) && !RAM_TYPES.has(nativeType) && nativeType !== 'rgbVideo' && nativeType !== 'image' && nativeType !== 'textLabel')
+      if (width > 1 && !getPart(nativeType) && !WIDE_IMPORT.has(nativeType) && !ARITH_TYPES.has(nativeType) && !STD_MEMORY_TYPES.has(nativeType) && !RAM_TYPES.has(nativeType) && nativeType !== 'rgbVideo' && nativeType !== 'image' && nativeType !== 'textLabel')
         warnings.push(`${where}: ${width} bitlik, tek bit olarak alındı.`);
       const rot =
         nativeType === 'twoWaySwitch' ? TWO_WAY_ROTATION[facing] ?? 0
@@ -2094,7 +2094,7 @@ export function importCircXmlFile(xmlText: string): ImportedCircFile {
       parts.push({ compName, loc, nativeType, attr, isOutput, label, facing, rot, size, width, inputsAttr, xorMode: attr.xor, negated, leftHanded, pull: attr.pull, outMode, sub, where });
 
       // Almost every Logisim part has a connection at loc (gate output, pin ...); memory parts list their own
-      if (!MEM_TYPES.has(nativeType) && !RAM_TYPES.has(nativeType) && !IO_IMPORT.has(nativeType) && !BFH_TYPES.has(nativeType) && !IO5C_TYPES.has(nativeType) && !isTtlType(nativeType) && !circOf(nativeType) && nativeType !== 'image' && nativeType !== 'textLabel' && nativeType !== 'twoWaySwitch' && nativeType !== 'twoPinLed') occupied.add(key(loc));
+      if (!STD_MEMORY_TYPES.has(nativeType) && !RAM_TYPES.has(nativeType) && !IO_IMPORT.has(nativeType) && !BFH_TYPES.has(nativeType) && !IO5C_TYPES.has(nativeType) && !isTtlType(nativeType) && !circOf(nativeType) && nativeType !== 'image' && nativeType !== 'textLabel' && nativeType !== 'twoWaySwitch' && nativeType !== 'twoPinLed') occupied.add(key(loc));
       if (nativeType === 'triState' || nativeType === 'controlledInverter') {
         for (const off of controlledOffsets(nativeType, size, leftHanded)) occupied.add(key(local(loc, off, rot)));
       }
@@ -2125,7 +2125,7 @@ export function importCircXmlFile(xmlText: string): ImportedCircFile {
                 ? plexerSettings(nativeType as LogisimPlexer, attr).ports
                 : ARITH_TYPES.has(nativeType)
                 ? logisimArithPorts(nativeType, logisimArithSettings(nativeType, attr, fileSource).inputs).map((p) => p.off)
-                : MEM_TYPES.has(nativeType)
+                : STD_MEMORY_TYPES.has(nativeType)
                 ? memSettings(nativeType, attr, loc).ports.map((p) => p.off)
                 : RAM_TYPES.has(nativeType)
                 ? ramSettings(nativeType, attr).ports.map((p) => p.off)
@@ -2542,7 +2542,7 @@ export function importCircXmlFile(xmlText: string): ImportedCircFile {
           }
           continue;
         }
-        if (MEM_TYPES.has(nativeType)) {
+        if (STD_MEMORY_TYPES.has(nativeType)) {
           // Every pin on its Logisim connection point (classic or evolution look); ours is drawn classic
           const st = memSettings(nativeType, attr, loc);
           for (const n of st.notes) warnings.push(`${where}: ${n}`);

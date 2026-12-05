@@ -75,6 +75,11 @@ import './halfAdder';
 import './fullAdder';
 import './halfSubtractor';
 import './fullSubtractor';
+import './srLatch';
+import './flipFlopD';
+import './flipFlopT';
+import './flipFlopJK';
+import './flipFlopSR';
 
 export {
   allParts,
@@ -172,5 +177,27 @@ export {
   type ArithType,
 } from './shared/arith';
 export { drawArith } from './shared/arithPart';
+export {
+  FLIP_FLOP_TYPES,
+  LEVEL_TRIGGER_TYPES,
+  SHIFT_REGISTER_MAX_LENGTH,
+  STD_MEMORY_TYPES,
+  clockActs,
+  configureMemPins,
+  fitBits,
+  flipFlopDataKeys,
+  getCounterMax,
+  getMemConfig,
+  getTrigger,
+  memDefaults,
+  memGeometry,
+  memLayout,
+  memPinKeys,
+  memPinLabel,
+  memPinWidth,
+  type MemConfig,
+  type TriggerMode,
+} from './shared/memory';
+export { isHdlSignalName, vPowerUpGuard } from './shared/hdlText';
 export { PLEXER_MAX_SELECT, PLEXER_TYPES, configurePlexer, getPlexerConfig, plexerLayout, type PlexerConfig, type PlexerType } from './shared/plexer';
 export { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, pgStateCount } from './programmableGenerator/model';

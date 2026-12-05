@@ -2,7 +2,6 @@ import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import {
   COMPONENT_CATALOG,
-  FLIP_FLOP_TYPES,
   MEM_TYPES,
   RAM_TYPES,
   tickClocks,
@@ -368,7 +367,6 @@ export function circuitHasState(components: CircuitComponentInstance[]): boolean
       MEM_TYPES.has(c.type) ||
       RAM_TYPES.has(c.type) ||
       TTL_SEQ_TYPES.has(c.type) ||
-      c.type === 'srLatch' ||
       c.type === 'subcircuit' ||
       partHasState(c)
   );
@@ -379,10 +377,6 @@ export function resetCircuitState(components: CircuitComponentInstance[]): Circu
   return components.map((c) => {
     const n = cloneComp(c);
     const st = n.state;
-    if (FLIP_FLOP_TYPES.has(c.type) || c.type === 'srLatch') {
-      st.q = 0;
-      st.qBar = 1;
-    }
     delete st.lastClk;
     delete st.lastClkB;
     delete st.seqBits;

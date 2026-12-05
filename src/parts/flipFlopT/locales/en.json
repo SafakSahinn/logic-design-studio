@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "T Flip-Flop",
+    "toolbox": "T Flip-Flop",
+    "badge": "T",
+    "description": "On a clock edge it toggles its state when T = 1 and keeps it otherwise. Rising or falling edge; CLR / PRE asynchronous, EN blocks only at 0"
+  }
+}

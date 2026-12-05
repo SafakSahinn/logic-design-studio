@@ -357,6 +357,16 @@ export interface HdlContext {
   assign(index: number, expr: string): void;
   /** Declares an internal signal of the module and returns its unique name */
   signal(hint: string, width?: number): string;
+  /**
+   * A unique net name made from the part's name and `hint` (`fallback` when that gives no identifier), not declared
+   * yet: a name taken early keeps its place in the numbering of the module's names; declare it with declareSignal()
+   */
+  reserve(hint: string, fallback: string): string;
+  /**
+   * Declares an internal signal named with reserve(), after the signals declared so far; `init` is its power-up
+   * value as bits, MSB first ("0", "0101")
+   */
+  declareSignal(name: string, width: number, init?: string): void;
   /** Drives an internal signal (from signal()) with an expression */
   assignTo(name: string, expr: string): void;
   /**

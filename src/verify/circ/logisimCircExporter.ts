@@ -6,7 +6,7 @@ import {
   ARITH_TYPES,
   FLIP_FLOP_TYPES,
   HEX_7SEG_MAP,
-  MEM_TYPES,
+  STD_MEMORY_TYPES,
   RAM_TYPES,
   getArithConfig,
   getArithMode,
@@ -296,7 +296,7 @@ const LABELLED_PARTS = new Set<ComponentType>([
   'subcircuit',
 ]);
 const hasLogisimLabel = (type: ComponentType) =>
-  LABELLED_PARTS.has(type) || MEM_TYPES.has(type) || RAM_TYPES.has(type) || isTtlType(type) || !!circOf(type)?.labelled;
+  LABELLED_PARTS.has(type) || STD_MEMORY_TYPES.has(type) || RAM_TYPES.has(type) || isTtlType(type) || !!circOf(type)?.labelled;
 
 export function exportLogisimCirc(circuitName: string, components: CircuitComponentInstance[], wires: CircuitWire[], options: CircExportOptions = {}): CircExportResult {
   const warnings: string[] = [];
@@ -1621,7 +1621,7 @@ export function exportLogisimCirc(circuitName: string, components: CircuitCompon
               warnings.push(`${label}: Logisim 2.7.1 aynı bağlantılarla açar ama başka bir sayı dizisi üretir (java.util.Random); dizi Logisim-evolution'da tutar.`);
             break;
           }
-          if (MEM_TYPES.has(c.type)) {
+          if (STD_MEMORY_TYPES.has(c.type)) {
             // Logisim has the same part: written with every attribute explicit (the defaults differ between
             // versions and parts) and the classic look; open inputs stay open (read alike by both)
             const { width, length, parallel } = getMemConfig(c);

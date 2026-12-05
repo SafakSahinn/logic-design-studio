@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "T Flip-Flop",
+    "toolbox": "T Flip-Flop",
+    "badge": "T",
+    "description": "Saat kenarında T = 1 ise durumunu tersler, aksi halde korur. Yükselen veya düşen kenar; CLR / PRE asenkron, EN yalnız 0 iken engeller"
+  }
+}

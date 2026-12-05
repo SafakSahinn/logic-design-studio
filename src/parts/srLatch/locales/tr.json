@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "SR Mandalı (SR Latch)",
+    "toolbox": "SR Mandal",
+    "badge": "Latch",
+    "description": "Temel asenkron bellek hücresi: S (Set) kurar, R (Reset) sıfırlar"
+  }
+}

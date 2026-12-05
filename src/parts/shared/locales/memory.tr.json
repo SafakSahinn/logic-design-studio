@@ -1,0 +1,29 @@
+{
+  "attributes": {
+    "trigger": {
+      "label": "Tetikleme",
+      "title": "Saatin ne zaman etki ettiği; T, J-K, sayaç ve kaydırmalı yazmaç yalnız kenarla tetiklenir",
+      "options": {
+        "rising": "Yükselen kenar",
+        "risingTitle": "0 → 1 geçişinde",
+        "falling": "Düşen kenar",
+        "fallingTitle": "1 → 0 geçişinde",
+        "high": "Yüksek seviye",
+        "highTitle": "Saat 1 olduğu sürece; mandal gibi saydamdır",
+        "low": "Düşük seviye",
+        "lowTitle": "Saat 0 olduğu sürece; mandal gibi saydamdır"
+      }
+    }
+  },
+  "analysis": {
+    "latch": "mandal",
+    "falling": "düşen kenar",
+    "enable": "EN"
+  },
+  "hdl": {
+    "openData": "boştaki {{pins}}: simülatörde x, flip-flop hiç yüklenmez; burada da yüklenmez",
+    "clearAndPreset": "CLR 1 iken PRE de 1 ise, CLR bırakılınca simülatör hemen 1 olur; Verilog bunu bir sonraki saat kenarında yapar",
+    "clockOpen": "saat girişi boşta: değer hiç değişmez",
+    "neverChanges": "değer hiç değişmez"
+  }
+}

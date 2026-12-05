@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "S-R Flip-Flop",
+    "toolbox": "S-R Flip-Flop",
+    "badge": "SR",
+    "description": "When the clock triggers, S=1 R=0 sets and S=0 R=1 resets; S=R=1 or an undefined input leaves the state as it is. Edge or level trigger; CLR / PRE asynchronous, EN blocks only at 0"
+  }
+}

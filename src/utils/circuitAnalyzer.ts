@@ -2,7 +2,6 @@ import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
 import { getLogicalConnections } from './wiringEngine';
 import { getSubcircuitDefinition } from './subcircuitManager';
 import {
-  FLIP_FLOP_TYPES,
   MEM_TYPES,
   RAM_TYPES,
   getMemConfig,
@@ -130,7 +129,6 @@ const INPUT_TYPES = ['dipSwitch', 'asciiKeyboard', 'joystick', 'matrixKeypad', '
 const OUTPUT_TYPES = ['led', 'sevenSegment', 'hexDigit', 'buzzer', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'twoPinLed', 'evoBuzzer', 'tty', 'rgbVideo'];
 // State-holding parts: timing paths start at their outputs and end at their inputs
 const SEQUENTIAL_TYPES: string[] = [
-  'srLatch',
   ...MEM_TYPES,
   ...TTL_SEQ_TYPES,
   'ram',
@@ -183,7 +181,6 @@ const CMOS_TRANSISTOR_TABLE: Record<string, number> = {
   alu4bit: 280,
   busSplitter: 0,
   asciiKeyboard: 140,
-  srLatch: 8,
   register4bit: 92,
   counter4bit: 124,
   shiftRegister4bit: 118,
@@ -236,9 +233,9 @@ function calculateCriticalPath(components: CircuitComponentInstance[], wires: Ci
 }
 
 // Breakdown row detail of a parametric part: its count depends on these settings
-// Memory parts: width / stages, a level trigger (latches) and a wired flip-flop enable change the count
+// Memory parts: width / stages and a level trigger (latches) change the count
 const withDetail = (name: string, detail: string) => (detail ? `${name} (${detail})` : name);
-function memGroupDetail(c: CircuitComponentInstance, enWired: boolean): string {
+function memGroupDetail(c: CircuitComponentInstance): string {
   const { width, length, parallel } = getMemConfig(c);
   const t = getTrigger(c);
   const parts: string[] = [];
@@ -246,7 +243,6 @@ function memGroupDetail(c: CircuitComponentInstance, enWired: boolean): string {
   if (c.type === 'shiftRegister') parts.push(`${length} aşama`, parallel ? 'paralel' : 'seri');
   if (t === 'high' || t === 'low') parts.push('mandal');
   else if (t === 'falling') parts.push('düşen kenar');
-  if (FLIP_FLOP_TYPES.has(c.type) && enWired) parts.push('EN');
   return parts.join(', ');
 }
 // RAM / ROM: size and the settings the count depends on
@@ -275,17 +271,11 @@ function ramClearWired(c: CircuitComponentInstance, wired: Set<string>): boolean
 // Transistor count of one part: custom ICs count their contents
 function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Set<string> = new Set()): number {
   switch (c.type) {
-    case 'flipFlopD':
-    case 'flipFlopT':
-    case 'flipFlopJK':
-    case 'flipFlopSR':
     case 'register':
     case 'counter':
     case 'shiftRegister': {
-      // Same scale (2:1 MUX 14): a transmission-gate D latch is 14, an edge-triggered master-slave D flip-flop
-      // 28 (asynchronous clear / preset included); T = D + XOR feedback + clock gating 40, J-K = D + J·Q' + K'·Q
-      // 42, S-R edge = D + next-state logic 40, gated S-R latch (4 NAND) 16; a wired enable adds a hold MUX 14.
-      // Register = D flip-flop + enable MUX per bit (latches when level-triggered); counter = flip-flop + load
+      // Same scale (2:1 MUX 14; an edge-triggered master-slave D flip-flop 28, a transmission-gate D latch 14, as
+      // the flip-flop parts count them). Register = D flip-flop + enable MUX per bit (latches when level-triggered); counter = flip-flop + load
       // MUX + up/down half adder + goal compare per bit + 20 control; shift register stage = flip-flop + shift
       // hold MUX, + load MUX when parallel
       const { width: w, length: len, parallel } = getMemConfig(c);
@@ -293,11 +283,7 @@ function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Se
       const level = t === 'high' || t === 'low';
       if (c.type === 'register') return (level ? 28 : 42) * w;
       if (c.type === 'counter') return 82 * w + 20;
-      if (c.type === 'shiftRegister') return (parallel ? 56 : 42) * w * len;
-      const enCost = flipFlopEnableWired(c, wired) ? 14 : 0;
-      if (c.type === 'flipFlopD') return (level ? 14 : 28) + enCost;
-      if (c.type === 'flipFlopSR') return (level ? 16 : 40) + enCost;
-      return (c.type === 'flipFlopT' ? 40 : 42) + enCost;
+      return (parallel ? 56 : 42) * w * len;
     }
     case 'ram':
     case 'rom': {
@@ -357,11 +343,6 @@ function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Se
   }
 }
 
-function flipFlopEnableWired(c: CircuitComponentInstance, wired: Set<string>): boolean {
-  const en = c.inputs.find((p) => pinKey(c, p) === 'en');
-  return !!en && wired.has(en.id);
-}
-
 // Pins that sit on a net with a driver (an open input reads x: a flip-flop's open enable costs nothing)
 function wiredPins(conns: CircuitWire[]): Set<string> {
   const s = new Set<string>();
@@ -419,7 +400,7 @@ export function analyzeCircuit(
       c.type === 'subcircuit'
         ? `IC: ${c.state.subcircuitName || c.label || 'Alt devre'}`
         : MEM_TYPES.has(c.type)
-              ? withDetail(c.type.toUpperCase(), memGroupDetail(c, flipFlopEnableWired(c, wired)))
+              ? withDetail(c.type.toUpperCase(), memGroupDetail(c))
               : RAM_TYPES.has(c.type)
                 ? withDetail(c.type.toUpperCase(), ramGroupDetail(c, wired))
                 : c.type === 'binToBcd'

@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "D Flip-Flop",
+    "toolbox": "D Flip-Flop",
+    "badge": "D",
+    "description": "Stores the D input when the clock triggers. Trigger: rising / falling edge or high / low level (on a level it is transparent like a D latch). CLR (0) and PRE (1) are asynchronous and act only at 1; EN blocks only at 0"
+  }
+}

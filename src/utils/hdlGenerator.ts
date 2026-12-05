@@ -7,8 +7,6 @@ import {
   BCD_7SEG_CODES,
   binToBcdAdd3Cells,
   binToBcdBits,
-  FLIP_FLOP_TYPES,
-  flipFlopDataKeys,
   getCounterMax,
   getMemConfig,
   getRamConfig,
@@ -29,7 +27,7 @@ import {
 import { getSubcircuitDefinition, subcircuitPortWidth } from './subcircuitManager';
 import { formatEng, formatMonoWidth, monoWidthNanos, ttlChipOf, ttlPinOfKey, ttlRcOf } from './ttlChips';
 import { hasTtlHdl, renderTtlModule, ttlHdlPorts } from './ttlHdl';
-import { getPart, partName, type HdlBit, type HdlPortContext, type PartId } from '../parts';
+import { getPart, isHdlSignalName as isSignalName, partName, vPowerUpGuard, type HdlBit, type HdlPortContext, type PartId } from '../parts';
 
 /*
  * Verilog / VHDL export.
@@ -164,13 +162,10 @@ const VHDL: LangOps = {
   comment: (t) => `  -- ${t}`,
 };
 
-// VHDL condition "x = '1'" / "x = '0'". Comparing two literals ('0' = '1') is ambiguous in VHDL
+// VHDL condition "x = '1'". Comparing two literals ('0' = '1') is ambiguous in VHDL
 // (character vs std_logic), so constant inputs (VCC/GND/floating) fold to true/false.
 function is1(x: string): string {
   return x === "'1'" ? 'true' : x === "'0'" ? 'false' : `${x} = '1'`;
-}
-function is0(x: string): string {
-  return x === "'0'" ? 'true' : x === "'1'" ? 'false' : `${x} = '0'`;
 }
 
 // Parenthesise anything that is not a plain identifier / literal / index
@@ -208,23 +203,6 @@ const isTtlPullUp = (c: CircuitComponentInstance | undefined, pin: CircuitPin | 
   const chip = c ? ttlChipOf(c.type) : undefined;
   return !!chip?.pullUp && !!pin && chip.pullUp.includes(ttlPinOfKey(pinKey(c!, pin)));
 };
-
-/**
- * Verilog only: at time 0 a clock settling from x to 0 / 1 is not an edge (Logisim, the simulator and VHDL
- * rising_edge see none, but Verilog's posedge fires, e.g. on a ripple counter's ~q). The body of an
- * edge-triggered block whose first event is its clock runs at time 0 only for an active asynchronous control.
- * Simulation only: synthesis tools define SYNTHESIS.
- */
-function vPowerUpGuard(events: string, lines: string[]): string[] {
-  const asyncs = events
-    .split(' or ')
-    .slice(1)
-    .map((e) => {
-      const [edge, sig] = e.trim().split(/\s+/);
-      return `${sig} === 1'b${edge === 'negedge' ? 0 : 1}`;
-    });
-  return ['`ifndef SYNTHESIS', `if (${['$time != 0', ...asyncs].join(' || ')}) begin`, '`endif', ...lines.map((l) => `  ${l}`), '`ifndef SYNTHESIS', 'end', '`endif'];
-}
 
 export interface PortDecl {
   name: string;
@@ -983,34 +961,6 @@ function buildModule(
         out.forEach((o, i) => o && emit(o, vecIndex(segs, i)));
         break;
       }
-      case 'srLatch': {
-        const q = names.make(`${nm}_q_reg`, 'q_reg');
-        declare(q, 1, '0');
-        const [s, r] = [inp(0, L.zero), inp(1, L.zero)];
-        if (lang === 'verilog') {
-          body.push(
-            `  always @(*) begin`,
-            `    if (${s} && !${r}) ${q} = 1'b1;`,
-            `    else if (!${s} && ${r}) ${q} = 1'b0;`,
-            `  end`
-          );
-        } else if (![s, r].some(isSignalName)) {
-          // Both inputs constant: the latch never changes from set / its initial 0 (no empty process, VHDL-93)
-          body.push(`  ${q} <= ${s === L.one && r === L.zero ? "'1'" : "'0'"};`);
-        } else {
-          body.push(
-            `  process (${[s, r].filter(isSignalName).join(', ')})`,
-            `  begin`,
-            `    if ${is1(s)} and ${is0(r)} then ${q} <= '1';`,
-            `    elsif ${is0(s)} and ${is1(r)} then ${q} <= '0';`,
-            `    end if;`,
-            `  end process;`
-          );
-        }
-        if (out[0]) emit(out[0], q);
-        if (out[1]) emit(out[1], L.not(q));
-        break;
-      }
       case 'ram':
       case 'rom':
       case 'random':
@@ -1488,21 +1438,16 @@ function buildModule(
         for (const n of notes) body.push(L.comment(n));
         break;
       }
-      case 'flipFlopD':
-      case 'flipFlopT':
-      case 'flipFlopJK':
-      case 'flipFlopSR':
       case 'register':
       case 'counter':
       case 'shiftRegister': {
-        // As stepMem: clear (0) / preset (1) act at once while 1, clear first; the clock acts on its edge
+        // As stepMem: clear (0) acts at once while 1; the clock acts on its edge
         // (falling: negedge) or, for a level trigger, while high / low (a latch); enable / count / shift block
         // only at 0, so open ones count as on; load needs 1. Open data bits read 0 here (x in the simulator)
         const v = lang === 'verilog';
         const { width: w, length: len, parallel } = getMemConfig(c);
         const keys = memPinKeys(c.type, len, parallel).inputs;
         const at = (k: string) => keys.indexOf(k);
-        const isFF = FLIP_FLOP_TYPES.has(c.type);
         const trig = getTrigger(c);
         const level = trig === 'high' || trig === 'low';
         const reads: string[] = [];
@@ -1525,7 +1470,7 @@ function buildModule(
           reads.push(n);
           return n;
         };
-        const W = c.type === 'shiftRegister' ? w * len : isFF ? 1 : w;
+        const W = c.type === 'shiftRegister' ? w * len : w;
         const lit = (n: number, k: number) =>
           bitLiteral(Array.from({ length: k }, (_, i) => (Math.floor(n / 2 ** i) % 2 === 1 ? 1 : 0)) as (0 | 1)[]);
         const zeros = lit(0, W);
@@ -1533,7 +1478,6 @@ function buildModule(
         const c1 = (x: string) => (x === L.one ? 'true' : x === L.zero ? 'false' : v ? x : `${x} = '1'`);
         // Enable-like pins: open ones are tied on above; a driven one acts at 1 (x / U never enable, as Verilog's if)
         const cnz = c1;
-        const cAnd = (a: string, b: string) => (a === 'false' || b === 'false' ? 'false' : a === 'true' ? b : b === 'true' ? a : v ? `(${a}) && (${b})` : `(${a}) and (${b})`);
         const ind = (ls: string[]) => ls.map((l) => `  ${l}`);
         const ifs = (cond: string, then: string[], els: string[] = []): string[] => {
           if (cond === 'true') return then;
@@ -1553,28 +1497,12 @@ function buildModule(
         const clkOpen = !clkPin || isFloating(clkPin.id);
         const clk = clkOpen ? L.zero : ctl('clk', L.zero);
         const clr = ctl('clr', L.zero);
-        const pre = isFF ? ctl('pre', L.zero) : L.zero;
         const notes: string[] = [];
 
         // Next value when the clock acts (and the enable allows it)
         let act: string[] = [];
-        let en = isFF || c.type === 'register' ? ctl('en', L.one) : L.one;
-        if (isFF) {
-          const dataKeys = flipFlopDataKeys(c.type);
-          const openData = dataKeys.filter((k) => c.type !== 'flipFlopT' && isFloating(c.inputs[at(k)].id));
-          if (openData.length) {
-            // An undefined next value is never stored
-            notes.push(`boştaki ${openData.map((k) => k.toUpperCase()).join(', ')}: simülatörde x, flip-flop hiç yüklenmez; burada da yüklenmez`);
-            en = L.zero;
-          } else if (c.type === 'flipFlopD') act = [set(data('d'))];
-          else if (c.type === 'flipFlopT') act = ifs(c1(ctl('t', L.zero)), [set(L.not(r))]);
-          else {
-            const [a, b] = dataKeys.map((k) => ctl(k, L.zero));
-            const na = c1(a) === 'true' ? 'false' : c1(a) === 'false' ? 'true' : v ? `!${a}` : `${a} = '0'`;
-            const nb = c1(b) === 'true' ? 'false' : c1(b) === 'false' ? 'true' : v ? `!${b}` : `${b} = '0'`;
-            act = ifs(cAnd(c1(a), nb), [set(L.one)], ifs(cAnd(na, c1(b)), [set(L.zero)], c.type === 'flipFlopJK' ? ifs(cAnd(c1(a), c1(b)), [set(L.not(r))]) : []));
-          }
-        } else if (c.type === 'register') {
+        const en = c.type === 'register' ? ctl('en', L.one) : L.one;
+        if (c.type === 'register') {
           act = [set(data('d'))];
         } else if (c.type === 'counter') {
           // evolution's rules: load first, up unless U/D is 0; at the goal (max up, 0 down) wrap / stay / step on / load
@@ -1627,15 +1555,14 @@ function buildModule(
           } else act = shiftAct;
         }
 
-        // Stored value forced by a clear / preset tied to 1: no storage at all
-        const held = clr === L.one ? (isFF ? L.zero : zeros) : pre === L.one ? (clr === L.zero ? L.one : L.not(clr)) : null;
+        // Stored value forced by a clear tied to 1: no storage at all
+        const held = clr === L.one ? zeros : null;
         const state = held ?? r;
         if (held === null) {
           declare(r, W, '0'.repeat(W));
           const acts = clkOpen ? 'false' : level ? c1(trig === 'high' ? clk : clk === L.one ? L.zero : clk === L.zero ? L.one : L.not(clk)) : null;
           const asyncs: [string, string][] = [];
           if (clr !== L.zero) asyncs.push([clr, zeros]);
-          if (pre !== L.zero) asyncs.push([pre, L.one]);
           const actBody = ifs(cnz(en), act);
           if (acts === null && isSignalName(clk)) {
             // Edge-triggered with asynchronous clear / preset
@@ -1644,7 +1571,6 @@ function buildModule(
               let chain = actBody;
               for (const [s, val] of [...asyncs].reverse()) chain = ifs(s, [set(val)], chain);
               body.push(`  always @(${edges.join(' or ')}) begin`, ...ind(ind(vPowerUpGuard(edges.join(' or '), chain))), '  end');
-              if (asyncs.length === 2) notes.push('CLR 1 iken PRE de 1 ise, CLR bırakılınca simülatör hemen 1 olur; Verilog bunu bir sonraki saat kenarında yapar');
             } else {
               const sens = [clk, ...asyncs.map(([s]) => s)].map((s) => s.replace(/\(.*$/, ''));
               const lines = [`  process (${[...new Set(sens)].join(', ')})`, '  begin'];
@@ -1672,10 +1598,7 @@ function buildModule(
 
         // Outputs
         const stage = (i: number) => (W === 1 ? state : w === 1 ? vecIndex(state, i) : v ? `${state}[${i * w + w - 1}:${i * w}]` : `${state}(${i * w + w - 1} downto ${i * w})`);
-        if (isFF) {
-          if (out[0]) emit(out[0], state);
-          if (out[1]) emit(out[1], L.not(state));
-        } else if (c.type === 'shiftRegister') {
+        if (c.type === 'shiftRegister') {
           const sv = held !== null ? null : state;
           if (out[0]) emit(out[0], sv === null ? lit(0, w) : stage(len - 1));
           if (parallel) for (let i = 0; i < len; i++) if (out[1 + i]) emit(out[1 + i], sv === null ? lit(0, w) : stage(i));
@@ -2103,6 +2026,8 @@ function buildModule(
               declare(n, width);
               return n;
             },
+            reserve: (hint, fallback) => names.make(`${nm}_${hint}`, fallback),
+            declareSignal: (name, width, init) => declare(name, width, init),
             assignTo: (name, expr) => {
               emit(name, expr);
             },
@@ -2245,10 +2170,6 @@ function subPortNames(ports: CustomSubcircuit['ports']): { inputs: string[]; out
   const inputs = ports.filter((p) => p.type === 'input').map((p, i) => names.make(p.name, `in_${i}`));
   const outputs = ports.filter((p) => p.type === 'output').map((p, i) => names.make(p.name, `out_${i}`));
   return { inputs, outputs };
-}
-
-function isSignalName(e: string): boolean {
-  return /^[a-z][a-z0-9_]*(\[\d+\]|\(\d+\))?$/.test(e);
 }
 
 // ---- VHDL expression helpers (VHDL-93 has no ?: operator) -----------------

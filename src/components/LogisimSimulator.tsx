@@ -53,7 +53,6 @@ import {
   memLayout,
   getMemConfig,
   getTrigger,
-  FLIP_FLOP_TYPES,
   MEM_TYPES,
   RAM_TYPES,
   getRamConfig,
@@ -418,14 +417,9 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   bcdTo7Seg: { label: 'Hex → 7-Seg', badge: 'Hex' },
   binToBcd: { label: 'İkili → BCD', badge: 'BFH' },
   bcdToSevenSegment: { label: 'BCD → 7-Seg', badge: 'BFH' },
-  flipFlopD: { label: 'D Flip-Flop', badge: 'D' },
-  flipFlopT: { label: 'T Flip-Flop', badge: 'T' },
-  flipFlopJK: { label: 'J-K Flip-Flop', badge: 'JK' },
-  flipFlopSR: { label: 'S-R Flip-Flop', badge: 'SR' },
   register: { label: 'Yazmaç', badge: 'REG' },
   counter: { label: 'Sayaç', badge: 'CTR' },
   shiftRegister: { label: 'Kaydırmalı Yazmaç', badge: 'SHR' },
-  srLatch: { label: 'SR Mandal', badge: 'Latch' },
   ram: { label: 'RAM', badge: 'RAM' },
   dualRam: { label: 'Çift Portlu RAM', badge: 'D-RAM' },
   rom: { label: 'ROM', badge: 'ROM' },
@@ -3988,8 +3982,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       if (c.type === 'led' || c.type === 'buzzer') {
         const w = c.inputs[0]?.width ?? 1;
         rows.push({ key: c.id, name: `${name}${sfx(w)} (OUT)`, kind: 'output', width: w, value: w > 1 ? busOf(c.inputs[0]) : c.inputs[0]?.value ?? 0 });
-      } else if (c.type === 'srLatch' || FLIP_FLOP_TYPES.has(c.type)) {
-        rows.push({ key: `${c.id}_q`, name: `${name} Q`, kind: 'state', width: 1, value: c.outputs[0]?.value ?? 0 });
       } else if (MEM_TYPES.has(c.type) || RAM_TYPES.has(c.type)) {
         // Register / counter / random generator: Q; shift register: OUT (the first output); RAM / ROM: D
         const port = c.type === 'shiftRegister' ? 'OUT' : c.type === 'ram' || c.type === 'rom' ? 'D' : c.type === 'dualRam' ? 'D0' : 'Q';
@@ -5013,54 +5005,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
 
 
-      case 'srLatch': {
-        const qVal = comp.outputs[0]?.value === 1;
-        return (
-          <g filter="url(#gateShadow)">
-            <rect
-              x={0}
-              y={0}
-              width={84}
-              height={74}
-              rx={6}
-              fill="url(#gateGrad)"
-              stroke={strokeColor}
-              strokeWidth={strokeWidth}
-            />
-            <circle cx={81} cy={52} r={3.5} fill="#ffffff" stroke={strokeColor} strokeWidth={1.5} />
-
-            <text x={12} y={26} className="text-xs font-mono font-bold fill-slate-700 select-none">
-              S
-            </text>
-            <text x={12} y={56} className="text-xs font-mono font-bold fill-slate-700 select-none">
-              R
-            </text>
-            <text x={68} y={26} className="text-xs font-mono font-bold fill-slate-700 select-none">
-              Q
-            </text>
-            <text x={64} y={56} className="text-[11px] font-mono font-bold fill-slate-700 select-none">
-              Q'
-            </text>
-
-            <circle
-              cx={52}
-              cy={22}
-              r={4}
-              fill={qVal ? '#22c55e' : '#cbd5e1'}
-              stroke="#64748b"
-              strokeWidth={1}
-              filter={qVal ? 'drop-shadow(0 0 5px #22c55e)' : undefined}
-            />
-
-            <text x={42} y={45} textAnchor="middle" className="text-[10px] font-mono font-extrabold fill-amber-700 select-none">
-              SR LATCH
-            </text>
-          </g>
-        );
-      }
-
-
-
       case 'bcdTo7Seg': {
         const inA = comp.inputs[0]?.value === 1;
         const inB = comp.inputs[1]?.value === 1;
@@ -5789,10 +5733,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
 
 
-      case 'flipFlopD':
-      case 'flipFlopT':
-      case 'flipFlopJK':
-      case 'flipFlopSR':
       case 'register':
       case 'counter':
       case 'shiftRegister':
@@ -6045,18 +5985,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             <g key="mem" transform={unturn}>
               {cells}
               <title>{`${comp.type === 'rom' ? 'ROM' : 'RAM'} ${memSizeText(addrBits)} × ${w} bit`}</title>
-            </g>
-          );
-        } else if (FLIP_FLOP_TYPES.has(comp.type)) {
-          const [a, b] = comp.type === 'flipFlopD' ? ['d'] : comp.type === 'flipFlopT' ? ['t'] : comp.type === 'flipFlopJK' ? ['j', 'k'] : ['s', 'r'];
-          labels.push(portLabel(a, a.toUpperCase(), false));
-          if (b) labels.push(portLabel(b, b.toUpperCase(), false));
-          labels.push(portLabel('q', 'Q', false), portLabel('clr', '0', true), portLabel('pre', '1', true), portLabel('en', 'en', true));
-          const q = comp.state.q === 1 ? 1 : 0;
-          inside = (
-            <g key="state">
-              <circle cx={W / 2} cy={H / 2} r={6.5} fill={q ? '#16a34a' : cadTheme === 'dark' ? '#334155' : '#1e3a5f'} />
-              {textAt(W / 2, H / 2, String(q), 8, 'sv', true)}
             </g>
           );
         } else if (comp.type === 'shiftRegister') {

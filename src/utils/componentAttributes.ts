@@ -7,7 +7,6 @@ import type { CircuitComponentInstance, CircuitWire, ComponentType } from '../ty
 import { MAX_BIT_WIDTH } from '../types/logic';
 import {
   LEVEL_TRIGGER_TYPES,
-  MEM_TYPES,
   SHIFT_REGISTER_MAX_LENGTH,
   GATE_WIDTH_TYPES,
   TWO_PIN_LED_DEFAULTS,
@@ -596,7 +595,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   }
   if (isTtlType(type)) list.push(ttlVccGndAttr, ttlInternalAttr);
   if (type === 'ttl74123') list.push(...MONO_RC_ATTRS);
-  if (MEM_TYPES.has(type) && !list.includes(triggerAttr)) list.push(triggerAttr);
   if (type === 'led') list.push(ledColorAttr);
   if (type !== 'textLabel' && type !== 'image') list.push(labelPosAttr);
   return list;

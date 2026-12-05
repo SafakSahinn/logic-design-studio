@@ -61,12 +61,7 @@ export type ComponentType =
   // Logisim-evolution decorative image of the Base library (Aşama 5e)
   | 'image'
   // Sequential & Memory Elements (Ardışıl Mantık & Bellek)
-  | 'srLatch'
   // Parametric memory (Logisim std/memory, Aşama 3e)
-  | 'flipFlopD'
-  | 'flipFlopT'
-  | 'flipFlopJK'
-  | 'flipFlopSR'
   | 'register'
   | 'counter'
   | 'shiftRegister'

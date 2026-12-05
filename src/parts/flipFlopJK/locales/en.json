@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "J-K Flip-Flop",
+    "toolbox": "J-K Flip-Flop",
+    "badge": "JK",
+    "description": "On a clock edge J=1 K=0 sets, J=0 K=1 resets, J=K=1 toggles, J=K=0 holds. Rising or falling edge; CLR / PRE asynchronous, EN blocks only at 0"
+  }
+}

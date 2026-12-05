@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "S-R Flip-Flop",
+    "toolbox": "S-R Flip-Flop",
+    "badge": "SR",
+    "description": "Saat tetiklendiğinde S=1 R=0 kurar, S=0 R=1 sıfırlar; S=R=1 ya da tanımsız giriş durumu değiştirmez. Kenar veya seviye tetikleme; CLR / PRE asenkron, EN yalnız 0 iken engeller"
+  }
+}

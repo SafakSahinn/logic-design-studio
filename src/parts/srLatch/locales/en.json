@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "SR Latch",
+    "toolbox": "SR Latch",
+    "badge": "Latch",
+    "description": "Basic asynchronous memory cell: S (Set) sets it, R (Reset) clears it"
+  }
+}

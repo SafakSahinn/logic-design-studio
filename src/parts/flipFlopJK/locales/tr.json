@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "J-K Flip-Flop",
+    "toolbox": "J-K Flip-Flop",
+    "badge": "JK",
+    "description": "Saat kenarında J=1 K=0 kurar, J=0 K=1 sıfırlar, J=K=1 tersler, J=K=0 korur. Yükselen veya düşen kenar; CLR / PRE asenkron, EN yalnız 0 iken engeller"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "attributes": {
+    "trigger": {
+      "label": "Trigger",
+      "title": "When the clock acts; T, J-K, the counter and the shift register take edges only",
+      "options": {
+        "rising": "Rising edge",
+        "risingTitle": "On a 0 → 1 step",
+        "falling": "Falling edge",
+        "fallingTitle": "On a 1 → 0 step",
+        "high": "High level",
+        "highTitle": "While the clock is 1; transparent like a latch",
+        "low": "Low level",
+        "lowTitle": "While the clock is 0; transparent like a latch"
+      }
+    }
+  },
+  "analysis": {
+    "latch": "latch",
+    "falling": "falling edge",
+    "enable": "EN"
+  },
+  "hdl": {
+    "openData": "open {{pins}}: x in the simulator, the flip-flop never loads; it does not load here either",
+    "clearAndPreset": "with CLR at 1 and PRE also 1, the simulator goes to 1 as soon as CLR is released; Verilog does so at the next clock edge",
+    "clockOpen": "clock input open: the value never changes",
+    "neverChanges": "the value never changes"
+  }
+}

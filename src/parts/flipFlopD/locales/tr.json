@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "D Flip-Flop",
+    "toolbox": "D Flip-Flop",
+    "badge": "D",
+    "description": "Saat tetiklendiğinde D girişini saklar. Tetikleme: yükselen / düşen kenar ya da yüksek / düşük seviye (seviyede D mandalı gibi saydamdır). CLR (0) ve PRE (1) asenkron, yalnız 1 iken etkili; EN yalnız 0 iken engeller"
+  }
+}
