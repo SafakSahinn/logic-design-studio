@@ -375,6 +375,13 @@ export interface HdlContext {
    */
   declare(hint: string, fallback: string, render: (name: string) => string[]): string;
   /**
+   * Declarations every part of the module that asks with the same `hint` shares (a lookup function): written once,
+   * by the first part that asks, and named after `hint` alone (`fallback` when that gives no identifier)
+   */
+  declareShared(hint: string, fallback: string, render: (name: string) => string[]): string;
+  /** Bit `i` of a vector signal the part declared, as a bit for concat(): neighbouring bits of it become a slice */
+  signalBit(name: string, i: number): HdlBit;
+  /**
    * Adds lines to the module's declarative part as written, after the declarations so far (a memory array whose
    * names came from reserve())
    */

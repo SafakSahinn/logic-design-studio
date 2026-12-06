@@ -1,10 +1,6 @@
 import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
 import { getLogicalConnections } from './wiringEngine';
 import { getSubcircuitDefinition } from './subcircuitManager';
-import {
-  binToBcdAdd3Cells,
-  binToBcdBits,
-} from './circuitEngine';
 import { TTL_SEQ_TYPES, ttlChipOf } from './ttlChips';
 import { getPart } from '../parts';
 import type { TtlChipId } from '../types/circuit';
@@ -154,9 +150,6 @@ const CMOS_TRANSISTOR_TABLE: Record<string, number> = {
   mux8to1: 72,
   demux1to2: 12,
   demux1to4: 28,
-  bcdTo7Seg: 110,
-  // Evolution BCD to 7-segment: the same 4 -> 7 decoder scale
-  bcdToSevenSegment: 110,
   comparator4bit: 64,
   alu4bit: 280,
   busSplitter: 0,
@@ -215,11 +208,6 @@ function calculateCriticalPath(components: CircuitComponentInstance[], wires: Ci
 // Transistor count of one part: custom ICs count their contents
 function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Set<string> = new Set()): number {
   switch (c.type) {
-    case 'binToBcd':
-      // Shift-and-add-3 array: one add-3 cell per binToBcdAdd3Cells entry. A cell is two-level NAND logic over
-      // the 4 bits with 10-15 as don't cares (S3 = A3 + A2A0 + A2A1, S2 = A3A0 + A2A1'A0', S1 = A2'A1 + A1A0 +
-      // A3A0', S0 = A3'A2'A0 + A2A1A0' + A3A0'): 4 inverters 8 + S3 14 + S2 14 + S1 18 + S0 22 = 76
-      return 76 * binToBcdAdd3Cells(binToBcdBits(c)).length;
     case 'subcircuit': {
       const def = c.state.subcircuitId ? getSubcircuitDefinition(c.state.subcircuitId) : undefined;
       if (!def || seen.has(def.id)) return 0;
@@ -293,11 +281,9 @@ export function analyzeCircuit(
     const name =
       c.type === 'subcircuit'
         ? `IC: ${c.state.subcircuitName || c.label || 'Alt devre'}`
-        : c.type === 'binToBcd'
-                  ? `BINTOBCD (${binToBcdBits(c)} bit)`
-                  : ttlChipOf(c.type)
-                    ? `TTL ${ttlChipOf(c.type)!.id} (${ttlChipOf(c.type)!.title})`
-                    : getPart(c.type)?.analysis?.groupName?.(c, { wired }) ?? c.type.toUpperCase();
+        : ttlChipOf(c.type)
+          ? `TTL ${ttlChipOf(c.type)!.id} (${ttlChipOf(c.type)!.title})`
+          : getPart(c.type)?.analysis?.groupName?.(c, { wired }) ?? c.type.toUpperCase();
     const g = groups.get(name) || { gateType: name, count: 0, transistorsPerUnit: t, totalTransistors: 0 };
     g.count++;
     g.totalTransistors += t;

@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "BCD → 7-Segment Kod Çözücü",
+    "toolbox": "BCD → 7-Seg",
+    "badge": "BFH",
+    "description": "4 bitlik BCD girişi (0-9) 7-segment göstergenin a-g segment sinyallerine (aktif-yüksek) çevirir; 10-15 ya da tanımsız girişte bütün segmentler x"
+  },
+  "draw": {
+    "undefined": "BCD girişi tanımsız: bütün segmentler x",
+    "invalid": "BCD {{value}} geçersiz (0-9 dışı): bütün segmentler x",
+    "value": "BCD {{value}}"
+  },
+  "hdl": {
+    "xNote": "10-15 ya da tanımsız girişte simülatörde tüm segmentler x; x sentezlenemez, burada tüm segmentler 0",
+    "undefined": "giriş tam bağlı değil: segmentler 0"
+  }
+}

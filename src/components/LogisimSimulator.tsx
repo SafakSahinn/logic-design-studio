@@ -62,7 +62,6 @@ import {
   getIoConfig,
   toggleDipSwitch,
   getIo5Config,
-  binToBcdBits,
   getIo5cConfig,
   io5cGeometry,
   keyboardAccepts,
@@ -391,9 +390,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   telnet: { label: 'Telnet', badge: 'NET' },
   textLabel: { label: 'Metin' },
   image: { label: 'Resim', badge: 'IMG' },
-  bcdTo7Seg: { label: 'Hex → 7-Seg', badge: 'Hex' },
-  binToBcd: { label: 'İkili → BCD', badge: 'BFH' },
-  bcdToSevenSegment: { label: 'BCD → 7-Seg', badge: 'BFH' },
 };
 
 export interface LogicCircuitSimulatorProps {
@@ -4787,56 +4783,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
 
 
-      case 'bcdTo7Seg': {
-        const inA = comp.inputs[0]?.value === 1;
-        const inB = comp.inputs[1]?.value === 1;
-        const inC = comp.inputs[2]?.value === 1;
-        const inD = comp.inputs[3]?.value === 1;
-        const num = (inA ? 1 : 0) | (inB ? 2 : 0) | (inC ? 4 : 0) | (inD ? 8 : 0);
-        return (
-          <g filter="url(#gateShadow)">
-            {[0, 1, 2, 3, 4, 5].map((i) => (
-              <g key={i}>
-                <rect x={14 + i * 14} y={-4} width={5} height={6} rx={1} fill="url(#icPin)" stroke="#64748b" strokeWidth={0.5} />
-                <rect x={14 + i * 14} y={102} width={5} height={6} rx={1} fill="url(#icPin)" stroke="#64748b" strokeWidth={0.5} />
-              </g>
-            ))}
-            <rect x={0} y={2} width={96} height={100} rx={6} fill="url(#icBody)" stroke={strokeColor} strokeWidth={strokeWidth} />
-            <path d="M 0,44 A 6,6 0 0,0 0,56 Z" fill="#020617" stroke="#334155" strokeWidth={1} />
-            <circle cx={10} cy={10} r={2} fill="#020617" stroke="#1e293b" strokeWidth={0.8} />
-
-            <text x={12} y={21} className="text-[8.5px] font-mono font-bold fill-slate-300 select-none">A</text>
-            <text x={12} y={41} className="text-[8.5px] font-mono font-bold fill-slate-300 select-none">B</text>
-            <text x={12} y={61} className="text-[8.5px] font-mono font-bold fill-slate-300 select-none">C</text>
-            <text x={12} y={81} className="text-[8.5px] font-mono font-bold fill-slate-300 select-none">D</text>
-
-            {['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((seg, idx) => {
-              const segVal = comp.outputs[idx]?.value === 1;
-              return (
-                <text
-                  key={seg}
-                  x={84}
-                  y={19 + idx * 12}
-                  textAnchor="end"
-                  className={`text-[8.5px] font-mono font-extrabold select-none ${
-                    segVal ? 'fill-emerald-400' : 'fill-slate-500'
-                  }`}
-                >
-                  {seg}
-                </text>
-              );
-            })}
-
-            <text x={48} y={48} textAnchor="middle" className="text-[9.5px] font-mono font-extrabold fill-indigo-300 select-none">
-              HEX→7SEG
-            </text>
-            <text x={48} y={60} textAnchor="middle" className="text-[7.5px] font-mono font-bold fill-amber-300 select-none">
-              HEX={(num % 16).toString(16).toUpperCase()}
-            </text>
-          </g>
-        );
-      }
-
       case 'keyboard': {
         // Logisim-evolution Keyboard.paintInstance (x2): box, clock triangle, the buffer in a monospaced font with
         // glyphs for backspace / newline / form feed (drawSpecials) and dots where it is cut off; the cursor only while
@@ -5101,70 +5047,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             {label('y', 'Y')}
             {label('data', 'DATA')}
             <title>{`${cfg.width} × ${cfg.height} piksel, ${model}, ölçek ${cfg.scale}; son yazılan (${vx < 0 ? '?' : vx}, ${vy < 0 ? '?' : vy})`}</title>
-          </g>
-        );
-      }
-
-      case 'binToBcd': {
-        // Logisim-evolution BinToBcd.paintInstance (x2): plain box, "Bin" inside the left input, each digit's weight
-        // under its output on the top edge; the digit's current value is shown under the weight (not in evolution)
-        const n = comp.outputs.length;
-        const bits = binToBcdBits(comp);
-        const digitText = (i: number) => {
-          const v = comp.outputs[i]?.bits ? bitsToNumber(comp.outputs[i].bits!) : undefined;
-          return v === undefined ? '?' : v > 9 ? v.toString(16).toUpperCase() : String(v);
-        };
-        return (
-          <g>
-            <rect x={0} y={0} width={n * 120} height={80} fill={cadTheme === 'dark' ? '#0f172a' : '#ffffff'} stroke={isSelected ? '#3b82f6' : io5Stroke} strokeWidth={isSelected ? 3 : 2.5} />
-            <text x={6} y={45} fill={io5Stroke} style={{ fontSize: 13, fontFamily: 'sans-serif' }} className="select-none">
-              Bin
-            </text>
-            {Array.from({ length: n }, (_, k) => {
-              const x = (n - 1 - k) * 120 + 60;
-              return (
-                <g key={k}>
-                  <text x={x} y={18} textAnchor="middle" fill={io5Stroke} style={{ fontSize: 13, fontFamily: 'sans-serif' }} className="select-none">
-                    {10 ** k}
-                  </text>
-                  <text x={x} y={46} textAnchor="middle" className="select-none fill-indigo-500" style={{ fontSize: 20, fontWeight: 700, fontFamily: 'monospace' }}>
-                    {digitText(k)}
-                  </text>
-                </g>
-              );
-            })}
-            <text x={n * 120 - 6} y={72} textAnchor="end" fill={io5Stroke} style={{ fontSize: 10, fontFamily: 'monospace' }} className="select-none">
-              {`${bits} bit → BCD`}
-            </text>
-          </g>
-        );
-      }
-
-      case 'bcdToSevenSegment': {
-        // Logisim-evolution BcdToSevenSegmentDisplay.paintInstance (x2): outer box, inner box whose top and bottom
-        // edges carry the segment pins, "BCD" over the input; lit segment letters green, the decoded digit inside
-        const bcd = comp.inputs[0]?.bits ? bitsToNumber(comp.inputs[0].bits!) : undefined;
-        const letterAt: Record<string, [number, number]> = { g: [20, 56], f: [40, 56], a: [60, 56], b: [80, 56], e: [20, 152], d: [40, 152], c: [60, 152] };
-        return (
-          <g>
-            <rect x={0} y={0} width={100} height={200} fill={cadTheme === 'dark' ? '#0f172a' : '#ffffff'} stroke={isSelected ? '#3b82f6' : io5Stroke} strokeWidth={isSelected ? 3 : 2.5} />
-            <rect x={10} y={40} width={80} height={120} fill="none" stroke={io5Stroke} strokeWidth={2} />
-            {comp.outputs.map((p, i) => {
-              const key = ['a', 'b', 'c', 'd', 'e', 'f', 'g'][i];
-              const [x, y] = letterAt[key];
-              return (
-                <text key={key} x={x} y={y} textAnchor="middle" className={`select-none ${p.value === 1 ? 'fill-emerald-500' : 'fill-slate-400'}`} style={{ fontSize: 12, fontWeight: 700, fontFamily: 'monospace' }}>
-                  {key}
-                </text>
-              );
-            })}
-            <text x={50} y={110} textAnchor="middle" className="select-none fill-indigo-500" style={{ fontSize: 30, fontWeight: 700, fontFamily: 'monospace' }}>
-              {bcd === undefined ? '?' : bcd > 9 ? 'x' : bcd}
-            </text>
-            <text x={40} y={190} textAnchor="middle" fill={io5Stroke} style={{ fontSize: 12, fontFamily: 'sans-serif' }} className="select-none">
-              BCD
-            </text>
-            <title>{bcd === undefined ? 'BCD girişi tanımsız: bütün segmentler x' : bcd > 9 ? `BCD ${bcd} geçersiz (0-9 dışı): bütün segmentler x` : `BCD ${bcd}`}</title>
           </g>
         );
       }

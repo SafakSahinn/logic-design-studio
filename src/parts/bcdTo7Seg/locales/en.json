@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Hex → 7-Segment Decoder (active high)",
+    "toolbox": "Hex → 7-Seg",
+    "badge": "Hex",
+    "description": "Turns a 4-bit number (A-D, 0-F) into the segment signals (a-g, active high) of a common-cathode 7-segment display; 10-15 show the letters A-F (the part that decodes 0-9 only: BCD → 7-Segment Decoder). The real 74LS47 is active low (common anode) and handles 0-9 only"
+  }
+}

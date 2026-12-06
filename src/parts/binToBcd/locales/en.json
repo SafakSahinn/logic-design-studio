@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "Binary → BCD Converter",
+    "toolbox": "Binary → BCD",
+    "badge": "BCD",
+    "description": "Splits a binary number (4-13 bits) into its decimal digits: one 4-bit BCD output per digit (1, 10, 100, 1000); with an undefined input the ones digit is 1111, the others 0"
+  },
+  "attributes": {
+    "binBits": {
+      "label": "Input bits",
+      "title": "Width of the binary input (4-13); there are as many outputs as 2^n has digits (4-6 bits: 2, 7-9: 3, 10-13: 4)"
+    }
+  },
+  "hdl": {
+    "undefined": "input not fully connected: as in the simulator, the ones digit is 1111 and the upper digits 0",
+    "cells": "{{bits}} bits -> {{digits}} BCD digits, {{cells}} add-3 cells"
+  }
+}

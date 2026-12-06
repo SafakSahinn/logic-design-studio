@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "İkili → BCD Dönüştürücü",
+    "toolbox": "İkili → BCD",
+    "badge": "BFH",
+    "description": "İkili sayıyı (4-13 bit) ondalık basamaklarına ayırır: her basamak 4 bitlik BCD çıkışı (1, 10, 100, 1000); giriş tanımsızsa birler basamağı 1111, diğerleri 0"
+  },
+  "attributes": {
+    "binBits": {
+      "label": "Giriş bit",
+      "title": "İkili girişin genişliği (4-13); çıkış sayısı 2^n sayısının basamak sayısı kadar (4-6 bit: 2, 7-9: 3, 10-13: 4)"
+    }
+  },
+  "hdl": {
+    "undefined": "giriş tam bağlı değil: simülatördeki gibi birler basamağı 1111, üst basamaklar 0",
+    "cells": "{{bits}} bit -> {{digits}} BCD basamağı, {{cells}} adet add-3 hücresi"
+  }
+}

@@ -19,6 +19,7 @@ import {
   ARITH_TYPES,
   clampIo,
   configureDisplayPins,
+  configureBfhPins,
   defaultIoConfig,
   getIoConfig,
   isIoDisplay,
@@ -109,6 +110,10 @@ export { TWO_PIN_LED_DEFAULTS, rgbLedBits, twoPinLedColor, twoPinLedState, type 
 // what they show in src/parts/shared/ioDisplay.ts). The DIP switch below shares their settings; the helpers serve
 // the IC appearance shapes, the canvas and the .circ files.
 export { IO_DISPLAY_TYPES, IO_MAX_SIZE, defaultIoConfig, getIoConfig, matrixDots, segmentsLit, type IoConfig, type IoDot } from '../parts';
+
+// ---- Binary to BCD converter, BCD to 7-segment decoder, hex to 7-segment decoder: registry parts (src/parts/<id>);
+// their settings and the hex segment table serve the .circ files
+export { BFH_TYPES, BIN_TO_BCD_DEFAULT_BITS, BIN_TO_BCD_MAX_BITS, BIN_TO_BCD_MIN_BITS, HEX_7SEG_MAP, binToBcdBits, binToBcdDigits } from '../parts';
 
 // ---- DIP switch (Logisim-evolution DipSwitch; Aşama 3g) ---------------------------------------------------
 // Our drawing is twice Logisim's (one switch = 20px) so every pin sits on the 10px grid; the pin order is Logisim's.
@@ -528,145 +533,12 @@ export function rtcWords(type: 'ms' | 's'): [number, number] {
   return [lo, hi];
 }
 
-// ---- Logisim-evolution BFH library of Aşama 5b -----------------------------------------------------------------
-// binToBcd = BinToBcd (Binary_to_BCD_converter), bcdToSevenSegment = BcdToSevenSegmentDisplay
-// (BCD_to_7_Segment_decoder). Drawn twice Logisim's size; evolution gives neither part a facing, so rotation 0 is
-// its only layout. Pin order and behaviour follow evolution 5.0.0's propagate().
+// ---- Binary to BCD converter, BCD to 7-segment decoder: registry parts (src/parts/binToBcd, bcdToSevenSegment;
+// settings, pins, layout and behaviour in src/parts/shared/bcd.ts)
 
-export const BFH_TYPES = new Set<ComponentType>(['binToBcd', 'bcdToSevenSegment']);
-export const BIN_TO_BCD_MIN_BITS = 4;
-export const BIN_TO_BCD_MAX_BITS = 13;
-export const BIN_TO_BCD_DEFAULT_BITS = 9;
-/** BCD to 7-segment output order (evolution SEGMENT_A .. SEGMENT_G) */
-export const BCD_SEGMENTS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
-/** Evolution's segment patterns for 0-9, bit 0 = segment a */
-export const BCD_7SEG_CODES = [0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110, 0b1101101, 0b1111101, 0b0000111, 0b1111111, 0b1101111];
-
-/** Input width of a binary to BCD converter (4-13) */
-export function binToBcdBits(comp: CircuitComponentInstance): number {
-  return clampRange(comp.state.binBits ?? BIN_TO_BCD_DEFAULT_BITS, BIN_TO_BCD_MIN_BITS, BIN_TO_BCD_MAX_BITS);
-}
-
-/** Number of BCD digit outputs: the decimal digits of 2^bits (evolution (int) (log10(1 << bits) + 1)) */
-export function binToBcdDigits(bits: number): number {
-  return String(2 ** bits).length;
-}
-
-/**
- * Add-3 cells of the combinational shift-and-add-3 (double dabble) converter, in order: before input bit `bit` is
- * shifted in, BCD digit `digit` gets a cell when it can be 5 or more there (the bits shifted in so far are at most
- * 2^(bits-1-bit) - 1). Evolution's BinToBcd HDL has the same cells (3 for 6 bits, 9 for 9, 21 for 13).
- */
-export function binToBcdAdd3Cells(bits: number): { bit: number; digit: number }[] {
-  const cells: { bit: number; digit: number }[] = [];
-  const digits = binToBcdDigits(bits);
-  for (let bit = bits - 1; bit >= 0; bit--) {
-    const max = 2 ** (bits - 1 - bit) - 1;
-    for (let digit = 0; digit < digits; digit++) if (Math.floor(max / 10 ** digit) >= 5) cells.push({ bit, digit });
-  }
-  return cells;
-}
-
-function bfhPinKeys(type: ComponentType, bits: number): { inputs: string[]; outputs: string[] } {
-  if (type === 'binToBcd') return { inputs: ['bin'], outputs: Array.from({ length: binToBcdDigits(bits) }, (_, k) => `d${k}`) };
-  if (type === 'bcdToSevenSegment') return { inputs: ['bcd'], outputs: [...BCD_SEGMENTS] };
-  return { inputs: [], outputs: [] };
-}
-
-function bfhPinWidth(type: ComponentType, key: string, bits: number): number {
-  if (type === 'binToBcd') return key === 'bin' ? bits : 4;
-  return key === 'bcd' ? 4 : 1;
-}
-
-function bfhPinLabel(type: ComponentType, key: string): string {
-  if (type === 'binToBcd') return key === 'bin' ? 'Bin' : String(10 ** Number(key.slice(1)));
-  return key === 'bcd' ? 'BCD' : key;
-}
-
-/** Body size and pin points (unrotated, relative to the top-left corner) of an Aşama 5b part */
-export function bfhGeometry(type: ComponentType, bits: number): { width: number; height: number; pins: Record<string, { x: number; y: number }> } {
-  if (type === 'binToBcd') {
-    // evolution: bounds (-30, -20, n * 60, 40); input at (-30, 0), digit 10^k on the top edge at ((n - 1 - k) * 60, -20)
-    const n = binToBcdDigits(bits);
-    const pins: Record<string, { x: number; y: number }> = { bin: { x: 0, y: 40 } };
-    for (let k = 0; k < n; k++) pins[`d${k}`] = { x: (n - 1 - k) * 120 + 60, y: 0 };
-    return { width: n * 120, height: 80, pins };
-  }
-  if (type === 'bcdToSevenSegment') {
-    // evolution: bounds (-10, -20, 50, 100); g f a b on the inner box's top edge (y 0), e d c on its bottom edge
-    // (y 60), the BCD input at the bottom (10, 80). The segment pins sit inside the body, as in evolution.
-    const at = (x: number, y: number) => ({ x: 2 * (x + 10), y: 2 * (y + 20) });
-    return {
-      width: 100,
-      height: 200,
-      pins: { a: at(20, 0), b: at(30, 0), c: at(20, 60), d: at(10, 60), e: at(0, 60), f: at(10, 0), g: at(0, 0), bcd: at(10, 80) },
-    };
-  }
-  return { width: 40, height: 40, pins: {} };
-}
-
-function bfhMeta(type: ComponentType, name: string, description: string): ComponentMetadata {
-  const bits = BIN_TO_BCD_DEFAULT_BITS;
-  const g = bfhGeometry(type, bits);
-  const keys = bfhPinKeys(type, bits);
-  const pin = (id: string, kind: 'input' | 'output') => {
-    const width = bfhPinWidth(type, id, bits);
-    return { id, name: bfhPinLabel(type, id), type: kind, relX: g.pins[id].x, relY: g.pins[id].y, ...(width > 1 ? { width } : {}) };
-  };
-  return {
-    type,
-    name,
-    category: 'combinational',
-    width: g.width,
-    height: g.height,
-    inputs: keys.inputs.map((k) => pin(k, 'input')),
-    outputs: keys.outputs.map((k) => pin(k, 'output')),
-    description,
-  };
-}
-
-/** New input width of a binary to BCD converter; pins that still exist keep their ids (and wires) */
+/** New input width of a binary to BCD converter, its pins placed (the .circ importer); pins that still exist keep their ids (and wires) */
 export function configureBfh(comp: CircuitComponentInstance, patch: { binBits?: number }): CircuitComponentInstance {
-  const bits = clampRange(patch.binBits ?? binToBcdBits(comp), BIN_TO_BCD_MIN_BITS, BIN_TO_BCD_MAX_BITS);
-  const state = comp.type === 'binToBcd' ? { ...comp.state, binBits: bits } : comp.state;
-  const keys = bfhPinKeys(comp.type, bits);
-  const old = new Map<string, CircuitPin>();
-  for (const p of [...comp.inputs, ...comp.outputs]) old.set(pinKey(comp, p), p);
-  const pin = (key: string, type: 'input' | 'output'): CircuitPin => {
-    const name = bfhPinLabel(comp.type, key);
-    const prev = old.get(key);
-    const base = prev && prev.type === type ? prev : newPin(comp, key, name, type);
-    return { ...pinWithWidth(base, bfhPinWidth(comp.type, key, bits)), name };
-  };
-  return updatePinPositions({
-    ...comp,
-    inputs: keys.inputs.map((k) => pin(k, 'input')),
-    outputs: keys.outputs.map((k) => pin(k, 'output')),
-    state,
-  });
-}
-
-/**
- * Evolution BinToBcd.propagate: digit outputs (index 0 = ones), each a 4-bit number. An input that is not fully
- * defined is read as -1, which Java's integer division leaves as 0 in the upper digits and -1 (1111) in the ones.
- */
-export function binToBcdValues(input: SignalValue[], digits: number): number[] {
-  let v = bitsToNumber(input) ?? -1;
-  const out = new Array<number>(digits).fill(0);
-  for (let i = digits; i > 0; i--) {
-    const w = 10 ** (i - 1);
-    const n = Math.trunc(v / w);
-    out[i - 1] = n & 0xf;
-    v -= n * w;
-  }
-  return out;
-}
-
-/** Evolution BcdToSevenSegmentDisplay.propagate: segments a-g for 0-9; any other or undefined input makes all x */
-export function bcdSegmentValues(input: SignalValue[]): SignalValue[] {
-  const v = bitsToNumber(input) ?? -1;
-  if (v < 0 || v > 9) return new Array<SignalValue>(7).fill('X');
-  return BCD_SEGMENTS.map((_, i) => ((BCD_7SEG_CODES[v] >> i) & 1) as 0 | 1);
+  return updatePinPositions(configureBfhPins(comp, patch));
 }
 
 // ---- Logisim-evolution std/io Keyboard, TTY and Telnet of Aşama 5c ---------------------------------------------
@@ -2028,8 +1900,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
   joystick: io5Meta('joystick', 'Joystick', 'Fareyle sürüklenen kumanda kolu: X ve Y çıkışları 2-5 bit; kol ortadayken yaklaşık yarı değer, bırakınca ortaya döner'),
   matrixKeypad: io5Meta('matrixKeypad', 'Matris Tuş Takımı', '4x4 tuş takımı: basılı tuş, alttaki satır girişinin değerini sağdaki sütun çıkışına geçirir (ham mod; basılı tuş yokken sütun boşta). PmodKYPD modunda sütunlar 1, basılı tuşun satırı 0 ise 0'),
   portIo: io5Meta('portIo', 'Port G/Ç', '1-64 bacaklı G/Ç portu (33-64 bacakta bacak 32-63 ikinci bir 32 bitlik veriyolunda): yalnız giriş (bacaklara tıklayarak boşta/0/1), yalnız çıkış (devrenin değerini gösterir) ya da tek / bacak başı etkinleştirmeli giriş-çıkış'),
-  binToBcd: bfhMeta('binToBcd', 'İkili → BCD Dönüştürücü', 'İkili sayıyı (4-13 bit) ondalık basamaklarına ayırır: her basamak 4 bitlik BCD çıkışı (1, 10, 100, 1000); giriş tanımsızsa birler basamağı 1111, diğerleri 0'),
-  bcdToSevenSegment: bfhMeta('bcdToSevenSegment', 'BCD → 7-Segment Kod Çözücü', '4 bitlik BCD girişi (0-9) 7-segment göstergenin a-g segment sinyallerine (aktif-yüksek) çevirir; 10-15 ya da tanımsız girişte bütün segmentler x'),
   rgbVideo: videoMeta(),
   keyboard: io5cMeta('keyboard', 'Klavye', 'Yazılan karakterleri 1-256 karakterlik bir tamponda biriktirir: OUT tamponun ilk karakterinin 7 bitlik ASCII kodu, AV tampon boş değilken 1; RE açıkken saat kenarı ilk karakteri tampondan alır, CLR tamponu boşaltır. Parçayı seçip yazın (← → Home End Delete ile düzenlenir)'),
   tty: io5cMeta('tty', 'Metin Terminali', 'Satır x sütun metin ekranı: WE açıkken her saat kenarında IN girişindeki 7 bitlik ASCII karakteri yazar; satır sonu (10/13) yeni satıra geçer, geri silme (8) son karakteri siler, form besleme (12) ve CLR ekranı temizler, en altta satırlar yukarı kayar'),
@@ -2093,29 +1963,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     outputs: [],
     description:
       'Devreye süs ya da açıklama için resim koyar: PNG, JPEG, GIF ya da BMP dosyası devrenin içine gömülür. Bacağı ve mantığı yok; çerçeve boyutu, sığdır / uzat / kapla, lisans ve atıf ayarlanır. Ctrl+V panodaki resmi yeni bir Resim olarak yapıştırır',
-  },
-  bcdTo7Seg: {
-    type: 'bcdTo7Seg',
-    name: 'Hex → 7-Segment Kod Çözücü (aktif-yüksek)',
-    category: 'combinational',
-    width: 96,
-    height: 104,
-    inputs: [
-      { id: 'inA', name: 'A', type: 'input', relX: 0, relY: 20 },
-      { id: 'inB', name: 'B', type: 'input', relX: 0, relY: 40 },
-      { id: 'inC', name: 'C', type: 'input', relX: 0, relY: 60 },
-      { id: 'inD', name: 'D', type: 'input', relX: 0, relY: 80 },
-    ],
-    outputs: [
-      { id: 'outA', name: 'a', type: 'output', relX: 96, relY: 20 },
-      { id: 'outB', name: 'b', type: 'output', relX: 96, relY: 30 },
-      { id: 'outC', name: 'c', type: 'output', relX: 96, relY: 40 },
-      { id: 'outD', name: 'd', type: 'output', relX: 96, relY: 50 },
-      { id: 'outE', name: 'e', type: 'output', relX: 96, relY: 60 },
-      { id: 'outF', name: 'f', type: 'output', relX: 96, relY: 70 },
-      { id: 'outG', name: 'g', type: 'output', relX: 96, relY: 80 },
-    ],
-    description: '4-bit sayıyı (A-D, 0-F) ortak katotlu 7-segment göstergenin segment sinyallerine (a-g, aktif-yüksek) dönüştürür; 10-15 için A-F harflerini gösterir (yalnız 0-9 çözen parça: BCD → 7-Segment Kod Çözücü). Gerçek 74LS47 aktif-düşüktür (ortak anot) ve yalnızca 0-9 içindir',
   },
   subcircuit: {
     type: 'subcircuit',
@@ -2205,7 +2052,6 @@ export function createComponentInstance(
   if (type === 'evoBuzzer') return configureEvoBuzzer({ ...inst, state: { ...inst.state, labelPos: 'top' } }, { volWidth: EVO_BUZZER_DEFAULT_VOL_WIDTH });
   if (IO_TYPES.has(type)) return configureIo(inst, {});
   if (IO5_TYPES.has(type)) return configureIo5(inst, {});
-  if (BFH_TYPES.has(type)) return configureBfh(inst, {});
   if (IO5C_TYPES.has(type)) return configureIo5c(inst, {});
   if (type === 'rgbVideo') return configureVideo(inst, {});
   if (isTtlType(type)) return configureTtl(inst, {});
@@ -2245,10 +2091,6 @@ export function getComponentSize(comp: CircuitComponentInstance): { width: numbe
   }
   if (IO5_TYPES.has(comp.type)) {
     const g = io5Geometry(comp.type, getIo5Config(comp));
-    return { width: g.width, height: g.height };
-  }
-  if (BFH_TYPES.has(comp.type)) {
-    const g = bfhGeometry(comp.type, binToBcdBits(comp));
     return { width: g.width, height: g.height };
   }
   if (IO5C_TYPES.has(comp.type)) {
@@ -2724,16 +2566,14 @@ export function updatePinPositions(comp: CircuitComponentInstance): CircuitCompo
     };
     return { ...comp, inputs: comp.inputs.map(place), outputs: comp.outputs.map(place) };
   }
-  if (IO_TYPES.has(comp.type) || IO5_TYPES.has(comp.type) || BFH_TYPES.has(comp.type) || IO5C_TYPES.has(comp.type) || comp.type === 'rgbVideo') {
+  if (IO_TYPES.has(comp.type) || IO5_TYPES.has(comp.type) || IO5C_TYPES.has(comp.type) || comp.type === 'rgbVideo') {
     const g = IO5_TYPES.has(comp.type)
       ? io5Geometry(comp.type, getIo5Config(comp))
-      : BFH_TYPES.has(comp.type)
-        ? bfhGeometry(comp.type, binToBcdBits(comp))
-        : IO5C_TYPES.has(comp.type)
-          ? io5cGeometry(comp.type, getIo5cConfig(comp))
-          : comp.type === 'rgbVideo'
-            ? videoGeometry(getVideoConfig(comp))
-            : ioGeometry(comp.type, getIoConfig(comp));
+      : IO5C_TYPES.has(comp.type)
+        ? io5cGeometry(comp.type, getIo5cConfig(comp))
+        : comp.type === 'rgbVideo'
+          ? videoGeometry(getVideoConfig(comp))
+          : ioGeometry(comp.type, getIoConfig(comp));
     const place = (pin: CircuitPin) => {
       const at = g.pins[pinKey(comp, pin)] ?? { x: 0, y: 0 };
       const p = rotatePoint(at.x, at.y);
@@ -2774,10 +2614,6 @@ setComponentBodySizeResolver((comp) => (comp.type === 'subcircuit' || COMPONENT_
 /**
  * Propagate logic values across wires and components
  */
-// Logisim value algebra for gates: a floating or unknown input is not a valid level, so it
-// turns into E unless a controlling value (0 for AND, 1 for OR) decides the output anyway
-const isLevel = (v: SignalValue): v is 0 | 1 => v === 0 || v === 1;
-
 // Bits an input pin reads (LSB first): undriven or open bits are x, like Logisim's unknown value
 const readBits = (pin: CircuitPin | undefined, w: number): SignalValue[] => {
   const raw = pin?.bits && pin.bits.length === w ? pin.bits : w === 1 && pin ? [pin.value] : new Array<SignalValue>(w).fill('X');
@@ -2791,14 +2627,6 @@ export const sameBits = (a: SignalValue[] | undefined, b: SignalValue[] | undefi
   if (!a || !b || a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
-};
-
-// Logisim reads separate select/address pins as one bus: any E bit makes it an error, any other
-// undefined bit (x or floating) makes it unknown
-const busValue = (vals: SignalValue[]): number | 'X' | 'E' => {
-  if (vals.some((v) => v === 'E')) return 'E';
-  if (!vals.every(isLevel)) return 'X';
-  return vals.reduce<number>((acc, v, i) => acc | ((v as number) << i), 0);
 };
 
 // ---- Gate width (Logisim 'Data Bits' of the gates library) -----------------------------------------------
@@ -3459,14 +3287,6 @@ export function simulateCircuitStep(
         if (cfg.reset === 'async' && rst && comp.state.videoPages) comp.state.videoPages = undefined;
         break;
       }
-      case 'binToBcd': {
-        const bits = binToBcdBits(comp);
-        binToBcdValues(readBits(comp.inputs[0], bits), comp.outputs.length).forEach((v, i) => setBitsOut(i, numberToBits(v, 4)));
-        break;
-      }
-      case 'bcdToSevenSegment':
-        bcdSegmentValues(readBits(comp.inputs[0], 4)).forEach((v, i) => setOut(i, v));
-        break;
       case 'evoBuzzer': {
         // Logisim-evolution Buzzer.propagate: plays while enable is 1. A fully known frequency is taken in Hz (tenths
         // of a Hz cut to whole Hz); one with an x / E bit is 440 Hz; an open frequency input reads 0 (evolution finds
@@ -3503,36 +3323,6 @@ export function simulateCircuitStep(
         const r = oscStep(before, 2 * cfg.states, levels);
         if (r.used !== before.used || r.last !== before.last || r.moveBack !== before.moveBack || r.clockNo !== before.clockNo || r.rows.some((row, i) => row !== before.rows[i])) {
           oscStoreRun(comp.state, r, cfg.states);
-        }
-        break;
-      }
-      case 'bcdTo7Seg': {
-        // No Logisim counterpart: an E input makes every segment output E, any other undefined one x
-        const code = busValue(raw.slice(0, 4));
-        if (typeof code !== 'number') {
-          for (let i = 0; i < 7; i++) setOut(i, code);
-          break;
-        }
-        const a = inVals[0] ?? 0;
-        const b = inVals[1] ?? 0;
-        const c = inVals[2] ?? 0;
-        const d = inVals[3] ?? 0;
-        const num = (a === 1 ? 1 : 0) | ((b === 1 ? 1 : 0) << 1) | ((c === 1 ? 1 : 0) << 2) | ((d === 1 ? 1 : 0) << 3);
-        const map = HEX_7SEG_MAP[num % 16] || HEX_7SEG_MAP[0];
-        const segs: SignalValue[] = [
-          map.a ? 1 : 0,
-          map.b ? 1 : 0,
-          map.c ? 1 : 0,
-          map.d ? 1 : 0,
-          map.e ? 1 : 0,
-          map.f ? 1 : 0,
-          map.g ? 1 : 0,
-        ];
-        for (let i = 0; i < 7; i++) {
-          if (comp.outputs[i] && comp.outputs[i].value !== segs[i]) {
-            comp.outputs[i].value = segs[i];
-            hasChanged = true;
-          }
         }
         break;
       }
@@ -4709,28 +4499,6 @@ export const CIRCUIT_PRESETS: CircuitPreset[] = RAW_CIRCUIT_PRESETS.map((preset)
   ...preset,
   wires: repairWires(preset.wires, preset.components),
 }));
-
-/**
- * Standard 7-Segment Hex Truth Table Lookup
- */
-export const HEX_7SEG_MAP: Record<number, { a: boolean; b: boolean; c: boolean; d: boolean; e: boolean; f: boolean; g: boolean }> = {
-  0:  { a: true,  b: true,  c: true,  d: true,  e: true,  f: true,  g: false },
-  1:  { a: false, b: true,  c: true,  d: false, e: false, f: false, g: false },
-  2:  { a: true,  b: true,  c: false, d: true,  e: true,  f: false, g: true  },
-  3:  { a: true,  b: true,  c: true,  d: true,  e: false, f: false, g: true  },
-  4:  { a: false, b: true,  c: true,  d: false, e: false, f: true,  g: true  },
-  5:  { a: true,  b: false, c: true,  d: true,  e: false, f: true,  g: true  },
-  6:  { a: true,  b: false, c: true,  d: true,  e: true,  f: true,  g: true  },
-  7:  { a: true,  b: true,  c: true,  d: false, e: false, f: false, g: false },
-  8:  { a: true,  b: true,  c: true,  d: true,  e: true,  f: true,  g: true  },
-  9:  { a: true,  b: true,  c: true,  d: true,  e: false, f: true,  g: true  },
-  10: { a: true,  b: true,  c: true,  d: false, e: true,  f: true,  g: true  }, // A
-  11: { a: false, b: false, c: true,  d: true,  e: true,  f: true,  g: true  }, // b
-  12: { a: true,  b: false, c: false, d: true,  e: true,  f: true,  g: false }, // C
-  13: { a: false, b: true,  c: true,  d: true,  e: true,  f: false, g: true  }, // d
-  14: { a: true,  b: false, c: false, d: true,  e: true,  f: true,  g: true  }, // E
-  15: { a: true,  b: false, c: false, d: false, e: true,  f: true,  g: true  }, // F
-};
 
 /**
  * 16-Tone Programmable Chiptune Musical Scale Table (Do-Re-Mi / Hz)

@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "BCD → 7-Segment Decoder",
+    "toolbox": "BCD → 7-Seg",
+    "badge": "BCD",
+    "description": "Turns a 4-bit BCD input (0-9) into the a-g segment signals (active high) of a 7-segment display; with 10-15 or an undefined input every segment is x"
+  },
+  "draw": {
+    "undefined": "BCD input undefined: every segment is x",
+    "invalid": "BCD {{value}} is not valid (outside 0-9): every segment is x",
+    "value": "BCD {{value}}"
+  },
+  "hdl": {
+    "xNote": "with 10-15 or an undefined input every segment is x in the simulator; x cannot be synthesized, here every segment is 0",
+    "undefined": "input not fully connected: segments 0"
+  }
+}

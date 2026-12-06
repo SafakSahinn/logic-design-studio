@@ -40,11 +40,6 @@ export type ComponentType =
   | 'buzzer'
   | 'textLabel'
   // Logisim-evolution RGB LED (Aşama 5a)
-  // Combinational Blocks
-  | 'bcdTo7Seg'
-  // Logisim-evolution BFH library (Aşama 5b)
-  | 'binToBcd'
-  | 'bcdToSevenSegment'
   // Logisim-evolution keyboard, text terminal and Telnet (Aşama 5c)
   | 'keyboard'
   | 'tty'

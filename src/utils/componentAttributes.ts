@@ -20,7 +20,6 @@ import {
   type OscFrontLines,
   configureIo,
   configureIo5,
-  configureBfh,
   configureIo5c,
   getIo5cConfig,
   type Io5cConfig,
@@ -56,9 +55,6 @@ import {
   TELNET_BUFFER_MAX,
   TTY_DEFAULT_COLOR,
   TTY_DEFAULT_BG,
-  binToBcdBits,
-  BIN_TO_BCD_MIN_BITS,
-  BIN_TO_BCD_MAX_BITS,
   configureTtl,
   getTtlConfig,
   getIoConfig,
@@ -428,9 +424,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
     case 'realTimeClock':
       list.push(rtcTypeAttr, rtcSizeAttr);
       break;
-    case 'binToBcd':
-      list.push(binBitsAttr);
-      break;
     case 'keyboard':
       list.push(kbdBufLenAttr, triggerAttr);
       break;
@@ -669,28 +662,6 @@ const rtcSizeAttr: AttrDef = {
   ],
   get: (c) => getIo5Config(c).rtcSize,
   set: (c, v) => reconfigureIo5(c, { rtcSize: v as Io5Config['rtcSize'] }),
-};
-
-// ---- BFH parts of Aşama 5b: the binary to BCD converter's input width; digit outputs that go away leave their
-// wires as open ends (the top-left corner stays)
-const binBitsAttr: AttrDef = {
-  key: 'binBits',
-  label: 'Giriş bit',
-  kind: 'select',
-  title: 'İkili girişin genişliği (4-13); çıkış sayısı 2^n sayısının basamak sayısı kadar (4-6 bit: 2, 7-9: 3, 10-13: 4)',
-  options: numberOptions(BIN_TO_BCD_MIN_BITS, BIN_TO_BCD_MAX_BITS),
-  get: (c) => binToBcdBits(c),
-  set: (c, v) => {
-    if (binToBcdBits(c) === Number(v)) return null;
-    const next = configureBfh(c, { binBits: Number(v) });
-    const kept = new Set([...next.inputs, ...next.outputs].map((p) => p.id));
-    const remap = new Map<string, string | null>();
-    for (const p of [...c.outputs, ...c.inputs]) {
-      const sp = snapPt10(p);
-      remap.set(`${sp.x},${sp.y}`, kept.has(p.id) ? p.id : null);
-    }
-    return { comp: next, remap };
-  },
 };
 
 // ---- Keyboard, TTY and Telnet of Aşama 5c: only the terminal's size moves pins (the top-left corner stays, the
