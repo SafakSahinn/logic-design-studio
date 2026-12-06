@@ -23,7 +23,6 @@ export type ComponentType =
   // Logisim-evolution Input/Output-Extra: a switch that passes its input while closed, and a two-way
   // (changeover) switch (Aşama 5h-a)
   // Logisim-evolution Input/Output-Extra: an LED with an anode and a cathode (Aşama 5h-b; the slider is a registry part)
-  | 'twoPinLed'
   // Logisim-evolution Input/Output-Extra Buzzer, a tone generator next to our own buzzer (Aşama 5h-d)
   | 'evoBuzzer'
   // Logisim-evolution Input/Output-Extra Digital Oscilloscope: draws its inputs' levels at each clock change (Aşama 5h-e)
@@ -38,7 +37,6 @@ export type ComponentType =
   | 'realTimeClock'
   // Basic Gates
   // Outputs
-  | 'led'
   | 'buzzer'
   | 'textLabel'
   | 'sevenSegment'
@@ -47,7 +45,6 @@ export type ComponentType =
   | 'ledBar'
   | 'dotMatrix'
   // Logisim-evolution RGB LED (Aşama 5a)
-  | 'rgbLed'
   // Combinational Blocks
   | 'bcdTo7Seg'
   // Logisim-evolution BFH library (Aşama 5b)

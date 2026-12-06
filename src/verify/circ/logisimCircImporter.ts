@@ -251,7 +251,9 @@ function mapCircCompType(name: string, isOutputPin: boolean, constantVal?: strin
 }
 
 // I/O parts placed on their exact Logisim connection points (Aşama 3g)
-const IO_IMPORT = new Set<ComponentType>([...IO_TYPES, 'sevenSegment', ...IO5_TYPES]);
+const IO_IMPORT = new Set<ComponentType>([...IO_TYPES, 'sevenSegment', ...IO5_TYPES, 'rgbLed']);
+// Aşama 5a parts (the RGB LED is a registry part with fixed pins; the others are set up with configureIo5)
+const IO5_IMPORT = new Set<ComponentType>([...IO5_TYPES, 'rgbLed']);
 
 // Parts whose width is taken over from the file; any other Logisim part wider than 1 bit becomes 1 bit
 const WIDE_IMPORT = new Set<ComponentType>([
@@ -2135,7 +2137,7 @@ export function importCircXmlFile(xmlText: string): ImportedCircFile {
                 ? logisimIo5cPorts(nativeType).map((p) => p.off)
                 : nativeType === 'rgbVideo'
                 ? logisimVideoPorts().map((p) => p.off)
-                : IO5_TYPES.has(nativeType)
+                : IO5_IMPORT.has(nativeType)
                 ? logisimIo5Settings(nativeType, attr).ports.map((p) => p.off)
                 : IO_IMPORT.has(nativeType)
                 ? logisimIoSettings(nativeType, attr, evolutionFile).ports.map((p) => p.off)
@@ -2744,12 +2746,12 @@ export function importCircXmlFile(xmlText: string): ImportedCircFile {
         if (IO_IMPORT.has(nativeType)) {
           // Every pin on its Logisim connection point; ours keeps its own drawing, turned like its facing (DIP switch,
           // Aşama 5a parts; a joystick's body too, although evolution's stays put: connections are wires anyway)
-          const io5 = IO5_TYPES.has(nativeType);
+          const io5 = IO5_IMPORT.has(nativeType);
           const st = io5 ? logisimIo5Settings(nativeType, attr) : logisimIoSettings(nativeType, attr, evolutionFile);
           for (const n of st.notes) warnings.push(`${where}: ${n}`);
           let inst = createComponentInstance(nativeType, 0, 0);
           inst = { ...inst, rotation: st.rot || undefined, state: { ...inst.state, ...st.state } };
-          inst = io5 ? configureIo5(inst, st.cfg as Partial<Io5Config>) : configureIo(inst, st.cfg as Partial<IoConfig>);
+          inst = nativeType === 'rgbLed' ? updatePinPositions(inst) : io5 ? configureIo5(inst, st.cfg as Partial<Io5Config>) : configureIo(inst, st.cfg as Partial<IoConfig>);
           const idOf = (k: string) => [...inst.inputs, ...inst.outputs].find((p) => pinKey(inst, p) === k)?.id;
           const first = st.ports[0];
           place(

@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "LED (Light Indicator)",
+    "toolbox": "LED",
+    "description": "An upright 5 mm LED that lights while its input is 1"
+  },
+  "attributes": {
+    "width": {
+      "label": "Bit width",
+      "title": "Number of bits the pin carries (1-32)"
+    },
+    "ledColor": {
+      "label": "Color",
+      "options": {
+        "green": "Green",
+        "red": "Red",
+        "blue": "Blue",
+        "yellow": "Yellow"
+      }
+    }
+  }
+}

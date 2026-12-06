@@ -1,6 +1,6 @@
 // Body of a pin wider than 1 bit (a wide switch, a wide LED), drawn like a Logisim pin: one cell per bit, MSB first,
 // 8 bits a row with the last row holding bits 7..0. An input pin has square corners and every cell flips its bit,
-// an output pin is rounded. Shared by the switch module and the old LED until the LED moves too.
+// an output pin is rounded. Shared by the switch and LED modules.
 import type { MouseEvent, ReactNode } from 'react';
 import type { SignalValue } from '../../types/logic';
 

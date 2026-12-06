@@ -95,6 +95,10 @@ export {
   type RamConfig,
 } from '../parts';
 
+// ---- LEDs: registry parts (src/parts/led, twoPinLed, rgbLed); their colour helpers serve the IC appearance shapes
+// and the .circ files
+export { TWO_PIN_LED_DEFAULTS, rgbLedBits, twoPinLedColor, twoPinLedState, type TwoPinLedState } from '../parts';
+
 // ---- Parametric I/O parts (Logisim std/io; Aşama 3g) ------------------------------------------------
 // dipSwitch = Logisim-evolution DipSwitch, ledBar = evolution LedBar, dotMatrix = Logisim DotMatrix,
 // hexDigit = Logisim Hex Digit Display. Our drawings are twice Logisim's (one dot / segment / switch = 20px)
@@ -220,9 +224,9 @@ function ioMeta(type: ComponentType, name: string, description: string): Compone
 }
 
 // ---- Logisim-evolution std/io parts of Aşama 5a ------------------------------------------------------------
-// rgbLed = RgbLed, joystick = Joystick, matrixKeypad = MatrixKeypad, portIo = PortIO, realTimeClock = RealTimeClock.
-// Drawn twice Logisim's size like the Aşama 3g parts; rotation 0 is evolution's default facing (RGB LED:
-// west, the others: east). Pin order and behaviour follow evolution 5.0.0's propagate().
+// joystick = Joystick, matrixKeypad = MatrixKeypad, portIo = PortIO, realTimeClock = RealTimeClock (the RGB LED of
+// this set is a registry part, src/parts/rgbLed). Drawn twice Logisim's size like the Aşama 3g parts; rotation 0 is
+// evolution's default facing (east). Pin order and behaviour follow evolution 5.0.0's propagate().
 
 export interface Io5Config {
   /** Joystick output width, 2-5 */
@@ -236,7 +240,7 @@ export interface Io5Config {
   rtcSize: 'medium' | 'narrow';
 }
 
-export const IO5_TYPES = new Set<ComponentType>(['rgbLed', 'joystick', 'matrixKeypad', 'portIo', 'realTimeClock']);
+export const IO5_TYPES = new Set<ComponentType>(['joystick', 'matrixKeypad', 'portIo', 'realTimeClock']);
 export const PORT_IO_MAX = 64;
 /** Pins on one Port I/O bus (our widest wire); pins 32-63 take the second bus (en1 / in1 / out1) */
 export const PORT_IO_BUS = 32;
@@ -270,8 +274,6 @@ export function getIo5Config(comp: CircuitComponentInstance): Io5Config {
 
 function io5PinKeys(type: ComponentType, cfg: Io5Config): { inputs: string[]; outputs: string[] } {
   switch (type) {
-    case 'rgbLed':
-      return { inputs: ['r', 'g', 'b'], outputs: [] };
     case 'joystick':
       return { inputs: [], outputs: ['x', 'y'] };
     case 'matrixKeypad':
@@ -311,9 +313,6 @@ function io5PinLabel(type: ComponentType, key: string): string {
 /** Body size and pin points (unrotated, relative to the top-left corner) of an Aşama 5a part */
 export function io5Geometry(type: ComponentType, cfg: Io5Config): { width: number; height: number; pins: Record<string, { x: number; y: number }> } {
   switch (type) {
-    case 'rgbLed':
-      // evolution facing west: red on the left, green on top, blue at the bottom (20 x 20)
-      return { width: 40, height: 40, pins: { r: { x: 0, y: 20 }, g: { x: 20, y: 0 }, b: { x: 20, y: 40 } } };
     case 'joystick':
       // evolution facing east: 30 x 30 body, X and Y 10px apart on the right side
       return { width: 60, height: 60, pins: { x: { x: 60, y: 20 }, y: { x: 60, y: 40 } } };
@@ -371,7 +370,7 @@ function io5Meta(type: ComponentType, name: string, description: string): Compon
   return {
     type,
     name,
-    category: type === 'rgbLed' ? 'outputs' : 'inputs',
+    category: 'inputs',
     width: g.width,
     height: g.height,
     inputs: keys.inputs.map((k) => pin(k, 'input')),
@@ -598,15 +597,6 @@ export function rtcWords(type: 'ms' | 's'): [number, number] {
   const lo = ((v % 2 ** 32) + 2 ** 32) % 2 ** 32;
   const hi = ((Math.floor(v / 2 ** 32) % 2 ** 32) + 2 ** 32) % 2 ** 32;
   return [lo, hi];
-}
-
-/** RGB LED colour bits (bit 0 red, 1 green, 2 blue) as evolution paints them: an input lights only on a 1 (active low: inverted) */
-export function rgbLedBits(comp: CircuitComponentInstance): number {
-  let sum = 0;
-  comp.inputs.forEach((p, i) => {
-    if (i < 3 && readBits(p, 1)[0] === 1) sum |= 1 << i;
-  });
-  return comp.state.ioActiveLow ? sum ^ 7 : sum;
 }
 
 // ---- Logisim-evolution BFH library of Aşama 5b -----------------------------------------------------------------
@@ -2085,21 +2075,6 @@ function ttlCatalog(): Record<TtlType, ComponentMetadata> {
 }
 
 const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata> = {
-  // Logisim-evolution TWOPINLED: a 20 x 20 round body with the anode and the cathode on opposite sides (facing west in
-  // evolution = not turned here: the anode on the left)
-  twoPinLed: {
-    type: 'twoPinLed',
-    name: 'İki Uçlu LED (Two-Pin LED)',
-    category: 'outputs',
-    width: 20,
-    height: 20,
-    inputs: [
-      { id: 'anode', name: 'A', type: 'input', relX: 0, relY: 10 },
-      { id: 'cathode', name: 'K', type: 'input', relX: 20, relY: 10 },
-    ],
-    outputs: [],
-    description: 'İki uçlu LED: anot 1 ve katot 0 iken yanar. Çift renkli (bipolar) seçilirse katot 1 ve anot 0 iken ters yön rengiyle yanar; başka her durumda söner',
-  },
   // Logisim-evolution Buzzer (Input/Output-Extra): a 40 x 40 round body, the frequency, enable and volume inputs on one
   // side (facing west in evolution = not turned here: on the left) and the duty cycle in the middle of the bottom
   // ('bl') or top ('tr') side. evoBuzzerLayout places them for every turn
@@ -2152,16 +2127,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     ],
     description: 'Klavyeden basılan tuşun 7-bit standart ASCII kodunu (D0-D6) ve veri hazır (ST) sinyalini üretir',
   },
-  led: {
-    type: 'led',
-    name: 'Işıklı Gösterge (LED)',
-    category: 'outputs',
-    width: 48,
-    height: 62,
-    inputs: [{ id: 'in', name: 'D', type: 'input', relX: 0, relY: 30 }],
-    outputs: [],
-    description: 'Giriş 1 olduğunda parlayan dikey gerçekçi 5mm LED',
-  },
   buzzer: {
     type: 'buzzer',
     name: 'Sesli Uyarıcı & Müzik Buzzerı',
@@ -2181,7 +2146,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
   hexDigit: ioMeta('hexDigit', 'Hex Gösterge', '4 bitlik D girişini 0-F onaltılık rakamı olarak gösterir; tanımsız bitli girişte hiçbir segment yanmaz. DP girişi ondalık noktayı yakar, ayardan kaldırılabilir'),
   ledBar: ioMeta('ledBar', 'LED Çubuk', '1-32 segmentli LED çubuk: her segmente ayrı 1 bitlik giriş ya da tüm segmentlere tek geniş giriş (bit 0 en sağdaki segment)'),
   dotMatrix: ioMeta('dotMatrix', 'Nokta Matris', 'Satır ve sütunları 1-32 olan LED nokta matris. Sütun girişi: her sütuna bir giriş (bit 0 en alt nokta); satır girişi: her satıra bir giriş (bit 0 en sağ nokta); seçim: satır vektörü 1 olan satırlar sütun vektörünü gösterir (tarama)'),
-  rgbLed: io5Meta('rgbLed', 'RGB LED', 'Kırmızı, yeşil ve mavi girişli LED: her renk girişi 1 iken yanar, karışımlar ara renkleri verir; ortak anotta (aktif düşük) 0 iken yanar'),
   textLabel: {
     type: 'textLabel',
     name: 'Metin',
@@ -2344,9 +2308,8 @@ export function createComponentInstance(
 }
 
 // Parts whose single pin can be wider than 1 bit (Logisim Pin); the pin's width is the part's width. Registry parts
-// say so themselves (PartDefinition.widePin: switch, constant, do-not-connect mark)
-const BUILT_IN_WIDE_PINS: Partial<Record<ComponentType, WidePinSide>> = { led: 'input' };
-const widePinSide = (type: ComponentType): WidePinSide | undefined => getPart(type)?.widePin ?? BUILT_IN_WIDE_PINS[type];
+// say so themselves (PartDefinition.widePin: switch, LED, constant, do-not-connect mark)
+const widePinSide = (type: ComponentType): WidePinSide | undefined => getPart(type)?.widePin;
 
 export function getBitWidth(comp: CircuitComponentInstance): number {
   const side = widePinSide(comp.type);
@@ -2459,30 +2422,6 @@ const newPin = (comp: CircuitComponentInstance, id: string, name: string, type: 
   x: comp.x,
   y: comp.y,
 });
-
-// ---- Two-pin LED (Logisim-evolution std/io/extra TwoPinLed) -----------------------------------------------------
-export type TwoPinLedState = 'off' | 'forward' | 'reverse';
-
-/**
- * TwoPinLed.propagate: forward when the anode is 1 and the cathode 0; reverse (bipolar LEDs only) when the anode is
- * 0 and the cathode 1; off for anything else (an open pin or x / E included)
- */
-export function twoPinLedState(comp: CircuitComponentInstance): TwoPinLedState {
-  const a = comp.inputs[0]?.value;
-  const k = comp.inputs[1]?.value;
-  if (a === 1 && k === 0) return 'forward';
-  if (comp.state.ledBipolar && a === 0 && k === 1) return 'reverse';
-  return 'off';
-}
-
-export const TWO_PIN_LED_DEFAULTS = { on: '#f00000', off: '#404040', reverse: '#00f000' } as const;
-
-/** Fill colour of a two-pin LED in a state (evolution paints reverse in the off colour unless bipolar) */
-export function twoPinLedColor(comp: CircuitComponentInstance, st: TwoPinLedState): string {
-  if (st === 'forward') return comp.state.ioOnColor ?? TWO_PIN_LED_DEFAULTS.on;
-  if (st === 'reverse' && comp.state.ledBipolar) return comp.state.ledReverseColor ?? TWO_PIN_LED_DEFAULTS.reverse;
-  return comp.state.ledOffColor ?? TWO_PIN_LED_DEFAULTS.off;
-}
 
 // ---- Evolution buzzer (Logisim-evolution std/io/extra Buzzer) --------------------------------------------------
 export const EVO_BUZZER_DEFAULT_VOL_WIDTH = 7;
@@ -2888,8 +2827,8 @@ export function updatePinPositions(comp: CircuitComponentInstance): CircuitCompo
   const size = getComponentSize(comp);
   const cx = size.width / 2;
   const cy = size.height / 2;
-  // A wide pin drawn one cell per bit (LED, a registry part with widePinBody: switch) stays on the middle of its side
-  const sizedSide = comp.type === 'led' || getPart(comp.type)?.widePinBody ? widePinSide(comp.type) : undefined;
+  // A wide pin drawn one cell per bit (a registry part with widePinBody: switch, LED) stays on the middle of its side
+  const sizedSide = getPart(comp.type)?.widePinBody ? widePinSide(comp.type) : undefined;
   const sizedPin = sizedSide && getBitWidth(comp) > 1
     ? { relX: sizedSide === 'input' ? 0 : size.width, relY: Math.round(size.height / 2 / 10) * 10 }
     : undefined;
@@ -3850,8 +3789,6 @@ export function simulateCircuitStep(
         }
         break;
       }
-      case 'led':
-      case 'twoPinLed':
       case 'buzzer':
       case 'textLabel':
       case 'image': {
@@ -5159,7 +5096,7 @@ function booleanExprOf(
   const own = getPart(comp.type)?.boolean;
   if (own?.kind === 'source') return own.source?.(comp, ctx.inputNames.get(comp.id)) ?? OPAQUE_EXPR;
 
-  if (comp.type === 'led' || comp.type === 'buzzer' || own?.kind === 'sink') {
+  if (comp.type === 'buzzer' || own?.kind === 'sink') {
     const inPin = comp.inputs[0];
     if (!inPin) return '?';
     if (isWidePin(inPin)) return OPAQUE_EXPR;
@@ -5241,13 +5178,13 @@ export function generateBooleanExpression(
 function getObservableOutputs(components: CircuitComponentInstance[]) {
   const outputList: { id: string; name: string; compId: string; pinIndex?: number; width: number }[] = [];
   components.forEach((c) => {
-    // A registry part: a sink is shown like an LED, a source has no output to show
+    // A registry part: a sink is shown like the buzzer (an LED, a probe), a source has no output to show
     const own = getPart(c.type)?.boolean;
     if (own?.kind === 'source') return;
-    if (c.type === 'led' || c.type === 'buzzer' || own?.kind === 'sink') {
+    if (c.type === 'buzzer' || own?.kind === 'sink') {
       outputList.push({
         id: c.id,
-        name: c.label || (c.type === 'led' ? 'LED' : c.type === 'buzzer' ? 'Buzzer' : own?.sinkName ?? 'Prob'),
+        name: c.label || (c.type === 'buzzer' ? 'Buzzer' : own?.sinkName ?? 'Prob'),
         compId: c.id,
         width: c.inputs[0]?.width ?? 1,
       });
@@ -5441,7 +5378,7 @@ export function generateTruthTable(
     outputList.forEach((out) => {
       const found = simById.get(out.compId);
       let pin: CircuitPin | undefined;
-      if (found && (found.type === 'led' || found.type === 'buzzer' || getPart(found.type)?.boolean?.kind === 'sink')) {
+      if (found && (found.type === 'buzzer' || getPart(found.type)?.boolean?.kind === 'sink')) {
         pin = found.inputs[0];
       } else if (found && out.pinIndex !== undefined) {
         pin = found.outputs[out.pinIndex];

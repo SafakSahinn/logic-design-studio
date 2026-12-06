@@ -119,7 +119,7 @@ const TTL_TRANSISTORS: Record<TtlChipId, number> = {
 // Telnet are the outside world's in the HDL too, so no transistors are counted for their buffers)
 const INPUT_TYPES = ['dipSwitch', 'asciiKeyboard', 'joystick', 'matrixKeypad', 'portIo', 'realTimeClock', 'keyboard', 'telnet'];
 // Displays carry no logic (no transistors counted; the terminal and the RGB Video are the outside world's in the HDL)
-const OUTPUT_TYPES = ['led', 'sevenSegment', 'hexDigit', 'buzzer', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'twoPinLed', 'evoBuzzer', 'tty', 'rgbVideo'];
+const OUTPUT_TYPES = ['sevenSegment', 'hexDigit', 'buzzer', 'ledBar', 'dotMatrix', 'digitalOscilloscope', 'evoBuzzer', 'tty', 'rgbVideo'];
 // State-holding parts: timing paths start at their outputs and end at their inputs
 const SEQUENTIAL_TYPES: string[] = [...TTL_SEQ_TYPES];
 // Timing paths end at these parts' inputs and restart at their outputs (registry parts say so themselves: a RAM only

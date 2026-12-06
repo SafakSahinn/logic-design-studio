@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "RGB LED",
+    "toolbox": "RGB LED",
+    "badge": "RGB",
+    "description": "LED with red, green and blue inputs: each color lights while its input is 1, mixtures give the colors between; as common anode (active low) it lights on 0"
+  },
+  "attributes": {
+    "ioActive": {
+      "label": "Color lights",
+      "title": "Each color lights on 1 (common cathode, active high) or on 0 (common anode, active low)",
+      "options": {
+        "high": "On 1 (common cathode)",
+        "low": "On 0 (common anode)"
+      }
+    }
+  }
+}

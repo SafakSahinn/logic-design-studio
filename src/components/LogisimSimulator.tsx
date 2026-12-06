@@ -49,11 +49,8 @@ import {
   isInputVariable,
   minimizeBooleanExpression,
   truthTableColumnTerms,
-  getBitWidth,
   RAM_TYPES,
   pinKey as plexerPinKey,
-  twoPinLedColor,
-  twoPinLedState,
   evoBuzzerSamples,
   evoBuzzerSounding,
   getOscConfig,
@@ -92,7 +89,6 @@ import {
   io5Geometry,
   portIoPins,
   portPokeOf,
-  rgbLedBits,
   getComponentSize,
   tickClocks,
   configureImage,
@@ -104,7 +100,7 @@ import {
   imageShownSize,
   subcircuitLayoutOf,
 } from '../utils/circuitEngine';
-import { PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, drawWidePin, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup } from '../parts';
+import { PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup } from '../parts';
 import { AppearanceShapesSvg } from './AppearanceShapes';
 import { resolveDynamicLive, resolveDynamicTemplate } from '../utils/dynamicElements';
 import AppearanceEditor from './AppearanceEditor';
@@ -381,14 +377,11 @@ const compactNameOf = (type: string): { label: string; badge?: string } | undefi
 const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }> = {
   // TTL chips (Aşama 4): "7400 NAND x4" style label, chip number as badge
   ...Object.fromEntries(Object.values(TTL_CHIPS).map((c) => [`ttl${c.id}`, { label: c.title, badge: c.id }])),
-  twoPinLed: { label: 'İki Uçlu LED', badge: 'Anot / Katot' },
   dipSwitch: { label: 'DIP Anahtar', badge: 'DIP' },
   joystick: { label: 'Joystick', badge: 'Kol' },
   matrixKeypad: { label: 'Matris Tuş Takımı', badge: '4x4' },
   portIo: { label: 'Port G/Ç', badge: 'PIO' },
   realTimeClock: { label: 'Gerçek Zamanlı Saat', badge: 'RTC' },
-  led: { label: 'LED Lamba' },
-  rgbLed: { label: 'RGB LED', badge: 'RGB' },
   sevenSegment: { label: '7-Segment', badge: 'LED' },
   sevenSeg: { label: '7-Segment', badge: 'LED' },
   hexDigit: { label: 'Hex Gösterge', badge: 'HEX' },
@@ -3269,7 +3262,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       !!getPart(c.type)?.icInput || c.type === 'tunnel'
     );
     const outputComps = sheet.components.filter((c) =>
-      ['led', 'sevenSegment', 'buzzer', 'tunnel'].includes(c.type) || !!getPart(c.type)?.icOutput
+      ['sevenSegment', 'buzzer', 'tunnel'].includes(c.type) || !!getPart(c.type)?.icOutput
     );
 
     if (inputComps.length === 0 && outputComps.length === 0) {
@@ -3962,7 +3955,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
     const partRows = (c: CircuitComponentInstance, name: string): Row[] => {
       const rows: Row[] = [];
-      if (c.type === 'led' || c.type === 'buzzer') {
+      if (c.type === 'buzzer') {
         const w = c.inputs[0]?.width ?? 1;
         rows.push({ key: c.id, name: `${name}${sfx(w)} (OUT)`, kind: 'output', width: w, value: w > 1 ? busOf(c.inputs[0]) : c.inputs[0]?.value ?? 0 });
       } else if (c.type === 'dipSwitch' || c.type === 'ledBar' || c.type === 'hexDigit') {
@@ -4537,24 +4530,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     }
 
     switch (comp.type) {
-      // Logisim-evolution TwoPinLed.paintInstance (facing west, anode on the left): a round LED in its state's colour
-      // with the diode symbol through it, the triangle pointing from the anode to the cathode
-      case 'twoPinLed': {
-        const st = twoPinLedState(comp);
-        const line = isSelected ? '#2563eb' : '#000000';
-        return (
-          <g>
-            <title>{`İki uçlu LED${comp.state.ledBipolar ? ' (çift renkli)' : ''}: ${st === 'forward' ? 'yanıyor' : st === 'reverse' ? 'ters yönde yanıyor' : 'sönük'}. Sol uç anot, sağ uç katot`}</title>
-            <circle cx={10} cy={10} r={9} fill={twoPinLedColor(comp, st)} stroke={line} strokeWidth={2} />
-            <g stroke={line} strokeWidth={1} fill={line}>
-              <line x1={0} y1={10} x2={20} y2={10} />
-              <polygon points="7,5 7,15 13,10" />
-              <line x1={13} y1={6} x2={13} y2={14} />
-            </g>
-          </g>
-        );
-      }
-
       // Logisim-evolution Buzzer.paintInstance: a dark round body with three grey rings, a cross and a black middle
       case 'evoBuzzer': {
         const line = isSelected ? '#2563eb' : '#000000';
@@ -4577,149 +4552,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             </g>
             <circle cx={20} cy={20} r={5} fill="#000000" />
             <circle cx={20} cy={20} r={20} fill="none" stroke={line} strokeWidth={2} />
-          </g>
-        );
-      }
-
-      case 'led': {
-        if (getBitWidth(comp) > 1)
-          return drawWidePin({
-            dark: cadTheme === 'dark',
-            isSelected,
-            width: getBitWidth(comp),
-            bits: comp.inputs[0]?.bits ?? new Array<SignalValue>(getBitWidth(comp)).fill(comp.inputs[0]?.value ?? 'Z'),
-            size: getComponentSize(comp),
-          });
-        const inVal = comp.inputs[0]?.value === 1;
-        const color = comp.state.ledColor || 'green';
-
-        const colorMap = {
-          green: { grad: 'url(#ledGradOnGreen)', glow: '#22c55e', border: '#15803d', filter: 'url(#ledGlowGreen)' },
-          red: { grad: 'url(#ledGradOnRed)', glow: '#ef4444', border: '#991b1b', filter: 'url(#ledGlowRed)' },
-          blue: { grad: 'url(#ledGradOnBlue)', glow: '#3b82f6', border: '#1d4ed8', filter: 'url(#ledGlowBlue)' },
-          yellow: { grad: 'url(#ledGradOnYellow)', glow: '#eab308', border: '#a16207', filter: 'url(#ledGlowYellow)' },
-        };
-        const activeColor = colorMap[color];
-
-        return (
-          <g className="cursor-pointer group">
-            {/* Input Lead entering LED base from left */}
-            <path
-              d="M 0,30 L 14,30 L 14,38"
-              fill="none"
-              stroke={inVal ? activeColor.glow : '#94a3b8'}
-              strokeWidth={2.5}
-              strokeLinecap="round"
-            />
-
-            {/* Right Cathode Stub extending to ground */}
-            <line
-              x1={30}
-              y1={38}
-              x2={30}
-              y2={46}
-              stroke="#94a3b8"
-              strokeWidth={2}
-              strokeLinecap="round"
-            />
-
-            {/* Atmospheric Diffuse Glow Halo when ON */}
-            {inVal && (
-              <circle
-                cx={24}
-                cy={20}
-                r={26}
-                fill={activeColor.glow}
-                opacity={0.45}
-                filter="blur(8px)"
-              />
-            )}
-
-            {/* Upright 5mm Bullet Epoxy Dome & Collar Envelope */}
-            <path
-              d="M 10,20 A 14,14 0 0,1 38,20 L 38,34 L 41,34 L 41,38 L 7,38 L 7,34 L 10,34 Z"
-              fill={inVal ? activeColor.grad : 'url(#ledGradOff)'}
-              stroke={inVal ? activeColor.border : '#94a3b8'}
-              strokeWidth={1.5}
-              filter={inVal ? activeColor.filter : 'url(#gateShadow)'}
-            />
-
-            {/* Metallic Leadframe: Anode Post (left) & Cathode Anvil with die (right) */}
-            <line
-              x1={18}
-              y1={38}
-              x2={18}
-              y2={24}
-              stroke={inVal ? '#fef08a' : '#94a3b8'}
-              strokeWidth={1.5}
-              opacity={inVal ? 0.9 : 0.6}
-            />
-            <polygon
-              points="23,28 30,22 23,20"
-              fill={inVal ? '#fef08a' : '#94a3b8'}
-              opacity={inVal ? 0.9 : 0.6}
-            />
-            <line
-              x1={24}
-              y1={38}
-              x2={24}
-              y2={28}
-              stroke={inVal ? '#fef08a' : '#94a3b8'}
-              strokeWidth={1.5}
-              opacity={inVal ? 0.9 : 0.6}
-            />
-
-            {/* Semiconductor Micro-Die on Anvil */}
-            <rect
-              x={22.5}
-              y={22}
-              width={3}
-              height={3}
-              rx={0.5}
-              fill={inVal ? '#ffffff' : '#64748b'}
-            />
-
-            {/* Micro Gold Bond Wire */}
-            <path
-              d="M 23,23.5 Q 20.5,21.5 18,24"
-              fill="none"
-              stroke={inVal ? '#ffffff' : '#cbd5e1'}
-              strokeWidth={0.8}
-            />
-
-            {/* Glossy Specular Reflection Curve on Dome */}
-            <path
-              d="M 14,20 Q 15,11 24,9"
-              fill="none"
-              stroke="#ffffff"
-              strokeWidth={2}
-              strokeLinecap="round"
-              opacity={inVal ? 0.95 : 0.6}
-            />
-
-            {/* Bottom PCB Socket Base */}
-            <rect
-              x={10}
-              y={40}
-              width={28}
-              height={7}
-              rx={2}
-              fill="#1e293b"
-              stroke="#0f172a"
-              strokeWidth={1}
-            />
-
-            {/* Status text */}
-            <text
-              x={24}
-              y={57}
-              textAnchor="middle"
-              className={`text-[8.5px] font-mono font-bold select-none ${
-                inVal ? 'fill-emerald-700' : 'fill-slate-500'
-              }`}
-            >
-              {`LED (${comp.inputs[0]?.value === 1 ? 1 : comp.inputs[0]?.value === 0 ? 0 : comp.inputs[0]?.value === 'E' ? 'E' : 'x'})`}
-            </text>
           </g>
         );
       }
@@ -5356,18 +5188,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         );
       }
 
-      case 'rgbLed': {
-        // Logisim-evolution RgbLed.paintInstance: the colour of the lit inputs (black when none), outlined circle
-        const bits = rgbLedBits(comp);
-        const fill = `rgb(${bits & 1 ? 255 : 0}, ${bits & 2 ? 255 : 0}, ${bits & 4 ? 255 : 0})`;
-        return (
-          <g>
-            <circle cx={20} cy={20} r={18} fill={fill} stroke={isSelected ? '#3b82f6' : io5Stroke} strokeWidth={isSelected ? 3 : 2.5} filter={bits ? `drop-shadow(0 0 5px ${fill})` : undefined} />
-            <title>{`R=${bits & 1 ? 1 : 0} G=${bits & 2 ? 1 : 0} B=${bits & 4 ? 1 : 0}`}</title>
-          </g>
-        );
-      }
-
       case 'joystick': {
         // Logisim Joystick.paintInstance / Poker.paint: rounded box, stick from the centre to the ball. The stick
         // position is kept in screen directions; inside the rotated body it is turned back so the ball follows the mouse.
@@ -5798,7 +5618,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Active truth table summary of current canvas
   const canvasSummary = useMemo(() => {
     const inputs = components.filter((c) => isInputVariable(c) || isClockPart(c.type));
-    const outputs = components.filter((c) => c.type === 'led' || getPart(c.type)?.boolean?.kind === 'sink');
+    const outputs = components.filter((c) => getPart(c.type)?.boolean?.kind === 'sink');
     return { inputs, outputs };
   }, [components]);
 

@@ -87,6 +87,9 @@ import './ram';
 import './rom';
 import './dualRam';
 import './random';
+import './led';
+import './twoPinLed';
+import './rgbLed';
 
 export {
   allParts,
@@ -226,5 +229,7 @@ export {
   ramPinWidth,
   type RamConfig,
 } from './shared/ram';
+export { TWO_PIN_LED_DEFAULTS, twoPinLedColor, twoPinLedState, type TwoPinLedState } from './twoPinLed/model';
+export { rgbLedBits } from './rgbLed/model';
 export { PLEXER_MAX_SELECT, PLEXER_TYPES, configurePlexer, getPlexerConfig, plexerLayout, type PlexerConfig, type PlexerType } from './shared/plexer';
 export { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, pgStateCount } from './programmableGenerator/model';

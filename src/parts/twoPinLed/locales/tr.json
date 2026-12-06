@@ -1,0 +1,49 @@
+{
+  "meta": {
+    "name": "İki Uçlu LED (Two-Pin LED)",
+    "toolbox": "İki Uçlu LED",
+    "badge": "Anot / Katot",
+    "description": "İki uçlu LED: anot 1 ve katot 0 iken yanar. Çift renkli (bipolar) seçilirse katot 1 ve anot 0 iken ters yön rengiyle yanar; başka her durumda söner"
+  },
+  "attributes": {
+    "ioOnColor": {
+      "label": "Yanık renk",
+      "title": "Anot 1, katot 0 iken LED'in rengi"
+    },
+    "ledOffColor": {
+      "label": "Sönük renk",
+      "title": "Sönükken LED'in rengi"
+    },
+    "ledBipolar": {
+      "label": "Çift renkli",
+      "title": "Açıksa katot 1, anot 0 iken LED ters yön rengiyle yanar; kapalıysa o durumda söner",
+      "options": {
+        "no": "Hayır",
+        "yes": "Evet"
+      }
+    },
+    "ledReverseColor": {
+      "label": "Ters renk",
+      "title": "Çift renkli LED ters yönde sürülünce rengi"
+    }
+  },
+  "colors": {
+    "red": "Kırmızı",
+    "green": "Yeşil",
+    "blue": "Mavi",
+    "yellow": "Sarı",
+    "orange": "Turuncu",
+    "white": "Beyaz",
+    "darkGray": "Koyu gri",
+    "black": "Siyah"
+  },
+  "body": {
+    "title": "İki uçlu LED: {{state}}. Sol uç anot, sağ uç katot",
+    "titleBipolar": "İki uçlu LED (çift renkli): {{state}}. Sol uç anot, sağ uç katot",
+    "state": {
+      "forward": "yanıyor",
+      "reverse": "ters yönde yanıyor",
+      "off": "sönük"
+    }
+  }
+}

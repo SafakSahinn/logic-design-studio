@@ -1,0 +1,22 @@
+{
+  "meta": {
+    "name": "Işıklı Gösterge (LED)",
+    "toolbox": "LED Lamba",
+    "description": "Giriş 1 olduğunda parlayan dikey gerçekçi 5mm LED"
+  },
+  "attributes": {
+    "width": {
+      "label": "Bit genişliği",
+      "title": "Pinin taşıdığı bit sayısı (1-32)"
+    },
+    "ledColor": {
+      "label": "Renk",
+      "options": {
+        "green": "Yeşil",
+        "red": "Kırmızı",
+        "blue": "Mavi",
+        "yellow": "Sarı"
+      }
+    }
+  }
+}

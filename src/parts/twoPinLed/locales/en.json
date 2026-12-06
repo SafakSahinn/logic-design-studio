@@ -1,0 +1,49 @@
+{
+  "meta": {
+    "name": "Two-Pin LED",
+    "toolbox": "Two-Pin LED",
+    "badge": "Anode / Cathode",
+    "description": "Two-pin LED: lights while the anode is 1 and the cathode 0. A bipolar LED also lights in its reverse colour while the cathode is 1 and the anode 0; in every other case it is off"
+  },
+  "attributes": {
+    "ioOnColor": {
+      "label": "On color",
+      "title": "The LED's color while the anode is 1 and the cathode 0"
+    },
+    "ledOffColor": {
+      "label": "Off color",
+      "title": "The LED's color while it is off"
+    },
+    "ledBipolar": {
+      "label": "Bipolar",
+      "title": "On: the LED lights in its reverse color while the cathode is 1 and the anode 0; off: it stays dark then",
+      "options": {
+        "no": "No",
+        "yes": "Yes"
+      }
+    },
+    "ledReverseColor": {
+      "label": "Reverse color",
+      "title": "The color of a bipolar LED driven the other way round"
+    }
+  },
+  "colors": {
+    "red": "Red",
+    "green": "Green",
+    "blue": "Blue",
+    "yellow": "Yellow",
+    "orange": "Orange",
+    "white": "White",
+    "darkGray": "Dark gray",
+    "black": "Black"
+  },
+  "body": {
+    "title": "Two-pin LED: {{state}}. Left pin anode, right pin cathode",
+    "titleBipolar": "Two-pin LED (bipolar): {{state}}. Left pin anode, right pin cathode",
+    "state": {
+      "forward": "lit",
+      "reverse": "lit in reverse",
+      "off": "off"
+    }
+  }
+}

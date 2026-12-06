@@ -170,7 +170,7 @@ function wrap(e: string): string {
 // Joystick and real-time clock values come from outside (an FPGA pin / a board resource); a matrix keypad
 // and a port I/O are blocks (their pins go both ways), see their cases below
 const INPUT_TYPES = ['dipSwitch', 'asciiKeyboard', 'joystick', 'realTimeClock'];
-const OUTPUT_TYPES = ['led', 'buzzer', 'sevenSegment', 'hexDigit', 'ledBar', 'dotMatrix', 'rgbLed', 'digitalOscilloscope', 'evoBuzzer', 'twoPinLed'];
+const OUTPUT_TYPES = ['buzzer', 'sevenSegment', 'hexDigit', 'ledBar', 'dotMatrix', 'digitalOscilloscope', 'evoBuzzer'];
 const PASSIVE_TYPES = ['textLabel', 'image'];
 // Parts of the component registry say their role themselves (a block by default)
 const partHdlRole = (c: CircuitComponentInstance) => getPart(c.type)?.hdlIo?.role;
@@ -1462,31 +1462,15 @@ function buildModule(
         continue;
       }
       const label = c.label || c.type;
-      if (c.type === 'twoPinLed') {
-        // Evolution has no HDL for it: 1 while the LED lights forward (anode 1, cathode 0); a bipolar LED also has
-        // a _rev output, 1 while it lights in reverse. An open pin keeps the LED off, as in the simulator. The
-        // outputs are the LED's state, not one of its pins, so a test vector cannot name them
-        const [an, ka] = [c.inputs[0]?.id, c.inputs[1]?.id];
-        const fwd = names.make(`out_${label}`, 'out_led');
-        addPort({ name: fwd, dir: 'out', width: 1, source: { compId: c.id, type: c.type, pins: [] } });
-        emit(fwd, L.and([inputExpr(an, L.zero), L.not(inputExpr(ka, L.one))]));
-        if (c.state.ledBipolar) {
-          const rev = names.make(`out_${label}_rev`, 'out_led_rev');
-          addPort({ name: rev, dir: 'out', width: 1, source: { compId: c.id, type: c.type, group: 'rev', pins: [] } });
-          emit(rev, L.and([L.not(inputExpr(an, L.one)), inputExpr(ka, L.zero)]));
-        }
-        continue;
-      }
       const groups: { suffix: string; pins: typeof c.inputs }[] =
         c.type === 'buzzer'
               ? [
                   { suffix: 'en', pins: c.inputs.slice(0, 1) },
                   { suffix: 'note', pins: c.inputs.slice(1, 5) },
                 ]
-              : c.type === 'hexDigit' || c.type === 'dotMatrix' || c.type === 'rgbLed' || c.type === 'evoBuzzer' || c.type === 'digitalOscilloscope'
+              : c.type === 'hexDigit' || c.type === 'dotMatrix' || c.type === 'evoBuzzer' || c.type === 'digitalOscilloscope'
                 ? // one port per input: the hex digit's 4-bit value and DP; each column / row / select vector of a
-                  // matrix; an RGB LED's red, green and blue (the input level: lit on 1, active low is the board pin's);
-                  // an evolution buzzer's frequency, enable, volume and duty cycle, for a tone generator outside
+                  // matrix; an evolution buzzer's frequency, enable, volume and duty cycle, for a tone generator outside
                   // (evolution has no HDL for its Buzzer); a digital oscilloscope's clock, inputs, enable and clear,
                   // for a logic analyzer (an FPGA's built-in one or an outside one; evolution has no HDL for it)
                   c.inputs.map((p) => {
@@ -1501,8 +1485,8 @@ function buildModule(
         // A multi-bit LED / display input has its own width; a group of
         // 1-bit inputs (7-segment, separated LED bar) is one vector, bit i = input i
         const wide = g.pins.length === 1 && (g.pins[0].width ?? 1) > 1;
-        const busWidth = c.type === 'led' || wide ? (g.pins[0].width ?? 1) : 0;
-        const width = c.type === 'led' || wide ? busWidth : g.pins.length;
+        const busWidth = wide ? (g.pins[0].width ?? 1) : 0;
+        const width = wide ? busWidth : g.pins.length;
         const pins = (busWidth > 1 ? g.pins.slice(0, 1) : g.pins.slice(0, width)).map((p) => p.id);
         addPort({ name: pn, dir: 'out', width, source: { compId: c.id, type: c.type, group: g.suffix || undefined, pins } });
         if (busWidth > 1) emit(pn, compose(readBits(g.pins[0].id, busWidth).bits));

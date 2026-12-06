@@ -44,9 +44,7 @@ function kindsFor(type: string, dir: PinDir): readonly BoardIoKind[] {
   switch (type) {
     case 'dipSwitch':
       return INPUT_KINDS;
-    case 'led':
     case 'ledBar':
-    case 'twoPinLed':
     case 'hexDigit':
       return LED_KINDS;
     default:

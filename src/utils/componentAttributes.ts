@@ -8,7 +8,6 @@ import { MAX_BIT_WIDTH } from '../types/logic';
 import {
   LEVEL_TRIGGER_TYPES,
   GATE_WIDTH_TYPES,
-  TWO_PIN_LED_DEFAULTS,
   configureEvoBuzzer,
   getEvoBuzzerConfig,
   configureOsc,
@@ -69,11 +68,9 @@ import {
   PORT_IO_MAX,
   IO_MAX_SIZE,
   type IoConfig,
-  getBitWidth,
   getGateWidth,
   getTrigger,
   type TriggerMode,
-  setBitWidth,
   setGateWidth,
   updatePinPositions,
 } from './circuitEngine';
@@ -201,9 +198,6 @@ const withState = (comp: CircuitComponentInstance, patch: Partial<CircuitCompone
   stateOnly: true,
 });
 
-/** Edit that changed the part's pins: unchanged parts give null so they don't count as a change */
-const resized = (old: CircuitComponentInstance, next: CircuitComponentInstance): AttrEdit | null => (next === old ? null : { comp: next });
-
 // ---------------------------------------------------------------------------------------------------------
 // Attribute tables
 // ---------------------------------------------------------------------------------------------------------
@@ -217,68 +211,6 @@ const gateWidthAttr: AttrDef = {
   get: (c) => getGateWidth(c),
   set: (c, v) => (getGateWidth(c) === Number(v) ? null : { comp: setGateWidth(c, Number(v)), stateOnly: true }),
 };
-
-const bitWidthAttr: AttrDef = {
-  key: 'width',
-  label: 'Bit genişliği',
-  kind: 'select',
-  title: 'Pinin taşıdığı bit sayısı (1-32)',
-  options: WIDTH_OPTIONS,
-  get: (c) => getBitWidth(c),
-  set: (c, v) => (getBitWidth(c) === Number(v) ? null : resized(c, setBitWidth(c, Number(v)))),
-};
-
-const LED_COLOR_CHOICES: AttrOption[] = [
-  { value: '#f00000', label: 'Kırmızı', swatch: '#f00000' },
-  { value: '#00f000', label: 'Yeşil', swatch: '#00f000' },
-  { value: '#0000ff', label: 'Mavi', swatch: '#0000ff' },
-  { value: '#ffff00', label: 'Sarı', swatch: '#ffff00' },
-  { value: '#ff8000', label: 'Turuncu', swatch: '#ff8000' },
-  { value: '#ffffff', label: 'Beyaz', swatch: '#ffffff' },
-];
-
-const ledColorAttrOf = (
-  key: 'ioOnColor' | 'ledOffColor' | 'ledReverseColor',
-  label: string,
-  title: string,
-  dflt: string,
-  extra: AttrOption[] = [],
-  visible?: (c: CircuitComponentInstance) => boolean
-): AttrDef => ({
-  key,
-  label,
-  kind: 'buttons',
-  title,
-  options: (c) => colorChoices([...extra, ...LED_COLOR_CHOICES.filter((o) => !extra.some((e) => e.value === o.value))], c.state[key]),
-  get: (c) => c.state[key] ?? dflt,
-  set: (c, v) => {
-    const color = String(v).toLowerCase();
-    if ((c.state[key] ?? dflt) === color) return null;
-    return withState(c, { [key]: color === dflt ? undefined : color });
-  },
-  ...(visible ? { visible } : {}),
-});
-
-const twoPinLedAttrs: AttrDef[] = [
-  ledColorAttrOf('ioOnColor', 'Yanık renk', 'Anot 1, katot 0 iken LED\'in rengi', TWO_PIN_LED_DEFAULTS.on),
-  ledColorAttrOf('ledOffColor', 'Sönük renk', 'Sönükken LED\'in rengi', TWO_PIN_LED_DEFAULTS.off, [
-    { value: TWO_PIN_LED_DEFAULTS.off, label: 'Koyu gri', swatch: TWO_PIN_LED_DEFAULTS.off },
-    { value: '#000000', label: 'Siyah', swatch: '#000000' },
-  ]),
-  {
-    key: 'ledBipolar',
-    label: 'Çift renkli',
-    kind: 'buttons',
-    title: 'Açıksa katot 1, anot 0 iken LED ters yön rengiyle yanar; kapalıysa o durumda söner',
-    options: [
-      { value: 'no', label: 'Hayır' },
-      { value: 'yes', label: 'Evet' },
-    ],
-    get: (c) => (c.state.ledBipolar ? 'yes' : 'no'),
-    set: (c, v) => ((c.state.ledBipolar ? 'yes' : 'no') === v ? null : withState(c, { ledBipolar: v === 'yes' ? true : undefined })),
-  },
-  ledColorAttrOf('ledReverseColor', 'Ters renk', 'Çift renkli LED ters yönde sürülünce rengi', TWO_PIN_LED_DEFAULTS.reverse, [], (c) => !!c.state.ledBipolar),
-];
 
 // ---- Evolution buzzer (Logisim-evolution Input/Output-Extra Buzzer) ------------------------------------------------
 const evoBuzzerAttrs: AttrDef[] = [
@@ -455,20 +387,6 @@ const oscAttrs: AttrDef[] = [
   },
 ];
 
-const ledColorAttr: AttrDef = {
-  key: 'ledColor',
-  label: 'Renk',
-  kind: 'buttons',
-  options: [
-    { value: 'green', label: 'Yeşil', swatch: '#10b981' },
-    { value: 'red', label: 'Kırmızı', swatch: '#f43f5e' },
-    { value: 'blue', label: 'Mavi', swatch: '#3b82f6' },
-    { value: 'yellow', label: 'Sarı', swatch: '#fbbf24' },
-  ],
-  get: (c) => c.state.ledColor || 'green',
-  set: (c, v) => ((c.state.ledColor || 'green') === v ? null : withState(c, { ledColor: v as 'green' | 'red' | 'blue' | 'yellow' })),
-};
-
 const labelPosAttr: AttrDef = {
   key: 'labelPos',
   label: 'Etiket yeri',
@@ -489,12 +407,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   const list: AttrDef[] = [];
   if (GATE_WIDTH_TYPES.includes(type)) list.push(gateWidthAttr);
   switch (type) {
-    case 'led':
-      list.push(bitWidthAttr);
-      break;
-    case 'twoPinLed':
-      list.push(...twoPinLedAttrs);
-      break;
     case 'evoBuzzer':
       list.push(...evoBuzzerAttrs);
       break;
@@ -528,9 +440,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
     case 'realTimeClock':
       list.push(rtcTypeAttr, rtcSizeAttr);
       break;
-    case 'rgbLed':
-      list.push(rgbActiveAttr);
-      break;
     case 'binToBcd':
       list.push(binBitsAttr);
       break;
@@ -563,7 +472,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   }
   if (isTtlType(type)) list.push(ttlVccGndAttr, ttlInternalAttr);
   if (type === 'ttl74123') list.push(...MONO_RC_ATTRS);
-  if (type === 'led') list.push(ledColorAttr);
   if (type !== 'textLabel' && type !== 'image') list.push(labelPosAttr);
   return list;
 }
@@ -761,19 +669,6 @@ const rtcSizeAttr: AttrDef = {
   ],
   get: (c) => getIo5Config(c).rtcSize,
   set: (c, v) => reconfigureIo5(c, { rtcSize: v as Io5Config['rtcSize'] }),
-};
-
-const rgbActiveAttr: AttrDef = {
-  key: 'ioActive',
-  label: 'Renk yanar',
-  kind: 'buttons',
-  title: "Her renk 1'de (ortak katot, aktif yüksek) ya da 0'da (ortak anot, aktif düşük) yanar",
-  options: [
-    { value: 'high', label: "1'de (ortak katot)" },
-    { value: 'low', label: "0'da (ortak anot)" },
-  ],
-  get: (c) => (c.state.ioActiveLow ? 'low' : 'high'),
-  set: (c, v) => ((c.state.ioActiveLow ? 'low' : 'high') === v ? null : withState(c, { ioActiveLow: v === 'low' })),
 };
 
 // ---- BFH parts of Aşama 5b: the binary to BCD converter's input width; digit outputs that go away leave their

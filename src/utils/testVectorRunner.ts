@@ -126,7 +126,7 @@ export interface ParsedTestVector {
 }
 
 // Output parts of the older format, in canvas order: own label when unique and not the default, else OUT0, OUT1...
-const isLegacyOutput = (c: CircuitComponentInstance) => ['led', 'buzzer'].includes(c.type) || !!getPart(c.type)?.icOutput;
+const isLegacyOutput = (c: CircuitComponentInstance) => c.type === 'buzzer' || !!getPart(c.type)?.icOutput;
 const legacyOutputNames = (outputs: CircuitComponentInstance[]): Map<string, string> => {
   const count = new Map<string, number>();
   for (const c of outputs) count.set((c.label || '').trim(), (count.get((c.label || '').trim()) || 0) + 1);

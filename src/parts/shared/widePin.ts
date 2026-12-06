@@ -1,6 +1,6 @@
 // A part whose single pin may be wider than 1 bit (Aşama 7e-2): the pin's width is the part's bit width, like a
 // Pin, a Constant or a Do Not Connect mark. The registry parts that have such a pin (PartDefinition.widePin) share
-// this; the old LED uses it through getBitWidth / setBitWidth until it moves too.
+// this (switch, LED, constant, do-not-connect mark).
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
 import { MAX_BIT_WIDTH } from '../../types/logic';
 import type { PartAttribute } from '../registry';

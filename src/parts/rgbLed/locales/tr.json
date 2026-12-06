@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "name": "RGB LED",
+    "toolbox": "RGB LED",
+    "badge": "RGB",
+    "description": "Kırmızı, yeşil ve mavi girişli LED: her renk girişi 1 iken yanar, karışımlar ara renkleri verir; ortak anotta (aktif düşük) 0 iken yanar"
+  },
+  "attributes": {
+    "ioActive": {
+      "label": "Renk yanar",
+      "title": "Her renk 1'de (ortak katot, aktif yüksek) ya da 0'da (ortak anot, aktif düşük) yanar",
+      "options": {
+        "high": "1'de (ortak katot)",
+        "low": "0'da (ortak anot)"
+      }
+    }
+  }
+}
