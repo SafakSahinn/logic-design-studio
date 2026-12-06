@@ -30,6 +30,7 @@ import {
   configureRam,
   configureIo,
   defaultIoConfig,
+  IO_DISPLAY_TYPES,
   IO_TYPES,
   type IoConfig,
   configureIo5,
@@ -251,7 +252,7 @@ function mapCircCompType(name: string, isOutputPin: boolean, constantVal?: strin
 }
 
 // I/O parts placed on their exact Logisim connection points (Aşama 3g)
-const IO_IMPORT = new Set<ComponentType>([...IO_TYPES, 'sevenSegment', ...IO5_TYPES, 'rgbLed']);
+const IO_IMPORT = new Set<ComponentType>([...IO_TYPES, ...IO_DISPLAY_TYPES, ...IO5_TYPES, 'rgbLed']);
 // Aşama 5a parts (the RGB LED is a registry part with fixed pins; the others are set up with configureIo5)
 const IO5_IMPORT = new Set<ComponentType>([...IO5_TYPES, 'rgbLed']);
 

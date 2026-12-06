@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "LED Çubuk",
+    "toolbox": "LED Çubuk",
+    "badge": "Bar",
+    "description": "1-32 segmentli LED çubuk: her segmente ayrı 1 bitlik giriş ya da tüm segmentlere tek geniş giriş (bit 0 en sağdaki segment)"
+  }
+}

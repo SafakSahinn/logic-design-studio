@@ -60,8 +60,6 @@ import {
   getEvoBuzzerConfig,
   wallClockNow,
   getIoConfig,
-  matrixDots,
-  segmentsLit,
   toggleDipSwitch,
   getIo5Config,
   binToBcdBits,
@@ -382,11 +380,7 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   matrixKeypad: { label: 'Matris Tuş Takımı', badge: '4x4' },
   portIo: { label: 'Port G/Ç', badge: 'PIO' },
   realTimeClock: { label: 'Gerçek Zamanlı Saat', badge: 'RTC' },
-  sevenSegment: { label: '7-Segment', badge: 'LED' },
   sevenSeg: { label: '7-Segment', badge: 'LED' },
-  hexDigit: { label: 'Hex Gösterge', badge: 'HEX' },
-  ledBar: { label: 'LED Çubuk', badge: 'Bar' },
-  dotMatrix: { label: 'Nokta Matris', badge: 'Matris' },
   buzzer: { label: 'Buzzer', badge: 'Ses' },
   evoBuzzer: { label: 'Ses Üreteci', badge: 'Hz' },
   digitalOscilloscope: { label: 'Dijital Osiloskop', badge: 'Osilo' },
@@ -3958,24 +3952,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       if (c.type === 'buzzer') {
         const w = c.inputs[0]?.width ?? 1;
         rows.push({ key: c.id, name: `${name}${sfx(w)} (OUT)`, kind: 'output', width: w, value: w > 1 ? busOf(c.inputs[0]) : c.inputs[0]?.value ?? 0 });
-      } else if (c.type === 'dipSwitch' || c.type === 'ledBar' || c.type === 'hexDigit') {
-        // one bus trace: the switches (bit i = switch i+1), the LED bar inputs (D0.. or D) or the hex digit's D
-        const w = c.type === 'hexDigit' ? 4 : getIoConfig(c).size;
-        const bits: SignalValue[] =
-          c.type === 'dipSwitch'
-            ? c.outputs.map((p) => p.value)
-            : c.type === 'ledBar' && getIoConfig(c).ledBarMode === 'separated'
-              ? c.inputs.map((p) => p.value)
-              : c.inputs[0]?.bits
-                ? [...c.inputs[0].bits]
-                : Array<SignalValue>(c.inputs[0]?.width ?? 1).fill('X');
-        rows.push({
-          key: `${c.id}_io`,
-          name: `${name} ${c.type === 'dipSwitch' ? 'Q' : 'D'}${sfx(w)}`,
-          kind: c.type === 'dipSwitch' ? 'input' : 'output',
-          width: w,
-          value: bits.length > 1 ? bits : bits[0] ?? 0,
-        });
+      } else if (c.type === 'dipSwitch') {
+        // one bus trace: the switches (bit i = switch i+1)
+        const w = getIoConfig(c).size;
+        const bits: SignalValue[] = c.outputs.map((p) => p.value);
+        rows.push({ key: `${c.id}_io`, name: `${name} Q${sfx(w)}`, kind: 'input', width: w, value: bits.length > 1 ? bits : bits[0] ?? 0 });
       } else if (c.type === 'portIo') {
         // the pin row as the port shows it (bit i = pin i)
         const w = getIo5Config(c).portSize;
@@ -5363,95 +5344,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           </g>
         );
       }
-
-      case 'hexDigit':
-      case 'sevenSegment': {
-        // Logisim SevenSegment.drawBase: segment a..g + DP, lit colour per settings
-        const lit = segmentsLit(comp);
-        const hex = comp.type === 'hexDigit';
-        const hasDp = comp.state.ioDp ?? true;
-        const onColor = comp.state.ioOnColor ?? (hex || comp.type === 'sevenSegment' ? '#f00000' : '#00ff00');
-        const offColor = '#2a1518';
-        const W = hex ? 60 : 72;
-        const H = hex ? 100 : 96;
-        // segments as the 7-segment part always drew them (hex digit: the same, 3px left and 3px down)
-        const dx = hex ? -3 : 0;
-        const dy = hex ? 3 : 0;
-        const segs: Array<[number, number, number, number]> = [
-          [28, 14, 26, 5], // a
-          [50, 19, 5, 22], // b
-          [50, 47, 5, 22], // c
-          [28, 69, 26, 5], // d
-          [27, 47, 5, 22], // e
-          [27, 19, 5, 22], // f
-          [28, 42, 26, 5], // g
-        ].map(([x, y, w, h]) => [x + dx, y + dy, w, h] as [number, number, number, number]);
-        const labels = hex ? (hasDp ? ['D', 'DP'] : ['D']) : ['A', 'B', 'C', 'D', 'E', 'F', 'G', ...(hasDp ? ['.'] : [])];
-        const labelY = (i: number) => (hex ? 30 + 30 * i : 10 + 10 * i);
-        return (
-          <g filter="url(#gateShadow)">
-            <rect x={hex ? 0 : 14} y={2} width={hex ? W : 56} height={H - 4} rx={6} fill="#090d16" stroke={isSelected ? '#3b82f6' : '#1e293b'} strokeWidth={isSelected ? 2 : 1.5} />
-            {labels.map((lbl, i) => (
-              <text key={lbl} x={hex ? 6 : 8} y={labelY(i) + 3} textAnchor={hex ? 'start' : 'middle'} className="text-[7.5px] font-mono font-bold fill-slate-400 select-none">
-                {lbl}
-              </text>
-            ))}
-            {segs.map(([x, y, w, h], i) => (
-              <rect key={i} x={x} y={y} width={w} height={h} rx={1.5} fill={lit[i] ? onColor : offColor} filter={lit[i] ? `drop-shadow(0 0 4px ${onColor})` : undefined} />
-            ))}
-            {hasDp && (
-              <circle cx={59 + dx} cy={71 + dy} r={3} fill={lit[7] ? onColor : offColor} filter={lit[7] ? `drop-shadow(0 0 4px ${onColor})` : undefined} />
-            )}
-            <text x={hex ? W / 2 + 6 : 42} y={H - 8} textAnchor="middle" className="text-[7px] font-mono font-bold fill-slate-500 select-none">
-              {hex ? 'HEX' : comp.state.ioActiveLow ? '7-SEG CA' : '7-SEG'}
-            </text>
-          </g>
-        );
-      }
-
-      case 'ledBar':
-      case 'dotMatrix': {
-        // Logisim DotMatrixBase.paintInstance: dark field, one dot per cell (LED bar: 1 row of padded segments 3 dots tall)
-        const cfg = getIoConfig(comp);
-        const bar = comp.type === 'ledBar';
-        const cols = bar ? cfg.size : cfg.cols;
-        const rows = bar ? 1 : cfg.rows;
-        const cellH = bar ? 60 : 20;
-        const dots = matrixDots(comp);
-        const onColor = comp.state.ioOnColor ?? '#00ff00';
-        const offColor = '#4b5563';
-        const errColor = '#c00000';
-        const shape = bar ? 'padded' : comp.state.dotShape ?? 'square';
-        const cells: React.ReactNode[] = [];
-        for (let r = 0; r < rows; r++) {
-          for (let c = 0; c < cols; c++) {
-            const v = dots[r * cols + c];
-            const fill = v === 1 ? onColor : v === 0 ? offColor : errColor;
-            const x = 20 * c;
-            const y = cellH * r;
-            const key = r * cols + c;
-            if (shape === 'circle') cells.push(<circle key={key} cx={x + 10} cy={y + 10} r={8} fill={fill} />);
-            else if (shape === 'padded') cells.push(<rect key={key} x={x + 4} y={y + cellH / 5} width={12} height={(cellH * 3) / 5} fill={fill} />);
-            else cells.push(<rect key={key} x={x} y={y} width={20} height={20} fill={fill} />);
-          }
-        }
-        return (
-          <g>
-            <rect x={0} y={0} width={20 * cols} height={cellH * rows} fill="#262b33" />
-            {cells}
-            <rect
-              x={0}
-              y={0}
-              width={20 * cols}
-              height={cellH * rows}
-              fill="none"
-              stroke={isSelected ? '#3b82f6' : bar ? 'none' : '#3f3f46'}
-              strokeWidth={isSelected ? 2.5 : 2}
-            />
-          </g>
-        );
-      }
-
 
       case 'asciiKeyboard': {
         const char = comp.state.asciiChar ?? 'A';

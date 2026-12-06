@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Dot Matrix",
+    "toolbox": "Dot Matrix",
+    "badge": "Matrix",
+    "description": "LED dot matrix of 1-32 rows and columns. Column input: one input per column (bit 0 the bottom dot); row input: one input per row (bit 0 the rightmost dot); select: the rows whose row vector bit is 1 show the column vector (scanning)"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Hex Gösterge",
+    "toolbox": "Hex Gösterge",
+    "badge": "HEX",
+    "description": "4 bitlik D girişini 0-F onaltılık rakamı olarak gösterir; tanımsız bitli girişte hiçbir segment yanmaz. DP girişi ondalık noktayı yakar, ayardan kaldırılabilir"
+  }
+}

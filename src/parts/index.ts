@@ -90,6 +90,10 @@ import './random';
 import './led';
 import './twoPinLed';
 import './rgbLed';
+import './sevenSegment';
+import './hexDigit';
+import './ledBar';
+import './dotMatrix';
 
 export {
   allParts,
@@ -231,5 +235,18 @@ export {
 } from './shared/ram';
 export { TWO_PIN_LED_DEFAULTS, twoPinLedColor, twoPinLedState, type TwoPinLedState } from './twoPinLed/model';
 export { rgbLedBits } from './rgbLed/model';
+export {
+  IO_DISPLAY_TYPES,
+  IO_MAX_SIZE,
+  clampIo,
+  configureDisplayPins,
+  defaultIoConfig,
+  getIoConfig,
+  isIoDisplay,
+  matrixDots,
+  segmentsLit,
+  type IoConfig,
+  type IoDot,
+} from './shared/ioDisplay';
 export { PLEXER_MAX_SELECT, PLEXER_TYPES, configurePlexer, getPlexerConfig, plexerLayout, type PlexerConfig, type PlexerType } from './shared/plexer';
 export { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, pgStateCount } from './programmableGenerator/model';

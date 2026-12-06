@@ -17,6 +17,12 @@ import type { TtlType } from '../types/circuit';
 import {
   allParts,
   ARITH_TYPES,
+  clampIo,
+  configureDisplayPins,
+  defaultIoConfig,
+  getIoConfig,
+  isIoDisplay,
+  type IoConfig,
   configureMemPins,
   configureRamPins,
   getCounterMax,
@@ -99,108 +105,31 @@ export {
 // and the .circ files
 export { TWO_PIN_LED_DEFAULTS, rgbLedBits, twoPinLedColor, twoPinLedState, type TwoPinLedState } from '../parts';
 
-// ---- Parametric I/O parts (Logisim std/io; Aşama 3g) ------------------------------------------------
-// dipSwitch = Logisim-evolution DipSwitch, ledBar = evolution LedBar, dotMatrix = Logisim DotMatrix,
-// hexDigit = Logisim Hex Digit Display. Our drawings are twice Logisim's (one dot / segment / switch = 20px)
-// so every pin sits on the 10px grid; the pin order and bit order are Logisim's.
+// ---- LED bar, dot matrix, hex digit, 7-segment display: registry parts (src/parts/<id>; settings, pins, layout and
+// what they show in src/parts/shared/ioDisplay.ts). The DIP switch below shares their settings; the helpers serve
+// the IC appearance shapes, the canvas and the .circ files.
+export { IO_DISPLAY_TYPES, IO_MAX_SIZE, defaultIoConfig, getIoConfig, matrixDots, segmentsLit, type IoConfig, type IoDot } from '../parts';
 
-export interface IoConfig {
-  /** DIP switches / LED bar segments, 1-32 */
-  size: number;
-  ledBarMode: 'separated' | 'oneWire';
-  cols: number;
-  rows: number;
-  matrixInput: 'column' | 'row' | 'select';
-  /** Pins on the bottom / left side (bl) or on the top / right side (tr) (evolution 'selloc') */
-  selectLoc: 'bl' | 'tr';
-  /** Hex digit / 7-segment decimal point input */
-  dp: boolean;
-}
-
-export function defaultIoConfig(): IoConfig {
-  return { size: 8, ledBarMode: 'separated', cols: 5, rows: 7, matrixInput: 'column', selectLoc: 'bl', dp: true };
-}
+// ---- DIP switch (Logisim-evolution DipSwitch; Aşama 3g) ---------------------------------------------------
+// Our drawing is twice Logisim's (one switch = 20px) so every pin sits on the 10px grid; the pin order is Logisim's.
 
 function ioPinKeys(type: ComponentType, cfg: IoConfig): { inputs: string[]; outputs: string[] } {
   const seq = (p: string, n: number) => Array.from({ length: n }, (_, i) => `${p}${i}`);
-  switch (type) {
-    case 'dipSwitch':
-      return { inputs: [], outputs: seq('out', cfg.size) };
-    case 'ledBar':
-      return { inputs: cfg.ledBarMode === 'oneWire' ? ['in'] : seq('in', cfg.size), outputs: [] };
-    case 'dotMatrix':
-      if (cfg.matrixInput === 'column') return { inputs: seq('c', cfg.cols), outputs: [] };
-      if (cfg.matrixInput === 'row') return { inputs: seq('r', cfg.rows), outputs: [] };
-      return { inputs: ['col', 'row'], outputs: [] };
-    case 'hexDigit':
-      return { inputs: cfg.dp ? ['in', 'dp'] : ['in'], outputs: [] };
-    default:
-      return { inputs: [], outputs: [] };
-  }
+  return type === 'dipSwitch' ? { inputs: [], outputs: seq('out', cfg.size) } : { inputs: [], outputs: [] };
 }
 
-function ioPinWidth(type: ComponentType, key: string, cfg: IoConfig): number {
-  if (type === 'ledBar' && key === 'in') return cfg.ledBarMode === 'oneWire' ? cfg.size : 1;
-  if (type === 'dotMatrix') {
-    if (key === 'col') return cfg.cols;
-    if (key === 'row') return cfg.rows;
-    return key.startsWith('c') ? cfg.rows : cfg.cols;
-  }
-  if (type === 'hexDigit' && key === 'in') return 4;
-  return 1;
-}
+const ioPinWidth = (_type: ComponentType, _key: string, _cfg: IoConfig): number => 1;
 
-function ioPinLabel(type: ComponentType, key: string): string {
-  const n = key.replace(/^\D+/, '');
-  if (type === 'dipSwitch') return `Q${n}`;
-  if (type === 'ledBar') return key === 'in' ? 'D' : `D${n}`;
-  if (type === 'hexDigit') return key === 'dp' ? 'DP' : 'D';
-  if (key === 'col') return 'C';
-  if (key === 'row') return 'R';
-  return `${key[0].toUpperCase()}${n}`;
-}
+const ioPinLabel = (_type: ComponentType, key: string): string => `Q${key.replace(/^\D+/, '')}`;
 
-/** Body size and pin points (unrotated, relative to the top-left corner) of a parametric I/O part */
-export function ioGeometry(type: ComponentType, cfg: IoConfig): { width: number; height: number; pins: Record<string, { x: number; y: number }> } {
+/** Body size and pin points (unrotated, relative to the top-left corner) of a DIP switch */
+export function ioGeometry(_type: ComponentType, cfg: IoConfig): { width: number; height: number; pins: Record<string, { x: number; y: number }> } {
   const pins: Record<string, { x: number; y: number }> = {};
   const U = 20;
-  if (type === 'dipSwitch') {
-    // Logisim-evolution facing east: the switches stacked top to bottom, one output each on the right
-    const n = cfg.size;
-    for (let i = 0; i < n; i++) pins[`out${i}`] = { x: 3 * U, y: U * (i + 1) };
-    return { width: 3 * U, height: U * (n + 1), pins };
-  }
-  if (type === 'hexDigit') {
-    // width - height a multiple of 20: rotated about its centre the pins stay on the 10px grid and on the body edge
-    return { width: 60, height: 100, pins: { in: { x: 0, y: 30 }, dp: { x: 0, y: 60 } } };
-  }
-  // LED bar = a 1-row dot matrix (evolution LedBar: segments 3 dots tall, 'separated' = column input, 'one wire' = row input)
-  const bar = type === 'ledBar';
-  const cols = bar ? cfg.size : cfg.cols;
-  const rows = bar ? 1 : cfg.rows;
-  const cellH = bar ? 3 * U : U;
-  const width = U * cols;
-  const height = cellH * rows;
-  const tr = cfg.selectLoc === 'tr';
-  const mode = bar ? (cfg.ledBarMode === 'oneWire' ? 'row' : 'column') : cfg.matrixInput;
-  if (mode === 'column') {
-    // Logisim: column i's pin under the middle of the column (above it with selloc top-right), bit 0 = bottom dot
-    for (let i = 0; i < cols; i++) pins[bar ? `in${i}` : `c${i}`] = { x: U * i + U / 2, y: tr ? 0 : height };
-  } else if (mode === 'row') {
-    // Logisim: row i's pin beside the middle of the row, bit 0 = rightmost dot
-    for (let i = 0; i < rows; i++) pins[bar ? 'in' : `r${i}`] = { x: tr ? width : 0, y: cellH * i + cellH / 2 };
-  } else if (rows === 1) {
-    // Logisim-evolution select with one row: column vector on the left, row bit on the right
-    pins.col = { x: 0, y: U / 2 };
-    pins.row = { x: width, y: U / 2 };
-  } else {
-    // Logisim select: column vector, row vector 10px (ours 20px) below it, around the middle of the side
-    const x = tr ? width : 0;
-    const y0 = (U / 2) * rows - U / 2;
-    pins.col = { x, y: y0 };
-    pins.row = { x, y: y0 + U };
-  }
-  return { width, height, pins };
+  // Logisim-evolution facing east: the switches stacked top to bottom, one output each on the right
+  const n = cfg.size;
+  for (let i = 0; i < n; i++) pins[`out${i}`] = { x: 3 * U, y: U * (i + 1) };
+  return { width: 3 * U, height: U * (n + 1), pins };
 }
 
 function ioMeta(type: ComponentType, name: string, description: string): ComponentMetadata {
@@ -2143,9 +2072,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     outputs: [],
     description: 'EN girişi 1 iken ses çalar. N0-N3 (4-Bit) nota girişleriyle 16 farklı müzik notası/şarkı çalabilir',
   },
-  hexDigit: ioMeta('hexDigit', 'Hex Gösterge', '4 bitlik D girişini 0-F onaltılık rakamı olarak gösterir; tanımsız bitli girişte hiçbir segment yanmaz. DP girişi ondalık noktayı yakar, ayardan kaldırılabilir'),
-  ledBar: ioMeta('ledBar', 'LED Çubuk', '1-32 segmentli LED çubuk: her segmente ayrı 1 bitlik giriş ya da tüm segmentlere tek geniş giriş (bit 0 en sağdaki segment)'),
-  dotMatrix: ioMeta('dotMatrix', 'Nokta Matris', 'Satır ve sütunları 1-32 olan LED nokta matris. Sütun girişi: her sütuna bir giriş (bit 0 en alt nokta); satır girişi: her satıra bir giriş (bit 0 en sağ nokta); seçim: satır vektörü 1 olan satırlar sütun vektörünü gösterir (tarama)'),
   textLabel: {
     type: 'textLabel',
     name: 'Metin',
@@ -2167,26 +2093,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
     outputs: [],
     description:
       'Devreye süs ya da açıklama için resim koyar: PNG, JPEG, GIF ya da BMP dosyası devrenin içine gömülür. Bacağı ve mantığı yok; çerçeve boyutu, sığdır / uzat / kapla, lisans ve atıf ayarlanır. Ctrl+V panodaki resmi yeni bir Resim olarak yapıştırır',
-  },
-  sevenSegment: {
-    type: 'sevenSegment',
-    name: '7-Segment LED Ekran',
-    category: 'outputs',
-    // 80 x 100 (drawing 72 x 96): rotated about its centre the pins stay on the 10px grid and on the body edge
-    width: 80,
-    height: 100,
-    inputs: [
-      { id: 'inA', name: 'A', type: 'input', relX: 0, relY: 10 },
-      { id: 'inB', name: 'B', type: 'input', relX: 0, relY: 20 },
-      { id: 'inC', name: 'C', type: 'input', relX: 0, relY: 30 },
-      { id: 'inD', name: 'D', type: 'input', relX: 0, relY: 40 },
-      { id: 'inE', name: 'E', type: 'input', relX: 0, relY: 50 },
-      { id: 'inF', name: 'F', type: 'input', relX: 0, relY: 60 },
-      { id: 'inG', name: 'G', type: 'input', relX: 0, relY: 70 },
-      { id: 'inDP', name: 'DP', type: 'input', relX: 0, relY: 80 },
-    ],
-    outputs: [],
-    description: 'A-G ve DP girişleriyle kontrol edilen klasik 7-segment LED göstergesi',
   },
   bcdTo7Seg: {
     type: 'bcdTo7Seg',
@@ -2593,45 +2499,20 @@ export function configureRam(comp: CircuitComponentInstance, patch: Partial<RamC
  */
 // ---- Parametric I/O parts: settings and what the displays show (Aşama 3g) -----------------------------
 
-export const IO_TYPES = new Set<ComponentType>(['dipSwitch', 'ledBar', 'dotMatrix', 'hexDigit']);
-export const IO_MAX_SIZE = 32;
-
-const clampIo = (n: number) => Math.max(1, Math.min(IO_MAX_SIZE, Math.round(n)));
-
-export function getIoConfig(comp: CircuitComponentInstance): IoConfig {
-  const d = defaultIoConfig();
-  const st = comp.state;
-  return {
-    size: clampIo(st.ioSize ?? d.size),
-    ledBarMode: st.ledBarMode ?? d.ledBarMode,
-    cols: clampIo(st.matrixCols ?? d.cols),
-    rows: clampIo(st.matrixRows ?? d.rows),
-    matrixInput: st.matrixInput ?? d.matrixInput,
-    selectLoc: st.selectLoc ?? d.selectLoc,
-    dp: st.ioDp ?? d.dp,
-  };
-}
+export const IO_TYPES = new Set<ComponentType>(['dipSwitch']);
 
 /**
- * New settings of a DIP switch / LED bar / dot matrix / hex digit / 7-segment display; pins keep their ids
- * (and wires), widths follow the settings. A DIP switch keeps the positions of the switches that still exist.
+ * New settings of a DIP switch / LED bar / dot matrix / hex digit / 7-segment display, pins placed; pins keep their
+ * ids (and wires), widths follow the settings. A DIP switch keeps the positions of the switches that still exist.
+ * The displays are registry parts (configureDisplayPins); this stays for the demo circuits and the .circ importer.
  */
 export function configureIo(comp: CircuitComponentInstance, patch: Partial<IoConfig>): CircuitComponentInstance {
+  if (isIoDisplay(comp.type)) return updatePinPositions(configureDisplayPins(comp, patch));
   const cfg: IoConfig = { ...getIoConfig(comp), ...patch };
   cfg.size = clampIo(cfg.size);
   cfg.cols = clampIo(cfg.cols);
   cfg.rows = clampIo(cfg.rows);
   const state = { ...comp.state };
-  if (comp.type === 'sevenSegment') {
-    // Logisim-evolution 'decimalPoint': without it the part has the 7 segment inputs only
-    state.ioDp = cfg.dp;
-    const meta = COMPONENT_CATALOG.sevenSegment;
-    const has = new Map(comp.inputs.map((p) => [pinKey(comp, p), p]));
-    const inputs = meta.inputs
-      .filter((p) => cfg.dp || p.id !== 'inDP')
-      .map((p) => has.get(p.id) ?? newPin(comp, p.id, p.name, 'input'));
-    return updatePinPositions({ ...comp, inputs, state });
-  }
   const keys = ioPinKeys(comp.type, cfg);
   const old = new Map<string, CircuitPin>();
   for (const p of [...comp.inputs, ...comp.outputs]) old.set(pinKey(comp, p), p);
@@ -2643,17 +2524,6 @@ export function configureIo(comp: CircuitComponentInstance, patch: Partial<IoCon
   if (comp.type === 'dipSwitch') {
     state.ioSize = cfg.size;
     state.dipBits = cfg.size >= 32 ? (state.dipBits ?? 0) >>> 0 : ((state.dipBits ?? 0) % 2 ** cfg.size) >>> 0;
-  } else if (comp.type === 'ledBar') {
-    state.ioSize = cfg.size;
-    state.ledBarMode = cfg.ledBarMode;
-    state.selectLoc = cfg.selectLoc;
-  } else if (comp.type === 'dotMatrix') {
-    state.matrixCols = cfg.cols;
-    state.matrixRows = cfg.rows;
-    state.matrixInput = cfg.matrixInput;
-    state.selectLoc = cfg.selectLoc;
-  } else if (comp.type === 'hexDigit') {
-    state.ioDp = cfg.dp;
   }
   return updatePinPositions({
     ...comp,
@@ -2706,74 +2576,6 @@ export function toggleDipSwitch(comp: CircuitComponentInstance, i: number): Circ
   const n = getIoConfig(comp).size;
   if (i < 0 || i >= n) return comp;
   return { ...comp, state: { ...comp.state, dipBits: ((comp.state.dipBits ?? 0) ^ (1 << i)) >>> 0 } };
-}
-
-// A display dot / segment: 1 lit, 0 dark, 'E' Logisim's error colour (an input that is neither 0 nor 1)
-export type IoDot = 1 | 0 | 'E';
-const dotOf = (v: SignalValue): IoDot => (v === 1 ? 1 : v === 0 ? 0 : 'E');
-
-/**
- * Dots of a dot matrix (or LED bar = 1 row), row-major from the top-left corner, as Logisim's DotMatrix
- * State.setColumn / setRow / setSelect leave them (persistence 0):
- * - column input i: bit k lights row rows-1-k of column i (bit 0 = bottom)
- * - row input i: bit k lights column cols-1-k of row i (bit 0 = rightmost)
- * - select: row r is on when row bit rows-1-r is 1, then column c shows column bit c (bit 0 = leftmost);
- *   a 0 row is dark, any other row value shows the error colour
- */
-export function matrixDots(comp: CircuitComponentInstance): IoDot[] {
-  const cfg = getIoConfig(comp);
-  const bar = comp.type === 'ledBar';
-  const cols = bar ? cfg.size : cfg.cols;
-  const rows = bar ? 1 : cfg.rows;
-  const mode = bar ? (cfg.ledBarMode === 'oneWire' ? 'row' : 'column') : cfg.matrixInput;
-  const dots: IoDot[] = new Array<IoDot>(rows * cols).fill('E');
-  const at = (key: string, w: number) => readBits(comp.inputs.find((p) => pinKey(comp, p) === key), w);
-  if (mode === 'column') {
-    for (let c = 0; c < cols; c++) {
-      const v = at(bar ? `in${c}` : `c${c}`, rows);
-      for (let k = 0; k < rows; k++) dots[(rows - 1 - k) * cols + c] = dotOf(v[k]);
-    }
-  } else if (mode === 'row') {
-    for (let r = 0; r < rows; r++) {
-      const v = at(bar ? 'in' : `r${r}`, cols);
-      for (let k = 0; k < cols; k++) dots[r * cols + (cols - 1 - k)] = dotOf(v[k]);
-    }
-  } else {
-    const colV = at('col', cols);
-    const rowV = at('row', rows);
-    for (let r = 0; r < rows; r++) {
-      const whole = rowV[rows - 1 - r];
-      for (let c = 0; c < cols; c++) dots[r * cols + c] = whole === 1 ? dotOf(colV[c]) : whole === 0 ? 0 : 'E';
-    }
-  }
-  return dots;
-}
-
-// Logisim HexDigit: the segments of each value, a..g. An input with any x / E bit lights nothing (evolution's
-// BLANK no-data display; Logisim 2.7.1 drew a dash)
-const HEX_SEGMENTS = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67, 0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71];
-
-/**
- * Lit segments of a 7-segment display or hex digit: a, b, c, d, e, f, g, dp. A 7-segment input lights its
- * segment when it is 1 (active high) or when it is anything but 1 (active low, like Logisim: an open input
- * is lit then); a hex digit lights the DP on a 1.
- */
-export function segmentsLit(comp: CircuitComponentInstance): boolean[] {
-  const dp = comp.state.ioDp ?? true;
-  if (comp.type === 'hexDigit') {
-    const v = bitsToNumber(readBits(comp.inputs.find((p) => pinKey(comp, p) === 'in'), 4));
-    const segs = v === undefined ? 0 : HEX_SEGMENTS[v & 15];
-    const dpIn = comp.inputs.find((p) => pinKey(comp, p) === 'dp');
-    return [...Array.from({ length: 7 }, (_, i) => ((segs >> i) & 1) === 1), dp && dpIn?.value === 1];
-  }
-  const low = comp.state.ioActiveLow === true;
-  const keys = ['inA', 'inB', 'inC', 'inD', 'inE', 'inF', 'inG', 'inDP'];
-  return keys.map((k, i) => {
-    if (i === 7 && !dp) return false;
-    const p = comp.inputs.find((q) => pinKey(comp, q) === k);
-    const one = p?.value === 1;
-    return low ? !one : one;
-  });
 }
 
 /**
@@ -3732,10 +3534,6 @@ export function simulateCircuitStep(
             hasChanged = true;
           }
         }
-        break;
-      }
-      case 'sevenSegment': {
-        // Direct segment mapping handled in renderer
         break;
       }
       case 'buzzer': {

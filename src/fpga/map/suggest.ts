@@ -36,7 +36,6 @@ const NO_RESOURCE_BUILT_IN = new Set([
   'rgbVideo',
   'asciiKeyboard',
   'buzzer',
-  'dotMatrix',
 ]);
 const noResource = (type: string) => NO_RESOURCE_BUILT_IN.has(type) || !!getPart(type)?.fpga?.noResource;
 
@@ -44,9 +43,6 @@ function kindsFor(type: string, dir: PinDir): readonly BoardIoKind[] {
   switch (type) {
     case 'dipSwitch':
       return INPUT_KINDS;
-    case 'ledBar':
-    case 'hexDigit':
-      return LED_KINDS;
     default:
       // a part of the component registry names its own kinds
       return getPart(type)?.fpga?.kinds ?? (dir === 'in' ? INPUT_KINDS : dir === 'out' ? LED_KINDS : INOUT_KINDS);

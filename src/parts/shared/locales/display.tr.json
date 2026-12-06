@@ -1,0 +1,78 @@
+{
+  "attributes": {
+    "ioActive": {
+      "label": "Segment yanar",
+      "title": "1'de (ortak katot, aktif yüksek) ya da 0'da (ortak anot, aktif düşük) yanar. Aktif düşükte 1 olmayan her giriş, açık uç dahil, segmenti yakar",
+      "options": {
+        "high": "1'de (ortak katot)",
+        "low": "0'da (ortak anot)"
+      }
+    },
+    "ioDp": {
+      "label": "Ondalık nokta",
+      "title": "DP girişi ve noktası; kaldırılınca DP girişindeki tel açık uç olarak kalır",
+      "options": {
+        "on": "Var",
+        "off": "Yok"
+      }
+    },
+    "ioOnColor": {
+      "label": "Renk",
+      "title": "Yanan segmentin / noktanın rengi",
+      "options": {
+        "red": "Kırmızı",
+        "green": "Yeşil",
+        "blue": "Mavi",
+        "yellow": "Sarı",
+        "orange": "Turuncu",
+        "white": "Beyaz"
+      }
+    },
+    "ledBarSize": {
+      "label": "Segment sayısı",
+      "title": "LED çubuktaki segment sayısı (1-32)"
+    },
+    "ledBarMode": {
+      "label": "Giriş",
+      "title": "Ayrı: her segmente bir 1 bitlik giriş (D0 en soldaki). Tek tel: tek n bitlik giriş, bit 0 en sağdaki segment",
+      "options": {
+        "separated": "Ayrı",
+        "oneWire": "Tek tel"
+      }
+    },
+    "matrixCols": {
+      "label": "Sütun",
+      "title": "Sütun sayısı (1-32)"
+    },
+    "matrixRows": {
+      "label": "Satır",
+      "title": "Satır sayısı (1-32)"
+    },
+    "matrixInput": {
+      "label": "Giriş",
+      "title": "Sütun: her sütuna satır sayısı kadar bitlik bir giriş, bit 0 en alttaki nokta. Satır: her satıra sütun sayısı kadar bitlik bir giriş, bit 0 en sağdaki nokta. Seçim: C (sütun vektörü, bit 0 en sol) ve R (satır vektörü, en üst satır en yüksek bit); R biti 1 olan satırlar C'yi gösterir",
+      "options": {
+        "column": "Sütun",
+        "row": "Satır",
+        "select": "Seçim"
+      }
+    },
+    "ioSelectLoc": {
+      "label": "Giriş kenarı",
+      "title": "Girişlerin bulunduğu kenar",
+      "options": {
+        "bl": "Alt / Sol",
+        "tr": "Üst / Sağ"
+      }
+    },
+    "dotShape": {
+      "label": "Nokta şekli",
+      "title": "Noktaların çizim şekli",
+      "options": {
+        "square": "Kare",
+        "circle": "Daire",
+        "padded": "Boşluklu kare"
+      }
+    }
+  }
+}

@@ -39,11 +39,6 @@ export type ComponentType =
   // Outputs
   | 'buzzer'
   | 'textLabel'
-  | 'sevenSegment'
-  // Parametric displays (Logisim std/io HexDigit, DotMatrix; evolution LedBar; Aşama 3g)
-  | 'hexDigit'
-  | 'ledBar'
-  | 'dotMatrix'
   // Logisim-evolution RGB LED (Aşama 5a)
   // Combinational Blocks
   | 'bcdTo7Seg'

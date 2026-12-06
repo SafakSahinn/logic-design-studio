@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "7-Segment LED Ekran",
+    "toolbox": "7-Segment",
+    "badge": "LED",
+    "description": "A-G ve DP girişleriyle kontrol edilen klasik 7-segment LED göstergesi"
+  }
+}

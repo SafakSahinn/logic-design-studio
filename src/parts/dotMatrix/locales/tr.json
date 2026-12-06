@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Nokta Matris",
+    "toolbox": "Nokta Matris",
+    "badge": "Matris",
+    "description": "Satır ve sütunları 1-32 olan LED nokta matris. Sütun girişi: her sütuna bir giriş (bit 0 en alt nokta); satır girişi: her satıra bir giriş (bit 0 en sağ nokta); seçim: satır vektörü 1 olan satırlar sütun vektörünü gösterir (tarama)"
+  }
+}

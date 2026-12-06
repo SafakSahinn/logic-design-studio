@@ -1,0 +1,78 @@
+{
+  "attributes": {
+    "ioActive": {
+      "label": "Segment lights",
+      "title": "Lights on 1 (common cathode, active high) or on 0 (common anode, active low). Active low, every input that is not 1, an open end included, lights its segment",
+      "options": {
+        "high": "On 1 (common cathode)",
+        "low": "On 0 (common anode)"
+      }
+    },
+    "ioDp": {
+      "label": "Decimal point",
+      "title": "The DP input and its dot; when removed, the wire on the DP input stays as an open end",
+      "options": {
+        "on": "Yes",
+        "off": "No"
+      }
+    },
+    "ioOnColor": {
+      "label": "Color",
+      "title": "Color of a lit segment / dot",
+      "options": {
+        "red": "Red",
+        "green": "Green",
+        "blue": "Blue",
+        "yellow": "Yellow",
+        "orange": "Orange",
+        "white": "White"
+      }
+    },
+    "ledBarSize": {
+      "label": "Segments",
+      "title": "Number of segments in the LED bar (1-32)"
+    },
+    "ledBarMode": {
+      "label": "Input",
+      "title": "Separate: one 1-bit input per segment (D0 the leftmost). One wire: a single n-bit input, bit 0 the rightmost segment",
+      "options": {
+        "separated": "Separate",
+        "oneWire": "One wire"
+      }
+    },
+    "matrixCols": {
+      "label": "Columns",
+      "title": "Number of columns (1-32)"
+    },
+    "matrixRows": {
+      "label": "Rows",
+      "title": "Number of rows (1-32)"
+    },
+    "matrixInput": {
+      "label": "Input",
+      "title": "Column: one input per column, as many bits as rows, bit 0 the bottom dot. Row: one input per row, as many bits as columns, bit 0 the rightmost dot. Select: C (column vector, bit 0 the leftmost) and R (row vector, the top row the highest bit); the rows whose R bit is 1 show C",
+      "options": {
+        "column": "Column",
+        "row": "Row",
+        "select": "Select"
+      }
+    },
+    "ioSelectLoc": {
+      "label": "Input side",
+      "title": "The side the inputs are on",
+      "options": {
+        "bl": "Bottom / left",
+        "tr": "Top / right"
+      }
+    },
+    "dotShape": {
+      "label": "Dot shape",
+      "title": "How the dots are drawn",
+      "options": {
+        "square": "Square",
+        "circle": "Circle",
+        "padded": "Padded square"
+      }
+    }
+  }
+}

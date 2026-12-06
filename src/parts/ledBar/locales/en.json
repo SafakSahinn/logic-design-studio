@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "LED Bar",
+    "toolbox": "LED Bar",
+    "badge": "Bar",
+    "description": "LED bar of 1-32 segments: a separate 1-bit input per segment or one wide input for all of them (bit 0 the rightmost segment)"
+  }
+}

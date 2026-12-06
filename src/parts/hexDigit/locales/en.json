@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Hex Display",
+    "toolbox": "Hex Display",
+    "badge": "HEX",
+    "description": "Shows its 4-bit D input as a hexadecimal digit 0-F; an input with an undefined bit lights no segment. The DP input lights the decimal point and can be removed in the settings"
+  }
+}

@@ -416,18 +416,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
     case 'dipSwitch':
       list.push(dipSizeAttr);
       break;
-    case 'ledBar':
-      list.push(ledBarSizeAttr, ledBarModeAttr, ioSelectLocAttr, ioColorAttr);
-      break;
-    case 'dotMatrix':
-      list.push(matrixColsAttr, matrixRowsAttr, matrixInputAttr, ioSelectLocAttr, dotShapeAttr, ioColorAttr);
-      break;
-    case 'hexDigit':
-      list.push(ioDpAttr, ioColorAttr);
-      break;
-    case 'sevenSegment':
-      list.push(ioActiveAttr, ioDpAttr, ioColorAttr);
-      break;
     case 'joystick':
       list.push(joyBitsAttr, joyColorAttr, joyBgAttr);
       break;
@@ -493,7 +481,7 @@ const triggerAttr: AttrDef = {
   set: (c, v) => (getTrigger(c) === v ? null : withState(c, { trigger: v as TriggerMode })),
 };
 
-// ---- I/O parts (Logisim std/io, Aşama 3g): the part keeps its top-left corner; pins a smaller size removes are
+// ---- DIP switch (Logisim std/io, Aşama 3g): the part keeps its top-left corner; pins a smaller size removes are
 // named null (their wires stay as open ends), the other pins keep their ids and their wires follow them
 function reconfigureIo(c: CircuitComponentInstance, patch: Partial<IoConfig>): AttrEdit | null {
   const cur = getIoConfig(c);
@@ -554,6 +542,18 @@ const joyBitsAttr: AttrDef = {
   get: (c) => getIo5Config(c).joyBits,
   set: (c, v) => reconfigureIo5(c, { joyBits: Number(v) }),
 };
+
+/** Colours offered for the joystick's ball (Logisim lets any colour; a colour from a .circ file is kept and listed) */
+const IO_ON_COLORS = [
+  { value: '#f00000', label: 'Kırmızı' },
+  { value: '#00ff00', label: 'Yeşil' },
+  { value: '#3b82f6', label: 'Mavi' },
+  { value: '#fbbf24', label: 'Sarı' },
+  { value: '#f97316', label: 'Turuncu' },
+  { value: '#f8fafc', label: 'Beyaz' },
+];
+/** Default ball colour (Logisim's joystick: Color.RED) */
+const ioDefaultOnColor = (type: ComponentType) => (type === 'joystick' ? '#ff0000' : '#00ff00');
 
 const joyColorAttr: AttrDef = {
   key: 'ioOnColor',
@@ -1200,149 +1200,6 @@ const dipSizeAttr: AttrDef = {
   options: IO_SIZE_OPTIONS,
   get: (c) => getIoConfig(c).size,
   set: (c, v) => reconfigureIo(c, { size: Number(v) }),
-};
-
-const ledBarSizeAttr: AttrDef = {
-  key: 'ledBarSize',
-  label: 'Segment sayısı',
-  kind: 'select',
-  title: 'LED çubuktaki segment sayısı (1-32)',
-  options: IO_SIZE_OPTIONS,
-  get: (c) => getIoConfig(c).size,
-  set: (c, v) => reconfigureIo(c, { size: Number(v) }),
-};
-
-const ledBarModeAttr: AttrDef = {
-  key: 'ledBarMode',
-  label: 'Giriş',
-  kind: 'buttons',
-  title: 'Ayrı: her segmente bir 1 bitlik giriş (D0 en soldaki). Tek tel: tek n bitlik giriş, bit 0 en sağdaki segment',
-  options: [
-    { value: 'separated', label: 'Ayrı' },
-    { value: 'oneWire', label: 'Tek tel' },
-  ],
-  get: (c) => getIoConfig(c).ledBarMode,
-  set: (c, v) => reconfigureIo(c, { ledBarMode: v as IoConfig['ledBarMode'] }),
-};
-
-const matrixColsAttr: AttrDef = {
-  key: 'matrixCols',
-  label: 'Sütun',
-  kind: 'select',
-  title: 'Sütun sayısı (1-32)',
-  options: IO_SIZE_OPTIONS,
-  get: (c) => getIoConfig(c).cols,
-  set: (c, v) => reconfigureIo(c, { cols: Number(v) }),
-};
-
-const matrixRowsAttr: AttrDef = {
-  key: 'matrixRows',
-  label: 'Satır',
-  kind: 'select',
-  title: 'Satır sayısı (1-32)',
-  options: IO_SIZE_OPTIONS,
-  get: (c) => getIoConfig(c).rows,
-  set: (c, v) => reconfigureIo(c, { rows: Number(v) }),
-};
-
-const matrixInputAttr: AttrDef = {
-  key: 'matrixInput',
-  label: 'Giriş',
-  kind: 'buttons',
-  title:
-    'Sütun: her sütuna satır sayısı kadar bitlik bir giriş, bit 0 en alttaki nokta. Satır: her satıra sütun sayısı kadar bitlik bir giriş, bit 0 en sağdaki nokta. ' +
-    'Seçim: C (sütun vektörü, bit 0 en sol) ve R (satır vektörü, en üst satır en yüksek bit); R biti 1 olan satırlar C\'yi gösterir',
-  options: [
-    { value: 'column', label: 'Sütun' },
-    { value: 'row', label: 'Satır' },
-    { value: 'select', label: 'Seçim' },
-  ],
-  get: (c) => getIoConfig(c).matrixInput,
-  set: (c, v) => reconfigureIo(c, { matrixInput: v as IoConfig['matrixInput'] }),
-};
-
-const ioSelectLocAttr: AttrDef = {
-  key: 'ioSelectLoc',
-  label: 'Giriş kenarı',
-  kind: 'buttons',
-  title: 'Girişlerin bulunduğu kenar',
-  options: [
-    { value: 'bl', label: 'Alt / Sol' },
-    { value: 'tr', label: 'Üst / Sağ' },
-  ],
-  // the one-row select matrix has its pins on both sides either way
-  visible: (c) => !(c.type === 'dotMatrix' && getIoConfig(c).matrixInput === 'select' && getIoConfig(c).rows === 1),
-  get: (c) => getIoConfig(c).selectLoc,
-  set: (c, v) => reconfigureIo(c, { selectLoc: v as 'bl' | 'tr' }),
-};
-
-const dotShapeAttr: AttrDef = {
-  key: 'dotShape',
-  label: 'Nokta şekli',
-  kind: 'buttons',
-  title: 'Noktaların çizim şekli',
-  options: [
-    { value: 'square', label: 'Kare' },
-    { value: 'circle', label: 'Daire' },
-    { value: 'padded', label: 'Boşluklu kare' },
-  ],
-  get: (c) => c.state.dotShape ?? 'square',
-  set: (c, v) => ((c.state.dotShape ?? 'square') === v ? null : withState(c, { dotShape: v as 'square' | 'circle' | 'padded' })),
-};
-
-const ioDpAttr: AttrDef = {
-  key: 'ioDp',
-  label: 'Ondalık nokta',
-  kind: 'buttons',
-  title: 'DP girişi ve noktası; kaldırılınca DP girişindeki tel açık uç olarak kalır',
-  options: [
-    { value: 'on', label: 'Var' },
-    { value: 'off', label: 'Yok' },
-  ],
-  get: (c) => (getIoConfig(c).dp ? 'on' : 'off'),
-  set: (c, v) => reconfigureIo(c, { dp: v === 'on' }),
-};
-
-const ioActiveAttr: AttrDef = {
-  key: 'ioActive',
-  label: 'Segment yanar',
-  kind: 'buttons',
-  title:
-    '1\'de (ortak katot, aktif yüksek) ya da 0\'da (ortak anot, aktif düşük) yanar. Aktif düşükte 1 olmayan her giriş, açık uç dahil, segmenti yakar',
-  options: [
-    { value: 'high', label: "1'de (ortak katot)" },
-    { value: 'low', label: "0'da (ortak anot)" },
-  ],
-  get: (c) => (c.state.ioActiveLow ? 'low' : 'high'),
-  set: (c, v) => ((c.state.ioActiveLow ? 'low' : 'high') === v ? null : withState(c, { ioActiveLow: v === 'low' })),
-};
-
-/** Colours offered for a lit segment / dot (Logisim lets any colour; a colour from a .circ file is kept and listed) */
-export const IO_ON_COLORS = [
-  { value: '#f00000', label: 'Kırmızı' },
-  { value: '#00ff00', label: 'Yeşil' },
-  { value: '#3b82f6', label: 'Mavi' },
-  { value: '#fbbf24', label: 'Sarı' },
-  { value: '#f97316', label: 'Turuncu' },
-  { value: '#f8fafc', label: 'Beyaz' },
-];
-/** Default lit colour (Logisim: 7-segment / hex digit red 240,0,0; dot matrix / LED bar Color.GREEN; joystick ball Color.RED) */
-export const ioDefaultOnColor = (type: ComponentType) =>
-  type === 'joystick' ? '#ff0000' : type === 'sevenSegment' || type === 'hexDigit' ? '#f00000' : '#00ff00';
-
-const ioColorAttr: AttrDef = {
-  key: 'ioOnColor',
-  label: 'Renk',
-  kind: 'buttons',
-  title: 'Yanan segmentin / noktanın rengi',
-  options: (c) => {
-    const cur = c.state.ioOnColor;
-    const list: AttrOption[] = IO_ON_COLORS.map((o) => ({ ...o, swatch: o.value }));
-    if (cur && !list.some((o) => o.value === cur)) list.push({ value: cur, label: cur, swatch: cur });
-    return list;
-  },
-  get: (c) => c.state.ioOnColor ?? ioDefaultOnColor(c.type),
-  set: (c, v) => ((c.state.ioOnColor ?? ioDefaultOnColor(c.type)) === v ? null : withState(c, { ioOnColor: String(v) })),
 };
 
 /** Parse a decimal integer field (32-bit signed); undefined when it isn't one */
