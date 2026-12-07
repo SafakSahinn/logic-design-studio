@@ -50,7 +50,6 @@ import {
   RAM_TYPES,
   pinKey as plexerPinKey,
   wallClockNow,
-  getIoConfig,
   toggleDipSwitch,
   getIo5Config,
   getIo5cConfig,
@@ -72,7 +71,6 @@ import {
   VIDEO_COLOR_MODELS,
   setJoystick,
   setKeypadKey,
-  keypadLabels,
   togglePortPin,
   io5Geometry,
   portIoPins,
@@ -365,9 +363,6 @@ const compactNameOf = (type: string): { label: string; badge?: string } | undefi
 const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }> = {
   // TTL chips (Aşama 4): "7400 NAND x4" style label, chip number as badge
   ...Object.fromEntries(Object.values(TTL_CHIPS).map((c) => [`ttl${c.id}`, { label: c.title, badge: c.id }])),
-  dipSwitch: { label: 'DIP Anahtar', badge: 'DIP' },
-  joystick: { label: 'Joystick', badge: 'Kol' },
-  matrixKeypad: { label: 'Matris Tuş Takımı', badge: '4x4' },
   portIo: { label: 'Port G/Ç', badge: 'PIO' },
   realTimeClock: { label: 'Gerçek Zamanlı Saat', badge: 'RTC' },
   sevenSeg: { label: '7-Segment', badge: 'LED' },
@@ -3798,7 +3793,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         return;
       }
       // Interactive canvas controls should NOT open the rename modal on rapid double-click
-      if (['dipSwitch', 'asciiKeyboard', 'keyboard', 'joystick', 'matrixKeypad', 'portIo'].includes(comp.type) || getPart(comp.type)?.clickControl) {
+      if (['asciiKeyboard', 'keyboard', 'portIo'].includes(comp.type) || getPart(comp.type)?.clickControl) {
         return;
       }
       setRenameModalCompId(comp.id);
@@ -3929,12 +3924,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
     const partRows = (c: CircuitComponentInstance, name: string): Row[] => {
       const rows: Row[] = [];
-      if (c.type === 'dipSwitch') {
-        // one bus trace: the switches (bit i = switch i+1)
-        const w = getIoConfig(c).size;
-        const bits: SignalValue[] = c.outputs.map((p) => p.value);
-        rows.push({ key: `${c.id}_io`, name: `${name} Q${sfx(w)}`, kind: 'input', width: w, value: bits.length > 1 ? bits : bits[0] ?? 0 });
-      } else if (c.type === 'portIo') {
+      if (c.type === 'portIo') {
         // the pin row as the port shows it (bit i = pin i)
         const w = getIo5Config(c).portSize;
         const bits = portIoPins(c);
@@ -3953,9 +3943,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           const w = p?.width ?? 1;
           rows.push({ key: `${c.id}_${k}`, name: `${name} ${port}${sfx(w)}`, kind, width: w, value: pinWaveValue(p) });
         });
-      } else if (c.type === 'matrixKeypad') {
-        // evolution's MatrixKeypad.Logger: one bit, 1 while any key is down
-        rows.push({ key: c.id, name: `${name} (KYPD)`, kind: 'input', width: 1, value: c.state.keypadPressed ? 1 : 0 });
       } else if (c.type === 'asciiKeyboard') {
         rows.push({ key: `${c.id}_st`, name: `${name} (ST Strobe)`, kind: 'input', width: 1, value: c.outputs[7]?.value ?? 0, color: '#22c55e' });
         rows.push({ key: `${c.id}_d0`, name: `${name} (D0 LSB)`, kind: 'input', width: 1, value: c.outputs[0]?.value ?? 0 });
@@ -4894,79 +4881,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         );
       }
 
-      case 'joystick': {
-        // Logisim Joystick.paintInstance / Poker.paint: rounded box, stick from the centre to the ball. The stick
-        // position is kept in screen directions; inside the rotated body it is turned back so the ball follows the mouse.
-        const rot = ((comp.rotation ?? 0) * Math.PI) / 180;
-        const sx = comp.state.joyX ?? 0;
-        const sy = comp.state.joyY ?? 0;
-        const dx = Math.round(sx * Math.cos(rot) + sy * Math.sin(rot));
-        const dy = Math.round(-sx * Math.sin(rot) + sy * Math.cos(rot));
-        const x0 = 30 + 2 * (dx > 5 ? 1 : dx < -5 ? -1 : 0);
-        const y0 = 30 + 2 * (dy > 5 ? 1 : dy < 0 ? -1 : 0);
-        const x1 = 30 + 2 * dx;
-        const y1 = 30 + 2 * dy;
-        const ball = comp.state.ioOnColor ?? '#ff0000';
-        const bits = getIo5Config(comp).joyBits;
-        return (
-          <g onMouseDown={(e) => handleJoystickDown(e, comp)} className={isSelected ? 'cursor-move' : undefined}>
-            <rect x={0} y={0} width={60} height={60} rx={8} fill={comp.state.joyBg ?? 'transparent'} stroke={isSelected ? '#3b82f6' : io5Stroke} strokeWidth={isSelected ? 2.5 : 2} />
-            <rect x={4} y={4} width={52} height={52} rx={4} fill="none" stroke={io5Stroke} strokeWidth={1.5} />
-            <circle cx={30} cy={30} r={8} fill={io5Stroke} />
-            {(sx !== 0 || sy !== 0) && <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={io5Stroke} strokeWidth={6} strokeLinecap="round" />}
-            <circle cx={x1} cy={y1} r={8} fill={ball} stroke={io5Stroke} strokeWidth={1.5} />
-            <title>{`X=${bitsToNumber(comp.outputs[0]?.bits ?? []) ?? '?'}  Y=${bitsToNumber(comp.outputs[1]?.bits ?? []) ?? '?'}  (${bits} bit; seçiliyken kolu sürükleyin)`}</title>
-          </g>
-        );
-      }
-
-      case 'matrixKeypad': {
-        // Logisim-evolution MatrixKeypad.paintInstance: dark body, 4 x 4 keys (raw: blue, A-D / * / # red; PmodKYPD: navy)
-        const cfg = getIo5Config(comp);
-        const sc = cfg.keypadSize === 'large' ? 2 : 1;
-        const s = 120 * sc;
-        const key = 24 * sc;
-        const step = 28 * sc;
-        const start = 6 * sc;
-        const labels = keypadLabels(comp);
-        const pressed = comp.state.keypadPressed ?? 0;
-        const pmod = cfg.keypadMode === 'pmod';
-        const RED_KEYS = [3, 7, 11, 12, 14, 15];
-        const shade = (rgb: number[], d: number) => `rgb(${rgb.map((v) => Math.max(0, Math.min(255, v + d))).join(',')})`;
-        return (
-          <g>
-            <rect x={0} y={0} width={s} height={s} rx={8} fill="rgb(50,50,50)" stroke={isSelected ? '#3b82f6' : io5Stroke} strokeWidth={isSelected ? 2.5 : 1.5} />
-            {labels.map((lbl, k) => {
-              const row = Math.floor(k / 4);
-              const col = k % 4;
-              const on = ((pressed >>> k) & 1) === 1;
-              const base = pmod ? (on ? [15, 45, 85] : [30, 80, 140]) : RED_KEYS.includes(k) ? (on ? [170, 30, 30] : [220, 40, 40]) : on ? [0, 120, 170] : [0, 170, 220];
-              const x = start + col * step;
-              const y = start + row * step;
-              const hi = shade(base, 40);
-              const lo = shade(base, -40);
-              return (
-                <g key={k} onMouseDown={(e) => handleKeypadDown(e, comp.id, row, col)} className={isSelected ? 'cursor-pointer' : undefined}>
-                  <rect x={x} y={y} width={key} height={key} rx={2 * sc} fill={`rgb(${base.join(',')})`} />
-                  <path d={`M ${x + 0.5} ${y + key - 0.5} V ${y + 0.5} H ${x + key - 0.5}`} fill="none" stroke={on ? lo : hi} strokeWidth={1.5} />
-                  <path d={`M ${x + 1} ${y + key - 0.5} H ${x + key - 0.5} V ${y + 1}`} fill="none" stroke={on ? hi : lo} strokeWidth={1.5} />
-                  <text
-                    x={x + key / 2}
-                    y={y + key / 2 + (lbl === '*' ? 9 : 6) * sc}
-                    textAnchor="middle"
-                    fill="#ffffff"
-                    style={{ fontSize: 17 * sc, fontWeight: 700, fontFamily: 'sans-serif' }}
-                    className="select-none pointer-events-none"
-                  >
-                    {lbl}
-                  </text>
-                </g>
-              );
-            })}
-          </g>
-        );
-      }
-
       case 'portIo': {
         // Logisim-evolution PortIo.paintInstance: grey body under the bus arrows, 2 rows of pin squares (pin n = 2i + j);
         // a click on a square gives that pin floating -> 0 -> 1 (PortPoker)
@@ -5036,36 +4950,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               Time
             </text>
             <title>{`${getIo5Config(comp).rtcType === 's' ? 'saniye' : 'milisaniye'}: ${v ?? '?'}`}</title>
-          </g>
-        );
-      }
-
-      case 'dipSwitch': {
-        // Logisim-evolution DipSwitch facing east: switch i+1 on row i, its output on the right
-        const n = getIoConfig(comp).size;
-        const bits = comp.state.dipBits ?? 0;
-        const h = 20 * (n + 1);
-        return (
-          <g filter="url(#gateShadow)">
-            <rect x={0} y={0} width={60} height={h} rx={4} fill="#b91c1c" stroke={isSelected ? '#3b82f6' : '#7f1d1d'} strokeWidth={strokeWidth} />
-            <text x={30} y={11} textAnchor="middle" className="text-[7px] font-mono font-bold fill-amber-300 select-none tracking-widest">
-              ON →
-            </text>
-            {Array.from({ length: n }, (_, i) => {
-              const on = ((bits >>> i) & 1) === 1;
-              const cy = 20 * (i + 1);
-              return (
-                <g key={i} onClick={(e) => handleToggleDipSwitch(e, comp.id, i)} className="cursor-pointer">
-                  <rect x={0} y={cy - 10} width={60} height={20} fill="transparent" />
-                  <text x={8} y={cy + 3} textAnchor="middle" className="text-[7.5px] font-mono font-bold fill-white select-none">
-                    {i + 1}
-                  </text>
-                  <rect x={16} y={cy - 6} width={28} height={12} rx={2} fill="#0f172a" stroke="#450a0a" strokeWidth={1} />
-                  <rect x={on ? 30 : 18} y={cy - 4} width={12} height={8} rx={1.5} fill={on ? '#f8fafc' : '#94a3b8'} stroke="#475569" strokeWidth={0.8} />
-                  <circle cx={52} cy={cy} r={2.5} fill={on ? '#22c55e' : '#7f1d1d'} />
-                </g>
-              );
-            })}
           </g>
         );
       }

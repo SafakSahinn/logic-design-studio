@@ -17,13 +17,18 @@ import type { TtlType } from '../types/circuit';
 import {
   allParts,
   ARITH_TYPES,
-  clampIo,
   configureDisplayPins,
+  configureDipSwitchPins,
+  configureIo5Pins,
+  defaultIo5Config,
+  defaultIo5Pins,
+  getIo5Config,
+  io5Geometry,
+  PORT_IO_BUS,
+  type Io5Config,
   configureBfhPins,
   configureEvoBuzzerPins,
   configureOscPins,
-  defaultIoConfig,
-  getIoConfig,
   isIoDisplay,
   type IoConfig,
   configureMemPins,
@@ -117,308 +122,56 @@ export { IO_DISPLAY_TYPES, IO_MAX_SIZE, defaultIoConfig, getIoConfig, matrixDots
 // their settings and the hex segment table serve the .circ files
 export { BFH_TYPES, BIN_TO_BCD_DEFAULT_BITS, BIN_TO_BCD_MAX_BITS, BIN_TO_BCD_MIN_BITS, HEX_7SEG_MAP, binToBcdBits, binToBcdDigits } from '../parts';
 
-// ---- DIP switch (Logisim-evolution DipSwitch; Aşama 3g) ---------------------------------------------------
-// Our drawing is twice Logisim's (one switch = 20px) so every pin sits on the 10px grid; the pin order is Logisim's.
+// ---- DIP switch, joystick, matrix keypad: registry parts (src/parts/<id>). The Logisim-evolution std/io parts of
+// Aşama 5a (joystick = Joystick, matrixKeypad = MatrixKeypad, portIo = PortIO, realTimeClock = RealTimeClock) share
+// their settings, pins and layout (src/parts/shared/io5.ts); port I/O and the real-time clock are still built in here.
+// The helpers serve the canvas, the IC appearance shapes and the .circ files.
+export {
+  JOYSTICK_RANGE,
+  KEYPAD_CUSTOM_KEYS,
+  KEYPAD_DEFAULT_CUSTOM,
+  KEYPAD_LABELS_PMOD,
+  KEYPAD_LABELS_RAW,
+  PORT_IO_BUS,
+  PORT_IO_MAX,
+  defaultIo5Config,
+  getIo5Config,
+  io5Geometry,
+  joystickValue,
+  keypadColumns,
+  keypadLabels,
+  setJoystick,
+  setKeypadKey,
+  toggleDipSwitch,
+  type Io5Config,
+} from '../parts';
 
-function ioPinKeys(type: ComponentType, cfg: IoConfig): { inputs: string[]; outputs: string[] } {
-  const seq = (p: string, n: number) => Array.from({ length: n }, (_, i) => `${p}${i}`);
-  return type === 'dipSwitch' ? { inputs: [], outputs: seq('out', cfg.size) } : { inputs: [], outputs: [] };
-}
-
-const ioPinWidth = (_type: ComponentType, _key: string, _cfg: IoConfig): number => 1;
-
-const ioPinLabel = (_type: ComponentType, key: string): string => `Q${key.replace(/^\D+/, '')}`;
-
-/** Body size and pin points (unrotated, relative to the top-left corner) of a DIP switch */
-export function ioGeometry(_type: ComponentType, cfg: IoConfig): { width: number; height: number; pins: Record<string, { x: number; y: number }> } {
-  const pins: Record<string, { x: number; y: number }> = {};
-  const U = 20;
-  // Logisim-evolution facing east: the switches stacked top to bottom, one output each on the right
-  const n = cfg.size;
-  for (let i = 0; i < n; i++) pins[`out${i}`] = { x: 3 * U, y: U * (i + 1) };
-  return { width: 3 * U, height: U * (n + 1), pins };
-}
-
-function ioMeta(type: ComponentType, name: string, description: string): ComponentMetadata {
-  const cfg = defaultIoConfig();
-  const g = ioGeometry(type, cfg);
-  const keys = ioPinKeys(type, cfg);
-  const pin = (id: string, kind: 'input' | 'output') => {
-    const width = ioPinWidth(type, id, cfg);
-    return { id, name: ioPinLabel(type, id), type: kind, relX: g.pins[id].x, relY: g.pins[id].y, ...(width > 1 ? { width } : {}) };
-  };
-  return {
-    type,
-    name,
-    category: type === 'dipSwitch' ? 'inputs' : 'outputs',
-    width: g.width,
-    height: g.height,
-    inputs: keys.inputs.map((k) => pin(k, 'input')),
-    outputs: keys.outputs.map((k) => pin(k, 'output')),
-    description,
-  };
-}
-
-// ---- Logisim-evolution std/io parts of Aşama 5a ------------------------------------------------------------
-// joystick = Joystick, matrixKeypad = MatrixKeypad, portIo = PortIO, realTimeClock = RealTimeClock (the RGB LED of
-// this set is a registry part, src/parts/rgbLed). Drawn twice Logisim's size like the Aşama 3g parts; rotation 0 is
-// evolution's default facing (east). Pin order and behaviour follow evolution 5.0.0's propagate().
-
-export interface Io5Config {
-  /** Joystick output width, 2-5 */
-  joyBits: number;
-  keypadMode: 'raw' | 'pmod';
-  keypadSize: 'normal' | 'large';
-  /** Port I/O pins, 1-64 (evolution: one 64-bit bus; ours: pins 32-63 on a second 32-bit bus per direction) */
-  portSize: number;
-  portDir: 'input' | 'output' | 'inoutSingle' | 'inoutMulti';
-  rtcType: 'ms' | 's';
-  rtcSize: 'medium' | 'narrow';
-}
-
-export const IO5_TYPES = new Set<ComponentType>(['joystick', 'matrixKeypad', 'portIo', 'realTimeClock']);
-export const PORT_IO_MAX = 64;
-/** Pins on one Port I/O bus (our widest wire); pins 32-63 take the second bus (en1 / in1 / out1) */
-export const PORT_IO_BUS = 32;
-export const JOYSTICK_RANGE = 14;
-/** Matrix keypad key labels, row-major (evolution KEY_LABELS_RAW / KEY_LABELS_PMOD_KYPD) */
-export const KEYPAD_LABELS_RAW = ['1', '2', '3', 'A', '4', '5', '6', 'B', '7', '8', '9', 'C', '*', '0', '#', 'D'];
-export const KEYPAD_LABELS_PMOD = ['1', '2', '3', 'A', '4', '5', '6', 'B', '7', '8', '9', 'C', '0', 'F', 'E', 'D'];
-/** Keys whose label is a setting in raw mode (A, B, C, D, *, #) and where they sit */
-export const KEYPAD_CUSTOM_KEYS = [3, 7, 11, 15, 12, 14];
-export const KEYPAD_DEFAULT_CUSTOM = ['A', 'B', 'C', 'D', '*', '#'];
-
-export function defaultIo5Config(): Io5Config {
-  return { joyBits: 4, keypadMode: 'raw', keypadSize: 'normal', portSize: 8, portDir: 'inoutSingle', rtcType: 'ms', rtcSize: 'medium' };
-}
+/** The Aşama 5a parts still built in here */
+export const IO5_TYPES = new Set<ComponentType>(['portIo', 'realTimeClock']);
 
 const clampRange = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(n)));
 
-export function getIo5Config(comp: CircuitComponentInstance): Io5Config {
-  const d = defaultIo5Config();
-  const st = comp.state;
-  return {
-    joyBits: clampRange(st.joyBits ?? d.joyBits, 2, 5),
-    keypadMode: st.keypadMode ?? d.keypadMode,
-    keypadSize: st.keypadSize ?? d.keypadSize,
-    portSize: clampRange(st.portSize ?? d.portSize, 1, PORT_IO_MAX),
-    portDir: st.portDir ?? d.portDir,
-    rtcType: st.rtcType ?? d.rtcType,
-    rtcSize: st.rtcSize ?? d.rtcSize,
-  };
-}
-
-function io5PinKeys(type: ComponentType, cfg: Io5Config): { inputs: string[]; outputs: string[] } {
-  switch (type) {
-    case 'joystick':
-      return { inputs: [], outputs: ['x', 'y'] };
-    case 'matrixKeypad':
-      return { inputs: ['r0', 'r1', 'r2', 'r3'], outputs: ['c0', 'c1', 'c2', 'c3'] };
-    case 'portIo': {
-      const two = cfg.portSize > PORT_IO_BUS;
-      const outs = two ? ['out', 'out1'] : ['out'];
-      if (cfg.portDir === 'input') return { inputs: [], outputs: outs };
-      if (cfg.portDir === 'output') return { inputs: two ? ['in', 'in1'] : ['in'], outputs: [] };
-      if (!two) return { inputs: ['en', 'in'], outputs: outs };
-      return { inputs: cfg.portDir === 'inoutMulti' ? ['en', 'in', 'en1', 'in1'] : ['en', 'in', 'in1'], outputs: outs };
-    }
-    case 'realTimeClock':
-      return { inputs: [], outputs: ['out', 'hi'] };
-    default:
-      return { inputs: [], outputs: [] };
-  }
-}
-
-function io5PinWidth(type: ComponentType, key: string, cfg: Io5Config): number {
-  if (type === 'joystick') return cfg.joyBits;
-  if (type === 'portIo') {
-    if (key === 'en' && cfg.portDir === 'inoutSingle') return 1;
-    const w0 = Math.min(cfg.portSize, PORT_IO_BUS);
-    return key.endsWith('1') ? cfg.portSize - w0 : w0;
-  }
-  if (type === 'realTimeClock') return 32;
-  return 1;
-}
-
-function io5PinLabel(type: ComponentType, key: string): string {
-  if (type === 'matrixKeypad') return `${key[0].toUpperCase()}${Number(key.slice(1)) + 1}`;
-  if (type === 'realTimeClock') return key === 'hi' ? 'T[63:32]' : 'T[31:0]';
-  return key.toUpperCase();
-}
-
-/** Body size and pin points (unrotated, relative to the top-left corner) of an Aşama 5a part */
-export function io5Geometry(type: ComponentType, cfg: Io5Config): { width: number; height: number; pins: Record<string, { x: number; y: number }> } {
-  switch (type) {
-    case 'joystick':
-      // evolution facing east: 30 x 30 body, X and Y 10px apart on the right side
-      return { width: 60, height: 60, pins: { x: { x: 60, y: 20 }, y: { x: 60, y: 40 } } };
-    case 'matrixKeypad': {
-      // evolution: row inputs along the bottom, column outputs down the right side, both from the top-left corner
-      const s = cfg.keypadSize === 'large' ? 240 : 120;
-      const pins: Record<string, { x: number; y: number }> = {};
-      for (let i = 0; i < 4; i++) {
-        pins[`r${i}`] = { x: 20 * (i + 1), y: s };
-        pins[`c${i}`] = { x: s, y: 20 * (i + 1) };
-      }
-      return { width: s, height: s, pins };
-    }
-    case 'portIo': {
-      // evolution facing east: (10 + ceil(n / 2) * 10) x 50 for n >= 8 pins; enable on the left side at 10, the
-      // bus pins along the top edge from 10 on (input-only / output-only: the one bus at 10). Over 32 pins the second
-      // bus (pins 32-63) comes after the first one's pins on the top edge (its enable on the left side below EN), so
-      // the first bus never moves when the pin count changes
-      const n = Math.max(cfg.portSize, 8);
-      const two = cfg.portSize > PORT_IO_BUS;
-      const width = 2 * (10 + Math.floor((n + 1) / 2) * 10);
-      const pins: Record<string, { x: number; y: number }> =
-        cfg.portDir === 'input'
-          ? { out: { x: 20, y: 0 }, ...(two ? { out1: { x: 40, y: 0 } } : {}) }
-          : cfg.portDir === 'output'
-            ? { in: { x: 20, y: 0 }, ...(two ? { in1: { x: 40, y: 0 } } : {}) }
-            : {
-                en: { x: 0, y: 20 },
-                in: { x: 20, y: 0 },
-                out: { x: 40, y: 0 },
-                ...(two ? { in1: { x: 60, y: 0 }, out1: { x: 80, y: 0 } } : {}),
-                ...(two && cfg.portDir === 'inoutMulti' ? { en1: { x: 0, y: 40 } } : {}),
-              };
-      return { width, height: 100, pins };
-    }
-    case 'realTimeClock': {
-      // evolution's default facing east: the 64-bit output on the right side, body 40 x 40 (medium) or 20 x 20 (narrow).
-      // Our widest wire is 32 bits: the low half stays where evolution's one output is, the high half one step below
-      const s = cfg.rtcSize === 'narrow' ? 40 : 80;
-      return { width: s, height: s, pins: { out: { x: s, y: s / 2 }, hi: { x: s, y: s / 2 + 20 } } };
-    }
-    default:
-      return { width: 40, height: 40, pins: {} };
-  }
-}
-
 function io5Meta(type: ComponentType, name: string, description: string): ComponentMetadata {
-  const cfg = defaultIo5Config();
-  const g = io5Geometry(type, cfg);
-  const keys = io5PinKeys(type, cfg);
-  const pin = (id: string, kind: 'input' | 'output') => {
-    const width = io5PinWidth(type, id, cfg);
-    return { id, name: io5PinLabel(type, id), type: kind, relX: g.pins[id].x, relY: g.pins[id].y, ...(width > 1 ? { width } : {}) };
-  };
+  const g = io5Geometry(type, defaultIo5Config());
+  const pins = defaultIo5Pins(type);
   return {
     type,
     name,
     category: 'inputs',
     width: g.width,
     height: g.height,
-    inputs: keys.inputs.map((k) => pin(k, 'input')),
-    outputs: keys.outputs.map((k) => pin(k, 'output')),
+    inputs: pins.inputs,
+    outputs: pins.outputs,
     description,
   };
 }
 
 /**
- * New settings of an Aşama 5a part; pins keep their ids (and wires), widths follow the settings. Port I/O pins
- * that still exist keep the level the user gave them.
+ * New settings of an Aşama 5a part, pins placed (configureIo5Pins + updatePinPositions): the demo circuits, the
+ * .circ importer and older files set up a part with it
  */
 export function configureIo5(comp: CircuitComponentInstance, patch: Partial<Io5Config>): CircuitComponentInstance {
-  const cfg: Io5Config = { ...getIo5Config(comp), ...patch };
-  cfg.joyBits = clampRange(cfg.joyBits, 2, 5);
-  cfg.portSize = clampRange(cfg.portSize, 1, PORT_IO_MAX);
-  const state = { ...comp.state };
-  if (comp.type === 'joystick') state.joyBits = cfg.joyBits;
-  else if (comp.type === 'matrixKeypad') {
-    state.keypadMode = cfg.keypadMode;
-    state.keypadSize = cfg.keypadSize;
-  } else if (comp.type === 'portIo') {
-    const mask = cfg.portSize >= 32 ? 0xffffffff : 2 ** cfg.portSize - 1;
-    const maskHi = cfg.portSize <= 32 ? 0 : cfg.portSize >= 64 ? 0xffffffff : 2 ** (cfg.portSize - 32) - 1;
-    state.portSize = cfg.portSize;
-    state.portDir = cfg.portDir;
-    state.portPokeKnown = ((state.portPokeKnown ?? 0) & mask) >>> 0;
-    state.portPokeVal = ((state.portPokeVal ?? 0) & mask) >>> 0;
-    state.portPokeKnownHi = ((state.portPokeKnownHi ?? 0) & maskHi) >>> 0 || undefined;
-    state.portPokeValHi = ((state.portPokeValHi ?? 0) & maskHi) >>> 0 || undefined;
-  } else if (comp.type === 'realTimeClock') {
-    state.rtcType = cfg.rtcType;
-    state.rtcSize = cfg.rtcSize;
-  }
-  const keys = io5PinKeys(comp.type, cfg);
-  const old = new Map<string, CircuitPin>();
-  for (const p of [...comp.inputs, ...comp.outputs]) old.set(pinKey(comp, p), p);
-  const pin = (key: string, type: 'input' | 'output'): CircuitPin => {
-    const name = io5PinLabel(comp.type, key);
-    const prev = old.get(key);
-    const fresh = newPin(comp, key, name, type);
-    const base = prev && prev.type === type ? prev : type === 'output' ? { ...fresh, value: 'Z' as SignalValue } : fresh;
-    return { ...pinWithWidth(base, io5PinWidth(comp.type, key, cfg)), name };
-  };
-  return updatePinPositions({
-    ...comp,
-    inputs: keys.inputs.map((k) => pin(k, 'input')),
-    outputs: keys.outputs.map((k) => pin(k, 'output')),
-    state,
-  });
-}
-
-/** Joystick: move the stick (evolution units from the centre, clamped to ±14); 0, 0 = released */
-export function setJoystick(comp: CircuitComponentInstance, dx: number, dy: number): CircuitComponentInstance {
-  const c = (v: number) => clampRange(v, -JOYSTICK_RANGE, JOYSTICK_RANGE);
-  return { ...comp, state: { ...comp.state, joyX: c(dx), joyY: c(dy) } };
-}
-
-/** Evolution Joystick.propagate: a position -14..14 as the output number (1 .. 2^bits - 1, centre about half) */
-export function joystickValue(pos: number, bits: number): number {
-  const steps = 2 ** bits - 1;
-  let v = Math.floor(((clampRange(pos, -JOYSTICK_RANGE, JOYSTICK_RANGE) + 14) * steps) / 29) + 1;
-  if (bits > 4 && v >= Math.floor(steps / 2)) v++;
-  return v;
-}
-
-/** Matrix keypad: press / release the key in row `row`, column `col` (0-3) */
-export function setKeypadKey(comp: CircuitComponentInstance, row: number, col: number, pressed: boolean): CircuitComponentInstance {
-  if (row < 0 || row > 3 || col < 0 || col > 3) return comp;
-  const bit = 1 << (row * 4 + col);
-  const cur = comp.state.keypadPressed ?? 0;
-  return { ...comp, state: { ...comp.state, keypadPressed: pressed ? cur | bit : cur & ~bit } };
-}
-
-/** Matrix keypad key labels as drawn (row-major): raw mode takes the custom A-D / * / # labels, first character only */
-export function keypadLabels(comp: CircuitComponentInstance): string[] {
-  if (getIo5Config(comp).keypadMode === 'pmod') return [...KEYPAD_LABELS_PMOD];
-  const labels = [...KEYPAD_LABELS_RAW];
-  const custom = comp.state.keypadKeys ?? [];
-  KEYPAD_CUSTOM_KEYS.forEach((k, i) => {
-    const l = custom[i];
-    if (l) labels[k] = l.slice(0, 1);
-  });
-  return labels;
-}
-
-/**
- * Evolution MatrixKeypad.propagate: column outputs from the row inputs through the pressed keys.
- * Raw: no pressed key floats; pressed keys pass their row's value, two different known values give E.
- * PmodKYPD: 1 unless a pressed key's row is 0 (then 0); E on a row, or a 1 row against a 0 column, gives E.
- * (Evolution's unknown is our x on an input and a floating output.)
- */
-export function keypadColumns(pressed: number, mode: 'raw' | 'pmod', rows: SignalValue[]): SignalValue[] {
-  const U: SignalValue = 'Z';
-  const cols: SignalValue[] = [];
-  for (let col = 0; col < 4; col++) {
-    let v: SignalValue = mode === 'pmod' ? 1 : U;
-    for (let row = 0; row < 4; row++) {
-      if (!((pressed >>> (row * 4 + col)) & 1)) continue;
-      const r: SignalValue = rows[row] === 'X' || rows[row] === 'Z' ? U : rows[row];
-      if (mode === 'raw') {
-        if (v === U) v = r;
-        else if (r !== U && v !== r) v = 'E';
-      } else if (r === 0) {
-        if (v === 1) v = 0;
-        else if (v !== 0) v = 'E';
-      } else if (r === 'E') v = 'E';
-      else if (r === 1 && v === 0) v = 'E';
-    }
-    cols.push(v);
-  }
-  return cols;
+  return updatePinPositions(configureIo5Pins(comp, patch));
 }
 
 /** Port I/O: a click on pin i cycles the level the user gives it: floating -> 0 -> 1 -> floating (evolution togglePokeValue) */
@@ -1668,9 +1421,6 @@ function ttlCatalog(): Record<TtlType, ComponentMetadata> {
 }
 
 const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata> = {
-  dipSwitch: ioMeta('dipSwitch', 'DIP Anahtar', 'Tek pakette 1-32 açma/kapama anahtarı; her anahtarın kendi 1 bitlik çıkışı var, anahtara tıklayınca değişir'),
-  joystick: io5Meta('joystick', 'Joystick', 'Fareyle sürüklenen kumanda kolu: X ve Y çıkışları 2-5 bit; kol ortadayken yaklaşık yarı değer, bırakınca ortaya döner'),
-  matrixKeypad: io5Meta('matrixKeypad', 'Matris Tuş Takımı', '4x4 tuş takımı: basılı tuş, alttaki satır girişinin değerini sağdaki sütun çıkışına geçirir (ham mod; basılı tuş yokken sütun boşta). PmodKYPD modunda sütunlar 1, basılı tuşun satırı 0 ise 0'),
   portIo: io5Meta('portIo', 'Port G/Ç', '1-64 bacaklı G/Ç portu (33-64 bacakta bacak 32-63 ikinci bir 32 bitlik veriyolunda): yalnız giriş (bacaklara tıklayarak boşta/0/1), yalnız çıkış (devrenin değerini gösterir) ya da tek / bacak başı etkinleştirmeli giriş-çıkış'),
   rgbVideo: videoMeta(),
   keyboard: io5cMeta('keyboard', 'Klavye', 'Yazılan karakterleri 1-256 karakterlik bir tamponda biriktirir: OUT tamponun ilk karakterinin 7 bitlik ASCII kodu, AV tampon boş değilken 1; RE açıkken saat kenarı ilk karakteri tampondan alır, CLR tamponu boşaltır. Parçayı seçip yazın (← → Home End Delete ile düzenlenir)'),
@@ -1802,7 +1552,6 @@ export function createComponentInstance(
       strobe: type === 'asciiKeyboard' ? false : undefined,
     },
   };
-  if (IO_TYPES.has(type)) return configureIo(inst, {});
   if (IO5_TYPES.has(type)) return configureIo5(inst, {});
   if (IO5C_TYPES.has(type)) return configureIo5c(inst, {});
   if (type === 'rgbVideo') return configureVideo(inst, {});
@@ -1835,10 +1584,6 @@ export function getComponentSize(comp: CircuitComponentInstance): { width: numbe
   const w = getBitWidth(comp);
   if (ARITH_TYPES.has(comp.type)) {
     const g = arithLayout(comp);
-    return { width: g.width, height: g.height };
-  }
-  if (IO_TYPES.has(comp.type)) {
-    const g = ioGeometry(comp.type, getIoConfig(comp));
     return { width: g.width, height: g.height };
   }
   if (IO5_TYPES.has(comp.type)) {
@@ -1967,38 +1712,14 @@ export function configureRam(comp: CircuitComponentInstance, patch: Partial<RamC
  */
 // ---- Parametric I/O parts: settings and what the displays show (Aşama 3g) -----------------------------
 
-export const IO_TYPES = new Set<ComponentType>(['dipSwitch']);
-
 /**
  * New settings of a DIP switch / LED bar / dot matrix / hex digit / 7-segment display, pins placed; pins keep their
  * ids (and wires), widths follow the settings. A DIP switch keeps the positions of the switches that still exist.
- * The displays are registry parts (configureDisplayPins); this stays for the demo circuits and the .circ importer.
+ * All of them are registry parts (configureDipSwitchPins, configureDisplayPins); this stays for the demo circuits and
+ * the .circ importer.
  */
 export function configureIo(comp: CircuitComponentInstance, patch: Partial<IoConfig>): CircuitComponentInstance {
-  if (isIoDisplay(comp.type)) return updatePinPositions(configureDisplayPins(comp, patch));
-  const cfg: IoConfig = { ...getIoConfig(comp), ...patch };
-  cfg.size = clampIo(cfg.size);
-  cfg.cols = clampIo(cfg.cols);
-  cfg.rows = clampIo(cfg.rows);
-  const state = { ...comp.state };
-  const keys = ioPinKeys(comp.type, cfg);
-  const old = new Map<string, CircuitPin>();
-  for (const p of [...comp.inputs, ...comp.outputs]) old.set(pinKey(comp, p), p);
-  const pin = (key: string, type: 'input' | 'output'): CircuitPin => {
-    const name = ioPinLabel(comp.type, key);
-    const fresh = newPin(comp, key, name, type);
-    return { ...pinWithWidth(old.get(key) ?? (type === 'output' ? { ...fresh, value: 0 } : fresh), ioPinWidth(comp.type, key, cfg)), name };
-  };
-  if (comp.type === 'dipSwitch') {
-    state.ioSize = cfg.size;
-    state.dipBits = cfg.size >= 32 ? (state.dipBits ?? 0) >>> 0 : ((state.dipBits ?? 0) % 2 ** cfg.size) >>> 0;
-  }
-  return updatePinPositions({
-    ...comp,
-    inputs: keys.inputs.map((k) => pin(k, 'input')),
-    outputs: keys.outputs.map((k) => pin(k, 'output')),
-    state,
-  });
+  return updatePinPositions(isIoDisplay(comp.type) ? configureDisplayPins(comp, patch) : configureDipSwitchPins(comp, patch));
 }
 
 // ---- TTL chips: settings (Aşama 4) -------------------------------------------------------------------------
@@ -2037,13 +1758,6 @@ export function configureTtl(comp: CircuitComponentInstance, patch: Partial<TtlC
     outputs: ports.filter((p) => p.dir !== 'input').map((p) => pin(p, 'output')),
     state,
   });
-}
-
-/** DIP switch: flip switch i (0-based); the outputs follow on the next simulation step */
-export function toggleDipSwitch(comp: CircuitComponentInstance, i: number): CircuitComponentInstance {
-  const n = getIoConfig(comp).size;
-  if (i < 0 || i >= n) return comp;
-  return { ...comp, state: { ...comp.state, dipBits: ((comp.state.dipBits ?? 0) ^ (1 << i)) >>> 0 } };
 }
 
 /**
@@ -2132,22 +1846,6 @@ export function updatePinPositions(comp: CircuitComponentInstance): CircuitCompo
     };
   }
 
-  // Joystick: X / Y on the side the part faces, X always the left / upper one on screen (evolution's ports: its
-  // body does not turn, so facing south / west the pair is not the east pair turned around), i.e. turned by 90 or
-  // 180 degrees the pair swaps places
-  if (comp.type === 'joystick') {
-    const r = ((rot % 360) + 360) % 360;
-    const swap = r === 90 || r === 180;
-    return {
-      ...comp,
-      outputs: comp.outputs.map((pin) => {
-        const first = pinKey(comp, pin) === 'x';
-        const p = rotatePoint(60, first !== swap ? 20 : 40);
-        return { ...pin, x: comp.x + p.x, y: comp.y + p.y };
-      }),
-    };
-  }
-
   if (ARITH_TYPES.has(comp.type)) {
     const g = arithLayout(comp);
     const place = (pin: CircuitPin) => {
@@ -2167,14 +1865,12 @@ export function updatePinPositions(comp: CircuitComponentInstance): CircuitCompo
     };
     return { ...comp, inputs: comp.inputs.map(place), outputs: comp.outputs.map(place) };
   }
-  if (IO_TYPES.has(comp.type) || IO5_TYPES.has(comp.type) || IO5C_TYPES.has(comp.type) || comp.type === 'rgbVideo') {
+  if (IO5_TYPES.has(comp.type) || IO5C_TYPES.has(comp.type) || comp.type === 'rgbVideo') {
     const g = IO5_TYPES.has(comp.type)
       ? io5Geometry(comp.type, getIo5Config(comp))
       : IO5C_TYPES.has(comp.type)
         ? io5cGeometry(comp.type, getIo5cConfig(comp))
-        : comp.type === 'rgbVideo'
-          ? videoGeometry(getVideoConfig(comp))
-          : ioGeometry(comp.type, getIoConfig(comp));
+        : videoGeometry(getVideoConfig(comp));
     const place = (pin: CircuitPin) => {
       const at = g.pins[pinKey(comp, pin)] ?? { x: 0, y: 0 };
       const p = rotatePoint(at.x, at.y);
@@ -2322,16 +2018,7 @@ export function simulateCircuitStep(
 
   // Step 1: Update source components outputs (switch, vcc, gnd, clock)
   newComps.forEach((comp) => {
-    if (comp.type === 'dipSwitch') {
-      const bits = comp.state.dipBits ?? 0;
-      comp.outputs.forEach((p, i) => {
-        const targetVal: SignalValue = (bits >>> i) & 1 ? 1 : 0;
-        if (p.value !== targetVal) {
-          p.value = targetVal;
-          hasChanged = true;
-        }
-      });
-    } else if (comp.type === 'asciiKeyboard') {
+    if (comp.type === 'asciiKeyboard') {
       const code = comp.state.asciiCode ?? 65;
       const strobeVal: SignalValue = comp.state.strobe ? 1 : 0;
       for (let i = 0; i < 7; i++) {
@@ -2682,17 +2369,6 @@ export function simulateCircuitStep(
     }
 
     switch (comp.type) {
-      case 'joystick': {
-        const bits = getIo5Config(comp).joyBits;
-        setBitsOut(0, numberToBits(joystickValue(comp.state.joyX ?? 0, bits), bits));
-        setBitsOut(1, numberToBits(joystickValue(comp.state.joyY ?? 0, bits), bits));
-        break;
-      }
-      case 'matrixKeypad': {
-        const cols = keypadColumns(comp.state.keypadPressed ?? 0, getIo5Config(comp).keypadMode, comp.inputs.map((p) => readBits(p, 1)[0]));
-        cols.forEach((v, i) => setOut(i, v));
-        break;
-      }
       case 'portIo': {
         const pinOf = (k: string) => comp.inputs.find((p) => pinKey(comp, p) === k);
         const isOpen = (k: string) => {
@@ -4261,11 +3937,9 @@ function getObservableOutputs(components: CircuitComponentInstance[]) {
         width: c.inputs[0]?.width ?? 1,
       });
     } else if (
+      !own?.hidden &&
       c.outputs.length > 0 &&
-      c.type !== 'dipSwitch' &&
       c.type !== 'asciiKeyboard' &&
-      c.type !== 'joystick' &&
-      c.type !== 'matrixKeypad' &&
       c.type !== 'portIo' &&
       c.type !== 'realTimeClock' &&
       c.type !== 'keyboard' &&

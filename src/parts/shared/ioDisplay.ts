@@ -1,6 +1,6 @@
 // The I/O displays (Logisim std/io; Aşama 3g): 7-segment display, hex digit, LED bar and dot matrix. Their settings,
-// pins, layout and what they show, shared by the four parts (moved into the registry in Aşama 7e-9b), the engine (the
-// DIP switch keeps the same settings), the .circ files and the IC appearance shapes.
+// pins, layout and what they show, shared by the four parts (moved into the registry in Aşama 7e-9b), the DIP switch
+// (src/parts/dipSwitch keeps the same settings), the .circ files and the IC appearance shapes.
 //
 // ledBar = evolution LedBar, dotMatrix = Logisim DotMatrix, hexDigit = Logisim Hex Digit Display. Our drawings are
 // twice Logisim's (one dot / segment = 20px) so every pin sits on the 10px grid; the pin order and bit order are
@@ -45,7 +45,7 @@ export function getIoConfig(comp: CircuitComponentInstance): IoConfig {
   };
 }
 
-/** The display parts (the DIP switch, an input with the same settings, stays in the engine) */
+/** The display parts (the DIP switch, an input with the same settings, is a part of its own: src/parts/dipSwitch) */
 export const IO_DISPLAY_TYPES = ['sevenSegment', 'hexDigit', 'ledBar', 'dotMatrix'] as const;
 export type IoDisplayType = (typeof IO_DISPLAY_TYPES)[number];
 export const isIoDisplay = (type: string): type is IoDisplayType => (IO_DISPLAY_TYPES as readonly string[]).includes(type);

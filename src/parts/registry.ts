@@ -119,6 +119,11 @@ export interface PartBoolean {
    */
   kind?: 'source' | 'sink' | 'bus' | 'logic';
   /**
+   * Logic parts: the outputs are not observable outputs of the circuit (they come from the outside world, as a
+   * keypad's columns): the truth table has no column for them
+   */
+  hidden?: boolean;
+  /**
    * Source parts: the formula of the output, null when it has none (a wide value); `name` is the circuit's variable
    * name for the part, when it has one
    */
@@ -329,6 +334,11 @@ export interface HdlContext {
   inputBits(index: number, quiet?: boolean): HdlBit[];
   /** Some bit of input pin `index` has no driver, or the pin is missing (a net of mismatched widths does not float) */
   floats(index: number): boolean;
+  /**
+   * Input pin `index` reads no defined value in the simulator: nothing drives it (and no pull resistor holds it), or
+   * its net joins pins of mismatched widths
+   */
+  isOpen(index: number): boolean;
   /** A 1-bit expression as a bit for concat(); `zero` / `one` become constant bits */
   bit(expr: string): HdlBit;
   /** LSB-first bits as one expression: neighbouring bits of a signal become a slice, constant bits a literal */
@@ -406,10 +416,12 @@ export interface HdlContext {
   floating(): void;
   /**
    * Declares a port of the top-level module that belongs to this part (FPGA pins, evo's "bubble" buses), named after
-   * `hint` (made unique), and returns its name; the FPGA dialog maps its bits on board pins. An IC's module has no
-   * such ports: there it returns null.
+   * `hint` (made unique; `opts.fallback` when the hint gives no valid name, default "port"), and returns its name; the
+   * FPGA dialog maps its bits on board pins. `opts.pins` are the canvas pins behind its bits (none by default: test
+   * vectors leave the port out), `opts.group` names the port among the part's ports. An IC's module has no such
+   * ports: there it returns null.
    */
-  topPort(hint: string, dir: 'in' | 'out' | 'inout', width: number): string | null;
+  topPort(hint: string, dir: 'in' | 'out' | 'inout', width: number, opts?: { fallback?: string } & Partial<HdlPortSource>): string | null;
 }
 
 /** How the circuit report counts a part: board inputs / outputs, gates, state-holding parts, other logic, or not at all */

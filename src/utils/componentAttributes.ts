@@ -8,7 +8,6 @@ import { MAX_BIT_WIDTH } from '../types/logic';
 import {
   LEVEL_TRIGGER_TYPES,
   GATE_WIDTH_TYPES,
-  configureIo,
   configureIo5,
   configureIo5c,
   getIo5cConfig,
@@ -47,13 +46,9 @@ import {
   TTY_DEFAULT_BG,
   configureTtl,
   getTtlConfig,
-  getIoConfig,
   getIo5Config,
   type Io5Config,
-  KEYPAD_DEFAULT_CUSTOM,
   PORT_IO_MAX,
-  IO_MAX_SIZE,
-  type IoConfig,
   getGateWidth,
   getTrigger,
   type TriggerMode,
@@ -218,15 +213,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   const list: AttrDef[] = [];
   if (GATE_WIDTH_TYPES.includes(type)) list.push(gateWidthAttr);
   switch (type) {
-    case 'dipSwitch':
-      list.push(dipSizeAttr);
-      break;
-    case 'joystick':
-      list.push(joyBitsAttr, joyColorAttr, joyBgAttr);
-      break;
-    case 'matrixKeypad':
-      list.push(keypadModeAttr, keypadSizeAttr, ...KEYPAD_KEY_ATTRS);
-      break;
     case 'portIo':
       list.push(portSizeAttr, portDirAttr);
       break;
@@ -283,24 +269,7 @@ const triggerAttr: AttrDef = {
   set: (c, v) => (getTrigger(c) === v ? null : withState(c, { trigger: v as TriggerMode })),
 };
 
-// ---- DIP switch (Logisim std/io, Aşama 3g): the part keeps its top-left corner; pins a smaller size removes are
-// named null (their wires stay as open ends), the other pins keep their ids and their wires follow them
-function reconfigureIo(c: CircuitComponentInstance, patch: Partial<IoConfig>): AttrEdit | null {
-  const cur = getIoConfig(c);
-  if ((Object.keys(patch) as (keyof IoConfig)[]).every((k) => cur[k] === patch[k])) return null;
-  const next = configureIo(c, patch);
-  const kept = new Set([...next.inputs, ...next.outputs].map((p) => p.id));
-  const remap = new Map<string, string | null>();
-  for (const p of [...c.outputs, ...c.inputs]) {
-    const sp = snapPt10(p);
-    remap.set(`${sp.x},${sp.y}`, kept.has(p.id) ? p.id : null);
-  }
-  return { comp: next, remap };
-}
-
-const IO_SIZE_OPTIONS = numberOptions(1, IO_MAX_SIZE);
-
-// ---- I/O parts of Aşama 5a (Logisim-evolution RgbLed, Joystick, MatrixKeypad, PortIO, RealTimeClock): like the
+// ---- I/O parts of Aşama 5a still built in (Logisim-evolution PortIO, RealTimeClock): like the
 // Aşama 3g parts the top-left corner stays, pins that go away leave their wires as open ends
 function reconfigureIo5(c: CircuitComponentInstance, patch: Partial<Io5Config>): AttrEdit | null {
   const cur = getIo5Config(c);
@@ -314,111 +283,6 @@ function reconfigureIo5(c: CircuitComponentInstance, patch: Partial<Io5Config>):
   }
   return { comp: next, remap };
 }
-
-const joyBgAttr: AttrDef = {
-  key: 'joyBg',
-  label: 'Gövde rengi',
-  kind: 'buttons',
-  title: 'Kutunun dolgu rengi; varsayılan saydam (altındaki çizim görünür)',
-  options: (c) =>
-    colorChoices(
-      [
-        { value: 'transparent', label: 'Saydam', swatch: 'transparent' },
-        { value: '#ffffff', label: 'Beyaz', swatch: '#ffffff' },
-        { value: '#c0c0c0', label: 'Gri', swatch: '#c0c0c0' },
-        { value: '#000000', label: 'Siyah', swatch: '#000000' },
-        { value: '#fef3c7', label: 'Krem', swatch: '#fef3c7' },
-      ],
-      c.state.joyBg
-    ),
-  get: (c) => c.state.joyBg ?? 'transparent',
-  set: (c, v) => ((c.state.joyBg ?? 'transparent') === v ? null : withState(c, { joyBg: v === 'transparent' ? undefined : String(v) })),
-};
-
-const joyBitsAttr: AttrDef = {
-  key: 'joyBits',
-  label: 'Veri bit',
-  kind: 'select',
-  title: 'X ve Y çıkışlarının genişliği (2-5); kol ortadayken yaklaşık yarı değer verir',
-  options: numberOptions(2, 5),
-  get: (c) => getIo5Config(c).joyBits,
-  set: (c, v) => reconfigureIo5(c, { joyBits: Number(v) }),
-};
-
-/** Colours offered for the joystick's ball (Logisim lets any colour; a colour from a .circ file is kept and listed) */
-const IO_ON_COLORS = [
-  { value: '#f00000', label: 'Kırmızı' },
-  { value: '#00ff00', label: 'Yeşil' },
-  { value: '#3b82f6', label: 'Mavi' },
-  { value: '#fbbf24', label: 'Sarı' },
-  { value: '#f97316', label: 'Turuncu' },
-  { value: '#f8fafc', label: 'Beyaz' },
-];
-/** Default ball colour (Logisim's joystick: Color.RED) */
-const ioDefaultOnColor = (type: ComponentType) => (type === 'joystick' ? '#ff0000' : '#00ff00');
-
-const joyColorAttr: AttrDef = {
-  key: 'ioOnColor',
-  label: 'Top rengi',
-  kind: 'buttons',
-  title: 'Kolun ucundaki topun rengi',
-  options: (c) => {
-    const cur = c.state.ioOnColor;
-    const list: AttrOption[] = IO_ON_COLORS.map((o) => ({ ...o, swatch: o.value }));
-    if (cur && !list.some((o) => o.value === cur)) list.push({ value: cur, label: cur, swatch: cur });
-    return list;
-  },
-  get: (c) => c.state.ioOnColor ?? ioDefaultOnColor(c.type),
-  set: (c, v) => ((c.state.ioOnColor ?? ioDefaultOnColor(c.type)) === v ? null : withState(c, { ioOnColor: String(v) })),
-};
-
-const keypadModeAttr: AttrDef = {
-  key: 'keypadMode',
-  label: 'Mod',
-  kind: 'buttons',
-  title:
-    'Ham: basılı tuş, satır girişinin değerini sütun çıkışına geçirir; basılı tuş yoksa sütun boşta. ' +
-    'PmodKYPD: Digilent PmodKYPD gibi sütunlar 1, basılı tuşun satırı 0 ise 0 (aktif düşük); tuş etiketleri 0-F',
-  options: [
-    { value: 'raw', label: 'Ham' },
-    { value: 'pmod', label: 'PmodKYPD' },
-  ],
-  get: (c) => getIo5Config(c).keypadMode,
-  set: (c, v) => reconfigureIo5(c, { keypadMode: v as Io5Config['keypadMode'] }),
-};
-
-const keypadSizeAttr: AttrDef = {
-  key: 'keypadSize',
-  label: 'Boyut',
-  kind: 'buttons',
-  title: 'Gövde boyutu; büyükte tuşlar ve bacak aralığı iki katıdır',
-  options: [
-    { value: 'normal', label: 'Normal' },
-    { value: 'large', label: 'Büyük' },
-  ],
-  get: (c) => getIo5Config(c).keypadSize,
-  set: (c, v) => reconfigureIo5(c, { keypadSize: v as Io5Config['keypadSize'] }),
-};
-
-/** Labels of the A, B, C, D, *, # keys (evolution keyALabel ... keyHashLabel), raw mode only; one character is drawn */
-const KEYPAD_KEY_ATTRS: AttrDef[] = KEYPAD_DEFAULT_CUSTOM.map((def, i) => ({
-  key: `keypadKey${i}`,
-  label: `${def} tuşu`,
-  kind: 'text' as const,
-  maxLength: 1,
-  title: `"${def}" tuşunun üstünde yazan tek karakterlik etiket; boş bırakılırsa ${def}. Yalnız ham modda`,
-  visible: (c: CircuitComponentInstance) => getIo5Config(c).keypadMode === 'raw',
-  get: (c: CircuitComponentInstance) => c.state.keypadKeys?.[i] || def,
-  set: (c: CircuitComponentInstance, v: AttrValue) => {
-    const text = String(v).trim().slice(0, 1);
-    const label = text === '' || text === def ? '' : text;
-    const keys = [...(c.state.keypadKeys ?? [])];
-    while (keys.length < KEYPAD_DEFAULT_CUSTOM.length) keys.push('');
-    if (keys[i] === label) return null;
-    keys[i] = label;
-    return withState(c, { keypadKeys: keys.some((k) => k !== '') ? keys : undefined });
-  },
-}));
 
 const portSizeAttr: AttrDef = {
   key: 'portSize',
@@ -971,16 +835,6 @@ const monoRcAttr = (half: 0 | 1, unit: EngUnit): AttrDef => {
   };
 };
 const MONO_RC_ATTRS = [monoRcAttr(0, 'kohm'), monoRcAttr(0, 'pf'), monoRcAttr(1, 'kohm'), monoRcAttr(1, 'pf')];
-
-const dipSizeAttr: AttrDef = {
-  key: 'dipSize',
-  label: 'Anahtar sayısı',
-  kind: 'select',
-  title: 'Paketteki anahtar sayısı (1-32); her anahtarın kendi çıkışı var',
-  options: IO_SIZE_OPTIONS,
-  get: (c) => getIoConfig(c).size,
-  set: (c, v) => reconfigureIo(c, { size: Number(v) }),
-};
 
 /** Parse a decimal integer field (32-bit signed); undefined when it isn't one */
 export function parseIntAttr(text: string): number | undefined {

@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "name": "Joystick",
+    "toolbox": "Joystick",
+    "badge": "Kol",
+    "description": "Fareyle sürüklenen kumanda kolu: X ve Y çıkışları 2-5 bit; kol ortadayken yaklaşık yarı değer, bırakınca ortaya döner"
+  },
+  "attributes": {
+    "joyBits": {
+      "label": "Veri bit",
+      "title": "X ve Y çıkışlarının genişliği (2-5); kol ortadayken yaklaşık yarı değer verir"
+    },
+    "ioOnColor": {
+      "label": "Top rengi",
+      "title": "Kolun ucundaki topun rengi",
+      "options": {
+        "red": "Kırmızı",
+        "green": "Yeşil",
+        "blue": "Mavi",
+        "yellow": "Sarı",
+        "orange": "Turuncu",
+        "white": "Beyaz"
+      }
+    },
+    "joyBg": {
+      "label": "Gövde rengi",
+      "title": "Kutunun dolgu rengi; varsayılan saydam (altındaki çizim görünür)",
+      "options": {
+        "transparent": "Saydam",
+        "white": "Beyaz",
+        "gray": "Gri",
+        "black": "Siyah",
+        "cream": "Krem"
+      }
+    }
+  },
+  "body": {
+    "tip": "X={{x}}  Y={{y}}  ({{bits}} bit; seçiliyken kolu sürükleyin)"
+  },
+  "test": {
+    "unsupported": "joystick test vektörüyle sürülemiyor (çubuğun konumu elle verilir)"
+  }
+}

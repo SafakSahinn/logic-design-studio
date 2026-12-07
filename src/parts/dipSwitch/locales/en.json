@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "DIP Switch",
+    "toolbox": "DIP Switch",
+    "badge": "DIP",
+    "description": "1-32 on/off switches in one package; each switch has its own 1-bit output and flips when clicked"
+  },
+  "attributes": {
+    "dipSize": {
+      "label": "Switches",
+      "title": "Number of switches in the package (1-32); each switch has its own output"
+    }
+  },
+  "body": {
+    "on": "ON →"
+  },
+  "test": {
+    "onlyBinary": "{{signal}}: a DIP switch takes only 0/1"
+  }
+}

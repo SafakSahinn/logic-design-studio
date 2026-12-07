@@ -100,6 +100,9 @@ import './bcdToSevenSegment';
 import './buzzer';
 import './evoBuzzer';
 import './digitalOscilloscope';
+import './dipSwitch';
+import './joystick';
+import './matrixKeypad';
 
 export {
   allParts,
@@ -292,5 +295,23 @@ export {
   type OscConfig,
   type OscFrontLines,
 } from './digitalOscilloscope/model';
+export { configureDipSwitchPins, toggleDipSwitch } from './dipSwitch/model';
+export {
+  JOYSTICK_RANGE,
+  KEYPAD_CUSTOM_KEYS,
+  KEYPAD_DEFAULT_CUSTOM,
+  KEYPAD_LABELS_PMOD,
+  KEYPAD_LABELS_RAW,
+  PORT_IO_BUS,
+  PORT_IO_MAX,
+  configureIo5Pins,
+  defaultIo5Config,
+  defaultIo5Pins,
+  getIo5Config,
+  io5Geometry,
+  type Io5Config,
+} from './shared/io5';
+export { joystickValue, setJoystick } from './joystick/model';
+export { keypadColumns, keypadLabels, setKeypadKey } from './matrixKeypad/model';
 export { PLEXER_MAX_SELECT, PLEXER_TYPES, configurePlexer, getPlexerConfig, plexerLayout, type PlexerConfig, type PlexerType } from './shared/plexer';
 export { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, pgStateCount } from './programmableGenerator/model';

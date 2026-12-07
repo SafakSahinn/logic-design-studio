@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "name": "Joystick",
+    "toolbox": "Joystick",
+    "badge": "Stick",
+    "description": "A stick dragged with the mouse: X and Y outputs of 2-5 bits; about half the range while centered, back to the middle when let go"
+  },
+  "attributes": {
+    "joyBits": {
+      "label": "Data bits",
+      "title": "Width of the X and Y outputs (2-5); about half the range while the stick is centered"
+    },
+    "ioOnColor": {
+      "label": "Ball color",
+      "title": "Color of the ball on top of the stick",
+      "options": {
+        "red": "Red",
+        "green": "Green",
+        "blue": "Blue",
+        "yellow": "Yellow",
+        "orange": "Orange",
+        "white": "White"
+      }
+    },
+    "joyBg": {
+      "label": "Body color",
+      "title": "Fill of the box; transparent by default (what lies under it shows)",
+      "options": {
+        "transparent": "Transparent",
+        "white": "White",
+        "gray": "Gray",
+        "black": "Black",
+        "cream": "Cream"
+      }
+    }
+  },
+  "body": {
+    "tip": "X={{x}}  Y={{y}}  ({{bits}} bits; drag the stick while it is selected)"
+  },
+  "test": {
+    "unsupported": "a joystick cannot be driven by a test vector (its stick is set by hand)"
+  }
+}

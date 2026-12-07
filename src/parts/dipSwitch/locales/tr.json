@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "DIP Anahtar",
+    "toolbox": "DIP Anahtar",
+    "badge": "DIP",
+    "description": "Tek pakette 1-32 açma/kapama anahtarı; her anahtarın kendi 1 bitlik çıkışı var, anahtara tıklayınca değişir"
+  },
+  "attributes": {
+    "dipSize": {
+      "label": "Anahtar sayısı",
+      "title": "Paketteki anahtar sayısı (1-32); her anahtarın kendi çıkışı var"
+    }
+  },
+  "body": {
+    "on": "ON →"
+  },
+  "test": {
+    "onlyBinary": "{{signal}}: DIP anahtar yalnız 0/1 alır"
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "meta": {
+    "name": "Matrix Keypad",
+    "toolbox": "Matrix Keypad",
+    "badge": "4x4",
+    "description": "4x4 keypad: a pressed key passes the value of the row input below it to the column output on the right (raw mode; a column floats while none of its keys is pressed). In PmodKYPD mode the columns are 1, and 0 when a pressed key's row is 0"
+  },
+  "attributes": {
+    "keypadMode": {
+      "label": "Mode",
+      "title": "Raw: a pressed key passes its row input's value to its column output; with no key pressed the column floats. PmodKYPD: like a Digilent PmodKYPD the columns are 1, and 0 when a pressed key's row is 0 (active low); key labels 0-F",
+      "options": {
+        "raw": "Raw",
+        "pmod": "PmodKYPD"
+      }
+    },
+    "keypadSize": {
+      "label": "Size",
+      "title": "Body size; large doubles the keys and the pin spacing",
+      "options": {
+        "normal": "Normal",
+        "large": "Large"
+      }
+    },
+    "keypadKey0": {
+      "label": "Key A",
+      "title": "One-character label shown on the \"A\" key; left empty, it is A. Raw mode only"
+    },
+    "keypadKey1": {
+      "label": "Key B",
+      "title": "One-character label shown on the \"B\" key; left empty, it is B. Raw mode only"
+    },
+    "keypadKey2": {
+      "label": "Key C",
+      "title": "One-character label shown on the \"C\" key; left empty, it is C. Raw mode only"
+    },
+    "keypadKey3": {
+      "label": "Key D",
+      "title": "One-character label shown on the \"D\" key; left empty, it is D. Raw mode only"
+    },
+    "keypadKey4": {
+      "label": "Key *",
+      "title": "One-character label shown on the \"*\" key; left empty, it is *. Raw mode only"
+    },
+    "keypadKey5": {
+      "label": "Key #",
+      "title": "One-character label shown on the \"#\" key; left empty, it is #. Raw mode only"
+    }
+  },
+  "hdl": {
+    "board": "{{label}}: the keypad is on the board (rows out, columns in); the simulator's keys are not here",
+    "raw": "the keypad has an HDL counterpart in PmodKYPD mode only; raw mode was written with the same connection (rows as an output port, columns as an input port), the keypad on the board drives the columns.",
+    "multiKey": "more than one key is held in column {{col}}; the simulator gives E when their rows differ, here the first row is read."
+  },
+  "test": {
+    "unsupported": "the keypad's columns cannot be driven by a test vector (in the simulator they come from the rows and the pressed keys)"
+  }
+}

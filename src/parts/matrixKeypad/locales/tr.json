@@ -1,0 +1,58 @@
+{
+  "meta": {
+    "name": "Matris Tuş Takımı",
+    "toolbox": "Matris Tuş Takımı",
+    "badge": "4x4",
+    "description": "4x4 tuş takımı: basılı tuş, alttaki satır girişinin değerini sağdaki sütun çıkışına geçirir (ham mod; basılı tuş yokken sütun boşta). PmodKYPD modunda sütunlar 1, basılı tuşun satırı 0 ise 0"
+  },
+  "attributes": {
+    "keypadMode": {
+      "label": "Mod",
+      "title": "Ham: basılı tuş, satır girişinin değerini sütun çıkışına geçirir; basılı tuş yoksa sütun boşta. PmodKYPD: Digilent PmodKYPD gibi sütunlar 1, basılı tuşun satırı 0 ise 0 (aktif düşük); tuş etiketleri 0-F",
+      "options": {
+        "raw": "Ham",
+        "pmod": "PmodKYPD"
+      }
+    },
+    "keypadSize": {
+      "label": "Boyut",
+      "title": "Gövde boyutu; büyükte tuşlar ve bacak aralığı iki katıdır",
+      "options": {
+        "normal": "Normal",
+        "large": "Büyük"
+      }
+    },
+    "keypadKey0": {
+      "label": "A tuşu",
+      "title": "\"A\" tuşunun üstünde yazan tek karakterlik etiket; boş bırakılırsa A. Yalnız ham modda"
+    },
+    "keypadKey1": {
+      "label": "B tuşu",
+      "title": "\"B\" tuşunun üstünde yazan tek karakterlik etiket; boş bırakılırsa B. Yalnız ham modda"
+    },
+    "keypadKey2": {
+      "label": "C tuşu",
+      "title": "\"C\" tuşunun üstünde yazan tek karakterlik etiket; boş bırakılırsa C. Yalnız ham modda"
+    },
+    "keypadKey3": {
+      "label": "D tuşu",
+      "title": "\"D\" tuşunun üstünde yazan tek karakterlik etiket; boş bırakılırsa D. Yalnız ham modda"
+    },
+    "keypadKey4": {
+      "label": "* tuşu",
+      "title": "\"*\" tuşunun üstünde yazan tek karakterlik etiket; boş bırakılırsa *. Yalnız ham modda"
+    },
+    "keypadKey5": {
+      "label": "# tuşu",
+      "title": "\"#\" tuşunun üstünde yazan tek karakterlik etiket; boş bırakılırsa #. Yalnız ham modda"
+    }
+  },
+  "hdl": {
+    "board": "{{label}}: tuş takımı kartta (satırlar çıkış, sütunlar giriş); simülatördeki tuşlar burada yok",
+    "raw": "tuş takımının HDL karşılığı yalnız PmodKYPD kipinde var; ham (raw) kip de aynı bağlantıyla (satırlar çıkış, sütunlar giriş portu) çıkarıldı, sütunları karttaki tuş takımı sürer.",
+    "multiKey": "{{col}}. sütunda birden çok tuş basılı; simülatörde satırlar farklıysa E, burada ilk satır okundu."
+  },
+  "test": {
+    "unsupported": "tuş takımının sütunları test vektörüyle sürülemiyor (simülatörde satırlardan ve basılı tuşlardan gelir)"
+  }
+}

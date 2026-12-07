@@ -25,8 +25,6 @@ const INOUT_KINDS: BoardIoKind[] = ['portIo', 'pin'];
 
 /** Part types that have no board resource to go on: the note tells what to connect them to (registry parts: fpga.noResource) */
 const NO_RESOURCE_BUILT_IN = new Set([
-  'matrixKeypad',
-  'joystick',
   'realTimeClock',
   'keyboard',
   'tty',
@@ -37,13 +35,8 @@ const NO_RESOURCE_BUILT_IN = new Set([
 const noResource = (type: string) => NO_RESOURCE_BUILT_IN.has(type) || !!getPart(type)?.fpga?.noResource;
 
 function kindsFor(type: string, dir: PinDir): readonly BoardIoKind[] {
-  switch (type) {
-    case 'dipSwitch':
-      return INPUT_KINDS;
-    default:
-      // a part of the component registry names its own kinds
-      return getPart(type)?.fpga?.kinds ?? (dir === 'in' ? INPUT_KINDS : dir === 'out' ? LED_KINDS : INOUT_KINDS);
-  }
+  // a part of the component registry names its own kinds
+  return getPart(type)?.fpga?.kinds ?? (dir === 'in' ? INPUT_KINDS : dir === 'out' ? LED_KINDS : INOUT_KINDS);
 }
 
 interface Allocator {

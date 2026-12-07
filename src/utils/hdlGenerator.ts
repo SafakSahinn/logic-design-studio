@@ -6,7 +6,6 @@ import {
   getIo5Config,
   getVideoConfig,
   VIDEO_COLOR_MODELS,
-  joystickValue,
   portPokeOf,
   PORT_IO_BUS,
   rtcWords,
@@ -163,9 +162,9 @@ function wrap(e: string): string {
 // ---------------------------------------------------------------------------
 // Netlist
 // ---------------------------------------------------------------------------
-// Joystick and real-time clock values come from outside (an FPGA pin / a board resource); a matrix keypad
-// and a port I/O are blocks (their pins go both ways), see their cases below
-const INPUT_TYPES = ['dipSwitch', 'asciiKeyboard', 'joystick', 'realTimeClock'];
+// Real-time clock values come from outside (a board resource); a port I/O is a block (its pins go both ways), see its
+// case below. Registry parts say their role themselves (the DIP switch and the joystick are inputs)
+const INPUT_TYPES = ['asciiKeyboard', 'realTimeClock'];
 const PASSIVE_TYPES = ['textLabel', 'image'];
 // Parts of the component registry say their role themselves (a block by default)
 const partHdlRole = (c: CircuitComponentInstance) => getPart(c.type)?.hdlIo?.role;
@@ -181,7 +180,7 @@ const ttlFloats = (c: CircuitComponentInstance) => {
 // (plexers, tri-state buffers, transistors, open collector / emitter gates)
 const canFloat = (c?: CircuitComponentInstance) =>
   !!c &&
-  (ttlFloats(c) || c.type === 'portIo' || (c.type === 'matrixKeypad' && getIo5Config(c).keypadMode === 'raw') || !!getPart(c.type)?.hdlIo?.canFloat?.(c));
+  (ttlFloats(c) || c.type === 'portIo' || !!getPart(c.type)?.hdlIo?.canFloat?.(c));
 // The level a registry part pulls its net to (a pull resistor), as in the simulator
 const partPull = (c: CircuitComponentInstance) => getPart(c.type)?.net?.pull?.(c) ?? undefined;
 // TTL pin with a built-in pull-up (7447 BI'/RBO')
@@ -437,38 +436,14 @@ function buildModule(
       getPart(c.type)?.hdlIo?.ports?.(c, portContext(c));
       continue;
     }
-    if (spec.subPorts && c.type === 'dipSwitch') {
-      // Inside an IC a DIP switch is a constant at its current switch positions
-      const bits = c.state.dipBits ?? 0;
-      c.outputs.forEach((p, i) => pinExpr.has(p.id) || pinExpr.set(p.id, (bits >>> i) & 1 ? L.one : L.zero));
-      continue;
-    }
-    if (spec.subPorts && (c.type === 'joystick' || c.type === 'realTimeClock')) {
-      // Inside an IC a joystick is a constant at its current stick position, a real-time clock at the time read
-      // now (an IC has no pins of its own for them)
-      if (c.type === 'joystick') {
-        const bits = getIo5Config(c).joyBits;
-        c.outputs.slice(0, 2).forEach((p, i) => pinExpr.has(p.id) || setWideConstant(p.id, joystickValue((i ? c.state.joyY : c.state.joyX) ?? 0, bits), bits));
-      } else {
-        const words = rtcWords(getIo5Config(c).rtcType);
-        c.outputs.slice(0, 2).forEach((p, i) => pinExpr.has(p.id) || setWideConstant(p.id, words[i], 32));
-      }
+    if (spec.subPorts && c.type === 'realTimeClock') {
+      // Inside an IC a real-time clock is a constant at the time read now (an IC has no pins of its own for it)
+      const words = rtcWords(getIo5Config(c).rtcType);
+      c.outputs.slice(0, 2).forEach((p, i) => pinExpr.has(p.id) || setWideConstant(p.id, words[i], 32));
       continue;
     }
     const label = c.label || c.type;
-    if (c.type === 'dipSwitch') {
-      // one input port, bit i = switch i+1
-      const pn = names.make(`in_${label}`, 'in_dip');
-      addPort({ name: pn, dir: 'in', width: c.outputs.length, source: { compId: c.id, type: c.type, pins: c.outputs.map((p) => p.id) } });
-      c.outputs.forEach((p, i) => pinExpr.set(p.id, c.outputs.length === 1 ? pn : vecIndex(pn, i)));
-    } else if (c.type === 'joystick') {
-      // X and Y: one joyBits-wide input port each (evolution has no HDL for the joystick: a value from outside)
-      c.outputs.slice(0, 2).forEach((p, i) => {
-        const pn = names.make(`in_${label}_${i ? 'y' : 'x'}`, 'in_joy');
-        addPort({ name: pn, dir: 'in', width: p.width ?? 1, source: { compId: c.id, type: c.type, group: i ? 'y' : 'x', pins: [p.id] } });
-        pinExpr.set(p.id, pn);
-      });
-    } else if (c.type === 'realTimeClock') {
+    if (c.type === 'realTimeClock') {
       // The 64-bit time from outside, one port (evolution has no HDL for the clock; an FPGA has no wall clock). The
       // T[31:0] / T[63:32] outputs read its halves through a signal each (a wide pin's bits index a plain name)
       const outs = c.outputs.slice(0, 2);
@@ -856,47 +831,6 @@ function buildModule(
         }
         break;
       }
-      case 'matrixKeypad': {
-        const label = c.label || c.type;
-        const rowIdx = [0, 1, 2, 3].map((r) => c.inputs.findIndex((p) => pinKey(c, p) === `r${r}`));
-        const colOut = [0, 1, 2, 3].map((k) => {
-          const i = c.outputs.findIndex((p) => pinKey(c, p) === `c${k}`);
-          return i >= 0 ? { pin: c.outputs[i], sig: out[i] } : undefined;
-        });
-        if (!spec.subPorts) {
-          // The keypad is the board's (evolution maps it to a PmodKYPD): the rows leave as an output port the
-          // circuit drives, the columns come back as an input port (bit i = row / column i + 1)
-          const pr = names.make(`out_${label}_rows`, 'out_kp');
-          addPort({ name: pr, dir: 'out', width: 4, source: { compId: c.id, type: c.type, group: 'rows', pins: rowIdx.filter((i) => i >= 0).map((i) => c.inputs[i].id) } });
-          rowIdx.forEach((i, r) => emit(vecIndex(pr, r), i >= 0 ? inp(i) : L.zero));
-          const pc = names.make(`in_${label}_cols`, 'in_kp');
-          addPort({ name: pc, dir: 'in', width: 4, source: { compId: c.id, type: c.type, group: 'cols', pins: colOut.filter((x) => !!x).map((x) => x!.pin.id) } });
-          colOut.forEach((x, k) => x && emit(x.sig, vecIndex(pc, k)));
-          body.push(L.comment(`${label}: tuş takımı kartta (satırlar çıkış, sütunlar giriş); simülatördeki tuşlar burada yok`));
-          if (getIo5Config(c).keypadMode === 'raw') {
-            warnings.push(
-              `${label}: tuş takımının HDL karşılığı yalnız PmodKYPD kipinde var; ham (raw) kip de aynı bağlantıyla (satırlar çıkış, sütunlar giriş portu) çıkarıldı, sütunları karttaki tuş takımı sürer.`
-            );
-          }
-          break;
-        }
-        // Inside an IC (no pins of its own): the columns from the rows through the keys held now, as in the
-        // simulator. PmodKYPD: 1 unless a held key's row is 0; raw: a held key passes its row, none floats. An open
-        // row is unknown there and changes no column, so it is left out.
-        const pressed = c.state.keypadPressed ?? 0;
-        const pmod = getIo5Config(c).keypadMode === 'pmod';
-        const rowOpen = rowIdx.map((i) => i < 0 || isFloating(c.inputs[i].id));
-        colOut.forEach((x, k) => {
-          if (!x) return;
-          const held = [0, 1, 2, 3].filter((r) => (pressed >>> (r * 4 + k)) & 1 && !rowOpen[r]).map((r) => inp(rowIdx[r]));
-          if (pmod) emit(x.sig, held.length ? L.and(held) : L.one);
-          else {
-            if (held.length > 1) warnings.push(`${label}: ${k + 1}. sütunda birden çok tuş basılı; simülatörde satırlar farklıysa E, burada ilk satır okundu.`);
-            emit(x.sig, held.length ? held[0] : L.hiZ);
-          }
-        });
-        break;
-      }
       case 'portIo': {
         // Evolution PortHdlGeneratorFactory: input-only = an input port, output-only = an output port, in/out = an
         // FPGA three-state pin the circuit drives while the enable is 1 (the read-back is the pin itself)
@@ -1212,6 +1146,10 @@ function buildModule(
               const pin = c.inputs[i];
               return !pin || readBits(pin.id, pin.width ?? 1).floating;
             },
+            isOpen: (i) => {
+              const pin = c.inputs[i];
+              return !pin || isFloating(pin.id);
+            },
             bit: (e) => (e === L.one || e === L.zero ? { k: 'lit', v: e === L.one ? 1 : 0 } : { k: 'sig', e }) as unknown as HdlBit,
             concat: (bits) => compose(bits as unknown as Bit[]),
             attached: (i) => {
@@ -1290,11 +1228,12 @@ function buildModule(
             floating: () => {
               floatingParts.push(c.label || c.type);
             },
-            topPort: (hint, dir, width) => {
+            topPort: (hint, dir, width, opts) => {
               if (spec.subPorts) return null;
-              const pn = names.make(hint, 'port');
-              // No canvas pin is behind the port's bits (they are the board's pins), so test vectors leave it out
-              addPort({ name: pn, dir, width, source: { compId: c.id, type: c.type, pins: [] } });
+              const pn = names.make(hint, opts?.fallback ?? 'port');
+              // Without pins no canvas pin is behind the port's bits (they are the board's pins): test vectors leave it out
+              const pins = opts?.pins ?? [];
+              addPort({ name: pn, dir, width, source: opts?.group !== undefined ? { compId: c.id, type: c.type, group: opts.group, pins } : { compId: c.id, type: c.type, pins } });
               return pn;
             },
           });

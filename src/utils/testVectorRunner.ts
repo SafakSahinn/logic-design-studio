@@ -143,8 +143,6 @@ const legacyOutputNames = (outputs: CircuitComponentInstance[]): Map<string, str
 function unsupportedInput(type: string, dir: string): string | undefined {
   if (dir === 'inout') return "Port I/O'nun giriş/çıkış portu test vektörüyle sürülemiyor (yön portun EN girişine bağlı)";
   if (type === 'asciiKeyboard') return 'ASCII klavye test vektörüyle sürülemiyor';
-  if (type === 'joystick') return 'joystick test vektörüyle sürülemiyor (çubuğun konumu elle verilir)';
-  if (type === 'matrixKeypad') return 'tuş takımının sütunları test vektörüyle sürülemiyor (simülatörde satırlardan ve basılı tuşlardan gelir)';
   if (type === 'realTimeClock') return 'gerçek zaman saati test vektörüyle sürülemiyor';
   if (type === 'keyboard') return 'klavyenin OUT / AV çıkışları test vektörüyle sürülemiyor (simülatörde tampondan gelir)';
   if (type === 'telnet') return "Telnet'in OUT / AV çıkışları test vektörüyle sürülemiyor (simülatörde ağdan gelen tampondan gelir)";
@@ -387,20 +385,12 @@ export function resetCircuitState(components: CircuitComponentInstance[]): Circu
   });
 }
 
-const toNumber = (bits: (0 | 1)[]) => bits.reduce<number>((n, b, k) => n + b * 2 ** k, 0);
-
 // Drive an input signal of the (cloned) circuit with a value; returns an error text when it cannot
 function driveInput(comps: CircuitComponentInstance[], sig: TvSignal, cell: TvCell): string | null {
   const c = comps.find((x) => x.id === sig.compId);
   if (!c || cell.kind === 'dc' || cell.kind === 'bad') return null;
   const bits: VectorBit[] = cell.kind === 'float' ? Array<VectorBit>(sig.width).fill('Z') : cell.bits;
-  const known = bits.every((b) => b === 0 || b === 1);
   const st = c.state;
-  if (c.type === 'dipSwitch') {
-    if (!known) return `${sig.name}: DIP anahtar yalnız 0/1 alır`;
-    st.dipBits = toNumber(bits as (0 | 1)[]);
-    return null;
-  }
   if (c.type === 'portIo') {
     // An input-only port: the levels the user sets on its pins (floating = not set)
     if (bits.some((b) => b !== 0 && b !== 1 && b !== 'Z')) return `${sig.name}: Port I/O pini yalnız 0, 1 ya da boşta (Z) olur`;
