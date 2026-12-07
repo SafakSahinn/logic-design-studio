@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "name": "Digital Oscilloscope",
+    "badge": "Scope",
+    "description": "Digital oscilloscope: at every change of the CLK input's level (on both edges) it draws the levels of its inputs (1-32) in a new column; 4-35 clock cycles (twice as many columns) are shown, and once full the old columns scroll left. It stops while EN is 0 and clears while CLR is 1. The clock trace, cycle numbers and edge lines (rising, falling, both) are optional"
+  },
+  "attributes": {
+    "oscInputs": {
+      "label": "Inputs",
+      "title": "Number of traced inputs, besides the clock (1-32)"
+    },
+    "oscStates": {
+      "label": "Clock cycles",
+      "title": "Number of clock cycles shown (4-35); each cycle is two columns (two edges)"
+    },
+    "oscFrontLines": {
+      "label": "Edge lines",
+      "title": "The clock edges that get a dashed vertical line",
+      "options": {
+        "no": "None",
+        "rising": "Rising",
+        "falling": "Falling",
+        "both": "Both"
+      }
+    },
+    "oscShowClock": {
+      "label": "Clock trace",
+      "title": "Whether the clock's own trace and the cycle numbers are shown at the top",
+      "options": {
+        "yes": "Show",
+        "no": "Hide"
+      }
+    },
+    "oscColor": {
+      "label": "Frame colour",
+      "title": "Colour of the frame; the clock trace, axes and edge lines are darker shades of it",
+      "options": {
+        "turquoise": "Turquoise",
+        "yellow": "Yellow",
+        "green": "Green",
+        "blue": "Blue",
+        "grey": "Grey"
+      }
+    }
+  },
+  "draw": {
+    "title": "Digital oscilloscope: {{inputs}} inputs, {{states}} clock cycles ({{len}} columns); {{status}}. Every change of CLK's level adds a column; it stops while EN is 0 and clears while CLR is 1",
+    "statusEmpty": "no columns yet",
+    "statusFilling": "{{used}}/{{len}} columns filled",
+    "statusScrolling": "{{used}}/{{len}} columns filled, old columns scrolling left"
+  }
+}

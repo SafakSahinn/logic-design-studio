@@ -2,7 +2,7 @@
   "meta": {
     "name": "İkili → BCD Dönüştürücü",
     "toolbox": "İkili → BCD",
-    "badge": "BFH",
+    "badge": "BCD",
     "description": "İkili sayıyı (4-13 bit) ondalık basamaklarına ayırır: her basamak 4 bitlik BCD çıkışı (1, 10, 100, 1000); giriş tanımsızsa birler basamağı 1111, diğerleri 0"
   },
   "attributes": {

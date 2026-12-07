@@ -2,7 +2,7 @@
   "meta": {
     "name": "BCD → 7-Segment Kod Çözücü",
     "toolbox": "BCD → 7-Seg",
-    "badge": "BFH",
+    "badge": "BCD",
     "description": "4 bitlik BCD girişi (0-9) 7-segment göstergenin a-g segment sinyallerine (aktif-yüksek) çevirir; 10-15 ya da tanımsız girişte bütün segmentler x"
   },
   "draw": {

@@ -97,6 +97,9 @@ import './dotMatrix';
 import './bcdTo7Seg';
 import './binToBcd';
 import './bcdToSevenSegment';
+import './buzzer';
+import './evoBuzzer';
+import './digitalOscilloscope';
 
 export {
   allParts,
@@ -261,5 +264,33 @@ export {
   configureBfhPins,
 } from './shared/bcd';
 export { HEX_7SEG_MAP } from './bcdTo7Seg/model';
+export { CHIPTUNE_NOTE_FREQS, CHIPTUNE_NOTE_NAMES } from './buzzer/model';
+export {
+  EVO_BUZZER_DEFAULT_VOL_WIDTH,
+  EVO_BUZZER_FREQ_BITS,
+  EVO_BUZZER_PW_BITS,
+  configureEvoBuzzerPins,
+  evoBuzzerSamples,
+  evoBuzzerSounding,
+  getEvoBuzzerConfig,
+  type EvoBuzzerChannel,
+  type EvoBuzzerConfig,
+  type EvoBuzzerWave,
+} from './evoBuzzer/model';
+export {
+  OSC_DEFAULT_COLOR,
+  OSC_DEFAULT_INPUTS,
+  OSC_DEFAULT_STATES,
+  OSC_MAX_INPUTS,
+  OSC_MAX_STATES,
+  OSC_MIN_INPUTS,
+  OSC_MIN_STATES,
+  configureOscPins,
+  getOscConfig,
+  oscCycleNumber,
+  oscGeometry,
+  type OscConfig,
+  type OscFrontLines,
+} from './digitalOscilloscope/model';
 export { PLEXER_MAX_SELECT, PLEXER_TYPES, configurePlexer, getPlexerConfig, plexerLayout, type PlexerConfig, type PlexerType } from './shared/plexer';
 export { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, pgStateCount } from './programmableGenerator/model';

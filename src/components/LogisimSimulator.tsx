@@ -39,8 +39,6 @@ import {
   simulateCircuit,
   simulateCircuitStep,
   CIRCUIT_PRESETS,
-  CHIPTUNE_NOTE_FREQS,
-  CHIPTUNE_NOTE_NAMES,
   generateTruthTable,
   applyTruthTableInputs,
   generateBooleanExpressions,
@@ -51,13 +49,6 @@ import {
   truthTableColumnTerms,
   RAM_TYPES,
   pinKey as plexerPinKey,
-  evoBuzzerSamples,
-  evoBuzzerSounding,
-  getOscConfig,
-  oscGeometry,
-  oscRunOf,
-  oscCycleNumber,
-  getEvoBuzzerConfig,
   wallClockNow,
   getIoConfig,
   toggleDipSwitch,
@@ -97,7 +88,7 @@ import {
   imageShownSize,
   subcircuitLayoutOf,
 } from '../utils/circuitEngine';
-import { PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup } from '../parts';
+import { CHIPTUNE_NOTE_FREQS, PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, evoBuzzerSamples, evoBuzzerSounding, getEvoBuzzerConfig, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup } from '../parts';
 import { AppearanceShapesSvg } from './AppearanceShapes';
 import { resolveDynamicLive, resolveDynamicTemplate } from '../utils/dynamicElements';
 import AppearanceEditor from './AppearanceEditor';
@@ -380,9 +371,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   portIo: { label: 'Port G/Ç', badge: 'PIO' },
   realTimeClock: { label: 'Gerçek Zamanlı Saat', badge: 'RTC' },
   sevenSeg: { label: '7-Segment', badge: 'LED' },
-  buzzer: { label: 'Buzzer', badge: 'Ses' },
-  evoBuzzer: { label: 'Ses Üreteci', badge: 'Hz' },
-  digitalOscilloscope: { label: 'Dijital Osiloskop', badge: 'Osilo' },
   rgbVideo: { label: 'RGB Video', badge: 'VGA' },
   asciiKeyboard: { label: 'ASCII Klavye (eski)', badge: 'KBD' },
   keyboard: { label: 'Klavye', badge: 'KBD' },
@@ -3252,7 +3240,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       !!getPart(c.type)?.icInput || c.type === 'tunnel'
     );
     const outputComps = sheet.components.filter((c) =>
-      ['sevenSegment', 'buzzer', 'tunnel'].includes(c.type) || !!getPart(c.type)?.icOutput
+      ['sevenSegment', 'tunnel'].includes(c.type) || !!getPart(c.type)?.icOutput
     );
 
     if (inputComps.length === 0 && outputComps.length === 0) {
@@ -3937,18 +3925,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     type Row = Omit<ChronoSignal, 'color'> & { value: WaveformValue; color?: string };
     const groups: { id: string; x: number; y: number; input: boolean; clock: boolean; rows: Row[] }[] = [];
     const inputNames = getInputSignalNames(components);
-    const busOf = (p: CircuitPin | undefined): WaveformValue => {
-      const w = p?.width ?? 1;
-      return p?.bits ? [...p.bits] : Array<SignalValue>(w).fill('X');
-    };
     const sfx = (w: number) => (w > 1 ? `[${w}]` : '');
 
     const partRows = (c: CircuitComponentInstance, name: string): Row[] => {
       const rows: Row[] = [];
-      if (c.type === 'buzzer') {
-        const w = c.inputs[0]?.width ?? 1;
-        rows.push({ key: c.id, name: `${name}${sfx(w)} (OUT)`, kind: 'output', width: w, value: w > 1 ? busOf(c.inputs[0]) : c.inputs[0]?.value ?? 0 });
-      } else if (c.type === 'dipSwitch') {
+      if (c.type === 'dipSwitch') {
         // one bus trace: the switches (bit i = switch i+1)
         const w = getIoConfig(c).size;
         const bits: SignalValue[] = c.outputs.map((p) => p.value);
@@ -4507,58 +4488,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     }
 
     switch (comp.type) {
-      // Logisim-evolution Buzzer.paintInstance: a dark round body with three grey rings, a cross and a black middle
-      case 'evoBuzzer': {
-        const line = isSelected ? '#2563eb' : '#000000';
-        const g = getEvoBuzzerConfig(comp);
-        const hz = comp.state.buzzerHz;
-        const on = evoBuzzerSounding(comp);
-        const why = !comp.state.buzzerOn ? 'EN 1 değil' : `${hz} Hz çalınabilir aralık (20 Hz - 20 kHz) dışında`;
-        return (
-          <g>
-            <title>{`Ses üreteci (${{ sine: 'sinüs', square: 'kare', triangle: 'üçgen', sawtooth: 'testere dişi', noise: 'gürültü' }[g.wave]}): ${on ? `${hz} Hz çalıyor` : `susuyor, ${why}`}. Girişler F (frekans), EN, V (ses) ve PW (doluluk oranı)`}</title>
-            <circle cx={20} cy={20} r={20} fill="#404040" />
-            <g stroke="#808080" strokeWidth={2} fill="none">
-              <circle cx={20} cy={20} r={8} />
-              <circle cx={20} cy={20} r={12} />
-              <circle cx={20} cy={20} r={16} />
-            </g>
-            <g stroke="#404040" strokeWidth={2}>
-              <line x1={4} y1={20} x2={36} y2={20} />
-              <line x1={20} y1={4} x2={20} y2={36} />
-            </g>
-            <circle cx={20} cy={20} r={5} fill="#000000" />
-            <circle cx={20} cy={20} r={20} fill="none" stroke={line} strokeWidth={2} />
-          </g>
-        );
-      }
-
-      case 'buzzer': {
-        const isOn = comp.inputs[0]?.value === 1 || comp.state.on;
-        const noteIdx = comp.state.buzzerNote ?? 9;
-        const noteName = CHIPTUNE_NOTE_NAMES[noteIdx] || 'E5';
-        return (
-          <g filter="url(#gateShadow)">
-            {/* Cylindrical Piezo Enclosure */}
-            <circle cx={34} cy={36} r={32} fill="#0f172a" stroke={strokeColor} strokeWidth={strokeWidth} />
-            <circle cx={34} cy={36} r={26} fill="#1e293b" stroke="#334155" strokeWidth={1} />
-            {/* Center Sound Aperture */}
-            <circle cx={34} cy={36} r={9} fill="#020617" stroke="#475569" strokeWidth={1.2} />
-
-            {/* Sound waves when active */}
-            {isOn && (
-              <g className="animate-pulse">
-                <path d="M 48,26 A 16,16 0 0,1 48,46" stroke="#f59e0b" strokeWidth={2.5} strokeLinecap="round" fill="none" />
-                <path d="M 55,20 A 24,24 0 0,1 55,52" stroke="#fbbf24" strokeWidth={2} strokeLinecap="round" fill="none" />
-              </g>
-            )}
-            <text x={34} y={59} textAnchor="middle" className={`text-[8px] font-mono font-bold select-none ${isOn ? 'fill-amber-400 font-extrabold' : 'fill-slate-500'}`}>
-              {isOn ? noteName : 'BUZZER'}
-            </text>
-          </g>
-        );
-      }
-
       case 'textLabel': {
         // Logisim Text: plain text, no frame; each line placed in the box like evolution's GraphicsUtil.drawText
         // (the box is the estimated text block, the anchor is where halign / valign put it). Selection draws the
@@ -4921,92 +4850,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             {pinText(74, 80, 'av', 'end')}
             {pinText(74, 100, 'rd', 'end')}
             <title>{`TCP port ${cfg.telnetPort}; tamponda ${waiting} bayt bekliyor${cfg.telnetMode ? '; telnet anlaşması açık' : ''}${shareNote}`}</title>
-          </g>
-        );
-      }
-
-      // Logisim-evolution DigitalOscilloscope.paintInstance: a frame in the chosen colour around a white panel, a
-      // grey axis with an arrow per trace, the traces (the clock's in a darker shade of the colour, the inputs black;
-      // high = 20 px above the axis, nothing where a level was not known), dashed lines at the chosen clock edges and
-      // the cycle numbers above the high clock columns, the clock mark at CLK. Our box has room above evolution's body
-      case 'digitalOscilloscope': {
-        const cfg = getOscConfig(comp);
-        const g = oscGeometry(cfg);
-        const r = oscRunOf(comp);
-        const len = 2 * cfg.states;
-        const sc = cfg.showClock ? 1 : 0;
-        const nRows = cfg.inputs + sc;
-        const W = g.bodyW;
-        const H = g.bodyH;
-        const darker = (hex: string, times: number) => {
-          let [cr, cg, cb] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) || 0);
-          // java.awt.Color.darker: each channel times 0.7, cut to an integer
-          for (let k = 0; k < times; k++) [cr, cg, cb] = [cr, cg, cb].map((v) => Math.floor(v * 0.7));
-          return `rgb(${cr},${cg},${cb})`;
-        };
-        const frame = isSelected ? '#3b82f6' : io5Stroke;
-        const fl = cfg.frontLines;
-        const row0 = r.rows[0];
-        const edgeLines: number[] = [];
-        if (fl !== 'no')
-          for (let j = 1; j < len; j++) {
-            const rise = row0[j] === '1' && row0[j - 1] === '0';
-            const fall = row0[j] === '0' && row0[j - 1] === '1';
-            if (((fl === 'rising' || fl === 'both') && rise) || ((fl === 'falling' || fl === 'both') && fall)) edgeLines.push(j);
-          }
-        const traces: React.ReactNode[] = [];
-        const numbers: React.ReactNode[] = [];
-        let nck = cfg.states;
-        for (let i = 0; i < nRows; i++) {
-          const d = r.rows[i + (sc ? 0 : 1)];
-          const lowY = 10 + 30 * i + 30 + 2 * sc;
-          const highY = 20 + 30 * i + 2 * sc;
-          const ax = 10 + 15 * len;
-          // (evolution tests its own row i here, not the drawn row)
-          const tail = r.moveBack && r.rows[i][len - 1] !== '-';
-          const traceColor = sc && i === 0 ? darker(cfg.color, 2) : '#000000';
-          let path = '';
-          for (let j = 0; j < len; j++) {
-            const x = 10 + 15 * j;
-            if (j > 0 && d[j] !== d[j - 1] && d[j] !== '-' && d[j - 1] !== '-') path += `M${x} ${highY}V${lowY}`;
-            if (d[j] === '1') {
-              path += `M${x} ${highY}H${x + 15}`;
-              if (j === len - 1) path += `M${x + 15} ${highY}V${lowY}`;
-              if (i === 0 && fl !== 'no' && sc) {
-                nck--;
-                numbers.push(
-                  <text key={`n${j}`} x={x + 7} y={15} textAnchor="middle" dominantBaseline="central" fill={darker(cfg.color, 1)} style={{ fontSize: 8, fontFamily: 'sans-serif' }} className="select-none">
-                    {oscCycleNumber(r.clockNo, cfg.states, cfg.states - nck)}
-                  </text>
-                );
-              }
-            } else if (d[j] === '0') path += `M${x} ${lowY}H${x + 15}`;
-          }
-          traces.push(
-            <g key={i}>
-              <line x1={10} y1={lowY} x2={ax + 4} y2={lowY} stroke={darker(cfg.color, 3)} strokeWidth={1} />
-              {tail && <line x1={ax} y1={lowY} x2={ax + 4} y2={lowY} stroke="#000000" strokeWidth={2} />}
-              <polygon points={`${ax + 4},${lowY - 3} ${ax + 13},${lowY} ${ax + 4},${lowY + 3}`} fill={tail ? '#000000' : darker(cfg.color, 3)} />
-              {path && <path d={path} stroke={traceColor} strokeWidth={2} fill="none" strokeLinecap="square" />}
-            </g>
-          );
-        }
-        const cy = g.clockY - g.bodyY;
-        const status = r.used < 0 ? 'henüz sütun yok' : `${r.used + 1}/${len} sütun dolu${r.moveBack ? ', eski sütunlar sola kayıyor' : ''}`;
-        return (
-          <g>
-            <title>{`Dijital osiloskop: ${cfg.inputs} giriş, ${cfg.states} saat çevrimi (${len} sütun); ${status}. CLK'nin her seviye değişimi bir sütun ekler; EN 0 iken durur, CLR 1 iken çizim silinir`}</title>
-            <g transform={`translate(0,${g.bodyY})`}>
-              <rect x={0} y={0} width={W} height={H} rx={5} fill={cfg.color} stroke={frame} strokeWidth={isSelected ? 3 : 2} />
-              <rect x={10} y={10} width={W - 20} height={H - 20} rx={2.5} fill="#ffffff" />
-              {edgeLines.map((j) => (
-                <line key={`e${j}`} x1={10 + 15 * j} y1={10} x2={10 + 15 * j} y2={H - 10} stroke={darker(cfg.color, 1)} strokeWidth={0.5} strokeDasharray="6 4" />
-              ))}
-              {traces}
-              {numbers}
-              <rect x={10} y={10} width={W - 20} height={H - 20} rx={2.5} fill="none" stroke="#000000" strokeWidth={2} />
-              <path d={`M1 ${cy - 3}L4 ${cy}L1 ${cy + 3}`} fill="none" stroke={io5Stroke} strokeWidth={2} />
-            </g>
           </g>
         );
       }

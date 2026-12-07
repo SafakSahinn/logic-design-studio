@@ -166,12 +166,11 @@ function wrap(e: string): string {
 // Joystick and real-time clock values come from outside (an FPGA pin / a board resource); a matrix keypad
 // and a port I/O are blocks (their pins go both ways), see their cases below
 const INPUT_TYPES = ['dipSwitch', 'asciiKeyboard', 'joystick', 'realTimeClock'];
-const OUTPUT_TYPES = ['buzzer', 'digitalOscilloscope', 'evoBuzzer'];
 const PASSIVE_TYPES = ['textLabel', 'image'];
 // Parts of the component registry say their role themselves (a block by default)
 const partHdlRole = (c: CircuitComponentInstance) => getPart(c.type)?.hdlIo?.role;
 const isHdlInput = (c: CircuitComponentInstance) => INPUT_TYPES.includes(c.type) || partHdlRole(c) === 'input';
-const isHdlOutput = (c: CircuitComponentInstance) => OUTPUT_TYPES.includes(c.type) || partHdlRole(c) === 'output';
+const isHdlOutput = (c: CircuitComponentInstance) => partHdlRole(c) === 'output';
 const isHdlPassive = (c: CircuitComponentInstance) => PASSIVE_TYPES.includes(c.type) || partHdlRole(c) === 'passive';
 // TTL chips whose outputs can float: open collector, an in/out pin, or VCC/GND pins (no power = floating)
 const ttlFloats = (c: CircuitComponentInstance) => {
@@ -1337,41 +1336,9 @@ function buildModule(
       emit(pn, expr);
     });
   } else {
+    // Output parts (registry parts) write their own ports
     for (const c of comps) {
-      if (!isHdlOutput(c)) continue;
-      if (!OUTPUT_TYPES.includes(c.type)) {
-        getPart(c.type)?.hdlIo?.ports?.(c, portContext(c));
-        continue;
-      }
-      const label = c.label || c.type;
-      const groups: { suffix: string; pins: typeof c.inputs }[] =
-        c.type === 'buzzer'
-              ? [
-                  { suffix: 'en', pins: c.inputs.slice(0, 1) },
-                  { suffix: 'note', pins: c.inputs.slice(1, 5) },
-                ]
-              : c.type === 'evoBuzzer' || c.type === 'digitalOscilloscope'
-                ? // one port per input: an evolution buzzer's frequency, enable, volume and duty cycle, for a tone
-                  // generator outside (evolution has no HDL for its Buzzer); a digital oscilloscope's clock, inputs,
-                  // enable and clear, for a logic analyzer (an FPGA's built-in one or an outside one; evolution has no
-                  // HDL for it)
-                  c.inputs.map((p) => {
-                    const k = p.id.startsWith(`${c.id}_`) ? p.id.slice(c.id.length + 1) : p.id;
-                    return { suffix: k, pins: [p] };
-                  })
-                : [{ suffix: '', pins: c.inputs }];
-      for (const g of groups) {
-        if (g.pins.length === 0) continue;
-        const pn = names.make(`out_${label}${g.suffix ? `_${g.suffix}` : ''}`, 'out_sig');
-        // A multi-bit input has its own width; a group of 1-bit inputs is one vector, bit i = input i
-        const wide = g.pins.length === 1 && (g.pins[0].width ?? 1) > 1;
-        const busWidth = wide ? (g.pins[0].width ?? 1) : 0;
-        const width = wide ? busWidth : g.pins.length;
-        const pins = (busWidth > 1 ? g.pins.slice(0, 1) : g.pins.slice(0, width)).map((p) => p.id);
-        addPort({ name: pn, dir: 'out', width, source: { compId: c.id, type: c.type, group: g.suffix || undefined, pins } });
-        if (busWidth > 1) emit(pn, compose(readBits(g.pins[0].id, busWidth).bits));
-        else g.pins.slice(0, width).forEach((pin, i) => emit(width === 1 ? pn : vecIndex(pn, i), inputExpr(pin.id)));
-      }
+      if (isHdlOutput(c)) getPart(c.type)?.hdlIo?.ports?.(c, portContext(c));
     }
   }
 

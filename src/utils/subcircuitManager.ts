@@ -364,7 +364,7 @@ function portPin(components: CircuitComponentInstance[], port: SubcircuitPortDef
   const comp = components.find((c) => c.id === port.targetCompId);
   if (!comp) return { comp: undefined, pin: undefined };
   const pin =
-    port.type === 'output' && (comp.type === 'buzzer' || !!getPart(comp.type)?.icOutput)
+    port.type === 'output' && !!getPart(comp.type)?.icOutput
       ? comp.inputs[0]
       : [...comp.inputs, ...comp.outputs].find((p) => p.id === port.targetPinId);
   return { comp, pin };
@@ -560,7 +560,7 @@ export function buildSubcircuitFromSelection(
   let outPortCount = 0;
 
   selectedComponents.forEach((c) => {
-    if (c.type === 'buzzer' || getPart(c.type)?.icOutput) {
+    if (getPart(c.type)?.icOutput) {
       outPorts.push({
         id: `port_out_${outPortCount++}`,
         name: c.label || `OUT${outPortCount}`,

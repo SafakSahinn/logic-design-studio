@@ -1,0 +1,69 @@
+{
+  "meta": {
+    "name": "Tone Generator",
+    "badge": "Hz",
+    "description": "Tone generator: while EN is 1 it plays the frequency at its F input (14 bits, in Hz or 0.1 Hz); outside 20 Hz - 20 kHz it is silent. The volume comes from the V input (1-32 bits), the square wave's duty cycle from the PW input (8 bits, 128 = 50%). The waveform is sine, square, triangle, sawtooth or noise; the channel left, right or both"
+  },
+  "attributes": {
+    "buzzerDHz": {
+      "label": "Frequency unit",
+      "title": "Unit of the F input: Hz or 0.1 Hz (dHz; the value is divided by 10 and the fraction dropped)",
+      "options": {
+        "dhz": "0.1 Hz (dHz)"
+      }
+    },
+    "buzzerVolWidth": {
+      "label": "Volume bits",
+      "title": "Width of the V (volume) input (1-32); the largest value is full volume"
+    },
+    "buzzerWave": {
+      "label": "Waveform",
+      "title": "Shape of the wave played; the square wave's duty cycle comes from the PW input",
+      "options": {
+        "sine": "Sine",
+        "square": "Square",
+        "triangle": "Triangle",
+        "sawtooth": "Sawtooth",
+        "noise": "Noise"
+      }
+    },
+    "buzzerChannel": {
+      "label": "Channel",
+      "title": "The channel the sound comes out of",
+      "options": {
+        "both": "Both",
+        "left": "Left",
+        "right": "Right"
+      }
+    },
+    "buzzerSmoothLevel": {
+      "label": "Smoothing",
+      "title": "Number of moving-average passes over the wave (0-10); not applied to the sine, 0 = off"
+    },
+    "buzzerSmoothWidth": {
+      "label": "Smoothing width",
+      "title": "Half width of the moving average, in samples (1-10)"
+    },
+    "selectLoc": {
+      "label": "PW pin",
+      "title": "The side the duty cycle (PW) input sits on",
+      "options": {
+        "bl": "Bottom / Left",
+        "tr": "Top / Right"
+      }
+    }
+  },
+  "draw": {
+    "title": "Tone generator ({{wave}}): {{status}}. Inputs F (frequency), EN, V (volume) and PW (duty cycle)",
+    "playing": "playing {{hz}} Hz",
+    "notEnabled": "silent, EN is not 1",
+    "outOfRange": "silent, {{hz}} Hz is outside the playable range (20 Hz - 20 kHz)",
+    "waves": {
+      "sine": "sine",
+      "square": "square",
+      "triangle": "triangle",
+      "sawtooth": "sawtooth",
+      "noise": "noise"
+    }
+  }
+}

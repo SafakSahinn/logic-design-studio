@@ -28,14 +28,11 @@ const NO_RESOURCE_BUILT_IN = new Set([
   'matrixKeypad',
   'joystick',
   'realTimeClock',
-  'evoBuzzer',
-  'digitalOscilloscope',
   'keyboard',
   'tty',
   'telnet',
   'rgbVideo',
   'asciiKeyboard',
-  'buzzer',
 ]);
 const noResource = (type: string) => NO_RESOURCE_BUILT_IN.has(type) || !!getPart(type)?.fpga?.noResource;
 

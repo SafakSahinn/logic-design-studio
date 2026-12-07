@@ -515,7 +515,7 @@ export function exportLogisimCirc(circuitName: string, components: CircuitCompon
       outPorts.forEach((p, i) => {
         const net = `_port_out${i}`;
         const target = def.components.find((x) => x.id === p.targetCompId);
-        const pinId = target && (target.type === 'buzzer' || getPart(target.type)?.icOutput) ? target.inputs[0]?.id : p.targetPinId;
+        const pinId = target && getPart(target.type)?.icOutput ? target.inputs[0]?.id : p.targetPinId;
         if (pinId) alias.set(pinId, net);
         fixed.push({ x: PORT_OUT_X, y: portY(i), prim: { kind: 'outpin', label: p.name, in: net, width: subcircuitPortWidth(def, p) } });
       });

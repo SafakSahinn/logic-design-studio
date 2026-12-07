@@ -20,6 +20,8 @@ import {
   clampIo,
   configureDisplayPins,
   configureBfhPins,
+  configureEvoBuzzerPins,
+  configureOscPins,
   defaultIoConfig,
   getIoConfig,
   isIoDisplay,
@@ -1148,242 +1150,32 @@ export function configureVideo(comp: CircuitComponentInstance, patch: Partial<Vi
   return updatePinPositions({ ...comp, inputs, outputs: [], state });
 }
 
-// ---- Logisim-evolution Digital Oscilloscope (std/io/extra DigitalOscilloscope + DiagramState) ------------------
-// A white panel in a coloured frame with one trace per input (plus the clock's own on top), 2 * nState columns 15 px
-// wide. Every change of the clock's level adds a column (both edges: a cycle is two columns); while the clock stays
-// put the newest column follows the inputs. Pins (evolution, around the clock port at (0, 0)): the clock and the
-// inputs down the left side 30 px apart, enable and clear on the bottom edge at x = 20 and 30. Evolution's body
-// starts 42 px above the clock (10 without the clock trace); ours adds room above so the pins stay on the grid and
-// the box is a whole number of 20 px (so it turns on the grid). Evolution has no facing; ours turns like any part.
-
-export const OSC_MIN_INPUTS = 1;
-export const OSC_MAX_INPUTS = 32;
-export const OSC_MIN_STATES = 4;
-export const OSC_MAX_STATES = 35;
-export const OSC_DEFAULT_STATES = 10;
-export const OSC_DEFAULT_INPUTS = 3;
-export const OSC_DEFAULT_COLOR = '#00d0d0';
-export type OscFrontLines = 'no' | 'rising' | 'falling' | 'both';
-export type OscLevel = 0 | 1 | 'X' | 'E' | 'N';
-
-export interface OscConfig {
-  inputs: number;
-  states: number;
-  showClock: boolean;
-  frontLines: OscFrontLines;
-  color: string;
-}
-
-export function getOscConfig(comp: CircuitComponentInstance): OscConfig {
-  const st = comp.state;
-  return {
-    inputs: clampRange(comp.inputs.length > 3 ? comp.inputs.length - 3 : OSC_DEFAULT_INPUTS, OSC_MIN_INPUTS, OSC_MAX_INPUTS),
-    states: clampRange(st.oscStates ?? OSC_DEFAULT_STATES, OSC_MIN_STATES, OSC_MAX_STATES),
-    showClock: st.oscHideClock !== true,
-    frontLines: st.oscFrontLines ?? 'rising',
-    color: st.oscColor ?? OSC_DEFAULT_COLOR,
-  };
-}
-
-/** Pin keys in evolution's port order: clock, inputs 1..n, enable, clear */
-export function oscPinKeys(inputs: number): string[] {
-  return ['clk', ...Array.from({ length: inputs }, (_, i) => `in${i + 1}`), 'en', 'clr'];
-}
-
-const oscPinLabel = (key: string) => (key === 'clk' ? 'CLK' : key === 'en' ? 'EN' : key === 'clr' ? 'CLR' : key.slice(2));
+// ---- Digital oscilloscope: a registry part (src/parts/digitalOscilloscope; settings, pins, layout and run state in
+// its model.ts). Its settings serve the .circ files.
+export {
+  OSC_DEFAULT_COLOR,
+  OSC_DEFAULT_INPUTS,
+  OSC_DEFAULT_STATES,
+  OSC_MAX_INPUTS,
+  OSC_MAX_STATES,
+  OSC_MIN_INPUTS,
+  OSC_MIN_STATES,
+  getOscConfig,
+  type OscConfig,
+  type OscFrontLines,
+} from '../parts';
 
 /**
- * Box, evolution body and pins (unrotated, from the box's top-left corner). Evolution: getOffsetBounds is
- * (0, -10 - 32 * showclock, nState * 30 + 35, height) with height (n + 1) * 30 + 32 (clock shown) or n * 30 + 30;
- * ports at (0, 30 i) for i = 0 (clock) .. n, enable (20, 30 n + 20), clear (30, 30 n + 20). bodyY is where the
- * evolution body's top edge sits in our box; clockY the clock pin's height
- */
-export function oscGeometry(cfg: Pick<OscConfig, 'inputs' | 'states' | 'showClock'>): {
-  width: number;
-  height: number;
-  bodyY: number;
-  bodyW: number;
-  bodyH: number;
-  clockY: number;
-  pins: Record<string, { x: number; y: number }>;
-} {
-  const n = cfg.inputs;
-  const bodyW = cfg.states * 30 + 35;
-  const bodyH = cfg.showClock ? (n + 1) * 30 + 32 : n * 30 + 30;
-  const bottom = 30 * n + 20;
-  const width = Math.ceil(bodyW / 20) * 20;
-  const height = Math.ceil((bottom + (cfg.showClock ? 50 : 10)) / 20) * 20;
-  const clockY = height - bottom;
-  const pins: Record<string, { x: number; y: number }> = { clk: { x: 0, y: clockY } };
-  for (let i = 1; i <= n; i++) pins[`in${i}`] = { x: 0, y: clockY + 30 * i };
-  pins.en = { x: 20, y: height };
-  pins.clr = { x: 30, y: height };
-  return { width, height, bodyY: clockY - (cfg.showClock ? 42 : 10), bodyW, bodyH, clockY, pins };
-}
-
-function oscMeta(): ComponentMetadata {
-  const cfg = { inputs: OSC_DEFAULT_INPUTS, states: OSC_DEFAULT_STATES, showClock: true };
-  const g = oscGeometry(cfg);
-  return {
-    type: 'digitalOscilloscope',
-    name: 'Dijital Osiloskop',
-    category: 'outputs',
-    width: g.width,
-    height: g.height,
-    inputs: oscPinKeys(cfg.inputs).map((k) => ({ id: k, name: oscPinLabel(k), type: 'input' as const, relX: g.pins[k].x, relY: g.pins[k].y })),
-    outputs: [],
-    description:
-      'Dijital osiloskop: CLK girişinin her seviye değişiminde (iki kenarda da) girişlerin (1-32) seviyelerini yeni bir sütuna çizer; 4-35 saat çevrimi (iki katı sütun) görünür, dolunca eski sütunlar sola kayar. EN 0 iken durur, CLR 1 iken çizim silinir. Saat izi, çevrim numaraları ve kenar çizgileri (yükselen, düşen, ikisi) isteğe bağlı',
-  };
-}
-
-/** A Java byte: keep the low 8 bits, signed */
-const javaByte = (v: number) => ((v + 128) & 255) - 128;
-
-export interface OscRun {
-  rows: string[];
-  used: number;
-  last: OscLevel;
-  moveBack: boolean;
-  clockNo: number;
-}
-
-/** The run state of an oscilloscope, fresh (evolution's new DiagramState) when there is none of the right size */
-export function oscRunOf(comp: CircuitComponentInstance): OscRun {
-  const cfg = getOscConfig(comp);
-  const len = 2 * cfg.states;
-  const rows = comp.state.oscRows;
-  const ok = rows && rows.length === cfg.inputs + 1 && rows.every((r) => r.length === len);
-  return {
-    rows: ok ? [...rows] : new Array<string>(cfg.inputs + 1).fill('-'.repeat(len)),
-    used: Math.min(comp.state.oscUsed ?? -1, len - 1),
-    last: comp.state.oscLastClk ?? 'X',
-    moveBack: comp.state.oscMoveBack === true,
-    clockNo: comp.state.oscClockNo ?? cfg.states,
-  };
-}
-
-/** Store a run state (fields left unset at their fresh values) */
-function oscStoreRun(state: CircuitComponentInstance['state'], r: OscRun, states: number): void {
-  state.oscRows = r.rows.every((row) => !/[01]/.test(row)) ? undefined : r.rows;
-  state.oscUsed = r.used === -1 ? undefined : r.used;
-  state.oscLastClk = r.last === 'X' ? undefined : r.last;
-  state.oscMoveBack = r.moveBack ? true : undefined;
-  state.oscClockNo = r.clockNo === states ? undefined : r.clockNo;
-}
-
-/**
- * DiagramState.updateSize: a diagram made for other sizes keeps what fits. While the columns have not filled up the
- * old cells stay at the start; once full, the newest columns go to the end and the panel keeps scrolling (also when
- * it grows). The cycle number moves by half the change in columns
- */
-function oscResizeRun(r: OscRun, oldRows: number, oldLen: number, rows: number, len: number): OscRun {
-  if (rows === oldRows && len === oldLen) return r;
-  const clockNo = javaByte(r.clockNo + Math.trunc((len - oldLen) / 2));
-  const cells: string[][] = Array.from({ length: rows }, () => new Array<string>(len).fill('-'));
-  let used = r.used;
-  let moveBack: boolean;
-  if (r.used < len - 1) {
-    for (let i = 0; i < rows && i < oldRows; i++) for (let j = 0; j < len && j < oldLen; j++) cells[i][j] = r.rows[i][j];
-    moveBack = false;
-  } else {
-    for (let i = 0; i < rows && i < oldRows; i++) {
-      let h = oldLen - 1;
-      for (let j = len - 1; j >= 0 && h >= 0; j--) {
-        cells[i][j] = r.rows[i][h - (oldLen - r.used - 1)];
-        h--;
-      }
-    }
-    used = len - 1;
-    moveBack = true;
-  }
-  return { rows: cells.map((c) => c.join('')), used, last: r.last, moveBack, clockNo };
-}
-
-/**
- * New oscilloscope settings: number of inputs (1-32), cycles shown (4-35), the clock trace shown or not. Pins keep
- * their ids by key; a diagram already drawn is resized as evolution's updateSize does
+ * New oscilloscope settings, its pins placed (the .circ importer): pins keep their ids by key, a diagram already drawn
+ * is resized. The reference's location is the clock port: the box grows around it, so the clock (and every input)
+ * stays put
  */
 export function configureOsc(comp: CircuitComponentInstance, patch: { inputs?: number; states?: number; showClock?: boolean }): CircuitComponentInstance {
-  const cur = getOscConfig(comp);
-  const n = clampRange(patch.inputs ?? cur.inputs, OSC_MIN_INPUTS, OSC_MAX_INPUTS);
-  const s = clampRange(patch.states ?? cur.states, OSC_MIN_STATES, OSC_MAX_STATES);
-  const show = patch.showClock ?? cur.showClock;
-  const state = { ...comp.state };
-  if (n !== cur.inputs || s !== cur.states) {
-    const r = oscResizeRun(oscRunOf(comp), cur.inputs + 1, 2 * cur.states, n + 1, 2 * s);
-    oscStoreRun(state, r, s);
-  }
-  if (s === OSC_DEFAULT_STATES) delete state.oscStates;
-  else state.oscStates = s;
-  if (show) delete state.oscHideClock;
-  else state.oscHideClock = true;
-  const oldPins = new Map<string, CircuitPin>();
-  for (const p of comp.inputs) oldPins.set(pinKey(comp, p), p);
-  const inputs = oscPinKeys(n).map((key) => {
-    const base = oldPins.get(key) ?? newPin(comp, key, oscPinLabel(key), 'input');
-    return { ...pinWithWidth(base, 1), name: oscPinLabel(key) };
-  });
-  const next = updatePinPositions({ ...comp, inputs, outputs: [], state });
-  // Evolution's location is the clock port: the box grows around it, so the clock (and every input) stays put
+  const next = updatePinPositions(configureOscPins(comp, patch));
   const was = comp.inputs.find((p) => pinKey(comp, p) === 'clk');
   const now = next.inputs[0];
   if (!was || (was.x === now.x && was.y === now.y)) return next;
   return updatePinPositions({ ...next, x: next.x + was.x - now.x, y: next.y + was.y - now.y });
-}
-
-/**
- * DigitalOscilloscope.propagate on a run state. Acts while the clock is not x (a clock wired to nothing counts:
- * evolution reads it as NIL), clear is not 1 and enable is not 0. The first level seen is only remembered; each
- * change of level then adds a column (or, once full, scrolls left and writes the last one; a rising edge then also
- * counts a cycle, 99 wraps to 1) holding every input's level, the clock's included. While the clock stays put the
- * newest column follows the inputs (not the clock row). Clear = 1 empties the panel and forgets the clock level.
- * When stopped (enable 0 or clock x) nothing changes, not even the remembered clock level
- */
-export function oscStep(r: OscRun, len: number, levels: OscLevel[]): OscRun {
-  const rows = r.rows.length;
-  const clock = levels[0];
-  const en = levels[rows];
-  const clr = levels[rows + 1];
-  const ch = (v: OscLevel) => (v === 1 ? '1' : v === 0 ? '0' : '-');
-  const next: OscRun = { ...r, rows: [...r.rows] };
-  const put = (i: number, j: number, c: string) => {
-    const row = next.rows[i];
-    if (row[j] !== c) next.rows[i] = row.slice(0, j) + c + row.slice(j + 1);
-  };
-  if (clock !== 'X' && clr !== 1 && en !== 0) {
-    const last = next.last;
-    next.last = clock;
-    if (last !== 'X') {
-      if (last !== clock) {
-        if (next.used < len - 1) next.used++;
-        if (next.moveBack) {
-          next.rows = next.rows.map((row) => row.slice(1) + row[len - 1]);
-          if (clock === 1) {
-            const c = javaByte(next.clockNo + 1);
-            next.clockNo = c < 100 ? c : 1;
-          }
-        }
-        if (next.used === len - 1) next.moveBack = true;
-        for (let i = 0; i < rows; i++) put(i, next.used, ch(levels[i]));
-      } else if (next.used !== -1) {
-        for (let i = 1; i < rows; i++) put(i, next.used, ch(levels[i]));
-      }
-    }
-  } else if (clr === 1) {
-    next.rows = next.rows.map(() => '-'.repeat(len));
-    next.used = -1;
-    next.last = 'X';
-    next.moveBack = false;
-    next.clockNo = javaByte(len / 2);
-  }
-  return next;
-}
-
-/** Cycle number evolution writes above the n-th high clock column from the left (k = 1 for the first) */
-export function oscCycleNumber(clockNo: number, states: number, k: number): number {
-  const nck = states - k;
-  return clockNo - nck > 0 ? clockNo - nck : 100 + (clockNo - nck - 1);
 }
 
 // ---- Logisim-evolution Base library Image of Aşama 5e -------------------------------------------------------
@@ -1876,26 +1668,6 @@ function ttlCatalog(): Record<TtlType, ComponentMetadata> {
 }
 
 const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata> = {
-  // Logisim-evolution Buzzer (Input/Output-Extra): a 40 x 40 round body, the frequency, enable and volume inputs on one
-  // side (facing west in evolution = not turned here: on the left) and the duty cycle in the middle of the bottom
-  // ('bl') or top ('tr') side. evoBuzzerLayout places them for every turn
-  evoBuzzer: {
-    type: 'evoBuzzer',
-    name: 'Ses Üreteci',
-    category: 'outputs',
-    width: 40,
-    height: 40,
-    inputs: [
-      { id: 'freq', name: 'F', type: 'input', relX: 0, relY: 10, width: 14 },
-      { id: 'en', name: 'EN', type: 'input', relX: 0, relY: 20 },
-      { id: 'vol', name: 'V', type: 'input', relX: 0, relY: 30, width: 7 },
-      { id: 'pw', name: 'PW', type: 'input', relX: 20, relY: 40, width: 8 },
-    ],
-    outputs: [],
-    description: 'Ses üreteci: EN 1 iken F girişindeki frekansta (14 bit, Hz ya da 0,1 Hz) ses çalar; 20 Hz - 20 kHz dışında susar. Ses V girişiyle (1-32 bit), kare dalganın doluluk oranı PW girişiyle (8 bit, 128 = %50) ayarlanır. Dalga biçimi sinüs, kare, üçgen, testere ya da gürültü; kanal sol, sağ ya da ikisi',
-  },
-  // Logisim-evolution Digital Oscilloscope (Input/Output-Extra): oscGeometry gives the box and pins for its settings
-  digitalOscilloscope: oscMeta(),
   dipSwitch: ioMeta('dipSwitch', 'DIP Anahtar', 'Tek pakette 1-32 açma/kapama anahtarı; her anahtarın kendi 1 bitlik çıkışı var, anahtara tıklayınca değişir'),
   joystick: io5Meta('joystick', 'Joystick', 'Fareyle sürüklenen kumanda kolu: X ve Y çıkışları 2-5 bit; kol ortadayken yaklaşık yarı değer, bırakınca ortaya döner'),
   matrixKeypad: io5Meta('matrixKeypad', 'Matris Tuş Takımı', '4x4 tuş takımı: basılı tuş, alttaki satır girişinin değerini sağdaki sütun çıkışına geçirir (ham mod; basılı tuş yokken sütun boşta). PmodKYPD modunda sütunlar 1, basılı tuşun satırı 0 ise 0'),
@@ -1925,22 +1697,6 @@ const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata
       { id: 'outStrobe', name: 'ST', type: 'output', relX: 70, relY: 96 },
     ],
     description: 'Klavyeden basılan tuşun 7-bit standart ASCII kodunu (D0-D6) ve veri hazır (ST) sinyalini üretir',
-  },
-  buzzer: {
-    type: 'buzzer',
-    name: 'Sesli Uyarıcı & Müzik Buzzerı',
-    category: 'outputs',
-    width: 68,
-    height: 72,
-    inputs: [
-      { id: 'in', name: 'EN', type: 'input', relX: 0, relY: 20 },
-      { id: 'pitch0', name: 'N0', type: 'input', relX: 0, relY: 30 },
-      { id: 'pitch1', name: 'N1', type: 'input', relX: 0, relY: 40 },
-      { id: 'pitch2', name: 'N2', type: 'input', relX: 0, relY: 50 },
-      { id: 'pitch3', name: 'N3', type: 'input', relX: 0, relY: 60 },
-    ],
-    outputs: [],
-    description: 'EN girişi 1 iken ses çalar. N0-N3 (4-Bit) nota girişleriyle 16 farklı müzik notası/şarkı çalabilir',
   },
   textLabel: {
     type: 'textLabel',
@@ -2046,10 +1802,6 @@ export function createComponentInstance(
       strobe: type === 'asciiKeyboard' ? false : undefined,
     },
   };
-  // A new evolution buzzer is evolution's: a 7-bit volume, the duty cycle input on the bottom, the label above the body
-  // A new oscilloscope is evolution's: 3 inputs, 10 cycles, the clock trace shown, the label above the body
-  if (type === 'digitalOscilloscope') return configureOsc({ ...inst, state: { ...inst.state, labelPos: 'top' } }, {});
-  if (type === 'evoBuzzer') return configureEvoBuzzer({ ...inst, state: { ...inst.state, labelPos: 'top' } }, { volWidth: EVO_BUZZER_DEFAULT_VOL_WIDTH });
   if (IO_TYPES.has(type)) return configureIo(inst, {});
   if (IO5_TYPES.has(type)) return configureIo5(inst, {});
   if (IO5C_TYPES.has(type)) return configureIo5c(inst, {});
@@ -2109,10 +1861,6 @@ export function getComponentSize(comp: CircuitComponentInstance): { width: numbe
     const l = textLayout(getTextConfig(comp));
     return { width: l.width, height: l.height };
   }
-  if (comp.type === 'digitalOscilloscope') {
-    const g = oscGeometry(getOscConfig(comp));
-    return { width: g.width, height: g.height };
-  }
   const ttl = ttlChipOf(comp.type);
   if (ttl) return ttlSize(ttl);
   if (w > 1) return widePinBodySize(w);
@@ -2171,135 +1919,13 @@ const newPin = (comp: CircuitComponentInstance, id: string, name: string, type: 
   y: comp.y,
 });
 
-// ---- Evolution buzzer (Logisim-evolution std/io/extra Buzzer) --------------------------------------------------
-export const EVO_BUZZER_DEFAULT_VOL_WIDTH = 7;
-export const EVO_BUZZER_FREQ_BITS = 14;
-export const EVO_BUZZER_PW_BITS = 8;
-export type EvoBuzzerWave = 'sine' | 'square' | 'triangle' | 'sawtooth' | 'noise';
-export type EvoBuzzerChannel = 'both' | 'left' | 'right';
+// ---- Tone generator: a registry part (src/parts/evoBuzzer; settings, pins, layout and sound in its model.ts). Its
+// settings serve the .circ files.
+export { EVO_BUZZER_DEFAULT_VOL_WIDTH, getEvoBuzzerConfig, type EvoBuzzerConfig } from '../parts';
 
-export interface EvoBuzzerConfig {
-  volWidth: number;
-  dHz: boolean;
-  wave: EvoBuzzerWave;
-  channel: EvoBuzzerChannel;
-  smoothLevel: number;
-  smoothWidth: number;
-  selectLoc: 'bl' | 'tr';
-}
-
-export function getEvoBuzzerConfig(comp: CircuitComponentInstance): EvoBuzzerConfig {
-  const st = comp.state;
-  return {
-    volWidth: comp.inputs[2]?.width ?? 1,
-    dHz: st.buzzerDHz === true,
-    wave: st.buzzerWave ?? 'sine',
-    channel: st.buzzerChannel ?? 'both',
-    smoothLevel: st.buzzerSmoothLevel ?? 2,
-    smoothWidth: st.buzzerSmoothWidth ?? 2,
-    selectLoc: st.selectLoc === 'tr' ? 'tr' : 'bl',
-  };
-}
-
-/**
- * Unrotated pin places of an evolution buzzer (Buzzer.updateports). Whatever the facing, evolution puts the frequency
- * on the top / left of the enable and the volume on the bottom / right, and 'bl' / 'tr' names the bottom or left /
- * top or right side of the screen for the duty cycle. This layout turns with the part, so turned 90 / 180 degrees
- * the frequency and the volume swap locally, and turned 180 / 270 the duty cycle side swaps (as for the plexers)
- */
-export function evoBuzzerLayout(comp: CircuitComponentInstance): Record<'freq' | 'en' | 'vol' | 'pw', { x: number; y: number }> {
-  const rot = comp.rotation || 0;
-  const pairFlip = rot === 90 || rot === 180;
-  const selFlip = rot === 180 || rot === 270;
-  const edge = (comp.state.selectLoc === 'tr') !== selFlip ? 0 : 40;
-  return {
-    freq: { x: 0, y: pairFlip ? 30 : 10 },
-    en: { x: 0, y: 20 },
-    vol: { x: 0, y: pairFlip ? 10 : 30 },
-    pw: { x: 20, y: edge },
-  };
-}
-
-/** New volume width (1-32) / duty cycle side of an evolution buzzer; the other inputs keep their fixed widths */
+/** New volume width (1-32) / duty cycle side of a tone generator, its pins placed (the .circ importer) */
 export function configureEvoBuzzer(comp: CircuitComponentInstance, patch: { volWidth?: number; selectLoc?: 'bl' | 'tr' }): CircuitComponentInstance {
-  const cur = getEvoBuzzerConfig(comp);
-  const vw = Math.max(1, Math.min(32, Math.round(patch.volWidth ?? cur.volWidth)));
-  const state = { ...comp.state };
-  if ((patch.selectLoc ?? cur.selectLoc) === 'tr') state.selectLoc = 'tr';
-  else delete state.selectLoc;
-  const ids: [string, string, number][] = [['freq', 'F', EVO_BUZZER_FREQ_BITS], ['en', 'EN', 1], ['vol', 'V', vw], ['pw', 'PW', EVO_BUZZER_PW_BITS]];
-  const inputs = ids.map(([id, name, w], i) => {
-    const old = comp.inputs[i];
-    return pinWithWidth(old ?? newPin(comp, id, name, 'input'), w);
-  });
-  return updatePinPositions({ ...comp, inputs, state });
-}
-
-/** Does an evolution buzzer sound: enabled, with a frequency evolution's sound thread plays (20 Hz - 20 kHz) */
-export function evoBuzzerSounding(comp: CircuitComponentInstance): boolean {
-  const hz = comp.state.buzzerHz ?? 0;
-  return comp.state.buzzerOn === true && hz >= 20 && hz <= 20000;
-}
-
-/**
- * The sound an evolution buzzer plays, sample for sample as Buzzer.Data.threadFunc builds its clip: a sample rate
- * that holds a whole number of samples per period (ceil(44100 / hz) * hz), four periods of the waveform, smoothed by
- * moving averages (not the sine), one second made of copies of the third period, scaled by the volume to 16-bit
- * samples on the chosen channels. The clip loops while the buzzer plays. Returns the samples as -1..1 floats
- */
-export function evoBuzzerSamples(
-  p: { hz: number; vol: number; pw: number; wave: EvoBuzzerWave; channel: EvoBuzzerChannel; smoothLevel: number; smoothWidth: number },
-  random: () => number = Math.random,
-): { sampleRate: number; left: Float32Array; right: Float32Array } {
-  const hz = p.hz;
-  const sampleRate = Math.ceil(44100 / hz) * hz;
-  const cycle = Math.max(1, Math.trunc(sampleRate / hz));
-  const duty = p.pw / 256;
-  const sine = (i: number) => Math.sin(i * hz * 2 * Math.PI);
-  const amp = (i: number): number => {
-    switch (p.wave) {
-      case 'square': return (hz * i) % 1 < duty ? 1 : -1;
-      case 'triangle': return (Math.asin(sine(i)) * 2) / Math.PI;
-      case 'sawtooth': return 2 * ((hz * i) % 1) - 1;
-      case 'noise': return random() * 2 - 1;
-      default: return sine(i);
-    }
-  };
-  const values = new Float64Array(4 * cycle);
-  for (let i = 0; i < values.length; i++) values[i] = amp(i / sampleRate);
-  const sw = p.smoothWidth;
-  if (p.wave !== 'sine' && p.smoothLevel > 0 && sw > 0) {
-    const nsig = new Float64Array(values.length);
-    for (let k = 0; k < p.smoothLevel; k++) {
-      let sum = 0;
-      for (let i = 0; i < values.length; i++) {
-        if (i > 2 * sw) {
-          nsig[i - sw - 1] = (sum - values[i - sw - 1]) / (2 * sw);
-          sum -= values[i - 2 * sw - 1];
-        }
-        sum += values[i];
-      }
-      // (a negative length makes evolution's System.arraycopy throw: its sound thread stops, the buzzer is silent)
-      const n = values.length - 2 * sw;
-      if (n < 0) return { sampleRate, left: new Float32Array(sampleRate), right: new Float32Array(sampleRate) };
-      values.set(nsig.subarray(sw, sw + n), sw);
-    }
-  }
-  const left = new Float32Array(sampleRate);
-  const right = new Float32Array(sampleRate);
-  const useL = p.channel !== 'right';
-  const useR = p.channel !== 'left';
-  for (let i = 0; i < sampleRate; i += cycle) {
-    for (let j = 0; j < Math.min(cycle, sampleRate - i); j++) {
-      // Java (short) Math.round(x): round half up, then keep the low 16 bits
-      let v = Math.floor(values[2 * cycle + j] * p.vol + 0.5);
-      v = ((v & 0xffff) << 16) >> 16;
-      const f = v / 32768;
-      if (useL) left[i + j] = f;
-      if (useR) right[i + j] = f;
-    }
-  }
-  return { sampleRate, left, right };
+  return updatePinPositions(configureEvoBuzzerPins(comp, patch));
 }
 
 // ---- Pin keys of the parametric parts ----------------------------------------------------------------
@@ -2517,31 +2143,6 @@ export function updatePinPositions(comp: CircuitComponentInstance): CircuitCompo
       outputs: comp.outputs.map((pin) => {
         const first = pinKey(comp, pin) === 'x';
         const p = rotatePoint(60, first !== swap ? 20 : 40);
-        return { ...pin, x: comp.x + p.x, y: comp.y + p.y };
-      }),
-    };
-  }
-
-  if (comp.type === 'digitalOscilloscope') {
-    const g = oscGeometry(getOscConfig(comp));
-    return {
-      ...comp,
-      inputs: comp.inputs.map((pin) => {
-        const at = g.pins[pinKey(comp, pin)] ?? { x: 0, y: 0 };
-        const p = rotatePoint(at.x, at.y);
-        return { ...pin, x: comp.x + p.x, y: comp.y + p.y };
-      }),
-    };
-  }
-
-  if (comp.type === 'evoBuzzer') {
-    const l = evoBuzzerLayout(comp);
-    const keys = ['freq', 'en', 'vol', 'pw'] as const;
-    return {
-      ...comp,
-      inputs: comp.inputs.map((pin, i) => {
-        const at = l[keys[i] ?? 'en'];
-        const p = rotatePoint(at.x, at.y);
         return { ...pin, x: comp.x + p.x, y: comp.y + p.y };
       }),
     };
@@ -3287,59 +2888,6 @@ export function simulateCircuitStep(
         if (cfg.reset === 'async' && rst && comp.state.videoPages) comp.state.videoPages = undefined;
         break;
       }
-      case 'evoBuzzer': {
-        // Logisim-evolution Buzzer.propagate: plays while enable is 1. A fully known frequency is taken in Hz (tenths
-        // of a Hz cut to whole Hz); one with an x / E bit is 440 Hz; an open frequency input reads 0 (evolution finds
-        // no bus there: Value.NIL, whose long value is 0), out of the playable range. The volume scales its input
-        // to 0-32767 and is 0.5 (in effect silent) when not fully known or open; the duty cycle is 128 then
-        const cfg = getEvoBuzzerConfig(comp);
-        const on = readBits(comp.inputs[1], 1)[0] === 1;
-        let hz: number;
-        if (!isPinConnected(comp.inputs[0]?.id)) hz = 0;
-        else {
-          const f = bitsToNumber(readBits(comp.inputs[0], EVO_BUZZER_FREQ_BITS));
-          hz = f === undefined ? 440 : cfg.dHz ? Math.trunc(f / 10) : f;
-        }
-        const pwv = isPinConnected(comp.inputs[3]?.id) ? bitsToNumber(readBits(comp.inputs[3], EVO_BUZZER_PW_BITS)) : undefined;
-        const pw = pwv ?? 128;
-        const vv = isPinConnected(comp.inputs[2]?.id) ? bitsToNumber(readBits(comp.inputs[2], cfg.volWidth)) : undefined;
-        const vol = vv === undefined ? 0.5 : (vv * 32767) / (2 ** cfg.volWidth - 1);
-        if (comp.state.buzzerOn !== on || comp.state.buzzerHz !== hz || comp.state.buzzerVol !== vol || comp.state.buzzerPw !== pw) {
-          comp.state.buzzerOn = on;
-          comp.state.buzzerHz = hz;
-          comp.state.buzzerVol = vol;
-          comp.state.buzzerPw = pw;
-          hasChanged = true;
-        }
-        break;
-      }
-      case 'digitalOscilloscope': {
-        // Logisim-evolution DigitalOscilloscope.propagate (oscStep). A pin wired to nothing reads as NIL ('N'),
-        // which is neither x nor a level: an open clock still runs (but never changes), open enable / clear do
-        // not stop or clear it, an open input draws nothing
-        const cfg = getOscConfig(comp);
-        const levels = comp.inputs.map((p) => (!isPinConnected(p.id) ? 'N' : readBits(p, 1)[0]) as OscLevel);
-        const before = oscRunOf(comp);
-        const r = oscStep(before, 2 * cfg.states, levels);
-        if (r.used !== before.used || r.last !== before.last || r.moveBack !== before.moveBack || r.clockNo !== before.clockNo || r.rows.some((row, i) => row !== before.rows[i])) {
-          oscStoreRun(comp.state, r, cfg.states);
-        }
-        break;
-      }
-      case 'buzzer': {
-        const en = inVals[0] === 1;
-        const n0 = inVals[1] === 1 ? 1 : 0;
-        const n1 = inVals[2] === 1 ? 2 : 0;
-        const n2 = inVals[3] === 1 ? 4 : 0;
-        const n3 = inVals[4] === 1 ? 8 : 0;
-        const note = inVals.length > 1 ? n0 + n1 + n2 + n3 : 9;
-        if (comp.state.on !== en || comp.state.buzzerNote !== note) {
-          comp.state.on = en;
-          comp.state.buzzerNote = note;
-          hasChanged = true;
-        }
-        break;
-      }
       case 'asciiKeyboard': {
         const clr = inVals[0] === 1;
         if (clr && comp.state.strobe) {
@@ -3377,7 +2925,6 @@ export function simulateCircuitStep(
         }
         break;
       }
-      case 'buzzer':
       case 'textLabel':
       case 'image': {
         // Output displays reflect network resolution
@@ -4501,47 +4048,6 @@ export const CIRCUIT_PRESETS: CircuitPreset[] = RAW_CIRCUIT_PRESETS.map((preset)
 }));
 
 /**
- * 16-Tone Programmable Chiptune Musical Scale Table (Do-Re-Mi / Hz)
- */
-export const CHIPTUNE_NOTE_FREQS: Record<number, number> = {
-  0: 261.63,  // C4 (Do)
-  1: 293.66,  // D4 (Re)
-  2: 329.63,  // E4 (Mi)
-  3: 349.23,  // F4 (Fa)
-  4: 392.00,  // G4 (Sol)
-  5: 440.00,  // A4 (La)
-  6: 493.88,  // B4 (Si)
-  7: 523.25,  // C5 (İnce Do)
-  8: 587.33,  // D5 (İnce Re)
-  9: 659.25,  // E5 (İnce Mi)
-  10: 698.46, // F5 (İnce Fa)
-  11: 783.99, // G5 (İnce Sol)
-  12: 880.00, // A5 (İnce La)
-  13: 987.77, // B5 (İnce Si)
-  14: 1046.50,// C6 (Tiz Do)
-  15: 0,      // Sessiz / Mute
-};
-
-export const CHIPTUNE_NOTE_NAMES: Record<number, string> = {
-  0: 'C4 (Do)',
-  1: 'D4 (Re)',
-  2: 'E4 (Mi)',
-  3: 'F4 (Fa)',
-  4: 'G4 (Sol)',
-  5: 'A4 (La)',
-  6: 'B4 (Si)',
-  7: 'C5 (Do)',
-  8: 'D5 (Re)',
-  9: 'E5 (Mi)',
-  10: 'F5 (Fa)',
-  11: 'G5 (Sol)',
-  12: 'A5 (La)',
-  13: 'B5 (Si)',
-  14: 'C6',
-  15: 'Sessiz',
-};
-
-/**
  * Recursively trace boolean algebraic expressions backwards from an output pin to input switches
  */
 /**
@@ -4662,7 +4168,7 @@ function booleanExprOf(
   const own = getPart(comp.type)?.boolean;
   if (own?.kind === 'source') return own.source?.(comp, ctx.inputNames.get(comp.id)) ?? OPAQUE_EXPR;
 
-  if (comp.type === 'buzzer' || own?.kind === 'sink') {
+  if (own?.kind === 'sink') {
     const inPin = comp.inputs[0];
     if (!inPin) return '?';
     if (isWidePin(inPin)) return OPAQUE_EXPR;
@@ -4739,18 +4245,18 @@ export function generateBooleanExpression(
   return expr.includes(OPAQUE_EXPR) || expr === NO_EXPR ? '?' : expr;
 }
 
-// Observable outputs of a circuit: LEDs, probes, buzzers and every output pin of the logic parts
+// Observable outputs of a circuit: LEDs, probes, buzzers (registry sinks) and every output pin of the logic parts
 // (splitter ends and tunnels excluded: they only re-route bits that are already shown elsewhere)
 function getObservableOutputs(components: CircuitComponentInstance[]) {
   const outputList: { id: string; name: string; compId: string; pinIndex?: number; width: number }[] = [];
   components.forEach((c) => {
-    // A registry part: a sink is shown like the buzzer (an LED, a probe), a source has no output to show
+    // A registry part: a sink (an LED, a probe, a buzzer) shows what drives its input, a source has no output to show
     const own = getPart(c.type)?.boolean;
     if (own?.kind === 'source') return;
-    if (c.type === 'buzzer' || own?.kind === 'sink') {
+    if (own?.kind === 'sink') {
       outputList.push({
         id: c.id,
-        name: c.label || (c.type === 'buzzer' ? 'Buzzer' : own?.sinkName ?? 'Prob'),
+        name: c.label || (own.sinkName ?? 'Prob'),
         compId: c.id,
         width: c.inputs[0]?.width ?? 1,
       });
@@ -4944,7 +4450,7 @@ export function generateTruthTable(
     outputList.forEach((out) => {
       const found = simById.get(out.compId);
       let pin: CircuitPin | undefined;
-      if (found && (found.type === 'buzzer' || getPart(found.type)?.boolean?.kind === 'sink')) {
+      if (found && getPart(found.type)?.boolean?.kind === 'sink') {
         pin = found.inputs[0];
       } else if (found && out.pinIndex !== undefined) {
         pin = found.outputs[out.pinIndex];

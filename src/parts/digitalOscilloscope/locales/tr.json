@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "name": "Dijital Osiloskop",
+    "badge": "Osilo",
+    "description": "Dijital osiloskop: CLK girişinin her seviye değişiminde (iki kenarda da) girişlerin (1-32) seviyelerini yeni bir sütuna çizer; 4-35 saat çevrimi (iki katı sütun) görünür, dolunca eski sütunlar sola kayar. EN 0 iken durur, CLR 1 iken çizim silinir. Saat izi, çevrim numaraları ve kenar çizgileri (yükselen, düşen, ikisi) isteğe bağlı"
+  },
+  "attributes": {
+    "oscInputs": {
+      "label": "Giriş sayısı",
+      "title": "Çizilen giriş sayısı, saatten ayrı (1-32)"
+    },
+    "oscStates": {
+      "label": "Saat çevrimi",
+      "title": "Görünen saat çevrimi sayısı (4-35); her çevrim iki sütun (iki kenar)"
+    },
+    "oscFrontLines": {
+      "label": "Kenar çizgileri",
+      "title": "Saatin hangi kenarlarında kesikli dikey çizgi çizilir",
+      "options": {
+        "no": "Yok",
+        "rising": "Yükselen",
+        "falling": "Düşen",
+        "both": "İkisi"
+      }
+    },
+    "oscShowClock": {
+      "label": "Saat izi",
+      "title": "Saatin kendi izi ve çevrim numaraları en üstte gösterilir mi",
+      "options": {
+        "yes": "Göster",
+        "no": "Gizle"
+      }
+    },
+    "oscColor": {
+      "label": "Çerçeve rengi",
+      "title": "Çerçevenin rengi; saat izi, eksenler ve kenar çizgileri bu rengin koyu tonları",
+      "options": {
+        "turquoise": "Turkuaz",
+        "yellow": "Sarı",
+        "green": "Yeşil",
+        "blue": "Mavi",
+        "grey": "Gri"
+      }
+    }
+  },
+  "draw": {
+    "title": "Dijital osiloskop: {{inputs}} giriş, {{states}} saat çevrimi ({{len}} sütun); {{status}}. CLK'nin her seviye değişimi bir sütun ekler; EN 0 iken durur, CLR 1 iken çizim silinir",
+    "statusEmpty": "henüz sütun yok",
+    "statusFilling": "{{used}}/{{len}} sütun dolu",
+    "statusScrolling": "{{used}}/{{len}} sütun dolu, eski sütunlar sola kayıyor"
+  }
+}

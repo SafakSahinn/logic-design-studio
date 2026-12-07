@@ -1,0 +1,11 @@
+{
+  "meta": {
+    "name": "Sesli Uyarıcı & Müzik Buzzerı",
+    "toolbox": "Buzzer",
+    "badge": "Ses",
+    "description": "EN girişi 1 iken ses çalar. N0-N3 (4-Bit) nota girişleriyle 16 farklı müzik notası/şarkı çalabilir"
+  },
+  "draw": {
+    "rest": "Sessiz"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "meta": {
+    "name": "Alarm & Music Buzzer",
+    "toolbox": "Buzzer",
+    "badge": "Sound",
+    "description": "Sounds while the EN input is 1. Its N0-N3 (4-bit) note inputs choose one of 16 musical notes, to play tunes"
+  },
+  "draw": {
+    "rest": "Rest"
+  }
+}

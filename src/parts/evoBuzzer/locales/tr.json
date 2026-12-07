@@ -1,0 +1,69 @@
+{
+  "meta": {
+    "name": "Ses Üreteci",
+    "badge": "Hz",
+    "description": "Ses üreteci: EN 1 iken F girişindeki frekansta (14 bit, Hz ya da 0,1 Hz) ses çalar; 20 Hz - 20 kHz dışında susar. Ses V girişiyle (1-32 bit), kare dalganın doluluk oranı PW girişiyle (8 bit, 128 = %50) ayarlanır. Dalga biçimi sinüs, kare, üçgen, testere ya da gürültü; kanal sol, sağ ya da ikisi"
+  },
+  "attributes": {
+    "buzzerDHz": {
+      "label": "Frekans birimi",
+      "title": "F girişinin birimi: Hz ya da 0,1 Hz (dHz; değer 10'a bölünüp küsuratı atılır)",
+      "options": {
+        "dhz": "0,1 Hz (dHz)"
+      }
+    },
+    "buzzerVolWidth": {
+      "label": "Ses bit",
+      "title": "V (ses yüksekliği) girişinin genişliği (1-32); en büyük değer tam ses"
+    },
+    "buzzerWave": {
+      "label": "Dalga biçimi",
+      "title": "Çalınan dalganın biçimi; kare dalganın doluluk oranı PW girişinden",
+      "options": {
+        "sine": "Sinüs",
+        "square": "Kare",
+        "triangle": "Üçgen",
+        "sawtooth": "Testere dişi",
+        "noise": "Gürültü"
+      }
+    },
+    "buzzerChannel": {
+      "label": "Kanal",
+      "title": "Sesin çıktığı kanal",
+      "options": {
+        "both": "İkisi",
+        "left": "Sol",
+        "right": "Sağ"
+      }
+    },
+    "buzzerSmoothLevel": {
+      "label": "Yumuşatma",
+      "title": "Dalgaya uygulanan hareketli ortalama geçişi sayısı (0-10); sinüse uygulanmaz, 0 = kapalı"
+    },
+    "buzzerSmoothWidth": {
+      "label": "Yumuşatma genişliği",
+      "title": "Hareketli ortalamanın yarı genişliği, örnek sayısı (1-10)"
+    },
+    "selectLoc": {
+      "label": "PW bacağı",
+      "title": "Doluluk oranı (PW) girişinin bulunduğu kenar",
+      "options": {
+        "bl": "Alt / Sol",
+        "tr": "Üst / Sağ"
+      }
+    }
+  },
+  "draw": {
+    "title": "Ses üreteci ({{wave}}): {{status}}. Girişler F (frekans), EN, V (ses) ve PW (doluluk oranı)",
+    "playing": "{{hz}} Hz çalıyor",
+    "notEnabled": "susuyor, EN 1 değil",
+    "outOfRange": "susuyor, {{hz}} Hz çalınabilir aralık (20 Hz - 20 kHz) dışında",
+    "waves": {
+      "sine": "sinüs",
+      "square": "kare",
+      "triangle": "üçgen",
+      "sawtooth": "testere dişi",
+      "noise": "gürültü"
+    }
+  }
+}
