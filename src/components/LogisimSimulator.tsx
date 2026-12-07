@@ -51,7 +51,6 @@ import {
   pinKey as plexerPinKey,
   wallClockNow,
   toggleDipSwitch,
-  getIo5Config,
   getIo5cConfig,
   io5cGeometry,
   keyboardAccepts,
@@ -72,9 +71,6 @@ import {
   setJoystick,
   setKeypadKey,
   togglePortPin,
-  io5Geometry,
-  portIoPins,
-  portPokeOf,
   getComponentSize,
   tickClocks,
   configureImage,
@@ -363,8 +359,6 @@ const compactNameOf = (type: string): { label: string; badge?: string } | undefi
 const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }> = {
   // TTL chips (Aşama 4): "7400 NAND x4" style label, chip number as badge
   ...Object.fromEntries(Object.values(TTL_CHIPS).map((c) => [`ttl${c.id}`, { label: c.title, badge: c.id }])),
-  portIo: { label: 'Port G/Ç', badge: 'PIO' },
-  realTimeClock: { label: 'Gerçek Zamanlı Saat', badge: 'RTC' },
   sevenSeg: { label: '7-Segment', badge: 'LED' },
   rgbVideo: { label: 'RGB Video', badge: 'VGA' },
   asciiKeyboard: { label: 'ASCII Klavye (eski)', badge: 'KBD' },
@@ -1064,43 +1058,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     [wires]
   );
 
-  // Real-time clocks (subcircuits included) read the wall clock on each run: run again while one exists. Evolution
-  // wakes every 10 ms; here milliseconds tick every 100 ms and seconds on each new second.
-  const rtcTick = useMemo(() => {
-    let tick: 'none' | 'ms' | 's' = 'none';
-    const scan = (list: CircuitComponentInstance[]) => {
-      for (const c of list) {
-        if (c.type === 'realTimeClock') {
-          if (getIo5Config(c).rtcType === 'ms') tick = 'ms';
-          else if (tick === 'none') tick = 's';
-        }
-        if (c.state.subcircuitInternal) scan(c.state.subcircuitInternal.components);
-      }
-    };
-    scan(components);
-    return tick as 'none' | 'ms' | 's';
-  }, [components]);
-
-  useEffect(() => {
-    if (rtcTick === 'none') return;
-    const delay = rtcTick === 'ms' ? 100 : 1000 - (Date.now() % 1000) + 5;
-    const timer = setTimeout(() => {
-      setComponents((prev) => {
-        const sim = simulateCircuit(prev, wires);
-        setWires(sim.wires);
-        return sim.components;
-      });
-    }, delay);
-    return () => clearTimeout(timer);
-  }, [rtcTick, components, wires]);
-
   // Parts whose outputs change on the wall clock by themselves (a power-on reset pulse ends whether the simulation
-  // runs or not, evolution's Swing timer): simulate again when the soonest one is due
+  // runs or not, evolution's Swing timer; a real-time clock, inside ICs too): simulate again when the soonest one is due
   const partWake = useMemo(() => {
     let soonest = Infinity;
+    const now = wallClockNow();
     const scan = (list: CircuitComponentInstance[], top: boolean) => {
       for (const c of list) {
-        const t = getPart(c.type)?.wakeAt?.(c, top);
+        const t = getPart(c.type)?.wakeAt?.(c, top, now);
         if (t !== undefined && t < soonest) soonest = t;
         if (c.state.subcircuitInternal) scan(c.state.subcircuitInternal.components, false);
       }
@@ -3793,7 +3758,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         return;
       }
       // Interactive canvas controls should NOT open the rename modal on rapid double-click
-      if (['asciiKeyboard', 'keyboard', 'portIo'].includes(comp.type) || getPart(comp.type)?.clickControl) {
+      if (['asciiKeyboard', 'keyboard'].includes(comp.type) || getPart(comp.type)?.clickControl) {
         return;
       }
       setRenameModalCompId(comp.id);
@@ -3924,18 +3889,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
     const partRows = (c: CircuitComponentInstance, name: string): Row[] => {
       const rows: Row[] = [];
-      if (c.type === 'portIo') {
-        // the pin row as the port shows it (bit i = pin i)
-        const w = getIo5Config(c).portSize;
-        const bits = portIoPins(c);
-        rows.push({
-          key: `${c.id}_io`,
-          name: `${name} PIO${sfx(w)}`,
-          kind: getIo5Config(c).portDir === 'output' ? 'output' : 'input',
-          width: w,
-          value: bits.length > 1 ? bits : bits[0] ?? 'Z',
-        });
-      } else if (IO5C_WAVE_PINS[c.type]) {
+      if (IO5C_WAVE_PINS[c.type]) {
         // Keyboard / TTY / Telnet / RGB Video: one row per data or strobe pin, the wide data lines as bus rows
         // (Telnet OUT is 8 x while RD is not 1: shown as the x box, not as 0)
         IO5C_WAVE_PINS[c.type]!.forEach(([k, port, kind]) => {
@@ -4877,79 +4831,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             {label('y', 'Y')}
             {label('data', 'DATA')}
             <title>{`${cfg.width} × ${cfg.height} piksel, ${model}, ölçek ${cfg.scale}; son yazılan (${vx < 0 ? '?' : vx}, ${vy < 0 ? '?' : vy})`}</title>
-          </g>
-        );
-      }
-
-      case 'portIo': {
-        // Logisim-evolution PortIo.paintInstance: grey body under the bus arrows, 2 rows of pin squares (pin n = 2i + j);
-        // a click on a square gives that pin floating -> 0 -> 1 (PortPoker)
-        const cfg = getIo5Config(comp);
-        const n = cfg.portSize;
-        const W = 2 * (10 + Math.floor((Math.max(n, 8) + 1) / 2) * 10);
-        const pins = portIoPins(comp);
-        const pinColor = (v: SignalValue) => (v === 1 ? '#00d200' : v === 0 ? '#006400' : v === 'E' ? '#c00000' : '#c0c0c0');
-        const dir = cfg.portDir;
-        // one arrow per bus pin where the pin is: enables on the left side, the circuit's value coming in (pointing
-        // into the port) and the port's value going out along the top (a second bus over 32 pins)
-        const arrows = Object.entries(io5Geometry('portIo', cfg).pins).map(([k, { x: px, y: py }]) =>
-          k.startsWith('en') ? (
-            <line key={k} x1={px} y1={py} x2={px + 12} y2={py} stroke={io5Stroke} strokeWidth={6} />
-          ) : k.startsWith('in') ? (
-            <g key={k} stroke={io5Stroke} fill="none">
-              <line x1={px} y1={0} x2={px} y2={8} strokeWidth={6} />
-              <line x1={px} y1={30} x2={px} y2={40} strokeWidth={6} />
-              <polyline points={`${px},30 ${px - 8},10 ${px + 8},10 ${px},30`} strokeWidth={3} />
-            </g>
-          ) : (
-            <g key={k} stroke={io5Stroke} fill="none">
-              <line x1={px} y1={0} x2={px} y2={10} strokeWidth={6} />
-              <line x1={px} y1={32} x2={px} y2={40} strokeWidth={6} />
-              <polyline points={`${px},12 ${px - 8},32 ${px + 8},32 ${px},12`} strokeWidth={3} />
-            </g>
-          )
-        );
-        return (
-          <g>
-            <polygon points={`2,40 2,84 10,92 ${W - 12},92 ${W - 4},84 ${W - 4},40`} fill="#404040" stroke={isSelected ? '#3b82f6' : io5Stroke} strokeWidth={isSelected ? 2.5 : 1.5} />
-            {arrows}
-            {pins.map((v, i) => {
-              const x = 14 + Math.floor(i / 2) * 20;
-              const y = 50 + (i % 2) * 20;
-              const poke = portPokeOf(comp, i);
-              return (
-                <g key={i} onClick={(e) => handlePortPin(e, comp.id, i)} className="cursor-pointer">
-                  <rect x={x - 4} y={y - 4} width={20} height={20} fill="transparent" />
-                  <rect x={x} y={y} width={12} height={12} fill={pinColor(v)} />
-                  <title>{`bacak ${i}: ${v === 'Z' ? 'boşta' : v === 'E' ? 'hata' : v}${dir !== 'output' ? ` (verilen: ${poke === 'Z' ? 'boşta' : poke})` : ''}`}</title>
-                </g>
-              );
-            })}
-          </g>
-        );
-      }
-
-      case 'realTimeClock': {
-        // Logisim-evolution RealTimeClock.paintInstance: white box, clock face, "Time" (drawn in evolution units, x2)
-        const narrow = getIo5Config(comp).rtcSize === 'narrow';
-        const eh = narrow ? 20 : 40;
-        const off = narrow ? 7 : 15;
-        const d = eh - 4 - off;
-        const cx = Math.floor((eh - d) / 2) + d / 2;
-        const cy = off + 1 + d / 2;
-        const word = (i: number) => (comp.outputs[i]?.bits ? bitsToNumber(comp.outputs[i].bits!) : undefined);
-        const lo = word(0);
-        const v = lo === undefined ? undefined : (word(1) ?? 0) * 2 ** 32 + lo;
-        return (
-          <g>
-            <rect x={0} y={0} width={2 * eh} height={2 * eh} fill="#ffffff" stroke={isSelected ? '#3b82f6' : io5Stroke} strokeWidth={isSelected ? 3 : 2.5} />
-            <circle cx={2 * cx} cy={2 * cy} r={d} fill="none" stroke="#404040" strokeWidth={3} />
-            <line x1={2 * cx} y1={2 * cy} x2={2 * (cx - Math.trunc(d * 0.24))} y2={2 * (cy - Math.trunc(d * 0.24))} stroke="#404040" strokeWidth={2} />
-            <line x1={2 * cx} y1={2 * cy} x2={2 * (cx + Math.trunc(d * 0.18))} y2={2 * (cy - Math.trunc(d * 0.18))} stroke="#404040" strokeWidth={2} />
-            <text x={4} y={2 * (off - 1)} fill="#000000" style={{ fontSize: narrow ? 12 : 26, fontWeight: 700, fontFamily: 'sans-serif' }} className="select-none">
-              Time
-            </text>
-            <title>{`${getIo5Config(comp).rtcType === 's' ? 'saniye' : 'milisaniye'}: ${v ?? '?'}`}</title>
           </g>
         );
       }

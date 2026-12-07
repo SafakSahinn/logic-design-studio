@@ -3,12 +3,9 @@ import { numberToBits } from '../types/logic';
 import { getLogicalConnections } from './wiringEngine';
 import {
   pinKey,
-  getIo5Config,
   getVideoConfig,
   VIDEO_COLOR_MODELS,
-  portPokeOf,
-  PORT_IO_BUS,
-  rtcWords,
+  wallClockNow,
 } from './circuitEngine';
 import { getSubcircuitDefinition, subcircuitPortWidth } from './subcircuitManager';
 import { formatEng, formatMonoWidth, monoWidthNanos, ttlChipOf, ttlPinOfKey, ttlRcOf } from './ttlChips';
@@ -162,9 +159,9 @@ function wrap(e: string): string {
 // ---------------------------------------------------------------------------
 // Netlist
 // ---------------------------------------------------------------------------
-// Real-time clock values come from outside (a board resource); a port I/O is a block (its pins go both ways), see its
-// case below. Registry parts say their role themselves (the DIP switch and the joystick are inputs)
-const INPUT_TYPES = ['asciiKeyboard', 'realTimeClock'];
+// The ASCII keyboard's values come from outside. Registry parts say their role themselves (the DIP switch, the joystick
+// and the real-time clock are inputs; a port I/O is a block, its pins go both ways)
+const INPUT_TYPES = ['asciiKeyboard'];
 const PASSIVE_TYPES = ['textLabel', 'image'];
 // Parts of the component registry say their role themselves (a block by default)
 const partHdlRole = (c: CircuitComponentInstance) => getPart(c.type)?.hdlIo?.role;
@@ -180,7 +177,7 @@ const ttlFloats = (c: CircuitComponentInstance) => {
 // (plexers, tri-state buffers, transistors, open collector / emitter gates)
 const canFloat = (c?: CircuitComponentInstance) =>
   !!c &&
-  (ttlFloats(c) || c.type === 'portIo' || !!getPart(c.type)?.hdlIo?.canFloat?.(c));
+  (ttlFloats(c) || !!getPart(c.type)?.hdlIo?.canFloat?.(c));
 // The level a registry part pulls its net to (a pull resistor), as in the simulator
 const partPull = (c: CircuitComponentInstance) => getPart(c.type)?.net?.pull?.(c) ?? undefined;
 // TTL pin with a built-in pull-up (7447 BI'/RBO')
@@ -398,6 +395,7 @@ function buildModule(
     zero: L.zero,
     one: L.one,
     inIc: !!spec.subPorts,
+    now: wallClockNow(),
     name: (hint, fallback) => names.make(hint, fallback),
     port: (name, dir, width, source) =>
       addPort({
@@ -436,28 +434,8 @@ function buildModule(
       getPart(c.type)?.hdlIo?.ports?.(c, portContext(c));
       continue;
     }
-    if (spec.subPorts && c.type === 'realTimeClock') {
-      // Inside an IC a real-time clock is a constant at the time read now (an IC has no pins of its own for it)
-      const words = rtcWords(getIo5Config(c).rtcType);
-      c.outputs.slice(0, 2).forEach((p, i) => pinExpr.has(p.id) || setWideConstant(p.id, words[i], 32));
-      continue;
-    }
     const label = c.label || c.type;
-    if (c.type === 'realTimeClock') {
-      // The 64-bit time from outside, one port (evolution has no HDL for the clock; an FPGA has no wall clock). The
-      // T[31:0] / T[63:32] outputs read its halves through a signal each (a wide pin's bits index a plain name)
-      const outs = c.outputs.slice(0, 2);
-      const pn = names.make(`in_${label}`, 'in_rtc');
-      addPort({ name: pn, dir: 'in', width: 32 * Math.max(1, outs.length), source: { compId: c.id, type: c.type, pins: outs.map((p) => p.id) } });
-      if (outs.length === 1) pinExpr.set(outs[0].id, pn);
-      else
-        outs.forEach((p, i) => {
-          const s = names.make(`${pn}_${i ? 'hi' : 'lo'}`, 'rtc_word');
-          declare(s, 32);
-          body.push(L.assign(s, lang === 'verilog' ? `${pn}[${32 * i + 31}:${32 * i}]` : `${pn}(${32 * i + 31} downto ${32 * i})`));
-          pinExpr.set(p.id, s);
-        });
-    } else if (c.type === 'asciiKeyboard') {
+    if (c.type === 'asciiKeyboard') {
       const pd = names.make(`kbd_${label}_data`, 'kbd_data');
       const ps = names.make(`kbd_${label}_strobe`, 'kbd_strobe');
       addPort({ name: pd, dir: 'in', width: 7, source: { compId: c.id, type: c.type, group: 'data', pins: c.outputs.slice(0, 7).map((p) => p.id) } });
@@ -768,13 +746,14 @@ function buildModule(
     return sig ? readAs.get(sig) ?? sig : floating;
   }
 
-  const emit = (lhs: string, rhs: string) => {
+  // (a declaration, so the input parts' ports above can assign through it too)
+  function emit(lhs: string, rhs: string) {
     if (lang === 'vhdl' && rhs.includes('__MUX__')) {
       body.push(`  ${lhs} <= ${vhdlMux(rhs)};`);
     } else {
       body.push(L.assign(lhs, rhs));
     }
-  };
+  }
 
   // --- component behaviour ------------------------------------------------
   for (const c of internalComps) {
@@ -829,103 +808,6 @@ function buildModule(
         } else {
           body.push(`  ${inst} : entity work.${sub.moduleName}`, `    port map (`, maps.map(([pn, sig]) => `      ${pn} => ${sig}`).join(',\n'), `    );`);
         }
-        break;
-      }
-      case 'portIo': {
-        // Evolution PortHdlGeneratorFactory: input-only = an input port, output-only = an output port, in/out = an
-        // FPGA three-state pin the circuit drives while the enable is 1 (the read-back is the pin itself)
-        const label = c.label || c.type;
-        const cfg = getIo5Config(c);
-        const n = cfg.portSize;
-        // Over 32 pins the port is two buses on our side (pins 0-31: en / in / out, pins 32-63: en1 / in1 / out1);
-        // the HDL port is still one n-bit vector, as in evolution
-        const idxOf = (k: string) => c.inputs.findIndex((p) => pinKey(c, p) === k);
-        const buses = [
-          { lo: 0, w: Math.min(n, PORT_IO_BUS), sfx: '' },
-          { lo: PORT_IO_BUS, w: n - PORT_IO_BUS, sfx: '1' },
-        ].filter((b) => b.w > 0);
-        const enI = idxOf('en');
-        const busIns = buses.map((b) => ({ ...b, inI: idxOf(`in${b.sfx}`), enI: cfg.portDir === 'inoutSingle' ? enI : idxOf(`en${b.sfx}`) }));
-        const outs = buses.flatMap((b, k) => (c.outputs[k] ? [{ ...b, pin: c.outputs[k], sig: out[k] }] : []));
-        // bits lo .. lo + w - 1 of an n-bit vector (the whole vector, or one bit, as needed)
-        const slice = (sig: string, lo: number, w: number) =>
-          n === 1 ? sig : lo === 0 && w === n ? sig : w === 1 ? vecIndex(sig, lo) : lang === 'verilog' ? `${sig}[${lo + w - 1}:${lo}]` : `${sig}(${lo + w - 1} downto ${lo})`;
-        const hiZw = (w: number) => (w > 1 ? (lang === 'verilog' ? `${w}'bz` : "(others => 'Z')") : L.hiZ);
-        const wideOf = (i: number, w: number): Bit[] => (i >= 0 ? wideBits(i) : Array<Bit>(w).fill({ k: 'lit', v: 0 }));
-        const dataRaw = (): Bit[] => busIns.flatMap((b) => wideOf(b.inI, b.w));
-        const dataBits = () => dataRaw().map(bitExpr);
-        const enBits = (): string[] => {
-          if (enI < 0) return [];
-          if (cfg.portDir === 'inoutSingle' || n === 1) return Array<string>(n).fill(inp(enI));
-          return busIns.flatMap((b) => wideOf(b.enI, b.w)).map(bitExpr);
-        };
-        // output signal bit i (pin i of the port)
-        const outAt = (i: number) => {
-          const o = outs.find((b) => i >= b.lo && i < b.lo + b.w);
-          return o ? (o.w === 1 ? o.sig : vecIndex(o.sig, i - o.lo)) : undefined;
-        };
-        if (!spec.subPorts) {
-          if (cfg.portDir === 'input') {
-            const pn = names.make(`in_${label}`, 'in_port');
-            addPort({ name: pn, dir: 'in', width: n, source: { compId: c.id, type: c.type, pins: outs.map((o) => o.pin.id) } });
-            outs.forEach((o) => emit(o.sig, slice(pn, o.lo, o.w)));
-          } else if (cfg.portDir === 'output') {
-            const pn = names.make(`out_${label}`, 'out_port');
-            const inI = busIns[0].inI;
-            addPort({ name: pn, dir: 'out', width: n, source: { compId: c.id, type: c.type, pins: busIns.filter((b) => b.inI >= 0).map((b) => c.inputs[b.inI].id) } });
-            emit(pn, n === 1 ? (inI >= 0 ? inp(inI) : L.zero) : compose(dataRaw()));
-          } else {
-            const pn = names.make(`io_${label}`, 'io_port');
-            addPort({ name: pn, dir: 'inout', width: n, source: { compId: c.id, type: c.type, pins: outs.map((o) => o.pin.id) } });
-            for (const b of busIns) {
-              const enOpen = b.enI < 0 || !isConnected(c.inputs[b.enI].id);
-              const inOpen = b.inI < 0 || !isConnected(c.inputs[b.inI].id);
-              const part = slice(pn, b.lo, b.w);
-              const what = buses.length > 1 ? ` (bacak ${b.lo}-${b.lo + b.w - 1})` : '';
-              if (enOpen || inOpen) {
-                // As evolution: no drive when the enable or the data is unconnected (the pins stay inputs)
-                body.push(L.comment(`${label}${what}: ${enOpen ? `EN${b.enI === enI ? '' : b.sfx}` : `veri girişi`} boşta, port sürülmez (yalnız okunur)`));
-                // VHDL: an inout port nothing assigns drives its default 'U' (Verilog: an undriven wire is z already,
-                // and a constant z would let synthesis fold the read-back to z)
-                if (lang === 'vhdl') emit(part, hiZw(b.w));
-                if (!enOpen) warnings.push(`${label}${what}: veri girişi boşta, port sürülmez; simülatörde EN = 1 iken pinler E (çakışma) olur.`);
-              } else if (cfg.portDir === 'inoutSingle' || n === 1) {
-                const d = n === 1 ? inp(b.inI) : asName(compose(wideBits(b.inI)), b.w, `${nm}_d${b.sfx}`);
-                emit(part, L.mux(lang === 'vhdl' ? wrap(inp(b.enI)) : inp(b.enI), d, hiZw(b.w)));
-              } else {
-                const d = wideBits(b.inI).map(bitExpr);
-                wideBits(b.enI)
-                  .map(bitExpr)
-                  .forEach((e, i) => emit(vecIndex(pn, b.lo + i), L.mux(lang === 'vhdl' ? wrap(e) : e, d[i], L.hiZ)));
-              }
-            }
-            outs.forEach((o) => emit(o.sig, slice(pn, o.lo, o.w)));
-          }
-          break;
-        }
-        // Inside an IC (no pins of its own): the levels set on the pins are constants (floating = z); in/out shows
-        // the data while the enable is 1, else the set level, as in the simulator (an output-only port drives nothing)
-        if (!outs.length) {
-          body.push(L.comment(`${label}: IC içinde yalnız çıkış portu dışarı bağlanmaz`));
-          break;
-        }
-        const poke = Array.from({ length: n }, (_, i) => {
-          const v = portPokeOf(c, i);
-          return v === 'Z' ? L.hiZ : v === 1 ? L.one : L.zero;
-        });
-        if (cfg.portDir === 'input') {
-          poke.forEach((v, i) => {
-            const lhs = outAt(i);
-            if (lhs) emit(lhs, v);
-          });
-          break;
-        }
-        const d = dataBits();
-        const en = enBits();
-        poke.forEach((v, i) => {
-          const lhs = outAt(i);
-          if (lhs) emit(lhs, L.mux(lang === 'vhdl' ? wrap(en[i]) : en[i], d[i], v));
-        });
         break;
       }
       case 'keyboard':
@@ -1222,8 +1104,8 @@ function buildModule(
               if (lang === 'verilog') body.push(`  ${mod} ${inst} (`, bound.map(([pn, e]) => `    .${pn}(${e})`).join(',\n'), `  );`);
               else body.push(`  ${inst} : entity work.${mod}`, `    port map (`, bound.map(([pn, e]) => `      ${pn} => ${e}`).join(',\n'), `    );`);
             },
-            warn: (text) => {
-              warnings.push(`${c.label || partName(c.type as PartId)}: ${text}`);
+            warn: (text, asWritten) => {
+              warnings.push(asWritten ? text : `${c.label || partName(c.type as PartId)}: ${text}`);
             },
             floating: () => {
               floatingParts.push(c.label || c.type);

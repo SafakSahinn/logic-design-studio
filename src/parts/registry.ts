@@ -49,6 +49,8 @@ export interface SimContext {
   run: number;
   /** The `width` bits input pin `index` reads, LSB first: undriven, floating or missing bits read X */
   readBits(index: number, width: number): SignalValue[];
+  /** Wall clock of this run (see DriveContext.now) */
+  now: number;
 }
 
 /**
@@ -407,8 +409,11 @@ export interface HdlContext {
   module(key: string, hint: string, render: (lang: HdlLang, name: string) => string): string;
   /** An instance of a module, its ports bound by name to expressions ('' leaves an output unconnected) */
   instance(module: string, hint: string, ports: [port: string, expr: string][]): void;
-  /** A note for the export report (already translated, e.g. with partText) */
-  warn(text: string): void;
+  /**
+   * A note for the export report (already translated, e.g. with partText), after the part's name; `asWritten`: the
+   * text names the part itself and goes in as it is
+   */
+  warn(text: string, asWritten?: boolean): void;
   /**
    * The part's HDL differs from the simulator because of open inputs (e.g. a gate with none attached gives E there
    * and 0 here): it is listed in the export report's note on open inputs
@@ -527,6 +532,8 @@ export interface HdlPortContext {
   one: string;
   /** The module is a custom IC's: it has no ports of its own (an input part usually becomes a constant) */
   inIc: boolean;
+  /** Wall clock now (ms since 1970, the real-time clock's source; test rigs replace it) */
+  now: number;
   /** A net name unique in the module, made from `hint` (or `fallback` when the hint gives no valid name) */
   name(hint: string, fallback: string): string;
   /** Adds a port to the module */
@@ -693,9 +700,9 @@ export interface PartDefinition {
   /**
    * The wall-clock time (ms, see DriveContext.now) at which the part's outputs change by themselves, undefined for
    * never: the canvas simulates again then, whether the simulation runs or not. `top` is false for a part inside an
-   * IC. 0 = at once.
+   * IC; `now` is the wall clock the canvas measures the wait against. 0 = at once.
    */
-  wakeAt?(comp: CircuitComponentInstance, top: boolean): number | undefined;
+  wakeAt?(comp: CircuitComponentInstance, top: boolean, now: number): number | undefined;
   /**
    * A new part was made from the catalog (or a file importer made a default one): give it what must be unique per
    * part, e.g. an id other parts refer to. Returns the part to use; `comp` is the fresh default and may be changed.

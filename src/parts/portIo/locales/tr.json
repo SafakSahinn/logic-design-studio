@@ -1,0 +1,41 @@
+{
+  "meta": {
+    "name": "Port G/Ç",
+    "toolbox": "Port G/Ç",
+    "badge": "PIO",
+    "description": "1-64 bacaklı G/Ç portu (33-64 bacakta bacak 32-63 ikinci bir 32 bitlik veriyolunda): yalnız giriş (bacaklara tıklayarak boşta/0/1), yalnız çıkış (devrenin değerini gösterir) ya da tek / bacak başı etkinleştirmeli giriş-çıkış"
+  },
+  "attributes": {
+    "portSize": {
+      "label": "Bacak sayısı",
+      "title": "Porttaki bacak sayısı (1-64). 32 bacağa kadar her yön tek veriyolundadır; 33-64 bacakta bacak 32-63 ikinci bir veriyolundadır (EN1 / IN1 / OUT1; en geniş tel 32 bit)"
+    },
+    "portDir": {
+      "label": "Yön",
+      "title": "Yalnız giriş: bacaklara tıklayarak boşta / 0 / 1 verilir, OUT çıkışına gider. Yalnız çıkış: IN girişinin değerini bacaklarda gösterir. Giriş-çıkış: EN 1 iken bacaklar IN'i gösterir, değilse tıklanan değerleri OUT'a verir (tek EN ya da her bacağa bir EN biti)",
+      "options": {
+        "input": "Yalnız giriş",
+        "output": "Yalnız çıkış",
+        "inoutSingle": "Giriş-çıkış (tek EN)",
+        "inoutMulti": "Giriş-çıkış (bacak başı EN)"
+      }
+    }
+  },
+  "body": {
+    "pin": "bacak {{pin}}: {{level}}",
+    "given": " (verilen: {{level}})",
+    "floating": "boşta",
+    "error": "hata"
+  },
+  "hdl": {
+    "pins": " (bacak {{lo}}-{{hi}})",
+    "dataInput": "veri girişi",
+    "openComment": "{{label}}{{pins}}: {{what}} boşta, port sürülmez (yalnız okunur)",
+    "openWarn": "{{label}}{{pins}}: veri girişi boşta, port sürülmez; simülatörde EN = 1 iken pinler E (çakışma) olur.",
+    "icOutputOnly": "{{label}}: IC içinde yalnız çıkış portu dışarı bağlanmaz"
+  },
+  "test": {
+    "inout": "Port I/O'nun giriş/çıkış portu test vektörüyle sürülemiyor (yön portun EN girişine bağlı)",
+    "onlyLevels": "{{signal}}: Port I/O pini yalnız 0, 1 ya da boşta (Z) olur"
+  }
+}

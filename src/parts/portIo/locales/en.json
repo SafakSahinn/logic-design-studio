@@ -1,0 +1,41 @@
+{
+  "meta": {
+    "name": "Port I/O",
+    "toolbox": "Port I/O",
+    "badge": "PIO",
+    "description": "I/O port of 1-64 pins (with 33-64 pins, pins 32-63 are on a second 32-bit bus): input only (click the pins for floating/0/1), output only (shows the circuit's value) or input-output with one enable or one per pin"
+  },
+  "attributes": {
+    "portSize": {
+      "label": "Pins",
+      "title": "Number of pins on the port (1-64). Up to 32 pins each direction is one bus; with 33-64 pins, pins 32-63 are on a second bus (EN1 / IN1 / OUT1; the widest wire is 32 bits)"
+    },
+    "portDir": {
+      "label": "Direction",
+      "title": "Input only: click the pins to give them floating / 0 / 1, which goes to the OUT output. Output only: the pins show the value of the IN input. Input-output: while EN is 1 the pins show IN, otherwise they give the clicked values to OUT (one EN, or one EN bit per pin)",
+      "options": {
+        "input": "Input only",
+        "output": "Output only",
+        "inoutSingle": "Input-output (one EN)",
+        "inoutMulti": "Input-output (EN per pin)"
+      }
+    }
+  },
+  "body": {
+    "pin": "pin {{pin}}: {{level}}",
+    "given": " (set: {{level}})",
+    "floating": "floating",
+    "error": "error"
+  },
+  "hdl": {
+    "pins": " (pins {{lo}}-{{hi}})",
+    "dataInput": "data input",
+    "openComment": "{{label}}{{pins}}: {{what}} is open, the port is not driven (read only)",
+    "openWarn": "{{label}}{{pins}}: the data input is open, the port is not driven; in the simulator the pins are E (conflict) while EN = 1.",
+    "icOutputOnly": "{{label}}: inside an IC an output-only port connects to nothing outside"
+  },
+  "test": {
+    "inout": "the input-output port of a Port I/O cannot be driven by a test vector (its direction follows the port's EN input)",
+    "onlyLevels": "{{signal}}: a Port I/O pin takes only 0, 1 or floating (Z)"
+  }
+}

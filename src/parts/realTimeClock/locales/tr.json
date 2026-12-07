@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "name": "Gerçek Zamanlı Saat",
+    "toolbox": "Gerçek Zamanlı Saat",
+    "badge": "RTC",
+    "description": "Bilgisayarın saatini veren 64 bitlik değer: 1970 yılından beri geçen milisaniye ya da saniye; alt 32 biti T[31:0], üst 32 biti T[63:32] çıkışında"
+  },
+  "attributes": {
+    "rtcType": {
+      "label": "Zaman",
+      "title": "1 Ocak 1970'ten beri geçen milisaniye ya da saniye; bu 64 bitlik değerin alt 32 biti T[31:0], üst 32 biti T[63:32] çıkışında",
+      "options": {
+        "ms": "Milisaniye",
+        "s": "Saniye"
+      }
+    },
+    "rtcSize": {
+      "label": "Boyut",
+      "title": "Gövde boyutu",
+      "options": {
+        "medium": "Orta",
+        "narrow": "Dar"
+      }
+    }
+  },
+  "body": {
+    "milliseconds": "milisaniye: {{value}}",
+    "seconds": "saniye: {{value}}"
+  },
+  "test": {
+    "unsupported": "gerçek zaman saati test vektörüyle sürülemiyor"
+  }
+}

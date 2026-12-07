@@ -24,9 +24,6 @@ export type ComponentType =
   // (changeover) switch (Aşama 5h-a)
   // Logisim-evolution Input/Output-Extra: an LED with an anode and a cathode (Aşama 5h-b; the slider is a registry part)
   | 'asciiKeyboard'
-  // Logisim-evolution std/io inputs (Aşama 5a)
-  | 'portIo'
-  | 'realTimeClock'
   // Basic Gates
   // Outputs
   | 'textLabel'

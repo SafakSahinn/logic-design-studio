@@ -80,7 +80,6 @@ import {
   TTY_DEFAULT_COLS,
   TTY_DEFAULT_ROWS,
   TTY_ROWS_MAX,
-  IO5_TYPES,
   PORT_IO_MAX,
   KEYPAD_DEFAULT_CUSTOM,
   type Io5Config,
@@ -251,9 +250,9 @@ function mapCircCompType(name: string, isOutputPin: boolean, constantVal?: strin
 }
 
 // I/O parts placed on their exact Logisim connection points (Aşama 3g)
-const IO_IMPORT = new Set<ComponentType>(['dipSwitch', ...IO_DISPLAY_TYPES, ...IO5_TYPES, 'joystick', 'matrixKeypad', 'rgbLed']);
+const IO_IMPORT = new Set<ComponentType>(['dipSwitch', ...IO_DISPLAY_TYPES, 'portIo', 'realTimeClock', 'joystick', 'matrixKeypad', 'rgbLed']);
 // Aşama 5a parts (the RGB LED is a registry part with fixed pins; the others are set up with configureIo5)
-const IO5_IMPORT = new Set<ComponentType>([...IO5_TYPES, 'joystick', 'matrixKeypad', 'rgbLed']);
+const IO5_IMPORT = new Set<ComponentType>(['portIo', 'realTimeClock', 'joystick', 'matrixKeypad', 'rgbLed']);
 
 // Parts whose width is taken over from the file; any other Logisim part wider than 1 bit becomes 1 bit
 const WIDE_IMPORT = new Set<ComponentType>([

@@ -20,11 +20,7 @@ import {
   configureDisplayPins,
   configureDipSwitchPins,
   configureIo5Pins,
-  defaultIo5Config,
-  defaultIo5Pins,
-  getIo5Config,
-  io5Geometry,
-  PORT_IO_BUS,
+  rtcWordsAt,
   type Io5Config,
   configureBfhPins,
   configureEvoBuzzerPins,
@@ -122,10 +118,10 @@ export { IO_DISPLAY_TYPES, IO_MAX_SIZE, defaultIoConfig, getIoConfig, matrixDots
 // their settings and the hex segment table serve the .circ files
 export { BFH_TYPES, BIN_TO_BCD_DEFAULT_BITS, BIN_TO_BCD_MAX_BITS, BIN_TO_BCD_MIN_BITS, HEX_7SEG_MAP, binToBcdBits, binToBcdDigits } from '../parts';
 
-// ---- DIP switch, joystick, matrix keypad: registry parts (src/parts/<id>). The Logisim-evolution std/io parts of
-// Aşama 5a (joystick = Joystick, matrixKeypad = MatrixKeypad, portIo = PortIO, realTimeClock = RealTimeClock) share
-// their settings, pins and layout (src/parts/shared/io5.ts); port I/O and the real-time clock are still built in here.
-// The helpers serve the canvas, the IC appearance shapes and the .circ files.
+// ---- DIP switch, joystick, matrix keypad, port I/O, real-time clock: registry parts (src/parts/<id>). The
+// Logisim-evolution std/io parts of Aşama 5a (joystick = Joystick, matrixKeypad = MatrixKeypad, portIo = PortIO,
+// realTimeClock = RealTimeClock) share their settings, pins and layout (src/parts/shared/io5.ts). The helpers serve
+// the canvas, the IC appearance shapes and the .circ files.
 export {
   JOYSTICK_RANGE,
   KEYPAD_CUSTOM_KEYS,
@@ -140,31 +136,17 @@ export {
   joystickValue,
   keypadColumns,
   keypadLabels,
+  portIoPins,
+  portPokeOf,
+  portPokeState,
   setJoystick,
   setKeypadKey,
   toggleDipSwitch,
+  togglePortPin,
   type Io5Config,
 } from '../parts';
 
-/** The Aşama 5a parts still built in here */
-export const IO5_TYPES = new Set<ComponentType>(['portIo', 'realTimeClock']);
-
 const clampRange = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(n)));
-
-function io5Meta(type: ComponentType, name: string, description: string): ComponentMetadata {
-  const g = io5Geometry(type, defaultIo5Config());
-  const pins = defaultIo5Pins(type);
-  return {
-    type,
-    name,
-    category: 'inputs',
-    width: g.width,
-    height: g.height,
-    inputs: pins.inputs,
-    outputs: pins.outputs,
-    description,
-  };
-}
 
 /**
  * New settings of an Aşama 5a part, pins placed (configureIo5Pins + updatePinPositions): the demo circuits, the
@@ -172,85 +154,6 @@ function io5Meta(type: ComponentType, name: string, description: string): Compon
  */
 export function configureIo5(comp: CircuitComponentInstance, patch: Partial<Io5Config>): CircuitComponentInstance {
   return updatePinPositions(configureIo5Pins(comp, patch));
-}
-
-/** Port I/O: a click on pin i cycles the level the user gives it: floating -> 0 -> 1 -> floating (evolution togglePokeValue) */
-export function togglePortPin(comp: CircuitComponentInstance, i: number): CircuitComponentInstance {
-  if (i < 0 || i >= getIo5Config(comp).portSize) return comp;
-  const hi = i >= PORT_IO_BUS;
-  const bit = 2 ** (hi ? i - PORT_IO_BUS : i);
-  let k = (hi ? comp.state.portPokeKnownHi : comp.state.portPokeKnown) ?? 0;
-  let v = (hi ? comp.state.portPokeValHi : comp.state.portPokeVal) ?? 0;
-  const isKnown = Math.floor(k / bit) % 2 === 1;
-  const isOne = Math.floor(v / bit) % 2 === 1;
-  if (!isKnown) k += bit; // floating -> 0
-  else if (!isOne) v += bit; // 0 -> 1
-  else {
-    k -= bit; // 1 -> floating
-    v -= bit;
-  }
-  const st = hi ? { portPokeKnownHi: k >>> 0, portPokeValHi: v >>> 0 } : { portPokeKnown: k >>> 0, portPokeVal: v >>> 0 };
-  return { ...comp, state: { ...comp.state, ...st } };
-}
-
-/** The level the user gave Port I/O pin i: 0, 1 or 'Z' (floating, evolution's unknown). Pins 32-63 are in the Hi fields */
-export function portPokeOf(comp: CircuitComponentInstance, i: number): SignalValue {
-  const hi = i >= PORT_IO_BUS;
-  const bit = 2 ** (hi ? i - PORT_IO_BUS : i);
-  if (Math.floor(((hi ? comp.state.portPokeKnownHi : comp.state.portPokeKnown) ?? 0) / bit) % 2 === 0) return 'Z';
-  return Math.floor(((hi ? comp.state.portPokeValHi : comp.state.portPokeVal) ?? 0) / bit) % 2 === 1 ? 1 : 0;
-}
-
-/** Port I/O state fields for user levels (bit i = pin i; anything but 0 / 1 = floating) */
-export function portPokeState(bits: readonly unknown[]): Pick<CircuitComponentInstance['state'], 'portPokeKnown' | 'portPokeVal' | 'portPokeKnownHi' | 'portPokeValHi'> {
-  const word = (from: number, one: boolean) =>
-    bits.slice(from, from + PORT_IO_BUS).reduce<number>((a, b, i) => a + ((one ? b === 1 : b === 0 || b === 1) ? 2 ** i : 0), 0);
-  return {
-    portPokeKnown: word(0, false),
-    portPokeVal: word(0, true),
-    portPokeKnownHi: word(PORT_IO_BUS, false) || undefined,
-    portPokeValHi: word(PORT_IO_BUS, true) || undefined,
-  };
-}
-
-/**
- * Evolution PortState.getPinValue for every pin: output-only shows the circuit's value, input-only the user's;
- * in/out: enable x -> E, enable 1 -> the circuit's value (E if the user set a different level), any other
- * enable (0 or E) -> the user's level. Evolution's unknown comes out floating. An input wired to nothing is NIL in
- * evolution and NIL.get(i) is E (checked with evolution 5.0.0): an open enable acts like E (the user's level), an
- * open data input gives E on every pin (state.portOpen, set by the simulator).
- */
-export function portIoPins(comp: CircuitComponentInstance): SignalValue[] {
-  const cfg = getIo5Config(comp);
-  const n = cfg.portSize;
-  const byKey = (k: string) => comp.inputs.find((p) => pinKey(comp, p) === k);
-  const unk = (v: SignalValue) => v === 'X' || v === 'Z';
-  const norm = (v: SignalValue): SignalValue => (unk(v) ? 'Z' : v);
-  // portOpen: bit 0 / 1 = EN / IN wired to nothing, bit 2 / 3 = EN1 / IN1 (the second bus, pins 32-63)
-  const open = comp.state.portOpen ?? 0;
-  const w0 = Math.min(n, PORT_IO_BUS);
-  const isOpen = (i: number, flag: number) => (open & (i < PORT_IO_BUS ? flag : flag << 2)) !== 0;
-  const both = (k: string) => [...readBits(byKey(k), w0), ...(n > w0 ? readBits(byKey(`${k}1`), n - w0) : [])];
-  const data = cfg.portDir === 'input' ? [] : both('in').map((v, i) => (isOpen(i, 2) ? 'E' : norm(v)));
-  const en: SignalValue[] =
-    cfg.portDir === 'inoutSingle'
-      ? [open & 1 ? 'E' : readBits(byKey('en'), 1)[0]]
-      : cfg.portDir === 'inoutMulti'
-        ? both('en').map((v, i) => (isOpen(i, 1) ? 'E' : v))
-        : [];
-  const out: SignalValue[] = [];
-  for (let i = 0; i < n; i++) {
-    const poke = portPokeOf(comp, i);
-    if (cfg.portDir === 'output') out.push(data[i]);
-    else if (cfg.portDir === 'input') out.push(poke);
-    else {
-      const input = data[i];
-      const e = en[cfg.portDir === 'inoutSingle' ? 0 : i];
-      const result: SignalValue = poke === 'Z' || poke === input ? input : 'E';
-      out.push(unk(e) ? 'E' : e === 1 ? result : poke);
-    }
-  }
-  return out;
 }
 
 /** Real-time clock time source (wall clock, milliseconds since 1970); test rigs replace it */
@@ -281,11 +184,7 @@ export function rtcValue(type: 'ms' | 's'): number {
 }
 /** The real-time clock's 64-bit value as [low 32 bits, high 32 bits] (the T[31:0] and T[63:32] outputs) */
 export function rtcWords(type: 'ms' | 's'): [number, number] {
-  const now = rtcFrozen ?? rtcClock();
-  const v = type === 's' ? Math.floor(now / 1000) : Math.floor(now);
-  const lo = ((v % 2 ** 32) + 2 ** 32) % 2 ** 32;
-  const hi = ((Math.floor(v / 2 ** 32) % 2 ** 32) + 2 ** 32) % 2 ** 32;
-  return [lo, hi];
+  return rtcWordsAt(rtcFrozen ?? rtcClock(), type);
 }
 
 // ---- Binary to BCD converter, BCD to 7-segment decoder: registry parts (src/parts/binToBcd, bcdToSevenSegment;
@@ -1421,12 +1320,10 @@ function ttlCatalog(): Record<TtlType, ComponentMetadata> {
 }
 
 const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata> = {
-  portIo: io5Meta('portIo', 'Port G/Ç', '1-64 bacaklı G/Ç portu (33-64 bacakta bacak 32-63 ikinci bir 32 bitlik veriyolunda): yalnız giriş (bacaklara tıklayarak boşta/0/1), yalnız çıkış (devrenin değerini gösterir) ya da tek / bacak başı etkinleştirmeli giriş-çıkış'),
   rgbVideo: videoMeta(),
   keyboard: io5cMeta('keyboard', 'Klavye', 'Yazılan karakterleri 1-256 karakterlik bir tamponda biriktirir: OUT tamponun ilk karakterinin 7 bitlik ASCII kodu, AV tampon boş değilken 1; RE açıkken saat kenarı ilk karakteri tampondan alır, CLR tamponu boşaltır. Parçayı seçip yazın (← → Home End Delete ile düzenlenir)'),
   tty: io5cMeta('tty', 'Metin Terminali', 'Satır x sütun metin ekranı: WE açıkken her saat kenarında IN girişindeki 7 bitlik ASCII karakteri yazar; satır sonu (10/13) yeni satıra geçer, geri silme (8) son karakteri siler, form besleme (12) ve CLR ekranı temizler, en altta satırlar yukarı kayar'),
   telnet: io5cMeta('telnet', 'Telnet', 'Devre ile bir Telnet istemcisi arasında bayt alıp verir: istemciden gelen baytlar tamponda bekler, AV doluyken 1; RD = 1 iken OUT ilk baytı gösterir ve yükselen saat kenarı onu tampondan alır, WR = 1 iken saat kenarı IN baytını istemciye gönderir'),
-  realTimeClock: io5Meta('realTimeClock', 'Gerçek Zamanlı Saat', 'Bilgisayarın saatini veren 64 bitlik değer: 1970 yılından beri geçen milisaniye ya da saniye; alt 32 biti T[31:0], üst 32 biti T[63:32] çıkışında'),
   asciiKeyboard: {
     type: 'asciiKeyboard',
     name: 'ASCII Klavye Giriş Matrisi',
@@ -1552,7 +1449,6 @@ export function createComponentInstance(
       strobe: type === 'asciiKeyboard' ? false : undefined,
     },
   };
-  if (IO5_TYPES.has(type)) return configureIo5(inst, {});
   if (IO5C_TYPES.has(type)) return configureIo5c(inst, {});
   if (type === 'rgbVideo') return configureVideo(inst, {});
   if (isTtlType(type)) return configureTtl(inst, {});
@@ -1584,10 +1480,6 @@ export function getComponentSize(comp: CircuitComponentInstance): { width: numbe
   const w = getBitWidth(comp);
   if (ARITH_TYPES.has(comp.type)) {
     const g = arithLayout(comp);
-    return { width: g.width, height: g.height };
-  }
-  if (IO5_TYPES.has(comp.type)) {
-    const g = io5Geometry(comp.type, getIo5Config(comp));
     return { width: g.width, height: g.height };
   }
   if (IO5C_TYPES.has(comp.type)) {
@@ -1865,12 +1757,8 @@ export function updatePinPositions(comp: CircuitComponentInstance): CircuitCompo
     };
     return { ...comp, inputs: comp.inputs.map(place), outputs: comp.outputs.map(place) };
   }
-  if (IO5_TYPES.has(comp.type) || IO5C_TYPES.has(comp.type) || comp.type === 'rgbVideo') {
-    const g = IO5_TYPES.has(comp.type)
-      ? io5Geometry(comp.type, getIo5Config(comp))
-      : IO5C_TYPES.has(comp.type)
-        ? io5cGeometry(comp.type, getIo5cConfig(comp))
-        : videoGeometry(getVideoConfig(comp));
+  if (IO5C_TYPES.has(comp.type) || comp.type === 'rgbVideo') {
+    const g = IO5C_TYPES.has(comp.type) ? io5cGeometry(comp.type, getIo5cConfig(comp)) : videoGeometry(getVideoConfig(comp));
     const place = (pin: CircuitPin) => {
       const at = g.pins[pinKey(comp, pin)] ?? { x: 0, y: 0 };
       const p = rotatePoint(at.x, at.y);
@@ -2369,28 +2257,6 @@ export function simulateCircuitStep(
     }
 
     switch (comp.type) {
-      case 'portIo': {
-        const pinOf = (k: string) => comp.inputs.find((p) => pinKey(comp, p) === k);
-        const isOpen = (k: string) => {
-          const p = pinOf(k);
-          return !!p && !isPinConnected(p.id);
-        };
-        const open = (isOpen('en') ? 1 : 0) | (isOpen('in') ? 2 : 0) | (isOpen('en1') ? 4 : 0) | (isOpen('in1') ? 8 : 0);
-        if ((comp.state.portOpen ?? 0) !== open) comp.state = { ...comp.state, portOpen: open || undefined };
-        if (comp.outputs.length) {
-          const bits = portIoPins(comp);
-          setBitsOut(0, bits.slice(0, PORT_IO_BUS));
-          if (comp.outputs.length > 1) setBitsOut(1, bits.slice(PORT_IO_BUS));
-        }
-        break;
-      }
-      case 'realTimeClock': {
-        // evolution's one 64-bit output as two 32-bit ones (a clock of an older file may still have only the low one)
-        const [lo, hi] = rtcWords(getIo5Config(comp).rtcType);
-        setBitsOut(0, numberToBits(lo, 32));
-        if (comp.outputs.length > 1) setBitsOut(1, numberToBits(hi, 32));
-        break;
-      }
       case 'keyboard': {
         // Keyboard.propagate: the clock level is always recorded; CLR = 1 empties the buffer, otherwise an edge
         // (RE not 0) takes the first character; OUT = its low 7 bits, AV = 1 unless it is NUL (or the buffer is empty)
@@ -2616,6 +2482,7 @@ export function simulateCircuitStep(
           tick: simTick.tick,
           run: simTick.run,
           readBits: (i, w) => readBits(comp.inputs[i], w),
+          now: wallClockNow(),
         });
     }
   });
@@ -3940,8 +3807,6 @@ function getObservableOutputs(components: CircuitComponentInstance[]) {
       !own?.hidden &&
       c.outputs.length > 0 &&
       c.type !== 'asciiKeyboard' &&
-      c.type !== 'portIo' &&
-      c.type !== 'realTimeClock' &&
       c.type !== 'keyboard' &&
       c.type !== 'telnet' &&
       c.type !== 'textLabel' &&

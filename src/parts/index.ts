@@ -103,6 +103,8 @@ import './digitalOscilloscope';
 import './dipSwitch';
 import './joystick';
 import './matrixKeypad';
+import './portIo';
+import './realTimeClock';
 
 export {
   allParts,
@@ -313,5 +315,7 @@ export {
 } from './shared/io5';
 export { joystickValue, setJoystick } from './joystick/model';
 export { keypadColumns, keypadLabels, setKeypadKey } from './matrixKeypad/model';
+export { portIoPins, portPokeOf, portPokeState, togglePortPin } from './portIo/model';
+export { rtcWordsAt } from './realTimeClock/model';
 export { PLEXER_MAX_SELECT, PLEXER_TYPES, configurePlexer, getPlexerConfig, plexerLayout, type PlexerConfig, type PlexerType } from './shared/plexer';
 export { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, pgStateCount } from './programmableGenerator/model';

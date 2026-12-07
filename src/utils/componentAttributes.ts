@@ -8,7 +8,6 @@ import { MAX_BIT_WIDTH } from '../types/logic';
 import {
   LEVEL_TRIGGER_TYPES,
   GATE_WIDTH_TYPES,
-  configureIo5,
   configureIo5c,
   getIo5cConfig,
   type Io5cConfig,
@@ -46,9 +45,6 @@ import {
   TTY_DEFAULT_BG,
   configureTtl,
   getTtlConfig,
-  getIo5Config,
-  type Io5Config,
-  PORT_IO_MAX,
   getGateWidth,
   getTrigger,
   type TriggerMode,
@@ -213,12 +209,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   const list: AttrDef[] = [];
   if (GATE_WIDTH_TYPES.includes(type)) list.push(gateWidthAttr);
   switch (type) {
-    case 'portIo':
-      list.push(portSizeAttr, portDirAttr);
-      break;
-    case 'realTimeClock':
-      list.push(rtcTypeAttr, rtcSizeAttr);
-      break;
     case 'keyboard':
       list.push(kbdBufLenAttr, triggerAttr);
       break;
@@ -267,74 +257,6 @@ const triggerAttr: AttrDef = {
   options: (c) => (LEVEL_TRIGGER_TYPES.has(c.type) ? TRIGGER_OPTIONS : TRIGGER_OPTIONS.slice(0, 2)),
   get: (c) => getTrigger(c),
   set: (c, v) => (getTrigger(c) === v ? null : withState(c, { trigger: v as TriggerMode })),
-};
-
-// ---- I/O parts of Aşama 5a still built in (Logisim-evolution PortIO, RealTimeClock): like the
-// Aşama 3g parts the top-left corner stays, pins that go away leave their wires as open ends
-function reconfigureIo5(c: CircuitComponentInstance, patch: Partial<Io5Config>): AttrEdit | null {
-  const cur = getIo5Config(c);
-  if ((Object.keys(patch) as (keyof Io5Config)[]).every((k) => cur[k] === patch[k])) return null;
-  const next = configureIo5(c, patch);
-  const kept = new Set([...next.inputs, ...next.outputs].map((p) => p.id));
-  const remap = new Map<string, string | null>();
-  for (const p of [...c.outputs, ...c.inputs]) {
-    const sp = snapPt10(p);
-    remap.set(`${sp.x},${sp.y}`, kept.has(p.id) ? p.id : null);
-  }
-  return { comp: next, remap };
-}
-
-const portSizeAttr: AttrDef = {
-  key: 'portSize',
-  label: 'Bacak sayısı',
-  kind: 'select',
-  title: `Porttaki bacak sayısı (1-${PORT_IO_MAX}). 32 bacağa kadar her yön tek veriyolundadır; 33-${PORT_IO_MAX} bacakta bacak 32-${PORT_IO_MAX - 1} ikinci bir veriyolundadır (EN1 / IN1 / OUT1; en geniş tel 32 bit)`,
-  options: numberOptions(1, PORT_IO_MAX),
-  get: (c) => getIo5Config(c).portSize,
-  set: (c, v) => reconfigureIo5(c, { portSize: Number(v) }),
-};
-
-const portDirAttr: AttrDef = {
-  key: 'portDir',
-  label: 'Yön',
-  kind: 'select',
-  title:
-    'Yalnız giriş: bacaklara tıklayarak boşta / 0 / 1 verilir, OUT çıkışına gider. Yalnız çıkış: IN girişinin değerini bacaklarda gösterir. ' +
-    "Giriş-çıkış: EN 1 iken bacaklar IN'i gösterir, değilse tıklanan değerleri OUT'a verir (tek EN ya da her bacağa bir EN biti)",
-  options: [
-    { value: 'input', label: 'Yalnız giriş' },
-    { value: 'output', label: 'Yalnız çıkış' },
-    { value: 'inoutSingle', label: 'Giriş-çıkış (tek EN)' },
-    { value: 'inoutMulti', label: 'Giriş-çıkış (bacak başı EN)' },
-  ],
-  get: (c) => getIo5Config(c).portDir,
-  set: (c, v) => reconfigureIo5(c, { portDir: v as Io5Config['portDir'] }),
-};
-
-const rtcTypeAttr: AttrDef = {
-  key: 'rtcType',
-  label: 'Zaman',
-  kind: 'buttons',
-  title: "1 Ocak 1970'ten beri geçen milisaniye ya da saniye; bu 64 bitlik değerin alt 32 biti T[31:0], üst 32 biti T[63:32] çıkışında",
-  options: [
-    { value: 'ms', label: 'Milisaniye' },
-    { value: 's', label: 'Saniye' },
-  ],
-  get: (c) => getIo5Config(c).rtcType,
-  set: (c, v) => reconfigureIo5(c, { rtcType: v as Io5Config['rtcType'] }),
-};
-
-const rtcSizeAttr: AttrDef = {
-  key: 'rtcSize',
-  label: 'Boyut',
-  kind: 'buttons',
-  title: 'Gövde boyutu',
-  options: [
-    { value: 'medium', label: 'Orta' },
-    { value: 'narrow', label: 'Dar' },
-  ],
-  get: (c) => getIo5Config(c).rtcSize,
-  set: (c, v) => reconfigureIo5(c, { rtcSize: v as Io5Config['rtcSize'] }),
 };
 
 // ---- Keyboard, TTY and Telnet of Aşama 5c: only the terminal's size moves pins (the top-left corner stays, the

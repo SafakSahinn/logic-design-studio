@@ -25,7 +25,6 @@ const INOUT_KINDS: BoardIoKind[] = ['portIo', 'pin'];
 
 /** Part types that have no board resource to go on: the note tells what to connect them to (registry parts: fpga.noResource) */
 const NO_RESOURCE_BUILT_IN = new Set([
-  'realTimeClock',
   'keyboard',
   'tty',
   'telnet',

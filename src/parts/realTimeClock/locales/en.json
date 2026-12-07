@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "name": "Real-Time Clock",
+    "toolbox": "Real-Time Clock",
+    "badge": "RTC",
+    "description": "64-bit value from the computer's clock: milliseconds or seconds since 1970; the low 32 bits on the T[31:0] output, the high 32 bits on T[63:32]"
+  },
+  "attributes": {
+    "rtcType": {
+      "label": "Time",
+      "title": "Milliseconds or seconds since January 1, 1970; the low 32 bits of this 64-bit value are on the T[31:0] output, the high 32 bits on T[63:32]",
+      "options": {
+        "ms": "Milliseconds",
+        "s": "Seconds"
+      }
+    },
+    "rtcSize": {
+      "label": "Size",
+      "title": "Body size",
+      "options": {
+        "medium": "Medium",
+        "narrow": "Narrow"
+      }
+    }
+  },
+  "body": {
+    "milliseconds": "milliseconds: {{value}}",
+    "seconds": "seconds: {{value}}"
+  },
+  "test": {
+    "unsupported": "a real-time clock cannot be driven by a test vector"
+  }
+}

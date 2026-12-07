@@ -5,7 +5,6 @@ import {
   tickClocks,
   getInputSignalNames,
   isInputVariable,
-  portPokeState,
   simulateCircuit,
 } from './circuitEngine';
 import { getTopLevelPorts } from './hdlGenerator';
@@ -140,10 +139,8 @@ const legacyOutputNames = (outputs: CircuitComponentInstance[]): Map<string, str
 };
 
 // Input ports a test vector cannot drive (they show values set outside the circuit's pins)
-function unsupportedInput(type: string, dir: string): string | undefined {
-  if (dir === 'inout') return "Port I/O'nun giriş/çıkış portu test vektörüyle sürülemiyor (yön portun EN girişine bağlı)";
+function unsupportedInput(type: string): string | undefined {
   if (type === 'asciiKeyboard') return 'ASCII klavye test vektörüyle sürülemiyor';
-  if (type === 'realTimeClock') return 'gerçek zaman saati test vektörüyle sürülemiyor';
   if (type === 'keyboard') return 'klavyenin OUT / AV çıkışları test vektörüyle sürülemiyor (simülatörde tampondan gelir)';
   if (type === 'telnet') return "Telnet'in OUT / AV çıkışları test vektörüyle sürülemiyor (simülatörde ağdan gelen tampondan gelir)";
   return undefined;
@@ -172,7 +169,7 @@ export function getTestSignals(components: CircuitComponentInstance[], wires: Ci
       compId: p.source!.compId,
       type: p.source!.type,
       pins: p.source!.pins!,
-      unsupported: p.dir === 'out' ? undefined : unsupportedInput(p.source!.type, p.dir) ?? partUnsupportedInput(components, p.source!.compId),
+      unsupported: p.dir === 'out' ? undefined : unsupportedInput(p.source!.type) ?? partUnsupportedInput(components, p.source!.compId),
     }));
 }
 
@@ -390,13 +387,6 @@ function driveInput(comps: CircuitComponentInstance[], sig: TvSignal, cell: TvCe
   const c = comps.find((x) => x.id === sig.compId);
   if (!c || cell.kind === 'dc' || cell.kind === 'bad') return null;
   const bits: VectorBit[] = cell.kind === 'float' ? Array<VectorBit>(sig.width).fill('Z') : cell.bits;
-  const st = c.state;
-  if (c.type === 'portIo') {
-    // An input-only port: the levels the user sets on its pins (floating = not set)
-    if (bits.some((b) => b !== 0 && b !== 1 && b !== 'Z')) return `${sig.name}: Port I/O pini yalnız 0, 1 ya da boşta (Z) olur`;
-    Object.assign(st, portPokeState(bits));
-    return null;
-  }
   // Parts of the component registry drive their own port
   const own = getPart(c.type)?.test?.drive;
   return own ? own(c, bits, sig.name) : null;

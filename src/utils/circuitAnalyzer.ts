@@ -113,7 +113,7 @@ const TTL_TRANSISTORS: Record<TtlChipId, number> = {
 
 // Board / outside I/O parts (a keypad's columns and a port's pins come from outside like a switch; the keyboard and
 // Telnet are the outside world's in the HDL too, so no transistors are counted for their buffers)
-const INPUT_TYPES = ['asciiKeyboard', 'portIo', 'realTimeClock', 'keyboard', 'telnet'];
+const INPUT_TYPES = ['asciiKeyboard', 'keyboard', 'telnet'];
 // Displays carry no logic (no transistors counted; the terminal and the RGB Video are the outside world's in the HDL)
 const OUTPUT_TYPES = ['tty', 'rgbVideo'];
 // State-holding parts: timing paths start at their outputs and end at their inputs
