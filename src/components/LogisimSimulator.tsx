@@ -67,7 +67,7 @@ import {
   imageShownSize,
   subcircuitLayoutOf,
 } from '../utils/circuitEngine';
-import { CHIPTUNE_NOTE_FREQS, PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, evoBuzzerSamples, evoBuzzerSounding, getEvoBuzzerConfig, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup } from '../parts';
+import { CHIPTUNE_NOTE_FREQS, PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, setIcHost, evoBuzzerSamples, evoBuzzerSounding, getEvoBuzzerConfig, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup } from '../parts';
 import { AppearanceShapesSvg } from './AppearanceShapes';
 import { resolveDynamicLive, resolveDynamicTemplate } from '../utils/dynamicElements';
 import AppearanceEditor from './AppearanceEditor';
@@ -192,13 +192,38 @@ import { useTranslation } from 'react-i18next';
 import { LanguageSwitcher } from '../i18n/LanguageSwitcher';
 import MemoryHexEditor from './MemoryHexEditor';
 
+// A custom IC with a drawn appearance (Logisim classic / evolution / custom): its shapes, a dashed frame when selected.
+// The IC part (src/parts/subcircuit) draws the chip look itself and asks here for the drawn one.
+setIcHost({
+  drawAppearance(comp, { isSelected, dark }) {
+    const layout = subcircuitLayoutOf(comp);
+    if (!layout) return null;
+    return (
+      <g>
+        <title>{`${comp.state.subcircuitCode || 'IC'} · ${comp.state.subcircuitName || comp.label || ''}`}</title>
+        <rect x={0} y={0} width={layout.width} height={layout.height} fill="transparent" stroke={isSelected ? '#3b82f6' : 'none'} strokeWidth={1.5} strokeDasharray="4,3" />
+        <AppearanceShapesSvg
+          shapes={layout.shapes}
+          dark={dark}
+          dyn={(s) => {
+            // A dynamic element shows the part inside this instance's state; its settings from the definition until then
+            const live = resolveDynamicLive(comp, s.path);
+            const def = peekSubcircuitDefinition(comp.state.subcircuitId);
+            return { live, target: live ?? (def ? resolveDynamicTemplate(def, s.path) : null) };
+          }}
+        />
+      </g>
+    );
+  },
+});
+
 /**
  * A saved part this version can draw and simulate. Parts of an unknown type (the fixed 4-bit parts removed in
  * Aşama 3h, the 16x16 RGB matrix removed in 5d-4, a newer version, a hand-edited file) would crash the renderer, so
  * loaders drop them.
  */
 const isKnownPart = (c: CircuitComponentInstance | null | undefined): c is CircuitComponentInstance =>
-  !!c && (c.type === 'subcircuit' || !!COMPONENT_CATALOG[c.type]) && Array.isArray(c.inputs) && Array.isArray(c.outputs);
+  !!c && !!COMPONENT_CATALOG[c.type] && Array.isArray(c.inputs) && Array.isArray(c.outputs);
 
 /** Parts whose contents the hex editor opens */
 const HEX_EDITABLE_TYPES = new Set<ComponentType>(['ram', 'rom', 'dualRam']);
@@ -4342,153 +4367,20 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       );
     }
 
-    switch (comp.type) {
-      case 'subcircuit': {
-        // A drawn appearance (Logisim classic / evolution / custom): its shapes, a dashed frame when selected
-        const layout = subcircuitLayoutOf(comp);
-        if (layout) {
-          return (
-            <g>
-              <title>{`${comp.state.subcircuitCode || 'IC'} · ${comp.state.subcircuitName || comp.label || ''}`}</title>
-              <rect x={0} y={0} width={layout.width} height={layout.height} fill="transparent" stroke={isSelected ? '#3b82f6' : 'none'} strokeWidth={1.5} strokeDasharray="4,3" />
-              <AppearanceShapesSvg
-                shapes={layout.shapes}
-                dark={cadTheme === 'dark'}
-                dyn={(s) => {
-                  // A dynamic element shows the part inside this instance's state; its settings from the definition until then
-                  const live = resolveDynamicLive(comp, s.path);
-                  const def = peekSubcircuitDefinition(comp.state.subcircuitId);
-                  return { live, target: live ?? (def ? resolveDynamicTemplate(def, s.path) : null) };
-                }}
-              />
-            </g>
-          );
-        }
-        const chipWidth = 120;
-        const inCount = comp.inputs.length;
-        const outCount = comp.outputs.length;
-        const chipHeight = Math.max(60, (Math.max(inCount, outCount) + 1) * 20);
-        const code = comp.state.subcircuitCode || 'IC-CUSTOM';
-        const name = (comp.state.subcircuitName || comp.label || 'Özel Alt Devre').toUpperCase();
-        // Pin labels sit inside the body on top of it; the code and name in the middle get the room left
-        // between the two label columns (monospace widths: 9px label ~5.4px a char, 11px code ~7.2px,
-        // 8.5px name ~5.3px)
-        const labelText = (pin: CircuitPin) => pin.name + ((pin.width ?? 1) > 1 ? `[${pin.width}]` : '');
-        const colWidth = (pins: CircuitPin[]) => (pins.length ? 8 + Math.max(...pins.map((p) => labelText(p).length)) * 5.4 + 4 : 4);
-        const leftCol = colWidth(comp.inputs);
-        const rightCol = colWidth(comp.outputs);
-        const room = Math.max(0, chipWidth - 2 * Math.max(leftCol, rightCol));
-        const fit = (text: string, charW: number) => {
-          const max = Math.floor(room / charW);
-          if (text.length <= max) return text;
-          return max >= 3 ? text.substring(0, max - 1) + '…' : '';
-        };
-        const codeShown = fit(code, 7.2);
-        const nameShown = fit(name, 5.3);
-
-        return (
-          <g filter="url(#gateShadow)">
-            {/* IC Epoxy Body */}
-            <rect
-              x={0}
-              y={0}
-              width={chipWidth}
-              height={chipHeight}
-              rx={6}
-              fill="url(#icBody)"
-              stroke={isSelected ? '#3b82f6' : '#475569'}
-              strokeWidth={isSelected ? 2.5 : 1.5}
-            />
-
-            {/* Top Orientation Notch */}
-            <path
-              d={`M ${chipWidth / 2 - 8},0 A 8,8 0 0,0 ${chipWidth / 2 + 8},0 Z`}
-              fill="#020617"
-              stroke="#334155"
-              strokeWidth={1}
-            />
-
-            {/* Pin 1 Dot */}
-            <circle cx={10} cy={10} r={2.5} fill="#020617" stroke="#1e293b" strokeWidth={0.8} />
-
-            {/* Laser-Etched Serigraphy (full code and name in the tooltip when shortened) */}
-            <title>{`${code} · ${comp.state.subcircuitName || comp.label || ''}`}</title>
-            {codeShown && (
-              <text
-                x={chipWidth / 2}
-                y={chipHeight / 2 - 6}
-                textAnchor="middle"
-                className="text-[11px] font-mono font-black fill-sky-300 tracking-wider select-none"
-              >
-                {codeShown}
-              </text>
-            )}
-            {nameShown && (
-              <text
-                x={chipWidth / 2}
-                y={chipHeight / 2 + 8}
-                textAnchor="middle"
-                className="text-[8.5px] font-mono font-bold fill-slate-400 tracking-wide select-none"
-              >
-                {nameShown}
-              </text>
-            )}
-
-            {/* Left and Right IC Pin Legs with signal labels (in local unrotated frame), drawn over the
-                body so the labels show; a wide port has a thicker leg and its width in the label */}
-            {comp.inputs.map((pin, idx) => {
-              const relY = 20 * (idx + 1);
-              const wide = (pin.width ?? 1) > 1;
-              return (
-                <g key={pin.id}>
-                  <rect x={-8} y={relY - (wide ? 4.5 : 3)} width={8} height={wide ? 9 : 6} rx={1} fill="url(#icPin)" stroke={wide ? '#94a3b8' : '#64748b'} strokeWidth={wide ? 1 : 0.5} />
-                  <text x={8} y={relY + 3} className="text-[9px] font-mono font-bold fill-slate-300 select-none">
-                    {pin.name}
-                    {wide && <tspan className="fill-sky-300 font-semibold">[{pin.width}]</tspan>}
-                  </text>
-                  <title>{`${pin.name}: ${wide ? `${pin.width} bit ` : ''}giriş`}</title>
-                </g>
-              );
-            })}
-            {comp.outputs.map((pin, idx) => {
-              const relY = 20 * (idx + 1);
-              const wide = (pin.width ?? 1) > 1;
-              return (
-                <g key={pin.id}>
-                  <rect x={chipWidth} y={relY - (wide ? 4.5 : 3)} width={8} height={wide ? 9 : 6} rx={1} fill="url(#icPin)" stroke={wide ? '#94a3b8' : '#64748b'} strokeWidth={wide ? 1 : 0.5} />
-                  <text x={chipWidth - 8} y={relY + 3} textAnchor="end" className="text-[9px] font-mono font-bold fill-amber-300 select-none">
-                    {pin.name}
-                    {wide && <tspan className="fill-sky-300 font-semibold">[{pin.width}]</tspan>}
-                  </text>
-                  <title>{`${pin.name}: ${wide ? `${pin.width} bit ` : ''}çıkış`}</title>
-                </g>
-              );
-            })}
-          </g>
-        );
-      }
-
-
-
-
-
-      default: {
-        // Parts of the component registry (Aşama 6+); built-in parts never get here
-        const part = getPart(comp.type);
-        if (!part) return null;
-        if (part.draw) return part.draw(comp, { cadTheme, isSelected, strokeColor, strokeWidth, fillColor, gateTextClass, components, actions: canvasActions });
-        // No draw() yet: a plain box with the part's name
-        const { width, height } = partSize(part, comp);
-        return (
-          <g filter="url(#gateShadow)">
-            <rect x={0} y={0} width={width} height={height} rx={4} fill={fillColor} stroke={strokeColor} strokeWidth={strokeWidth} />
-            <text x={width / 2} y={height / 2 + 4} textAnchor="middle" className={`text-[10px] font-mono font-bold select-none ${gateTextClass}`}>
-              {partName(part.id)}
-            </text>
-          </g>
-        );
-      }
-    }
+    // Parts of the component registry (Aşama 6+)
+    const part = getPart(comp.type);
+    if (!part) return null;
+    if (part.draw) return part.draw(comp, { cadTheme, isSelected, strokeColor, strokeWidth, fillColor, gateTextClass, components, actions: canvasActions });
+    // No draw() yet: a plain box with the part's name
+    const { width, height } = partSize(part, comp);
+    return (
+      <g filter="url(#gateShadow)">
+        <rect x={0} y={0} width={width} height={height} rx={4} fill={fillColor} stroke={strokeColor} strokeWidth={strokeWidth} />
+        <text x={width / 2} y={height / 2 + 4} textAnchor="middle" className={`text-[10px] font-mono font-bold select-none ${gateTextClass}`}>
+          {partName(part.id)}
+        </text>
+      </g>
+    );
   };
 
   // Find pin by id
@@ -8534,7 +8426,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             if (targets.length === 0 || targets.some((c) => c.type !== targets[0].type)) return null;
             const first = targets[0];
             const meta = COMPONENT_CATALOG[first.type];
-            if (!meta && first.type !== 'subcircuit') return null;
+            if (!meta) return null;
             const single = targets.length === 1;
             const ids = targets.map((c) => c.id);
             const ctx = { clockHz };

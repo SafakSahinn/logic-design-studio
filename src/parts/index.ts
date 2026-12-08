@@ -112,6 +112,7 @@ import './telnet';
 import './rgbVideo';
 import './textLabel';
 import './image';
+import './subcircuit';
 
 export {
   allParts,
@@ -172,6 +173,7 @@ export type {
   ToolboxGroup,
 } from './registry';
 export { PART_IDS, type PartId } from './ids';
+export { icHost, setIcHost, type IcHost, type IcLayout } from './subcircuit/host';
 // Behaviour the old code shares with moved parts until its own parts move too
 export { clampBitWidth, maskToWidth, widePinBodySize, widePinWidth, withWidePinWidth, type WidePinSide } from './shared/widePin';
 export { drawWidePin } from './shared/widePinDraw';

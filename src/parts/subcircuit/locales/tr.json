@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Özel Alt Devre (IC)",
+    "description": "Kullanıcı tarafından paketlenmiş modüler alt devre / entegre modülü."
+  },
+  "body": {
+    "name": "Özel Alt Devre",
+    "input": "{{name}}: giriş",
+    "inputWide": "{{name}}: {{width}} bit giriş",
+    "output": "{{name}}: çıkış",
+    "outputWide": "{{name}}: {{width}} bit çıkış"
+  },
+  "report": {
+    "group": "IC: {{name}}",
+    "unnamed": "Alt devre"
+  }
+}

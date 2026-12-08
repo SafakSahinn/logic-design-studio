@@ -1,6 +1,5 @@
 import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
 import { getLogicalConnections } from './wiringEngine';
-import { getSubcircuitDefinition } from './subcircuitManager';
 import { TTL_SEQ_TYPES, ttlChipOf } from './ttlChips';
 import { getPart } from '../parts';
 import type { TtlChipId } from '../types/circuit';
@@ -201,22 +200,19 @@ function calculateCriticalPath(components: CircuitComponentInstance[], wires: Ci
 
 // Transistor count of one part: custom ICs count their contents
 function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Set<string> = new Set()): number {
-  switch (c.type) {
-    case 'subcircuit': {
-      const def = c.state.subcircuitId ? getSubcircuitDefinition(c.state.subcircuitId) : undefined;
-      if (!def || seen.has(def.id)) return 0;
-      const inner = new Set(seen).add(def.id);
-      const innerWired = wiredPins(getLogicalConnections(def.components, def.wires));
-      return def.components.reduce((sum, ic) => sum + transistorsOf(ic, innerWired, inner), 0);
-    }
-    default: {
-      const chip = ttlChipOf(c.type);
-      if (chip) return TTL_TRANSISTORS[chip.id] ?? 0;
-      const own = getPart(c.type)?.analysis?.transistors;
-      if (own) return own(c, { wired });
-      return CMOS_TRANSISTOR_TABLE[c.type] || 0;
-    }
-  }
+  const chip = ttlChipOf(c.type);
+  if (chip) return TTL_TRANSISTORS[chip.id] ?? 0;
+  const own = getPart(c.type)?.analysis?.transistors;
+  if (own) return own(c, { wired, circuit: (key, comps, wires) => circuitTransistors(key, comps, wires, seen) });
+  return CMOS_TRANSISTOR_TABLE[c.type] || 0;
+}
+
+// Transistor count of an inner circuit (a custom IC's contents); one already being counted further out counts 0
+function circuitTransistors(key: string, comps: CircuitComponentInstance[], wires: CircuitWire[], seen: Set<string>): number {
+  if (seen.has(key)) return 0;
+  const inner = new Set(seen).add(key);
+  const innerWired = wiredPins(getLogicalConnections(comps, wires));
+  return comps.reduce((sum, ic) => sum + transistorsOf(ic, innerWired, inner), 0);
 }
 
 // Pins that sit on a net with a driver (an open input reads x: a flip-flop's open enable costs nothing)
@@ -268,12 +264,9 @@ export function analyzeCircuit(
     const t = transistorsOf(c, wired);
     if (t <= 0) continue;
     totalCMOSTransistors += t;
-    const name =
-      c.type === 'subcircuit'
-        ? `IC: ${c.state.subcircuitName || c.label || 'Alt devre'}`
-        : ttlChipOf(c.type)
-          ? `TTL ${ttlChipOf(c.type)!.id} (${ttlChipOf(c.type)!.title})`
-          : getPart(c.type)?.analysis?.groupName?.(c, { wired }) ?? c.type.toUpperCase();
+    const name = ttlChipOf(c.type)
+      ? `TTL ${ttlChipOf(c.type)!.id} (${ttlChipOf(c.type)!.title})`
+      : getPart(c.type)?.analysis?.groupName?.(c, { wired }) ?? c.type.toUpperCase();
     const g = groups.get(name) || { gateType: name, count: 0, transistorsPerUnit: t, totalTransistors: 0 };
     g.count++;
     g.totalTransistors += t;

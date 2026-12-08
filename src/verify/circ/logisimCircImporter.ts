@@ -2085,8 +2085,9 @@ export function importCircXmlFile(xmlText: string): ImportedCircFile {
       // follow its net and hide a width mismatch
       if (nativeType === 'probe' && compName.trim().toLowerCase() === 'pin') nativeType = 'led';
       const where = `${compName}${label ? ` "${label}"` : ''} (${loc.x},${loc.y})`;
-      // (the RGB Video's width is its screen width in pixels, the Image's its frame width, not a bit width)
-      if (width > 1 && !getPart(nativeType) && !WIDE_IMPORT.has(nativeType) && !ARITH_TYPES.has(nativeType) && !STD_MEMORY_TYPES.has(nativeType) && !RAM_TYPES.has(nativeType) && nativeType !== 'image' && nativeType !== 'textLabel')
+      // (the RGB Video's width is its screen width in pixels, the Image's its frame width, not a bit width; an IC has no
+      // width of its own)
+      if (width > 1 && (!getPart(nativeType) || nativeType === 'subcircuit') && !WIDE_IMPORT.has(nativeType) && !ARITH_TYPES.has(nativeType) && !STD_MEMORY_TYPES.has(nativeType) && !RAM_TYPES.has(nativeType) && nativeType !== 'image' && nativeType !== 'textLabel')
         warnings.push(`${where}: ${width} bitlik, tek bit olarak alındı.`);
       const rot =
         nativeType === 'twoWaySwitch' ? TWO_WAY_ROTATION[facing] ?? 0

@@ -28,8 +28,6 @@ export type ComponentType =
   // Logisim-evolution RGB LED (Aşama 5a)
   // Sequential & Memory Elements (Ardışıl Mantık & Bellek)
   // Parametric random generator (Logisim std/memory, Aşama 3f)
-  // Modular Subcircuits (Özel Alt Devre & IC Paketleme)
-  | 'subcircuit'
   | TtlType
   // Parts of the component registry (src/parts, Aşama 6+)
   | PartId;

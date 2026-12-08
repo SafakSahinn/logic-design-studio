@@ -444,6 +444,11 @@ export type PartAnalysisRole = 'input' | 'output' | 'gate' | 'sequential' | 'com
 export interface AnalysisContext {
   /** Ids of the pins wired to something in the circuit */
   wired: ReadonlySet<string>;
+  /**
+   * Transistor count of an inner circuit (a custom IC's contents), counted like the circuit itself; 0 when the
+   * circuit `key` is already being counted further out (an IC that holds itself)
+   */
+  circuit?(key: string, components: CircuitComponentInstance[], wires: CircuitWire[]): number;
 }
 
 /** The part in the circuit report (component counts, CMOS transistor estimate, critical path) */
@@ -589,8 +594,8 @@ export interface PartHdl {
 
 export interface PartDefinition {
   id: PartId;
-  /** Palette tab; not 'custom', whose tab lists the user's ICs instead of the catalog */
-  category: Exclude<ComponentCategory, 'custom'>;
+  /** Palette tab; 'custom' only for the custom IC, whose tab lists the user's ICs instead of the catalog */
+  category: ComponentCategory;
   /** Group of the desktop toolbox the part is listed in */
   group: ToolboxGroup;
   /** An old part kept for older files: not listed in the desktop toolbox (still in the catalog and the palette) */

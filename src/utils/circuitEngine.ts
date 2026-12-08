@@ -16,6 +16,7 @@ import { TTL_CHIPS, evalTtl, isTtlType, ttlChipOf, ttlInKey, ttlPinOfKey, ttlPin
 import type { TtlType } from '../types/circuit';
 import {
   allParts,
+  setIcHost,
   ARITH_TYPES,
   configureDisplayPins,
   configureDipSwitchPins,
@@ -353,16 +354,6 @@ function ttlCatalog(): Record<TtlType, ComponentMetadata> {
 }
 
 const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata> = {
-  subcircuit: {
-    type: 'subcircuit',
-    name: 'Özel Alt Devre (IC)',
-    category: 'custom',
-    width: 120,
-    height: 80,
-    inputs: [],
-    outputs: [],
-    description: 'Kullanıcı tarafından paketlenmiş modüler alt devre / entegre modülü.',
-  },
   ...ttlCatalog(),
 };
 
@@ -447,12 +438,6 @@ export function getBitWidth(comp: CircuitComponentInstance): number {
 
 // Body size of a part: a pin wider than 1 bit is drawn like Logisim's, one 10px cell per bit, 8 bits a row
 export function getComponentSize(comp: CircuitComponentInstance): { width: number; height: number } {
-  if (comp.type === 'subcircuit') {
-    const layout = subcircuitLayoutOf(comp);
-    if (layout) return { width: layout.width, height: layout.height };
-    const maxPins = Math.max(comp.inputs.length, comp.outputs.length);
-    return { width: 120, height: Math.max(60, (maxPins + 1) * 20) };
-  }
   // Parts of the component registry size themselves; the bit-width rules below are for built-in parts
   const part = getPart(comp.type);
   if (part) return partSize(part, comp);
@@ -620,42 +605,15 @@ export function subcircuitLayoutOf(comp: CircuitComponentInstance): SubcircuitLa
   return def ? subcircuitLayout(def) : null;
 }
 
+// The custom IC part (src/parts/subcircuit) reaches the IC library through its host
+setIcHost({
+  definition: (id) => getSubcircuitDefinition(id),
+  portWidth: (def, port) => subcircuitPortWidth(def, port),
+  evaluate: (def, inputs, internal) => evaluateSubcircuitStateful(def, inputs, internal),
+  layout: (comp) => subcircuitLayoutOf(comp),
+});
+
 export function updatePinPositions(comp: CircuitComponentInstance): CircuitComponentInstance {
-  if (comp.type === 'subcircuit') {
-    const layout = subcircuitLayoutOf(comp);
-    const width = layout ? layout.width : 120;
-    const maxPins = Math.max(comp.inputs.length, comp.outputs.length);
-    const height = layout ? layout.height : Math.max(60, (maxPins + 1) * 20);
-    const rot = comp.rotation || 0;
-    const cx = width / 2;
-    const cy = height / 2;
-    const rotatePoint = (relX: number, relY: number) => {
-      if (rot === 0) return { x: Math.round(relX / 10) * 10, y: Math.round(relY / 10) * 10 };
-      const rad = (rot * Math.PI) / 180;
-      const cos = Math.round(Math.cos(rad));
-      const sin = Math.round(Math.sin(rad));
-      const dx = relX - cx;
-      const dy = relY - cy;
-      const rx = cx + (dx * cos - dy * sin);
-      const ry = cy + (dx * sin + dy * cos);
-      return { x: Math.round(rx / 10) * 10, y: Math.round(ry / 10) * 10 };
-    };
-
-    // A drawn appearance places each pin at its port (pins follow the definition's input / output port
-    // order); the chip look puts inputs on the left and outputs on the right, 20px apart
-    const newInputs = comp.inputs.map((pin, idx) => {
-      const at = layout?.inputs[idx] ?? { x: 0, y: 20 * (idx + 1) };
-      const pt = rotatePoint(at.x, at.y);
-      return { ...pin, x: comp.x + pt.x, y: comp.y + pt.y };
-    });
-    const newOutputs = comp.outputs.map((pin, idx) => {
-      const at = layout?.outputs[idx] ?? { x: width, y: 20 * (idx + 1) };
-      const pt = rotatePoint(at.x, at.y);
-      return { ...pin, x: comp.x + pt.x, y: comp.y + pt.y };
-    });
-    return { ...comp, inputs: newInputs, outputs: newOutputs };
-  }
-
   const meta = COMPONENT_CATALOG[comp.type];
   const rot = comp.rotation || 0;
   const size = getComponentSize(comp);
@@ -743,7 +701,7 @@ export function updatePinPositions(comp: CircuitComponentInstance): CircuitCompo
 }
 
 // Body sizes for the wire auto-router (same geometry updatePinPositions uses)
-setComponentBodySizeResolver((comp) => (comp.type === 'subcircuit' || COMPONENT_CATALOG[comp.type] ? getComponentSize(comp) : null));
+setComponentBodySizeResolver((comp) => (COMPONENT_CATALOG[comp.type] ? getComponentSize(comp) : null));
 
 /**
  * Propagate logic values across wires and components
@@ -1188,47 +1146,18 @@ export function simulateCircuitStep(
       return;
     }
 
-    switch (comp.type) {
-      case 'subcircuit': {
-        const subId = comp.state.subcircuitId;
-        if (subId) {
-          const subDef = getSubcircuitDefinition(subId);
-          if (subDef) {
-            // Every port passes its bits as they are (Logisim SubcircuitFactory.propagate); a wide pin
-            // the net gave no bits floats inside
-            const inPorts = subDef.ports.filter((p) => p.type === 'input');
-            const inBits = comp.inputs.map((pin, i): SignalValue[] => {
-              const w = inPorts[i] ? subcircuitPortWidth(subDef, inPorts[i]) : 1;
-              if (w === 1) return [pin.value];
-              return pin.bits && pin.bits.length === w ? pin.bits : new Array<SignalValue>(w).fill('Z');
-            });
-            const { outputs: outVals, internal, oscillating } = evaluateSubcircuitStateful(
-              subDef,
-              inBits,
-              comp.state.subcircuitInternal
-            );
-            comp.state.subcircuitInternal = internal;
-            if (oscillating) comp.state.oscillating = true;
-            else delete comp.state.oscillating;
-            outVals.forEach((bits, oIdx) => setBitsOut(oIdx, bits));
-          }
-        }
-        break;
-      }
-      default:
-        // Parts of the component registry (Aşama 6+); built-in parts never get here
-        getPart(comp.type)?.simulate?.(comp, {
-          raw,
-          setOut,
-          setBitsOut,
-          isConnected: isPinConnected,
-          tick: simTick.tick,
-          run: simTick.run,
-          readBits: (i, w) => readBits(comp.inputs[i], w),
-          now: wallClockNow(),
-          components: newComps,
-        });
-    }
+    // Parts of the component registry (Aşama 6+)
+    getPart(comp.type)?.simulate?.(comp, {
+      raw,
+      setOut,
+      setBitsOut,
+      isConnected: isPinConnected,
+      tick: simTick.tick,
+      run: simTick.run,
+      readBits: (i, w) => readBits(comp.inputs[i], w),
+      now: wallClockNow(),
+      components: newComps,
+    });
   });
 
   return { components: newComps, wires: newWires, hasChanged };

@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "name": "Custom Subcircuit (IC)",
+    "description": "A modular subcircuit / integrated circuit packaged by the user."
+  },
+  "body": {
+    "name": "Custom Subcircuit",
+    "input": "{{name}}: input",
+    "inputWide": "{{name}}: {{width}}-bit input",
+    "output": "{{name}}: output",
+    "outputWide": "{{name}}: {{width}}-bit output"
+  },
+  "report": {
+    "group": "IC: {{name}}",
+    "unnamed": "Subcircuit"
+  }
+}
