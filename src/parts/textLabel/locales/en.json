@@ -1,0 +1,67 @@
+{
+  "meta": {
+    "name": "Text",
+    "toolbox": "Text",
+    "description": "Puts a title or a note in the circuit: no pins and no logic. The text may have several lines; font, colour and horizontal / vertical alignment are set. The alignment says which point of the text stays in place"
+  },
+  "attributes": {
+    "textText": {
+      "label": "Text",
+      "title": "The text shown; it may have several lines"
+    },
+    "textFamily": {
+      "label": "Font",
+      "title": "Font family. SansSerif, Serif, Monospaced, Dialog and DialogInput are generic families every computer has a match for; another family not installed on that computer is drawn with a generic font instead"
+    },
+    "textStyle": {
+      "label": "Style",
+      "title": "Plain, bold, italic or bold italic",
+      "options": {
+        "plain": "Plain",
+        "bold": "Bold",
+        "italic": "Italic",
+        "bolditalic": "B+I"
+      }
+    },
+    "textSize": {
+      "label": "Size",
+      "title": "Font size in points (1-400)"
+    },
+    "textColor": {
+      "label": "Colour",
+      "title": "Colour of the text",
+      "options": {
+        "black": "Black",
+        "red": "Red",
+        "blue": "Blue",
+        "green": "Green",
+        "grey": "Grey",
+        "white": "White"
+      }
+    },
+    "textHAlign": {
+      "label": "Horizontal alignment",
+      "title": "The point of the text that stays in place: its left edge, its middle or its right edge",
+      "options": {
+        "left": "Left",
+        "center": "Centre",
+        "right": "Right"
+      }
+    },
+    "textVAlign": {
+      "label": "Vertical alignment",
+      "title": "The point of the text that stays in place: its top, its middle, its baseline or its bottom",
+      "options": {
+        "top": "Top",
+        "center": "Middle",
+        "base": "Baseline",
+        "bottom": "Bottom"
+      }
+    }
+  },
+  "body": {
+    "placeholder": "Text",
+    "empty": "Empty text: double-click or type it in the attribute panel",
+    "title": "Text ({{family}} {{style}} {{size}})"
+  }
+}

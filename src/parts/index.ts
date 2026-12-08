@@ -110,6 +110,8 @@ import './tty';
 import './asciiKeyboard';
 import './telnet';
 import './rgbVideo';
+import './textLabel';
+import './image';
 
 export {
   allParts,
@@ -361,3 +363,47 @@ export {
 } from './rgbVideo/model';
 export { PLEXER_MAX_SELECT, PLEXER_TYPES, configurePlexer, getPlexerConfig, plexerLayout, type PlexerConfig, type PlexerType } from './shared/plexer';
 export { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, pgStateCount } from './programmableGenerator/model';
+export {
+  IMAGE_DEFAULT_SIZE,
+  IMAGE_LICENSES,
+  IMAGE_MAX_DIMENSION,
+  IMAGE_SCALES,
+  configureImage,
+  formatImageBytes,
+  getImageConfig,
+  imageDataSize,
+  imageDrawRect,
+  imageNaturalSize,
+  imageOptimizedSize,
+  imageShownSize,
+  imageWithSize,
+  imageWithSource,
+  whiteToTransparent,
+  type ImageConfig,
+  type ImageScale,
+} from './image/model';
+export { IMAGE_EDIT_ATTRIBUTE, IMAGE_SRC_ATTRIBUTE } from './image';
+export {
+  TEXT_DEFAULT_COLOR,
+  TEXT_DEFAULT_FONT,
+  TEXT_DEFAULT_FONT_271,
+  TEXT_FONT_STYLES,
+  TEXT_HALIGNS,
+  TEXT_PLACEHOLDER,
+  TEXT_VALIGNS,
+  configureText,
+  decodeTextFont,
+  getTextConfig,
+  parseTextColor,
+  textAnchor,
+  textAt,
+  textFontString,
+  textLayout,
+  textStandardString,
+  type TextConfig,
+  type TextFont,
+  type TextFontStyle,
+  type TextHAlign,
+  type TextLayout,
+  type TextVAlign,
+} from './textLabel/model';

@@ -7,24 +7,6 @@ import type { CircuitComponentInstance, CircuitWire, ComponentType } from '../ty
 import { MAX_BIT_WIDTH } from '../types/logic';
 import {
   GATE_WIDTH_TYPES,
-  configureImage,
-  getImageConfig,
-  configureText,
-  decodeTextFont,
-  getTextConfig,
-  textFontString,
-  TEXT_DEFAULT_COLOR,
-  TEXT_FONT_STYLES,
-  type TextFontStyle,
-  type TextHAlign,
-  type TextVAlign,
-  imageDataSize,
-  imageWithSize,
-  imageWithSource,
-  IMAGE_LICENSES,
-  IMAGE_SCALES,
-  type ImageConfig,
-  type ImageScale,
   configureTtl,
   getTtlConfig,
   getGateWidth,
@@ -33,7 +15,7 @@ import {
 } from './circuitEngine';
 import { snapPt10 } from './wiringEngine';
 import { ENG_PRESETS, formatEng, isTtlType, ttlRcOf, type EngUnit } from './ttlChips';
-import { getPart, partText, partTextOptional, type PartAttribute, type PartId } from '../parts';
+import { IMAGE_EDIT_ATTRIBUTE, IMAGE_SRC_ATTRIBUTE, getPart, partText, partTextOptional, type PartAttribute, type PartId } from '../parts';
 
 export type AttrValue = string | number;
 
@@ -188,232 +170,20 @@ const labelPosAttr: AttrDef = {
 export function getComponentAttributes(type: ComponentType): AttrDef[] {
   const list: AttrDef[] = [];
   if (GATE_WIDTH_TYPES.includes(type)) list.push(gateWidthAttr);
-  switch (type) {
-    case 'textLabel':
-      // evolution's order (text, font, color, halign, valign); the font is split into family / style / size
-      list.push(textTextAttr, textFamilyAttr, textStyleAttr, textSizeAttr, textColorAttr, textHAlignAttr, textVAlignAttr);
-      break;
-    case 'image':
-      // evolution's order; the image has no label
-      list.push(imageSrcAttr, imageWidthAttr, imageHeightAttr, imageScaleAttr, imageDataSizeAttr, imageLicenseAttr, imageAttributionAttr);
-      break;
-    default: {
-      // Parts of the component registry (Aşama 6+); built-in parts never get here
-      const part = getPart(type);
-      if (part?.attributes) list.push(...part.attributes.map((a) => partAttrDef(part.id, a)));
-    }
-  }
+  // Parts of the component registry (Aşama 6+)
+  const part = getPart(type);
+  if (part?.attributes) list.push(...part.attributes.map((a) => partAttrDef(part.id, a)));
   if (isTtlType(type)) list.push(ttlVccGndAttr, ttlInternalAttr);
   if (type === 'ttl74123') list.push(...MONO_RC_ATTRS);
-  if (type !== 'textLabel' && type !== 'image') list.push(labelPosAttr);
+  // a part without a label of its own (a text, an image) has no label position
+  if (!part?.noLabel) list.push(labelPosAttr);
   return list;
 }
 
-/** Colour choices of a row; a colour from a .circ file is kept and listed */
-const colorChoices = (list: AttrOption[], cur: string | undefined): AttrOption[] =>
-  cur && !list.some((o) => o.value === cur) ? [...list, { value: cur, label: cur, swatch: cur }] : list;
-
-// ---- Image of Aşama 5e (evolution std/base Image): no pins, so every edit is state only; the frame grows from its
-// top-left corner
-const imageEdit = (c: CircuitComponentInstance, next: CircuitComponentInstance): AttrEdit | null => {
-  const a = getImageConfig(c);
-  const b = getImageConfig(next);
-  return (Object.keys(a) as (keyof ImageConfig)[]).every((k) => a[k] === b[k]) ? null : { comp: next, stateOnly: true };
-};
-
-/** The picture: a data URL from the file chooser / clipboard, '' = none (evolution "Image") */
-export const imageSrcAttr: AttrDef = {
-  key: 'imageSrc',
-  label: 'Resim',
-  kind: 'image',
-  title: 'Gösterilen resim: PNG, JPEG, GIF ya da BMP dosyası devrenin içine gömülür. Çerçeve elle boyutlandırılmadıysa resmin boyutunu alır (2048 pikselden büyük resim 2048\'e sığacak kadar küçültülerek)',
-  get: (c) => getImageConfig(c).src,
-  set: (c, v) => imageEdit(c, imageWithSource(c, String(v))),
-};
-
-/** Panel tools (evolution's menu items "Reset size", "Optimize", "Make white transparent"): JSON {src?, width?, height?}
- * applied in that order like evolution's mutation; not listed in the attribute table */
-export const imageEditAttr: AttrDef = {
-  key: 'imageEdit',
-  label: 'Resim',
-  kind: 'image',
-  get: () => '',
-  set: (c, v) => {
-    let cmd: { src?: unknown; width?: unknown; height?: unknown };
-    try {
-      cmd = JSON.parse(String(v));
-    } catch {
-      return null;
-    }
-    let next = c;
-    if (typeof cmd.src === 'string') next = imageWithSource(next, cmd.src);
-    if (typeof cmd.width === 'number') next = imageWithSize(next, 'width', cmd.width);
-    if (typeof cmd.height === 'number') next = imageWithSize(next, 'height', cmd.height);
-    return imageEdit(c, next);
-  },
-};
-
-const imageSizeAttr = (key: 'width' | 'height', label: string): AttrDef => ({
-  key: key === 'width' ? 'imageWidth' : 'imageHeight',
-  label,
-  kind: 'int',
-  title: `Çerçevenin ${key === 'width' ? 'genişliği' : 'yüksekliği'}; 0 ya da eksi değer resmin kendi boyutuna döndürür. Elle boyut verildikten sonra yeni resim çerçeveyi değiştirmez`,
-  get: (c) => getImageConfig(c)[key],
-  set: (c, v) => imageEdit(c, imageWithSize(c, key, Number(v))),
-});
-const imageWidthAttr = imageSizeAttr('width', 'Genişlik');
-const imageHeightAttr = imageSizeAttr('height', 'Yükseklik');
-
-const imageScaleAttr: AttrDef = {
-  key: 'imageScale',
-  label: 'Yerleşim',
-  kind: 'select',
-  title: 'Resmin çerçeveye nasıl yerleştiği: sığdır en-boy oranını korur ve ortalar, uzat çerçeveyi tam doldurur, kapla oranı koruyarak doldurur ve taşanı kırpar',
-  options: [
-    { value: 'fit', label: 'Sığdır' },
-    { value: 'stretch', label: 'Uzat' },
-    { value: 'cover', label: 'Kapla (kırp)' },
-  ],
-  get: (c) => getImageConfig(c).scale,
-  set: (c, v) => imageEdit(c, configureImage(c, { scale: IMAGE_SCALES.includes(v as ImageScale) ? (v as ImageScale) : 'fit' })),
-};
-
-const imageDataSizeAttr: AttrDef = {
-  key: 'imageDataSize',
-  label: 'Veri boyutu',
-  kind: 'info',
-  title: 'Gömülü resmin devre dosyasında kapladığı yer (dosyaya yazılmaz)',
-  get: (c) => imageDataSize(getImageConfig(c).src),
-};
-
-const IMAGE_LICENSE_LABELS: Record<string, string> = { Unspecified: 'Belirtilmemiş', Other: 'Diğer' };
-
-const imageLicenseAttr: AttrDef = {
-  key: 'imageLicense',
-  label: 'Lisans',
-  kind: 'select',
-  title: 'Resmin lisansı; yalnız bilgi, devreyi etkilemez',
-  options: IMAGE_LICENSES.map((l) => ({ value: l, label: IMAGE_LICENSE_LABELS[l] ?? l })),
-  get: (c) => getImageConfig(c).license,
-  set: (c, v) => imageEdit(c, configureImage(c, { license: IMAGE_LICENSES.includes(String(v)) ? String(v) : 'Unspecified' })),
-};
-
-const imageAttributionAttr: AttrDef = {
-  key: 'imageAttribution',
-  label: 'Atıf',
-  kind: 'text',
-  title: 'Resmin sahibi ya da kaynağı; yalnız bilgi',
-  get: (c) => getImageConfig(c).attribution,
-  set: (c, v) => imageEdit(c, configureImage(c, { attribution: String(v) })),
-};
-
-// ---- Text (Logisim Base "Text"): every edit keeps the text's anchor point where it is
-const textEdit = (c: CircuitComponentInstance, next: CircuitComponentInstance): AttrEdit | null =>
-  next.label === c.label && next.x === c.x && next.y === c.y && JSON.stringify(next.state) === JSON.stringify(c.state) ? null : { comp: next };
-const textFontPatch = (c: CircuitComponentInstance, patch: Partial<ReturnType<typeof decodeTextFont>>) =>
-  textEdit(c, configureText(c, { font: textFontString({ ...decodeTextFont(getTextConfig(c).font), ...patch }) }));
-
-const textTextAttr: AttrDef = {
-  key: 'textText',
-  label: 'Metin',
-  kind: 'multiline',
-  title: 'Gösterilen yazı; birden çok satır olabilir',
-  singleOnly: true,
-  get: (c) => getTextConfig(c).text,
-  set: (c, v) => textEdit(c, configureText(c, { text: String(v) })),
-};
-
-/** Java's logical fonts first (every Logisim has them), then common ones; a family from a file is kept and listed */
-const TEXT_FAMILIES = ['SansSerif', 'Serif', 'Monospaced', 'Dialog', 'DialogInput', 'Arial', 'Times New Roman', 'Courier New', 'Verdana'];
-
-const textFamilyAttr: AttrDef = {
-  key: 'textFamily',
-  label: 'Yazı tipi',
-  kind: 'select',
-  title:
-    'Yazı tipi ailesi. SansSerif, Serif, Monospaced, Dialog ve DialogInput genel ailelerdir, her bilgisayarda karşılığı bulunur; başka bir aile o bilgisayarda yüklü değilse yerine genel bir yazı tipi çizilir',
-  options: (c) => {
-    const cur = decodeTextFont(getTextConfig(c).font).family;
-    return [...TEXT_FAMILIES, ...(TEXT_FAMILIES.includes(cur) ? [] : [cur])].map((f) => ({ value: f, label: f }));
-  },
-  get: (c) => decodeTextFont(getTextConfig(c).font).family,
-  set: (c, v) => textFontPatch(c, { family: String(v) }),
-};
-
-const textStyleAttr: AttrDef = {
-  key: 'textStyle',
-  label: 'Stil',
-  kind: 'buttons',
-  title: 'Düz, kalın, eğik ya da kalın eğik',
-  options: [
-    { value: 'plain', label: 'Düz' },
-    { value: 'bold', label: 'Kalın' },
-    { value: 'italic', label: 'Eğik' },
-    { value: 'bolditalic', label: 'K+E' },
-  ],
-  get: (c) => decodeTextFont(getTextConfig(c).font).style,
-  set: (c, v) => (TEXT_FONT_STYLES.includes(v as TextFontStyle) ? textFontPatch(c, { style: v as TextFontStyle }) : null),
-};
-
-export const TEXT_SIZE_MAX = 400;
-const textSizeAttr: AttrDef = {
-  key: 'textSize',
-  label: 'Boyut',
-  kind: 'int',
-  title: `Yazı boyutu, punto (1-${TEXT_SIZE_MAX})`,
-  get: (c) => decodeTextFont(getTextConfig(c).font).size,
-  set: (c, v) => textFontPatch(c, { size: Math.max(1, Math.min(TEXT_SIZE_MAX, Math.round(Number(v)) || 1)) }),
-};
-
-const textColorAttr: AttrDef = {
-  key: 'textColor',
-  label: 'Renk',
-  kind: 'buttons',
-  title: 'Yazının rengi',
-  options: (c) =>
-    colorChoices(
-      [
-        { value: TEXT_DEFAULT_COLOR, label: 'Siyah', swatch: TEXT_DEFAULT_COLOR },
-        { value: '#ff0000', label: 'Kırmızı', swatch: '#ff0000' },
-        { value: '#0000ff', label: 'Mavi', swatch: '#0000ff' },
-        { value: '#008000', label: 'Yeşil', swatch: '#008000' },
-        { value: '#808080', label: 'Gri', swatch: '#808080' },
-        { value: '#ffffff', label: 'Beyaz', swatch: '#ffffff' },
-      ],
-      c.state.textColor
-    ),
-  get: (c) => getTextConfig(c).color,
-  set: (c, v) => textEdit(c, configureText(c, { color: String(v) })),
-};
-
-const textHAlignAttr: AttrDef = {
-  key: 'textHAlign',
-  label: 'Yatay hizalama',
-  kind: 'buttons',
-  title: 'Yazının yerinde duran noktası: sol kenarı, ortası ya da sağ kenarı',
-  options: [
-    { value: 'left', label: 'Sol' },
-    { value: 'center', label: 'Orta' },
-    { value: 'right', label: 'Sağ' },
-  ],
-  get: (c) => getTextConfig(c).halign,
-  set: (c, v) => textEdit(c, configureText(c, { halign: v as TextHAlign })),
-};
-
-const textVAlignAttr: AttrDef = {
-  key: 'textVAlign',
-  label: 'Dikey hizalama',
-  kind: 'buttons',
-  title: 'Yazının yerinde duran noktası: üstü, ortası, taban çizgisi ya da altı',
-  options: [
-    { value: 'top', label: 'Üst' },
-    { value: 'center', label: 'Orta' },
-    { value: 'base', label: 'Taban' },
-    { value: 'bottom', label: 'Alt' },
-  ],
-  get: (c) => getTextConfig(c).valign,
-  set: (c, v) => textEdit(c, configureText(c, { valign: v as TextVAlign })),
-};
+/** The Image's picture row and its panel tools' edit (not listed in the rows): the canvas's file picker and image tools
+ * apply them */
+export const imageSrcAttr: AttrDef = partAttrDef('image', IMAGE_SRC_ATTRIBUTE);
+export const imageEditAttr: AttrDef = partAttrDef('image', IMAGE_EDIT_ATTRIBUTE);
 
 // ---- TTL chips (Logisim-evolution std/ttl, Aşama 4): VCC / GND pins come and go, the other pins keep their wires
 const ttlVccGndAttr: AttrDef = {

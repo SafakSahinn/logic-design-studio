@@ -1,0 +1,55 @@
+{
+  "meta": {
+    "name": "Resim",
+    "toolbox": "Resim",
+    "badge": "IMG",
+    "description": "Devreye süs ya da açıklama için resim koyar: PNG, JPEG, GIF ya da BMP dosyası devrenin içine gömülür. Bacağı ve mantığı yok; çerçeve boyutu, sığdır / uzat / kapla, lisans ve atıf ayarlanır. Ctrl+V panodaki resmi yeni bir Resim olarak yapıştırır"
+  },
+  "attributes": {
+    "imageSrc": {
+      "label": "Resim",
+      "title": "Gösterilen resim: PNG, JPEG, GIF ya da BMP dosyası devrenin içine gömülür. Çerçeve elle boyutlandırılmadıysa resmin boyutunu alır (2048 pikselden büyük resim 2048'e sığacak kadar küçültülerek)"
+    },
+    "imageEdit": {
+      "label": "Resim"
+    },
+    "imageWidth": {
+      "label": "Genişlik",
+      "title": "Çerçevenin genişliği; 0 ya da eksi değer resmin kendi boyutuna döndürür. Elle boyut verildikten sonra yeni resim çerçeveyi değiştirmez"
+    },
+    "imageHeight": {
+      "label": "Yükseklik",
+      "title": "Çerçevenin yüksekliği; 0 ya da eksi değer resmin kendi boyutuna döndürür. Elle boyut verildikten sonra yeni resim çerçeveyi değiştirmez"
+    },
+    "imageScale": {
+      "label": "Yerleşim",
+      "title": "Resmin çerçeveye nasıl yerleştiği: sığdır en-boy oranını korur ve ortalar, uzat çerçeveyi tam doldurur, kapla oranı koruyarak doldurur ve taşanı kırpar",
+      "options": {
+        "fit": "Sığdır",
+        "stretch": "Uzat",
+        "cover": "Kapla (kırp)"
+      }
+    },
+    "imageDataSize": {
+      "label": "Veri boyutu",
+      "title": "Gömülü resmin devre dosyasında kapladığı yer (dosyaya yazılmaz)"
+    },
+    "imageLicense": {
+      "label": "Lisans",
+      "title": "Resmin lisansı; yalnız bilgi, devreyi etkilemez",
+      "options": {
+        "Unspecified": "Belirtilmemiş",
+        "Other": "Diğer"
+      }
+    },
+    "imageAttribution": {
+      "label": "Atıf",
+      "title": "Resmin sahibi ya da kaynağı; yalnız bilgi"
+    }
+  },
+  "body": {
+    "empty": "Resim (resim seçilmedi): çift tıklayın ya da Özellikler panelinden seçin",
+    "data": "Resim {{width}} × {{height}}",
+    "path": "Resim: \"{{src}}\" dosya yolu olarak kayıtlı; tarayıcı bu dosyayı okuyamaz"
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "meta": {
+    "name": "Metin",
+    "toolbox": "Metin",
+    "description": "Devreye başlık ya da açıklama yazısı koyar: bacağı ve mantığı yok. Yazı birden çok satır olabilir; yazı tipi, renk ve yatay / dikey hizalama ayarlanır. Hizalama, yazının hangi noktasının yerinde durduğunu söyler"
+  },
+  "attributes": {
+    "textText": {
+      "label": "Metin",
+      "title": "Gösterilen yazı; birden çok satır olabilir"
+    },
+    "textFamily": {
+      "label": "Yazı tipi",
+      "title": "Yazı tipi ailesi. SansSerif, Serif, Monospaced, Dialog ve DialogInput genel ailelerdir, her bilgisayarda karşılığı bulunur; başka bir aile o bilgisayarda yüklü değilse yerine genel bir yazı tipi çizilir"
+    },
+    "textStyle": {
+      "label": "Stil",
+      "title": "Düz, kalın, eğik ya da kalın eğik",
+      "options": {
+        "plain": "Düz",
+        "bold": "Kalın",
+        "italic": "Eğik",
+        "bolditalic": "K+E"
+      }
+    },
+    "textSize": {
+      "label": "Boyut",
+      "title": "Yazı boyutu, punto (1-400)"
+    },
+    "textColor": {
+      "label": "Renk",
+      "title": "Yazının rengi",
+      "options": {
+        "black": "Siyah",
+        "red": "Kırmızı",
+        "blue": "Mavi",
+        "green": "Yeşil",
+        "grey": "Gri",
+        "white": "Beyaz"
+      }
+    },
+    "textHAlign": {
+      "label": "Yatay hizalama",
+      "title": "Yazının yerinde duran noktası: sol kenarı, ortası ya da sağ kenarı",
+      "options": {
+        "left": "Sol",
+        "center": "Orta",
+        "right": "Sağ"
+      }
+    },
+    "textVAlign": {
+      "label": "Dikey hizalama",
+      "title": "Yazının yerinde duran noktası: üstü, ortası, taban çizgisi ya da altı",
+      "options": {
+        "top": "Üst",
+        "center": "Orta",
+        "base": "Taban",
+        "bottom": "Alt"
+      }
+    }
+  },
+  "body": {
+    "placeholder": "Metin",
+    "empty": "Boş metin: çift tıklayın ya da Özellikler panelinden yazın",
+    "title": "Metin ({{family}} {{style}} {{size}})"
+  }
+}

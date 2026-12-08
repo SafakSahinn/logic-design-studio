@@ -64,10 +64,6 @@ import {
   tickClocks,
   configureImage,
   getImageConfig,
-  getTextConfig,
-  textLayout,
-  TEXT_DEFAULT_COLOR,
-  imageDrawRect,
   imageShownSize,
   subcircuitLayoutOf,
 } from '../utils/circuitEngine';
@@ -301,8 +297,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   // TTL chips (Aşama 4): "7400 NAND x4" style label, chip number as badge
   ...Object.fromEntries(Object.values(TTL_CHIPS).map((c) => [`ttl${c.id}`, { label: c.title, badge: c.id }])),
   sevenSeg: { label: '7-Segment', badge: 'LED' },
-  textLabel: { label: 'Metin' },
-  image: { label: 'Resim', badge: 'IMG' },
 };
 
 export interface LogicCircuitSimulatorProps {
@@ -4349,101 +4343,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     }
 
     switch (comp.type) {
-      case 'textLabel': {
-        // Logisim Text: plain text, no frame; each line placed in the box like evolution's GraphicsUtil.drawText
-        // (the box is the estimated text block, the anchor is where halign / valign put it). Selection draws the
-        // box; an empty text shows a grey placeholder so it can still be found
-        const cfg = getTextConfig(comp);
-        const l = textLayout(cfg);
-        const { family, style, size } = l.font;
-        const css =
-          { SansSerif: 'Arial, Helvetica, sans-serif', Serif: '"Times New Roman", Times, serif', Monospaced: '"Courier New", Courier, monospace', Dialog: 'Arial, Helvetica, sans-serif', DialogInput: '"Courier New", Courier, monospace' }[family] ??
-          `"${family}", Arial, sans-serif`;
-        // black text would vanish on the dark canvas: the default colour is drawn light there
-        const fill = l.placeholder ? '#94a3b8' : cfg.color === TEXT_DEFAULT_COLOR && cadTheme === 'dark' ? '#e2e8f0' : cfg.color;
-        const tx = cfg.halign === 'left' ? 4 : cfg.halign === 'right' ? l.width - 4 : l.width / 2;
-        return (
-          <g>
-            <title>{l.placeholder ? 'Boş metin: çift tıklayın ya da Özellikler panelinden yazın' : `Metin (${family} ${style} ${size})`}</title>
-            <rect
-              x={0}
-              y={0}
-              width={l.width}
-              height={l.height}
-              fill="transparent"
-              stroke={isSelected ? '#2563eb' : l.placeholder ? '#cbd5e1' : 'none'}
-              strokeWidth={isSelected ? 1.5 : 1}
-              strokeDasharray={isSelected ? undefined : '4,3'}
-            />
-            <text
-              x={tx}
-              textAnchor={cfg.halign === 'left' ? 'start' : cfg.halign === 'right' ? 'end' : 'middle'}
-              fill={fill}
-              fontFamily={css}
-              fontSize={size}
-              fontWeight={style === 'bold' || style === 'bolditalic' ? 'bold' : 'normal'}
-              fontStyle={style === 'italic' || style === 'bolditalic' || l.placeholder ? 'italic' : 'normal'}
-              className="select-none"
-              style={{ whiteSpace: 'pre' }}
-            >
-              {l.lines.map((line, i) => (
-                <tspan key={i} x={tx} y={4 + size * i + size * 0.8}>
-                  {line}
-                </tspan>
-              ))}
-            </text>
-            {isSelected && <circle cx={l.ax} cy={l.ay} r={2} fill="#2563eb" />}
-          </g>
-        );
-      }
-
-      case 'image': {
-        // evolution Image.paintGhost: the picture placed in the frame (fit / stretch / cover, cover clipped); without a
-        // picture it could decode, a light grey box with a cross
-        const cfg = getImageConfig(comp);
-        const { width: w, height: h } = cfg;
-        const isData = cfg.src.startsWith('data:image/');
-        const r = isData ? imageDrawRect(cfg) : null;
-        const clipId = `imgclip_${comp.id}`;
-        const tip = !cfg.src
-          ? 'Resim (resim seçilmedi): çift tıklayın ya da Özellikler panelinden seçin'
-          : isData
-            ? `Resim ${w} × ${h}${cfg.attribution ? ` · ${cfg.attribution}` : ''}`
-            : `Resim: "${cfg.src}" dosya yolu olarak kayıtlı; tarayıcı bu dosyayı okuyamaz`;
-        return (
-          <g>
-            <title>{tip}</title>
-            <rect x={0} y={0} width={w} height={h} fill="transparent" />
-            {isData ? (
-              <>
-                {cfg.scale === 'cover' && (
-                  <clipPath id={clipId}>
-                    <rect x={0} y={0} width={w} height={h} />
-                  </clipPath>
-                )}
-                <image
-                  href={cfg.src}
-                  x={r?.x ?? 0}
-                  y={r?.y ?? 0}
-                  width={r?.width ?? w}
-                  height={r?.height ?? h}
-                  preserveAspectRatio={r || cfg.scale === 'stretch' ? 'none' : cfg.scale === 'cover' ? 'xMidYMid slice' : 'xMidYMid meet'}
-                  clipPath={cfg.scale === 'cover' ? `url(#${clipId})` : undefined}
-                  className="select-none"
-                />
-              </>
-            ) : (
-              <g className="pointer-events-none">
-                <rect x={0} y={0} width={w} height={h} fill="#c0c0c0" />
-                <rect x={0.5} y={0.5} width={Math.max(0, w - 1)} height={Math.max(0, h - 1)} fill="none" stroke="#808080" strokeWidth={1} />
-                <line x1={0} y1={0} x2={w - 1} y2={h - 1} stroke="#808080" strokeWidth={1} />
-                <line x1={0} y1={h - 1} x2={w - 1} y2={0} stroke="#808080" strokeWidth={1} />
-              </g>
-            )}
-          </g>
-        );
-      }
-
       case 'subcircuit': {
         // A drawn appearance (Logisim classic / evolution / custom): its shapes, a dashed frame when selected
         const layout = subcircuitLayoutOf(comp);
@@ -8319,8 +8218,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   </g>
 
                   {/* Component Label Text with Alignment (Top, Bottom, Center, Hidden) */}
-                  {/* (a Text's label is the text it draws itself) */}
-                  {comp.label && comp.state.labelPos !== 'hidden' && comp.type !== 'textLabel' && (
+                  {/* (a part without a label of its own draws none: a Text's label is the text it draws itself) */}
+                  {comp.label && comp.state.labelPos !== 'hidden' && !getPart(comp.type)?.noLabel && (
                     <text
                       x={compW / 2}
                       y={
@@ -9043,7 +8942,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 </button>
                 {!attrPanelCollapsed && (
                   <div className="overflow-y-auto px-3 py-2 space-y-2">
-                    {single && first.type !== 'textLabel' && first.type !== 'image' && (
+                    {single && !getPart(first.type)?.noLabel && (
                       <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2">
                         <span className={`text-[11px] font-semibold ${rowLabel}`}>Etiket</span>
                         <input

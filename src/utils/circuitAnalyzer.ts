@@ -117,7 +117,7 @@ const SEQUENTIAL_TYPES: string[] = [...TTL_SEQ_TYPES];
 // with a clocked read)
 const breaksPath = (c: CircuitComponentInstance) => SEQUENTIAL_TYPES.includes(c.type) || !!getPart(c.type)?.analysis?.breaksPath?.(c);
 // Parts that are only wiring / display and add no logic level
-const NO_DELAY_TYPES = ['textLabel', 'image', 'busSplitter'];
+const NO_DELAY_TYPES = ['busSplitter'];
 
 export interface CMOSGateStats {
   gateType: string;
@@ -248,7 +248,7 @@ export function analyzeCircuit(
       sequentialCount++;
     } else {
       // Parts of the component registry say which count they add to (other logic by default)
-      const role = getPart(c.type)?.analysis?.role ?? (['textLabel', 'image'].includes(c.type) ? 'none' : 'combinational');
+      const role = getPart(c.type)?.analysis?.role ?? 'combinational';
       if (role === 'input') inputCount++;
       else if (role === 'output') outputCount++;
       else if (role === 'gate') gateCount++;

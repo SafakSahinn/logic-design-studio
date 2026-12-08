@@ -221,6 +221,7 @@ export type PartAttrKind =
   | 'multiline' // free text box, line breaks kept
   | 'info' // read-only value (a number is shown as a bit width)
   | 'flags' // row of on/off buttons; value = selected option values joined by ',', set takes '+v' / '-v'
+  | 'image' // picture chooser: the canvas's file picker gives a data URL ('' = none)
   | 'editor'; // the part's own React editor (PartAttribute.editor), for what the kinds above cannot show
 
 export interface PartAttrOption {
@@ -602,6 +603,11 @@ export interface PartDefinition {
   outputs: PinDefinition[];
   /** The part's label is always this text and cannot be edited (evo's read-only LABEL, e.g. a fixed HDL name) */
   fixedLabel?: string;
+  /**
+   * The part has no label of its own: it has none (an image) or its label is what it shows and edits itself (a text).
+   * The attribute panel has no label field and no label-position row, the canvas draws no label beside the body.
+   */
+  noLabel?: boolean;
   /**
    * Computes the outputs from the inputs. The component is a fresh shallow copy for this step: replace
    * comp.state.part with a new value instead of mutating the old one (the previous step may share it).

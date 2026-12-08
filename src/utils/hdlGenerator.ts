@@ -159,12 +159,11 @@ function wrap(e: string): string {
 // ---------------------------------------------------------------------------
 // Registry parts say their role themselves (the DIP switch, the joystick, the real-time clock and the ASCII keyboard
 // are inputs; a port I/O is a block, its pins go both ways)
-const PASSIVE_TYPES = ['textLabel', 'image'];
 // Parts of the component registry say their role themselves (a block by default)
 const partHdlRole = (c: CircuitComponentInstance) => getPart(c.type)?.hdlIo?.role;
 const isHdlInput = (c: CircuitComponentInstance) => partHdlRole(c) === 'input';
 const isHdlOutput = (c: CircuitComponentInstance) => partHdlRole(c) === 'output';
-const isHdlPassive = (c: CircuitComponentInstance) => PASSIVE_TYPES.includes(c.type) || partHdlRole(c) === 'passive';
+const isHdlPassive = (c: CircuitComponentInstance) => partHdlRole(c) === 'passive';
 // TTL chips whose outputs can float: open collector, an in/out pin, or VCC/GND pins (no power = floating)
 const ttlFloats = (c: CircuitComponentInstance) => {
   const chip = ttlChipOf(c.type);

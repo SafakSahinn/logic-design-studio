@@ -1,0 +1,55 @@
+{
+  "meta": {
+    "name": "Image",
+    "toolbox": "Image",
+    "badge": "IMG",
+    "description": "Puts a picture in the circuit as decoration or explanation: a PNG, JPEG, GIF or BMP file is embedded in the circuit. No pins and no logic; frame size, fit / stretch / cover, licence and attribution are set. Ctrl+V pastes the picture on the clipboard as a new Image"
+  },
+  "attributes": {
+    "imageSrc": {
+      "label": "Image",
+      "title": "The picture shown: a PNG, JPEG, GIF or BMP file embedded in the circuit. Unless the frame was sized by hand it takes the picture's size (a picture above 2048 pixels is scaled down to fit 2048)"
+    },
+    "imageEdit": {
+      "label": "Image"
+    },
+    "imageWidth": {
+      "label": "Width",
+      "title": "Width of the frame; 0 or a negative value goes back to the picture's own size. Once a size is given by hand, a new picture does not change the frame"
+    },
+    "imageHeight": {
+      "label": "Height",
+      "title": "Height of the frame; 0 or a negative value goes back to the picture's own size. Once a size is given by hand, a new picture does not change the frame"
+    },
+    "imageScale": {
+      "label": "Placement",
+      "title": "How the picture sits in the frame: fit keeps the aspect ratio and centres it, stretch fills the frame exactly, cover fills it keeping the ratio and crops what overflows",
+      "options": {
+        "fit": "Fit",
+        "stretch": "Stretch",
+        "cover": "Cover (crop)"
+      }
+    },
+    "imageDataSize": {
+      "label": "Data size",
+      "title": "Space the embedded picture takes in the circuit file (not written to the file)"
+    },
+    "imageLicense": {
+      "label": "Licence",
+      "title": "The picture's licence; information only, it does not affect the circuit",
+      "options": {
+        "Unspecified": "Unspecified",
+        "Other": "Other"
+      }
+    },
+    "imageAttribution": {
+      "label": "Attribution",
+      "title": "Owner or source of the picture; information only"
+    }
+  },
+  "body": {
+    "empty": "Image (no picture chosen): double-click or choose one in the attribute panel",
+    "data": "Image {{width}} × {{height}}",
+    "path": "Image: \"{{src}}\" is stored as a file path; the browser cannot read this file"
+  }
+}

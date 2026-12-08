@@ -25,10 +25,7 @@ export type ComponentType =
   // Logisim-evolution Input/Output-Extra: an LED with an anode and a cathode (Aşama 5h-b; the slider is a registry part)
   // Basic Gates
   // Outputs
-  | 'textLabel'
   // Logisim-evolution RGB LED (Aşama 5a)
-  // Logisim-evolution decorative image of the Base library (Aşama 5e)
-  | 'image'
   // Sequential & Memory Elements (Ardışıl Mantık & Bellek)
   // Parametric random generator (Logisim std/memory, Aşama 3f)
   // Modular Subcircuits (Özel Alt Devre & IC Paketleme)
