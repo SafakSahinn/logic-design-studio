@@ -27,9 +27,6 @@ export type ComponentType =
   // Outputs
   | 'textLabel'
   // Logisim-evolution RGB LED (Aşama 5a)
-  // Logisim-evolution Telnet (Aşama 5c; the keyboard and the text terminal are registry parts)
-  | 'telnet'
-  | 'rgbVideo'
   // Logisim-evolution decorative image of the Base library (Aşama 5e)
   | 'image'
   // Sequential & Memory Elements (Ardışıl Mantık & Bellek)

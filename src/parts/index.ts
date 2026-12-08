@@ -108,6 +108,8 @@ import './realTimeClock';
 import './keyboard';
 import './tty';
 import './asciiKeyboard';
+import './telnet';
+import './rgbVideo';
 
 export {
   allParts,
@@ -340,5 +342,22 @@ export {
 } from './shared/io5c';
 export { keyboardAccepts, keyboardKey, keyboardText, keyboardType, keyboardView } from './keyboard/model';
 export { ttyScreen } from './tty/model';
+export { TELNET_TX_KEEP, telnetOutgoing, telnetReceive, telnetSent } from './telnet/model';
+export {
+  VIDEO_COLOR_MODELS,
+  VIDEO_PAGE_SIZE,
+  VIDEO_RESOLUTIONS,
+  VIDEO_SCALE_MAX,
+  VIDEO_SIZE_MAX,
+  VIDEO_SIZE_MIN,
+  configureVideoPins,
+  getVideoConfig,
+  videoCoordBits,
+  videoGeometry,
+  videoPixel,
+  videoRgb,
+  type VideoColorModel,
+  type VideoConfig,
+} from './rgbVideo/model';
 export { PLEXER_MAX_SELECT, PLEXER_TYPES, configurePlexer, getPlexerConfig, plexerLayout, type PlexerConfig, type PlexerType } from './shared/plexer';
 export { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, pgStateCount } from './programmableGenerator/model';

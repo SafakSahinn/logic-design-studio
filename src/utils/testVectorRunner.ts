@@ -138,12 +138,6 @@ const legacyOutputNames = (outputs: CircuitComponentInstance[]): Map<string, str
   return names;
 };
 
-// Input ports a test vector cannot drive (they show values set outside the circuit's pins)
-function unsupportedInput(type: string): string | undefined {
-  if (type === 'telnet') return "Telnet'in OUT / AV çıkışları test vektörüyle sürülemiyor (simülatörde ağdan gelen tampondan gelir)";
-  return undefined;
-}
-
 // Input ports of registry parts (Aşama 6+) that a test cannot drive: the part tells why
 function partUnsupportedInput(components: CircuitComponentInstance[], compId: string): string | undefined {
   const c = components.find((x) => x.id === compId);
@@ -167,7 +161,7 @@ export function getTestSignals(components: CircuitComponentInstance[], wires: Ci
       compId: p.source!.compId,
       type: p.source!.type,
       pins: p.source!.pins!,
-      unsupported: p.dir === 'out' ? undefined : unsupportedInput(p.source!.type) ?? partUnsupportedInput(components, p.source!.compId),
+      unsupported: p.dir === 'out' ? undefined : partUnsupportedInput(components, p.source!.compId),
     }));
 }
 

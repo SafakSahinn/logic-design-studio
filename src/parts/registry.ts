@@ -51,6 +51,11 @@ export interface SimContext {
   readBits(index: number, width: number): SignalValue[];
   /** Wall clock of this run (see DriveContext.now) */
   now: number;
+  /**
+   * Every part of this step, in step order (a part sharing a resource with others of its kind finds them here, e.g.
+   * the Telnet parts on one port); a part may write their state as it writes its own
+   */
+  components: readonly CircuitComponentInstance[];
 }
 
 /**

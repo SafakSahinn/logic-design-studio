@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "name": "Telnet",
+    "toolbox": "Telnet",
+    "badge": "NET",
+    "description": "Devre ile bir Telnet istemcisi arasında bayt alıp verir: istemciden gelen baytlar tamponda bekler, AV doluyken 1; RD = 1 iken OUT ilk baytı gösterir ve yükselen saat kenarı onu tampondan alır, WR = 1 iken saat kenarı IN baytını istemciye gönderir"
+  },
+  "attributes": {
+    "telnetPort": {
+      "label": "TCP port",
+      "title": "Telnet istemcisinin bağlanacağı TCP portu (1-65535); değişince tampon boşalır. Gerçek ağ yalnız masaüstü uygulamasında, ayarlardan açılınca"
+    },
+    "telnetBufLen": {
+      "label": "Tampon",
+      "title": "İstemciden gelip bekleyebilecek en çok bayt (1-16777216); dolunca gelenler atılır, değişince tampon boşalır"
+    },
+    "telnetMode": {
+      "label": "Telnet anlaşması",
+      "title": "Açıkken bağlanan istemciye telnet seçenekleri (karakter karakter gönderim, yankı) bildirilir ve istemcinin telnet komutları (IAC) tampona alınmaz; kapalıyken baytlar olduğu gibi geçer",
+      "options": {
+        "off": "Kapalı (ham)",
+        "on": "Açık"
+      }
+    }
+  },
+  "body": {
+    "title": "TCP port {{port}}; tamponda {{waiting}} bayt bekliyor",
+    "mode": "; telnet anlaşması açık",
+    "shared": "; bu porttaki {{count}} parçayla tampon ortak",
+    "sharedMixed": " (tampon boyları farklı: her parça çalıştıkça ortak tampon boşalır)"
+  },
+  "hdl": {
+    "inOpen": "{{label}}: IN boşta, simülatör 0 gönderir",
+    "inUndefined": "{{label}}: IN tanımsız, simülatör 255 gönderir",
+    "comment": "{{label}}: Telnet dışarıda; OUT/AV giriş, IN/WR/RD/CK çıkış portu (bayt CK'nin yükselen kenarında)",
+    "warning": "{{label}}: Telnet'in HDL karşılığı yok; OUT ve AV giriş portu, IN / WR / RD / CK çıkış portu oldu. Ağ bağlantısını harici bir arayüz (UART köprüsü, Ethernet çekirdeği) sağlamalı.",
+    "icComment": "{{label}}: IC içinde Telnet ağa bağlı değil; tampon boş: AV 0, RD = 1 iken OUT 255 (RD 0 iken simülatörde x, burada 0)",
+    "icWarning": "{{label}}: IC içindeki Telnet'in tamponundaki baytlar HDL'de yok; tampon boş kabul edildi."
+  },
+  "test": {
+    "unsupported": "Telnet'in OUT / AV çıkışları test vektörüyle sürülemiyor (simülatörde ağdan gelen tampondan gelir)"
+  }
+}

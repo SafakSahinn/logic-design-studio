@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "name": "Telnet",
+    "toolbox": "Telnet",
+    "badge": "NET",
+    "description": "Passes bytes between the circuit and a Telnet client: bytes from the client wait in a buffer, AV is 1 while it holds any; with RD = 1, OUT shows the first byte and a rising clock edge takes it from the buffer, with WR = 1 a clock edge sends the IN byte to the client"
+  },
+  "attributes": {
+    "telnetPort": {
+      "label": "TCP port",
+      "title": "TCP port the Telnet client connects to (1-65535); a change empties the buffer. A real network only in the desktop app, once turned on in the settings"
+    },
+    "telnetBufLen": {
+      "label": "Buffer",
+      "title": "Most bytes from the client that can wait (1-16777216); when it is full new ones are dropped, a change empties the buffer"
+    },
+    "telnetMode": {
+      "label": "Telnet negotiation",
+      "title": "When on, a connecting client is told the telnet options (character at a time, echo) and the client's telnet commands (IAC) are kept out of the buffer; when off, the bytes pass as they are",
+      "options": {
+        "off": "Off (raw)",
+        "on": "On"
+      }
+    }
+  },
+  "body": {
+    "title": "TCP port {{port}}; {{waiting}} bytes waiting in the buffer",
+    "mode": "; telnet negotiation on",
+    "shared": "; buffer shared with {{count}} parts on this port",
+    "sharedMixed": " (buffer lengths differ: the shared buffer empties as each part runs)"
+  },
+  "hdl": {
+    "inOpen": "{{label}}: IN open, the simulator sends 0",
+    "inUndefined": "{{label}}: IN undefined, the simulator sends 255",
+    "comment": "{{label}}: Telnet outside; OUT/AV input ports, IN/WR/RD/CK output ports (a byte on the rising edge of CK)",
+    "warning": "{{label}}: Telnet has no HDL counterpart; OUT and AV became input ports, IN / WR / RD / CK output ports. An outside interface (a UART bridge, an Ethernet core) must provide the network connection.",
+    "icComment": "{{label}}: Telnet inside an IC has no network; the buffer is empty: AV 0, OUT 255 while RD = 1 (x in the simulator while RD is 0, 0 here)",
+    "icWarning": "{{label}}: the bytes in the buffer of the Telnet inside the IC are not in the HDL; the buffer is taken as empty."
+  },
+  "test": {
+    "unsupported": "Telnet's OUT / AV outputs cannot be driven by a test vector (in the simulator they come from the buffer the network fills)"
+  }
+}

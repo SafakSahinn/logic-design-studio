@@ -57,11 +57,6 @@ import {
   keyboardType,
   telnetOutgoing,
   telnetReceive,
-  getVideoConfig,
-  videoGeometry,
-  videoRgb,
-  VIDEO_PAGE_SIZE,
-  VIDEO_COLOR_MODELS,
   setJoystick,
   setKeypadKey,
   togglePortPin,
@@ -244,52 +239,6 @@ const pinDotFill = (v: SignalValue): string =>
   v === 1 ? '#16a34a' : v === 'E' ? '#ef4444' : v === 'Z' || v === 'X' ? '#4f46e5' : '#64748b';
 
 
-// Waveform rows of the Telnet / RGB Video (pin key, row name, row kind): the data and strobe lines the circuit
-// exchanges with them (outputs read like a DIP switch, inputs like an LED bar). Sample key `${id}_${pin}`
-const IO5C_WAVE_PINS: Partial<Record<string, [string, string, 'input' | 'output'][]>> = {
-  telnet: [['out', 'OUT', 'input'], ['av', 'AV', 'input'], ['in', 'IN', 'output'], ['wr', 'WR', 'output'], ['rd', 'RD', 'output']],
-  rgbVideo: [['x', 'X', 'output'], ['y', 'Y', 'output'], ['data', 'DATA', 'output'], ['we', 'WE', 'output'], ['rst', 'RST', 'output']],
-};
-// Value of one pin for a waveform sample: the bit array of a wide pin (x when it has none yet), else its level
-const pinWaveValue = (p: CircuitPin | undefined): WaveformValue => {
-  const w = p?.width ?? 1;
-  if (w > 1) return p?.bits ? [...p.bits] : Array<SignalValue>(w).fill('X');
-  return p?.value ?? 'Z';
-};
-
-// RGB video image as a PNG data URL, one <image> instead of a rect per pixel (1920 x 1080 stays fast). Pages are
-// copy on write, so the pages object identifies the picture; cached per pages object and size.
-const videoImageCache = new WeakMap<Record<string, number[]>, { w: number; h: number; url: string }>();
-const videoImageUrl = (pages: Record<string, number[]> | undefined, w: number, h: number): string | null => {
-  if (!pages || typeof document === 'undefined') return null;
-  const hit = videoImageCache.get(pages);
-  if (hit && hit.w === w && hit.h === h) return hit.url;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  const img = ctx.createImageData(w, h);
-  const d = img.data;
-  for (let i = 3; i < d.length; i += 4) d[i] = 255;
-  const n = w * h;
-  for (const [k, page] of Object.entries(pages)) {
-    const base = Number(k) * VIDEO_PAGE_SIZE;
-    for (let j = 0; j < page.length; j++) {
-      const rgb = page[j];
-      const i = base + j;
-      if (!rgb || i >= n) continue;
-      d[i * 4] = (rgb >> 16) & 255;
-      d[i * 4 + 1] = (rgb >> 8) & 255;
-      d[i * 4 + 2] = rgb & 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  const url = canvas.toDataURL('image/png');
-  videoImageCache.set(pages, { w, h, url });
-  return url;
-};
-
 // Header cells over the truth-table columns: one spanning the bits of each wide part (A[7..0]), an
 // empty one over each run of 1-bit columns
 const truthColumnGroups = (cols: TruthTableData['inputs']): { label: string; span: number }[] => {
@@ -352,8 +301,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   // TTL chips (Aşama 4): "7400 NAND x4" style label, chip number as badge
   ...Object.fromEntries(Object.values(TTL_CHIPS).map((c) => [`ttl${c.id}`, { label: c.title, badge: c.id }])),
   sevenSeg: { label: '7-Segment', badge: 'LED' },
-  rgbVideo: { label: 'RGB Video', badge: 'VGA' },
-  telnet: { label: 'Telnet', badge: 'NET' },
   textLabel: { label: 'Metin' },
   image: { label: 'Resim', badge: 'IMG' },
 };
@@ -3874,23 +3821,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     type Row = Omit<ChronoSignal, 'color'> & { value: WaveformValue; color?: string };
     const groups: { id: string; x: number; y: number; input: boolean; clock: boolean; rows: Row[] }[] = [];
     const inputNames = getInputSignalNames(components);
-    const sfx = (w: number) => (w > 1 ? `[${w}]` : '');
 
     const partRows = (c: CircuitComponentInstance, name: string): Row[] => {
       const rows: Row[] = [];
-      if (IO5C_WAVE_PINS[c.type]) {
-        // Telnet / RGB Video: one row per data or strobe pin, the wide data lines as bus rows
-        // (Telnet OUT is 8 x while RD is not 1: shown as the x box, not as 0)
-        IO5C_WAVE_PINS[c.type]!.forEach(([k, port, kind]) => {
-          const p = [...c.inputs, ...c.outputs].find((q) => plexerPinKey(c, q) === k);
-          const w = p?.width ?? 1;
-          rows.push({ key: `${c.id}_${k}`, name: `${name} ${port}${sfx(w)}`, kind, width: w, value: pinWaveValue(p) });
-        });
-      } else {
-        // Parts of the component registry give their own rows
-        const own = getPart(c.type)?.chrono;
-        if (own) rows.push(...own.rows(c, name));
-      }
+      // Parts of the component registry give their own rows
+      const own = getPart(c.type)?.chrono;
+      if (own) rows.push(...own.rows(c, name));
       return rows;
     };
     // evolution counts Button, Clock, input Pin and Random as inputs
@@ -4338,8 +4274,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       ? (cadTheme === 'dark' ? '#38bdf8' : '#2563eb')
       : (cadTheme === 'dark' ? '#64748b' : '#334155');
     const strokeWidth = isSelected ? 2.5 : 1.8;
-    // Aşama 5a parts: evolution's component colour (the outline), lighter on the dark canvas
-    const io5Stroke = cadTheme === 'dark' ? '#94a3b8' : '#1e293b';
     const fillColor = isSelected
       ? (cadTheme === 'dark' ? '#1e3a8a' : '#eff6ff')
       : 'url(#gateGrad)';
@@ -4638,82 +4572,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
 
 
-
-      case 'telnet': {
-        // Logisim-evolution Telnet.paintInstance (x2): box, "Telnet" and the port number, pin names inside
-        const cfg = getIo5cConfig(comp);
-        const waiting = comp.state.telnetRx?.length ?? 0;
-        // parts on the same port share one server (buffer, clock level, sent bytes)
-        const samePort = components.filter((c) => c.type === 'telnet' && c.id !== comp.id && getIo5cConfig(c).telnetPort === cfg.telnetPort);
-        const shareNote =
-          samePort.length === 0
-            ? ''
-            : `; bu porttaki ${samePort.length} parçayla tampon ortak` +
-              (samePort.some((c) => getIo5cConfig(c).telnetBufLen !== cfg.telnetBufLen) ? ' (tampon boyları farklı: her parça çalıştıkça ortak tampon boşalır)' : '');
-        const pinText = (x: number, y: number, t: string, anchor: 'start' | 'end') => (
-          <text x={x} y={y + 5} textAnchor={anchor} fill={io5Stroke} style={{ fontSize: 13, fontFamily: 'sans-serif' }} className="select-none">
-            {t}
-          </text>
-        );
-        return (
-          <g>
-            <rect x={0} y={0} width={80} height={120} fill={cadTheme === 'dark' ? '#0f172a' : '#ffffff'} stroke={isSelected ? '#3b82f6' : io5Stroke} strokeWidth={isSelected ? 3 : 2.5} />
-            <text x={40} y={24} textAnchor="middle" fill={io5Stroke} style={{ fontSize: 16, fontWeight: 700, fontFamily: 'sans-serif' }} className="select-none">
-              Telnet
-            </text>
-            <text x={40} y={42} textAnchor="middle" fill={io5Stroke} style={{ fontSize: 13, fontFamily: 'monospace' }} className="select-none">
-              {cfg.telnetPort}
-            </text>
-            {pinText(6, 60, 'in', 'start')}
-            <path d="M0 72L16 80L0 88" fill="none" stroke={io5Stroke} strokeWidth={2} />
-            {pinText(6, 100, 'wr', 'start')}
-            {pinText(74, 60, 'out', 'end')}
-            {pinText(74, 80, 'av', 'end')}
-            {pinText(74, 100, 'rd', 'end')}
-            <title>{`TCP port ${cfg.telnetPort}; tamponda ${waiting} bayt bekliyor${cfg.telnetMode ? '; telnet anlaşması açık' : ''}${shareNote}`}</title>
-          </g>
-        );
-      }
-
-      case 'rgbVideo': {
-        // Logisim-evolution Video.paintInstance (x2): rounded box, the screen frame 12 in and the image 14 in at
-        // 2 * scale units per pixel, the clock triangle at CLK pointing in, and the blinking cursor (1 s on, 1 s off,
-        // evolution blink()) on the last (X, Y) in the colour on DATA. Pin names are ours (evolution: tooltips only).
-        const cfg = getVideoConfig(comp);
-        const { width: W, height: H, pins } = videoGeometry(cfg);
-        const px = 2 * cfg.scale;
-        const SW = px * cfg.width;
-        const SH = px * cfg.height;
-        const url = videoImageUrl(comp.state.videoPages, cfg.width, cfg.height);
-        const vx = comp.state.videoX ?? -1;
-        const vy = comp.state.videoY ?? -1;
-        const showCursor = cfg.cursor && vx >= 0 && vx < cfg.width && vy >= 0 && vy < cfg.height;
-        const model = VIDEO_COLOR_MODELS.find((m) => m.id === cfg.color)?.circ ?? cfg.color;
-        const label = (key: string, t: string) => (
-          <text key={key} x={pins[key].x} y={H - 4} textAnchor="middle" fill={io5Stroke} style={{ fontSize: 8, fontFamily: 'sans-serif' }} className="select-none">
-            {t}
-          </text>
-        );
-        return (
-          <g>
-            <rect x={0} y={0} width={W} height={H} rx={6} fill={cadTheme === 'dark' ? '#0f172a' : '#ffffff'} stroke={isSelected ? '#3b82f6' : io5Stroke} strokeWidth={isSelected ? 3 : 2.5} />
-            <rect x={12} y={12} width={SW + 4} height={SH + 4} fill="#000000" stroke={io5Stroke} strokeWidth={2} />
-            {url && <image href={url} x={14} y={14} width={SW} height={SH} preserveAspectRatio="none" style={{ imageRendering: 'pixelated' }} />}
-            {showCursor && (
-              <rect x={14 + vx * px} y={14 + vy * px} width={px} height={px} fill={`#${videoRgb(cfg.color, comp.state.videoData ?? -1).toString(16).padStart(6, '0')}`}>
-                <animate attributeName="opacity" values="1;0" dur="2s" calcMode="discrete" repeatCount="indefinite" />
-              </rect>
-            )}
-            <path d={`M${pins.clk.x - 6} ${H}L${pins.clk.x} ${H - 8}L${pins.clk.x + 6} ${H}`} fill="none" stroke={io5Stroke} strokeWidth={2} />
-            {label('rst', 'RST')}
-            {label('we', 'WE')}
-            {label('x', 'X')}
-            {label('y', 'Y')}
-            {label('data', 'DATA')}
-            <title>{`${cfg.width} × ${cfg.height} piksel, ${model}, ölçek ${cfg.scale}; son yazılan (${vx < 0 ? '?' : vx}, ${vy < 0 ? '?' : vy})`}</title>
-          </g>
-        );
-      }
 
       default: {
         // Parts of the component registry (Aşama 6+); built-in parts never get here

@@ -23,12 +23,8 @@ const INPUT_KINDS: BoardIoKind[] = ['dipSwitch', 'button', 'pin', 'portIo'];
 const LED_KINDS: BoardIoKind[] = ['led', 'ledArray', 'pin', 'portIo'];
 const INOUT_KINDS: BoardIoKind[] = ['portIo', 'pin'];
 
-/** Part types that have no board resource to go on: the note tells what to connect them to (registry parts: fpga.noResource) */
-const NO_RESOURCE_BUILT_IN = new Set([
-  'telnet',
-  'rgbVideo',
-]);
-const noResource = (type: string) => NO_RESOURCE_BUILT_IN.has(type) || !!getPart(type)?.fpga?.noResource;
+/** Part types that have no board resource to go on: the note tells what to connect them to (fpga.noResource) */
+const noResource = (type: string) => !!getPart(type)?.fpga?.noResource;
 
 function kindsFor(type: string, dir: PinDir): readonly BoardIoKind[] {
   // a part of the component registry names its own kinds

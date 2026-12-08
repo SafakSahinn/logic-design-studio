@@ -1,0 +1,77 @@
+{
+  "meta": {
+    "name": "RGB Video",
+    "toolbox": "RGB Video",
+    "badge": "VGA",
+    "description": "Piksel ekranı: saatin yükselen kenarında WE 1 ise (X, Y) pikseline DATA rengini yazar. Çözünürlük 2-4096, 10 renk modeli (24 bit RGB, 555, 565, 444, 8 renk, Atari, XTerm16/256, gri, VGA256), ölçek 1-8. RST 1 iken ekran siyaha döner (asenkron ya da saatle)"
+  },
+  "attributes": {
+    "videoResolution": {
+      "label": "Çözünürlük",
+      "title": "Ekranın piksel boyutu; \"Özel\" ile genişlik ve yükseklik ayrı ayrı 2-4096 seçilir. X ve Y girişleri boyuta yetecek kadar bit alır; boyut değişince iki boyutta da kalan pikseller korunur",
+      "options": {
+        "custom": "Özel"
+      }
+    },
+    "videoWidth": {
+      "label": "Genişlik",
+      "title": "Ekranın genişliği piksel olarak (2-4096)"
+    },
+    "videoHeight": {
+      "label": "Yükseklik",
+      "title": "Ekranın yüksekliği piksel olarak (2-4096)"
+    },
+    "videoColor": {
+      "label": "Renk modeli",
+      "title": "DATA girişinin bir pikseli nasıl tarif ettiği; DATA bu modelin bit sayısı kadar geniştir. Doğrudan modellerde en yüksek alan kırmızı, en düşük mavidir; diğerleri bir renk tablosundan seçer. Ekrandaki pikseller değişmez",
+      "options": {
+        "rgb888": "24 bit RGB (8-8-8)",
+        "rgb555": "15 bit RGB (5-5-5)",
+        "rgb565": "16 bit RGB (5-6-5)",
+        "rgb444": "12 bit RGB (4-4-4)",
+        "rgb111": "8 renk (3 bit: R G B)",
+        "atari": "Atari 2600 (7 bit)",
+        "xterm16": "XTerm16 (4 bit)",
+        "xterm256": "XTerm256 (8 bit)",
+        "gray4": "Gri tonlar (4 bit)",
+        "vga256": "VGA256 (8 bit)"
+      }
+    },
+    "videoReset": {
+      "label": "Sıfırlama",
+      "title": "RST 1 iken ekranın siyaha dönmesi: hemen (asenkron) ya da yalnız saatin yükselen kenarında WE de 1 iken (senkron)",
+      "options": {
+        "async": "Asenkron",
+        "sync": "Senkron"
+      }
+    },
+    "videoCursor": {
+      "label": "İmleç",
+      "title": "Son yazılan (X, Y) konumunda saniyede bir yanıp sönen imleç; rengi DATA girişindeki renktir",
+      "options": {
+        "on": "Açık",
+        "off": "Kapalı"
+      }
+    },
+    "videoScale": {
+      "label": "Ölçek",
+      "title": "Bir pikselin ekranda kaç birim kare olduğu (1-8); büyük çözünürlükte gövde çok büyür"
+    }
+  },
+  "body": {
+    "title": "{{width}} × {{height}} piksel, {{model}}, ölçek {{scale}}; son yazılan ({{x}}, {{y}})"
+  },
+  "hdl": {
+    "icComment": "{{label}}: IC içindeki RGB Video'nun görüntüsü HDL'de yok, girişleri kullanılmaz",
+    "undefinedCoord": "{{label}}: {{pin}} tanımsız, simülatör -1 okur (tüm bitler 1, ekran dışı: piksel yazılmaz)",
+    "undefinedData": "{{label}}: {{pin}} tanımsız, simülatör -1 okur (tüm bitler 1)",
+    "undefinedAtari": "{{label}}: {{pin}} tanımsız, simülatör -1 okur (tüm bitler 1; Atari renginde simülatör siyah boyar)",
+    "undefinedXWarning": "{{label}}: {{pin}} tanımsız; simülatör hiç piksel yazmaz, harici sürücü ise {{pin}} = {{value}} (ekranın son sütunu) piksellerine yazar.",
+    "undefinedYWarning": "{{label}}: {{pin}} tanımsız; simülatör hiç piksel yazmaz, harici sürücü ise {{pin}} = {{value}} (ekranın son satırı) piksellerine yazar.",
+    "undefinedAtariWarning": "{{label}}: DATA tanımsız; simülatör siyah boyar, harici sürücü 127 numaralı Atari rengini gösterir.",
+    "resetSync": "saatle",
+    "resetAsync": "asenkron",
+    "comment": "{{label}}: {{width}}x{{height}} ekran dışarıda ({{model}}); RST/CK/WE/X/Y/DATA çıkış portu (piksel CK'nin yükselen kenarında WE = 1 iken yazılır, RST {{reset}})",
+    "warning": "{{label}}: RGB Video'nun HDL karşılığı yok; RST / CK / WE / X / Y / DATA çıkış portu oldu, görüntüyü harici bir sürücü (çerçeve tamponlu VGA / HDMI denetleyicisi) göstermeli."
+  }
+}

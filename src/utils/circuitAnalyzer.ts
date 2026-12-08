@@ -111,18 +111,13 @@ const TTL_TRANSISTORS: Record<TtlChipId, number> = {
   '74123': 2 * (2 + 8 + 28 + 8 + 2),
 };
 
-// Board / outside I/O parts (Telnet is the outside world's in the HDL too, so no transistors are counted for its
-// buffer; registry parts such as the keyboard say so themselves)
-const INPUT_TYPES = ['telnet'];
-// Displays carry no logic (no transistors counted; the RGB Video is the outside world's in the HDL, like the terminal)
-const OUTPUT_TYPES = ['rgbVideo'];
 // State-holding parts: timing paths start at their outputs and end at their inputs
 const SEQUENTIAL_TYPES: string[] = [...TTL_SEQ_TYPES];
 // Timing paths end at these parts' inputs and restart at their outputs (registry parts say so themselves: a RAM only
 // with a clocked read)
 const breaksPath = (c: CircuitComponentInstance) => SEQUENTIAL_TYPES.includes(c.type) || !!getPart(c.type)?.analysis?.breaksPath?.(c);
 // Parts that are only wiring / display and add no logic level
-const NO_DELAY_TYPES = [...INPUT_TYPES, ...OUTPUT_TYPES, 'textLabel', 'image', 'busSplitter'];
+const NO_DELAY_TYPES = ['textLabel', 'image', 'busSplitter'];
 
 export interface CMOSGateStats {
   gateType: string;
@@ -249,11 +244,7 @@ export function analyzeCircuit(
 
   components.forEach((c) => {
 
-    if (INPUT_TYPES.includes(c.type)) {
-      inputCount++;
-    } else if (OUTPUT_TYPES.includes(c.type)) {
-      outputCount++;
-    } else if (SEQUENTIAL_TYPES.includes(c.type)) {
+    if (SEQUENTIAL_TYPES.includes(c.type)) {
       sequentialCount++;
     } else {
       // Parts of the component registry say which count they add to (other logic by default)

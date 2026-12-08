@@ -1,0 +1,77 @@
+{
+  "meta": {
+    "name": "RGB Video",
+    "toolbox": "RGB Video",
+    "badge": "VGA",
+    "description": "Pixel screen: on the rising clock edge with WE at 1 it paints pixel (X, Y) in the DATA colour. Resolution 2-4096, 10 colour models (24-bit RGB, 555, 565, 444, 8 colours, Atari, XTerm16/256, grey, VGA256), scale 1-8. RST at 1 turns the screen black (asynchronously or with the clock)"
+  },
+  "attributes": {
+    "videoResolution": {
+      "label": "Resolution",
+      "title": "Pixel size of the screen; \"Custom\" sets the width and the height separately, 2-4096. The X and Y inputs take as many bits as the size needs; on a new size the pixels inside both sizes stay",
+      "options": {
+        "custom": "Custom"
+      }
+    },
+    "videoWidth": {
+      "label": "Width",
+      "title": "Width of the screen in pixels (2-4096)"
+    },
+    "videoHeight": {
+      "label": "Height",
+      "title": "Height of the screen in pixels (2-4096)"
+    },
+    "videoColor": {
+      "label": "Colour model",
+      "title": "How the DATA input describes a pixel; DATA is as wide as the model's bit count. In the direct models the highest field is red and the lowest blue; the others pick from a colour table. The pixels on the screen do not change",
+      "options": {
+        "rgb888": "24-bit RGB (8-8-8)",
+        "rgb555": "15-bit RGB (5-5-5)",
+        "rgb565": "16-bit RGB (5-6-5)",
+        "rgb444": "12-bit RGB (4-4-4)",
+        "rgb111": "8 colours (3 bits: R G B)",
+        "atari": "Atari 2600 (7 bits)",
+        "xterm16": "XTerm16 (4 bits)",
+        "xterm256": "XTerm256 (8 bits)",
+        "gray4": "Greyscale (4 bits)",
+        "vga256": "VGA256 (8 bits)"
+      }
+    },
+    "videoReset": {
+      "label": "Reset",
+      "title": "How RST at 1 turns the screen black: at once (asynchronous) or only on the rising clock edge while WE is 1 too (synchronous)",
+      "options": {
+        "async": "Asynchronous",
+        "sync": "Synchronous"
+      }
+    },
+    "videoCursor": {
+      "label": "Cursor",
+      "title": "A cursor blinking once a second at the last (X, Y) written; its colour is the colour on the DATA input",
+      "options": {
+        "on": "On",
+        "off": "Off"
+      }
+    },
+    "videoScale": {
+      "label": "Scale",
+      "title": "How many grid units square a pixel is on the screen (1-8); at a large resolution the body grows very large"
+    }
+  },
+  "body": {
+    "title": "{{width}} × {{height}} pixels, {{model}}, scale {{scale}}; last written ({{x}}, {{y}})"
+  },
+  "hdl": {
+    "icComment": "{{label}}: the image of the RGB Video inside the IC is not in the HDL, its inputs are not used",
+    "undefinedCoord": "{{label}}: {{pin}} undefined, the simulator reads -1 (all bits 1, off the screen: no pixel is written)",
+    "undefinedData": "{{label}}: {{pin}} undefined, the simulator reads -1 (all bits 1)",
+    "undefinedAtari": "{{label}}: {{pin}} undefined, the simulator reads -1 (all bits 1; in the Atari colours the simulator paints black)",
+    "undefinedXWarning": "{{label}}: {{pin}} undefined; the simulator writes no pixel, while an outside driver writes the pixels at {{pin}} = {{value}} (the last column of the screen).",
+    "undefinedYWarning": "{{label}}: {{pin}} undefined; the simulator writes no pixel, while an outside driver writes the pixels at {{pin}} = {{value}} (the last row of the screen).",
+    "undefinedAtariWarning": "{{label}}: DATA undefined; the simulator paints black, an outside driver shows Atari colour 127.",
+    "resetSync": "with the clock",
+    "resetAsync": "asynchronous",
+    "comment": "{{label}}: {{width}}x{{height}} screen outside ({{model}}); RST/CK/WE/X/Y/DATA output ports (a pixel is written on the rising edge of CK while WE = 1, RST {{reset}})",
+    "warning": "{{label}}: the RGB Video has no HDL counterpart; RST / CK / WE / X / Y / DATA became output ports, an outside driver (a VGA / HDMI controller with a frame buffer) must show the picture."
+  }
+}

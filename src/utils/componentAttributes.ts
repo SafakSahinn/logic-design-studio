@@ -7,17 +7,6 @@ import type { CircuitComponentInstance, CircuitWire, ComponentType } from '../ty
 import { MAX_BIT_WIDTH } from '../types/logic';
 import {
   GATE_WIDTH_TYPES,
-  configureIo5c,
-  getIo5cConfig,
-  type Io5cConfig,
-  configureVideo,
-  getVideoConfig,
-  type VideoConfig,
-  VIDEO_COLOR_MODELS,
-  VIDEO_RESOLUTIONS,
-  VIDEO_SIZE_MIN,
-  VIDEO_SIZE_MAX,
-  VIDEO_SCALE_MAX,
   configureImage,
   getImageConfig,
   configureText,
@@ -36,7 +25,6 @@ import {
   IMAGE_SCALES,
   type ImageConfig,
   type ImageScale,
-  TELNET_BUFFER_MAX,
   configureTtl,
   getTtlConfig,
   getGateWidth,
@@ -201,13 +189,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   const list: AttrDef[] = [];
   if (GATE_WIDTH_TYPES.includes(type)) list.push(gateWidthAttr);
   switch (type) {
-    case 'telnet':
-      // evolution's Telnet has a trigger attribute but always acts on the rising edge, so it is not offered
-      list.push(telnetPortAttr, telnetBufLenAttr, telnetModeAttr);
-      break;
-    case 'rgbVideo':
-      list.push(videoResolutionAttr, videoWidthAttr, videoHeightAttr, videoColorAttr, videoResetAttr, videoCursorAttr, videoScaleAttr);
-      break;
     case 'textLabel':
       // evolution's order (text, font, color, halign, valign); the font is split into family / style / size
       list.push(textTextAttr, textFamilyAttr, textStyleAttr, textSizeAttr, textColorAttr, textHAlignAttr, textVAlignAttr);
@@ -228,158 +209,9 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   return list;
 }
 
-// ---- Telnet of Aşama 5c (the keyboard and the terminal are registry parts): its settings change no pins, only the
-// contents, the way evolution does
-function reconfigureIo5c(c: CircuitComponentInstance, patch: Partial<Io5cConfig>): AttrEdit | null {
-  const cur = getIo5cConfig(c);
-  if ((Object.keys(patch) as (keyof Io5cConfig)[]).every((k) => cur[k] === patch[k])) return null;
-  return { comp: configureIo5c(c, patch), stateOnly: true };
-}
-
 /** Colour choices of a row; a colour from a .circ file is kept and listed */
 const colorChoices = (list: AttrOption[], cur: string | undefined): AttrOption[] =>
   cur && !list.some((o) => o.value === cur) ? [...list, { value: cur, label: cur, swatch: cur }] : list;
-
-const telnetPortAttr: AttrDef = {
-  key: 'telnetPort',
-  label: 'TCP port',
-  kind: 'int',
-  title: 'Telnet istemcisinin bağlanacağı TCP portu (1-65535); değişince tampon boşalır. Gerçek ağ yalnız masaüstü uygulamasında, ayarlardan açılınca',
-  get: (c) => getIo5cConfig(c).telnetPort,
-  set: (c, v) => reconfigureIo5c(c, { telnetPort: Number(v) }),
-};
-
-const telnetBufLenAttr: AttrDef = {
-  key: 'telnetBufLen',
-  label: 'Tampon',
-  kind: 'int',
-  title: `İstemciden gelip bekleyebilecek en çok bayt (1-${TELNET_BUFFER_MAX}); dolunca gelenler atılır, değişince tampon boşalır`,
-  get: (c) => getIo5cConfig(c).telnetBufLen,
-  set: (c, v) => reconfigureIo5c(c, { telnetBufLen: Number(v) }),
-};
-
-const telnetModeAttr: AttrDef = {
-  key: 'telnetMode',
-  label: 'Telnet anlaşması',
-  kind: 'buttons',
-  title: "Açıkken bağlanan istemciye telnet seçenekleri (karakter karakter gönderim, yankı) bildirilir ve istemcinin telnet komutları (IAC) tampona alınmaz; kapalıyken baytlar olduğu gibi geçer",
-  options: [
-    { value: 'off', label: 'Kapalı (ham)' },
-    { value: 'on', label: 'Açık' },
-  ],
-  get: (c) => (getIo5cConfig(c).telnetMode ? 'on' : 'off'),
-  set: (c, v) => reconfigureIo5c(c, { telnetMode: v === 'on' }),
-};
-
-// ---- RGB Video of Aşama 5d: a new size or scale moves the pins along the bottom edge (the top-left corner stays,
-// the pins keep their ids so their wires follow); a new colour model only changes DATA's width; reset and cursor
-// change nothing on the outside
-function reconfigureVideo(c: CircuitComponentInstance, patch: Partial<VideoConfig>): AttrEdit | null {
-  const cur = getVideoConfig(c);
-  if ((Object.keys(patch) as (keyof VideoConfig)[]).every((k) => cur[k] === patch[k])) return null;
-  let next = configureVideo(c, patch);
-  // a new size picks the matching list entry again (evolution adjustResolution)
-  if (('width' in patch || 'height' in patch) && next.state.videoCustom) next = { ...next, state: { ...next.state, videoCustom: undefined } };
-  if (!('width' in patch || 'height' in patch || 'scale' in patch || 'color' in patch)) return { comp: next, stateOnly: true };
-  return { comp: next };
-}
-
-/** Resolution choice: one of evolution's list or 'custom' (any other size; evolution "Custom") */
-const videoResolutionOf = (c: CircuitComponentInstance): string => {
-  const { width, height } = getVideoConfig(c);
-  return !c.state.videoCustom && VIDEO_RESOLUTIONS.some(([w, h]) => w === width && h === height) ? `${width}x${height}` : 'custom';
-};
-
-const videoResolutionAttr: AttrDef = {
-  key: 'videoResolution',
-  label: 'Çözünürlük',
-  kind: 'select',
-  title: `Ekranın piksel boyutu; "Özel" ile genişlik ve yükseklik ayrı ayrı ${VIDEO_SIZE_MIN}-${VIDEO_SIZE_MAX} seçilir. X ve Y girişleri boyuta yetecek kadar bit alır; boyut değişince iki boyutta da kalan pikseller korunur`,
-  options: [
-    ...VIDEO_RESOLUTIONS.map(([w, h]) => ({ value: `${w}x${h}`, label: `${w} × ${h}` })),
-    { value: 'custom', label: 'Özel' },
-  ],
-  get: videoResolutionOf,
-  set: (c, v) => {
-    if (v === videoResolutionOf(c)) return null;
-    // "Custom" keeps the size and offers the width / height fields
-    if (v === 'custom') return withState(c, { videoCustom: true });
-    const [w, h] = String(v).split('x').map(Number);
-    const base = c.state.videoCustom ? { ...c, state: { ...c.state, videoCustom: undefined } } : c;
-    return reconfigureVideo(base, { width: w, height: h }) ?? { comp: base, stateOnly: true };
-  },
-};
-
-const videoSizeAttr = (key: 'width' | 'height', label: string): AttrDef => ({
-  key: key === 'width' ? 'videoWidth' : 'videoHeight',
-  label,
-  kind: 'int',
-  title: `Ekranın ${key === 'width' ? 'genişliği' : 'yüksekliği'} piksel olarak (${VIDEO_SIZE_MIN}-${VIDEO_SIZE_MAX})`,
-  visible: (c) => videoResolutionOf(c) === 'custom',
-  get: (c) => getVideoConfig(c)[key],
-  set: (c, v) => reconfigureVideo(c, { [key]: Math.min(VIDEO_SIZE_MAX, Math.max(VIDEO_SIZE_MIN, Math.round(Number(v)))) }),
-});
-const videoWidthAttr = videoSizeAttr('width', 'Genişlik');
-const videoHeightAttr = videoSizeAttr('height', 'Yükseklik');
-
-const VIDEO_COLOR_LABELS: Record<string, string> = {
-  rgb888: '24 bit RGB (8-8-8)',
-  rgb555: '15 bit RGB (5-5-5)',
-  rgb565: '16 bit RGB (5-6-5)',
-  rgb444: '12 bit RGB (4-4-4)',
-  rgb111: '8 renk (3 bit: R G B)',
-  atari: 'Atari 2600 (7 bit)',
-  xterm16: 'XTerm16 (4 bit)',
-  xterm256: 'XTerm256 (8 bit)',
-  gray4: 'Gri tonlar (4 bit)',
-  vga256: 'VGA256 (8 bit)',
-};
-
-const videoColorAttr: AttrDef = {
-  key: 'videoColor',
-  label: 'Renk modeli',
-  kind: 'select',
-  title: 'DATA girişinin bir pikseli nasıl tarif ettiği; DATA bu modelin bit sayısı kadar geniştir. Doğrudan modellerde en yüksek alan kırmızı, en düşük mavidir; diğerleri bir renk tablosundan seçer. Ekrandaki pikseller değişmez',
-  options: VIDEO_COLOR_MODELS.map((m) => ({ value: m.id, label: VIDEO_COLOR_LABELS[m.id] ?? m.circ })),
-  get: (c) => getVideoConfig(c).color,
-  set: (c, v) => reconfigureVideo(c, { color: v as VideoConfig['color'] }),
-};
-
-const videoResetAttr: AttrDef = {
-  key: 'videoReset',
-  label: 'Sıfırlama',
-  kind: 'buttons',
-  title: 'RST 1 iken ekranın siyaha dönmesi: hemen (asenkron) ya da yalnız saatin yükselen kenarında WE de 1 iken (senkron)',
-  options: [
-    { value: 'async', label: 'Asenkron' },
-    { value: 'sync', label: 'Senkron' },
-  ],
-  get: (c) => getVideoConfig(c).reset,
-  set: (c, v) => reconfigureVideo(c, { reset: v === 'sync' ? 'sync' : 'async' }),
-};
-
-const videoCursorAttr: AttrDef = {
-  key: 'videoCursor',
-  label: 'İmleç',
-  kind: 'buttons',
-  title: 'Son yazılan (X, Y) konumunda saniyede bir yanıp sönen imleç; rengi DATA girişindeki renktir',
-  options: [
-    { value: 'on', label: 'Açık' },
-    { value: 'off', label: 'Kapalı' },
-  ],
-  get: (c) => (getVideoConfig(c).cursor ? 'on' : 'off'),
-  set: (c, v) => reconfigureVideo(c, { cursor: v === 'on' }),
-};
-
-const videoScaleAttr: AttrDef = {
-  key: 'videoScale',
-  label: 'Ölçek',
-  kind: 'select',
-  title: `Bir pikselin ekranda kaç birim kare olduğu (1-${VIDEO_SCALE_MAX}); büyük çözünürlükte gövde çok büyür`,
-  options: numberOptions(1, VIDEO_SCALE_MAX),
-  get: (c) => getVideoConfig(c).scale,
-  set: (c, v) => reconfigureVideo(c, { scale: Number(v) }),
-};
 
 // ---- Image of Aşama 5e (evolution std/base Image): no pins, so every edit is state only; the frame grows from its
 // top-left corner
