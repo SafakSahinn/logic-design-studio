@@ -1,0 +1,39 @@
+{
+  "meta": {
+    "name": "Klavye",
+    "toolbox": "Klavye",
+    "badge": "KBD",
+    "description": "Yazılan karakterleri 1-256 karakterlik bir tamponda biriktirir: OUT tamponun ilk karakterinin 7 bitlik ASCII kodu, AV tampon boş değilken 1; RE açıkken saat kenarı ilk karakteri tampondan alır, CLR tamponu boşaltır. Parçayı seçip yazın (← → Home End Delete ile düzenlenir)"
+  },
+  "attributes": {
+    "kbdBufLen": {
+      "label": "Tampon",
+      "title": "Tamponda bekleyebilecek en çok karakter (1-256); dolunca yazılanlar atılır. Kısaltınca sondaki karakterler silinir"
+    },
+    "trigger": {
+      "label": "Tetikleme",
+      "title": "Saatin ne zaman etki ettiği; T, J-K, sayaç ve kaydırmalı yazmaç yalnız kenarla tetiklenir",
+      "options": {
+        "rising": "Yükselen kenar",
+        "risingTitle": "0 → 1 geçişinde",
+        "falling": "Düşen kenar",
+        "fallingTitle": "1 → 0 geçişinde"
+      }
+    }
+  },
+  "body": {
+    "empty": "Klavye ({{size}})",
+    "title": "Tampon {{used}}/{{size}} karakter. Seçiliyken yazın; ← → Home End Delete düzenler, Enter = 10, Backspace = 8, Ctrl+L = 12, Ctrl+V yapıştırır, Esc bırakır"
+  },
+  "hdl": {
+    "rising": "yükselen",
+    "falling": "düşen",
+    "comment": "{{label}}: klavye dışarıda; OUT/AV giriş, RE/CK/CLR çıkış portu (karakter CK'nin {{edge}} kenarında RE = 1 iken alınır)",
+    "warning": "{{label}}: klavyenin HDL karşılığı yok; OUT ve AV giriş portu, RE / CK / CLR çıkış portu oldu. Karakteri bir UART / PS/2 alıcısı gibi harici bir devre vermeli; simülatördeki tampon HDL'de yok.",
+    "icComment": "{{label}}: IC içinde klavye tamponu boş kabul edildi (AV 0, OUT 0)",
+    "icWarning": "{{label}}: IC içindeki klavyenin tamponundaki {{n}} karakter HDL'de yok; AV 0, OUT 0 verildi."
+  },
+  "test": {
+    "unsupported": "klavyenin OUT / AV çıkışları test vektörüyle sürülemiyor (simülatörde tampondan gelir)"
+  }
+}

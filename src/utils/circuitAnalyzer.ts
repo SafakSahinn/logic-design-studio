@@ -111,11 +111,11 @@ const TTL_TRANSISTORS: Record<TtlChipId, number> = {
   '74123': 2 * (2 + 8 + 28 + 8 + 2),
 };
 
-// Board / outside I/O parts (a keypad's columns and a port's pins come from outside like a switch; the keyboard and
-// Telnet are the outside world's in the HDL too, so no transistors are counted for their buffers)
-const INPUT_TYPES = ['asciiKeyboard', 'keyboard', 'telnet'];
-// Displays carry no logic (no transistors counted; the terminal and the RGB Video are the outside world's in the HDL)
-const OUTPUT_TYPES = ['tty', 'rgbVideo'];
+// Board / outside I/O parts (Telnet is the outside world's in the HDL too, so no transistors are counted for its
+// buffer; registry parts such as the keyboard say so themselves)
+const INPUT_TYPES = ['telnet'];
+// Displays carry no logic (no transistors counted; the RGB Video is the outside world's in the HDL, like the terminal)
+const OUTPUT_TYPES = ['rgbVideo'];
 // State-holding parts: timing paths start at their outputs and end at their inputs
 const SEQUENTIAL_TYPES: string[] = [...TTL_SEQ_TYPES];
 // Timing paths end at these parts' inputs and restart at their outputs (registry parts say so themselves: a RAM only
@@ -153,7 +153,6 @@ const CMOS_TRANSISTOR_TABLE: Record<string, number> = {
   comparator4bit: 64,
   alu4bit: 280,
   busSplitter: 0,
-  asciiKeyboard: 140,
   register4bit: 92,
   counter4bit: 124,
   shiftRegister4bit: 118,

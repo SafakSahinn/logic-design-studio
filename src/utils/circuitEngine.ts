@@ -20,8 +20,13 @@ import {
   configureDisplayPins,
   configureDipSwitchPins,
   configureIo5Pins,
+  configureIo5cPins,
+  defaultIo5c,
+  getIo5cConfig,
+  io5cGeometry,
   rtcWordsAt,
   type Io5Config,
+  type Io5cConfig,
   configureBfhPins,
   configureEvoBuzzerPins,
   configureOscPins,
@@ -146,7 +151,6 @@ export {
   type Io5Config,
 } from '../parts';
 
-const clampRange = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(n)));
 
 /**
  * New settings of an Aşama 5a part, pins placed (configureIo5Pins + updatePinPositions): the demo circuits, the
@@ -195,303 +199,49 @@ export function configureBfh(comp: CircuitComponentInstance, patch: { binBits?: 
   return updatePinPositions(configureBfhPins(comp, patch));
 }
 
-// ---- Logisim-evolution std/io Keyboard, TTY and Telnet of Aşama 5c ---------------------------------------------
-// keyboard = Keyboard, tty = TTY, telnet = Telnet. Drawn twice Logisim's size; evolution gives none of them a
-// facing, so rotation 0 is their only layout. Pin order and behaviour follow evolution 5.0.0's propagate() and its
-// KeyboardData / TtyState / TelnetServer.ByteBuffer. The parts keep their contents in the component state: the
-// keyboard buffer and cursor, the terminal rows, the Telnet receive buffer and the bytes it sent.
+// ---- Keyboard, text terminal: registry parts (src/parts/keyboard, tty). The Logisim-evolution std/io parts of
+// Aşama 5c (keyboard = Keyboard, tty = TTY, telnet = Telnet) share their settings, pins and layout
+// (src/parts/shared/io5c.ts); Telnet stays here. The helpers serve the canvas, the IC appearance shapes and the .circ
+// files.
+export {
+  KEYBOARD_BUFFER_MAX,
+  KEYBOARD_DEFAULT_BUFFER,
+  TELNET_BUFFER_MAX,
+  TELNET_DEFAULT_BUFFER,
+  TELNET_DEFAULT_PORT,
+  TTY_COLS_MAX,
+  TTY_DEFAULT_BG,
+  TTY_DEFAULT_COLOR,
+  TTY_DEFAULT_COLS,
+  TTY_DEFAULT_ROWS,
+  TTY_ROWS_MAX,
+  getIo5cConfig,
+  io5cGeometry,
+  keyboardAccepts,
+  keyboardKey,
+  keyboardText,
+  keyboardType,
+  keyboardView,
+  ttyScreen,
+  type Io5cConfig,
+} from '../parts';
 
-export const IO5C_TYPES = new Set<ComponentType>(['keyboard', 'tty', 'telnet']);
-export const KEYBOARD_BUFFER_MAX = 256;
-export const KEYBOARD_DEFAULT_BUFFER = 32;
-export const TTY_ROWS_MAX = 48;
-export const TTY_COLS_MAX = 120;
-export const TTY_DEFAULT_ROWS = 8;
-export const TTY_DEFAULT_COLS = 32;
-export const TELNET_DEFAULT_PORT = 8000;
-export const TELNET_DEFAULT_BUFFER = 1024;
-export const TELNET_BUFFER_MAX = 16 * 1024 * 1024;
+export const IO5C_TYPES = new Set<ComponentType>(['telnet']);
+const clampRange = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(n)));
 /** Sent Telnet bytes kept in the state for the terminal / network side to pick up (older ones are dropped) */
 export const TELNET_TX_KEEP = 4096;
-/** Evolution TTY default colours: Color.BLACK text on new Color(0, 0, 0, 64) */
-export const TTY_DEFAULT_COLOR = '#000000';
-export const TTY_DEFAULT_BG = '#00000040';
-/** Evolution TTY column width (Tty.COL_WIDTH, the width of 'W' in its 11 pt monospaced font) and row height */
-const TTY_COL_WIDTH = 7;
-const TTY_ROW_HEIGHT = 15;
-const TTY_BORDER = 6;
-
-export interface Io5cConfig {
-  /** Keyboard buffer length, 1-256 (evolution 'buflen') */
-  kbdBufLen: number;
-  /** Terminal rows 1-48 and columns 1-120 (evolution 'rows', 'cols') */
-  ttyRows: number;
-  ttyCols: number;
-  /** Telnet TCP port 1-65535, receive buffer length (evolution 'port', 'buflen') and telnet negotiation ('telnetMode') */
-  telnetPort: number;
-  telnetBufLen: number;
-  telnetMode: boolean;
-}
-
-export function getIo5cConfig(comp: CircuitComponentInstance): Io5cConfig {
-  const st = comp.state;
-  return {
-    kbdBufLen: clampRange(st.kbdBufLen ?? KEYBOARD_DEFAULT_BUFFER, 1, KEYBOARD_BUFFER_MAX),
-    ttyRows: clampRange(st.ttyRows ?? TTY_DEFAULT_ROWS, 1, TTY_ROWS_MAX),
-    ttyCols: clampRange(st.ttyCols ?? TTY_DEFAULT_COLS, 1, TTY_COLS_MAX),
-    telnetPort: clampRange(st.telnetPort ?? TELNET_DEFAULT_PORT, 1, 65535),
-    telnetBufLen: clampRange(st.telnetBufLen ?? TELNET_DEFAULT_BUFFER, 1, TELNET_BUFFER_MAX),
-    telnetMode: st.telnetMode === true,
-  };
-}
-
-function io5cPinKeys(type: ComponentType): { inputs: string[]; outputs: string[] } {
-  if (type === 'keyboard') return { inputs: ['clr', 'clk', 'en'], outputs: ['avl', 'out'] };
-  if (type === 'tty') return { inputs: ['clr', 'clk', 'we', 'in'], outputs: [] };
-  if (type === 'telnet') return { inputs: ['in', 'clk', 'wr', 'rd'], outputs: ['out', 'av'] };
-  return { inputs: [], outputs: [] };
-}
-
-function io5cPinWidth(type: ComponentType, key: string): number {
-  if (key === 'out') return type === 'telnet' ? 8 : 7;
-  if (key === 'in') return type === 'telnet' ? 8 : 7;
-  return 1;
-}
-
-const IO5C_PIN_LABELS: Record<string, string> = { clr: 'CLR', clk: 'CK', en: 'RE', we: 'WE', avl: 'AV', av: 'AV', out: 'OUT', in: 'IN', wr: 'WR', rd: 'RD' };
-
-/** Body size and pin points (unrotated, relative to the top-left corner) of an Aşama 5c part */
-export function io5cGeometry(type: ComponentType, cfg: Io5cConfig): { width: number; height: number; pins: Record<string, { x: number; y: number }> } {
-  if (type === 'keyboard') {
-    // evolution: bounds (0, -15, 145, 25); clock (0, 0), CLR (20, 10), RE (10, 10), available (130, 10), data (140, 10)
-    return { width: 290, height: 50, pins: { clr: { x: 40, y: 50 }, clk: { x: 0, y: 30 }, en: { x: 20, y: 50 }, avl: { x: 260, y: 50 }, out: { x: 280, y: 50 } } };
-  }
-  if (type === 'tty') {
-    // evolution: bounds (0, 10 - h, w, h) with w = 12 + 7 * cols, h = 12 + 15 * rows (both at least 30); clock (0, 0),
-    // CLR (20, 10), WE (10, 10), data (0, -10). Ours is rounded up to twice the grid: the pins along the bottom stay
-    // on the grid, and so do the body corners of a rotated terminal (half the width - height difference is whole grid)
-    const w = Math.max(30, 2 * TTY_BORDER + cfg.ttyCols * TTY_COL_WIDTH);
-    const h = Math.max(30, 2 * TTY_BORDER + cfg.ttyRows * TTY_ROW_HEIGHT);
-    const width = Math.ceil((2 * w) / 20) * 20;
-    const height = Math.ceil((2 * h) / 20) * 20;
-    return { width, height, pins: { clr: { x: 40, y: height }, clk: { x: 0, y: height - 20 }, we: { x: 20, y: height }, in: { x: 0, y: height - 40 } } };
-  }
-  if (type === 'telnet') {
-    // evolution: bounds (-30, -20, 40, 60); in (-30, 10), clock (-30, 20), write (-30, 30) on the left, out (10, 10),
-    // available (10, 20), read (10, 30) on the right
-    return {
-      width: 80,
-      height: 120,
-      pins: { in: { x: 0, y: 60 }, clk: { x: 0, y: 80 }, wr: { x: 0, y: 100 }, out: { x: 80, y: 60 }, av: { x: 80, y: 80 }, rd: { x: 80, y: 100 } },
-    };
-  }
-  return { width: 40, height: 40, pins: {} };
-}
-
-function io5cDefaultConfig(): Io5cConfig {
-  return getIo5cConfig({ state: {} } as CircuitComponentInstance);
-}
 
 function io5cMeta(type: ComponentType, name: string, description: string): ComponentMetadata {
-  const g = io5cGeometry(type, io5cDefaultConfig());
-  const keys = io5cPinKeys(type);
-  const pin = (id: string, kind: 'input' | 'output') => {
-    const width = io5cPinWidth(type, id);
-    return { id, name: IO5C_PIN_LABELS[id] ?? id, type: kind, relX: g.pins[id].x, relY: g.pins[id].y, ...(width > 1 ? { width } : {}) };
-  };
-  return {
-    type,
-    name,
-    category: type === 'tty' ? 'outputs' : 'inputs',
-    width: g.width,
-    height: g.height,
-    inputs: keys.inputs.map((k) => pin(k, 'input')),
-    outputs: keys.outputs.map((k) => pin(k, 'output')),
-    description,
-  };
+  const d = defaultIo5c(type);
+  return { type, name, category: 'inputs', width: d.width, height: d.height, inputs: d.inputs, outputs: d.outputs, description };
 }
 
 /**
- * New settings of an Aşama 5c part, applied to its contents the way evolution does when the attribute changes:
- * a shorter keyboard buffer drops the characters past its end (KeyboardData.updateBufferLength), a resized terminal
- * keeps its last rows and cuts long ones (TtyState.updateSize), a new Telnet port or buffer length starts with an
- * empty buffer (a new server / ByteBuffer; a new server also has no previous clock level).
+ * New settings of an Aşama 5c part, pins placed (configureIo5cPins + updatePinPositions): the .circ importer and
+ * Telnet set up a part with it
  */
 export function configureIo5c(comp: CircuitComponentInstance, patch: Partial<Io5cConfig>): CircuitComponentInstance {
-  const old = getIo5cConfig(comp);
-  const cfg: Io5cConfig = { ...old, ...patch };
-  cfg.kbdBufLen = clampRange(cfg.kbdBufLen, 1, KEYBOARD_BUFFER_MAX);
-  cfg.ttyRows = clampRange(cfg.ttyRows, 1, TTY_ROWS_MAX);
-  cfg.ttyCols = clampRange(cfg.ttyCols, 1, TTY_COLS_MAX);
-  cfg.telnetPort = clampRange(cfg.telnetPort, 1, 65535);
-  cfg.telnetBufLen = clampRange(cfg.telnetBufLen, 1, TELNET_BUFFER_MAX);
-  let state = { ...comp.state };
-  if (comp.type === 'keyboard') {
-    state.kbdBufLen = cfg.kbdBufLen;
-    const buf = state.kbdBuf ?? '';
-    if (buf.length > cfg.kbdBufLen) state.kbdBuf = buf.slice(0, cfg.kbdBufLen);
-    if ((state.kbdCursor ?? 0) > cfg.kbdBufLen) state.kbdCursor = cfg.kbdBufLen;
-  } else if (comp.type === 'tty') {
-    state.ttyRows = cfg.ttyRows;
-    state.ttyCols = cfg.ttyCols;
-    state = { ...state, ...ttyResize(ttyStateOf(comp.state, old), cfg.ttyRows, cfg.ttyCols) };
-  } else if (comp.type === 'telnet') {
-    state.telnetPort = cfg.telnetPort;
-    state.telnetBufLen = cfg.telnetBufLen;
-    state.telnetMode = cfg.telnetMode || undefined;
-    // a changed setting makes evolution run propagate() again
-    state.telnetDirty = true;
-    if (cfg.telnetPort !== old.telnetPort || cfg.telnetBufLen !== old.telnetBufLen) {
-      state.telnetRx = undefined;
-      if (cfg.telnetPort !== old.telnetPort) state.lastClk = undefined;
-    }
-  }
-  const keys = io5cPinKeys(comp.type);
-  const oldPins = new Map<string, CircuitPin>();
-  for (const p of [...comp.inputs, ...comp.outputs]) oldPins.set(pinKey(comp, p), p);
-  const pin = (key: string, type: 'input' | 'output'): CircuitPin => {
-    const name = IO5C_PIN_LABELS[key] ?? key;
-    const prev = oldPins.get(key);
-    const base = prev && prev.type === type ? prev : newPin(comp, key, name, type);
-    return { ...pinWithWidth(base, io5cPinWidth(comp.type, key)), name };
-  };
-  return updatePinPositions({
-    ...comp,
-    inputs: keys.inputs.map((k) => pin(k, 'input')),
-    outputs: keys.outputs.map((k) => pin(k, 'output')),
-    state,
-  });
-}
-
-// ---- keyboard: KeyboardData, a buffer with an editing cursor; the circuit takes characters from its front
-
-/** Whether evolution's keyboard takes a typed character (Keyboard.Poker.keyTyped): not a control character, except backspace, newline and form feed */
-export function keyboardAccepts(code: number): boolean {
-  const control = code <= 0x1f || (code >= 0x7f && code <= 0x9f);
-  return !control || code === 8 || code === 10 || code === 12;
-}
-
-/** Characters inserted at the cursor (KeyboardData.insert); those that do not fit in the buffer are dropped */
-export function keyboardType(comp: CircuitComponentInstance, text: string): CircuitComponentInstance {
-  const cap = getIo5cConfig(comp).kbdBufLen;
-  let buf = comp.state.kbdBuf ?? '';
-  let pos = Math.min(comp.state.kbdCursor ?? 0, buf.length);
-  for (const ch of text.split('')) {
-    if (buf.length >= cap) break;
-    buf = buf.slice(0, pos) + ch + buf.slice(pos);
-    pos++;
-  }
-  return { ...comp, state: { ...comp.state, kbdBuf: buf, kbdCursor: pos } };
-}
-
-/** Editing keys of evolution's keyboard (Keyboard.Poker.keyPressed): delete at the cursor, cursor left / right / home / end */
-export function keyboardKey(comp: CircuitComponentInstance, key: 'delete' | 'left' | 'right' | 'home' | 'end'): CircuitComponentInstance {
-  const buf = comp.state.kbdBuf ?? '';
-  const pos = Math.min(comp.state.kbdCursor ?? 0, buf.length);
-  let next = { buf, pos };
-  if (key === 'delete') next = pos < buf.length ? { buf: buf.slice(0, pos) + buf.slice(pos + 1), pos } : next;
-  else if (key === 'left') next = pos > 0 ? { buf, pos: pos - 1 } : next;
-  else if (key === 'right') next = pos < buf.length ? { buf, pos: pos + 1 } : next;
-  else if (key === 'home') next = { buf, pos: 0 };
-  else next = { buf, pos: buf.length };
-  if (next.buf === buf && next.pos === pos) return comp;
-  return { ...comp, state: { ...comp.state, kbdBuf: next.buf, kbdCursor: next.pos } };
-}
-
-/** Keyboard buffer as evolution shows it: control characters as spaces (KeyboardData.toString), and the cursor */
-export function keyboardText(comp: CircuitComponentInstance): { text: string; cursor: number; specials: { at: number; code: number }[] } {
-  const buf = comp.state.kbdBuf ?? '';
-  const specials: { at: number; code: number }[] = [];
-  let text = '';
-  for (let i = 0; i < buf.length; i++) {
-    const code = buf.charCodeAt(i);
-    const control = code <= 0x1f || (code >= 0x7f && code <= 0x9f);
-    if (control) specials.push({ at: i, code });
-    text += control ? ' ' : buf[i];
-  }
-  return { text, cursor: Math.min(comp.state.kbdCursor ?? 0, buf.length), specials };
-}
-
-/**
- * Part of the keyboard buffer shown in a box `max` characters wide, after evolution's KeyboardData.updateDisplay: the
- * whole buffer when it fits, otherwise a window that keeps the cursor in view; a cut-off front keeps the first
- * character followed by an ellipsis (it is the next one the circuit reads), a cut-off end ends with one.
- */
-export function keyboardView(text: string, cursor: number, max: number): { start: number; end: number } {
-  const len = text.length;
-  const room = Math.max(max, 4);
-  if (len <= room) return { start: 0, end: len };
-  const pos = Math.min(Math.max(cursor, 0), len);
-  // front cut: first character + ellipsis, then the end of the buffer
-  if (pos > len - (room - 2)) return { start: len - (room - 2), end: len };
-  // end cut: the start of the buffer, then an ellipsis
-  if (pos < room - 1) return { start: 0, end: room - 1 };
-  // both cut: the cursor with one character after it
-  const end = Math.min(len - 1, pos + 1);
-  return { start: end - (room - 3), end };
-}
-
-// ---- terminal: TtyState, the rows above the cursor's row plus the row being written
-
-interface TtyContents {
-  ttyLines: string[];
-  ttyRow: number;
-  ttyLast: string;
-}
-
-function ttyStateOf(st: CircuitComponentInstance['state'], cfg: Io5cConfig): TtyContents {
-  const n = cfg.ttyRows - 1;
-  const lines = st.ttyLines && st.ttyLines.length === n ? st.ttyLines : Array.from({ length: n }, (_, i) => st.ttyLines?.[i] ?? '');
-  return { ttyLines: lines, ttyRow: Math.min(st.ttyRow ?? 0, n), ttyLast: st.ttyLast ?? '' };
-}
-
-/** TtyState.updateSize */
-function ttyResize(t: TtyContents, rows: number, cols: number): TtyContents {
-  let lines = t.ttyLines;
-  let row = t.ttyRow;
-  let last = t.ttyLast;
-  if (rows - 1 !== lines.length) {
-    if (rows - 1 > lines.length || row < rows - 1) {
-      lines = [...lines.slice(0, row), ...new Array<string>(rows - 1 - row).fill('')];
-    } else {
-      lines = lines.slice(row - rows + 1, row);
-      row = rows - 1;
-    }
-  }
-  lines = lines.map((s) => (s.length > cols ? s.slice(0, cols) : s));
-  if (last.length > cols) last = last.slice(0, cols);
-  return { ttyLines: lines, ttyRow: row, ttyLast: last };
-}
-
-/**
- * TtyState.add: form feed clears the screen, backspace deletes the last character of the current row, newline /
- * carriage return end the row, other control characters are ignored, a printable character starts a new row when
- * the current one is full. At the bottom the rows scroll up. Evolution's one-row terminal throws an index error
- * there (its commit() copies a negative length); ours scrolls the single row away instead.
- */
-function ttyAdd(t: TtyContents, cols: number, code: number): TtyContents {
-  const commit = (s: TtyContents): TtyContents => {
-    const n = s.ttyLines.length;
-    if (s.ttyRow >= n) return { ttyLines: n === 0 ? s.ttyLines : [...s.ttyLines.slice(1), s.ttyLast], ttyRow: s.ttyRow, ttyLast: '' };
-    const lines = [...s.ttyLines];
-    lines[s.ttyRow] = s.ttyLast;
-    return { ttyLines: lines, ttyRow: s.ttyRow + 1, ttyLast: '' };
-  };
-  if (code === 12) return { ttyLines: t.ttyLines.map(() => ''), ttyRow: 0, ttyLast: '' };
-  if (code === 8) return t.ttyLast.length > 0 ? { ...t, ttyLast: t.ttyLast.slice(0, -1) } : t;
-  if (code === 10 || code === 13) return commit(t);
-  const control = code <= 0x1f || (code >= 0x7f && code <= 0x9f);
-  if (control) return t;
-  const s = t.ttyLast.length === cols ? commit(t) : t;
-  return { ...s, ttyLast: s.ttyLast + String.fromCharCode(code) };
-}
-
-/** Rows of a terminal as evolution draws them (TtyState.getRowString) and the cursor */
-export function ttyScreen(comp: CircuitComponentInstance): { rows: string[]; cursorRow: number; cursorCol: number } {
-  const cfg = getIo5cConfig(comp);
-  const t = ttyStateOf(comp.state, cfg);
-  const rows = Array.from({ length: cfg.ttyRows }, (_, i) => (i < t.ttyRow ? t.ttyLines[i] : i === t.ttyRow ? t.ttyLast : ''));
-  return { rows, cursorRow: t.ttyRow, cursorCol: t.ttyLast.length };
+  return updatePinPositions(configureIo5cPins(comp, patch));
 }
 
 // ---- Telnet: TelnetServer.ByteBuffer (bytes received from the client) and the bytes sent to it
@@ -1321,30 +1071,7 @@ function ttlCatalog(): Record<TtlType, ComponentMetadata> {
 
 const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata> = {
   rgbVideo: videoMeta(),
-  keyboard: io5cMeta('keyboard', 'Klavye', 'Yazılan karakterleri 1-256 karakterlik bir tamponda biriktirir: OUT tamponun ilk karakterinin 7 bitlik ASCII kodu, AV tampon boş değilken 1; RE açıkken saat kenarı ilk karakteri tampondan alır, CLR tamponu boşaltır. Parçayı seçip yazın (← → Home End Delete ile düzenlenir)'),
-  tty: io5cMeta('tty', 'Metin Terminali', 'Satır x sütun metin ekranı: WE açıkken her saat kenarında IN girişindeki 7 bitlik ASCII karakteri yazar; satır sonu (10/13) yeni satıra geçer, geri silme (8) son karakteri siler, form besleme (12) ve CLR ekranı temizler, en altta satırlar yukarı kayar'),
   telnet: io5cMeta('telnet', 'Telnet', 'Devre ile bir Telnet istemcisi arasında bayt alıp verir: istemciden gelen baytlar tamponda bekler, AV doluyken 1; RD = 1 iken OUT ilk baytı gösterir ve yükselen saat kenarı onu tampondan alır, WR = 1 iken saat kenarı IN baytını istemciye gönderir'),
-  asciiKeyboard: {
-    type: 'asciiKeyboard',
-    name: 'ASCII Klavye Giriş Matrisi',
-    category: 'inputs',
-    width: 140,
-    height: 96,
-    inputs: [
-      { id: 'inClr', name: 'CLR', type: 'input', relX: 0, relY: 50 },
-    ],
-    outputs: [
-      { id: 'outD0', name: 'D0', type: 'output', relX: 140, relY: 20 },
-      { id: 'outD1', name: 'D1', type: 'output', relX: 140, relY: 30 },
-      { id: 'outD2', name: 'D2', type: 'output', relX: 140, relY: 40 },
-      { id: 'outD3', name: 'D3', type: 'output', relX: 140, relY: 50 },
-      { id: 'outD4', name: 'D4', type: 'output', relX: 140, relY: 60 },
-      { id: 'outD5', name: 'D5', type: 'output', relX: 140, relY: 70 },
-      { id: 'outD6', name: 'D6', type: 'output', relX: 140, relY: 80 },
-      { id: 'outStrobe', name: 'ST', type: 'output', relX: 70, relY: 96 },
-    ],
-    description: 'Klavyeden basılan tuşun 7-bit standart ASCII kodunu (D0-D6) ve veri hazır (ST) sinyalini üretir',
-  },
   textLabel: {
     type: 'textLabel',
     name: 'Metin',
@@ -1444,9 +1171,6 @@ export function createComponentInstance(
       // No previous clock yet: the first evaluation never counts as an edge (like Logisim, whose signals
       // power up unknown), so a flip-flop clocked by a high signal does not toggle when the circuit starts
       lastClk: undefined,
-      asciiChar: type === 'asciiKeyboard' ? 'A' : undefined,
-      asciiCode: type === 'asciiKeyboard' ? 65 : undefined,
-      strobe: type === 'asciiKeyboard' ? false : undefined,
     },
   };
   if (IO5C_TYPES.has(type)) return configureIo5c(inst, {});
@@ -1906,25 +1630,9 @@ export function simulateCircuitStep(
 
   // Step 1: Update source components outputs (switch, vcc, gnd, clock)
   newComps.forEach((comp) => {
-    if (comp.type === 'asciiKeyboard') {
-      const code = comp.state.asciiCode ?? 65;
-      const strobeVal: SignalValue = comp.state.strobe ? 1 : 0;
-      for (let i = 0; i < 7; i++) {
-        const targetBit: SignalValue = (code & (1 << i)) ? 1 : 0;
-        if (comp.outputs[i] && comp.outputs[i].value !== targetBit) {
-          comp.outputs[i].value = targetBit;
-          hasChanged = true;
-        }
-      }
-      if (comp.outputs[7] && comp.outputs[7].value !== strobeVal) {
-        comp.outputs[7].value = strobeVal;
-        hasChanged = true;
-      }
-    } else {
-      // A source part of the component registry drives its outputs here too, before the nets carry values
-      const drive = getPart(comp.type)?.drive;
-      if (drive) drive(comp, sourceDriver(comp));
-    }
+    // A source part of the component registry drives its outputs here, before the nets carry values
+    const drive = getPart(comp.type)?.drive;
+    if (drive) drive(comp, sourceDriver(comp));
   });
 
   // Step 2: Propagate output values into connected input pins via electrical nets & detect bus contention (Electrical Net Conflict)
@@ -2214,7 +1922,6 @@ export function simulateCircuitStep(
 
   // Step 3: Compute gate/block outputs based on their current inputs
   newComps.forEach((comp) => {
-    const inVals = comp.inputs.map((p) => (p.value === 1 ? 1 : 0));
     const raw = comp.inputs.map((p) => p.value);
     const setOut = (idx: number, val: SignalValue) => {
       if (comp.outputs[idx] && comp.outputs[idx].value !== val) {
@@ -2257,62 +1964,6 @@ export function simulateCircuitStep(
     }
 
     switch (comp.type) {
-      case 'keyboard': {
-        // Keyboard.propagate: the clock level is always recorded; CLR = 1 empties the buffer, otherwise an edge
-        // (RE not 0) takes the first character; OUT = its low 7 bits, AV = 1 unless it is NUL (or the buffer is empty)
-        const pinOf = (k: string) => comp.inputs.find((p) => pinKey(comp, p) === k);
-        const clk = readBits(pinOf('clk'), 1)[0];
-        const prev = comp.state.lastClk;
-        comp.state.lastClk = clk;
-        let buf = comp.state.kbdBuf ?? '';
-        if (readBits(pinOf('clr'), 1)[0] === 1) {
-          if (buf !== '' || comp.state.kbdCursor) {
-            comp.state.kbdBuf = '';
-            comp.state.kbdCursor = 0;
-          }
-          buf = '';
-        } else if (readBits(pinOf('en'), 1)[0] !== 0 && buf !== '') {
-          const go = comp.state.trigger === 'falling' ? prev === 1 && clk === 0 : prev === 0 && clk === 1;
-          if (go) {
-            buf = buf.slice(1);
-            comp.state.kbdBuf = buf;
-            if ((comp.state.kbdCursor ?? 0) > 0) comp.state.kbdCursor = (comp.state.kbdCursor ?? 0) - 1;
-          }
-        }
-        const c = buf === '' ? 0 : buf.charCodeAt(0);
-        comp.outputs.forEach((p, i) => {
-          if (pinKey(comp, p) === 'avl') setOut(i, c !== 0 ? 1 : 0);
-          else setBitsOut(i, numberToBits(c & 0x7f, 7));
-        });
-        break;
-      }
-      case 'tty': {
-        // Tty.propagate: CLR = 1 clears the screen, otherwise an edge (WE not 0) writes the input character, '?'
-        // when the input is not fully defined
-        const pinOf = (k: string) => comp.inputs.find((p) => pinKey(comp, p) === k);
-        const cfg = getIo5cConfig(comp);
-        const clk = readBits(pinOf('clk'), 1)[0];
-        const prev = comp.state.lastClk;
-        comp.state.lastClk = clk;
-        if (readBits(pinOf('clr'), 1)[0] === 1) {
-          const t = ttyStateOf(comp.state, cfg);
-          if (t.ttyRow !== 0 || t.ttyLast !== '' || t.ttyLines.some((l) => l !== '')) {
-            comp.state.ttyLines = t.ttyLines.map(() => '');
-            comp.state.ttyRow = 0;
-            comp.state.ttyLast = '';
-          }
-        } else if (readBits(pinOf('we'), 1)[0] !== 0) {
-          const go = comp.state.trigger === 'falling' ? prev === 1 && clk === 0 : prev === 0 && clk === 1;
-          if (go) {
-            const code = bitsToNumber(readBits(pinOf('in'), 7)) ?? 63;
-            const t = ttyAdd(ttyStateOf(comp.state, cfg), cfg.ttyCols, code);
-            comp.state.ttyLines = t.ttyLines;
-            comp.state.ttyRow = t.ttyRow;
-            comp.state.ttyLast = t.ttyLast;
-          }
-        }
-        break;
-      }
       case 'telnet': {
         // Telnet.propagate. Evolution runs it only when an input changes, a byte arrives or a setting changes, and
         // sets the outputs from the buffer BEFORE the clock edge acts, so after an edge they stay as they were until
@@ -2428,17 +2079,6 @@ export function simulateCircuitStep(
           if (cfg.reset === 'sync' && rst) comp.state.videoPages = undefined;
         }
         if (cfg.reset === 'async' && rst && comp.state.videoPages) comp.state.videoPages = undefined;
-        break;
-      }
-      case 'asciiKeyboard': {
-        const clr = inVals[0] === 1;
-        if (clr && comp.state.strobe) {
-          comp.state.strobe = false;
-          if (comp.outputs[7] && comp.outputs[7].value !== 0) {
-            comp.outputs[7].value = 0;
-            hasChanged = true;
-          }
-        }
         break;
       }
       case 'subcircuit': {
@@ -3806,8 +3446,6 @@ function getObservableOutputs(components: CircuitComponentInstance[]) {
     } else if (
       !own?.hidden &&
       c.outputs.length > 0 &&
-      c.type !== 'asciiKeyboard' &&
-      c.type !== 'keyboard' &&
       c.type !== 'telnet' &&
       c.type !== 'textLabel' &&
       c.type !== 'image' &&

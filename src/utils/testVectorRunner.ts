@@ -100,7 +100,7 @@ export interface TvSignal {
   type: string;
   /** Pin ids behind it: one wide pin, or one 1-bit pin per bit (LSB first) */
   pins: string[];
-  /** Why it cannot be driven by a test (keyboard) */
+  /** Why it cannot be driven by a test (Telnet, a keyboard) */
   unsupported?: string;
 }
 
@@ -140,8 +140,6 @@ const legacyOutputNames = (outputs: CircuitComponentInstance[]): Map<string, str
 
 // Input ports a test vector cannot drive (they show values set outside the circuit's pins)
 function unsupportedInput(type: string): string | undefined {
-  if (type === 'asciiKeyboard') return 'ASCII klavye test vektörüyle sürülemiyor';
-  if (type === 'keyboard') return 'klavyenin OUT / AV çıkışları test vektörüyle sürülemiyor (simülatörde tampondan gelir)';
   if (type === 'telnet') return "Telnet'in OUT / AV çıkışları test vektörüyle sürülemiyor (simülatörde ağdan gelen tampondan gelir)";
   return undefined;
 }

@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "name": "ASCII Keyboard Input Matrix",
+    "toolbox": "ASCII Keyboard (old)",
+    "badge": "KBD",
+    "description": "Gives the standard 7-bit ASCII code (D0-D6) of the key pressed and a data-ready signal (ST)"
+  },
+  "body": {
+    "title": "ASCII KEYBOARD"
+  },
+  "test": {
+    "unsupported": "an ASCII keyboard cannot be driven by a test vector"
+  }
+}

@@ -311,6 +311,8 @@ export interface HdlBit {
  */
 export interface HdlContext {
   lang: HdlLang;
+  /** The module is a custom IC's: it has no ports of its own (topPort() gives none there) */
+  inIc: boolean;
   /** 1-bit constants of the language (Verilog 1'b0 / 1'b1, VHDL '0' / '1') */
   zero: string;
   one: string;
@@ -585,6 +587,8 @@ export interface PartDefinition {
   category: Exclude<ComponentCategory, 'custom'>;
   /** Group of the desktop toolbox the part is listed in */
   group: ToolboxGroup;
+  /** An old part kept for older files: not listed in the desktop toolbox (still in the catalog and the palette) */
+  toolboxHidden?: boolean;
   /** Default body size, unrotated */
   width: number;
   height: number;
@@ -826,9 +830,9 @@ export function partSize(def: PartDefinition, comp: CircuitComponentInstance): {
   return def.size?.(comp) ?? { width: def.width, height: def.height };
 }
 
-/** The registered parts listed in a toolbox group, in registration order */
+/** The registered parts listed in a toolbox group, in registration order (toolboxHidden parts are left out) */
 export function partsInGroup(group: ToolboxGroup): PartId[] {
-  return [...parts.values()].filter((d) => d.group === group).map((d) => d.id);
+  return [...parts.values()].filter((d) => d.group === group && !d.toolboxHidden).map((d) => d.id);
 }
 
 /** Title of a group only registry parts fill, in the current UI language */

@@ -23,14 +23,11 @@ export type ComponentType =
   // Logisim-evolution Input/Output-Extra: a switch that passes its input while closed, and a two-way
   // (changeover) switch (Aşama 5h-a)
   // Logisim-evolution Input/Output-Extra: an LED with an anode and a cathode (Aşama 5h-b; the slider is a registry part)
-  | 'asciiKeyboard'
   // Basic Gates
   // Outputs
   | 'textLabel'
   // Logisim-evolution RGB LED (Aşama 5a)
-  // Logisim-evolution keyboard, text terminal and Telnet (Aşama 5c)
-  | 'keyboard'
-  | 'tty'
+  // Logisim-evolution Telnet (Aşama 5c; the keyboard and the text terminal are registry parts)
   | 'telnet'
   | 'rgbVideo'
   // Logisim-evolution decorative image of the Base library (Aşama 5e)

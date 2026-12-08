@@ -1,0 +1,14 @@
+{
+  "meta": {
+    "name": "ASCII Klavye Giriş Matrisi",
+    "toolbox": "ASCII Klavye (eski)",
+    "badge": "KBD",
+    "description": "Klavyeden basılan tuşun 7-bit standart ASCII kodunu (D0-D6) ve veri hazır (ST) sinyalini üretir"
+  },
+  "body": {
+    "title": "ASCII KLAVYE"
+  },
+  "test": {
+    "unsupported": "ASCII klavye test vektörüyle sürülemiyor"
+  }
+}

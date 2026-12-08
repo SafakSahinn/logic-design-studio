@@ -1,0 +1,39 @@
+{
+  "meta": {
+    "name": "Keyboard",
+    "toolbox": "Keyboard",
+    "badge": "KBD",
+    "description": "Collects typed characters in a buffer of 1-256 characters: OUT is the 7-bit ASCII code of the first one, AV is 1 while the buffer is not empty; with RE on a clock edge takes the first character out, CLR empties the buffer. Select the part and type (← → Home End Delete edit)"
+  },
+  "attributes": {
+    "kbdBufLen": {
+      "label": "Buffer",
+      "title": "Most characters that can wait in the buffer (1-256); characters typed into a full buffer are dropped. A shorter buffer drops the characters at its end"
+    },
+    "trigger": {
+      "label": "Trigger",
+      "title": "When the clock acts; T, J-K, the counter and the shift register take edges only",
+      "options": {
+        "rising": "Rising edge",
+        "risingTitle": "On a 0 → 1 step",
+        "falling": "Falling edge",
+        "fallingTitle": "On a 1 → 0 step"
+      }
+    }
+  },
+  "body": {
+    "empty": "Keyboard ({{size}})",
+    "title": "Buffer {{used}}/{{size}} characters. Type while it is selected; ← → Home End Delete edit, Enter = 10, Backspace = 8, Ctrl+L = 12, Ctrl+V pastes, Esc lets go"
+  },
+  "hdl": {
+    "rising": "rising",
+    "falling": "falling",
+    "comment": "{{label}}: keyboard outside; OUT/AV input ports, RE/CK/CLR output ports (a character is taken on the {{edge}} edge of CK while RE = 1)",
+    "warning": "{{label}}: the keyboard has no HDL counterpart; OUT and AV became input ports, RE / CK / CLR output ports. An outside circuit such as a UART / PS/2 receiver must give the characters; the simulator's buffer is not in the HDL.",
+    "icComment": "{{label}}: keyboard buffer inside the IC taken as empty (AV 0, OUT 0)",
+    "icWarning": "{{label}}: the {{n}} characters in the buffer of the keyboard inside the IC are not in the HDL; AV 0, OUT 0 given."
+  },
+  "test": {
+    "unsupported": "the keyboard's OUT / AV outputs cannot be driven by a test vector (in the simulator they come from its buffer)"
+  }
+}

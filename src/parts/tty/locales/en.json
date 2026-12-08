@@ -1,0 +1,61 @@
+{
+  "meta": {
+    "name": "Text Terminal",
+    "toolbox": "Text Terminal",
+    "badge": "TTY",
+    "description": "Rows x columns text screen: with WE on, each clock edge writes the 7-bit ASCII character on the IN input; newline (10/13) starts a new row, backspace (8) deletes the last character, form feed (12) and CLR clear the screen, at the bottom the rows scroll up"
+  },
+  "attributes": {
+    "ttyRows": {
+      "label": "Rows",
+      "title": "Number of rows on the screen (1-48); a smaller screen keeps the last rows"
+    },
+    "ttyCols": {
+      "label": "Columns",
+      "title": "Characters in a row (1-120); a narrower screen cuts the end of long rows"
+    },
+    "trigger": {
+      "label": "Trigger",
+      "title": "When the clock acts; T, J-K, the counter and the shift register take edges only",
+      "options": {
+        "rising": "Rising edge",
+        "risingTitle": "On a 0 → 1 step",
+        "falling": "Falling edge",
+        "fallingTitle": "On a 1 → 0 step"
+      }
+    },
+    "ttyColor": {
+      "label": "Text colour",
+      "title": "Colour of the characters",
+      "options": {
+        "c0": "Black",
+        "c1": "Green",
+        "c2": "Amber",
+        "c3": "White",
+        "c4": "Blue"
+      }
+    },
+    "ttyBg": {
+      "label": "Background",
+      "title": "Background colour of the screen; translucent grey by default",
+      "options": {
+        "c0": "Translucent grey",
+        "c1": "White",
+        "c2": "Black",
+        "c3": "Dark blue",
+        "c4": "Cream"
+      }
+    }
+  },
+  "body": {
+    "title": "{{rows}} rows x {{cols}} columns; cursor at row {{row}}, column {{col}}"
+  },
+  "hdl": {
+    "rising": "rising",
+    "falling": "falling",
+    "inUndefined": "{{label}}: IN undefined, the simulator writes '?' (63)",
+    "comment": "{{label}}: terminal outside; IN/WE/CK/CLR output ports (a character is written on the {{edge}} edge of CK while WE = 1)",
+    "warning": "{{label}}: the text terminal has no HDL counterpart; IN / WE / CK / CLR became output ports, an outside driver (UART transmitter, VGA text controller) must show the screen.",
+    "icComment": "{{label}}: the screen of the terminal inside the IC is not in the HDL, its inputs are not used"
+  }
+}

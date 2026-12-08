@@ -52,17 +52,11 @@ import {
   wallClockNow,
   toggleDipSwitch,
   getIo5cConfig,
-  io5cGeometry,
   keyboardAccepts,
   keyboardKey,
-  keyboardText,
   keyboardType,
-  keyboardView,
   telnetOutgoing,
   telnetReceive,
-  ttyScreen,
-  TTY_DEFAULT_BG,
-  TTY_DEFAULT_COLOR,
   getVideoConfig,
   videoGeometry,
   videoRgb,
@@ -250,11 +244,9 @@ const pinDotFill = (v: SignalValue): string =>
   v === 1 ? '#16a34a' : v === 'E' ? '#ef4444' : v === 'Z' || v === 'X' ? '#4f46e5' : '#64748b';
 
 
-// Waveform rows of the Keyboard / TTY / Telnet / RGB Video (pin key, row name, row kind): the data and strobe lines
-// the circuit exchanges with them (outputs read like a DIP switch, inputs like an LED bar). Sample key `${id}_${pin}`
+// Waveform rows of the Telnet / RGB Video (pin key, row name, row kind): the data and strobe lines the circuit
+// exchanges with them (outputs read like a DIP switch, inputs like an LED bar). Sample key `${id}_${pin}`
 const IO5C_WAVE_PINS: Partial<Record<string, [string, string, 'input' | 'output'][]>> = {
-  keyboard: [['out', 'OUT', 'input'], ['avl', 'AV', 'input']],
-  tty: [['in', 'IN', 'output'], ['we', 'WE', 'output']],
   telnet: [['out', 'OUT', 'input'], ['av', 'AV', 'input'], ['in', 'IN', 'output'], ['wr', 'WR', 'output'], ['rd', 'RD', 'output']],
   rgbVideo: [['x', 'X', 'output'], ['y', 'Y', 'output'], ['data', 'DATA', 'output'], ['we', 'WE', 'output'], ['rst', 'RST', 'output']],
 };
@@ -361,9 +353,6 @@ const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }>
   ...Object.fromEntries(Object.values(TTL_CHIPS).map((c) => [`ttl${c.id}`, { label: c.title, badge: c.id }])),
   sevenSeg: { label: '7-Segment', badge: 'LED' },
   rgbVideo: { label: 'RGB Video', badge: 'VGA' },
-  asciiKeyboard: { label: 'ASCII Klavye (eski)', badge: 'KBD' },
-  keyboard: { label: 'Klavye', badge: 'KBD' },
-  tty: { label: 'Metin Terminali', badge: 'TTY' },
   telnet: { label: 'Telnet', badge: 'NET' },
   textLabel: { label: 'Metin' },
   image: { label: 'Resim', badge: 'IMG' },
@@ -3758,7 +3747,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         return;
       }
       // Interactive canvas controls should NOT open the rename modal on rapid double-click
-      if (['asciiKeyboard', 'keyboard'].includes(comp.type) || getPart(comp.type)?.clickControl) {
+      if (getPart(comp.type)?.clickControl) {
         return;
       }
       setRenameModalCompId(comp.id);
@@ -3890,16 +3879,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const partRows = (c: CircuitComponentInstance, name: string): Row[] => {
       const rows: Row[] = [];
       if (IO5C_WAVE_PINS[c.type]) {
-        // Keyboard / TTY / Telnet / RGB Video: one row per data or strobe pin, the wide data lines as bus rows
+        // Telnet / RGB Video: one row per data or strobe pin, the wide data lines as bus rows
         // (Telnet OUT is 8 x while RD is not 1: shown as the x box, not as 0)
         IO5C_WAVE_PINS[c.type]!.forEach(([k, port, kind]) => {
           const p = [...c.inputs, ...c.outputs].find((q) => plexerPinKey(c, q) === k);
           const w = p?.width ?? 1;
           rows.push({ key: `${c.id}_${k}`, name: `${name} ${port}${sfx(w)}`, kind, width: w, value: pinWaveValue(p) });
         });
-      } else if (c.type === 'asciiKeyboard') {
-        rows.push({ key: `${c.id}_st`, name: `${name} (ST Strobe)`, kind: 'input', width: 1, value: c.outputs[7]?.value ?? 0, color: '#22c55e' });
-        rows.push({ key: `${c.id}_d0`, name: `${name} (D0 LSB)`, kind: 'input', width: 1, value: c.outputs[0]?.value ?? 0 });
       } else {
         // Parts of the component registry give their own rows
         const own = getPart(c.type)?.chrono;
@@ -4653,112 +4639,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
 
 
-      case 'keyboard': {
-        // Logisim-evolution Keyboard.paintInstance (x2): box, clock triangle, the buffer in a monospaced font with
-        // glyphs for backspace / newline / form feed (drawSpecials) and dots where it is cut off; the cursor only while
-        // the part is selected (evolution draws it while its poker is active), "Klavye (n)" when empty
-        const { text, cursor, specials } = keyboardText(comp);
-        const FS = 22;
-        const CW = FS * 0.6;
-        // evolution starts the text 8 units in, right at the clock triangle's tip; ours leaves a small gap after it
-        const X0 = 22;
-        const max = Math.floor((290 - X0 - 8) / CW);
-        const { start, end } = keyboardView(text, cursor, max);
-        // characters shown and their column: the first one stays when the front is cut, then an ellipsis column
-        const cells: { i: number; col: number }[] = [];
-        if (start > 0) cells.push({ i: 0, col: 0 });
-        const off = start > 0 ? 2 : 0;
-        for (let i = start; i < end; i++) cells.push({ i, col: off + i - start });
-        const colOf = (i: number) => (i === 0 && start > 0 ? 0 : off + i - start);
-        const base = 33;
-        const glyph = (code: number, col: number, key: number) => {
-          const w0 = X0 + col * CW + 1;
-          const w1 = X0 + (col + 1) * CW - 1;
-          const asc = 16;
-          if (code === 8) {
-            const y1 = base - asc / 2;
-            return <path key={key} d={`M${w0} ${y1}H${w1}M${w0 + 5} ${y1 - 5}L${w0} ${y1}L${w0 + 5} ${y1 + 5}`} fill="none" stroke={io5Stroke} strokeWidth={1.5} />;
-          }
-          if (code === 10) {
-            const y1 = base - 5;
-            return <path key={key} d={`M${w1} ${base - asc}V${y1}H${w0}M${w0 + 5} ${y1 - 5}L${w0} ${y1}L${w0 + 5} ${y1 + 5}`} fill="none" stroke={io5Stroke} strokeWidth={1.5} />;
-          }
-          if (code === 12) return <rect key={key} x={w0} y={base - asc} width={w1 - w0} height={asc} fill="none" stroke={io5Stroke} strokeWidth={1.5} />;
-          return null;
-        };
-        const dots = (col: number, key: string) => (
-          <g key={key} fill={io5Stroke}>
-            {[0, 1, 2].map((k) => (
-              <circle key={k} cx={X0 + col * CW + 2 + k * 4} cy={base - 2} r={1.5} />
-            ))}
-          </g>
-        );
-        const cursorCol = cursor === 0 || text.length === 0 ? 0 : colOf(cursor - 1) + 1;
-        return (
-          <g>
-            <rect x={0} y={0} width={290} height={50} fill={cadTheme === 'dark' ? '#0f172a' : '#ffffff'} stroke={isSelected ? '#3b82f6' : io5Stroke} strokeWidth={isSelected ? 3 : 2.5} />
-            <path d="M0 22L16 30L0 38" fill="none" stroke={io5Stroke} strokeWidth={2} />
-            {text.length === 0 ? (
-              !isSelected && (
-                <text x={145} y={32} textAnchor="middle" fill={io5Stroke} style={{ fontSize: 15, fontFamily: 'sans-serif' }} className="select-none">
-                  {`Klavye (${getIo5cConfig(comp).kbdBufLen})`}
-                </text>
-              )
-            ) : (
-              <g>
-                {cells.map(({ i, col }) => (
-                  <text key={i} x={X0 + col * CW} y={base} fill={cadTheme === 'dark' ? '#e2e8f0' : '#0f172a'} style={{ fontSize: FS, fontFamily: 'monospace' }} className="select-none">
-                    {text[i] === ' ' ? '\u00a0' : text[i]}
-                  </text>
-                ))}
-                {specials.filter((sp) => sp.at === 0 || (sp.at >= start && sp.at < end)).map((sp) => glyph(sp.code, colOf(sp.at), sp.at))}
-                {start > 0 && dots(1, 'front')}
-                {end < text.length && dots(off + end - start, 'end')}
-              </g>
-            )}
-            {isSelected && <line x1={X0 + cursorCol * CW} y1={base - 17} x2={X0 + cursorCol * CW} y2={base + 3} stroke="#3b82f6" strokeWidth={2} className="animate-pulse" />}
-            <title>{`Tampon ${comp.state.kbdBuf?.length ?? 0}/${getIo5cConfig(comp).kbdBufLen} karakter. Seçiliyken yazın; ← → Home End Delete düzenler, Enter = 10, Backspace = 8, Ctrl+L = 12, Ctrl+V yapıştırır, Esc bırakır`}</title>
-          </g>
-        );
-      }
-
-      case 'tty': {
-        // Logisim-evolution Tty.paintInstance (x2): background colour in a rounded box, clock triangle, the rows in a
-        // monospaced font of the text colour and the cursor line. The canvas under evolution's translucent default
-        // background is white, so a white layer goes first and the colours look the same on the dark canvas.
-        const cfg = getIo5cConfig(comp);
-        const scr = ttyScreen(comp);
-        const { width: W, height: H } = io5cGeometry('tty', cfg);
-        const color = comp.state.ttyColor ?? TTY_DEFAULT_COLOR;
-        const bg = comp.state.ttyBg ?? TTY_DEFAULT_BG;
-        const B = 12;
-        const RH = 30;
-        const CW = 14;
-        return (
-          <g>
-            <rect x={0} y={0} width={W} height={H} rx={12} fill="#ffffff" />
-            <rect x={0} y={0} width={W} height={H} rx={12} fill={bg} stroke={isSelected ? '#3b82f6' : io5Stroke} strokeWidth={isSelected ? 3 : 2.5} />
-            <path d={`M0 ${H - 28}L16 ${H - 20}L0 ${H - 12}`} fill="none" stroke={io5Stroke} strokeWidth={2} />
-            {scr.rows.map((row, i) => (
-              <text
-                key={i}
-                x={B}
-                y={B + i * RH + 22}
-                fill={color}
-                textLength={row.length > 0 ? row.length * CW : undefined}
-                lengthAdjust="spacingAndGlyphs"
-                style={{ fontSize: 22, fontFamily: 'monospace', whiteSpace: 'pre' }}
-                className="select-none"
-              >
-                {row.replace(/ /g, '\u00a0')}
-              </text>
-            ))}
-            <line x1={B + scr.cursorCol * CW} y1={B + scr.cursorRow * RH + 5} x2={B + scr.cursorCol * CW} y2={B + scr.cursorRow * RH + 25} stroke={color} strokeWidth={2} />
-            <title>{`${cfg.ttyRows} satır x ${cfg.ttyCols} sütun; imleç satır ${scr.cursorRow + 1}, sütun ${scr.cursorCol + 1}`}</title>
-          </g>
-        );
-      }
-
       case 'telnet': {
         // Logisim-evolution Telnet.paintInstance (x2): box, "Telnet" and the port number, pin names inside
         const cfg = getIo5cConfig(comp);
@@ -4834,75 +4714,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           </g>
         );
       }
-
-      case 'asciiKeyboard': {
-        const char = comp.state.asciiChar ?? 'A';
-        const code = comp.state.asciiCode ?? 65;
-        const strobe = !!comp.state.strobe;
-        const quickKeys = ['A', 'B', 'C', '0', '1', '␣', '↵'];
-
-        return (
-          <g filter="url(#gateShadow)">
-            {/* Terminal Enclosure */}
-            <rect x={0} y={0} width={140} height={96} rx={8} fill="#1e1b4b" stroke={strokeColor} strokeWidth={strokeWidth} />
-
-            {/* Title */}
-            <text x={70} y={11} textAnchor="middle" className="text-[7.5px] font-mono font-bold fill-indigo-200 select-none tracking-wider">
-              ASCII KLAVYE
-            </text>
-
-            {/* Main Key Display Box */}
-            <rect x={14} y={16} width={38} height={42} rx={6} fill="#0f172a" stroke="#3730a3" strokeWidth={1.5} />
-            <text x={33} y={44} textAnchor="middle" className="text-xl font-mono font-black fill-emerald-400 select-none">
-              {char}
-            </text>
-
-            {/* ASCII Specs Panel */}
-            <text x={58} y={26} className="text-[8px] font-mono font-bold fill-amber-300 select-none">
-              HEX: 0x{code.toString(16).toUpperCase().padStart(2, '0')}
-            </text>
-            <text x={58} y={38} className="text-[7.5px] font-mono font-bold fill-indigo-200 select-none">
-              DEC: {code}
-            </text>
-            <text x={58} y={50} className="text-[7px] font-mono font-extrabold fill-cyan-300 select-none">
-              BIN: {code.toString(2).padStart(7, '0')}
-            </text>
-
-            {/* Strobe Status LED Indicator */}
-            <circle cx={14} cy={48} r={3.5} fill={strobe ? '#22c55e' : '#334155'} stroke={strobe ? '#86efac' : '#1e293b'} strokeWidth={1} filter={strobe ? 'drop-shadow(0 0 3px #22c55e)' : undefined} />
-
-            {/* Quick-type Keycaps Row */}
-            <g transform="translate(10, 64)">
-              {quickKeys.map((k, kIdx) => {
-                const kx = kIdx * 17;
-                return (
-                  <g
-                    key={k}
-                    transform={`translate(${kx}, 0)`}
-                    className="cursor-pointer group hover:scale-105 transition-transform"
-                    onClick={(e) => handleToggleKeyboardChar(e, comp.id, k === '␣' ? ' ' : k === '↵' ? '\n' : k)}
-                  >
-                    <rect x={0} y={0} width={15} height={15} rx={3} fill="#312e81" stroke="#4338ca" strokeWidth={1} className="group-hover:fill-indigo-600" />
-                    <text x={7.5} y={10.5} textAnchor="middle" className="text-[8px] font-mono font-bold fill-slate-100 select-none pointer-events-none">
-                      {k}
-                    </text>
-                  </g>
-                );
-              })}
-            </g>
-
-            {/* Pin Labels */}
-            <text x={4} y={51} className="text-[6.5px] font-mono font-bold fill-rose-300 select-none">CLR</text>
-            <text x={70} y={93} textAnchor="middle" className="text-[6.5px] font-mono font-bold fill-emerald-300 select-none">ST: {strobe ? '1' : '0'}</text>
-            <text x={136} y={16} textAnchor="end" className="text-[6px] font-mono font-bold fill-slate-400 select-none">D0-D6</text>
-          </g>
-        );
-      }
-
-
-
-
-
 
       default: {
         // Parts of the component registry (Aşama 6+); built-in parts never get here

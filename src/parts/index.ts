@@ -105,6 +105,9 @@ import './joystick';
 import './matrixKeypad';
 import './portIo';
 import './realTimeClock';
+import './keyboard';
+import './tty';
+import './asciiKeyboard';
 
 export {
   allParts,
@@ -317,5 +320,25 @@ export { joystickValue, setJoystick } from './joystick/model';
 export { keypadColumns, keypadLabels, setKeypadKey } from './matrixKeypad/model';
 export { portIoPins, portPokeOf, portPokeState, togglePortPin } from './portIo/model';
 export { rtcWordsAt } from './realTimeClock/model';
+export {
+  KEYBOARD_BUFFER_MAX,
+  KEYBOARD_DEFAULT_BUFFER,
+  TELNET_BUFFER_MAX,
+  TELNET_DEFAULT_BUFFER,
+  TELNET_DEFAULT_PORT,
+  TTY_COLS_MAX,
+  TTY_DEFAULT_BG,
+  TTY_DEFAULT_COLOR,
+  TTY_DEFAULT_COLS,
+  TTY_DEFAULT_ROWS,
+  TTY_ROWS_MAX,
+  configureIo5cPins,
+  defaultIo5c,
+  getIo5cConfig,
+  io5cGeometry,
+  type Io5cConfig,
+} from './shared/io5c';
+export { keyboardAccepts, keyboardKey, keyboardText, keyboardType, keyboardView } from './keyboard/model';
+export { ttyScreen } from './tty/model';
 export { PLEXER_MAX_SELECT, PLEXER_TYPES, configurePlexer, getPlexerConfig, plexerLayout, type PlexerConfig, type PlexerType } from './shared/plexer';
 export { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configurePg, pgStateCount } from './programmableGenerator/model';

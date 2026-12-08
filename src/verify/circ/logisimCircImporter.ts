@@ -41,7 +41,6 @@ import {
   binToBcdDigits,
   configureBfh,
   configureIo5c,
-  IO5C_TYPES,
   configureVideo,
   type VideoConfig,
   VIDEO_COLOR_MODELS,
@@ -251,6 +250,8 @@ function mapCircCompType(name: string, isOutputPin: boolean, constantVal?: strin
 
 // I/O parts placed on their exact Logisim connection points (Aşama 3g)
 const IO_IMPORT = new Set<ComponentType>(['dipSwitch', ...IO_DISPLAY_TYPES, 'portIo', 'realTimeClock', 'joystick', 'matrixKeypad', 'rgbLed']);
+// Aşama 5c parts (std/io Keyboard and TTY, evolution's Telnet), set up with configureIo5c
+const IO5C_IMPORT = new Set<ComponentType>(['keyboard', 'tty', 'telnet']);
 // Aşama 5a parts (the RGB LED is a registry part with fixed pins; the others are set up with configureIo5)
 const IO5_IMPORT = new Set<ComponentType>(['portIo', 'realTimeClock', 'joystick', 'matrixKeypad', 'rgbLed']);
 
@@ -2095,7 +2096,7 @@ export function importCircXmlFile(xmlText: string): ImportedCircFile {
       parts.push({ compName, loc, nativeType, attr, isOutput, label, facing, rot, size, width, inputsAttr, xorMode: attr.xor, negated, leftHanded, pull: attr.pull, outMode, sub, where });
 
       // Almost every Logisim part has a connection at loc (gate output, pin ...); memory parts list their own
-      if (!STD_MEMORY_TYPES.has(nativeType) && !RAM_TYPES.has(nativeType) && !IO_IMPORT.has(nativeType) && !BFH_TYPES.has(nativeType) && !IO5C_TYPES.has(nativeType) && !isTtlType(nativeType) && !circOf(nativeType) && nativeType !== 'image' && nativeType !== 'textLabel' && nativeType !== 'twoWaySwitch' && nativeType !== 'twoPinLed') occupied.add(key(loc));
+      if (!STD_MEMORY_TYPES.has(nativeType) && !RAM_TYPES.has(nativeType) && !IO_IMPORT.has(nativeType) && !BFH_TYPES.has(nativeType) && !IO5C_IMPORT.has(nativeType) && !isTtlType(nativeType) && !circOf(nativeType) && nativeType !== 'image' && nativeType !== 'textLabel' && nativeType !== 'twoWaySwitch' && nativeType !== 'twoPinLed') occupied.add(key(loc));
       if (nativeType === 'triState' || nativeType === 'controlledInverter') {
         for (const off of controlledOffsets(nativeType, size, leftHanded)) occupied.add(key(local(loc, off, rot)));
       }
@@ -2132,7 +2133,7 @@ export function importCircXmlFile(xmlText: string): ImportedCircFile {
                 ? ramSettings(nativeType, attr).ports.map((p) => p.off)
                 : BFH_TYPES.has(nativeType)
                 ? logisimBfhSettings(nativeType, attr).ports.map((p) => p.off)
-                : IO5C_TYPES.has(nativeType)
+                : IO5C_IMPORT.has(nativeType)
                 ? logisimIo5cPorts(nativeType).map((p) => p.off)
                 : nativeType === 'rgbVideo'
                 ? logisimVideoPorts().map((p) => p.off)
@@ -2681,7 +2682,7 @@ export function importCircXmlFile(xmlText: string): ImportedCircFile {
           );
           continue;
         }
-        if (IO5C_TYPES.has(nativeType)) {
+        if (IO5C_IMPORT.has(nativeType)) {
           // Keyboard / TTY / Telnet (no facing): every pin on its Logisim connection point, our part unrotated, empty
           // (Logisim keeps no buffer or screen contents in the file)
           const st = logisimIo5cSettings(nativeType, attr);

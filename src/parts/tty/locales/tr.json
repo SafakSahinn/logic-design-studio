@@ -1,0 +1,61 @@
+{
+  "meta": {
+    "name": "Metin Terminali",
+    "toolbox": "Metin Terminali",
+    "badge": "TTY",
+    "description": "Satır x sütun metin ekranı: WE açıkken her saat kenarında IN girişindeki 7 bitlik ASCII karakteri yazar; satır sonu (10/13) yeni satıra geçer, geri silme (8) son karakteri siler, form besleme (12) ve CLR ekranı temizler, en altta satırlar yukarı kayar"
+  },
+  "attributes": {
+    "ttyRows": {
+      "label": "Satır",
+      "title": "Ekrandaki satır sayısı (1-48); küçültünce son satırlar kalır"
+    },
+    "ttyCols": {
+      "label": "Sütun",
+      "title": "Bir satırdaki karakter sayısı (1-120); daraltınca uzun satırların sonu kesilir"
+    },
+    "trigger": {
+      "label": "Tetikleme",
+      "title": "Saatin ne zaman etki ettiği; T, J-K, sayaç ve kaydırmalı yazmaç yalnız kenarla tetiklenir",
+      "options": {
+        "rising": "Yükselen kenar",
+        "risingTitle": "0 → 1 geçişinde",
+        "falling": "Düşen kenar",
+        "fallingTitle": "1 → 0 geçişinde"
+      }
+    },
+    "ttyColor": {
+      "label": "Yazı rengi",
+      "title": "Karakterlerin rengi",
+      "options": {
+        "c0": "Siyah",
+        "c1": "Yeşil",
+        "c2": "Kehribar",
+        "c3": "Beyaz",
+        "c4": "Mavi"
+      }
+    },
+    "ttyBg": {
+      "label": "Arka plan",
+      "title": "Ekranın arka plan rengi; varsayılan yarı saydam gri",
+      "options": {
+        "c0": "Yarı saydam gri",
+        "c1": "Beyaz",
+        "c2": "Siyah",
+        "c3": "Koyu mavi",
+        "c4": "Krem"
+      }
+    }
+  },
+  "body": {
+    "title": "{{rows}} satır x {{cols}} sütun; imleç satır {{row}}, sütun {{col}}"
+  },
+  "hdl": {
+    "rising": "yükselen",
+    "falling": "düşen",
+    "inUndefined": "{{label}}: IN tanımsız, simülatör '?' (63) yazar",
+    "comment": "{{label}}: terminal dışarıda; IN/WE/CK/CLR çıkış portu (karakter CK'nin {{edge}} kenarında WE = 1 iken yazılır)",
+    "warning": "{{label}}: metin terminalinin HDL karşılığı yok; IN / WE / CK / CLR çıkış portu oldu, ekranı harici bir sürücü (UART verici, VGA metin denetleyicisi) göstermeli.",
+    "icComment": "{{label}}: IC içindeki terminalin ekranı HDL'de yok, girişleri kullanılmaz"
+  }
+}

@@ -159,13 +159,12 @@ function wrap(e: string): string {
 // ---------------------------------------------------------------------------
 // Netlist
 // ---------------------------------------------------------------------------
-// The ASCII keyboard's values come from outside. Registry parts say their role themselves (the DIP switch, the joystick
-// and the real-time clock are inputs; a port I/O is a block, its pins go both ways)
-const INPUT_TYPES = ['asciiKeyboard'];
+// Registry parts say their role themselves (the DIP switch, the joystick, the real-time clock and the ASCII keyboard
+// are inputs; a port I/O is a block, its pins go both ways)
 const PASSIVE_TYPES = ['textLabel', 'image'];
 // Parts of the component registry say their role themselves (a block by default)
 const partHdlRole = (c: CircuitComponentInstance) => getPart(c.type)?.hdlIo?.role;
-const isHdlInput = (c: CircuitComponentInstance) => INPUT_TYPES.includes(c.type) || partHdlRole(c) === 'input';
+const isHdlInput = (c: CircuitComponentInstance) => partHdlRole(c) === 'input';
 const isHdlOutput = (c: CircuitComponentInstance) => partHdlRole(c) === 'output';
 const isHdlPassive = (c: CircuitComponentInstance) => PASSIVE_TYPES.includes(c.type) || partHdlRole(c) === 'passive';
 // TTL chips whose outputs can float: open collector, an in/out pin, or VCC/GND pins (no power = floating)
@@ -429,20 +428,7 @@ function buildModule(
   });
 
   for (const c of comps) {
-    if (!isHdlInput(c)) continue;
-    if (!INPUT_TYPES.includes(c.type)) {
-      getPart(c.type)?.hdlIo?.ports?.(c, portContext(c));
-      continue;
-    }
-    const label = c.label || c.type;
-    if (c.type === 'asciiKeyboard') {
-      const pd = names.make(`kbd_${label}_data`, 'kbd_data');
-      const ps = names.make(`kbd_${label}_strobe`, 'kbd_strobe');
-      addPort({ name: pd, dir: 'in', width: 7, source: { compId: c.id, type: c.type, group: 'data', pins: c.outputs.slice(0, 7).map((p) => p.id) } });
-      addPort({ name: ps, dir: 'in', width: 1, source: { compId: c.id, type: c.type, group: 'strobe', pins: c.outputs.slice(7, 8).map((p) => p.id) } });
-      c.outputs.slice(0, 7).forEach((p, i) => pinExpr.set(p.id, vecIndex(pd, i)));
-      if (c.outputs[7]) pinExpr.set(c.outputs[7].id, ps);
-    }
+    if (isHdlInput(c)) getPart(c.type)?.hdlIo?.ports?.(c, portContext(c));
   }
 
   // --- internal signals for every block output pin ------------------------
@@ -810,39 +796,33 @@ function buildModule(
         }
         break;
       }
-      case 'keyboard':
-      case 'tty':
       case 'telnet': {
-        // Evolution has no HDL for the keyboard, the terminal or Telnet (their contents live in the simulator). At the
-        // top level they are the outside world's: what the part outputs comes in through input ports, what it reads
-        // goes out through output ports (a UART / PS/2 receiver, a display controller or a network interface is
-        // attached there). Inside an IC (no pins of its own) they are constants, as the simulator sees them there.
+        // Evolution has no HDL for Telnet (its contents live in the simulator; the keyboard and the terminal are
+        // registry parts). At the top level it is the outside world's: what the part outputs comes in through input
+        // ports, what it reads goes out through output ports (a network interface is attached there). Inside an IC (no
+        // pins of its own) it is constant, as the simulator sees it there.
         const label = c.label || c.type;
         const inIdx = (k: string) => c.inputs.findIndex((p) => pinKey(c, p) === k);
         const outIdx = (k: string) => c.outputs.findIndex((p) => pinKey(c, p) === k);
         const lit = (v: number, w: number) => bitLiteral(numberToBits(v, w).map((b) => (b === 1 ? 1 : 0)) as (0 | 1)[]);
-        // An open control input reads what the simulator does with it: RE / WE open = enabled (only 0 stops them),
-        // CLR, WR, RD open = not active, an open clock never makes an edge
+        // An open control input reads what the simulator does with it: WR, RD open = not active, an open clock never
+        // makes an edge
         const ctrl = (k: string, open: string) => {
           const i = inIdx(k);
           return i < 0 ? open : inp(i, open);
         };
-        // Data input: the terminal writes '?' for a word with any undefined bit; Telnet sends 0 for an input wired to
-        // nothing and 255 for an undefined one (both exact, no note)
+        // Data input: Telnet sends 0 for an input wired to nothing and 255 for an undefined one (both exact, no note)
         const dataIn = (w: number): string => {
           const i = inIdx('in');
           const pin = i < 0 ? undefined : c.inputs[i];
           const r = pin ? readBits(pin.id, w) : undefined;
           if (!pin || !r || r.floating || r.mismatch) {
-            const v = c.type === 'tty' ? 63 : !pin || !isConnected(pin.id) ? 0 : 255;
-            body.push(
-              L.comment(c.type === 'tty' ? `${label}: IN tanımsız, simülatör '?' (63) yazar` : `${label}: IN ${v ? 'tanımsız, simülatör 255 gönderir' : 'boşta, simülatör 0 gönderir'}`)
-            );
+            const v = !pin || !isConnected(pin.id) ? 0 : 255;
+            body.push(L.comment(`${label}: IN ${v ? 'tanımsız, simülatör 255 gönderir' : 'boşta, simülatör 0 gönderir'}`));
             return lit(v, w);
           }
           return compose(r.bits);
         };
-        const edge = c.type !== 'telnet' && c.state.trigger === 'falling' ? 'düşen' : 'yükselen';
         if (!spec.subPorts) {
           const inPort = (k: string, w: number) => {
             const i = outIdx(k);
@@ -857,54 +837,21 @@ function buildModule(
             addPort({ name: pn, dir: 'out', width: w, source: { compId: c.id, type: c.type, group: name, pins: i < 0 ? [] : [c.inputs[i].id] } });
             emit(pn, rhs);
           };
-          if (c.type === 'keyboard') {
-            inPort('out', 7);
-            inPort('avl', 1);
-            outPort('en', 're', 1, ctrl('en', L.one));
-            outPort('clk', 'clk', 1, ctrl('clk', L.zero));
-            outPort('clr', 'clr', 1, ctrl('clr', L.zero));
-            body.push(L.comment(`${label}: klavye dışarıda; OUT/AV giriş, RE/CK/CLR çıkış portu (karakter CK'nin ${edge} kenarında RE = 1 iken alınır)`));
-            warnings.push(
-              `${label}: klavyenin HDL karşılığı yok; OUT ve AV giriş portu, RE / CK / CLR çıkış portu oldu. Karakteri bir UART / PS/2 alıcısı gibi harici bir devre vermeli; simülatördeki tampon HDL'de yok.`
-            );
-          } else if (c.type === 'tty') {
-            outPort('in', 'in', 7, dataIn(7));
-            outPort('we', 'we', 1, ctrl('we', L.one));
-            outPort('clk', 'clk', 1, ctrl('clk', L.zero));
-            outPort('clr', 'clr', 1, ctrl('clr', L.zero));
-            body.push(L.comment(`${label}: terminal dışarıda; IN/WE/CK/CLR çıkış portu (karakter CK'nin ${edge} kenarında WE = 1 iken yazılır)`));
-            warnings.push(
-              `${label}: metin terminalinin HDL karşılığı yok; IN / WE / CK / CLR çıkış portu oldu, ekranı harici bir sürücü (UART verici, VGA metin denetleyicisi) göstermeli.`
-            );
-          } else {
-            inPort('out', 8);
-            inPort('av', 1);
-            outPort('in', 'in', 8, dataIn(8));
-            outPort('wr', 'wr', 1, ctrl('wr', L.zero));
-            outPort('rd', 'rd', 1, ctrl('rd', L.zero));
-            outPort('clk', 'clk', 1, ctrl('clk', L.zero));
-            body.push(L.comment(`${label}: Telnet dışarıda; OUT/AV giriş, IN/WR/RD/CK çıkış portu (bayt CK'nin yükselen kenarında)`));
-            warnings.push(
-              `${label}: Telnet'in HDL karşılığı yok; OUT ve AV giriş portu, IN / WR / RD / CK çıkış portu oldu. Ağ bağlantısını harici bir arayüz (UART köprüsü, Ethernet çekirdeği) sağlamalı.`
-            );
-          }
+          inPort('out', 8);
+          inPort('av', 1);
+          outPort('in', 'in', 8, dataIn(8));
+          outPort('wr', 'wr', 1, ctrl('wr', L.zero));
+          outPort('rd', 'rd', 1, ctrl('rd', L.zero));
+          outPort('clk', 'clk', 1, ctrl('clk', L.zero));
+          body.push(L.comment(`${label}: Telnet dışarıda; OUT/AV giriş, IN/WR/RD/CK çıkış portu (bayt CK'nin yükselen kenarında)`));
+          warnings.push(
+            `${label}: Telnet'in HDL karşılığı yok; OUT ve AV giriş portu, IN / WR / RD / CK çıkış portu oldu. Ağ bağlantısını harici bir arayüz (UART köprüsü, Ethernet çekirdeği) sağlamalı.`
+          );
           break;
         }
         // Inside an IC
-        if (c.type === 'tty') {
-          body.push(L.comment(`${label}: IC içindeki terminalin ekranı HDL'de yok, girişleri kullanılmaz`));
-          break;
-        }
-        const avI = outIdx(c.type === 'keyboard' ? 'avl' : 'av');
+        const avI = outIdx('av');
         const oI = outIdx('out');
-        if (c.type === 'keyboard') {
-          // Nobody types into a keyboard inside an IC: what its buffer holds now is not in the HDL
-          if (avI >= 0) emit(out[avI], L.zero);
-          if (oI >= 0) emit(out[oI], lit(0, 7));
-          body.push(L.comment(`${label}: IC içinde klavye tamponu boş kabul edildi (AV 0, OUT 0)`));
-          if ((c.state.kbdBuf ?? '') !== '') warnings.push(`${label}: IC içindeki klavyenin tamponundaki ${(c.state.kbdBuf ?? '').length} karakter HDL'de yok; AV 0, OUT 0 verildi.`);
-          break;
-        }
         // Telnet inside an IC has no network: its buffer stays empty, so AV = 0 and OUT = 255 while RD = 1 (x otherwise)
         if (avI >= 0) emit(out[avI], L.zero);
         if (oI >= 0) {
@@ -1010,6 +957,7 @@ function buildModule(
           // Registered part (Aşama 6): it writes its own lines through the context, never importing this module
           part.hdl(c, {
             lang,
+            inIc: !!spec.subPorts,
             zero: L.zero,
             one: L.one,
             input: (i, quiet, open) => {
