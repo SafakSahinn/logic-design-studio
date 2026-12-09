@@ -1,0 +1,1260 @@
+{
+  "74hc283": {
+    "name": "4-Bit Binary Full Adder with Fast Carry",
+    "category": "Arithmetic / ALU",
+    "description": "High-speed CMOS adder that adds two 4-bit binary numbers (A3..A0 and B3..B0) and the carry input (C0), giving a 4-bit sum (Σ3..Σ0) and a carry output (C4). Its look-ahead carry architecture keeps the delay low.",
+    "pins": {
+      "1": "Sum Bit 1 Output",
+      "2": "B Operand Bit 1 Input",
+      "3": "A Operand Bit 1 Input",
+      "4": "Sum Bit 0 Output",
+      "5": "A Operand Bit 0 (LSB) Input",
+      "6": "B Operand Bit 0 (LSB) Input",
+      "7": "Carry Input (Carry-In)",
+      "8": "Ground (0V)",
+      "9": "Carry Output (Carry-Out)",
+      "10": "Sum Bit 3 (MSB) Output",
+      "11": "B Operand Bit 3 (MSB) Input",
+      "12": "A Operand Bit 3 (MSB) Input",
+      "13": "Sum Bit 2 Output",
+      "14": "A Operand Bit 2 Input",
+      "15": "B Operand Bit 2 Input",
+      "16": "Supply Voltage (+5V)"
+    },
+    "truthTableHeaders": [
+      "C0 (Cin)",
+      "A3..A0",
+      "B3..B0",
+      "C4 (Cout)",
+      "Σ3..Σ0 (Sum)"
+    ],
+    "truthTableRows": [
+      [
+        "0",
+        "0000 (0)",
+        "0000 (0)",
+        "0",
+        "0000 (0)"
+      ],
+      [
+        "0",
+        "0101 (5)",
+        "0011 (3)",
+        "0",
+        "1000 (8)"
+      ],
+      [
+        "0",
+        "1010 (10)",
+        "0110 (6)",
+        "1",
+        "0000 (16 mod 16)"
+      ],
+      [
+        "1",
+        "0111 (7)",
+        "0010 (2)",
+        "0",
+        "1010 (10)"
+      ],
+      [
+        "1",
+        "1111 (15)",
+        "0000 (0)",
+        "1",
+        "0000 (16 mod 16)"
+      ],
+      [
+        "1",
+        "1111 (15)",
+        "1111 (15)",
+        "1",
+        "1111 (31 mod 16)"
+      ]
+    ],
+    "features": [
+      "Parallel fast carry (look-ahead carry) architecture",
+      "High fan-out outputs (drive up to 10 LSTTL loads)",
+      "Wide operating voltage (2V - 6V)",
+      "Cascadable: the C4 output can drive the C0 input of the next stage directly"
+    ],
+    "applicationNotes": "When the sum of the two 4-bit numbers exceeds 15, the C4 pin goes to logic 1. Connecting this output to the C0 input of the next 74HC283 makes 8-bit, 16-bit or 32-bit adders easy to build."
+  },
+  "74hc181": {
+    "name": "4-Bit Arithmetic Logic Unit (ALU)",
+    "category": "Arithmetic / ALU",
+    "description": "The legendary chip at the heart of early processors. With the S0..S3 select inputs and the M pin (mode: 0 = arithmetic, 1 = logic) it performs 16 arithmetic operations (addition, subtraction, negation and more) and 16 logic operations (AND, OR, XOR, NOT and more).",
+    "simulatorNote": "A 4-bit parametric ALU is placed on the canvas: 8 operations (0 ADD, 1 SUB, 2 AND, 3 OR, 4 XOR, 5 NOR, 6 SLT, 7 pass B), the operation code enters on a single 3-bit pin, and it has Z N C V flags. It has no M, P, G or A=B pins and does not model the 32 functions of the 74HC181.",
+    "pins": {
+      "1": "B Data Bit 0",
+      "2": "A Data Bit 0",
+      "3": "Function Select Bit 3",
+      "4": "Function Select Bit 2",
+      "5": "Function Select Bit 1",
+      "6": "Function Select Bit 0",
+      "7": "Carry Input (Active Low)",
+      "8": "Mode (L: Arithmetic, H: Logic)",
+      "9": "Result Bit 0",
+      "10": "Result Bit 1",
+      "11": "Result Bit 2",
+      "12": "Ground (0V)",
+      "13": "Result Bit 3",
+      "14": "Equality Open-Collector Output",
+      "15": "Carry Propagate",
+      "16": "Carry Output",
+      "17": "Carry Generate",
+      "18": "B Data Bit 3",
+      "19": "A Data Bit 3",
+      "20": "B Data Bit 2",
+      "21": "A Data Bit 2",
+      "22": "B Data Bit 1",
+      "23": "A Data Bit 1",
+      "24": "Supply Voltage (+5V)"
+    },
+    "truthTableHeaders": [
+      "M (Mode)",
+      "S3 S2 S1 S0",
+      "Function (Arithmetic/Logic)",
+      "Description"
+    ],
+    "truthTableRows": [
+      [
+        "H (1)",
+        "0 0 0 0",
+        "F = NOT A",
+        "Bitwise Inversion"
+      ],
+      [
+        "H (1)",
+        "0 1 1 0",
+        "F = A XOR B",
+        "Exclusive OR"
+      ],
+      [
+        "H (1)",
+        "1 0 1 1",
+        "F = A AND B",
+        "Logical AND"
+      ],
+      [
+        "H (1)",
+        "1 1 1 0",
+        "F = A OR B",
+        "Logical OR"
+      ],
+      [
+        "L (0)",
+        "1 0 0 1",
+        "F = A PLUS B",
+        "Binary Addition (for Cn=1)"
+      ],
+      [
+        "L (0)",
+        "0 1 1 0",
+        "F = A MINUS B - 1",
+        "Binary Subtraction"
+      ],
+      [
+        "L (0)",
+        "1 1 1 1",
+        "F = A MINUS 1",
+        "Decrement"
+      ],
+      [
+        "L (0)",
+        "0 0 0 0",
+        "F = A",
+        "Direct Transfer"
+      ]
+    ],
+    "features": [
+      "All 32 functions: 16 arithmetic and 16 logic operations",
+      "Look-ahead carry outputs (P and G pins for a 74HC182)",
+      "A=B open-collector comparison output",
+      "Cornerstone of the classic PDP-11 and early minicomputer architectures"
+    ],
+    "applicationNotes": "When the M pin is pulled to logic 1, the internal carry propagation is blocked and every operation is carried out bit by bit as an independent logic operation. When M is logic 0, full arithmetic addition/subtraction takes place."
+  },
+  "74hc85": {
+    "name": "4-Bit Magnitude Comparator",
+    "category": "Comparator",
+    "description": "Compares two 4-bit binary or BCD words (A3..A0 and B3..B0) by magnitude and sets one of the A>B, A<B or A=B outputs to logic 1. The cascade inputs allow n-bit comparators to be built.",
+    "pins": {
+      "1": "B Operand Bit 3 (MSB)",
+      "2": "Cascade Input: A < B",
+      "3": "Cascade Input: A = B",
+      "4": "Cascade Input: A > B",
+      "5": "Output: A Greater Than B",
+      "6": "Output: A Equal to B",
+      "7": "Output: A Less Than B",
+      "8": "Ground (0V)",
+      "9": "B Operand Bit 0 (LSB)",
+      "10": "A Operand Bit 0 (LSB)",
+      "11": "B Operand Bit 1",
+      "12": "A Operand Bit 1",
+      "13": "A Operand Bit 2",
+      "14": "B Operand Bit 2",
+      "15": "A Operand Bit 3 (MSB)",
+      "16": "Supply Voltage (+5V)"
+    },
+    "truthTableHeaders": [
+      "Condition (A vs B)",
+      "I(A>B)",
+      "I(A<B)",
+      "I(A=B)",
+      "A>B Out",
+      "A<B Out",
+      "A=B Out"
+    ],
+    "truthTableRows": [
+      [
+        "A3 > B3 or MSB first",
+        "X",
+        "X",
+        "X",
+        "1",
+        "0",
+        "0"
+      ],
+      [
+        "A3 < B3 or MSB first",
+        "X",
+        "X",
+        "X",
+        "0",
+        "1",
+        "0"
+      ],
+      [
+        "A = B (All bits equal)",
+        "1",
+        "0",
+        "0",
+        "1",
+        "0",
+        "0"
+      ],
+      [
+        "A = B (All bits equal)",
+        "0",
+        "1",
+        "0",
+        "0",
+        "1",
+        "0"
+      ],
+      [
+        "A = B (All bits equal)",
+        "0",
+        "0",
+        "1",
+        "0",
+        "0",
+        "1"
+      ]
+    ],
+    "features": [
+      "Expandable cascade architecture (one chip 4-bit, two chips 8-bit)",
+      "Fully compatible with binary and BCD formats",
+      "High noise immunity and low power consumption"
+    ],
+    "applicationNotes": "When the chip is used alone, the I(A=B) pin must be tied to logic 1 (VCC) and the I(A>B) and I(A<B) pins to logic 0 (GND)."
+  },
+  "74hc151": {
+    "name": "8-Input Data Selector / Multiplexer",
+    "category": "Selector / Multiplexer",
+    "description": "General-purpose data router that selects one of 8 data inputs (D0..D7) by the 3-bit address code (S2, S1, S0) and passes it to the Y output and its complement to the W output.",
+    "pins": {
+      "1": "Data Input 3",
+      "2": "Data Input 2",
+      "3": "Data Input 1",
+      "4": "Data Input 0",
+      "5": "Selected Data Output",
+      "6": "Inverted Data Output (Y')",
+      "7": "Enable (Active Low)",
+      "8": "Ground (0V)",
+      "9": "Address Select Bit 2 (MSB)",
+      "10": "Address Select Bit 1",
+      "11": "Address Select Bit 0 (LSB)",
+      "12": "Data Input 7",
+      "13": "Data Input 6",
+      "14": "Data Input 5",
+      "15": "Data Input 4",
+      "16": "Supply Voltage (+5V)"
+    },
+    "truthTableHeaders": [
+      "E' (Enable)",
+      "S2",
+      "S1",
+      "S0",
+      "Y Output",
+      "W Output (Y')"
+    ],
+    "truthTableRows": [
+      [
+        "1 (H)",
+        "X",
+        "X",
+        "X",
+        "0",
+        "1"
+      ],
+      [
+        "0 (L)",
+        "0",
+        "0",
+        "0",
+        "D0",
+        "D0'"
+      ],
+      [
+        "0 (L)",
+        "0",
+        "0",
+        "1",
+        "D1",
+        "D1'"
+      ],
+      [
+        "0 (L)",
+        "0",
+        "1",
+        "0",
+        "D2",
+        "D2'"
+      ],
+      [
+        "0 (L)",
+        "0",
+        "1",
+        "1",
+        "D3",
+        "D3'"
+      ],
+      [
+        "0 (L)",
+        "1",
+        "0",
+        "0",
+        "D4",
+        "D4'"
+      ],
+      [
+        "0 (L)",
+        "1",
+        "0",
+        "1",
+        "D5",
+        "D5'"
+      ],
+      [
+        "0 (L)",
+        "1",
+        "1",
+        "0",
+        "D6",
+        "D6'"
+      ],
+      [
+        "0 (L)",
+        "1",
+        "1",
+        "1",
+        "D7",
+        "D7'"
+      ]
+    ],
+    "features": [
+      "Turns truth tables directly into hardware logic functions",
+      "Simultaneous complementary outputs (both Y and Y')",
+      "Active-low strobe/enable pin"
+    ],
+    "applicationNotes": "Any 3- or 4-variable logic function can be built with a single 74HC151 multiplexer, without extra logic gates."
+  },
+  "74hc139": {
+    "name": "Dual 2-to-4 Line Decoder / Demultiplexer",
+    "category": "Decoder / Demux",
+    "description": "Holds two independent 2-input, 4-output decoders in one package. Each turns a 2-bit binary address into one of 4 active-low outputs. It is the standard part in memory address decoding (chip select) circuits.",
+    "pins": {
+      "1": "Section 1 Enable (Active Low)",
+      "2": "Section 1 Address Bit 0",
+      "3": "Section 1 Address Bit 1",
+      "4": "Section 1 Output 0",
+      "5": "Section 1 Output 1",
+      "6": "Section 1 Output 2",
+      "7": "Section 1 Output 3",
+      "8": "Ground (0V)",
+      "9": "Section 2 Output 3",
+      "10": "Section 2 Output 2",
+      "11": "Section 2 Output 1",
+      "12": "Section 2 Output 0",
+      "13": "Section 2 Address Bit 1",
+      "14": "Section 2 Address Bit 0",
+      "15": "Section 2 Enable (Active Low)",
+      "16": "Supply Voltage (+5V)"
+    },
+    "truthTableHeaders": [
+      "E' (Enable)",
+      "A1",
+      "A0",
+      "Y0",
+      "Y1",
+      "Y2",
+      "Y3"
+    ],
+    "truthTableRows": [
+      [
+        "1 (H)",
+        "X",
+        "X",
+        "1 (Inactive)",
+        "1 (Inactive)",
+        "1 (Inactive)",
+        "1 (Inactive)"
+      ],
+      [
+        "0 (L)",
+        "0",
+        "0",
+        "0 (Active)",
+        "1",
+        "1",
+        "1"
+      ],
+      [
+        "0 (L)",
+        "0",
+        "1",
+        "1",
+        "0 (Active)",
+        "1",
+        "1"
+      ],
+      [
+        "0 (L)",
+        "1",
+        "0",
+        "1",
+        "1",
+        "0 (Active)",
+        "1"
+      ],
+      [
+        "0 (L)",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1",
+        "0 (Active)"
+      ]
+    ],
+    "features": [
+      "Two fully independent decoder units",
+      "Active-low outputs (fully compatible with microprocessor CS/CE pins)",
+      "Usable as a 1-to-4 demultiplexer (the E pin becomes the data input)"
+    ],
+    "applicationNotes": "Feeding serial data into the enable pin gives a 1-to-4 demultiplexer: the address inputs choose which line the data goes to."
+  },
+  "74hc148": {
+    "name": "8-to-3 Line Priority Encoder",
+    "category": "Encoder",
+    "description": "Finds the highest-priority one of 8 active-low input lines (starting from line 7) and produces a 3-bit binary code. It is a key part of hardware interrupt controllers.",
+    "pins": {
+      "1": "Input 4",
+      "2": "Input 5",
+      "3": "Input 6",
+      "4": "Input 7 (Highest Priority)",
+      "5": "Enable Input (Active Low)",
+      "6": "Binary Code Output 2 (MSB)",
+      "7": "Binary Code Output 1",
+      "8": "Ground (0V)",
+      "9": "Binary Code Output 0 (LSB)",
+      "10": "Input 0 (Lowest Priority)",
+      "11": "Input 1",
+      "12": "Input 2",
+      "13": "Input 3",
+      "14": "Group Signal (0 when any input is active)",
+      "15": "Enable Output (for cascading)",
+      "16": "Supply Voltage (+5V)"
+    },
+    "truthTableHeaders": [
+      "EI'",
+      "I7'..I0' (Priority)",
+      "A2'",
+      "A1'",
+      "A0'",
+      "GS'",
+      "EO'"
+    ],
+    "truthTableRows": [
+      [
+        "1 (H)",
+        "X",
+        "1",
+        "1",
+        "1",
+        "1",
+        "1"
+      ],
+      [
+        "0 (L)",
+        "I7 = 0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "1"
+      ],
+      [
+        "0 (L)",
+        "I7=1, I6=0",
+        "0",
+        "0",
+        "1",
+        "0",
+        "1"
+      ],
+      [
+        "0 (L)",
+        "I7=1..I1=1, I0=0",
+        "1",
+        "1",
+        "1",
+        "0",
+        "1"
+      ],
+      [
+        "0 (L)",
+        "All Inputs 1 (Idle)",
+        "1",
+        "1",
+        "1",
+        "1",
+        "0"
+      ]
+    ],
+    "features": [
+      "Strict priority order between the inputs (I7 > I6 > ... > I0)",
+      "Group Signal (GS) and Enable Output (EO) for cascading",
+      "Basic building block of interrupt priority control and flash A/D converters"
+    ],
+    "applicationNotes": "Connecting the EO output to the EI input of the next stage builds 16-, 32- or 64-channel priority encoder cascades."
+  },
+  "74hc161": {
+    "name": "Synchronous 4-Bit Binary Counter (Asynchronous Reset)",
+    "category": "Counter / Sequential",
+    "description": "Synchronous counter that counts from 0 to 15 on the rising clock edge. With the asynchronous master reset (MR') and parallel load (SPE') pins it can start from any number or be set up as a modulo counter (mod-10, mod-12).",
+    "pins": {
+      "1": "Asynchronous Reset (Active Low)",
+      "2": "Clock Pulse Input (Rising Edge)",
+      "3": "Parallel Load Data 0",
+      "4": "Parallel Load Data 1",
+      "5": "Parallel Load Data 2",
+      "6": "Parallel Load Data 3",
+      "7": "Count Enable Parallel",
+      "8": "Ground (0V)",
+      "9": "Synchronous Parallel Enable (Active Low)",
+      "10": "Count Enable Trickle",
+      "11": "Counter Output Bit 3 (MSB)",
+      "12": "Counter Output Bit 2",
+      "13": "Counter Output Bit 1",
+      "14": "Counter Output Bit 0 (LSB)",
+      "15": "Terminal Count (overflow: 1 when Q=15)",
+      "16": "Supply Voltage (+5V)"
+    },
+    "truthTableHeaders": [
+      "MR'",
+      "CLK",
+      "SPE'",
+      "CEP·CET",
+      "Operating Mode",
+      "Output Q3..Q0"
+    ],
+    "truthTableRows": [
+      [
+        "0 (L)",
+        "X",
+        "X",
+        "X",
+        "Asynchronous Reset",
+        "0000"
+      ],
+      [
+        "1 (H)",
+        "↑",
+        "0 (L)",
+        "X",
+        "Parallel Load (Preset)",
+        "D3 D2 D1 D0"
+      ],
+      [
+        "1 (H)",
+        "↑",
+        "1 (H)",
+        "1 (H)",
+        "Count Up",
+        "Q + 1"
+      ],
+      [
+        "1 (H)",
+        "↑",
+        "1 (H)",
+        "0 (L)",
+        "Hold",
+        "Q (Unchanged)"
+      ]
+    ],
+    "features": [
+      "All flip-flops are clocked by the same pulse, so the outputs change together",
+      "Terminal Count (TC) pin for cascading counters without extra delay",
+      "Synchronous design that stays glitch-free even at high frequencies"
+    ],
+    "applicationNotes": "When the Q3..Q0 outputs are 1111 (15) and CET is logic 1, the TC pin goes to logic 1 and drives the CET input of the next counter."
+  },
+  "74hc194": {
+    "name": "4-Bit Bidirectional Universal Shift Register",
+    "category": "Sequential / Register",
+    "description": "Universal register with four operating modes: parallel load, shift right, shift left and hold. It is a staple of processor data paths.",
+    "pins": {
+      "1": "Asynchronous Master Reset (Active Low)",
+      "2": "Serial Data Input, Shift Right",
+      "3": "Parallel Data Input 0",
+      "4": "Parallel Data Input 1",
+      "5": "Parallel Data Input 2",
+      "6": "Parallel Data Input 3",
+      "7": "Serial Data Input, Shift Left",
+      "8": "Ground (0V)",
+      "9": "Mode Control Bit 0",
+      "10": "Mode Control Bit 1",
+      "11": "Clock Input (Rising Edge)",
+      "12": "Parallel Output 3",
+      "13": "Parallel Output 2",
+      "14": "Parallel Output 1",
+      "15": "Parallel Output 0",
+      "16": "Supply Voltage (+5V)"
+    },
+    "truthTableHeaders": [
+      "S1",
+      "S0",
+      "Operating Mode",
+      "CLK",
+      "Behavior"
+    ],
+    "truthTableRows": [
+      [
+        "0",
+        "0",
+        "Hold",
+        "↑",
+        "Q0..Q3 unchanged"
+      ],
+      [
+        "0",
+        "1",
+        "Shift Right",
+        "↑",
+        "Q0=DSR, Q1=Q0, Q2=Q1, Q3=Q2"
+      ],
+      [
+        "1",
+        "0",
+        "Shift Left",
+        "↑",
+        "Q3=DSL, Q2=Q3, Q1=Q2, Q0=Q1"
+      ],
+      [
+        "1",
+        "1",
+        "Parallel Load",
+        "↑",
+        "Q0=D0, Q1=D1, Q2=D2, Q3=D3"
+      ]
+    ],
+    "features": [
+      "Serial-in/parallel-out (SIPO) and parallel-in/serial-out (PISO) conversion",
+      "Bidirectional (right / left) shifting",
+      "Asynchronous direct reset"
+    ],
+    "applicationNotes": "S1 and S0 are the control signals; in ALU multiplier/divider units they drive the multiplication (shift left) and division (shift right) algorithms."
+  },
+  "74hc189": {
+    "name": "64-Bit (16x4) High-Speed Static RAM",
+    "category": "Memory / RAM",
+    "description": "Very fast SRAM chip with 16 addresses of 4 bits each (16 words x 4 bits). It has A0..A3 address inputs, D0..D3 data inputs and inverted Q0'..Q3' outputs, and is controlled by CS' (chip select) and WE' (write enable).",
+    "simulatorNote": "A 16x4 RAM is placed on the canvas (4-bit address, separate 4-bit data input and output). It writes on the clock (on the rising CLK edge while WE=1) and reads at once; its outputs are not inverted and OE is active high (the output floats while OE = 0, like CS' on the chip). The memory starts cleared.",
+    "pins": {
+      "1": "Address Input Bit 0",
+      "2": "Chip Select (Active Low)",
+      "3": "Write Enable (Active Low)",
+      "4": "Data Input Bit 0",
+      "5": "Data Output Bit 0 (Inverted)",
+      "6": "Data Input Bit 1",
+      "7": "Data Output Bit 1 (Inverted)",
+      "8": "Ground (0V)",
+      "9": "Data Output Bit 2 (Inverted)",
+      "10": "Data Input Bit 2",
+      "11": "Data Output Bit 3 (Inverted)",
+      "12": "Data Input Bit 3",
+      "13": "Address Input Bit 3 (MSB)",
+      "14": "Address Input Bit 2",
+      "15": "Address Input Bit 1",
+      "16": "Supply Voltage (+5V)"
+    },
+    "truthTableHeaders": [
+      "CS' (Chip Select)",
+      "WE' (Write Enable)",
+      "Operation",
+      "Output Q0..Q3"
+    ],
+    "truthTableRows": [
+      [
+        "0 (L)",
+        "0 (L)",
+        "Write (D into RAM[Addr])",
+        "High Impedance (Hi-Z)"
+      ],
+      [
+        "0 (L)",
+        "1 (H)",
+        "Read (RAM[Addr])",
+        "Inverse of Stored Data"
+      ],
+      [
+        "1 (H)",
+        "X",
+        "Disabled (Standby / Tri-State)",
+        "High Impedance (Hi-Z)"
+      ]
+    ],
+    "features": [
+      "Fast access time (static memory cells, no refresh circuit needed)",
+      "Simple interface (separate data inputs and outputs)",
+      "Ideal for processor register file designs"
+    ],
+    "applicationNotes": "Writing is unclocked: as long as CS' and WE' are 0, the D inputs are written to the selected address, so the address must settle before WE' goes to 0. While WE' is 1, the inverse of the data at the selected address is held on the Q' outputs; add inverters on the outputs to get the true data."
+  },
+  "74hc74": {
+    "name": "Dual D-Type Positive-Edge-Triggered Flip-Flop",
+    "category": "Sequential / Flip-Flop",
+    "description": "Holds two independent D flip-flops in one package. Each one has asynchronous preset (PRE') and clear (CLR') inputs. On the rising clock edge it copies the logic level of the D input to the Q output.",
+    "pins": {
+      "1": "Flip-Flop 1 Asynchronous Clear",
+      "2": "Flip-Flop 1 Data Input",
+      "3": "Flip-Flop 1 Clock Input (↑)",
+      "4": "Flip-Flop 1 Asynchronous Preset",
+      "5": "Flip-Flop 1 Output",
+      "6": "Flip-Flop 1 Inverted Output",
+      "7": "Ground (0V)",
+      "8": "Flip-Flop 2 Inverted Output",
+      "9": "Flip-Flop 2 Output",
+      "10": "Flip-Flop 2 Asynchronous Preset",
+      "11": "Flip-Flop 2 Clock Input (↑)",
+      "12": "Flip-Flop 2 Data Input",
+      "13": "Flip-Flop 2 Asynchronous Clear",
+      "14": "Supply Voltage (+5V)"
+    },
+    "truthTableHeaders": [
+      "PRE'",
+      "CLR'",
+      "CLK",
+      "D",
+      "Q",
+      "Q'"
+    ],
+    "truthTableRows": [
+      [
+        "0 (L)",
+        "1 (H)",
+        "X",
+        "X",
+        "1",
+        "0"
+      ],
+      [
+        "1 (H)",
+        "0 (L)",
+        "X",
+        "X",
+        "0",
+        "1"
+      ],
+      [
+        "0 (L)",
+        "0 (L)",
+        "X",
+        "X",
+        "1 (Unstable)",
+        "1 (Unstable)"
+      ],
+      [
+        "1 (H)",
+        "1 (H)",
+        "↑",
+        "1",
+        "1",
+        "0"
+      ],
+      [
+        "1 (H)",
+        "1 (H)",
+        "↑",
+        "0",
+        "0",
+        "1"
+      ],
+      [
+        "1 (H)",
+        "1 (H)",
+        "L/H",
+        "X",
+        "Q0 (Hold)",
+        "Q0' (Hold)"
+      ]
+    ],
+    "features": [
+      "Safe edge-triggered operation",
+      "The asynchronous PRE and CLR inputs take priority over the clock",
+      "Frequency divider (connecting Q' to D gives f/2)"
+    ],
+    "applicationNotes": "When the Q' output is fed back to the D input, the flip-flop toggles on every clock pulse and divides the input clock frequency exactly in half (f/2)."
+  },
+  "74hc76": {
+    "name": "Dual J-K Flip-Flop with Preset and Clear",
+    "category": "Sequential / Flip-Flop",
+    "description": "The JK flip-flop, the universal flip-flop type, performs hold (00), reset (01), set (10) and toggle (11) according to its J and K inputs.",
+    "pins": {
+      "1": "Flip-Flop 1 Clock Input",
+      "2": "Flip-Flop 1 Asynchronous Preset",
+      "3": "Flip-Flop 1 Asynchronous Clear",
+      "4": "Flip-Flop 1 J Input",
+      "5": "Supply Voltage (+5V)",
+      "6": "Flip-Flop 2 Clock Input",
+      "7": "Flip-Flop 2 Asynchronous Preset",
+      "8": "Flip-Flop 2 Asynchronous Clear",
+      "9": "Flip-Flop 2 J Input",
+      "10": "Flip-Flop 2 Inverted Output",
+      "11": "Flip-Flop 2 Output",
+      "12": "Flip-Flop 2 K Input",
+      "13": "Ground (0V)",
+      "14": "Flip-Flop 1 Inverted Output",
+      "15": "Flip-Flop 1 Output",
+      "16": "Flip-Flop 1 K Input"
+    },
+    "truthTableHeaders": [
+      "CLK",
+      "J",
+      "K",
+      "Qn+1 (Next State)",
+      "Description"
+    ],
+    "truthTableRows": [
+      [
+        "↓",
+        "0",
+        "0",
+        "Qn",
+        "Hold (No Change)"
+      ],
+      [
+        "↓",
+        "0",
+        "1",
+        "0",
+        "Reset"
+      ],
+      [
+        "↓",
+        "1",
+        "0",
+        "1",
+        "Set"
+      ],
+      [
+        "↓",
+        "1",
+        "1",
+        "Qn'",
+        "Toggle"
+      ]
+    ],
+    "features": [
+      "Clean toggle mode when J=1, K=1 (the basis of asynchronous binary counters)",
+      "Independent PRE and CLR inputs",
+      "Negative-edge triggered (as the clock falls from 1 to 0)"
+    ],
+    "applicationNotes": "With the J and K pins pulled to logic 1 it behaves as a T (toggle) flip-flop; chaining several of them gives asynchronous binary counters."
+  },
+  "74hc08": {
+    "name": "Quad 2-Input AND Gate",
+    "category": "Basic Gates",
+    "description": "Provides four independent 2-input AND gates in one package. The output is logic 1 when both inputs are logic 1.",
+    "pins": {
+      "1": "Gate 1 Input A",
+      "2": "Gate 1 Input B",
+      "3": "Gate 1 Output (A·B)",
+      "4": "Gate 2 Input A",
+      "5": "Gate 2 Input B",
+      "6": "Gate 2 Output (A·B)",
+      "7": "Ground (0V)",
+      "8": "Gate 3 Output (A·B)",
+      "9": "Gate 3 Input A",
+      "10": "Gate 3 Input B",
+      "11": "Gate 4 Output (A·B)",
+      "12": "Gate 4 Input A",
+      "13": "Gate 4 Input B",
+      "14": "Supply Voltage (+5V)"
+    },
+    "truthTableHeaders": [
+      "A",
+      "B",
+      "Y = A · B"
+    ],
+    "truthTableRows": [
+      [
+        "0",
+        "0",
+        "0"
+      ],
+      [
+        "0",
+        "1",
+        "0"
+      ],
+      [
+        "1",
+        "0",
+        "0"
+      ],
+      [
+        "1",
+        "1",
+        "1"
+      ]
+    ],
+    "features": [
+      "Short propagation delay (~9ns)",
+      "Standard CMOS/TTL pinout",
+      "Buffered outputs"
+    ],
+    "applicationNotes": "Common in the intermediate gates of address decoders and in enable (masking) signals."
+  },
+  "74hc86": {
+    "name": "Quad 2-Input Exclusive-OR Gate",
+    "category": "Basic Gates",
+    "description": "Provides four independent XOR gates in one package. The output is logic 1 when the inputs differ and logic 0 when they are equal. It is the basis of parity and adder circuits.",
+    "pins": {
+      "1": "Gate 1 Input A",
+      "2": "Gate 1 Input B",
+      "3": "Gate 1 Output (A⊕B)",
+      "4": "Gate 2 Input A",
+      "5": "Gate 2 Input B",
+      "6": "Gate 2 Output (A⊕B)",
+      "7": "Ground (0V)",
+      "8": "Gate 3 Output (A⊕B)",
+      "9": "Gate 3 Input A",
+      "10": "Gate 3 Input B",
+      "11": "Gate 4 Output (A⊕B)",
+      "12": "Gate 4 Input A",
+      "13": "Gate 4 Input B",
+      "14": "Supply Voltage (+5V)"
+    },
+    "truthTableHeaders": [
+      "A",
+      "B",
+      "Y = A ⊕ B"
+    ],
+    "truthTableRows": [
+      [
+        "0",
+        "0",
+        "0"
+      ],
+      [
+        "0",
+        "1",
+        "1"
+      ],
+      [
+        "1",
+        "0",
+        "1"
+      ],
+      [
+        "1",
+        "1",
+        "0"
+      ]
+    ],
+    "features": [
+      "Acts as a controlled inverter when one input is set to 1",
+      "Forms the sum stage of binary adders (half adder, full adder)",
+      "Key part of CRC and Hamming error-correction circuits"
+    ],
+    "applicationNotes": "With a control bit on input B it works as Y=A (buffer) when control=0 and as Y=A' (inverter) when control=1."
+  },
+  "74hc138": {
+    "name": "3-to-8 Line Decoder / Demultiplexer",
+    "category": "Decoder / Demux",
+    "description": "Turns a 3-bit binary address (A0..A2) into one of 8 active-low outputs. It is the industry standard for memory addressing, I/O port selection and minterm generation.",
+    "pins": {
+      "1": "Address Input Bit 0",
+      "2": "Address Input Bit 1",
+      "3": "Address Input Bit 2",
+      "4": "Enable 1 (Active Low)",
+      "5": "Enable 2 (Active Low)",
+      "6": "Enable 3 (Active High)",
+      "7": "Output 7 (m7)",
+      "8": "Ground (0V)",
+      "9": "Output 6 (m6)",
+      "10": "Output 5 (m5)",
+      "11": "Output 4 (m4)",
+      "12": "Output 3 (m3)",
+      "13": "Output 2 (m2)",
+      "14": "Output 1 (m1)",
+      "15": "Output 0 (m0)",
+      "16": "Supply Voltage (+5V)"
+    },
+    "truthTableHeaders": [
+      "E3 · E2' · E1'",
+      "A2",
+      "A1",
+      "A0",
+      "Active Output",
+      "Description"
+    ],
+    "truthTableRows": [
+      [
+        "0 (Inactive)",
+        "X",
+        "X",
+        "X",
+        "None (All 1)",
+        "All outputs disabled"
+      ],
+      [
+        "1 (Active)",
+        "0",
+        "0",
+        "0",
+        "Y0 = 0 (Active)",
+        "Minterm m0 selected"
+      ],
+      [
+        "1 (Active)",
+        "0",
+        "0",
+        "1",
+        "Y1 = 0 (Active)",
+        "Minterm m1 selected"
+      ],
+      [
+        "1 (Active)",
+        "0",
+        "1",
+        "0",
+        "Y2 = 0 (Active)",
+        "Minterm m2 selected"
+      ],
+      [
+        "1 (Active)",
+        "0",
+        "1",
+        "1",
+        "Y3 = 0 (Active)",
+        "Minterm m3 selected"
+      ],
+      [
+        "1 (Active)",
+        "1",
+        "0",
+        "0",
+        "Y4 = 0 (Active)",
+        "Minterm m4 selected"
+      ],
+      [
+        "1 (Active)",
+        "1",
+        "0",
+        "1",
+        "Y5 = 0 (Active)",
+        "Minterm m5 selected"
+      ],
+      [
+        "1 (Active)",
+        "1",
+        "1",
+        "0",
+        "Y6 = 0 (Active)",
+        "Minterm m6 selected"
+      ],
+      [
+        "1 (Active)",
+        "1",
+        "1",
+        "1",
+        "Y7 = 0 (Active)",
+        "Minterm m7 selected"
+      ]
+    ],
+    "features": [
+      "Easy expansion with 3 independent enable pins",
+      "High-speed Schottky CMOS architecture (~9ns delay)",
+      "Data distribution as a 1-to-8 demultiplexer"
+    ],
+    "applicationNotes": "When the enables are met (E3=1, E1'=0, E2'=0), the Y pin of the A0..A2 address goes to 0; the other 7 pins stay at 1."
+  },
+  "74ls47": {
+    "name": "BCD to 7-Segment Decoder / LED Driver",
+    "category": "Decoder / Display",
+    "description": "Converts the 4-bit BCD input (A, B, C, D) into 7 outputs (a..g) that drive a common-anode 7-segment LED display directly. It has open-collector high-current outputs.",
+    "simulatorNote": "A 7447 chip is placed on the canvas: its outputs are not open collector but drive 0/1 directly (a common-anode display needs no resistor). The BI'/RBO' pin has an internal pull-up.",
+    "pins": {
+      "1": "BCD Data Input Bit 1",
+      "2": "BCD Data Input Bit 2",
+      "3": "Lamp Test Input (Active Low)",
+      "4": "Blanking Input / Ripple Blanking Output",
+      "5": "Ripple Blanking Input (Active Low)",
+      "6": "BCD Data Input Bit 3 (MSB)",
+      "7": "BCD Data Input Bit 0 (LSB)",
+      "8": "Ground (0V)",
+      "9": "Segment e Output",
+      "10": "Segment d Output",
+      "11": "Segment c Output",
+      "12": "Segment b Output",
+      "13": "Segment a Output",
+      "14": "Segment g Output",
+      "15": "Segment f Output",
+      "16": "Supply Voltage (+5V)"
+    },
+    "truthTableHeaders": [
+      "D C B A (Number)",
+      "a",
+      "b",
+      "c",
+      "d",
+      "e",
+      "f",
+      "g",
+      "Displayed Digit"
+    ],
+    "truthTableRows": [
+      [
+        "0 0 0 0 (0)",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "1",
+        "\"0\""
+      ],
+      [
+        "0 0 0 1 (1)",
+        "1",
+        "0",
+        "0",
+        "1",
+        "1",
+        "1",
+        "1",
+        "\"1\""
+      ],
+      [
+        "0 0 1 0 (2)",
+        "0",
+        "0",
+        "1",
+        "0",
+        "0",
+        "1",
+        "0",
+        "\"2\""
+      ],
+      [
+        "0 0 1 1 (3)",
+        "0",
+        "0",
+        "0",
+        "0",
+        "1",
+        "1",
+        "0",
+        "\"3\""
+      ],
+      [
+        "0 1 0 0 (4)",
+        "1",
+        "0",
+        "0",
+        "1",
+        "1",
+        "0",
+        "0",
+        "\"4\""
+      ],
+      [
+        "0 1 0 1 (5)",
+        "0",
+        "1",
+        "0",
+        "0",
+        "1",
+        "0",
+        "0",
+        "\"5\""
+      ],
+      [
+        "0 1 1 0 (6)",
+        "1",
+        "1",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "\"6\" (no tail)"
+      ],
+      [
+        "0 1 1 1 (7)",
+        "0",
+        "0",
+        "0",
+        "1",
+        "1",
+        "1",
+        "1",
+        "\"7\""
+      ],
+      [
+        "1 0 0 0 (8)",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "\"8\""
+      ],
+      [
+        "1 0 0 1 (9)",
+        "0",
+        "0",
+        "0",
+        "1",
+        "1",
+        "0",
+        "0",
+        "\"9\" (no tail)"
+      ]
+    ],
+    "features": [
+      "Open-collector 15V / 24mA high-current driver outputs",
+      "Automatic blanking of leading zeros (zero suppression / RBI)",
+      "Lamp test pin to check the display"
+    ],
+    "applicationNotes": "The outputs are active low: a segment lights when its output is 0, so the chip is used with a common-anode display. 6 and 9 are shown without tails (a is off on 6, d is off on 9). Setting LT' to 0 lights all 7 segments at once to test the display. In normal operation LT' and RBI' must be pulled to logic 1 (VCC)."
+  }
+}

@@ -124,7 +124,7 @@ import {
   MousePointer,
 } from 'lucide-react';
 import { analyzeCircuit, type CircuitAnalysisReport } from '../utils/circuitAnalyzer';
-import { IC_DATASHEETS } from '../utils/icDatasheets';
+import { IC_DATASHEETS, localizedDatasheet } from '../utils/icDatasheets';
 import { StandaloneKMapSolver } from './StandaloneKMapSolver';
 import { StandaloneNumberConverter } from './StandaloneNumberConverter';
 import {
@@ -10018,7 +10018,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-2 space-y-1">
-                  {IC_DATASHEETS.filter((ds) => {
+                  {IC_DATASHEETS.map((d) => localizedDatasheet(d)).filter((ds) => {
                     if (!datasheetSearch.trim()) return true;
                     const q = datasheetSearch.toLowerCase();
                     return (
@@ -10071,8 +10071,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
               {/* Right IC Details View */}
               {(() => {
-                const activeDS =
-                  IC_DATASHEETS.find((d) => d.id === selectedDatasheetId) || IC_DATASHEETS[0];
+                const activeDS = localizedDatasheet(
+                  IC_DATASHEETS.find((d) => d.id === selectedDatasheetId) || IC_DATASHEETS[0],
+                );
                 const halfCount = Math.ceil(activeDS.pins.length / 2);
                 const leftPins = activeDS.pins.slice(0, halfCount);
                 // Right pins: in physical DIP ICs, pin N is top-right, down to N/2+1 at bottom-right
