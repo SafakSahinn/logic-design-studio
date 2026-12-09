@@ -95,7 +95,7 @@ import {
   type LogisimRamLook,
 } from './logisimCircImporter';
 import type { LogicValue } from '../../types/logic';
-import { isTtlType, ttlChipOf, ttlEvoOffset, ttlEvoPin, ttlEvoRemapped, ttlInKey, ttlPorts, ttlRcOf } from '../../utils/ttlChips';
+import { isTtlType, ttlChipOf, ttlEvoOffset, ttlEvoPin, ttlEvoRemapped, ttlInKey, ttlPorts, ttlRcOf } from '../../parts';
 import { circOf, type CircLibrary } from './partCirc';
 import './parts';
 import { TWO_PIN_LED_DEFAULTS, getEvoBuzzerConfig, getOscConfig, getTtlConfig } from '../../utils/circuitEngine';

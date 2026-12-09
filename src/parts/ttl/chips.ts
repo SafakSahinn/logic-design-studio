@@ -10,8 +10,8 @@
  * keep their stored values and last clock levels in a TtlSeqState (evolution TtlRegisterData / ShiftRegisterData
  * + ClockState), which the engine keeps in the part's state.
  */
-import type { SignalValue } from '../types/logic';
-import { TTL_CHIP_IDS, type TtlChipId, type TtlType } from '../types/circuit';
+import type { SignalValue } from '../../types/logic';
+import { TTL_CHIP_IDS, type TtlChipId, type TtlType } from './ids';
 
 export type TtlGroup = 'gates' | 'plexers' | 'arith' | 'sequential' | 'drivers';
 

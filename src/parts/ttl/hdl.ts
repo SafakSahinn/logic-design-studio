@@ -10,7 +10,7 @@
  * The logic is the simulator's (ttlChips.ts eval) for defined inputs; `evalTtlModel` evaluates a model the same
  * way for the test rigs.
  */
-import { COUNT_DOWN_190, COUNT_UP_190, ttlChipOf, ttlPorts, type TtlChip } from './ttlChips';
+import { COUNT_DOWN_190, COUNT_UP_190, ttlChipOf, ttlPorts, type TtlChip } from './chips';
 
 type Lang = 'verilog' | 'vhdl';
 

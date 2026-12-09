@@ -12,7 +12,7 @@ import { MAX_BIT_WIDTH, resolveDrivers, summarizeBits, type SignalValue } from '
 import { evaluateSubcircuitStateful, getSubcircuitDefinition, peekSubcircuitDefinition, subcircuitPortWidth } from './subcircuitManager';
 import { subcircuitLayout, type SubcircuitLayout } from './subcircuitAppearance';
 import { repairWires, setComponentBodySizeResolver } from './wiringEngine';
-import { TTL_CHIPS, evalTtl, isTtlType, ttlChipOf, ttlInKey, ttlPinOfKey, ttlPinPoint, ttlPorts, ttlRcOf, ttlNow, ttlSeqCopy, ttlSeqInit, ttlSize, type TtlChip } from './ttlChips';
+import { TTL_CHIPS, configureTtlPins, evalTtl, isTtlType, ttlChipOf, ttlInKey, ttlPinOfKey, ttlPinPoint, ttlPorts, ttlRcOf, ttlNow, ttlSeqCopy, ttlSeqInit, ttlSize, type TtlChip } from '../parts';
 import type { TtlType } from '../types/circuit';
 import {
   allParts,
@@ -329,7 +329,8 @@ export {
   type TextVAlign,
 } from '../parts';
 
-// ---- 7400-series TTL chips (Logisim-evolution std/ttl, Aşama 4): the chip table lives in ttlChips.ts ----------
+// ---- 7400-series TTL chips (Logisim-evolution std/ttl, Aşama 4): registry parts (src/parts/ttl) since 7e-11c; the
+// chips not registered yet (the sequential ones until 7e-11c-2) are still built-in parts made from the same table -----
 function ttlMeta(chip: TtlChip): ComponentMetadata {
   const size = ttlSize(chip);
   const pin = (p: { pin: number; key: string; name: string; dir: string }, type: 'input' | 'output') => {
@@ -350,7 +351,11 @@ function ttlMeta(chip: TtlChip): ComponentMetadata {
 }
 
 function ttlCatalog(): Record<TtlType, ComponentMetadata> {
-  return Object.fromEntries(Object.values(TTL_CHIPS).map((c) => [`ttl${c.id}`, ttlMeta(c)])) as Record<TtlType, ComponentMetadata>;
+  return Object.fromEntries(
+    Object.values(TTL_CHIPS)
+      .filter((c) => !getPart(`ttl${c.id}`))
+      .map((c) => [`ttl${c.id}`, ttlMeta(c)]),
+  ) as Record<TtlType, ComponentMetadata>;
 }
 
 const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata> = {
@@ -422,7 +427,7 @@ export function createComponentInstance(
       lastClk: undefined,
     },
   };
-  if (isTtlType(type)) return configureTtl(inst, {});
+  if (isTtlType(type) && !getPart(type)) return configureTtl(inst, {});
   // Parts of the component registry (Aşama 6+) give a new part its unique ids
   return createPart(inst);
 }
@@ -488,17 +493,6 @@ export function tickClocks(components: CircuitComponentInstance[], ids?: Set<str
   });
 }
 
-// ---- Pin / width helpers of the parts set up by attributes (bit selector, PLA, ...) ------------------
-
-const newPin = (comp: CircuitComponentInstance, id: string, name: string, type: 'input' | 'output'): CircuitPin => ({
-  id: `${comp.id}_${id}`,
-  name,
-  type,
-  value: 'X',
-  x: comp.x,
-  y: comp.y,
-});
-
 // ---- Tone generator: a registry part (src/parts/evoBuzzer; settings, pins, layout and sound in its model.ts). Its
 // settings serve the .circ files.
 export { EVO_BUZZER_DEFAULT_VOL_WIDTH, getEvoBuzzerConfig, type EvoBuzzerConfig } from '../parts';
@@ -559,40 +553,12 @@ export function configureIo(comp: CircuitComponentInstance, patch: Partial<IoCon
 
 // ---- TTL chips: settings (Aşama 4) -------------------------------------------------------------------------
 
-export interface TtlConfig {
-  /** VCC and GND are pins (evolution 'VccGndPorts') */
-  vccGnd: boolean;
-}
+// The settings and pins live with the TTL part (src/parts/ttl/model.ts); they serve the attribute panel and the .circ files
+export { getTtlConfig, type TtlConfig } from '../parts';
 
-export function getTtlConfig(comp: CircuitComponentInstance): TtlConfig {
-  return { vccGnd: comp.state.ttlVccGnd === true };
-}
-
-/** New TTL settings: the VCC / GND pins come and go, every other pin keeps its id (and wires) */
-export function configureTtl(comp: CircuitComponentInstance, patch: Partial<TtlConfig>): CircuitComponentInstance {
-  const chip = ttlChipOf(comp.type);
-  if (!chip) return comp;
-  const cfg: TtlConfig = { ...getTtlConfig(comp), ...patch };
-  const old = new Map<string, CircuitPin>();
-  for (const p of [...comp.inputs, ...comp.outputs]) old.set(pinKey(comp, p), p);
-  const ports = ttlPorts(chip, cfg.vccGnd);
-  // An in/out pin is an output (p<n>, powers up floating) plus an input (p<n>in) on the same point
-  const pin = (p: { key: string; name: string; pin: number; dir: string }, type: 'input' | 'output'): CircuitPin => {
-    const name = `${p.name} (${p.pin})`;
-    const key = p.dir === 'inout' && type === 'input' ? ttlInKey(p.pin) : p.key;
-    const fresh = newPin(comp, key, name, type);
-    const start: SignalValue = p.dir === 'inout' ? 'Z' : 0;
-    return { ...(old.get(key) ?? (type === 'output' ? { ...fresh, value: start } : fresh)), name };
-  };
-  const state = { ...comp.state };
-  if (cfg.vccGnd) state.ttlVccGnd = true;
-  else delete state.ttlVccGnd;
-  return updatePinPositions({
-    ...comp,
-    inputs: ports.filter((p) => p.dir !== 'output').map((p) => pin(p, 'input')),
-    outputs: ports.filter((p) => p.dir !== 'input').map((p) => pin(p, 'output')),
-    state,
-  });
+/** New TTL settings, the pins placed: the VCC / GND pins come and go, every other pin keeps its id (and wires) */
+export function configureTtl(comp: CircuitComponentInstance, patch: Parameters<typeof configureTtlPins>[1]): CircuitComponentInstance {
+  return ttlChipOf(comp.type) ? updatePinPositions(configureTtlPins(comp, patch)) : comp;
 }
 
 /**
@@ -920,11 +886,12 @@ export function simulateCircuitStep(
       const owner = pinOwner.get(pinId);
       const ownPull = owner && getPart(owner.type)?.net?.pull?.(owner);
       if (ownPull !== undefined && ownPull !== null) pulls.add(ownPull);
-      // TTL pins with a built-in pull-up (evolution setPullPorts, 7447 BI/RBO)
-      const chip = owner ? ttlChipOf(owner.type) : undefined;
-      if (chip?.pullUp && owner) {
-        const pin = [...owner.inputs, ...owner.outputs].find((q) => q.id === pinId);
-        if (pin && chip.pullUp.includes(ttlPinOfKey(pinKey(owner, pin)))) pulls.add(1);
+      // A pin of its own that pulls (a TTL pin with a built-in pull-up, the 7447's BI'/RBO')
+      const pinPull = owner && getPart(owner.type)?.net?.pinPull;
+      if (pinPull) {
+        const pin = [...owner!.inputs, ...owner!.outputs].find((q) => q.id === pinId);
+        const level = pin && pinPull(owner!, pin);
+        if (level !== undefined) pulls.add(level);
       }
     });
     return pulls;
@@ -1127,7 +1094,8 @@ export function simulateCircuitStep(
       }
     };
 
-    const ttlChip = ttlChipOf(comp.type);
+    // A TTL chip not in the registry yet (the sequential ones until 7e-11c-2)
+    const ttlChip = getPart(comp.type) ? undefined : ttlChipOf(comp.type);
     if (ttlChip) {
       // Evolution AbstractTtlGate.propagate: inputs read as Logisim values (an open pin is x)
       const byKey = new Map(comp.inputs.map((p) => [pinKey(comp, p), p]));

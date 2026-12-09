@@ -151,9 +151,8 @@ import { generateVerilog, generateVHDL } from '../utils/hdlGenerator';
 import { getLdsNet, type LdsNetStatus } from '../utils/telnetNet';
 import { TelnetTerminalWindow } from './TelnetTerminalWindow';
 import {
-  TTL_CHIPS, TTL_GROUP_TITLES, formatEng, formatMonoWidth, monoWidthNanos, parseEng, setTtlRunning, ttlChipOf, ttlHeight,
-  ttlNextDeadline, ttlNow, ttlPinPoint, ttlPorts, ttlRcOf, type TtlGroup,
-} from '../utils/ttlChips';
+  TTL_CHIPS, TTL_GROUP_TITLES, drawTtlBody, formatEng, parseEng, setTtlRunning, ttlChipOf, ttlNextDeadline, ttlNow, type TtlGroup,
+} from '../parts';
 import { generateVerilogTestbench, generateVhdlTestbench } from '../utils/hdlTestbench';
 import {
   getAllSubcircuits,
@@ -319,8 +318,13 @@ const compactNameOf = (type: string): { label: string; badge?: string } | undefi
 
 // Compact labels & badges for single-line stable palette toolbar
 const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }> = {
-  // TTL chips (Aşama 4): "7400 NAND x4" style label, chip number as badge
-  ...Object.fromEntries(Object.values(TTL_CHIPS).map((c) => [`ttl${c.id}`, { label: c.title, badge: c.id }])),
+  // TTL chips not in the registry yet (Aşama 4; a registered chip gives its own): "7400 NAND x4" style label, chip
+  // number as badge
+  ...Object.fromEntries(
+    Object.values(TTL_CHIPS)
+      .filter((c) => !getPart(`ttl${c.id}`))
+      .map((c) => [`ttl${c.id}`, { label: c.title, badge: c.id }]),
+  ),
   sevenSeg: { label: '7-Segment', badge: 'LED' },
 };
 
@@ -4298,74 +4302,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       : 'url(#gateGrad)';
     const gateTextClass = cadTheme === 'dark' ? 'fill-slate-100' : 'fill-slate-800';
 
-    const ttlChip = ttlChipOf(comp.type);
-    if (ttlChip) {
-      // Logisim-evolution TTL package: dark body, pin legs on the top and bottom edges, notch on the left
-      // (pin 1 bottom-left); pin numbers inside, or the pin functions with "internal structure" on
-      const W = ttlChip.pins * 10;
-      const H = ttlHeight(ttlChip);
-      const LEG = 7;
-      const internal = !!comp.state.ttlInternal;
-      const ttlPortList = ttlPorts(ttlChip, false);
-      const names = new Map(ttlPortList.map((pt) => [pt.pin, pt.name]));
-      const labels = new Map(ttlPortList.map((pt, i) => [pt.pin, ttlChip.labels?.[i] ?? pt.name]));
-      const bodyFill = internal ? (cadTheme === 'dark' ? '#e2e8f0' : '#f8fafc') : '#3f3f46';
-      const textFill = internal ? '#0f172a' : '#e4e4e7';
-      const legs: React.ReactNode[] = [];
-      for (let n = 1; n <= ttlChip.pins; n++) {
-        const at = ttlPinPoint(ttlChip, n);
-        const top = at.y === 0;
-        const nc = ttlChip.unused?.includes(n);
-        const power = n === ttlChip.vcc ? 'Vcc' : n === ttlChip.gnd ? 'GND' : undefined;
-        const text = power ?? (internal ? (nc ? ttlChip.ncLabels?.[n] ?? 'NC' : labels.get(n) ?? String(n)) : String(n));
-        legs.push(
-          <g key={n}>
-            <rect x={at.x - 5} y={top ? 0 : H - LEG} width={10} height={LEG} fill={nc ? '#a1a1aa' : '#d4d4d8'} stroke="#18181b" strokeWidth={0.8} />
-            <text
-              x={at.x}
-              y={top ? LEG + 9 : H - LEG - 4}
-              textAnchor="middle"
-              fill={power ? (internal ? '#b91c1c' : '#fca5a5') : textFill}
-              className="text-[7px] font-mono font-bold select-none"
-            >
-              {text}
-            </text>
-            <title>{`${n}. bacak${power ? ` (${power})` : nc ? (ttlChip.ncLabels?.[n] ? ` (${ttlChip.ncLabels[n]}: zamanlama, mantık bacağı değil)` : ' (boş)') : `: ${names.get(n) ?? ''}`}`}</title>
-          </g>
-        );
-      }
-      return (
-        <g filter="url(#gateShadow)">
-          <rect x={0} y={LEG} width={W} height={H - 2 * LEG} rx={5} fill={bodyFill} stroke={isSelected ? strokeColor : '#18181b'} strokeWidth={isSelected ? 2 : 1.2} />
-          <path d={`M 0 ${H / 2 - 7} A 7 7 0 0 1 0 ${H / 2 + 7}`} fill={internal ? '#94a3b8' : '#18181b'} />
-          {legs}
-          <text x={W / 2} y={H / 2 + (ttlChip.expire ? 1 : 5)} textAnchor="middle" fill={textFill} className={`${internal ? 'text-[11px]' : 'text-[14px]'} font-mono font-black select-none`}>
-            {ttlChip.id}
-          </text>
-          {ttlChip.expire && (() => {
-            // 74123: each half's pulse width under the number (evolution drawTiming), green while the pulse runs
-            const rc = ttlRcOf(comp.state);
-            return [0, 1].map((h) => (
-              <text
-                key={`tw${h}`}
-                x={W * (h ? 0.7 : 0.3)}
-                y={H / 2 + 10}
-                textAnchor="middle"
-                fill={comp.state.ttlSeq?.v[h] === 1 ? '#16a34a' : textFill}
-                className="text-[7px] font-mono font-bold select-none"
-              >
-                {formatMonoWidth(monoWidthNanos(rc.rext[h], rc.cext[h]))}
-              </text>
-            ));
-          })()}
-          {ttlChip.openCollector && (
-            <text x={W - 6} y={H / 2 + 4} textAnchor="end" className="text-[7px] font-mono font-black fill-amber-500 select-none">
-              OC
-            </text>
-          )}
-        </g>
-      );
-    }
+    // A TTL chip not in the registry yet (the sequential ones until 7e-11c-2) is drawn like a registered one
+    const ttlChip = getPart(comp.type) ? undefined : ttlChipOf(comp.type);
+    if (ttlChip) return drawTtlBody(ttlChip, comp, { cadTheme, isSelected, strokeColor });
 
     // Parts of the component registry (Aşama 6+)
     const part = getPart(comp.type);

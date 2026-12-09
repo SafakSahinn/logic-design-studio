@@ -14,7 +14,7 @@ import {
   updatePinPositions,
 } from './circuitEngine';
 import { snapPt10 } from './wiringEngine';
-import { ENG_PRESETS, formatEng, isTtlType, ttlRcOf, type EngUnit } from './ttlChips';
+import { ENG_PRESETS, formatEng, isTtlType, ttlRcOf, type EngUnit } from '../parts';
 import { IMAGE_EDIT_ATTRIBUTE, IMAGE_SRC_ATTRIBUTE, getPart, partText, partTextOptional, type PartAttribute, type PartId } from '../parts';
 
 export type AttrValue = string | number;
@@ -173,7 +173,8 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   // Parts of the component registry (Aşama 6+)
   const part = getPart(type);
   if (part?.attributes) list.push(...part.attributes.map((a) => partAttrDef(part.id, a)));
-  if (isTtlType(type)) list.push(ttlVccGndAttr, ttlInternalAttr);
+  // TTL chips not in the registry yet (the sequential ones until 7e-11c-2); a registered chip lists these rows itself
+  if (isTtlType(type) && !part) list.push(ttlVccGndAttr, ttlInternalAttr);
   if (type === 'ttl74123') list.push(...MONO_RC_ATTRS);
   // a part without a label of its own (a text, an image) has no label position
   if (!part?.noLabel) list.push(labelPosAttr);

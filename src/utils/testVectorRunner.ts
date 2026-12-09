@@ -9,7 +9,7 @@ import {
 } from './circuitEngine';
 import { getTopLevelPorts } from './hdlGenerator';
 import { getPart, isClockPart, partNamesAll, type PartId } from '../parts';
-import { TTL_SEQ_TYPES } from './ttlChips';
+import { TTL_SEQ_TYPES } from '../parts';
 
 /*
  * Test vectors (Aşama 3i-1). Two formats are read:

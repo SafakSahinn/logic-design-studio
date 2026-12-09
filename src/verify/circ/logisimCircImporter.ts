@@ -104,7 +104,7 @@ import { createSubcircuitInstance, peekSubcircuitDefinition, registerSubcircuit 
 import { appearanceShapeFromSvg, subcircuitAppearanceShapes, subcircuitLayout, type Facing } from '../../utils/subcircuitAppearance';
 import { DYNAMIC_ELEMENT_OF, DYNAMIC_ELEMENT_TYPE, DYNAMIC_FACTORY, dynamicElementOfTag, dynamicShapeFromSvg, parseDynamicPath, type DynamicPathStep } from '../../utils/dynamicElements';
 import { repairWires } from '../../utils/wiringEngine';
-import { isTtlType, parseEng, ttlChipOf, ttlEvoOffset, ttlEvoPin, ttlEvoRemapped, ttlInKey, ttlPorts, ttlRcOf } from '../../utils/ttlChips';
+import { isTtlType, parseEng, ttlChipOf, ttlEvoOffset, ttlEvoPin, ttlEvoRemapped, ttlInKey, ttlPorts, ttlRcOf } from '../../parts';
 import { PG_DEFAULT_STATES, PG_MAX_STATES, PG_MIN_STATES, configureBitExtender, configureBitSelector, configureExtraSwitch, configurePg, configurePlexer, configureSlider, configurePla, configurePlaRom, configureSplitter, floatingSwitchState, getClockConfig, getPart, getPorConfig, parsePlaRomContents, parsePlaTable, PLEXER_TYPES, resetClockState, splitterDistribution } from '../../parts';
 import { circOf, partOfCirc } from './partCirc';
 import './parts';
@@ -2085,9 +2085,9 @@ export function importCircXmlFile(xmlText: string): ImportedCircFile {
       // follow its net and hide a width mismatch
       if (nativeType === 'probe' && compName.trim().toLowerCase() === 'pin') nativeType = 'led';
       const where = `${compName}${label ? ` "${label}"` : ''} (${loc.x},${loc.y})`;
-      // (the RGB Video's width is its screen width in pixels, the Image's its frame width, not a bit width; an IC has no
-      // width of its own)
-      if (width > 1 && (!getPart(nativeType) || nativeType === 'subcircuit') && !WIDE_IMPORT.has(nativeType) && !ARITH_TYPES.has(nativeType) && !STD_MEMORY_TYPES.has(nativeType) && !RAM_TYPES.has(nativeType) && nativeType !== 'image' && nativeType !== 'textLabel')
+      // (the RGB Video's width is its screen width in pixels, the Image's its frame width, not a bit width; an IC and a
+      // TTL chip have no width of their own)
+      if (width > 1 && (!getPart(nativeType) || nativeType === 'subcircuit' || isTtlType(nativeType)) && !WIDE_IMPORT.has(nativeType) && !ARITH_TYPES.has(nativeType) && !STD_MEMORY_TYPES.has(nativeType) && !RAM_TYPES.has(nativeType) && nativeType !== 'image' && nativeType !== 'textLabel')
         warnings.push(`${where}: ${width} bitlik, tek bit olarak alındı.`);
       const rot =
         nativeType === 'twoWaySwitch' ? TWO_WAY_ROTATION[facing] ?? 0

@@ -113,6 +113,7 @@ import './rgbVideo';
 import './textLabel';
 import './image';
 import './subcircuit';
+import './ttl';
 
 export {
   allParts,
@@ -409,3 +410,9 @@ export {
   type TextLayout,
   type TextVAlign,
 } from './textLabel/model';
+// The TTL chips' table, HDL models and settings (the old code still serves the sequential chips until 7e-11c-2)
+export * from './ttl/chips';
+export { hasTtlHdl, renderTtlModule, ttlHdlPorts } from './ttl/hdl';
+export { configureTtlPins, getTtlConfig, type TtlConfig } from './ttl/model';
+export { drawTtlBody } from './ttl/draw';
+export { ttlTransistors } from './ttl/transistors';

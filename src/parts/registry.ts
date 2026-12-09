@@ -9,10 +9,11 @@
 // shared types is allowed. This keeps the old code depending on the registry and never the other way.
 import type { ComponentType, MouseEvent, ReactNode } from 'react';
 import i18n, { registerNamespace, SUPPORTED_LANGUAGES } from '../i18n';
-import type { CircuitComponentInstance, CircuitWire, ComponentCategory, ComponentMetadata, PinDefinition } from '../types/circuit';
+import type { CircuitComponentInstance, CircuitPin, CircuitWire, ComponentCategory, ComponentMetadata, PinDefinition } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import type { BoardIoKind } from '../fpga/board/model';
 import type { PartId } from './ids';
+import type { TtlGroup } from './ttl/chips';
 import { CATALOG_ORDER } from './catalogOrder';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
@@ -22,7 +23,7 @@ const REGISTRY_NAMESPACE = 'parts';
 registerNamespace(REGISTRY_NAMESPACE, { en, tr });
 
 /** Groups of the desktop toolbox a built-in part list already has */
-export type BuiltInToolboxGroup = 'wiring' | 'gates' | 'plexers' | 'arithmetic' | 'memory' | 'displays' | 'audio';
+export type BuiltInToolboxGroup = 'wiring' | 'gates' | 'plexers' | 'arithmetic' | 'memory' | 'displays' | 'audio' | `ttl_${TtlGroup}`;
 /** Groups only registry parts fill; listed after the built-in groups, in this order, when they have parts */
 export const PART_TOOLBOX_GROUPS = ['hdl', 'soc'] as const;
 export type ToolboxGroup = BuiltInToolboxGroup | (typeof PART_TOOLBOX_GROUPS)[number];
@@ -102,6 +103,11 @@ export interface PartNet {
   widthFollower?: boolean;
   /** The level the part pulls its net to while nothing drives it: 0, 1, or E for an unknown pull */
   pull?(comp: CircuitComponentInstance): 0 | 1 | 'E' | undefined;
+  /**
+   * The level one pin of the part pulls its net to while nothing drives it (a TTL pin with a built-in pull-up, the
+   * 7447's BI'/RBO'); on top of pull(), which holds the net of the part's first input
+   */
+  pinPull?(comp: CircuitComponentInstance, pin: CircuitPin): 0 | 1 | 'E' | undefined;
   /** The part's output pins also take their net's value (a tunnel shows the net it sits on) */
   readsNet?: boolean;
   /**
@@ -413,9 +419,14 @@ export interface HdlContext {
   /**
    * Name of a helper module (Verilog module / VHDL entity) the part instances. It is written once per file,
    * before the circuit's modules: `render` runs once with the final name. `key` is unique within the part.
+   * `order`: the module is written before the modules without one, sorted by this key in numeric order (the TTL
+   * chips' modules come first, in chip number order)
    */
-  module(key: string, hint: string, render: (lang: HdlLang, name: string) => string): string;
-  /** An instance of a module, its ports bound by name to expressions ('' leaves an output unconnected) */
+  module(key: string, hint: string, render: (lang: HdlLang, name: string) => string, order?: string): string;
+  /**
+   * An instance of a module, its ports bound by name to expressions ('' leaves an output unconnected); named
+   * u_<part>_<hint>, or u_<part> for an empty hint
+   */
   instance(module: string, hint: string, ports: [port: string, expr: string][]): void;
   /**
    * A note for the export report (already translated, e.g. with partText), after the part's name; `asWritten`: the
