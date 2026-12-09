@@ -1,8 +1,7 @@
 // 7400-series TTL chips (Logisim-evolution std/ttl, Aşama 4), moved into the registry in Aşama 7e-11c. The chips are
-// data (chips.ts: pins, logic, texts; hdl.ts: their Verilog / VHDL modules), so one shared factory makes the part of
+// data (chips.ts: pins, logic; hdl.ts: their Verilog / VHDL modules), so one shared factory makes the part of
 // every chip; its id is 'ttl' + the chip id (7e-11c-1 the combinational chips, 7e-11c-2 the sequential ones).
-//
-// The texts are the chip table's, still Turkish in both UI languages: their translation is a later step.
+// Their texts are in text.ts and locales/ (Aşama 7f-1a).
 import { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { partNamespace, registerPart, type PartAttribute, type PartDefinition } from '../registry';
@@ -29,52 +28,16 @@ import { hasTtlHdl, renderTtlModule, ttlHdlPorts } from './hdl';
 import type { TtlType } from './ids';
 import { configureTtlPins, getTtlConfig, placeTtlPins, ttlPinKeyOf, ttlPinPoints } from './model';
 import { drawTtlBody } from './draw';
+import { chipTexts, t, ttlTitle } from './text';
 import { ttlTransistors } from './transistors';
-
-/** Texts of a chip's namespace: its name, description, toolbox entry and attribute rows */
-function chipTexts(chip: TtlChip): Record<string, unknown> {
-  return {
-    meta: {
-      name: `${chip.id} ${chip.title}`,
-      description: `${chip.pins} bacaklı DIP, VCC ${chip.vcc} / GND ${chip.gnd}. ${chip.description}`,
-      toolbox: chip.title,
-      badge: chip.id,
-    },
-    attributes: {
-      ttlVccGnd: {
-        label: 'VCC/GND bacakları',
-        title:
-          'Açık: VCC ve GND bacakları bağlanması gereken pinler olur; GND = 0 ve VCC = 1 değilse bütün çıkışlar boşta kalır. Kapalı: çip her zaman beslenmiş sayılır',
-      },
-      ttlInternal: { label: 'İç yapı', title: 'Gövdenin içinde bacak işlevlerini (1A, 1B, 1Y...) göster' },
-      ...(chip.expire ? monoRcTexts() : {}),
-    },
-  };
-}
-
-/** 74123: texts of the external R / C rows of both halves */
-function monoRcTexts(): Record<string, unknown> {
-  const rows: Record<string, unknown> = {};
-  for (const half of [1, 2]) {
-    rows[`ttlRext${half}`] = {
-      label: `${half}Rext`,
-      title: `${half}. yarının dış direnci (2 kΩ - 1 MΩ). Sade sayı kΩ'dur; 47k, 1M, 470kΩ gibi birimli de yazılabilir (tam kΩ olmalı). Darbe tW = 0,45 · R · C`,
-    };
-    rows[`ttlCext${half}`] = {
-      label: `${half}Cext`,
-      title: `${half}. yarının dış kondansatörü (10 nF - 1000 µF). Sade sayı pF'dir; 100n, 4.7u, 1000uF gibi birimli de yazılabilir. Darbe tW = 0,45 · R · C`,
-    };
-  }
-  return rows;
-}
 
 // ---- Attribute rows: VCC / GND pins come and go (the other pins keep their wires), the pin functions on the body --
 const vccGndAttr: PartAttribute = {
   key: 'ttlVccGnd',
   kind: 'buttons',
   options: [
-    { value: 'off', label: 'Kapalı' },
-    { value: 'on', label: 'Açık' },
+    { value: 'off', labelKey: 'attributes.ttlVccGnd.options.off' },
+    { value: 'on', labelKey: 'attributes.ttlVccGnd.options.on' },
   ],
   get: (c) => (getTtlConfig(c).vccGnd ? 'on' : 'off'),
   set: (c, v) => {
@@ -93,8 +56,8 @@ const internalAttr: PartAttribute = {
   key: 'ttlInternal',
   kind: 'buttons',
   options: [
-    { value: 'off', label: 'Gizli' },
-    { value: 'on', label: 'Göster' },
+    { value: 'off', labelKey: 'attributes.ttlInternal.options.off' },
+    { value: 'on', labelKey: 'attributes.ttlInternal.options.on' },
   ],
   get: (c) => (c.state.ttlInternal ? 'on' : 'off'),
   set: (c, v) => {
@@ -178,7 +141,7 @@ function ttlPart(chip: TtlChip): PartDefinition {
       role: chip.seq ? 'sequential' : undefined,
       breaksPath: chip.seq ? () => true : undefined,
       transistors: () => ttlTransistors(chip.id),
-      groupName: () => `TTL ${chip.id} (${chip.title})`,
+      groupName: () => t('analysis.groupName', { id: chip.id, title: ttlTitle(chip.id) }),
     },
     // A sequential chip keeps its flip-flops / counters between test steps; a test starts them from power-up
     test: chip.seq ? { hasState: true } : undefined,
@@ -207,16 +170,22 @@ function ttlHdl(chip: TtlChip, c: CircuitComponentInstance, ctx: Parameters<NonN
   if (chip.expire) {
     // 74123: the pulse width lives in the simulator only
     const rc = ttlRcOf(c.state);
-    const tw = [0, 1].map((h) => `${h + 1}. yarı ${formatEng(rc.rext[h], 'kohm')} x ${formatEng(rc.cext[h], 'pf')} = ${formatMonoWidth(monoWidthNanos(rc.rext[h], rc.cext[h]))}`);
-    ctx.comment(`${c.label || chip.id}: darbe süresi simülatörde ${tw.join(', ')}; HDL'de modellenmez (Q yalnız RD' = 0 ile biter)`);
-    ctx.warn(`${c.label || c.type}: 74123'ün darbe süresi (tW = 0,45 x R x C) HDL'de modellenmez; Q tetiklenince 1 olur, yalnız RD' = 0 ile 0'a döner.`, true);
+    const tw = [0, 1].map((h) =>
+      t('hdl.monoHalf', {
+        half: h + 1,
+        r: formatEng(rc.rext[h], 'kohm'),
+        c: formatEng(rc.cext[h], 'pf'),
+        width: formatMonoWidth(monoWidthNanos(rc.rext[h], rc.cext[h])),
+      })
+    );
+    ctx.comment(t('hdl.monoComment', { label: c.label || chip.id, widths: tw.join(', ') }));
+    ctx.warn(t('hdl.monoWarning', { label: c.label || c.type }), true);
   }
   ctx.instance(mod, '', maps);
 }
 
 for (const chip of Object.values(TTL_CHIPS)) {
   const part = ttlPart(chip);
-  const texts = chipTexts(chip);
-  registerNamespace(partNamespace(part.id), { en: texts, tr: texts });
+  registerNamespace(partNamespace(part.id), chipTexts(chip));
   registerPart(part);
 }

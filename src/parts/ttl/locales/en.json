@@ -1,0 +1,394 @@
+{
+  "group": {
+    "gates": "TTL: Gates",
+    "plexers": "TTL: Decoders / Multiplexers",
+    "arith": "TTL: Arithmetic / Comparators",
+    "sequential": "TTL: Flip-Flops / Counters / Registers",
+    "drivers": "TTL: Buffers / Drivers"
+  },
+  "chip": {
+    "7400": {
+      "title": "Quad 2-input NAND gate",
+      "description": "Four 2-input NAND gates."
+    },
+    "7402": {
+      "title": "Quad 2-input NOR gate",
+      "description": "Four 2-input NOR gates; the outputs are on pins 1, 4, 10 and 13."
+    },
+    "7404": {
+      "title": "Hex inverter",
+      "description": "Six inverters."
+    },
+    "7405": {
+      "title": "Hex inverter, open collector",
+      "description": "Six open-collector inverters: an input of 1 pulls the output to 0, an input of 0 leaves the output floating (needs a pull-up resistor)."
+    },
+    "7408": {
+      "title": "Quad 2-input AND gate",
+      "description": "Four 2-input AND gates."
+    },
+    "7410": {
+      "title": "Triple 3-input NAND gate",
+      "description": "Three 3-input NAND gates."
+    },
+    "7411": {
+      "title": "Triple 3-input AND gate",
+      "description": "Three 3-input AND gates."
+    },
+    "7413": {
+      "title": "Dual 4-input Schmitt NAND",
+      "description": "Two 4-input Schmitt-trigger NAND gates (same logic as the 7420)."
+    },
+    "7414": {
+      "title": "Hex Schmitt inverter",
+      "description": "Six Schmitt-trigger inverters (same logic as the 7404)."
+    },
+    "7418": {
+      "title": "Dual 4-input Schmitt NAND",
+      "description": "Two 4-input Schmitt-trigger NAND gates."
+    },
+    "7419": {
+      "title": "Hex Schmitt inverter",
+      "description": "Six Schmitt-trigger inverters."
+    },
+    "7420": {
+      "title": "Dual 4-input NAND gate",
+      "description": "Two 4-input NAND gates; pins 3 and 11 are not connected."
+    },
+    "7421": {
+      "title": "Dual 4-input AND gate",
+      "description": "Two 4-input AND gates; pins 3 and 11 are not connected."
+    },
+    "7424": {
+      "title": "Quad 2-input Schmitt NAND",
+      "description": "Four 2-input Schmitt-trigger NAND gates."
+    },
+    "7427": {
+      "title": "Triple 3-input NOR gate",
+      "description": "Three 3-input NOR gates."
+    },
+    "7430": {
+      "title": "8-input NAND gate",
+      "description": "One 8-input NAND gate; pins 9, 10 and 13 are not connected."
+    },
+    "7432": {
+      "title": "Quad 2-input OR gate",
+      "description": "Four 2-input OR gates."
+    },
+    "7434": {
+      "title": "Hex buffer",
+      "description": "Six buffers (each passes its input to its output unchanged)."
+    },
+    "7436": {
+      "title": "Quad 2-input NOR gate",
+      "description": "Four 2-input NOR gates with the 7400 pinout."
+    },
+    "7438": {
+      "title": "Quad 2-input NAND buffer, open collector",
+      "description": "Four open-collector NAND buffers: when both inputs are 1 the output is pulled to 0, otherwise it floats (needs a pull-up)."
+    },
+    "7442": {
+      "title": "BCD to decimal decoder (active low)",
+      "description": "Drives low the output Y0'..Y9' that matches the BCD number (0-9) on A3..A0; for 10-15 all outputs are 1. If any address bit is undefined, the outputs float."
+    },
+    "7443": {
+      "title": "Excess-3 to decimal decoder (active low)",
+      "description": "Drives low the output Y0'..Y9' that matches the excess-3 digit (3-12) on A3..A0; for other codes all outputs are 1."
+    },
+    "7444": {
+      "title": "Excess-3 Gray to decimal decoder (active low)",
+      "description": "Drives low the output Y0'..Y9' that matches the excess-3 Gray coded digit on A3..A0; for other codes all outputs are 1."
+    },
+    "7447": {
+      "title": "BCD to 7-segment decoder/driver",
+      "description": "Converts the BCD number on DCBA into the active-low outputs a..g for a common-anode 7-segment display (10-15 show the special shapes from the datasheet). LT' = 0 lights every segment; BI'/RBO' (pin 4, internal pull-up) blanks the display when driven to 0 from outside; with RBI' = 0 and an input of 0 the display is blanked and RBO' is pulled to 0 (leading-zero blanking chain)."
+    },
+    "7451": {
+      "title": "Dual 2-2 input AND-OR-INVERT",
+      "description": "Two AND-OR-INVERT (AOI) gates: Y = (A·B + C·D)'."
+    },
+    "7454": {
+      "title": "4-wide AND-OR-INVERT",
+      "description": "NOR of four 2-input AND groups: Y = (A·B + C·D + E·F + G·H)'."
+    },
+    "7458": {
+      "title": "Dual AND-OR gate",
+      "description": "Two AND-OR gates: 2Y = 2A·2B + 2C·2D, 1Y = 1A·1B·1C + 1D·1E·1F."
+    },
+    "7464": {
+      "title": "4-2-3-2 input AND-OR-INVERT",
+      "description": "NOR of four AND groups (2, 3, 2 and 4 inputs)."
+    },
+    "7474": {
+      "title": "Dual D flip-flop (preset/clear)",
+      "description": "Two positive-edge-triggered D flip-flops: when CLK goes 0 → 1, Q = D. CLR' = 0 sets Q to 0 at once and PRE' = 0 sets it to 1 (independent of the clock); with both at 0 the state is undefined."
+    },
+    "7476": {
+      "title": "Dual JK flip-flop (preset/clear)",
+      "description": "Two negative-edge-triggered JK flip-flops: when CLK goes 1 → 0, J = 1, K = 0 → Q = 1; J = 0, K = 1 → Q = 0; J = K = 1 → Q toggles; J = K = 0 → no change. PRE' = 0 / CLR' = 0 set / clear independent of the clock. The power pins are 5 (VCC) and 13 (GND), as on the real chip."
+    },
+    "7485": {
+      "title": "4-bit magnitude comparator",
+      "description": "Compares A3..A0 with B3..B0; outputs A>B, A=B, A<B. When the numbers are equal the result comes from the cascade inputs (for a single chip tie I(A=B) to 1 and the others to 0; when chips are chained, the outputs of the lower chip go to the cascade inputs of the next one)."
+    },
+    "7486": {
+      "title": "Quad 2-input XOR gate",
+      "description": "Four 2-input exclusive-OR gates."
+    },
+    "7487": {
+      "title": "4-bit true/complement, zero/one element",
+      "description": "With B = 1 all four outputs are the complement of C; with B = 0, C = 1, Y = A; with B = 0, C = 0, Y = the complement of A."
+    },
+    "7493": {
+      "title": "4-bit binary ripple counter (÷2 and ÷8)",
+      "description": "Two independent sections, both counting on the falling edge: CKA toggles QA (÷2), CKB advances QB-QC-QD by one (÷8). Connecting QA to CKB makes a 4-bit ÷16 counter. With R0(1) = R0(2) = 1 it clears, independent of the clock. The power pins are 5 (VCC) and 10 (GND), as on the real chip."
+    },
+    "74107": {
+      "title": "Dual JK flip-flop (clear)",
+      "description": "Two negative-edge-triggered JK flip-flops: when CLK goes 1 → 0, J = 1, K = 0 → Q = 1; J = 0, K = 1 → Q = 0; J = K = 1 → Q toggles; J = K = 0 → no change. CLR' = 0 sets Q to 0 independent of the clock (no preset)."
+    },
+    "74123": {
+      "title": "Dual retriggerable monostable multivibrator",
+      "description": "With RD' = 1, Q goes to 1 for tW = 0.45 · R · C when A' = 0 and B goes 0 → 1, when B = 1 and A' goes 1 → 0, or when A' = 0, B = 1 and RD' goes 0 → 1 (R in kΩ, C in pF, result in ns; the default 10 kΩ · 100 nF = 450 µs). A trigger during the pulse starts the time again; RD' = 0 ends the pulse at once. The time runs in real time while the simulation runs and freezes while it is stopped. R and C are chosen for each half in the attribute panel (the Cext / RC pins are not logic pins)."
+    },
+    "74125": {
+      "title": "Quad 3-state buffer (active-low OE)",
+      "description": "Four buffers: with nOE' = 0, nY = nA; with nOE' = 1 the output floats (Z)."
+    },
+    "74132": {
+      "title": "Quad 2-input Schmitt NAND",
+      "description": "Four 2-input Schmitt-trigger NAND gates."
+    },
+    "74138": {
+      "title": "3-to-8 line decoder (active low)",
+      "description": "Exactly one of the outputs Y0'..Y7' goes to 0, picked by the address A2 A1 A0. The chip works only while E3 = 1, E1' = 0 and E2' = 0; otherwise all outputs are 1."
+    },
+    "74139": {
+      "title": "Dual 2-to-4 line decoder (active low)",
+      "description": "Two independent 2-to-4 decoders: with E' = 0 one of Y0'..Y3' goes to 0, picked by the address A1 A0; with E' = 1 all are 1."
+    },
+    "74148": {
+      "title": "8-to-3 priority encoder (active low)",
+      "description": "With EI' = 0 it writes the number of the highest-numbered I' input that is 0, inverted, to A2'A1'A0' and sets GS' = 0. If no input is 0, EO' = 0 (to enable the next chip)."
+    },
+    "74151": {
+      "title": "8-to-1 data selector (multiplexer)",
+      "description": "Passes one of D0..D7, picked by the select inputs S2 S1 S0, to output Y and its complement to output W. With E' = 1, Y = 0 and W = 1."
+    },
+    "74153": {
+      "title": "Dual 4-to-1 data selector (multiplexer)",
+      "description": "Two 4-to-1 data selectors with common select inputs S1 S0 (data inputs 1I0..1I3, 2I0..2I3); each has its own active-low enable input (1E', 2E'), and with E' = 1 that output is 0."
+    },
+    "74157": {
+      "title": "Quad 2-to-1 data selector (multiplexer)",
+      "description": "Four 2-to-1 data selectors: with S = 0, nY = nI0; with S = 1, nY = nI1. With E' = 1 all outputs are 0."
+    },
+    "74158": {
+      "title": "Quad 2-to-1 data selector (inverted outputs)",
+      "description": "Four 2-to-1 data selectors with inverted outputs: with S = 0, nY' = the complement of nI0; with S = 1, the complement of nI1. With E' = 1 all outputs are 1."
+    },
+    "74161": {
+      "title": "4-bit synchronous binary counter",
+      "description": "Counts on the rising edge: if SPE' = 0, D3..D0 are loaded, otherwise it counts up by one while CEP = CET = 1 (0 after 15). MR' = 0 clears the counter independent of the clock. TC = CET · Q3·Q2·Q1·Q0 (for chaining counters)."
+    },
+    "74163": {
+      "title": "4-bit synchronous binary counter (synchronous clear)",
+      "description": "Works on the rising edge: if MR' = 0 it clears, otherwise with SPE' = 0 it loads D3..D0, otherwise it counts up by one while CEP = CET = 1 (0 after 15). Unlike the 74161, the clear also waits for the clock. TC = CET · Q3·Q2·Q1·Q0."
+    },
+    "74164": {
+      "title": "8-bit serial-in, parallel-out shift register",
+      "description": "When CLK goes 0 → 1, A·B enters QA and QA..QG shift by one stage (QA → QB → … → QH). CLR' = 0 clears independent of the clock."
+    },
+    "74165": {
+      "title": "8-bit parallel-in, serial-out shift register",
+      "description": "With SH/LD' = 0, P0..P7 are loaded independent of the clock. With SH/LD' = 1 and CLK INH = 0, when CLK goes 0 → 1 SER enters stage P0 and the values shift toward P7; Q7 shows the last stage and Q7' its complement."
+    },
+    "74166": {
+      "title": "8-bit parallel/serial-in, serial-out shift register",
+      "description": "With CLK INH = 0, when CLK goes 0 → 1: if SH/LD' = 0, P0..P7 are loaded; if SH/LD' = 1, SER enters stage P0 and the values shift toward P7. Q7 shows the last stage. CLR' = 0 clears independent of the clock."
+    },
+    "74173": {
+      "title": "4-bit D register (3-state outputs)",
+      "description": "With G1' = G2' = 0, D1..D4 are loaded when CLK goes 0 → 1, otherwise the register keeps its value. CLR = 1 clears independent of the clock. The outputs are driven only while M' = N' = 0, otherwise they float (Z); the register is not affected by this."
+    },
+    "74175": {
+      "title": "Quad D flip-flop (clear)",
+      "description": "Four D flip-flops with a common clock: when CLK goes 0 → 1, Q1..Q4 = D1..D4; each also has a Q' output. CLR' = 0 clears independent of the clock."
+    },
+    "74181": {
+      "title": "4-bit arithmetic logic unit (ALU)",
+      "description": "With S3..S0 and M it performs one of 16 logic (M = 1) or 16 arithmetic (M = 0) operations on A3..A0, B3..B0 (active-high data); the carry input Cn is active low (Cn = 1: no carry). Cn+4 is the carry output, P' / G' are for fast carry with the 74182; the open-collector A=B output floats when F = 1111 (needs a pull-up), otherwise it is 0."
+    },
+    "74182": {
+      "title": "Look-ahead carry generator",
+      "description": "From the active-low P0'..P3' and G0'..G3' outputs of four ALUs (74181) and the Cn input it makes the intermediate carries (Cn+x, Cn+y, Cn+z) and the group P' / G' outputs in a single stage."
+    },
+    "74190": {
+      "title": "Up/down BCD (decade) counter",
+      "description": "Counts on the rising edge while CE' = 0: U'/D = 0 counts up (0 after 9), 1 counts down (9 after 0). PL' = 0 loads D3..D0 independent of the clock. TC (MAX/MIN) is 1 at 9 when counting up and at 0 when counting down; RC' = 0 while TC = 1, CE' = 0 and the clock is 0 (for chaining counters)."
+    },
+    "74192": {
+      "title": "Up/down BCD (decade) counter, dual clock",
+      "description": "Two clock inputs: with DOWN = 1 it counts up by one when UP goes 0 → 1 (0 after 9); with UP = 1 it counts down by one when DOWN goes 0 → 1 (9 after 0). CLR = 1 clears and LOAD' = 0 loads D..A (both independent of the clock; a value above 9 loads as 0). CO' goes to 0 on the falling edge of UP at 9, BO' on the falling edge of DOWN at 0."
+    },
+    "74193": {
+      "title": "Up/down 4-bit binary counter, dual clock",
+      "description": "Two clock inputs: with DOWN = 1 it counts up by one when UP goes 0 → 1 (0 after 15); with UP = 1 it counts down by one when DOWN goes 0 → 1 (15 after 0). CLR = 1 clears and LOAD' = 0 loads D..A (both independent of the clock). CO' goes to 0 on the falling edge of UP at 15, BO' on the falling edge of DOWN at 0."
+    },
+    "74194": {
+      "title": "4-bit universal shift register",
+      "description": "Works on the rising edge according to the mode S1 S0: 00 hold, 01 shift right (DSR → Q0 → Q1 → Q2 → Q3), 10 shift left (DSL → Q3 → Q2 → Q1 → Q0), 11 parallel load of D0..D3. MR' = 0 clears independent of the clock."
+    },
+    "74240": {
+      "title": "Octal 3-state inverting buffer",
+      "description": "Two groups of four inverting buffers: with 1OE' = 0, 1Yn' = the complement of 1An; with 2OE' = 0, 2Yn' = the complement of 2An; the outputs of a group with OE' = 1 float (Z)."
+    },
+    "74241": {
+      "title": "Octal 3-state buffer (complementary OE)",
+      "description": "Two groups of four buffers: group 1 works while 1OE' = 0, group 2 while 2OE = 1 (1Yn = 1An, 2Yn = 2An); the outputs of a disabled group float (Z)."
+    },
+    "74244": {
+      "title": "Octal 3-state buffer",
+      "description": "Two groups of four buffers: with 1OE' = 0, 1Yn = 1An; with 2OE' = 0, 2Yn = 2An; the outputs of a group with OE' = 1 float (Z)."
+    },
+    "74245": {
+      "title": "Octal bidirectional bus transceiver",
+      "description": "With OE' = 0, DIR = 1 passes bus A to B (Bn = An) and DIR = 0 passes bus B to A (An = Bn); the other side floats. With OE' = 1 both buses float (Z). Every A and B pin is both an input and an output."
+    },
+    "74257": {
+      "title": "Quad 2-to-1 data selector (3-state)",
+      "description": "Four 2-to-1 data selectors: with S = 0, nY = nI0; with S = 1, nY = nI1. With OE' = 1 the outputs float (Z), so they can be connected to a bus."
+    },
+    "74259": {
+      "title": "8-bit addressable latch",
+      "description": "Writes D to the output addressed by A2..A0 (no clock, a latch). LE' = 0, MR' = 1: the selected output follows D, the others hold; LE' = 0, MR' = 0: the selected output is D, the others 0 (1-of-8 decoder); LE' = 1, MR' = 0: all 0; LE' = MR' = 1: all hold."
+    },
+    "74266": {
+      "title": "Quad 2-input XNOR gate, open collector",
+      "description": "Four open-collector exclusive-NOR gates: when the inputs are equal the output floats, when they differ it is pulled to 0 (needs a pull-up)."
+    },
+    "74273": {
+      "title": "Octal D flip-flop (clear)",
+      "description": "Eight D flip-flops with a common clock: when CLK goes 0 → 1, Q1..Q8 = D1..D8. CLR' = 0 clears independent of the clock."
+    },
+    "74283": {
+      "title": "4-bit full adder (fast carry)",
+      "description": "Puts the sum A3..A0 + B3..B0 + C0 on outputs Σ3..Σ0 and the carry on output C4 (internal look-ahead carry generator)."
+    },
+    "74299": {
+      "title": "8-bit universal shift register (common I/O bus)",
+      "description": "On the rising edge according to the mode S1 S0: 00 hold, 01 shift right (SR → A → B → … → H), 10 shift left (SL → H → G → … → A), 11 parallel load from pins A..H. A..H are both inputs and 3-state outputs: they drive the register while OE1' = OE2' = 0 and the mode is not 11, otherwise they float (Z). QA and QH are the serial outputs of the end stages. CLR' = 0 clears independent of the clock."
+    },
+    "74365": {
+      "title": "Hex 3-state buffer (common OE)",
+      "description": "Six buffers: with OE1' = OE2' = 0, nY = nA; otherwise all outputs float (Z)."
+    },
+    "74374": {
+      "title": "Octal D flip-flop (3-state outputs)",
+      "description": "Eight D flip-flops with a common clock: D1..D8 are stored when CLK goes 0 → 1. The outputs are driven only while OE' = 0, otherwise they float (Z); the stored value is not affected by this."
+    },
+    "74377": {
+      "title": "Octal D flip-flop (clock enable)",
+      "description": "Eight D flip-flops with a common clock: with E' = 0, Q1..Q8 = D1..D8 when CLK goes 0 → 1; with E' = 1 the value is kept."
+    },
+    "74381": {
+      "title": "4-bit ALU / function generator",
+      "description": "Performs one of 8 operations picked by S2 S1 S0: 000 F = 0000, 001 B minus A, 010 A minus B, 011 A plus B, 100 A XOR B, 101 A OR B, 110 A AND B, 111 F = 1111. Cn is the carry input; P' / G' are for fast carry with the 74182."
+    },
+    "74390": {
+      "title": "Dual decade ripple counter (÷2 and ÷5)",
+      "description": "Two independent counters, each with two sections, counting on the falling edge: CP0 toggles Q0 (÷2), CP1 counts Q1-Q2-Q3 from 0 to 4 (÷5). Connecting Q0 to CP1 makes a BCD (÷10) counter. MR = 1 clears independent of the clock."
+    },
+    "74393": {
+      "title": "Dual 4-bit binary counter",
+      "description": "Two independent 4-bit counters: each counts up by one on the falling edge of CP (0 after 15); MR = 1 clears independent of the clock. Connecting the Q3 of one to the CP of the other makes an 8-bit counter."
+    },
+    "74541": {
+      "title": "Octal 3-state buffer (flow-through pinout)",
+      "description": "Eight buffers, inputs on one side and outputs on the opposite side: with OE1' = OE2' = 0, Yn = An; otherwise all outputs float (Z)."
+    },
+    "74594": {
+      "title": "8-bit shift register + output register (two clears)",
+      "description": "When SRCLK goes 0 → 1, SER enters stage QA and the shift register shifts toward QH; QH' shows the last stage. When RCLK goes 0 → 1 the shift register is copied to the output register (QA..QH); when both edges come together the value from before the shift is copied. SRCLR' = 0 clears the shift register and RCLR' = 0 the output register, independent of the clock."
+    },
+    "74595": {
+      "title": "8-bit shift register + output register (3-state outputs)",
+      "description": "When SRCLK goes 0 → 1, SER enters stage QA and the shift register shifts toward QH; QH' shows the last stage. When RCLK goes 0 → 1 the shift register is copied to the output register; when both edges come together the value from before the shift is copied. SRCLR' = 0 clears the shift register. QA..QH are driven only while OE' = 0, otherwise they float (Z)."
+    },
+    "74640": {
+      "title": "Octal bidirectional transceiver (inverting)",
+      "description": "With OE' = 0, DIR = 1 passes bus A to B inverted and DIR = 0 passes bus B to A inverted; the other side floats. With OE' = 1 or an undefined DIR both buses float (Z)."
+    },
+    "74670": {
+      "title": "4 x 4 register file (3-state outputs)",
+      "description": "Four 4-bit words with separate write and read addresses. With WE' = 0, D1..D4 are written to the word at WA1 WA0 (no clock; it follows while WE' = 0). Q1..Q4 show the word at RA1 RA0 while OE' = 0, otherwise they float (Z)."
+    },
+    "74688": {
+      "title": "8-bit identity comparator",
+      "description": "With E' = 0, the output P=Q' is 0 when P7..P0 and Q7..Q0 match bit for bit, otherwise 1. An undefined bit does not count as equal."
+    },
+    "744017": {
+      "title": "Decade Johnson counter (10 outputs)",
+      "description": "Moves to the next step on the rising edge of CP0 while CP1' = 0, or on the falling edge of CP1 while CP0 = 1; only the current one of Q0..Q9 is 1 (Q0 after 9). Q5-9' is 1 in steps 0-4 and 0 in steps 5-9. MR = 1 returns to Q0 independent of the clock."
+    },
+    "744060": {
+      "title": "14-stage binary counter / divider",
+      "description": "The 14-bit counter counts up by one on the falling edge of RS; some of the stages Q4..Q14 come out (Qn = the input divided by 2ⁿ; Q1-Q3 and Q11 are missing). MR = 1 clears independent of the clock. The oscillator pins (9, 10) are not connected."
+    },
+    "744075": {
+      "title": "Triple 3-input OR gate",
+      "description": "Three 3-input OR gates (74HC4075)."
+    },
+    "744094": {
+      "title": "8-bit shift register + latch (3-state outputs)",
+      "description": "When CP goes 0 → 1, D enters stage QP0 and the shift register shifts toward QP7; QS1 shows the last stage and QS2 takes it when CP goes 1 → 0 (for chaining to a next chip with a slow clock). With STR = 1 the latch follows the shift register, with STR = 0 it holds. QP0..QP7 are driven only while OE = 1, otherwise they float (Z)."
+    },
+    "747266": {
+      "title": "Quad 2-input XNOR gate",
+      "description": "Four 2-input exclusive-NOR gates (74HC7266), 7400 pinout; the outputs are normal (not open collector)."
+    }
+  },
+  "meta": {
+    "description": "{{pins}}-pin DIP, VCC {{vcc}} / GND {{gnd}}. {{description}}"
+  },
+  "attributes": {
+    "ttlVccGnd": {
+      "label": "VCC/GND pins",
+      "title": "On: the VCC and GND pins become pins that must be connected; unless GND = 0 and VCC = 1 every output floats. Off: the chip always counts as powered",
+      "options": { "off": "Off", "on": "On" }
+    },
+    "ttlInternal": {
+      "label": "Internal view",
+      "title": "Show the pin functions (1A, 1B, 1Y...) inside the body",
+      "options": { "off": "Hidden", "on": "Show" }
+    },
+    "ttlRext": {
+      "title": "External resistor of half {{half}} (2 kΩ - 1 MΩ). A bare number is in kΩ; values with a unit such as 47k, 1M or 470kΩ also work (they must be whole kΩ). Pulse tW = 0.45 · R · C"
+    },
+    "ttlCext": {
+      "title": "External capacitor of half {{half}} (10 nF - 1000 µF). A bare number is in pF; values with a unit such as 100n, 4.7u or 1000uF also work. Pulse tW = 0.45 · R · C"
+    }
+  },
+  "pin": {
+    "power": "Pin {{n}} ({{power}})",
+    "timing": "Pin {{n}} ({{label}}: timing, not a logic pin)",
+    "unused": "Pin {{n}} (not connected)",
+    "signal": "Pin {{n}}: {{name}}"
+  },
+  "analysis": {
+    "groupName": "TTL {{id}} ({{title}})"
+  },
+  "hdl": {
+    "openCollector": " (open-collector outputs: 0 or Z)",
+    "power": "vcc / gnd: the chip's power pins (tied to 1 / 0 when the part has no VCC/GND pins); without power every output floats (Z)",
+    "seqPower": "without power the state and the clock tracking are kept; an input counts as 0 / 1 only when it is exactly 0 / 1 (as in the simulator, x is neither)",
+    "seqEdge": "edge: a clean change of the clock level the chip sampled last (0 at power-up)",
+    "seqSim": "in simulation (SYNTHESIS undefined) the chip is a single process that applies the simulator's step after its inputs settle; in synthesis, a structural model of the same behavior",
+    "monoWidth": "WARNING: the pulse width (tW = 0.45 x R x C, external RC network) is not modeled in HDL: Q goes to 1 when triggered and returns to 0 only with RD' = 0",
+    "monoCounter": "in a real design make the width with a clocked counter (the simulator's width and R / C values are in the comment on the instance line)",
+    "settle": "let the inputs settle",
+    "monoHalf": "half {{half}} {{r}} x {{c}} = {{width}}",
+    "monoComment": "{{label}}: pulse width in the simulator {{widths}}; not modeled in HDL (Q ends only with RD' = 0)",
+    "monoWarning": "{{label}}: the 74123 pulse width (tW = 0.45 x R x C) is not modeled in HDL; Q goes to 1 when triggered and returns to 0 only with RD' = 0."
+  }
+}

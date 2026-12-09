@@ -11,6 +11,7 @@
  * way for the test rigs.
  */
 import { COUNT_DOWN_190, COUNT_UP_190, ttlChipOf, ttlPorts, type TtlChip } from './chips';
+import { t, ttlTitle } from './text';
 
 type Lang = 'verilog' | 'vhdl';
 
@@ -451,7 +452,7 @@ function seqSim(c: SeqCtx, regs: string[], lines: string[], idle: string[] = [])
   c.sim.decls.push(...regs.map((r) => `  reg ${r};`));
   c.sim.body.push(
     `  always @(${c.ins.join(' or ')}) begin`,
-    '    #0; // girişler otursun',
+    `    #0; // ${t('hdl.settle')}`,
     `    if (${allIf(c, powered(c))}) begin`,
     ...indent(lines, 6),
     ...(idle.length ? ['    end else begin', ...indent(idle, 6)] : []),
@@ -1828,27 +1829,20 @@ export function renderTtlModule(lang: Lang, chip: TtlChip, moduleName: string): 
     assign(o, v ? `pwr ? ${wrap(f)} : 1'bz` : `${f} when pwr = '1' else 'Z'`);
   }
 
-  const title = `${chip.id}: ${chip.title}${chip.openCollector ? ' (açık kollektör çıkışlar: 0 ya da Z)' : ''}`;
+  const title = `${chip.id}: ${ttlTitle(chip.id)}${chip.openCollector ? t('hdl.openCollector') : ''}`;
   const portDecl = ports.map((p) => (v ? `  ${p.dir === 'in' ? 'input' : 'output'} wire ${p.name}` : `    ${p.name} : ${p.dir} std_logic`));
   const seqNote = seq
     ? [
-        'besleme yokken durum ve saat izlemesi korunur; girişler yalnız tam 0 / 1 iken 0 / 1 sayılır (simülatördeki gibi x ikisi de değildir)',
-        'kenar: çipin son örneklediği saat seviyesinin temiz değişimi (açılışta 0)',
-        ...(v
-          ? ['simülasyonda (SYNTHESIS tanımsız) çip, girişleri oturduktan sonra simülatörün adımını uygulayan tek süreçtir; sentezde aynı davranışın yapısal modeli']
-          : []),
-        ...(chip.expire
-          ? [
-              'UYARI: darbe süresi (tW = 0,45 x R x C, dış RC ağı) HDL\'de modellenmez: Q tetiklenince 1 olur ve yalnız RD\' = 0 ile 0\'a döner',
-              'gerçek bir tasarımda süreyi saatli bir sayaçla üretin (simülatördeki süre ve R / C değerleri örnek satırındaki yorumda)',
-            ]
-          : []),
+        t('hdl.seqPower'),
+        t('hdl.seqEdge'),
+        ...(v ? [t('hdl.seqSim')] : []),
+        ...(chip.expire ? [t('hdl.monoWidth'), t('hdl.monoCounter')] : []),
       ]
     : [];
   if (v) {
     return [
       `// TTL ${title}`,
-      '// vcc / gnd: çipin besleme bacakları (parçada VCC/GND bacakları yoksa 1 / 0\'a bağlanır); besleme yoksa tüm çıkışlar boşta (Z)',
+      `// ${t('hdl.power')}`,
       ...seqNote.map((n) => `// ${n}`),
       `module ${moduleName} (`,
       portDecl.join(',\n'),
@@ -1862,7 +1856,7 @@ export function renderTtlModule(lang: Lang, chip: TtlChip, moduleName: string): 
   }
   return [
     `-- TTL ${title}`,
-    '-- vcc / gnd: çipin besleme bacakları (parçada VCC/GND bacakları yoksa 1 / 0\'a bağlanır); besleme yoksa tüm çıkışlar boşta (Z)',
+    `-- ${t('hdl.power')}`,
     ...seqNote.map((n) => `-- ${n}`),
     'library IEEE;',
     'use IEEE.STD_LOGIC_1164.ALL;',

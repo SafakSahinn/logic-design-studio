@@ -1,9 +1,10 @@
 // Body of a TTL chip (Aşama 4, moved from the canvas in Aşama 7e-11c): a DIP package with a dark body, pin legs on the
 // top and bottom edges and the notch on the left (pin 1 bottom-left); pin numbers inside, or the pin functions with
-// "internal structure" on. The texts are still Turkish in both UI languages (their translation is a later step).
+// "internal structure" on. The pin tooltips come from text.ts (Aşama 7f-1a).
 import type { ReactNode } from 'react';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { formatMonoWidth, monoWidthNanos, ttlHeight, ttlPinPoint, ttlPorts, ttlRcOf, type TtlChip } from './chips';
+import { t } from './text';
 
 export function drawTtlBody(
   ttlChip: TtlChip,
@@ -38,7 +39,15 @@ export function drawTtlBody(
         >
           {text}
         </text>
-        <title>{`${n}. bacak${power ? ` (${power})` : nc ? (ttlChip.ncLabels?.[n] ? ` (${ttlChip.ncLabels[n]}: zamanlama, mantık bacağı değil)` : ' (boş)') : `: ${names.get(n) ?? ''}`}`}</title>
+        <title>
+          {power
+            ? t('pin.power', { n, power })
+            : nc
+              ? ttlChip.ncLabels?.[n]
+                ? t('pin.timing', { n, label: ttlChip.ncLabels[n] })
+                : t('pin.unused', { n })
+              : t('pin.signal', { n, name: names.get(n) ?? '' })}
+        </title>
       </g>
     );
   }

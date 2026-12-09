@@ -151,7 +151,7 @@ import { generateVerilog, generateVHDL } from '../utils/hdlGenerator';
 import { getLdsNet, type LdsNetStatus } from '../utils/telnetNet';
 import { TelnetTerminalWindow } from './TelnetTerminalWindow';
 import {
-  TTL_CHIPS, TTL_GROUP_TITLES, formatEng, parseEng, setTtlRunning, ttlChipOf, ttlNextDeadline, ttlNow, type TtlGroup,
+  TTL_CHIPS, TTL_GROUPS, formatEng, parseEng, setTtlRunning, ttlChipOf, ttlGroupTitle, ttlNextDeadline, ttlNow,
 } from '../parts';
 import { generateVerilogTestbench, generateVhdlTestbench } from '../utils/hdlTestbench';
 import {
@@ -298,7 +298,11 @@ const truthEntryTextClass = (v: TruthTableEntry): string =>
  */
 function withPartGroups<G extends { id: string; title: string; icon: string; types: ComponentType[] }>(groups: G[]) {
   // A part the group already names keeps its place in the list
-  const merged = groups.map((g) => ({ ...g, types: [...g.types, ...partsInGroup(g.id as ToolboxGroup).filter((t) => !g.types.includes(t))] }));
+  const merged = groups.map((g) => {
+    const types = [...g.types, ...partsInGroup(g.id as ToolboxGroup).filter((t) => !g.types.includes(t))];
+    // A copy that keeps getters (the TTL group titles follow the UI language)
+    return Object.defineProperties({ ...g }, { ...Object.getOwnPropertyDescriptors(g), types: { value: types, enumerable: true, writable: true, configurable: true } });
+  });
   const extra = PART_TOOLBOX_GROUPS.filter((g) => partsInGroup(g).length > 0).map((g) => ({
     id: g,
     // a getter, so the title follows the UI language although the list is memoized
@@ -4517,10 +4521,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       types: ['buzzer', 'evoBuzzer'] as ComponentType[],
     },
     // TTL chips (Aşama 4), one group per kind, only the kinds that have chips
-    ...(Object.keys(TTL_GROUP_TITLES) as TtlGroup[])
+    ...TTL_GROUPS
       .map((g) => ({
         id: `ttl_${g}`,
-        title: TTL_GROUP_TITLES[g],
+        // a getter, so the title follows the UI language although the list is memoized
+        get title() {
+          return ttlGroupTitle(g);
+        },
         icon: '🧩',
         // in number order (7400 ... 7487, 74107 ..., 744017 ...)
         types: Object.values(TTL_CHIPS)

@@ -413,4 +413,5 @@ export {
 // The TTL chips' table (the .circ files, the toolbox groups, the 74123 pulse clock), HDL models and settings
 export * from './ttl/chips';
 export { hasTtlHdl } from './ttl/hdl';
+export { ttlGroupTitle, ttlTitle } from './ttl/text';
 export { configureTtlPins, getTtlConfig, type TtlConfig } from './ttl/model';

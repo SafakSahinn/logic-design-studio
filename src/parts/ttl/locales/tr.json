@@ -1,0 +1,400 @@
+{
+  "group": {
+    "gates": "TTL: Kapılar",
+    "plexers": "TTL: Kod Çözücü / Seçici",
+    "arith": "TTL: Aritmetik / Karşılaştırıcı",
+    "sequential": "TTL: Flip-Flop / Sayaç / Yazmaç",
+    "drivers": "TTL: Tampon / Sürücü"
+  },
+  "chip": {
+    "7400": {
+      "title": "Dörtlü 2 girişli NAND",
+      "description": "Dört adet 2 girişli VE DEĞİL kapısı."
+    },
+    "7402": {
+      "title": "Dörtlü 2 girişli NOR",
+      "description": "Dört adet 2 girişli VEYA DEĞİL kapısı; çıkışlar 1, 4, 10, 13 numaralı bacaklarda."
+    },
+    "7404": {
+      "title": "Altılı DEĞİL (evirici)",
+      "description": "Altı adet evirici."
+    },
+    "7405": {
+      "title": "Altılı açık kollektörlü evirici",
+      "description": "Altı adet açık kollektörlü evirici: giriş 1 iken çıkışı 0'a çeker, giriş 0 iken çıkış boşta kalır (pull-up direnci gerekir)."
+    },
+    "7408": {
+      "title": "Dörtlü 2 girişli AND",
+      "description": "Dört adet 2 girişli VE kapısı."
+    },
+    "7410": {
+      "title": "Üçlü 3 girişli NAND",
+      "description": "Üç adet 3 girişli VE DEĞİL kapısı."
+    },
+    "7411": {
+      "title": "Üçlü 3 girişli AND",
+      "description": "Üç adet 3 girişli VE kapısı."
+    },
+    "7413": {
+      "title": "Çift 4 girişli Schmitt NAND",
+      "description": "İki adet 4 girişli Schmitt tetiklemeli VE DEĞİL kapısı (mantık olarak 7420 ile aynı)."
+    },
+    "7414": {
+      "title": "Altılı Schmitt evirici",
+      "description": "Altı adet Schmitt tetiklemeli evirici (mantık olarak 7404 ile aynı)."
+    },
+    "7418": {
+      "title": "Çift 4 girişli Schmitt NAND",
+      "description": "İki adet 4 girişli Schmitt tetiklemeli VE DEĞİL kapısı."
+    },
+    "7419": {
+      "title": "Altılı Schmitt evirici",
+      "description": "Altı adet Schmitt tetiklemeli evirici."
+    },
+    "7420": {
+      "title": "Çift 4 girişli NAND",
+      "description": "İki adet 4 girişli VE DEĞİL kapısı; 3 ve 11 numaralı bacaklar boş."
+    },
+    "7421": {
+      "title": "Çift 4 girişli AND",
+      "description": "İki adet 4 girişli VE kapısı; 3 ve 11 numaralı bacaklar boş."
+    },
+    "7424": {
+      "title": "Dörtlü 2 girişli Schmitt NAND",
+      "description": "Dört adet 2 girişli Schmitt tetiklemeli VE DEĞİL kapısı."
+    },
+    "7427": {
+      "title": "Üçlü 3 girişli NOR",
+      "description": "Üç adet 3 girişli VEYA DEĞİL kapısı."
+    },
+    "7430": {
+      "title": "8 girişli NAND",
+      "description": "Tek bir 8 girişli VE DEĞİL kapısı; 9, 10 ve 13 numaralı bacaklar boş."
+    },
+    "7432": {
+      "title": "Dörtlü 2 girişli OR",
+      "description": "Dört adet 2 girişli VEYA kapısı."
+    },
+    "7434": {
+      "title": "Altılı tampon",
+      "description": "Altı adet tampon (girişi aynen çıkışa verir)."
+    },
+    "7436": {
+      "title": "Dörtlü 2 girişli NOR",
+      "description": "Dört adet 2 girişli VEYA DEĞİL kapısı, 7400 bacak dizilimiyle."
+    },
+    "7438": {
+      "title": "Dörtlü 2 girişli açık kollektörlü NAND",
+      "description": "Dört adet açık kollektörlü VE DEĞİL tamponu: iki giriş de 1 iken çıkışı 0'a çeker, aksi halde çıkış boşta kalır (pull-up gerekir)."
+    },
+    "7442": {
+      "title": "BCD → onluk kod çözücü (aktif-düşük)",
+      "description": "A3..A0 girişindeki BCD sayıya (0-9) karşılık gelen Y0'..Y9' çıkışını 0 yapar; 10-15 için tüm çıkışlar 1. Adres bitlerinden biri tanımsızsa çıkışlar boşta kalır."
+    },
+    "7443": {
+      "title": "Fazlalık-3 → onluk kod çözücü (aktif-düşük)",
+      "description": "A3..A0 girişindeki fazlalık-3 kodlu rakama (3-12) karşılık gelen Y0'..Y9' çıkışını 0 yapar; diğer kodlarda tüm çıkışlar 1."
+    },
+    "7444": {
+      "title": "Fazlalık-3 Gray → onluk kod çözücü (aktif-düşük)",
+      "description": "A3..A0 girişindeki fazlalık-3 Gray kodlu rakama karşılık gelen Y0'..Y9' çıkışını 0 yapar; diğer kodlarda tüm çıkışlar 1."
+    },
+    "7447": {
+      "title": "BCD → 7 parça kod çözücü/sürücü",
+      "description": "DCBA girişindeki BCD sayıyı ortak anotlu 7 parçalı gösterge için aktif-düşük a..g çıkışlarına çevirir (10-15 veri sayfasındaki özel şekiller). LT' = 0 tüm parçaları yakar; BI'/RBO' (4. bacak, iç pull-up'lı) dışarıdan 0 yapılırsa göstergeyi söndürür, RBI' = 0 iken giriş 0 ise göstergeyi söndürüp RBO' bacağını 0'a çeker (baştaki sıfırları silme zinciri)."
+    },
+    "7451": {
+      "title": "Çift 2-2 girişli AND-OR-DEĞİL",
+      "description": "İki adet VE-VEYA-DEĞİL (AOI) kapısı: Y = (A·B + C·D)'."
+    },
+    "7454": {
+      "title": "4 gruplu AND-OR-DEĞİL",
+      "description": "Dört adet 2 girişli VE grubunun VEYA DEĞİL'i: Y = (A·B + C·D + E·F + G·H)'."
+    },
+    "7458": {
+      "title": "Çift AND-OR",
+      "description": "İki adet VE-VEYA kapısı: 2Y = 2A·2B + 2C·2D, 1Y = 1A·1B·1C + 1D·1E·1F."
+    },
+    "7464": {
+      "title": "4-2-3-2 girişli AND-OR-DEĞİL",
+      "description": "Dört VE grubunun (2, 3, 2 ve 4 girişli) VEYA DEĞİL'i."
+    },
+    "7474": {
+      "title": "Çift D flip-flop (preset/clear)",
+      "description": "İki adet yükselen kenar tetiklemeli D flip-flop: CLK 0 → 1 olurken Q = D. CLR' = 0 Q'yu hemen 0, PRE' = 0 hemen 1 yapar (saatten bağımsız); ikisi birden 0 iken durum belirsizdir."
+    },
+    "7476": {
+      "title": "Çift JK flip-flop (preset/clear)",
+      "description": "İki adet düşen kenar tetiklemeli JK flip-flop: CLK 1 → 0 olurken J = 1, K = 0 → Q = 1; J = 0, K = 1 → Q = 0; J = K = 1 → Q tersine döner; J = K = 0 → değişmez. PRE' = 0 / CLR' = 0 saatten bağımsız kurar / sıfırlar. Besleme bacakları gerçek çipteki gibi 5 (VCC) ve 13 (GND)."
+    },
+    "7485": {
+      "title": "4 bit büyüklük karşılaştırıcı",
+      "description": "A3..A0 ile B3..B0'ı karşılaştırır; A>B, A=B, A<B çıkışları. Sayılar eşitse sonuç kademe girişlerinden gelir (tek çip için I(A=B) girişi 1, diğerleri 0 bağlanır; birden fazla çip zincirlenirken alt çipin çıkışları üstteki çipin kademe girişlerine gider)."
+    },
+    "7486": {
+      "title": "Dörtlü 2 girişli XOR",
+      "description": "Dört adet 2 girişli ÖZEL VEYA kapısı."
+    },
+    "7487": {
+      "title": "4 bit doğru/tümleyen, 0/1 birimi",
+      "description": "B = 1 iken dört çıkış da C'nin tersi; B = 0, C = 1 iken Y = A; B = 0, C = 0 iken Y = A'nın tersi."
+    },
+    "7493": {
+      "title": "4 bit ikili dalgalı sayaç (÷2 ve ÷8)",
+      "description": "İki bağımsız bölüm, ikisi de düşen kenarda sayar: CKA QA'yı tersine çevirir (÷2), CKB QB-QC-QD üçlüsünü bir artırır (÷8). QA'yı CKB'ye bağlayınca 4 bitlik ÷16 sayaç olur. R0(1) = R0(2) = 1 iken saatten bağımsız sıfırlanır. Besleme bacakları gerçek çipteki gibi 5 (VCC) ve 10 (GND)."
+    },
+    "74107": {
+      "title": "Çift JK flip-flop (clear)",
+      "description": "İki adet düşen kenar tetiklemeli JK flip-flop: CLK 1 → 0 olurken J = 1, K = 0 → Q = 1; J = 0, K = 1 → Q = 0; J = K = 1 → Q tersine döner; J = K = 0 → değişmez. CLR' = 0 Q'yu saatten bağımsız 0 yapar (preset yok)."
+    },
+    "74123": {
+      "title": "İkili yeniden tetiklenebilir tek atımlı (monostable)",
+      "description": "RD' = 1 iken A' = 0 ve B 0 → 1, B = 1 ve A' 1 → 0, ya da A' = 0, B = 1 ve RD' 0 → 1 olunca Q, tW = 0,45 · R · C süresince 1 olur (R kΩ, C pF, sonuç ns; varsayılan 10 kΩ · 100 nF = 450 µs). Darbe sürerken gelen tetik süreyi baştan başlatır, RD' = 0 darbeyi hemen bitirir. Süre, simülasyon çalışırken gerçek zamanla işler; durdurulunca kalan süre donar. R ve C ayar panelinden her yarı için ayrı seçilir (Cext / RC bacakları mantık bacağı değildir)."
+    },
+    "74125": {
+      "title": "Dörtlü 3 durumlu tampon (aktif-düşük OE)",
+      "description": "Dört adet tampon: nOE' = 0 iken nY = nA, nOE' = 1 iken çıkış boşta (Z)."
+    },
+    "74132": {
+      "title": "Dörtlü 2 girişli Schmitt NAND",
+      "description": "Dört adet 2 girişli Schmitt tetiklemeli VE DEĞİL kapısı."
+    },
+    "74138": {
+      "title": "3 → 8 kod çözücü (aktif-düşük)",
+      "description": "A2 A1 A0 adresine göre Y0'..Y7' çıkışlarından yalnız biri 0 olur. Çip ancak E3 = 1, E1' = 0, E2' = 0 iken çalışır; aksi halde tüm çıkışlar 1."
+    },
+    "74139": {
+      "title": "Çift 2 → 4 kod çözücü (aktif-düşük)",
+      "description": "İki bağımsız 2 → 4 kod çözücü: E' = 0 iken A1 A0 adresine göre Y0'..Y3' çıkışlarından biri 0 olur, E' = 1 iken hepsi 1."
+    },
+    "74148": {
+      "title": "8 → 3 öncelik kodlayıcı (aktif-düşük)",
+      "description": "EI' = 0 iken 0 olan en yüksek numaralı I' girişinin numarasını A2'A1'A0' çıkışına ters olarak yazar ve GS' = 0 yapar. Hiçbir giriş 0 değilse EO' = 0 olur (sonraki çipi etkinleştirmek için)."
+    },
+    "74151": {
+      "title": "8 → 1 veri seçici (çoklayıcı)",
+      "description": "S2 S1 S0 seçme girişine göre D0..D7'den birini Y çıkışına, tersini W çıkışına verir. E' = 1 iken Y = 0, W = 1."
+    },
+    "74153": {
+      "title": "Çift 4 → 1 veri seçici (çoklayıcı)",
+      "description": "Ortak S1 S0 seçme girişli iki adet 4 → 1 veri seçici (veri girişleri 1I0..1I3, 2I0..2I3); her birinin kendi aktif-düşük etkinleştirme girişi (1E', 2E') var, E' = 1 iken o çıkış 0."
+    },
+    "74157": {
+      "title": "Dörtlü 2 → 1 veri seçici (çoklayıcı)",
+      "description": "Dört adet 2 → 1 veri seçici: S = 0 iken nY = nI0, S = 1 iken nY = nI1. E' = 1 iken tüm çıkışlar 0."
+    },
+    "74158": {
+      "title": "Dörtlü 2 → 1 veri seçici (ters çıkışlı)",
+      "description": "Dört adet 2 → 1 veri seçici, çıkışlar ters: S = 0 iken nY' = nI0'nın tersi, S = 1 iken nI1'in tersi. E' = 1 iken tüm çıkışlar 1."
+    },
+    "74161": {
+      "title": "4 bit senkron ikili sayaç",
+      "description": "Yükselen kenarda sayar: SPE' = 0 ise D3..D0 yüklenir, değilse CEP = CET = 1 iken bir artar (15'ten sonra 0). MR' = 0 sayacı saatten bağımsız sıfırlar. TC = CET · Q3·Q2·Q1·Q0 (sayaçları zincirlemek için)."
+    },
+    "74163": {
+      "title": "4 bit senkron ikili sayaç (senkron sıfırlama)",
+      "description": "Yükselen kenarda çalışır: MR' = 0 ise sıfırlanır, değilse SPE' = 0 iken D3..D0 yüklenir, değilse CEP = CET = 1 iken bir artar (15'ten sonra 0). 74161'den farkı: sıfırlama da saatle olur. TC = CET · Q3·Q2·Q1·Q0."
+    },
+    "74164": {
+      "title": "8 bit seri giriş, paralel çıkış kaydırmalı yazmaç",
+      "description": "CLK 0 → 1 olurken A·B QA'ya girer, QA..QG bir basamak kayar (QA → QB → … → QH). CLR' = 0 saatten bağımsız sıfırlar."
+    },
+    "74165": {
+      "title": "8 bit paralel giriş, seri çıkış kaydırmalı yazmaç",
+      "description": "SH/LD' = 0 iken P0..P7 saatten bağımsız yüklenir. SH/LD' = 1 ve CLK INH = 0 iken CLK 0 → 1 olunca SER P0 basamağına girer, değerler P7'ye doğru kayar; Q7 son basamağı, Q7' tersini gösterir."
+    },
+    "74166": {
+      "title": "8 bit paralel/seri giriş, seri çıkış kaydırmalı yazmaç",
+      "description": "CLK INH = 0 iken CLK 0 → 1 olunca: SH/LD' = 0 ise P0..P7 yüklenir, SH/LD' = 1 ise SER P0 basamağına girer ve değerler P7'ye doğru kayar. Q7 son basamağı gösterir. CLR' = 0 saatten bağımsız sıfırlar."
+    },
+    "74173": {
+      "title": "4 bit D yazmacı (3 durumlu çıkış)",
+      "description": "G1' = G2' = 0 iken CLK 0 → 1 olunca D1..D4 yüklenir, değilse yazmaç değerini korur. CLR = 1 saatten bağımsız sıfırlar. Çıkışlar yalnız M' = N' = 0 iken sürülür, değilse boşta (Z) kalır; yazmaç bundan etkilenmez."
+    },
+    "74175": {
+      "title": "Dörtlü D flip-flop (clear)",
+      "description": "Ortak saatli dört D flip-flop: CLK 0 → 1 olurken Q1..Q4 = D1..D4; her birinin Q' çıkışı da var. CLR' = 0 saatten bağımsız sıfırlar."
+    },
+    "74181": {
+      "title": "4 bit aritmetik-mantık birimi (ALU)",
+      "description": "S3..S0 ve M ile 16 mantık (M = 1) ya da 16 aritmetik (M = 0) işlemden birini A3..A0, B3..B0 üzerinde yapar (aktif-yüksek veri); Cn elde girişi aktif-düşüktür (Cn = 1: elde yok). Cn+4 elde çıkışı, P' / G' 74182 ile hızlı elde için; A=B açık kollektör çıkışı F = 1111 iken boşta kalır (pull-up gerekir), aksi halde 0."
+    },
+    "74182": {
+      "title": "İleri bakan elde üreteci",
+      "description": "Dört ALU'nun (74181) aktif-düşük P0'..P3' ve G0'..G3' çıkışlarından Cn girişiyle ara eldeleri (Cn+x, Cn+y, Cn+z) ve grup P' / G' çıkışlarını tek kademede üretir."
+    },
+    "74190": {
+      "title": "İleri/geri BCD (onlu) sayaç",
+      "description": "Yükselen kenarda CE' = 0 iken sayar: U'/D = 0 ileri (9'dan sonra 0), 1 geri (0'dan sonra 9). PL' = 0 D3..D0'ı saatten bağımsız yükler. TC (MAX/MIN) ileride 9'da, geride 0'da 1 olur; RC' = 0 ise TC = 1, CE' = 0 ve saat 0 iken (sayaçları zincirlemek için)."
+    },
+    "74192": {
+      "title": "İleri/geri BCD (onlu) sayaç, çift saatli",
+      "description": "İki saat girişi: DOWN = 1 iken UP 0 → 1 olunca bir artar (9'dan sonra 0), UP = 1 iken DOWN 0 → 1 olunca bir azalır (0'dan sonra 9). CLR = 1 sıfırlar, LOAD' = 0 D..A'yı yükler (ikisi de saatten bağımsız; 9'dan büyük değer 0 yüklenir). CO' 9'dayken UP'un düşen kenarında, BO' 0'dayken DOWN'un düşen kenarında 0 olur."
+    },
+    "74193": {
+      "title": "İleri/geri 4 bit ikili sayaç, çift saatli",
+      "description": "İki saat girişi: DOWN = 1 iken UP 0 → 1 olunca bir artar (15'ten sonra 0), UP = 1 iken DOWN 0 → 1 olunca bir azalır (0'dan sonra 15). CLR = 1 sıfırlar, LOAD' = 0 D..A'yı yükler (ikisi de saatten bağımsız). CO' 15'teyken UP'un düşen kenarında, BO' 0'dayken DOWN'un düşen kenarında 0 olur."
+    },
+    "74194": {
+      "title": "4 bit evrensel kaydırmalı yazmaç",
+      "description": "Yükselen kenarda S1 S0 kipine göre çalışır: 00 bekle, 01 sağa kaydır (DSR → Q0 → Q1 → Q2 → Q3), 10 sola kaydır (DSL → Q3 → Q2 → Q1 → Q0), 11 D0..D3'ü paralel yükle. MR' = 0 saatten bağımsız sıfırlar."
+    },
+    "74240": {
+      "title": "Sekizli 3 durumlu evirici tampon",
+      "description": "İki grup dörtlü evirici tampon: 1OE' = 0 iken 1Yn' = 1An'nin tersi, 2OE' = 0 iken 2Yn' = 2An'nin tersi; OE' = 1 olan grubun çıkışları boşta (Z)."
+    },
+    "74241": {
+      "title": "Sekizli 3 durumlu tampon (zıt OE)",
+      "description": "İki grup dörtlü tampon: 1. grup 1OE' = 0 iken, 2. grup 2OE = 1 iken çalışır (1Yn = 1An, 2Yn = 2An); kapalı grubun çıkışları boşta (Z)."
+    },
+    "74244": {
+      "title": "Sekizli 3 durumlu tampon",
+      "description": "İki grup dörtlü tampon: 1OE' = 0 iken 1Yn = 1An, 2OE' = 0 iken 2Yn = 2An; OE' = 1 olan grubun çıkışları boşta (Z)."
+    },
+    "74245": {
+      "title": "Sekizli çift yönlü veri yolu alıcı-vericisi",
+      "description": "OE' = 0 iken DIR = 1 A yolunu B'ye (Bn = An), DIR = 0 B yolunu A'ya (An = Bn) aktarır; karşı taraf boşta kalır. OE' = 1 iken iki yol da boşta (Z). Bütün A ve B bacakları hem giriş hem çıkıştır."
+    },
+    "74257": {
+      "title": "Dörtlü 2 → 1 veri seçici (3 durumlu)",
+      "description": "Dört adet 2 → 1 veri seçici: S = 0 iken nY = nI0, S = 1 iken nY = nI1. OE' = 1 iken çıkışlar boşta (Z), böylece veri yoluna bağlanabilir."
+    },
+    "74259": {
+      "title": "8 bit adreslenebilir mandal",
+      "description": "A2..A0 adresli çıkışa D yazılır (saat yok, mandal). LE' = 0, MR' = 1: seçili çıkış D'yi izler, ötekiler korunur; LE' = 0, MR' = 0: seçili çıkış D, ötekiler 0 (1-8 kod çözücü); LE' = 1, MR' = 0: hepsi 0; LE' = MR' = 1: hepsi korunur."
+    },
+    "74266": {
+      "title": "Dörtlü 2 girişli açık kollektörlü XNOR",
+      "description": "Dört adet açık kollektörlü ÖZEL VEYA DEĞİL kapısı: girişler eşitse çıkış boşta kalır, farklıysa 0'a çeker (pull-up gerekir)."
+    },
+    "74273": {
+      "title": "Sekizli D flip-flop (clear)",
+      "description": "Ortak saatli sekiz D flip-flop: CLK 0 → 1 olurken Q1..Q8 = D1..D8. CLR' = 0 saatten bağımsız sıfırlar."
+    },
+    "74283": {
+      "title": "4 bit tam toplayıcı (hızlı elde)",
+      "description": "A3..A0 + B3..B0 + C0 toplamını Σ3..Σ0 çıkışlarına, eldeyi C4 çıkışına verir (içte ileri bakan elde üreteci)."
+    },
+    "74299": {
+      "title": "8 bit evrensel kaydırmalı yazmaç (ortak G/Ç yolu)",
+      "description": "Yükselen kenarda S1 S0 kipine göre: 00 bekle, 01 sağa kaydır (SR → A → B → … → H), 10 sola kaydır (SL → H → G → … → A), 11 A..H bacaklarından paralel yükle. A..H hem giriş hem 3 durumlu çıkıştır: OE1' = OE2' = 0 ve kip 11 değilken yazmacı sürer, değilse boşta (Z). QA ve QH uç basamakların seri çıkışlarıdır. CLR' = 0 saatten bağımsız sıfırlar."
+    },
+    "74365": {
+      "title": "Altılı 3 durumlu tampon (ortak OE)",
+      "description": "Altı adet tampon: OE1' = OE2' = 0 iken nY = nA, aksi halde tüm çıkışlar boşta (Z)."
+    },
+    "74374": {
+      "title": "Sekizli D flip-flop (3 durumlu çıkış)",
+      "description": "Ortak saatli sekiz D flip-flop: CLK 0 → 1 olurken D1..D8 saklanır. Çıkışlar yalnız OE' = 0 iken sürülür, değilse boşta (Z) kalır; saklanan değer bundan etkilenmez."
+    },
+    "74377": {
+      "title": "Sekizli D flip-flop (saat izinli)",
+      "description": "Ortak saatli sekiz D flip-flop: E' = 0 iken CLK 0 → 1 olunca Q1..Q8 = D1..D8; E' = 1 iken değer korunur."
+    },
+    "74381": {
+      "title": "4 bit ALU / fonksiyon üreteci",
+      "description": "S2 S1 S0 ile 8 işlemden birini yapar: 000 F = 0000, 001 B eksi A, 010 A eksi B, 011 A artı B, 100 A XOR B, 101 A OR B, 110 A AND B, 111 F = 1111. Cn elde girişi; P' / G' 74182 ile hızlı elde için."
+    },
+    "74390": {
+      "title": "Çift onlu dalgalı sayaç (÷2 ve ÷5)",
+      "description": "İki bağımsız sayaç, her biri iki bölüm, düşen kenarda sayar: CP0 Q0'ı tersine çevirir (÷2), CP1 Q1-Q2-Q3'ü 0..4 arasında sayar (÷5). Q0'ı CP1'e bağlayınca BCD (÷10) sayaç olur. MR = 1 saatten bağımsız sıfırlar."
+    },
+    "74393": {
+      "title": "Çift 4 bit ikili sayaç",
+      "description": "İki bağımsız 4 bit sayaç: CP'nin düşen kenarında bir artar (15'ten sonra 0), MR = 1 saatten bağımsız sıfırlar. Birinin Q3'ünü ötekinin CP'sine bağlayınca 8 bitlik sayaç olur."
+    },
+    "74541": {
+      "title": "Sekizli 3 durumlu tampon (akış dizilimli)",
+      "description": "Sekiz tampon, girişler bir yanda çıkışlar karşı yanda: OE1' = OE2' = 0 iken Yn = An, aksi halde tüm çıkışlar boşta (Z)."
+    },
+    "74594": {
+      "title": "8 bit kaydırmalı yazmaç + çıkış yazmacı (iki clear)",
+      "description": "SRCLK 0 → 1 olurken SER QA basamağına girer, kaydırma yazmacı QH'ye doğru kayar; QH' son basamağı gösterir. RCLK 0 → 1 olurken kaydırma yazmacı çıkış yazmacına (QA..QH) kopyalanır; iki kenar birlikteyse kaymadan önceki değer kopyalanır. SRCLR' = 0 kaydırma yazmacını, RCLR' = 0 çıkış yazmacını saatten bağımsız sıfırlar."
+    },
+    "74595": {
+      "title": "8 bit kaydırmalı yazmaç + çıkış yazmacı (3 durumlu çıkış)",
+      "description": "SRCLK 0 → 1 olurken SER QA basamağına girer, kaydırma yazmacı QH'ye doğru kayar; QH' son basamağı gösterir. RCLK 0 → 1 olurken kaydırma yazmacı çıkış yazmacına kopyalanır; iki kenar birlikteyse kaymadan önceki değer kopyalanır. SRCLR' = 0 kaydırma yazmacını sıfırlar. QA..QH yalnız OE' = 0 iken sürülür, değilse boşta (Z)."
+    },
+    "74640": {
+      "title": "Sekizli çift yönlü alıcı-verici (evirici)",
+      "description": "OE' = 0 iken DIR = 1 A yolunu ters olarak B'ye, DIR = 0 B yolunu ters olarak A'ya aktarır; karşı taraf boşta kalır. OE' = 1 ya da DIR tanımsızken iki yol da boşta (Z)."
+    },
+    "74670": {
+      "title": "4 x 4 yazmaç dosyası (3 durumlu çıkış)",
+      "description": "Dört adet 4 bitlik sözcük; yazma ve okuma ayrı adreslidir. WE' = 0 iken D1..D4, WA1 WA0 adresli sözcüğe yazılır (saat yok, WE' = 0 boyunca izler). Q1..Q4, RA1 RA0 adresli sözcüğü OE' = 0 iken gösterir, değilse boşta (Z) kalır."
+    },
+    "74688": {
+      "title": "8 bit eşitlik karşılaştırıcı",
+      "description": "E' = 0 iken P7..P0 ile Q7..Q0 bit bit aynıysa P=Q' çıkışı 0, aksi halde 1. Tanımsız bir bit eşit sayılmaz."
+    },
+    "744017": {
+      "title": "Onlu Johnson sayacı (10 çıkışlı)",
+      "description": "CP1' = 0 iken CP0'ın yükselen kenarında ya da CP0 = 1 iken CP1'in düşen kenarında bir sonraki adıma geçer; Q0..Q9'dan yalnız sıradaki 1 olur (9'dan sonra Q0). Q5-9' adım 0-4'te 1, 5-9'da 0 olur. MR = 1 saatten bağımsız Q0'a döndürür."
+    },
+    "744060": {
+      "title": "14 basamaklı ikili sayaç / bölücü",
+      "description": "RS'nin düşen kenarında 14 bitlik sayaç bir artar; Q4..Q14 basamaklarının bir kısmı dışarı çıkar (Qn = girişin 2ⁿ'e bölümü; Q1-Q3 ve Q11 yok). MR = 1 saatten bağımsız sıfırlar. Osilatör bacakları (9, 10) bağlı değildir."
+    },
+    "744075": {
+      "title": "Üçlü 3 girişli OR",
+      "description": "Üç adet 3 girişli VEYA kapısı (74HC4075)."
+    },
+    "744094": {
+      "title": "8 bit kaydırmalı yazmaç + mandal (3 durumlu çıkış)",
+      "description": "CP 0 → 1 olurken D QP0 basamağına girer, kaydırma yazmacı QP7'ye doğru kayar; QS1 son basamağı gösterir, QS2 onu CP 1 → 0 olurken alır (yavaş saatli bir sonraki çipe zincir için). STR = 1 iken mandal kaydırma yazmacını izler, STR = 0 iken tutar. QP0..QP7 yalnız OE = 1 iken sürülür, değilse boşta (Z)."
+    },
+    "747266": {
+      "title": "Dörtlü 2 girişli XNOR",
+      "description": "Dört adet 2 girişli ÖZEL VEYA DEĞİL kapısı (74HC7266), 7400 bacak dizilimi; çıkışlar normal (açık kollektör değil)."
+    }
+  },
+  "meta": {
+    "description": "{{pins}} bacaklı DIP, VCC {{vcc}} / GND {{gnd}}. {{description}}"
+  },
+  "attributes": {
+    "ttlVccGnd": {
+      "label": "VCC/GND bacakları",
+      "title": "Açık: VCC ve GND bacakları bağlanması gereken pinler olur; GND = 0 ve VCC = 1 değilse bütün çıkışlar boşta kalır. Kapalı: çip her zaman beslenmiş sayılır",
+      "options": {
+        "off": "Kapalı",
+        "on": "Açık"
+      }
+    },
+    "ttlInternal": {
+      "label": "İç yapı",
+      "title": "Gövdenin içinde bacak işlevlerini (1A, 1B, 1Y...) göster",
+      "options": {
+        "off": "Gizli",
+        "on": "Göster"
+      }
+    },
+    "ttlRext": {
+      "title": "{{half}}. yarının dış direnci (2 kΩ - 1 MΩ). Sade sayı kΩ'dur; 47k, 1M, 470kΩ gibi birimli de yazılabilir (tam kΩ olmalı). Darbe tW = 0,45 · R · C"
+    },
+    "ttlCext": {
+      "title": "{{half}}. yarının dış kondansatörü (10 nF - 1000 µF). Sade sayı pF'dir; 100n, 4.7u, 1000uF gibi birimli de yazılabilir. Darbe tW = 0,45 · R · C"
+    }
+  },
+  "pin": {
+    "power": "{{n}}. bacak ({{power}})",
+    "timing": "{{n}}. bacak ({{label}}: zamanlama, mantık bacağı değil)",
+    "unused": "{{n}}. bacak (boş)",
+    "signal": "{{n}}. bacak: {{name}}"
+  },
+  "analysis": {
+    "groupName": "TTL {{id}} ({{title}})"
+  },
+  "hdl": {
+    "openCollector": " (açık kollektör çıkışlar: 0 ya da Z)",
+    "power": "vcc / gnd: çipin besleme bacakları (parçada VCC/GND bacakları yoksa 1 / 0'a bağlanır); besleme yoksa tüm çıkışlar boşta (Z)",
+    "seqPower": "besleme yokken durum ve saat izlemesi korunur; girişler yalnız tam 0 / 1 iken 0 / 1 sayılır (simülatördeki gibi x ikisi de değildir)",
+    "seqEdge": "kenar: çipin son örneklediği saat seviyesinin temiz değişimi (açılışta 0)",
+    "seqSim": "simülasyonda (SYNTHESIS tanımsız) çip, girişleri oturduktan sonra simülatörün adımını uygulayan tek süreçtir; sentezde aynı davranışın yapısal modeli",
+    "monoWidth": "UYARI: darbe süresi (tW = 0,45 x R x C, dış RC ağı) HDL'de modellenmez: Q tetiklenince 1 olur ve yalnız RD' = 0 ile 0'a döner",
+    "monoCounter": "gerçek bir tasarımda süreyi saatli bir sayaçla üretin (simülatördeki süre ve R / C değerleri örnek satırındaki yorumda)",
+    "settle": "girişler otursun",
+    "monoHalf": "{{half}}. yarı {{r}} x {{c}} = {{width}}",
+    "monoComment": "{{label}}: darbe süresi simülatörde {{widths}}; HDL'de modellenmez (Q yalnız RD' = 0 ile biter)",
+    "monoWarning": "{{label}}: 74123'ün darbe süresi (tW = 0,45 x R x C) HDL'de modellenmez; Q tetiklenince 1 olur, yalnız RD' = 0 ile 0'a döner."
+  }
+}

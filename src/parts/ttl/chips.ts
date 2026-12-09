@@ -15,13 +15,8 @@ import { TTL_CHIP_IDS, type TtlChipId, type TtlType } from './ids';
 
 export type TtlGroup = 'gates' | 'plexers' | 'arith' | 'sequential' | 'drivers';
 
-export const TTL_GROUP_TITLES: Record<TtlGroup, string> = {
-  gates: 'TTL: Kapılar',
-  plexers: 'TTL: Kod Çözücü / Seçici',
-  arith: 'TTL: Aritmetik / Karşılaştırıcı',
-  sequential: 'TTL: Flip-Flop / Sayaç / Yazmaç',
-  drivers: 'TTL: Tampon / Sürücü',
-};
+/** The toolbox groups of the chips, in toolbox order (their titles: ttlGroupTitle in text.ts) */
+export const TTL_GROUPS: TtlGroup[] = ['gates', 'plexers', 'arith', 'sequential', 'drivers'];
 
 /** Stored values and last clock levels of a sequential chip (both start at 0 like evolution's) */
 export interface TtlSeqState {
@@ -63,9 +58,6 @@ export interface TtlChip {
   gnd: number;
   /** Port names in port order (datasheet names) */
   names: string[];
-  /** Short title, e.g. "Dörtlü 2 girişli NAND" */
-  title: string;
-  description: string;
   group: TtlGroup;
   /** Package height (evolution's height argument); unset = 60 */
   height?: number;
@@ -115,15 +107,10 @@ type Op1 = (a: SignalValue) => SignalValue;
 const QUAD_NAMES = ['1A', '1B', '1Y', '2A', '2B', '2Y', '3Y', '3A', '3B', '4Y', '4A', '4B'];
 const HEX_NAMES = ['1A', '1Y', '2A', '2Y', '3A', '3Y', '4Y', '4A', '5Y', '5A', '6Y', '6A'];
 
-interface Info {
-  title: string;
-  description: string;
-}
-
 /** Quad 2-input gate, outputs on pins 3, 6, 8, 11 (7400 pinout) */
-function quad(id: TtlChipId, op: Op2, info: Info, extra: Partial<TtlChip> = {}): TtlChip {
+function quad(id: TtlChipId, op: Op2, extra: Partial<TtlChip> = {}): TtlChip {
   return {
-    id, pins: 14, out: [3, 6, 8, 11], vcc: 14, gnd: 7, names: QUAD_NAMES, group: 'gates', ...info, ...extra,
+    id, pins: 14, out: [3, 6, 8, 11], vcc: 14, gnd: 7, names: QUAD_NAMES, group: 'gates', ...extra,
     eval: (p) => {
       const o: SignalValue[] = [];
       for (const i of [2, 5]) o[i] = op(p[i - 1], p[i - 2]);
@@ -134,9 +121,9 @@ function quad(id: TtlChipId, op: Op2, info: Info, extra: Partial<TtlChip> = {}):
 }
 
 /** Hex 1-input gate, outputs on pins 2, 4, 6, 8, 10, 12 (7404 pinout) */
-function hex(id: TtlChipId, op: Op1, info: Info, extra: Partial<TtlChip> = {}): TtlChip {
+function hex(id: TtlChipId, op: Op1, extra: Partial<TtlChip> = {}): TtlChip {
   return {
-    id, pins: 14, out: [2, 4, 6, 8, 10, 12], vcc: 14, gnd: 7, names: HEX_NAMES, group: 'gates', ...info, ...extra,
+    id, pins: 14, out: [2, 4, 6, 8, 10, 12], vcc: 14, gnd: 7, names: HEX_NAMES, group: 'gates', ...extra,
     eval: (p) => {
       const o: SignalValue[] = [];
       for (const i of [1, 3, 5]) o[i] = op(p[i - 1]);
@@ -147,9 +134,9 @@ function hex(id: TtlChipId, op: Op1, info: Info, extra: Partial<TtlChip> = {}): 
 }
 
 /** Triple 3-input gate (7410 pinout: 1Y on pin 12, 2Y pin 6, 3Y pin 8) */
-function triple(id: TtlChipId, op: (...xs: SignalValue[]) => SignalValue, info: Info): TtlChip {
+function triple(id: TtlChipId, op: (...xs: SignalValue[]) => SignalValue): TtlChip {
   return {
-    id, pins: 14, out: [6, 8, 12], vcc: 14, gnd: 7, group: 'gates', ...info,
+    id, pins: 14, out: [6, 8, 12], vcc: 14, gnd: 7, group: 'gates',
     names: ['1A', '1B', '2A', '2B', '2C', '2Y', '3Y', '3A', '3B', '3C', '1Y', '1C'],
     eval: (p) => {
       const o: SignalValue[] = [];
@@ -162,9 +149,9 @@ function triple(id: TtlChipId, op: (...xs: SignalValue[]) => SignalValue, info: 
 }
 
 /** Dual 4-input gate (7420 pinout, pins 3 and 11 not connected) */
-function dual4(id: TtlChipId, op: (...xs: SignalValue[]) => SignalValue, info: Info): TtlChip {
+function dual4(id: TtlChipId, op: (...xs: SignalValue[]) => SignalValue): TtlChip {
   return {
-    id, pins: 14, out: [6, 8], unused: [3, 11], vcc: 14, gnd: 7, group: 'gates', ...info,
+    id, pins: 14, out: [6, 8], unused: [3, 11], vcc: 14, gnd: 7, group: 'gates',
     names: ['1A', '1B', '1C', '1D', '1Y', '2Y', '2A', '2B', '2C', '2D'],
     eval: (p) => {
       const o: SignalValue[] = [];
@@ -277,12 +264,10 @@ function countUp(bits: SignalValue[]): SignalValue[] {
  * stays 1 (both compared with their values at the previous evaluation); CO' / BO' go low on the falling edge at
  * the end value / 0 and stay until the next action. v = Q0..Q3, CO', BO' (CO' / BO' start at 1); clk = DOWN, UP.
  */
-function upDown(id: TtlChipId, max: number, title: string, description: string): TtlChip {
+function upDown(id: TtlChipId, max: number): TtlChip {
   return msi({
     id, pins: 16, out: [2, 3, 6, 7, 12, 13], vcc: 16, gnd: 8, group: 'sequential',
     seq: { v: 6, clk: 2, init: [0, 0, 0, 0, 1, 1] },
-    title,
-    description,
     names: ['B', 'QB', 'QA', 'DOWN', 'UP', 'QC', 'QD', 'D', 'C', 'LOAD\'', 'CO\'', 'BO\'', 'CLR', 'A'],
     labels: ['B', 'QB', 'QA', 'DN', 'UP', 'QC', 'QD', 'D', 'C', 'LD', 'CO', 'BO', 'CLR', 'A'],
   }, (g, s, st) => {
@@ -327,10 +312,10 @@ const OCTAL_Q = [2, 5, 6, 9, 12, 15, 16, 19];
  * 74273 / 74377 (evolution AbstractOctalFlops, 80 high): the clock is sampled first; pin 1 is CLR' (74273, clears
  * while 0) or E' (74377, the edge loads only while it is 0)
  */
-function octalFlops(id: TtlChipId, enable: boolean, title: string, description: string) {
+function octalFlops(id: TtlChipId, enable: boolean) {
   const first = enable ? 'E\'' : 'CLR\'';
   return msi({
-    id, pins: 20, out: OCTAL_Q, vcc: 20, gnd: 10, group: 'sequential', seq: { v: 8, clk: 1 }, height: 80, title, description,
+    id, pins: 20, out: OCTAL_Q, vcc: 20, gnd: 10, group: 'sequential', seq: { v: 8, clk: 1 }, height: 80,
     names: [first, 'Q1', 'D1', 'D2', 'Q2', 'Q3', 'D3', 'D4', 'Q4', 'CLK', 'Q5', 'D5', 'D6', 'Q6', 'Q7', 'D7', 'D8', 'Q8'],
     labels: [enable ? 'E' : 'CLR', 'Q1', 'D1', 'D2', 'Q2', 'Q3', 'D3', 'D4', 'Q4', 'CK', 'Q5', 'D5', 'D6', 'Q6', 'Q7', 'D7', 'D8', 'Q8'],
   }, (g, s, st) => {
@@ -348,11 +333,11 @@ function octalFlops(id: TtlChipId, enable: boolean, title: string, description: 
  * (74594) or OE' (74595), SER 14, QA 15. Both clocks are sampled first; a store edge together with a shift edge
  * copies the stages from before the shift. v[0..7] = shift stages QA..QH, v[8..15] = the output register.
  */
-function shiftStore(id: TtlChipId, oe: boolean, title: string, description: string) {
+function shiftStore(id: TtlChipId, oe: boolean) {
   const ctl = oe ? 'OE\'' : 'RCLR\'';
   return msi({
     id, pins: 16, out: [1, 2, 3, 4, 5, 6, 7, 9, 15], vcc: 16, gnd: 8, group: 'sequential', triState: oe || undefined,
-    seq: { v: 16, clk: 2 }, title, description,
+    seq: { v: 16, clk: 2 },
     names: ['QB', 'QC', 'QD', 'QE', 'QF', 'QG', 'QH', 'QH\'', 'SRCLR\'', 'SRCLK', 'RCLK', ctl, 'SER', 'QA'],
     labels: ['QB', 'QC', 'QD', 'QE', 'QF', 'QG', 'QH', 'QH\'', 'SCLR', 'SCK', 'RCK', oe ? 'OE' : 'RCLR', 'SER', 'QA'],
   }, (g, s, st) => {
@@ -371,9 +356,9 @@ function shiftStore(id: TtlChipId, oe: boolean, title: string, description: stri
 }
 
 /** 7442 / 7443 / 7444: BCD (excess-3, excess-3 Gray) -> one of ten active-low outputs */
-function decimalDecoder(id: TtlChipId, title: string, description: string, code: (d: number) => number) {
+function decimalDecoder(id: TtlChipId, code: (d: number) => number) {
   return msi({
-    id, pins: 16, out: [1, 2, 3, 4, 5, 6, 7, 9, 10, 11], vcc: 16, gnd: 8, title, description,
+    id, pins: 16, out: [1, 2, 3, 4, 5, 6, 7, 9, 10, 11], vcc: 16, gnd: 8,
     names: ['Y0\'', 'Y1\'', 'Y2\'', 'Y3\'', 'Y4\'', 'Y5\'', 'Y6\'', 'Y7\'', 'Y8\'', 'Y9\'', 'A3', 'A2', 'A1', 'A0'],
     labels: ['Y0', 'Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6', 'Y7', 'Y8', 'Y9', 'A3', 'A2', 'A1', 'A0'],
   }, (g, s) => {
@@ -390,10 +375,10 @@ function decimalDecoder(id: TtlChipId, title: string, description: string, code:
 const OCTAL_CH1 = [[2, 18], [4, 16], [6, 14], [8, 12]];
 const OCTAL_CH2 = [[11, 9], [13, 7], [15, 5], [17, 3]];
 /** Evolution AbstractOctalBuffers: a channel is off only while its enable reads exactly its inactive level */
-function octalBuffer(id: TtlChipId, invert: boolean, en2High: boolean, title: string, description: string) {
+function octalBuffer(id: TtlChipId, invert: boolean, en2High: boolean) {
   const y = invert ? 'Y\'' : 'Y';
   return msi({
-    id, pins: 20, out: [3, 5, 7, 9, 12, 14, 16, 18], vcc: 20, gnd: 10, group: 'drivers', triState: true, title, description,
+    id, pins: 20, out: [3, 5, 7, 9, 12, 14, 16, 18], vcc: 20, gnd: 10, group: 'drivers', triState: true,
     names: [
       '1OE\'', '1A1', `2${y}4`, '1A2', `2${y}3`, '1A3', `2${y}2`, '1A4', `2${y}1`,
       '2A1', `1${y}4`, '2A2', `1${y}3`, '2A3', `1${y}2`, '2A4', `1${y}1`, en2High ? '2OE' : '2OE\'',
@@ -563,10 +548,9 @@ function monoExpire(st: TtlSeqState, now: number): boolean {
 }
 
 const CHIPS: TtlChip[] = [
-  quad('7400', nand, { title: 'Dörtlü 2 girişli NAND', description: 'Dört adet 2 girişli VE DEĞİL kapısı.' }),
+  quad('7400', nand),
   {
     id: '7402', pins: 14, out: [1, 4, 10, 13], vcc: 14, gnd: 7, group: 'gates',
-    title: 'Dörtlü 2 girişli NOR', description: 'Dört adet 2 girişli VEYA DEĞİL kapısı; çıkışlar 1, 4, 10, 13 numaralı bacaklarda.',
     names: ['1Y', '1A', '1B', '2Y', '2A', '2B', '3A', '3B', '3Y', '4A', '4B', '4Y'],
     eval: (p) => {
       const o: SignalValue[] = [];
@@ -575,26 +559,22 @@ const CHIPS: TtlChip[] = [
       return o;
     },
   },
-  hex('7404', not, { title: 'Altılı DEĞİL (evirici)', description: 'Altı adet evirici.' }),
+  hex('7404', not),
   // Evolution openDrain(input): 1 pulls low, 0 floats, anything else E
-  hex('7405', (a) => ocLow(not(a)), {
-    title: 'Altılı açık kollektörlü evirici',
-    description: 'Altı adet açık kollektörlü evirici: giriş 1 iken çıkışı 0\'a çeker, giriş 0 iken çıkış boşta kalır (pull-up direnci gerekir).',
-  }, { openCollector: true }),
-  quad('7408', (a, b) => and(a, b), { title: 'Dörtlü 2 girişli AND', description: 'Dört adet 2 girişli VE kapısı.' }),
-  triple('7410', nand, { title: 'Üçlü 3 girişli NAND', description: 'Üç adet 3 girişli VE DEĞİL kapısı.' }),
-  triple('7411', and, { title: 'Üçlü 3 girişli AND', description: 'Üç adet 3 girişli VE kapısı.' }),
-  dual4('7413', nand, { title: 'Çift 4 girişli Schmitt NAND', description: 'İki adet 4 girişli Schmitt tetiklemeli VE DEĞİL kapısı (mantık olarak 7420 ile aynı).' }),
-  hex('7414', not, { title: 'Altılı Schmitt evirici', description: 'Altı adet Schmitt tetiklemeli evirici (mantık olarak 7404 ile aynı).' }),
-  dual4('7418', nand, { title: 'Çift 4 girişli Schmitt NAND', description: 'İki adet 4 girişli Schmitt tetiklemeli VE DEĞİL kapısı.' }),
-  hex('7419', not, { title: 'Altılı Schmitt evirici', description: 'Altı adet Schmitt tetiklemeli evirici.' }),
-  dual4('7420', nand, { title: 'Çift 4 girişli NAND', description: 'İki adet 4 girişli VE DEĞİL kapısı; 3 ve 11 numaralı bacaklar boş.' }),
-  dual4('7421', and, { title: 'Çift 4 girişli AND', description: 'İki adet 4 girişli VE kapısı; 3 ve 11 numaralı bacaklar boş.' }),
-  quad('7424', nand, { title: 'Dörtlü 2 girişli Schmitt NAND', description: 'Dört adet 2 girişli Schmitt tetiklemeli VE DEĞİL kapısı.' }),
-  triple('7427', nor, { title: 'Üçlü 3 girişli NOR', description: 'Üç adet 3 girişli VEYA DEĞİL kapısı.' }),
+  hex('7405', (a) => ocLow(not(a)), { openCollector: true }),
+  quad('7408', (a, b) => and(a, b)),
+  triple('7410', nand),
+  triple('7411', and),
+  dual4('7413', nand),
+  hex('7414', not),
+  dual4('7418', nand),
+  hex('7419', not),
+  dual4('7420', nand),
+  dual4('7421', and),
+  quad('7424', nand),
+  triple('7427', nor),
   {
     id: '7430', pins: 14, out: [8], unused: [9, 10, 13], vcc: 14, gnd: 7, group: 'gates',
-    title: '8 girişli NAND', description: 'Tek bir 8 girişli VE DEĞİL kapısı; 9, 10 ve 13 numaralı bacaklar boş.',
     names: ['A', 'B', 'C', 'D', 'E', 'F', 'Y', 'G', 'H'],
     eval: (p) => {
       const o: SignalValue[] = [];
@@ -602,14 +582,11 @@ const CHIPS: TtlChip[] = [
       return o;
     },
   },
-  quad('7432', (a, b) => or(a, b), { title: 'Dörtlü 2 girişli OR', description: 'Dört adet 2 girişli VEYA kapısı.' }),
-  hex('7434', buf, { title: 'Altılı tampon', description: 'Altı adet tampon (girişi aynen çıkışa verir).' }),
-  quad('7436', nor, { title: 'Dörtlü 2 girişli NOR', description: 'Dört adet 2 girişli VEYA DEĞİL kapısı, 7400 bacak dizilimiyle.' }),
+  quad('7432', (a, b) => or(a, b)),
+  hex('7434', buf),
+  quad('7436', nor),
   {
-    ...quad('7438', nand, {
-      title: 'Dörtlü 2 girişli açık kollektörlü NAND',
-      description: 'Dört adet açık kollektörlü VE DEĞİL tamponu: iki giriş de 1 iken çıkışı 0\'a çeker, aksi halde çıkış boşta kalır (pull-up gerekir).',
-    }),
+    ...quad('7438', nand),
     openCollector: true,
     // Evolution reads each input as "is it 1", so an undefined input counts as 0 (the output floats)
     eval: (p) => {
@@ -622,7 +599,6 @@ const CHIPS: TtlChip[] = [
   },
   {
     id: '7451', pins: 14, out: [6, 8], unused: [11, 12], vcc: 14, gnd: 7, group: 'gates',
-    title: 'Çift 2-2 girişli AND-OR-DEĞİL', description: 'İki adet VE-VEYA-DEĞİL (AOI) kapısı: Y = (A·B + C·D)\'.',
     names: ['1A', '2A', '2B', '2C', '2D', '2Y', '1Y', '1C', '1D', '1B'],
     eval: (p) => {
       const o: SignalValue[] = [];
@@ -633,7 +609,6 @@ const CHIPS: TtlChip[] = [
   },
   {
     id: '7454', pins: 14, out: [8], unused: [6, 11, 12], vcc: 14, gnd: 7, group: 'gates',
-    title: '4 gruplu AND-OR-DEĞİL', description: 'Dört adet 2 girişli VE grubunun VEYA DEĞİL\'i: Y = (A·B + C·D + E·F + G·H)\'.',
     names: ['A', 'C', 'D', 'E', 'F', 'Y', 'G', 'H', 'B'],
     eval: (p) => {
       const o: SignalValue[] = [];
@@ -643,7 +618,6 @@ const CHIPS: TtlChip[] = [
   },
   {
     id: '7458', pins: 14, out: [6, 8], vcc: 14, gnd: 7, group: 'gates',
-    title: 'Çift AND-OR', description: 'İki adet VE-VEYA kapısı: 2Y = 2A·2B + 2C·2D, 1Y = 1A·1B·1C + 1D·1E·1F.',
     names: ['1A', '2A', '2B', '2C', '2D', '2Y', '1Y', '1D', '1E', '1F', '1B', '1C'],
     eval: (p) => {
       const o: SignalValue[] = [];
@@ -654,7 +628,6 @@ const CHIPS: TtlChip[] = [
   },
   {
     id: '7464', pins: 14, out: [8], vcc: 14, gnd: 7, group: 'gates', height: 70,
-    title: '4-2-3-2 girişli AND-OR-DEĞİL', description: 'Dört VE grubunun (2, 3, 2 ve 4 girişli) VEYA DEĞİL\'i.',
     names: ['A', 'E', 'F', 'G', 'H', 'I', 'Y', 'J', 'K', 'B', 'C', 'D'],
     eval: (p) => {
       const o: SignalValue[] = [];
@@ -662,11 +635,9 @@ const CHIPS: TtlChip[] = [
       return o;
     },
   },
-  quad('7486', xor, { title: 'Dörtlü 2 girişli XOR', description: 'Dört adet 2 girişli ÖZEL VEYA kapısı.' }),
+  quad('7486', xor),
   {
     id: '7487', pins: 14, out: [3, 6, 9, 12], unused: [4, 11], vcc: 14, gnd: 7, group: 'gates',
-    title: '4 bit doğru/tümleyen, 0/1 birimi',
-    description: 'B = 1 iken dört çıkış da C\'nin tersi; B = 0, C = 1 iken Y = A; B = 0, C = 0 iken Y = A\'nın tersi.',
     names: ['C', 'A1', 'Y1', 'A2', 'Y2', 'B', 'Y3', 'A3', 'Y4', 'A4'],
     eval: (p) => {
       const o: SignalValue[] = [];
@@ -682,12 +653,9 @@ const CHIPS: TtlChip[] = [
       return o;
     },
   },
-  quad('74132', nand, { title: 'Dörtlü 2 girişli Schmitt NAND', description: 'Dört adet 2 girişli Schmitt tetiklemeli VE DEĞİL kapısı.' }),
+  quad('74132', nand),
   {
-    ...quad('74266', xor, {
-      title: 'Dörtlü 2 girişli açık kollektörlü XNOR',
-      description: 'Dört adet açık kollektörlü ÖZEL VEYA DEĞİL kapısı: girişler eşitse çıkış boşta kalır, farklıysa 0\'a çeker (pull-up gerekir).',
-    }),
+    ...quad('74266', xor),
     openCollector: true,
     // Evolution: XNOR true floats, anything else (also E) pulls low
     eval: (p) => {
@@ -702,11 +670,6 @@ const CHIPS: TtlChip[] = [
   // ---- 4b: combinational MSI ----------------------------------------------------------------------------
   msi({
     id: '7447', pins: 16, out: [9, 10, 11, 12, 13, 14, 15], inout: [4], pullUp: [4], vcc: 16, gnd: 8,
-    title: 'BCD → 7 parça kod çözücü/sürücü',
-    description:
-      'DCBA girişindeki BCD sayıyı ortak anotlu 7 parçalı gösterge için aktif-düşük a..g çıkışlarına çevirir (10-15 veri sayfasındaki özel şekiller). '
-      + 'LT\' = 0 tüm parçaları yakar; BI\'/RBO\' (4. bacak, iç pull-up\'lı) dışarıdan 0 yapılırsa göstergeyi söndürür, '
-      + 'RBI\' = 0 iken giriş 0 ise göstergeyi söndürüp RBO\' bacağını 0\'a çeker (baştaki sıfırları silme zinciri).',
     names: ['B', 'C', 'LT\'', 'BI\'/RBO\'', 'RBI\'', 'D', 'A', 'e', 'd', 'c', 'b', 'a', 'g', 'f'],
     labels: ['B', 'C', 'LT', 'BI', 'RBI', 'D', 'A', 'e', 'd', 'c', 'b', 'a', 'g', 'f'],
   }, (g, s) => {
@@ -723,10 +686,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '7485', pins: 16, out: [5, 6, 7], vcc: 16, gnd: 8, group: 'arith',
-    title: '4 bit büyüklük karşılaştırıcı',
-    description:
-      'A3..A0 ile B3..B0\'ı karşılaştırır; A>B, A=B, A<B çıkışları. Sayılar eşitse sonuç kademe girişlerinden gelir '
-      + '(tek çip için I(A=B) girişi 1, diğerleri 0 bağlanır; birden fazla çip zincirlenirken alt çipin çıkışları üstteki çipin kademe girişlerine gider).',
     names: ['B3', 'I(A<B)', 'I(A=B)', 'I(A>B)', 'A>B', 'A=B', 'A<B', 'B0', 'A0', 'B1', 'A1', 'A2', 'B2', 'A3'],
     labels: ['B3', 'I<', 'I=', 'I>', 'A>B', 'A=B', 'A<B', 'B0', 'A0', 'B1', 'A1', 'A2', 'B2', 'A3'],
   }, (g, s) => {
@@ -748,10 +707,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74138', pins: 16, out: [7, 9, 10, 11, 12, 13, 14, 15], vcc: 16, gnd: 8,
-    title: '3 → 8 kod çözücü (aktif-düşük)',
-    description:
-      'A2 A1 A0 adresine göre Y0\'..Y7\' çıkışlarından yalnız biri 0 olur. Çip ancak E3 = 1, E1\' = 0, E2\' = 0 iken çalışır; '
-      + 'aksi halde tüm çıkışlar 1.',
     names: ['A0', 'A1', 'A2', 'E1\'', 'E2\'', 'E3', 'Y7\'', 'Y6\'', 'Y5\'', 'Y4\'', 'Y3\'', 'Y2\'', 'Y1\'', 'Y0\''],
     labels: ['A0', 'A1', 'A2', 'E1', 'E2', 'E3', 'Y7', 'Y6', 'Y5', 'Y4', 'Y3', 'Y2', 'Y1', 'Y0'],
   }, (g, s) => {
@@ -761,8 +716,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74139', pins: 16, out: [4, 5, 6, 7, 9, 10, 11, 12], vcc: 16, gnd: 8,
-    title: 'Çift 2 → 4 kod çözücü (aktif-düşük)',
-    description: 'İki bağımsız 2 → 4 kod çözücü: E\' = 0 iken A1 A0 adresine göre Y0\'..Y3\' çıkışlarından biri 0 olur, E\' = 1 iken hepsi 1.',
     names: ['1E\'', '1A0', '1A1', '1Y0\'', '1Y1\'', '1Y2\'', '1Y3\'', '2Y3\'', '2Y2\'', '2Y1\'', '2Y0\'', '2A1', '2A0', '2E\''],
     labels: ['1E', '1A0', '1A1', '1Y0', '1Y1', '1Y2', '1Y3', '2Y3', '2Y2', '2Y1', '2Y0', '2A1', '2A0', '2E'],
   }, (g, s) => {
@@ -776,10 +729,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74148', pins: 16, out: [6, 7, 9, 14, 15], vcc: 16, gnd: 8,
-    title: '8 → 3 öncelik kodlayıcı (aktif-düşük)',
-    description:
-      'EI\' = 0 iken 0 olan en yüksek numaralı I\' girişinin numarasını A2\'A1\'A0\' çıkışına ters olarak yazar ve GS\' = 0 yapar. '
-      + 'Hiçbir giriş 0 değilse EO\' = 0 olur (sonraki çipi etkinleştirmek için).',
     names: ['I4\'', 'I5\'', 'I6\'', 'I7\'', 'EI\'', 'A2\'', 'A1\'', 'A0\'', 'I0\'', 'I1\'', 'I2\'', 'I3\'', 'GS\'', 'EO\''],
     labels: ['I4', 'I5', 'I6', 'I7', 'EI', 'A2', 'A1', 'A0', 'I0', 'I1', 'I2', 'I3', 'GS', 'EO'],
   }, (g, s) => {
@@ -799,8 +748,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74151', pins: 16, out: [5, 6], vcc: 16, gnd: 8,
-    title: '8 → 1 veri seçici (çoklayıcı)',
-    description: 'S2 S1 S0 seçme girişine göre D0..D7\'den birini Y çıkışına, tersini W çıkışına verir. E\' = 1 iken Y = 0, W = 1.',
     names: ['D3', 'D2', 'D1', 'D0', 'Y', 'W', 'E\'', 'S2', 'S1', 'S0', 'D7', 'D6', 'D5', 'D4'],
     labels: ['D3', 'D2', 'D1', 'D0', 'Y', 'W', 'E', 'S2', 'S1', 'S0', 'D7', 'D6', 'D5', 'D4'],
   }, (g, s) => {
@@ -813,8 +760,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74153', pins: 16, out: [7, 9], vcc: 16, gnd: 8, height: 80,
-    title: 'Çift 4 → 1 veri seçici (çoklayıcı)',
-    description: 'Ortak S1 S0 seçme girişli iki adet 4 → 1 veri seçici (veri girişleri 1I0..1I3, 2I0..2I3); her birinin kendi aktif-düşük etkinleştirme girişi (1E\', 2E\') var, E\' = 1 iken o çıkış 0.',
     names: ['1E\'', 'S1', '1I3', '1I2', '1I1', '1I0', '1Y', '2Y', '2I0', '2I1', '2I2', '2I3', 'S0', '2E\''],
     labels: ['1E', 'S1', '1I3', '1I2', '1I1', '1I0', '1Y', '2Y', '2I0', '2I1', '2I2', '2I3', 'S0', '2E'],
   }, (g, s) => {
@@ -824,8 +769,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74157', pins: 16, out: [4, 7, 9, 12], vcc: 16, gnd: 8,
-    title: 'Dörtlü 2 → 1 veri seçici (çoklayıcı)',
-    description: 'Dört adet 2 → 1 veri seçici: S = 0 iken nY = nI0, S = 1 iken nY = nI1. E\' = 1 iken tüm çıkışlar 0.',
     names: ['S', '1I0', '1I1', '1Y', '2I0', '2I1', '2Y', '3Y', '3I1', '3I0', '4Y', '4I1', '4I0', 'E\''],
     labels: ['S', '1I0', '1I1', '1Y', '2I0', '2I1', '2Y', '3Y', '3I1', '3I0', '4Y', '4I1', '4I0', 'E'],
   }, (g, s) => {
@@ -835,8 +778,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74283', pins: 16, out: [1, 4, 9, 10, 13], vcc: 16, gnd: 8, group: 'arith',
-    title: '4 bit tam toplayıcı (hızlı elde)',
-    description: 'A3..A0 + B3..B0 + C0 toplamını Σ3..Σ0 çıkışlarına, eldeyi C4 çıkışına verir (içte ileri bakan elde üreteci).',
     names: ['Σ1', 'B1', 'A1', 'Σ0', 'A0', 'B0', 'C0', 'C4', 'Σ3', 'B3', 'A3', 'Σ2', 'A2', 'B2'],
   }, (g, s) => {
     // Evolution Ttl74283: every input reads as "is it 1"
@@ -846,29 +787,20 @@ const CHIPS: TtlChip[] = [
   }),
 
   // ---- 4g: remaining combinational chips -----------------------------------------------------------------
-  quad('747266', (a, b) => not(xor(a, b)), { title: 'Dörtlü 2 girişli XNOR', description: 'Dört adet 2 girişli ÖZEL VEYA DEĞİL kapısı (74HC7266), 7400 bacak dizilimi; çıkışlar normal (açık kollektör değil).' }),
+  quad('747266', (a, b) => not(xor(a, b))),
   msi({
     id: '744075', pins: 14, out: [6, 9, 10], vcc: 14, gnd: 7, group: 'gates',
-    title: 'Üçlü 3 girişli OR', description: 'Üç adet 3 girişli VEYA kapısı (74HC4075).',
     names: ['2A', '2B', '1A', '1B', '1C', '1Y', '2C', '2Y', '3Y', '3A', '3B', '3C'],
   }, (g, s) => {
     s(6, or(g(3), g(4), g(5)));
     s(9, or(g(1), g(2), g(8)));
     s(10, or(g(11), g(12), g(13)));
   }),
-  decimalDecoder('7442', 'BCD → onluk kod çözücü (aktif-düşük)',
-    'A3..A0 girişindeki BCD sayıya (0-9) karşılık gelen Y0\'..Y9\' çıkışını 0 yapar; 10-15 için tüm çıkışlar 1. '
-    + 'Adres bitlerinden biri tanımsızsa çıkışlar boşta kalır.', (d) => d),
-  decimalDecoder('7443', 'Fazlalık-3 → onluk kod çözücü (aktif-düşük)',
-    'A3..A0 girişindeki fazlalık-3 kodlu rakama (3-12) karşılık gelen Y0\'..Y9\' çıkışını 0 yapar; diğer kodlarda tüm çıkışlar 1.',
-    (d) => d - 3),
-  decimalDecoder('7444', 'Fazlalık-3 Gray → onluk kod çözücü (aktif-düşük)',
-    'A3..A0 girişindeki fazlalık-3 Gray kodlu rakama karşılık gelen Y0\'..Y9\' çıkışını 0 yapar; diğer kodlarda tüm çıkışlar 1.',
-    (d) => [2, 6, 7, 5, 4, 12, 13, 15, 14, 10].indexOf(d)),
+  decimalDecoder('7442', (d) => d),
+  decimalDecoder('7443', (d) => d - 3),
+  decimalDecoder('7444', (d) => [2, 6, 7, 5, 4, 12, 13, 15, 14, 10].indexOf(d)),
   msi({
     id: '74158', pins: 16, out: [4, 7, 9, 12], vcc: 16, gnd: 8,
-    title: 'Dörtlü 2 → 1 veri seçici (ters çıkışlı)',
-    description: 'Dört adet 2 → 1 veri seçici, çıkışlar ters: S = 0 iken nY\' = nI0\'nın tersi, S = 1 iken nI1\'in tersi. E\' = 1 iken tüm çıkışlar 1.',
     names: ['S', '1I0', '1I1', '1Y\'', '2I0', '2I1', '2Y\'', '3Y\'', '3I1', '3I0', '4Y\'', '4I1', '4I0', 'E\''],
     labels: ['S', '1I0', '1I1', '1Y', '2I0', '2I1', '2Y', '3Y', '3I1', '3I0', '4Y', '4I1', '4I0', 'E'],
   }, (g, s) => {
@@ -878,8 +810,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74257', pins: 16, out: [4, 7, 9, 12], vcc: 16, gnd: 8, triState: true,
-    title: 'Dörtlü 2 → 1 veri seçici (3 durumlu)',
-    description: 'Dört adet 2 → 1 veri seçici: S = 0 iken nY = nI0, S = 1 iken nY = nI1. OE\' = 1 iken çıkışlar boşta (Z), böylece veri yoluna bağlanabilir.',
     names: ['S', '1I0', '1I1', '1Y', '2I0', '2I1', '2Y', '3Y', '3I1', '3I0', '4Y', '4I1', '4I0', 'OE\''],
     labels: ['S', '1I0', '1I1', '1Y', '2I0', '2I1', '2Y', '3Y', '3I1', '3I0', '4Y', '4I1', '4I0', 'OE'],
   }, (g, s) => {
@@ -904,8 +834,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74125', pins: 14, out: [3, 6, 8, 11], vcc: 14, gnd: 7, group: 'drivers', triState: true,
-    title: 'Dörtlü 3 durumlu tampon (aktif-düşük OE)',
-    description: 'Dört adet tampon: nOE\' = 0 iken nY = nA, nOE\' = 1 iken çıkış boşta (Z).',
     names: ['1OE\'', '1A', '1Y', '2OE\'', '2A', '2Y', '3Y', '3A', '3OE\'', '4Y', '4A', '4OE\''],
     labels: ['1OE', '1A', '1Y', '2OE', '2A', '2Y', '3Y', '3A', '3OE', '4Y', '4A', '4OE'],
   }, (g, s) => {
@@ -914,24 +842,17 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74365', pins: 16, out: [3, 5, 7, 9, 11, 13], vcc: 16, gnd: 8, group: 'drivers', triState: true,
-    title: 'Altılı 3 durumlu tampon (ortak OE)',
-    description: 'Altı adet tampon: OE1\' = OE2\' = 0 iken nY = nA, aksi halde tüm çıkışlar boşta (Z).',
     names: ['OE1\'', '1A', '1Y', '2A', '2Y', '3A', '3Y', '4Y', '4A', '5Y', '5A', '6Y', '6A', 'OE2\''],
     labels: ['OE1', '1A', '1Y', '2A', '2Y', '3A', '3Y', '4Y', '4A', '5Y', '5A', '6Y', '6A', 'OE2'],
   }, (g, s) => {
     const on = lo(g(1)) && lo(g(15));
     for (const [a, y] of [[2, 3], [4, 5], [6, 7], [10, 9], [12, 11], [14, 13]]) s(y, on ? g(a) : FLOAT);
   }),
-  octalBuffer('74240', true, false, 'Sekizli 3 durumlu evirici tampon',
-    'İki grup dörtlü evirici tampon: 1OE\' = 0 iken 1Yn\' = 1An\'nin tersi, 2OE\' = 0 iken 2Yn\' = 2An\'nin tersi; OE\' = 1 olan grubun çıkışları boşta (Z).'),
-  octalBuffer('74241', false, true, 'Sekizli 3 durumlu tampon (zıt OE)',
-    'İki grup dörtlü tampon: 1. grup 1OE\' = 0 iken, 2. grup 2OE = 1 iken çalışır (1Yn = 1An, 2Yn = 2An); kapalı grubun çıkışları boşta (Z).'),
-  octalBuffer('74244', false, false, 'Sekizli 3 durumlu tampon',
-    'İki grup dörtlü tampon: 1OE\' = 0 iken 1Yn = 1An, 2OE\' = 0 iken 2Yn = 2An; OE\' = 1 olan grubun çıkışları boşta (Z).'),
+  octalBuffer('74240', true, false),
+  octalBuffer('74241', false, true),
+  octalBuffer('74244', false, false),
   msi({
     id: '74541', pins: 20, out: [11, 12, 13, 14, 15, 16, 17, 18], vcc: 20, gnd: 10, group: 'drivers', triState: true,
-    title: 'Sekizli 3 durumlu tampon (akış dizilimli)',
-    description: 'Sekiz tampon, girişler bir yanda çıkışlar karşı yanda: OE1\' = OE2\' = 0 iken Yn = An, aksi halde tüm çıkışlar boşta (Z).',
     names: ['OE1\'', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'Y8', 'Y7', 'Y6', 'Y5', 'Y4', 'Y3', 'Y2', 'Y1', 'OE2\''],
     labels: ['OE1', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'Y8', 'Y7', 'Y6', 'Y5', 'Y4', 'Y3', 'Y2', 'Y1', 'OE2'],
   }, (g, s) => {
@@ -940,10 +861,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74245', pins: 20, out: [], inout: [...BUS_A, ...BUS_B], vcc: 20, gnd: 10, group: 'drivers',
-    title: 'Sekizli çift yönlü veri yolu alıcı-vericisi',
-    description:
-      'OE\' = 0 iken DIR = 1 A yolunu B\'ye (Bn = An), DIR = 0 B yolunu A\'ya (An = Bn) aktarır; karşı taraf boşta kalır. '
-      + 'OE\' = 1 iken iki yol da boşta (Z). Bütün A ve B bacakları hem giriş hem çıkıştır.',
     names: TRANSCEIVER_NAMES, labels: TRANSCEIVER_LABELS,
   }, (g, s) => {
     // Evolution Ttl74245: only OE' reading 1 disables; DIR not reading 1 means B -> A
@@ -957,10 +874,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74640', pins: 20, out: [], inout: [...BUS_A, ...BUS_B], vcc: 20, gnd: 10, group: 'drivers',
-    title: 'Sekizli çift yönlü alıcı-verici (evirici)',
-    description:
-      'OE\' = 0 iken DIR = 1 A yolunu ters olarak B\'ye, DIR = 0 B yolunu ters olarak A\'ya aktarır; karşı taraf boşta kalır. '
-      + 'OE\' = 1 ya da DIR tanımsızken iki yol da boşta (Z).',
     names: TRANSCEIVER_NAMES, labels: TRANSCEIVER_LABELS,
   }, (g, s) => {
     // Evolution Ttl74640: enabled only with OE' reading 0, direction only when DIR reads 0 / 1
@@ -974,8 +887,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74688', pins: 20, out: [19], vcc: 20, gnd: 10, group: 'arith',
-    title: '8 bit eşitlik karşılaştırıcı',
-    description: 'E\' = 0 iken P7..P0 ile Q7..Q0 bit bit aynıysa P=Q\' çıkışı 0, aksi halde 1. Tanımsız bir bit eşit sayılmaz.',
     names: ['E\'', 'P0', 'Q0', 'P1', 'Q1', 'P2', 'Q2', 'P3', 'Q3', 'P4', 'Q4', 'P5', 'Q5', 'P6', 'Q6', 'P7', 'Q7', 'P=Q\''],
     labels: ['E', 'P0', 'Q0', 'P1', 'Q1', 'P2', 'Q2', 'P3', 'Q3', 'P4', 'Q4', 'P5', 'Q5', 'P6', 'Q6', 'P7', 'Q7', 'P=Q'],
   }, (g, s) => {
@@ -985,11 +896,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74181', pins: 24, out: [9, 10, 11, 13, 14, 15, 16, 17], vcc: 24, gnd: 12, group: 'arith', triState: true,
-    title: '4 bit aritmetik-mantık birimi (ALU)',
-    description:
-      'S3..S0 ve M ile 16 mantık (M = 1) ya da 16 aritmetik (M = 0) işlemden birini A3..A0, B3..B0 üzerinde yapar (aktif-yüksek veri); '
-      + 'Cn elde girişi aktif-düşüktür (Cn = 1: elde yok). Cn+4 elde çıkışı, P\' / G\' 74182 ile hızlı elde için; '
-      + 'A=B açık kollektör çıkışı F = 1111 iken boşta kalır (pull-up gerekir), aksi halde 0.',
     names: ['B0', 'A0', 'S3', 'S2', 'S1', 'S0', 'Cn', 'M', 'F0', 'F1', 'F2', 'F3', 'A=B', 'P\'', 'Cn+4', 'G\'', 'B3', 'A3', 'B2', 'A2', 'B1', 'A1'],
     labels: ['B0', 'A0', 'S3', 'S2', 'S1', 'S0', 'Cn', 'M', 'F0', 'F1', 'F2', 'F3', 'A=B', 'P', 'Cn4', 'G', 'B3', 'A3', 'B2', 'A2', 'B1', 'A1'],
   }, (g, s) => {
@@ -1023,10 +929,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74182', pins: 16, out: [7, 9, 10, 11, 12], vcc: 16, gnd: 8, group: 'arith',
-    title: 'İleri bakan elde üreteci',
-    description:
-      'Dört ALU\'nun (74181) aktif-düşük P0\'..P3\' ve G0\'..G3\' çıkışlarından Cn girişiyle ara eldeleri (Cn+x, Cn+y, Cn+z) '
-      + 've grup P\' / G\' çıkışlarını tek kademede üretir.',
     names: ['G1\'', 'P1\'', 'G0\'', 'P0\'', 'G3\'', 'P3\'', 'P\'', 'Cn+z', 'G\'', 'Cn+y', 'Cn+x', 'Cn', 'G2\'', 'P2\''],
     labels: ['G1', 'P1', 'G0', 'P0', 'G3', 'P3', 'P', 'Cnz', 'G', 'Cny', 'Cnx', 'Cn', 'G2', 'P2'],
   }, (g, s) => {
@@ -1046,10 +948,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74381', pins: 20, out: [8, 9, 11, 12, 13, 14], vcc: 20, gnd: 10, group: 'arith',
-    title: '4 bit ALU / fonksiyon üreteci',
-    description:
-      'S2 S1 S0 ile 8 işlemden birini yapar: 000 F = 0000, 001 B eksi A, 010 A eksi B, 011 A artı B, 100 A XOR B, 101 A OR B, 110 A AND B, 111 F = 1111. '
-      + 'Cn elde girişi; P\' / G\' 74182 ile hızlı elde için.',
     names: ['A1', 'B1', 'A0', 'B0', 'S0', 'S1', 'S2', 'F0', 'F1', 'F2', 'F3', 'G\'', 'P\'', 'Cn', 'B3', 'A3', 'B2', 'A2'],
     labels: ['A1', 'B1', 'A0', 'B0', 'S0', 'S1', 'S2', 'F0', 'F1', 'F2', 'F3', 'G', 'P', 'Cn', 'B3', 'A3', 'B2', 'A2'],
   }, (g, s) => {
@@ -1094,10 +992,6 @@ const CHIPS: TtlChip[] = [
   // ---- 4c: sequential (flip-flops, counter, shift register) ---------------------------------------------
   msi({
     id: '7474', pins: 14, out: [5, 6, 8, 9], vcc: 14, gnd: 7, group: 'sequential', seq: { v: 2, clk: 2 },
-    title: 'Çift D flip-flop (preset/clear)',
-    description:
-      'İki adet yükselen kenar tetiklemeli D flip-flop: CLK 0 → 1 olurken Q = D. CLR\' = 0 Q\'yu hemen 0, PRE\' = 0 hemen 1 yapar '
-      + '(saatten bağımsız); ikisi birden 0 iken durum belirsizdir.',
     names: ['1CLR\'', '1D', '1CLK', '1PRE\'', '1Q', '1Q\'', '2Q\'', '2Q', '2PRE\'', '2CLK', '2D', '2CLR\''],
     labels: ['1CLR', '1D', '1CK', '1PRE', '1Q', '1Q\'', '2Q\'', '2Q', '2PRE', '2CK', '2D', '2CLR'],
   }, (g, s, st) => {
@@ -1119,11 +1013,6 @@ const CHIPS: TtlChip[] = [
   msi({
     // Real 7476 pinout (VCC pin 5, GND pin 13); evolution's 7476 keeps the default VCC 16 / GND 8 and so shifts pins 8-16
     id: '7476', pins: 16, out: [10, 11, 14, 15], vcc: 5, gnd: 13, group: 'sequential', seq: { v: 2, clk: 2 },
-    title: 'Çift JK flip-flop (preset/clear)',
-    description:
-      'İki adet düşen kenar tetiklemeli JK flip-flop: CLK 1 → 0 olurken J = 1, K = 0 → Q = 1; J = 0, K = 1 → Q = 0; '
-      + 'J = K = 1 → Q tersine döner; J = K = 0 → değişmez. PRE\' = 0 / CLR\' = 0 saatten bağımsız kurar / sıfırlar. '
-      + 'Besleme bacakları gerçek çipteki gibi 5 (VCC) ve 13 (GND).',
     names: ['1CLK', '1PRE\'', '1CLR\'', '1J', '2CLK', '2PRE\'', '2CLR\'', '2J', '2Q\'', '2Q', '2K', '1Q\'', '1Q', '1K'],
     labels: ['1CK', '1PRE', '1CLR', '1J', '2CK', '2PRE', '2CLR', '2J', '2Q\'', '2Q', '2K', '1Q\'', '1Q', '1K'],
   }, (g, s, st) => {
@@ -1148,10 +1037,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74161', pins: 16, out: [11, 12, 13, 14, 15], vcc: 16, gnd: 8, group: 'sequential', seq: { v: 4, clk: 1 },
-    title: '4 bit senkron ikili sayaç',
-    description:
-      'Yükselen kenarda sayar: SPE\' = 0 ise D3..D0 yüklenir, değilse CEP = CET = 1 iken bir artar (15\'ten sonra 0). '
-      + 'MR\' = 0 sayacı saatten bağımsız sıfırlar. TC = CET · Q3·Q2·Q1·Q0 (sayaçları zincirlemek için).',
     names: ['MR\'', 'CLK', 'D0', 'D1', 'D2', 'D3', 'CEP', 'SPE\'', 'CET', 'Q3', 'Q2', 'Q1', 'Q0', 'TC'],
     labels: ['MR', 'CK', 'D0', 'D1', 'D2', 'D3', 'CEP', 'SPE', 'CET', 'Q3', 'Q2', 'Q1', 'Q0', 'TC'],
   }, (g, s, st) => {
@@ -1169,10 +1054,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74194', pins: 16, out: [12, 13, 14, 15], vcc: 16, gnd: 8, group: 'sequential', seq: { v: 4, clk: 1 },
-    title: '4 bit evrensel kaydırmalı yazmaç',
-    description:
-      'Yükselen kenarda S1 S0 kipine göre çalışır: 00 bekle, 01 sağa kaydır (DSR → Q0 → Q1 → Q2 → Q3), '
-      + '10 sola kaydır (DSL → Q3 → Q2 → Q1 → Q0), 11 D0..D3\'ü paralel yükle. MR\' = 0 saatten bağımsız sıfırlar.',
     names: ['MR\'', 'DSR', 'D0', 'D1', 'D2', 'D3', 'DSL', 'S0', 'S1', 'CLK', 'Q3', 'Q2', 'Q1', 'Q0'],
     labels: ['MR', 'DSR', 'D0', 'D1', 'D2', 'D3', 'DSL', 'S0', 'S1', 'CK', 'Q3', 'Q2', 'Q1', 'Q0'],
   }, (g, s, st) => {
@@ -1193,11 +1074,6 @@ const CHIPS: TtlChip[] = [
     // Evolution keeps the real 7493 supply pins (VCC 5, GND 10)
     id: '7493', pins: 14, out: [8, 9, 11, 12], unused: [4, 6, 7, 13], vcc: 5, gnd: 10, group: 'sequential',
     seq: { v: 4, clk: 2 },
-    title: '4 bit ikili dalgalı sayaç (÷2 ve ÷8)',
-    description:
-      'İki bağımsız bölüm, ikisi de düşen kenarda sayar: CKA QA\'yı tersine çevirir (÷2), CKB QB-QC-QD üçlüsünü bir artırır (÷8). '
-      + 'QA\'yı CKB\'ye bağlayınca 4 bitlik ÷16 sayaç olur. R0(1) = R0(2) = 1 iken saatten bağımsız sıfırlanır. '
-      + 'Besleme bacakları gerçek çipteki gibi 5 (VCC) ve 10 (GND).',
     names: ['CKB', 'R0(1)', 'R0(2)', 'QC', 'QB', 'QD', 'QA', 'CKA'],
     labels: ['CKB', 'R1', 'R2', 'QC', 'QB', 'QD', 'QA', 'CKA'],
   }, (g, s, st) => {
@@ -1222,10 +1098,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74163', pins: 16, out: [11, 12, 13, 14, 15], vcc: 16, gnd: 8, group: 'sequential', seq: { v: 4, clk: 1 },
-    title: '4 bit senkron ikili sayaç (senkron sıfırlama)',
-    description:
-      'Yükselen kenarda çalışır: MR\' = 0 ise sıfırlanır, değilse SPE\' = 0 iken D3..D0 yüklenir, değilse CEP = CET = 1 iken bir artar '
-      + '(15\'ten sonra 0). 74161\'den farkı: sıfırlama da saatle olur. TC = CET · Q3·Q2·Q1·Q0.',
     names: ['MR\'', 'CLK', 'D0', 'D1', 'D2', 'D3', 'CEP', 'SPE\'', 'CET', 'Q3', 'Q2', 'Q1', 'Q0', 'TC'],
     labels: ['MR', 'CK', 'D0', 'D1', 'D2', 'D3', 'CEP', 'SPE', 'CET', 'Q3', 'Q2', 'Q1', 'Q0', 'TC'],
   }, (g, s, st) => {
@@ -1243,11 +1115,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74190', pins: 16, out: [2, 3, 6, 7, 12, 13], vcc: 16, gnd: 8, group: 'sequential', seq: { v: 4, clk: 1 },
-    title: 'İleri/geri BCD (onlu) sayaç',
-    description:
-      'Yükselen kenarda CE\' = 0 iken sayar: U\'/D = 0 ileri (9\'dan sonra 0), 1 geri (0\'dan sonra 9). PL\' = 0 D3..D0\'ı saatten '
-      + 'bağımsız yükler. TC (MAX/MIN) ileride 9\'da, geride 0\'da 1 olur; RC\' = 0 ise TC = 1, CE\' = 0 ve saat 0 iken '
-      + '(sayaçları zincirlemek için).',
     names: ['D1', 'Q1', 'Q0', 'CE\'', 'U\'/D', 'Q2', 'Q3', 'D3', 'D2', 'PL\'', 'TC', 'RC\'', 'CP', 'D0'],
     labels: ['D1', 'Q1', 'Q0', 'CE', 'U/D', 'Q2', 'Q3', 'D3', 'D2', 'PL', 'TC', 'RC', 'CP', 'D0'],
   }, (g, s, st) => {
@@ -1270,20 +1137,10 @@ const CHIPS: TtlChip[] = [
     s(12, drive(flags[0]));
     s(13, drive(flags[1]));
   }),
-  upDown('74192', 9, 'İleri/geri BCD (onlu) sayaç, çift saatli',
-    'İki saat girişi: DOWN = 1 iken UP 0 → 1 olunca bir artar (9\'dan sonra 0), UP = 1 iken DOWN 0 → 1 olunca bir azalır '
-    + '(0\'dan sonra 9). CLR = 1 sıfırlar, LOAD\' = 0 D..A\'yı yükler (ikisi de saatten bağımsız; 9\'dan büyük değer 0 yüklenir). '
-    + 'CO\' 9\'dayken UP\'un düşen kenarında, BO\' 0\'dayken DOWN\'un düşen kenarında 0 olur.'),
-  upDown('74193', 15, 'İleri/geri 4 bit ikili sayaç, çift saatli',
-    'İki saat girişi: DOWN = 1 iken UP 0 → 1 olunca bir artar (15\'ten sonra 0), UP = 1 iken DOWN 0 → 1 olunca bir azalır '
-    + '(0\'dan sonra 15). CLR = 1 sıfırlar, LOAD\' = 0 D..A\'yı yükler (ikisi de saatten bağımsız). '
-    + 'CO\' 15\'teyken UP\'un düşen kenarında, BO\' 0\'dayken DOWN\'un düşen kenarında 0 olur.'),
+  upDown('74192', 9),
+  upDown('74193', 15),
   msi({
     id: '74390', pins: 16, out: [3, 5, 6, 7, 9, 10, 11, 13], vcc: 16, gnd: 8, group: 'sequential', seq: { v: 8, clk: 4 },
-    title: 'Çift onlu dalgalı sayaç (÷2 ve ÷5)',
-    description:
-      'İki bağımsız sayaç, her biri iki bölüm, düşen kenarda sayar: CP0 Q0\'ı tersine çevirir (÷2), CP1 Q1-Q2-Q3\'ü 0..4 arasında '
-      + 'sayar (÷5). Q0\'ı CP1\'e bağlayınca BCD (÷10) sayaç olur. MR = 1 saatten bağımsız sıfırlar.',
     names: ['1CP0', '1MR', '1Q0', '1CP1', '1Q1', '1Q2', '1Q3', '2Q3', '2Q2', '2Q1', '2CP1', '2Q0', '2MR', '2CP0'],
   }, (g, s, st) => {
     // Evolution Ttl74390: v[4h + i] = bit i of half h; clocks CP0, CP1 of half h are 2h, 2h + 1
@@ -1312,10 +1169,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74393', pins: 14, out: [3, 4, 5, 6, 8, 9, 10, 11], vcc: 14, gnd: 7, group: 'sequential', seq: { v: 8, clk: 2 },
-    title: 'Çift 4 bit ikili sayaç',
-    description:
-      'İki bağımsız 4 bit sayaç: CP\'nin düşen kenarında bir artar (15\'ten sonra 0), MR = 1 saatten bağımsız sıfırlar. '
-      + 'Birinin Q3\'ünü ötekinin CP\'sine bağlayınca 8 bitlik sayaç olur.',
     names: ['1CP', '1MR', '1Q0', '1Q1', '1Q2', '1Q3', '2Q3', '2Q2', '2Q1', '2Q0', '2MR', '2CP'],
   }, (g, s, st) => {
     // Evolution Ttl74393: v[4h + i] = bit i of counter h; both clocks are sampled first
@@ -1330,10 +1183,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '744017', pins: 16, out: [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12], vcc: 16, gnd: 8, group: 'sequential', seq: { v: 4, clk: 2 },
-    title: 'Onlu Johnson sayacı (10 çıkışlı)',
-    description:
-      'CP1\' = 0 iken CP0\'ın yükselen kenarında ya da CP0 = 1 iken CP1\'in düşen kenarında bir sonraki adıma geçer; Q0..Q9\'dan '
-      + 'yalnız sıradaki 1 olur (9\'dan sonra Q0). Q5-9\' adım 0-4\'te 1, 5-9\'da 0 olur. MR = 1 saatten bağımsız Q0\'a döndürür.',
     names: ['Q5', 'Q1', 'Q0', 'Q2', 'Q6', 'Q7', 'Q3', 'Q8', 'Q4', 'Q9', 'Q5-9\'', 'CP1\'', 'CP0', 'MR'],
     labels: ['Q5', 'Q1', 'Q0', 'Q2', 'Q6', 'Q7', 'Q3', 'Q8', 'Q4', 'Q9', 'Q59', 'CP1', 'CP0', 'MR'],
   }, (g, s, st) => {
@@ -1362,10 +1211,6 @@ const CHIPS: TtlChip[] = [
   msi({
     id: '744060', pins: 16, out: [1, 2, 3, 4, 5, 6, 7, 13, 14, 15], unused: [9, 10], vcc: 16, gnd: 8, group: 'sequential',
     seq: { v: 14, clk: 1 },
-    title: '14 basamaklı ikili sayaç / bölücü',
-    description:
-      'RS\'nin düşen kenarında 14 bitlik sayaç bir artar; Q4..Q14 basamaklarının bir kısmı dışarı çıkar (Qn = girişin 2ⁿ\'e '
-      + 'bölümü; Q1-Q3 ve Q11 yok). MR = 1 saatten bağımsız sıfırlar. Osilatör bacakları (9, 10) bağlı değildir.',
     names: ['Q12', 'Q13', 'Q14', 'Q6', 'Q5', 'Q7', 'Q4', 'RS', 'MR', 'Q9', 'Q8', 'Q10'],
   }, (g, s, st) => {
     // Evolution Ttl744060: v[i] = stage Q(i + 1)
@@ -1380,10 +1225,6 @@ const CHIPS: TtlChip[] = [
   // ---- 4i: registers, latches, flip-flops ----------------------------------------------------------------
   msi({
     id: '74107', pins: 14, out: [2, 3, 5, 6], vcc: 14, gnd: 7, group: 'sequential', seq: { v: 2, clk: 2 },
-    title: 'Çift JK flip-flop (clear)',
-    description:
-      'İki adet düşen kenar tetiklemeli JK flip-flop: CLK 1 → 0 olurken J = 1, K = 0 → Q = 1; J = 0, K = 1 → Q = 0; '
-      + 'J = K = 1 → Q tersine döner; J = K = 0 → değişmez. CLR\' = 0 Q\'yu saatten bağımsız 0 yapar (preset yok).',
     names: ['1J', '1Q\'', '1Q', '1K', '2Q', '2Q\'', '2J', '2CLK', '2CLR\'', '2K', '1CLK', '1CLR\''],
     labels: ['1J', '1Q\'', '1Q', '1K', '2Q', '2Q\'', '2J', '2CK', '2CLR', '2K', '1CK', '1CLR'],
   }, (g, s, st) => {
@@ -1413,10 +1254,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74173', pins: 16, out: [3, 4, 5, 6], vcc: 16, gnd: 8, group: 'sequential', triState: true, seq: { v: 4, clk: 1 },
-    title: '4 bit D yazmacı (3 durumlu çıkış)',
-    description:
-      'G1\' = G2\' = 0 iken CLK 0 → 1 olunca D1..D4 yüklenir, değilse yazmaç değerini korur. CLR = 1 saatten bağımsız sıfırlar. '
-      + 'Çıkışlar yalnız M\' = N\' = 0 iken sürülür, değilse boşta (Z) kalır; yazmaç bundan etkilenmez.',
     names: ['M\'', 'N\'', 'Q1', 'Q2', 'Q3', 'Q4', 'CLK', 'G1\'', 'G2\'', 'D4', 'D3', 'D2', 'D1', 'CLR'],
     labels: ['M', 'N', 'Q1', 'Q2', 'Q3', 'Q4', 'CK', 'G1', 'G2', 'D4', 'D3', 'D2', 'D1', 'CLR'],
   }, (g, s, st) => {
@@ -1428,10 +1265,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74175', pins: 16, out: [2, 3, 6, 7, 10, 11, 14, 15], vcc: 16, gnd: 8, group: 'sequential', seq: { v: 4, clk: 1 },
-    title: 'Dörtlü D flip-flop (clear)',
-    description:
-      'Ortak saatli dört D flip-flop: CLK 0 → 1 olurken Q1..Q4 = D1..D4; her birinin Q\' çıkışı da var. '
-      + 'CLR\' = 0 saatten bağımsız sıfırlar.',
     names: ['CLR\'', 'Q1', 'Q1\'', 'D1', 'D2', 'Q2\'', 'Q2', 'CLK', 'Q3', 'Q3\'', 'D3', 'D4', 'Q4\'', 'Q4'],
     labels: ['CLR', 'Q1', 'Q1\'', 'D1', 'D2', 'Q2\'', 'Q2', 'CK', 'Q3', 'Q3\'', 'D3', 'D4', 'Q4\'', 'Q4'],
   }, (g, s, st) => {
@@ -1446,10 +1279,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74259', pins: 16, out: [4, 5, 6, 7, 9, 10, 11, 12], vcc: 16, gnd: 8, group: 'sequential', seq: { v: 8, clk: 0 },
-    title: '8 bit adreslenebilir mandal',
-    description:
-      'A2..A0 adresli çıkışa D yazılır (saat yok, mandal). LE\' = 0, MR\' = 1: seçili çıkış D\'yi izler, ötekiler korunur; '
-      + 'LE\' = 0, MR\' = 0: seçili çıkış D, ötekiler 0 (1-8 kod çözücü); LE\' = 1, MR\' = 0: hepsi 0; LE\' = MR\' = 1: hepsi korunur.',
     names: ['A0', 'A1', 'A2', 'Q0', 'Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7', 'D', 'LE\'', 'MR\''],
     labels: ['A0', 'A1', 'A2', 'Q0', 'Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7', 'D', 'LE', 'MR'],
   }, (g, s, st) => {
@@ -1468,15 +1297,10 @@ const CHIPS: TtlChip[] = [
     else if (lo(le) && (lo(mr) || hi(mr))) st.v = st.v.map((q, k) => level(k, lo(mr) ? 0 : q));
     [4, 5, 6, 7, 9, 10, 11, 12].forEach((pin, k) => s(pin, drive(st.v[k])));
   }),
-  octalFlops('74273', false, 'Sekizli D flip-flop (clear)',
-    'Ortak saatli sekiz D flip-flop: CLK 0 → 1 olurken Q1..Q8 = D1..D8. CLR\' = 0 saatten bağımsız sıfırlar.'),
+  octalFlops('74273', false),
   msi({
     id: '74374', pins: 20, out: [2, 5, 6, 9, 12, 15, 16, 19], vcc: 20, gnd: 10, group: 'sequential', triState: true,
     seq: { v: 8, clk: 1 },
-    title: 'Sekizli D flip-flop (3 durumlu çıkış)',
-    description:
-      'Ortak saatli sekiz D flip-flop: CLK 0 → 1 olurken D1..D8 saklanır. Çıkışlar yalnız OE\' = 0 iken sürülür, değilse '
-      + 'boşta (Z) kalır; saklanan değer bundan etkilenmez.',
     names: ['OE\'', 'Q1', 'D1', 'D2', 'Q2', 'Q3', 'D3', 'D4', 'Q4', 'CLK', 'Q5', 'D5', 'D6', 'Q6', 'Q7', 'D7', 'D8', 'Q8'],
     labels: ['OE', 'Q1', 'D1', 'D2', 'Q2', 'Q3', 'D3', 'D4', 'Q4', 'CK', 'Q5', 'D5', 'D6', 'Q6', 'Q7', 'D7', 'D8', 'Q8'],
   }, (g, s, st) => {
@@ -1485,14 +1309,9 @@ const CHIPS: TtlChip[] = [
     const enabled = lo(g(1));
     OCTAL_Q.forEach((pin, i) => s(pin, enabled ? drive(st.v[i]) : FLOAT));
   }),
-  octalFlops('74377', true, 'Sekizli D flip-flop (saat izinli)',
-    'Ortak saatli sekiz D flip-flop: E\' = 0 iken CLK 0 → 1 olunca Q1..Q8 = D1..D8; E\' = 1 iken değer korunur.'),
+  octalFlops('74377', true),
   msi({
     id: '74670', pins: 16, out: [6, 7, 9, 10], vcc: 16, gnd: 8, group: 'sequential', triState: true, seq: { v: 16, clk: 0 },
-    title: '4 x 4 yazmaç dosyası (3 durumlu çıkış)',
-    description:
-      'Dört adet 4 bitlik sözcük; yazma ve okuma ayrı adreslidir. WE\' = 0 iken D1..D4, WA1 WA0 adresli sözcüğe yazılır (saat yok, '
-      + 'WE\' = 0 boyunca izler). Q1..Q4, RA1 RA0 adresli sözcüğü OE\' = 0 iken gösterir, değilse boşta (Z) kalır.',
     names: ['D2', 'D3', 'D4', 'RA1', 'RA0', 'Q4', 'Q3', 'Q2', 'Q1', 'OE\'', 'WE\'', 'WA1', 'WA0', 'D1'],
     labels: ['D2', 'D3', 'D4', 'RA1', 'RA0', 'Q4', 'Q3', 'Q2', 'Q1', 'OE', 'WE', 'WA1', 'WA0', 'D1'],
   }, (g, s, st) => {
@@ -1507,10 +1326,6 @@ const CHIPS: TtlChip[] = [
   // ---- 4j: shift registers -------------------------------------------------------------------------------
   msi({
     id: '74164', pins: 14, out: [3, 4, 5, 6, 10, 11, 12, 13], vcc: 14, gnd: 7, group: 'sequential', seq: { v: 8, clk: 1 },
-    title: '8 bit seri giriş, paralel çıkış kaydırmalı yazmaç',
-    description:
-      'CLK 0 → 1 olurken A·B QA\'ya girer, QA..QG bir basamak kayar (QA → QB → … → QH). '
-      + 'CLR\' = 0 saatten bağımsız sıfırlar.',
     names: ['A', 'B', 'QA', 'QB', 'QC', 'QD', 'CLK', 'CLR\'', 'QE', 'QF', 'QG', 'QH'],
     labels: ['A', 'B', 'QA', 'QB', 'QC', 'QD', 'CK', 'CLR', 'QE', 'QF', 'QG', 'QH'],
   }, (g, s, st) => {
@@ -1523,10 +1338,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74165', pins: 16, out: [7, 9], vcc: 16, gnd: 8, group: 'sequential', seq: { v: 8, clk: 1 },
-    title: '8 bit paralel giriş, seri çıkış kaydırmalı yazmaç',
-    description:
-      'SH/LD\' = 0 iken P0..P7 saatten bağımsız yüklenir. SH/LD\' = 1 ve CLK INH = 0 iken CLK 0 → 1 olunca '
-      + 'SER P0 basamağına girer, değerler P7\'ye doğru kayar; Q7 son basamağı, Q7\' tersini gösterir.',
     names: ['SH/LD\'', 'CLK', 'P4', 'P5', 'P6', 'P7', 'Q7\'', 'Q7', 'SER', 'P0', 'P1', 'P2', 'P3', 'CLK INH'],
     labels: ['SL', 'CK', 'P4', 'P5', 'P6', 'P7', 'Q7\'', 'Q7', 'SER', 'P0', 'P1', 'P2', 'P3', 'INH'],
   }, (g, s, st) => {
@@ -1539,10 +1350,6 @@ const CHIPS: TtlChip[] = [
   }),
   msi({
     id: '74166', pins: 16, out: [13], vcc: 16, gnd: 8, group: 'sequential', seq: { v: 8, clk: 1 },
-    title: '8 bit paralel/seri giriş, seri çıkış kaydırmalı yazmaç',
-    description:
-      'CLK INH = 0 iken CLK 0 → 1 olunca: SH/LD\' = 0 ise P0..P7 yüklenir, SH/LD\' = 1 ise SER P0 basamağına girer ve '
-      + 'değerler P7\'ye doğru kayar. Q7 son basamağı gösterir. CLR\' = 0 saatten bağımsız sıfırlar.',
     names: ['SER', 'P0', 'P1', 'P2', 'P3', 'CLK INH', 'CLK', 'CLR\'', 'P4', 'P5', 'P6', 'Q7', 'P7', 'SH/LD\''],
     labels: ['SER', 'P0', 'P1', 'P2', 'P3', 'INH', 'CK', 'CLR', 'P4', 'P5', 'P6', 'Q7', 'P7', 'SL'],
   }, (g, s, st) => {
@@ -1558,12 +1365,6 @@ const CHIPS: TtlChip[] = [
   msi({
     id: '74299', pins: 20, out: [8, 17], inout: [4, 5, 6, 7, 13, 14, 15, 16], vcc: 20, gnd: 10, group: 'sequential',
     triState: true, seq: { v: 8, clk: 1 },
-    title: '8 bit evrensel kaydırmalı yazmaç (ortak G/Ç yolu)',
-    description:
-      'Yükselen kenarda S1 S0 kipine göre: 00 bekle, 01 sağa kaydır (SR → A → B → … → H), 10 sola kaydır '
-      + '(SL → H → G → … → A), 11 A..H bacaklarından paralel yükle. A..H hem giriş hem 3 durumlu çıkıştır: '
-      + 'OE1\' = OE2\' = 0 ve kip 11 değilken yazmacı sürer, değilse boşta (Z). QA ve QH uç basamakların seri çıkışlarıdır. '
-      + 'CLR\' = 0 saatten bağımsız sıfırlar.',
     names: ['S0', 'OE1\'', 'OE2\'', 'G', 'E', 'C', 'A', 'QA', 'CLR\'', 'SR', 'CLK', 'B', 'D', 'F', 'H', 'QH', 'SL', 'S1'],
     labels: ['S0', 'OE1', 'OE2', 'G', 'E', 'C', 'A', 'QA', 'CLR', 'SR', 'CK', 'B', 'D', 'F', 'H', 'QH', 'SL', 'S1'],
   }, (g, s, st) => {
@@ -1581,22 +1382,11 @@ const CHIPS: TtlChip[] = [
     const enabled = lo(g(2)) && lo(g(3)) && (lo(g(1)) || lo(g(19)));
     io.forEach((pin, i) => s(pin, enabled ? drive(st.v[i]) : FLOAT));
   }),
-  shiftStore('74594', false, '8 bit kaydırmalı yazmaç + çıkış yazmacı (iki clear)',
-    'SRCLK 0 → 1 olurken SER QA basamağına girer, kaydırma yazmacı QH\'ye doğru kayar; QH\' son basamağı gösterir. '
-    + 'RCLK 0 → 1 olurken kaydırma yazmacı çıkış yazmacına (QA..QH) kopyalanır; iki kenar birlikteyse kaymadan önceki değer '
-    + 'kopyalanır. SRCLR\' = 0 kaydırma yazmacını, RCLR\' = 0 çıkış yazmacını saatten bağımsız sıfırlar.'),
-  shiftStore('74595', true, '8 bit kaydırmalı yazmaç + çıkış yazmacı (3 durumlu çıkış)',
-    'SRCLK 0 → 1 olurken SER QA basamağına girer, kaydırma yazmacı QH\'ye doğru kayar; QH\' son basamağı gösterir. '
-    + 'RCLK 0 → 1 olurken kaydırma yazmacı çıkış yazmacına kopyalanır; iki kenar birlikteyse kaymadan önceki değer '
-    + 'kopyalanır. SRCLR\' = 0 kaydırma yazmacını sıfırlar. QA..QH yalnız OE\' = 0 iken sürülür, değilse boşta (Z).'),
+  shiftStore('74594', false),
+  shiftStore('74595', true),
   msi({
     id: '744094', pins: 16, out: [4, 5, 6, 7, 9, 10, 11, 12, 13, 14], vcc: 16, gnd: 8, group: 'sequential', triState: true,
     seq: { v: 17, clk: 1 },
-    title: '8 bit kaydırmalı yazmaç + mandal (3 durumlu çıkış)',
-    description:
-      'CP 0 → 1 olurken D QP0 basamağına girer, kaydırma yazmacı QP7\'ye doğru kayar; QS1 son basamağı gösterir, QS2 onu '
-      + 'CP 1 → 0 olurken alır (yavaş saatli bir sonraki çipe zincir için). STR = 1 iken mandal kaydırma yazmacını izler, '
-      + 'STR = 0 iken tutar. QP0..QP7 yalnız OE = 1 iken sürülür, değilse boşta (Z).',
     names: ['STR', 'D', 'CP', 'QP0', 'QP1', 'QP2', 'QP3', 'QS1', 'QS2', 'QP7', 'QP6', 'QP5', 'QP4', 'OE'],
     labels: ['STR', 'D', 'CP', 'QP0', 'QP1', 'QP2', 'QP3', 'QS1', 'QS2', 'QP7', 'QP6', 'QP5', 'QP4', 'OE'],
   }, (g, s, st) => {
@@ -1617,12 +1407,6 @@ const CHIPS: TtlChip[] = [
     id: '74123', pins: 16, out: [4, 5, 12, 13], unused: [6, 7, 14, 15], vcc: 16, gnd: 8, group: 'sequential',
     seq: { v: 2, clk: 6, clkInit: Array<SignalValue>(6).fill('X'), timers: 2 },
     expire: monoExpire,
-    title: 'İkili yeniden tetiklenebilir tek atımlı (monostable)',
-    description:
-      'RD\' = 1 iken A\' = 0 ve B 0 → 1, B = 1 ve A\' 1 → 0, ya da A\' = 0, B = 1 ve RD\' 0 → 1 olunca Q, tW = 0,45 · R · C '
-      + 'süresince 1 olur (R kΩ, C pF, sonuç ns; varsayılan 10 kΩ · 100 nF = 450 µs). Darbe sürerken gelen tetik süreyi '
-      + 'baştan başlatır, RD\' = 0 darbeyi hemen bitirir. Süre, simülasyon çalışırken gerçek zamanla işler; durdurulunca '
-      + 'kalan süre donar. R ve C ayar panelinden her yarı için ayrı seçilir (Cext / RC bacakları mantık bacağı değildir).',
     names: ['1A\'', '1B', '1RD\'', '1Q\'', '2Q', '2A\'', '2B', '2RD\'', '2Q\'', '1Q'],
     labels: ['1A', '1B', '1RD', '1nQ', '2Q', '2A', '2B', '2RD', '2nQ', '1Q'],
     ncLabels: { 6: '2C', 7: '2RC', 14: '1C', 15: '1RC' },
