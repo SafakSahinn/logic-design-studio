@@ -223,6 +223,7 @@ export type PartAttrKind =
   | 'buttons' // row of toggle buttons
   | 'hex' // hexadecimal text field
   | 'int' // decimal integer text field (32-bit signed)
+  | 'eng' // resistance / capacitance text field with presets, see PartAttribute.unit
   | 'text' // free text field, see maxLength
   | 'multiline' // free text box, line breaks kept
   | 'info' // read-only value (a number is shown as a bit width)
@@ -302,6 +303,8 @@ export interface PartAttribute {
   singleOnly?: boolean;
   /** Shown only for parts where this holds; every selected part must pass */
   visible?(comp: CircuitComponentInstance): boolean;
+  /** 'eng' fields: the stored unit (kΩ / pF) */
+  unit?: 'kohm' | 'pf';
   /** 'text' fields: the longest text */
   maxLength?: number;
   /** 'editor' rows: the component drawn as the row's value; set to singleOnly as well */

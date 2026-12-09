@@ -1,13 +1,13 @@
 // 7400-series TTL chips (Logisim-evolution std/ttl, Aşama 4), moved into the registry in Aşama 7e-11c. The chips are
 // data (chips.ts: pins, logic, texts; hdl.ts: their Verilog / VHDL modules), so one shared factory makes the part of
-// every chip; its id is 'ttl' + the chip id. 7e-11c-1 registers the combinational chips, the sequential ones follow in
-// 7e-11c-2 (until then the old code still serves them through the same chip table).
+// every chip; its id is 'ttl' + the chip id (7e-11c-1 the combinational chips, 7e-11c-2 the sequential ones).
 //
 // The texts are the chip table's, still Turkish in both UI languages: their translation is a later step.
 import { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { partNamespace, registerPart, type PartAttribute, type PartDefinition } from '../registry';
 import {
+  ENG_PRESETS,
   evalTtl,
   formatEng,
   formatMonoWidth,
@@ -22,6 +22,7 @@ import {
   ttlSeqCopy,
   ttlSeqInit,
   ttlSize,
+  type EngUnit,
   type TtlChip,
 } from './chips';
 import { hasTtlHdl, renderTtlModule, ttlHdlPorts } from './hdl';
@@ -46,8 +47,25 @@ function chipTexts(chip: TtlChip): Record<string, unknown> {
           'Açık: VCC ve GND bacakları bağlanması gereken pinler olur; GND = 0 ve VCC = 1 değilse bütün çıkışlar boşta kalır. Kapalı: çip her zaman beslenmiş sayılır',
       },
       ttlInternal: { label: 'İç yapı', title: 'Gövdenin içinde bacak işlevlerini (1A, 1B, 1Y...) göster' },
+      ...(chip.expire ? monoRcTexts() : {}),
     },
   };
+}
+
+/** 74123: texts of the external R / C rows of both halves */
+function monoRcTexts(): Record<string, unknown> {
+  const rows: Record<string, unknown> = {};
+  for (const half of [1, 2]) {
+    rows[`ttlRext${half}`] = {
+      label: `${half}Rext`,
+      title: `${half}. yarının dış direnci (2 kΩ - 1 MΩ). Sade sayı kΩ'dur; 47k, 1M, 470kΩ gibi birimli de yazılabilir (tam kΩ olmalı). Darbe tW = 0,45 · R · C`,
+    };
+    rows[`ttlCext${half}`] = {
+      label: `${half}Cext`,
+      title: `${half}. yarının dış kondansatörü (10 nF - 1000 µF). Sade sayı pF'dir; 100n, 4.7u, 1000uF gibi birimli de yazılabilir. Darbe tW = 0,45 · R · C`,
+    };
+  }
+  return rows;
 }
 
 // ---- Attribute rows: VCC / GND pins come and go (the other pins keep their wires), the pin functions on the body --
@@ -86,6 +104,26 @@ const internalAttr: PartAttribute = {
   },
 };
 
+/** 74123 external R / C of each half (evolution 1Rext / 1Cext / 2Rext / 2Cext), stored in kΩ / pF */
+const monoRcAttr = (half: 0 | 1, unit: EngUnit): PartAttribute => {
+  const res = unit === 'kohm';
+  const key = res ? 'ttlRext' : 'ttlCext';
+  return {
+    key: `${key}${half + 1}`,
+    kind: 'eng',
+    unit,
+    options: ENG_PRESETS(unit).map((v) => ({ value: v, label: formatEng(v, unit) })),
+    get: (c) => ttlRcOf(c.state)[res ? 'rext' : 'cext'][half],
+    set: (c, v) => {
+      const pair = [...ttlRcOf(c.state)[res ? 'rext' : 'cext']] as [number, number];
+      if (pair[half] === Number(v)) return null;
+      pair[half] = Number(v);
+      return { comp: { ...c, state: { ...c.state, [key]: pair } }, stateOnly: true };
+    },
+  };
+};
+const monoRcAttrs = [monoRcAttr(0, 'kohm'), monoRcAttr(0, 'pf'), monoRcAttr(1, 'kohm'), monoRcAttr(1, 'pf')];
+
 /** The registry part of one chip */
 function ttlPart(chip: TtlChip): PartDefinition {
   const id = `ttl${chip.id}` as TtlType;
@@ -108,7 +146,7 @@ function ttlPart(chip: TtlChip): PartDefinition {
     create: (comp) => placeTtlPins(configureTtlPins(comp, {})),
     size: () => ttlSize(chip),
     pinPoints: (comp) => ttlPinPoints(comp),
-    attributes: [vccGndAttr, internalAttr],
+    attributes: chip.expire ? [vccGndAttr, internalAttr, ...monoRcAttrs] : [vccGndAttr, internalAttr],
     // Evolution AbstractTtlGate.propagate: inputs read as Logisim values (an open pin is x)
     simulate(comp, { readBits, setOut }) {
       const byKey = new Map(comp.inputs.map((p, i) => [ttlPinKeyOf(comp, p), i]));
@@ -136,9 +174,19 @@ function ttlPart(chip: TtlChip): PartDefinition {
     // reported as not convertible)
     hdl: hasTtlHdl(id) ? (c, ctx) => ttlHdl(chip, c, ctx) : undefined,
     analysis: {
+      // A sequential chip holds state: it counts as sequential and timing paths end at its inputs
+      role: chip.seq ? 'sequential' : undefined,
+      breaksPath: chip.seq ? () => true : undefined,
       transistors: () => ttlTransistors(chip.id),
       groupName: () => `TTL ${chip.id} (${chip.title})`,
     },
+    // A sequential chip keeps its flip-flops / counters between test steps; a test starts them from power-up
+    test: chip.seq ? { hasState: true } : undefined,
+    resetState: chip.seq
+      ? (comp) => {
+          delete comp.state.ttlSeq;
+        }
+      : undefined,
     draw: (comp, { cadTheme, isSelected, strokeColor }) => drawTtlBody(chip, comp, { cadTheme, isSelected, strokeColor }),
   };
 }
@@ -166,9 +214,7 @@ function ttlHdl(chip: TtlChip, c: CircuitComponentInstance, ctx: Parameters<NonN
   ctx.instance(mod, '', maps);
 }
 
-// 7e-11c-1: the combinational chips
 for (const chip of Object.values(TTL_CHIPS)) {
-  if (chip.seq) continue;
   const part = ttlPart(chip);
   const texts = chipTexts(chip);
   registerNamespace(partNamespace(part.id), { en: texts, tr: texts });

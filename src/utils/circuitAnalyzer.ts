@@ -1,12 +1,10 @@
 import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
 import { getLogicalConnections } from './wiringEngine';
-import { getPart, TTL_SEQ_TYPES, ttlChipOf, ttlTransistors } from '../parts';
+import { getPart } from '../parts';
 
-// State-holding parts: timing paths start at their outputs and end at their inputs
-const SEQUENTIAL_TYPES: string[] = [...TTL_SEQ_TYPES];
-// Timing paths end at these parts' inputs and restart at their outputs (registry parts say so themselves: a RAM only
-// with a clocked read)
-const breaksPath = (c: CircuitComponentInstance) => SEQUENTIAL_TYPES.includes(c.type) || !!getPart(c.type)?.analysis?.breaksPath?.(c);
+// Timing paths end at a state-holding part's inputs and restart at its outputs (registry parts say so themselves: a RAM
+// only with a clocked read)
+const breaksPath = (c: CircuitComponentInstance) => !!getPart(c.type)?.analysis?.breaksPath?.(c);
 // Parts that are only wiring / display and add no logic level
 const NO_DELAY_TYPES = ['busSplitter'];
 
@@ -92,9 +90,6 @@ function calculateCriticalPath(components: CircuitComponentInstance[], wires: Ci
 
 // Transistor count of one part: custom ICs count their contents
 function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Set<string> = new Set()): number {
-  // A TTL chip not in the registry yet (the sequential ones until 7e-11c-2)
-  const chip = getPart(c.type) ? undefined : ttlChipOf(c.type);
-  if (chip) return ttlTransistors(chip.id);
   const own = getPart(c.type)?.analysis?.transistors;
   if (own) return own(c, { wired, circuit: (key, comps, wires) => circuitTransistors(key, comps, wires, seen) });
   return CMOS_TRANSISTOR_TABLE[c.type] || 0;
@@ -132,18 +127,13 @@ export function analyzeCircuit(
   let combinationalCount = 0;
 
   components.forEach((c) => {
-
-    if (SEQUENTIAL_TYPES.includes(c.type)) {
-      sequentialCount++;
-    } else {
-      // Parts of the component registry say which count they add to (other logic by default)
-      const role = getPart(c.type)?.analysis?.role ?? 'combinational';
-      if (role === 'input') inputCount++;
-      else if (role === 'output') outputCount++;
-      else if (role === 'gate') gateCount++;
-      else if (role === 'sequential') sequentialCount++;
-      else if (role === 'combinational') combinationalCount++;
-    }
+    // Parts of the component registry say which count they add to (other logic by default)
+    const role = getPart(c.type)?.analysis?.role ?? 'combinational';
+    if (role === 'input') inputCount++;
+    else if (role === 'output') outputCount++;
+    else if (role === 'gate') gateCount++;
+    else if (role === 'sequential') sequentialCount++;
+    else if (role === 'combinational') combinationalCount++;
   });
 
   const breakdown: CMOSGateStats[] = [];
@@ -157,10 +147,7 @@ export function analyzeCircuit(
     const t = transistorsOf(c, wired);
     if (t <= 0) continue;
     totalCMOSTransistors += t;
-    const oldTtl = getPart(c.type) ? undefined : ttlChipOf(c.type);
-    const name = oldTtl
-      ? `TTL ${oldTtl.id} (${oldTtl.title})`
-      : getPart(c.type)?.analysis?.groupName?.(c, { wired }) ?? c.type.toUpperCase();
+    const name = getPart(c.type)?.analysis?.groupName?.(c, { wired }) ?? c.type.toUpperCase();
     const g = groups.get(name) || { gateType: name, count: 0, transistorsPerUnit: t, totalTransistors: 0 };
     g.count++;
     g.totalTransistors += t;

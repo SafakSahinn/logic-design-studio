@@ -151,7 +151,7 @@ import { generateVerilog, generateVHDL } from '../utils/hdlGenerator';
 import { getLdsNet, type LdsNetStatus } from '../utils/telnetNet';
 import { TelnetTerminalWindow } from './TelnetTerminalWindow';
 import {
-  TTL_CHIPS, TTL_GROUP_TITLES, drawTtlBody, formatEng, parseEng, setTtlRunning, ttlChipOf, ttlNextDeadline, ttlNow, type TtlGroup,
+  TTL_CHIPS, TTL_GROUP_TITLES, formatEng, parseEng, setTtlRunning, ttlChipOf, ttlNextDeadline, ttlNow, type TtlGroup,
 } from '../parts';
 import { generateVerilogTestbench, generateVhdlTestbench } from '../utils/hdlTestbench';
 import {
@@ -318,13 +318,6 @@ const compactNameOf = (type: string): { label: string; badge?: string } | undefi
 
 // Compact labels & badges for single-line stable palette toolbar
 const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }> = {
-  // TTL chips not in the registry yet (Aşama 4; a registered chip gives its own): "7400 NAND x4" style label, chip
-  // number as badge
-  ...Object.fromEntries(
-    Object.values(TTL_CHIPS)
-      .filter((c) => !getPart(`ttl${c.id}`))
-      .map((c) => [`ttl${c.id}`, { label: c.title, badge: c.id }]),
-  ),
   sevenSeg: { label: '7-Segment', badge: 'LED' },
 };
 
@@ -4301,10 +4294,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       ? (cadTheme === 'dark' ? '#1e3a8a' : '#eff6ff')
       : 'url(#gateGrad)';
     const gateTextClass = cadTheme === 'dark' ? 'fill-slate-100' : 'fill-slate-800';
-
-    // A TTL chip not in the registry yet (the sequential ones until 7e-11c-2) is drawn like a registered one
-    const ttlChip = getPart(comp.type) ? undefined : ttlChipOf(comp.type);
-    if (ttlChip) return drawTtlBody(ttlChip, comp, { cadTheme, isSelected, strokeColor });
 
     // Parts of the component registry (Aşama 6+)
     const part = getPart(comp.type);

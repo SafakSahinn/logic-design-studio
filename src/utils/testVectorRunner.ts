@@ -9,7 +9,6 @@ import {
 } from './circuitEngine';
 import { getTopLevelPorts } from './hdlGenerator';
 import { getPart, isClockPart, partNamesAll, type PartId } from '../parts';
-import { TTL_SEQ_TYPES } from '../parts';
 
 /*
  * Test vectors (Aşama 3i-1). Two formats are read:
@@ -349,7 +348,6 @@ const cloneComp = (c: CircuitComponentInstance): CircuitComponentInstance => ({
 export function circuitHasState(components: CircuitComponentInstance[]): boolean {
   return components.some(
     (c) =>
-      TTL_SEQ_TYPES.has(c.type) ||
       c.type === 'subcircuit' ||
       partHasState(c)
   );
@@ -364,7 +362,6 @@ export function resetCircuitState(components: CircuitComponentInstance[]): Circu
     delete st.lastClkB;
     delete st.seqBits;
     delete st.shiftStages;
-    delete st.ttlSeq;
     delete st.regBits;
     delete st.subcircuitInternal;
     delete st.oscillating;

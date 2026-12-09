@@ -1649,8 +1649,6 @@ export const TTL_CHIPS: Record<TtlChipId, TtlChip> = Object.fromEntries(CHIPS.ma
 
 export const TTL_TYPES = new Set<string>(TTL_CHIP_IDS.map((id) => `ttl${id}`));
 export const isTtlType = (t: string): t is TtlType => TTL_TYPES.has(t);
-/** Sequential TTL chips (they keep state between evaluations) */
-export const TTL_SEQ_TYPES = new Set<string>(CHIPS.filter((c) => c.seq).map((c) => `ttl${c.id}`));
 export const ttlChipOf = (t: string): TtlChip | undefined => (isTtlType(t) ? TTL_CHIPS[t.slice(3) as TtlChipId] : undefined);
 
 // ---- Ports and geometry ------------------------------------------------------------------------------------

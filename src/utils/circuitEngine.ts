@@ -12,8 +12,7 @@ import { MAX_BIT_WIDTH, resolveDrivers, summarizeBits, type SignalValue } from '
 import { evaluateSubcircuitStateful, getSubcircuitDefinition, peekSubcircuitDefinition, subcircuitPortWidth } from './subcircuitManager';
 import { subcircuitLayout, type SubcircuitLayout } from './subcircuitAppearance';
 import { repairWires, setComponentBodySizeResolver } from './wiringEngine';
-import { TTL_CHIPS, configureTtlPins, evalTtl, isTtlType, ttlChipOf, ttlInKey, ttlPinOfKey, ttlPinPoint, ttlPorts, ttlRcOf, ttlNow, ttlSeqCopy, ttlSeqInit, ttlSize, type TtlChip } from '../parts';
-import type { TtlType } from '../types/circuit';
+import { configureTtlPins, ttlChipOf } from '../parts';
 import {
   allParts,
   setIcHost,
@@ -329,38 +328,8 @@ export {
   type TextVAlign,
 } from '../parts';
 
-// ---- 7400-series TTL chips (Logisim-evolution std/ttl, Aşama 4): registry parts (src/parts/ttl) since 7e-11c; the
-// chips not registered yet (the sequential ones until 7e-11c-2) are still built-in parts made from the same table -----
-function ttlMeta(chip: TtlChip): ComponentMetadata {
-  const size = ttlSize(chip);
-  const pin = (p: { pin: number; key: string; name: string; dir: string }, type: 'input' | 'output') => {
-    const at = ttlPinPoint(chip, p.pin);
-    return { id: type === 'input' && p.dir === 'inout' ? ttlInKey(p.pin) : p.key, name: `${p.name} (${p.pin})`, type, relX: at.x, relY: at.y };
-  };
-  const ports = ttlPorts(chip, false);
-  return {
-    type: `ttl${chip.id}` as TtlType,
-    name: `${chip.id} ${chip.title}`,
-    category: 'ttl',
-    width: size.width,
-    height: size.height,
-    inputs: ports.filter((p) => p.dir !== 'output').map((p) => pin(p, 'input')),
-    outputs: ports.filter((p) => p.dir !== 'input').map((p) => pin(p, 'output')),
-    description: `${chip.pins} bacaklı DIP, VCC ${chip.vcc} / GND ${chip.gnd}. ${chip.description}`,
-  };
-}
-
-function ttlCatalog(): Record<TtlType, ComponentMetadata> {
-  return Object.fromEntries(
-    Object.values(TTL_CHIPS)
-      .filter((c) => !getPart(`ttl${c.id}`))
-      .map((c) => [`ttl${c.id}`, ttlMeta(c)]),
-  ) as Record<TtlType, ComponentMetadata>;
-}
-
-const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata> = {
-  ...ttlCatalog(),
-};
+// Every part is a registry part since 7e-11c-2 (7e-11d removes this)
+const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata> = {};
 
 /** Every part type: the built-in ones and the parts of the component registry (src/parts) */
 export const COMPONENT_CATALOG: Record<ComponentType, ComponentMetadata> = mergePartCatalog(BUILT_IN_CATALOG);
@@ -427,7 +396,6 @@ export function createComponentInstance(
       lastClk: undefined,
     },
   };
-  if (isTtlType(type) && !getPart(type)) return configureTtl(inst, {});
   // Parts of the component registry (Aşama 6+) give a new part its unique ids
   return createPart(inst);
 }
@@ -452,8 +420,6 @@ export function getComponentSize(comp: CircuitComponentInstance): { width: numbe
     const g = arithLayout(comp);
     return { width: g.width, height: g.height };
   }
-  const ttl = ttlChipOf(comp.type);
-  if (ttl) return ttlSize(ttl);
   if (w > 1) return widePinBodySize(w);
   return { width: meta?.width ?? 60, height: meta?.height ?? 50 };
 }
@@ -624,16 +590,6 @@ export function updatePinPositions(comp: CircuitComponentInstance): CircuitCompo
     const g = arithLayout(comp);
     const place = (pin: CircuitPin) => {
       const at = g.pins[pinKey(comp, pin)] ?? { x: 0, y: 0 };
-      const p = rotatePoint(at.x, at.y);
-      return { ...pin, x: comp.x + p.x, y: comp.y + p.y };
-    };
-    return { ...comp, inputs: comp.inputs.map(place), outputs: comp.outputs.map(place) };
-  }
-  const ttlChip = ttlChipOf(comp.type);
-  if (ttlChip) {
-    const place = (pin: CircuitPin) => {
-      const n = ttlPinOfKey(pinKey(comp, pin));
-      const at = n >= 1 && n <= ttlChip.pins ? ttlPinPoint(ttlChip, n) : { x: 0, y: 0 };
       const p = rotatePoint(at.x, at.y);
       return { ...pin, x: comp.x + p.x, y: comp.y + p.y };
     };
@@ -1093,26 +1049,6 @@ export function simulateCircuitStep(
         hasChanged = true;
       }
     };
-
-    // A TTL chip not in the registry yet (the sequential ones until 7e-11c-2)
-    const ttlChip = getPart(comp.type) ? undefined : ttlChipOf(comp.type);
-    if (ttlChip) {
-      // Evolution AbstractTtlGate.propagate: inputs read as Logisim values (an open pin is x)
-      const byKey = new Map(comp.inputs.map((p) => [pinKey(comp, p), p]));
-      // A sequential chip works on a copy of its stored state (the previous step's part may share the old object)
-      const prev = comp.state.ttlSeq;
-      const st = ttlChip.seq ? (prev ? ttlSeqCopy(prev) : ttlSeqInit(ttlChip)) : undefined;
-      const outs = evalTtl(ttlChip, comp.state.ttlVccGnd === true, (key) => readBits(byKey.get(key), 1)[0], st, {
-        ...ttlRcOf(comp.state),
-        now: ttlNow(),
-      });
-      if (st) comp.state.ttlSeq = st;
-      comp.outputs.forEach((p, i) => {
-        const v = outs.get(pinKey(comp, p));
-        if (v !== undefined) setOut(i, v);
-      });
-      return;
-    }
 
     // Parts of the component registry (Aşama 6+)
     getPart(comp.type)?.simulate?.(comp, {

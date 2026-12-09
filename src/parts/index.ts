@@ -410,9 +410,7 @@ export {
   type TextLayout,
   type TextVAlign,
 } from './textLabel/model';
-// The TTL chips' table, HDL models and settings (the old code still serves the sequential chips until 7e-11c-2)
+// The TTL chips' table (the .circ files, the toolbox groups, the 74123 pulse clock), HDL models and settings
 export * from './ttl/chips';
-export { hasTtlHdl, renderTtlModule, ttlHdlPorts } from './ttl/hdl';
+export { hasTtlHdl } from './ttl/hdl';
 export { configureTtlPins, getTtlConfig, type TtlConfig } from './ttl/model';
-export { drawTtlBody } from './ttl/draw';
-export { ttlTransistors } from './ttl/transistors';

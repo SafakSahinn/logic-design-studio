@@ -7,14 +7,12 @@ import type { CircuitComponentInstance, CircuitWire, ComponentType } from '../ty
 import { MAX_BIT_WIDTH } from '../types/logic';
 import {
   GATE_WIDTH_TYPES,
-  configureTtl,
-  getTtlConfig,
   getGateWidth,
   setGateWidth,
   updatePinPositions,
 } from './circuitEngine';
 import { snapPt10 } from './wiringEngine';
-import { ENG_PRESETS, formatEng, isTtlType, ttlRcOf, type EngUnit } from '../parts';
+import type { EngUnit } from '../parts';
 import { IMAGE_EDIT_ATTRIBUTE, IMAGE_SRC_ATTRIBUTE, getPart, partText, partTextOptional, type PartAttribute, type PartId } from '../parts';
 
 export type AttrValue = string | number;
@@ -121,6 +119,7 @@ function partAttrDef(id: PartId, a: PartAttribute): AttrDef {
     canonicalWires: a.canonicalWires,
     singleOnly: a.singleOnly,
     visible: a.visible && ((comp) => a.visible!(comp)),
+    unit: a.unit,
     maxLength: a.maxLength,
     editor: a.editor,
     stacked: a.stacked,
@@ -173,9 +172,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
   // Parts of the component registry (Aşama 6+)
   const part = getPart(type);
   if (part?.attributes) list.push(...part.attributes.map((a) => partAttrDef(part.id, a)));
-  // TTL chips not in the registry yet (the sequential ones until 7e-11c-2); a registered chip lists these rows itself
-  if (isTtlType(type) && !part) list.push(ttlVccGndAttr, ttlInternalAttr);
-  if (type === 'ttl74123') list.push(...MONO_RC_ATTRS);
   // a part without a label of its own (a text, an image) has no label position
   if (!part?.noLabel) list.push(labelPosAttr);
   return list;
@@ -185,73 +181,6 @@ export function getComponentAttributes(type: ComponentType): AttrDef[] {
  * apply them */
 export const imageSrcAttr: AttrDef = partAttrDef('image', IMAGE_SRC_ATTRIBUTE);
 export const imageEditAttr: AttrDef = partAttrDef('image', IMAGE_EDIT_ATTRIBUTE);
-
-// ---- TTL chips (Logisim-evolution std/ttl, Aşama 4): VCC / GND pins come and go, the other pins keep their wires
-const ttlVccGndAttr: AttrDef = {
-  key: 'ttlVccGnd',
-  label: 'VCC/GND bacakları',
-  kind: 'buttons',
-  title:
-    'Açık: VCC ve GND bacakları bağlanması gereken pinler olur; GND = 0 ve VCC = 1 değilse bütün çıkışlar boşta kalır. Kapalı: çip her zaman beslenmiş sayılır',
-  options: [
-    { value: 'off', label: 'Kapalı' },
-    { value: 'on', label: 'Açık' },
-  ],
-  get: (c) => (getTtlConfig(c).vccGnd ? 'on' : 'off'),
-  set: (c, v) => {
-    const vccGnd = v === 'on';
-    if (getTtlConfig(c).vccGnd === vccGnd) return null;
-    const next = configureTtl(c, { vccGnd });
-    const kept = new Set([...next.inputs, ...next.outputs].map((p) => p.id));
-    const remap = new Map<string, string | null>();
-    for (const p of [...c.outputs, ...c.inputs]) {
-      const sp = snapPt10(p);
-      remap.set(`${sp.x},${sp.y}`, kept.has(p.id) ? p.id : null);
-    }
-    return { comp: next, remap };
-  },
-};
-
-const ttlInternalAttr: AttrDef = {
-  key: 'ttlInternal',
-  label: 'İç yapı',
-  kind: 'buttons',
-  title: 'Gövdenin içinde bacak işlevlerini (1A, 1B, 1Y...) göster',
-  options: [
-    { value: 'off', label: 'Gizli' },
-    { value: 'on', label: 'Göster' },
-  ],
-  get: (c) => (c.state.ttlInternal ? 'on' : 'off'),
-  set: (c, v) => {
-    const on = v === 'on';
-    if (!!c.state.ttlInternal === on) return null;
-    return withState(c, { ttlInternal: on || undefined });
-  },
-};
-
-/** 74123 external R / C of each half (evolution 1Rext / 1Cext / 2Rext / 2Cext), stored in kΩ / pF */
-const monoRcAttr = (half: 0 | 1, unit: EngUnit): AttrDef => {
-  const res = unit === 'kohm';
-  const key = res ? 'ttlRext' : 'ttlCext';
-  return {
-    key: `${key}${half + 1}`,
-    label: `${half + 1}${res ? 'Rext' : 'Cext'}`,
-    kind: 'eng',
-    unit,
-    title: res
-      ? `${half + 1}. yarının dış direnci (2 kΩ - 1 MΩ). Sade sayı kΩ'dur; 47k, 1M, 470kΩ gibi birimli de yazılabilir (tam kΩ olmalı). Darbe tW = 0,45 · R · C`
-      : `${half + 1}. yarının dış kondansatörü (10 nF - 1000 µF). Sade sayı pF'dir; 100n, 4.7u, 1000uF gibi birimli de yazılabilir. Darbe tW = 0,45 · R · C`,
-    options: ENG_PRESETS(unit).map((v) => ({ value: v, label: formatEng(v, unit) })),
-    get: (c) => ttlRcOf(c.state)[res ? 'rext' : 'cext'][half],
-    set: (c, v) => {
-      const pair = [...ttlRcOf(c.state)[res ? 'rext' : 'cext']] as [number, number];
-      if (pair[half] === Number(v)) return null;
-      pair[half] = Number(v);
-      return withState(c, { [key]: pair });
-    },
-  };
-};
-const MONO_RC_ATTRS = [monoRcAttr(0, 'kohm'), monoRcAttr(0, 'pf'), monoRcAttr(1, 'kohm'), monoRcAttr(1, 'pf')];
 
 /** Parse a decimal integer field (32-bit signed); undefined when it isn't one */
 export function parseIntAttr(text: string): number | undefined {

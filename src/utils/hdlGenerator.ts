@@ -1,13 +1,8 @@
 import type { CircuitComponentInstance, CircuitPin, CircuitWire, CustomSubcircuit } from '../types/circuit';
 import { numberToBits } from '../types/logic';
 import { getLogicalConnections } from './wiringEngine';
-import {
-  pinKey,
-  wallClockNow,
-} from './circuitEngine';
+import { wallClockNow } from './circuitEngine';
 import { getSubcircuitDefinition, subcircuitPortWidth } from './subcircuitManager';
-import { formatEng, formatMonoWidth, monoWidthNanos, ttlChipOf, ttlRcOf } from '../parts';
-import { hasTtlHdl, renderTtlModule, ttlHdlPorts } from '../parts';
 import { getPart, partName, type HdlBit, type HdlPortContext, type PartId } from '../parts';
 
 /*
@@ -164,17 +159,10 @@ const partHdlRole = (c: CircuitComponentInstance) => getPart(c.type)?.hdlIo?.rol
 const isHdlInput = (c: CircuitComponentInstance) => partHdlRole(c) === 'input';
 const isHdlOutput = (c: CircuitComponentInstance) => partHdlRole(c) === 'output';
 const isHdlPassive = (c: CircuitComponentInstance) => partHdlRole(c) === 'passive';
-// TTL chips not in the registry yet (the sequential ones until 7e-11c-2) whose outputs can float: open collector, an
-// in/out pin, or VCC/GND pins (no power = floating)
-const ttlFloats = (c: CircuitComponentInstance) => {
-  const chip = getPart(c.type) ? undefined : ttlChipOf(c.type);
-  return !!chip && (!!chip.openCollector || !!chip.triState || !!chip.inout || c.state.ttlVccGnd === true);
-};
 // Parts that can leave their output net floating: memories, three-state input pins, registry parts that say so
 // (plexers, tri-state buffers, transistors, open collector / emitter gates)
 const canFloat = (c?: CircuitComponentInstance) =>
-  !!c &&
-  (ttlFloats(c) || !!getPart(c.type)?.hdlIo?.canFloat?.(c));
+  !!c && !!getPart(c.type)?.hdlIo?.canFloat?.(c);
 // The level a registry part pulls its net to (a pull resistor), as in the simulator
 const partPull = (c: CircuitComponentInstance) => getPart(c.type)?.net?.pull?.(c) ?? undefined;
 // The level one pin of a registry part pulls its net to (a TTL pin with a built-in pull-up, the 7447's BI'/RBO')
@@ -225,8 +213,6 @@ function buildModule(
   lang: Lang,
   subModules: Map<string, { def: CustomSubcircuit; moduleName: string }>,
   moduleNames: NameTable,
-  // TTL chip id -> its module name (filled as chips are met)
-  ttlModules: Map<string, string> = new Map(),
   // Helper modules of registered parts ("<type>:<key>" -> module name and its renderer), written once per file
   partModules: Map<string, PartModule> = new Map()
 ): BuiltModule {
@@ -796,36 +782,6 @@ function buildModule(
         break;
       }
       default:
-        // A TTL chip not in the registry yet (the sequential ones until 7e-11c-2)
-        if (hasTtlHdl(c.type) && !getPart(c.type)) {
-          // TTL chip: an instance of its ttl<number> module, pins bound by their physical number
-          const chip = ttlChipOf(c.type)!;
-          if (!ttlModules.has(chip.id)) ttlModules.set(chip.id, moduleNames.make(`ttl${chip.id}`, 'ttl'));
-          const keyOf = (p: CircuitPin) => pinKey(c, p);
-          const inIdx = new Map(c.inputs.map((p, i) => [keyOf(p), i]));
-          const outIdx = new Map(c.outputs.map((p, i) => [keyOf(p), i]));
-          const power = c.state.ttlVccGnd === true;
-          const maps = ttlHdlPorts(chip).map((hp): [string, string] => {
-            if (hp.key === 'vcc' || hp.key === 'gnd') {
-              const k = `p${hp.key === 'vcc' ? chip.vcc : chip.gnd}`;
-              return [hp.name, power && inIdx.has(k) ? inp(inIdx.get(k)!) : hp.key === 'vcc' ? L.one : L.zero];
-            }
-            if (hp.dir === 'in') return [hp.name, inIdx.has(hp.key) ? inp(inIdx.get(hp.key)!) : L.zero];
-            return [hp.name, outIdx.has(hp.key) ? out[outIdx.get(hp.key)!] : lang === 'verilog' ? '' : 'open'];
-          });
-          const inst = names.make(`u_${nm}`, 'u_ttl');
-          const mod = ttlModules.get(chip.id)!;
-          if (chip.expire) {
-            // 74123: the pulse width lives in the simulator only
-            const rc = ttlRcOf(c.state);
-            const tw = [0, 1].map((h) => `${h + 1}. yarı ${formatEng(rc.rext[h], 'kohm')} x ${formatEng(rc.cext[h], 'pf')} = ${formatMonoWidth(monoWidthNanos(rc.rext[h], rc.cext[h]))}`);
-            body.push(L.comment(`${c.label || chip.id}: darbe süresi simülatörde ${tw.join(', ')}; HDL'de modellenmez (Q yalnız RD' = 0 ile biter)`));
-            warnings.push(`${c.label || c.type}: 74123'ün darbe süresi (tW = 0,45 x R x C) HDL'de modellenmez; Q tetiklenince 1 olur, yalnız RD' = 0 ile 0'a döner.`);
-          }
-          if (lang === 'verilog') body.push(`  ${mod} ${inst} (`, maps.map(([pn, sig]) => `    .${pn}(${sig})`).join(',\n'), `  );`);
-          else body.push(`  ${inst} : entity work.${mod}`, `    port map (`, maps.map(([pn, sig]) => `      ${pn} => ${sig}`).join(',\n'), `    );`);
-          break;
-        }
         const part = getPart(c.type);
         if (part?.hdl) {
           // Registered part (Aşama 6): it writes its own lines through the context, never importing this module
@@ -1120,17 +1076,13 @@ function renderVHDL(m: BuiltModule): string {
 }
 
 function generate(lang: Lang, circuitName: string, components: CircuitComponentInstance[], wires: CircuitWire[]): string {
-  const { topName, top, rendered, ttlModules, partModules } = buildDesign(lang, circuitName, components, wires);
+  const { topName, top, rendered, partModules } = buildDesign(lang, circuitName, components, wires);
   const render = lang === 'verilog' ? renderVerilog : renderVHDL;
   const std = lang === 'verilog' ? 'IEEE 1364-2001 (Verilog HDL)' : 'IEEE 1076-2008 (VHDL)';
   const parts = [header(lang, topName, std), ''];
   if (lang === 'verilog') parts.push('`timescale 1ns / 1ps', '');
-  // Ordered modules first (the TTL chips' modules, any module may instance them: in chip number order), the TTL chips
-  // not in the registry yet among them
-  const ordered = [
-    ...[...ttlModules].map(([id, name]) => ({ order: id, text: () => renderTtlModule(lang, ttlChipOf(`ttl${id}`)!, name) })),
-    ...[...partModules.values()].filter((m) => m.order !== undefined).map((m) => ({ order: m.order!, text: () => m.render(lang, m.name) })),
-  ];
+  // Ordered modules first (the TTL chips' modules, any module may instance them: in chip number order)
+  const ordered = [...partModules.values()].filter((m) => m.order !== undefined).map((m) => ({ order: m.order!, text: () => m.render(lang, m.name) }));
   for (const m of ordered.sort((a, b) => a.order.localeCompare(b.order, 'en', { numeric: true }))) parts.push(m.text(), '');
   // Then the registered parts' other helper modules, in the order they were first asked for
   for (const m of partModules.values()) if (m.order === undefined) parts.push(m.render(lang, m.name), '');
@@ -1153,9 +1105,8 @@ function buildDesign(lang: Lang, circuitName: string, components: CircuitCompone
   const moduleNames = new NameTable();
   const topName = moduleNames.make(circuitName || 'digital_circuit', 'digital_circuit');
   const subModules = new Map<string, { def: CustomSubcircuit; moduleName: string }>();
-  const ttlModules = new Map<string, string>();
   const partModules = new Map<string, PartModule>();
-  const top = buildModule({ name: topName, components, wires }, lang, subModules, moduleNames, ttlModules, partModules);
+  const top = buildModule({ name: topName, components, wires }, lang, subModules, moduleNames, partModules);
 
   // Sub-modules (custom ICs may themselves contain ICs: keep going until no new ones appear)
   const rendered: BuiltModule[] = [];
@@ -1172,13 +1123,12 @@ function buildDesign(lang: Lang, circuitName: string, components: CircuitCompone
           lang,
           subModules,
           moduleNames,
-          ttlModules,
           partModules
         )
       );
     }
   }
-  return { topName, top, rendered, ttlModules, partModules };
+  return { topName, top, rendered, partModules };
 }
 
 // Name of the top-level module / entity exactly as generateVerilog / generateVHDL give it
