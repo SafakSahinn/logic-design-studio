@@ -16,7 +16,6 @@ import { configureTtlPins, ttlChipOf } from '../parts';
 import {
   allParts,
   setIcHost,
-  ARITH_TYPES,
   configureDisplayPins,
   configureDipSwitchPins,
   configureIo5Pins,
@@ -36,7 +35,6 @@ import {
   getMemConfig,
   getTrigger,
   memLayout,
-  arithLayout,
   configureArithPins,
   clampBitWidth,
   configureBitExtender,
@@ -46,15 +44,13 @@ import {
   createPart,
   getPart,
   MEM_PAGE_SIZE,
-  mergePartCatalog,
+  partCatalog,
   partNamesAll,
   partSize,
   syncPartsForRun,
-  widePinBodySize,
   widePinWidth,
   withWidePinWidth,
   type DriveContext,
-  type PartId,
   type RamConfig,
   type VideoConfig,
   type WidePinSide,
@@ -328,11 +324,8 @@ export {
   type TextVAlign,
 } from '../parts';
 
-// Every part is a registry part since 7e-11c-2 (7e-11d removes this)
-const BUILT_IN_CATALOG: Record<Exclude<ComponentType, PartId>, ComponentMetadata> = {};
-
-/** Every part type: the built-in ones and the parts of the component registry (src/parts) */
-export const COMPONENT_CATALOG: Record<ComponentType, ComponentMetadata> = mergePartCatalog(BUILT_IN_CATALOG);
+/** Every part type: the parts of the component registry (src/parts) */
+export const COMPONENT_CATALOG: Record<ComponentType, ComponentMetadata> = partCatalog();
 
 let componentCounter = 1;
 
@@ -411,17 +404,9 @@ export function getBitWidth(comp: CircuitComponentInstance): number {
 
 // Body size of a part: a pin wider than 1 bit is drawn like Logisim's, one 10px cell per bit, 8 bits a row
 export function getComponentSize(comp: CircuitComponentInstance): { width: number; height: number } {
-  // Parts of the component registry size themselves; the bit-width rules below are for built-in parts
+  // Every part sizes itself; an unknown type (not a part) gets a plain box
   const part = getPart(comp.type);
-  if (part) return partSize(part, comp);
-  const meta = COMPONENT_CATALOG[comp.type];
-  const w = getBitWidth(comp);
-  if (ARITH_TYPES.has(comp.type)) {
-    const g = arithLayout(comp);
-    return { width: g.width, height: g.height };
-  }
-  if (w > 1) return widePinBodySize(w);
-  return { width: meta?.width ?? 60, height: meta?.height ?? 50 };
+  return part ? partSize(part, comp) : { width: 60, height: 50 };
 }
 
 // Give a part with a wide pin (switch, LED, constant, ...) a new bit width: the pin gets the width (and moves with
@@ -584,16 +569,6 @@ export function updatePinPositions(comp: CircuitComponentInstance): CircuitCompo
       inputs: comp.inputs.map((pin, i) => place(pin, partPins.inputs[i], part.inputs[i]?.id || `in${i}`)),
       outputs: comp.outputs.map((pin, i) => place(pin, partPins.outputs[i], part.outputs[i]?.id || (i === 0 ? 'out' : `out${i}`))),
     };
-  }
-
-  if (ARITH_TYPES.has(comp.type)) {
-    const g = arithLayout(comp);
-    const place = (pin: CircuitPin) => {
-      const at = g.pins[pinKey(comp, pin)] ?? { x: 0, y: 0 };
-      const p = rotatePoint(at.x, at.y);
-      return { ...pin, x: comp.x + p.x, y: comp.y + p.y };
-    };
-    return { ...comp, inputs: comp.inputs.map(place), outputs: comp.outputs.map(place) };
   }
 
   const newInputs = comp.inputs.map((pin, idx) => {

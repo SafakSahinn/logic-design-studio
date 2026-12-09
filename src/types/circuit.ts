@@ -5,20 +5,9 @@ export type ComponentCategory = 'inputs' | 'gates' | 'outputs' | 'combinational'
 
 // 7400-series TTL chips (Aşama 4): their ids live with the TTL part (src/parts/ttl)
 export { TTL_CHIP_IDS, type TtlChipId, type TtlType } from '../parts/ttl/ids';
-import type { TtlType } from '../parts/ttl/ids';
 
-export type ComponentType =
-  // Logisim-evolution Input/Output-Extra: a switch that passes its input while closed, and a two-way
-  // (changeover) switch (Aşama 5h-a)
-  // Logisim-evolution Input/Output-Extra: an LED with an anode and a cathode (Aşama 5h-b; the slider is a registry part)
-  // Basic Gates
-  // Outputs
-  // Logisim-evolution RGB LED (Aşama 5a)
-  // Sequential & Memory Elements (Ardışıl Mantık & Bellek)
-  // Parametric random generator (Logisim std/memory, Aşama 3f)
-  | TtlType
-  // Parts of the component registry (src/parts, Aşama 6+)
-  | PartId;
+/** The type of a part: every part lives in the component registry (src/parts), so this is its PartId */
+export type ComponentType = PartId;
 
 export interface PinDefinition {
   id: string;

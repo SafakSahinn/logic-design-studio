@@ -748,15 +748,13 @@ function buildModule(
     body.push(L.comment(`${c.label || c.type} (${c.type})`));
     const noteAt = body.length;
 
-    switch (c.type) {
-      case 'subcircuit': {
-        const subId = c.state.subcircuitId as string | undefined;
-        const def = subId ? getSubcircuitDefinition(subId) : undefined;
-        if (!def) {
-          warnings.push(`${c.label || c.id}: alt devre tanımı bulunamadı, çıkışlar 0 kabul edildi.`);
-          out.forEach((o) => o && emit(o, L.zero));
-          break;
-        }
+    if (c.type === 'subcircuit') {
+      const subId = c.state.subcircuitId as string | undefined;
+      const def = subId ? getSubcircuitDefinition(subId) : undefined;
+      if (!def) {
+        warnings.push(`${c.label || c.id}: alt devre tanımı bulunamadı, çıkışlar 0 kabul edildi.`);
+        out.forEach((o) => o && emit(o, L.zero));
+      } else {
         if (!subModules.has(def.id)) {
           subModules.set(def.id, { def, moduleName: moduleNames.make(def.chipCode || def.name, 'custom_ic') });
         }
@@ -779,129 +777,127 @@ function buildModule(
         } else {
           body.push(`  ${inst} : entity work.${sub.moduleName}`, `    port map (`, maps.map(([pn, sig]) => `      ${pn} => ${sig}`).join(',\n'), `    );`);
         }
-        break;
       }
-      default:
-        const part = getPart(c.type);
-        if (part?.hdl) {
-          // Registered part (Aşama 6): it writes its own lines through the context, never importing this module
-          part.hdl(c, {
-            lang,
-            inIc: !!spec.subPorts,
-            zero: L.zero,
-            one: L.one,
-            input: (i, quiet, open) => {
-              const pin = c.inputs[i];
-              if ((pin?.width ?? 1) > 1) return compose(quiet ? readBits(pin!.id, pin!.width!).bits : wideBits(i));
-              if (open !== undefined) return inp(i, open);
-              return quiet ? inputExpr(pin?.id) : inp(i);
-            },
-            inputBits: (i, quiet) => {
-              const pin = c.inputs[i];
-              if (!quiet || !pin) return wideBits(i) as unknown as HdlBit[];
-              const r = readBits(pin.id, pin.width ?? 1);
-              return (r.mismatch ? wideBits(i) : r.bits) as unknown as HdlBit[];
-            },
-            floats: (i) => {
-              const pin = c.inputs[i];
-              return !pin || readBits(pin.id, pin.width ?? 1).floating;
-            },
-            isOpen: (i) => {
-              const pin = c.inputs[i];
-              return !pin || isFloating(pin.id);
-            },
-            bit: (e) => (e === L.one || e === L.zero ? { k: 'lit', v: e === L.one ? 1 : 0 } : { k: 'sig', e }) as unknown as HdlBit,
-            concat: (bits) => compose(bits as unknown as Bit[]),
-            attached: (i) => {
-              const pin = c.inputs[i];
-              return !!pin && (isConnected(pin.id) || portBound.has(pin.id));
-            },
-            defined: (i) => {
-              const pin = c.inputs[i];
-              if (!pin) return false;
-              const r = readBits(pin.id, pin.width ?? 1);
-              return !r.floating && !r.mismatch;
-            },
-            highZ: (w) => (w > 1 ? (lang === 'verilog' ? `${w}'bz` : "(others => 'Z')") : L.hiZ),
-            // (VHDL tests the select as "sel = '1'", so a compound one gets its own parentheses)
-            mux: (sel, a, b) => L.mux(lang === 'vhdl' ? wrap(sel) : sel, a, b),
-            and: (terms) => L.and(terms),
-            or: (terms) => L.or(terms),
-            xor: (terms) => L.xor(terms),
-            not: (term) => L.not(term),
-            named: (expr, width, hint) => asName(expr, width, `${nm}_${hint}`),
-            index: (name, i) => vecIndex(name, i),
-            output: (i) => out[i] ?? '',
-            assign: (i, expr) => {
-              if (out[i]) emit(out[i], expr);
-            },
-            assignBit: (i, b, expr) => {
-              if (out[i]) emit(vecIndex(out[i], b), expr);
-            },
-            signal: (hint, width = 1) => {
-              const n = names.make(`${nm}_${hint}`, 's');
-              declare(n, width);
-              return n;
-            },
-            reserve: (hint, fallback) => names.make(`${nm}_${hint}`, fallback),
-            declareSignal: (name, width, init) => declare(name, width, init),
-            assignTo: (name, expr) => {
-              emit(name, expr);
-            },
-            declare: (hint, fallback, render) => {
-              const n = names.make(`${nm}_${hint}`, fallback);
+    } else {
+      const part = getPart(c.type);
+      if (part?.hdl) {
+        // Registered part (Aşama 6): it writes its own lines through the context, never importing this module
+        part.hdl(c, {
+          lang,
+          inIc: !!spec.subPorts,
+          zero: L.zero,
+          one: L.one,
+          input: (i, quiet, open) => {
+            const pin = c.inputs[i];
+            if ((pin?.width ?? 1) > 1) return compose(quiet ? readBits(pin!.id, pin!.width!).bits : wideBits(i));
+            if (open !== undefined) return inp(i, open);
+            return quiet ? inputExpr(pin?.id) : inp(i);
+          },
+          inputBits: (i, quiet) => {
+            const pin = c.inputs[i];
+            if (!quiet || !pin) return wideBits(i) as unknown as HdlBit[];
+            const r = readBits(pin.id, pin.width ?? 1);
+            return (r.mismatch ? wideBits(i) : r.bits) as unknown as HdlBit[];
+          },
+          floats: (i) => {
+            const pin = c.inputs[i];
+            return !pin || readBits(pin.id, pin.width ?? 1).floating;
+          },
+          isOpen: (i) => {
+            const pin = c.inputs[i];
+            return !pin || isFloating(pin.id);
+          },
+          bit: (e) => (e === L.one || e === L.zero ? { k: 'lit', v: e === L.one ? 1 : 0 } : { k: 'sig', e }) as unknown as HdlBit,
+          concat: (bits) => compose(bits as unknown as Bit[]),
+          attached: (i) => {
+            const pin = c.inputs[i];
+            return !!pin && (isConnected(pin.id) || portBound.has(pin.id));
+          },
+          defined: (i) => {
+            const pin = c.inputs[i];
+            if (!pin) return false;
+            const r = readBits(pin.id, pin.width ?? 1);
+            return !r.floating && !r.mismatch;
+          },
+          highZ: (w) => (w > 1 ? (lang === 'verilog' ? `${w}'bz` : "(others => 'Z')") : L.hiZ),
+          // (VHDL tests the select as "sel = '1'", so a compound one gets its own parentheses)
+          mux: (sel, a, b) => L.mux(lang === 'vhdl' ? wrap(sel) : sel, a, b),
+          and: (terms) => L.and(terms),
+          or: (terms) => L.or(terms),
+          xor: (terms) => L.xor(terms),
+          not: (term) => L.not(term),
+          named: (expr, width, hint) => asName(expr, width, `${nm}_${hint}`),
+          index: (name, i) => vecIndex(name, i),
+          output: (i) => out[i] ?? '',
+          assign: (i, expr) => {
+            if (out[i]) emit(out[i], expr);
+          },
+          assignBit: (i, b, expr) => {
+            if (out[i]) emit(vecIndex(out[i], b), expr);
+          },
+          signal: (hint, width = 1) => {
+            const n = names.make(`${nm}_${hint}`, 's');
+            declare(n, width);
+            return n;
+          },
+          reserve: (hint, fallback) => names.make(`${nm}_${hint}`, fallback),
+          declareSignal: (name, width, init) => declare(name, width, init),
+          assignTo: (name, expr) => {
+            emit(name, expr);
+          },
+          declare: (hint, fallback, render) => {
+            const n = names.make(`${nm}_${hint}`, fallback);
+            extraDecls.push(...render(n));
+            return n;
+          },
+          declareShared: (hint, fallback, render) => {
+            if (!sharedDecls.has(hint)) {
+              const n = names.make(hint, fallback);
+              sharedDecls.set(hint, n);
               extraDecls.push(...render(n));
-              return n;
-            },
-            declareShared: (hint, fallback, render) => {
-              if (!sharedDecls.has(hint)) {
-                const n = names.make(hint, fallback);
-                sharedDecls.set(hint, n);
-                extraDecls.push(...render(n));
-              }
-              return sharedDecls.get(hint)!;
-            },
-            signalBit: (name, i) => ({ k: 'idx', sig: name, i }) as unknown as HdlBit,
-            declarations: (...text) => {
-              extraDecls.push(...text);
-            },
-            lines: (...text) => {
-              body.push(...text);
-            },
-            comment: (text) => {
-              body.push(L.comment(text));
-            },
-            module: (key, hint, render, order) => {
-              const k = `${c.type}:${key}`;
-              if (!partModules.has(k)) partModules.set(k, { name: moduleNames.make(hint, 'part'), render, order });
-              return partModules.get(k)!.name;
-            },
-            instance: (mod, hint, maps) => {
-              const inst = names.make(hint ? `u_${nm}_${hint}` : `u_${nm}`, 'u_part');
-              const bound = maps.map(([pn, e]): [string, string] => [pn, e || (lang === 'verilog' ? '' : 'open')]);
-              if (lang === 'verilog') body.push(`  ${mod} ${inst} (`, bound.map(([pn, e]) => `    .${pn}(${e})`).join(',\n'), `  );`);
-              else body.push(`  ${inst} : entity work.${mod}`, `    port map (`, bound.map(([pn, e]) => `      ${pn} => ${e}`).join(',\n'), `    );`);
-            },
-            warn: (text, asWritten) => {
-              warnings.push(asWritten ? text : `${c.label || partName(c.type as PartId)}: ${text}`);
-            },
-            floating: () => {
-              floatingParts.push(c.label || c.type);
-            },
-            topPort: (hint, dir, width, opts) => {
-              if (spec.subPorts) return null;
-              const pn = names.make(hint, opts?.fallback ?? 'port');
-              // Without pins no canvas pin is behind the port's bits (they are the board's pins): test vectors leave it out
-              const pins = opts?.pins ?? [];
-              addPort({ name: pn, dir, width, source: opts?.group !== undefined ? { compId: c.id, type: c.type, group: opts.group, pins } : { compId: c.id, type: c.type, pins } });
-              return pn;
-            },
-          });
-          break;
-        }
+            }
+            return sharedDecls.get(hint)!;
+          },
+          signalBit: (name, i) => ({ k: 'idx', sig: name, i }) as unknown as HdlBit,
+          declarations: (...text) => {
+            extraDecls.push(...text);
+          },
+          lines: (...text) => {
+            body.push(...text);
+          },
+          comment: (text) => {
+            body.push(L.comment(text));
+          },
+          module: (key, hint, render, order) => {
+            const k = `${c.type}:${key}`;
+            if (!partModules.has(k)) partModules.set(k, { name: moduleNames.make(hint, 'part'), render, order });
+            return partModules.get(k)!.name;
+          },
+          instance: (mod, hint, maps) => {
+            const inst = names.make(hint ? `u_${nm}_${hint}` : `u_${nm}`, 'u_part');
+            const bound = maps.map(([pn, e]): [string, string] => [pn, e || (lang === 'verilog' ? '' : 'open')]);
+            if (lang === 'verilog') body.push(`  ${mod} ${inst} (`, bound.map(([pn, e]) => `    .${pn}(${e})`).join(',\n'), `  );`);
+            else body.push(`  ${inst} : entity work.${mod}`, `    port map (`, bound.map(([pn, e]) => `      ${pn} => ${e}`).join(',\n'), `    );`);
+          },
+          warn: (text, asWritten) => {
+            warnings.push(asWritten ? text : `${c.label || partName(c.type as PartId)}: ${text}`);
+          },
+          floating: () => {
+            floatingParts.push(c.label || c.type);
+          },
+          topPort: (hint, dir, width, opts) => {
+            if (spec.subPorts) return null;
+            const pn = names.make(hint, opts?.fallback ?? 'port');
+            // Without pins no canvas pin is behind the port's bits (they are the board's pins): test vectors leave it out
+            const pins = opts?.pins ?? [];
+            addPort({ name: pn, dir, width, source: opts?.group !== undefined ? { compId: c.id, type: c.type, group: opts.group, pins } : { compId: c.id, type: c.type, pins } });
+            return pn;
+          },
+        });
+      } else {
         warnings.push(`${c.label || c.type}: '${c.type}' bileşeni HDL'e çevrilemiyor, çıkışları 0 bırakıldı.`);
         out.forEach((o) => o && emit(o, L.zero));
-        break;
+      }
     }
     if (openIns.size > 0) {
       body.splice(noteAt, 0, L.comment(`boştaki giriş(ler) ${[...openIns].join(', ')}: simülatörde x, burada 0'a bağlandı`));

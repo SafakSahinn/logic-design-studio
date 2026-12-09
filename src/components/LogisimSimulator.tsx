@@ -297,7 +297,7 @@ const truthEntryTextClass = (v: TruthTableEntry): string =>
  * into a group of registry parts listed after the built-in groups and before the TTL groups.
  */
 function withPartGroups<G extends { id: string; title: string; icon: string; types: ComponentType[] }>(groups: G[]) {
-  // A registry part the group already names (a part moved out of the old code) keeps its place in the list
+  // A part the group already names keeps its place in the list
   const merged = groups.map((g) => ({ ...g, types: [...g.types, ...partsInGroup(g.id as ToolboxGroup).filter((t) => !g.types.includes(t))] }));
   const extra = PART_TOOLBOX_GROUPS.filter((g) => partsInGroup(g).length > 0).map((g) => ({
     id: g,
@@ -313,13 +313,8 @@ function withPartGroups<G extends { id: string; title: string; icon: string; typ
   return [...merged.slice(0, at), ...extra, ...merged.slice(at)];
 }
 
-/** Short toolbox name of a part type: the built-in table, or a registered part's own texts (Aşama 6+) */
-const compactNameOf = (type: string): { label: string; badge?: string } | undefined => COMPACT_COMPONENT_NAMES[type] ?? partToolboxName(type);
-
-// Compact labels & badges for single-line stable palette toolbar
-const COMPACT_COMPONENT_NAMES: Record<string, { label: string; badge?: string }> = {
-  sevenSeg: { label: '7-Segment', badge: 'LED' },
-};
+/** Short toolbox name of a part type: the part's own texts */
+const compactNameOf = (type: string): { label: string; badge?: string } | undefined => partToolboxName(type);
 
 export interface LogicCircuitSimulatorProps {
   desktopMode?: boolean;

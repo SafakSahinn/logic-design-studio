@@ -1,12 +1,12 @@
 // Component registry (Aşama 6.0b).
 //
-// Every part added from Aşama 6 on is one module under src/parts/<id>/ that describes itself with a
-// PartDefinition and calls registerPart(). The old code reaches these parts only through the `default`
-// case of its per-type switch blocks, so a new part never touches the old cases.
+// Every part is one module under src/parts/<id>/ that describes itself with a PartDefinition and calls
+// registerPart() (the 85 TTL chips share one factory in src/parts/ttl). The engine, the canvas, the HDL
+// generator and the analyzer have no per-type code: they ask the part through its hooks (since 7e-11d).
 //
-// Dependency rule: part modules must not import circuitEngine, LogisimSimulator or the other old modules.
+// Dependency rule: part modules must not import circuitEngine, LogisimSimulator or the other app modules.
 // Everything a hook needs from them is handed in through its context object. Only `import type` of the
-// shared types is allowed. This keeps the old code depending on the registry and never the other way.
+// shared types is allowed. This keeps the app depending on the registry and never the other way.
 import type { ComponentType, MouseEvent, ReactNode } from 'react';
 import i18n, { registerNamespace, SUPPORTED_LANGUAGES } from '../i18n';
 import type { CircuitComponentInstance, CircuitPin, CircuitWire, ComponentCategory, ComponentMetadata, PinDefinition } from '../types/circuit';
@@ -171,7 +171,7 @@ export interface PartVariable {
   set(comp: CircuitComponentInstance, value: number): CircuitComponentInstance;
 }
 
-/** What a part's draw() gets from the canvas renderer (the same colours the built-in parts use) */
+/** What a part's draw() gets from the canvas renderer (the canvas colours every part uses) */
 export interface DrawContext {
   /** The canvas colour scheme */
   cadTheme: 'light' | 'dark';
@@ -191,7 +191,7 @@ export interface DrawContext {
 
 /**
  * Pointer actions of the canvas for part bodies. A click on a part not yet selected only selects it; the next one
- * acts. They update the circuit and run the simulation, as the built-in parts' bodies do.
+ * acts. They update the circuit and run the simulation.
  */
 export interface CanvasActions {
   /** Toggles a switch (0, 1, then Z on a three-state pin), ticks a clock or a programmable generator, pokes a registry part (PartDefinition.poke) */
@@ -333,7 +333,7 @@ export interface HdlContext {
   one: string;
   /**
    * Value read by input pin `index`: a 1-bit expression, or a vector as wide as the pin. An open pin reads 0
-   * and is noted in the output, as for the built-in parts; `quiet` leaves the note out (a gate reads only its
+   * and is noted in the output; `quiet` leaves the note out (a gate reads only its
    * attached inputs and leaves the rest out, as the simulator does). `open`: the 1-bit expression an open 1-bit pin
    * reads instead of 0, without a note (an open enable counts as enabled).
    */
@@ -919,18 +919,13 @@ function partMetadata(def: PartDefinition): ComponentMetadata {
   };
 }
 
-/** The built-in catalog extended with the registered parts; a part id equal to a built-in type is an error */
-export function mergePartCatalog<T extends Record<string, ComponentMetadata>>(
-  builtIn: T,
-): T & Record<PartId, ComponentMetadata> {
-  const all: Record<string, ComponentMetadata> = { ...builtIn };
-  for (const def of parts.values()) {
-    if (def.id in builtIn) throw new Error(`Part id "${def.id}" clashes with a built-in part type`);
-    all[def.id] = partMetadata(def);
-  }
+/** The catalog of every registered part */
+export function partCatalog(): Record<PartId, ComponentMetadata> {
+  const all: Record<string, ComponentMetadata> = {};
+  for (const def of parts.values()) all[def.id] = partMetadata(def);
   // In the fixed catalog order, so a part keeps its place when it moves into the registry; new parts after it
   const merged: Record<string, ComponentMetadata> = {};
   for (const id of CATALOG_ORDER) if (id in all) merged[id] = all[id];
   for (const id of Object.keys(all)) if (!(id in merged)) merged[id] = all[id];
-  return merged as T & Record<PartId, ComponentMetadata>;
+  return merged as Record<PartId, ComponentMetadata>;
 }

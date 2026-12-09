@@ -5,8 +5,6 @@ import { getPart } from '../parts';
 // Timing paths end at a state-holding part's inputs and restart at its outputs (registry parts say so themselves: a RAM
 // only with a clocked read)
 const breaksPath = (c: CircuitComponentInstance) => !!getPart(c.type)?.analysis?.breaksPath?.(c);
-// Parts that are only wiring / display and add no logic level
-const NO_DELAY_TYPES = ['busSplitter'];
 
 export interface CMOSGateStats {
   gateType: string;
@@ -28,20 +26,6 @@ export interface CircuitAnalysisReport {
   breakdown: CMOSGateStats[];
 }
 
-const CMOS_TRANSISTOR_TABLE: Record<string, number> = {
-  mux2to1: 14,
-  mux4to1: 34,
-  mux8to1: 72,
-  demux1to2: 12,
-  demux1to4: 28,
-  comparator4bit: 64,
-  alu4bit: 280,
-  busSplitter: 0,
-  register4bit: 92,
-  counter4bit: 124,
-  shiftRegister4bit: 118,
-};
-
 /**
  * Critical path in logic levels: the largest number of logic parts a signal passes through between
  * primary inputs / register outputs and primary outputs / register inputs. Inputs, outputs, tunnels and
@@ -56,7 +40,7 @@ function calculateCriticalPath(components: CircuitComponentInstance[], wires: Ci
   }
 
   const weight = (c: CircuitComponentInstance) =>
-    NO_DELAY_TYPES.includes(c.type) || !!getPart(c.type)?.analysis?.noDelay || breaksPath(c) ? 0 : 1;
+    getPart(c.type)?.analysis?.noDelay || breaksPath(c) ? 0 : 1;
   // Arrival = logic levels up to and including this part's output
   const arrival = new Map<string, number>();
   const onStack = new Set<string>();
@@ -88,11 +72,10 @@ function calculateCriticalPath(components: CircuitComponentInstance[], wires: Ci
   return maxDepth;
 }
 
-// Transistor count of one part: custom ICs count their contents
+// Transistor count of one part (the part counts itself, a custom IC its contents); a part without a count has 0
 function transistorsOf(c: CircuitComponentInstance, wired: Set<string>, seen: Set<string> = new Set()): number {
   const own = getPart(c.type)?.analysis?.transistors;
-  if (own) return own(c, { wired, circuit: (key, comps, wires) => circuitTransistors(key, comps, wires, seen) });
-  return CMOS_TRANSISTOR_TABLE[c.type] || 0;
+  return own ? own(c, { wired, circuit: (key, comps, wires) => circuitTransistors(key, comps, wires, seen) }) : 0;
 }
 
 // Transistor count of an inner circuit (a custom IC's contents); one already being counted further out counts 0

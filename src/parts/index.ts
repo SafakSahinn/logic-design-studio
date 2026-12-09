@@ -1,7 +1,7 @@
 // Entry point of the component registry: importing this module registers every part.
 //
 // Each part module registers itself (registerPart + registerNamespace) when it is imported, so a new part
-// is added by one import line here. The old code imports the registry from this file, never from
+// is added by one import line here. The app imports the registry from this file, never from
 // ./registry directly, so the parts are always registered before the catalog is built.
 
 import './blifCircuit';
@@ -121,7 +121,7 @@ export {
   createPart,
   getPart,
   isClockPart,
-  mergePartCatalog,
+  partCatalog,
   onSimulationRequest,
   partFixedLabel,
   partName,
@@ -175,7 +175,7 @@ export type {
 } from './registry';
 export { PART_IDS, type PartId } from './ids';
 export { icHost, setIcHost, type IcHost, type IcLayout } from './subcircuit/host';
-// Behaviour the old code shares with moved parts until its own parts move too
+// Behaviour the app shares with the parts (engine, canvas, .circ import / export)
 export { clampBitWidth, maskToWidth, widePinBodySize, widePinWidth, withWidePinWidth, type WidePinSide } from './shared/widePin';
 export { drawWidePin } from './shared/widePinDraw';
 export { getPorConfig, porSizeOf } from './powerOnReset/model';
