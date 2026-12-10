@@ -190,7 +190,7 @@ import { useChronoLogFile } from './useChronoLogFile';
 import { useTranslation } from 'react-i18next';
 import { LanguageSwitcher } from '../i18n/LanguageSwitcher';
 import { tc } from './canvasText';
-import '../utils/engineText';
+import { te } from '../utils/engineText';
 import i18n, { SUPPORTED_LANGUAGES } from '../i18n';
 import MemoryHexEditor from './MemoryHexEditor';
 
@@ -5768,7 +5768,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
     return (
       <>
-        {/* Hazır Devreler (Circuit Presets) Gallery Modal */}
+        {/* Circuit presets gallery modal */}
         {showPresetsModal && (
           <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
             <div className={`rounded-3xl max-w-5xl w-full shadow-2xl flex flex-col max-h-[90vh] overflow-hidden border animate-in fade-in zoom-in-95 duration-150 ${
@@ -5782,15 +5782,15 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   </div>
                   <div>
                     <h3 className="font-bold text-base flex items-center gap-2">
-                      <span>Hazır Devre Şablonları & Örnek Kütüphanesi</span>
+                      <span>{tc('gallery.title')}</span>
                       <span className={`text-xs px-2 py-0.5 rounded-full font-mono font-bold ${
                         isDark ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-100 text-amber-800'
                       }`}>
-                        {CIRCUIT_PRESETS.length} Devre
+                        {tc('gallery.count', { presets: CIRCUIT_PRESETS.length })}
                       </span>
                     </h3>
                     <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                      Kombinasyonel mantık, bellek elemanları, işlemci mimarisi ve retro ses/grafik donanımları
+                      {tc('gallery.subtitle')}
                     </p>
                   </div>
                 </div>
@@ -5808,12 +5808,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   {/* Category Pills */}
                   <div className="flex flex-wrap gap-1.5 w-full sm:w-auto">
                     {[
-                      { id: 'all', label: 'Tümü', icon: '🌟' },
-                      { id: 'arithmetic', label: 'Aritmetik', icon: '🧮' },
-                      { id: 'sequential', label: 'Ardışıl / Bellek', icon: '⚙️' },
-                      { id: 'basic', label: 'Temel Kapılar', icon: '🔌' },
-                      { id: 'bus', label: 'Veri Yolu / MUX', icon: '🚌' },
-                      { id: 'music_graphics', label: 'Retro Medya / GPU', icon: '🎮' },
+                      { id: 'all', label: tc('web.filterAll'), icon: '🌟' },
+                      { id: 'arithmetic', label: tc('webcat.arithmetic'), icon: '🧮' },
+                      { id: 'sequential', label: tc('gallery.catSequential'), icon: '⚙️' },
+                      { id: 'basic', label: tc('gallery.catBasic'), icon: '🔌' },
+                      { id: 'bus', label: tc('gallery.catBus'), icon: '🚌' },
+                      { id: 'music_graphics', label: tc('gallery.catMedia'), icon: '🎮' },
                     ].map((cat) => {
                       const isActive = presetFilterCat === cat.id;
                       const count = cat.id === 'all'
@@ -5848,7 +5848,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     <Search className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 ${isDark ? 'text-slate-500' : 'text-slate-400'}`} />
                     <input
                       type="text"
-                      placeholder="Devre şablonu ara..."
+                      placeholder={tc('gallery.search')}
                       value={presetModalSearch}
                       onChange={(e) => setPresetModalSearch(e.target.value)}
                       className={`w-full pl-9 pr-3 py-1.5 rounded-xl text-xs outline-none transition-colors border ${
@@ -5909,9 +5909,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                               {preset.category}
                             </span>
                             <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
-                              <span>{preset.components.length} eleman</span>
+                              <span>{tc('gallery.parts', { parts: preset.components.length })}</span>
                               <span>·</span>
-                              <span>{preset.wires.length} tel</span>
+                              <span>{tc('gallery.wires', { wires: preset.wires.length })}</span>
                             </div>
                           </div>
 
@@ -5936,7 +5936,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                             className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer hover:scale-105 active:scale-95"
                           >
                             <Zap className="w-3.5 h-3.5 fill-current" />
-                            <span>Tuvale Yükle</span>
+                            <span>{tc('gallery.load')}</span>
                           </button>
                         </div>
                       </div>
@@ -5948,7 +5948,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               {/* Modal Footer */}
               <div className={`p-4 border-t flex items-center justify-between ${isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
                 <span className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                  Bir şablon yüklendiğinde mevcut çalışma geçmişe kaydedilir (Ctrl+Z ile geri alınabilir).
+                  {tc('gallery.footer')}
                 </span>
                 <button
                   onClick={() => setShowPresetsModal(false)}
@@ -5956,7 +5956,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     isDark ? 'bg-slate-800 hover:bg-slate-700 text-slate-300' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'
                   }`}
                 >
-                  Kapat
+                  {tc('dialog.close')}
                 </button>
               </div>
             </div>
@@ -5975,8 +5975,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     <Calculator className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-base">Karnaugh Haritası (K-Map) Çözücü</h3>
-                    <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>2, 3 ve 4 Değişkenli Karnaugh Haritaları ile Minimum SOP / POS Çözümleri</p>
+                    <h3 className="font-bold text-base">{tc('kmap.title')}</h3>
+                    <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{tc('kmap.subtitle')}</p>
                   </div>
                 </div>
                 <button
@@ -6005,8 +6005,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     <Binary className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-base">Sayı Sistemleri & Taban Dönüştürücü</h3>
-                    <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>İkili (Bin), Onlu (Dec), Onaltılı (Hex) ve Sekizli (Oct) Taban Dönüşümü</p>
+                    <h3 className="font-bold text-base">{tc('converter.title')}</h3>
+                    <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{tc('converter.subtitle')}</p>
                   </div>
                 </div>
                 <button
@@ -6036,7 +6036,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   </div>
                   <div>
                     <h3 className="font-bold text-lg">LogicDesign Studio</h3>
-                    <p className="text-xs text-blue-600 font-mono">v1.0.0 — Profesyonel Mantık CAD Simülatörü</p>
+                    <p className="text-xs text-blue-600 font-mono">{tc('about.version')}</p>
                   </div>
                 </div>
                 <button
@@ -6048,17 +6048,17 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               </div>
               <div className={`p-6 space-y-4 text-xs leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
                 <p>
-                  LogicDesign Studio; mantık kapıları, aritmetik birimler, çoklayıcılar, flip-floplar, bellek elemanları, K-Map çözücü, sayı taban dönüştürücü ve ses sentezleyicisi barındıran tam teşekküllü masaüstü EDA CAD ortamıdır.
+                  {tc('about.body')}
                 </p>
                 <div className={`grid grid-cols-2 gap-2.5 p-3 rounded-2xl border font-mono text-[11px] ${
                   isDark ? 'bg-slate-950/80 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'
                 }`}>
-                  <div>⚡ Simülasyon: 32Hz & Turbo</div>
-                  <div>📊 K-Map Çözücü: 2-4 Değişken</div>
-                  <div>🔢 Sayı Dönüşümü: 4 Taban</div>
-                  <div>🎵 Chiptune: 8-Bit Ses</div>
-                  <div>📈 Osiloskop: Zamanlama Analizi</div>
-                  <div>🧩 Alt Devre: IC Paketleme</div>
+                  <div>{tc('about.featSim')}</div>
+                  <div>{tc('about.featKmap')}</div>
+                  <div>{tc('about.featBases')}</div>
+                  <div>{tc('about.featSound')}</div>
+                  <div>{tc('about.featScope')}</div>
+                  <div>{tc('about.featIc')}</div>
                 </div>
               </div>
               <div className={`p-4 border-t flex justify-end ${isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
@@ -6066,7 +6066,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   onClick={() => setShowAboutModal(false)}
                   className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold cursor-pointer transition-colors shadow-xs"
                 >
-                  Kapat
+                  {tc('dialog.close')}
                 </button>
               </div>
             </div>
@@ -9089,8 +9089,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   <Table className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-slate-900 text-lg">Devre Analizörü (Circuit Analyzer)</h3>
-                  <p className="text-xs text-slate-500">Doğruluk Tablosu, Boole Fonksiyonu ve Karnaugh Haritası (K-Map)</p>
+                  <h3 className="font-extrabold text-slate-900 text-lg">{tc('truth.title')}</h3>
+                  <p className="text-xs text-slate-500">{tc('truth.subtitle')}</p>
                 </div>
               </div>
               <div className="flex items-center gap-3">
@@ -9098,10 +9098,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <button
                   onClick={handleExportTruthTableCSV}
                   className="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 rounded-xl text-xs font-semibold border border-slate-200 flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-                  title="Doğruluk Tablosunu CSV Dosyası Olarak İndir (Excel / Rapor)"
+                  title={tc('truth.csvTip')}
                 >
                   <Download className="w-3.5 h-3.5 text-blue-600" />
-                  <span className="hidden sm:inline">CSV İndir</span>
+                  <span className="hidden sm:inline">{tc('truth.csv')}</span>
                 </button>
 
                 {/* Tabs */}
@@ -9112,7 +9112,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       truthModalTab === 'table' ? 'bg-white text-blue-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    📋 Doğruluk Tablosu
+                    {tc('truth.tabTable')}
                   </button>
                   <button
                     onClick={() => setTruthModalTab('kmap')}
@@ -9120,7 +9120,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       truthModalTab === 'kmap' ? 'bg-white text-indigo-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    🗺️ Karnaugh Haritası (K-Map)
+                    {tc('truth.tabKmap')}
                   </button>
                 </div>
                 <button
@@ -9136,11 +9136,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             <div className="p-6 overflow-y-auto flex-1">
               {!truthTableData || truthTableData.inputs.length === 0 ? (
                 <div className="p-8 text-center text-slate-500 text-sm space-y-2">
-                  <p className="font-semibold text-slate-700">Analiz üretilemedi</p>
+                  <p className="font-semibold text-slate-700">{tc('truth.noAnalysis')}</p>
                   {truthTableData?.notes?.map((n) => (
                     <p key={n} className="text-amber-800">⚠ {n}</p>
                   ))}
-                  <p>Doğruluk tablosu ve Karnaugh haritası oluşturmak için tuvalde en az 1 adet <strong>Giriş Anahtarı (Switch/Buton)</strong> ve 1 adet çıkış elemanı (LED, Prob vb.) bulunmalıdır.</p>
+                  <p>{tc('truth.needLead')}<strong>{tc('truth.needSwitch')}</strong>{tc('truth.needTail')}</p>
                 </div>
               ) : truthModalTab === 'table' ? (
                 <div className="space-y-4">
@@ -9156,7 +9156,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     <div className="p-4 bg-indigo-50/70 border border-indigo-200 rounded-2xl space-y-2">
                       <div className="flex items-center gap-2 text-xs font-bold text-indigo-900 uppercase tracking-wider">
                         <Cpu className="w-4 h-4 text-indigo-600" />
-                        <span>Çıkarılan Bool Cebiri İfadeleri (Boolean Logic Formula)</span>
+                        <span>{tc('truth.derived')}</span>
                       </div>
                       <div className="flex flex-wrap gap-2.5">
                         {Object.entries(truthTableData.booleanExpressions).map(([outName, expr]) => (
@@ -9213,8 +9213,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                               {out.name}
                             </th>
                           ))}
-                          <th className="py-2.5 px-3 font-semibold text-slate-500">Durum</th>
-                          <th className="py-2.5 px-2 font-semibold text-slate-500">Uygula</th>
+                          <th className="py-2.5 px-3 font-semibold text-slate-500">{tc('truth.colState')}</th>
+                          <th className="py-2.5 px-2 font-semibold text-slate-500">{tc('truth.colApply')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 font-mono">
@@ -9246,7 +9246,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                             <td className="py-2 px-3">
                               {row.isCurrentState ? (
                                 <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-sans font-bold bg-emerald-100 text-emerald-800">
-                                  ● Canlı Aktif
+                                  {tc('truth.live')}
                                 </span>
                               ) : (
                                 <span className="text-slate-300">-</span>
@@ -9256,12 +9256,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                               <button
                                 onClick={() => {
                                   handleApplyInputsFromKMap(row.inputValues.map((v) => (v === 1 ? 1 : 0)), truthTableData.inputs);
-                                  showToast(`m${rIdx} (${row.inputValues.join('')}) durumu tuval anahtarlarına uygulandı!`);
+                                  showToast(tc('truth.applied', { index: rIdx, bits: row.inputValues.join('') }));
                                 }}
                                 className="px-2 py-0.5 text-[10px] font-sans font-bold bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white rounded-md border border-blue-200 transition-colors cursor-pointer"
-                                title="Bu giriş kombinasyonunu tuval anahtarlarına canlı uygula"
+                                title={tc('truth.tryTip')}
                               >
-                                Dene →
+                                {tc('truth.try')}
                               </button>
                             </td>
                           </tr>
@@ -9271,7 +9271,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   </div>
 
                   <p className="text-[11px] text-slate-500">
-                    * Yeşil vurgulu satır, şu anda tuval üzerindeki anahtarların canlı durumunu temsil eder.
+                    {tc('truth.liveNote')}
                   </p>
                 </div>
               ) : (
@@ -9284,13 +9284,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   if (inputsCount > 4) {
                     return (
                       <div className="p-8 text-center text-slate-600 text-sm space-y-2">
-                        <p className="font-bold text-slate-800">Karnaugh Haritası Limiti</p>
-                        <p>Karnaugh Haritası görsel indirgeme için en fazla 4 giriş (16 hücre) desteklenir. Devrenizde {inputsCount} giriş bulunmaktadır; tüm durumları 'Doğruluk Tablosu' sekmesinden görebilirsiniz.</p>
+                        <p className="font-bold text-slate-800">{tc('truth.kmapLimit')}</p>
+                        <p>{tc('truth.kmapLimitBody', { inputs: inputsCount })}</p>
                         {/* Quine-McCluskey still minimises up to 6 inputs, only the map itself is left out */}
                         {truthTableData.minimalExpressions && Object.keys(truthTableData.minimalExpressions).length > 0 && (
                           <div className="mt-4 text-left bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 space-y-2">
                             <span className="font-extrabold text-indigo-950 text-xs block">
-                              Quine-McCluskey Minimal Fonksiyonlar:
+                              {tc('truth.qmMinimal')}
                             </span>
                             {truthTableData.outputs.map((out) => {
                               const m = truthTableData.minimalExpressions?.[out.name];
@@ -9348,7 +9348,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       {/* Output switcher if multiple outputs */}
                       {truthTableData.outputs.length > 1 && (
                         <div className="flex items-center gap-2 flex-wrap bg-slate-50 p-2 rounded-2xl border border-slate-200">
-                          <span className="text-xs font-bold text-slate-500 pl-1">İncelenen Çıkış:</span>
+                          <span className="text-xs font-bold text-slate-500 pl-1">{tc('truth.output')}</span>
                           {truthTableData.outputs.map((out, idx) => (
                             <button
                               key={out.id}
@@ -9401,7 +9401,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                                       <td
                                         key={cIdx}
                                         onClick={() => handleApplyInputsFromKMap(combinedInputs, truthTableData.inputs)}
-                                        title={`${truthEntryTitle(val) ? `${truthEntryTitle(val)}\n` : ''}Tıkla: Tuvaldeki anahtarları bu lojik kombinasyona ayarla (m${mIndex}: ${rowVarName}=${row.label}, ${colVarName}=${col.label})`}
+                                        title={`${truthEntryTitle(val) ? `${truthEntryTitle(val)}\n` : ''}${tc('truth.cellTip', { index: mIndex, rowVar: rowVarName, row: row.label, colVar: colVarName, col: col.label })}`}
                                         className={`relative px-7 py-5 border-b border-r border-slate-200 last:border-r-0 transition-all cursor-pointer hover:ring-2 hover:ring-indigo-400 hover:z-10 ${
                                           isLiveActive
                                             ? `ring-2 ring-blue-500 ring-inset ${isErrorCell ? 'bg-red-100' : 'bg-blue-50/70'}`
@@ -9434,7 +9434,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       {/* Educational SOP & Minimized Formula */}
                       <div className="bg-indigo-50/70 border border-indigo-200 rounded-2xl p-4 space-y-3 text-xs">
                         <div className="flex items-center justify-between flex-wrap gap-2">
-                          <span className="font-bold text-indigo-950">Kanonik Çarpımlar Toplamı (Minterm SOP):</span>
+                          <span className="font-bold text-indigo-950">{tc('truth.canonicalSop')}</span>
                           <span className="font-mono font-bold text-indigo-700 bg-white px-2.5 py-1 rounded-lg border border-indigo-200 shadow-2xs">
                             {activeOut.name} = Σm({minterms.length > 0 ? minterms.join(', ') : '∅'})
                             {dontCares.length > 0 && ` + d(${dontCares.join(', ')})`}
@@ -9446,8 +9446,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                           <div className="pt-2 border-t border-indigo-200/60 space-y-2">
                             <div className="flex items-center justify-between flex-wrap gap-2">
                               <div>
-                                <span className="font-extrabold text-indigo-950 block">Karnaugh / Quine-McCluskey Minimal Fonksiyon:</span>
-                                <span className="text-[11px] text-slate-500">Matematiksel olarak indirgenmiş en sade Boole formülü</span>
+                                <span className="font-extrabold text-indigo-950 block">{tc('truth.minimal')}</span>
+                                <span className="text-[11px] text-slate-500">{tc('truth.minimalHint')}</span>
                               </div>
                               <div className="flex items-center gap-2">
                                 <span className="font-mono font-black text-indigo-900 bg-white px-3 py-1.5 rounded-xl border border-indigo-300 shadow-xs text-sm">
@@ -9467,8 +9467,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                                         const expr = minimizeBooleanExpression(letters, terms.minterms, terms.dontCares).expression;
                                         const synthesized = synthesizeCircuitFromBooleanExpression(expr);
                                         const renamed = synthesized.components.map((c) => {
-                                          const m = c.type === 'switch' ? /^Giriş ([A-Z])$/.exec(c.label || '') : null;
-                                          const original = m ? truthTableData.inputs[m[1].charCodeAt(0) - 65]?.name : undefined;
+                                          const letter = c.type === 'switch' ? letters.find((l) => c.label === te('expression.input', { name: l })) : undefined;
+                                          const original = letter ? truthTableData.inputs[letter.charCodeAt(0) - 65]?.name : undefined;
                                           return original ? { ...c, label: original } : c;
                                         });
                                         recordHistory();
@@ -9477,17 +9477,17 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                                         setSelectedWireIds([]);
                                         setShowTruthTable(false);
                                         playSwitchSound(true);
-                                        showToast(`${activeOut.name} = ${expr} kapılarla tuvale çizildi (Ctrl+Z ile eski devreye dönebilirsiniz).`);
+                                        showToast(tc('truth.synthDone', { name: activeOut.name, expr }));
                                       } catch (err: unknown) {
                                         console.error('Synthesis error:', err);
-                                        showToast(err instanceof Error ? err.message : 'Devre sentezlenemedi.');
+                                        showToast(err instanceof Error ? err.message : tc('truth.synthFailed'));
                                       }
                                     }}
                                     className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl cursor-pointer transition-colors shadow-xs flex items-center gap-1.5"
-                                    title="Bu sadeleştirilmiş fonksiyonu kapılarla otomatik tuvale çiz"
+                                    title={tc('truth.synthTip')}
                                   >
                                     <Sparkles className="w-3.5 h-3.5" />
-                                    <span>Devreyi Sentezle</span>
+                                    <span>{tc('truth.synth')}</span>
                                   </button>
                                 )}
                               </div>
@@ -9496,7 +9496,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                             {/* Prime Implicants Badges */}
                             {truthTableData.minimalExpressions[activeOut.name].primeImplicants.length > 0 && (
                               <div className="flex items-center gap-1.5 flex-wrap pt-1 text-[11px]">
-                                <span className="font-bold text-slate-500">Asal Bileşenler (Prime Implicants):</span>
+                                <span className="font-bold text-slate-500">{tc('truth.primes')}</span>
                                 {truthTableData.minimalExpressions[activeOut.name].primeImplicants.map((pi, pIdx) => (
                                   <span
                                     key={pIdx}
@@ -9513,7 +9513,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                         {truthTableData.booleanExpressions?.[activeOut.name] &&
                          truthTableData.booleanExpressions[activeOut.name] !== truthTableData.minimalExpressions?.[activeOut.name]?.expression && (
                           <div className="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-indigo-200/50">
-                            <span className="font-bold text-slate-600">Devre Fiziksel Yapı İfadesi:</span>
+                            <span className="font-bold text-slate-600">{tc('truth.structural')}</span>
                             <span className="font-mono text-slate-700 bg-white/70 px-2 py-0.5 rounded-lg border border-slate-200 text-[11px]">
                               {activeOut.name} = {truthTableData.booleanExpressions[activeOut.name]}
                             </span>
@@ -9521,7 +9521,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                         )}
 
                         <p className="text-[11px] text-indigo-900/70 pt-1 leading-relaxed">
-                          * Gray kodu sıralaması (00, 01, 11, 10) mantıksal olarak yalnızca 1 bit değişimi garanti eder. 1 olan komşu karelerin 2'nin katları (1, 2, 4, 8) boyutunda gruplanması minimum lojik kapı sentezini sağlar.
+                          {tc('truth.grayNote')}
                         </p>
                       </div>
                     </div>
@@ -9536,7 +9536,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 onClick={() => setShowTruthTable(false)}
                 className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white font-semibold text-xs rounded-xl cursor-pointer transition-colors shadow-2xs"
               >
-                Kapat
+                {tc('dialog.close')}
               </button>
             </div>
           </div>
@@ -9550,7 +9550,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
                 <Edit3 className="w-4 h-4 text-blue-600" />
-                <span>Bileşeni Yeniden Adlandır</span>
+                <span>{tc('rename.title')}</span>
               </h3>
               <button
                 onClick={() => setRenameModalCompId(null)}
@@ -9560,7 +9560,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               </button>
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-600 block mb-1">Yeni Etiket / İsim:</label>
+              <label className="text-xs font-semibold text-slate-600 block mb-1">{tc('rename.label')}</label>
               <input
                 type="text"
                 value={renameInputVal}
@@ -9570,12 +9570,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   if (e.key === 'Escape') setRenameModalCompId(null);
                 }}
                 autoFocus
-                placeholder="Örn: Giriş A, CLK, Reset..."
+                placeholder={tc('rename.placeholder')}
                 className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-mono focus:border-blue-500 focus:outline-none"
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-600 block mb-1.5">Etiket Konumu:</label>
+              <label className="text-xs font-semibold text-slate-600 block mb-1.5">{tc('rename.position')}</label>
               <div className="grid grid-cols-4 gap-1.5 p-1 bg-slate-100 rounded-xl text-xs font-semibold text-slate-600">
                 {(['bottom', 'top', 'center', 'hidden'] as const).map((pos) => (
                   <button
@@ -9586,7 +9586,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       renameLabelPos === pos ? 'bg-white text-blue-600 shadow-xs font-bold' : 'hover:text-slate-900'
                     }`}
                   >
-                    {pos === 'bottom' ? 'Alt' : pos === 'top' ? 'Üst' : pos === 'center' ? 'İç/Orta' : 'Gizle'}
+                    {pos === 'bottom' ? tc('rename.bottom') : pos === 'top' ? tc('rename.top') : pos === 'center' ? tc('rename.center') : tc('rename.hidden')}
                   </button>
                 ))}
               </div>
@@ -9596,20 +9596,20 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 onClick={() => setRenameModalCompId(null)}
                 className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
               >
-                İptal
+                {tc('dialog.cancel')}
               </button>
               <button
                 onClick={handleSaveRename}
                 className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold cursor-pointer shadow-2xs"
               >
-                Kaydet
+                {tc('dialog.save')}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Boolean Logic Synthesizer Modal (Boole İfadesinden ve Doğruluk Tablosundan Otomatik Devre Üretici) */}
+      {/* Boolean logic synthesizer modal (builds a circuit from a Boolean expression or a truth table) */}
       {showSynthesizer && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-150">
@@ -9621,10 +9621,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 </div>
                 <div>
                   <h3 className="font-extrabold text-slate-900 text-base">
-                    Kombinasyonel Devre Analizi & Sentezleyicisi
+                    {tc('synth.title')}
                   </h3>
                   <p className="text-xs text-slate-600 mt-0.5">
-                    Boole fonksiyonundan veya doğruluk tablosundan otomatik mantık kapıları ve kablolama üretin.
+                    {tc('synth.subtitle')}
                   </p>
                 </div>
               </div>
@@ -9647,7 +9647,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 }`}
               >
                 <FileCode className="w-3.5 h-3.5" />
-                <span>Boole İfadesi ile Sentez</span>
+                <span>{tc('synth.tabExpr')}</span>
               </button>
               <button
                 onClick={() => setSynthMode('truthTable')}
@@ -9658,7 +9658,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 }`}
               >
                 <Table className="w-3.5 h-3.5" />
-                <span>Doğruluk Tablosu & K-Map Sentezi</span>
+                <span>{tc('synth.tabTable')}</span>
               </button>
             </div>
 
@@ -9669,7 +9669,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   {/* Formula Input */}
                   <div className="space-y-2">
                     <label className="text-xs font-bold text-slate-700 block">
-                      Boole Mantık Fonksiyonu:
+                      {tc('synth.function')}
                     </label>
                     <div className="relative">
                       <input
@@ -9683,7 +9683,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                           if (e.key === 'Enter') handleRunSynthesizer();
                           if (e.key === 'Escape') setShowSynthesizer(false);
                         }}
-                        placeholder="Örn: A * B + C' veya (A + B) * C"
+                        placeholder={tc('synth.placeholder')}
                         autoFocus
                         className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-mono font-bold text-slate-900 focus:bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-200/50 focus:outline-none transition-all shadow-inner"
                       />
@@ -9693,7 +9693,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   {/* Quick Formula Preset Pills */}
                   <div className="space-y-2">
                     <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
-                      Hızlı Örnek Şablonlar:
+                      {tc('synth.quick')}
                     </span>
                     <div className="flex flex-wrap gap-2">
                       {[
@@ -9720,12 +9720,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
                   {/* Syntax Operator Reference */}
                   <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 text-xs space-y-2">
-                    <span className="font-bold text-slate-700 block">Desteklenen Operatörler:</span>
+                    <span className="font-bold text-slate-700 block">{tc('synth.operators')}</span>
                     <div className="grid grid-cols-2 gap-2 text-slate-600 font-mono text-[11px]">
-                      <div><strong className="text-slate-800">AND (VE):</strong> <code>*</code>, <code>&</code> veya <code>AB</code></div>
-                      <div><strong className="text-slate-800">OR (VEYA):</strong> <code>+</code>, <code>|</code></div>
-                      <div><strong className="text-slate-800">NOT (DEĞİL):</strong> <code>A'</code>, <code>!A</code>, <code>~A</code></div>
-                      <div><strong className="text-slate-800">XOR (Özel VEYA):</strong> <code>^</code>, <code>⊕</code></div>
+                      <div><strong className="text-slate-800">{tc('synth.opAnd')}</strong> <code>*</code>, <code>&</code>{tc('synth.opOr')}<code>AB</code></div>
+                      <div><strong className="text-slate-800">{tc('synth.opOrLabel')}</strong> <code>+</code>, <code>|</code></div>
+                      <div><strong className="text-slate-800">{tc('synth.opNot')}</strong> <code>A'</code>, <code>!A</code>, <code>~A</code></div>
+                      <div><strong className="text-slate-800">{tc('synth.opXor')}</strong> <code>^</code>, <code>⊕</code></div>
                     </div>
                   </div>
                 </>
@@ -9734,7 +9734,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   {/* Truth Table Config */}
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold text-slate-700">Giriş Değişken Sayısı:</label>
+                      <label className="text-xs font-bold text-slate-700">{tc('synth.varCount')}</label>
                       <div className="flex gap-1.5">
                         {([2, 3, 4] as const).map((num) => (
                           <button
@@ -9754,7 +9754,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                                 : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
                             }`}
                           >
-                            {num} Değişken ({['A, B', 'A, B, C', 'A, B, C, D'][num - 2]})
+                            {tc('synth.vars', { vars: num, names: ['A, B', 'A, B, C', 'A, B, C, D'][num - 2] })}
                           </button>
                         ))}
                       </div>
@@ -9769,7 +9769,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                             {['A', 'B', 'C', 'D'].slice(0, synthVarsCount).map((v) => (
                               <th key={v} className="p-2 text-center">{v}</th>
                             ))}
-                            <th className="p-2 text-center font-bold text-amber-800 w-24">Çıkış F</th>
+                            <th className="p-2 text-center font-bold text-amber-800 w-24">{tc('synth.outF')}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 font-mono">
@@ -9810,14 +9810,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     <div className="p-3.5 bg-amber-50/80 border border-amber-200 rounded-2xl flex items-center justify-between gap-3">
                       <div>
                         <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider block">
-                          K-Map ile Sadeleştirilmiş Fonksiyon:
+                          {tc('synth.kmapSimplified')}
                         </span>
                         <span className="font-mono text-sm font-extrabold text-amber-950">
                           F = {liveSolvedKMap?.simplifiedSOP || '0'}
                         </span>
                       </div>
                       <span className="text-[10px] bg-white px-2.5 py-1 rounded-lg border border-amber-200 text-amber-700 font-mono font-bold shrink-0">
-                        {Object.values(synthTruthValues).filter((v) => v === 1).length} Minterm
+                        {tc('synth.minterms', { minterms: Object.values(synthTruthValues).filter((v) => v === 1).length })}
                       </span>
                     </div>
                   </div>
@@ -9829,13 +9829,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 {/* Gate Family Preference */}
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-700 block">
-                    Kapı Mimarisi Tercihi:
+                    {tc('synth.gateFamily')}
                   </label>
                   <div className="grid grid-cols-3 gap-1.5">
                     {[
-                      { id: 'standard' as const, label: 'Standart (AND-OR)' },
-                      { id: 'nand' as const, label: 'Evrensel NAND' },
-                      { id: 'nor' as const, label: 'Evrensel NOR' },
+                      { id: 'standard' as const, label: tc('synth.familyStandard') },
+                      { id: 'nand' as const, label: tc('synth.familyNand') },
+                      { id: 'nor' as const, label: tc('synth.familyNor') },
                     ].map((g) => (
                       <button
                         key={g.id}
@@ -9855,12 +9855,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 {/* Placement Mode */}
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-700 block">
-                    Tuval Yerleşim Şekli:
+                    {tc('synth.placement')}
                   </label>
                   <div className="grid grid-cols-2 gap-1.5">
                     {[
-                      { id: 'replace' as const, label: 'Tuvali Sıfırla & Çiz' },
-                      { id: 'append' as const, label: 'Mevcut Devreye Ekle' },
+                      { id: 'replace' as const, label: tc('synth.placeReplace') },
+                      { id: 'append' as const, label: tc('synth.placeAppend') },
                     ].map((p) => (
                       <button
                         key={p.id}
@@ -9890,22 +9890,22 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
               <span className="text-[11px] text-slate-500">
                 {synthPlacement === 'replace'
-                  ? '* Tuvaldeki mevcut devre temizlenip yeni devre yerleştirilir.'
-                  : '* Yeni devre mevcut devrenin sağına bağlanarak eklenir.'}
+                  ? tc('synth.replaceNote')
+                  : tc('synth.appendNote')}
               </span>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowSynthesizer(false)}
                   className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold text-xs rounded-xl cursor-pointer transition-colors"
                 >
-                  İptal
+                  {tc('dialog.cancel')}
                 </button>
                 <button
                   onClick={handleRunSynthesizer}
                   className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl cursor-pointer transition-colors shadow-2xs flex items-center gap-1.5"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Devreyi Tuvale Sentezle</span>
+                  <span>{tc('synth.run')}</span>
                 </button>
               </div>
             </div>
@@ -9923,8 +9923,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   <Keyboard className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-slate-800 text-base">Klavye Kısayolları Rehberi</h3>
-                  <p className="text-xs text-slate-500">Sayısal Mantık Simülatöründe hızlı kullanım tuşları</p>
+                  <h3 className="font-extrabold text-slate-800 text-base">{tc('shortcuts.title')}</h3>
+                  <p className="text-xs text-slate-500">{tc('shortcuts.subtitle')}</p>
                 </div>
               </div>
               <button
@@ -9939,22 +9939,22 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             <div className="p-5 overflow-y-auto space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {[
-                  { key: 'Boşluk (kısa bas)', desc: 'Simülasyonu Başlat / Duraklat' },
-                  { key: 'F10 / Adım', desc: 'Sinyali 1 Adım İlerlet (Step)' },
-                  { key: 'Delete / Backspace', desc: 'Seçili Bileşeni veya Kabloyu Sil' },
-                  { key: 'Ctrl + Z', desc: 'Son İşlemi Geri Al (Undo)' },
-                  { key: 'Ctrl + Y', desc: 'İleri Al (Redo)' },
-                  { key: 'Ctrl + D', desc: 'Seçili Bileşenleri Çoğalt (Duplicate)' },
-                  { key: 'R', desc: 'Seçili Bileşeni 90° Döndür' },
-                  { key: 'Ctrl + C / X / V', desc: 'Kopyala / Kes / Yapıştır (sayfalar arasında da)' },
-                  { key: 'Shift + Tık', desc: 'Çoklu Bileşen / Kablo Seç' },
-                  { key: 'Sol Tık + Sürükle', desc: 'Dikdörtgen Çoklu Seçim (Marquee)' },
-                  { key: 'Sağ Tık veya ✋ El Aracı', desc: 'Tuvali Serbest Kaydır (Pan)' },
-                  { key: 'Boşluk (basılı) / Alt + Sürükle', desc: 'Tuvali Kaydırma Kısayolu' },
-                  { key: '+ / -', desc: 'Tuval Yakınlaştır / Uzaklaştır' },
-                  { key: '0', desc: 'Görünümü Varsayılan Boyuta Sıfırla' },
-                  { key: 'Esc', desc: 'Tüm Seçimleri Temizle / Modalları Kapat' },
-                  { key: 'Çift Tık', desc: 'Bileşeni / Göstergeyi Yeniden Adlandır' },
+                  { key: tc('shortcuts.kSpaceTap'), desc: tc('shortcuts.runPause') },
+                  { key: tc('shortcuts.kStep'), desc: tc('shortcuts.step') },
+                  { key: 'Delete / Backspace', desc: tc('shortcuts.delete') },
+                  { key: 'Ctrl + Z', desc: tc('shortcuts.undo') },
+                  { key: 'Ctrl + Y', desc: tc('shortcuts.redo') },
+                  { key: 'Ctrl + D', desc: tc('shortcuts.duplicate') },
+                  { key: 'R', desc: tc('shortcuts.rotate') },
+                  { key: 'Ctrl + C / X / V', desc: tc('shortcuts.clipboard') },
+                  { key: tc('shortcuts.kShiftClick'), desc: tc('shortcuts.multiSelect') },
+                  { key: tc('shortcuts.kLeftDrag'), desc: tc('shortcuts.marquee') },
+                  { key: tc('shortcuts.kRightHand'), desc: tc('shortcuts.pan') },
+                  { key: tc('shortcuts.kSpaceHold'), desc: tc('shortcuts.panShortcut') },
+                  { key: '+ / -', desc: tc('shortcuts.zoom') },
+                  { key: '0', desc: tc('shortcuts.resetView') },
+                  { key: 'Esc', desc: tc('shortcuts.escape') },
+                  { key: tc('shortcuts.kDoubleClick'), desc: tc('shortcuts.rename') },
                 ].map((item, idx) => (
                   <div
                     key={idx}
@@ -9969,7 +9969,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               </div>
 
               <div className="p-3 bg-blue-50/70 rounded-2xl border border-blue-200 text-blue-900 leading-relaxed text-[11.5px]">
-                💡 <strong>İpucu:</strong> Tuval üzerindeki herhangi bir giriş anahtarına doğrudan tıklayarak 0 ile 1 arasında anında geçiş yapabilir, Karnaugh haritasındaki minterm hücrelerine tıklayarak anahtarları otomatik kurabilirsiniz.
+                💡 <strong>{tc('shortcuts.tipLabel')}</strong>{tc('shortcuts.tip')}
               </div>
             </div>
 
@@ -9979,7 +9979,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 onClick={() => setShowShortcutsModal(false)}
                 className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl cursor-pointer transition-colors shadow-2xs"
               >
-                Anladım
+                {tc('shortcuts.ok')}
               </button>
             </div>
           </div>
