@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Anchor,
   ArrowDown,
@@ -30,6 +31,7 @@ import { AppearanceShapeSvg } from './AppearanceShapes';
 import { shapesBounds } from '../utils/subcircuitAppearance';
 import { DYNAMIC_DEFAULTS, DYNAMIC_ELEMENT_OF, dynamicTree, resizeDynamicShape, resolveDynamicTemplate, type DynamicTreeNode } from '../utils/dynamicElements';
 import { peekSubcircuitDefinition } from '../utils/subcircuitManager';
+import { tp } from './panelText';
 import {
   applyShowState,
   dynamicPathKey,
@@ -57,16 +59,16 @@ type Pt = { x: number; y: number };
 type Tool = 'select' | 'text' | 'image' | 'line' | 'curve' | 'polyline' | 'rect' | 'rrect' | 'oval' | 'polygon';
 
 const TOOLS: Array<{ id: Tool; label: string; icon: React.ReactNode }> = [
-  { id: 'select', label: 'Seç / taşı', icon: <MousePointer2 className="w-4 h-4" /> },
-  { id: 'text', label: 'Metin', icon: <Type className="w-4 h-4" /> },
-  { id: 'image', label: 'Resim', icon: <ImageIcon className="w-4 h-4" /> },
-  { id: 'line', label: 'Çizgi', icon: <Minus className="w-4 h-4" /> },
-  { id: 'curve', label: 'Eğri (sürükle, sonra kontrol noktası için tıkla)', icon: <Spline className="w-4 h-4" /> },
-  { id: 'polyline', label: 'Çoklu çizgi (tıklayarak köşe ekle, çift tık / Enter bitirir)', icon: <Waypoints className="w-4 h-4" /> },
-  { id: 'rect', label: 'Dikdörtgen', icon: <Square className="w-4 h-4" /> },
-  { id: 'rrect', label: 'Yuvarlak köşeli dikdörtgen', icon: <RectangleHorizontal className="w-4 h-4" /> },
-  { id: 'oval', label: 'Elips', icon: <Circle className="w-4 h-4" /> },
-  { id: 'polygon', label: 'Çokgen (tıklayarak köşe ekle, çift tık / Enter bitirir)', icon: <Pentagon className="w-4 h-4" /> },
+  { id: 'select', get label() { return tp('appearance.tool.select'); }, icon: <MousePointer2 className="w-4 h-4" /> },
+  { id: 'text', get label() { return tp('appearance.tool.text'); }, icon: <Type className="w-4 h-4" /> },
+  { id: 'image', get label() { return tp('appearance.tool.image'); }, icon: <ImageIcon className="w-4 h-4" /> },
+  { id: 'line', get label() { return tp('appearance.tool.line'); }, icon: <Minus className="w-4 h-4" /> },
+  { id: 'curve', get label() { return tp('appearance.tool.curve'); }, icon: <Spline className="w-4 h-4" /> },
+  { id: 'polyline', get label() { return tp('appearance.tool.polyline'); }, icon: <Waypoints className="w-4 h-4" /> },
+  { id: 'rect', get label() { return tp('appearance.tool.rect'); }, icon: <Square className="w-4 h-4" /> },
+  { id: 'rrect', get label() { return tp('appearance.tool.rrect'); }, icon: <RectangleHorizontal className="w-4 h-4" /> },
+  { id: 'oval', get label() { return tp('appearance.tool.oval'); }, icon: <Circle className="w-4 h-4" /> },
+  { id: 'polygon', get label() { return tp('appearance.tool.polygon'); }, icon: <Pentagon className="w-4 h-4" /> },
 ];
 
 const FONT_FAMILIES = ['SansSerif', 'Serif', 'Monospaced', 'Dialog', 'DialogInput', 'Courier 10 Pitch'];
@@ -74,25 +76,43 @@ const FONT_FAMILIES = ['SansSerif', 'Serif', 'Monospaced', 'Dialog', 'DialogInpu
 /** Names of the dynamic elements' parts (evolution shows the factory's display name) */
 const ELEMENT_NAMES: Record<AppearanceDynamicElement, string> = {
   led: 'LED',
-  'two-pin-led': 'İki Uçlu LED',
+  get 'two-pin-led'() {
+    return tp('appearance.element.twoPinLed');
+  },
   rgbled: 'RGB LED',
-  sevensegment: '7 Segment Gösterge',
-  hexdigit: 'Onaltılık Gösterge',
-  register: 'Yazmaç',
-  counter: 'Sayaç',
-  probe: 'Prob',
+  get sevensegment() {
+    return tp('appearance.element.sevenSegment');
+  },
+  get hexdigit() {
+    return tp('appearance.element.hexDigit');
+  },
+  get register() {
+    return tp('appearance.element.register');
+  },
+  get counter() {
+    return tp('appearance.element.counter');
+  },
+  get probe() {
+    return tp('appearance.element.probe');
+  },
   tty: 'TTY Terminal',
-  dotmatrix: 'Nokta Matris',
-  ledbar: 'LED Çubuğu',
-  'matrix-keypad': 'Tuş Takımı',
+  get dotmatrix() {
+    return tp('appearance.element.dotMatrix');
+  },
+  get ledbar() {
+    return tp('appearance.element.ledBar');
+  },
+  get 'matrix-keypad'() {
+    return tp('appearance.element.matrixKeypad');
+  },
 };
-const LABEL_POSITIONS: Array<[NonNullable<AppearanceDynamicShape['label']> | '', string]> = [
-  ['', 'Yok'],
-  ['top', 'Üst'],
-  ['bottom', 'Alt'],
-  ['left', 'Sol'],
-  ['right', 'Sağ'],
-  ['center', 'Orta'],
+const labelPositions = (): Array<[NonNullable<AppearanceDynamicShape['label']> | '', string]> => [
+  ['', tp('appearance.labelPos.none')],
+  ['top', tp('appearance.labelPos.top')],
+  ['bottom', tp('appearance.labelPos.bottom')],
+  ['left', tp('appearance.labelPos.left')],
+  ['right', tp('appearance.labelPos.right')],
+  ['center', tp('appearance.labelPos.center')],
 ];
 /** Which attributes each element has (evolution's getAttributes of each shape) */
 const HAS_STROKE = new Set<AppearanceDynamicElement>(['led', 'two-pin-led', 'rgbled', 'dotmatrix', 'ledbar', 'matrix-keypad']);
@@ -103,7 +123,7 @@ const HAS_VALUE_FONT = new Set<AppearanceDynamicElement>(['register', 'counter',
 
 /** A part as the "show state" tree names it (evolution's Ref.toString: "label" Name @ (x, y)) */
 function partTitle(c: CircuitComponentInstance): string {
-  const name = c.type === 'subcircuit' ? peekSubcircuitDefinition(c.state.subcircuitId)?.name ?? 'Entegre' : (DYNAMIC_ELEMENT_OF[c.type] && ELEMENT_NAMES[DYNAMIC_ELEMENT_OF[c.type]!]) || c.type;
+  const name = c.type === 'subcircuit' ? peekSubcircuitDefinition(c.state.subcircuitId)?.name ?? tp('appearance.icFallback') : (DYNAMIC_ELEMENT_OF[c.type] && ELEMENT_NAMES[DYNAMIC_ELEMENT_OF[c.type]!]) || c.type;
   return `${c.label ? `"${c.label}" ` : ''}${name} @ (${Math.round(c.x)}, ${Math.round(c.y)})`;
 }
 const isElement = (s: AppearanceShape) => s.kind === 'port' || s.kind === 'anchor';
@@ -124,6 +144,7 @@ export interface AppearanceEditorProps {
 }
 
 export default function AppearanceEditor({ def, dark, onSave, onClose }: AppearanceEditorProps): React.ReactElement {
+  useTranslation(); // re-render on a language change
   const [shapes, setShapes] = useState<AppearanceShape[]>(() => portsOnTop(editorStartShapes(def)));
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [tool, setTool] = useState<Tool>('select');
@@ -335,7 +356,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
       return;
     }
     if (tool === 'text') {
-      const { list, index } = insertShape({ kind: 'text', x: p.x, y: p.y, text: 'Metin', fontFamily: 'SansSerif', fontSize: 12, halign: 'center', valign: 'baseline' });
+      const { list, index } = insertShape({ kind: 'text', x: p.x, y: p.y, text: tp('appearance.newText'), fontFamily: 'SansSerif', fontSize: 12, halign: 'center', valign: 'baseline' });
       commit(list, new Set([index]));
       setTool('select');
       setTimeout(() => {
@@ -651,15 +672,15 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 backdrop-blur-sm p-3" onMouseDown={(e) => e.stopPropagation()}>
-      <div className={`w-full max-w-6xl h-[88vh] rounded-2xl border shadow-2xl flex flex-col overflow-hidden ${panel}`} role="dialog" aria-label="Görünüm düzenleyici">
+      <div className={`w-full max-w-6xl h-[88vh] rounded-2xl border shadow-2xl flex flex-col overflow-hidden ${panel}`} role="dialog" aria-label={tp('appearance.aria')}>
         {/* Title */}
         <div className={`flex items-center gap-3 px-4 py-2.5 border-b ${dark ? 'border-slate-700' : 'border-slate-200'}`}>
-          <span className="font-extrabold text-sm">Görünüm Düzenleyici</span>
+          <span className="font-extrabold text-sm">{tp('appearance.title')}</span>
           <span className={`text-xs truncate ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
             {def.name} {def.chipCode ? `· ${def.chipCode}` : ''}
           </span>
           <div className="flex-1" />
-          <button onClick={onClose} className={btn()} title="Kapat (kaydetmeden)">
+          <button onClick={onClose} className={btn()} title={tp('appearance.close')}>
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -672,22 +693,22 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
             </button>
           ))}
           <span className={`w-px h-5 mx-1 ${dark ? 'bg-slate-700' : 'bg-slate-200'}`} />
-          <button onClick={doUndo} className={btn(false, !undo.length)} title="Geri al (Ctrl+Z)" disabled={!undo.length}>
+          <button onClick={doUndo} className={btn(false, !undo.length)} title={tp('appearance.undo')} disabled={!undo.length}>
             <Undo2 className="w-4 h-4" />
           </button>
-          <button onClick={doRedo} className={btn(false, !redo.length)} title="Yinele (Ctrl+Y)" disabled={!redo.length}>
+          <button onClick={doRedo} className={btn(false, !redo.length)} title={tp('appearance.redo')} disabled={!redo.length}>
             <Redo2 className="w-4 h-4" />
           </button>
-          <button onClick={deleteSelected} className={btn(false, !drawSel.length)} title="Seçilen şekilleri sil (Delete); portlar ve çapa silinmez" disabled={!drawSel.length}>
+          <button onClick={deleteSelected} className={btn(false, !drawSel.length)} title={tp('appearance.delete')} disabled={!drawSel.length}>
             <Trash2 className="w-4 h-4" />
           </button>
           <span className={`w-px h-5 mx-1 ${dark ? 'bg-slate-700' : 'bg-slate-200'}`} />
           {(
             [
-              ['top', 'En üste', <ChevronsUp className="w-4 h-4" />],
-              ['up', 'Bir yukarı', <ArrowUp className="w-4 h-4" />],
-              ['down', 'Bir aşağı', <ArrowDown className="w-4 h-4" />],
-              ['bottom', 'En alta', <ChevronsDown className="w-4 h-4" />],
+              ['top', tp('appearance.order.top'), <ChevronsUp className="w-4 h-4" />],
+              ['up', tp('appearance.order.up'), <ArrowUp className="w-4 h-4" />],
+              ['down', tp('appearance.order.down'), <ArrowDown className="w-4 h-4" />],
+              ['bottom', tp('appearance.order.bottom'), <ChevronsDown className="w-4 h-4" />],
             ] as const
           ).map(([how, title, icon]) => (
             <button
@@ -698,7 +719,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
               }}
               className={btn(false, !drawSel.length)}
               disabled={!drawSel.length}
-              title={`${title} (portlar ve çapa her zaman en üstte kalır)`}
+              title={tp('appearance.order.title', { title })}
             >
               {icon}
             </button>
@@ -708,24 +729,24 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
             onClick={openShowState}
             className={btn()}
             id="appear-show-state"
-            title="Durumu göster: devrenin (ve içindeki entegrelerin) LED, gösterge, yazmaç, prob gibi parçalarını entegre gövdesinde canlı göster"
+            title={tp('appearance.showStateTip')}
           >
             <Eye className="w-4 h-4" />
           </button>
           <span className={`w-px h-5 mx-1 ${dark ? 'bg-slate-700' : 'bg-slate-200'}`} />
-          <button onClick={() => setSnapOn((v) => !v)} className={btn(snapOn)} title="Izgaraya yasla (10 px); Alt basılıyken serbest">
+          <button onClick={() => setSnapOn((v) => !v)} className={btn(snapOn)} title={tp('appearance.snap')}>
             <Magnet className="w-4 h-4" />
           </button>
-          <button onClick={() => setZoom((z) => Math.max(1, z - 0.5))} className={btn()} title="Uzaklaş">
+          <button onClick={() => setZoom((z) => Math.max(1, z - 0.5))} className={btn()} title={tp('appearance.zoomOut')}>
             <ZoomOut className="w-4 h-4" />
           </button>
           <span className="text-[11px] font-mono w-10 text-center">{Math.round(zoom * 100)}%</span>
-          <button onClick={() => setZoom((z) => Math.min(8, z + 0.5))} className={btn()} title="Yakınlaş">
+          <button onClick={() => setZoom((z) => Math.min(8, z + 0.5))} className={btn()} title={tp('appearance.zoomIn')}>
             <ZoomIn className="w-4 h-4" />
           </button>
           <label className="flex items-center gap-1 text-[11px] ml-2 cursor-pointer select-none">
             <input type="checkbox" checked={showPortNames} onChange={(e) => setShowPortNames(e.target.checked)} />
-            Port adları
+            {tp('appearance.portNames')}
           </label>
           <div className="flex-1" />
           <span className={`text-[11px] font-mono ${dark ? 'text-slate-500' : 'text-slate-400'}`}>{cursorText}</span>
@@ -778,7 +799,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
                   const on = sel.has(i);
                   return (
                     <g key={`p${i}`} data-port={s.portId}>
-                      <title>{`${input ? 'Giriş' : 'Çıkış'} portu: ${p?.name ?? s.portId}`}</title>
+                      <title>{input ? tp('appearance.inputPortTitle', { name: p?.name ?? s.portId }) : tp('appearance.outputPortTitle', { name: p?.name ?? s.portId })}</title>
                       {input ? (
                         <rect x={s.x - 4} y={s.y - 4} width={8} height={8} fill={on ? '#3b82f6' : 'none'} fillOpacity={0.35} stroke={portStroke} strokeWidth={1} />
                       ) : (
@@ -797,7 +818,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
                   const d = { east: [1, 0], west: [-1, 0], north: [0, -1], south: [0, 1] }[s.facing];
                   return (
                     <g key={`a${i}`} data-anchor="1">
-                      <title>{`Çapa (yerleşim noktası), yön: ${s.facing}`}</title>
+                      <title>{tp('appearance.anchorTitle', { facing: s.facing })}</title>
                       <circle cx={s.x} cy={s.y} r={3} fill={on ? '#f59e0b' : 'none'} stroke="#d97706" strokeWidth={1} />
                       <line x1={s.x + d[0] * 3} y1={s.y + d[1] * 3} x2={s.x + d[0] * 9} y2={s.y + d[1] * 9} stroke="#d97706" strokeWidth={1} />
                     </g>
@@ -842,21 +863,21 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
           <div className={`w-64 shrink-0 border-l overflow-y-auto p-3 space-y-3 text-xs ${dark ? 'border-slate-700' : 'border-slate-200'}`} id="appear-attrs">
             {selShapes.length === 0 && (
               <div className="space-y-2">
-                <p className={label}>Bir şekil seçin ya da soldaki araçlarla çizin.</p>
+                <p className={label}>{tp('appearance.empty')}</p>
                 <p className={`text-[11px] leading-relaxed ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
-                  Kare = giriş portu, daire = çıkış portu, turuncu = çapa (parçanın yerleşim noktası ve varsayılan yönü). Portlar ve çapa yalnızca taşınabilir.
+                  {tp('appearance.emptyHelp')}
                 </p>
               </div>
             )}
 
             {portSel.length > 0 && (
               <div className="space-y-1">
-                <span className={label}>Port</span>
+                <span className={label}>{tp('appearance.port')}</span>
                 {portSel.map((s) => {
                   const p = portName.get(s.portId);
                   return (
                     <div key={s.portId} className="font-mono text-[11px]">
-                      {p?.type === 'output' ? 'Çıkış' : 'Giriş'} · {p?.name ?? s.portId} {(p?.width ?? 1) > 1 ? `[${p?.width}]` : ''} · ({s.x}, {s.y})
+                      {p?.type === 'output' ? tp('appearance.output') : tp('appearance.input')} · {p?.name ?? s.portId} {(p?.width ?? 1) > 1 ? `[${p?.width}]` : ''} · ({s.x}, {s.y})
                     </div>
                   );
                 })}
@@ -867,34 +888,34 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
               <div className="grid grid-cols-[5rem_1fr] items-center gap-2">
                 <span className={label}>
                   <Anchor className="w-3 h-3 inline mr-1" />
-                  Çapa yönü
+                  {tp('appearance.anchorFacing')}
                 </span>
                 <select
                   className={field}
                   value={anchorSel.facing}
                   onChange={(e) => patchSelected((s) => (s.kind === 'anchor' ? { ...s, facing: e.target.value as typeof s.facing } : null))}
-                  title="Parçanın varsayılan yönü: örnekler bu yöne göre döner"
+                  title={tp('appearance.anchorFacingTip')}
                 >
-                  <option value="east">Doğu</option>
-                  <option value="south">Güney</option>
-                  <option value="west">Batı</option>
-                  <option value="north">Kuzey</option>
+                  <option value="east">{tp('appearance.facing.east')}</option>
+                  <option value="south">{tp('appearance.facing.south')}</option>
+                  <option value="west">{tp('appearance.facing.west')}</option>
+                  <option value="north">{tp('appearance.facing.north')}</option>
                 </select>
               </div>
             )}
 
             {fillable.length > 0 && (
               <div className="grid grid-cols-[5rem_1fr] items-center gap-2">
-                <span className={label}>Boyama</span>
+                <span className={label}>{tp('appearance.paint')}</span>
                 <select
                   className={field}
                   value={common((s) => paintOf(s), fillable) ?? ''}
                   onChange={(e) => patchSelected((s) => (fillable.includes(s) ? ({ ...s, paint: e.target.value as 'stroke' | 'fill' | 'both' } as AppearanceShape) : null))}
                 >
                   {common((s) => paintOf(s), fillable) === undefined && <option value="" disabled>—</option>}
-                  <option value="stroke">Kontur</option>
-                  <option value="fill">Dolgu</option>
-                  <option value="both">Kontur + dolgu</option>
+                  <option value="stroke">{tp('appearance.paintStroke')}</option>
+                  <option value="fill">{tp('appearance.paintFill')}</option>
+                  <option value="both">{tp('appearance.paintBoth')}</option>
                 </select>
               </div>
             )}
@@ -902,7 +923,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
             {stroked.length > 0 && (
               <>
                 <div className="grid grid-cols-[5rem_1fr] items-center gap-2">
-                  <span className={label}>Kalınlık</span>
+                  <span className={label}>{tp('appearance.strokeWidth')}</span>
                   <select
                     className={field}
                     value={common((s) => ('strokeWidth' in s ? s.strokeWidth ?? 1 : 1), stroked) ?? ''}
@@ -917,7 +938,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
                   </select>
                 </div>
                 <div className="grid grid-cols-[5rem_1fr] items-center gap-2">
-                  <span className={label}>Kontur rengi</span>
+                  <span className={label}>{tp('appearance.strokeColor')}</span>
                   <input
                     type="color"
                     className="w-full h-6 rounded cursor-pointer"
@@ -930,7 +951,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
 
             {filled.length > 0 && (
               <div className="grid grid-cols-[5rem_1fr] items-center gap-2">
-                <span className={label}>Dolgu rengi</span>
+                <span className={label}>{tp('appearance.fillColor')}</span>
                 <input
                   type="color"
                   className="w-full h-6 rounded cursor-pointer"
@@ -942,7 +963,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
 
             {rrects.length > 0 && (
               <div className="grid grid-cols-[5rem_1fr] items-center gap-2">
-                <span className={label}>Köşe yarıçapı</span>
+                <span className={label}>{tp('appearance.radius')}</span>
                 <input
                   type="number"
                   min={1}
@@ -963,7 +984,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
               <>
                 {texts.length === 1 && (
                   <div className="space-y-1">
-                    <span className={label}>Metin</span>
+                    <span className={label}>{tp('appearance.text')}</span>
                     <textarea
                       ref={textRef}
                       rows={2}
@@ -978,7 +999,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
                   </div>
                 )}
                 <div className="grid grid-cols-[5rem_1fr] items-center gap-2">
-                  <span className={label}>Yazı tipi</span>
+                  <span className={label}>{tp('appearance.font')}</span>
                   <select className={field} value={common((s) => (s.kind === 'text' ? s.fontFamily : undefined), texts) ?? ''} onChange={(e) => patchSelected((s) => (s.kind === 'text' ? { ...s, fontFamily: e.target.value } : null))}>
                     {common((s) => (s.kind === 'text' ? s.fontFamily : undefined), texts) === undefined && <option value="" disabled>—</option>}
                     {[...new Set([...FONT_FAMILIES, ...texts.map((t) => t.fontFamily)])].map((f) => (
@@ -989,7 +1010,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
                   </select>
                 </div>
                 <div className="grid grid-cols-[5rem_1fr] items-center gap-2">
-                  <span className={label}>Boyut</span>
+                  <span className={label}>{tp('appearance.size')}</span>
                   <div className="flex items-center gap-1">
                     <input
                       type="number"
@@ -1004,35 +1025,35 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
                       }}
                       onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
                     />
-                    <button className={btn(common((s) => (s.kind === 'text' ? !!s.bold : undefined), texts) === true)} onClick={() => { const on = common((s) => (s.kind === 'text' ? !!s.bold : undefined), texts) === true; patchSelected((s) => (s.kind === 'text' ? { ...s, bold: on ? undefined : true } : null)); }} title="Kalın">
-                      <b className="text-[11px] px-0.5">K</b>
+                    <button className={btn(common((s) => (s.kind === 'text' ? !!s.bold : undefined), texts) === true)} onClick={() => { const on = common((s) => (s.kind === 'text' ? !!s.bold : undefined), texts) === true; patchSelected((s) => (s.kind === 'text' ? { ...s, bold: on ? undefined : true } : null)); }} title={tp('appearance.bold')}>
+                      <b className="text-[11px] px-0.5">{tp('appearance.boldLetter')}</b>
                     </button>
-                    <button className={btn(common((s) => (s.kind === 'text' ? !!s.italic : undefined), texts) === true)} onClick={() => { const on = common((s) => (s.kind === 'text' ? !!s.italic : undefined), texts) === true; patchSelected((s) => (s.kind === 'text' ? { ...s, italic: on ? undefined : true } : null)); }} title="İtalik">
-                      <i className="text-[11px] px-0.5">İ</i>
+                    <button className={btn(common((s) => (s.kind === 'text' ? !!s.italic : undefined), texts) === true)} onClick={() => { const on = common((s) => (s.kind === 'text' ? !!s.italic : undefined), texts) === true; patchSelected((s) => (s.kind === 'text' ? { ...s, italic: on ? undefined : true } : null)); }} title={tp('appearance.italic')}>
+                      <i className="text-[11px] px-0.5">{tp('appearance.italicLetter')}</i>
                     </button>
                   </div>
                 </div>
                 <div className="grid grid-cols-[5rem_1fr] items-center gap-2">
-                  <span className={label}>Yatay hiza</span>
+                  <span className={label}>{tp('appearance.halign')}</span>
                   <select className={field} value={common((s) => (s.kind === 'text' ? s.halign : undefined), texts) ?? ''} onChange={(e) => patchSelected((s) => (s.kind === 'text' ? { ...s, halign: e.target.value as typeof s.halign } : null))}>
                     {common((s) => (s.kind === 'text' ? s.halign : undefined), texts) === undefined && <option value="" disabled>—</option>}
-                    <option value="left">Sol</option>
-                    <option value="center">Orta</option>
-                    <option value="right">Sağ</option>
+                    <option value="left">{tp('appearance.alignLeft')}</option>
+                    <option value="center">{tp('appearance.alignCenter')}</option>
+                    <option value="right">{tp('appearance.alignRight')}</option>
                   </select>
                 </div>
                 <div className="grid grid-cols-[5rem_1fr] items-center gap-2">
-                  <span className={label}>Dikey hiza</span>
+                  <span className={label}>{tp('appearance.valign')}</span>
                   <select className={field} value={common((s) => (s.kind === 'text' ? s.valign : undefined), texts) ?? ''} onChange={(e) => patchSelected((s) => (s.kind === 'text' ? { ...s, valign: e.target.value as typeof s.valign } : null))}>
                     {common((s) => (s.kind === 'text' ? s.valign : undefined), texts) === undefined && <option value="" disabled>—</option>}
-                    <option value="top">Üst</option>
-                    <option value="middle">Orta</option>
-                    <option value="baseline">Taban çizgisi</option>
-                    <option value="bottom">Alt</option>
+                    <option value="top">{tp('appearance.alignTop')}</option>
+                    <option value="middle">{tp('appearance.alignMiddle')}</option>
+                    <option value="baseline">{tp('appearance.alignBaseline')}</option>
+                    <option value="bottom">{tp('appearance.alignBottom')}</option>
                   </select>
                 </div>
                 <div className="grid grid-cols-[5rem_1fr] items-center gap-2">
-                  <span className={label}>Renk</span>
+                  <span className={label}>{tp('appearance.color')}</span>
                   <input
                     type="color"
                     className="w-full h-6 rounded cursor-pointer"
@@ -1068,7 +1089,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
                         </select>
                       </div>
                       <div className="grid grid-cols-[5rem_1fr] items-center gap-2">
-                        <span className={label}>Boyut</span>
+                        <span className={label}>{tp('appearance.size')}</span>
                         <div className="flex items-center gap-1">
                           <input
                             type="number"
@@ -1084,11 +1105,11 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
                             }}
                             onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
                           />
-                          <button className={btn(bold)} onClick={() => setFont((f) => ({ ...f, bold: bold ? undefined : true }))} title="Kalın">
-                            <b className="text-[11px] px-0.5">K</b>
+                          <button className={btn(bold)} onClick={() => setFont((f) => ({ ...f, bold: bold ? undefined : true }))} title={tp('appearance.bold')}>
+                            <b className="text-[11px] px-0.5">{tp('appearance.boldLetter')}</b>
                           </button>
-                          <button className={btn(italic)} onClick={() => setFont((f) => ({ ...f, italic: italic ? undefined : true }))} title="İtalik">
-                            <i className="text-[11px] px-0.5">İ</i>
+                          <button className={btn(italic)} onClick={() => setFont((f) => ({ ...f, italic: italic ? undefined : true }))} title={tp('appearance.italic')}>
+                            <i className="text-[11px] px-0.5">{tp('appearance.italicLetter')}</i>
                           </button>
                         </div>
                       </div>
@@ -1123,7 +1144,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
                 return (
                   <div className="space-y-2" id="appear-dyn-attrs">
                     <div className="font-semibold text-[11px]">
-                      {one ? `${ELEMENT_NAMES[one.element]}${target?.label ? ` "${target.label}"` : ''}` : `${dyns.length} dinamik öğe`}
+                      {one ? `${ELEMENT_NAMES[one.element]}${target?.label ? ` "${target.label}"` : ''}` : tp('appearance.dynCount', { items: dyns.length })}
                       {one && one.path.length > 1 && (
                         <span className={`block font-normal font-mono ${dark ? 'text-slate-500' : 'text-slate-400'}`}>
                           {one.path
@@ -1136,31 +1157,31 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
                         </span>
                       )}
                     </div>
-                    {strokeList.length > 0 && intRow('dyn-stroke', 'Kalınlık', strokeList, (s) => s.strokeWidth ?? 0, 1, 8, (s, v) => ({ ...s, strokeWidth: v }))}
-                    {radiusList.length > 0 && intRow('dyn-radius', 'LED yarıçapı', radiusList, (s) => s.radius ?? DYNAMIC_DEFAULTS.radius, 1, 20, (s, v) => ({ ...s, radius: v === DYNAMIC_DEFAULTS.radius ? undefined : v }))}
-                    {segList.length > 0 && intRow('dyn-seg-scale', 'Ölçek', segList, (s) => s.scale ?? DYNAMIC_DEFAULTS.segmentScale, 1, 6, (s, v) => ({ ...s, scale: v === DYNAMIC_DEFAULTS.segmentScale ? undefined : v }))}
-                    {matrixList.length > 0 && intRow('dyn-matrix-scale', 'Matris ölçeği', matrixList, (s) => s.scale ?? DYNAMIC_DEFAULTS.matrixScale, 1, 10, (s, v) => ({ ...s, scale: v === DYNAMIC_DEFAULTS.matrixScale ? undefined : v }))}
-                    {valueList.length > 0 && fontRows('dyn-value-font', 'Değer yazı tipi', valueList, 'valueFont', DYNAMIC_DEFAULTS.valueFont)}
+                    {strokeList.length > 0 && intRow('dyn-stroke', tp('appearance.strokeWidth'), strokeList, (s) => s.strokeWidth ?? 0, 1, 8, (s, v) => ({ ...s, strokeWidth: v }))}
+                    {radiusList.length > 0 && intRow('dyn-radius', tp('appearance.ledRadius'), radiusList, (s) => s.radius ?? DYNAMIC_DEFAULTS.radius, 1, 20, (s, v) => ({ ...s, radius: v === DYNAMIC_DEFAULTS.radius ? undefined : v }))}
+                    {segList.length > 0 && intRow('dyn-seg-scale', tp('appearance.scale'), segList, (s) => s.scale ?? DYNAMIC_DEFAULTS.segmentScale, 1, 6, (s, v) => ({ ...s, scale: v === DYNAMIC_DEFAULTS.segmentScale ? undefined : v }))}
+                    {matrixList.length > 0 && intRow('dyn-matrix-scale', tp('appearance.matrixScale'), matrixList, (s) => s.scale ?? DYNAMIC_DEFAULTS.matrixScale, 1, 10, (s, v) => ({ ...s, scale: v === DYNAMIC_DEFAULTS.matrixScale ? undefined : v }))}
+                    {valueList.length > 0 && fontRows('dyn-value-font', tp('appearance.valueFont'), valueList, 'valueFont', DYNAMIC_DEFAULTS.valueFont)}
                     <div className="grid grid-cols-[5rem_1fr] items-center gap-2">
-                      <span className={label}>Etiket</span>
+                      <span className={label}>{tp('appearance.label')}</span>
                       <select
                         className={field}
                         value={labelPos ?? '-'}
                         data-attr="dyn-label"
-                        title="Gösterilen parçanın etiketinin öğeye göre yeri"
+                        title={tp('appearance.labelTip')}
                         onChange={(e) => patchDyn(dyns, (s) => ({ ...s, label: (e.target.value || undefined) as AppearanceDynamicShape['label'] }))}
                       >
                         {labelPos === undefined && <option value="-" disabled>—</option>}
-                        {LABEL_POSITIONS.map(([v, t]) => (
+                        {labelPositions().map(([v, t]) => (
                           <option key={v || 'none'} value={v}>
                             {t}
                           </option>
                         ))}
                       </select>
                     </div>
-                    {fontRows('dyn-label-font', 'Etiket yazı tipi', dyns, 'labelFont', DYNAMIC_DEFAULTS.labelFont)}
+                    {fontRows('dyn-label-font', tp('appearance.labelFont'), dyns, 'labelFont', DYNAMIC_DEFAULTS.labelFont)}
                     <div className="grid grid-cols-[5rem_1fr] items-center gap-2">
-                      <span className={label}>Etiket rengi</span>
+                      <span className={label}>{tp('appearance.labelColor')}</span>
                       <input
                         type="color"
                         className="w-full h-6 rounded cursor-pointer"
@@ -1175,7 +1196,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
 
             {images.length === 1 && (
               <button className={textBtn} onClick={() => fileRef.current?.click()}>
-                Resmi değiştir…
+                {tp('appearance.changeImage')}
               </button>
             )}
 
@@ -1189,20 +1210,20 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
             )}
 
             <div className={`pt-3 mt-2 border-t space-y-1.5 ${dark ? 'border-slate-700' : 'border-slate-200'}`}>
-              <span className={label}>Baştan başla</span>
+              <span className={label}>{tp('appearance.reset')}</span>
               <div className="flex flex-wrap gap-1">
-                <button className={textBtn} onClick={() => reset('custom')} title="Varsayılan özel görünüm: dikdörtgen + portlar">
+                <button className={textBtn} onClick={() => reset('custom')} title={tp('appearance.resetCustomTip')}>
                   <RotateCcw className="w-3 h-3 inline mr-1" />
-                  Varsayılan özel
+                  {tp('appearance.resetCustom')}
                 </button>
-                <button className={textBtn} onClick={() => reset('logisim_evolution')} title="Ad şeritli kutu (sabit boyut), düzenlenebilir şekiller olarak">
-                  Ad şeritli
+                <button className={textBtn} onClick={() => reset('logisim_evolution')} title={tp('appearance.resetBandTip')}>
+                  {tp('appearance.resetBand')}
                 </button>
-                <button className={textBtn} onClick={() => reset('classic')} title="Klasik kutu, düzenlenebilir şekiller olarak">
-                  Klasik
+                <button className={textBtn} onClick={() => reset('classic')} title={tp('appearance.resetClassicTip')}>
+                  {tp('appearance.resetClassic')}
                 </button>
-                <button className={textBtn} onClick={() => reset('evolution')} title="Ad üstte kutu, düzenlenebilir şekiller olarak">
-                  Ad üstte
+                <button className={textBtn} onClick={() => reset('evolution')} title={tp('appearance.resetTopTip')}>
+                  {tp('appearance.resetTop')}
                 </button>
               </div>
             </div>
@@ -1212,25 +1233,25 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
         {/* Footer */}
         <div className={`flex items-center gap-2 px-4 py-2.5 border-t ${dark ? 'border-slate-700' : 'border-slate-200'}`}>
           <span className={`text-[11px] ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
-            Kaydedince entegrenin görünümü "Özel çizim" olur ve tüm sayfalardaki örnekleri güncellenir (çapa yerinde kalır, teller yeniden bağlanır).
+            {tp('appearance.footer')}
           </span>
           <div className="flex-1" />
           <button onClick={onClose} className={textBtn} id="appear-cancel">
-            İptal
+            {tp('appearance.cancel')}
           </button>
           <button onClick={save} className="px-3 py-1.5 rounded-md text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer" id="appear-save">
-            Kaydet
+            {tp('appearance.save')}
           </button>
         </div>
       </div>
       {stateChecks && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/30 p-3" onPointerDown={(e) => e.target === e.currentTarget && setStateChecks(null)}>
-          <div className={`w-full max-w-lg max-h-[70vh] rounded-xl border shadow-2xl flex flex-col overflow-hidden ${panel}`} role="dialog" aria-label="Durumu göster" id="appear-show-state-dialog">
-            <div className={`px-4 py-2.5 border-b font-bold text-sm ${dark ? 'border-slate-700' : 'border-slate-200'}`}>Durumu göster: {def.name}</div>
+          <div className={`w-full max-w-lg max-h-[70vh] rounded-xl border shadow-2xl flex flex-col overflow-hidden ${panel}`} role="dialog" aria-label={tp('appearance.showState')} id="appear-show-state-dialog">
+            <div className={`px-4 py-2.5 border-b font-bold text-sm ${dark ? 'border-slate-700' : 'border-slate-200'}`}>{tp('appearance.showStateTitle', { name: def.name })}</div>
             <div className="flex-1 overflow-auto px-3 py-2 text-xs">
               {tree.length === 0 ? (
                 <p className={`py-3 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
-                  Boş devre: {def.name}. İçinde (veya içindeki entegrelerde) gövdede gösterilebilecek parça yok — LED, RGB LED, 7 segment / onaltılık gösterge, yazmaç, sayaç, prob, TTY, nokta matris ya da LED çubuğu ekleyin.
+                  {tp('appearance.showStateEmpty', { name: def.name })}
                 </p>
               ) : (
                 (() => {
@@ -1243,10 +1264,10 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
                       </label>
                     );
                   };
-                  const rows: React.ReactNode[] = [row(null, 0, `Durum: ${def.name}`)];
+                  const rows: React.ReactNode[] = [row(null, 0, tp('appearance.stateRoot', { name: def.name }))];
                   const walk = (nodes: DynamicTreeNode[], depth: number) =>
                     nodes.forEach((n) => {
-                      rows.push(row(n, depth, partTitle(n.comp) + (n.port ? ' · çıkış portu' : '')));
+                      rows.push(row(n, depth, partTitle(n.comp) + (n.port ? tp('appearance.outputPort') : '')));
                       if (n.children) walk(n.children, depth + 1);
                     });
                   walk(tree, 1);
@@ -1255,13 +1276,13 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
               )}
             </div>
             <div className={`flex items-center gap-2 px-4 py-2.5 border-t ${dark ? 'border-slate-700' : 'border-slate-200'}`}>
-              <span className={`text-[11px] ${dark ? 'text-slate-400' : 'text-slate-500'}`}>İşaretlenen parçalar gövdeye eklenir, işareti kaldırılanlar silinir.</span>
+              <span className={`text-[11px] ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{tp('appearance.showStateHelp')}</span>
               <div className="flex-1" />
               <button onClick={() => setStateChecks(null)} className={textBtn} id="appear-show-state-cancel">
-                İptal
+                {tp('appearance.cancel')}
               </button>
               <button onClick={applyStateChecks} className="px-3 py-1.5 rounded-md text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer" id="appear-show-state-ok">
-                Tamam
+                {tp('appearance.ok')}
               </button>
             </div>
           </div>

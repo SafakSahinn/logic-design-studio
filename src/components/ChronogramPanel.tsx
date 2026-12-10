@@ -1,6 +1,7 @@
 // Chronogram (timing diagram) panel, after Logisim-evolution's gui/chrono: a signal name column with the
 // current values on the left, the waveforms of every selected signal on one shared time axis on the right.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Activity, ArrowDown, ArrowUp, ChevronDown, ChevronRight, Download, GripVertical, ListChecks, Maximize2, Pause, Play, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { bitsToString, type Radix, type SignalValue } from '../types/logic';
 import type { WaveformSample, WaveformValue } from '../utils/vcdGenerator';
@@ -28,6 +29,7 @@ import {
   type ChronoSignal,
   type ChronoTreeNode,
 } from '../utils/chronogram';
+import { tp } from './panelText';
 
 // Segment colours for non-binary values, as in evolution's chronogram (x / z: orange box, E: red box)
 const WAVE_UNKNOWN_FILL = '#eaaa6c';
@@ -37,12 +39,12 @@ const WAVE_ERROR_FILL = '#f97676';
 const waveBusText = (bits: SignalValue[], radix: Radix = '16'): string => chronoValueText(bits, radix);
 
 // Display bases of wide signals (evolution RadixOption), as named in the signal's right-click menu
-const RADIX_OPTIONS: [Radix, string][] = [
-  ['2', 'İkilik (2)'],
-  ['8', 'Sekizlik (8)'],
-  ['10s', 'Onluk, işaretli'],
-  ['10u', 'Onluk, işaretsiz'],
-  ['16', 'Onaltılık (16)'],
+const radixOptions = (): [Radix, string][] => [
+  ['2', tp('chrono.radix.bin')],
+  ['8', tp('chrono.radix.oct')],
+  ['10s', tp('chrono.radix.decSigned')],
+  ['10u', tp('chrono.radix.decUnsigned')],
+  ['16', tp('chrono.radix.hex')],
 ];
 const RADIX_PREFIX: Record<Radix, string> = { '2': '0b', '8': '0o', '10s': '', '10u': '', '16': '0x' };
 const waveBusKind = (bits: SignalValue[]): 'E' | 'X' | 'ok' =>
@@ -317,11 +319,11 @@ function ChronoTable({
           className="grid sticky top-0 z-10 bg-slate-900 border-b border-slate-700 text-[11px] font-bold text-slate-300"
           style={{ gridTemplateColumns: gridCols, height: TABLE_HEAD_H }}
         >
-          <div className="px-2 flex items-center text-slate-500" title="Zaman dilimi (diyagramdaki cetvel numarası)">
+          <div className="px-2 flex items-center text-slate-500" title={tp('chrono.slotTip')}>
             t
           </div>
           {signals.map((s) => (
-            <div key={s.key} className="px-2 flex items-center gap-1.5 truncate font-mono" title={s.width > 1 ? `${s.name} (sağ tık: sayı tabanı)` : s.name}
+            <div key={s.key} className="px-2 flex items-center gap-1.5 truncate font-mono" title={s.width > 1 ? tp('chrono.colTip', { name: s.name }) : s.name}
               data-chrono-col={s.key}
               onContextMenu={(e) => {
                 if (s.width <= 1) return;
@@ -335,7 +337,7 @@ function ChronoTable({
           ))}
         </div>
         {rows === 0 ? (
-          <div className="p-6 text-center text-slate-500 text-xs font-mono">Henüz kayıt yok.</div>
+          <div className="p-6 text-center text-slate-500 text-xs font-mono">{tp('chrono.noRows')}</div>
         ) : (
           <div style={{ height: rows * TABLE_ROW_H, position: 'relative' }}>
             {samples.slice(first, last).map((smp, i) => {
@@ -349,7 +351,7 @@ function ChronoTable({
                   }`}
                   style={{ gridTemplateColumns: gridCols, top: (first + i) * TABLE_ROW_H, height: TABLE_ROW_H }}
                   data-chrono-trow={smp.time}
-                  title="Tıkla: diyagram imlecini bu dilime taşı"
+                  title={tp('chrono.rowTip')}
                 >
                   <div className={`px-2 flex items-center ${at ? 'text-cyan-300 font-bold' : 'text-slate-500'}`}>{smp.time}</div>
                   {signals.map((s) => {
@@ -413,7 +415,7 @@ function ChronoFileTab({
   const preview = [
     chronoLogModeLine(clockKey),
     ...(header ? [chronoLogHeader(signals)] : []),
-    ...(shown.length < runs.length ? [`… (${runs.length - shown.length} satır daha)`] : []),
+    ...(shown.length < runs.length ? [tp('chrono.moreLines', { lines: runs.length - shown.length })] : []),
     ...shown.map(chronoLogLine),
   ].join('\n');
   return (
@@ -423,22 +425,22 @@ function ChronoFileTab({
         {lf.canStream ? (
           <>
             <div className="flex items-center gap-2 text-xs">
-              <span className="text-slate-400 shrink-0">Dosya:</span>
+              <span className="text-slate-400 shrink-0">{tp('chrono.file')}</span>
               <input
                 readOnly
                 value={lf.file ?? ''}
-                placeholder="Seçilmedi"
+                placeholder={tp('chrono.notChosen')}
                 className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 font-mono text-[11px] text-slate-300"
                 id="chrono-file-path"
                 title={lf.file ?? undefined}
               />
               <button type="button" onClick={lf.choose} className={`${btn} bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700`} id="chrono-file-choose">
-                Seç…
+                {tp('chrono.choose')}
               </button>
             </div>
             <div className="flex flex-wrap items-center gap-3 text-xs">
               <span className={lf.enabled ? 'text-emerald-400 font-semibold' : 'text-slate-400'} id="chrono-file-status">
-                {lf.enabled ? '● Dosyaya yazma açık.' : 'Dosyaya yazma kapalı.'}
+                {lf.enabled ? tp('chrono.writeOn') : tp('chrono.writeOff')}
               </span>
               <button
                 type="button"
@@ -447,9 +449,9 @@ function ChronoFileTab({
                 className={`${btn} ${lf.enabled ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700' : 'bg-emerald-700 hover:bg-emerald-600 text-white border-emerald-600'}`}
                 id="chrono-file-toggle"
               >
-                {lf.enabled ? 'Devre dışı bırak' : 'Etkinleştir'}
+                {lf.enabled ? tp('chrono.disable') : tp('chrono.enable')}
               </button>
-              {lf.file && <span className="text-slate-500">{lf.lineCount} satır yazıldı</span>}
+              {lf.file && <span className="text-slate-500">{tp('chrono.linesWritten', { lineCount: lf.lineCount })}</span>}
             </div>
           </>
         ) : (
@@ -457,21 +459,21 @@ function ChronoFileTab({
             {lf.enabled ? (
               <>
                 <span className="text-emerald-400 font-semibold" id="chrono-file-status">
-                  ● Kayıt sürüyor · {lf.lineCount} satır
+                  {tp('chrono.recording', { lineCount: lf.lineCount })}
                 </span>
                 <button type="button" onClick={lf.stopMemory} className={`${btn} bg-cyan-700 hover:bg-cyan-600 text-white border-cyan-600`} id="chrono-file-stop">
                   <Download className="w-3.5 h-3.5" />
-                  Durdur ve indir
+                  {tp('chrono.stopDownload')}
                 </button>
               </>
             ) : (
               <>
                 <button type="button" onClick={lf.startMemory} className={`${btn} bg-emerald-700 hover:bg-emerald-600 text-white border-emerald-600`} id="chrono-file-start">
                   <Play className="w-3.5 h-3.5" />
-                  Kaydı başlat
+                  {tp('chrono.start')}
                 </button>
                 <span className="text-slate-500">
-                  Tarayıcı dosyaya doğrudan yazamaz: satırlar biriktirilir, durdurunca .txt olarak inilir. (Masaüstü uygulaması dosyaya sürekli yazar.)
+                  {tp('chrono.browserNote')}
                 </span>
               </>
             )}
@@ -480,14 +482,14 @@ function ChronoFileTab({
         {lf.error && <div className="text-xs text-red-400">{lf.error}</div>}
         {lf.enabled && (
           <div className="text-[11px] text-slate-500">
-            Kayıt, mevcut geçmişin başından başladı; yeni dilimler panel açıkken {paused ? '(şu an DURAKLATILDI) ' : ''}eklenir.
+            {paused ? tp('chrono.logStartedPaused') : tp('chrono.logStarted')}
           </div>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer" title="Dosyanın başına sinyal adlarını sekmeyle ayrılmış bir satır olarak yaz">
+        <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer" title={tp('chrono.headerTip')}>
           <input type="checkbox" checked={header} onChange={(e) => onHeaderChange(e.target.checked)} className="accent-cyan-500" id="chrono-file-header" />
-          Başlık satırı ekle
+          {tp('chrono.header')}
         </label>
         <button
           type="button"
@@ -495,13 +497,13 @@ function ChronoFileTab({
           disabled={samples.length === 0 || signals.length === 0}
           onClick={() => downloadText(chronoLogText(samples, signals, radixOf, clockKey, header, LOG_EOL), `${fileBaseName}_log.txt`)}
           className="px-3 py-1.5 bg-cyan-950 hover:bg-cyan-900 text-cyan-300 hover:text-white rounded-xl text-xs font-semibold border border-cyan-800 flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-          title="Eldeki geçmişi (en fazla seçili geçmiş uzunluğu kadar dilim) kayıt dosyası biçiminde indir"
+          title={tp('chrono.historyTip')}
         >
           <Download className="w-3.5 h-3.5" />
-          Geçmişi indir (.txt)
+          {tp('chrono.history')}
         </button>
         <span className="text-[11px] text-slate-500">
-          {runs.length} satır · {samples.length} dilim · sekmeyle ayrılmış, her dilim 5 µs
+          {tp('chrono.fileStats', { lines: runs.length, slots: samples.length })}
         </span>
       </div>
       <pre
@@ -573,42 +575,42 @@ function SignalPicker({
   return (
     <div id="chrono-picker" className="absolute right-0 top-full mt-2 z-30 w-[640px] max-w-[90vw] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-3">
       <div className="flex items-center justify-between mb-2">
-        <span className="text-xs font-extrabold text-white">Sinyal Seçimi</span>
+        <span className="text-xs font-extrabold text-white">{tp('chrono.pickerTitle')}</span>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => onChange(null)}
             className="px-2 py-1 text-[11px] rounded-lg bg-slate-800 border border-slate-700 text-slate-300 hover:text-white cursor-pointer"
-            title="Ana devredeki tüm sinyaller, varsayılan sırayla (saat kaynağı, girişler, diğerleri)"
+            title={tp('chrono.defaultTip')}
           >
-            Varsayılana dön
+            {tp('chrono.default')}
           </button>
-          <button type="button" onClick={onClose} className={btn} title="Kapat">
+          <button type="button" onClick={onClose} className={btn} title={tp('chrono.close')}>
             <X className="w-4 h-4" />
           </button>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="max-h-72 overflow-y-auto border border-slate-800 rounded-xl p-1">
-          <div className="text-[10px] uppercase tracking-wide text-slate-500 px-1 pb-1">Devre ve alt devreler</div>
+          <div className="text-[10px] uppercase tracking-wide text-slate-500 px-1 pb-1">{tp('chrono.treeTitle')}</div>
           <TreeLevel node={tree} selected={selected} toggle={toggle} depth={0} />
         </div>
         <div className="max-h-72 overflow-y-auto border border-slate-800 rounded-xl p-1">
-          <div className="text-[10px] uppercase tracking-wide text-slate-500 px-1 pb-1">Seçili ({signals.length}) — gösterim sırası</div>
-          {signals.length === 0 && <div className="text-xs text-slate-500 p-2">Hiç sinyal seçili değil.</div>}
+          <div className="text-[10px] uppercase tracking-wide text-slate-500 px-1 pb-1">{tp('chrono.selTitle', { selected: signals.length })}</div>
+          {signals.length === 0 && <div className="text-xs text-slate-500 p-2">{tp('chrono.noneSelected')}</div>}
           {signals.map((s, i) => (
             <div key={s.key} className="flex items-center gap-1 px-1 py-0.5 text-xs hover:bg-slate-800 rounded" data-chrono-sel={s.key}>
               <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: s.color }} />
               <span className="font-mono text-slate-200 truncate flex-1" title={s.name}>
                 {s.name}
               </span>
-              <button type="button" className={btn} disabled={i === 0} onClick={() => onChange(moveChronoKey(keys, i, i - 1))} title="Yukarı taşı">
+              <button type="button" className={btn} disabled={i === 0} onClick={() => onChange(moveChronoKey(keys, i, i - 1))} title={tp('chrono.moveUp')}>
                 <ArrowUp className="w-3.5 h-3.5" />
               </button>
-              <button type="button" className={btn} disabled={i === signals.length - 1} onClick={() => onChange(moveChronoKey(keys, i, i + 1))} title="Aşağı taşı">
+              <button type="button" className={btn} disabled={i === signals.length - 1} onClick={() => onChange(moveChronoKey(keys, i, i + 1))} title={tp('chrono.moveDown')}>
                 <ArrowDown className="w-3.5 h-3.5" />
               </button>
-              <button type="button" className={btn} onClick={() => toggle(s.key)} title="Çıkar">
+              <button type="button" className={btn} onClick={() => toggle(s.key)} title={tp('chrono.remove')}>
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -620,6 +622,7 @@ function SignalPicker({
 }
 
 export function ChronogramPanel(props: ChronogramPanelProps) {
+  useTranslation(); // re-render on a language change
   const { signals, samples, paused, clocks, clockKey, limit } = props;
   const scrollRef = useRef<HTMLDivElement>(null);
   // Follow the newest slot while the view is at the right end (evolution RightPanel.updateSize)
@@ -748,22 +751,22 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="font-extrabold text-sm sm:text-base text-white tracking-wide">Zamanlama Diyagramı (Chronogram)</h3>
+              <h3 className="font-extrabold text-sm sm:text-base text-white tracking-wide">{tp('chrono.title')}</h3>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-cyan-950 text-cyan-300 border border-cyan-800">
-                {paused ? 'DURAKLATILDI' : 'KAYIT'}
+                {paused ? tp('chrono.paused') : tp('chrono.rec')}
               </span>
               {props.logFile.enabled && (
                 <span
                   className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-950 text-emerald-300 border border-emerald-800"
-                  title={props.logFile.file ?? 'Kayıt dosyası satırları biriktiriliyor'}
+                  title={props.logFile.file ?? tp('chrono.fileBadgeTip')}
                   id="chrono-file-badge"
                 >
-                  ● DOSYA
+                  {tp('chrono.fileBadge')}
                 </span>
               )}
             </div>
             <p className="text-xs text-slate-400">
-              Devre her değiştiğinde kaydedilir; saat kaynağı seçiliyse her kenar yeni bir zaman dilimidir
+              {tp('chrono.subtitle')}
             </p>
           </div>
         </div>
@@ -775,41 +778,41 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
             className={`px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors ${
               pickerOpen ? 'bg-cyan-900 text-white border-cyan-700' : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
             }`}
-            title="İzlenecek sinyalleri seç ve sırala (alt devrelerin içindekiler dahil)"
+            title={tp('chrono.signalsTip')}
           >
             <ListChecks className="w-3.5 h-3.5" />
-            <span>Sinyaller ({signals.length})</span>
+            <span>{tp('chrono.signals', { selected: signals.length })}</span>
           </button>
           {pickerOpen && <SignalPicker tree={props.tree} signals={signals} onChange={props.onSelectionChange} onClose={() => setPickerOpen(false)} />}
           <label className="flex items-center gap-1.5 text-xs text-slate-400">
-            Zaman:
+            {tp('chrono.time')}
             <select
               id="chrono-clock"
               className={selectCls}
               value={clockKey ?? ''}
               onChange={(e) => props.onClockChange(e.target.value === '' ? null : e.target.value)}
-              title="Zaman ekseninin kaynağı: bir saatin her kenarı (iki kenar) ya da devredeki her değişiklik (adım)"
+              title={tp('chrono.timeTip')}
             >
               {clocks.map((c) => (
                 <option key={c.key} value={c.key}>
-                  {c.name} kenarları
+                  {tp('chrono.edges', { name: c.name })}
                 </option>
               ))}
-              <option value="">Adım (her değişiklik)</option>
+              <option value="">{tp('chrono.step')}</option>
             </select>
           </label>
           <label className="flex items-center gap-1.5 text-xs text-slate-400">
-            Geçmiş:
+            {tp('chrono.limit')}
             <select
               id="chrono-limit"
               className={selectCls}
               value={limit}
               onChange={(e) => props.onLimitChange(Number(e.target.value))}
-              title="Saklanacak en fazla zaman dilimi; eskiler silinir"
+              title={tp('chrono.limitTip')}
             >
               {CHRONO_LIMITS.map((n) => (
                 <option key={n} value={n}>
-                  {n === 0 ? 'Sınırsız' : `${n} dilim`}
+                  {n === 0 ? tp('chrono.unlimited') : tp('chrono.slots', { n })}
                 </option>
               ))}
             </select>
@@ -821,11 +824,11 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
               onClick={() => zoomBy(-1)}
               disabled={zoom <= CHRONO_ZOOM_MIN}
               className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-700 disabled:opacity-30 cursor-pointer"
-              title="Uzaklaştır (Ctrl + tekerlek)"
+              title={tp('chrono.zoomOut')}
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
-            <span className="px-1.5 text-[11px] font-mono text-slate-300 min-w-[3.5rem] text-center" title="Bir zaman diliminin genişliği" id="chrono-zoom-level">
+            <span className="px-1.5 text-[11px] font-mono text-slate-300 min-w-[3.5rem] text-center" title={tp('chrono.zoomTip')} id="chrono-zoom-level">
               {tick >= 10 ? Math.round(tick) : tick.toFixed(1)} px
             </span>
             <button
@@ -833,7 +836,7 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
               onClick={() => zoomBy(1)}
               disabled={zoom >= CHRONO_ZOOM_MAX}
               className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-700 disabled:opacity-30 cursor-pointer"
-              title="Yakınlaştır (Ctrl + tekerlek)"
+              title={tp('chrono.zoomIn')}
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
@@ -841,7 +844,7 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
               type="button"
               onClick={fit}
               className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-700 border-l border-slate-700 cursor-pointer"
-              title="Tüm kaydı sığdır"
+              title={tp('chrono.fit')}
             >
               <Maximize2 className="w-3.5 h-3.5" />
             </button>
@@ -854,25 +857,25 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
             }`}
           >
             {paused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-            <span>{paused ? 'Kaydı Sürdür' : 'Duraklat'}</span>
+            <span>{paused ? tp('chrono.resume') : tp('chrono.pause')}</span>
           </button>
           <button
             onClick={props.onClear}
             className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-xl text-xs font-semibold border border-slate-700 flex items-center gap-1.5 cursor-pointer transition-colors"
-            title="Kaydı sil ve şimdiki değerlerden yeniden başla"
+            title={tp('chrono.clearTip')}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Temizle</span>
+            <span>{tp('chrono.clear')}</span>
           </button>
           <button
             onClick={props.onExportVCD}
             className="px-3 py-1.5 bg-cyan-950 hover:bg-cyan-900 text-cyan-300 hover:text-white rounded-xl text-xs font-semibold border border-cyan-800 flex items-center gap-1.5 cursor-pointer transition-colors"
-            title="Seçili sinyallerin kaydını GTKWave / ModelSim ile açılan VCD dosyası olarak indir"
+            title={tp('chrono.vcdTip')}
           >
             <Download className="w-3.5 h-3.5 text-cyan-400" />
-            <span>VCD İndir (GTKWave)</span>
+            <span>{tp('chrono.vcd')}</span>
           </button>
-          <button onClick={props.onClose} className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg cursor-pointer transition-colors" title="Paneli Kapat">
+          <button onClick={props.onClose} className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg cursor-pointer transition-colors" title={tp('chrono.closePanel')}>
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -882,9 +885,9 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
       <div className="flex items-center gap-1 -mt-1" role="tablist" id="chrono-tabs">
         {(
           [
-            ['wave', 'Zamanlama'],
-            ['table', 'Tablo'],
-            ['file', 'Dosya'],
+            ['wave', tp('chrono.tabWave')],
+            ['table', tp('chrono.tabTable')],
+            ['file', tp('chrono.tabFile')],
           ] as const
         ).map(([v, label]) => (
           <button
@@ -906,9 +909,9 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
             type="button"
             onClick={() => setCursorT(null)}
             className="ml-auto text-[11px] text-cyan-300 hover:text-white cursor-pointer"
-            title="İmleci kaldır (Esc)"
+            title={tp('chrono.cursorClear')}
           >
-            t = {cur} seçili ✕
+            {tp('chrono.cursorSel', { cur })}
           </button>
         )}
       </div>
@@ -930,26 +933,26 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
       ) : signals.length === 0 ? (
         <div className="p-8 text-center text-slate-500 text-xs font-mono">
           {hasCandidates
-            ? 'Hiç sinyal seçili değil. "Sinyaller" düğmesinden ekleyin.'
-            : 'Tuval üzerinde izlenecek giriş veya çıkış elemanı (Anahtar, Saat, LED, Prob vb.) bulunamadı.'}
+            ? tp('chrono.emptySel')
+            : tp('chrono.emptyCanvas')}
         </div>
       ) : (
         <div className="flex bg-slate-950/70 rounded-2xl border border-slate-800/80 overflow-hidden" id="chrono-body">
           {/* Signal names and current values */}
           <div className="w-56 shrink-0 border-r border-slate-800">
             <div className="flex items-center justify-between px-2 text-[10px] uppercase tracking-wide text-slate-500 border-b border-slate-800" style={{ height: RULER_H }}>
-              <span>Sinyal</span>
+              <span>{tp('chrono.signal')}</span>
               {cur === null ? (
-                <span title="Dalgaya tıklayınca o dilimdeki değerler gösterilir">Değer (canlı)</span>
+                <span title={tp('chrono.valueTip')}>{tp('chrono.valueLive')}</span>
               ) : (
                 <button
                   type="button"
                   id="chrono-cursor-clear"
                   onClick={() => setCursorT(null)}
                   className="normal-case tracking-normal text-cyan-300 hover:text-white cursor-pointer"
-                  title="İmleci kaldır, canlı değerlere dön (Esc)"
+                  title={tp('chrono.cursorLiveTip')}
                 >
-                  t = {cur} · canlı ✕
+                  {tp('chrono.cursorLive', { cur })}
                 </button>
               )}
             </div>
@@ -978,7 +981,7 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
                   e.preventDefault();
                   setRadixMenu({ key: s.key, x: e.clientX, y: e.clientY });
                 }}
-                title={s.width > 1 ? 'Sağ tık: sayı tabanı' : undefined}
+                title={s.width > 1 ? tp('chrono.rowRadixTip') : undefined}
                 className={`group flex items-center justify-between gap-1 pl-1 pr-2 border-b border-slate-900 cursor-grab ${
                   drag && drag.over === i && drag.from !== i ? (drag.from < i ? 'border-b-2 border-b-cyan-400' : 'border-t-2 border-t-cyan-400') : ''
                 } ${drag?.from === i ? 'opacity-50' : ''}`}
@@ -997,7 +1000,7 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
                     type="button"
                     onClick={() => props.onSelectionChange(keys.filter((k) => k !== s.key))}
                     className="p-0.5 rounded text-slate-500 hover:text-white hover:bg-slate-700 opacity-0 group-hover:opacity-100 focus:opacity-100 cursor-pointer"
-                    title="Diyagramdan çıkar"
+                    title={tp('chrono.removeRow')}
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -1072,8 +1075,8 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
             className="fixed z-50 w-48 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl py-1 text-xs"
             style={{ left: Math.min(radixMenu.x, window.innerWidth - 200), top: Math.min(radixMenu.y, window.innerHeight - 210) }}
           >
-            <div className="px-3 py-1 text-[10px] uppercase tracking-wide text-slate-500">Sayı tabanı</div>
-            {RADIX_OPTIONS.map(([r, label]) => (
+            <div className="px-3 py-1 text-[10px] uppercase tracking-wide text-slate-500">{tp('chrono.radixTitle')}</div>
+            {radixOptions().map(([r, label]) => (
               <button
                 key={r}
                 type="button"
