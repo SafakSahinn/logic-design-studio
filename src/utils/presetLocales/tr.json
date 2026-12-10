@@ -1,0 +1,393 @@
+{
+  "presets": {
+    "half_adder": {
+      "name": "1-Bit Yarım Toplayıcı (Half Adder)",
+      "description": "XOR ve AND kapılarıyla kurulan, A ve B bitlerini toplayan temel kombinasyonel devre (S = A ⊕ B, C = A · B).",
+      "labels": {
+        "sw_A": "Giriş A",
+        "sw_B": "Giriş B",
+        "gate_xor": "XOR (Toplam S)",
+        "gate_and": "AND (Elde C)",
+        "led_S": "Toplam (S)",
+        "led_C": "Elde (C)"
+      }
+    },
+    "full_adder": {
+      "name": "1-Bit Tam Toplayıcı (Full Adder)",
+      "description": "A, B ve Elde Girişi (Cin) bitlerini toplayarak Toplam (S) ve Elde Çıkışı (Cout) üreten temel toplayıcı.",
+      "labels": {
+        "sw_fa_a": "Giriş A",
+        "sw_fa_b": "Giriş B",
+        "sw_fa_cin": "Elde Girişi (Cin)",
+        "fa_1": "1-Bit Tam Toplayıcı",
+        "led_fa_s": "Toplam (S)",
+        "led_fa_cout": "Elde Çıkışı (Cout)"
+      }
+    },
+    "xor_gate_internal": {
+      "name": "XOR Kapısının İç Yapısı (A'B + AB')",
+      "description": "İki AND, iki NOT ve bir OR kapısı kullanılarak oluşturulan denk XOR mantık devresi.",
+      "labels": {
+        "in_a": "Giriş A",
+        "in_b": "Giriş B",
+        "or_1": "OR Çıkışı"
+      }
+    },
+    "mux_2to1": {
+      "name": "2:1 Çoklayıcı (Multiplexer - MUX)",
+      "description": "S = 0 iken D0 girişini, S = 1 iken D1 girişini çıkışa ileten kombinasyonel veri seçici devre.",
+      "labels": {
+        "in_d0": "Veri D0",
+        "in_d1": "Veri D1",
+        "in_s": "Seçici S",
+        "or_out": "OR Çıkışı (Y)",
+        "led_y": "Çıkış LED (Y)"
+      }
+    },
+    "d_flip_flop_memory": {
+      "name": "D Flip-Flop ile 1-Bit Bellek (Kayıtçı)",
+      "description": "Saat darbesinin (CLK) yükselen kenarında Giriş D verisini saklayan ve Q ile Q' çıkışlarına aktaran temel ardışıl bellek devresi. CLR (sıfırla), PRE (kur) ve EN (yetki) bacakları boş bırakıldığında flip-flop normal çalışır.",
+      "labels": {
+        "sw_d": "Veri Girişi (D)",
+        "clk_1": "Saat Darbesi (CLK)",
+        "led_q": "Kayıtlı Çıkış (Q)",
+        "led_q_bar": "Ters Çıkış (Q')"
+      }
+    },
+    "t_flip_flop_counter": {
+      "name": "T-FF ile 2-Bit Asenkron İkili Sayaç (Ripple Counter)",
+      "description": "T Flip-Flop elemanlarının kaskat bağlanmasıyla saat darbelerini sayan ve 00, 01, 10, 11 sayma dizisini üreten 2-bit sayaç. Flip-flop'lar yükselen kenarda tetiklendiği için ikinci flip-flop'un saatine Q0' bağlıdır.",
+      "labels": {
+        "clk_tff": "Saat (CLK)",
+        "led_tff_q0": "Q0 (1ler Biti)",
+        "led_tff_q1": "Q1 (2ler Biti)"
+      }
+    },
+    "sr_latch_memory": {
+      "name": "SR Mandalı (Set-Reset Bistable Latch)",
+      "description": "Anlık SET ve RESET butonlarıyla kontrol edilen, 1 bit veriyi kalıcı olarak hafızasında tutan asenkron bellek hücresi.",
+      "labels": {
+        "btn_s": "SET Butonu (S)",
+        "btn_r": "RESET Butonu (R)",
+        "sr_latch_1": "SR Mandalı",
+        "led_sr_q": "Q (Çıkış)",
+        "led_sr_qbar": "Q' (Ters Çıkış)"
+      }
+    },
+    "decoder_demo": {
+      "name": "2:4 Kod Çözücü (1-of-4 Decoder Seçici)",
+      "description": "2 bitlik adresi (A1 A0) tek bir çok bitli telden alıp çözerek 4 çıkış hattından tam olarak birini aktif (1) yapan adres çözücü devre. EN girişi 0 olursa hiçbir hat seçilmez.",
+      "labels": {
+        "vcc_dec": "EN (Yetki=1)",
+        "sw_dec_a": "Adres (A1 A0)",
+        "dec_1": "2:4 Kod Çözücü",
+        "led_dec_0": "Hat 0 (Y0)",
+        "led_dec_1": "Hat 1 (Y1)",
+        "led_dec_2": "Hat 2 (Y2)",
+        "led_dec_3": "Hat 3 (Y3)"
+      }
+    },
+    "hex_display_demo": {
+      "name": "4-Bit Hex 7-Segment Sayı Göstergesi",
+      "description": "4 bitlik anahtarın değerini (0000 - 1111) onaltılık rakam (0-F) olarak gerçekçi LED ekranda gösteren devre. Anahtar ile ekran arasında tek bir 4 bitlik tel vardır; bitlere tek tek tıklayarak sayıyı değiştirin.",
+      "labels": {
+        "hex_sw": "Sayı (4 bit)",
+        "hex_probe": "Sayı (ikili)",
+        "hex_disp": "Hex 7-Segment Ekran"
+      }
+    },
+    "tristate_bus": {
+      "name": "3 Durumlu Tampon & Ortak Veri Yolu (Tri-State Bus)",
+      "description": "Ortak bir veri yolu hattını iki farklı kaynağın çakışma (contention) olmadan paylaşmasını sağlayan 3 Durumlu Tampon (Tri-State) mimarisi.",
+      "labels": {
+        "sw_data_a": "Kaynak 1 (Veri A)",
+        "sw_sel": "Veri Yolu Seçici (SEL)",
+        "sw_data_b": "Kaynak 2 (Veri B)",
+        "buf_a": "Tampon A",
+        "buf_b": "Tampon B",
+        "bus_led": "Ortak Veri Yolu LED"
+      }
+    },
+    "alu_bus_splitter": {
+      "name": "4-Bit ALU, Sabitler ve Hex Gösterge",
+      "description": "4 bitlik ALU'nun A ve B girişlerini sabit (Constant) parçaları sürer: A = 3, B = 1, işlem kodu 0 (toplama). Sonuç 4 bitlik tek telle hex göstergeye gider ve 4 görünür. Sabitlerin değeri ve ALU işlemi ayar panelinden değiştirilebilir (0 ADD, 1 SUB, 2 AND, 3 OR, 4 XOR, 5 NOR, 6 SLT, 7 B'yi geçir).",
+      "labels": {
+        "alu_const_op": "İşlem = 0 (ADD)",
+        "gnd_1": "Elde Girişi = 0",
+        "alu_hex": "Sonuç (Hex)"
+      }
+    },
+    "counter_hex_demo": {
+      "name": "4-Bit Senkron Sayaç ve 7-Segment Hex Gösterge (0-F)",
+      "description": "Saat darbesi (CLK) ve Sıfırla (CLR) butonu ile kontrol edilen 4 bitlik sayaç; 4 bitlik Q çıkışı tek telle hex ekrana ve 4 bitlik LED'e gider, 0'dan F'ye canlı sayar. Sayacın yükleme (LD), sayma izni (CT) ve yön (U/D) bacakları boş bırakıldığında yukarı sayar.",
+      "labels": {
+        "cnt_clk": "Saat Darbesi (CLK)",
+        "cnt_rst": "Sıfırla (CLR)",
+        "cnt_core": "4-Bit Senkron Sayaç",
+        "cnt_hex": "Hex Ekran (0-F)",
+        "cnt_led": "Q (4 bit)"
+      }
+    },
+    "magnitude_comparator": {
+      "name": "4-Bit Büyüklük Karşılaştırıcı (7485)",
+      "description": "Gerçek 7485 çipi iki adet 4 bitlik işaretsiz sayıyı (A ve B) karşılaştırır ve A>B, A=B, A<B çıkışlarından birini 1 yapar. 4 bitlik anahtarlar ayırıcılarla tek tek bacaklara dağıtılır. Tek çip kullanıldığı için kademe girişlerinden I(A=B) 1'e, I(A<B) ve I(A>B) 0'a bağlıdır; daha geniş sayılar için alt çipin çıkışları üst çipin kademe girişlerine bağlanır.",
+      "labels": {
+        "cmp_sw_a": "A (4 bit)",
+        "cmp_sw_b": "B (4 bit)",
+        "cmp_split_a": "A bitleri",
+        "cmp_split_b": "B bitleri"
+      }
+    },
+    "priority_encoder_demo": {
+      "name": "8:3 Öncelikli Kodlayıcı (74148)",
+      "description": "Gerçek 74148 çipi: girişler ve çıkışlar aktif-düşüktür. 0 olan girişlerden numarası en büyük olanın numarası A2' A1' A0' çıkışlarına TERS olarak yazılır (başlangıçta I2' ve I5' = 0, yani 5 = 101 seçilir ve çıkışlar 010 olur). GS' = 0 en az bir girişin etkin olduğunu, EO' = 0 ise çip etkinken hiçbir girişin etkin olmadığını gösterir (EO' bir sonraki 74148'in EI' girişine bağlanarak 16:4 kodlayıcı yapılır).",
+      "labels": {}
+    },
+    "universal_shift_register_demo": {
+      "name": "4-Bit Çift Yönlü Kaydırmalı Yazmaç (74194)",
+      "description": "Gerçek 74194 çipi: mod girişi (S1 S0) her yükselen saat kenarında ne yapılacağını seçer: 00 tut, 01 sağa kaydır (DSR → Q0 → Q1 → Q2 → Q3), 10 sola kaydır (DSL → Q3 → Q2 → Q1 → Q0), 11 paralel veriyi (D3..D0) yükle. Başlangıçta mod 01 ve DSR = 1 olduğu için yazmaç Q0'dan başlayarak 1'lerle dolar. MR' anahtarı 0 yapılınca yazmaç saatten bağımsız sıfırlanır.",
+      "labels": {
+        "sh_clk": "Saat Darbesi (CLK)",
+        "sh_mode": "Mod (S1 S0)",
+        "sh_clr": "MR' (0 = Sıfırla)",
+        "sh_sr": "DSR (Sağa Kaydırma Girişi)",
+        "sh_d": "Paralel Veri (D3..D0)",
+        "sh_dbits": "D bitleri",
+        "sh_sl": "DSL (Sola Kaydırma Girişi)",
+        "sh_qbits": "Q bitleri",
+        "sh_probe": "Q (ikili)"
+      }
+    },
+    "ram_memory_demo": {
+      "name": "16x4-Bit RAM Bellek ve Hex Gösterge",
+      "description": "16 adresli 4 bitlik RAM (4 bit adres, 4 bit veri, ayrı veri girişi ve çıkışı): adresi ve veriyi 4 bitlik anahtarlardan ayarlayın, WE=1 iken CLK'nın yükselen kenarında veri belleğe yazılır. Seçilen adresteki veri doğrudan hex ekranda okunur.",
+      "labels": {
+        "ram_sw_a": "Adres (A3..A0)",
+        "ram_sw_d": "Veri (D3..D0)",
+        "ram_clk": "CLK (Yazma Saati)",
+        "ram_sw_we": "WE (Yazma İzni)",
+        "ram_vcc": "Okuma (OE = 1)",
+        "ram_disp": "Okunan Veri (Hex)"
+      }
+    },
+    "full_subtractor_demo": {
+      "name": "1-Bit Tam Çıkarıcı (Full Subtractor)",
+      "description": "Eksilen (A), Çıkan (B) ve Borç Girişi (Bin) mantık anahtarlarıyla Fark (Diff) ve Borç Çıkışı (Bout) hesaplayan tam çıkarıcı devresi.",
+      "labels": {
+        "fs_sw_a": "A (Eksilen)",
+        "fs_sw_b": "B (Çıkan)",
+        "fs_sw_bin": "Bin (Borç Girişi)",
+        "fs_core": "1-Bit Tam Çıkarıcı",
+        "fs_led_diff": "Fark (Diff = A⊕B⊕Bin)",
+        "fs_led_bout": "Borç Çıkışı (Bout)"
+      }
+    },
+    "bcd_to_7seg_display_demo": {
+      "name": "BCD/Hex → 7-Segment Kod Çözücü ve LED Ekran",
+      "description": "4-Bit ikili kodu 7-segment LED göstergesi formatına (a-g) dönüştürerek 0-9 rakamlarını (10-15 için A-F harflerini) görüntüler. Çözücü aktif-yüksek çıkış verir (ortak katot ekran); gerçek 74LS47 aktif-düşüktür.",
+      "labels": {
+        "bcd_disp": "7-Segment Ekran"
+      }
+    },
+    "decoder_3to8_minterm_demo": {
+      "name": "3:8 Kod Çözücü ile Minterm Seçimi (74138)",
+      "description": "Gerçek 74138 çipi 3 bitlik adresi (A2 A1 A0) çözer. Çıkışlar aktif-düşüktür: adresin gösterdiği Yi' çıkışı 0 olur (LED'i söner), diğer yedisi 1 kalır; yani her çıkış bir mintermin tersidir (Yi' = mi'). Çip yalnız E3 = 1, E1' = 0, E2' = 0 iken çalışır; E3 anahtarı 0 yapılırsa bütün çıkışlar 1 olur.",
+      "labels": {
+        "dec_sw_a": "Adres (A2 A1 A0)",
+        "dec_split": "Adres bitleri",
+        "dec_sw_en": "E3 (yetki = 1)"
+      }
+    },
+    "sap1_micro_cpu_demo": {
+      "name": "SAP-1 Basit İşlemci (Simple As Possible CPU) Mimarisi",
+      "description": "Sıfırdan İşlemciye yolculuğunun zirvesi: Program Sayacı (PC), 16x4 Program Belleği (RAM), A Yazmacı (Akümülatör), 4-Bit ALU ve Çıkış Göstergesinden oluşan gerçek zamanlı çalışan eğitim işlemcisi. Parçalar arasındaki adres ve veri yolları 4 bitlik tek tellerdir; her saat darbesinde PC bir artar ve bellekteki sözcük A yazmacına yüklenir.",
+      "labels": {
+        "cpu_clk": "Ana Saat (CLK)",
+        "cpu_rst": "Sıfırla (Reset=0)",
+        "cpu_pc": "Program Sayacı (PC)",
+        "cpu_ram": "16x4 Program Belleği (RAM)",
+        "cpu_we": "RAM Yazma (WE=0)",
+        "cpu_vcc": "Okuma (OE = 1)",
+        "cpu_reg_a": "A Yazmacı (Akümülatör)",
+        "cpu_reg_we": "A-Yazmaç İzni (EN=1)",
+        "cpu_disp": "Çıkış Portu (Display)",
+        "cpu_alu_op": "İşlem = 0 (ADD)",
+        "cpu_alu_gnd": "Elde = 0"
+      }
+    },
+    "chiptune_music_box": {
+      "name": "8-Bit Chiptune Müzik Kutusu (Super Mario Melodisi)",
+      "description": "Saat darbesi (CLK), 4 bitlik sayaç ve notaların yazılı olduğu 16x4 ROM belleğiyle piezo buzzer üzerinden Super Mario temasını 8-bit chiptune ses olarak çalan müzik devresi. Sayaç ROM adresini 4 bitlik tek telle sürer; ROM çıkışı bir splitter ile buzzer'ın 4 nota bacağına dağıtılır.",
+      "labels": {
+        "vcc_mario": "Ses İzni (EN=1)",
+        "clk_mario": "Tempo Saati (CLK)",
+        "rst_mario": "Başa Sar (CLR)",
+        "cnt_mario": "Melodi Sayacı (PC)",
+        "rom_mario": "Melodi ROM (Super Mario)",
+        "split_mario": "Nota Bitleri"
+      }
+    },
+    "chiptune_synth_station": {
+      "name": "8-Bit Retro Ses Synthesizer & Müzik İstasyonu Kiti",
+      "description": "Saat jeneratörü, 4 bitlik melodi sayacı, 16x4 melodi ROM belleği, 7-segment nota göstergesi ve piezo synthesizer içeren ses üretim kiti. ROM'un 4 bitlik çıkışı hex göstergeye doğrudan, buzzer'a bir splitter üzerinden gider.",
+      "labels": {
+        "vcc_ps": "Güç (VCC)",
+        "clk_ps": "Tempo Saati",
+        "rst_ps": "Sıfırla / Başa Al",
+        "cnt_ps": "Melodi Sayacı",
+        "rom_ps": "Melodi ROM (Star Wars Fanfare)",
+        "hex_note": "Nota Göstergesi (0-F)",
+        "split_ps": "Nota Bitleri",
+        "led_ps": "Sinyal Aktif LED"
+      }
+    },
+    "dot_matrix_demo": {
+      "name": "8x8 LED Nokta Matris: Satır × Sütun Kesişimi",
+      "description": "Matris 'satır/sütun seç' modundadır: bir piksel, satır yolundaki ve sütun yolundaki biti aynı anda 1 olduğunda yanar. İki 8 bitlik yol splitter'larla tek tek hatlardan kurulur (sayılar 0'dan başlar). VCC satır 1-2 ile sütun 3-4'ü sürekli sürer; iki anahtar satır 5-6'yı ve sütun 2 ile 5'i açıp kapatarak yanan bloğun nasıl büyüyüp küçüldüğünü gösterir.",
+      "labels": {
+        "sw_eye": "Sütun 2 ve 5",
+        "sw_smile": "Satır 5 ve 6",
+        "mat_cols": "Sütun Yolu (8 bit)",
+        "mat_rows": "Satır Yolu (8 bit)",
+        "disp_mat": "8x8 Nokta Matris"
+      }
+    },
+    "ascii_keyboard_terminal": {
+      "name": "Klavye ve Metin Terminali",
+      "description": "Klavyeye yazılan karakterler tamponda bekler; AV = 1 iken her saat kenarında klavye ilk karakteri tampondan çıkarır (RE) ve terminal OUT'taki 7 bitlik ASCII kodunu ekrana yazar (WE). Simülasyonu başlatınca tampondaki 'Merhaba!' ekrana akar; sonra klavyeyi seçip yazın (Enter yeni satır, Backspace siler, Ctrl+L ekranı temizler). Düğme ikisini de temizler.",
+      "labels": {
+        "kbd_unit": "Klavye",
+        "kbd_clk": "Saat (CLK)",
+        "kbd_clr": "Temizle (CLR)",
+        "kbd_av": "Karakter Var (AV)",
+        "kbd_tty": "Metin Terminali"
+      },
+      "keyboard": "Merhaba!\n"
+    },
+    "rgb_matrix_gpu_painter": {
+      "name": "16x16 RGB Video Ekranı Kiti",
+      "description": "X ve Y koordinat sayaçları, RGB renk anahtarları ve Yazma İzni (WE) ile 16x16 piksellik RGB Video ekranına çizim yapan devre. Ekran 8 renk modelindedir: üç anahtar bir splitter'la 3 bitlik DATA'yı kurar (bit 2 kırmızı, bit 1 yeşil, bit 0 mavi). Her saat kenarında (X, Y) pikseli seçilen renge boyanır; X'in elde çıkışı (X = 15) Y'nin sayma iznine bağlı olduğu için Y her satır sonunda bir artar (senkron sayaç zinciri). Anahtarları değiştirip ekranı yeni renkle yeniden boyatın; düğme ekranı siyaha döndürür.",
+      "labels": {
+        "clk_gpu": "Piksel Saati (CLK)",
+        "cnt_x": "X-Koordinat Sayacı",
+        "cnt_y": "Y-Koordinat Sayacı",
+        "vcc_we": "Yazma İzni (WE=1)",
+        "btn_rst": "Ekranı Temizle (RST)",
+        "sw_r": "Kırmızı Renk (R)",
+        "sw_g": "Yeşil Renk (G)",
+        "sw_b": "Mavi Renk (B)",
+        "join_rgb": "Renk (R G B)",
+        "gpu_screen": "16x16 RGB Video Ekranı"
+      }
+    },
+    "bus_split_join": {
+      "name": "Çok Bitli: 8-Bit Veri Yolunu Bölme ve Birleştirme (Splitter)",
+      "description": "8 bitlik bir veri yolu splitter ile iki 4 bitlik yarıma bölünür; her yarım 4 bitlik tek telle kendi Hex ekranına gider. Aynı yarımlar, batıya bakan bir splitter ile yer değiştirerek yeniden 8 bite birleştirilir (A5 → 5A). Splitter iki yönlüdür: aynı parça hem ayırır hem birleştirir.",
+      "labels": {
+        "bsj_sw": "Veri (8 bit)",
+        "bsj_pin": "Giriş (hex)",
+        "bsj_nib": "Yarımlara Ayır",
+        "bsj_hexhi": "Üst Hane (b7..b4)",
+        "bsj_hexlo": "Alt Hane (b3..b0)",
+        "bsj_join": "Birleştir",
+        "bsj_led": "Yer Değişmiş (8 bit)",
+        "bsj_pout": "Çıkış (hex)"
+      }
+    },
+    "bus_alu4": {
+      "name": "Çok Bitli: 4-Bit ALU'yu Veri Yollarıyla Sürmek",
+      "description": "A ve B 4 bitlik, işlem seçimi 3 bitlik veri yollarından doğrudan ALU'ya girer; sonuç F 4 bitlik tek teldir, yanında Z N C V bayrakları. Başlangıç: 7 + 5 = 12. İşlem: 0 ADD, 1 SUB, 2 AND, 3 OR, 4 XOR, 5 NOR, 6 SLT (A < B ise 1), 7 B'yi geçir. Çıkarmada C ödünç (borrow) bayrağıdır: A < B ise 1.",
+      "labels": {
+        "bal_a": "A (4 bit)",
+        "bal_b": "B (4 bit)",
+        "bal_op": "İşlem (3 bit)",
+        "bal_cin": "Elde Girişi (Cin)",
+        "bal_ledf": "F (4 bit)",
+        "bal_pf": "F (ondalık)",
+        "bal_ledz": "Sıfır (Z)",
+        "bal_ledn": "Negatif (N)",
+        "bal_ledc": "Elde Çıkışı (C)",
+        "bal_ledv": "Taşma (V)"
+      }
+    },
+    "bus_sign_extend": {
+      "name": "Çok Bitli: İşaretli ve İşaretsiz Genişletme (Bit Extender)",
+      "description": "Aynı 4 bitlik sayı iki bit genişleticiyle 8 bite çıkarılır. Sıfırla genişletme üst bitlere 0 koyar ve işaretsiz değeri korur (1010 = 10 → 0000 1010). İşaretle genişletme en üst biti kopyalar ve ikiye tümleyen değeri korur (1010 = −6 → 1111 1010 = −6).",
+      "labels": {
+        "bse_x": "X (4 bit)",
+        "bse_pu": "X işaretsiz",
+        "bse_ps": "X işaretli",
+        "bse_ez": "Sıfırla Genişlet",
+        "bse_es": "İşaretle Genişlet",
+        "bse_lz": "Sıfır dolgulu (8 bit)",
+        "bse_pz": "İşaretsiz ondalık",
+        "bse_ls": "İşaret dolgulu (8 bit)",
+        "bse_pss": "İşaretli ondalık"
+      }
+    },
+    "bus_bit_selector": {
+      "name": "Çok Bitli: Bit Seçici ile Çoklayıcı (MUX)",
+      "description": "Bit seçici, veri yolunu eşit gruplara böler ve seçme girişinin gösterdiği grubu çıkışa verir; yani bir çoklayıcıdır. Üstteki 4 bitlik gruplarla çalışır (1 bit seçme: alt ya da üst yarım bayt), alttaki 1 bitlik gruplarla 8:1 MUX gibi davranır (3 bit seçme). Veri 3C: alt yarım C, üst yarım 3; bit 2 = 1.",
+      "labels": {
+        "bbs_d": "Veri (8 bit)",
+        "bbs_pd": "Veri (hex)",
+        "bbs_half": "Yarım Seç (0 alt, 1 üst)",
+        "bbs_seln": "Yarım Bayt Seçici",
+        "bbs_hex": "Seçilen Yarım Bayt",
+        "bbs_pn": "Seçilen (ikili)",
+        "bbs_idx": "Bit No (0-7)",
+        "bbs_selb": "Tek Bit Seçici (8:1 MUX)",
+        "bbs_lb": "Seçilen Bit"
+      }
+    },
+    "bus_tristate_shared": {
+      "name": "Çok Bitli: Tri-State Tamponlarla Ortak 4-Bit Veri Yolu",
+      "description": "İki 4 bitlik kaynak, bit başına birer tri-state tamponla aynı veri yoluna bağlanır; yol tünellerle (VERİ YOLU) taşınır. Aynı anda yalnız bir EN açık olmalı. İkisi birden açılırsa farklı olan bitler çakışır (0011 + 0101 = 0EE1, kırmızı), ikisi de kapalıysa yol sürülmez (xxxx, gri).",
+      "labels": {
+        "bts_a": "Kaynak A (4 bit)",
+        "bts_ena": "A Yola Yazsın (ENA)",
+        "bts_sa": "A bitleri",
+        "bts_ta0": "Tampon A0",
+        "bts_ta1": "Tampon A1",
+        "bts_ta2": "Tampon A2",
+        "bts_ta3": "Tampon A3",
+        "bts_ja": "A → yol",
+        "bts_tuna": "VERİ YOLU",
+        "bts_b": "Kaynak B (4 bit)",
+        "bts_enb": "B Yola Yazsın (ENB)",
+        "bts_sb": "B bitleri",
+        "bts_tb0": "Tampon B0",
+        "bts_tb1": "Tampon B1",
+        "bts_tb2": "Tampon B2",
+        "bts_tb3": "Tampon B3",
+        "bts_jb": "B → yol",
+        "bts_tunb": "VERİ YOLU",
+        "bts_tunout": "VERİ YOLU",
+        "bts_led": "Ortak Yol (4 bit)",
+        "bts_probe": "Ortak Yol (ikili)"
+      }
+    }
+  },
+  "builtinIcs": {
+    "sub_builtin_full_adder": {
+      "name": "1-Bit Tam Toplayıcı",
+      "description": "A, B ve Cin girişlerini toplayarak Toplam (S) ve Elde (Cout) üreten paketli entegre modülü.",
+      "labels": {
+        "fa_led_s": "Toplam (S)",
+        "fa_led_cout": "Elde (Cout)"
+      }
+    },
+    "sub_builtin_mux2": {
+      "name": "2:1 Çoklayıcı (MUX)",
+      "description": "S seçim girişine göre D0 veya D1 girişini Y çıkışına aktaran 2:1 seçici mantık bloğu.",
+      "labels": {
+        "mux_led_y": "Çıkış Y"
+      }
+    },
+    "sub_builtin_sr_latch": {
+      "name": "SR Flip-Flop (NAND Mandalı)",
+      "description": "Ters mantıklı S' ve R' girişleri ile 1 bit hafıza tutan çapraz bağlı NAND mandalı.",
+      "labels": {}
+    }
+  }
+}

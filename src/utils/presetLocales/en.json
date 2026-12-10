@@ -1,0 +1,393 @@
+{
+  "presets": {
+    "half_adder": {
+      "name": "1-Bit Half Adder",
+      "description": "A basic combinational circuit built from XOR and AND gates that adds the bits A and B (S = A ⊕ B, C = A · B).",
+      "labels": {
+        "sw_A": "Input A",
+        "sw_B": "Input B",
+        "gate_xor": "XOR (Sum S)",
+        "gate_and": "AND (Carry C)",
+        "led_S": "Sum (S)",
+        "led_C": "Carry (C)"
+      }
+    },
+    "full_adder": {
+      "name": "1-Bit Full Adder",
+      "description": "A basic adder that adds the bits A, B and Carry In (Cin) and gives the Sum (S) and Carry Out (Cout).",
+      "labels": {
+        "sw_fa_a": "Input A",
+        "sw_fa_b": "Input B",
+        "sw_fa_cin": "Carry In (Cin)",
+        "fa_1": "1-Bit Full Adder",
+        "led_fa_s": "Sum (S)",
+        "led_fa_cout": "Carry Out (Cout)"
+      }
+    },
+    "xor_gate_internal": {
+      "name": "Inside the XOR Gate (A'B + AB')",
+      "description": "An equivalent XOR logic circuit built from two AND, two NOT and one OR gate.",
+      "labels": {
+        "in_a": "Input A",
+        "in_b": "Input B",
+        "or_1": "OR Output"
+      }
+    },
+    "mux_2to1": {
+      "name": "2:1 Multiplexer (MUX)",
+      "description": "A combinational data selector that passes input D0 to the output when S = 0 and input D1 when S = 1.",
+      "labels": {
+        "in_d0": "Data D0",
+        "in_d1": "Data D1",
+        "in_s": "Select S",
+        "or_out": "OR Output (Y)",
+        "led_y": "Output LED (Y)"
+      }
+    },
+    "d_flip_flop_memory": {
+      "name": "1-Bit Memory with a D Flip-Flop (Register)",
+      "description": "A basic sequential memory circuit that stores input D on the rising edge of the clock pulse (CLK) and passes it to the Q and Q' outputs. With the CLR (clear), PRE (preset) and EN (enable) pins left open the flip-flop works normally.",
+      "labels": {
+        "sw_d": "Data Input (D)",
+        "clk_1": "Clock Pulse (CLK)",
+        "led_q": "Stored Output (Q)",
+        "led_q_bar": "Inverted Output (Q')"
+      }
+    },
+    "t_flip_flop_counter": {
+      "name": "2-Bit Asynchronous Binary Counter with T-FFs (Ripple Counter)",
+      "description": "A 2-bit counter that counts clock pulses through cascaded T flip-flops and gives the count sequence 00, 01, 10, 11. The flip-flops trigger on the rising edge, so Q0' drives the clock of the second flip-flop.",
+      "labels": {
+        "clk_tff": "Clock (CLK)",
+        "led_tff_q0": "Q0 (1s Bit)",
+        "led_tff_q1": "Q1 (2s Bit)"
+      }
+    },
+    "sr_latch_memory": {
+      "name": "SR Latch (Set-Reset Bistable Latch)",
+      "description": "An asynchronous memory cell controlled by momentary SET and RESET buttons that keeps 1 bit of data stored.",
+      "labels": {
+        "btn_s": "SET Button (S)",
+        "btn_r": "RESET Button (R)",
+        "sr_latch_1": "SR Latch",
+        "led_sr_q": "Q (Output)",
+        "led_sr_qbar": "Q' (Inverted Output)"
+      }
+    },
+    "decoder_demo": {
+      "name": "2:4 Decoder (1-of-4 Selector)",
+      "description": "An address decoder that takes a 2-bit address (A1 A0) on a single multi-bit wire and makes exactly one of its 4 output lines active (1). With the EN input at 0 no line is selected.",
+      "labels": {
+        "vcc_dec": "EN (Enable=1)",
+        "sw_dec_a": "Address (A1 A0)",
+        "dec_1": "2:4 Decoder",
+        "led_dec_0": "Line 0 (Y0)",
+        "led_dec_1": "Line 1 (Y1)",
+        "led_dec_2": "Line 2 (Y2)",
+        "led_dec_3": "Line 3 (Y3)"
+      }
+    },
+    "hex_display_demo": {
+      "name": "4-Bit Hex 7-Segment Number Display",
+      "description": "A circuit that shows the value of a 4-bit switch (0000 - 1111) as a hexadecimal digit (0-F) on a realistic LED display. A single 4-bit wire runs between the switch and the display; click the bits one by one to change the number.",
+      "labels": {
+        "hex_sw": "Number (4 bits)",
+        "hex_probe": "Number (binary)",
+        "hex_disp": "Hex 7-Segment Display"
+      }
+    },
+    "tristate_bus": {
+      "name": "Tri-State Buffers & Shared Data Bus (Tri-State Bus)",
+      "description": "A tri-state buffer architecture that lets two different sources share one data bus line without contention.",
+      "labels": {
+        "sw_data_a": "Source 1 (Data A)",
+        "sw_sel": "Bus Select (SEL)",
+        "sw_data_b": "Source 2 (Data B)",
+        "buf_a": "Buffer A",
+        "buf_b": "Buffer B",
+        "bus_led": "Shared Bus LED"
+      }
+    },
+    "alu_bus_splitter": {
+      "name": "4-Bit ALU, Constants and Hex Display",
+      "description": "Constant parts drive the A and B inputs of a 4-bit ALU: A = 3, B = 1, operation code 0 (addition). The result goes over a single 4-bit wire to the hex display, which shows 4. The constant values and the ALU operation can be changed in the settings panel (0 ADD, 1 SUB, 2 AND, 3 OR, 4 XOR, 5 NOR, 6 SLT, 7 pass B).",
+      "labels": {
+        "alu_const_op": "Operation = 0 (ADD)",
+        "gnd_1": "Carry In = 0",
+        "alu_hex": "Result (Hex)"
+      }
+    },
+    "counter_hex_demo": {
+      "name": "4-Bit Synchronous Counter and 7-Segment Hex Display (0-F)",
+      "description": "A 4-bit counter controlled by the clock pulse (CLK) and the Reset (CLR) button; the 4-bit Q output goes over a single wire to the hex display and the 4-bit LED and counts live from 0 to F. With the load (LD), count enable (CT) and direction (U/D) pins left open the counter counts up.",
+      "labels": {
+        "cnt_clk": "Clock Pulse (CLK)",
+        "cnt_rst": "Reset (CLR)",
+        "cnt_core": "4-Bit Synchronous Counter",
+        "cnt_hex": "Hex Display (0-F)",
+        "cnt_led": "Q (4 bits)"
+      }
+    },
+    "magnitude_comparator": {
+      "name": "4-Bit Magnitude Comparator (7485)",
+      "description": "A real 7485 chip compares two 4-bit unsigned numbers (A and B) and sets one of the A>B, A=B, A<B outputs to 1. Splitters spread the 4-bit switches over the single pins. With a single chip, the cascade input I(A=B) is tied to 1 and I(A<B) and I(A>B) to 0; for wider numbers the outputs of the lower chip drive the cascade inputs of the upper chip.",
+      "labels": {
+        "cmp_sw_a": "A (4 bits)",
+        "cmp_sw_b": "B (4 bits)",
+        "cmp_split_a": "A bits",
+        "cmp_split_b": "B bits"
+      }
+    },
+    "priority_encoder_demo": {
+      "name": "8:3 Priority Encoder (74148)",
+      "description": "A real 74148 chip: inputs and outputs are active-low. Of the inputs at 0, the number of the highest one is written INVERTED to the A2' A1' A0' outputs (at start I2' and I5' = 0, so 5 = 101 is chosen and the outputs read 010). GS' = 0 shows that at least one input is active, EO' = 0 that no input is active while the chip is enabled (EO' drives the EI' input of a next 74148 to build a 16:4 encoder).",
+      "labels": {}
+    },
+    "universal_shift_register_demo": {
+      "name": "4-Bit Bidirectional Shift Register (74194)",
+      "description": "A real 74194 chip: the mode input (S1 S0) chooses what happens on each rising clock edge: 00 hold, 01 shift right (DSR → Q0 → Q1 → Q2 → Q3), 10 shift left (DSL → Q3 → Q2 → Q1 → Q0), 11 load the parallel data (D3..D0). At start the mode is 01 and DSR = 1, so the register fills with 1s from Q0 on. Setting the MR' switch to 0 clears the register regardless of the clock.",
+      "labels": {
+        "sh_clk": "Clock Pulse (CLK)",
+        "sh_mode": "Mode (S1 S0)",
+        "sh_clr": "MR' (0 = Reset)",
+        "sh_sr": "DSR (Shift Right Input)",
+        "sh_d": "Parallel Data (D3..D0)",
+        "sh_dbits": "D bits",
+        "sh_sl": "DSL (Shift Left Input)",
+        "sh_qbits": "Q bits",
+        "sh_probe": "Q (binary)"
+      }
+    },
+    "ram_memory_demo": {
+      "name": "16x4-Bit RAM Memory and Hex Display",
+      "description": "A 4-bit RAM with 16 addresses (4-bit address, 4-bit data, separate data input and output): set the address and the data on the 4-bit switches; with WE=1 the data is written to memory on the rising edge of CLK. The data at the selected address is read straight on the hex display.",
+      "labels": {
+        "ram_sw_a": "Address (A3..A0)",
+        "ram_sw_d": "Data (D3..D0)",
+        "ram_clk": "CLK (Write Clock)",
+        "ram_sw_we": "WE (Write Enable)",
+        "ram_vcc": "Read (OE = 1)",
+        "ram_disp": "Read Data (Hex)"
+      }
+    },
+    "full_subtractor_demo": {
+      "name": "1-Bit Full Subtractor",
+      "description": "A full subtractor that computes the Difference (Diff) and Borrow Out (Bout) from the Minuend (A), Subtrahend (B) and Borrow In (Bin) logic switches.",
+      "labels": {
+        "fs_sw_a": "A (Minuend)",
+        "fs_sw_b": "B (Subtrahend)",
+        "fs_sw_bin": "Bin (Borrow In)",
+        "fs_core": "1-Bit Full Subtractor",
+        "fs_led_diff": "Difference (Diff = A⊕B⊕Bin)",
+        "fs_led_bout": "Borrow Out (Bout)"
+      }
+    },
+    "bcd_to_7seg_display_demo": {
+      "name": "BCD/Hex → 7-Segment Decoder and LED Display",
+      "description": "Converts a 4-bit binary code into the 7-segment LED display format (a-g) and shows the digits 0-9 (the letters A-F for 10-15). The decoder has active-high outputs (common-cathode display); a real 74LS47 is active-low.",
+      "labels": {
+        "bcd_disp": "7-Segment Display"
+      }
+    },
+    "decoder_3to8_minterm_demo": {
+      "name": "Minterm Selection with a 3:8 Decoder (74138)",
+      "description": "A real 74138 chip decodes a 3-bit address (A2 A1 A0). The outputs are active-low: the Yi' output the address points to goes 0 (its LED goes dark), the other seven stay 1; so each output is the inverse of a minterm (Yi' = mi'). The chip works only while E3 = 1, E1' = 0, E2' = 0; setting the E3 switch to 0 makes every output 1.",
+      "labels": {
+        "dec_sw_a": "Address (A2 A1 A0)",
+        "dec_split": "Address bits",
+        "dec_sw_en": "E3 (enable = 1)"
+      }
+    },
+    "sap1_micro_cpu_demo": {
+      "name": "SAP-1 Simple CPU (Simple As Possible) Architecture",
+      "description": "The peak of the journey from scratch to a processor: a real-time teaching processor made of a Program Counter (PC), 16x4 Program Memory (RAM), A Register (Accumulator), 4-Bit ALU and Output Display. The address and data buses between the parts are single 4-bit wires; on each clock pulse the PC goes up by one and the word in memory is loaded into the A register.",
+      "labels": {
+        "cpu_clk": "Main Clock (CLK)",
+        "cpu_rst": "Clear (Reset=0)",
+        "cpu_pc": "Program Counter (PC)",
+        "cpu_ram": "16x4 Program Memory (RAM)",
+        "cpu_we": "RAM Write (WE=0)",
+        "cpu_vcc": "Read (OE = 1)",
+        "cpu_reg_a": "A Register (Accumulator)",
+        "cpu_reg_we": "A Register Enable (EN=1)",
+        "cpu_disp": "Output Port (Display)",
+        "cpu_alu_op": "Operation = 0 (ADD)",
+        "cpu_alu_gnd": "Carry = 0"
+      }
+    },
+    "chiptune_music_box": {
+      "name": "8-Bit Chiptune Music Box (Super Mario Melody)",
+      "description": "A music circuit that plays the Super Mario theme as 8-bit chiptune sound on a piezo buzzer, with a clock pulse (CLK), a 4-bit counter and a 16x4 ROM holding the notes. The counter drives the ROM address over a single 4-bit wire; a splitter spreads the ROM output over the buzzer's 4 note pins.",
+      "labels": {
+        "vcc_mario": "Sound Enable (EN=1)",
+        "clk_mario": "Tempo Clock (CLK)",
+        "rst_mario": "Rewind (CLR)",
+        "cnt_mario": "Melody Counter (PC)",
+        "rom_mario": "Melody ROM (Super Mario)",
+        "split_mario": "Note Bits"
+      }
+    },
+    "chiptune_synth_station": {
+      "name": "8-Bit Retro Sound Synthesizer & Music Station Kit",
+      "description": "A sound kit with a clock generator, a 4-bit melody counter, a 16x4 melody ROM, a 7-segment note display and a piezo synthesizer. The ROM's 4-bit output goes straight to the hex display and through a splitter to the buzzer.",
+      "labels": {
+        "vcc_ps": "Power (VCC)",
+        "clk_ps": "Tempo Clock",
+        "rst_ps": "Reset / Restart",
+        "cnt_ps": "Melody Counter",
+        "rom_ps": "Melody ROM (Star Wars Fanfare)",
+        "hex_note": "Note Display (0-F)",
+        "split_ps": "Note Bits",
+        "led_ps": "Signal Active LED"
+      }
+    },
+    "dot_matrix_demo": {
+      "name": "8x8 LED Dot Matrix: Row × Column Crossing",
+      "description": "The matrix is in 'select row/column' mode: a pixel lights when its bit on the row bus and its bit on the column bus are both 1. Splitters build the two 8-bit buses from single lines (numbering starts at 0). VCC drives rows 1-2 and columns 3-4 all the time; the two switches turn rows 5-6 and columns 2 and 5 on and off and show how the lit block grows and shrinks.",
+      "labels": {
+        "sw_eye": "Columns 2 and 5",
+        "sw_smile": "Rows 5 and 6",
+        "mat_cols": "Column Bus (8 bits)",
+        "mat_rows": "Row Bus (8 bits)",
+        "disp_mat": "8x8 Dot Matrix"
+      }
+    },
+    "ascii_keyboard_terminal": {
+      "name": "Keyboard and Text Terminal",
+      "description": "Characters typed on the keyboard wait in a buffer; while AV = 1, on each clock edge the keyboard takes the first character out of the buffer (RE) and the terminal writes the 7-bit ASCII code on OUT to the screen (WE). When the simulation starts, the 'Hello!' in the buffer flows to the screen; then select the keyboard and type (Enter new line, Backspace deletes, Ctrl+L clears the screen). The button clears both.",
+      "labels": {
+        "kbd_unit": "Keyboard",
+        "kbd_clk": "Clock (CLK)",
+        "kbd_clr": "Clear (CLR)",
+        "kbd_av": "Character Available (AV)",
+        "kbd_tty": "Text Terminal"
+      },
+      "keyboard": "Hello!\n"
+    },
+    "rgb_matrix_gpu_painter": {
+      "name": "16x16 RGB Video Display Kit",
+      "description": "A circuit that draws on a 16x16 pixel RGB Video display with X and Y coordinate counters, RGB color switches and Write Enable (WE). The display uses the 8-color model: a splitter builds the 3-bit DATA from the three switches (bit 2 red, bit 1 green, bit 0 blue). On each clock edge the (X, Y) pixel is painted in the chosen color; X's carry output (X = 15) drives Y's count enable, so Y goes up by one at the end of each line (a synchronous counter chain). Change the switches to repaint the screen in a new color; the button turns the screen black.",
+      "labels": {
+        "clk_gpu": "Pixel Clock (CLK)",
+        "cnt_x": "X Coordinate Counter",
+        "cnt_y": "Y Coordinate Counter",
+        "vcc_we": "Write Enable (WE=1)",
+        "btn_rst": "Clear Screen (RST)",
+        "sw_r": "Red (R)",
+        "sw_g": "Green (G)",
+        "sw_b": "Blue (B)",
+        "join_rgb": "Color (R G B)",
+        "gpu_screen": "16x16 RGB Video Display"
+      }
+    },
+    "bus_split_join": {
+      "name": "Multi-Bit: Splitting and Joining an 8-Bit Bus (Splitter)",
+      "description": "A splitter divides an 8-bit bus into two 4-bit halves; each half goes over a single 4-bit wire to its own hex display. A west-facing splitter joins the same halves back into 8 bits with their places swapped (A5 → 5A). The splitter works both ways: the same part both splits and joins.",
+      "labels": {
+        "bsj_sw": "Data (8 bits)",
+        "bsj_pin": "Input (hex)",
+        "bsj_nib": "Split into Halves",
+        "bsj_hexhi": "High Digit (b7..b4)",
+        "bsj_hexlo": "Low Digit (b3..b0)",
+        "bsj_join": "Join",
+        "bsj_led": "Swapped (8 bits)",
+        "bsj_pout": "Output (hex)"
+      }
+    },
+    "bus_alu4": {
+      "name": "Multi-Bit: Driving a 4-Bit ALU with Buses",
+      "description": "A and B (4 bits) and the operation select (3 bits) enter the ALU straight from buses; the result F is a single 4-bit wire, next to the Z N C V flags. At start: 7 + 5 = 12. Operation: 0 ADD, 1 SUB, 2 AND, 3 OR, 4 XOR, 5 NOR, 6 SLT (1 if A < B), 7 pass B. In subtraction C is the borrow flag: 1 if A < B.",
+      "labels": {
+        "bal_a": "A (4 bits)",
+        "bal_b": "B (4 bits)",
+        "bal_op": "Operation (3 bits)",
+        "bal_cin": "Carry In (Cin)",
+        "bal_ledf": "F (4 bits)",
+        "bal_pf": "F (decimal)",
+        "bal_ledz": "Zero (Z)",
+        "bal_ledn": "Negative (N)",
+        "bal_ledc": "Carry Out (C)",
+        "bal_ledv": "Overflow (V)"
+      }
+    },
+    "bus_sign_extend": {
+      "name": "Multi-Bit: Signed and Unsigned Extension (Bit Extender)",
+      "description": "Two bit extenders widen the same 4-bit number to 8 bits. Zero extension puts 0 in the upper bits and keeps the unsigned value (1010 = 10 → 0000 1010). Sign extension copies the top bit and keeps the two's complement value (1010 = −6 → 1111 1010 = −6).",
+      "labels": {
+        "bse_x": "X (4 bits)",
+        "bse_pu": "X unsigned",
+        "bse_ps": "X signed",
+        "bse_ez": "Zero Extend",
+        "bse_es": "Sign Extend",
+        "bse_lz": "Zero-filled (8 bits)",
+        "bse_pz": "Unsigned decimal",
+        "bse_ls": "Sign-filled (8 bits)",
+        "bse_pss": "Signed decimal"
+      }
+    },
+    "bus_bit_selector": {
+      "name": "Multi-Bit: Multiplexer with a Bit Selector (MUX)",
+      "description": "A bit selector divides the bus into equal groups and outputs the group the select input points to; so it is a multiplexer. The upper one works with 4-bit groups (1-bit select: low or high nibble), the lower one with 1-bit groups acts like an 8:1 MUX (3-bit select). Data 3C: low nibble C, high nibble 3; bit 2 = 1.",
+      "labels": {
+        "bbs_d": "Data (8 bits)",
+        "bbs_pd": "Data (hex)",
+        "bbs_half": "Half Select (0 low, 1 high)",
+        "bbs_seln": "Nibble Selector",
+        "bbs_hex": "Selected Nibble",
+        "bbs_pn": "Selected (binary)",
+        "bbs_idx": "Bit No. (0-7)",
+        "bbs_selb": "Single Bit Selector (8:1 MUX)",
+        "bbs_lb": "Selected Bit"
+      }
+    },
+    "bus_tristate_shared": {
+      "name": "Multi-Bit: Shared 4-Bit Bus with Tri-State Buffers",
+      "description": "Two 4-bit sources connect to the same bus through one tri-state buffer per bit; tunnels (DATA BUS) carry the bus. Only one EN should be on at a time. With both on, the differing bits conflict (0011 + 0101 = 0EE1, red); with both off the bus is not driven (xxxx, gray).",
+      "labels": {
+        "bts_a": "Source A (4 bits)",
+        "bts_ena": "A Drives the Bus (ENA)",
+        "bts_sa": "A bits",
+        "bts_ta0": "Buffer A0",
+        "bts_ta1": "Buffer A1",
+        "bts_ta2": "Buffer A2",
+        "bts_ta3": "Buffer A3",
+        "bts_ja": "A → bus",
+        "bts_tuna": "DATA BUS",
+        "bts_b": "Source B (4 bits)",
+        "bts_enb": "B Drives the Bus (ENB)",
+        "bts_sb": "B bits",
+        "bts_tb0": "Buffer B0",
+        "bts_tb1": "Buffer B1",
+        "bts_tb2": "Buffer B2",
+        "bts_tb3": "Buffer B3",
+        "bts_jb": "B → bus",
+        "bts_tunb": "DATA BUS",
+        "bts_tunout": "DATA BUS",
+        "bts_led": "Shared Bus (4 bits)",
+        "bts_probe": "Shared Bus (binary)"
+      }
+    }
+  },
+  "builtinIcs": {
+    "sub_builtin_full_adder": {
+      "name": "1-Bit Full Adder",
+      "description": "A packaged IC module that adds the A, B and Cin inputs and gives the Sum (S) and Carry (Cout).",
+      "labels": {
+        "fa_led_s": "Sum (S)",
+        "fa_led_cout": "Carry (Cout)"
+      }
+    },
+    "sub_builtin_mux2": {
+      "name": "2:1 Multiplexer (MUX)",
+      "description": "A 2:1 selector logic block that passes input D0 or D1 to output Y depending on the select input S.",
+      "labels": {
+        "mux_led_y": "Output Y"
+      }
+    },
+    "sub_builtin_sr_latch": {
+      "name": "SR Flip-Flop (NAND Latch)",
+      "description": "A cross-coupled NAND latch that keeps 1 bit with the inverted-logic S' and R' inputs.",
+      "labels": {}
+    }
+  }
+}

@@ -56,6 +56,8 @@ import {
   type WidePinSide,
 } from '../parts';
 import { te } from './engineText';
+import { FROM_DICT, localizeParts, presetText } from './presetText';
+import { currentLanguage, type Language } from '../i18n';
 export {
   ALU_OP_BITS,
   ALU_OPS,
@@ -1149,6 +1151,8 @@ function simulateCircuitRun(
  * parametric settings (multi-bit bus demos since Aşama 2l, every preset with a parametric part since 3h).
  */
 type ExtenderPatch = Parameters<typeof configureBitExtender>[1];
+/** A preset as the code builds it: its name, description and most labels come from presetLocales (presetText.ts) */
+type RawPreset = Omit<CircuitPreset, 'name' | 'description'>;
 type BusPartOptions = {
   width?: number;
   state?: Partial<CircuitComponentInstance['state']>;
@@ -1188,18 +1192,18 @@ function busWires() {
   return { wires, link };
 }
 
-function busSplitJoinPreset(): CircuitPreset {
-  const sw = busPart('switch', 40, 150, 'Veri (8 bit)', 'bsj_sw', { width: 8, state: { inputValue: 0xa5 } });
-  const pIn = busPart('probe', 160, 60, 'Giriş (hex)', 'bsj_pin', { state: { radix: '16' } });
+function busSplitJoinPreset(): RawPreset {
+  const sw = busPart('switch', 40, 150, FROM_DICT, 'bsj_sw', { width: 8, state: { inputValue: 0xa5 } });
+  const pIn = busPart('probe', 160, 60, FROM_DICT, 'bsj_pin', { state: { radix: '16' } });
   // 8 bits -> two 4-bit halves (end 1 = b3..b0, end 2 = b7..b4)
-  const nib = busPart('splitter', 200, 150, 'Yarımlara Ayır', 'bsj_nib', { splitter: { incoming: 8, fanout: 2 } });
+  const nib = busPart('splitter', 200, 150, FROM_DICT, 'bsj_nib', { splitter: { incoming: 8, fanout: 2 } });
   // each 4-bit half straight into its hex digit
-  const hexHi = hexDigitPart(320, 30, 'Üst Hane (b7..b4)', 'bsj_hexhi');
-  const hexLo = hexDigitPart(460, 30, 'Alt Hane (b3..b0)', 'bsj_hexlo');
+  const hexHi = hexDigitPart(320, 30, FROM_DICT, 'bsj_hexhi');
+  const hexLo = hexDigitPart(460, 30, FROM_DICT, 'bsj_hexlo');
   // the halves crossed over into a west-facing joining splitter: they swap places
-  const join = busPart('splitter', 380, 250, 'Birleştir', 'bsj_join', { splitter: { incoming: 8, fanout: 2 }, rotation: 180 });
-  const led = busPart('led', 450, 230, 'Yer Değişmiş (8 bit)', 'bsj_led', { width: 8 });
-  const pOut = busPart('probe', 450, 300, 'Çıkış (hex)', 'bsj_pout', { state: { radix: '16' } });
+  const join = busPart('splitter', 380, 250, FROM_DICT, 'bsj_join', { splitter: { incoming: 8, fanout: 2 }, rotation: 180 });
+  const led = busPart('led', 450, 230, FROM_DICT, 'bsj_led', { width: 8 });
+  const pOut = busPart('probe', 450, 300, FROM_DICT, 'bsj_pout', { state: { radix: '16' } });
   const { wires, link } = busWires();
   link(sw, sw.outputs[0], pIn, pIn.inputs[0]);
   link(sw, sw.outputs[0], nib, nib.inputs[0]);
@@ -1211,25 +1215,22 @@ function busSplitJoinPreset(): CircuitPreset {
   link(join, join.inputs[0], pOut, pOut.inputs[0]);
   return {
     id: 'bus_split_join',
-    name: 'Çok Bitli: 8-Bit Veri Yolunu Bölme ve Birleştirme (Splitter)',
     category: 'bus',
-    description:
-      '8 bitlik bir veri yolu splitter ile iki 4 bitlik yarıma bölünür; her yarım 4 bitlik tek telle kendi Hex ekranına gider. Aynı yarımlar, batıya bakan bir splitter ile yer değiştirerek yeniden 8 bite birleştirilir (A5 → 5A). Splitter iki yönlüdür: aynı parça hem ayırır hem birleştirir.',
     components: [sw, pIn, nib, hexHi, hexLo, join, led, pOut],
     wires,
   };
 }
 
-function busSignExtendPreset(): CircuitPreset {
-  const x = busPart('switch', 40, 170, 'X (4 bit)', 'bse_x', { width: 4, state: { inputValue: 0xa } });
-  const pu = busPart('probe', 40, 60, 'X işaretsiz', 'bse_pu', { state: { radix: '10u' } });
-  const ps = busPart('probe', 40, 260, 'X işaretli', 'bse_ps', { state: { radix: '10s' } });
-  const ez = busPart('bitExtender', 240, 90, 'Sıfırla Genişlet', 'bse_ez', { extender: { inWidth: 4, outWidth: 8, type: 'zero' } });
-  const es = busPart('bitExtender', 240, 250, 'İşaretle Genişlet', 'bse_es', { extender: { inWidth: 4, outWidth: 8, type: 'sign' } });
-  const lz = busPart('led', 380, 80, 'Sıfır dolgulu (8 bit)', 'bse_lz', { width: 8 });
-  const pz = busPart('probe', 380, 150, 'İşaretsiz ondalık', 'bse_pz', { state: { radix: '10u' } });
-  const ls = busPart('led', 380, 240, 'İşaret dolgulu (8 bit)', 'bse_ls', { width: 8 });
-  const pss = busPart('probe', 380, 310, 'İşaretli ondalık', 'bse_pss', { state: { radix: '10s' } });
+function busSignExtendPreset(): RawPreset {
+  const x = busPart('switch', 40, 170, FROM_DICT, 'bse_x', { width: 4, state: { inputValue: 0xa } });
+  const pu = busPart('probe', 40, 60, FROM_DICT, 'bse_pu', { state: { radix: '10u' } });
+  const ps = busPart('probe', 40, 260, FROM_DICT, 'bse_ps', { state: { radix: '10s' } });
+  const ez = busPart('bitExtender', 240, 90, FROM_DICT, 'bse_ez', { extender: { inWidth: 4, outWidth: 8, type: 'zero' } });
+  const es = busPart('bitExtender', 240, 250, FROM_DICT, 'bse_es', { extender: { inWidth: 4, outWidth: 8, type: 'sign' } });
+  const lz = busPart('led', 380, 80, FROM_DICT, 'bse_lz', { width: 8 });
+  const pz = busPart('probe', 380, 150, FROM_DICT, 'bse_pz', { state: { radix: '10u' } });
+  const ls = busPart('led', 380, 240, FROM_DICT, 'bse_ls', { width: 8 });
+  const pss = busPart('probe', 380, 310, FROM_DICT, 'bse_pss', { state: { radix: '10s' } });
   const { wires, link } = busWires();
   link(x, x.outputs[0], pu, pu.inputs[0]);
   link(x, x.outputs[0], ps, ps.inputs[0]);
@@ -1241,25 +1242,22 @@ function busSignExtendPreset(): CircuitPreset {
   link(es, es.outputs[0], pss, pss.inputs[0]);
   return {
     id: 'bus_sign_extend',
-    name: 'Çok Bitli: İşaretli ve İşaretsiz Genişletme (Bit Extender)',
     category: 'bus',
-    description:
-      "Aynı 4 bitlik sayı iki bit genişleticiyle 8 bite çıkarılır. Sıfırla genişletme üst bitlere 0 koyar ve işaretsiz değeri korur (1010 = 10 → 0000 1010). İşaretle genişletme en üst biti kopyalar ve ikiye tümleyen değeri korur (1010 = −6 → 1111 1010 = −6).",
     components: [x, pu, ps, ez, es, lz, pz, ls, pss],
     wires,
   };
 }
 
-function busBitSelectorPreset(): CircuitPreset {
-  const d = busPart('switch', 40, 180, 'Veri (8 bit)', 'bbs_d', { width: 8, state: { inputValue: 0x3c } });
-  const pd = busPart('probe', 40, 90, 'Veri (hex)', 'bbs_pd', { state: { radix: '16' } });
-  const half = busPart('switch', 180, 240, 'Yarım Seç (0 alt, 1 üst)', 'bbs_half');
-  const selN = busPart('bitSelector', 220, 180, 'Yarım Bayt Seçici', 'bbs_seln', { selector: { dataWidth: 8, groupWidth: 4 } });
-  const hex = hexDigitPart(380, 170, 'Seçilen Yarım Bayt', 'bbs_hex');
-  const pn = busPart('probe', 300, 100, 'Seçilen (ikili)', 'bbs_pn');
-  const idx = busPart('switch', 200, 460, 'Bit No (0-7)', 'bbs_idx', { width: 3, state: { inputValue: 2 } });
-  const selB = busPart('bitSelector', 220, 380, 'Tek Bit Seçici (8:1 MUX)', 'bbs_selb', { selector: { dataWidth: 8, groupWidth: 1 } });
-  const lb = busPart('led', 330, 370, 'Seçilen Bit', 'bbs_lb');
+function busBitSelectorPreset(): RawPreset {
+  const d = busPart('switch', 40, 180, FROM_DICT, 'bbs_d', { width: 8, state: { inputValue: 0x3c } });
+  const pd = busPart('probe', 40, 90, FROM_DICT, 'bbs_pd', { state: { radix: '16' } });
+  const half = busPart('switch', 180, 240, FROM_DICT, 'bbs_half');
+  const selN = busPart('bitSelector', 220, 180, FROM_DICT, 'bbs_seln', { selector: { dataWidth: 8, groupWidth: 4 } });
+  const hex = hexDigitPart(380, 170, FROM_DICT, 'bbs_hex');
+  const pn = busPart('probe', 300, 100, FROM_DICT, 'bbs_pn');
+  const idx = busPart('switch', 200, 460, FROM_DICT, 'bbs_idx', { width: 3, state: { inputValue: 2 } });
+  const selB = busPart('bitSelector', 220, 380, FROM_DICT, 'bbs_selb', { selector: { dataWidth: 8, groupWidth: 1 } });
+  const lb = busPart('led', 330, 370, FROM_DICT, 'bbs_lb');
   const { wires, link } = busWires();
   link(d, d.outputs[0], pd, pd.inputs[0]);
   link(d, d.outputs[0], selN, selN.inputs[0]);
@@ -1271,26 +1269,22 @@ function busBitSelectorPreset(): CircuitPreset {
   link(selB, selB.outputs[0], lb, lb.inputs[0]);
   return {
     id: 'bus_bit_selector',
-    name: 'Çok Bitli: Bit Seçici ile Çoklayıcı (MUX)',
     category: 'bus',
-    description:
-      'Bit seçici, veri yolunu eşit gruplara böler ve seçme girişinin gösterdiği grubu çıkışa verir; yani bir çoklayıcıdır. Üstteki 4 bitlik gruplarla çalışır (1 bit seçme: alt ya da üst yarım bayt), alttaki 1 bitlik gruplarla 8:1 MUX gibi davranır (3 bit seçme). Veri 3C: alt yarım C, üst yarım 3; bit 2 = 1.',
     components: [d, pd, half, selN, hex, pn, idx, selB, lb],
     wires,
   };
 }
 
-function busTriStatePreset(): CircuitPreset {
+function busTriStatePreset(): RawPreset {
   const parts: CircuitComponentInstance[] = [];
   const { wires, link } = busWires();
   const side = (key: 'a' | 'b', y: number, value: number, enabled: boolean) => {
-    const name = key.toUpperCase();
-    const src = busPart('switch', 40, y + 30, `Kaynak ${name} (4 bit)`, `bts_${key}`, { width: 4, state: { inputValue: value } });
-    const en = busPart('switch', 40, y + 130, `${name} Yola Yazsın (EN${name})`, `bts_en${key}`, { state: { on: enabled } });
-    const sp = busPart('splitter', 160, y + 30, `${name} bitleri`, `bts_s${key}`, { splitter: { incoming: 4, fanout: 4 } });
-    const bufs = [0, 1, 2, 3].map((i) => busPart('triState', 240, y + i * 50 - 20, `Tampon ${name}${i}`, `bts_t${key}${i}`));
-    const jn = busPart('splitter', 400, y + 30, `${name} → yol`, `bts_j${key}`, { splitter: { incoming: 4, fanout: 4 }, rotation: 180 });
-    const tun = busPart('tunnel', 450, y + 20, 'VERİ YOLU', `bts_tun${key}`);
+    const src = busPart('switch', 40, y + 30, FROM_DICT, `bts_${key}`, { width: 4, state: { inputValue: value } });
+    const en = busPart('switch', 40, y + 130, FROM_DICT, `bts_en${key}`, { state: { on: enabled } });
+    const sp = busPart('splitter', 160, y + 30, FROM_DICT, `bts_s${key}`, { splitter: { incoming: 4, fanout: 4 } });
+    const bufs = [0, 1, 2, 3].map((i) => busPart('triState', 240, y + i * 50 - 20, FROM_DICT, `bts_t${key}${i}`));
+    const jn = busPart('splitter', 400, y + 30, FROM_DICT, `bts_j${key}`, { splitter: { incoming: 4, fanout: 4 }, rotation: 180 });
+    const tun = busPart('tunnel', 450, y + 20, FROM_DICT, `bts_tun${key}`);
     link(src, src.outputs[0], sp, sp.inputs[0]);
     bufs.forEach((t, i) => {
       link(sp, sp.outputs[i], t, t.inputs[0]);
@@ -1302,18 +1296,15 @@ function busTriStatePreset(): CircuitPreset {
   };
   side('a', 40, 0x3, true);
   side('b', 290, 0x5, false);
-  const tunOut = busPart('tunnel', 600, 220, 'VERİ YOLU', 'bts_tunout');
-  const led = busPart('led', 720, 210, 'Ortak Yol (4 bit)', 'bts_led', { width: 4 });
-  const probe = busPart('probe', 720, 280, 'Ortak Yol (ikili)', 'bts_probe');
+  const tunOut = busPart('tunnel', 600, 220, FROM_DICT, 'bts_tunout');
+  const led = busPart('led', 720, 210, FROM_DICT, 'bts_led', { width: 4 });
+  const probe = busPart('probe', 720, 280, FROM_DICT, 'bts_probe');
   link(tunOut, tunOut.outputs[0], led, led.inputs[0]);
   link(tunOut, tunOut.outputs[0], probe, probe.inputs[0]);
   parts.push(tunOut, led, probe);
   return {
     id: 'bus_tristate_shared',
-    name: 'Çok Bitli: Tri-State Tamponlarla Ortak 4-Bit Veri Yolu',
     category: 'bus',
-    description:
-      "İki 4 bitlik kaynak, bit başına birer tri-state tamponla aynı veri yoluna bağlanır; yol tünellerle (VERİ YOLU) taşınır. Aynı anda yalnız bir EN açık olmalı. İkisi birden açılırsa farklı olan bitler çakışır (0011 + 0101 = 0EE1, kırmızı), ikisi de kapalıysa yol sürülmez (xxxx, gri).",
     components: parts,
     wires,
   };
@@ -1369,12 +1360,12 @@ const memContents = (words: number[]): CircuitComponentInstance['state']['memPag
 const hexDigitPart = (x: number, y: number, label: string, id: string) =>
   busPart('hexDigit', x, y, label, id, { configure: (c) => configureIo(c, { dp: false }) });
 
-function dFlipFlopPreset(): CircuitPreset {
-  const d = busPart('switch', 60, 100, 'Veri Girişi (D)', 'sw_d');
-  const clk = busPart('clock', 60, 220, 'Saat Darbesi (CLK)', 'clk_1');
+function dFlipFlopPreset(): RawPreset {
+  const d = busPart('switch', 60, 100, FROM_DICT, 'sw_d');
+  const clk = busPart('clock', 60, 220, FROM_DICT, 'clk_1');
   const ff = busPart('flipFlopD', 280, 140, 'D Flip-Flop', 'dff_1');
-  const q = busPart('led', 480, 100, 'Kayıtlı Çıkış (Q)', 'led_q');
-  const qn = busPart('led', 480, 220, "Ters Çıkış (Q')", 'led_q_bar');
+  const q = busPart('led', 480, 100, FROM_DICT, 'led_q');
+  const qn = busPart('led', 480, 220, FROM_DICT, 'led_q_bar');
   const { wires, link } = busWires();
   link(d, d.outputs[0], ff, pk(ff, 'd'));
   link(clk, clk.outputs[0], ff, pk(ff, 'clk'));
@@ -1382,22 +1373,19 @@ function dFlipFlopPreset(): CircuitPreset {
   link(ff, pk(ff, 'qn'), qn, qn.inputs[0]);
   return {
     id: 'd_flip_flop_memory',
-    name: 'D Flip-Flop ile 1-Bit Bellek (Kayıtçı)',
     category: 'sequential',
-    description:
-      "Saat darbesinin (CLK) yükselen kenarında Giriş D verisini saklayan ve Q ile Q' çıkışlarına aktaran temel ardışıl bellek devresi. CLR (sıfırla), PRE (kur) ve EN (yetki) bacakları boş bırakıldığında flip-flop normal çalışır.",
     components: [d, clk, ff, q, qn],
     wires,
   };
 }
 
-function tFlipFlopCounterPreset(): CircuitPreset {
+function tFlipFlopCounterPreset(): RawPreset {
   const vcc = busPart('vcc', 50, 70, '1 (High)', 'vcc_tff');
-  const clk = busPart('clock', 50, 170, 'Saat (CLK)', 'clk_tff');
+  const clk = busPart('clock', 50, 170, FROM_DICT, 'clk_tff');
   const t0 = busPart('flipFlopT', 190, 110, 'T-FF 0 (Bit 0)', 'tff_0');
   const t1 = busPart('flipFlopT', 370, 110, 'T-FF 1 (Bit 1)', 'tff_1');
-  const l0 = busPart('led', 290, 260, 'Q0 (1ler Biti)', 'led_tff_q0');
-  const l1 = busPart('led', 470, 260, 'Q1 (2ler Biti)', 'led_tff_q1');
+  const l0 = busPart('led', 290, 260, FROM_DICT, 'led_tff_q0');
+  const l1 = busPart('led', 470, 260, FROM_DICT, 'led_tff_q1');
   const { wires, link } = busWires();
   link(vcc, vcc.outputs[0], t0, pk(t0, 't'));
   link(clk, clk.outputs[0], t0, pk(t0, 'clk'));
@@ -1408,62 +1396,53 @@ function tFlipFlopCounterPreset(): CircuitPreset {
   link(t1, pk(t1, 'q'), l1, l1.inputs[0]);
   return {
     id: 't_flip_flop_counter',
-    name: 'T-FF ile 2-Bit Asenkron İkili Sayaç (Ripple Counter)',
     category: 'sequential',
-    description:
-      "T Flip-Flop elemanlarının kaskat bağlanmasıyla saat darbelerini sayan ve 00, 01, 10, 11 sayma dizisini üreten 2-bit sayaç. Flip-flop'lar yükselen kenarda tetiklendiği için ikinci flip-flop'un saatine Q0' bağlıdır.",
     components: [vcc, clk, t0, t1, l0, l1],
     wires,
   };
 }
 
-function decoder2to4Preset(): CircuitPreset {
-  const en = busPart('vcc', 120, 300, 'EN (Yetki=1)', 'vcc_dec');
-  const a = busPart('switch', 50, 180, 'Adres (A1 A0)', 'sw_dec_a', { width: 2 });
-  const dec = busPart('decoder', 230, 110, '2:4 Kod Çözücü', 'dec_1', {
+function decoder2to4Preset(): RawPreset {
+  const en = busPart('vcc', 120, 300, FROM_DICT, 'vcc_dec');
+  const a = busPart('switch', 50, 180, FROM_DICT, 'sw_dec_a', { width: 2 });
+  const dec = busPart('decoder', 230, 110, FROM_DICT, 'dec_1', {
     configure: (c) => configurePlexer(c, { select: 2, enable: true }),
   });
-  const leds = [0, 1, 2, 3].map((i) => busPart('led', 380, 40 + i * 80, `Hat ${i} (Y${i})`, `led_dec_${i}`));
+  const leds = [0, 1, 2, 3].map((i) => busPart('led', 380, 40 + i * 80, FROM_DICT, `led_dec_${i}`));
   const { wires, link } = busWires();
   link(a, a.outputs[0], dec, pk(dec, 'sel'));
   link(en, en.outputs[0], dec, pk(dec, 'en'));
   leds.forEach((l, i) => link(dec, pk(dec, `out${i}`), l, l.inputs[0]));
   return {
     id: 'decoder_demo',
-    name: '2:4 Kod Çözücü (1-of-4 Decoder Seçici)',
     category: 'bus',
-    description:
-      '2 bitlik adresi (A1 A0) tek bir çok bitli telden alıp çözerek 4 çıkış hattından tam olarak birini aktif (1) yapan adres çözücü devre. EN girişi 0 olursa hiçbir hat seçilmez.',
     components: [en, a, dec, ...leds],
     wires,
   };
 }
 
-function hexDisplayPreset(): CircuitPreset {
-  const v = busPart('switch', 60, 180, 'Sayı (4 bit)', 'hex_sw', { width: 4 });
-  const p = busPart('probe', 60, 70, 'Sayı (ikili)', 'hex_probe');
-  const hex = hexDigitPart(300, 140, 'Hex 7-Segment Ekran', 'hex_disp');
+function hexDisplayPreset(): RawPreset {
+  const v = busPart('switch', 60, 180, FROM_DICT, 'hex_sw', { width: 4 });
+  const p = busPart('probe', 60, 70, FROM_DICT, 'hex_probe');
+  const hex = hexDigitPart(300, 140, FROM_DICT, 'hex_disp');
   const { wires, link } = busWires();
   link(v, v.outputs[0], hex, pk(hex, 'in'));
   link(v, v.outputs[0], p, p.inputs[0]);
   return {
     id: 'hex_display_demo',
-    name: '4-Bit Hex 7-Segment Sayı Göstergesi',
     category: 'bus',
-    description:
-      "4 bitlik anahtarın değerini (0000 - 1111) onaltılık rakam (0-F) olarak gerçekçi LED ekranda gösteren devre. Anahtar ile ekran arasında tek bir 4 bitlik tel vardır; bitlere tek tek tıklayarak sayıyı değiştirin.",
     components: [v, p, hex],
     wires,
   };
 }
 
-function aluConstantsPreset(): CircuitPreset {
+function aluConstantsPreset(): RawPreset {
   const a = busPart('constant', 80, 100, 'A = 3', 'alu_const_a', { width: 4, state: { constValue: 3 } });
   const b = busPart('constant', 80, 160, 'B = 1', 'alu_const_b', { width: 4, state: { constValue: 1 } });
-  const op = busPart('constant', 80, 220, 'İşlem = 0 (ADD)', 'alu_const_op', { width: 3, state: { constValue: 0 } });
-  const cin = busPart('gnd', 80, 280, 'Elde Girişi = 0', 'gnd_1');
+  const op = busPart('constant', 80, 220, FROM_DICT, 'alu_const_op', { width: 3, state: { constValue: 0 } });
+  const cin = busPart('gnd', 80, 280, FROM_DICT, 'gnd_1');
   const alu = busPart('alu', 220, 120, '4-Bit ALU', 'alu_core', { configure: (c) => configureArith(c, { width: 4 }) });
-  const hex = hexDigitPart(420, 100, 'Sonuç (Hex)', 'alu_hex');
+  const hex = hexDigitPart(420, 100, FROM_DICT, 'alu_hex');
   const { wires, link } = busWires();
   link(a, a.outputs[0], alu, pk(alu, 'a'));
   link(b, b.outputs[0], alu, pk(alu, 'b'));
@@ -1472,21 +1451,18 @@ function aluConstantsPreset(): CircuitPreset {
   link(alu, pk(alu, 'out'), hex, pk(hex, 'in'));
   return {
     id: 'alu_bus_splitter',
-    name: '4-Bit ALU, Sabitler ve Hex Gösterge',
     category: 'arithmetic',
-    description:
-      "4 bitlik ALU'nun A ve B girişlerini sabit (Constant) parçaları sürer: A = 3, B = 1, işlem kodu 0 (toplama). Sonuç 4 bitlik tek telle hex göstergeye gider ve 4 görünür. Sabitlerin değeri ve ALU işlemi ayar panelinden değiştirilebilir (0 ADD, 1 SUB, 2 AND, 3 OR, 4 XOR, 5 NOR, 6 SLT, 7 B'yi geçir).",
     components: [a, b, op, cin, alu, hex],
     wires,
   };
 }
 
-function counterHexPreset(): CircuitPreset {
-  const clk = busPart('clock', 60, 100, 'Saat Darbesi (CLK)', 'cnt_clk');
-  const rst = busPart('pushbutton', 60, 180, 'Sıfırla (CLR)', 'cnt_rst');
-  const cnt = busPart('counter', 200, 100, '4-Bit Senkron Sayaç', 'cnt_core', { configure: (c) => configureMem(c, { width: 4 }) });
-  const hex = hexDigitPart(380, 80, 'Hex Ekran (0-F)', 'cnt_hex');
-  const led = busPart('led', 380, 230, 'Q (4 bit)', 'cnt_led', { width: 4 });
+function counterHexPreset(): RawPreset {
+  const clk = busPart('clock', 60, 100, FROM_DICT, 'cnt_clk');
+  const rst = busPart('pushbutton', 60, 180, FROM_DICT, 'cnt_rst');
+  const cnt = busPart('counter', 200, 100, FROM_DICT, 'cnt_core', { configure: (c) => configureMem(c, { width: 4 }) });
+  const hex = hexDigitPart(380, 80, FROM_DICT, 'cnt_hex');
+  const led = busPart('led', 380, 230, FROM_DICT, 'cnt_led', { width: 4 });
   const { wires, link } = busWires();
   link(clk, clk.outputs[0], cnt, pk(cnt, 'clk'));
   link(rst, rst.outputs[0], cnt, pk(cnt, 'clr'));
@@ -1494,21 +1470,18 @@ function counterHexPreset(): CircuitPreset {
   link(cnt, pk(cnt, 'q'), led, led.inputs[0]);
   return {
     id: 'counter_hex_demo',
-    name: '4-Bit Senkron Sayaç ve 7-Segment Hex Gösterge (0-F)',
     category: 'sequential',
-    description:
-      "Saat darbesi (CLK) ve Sıfırla (CLR) butonu ile kontrol edilen 4 bitlik sayaç; 4 bitlik Q çıkışı tek telle hex ekrana ve 4 bitlik LED'e gider, 0'dan F'ye canlı sayar. Sayacın yükleme (LD), sayma izni (CT) ve yön (U/D) bacakları boş bırakıldığında yukarı sayar.",
     components: [clk, rst, cnt, hex, led],
     wires,
   };
 }
 
-function comparatorPreset(): CircuitPreset {
+function comparatorPreset(): RawPreset {
   // 7485 pins: A3 15, A2 13, A1 12, A0 10 / B3 1, B2 14, B1 11, B0 9 / I(A<B) 2, I(A=B) 3, I(A>B) 4 / A>B 5, A=B 6, A<B 7
-  const a = busPart('switch', 40, 40, 'A (4 bit)', 'cmp_sw_a', { width: 4, state: { inputValue: 9 } });
-  const b = busPart('switch', 40, 400, 'B (4 bit)', 'cmp_sw_b', { width: 4, state: { inputValue: 5 } });
-  const sa = busPart('splitter', 160, 40, 'A bitleri', 'cmp_split_a', { splitter: { incoming: 4, fanout: 4 } });
-  const sb = busPart('splitter', 160, 400, 'B bitleri', 'cmp_split_b', { splitter: { incoming: 4, fanout: 4 } });
+  const a = busPart('switch', 40, 40, FROM_DICT, 'cmp_sw_a', { width: 4, state: { inputValue: 9 } });
+  const b = busPart('switch', 40, 400, FROM_DICT, 'cmp_sw_b', { width: 4, state: { inputValue: 5 } });
+  const sa = busPart('splitter', 160, 40, FROM_DICT, 'cmp_split_a', { splitter: { incoming: 4, fanout: 4 } });
+  const sb = busPart('splitter', 160, 400, FROM_DICT, 'cmp_split_b', { splitter: { incoming: 4, fanout: 4 } });
   const pa = busPart('probe', 40, 140, 'A', 'cmp_probe_a', { state: { radix: '10u' } });
   const pb = busPart('probe', 40, 500, 'B', 'cmp_probe_b', { state: { radix: '10u' } });
   const cmp = busPart('ttl7485', 320, 230, '7485', 'cmp_core', { state: { ttlInternal: true } });
@@ -1532,17 +1505,13 @@ function comparatorPreset(): CircuitPreset {
   link(cmp, pk(cmp, 'p7'), lt, lt.inputs[0]);
   return {
     id: 'magnitude_comparator',
-    name: '4-Bit Büyüklük Karşılaştırıcı (7485)',
     category: 'arithmetic',
-    description:
-      'Gerçek 7485 çipi iki adet 4 bitlik işaretsiz sayıyı (A ve B) karşılaştırır ve A>B, A=B, A<B çıkışlarından birini 1 yapar. 4 bitlik anahtarlar ayırıcılarla tek tek bacaklara dağıtılır. '
-      + 'Tek çip kullanıldığı için kademe girişlerinden I(A=B) 1\'e, I(A<B) ve I(A>B) 0\'a bağlıdır; daha geniş sayılar için alt çipin çıkışları üst çipin kademe girişlerine bağlanır.',
     components: [a, b, sa, sb, pa, pb, cmp, one, zero, gt, eq, lt],
     wires,
   };
 }
 
-function priorityEncoderPreset(): CircuitPreset {
+function priorityEncoderPreset(): RawPreset {
   // 74148 pins: I0'..I3' 10-13, I4'..I7' 1-4, EI' 5 / A2' 6, A1' 7, A0' 9, GS' 14, EO' 15 (all active-low)
   const inPins = [10, 11, 12, 13, 1, 2, 3, 4];
   const sws = inPins.map((_, i) =>
@@ -1566,30 +1535,26 @@ function priorityEncoderPreset(): CircuitPreset {
   outs.forEach(([pin], i) => link(enc, pk(enc, `p${pin}`), leds[i], leds[i].inputs[0]));
   return {
     id: 'priority_encoder_demo',
-    name: '8:3 Öncelikli Kodlayıcı (74148)',
     category: 'basic',
-    description:
-      "Gerçek 74148 çipi: girişler ve çıkışlar aktif-düşüktür. 0 olan girişlerden numarası en büyük olanın numarası A2' A1' A0' çıkışlarına TERS olarak yazılır (başlangıçta I2' ve I5' = 0, yani 5 = 101 seçilir ve çıkışlar 010 olur). "
-      + "GS' = 0 en az bir girişin etkin olduğunu, EO' = 0 ise çip etkinken hiçbir girişin etkin olmadığını gösterir (EO' bir sonraki 74148'in EI' girişine bağlanarak 16:4 kodlayıcı yapılır).",
     components: [...sws, en, enc, ...leds],
     wires,
   };
 }
 
-function universalShiftRegisterPreset(): CircuitPreset {
+function universalShiftRegisterPreset(): RawPreset {
   // 74194 pins: MR' 1, DSR 2, D0..D3 3-6, DSL 7 / S0 9, S1 10, CLK 11 / Q3 12, Q2 13, Q1 14, Q0 15
-  const clk = busPart('clock', 640, 20, 'Saat Darbesi (CLK)', 'sh_clk');
-  const mode = busPart('switch', 640, 120, 'Mod (S1 S0)', 'sh_mode', { width: 2, state: { inputValue: 1 } });
-  const mr = busPart('switch', 200, 420, "MR' (0 = Sıfırla)", 'sh_clr', { state: { on: true } });
-  const sr = busPart('switch', 200, 520, 'DSR (Sağa Kaydırma Girişi)', 'sh_sr', { state: { on: true } });
-  const d = busPart('switch', 360, 520, 'Paralel Veri (D3..D0)', 'sh_d', { width: 4, state: { inputValue: 0xa } });
-  const sl = busPart('switch', 600, 420, 'DSL (Sola Kaydırma Girişi)', 'sh_sl');
+  const clk = busPart('clock', 640, 20, FROM_DICT, 'sh_clk');
+  const mode = busPart('switch', 640, 120, FROM_DICT, 'sh_mode', { width: 2, state: { inputValue: 1 } });
+  const mr = busPart('switch', 200, 420, FROM_DICT, 'sh_clr', { state: { on: true } });
+  const sr = busPart('switch', 200, 520, FROM_DICT, 'sh_sr', { state: { on: true } });
+  const d = busPart('switch', 360, 520, FROM_DICT, 'sh_d', { width: 4, state: { inputValue: 0xa } });
+  const sl = busPart('switch', 600, 420, FROM_DICT, 'sh_sl');
   const reg = busPart('ttl74194', 360, 240, '74194', 'sh_core', { state: { ttlInternal: true } });
   const led = busPart('led', 120, 100, 'Q (Q3..Q0)', 'sh_led', { width: 4 });
-  const pq = busPart('probe', 120, 190, 'Q (ikili)', 'sh_probe');
+  const pq = busPart('probe', 120, 190, FROM_DICT, 'sh_probe');
   const { wires, link } = busWires();
   const m = splitBits(link, 'sh_modebits', 'S1 S0', 580, 160, 2, [mode, mode.outputs[0]]);
-  const db = splitBits(link, 'sh_dbits', 'D bitleri', 400, 420, 4, [d, d.outputs[0]]);
+  const db = splitBits(link, 'sh_dbits', FROM_DICT, 400, 420, 4, [d, d.outputs[0]]);
   link(clk, clk.outputs[0], reg, pk(reg, 'p11'));
   link(m, m.outputs[0], reg, pk(reg, 'p9'));
   link(m, m.outputs[1], reg, pk(reg, 'p10'));
@@ -1597,33 +1562,29 @@ function universalShiftRegisterPreset(): CircuitPreset {
   link(sr, sr.outputs[0], reg, pk(reg, 'p2'));
   [3, 4, 5, 6].forEach((pin, i) => link(db, db.outputs[i], reg, pk(reg, `p${pin}`)));
   link(sl, sl.outputs[0], reg, pk(reg, 'p7'));
-  const q = busPart('splitter', 380, 110, 'Q bitleri', 'sh_qbits', { splitter: { incoming: 4, fanout: 4 }, rotation: 90 });
+  const q = busPart('splitter', 380, 110, FROM_DICT, 'sh_qbits', { splitter: { incoming: 4, fanout: 4 }, rotation: 90 });
   [15, 14, 13, 12].forEach((pin, i) => link(reg, pk(reg, `p${pin}`), q, q.outputs[i]));
   link(q, q.inputs[0], led, led.inputs[0]);
   link(q, q.inputs[0], pq, pq.inputs[0]);
   return {
     id: 'universal_shift_register_demo',
-    name: '4-Bit Çift Yönlü Kaydırmalı Yazmaç (74194)',
     category: 'sequential',
-    description:
-      "Gerçek 74194 çipi: mod girişi (S1 S0) her yükselen saat kenarında ne yapılacağını seçer: 00 tut, 01 sağa kaydır (DSR → Q0 → Q1 → Q2 → Q3), 10 sola kaydır (DSL → Q3 → Q2 → Q1 → Q0), 11 paralel veriyi (D3..D0) yükle. "
-      + "Başlangıçta mod 01 ve DSR = 1 olduğu için yazmaç Q0'dan başlayarak 1'lerle dolar. MR' anahtarı 0 yapılınca yazmaç saatten bağımsız sıfırlanır.",
     components: [clk, mode, m, mr, sr, d, db, sl, reg, q, led, pq],
     wires,
   };
 }
 
-function ramMemoryPreset(): CircuitPreset {
-  const a = busPart('switch', 60, 80, 'Adres (A3..A0)', 'ram_sw_a', { width: 4 });
-  const din = busPart('switch', 60, 180, 'Veri (D3..D0)', 'ram_sw_d', { width: 4 });
-  const clk = busPart('clock', 60, 280, 'CLK (Yazma Saati)', 'ram_clk');
-  const we = busPart('switch', 60, 360, 'WE (Yazma İzni)', 'ram_sw_we');
-  const vcc = busPart('vcc', 140, 440, 'Okuma (OE = 1)', 'ram_vcc');
+function ramMemoryPreset(): RawPreset {
+  const a = busPart('switch', 60, 80, FROM_DICT, 'ram_sw_a', { width: 4 });
+  const din = busPart('switch', 60, 180, FROM_DICT, 'ram_sw_d', { width: 4 });
+  const clk = busPart('clock', 60, 280, FROM_DICT, 'ram_clk');
+  const we = busPart('switch', 60, 360, FROM_DICT, 'ram_sw_we');
+  const vcc = busPart('vcc', 140, 440, FROM_DICT, 'ram_vcc');
   const ram = busPart('ram', 240, 80, '16x4 RAM', 'ram_chip', {
     configure: (c) => configureRam(c, { addrWidth: 4, dataWidth: 4 }),
     state: { ramAsyncRead: true },
   });
-  const hex = hexDigitPart(560, 100, 'Okunan Veri (Hex)', 'ram_disp');
+  const hex = hexDigitPart(560, 100, FROM_DICT, 'ram_disp');
   const { wires, link } = busWires();
   link(a, a.outputs[0], ram, pk(ram, 'a'));
   link(din, din.outputs[0], ram, pk(ram, 'din'));
@@ -1633,20 +1594,17 @@ function ramMemoryPreset(): CircuitPreset {
   link(ram, pk(ram, 'd'), hex, pk(hex, 'in'));
   return {
     id: 'ram_memory_demo',
-    name: '16x4-Bit RAM Bellek ve Hex Gösterge',
     category: 'sequential',
-    description:
-      "16 adresli 4 bitlik RAM (4 bit adres, 4 bit veri, ayrı veri girişi ve çıkışı): adresi ve veriyi 4 bitlik anahtarlardan ayarlayın, WE=1 iken CLK'nın yükselen kenarında veri belleğe yazılır. Seçilen adresteki veri doğrudan hex ekranda okunur.",
     components: [a, din, clk, we, vcc, ram, hex],
     wires,
   };
 }
 
-function decoder3to8Preset(): CircuitPreset {
+function decoder3to8Preset(): RawPreset {
   // 74138 pins: A0 1, A1 2, A2 3, E1' 4, E2' 5, E3 6 / Y0'..Y6' 15-9, Y7' 7 (active-low outputs)
-  const a = busPart('switch', 40, 330, 'Adres (A2 A1 A0)', 'dec_sw_a', { width: 3 });
-  const split = busPart('splitter', 160, 330, 'Adres bitleri', 'dec_split', { splitter: { incoming: 3, fanout: 3 } });
-  const en = busPart('switch', 40, 440, 'E3 (yetki = 1)', 'dec_sw_en', { state: { on: true } });
+  const a = busPart('switch', 40, 330, FROM_DICT, 'dec_sw_a', { width: 3 });
+  const split = busPart('splitter', 160, 330, FROM_DICT, 'dec_split', { splitter: { incoming: 3, fanout: 3 } });
+  const en = busPart('switch', 40, 440, FROM_DICT, 'dec_sw_en', { state: { on: true } });
   const low = busPart('gnd', 200, 440, "E1' = E2' = 0", 'dec_gnd');
   const dec = busPart('ttl74138', 320, 220, '74138', 'dec_chip', { state: { ttlInternal: true } });
   const yPins = [15, 14, 13, 12, 11, 10, 9, 7];
@@ -1662,33 +1620,29 @@ function decoder3to8Preset(): CircuitPreset {
   yPins.forEach((pin, i) => link(dec, pk(dec, `p${pin}`), leds[i], leds[i].inputs[0]));
   return {
     id: 'decoder_3to8_minterm_demo',
-    name: '3:8 Kod Çözücü ile Minterm Seçimi (74138)',
     category: 'basic',
-    description:
-      "Gerçek 74138 çipi 3 bitlik adresi (A2 A1 A0) çözer. Çıkışlar aktif-düşüktür: adresin gösterdiği Yi' çıkışı 0 olur (LED'i söner), diğer yedisi 1 kalır; yani her çıkış bir mintermin tersidir (Yi' = mi'). "
-      + "Çip yalnız E3 = 1, E1' = 0, E2' = 0 iken çalışır; E3 anahtarı 0 yapılırsa bütün çıkışlar 1 olur.",
     components: [a, split, en, low, dec, ...leds],
     wires,
   };
 }
 
-function sap1Preset(): CircuitPreset {
-  const clk = busPart('clock', 60, 60, 'Ana Saat (CLK)', 'cpu_clk');
-  const rst = busPart('switch', 60, 140, 'Sıfırla (Reset=0)', 'cpu_rst');
-  const pc = busPart('counter', 180, 60, 'Program Sayacı (PC)', 'cpu_pc', { configure: (c) => configureMem(c, { width: 4 }) });
-  const ram = busPart('ram', 340, 60, '16x4 Program Belleği (RAM)', 'cpu_ram', {
+function sap1Preset(): RawPreset {
+  const clk = busPart('clock', 60, 60, FROM_DICT, 'cpu_clk');
+  const rst = busPart('switch', 60, 140, FROM_DICT, 'cpu_rst');
+  const pc = busPart('counter', 180, 60, FROM_DICT, 'cpu_pc', { configure: (c) => configureMem(c, { width: 4 }) });
+  const ram = busPart('ram', 340, 60, FROM_DICT, 'cpu_ram', {
     configure: (c) => configureRam(c, { addrWidth: 4, dataWidth: 4 }),
     state: { ramAsyncRead: true, memPages: memContents([3, 7, 2, 9, 12, 5, 1, 14, 0, 4, 8, 11, 15, 6, 10, 13]) },
   });
-  const we = busPart('switch', 200, 260, 'RAM Yazma (WE=0)', 'cpu_we');
-  const vcc = busPart('vcc', 260, 330, 'Okuma (OE = 1)', 'cpu_vcc');
-  const regA = busPart('register', 620, 60, 'A Yazmacı (Akümülatör)', 'cpu_reg_a', { configure: (c) => configureMem(c, { width: 4 }) });
-  const regEn = busPart('switch', 500, 170, 'A-Yazmaç İzni (EN=1)', 'cpu_reg_we', { state: { on: true } });
-  const disp = hexDigitPart(780, 60, 'Çıkış Portu (Display)', 'cpu_disp');
+  const we = busPart('switch', 200, 260, FROM_DICT, 'cpu_we');
+  const vcc = busPart('vcc', 260, 330, FROM_DICT, 'cpu_vcc');
+  const regA = busPart('register', 620, 60, FROM_DICT, 'cpu_reg_a', { configure: (c) => configureMem(c, { width: 4 }) });
+  const regEn = busPart('switch', 500, 170, FROM_DICT, 'cpu_reg_we', { state: { on: true } });
+  const disp = hexDigitPart(780, 60, FROM_DICT, 'cpu_disp');
   const alu = busPart('alu', 680, 260, '4-Bit ALU', 'cpu_alu', { configure: (c) => configureArith(c, { width: 4 }) });
   const zero = busPart('constant', 480, 300, 'B = 0', 'cpu_alu_b', { width: 4, state: { constValue: 0 } });
-  const op = busPart('constant', 480, 360, 'İşlem = 0 (ADD)', 'cpu_alu_op', { width: 3, state: { constValue: 0 } });
-  const gnd = busPart('gnd', 480, 420, 'Elde = 0', 'cpu_alu_gnd');
+  const op = busPart('constant', 480, 360, FROM_DICT, 'cpu_alu_op', { width: 3, state: { constValue: 0 } });
+  const gnd = busPart('gnd', 480, 420, FROM_DICT, 'cpu_alu_gnd');
   const { wires, link } = busWires();
   link(clk, clk.outputs[0], pc, pk(pc, 'clk'));
   link(rst, rst.outputs[0], pc, pk(pc, 'clr'));
@@ -1706,24 +1660,21 @@ function sap1Preset(): CircuitPreset {
   link(gnd, gnd.outputs[0], alu, pk(alu, 'cin'));
   return {
     id: 'sap1_micro_cpu_demo',
-    name: 'SAP-1 Basit İşlemci (Simple As Possible CPU) Mimarisi',
     category: 'sequential',
-    description:
-      'Sıfırdan İşlemciye yolculuğunun zirvesi: Program Sayacı (PC), 16x4 Program Belleği (RAM), A Yazmacı (Akümülatör), 4-Bit ALU ve Çıkış Göstergesinden oluşan gerçek zamanlı çalışan eğitim işlemcisi. Parçalar arasındaki adres ve veri yolları 4 bitlik tek tellerdir; her saat darbesinde PC bir artar ve bellekteki sözcük A yazmacına yüklenir.',
     components: [clk, rst, pc, ram, we, vcc, regA, regEn, disp, alu, zero, op, gnd],
     wires,
   };
 }
 
 /** Clock -> 4-bit counter -> 16x4 ROM; returns the parts and the ROM, the wires so far and the link */
-function melodyCore(prefix: string, romLabel: string, notes: number[], cntLabel: string, vccLabel: string) {
-  const vcc = busPart('vcc', 50, 40, vccLabel, `vcc_${prefix}`);
-  const clk = busPart('clock', 50, 110, prefix === 'mario' ? 'Tempo Saati (CLK)' : 'Tempo Saati', `clk_${prefix}`, {
+function melodyCore(prefix: string, notes: number[]) {
+  const vcc = busPart('vcc', 50, 40, FROM_DICT, `vcc_${prefix}`);
+  const clk = busPart('clock', 50, 110, FROM_DICT, `clk_${prefix}`, {
     state: { frequencyHz: 4 },
   });
-  const rst = busPart('pushbutton', 50, 180, prefix === 'mario' ? 'Başa Sar (CLR)' : 'Sıfırla / Başa Al', `rst_${prefix}`);
-  const cnt = busPart('counter', 180, 100, cntLabel, `cnt_${prefix}`, { configure: (c) => configureMem(c, { width: 4 }) });
-  const rom = busPart('rom', 340, 100, romLabel, `rom_${prefix}`, {
+  const rst = busPart('pushbutton', 50, 180, FROM_DICT, `rst_${prefix}`);
+  const cnt = busPart('counter', 180, 100, FROM_DICT, `cnt_${prefix}`, { configure: (c) => configureMem(c, { width: 4 }) });
+  const rom = busPart('rom', 340, 100, FROM_DICT, `rom_${prefix}`, {
     configure: (c) => configureRam(c, { addrWidth: 4, dataWidth: 4 }),
     state: { memPages: memContents(notes) },
   });
@@ -1734,50 +1685,44 @@ function melodyCore(prefix: string, romLabel: string, notes: number[], cntLabel:
   return { vcc, clk, rst, cnt, rom, wires, link };
 }
 
-function chiptuneMusicBoxPreset(): CircuitPreset {
-  const m = melodyCore('mario', 'Melodi ROM (Super Mario)', [9, 9, 15, 9, 15, 7, 9, 15, 11, 15, 15, 15, 4, 15, 15, 15], 'Melodi Sayacı (PC)', 'Ses İzni (EN=1)');
-  const s = splitBits(m.link, 'split_mario', 'Nota Bitleri', 520, 110, 4, [m.rom, pk(m.rom, 'd')]);
+function chiptuneMusicBoxPreset(): RawPreset {
+  const m = melodyCore('mario', [9, 9, 15, 9, 15, 7, 9, 15, 11, 15, 15, 15, 4, 15, 15, 15]);
+  const s = splitBits(m.link, 'split_mario', FROM_DICT, 520, 110, 4, [m.rom, pk(m.rom, 'd')]);
   const buzz = busPart('buzzer', 600, 100, 'Chiptune Piezo Buzzer', 'buzz_mario');
   for (let i = 0; i < 4; i++) m.link(s, s.outputs[i], buzz, pk(buzz, `pitch${i}`));
   m.link(m.vcc, m.vcc.outputs[0], buzz, pk(buzz, 'in'));
   return {
     id: 'chiptune_music_box',
-    name: '8-Bit Chiptune Müzik Kutusu (Super Mario Melodisi)',
     category: 'music_graphics',
-    description:
-      'Saat darbesi (CLK), 4 bitlik sayaç ve notaların yazılı olduğu 16x4 ROM belleğiyle piezo buzzer üzerinden Super Mario temasını 8-bit chiptune ses olarak çalan müzik devresi. Sayaç ROM adresini 4 bitlik tek telle sürer; ROM çıkışı bir splitter ile buzzer\'ın 4 nota bacağına dağıtılır.',
     components: [m.vcc, m.clk, m.rst, m.cnt, m.rom, s, buzz],
     wires: m.wires,
   };
 }
 
-function chiptuneSynthPreset(): CircuitPreset {
-  const m = melodyCore('ps', 'Melodi ROM (Star Wars Fanfare)', [4, 4, 4, 7, 7, 11, 11, 10, 9, 8, 14, 14, 11, 11, 15, 15], 'Melodi Sayacı', 'Güç (VCC)');
-  const hex = hexDigitPart(540, 220, 'Nota Göstergesi (0-F)', 'hex_note');
-  const s = splitBits(m.link, 'split_ps', 'Nota Bitleri', 540, 90, 4, [m.rom, pk(m.rom, 'd')]);
+function chiptuneSynthPreset(): RawPreset {
+  const m = melodyCore('ps', [4, 4, 4, 7, 7, 11, 11, 10, 9, 8, 14, 14, 11, 11, 15, 15]);
+  const hex = hexDigitPart(540, 220, FROM_DICT, 'hex_note');
+  const s = splitBits(m.link, 'split_ps', FROM_DICT, 540, 90, 4, [m.rom, pk(m.rom, 'd')]);
   const buzz = busPart('buzzer', 640, 80, 'Chiptune Synthesizer', 'buzz_ps');
-  const led = busPart('led', 680, 220, 'Sinyal Aktif LED', 'led_ps');
+  const led = busPart('led', 680, 220, FROM_DICT, 'led_ps');
   m.link(m.rom, pk(m.rom, 'd'), hex, pk(hex, 'in'));
   for (let i = 0; i < 4; i++) m.link(s, s.outputs[i], buzz, pk(buzz, `pitch${i}`));
   m.link(m.vcc, m.vcc.outputs[0], buzz, pk(buzz, 'in'));
   m.link(m.vcc, m.vcc.outputs[0], led, led.inputs[0]);
   return {
     id: 'chiptune_synth_station',
-    name: '8-Bit Retro Ses Synthesizer & Müzik İstasyonu Kiti',
     category: 'music_graphics',
-    description:
-      'Saat jeneratörü, 4 bitlik melodi sayacı, 16x4 melodi ROM belleği, 7-segment nota göstergesi ve piezo synthesizer içeren ses üretim kiti. ROM\'un 4 bitlik çıkışı hex göstergeye doğrudan, buzzer\'a bir splitter üzerinden gider.',
     components: [m.vcc, m.clk, m.rst, m.cnt, m.rom, hex, s, buzz, led],
     wires: m.wires,
   };
 }
 
-function dotMatrixPreset(): CircuitPreset {
+function dotMatrixPreset(): RawPreset {
   const vcc = busPart('vcc', 50, 40, 'VCC (1)', 'vcc_mat');
   const gnd = busPart('gnd', 50, 330, 'GND (0)', 'gnd_mat');
-  const colSw = busPart('switch', 50, 120, 'Sütun 2 ve 5', 'sw_eye', { state: { on: true } });
-  const rowSw = busPart('switch', 50, 220, 'Satır 5 ve 6', 'sw_smile', { state: { on: true } });
-  const mat = busPart('dotMatrix', 360, 60, '8x8 Nokta Matris', 'disp_mat', {
+  const colSw = busPart('switch', 50, 120, FROM_DICT, 'sw_eye', { state: { on: true } });
+  const rowSw = busPart('switch', 50, 220, FROM_DICT, 'sw_smile', { state: { on: true } });
+  const mat = busPart('dotMatrix', 360, 60, FROM_DICT, 'disp_mat', {
     configure: (c) => configureIo(c, { cols: 8, rows: 8, matrixInput: 'select' }),
   });
   const { wires, link } = busWires();
@@ -1785,29 +1730,27 @@ function dotMatrixPreset(): CircuitPreset {
   const G: [CircuitComponentInstance, CircuitPin] = [gnd, gnd.outputs[0]];
   const C: [CircuitComponentInstance, CircuitPin] = [colSw, colSw.outputs[0]];
   const R: [CircuitComponentInstance, CircuitPin] = [rowSw, rowSw.outputs[0]];
-  const cols = joinBits(link, 'mat_cols', 'Sütun Yolu (8 bit)', 220, 80, [G, G, C, V, V, C, G, G]);
-  const rows = joinBits(link, 'mat_rows', 'Satır Yolu (8 bit)', 220, 240, [G, V, V, G, G, R, R, G]);
+  const cols = joinBits(link, 'mat_cols', FROM_DICT, 220, 80, [G, G, C, V, V, C, G, G]);
+  const rows = joinBits(link, 'mat_rows', FROM_DICT, 220, 240, [G, V, V, G, G, R, R, G]);
   link(cols, cols.inputs[0], mat, pk(mat, 'col'));
   link(rows, rows.inputs[0], mat, pk(mat, 'row'));
   return {
     id: 'dot_matrix_demo',
-    name: '8x8 LED Nokta Matris: Satır × Sütun Kesişimi',
     category: 'music_graphics',
-    description:
-      "Matris 'satır/sütun seç' modundadır: bir piksel, satır yolundaki ve sütun yolundaki biti aynı anda 1 olduğunda yanar. İki 8 bitlik yol splitter'larla tek tek hatlardan kurulur (sayılar 0'dan başlar). VCC satır 1-2 ile sütun 3-4'ü sürekli sürer; iki anahtar satır 5-6'yı ve sütun 2 ile 5'i açıp kapatarak yanan bloğun nasıl büyüyüp küçüldüğünü gösterir.",
     components: [vcc, gnd, colSw, rowSw, cols, rows, mat],
     wires,
   };
 }
 
-function asciiKeyboardPreset(): CircuitPreset {
+function asciiKeyboardPreset(): RawPreset {
   // Logisim-evolution Keyboard -> TTY: on each clock edge with a character waiting (AV = 1) the keyboard gives up its
   // first character (RE) and the terminal writes the one on OUT (WE); the button clears both
-  const kbd = busPart('keyboard', 60, 60, 'Klavye', 'kbd_unit', { state: { kbdBuf: 'Merhaba!\n', kbdCursor: 9 } });
-  const clk = busPart('clock', 60, 180, 'Saat (CLK)', 'kbd_clk');
-  const clr = busPart('pushbutton', 60, 270, 'Temizle (CLR)', 'kbd_clr');
-  const av = busPart('led', 200, 180, 'Karakter Var (AV)', 'kbd_av');
-  const tty = busPart('tty', 440, 40, 'Metin Terminali', 'kbd_tty');
+  // the starting text in the buffer comes from presetLocales (keyboard), in the language the preset is loaded in
+  const kbd = busPart('keyboard', 60, 60, FROM_DICT, 'kbd_unit', { state: { kbdBuf: FROM_DICT, kbdCursor: 0 } });
+  const clk = busPart('clock', 60, 180, FROM_DICT, 'kbd_clk');
+  const clr = busPart('pushbutton', 60, 270, FROM_DICT, 'kbd_clr');
+  const av = busPart('led', 200, 180, FROM_DICT, 'kbd_av');
+  const tty = busPart('tty', 440, 40, FROM_DICT, 'kbd_tty');
   const { wires, link } = busWires();
   link(clk, clk.outputs[0], kbd, pk(kbd, 'clk'));
   link(clk, clk.outputs[0], tty, pk(tty, 'clk'));
@@ -1819,27 +1762,24 @@ function asciiKeyboardPreset(): CircuitPreset {
   link(clr, clr.outputs[0], tty, pk(tty, 'clr'));
   return {
     id: 'ascii_keyboard_terminal',
-    name: 'Klavye ve Metin Terminali',
     category: 'music_graphics',
-    description:
-      "Klavyeye yazılan karakterler tamponda bekler; AV = 1 iken her saat kenarında klavye ilk karakteri tampondan çıkarır (RE) ve terminal OUT'taki 7 bitlik ASCII kodunu ekrana yazar (WE). Simülasyonu başlatınca tampondaki 'Merhaba!' ekrana akar; sonra klavyeyi seçip yazın (Enter yeni satır, Backspace siler, Ctrl+L ekranı temizler). Düğme ikisini de temizler.",
     components: [kbd, clk, clr, av, tty],
     wires,
   };
 }
 
-function rgbMatrixPreset(): CircuitPreset {
+function rgbMatrixPreset(): RawPreset {
   // Logisim-evolution RGB Video, 16 x 16 pixels at scale 8 in the 8-colour model (DATA bit 2 = R, 1 = G, 0 = B):
   // the X / Y counters drive the 4-bit X / Y inputs directly and every clock edge paints (X, Y) in the switch colour
-  const clk = busPart('clock', 40, 60, 'Piksel Saati (CLK)', 'clk_gpu', { state: { frequencyHz: 8 } });
-  const cx = busPart('counter', 180, 60, 'X-Koordinat Sayacı', 'cnt_x', { configure: (c) => configureMem(c, { width: 4 }) });
-  const cy = busPart('counter', 180, 240, 'Y-Koordinat Sayacı', 'cnt_y', { configure: (c) => configureMem(c, { width: 4 }) });
-  const we = busPart('vcc', 40, 340, 'Yazma İzni (WE=1)', 'vcc_we');
-  const rst = busPart('pushbutton', 40, 640, 'Ekranı Temizle (RST)', 'btn_rst');
-  const r = busPart('switch', 40, 410, 'Kırmızı Renk (R)', 'sw_r', { state: { on: true } });
-  const g = busPart('switch', 40, 480, 'Yeşil Renk (G)', 'sw_g');
-  const b = busPart('switch', 40, 550, 'Mavi Renk (B)', 'sw_b', { state: { on: true } });
-  const scr = busPart('rgbVideo', 500, 40, '16x16 RGB Video Ekranı', 'gpu_screen', {
+  const clk = busPart('clock', 40, 60, FROM_DICT, 'clk_gpu', { state: { frequencyHz: 8 } });
+  const cx = busPart('counter', 180, 60, FROM_DICT, 'cnt_x', { configure: (c) => configureMem(c, { width: 4 }) });
+  const cy = busPart('counter', 180, 240, FROM_DICT, 'cnt_y', { configure: (c) => configureMem(c, { width: 4 }) });
+  const we = busPart('vcc', 40, 340, FROM_DICT, 'vcc_we');
+  const rst = busPart('pushbutton', 40, 640, FROM_DICT, 'btn_rst');
+  const r = busPart('switch', 40, 410, FROM_DICT, 'sw_r', { state: { on: true } });
+  const g = busPart('switch', 40, 480, FROM_DICT, 'sw_g');
+  const b = busPart('switch', 40, 550, FROM_DICT, 'sw_b', { state: { on: true } });
+  const scr = busPart('rgbVideo', 500, 40, FROM_DICT, 'gpu_screen', {
     configure: (c) => configureVideo(c, { width: 16, height: 16, scale: 8, color: 'rgb111' }),
     // the pins and their wires leave along the bottom edge
     state: { labelPos: 'top' },
@@ -1852,7 +1792,7 @@ function rgbMatrixPreset(): CircuitPreset {
   link(cx, pk(cx, 'carry'), cy, pk(cy, 'ct'));
   link(cx, pk(cx, 'q'), scr, pk(scr, 'x'));
   link(cy, pk(cy, 'q'), scr, pk(scr, 'y'));
-  const rgb = joinBits(link, 'join_rgb', 'Renk (R G B)', 300, 480, [
+  const rgb = joinBits(link, 'join_rgb', FROM_DICT, 300, 480, [
     [b, b.outputs[0]],
     [g, g.outputs[0]],
     [r, r.outputs[0]],
@@ -1862,27 +1802,24 @@ function rgbMatrixPreset(): CircuitPreset {
   link(rst, rst.outputs[0], scr, pk(scr, 'rst'));
   return {
     id: 'rgb_matrix_gpu_painter',
-    name: '16x16 RGB Video Ekranı Kiti',
     category: 'music_graphics',
-    description:
-      "X ve Y koordinat sayaçları, RGB renk anahtarları ve Yazma İzni (WE) ile 16x16 piksellik RGB Video ekranına çizim yapan devre. Ekran 8 renk modelindedir: üç anahtar bir splitter'la 3 bitlik DATA'yı kurar (bit 2 kırmızı, bit 1 yeşil, bit 0 mavi). Her saat kenarında (X, Y) pikseli seçilen renge boyanır; X'in elde çıkışı (X = 15) Y'nin sayma iznine bağlı olduğu için Y her satır sonunda bir artar (senkron sayaç zinciri). Anahtarları değiştirip ekranı yeni renkle yeniden boyatın; düğme ekranı siyaha döndürür.",
     components: [clk, cx, cy, we, rst, r, g, b, rgb, scr],
     wires,
   };
 }
 
-function busAluPreset(): CircuitPreset {
-  const a = busPart('switch', 60, 120, 'A (4 bit)', 'bal_a', { width: 4, state: { inputValue: 7 } });
-  const b = busPart('switch', 60, 220, 'B (4 bit)', 'bal_b', { width: 4, state: { inputValue: 5 } });
-  const op = busPart('switch', 200, 40, 'İşlem (3 bit)', 'bal_op', { width: 3, state: { inputValue: 0 } });
-  const cin = busPart('switch', 60, 320, 'Elde Girişi (Cin)', 'bal_cin');
+function busAluPreset(): RawPreset {
+  const a = busPart('switch', 60, 120, FROM_DICT, 'bal_a', { width: 4, state: { inputValue: 7 } });
+  const b = busPart('switch', 60, 220, FROM_DICT, 'bal_b', { width: 4, state: { inputValue: 5 } });
+  const op = busPart('switch', 200, 40, FROM_DICT, 'bal_op', { width: 3, state: { inputValue: 0 } });
+  const cin = busPart('switch', 60, 320, FROM_DICT, 'bal_cin');
   const alu = busPart('alu', 240, 140, '4-Bit ALU', 'bal_alu', { configure: (c) => configureArith(c, { width: 4 }) });
-  const ledF = busPart('led', 460, 120, 'F (4 bit)', 'bal_ledf', { width: 4 });
-  const pF = busPart('probe', 460, 40, 'F (ondalık)', 'bal_pf', { state: { radix: '10u' } });
-  const ledZ = busPart('led', 300, 300, 'Sıfır (Z)', 'bal_ledz');
-  const ledN = busPart('led', 400, 300, 'Negatif (N)', 'bal_ledn');
-  const ledC = busPart('led', 500, 300, 'Elde Çıkışı (C)', 'bal_ledc');
-  const ledV = busPart('led', 600, 300, 'Taşma (V)', 'bal_ledv');
+  const ledF = busPart('led', 460, 120, FROM_DICT, 'bal_ledf', { width: 4 });
+  const pF = busPart('probe', 460, 40, FROM_DICT, 'bal_pf', { state: { radix: '10u' } });
+  const ledZ = busPart('led', 300, 300, FROM_DICT, 'bal_ledz');
+  const ledN = busPart('led', 400, 300, FROM_DICT, 'bal_ledn');
+  const ledC = busPart('led', 500, 300, FROM_DICT, 'bal_ledc');
+  const ledV = busPart('led', 600, 300, FROM_DICT, 'bal_ledv');
   const { wires, link } = busWires();
   link(a, a.outputs[0], alu, pk(alu, 'a'));
   link(b, b.outputs[0], alu, pk(alu, 'b'));
@@ -1896,10 +1833,7 @@ function busAluPreset(): CircuitPreset {
   link(alu, pk(alu, 'v'), ledV, ledV.inputs[0]);
   return {
     id: 'bus_alu4',
-    name: "Çok Bitli: 4-Bit ALU'yu Veri Yollarıyla Sürmek",
     category: 'bus',
-    description:
-      "A ve B 4 bitlik, işlem seçimi 3 bitlik veri yollarından doğrudan ALU'ya girer; sonuç F 4 bitlik tek teldir, yanında Z N C V bayrakları. Başlangıç: 7 + 5 = 12. İşlem: 0 ADD, 1 SUB, 2 AND, 3 OR, 4 XOR, 5 NOR, 6 SLT (A < B ise 1), 7 B'yi geçir. Çıkarmada C ödünç (borrow) bayrağıdır: A < B ise 1.",
     components: [a, b, op, cin, alu, ledF, pF, ledZ, ledN, ledC, ledV],
     wires,
   };
@@ -1908,35 +1842,33 @@ function busAluPreset(): CircuitPreset {
 /**
  * Standard Circuit Presets from "Sıfırdan İşlemciye"
  */
-const RAW_CIRCUIT_PRESETS: CircuitPreset[] = [
+const RAW_CIRCUIT_PRESETS: RawPreset[] = [
   {
     id: 'half_adder',
-    name: '1-Bit Yarım Toplayıcı (Half Adder)',
     category: 'arithmetic',
-    description: 'XOR ve AND kapılarıyla kurulan, A ve B bitlerini toplayan temel kombinasyonel devre (S = A ⊕ B, C = A · B).',
     components: [
       {
-        ...createComponentInstance('switch', 60, 100, 'Giriş A'),
+        ...createComponentInstance('switch', 60, 100, FROM_DICT),
         id: 'sw_A',
       },
       {
-        ...createComponentInstance('switch', 60, 220, 'Giriş B'),
+        ...createComponentInstance('switch', 60, 220, FROM_DICT),
         id: 'sw_B',
       },
       {
-        ...createComponentInstance('xor', 260, 90, 'XOR (Toplam S)'),
+        ...createComponentInstance('xor', 260, 90, FROM_DICT),
         id: 'gate_xor',
       },
       {
-        ...createComponentInstance('and', 260, 210, 'AND (Elde C)'),
+        ...createComponentInstance('and', 260, 210, FROM_DICT),
         id: 'gate_and',
       },
       {
-        ...createComponentInstance('led', 460, 90, 'Toplam (S)'),
+        ...createComponentInstance('led', 460, 90, FROM_DICT),
         id: 'led_S',
       },
       {
-        ...createComponentInstance('led', 460, 210, 'Elde (C)'),
+        ...createComponentInstance('led', 460, 210, FROM_DICT),
         id: 'led_C',
       },
     ].map(updatePinPositions),
@@ -1951,16 +1883,14 @@ const RAW_CIRCUIT_PRESETS: CircuitPreset[] = [
   },
   {
     id: 'full_adder',
-    name: '1-Bit Tam Toplayıcı (Full Adder)',
     category: 'arithmetic',
-    description: 'A, B ve Elde Girişi (Cin) bitlerini toplayarak Toplam (S) ve Elde Çıkışı (Cout) üreten temel toplayıcı.',
     components: [
-      { ...createComponentInstance('switch', 50, 80, 'Giriş A'), id: 'sw_fa_a', state: { on: true } },
-      { ...createComponentInstance('switch', 50, 180, 'Giriş B'), id: 'sw_fa_b', state: { on: true } },
-      { ...createComponentInstance('switch', 50, 280, 'Elde Girişi (Cin)'), id: 'sw_fa_cin', state: { on: false } },
-      { ...createComponentInstance('fullAdder', 260, 150, '1-Bit Tam Toplayıcı'), id: 'fa_1' },
-      { ...createComponentInstance('led', 480, 110, 'Toplam (S)'), id: 'led_fa_s' },
-      { ...createComponentInstance('led', 480, 230, 'Elde Çıkışı (Cout)'), id: 'led_fa_cout' },
+      { ...createComponentInstance('switch', 50, 80, FROM_DICT), id: 'sw_fa_a', state: { on: true } },
+      { ...createComponentInstance('switch', 50, 180, FROM_DICT), id: 'sw_fa_b', state: { on: true } },
+      { ...createComponentInstance('switch', 50, 280, FROM_DICT), id: 'sw_fa_cin', state: { on: false } },
+      { ...createComponentInstance('fullAdder', 260, 150, FROM_DICT), id: 'fa_1' },
+      { ...createComponentInstance('led', 480, 110, FROM_DICT), id: 'led_fa_s' },
+      { ...createComponentInstance('led', 480, 230, FROM_DICT), id: 'led_fa_cout' },
     ].map(updatePinPositions),
     wires: [
       { id: 'w1', fromCompId: 'sw_fa_a', fromPinId: 'sw_fa_a_out', toCompId: 'fa_1', toPinId: 'fa_1_inA', value: 1 },
@@ -1972,17 +1902,15 @@ const RAW_CIRCUIT_PRESETS: CircuitPreset[] = [
   },
   {
     id: 'xor_gate_internal',
-    name: "XOR Kapısının İç Yapısı (A'B + AB')",
     category: 'basic',
-    description: "İki AND, iki NOT ve bir OR kapısı kullanılarak oluşturulan denk XOR mantık devresi.",
     components: [
-      { ...createComponentInstance('switch', 50, 100, 'Giriş A'), id: 'in_a' },
-      { ...createComponentInstance('switch', 50, 260, 'Giriş B'), id: 'in_b' },
+      { ...createComponentInstance('switch', 50, 100, FROM_DICT), id: 'in_a' },
+      { ...createComponentInstance('switch', 50, 260, FROM_DICT), id: 'in_b' },
       { ...createComponentInstance('not', 200, 70, "NOT A (A')"), id: 'not_a' },
       { ...createComponentInstance('not', 200, 290, "NOT B (B')"), id: 'not_b' },
       { ...createComponentInstance('and', 340, 100, "AND (A'B)"), id: 'and_1' },
       { ...createComponentInstance('and', 340, 250, "AND (AB')"), id: 'and_2' },
-      { ...createComponentInstance('or', 490, 180, 'OR Çıkışı'), id: 'or_1' },
+      { ...createComponentInstance('or', 490, 180, FROM_DICT), id: 'or_1' },
       { ...createComponentInstance('led', 630, 180, 'XOR LED'), id: 'led_out' },
     ].map(updatePinPositions),
     wires: [
@@ -1999,18 +1927,16 @@ const RAW_CIRCUIT_PRESETS: CircuitPreset[] = [
   },
   {
     id: 'mux_2to1',
-    name: '2:1 Çoklayıcı (Multiplexer - MUX)',
     category: 'basic',
-    description: "S = 0 iken D0 girişini, S = 1 iken D1 girişini çıkışa ileten kombinasyonel veri seçici devre.",
     components: [
-      { ...createComponentInstance('switch', 50, 80, 'Veri D0'), id: 'in_d0' },
-      { ...createComponentInstance('switch', 50, 220, 'Veri D1'), id: 'in_d1' },
-      { ...createComponentInstance('switch', 50, 340, 'Seçici S'), id: 'in_s' },
+      { ...createComponentInstance('switch', 50, 80, FROM_DICT), id: 'in_d0' },
+      { ...createComponentInstance('switch', 50, 220, FROM_DICT), id: 'in_d1' },
+      { ...createComponentInstance('switch', 50, 340, FROM_DICT), id: 'in_s' },
       { ...createComponentInstance('not', 200, 340, "NOT S (S')"), id: 'not_s' },
       { ...createComponentInstance('and', 340, 100, "AND (D0·S')"), id: 'and_0' },
       { ...createComponentInstance('and', 340, 240, 'AND (D1·S)'), id: 'and_1' },
-      { ...createComponentInstance('or', 480, 170, 'OR Çıkışı (Y)'), id: 'or_out' },
-      { ...createComponentInstance('led', 620, 170, 'Çıkış LED (Y)'), id: 'led_y' },
+      { ...createComponentInstance('or', 480, 170, FROM_DICT), id: 'or_out' },
+      { ...createComponentInstance('led', 620, 170, FROM_DICT), id: 'led_y' },
     ].map(updatePinPositions),
     wires: [
       { id: 'w1', fromCompId: 'in_d0', fromPinId: 'in_d0_out', toCompId: 'and_0', toPinId: 'and_0_in0', value: 0 },
@@ -2027,15 +1953,13 @@ const RAW_CIRCUIT_PRESETS: CircuitPreset[] = [
   tFlipFlopCounterPreset(),
   {
     id: 'sr_latch_memory',
-    name: 'SR Mandalı (Set-Reset Bistable Latch)',
     category: 'sequential',
-    description: 'Anlık SET ve RESET butonlarıyla kontrol edilen, 1 bit veriyi kalıcı olarak hafızasında tutan asenkron bellek hücresi.',
     components: [
-      { ...createComponentInstance('pushbutton', 50, 80, 'SET Butonu (S)'), id: 'btn_s' },
-      { ...createComponentInstance('pushbutton', 50, 220, 'RESET Butonu (R)'), id: 'btn_r' },
-      { ...createComponentInstance('srLatch', 220, 130, 'SR Mandalı'), id: 'sr_latch_1' },
-      { ...createComponentInstance('led', 430, 90, 'Q (Çıkış)'), id: 'led_sr_q' },
-      { ...createComponentInstance('led', 430, 210, "Q' (Ters Çıkış)"), id: 'led_sr_qbar' },
+      { ...createComponentInstance('pushbutton', 50, 80, FROM_DICT), id: 'btn_s' },
+      { ...createComponentInstance('pushbutton', 50, 220, FROM_DICT), id: 'btn_r' },
+      { ...createComponentInstance('srLatch', 220, 130, FROM_DICT), id: 'sr_latch_1' },
+      { ...createComponentInstance('led', 430, 90, FROM_DICT), id: 'led_sr_q' },
+      { ...createComponentInstance('led', 430, 210, FROM_DICT), id: 'led_sr_qbar' },
     ].map(updatePinPositions),
     wires: [
       { id: 'w1', fromCompId: 'btn_s', fromPinId: 'btn_s_out', toCompId: 'sr_latch_1', toPinId: 'sr_latch_1_inS', value: 0 },
@@ -2048,17 +1972,15 @@ const RAW_CIRCUIT_PRESETS: CircuitPreset[] = [
   hexDisplayPreset(),
   {
     id: 'tristate_bus',
-    name: '3 Durumlu Tampon & Ortak Veri Yolu (Tri-State Bus)',
     category: 'bus',
-    description: 'Ortak bir veri yolu hattını iki farklı kaynağın çakışma (contention) olmadan paylaşmasını sağlayan 3 Durumlu Tampon (Tri-State) mimarisi.',
     components: [
-      { ...createComponentInstance('switch', 50, 70, 'Kaynak 1 (Veri A)'), id: 'sw_data_a', state: { on: true } },
-      { ...createComponentInstance('switch', 50, 190, 'Veri Yolu Seçici (SEL)'), id: 'sw_sel', state: { on: false } },
+      { ...createComponentInstance('switch', 50, 70, FROM_DICT), id: 'sw_data_a', state: { on: true } },
+      { ...createComponentInstance('switch', 50, 190, FROM_DICT), id: 'sw_sel', state: { on: false } },
       { ...createComponentInstance('not', 190, 130, 'NOT SEL'), id: 'not_sel' },
-      { ...createComponentInstance('switch', 50, 310, 'Kaynak 2 (Veri B)'), id: 'sw_data_b', state: { on: false } },
-      { ...createComponentInstance('triState', 310, 70, 'Tampon A'), id: 'buf_a' },
-      { ...createComponentInstance('triState', 310, 250, 'Tampon B'), id: 'buf_b' },
-      { ...createComponentInstance('led', 530, 160, 'Ortak Veri Yolu LED'), id: 'bus_led' },
+      { ...createComponentInstance('switch', 50, 310, FROM_DICT), id: 'sw_data_b', state: { on: false } },
+      { ...createComponentInstance('triState', 310, 70, FROM_DICT), id: 'buf_a' },
+      { ...createComponentInstance('triState', 310, 250, FROM_DICT), id: 'buf_b' },
+      { ...createComponentInstance('led', 530, 160, FROM_DICT), id: 'bus_led' },
     ].map(updatePinPositions),
     wires: [
       { id: 'w1', fromCompId: 'sw_data_a', fromPinId: 'sw_data_a_out', toCompId: 'buf_a', toPinId: 'buf_a_inA', value: 1 },
@@ -2078,16 +2000,14 @@ const RAW_CIRCUIT_PRESETS: CircuitPreset[] = [
   ramMemoryPreset(),
   {
     id: 'full_subtractor_demo',
-    name: '1-Bit Tam Çıkarıcı (Full Subtractor)',
     category: 'arithmetic',
-    description: 'Eksilen (A), Çıkan (B) ve Borç Girişi (Bin) mantık anahtarlarıyla Fark (Diff) ve Borç Çıkışı (Bout) hesaplayan tam çıkarıcı devresi.',
     components: [
-      { ...createComponentInstance('switch', 80, 50, 'A (Eksilen)'), id: 'fs_sw_a' },
-      { ...createComponentInstance('switch', 80, 110, 'B (Çıkan)'), id: 'fs_sw_b' },
-      { ...createComponentInstance('switch', 80, 170, 'Bin (Borç Girişi)'), id: 'fs_sw_bin' },
-      { ...createComponentInstance('fullSubtractor', 230, 80, '1-Bit Tam Çıkarıcı'), id: 'fs_core' },
-      { ...createComponentInstance('led', 390, 70, 'Fark (Diff = A⊕B⊕Bin)'), id: 'fs_led_diff' },
-      { ...createComponentInstance('led', 390, 150, 'Borç Çıkışı (Bout)'), id: 'fs_led_bout' },
+      { ...createComponentInstance('switch', 80, 50, FROM_DICT), id: 'fs_sw_a' },
+      { ...createComponentInstance('switch', 80, 110, FROM_DICT), id: 'fs_sw_b' },
+      { ...createComponentInstance('switch', 80, 170, FROM_DICT), id: 'fs_sw_bin' },
+      { ...createComponentInstance('fullSubtractor', 230, 80, FROM_DICT), id: 'fs_core' },
+      { ...createComponentInstance('led', 390, 70, FROM_DICT), id: 'fs_led_diff' },
+      { ...createComponentInstance('led', 390, 150, FROM_DICT), id: 'fs_led_bout' },
     ].map(updatePinPositions),
     wires: [
       { id: 'w1', fromCompId: 'fs_sw_a', fromPinId: 'fs_sw_a_out', toCompId: 'fs_core', toPinId: 'fs_core_inA', value: 0 },
@@ -2099,16 +2019,14 @@ const RAW_CIRCUIT_PRESETS: CircuitPreset[] = [
   },
   {
     id: 'bcd_to_7seg_display_demo',
-    name: 'BCD/Hex → 7-Segment Kod Çözücü ve LED Ekran',
     category: 'basic',
-    description: '4-Bit ikili kodu 7-segment LED göstergesi formatına (a-g) dönüştürerek 0-9 rakamlarını (10-15 için A-F harflerini) görüntüler. Çözücü aktif-yüksek çıkış verir (ortak katot ekran); gerçek 74LS47 aktif-düşüktür.',
     components: [
       { ...createComponentInstance('switch', 60, 50, 'A (Bit 0 LSB)'), id: 'bcd_sw_a' },
       { ...createComponentInstance('switch', 60, 100, 'B (Bit 1)'), id: 'bcd_sw_b' },
       { ...createComponentInstance('switch', 60, 150, 'C (Bit 2)'), id: 'bcd_sw_c' },
       { ...createComponentInstance('switch', 60, 200, 'D (Bit 3 MSB)'), id: 'bcd_sw_d' },
       { ...createComponentInstance('bcdTo7Seg', 210, 80, 'BCD/Hex → 7-Seg'), id: 'bcd_chip' },
-      { ...createComponentInstance('sevenSegment', 380, 90, '7-Segment Ekran'), id: 'bcd_disp' },
+      { ...createComponentInstance('sevenSegment', 380, 90, FROM_DICT), id: 'bcd_disp' },
     ].map(updatePinPositions),
     wires: [
       { id: 'w1', fromCompId: 'bcd_sw_a', fromPinId: 'bcd_sw_a_out', toCompId: 'bcd_chip', toPinId: 'bcd_chip_inA', value: 0 },
@@ -2138,10 +2056,33 @@ const RAW_CIRCUIT_PRESETS: CircuitPreset[] = [
   busTriStatePreset(),
 ];
 
-export const CIRCUIT_PRESETS: CircuitPreset[] = RAW_CIRCUIT_PRESETS.map((preset) => ({
-  ...preset,
-  wires: repairWires(preset.wires, preset.components),
-}));
+/**
+ * The presets with their name, description and part labels in the current UI language (utils/presetLocales). The
+ * parts are made once per language; a preset already on the canvas keeps the language it was loaded in.
+ */
+export const CIRCUIT_PRESETS: CircuitPreset[] = RAW_CIRCUIT_PRESETS.map((raw) => {
+  const parts = new Map<Language, CircuitComponentInstance[]>();
+  return {
+    id: raw.id,
+    get name() {
+      return presetText(raw.id).name;
+    },
+    category: raw.category,
+    get description() {
+      return presetText(raw.id).description;
+    },
+    get components() {
+      const language = currentLanguage();
+      let localized = parts.get(language);
+      if (!localized) {
+        localized = localizeParts(raw.components, presetText(raw.id, language));
+        parts.set(language, localized);
+      }
+      return localized;
+    },
+    wires: repairWires(raw.wires, raw.components),
+  };
+});
 
 /**
  * Recursively trace boolean algebraic expressions backwards from an output pin to input switches

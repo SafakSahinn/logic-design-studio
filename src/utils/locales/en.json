@@ -102,7 +102,7 @@
   "appearance": {
     "chip": { "label": "Chip (app)", "title": "The app's own IC look: inputs on the left, outputs on the right" },
     "classic": { "label": "Classic", "title": "Classic box: each pin on the edge opposite to where its inner pin faces" },
-    "evolution": { "label": "Holy Cross", "title": "Holy Cross box: name on top, labels inside" },
+    "evolution": { "label": "Name on top", "title": "Name-on-top box: the name above the box, labels inside" },
     "logisim_evolution": { "label": "Name strip", "title": "Name strip box: pin stubs, labels, name strip at the bottom" },
     "custom": { "label": "Custom drawing", "title": "Shapes drawn in the appearance editor" }
   },

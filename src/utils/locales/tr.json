@@ -102,7 +102,7 @@
   "appearance": {
     "chip": { "label": "Çip (uygulama)", "title": "Uygulamanın kendi entegre görünümü: girişler solda, çıkışlar sağda" },
     "classic": { "label": "Klasik", "title": "Klasik kutu: pinler iç pinin baktığı yönün karşı kenarında" },
-    "evolution": { "label": "Holy Cross", "title": "Holy Cross kutusu: ad üstte, etiketler içeride" },
+    "evolution": { "label": "Ad üstte", "title": "Ad üstte kutu: ad kutunun üstünde, etiketler içeride" },
     "logisim_evolution": { "label": "Ad şeritli", "title": "Ad şeritli kutu: pin çıkıntıları, etiketler, alt ad şeridi" },
     "custom": { "label": "Özel çizim", "title": "Görünüm düzenleyicide çizilen şekiller" }
   },

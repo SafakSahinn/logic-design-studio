@@ -1201,8 +1201,8 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
                 <button className={textBtn} onClick={() => reset('classic')} title="Klasik kutu, düzenlenebilir şekiller olarak">
                   Klasik
                 </button>
-                <button className={textBtn} onClick={() => reset('evolution')} title="Holy Cross kutusu, düzenlenebilir şekiller olarak">
-                  Holy Cross
+                <button className={textBtn} onClick={() => reset('evolution')} title="Ad üstte kutu, düzenlenebilir şekiller olarak">
+                  Ad üstte
                 </button>
               </div>
             </div>

@@ -16,11 +16,58 @@ import { getPart } from '../parts';
 import { upgradeLegacySubcircuit } from './legacyMemory';
 import { projectReplacer, projectReviver } from './projectCodec';
 import { te } from './engineText';
+import { builtinIcText, FROM_DICT, localizeParts } from './presetText';
+import { currentLanguage, SUPPORTED_LANGUAGES, type Language } from '../i18n';
 
 const SUBCIRCUITS_STORAGE_KEY = 'logicdesign_custom_subcircuits_v1';
 
 // Global runtime registry for fast access during simulation
 const runtimeSubcircuits = new Map<string, CustomSubcircuit>();
+
+/** Inner parts of the starter ICs as the code builds them (labels written FROM_DICT not filled in yet) */
+const builtinParts = new Map<string, CircuitComponentInstance[]>();
+
+/**
+ * A starter IC with its name, description and inner labels in the current UI language (utils/presetLocales, 7f-2b);
+ * the inner parts are made once per language
+ */
+function withBuiltinTexts(def: CustomSubcircuit): CustomSubcircuit {
+  builtinParts.set(def.id, def.components);
+  const parts = new Map<Language, CircuitComponentInstance[]>();
+  const getter = (get: () => unknown): PropertyDescriptor => ({ get, enumerable: true, configurable: true });
+  // redefining the keys keeps their place, so a saved copy has the same key order as before
+  return Object.defineProperties(
+    { ...def },
+    {
+      name: getter(() => builtinIcText(def.id).name),
+      description: getter(() => builtinIcText(def.id).description),
+      components: getter(() => {
+        const language = currentLanguage();
+        let localized = parts.get(language);
+        if (!localized) {
+          localized = localizeParts(def.components, builtinIcText(def.id, language));
+          parts.set(language, localized);
+        }
+        return localized;
+      }),
+    }
+  );
+}
+
+/**
+ * A saved copy of a starter IC that nobody changed (the whole library is saved with the starter ICs in it, in the
+ * language of that moment): it equals the starter IC in one of the languages
+ */
+function isUnchangedBuiltin(saved: CustomSubcircuit, def: CustomSubcircuit): boolean {
+  const raw = builtinParts.get(def.id);
+  if (!raw) return false;
+  const json = JSON.stringify(saved, projectReplacer);
+  return SUPPORTED_LANGUAGES.some((language) => {
+    const text = builtinIcText(def.id, language);
+    const copy = { ...def, name: text.name, description: text.description, components: localizeParts(raw, text) };
+    return JSON.stringify(copy, projectReplacer) === json;
+  });
+}
 
 // Starter built-in custom IC 1: 1-Bit Full Adder
 function createDefaultFullAdder(): CustomSubcircuit {
@@ -36,8 +83,8 @@ function createDefaultFullAdder(): CustomSubcircuit {
 
   const or1 = { ...createComponentInstance('or', 440, 220, 'OR 1'), id: 'fa_or1' };
 
-  const ledS = { ...createComponentInstance('led', 560, 100, 'Toplam (S)'), id: 'fa_led_s' };
-  const ledCout = { ...createComponentInstance('led', 560, 220, 'Elde (Cout)'), id: 'fa_led_cout' };
+  const ledS = { ...createComponentInstance('led', 560, 100, FROM_DICT), id: 'fa_led_s' };
+  const ledCout = { ...createComponentInstance('led', 560, 220, FROM_DICT), id: 'fa_led_cout' };
 
   const comps = [swA, swB, swCin, xor1, and1, xor2, and2, or1, ledS, ledCout].map(updatePinPositions);
 
@@ -68,11 +115,11 @@ function createDefaultFullAdder(): CustomSubcircuit {
     { id: 'p_out_cout', name: 'Cout', type: 'output', targetCompId: 'fa_led_cout', targetPinId: 'fa_led_cout_in' },
   ];
 
-  return {
+  return withBuiltinTexts({
     id: 'sub_builtin_full_adder',
-    name: '1-Bit Tam Toplayıcı',
+    name: FROM_DICT,
     chipCode: 'IC-FA01',
-    description: 'A, B ve Cin girişlerini toplayarak Toplam (S) ve Elde (Cout) üreten paketli entegre modülü.',
+    description: FROM_DICT,
     category: 'custom',
     color: '#3b82f6',
     width: 130,
@@ -81,7 +128,7 @@ function createDefaultFullAdder(): CustomSubcircuit {
     components: comps,
     wires,
     createdAt: 1700000000000,
-  };
+  });
 }
 
 // Starter built-in custom IC 2: 2:1 Multiplexer
@@ -94,7 +141,7 @@ function createDefaultMux2(): CustomSubcircuit {
   const and0 = { ...createComponentInstance('and', 280, 70, 'AND D0'), id: 'mux_and0' };
   const and1 = { ...createComponentInstance('and', 280, 170, 'AND D1'), id: 'mux_and1' };
   const orOut = { ...createComponentInstance('or', 420, 120, 'OR Y'), id: 'mux_or' };
-  const ledY = { ...createComponentInstance('led', 540, 120, 'Çıkış Y'), id: 'mux_led_y' };
+  const ledY = { ...createComponentInstance('led', 540, 120, FROM_DICT), id: 'mux_led_y' };
 
   const comps = [swD0, swD1, swSel, notSel, and0, and1, orOut, ledY].map(updatePinPositions);
 
@@ -116,11 +163,11 @@ function createDefaultMux2(): CustomSubcircuit {
     { id: 'p_out_y', name: 'Y', type: 'output', targetCompId: 'mux_led_y', targetPinId: 'mux_led_y_in' },
   ];
 
-  return {
+  return withBuiltinTexts({
     id: 'sub_builtin_mux2',
-    name: '2:1 Çoklayıcı (MUX)',
+    name: FROM_DICT,
     chipCode: 'IC-MUX01',
-    description: 'S seçim girişine göre D0 veya D1 girişini Y çıkışına aktaran 2:1 seçici mantık bloğu.',
+    description: FROM_DICT,
     category: 'custom',
     color: '#8b5cf6',
     width: 124,
@@ -129,7 +176,7 @@ function createDefaultMux2(): CustomSubcircuit {
     components: comps,
     wires,
     createdAt: 1700000001000,
-  };
+  });
 }
 
 // Starter built-in custom IC 3: SR Latch (NAND)
@@ -163,11 +210,11 @@ function createDefaultSRLatch(): CustomSubcircuit {
     { id: 'p_out_qb', name: "Q'", type: 'output', targetCompId: 'sr_led_qbar', targetPinId: 'sr_led_qbar_in' },
   ];
 
-  return {
+  return withBuiltinTexts({
     id: 'sub_builtin_sr_latch',
-    name: "SR Flip-Flop (NAND Mandalı)",
+    name: FROM_DICT,
     chipCode: 'IC-SR01',
-    description: "Ters mantıklı S' ve R' girişleri ile 1 bit hafıza tutan çapraz bağlı NAND mandalı.",
+    description: FROM_DICT,
     category: 'custom',
     color: '#059669',
     width: 124,
@@ -176,7 +223,7 @@ function createDefaultSRLatch(): CustomSubcircuit {
     components: comps,
     wires,
     createdAt: 1700000002000,
-  };
+  });
 }
 
 /**
@@ -192,6 +239,9 @@ export function initSubcircuits(): CustomSubcircuit[] {
       const parsed: CustomSubcircuit[] = JSON.parse(raw, projectReviver);
       if (Array.isArray(parsed)) {
         parsed.forEach((item) => {
+          // an unchanged saved starter IC gives way to the built-in one, which follows the UI language
+          const builtin = defaults.find((def) => def.id === item?.id);
+          if (builtin && isUnchangedBuiltin(item, builtin)) return;
           // a 2.7.1-rule RAM / ROM inside becomes an evolution one (saved so the next time the library is written)
           if (item && item.id) runtimeSubcircuits.set(item.id, Array.isArray(item.components) ? upgradeLegacySubcircuit(item).def : item);
         });
