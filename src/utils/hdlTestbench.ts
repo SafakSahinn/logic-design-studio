@@ -3,6 +3,7 @@ import { simulateCircuit } from './circuitEngine';
 import { getTopLevelPorts, getTopModuleName, type PortDecl } from './hdlGenerator';
 import { cellText, circuitHasState, parseTestVector, type TvRow, type TvSignal } from './testVectorRunner';
 import { getPart, isClockPart } from '../parts';
+import { te } from './engineText';
 
 /*
  * HDL testbenches from test vectors (Aşama 3i). The testbench instantiates the module that generateVerilog /
@@ -67,11 +68,11 @@ function plan(
   const tv = parseTestVector(components, wires, text);
   if (tv.errors.length > 0) return { errors: tv.errors };
   const bad = tv.rows.flatMap((r) => [
-    ...r.errors.map((e) => `Satır ${r.line}: ${e}`),
-    ...r.cells.flatMap((c) => (c.kind === 'bad' ? [`Satır ${r.line}: ${c.msg}`] : [])),
+    ...r.errors.map((e) => te('testbench.rowError', { line: r.line, msg: e })),
+    ...r.cells.flatMap((c) => (c.kind === 'bad' ? [te('testbench.rowError', { line: r.line, msg: c.msg })] : [])),
   ]);
   if (bad.length > 0) return { errors: bad };
-  if (tv.rows.length === 0) return { errors: ['Test vektöründe satır yok.'] };
+  if (tv.rows.length === 0) return { errors: [te('testbench.noRows')] };
 
   const top = getTopModuleName(circuitName);
   const ports = getTopLevelPorts(circuitName, components, wires);
@@ -167,25 +168,23 @@ function plan(
     merged = true;
     groups = [tv.rows.map((_, i) => i)];
     notes.push(
-      `Devrede bellek var ve test ${resets.filter(Boolean).length} kez sıfırlanıyor; ${MAX_INSTANCES} örnekten fazlası yerine tek modül örneği kullanıldı, sıfırlamalar arasında durum korunur (uygulama içi koşturucudan farklı olabilir).`
+      te('testbench.merged', { resets: resets.filter(Boolean).length, max: MAX_INSTANCES })
     );
   }
   const drivesUnknown = tv.rows.some((r) =>
     r.cells.some((c, i) => tv.columns[i].role === 'in' && (c.kind === 'float' || (c.kind === 'val' && c.bits.some((b) => b !== 0 && b !== 1))))
   );
   if (drivesUnknown) {
-    notes.push("Bazı girişler x ya da <float> ile sürülüyor: HDL'de E (kısa devre) değeri yok, simülatörün E verdiği yerde HDL x verir; bu satırların sonucu farklı olabilir.");
+    notes.push(te('testbench.unknownDrive'));
   }
   if (components.some((c) => c.type === 'asciiKeyboard')) {
-    notes.push("ASCII klavye HDL'de giriş portudur (veri ve strobe tuvaldeki değerinde tutulur); klavyenin CLR ile strobe'u temizlemesi modellenmez.");
+    notes.push(te('testbench.asciiKeyboard'));
   }
   if (components.some((c) => c.type === 'keyboard' || c.type === 'telnet')) {
-    notes.push(
-      "Klavye / Telnet HDL'de giriş portudur (OUT ve AV tuvaldeki değerinde tutulur); tamponun okundukça ilerlemesi modellenmez, uygulama içi koşturucudan farklı olabilir."
-    );
+    notes.push(te('testbench.keyboard'));
   }
   if (components.some((c) => c.type === 'random' && !(c.state.randomSeed ?? 0))) {
-    notes.push('Tohumu 0 olan rastgele sayı üreteci simülatörde her açılışta farklı başlar; beklenen değerleri tutmayabilir.');
+    notes.push(te('testbench.randomSeed'));
   }
   // Notes of component-registry parts, once per part type, in the order the types first appear
   for (const type of new Set(components.map((c) => c.type))) {
@@ -230,10 +229,10 @@ export function generateVerilogTestbench(
   L.push(`// Date: ${new Date().toISOString()}`);
   L.push('// Standard: IEEE 1364-2001 (Verilog HDL)');
   L.push('// =============================================================================');
-  L.push('// Her adım: sıralı bir testin devamıysa önce tüm saatler terslenir ve devre oturur, sonra adımın');
-  L.push('// girişleri verilir, devre yine oturur ve çıkış / saat sütunları denetlenir. Sıfırlama (yeni <set> ya da');
-  L.push(P.groups.length > 1 ? '// kombinasyonel satır) yeni bir modül örneğiyle yapılır: her örnek açılış durumundan başlar.' : '// kombinasyonel satır) girişleri ve saatleri açılış değerine döndürür.');
-  for (const n of P.notes) L.push(`// NOT: ${n}`);
+  L.push(`// ${te('testbench.steps1')}`);
+  L.push(`// ${te('testbench.steps2')}`);
+  L.push(`// ${te(P.groups.length > 1 ? 'testbench.steps3Module' : 'testbench.steps3Single')}`);
+  for (const n of P.notes) L.push(`// ${te('testbench.note', { note: n })}`);
   L.push('`timescale 1ns / 1ps');
   L.push('');
   L.push(`module ${P.name};`);
@@ -253,7 +252,7 @@ export function generateVerilogTestbench(
   L.push('');
 
   P.groups.forEach((_, g) => {
-    L.push(`  // Modül örneği ${g}`);
+    L.push(`  // ${te('testbench.moduleInstance', { n: g })}`);
     for (const p of P.ports) {
       if (p.dir === 'in') L.push(`  reg ${decl(p.width)}${sig(g, p.name)} = ${vLit(P.held.get(p.name)!)};`);
       else L.push(`  wire ${decl(p.width)}${sig(g, p.name)};`);
@@ -267,11 +266,11 @@ export function generateVerilogTestbench(
   L.push('  initial begin');
   L.push('    n_pass = 0;');
   L.push('    n_fail = 0;');
-  L.push(`    #${STEP_NS}; // açılış: devre oturur (t = 0'daki x -> 0/1 geçişleri kenar sayılmaz)`);
+  L.push(`    #${STEP_NS}; // ${te('testbench.powerUp')}`);
   P.groups.forEach((rows, g) => {
     rows.forEach((ri, k) => {
       const row = P.rows[ri];
-      L.push(`    // satır ${row.line}${row.set ? ` (set ${row.set}, seq ${row.seq})` : ''}`);
+      L.push(`    // ${te('testbench.row', { line: row.line })}${row.set ? ` (set ${row.set}, seq ${row.seq})` : ''}`);
       if (P.resets[ri] && k > 0) {
         // Same instance (no memory, or merged): inputs and clocks back to their power-up values
         for (const p of P.ports) if (p.dir === 'in') L.push(`    ${sig(g, p.name)} = ${vLit(P.held.get(p.name)!)};`);
@@ -292,7 +291,7 @@ export function generateVerilogTestbench(
         if (col.role === 'in') return;
         const cell = row.cells[i];
         const s = sig(g, col.name);
-        const show = `$display("HATA satır %0d: ${col.name} = %b, beklenen ${cellText(cell, col.width)}", ${row.line}, ${s});`;
+        const show = `$display("${te('testbench.fail', { name: col.name, expected: cellText(cell, col.width) })}", ${row.line}, ${s});`;
         if (cell.kind === 'float') L.push(`    if (!all_unknown(${s}, ${col.width})) begin ${show} row_ok = 1'b0; end`);
         else if (cell.kind === 'val') {
           const mask = cell.bits.map((b): Bit => (b === 'X' ? 0 : 1));
@@ -304,7 +303,7 @@ export function generateVerilogTestbench(
       L.push('    if (row_ok) n_pass = n_pass + 1; else n_fail = n_fail + 1;');
     });
   });
-  L.push('    $display("Geçen: %0d, Hatalı: %0d", n_pass, n_fail);');
+  L.push(`    $display("${te('testbench.summary')}", n_pass, n_fail);`);
   L.push('    $finish;');
   L.push('  end');
   L.push('endmodule');
@@ -347,10 +346,10 @@ export function generateVhdlTestbench(
   L.push(`-- Date: ${new Date().toISOString()}`);
   L.push('-- Standard: IEEE 1076-1993 / 1076-2008 (VHDL)');
   L.push('-- =============================================================================');
-  L.push('-- Her adım: sıralı bir testin devamıysa önce tüm saatler terslenir ve devre oturur, sonra adımın');
-  L.push('-- girişleri verilir, devre yine oturur ve çıkış / saat sütunları denetlenir. Sıfırlama (yeni <set> ya da');
-  L.push(P.groups.length > 1 ? '-- kombinasyonel satır) yeni bir entity örneğiyle yapılır: her örnek açılış durumundan başlar.' : '-- kombinasyonel satır) girişleri ve saatleri açılış değerine döndürür.');
-  for (const n of P.notes) L.push(`-- NOT: ${n}`);
+  L.push(`-- ${te('testbench.steps1')}`);
+  L.push(`-- ${te('testbench.steps2')}`);
+  L.push(`-- ${te(P.groups.length > 1 ? 'testbench.steps3Entity' : 'testbench.steps3Single')}`);
+  for (const n of P.notes) L.push(`-- ${te('testbench.note', { note: n })}`);
   L.push('');
   L.push('library IEEE;');
   L.push('use IEEE.STD_LOGIC_1164.ALL;');
@@ -387,7 +386,7 @@ export function generateVhdlTestbench(
   L.push("    return std_logic'image(v)(2 to 2);");
   L.push('  end function;');
   P.groups.forEach((_, g) => {
-    L.push(`  -- entity örneği ${g}`);
+    L.push(`  -- ${te('testbench.entityInstance', { n: g })}`);
     for (const p of P.ports) {
       const init = p.dir === 'in' ? ` := ${hLit(P.held.get(p.name)!)}` : '';
       L.push(`  signal ${sig(g, p.name)} : ${typ(p.width)}${init};`);
@@ -404,11 +403,11 @@ export function generateVhdlTestbench(
   L.push('    variable n_pass, n_fail : integer := 0;');
   L.push('    variable row_ok : boolean;');
   L.push('  begin');
-  L.push(`    wait for ${STEP_NS} ns; -- açılış: devre oturur`);
+  L.push(`    wait for ${STEP_NS} ns; -- ${te('testbench.powerUpShort')}`);
   P.groups.forEach((rows, g) => {
     rows.forEach((ri, k) => {
       const row = P.rows[ri];
-      L.push(`    -- satır ${row.line}${row.set ? ` (set ${row.set}, seq ${row.seq})` : ''}`);
+      L.push(`    -- ${te('testbench.row', { line: row.line })}${row.set ? ` (set ${row.set}, seq ${row.seq})` : ''}`);
       if (P.resets[ri] && k > 0) {
         for (const p of P.ports) if (p.dir === 'in') L.push(`    ${sig(g, p.name)} <= ${hLit(P.held.get(p.name)!)};`);
         L.push(`    wait for ${STEP_NS} ns;`);
@@ -428,14 +427,14 @@ export function generateVhdlTestbench(
         if (col.role === 'in') return;
         const cell = row.cells[i];
         const s = sig(g, col.name);
-        const show = `report "HATA satir ${row.line}: ${col.name} = " & img(${s}) & ", beklenen ${ascii(cellText(cell, col.width))}" severity error; row_ok := false;`;
+        const show = `report "${ascii(te('testbench.vhdlFail', { line: row.line, name: col.name }))}" & img(${s}) & "${ascii(te('testbench.vhdlExpected', { expected: cellText(cell, col.width) }))}" severity error; row_ok := false;`;
         if (cell.kind === 'float') L.push(`    if not all_unknown(${s}) then ${show} end if;`);
         else if (cell.kind === 'val' && cell.bits.some((b) => b !== 'X')) L.push(`    if not std_match(${s}, ${hLit(cell.bits, true)}) then ${show} end if;`);
       });
       L.push('    if row_ok then n_pass := n_pass + 1; else n_fail := n_fail + 1; end if;');
     });
   });
-  L.push('    report "Gecen: " & integer\'image(n_pass) & ", Hatali: " & integer\'image(n_fail);');
+  L.push(`    report "${ascii(te('testbench.vhdlPassed'))}" & integer'image(n_pass) & "${ascii(te('testbench.vhdlFailed'))}" & integer'image(n_fail);`);
   L.push('    wait;');
   L.push('  end process;');
   L.push('end architecture sim;');

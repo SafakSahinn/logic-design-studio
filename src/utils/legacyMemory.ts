@@ -17,6 +17,7 @@ import { configureRam, createComponentInstance, pinKey, updatePinPositions, type
 import { repairWires, rerouteWiresToRemappedPins, snapPt10, snapTo10 } from './wiringEngine';
 import { upgradeJoystickPins } from './legacyJoystick';
 import { upgradeRtcPins } from './legacyRtc';
+import { te } from './engineText';
 
 export type LegacyRamBus = 'combined' | 'asynch' | 'separate';
 
@@ -204,9 +205,11 @@ export function upgradeLegacySubcircuit(def: CustomSubcircuit): { def: CustomSub
 export function legacyMemoryNote(r: LegacyMemoryReport): string {
   if (!r.converted) return '';
   const extra = [
-    r.selectCut ? `${r.selectCut} parçada sel bacağı ve teli kalktı` : '',
-    r.inverters ? `${r.inverters} RAM'e yazma için WE = OE' NOT kapısı eklendi` : '',
-    r.links ? `${r.links} RAM'in WE bacağı OE'ye bağlandı` : '',
+    r.selectCut ? te('legacyMemory.selectCut', { n: r.selectCut }) : '',
+    r.inverters ? te('legacyMemory.inverters', { n: r.inverters }) : '',
+    r.links ? te('legacyMemory.links', { n: r.links }) : '',
   ].filter(Boolean);
-  return `${r.converted} eski kurallı RAM / ROM yeni kurallara çevrildi${extra.length ? ` (${extra.join('; ')})` : ''}`;
+  return extra.length
+    ? te('legacyMemory.convertedDetails', { n: r.converted, details: extra.join('; ') })
+    : te('legacyMemory.converted', { n: r.converted });
 }

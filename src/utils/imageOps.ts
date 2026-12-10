@@ -4,6 +4,7 @@
  * circuitEngine so the tests can run them without a browser.
  */
 import { IMAGE_MAX_DIMENSION, imageOptimizedSize, type ImageScale, whiteToTransparent } from './circuitEngine';
+import { te } from './engineText';
 
 /** File types evolution's chooser offers (ImageIO also reads BMP, which its clipboard paste accepts) */
 export const IMAGE_FILE_ACCEPT = '.png,.jpg,.jpeg,.gif,.bmp,image/png,image/jpeg,image/gif,image/bmp';
@@ -37,7 +38,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Resim çözülemedi.'));
+    img.onerror = () => reject(new Error(te('image.decodeFailed')));
     img.src = src;
   });
 }

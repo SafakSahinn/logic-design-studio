@@ -1,0 +1,131 @@
+{
+  "truthTable": {
+    "inputFallback": "Giriş",
+    "capped": "Tabloya en fazla {{max}} giriş biti alınabilir; {{rest}} şu anki değerinde sabit tutuldu.",
+    "noMinimize": "Tabloda {{bits}} giriş biti var; en sade ifade (Quine-McCluskey) ve Karnaugh haritası en fazla {{max}} bit için hesaplanır.",
+    "stateful": "Devrede bellek elemanı var ({{parts}}): çıkışlar, elemanların şu anki iç durumu için hesaplandı."
+  },
+  "expression": {
+    "unexpectedEnd": "Beklenmedik ifade sonu",
+    "expectedFound": "'{{expected}}' bekleniyordu, ancak '{{found}}' bulundu",
+    "expected": "İfade bekleniyordu",
+    "badTerm": "Geçersiz terim: '{{term}}'",
+    "noVariable": "İfadede en az 1 mantıksal değişken (A, B vb.) bulunmalıdır.",
+    "output": "Çıkış F",
+    "input": "Giriş {{name}}",
+    "const1": "Sabit 1",
+    "const0": "Sabit 0"
+  },
+  "hdl": {
+    "multiDriver": "{{net}}: birden fazla sürücü var (çakışma); simülatörde bu hat E (çakışma) olur.",
+    "pullConflict": "{{sig}}: çakışan pull dirençleri, simülatörde sürülmeyince E; burada pull yok",
+    "pull": "{{sig}}: pull direnci, sürülmeyince {{level}} okunur (FPGA içinde pull yoktur, sentez aracı desteklemeyebilir)",
+    "busBitConflict": "bir veri yolu biti birden fazla kaynaktan sürülüyor ({{sources}}): simülatörde E (çakışma), burada ilki okundu.",
+    "widthMismatch": "{{pin}}: genişlikleri uyumsuz pinler ({{widths}} bit) aynı hatta; simülatörde x okunur, burada 0 bağlandı.",
+    "noSubcircuit": "{{part}}: alt devre tanımı bulunamadı, çıkışlar 0 kabul edildi.",
+    "unsupported": "{{part}}: '{{type}}' bileşeni HDL'e çevrilemiyor, çıkışları 0 bırakıldı.",
+    "openInputs": "boştaki giriş(ler) {{pins}}: simülatörde x, burada 0'a bağlandı",
+    "floatingParts": "boşta girişi olan parçalar ({{parts}}): simülatörde x/E görünen bu girişler sentezlenebilirlik için 0'a bağlandı, sonuç simülatörden farklı olabilir.",
+    "project": "Sıfırdan İşlemciye (From Zero to CPU)",
+    "noPorts": "Devrede harici I/O portu yok"
+  },
+  "testbench": {
+    "rowError": "Satır {{line}}: {{msg}}",
+    "noRows": "Test vektöründe satır yok.",
+    "merged": "Devrede bellek var ve test {{resets}} kez sıfırlanıyor; {{max}} örnekten fazlası yerine tek modül örneği kullanıldı, sıfırlamalar arasında durum korunur (uygulama içi koşturucudan farklı olabilir).",
+    "unknownDrive": "Bazı girişler x ya da <float> ile sürülüyor: HDL'de E (kısa devre) değeri yok, simülatörün E verdiği yerde HDL x verir; bu satırların sonucu farklı olabilir.",
+    "asciiKeyboard": "ASCII klavye HDL'de giriş portudur (veri ve strobe tuvaldeki değerinde tutulur); klavyenin CLR ile strobe'u temizlemesi modellenmez.",
+    "keyboard": "Klavye / Telnet HDL'de giriş portudur (OUT ve AV tuvaldeki değerinde tutulur); tamponun okundukça ilerlemesi modellenmez, uygulama içi koşturucudan farklı olabilir.",
+    "randomSeed": "Tohumu 0 olan rastgele sayı üreteci simülatörde her açılışta farklı başlar; beklenen değerleri tutmayabilir.",
+    "steps1": "Her adım: sıralı bir testin devamıysa önce tüm saatler terslenir ve devre oturur, sonra adımın",
+    "steps2": "girişleri verilir, devre yine oturur ve çıkış / saat sütunları denetlenir. Sıfırlama (yeni <set> ya da",
+    "steps3Module": "kombinasyonel satır) yeni bir modül örneğiyle yapılır: her örnek açılış durumundan başlar.",
+    "steps3Entity": "kombinasyonel satır) yeni bir entity örneğiyle yapılır: her örnek açılış durumundan başlar.",
+    "steps3Single": "kombinasyonel satır) girişleri ve saatleri açılış değerine döndürür.",
+    "note": "NOT: {{note}}",
+    "moduleInstance": "Modül örneği {{n}}",
+    "entityInstance": "entity örneği {{n}}",
+    "powerUp": "açılış: devre oturur (t = 0'daki x -> 0/1 geçişleri kenar sayılmaz)",
+    "powerUpShort": "açılış: devre oturur",
+    "row": "satır {{line}}",
+    "fail": "HATA satır %0d: {{name}} = %b, beklenen {{expected}}",
+    "summary": "Geçen: %0d, Hatalı: %0d",
+    "vhdlFail": "HATA satir {{line}}: {{name}} = ",
+    "vhdlExpected": ", beklenen {{expected}}",
+    "vhdlPassed": "Gecen: ",
+    "vhdlFailed": ", Hatali: "
+  },
+  "testVector": {
+    "badValue": "geçersiz değer: {{value}}",
+    "noXInput": "girişte x olamaz: {{value}}",
+    "tooWide": "{{value}} {{width}} bite sığmıyor",
+    "badValueHint": "geçersiz değer: {{value}} ({{width}} bit: {{width}} ikilik rakam, 0x… ya da ondalık)",
+    "dcOutputOnly": "{{name}}: <DC> yalnız çıkışta kullanılır",
+    "empty": "Test vektörü boş.",
+    "noPorts": "Bazı giriş/çıkış parçaları HDL portu olmadığı için okunamadı.",
+    "inputCount": "{{expected}} giriş değeri bekleniyordu, {{given}} yazılmış",
+    "outputCount": "{{outputs}} çıkış var, {{given}} beklenen değer yazılmış",
+    "inputBad": "giriş: {{msg}}",
+    "badColumn": "Başlıkta hatalı sütun: {{column}}",
+    "noClock": "Devrede saat yok (<clk>).",
+    "ambiguousClock": "<clk> belirsiz: devrede birden çok saat var, saatin port adını yazın.",
+    "noSignal": "\"{{name}}\" sütununa karşılık gelen giriş, çıkış ya da saat yok.",
+    "widthMismatch": "{{name}}: başlıkta {{width}} bit, devrede {{actual}} bit ({{hint}} yazın).",
+    "duplicate": "{{name}} sütunu iki kez yazılmış.",
+    "valueCount": "{{expected}} değer bekleniyordu, {{given}} yazılmış",
+    "badSetSeq": "geçersiz {{field}} değeri: {{value}}",
+    "setOrder": "Satır {{line}}: <set> sırası bozuk ({{last}}, sonra {{set}}).",
+    "seqOrder": "Satır {{line}}: <seq> sırası bozuk ({{last}}, sonra {{seq}}).",
+    "seqWithoutSet": "Satır {{line}}: <set> 0 iken <seq> {{seq}} olamaz.",
+    "seqZero": "Satır {{line}}: <set> {{set}} iken <seq> 0 olamaz.",
+    "rowFormat": "Satır biçimi: {{msg}}",
+    "oscillating": "Devre salınıyor (oturmuyor)",
+    "mismatch": "{{name}}: beklenen {{expected}}, alınan {{actual}}",
+    "nothingToTest": "# Tuvalde test edilecek giriş (anahtar, buton, DIP anahtar) ya da saat bulunamadı.",
+    "header1": "# Test vektörü. Beklenen değerler simülatörün şu anki sonuçları; gerekirse elle değiştirin.",
+    "header2": "# Değer: bit sayısı kadar 0/1 (ör. 0101), 0x onaltılık ya da ondalık; x = önemsiz bit, <DC> = her değer, <float> = yüzer.",
+    "headerSequential": "# Sıralı test: aynı <set> içindeki adımlar sıfırlanmadan <seq> sırasıyla koşar; ilk adımdan sonra her adım bir saat tikiyle başlar.",
+    "headerSwept": "# Girişler {{bits}} bit; yalnız ilk {{swept}} girişin ({{sweptBits}} bit) kombinasyonları gezildi, öbürleri tuvaldeki değerinde.",
+    "headerStepLimit": "# Adım sınırı: {{all}} kombinasyonun ilk {{combos}} tanesi."
+  },
+  "subcircuit": {
+    "defaultName": "Özel Entegre Devre",
+    "defaultDescription": "Kullanıcı tarafından paketlenmiş özel alt devre."
+  },
+  "legacyMemory": {
+    "selectCut": "{{n}} parçada sel bacağı ve teli kalktı",
+    "inverters": "{{n}} RAM'e yazma için WE = OE' NOT kapısı eklendi",
+    "links": "{{n}} RAM'in WE bacağı OE'ye bağlandı",
+    "converted": "{{n}} eski kurallı RAM / ROM yeni kurallara çevrildi",
+    "convertedDetails": "{{n}} eski kurallı RAM / ROM yeni kurallara çevrildi ({{details}})"
+  },
+  "appearance": {
+    "chip": { "label": "Çip (uygulama)", "title": "Uygulamanın kendi entegre görünümü: girişler solda, çıkışlar sağda" },
+    "classic": { "label": "Klasik", "title": "Klasik kutu: pinler iç pinin baktığı yönün karşı kenarında" },
+    "evolution": { "label": "Holy Cross", "title": "Holy Cross kutusu: ad üstte, etiketler içeride" },
+    "logisim_evolution": { "label": "Ad şeritli", "title": "Ad şeritli kutu: pin çıkıntıları, etiketler, alt ad şeridi" },
+    "custom": { "label": "Özel çizim", "title": "Görünüm düzenleyicide çizilen şekiller" }
+  },
+  "attributes": {
+    "gateWidth": {
+      "label": "Bit genişliği",
+      "title": "Veri girişlerinin ve çıkışın bit sayısı (1-32); kapı her biti ayrı hesaplar"
+    },
+    "labelPos": {
+      "label": "Etiket yeri",
+      "top": "Üst",
+      "bottom": "Alt",
+      "center": "Orta",
+      "hidden": "Gizli"
+    }
+  },
+  "image": {
+    "decodeFailed": "Resim çözülemedi."
+  },
+  "memImage": {
+    "badValue": "Okunamayan değer: \"{{token}}\""
+  },
+  "chronoLog": {
+    "writeFailed": "Dosyaya yazılamadı; dosya bırakıldı."
+  }
+}

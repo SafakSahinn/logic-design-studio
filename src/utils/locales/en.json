@@ -1,0 +1,131 @@
+{
+  "truthTable": {
+    "inputFallback": "Input",
+    "capped": "The table takes at most {{max}} input bits; {{rest}} kept at the current value.",
+    "noMinimize": "The table has {{bits}} input bits; the minimal expression (Quine-McCluskey) and the Karnaugh map are computed for at most {{max}} bits.",
+    "stateful": "The circuit has memory elements ({{parts}}): the outputs are computed for their current internal state."
+  },
+  "expression": {
+    "unexpectedEnd": "Unexpected end of expression",
+    "expectedFound": "Expected '{{expected}}' but found '{{found}}'",
+    "expected": "Expression expected",
+    "badTerm": "Invalid term: '{{term}}'",
+    "noVariable": "The expression must contain at least 1 logic variable (A, B, ...).",
+    "output": "Output F",
+    "input": "Input {{name}}",
+    "const1": "Constant 1",
+    "const0": "Constant 0"
+  },
+  "hdl": {
+    "multiDriver": "{{net}}: more than one driver (conflict); the simulator shows this net as E (conflict).",
+    "pullConflict": "{{sig}}: conflicting pull resistors, E in the simulator when undriven; no pull here",
+    "pull": "{{sig}}: pull resistor, reads {{level}} when undriven (an FPGA has no internal pull, the synthesis tool may not support it)",
+    "busBitConflict": "a bus bit is driven by more than one source ({{sources}}): E (conflict) in the simulator, the first one is read here.",
+    "widthMismatch": "{{pin}}: pins of mismatched widths ({{widths}} bits) on the same net; the simulator reads x, tied to 0 here.",
+    "noSubcircuit": "{{part}}: subcircuit definition not found, outputs taken as 0.",
+    "unsupported": "{{part}}: the '{{type}}' component cannot be converted to HDL, its outputs are left at 0.",
+    "openInputs": "unconnected input(s) {{pins}}: x in the simulator, tied to 0 here",
+    "floatingParts": "parts with unconnected inputs ({{parts}}): these inputs, x/E in the simulator, are tied to 0 for synthesis; the result may differ from the simulator.",
+    "project": "From Zero to CPU",
+    "noPorts": "The circuit has no external I/O ports"
+  },
+  "testbench": {
+    "rowError": "Line {{line}}: {{msg}}",
+    "noRows": "The test vector has no rows.",
+    "merged": "The circuit has memory and the test resets {{resets}} times; a single module instance is used instead of more than {{max}}, so the state is kept across resets (may differ from the in-app runner).",
+    "unknownDrive": "Some inputs are driven with x or <float>: HDL has no E (short circuit) value, where the simulator gives E the HDL gives x; the result of these rows may differ.",
+    "asciiKeyboard": "In HDL the ASCII keyboard is an input port (data and strobe are held at their canvas values); clearing the strobe with CLR is not modelled.",
+    "keyboard": "In HDL the keyboard / Telnet is an input port (OUT and AV are held at their canvas values); the buffer advancing as it is read is not modelled, so it may differ from the in-app runner.",
+    "randomSeed": "A random generator with seed 0 starts differently on every power-up in the simulator; the expected values may not match.",
+    "steps1": "Each step: if it continues a sequential test, all clocks are inverted first and the circuit settles; then the",
+    "steps2": "step's inputs are applied, the circuit settles again and the output / clock columns are checked. A reset (a new <set> or a",
+    "steps3Module": "combinational row) uses a new module instance: every instance starts from its power-up state.",
+    "steps3Entity": "combinational row) uses a new entity instance: every instance starts from its power-up state.",
+    "steps3Single": "combinational row) returns the inputs and clocks to their power-up values.",
+    "note": "NOTE: {{note}}",
+    "moduleInstance": "Module instance {{n}}",
+    "entityInstance": "entity instance {{n}}",
+    "powerUp": "power-up: the circuit settles (x -> 0/1 changes at t = 0 do not count as edges)",
+    "powerUpShort": "power-up: the circuit settles",
+    "row": "line {{line}}",
+    "fail": "ERROR line %0d: {{name}} = %b, expected {{expected}}",
+    "summary": "Passed: %0d, Failed: %0d",
+    "vhdlFail": "ERROR line {{line}}: {{name}} = ",
+    "vhdlExpected": ", expected {{expected}}",
+    "vhdlPassed": "Passed: ",
+    "vhdlFailed": ", Failed: "
+  },
+  "testVector": {
+    "badValue": "invalid value: {{value}}",
+    "noXInput": "x is not allowed on an input: {{value}}",
+    "tooWide": "{{value}} does not fit in {{width}} bits",
+    "badValueHint": "invalid value: {{value}} ({{width}} bits: {{width}} binary digits, 0x… or decimal)",
+    "dcOutputOnly": "{{name}}: <DC> is only allowed on outputs",
+    "empty": "The test vector is empty.",
+    "noPorts": "Some input/output parts could not be read because they are not HDL ports.",
+    "inputCount": "{{expected}} input values expected, {{given}} given",
+    "outputCount": "{{outputs}} outputs, but {{given}} expected values given",
+    "inputBad": "input: {{msg}}",
+    "badColumn": "Invalid column in the header: {{column}}",
+    "noClock": "The circuit has no clock (<clk>).",
+    "ambiguousClock": "<clk> is ambiguous: the circuit has more than one clock, write the clock's port name.",
+    "noSignal": "No input, output or clock matches the \"{{name}}\" column.",
+    "widthMismatch": "{{name}}: {{width}} bits in the header, {{actual}} bits in the circuit (write {{hint}}).",
+    "duplicate": "The {{name}} column is written twice.",
+    "valueCount": "{{expected}} values expected, {{given}} given",
+    "badSetSeq": "invalid {{field}} value: {{value}}",
+    "setOrder": "Line {{line}}: <set> out of order ({{last}}, then {{set}}).",
+    "seqOrder": "Line {{line}}: <seq> out of order ({{last}}, then {{seq}}).",
+    "seqWithoutSet": "Line {{line}}: <seq> cannot be {{seq}} while <set> is 0.",
+    "seqZero": "Line {{line}}: <seq> cannot be 0 while <set> is {{set}}.",
+    "rowFormat": "Row format: {{msg}}",
+    "oscillating": "The circuit oscillates (does not settle)",
+    "mismatch": "{{name}}: expected {{expected}}, got {{actual}}",
+    "nothingToTest": "# No input (switch, button, DIP switch) or clock to test was found on the canvas.",
+    "header1": "# Test vector. The expected values are the simulator's current results; edit them by hand if needed.",
+    "header2": "# Value: as many 0/1 as bits (e.g. 0101), 0x hexadecimal or decimal; x = don't-care bit, <DC> = any value, <float> = floating.",
+    "headerSequential": "# Sequential test: the steps of one <set> run in <seq> order without a reset; after the first step every step starts with a clock tick.",
+    "headerSwept": "# The inputs are {{bits}} bits; only the combinations of the first {{swept}} inputs ({{sweptBits}} bits) were swept, the others stay at their canvas values.",
+    "headerStepLimit": "# Step limit: the first {{combos}} of {{all}} combinations."
+  },
+  "subcircuit": {
+    "defaultName": "Custom IC",
+    "defaultDescription": "Custom subcircuit packaged by the user."
+  },
+  "legacyMemory": {
+    "selectCut": "sel pin and wire removed on {{n}} parts",
+    "inverters": "WE = OE' NOT gate added for writing on {{n}} RAMs",
+    "links": "WE pin tied to OE on {{n}} RAMs",
+    "converted": "{{n}} old-rule RAM / ROM converted to the new rules",
+    "convertedDetails": "{{n}} old-rule RAM / ROM converted to the new rules ({{details}})"
+  },
+  "appearance": {
+    "chip": { "label": "Chip (app)", "title": "The app's own IC look: inputs on the left, outputs on the right" },
+    "classic": { "label": "Classic", "title": "Classic box: each pin on the edge opposite to where its inner pin faces" },
+    "evolution": { "label": "Holy Cross", "title": "Holy Cross box: name on top, labels inside" },
+    "logisim_evolution": { "label": "Name strip", "title": "Name strip box: pin stubs, labels, name strip at the bottom" },
+    "custom": { "label": "Custom drawing", "title": "Shapes drawn in the appearance editor" }
+  },
+  "attributes": {
+    "gateWidth": {
+      "label": "Bit width",
+      "title": "Number of bits of the data inputs and the output (1-32); the gate computes every bit separately"
+    },
+    "labelPos": {
+      "label": "Label position",
+      "top": "Top",
+      "bottom": "Bottom",
+      "center": "Center",
+      "hidden": "Hidden"
+    }
+  },
+  "image": {
+    "decodeFailed": "The image could not be decoded."
+  },
+  "memImage": {
+    "badValue": "Unreadable value: \"{{token}}\""
+  },
+  "chronoLog": {
+    "writeFailed": "Could not write to the file; logging to the file stopped."
+  }
+}

@@ -9,6 +9,7 @@ import {
 } from './circuitEngine';
 import { getTopLevelPorts } from './hdlGenerator';
 import { getPart, isClockPart, partNamesAll, type PartId } from '../parts';
+import { te } from './engineText';
 
 /*
  * Test vectors (Aşama 3i-1). Two formats are read:
@@ -46,23 +47,23 @@ export function parseVectorValue(token: string, width: number, allowUnknown: boo
   if (allowUnknown && isDc(t)) return Array<VectorBit>(width).fill('X');
   if (width === 1) {
     if (t === '0' || t === '1') return [Number(t) as 0 | 1];
-    return `geçersiz değer: ${t}`;
+    return te('testVector.badValue', { value: t });
   }
   const fromDigits = (digits: string, per: number): VectorBit[] | string => {
     const bits: VectorBit[] = [];
     for (let i = digits.length - 1; i >= 0; i--) {
       const ch = digits[i].toLowerCase();
       if (ch === 'x') {
-        if (!allowUnknown) return `girişte x olamaz: ${t}`;
+        if (!allowUnknown) return te('testVector.noXInput', { value: t });
         for (let k = 0; k < per; k++) bits.push('X');
         continue;
       }
       const d = parseInt(ch, 2 ** per);
-      if (Number.isNaN(d)) return `geçersiz değer: ${t}`;
+      if (Number.isNaN(d)) return te('testVector.badValue', { value: t });
       for (let k = 0; k < per; k++) bits.push((Math.floor(d / 2 ** k) % 2) as 0 | 1);
     }
     // Digits beyond the width must be 0 (a leading x is a don't care and harmless)
-    if (bits.slice(width).some((b) => b === 1)) return `${t} ${width} bite sığmıyor`;
+    if (bits.slice(width).some((b) => b === 1)) return te('testVector.tooWide', { value: t, width });
     while (bits.length < width) bits.push(0);
     return bits.slice(0, width);
   };
@@ -74,11 +75,11 @@ export function parseVectorValue(token: string, width: number, allowUnknown: boo
     // BigInt: a column can be up to 64 bits wide
     let n = BigInt(t);
     const span = 1n << BigInt(width);
-    if (n >= span || n < -(span >> 1n)) return `${t} ${width} bite sığmıyor`;
+    if (n >= span || n < -(span >> 1n)) return te('testVector.tooWide', { value: t, width });
     if (n < 0n) n += span;
     return Array.from({ length: width }, (_, k) => Number((n >> BigInt(k)) & 1n) as 0 | 1);
   }
-  return `geçersiz değer: ${t} (${width} bit: ${width} ikilik rakam, 0x… ya da ondalık)`;
+  return te('testVector.badValueHint', { value: t, width });
 }
 
 // Bits (LSB first) as MSB-first text, x for unknown / floating bits
@@ -172,7 +173,7 @@ const stripComment = (line: string) => {
 
 function parseCell(token: string, sig: TvSignal): TvCell {
   const up = token.toUpperCase();
-  if (up === '<DC>') return sig.role === 'in' ? { kind: 'bad', msg: `${sig.name}: <DC> yalnız çıkışta kullanılır` } : { kind: 'dc' };
+  if (up === '<DC>') return sig.role === 'in' ? { kind: 'bad', msg: te('testVector.dcOutputOnly', { name: sig.name }) } : { kind: 'dc' };
   if (up === '<FLOAT>') return { kind: 'float' };
   const bits = parseVectorValue(token, sig.width, true);
   if (typeof bits === 'string') return { kind: 'bad', msg: `${sig.name}: ${bits}` };
@@ -188,7 +189,7 @@ export function parseTestVector(
   const signals = getTestSignals(components, wires);
   const lines = text.split(/\r?\n/);
   const firstData = lines.findIndex((l) => tokensOf(stripComment(l)).length > 0);
-  if (firstData < 0) return { format: 'evolution', columns: [], rows: [], errors: ['Test vektörü boş.'] };
+  if (firstData < 0) return { format: 'evolution', columns: [], rows: [], errors: [te('testVector.empty')] };
   const firstPortOf = (compId: string) => signals.find((s) => s.compId === compId);
 
   // --- the app's older format: "inputs | expected outputs" -------------------------------------------
@@ -198,7 +199,7 @@ export function parseTestVector(
     const outComps = components.filter(isLegacyOutput);
     const inCols = inComps.map((c) => firstPortOf(c.id));
     const outCols = outComps.map((c) => firstPortOf(c.id));
-    if (inCols.some((s) => !s) || outCols.some((s) => !s)) errors.push('Bazı giriş/çıkış parçaları HDL portu olmadığı için okunamadı.');
+    if (inCols.some((s) => !s) || outCols.some((s) => !s)) errors.push(te('testVector.noPorts'));
     const ins = inCols.filter((s): s is TvSignal => !!s);
     const outs = outCols.filter((s): s is TvSignal => !!s);
     const rows: TvRow[] = [];
@@ -210,14 +211,14 @@ export function parseTestVector(
       const outTok = tokensOf(right);
       const rowErrors: string[] = [];
       if (inTok.length !== ins.length) {
-        rowErrors.push(`${ins.length} giriş değeri bekleniyordu, ${inTok.length} yazılmış`);
+        rowErrors.push(te('testVector.inputCount', { expected: ins.length, given: inTok.length }));
       }
-      if (outTok.length > outs.length) rowErrors.push(`${outs.length} çıkış var, ${outTok.length} beklenen değer yazılmış`);
+      if (outTok.length > outs.length) rowErrors.push(te('testVector.outputCount', { outputs: outs.length, given: outTok.length }));
       const cells: TvCell[] = [
         ...ins.map((s, i): TvCell => {
           if (i >= inTok.length) return { kind: 'val', bits: Array<VectorBit>(s.width).fill(0) };
           const bits = parseVectorValue(inTok[i], s.width, false);
-          return typeof bits === 'string' ? { kind: 'bad', msg: `giriş: ${bits}` } : { kind: 'val', bits };
+          return typeof bits === 'string' ? { kind: 'bad', msg: te('testVector.inputBad', { msg: bits }) } : { kind: 'val', bits };
         }),
         ...outs.map((s, i): TvCell => {
           if (i >= outTok.length) return { kind: 'dc' };
@@ -273,7 +274,7 @@ export function parseTestVector(
       const e = tok.indexOf(']');
       const w = Number(tok.slice(s + 1, e));
       if (e !== tok.length - 1 || s === 0 || e === s + 1 || !Number.isInteger(w) || w < 1 || w > 64) {
-        errors.push(`Başlıkta hatalı sütun: ${tok}`);
+        errors.push(te('testVector.badColumn', { column: tok }));
         colOfToken.push(-1);
         return;
       }
@@ -283,16 +284,16 @@ export function parseTestVector(
     let sig = byName.get(name);
     if (!sig && name.toLowerCase() === '<clk>') {
       if (clocks.length === 1) sig = clocks[0];
-      else errors.push(clocks.length === 0 ? 'Devrede saat yok (<clk>).' : '<clk> belirsiz: devrede birden çok saat var, saatin port adını yazın.');
+      else errors.push(clocks.length === 0 ? te('testVector.noClock') : te('testVector.ambiguousClock'));
     }
     if (!sig) {
-      if (name.toLowerCase() !== '<clk>') errors.push(`"${name}" sütununa karşılık gelen giriş, çıkış ya da saat yok.`);
+      if (name.toLowerCase() !== '<clk>') errors.push(te('testVector.noSignal', { name }));
       colOfToken.push(-1);
       return;
     }
-    if (sig.width !== width) errors.push(`${name}: başlıkta ${width} bit, devrede ${sig.width} bit (${sig.width > 1 ? `${name}[${sig.width}]` : name} yazın).`);
+    if (sig.width !== width) errors.push(te('testVector.widthMismatch', { name, width, actual: sig.width, hint: sig.width > 1 ? `${name}[${sig.width}]` : name }));
     if (sig.unsupported) errors.push(`${name}: ${sig.unsupported}.`);
-    if (columns.includes(sig)) errors.push(`${name} sütunu iki kez yazılmış.`);
+    if (columns.includes(sig)) errors.push(te('testVector.duplicate', { name }));
     colOfToken.push(columns.length);
     columns.push(sig);
   });
@@ -305,11 +306,11 @@ export function parseTestVector(
     const cells: TvCell[] = columns.map(() => ({ kind: 'dc' }));
     let set = 0;
     let seq = 0;
-    if (tok.length !== header.length) rowErrors.push(`${header.length} değer bekleniyordu, ${tok.length} yazılmış`);
+    if (tok.length !== header.length) rowErrors.push(te('testVector.valueCount', { expected: header.length, given: tok.length }));
     tok.slice(0, header.length).forEach((t, ti) => {
       if (ti === setIdx || ti === seqIdx) {
         const n = Number(t);
-        if (!Number.isInteger(n) || n < 0) rowErrors.push(`geçersiz ${ti === setIdx ? '<set>' : '<seq>'} değeri: ${t}`);
+        if (!Number.isInteger(n) || n < 0) rowErrors.push(te('testVector.badSetSeq', { field: ti === setIdx ? '<set>' : '<seq>', value: t }));
         else if (ti === setIdx) set = n;
         else seq = n;
         return;
@@ -324,10 +325,10 @@ export function parseTestVector(
   let lastSet = 0;
   let lastSeq = 0;
   for (const r of rows) {
-    if (r.set < lastSet) errors.push(`Satır ${r.line}: <set> sırası bozuk (${lastSet}, sonra ${r.set}).`);
-    else if (r.set === lastSet && r.set > 0 && r.seq <= lastSeq) errors.push(`Satır ${r.line}: <seq> sırası bozuk (${lastSeq}, sonra ${r.seq}).`);
-    if (r.set === 0 && r.seq !== 0) errors.push(`Satır ${r.line}: <set> 0 iken <seq> ${r.seq} olamaz.`);
-    if (r.set !== 0 && r.seq === 0) errors.push(`Satır ${r.line}: <set> ${r.set} iken <seq> 0 olamaz.`);
+    if (r.set < lastSet) errors.push(te('testVector.setOrder', { line: r.line, last: lastSet, set: r.set }));
+    else if (r.set === lastSet && r.set > 0 && r.seq <= lastSeq) errors.push(te('testVector.seqOrder', { line: r.line, last: lastSeq, seq: r.seq }));
+    if (r.set === 0 && r.seq !== 0) errors.push(te('testVector.seqWithoutSet', { line: r.line, seq: r.seq }));
+    if (r.set !== 0 && r.seq === 0) errors.push(te('testVector.seqZero', { line: r.line, set: r.set }));
     lastSet = r.set;
     lastSeq = r.seq;
   }
@@ -525,10 +526,10 @@ export function runCircuitTestbench(
     const inputValues: Record<string, SignalValue | string> = {};
     const expectedOutputs: Record<string, string> = {};
     const actualOutputs: Record<string, SignalValue | string> = {};
-    const mismatches: string[] = row.errors.map((m) => `Satır biçimi: ${m}`);
-    row.cells.forEach((cell) => cell.kind === 'bad' && mismatches.push(`Satır biçimi: ${cell.msg}`));
-    mismatches.push(...res.driveErrors.map((m) => `Satır biçimi: ${m}`));
-    if (res.oscillating) mismatches.push('Devre salınıyor (oturmuyor)');
+    const mismatches: string[] = row.errors.map((m) => te('testVector.rowFormat', { msg: m }));
+    row.cells.forEach((cell) => cell.kind === 'bad' && mismatches.push(te('testVector.rowFormat', { msg: cell.msg })));
+    mismatches.push(...res.driveErrors.map((m) => te('testVector.rowFormat', { msg: m })));
+    if (res.oscillating) mismatches.push(te('testVector.oscillating'));
     tv.columns.forEach((sig, i) => {
       const cell = row.cells[i];
       const act = res.actual[i];
@@ -539,7 +540,7 @@ export function runCircuitTestbench(
       }
       expectedOutputs[sig.name] = cellText(cell, sig.width);
       actualOutputs[sig.name] = actText;
-      if (!res.oscillating && !cellMatches(cell, act)) mismatches.push(`${sig.name}: beklenen ${cellText(cell, sig.width)}, alınan ${bitText(act)}`);
+      if (!res.oscillating && !cellMatches(cell, act)) mismatches.push(te('testVector.mismatch', { name: sig.name, expected: cellText(cell, sig.width), actual: bitText(act) }));
     });
     return {
       index: ri + 1,
@@ -599,7 +600,7 @@ export function generateExhaustiveTestVector(
   const outs = signals.filter((s) => s.role === 'out');
   // a part with its own tick count (a programmable generator) moves on each tick, so its circuit is tested as a sequence too
   const ownTicks = components.some((c) => !!getPart(c.type)?.tick && !isClockPart(c.type));
-  if (ins.length === 0 && clocks.length === 0 && !ownTicks) return '# Tuvalde test edilecek giriş (anahtar, buton, DIP anahtar) ya da saat bulunamadı.';
+  if (ins.length === 0 && clocks.length === 0 && !ownTicks) return te('testVector.nothingToTest');
 
   const sequential = clocks.length > 0 || circuitHasState(components) || ownTicks;
   let swept = 0;
@@ -645,15 +646,15 @@ export function generateExhaustiveTestVector(
   });
   const widths = head.map((h, i) => Math.max(h.length, ...table.map((r) => r[i].length)));
   const lines: string[] = [];
-  lines.push('# Test vektörü. Beklenen değerler simülatörün şu anki sonuçları; gerekirse elle değiştirin.');
-  lines.push('# Değer: bit sayısı kadar 0/1 (ör. 0101), 0x onaltılık ya da ondalık; x = önemsiz bit, <DC> = her değer, <float> = yüzer.');
+  lines.push(te('testVector.header1'));
+  lines.push(te('testVector.header2'));
   if (sequential) {
-    lines.push('# Sıralı test: aynı <set> içindeki adımlar sıfırlanmadan <seq> sırasıyla koşar; ilk adımdan sonra her adım bir saat tikiyle başlar.');
+    lines.push(te('testVector.headerSequential'));
   }
   if (swept < ins.length) {
-    lines.push(`# Girişler ${ins.reduce((a, s) => a + s.width, 0)} bit; yalnız ilk ${swept} girişin (${sweptBits} bit) kombinasyonları gezildi, öbürleri tuvaldeki değerinde.`);
+    lines.push(te('testVector.headerSwept', { bits: ins.reduce((a, s) => a + s.width, 0), swept, sweptBits }));
   }
-  if (sequential && combos < allCombos) lines.push(`# Adım sınırı: ${allCombos} kombinasyonun ilk ${combos} tanesi.`);
+  if (sequential && combos < allCombos) lines.push(te('testVector.headerStepLimit', { all: allCombos, combos }));
   lines.push(head.map((h, i) => pad(h, widths[i])).join(' ').trimEnd());
   for (const r of table) lines.push(r.map((v, i) => pad(v, widths[i])).join(' ').trimEnd());
   return lines.join('\n');

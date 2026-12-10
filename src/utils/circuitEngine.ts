@@ -55,6 +55,7 @@ import {
   type VideoConfig,
   type WidePinSide,
 } from '../parts';
+import { te } from './engineText';
 export {
   ALU_OP_BITS,
   ALU_OPS,
@@ -2461,7 +2462,7 @@ export function generateTruthTable(
   if (outputList.length === 0) return null;
 
   const inputNames = getInputSignalNames(components);
-  const nameOf = (s: CircuitComponentInstance) => inputNames.get(s.id) || 'Giriş';
+  const nameOf = (s: CircuitComponentInstance) => inputNames.get(s.id) || te('truthTable.inputFallback');
 
   // Whole parts, in canvas order, while their bits fit; a part that does not fit and every part after
   // it keep their current value
@@ -2501,9 +2502,12 @@ export function generateTruthTable(
   const restSwitches = switchComps.slice(activeSwitches.length);
   if (restSwitches.length > 0) {
     notes.push(
-      `Tabloya en fazla ${MAX_TRUTH_TABLE_INPUT_BITS} giriş biti alınabilir; ${restSwitches
-        .map((s) => (truthInputWidth(s) > 1 ? `${nameOf(s)} (${truthInputWidth(s)} bit)` : nameOf(s)))
-        .join(', ')} şu anki değerinde sabit tutuldu.`
+      te('truthTable.capped', {
+        max: MAX_TRUTH_TABLE_INPUT_BITS,
+        rest: restSwitches
+          .map((s) => (truthInputWidth(s) > 1 ? `${nameOf(s)} (${truthInputWidth(s)} bit)` : nameOf(s)))
+          .join(', '),
+      })
     );
   }
   if (inputColumns.length === 0) {
@@ -2580,7 +2584,7 @@ export function generateTruthTable(
     });
   } else {
     notes.push(
-      `Tabloda ${inputColumns.length} giriş biti var; en sade ifade (Quine-McCluskey) ve Karnaugh haritası en fazla ${MAX_MINIMIZE_INPUT_BITS} bit için hesaplanır.`
+      te('truthTable.noMinimize', { bits: inputColumns.length, max: MAX_MINIMIZE_INPUT_BITS })
     );
   }
 
@@ -2589,9 +2593,9 @@ export function generateTruthTable(
   );
   if (stateful.length > 0) {
     notes.push(
-      `Devrede bellek elemanı var (${stateful.map((c) => c.label || c.type).slice(0, 3).join(', ')}${
-        stateful.length > 3 ? '…' : ''
-      }): çıkışlar, elemanların şu anki iç durumu için hesaplandı.`
+      te('truthTable.stateful', {
+        parts: `${stateful.map((c) => c.label || c.type).slice(0, 3).join(', ')}${stateful.length > 3 ? '…' : ''}`,
+      })
     );
   }
 
@@ -2948,9 +2952,9 @@ export function parseBooleanExpression(rawExpr: string): ASTNode {
 
   function consume(expected?: string): Token {
     const t = expandedTokens[pos++];
-    if (!t) throw new Error('Beklenmedik ifade sonu');
+    if (!t) throw new Error(te('expression.unexpectedEnd'));
     if (expected && t.value !== expected) {
-      throw new Error(`'${expected}' bekleniyordu, ancak '${t.value}' bulundu`);
+      throw new Error(te('expression.expectedFound', { expected, found: t.value }));
     }
     return t;
   }
@@ -3019,7 +3023,7 @@ export function parseBooleanExpression(rawExpr: string): ASTNode {
 
   function parsePrimary(): ASTNode {
     const t = peek();
-    if (!t) throw new Error('İfade bekleniyordu');
+    if (!t) throw new Error(te('expression.expected'));
 
     if (t.type === 'var') {
       consume();
@@ -3031,7 +3035,7 @@ export function parseBooleanExpression(rawExpr: string): ASTNode {
       consume(')');
       return inner;
     }
-    throw new Error(`Geçersiz terim: '${t.value}'`);
+    throw new Error(te('expression.badTerm', { term: t.value }));
   }
 
   return parseOr();
@@ -3061,7 +3065,7 @@ export function synthesizeCircuitFromBooleanExpression(
   const startX = options?.offsetX ?? 60;
   const startY = options?.offsetY ?? 60;
   const gateMode = options?.gateType ?? 'standard';
-  const outLabel = options?.outputLabel ?? 'Çıkış F';
+  const outLabel = options?.outputLabel ?? te('expression.output');
 
   // 1. Collect all unique variable names (0 / 1 are constants)
   const varSet = new Set<string>();
@@ -3077,7 +3081,7 @@ export function synthesizeCircuitFromBooleanExpression(
   collectVars(ast);
   const vars = Array.from(varSet).sort();
   if (vars.length === 0 && !usesConst) {
-    throw new Error('İfadede en az 1 mantıksal değişken (A, B vb.) bulunmalıdır.');
+    throw new Error(te('expression.noVariable'));
   }
 
   // 2. Build the gate network (positions come later)
@@ -3095,7 +3099,7 @@ export function synthesizeCircuitFromBooleanExpression(
     if (!sources.has(name)) {
       const type: ComponentType = name === '0' ? 'gnd' : name === '1' ? 'vcc' : 'switch';
       const id = `${uid}_src_${sources.size}`;
-      sources.set(name, { id, type, label: type === 'switch' ? `Giriş ${name}` : name === '1' ? 'Sabit 1' : 'Sabit 0' });
+      sources.set(name, { id, type, label: type === 'switch' ? te('expression.input', { name }) : name === '1' ? te('expression.const1') : te('expression.const0') });
     }
     const s = sources.get(name)!;
     return { compId: s.id, pinId: `${s.id}_out`, level: 0, key: `src:${name}` };

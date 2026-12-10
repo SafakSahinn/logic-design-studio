@@ -15,6 +15,7 @@ import { getInternalWires, snapTo10 } from './wiringEngine';
 import { getPart } from '../parts';
 import { upgradeLegacySubcircuit } from './legacyMemory';
 import { projectReplacer, projectReviver } from './projectCodec';
+import { te } from './engineText';
 
 const SUBCIRCUITS_STORAGE_KEY = 'logicdesign_custom_subcircuits_v1';
 
@@ -648,9 +649,9 @@ export function buildSubcircuitFromSelection(
 
   const subDef: CustomSubcircuit = {
     id: `sub_${Date.now()}_${subcircuitIdCounter++}`,
-    name: name.trim() || 'Özel Entegre Devre',
+    name: name.trim() || te('subcircuit.defaultName'),
     chipCode: chipCode.trim() || `IC-${Math.floor(Math.random() * 900 + 100)}`,
-    description: description.trim() || 'Kullanıcı tarafından paketlenmiş özel alt devre.',
+    description: description.trim() || te('subcircuit.defaultDescription'),
     category: 'custom',
     color: '#0284c7',
     width,

@@ -3769,7 +3769,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         gateType: synthGateType,
         offsetX: startX,
         offsetY: startY,
-        outputLabel: 'Çıkış F',
       });
 
       recordHistory();

@@ -21,6 +21,7 @@ import {
 import { snapPt10, rerouteWiresToRemappedPins } from './wiringEngine';
 import { updatePinPositions } from './circuitEngine';
 import { createDynamicShape, dynamicShapeValid, resolveDynamicTemplate } from './dynamicElements';
+import { te } from './engineText';
 
 /**
  * Editing a subcircuit appearance (evolution's appearance editor, com.cburch.logisim.gui.appear + draw tools):
@@ -31,13 +32,18 @@ import { createDynamicShape, dynamicShapeValid, resolveDynamicTemplate } from '.
 
 type Pt = { x: number; y: number };
 
-export const APPEARANCE_STYLE_OPTIONS: Array<{ value: SubcircuitAppearanceStyle; label: string; title: string }> = [
-  { value: 'chip', label: 'Çip (uygulama)', title: 'Uygulamanın kendi entegre görünümü: girişler solda, çıkışlar sağda' },
-  { value: 'classic', label: 'Klasik', title: 'Klasik kutu: pinler iç pinin baktığı yönün karşı kenarında' },
-  { value: 'evolution', label: 'Holy Cross', title: 'Holy Cross kutusu: ad üstte, etiketler içeride' },
-  { value: 'logisim_evolution', label: 'Ad şeritli', title: 'Ad şeritli kutu: pin çıkıntıları, etiketler, alt ad şeridi' },
-  { value: 'custom', label: 'Özel çizim', title: 'Görünüm düzenleyicide çizilen şekiller' },
-];
+/** The appearance styles of a custom IC; label and title are read in the current UI language (getters) */
+export const APPEARANCE_STYLE_OPTIONS: ReadonlyArray<{ readonly value: SubcircuitAppearanceStyle; readonly label: string; readonly title: string }> = (
+  ['chip', 'classic', 'evolution', 'logisim_evolution', 'custom'] as const
+).map((value) => ({
+  value,
+  get label() {
+    return te(`appearance.${value}.label`);
+  },
+  get title() {
+    return te(`appearance.${value}.title`);
+  },
+}));
 
 const FACING_DEG: Record<Facing, number> = { east: 0, south: 90, west: 180, north: 270 };
 

@@ -2,6 +2,7 @@
  * Logisim memory image files ("v2.0 raw", the hex editor's Open / Save format) for paged RAM / ROM contents.
  */
 import { MEM_PAGE_SIZE } from './circuitEngine';
+import { te } from './engineText';
 
 /** Logisim "v2.0 raw" text: words in hex, runs written "count*value", trailing zeros left out */
 export function memToRawText(pages: Record<string, number[]>, words: number): string {
@@ -41,7 +42,7 @@ export function rawTextToMem(text: string, words: number, mask: number): { pages
     if (!body) continue;
     for (const tok of body.split(/\s+/)) {
       const m = /^(?:(\d+)\*)?([0-9a-f]+)$/i.exec(tok);
-      if (!m) return `Okunamayan değer: "${tok}"`;
+      if (!m) return te('memImage.badValue', { token: tok });
       const n = m[1] ? Number(m[1]) : 1;
       // Only the low 32 bits count (Logisim-evolution writes up to 64 bit words)
       const v = (parseInt(m[2].slice(-8), 16) & mask) >>> 0;

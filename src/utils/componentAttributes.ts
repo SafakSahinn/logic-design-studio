@@ -12,6 +12,7 @@ import {
   updatePinPositions,
 } from './circuitEngine';
 import { snapPt10 } from './wiringEngine';
+import { te } from './engineText';
 import type { EngUnit } from '../parts';
 import { IMAGE_EDIT_ATTRIBUTE, IMAGE_SRC_ATTRIBUTE, getPart, partText, partTextOptional, type PartAttribute, type PartId } from '../parts';
 
@@ -140,40 +141,37 @@ const withState = (comp: CircuitComponentInstance, patch: Partial<CircuitCompone
 // Attribute tables
 // ---------------------------------------------------------------------------------------------------------
 
-const gateWidthAttr: AttrDef = {
+/** Gate bit width row, with its texts in the current UI language */
+const gateWidthAttr = (): AttrDef => ({
   key: 'gateWidth',
-  label: 'Bit genişliği',
+  label: te('attributes.gateWidth.label'),
   kind: 'select',
-  title: 'Veri girişlerinin ve çıkışın bit sayısı (1-32); kapı her biti ayrı hesaplar',
+  title: te('attributes.gateWidth.title'),
   options: WIDTH_OPTIONS,
   get: (c) => getGateWidth(c),
   set: (c, v) => (getGateWidth(c) === Number(v) ? null : { comp: setGateWidth(c, Number(v)), stateOnly: true }),
-};
+});
 
-const labelPosAttr: AttrDef = {
+/** Label position row, with its texts in the current UI language */
+const labelPosAttr = (): AttrDef => ({
   key: 'labelPos',
-  label: 'Etiket yeri',
+  label: te('attributes.labelPos.label'),
   kind: 'buttons',
-  options: [
-    { value: 'top', label: 'Üst' },
-    { value: 'bottom', label: 'Alt' },
-    { value: 'center', label: 'Orta' },
-    { value: 'hidden', label: 'Gizli' },
-  ],
+  options: (['top', 'bottom', 'center', 'hidden'] as const).map((value) => ({ value, label: te(`attributes.labelPos.${value}`) })),
   get: (c) => c.state.labelPos || 'bottom',
   set: (c, v) =>
     (c.state.labelPos || 'bottom') === v ? null : withState(c, { labelPos: v as 'top' | 'bottom' | 'center' | 'hidden' }),
-};
+});
 
 /** Attributes of a part type, in panel order (the label text itself is a field of the panel) */
 export function getComponentAttributes(type: ComponentType): AttrDef[] {
   const list: AttrDef[] = [];
-  if (GATE_WIDTH_TYPES.includes(type)) list.push(gateWidthAttr);
+  if (GATE_WIDTH_TYPES.includes(type)) list.push(gateWidthAttr());
   // Parts of the component registry (Aşama 6+)
   const part = getPart(type);
   if (part?.attributes) list.push(...part.attributes.map((a) => partAttrDef(part.id, a)));
   // a part without a label of its own (a text, an image) has no label position
-  if (!part?.noLabel) list.push(labelPosAttr);
+  if (!part?.noLabel) list.push(labelPosAttr());
   return list;
 }
 

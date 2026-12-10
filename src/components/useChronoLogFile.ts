@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Radix } from '../types/logic';
 import type { WaveformSample } from '../utils/vcdGenerator';
 import { advanceChronoLogStream, CHRONO_LOG_EOL, newChronoLogStream, type ChronoLogStream, type ChronoSignal } from '../utils/chronogram';
+import { te } from '../utils/engineText';
 
 /** The desktop preload's log file bridge (electron/preload.cjs `ldsLog`) */
 interface LdsLogBridge {
@@ -94,7 +95,7 @@ export function useChronoLogFile({
       const ok = await bridge.append(target, lines.map((l) => l + eol).join(''));
       if (!ok) {
         // evolution LogThread: a write error drops the file
-        setError('Dosyaya yazılamadı; dosya bırakıldı.');
+        setError(te('chronoLog.writeFailed'));
         setEnabledState(false);
         setFile(null);
         break;
