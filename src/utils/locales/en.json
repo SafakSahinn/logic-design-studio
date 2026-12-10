@@ -127,5 +127,31 @@
   },
   "chronoLog": {
     "writeFailed": "Could not write to the file; logging to the file stopped."
+  },
+  "fsm": {
+    "seq101": {
+      "name": "101 Sequence Detector",
+      "description": "A Mealy FSM that outputs Z=1 when it catches the sequence \"101\" in a serial bit stream.",
+      "s0": "S0 (Start)",
+      "s1": "S1 (\"1\" seen)",
+      "s2": "S2 (\"10\" seen)"
+    },
+    "traffic": {
+      "name": "3-Phase Traffic Light",
+      "description": "A Moore FSM that steps Red -> Yellow -> Green -> Red while X=1; Z is 1 only in the Green state.",
+      "s0": "S0 (Red)",
+      "s1": "S1 (Yellow)",
+      "s2": "S2 (Green)"
+    },
+    "noStates": "Define at least one state.",
+    "tooManyStates": "Two flip-flops can encode at most 4 states.",
+    "badCode": "The code of state \"{{name}}\" must be 2 bits (00, 01, 10, 11).",
+    "duplicateCode": "Code {{code}} is given to more than one state.",
+    "danglingTransition": "A transition goes to a deleted state.",
+    "labelClock": "System Clock (CLK)",
+    "labelInput": "Input (X)",
+    "labelFf1": "State FF1 (Q1)",
+    "labelFf0": "State FF0 (Q0)",
+    "labelOutput": "Output (Z)"
   }
 }

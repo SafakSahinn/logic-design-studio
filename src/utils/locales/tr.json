@@ -127,5 +127,31 @@
   },
   "chronoLog": {
     "writeFailed": "Dosyaya yazılamadı; dosya bırakıldı."
+  },
+  "fsm": {
+    "seq101": {
+      "name": "101 Dizi Algılayıcı (Sequence Detector)",
+      "description": "Seri gelen bit akışında \"101\" dizisini yakaladığında Z=1 çıkışı veren Mealy FSM.",
+      "s0": "S0 (Başlangıç)",
+      "s1": "S1 (\"1\" Geldi)",
+      "s2": "S2 (\"10\" Geldi)"
+    },
+    "traffic": {
+      "name": "3-Aşamalı Trafik Lambası",
+      "description": "X=1 geldikçe Kırmızı -> Sarı -> Yeşil -> Kırmızı ilerleyen Moore FSM; Z yalnızca Yeşil durumunda 1.",
+      "s0": "S0 (Kırmızı)",
+      "s1": "S1 (Sarı)",
+      "s2": "S2 (Yeşil)"
+    },
+    "noStates": "En az bir durum tanımlayın.",
+    "tooManyStates": "2 flip-flop ile en fazla 4 durum kodlanabilir.",
+    "badCode": "\"{{name}}\" durumunun kodu 2 bit olmalı (00, 01, 10, 11).",
+    "duplicateCode": "{{code}} kodu birden fazla duruma verilmiş.",
+    "danglingTransition": "Bir geçiş silinmiş bir duruma gidiyor.",
+    "labelClock": "Sistem Saati (CLK)",
+    "labelInput": "Giriş (X)",
+    "labelFf1": "Durum FF1 (Q1)",
+    "labelFf0": "Durum FF0 (Q0)",
+    "labelOutput": "Çıkış (Z)"
   }
 }

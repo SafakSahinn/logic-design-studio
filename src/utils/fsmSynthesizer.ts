@@ -1,6 +1,7 @@
 import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
 import type { LogicValue, SignalValue } from '../types/logic';
 import { createComponentInstance, simulateCircuit, updatePinPositions } from './circuitEngine';
+import { te } from './engineText';
 import { solveKMap } from './kmapSolver';
 import { repairWires } from './wiringEngine';
 
@@ -26,15 +27,29 @@ export interface FSMPreset {
   transitions: FSMTransition[];
 }
 
+/** A preset state whose name is read in the current UI language (a copy keeps the name of that moment) */
+const presetState = (id: string, nameKey: string, code: string): FSMState => ({
+  id,
+  get name() {
+    return te(nameKey);
+  },
+  code,
+});
+
+/** The FSM presets; name, description and state names are read in the current UI language (getters) */
 export const FSM_PRESETS: FSMPreset[] = [
   {
     id: 'seq_101',
-    name: '101 Dizi Algılayıcı (Sequence Detector)',
-    description: 'Seri gelen bit akışında "101" dizisini yakaladığında Z=1 çıkışı veren Mealy FSM.',
+    get name() {
+      return te('fsm.seq101.name');
+    },
+    get description() {
+      return te('fsm.seq101.description');
+    },
     states: [
-      { id: 's0', name: 'S0 (Başlangıç)', code: '00' },
-      { id: 's1', name: 'S1 ("1" Geldi)', code: '01' },
-      { id: 's2', name: 'S2 ("10" Geldi)', code: '10' },
+      presetState('s0', 'fsm.seq101.s0', '00'),
+      presetState('s1', 'fsm.seq101.s1', '01'),
+      presetState('s2', 'fsm.seq101.s2', '10'),
     ],
     transitions: [
       { id: 't1', fromStateId: 's0', toStateId: 's0', inputX: 0, outputZ: 0 },
@@ -47,12 +62,16 @@ export const FSM_PRESETS: FSMPreset[] = [
   },
   {
     id: 'traffic_light',
-    name: '3-Aşamalı Trafik Lambası',
-    description: 'X=1 geldikçe Kırmızı -> Sarı -> Yeşil -> Kırmızı ilerleyen Moore FSM; Z yalnızca Yeşil durumunda 1.',
+    get name() {
+      return te('fsm.traffic.name');
+    },
+    get description() {
+      return te('fsm.traffic.description');
+    },
     states: [
-      { id: 's0', name: 'S0 (Kırmızı)', code: '00' },
-      { id: 's1', name: 'S1 (Sarı)', code: '01' },
-      { id: 's2', name: 'S2 (Yeşil)', code: '10' },
+      presetState('s0', 'fsm.traffic.s0', '00'),
+      presetState('s1', 'fsm.traffic.s1', '01'),
+      presetState('s2', 'fsm.traffic.s2', '10'),
     ],
     transitions: [
       { id: 't1', fromStateId: 's0', toStateId: 's1', inputX: 1, outputZ: 0 },
@@ -83,20 +102,20 @@ export interface FSMSynthesisResult {
 
 /**
  * Check a state table before synthesis: 1-4 states with distinct 2-bit codes, and transitions that point
- * at existing states. Returns the first problem in Turkish, or null.
+ * at existing states. Returns the first problem in the current UI language, or null.
  */
 export function validateFSM(states: FSMState[], transitions: FSMTransition[]): string | null {
-  if (states.length === 0) return 'En az bir durum tanımlayın.';
-  if (states.length > 4) return '2 flip-flop ile en fazla 4 durum kodlanabilir.';
+  if (states.length === 0) return te('fsm.noStates');
+  if (states.length > 4) return te('fsm.tooManyStates');
   const codes = new Set<string>();
   for (const s of states) {
-    if (!/^[01]{2}$/.test(s.code)) return `"${s.name}" durumunun kodu 2 bit olmalı (00, 01, 10, 11).`;
-    if (codes.has(s.code)) return `${s.code} kodu birden fazla duruma verilmiş.`;
+    if (!/^[01]{2}$/.test(s.code)) return te('fsm.badCode', { name: s.name });
+    if (codes.has(s.code)) return te('fsm.duplicateCode', { code: s.code });
     codes.add(s.code);
   }
   const ids = new Set(states.map((s) => s.id));
   for (const t of transitions) {
-    if (ids.has(t.fromStateId) && !ids.has(t.toStateId)) return 'Bir geçiş silinmiş bir duruma gidiyor.';
+    if (ids.has(t.fromStateId) && !ids.has(t.toStateId)) return te('fsm.danglingTransition');
   }
   return null;
 }
@@ -202,12 +221,12 @@ export function synthesizeFSM(
     });
   };
 
-  const clk = add('clock', sx, sy, 'Sistem Saati (CLK)', 'clk');
-  const xIn = add('switch', sx, sy + 120, 'Giriş (X)', 'x');
+  const clk = add('clock', sx, sy, te('fsm.labelClock'), 'clk');
+  const xIn = add('switch', sx, sy + 120, te('fsm.labelInput'), 'x');
   const xNot = add('not', sx + 120, sy + 200, "X'", 'xnot');
   connect({ compId: xIn.id, pinId: xIn.outputs[0].id }, xNot, 0);
-  const ff1 = add('flipFlopD', sx + 620, sy + 40, 'Durum FF1 (Q1)', 'ff1');
-  const ff0 = add('flipFlopD', sx + 620, sy + 220, 'Durum FF0 (Q0)', 'ff0');
+  const ff1 = add('flipFlopD', sx + 620, sy + 40, te('fsm.labelFf1'), 'ff1');
+  const ff0 = add('flipFlopD', sx + 620, sy + 220, te('fsm.labelFf0'), 'ff0');
   connect({ compId: clk.id, pinId: clk.outputs[0].id }, ff1, 1);
   connect({ compId: clk.id, pinId: clk.outputs[0].id }, ff0, 1);
 
@@ -255,7 +274,7 @@ export function synthesizeFSM(
     connect({ compId: orGate.id, pinId: orGate.outputs[0].id }, target, pinIdx);
   };
 
-  const ledZ = add('led', sx + 820, sy + 140, 'Çıkış (Z)', 'z');
+  const ledZ = add('led', sx + 820, sy + 140, te('fsm.labelOutput'), 'z');
   buildSop(d1Sol.simplifiedSOP, 'D1', ff1, 0);
   buildSop(d0Sol.simplifiedSOP, 'D0', ff0, 0);
   buildSop(zSol.simplifiedSOP, 'Z', ledZ, 0);
