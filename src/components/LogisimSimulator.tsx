@@ -189,6 +189,9 @@ import { ChronogramPanel } from './ChronogramPanel';
 import { useChronoLogFile } from './useChronoLogFile';
 import { useTranslation } from 'react-i18next';
 import { LanguageSwitcher } from '../i18n/LanguageSwitcher';
+import { tc } from './canvasText';
+import '../utils/engineText';
+import i18n, { SUPPORTED_LANGUAGES } from '../i18n';
 import MemoryHexEditor from './MemoryHexEditor';
 
 // A custom IC with a drawn appearance (Logisim classic / evolution / custom): its shapes, a dashed frame when selected.
@@ -275,11 +278,11 @@ const truthColumnGroups = (cols: TruthTableData['inputs']): { label: string; spa
 // Truth-table / K-map cell: hover text and colour of the non-binary entries
 const truthEntryTitle = (v: TruthTableEntry): string | undefined =>
   v === 'E'
-    ? 'E: devrede çakışan çıkış değerleri var (sadeleştirmede önemsiz sayılır)'
+    ? tc('truth.entryConflict')
     : v === '@'
-    ? '@: devre bu girişlerde salınıyor (sadeleştirmede önemsiz sayılır)'
+    ? tc('truth.entryOscillation')
     : v === '-'
-    ? '-: çıkış tanımsız (x) ya da boşta (Z); sadeleştirmede önemsiz sayılır'
+    ? tc('truth.entryUndefined')
     : undefined;
 const truthEntryTextClass = (v: TruthTableEntry): string =>
   v === 1
@@ -446,7 +449,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Multi-Sheet Project Workspace Tabs (Sekmeli Çoklu Çalışma Sayfaları)
   const [sheets, setSheets] = useState<CircuitSheet[]>([
-    { id: 'sheet_1', name: 'Ana Devre', components: [], wires: [], annotations: [] },
+    { id: 'sheet_1', name: tc('sheet.main'), components: [], wires: [], annotations: [] },
   ]);
   const [activeSheetId, setActiveSheetId] = useState<string>('sheet_1');
   const [editingSheetId, setEditingSheetId] = useState<string | null>(null);
@@ -590,19 +593,19 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const handleCopyStatsReport = () => {
     if (!statsReport) return;
     const lines = [
-      `=== DEVRE İSTATİSTİK RAPORU (LogicDesign CAD) ===`,
-      `Toplam Bileşen: ${statsReport.totalComponents}`,
-      `Toplam CMOS Transistör (T_cmos): ${statsReport.totalCMOSTransistors}`,
-      `Kritik Yol Derinliği (t_pd logic levels): ${statsReport.criticalPathDepth}`,
-      `Giriş / Çıkış: ${statsReport.inputCount} Giriş / ${statsReport.outputCount} Çıkış`,
-      `Kombinasyonel / Sıralı: ${statsReport.combinationalCount} / ${statsReport.sequentialCount}`,
-      `Toplam Bağlantı (Wire): ${statsReport.totalWires}`,
+      tc('stats.title'),
+      tc('stats.totalComponents', { totalComponents: statsReport.totalComponents }),
+      tc('stats.totalTransistors', { totalCMOSTransistors: statsReport.totalCMOSTransistors }),
+      tc('stats.criticalPath', { criticalPathDepth: statsReport.criticalPathDepth }),
+      tc('stats.io', { inputCount: statsReport.inputCount, outputCount: statsReport.outputCount }),
+      tc('stats.kinds', { combinationalCount: statsReport.combinationalCount, sequentialCount: statsReport.sequentialCount }),
+      tc('stats.totalWires', { totalWires: statsReport.totalWires }),
       ``,
-      `--- BİLEŞEN DAĞILIMI ---`,
-      ...statsReport.breakdown.map((b) => `${b.gateType}: ${b.count} adet (${b.transistorsPerUnit} T/adet) = ${b.totalTransistors} Transistör`),
+      tc('stats.breakdown'),
+      ...statsReport.breakdown.map((b) => tc('stats.breakdownRow', { gateType: b.gateType, units: b.count, transistorsPerUnit: b.transistorsPerUnit, totalTransistors: b.totalTransistors })),
     ];
     navigator.clipboard.writeText(lines.join('\n'));
-    showToast('Devre istatistik raporu panoya kopyalandı');
+    showToast(tc('toast.statsCopied'));
   };
 
   // Boolean Logic Synthesizer Modal state (Boole İfadesinden ve Doğruluk Tablosundan Devre Sentezi)
@@ -640,8 +643,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Subcircuit / Custom IC Packaging Modal state
   const [showSubcircuitModal, setShowSubcircuitModal] = useState<boolean>(false);
-  const [subcircuitName, setSubcircuitName] = useState<string>('ÖZEL_IC_1');
-  const [subcircuitDesc, setSubcircuitDesc] = useState<string>('Kullanıcı Tanımlı Sayısal Mantık Bloğu');
+  const [subcircuitName, setSubcircuitName] = useState<string>(() => tc('subcircuit.defaultName'));
+  const [subcircuitDesc, setSubcircuitDesc] = useState<string>(() => tc('subcircuit.defaultDesc'));
   const [subcircuitCopied, setSubcircuitCopied] = useState<boolean>(false);
   const [customSubcircuits, setCustomSubcircuits] = useState<CustomSubcircuit[]>(() => getAllSubcircuits());
 
@@ -1097,7 +1100,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               ? data.sheets.map((sh: CircuitSheet) =>
                   sh.id === restoredActiveId ? { ...sh, ...activeEntry } : { ...sh, components: known(sh.components) }
                 )
-              : [{ id: 'sheet_1', name: 'Ana Devre', ...activeEntry }]
+              : [{ id: 'sheet_1', name: tc('sheet.main'), ...activeEntry }]
           );
           setActiveSheetId(restoredActiveId);
           setAnnotations(restoredAnnotations);
@@ -1107,10 +1110,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             const memNote = legacyMemoryNote(legacyReport);
             showToast(
               droppedParts > 0
-                ? `Önceki çalışma oturumunuz geri yüklendi (${droppedParts} tanınmayan bileşen atlandı: eski sürümün sabit 4 bitlik parçaları ve 16x16 RGB matrisi artık yok, yerine ayarlanabilir parçaları ve RGB Video'yu kullanın${memNote ? `; ${memNote}` : ''}).`
+                ? tc('toast.restoredDropped', { droppedParts, memSuffix: memNote ? `; ${memNote}` : '' })
                 : memNote
-                  ? `Önceki çalışma oturumunuz geri yüklendi (${memNote}).`
-                  : 'Önceki çalışma oturumunuz otomatik olarak geri yüklendi.',
+                  ? tc('toast.restoredNote', { memNote })
+                  : tc('toast.restored'),
               droppedParts > 0 || memNote ? 8000 : undefined
             );
             return;
@@ -1135,7 +1138,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         setSheets((prev) => [...prev, { id: newId, name: urlPreset.name, components: [], wires: [], annotations: [] }]);
         setActiveSheetId(newId);
         setAnnotations([]);
-        showToast(`"${urlPreset.name}" yeni bir sayfada açıldı; önceki çalışmanız diğer sayfalarda duruyor.`);
+        showToast(tc('toast.presetNewSheet', { name: urlPreset.name }));
       }
       handleLoadPreset(urlPreset.id);
       // Nothing to undo on a freshly opened sheet
@@ -1186,7 +1189,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         if (!autosaveNoImagesRef.current) {
           autosaveNoImagesRef.current = true;
           showToastRef.current(
-            'RGB Video ekranındaki resim otomatik kayda sığmadı; devre kaydedildi ama resim yeniden açılışta gelmez. Resmi korumak için devreyi dosyaya kaydedin.',
+            tc('toast.autosaveNoImages'),
             8000
           );
         }
@@ -1198,7 +1201,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       if (full && !autosaveFullRef.current) {
         autosaveFullRef.current = true;
         showToastRef.current(
-          'Otomatik kayıt tarayıcı belleğine sığmadı (büyük resimler?); son değişiklikler yeniden açılışta gelmeyebilir. Devreyi dosyaya kaydedin.',
+          tc('toast.autosaveFull'),
           8000
         );
       }
@@ -1301,7 +1304,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     // A part that grew (e.g. a gate with more inputs) can put a pin onto a wire passing by, which joins it to
     // that wire like dropping a part on a wire does: say so, the user can undo
     if (res.rewire && sim.wires.filter((w) => w.hasConflict).length > wires.filter((w) => w.hasConflict).length) {
-      showToast('Yeni pin konumları çevredeki bir tele değdi ve kısa devre oluştu; Ctrl+Z ile geri alabilir ya da telleri düzeltebilirsiniz.', 6000);
+      showToast(tc('toast.pinsShorted'), 6000);
     }
   };
 
@@ -1325,12 +1328,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     try {
       const src = await fileToImageSource(file);
       if (!imageShownSize(src)) {
-        showToast('Bu dosya PNG, JPEG, GIF ya da BMP resmi olarak okunamadı.');
+        showToast(tc('toast.imageUnreadable'));
         return;
       }
       applyAttrRef.current(imageSrcAttr, src, imagePickTargetsRef.current);
     } catch {
-      showToast('Resim dosyası okunamadı.');
+      showToast(tc('toast.imageFileFailed'));
     }
   };
   const imageToolRef = useRef<Record<string, boolean>>({});
@@ -1349,20 +1352,20 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       if (tool === 'optimize') {
         const r = await optimizeImageSource(cfg.src, cfg.width, cfg.height, cfg.scale);
         if (r === 'same') {
-          showToast(`Resim zaten çerçeveye uygun boyutta (${shown.width} × ${shown.height} piksel).`);
+          showToast(tc('toast.imageAlreadyFits', { width: shown.width, height: shown.height }));
           return;
         }
         // evolution: the picture is replaced; in fit mode the frame takes the new picture size
         const cmd = cfg.scale === 'fit' ? { src: r.src, width: r.to.width, height: r.to.height } : { src: r.src };
         applyAttrRef.current(imageEditAttr, JSON.stringify(cmd), [compId]);
-        showToast(`Resim ${r.from.width} × ${r.from.height} pikselden ${r.to.width} × ${r.to.height} piksele yeniden örneklendi (Ctrl+Z geri alır).`, 5000);
+        showToast(tc('toast.imageResampled', { fromWidth: r.from.width, fromHeight: r.from.height, toWidth: r.to.width, toHeight: r.to.height }), 5000);
       } else {
         const src = await whiteTransparentSource(cfg.src);
         applyAttrRef.current(imageSrcAttr, src, [compId]);
-        showToast('Kenara bağlı beyaz zemin saydam yapıldı (Ctrl+Z geri alır).');
+        showToast(tc('toast.imageWhiteClear'));
       }
     } catch {
-      showToast('Resim çözülemedi.');
+      showToast(tc('toast.imageDecodeFailed'));
     } finally {
       delete imageToolRef.current[compId];
     }
@@ -1377,7 +1380,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     commitCircuit([...components, comp], wires);
     setSelectedCompIds([comp.id]);
     setSelectedWireIds([]);
-    showToast(`Panodaki resim eklendi (${width} × ${height} piksel).`);
+    showToast(tc('toast.imagePasted', { width, height }));
   };
 
   // Attribute panel label field (single part)
@@ -2517,10 +2520,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // it instantiates the module / entity of the HDL file above, so the two are simulated together
   const handleDownloadTestbench = (lang: 'verilog' | 'vhdl') => {
     const typed = testbenchText.trim();
-    const text = typed && !typed.startsWith('# Tuvalde') ? testbenchText : generateExhaustiveTestVector(components, wires);
+    const text = typed && !SUPPORTED_LANGUAGES.some((lng) => typed.startsWith(i18n.t('engine:testVector.nothingToTest', { lng }))) ? testbenchText : generateExhaustiveTestVector(components, wires);
     const tb = (lang === 'verilog' ? generateVerilogTestbench : generateVhdlTestbench)(currentCircuitName, components, wires, text);
     if (tb.errors.length) {
-      showToast(`Testbench üretilemedi: ${tb.errors[0]}`);
+      showToast(tc('toast.tbFailed', { error: tb.errors[0] }));
       return;
     }
     const blob = new Blob([tb.code], { type: 'text/plain;charset=utf-8' });
@@ -2529,8 +2532,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     URL.revokeObjectURL(url);
     showToast(
       tb.notes.length
-        ? `Testbench indirildi; ${tb.notes.length} not dosyanın başında. Tasarım dosyasıyla birlikte simüle edin.`
-        : `Testbench indirildi (${typed ? 'penceredeki vektör' : 'tüm girişlerden üretilen vektör'}). Tasarım dosyasıyla birlikte simüle edin.`
+        ? tc('toast.tbDownloadedNotes', { notes: tb.notes.length })
+        : tc('toast.tbDownloaded', { source: typed ? tc('toast.tbSourceTyped') : tc('toast.tbSourceAll') })
     );
   };
 
@@ -2561,7 +2564,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // VCD Export Handler
   const handleExportVCD = () => {
     if (chronoLog.samples.length === 0 || chronoSignals.length === 0) {
-      showToast('Zamanlama kaydı henüz oluşmadı.');
+      showToast(tc('toast.noTimingLog'));
       return;
     }
     // the selected signals in their panel order
@@ -2579,7 +2582,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     a.download = `${currentCircuitName.toLowerCase().replace(/[^a-z0-9_]/g, '_')}_waveform.vcd`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('GTKWave / ModelSim uyumlu VCD dosyası indirildi!');
+    showToast(tc('toast.vcdDownloaded'));
   };
 
   // Open Hex Memory Editor for selected RAM / ROM
@@ -2590,7 +2593,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         components.find((c) => HEX_EDITABLE_TYPES.has(c.type));
 
     if (!target) {
-      showToast('Tuvalde RAM veya ROM bileşeni bulunamadı.');
+      showToast(tc('toast.noMemory'));
       return;
     }
     setMemEditorCompId(target.id);
@@ -2607,7 +2610,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     setComponents(sim.components);
     setWires(sim.wires);
     setMemEditorCompId(null);
-    showToast('Bellek içeriği güncellendi.');
+    showToast(tc('toast.memoryUpdated'));
   };
 
   // Run Testbench Handler
@@ -2615,10 +2618,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     try {
       const res = runCircuitTestbench(components, wires, testbenchText);
       setTestbenchResult(res);
-      if (res.errors) showToast(`Test vektörü okunamadı: ${res.errors[0]}`);
-      else showToast(`Test tamamlandı: ${res.passedTests}/${res.totalTests} test geçti (%${res.successRate})`);
+      if (res.errors) showToast(tc('toast.vectorUnreadable', { error: res.errors[0] }));
+      else showToast(tc('toast.testDone', { passedTests: res.passedTests, totalTests: res.totalTests, successRate: res.successRate }));
     } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : 'Testbench çalıştırılamadı.');
+      showToast(err instanceof Error ? err.message : tc('toast.tbRunFailed'));
     }
   };
 
@@ -2627,7 +2630,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const generated = generateExhaustiveTestVector(components, wires);
     setTestbenchText(generated);
     setTestbenchResult(null);
-    showToast('Test vektörü üretildi; beklenen değerler simülatörün şu anki sonuçları.');
+    showToast(tc('toast.vectorGenerated'));
   };
 
   // FSM table editing: any change turns the loaded preset into a custom machine
@@ -2691,9 +2694,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       recordHistory();
       commitCircuit([...components, ...res.components], [...wires, ...res.wires]);
       setShowFsmModal(false);
-      showToast('FSM Durum Makinesi başarıyla tuvale sentezlendi!');
+      showToast(tc('toast.fsmDone'));
     } catch (err: unknown) {
-      showToast(err instanceof Error ? err.message : 'FSM sentezlenemedi.');
+      showToast(err instanceof Error ? err.message : tc('toast.fsmFailed'));
     }
   };
 
@@ -2712,7 +2715,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     a.download = `dogruluk_tablosu_${Date.now()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Doğruluk tablosu CSV formatında indirildi.');
+    showToast(tc('toast.csvDownloaded'));
   };
 
   // Open a project or circuit file of this program (.json)
@@ -2725,7 +2728,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
       // Logisim .circ files are no longer opened (the program is independent of Logisim)
       if (file.name.toLowerCase().endsWith('.circ') || text.trim().startsWith('<')) {
-        alert('.circ dosyaları artık açılmıyor. Yalnız bu programın proje ve devre dosyaları (.json) açılır.');
+        alert(tc('alert.circNotSupported'));
         return;
       }
 
@@ -2760,8 +2763,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           });
         const loadNote = () =>
           [
-            addedIcs > 0 ? `${addedIcs} özel entegre kütüphaneye eklendi` : '',
-            droppedParts > 0 ? `${droppedParts} tanınmayan bileşen atlandı` : '',
+            addedIcs > 0 ? tc('load.icsAdded', { addedIcs }) : '',
+            droppedParts > 0 ? tc('load.partsDropped', { droppedParts }) : '',
             legacyMemoryNote(legacyReport),
           ]
             .filter(Boolean)
@@ -2783,7 +2786,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           setSelectedCompId(null);
           setSelectedWireId(null);
           handleResetView();
-          showToast(loadNote() ? `Proje yüklendi (${loadNote()}).` : 'Proje başarıyla yüklendi.', loadNote() ? 6000 : 3000);
+          showToast(loadNote() ? tc('toast.projectLoadedNote', { note: loadNote() }) : tc('toast.projectLoaded'), loadNote() ? 6000 : 3000);
         } else if (Array.isArray(json.components) && Array.isArray(json.wires)) {
           recordHistory();
           const up = upgrade({ components: knownParts(json.components), wires: json.wires as CircuitWire[] });
@@ -2791,7 +2794,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           const sim = simulateCircuit(refreshedComps, up.wires);
           const defaultSheet: CircuitSheet = {
             id: 'sheet_1',
-            name: 'Ana Devre',
+            name: tc('sheet.main'),
             components: sim.components,
             wires: sim.wires,
           };
@@ -2804,12 +2807,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           setSelectedCompId(null);
           setSelectedWireId(null);
           handleResetView();
-          showToast(loadNote() ? `Devre yüklendi (${loadNote()}).` : 'Devre başarıyla yüklendi.', loadNote() ? 6000 : 3000);
+          showToast(loadNote() ? tc('toast.circuitLoadedNote', { note: loadNote() }) : tc('toast.circuitLoaded'), loadNote() ? 6000 : 3000);
         } else {
-          alert('Hata: Dosyada geçerli devre bileşenleri bulunamadı.');
+          alert(tc('alert.noParts'));
         }
       } catch {
-        alert('Hata: Geçersiz dosya formatı (proje dosyası .json bekleniyor)!');
+        alert(tc('alert.badFormat'));
       }
     };
     reader.readAsText(file);
@@ -2821,7 +2824,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const buildCircuitPicture = () => {
     if (!svgRef.current) return null;
     const pic = buildExportSvg(svgRef.current, { panX: panOffset.x, panY: panOffset.y, zoom }, cadTheme === 'dark' ? '#0b1120' : '#ffffff');
-    if (!pic) showToast('Dışa aktarılacak bir devre yok.');
+    if (!pic) showToast(tc('toast.nothingToExport'));
     return pic;
   };
 
@@ -2832,11 +2835,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     a.click();
   };
   const exportBaseName = () =>
-    (currentCircuitName || 'devre')
+    (currentCircuitName || tc('export.fileBase'))
       .toLocaleLowerCase('tr')
       .replace(/[çğıöşü]/g, (ch) => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' })[ch] || '_')
       .replace(/[^a-z0-9_]+/g, '_')
-      .replace(/^_|_$/g, '') || 'devre';
+      .replace(/^_|_$/g, '') || tc('export.fileBase');
 
   const handleExportPNG = () => {
     const pic = buildCircuitPicture();
@@ -2856,14 +2859,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         try {
           downloadUrl(canvas.toDataURL('image/png'), `${exportBaseName()}.png`);
         } catch {
-          showToast('PNG oluşturulamadı; SVG olarak dışa aktarmayı deneyin.');
+          showToast(tc('toast.pngFailed'));
         }
       }
       URL.revokeObjectURL(blobURL);
     };
     image.onerror = () => {
       URL.revokeObjectURL(blobURL);
-      showToast('PNG oluşturulamadı; SVG olarak dışa aktarmayı deneyin.');
+      showToast(tc('toast.pngFailed'));
     };
     image.src = blobURL;
   };
@@ -2910,8 +2913,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const newId = `sheet_${Date.now()}`;
     // First free number: after a delete, "Sayfa N+1" may already exist
     let num = sheets.length + 1;
-    while (sheets.some((s) => s.name === `Sayfa ${num}`)) num++;
-    const newName = `Sayfa ${num}`;
+    // a number free in both languages, so a project made in the other language gets no look-alike name
+    while (sheets.some((s) => SUPPORTED_LANGUAGES.some((lng) => s.name === i18n.t('canvas:sheet.numbered', { lng, num })))) num++;
+    const newName = tc('sheet.numbered', { num });
     setSheets((prev) => [
       ...prev.map((s) => (s.id === activeSheetId ? { ...s, components, wires, annotations } : s)),
       { id: newId, name: newName, components: [], wires: [], annotations: [] },
@@ -2933,12 +2937,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const handleDuplicateSheet = (sheetId: string) => {
     const source =
       sheetId === activeSheetId
-        ? { id: activeSheetId, name: sheets.find((s) => s.id === activeSheetId)?.name || 'Sayfa', components, wires, annotations }
+        ? { id: activeSheetId, name: sheets.find((s) => s.id === activeSheetId)?.name || tc('sheet.plain'), components, wires, annotations }
         : sheets.find((s) => s.id === sheetId);
     if (!source) return;
 
     const newId = `sheet_${Date.now()}`;
-    const newName = `${source.name} (Kopya)`;
+    const newName = tc('sheet.copyName', { name: source.name });
     // New ids for parts and pins, same geometry: the copy lives on its own sheet, so nothing has to move
     // (the old version shifted the parts by 20px but not their pins/wires and wired every wire to pin 0).
     const stamp = Date.now();
@@ -3042,7 +3046,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const newAnn: CircuitAnnotation = {
       id: newId,
       type,
-      title: type === 'frame' ? 'Açıklama Bloğu' : 'Yapışkan Not',
+      title: type === 'frame' ? tc('annotation.frameTitle') : tc('annotation.noteTitle'),
       text: type === 'note' ? '' : undefined,
       x: Math.max(40, posX),
       y: Math.max(40, posY),
@@ -3053,7 +3057,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     recordHistory();
     setAnnotations((prev) => [...prev, newAnn]);
     setSelectedAnnotationId(newId);
-    showToast(type === 'frame' ? 'Açıklama çerçevesi eklendi!' : 'Yapışkan not eklendi!');
+    showToast(type === 'frame' ? tc('toast.frameAdded') : tc('toast.noteAdded'));
   };
 
   // Delete Annotation
@@ -3155,7 +3159,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     );
 
     if (inputComps.length === 0 && outputComps.length === 0) {
-      alert(`"${sheet.name}" sayfasında henüz giriş (Anahtar/Saat) veya çıkış (LED/Ekran) bulunamadı. Lütfen önce o sayfaya giriş ve çıkışlar ekleyin.`);
+      alert(tc('alert.sheetNoPorts', { name: sheet.name }));
       return;
     }
 
@@ -3182,7 +3186,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       id: subId,
       name: sheet.name,
       chipCode: code,
-      description: `${sheet.name} sayfasının paketlenmiş modüler entegre devresi.`,
+      description: tc('subcircuit.sheetDesc', { name: sheet.name }),
       category: 'custom',
       color: '#4f46e5',
       width: 136,
@@ -3201,7 +3205,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     recordHistory();
     commitCircuit([...components, instance], wires);
     setSelectedCompIds([instance.id]);
-    showToast(`"${sheet.name}" sayfası entegre çip olarak tuvale eklendi!`);
+    showToast(tc('toast.sheetIcAdded', { name: sheet.name }));
   };
 
 
@@ -3522,7 +3526,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     if (selectedCompIds.length === 0) return false;
     const { comps, internalWires } = getSelectionWithWiring();
     clipboardRef.current = JSON.parse(JSON.stringify({ comps, wires: internalWires }));
-    showToast(`${comps.length} bileşen kopyalandı.`);
+    showToast(tc('toast.copied', { parts: comps.length }));
     return true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCompIds, components, wires, showToast]);
@@ -3661,7 +3665,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         );
         if (targetSheet) {
           handleSwitchSheet(targetSheet.id);
-          showToast(`"${targetSheet.name}" alt devre şemasına geçildi.`);
+          showToast(tc('toast.switchedToSheet', { name: targetSheet.name }));
           return;
         }
 
@@ -3679,7 +3683,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           };
           setSheets((prev) => [...prev, newSheet]);
           handleSwitchSheet(newSheet.id);
-          showToast(`"${subDef.name}" (${subDef.chipCode || 'IC'}) içine girildi.${dropped > 0 ? ` ${dropped} tanınmayan bileşen gösterilmedi.` : ''}`);
+          showToast(tc('toast.enteredIc', { name: subDef.name, code: subDef.chipCode || 'IC' }) + (dropped > 0 ? tc('toast.enteredIcDropped', { dropped }) : ''));
           return;
         }
       }
@@ -3755,9 +3759,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       if (synthMode === 'truthTable') {
         const solved = liveSolvedKMap?.simplifiedSOP;
         if (!solved || solved === '0' || solved === '1') {
-          if (solved === '0') throw new Error('Fonksiyon tüm giriş kombinasyonları için 0 (Daima Lojik 0).');
-          if (solved === '1') throw new Error('Fonksiyon tüm giriş kombinasyonları için 1 (Daima Lojik 1).');
-          throw new Error('Doğruluk tablosunda en az bir 1 bulunmalıdır.');
+          if (solved === '0') throw new Error(tc('synth.always0'));
+          if (solved === '1') throw new Error(tc('synth.always1'));
+          throw new Error(tc('synth.needOne'));
         }
         exprToBuild = solved;
       }
@@ -3783,9 +3787,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       setSelectedWireIds([]);
       setWiringFrom(null);
       setShowSynthesizer(false);
-      showToast('Devre başarıyla sentezlendi ve tuvale eklendi!');
+      showToast(tc('toast.synthDone'));
     } catch (err: unknown) {
-      setSynthError(err instanceof Error ? err.message : 'İfade ayrıştırılamadı');
+      setSynthError(err instanceof Error ? err.message : tc('synth.parseFailed'));
     }
   };
 
@@ -3797,7 +3801,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     commitCircuit([...components, newComp], wires);
     setSelectedCompId(newComp.id);
     setSelectedWireId(null);
-    showToast(`"${subDef.name}" (${subDef.chipCode || 'IC'}) tuvale eklendi.`);
+    showToast(tc('toast.icAdded', { name: subDef.name, code: subDef.chipCode || 'IC' }));
   };
 
   // Delete custom subcircuit from library
@@ -3805,7 +3809,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     e.stopPropagation();
     deleteCustomSubcircuit(subId);
     setCustomSubcircuits(getAllSubcircuits());
-    showToast('Özel entegre kütüphaneden silindi.');
+    showToast(tc('toast.icDeleted'));
   };
 
   // Save selection / canvas as Custom Subcircuit into component library
@@ -3826,7 +3830,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     setCustomSubcircuits(getAllSubcircuits());
     setActiveCategory('custom');
     setShowSubcircuitModal(false);
-    showToast(`"${newSub.name}" (${newSub.chipCode}) kütüphaneye eklendi!`);
+    showToast(tc('toast.icSaved', { name: newSub.name, chipCode: newSub.chipCode ?? '' }));
   };
 
   // Chronogram: the loggable signals (one group of rows per part) and their current values, built in one pass so
@@ -3889,7 +3893,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         });
         return [{ id: kp.slice(0, -1), name: np.slice(0, -1), signals: toSignals(gs), children: subNodes(inner, kp, np) }];
       });
-    const sheetName = sheets.find((s) => s.id === activeSheetId)?.name || 'Ana devre';
+    const sheetName = sheets.find((s) => s.id === activeSheetId)?.name || tc('sheet.mainLower');
     const tree: ChronoTreeNode = { id: '', name: sheetName, signals: topLevel, children: subNodes(components, '', '') };
 
     // Every top-level value is recorded (a signal added later has a history); subcircuit values only while selected
@@ -4262,7 +4266,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       setClockHz(targetHz);
       setIsRunning(true);
       const isGpu = preset.id === 'rgb_matrix_gpu_painter';
-      showToast(isGpu ? `RGB Video Ekranı Yüklendi! Hız: ${targetHz} Hz (Çiziyor 🎨)` : `Müzik Kiti Yüklendi! Tempo: ${targetHz} Hz (Çalıyor 🎵)`);
+      showToast(isGpu ? tc('toast.gpuLoaded', { targetHz }) : tc('toast.musicLoaded', { targetHz }));
     }
   };
 
@@ -4379,7 +4383,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   useEffect(() => {
     if (hasOscillation && isRunning) {
       setIsRunning(false);
-      showToast('Salınım tespit edildi: devre oturmuyor, simülasyon durduruldu.');
+      showToast(tc('toast.oscillation'));
     }
   }, [hasOscillation, isRunning, showToast]);
 
@@ -4432,33 +4436,33 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
     // 3. Project Sheets as ICs
     sheets.forEach((s) => {
-      if (s.id !== activeSheetId && (!q || has(s.name) || has('sayfa'))) {
+      if (s.id !== activeSheetId && (!q || has(s.name) || has('sayfa') || has('sheet'))) {
         items.push({
           id: `sheet_ic_${s.id}`,
-          title: `Sayfa Çipi: ${s.name}`,
-          description: `"${s.name}" sayfasını entegre çip olarak tuvale ekler`,
-          tag: 'SAYFA',
+          title: tc('palette.sheetChip', { name: s.name }),
+          description: tc('palette.sheetChipDesc', { name: s.name }),
+          tag: tc('palette.tagSheet'),
           action: () => handleAddSheetAsSubcircuit(s),
         });
       }
     });
 
     // 4. Annotations
-    if (!q || ['gruplama çerçevesi', 'frame', 'kutu', 'açıklama'].some(has)) {
+    if (!q || ['gruplama çerçevesi', 'frame', 'kutu', 'açıklama', 'grouping frame', 'box'].some(has)) {
       items.push({
         id: 'ann_frame_cmd',
-        title: 'Gruplama Çerçevesi Ekle',
-        description: 'Tuval üzerine renkli açıklama çerçevesi yerleştirir',
-        tag: 'ÇERÇEVE',
+        title: tc('palette.addFrame'),
+        description: tc('palette.addFrameDesc'),
+        tag: tc('palette.tagFrame'),
         action: () => handleAddAnnotation('frame'),
       });
     }
-    if (!q || ['yapışkan not', 'note', 'açıklama'].some(has)) {
+    if (!q || ['yapışkan not', 'note', 'açıklama', 'sticky note'].some(has)) {
       items.push({
         id: 'ann_note_cmd',
-        title: 'Yapışkan Not Ekle',
-        description: 'Tuval üzerine sarı yapışkan bilgi notu yerleştirir',
-        tag: 'NOT',
+        title: tc('palette.addNote'),
+        description: tc('palette.addNoteDesc'),
+        tag: tc('palette.tagNote'),
         action: () => handleAddAnnotation('note'),
       });
     }
@@ -4476,25 +4480,33 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const DESKTOP_TOOLBOX_GROUPS = useMemo(() => withPartGroups([
     {
       id: 'wiring',
-      title: 'Kablolama & Giriş / Çıkış',
+      get title() {
+        return tc('toolbox.wiring');
+      },
       icon: '🔌',
       types: ['switch', 'pushbutton', 'dipSwitch', 'joystick', 'matrixKeypad', 'portIo', 'realTimeClock', 'keyboard', 'telnet', 'clock', 'programmableGenerator', 'vcc', 'gnd', 'constant', 'probe', 'splitter', 'splitter4', 'bitExtender', 'tunnel', 'pullResistor', 'transistor', 'transmissionGate', 'powerOnReset', 'doNotConnect', 'passSwitch', 'twoWaySwitch', 'slider'] as ComponentType[],
     },
     {
       id: 'gates',
-      title: 'Temel Mantık Kapıları',
+      get title() {
+        return tc('toolbox.gates');
+      },
       icon: '🚪',
       types: ['not', 'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity', 'triState', 'controlledInverter', 'pla', 'plaRom'] as ComponentType[],
     },
     {
       id: 'plexers',
-      title: 'Plexers & Seçiciler',
+      get title() {
+        return tc('toolbox.plexers');
+      },
       icon: '🔀',
       types: ['multiplexer', 'demultiplexer', 'decoder', 'priorityEncoder', 'bcdTo7Seg', 'binToBcd', 'bcdToSevenSegment', 'bitSelector'] as ComponentType[],
     },
     {
       id: 'arithmetic',
-      title: 'Aritmetik Devreler',
+      get title() {
+        return tc('toolbox.arithmetic');
+      },
       icon: '➕',
       types: [
         'adder', 'subtractor', 'multiplier', 'divider', 'negator', 'absolute', 'comparator', 'minMax', 'shifter',
@@ -4503,19 +4515,25 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     },
     {
       id: 'memory',
-      title: 'Bellek & Sıralı Devreler',
+      get title() {
+        return tc('toolbox.memory');
+      },
       icon: '💾',
       types: ['flipFlopD', 'flipFlopT', 'flipFlopJK', 'flipFlopSR', 'srLatch', 'register', 'counter', 'shiftRegister', 'ram', 'dualRam', 'rom', 'random'] as ComponentType[],
     },
     {
       id: 'displays',
-      title: 'Göstergeler & Çıkışlar',
+      get title() {
+        return tc('toolbox.displays');
+      },
       icon: '💡',
       types: ['led', 'twoPinLed', 'rgbLed', 'ledBar', 'sevenSegment', 'hexDigit', 'dotMatrix', 'tty', 'rgbVideo', 'digitalOscilloscope', 'textLabel', 'image'] as ComponentType[],
     },
     {
       id: 'audio',
-      title: 'Ses & Donanım',
+      get title() {
+        return tc('toolbox.audio');
+      },
       icon: '🔊',
       types: ['buzzer', 'evoBuzzer'] as ComponentType[],
     },
@@ -4565,7 +4583,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   : 'hover:bg-slate-200/80 text-slate-700'
               }`}
             >
-              Dosya
+              {tc('menu.file')}
             </button>
             {activeDesktopMenu === 'file' && (
               <div className={`absolute top-full left-0 mt-0.5 w-64 rounded-xl shadow-2xl py-1 text-xs border z-50 ${
@@ -4580,7 +4598,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
                   }`}
                 >
-                  <span className="flex items-center gap-2"><FilePlus className="w-3.5 h-3.5 text-blue-500" /> Yeni Proje</span>
+                  <span className="flex items-center gap-2"><FilePlus className="w-3.5 h-3.5 text-blue-500" /> {tc('menu.newProject')}</span>
                   <span className="text-[10px] text-slate-400">Ctrl+N</span>
                 </button>
                 <button
@@ -4592,7 +4610,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
                   }`}
                 >
-                  <span className="flex items-center gap-2"><FolderOpen className="w-3.5 h-3.5 text-amber-500" /> Proje Aç...</span>
+                  <span className="flex items-center gap-2"><FolderOpen className="w-3.5 h-3.5 text-amber-500" /> {tc('menu.openProject')}</span>
                   <span className="text-[10px] text-slate-400">Ctrl+O</span>
                 </button>
                 <button
@@ -4604,7 +4622,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
                   }`}
                 >
-                  <span className="flex items-center gap-2"><Save className="w-3.5 h-3.5 text-emerald-500" /> Projeyi Kaydet</span>
+                  <span className="flex items-center gap-2"><Save className="w-3.5 h-3.5 text-emerald-500" /> {tc('menu.saveProject')}</span>
                   <span className="text-[10px] text-slate-400">Ctrl+S</span>
                 </button>
                 <div className={`h-[1px] my-1 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`} />
@@ -4617,7 +4635,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
                   }`}
                 >
-                  <span className="flex items-center gap-2"><Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" /> Hazır Devre Şablonları...</span>
+                  <span className="flex items-center gap-2"><Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" /> {tc('menu.presets')}</span>
                   <span className="text-[10px] text-amber-500 font-bold px-1.5 py-0.2 bg-amber-500/10 rounded-full">{CIRCUIT_PRESETS.length}</span>
                 </button>
                 <div className={`h-[1px] my-1 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`} />
@@ -4630,7 +4648,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
                   }`}
                 >
-                  <span className="flex items-center gap-2"><ImageIcon className="w-3.5 h-3.5 text-pink-500" /> Resim Olarak Kaydet</span>
+                  <span className="flex items-center gap-2"><ImageIcon className="w-3.5 h-3.5 text-pink-500" /> {tc('menu.saveImage')}</span>
                   <span className="text-[10px] text-slate-400 font-mono">.png</span>
                 </button>
                 <button
@@ -4642,7 +4660,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
                   }`}
                 >
-                  <span className="flex items-center gap-2"><FileCode className="w-3.5 h-3.5 text-purple-500" /> Vektör Kaydet</span>
+                  <span className="flex items-center gap-2"><FileCode className="w-3.5 h-3.5 text-purple-500" /> {tc('menu.saveVector')}</span>
                   <span className="text-[10px] text-slate-400 font-mono">.svg</span>
                 </button>
               </div>
@@ -4661,7 +4679,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   : 'hover:bg-slate-200/80 text-slate-700'
               }`}
             >
-              Düzen
+              {tc('menu.edit')}
             </button>
             {activeDesktopMenu === 'edit' && (
               <div className={`absolute top-full left-0 mt-0.5 w-52 rounded-xl shadow-2xl py-1 text-xs border z-50 ${
@@ -4677,7 +4695,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
                   }`}
                 >
-                  <span className="flex items-center gap-2"><Undo2 className="w-3.5 h-3.5" /> Geri Al</span>
+                  <span className="flex items-center gap-2"><Undo2 className="w-3.5 h-3.5" /> {tc('menu.undo')}</span>
                   <span className="text-[10px] text-slate-400">Ctrl+Z</span>
                 </button>
                 <button
@@ -4690,7 +4708,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
                   }`}
                 >
-                  <span className="flex items-center gap-2"><Redo2 className="w-3.5 h-3.5" /> İleri Al</span>
+                  <span className="flex items-center gap-2"><Redo2 className="w-3.5 h-3.5" /> {tc('menu.redo')}</span>
                   <span className="text-[10px] text-slate-400">Ctrl+Y</span>
                 </button>
                 <div className={`h-[1px] my-1 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`} />
@@ -4701,7 +4719,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   }}
                   className="w-full text-left px-3 py-1.5 hover:bg-red-500 hover:text-white text-red-500 flex items-center justify-between cursor-pointer transition-colors"
                 >
-                  <span className="flex items-center gap-2"><Trash2 className="w-3.5 h-3.5" /> Seçilenleri Sil</span>
+                  <span className="flex items-center gap-2"><Trash2 className="w-3.5 h-3.5" /> {tc('menu.deleteSelected')}</span>
                   <span className="text-[10px]">Del</span>
                 </button>
                 <button
@@ -4711,7 +4729,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   }}
                   className="w-full text-left px-3 py-1.5 hover:bg-red-500 hover:text-white text-red-500 flex items-center justify-between cursor-pointer transition-colors"
                 >
-                  <span className="flex items-center gap-2"><Trash2 className="w-3.5 h-3.5" /> Tüm Tuvali Temizle</span>
+                  <span className="flex items-center gap-2"><Trash2 className="w-3.5 h-3.5" /> {tc('menu.clearCanvas')}</span>
                 </button>
               </div>
             )}
@@ -4729,7 +4747,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   : 'hover:bg-slate-200/80 text-slate-700'
               }`}
             >
-              Simülasyon
+              {tc('menu.simulation')}
             </button>
             {activeDesktopMenu === 'sim' && (
               <div className={`absolute top-full left-0 mt-0.5 w-56 rounded-xl shadow-2xl py-1 text-xs border z-50 ${
@@ -4746,9 +4764,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 >
                   <span className="flex items-center gap-2">
                     {isRunning ? <Pause className="w-3.5 h-3.5 text-amber-500" /> : <Play className="w-3.5 h-3.5 text-emerald-500" />}
-                    {isRunning ? 'Durdur' : 'Çalıştır'}
+                    {isRunning ? tc('sim.stop') : tc('sim.run')}
                   </span>
-                  <span className="text-[10px] text-slate-400">Boşluk</span>
+                  <span className="text-[10px] text-slate-400">{tc('menu.spaceKey')}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -4759,11 +4777,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
                   }`}
                 >
-                  <span className="flex items-center gap-2"><StepForward className="w-3.5 h-3.5 text-blue-500" /> Tek Adım İlerle</span>
+                  <span className="flex items-center gap-2"><StepForward className="w-3.5 h-3.5 text-blue-500" /> {tc('menu.step')}</span>
                   <span className="text-[10px] text-slate-400">F10</span>
                 </button>
                 <div className={`h-[1px] my-1 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`} />
-                <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase">Saat Frekansı</div>
+                <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase">{tc('menu.clockFrequency')}</div>
                 {[0.5, 1, 2, 4, 8, 16, 32].map((hz) => (
                   <button
                     key={hz}
@@ -4795,7 +4813,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   : 'hover:bg-slate-200/80 text-slate-700'
               }`}
             >
-              Araçlar
+              {tc('menu.tools')}
             </button>
             {activeDesktopMenu === 'tools' && (
               <div className={`absolute top-full left-0 mt-0.5 w-64 rounded-xl shadow-2xl py-1 text-xs border z-50 ${
@@ -4811,7 +4829,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   }`}
                 >
                   <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                  <span>Hazır Devre Şablonları ({CIRCUIT_PRESETS.length})</span>
+                  <span>{tc('menu.presetsCount', { presets: CIRCUIT_PRESETS.length })}</span>
                 </button>
                 <div className={`h-[1px] my-1 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`} />
                 <button
@@ -4824,7 +4842,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   }`}
                 >
                   <Calculator className="w-3.5 h-3.5 text-blue-500" />
-                  <span>Karnaugh Haritası (K-Map Solver)</span>
+                  <span>{tc('menu.kmap')}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -4836,7 +4854,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   }`}
                 >
                   <Binary className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>Sayı Sistemleri & Taban Dönüştürücü</span>
+                  <span>{tc('menu.numberConverter')}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -4848,7 +4866,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   }`}
                 >
                   <Table className="w-3.5 h-3.5 text-indigo-500" />
-                  <span>Doğruluk Tablosu & Analiz</span>
+                  <span>{tc('menu.truthTable')}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -4860,7 +4878,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   }`}
                 >
                   <Activity className="w-3.5 h-3.5 text-cyan-500" />
-                  <span>Mantık Analizörü & Osiloskop</span>
+                  <span>{tc('menu.analyzer')}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -4873,7 +4891,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   }`}
                 >
                   <FileCode className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>Donanım Tanımlama Dili (HDL) & FPGA</span>
+                  <span>{tc('menu.hdl')}</span>
                 </button>
                 <button
                   data-fpga-open-menu
@@ -4898,7 +4916,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   }`}
                 >
                   <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Boole Fonksiyonundan Devre Sentezle</span>
+                  <span>{tc('menu.synth')}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -4910,7 +4928,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   }`}
                 >
                   <Package className="w-3.5 h-3.5 text-purple-500" />
-                  <span>Özel Entegre (IC) Paketleyici</span>
+                  <span>{tc('menu.packager')}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -4922,7 +4940,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   }`}
                 >
                   <BarChart3 className="w-3.5 h-3.5 text-teal-500" />
-                  <span>Devre İstatistikleri & BOM Raporu</span>
+                  <span>{tc('menu.stats')}</span>
                 </button>
               </div>
             )}
@@ -4940,7 +4958,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   : 'hover:bg-slate-200/80 text-slate-700'
               }`}
             >
-              Görünüm
+              {tc('menu.view')}
             </button>
             {activeDesktopMenu === 'view' && (
               <div className={`absolute top-full left-0 mt-0.5 w-56 rounded-xl shadow-2xl py-1 text-xs border z-50 ${
@@ -4955,7 +4973,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
                   }`}
                 >
-                  <span>Sol Bileşen Paleti</span>
+                  <span>{tc('menu.leftPalette')}</span>
                   {showLeftToolbox && <Check className="w-3.5 h-3.5 text-blue-600" />}
                 </button>
                 <button
@@ -4967,7 +4985,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
                   }`}
                 >
-                  <span>Izgara Kılavuzları</span>
+                  <span>{tc('menu.gridGuides')}</span>
                   <span className="text-[10px] text-slate-400 font-mono">{gridMode}</span>
                 </button>
                 <div className={`h-[1px] my-1 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`} />
@@ -4980,7 +4998,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
                   }`}
                 >
-                  <span>Görünümü Sıfırla (%100)</span>
+                  <span>{tc('menu.resetView')}</span>
                   <Maximize2 className="w-3.5 h-3.5" />
                 </button>
                 <button
@@ -4992,7 +5010,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
                   }`}
                 >
-                  <span>CAD Teması ({isDark ? 'Karanlık Mod' : 'Aydınlık Mod'})</span>
+                  <span>{tc('menu.cadTheme')} ({isDark ? tc('theme.dark') : tc('theme.light')})</span>
                   {isDark ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-indigo-600" />}
                 </button>
               </div>
@@ -5011,7 +5029,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   : 'hover:bg-slate-200/80 text-slate-700'
               }`}
             >
-              Yardım
+              {tc('menu.help')}
             </button>
             {activeDesktopMenu === 'help' && (
               <div className={`absolute top-full left-0 mt-0.5 w-56 rounded-xl shadow-2xl py-1 text-xs border z-50 ${
@@ -5027,7 +5045,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   }`}
                 >
                   <Info className="w-3.5 h-3.5 text-blue-500" />
-                  <span>LogicDesign Studio Hakkında</span>
+                  <span>{tc('menu.about')}</span>
                 </button>
               </div>
             )}
@@ -5066,7 +5084,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                   isDark ? 'hover:bg-slate-800 text-slate-300 hover:text-white' : 'hover:bg-slate-100 text-slate-700 hover:text-slate-900'
                 }`}
-                title="Yeni Devre (Ctrl+N)"
+                title={tc('toolbar.newCircuit')}
               >
                 <FilePlus className="w-3.5 h-3.5 text-blue-500" />
               </button>
@@ -5075,7 +5093,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                   isDark ? 'hover:bg-slate-800 text-slate-300 hover:text-white' : 'hover:bg-slate-100 text-slate-700 hover:text-slate-900'
                 }`}
-                title="Devre Aç (Ctrl+O)"
+                title={tc('toolbar.openCircuit')}
               >
                 <FolderOpen className="w-3.5 h-3.5 text-amber-500" />
               </button>
@@ -5084,7 +5102,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                   isDark ? 'hover:bg-slate-800 text-slate-300 hover:text-white' : 'hover:bg-slate-100 text-slate-700 hover:text-slate-900'
                 }`}
-                title="JSON Kaydet (Ctrl+S)"
+                title={tc('toolbar.saveJson')}
               >
                 <Save className="w-3.5 h-3.5 text-emerald-500" />
               </button>
@@ -5100,7 +5118,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 className={`p-1.5 rounded-lg transition-colors disabled:opacity-30 cursor-pointer ${
                   isDark ? 'hover:bg-slate-800 text-slate-300 hover:text-white' : 'hover:bg-slate-100 text-slate-700 hover:text-slate-900'
                 }`}
-                title="Geri Al (Ctrl+Z)"
+                title={tc('toolbar.undo')}
               >
                 <Undo2 className="w-3.5 h-3.5" />
               </button>
@@ -5110,7 +5128,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 className={`p-1.5 rounded-lg transition-colors disabled:opacity-30 cursor-pointer ${
                   isDark ? 'hover:bg-slate-800 text-slate-300 hover:text-white' : 'hover:bg-slate-100 text-slate-700 hover:text-slate-900'
                 }`}
-                title="İleri Al (Ctrl+Y)"
+                title={tc('toolbar.redo')}
               >
                 <Redo2 className="w-3.5 h-3.5" />
               </button>
@@ -5119,7 +5137,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                   isDark ? 'hover:bg-red-900/50 text-slate-300 hover:text-red-300' : 'hover:bg-red-50 text-slate-700 hover:text-red-600'
                 }`}
-                title="Seçilenleri Sil (Del)"
+                title={tc('toolbar.deleteSelected')}
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -5138,7 +5156,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 }`}
               >
                 {isRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                <span>{isRunning ? 'Durdur' : 'Çalıştır'}</span>
+                <span>{isRunning ? tc('sim.stop') : tc('sim.run')}</span>
               </button>
 
               <button
@@ -5148,10 +5166,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     ? 'bg-slate-800 hover:bg-slate-700 text-blue-300 border-slate-700'
                     : 'bg-slate-50 hover:bg-blue-50 text-blue-700 border-slate-200'
                 }`}
-                title="Sinyali tek bir adım / saat darbesi ilerletir"
+                title={tc('toolbar.stepTip')}
               >
                 <StepForward className="w-3.5 h-3.5 text-blue-500" />
-                <span>Tek Adım</span>
+                <span>{tc('toolbar.step')}</span>
               </button>
 
               {/* Clock Frequency Segmented Control */}
@@ -5162,7 +5180,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               }`}>
                 <span className="px-1 text-[10.5px] font-semibold flex items-center gap-1">
                   <Activity className="w-3 h-3 text-blue-500" />
-                  <span>Saat:</span>
+                  <span>{tc('toolbar.clock')}</span>
                 </span>
                 {[0.5, 1, 2, 4, 6, 8].map((hz) => (
                   <button
@@ -5196,7 +5214,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 className={`px-2 py-0.5 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
                   isDark ? 'text-slate-300 hover:text-emerald-400 hover:bg-slate-700' : 'text-slate-700 hover:text-emerald-700 hover:bg-white'
                 }`}
-                title="PNG Resim Olarak İndir"
+                title={tc('toolbar.downloadPng')}
               >
                 <ImageIcon className="w-3 h-3 text-emerald-400" />
                 <span>PNG</span>
@@ -5206,7 +5224,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 className={`px-2 py-0.5 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
                   isDark ? 'text-slate-300 hover:text-indigo-400 hover:bg-slate-700' : 'text-slate-700 hover:text-indigo-700 hover:bg-white'
                 }`}
-                title="Vektörel SVG Olarak İndir"
+                title={tc('toolbar.downloadSvg')}
               >
                 <Download className="w-3 h-3 text-indigo-400" />
                 <span>SVG</span>
@@ -5220,7 +5238,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
                 isDark ? 'hover:bg-slate-800 text-amber-400' : 'hover:bg-slate-100 text-indigo-600'
               }`}
-              title={`Tema: ${isDark ? 'Aydınlık Moda Geç' : 'Karanlık Moda Geç'}`}
+              title={tc('toolbar.themeTip', { mode: isDark ? tc('toolbar.toLight') : tc('toolbar.toDark') })}
             >
               {isDark ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-indigo-600" />}
             </button>
@@ -5236,7 +5254,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           {/* Left: Analiz Suite Butonları */}
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 mr-1">
-              Analiz Suite:
+              {tc('toolbar.analysisSuite')}
             </span>
 
             {/* Doğruluk Tablosu */}
@@ -5247,10 +5265,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   ? 'bg-indigo-950/60 hover:bg-indigo-900/80 text-indigo-300 border-indigo-800/60'
                   : 'bg-indigo-50/80 hover:bg-indigo-100 text-indigo-700 border-indigo-200/80'
               }`}
-              title="Devrenin Tüm Doğruluk Tablosunu Üret"
+              title={tc('toolbar.truthTableTip')}
             >
               <Table className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Doğruluk Tablosu</span>
+              <span>{tc('toolbar.truthTable')}</span>
             </button>
 
             {/* Boole Sentez */}
@@ -5261,10 +5279,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   ? 'bg-amber-950/60 hover:bg-amber-900/80 text-amber-300 border-amber-800/60'
                   : 'bg-amber-50/80 hover:bg-amber-100 text-amber-800 border-amber-200/80'
               }`}
-              title="Boole Fonksiyonundan Otomatik Mantık Devresi Sentezle"
+              title={tc('toolbar.synthTip')}
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span>Boole Sentez</span>
+              <span>{tc('toolbar.synth')}</span>
             </button>
 
             {/* Osiloskop */}
@@ -5277,10 +5295,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
                   : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
               }`}
-              title="Sayısal Zamanlama Diyagramı / Osiloskop Panelini Aç/Kapat"
+              title={tc('toolbar.scopeTip')}
             >
               <Activity className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Osiloskop</span>
+              <span>{tc('toolbar.scope')}</span>
               <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
             </button>
 
@@ -5292,10 +5310,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   ? 'bg-pink-950/60 hover:bg-pink-900/80 text-pink-300 border-pink-800/60'
                   : 'bg-pink-50/80 hover:bg-pink-100 text-pink-700 border-pink-200/80'
               }`}
-              title="Durum Makinesi (FSM) Tasarla ve Devreye Dönüştür"
+              title={tc('toolbar.fsmTip')}
             >
               <Workflow className="w-3.5 h-3.5 text-pink-400" />
-              <span>FSM Tasarla</span>
+              <span>{tc('toolbar.fsm')}</span>
             </button>
 
             {/* Testbench */}
@@ -5309,7 +5327,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   ? 'bg-violet-950/60 hover:bg-violet-900/80 text-violet-300 border-violet-800/60'
                   : 'bg-violet-50/80 hover:bg-violet-100 text-violet-700 border-violet-200/80'
               }`}
-              title="Otomatik Test Vektörleri ve Testbench Koşturucu"
+              title={tc('toolbar.testbenchTip')}
             >
               <FlaskConical className="w-3.5 h-3.5 text-violet-400" />
               <span>Testbench</span>
@@ -5323,10 +5341,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   ? 'bg-sky-950/60 hover:bg-sky-900/80 text-sky-300 border-sky-800/60'
                   : 'bg-sky-50/80 hover:bg-sky-100 text-sky-800 border-sky-200/80'
               }`}
-              title="RAM ve ROM Bellek Hücrelerini Hex Matrisinde Canlı Düzenle"
+              title={tc('toolbar.hexTip')}
             >
               <Binary className="w-3.5 h-3.5 text-sky-400" />
-              <span>Hex Bellek</span>
+              <span>{tc('toolbar.hex')}</span>
             </button>
 
             {/* HDL & FPGA */}
@@ -5340,7 +5358,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   ? 'bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 border-emerald-800/60'
                   : 'bg-emerald-50/80 hover:bg-emerald-100 text-emerald-800 border-emerald-200/80'
               }`}
-              title="Sentezlenebilir Verilog, VHDL ve FPGA Kısıt Kodlarını Üret"
+              title={tc('toolbar.hdlTip')}
             >
               <FileCode className="w-3.5 h-3.5 text-emerald-400" />
               <span>HDL & FPGA</span>
@@ -5354,10 +5372,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   ? 'bg-blue-950/60 hover:bg-blue-900/80 text-blue-300 border-blue-800/60'
                   : 'bg-blue-50/80 hover:bg-blue-100 text-blue-700 border-blue-200/80'
               }`}
-              title="Devre İstatistikleri, CMOS Transistör Sayısı ve Mantık Derinliği Raporu"
+              title={tc('toolbar.statsTip')}
             >
               <BarChart3 className="w-3.5 h-3.5 text-blue-400" />
-              <span>İstatistik & CMOS</span>
+              <span>{tc('toolbar.stats')}</span>
             </button>
           </div>
 
@@ -5371,10 +5389,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   ? 'bg-blue-950/70 hover:bg-blue-900/90 text-blue-300 border-blue-800/60'
                   : 'bg-gradient-to-r from-blue-50 to-indigo-50 hover:from-blue-100 hover:to-indigo-100 text-blue-800 border-blue-200'
               }`}
-              title="Tuvaldeki Devreyi Özel Entegre (IC / Alt Devre) Olarak Paketle"
+              title={tc('toolbar.packTip')}
             >
               <Package className="w-3.5 h-3.5 text-blue-400" />
-              <span>IC Paketle</span>
+              <span>{tc('toolbar.pack')}</span>
             </button>
 
             {/* Datasheets */}
@@ -5385,7 +5403,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
                   : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
               }`}
-              title="74xx Serisi ve Entegre Bacak Şemaları"
+              title={tc('toolbar.datasheetsTip')}
             >
               <FileText className="w-3.5 h-3.5 text-indigo-400" />
               <span>Datasheets</span>
@@ -5401,7 +5419,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   ? 'bg-blue-950/70 hover:bg-blue-900 border-blue-800 text-blue-300'
                   : 'bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-700'
               }`}
-              title="Karnaugh Haritası (K-Map Solver)"
+              title={tc('menu.kmap')}
             >
               <Calculator className="w-3.5 h-3.5 text-blue-500" />
               <span>K-Map</span>
@@ -5415,10 +5433,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   ? 'bg-emerald-950/70 hover:bg-emerald-900 border-emerald-800 text-emerald-300'
                   : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-700'
               }`}
-              title="Sayı Sistemleri Taban Dönüştürücü"
+              title={tc('toolbar.baseTip')}
             >
               <Binary className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Taban</span>
+              <span>{tc('toolbar.base')}</span>
             </button>
           </div>
         </div>
@@ -5438,7 +5456,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         {/* Header & Search */}
         <div className={`p-2.5 border-b space-y-2 ${isDark ? 'border-slate-800 bg-[#0B0F19]' : 'border-slate-200 bg-white'}`}>
           <div className="flex items-center justify-between font-bold uppercase tracking-wider text-[11px]">
-            <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>Bileşen Kütüphanesi</span>
+            <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>{tc('side.library')}</span>
             <span className={`font-mono px-1.5 py-0.2 rounded text-[9px] ${isDark ? 'bg-blue-950 text-blue-400' : 'bg-blue-100 text-blue-700'}`}>
               CAD
             </span>
@@ -5447,7 +5465,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${isDark ? 'text-slate-500' : 'text-slate-400'}`} />
             <input
               type="text"
-              placeholder="Eleman ara (örn. AND, MUX)..."
+              placeholder={tc('side.searchPlaceholder')}
               value={desktopToolboxSearch}
               onChange={(e) => setDesktopToolboxSearch(e.target.value)}
               className={`w-full pl-8 pr-2.5 py-1 rounded-lg text-xs outline-none transition-colors border ${
@@ -5479,7 +5497,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             >
               <div className="flex items-center gap-2">
                 <span className="text-sm">⚡</span>
-                <span className="text-xs">Hazır Örnek Devreler</span>
+                <span className="text-xs">{tc('side.presets')}</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className={`text-[9.5px] font-mono px-1.5 py-0.2 rounded-full font-bold ${
@@ -5509,7 +5527,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   }`}
                 >
                   <Zap className="w-3 h-3 fill-amber-500 text-amber-500" />
-                  <span>Tüm Şablonları Aç...</span>
+                  <span>{tc('side.allPresets')}</span>
                 </button>
 
                 {/* Quick presets list */}
@@ -5529,7 +5547,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       <span className={`text-[9px] font-mono shrink-0 px-1 rounded ${
                         isDark ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-500'
                       }`}>
-                        {preset.components.length}e
+                        {tc('side.presetParts', { parts: preset.components.length })}
                       </span>
                     </div>
                   ))}
@@ -5598,7 +5616,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                               ? 'border-transparent hover:bg-blue-600/20 hover:text-blue-300 hover:border-blue-500/30 text-slate-300'
                               : 'border-transparent hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 text-slate-700'
                           }`}
-                          title="Tıkla veya Tuvale Sürükle-Bırak"
+                          title={tc('side.dragTip')}
                         >
                           <div className="flex items-center gap-2 truncate">
                             <span className={`w-1.5 h-1.5 rounded-full shrink-0 group-hover:scale-125 transition-transform ${
@@ -5639,7 +5657,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               >
                 <div className="flex items-center gap-2">
                   <span className="text-sm">🧩</span>
-                  <span>Özel Entegrelerim</span>
+                  <span>{tc('side.myIcs')}</span>
                 </div>
                 {toolboxCategoryOpen['subcircuits'] ? (
                   <ChevronUp className="w-3.5 h-3.5 text-purple-400" />
@@ -5669,7 +5687,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                             setAppearanceEditDefId(sub.id);
                           }}
                           className={`p-0.5 rounded cursor-pointer ${isDark ? 'text-purple-300 hover:bg-purple-800/60' : 'text-purple-700 hover:bg-purple-200'}`}
-                          title="Görünümü düzenle…"
+                          title={tc('side.editAppearance')}
                           data-appear-edit={sub.id}
                         >
                           <Shapes className="w-3 h-3" />
@@ -5703,31 +5721,31 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           <div className="flex items-center gap-1.5 font-bold">
             <span className={`w-2 h-2 rounded-full ${isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
             <span className={isRunning ? 'text-emerald-600' : 'text-amber-600'}>
-              {isRunning ? 'ÇALIŞIYOR' : 'DURAKLATILDI'}
+              {isRunning ? tc('status.running') : tc('status.paused')}
             </span>
           </div>
 
           <div className={`w-[1px] h-3.5 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
 
           {/* Speed */}
-          <span>Saat: <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{clockHz} Hz</strong></span>
+          <span>{tc('status.clock')} <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{clockHz} Hz</strong></span>
 
           <div className={`w-[1px] h-3.5 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
 
           {/* Active Sheet */}
-          <span>Sayfa: <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{sheets.find((s) => s.id === activeSheetId)?.name || 'Sayfa 1'}</strong></span>
+          <span>{tc('status.sheet')} <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{sheets.find((s) => s.id === activeSheetId)?.name || tc('status.sheetFallback')}</strong></span>
 
           <div className={`w-[1px] h-3.5 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
 
           {/* Component & Wire counts */}
-          <span>Bileşen: <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{components.length}</strong></span>
-          <span>Bağlantı: <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{wires.length}</strong></span>
-          <span>Adım: <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{stepCount}</strong></span>
+          <span>{tc('status.parts')} <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{components.length}</strong></span>
+          <span>{tc('status.wires')} <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{wires.length}</strong></span>
+          <span>{tc('status.steps')} <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{stepCount}</strong></span>
         </div>
 
         {/* Center tip: completely decoupled and fixed in absolute center to prevent any jitter */}
         <div className="hidden xl:block absolute left-1/2 -translate-x-1/2 pointer-events-none text-center text-slate-400 text-[10px] whitespace-nowrap">
-          Boşluk: Oynat/Durdur · Del: Sil · Ctrl+Z: Geri Al · Sürükle-Bırak: Eleman Ekle
+          {tc('status.hint')}
         </div>
 
         {/* Right items: fixed width tabular-nums to prevent layout shift */}
@@ -5737,7 +5755,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           </div>
           <div className={`w-[1px] h-3.5 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
           <div className="w-16 text-right tabular-nums whitespace-nowrap">
-            <span>Yakınlaştırma: <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{Math.round(zoom * 100)}%</strong></span>
+            <span>{tc('status.zoom')} <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{Math.round(zoom * 100)}%</strong></span>
           </div>
         </div>
       </div>
