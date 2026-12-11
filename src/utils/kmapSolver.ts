@@ -1,4 +1,5 @@
 import type { KMapGroup, KMapSolution, LogicValue } from '../types/logic';
+import { te } from './engineText';
 
 export interface GridConfig {
   numVars: number;
@@ -77,8 +78,8 @@ export function getTermFromMinterms(cells: number[], numVars: number, names: str
   const varNames = names.slice(0, numVars);
   const totalCells = cells.length;
 
-  if (totalCells === 0) return { term: '0', explanation: 'Hiçbir terim seçilmedi.' };
-  if (totalCells === Math.pow(2, numVars)) return { term: '1', explanation: 'Tüm harita kaplandı, fonksiyon daima 1.' };
+  if (totalCells === 0) return { term: '0', explanation: te('kmapSolver.noneSelected') };
+  if (totalCells === Math.pow(2, numVars)) return { term: '1', explanation: te('kmapSolver.allCovered') };
 
   const binaries = cells.map((m) => toBinary(m, numVars));
   const termParts: string[] = [];
@@ -105,10 +106,12 @@ export function getTermFromMinterms(cells: number[], numVars: number, names: str
   let explanation = '';
 
   if (eliminatedVars.length > 0) {
-    explanation += `${eliminatedVars.join(', ')} değişkenleri hem 0 hem 1 aldığından sadeleşerek elenir. `;
+    const eliminatedKey = eliminatedVars.length === 1 ? 'kmapSolver.eliminatedOne' : 'kmapSolver.eliminated';
+    explanation += `${te(eliminatedKey, { vars: eliminatedVars.join(', ') })} `;
   }
   if (constantVars.length > 0) {
-    explanation += `${constantVars.join(' ve ')} sabit kalarak "${term}" terimini oluşturur.`;
+    const constantKey = constantVars.length === 1 ? 'kmapSolver.constantOne' : 'kmapSolver.constant';
+    explanation += te(constantKey, { vars: constantVars.join(` ${te('kmapSolver.and')} `), term });
   }
 
   return { term, explanation };
@@ -119,8 +122,8 @@ export function getPOSTermFromMaxterms(cells: number[], numVars: number, names: 
   const varNames = names.slice(0, numVars);
   const totalCells = cells.length;
 
-  if (totalCells === 0) return { term: '1', explanation: 'Hiçbir terim seçilmedi.' };
-  if (totalCells === Math.pow(2, numVars)) return { term: '0', explanation: 'Tüm harita 0, fonksiyon daima 0.' };
+  if (totalCells === 0) return { term: '1', explanation: te('kmapSolver.noneSelected') };
+  if (totalCells === Math.pow(2, numVars)) return { term: '0', explanation: te('kmapSolver.allZero') };
 
   const binaries = cells.map((m) => toBinary(m, numVars));
   const termParts: string[] = [];
@@ -140,7 +143,7 @@ export function getPOSTermFromMaxterms(cells: number[], numVars: number, names: 
   }
 
   const term = `(${termParts.join(' + ')})`;
-  return { term, explanation: `0 gruplamasından elde edilen Maxterm toplamı: ${term}` };
+  return { term, explanation: te('kmapSolver.posTerm', { term }) };
 }
 
 interface RawGroup {
@@ -244,7 +247,7 @@ export function solveKMap(
       minterms,
       dontCares,
       maxterms,
-      steps: ['Fonksiyonda hiçbir 1 bulunmamaktadır. Çıkış daima 0 (Lojik Düşük) değerindedir.'],
+      steps: [te('kmapSolver.stepAllZero')],
     };
   }
 
@@ -258,7 +261,7 @@ export function solveKMap(
       minterms,
       dontCares,
       maxterms,
-      steps: ['Haritadaki tüm hücreler 1 veya Don\'t Care (X) olduğundan çıkış daima 1 (Lojik Yüksek) değerindedir.'],
+      steps: [te('kmapSolver.stepAllOne')],
     };
   }
 
@@ -330,11 +333,11 @@ export function solveKMap(
   const selectedRawGroups: RawGroup[] = [];
   for (const { group, minterm } of cover.essentials) {
     selectedRawGroups.push(group);
-    steps.push(`Temel Asal Bileşen (EPI): m${minterm} mintermi yalnızca tek bir asal bileşen tarafından kaplandığı için bu grup zorunludur.`);
+    steps.push(te('kmapSolver.stepEssential', { minterm }));
   }
   for (const group of cover.rest) {
     selectedRawGroups.push(group);
-    steps.push(`Kalan mintermleri en az sayıda (ve en büyük) grupla kaplamak için ${group.cells.length}'li grup seçildi.`);
+    steps.push(te('kmapSolver.stepCover', { size: group.cells.length }));
   }
 
   // Convert raw groups to KMapGroup with coordinates and terms

@@ -153,5 +153,30 @@
     "labelFf1": "Durum FF1 (Q1)",
     "labelFf0": "Durum FF0 (Q0)",
     "labelOutput": "Çıkış (Z)"
+  },
+  "kmapSolver": {
+    "noneSelected": "Hiçbir terim seçilmedi.",
+    "allCovered": "Tüm harita kaplandı, fonksiyon daima 1.",
+    "allZero": "Tüm harita 0, fonksiyon daima 0.",
+    "eliminated": "{{vars}} değişkenleri hem 0 hem 1 aldığından sadeleşerek elenir.",
+    "eliminatedOne": "{{vars}} değişkenleri hem 0 hem 1 aldığından sadeleşerek elenir.",
+    "constant": "{{vars}} sabit kalarak \"{{term}}\" terimini oluşturur.",
+    "constantOne": "{{vars}} sabit kalarak \"{{term}}\" terimini oluşturur.",
+    "and": "ve",
+    "posTerm": "0 gruplamasından elde edilen Maxterm toplamı: {{term}}",
+    "stepAllZero": "Fonksiyonda hiçbir 1 bulunmamaktadır. Çıkış daima 0 (Lojik Düşük) değerindedir.",
+    "stepAllOne": "Haritadaki tüm hücreler 1 veya Don't Care (X) olduğundan çıkış daima 1 (Lojik Yüksek) değerindedir.",
+    "stepEssential": "Temel Asal Bileşen (EPI): m{{minterm}} mintermi yalnızca tek bir asal bileşen tarafından kaplandığı için bu grup zorunludur.",
+    "stepCover": "Kalan mintermleri en az sayıda (ve en büyük) grupla kaplamak için {{size}}'li grup seçildi."
+  },
+  "boolParser": {
+    "unknownChar": "Bilinmeyen karakter: \"{{ch}}\"",
+    "badQuote": "Geçersiz tek tırnak (') kullanımı.",
+    "quoteParen": "Parantez eşleşme hatası (') civarında.",
+    "unmatchedClose": "Eşleşmeyen parantez kapatma hatası.",
+    "unmatchedOpen": "Eşleşmeyen açılış parantezi.",
+    "noValue": "Değişken değeri bulunamadı: {{name}}",
+    "missingOperand": "{{op}} operatörü için eksik operand.",
+    "evalError": "İfade değerlendirme hatası."
   }
 }

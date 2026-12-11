@@ -153,5 +153,30 @@
     "labelFf1": "State FF1 (Q1)",
     "labelFf0": "State FF0 (Q0)",
     "labelOutput": "Output (Z)"
+  },
+  "kmapSolver": {
+    "noneSelected": "No term is selected.",
+    "allCovered": "The whole map is covered, the function is always 1.",
+    "allZero": "The whole map is 0, the function is always 0.",
+    "eliminated": "{{vars}} take both 0 and 1, so they drop out.",
+    "eliminatedOne": "{{vars}} takes both 0 and 1, so it drops out.",
+    "constant": "{{vars}} stay fixed and form the term \"{{term}}\".",
+    "constantOne": "{{vars}} stays fixed and forms the term \"{{term}}\".",
+    "and": "and",
+    "posTerm": "Maxterm sum from grouping the 0s: {{term}}",
+    "stepAllZero": "The function has no 1s. The output is always 0 (logic low).",
+    "stepAllOne": "Every cell of the map is 1 or don't care (X), so the output is always 1 (logic high).",
+    "stepEssential": "Essential prime implicant (EPI): minterm m{{minterm}} is covered by only one prime implicant, so this group is required.",
+    "stepCover": "A group of {{size}} was chosen to cover the remaining minterms with the fewest (and largest) groups."
+  },
+  "boolParser": {
+    "unknownChar": "Unknown character: \"{{ch}}\"",
+    "badQuote": "Invalid use of the single quote (').",
+    "quoteParen": "Parentheses do not match near (').",
+    "unmatchedClose": "A closing parenthesis has no match.",
+    "unmatchedOpen": "An opening parenthesis has no match.",
+    "noValue": "No value for the variable: {{name}}",
+    "missingOperand": "Missing operand for the {{op}} operator.",
+    "evalError": "The expression could not be evaluated."
   }
 }

@@ -1,4 +1,5 @@
 // Boolean Expression Tokenizer, Parser and Evaluator
+import { te } from './engineText';
 
 export interface Token {
   type: 'VAR' | 'NOT' | 'AND' | 'OR' | 'XOR' | 'XNOR' | 'LPAREN' | 'RPAREN' | 'CONST';
@@ -95,7 +96,7 @@ export function tokenize(expr: string): Token[] {
       tokens.push({ type: 'VAR', value: ch.toUpperCase() });
       i++;
     } else {
-      throw new Error(`Bilinmeyen karakter: "${ch}"`);
+      throw new Error(te('boolParser.unknownChar', { ch }));
     }
   }
 
@@ -114,7 +115,7 @@ function normalizeTokens(tokens: Token[]): Token[] {
     if (tok.type === 'NOT' && (tok.value === "'" || tok.value === '’')) {
       // Find what it applies to in postfixResolved
       if (postfixResolved.length === 0) {
-        throw new Error("Geçersiz tek tırnak (') kullanımı.");
+        throw new Error(te('boolParser.badQuote'));
       }
       const last = postfixResolved[postfixResolved.length - 1];
       if (last.type === 'VAR' || last.type === 'CONST') {
@@ -137,10 +138,10 @@ function normalizeTokens(tokens: Token[]): Token[] {
         if (matchIdx !== -1) {
           postfixResolved.splice(matchIdx, 0, { type: 'NOT', value: '!' });
         } else {
-          throw new Error("Parantez eşleşme hatası (') civarında.");
+          throw new Error(te('boolParser.quoteParen'));
         }
       } else {
-        throw new Error("Geçersiz tek tırnak (') kullanımı.");
+        throw new Error(te('boolParser.badQuote'));
       }
     } else {
       postfixResolved.push(tok);
@@ -202,7 +203,7 @@ export function toRPN(tokens: Token[]): Token[] {
         output.push(opStack.pop()!);
       }
       if (opStack.length === 0) {
-        throw new Error('Eşleşmeyen parantez kapatma hatası.');
+        throw new Error(te('boolParser.unmatchedClose'));
       }
       opStack.pop(); // Remove LPAREN
       // If there was a NOT immediately preceding this group, pop it
@@ -215,7 +216,7 @@ export function toRPN(tokens: Token[]): Token[] {
   while (opStack.length > 0) {
     const op = opStack.pop()!;
     if (op.type === 'LPAREN') {
-      throw new Error('Eşleşmeyen açılış parantezi.');
+      throw new Error(te('boolParser.unmatchedOpen'));
     }
     output.push(op);
   }
@@ -233,30 +234,30 @@ export function evaluateRPN(rpn: Token[], values: Record<string, number>): numbe
     } else if (token.type === 'VAR') {
       const val = values[token.value];
       if (val === undefined) {
-        throw new Error(`Değişken değeri bulunamadı: ${token.value}`);
+        throw new Error(te('boolParser.noValue', { name: token.value }));
       }
       stack.push(val);
     } else if (token.type === 'NOT') {
-      if (stack.length < 1) throw new Error('NOT operatörü için eksik operand.');
+      if (stack.length < 1) throw new Error(te('boolParser.missingOperand', { op: 'NOT' }));
       const a = stack.pop()!;
       stack.push(a === 1 ? 0 : 1);
     } else if (token.type === 'AND') {
-      if (stack.length < 2) throw new Error('AND operatörü için eksik operand.');
+      if (stack.length < 2) throw new Error(te('boolParser.missingOperand', { op: 'AND' }));
       const b = stack.pop()!;
       const a = stack.pop()!;
       stack.push(a & b);
     } else if (token.type === 'OR') {
-      if (stack.length < 2) throw new Error('OR operatörü için eksik operand.');
+      if (stack.length < 2) throw new Error(te('boolParser.missingOperand', { op: 'OR' }));
       const b = stack.pop()!;
       const a = stack.pop()!;
       stack.push(a | b);
     } else if (token.type === 'XOR') {
-      if (stack.length < 2) throw new Error('XOR operatörü için eksik operand.');
+      if (stack.length < 2) throw new Error(te('boolParser.missingOperand', { op: 'XOR' }));
       const b = stack.pop()!;
       const a = stack.pop()!;
       stack.push(a ^ b);
     } else if (token.type === 'XNOR') {
-      if (stack.length < 2) throw new Error('XNOR operatörü için eksik operand.');
+      if (stack.length < 2) throw new Error(te('boolParser.missingOperand', { op: 'XNOR' }));
       const b = stack.pop()!;
       const a = stack.pop()!;
       stack.push((a ^ b) === 0 ? 1 : 0);
@@ -264,7 +265,7 @@ export function evaluateRPN(rpn: Token[], values: Record<string, number>): numbe
   }
 
   if (stack.length !== 1) {
-    throw new Error('İfade değerlendirme hatası.');
+    throw new Error(te('boolParser.evalError'));
   }
 
   return stack[0];

@@ -44,10 +44,8 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
 
   const config = useMemo(() => getGridConfig(numVars), [numVars]);
 
-  // Solver engine
-  const solution = useMemo(() => {
-    return solveKMap(values, numVars);
-  }, [values, numVars]);
+  // Solver engine: at most 16 cells, so it runs on every render and its explanations follow the UI language
+  const solution = solveKMap(values, numVars);
 
   const activeGroupId = hoveredGroupId ?? selectedGroupId;
   const activeGroup = useMemo(
@@ -100,12 +98,12 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
     const mList = parseNums(mintermsInput);
     const dList = parseNums(dontCaresInput);
     if (bad.length > 0) {
-      setMintermError(`Geçersiz giriş: ${bad.join(', ')}. ${numVars} değişkenli haritada indisler 0 ile ${total - 1} arasında tam sayı olmalıdır.`);
+      setMintermError(tp('tools.kmap.badInput', { items: bad.join(', '), vars: numVars, max: total - 1 }));
       return;
     }
     const both = mList.filter((m) => dList.includes(m));
     if (both.length > 0) {
-      setMintermError(`${both.join(', ')} hem minterm hem önemsiz (X) listesinde yer alıyor.`);
+      setMintermError(tp('tools.kmap.inBoth', { items: both.join(', ') }));
       return;
     }
     setMintermError(null);
@@ -126,7 +124,7 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
     try {
       const vars = extractVariables(expressionInput);
       if (vars.length === 0) {
-        setExprError('Lütfen geçerli değişkenler içeren bir Boole ifadesi yazın (ör: A, B, C, D).');
+        setExprError(tp('tools.kmap.noVars'));
         return;
       }
 
@@ -134,7 +132,7 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
       const mapVars = ['A', 'B', 'C', 'D'];
       const unsupported = vars.filter((v) => !mapVars.includes(v));
       if (unsupported.length > 0) {
-        setExprError(`K-Map yalnızca A, B, C ve D değişkenlerini destekler (ifadede: ${unsupported.join(', ')}).`);
+        setExprError(tp('tools.kmap.unsupportedVars', { vars: unsupported.join(', ') }));
         return;
       }
       const neededVars = Math.max(2, ...vars.map((v) => mapVars.indexOf(v) + 1));
@@ -158,7 +156,7 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
 
       setValues(newVals);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Sözdizimi hatası';
+      const msg = err instanceof Error ? err.message : tp('tools.kmap.syntaxError');
       setExprError(msg);
     }
   };
@@ -202,7 +200,7 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Izgaraya Tıklayarak
+              {tp('tools.kmap.modeGrid')}
             </button>
             <button
               onClick={() => setInputMode('minterms')}
@@ -212,7 +210,7 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Minterm Listesi Girerek (Σm)
+              {tp('tools.kmap.modeMinterms')}
             </button>
             <button
               onClick={() => setInputMode('expression')}
@@ -222,7 +220,7 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Boole İfadesi Yazarak
+              {tp('tools.kmap.modeExpr')}
             </button>
           </div>
 
@@ -231,7 +229,7 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
             className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl border border-slate-200 flex items-center gap-1.5 cursor-pointer transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-            <span>Haritayı Temizle</span>
+            <span>{tp('tools.kmap.clear')}</span>
           </button>
         </div>
 
@@ -241,30 +239,30 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1.5">
-                  Mintermler (1 olan hücreler, virgülle ayırın):
+                  {tp('tools.kmap.mintermsLabel')}
                 </label>
                 <input
                   type="text"
                   value={mintermsInput}
                   onChange={(e) => setMintermsInput(e.target.value)}
-                  placeholder="Örn: 0, 2, 5, 7, 8, 10, 13, 15"
+                  placeholder={tp('tools.kmap.mintermsPlaceholder')}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 font-mono text-sm text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white"
                 />
-                <span className="text-[11px] text-slate-500 mt-1 block">Geçerli aralık: 0 ile {Math.pow(2, numVars) - 1} arası</span>
+                <span className="text-[11px] text-slate-500 mt-1 block">{tp('tools.kmap.validRange', { max: Math.pow(2, numVars) - 1 })}</span>
               </div>
 
               <div>
                 <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1.5">
-                  Farketmez / Don't Care (X olan hücreler):
+                  {tp('tools.kmap.dontCaresLabel')}
                 </label>
                 <input
                   type="text"
                   value={dontCaresInput}
                   onChange={(e) => setDontCaresInput(e.target.value)}
-                  placeholder="Örn: 10, 11, 12, 13, 14, 15"
+                  placeholder={tp('tools.kmap.dontCaresPlaceholder')}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 font-mono text-sm text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white"
                 />
-                <span className="text-[11px] text-slate-500 mt-1 block">İsteğe bağlı</span>
+                <span className="text-[11px] text-slate-500 mt-1 block">{tp('tools.kmap.optional')}</span>
               </div>
             </div>
 
@@ -273,7 +271,7 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
               className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-xs flex items-center gap-2 cursor-pointer transition-all"
             >
               <Send className="w-4 h-4" />
-              <span>Haritaya Uygula ve Çöz</span>
+              <span>{tp('tools.kmap.applyMinterms')}</span>
             </button>
 
             {mintermError && (
@@ -290,14 +288,14 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
           <div className="space-y-4 pt-1">
             <div>
               <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block mb-1.5">
-                Bool Cebiri Fonksiyonu (Değişkenler: A, B, C, D):
+                {tp('tools.kmap.exprLabel')}
               </label>
               <div className="flex flex-col sm:flex-row gap-3">
                 <input
                   type="text"
                   value={expressionInput}
                   onChange={(e) => setExpressionInput(e.target.value)}
-                  placeholder="Örn: A'B + BC' + A(B + C)"
+                  placeholder={tp('tools.kmap.exprPlaceholder')}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 font-mono text-sm text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white"
                 />
                 <button
@@ -305,14 +303,14 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
                   className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-xs flex items-center justify-center gap-2 cursor-pointer transition-all shrink-0"
                 >
                   <Send className="w-4 h-4" />
-                  <span>İfadeyi K-Map'e Aktar</span>
+                  <span>{tp('tools.kmap.applyExpr')}</span>
                 </button>
               </div>
             </div>
 
             {/* Quick Virtual Symbols */}
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-slate-500 font-semibold mr-1">Semboller:</span>
+              <span className="text-slate-500 font-semibold mr-1">{tp('tools.kmap.symbols')}</span>
               {[
                 { sym: "'", label: "' (NOT)" },
                 { sym: " + ", label: "+ (OR)" },
@@ -348,8 +346,8 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
             <Layers className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Değişken Sayısı</h3>
-            <p className="text-xs text-slate-500">Karnaugh haritasında kullanılacak değişken sayısını seçin</p>
+            <h3 className="text-sm font-bold text-slate-900">{tp('tools.kmap.varCountTitle')}</h3>
+            <p className="text-xs text-slate-500">{tp('tools.kmap.varCountHint')}</p>
           </div>
         </div>
 
@@ -372,7 +370,7 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              {v} Değişken ({['A, B', 'A, B, C', 'A, B, C, D'][v - 2]})
+              {tp('tools.kmap.varCountOption', { vars: v, names: ['A, B', 'A, B, C', 'A, B, C, D'][v - 2] })}
             </button>
           ))}
         </div>
@@ -386,10 +384,10 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
                 <h3 className="text-base sm:text-lg font-bold text-slate-900">
-                  {numVars} Değişkenli K-Map Izgarası
+                  {tp('tools.kmap.gridTitle', { vars: numVars })}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Hücreye tıklayarak değeri değiştirin: <strong>0 → 1 → X</strong>
+                  {tp('tools.kmap.gridHint')} <strong>0 → 1 → X</strong>
                 </p>
               </div>
               <div className="text-xs font-mono text-slate-600 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 flex items-center gap-2">
@@ -403,7 +401,7 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
               <div className="flex items-center justify-between min-h-[46px] px-4 py-2 bg-blue-50/90 border border-blue-200 rounded-2xl text-xs sm:text-sm text-blue-900 transition-all">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-bold flex items-center gap-1.5 text-blue-700">
-                    <Layers className="w-4 h-4" /> Vurgulanan Grup:
+                    <Layers className="w-4 h-4" /> {tp('tools.kmap.highlighted')}
                   </span>
                   <span className={`px-2.5 py-0.5 rounded-lg font-mono font-bold text-xs ${activeGroupColor?.badge || 'bg-blue-600 text-white'}`}>
                     {activeGroup.term}
@@ -411,27 +409,27 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
                   <span className="text-slate-600 font-mono text-xs">
                     [{activeGroup.cells.map(c => `m${c}`).join(', ')}]
                   </span>
-                  <span className="text-xs text-slate-500">({activeGroup.cells.length}'li grup)</span>
+                  <span className="text-xs text-slate-500">{tp('tools.kmap.groupSizeParen', { size: activeGroup.cells.length })}</span>
                 </div>
                 {selectedGroupId ? (
                   <button
                     onClick={() => setSelectedGroupId(null)}
                     className="text-xs text-blue-700 hover:text-blue-900 font-semibold flex items-center gap-1 cursor-pointer bg-white px-2.5 py-1 rounded-xl border border-blue-200 shadow-xs"
-                    title="Sabitlemeyi kaldır"
+                    title={tp('tools.kmap.unpinTitle')}
                   >
-                    <X className="w-3.5 h-3.5" /> Seçimi Kaldır
+                    <X className="w-3.5 h-3.5" /> {tp('tools.kmap.clearSelection')}
                   </button>
                 ) : (
-                  <span className="text-xs text-blue-600 font-medium hidden sm:inline">Sabitlemek için gruba tıklayın</span>
+                  <span className="text-xs text-blue-600 font-medium hidden sm:inline">{tp('tools.kmap.clickGroupToPin')}</span>
                 )}
               </div>
             ) : (
               <div className="flex items-center justify-between min-h-[46px] px-4 py-2 bg-slate-50 border border-slate-200 rounded-2xl text-xs sm:text-sm text-slate-600">
                 <div className="flex items-center gap-2">
                   <Layers className="w-4 h-4 text-slate-400" />
-                  <span>Sağdaki asal grupların üzerine gelerek haritada hücreleri görebilirsiniz.</span>
+                  <span>{tp('tools.kmap.hoverHint')}</span>
                 </div>
-                <span className="text-xs text-slate-400 font-medium hidden sm:inline">Sabitlemek için tıklayın</span>
+                <span className="text-xs text-slate-400 font-medium hidden sm:inline">{tp('tools.kmap.clickToPin')}</span>
               </div>
             )}
 
@@ -502,7 +500,7 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
                                   <span
                                     key={g.id}
                                     className={`w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full ${colInfo.badge.split(' ')[0]}`}
-                                    title={`Grup: ${g.term}`}
+                                    title={tp('tools.kmap.groupTitle', { term: g.term })}
                                   />
                                 );
                               })}
@@ -535,7 +533,7 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
             <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs sm:text-sm text-slate-600 flex items-start sm:items-center gap-3">
               <Info className="w-5 h-5 text-blue-600 shrink-0 mt-0.5 sm:mt-0" />
               <span>
-                <strong>Torus (Simit) Komşuluğu:</strong> Sağ-sol ve üst-alt kenarlar ile 4 köşe hücresi (m₀, m₂, m₈, m₁₀) birbirine komşudur ve tek grup oluşturabilir.
+                <strong>{tp('tools.kmap.torusLabel')}</strong> {tp('tools.kmap.torusText')}
               </span>
             </div>
           </div>
@@ -548,14 +546,14 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <span className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-blue-600" />
-                Minimal Boole İfadesi (SOP)
+                {tp('tools.kmap.sopTitle')}
               </span>
               <button
                 onClick={() => handleCopy(`F = ${solution.simplifiedSOP}`)}
                 className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-mono flex items-center gap-1.5 cursor-pointer border border-slate-200 transition-colors"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
-                <span>{copied ? 'Kopyalandı' : 'Kopyala'}</span>
+                <span>{copied ? tp('tools.kmap.copied') : tp('tools.kmap.copy')}</span>
               </button>
             </div>
 
@@ -575,7 +573,7 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
                           ? 'bg-blue-600 text-white shadow-xs'
                           : 'hover:bg-blue-200/80'
                       }`}
-                      title="Haritada vurgulamak için tıklayın veya gelin"
+                      title={tp('tools.kmap.termTitle')}
                     >
                       {grp.term}
                       {idx < solution.selectedGroups.length - 1 && <span className={isActive ? 'text-blue-200' : 'text-slate-400'}> + </span>}
@@ -589,7 +587,7 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
 
             <div className="space-y-1 pt-1">
               <span className="text-[11px] text-slate-500 font-semibold uppercase tracking-wider">
-                Minimal POS (Toplamların Çarpımı):
+                {tp('tools.kmap.posTitle')}
               </span>
               <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 font-mono text-xs sm:text-sm font-semibold text-slate-800 break-all">
                 F = {solution.simplifiedPOS}
@@ -602,22 +600,22 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="font-bold text-sm text-slate-900 uppercase tracking-wider">
-                  Bulunan Asal K-Map Grupları ({solution.selectedGroups.length})
+                  {tp('tools.kmap.groupsTitle', { groups: solution.selectedGroups.length })}
                 </h3>
-                <span className="text-[11px] text-slate-500">Haritada görmek için üzerine gelin veya tıklayın</span>
+                <span className="text-[11px] text-slate-500">{tp('tools.kmap.groupsHint')}</span>
               </div>
               {selectedGroupId && (
                 <button
                   onClick={() => setSelectedGroupId(null)}
                   className="text-xs text-slate-500 hover:text-slate-800 font-medium px-2 py-1 rounded-lg hover:bg-slate-100"
                 >
-                  Seçimi Sıfırla
+                  {tp('tools.kmap.resetSelection')}
                 </button>
               )}
             </div>
 
             {solution.selectedGroups.length === 0 ? (
-              <p className="text-sm text-slate-500 py-4">Hiçbir grup oluşturulmadı (Tüm harita 0 veya 1).</p>
+              <p className="text-sm text-slate-500 py-4">{tp('tools.kmap.noGroups')}</p>
             ) : (
               <div className="space-y-3 max-h-[440px] overflow-y-auto p-1">
                 {solution.selectedGroups.map((grp, idx) => {
@@ -643,17 +641,17 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
                             {grp.term}
                           </span>
                           <span className="text-xs font-bold text-slate-800">
-                            {grp.cells.length}'li Grup
+                            {tp('tools.kmap.groupSize', { size: grp.cells.length })}
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5">
                           {isPinned ? (
                             <span className="text-[10px] font-bold text-blue-700 bg-blue-100 px-2 py-0.5 rounded-md">
-                              Sabitlendi
+                              {tp('tools.kmap.pinned')}
                             </span>
                           ) : isActive ? (
                             <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">
-                              Haritada
+                              {tp('tools.kmap.onMap')}
                             </span>
                           ) : null}
                           <span className="text-[11px] font-mono text-slate-500">
