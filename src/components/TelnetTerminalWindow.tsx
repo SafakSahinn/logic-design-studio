@@ -2,10 +2,12 @@
 // on one port share the sent log, 7d-1) and sends what is typed into it to the port, like a Telnet client would.
 // Draggable by its title bar; one per part.
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Eraser, Network, X } from 'lucide-react';
 import type { CircuitComponentInstance } from '../types/circuit';
 import { getIo5cConfig, telnetSent } from '../utils/circuitEngine';
 import { keyToTelnetBytes, terminalScreen, textToTelnetBytes, type LdsNetStatus } from '../utils/telnetNet';
+import { tp } from './panelText';
 
 export interface TelnetTerminalWindowProps {
   comp: CircuitComponentInstance;
@@ -29,18 +31,19 @@ export interface TelnetTerminalWindowProps {
 const WIDTH = 460;
 
 function statusText(desktop: boolean, port: number, status: LdsNetStatus | undefined): { text: string; tone: 'ok' | 'warn' | 'muted' } {
-  if (!desktop) return { text: 'Web sürümünde ağ bağlantısı yok: bu pencere parçanın tek istemcisi.', tone: 'muted' };
-  if (!status) return { text: `TCP ${port} açılıyor…`, tone: 'muted' };
+  if (!desktop) return { text: tp('telnet.webOnly'), tone: 'muted' };
+  if (!status) return { text: tp('telnet.opening', { port }), tone: 'muted' };
   if (status.error) {
-    const why = status.error === 'EADDRINUSE' ? 'port başka bir program tarafından kullanılıyor' : status.error === 'EACCES' ? 'bu porta izin yok' : status.error;
-    return { text: `TCP ${port} açılamadı: ${why}. Portu değiştirin.`, tone: 'warn' };
+    const why = status.error === 'EADDRINUSE' ? tp('telnet.inUse') : status.error === 'EACCES' ? tp('telnet.denied') : status.error;
+    return { text: tp('telnet.failed', { port, why }), tone: 'warn' };
   }
-  if (!status.listening) return { text: `TCP ${port} açılıyor…`, tone: 'muted' };
-  const who = status.clients === 0 ? 'istemci yok' : `${status.clients} istemci bağlı`;
-  return { text: `${status.host}:${port} dinleniyor · ${who}`, tone: 'ok' };
+  if (!status.listening) return { text: tp('telnet.opening', { port }), tone: 'muted' };
+  const who = status.clients === 0 ? tp('telnet.noClient') : tp('telnet.clients', { clients: status.clients });
+  return { text: tp('telnet.listening', { host: status.host, port, who }), tone: 'ok' };
 }
 
 export const TelnetTerminalWindow: React.FC<TelnetTerminalWindowProps> = (props) => {
+  useTranslation(); // re-render on a language change
   const { comp, x, y, dark, desktop, status, lan, clearedAt } = props;
   const cfg = getIo5cConfig(comp);
   const { bytes } = telnetSent(comp, clearedAt);
@@ -106,10 +109,10 @@ export const TelnetTerminalWindow: React.FC<TelnetTerminalWindowProps> = (props)
         <span className="font-extrabold truncate">{name} — terminal</span>
         <span className={`font-mono shrink-0 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>port {cfg.telnetPort}</span>
         <span className="flex-1" />
-        <button onClick={props.onClear} className={`p-1 rounded-md cursor-pointer ${dark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'}`} title="Ekranı temizle">
+        <button onClick={props.onClear} className={`p-1 rounded-md cursor-pointer ${dark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'}`} title={tp('telnet.clear')}>
           <Eraser className="w-3.5 h-3.5" />
         </button>
-        <button onClick={props.onClose} className={`p-1 rounded-md cursor-pointer ${dark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'}`} title="Kapat">
+        <button onClick={props.onClose} className={`p-1 rounded-md cursor-pointer ${dark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'}`} title={tp('telnet.close')}>
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
@@ -117,7 +120,7 @@ export const TelnetTerminalWindow: React.FC<TelnetTerminalWindowProps> = (props)
         ref={screenRef}
         onClick={() => inputRef.current?.focus()}
         className="m-0 h-56 overflow-y-auto px-3 py-2 font-mono text-[12px] leading-[1.35] whitespace-pre-wrap break-all bg-slate-950 text-emerald-300 select-text cursor-text"
-        title="Devrenin bu parçadan gönderdiği baytlar"
+        title={tp('telnet.screenTip')}
       >
         {text}
         <span className="inline-block w-[0.6em] bg-emerald-300/70 animate-pulse">&nbsp;</span>
@@ -139,7 +142,7 @@ export const TelnetTerminalWindow: React.FC<TelnetTerminalWindowProps> = (props)
             const b = textToTelnetBytes(e.clipboardData.getData('text'));
             if (b.length) props.onType(b);
           }}
-          placeholder="Buraya yazın: her tuş parçaya bayt olarak gider (Enter = 10, Backspace = 8)"
+          placeholder={tp('telnet.typeHere')}
           className={`w-full text-[11px] font-mono rounded-md px-2 py-1.5 border outline-none ${
             dark ? 'bg-slate-800 text-slate-200 border-slate-600 focus:border-blue-500' : 'bg-white text-slate-800 border-slate-300 focus:border-blue-500'
           }`}
@@ -148,21 +151,21 @@ export const TelnetTerminalWindow: React.FC<TelnetTerminalWindowProps> = (props)
         />
         <div className="flex items-center gap-2">
           <span className={`flex-1 min-w-0 ${st.tone === 'warn' ? 'break-words' : 'truncate'} ${toneCls}`} title={st.text}>{st.text}</span>
-          <span className={`shrink-0 font-mono ${dark ? 'text-slate-400' : 'text-slate-500'}`} title="İstemciden gelip devrenin henüz okumadığı baytlar">
-            tampon {waiting}/{comp.state.telnetSrvBuf ?? cfg.telnetBufLen}
+          <span className={`shrink-0 font-mono ${dark ? 'text-slate-400' : 'text-slate-500'}`} title={tp('telnet.bufferTip')}>
+            {tp('telnet.buffer', { waiting, size: comp.state.telnetSrvBuf ?? cfg.telnetBufLen })}
           </span>
         </div>
         {desktop && (
           <label className={`flex items-start gap-1.5 cursor-pointer ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
             <input type="checkbox" checked={lan} onChange={(e) => props.onSetLan(e.target.checked)} className="mt-0.5 cursor-pointer" />
             <span>
-              Ağdaki diğer bilgisayarlardan bağlantıya izin ver (0.0.0.0). Uygulamanın tamamı için geçerli, devre dosyasına kaydedilmez; kapalıyken yalnız bu bilgisayar bağlanabilir.
+              {tp('telnet.lan')}
             </span>
           </label>
         )}
         {desktop && status?.listening && !status.error && (
           <p className={`font-mono text-[10.5px] ${dark ? 'text-slate-500' : 'text-slate-400'}`}>
-            Bağlanmak için: telnet 127.0.0.1 {cfg.telnetPort}
+            {tp('telnet.howTo', { port: cfg.telnetPort })}
           </p>
         )}
       </div>

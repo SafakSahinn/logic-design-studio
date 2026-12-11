@@ -4,6 +4,9 @@
 // src/parts.
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
+import i18n from '../../i18n';
+import type { PartId } from '../ids';
+import { partNamespace } from '../registry';
 import { clampBitWidth, pinWithWidth } from './widePin';
 
 export type ArithType =
@@ -141,20 +144,21 @@ export function arithGeometry(type: string, n: number): {
 
 /**
  * Pin keys and names of each arithmetic part, in the order the simulator relies on (bit adder inputs: in0..in(n-1),
- * unnamed)
+ * unnamed). A name starting with "~" is a word: pins.<word> of the part's texts, in the UI language when the pins
+ * are made.
  */
 export const ARITH_PIN_SPEC: Record<ArithType, { inputs: [key: string, name: string][]; outputs: [key: string, name: string][] }> = {
   adder: { inputs: [['a', 'A'], ['b', 'B'], ['cin', 'Cin']], outputs: [['out', 'S'], ['cout', 'Cout']] },
   subtractor: { inputs: [['a', 'A'], ['b', 'B'], ['bin', 'Bin']], outputs: [['out', 'D'], ['bout', 'Bout']] },
   multiplier: { inputs: [['a', 'A'], ['b', 'B'], ['cin', 'Cin']], outputs: [['out', 'P'], ['cout', 'Cout']] },
-  divider: { inputs: [['a', 'A'], ['b', 'B'], ['upper', 'Üst']], outputs: [['out', 'Q'], ['rem', 'R']] },
+  divider: { inputs: [['a', 'A'], ['b', 'B'], ['upper', '~upper']], outputs: [['out', 'Q'], ['rem', 'R']] },
   negator: { inputs: [['in', 'X']], outputs: [['out', '-X']] },
   absolute: { inputs: [['in', 'X']], outputs: [['out', '|X|'], ['ovf', 'OV']] },
   comparator: { inputs: [['a', 'A'], ['b', 'B']], outputs: [['gt', '>'], ['eq', '='], ['lt', '<']] },
   minMax: { inputs: [['a', 'A'], ['b', 'B']], outputs: [['min', 'Min'], ['max', 'Max']] },
   shifter: { inputs: [['a', 'X'], ['dist', 'D']], outputs: [['out', 'Y']] },
-  squareRoot: { inputs: [['in', 'X'], ['upper', 'Üst']], outputs: [['out', '√'], ['rem', 'R']] },
-  exponentiator: { inputs: [['a', 'A'], ['b', 'B']], outputs: [['out', 'Alt'], ['upper', 'Üst']] },
+  squareRoot: { inputs: [['in', 'X'], ['upper', '~upper']], outputs: [['out', '√'], ['rem', 'R']] },
+  exponentiator: { inputs: [['a', 'A'], ['b', 'B']], outputs: [['out', '~lower'], ['upper', '~upper']] },
   bitAdder: { inputs: [['in0', '']], outputs: [['out', '#']] },
   bitFinder: { inputs: [['in', 'X']], outputs: [['out', 'i'], ['present', '?']] },
   alu: {
@@ -186,9 +190,9 @@ export function arithDefaults(type: ArithType): {
 } {
   const w = arithDefaultWidth(type);
   const g = arithGeometry(type, 1);
-  const pin = <K extends 'input' | 'output'>([id, name]: [string, string], kind: K) => {
+  const pin = <K extends 'input' | 'output'>([id, spec]: [string, string], kind: K) => {
     const width = arithPinWidth(type, id, w, 1);
-    return { id, name, type: kind, relX: g.pins[id].x, relY: g.pins[id].y, ...(width > 1 ? { width } : {}) };
+    return { id, name: pinName(type, spec), type: kind, relX: g.pins[id].x, relY: g.pins[id].y, ...(width > 1 ? { width } : {}) };
   };
   return {
     width: g.width,
@@ -238,6 +242,10 @@ export function placeArithPins(comp: CircuitComponentInstance): CircuitComponent
   return { ...comp, inputs: comp.inputs.map((p, i) => place(p, pts.inputs[i])), outputs: comp.outputs.map((p, i) => place(p, pts.outputs[i])) };
 }
 
+/** Shown name of a pin from its ARITH_PIN_SPEC name ("~word": the word in the current UI language) */
+const pinName = (type: string, name: string): string =>
+  name.startsWith('~') ? i18n.t(`${partNamespace(type as PartId)}:pins.${name.slice(1)}`) : name;
+
 const newPin = (comp: CircuitComponentInstance, id: string, name: string, type: 'input' | 'output'): CircuitPin => ({
   id: `${comp.id}_${id}`,
   name,
@@ -260,7 +268,7 @@ export function configureArithPins(comp: CircuitComponentInstance, patch: Partia
   const old = new Map<string, CircuitPin>();
   for (const p of [...comp.inputs, ...comp.outputs]) old.set(arithPinKey(comp, p), p);
   const pin = (key: string, type: 'input' | 'output'): CircuitPin => {
-    const name = names.get(key) ?? '';
+    const name = pinName(comp.type, names.get(key) ?? '');
     return { ...pinWithWidth(old.get(key) ?? newPin(comp, key, name, type), arithPinWidth(comp.type, key, w, n)), name };
   };
   return {

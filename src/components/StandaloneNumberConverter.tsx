@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Binary, Calculator, Cpu, ArrowRightLeft, Layers } from 'lucide-react';
+import { tp } from './panelText';
 
 export const StandaloneNumberConverter: React.FC = () => {
+  useTranslation(); // re-render on a language change
   const [activeTab, setActiveTab] = useState<'baseConverter' | 'twosComplement' | 'ieee754' | 'grayCode'>('baseConverter');
 
   // Any-base converter state
@@ -104,13 +107,13 @@ export const StandaloneNumberConverter: React.FC = () => {
         <div className="space-y-2 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
             <Binary className="w-3.5 h-3.5" />
-            <span>Sayısal Dönüşüm Laboratuvarı</span>
+            <span>{tp('tools.conv.badge')}</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-            Sayı Tabanı & Aritmetik Dönüştürücü
+            {tp('tools.conv.title')}
           </h1>
           <p className="text-sm text-slate-600 leading-relaxed">
-            İkili, sekizli, onlu ve onaltılı tabanlar arasında anlık çift yönlü dönüşüm yapın; 2'ye tümleyen aritmetiğini ve IEEE 754 kayan nokta formatını inceleyin.
+            {tp('tools.conv.intro')}
           </p>
         </div>
 

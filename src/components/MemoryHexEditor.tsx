@@ -5,10 +5,12 @@
  * Logisim's "v2.0 raw" image files. Edits are kept in a draft until saved.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Binary, Download, Eraser, FolderOpen, X } from 'lucide-react';
 import type { CircuitComponentInstance } from '../types/circuit';
 import { MEM_PAGE_SIZE, getRamConfig } from '../utils/circuitEngine';
 import { memToRawText, rawTextToMem } from '../utils/memImage';
+import { tp } from './panelText';
 
 export interface MemoryHexEditorProps {
   comp: CircuitComponentInstance;
@@ -24,6 +26,7 @@ const VIEW_ROWS = 16;
 const MAX_SCROLL_PX = 1_000_000;
 
 export default function MemoryHexEditor({ comp, dark, onSave, onClose, onToast }: MemoryHexEditorProps) {
+  useTranslation(); // re-render on a language change
   const cfg = getRamConfig(comp);
   const words = 2 ** cfg.addrWidth;
   const w = cfg.dataWidth;
@@ -166,7 +169,7 @@ export default function MemoryHexEditor({ comp, dark, onSave, onClose, onToast }
       }
       setPages(res.pages);
       setDirty(true);
-      onToast(res.count > words ? `${words} kelime okundu; fazlası belleğe sığmadı.` : `${res.count} kelime okundu.`);
+      onToast(res.count > words ? tp('hex.readTooMany', { words }) : tp('hex.read', { words: res.count }));
     });
   };
 
@@ -215,7 +218,7 @@ export default function MemoryHexEditor({ comp, dark, onSave, onClose, onToast }
               }}
               className={`text-center rounded cursor-pointer select-none ${isSel ? c.sel : c.cell} ${(a === running || a === running1) && !isSel ? c.run : ''}`}
               style={{ width: `${digits + 1.5}ch`, marginRight: (i + 1) % 4 === 0 ? '0.75ch' : '0.25ch' }}
-              title={`Adres ${hex(a, addrDigits)}`}
+              title={tp('hex.addrTip', { addr: hex(a, addrDigits) })}
             >
               {hex(read(a), digits)}
             </span>
@@ -235,24 +238,24 @@ export default function MemoryHexEditor({ comp, dark, onSave, onClose, onToast }
             </div>
             <div>
               <h3 className="font-extrabold text-base flex items-center gap-2">
-                <span>{comp.label || (comp.type === 'rom' ? 'ROM' : comp.type === 'dualRam' ? 'Çift portlu RAM' : 'RAM')} içeriği</span>
+                <span>{tp('hex.title', { name: comp.label || (comp.type === 'rom' ? 'ROM' : comp.type === 'dualRam' ? tp('hex.dualRam') : 'RAM') })}</span>
                 <span className="px-2 py-0.5 bg-sky-100 text-sky-800 text-[10px] font-mono font-bold rounded-full">
                   {sizeText} × {w} bit
                 </span>
               </h3>
               <p className={`text-xs mt-0.5 ${c.sub}`}>
-                Bir kelimeye tıklayıp onaltılı haneleri yazın; haneler sağdan kayarak girer. Oklar, Page Up / Down ve Home / End ile gezinin.
+                {tp('hex.help')}
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 opacity-60 hover:opacity-100 rounded-xl cursor-pointer" title="Kapat (Esc)">
+          <button onClick={onClose} className="p-1.5 opacity-60 hover:opacity-100 rounded-xl cursor-pointer" title={tp('hex.close')}>
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className={`px-4 py-2.5 border-b flex flex-wrap items-center gap-2 text-xs ${dark ? 'border-slate-700' : 'border-slate-200'}`}>
           <label className="flex items-center gap-1.5">
-            <span className={c.sub}>Adrese git</span>
+            <span className={c.sub}>{tp('hex.goTo')}</span>
             <input
               className={`w-24 px-2 py-1 rounded-lg border font-mono outline-none focus:border-sky-500 ${c.input}`}
               placeholder={hex(0, addrDigits)}
@@ -260,7 +263,7 @@ export default function MemoryHexEditor({ comp, dark, onSave, onClose, onToast }
                 if (e.key !== 'Enter') return;
                 const t = (e.target as HTMLInputElement).value.trim().replace(/^0x/i, '');
                 if (!/^[0-9a-f]+$/i.test(t) || parseInt(t, 16) >= words) {
-                  onToast(`Adres 0 ile ${hex(words - 1, addrDigits)} arasında olmalı.`);
+                  onToast(tp('hex.badAddr', { last: hex(words - 1, addrDigits) }));
                   return;
                 }
                 moveTo(parseInt(t, 16));
@@ -269,11 +272,11 @@ export default function MemoryHexEditor({ comp, dark, onSave, onClose, onToast }
             />
           </label>
           <div className="flex-1" />
-          <button onClick={() => fileRef.current?.click()} className={`px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1 cursor-pointer ${c.btn}`} title='"v2.0 raw" biçimli bellek dosyası aç'>
-            <FolderOpen className="w-3.5 h-3.5" /> Dosyadan aç
+          <button onClick={() => fileRef.current?.click()} className={`px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1 cursor-pointer ${c.btn}`} title={tp('hex.openTip')}>
+            <FolderOpen className="w-3.5 h-3.5" /> {tp('hex.open')}
           </button>
-          <button onClick={exportRaw} className={`px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1 cursor-pointer ${c.btn}`} title='İçeriği "v2.0 raw" biçimli dosya olarak indir'>
-            <Download className="w-3.5 h-3.5" /> Dosyaya kaydet
+          <button onClick={exportRaw} className={`px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1 cursor-pointer ${c.btn}`} title={tp('hex.saveTip')}>
+            <Download className="w-3.5 h-3.5" /> {tp('hex.save')}
           </button>
           <button
             onClick={() => {
@@ -281,9 +284,9 @@ export default function MemoryHexEditor({ comp, dark, onSave, onClose, onToast }
               setDirty(true);
             }}
             className={`px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1 cursor-pointer ${c.btn}`}
-            title="Bütün kelimeleri 0 yap"
+            title={tp('hex.clearTip')}
           >
-            <Eraser className="w-3.5 h-3.5" /> Temizle
+            <Eraser className="w-3.5 h-3.5" /> {tp('hex.clear')}
           </button>
           <input
             ref={fileRef}
@@ -327,24 +330,24 @@ export default function MemoryHexEditor({ comp, dark, onSave, onClose, onToast }
 
         <div className={`p-4 border-t flex items-center justify-between gap-2 ${dark ? 'border-slate-700' : 'border-slate-200 bg-slate-50'}`}>
           <span className={`text-[11px] font-mono ${c.sub}`}>
-            Adres {hex(cursor, addrDigits)} = {hex(read(cursor), digits)}
-            {running >= 0 && running1 < 0 && <span className="ml-3 text-amber-600">Devredeki adres: {hex(running, addrDigits)}</span>}
+            {tp('hex.status', { addr: hex(cursor, addrDigits), value: hex(read(cursor), digits) })}
+            {running >= 0 && running1 < 0 && <span className="ml-3 text-amber-600">{tp('hex.running', { addr: hex(running, addrDigits) })}</span>}
             {running1 >= 0 && (
               <span className="ml-3 text-amber-600">
-                Devredeki adresler: port 0 {running >= 0 ? hex(running, addrDigits) : '—'}, port 1 {hex(running1, addrDigits)}
+                {tp('hex.running2', { a0: running >= 0 ? hex(running, addrDigits) : '—', a1: hex(running1, addrDigits) })}
               </span>
             )}
           </span>
           <div className="flex items-center gap-2">
             <button onClick={onClose} className={`px-4 py-2 font-semibold text-xs rounded-xl cursor-pointer ${dark ? 'bg-slate-800 hover:bg-slate-700' : 'bg-slate-200 hover:bg-slate-300 text-slate-700'}`}>
-              İptal
+              {tp('hex.cancel')}
             </button>
             <button
               onClick={() => onSave(pages)}
               disabled={!dirty}
               className="px-4 py-2 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white font-bold text-xs rounded-xl cursor-pointer"
             >
-              Kaydet ve uygula
+              {tp('hex.apply')}
             </button>
           </div>
         </div>

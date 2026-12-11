@@ -206,5 +206,57 @@
     "rowRadixTip": "Right-click: number base",
     "removeRow": "Remove from the diagram",
     "radixTitle": "Number base"
+  },
+  "telnet": {
+    "webOnly": "The web version has no network connection: this window is the part's only client.",
+    "opening": "Opening TCP {{port}}…",
+    "inUse": "another program is using the port",
+    "denied": "this port is not allowed",
+    "failed": "Could not open TCP {{port}}: {{why}}. Change the port.",
+    "noClient": "no client",
+    "clients": "{{clients}} clients connected",
+    "listening": "Listening on {{host}}:{{port}} · {{who}}",
+    "clear": "Clear the screen",
+    "close": "Close",
+    "screenTip": "The bytes the circuit sent through this part",
+    "typeHere": "Type here: every key goes to the part as a byte (Enter = 10, Backspace = 8)",
+    "bufferTip": "Bytes from the client that the circuit has not read yet",
+    "buffer": "buffer {{waiting}}/{{size}}",
+    "lan": "Allow connections from other computers on the network (0.0.0.0). This applies to the whole app and is not saved in the circuit file; while it is off, only this computer can connect.",
+    "howTo": "To connect: telnet 127.0.0.1 {{port}}"
+  },
+  "hex": {
+    "readTooMany": "{{words}} words read; the rest did not fit in the memory.",
+    "read": "{{words}} words read.",
+    "addrTip": "Address {{addr}}",
+    "title": "Contents of {{name}}",
+    "dualRam": "Dual-port RAM",
+    "help": "Click a word and type hex digits; the digits shift in from the right. Move with the arrows, Page Up / Down and Home / End.",
+    "close": "Close (Esc)",
+    "goTo": "Go to address",
+    "badAddr": "The address must be between 0 and {{last}}.",
+    "openTip": "Open a memory file in the \"v2.0 raw\" format",
+    "open": "Open file",
+    "saveTip": "Download the contents as a file in the \"v2.0 raw\" format",
+    "save": "Save to file",
+    "clearTip": "Set every word to 0",
+    "clear": "Clear",
+    "status": "Address {{addr}} = {{value}}",
+    "running": "Address in the circuit: {{addr}}",
+    "running2": "Addresses in the circuit: port 0 {{a0}}, port 1 {{a1}}",
+    "cancel": "Cancel",
+    "apply": "Save and apply"
+  },
+  "tools": {
+    "kmap": {
+      "badge": "Standalone Tool & Simplifier",
+      "title": "Karnaugh Map (K-Map) Solver",
+      "intro": "Choose the number of variables, enter a minterm / don't care list, type a Boolean expression or click the map directly to simplify freely."
+    },
+    "conv": {
+      "badge": "Number Conversion Lab",
+      "title": "Number Base & Arithmetic Converter",
+      "intro": "Convert instantly in both directions between binary, octal, decimal and hexadecimal; explore two's complement arithmetic and the IEEE 754 floating-point format."
+    }
   }
 }

@@ -206,5 +206,57 @@
     "rowRadixTip": "Sağ tık: sayı tabanı",
     "removeRow": "Diyagramdan çıkar",
     "radixTitle": "Sayı tabanı"
+  },
+  "telnet": {
+    "webOnly": "Web sürümünde ağ bağlantısı yok: bu pencere parçanın tek istemcisi.",
+    "opening": "TCP {{port}} açılıyor…",
+    "inUse": "port başka bir program tarafından kullanılıyor",
+    "denied": "bu porta izin yok",
+    "failed": "TCP {{port}} açılamadı: {{why}}. Portu değiştirin.",
+    "noClient": "istemci yok",
+    "clients": "{{clients}} istemci bağlı",
+    "listening": "{{host}}:{{port}} dinleniyor · {{who}}",
+    "clear": "Ekranı temizle",
+    "close": "Kapat",
+    "screenTip": "Devrenin bu parçadan gönderdiği baytlar",
+    "typeHere": "Buraya yazın: her tuş parçaya bayt olarak gider (Enter = 10, Backspace = 8)",
+    "bufferTip": "İstemciden gelip devrenin henüz okumadığı baytlar",
+    "buffer": "tampon {{waiting}}/{{size}}",
+    "lan": "Ağdaki diğer bilgisayarlardan bağlantıya izin ver (0.0.0.0). Uygulamanın tamamı için geçerli, devre dosyasına kaydedilmez; kapalıyken yalnız bu bilgisayar bağlanabilir.",
+    "howTo": "Bağlanmak için: telnet 127.0.0.1 {{port}}"
+  },
+  "hex": {
+    "readTooMany": "{{words}} kelime okundu; fazlası belleğe sığmadı.",
+    "read": "{{words}} kelime okundu.",
+    "addrTip": "Adres {{addr}}",
+    "title": "{{name}} içeriği",
+    "dualRam": "Çift portlu RAM",
+    "help": "Bir kelimeye tıklayıp onaltılı haneleri yazın; haneler sağdan kayarak girer. Oklar, Page Up / Down ve Home / End ile gezinin.",
+    "close": "Kapat (Esc)",
+    "goTo": "Adrese git",
+    "badAddr": "Adres 0 ile {{last}} arasında olmalı.",
+    "openTip": "\"v2.0 raw\" biçimli bellek dosyası aç",
+    "open": "Dosyadan aç",
+    "saveTip": "İçeriği \"v2.0 raw\" biçimli dosya olarak indir",
+    "save": "Dosyaya kaydet",
+    "clearTip": "Bütün kelimeleri 0 yap",
+    "clear": "Temizle",
+    "status": "Adres {{addr}} = {{value}}",
+    "running": "Devredeki adres: {{addr}}",
+    "running2": "Devredeki adresler: port 0 {{a0}}, port 1 {{a1}}",
+    "cancel": "İptal",
+    "apply": "Kaydet ve uygula"
+  },
+  "tools": {
+    "kmap": {
+      "badge": "Bağımsız Araç & Sadeleştirici",
+      "title": "Karnaugh Haritası (K-Map) Çözücü",
+      "intro": "İstediğiniz değişken sayısını seçin, minterm / don't care listesi girin, bir Boole ifadesi yazın ya da haritaya doğrudan tıklayarak serbestçe sadeleştirme yapın."
+    },
+    "conv": {
+      "badge": "Sayısal Dönüşüm Laboratuvarı",
+      "title": "Sayı Tabanı & Aritmetik Dönüştürücü",
+      "intro": "İkili, sekizli, onlu ve onaltılı tabanlar arasında anlık çift yönlü dönüşüm yapın; 2'ye tümleyen aritmetiğini ve IEEE 754 kayan nokta formatını inceleyin."
+    }
   }
 }

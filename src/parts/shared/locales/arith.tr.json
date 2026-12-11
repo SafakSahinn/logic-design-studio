@@ -17,6 +17,10 @@
       }
     }
   },
+  "pins": {
+    "upper": "Üst",
+    "lower": "Alt"
+  },
   "analysis": {
     "group": "{{type}} ({{width}} bit)"
   }

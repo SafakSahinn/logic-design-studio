@@ -1,8 +1,10 @@
 import React, { useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { LogicValue } from '../types/logic';
 import { solveKMap, getGridConfig, GROUP_COLORS } from '../utils/kmapSolver';
 import { extractVariables, evaluateExpression } from '../utils/booleanParser';
 import { Copy, Check, RotateCcw, Info, CheckCircle2, Calculator, Send, AlertCircle, Layers, X } from 'lucide-react';
+import { tp } from './panelText';
 
 interface StandaloneKMapSolverProps {
   initialValues?: Record<number, LogicValue>;
@@ -13,6 +15,7 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
   initialValues,
   initialNumVars = 4,
 }) => {
+  useTranslation(); // re-render on a language change
   const [numVars, setNumVars] = useState<number>(initialNumVars);
   const [inputMode, setInputMode] = useState<'grid' | 'minterms' | 'expression'>('grid');
 
@@ -176,13 +179,13 @@ export const StandaloneKMapSolver: React.FC<StandaloneKMapSolverProps> = ({
         <div className="space-y-2 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
             <Calculator className="w-3.5 h-3.5" />
-            <span>Bağımsız Araç & Sadeleştirici</span>
+            <span>{tp('tools.kmap.badge')}</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-            Karnaugh Haritası (K-Map) Çözücü
+            {tp('tools.kmap.title')}
           </h1>
           <p className="text-sm text-slate-600 leading-relaxed">
-            İstediğiniz değişken sayısını seçin, minterm / don't care listesi girin, bir Boole ifadesi yazın ya da haritaya doğrudan tıklayarak serbestçe sadeleştirme yapın.
+            {tp('tools.kmap.intro')}
           </p>
         </div>
       </div>
