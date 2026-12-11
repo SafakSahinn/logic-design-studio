@@ -46,6 +46,19 @@ function readStoredLanguage(): Language {
   return browserLanguage() ?? DEFAULT_LANGUAGE;
 }
 
+/**
+ * Keeps <html lang> in step with the UI language, so CSS text-transform and
+ * hyphenation follow the right rules (English "I", not Turkish "İ").
+ * Node test rigs import this file without a DOM, hence the guard.
+ */
+function syncDocumentLang(language: string | undefined): void {
+  if (typeof document === 'undefined' || !document.documentElement) return;
+  document.documentElement.lang = isLanguage(language) ? language : currentLanguage();
+}
+
+// Registered before init, so the start language is applied too.
+i18n.on('languageChanged', syncDocumentLang);
+
 void i18n.use(initReactI18next).init({
   resources: {
     en: { common: enCommon },
@@ -63,6 +76,7 @@ void i18n.use(initReactI18next).init({
   interpolation: { escapeValue: false }, // React already escapes output
   returnNull: false,
 });
+syncDocumentLang(i18n.resolvedLanguage);
 
 export function setLanguage(language: Language): void {
   void i18n.changeLanguage(language);
