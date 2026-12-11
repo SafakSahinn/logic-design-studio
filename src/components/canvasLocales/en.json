@@ -606,7 +606,8 @@
     "features": "Key Hardware Features",
     "appNote": "Application Note:",
     "footerLead": "A total of ",
-    "footerTail": " IC datasheets on record"
+    "footerTail": " IC datasheets on record",
+    "pin1Dot": "Pin 1 orientation dot"
   },
   "icMenu": {
     "editLook": "Edit appearance…",

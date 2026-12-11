@@ -10217,7 +10217,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                               </p>
                             </div>
 
-                            <div className="w-2 h-2 rounded-full bg-slate-600 mt-2" title="Pin 1 Orientation Dot" />
+                            <div className="w-2 h-2 rounded-full bg-slate-600 mt-2" title={tc('datasheet.pin1Dot')} />
                           </div>
 
                           {/* Right Pin Rows */}

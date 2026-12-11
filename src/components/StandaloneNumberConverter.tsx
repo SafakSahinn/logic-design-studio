@@ -24,7 +24,7 @@ export const StandaloneNumberConverter: React.FC = () => {
 
   const decNumber = parseToDecimal(inputValue, inputBase);
   const isValid = decNumber !== null;
-  const invalidText = inputValue.trim() ? 'Geçersiz' : '-';
+  const invalidText = inputValue.trim() ? tp('tools.conv.invalid') : '-';
 
   const binStr = isValid ? decNumber.toString(2) : invalidText;
   const octStr = isValid ? decNumber.toString(8) : invalidText;
@@ -52,11 +52,12 @@ export const StandaloneNumberConverter: React.FC = () => {
   const [numA, setNumA] = useState<number>(45);
   const [numB, setNumB] = useState<number>(-19);
   const [bitWidth, setBitWidth] = useState<number>(8);
+  const outOfRange = tp('tools.conv.outOfRange');
 
   const toTwosComplement = (val: number, bits: number): string => {
     const maxVal = Math.pow(2, bits - 1) - 1;
     const minVal = -Math.pow(2, bits - 1);
-    if (val > maxVal || val < minVal) return 'Aralık Dışı';
+    if (val > maxVal || val < minVal) return outOfRange;
     let unsigned = val;
     if (val < 0) {
       unsigned = Math.pow(2, bits) + val;
@@ -72,7 +73,7 @@ export const StandaloneNumberConverter: React.FC = () => {
     sumVal < -Math.pow(2, bitWidth - 1);
   // On overflow the adder still produces bitWidth bits (the true sum modulo 2^n), show those
   const binSum =
-    isOverflow && binA !== 'Aralık Dışı' && binB !== 'Aralık Dışı'
+    isOverflow && binA !== outOfRange && binB !== outOfRange
       ? (((sumVal % 2 ** bitWidth) + 2 ** bitWidth) % 2 ** bitWidth).toString(2).padStart(bitWidth, '0')
       : toTwosComplement(sumVal, bitWidth);
 
@@ -120,10 +121,10 @@ export const StandaloneNumberConverter: React.FC = () => {
         {/* Quick Navigation Tabs */}
         <div className="flex flex-wrap gap-2 bg-slate-100 p-1.5 rounded-2xl border border-slate-200 self-start md:self-auto shrink-0">
           {[
-            { id: 'baseConverter', label: 'Taban Çevirici' },
-            { id: 'twosComplement', label: '2\'ye Tümleyen' },
+            { id: 'baseConverter', label: tp('tools.conv.tabBase') },
+            { id: 'twosComplement', label: tp('tools.conv.tabTwos') },
             { id: 'ieee754', label: 'IEEE 754 (Float32)' },
-            { id: 'grayCode', label: 'Gray Kodu' },
+            { id: 'grayCode', label: tp('tools.conv.grayCode') },
           ].map((t) => (
             <button
               key={t.id}
@@ -147,17 +148,17 @@ export const StandaloneNumberConverter: React.FC = () => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
               <h2 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
                 <ArrowRightLeft className="w-5 h-5 text-blue-600" />
-                <span>Çoklu Taban Çevirici (Serbest Giriş)</span>
+                <span>{tp('tools.conv.baseTitle')}</span>
               </h2>
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Giriş Tabanı:</span>
+                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">{tp('tools.conv.inputBase')}</span>
                 <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-2xl border border-slate-200">
                   {[
-                    { id: '10' as const, label: 'Onlu (10)', badge: 'DEC' },
-                    { id: '2' as const, label: 'İkili (2)', badge: 'BIN' },
-                    { id: '8' as const, label: 'Sekizli (8)', badge: 'OCT' },
-                    { id: '16' as const, label: 'Onaltılı (16)', badge: 'HEX' },
+                    { id: '10' as const, label: tp('tools.conv.base10'), badge: 'DEC' },
+                    { id: '2' as const, label: tp('tools.conv.base2'), badge: 'BIN' },
+                    { id: '8' as const, label: tp('tools.conv.base8'), badge: 'OCT' },
+                    { id: '16' as const, label: tp('tools.conv.base16'), badge: 'HEX' },
                   ].map((b) => {
                     const isSelected = inputBase === b.id;
                     return (
@@ -180,41 +181,41 @@ export const StandaloneNumberConverter: React.FC = () => {
 
             <div>
               <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-2">
-                Dönüştürülecek Değeri Girin (Taban {inputBase}):
+                {tp('tools.conv.valueLabel', { base: inputBase })}
               </label>
               <input
                 type="text"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-5 py-3.5 font-mono text-xl text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white focus:ring-4 focus:ring-blue-100 transition-all"
-                placeholder={inputBase === '2' ? 'Örn: 110101' : inputBase === '16' ? 'Örn: 2AF' : 'Örn: 53'}
+                placeholder={tp('tools.conv.example', { sample: inputBase === '2' ? '110101' : inputBase === '16' ? '2AF' : '53' })}
               />
             </div>
 
             {/* Converted Results Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 pt-2">
               <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-1">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">İkili (Binary - Taban 2)</span>
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{tp('tools.conv.binLabel')}</span>
                 <div className="text-xl font-mono font-bold text-blue-700 break-all">{binStr}{isValid && '₂'}</div>
               </div>
 
               <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-1">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Sekizli (Octal - Taban 8)</span>
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{tp('tools.conv.octLabel')}</span>
                 <div className="text-xl font-mono font-bold text-slate-800 break-all">{octStr}{isValid && '₈'}</div>
               </div>
 
               <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-1">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Onlu (Decimal - Taban 10)</span>
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{tp('tools.conv.decLabel')}</span>
                 <div className="text-xl font-mono font-bold text-slate-900 break-all">{decStr}{isValid && '₁₀'}</div>
               </div>
 
               <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-1">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Onaltılı (Hex - Taban 16)</span>
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{tp('tools.conv.hexLabel')}</span>
                 <div className="text-xl font-mono font-bold text-emerald-700 break-all">{hexStr}{isValid && '₁₆'}</div>
               </div>
 
               <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-1">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Gray Kodu</span>
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{tp('tools.conv.grayCode')}</span>
                 <div className="text-xl font-mono font-bold text-indigo-700 break-all">{grayStr}</div>
               </div>
             </div>
@@ -222,7 +223,7 @@ export const StandaloneNumberConverter: React.FC = () => {
             {/* Quick Presets */}
             <div className="pt-4 border-t border-slate-100">
               <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-2.5">
-                Hızlı Deneme Sayıları:
+                {tp('tools.conv.samples')}
               </span>
               <div className="flex flex-wrap gap-2 text-xs">
                 {['5', '25', '53', '167', '255', '687', '1024'].map((s) => (
@@ -246,20 +247,20 @@ export const StandaloneNumberConverter: React.FC = () => {
             <div className="bg-white rounded-3xl border border-slate-200 p-8 sm:p-10 shadow-xs space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-4">
                 <h3 className="text-base font-bold text-slate-900">
-                  Adım Adım 2'ye Bölme Yöntemi (Decimal → Binary)
+                  {tp('tools.conv.divTitle')}
                 </h3>
-                <span className="text-xs text-slate-500">Kalanlar tersten okunur: <strong>{binStr}₂</strong></span>
+                <span className="text-xs text-slate-500">{tp('tools.conv.divRead')} <strong>{binStr}₂</strong></span>
               </div>
 
               <div className="overflow-x-auto rounded-2xl border border-slate-200">
                 <table className="w-full text-center text-xs sm:text-sm font-mono">
                   <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
                     <tr>
-                      <th className="py-3 px-4">Adım</th>
-                      <th className="py-3 px-4">Bölünen</th>
-                      <th className="py-3 px-4">İşlem</th>
-                      <th className="py-3 px-4">Bölüm</th>
-                      <th className="py-3 px-4 text-blue-700 font-bold bg-blue-50/50">Kalan (Bit)</th>
+                      <th className="py-3 px-4">{tp('tools.conv.colStep')}</th>
+                      <th className="py-3 px-4">{tp('tools.conv.colDividend')}</th>
+                      <th className="py-3 px-4">{tp('tools.conv.colOp')}</th>
+                      <th className="py-3 px-4">{tp('tools.conv.colQuotient')}</th>
+                      <th className="py-3 px-4 text-blue-700 font-bold bg-blue-50/50">{tp('tools.conv.colRemainder')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -289,9 +290,9 @@ export const StandaloneNumberConverter: React.FC = () => {
             <div>
               <h2 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
                 <Calculator className="w-5 h-5 text-blue-600" />
-                <span>İşaretli Sayılar & 2'ye Tümleyen Toplama/Çıkarma</span>
+                <span>{tp('tools.conv.twosTitle')}</span>
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">Sayısal donanımda negatif sayılar 2'ye tümleyen formatında saklanır.</p>
+              <p className="text-xs text-slate-500 mt-0.5">{tp('tools.conv.twosIntro')}</p>
             </div>
 
             <div className="flex gap-2 text-xs">
@@ -311,42 +312,42 @@ export const StandaloneNumberConverter: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
             <div className="space-y-2">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block">A Sayısı (Onlu):</label>
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block">{tp('tools.conv.numLabel', { name: 'A' })}</label>
               <input
                 type="number"
                 value={numA}
                 onChange={(e) => setNumA(parseInt(e.target.value, 10) || 0)}
                 className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-5 py-3 font-mono text-base text-slate-900"
               />
-              <span className="text-xs font-mono text-blue-700 font-semibold block">A ({bitWidth}-bit 2'ye tümleyen): {binA}</span>
+              <span className="text-xs font-mono text-blue-700 font-semibold block">{tp('tools.conv.twosOf', { name: 'A', bits: bitWidth, value: binA })}</span>
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block">B Sayısı (Onlu):</label>
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block">{tp('tools.conv.numLabel', { name: 'B' })}</label>
               <input
                 type="number"
                 value={numB}
                 onChange={(e) => setNumB(parseInt(e.target.value, 10) || 0)}
                 className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-5 py-3 font-mono text-base text-slate-900"
               />
-              <span className="text-xs font-mono text-blue-700 font-semibold block">B ({bitWidth}-bit 2'ye tümleyen): {binB}</span>
+              <span className="text-xs font-mono text-blue-700 font-semibold block">{tp('tools.conv.twosOf', { name: 'B', bits: bitWidth, value: binB })}</span>
             </div>
           </div>
 
           {/* Results Box */}
           <div className="p-6 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
             <div className="flex items-center justify-between text-sm sm:text-base font-mono">
-              <span className="text-slate-500 font-sans">İşlem:</span>
+              <span className="text-slate-500 font-sans">{tp('tools.conv.opLabel')}</span>
               <span className="font-bold text-slate-900">{numA} + ({numB}) = {sumVal}</span>
             </div>
             <div className="flex items-center justify-between text-sm sm:text-base font-mono">
-              <span className="text-slate-500 font-sans">İkili Toplam ({bitWidth}-bit):</span>
+              <span className="text-slate-500 font-sans">{tp('tools.conv.binSum', { bits: bitWidth })}</span>
               <span className="font-bold text-blue-700">{binSum}</span>
             </div>
 
             {isOverflow && (
               <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-xs sm:text-sm font-semibold">
-                ⚠️ Taşma (Overflow) Gerçekleşti! {bitWidth}-bit sınırları aşıldı (İzin verilen aralık: {-Math.pow(2, bitWidth-1)} ile {Math.pow(2, bitWidth-1)-1}).
+                {tp('tools.conv.overflow', { bits: bitWidth, min: -Math.pow(2, bitWidth - 1), max: Math.pow(2, bitWidth - 1) - 1 })}
               </div>
             )}
           </div>
@@ -359,28 +360,28 @@ export const StandaloneNumberConverter: React.FC = () => {
           <div className="border-b border-slate-100 pb-4">
             <h2 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
               <Cpu className="w-5 h-5 text-blue-600" />
-              <span>IEEE 754 Tek Duyarlıklı (32-Bit Float) Görselleştirici</span>
+              <span>{tp('tools.conv.ieeeTitle')}</span>
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">32-bit kayan noktalı sayıların işaret (1b), üs (8b, bias 127) ve kesir (23b) bitlerine ayrılması.</p>
+            <p className="text-xs text-slate-500 mt-0.5">{tp('tools.conv.ieeeIntro')}</p>
           </div>
 
           <div>
             <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-2">
-              Kayan Noktalı Sayı Girin (Float):
+              {tp('tools.conv.floatLabel')}
             </label>
             <input
               type="text"
               value={floatInput}
               onChange={(e) => setFloatInput(e.target.value)}
               className="w-full bg-slate-50 border border-slate-300 rounded-2xl px-5 py-3.5 font-mono text-lg text-slate-900 focus:outline-none focus:border-blue-600 focus:bg-white"
-              placeholder="Örn: 13.625 veya -13.625"
+              placeholder={tp('tools.conv.floatPlaceholder')}
             />
           </div>
 
           {ieeeData && (
             <div className="space-y-6">
               <div className="space-y-2">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">32-Bit Donanım Dizilimi:</span>
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{tp('tools.conv.layout')}</span>
                 <div className="grid grid-cols-12 gap-2 text-center font-mono text-xs">
                   <div className="col-span-2 sm:col-span-1 bg-red-100 border border-red-300 text-red-800 p-3.5 rounded-2xl">
                     <div className="text-[10px] text-red-600 font-sans font-bold">S (1b)</div>
@@ -388,7 +389,7 @@ export const StandaloneNumberConverter: React.FC = () => {
                   </div>
 
                   <div className="col-span-4 bg-blue-100 border border-blue-300 text-blue-800 p-3.5 rounded-2xl">
-                    <div className="text-[10px] text-blue-600 font-sans font-bold">Üs (8b)</div>
+                    <div className="text-[10px] text-blue-600 font-sans font-bold">{tp('tools.conv.exp8')}</div>
                     <div className="font-bold text-sm mt-1.5 tracking-wider">{ieeeData.exponent}</div>
                   </div>
 
@@ -401,11 +402,11 @@ export const StandaloneNumberConverter: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs sm:text-sm font-mono">
                 <div className="p-5 bg-slate-50 rounded-2xl border border-slate-200">
-                  <span className="text-[11px] text-slate-400 font-sans font-bold uppercase block">İşaret (Sign)</span>
-                  <span className="font-bold text-slate-900 text-base">{ieeeData.sign === '0' ? '+ (Pozitif)' : '- (Negatif)'}</span>
+                  <span className="text-[11px] text-slate-400 font-sans font-bold uppercase block">{tp('tools.conv.signLabel')}</span>
+                  <span className="font-bold text-slate-900 text-base">{ieeeData.sign === '0' ? tp('tools.conv.positive') : tp('tools.conv.negative')}</span>
                 </div>
                 <div className="p-5 bg-slate-50 rounded-2xl border border-slate-200">
-                  <span className="text-[11px] text-slate-400 font-sans font-bold uppercase block">Hesaplanan Üs</span>
+                  <span className="text-[11px] text-slate-400 font-sans font-bold uppercase block">{tp('tools.conv.expLabel')}</span>
                   <span className="font-bold text-slate-900 text-base">{ieeeData.expVal} - 127 = {ieeeData.unbiasedExp}</span>
                 </div>
                 <div className="p-5 bg-slate-50 rounded-2xl border border-slate-200">
@@ -424,18 +425,18 @@ export const StandaloneNumberConverter: React.FC = () => {
           <div className="border-b border-slate-100 pb-4">
             <h2 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
               <Layers className="w-5 h-5 text-blue-600" />
-              <span>Gray Kodu & İkili Dönüşüm Tablosu (0 - 15)</span>
+              <span>{tp('tools.conv.grayTitle')}</span>
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">Gray kodunun temel kuralı ardışık her adımda yalnızca tek bir bitin değişmesidir.</p>
+            <p className="text-xs text-slate-500 mt-0.5">{tp('tools.conv.grayIntro')}</p>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border border-slate-200">
             <table className="w-full text-center text-xs sm:text-sm font-mono">
               <thead className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="py-3 px-4">Onlu (Dec)</th>
-                  <th className="py-3 px-4">İkili (Binary)</th>
-                  <th className="py-3 px-4 text-blue-700 font-bold bg-blue-50/50">Gray Kodu</th>
+                  <th className="py-3 px-4">{tp('tools.conv.colDec')}</th>
+                  <th className="py-3 px-4">{tp('tools.conv.colBin')}</th>
+                  <th className="py-3 px-4 text-blue-700 font-bold bg-blue-50/50">{tp('tools.conv.grayCode')}</th>
                   <th className="py-3 px-4 text-emerald-700">BCD (8421)</th>
                 </tr>
               </thead>
@@ -448,7 +449,7 @@ export const StandaloneNumberConverter: React.FC = () => {
                       {(val ^ (val >> 1)).toString(2).padStart(4, '0')}
                     </td>
                     <td className="py-2.5 px-4 text-emerald-800">
-                      {val <= 9 ? val.toString(2).padStart(4, '0') : 'Geçersiz (Hata)'}
+                      {val <= 9 ? val.toString(2).padStart(4, '0') : tp('tools.conv.bcdInvalid')}
                     </td>
                   </tr>
                 ))}

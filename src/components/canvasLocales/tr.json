@@ -606,7 +606,8 @@
     "features": "Temel Donanımsal Özellikler",
     "appNote": "Uygulama Notu:",
     "footerLead": "Toplam ",
-    "footerTail": " Entegre Veri Kartı Kayıtlı"
+    "footerTail": " Entegre Veri Kartı Kayıtlı",
+    "pin1Dot": "1 numaralı bacak yön işareti"
   },
   "icMenu": {
     "editLook": "Görünümü düzenle…",
