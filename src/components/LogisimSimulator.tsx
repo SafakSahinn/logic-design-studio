@@ -10434,7 +10434,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   <h3 className="font-extrabold text-slate-800 text-base flex items-center gap-2">
                     {tc('packager.title')}
                     <span className="px-2 py-0.5 bg-blue-100 text-blue-700 text-[10px] font-mono font-bold rounded-full">
-                      Custom Chip
+                      {tc('packager.badge')}
                     </span>
                   </h3>
                   <p className="text-xs text-slate-500">

@@ -615,6 +615,7 @@
     "saved": "Entegrenin görünümü kaydedildi; tüm örnekleri güncellendi."
   },
   "packager": {
+    "badge": "Özel Çip",
     "title": "Alt Devre (IC / Subcircuit) Paketleyici",
     "subtitle": "Tuvaldeki mevcut mantık devrenizi bağımsız bir modül veya özel entegre olarak paketleyin",
     "emptyTitle": "Tuvalde Paketlenecek Devre Bulunamadı",

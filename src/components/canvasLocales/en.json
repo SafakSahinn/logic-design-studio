@@ -615,6 +615,7 @@
     "saved": "The IC appearance was saved; all its instances were updated."
   },
   "packager": {
+    "badge": "Custom Chip",
     "title": "Subcircuit (IC) Packager",
     "subtitle": "Package the logic circuit on the canvas as a standalone module or custom IC",
     "emptyTitle": "No Circuit on the Canvas to Package",
