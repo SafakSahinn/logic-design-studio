@@ -686,11 +686,21 @@ interface SimNet {
 }
 
 // Same state, key by key (a part that replaces a field with an equal new object counts as changed)
+// A state value counts as unchanged when it is the same value, or an array (nested arrays too) with the same items:
+// parts such as the register (seqBits) and RAM / ROM (memOut) write fresh bit arrays on every evaluation; seen as a
+// change, it would make a timed run evaluate the part again and again up to its limit
+function sameStateValue(x: unknown, y: unknown): boolean {
+  if (Object.is(x, y)) return true;
+  if (!Array.isArray(x) || !Array.isArray(y) || x.length !== y.length) return false;
+  for (let i = 0; i < x.length; i++) if (!sameStateValue(x[i], y[i])) return false;
+  return true;
+}
+
 function sameState(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
   if (a === b) return true;
   let n = 0;
   for (const k in a) {
-    if (!Object.is(a[k], b[k])) return false;
+    if (!sameStateValue(a[k], b[k])) return false;
     n++;
   }
   for (const _k in b) n--;
