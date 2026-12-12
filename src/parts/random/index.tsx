@@ -237,6 +237,8 @@ registerPart({
   },
   pinPoints: ramPinPoints,
   attributes: [widthRow, seedRow, triggerRow],
+  // Logisim-evolution Random: 4 time units
+  delay: () => 4,
   simulate: (comp, ctx) => {
     stepRandom(comp, comp.inputs.map((p, i) => ctx.readBits(i, p.width ?? 1))).forEach((bits, i) => ctx.setBitsOut(i, bits));
   },

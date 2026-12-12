@@ -24,6 +24,8 @@ registerPart({
     { id: 'outQ', name: 'Q', type: 'output', relX: 84, relY: 20 },
     { id: 'outQBar', name: "Q'", type: 'output', relX: 84, relY: 50 },
   ],
+  // Timed simulation: as Logisim-evolution's S-R flip-flop (MemoryLibrary.DELAY)
+  delay: () => 5,
   // S = 1, R = 0 sets, S = 0, R = 1 resets; an x or E on S or R holds the state (as S = R = 1 does)
   simulate: (comp, ctx) => {
     const [s, r] = ctx.raw;

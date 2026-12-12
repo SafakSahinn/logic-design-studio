@@ -728,6 +728,11 @@ export interface SimulationOptions {
 /** Time slices a timed run may take before it counts as oscillating (Logisim-evolution's default simLimit) */
 export const TIMED_SIM_LIMIT = 1000;
 
+/** A delay as a whole number of time units, at least 1; undefined when it is not a finite number */
+function validDelay(d: unknown): number | undefined {
+  return typeof d === 'number' && Number.isFinite(d) ? Math.max(1, Math.round(d)) : undefined;
+}
+
 function createSliceEngine(components: CircuitComponentInstance[], wires: CircuitWire[], timed = false): SliceEngine {
   // The run's own copy: the caller's parts and wires are not changed
   const comps: CircuitComponentInstance[] = components.map((c) => ({
@@ -1019,11 +1024,21 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
     }
     return top;
   };
-  // An output's delay (one time unit for now; the part delays come in 7g-2b)
-  const delayOf = (_ci: number): number => 1;
-  // The last value scheduled for each slot: a part that computes it again makes no new event. With one delay per
-  // part the events of a slot arrive in the order they were made, so this is what the slot will drive once its
-  // events have arrived (Logisim-evolution makes the event anyway, and it changes nothing when it arrives).
+  // Each output's delay, fixed for the run: the part's own (comp.state.delay), else its definition's, else 1 time
+  // unit; below 1 counts as 1 (Logisim-evolution Propagator.setValue)
+  const slotDelay = new Int32Array(slotPins.length).fill(1);
+  if (timed) {
+    for (let ci = 0; ci < count; ci++) {
+      const comp = comps[ci];
+      const own = validDelay(comp.state.delay);
+      for (let idx = 0; idx < comp.outputs.length; idx++) {
+        slotDelay[outBase[ci] + idx] = own ?? validDelay(parts[ci]?.delay?.(comp, idx)) ?? 1;
+      }
+    }
+  }
+  // The last value scheduled for each slot: a part that computes it again makes no new event. A slot's delay does
+  // not change within a run, so its events arrive in the order they were made and this is what the slot will drive
+  // once they have arrived (Logisim-evolution makes the event anyway, and it changes nothing when it arrives).
   const schedVal: SignalValue[] = [...drivenVal];
   const schedBits: (SignalValue[] | undefined)[] = [...drivenBits];
   const schedule = (ci: number, idx: number) => {
@@ -1032,7 +1047,7 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
     if (schedVal[j] === pin.value && sameBits(schedBits[j], pin.bits)) return;
     schedVal[j] = pin.value;
     schedBits[j] = pin.bits;
-    const t = now + delayOf(ci);
+    const t = now + slotDelay[j];
     let bucket = buckets.get(t);
     if (!bucket) {
       bucket = [];

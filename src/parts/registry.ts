@@ -641,6 +641,12 @@ export interface PartDefinition {
    */
   volatile?: boolean;
   /**
+   * Timed simulation: time units from an evaluation (or a source's drive) to the new value of output `output` on its
+   * net (Logisim-evolution's setPort delay); default 1. A value set in the part's state (comp.state.delay) is used
+   * in its place. Unit-delay simulation ignores it.
+   */
+  delay?(comp: CircuitComponentInstance, output: number): number;
+  /**
    * Draws the unrotated body as SVG in the part's own box (origin top-left, width x height from size());
    * the canvas applies rotation and draws pins and labels. Lives in the part's draw.tsx.
    * Without it the part is drawn as a plain box with its name.

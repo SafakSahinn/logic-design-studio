@@ -775,6 +775,8 @@ export function ramPartOf(id: PartId & RamType): PartDefinition {
     },
     pinPoints: ramPinPoints,
     attributes: ROWS[id],
+    // Logisim-evolution Mem.DELAY
+    delay: () => 10,
     simulate: (comp, ctx) => {
       stepRam(comp, comp.inputs.map((p, i) => ctx.readBits(i, p.width ?? 1))).forEach((bits, i) => ctx.setBitsOut(i, bits));
     },

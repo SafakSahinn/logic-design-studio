@@ -115,6 +115,8 @@ registerPart({
     },
     io5cTriggerRow,
   ],
+  // Logisim-evolution Keyboard: OUT after 9 time units, AV after 11
+  delay: (comp, i) => (comp.outputs[i] && io5cPinKey(comp, comp.outputs[i]) === 'avl' ? 11 : 9),
   // Keyboard.propagate: the clock level is always recorded; CLR = 1 empties the buffer, otherwise an edge (RE not 0)
   // takes the first character; OUT = its low 7 bits, AV = 1 unless it is NUL (or the buffer is empty)
   simulate(comp, ctx) {

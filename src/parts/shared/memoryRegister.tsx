@@ -377,6 +377,8 @@ export function registerPartOf(id: PartId & RegisterType): PartDefinition {
     },
     pinPoints: memPinPoints,
     attributes: ROWS[id],
+    // Logisim-evolution Register / Counter DELAY 8, the shift register 4
+    delay: () => (id === 'shiftRegister' ? 4 : 8),
     simulate: (comp, ctx) => {
       stepRegister(comp, comp.inputs.map((p, i) => ctx.readBits(i, p.width ?? 1))).forEach((bits, i) => ctx.setBitsOut(i, bits));
     },

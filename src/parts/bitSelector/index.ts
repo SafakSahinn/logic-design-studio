@@ -71,6 +71,8 @@ registerPart({
     },
     { key: 'selectWidth', kind: 'info', get: (c) => c.inputs[1]?.width ?? 1 },
   ],
+  // Logisim-evolution PlexersLibrary.DELAY
+  delay: () => 3,
   // Logisim BitSelector: group `select` of the data (bits past the data end are 0); a select with any x/E bit gives all x
   simulate: (comp, ctx) => {
     const dW = comp.inputs[0]?.width ?? 1;

@@ -129,6 +129,8 @@ registerPart({
   draw: drawSocJtagUart,
   // Talks to the other parts of its system through a run-time object shared with them
   volatile: true,
+  // Logisim-evolution JtagUartState: 5 time units
+  delay: () => 5,
   simulate(comp, ctx) {
     const uart = peekJtagUart(comp.id) ?? jtagUartObject(jtagUartEntry(comp));
     const bits = comp.inputs[3]?.bits;

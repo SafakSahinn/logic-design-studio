@@ -13,6 +13,8 @@ import {
   arithLayout,
   arithPinKey,
   arithPinPoints,
+  bitAdderOutBits,
+  bitFinderOutBits,
   configureArithPins,
   getArithConfig,
   getArithMode,
@@ -282,6 +284,32 @@ function simulateArith(spec: ArithSpec) {
   };
 }
 
+/**
+ * Output delay in the timed simulation, Logisim-evolution's per data width w: w + 2 for the adder and the parts
+ * built like it (absolute, negator, comparator, min / max, exponentiator; the ALU, which evolution lacks, is
+ * counted as an adder), w + 4 for the subtractor, w(w + 2) for the multiplier, divider and square root, 3w for the
+ * shifter, the output width for the bit adder and the bit finder
+ */
+function arithDelay(comp: CircuitComponentInstance): number {
+  const { width: w, inputs: n } = getArithConfig(comp);
+  switch (comp.type) {
+    case 'subtractor':
+      return w + 4;
+    case 'multiplier':
+    case 'divider':
+    case 'squareRoot':
+      return w * (w + 2);
+    case 'shifter':
+      return 3 * w;
+    case 'bitAdder':
+      return bitAdderOutBits(w, n);
+    case 'bitFinder':
+      return bitFinderOutBits(w);
+    default:
+      return w + 2;
+  }
+}
+
 /** An arithmetic part: `id` is one of the arithmetic types */
 export function arithPart(id: PartId & ArithType, spec: ArithSpec): PartDefinition {
   return {
@@ -297,6 +325,7 @@ export function arithPart(id: PartId & ArithType, spec: ArithSpec): PartDefiniti
     pinPoints: arithPinPoints,
     attributes: [arithWidthRow, ...(spec.rows ?? [])],
     simulate: simulateArith(spec),
+    delay: arithDelay,
     hdl: (c, ctx) => arithHdl(c, ctx, spec.hdl, spec.hdlComment),
     analysis: {
       transistors: spec.transistors,

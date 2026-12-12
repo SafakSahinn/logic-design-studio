@@ -63,6 +63,8 @@ export interface CircuitComponentInstance {
   inputs: CircuitPin[];
   outputs: CircuitPin[];
   state: {
+    /** Timed simulation: the part's own output delay in time units, in place of its type's (PartDefinition.delay) */
+    delay?: number;
     on?: boolean;
     /** Switch wider than 1 bit: its value as an unsigned number (bit i = input bit i) */
     inputValue?: number;

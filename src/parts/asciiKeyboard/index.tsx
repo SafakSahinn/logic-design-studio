@@ -95,6 +95,8 @@ registerPart({
     for (let i = 0; i < 7; i++) ctx.setOut(i, code & (1 << i) ? 1 : 0);
     ctx.setOut(7, comp.state.strobe ? 1 : 0);
   },
+  // Timed simulation: as the keyboard (code after 9 time units, strobe after 11)
+  delay: (comp, i) => (i === 7 ? 11 : 9),
   // CLR = 1 clears the strobe
   simulate(comp, ctx) {
     if (ctx.raw[0] === 1 && comp.state.strobe) {

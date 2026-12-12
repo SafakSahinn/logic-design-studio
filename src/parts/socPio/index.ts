@@ -173,6 +173,8 @@ registerPart({
   draw: drawSocPio,
   // Talks to the other parts of its system through a run-time object shared with them
   volatile: true,
+  // Logisim-evolution PioState: 10 time units
+  delay: () => 10,
   simulate(comp, ctx) {
     const s = pioState(comp);
     const pio = peekPio(comp.id) ?? pioObject(entryOf(comp));

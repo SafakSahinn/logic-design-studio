@@ -208,6 +208,8 @@ export function flipFlopPart(id: PartId & FlipFlopType): PartDefinition {
     },
     pinPoints: memPinPoints,
     attributes: [triggerRow],
+    // Logisim-evolution MemoryLibrary.DELAY
+    delay: () => 5,
     simulate: (comp, ctx) => {
       stepFlipFlop(comp, comp.inputs.map((p, i) => ctx.readBits(i, p.width ?? 1))).forEach((bits, i) => ctx.setBitsOut(i, bits));
     },
