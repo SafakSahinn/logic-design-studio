@@ -9,10 +9,10 @@ import type {
   TruthTableEntry,
 } from '../types/circuit';
 import { MAX_BIT_WIDTH, resolveDrivers, summarizeBits, type SignalValue } from '../types/logic';
-import { evaluateSubcircuitStateful, getSubcircuitDefinition, peekSubcircuitDefinition, subcircuitPortWidth } from './subcircuitManager';
+import { evaluateSubcircuitStateful, getSubcircuitDefinition, openSubcircuitTimed, peekSubcircuitDefinition, subcircuitInternalState, subcircuitPortWidth } from './subcircuitManager';
 import { subcircuitLayout, type SubcircuitLayout } from './subcircuitAppearance';
 import { repairWires, setComponentBodySizeResolver } from './wiringEngine';
-import { configureTtlPins, ttlChipOf } from '../parts';
+import { configureTtlPins, ttlChipOf, type InnerCircuit, type InnerPortReader } from '../parts';
 import {
   allParts,
   setIcHost,
@@ -529,6 +529,8 @@ setIcHost({
   definition: (id) => getSubcircuitDefinition(id),
   portWidth: (def, port) => subcircuitPortWidth(def, port),
   evaluate: (def, inputs, internal) => evaluateSubcircuitStateful(def, inputs, internal),
+  openTimed: (def, inputs, internal) => openSubcircuitTimed(def, inputs, internal),
+  internalState: (components, wires) => subcircuitInternalState(components, wires),
   layout: (comp) => subcircuitLayoutOf(comp),
 });
 
@@ -678,6 +680,9 @@ interface SimNet {
   bitNet: boolean;
   /** Bit nets: the thread (a bit joined across bit links) of each bit */
   threads?: number[];
+  /** The value and bits the net carries since it was last resolved */
+  value?: SignalValue;
+  bits?: SignalValue[];
 }
 
 // Same state, key by key (a part that replaces a field with an equal new object counts as changed)
@@ -711,9 +716,79 @@ interface SliceEngine {
    * anything changed. Timed: says whether the run still has work (events waiting, or parts to evaluate again).
    */
   slice(changedWires?: Set<CircuitWire>): boolean;
-  /** Ends the run: timed mode puts on each output pin the value its net carries */
-  finish(): void;
+  /**
+   * Ends the run: timed mode puts on each output pin the value its net carries, and stores the inner circuits of the
+   * parts that have one (cutOff: the run hit its limit, an inner circuit still changing then is marked oscillating)
+   */
+  finish(cutOff?: boolean): void;
 }
+
+/** An engine as the timed run that holds it drives it: the phases of a slice, run on every engine of the run */
+interface EngineNode extends SliceEngine {
+  /** The engine and the engines of its inner circuits, outer before inner (Logisim-evolution's substates) */
+  tree: EngineNode[];
+  /** Starts a slice: nothing changed yet */
+  begin(): void;
+  /** Source parts drive, then the nets whose drivers changed are resolved */
+  phaseIn(changedWires?: Set<CircuitWire>): void;
+  /** The parts whose inputs or state changed are evaluated */
+  phaseEval(): void;
+  /** The slice changed something, or left nets to resolve */
+  busy(): boolean;
+  /** A wire changed while the run logged oscillations (here or deeper inside) */
+  logged(): boolean;
+  markLogged(): void;
+  /** An input port of the inner circuit takes new bits through its part (comp index), reaching its net 1 unit later */
+  drivePort(ci: number, bits: SignalValue[]): void;
+  /** The bits an output port of the inner circuit reads from its pin's net */
+  readPort(port: InnerPortReader): SignalValue[];
+}
+
+/** Timed runs: the one event queue every engine of a run (the circuit and its ICs, at any depth) shares */
+interface TimedEvent {
+  apply: (slot: number, value: SignalValue, bits: SignalValue[] | undefined) => void;
+  slot: number;
+  value: SignalValue;
+  bits: SignalValue[] | undefined;
+}
+interface TimedQueue {
+  now: number;
+  /** Times with events, a min-heap; the events of one time wait in their bucket in the order they were made */
+  heap: number[];
+  buckets: Map<number, TimedEvent[]>;
+  /** Some part changed its state: it is evaluated again in the next time */
+  reevaluate: boolean;
+  started: boolean;
+}
+const pushTime = (heap: number[], t: number) => {
+  let i = heap.push(t) - 1;
+  while (i > 0) {
+    const up = (i - 1) >> 1;
+    if (heap[up] <= t) break;
+    heap[i] = heap[up];
+    i = up;
+  }
+  heap[i] = t;
+};
+const popTime = (heap: number[]): number => {
+  const top = heap[0];
+  const last = heap.pop()!;
+  if (heap.length > 0) {
+    let i = 0;
+    for (;;) {
+      const l = 2 * i + 1;
+      if (l >= heap.length) break;
+      const c = l + 1 < heap.length && heap[l + 1] < heap[l] ? l + 1 : l;
+      if (heap[c] >= last) break;
+      heap[i] = heap[c];
+      i = c;
+    }
+    heap[i] = last;
+  }
+  return top;
+};
+/** Timed runs: ICs nested deeper than this are not opened, and the run does not evaluate them */
+const MAX_INNER_DEPTH = 32;
 
 /** How a run moves signals through the parts */
 export interface SimulationOptions {
@@ -733,7 +808,16 @@ function validDelay(d: unknown): number | undefined {
   return typeof d === 'number' && Number.isFinite(d) ? Math.max(1, Math.round(d)) : undefined;
 }
 
-function createSliceEngine(components: CircuitComponentInstance[], wires: CircuitWire[], timed = false): SliceEngine {
+/**
+ * `nest`: the engine of an IC's inner circuit in a timed run, sharing the run's queue; portDrivers are the inner parts
+ * that drive its input ports
+ */
+function createSliceEngine(
+  components: CircuitComponentInstance[],
+  wires: CircuitWire[],
+  timed = false,
+  nest?: { queue: TimedQueue; depth: number; portDrivers: number[]; keys: Set<string> },
+): EngineNode {
   // The run's own copy: the caller's parts and wires are not changed
   const comps: CircuitComponentInstance[] = components.map((c) => ({
     ...c,
@@ -989,41 +1073,7 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
 
   // ---- Timed mode: the event queue. An event puts a value (and bits) on an output slot at a time; the times wait in
   // a min-heap, the events of one time in their bucket in the order they were made (Logisim-evolution's serial order)
-  interface TimedEvent {
-    slot: number;
-    value: SignalValue;
-    bits: SignalValue[] | undefined;
-  }
-  let now = 0;
-  const timeHeap: number[] = [];
-  const buckets = new Map<number, TimedEvent[]>();
-  const pushTime = (t: number) => {
-    let i = timeHeap.push(t) - 1;
-    while (i > 0) {
-      const up = (i - 1) >> 1;
-      if (timeHeap[up] <= t) break;
-      timeHeap[i] = timeHeap[up];
-      i = up;
-    }
-    timeHeap[i] = t;
-  };
-  const popTime = (): number => {
-    const top = timeHeap[0];
-    const last = timeHeap.pop()!;
-    if (timeHeap.length > 0) {
-      let i = 0;
-      for (;;) {
-        const l = 2 * i + 1;
-        if (l >= timeHeap.length) break;
-        const c = l + 1 < timeHeap.length && timeHeap[l + 1] < timeHeap[l] ? l + 1 : l;
-        if (timeHeap[c] >= last) break;
-        timeHeap[i] = timeHeap[c];
-        i = c;
-      }
-      timeHeap[i] = last;
-    }
-    return top;
-  };
+  const q: TimedQueue = nest?.queue ?? { now: 0, heap: [], buckets: new Map(), reevaluate: false, started: false };
   // Each output's delay, fixed for the run: the part's own (comp.state.delay), else its definition's, else 1 time
   // unit; below 1 counts as 1 (Logisim-evolution Propagator.setValue)
   const slotDelay = new Int32Array(slotPins.length).fill(1);
@@ -1034,6 +1084,10 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
       for (let idx = 0; idx < comp.outputs.length; idx++) {
         slotDelay[outBase[ci] + idx] = own ?? validDelay(parts[ci]?.delay?.(comp, idx)) ?? 1;
       }
+    }
+    // An IC's input port reaches the inner net 1 time unit after the outside one changed (the inner Pin's delay)
+    for (const ci of nest?.portDrivers ?? []) {
+      if (ci >= 0 && ci < count) slotDelay.fill(1, outBase[ci], outBase[ci + 1]);
     }
   }
   // The last value scheduled for each slot: a part that computes it again makes no new event. A slot's delay does
@@ -1047,14 +1101,14 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
     if (schedVal[j] === pin.value && sameBits(schedBits[j], pin.bits)) return;
     schedVal[j] = pin.value;
     schedBits[j] = pin.bits;
-    const t = now + slotDelay[j];
-    let bucket = buckets.get(t);
+    const t = q.now + slotDelay[j];
+    let bucket = q.buckets.get(t);
     if (!bucket) {
       bucket = [];
-      buckets.set(t, bucket);
-      pushTime(t);
+      q.buckets.set(t, bucket);
+      pushTime(q.heap, t);
     }
-    bucket.push({ slot: j, value: pin.value, bits: pin.bits });
+    bucket.push({ apply: applyEvent, slot: j, value: pin.value, bits: pin.bits });
   };
 
   // ---- Run state: what changed since the last slice
@@ -1123,6 +1177,8 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
   // Write a net's resolved value to its wires and to the pins reading it (inputs and passive tunnel pins); the parts
   // whose pins changed are evaluated in this slice
   const assignNet = (net: SimNet, value: SignalValue, bits: SignalValue[] | undefined, hasConflict: boolean, widthError: boolean, changedWires?: Set<CircuitWire>) => {
+    net.value = value;
+    net.bits = bits;
     net.wires.forEach((w) => {
       let valueChanged = false;
       if (w.hasConflict !== hasConflict) {
@@ -1227,44 +1283,61 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
     });
   };
 
-  // Timed mode: apply the events of the current time to their slots; the nets they drive are resolved again
-  const applyEvents = () => {
-    const bucket = buckets.get(now);
-    if (!bucket) return;
-    buckets.delete(now);
-    for (const ev of bucket) {
-      if (drivenVal[ev.slot] === ev.value && sameBits(drivenBits[ev.slot], ev.bits)) continue;
-      drivenVal[ev.slot] = ev.value;
-      drivenBits[ev.slot] = ev.bits;
-      changed = true;
-      markPinNet(slotPins[ev.slot].id);
-    }
-  };
-  // Timed mode: parts marked for another evaluation in the next time (their state changed)
-  let reevaluate = false;
-  let started = false;
+  // Timed mode: an event of this engine arrives; the net its slot drives is resolved again
+  function applyEvent(slot: number, value: SignalValue, bits: SignalValue[] | undefined) {
+    if (drivenVal[slot] === value && sameBits(drivenBits[slot], bits)) return;
+    drivenVal[slot] = value;
+    drivenBits[slot] = bits;
+    changed = true;
+    markPinNet(slotPins[slot].id);
+  }
 
-  const slice = (changedWires?: Set<CircuitWire>): boolean => {
-    changed = false;
-    // A slice outside simulateCircuit (the manual single step) has the same run number for every slice of one tick
-    const clockTick = tickFrozen ? 0 : clockTickOf(comps);
-    const simTick = tickFrozen ?? { tick: clockTick, run: -1 - clockTick };
-
-    // Timed: move to the next time with work (the first slice is time 0, where every net and part starts dirty),
-    // and apply its events
-    if (timed) {
-      if (started) {
-        const next = timeHeap.length > 0 ? timeHeap[0] : Infinity;
-        now = reevaluate && now + 1 < next ? now + 1 : next;
-        if (now === Infinity) return false;
-        if (now === next) popTime();
+  // Timed mode: the inner circuits of the parts that have one (custom ICs), each run by its own engine on the shared
+  // queue; the part passes its input bits in and the inner output nets out (Logisim-evolution SubcircuitFactory)
+  interface InnerRun {
+    inner: InnerCircuit;
+    engine: EngineNode;
+    /** The input bits last passed in */
+    lastIn: SignalValue[][];
+  }
+  const inners: (InnerRun | undefined)[] = new Array(count);
+  // Parts whose inner circuit is one of the circuits they sit in (an IC that holds itself, which would open without
+  // end), or that sit too deep: not evaluated in the run
+  const innerBlocked = new Uint8Array(count);
+  const depth = nest?.depth ?? 0;
+  const keys = nest?.keys ?? new Set<string>();
+  if (timed) {
+    for (let ci = 0; ci < count; ci++) {
+      const hook = parts[ci]?.inner;
+      if (!hook) continue;
+      const key = hook.key(comps[ci]);
+      if (depth >= MAX_INNER_DEPTH || (key !== undefined && keys.has(key))) {
+        innerBlocked[ci] = 1;
+        continue;
       }
-      started = true;
-      reevaluate = false;
-      netsPending = false;
-      applyEvents();
+      const inner = hook.open(comps[ci]);
+      if (!inner) continue;
+      const innerKeys = key === undefined ? keys : new Set(keys).add(key);
+      const engine = createSliceEngine(inner.components, inner.wires, true, { queue: q, depth: depth + 1, portDrivers: inner.inputs, keys: innerKeys });
+      inners[ci] = { inner, engine, lastIn: inner.inputBits };
+      // Set again when the run ends
+      delete comps[ci].state.oscillating;
     }
+  }
 
+  // The tick of the current slice (a slice outside simulateCircuit, the manual single step, has the same run number
+  // for every slice of one tick)
+  let simTick = { tick: 0, run: 0 };
+  let loggedChange = false;
+
+  const begin = () => {
+    changed = false;
+    netsPending = false;
+    const clockTick = tickFrozen ? 0 : clockTickOf(comps);
+    simTick = tickFrozen ?? { tick: clockTick, run: -1 - clockTick };
+  };
+
+  const phaseIn = (changedWires?: Set<CircuitWire>) => {
     // Phase 1: source parts (switch, vcc, gnd, clock) drive their outputs, before the nets carry values
     for (const ci of driveParts) {
       const comp = comps[ci];
@@ -1278,7 +1351,22 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
 
     // Phase 2: the nets whose drivers changed carry their values to the pins on them (bus contention included)
     resolveNets(changedWires);
+  };
 
+  // Timed: a part with an inner circuit passes its changed input bits in and the inner output nets out, each after
+  // 1 time unit (its own delay for the outputs, 1 unless set)
+  const evaluateInner = (ci: number, run: InnerRun) => {
+    const comp = comps[ci];
+    const { setBitsOut } = outputSetters(comp, ci);
+    run.inner.readInputs(comp).forEach((bits, k) => {
+      if (sameBits(run.lastIn[k], bits)) return;
+      run.lastIn[k] = bits;
+      run.engine.drivePort(run.inner.inputs[k] ?? -1, bits);
+    });
+    run.inner.outputs.forEach((port, o) => setBitsOut(o, run.engine.readPort(port)));
+  };
+
+  const phaseEval = () => {
     // Phase 3: the parts whose inputs or state changed compute their outputs; they reach the nets in the next slice
     // (timed: after their delay)
     const evaluate = evalNow;
@@ -1286,7 +1374,12 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
     evalNow.fill(0);
     evalNext = evaluate;
     for (let ci = 0; ci < count; ci++) {
-      if (!evaluate[ci] && !volatile[ci]) continue;
+      if ((!evaluate[ci] && !volatile[ci]) || innerBlocked[ci]) continue;
+      const run = inners[ci];
+      if (run) {
+        evaluateInner(ci, run);
+        continue;
+      }
       const simulate = parts[ci]?.simulate;
       if (!simulate) continue;
       const comp = comps[ci];
@@ -1305,18 +1398,88 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
       if (!sameState(before, comp.state)) {
         evalNow[ci] = 1;
         if (netStateful[ci]) markPartNets(comp);
-        reevaluate = true;
+        q.reevaluate = true;
       }
     }
+  };
+
+  // Timed: the inner part bound to an input port takes the port's bits (its icInput) and drives them now, so they
+  // reach the inner net after the port's delay
+  const drivePort = (ci: number, bits: SignalValue[]) => {
+    const part = parts[ci];
+    if (!part?.icInput) return;
+    const comp = comps[ci];
+    const before = { ...comp.state };
+    // icInput writes the output pin as well; the drive below sets it again and schedules the change
+    const pins = comp.outputs.map((p) => ({ value: p.value, bits: p.bits }));
+    part.icInput(comp, bits);
+    comp.outputs.forEach((p, i) => {
+      p.value = pins[i].value;
+      p.bits = pins[i].bits;
+    });
+    part.drive?.(comp, { ...outputSetters(comp, ci), tick: simTick.tick, now: wallClockNow() });
+    if (!sameState(before, comp.state)) {
+      evalNow[ci] = 1;
+      if (netStateful[ci]) markPartNets(comp);
+    }
+  };
+
+  // The bits an output port reads: a 1-bit port its pin's net value, a wide one its bits (an inner net without bits is
+  // undriven, x like Logisim's undriven output Pin), as evaluateSubcircuitStateful reads them
+  const readPort = (port: InnerPortReader): SignalValue[] => {
+    const comp = port.comp >= 0 ? comps[port.comp] : undefined;
+    const pin = comp && (port.input ? comp.inputs[port.pin] : comp.outputs[port.pin]);
+    const ni = pin ? netOfPin.get(pin.id) : undefined;
+    const net = ni !== undefined ? nets[ni] : undefined;
+    const value = net && net.value !== undefined ? net.value : pin?.value;
+    const bits = net && net.value !== undefined ? net.bits : pin?.bits;
+    if (port.width === 1) return [value ?? 0];
+    return bits && bits.length === port.width ? [...bits] : new Array<SignalValue>(port.width).fill('X');
+  };
+
+  const innerLog = new Set<CircuitWire>();
+  let tree: EngineNode[] = [];
+
+  const slice = (changedWires?: Set<CircuitWire>): boolean => {
+    for (const e of tree) e.begin();
+
+    // Timed: move to the next time with work (the first slice is time 0, where every net and part starts dirty),
+    // and apply its events
+    if (timed) {
+      if (q.started) {
+        const next = q.heap.length > 0 ? q.heap[0] : Infinity;
+        q.now = q.reevaluate && q.now + 1 < next ? q.now + 1 : next;
+        if (q.now === Infinity) return false;
+        if (q.now === next) popTime(q.heap);
+      }
+      q.started = true;
+      q.reevaluate = false;
+      const bucket = q.buckets.get(q.now);
+      if (bucket) {
+        q.buckets.delete(q.now);
+        for (const ev of bucket) ev.apply(ev.slot, ev.value, ev.bits);
+      }
+    }
+
+    // The inner circuits' wires do not count as the run's oscillating wires: a change marks their IC
+    for (const e of tree) {
+      if (e === node || !changedWires) e.phaseIn(e === node ? changedWires : undefined);
+      else {
+        innerLog.clear();
+        e.phaseIn(innerLog);
+        if (innerLog.size > 0) e.markLogged();
+      }
+    }
+    for (const e of tree) e.phaseEval();
     if (!timed) return changed;
     // Timed: the run goes on while events wait; parts to evaluate again (a changed state) keep it going only while
     // something still changes (or nets wait to be resolved), as a unit-delay run ends on a slice that changes nothing
-    return timeHeap.length > 0 || (reevaluate && (changed || netsPending));
+    return q.heap.length > 0 || (q.reevaluate && tree.some((e) => e.busy()));
   };
 
   // Timed: the run's events die with it, so a run cut off by its limit leaves each output pin with the value its net
   // actually carries (the next run evaluates every part again at time 0 and schedules what is still on its way)
-  const finish = () => {
+  const finish = (cutOff = false) => {
     if (!timed) return;
     // Only the outputs that drive a net: a passive part's output (a tunnel) reads its net instead
     for (const net of nets) {
@@ -1325,9 +1488,36 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
         slotPins[j].bits = drivenBits[j];
       }
     }
+    inners.forEach((run, ci) => {
+      if (!run) return;
+      run.engine.finish(cutOff);
+      parts[ci]!.inner!.close(comps[ci], { components: run.engine.components, wires: run.engine.wires }, cutOff && run.engine.logged());
+    });
   };
 
-  return { components: comps, wires: newWires, slice, finish };
+  const node: EngineNode = {
+    components: comps,
+    wires: newWires,
+    slice,
+    finish,
+    tree,
+    begin,
+    phaseIn,
+    phaseEval,
+    busy: () => changed || netsPending,
+    logged: () => loggedChange || inners.some((run) => !!run && run.engine.logged()),
+    markLogged: () => {
+      loggedChange = true;
+    },
+    drivePort,
+    readPort,
+  };
+  tree = [node];
+  inners.forEach((run) => {
+    if (run) tree.push(...run.engine.tree);
+  });
+  node.tree = tree;
+  return node;
 }
 
 export function simulateCircuitStep(
@@ -1424,11 +1614,18 @@ function simulateCircuitRun(
         });
       }
     }
-    engine.finish();
+    engine.finish(!settled);
+    // Timed: an IC whose inner circuit still changed in the last quarter of a run cut off by its limit
+    if (timed && !settled) {
+      curComps.forEach((c) => {
+        if (c.state.oscillating) oscComps.add(c.id);
+      });
+    }
   }
 
   if (settled) {
-    // The outer circuit can settle while an IC keeps oscillating inside with steady outputs
+    // Unit delay: the outer circuit can settle while an IC keeps oscillating inside with steady outputs (timed: the
+    // inner events share the run's queue, so the run goes on to its limit, as in Logisim-evolution)
     oscWires.clear();
     oscComps.clear();
     curComps.forEach((c) => {

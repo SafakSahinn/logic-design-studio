@@ -12,7 +12,7 @@ import {
   updatePinPositions,
 } from './circuitEngine';
 import { getInternalWires, snapTo10 } from './wiringEngine';
-import { getPart } from '../parts';
+import { getPart, type InnerCircuit, type InnerPortReader } from '../parts';
 import { upgradeLegacySubcircuit } from './legacyMemory';
 import { projectReplacer, projectReviver } from './projectCodec';
 import { te } from './engineText';
@@ -449,24 +449,19 @@ export function withPortWidths(
   });
 }
 
-/**
- * Same as evaluateSubcircuit, but continues from the instance's previous internal state (when it
- * still matches the definition) and returns the new internal state alongside the outputs.
- */
 const PORT_DRIVER_PREFIX = '__port_driver_';
 
-export function evaluateSubcircuitStateful(
+/**
+ * The inner circuit of an IC set up for a run: its parts continue from the instance's previous internal state (when
+ * it still matches the definition), each input port driven with its outside bits. `drivers` gives, for each input
+ * port, the index of the inner part that drives it (-1 when the port has no part).
+ */
+function buildInnerRun(
   subDef: CustomSubcircuit,
   inputBits: SignalValue[][],
   previous?: { components: CircuitComponentInstance[]; wires: CircuitWire[] }
-): {
-  /** Bits of each output port, LSB first (one entry for a 1-bit port) */
-  outputs: SignalValue[][];
-  internal: { components: CircuitComponentInstance[]; wires: CircuitWire[] };
-  oscillating: boolean;
-} {
+): { intComps: CircuitComponentInstance[]; intWires: CircuitWire[]; drivers: number[] } {
   const inPorts = subDef.ports.filter((p) => p.type === 'input');
-  const outPorts = subDef.ports.filter((p) => p.type === 'output');
 
   // Continue from the stored state if it was made from this definition, else start from the template
   const sameShape =
@@ -486,45 +481,71 @@ export function evaluateSubcircuitStateful(
 
   // Drive inputs with the outside values as they are, so x and E reach the parts inside like in
   // Logisim (an open port floats inside too)
-  inPorts.forEach((port, idx) => {
+  const drivers = inPorts.map((port, idx) => {
     const w = subcircuitPortWidth(subDef, port);
     const given = inputBits[idx];
     const bits: SignalValue[] = given && given.length === w ? given : new Array<SignalValue>(w).fill('Z');
     const val = w === 1 ? bits[0] : summarizeBits(bits);
-    const comp = intComps.find((c) => c.id === port.targetCompId);
-    if (!comp) return;
+    const ci = intComps.findIndex((c) => c.id === port.targetCompId);
+    if (ci < 0) return -1;
+    const comp = intComps[ci];
 
     // An input part (switch, button, clock) drives the outside bits itself
     const ownInput = getPart(comp.type)?.icInput;
     if (ownInput) {
       ownInput(comp, bits);
-    } else {
-      // A bare pin as port: writing its value would be undone by net resolution (an undriven net floats),
-      // so put a hidden driver on the pin's location for this evaluation
-      const pin = [...comp.inputs, ...comp.outputs].find((p) => p.id === port.targetPinId);
-      if (!pin) return;
-      intComps.push({
-        id: `${PORT_DRIVER_PREFIX}${idx}`,
-        type: 'switch',
-        label: '',
-        x: pin.x,
-        y: pin.y,
-        inputs: [],
-        outputs: [
-          {
-            id: `${PORT_DRIVER_PREFIX}${idx}_out`,
-            name: 'Q',
-            type: 'output',
-            value: val,
-            x: pin.x,
-            y: pin.y,
-            ...(w > 1 ? { width: w, bits: [...bits] } : {}),
-          },
-        ],
-        state: w > 1 ? { portBits: [...bits] } : { on: val === 1, portValue: val },
-      });
+      return ci;
     }
+    // A bare pin as port: writing its value would be undone by net resolution (an undriven net floats),
+    // so put a hidden driver on the pin's location for this evaluation
+    const pin = [...comp.inputs, ...comp.outputs].find((p) => p.id === port.targetPinId);
+    if (!pin) return -1;
+    intComps.push({
+      id: `${PORT_DRIVER_PREFIX}${idx}`,
+      type: 'switch',
+      label: '',
+      x: pin.x,
+      y: pin.y,
+      inputs: [],
+      outputs: [
+        {
+          id: `${PORT_DRIVER_PREFIX}${idx}_out`,
+          name: 'Q',
+          type: 'output',
+          value: val,
+          x: pin.x,
+          y: pin.y,
+          ...(w > 1 ? { width: w, bits: [...bits] } : {}),
+        },
+      ],
+      state: w > 1 ? { portBits: [...bits] } : { on: val === 1, portValue: val },
+    });
+    return intComps.length - 1;
   });
+  return { intComps, intWires, drivers };
+}
+
+/** The inner state an instance keeps: the hidden port drivers are rebuilt every evaluation, only the IC's own parts */
+function innerStateOf(components: CircuitComponentInstance[], wires: CircuitWire[]) {
+  return { components: components.filter((c) => !c.id.startsWith(PORT_DRIVER_PREFIX)), wires };
+}
+
+/**
+ * Same as evaluateSubcircuit, but continues from the instance's previous internal state (when it
+ * still matches the definition) and returns the new internal state alongside the outputs.
+ */
+export function evaluateSubcircuitStateful(
+  subDef: CustomSubcircuit,
+  inputBits: SignalValue[][],
+  previous?: { components: CircuitComponentInstance[]; wires: CircuitWire[] }
+): {
+  /** Bits of each output port, LSB first (one entry for a 1-bit port) */
+  outputs: SignalValue[][];
+  internal: { components: CircuitComponentInstance[]; wires: CircuitWire[] };
+  oscillating: boolean;
+} {
+  const outPorts = subDef.ports.filter((p) => p.type === 'output');
+  const { intComps, intWires } = buildInnerRun(subDef, inputBits, previous);
 
   // Settle the internal circuit; Logisim propagates the whole hierarchy at once, so an oscillation
   // inside is the outer circuit's oscillation too
@@ -540,12 +561,41 @@ export function evaluateSubcircuitStateful(
     if (w === 1) return [(pin?.value ?? 0) as SignalValue];
     return pin?.bits && pin.bits.length === w ? [...pin.bits] : new Array<SignalValue>(w).fill('X');
   });
-  // The hidden port drivers are rebuilt every evaluation; keep only the IC's own parts as its state
   return {
     outputs,
-    internal: { components: curComps.filter((c) => !c.id.startsWith(PORT_DRIVER_PREFIX)), wires: curWires },
+    internal: innerStateOf(curComps, curWires),
     oscillating: !!settled.oscillating,
   };
+}
+
+/**
+ * Timed simulation: the inner circuit of an IC instance for one run whose parts join the run's event queue. The
+ * input ports are driven as evaluateSubcircuitStateful drives them; each output port is located at its inner pin
+ * (portPin), read by the run from the pin's net.
+ */
+export function openSubcircuitTimed(
+  subDef: CustomSubcircuit,
+  inputBits: SignalValue[][],
+  previous?: { components: CircuitComponentInstance[]; wires: CircuitWire[] }
+): Omit<InnerCircuit, 'inputBits' | 'readInputs'> {
+  const { intComps, intWires, drivers } = buildInnerRun(subDef, inputBits, previous);
+  const outputs = subDef.ports
+    .filter((p) => p.type === 'output')
+    .map((port): InnerPortReader => {
+      const width = subcircuitPortWidth(subDef, port);
+      const { comp, pin } = portPin(intComps, port);
+      if (!comp || !pin) return { comp: -1, pin: 0, input: true, width };
+      const input = comp.inputs.indexOf(pin);
+      return input >= 0
+        ? { comp: intComps.indexOf(comp), pin: input, input: true, width }
+        : { comp: intComps.indexOf(comp), pin: comp.outputs.indexOf(pin), input: false, width };
+    });
+  return { components: intComps, wires: intWires, inputs: drivers, outputs };
+}
+
+/** The inner state an IC instance keeps from where a timed run left its inner circuit */
+export function subcircuitInternalState(components: CircuitComponentInstance[], wires: CircuitWire[]) {
+  return innerStateOf(components, wires);
 }
 
 /**

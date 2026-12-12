@@ -72,6 +72,50 @@ export interface DriveContext {
   now: number;
 }
 
+/** Where an output port of an inner circuit is read: a pin of one of its parts */
+export interface InnerPortReader {
+  /** Index of the part in InnerCircuit.components; -1 when the port has no pin (it reads 0, or x when wide) */
+  comp: number;
+  /** Index of the pin among the part's inputs (input true) or outputs */
+  pin: number;
+  input: boolean;
+  /** The port's width */
+  width: number;
+}
+
+/** The circuit inside a part for one timed run (PartDefinition.inner) */
+export interface InnerCircuit {
+  /** The inner parts and wires, the run's starting state (the run copies them) */
+  components: CircuitComponentInstance[];
+  wires: CircuitWire[];
+  /**
+   * For each input port, the inner part (index in components) whose icInput takes the port's bits, -1 for none. Its
+   * outputs reach the inner nets 1 time unit later, whatever its own delay (Logisim-evolution's inner Pin).
+   */
+  inputs: number[];
+  /** The bits of each input port the inner circuit was opened with */
+  inputBits: SignalValue[][];
+  /** For each output port, the inner pin whose net it reads; the part's output follows 1 time unit later */
+  outputs: InnerPortReader[];
+  /** The bits of each input port now, from the part's own pins (the run's copy of the part) */
+  readInputs(comp: CircuitComponentInstance): SignalValue[][];
+}
+
+export interface PartInner {
+  /**
+   * Which circuit the part holds (an IC's definition id): a part inside a circuit of the same key (an IC that holds
+   * itself) is not opened, and the run does not evaluate it
+   */
+  key(comp: CircuitComponentInstance): string | undefined;
+  /** The inner circuit for a timed run of the part (its stored state, else its definition); undefined for none */
+  open(comp: CircuitComponentInstance): InnerCircuit | undefined;
+  /**
+   * Stores the inner circuit where the run left it into the part (the run's copy, change it in place); oscillating:
+   * the run hit its limit while something inside still changed
+   */
+  close(comp: CircuitComponentInstance, inner: { components: CircuitComponentInstance[]; wires: CircuitWire[] }, oscillating: boolean): void;
+}
+
 /** One row of the chronogram (the wave panel): a 1-bit trace or a bus */
 export interface PartChronoRow {
   /** Unique in the circuit: start it with the part's id */
@@ -646,6 +690,12 @@ export interface PartDefinition {
    * in its place. Unit-delay simulation ignores it.
    */
   delay?(comp: CircuitComponentInstance, output: number): number;
+  /**
+   * Timed simulation: the part holds a circuit of its own (a custom IC) whose parts join the run's one event queue,
+   * each with its own delay, instead of simulate() settling that circuit within one evaluation (Logisim-evolution's
+   * subcircuit states share one Propagator). Unit-delay simulation calls simulate() as before.
+   */
+  inner?: PartInner;
   /**
    * Draws the unrotated body as SVG in the part's own box (origin top-left, width x height from size());
    * the canvas applies rotation and draws pins and labels. Lives in the part's draw.tsx.

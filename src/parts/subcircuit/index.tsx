@@ -2,7 +2,7 @@
 // output ports. Built-in part since the start, moved into the registry in Aşama 7e-11b. The IC library stays where
 // it was (definitions, the inner evaluation, the appearance editor, entering an IC's sheet, the HDL module of a
 // definition) and reaches the part through host.ts.
-import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
+import type { CircuitComponentInstance, CircuitPin, CustomSubcircuit } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
 import { registerNamespace } from '../../i18n';
 import { partNamespace, registerPart } from '../registry';
@@ -13,6 +13,23 @@ import tr from './locales/tr.json';
 import { t } from './text';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
+
+/** The definition an instance was made from */
+function definitionOf(comp: CircuitComponentInstance): CustomSubcircuit | undefined {
+  const subId = comp.state.subcircuitId;
+  return subId ? icHost().definition(subId) : undefined;
+}
+
+/** The bits on each input port (LSB first, as wide as the port); a wide pin the net gave no bits floats */
+function inputBitsOf(comp: CircuitComponentInstance, subDef: CustomSubcircuit): SignalValue[][] {
+  const host = icHost();
+  const inPorts = subDef.ports.filter((p) => p.type === 'input');
+  return comp.inputs.map((pin, i): SignalValue[] => {
+    const w = inPorts[i] ? host.portWidth(subDef, inPorts[i]) : 1;
+    if (w === 1) return [pin.value];
+    return pin.bits && pin.bits.length === w ? pin.bits : new Array<SignalValue>(w).fill('Z');
+  });
+}
 
 /** Width of the chip look; its height grows with the longer pin column */
 const CHIP_WIDTH = 120;
@@ -47,22 +64,33 @@ registerPart({
   // Settles its inner circuit, whose parts may change by themselves
   volatile: true,
   simulate(comp, { setBitsOut }) {
-    const subId = comp.state.subcircuitId;
-    if (!subId) return;
-    const host = icHost();
-    const subDef = host.definition(subId);
+    const subDef = definitionOf(comp);
     if (!subDef) return;
-    const inPorts = subDef.ports.filter((p) => p.type === 'input');
-    const inBits = comp.inputs.map((pin, i): SignalValue[] => {
-      const w = inPorts[i] ? host.portWidth(subDef, inPorts[i]) : 1;
-      if (w === 1) return [pin.value];
-      return pin.bits && pin.bits.length === w ? pin.bits : new Array<SignalValue>(w).fill('Z');
-    });
-    const { outputs: outVals, internal, oscillating } = host.evaluate(subDef, inBits, comp.state.subcircuitInternal);
+    const { outputs: outVals, internal, oscillating } = icHost().evaluate(subDef, inputBitsOf(comp, subDef), comp.state.subcircuitInternal);
     comp.state.subcircuitInternal = internal;
     if (oscillating) comp.state.oscillating = true;
     else delete comp.state.oscillating;
     outVals.forEach((bits, oIdx) => setBitsOut(oIdx, bits));
+  },
+  // Timed simulation: the inner parts join the run's event queue (Logisim-evolution's subcircuit state); the inner
+  // state is stored when the run ends
+  inner: {
+    key: (comp) => comp.state.subcircuitId,
+    open(comp) {
+      const subDef = definitionOf(comp);
+      if (!subDef) return undefined;
+      const inputBits = inputBitsOf(comp, subDef);
+      return {
+        ...icHost().openTimed(subDef, inputBits, comp.state.subcircuitInternal),
+        inputBits,
+        readInputs: (c) => inputBitsOf(c, subDef),
+      };
+    },
+    close(comp, inner, oscillating) {
+      comp.state.subcircuitInternal = icHost().internalState(inner.components, inner.wires);
+      if (oscillating) comp.state.oscillating = true;
+      else delete comp.state.oscillating;
+    },
   },
   // The report counts what is inside (an IC that holds itself counts nothing the second time)
   analysis: {

@@ -2,8 +2,9 @@
 // registry's dependency rule), so they hand their functions in here when they load: the engine the definitions,
 // the port widths, the inner evaluation and the drawn appearance's geometry, the canvas the drawn appearance itself.
 import type { ReactNode } from 'react';
-import type { CircuitComponentInstance, CustomSubcircuit, SubcircuitPortDefinition } from '../../types/circuit';
+import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit, SubcircuitPortDefinition } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
+import type { InnerCircuit } from '../registry';
 
 /** Geometry of a drawn appearance (classic / evolution / custom), in body coordinates */
 export interface IcLayout {
@@ -25,6 +26,20 @@ export interface IcHost {
     inputs: SignalValue[][],
     internal: CircuitComponentInstance['state']['subcircuitInternal'],
   ): { outputs: SignalValue[][]; internal: CircuitComponentInstance['state']['subcircuitInternal']; oscillating: boolean };
+  /**
+   * Timed simulation: the inner circuit of an instance for one run, from the input bits and its previous inner state
+   * (the input ports driven by their inner parts, the output ports located)
+   */
+  openTimed(
+    def: CustomSubcircuit,
+    inputs: SignalValue[][],
+    internal: CircuitComponentInstance['state']['subcircuitInternal'],
+  ): Omit<InnerCircuit, 'inputBits' | 'readInputs'>;
+  /** The inner state an instance keeps from where a timed run left its inner circuit */
+  internalState(
+    components: CircuitComponentInstance[],
+    wires: CircuitWire[],
+  ): NonNullable<CircuitComponentInstance['state']['subcircuitInternal']>;
   /** The drawn appearance of an instance, null for the chip look (also when its definition is not known) */
   layout(comp: CircuitComponentInstance): IcLayout | null;
   /** The body of an instance with a drawn appearance, null for the chip look (set by the canvas) */
