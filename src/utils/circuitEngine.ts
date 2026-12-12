@@ -667,6 +667,8 @@ interface SimNet {
   /** Output pins that may drive the net (their part is not passive), with their part */
   drivers: CircuitPin[];
   driverOwners: CircuitComponentInstance[];
+  /** Each driver's slot in the run's output list (timed mode keeps the value each output drives there) */
+  driverSlots: number[];
   /** PartNet.released of each driver's part, if it has one */
   driverReleased: (((comp: CircuitComponentInstance) => boolean) | undefined)[];
   /** Width from the pins on it; 0 = pins of different widths meet (the whole net reads x) */
@@ -704,11 +706,29 @@ const isConflict = (vals: SignalValue[]): boolean => new Set(vals.filter((v) => 
 interface SliceEngine {
   components: CircuitComponentInstance[];
   wires: CircuitWire[];
-  /** One time slice; the wires whose value changed go into `changedWires` when it is given */
+  /**
+   * One time slice; the wires whose value changed go into `changedWires` when it is given. Unit delay: says whether
+   * anything changed. Timed: says whether the run still has work (events waiting, or parts to evaluate again).
+   */
   slice(changedWires?: Set<CircuitWire>): boolean;
+  /** Ends the run: timed mode puts on each output pin the value its net carries */
+  finish(): void;
 }
 
-function createSliceEngine(components: CircuitComponentInstance[], wires: CircuitWire[]): SliceEngine {
+/** How a run moves signals through the parts */
+export interface SimulationOptions {
+  /**
+   * 'unit' (default): every part takes one slice, and a run ends when a slice changes nothing.
+   * 'timed': every part has its own delay; an output change becomes an event at now + delay, the events of one time
+   * are applied together, and a run ends when no event is left (Logisim-evolution's Propagator).
+   */
+  timing?: 'unit' | 'timed';
+}
+
+/** Time slices a timed run may take before it counts as oscillating (Logisim-evolution's default simLimit) */
+export const TIMED_SIM_LIMIT = 1000;
+
+function createSliceEngine(components: CircuitComponentInstance[], wires: CircuitWire[], timed = false): SliceEngine {
   // The run's own copy: the caller's parts and wires are not changed
   const comps: CircuitComponentInstance[] = components.map((c) => ({
     ...c,
@@ -721,6 +741,13 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
   const parts = comps.map((c) => getPart(c.type));
   const compIndex = new Map<CircuitComponentInstance, number>();
   comps.forEach((c, i) => compIndex.set(c, i));
+  // Every output pin of the run has a slot: part i's outputs start at outBase[i]
+  const outBase = new Int32Array(count + 1);
+  for (let i = 0; i < count; i++) outBase[i + 1] = outBase[i] + comps[i].outputs.length;
+  const slotPins: CircuitPin[] = [];
+  comps.forEach((c) => c.outputs.forEach((p) => slotPins.push(p)));
+  const slotOf = new Map<CircuitPin, number>();
+  slotPins.forEach((p, j) => slotOf.set(p, j));
 
   // Helper map to quickly lookup pins
   const pinMap = new Map<string, CircuitPin>();
@@ -838,7 +865,7 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
     // Width of the net from the pins on it (Logisim CircuitWires bundle widths); tunnels, probes and pull resistors
     // take the width of the net they sit on. 0 = pins of different widths meet (Logisim "Incompatible widths")
     const widths = new Set<number>();
-    const net: SimNet = { pinIds, wires: netWires.get(root) || [], readers: [], readerOwners: [], drivers: [], driverOwners: [], driverReleased: [], width: 1, bitNet: false };
+    const net: SimNet = { pinIds, wires: netWires.get(root) || [], readers: [], readerOwners: [], drivers: [], driverOwners: [], driverSlots: [], driverReleased: [], width: 1, bitNet: false };
     pinIds.forEach((pinId) => {
       const pin = pinMap.get(pinId)!;
       const owner = pinOwner.get(pinId)!;
@@ -856,6 +883,7 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
       if (pin.type === 'output' && !ownerNet?.passive) {
         net.drivers.push(pin);
         net.driverOwners.push(owner);
+        net.driverSlots.push(slotOf.get(pin)!);
         net.driverReleased.push(ownerNet?.released);
       }
       netOfPin.set(pinId, nets.length);
@@ -937,12 +965,81 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
     return pulls;
   };
   // The values a net's active drivers put on it (a released tri-state buffer does not drive)
+  // Timed mode: the value and bits each output slot drives on its net now (the pin itself holds what its part last
+  // computed, which reaches the net after the part's delay), and what was last scheduled for it
+  const drivenVal: SignalValue[] = slotPins.map((p) => p.value);
+  const drivenBits: (SignalValue[] | undefined)[] = slotPins.map((p) => p.bits);
   const driverValues = (net: SimNet, bit: number, into: SignalValue[]) => {
     for (let k = 0; k < net.drivers.length; k++) {
       if (net.driverReleased[k]?.(net.driverOwners[k])) continue;
+      if (timed) {
+        const j = net.driverSlots[k];
+        into.push(bit < 0 ? drivenVal[j] : (drivenBits[j]?.[bit] ?? drivenVal[j]));
+        continue;
+      }
       const pin = net.drivers[k];
       into.push(bit < 0 ? pin.value : (pin.bits?.[bit] ?? pin.value));
     }
+  };
+
+  // ---- Timed mode: the event queue. An event puts a value (and bits) on an output slot at a time; the times wait in
+  // a min-heap, the events of one time in their bucket in the order they were made (Logisim-evolution's serial order)
+  interface TimedEvent {
+    slot: number;
+    value: SignalValue;
+    bits: SignalValue[] | undefined;
+  }
+  let now = 0;
+  const timeHeap: number[] = [];
+  const buckets = new Map<number, TimedEvent[]>();
+  const pushTime = (t: number) => {
+    let i = timeHeap.push(t) - 1;
+    while (i > 0) {
+      const up = (i - 1) >> 1;
+      if (timeHeap[up] <= t) break;
+      timeHeap[i] = timeHeap[up];
+      i = up;
+    }
+    timeHeap[i] = t;
+  };
+  const popTime = (): number => {
+    const top = timeHeap[0];
+    const last = timeHeap.pop()!;
+    if (timeHeap.length > 0) {
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1;
+        if (l >= timeHeap.length) break;
+        const c = l + 1 < timeHeap.length && timeHeap[l + 1] < timeHeap[l] ? l + 1 : l;
+        if (timeHeap[c] >= last) break;
+        timeHeap[i] = timeHeap[c];
+        i = c;
+      }
+      timeHeap[i] = last;
+    }
+    return top;
+  };
+  // An output's delay (one time unit for now; the part delays come in 7g-2b)
+  const delayOf = (_ci: number): number => 1;
+  // The last value scheduled for each slot: a part that computes it again makes no new event. With one delay per
+  // part the events of a slot arrive in the order they were made, so this is what the slot will drive once its
+  // events have arrived (Logisim-evolution makes the event anyway, and it changes nothing when it arrives).
+  const schedVal: SignalValue[] = [...drivenVal];
+  const schedBits: (SignalValue[] | undefined)[] = [...drivenBits];
+  const schedule = (ci: number, idx: number) => {
+    const j = outBase[ci] + idx;
+    const pin = slotPins[j];
+    if (schedVal[j] === pin.value && sameBits(schedBits[j], pin.bits)) return;
+    schedVal[j] = pin.value;
+    schedBits[j] = pin.bits;
+    const t = now + delayOf(ci);
+    let bucket = buckets.get(t);
+    if (!bucket) {
+      bucket = [];
+      buckets.set(t, bucket);
+      pushTime(t);
+    }
+    bucket.push({ slot: j, value: pin.value, bits: pin.bits });
   };
 
   // ---- Run state: what changed since the last slice
@@ -962,18 +1059,26 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
     const ni = netOfPin.get(pinId);
     if (ni !== undefined) netDirty[ni] = 1;
   };
+  // Timed: a state change dirtied nets in the evaluation phase; they are resolved in the next slice
+  let netsPending = false;
   const markPartNets = (comp: CircuitComponentInstance) => {
     comp.inputs.forEach((p) => markPinNet(p.id));
     comp.outputs.forEach((p) => markPinNet(p.id));
+    netsPending = true;
   };
 
   let changed = false;
-  // Output setters of a part (a source part's drive and every part's simulate follow the same rules)
-  const outputSetters = (comp: CircuitComponentInstance) => {
+  // Output setters of a part (a source part's drive and every part's simulate follow the same rules). Unit delay: the
+  // new value is on the net in the next slice. Timed: it is scheduled to reach the net after the part's delay.
+  const outputSetters = (comp: CircuitComponentInstance, ci: number) => {
     const setOut = (idx: number, val: SignalValue) => {
       const out = comp.outputs[idx];
       if (out && out.value !== val) {
         out.value = val;
+        if (timed) {
+          schedule(ci, idx);
+          return;
+        }
         changed = true;
         markPinNet(out.id);
       }
@@ -989,6 +1094,10 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
       if (!sameBits(out.bits, bits)) {
         out.bits = bits;
         out.value = summarizeBits(bits);
+        if (timed) {
+          schedule(ci, idx);
+          return;
+        }
         changed = true;
         markPinNet(out.id);
       }
@@ -1103,17 +1212,49 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
     });
   };
 
+  // Timed mode: apply the events of the current time to their slots; the nets they drive are resolved again
+  const applyEvents = () => {
+    const bucket = buckets.get(now);
+    if (!bucket) return;
+    buckets.delete(now);
+    for (const ev of bucket) {
+      if (drivenVal[ev.slot] === ev.value && sameBits(drivenBits[ev.slot], ev.bits)) continue;
+      drivenVal[ev.slot] = ev.value;
+      drivenBits[ev.slot] = ev.bits;
+      changed = true;
+      markPinNet(slotPins[ev.slot].id);
+    }
+  };
+  // Timed mode: parts marked for another evaluation in the next time (their state changed)
+  let reevaluate = false;
+  let started = false;
+
   const slice = (changedWires?: Set<CircuitWire>): boolean => {
     changed = false;
     // A slice outside simulateCircuit (the manual single step) has the same run number for every slice of one tick
     const clockTick = tickFrozen ? 0 : clockTickOf(comps);
     const simTick = tickFrozen ?? { tick: clockTick, run: -1 - clockTick };
 
+    // Timed: move to the next time with work (the first slice is time 0, where every net and part starts dirty),
+    // and apply its events
+    if (timed) {
+      if (started) {
+        const next = timeHeap.length > 0 ? timeHeap[0] : Infinity;
+        now = reevaluate && now + 1 < next ? now + 1 : next;
+        if (now === Infinity) return false;
+        if (now === next) popTime();
+      }
+      started = true;
+      reevaluate = false;
+      netsPending = false;
+      applyEvents();
+    }
+
     // Phase 1: source parts (switch, vcc, gnd, clock) drive their outputs, before the nets carry values
     for (const ci of driveParts) {
       const comp = comps[ci];
       const before = { ...comp.state };
-      parts[ci]!.drive!(comp, { ...outputSetters(comp), tick: simTick.tick, now: wallClockNow() });
+      parts[ci]!.drive!(comp, { ...outputSetters(comp, ci), tick: simTick.tick, now: wallClockNow() });
       if (!sameState(before, comp.state)) {
         evalNow[ci] = 1;
         if (netStateful[ci]) markPartNets(comp);
@@ -1124,6 +1265,7 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
     resolveNets(changedWires);
 
     // Phase 3: the parts whose inputs or state changed compute their outputs; they reach the nets in the next slice
+    // (timed: after their delay)
     const evaluate = evalNow;
     evalNow = evalNext;
     evalNow.fill(0);
@@ -1136,7 +1278,7 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
       const before = { ...comp.state };
       simulate(comp, {
         raw: comp.inputs.map((p) => p.value),
-        ...outputSetters(comp),
+        ...outputSetters(comp, ci),
         isConnected: isPinConnected,
         tick: simTick.tick,
         run: simTick.run,
@@ -1148,25 +1290,44 @@ function createSliceEngine(components: CircuitComponentInstance[], wires: Circui
       if (!sameState(before, comp.state)) {
         evalNow[ci] = 1;
         if (netStateful[ci]) markPartNets(comp);
+        reevaluate = true;
       }
     }
-    return changed;
+    if (!timed) return changed;
+    // Timed: the run goes on while events wait; parts to evaluate again (a changed state) keep it going only while
+    // something still changes (or nets wait to be resolved), as a unit-delay run ends on a slice that changes nothing
+    return timeHeap.length > 0 || (reevaluate && (changed || netsPending));
   };
 
-  return { components: comps, wires: newWires, slice };
+  // Timed: the run's events die with it, so a run cut off by its limit leaves each output pin with the value its net
+  // actually carries (the next run evaluates every part again at time 0 and schedules what is still on its way)
+  const finish = () => {
+    if (!timed) return;
+    // Only the outputs that drive a net: a passive part's output (a tunnel) reads its net instead
+    for (const net of nets) {
+      for (const j of net.driverSlots) {
+        slotPins[j].value = drivenVal[j];
+        slotPins[j].bits = drivenBits[j];
+      }
+    }
+  };
+
+  return { components: comps, wires: newWires, slice, finish };
 }
 
 export function simulateCircuitStep(
   components: CircuitComponentInstance[],
-  wires: CircuitWire[]
+  wires: CircuitWire[],
+  options?: SimulationOptions
 ): {
   components: CircuitComponentInstance[];
   wires: CircuitWire[];
   hasChanged: boolean;
 } {
   // One step is the first slice of a run: every net is resolved and every part evaluated
-  const engine = createSliceEngine(components, wires);
+  const engine = createSliceEngine(components, wires, options?.timing === 'timed');
   const hasChanged = engine.slice();
+  engine.finish();
   return { components: engine.components, wires: engine.wires, hasChanged };
 }
 
@@ -1176,7 +1337,8 @@ export function simulateCircuitStep(
 export function simulateCircuit(
   components: CircuitComponentInstance[],
   wires: CircuitWire[],
-  maxIterations?: number
+  maxIterations?: number,
+  options?: SimulationOptions
 ): {
   components: CircuitComponentInstance[];
   wires: CircuitWire[];
@@ -1184,10 +1346,12 @@ export function simulateCircuit(
   oscillatingWireIds?: string[];
   oscillatingCompIds?: string[];
 } {
-  // Each slice moves signals through one level of logic, and an acyclic path cannot be longer than
+  const timed = options?.timing === 'timed';
+  // Timed: a run may take Logisim-evolution's simLimit of time slices.
+  // Unit delay: each slice moves signals through one level of logic, and an acyclic path cannot be longer than
   // the number of parts, so that many slices always settle it. Only feedback that keeps
   // oscillating (e.g. NAND(clock, q) after a clock edge) runs into the limit.
-  if (maxIterations === undefined) maxIterations = components.length + 10;
+  if (maxIterations === undefined) maxIterations = timed ? TIMED_SIM_LIMIT : components.length + 10;
   // Real-time clocks read one time for the whole run (an IC's inner run keeps its caller's)
   const ownsRtc = rtcFrozen === null;
   if (ownsRtc) rtcFrozen = rtcClock();
@@ -1196,7 +1360,7 @@ export function simulateCircuit(
   // Registry parts with shared run-time objects (SoC buses) follow the circuit once per top-level run
   if (ownsTick) syncPartsForRun(components);
   try {
-    return simulateCircuitRun(components, wires, maxIterations);
+    return simulateCircuitRun(components, wires, maxIterations, timed);
   } finally {
     if (ownsRtc) rtcFrozen = null;
     if (ownsTick) tickFrozen = null;
@@ -1206,7 +1370,8 @@ export function simulateCircuit(
 function simulateCircuitRun(
   components: CircuitComponentInstance[],
   wires: CircuitWire[],
-  maxIterations: number
+  maxIterations: number,
+  timed: boolean
 ): {
   components: CircuitComponentInstance[];
   wires: CircuitWire[];
@@ -1223,7 +1388,7 @@ function simulateCircuitRun(
   let settled = false;
 
   if (maxIterations > 0) {
-    const engine = createSliceEngine(components, wires);
+    const engine = createSliceEngine(components, wires, timed);
     curComps = engine.components;
     curWires = engine.wires;
     for (let i = 0; i < maxIterations; i++) {
@@ -1244,6 +1409,7 @@ function simulateCircuitRun(
         });
       }
     }
+    engine.finish();
   }
 
   if (settled) {
