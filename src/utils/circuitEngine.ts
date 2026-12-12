@@ -721,6 +721,8 @@ interface SliceEngine {
    * parts that have one (cutOff: the run hit its limit, an inner circuit still changing then is marked oscillating)
    */
   finish(cutOff?: boolean): void;
+  /** Timed: the time of the last slice, in time units (with noise, a fraction of one is a step of the noise) */
+  time(): number;
 }
 
 /** An engine as the timed run that holds it drives it: the phases of a slice, run on every engine of the run */
@@ -759,6 +761,45 @@ interface TimedQueue {
   /** Some part changed its state: it is evaluated again in the next time */
   reevaluate: boolean;
   started: boolean;
+  /**
+   * Delay noise (Logisim-evolution's simRandomShift): with shift > 0 times count in 1/2^shift of a time unit, and one
+   * output change in about 2^shift (counted down by noiseCount) reaches its net one such step late; 0 is off
+   */
+  shift: number;
+  noiseCount: number;
+  /** A whole number below 2^shift */
+  noiseNext: () => number;
+}
+/**
+ * A 32-bit pseudo-random stream (mulberry32), so a seed repeats a noisy run exactly; returns whole numbers below
+ * 2^shift (shift 1..31)
+ */
+function noiseStream(seed: number): (shift: number) => number {
+  let a = seed >>> 0;
+  return (shift) => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) >>> (32 - shift);
+  };
+}
+/** Runs without a seed of their own go on along one stream, as Logisim-evolution keeps one Random per simulation */
+const sharedNoise = noiseStream(0x4c445331);
+/** Noise above 2^16 counts as 2^16, so any delay scaled by it (multiplied, below 2^47) stays a safe whole number */
+const MAX_NOISE_SHIFT = 16;
+/** Logisim-evolution's updateRandomness: the noise setting n gives the smallest shift with 2^shift >= n */
+function noiseShift(noise: unknown): number {
+  if (typeof noise !== 'number' || !Number.isFinite(noise) || noise <= 1) return 0;
+  let shift = 0;
+  while (shift < MAX_NOISE_SHIFT && 2 ** shift < noise) shift++;
+  return shift;
+}
+function newQueue(options?: SimulationOptions): TimedQueue {
+  const shift = noiseShift(options?.noise);
+  const seed = options?.noiseSeed;
+  const stream = typeof seed === 'number' && Number.isFinite(seed) ? noiseStream(seed) : sharedNoise;
+  return { now: 0, heap: [], buckets: new Map(), reevaluate: false, started: false, shift, noiseCount: 0, noiseNext: () => stream(shift) };
 }
 const pushTime = (heap: number[], t: number) => {
   let i = heap.push(t) - 1;
@@ -798,6 +839,14 @@ export interface SimulationOptions {
    * are applied together, and a run ends when no event is left (Logisim-evolution's Propagator).
    */
   timing?: 'unit' | 'timed';
+  /**
+   * Timed runs: Logisim-evolution's "add noise to component delays" (its simrand option; its checkbox sets 32). With
+   * a setting n above 1, about one output change in n (n rounded up to a power of 2) reaches its net 1/n of a time
+   * unit late; an IC passing its outputs out is not delayed. Off (0) by default.
+   */
+  noise?: number;
+  /** Timed runs with noise: a seed makes the run's noise repeatable; without one, runs go on along a shared stream */
+  noiseSeed?: number;
 }
 
 /** Time slices a timed run may take before it counts as oscillating (Logisim-evolution's default simLimit) */
@@ -817,6 +866,7 @@ function createSliceEngine(
   wires: CircuitWire[],
   timed = false,
   nest?: { queue: TimedQueue; depth: number; portDrivers: number[]; keys: Set<string> },
+  options?: SimulationOptions,
 ): EngineNode {
   // The run's own copy: the caller's parts and wires are not changed
   const comps: CircuitComponentInstance[] = components.map((c) => ({
@@ -1073,7 +1123,7 @@ function createSliceEngine(
 
   // ---- Timed mode: the event queue. An event puts a value (and bits) on an output slot at a time; the times wait in
   // a min-heap, the events of one time in their bucket in the order they were made (Logisim-evolution's serial order)
-  const q: TimedQueue = nest?.queue ?? { now: 0, heap: [], buckets: new Map(), reevaluate: false, started: false };
+  const q: TimedQueue = nest?.queue ?? newQueue(options);
   // Each output's delay, fixed for the run: the part's own (comp.state.delay), else its definition's, else 1 time
   // unit; below 1 counts as 1 (Logisim-evolution Propagator.setValue)
   const slotDelay = new Int32Array(slotPins.length).fill(1);
@@ -1093,15 +1143,26 @@ function createSliceEngine(
   // The last value scheduled for each slot: a part that computes it again makes no new event. A slot's delay does
   // not change within a run, so its events arrive in the order they were made and this is what the slot will drive
   // once they have arrived (Logisim-evolution makes the event anyway, and it changes nothing when it arrives).
+  // With noise a slot's delay varies by one step, so two of its events can arrive out of order: every change then
+  // makes its event, as in Logisim-evolution.
   const schedVal: SignalValue[] = [...drivenVal];
   const schedBits: (SignalValue[] | undefined)[] = [...drivenBits];
   const schedule = (ci: number, idx: number) => {
     const j = outBase[ci] + idx;
     const pin = slotPins[j];
-    if (schedVal[j] === pin.value && sameBits(schedBits[j], pin.bits)) return;
+    if (q.shift === 0 && schedVal[j] === pin.value && sameBits(schedBits[j], pin.bits)) return;
     schedVal[j] = pin.value;
     schedBits[j] = pin.bits;
-    const t = q.now + slotDelay[j];
+    // A multiplication, not a shift: a large delay scaled by the noise would overflow 32-bit shift arithmetic
+    let t = q.now + slotDelay[j] * (1 << q.shift);
+    // Logisim-evolution Propagator.setValueWithPropThread: an IC passing its outputs out gets no noise
+    if (q.shift > 0 && !parts[ci]?.inner) {
+      if (q.noiseCount > 0) q.noiseCount--;
+      else {
+        t++;
+        q.noiseCount = q.noiseNext();
+      }
+    }
     let bucket = q.buckets.get(t);
     if (!bucket) {
       bucket = [];
@@ -1448,7 +1509,8 @@ function createSliceEngine(
     if (timed) {
       if (q.started) {
         const next = q.heap.length > 0 ? q.heap[0] : Infinity;
-        q.now = q.reevaluate && q.now + 1 < next ? q.now + 1 : next;
+        const again = q.now + (1 << q.shift);
+        q.now = q.reevaluate && again < next ? again : next;
         if (q.now === Infinity) return false;
         if (q.now === next) popTime(q.heap);
       }
@@ -1500,6 +1562,7 @@ function createSliceEngine(
     wires: newWires,
     slice,
     finish,
+    time: () => q.now / (1 << q.shift),
     tree,
     begin,
     phaseIn,
@@ -1530,7 +1593,7 @@ export function simulateCircuitStep(
   hasChanged: boolean;
 } {
   // One step is the first slice of a run: every net is resolved and every part evaluated
-  const engine = createSliceEngine(components, wires, options?.timing === 'timed');
+  const engine = createSliceEngine(components, wires, options?.timing === 'timed', undefined, options);
   const hasChanged = engine.slice();
   engine.finish();
   return { components: engine.components, wires: engine.wires, hasChanged };
@@ -1550,6 +1613,8 @@ export function simulateCircuit(
   oscillating?: boolean;
   oscillatingWireIds?: string[];
   oscillatingCompIds?: string[];
+  /** Timed runs: the time the run ended at (its last slice), in time units */
+  time?: number;
 } {
   const timed = options?.timing === 'timed';
   // Timed: a run may take Logisim-evolution's simLimit of time slices.
@@ -1565,7 +1630,7 @@ export function simulateCircuit(
   // Registry parts with shared run-time objects (SoC buses) follow the circuit once per top-level run
   if (ownsTick) syncPartsForRun(components);
   try {
-    return simulateCircuitRun(components, wires, maxIterations, timed);
+    return simulateCircuitRun(components, wires, maxIterations, options);
   } finally {
     if (ownsRtc) rtcFrozen = null;
     if (ownsTick) tickFrozen = null;
@@ -1576,14 +1641,17 @@ function simulateCircuitRun(
   components: CircuitComponentInstance[],
   wires: CircuitWire[],
   maxIterations: number,
-  timed: boolean
+  options: SimulationOptions | undefined
 ): {
   components: CircuitComponentInstance[];
   wires: CircuitWire[];
   oscillating?: boolean;
   oscillatingWireIds?: string[];
   oscillatingCompIds?: string[];
+  /** Timed runs: the time the run ended at (its last slice), in time units */
+  time?: number;
 } {
+  const timed = options?.timing === 'timed';
   let curComps = components;
   let curWires = wires;
   // Like Logisim's Propagator: what still changes in the last quarter of the slices is reported as oscillating
@@ -1591,9 +1659,10 @@ function simulateCircuitRun(
   const oscWires = new Set<string>();
   const oscComps = new Set<string>();
   let settled = false;
+  let time: number | undefined;
 
   if (maxIterations > 0) {
-    const engine = createSliceEngine(components, wires, timed);
+    const engine = createSliceEngine(components, wires, timed, undefined, options);
     curComps = engine.components;
     curWires = engine.wires;
     for (let i = 0; i < maxIterations; i++) {
@@ -1615,6 +1684,7 @@ function simulateCircuitRun(
       }
     }
     engine.finish(!settled);
+    if (timed) time = engine.time();
     // Timed: an IC whose inner circuit still changed in the last quarter of a run cut off by its limit
     if (timed && !settled) {
       curComps.forEach((c) => {
@@ -1641,13 +1711,15 @@ function simulateCircuitRun(
       return osc ? { ...rest, oscillating: true } : rest;
     });
   }
-  if ((settled || maxIterations === 0) && oscComps.size === 0) return { components: curComps, wires: curWires };
+  const timing = time === undefined ? {} : { time };
+  if ((settled || maxIterations === 0) && oscComps.size === 0) return { components: curComps, wires: curWires, ...timing };
   return {
     components: curComps,
     wires: curWires,
     oscillating: true,
     oscillatingWireIds: [...oscWires],
     oscillatingCompIds: [...oscComps],
+    ...timing,
   };
 }
 
