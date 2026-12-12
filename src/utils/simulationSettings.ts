@@ -1,0 +1,31 @@
+// The project's simulation settings (Aşama 7g-3): how the canvas runs the engine. They travel with the project
+// (project file and autosave), as Logisim-evolution keeps its simulation options in the project.
+import type { SimulationOptions } from './circuitEngine';
+
+export interface SimulationSettings {
+  /** 'unit': every part takes one step; 'timed': every part has its own delay (see SimulationOptions.timing) */
+  timing: 'unit' | 'timed';
+  /** Timed runs: add noise to the part delays (Logisim-evolution's checkbox, which sets its simrand option to 32) */
+  noise: boolean;
+}
+
+export const DEFAULT_SIMULATION_SETTINGS: SimulationSettings = { timing: 'unit', noise: false };
+
+/** The noise setting the checkbox stands for (Logisim-evolution's Options: simrand 32 when checked) */
+export const NOISE_LEVEL = 32;
+
+/** Settings read from a project file or autosave; anything missing or unknown takes the default */
+export function readSimulationSettings(raw: unknown): SimulationSettings {
+  if (!raw || typeof raw !== 'object') return DEFAULT_SIMULATION_SETTINGS;
+  const r = raw as Record<string, unknown>;
+  return {
+    timing: r.timing === 'timed' ? 'timed' : 'unit',
+    noise: r.noise === true,
+  };
+}
+
+/** The engine options for these settings; unit delay passes none, so the engine runs exactly as before */
+export function simulationOptionsOf(s: SimulationSettings): SimulationOptions | undefined {
+  if (s.timing !== 'timed') return undefined;
+  return s.noise ? { timing: 'timed', noise: NOISE_LEVEL } : { timing: 'timed' };
+}

@@ -21,6 +21,12 @@ import {
 } from '../utils/wiringEngine';
 import { addLegacyReports, emptyLegacyReport, legacyMemoryNote, upgradeLegacyCircuit } from '../utils/legacyMemory';
 import { hasVideoImages, projectReplacer, projectReplacerWithoutImages, projectReviver } from '../utils/projectCodec';
+import {
+  DEFAULT_SIMULATION_SETTINGS,
+  readSimulationSettings,
+  simulationOptionsOf,
+  type SimulationSettings,
+} from '../utils/simulationSettings';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import type {
   ComponentType,
@@ -135,6 +141,7 @@ import {
   Info,
   Zap,
   SlidersHorizontal,
+  Timer,
 } from 'lucide-react';
 import {
   applyAttribute,
@@ -660,6 +667,19 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [fpgaMappings, setFpgaMappings] = useState<Record<string, BoardMapping>>({});
   const { t: tFpga } = useTranslation('fpga');
 
+  // The project's simulation settings (Aşama 7g-3): unit or timed delay, delay noise. Every canvas run reads them
+  // through a ref, so callbacks made before a change (the clock interval, deferred handlers) run in the new mode;
+  // applySimSettings updates the ref at once, so a project that loads simulates in its own mode right away.
+  const [simSettings, setSimSettings] = useState<SimulationSettings>(DEFAULT_SIMULATION_SETTINGS);
+  const simOptionsRef = useRef(simulationOptionsOf(simSettings));
+  simOptionsRef.current = simulationOptionsOf(simSettings);
+  const applySimSettings = (next: SimulationSettings) => {
+    simOptionsRef.current = simulationOptionsOf(next);
+    setSimSettings(next);
+  };
+  const runSim = (comps: CircuitComponentInstance[], ws: CircuitWire[]) =>
+    simulateCircuit(comps, ws, undefined, simOptionsRef.current);
+
   // Hex Memory Editor Modal state (RAM & ROM Matrix)
   // Hex editor of a parametric RAM / ROM (paged contents)
   const [memEditorCompId, setMemEditorCompId] = useState<string | null>(null);
@@ -811,7 +831,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     if (opts?.skipActive) return;
     const r = relayoutInstances(components, wires, defId, oldDef, newDef);
     if (r) {
-      const sim = simulateCircuit(r.comps, r.wires);
+      const sim = runSim(r.comps, r.wires);
       setComponents(sim.components);
       setWires(sim.wires);
     }
@@ -840,7 +860,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Synthesised, imported or pasted wires are pin-to-pin connections that still need routing.
   const commitCircuit = (nextComps: CircuitComponentInstance[], nextWires: CircuitWire[]) => {
     const repaired = repairWires(nextWires, nextComps);
-    const sim = simulateCircuit(nextComps, repaired);
+    const sim = runSim(nextComps, repaired);
     setComponents(sim.components);
     setWires(sim.wires);
     return sim;
@@ -875,7 +895,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       if (def && def.appearance !== app) applySubcircuitAppearance(id, app, { skipActive: true });
     }
     const refreshedComps = snap.components.map(updatePinPositions);
-    const sim = simulateCircuit(refreshedComps, snap.wires);
+    const sim = runSim(refreshedComps, snap.wires);
     setComponents(sim.components);
     setWires(sim.wires);
     if (snap.annotations) setAnnotations(snap.annotations);
@@ -961,7 +981,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         if (updated === prev) return prev;
         const levelChanged = updated.some((c, i) => c !== prev[i] && c.state.on !== prev[i].state.on);
         if (!levelChanged) return updated;
-        const sim = simulateCircuit(updated, wires);
+        const sim = runSim(updated, wires);
         setWires(sim.wires);
         return sim.components;
       });
@@ -992,7 +1012,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     // Browser timers are coarse (a few ms); a shorter pulse ends on the first wake-up, as in evolution
     const timer = setTimeout(() => {
       setComponents((prev) => {
-        const sim = simulateCircuit(prev, wires);
+        const sim = runSim(prev, wires);
         setWires(sim.wires);
         return sim.components;
       });
@@ -1005,7 +1025,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     () =>
       onSimulationRequest(() => {
         setComponents((prev) => {
-          const sim = simulateCircuit(prev, wires);
+          const sim = runSim(prev, wires);
           setWires(sim.wires);
           return sim.components;
         });
@@ -1033,7 +1053,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     if (partWake === Infinity) return;
     const timer = setTimeout(() => {
       setComponents((prev) => {
-        const sim = simulateCircuit(prev, wires);
+        const sim = runSim(prev, wires);
         setWires(sim.wires);
         return sim.components;
       });
@@ -1085,7 +1105,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             updatePinPositions({ ...c, x: snapTo10(c.x), y: snapTo10(c.y) })
           );
           const repaired = repairWires(data.wires || [], refreshedComps);
-          const sim = simulateCircuit(refreshedComps, repaired);
+          applySimSettings(readSimulationSettings(data.simulation));
+          const sim = runSim(refreshedComps, repaired);
           setComponents(sim.components);
           setWires(sim.wires);
           const restoredActiveId: string =
@@ -1148,7 +1169,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       return;
     }
 
-    const sim = simulateCircuit(components, wires);
+    const sim = runSim(components, wires);
     setComponents(sim.components);
     setWires(sim.wires);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1156,8 +1177,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Debounced Auto-Save to localStorage. A running clock changes the circuit every tick and would push the
   // debounce back forever, so a save is never more than 5 s late, and the page also saves when closed/hidden.
-  const autosaveSnapshotRef = useRef({ components, wires, annotations, sheets, activeSheetId, fpgaMappings });
-  autosaveSnapshotRef.current = { components, wires, annotations, sheets, activeSheetId, fpgaMappings };
+  const autosaveSnapshotRef = useRef({ components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings });
+  autosaveSnapshotRef.current = { components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings };
   const lastAutosaveRef = useRef(Date.now());
   const autosaveFullRef = useRef(false);
   const autosaveNoImagesRef = useRef(false);
@@ -1212,7 +1233,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const overdue = Date.now() - lastAutosaveRef.current > 5000;
     const timer = setTimeout(writeAutosave, overdue ? 0 : 1200);
     return () => clearTimeout(timer);
-  }, [components, wires, annotations, sheets, activeSheetId, fpgaMappings, writeAutosave]);
+  }, [components, wires, annotations, sheets, activeSheetId, fpgaMappings, simSettings, writeAutosave]);
   useEffect(() => {
     const onHide = () => {
       if (document.visibilityState === 'hidden') writeAutosave();
@@ -1232,10 +1253,20 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       // One tick for every clock on a manual step
       const withClockTick = tickClocks(prevComps);
 
-      const step = simulateCircuitStep(withClockTick, wires);
+      const step = simulateCircuitStep(withClockTick, wires, simOptionsRef.current);
       setWires(step.wires);
       return step.components;
     });
+  };
+
+  // Simulation menu: a new timing mode or noise setting takes effect at once, on a fresh run of the circuit
+  const changeSimSettings = (patch: Partial<SimulationSettings>) => {
+    const next = { ...simSettings, ...patch };
+    if (next.timing === simSettings.timing && next.noise === simSettings.noise) return;
+    applySimSettings(next);
+    const sim = runSim(components, wires);
+    setComponents(sim.components);
+    setWires(sim.wires);
   };
 
   // Subtle mechanical toggle audio click synthesis (re-uses shared singleton AudioContext)
@@ -1282,7 +1313,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         const pokeBit = c.id === compId ? getPart(c.type)?.pokeBit : undefined;
         return pokeBit ? pokeBit(c, bit) : c;
       });
-      const sim = simulateCircuit(updated, wires);
+      const sim = runSim(updated, wires);
       // The sound follows the bit the part drives now (0 → 1 is "on", 1 → Z or 0 "off")
       const out = sim.components.find((c) => c.id === compId)?.outputs[0];
       playSwitchSound((out?.bits?.[bit] ?? out?.value) === 1);
@@ -1299,7 +1330,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     if (!res) return;
     recordHistory();
     const nextWires = res.rewire ? rerouteWiresToRemappedPins(base, components, res.comps, res.remap) : base;
-    const sim = simulateCircuit(res.comps, nextWires);
+    const sim = runSim(res.comps, nextWires);
     setComponents(sim.components);
     setWires(sim.wires);
     // A part that grew (e.g. a gate with more inputs) can put a pin onto a wire passing by, which joins it to
@@ -1408,7 +1439,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       if (!def?.poke && !def?.tick?.pokeTicksAll) return prev;
       const poke = def.poke;
       const next = poke ? prev.map((c) => (c.id === compId ? poke(c) : c)) : tickClocks(prev);
-      const sim = simulateCircuit(next, wires);
+      const sim = runSim(next, wires);
       // A control part sounds like a switch: "on" when its output is 1 now (a switch going to Z is "off")
       if (def.clickControl) playSwitchSound(sim.components.find((c) => c.id === compId)?.outputs[0]?.value === 1);
       setWires(sim.wires);
@@ -1435,7 +1466,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         return c;
       });
       playSwitchSound(toggledTo);
-      const sim = simulateCircuit(updated, wires);
+      const sim = runSim(updated, wires);
       setWires(sim.wires);
       return sim.components;
     });
@@ -1452,7 +1483,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         return next;
       });
       if (!changed) return prev;
-      const sim = simulateCircuit(updated, wires);
+      const sim = runSim(updated, wires);
       setWires(sim.wires);
       return sim.components;
     });
@@ -1570,7 +1601,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         return c;
       });
       if (!changed) return prev;
-      const sim = simulateCircuit(updated, wires);
+      const sim = runSim(updated, wires);
       setWires(sim.wires);
       return sim.components;
     });
@@ -1601,7 +1632,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         }
         return c;
       });
-      const sim = simulateCircuit(updated, wires);
+      const sim = runSim(updated, wires);
       setWires(sim.wires);
       return sim.components;
     });
@@ -1814,7 +1845,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
       setComponents((prev) => {
         const updated = applyTruthTableInputs(prev, columns, inputValues);
-        const sim = simulateCircuit(updated, wires);
+        const sim = runSim(updated, wires);
         setWires(sim.wires);
         return sim.components;
       });
@@ -2102,7 +2133,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         if (segStart) recordHistory(segStart.components, segStart.wires);
         else recordHistory();
         const repaired = repairWires(finalWires, components);
-        const sim = simulateCircuit(components, repaired);
+        const sim = runSim(components, repaired);
         setComponents(sim.components);
         setWires(sim.wires);
       }
@@ -2137,13 +2168,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             : initialWires;
 
         const repaired = repairWires(translatedWires, finalComps);
-        const sim = simulateCircuit(finalComps, repaired);
+        const sim = runSim(finalComps, repaired);
         setComponents(sim.components);
         setWires(sim.wires);
       } else {
         setWires((prev) => {
           const repaired = repairWires(prev, components);
-          const sim = simulateCircuit(components, repaired);
+          const sim = runSim(components, repaired);
           setComponents(sim.components);
           return sim.wires;
         });
@@ -2403,6 +2434,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       annotations,
       // FPGA board mapping of each sheet (by sheet id)
       fpgaMappings: readSheetMappings(fpgaMappings, updatedSheets.map((s) => s.id)),
+      // Simulation settings (Aşama 7g-3): timing mode and delay noise
+      simulation: simSettings,
       // The definitions live in this browser's storage only; ship them so the file opens anywhere
       subcircuits: collectUsedSubcircuits(updatedSheets.flatMap((s) => s.components)),
     };
@@ -2607,7 +2640,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const kept: Record<string, number[]> = {};
     for (const [k, page] of Object.entries(pages)) if (page.some((v) => v !== 0)) kept[k] = page;
     const updated = components.map((c) => (c.id === memEditorCompId ? { ...c, state: { ...c.state, memPages: kept } } : c));
-    const sim = simulateCircuit(updated, wires);
+    const sim = runSim(updated, wires);
     setComponents(sim.components);
     setWires(sim.wires);
     setMemEditorCompId(null);
@@ -2778,9 +2811,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           });
           setSheets(loadedSheets);
           setFpgaMappings(readSheetMappings(json.fpgaMappings, loadedSheets.map((s) => s.id)));
+          applySimSettings(readSimulationSettings(json.simulation));
           const firstSheet = loadedSheets.find((s) => s.id === json.activeSheetId) || loadedSheets[0];
           setActiveSheetId(firstSheet.id);
-          const sim = simulateCircuit(firstSheet.components, firstSheet.wires);
+          const sim = runSim(firstSheet.components, firstSheet.wires);
           setComponents(sim.components);
           setWires(sim.wires);
           setAnnotations(firstSheet.annotations || (Array.isArray(json.annotations) ? json.annotations : []));
@@ -2792,7 +2826,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           recordHistory();
           const up = upgrade({ components: knownParts(json.components), wires: json.wires as CircuitWire[] });
           const refreshedComps = up.components.map(updatePinPositions);
-          const sim = simulateCircuit(refreshedComps, up.wires);
+          applySimSettings(DEFAULT_SIMULATION_SETTINGS);
+          const sim = runSim(refreshedComps, up.wires);
           const defaultSheet: CircuitSheet = {
             id: 'sheet_1',
             name: tc('sheet.main'),
@@ -2895,7 +2930,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
     setActiveSheetId(targetSheetId);
     const refreshedComps = target.components.map(updatePinPositions);
-    const sim = simulateCircuit(refreshedComps, target.wires);
+    const sim = runSim(refreshedComps, target.wires);
     setComponents(sim.components);
     setWires(sim.wires);
     // Notes belong to their sheet (otherwise the sync effect would copy this sheet's notes onto the target)
@@ -3011,7 +3046,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       const nextSheet = remaining[0];
       setActiveSheetId(nextSheet.id);
       const refreshedComps = nextSheet.components.map(updatePinPositions);
-      const sim = simulateCircuit(refreshedComps, nextSheet.wires);
+      const sim = runSim(refreshedComps, nextSheet.wires);
       setComponents(sim.components);
       setWires(sim.wires);
       setAnnotations(nextSheet.annotations || []);
@@ -3306,7 +3341,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       }
 
       const repaired = repairWires(candidateWires, components);
-      const sim = simulateCircuit(components, repaired);
+      const sim = runSim(components, repaired);
       setComponents(sim.components);
       return sim.wires;
     });
@@ -3463,7 +3498,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       const remainingWires = wires.filter((w) => !wireIdsToDelete.has(w.id));
 
       const repaired = repairWires(remainingWires, remainingComps);
-      const sim = simulateCircuit(remainingComps, repaired);
+      const sim = runSim(remainingComps, repaired);
       setComponents(sim.components);
       setWires(sim.wires);
       setSelectedCompIds([]);
@@ -3495,7 +3530,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     }
 
     const rerouted = rerouteWiresToRemappedPins(wires, components, rotatedComps, pinRemap);
-    const sim = simulateCircuit(rotatedComps, rerouted);
+    const sim = runSim(rotatedComps, rerouted);
     setComponents(sim.components);
     setWires(sim.wires);
   }, [selectedCompIds, recordHistory, components, wires]);
@@ -3994,7 +4029,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 }
                 return c;
               });
-              const sim = simulateCircuit(updated, wires);
+              const sim = runSim(updated, wires);
               setWires(sim.wires);
               return sim.components;
             });
@@ -4223,7 +4258,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           return next;
         });
         if (!released) return prev;
-        const sim = simulateCircuit(updated, wires);
+        const sim = runSim(updated, wires);
         setWires(sim.wires);
         return sim.components;
       });
@@ -4253,7 +4288,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       updatePinPositions({ ...c, x: snapTo10(c.x), y: snapTo10(c.y) })
     );
     const repaired = repairWires(preset.wires, refreshedComps);
-    const sim = simulateCircuit(refreshedComps, repaired);
+    const sim = runSim(refreshedComps, repaired);
     setComponents(sim.components);
     setWires(sim.wires);
     // The old circuit's notes would float over the preset (undo brings them back with the old circuit)
@@ -4751,7 +4786,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               {tc('menu.simulation')}
             </button>
             {activeDesktopMenu === 'sim' && (
-              <div className={`absolute top-full left-0 mt-0.5 w-56 rounded-xl shadow-2xl py-1 text-xs border z-50 ${
+              <div className={`absolute top-full left-0 mt-0.5 w-64 rounded-xl shadow-2xl py-1 text-xs border z-50 ${
                 isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-800'
               }`}>
                 <button
@@ -4780,6 +4815,43 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 >
                   <span className="flex items-center gap-2"><StepForward className="w-3.5 h-3.5 text-blue-500" /> {tc('menu.step')}</span>
                   <span className="text-[10px] text-slate-400">F10</span>
+                </button>
+                <div className={`h-[1px] my-1 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`} />
+                {/* Timing mode and delay noise (Aşama 7g-3), saved with the project */}
+                <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase">{tc('menu.timing')}</div>
+                {(['unit', 'timed'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    data-sim-timing={mode}
+                    onClick={() => {
+                      changeSimSettings({ timing: mode });
+                      setActiveDesktopMenu(null);
+                    }}
+                    title={tc(mode === 'unit' ? 'menu.timingUnitTip' : 'menu.timingTimedTip')}
+                    className={`w-full text-left px-3 py-1 flex items-center justify-between cursor-pointer transition-colors ${
+                      simSettings.timing === mode ? 'text-blue-600 font-bold bg-blue-50/50' : isDark ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    <span>{tc(mode === 'unit' ? 'menu.timingUnit' : 'menu.timingTimed')}</span>
+                    {simSettings.timing === mode && <Check className="w-3.5 h-3.5 text-blue-600" />}
+                  </button>
+                ))}
+                <button
+                  data-sim-noise
+                  disabled={simSettings.timing !== 'timed'}
+                  onClick={() => {
+                    changeSimSettings({ noise: !simSettings.noise });
+                    setActiveDesktopMenu(null);
+                  }}
+                  title={tc('menu.delayNoiseTip')}
+                  className={`w-full text-left px-3 py-1 flex items-center justify-between transition-colors ${
+                    simSettings.timing !== 'timed'
+                      ? 'text-slate-400 cursor-not-allowed'
+                      : isDark ? 'hover:bg-slate-800 text-slate-300 cursor-pointer' : 'hover:bg-slate-100 text-slate-700 cursor-pointer'
+                  }`}
+                >
+                  <span>{tc('menu.delayNoise')}</span>
+                  {simSettings.noise && <Check className={`w-3.5 h-3.5 ${simSettings.timing === 'timed' ? 'text-blue-600' : 'text-slate-400'}`} />}
                 </button>
                 <div className={`h-[1px] my-1 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`} />
                 <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase">{tc('menu.clockFrequency')}</div>
@@ -5733,6 +5805,16 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
           <div className={`w-[1px] h-3.5 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
 
+          {/* Timing mode (Aşama 7g-3) */}
+          <span data-status-timing={simSettings.timing}>
+            {tc('status.timing')}{' '}
+            <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>
+              {tc(simSettings.timing === 'unit' ? 'status.timingUnit' : simSettings.noise ? 'status.timingTimedNoise' : 'status.timingTimed')}
+            </strong>
+          </span>
+
+          <div className={`w-[1px] h-3.5 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
+
           {/* Active Sheet */}
           <span>{tc('status.sheet')} <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{sheets.find((s) => s.id === activeSheetId)?.name || tc('status.sheetFallback')}</strong></span>
 
@@ -6298,6 +6380,57 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   {hz}Hz
                 </button>
               ))}
+            </div>
+
+            {/* Timing mode and delay noise (Aşama 7g-3), saved with the project */}
+            <div className={`flex items-center gap-1 p-0.5 rounded-xl border text-xs ${
+              cadTheme === 'dark'
+                ? 'bg-slate-800/90 border-slate-700 text-slate-300'
+                : 'bg-slate-100/80 border-slate-200 text-slate-600'
+            }`}>
+              <span className="px-1.5 text-[11px] font-semibold flex items-center gap-1">
+                <Timer className="w-3 h-3 text-blue-500" />
+                <span className="hidden md:inline">{tc('toolbar.timing')}</span>
+              </span>
+              {(['unit', 'timed'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  data-web-timing={mode}
+                  onClick={() => changeSimSettings({ timing: mode })}
+                  title={tc(mode === 'unit' ? 'menu.timingUnitTip' : 'menu.timingTimedTip')}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors outline-none focus:outline-none focus:ring-0 focus-visible:outline-none select-none ${
+                    simSettings.timing === mode
+                      ? cadTheme === 'dark'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'bg-white text-blue-700 shadow-xs'
+                      : cadTheme === 'dark'
+                      ? 'text-slate-400 hover:text-slate-100'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {tc(mode === 'unit' ? 'status.timingUnit' : 'status.timingTimed')}
+                </button>
+              ))}
+              <button
+                data-web-noise
+                disabled={simSettings.timing !== 'timed'}
+                aria-pressed={simSettings.noise}
+                onClick={() => changeSimSettings({ noise: !simSettings.noise })}
+                title={tc('menu.delayNoiseTip')}
+                className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors outline-none focus:outline-none focus:ring-0 focus-visible:outline-none select-none ${
+                  simSettings.timing !== 'timed'
+                    ? 'text-slate-400 opacity-50 cursor-not-allowed'
+                    : simSettings.noise
+                    ? cadTheme === 'dark'
+                      ? 'bg-blue-600 text-white shadow-xs cursor-pointer'
+                      : 'bg-white text-blue-700 shadow-xs cursor-pointer'
+                    : cadTheme === 'dark'
+                    ? 'text-slate-400 hover:text-slate-100 cursor-pointer'
+                    : 'text-slate-500 hover:text-slate-800 cursor-pointer'
+                }`}
+              >
+                {tc('toolbar.noise')}
+              </button>
             </div>
           </div>
 
