@@ -27,6 +27,7 @@ import {
   simulationOptionsOf,
   type SimulationSettings,
 } from '../utils/simulationSettings';
+import { MAX_PART_DELAY, parseDelayInput, partDelayDefaults, withPartDelay } from '../utils/partDelay';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import type {
   ComponentType,
@@ -1421,6 +1422,16 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     if (!comp || (comp.label || '') === label || partFixedLabel(comp.type) !== undefined) return;
     recordHistory();
     setComponents((prev) => prev.map((c) => (c.id === compId ? { ...c, label } : c)));
+  };
+
+  // Attribute panel delay field (Aşama 7g-3b): the parts' own delay for timed runs, or null to clear it
+  const handleSetDelay = (ids: string[], delay: number | null) => {
+    const next = withPartDelay(components, ids, delay);
+    if (next === components) return;
+    recordHistory();
+    const sim = runSim(next, wires);
+    setComponents(sim.components);
+    setWires(sim.wires);
   };
 
   const handleToggleSwitch = (e: React.MouseEvent, compId: string) => {
@@ -8875,6 +8886,58 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 </div>
               </>
             );
+            // Delay (Aşama 7g-3b): empty = the type's default, shown as the placeholder (a range when outputs differ);
+            // dimmed in unit-delay mode, where the engine ignores it
+            const delayDefaults = partDelayDefaults(targets);
+            const delayValues = targets.map((c) => c.state.delay);
+            const delayCommon = delayValues.every((v) => v === delayValues[0]) ? delayValues[0] : 'mixed';
+            const delayText = typeof delayCommon === 'number' ? String(delayCommon) : '';
+            const unitTiming = simSettings.timing !== 'timed';
+            const delayRow = delayDefaults && (
+              <div className={`grid grid-cols-[5.5rem_1fr] items-center gap-2 ${unitTiming ? 'opacity-50' : ''}`}>
+                <span className={`text-[11px] font-semibold ${rowLabel}`} title={tc('attr.delayTip')}>{tc('attr.delay')}</span>
+                <input
+                  id="attr-delay"
+                  key={`${ids.join(',')}:${String(delayCommon)}`}
+                  defaultValue={delayText}
+                  inputMode="numeric"
+                  onChange={(e) => {
+                    e.currentTarget.dataset.edited = '1';
+                  }}
+                  placeholder={
+                    delayCommon === 'mixed'
+                      ? tc('attr.delayMixed')
+                      : delayDefaults.min === delayDefaults.max
+                        ? String(delayDefaults.min)
+                        : `${delayDefaults.min}–${delayDefaults.max}`
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                    if (e.key === 'Escape') {
+                      (e.target as HTMLInputElement).value = delayText;
+                      delete (e.target as HTMLInputElement).dataset.edited;
+                      (e.target as HTMLInputElement).blur();
+                    }
+                  }}
+                  onBlur={(e) => {
+                    const input = e.target;
+                    // Unchanged text: no edit. With mixed values the field starts empty, so emptying it after an
+                    // edit clears every part's delay, while just leaving it changes nothing.
+                    if (input.value.trim() === delayText && !(delayCommon === 'mixed' && input.dataset.edited)) return;
+                    const delay = parseDelayInput(input.value);
+                    if (delay === undefined) {
+                      input.value = delayText;
+                      delete input.dataset.edited;
+                      showToast(tc('attr.delayInvalid', { max: MAX_PART_DELAY }));
+                      return;
+                    }
+                    handleSetDelay(ids, delay);
+                  }}
+                  className={fieldCls}
+                  title={unitTiming ? `${tc('attr.delayTip')}\n${tc('attr.delayUnitTip')}` : tc('attr.delayTip')}
+                />
+              </div>
+            );
             const terminalRow = single && first.type === 'telnet' && (
               <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2">
                 <span className={`text-[11px] font-semibold ${rowLabel}`}>Terminal</span>
@@ -8935,6 +8998,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                         />
                       </div>
                     )}
+                    {delayRow}
                     {defs.map((def) => (
                       <React.Fragment key={def.key}>
                         {/* RAM / ROM contents: just above the label placement row */}

@@ -468,6 +468,11 @@
     "label": "Label",
     "labelFixedTip": "This part's label is fixed (HDL name)",
     "labelTip": "The name of the part (also used in HDL and tables)",
+    "delay": "Delay",
+    "delayTip": "In part delays mode, how many time units after a change the outputs change; leave empty for the part's default",
+    "delayUnitTip": "Unit delay is selected now; this value takes effect only with Part delays timing",
+    "delayMixed": "mixed",
+    "delayInvalid": "The delay must be a whole number from 1 to {{max}}",
     "noCommon": "These parts have no shared setting."
   },
   "controls": {

@@ -468,6 +468,11 @@
     "label": "Etiket",
     "labelFixedTip": "Bu parçanın etiketi sabittir (HDL adı)",
     "labelTip": "Parçanın adı (HDL ve tablolarda da kullanılır)",
+    "delay": "Gecikme",
+    "delayTip": "Parça gecikmeleri modunda çıkışların kaç zaman birimi sonra değiştiği; boş bırakılırsa parçanın varsayılanı kullanılır",
+    "delayUnitTip": "Şu an birim gecikme seçili; bu değer yalnız Parça gecikmeleri zamanlamasında etkilidir",
+    "delayMixed": "farklı",
+    "delayInvalid": "Gecikme 1 ile {{max}} arasında bir tam sayı olmalı",
     "noCommon": "Bu parçanın ortak ayarı yok."
   },
   "controls": {
