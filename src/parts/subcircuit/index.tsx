@@ -44,6 +44,8 @@ registerPart({
   },
   // Every port passes its bits as they are (Logisim SubcircuitFactory.propagate); a wide pin the net gave no bits
   // floats inside
+  // Settles its inner circuit, whose parts may change by themselves
+  volatile: true,
   simulate(comp, { setBitsOut }) {
     const subId = comp.state.subcircuitId;
     if (!subId) return;

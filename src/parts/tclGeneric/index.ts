@@ -58,6 +58,8 @@ registerPart({
       get: statusText,
     },
   ],
+  // The script runs in an interpreter kept outside the part state
+  volatile: true,
   simulate: simulateTcl,
   resetState(comp) {
     // a simulation reset starts the script again (a new epoch gets a new interpreter), as evo restarts its tclsh

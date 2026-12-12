@@ -102,6 +102,8 @@ registerPart({
     },
   ],
   draw: drawSocDma,
+  // Talks to the other parts of its system through a run-time object shared with them
+  volatile: true,
   simulate(comp, ctx) {
     const dma = peekDma(comp.id) ?? dmaObject(dmaEntry(comp));
     const irq = dma.step({ reset: level(ctx.raw[0]), clock: level(ctx.raw[1]) }, dmaTransact(dmaState(comp)));

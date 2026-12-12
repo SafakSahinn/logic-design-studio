@@ -77,6 +77,8 @@ registerPart({
     },
   ],
   draw: drawSocBus,
+  // Talks to the other parts of its system through a run-time object shared with them
+  volatile: true,
   simulate(comp, ctx) {
     // evo: Reset high clears the trace
     if (ctx.raw[0] === 1) peekSocBus(busIdOf(comp))?.trace.clear();

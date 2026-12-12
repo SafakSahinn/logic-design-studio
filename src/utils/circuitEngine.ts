@@ -50,7 +50,6 @@ import {
   syncPartsForRun,
   widePinWidth,
   withWidePinWidth,
-  type DriveContext,
   type RamConfig,
   type VideoConfig,
   type WidePinSide,
@@ -649,30 +648,84 @@ export function setGateWidth(comp: CircuitComponentInstance, width: number): Cir
   };
 }
 
-export function simulateCircuitStep(
-  components: CircuitComponentInstance[],
-  wires: CircuitWire[]
-): {
+// ---- Event-driven settling (7g-1) -------------------------------------------------------------------------------
+// Every part has unit delay. A run goes in time slices: the source parts drive their outputs, the nets whose drivers
+// changed carry the new values to the pins on them, and the parts whose inputs (or own state) changed are evaluated;
+// their outputs reach the nets together in the next slice. This gives the same slices as evaluating every part in
+// every step: a part whose inputs and state stay as they were gives the same outputs again, so only the parts that
+// can change are evaluated (a part marked volatile is evaluated in every slice). The netlist is built once per run.
+
+/** One electrical net of the compiled netlist */
+interface SimNet {
+  /** Ids of the pins on the net */
+  pinIds: string[];
+  wires: CircuitWire[];
+  /** Pins that take the net's value: inputs, and the pins of parts that read their net (a tunnel) */
+  readers: CircuitPin[];
+  /** Index of each reader's part in the run's parts */
+  readerOwners: number[];
+  /** Output pins that may drive the net (their part is not passive), with their part */
+  drivers: CircuitPin[];
+  driverOwners: CircuitComponentInstance[];
+  /** PartNet.released of each driver's part, if it has one */
+  driverReleased: (((comp: CircuitComponentInstance) => boolean) | undefined)[];
+  /** Width from the pins on it; 0 = pins of different widths meet (the whole net reads x) */
+  width: number;
+  widthList?: number[];
+  /** Resolved bit by bit: wider than 1 bit, or joined to other nets by a bit link (a splitter) */
+  bitNet: boolean;
+  /** Bit nets: the thread (a bit joined across bit links) of each bit */
+  threads?: number[];
+}
+
+// Same state, key by key (a part that replaces a field with an equal new object counts as changed)
+function sameState(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  if (a === b) return true;
+  let n = 0;
+  for (const k in a) {
+    if (!Object.is(a[k], b[k])) return false;
+    n++;
+  }
+  for (const _k in b) n--;
+  return n === 0;
+}
+
+// Logisim pull resistors only act on a net nothing drives to a defined value: one level pulls
+// it there, differing pulls (or an X pull) make it E
+const applyPulls = (v: SignalValue, pulls: Set<SignalValue>): SignalValue =>
+  (v === 'Z' || v === 'X') && pulls.size > 0 ? (pulls.size === 1 ? pulls.values().next().value! : 'E') : v;
+// Differing driven values (x/z don't count) short each other out
+const isConflict = (vals: SignalValue[]): boolean => new Set(vals.filter((v) => v !== 'Z' && v !== 'X')).size > 1;
+
+/**
+ * The settling engine of one run: its own copy of the parts and wires, the netlist compiled from them, and what
+ * changed since the last slice. slice() runs one time slice and says whether any output, pin or wire changed.
+ */
+interface SliceEngine {
   components: CircuitComponentInstance[];
   wires: CircuitWire[];
-  hasChanged: boolean;
-} {
-  let hasChanged = false;
+  /** One time slice; the wires whose value changed go into `changedWires` when it is given */
+  slice(changedWires?: Set<CircuitWire>): boolean;
+}
 
-  // Clone components and wires for pure evaluation
-  const newComps: CircuitComponentInstance[] = components.map((c) => ({
+function createSliceEngine(components: CircuitComponentInstance[], wires: CircuitWire[]): SliceEngine {
+  // The run's own copy: the caller's parts and wires are not changed
+  const comps: CircuitComponentInstance[] = components.map((c) => ({
     ...c,
     inputs: c.inputs.map((p) => ({ ...p })),
     outputs: c.outputs.map((p) => ({ ...p })),
     state: { ...c.state },
   }));
-
   const newWires: CircuitWire[] = wires.map((w) => ({ ...w }));
+  const count = comps.length;
+  const parts = comps.map((c) => getPart(c.type));
+  const compIndex = new Map<CircuitComponentInstance, number>();
+  comps.forEach((c, i) => compIndex.set(c, i));
 
   // Helper map to quickly lookup pins
   const pinMap = new Map<string, CircuitPin>();
   const pinOwner = new Map<string, CircuitComponentInstance>();
-  newComps.forEach((c) => {
+  comps.forEach((c) => {
     c.inputs.forEach((p) => {
       pinMap.set(p.id, p);
       pinOwner.set(p.id, c);
@@ -683,42 +736,7 @@ export function simulateCircuitStep(
     });
   });
 
-  // Output setters of a registry source part in step 1 (the same rules as step 3's setOut / setBitsOut)
-  const sourceDriver = (comp: CircuitComponentInstance): DriveContext => {
-    const setOut = (idx: number, val: SignalValue) => {
-      if (comp.outputs[idx] && comp.outputs[idx].value !== val) {
-        comp.outputs[idx].value = val;
-        hasChanged = true;
-      }
-    };
-    return {
-      setOut,
-      setBitsOut: (idx, bits) => {
-        const out = comp.outputs[idx];
-        if (!out) return;
-        if (bits.length === 1) {
-          setOut(idx, bits[0]);
-          return;
-        }
-        if (!sameBits(out.bits, bits)) {
-          out.bits = bits;
-          out.value = summarizeBits(bits);
-          hasChanged = true;
-        }
-      },
-      tick: tickFrozen?.tick ?? clockTickOf(components),
-      now: wallClockNow(),
-    };
-  };
-
-  // Step 1: Update source components outputs (switch, vcc, gnd, clock)
-  newComps.forEach((comp) => {
-    // A source part of the component registry drives its outputs here, before the nets carry values
-    const drive = getPart(comp.type)?.drive;
-    if (drive) drive(comp, sourceDriver(comp));
-  });
-
-  // Step 2: Propagate output values into connected input pins via electrical nets & detect bus contention (Electrical Net Conflict)
+  // ---- Compile the netlist: pins on the same 10px grid point, wires and same-named tunnels form one net
   const parent = new Map<string, string>();
   function findRoot(pinId: string): string {
     if (!parent.has(pinId)) parent.set(pinId, pinId);
@@ -752,9 +770,7 @@ export function simulateCircuitStep(
       const sy = Math.round(w.startPoint.y / 10) * 10;
       const ex = Math.round(w.endPoint.x / 10) * 10;
       const ey = Math.round(w.endPoint.y / 10) * 10;
-      const ks = `loc_${sx}_${sy}`;
-      const ke = `loc_${ex}_${ey}`;
-      unionPins(ks, ke);
+      unionPins(`loc_${sx}_${sy}`, `loc_${ex}_${ey}`);
     } else {
       if (w.fromPinId && w.toPinId) {
         unionPins(w.fromPinId, w.toPinId);
@@ -769,7 +785,7 @@ export function simulateCircuitStep(
 
   // Connect parts with the same join key (tunnels with the same name) wirelessly into one electrical net
   const tunnelsByLabel = new Map<string, string[]>();
-  newComps.forEach((t) => {
+  comps.forEach((t) => {
     const lbl = getPart(t.type)?.net?.joinKey?.(t);
     if (lbl === undefined) return;
     if (!tunnelsByLabel.has(lbl)) tunnelsByLabel.set(lbl, []);
@@ -790,7 +806,6 @@ export function simulateCircuitStep(
     if (!netPins.has(root)) netPins.set(root, []);
     netPins.get(root)!.push(pinId);
   });
-
   const netWires = new Map<string, CircuitWire[]>();
   newWires.forEach((w) => {
     const key = w.startPoint
@@ -802,21 +817,112 @@ export function simulateCircuitStep(
     if (!netPins.has(root)) netPins.set(root, []);
   });
 
-  // Active driving output pins: a high-impedance tri-state buffer (net.released) and the passive tunnel conduits don't drive
-  const isDriver = (pinId: string): boolean => {
-    const pin = pinMap.get(pinId);
-    if (!pin || pin.type !== 'output') return false;
-    const ownerComp = pinOwner.get(pinId);
-    // A registry part says whether its outputs drive (always, never, or not right now)
-    const net = ownerComp && getPart(ownerComp.type)?.net;
-    if (net && (net.passive || net.released?.(ownerComp!))) return false;
-    return true;
+  // Bit links between nets, [netA, bitA, netB, bitB] (parts with PartNet.bitLinks, e.g. Logisim splitters,
+  // unite the threads of their ends); nets on a link, and every net wider than 1, are resolved bit by bit
+  const bitLinks: [string, number, string, number][] = [];
+  comps.forEach((c) => {
+    const links = getPart(c.type)?.net?.bitLinks?.(c);
+    if (!links) return;
+    for (const [pinA, bitA, pinB, bitB] of links) bitLinks.push([findRoot(pinA), bitA, findRoot(pinB), bitB]);
+  });
+  const linkedNets = new Set<string>();
+  bitLinks.forEach(([a, , b]) => {
+    linkedNets.add(a);
+    linkedNets.add(b);
+  });
+
+  const nets: SimNet[] = [];
+  const netOfRoot = new Map<string, number>();
+  const netOfPin = new Map<string, number>();
+  netPins.forEach((pinIds, root) => {
+    // Width of the net from the pins on it (Logisim CircuitWires bundle widths); tunnels, probes and pull resistors
+    // take the width of the net they sit on. 0 = pins of different widths meet (Logisim "Incompatible widths")
+    const widths = new Set<number>();
+    const net: SimNet = { pinIds, wires: netWires.get(root) || [], readers: [], readerOwners: [], drivers: [], driverOwners: [], driverReleased: [], width: 1, bitNet: false };
+    pinIds.forEach((pinId) => {
+      const pin = pinMap.get(pinId)!;
+      const owner = pinOwner.get(pinId)!;
+      const ownerNet = getPart(owner.type)?.net;
+      if (!ownerNet?.widthFollower) {
+        const w = pin.width ?? 1;
+        // A splitter end with no bits mapped to it carries nothing (Logisim width-0 end)
+        if (w > 0) widths.add(w);
+      }
+      if (pin.type === 'input' || !!ownerNet?.readsNet) {
+        net.readers.push(pin);
+        net.readerOwners.push(compIndex.get(owner)!);
+      }
+      // A passive part (a tunnel, a splitter) never drives; a released one (a tri-state buffer) is checked per slice
+      if (pin.type === 'output' && !ownerNet?.passive) {
+        net.drivers.push(pin);
+        net.driverOwners.push(owner);
+        net.driverReleased.push(ownerNet?.released);
+      }
+      netOfPin.set(pinId, nets.length);
+    });
+    if (widths.size > 1) {
+      net.width = 0;
+      net.widthList = [...widths].sort((a, b) => a - b);
+    } else {
+      net.width = widths.size === 1 ? [...widths][0] : 1;
+    }
+    net.bitNet = net.width > 1 || (net.width === 1 && linkedNets.has(root));
+    netOfRoot.set(root, nets.length);
+    nets.push(net);
+  });
+
+  // Threads: each bit of a bit net is its own net (a Logisim wire thread), joined across the bit links
+  const bitParent = new Map<string, string>();
+  const bitFind = (k: string): string => {
+    let r = k;
+    while (bitParent.has(r) && bitParent.get(r) !== r) r = bitParent.get(r)!;
+    if (r !== k) bitParent.set(k, r);
+    return r;
   };
-  // Logisim pull resistors only act on a net nothing drives to a defined value: one level pulls
-  // it there, differing pulls (or an X pull) make it E
-  const netPulls = (pinsInNet: string[]): Set<SignalValue> => {
-    const pulls = new Set<SignalValue>();
-    pinsInNet.forEach((pinId) => {
+  bitLinks.forEach(([a, ba, b, bb]) => {
+    // Links into a net of the wrong width (or past its width) are dropped, as Logisim skips invalid bundles
+    // (a pin outside the circuit has no net and no width: its link is kept, as an unknown width never compares)
+    const wa = netOfRoot.has(a) ? nets[netOfRoot.get(a)!].width : undefined;
+    const wb = netOfRoot.has(b) ? nets[netOfRoot.get(b)!].width : undefined;
+    if ((wa !== undefined && wa <= ba) || (wb !== undefined && wb <= bb)) return;
+    const ra = bitFind(`${a}#${ba}`);
+    const rb = bitFind(`${b}#${bb}`);
+    if (ra !== rb) bitParent.set(ra, rb);
+  });
+  /** Members of each thread: [net, bit] */
+  const threadMembers: [number, number][][] = [];
+  const threadOfKey = new Map<string, number>();
+  netPins.forEach((_, root) => {
+    const ni = netOfRoot.get(root)!;
+    const net = nets[ni];
+    if (!net.bitNet) return;
+    net.threads = [];
+    for (let b = 0; b < net.width; b++) {
+      const key = bitFind(`${root}#${b}`);
+      let t = threadOfKey.get(key);
+      if (t === undefined) {
+        t = threadMembers.length;
+        threadOfKey.set(key, t);
+        threadMembers.push([]);
+      }
+      threadMembers[t].push([ni, b]);
+      net.threads.push(t);
+    }
+  });
+  const threadValue: SignalValue[] = new Array(threadMembers.length);
+  const threadConflict: boolean[] = new Array(threadMembers.length);
+
+  // Helper to determine if a pin is electrically connected to a wire or other pin
+  const isPinConnected = (pinId: string): boolean => {
+    const ni = netOfPin.get(pinId);
+    if (ni === undefined) return false;
+    const net = nets[ni];
+    return net.wires.length > 0 || net.pinIds.length > 1;
+  };
+
+  // The pulls on a net (Logisim pull resistors, pins with a built-in pull-up)
+  const netPulls = (pinIds: string[], pulls: Set<SignalValue> = new Set()): Set<SignalValue> => {
+    pinIds.forEach((pinId) => {
       const owner = pinOwner.get(pinId);
       const ownPull = owner && getPart(owner.type)?.net?.pull?.(owner);
       if (ownPull !== undefined && ownPull !== null) pulls.add(ownPull);
@@ -830,187 +936,46 @@ export function simulateCircuitStep(
     });
     return pulls;
   };
-  const applyPulls = (v: SignalValue, pulls: Set<SignalValue>): SignalValue =>
-    (v === 'Z' || v === 'X') && pulls.size > 0 ? (pulls.size === 1 ? pulls.values().next().value! : 'E') : v;
-  // Differing driven values (x/z don't count) short each other out
-  const isConflict = (vals: SignalValue[]): boolean => new Set(vals.filter((v) => v !== 'Z' && v !== 'X')).size > 1;
-
-  // Width of each net from the pins on it (Logisim CircuitWires bundle widths); tunnels, probes and
-  // pull resistors take the width of the net they sit on. 0 = pins of different widths meet (Logisim
-  // "Incompatible widths": the whole net reads x)
-  const netWidth = new Map<string, number>();
-  const netWidthList = new Map<string, number[]>();
-  netPins.forEach((pinsInNet, root) => {
-    const widths = new Set<number>();
-    pinsInNet.forEach((pinId) => {
-      const owner = pinOwner.get(pinId);
-      if (owner && getPart(owner.type)?.net?.widthFollower) return;
-      const w = pinMap.get(pinId)!.width ?? 1;
-      // A splitter end with no bits mapped to it carries nothing (Logisim width-0 end)
-      if (w > 0) widths.add(w);
-    });
-    if (widths.size > 1) {
-      netWidth.set(root, 0);
-      netWidthList.set(root, [...widths].sort((a, b) => a - b));
-    } else {
-      netWidth.set(root, widths.size === 1 ? [...widths][0] : 1);
+  // The values a net's active drivers put on it (a released tri-state buffer does not drive)
+  const driverValues = (net: SimNet, bit: number, into: SignalValue[]) => {
+    for (let k = 0; k < net.drivers.length; k++) {
+      if (net.driverReleased[k]?.(net.driverOwners[k])) continue;
+      const pin = net.drivers[k];
+      into.push(bit < 0 ? pin.value : (pin.bits?.[bit] ?? pin.value));
     }
-  });
-
-  // Bit links between nets, [netA, bitA, netB, bitB] (parts with PartNet.bitLinks, e.g. Logisim splitters,
-  // unite the threads of their ends); nets on a link, and every net wider than 1, are resolved bit by bit below
-  const bitLinks: [string, number, string, number][] = [];
-  newComps.forEach((c) => {
-    const links = getPart(c.type)?.net?.bitLinks?.(c);
-    if (!links) return;
-    for (const [pinA, bitA, pinB, bitB] of links) bitLinks.push([findRoot(pinA), bitA, findRoot(pinB), bitB]);
-  });
-  const linkedNets = new Set<string>();
-  bitLinks.forEach(([a, , b]) => {
-    linkedNets.add(a);
-    linkedNets.add(b);
-  });
-
-  // Write a net's resolved value to its wires and to the pins reading it (inputs and passive tunnel pins)
-  const assignNet = (root: string, value: SignalValue, bits: SignalValue[] | undefined, hasConflict: boolean, widthError: boolean) => {
-    (netWires.get(root) || []).forEach((w) => {
-      if (w.hasConflict !== hasConflict) {
-        w.hasConflict = hasConflict;
-        hasChanged = true;
-      }
-      if (w.value !== value) {
-        w.value = value;
-        hasChanged = true;
-      }
-      if (!sameBits(w.bits, bits)) {
-        w.bits = bits;
-        w.width = bits ? bits.length : undefined;
-        hasChanged = true;
-      }
-      if (!!w.widthError !== widthError) {
-        w.widthError = widthError || undefined;
-        hasChanged = true;
-      }
-      const widthList = widthError ? netWidthList.get(root) : undefined;
-      if (String(w.widthList ?? '') !== String(widthList ?? '')) {
-        w.widthList = widthList;
-        hasChanged = true;
-      }
-    });
-    netPins.get(root)!.forEach((pinId) => {
-      const pin = pinMap.get(pinId);
-      if (!pin) return;
-      const ownerComp = pinOwner.get(pinId);
-      if (pin.type === 'input' || (!!ownerComp && !!getPart(ownerComp.type)?.net?.readsNet)) {
-        if (pin.value !== value) {
-          pin.value = value;
-          hasChanged = true;
-        }
-        // A wide pin on a net of the wrong width reads all bits x
-        const pinBits = bits ?? (widthError && (pin.width ?? 1) > 1 ? new Array<SignalValue>(pin.width!).fill('X') : undefined);
-        if (!sameBits(pin.bits, pinBits)) {
-          pin.bits = pinBits;
-          hasChanged = true;
-        }
-      }
-    });
   };
 
-  // Evaluate each 1-bit electrical net (nets of the wrong width read x)
-  netPins.forEach((pinsInNet, root) => {
-    const width = netWidth.get(root)!;
-    if (width === 0) {
-      assignNet(root, 'X', undefined, false, true);
-      return;
-    }
-    if (width > 1 || linkedNets.has(root)) return;
-
-    const driverVals = pinsInNet.filter(isDriver).map((id) => pinMap.get(id)!.value);
-    // Logisim value model: floating and unknown drivers don't count (x combined with 1 is 1),
-    // an undriven net floats (Z) or stays unknown (X), and differing driven values short each other out (E)
-    const resolvedValue = applyPulls(resolveDrivers(driverVals), netPulls(pinsInNet));
-    assignNet(root, resolvedValue, undefined, isConflict(driverVals), false);
+  // ---- Run state: what changed since the last slice
+  // Nets whose drivers changed: they are resolved again in the next slice (all of them in the first)
+  const netDirty = new Uint8Array(nets.length).fill(1);
+  // Parts to evaluate in the coming slice: their inputs changed, or their last evaluation changed their state
+  let evalNow = new Uint8Array(count).fill(1);
+  let evalNext = new Uint8Array(count);
+  const volatile = parts.map((p) => !!p?.volatile && !!p.simulate);
+  // Parts whose state decides how their pins take part in the net (released, pulls): a state change dirties their nets
+  const netStateful = parts.map((p) => !!(p?.net?.released || p?.net?.pull || p?.net?.pinPull));
+  const driveParts: number[] = [];
+  parts.forEach((p, i) => {
+    if (p?.drive) driveParts.push(i);
   });
-
-  // Multi-bit and linked nets: each bit is its own net (a Logisim wire thread), joined across links
-  const bitParent = new Map<string, string>();
-  const bitFind = (k: string): string => {
-    let r = k;
-    while (bitParent.has(r) && bitParent.get(r) !== r) r = bitParent.get(r)!;
-    if (r !== k) bitParent.set(k, r);
-    return r;
+  const markPinNet = (pinId: string) => {
+    const ni = netOfPin.get(pinId);
+    if (ni !== undefined) netDirty[ni] = 1;
   };
-  bitLinks.forEach(([a, ba, b, bb]) => {
-    // Links into a net of the wrong width (or past its width) are dropped, as Logisim skips invalid bundles
-    if (netWidth.get(a)! <= ba || netWidth.get(b)! <= bb) return;
-    const ra = bitFind(`${a}#${ba}`);
-    const rb = bitFind(`${b}#${bb}`);
-    if (ra !== rb) bitParent.set(ra, rb);
-  });
-  const bitNets: string[] = [];
-  netPins.forEach((_, root) => {
-    const width = netWidth.get(root)!;
-    if (width > 1 || (width === 1 && linkedNets.has(root))) bitNets.push(root);
-  });
-  if (bitNets.length > 0) {
-    const threads = new Map<string, [string, number][]>();
-    bitNets.forEach((root) => {
-      for (let b = 0; b < netWidth.get(root)!; b++) {
-        const key = bitFind(`${root}#${b}`);
-        if (!threads.has(key)) threads.set(key, []);
-        threads.get(key)!.push([root, b]);
-      }
-    });
-    const threadValue = new Map<string, { value: SignalValue; conflict: boolean }>();
-    threads.forEach((members, key) => {
-      const driverVals: SignalValue[] = [];
-      const pulls = new Set<SignalValue>();
-      members.forEach(([root, b]) => {
-        const pinsInNet = netPins.get(root)!;
-        pinsInNet.forEach((id) => {
-          if (isDriver(id)) {
-            const pin = pinMap.get(id)!;
-            driverVals.push(pin.bits?.[b] ?? pin.value);
-          }
-        });
-        netPulls(pinsInNet).forEach((p) => pulls.add(p));
-      });
-      threadValue.set(key, { value: applyPulls(resolveDrivers(driverVals), pulls), conflict: isConflict(driverVals) });
-    });
-    bitNets.forEach((root) => {
-      const width = netWidth.get(root)!;
-      const bits: SignalValue[] = [];
-      let conflict = false;
-      for (let b = 0; b < width; b++) {
-        const t = threadValue.get(bitFind(`${root}#${b}`))!;
-        bits.push(t.value);
-        conflict = conflict || t.conflict;
-      }
-      if (width === 1) assignNet(root, bits[0], undefined, conflict, false);
-      else assignNet(root, summarizeBits(bits), bits, conflict, false);
-    });
-  }
-
-  // Helper to determine if a pin is electrically connected to a wire or other pin
-  const isPinConnected = (pinId: string): boolean => {
-    const root = findRoot(pinId);
-    const wiresCount = netWires.get(root)?.length || 0;
-    if (wiresCount > 0) return true;
-    const pins = netPins.get(root);
-    if (pins && pins.length > 1) return true;
-    return false;
+  const markPartNets = (comp: CircuitComponentInstance) => {
+    comp.inputs.forEach((p) => markPinNet(p.id));
+    comp.outputs.forEach((p) => markPinNet(p.id));
   };
 
-  // A step outside simulateCircuit (the manual single step) has the same run number for every step of one tick
-  const simTick = tickFrozen ?? { tick: clockTickOf(components), run: -1 - clockTickOf(components) };
-
-  // Step 3: Compute gate/block outputs based on their current inputs
-  newComps.forEach((comp) => {
-    const raw = comp.inputs.map((p) => p.value);
+  let changed = false;
+  // Output setters of a part (a source part's drive and every part's simulate follow the same rules)
+  const outputSetters = (comp: CircuitComponentInstance) => {
     const setOut = (idx: number, val: SignalValue) => {
-      if (comp.outputs[idx] && comp.outputs[idx].value !== val) {
-        comp.outputs[idx].value = val;
-        hasChanged = true;
+      const out = comp.outputs[idx];
+      if (out && out.value !== val) {
+        out.value = val;
+        changed = true;
+        markPinNet(out.id);
       }
     };
     // A multi-bit output takes its bits (a 1-bit one just its value)
@@ -1024,25 +989,185 @@ export function simulateCircuitStep(
       if (!sameBits(out.bits, bits)) {
         out.bits = bits;
         out.value = summarizeBits(bits);
-        hasChanged = true;
+        changed = true;
+        markPinNet(out.id);
       }
     };
+    return { setOut, setBitsOut };
+  };
 
-    // Parts of the component registry (Aşama 6+)
-    getPart(comp.type)?.simulate?.(comp, {
-      raw,
-      setOut,
-      setBitsOut,
-      isConnected: isPinConnected,
-      tick: simTick.tick,
-      run: simTick.run,
-      readBits: (i, w) => readBits(comp.inputs[i], w),
-      now: wallClockNow(),
-      components: newComps,
+  // Write a net's resolved value to its wires and to the pins reading it (inputs and passive tunnel pins); the parts
+  // whose pins changed are evaluated in this slice
+  const assignNet = (net: SimNet, value: SignalValue, bits: SignalValue[] | undefined, hasConflict: boolean, widthError: boolean, changedWires?: Set<CircuitWire>) => {
+    net.wires.forEach((w) => {
+      let valueChanged = false;
+      if (w.hasConflict !== hasConflict) {
+        w.hasConflict = hasConflict;
+        changed = true;
+      }
+      if (w.value !== value) {
+        w.value = value;
+        changed = true;
+        valueChanged = true;
+      }
+      if (!sameBits(w.bits, bits)) {
+        w.bits = bits;
+        w.width = bits ? bits.length : undefined;
+        changed = true;
+        valueChanged = true;
+      }
+      if (!!w.widthError !== widthError) {
+        w.widthError = widthError || undefined;
+        changed = true;
+      }
+      const widthList = widthError ? net.widthList : undefined;
+      if (String(w.widthList ?? '') !== String(widthList ?? '')) {
+        w.widthList = widthList;
+        changed = true;
+      }
+      if (valueChanged && changedWires) changedWires.add(w);
     });
-  });
+    net.readers.forEach((pin, k) => {
+      let pinChanged = false;
+      if (pin.value !== value) {
+        pin.value = value;
+        pinChanged = true;
+      }
+      // A wide pin on a net of the wrong width reads all bits x
+      const pinBits = bits ?? (widthError && (pin.width ?? 1) > 1 ? new Array<SignalValue>(pin.width!).fill('X') : undefined);
+      if (!sameBits(pin.bits, pinBits)) {
+        pin.bits = pinBits;
+        pinChanged = true;
+      }
+      if (pinChanged) {
+        changed = true;
+        evalNow[net.readerOwners[k]] = 1;
+      }
+    });
+  };
 
-  return { components: newComps, wires: newWires, hasChanged };
+  // Resolve the nets whose drivers changed
+  const resolveNets = (changedWires?: Set<CircuitWire>) => {
+    const dirtyThreads: number[] = [];
+    const threadSeen = new Uint8Array(threadMembers.length);
+    for (let ni = 0; ni < nets.length; ni++) {
+      if (!netDirty[ni]) continue;
+      netDirty[ni] = 0;
+      const net = nets[ni];
+      if (net.width === 0) {
+        assignNet(net, 'X', undefined, false, true, changedWires);
+        continue;
+      }
+      if (net.bitNet) {
+        net.threads!.forEach((t) => {
+          if (threadSeen[t]) return;
+          threadSeen[t] = 1;
+          dirtyThreads.push(t);
+        });
+        continue;
+      }
+      const driverVals: SignalValue[] = [];
+      driverValues(net, -1, driverVals);
+      // Logisim value model: floating and unknown drivers don't count (x combined with 1 is 1),
+      // an undriven net floats (Z) or stays unknown (X), and differing driven values short each other out (E)
+      assignNet(net, applyPulls(resolveDrivers(driverVals), netPulls(net.pinIds)), undefined, isConflict(driverVals), false, changedWires);
+    }
+    if (dirtyThreads.length === 0) return;
+    // Multi-bit and linked nets: a thread's value comes from the drivers of every net it runs through
+    const toAssign: number[] = [];
+    const netSeen = new Uint8Array(nets.length);
+    dirtyThreads.forEach((t) => {
+      const driverVals: SignalValue[] = [];
+      const pulls = new Set<SignalValue>();
+      threadMembers[t].forEach(([ni, b]) => {
+        driverValues(nets[ni], b, driverVals);
+        netPulls(nets[ni].pinIds, pulls);
+        if (!netSeen[ni]) {
+          netSeen[ni] = 1;
+          toAssign.push(ni);
+        }
+      });
+      threadValue[t] = applyPulls(resolveDrivers(driverVals), pulls);
+      threadConflict[t] = isConflict(driverVals);
+    });
+    toAssign.forEach((ni) => {
+      const net = nets[ni];
+      const bits: SignalValue[] = [];
+      let conflict = false;
+      net.threads!.forEach((t) => {
+        bits.push(threadValue[t]);
+        conflict = conflict || threadConflict[t];
+      });
+      if (net.width === 1) assignNet(net, bits[0], undefined, conflict, false, changedWires);
+      else assignNet(net, summarizeBits(bits), bits, conflict, false, changedWires);
+    });
+  };
+
+  const slice = (changedWires?: Set<CircuitWire>): boolean => {
+    changed = false;
+    // A slice outside simulateCircuit (the manual single step) has the same run number for every slice of one tick
+    const clockTick = tickFrozen ? 0 : clockTickOf(comps);
+    const simTick = tickFrozen ?? { tick: clockTick, run: -1 - clockTick };
+
+    // Phase 1: source parts (switch, vcc, gnd, clock) drive their outputs, before the nets carry values
+    for (const ci of driveParts) {
+      const comp = comps[ci];
+      const before = { ...comp.state };
+      parts[ci]!.drive!(comp, { ...outputSetters(comp), tick: simTick.tick, now: wallClockNow() });
+      if (!sameState(before, comp.state)) {
+        evalNow[ci] = 1;
+        if (netStateful[ci]) markPartNets(comp);
+      }
+    }
+
+    // Phase 2: the nets whose drivers changed carry their values to the pins on them (bus contention included)
+    resolveNets(changedWires);
+
+    // Phase 3: the parts whose inputs or state changed compute their outputs; they reach the nets in the next slice
+    const evaluate = evalNow;
+    evalNow = evalNext;
+    evalNow.fill(0);
+    evalNext = evaluate;
+    for (let ci = 0; ci < count; ci++) {
+      if (!evaluate[ci] && !volatile[ci]) continue;
+      const simulate = parts[ci]?.simulate;
+      if (!simulate) continue;
+      const comp = comps[ci];
+      const before = { ...comp.state };
+      simulate(comp, {
+        raw: comp.inputs.map((p) => p.value),
+        ...outputSetters(comp),
+        isConnected: isPinConnected,
+        tick: simTick.tick,
+        run: simTick.run,
+        readBits: (i, w) => readBits(comp.inputs[i], w),
+        now: wallClockNow(),
+        components: comps,
+      });
+      // A part whose evaluation changed its state may change again with the same inputs: evaluate it once more
+      if (!sameState(before, comp.state)) {
+        evalNow[ci] = 1;
+        if (netStateful[ci]) markPartNets(comp);
+      }
+    }
+    return changed;
+  };
+
+  return { components: comps, wires: newWires, slice };
+}
+
+export function simulateCircuitStep(
+  components: CircuitComponentInstance[],
+  wires: CircuitWire[]
+): {
+  components: CircuitComponentInstance[];
+  wires: CircuitWire[];
+  hasChanged: boolean;
+} {
+  // One step is the first slice of a run: every net is resolved and every part evaluated
+  const engine = createSliceEngine(components, wires);
+  const hasChanged = engine.slice();
+  return { components: engine.components, wires: engine.wires, hasChanged };
 }
 
 /**
@@ -1059,8 +1184,8 @@ export function simulateCircuit(
   oscillatingWireIds?: string[];
   oscillatingCompIds?: string[];
 } {
-  // Each step moves signals through one level of logic, and an acyclic path cannot be longer than
-  // the number of parts, so that many steps always settle it. Only feedback that keeps
+  // Each slice moves signals through one level of logic, and an acyclic path cannot be longer than
+  // the number of parts, so that many slices always settle it. Only feedback that keeps
   // oscillating (e.g. NAND(clock, q) after a clock edge) runs into the limit.
   if (maxIterations === undefined) maxIterations = components.length + 10;
   // Real-time clocks read one time for the whole run (an IC's inner run keeps its caller's)
@@ -1091,32 +1216,34 @@ function simulateCircuitRun(
 } {
   let curComps = components;
   let curWires = wires;
-  // Like Logisim's Propagator: what still changes in the last quarter of the steps is reported as oscillating
+  // Like Logisim's Propagator: what still changes in the last quarter of the slices is reported as oscillating
   const logFrom = Math.floor((3 * maxIterations) / 4);
   const oscWires = new Set<string>();
   const oscComps = new Set<string>();
   let settled = false;
 
-  for (let i = 0; i < maxIterations; i++) {
-    const step = simulateCircuitStep(curComps, curWires);
-    if (!step.hasChanged) {
-      curComps = step.components;
-      curWires = step.wires;
-      settled = true;
-      break;
+  if (maxIterations > 0) {
+    const engine = createSliceEngine(components, wires);
+    curComps = engine.components;
+    curWires = engine.wires;
+    for (let i = 0; i < maxIterations; i++) {
+      const logging = i >= logFrom;
+      const changedWires = logging ? new Set<CircuitWire>() : undefined;
+      if (!engine.slice(changedWires)) {
+        settled = true;
+        break;
+      }
+      if (changedWires) {
+        // In wire order, slice by slice
+        curWires.forEach((w) => {
+          if (changedWires.has(w)) oscWires.add(w.id);
+        });
+        // A subcircuit that keeps changing inside is drawn with a frame, as in Logisim
+        curComps.forEach((c) => {
+          if (c.state.oscillating) oscComps.add(c.id);
+        });
+      }
     }
-    if (i >= logFrom) {
-      step.wires.forEach((w, k) => {
-        const old = curWires[k];
-        if (old && (old.value !== w.value || !sameBits(old.bits, w.bits))) oscWires.add(w.id);
-      });
-      // A subcircuit that keeps changing inside is drawn with a frame, as in Logisim
-      step.components.forEach((c) => {
-        if (c.state.oscillating) oscComps.add(c.id);
-      });
-    }
-    curComps = step.components;
-    curWires = step.wires;
   }
 
   if (settled) {

@@ -107,6 +107,8 @@ registerPart({
   // part left, with that part's last clock level, so a part coming to the port later can take the port change itself
   // as a clock edge; here a port change forgets the level. Only the parts of one circuit share (evolution's holder is
   // app-wide; parts inside an IC have no network).
+  // Writes the state of the parts sharing its port (ctx.components)
+  volatile: true,
   simulate(comp, ctx) {
     const tcfg = getIo5cConfig(comp);
     const joinKey = `${comp.id}|${tcfg.telnetPort}`;

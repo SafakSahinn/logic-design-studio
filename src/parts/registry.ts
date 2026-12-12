@@ -628,10 +628,18 @@ export interface PartDefinition {
    */
   noLabel?: boolean;
   /**
-   * Computes the outputs from the inputs. The component is a fresh shallow copy for this step: replace
-   * comp.state.part with a new value instead of mutating the old one (the previous step may share it).
+   * Computes the outputs from the inputs. The component is the run's own copy (its pins and state object are copied
+   * when the run starts): replace comp.state.part with a new value instead of mutating the old one (the caller's
+   * circuit may share it, and a change made in place is not seen as a change of the part's state).
    */
   simulate?(comp: CircuitComponentInstance, ctx: SimContext): void;
+  /**
+   * simulate() runs in every time slice of a run, not only after the part's inputs or its state changed: its
+   * outputs depend on more than its pins and its own state (a live clock, a run-time object shared with other
+   * parts, another part's state, an inner circuit). Without it, a part whose inputs and state stay as they were
+   * is not evaluated again, since it would give the same outputs.
+   */
+  volatile?: boolean;
   /**
    * Draws the unrotated body as SVG in the part's own box (origin top-left, width x height from size());
    * the canvas applies rotation and draws pins and labels. Lives in the part's draw.tsx.

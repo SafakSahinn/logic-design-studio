@@ -110,6 +110,8 @@ function ttlPart(chip: TtlChip): PartDefinition {
     size: () => ttlSize(chip),
     pinPoints: (comp) => ttlPinPoints(comp),
     attributes: chip.expire ? [vccGndAttr, internalAttr, ...monoRcAttrs] : [vccGndAttr, internalAttr],
+    // A monostable (74123) reads the live run clock (ttlNow), so its pulse can end with no input change
+    volatile: !!chip.expire,
     // Evolution AbstractTtlGate.propagate: inputs read as Logisim values (an open pin is x)
     simulate(comp, { readBits, setOut }) {
       const byKey = new Map(comp.inputs.map((p, i) => [ttlPinKeyOf(comp, p), i]));

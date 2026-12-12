@@ -171,6 +171,8 @@ registerPart({
     },
   ],
   draw: drawSocPio,
+  // Talks to the other parts of its system through a run-time object shared with them
+  volatile: true,
   simulate(comp, ctx) {
     const s = pioState(comp);
     const pio = peekPio(comp.id) ?? pioObject(entryOf(comp));

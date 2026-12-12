@@ -117,6 +117,8 @@ registerPart({
     },
   ],
   draw: drawRv32im,
+  // Talks to the other parts of its system through a run-time object shared with them
+  volatile: true,
   simulate(comp, ctx) {
     const s = cpuState(comp);
     const reset = ctx.raw[0];
