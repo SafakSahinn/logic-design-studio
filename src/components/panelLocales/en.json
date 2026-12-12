@@ -131,6 +131,7 @@
       "hex": "Hexadecimal (16)"
     },
     "slotTip": "Time slot (the ruler number in the diagram)",
+    "subTick": "Values also changed within this tick (part delays); changes inside a tick are drawn in its slot in proportion to their time",
     "colTip": "{{name}} (right-click: number base)",
     "noRows": "Nothing recorded yet.",
     "rowTip": "Click: move the diagram cursor to this slot",

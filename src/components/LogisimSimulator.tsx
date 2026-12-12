@@ -182,6 +182,7 @@ import {
   emptyChronoLog,
   limitChrono,
   recordChrono,
+  sameChronoValues,
   editChronoSelection,
   flattenChronoTree,
   resolveChronoSelection,
@@ -190,6 +191,7 @@ import {
   waveSymbol,
   type ChronoLog,
   type ChronoSettings,
+  type ChronoSlice,
   type ChronoSignal,
   type ChronoTreeNode,
 } from '../utils/chronogram';
@@ -330,6 +332,19 @@ function withPartGroups<G extends { id: string; title: string; icon: string; typ
 
 /** Short toolbox name of a part type: the part's own texts */
 const compactNameOf = (type: string): { label: string; badge?: string } | undefined => partToolboxName(type);
+
+/**
+ * Chronogram, part-delay timing: the slices of the canvas run that made a list of parts (times from the start of the
+ * first run not recorded yet; end: the time after its last slice), kept until the chronogram records that list
+ */
+const chronoSlicesOf = new WeakMap<CircuitComponentInstance[], { slices: ChronoSlice[]; end: number }>();
+/** The chronogram values of the parts' own rows (top level only: inner circuits keep the slot's final values) */
+const hasChronoRows = (c: CircuitComponentInstance): boolean => !!getPart(c.type)?.chrono;
+function chronoSliceValues(comps: CircuitComponentInstance[]): Record<string, WaveformValue> {
+  const values: Record<string, WaveformValue> = {};
+  for (const c of comps) getPart(c.type)?.chrono?.rows(c, '').forEach((r) => (values[r.key] = r.value));
+  return values;
+}
 
 export interface LogicCircuitSimulatorProps {
   desktopMode?: boolean;
@@ -678,8 +693,32 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     simOptionsRef.current = simulationOptionsOf(next);
     setSimSettings(next);
   };
-  const runSim = (comps: CircuitComponentInstance[], ws: CircuitWire[]) =>
-    simulateCircuit(comps, ws, undefined, simOptionsRef.current);
+  // Part-delay timing with the chronogram recording: the run's slices go with its result, so the chronogram draws
+  // what the logged values went through inside the slot (a run on a result not recorded yet goes on after its slices)
+  const chronoRecordingRef = useRef(false);
+  chronoRecordingRef.current = showWaveform && !isWaveformPaused;
+  const runSim = (comps: CircuitComponentInstance[], ws: CircuitWire[]) => {
+    const options = simOptionsRef.current;
+    if (options?.timing !== 'timed' || !chronoRecordingRef.current) return simulateCircuit(comps, ws, undefined, options);
+    // Only a run on the very list an earlier unrecorded run made goes on after it; a run on a changed copy of that
+    // list (a clock tick) starts afresh, as the chronogram never sees the earlier list's values either
+    const earlier = chronoSlicesOf.get(comps);
+    const slices: ChronoSlice[] = earlier ? [...earlier.slices] : [];
+    const base = earlier?.end ?? 0;
+    let last: Record<string, WaveformValue> | undefined;
+    const sim = simulateCircuit(comps, ws, undefined, {
+      ...options,
+      onSlice: (time, snapshot) => {
+        // Only the parts with chronogram rows are copied; a slice that changes no logged value is not kept
+        const values = chronoSliceValues(snapshot(hasChronoRows));
+        if (last && sameChronoValues(last, values)) return;
+        last = values;
+        slices.push({ time: base + time, values });
+      },
+    });
+    if (slices.length > 0) chronoSlicesOf.set(sim.components, { slices, end: base + (sim.time ?? 0) + 1 });
+    return sim;
+  };
 
   // Hex Memory Editor Modal state (RAM & ROM Matrix)
   // Hex editor of a parametric RAM / ROM (paged contents)
@@ -3957,9 +3996,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Record on every change of the circuit while the panel is open (evolution: every propagation that changed a
   // value), also while the simulation is stopped (switch clicks, single steps)
+  // (part delays: with the slices of the runs that made these parts, recorded once)
   useEffect(() => {
     if (!showWaveform || isWaveformPaused) return;
-    setChronoLog((prev) => recordChrono(prev, chronoProbe.values, chronoProbe.clockKey, chronoLimit));
+    const slices = chronoSlicesOf.get(components)?.slices;
+    chronoSlicesOf.delete(components);
+    setChronoLog((prev) => recordChrono(prev, chronoProbe.values, chronoProbe.clockKey, chronoLimit, slices));
+    // components is read for its slices only; chronoProbe follows it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showWaveform, isWaveformPaused, chronoProbe, chronoLimit]);
 
   // Log file output (evolution FilePanel + LogThread): kept here, so closing the panel does not lose it

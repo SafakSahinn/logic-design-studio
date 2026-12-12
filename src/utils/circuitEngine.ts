@@ -847,6 +847,14 @@ export interface SimulationOptions {
   noise?: number;
   /** Timed runs with noise: a seed makes the run's noise repeatable; without one, runs go on along a shared stream */
   noiseSeed?: number;
+  /**
+   * Timed runs only (never called in unit delay): called after every time slice of the run's circuit, in order, with
+   * the slice's time (as the result's `time`) and a snapshot of its parts as they stand then (a shallow copy, to read
+   * only), every output pin carrying what it drives on its net at that time. The snapshot is built only when asked
+   * for, of the parts `keep` accepts (all without it); the inner circuits of ICs are not part of it (they are stored
+   * when the run ends).
+   */
+  onSlice?: (time: number, snapshot: (keep?: (comp: CircuitComponentInstance) => boolean) => CircuitComponentInstance[]) => void;
 }
 
 /** Time slices a timed run may take before it counts as oscillating (Logisim-evolution's default simLimit) */
@@ -1145,6 +1153,9 @@ function createSliceEngine(
   // once they have arrived (Logisim-evolution makes the event anyway, and it changes nothing when it arrives).
   // With noise a slot's delay varies by one step, so two of its events can arrive out of order: every change then
   // makes its event, as in Logisim-evolution.
+  // The output slots that drive a net (not a passive part's, which reads its net)
+  const drivesNet = new Uint8Array(slotPins.length);
+  if (timed && !nest && options?.onSlice) for (const net of nets) for (const j of net.driverSlots) drivesNet[j] = 1;
   const schedVal: SignalValue[] = [...drivenVal];
   const schedBits: (SignalValue[] | undefined)[] = [...drivenBits];
   const schedule = (ci: number, idx: number) => {
@@ -1501,6 +1512,27 @@ function createSliceEngine(
   const innerLog = new Set<CircuitWire>();
   let tree: EngineNode[] = [];
 
+  // Timed: the run's hook on its slices (the run's own circuit only, not the engines of its ICs)
+  const onSlice = timed && !nest ? options?.onSlice : undefined;
+  // The parts as they stand in the slice: an output that drives a net shows the value it drives now, not the one its
+  // part computed last (that one is still on its way)
+  const snapshot = (keep?: (comp: CircuitComponentInstance) => boolean): CircuitComponentInstance[] => {
+    const out: CircuitComponentInstance[] = [];
+    comps.forEach((c, ci) => {
+      if (keep && !keep(c)) return;
+      out.push({
+        ...c,
+        inputs: c.inputs.map((p) => ({ ...p })),
+        outputs: c.outputs.map((p, idx) => {
+          const j = outBase[ci] + idx;
+          return drivesNet[j] ? { ...p, value: drivenVal[j], bits: drivenBits[j] } : { ...p };
+        }),
+        state: { ...c.state },
+      });
+    });
+    return out;
+  };
+
   const slice = (changedWires?: Set<CircuitWire>): boolean => {
     for (const e of tree) e.begin();
 
@@ -1534,6 +1566,7 @@ function createSliceEngine(
     }
     for (const e of tree) e.phaseEval();
     if (!timed) return changed;
+    if (onSlice) onSlice(q.now / (1 << q.shift), snapshot);
     // Timed: the run goes on while events wait; parts to evaluate again (a changed state) keep it going only while
     // something still changes (or nets wait to be resolved), as a unit-delay run ends on a slice that changes nothing
     return q.heap.length > 0 || (q.reevaluate && tree.some((e) => e.busy()));

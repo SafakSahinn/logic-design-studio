@@ -19,8 +19,34 @@ export interface ChronoSignal {
   color: string;
 }
 
+/**
+ * A run's time slice as the chronogram takes it (part-delay timing only): its time from the start of the slot, in
+ * time units, and the logged values right after it. Keys it does not hold keep the slot's final values.
+ */
+export interface ChronoSlice {
+  time: number;
+  values: Record<string, WaveformValue>;
+}
+
+/** Values inside a slot: from `t` (time units from the slot's start) on, until the next point or the slot's end */
+export interface ChronoSubSample {
+  t: number;
+  values: Record<string, WaveformValue>;
+}
+
+/**
+ * One slot of the chronogram. `values` are the values the slot ends with (the log file and the VCD export keep only
+ * these). With part delays the slot can also hold what its runs went through: `sub` lists each change of a logged
+ * value inside the slot, the last point holding `values`; `span` is the slot's length in time units, so a point at
+ * `t` is drawn at t / span of the slot. A slot whose values did not change on the way has no `sub`.
+ */
+export interface ChronoSample extends WaveformSample {
+  sub?: ChronoSubSample[];
+  span?: number;
+}
+
 export interface ChronoLog {
-  samples: WaveformSample[];
+  samples: ChronoSample[];
   /** time of the next slot (slots are numbered 0, 1, 2 ... from the last reset; dropping old samples keeps it) */
   nextTime: number;
   /** clock key the log was recorded against (null = step mode) */
@@ -43,38 +69,95 @@ export const waveSymbol = (v: SignalValue): string => (v === 'E' ? 'E' : v === '
 export const waveKey = (v: WaveformValue | undefined): string =>
   v === undefined ? '0' : Array.isArray(v) ? `b${v.join('')}` : String(v);
 
-const sameValues = (a: Record<string, WaveformValue>, b: Record<string, WaveformValue>): boolean => {
+/** Two sets of logged values hold the same keys with the same values */
+export const sameChronoValues = (a: Record<string, WaveformValue>, b: Record<string, WaveformValue>): boolean => {
   const ka = Object.keys(a);
   if (ka.length !== Object.keys(b).length) return false;
   return ka.every((k) => k in b && waveKey(a[k]) === waveKey(b[k]));
 };
 
-const trim = (samples: WaveformSample[], limit: number): WaveformSample[] =>
+const trim = (samples: ChronoSample[], limit: number): ChronoSample[] =>
   limit > 0 && samples.length > limit ? samples.slice(samples.length - limit) : samples;
+
+/**
+ * The points a slot goes through: the given points, then the slices (shifted by `from` time units, keys they do not
+ * hold taken from `values`, keys outside `values` dropped), then `values`; a point equal to the one before it is dropped. Returns the points and
+ * the length of the slot in time units.
+ */
+function slotPoints(
+  start: ChronoSubSample[],
+  from: number,
+  slices: ChronoSlice[] | undefined,
+  values: Record<string, WaveformValue>
+): { points: ChronoSubSample[]; span: number } {
+  const points = [...start];
+  let span = from;
+  const add = (t: number, v: Record<string, WaveformValue>, final = false) => {
+    const prev = points[points.length - 1];
+    if (prev && sameChronoValues(prev.values, v)) return;
+    // A slot keeps at most CHRONO_MAX_SUB_POINTS points: past them only its final values are added, in place of the
+    // last point once the slot is full
+    if (points.length >= CHRONO_MAX_SUB_POINTS - (final ? 0 : 1)) {
+      if (final) points[points.length - 1] = { t, values: v };
+      return;
+    }
+    points.push({ t, values: v });
+  };
+  for (const sl of slices ?? []) {
+    const v = { ...values };
+    for (const k in sl.values) if (k in v) v[k] = sl.values[k];
+    add(from + sl.time, v);
+    span = Math.max(span, from + sl.time + 1);
+  }
+  // The slot ends with its final values (the last slice holds them unless a key outside the slices changed)
+  const last = points[points.length - 1];
+  if (!last || !sameChronoValues(last.values, values)) {
+    add(span, values, true);
+    span++;
+  }
+  return { points, span };
+}
+
+/** Points one slot keeps at most (an oscillating run cut off at its limit, run again and again within one tick) */
+export const CHRONO_MAX_SUB_POINTS = 512;
+
+/** A slot with these points: `sub` only when a logged value changed inside it */
+const slotSample = (time: number, values: Record<string, WaveformValue>, pts: { points: ChronoSubSample[]; span: number }): ChronoSample =>
+  pts.points.length > 1 ? { time, values, sub: pts.points, span: pts.span } : { time, values };
 
 /**
  * Add the current values to the log. Returns the same object when nothing is recorded, so React skips a render.
  * clockKey: the time source clock (its key in values), or null for step mode. A different clock key than the
  * log's starts a new log (evolution resets the model when the mode changes).
+ * slices: the time slices of the runs that led to these values (part-delay timing), times counted from the first
+ * run's start; a value that changed on the way shows inside the slot, even when it ended where it started.
  */
 export function recordChrono(
   log: ChronoLog,
   values: Record<string, WaveformValue>,
   clockKey: string | null,
-  limit: number
+  limit: number,
+  slices?: ChronoSlice[]
 ): ChronoLog {
   if (log.clockKey !== clockKey) log = emptyChronoLog(clockKey);
   const last = log.samples[log.samples.length - 1];
   const clock = clockKey === null ? undefined : waveKey(values[clockKey]);
-  if (!last) return { samples: [{ time: 0, values }], nextTime: 1, clockKey, lastClock: clock };
-  if (clockKey !== null && clock === log.lastClock) {
-    // no edge: back-date the change to the current slot
-    if (sameValues(last.values, values)) return log;
-    return { ...log, samples: [...log.samples.slice(0, -1), { time: last.time, values }] };
+  const fresh = () => slotSample(0, values, slotPoints([], 0, slices, values));
+  if (!last) return { samples: [fresh()], nextTime: 1, clockKey, lastClock: clock };
+  const glitch = !!slices && slices.some((sl) => Object.keys(sl.values).some((k) => k in values && waveKey(sl.values[k]) !== waveKey(values[k])));
+  if ((clockKey !== null && clock === log.lastClock) || (clockKey === null && sameChronoValues(last.values, values))) {
+    // no edge (or, in step mode, a run that ended where it started): back-date the change to the current slot,
+    // after what the slot already went through
+    if (sameChronoValues(last.values, values) && !glitch) return log;
+    // Without slices (unit delay) the slot takes the new values from its start, as evolution back-dates them; a slot
+    // that already went through changes keeps them, and ends with the new values
+    if (!slices && !last.sub) return { ...log, samples: [...log.samples.slice(0, -1), { time: last.time, values }] };
+    const start = last.sub ?? [{ t: 0, values: last.values }];
+    const pts = slotPoints(start, last.span ?? 1, slices, values);
+    return { ...log, samples: [...log.samples.slice(0, -1), slotSample(last.time, values, pts)] };
   }
-  if (clockKey === null && sameValues(last.values, values)) return log;
   return {
-    samples: trim([...log.samples, { time: log.nextTime, values }], limit),
+    samples: trim([...log.samples, { ...fresh(), time: log.nextTime }], limit),
     nextTime: log.nextTime + 1,
     clockKey,
     lastClock: clock,

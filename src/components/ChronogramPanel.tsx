@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Reac
 import { useTranslation } from 'react-i18next';
 import { Activity, ArrowDown, ArrowUp, ChevronDown, ChevronRight, Download, GripVertical, ListChecks, Maximize2, Pause, Play, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { bitsToString, type Radix, type SignalValue } from '../types/logic';
-import type { WaveformSample, WaveformValue } from '../utils/vcdGenerator';
+import type { WaveformValue } from '../utils/vcdGenerator';
 import type { ChronoLogFile } from './useChronoLogFile';
 import {
   CHRONO_LIMITS,
@@ -26,6 +26,7 @@ import {
   stepChronoZoom,
   waveKey,
   waveSymbol,
+  type ChronoSample,
   type ChronoSignal,
   type ChronoTreeNode,
 } from '../utils/chronogram';
@@ -63,7 +64,7 @@ export interface ChronoClockOption {
 
 export interface ChronogramPanelProps {
   signals: ChronoSignal[];
-  samples: WaveformSample[];
+  samples: ChronoSample[];
   paused: boolean;
   /** clocks that can be the time source */
   clocks: ChronoClockOption[];
@@ -96,18 +97,29 @@ export interface ChronogramPanelProps {
 type Seg = { v: SignalValue; bits?: SignalValue[]; key: string; x0: number; x1: number };
 
 // Runs of equal values of one signal; 0/1 runs form the step line, x / z / E runs and bus values are boxes
-function segmentsOf(samples: WaveformSample[], key: string, t0: number, tick: number): Seg[] {
+// A slot with part-delay timing is split at the points where its values changed (ChronoSample.sub), so a glitch
+// inside one clock tick shows as a narrow pulse
+function segmentsOf(samples: ChronoSample[], key: string, t0: number, tick: number): Seg[] {
   const segs: Seg[] = [];
-  samples.forEach((smp) => {
-    const raw = smp.values[key];
-    const x0 = (smp.time - t0) * tick;
-    const x1 = x0 + tick;
-    if (raw === undefined) return;
+  const push = (raw: WaveformValue | undefined, x0: number, x1: number) => {
+    if (raw === undefined || x1 <= x0) return;
     const k = waveKey(raw);
     const last = segs[segs.length - 1];
     if (last && last.key === k && last.x1 === x0) last.x1 = x1;
     else if (Array.isArray(raw)) segs.push({ v: 0, bits: raw, key: k, x0, x1 });
     else segs.push({ v: raw ?? 0, key: k, x0, x1 });
+  };
+  samples.forEach((smp) => {
+    const x0 = (smp.time - t0) * tick;
+    const sub = smp.sub;
+    if (!sub || !smp.span) {
+      push(smp.values[key], x0, x0 + tick);
+      return;
+    }
+    sub.forEach((pt, i) => {
+      const end = i + 1 < sub.length ? sub[i + 1].t / smp.span! : 1;
+      push(pt.values[key], x0 + (pt.t / smp.span!) * tick, x0 + end * tick);
+    });
   });
   return segs;
 }
@@ -120,7 +132,7 @@ function SignalTrace({
   radix,
 }: {
   signal: ChronoSignal;
-  samples: WaveformSample[];
+  samples: ChronoSample[];
   t0: number;
   tick: number;
   radix: Radix;
@@ -265,7 +277,7 @@ function ChronoTable({
   onRadixMenu,
 }: {
   signals: ChronoSignal[];
-  samples: WaveformSample[];
+  samples: ChronoSample[];
   radixOf: (key: string) => Radix;
   cursor: number | null;
   onCursor: (t: number) => void;
@@ -398,7 +410,7 @@ function ChronoFileTab({
   paused,
 }: {
   signals: ChronoSignal[];
-  samples: WaveformSample[];
+  samples: ChronoSample[];
   radixOf: (key: string) => Radix;
   clockKey: string | null;
   header: boolean;
@@ -1027,6 +1039,14 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
                 Array.from({ length: slots + 1 }).map((_, i) => (
                   <line key={`m${i}`} x1={i * tick} y1={RULER_H - 4} x2={i * tick} y2={RULER_H} stroke="#334155" />
                 ))}
+              {/* slots whose values changed inside them (part delays): a dot under the ruler */}
+              {samples.map((smp) =>
+                smp.sub ? (
+                  <circle key={`s${smp.time}`} className="chrono-subtick" cx={(smp.time - t0 + 0.5) * tick} cy={RULER_H - 4} r={2} fill="#f59e0b">
+                    <title>{tp('chrono.subTick')}</title>
+                  </circle>
+                ) : null
+              )}
               {marks.map((m) => {
                 const x = (m - t0) * tick;
                 return (

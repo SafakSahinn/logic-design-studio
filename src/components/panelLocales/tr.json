@@ -131,6 +131,7 @@
       "hex": "Onaltılık (16)"
     },
     "slotTip": "Zaman dilimi (diyagramdaki cetvel numarası)",
+    "subTick": "Bu tikte değerler tik içinde de değişti (parça gecikmeleri); ara değişimler tik dilimi içinde zamanıyla orantılı çizilir",
     "colTip": "{{name}} (sağ tık: sayı tabanı)",
     "noRows": "Henüz kayıt yok.",
     "rowTip": "Tıkla: diyagram imlecini bu dilime taşı",
