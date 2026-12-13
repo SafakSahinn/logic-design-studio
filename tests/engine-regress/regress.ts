@@ -425,6 +425,56 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
   if (sim.oscillating || sim.time !== 1500) errors.push(`same-contents (${ty} beside a 1500 delay): oscillating ${!!sim.oscillating}, time ${sim.time} (expected 1500)`);
 }
 
+// The compiled netlist is kept while the topology stays the same (7g-5a): a change to the topology between runs
+// (a tunnel renamed, a wire moved to another pin, a splitter's bits mapped otherwise) is seen by the next run, in
+// both modes, and changing it back gives the first result again
+{
+  const probeIn = (comps: C[], id: string) => comps.find((c) => c.id === id)!.inputs[0];
+  const level = (comps: C[], id: string) => {
+    const p = probeIn(comps, id);
+    return p.bits ? p.bits.join('') : String(p.value);
+  };
+  // Tunnels: 1 -> tunnel A ... tunnel A -> probe; the second tunnel renamed B, then A again
+  const t = builder();
+  const tIn = t.mk('tunnel', (c) => ({ ...c, label: 'A' }));
+  t.link(t.mk('constant', one), 'K', tIn, 'T');
+  const tOut = t.mk('tunnel', (c) => ({ ...c, label: 'A' }));
+  const tProbe = t.mk('probe');
+  t.link(tOut, 'T', tProbe, 'IN');
+  const renamed = (label: string) => t.comps.map((c) => (c.id === tOut.id ? { ...c, label } : c));
+  // Wires: the probe reads constant 1, then the wire is moved to constant 0
+  const w = builder();
+  const k1 = w.mk('constant', one);
+  const k0 = w.mk('constant', konst(1, 0));
+  const wProbe = w.mk('probe');
+  w.link(k1, 'K', wProbe, 'IN');
+  const moved = w.wires.map((x) => ({ ...x, fromCompId: k0.id, fromPinId: k0.outputs[0].id }));
+  // Splitter: 2 bits = 01 split onto two ends; end 1 takes bit 0, then bit 1
+  const s = builder();
+  const sp = s.mk('splitter', (x) => configureSplitter(x, { incoming: 2, fanout: 2, bitEnd: [1, 2] }));
+  s.link(s.mk('constant', konst(2, 1)), 'K', sp, sp.inputs[0].name);
+  const sProbe = s.mk('probe');
+  s.link(sp, sp.outputs[0].name, sProbe, 'IN');
+  const remapped = s.comps.map((c) => (c.id === sp.id ? configureSplitter(c, { bitEnd: [2, 1] }) : c));
+  const cases: [string, C[], W[], string, string][] = [
+    ['tunnel', t.comps, t.wires, tProbe.id, '1'],
+    ['tunnel renamed', renamed('B'), t.wires, tProbe.id, 'Z'],
+    ['tunnel renamed back', renamed('A'), t.wires, tProbe.id, '1'],
+    ['wire', w.comps, w.wires, wProbe.id, '1'],
+    ['wire moved', w.comps, moved, wProbe.id, '0'],
+    ['wire moved back', w.comps, w.wires, wProbe.id, '1'],
+    ['splitter', s.comps, s.wires, sProbe.id, '1'],
+    ['splitter remapped', remapped, s.wires, sProbe.id, '0'],
+    ['splitter remapped back', s.comps, s.wires, sProbe.id, '1'],
+  ];
+  for (const [name, opts] of [['unit', undefined], ['timed', TIMED]] as const) {
+    for (const [what, comps, wires, probe, want] of cases) {
+      const got = level(simulateCircuit(comps, wires, undefined, opts).components, probe);
+      if (got !== want) errors.push(`netlist cache (${name}): ${what} reads ${got}, expected ${want}`);
+    }
+  }
+}
+
 // ---- compare with expected.json ----
 
 // run.mjs runs the bundle from a temporary folder and passes this folder in LDS_REGRESS_DIR

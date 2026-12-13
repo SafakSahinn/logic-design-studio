@@ -673,6 +673,9 @@ interface SimNet {
   driverSlots: number[];
   /** PartNet.released of each driver's part, if it has one */
   driverReleased: (((comp: CircuitComponentInstance) => boolean) | undefined)[];
+  /** The pins on the net whose part pulls it or that pull it themselves, with their part's index */
+  pulls: CircuitPin[];
+  pullOwners: number[];
   /** Width from the pins on it; 0 = pins of different widths meet (the whole net reads x) */
   width: number;
   widthList?: number[];
@@ -875,50 +878,207 @@ function validDelay(d: unknown): number | undefined {
   return typeof d === 'number' && Number.isFinite(d) ? Math.max(1, Math.round(d)) : undefined;
 }
 
-/**
- * `nest`: the engine of an IC's inner circuit in a timed run, sharing the run's queue; portDrivers are the inner parts
- * that drive its input ports
- */
-function createSliceEngine(
-  components: CircuitComponentInstance[],
-  wires: CircuitWire[],
-  timed = false,
-  nest?: { queue: TimedQueue; depth: number; portDrivers: number[]; keys: Set<string> },
-  options?: SimulationOptions,
-): EngineNode {
-  // The run's own copy: the caller's parts and wires are not changed
-  const comps: CircuitComponentInstance[] = components.map((c) => ({
-    ...c,
-    inputs: c.inputs.map((p) => ({ ...p })),
-    outputs: c.outputs.map((p) => ({ ...p })),
-    state: { ...c.state },
-  }));
-  const newWires: CircuitWire[] = wires.map((w) => ({ ...w }));
-  const count = comps.length;
-  const parts = comps.map((c) => getPart(c.type));
-  const compIndex = new Map<CircuitComponentInstance, number>();
-  comps.forEach((c, i) => compIndex.set(c, i));
-  // Every output pin of the run has a slot: part i's outputs start at outBase[i]
-  const outBase = new Int32Array(count + 1);
-  for (let i = 0; i < count; i++) outBase[i + 1] = outBase[i] + comps[i].outputs.length;
-  const slotPins: CircuitPin[] = [];
-  comps.forEach((c) => c.outputs.forEach((p) => slotPins.push(p)));
-  const slotOf = new Map<CircuitPin, number>();
-  slotPins.forEach((p, j) => slotOf.set(p, j));
+// ---- The compiled netlist (step 7g-5a). Which pins form one net depends only on the circuit's topology: the
+// parts' pins (ids, kinds, grid points, widths), the wires, the tunnels' names and the splitters' bit links. It is
+// compiled once and kept while the topology stays the same, so a run (a clock tick) does not build it again; each
+// run only binds the compiled nets to its own copy of the parts and wires. Pins are referred to by their index in
+// the run's pin list: part by part, the inputs then the outputs.
 
-  // Helper map to quickly lookup pins
-  const pinMap = new Map<string, CircuitPin>();
-  const pinOwner = new Map<string, CircuitComponentInstance>();
-  comps.forEach((c) => {
+/** One net of the compiled netlist, by index (SimNet as a run binds it) */
+interface CompiledNet {
+  pinIds: string[];
+  /** Index of each wire on the net */
+  wires: number[];
+  /** The reader pins and their parts */
+  readers: number[];
+  readerOwners: number[];
+  /** The driver pins, their parts and their output slots */
+  drivers: number[];
+  driverOwners: number[];
+  driverSlots: number[];
+  /** The pins on the net whose part pulls it (PartNet.pull) or that pull it themselves (PartNet.pinPull) */
+  pulls: number[];
+  width: number;
+  widthList?: number[];
+  bitNet: boolean;
+  threads?: number[];
+}
+
+/** What the netlist was compiled from: a run whose circuit gives the same, part by part and wire by wire, reuses it */
+interface TopologyKey {
+  compIds: string[];
+  types: string[];
+  /** Per part: number of inputs, number of outputs */
+  pinCounts: number[];
+  /** Per pin: id, kind (input / output) */
+  pinIds: string[];
+  pinKinds: string[];
+  /** Per pin: grid x, grid y, width (pin.width ?? 1) */
+  pinGeo: number[];
+  /** Tunnel names, in part order (parts with PartNet.joinKey) */
+  joinKeys: string[];
+  /** Splitter links, flattened, in part order (parts with PartNet.bitLinks); a part's count first */
+  bitLinks: (string | number)[];
+  /** Per wire, as the compiler reads it */
+  wires: WireKey[];
+}
+interface WireKey {
+  id: string;
+  /** Grid points: start, end (both or neither), branch; NaN when absent */
+  sx: number;
+  sy: number;
+  ex: number;
+  ey: number;
+  hasEnd: boolean;
+  hasStart: boolean;
+  bx: number;
+  by: number;
+  hasBranch: boolean;
+  from: string | undefined;
+  to: string | undefined;
+}
+
+interface Topology {
+  key: TopologyKey;
+  nets: CompiledNet[];
+  netOfPin: Map<string, number>;
+  threadMembers: [number, number][][];
+  /** The part of each pin, by pin index */
+  pinComp: number[];
+}
+
+const snap10 = (v: number) => Math.round(v / 10) * 10;
+
+function wireKeyOf(w: CircuitWire): WireKey {
+  return {
+    id: w.id,
+    hasStart: !!w.startPoint,
+    sx: w.startPoint ? snap10(w.startPoint.x) : NaN,
+    sy: w.startPoint ? snap10(w.startPoint.y) : NaN,
+    hasEnd: !!w.endPoint,
+    ex: w.endPoint ? snap10(w.endPoint.x) : NaN,
+    ey: w.endPoint ? snap10(w.endPoint.y) : NaN,
+    hasBranch: !!w.branchPoint,
+    bx: w.branchPoint ? snap10(w.branchPoint.x) : NaN,
+    by: w.branchPoint ? snap10(w.branchPoint.y) : NaN,
+    from: w.fromPinId,
+    to: w.toPinId,
+  };
+}
+
+function sameWireKey(k: WireKey, w: CircuitWire): boolean {
+  if (k.id !== w.id || k.from !== w.fromPinId || k.to !== w.toPinId) return false;
+  if (k.hasStart !== !!w.startPoint || k.hasEnd !== !!w.endPoint || k.hasBranch !== !!w.branchPoint) return false;
+  if (w.startPoint && (k.sx !== snap10(w.startPoint.x) || k.sy !== snap10(w.startPoint.y))) return false;
+  if (w.endPoint && (k.ex !== snap10(w.endPoint.x) || k.ey !== snap10(w.endPoint.y))) return false;
+  if (w.branchPoint && (k.bx !== snap10(w.branchPoint.x) || k.by !== snap10(w.branchPoint.y))) return false;
+  return true;
+}
+
+function topologyKeyOf(comps: CircuitComponentInstance[], wires: CircuitWire[]): TopologyKey {
+  const key: TopologyKey = { compIds: [], types: [], pinCounts: [], pinIds: [], pinKinds: [], pinGeo: [], joinKeys: [], bitLinks: [], wires: wires.map(wireKeyOf) };
+  for (const c of comps) {
+    key.compIds.push(c.id);
+    key.types.push(c.type);
+    key.pinCounts.push(c.inputs.length, c.outputs.length);
+    for (const p of c.inputs) {
+      key.pinIds.push(p.id);
+      key.pinKinds.push(p.type);
+      key.pinGeo.push(snap10(p.x), snap10(p.y), p.width ?? 1);
+    }
+    for (const p of c.outputs) {
+      key.pinIds.push(p.id);
+      key.pinKinds.push(p.type);
+      key.pinGeo.push(snap10(p.x), snap10(p.y), p.width ?? 1);
+    }
+    const net = getPart(c.type)?.net;
+    if (net?.joinKey) key.joinKeys.push(net.joinKey(c));
+    if (net?.bitLinks) {
+      const links = net.bitLinks(c);
+      key.bitLinks.push(links.length);
+      for (const l of links) key.bitLinks.push(...l);
+    }
+  }
+  return key;
+}
+
+/** The circuit has the topology the key was taken from */
+function topologyMatches(key: TopologyKey, comps: CircuitComponentInstance[], wires: CircuitWire[]): boolean {
+  if (key.compIds.length !== comps.length || key.wires.length !== wires.length) return false;
+  let p = 0;
+  let j = 0;
+  let b = 0;
+  const samePin = (pin: CircuitPin) => {
+    const ok =
+      key.pinIds[p] === pin.id &&
+      key.pinKinds[p] === pin.type &&
+      key.pinGeo[3 * p] === snap10(pin.x) &&
+      key.pinGeo[3 * p + 1] === snap10(pin.y) &&
+      key.pinGeo[3 * p + 2] === (pin.width ?? 1);
+    p++;
+    return ok;
+  };
+  for (let ci = 0; ci < comps.length; ci++) {
+    const c = comps[ci];
+    if (key.compIds[ci] !== c.id || key.types[ci] !== c.type) return false;
+    if (key.pinCounts[2 * ci] !== c.inputs.length || key.pinCounts[2 * ci + 1] !== c.outputs.length) return false;
+    for (const pin of c.inputs) if (!samePin(pin)) return false;
+    for (const pin of c.outputs) if (!samePin(pin)) return false;
+    const net = getPart(c.type)?.net;
+    if (net?.joinKey && key.joinKeys[j++] !== net.joinKey(c)) return false;
+    if (net?.bitLinks) {
+      const links = net.bitLinks(c);
+      if (key.bitLinks[b++] !== links.length) return false;
+      for (const l of links) for (const v of l) if (key.bitLinks[b++] !== v) return false;
+    }
+  }
+  for (let i = 0; i < wires.length; i++) if (!sameWireKey(key.wires[i], wires[i])) return false;
+  return true;
+}
+
+/** Compiled netlists of the last circuits run (the canvas's circuit and the inner circuits of its ICs), newest last */
+const topologyCache: Topology[] = [];
+const TOPOLOGY_CACHE_SIZE = 64;
+
+/** The compiled netlist of the circuit: from the cache when its topology was compiled before */
+function topologyOf(comps: CircuitComponentInstance[], wires: CircuitWire[]): Topology {
+  for (let i = topologyCache.length - 1; i >= 0; i--) {
+    const t = topologyCache[i];
+    if (!topologyMatches(t.key, comps, wires)) continue;
+    if (i !== topologyCache.length - 1) {
+      topologyCache.splice(i, 1);
+      topologyCache.push(t);
+    }
+    return t;
+  }
+  const t = compileTopology(comps, wires);
+  topologyCache.push(t);
+  if (topologyCache.length > TOPOLOGY_CACHE_SIZE) topologyCache.shift();
+  return t;
+}
+
+function compileTopology(comps: CircuitComponentInstance[], newWires: CircuitWire[]): Topology {
+  // Pins by index (part by part, inputs then outputs), with their part and output slot
+  const pinAt: CircuitPin[] = [];
+  const pinComp: number[] = [];
+  const pinSlot: number[] = [];
+  let slot = 0;
+  comps.forEach((c, ci) => {
     c.inputs.forEach((p) => {
-      pinMap.set(p.id, p);
-      pinOwner.set(p.id, c);
+      pinAt.push(p);
+      pinComp.push(ci);
+      pinSlot.push(-1);
     });
     c.outputs.forEach((p) => {
-      pinMap.set(p.id, p);
-      pinOwner.set(p.id, c);
+      pinAt.push(p);
+      pinComp.push(ci);
+      pinSlot.push(slot++);
     });
   });
+
+  // Helper map to quickly lookup pins (a pin id given twice is the last pin with it)
+  const pinMap = new Map<string, number>();
+  pinAt.forEach((p, k) => pinMap.set(p.id, k));
 
   // ---- Compile the netlist: pins on the same 10px grid point, wires and same-named tunnels form one net
   const parent = new Map<string, string>();
@@ -941,28 +1101,21 @@ function createSliceEngine(
   }
 
   // Connect pins to their 10px snapped grid locations (Logisim CircuitWires coordinate connectivity)
-  pinMap.forEach((pin, pinId) => {
-    const gx = Math.round(pin.x / 10) * 10;
-    const gy = Math.round(pin.y / 10) * 10;
-    unionPins(pinId, `loc_${gx}_${gy}`);
+  pinMap.forEach((k, pinId) => {
+    const pin = pinAt[k];
+    unionPins(pinId, `loc_${snap10(pin.x)}_${snap10(pin.y)}`);
   });
 
   // Connect pins and grid locations via wires
   newWires.forEach((w) => {
     if (w.startPoint && w.endPoint) {
-      const sx = Math.round(w.startPoint.x / 10) * 10;
-      const sy = Math.round(w.startPoint.y / 10) * 10;
-      const ex = Math.round(w.endPoint.x / 10) * 10;
-      const ey = Math.round(w.endPoint.y / 10) * 10;
-      unionPins(`loc_${sx}_${sy}`, `loc_${ex}_${ey}`);
+      unionPins(`loc_${snap10(w.startPoint.x)}_${snap10(w.startPoint.y)}`, `loc_${snap10(w.endPoint.x)}_${snap10(w.endPoint.y)}`);
     } else {
       if (w.fromPinId && w.toPinId) {
         unionPins(w.fromPinId, w.toPinId);
       }
       if (w.branchPoint && w.toPinId) {
-        const bx = Math.round(w.branchPoint.x / 10) * 10;
-        const by = Math.round(w.branchPoint.y / 10) * 10;
-        unionPins(`loc_${bx}_${by}`, w.toPinId);
+        unionPins(`loc_${snap10(w.branchPoint.x)}_${snap10(w.branchPoint.y)}`, w.toPinId);
       }
     }
   });
@@ -990,14 +1143,12 @@ function createSliceEngine(
     if (!netPins.has(root)) netPins.set(root, []);
     netPins.get(root)!.push(pinId);
   });
-  const netWires = new Map<string, CircuitWire[]>();
-  newWires.forEach((w) => {
-    const key = w.startPoint
-      ? `loc_${Math.round(w.startPoint.x / 10) * 10}_${Math.round(w.startPoint.y / 10) * 10}`
-      : w.fromPinId || w.id;
+  const netWires = new Map<string, number[]>();
+  newWires.forEach((w, wi) => {
+    const key = w.startPoint ? `loc_${snap10(w.startPoint.x)}_${snap10(w.startPoint.y)}` : w.fromPinId || w.id;
     const root = findRoot(key);
     if (!netWires.has(root)) netWires.set(root, []);
-    netWires.get(root)!.push(w);
+    netWires.get(root)!.push(wi);
     if (!netPins.has(root)) netPins.set(root, []);
   });
 
@@ -1015,17 +1166,19 @@ function createSliceEngine(
     linkedNets.add(b);
   });
 
-  const nets: SimNet[] = [];
+  const nets: CompiledNet[] = [];
   const netOfRoot = new Map<string, number>();
   const netOfPin = new Map<string, number>();
   netPins.forEach((pinIds, root) => {
     // Width of the net from the pins on it (Logisim CircuitWires bundle widths); tunnels, probes and pull resistors
     // take the width of the net they sit on. 0 = pins of different widths meet (Logisim "Incompatible widths")
     const widths = new Set<number>();
-    const net: SimNet = { pinIds, wires: netWires.get(root) || [], readers: [], readerOwners: [], drivers: [], driverOwners: [], driverSlots: [], driverReleased: [], width: 1, bitNet: false };
+    const net: CompiledNet = { pinIds, wires: netWires.get(root) || [], readers: [], readerOwners: [], drivers: [], driverOwners: [], driverSlots: [], pulls: [], width: 1, bitNet: false };
     pinIds.forEach((pinId) => {
-      const pin = pinMap.get(pinId)!;
-      const owner = pinOwner.get(pinId)!;
+      const k = pinMap.get(pinId)!;
+      const pin = pinAt[k];
+      const ci = pinComp[k];
+      const owner = comps[ci];
       const ownerNet = getPart(owner.type)?.net;
       if (!ownerNet?.widthFollower) {
         const w = pin.width ?? 1;
@@ -1033,16 +1186,18 @@ function createSliceEngine(
         if (w > 0) widths.add(w);
       }
       if (pin.type === 'input' || !!ownerNet?.readsNet) {
-        net.readers.push(pin);
-        net.readerOwners.push(compIndex.get(owner)!);
+        net.readers.push(k);
+        net.readerOwners.push(ci);
       }
       // A passive part (a tunnel, a splitter) never drives; a released one (a tri-state buffer) is checked per slice
       if (pin.type === 'output' && !ownerNet?.passive) {
-        net.drivers.push(pin);
-        net.driverOwners.push(owner);
-        net.driverSlots.push(slotOf.get(pin)!);
-        net.driverReleased.push(ownerNet?.released);
+        net.drivers.push(k);
+        net.driverOwners.push(ci);
+        net.driverSlots.push(pinSlot[k]);
       }
+      // The pulls on the net (Logisim pull resistors, pins with a built-in pull-up); a pin pull reads the owner's
+      // first pin with the id
+      if (ownerNet?.pull || ownerNet?.pinPull) net.pulls.push(k);
       netOfPin.set(pinId, nets.length);
     });
     if (widths.size > 1) {
@@ -1094,6 +1249,64 @@ function createSliceEngine(
       net.threads.push(t);
     }
   });
+
+  return { key: topologyKeyOf(comps, newWires), nets, netOfPin, threadMembers, pinComp };
+}
+
+/**
+ * `nest`: the engine of an IC's inner circuit in a timed run, sharing the run's queue; portDrivers are the inner parts
+ * that drive its input ports
+ */
+function createSliceEngine(
+  components: CircuitComponentInstance[],
+  wires: CircuitWire[],
+  timed = false,
+  nest?: { queue: TimedQueue; depth: number; portDrivers: number[]; keys: Set<string> },
+  options?: SimulationOptions,
+): EngineNode {
+  // The run's own copy: the caller's parts and wires are not changed
+  const comps: CircuitComponentInstance[] = components.map((c) => ({
+    ...c,
+    inputs: c.inputs.map((p) => ({ ...p })),
+    outputs: c.outputs.map((p) => ({ ...p })),
+    state: { ...c.state },
+  }));
+  const newWires: CircuitWire[] = wires.map((w) => ({ ...w }));
+  const count = comps.length;
+  const parts = comps.map((c) => getPart(c.type));
+  // Every output pin of the run has a slot: part i's outputs start at outBase[i]
+  const outBase = new Int32Array(count + 1);
+  for (let i = 0; i < count; i++) outBase[i + 1] = outBase[i] + comps[i].outputs.length;
+  // The run's pins in the compiled netlist's order (part by part, inputs then outputs), and its output slots
+  const pinAt: CircuitPin[] = [];
+  const slotPins: CircuitPin[] = [];
+  comps.forEach((c) => {
+    c.inputs.forEach((p) => pinAt.push(p));
+    c.outputs.forEach((p) => {
+      pinAt.push(p);
+      slotPins.push(p);
+    });
+  });
+
+  // The compiled netlist, bound to the run's parts and wires (each run has its own nets: they hold its values)
+  const topology = topologyOf(components, wires);
+  const { netOfPin, threadMembers } = topology;
+  const nets: SimNet[] = topology.nets.map((n) => ({
+    pinIds: n.pinIds,
+    wires: n.wires.map((wi) => newWires[wi]),
+    readers: n.readers.map((k) => pinAt[k]),
+    readerOwners: n.readerOwners,
+    drivers: n.drivers.map((k) => pinAt[k]),
+    driverOwners: n.driverOwners.map((ci) => comps[ci]),
+    driverSlots: n.driverSlots,
+    driverReleased: n.driverOwners.map((ci) => parts[ci]?.net?.released),
+    pulls: n.pulls.map((k) => pinAt[k]),
+    pullOwners: n.pulls.map((k) => topology.pinComp[k]),
+    width: n.width,
+    widthList: n.widthList,
+    bitNet: n.bitNet,
+    threads: n.threads,
+  }));
   const threadValue: SignalValue[] = new Array(threadMembers.length);
   const threadConflict: boolean[] = new Array(threadMembers.length);
 
@@ -1106,19 +1319,22 @@ function createSliceEngine(
   };
 
   // The pulls on a net (Logisim pull resistors, pins with a built-in pull-up)
-  const netPulls = (pinIds: string[], pulls: Set<SignalValue> = new Set()): Set<SignalValue> => {
-    pinIds.forEach((pinId) => {
-      const owner = pinOwner.get(pinId);
-      const ownPull = owner && getPart(owner.type)?.net?.pull?.(owner);
+  const netPulls = (net: SimNet, pulls: Set<SignalValue> = new Set()): Set<SignalValue> => {
+    for (let i = 0; i < net.pulls.length; i++) {
+      const ci = net.pullOwners[i];
+      const owner = comps[ci];
+      const partNet = parts[ci]?.net;
+      const ownPull = partNet?.pull?.(owner);
       if (ownPull !== undefined && ownPull !== null) pulls.add(ownPull);
       // A pin of its own that pulls (a TTL pin with a built-in pull-up, the 7447's BI'/RBO')
-      const pinPull = owner && getPart(owner.type)?.net?.pinPull;
+      const pinPull = partNet?.pinPull;
       if (pinPull) {
-        const pin = [...owner!.inputs, ...owner!.outputs].find((q) => q.id === pinId);
-        const level = pin && pinPull(owner!, pin);
+        const id = net.pulls[i].id;
+        const pin = [...owner.inputs, ...owner.outputs].find((q) => q.id === id);
+        const level = pin && pinPull(owner, pin);
         if (level !== undefined) pulls.add(level);
       }
-    });
+    }
     return pulls;
   };
   // The values a net's active drivers put on it (a released tri-state buffer does not drive)
@@ -1332,7 +1548,7 @@ function createSliceEngine(
       driverValues(net, -1, driverVals);
       // Logisim value model: floating and unknown drivers don't count (x combined with 1 is 1),
       // an undriven net floats (Z) or stays unknown (X), and differing driven values short each other out (E)
-      assignNet(net, applyPulls(resolveDrivers(driverVals), netPulls(net.pinIds)), undefined, isConflict(driverVals), false, changedWires);
+      assignNet(net, applyPulls(resolveDrivers(driverVals), netPulls(net)), undefined, isConflict(driverVals), false, changedWires);
     }
     if (dirtyThreads.length === 0) return;
     // Multi-bit and linked nets: a thread's value comes from the drivers of every net it runs through
@@ -1343,7 +1559,7 @@ function createSliceEngine(
       const pulls = new Set<SignalValue>();
       threadMembers[t].forEach(([ni, b]) => {
         driverValues(nets[ni], b, driverVals);
-        netPulls(nets[ni].pinIds, pulls);
+        netPulls(nets[ni], pulls);
         if (!netSeen[ni]) {
           netSeen[ni] = 1;
           toAssign.push(ni);
