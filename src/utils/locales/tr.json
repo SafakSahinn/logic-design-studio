@@ -86,7 +86,8 @@
     "header2": "# Değer: bit sayısı kadar 0/1 (ör. 0101), 0x onaltılık ya da ondalık; x = önemsiz bit, <DC> = her değer, <float> = yüzer.",
     "headerSequential": "# Sıralı test: aynı <set> içindeki adımlar sıfırlanmadan <seq> sırasıyla koşar; ilk adımdan sonra her adım bir saat tikiyle başlar.",
     "headerSwept": "# Girişler {{bits}} bit; yalnız ilk {{swept}} girişin ({{sweptBits}} bit) kombinasyonları gezildi, öbürleri tuvaldeki değerinde.",
-    "headerStepLimit": "# Adım sınırı: {{all}} kombinasyonun ilk {{combos}} tanesi."
+    "headerStepLimit": "# Adım sınırı: {{all}} kombinasyonun ilk {{combos}} tanesi.",
+    "headerOscillating": "# Uyarı: devre {{total}} adımın {{count}} tanesinde salınıyor (oturmuyor); bu adımların beklenen değerleri anlamsız, test onları başarısız sayar."
   },
   "subcircuit": {
     "defaultName": "Özel Entegre Devre",

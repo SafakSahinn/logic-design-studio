@@ -86,7 +86,8 @@
     "header2": "# Value: as many 0/1 as bits (e.g. 0101), 0x hexadecimal or decimal; x = don't-care bit, <DC> = any value, <float> = floating.",
     "headerSequential": "# Sequential test: the steps of one <set> run in <seq> order without a reset; after the first step every step starts with a clock tick.",
     "headerSwept": "# The inputs are {{bits}} bits; only the combinations of the first {{swept}} inputs ({{sweptBits}} bits) were swept, the others stay at their canvas values.",
-    "headerStepLimit": "# Step limit: the first {{combos}} of {{all}} combinations."
+    "headerStepLimit": "# Step limit: the first {{combos}} of {{all}} combinations.",
+    "headerOscillating": "# Warning: the circuit oscillates (does not settle) in {{count}} of {{total}} steps; their expected values mean nothing and the test fails them."
   },
   "subcircuit": {
     "defaultName": "Custom IC",

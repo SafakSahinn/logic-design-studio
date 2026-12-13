@@ -476,8 +476,8 @@
   ]
  },
  "sr_race_s2_r2": {
-  "unitTv": "4ccab0e7",
-  "timedTv": "3b8c6ba7",
+  "unitTv": "f8072f8f",
+  "timedTv": "32d30fcf",
   "unit": {
    "fail": [
     5,
@@ -1630,8 +1630,8 @@
   ]
  },
  "osc_en_ring_k0": {
-  "unitTv": "0388ffe5",
-  "timedTv": "16bea5a7",
+  "unitTv": "4777b6bc",
+  "timedTv": "e62a9892",
   "unit": {
    "fail": [
     3,
@@ -2098,8 +2098,8 @@
   ]
  },
  "osc_en_ring_k1": {
-  "unitTv": "0388ffe5",
-  "timedTv": "0388ffe5",
+  "unitTv": "4777b6bc",
+  "timedTv": "4777b6bc",
   "unit": {
    "fail": [
     3,
@@ -2566,8 +2566,8 @@
   ]
  },
  "osc_en_ring_k2": {
-  "unitTv": "0388ffe5",
-  "timedTv": "0388ffe5",
+  "unitTv": "4777b6bc",
+  "timedTv": "4777b6bc",
   "unit": {
    "fail": [
     3,
@@ -3034,8 +3034,8 @@
   ]
  },
  "osc_en_ring_k4": {
-  "unitTv": "16bea5a7",
-  "timedTv": "16bea5a7",
+  "unitTv": "e62a9892",
+  "timedTv": "e62a9892",
   "unit": {
    "fail": [
     3,
@@ -3502,8 +3502,8 @@
   ]
  },
  "osc_en_ring_and": {
-  "unitTv": "a1c3f411",
-  "timedTv": "a1c3f411",
+  "unitTv": "98f82940",
+  "timedTv": "98f82940",
   "unit": {
    "fail": [
     3,
@@ -3970,8 +3970,8 @@
   ]
  },
  "osc_en2_ring": {
-  "unitTv": "df9e6467",
-  "timedTv": "c0a8cbad",
+  "unitTv": "36d4dd2d",
+  "timedTv": "b99c5d53",
   "unit": {
    "fail": [
     7,

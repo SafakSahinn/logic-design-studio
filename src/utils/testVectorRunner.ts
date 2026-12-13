@@ -6,6 +6,7 @@ import {
   getInputSignalNames,
   isInputVariable,
   simulateCircuit,
+  type SimulationOptions,
 } from './circuitEngine';
 import { getTopLevelPorts } from './hdlGenerator';
 import { getPart, isClockPart, partNamesAll, type PartId } from '../parts';
@@ -445,17 +446,27 @@ export interface TestbenchResult {
   errors?: string[];
 }
 
+// Test vector runs with delay noise but no seed take this one, so a vector generated with noise passes when it runs
+// again on the same circuit, and the same run gives the same rows every time (the canvas's own runs keep drawing
+// from the engine's shared noise stream)
+const TEST_NOISE_SEED = 1;
+const testOptions = (options?: SimulationOptions): SimulationOptions | undefined =>
+  options?.noise && options.noiseSeed === undefined ? { ...options, noiseSeed: TEST_NOISE_SEED } : options;
+
 /**
  * Run parsed rows on the circuit. Returns, for every row, the bits of every column after the row's step
- * (inputs as driven, outputs and clocks as read) and whether the circuit oscillated.
+ * (inputs as driven, outputs and clocks as read) and whether the circuit oscillated. `options` are the engine's
+ * simulation options (the project's timing setting); without them the rows run in unit delay.
  */
 export function evaluateTestRows(
   components: CircuitComponentInstance[],
   wires: CircuitWire[],
   columns: TvSignal[],
-  rows: TvRow[]
+  rows: TvRow[],
+  options?: SimulationOptions
 ): { actual: SignalValue[][]; oscillating: boolean; driveErrors: string[] }[] {
   const out: { actual: SignalValue[][]; oscillating: boolean; driveErrors: string[] }[] = [];
+  options = testOptions(options);
   let comps = components;
   let curWires = wires;
   let curSet = -1;
@@ -468,14 +479,14 @@ export function evaluateTestRows(
     curSet = row.set;
     curSeq = row.seq;
     if (reset) {
-      const sim = simulateCircuit(resetCircuitState(components), wires);
+      const sim = simulateCircuit(resetCircuitState(components), wires, undefined, options);
       comps = sim.components;
       curWires = sim.wires;
       oscillating = !!sim.oscillating;
     } else if (!oscillating) {
       // Clock tick first (Logisim-evolution ticks every clock, then sets the step's inputs)
       const ticked = tickClocks(comps).map((c) => (clockIds.has(c.id) ? cloneComp(c) : c));
-      const sim = simulateCircuit(ticked, curWires);
+      const sim = simulateCircuit(ticked, curWires, undefined, options);
       comps = sim.components;
       curWires = sim.wires;
       oscillating = !!sim.oscillating;
@@ -488,7 +499,7 @@ export function evaluateTestRows(
         const err = driveInput(driven, sig, row.cells[i]);
         if (err) driveErrors.push(err);
       });
-      const sim = simulateCircuit(driven, curWires);
+      const sim = simulateCircuit(driven, curWires, undefined, options);
       comps = sim.components;
       curWires = sim.wires;
       oscillating = !!sim.oscillating;
@@ -498,11 +509,12 @@ export function evaluateTestRows(
   return out;
 }
 
-/** Run a test vector text (either format) on the circuit and compare expected vs actual values */
+/** Run a test vector text (either format) on the circuit and compare expected vs actual values, with `options` */
 export function runCircuitTestbench(
   components: CircuitComponentInstance[],
   wires: CircuitWire[],
-  rawVectorText: string
+  rawVectorText: string,
+  options?: SimulationOptions
 ): TestbenchResult {
   const startTime = performance.now();
   const tv = parseTestVector(components, wires, rawVectorText);
@@ -520,7 +532,7 @@ export function runCircuitTestbench(
   };
   if (tv.errors.length > 0) return finish([], tv.errors);
 
-  const results = evaluateTestRows(components, wires, tv.columns, tv.rows);
+  const results = evaluateTestRows(components, wires, tv.columns, tv.rows, options);
   const rows: TestVectorRow[] = tv.rows.map((row, ri) => {
     const res = results[ri];
     const inputValues: Record<string, SignalValue | string> = {};
@@ -586,10 +598,13 @@ const pad = (s: string, w: number) => (s.length >= w ? s : s + ' '.repeat(w - s.
  * current results, so the file checks that the circuit (or its generated HDL) still behaves the same.
  * A circuit with a clock or memory gets one sequence (<set> 1): the inputs change on the steps where the
  * clock falls and hold while it rises, two steps per input combination, between `minSteps` and `maxSteps` steps.
+ * The circuit runs with `options` (the project's timing setting; with noise and no seed, a fixed seed). Steps where it oscillates get a warning line:
+ * their expected values are whatever the run stopped on, and the runner fails them.
  */
 export function generateExhaustiveTestVector(
   components: CircuitComponentInstance[],
   wires: CircuitWire[],
+  options?: SimulationOptions,
   maxInputs = 10,
   maxSteps = 256,
   minSteps = 32
@@ -612,7 +627,7 @@ export function generateExhaustiveTestVector(
   const combos = sequential ? Math.min(Math.max(allCombos, Math.ceil(minSteps / 2)), Math.floor(maxSteps / 2)) : allCombos;
 
   // Values of the un-swept inputs: their canvas values
-  const canvas = simulateCircuit(components.map(cloneComp), wires).components;
+  const canvas = simulateCircuit(components.map(cloneComp), wires, undefined, testOptions(options)).components;
   const held = ins.map((s) => readSignal(canvas, s));
   const comboBits = (r: number): VectorBit[][] => {
     let rest = r;
@@ -635,7 +650,7 @@ export function generateExhaustiveTestVector(
       rows.push({ line: 0, set: 1, seq: rows.length + 1, cells, errors: [] });
     } else rows.push({ line: 0, set: 0, seq: 0, cells, errors: [] });
   }
-  const results = evaluateTestRows(components, wires, columns, rows);
+  const results = evaluateTestRows(components, wires, columns, rows, options);
 
   const head = columns.map((s) => (s.width > 1 ? `${s.name}[${s.width}]` : s.name));
   if (sequential) head.push('<set>', '<seq>');
@@ -655,6 +670,8 @@ export function generateExhaustiveTestVector(
     lines.push(te('testVector.headerSwept', { bits: ins.reduce((a, s) => a + s.width, 0), swept, sweptBits }));
   }
   if (sequential && combos < allCombos) lines.push(te('testVector.headerStepLimit', { all: allCombos, combos }));
+  const oscillating = results.filter((r) => r.oscillating).length;
+  if (oscillating > 0) lines.push(te('testVector.headerOscillating', { count: oscillating, total: rows.length }));
   lines.push(head.map((h, i) => pad(h, widths[i])).join(' ').trimEnd());
   for (const r of table) lines.push(r.map((v, i) => pad(v, widths[i])).join(' ').trimEnd());
   return lines.join('\n');

@@ -2601,7 +2601,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   };
 
   // HDL testbench from the test vector in the testbench window (generated from all inputs when it is empty);
-  // it instantiates the module / entity of the HDL file above, so the two are simulated together
+  // it instantiates the module / entity of the HDL file above, so the two are simulated together. The vector is
+  // generated in unit delay whatever the project's timing: HDL simulators run the module without part delays
   const handleDownloadTestbench = (lang: 'verilog' | 'vhdl') => {
     const typed = testbenchText.trim();
     const text = typed && !SUPPORTED_LANGUAGES.some((lng) => typed.startsWith(i18n.t('engine:testVector.nothingToTest', { lng }))) ? testbenchText : generateExhaustiveTestVector(components, wires);
@@ -2697,10 +2698,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     showToast(tc('toast.memoryUpdated'));
   };
 
-  // Run Testbench Handler
+  // Run Testbench Handler: test vectors run with the project's simulation settings, like the canvas (7g-4e)
   const handleRunTestbench = () => {
     try {
-      const res = runCircuitTestbench(components, wires, testbenchText);
+      const res = runCircuitTestbench(components, wires, testbenchText, simOptionsRef.current);
       setTestbenchResult(res);
       if (res.errors) showToast(tc('toast.vectorUnreadable', { error: res.errors[0] }));
       else showToast(tc('toast.testDone', { passedTests: res.passedTests, totalTests: res.totalTests, successRate: res.successRate }));
@@ -2711,7 +2712,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Auto-generate testbench text
   const handleAutoGenerateTestbench = () => {
-    const generated = generateExhaustiveTestVector(components, wires);
+    const generated = generateExhaustiveTestVector(components, wires, simOptionsRef.current);
     setTestbenchText(generated);
     setTestbenchResult(null);
     showToast(tc('toast.vectorGenerated'));

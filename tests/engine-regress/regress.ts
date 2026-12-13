@@ -2,9 +2,8 @@
 // in steps 7g-4a to 7g-4c, in unit delay and in timed mode. The checked results are frozen in expected.json; this file
 // rebuilds the circuits, runs them again and compares. Logisim-evolution is not run here.
 //
-// Bundled and run by run.mjs (npm run test:engine). Not part of the app build. run.mjs wraps simulateCircuit so that
-// a call without options uses globalThis.__LDS_OPTS: the test vector generator and runner have no options of their
-// own and always run in unit delay otherwise.
+// Bundled and run by run.mjs (npm run test:engine). Not part of the app build. The test vector generator and runner
+// take the simulation options as an argument (7g-4e), as the app passes the project's settings.
 //
 // What is checked:
 // - every probe, per mode: a fingerprint of the generated test vector (its expected values are the engine's results)
@@ -12,7 +11,10 @@
 //   noise (seeds 1 to 5);
 // - noise invariants: a probe whose two paths do not arrive at the same time gives the same rows with noise as
 //   without it; with noise no probe starts or stops oscillating; the same seed gives the same rows twice;
-// - registers, RAM and ROM writing the same contents again do not count as a change: timed runs settle (7g-4a).
+// - registers, RAM and ROM writing the same contents again do not count as a change: timed runs settle (7g-4a);
+// - the project settings (7g-4e): the default is part delays, a file without settings opens with it, a file that
+//   stores unit delay keeps it; the generator marks a vector whose circuit oscillates, and only then; with noise
+//   and no seed, a generated vector passes its own run (only oscillating rows fail) and runs give the same rows.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createComponentInstance, simulateCircuit, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
 import { configureArithPins } from '../../src/parts/shared/arith';
@@ -20,9 +22,10 @@ import { configureSplitter } from '../../src/parts/splitter/model';
 import { buildSubcircuitFromSelection, createSubcircuitInstance, registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { generateExhaustiveTestVector, runCircuitTestbench } from '../../src/utils/testVectorRunner';
 import { te } from '../../src/utils/engineText';
+import { DEFAULT_SIMULATION_SETTINGS, readSimulationSettings, simulationOptionsOf } from '../../src/utils/simulationSettings';
 import type { CircuitComponentInstance as C, CircuitWire as W, CustomSubcircuit } from '../../src/types/circuit';
 
-const g = globalThis as { __LDS_OPTS?: object; localStorage?: unknown };
+const g = globalThis as { localStorage?: unknown };
 // registerSubcircuit reads and writes saved subcircuits: an empty in-memory store stands in for the browser's
 const store = new Map<string, string>();
 g.localStorage ??= { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
@@ -301,27 +304,21 @@ const fnv = (s: string) => {
   return h.toString(16).padStart(8, '0');
 };
 type Rows = { fail: number[]; osc: number[] };
-const withOpts = <T>(opts: object | undefined, f: () => T): T => {
-  g.__LDS_OPTS = opts;
-  try {
-    return f();
-  } finally {
-    g.__LDS_OPTS = undefined;
-  }
-};
-const runRows = (p: Probe, tv: string, opts: object | undefined): Rows =>
-  withOpts(opts, () => {
-    const r = runCircuitTestbench(p.comps, p.wires, tv);
-    if (r.errors?.length) throw new Error(`${p.id}: ${r.errors.join('; ')}`);
-    const fail: number[] = [], osc: number[] = [];
-    const oscText = te('testVector.oscillating');
-    r.rows.forEach((x, i) => {
-      if (x.passed) return;
-      fail.push(i + 1);
-      if (x.mismatches?.includes(oscText)) osc.push(i + 1);
-    });
-    return { fail, osc };
+const runRows = (p: Probe, tv: string, opts: SimulationOptions | undefined): Rows => {
+  const r = runCircuitTestbench(p.comps, p.wires, tv, opts);
+  if (r.errors?.length) throw new Error(`${p.id}: ${r.errors.join('; ')}`);
+  const fail: number[] = [], osc: number[] = [];
+  const oscText = te('testVector.oscillating');
+  r.rows.forEach((x, i) => {
+    if (x.passed) return;
+    fail.push(i + 1);
+    if (x.mismatches?.includes(oscText)) osc.push(i + 1);
   });
+  return { fail, osc };
+};
+// The generator's oscillation warning line (7g-4e), recognised by its text before the numbers
+const oscWarning = te('testVector.headerOscillating', { count: '\u0000', total: '\u0000' }).split('\u0000')[0];
+const warns = (tv: string) => tv.split('\n').some((l) => l.startsWith(oscWarning));
 
 const TIMED: SimulationOptions = { timing: 'timed' };
 const SEEDS = [1, 2, 3, 4, 5];
@@ -332,7 +329,7 @@ const same = (a: Rows, b: Rows) => JSON.stringify(a) === JSON.stringify(b);
 
 for (const p of probes) {
   const tu = generateExhaustiveTestVector(p.comps, p.wires);
-  const tt = withOpts(TIMED, () => generateExhaustiveTestVector(p.comps, p.wires));
+  const tt = generateExhaustiveTestVector(p.comps, p.wires, TIMED);
   const r: Result = {
     unitTv: fnv(tu),
     timedTv: fnv(tt),
@@ -348,6 +345,33 @@ for (const p of probes) {
     if (JSON.stringify(n.osc) !== JSON.stringify(r.timed.osc)) errors.push(`${p.id}: noise seed ${SEEDS[i]} changes the oscillating rows (${n.osc} vs ${r.timed.osc})`);
     if (!p.race && !same(n, r.timed)) errors.push(`${p.id}: noise seed ${SEEDS[i]} changes a probe without a same-time race`);
   });
+  // noise without a seed (as the app passes it): the runner passes the vector the generator made, and twice the same
+  const NOISE: SimulationOptions = { ...TIMED, noise: 32 };
+  const tn = generateExhaustiveTestVector(p.comps, p.wires, NOISE);
+  const rn = runRows(p, tn, NOISE);
+  if (JSON.stringify(rn.fail) !== JSON.stringify(rn.osc)) errors.push(`${p.id}: unseeded noise vector fails its own rows ${rn.fail} (oscillating ${rn.osc})`);
+  if (!same(rn, runRows(p, tn, NOISE)) || tn !== generateExhaustiveTestVector(p.comps, p.wires, NOISE)) errors.push(`${p.id}: unseeded noise test vector runs differ`);
+  // the generator warns exactly when its own run of the circuit oscillates, which our runner then reports too
+  if (warns(tu) !== r.unit.osc.length > 0) errors.push(`${p.id}: unit vector oscillation warning ${warns(tu)}, oscillating rows ${r.unit.osc}`);
+  if (warns(tt) !== r.timed.osc.length > 0) errors.push(`${p.id}: timed vector oscillation warning ${warns(tt)}, oscillating rows ${r.timed.osc}`);
+}
+
+// Project settings (7g-4e): part delays by default; a file without settings (from before 7g-3) or with an unknown
+// timing opens with the default; a file that stores unit delay keeps it, and unit delay passes no engine options
+{
+  const show = (x: unknown) => JSON.stringify(x);
+  const cases: [unknown, object][] = [
+    [undefined, { timing: 'timed', noise: false }],
+    [{}, { timing: 'timed', noise: false }],
+    [{ timing: 'sideways' }, { timing: 'timed', noise: false }],
+    [{ timing: 'unit', noise: false }, { timing: 'unit', noise: false }],
+    [{ timing: 'unit', noise: true }, { timing: 'unit', noise: true }],
+    [{ timing: 'timed', noise: true }, { timing: 'timed', noise: true }],
+  ];
+  if (show(DEFAULT_SIMULATION_SETTINGS) !== show({ timing: 'timed', noise: false })) errors.push(`settings: default ${show(DEFAULT_SIMULATION_SETTINGS)}`);
+  for (const [raw, want] of cases) if (show(readSimulationSettings(raw)) !== show(want)) errors.push(`settings: ${show(raw)} reads as ${show(readSimulationSettings(raw))}, expected ${show(want)}`);
+  const opts = [simulationOptionsOf({ timing: 'unit', noise: true }), simulationOptionsOf({ timing: 'timed', noise: false }), simulationOptionsOf({ timing: 'timed', noise: true })];
+  if (show(opts) !== show([undefined, { timing: 'timed' }, { timing: 'timed', noise: 32 }].map((o) => o ?? null))) errors.push(`settings: engine options ${show(opts)}`);
 }
 
 // Registers, RAM and ROM writing the same contents again (7g-4a): runs settle and keep the values (a clocked

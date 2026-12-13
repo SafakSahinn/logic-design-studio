@@ -9,17 +9,22 @@ export interface SimulationSettings {
   noise: boolean;
 }
 
-export const DEFAULT_SIMULATION_SETTINGS: SimulationSettings = { timing: 'unit', noise: false };
+// Part delays by default (step 7g-4e), as Logisim-evolution always runs; unit delay is one click away in the
+// Simulation menu, and a project saved with it keeps it
+export const DEFAULT_SIMULATION_SETTINGS: SimulationSettings = { timing: 'timed', noise: false };
 
 /** The noise setting the checkbox stands for (Logisim-evolution's Options: simrand 32 when checked) */
 export const NOISE_LEVEL = 32;
 
-/** Settings read from a project file or autosave; anything missing or unknown takes the default */
+/**
+ * Settings read from a project file or autosave; anything missing or unknown takes the default. Files from before
+ * step 7g-3 have no settings and open with the default (part delays); every file since stores its own timing.
+ */
 export function readSimulationSettings(raw: unknown): SimulationSettings {
   if (!raw || typeof raw !== 'object') return DEFAULT_SIMULATION_SETTINGS;
   const r = raw as Record<string, unknown>;
   return {
-    timing: r.timing === 'timed' ? 'timed' : 'unit',
+    timing: r.timing === 'unit' || r.timing === 'timed' ? r.timing : DEFAULT_SIMULATION_SETTINGS.timing,
     noise: r.noise === true,
   };
 }
