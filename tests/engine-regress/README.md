@@ -1,0 +1,38 @@
+# Engine regression tests
+
+`regress.ts` rebuilds a fixed set of probe circuits and checks the engine's results on them against
+`expected.json`. The results were checked against Logisim-evolution 5.0.0 when they were frozen (steps 7g-4a to
+7g-4c); Logisim-evolution is not run here. `run.mjs` bundles the file with rolldown and runs it with Node. It is not
+part of the app build.
+
+```sh
+npm run test:engine                # compare; exits with code 1 on any difference
+npm run test:engine -- --update    # write the current results to expected.json
+```
+
+Only run `--update` after an intended change to the engine's results, and check the new results first.
+
+| Probes | What they hold |
+| --- | --- |
+| `race_ff_*` | D and CLK of a flip-flop reached through different numbers of buffers: who arrives first. |
+| `glitch_clock_*`, `ripple_counter4` | Hazard pulses (AND, XOR, a ripple counter's decoder) clocking T flip-flops. |
+| `sr_race_*` | A cross-coupled NOR latch whose inputs fall at different times; equal times oscillate. |
+| `adder_*`, `multiplier_*` | Width-dependent part delays against a clock after N buffers. |
+| `ic_*` | The delay an IC boundary adds, one and two levels deep. |
+| `delay_attr4_*` | A buffer with its own delay setting (4). |
+| `osc_*` | Free NOT rings (they start undefined and stay so) and enabled rings that oscillate while enabled. |
+
+For every probe and mode the test stores a fingerprint of the generated test vector (its expected values are the
+engine's results) and the rows our own runner fails or finds oscillating, in unit delay, in timed mode and in timed
+mode with noise (`noise: 32`, seeds 1 to 5). It also checks these invariants:
+
+- with noise, only probes with two paths arriving at the same time (`race`) may change; no probe starts or stops
+  oscillating; the same seed gives the same rows twice;
+- registers, counters, RAM and ROM that write the same contents again do not count as a change: a timed run with an
+  event 1500 time units ahead ends at 1500 instead of reporting an oscillation (step 7g-4a); a clocked register and
+  RAM keep the values they write and an empty ROM reads 0, in both modes.
+
+The test vector generator and runner have no simulation options of their own. In the bundle, `run.mjs` therefore
+makes their own `simulateCircuit` calls (in `testVectorRunner.ts` only) use `globalThis.__LDS_OPTS` when they pass no
+options. The engine's internal calls, such as settling an IC, stay as they run in the app. The source files are not
+changed.

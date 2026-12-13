@@ -1,0 +1,426 @@
+// Engine regression tests (7g-4d). Fixed probe circuits whose results were checked against Logisim-evolution 5.0.0
+// in steps 7g-4a to 7g-4c, in unit delay and in timed mode. The checked results are frozen in expected.json; this file
+// rebuilds the circuits, runs them again and compares. Logisim-evolution is not run here.
+//
+// Bundled and run by run.mjs (npm run test:engine). Not part of the app build. run.mjs wraps simulateCircuit so that
+// a call without options uses globalThis.__LDS_OPTS: the test vector generator and runner have no options of their
+// own and always run in unit delay otherwise.
+//
+// What is checked:
+// - every probe, per mode: a fingerprint of the generated test vector (its expected values are the engine's results)
+//   and the rows our own runner fails or finds oscillating on it, for unit delay, timed mode and timed mode with
+//   noise (seeds 1 to 5);
+// - noise invariants: a probe whose two paths do not arrive at the same time gives the same rows with noise as
+//   without it; with noise no probe starts or stops oscillating; the same seed gives the same rows twice;
+// - registers, RAM and ROM writing the same contents again do not count as a change: timed runs settle (7g-4a).
+import { readFileSync, writeFileSync } from 'node:fs';
+import { createComponentInstance, simulateCircuit, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
+import { configureArithPins } from '../../src/parts/shared/arith';
+import { configureSplitter } from '../../src/parts/splitter/model';
+import { buildSubcircuitFromSelection, createSubcircuitInstance, registerSubcircuit } from '../../src/utils/subcircuitManager';
+import { generateExhaustiveTestVector, runCircuitTestbench } from '../../src/utils/testVectorRunner';
+import { te } from '../../src/utils/engineText';
+import type { CircuitComponentInstance as C, CircuitWire as W, CustomSubcircuit } from '../../src/types/circuit';
+
+const g = globalThis as { __LDS_OPTS?: object; localStorage?: unknown };
+// registerSubcircuit reads and writes saved subcircuits: an empty in-memory store stands in for the browser's
+const store = new Map<string, string>();
+g.localStorage ??= { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+
+// ---- circuit builders ----
+
+let wireId = 0;
+function builder() {
+  const comps: C[] = [];
+  const wires: W[] = [];
+  let x = 0;
+  // Parts 400 px apart: pins that land on the same 10 px grid cell are joined into one net.
+  const mk = (type: string | ((x: number) => C), prep?: (c: C) => C) => {
+    x += 400;
+    let c = typeof type === 'string' ? createComponentInstance(type as never, x, 0) : type(x);
+    if (prep) c = prep(c);
+    comps.push(c);
+    return c;
+  };
+  const pin = (c: C, n: string) => {
+    const p = [...c.inputs, ...c.outputs].find((q) => q.name === n);
+    if (!p) throw new Error(`${c.type} has no pin ${n}`);
+    return p;
+  };
+  const link = (a: C, an: string, b: C, bn: string) => {
+    wires.push({ id: `rw${wireId++}`, fromCompId: a.id, fromPinId: pin(a, an).id, toCompId: b.id, toPinId: pin(b, bn).id, value: 0 } as W);
+  };
+  // a chain of n buffers after (c, out); returns the last [part, pin]
+  const chain = (c: C, out: string, n: number): [C, string] => {
+    let cur: [C, string] = [c, out];
+    for (let k = 0; k < n; k++) {
+      const b = mk('buffer');
+      link(cur[0], cur[1], b, 'A');
+      cur = [b, 'Y'];
+    }
+    return cur;
+  };
+  const nots = (c: C, out: string, n: number): [C, string] => {
+    let cur: [C, string] = [c, out];
+    for (let k = 0; k < n; k++) {
+      const b = mk('not');
+      link(cur[0], cur[1], b, 'A');
+      cur = [b, "A'"];
+    }
+    return cur;
+  };
+  const led = (from: [C, string]) => link(from[0], from[1], mk('led'), 'D');
+  return { comps, wires, mk, link, chain, nots, led };
+}
+type B = ReturnType<typeof builder>;
+const delay = (n: number) => (c: C) => ({ ...c, state: { ...c.state, delay: n } });
+const konst = (width: number, value: number) => (c: C) => ({ ...c, outputs: [{ ...c.outputs[0], width }], state: { ...c.state, constValue: value } });
+const one = konst(1, 1);
+const bus = (width: number) => (c: C) => ({ ...c, inputs: [{ ...c.inputs[0], width }] });
+
+// `race`: two paths of the probe arrive at the same time, so noise may pick either order (the only probes noise may
+// change, in both simulators)
+type Probe = { id: string; comps: C[]; wires: W[]; race?: boolean };
+const probes: Probe[] = [];
+const add = (id: string, b: B, race = false) => probes.push({ id, comps: b.comps, wires: b.wires, race });
+
+// D = C after M buffers, CLK = C after N buffers: Q takes the new C only when D gets there first
+for (const [M, N] of [[1, 2], [2, 1], [2, 2], [3, 5], [5, 3], [4, 4]]) {
+  const b = builder();
+  const c = b.mk('switch');
+  const ff = b.mk('flipFlopD');
+  const d = b.chain(c, 'Q', M);
+  b.link(d[0], d[1], ff, 'D');
+  const k = b.chain(c, 'Q', N);
+  b.link(k[0], k[1], ff, 'CLK');
+  b.led([ff, 'Q']);
+  add(`race_ff_d${M}_clk${N}`, b, M === N);
+}
+
+// Glitches as clocks: AND(C, NOT^k C) pulses on the rising edge, XOR(C, buffer^k C) on both; each clocks a T flip-flop
+for (const k of [1, 3, 5]) {
+  const b = builder();
+  const c = b.mk('switch');
+  const inv = b.nots(c, 'Q', k);
+  const a = b.mk('and');
+  b.link(c, 'Q', a, 'A');
+  b.link(inv[0], inv[1], a, 'B');
+  const x = b.mk('xor');
+  const bc = b.chain(c, 'Q', k);
+  b.link(c, 'Q', x, 'A');
+  b.link(bc[0], bc[1], x, 'B');
+  for (const gate of [a, x]) {
+    const t = b.mk('flipFlopT');
+    b.link(b.mk('constant', one), 'K', t, 'T');
+    b.link(gate, 'Y', t, 'CLK');
+    b.led([t, 'Q']);
+  }
+  add(`glitch_clock_${k}`, b);
+}
+
+// Ripple counter of 4 T flip-flops; its zero decoder glitches on 0111 -> 1000 and clocks a fifth T flip-flop
+{
+  const b = builder();
+  let prev: [C, string] = [b.mk('clock'), 'CLK'];
+  const ts: C[] = [];
+  for (let i = 0; i < 4; i++) {
+    const t = b.mk('flipFlopT');
+    b.link(b.mk('constant', one), 'K', t, 'T');
+    b.link(prev[0], prev[1], t, 'CLK');
+    ts.push(t);
+    prev = [t, "Q'"];
+    b.led([t, 'Q']);
+  }
+  const n01 = b.mk('nor'), n23 = b.mk('nor'), z = b.mk('and');
+  b.link(ts[0], 'Q', n01, 'A');
+  b.link(ts[1], 'Q', n01, 'B');
+  b.link(ts[2], 'Q', n23, 'A');
+  b.link(ts[3], 'Q', n23, 'B');
+  b.link(n01, 'Y', z, 'A');
+  b.link(n23, 'Y', z, 'B');
+  const gl = b.mk('flipFlopT');
+  b.link(b.mk('constant', one), 'K', gl, 'T');
+  b.link(z, 'Y', gl, 'CLK');
+  b.led([gl, 'Q']);
+  add('ripple_counter4', b);
+}
+
+// Cross-coupled NOR latch, S = C after k buffers, R = C after m: the input that drops last wins; k == m oscillates
+// (both simulators). An unconnected flip-flop makes the test vector a sequence, so rows keep the latch state.
+for (const [k, m] of [[1, 3], [3, 1], [1, 5], [1, 2], [2, 2]]) {
+  const b = builder();
+  const c = b.mk('switch');
+  const nq = b.mk('nor'), nqb = b.mk('nor');
+  const s = b.chain(c, 'Q', k), r = b.chain(c, 'Q', m);
+  b.link(r[0], r[1], nq, 'A');
+  b.link(nqb, 'Y', nq, 'B');
+  b.link(s[0], s[1], nqb, 'A');
+  b.link(nq, 'Y', nqb, 'B');
+  b.led([nq, 'Y']);
+  b.led([nqb, 'Y']);
+  b.mk('flipFlopD');
+  add(`sr_race_s${k}_r${m}`, b, k === m);
+}
+
+// Width-dependent delays: adder w (delay w + 2) Cout = C, sampled by a flip-flop clocked by C after N buffers
+for (const w of [4, 8]) {
+  for (const N of [w + 1, w + 2, w + 3]) {
+    const b = builder();
+    const c = b.mk('switch');
+    const ad = b.mk('adder', (x) => configureArithPins(x, { width: w }));
+    b.link(b.mk('constant', konst(w, 2 ** w - 1)), 'K', ad, 'A');
+    b.link(b.mk('constant', konst(w, 0)), 'K', ad, 'B');
+    b.link(c, 'Q', ad, 'Cin');
+    const ff = b.mk('flipFlopD');
+    b.link(ad, 'Cout', ff, 'D');
+    const k = b.chain(c, 'Q', N);
+    b.link(k[0], k[1], ff, 'CLK');
+    b.led([ff, 'Q']);
+    add(`adder_w${w}_clk${N}`, b, N === w + 2);
+  }
+}
+// Multiplier 8 (delay 80): P = 255 * C, kept by an 8-bit register clocked by C after N buffers
+for (const N of [79, 80, 81]) {
+  const b = builder();
+  const c = b.mk('switch');
+  const mul = b.mk('multiplier');
+  b.link(b.mk('constant', konst(8, 255)), 'K', mul, 'A');
+  b.link(b.mk('constant', konst(8, 0)), 'K', mul, 'Cin');
+  const sp = b.mk('splitter', (x) => configureSplitter(x, { incoming: 8, fanout: 2, bitEnd: [1, 2, 2, 2, 2, 2, 2, 2] }));
+  b.link(c, 'Q', sp, sp.outputs[0].name);
+  b.link(b.mk('constant', konst(7, 0)), 'K', sp, sp.outputs[1].name);
+  b.link(sp, sp.inputs[0].name, mul, 'B');
+  const reg = b.mk('register');
+  b.link(mul, 'P', reg, 'D');
+  const k = b.chain(c, 'Q', N);
+  b.link(k[0], k[1], reg, 'CLK');
+  b.link(reg, 'Q', b.mk('probe', bus(8)), 'IN');
+  add(`multiplier_w8_clk${N}`, b, N === 80);
+}
+
+// IC boundary: D = C through an IC holding one buffer (delay 3), or an IC holding that IC (delay 5)
+const geo = (comps: C[], wires: W[]) => {
+  const at = (id: string) => comps.flatMap((c) => [...c.inputs, ...c.outputs]).find((p) => p.id === id)!;
+  return wires.map((w) => ({ ...w, startPoint: { x: at(w.fromPinId!).x, y: at(w.fromPinId!).y }, endPoint: { x: at(w.toPinId!).x, y: at(w.toPinId!).y } }));
+};
+const wrapIc = (name: string, inner: (b: B, a: C) => [C, string]): CustomSubcircuit => {
+  const b = builder();
+  const sw = b.mk('switch', (c) => ({ ...c, label: 'A' }));
+  const out = inner(b, sw);
+  b.link(out[0], out[1], b.mk('led', (c) => ({ ...c, label: 'Y' })), 'D');
+  const def = buildSubcircuitFromSelection(name, name, '', b.comps, geo(b.comps, b.wires), b.comps);
+  registerSubcircuit(def);
+  return def;
+};
+const icBuf = wrapIc('ICBUF', (b, a) => b.chain(a, 'Q', 1));
+const icIcBuf = wrapIc('ICICBUF', (b, a) => {
+  const ic = b.mk((x) => createSubcircuitInstance(icBuf, x, 0));
+  b.link(a, 'Q', ic, 'A');
+  return [ic, 'Y'];
+});
+for (const [def, d] of [[icBuf, 3], [icIcBuf, 5]] as const) {
+  for (const N of [d - 1, d, d + 1]) {
+    const b = builder();
+    const c = b.mk('switch');
+    const ic = b.mk((x) => createSubcircuitInstance(def, x, 0));
+    b.link(c, 'Q', ic, 'A');
+    const ff = b.mk('flipFlopD');
+    b.link(ic, 'Y', ff, 'D');
+    const k = b.chain(c, 'Q', N);
+    b.link(k[0], k[1], ff, 'CLK');
+    b.led([ff, 'Q']);
+    add(`ic_${def.name.toLowerCase()}_clk${N}`, b, N === d);
+  }
+}
+
+// Part delay attribute: D = C through one buffer with delay 4 (checked as 4 plain buffers), CLK after N buffers
+for (const N of [3, 4, 5]) {
+  const b = builder();
+  const c = b.mk('switch');
+  const x = b.mk('buffer', delay(4));
+  b.link(c, 'Q', x, 'A');
+  const ff = b.mk('flipFlopD');
+  b.link(x, 'Y', ff, 'D');
+  const k = b.chain(c, 'Q', N);
+  b.link(k[0], k[1], ff, 'CLK');
+  b.led([ff, 'Q']);
+  add(`delay_attr4_clk${N}`, b, N === 4);
+}
+
+// Oscillators. Free NOT rings start undefined and never oscillate; NAND(EN, loop of k buffers) and AND(EN, NOT^3 loop)
+// oscillate while EN = 1; two enables oscillate only when both are 1.
+for (const n of [1, 3, 5]) {
+  const b = builder();
+  b.led([b.mk('switch'), 'Q']);
+  const ring = Array.from({ length: n }, () => b.mk('not'));
+  ring.forEach((x, i) => b.link(x, "A'", ring[(i + 1) % n], 'A'));
+  b.led([ring[0], "A'"]);
+  b.mk('flipFlopD');
+  add(`osc_ring${n}`, b);
+}
+for (const k of [0, 1, 2, 4]) {
+  const b = builder();
+  const gate = b.mk('nand');
+  b.link(b.mk('switch'), 'Q', gate, 'A');
+  const back = b.chain(gate, 'Y', k);
+  b.link(back[0], back[1], gate, 'B');
+  b.led([gate, 'Y']);
+  b.mk('flipFlopD');
+  add(`osc_en_ring_k${k}`, b);
+}
+{
+  const b = builder();
+  const gate = b.mk('and');
+  b.link(b.mk('switch'), 'Q', gate, 'A');
+  const back = b.nots(gate, 'Y', 3);
+  b.link(back[0], back[1], gate, 'B');
+  b.led([gate, 'Y']);
+  b.mk('flipFlopD');
+  add('osc_en_ring_and', b);
+}
+{
+  const b = builder();
+  const a = b.mk('and');
+  b.link(b.mk('switch'), 'Q', a, 'A');
+  b.link(b.mk('switch'), 'Q', a, 'B');
+  const gate = b.mk('nand');
+  b.link(a, 'Y', gate, 'A');
+  const back = b.chain(gate, 'Y', 2);
+  b.link(back[0], back[1], gate, 'B');
+  b.led([gate, 'Y']);
+  b.mk('flipFlopD');
+  add('osc_en2_ring', b);
+}
+
+// ---- running ----
+
+// FNV-1a of a string, 8 hex digits
+const fnv = (s: string) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, '0');
+};
+type Rows = { fail: number[]; osc: number[] };
+const withOpts = <T>(opts: object | undefined, f: () => T): T => {
+  g.__LDS_OPTS = opts;
+  try {
+    return f();
+  } finally {
+    g.__LDS_OPTS = undefined;
+  }
+};
+const runRows = (p: Probe, tv: string, opts: object | undefined): Rows =>
+  withOpts(opts, () => {
+    const r = runCircuitTestbench(p.comps, p.wires, tv);
+    if (r.errors?.length) throw new Error(`${p.id}: ${r.errors.join('; ')}`);
+    const fail: number[] = [], osc: number[] = [];
+    const oscText = te('testVector.oscillating');
+    r.rows.forEach((x, i) => {
+      if (x.passed) return;
+      fail.push(i + 1);
+      if (x.mismatches?.includes(oscText)) osc.push(i + 1);
+    });
+    return { fail, osc };
+  });
+
+const TIMED: SimulationOptions = { timing: 'timed' };
+const SEEDS = [1, 2, 3, 4, 5];
+type Result = { unitTv: string; timedTv: string; unit: Rows; timed: Rows; noise: Rows[] };
+const results: Record<string, Result> = {};
+const errors: string[] = [];
+const same = (a: Rows, b: Rows) => JSON.stringify(a) === JSON.stringify(b);
+
+for (const p of probes) {
+  const tu = generateExhaustiveTestVector(p.comps, p.wires);
+  const tt = withOpts(TIMED, () => generateExhaustiveTestVector(p.comps, p.wires));
+  const r: Result = {
+    unitTv: fnv(tu),
+    timedTv: fnv(tt),
+    unit: runRows(p, tu, undefined),
+    timed: runRows(p, tt, TIMED),
+    noise: SEEDS.map((s) => runRows(p, tt, { ...TIMED, noise: 32, noiseSeed: s })),
+  };
+  results[p.id] = r;
+  // invariants
+  const again = runRows(p, tt, { ...TIMED, noise: 32, noiseSeed: SEEDS[0] });
+  if (!same(again, r.noise[0])) errors.push(`${p.id}: noise seed ${SEEDS[0]} gave different rows on a second run`);
+  r.noise.forEach((n, i) => {
+    if (JSON.stringify(n.osc) !== JSON.stringify(r.timed.osc)) errors.push(`${p.id}: noise seed ${SEEDS[i]} changes the oscillating rows (${n.osc} vs ${r.timed.osc})`);
+    if (!p.race && !same(n, r.timed)) errors.push(`${p.id}: noise seed ${SEEDS[i]} changes a probe without a same-time race`);
+  });
+}
+
+// Registers, RAM and ROM writing the same contents again (7g-4a): runs settle and keep the values (a clocked
+// register and RAM write, an empty ROM reads 0)
+{
+  const b = builder();
+  const clk = b.mk('clock');
+  const reg = b.mk('register');
+  b.link(b.mk('constant', konst(8, 0xa5)), 'K', reg, 'D');
+  b.link(clk, 'CLK', reg, 'CLK');
+  const pReg = b.mk('probe', bus(8));
+  b.link(reg, 'Q', pReg, 'IN');
+  const ram = b.mk('ram');
+  b.link(b.mk('constant', konst(8, 3)), 'K', ram, 'A');
+  b.link(b.mk('constant', konst(8, 0x5a)), 'K', ram, 'DIN');
+  b.link(b.mk('constant', one), 'K', ram, 'OE');
+  b.link(b.mk('constant', one), 'K', ram, 'WE');
+  b.link(clk, 'CLK', ram, 'CLK');
+  const pRam = b.mk('probe', bus(8));
+  b.link(ram, 'D', pRam, 'IN');
+  const rom = b.mk('rom');
+  b.link(b.mk('constant', konst(8, 0)), 'K', rom, 'A');
+  const pRom = b.mk('probe', bus(8));
+  b.link(rom, 'D', pRom, 'IN');
+  const val = (comps: C[], id: string) => {
+    const bits = comps.find((c) => c.id === id)!.inputs[0].bits ?? [];
+    return bits.every((v) => v === 0 || v === 1) ? bits.reduce<number>((n, v, k) => (v === 1 ? n | (1 << k) : n), 0) : -1;
+  };
+  for (const [name, opts] of [['unit', undefined], ['timed', TIMED]] as const) {
+    let sim = simulateCircuit(b.comps, b.wires, undefined, opts);
+    for (let t = 0; t < 8; t++) {
+      if (sim.oscillating) break;
+      sim = simulateCircuit(tickClocks(sim.components), sim.wires, undefined, opts);
+    }
+    const got = [val(sim.components, pReg.id), val(sim.components, pRam.id), val(sim.components, pRom.id)];
+    if (sim.oscillating) errors.push(`same-contents (${name}): register / RAM / ROM circuit reported as oscillating`);
+    else if (got[0] !== 0xa5 || got[1] !== 0x5a || got[2] !== 0) errors.push(`same-contents (${name}): register ${got[0]}, RAM ${got[1]}, ROM ${got[2]} (expected 165, 90, 0)`);
+  }
+}
+// The 7g-4a failure itself: with an event far ahead (a buffer with delay 1500), a part whose fresh state arrays counted
+// as a change was evaluated again on every time unit until the run hit its 1000-slice limit and reported an
+// oscillation. Fixed, the run takes two slices and ends at time 1500.
+for (const ty of ['register', 'counter', 'ram', 'rom']) {
+  const b = builder();
+  const sw = b.mk('switch');
+  const far = b.mk('buffer', delay(1500));
+  b.link(sw, 'Q', far, 'A');
+  b.led([far, 'Y']);
+  b.mk(ty);
+  const sim = simulateCircuit(b.comps, b.wires, undefined, TIMED);
+  if (sim.oscillating || sim.time !== 1500) errors.push(`same-contents (${ty} beside a 1500 delay): oscillating ${!!sim.oscillating}, time ${sim.time} (expected 1500)`);
+}
+
+// ---- compare with expected.json ----
+
+// run.mjs runs the bundle from a temporary folder and passes this folder in LDS_REGRESS_DIR
+const file = `${process.env.LDS_REGRESS_DIR}/expected.json`;
+const args = process.argv.slice(2);
+if (args.includes('--update')) {
+  writeFileSync(file, `${JSON.stringify(results, null, 1)}\n`);
+  console.log(`expected.json written: ${probes.length} probes`);
+} else {
+  const expected = JSON.parse(readFileSync(file, 'utf8')) as Record<string, Result>;
+  for (const id of new Set([...Object.keys(expected), ...Object.keys(results)])) {
+    const e = expected[id], r = results[id];
+    if (!e) errors.push(`${id}: not in expected.json`);
+    else if (!r) errors.push(`${id}: in expected.json but no longer built`);
+    else
+      for (const k of Object.keys(e) as (keyof Result)[])
+        if (JSON.stringify(e[k]) !== JSON.stringify(r[k])) errors.push(`${id}: ${k} ${JSON.stringify(r[k])}, expected ${JSON.stringify(e[k])}`);
+  }
+}
+const oscProbes = Object.values(results).filter((r) => r.timed.osc.length).length;
+console.log(`${probes.length} probes (${oscProbes} with oscillating rows), ${SEEDS.length} noise seeds, checks: ${errors.length ? `${errors.length} problem(s)` : 'ok'}`);
+for (const e of errors) console.log(`FAIL ${e}`);
+if (errors.length) process.exitCode = 1;
