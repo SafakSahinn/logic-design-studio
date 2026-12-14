@@ -867,7 +867,8 @@ export interface SimulationOptions {
    * settled nets, and their outputs reach the nets after the wave. A run ends when a wave changes nothing. A synchronous circuit ends each tick where a unit delay run ends it, with its glitches skipped and a
    * gated or derived clock as if the gates took no time (unit delay gives each a step, which can let a flip-flop take
    * the data of the same edge); only circuits with races between a clock and data (a clock read as data) can differ.
-   * A circuit with a loop of pure parts runs in unit delay instead, and the result says so (fastFallback). A part not
+   * A circuit with a loop of pure parts runs in unit delay instead, and the result says so (fastFallback); one unit
+   * of a part wired into another unit of it (PartDefinition.pureDeps: a TTL gate chip) is no loop. A part not
    * marked pure (an IC, for now) takes a wave like a flip-flop: a clock through it arrives late.
    */
   timing?: 'unit' | 'timed' | 'fast';
@@ -964,44 +965,93 @@ interface Topology {
   threadMembers: [number, number][][];
   /** The part of each pin, by pin index */
   pinComp: number[];
-  /** Fast mode: the pure parts (PartDefinition.pure) in level order, each after every pure part it reads, by part index */
+  /**
+   * Fast mode: the part of each node (PureNode) in level order, each node after every node it reads, by part index;
+   * a part with nodes on several levels comes once per node
+   */
   pureOrder: number[];
-  /** Fast mode: the level of each part in pureOrder (0 = reads no pure part), -1 for a part that is not pure */
+  /**
+   * Fast mode: the level of each part (its lowest node's; 0 = reads no pure part), -1 for a part that is not pure or
+   * has a node out of the order
+   */
   pureLevel: number[];
-  /** Fast mode: a pure part reads its own output, directly or through pure parts (a combinational loop) */
+  /** Fast mode: the nodes, in part order */
+  pureNodes: PureNode[];
+  /** Fast mode: a node reads its own output, directly or through pure parts (a combinational loop) */
   fastLoop: boolean;
 }
 
+/** Fast mode: one node of the level order, a pure part's outputs with the inputs they depend on (PartDefinition.pureDeps) */
+export interface PureNode {
+  part: number;
+  /** Input and output indices of the part */
+  inputs: number[];
+  outputs: number[];
+  /** -1 when the node reads a loop or follows one */
+  level: number;
+}
+
 /**
- * Level order of the pure parts and their loops. Part A comes before part B when an output of A drives a signal an
- * input of B reads; the signals are the nets, and on a bit net its threads (so a splitter carries a link bit by bit).
- * Only pure parts pass a path on: a part that is not pure starts and ends paths. A net with several drivers (a
- * tri-state bus) links each of them to each reader. Parts left out of the order read a loop or follow one.
- * A part is one node: a part with independent units wired to each other (one gate of a TTL chip into another gate of
- * the same chip, a splitter4 output back into its own input through a NOT) counts as a loop. That is never wrong, only
- * slower (fast mode falls back to unit delay); per-unit pin groups are a later step.
+ * Level order of the pure parts and their loops. The nodes are the pure parts, or for a part with pureDeps each set
+ * of its outputs that depend on the same inputs, with those inputs. Node A comes before node B when an output of A
+ * drives a signal an input of B reads; the signals are the nets, and on a bit net its threads (so a splitter carries
+ * a link bit by bit). Only pure parts pass a path on: a part that is not pure starts and ends paths. A net with
+ * several drivers (a tri-state bus) links each of them to each reader. Nodes left out of the order read a loop or
+ * follow one. A part with nodes on several levels is in the order once per node, so fast mode evaluates it again
+ * when the inputs of a later node change (a unit of a TTL chip wired into another unit of the same chip).
  */
-function levelPureParts(comps: CircuitComponentInstance[], nets: CompiledNet[], threadCount: number): Pick<Topology, 'pureOrder' | 'pureLevel' | 'fastLoop'> {
+function levelPureParts(comps: CircuitComponentInstance[], nets: CompiledNet[], threadCount: number): Pick<Topology, 'pureOrder' | 'pureLevel' | 'pureNodes' | 'fastLoop'> {
   const pure = comps.map((c) => !!getPart(c.type)?.pure);
   const pureLevel = comps.map(() => -1);
-  if (!pure.some(Boolean)) return { pureOrder: [], pureLevel, fastLoop: false };
-  // Pure drivers and pure readers of each signal: threads first, then one whole-net signal per net that is no bit net
+  if (!pure.some(Boolean)) return { pureOrder: [], pureLevel, pureNodes: [], fastLoop: false };
+  // The nodes, and the node of each output pin and the nodes of each input pin, by pin index (part by part, inputs
+  // then outputs, as compileTopology numbers them)
+  const nodes: PureNode[] = [];
+  const pinNodes: number[][] = [];
+  comps.forEach((c, ci) => {
+    const ins: number[][] = c.inputs.map(() => []);
+    const outs: number[][] = c.outputs.map(() => []);
+    if (pure[ci]) {
+      const all = c.inputs.map((_, i) => i);
+      const deps = getPart(c.type)?.pureDeps?.(c);
+      const byInputs = new Map<string, number>();
+      c.outputs.forEach((_, o) => {
+        const reads = deps ? [...new Set(deps[o] ?? all)].filter((i) => i >= 0 && i < c.inputs.length).sort((a, b) => a - b) : all;
+        const key = reads.join(',');
+        let n = byInputs.get(key);
+        if (n === undefined) {
+          n = nodes.push({ part: ci, inputs: reads, outputs: [], level: -1 }) - 1;
+          byInputs.set(key, n);
+          for (const i of reads) ins[i].push(n);
+        }
+        nodes[n].outputs.push(o);
+        outs[o].push(n);
+      });
+      // A part without outputs is still one node (it is in the order)
+      if (!c.outputs.length) {
+        nodes.push({ part: ci, inputs: all, outputs: [], level: -1 });
+        for (const i of all) ins[i].push(nodes.length - 1);
+      }
+    }
+    pinNodes.push(...ins, ...outs);
+  });
+  // Driver and reader nodes of each signal: threads first, then one whole-net signal per net that is no bit net
   const unitDrivers: number[][] = Array.from({ length: threadCount + nets.length }, () => []);
   const unitReaders: number[][] = Array.from({ length: threadCount + nets.length }, () => []);
   nets.forEach((net, ni) => {
     const units = net.bitNet ? net.threads! : [threadCount + ni];
     for (const u of units) {
-      for (const ci of net.driverOwners) if (pure[ci]) unitDrivers[u].push(ci);
-      for (const ci of net.readerOwners) if (pure[ci]) unitReaders[u].push(ci);
+      for (const k of net.drivers) unitDrivers[u].push(...pinNodes[k]);
+      for (const k of net.readers) unitReaders[u].push(...pinNodes[k]);
     }
   });
-  const next: number[][] = comps.map(() => []);
-  const indegree = comps.map(() => 0);
+  const next: number[][] = nodes.map(() => []);
+  const indegree = nodes.map(() => 0);
   const seen = new Set<number>();
   unitDrivers.forEach((drivers, u) => {
     for (const a of drivers) {
       for (const b of unitReaders[u]) {
-        const edge = a * comps.length + b;
+        const edge = a * nodes.length + b;
         if (seen.has(edge)) continue;
         seen.add(edge);
         next[a].push(b);
@@ -1011,26 +1061,37 @@ function levelPureParts(comps: CircuitComponentInstance[], nets: CompiledNet[], 
   });
   // Kahn's order, level by level
   let level: number[] = [];
-  comps.forEach((_, ci) => {
-    if (pure[ci] && indegree[ci] === 0) level.push(ci);
+  nodes.forEach((_, n) => {
+    if (indegree[n] === 0) level.push(n);
   });
   const pureOrder: number[] = [];
+  let ordered = 0;
   for (let l = 0; level.length; l++) {
     const following: number[] = [];
     for (const a of level) {
-      pureLevel[a] = l;
-      pureOrder.push(a);
+      nodes[a].level = l;
+      pureOrder.push(nodes[a].part);
+      ordered++;
       for (const b of next[a]) if (--indegree[b] === 0) following.push(b);
     }
     level = following;
   }
-  return { pureOrder, pureLevel, fastLoop: pureOrder.length !== pure.filter(Boolean).length };
+  // A part's level: its lowest node's, when every node of it is in the order (-2 meanwhile: a node is not)
+  for (const node of nodes) {
+    const l = pureLevel[node.part];
+    if (node.level < 0) pureLevel[node.part] = -2;
+    else if (l !== -2) pureLevel[node.part] = l < 0 ? node.level : Math.min(l, node.level);
+  }
+  pureLevel.forEach((l, ci) => {
+    if (l === -2) pureLevel[ci] = -1;
+  });
+  return { pureOrder, pureLevel, pureNodes: nodes, fastLoop: ordered !== nodes.length };
 }
 
 /** Test hook: the fast mode order of a circuit's pure parts, as its compiled netlist holds it */
-export function fastOrderOf(comps: CircuitComponentInstance[], wires: CircuitWire[]): Pick<Topology, 'pureOrder' | 'pureLevel' | 'fastLoop'> {
-  const { pureOrder, pureLevel, fastLoop } = topologyOf(comps, wires);
-  return { pureOrder, pureLevel, fastLoop };
+export function fastOrderOf(comps: CircuitComponentInstance[], wires: CircuitWire[]): Pick<Topology, 'pureOrder' | 'pureLevel' | 'pureNodes' | 'fastLoop'> {
+  const { pureOrder, pureLevel, pureNodes, fastLoop } = topologyOf(comps, wires);
+  return { pureOrder, pureLevel, pureNodes, fastLoop };
 }
 
 const snap10 = (v: number) => Math.round(v / 10) * 10;
@@ -1808,7 +1869,8 @@ function createSliceEngine(
   };
 
   // Fast mode: the pure parts with changed inputs are evaluated in level order, each output reaching its net at once,
-  // so every pure part reads its inputs settled. A part whose state decides its pins' part in a net (a pull, a
+  // so every pure part reads its inputs settled (a part with nodes on several levels is evaluated at a later node
+  // again only if an input changed since its last evaluation, which the nets mark). A part whose state decides its pins' part in a net (a pull, a
   // released buffer) resolves its input nets again too, which can change a net an earlier part reads (through a pull):
   // the order is passed again while a pure part is left marked, at most pureOrder.length times (a mark left after
   // that waits for the next wave).

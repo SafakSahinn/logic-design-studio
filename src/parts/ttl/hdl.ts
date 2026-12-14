@@ -1915,3 +1915,48 @@ export function evalTtlModel(chip: TtlChip, ins: Map<number, 0 | 1>): Map<number
   for (const [pin, e] of Object.entries(model.out)) res.set(Number(pin), ev(e));
   return res;
 }
+
+/**
+ * The input pins (physical numbers) each output pin of a combinational chip depends on, from its model; undefined
+ * for a chip without one (a sequential chip). The supply pins are not in it: with them on, every output reads them.
+ */
+export function ttlOutputDeps(chip: TtlChip): Map<number, number[]> | undefined {
+  const model = MODELS[chip.id];
+  if (!model) return undefined;
+  const wires = new Map<string, Set<number>>();
+  const deps = (e: TExpr, into: Set<number>) => {
+    if (typeof e === 'number') return void into.add(e);
+    switch (e.k) {
+      case 'w':
+        for (const p of wires.get(e.n)!) into.add(p);
+        return;
+      case 'c':
+        return;
+      case 'not':
+      case 'is':
+        return deps(e.a, into);
+      case 'and':
+      case 'or':
+      case 'xor':
+        return e.xs.forEach((x) => deps(x, into));
+      case 'mux':
+        return [e.s, e.a, e.b].forEach((x) => deps(x, into));
+      case 'pick':
+        return [...e.sel, ...e.data].forEach((x) => deps(x, into));
+      case 'gt':
+        return [...e.a, ...e.b].forEach((x) => deps(x, into));
+    }
+  };
+  for (const [n, e] of model.wires ?? []) {
+    const set = new Set<number>();
+    deps(e, set);
+    wires.set(n, set);
+  }
+  const out = new Map<number, number[]>();
+  for (const [pin, e] of Object.entries(model.out)) {
+    const set = new Set<number>();
+    deps(e, set);
+    out.set(Number(pin), [...set]);
+  }
+  return out;
+}

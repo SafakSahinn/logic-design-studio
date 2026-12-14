@@ -14,6 +14,7 @@ import {
   TTL_CHIPS,
   ttlInKey,
   ttlNow,
+  ttlPinKey,
   ttlPinOfKey,
   ttlPinPoint,
   ttlPorts,
@@ -24,7 +25,7 @@ import {
   type EngUnit,
   type TtlChip,
 } from './chips';
-import { hasTtlHdl, renderTtlModule, ttlHdlPorts } from './hdl';
+import { hasTtlHdl, renderTtlModule, ttlHdlPorts, ttlOutputDeps } from './hdl';
 import type { TtlType } from './ids';
 import { configureTtlPins, getTtlConfig, placeTtlPins, ttlPinKeyOf, ttlPinPoints } from './model';
 import { ttlDelay } from './delays';
@@ -99,6 +100,7 @@ function ttlPart(chip: TtlChip): PartDefinition {
     return { id: type === 'input' && p.dir === 'inout' ? ttlInKey(p.pin) : p.key, name: `${p.name} (${p.pin})`, type, relX: at.x, relY: at.y };
   };
   const pullUp = chip.pullUp;
+  let outputDeps: Map<number, number[]> | undefined;
   return {
     id,
     category: 'ttl',
@@ -115,6 +117,20 @@ function ttlPart(chip: TtlChip): PartDefinition {
     volatile: !!chip.expire,
     // A chip of gates only: no stored values, no clock, no pin that reads back its own output's net
     pure: !chip.seq && !chip.expire && !chip.inout,
+    // Each output depends on the inputs its model reads, and the VCC / GND pins when they are on: one gate of the chip
+    // wired into another is no loop in fast mode
+    pureDeps: (comp) => {
+      const deps = (outputDeps ??= ttlOutputDeps(chip) ?? new Map<number, number[]>());
+      const supply = new Set([ttlPinKey(chip.vcc), ttlPinKey(chip.gnd)]);
+      const inputAt = new Map(comp.inputs.map((p, i) => [ttlPinKeyOf(comp, p), i]));
+      const always = comp.inputs.flatMap((p, i) => (supply.has(ttlPinKeyOf(comp, p)) ? [i] : []));
+      return comp.outputs.map((p) => {
+        const pins = deps.get(ttlPinOfKey(ttlPinKeyOf(comp, p)));
+        // An output the model does not know reads every input
+        if (!pins) return comp.inputs.map((_, i) => i);
+        return [...always, ...pins.flatMap((n) => inputAt.get(ttlPinKey(n)) ?? [])];
+      });
+    },
     delay: (comp, i) => {
       const p = comp.outputs[i];
       return ttlDelay(chip.id, p ? ttlPinOfKey(ttlPinKeyOf(comp, p)) : 0);

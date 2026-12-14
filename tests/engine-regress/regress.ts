@@ -17,7 +17,8 @@
 //   and no seed, a generated vector passes its own run (only oscillating rows fail) and runs give the same rows.
 // - memory pages (7g-5b): a run never changes the pages of its input, of an earlier step or of a slice snapshot.
 // - pure parts (7g-5c): a part marked pure depends on its inputs alone (fast mode evaluates it once per settle).
-// - fast order (7g-5c-2): pure parts in level order, loops found only where they are.
+// - fast order (7g-5c-2): pure parts in level order, loops found only where they are; a part's independent units
+//   (pureDeps, 7g-5c-3b) are ordered on their own, so one unit into another is no loop.
 // - fast mode (7g-5c-3): a loop of pure parts falls back to unit delay (and says so); presets and random synchronous
 //   circuits end every tick as in unit delay; a reconverging gate is evaluated once per change.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -25,6 +26,7 @@ import { CIRCUIT_PRESETS, configureTtl, createComponentInstance, fastOrderOf, ge
 import { allParts, type PartDefinition } from '../../src/parts/registry';
 import type { SignalValue } from '../../src/types/logic';
 import { configureArithPins } from '../../src/parts/shared/arith';
+import { ttlChipOf } from '../../src/parts/ttl/chips';
 import { configureSplitter } from '../../src/parts/splitter/model';
 import { buildSubcircuitFromSelection, createSubcircuitInstance, registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { generateExhaustiveTestVector, runCircuitTestbench } from '../../src/utils/testVectorRunner';
@@ -83,6 +85,33 @@ function builder() {
   return { comps, wires, mk, link, chain, nots, led };
 }
 type B = ReturnType<typeof builder>;
+/** A TTL chip's pin name by its key (p3: pin 3) */
+const ttlPin = (c: C, key: string) => [...c.inputs, ...c.outputs].find((p) => p.id === `${c.id}_${key}`)!.name;
+/**
+ * A 7400 (quad NAND) with one gate feeding another (pin 3 into `into`): a toggling flip-flop drives pin 1, the other
+ * gate inputs read 1, and gate 2's output (pin 6) is the data of a second flip-flop on the same clock. With power
+ * pins, a VCC and a GND part power it.
+ */
+function ttlSelfFeed(into: string, vccGnd: boolean) {
+  const b = builder();
+  const clk = b.mk('clock'), f1 = b.mk('flipFlopD'), f2 = b.mk('flipFlopD');
+  b.link(clk, 'CLK', f1, 'CLK');
+  b.link(clk, 'CLK', f2, 'CLK');
+  b.link(f1, "Q'", f1, 'D');
+  const chip = b.mk('ttl7400', vccGnd ? (c) => configureTtl(c, { vccGnd: true }) : undefined);
+  const k = b.mk('constant', konst(1, 1));
+  b.link(f1, 'Q', chip, ttlPin(chip, into === 'p1' ? 'p2' : 'p1'));
+  for (const p of ['p2', 'p5'].filter((x) => x !== into && (into !== 'p1' || x !== 'p2'))) b.link(k, 'K', chip, ttlPin(chip, p));
+  if (into === 'p1') b.link(k, 'K', chip, ttlPin(chip, 'p4'));
+  b.link(chip, ttlPin(chip, 'p3'), chip, ttlPin(chip, into));
+  b.link(chip, ttlPin(chip, 'p6'), f2, 'D');
+  if (vccGnd) {
+    b.link(b.mk('vcc'), b.comps[b.comps.length - 1].outputs[0].name, chip, ttlPin(chip, 'p14'));
+    b.link(b.mk('gnd'), b.comps[b.comps.length - 1].outputs[0].name, chip, ttlPin(chip, 'p7'));
+  }
+  b.led([f2, 'Q']);
+  return { b, chip };
+}
 const delay = (n: number) => (c: C) => ({ ...c, state: { ...c.state, delay: n } });
 const konst = (width: number, value: number) => (c: C) => ({ ...c, outputs: [{ ...c.outputs[0], width }], state: { ...c.state, constValue: value } });
 const one = konst(1, 1);
@@ -629,6 +658,53 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
     const part = allParts().find((p) => p.id === id);
     if (!part || forms(part).every((make) => disagreements(part, make) === 0)) errors.push(`pure parts: the check does not see the state of ${id}`);
   }
+
+  // Pin groups (7g-5c-3b): an output of a part with pureDeps depends on the inputs it lists alone. On random inputs,
+  // each input is changed in turn; every output that does not list it must keep its value.
+  const outsOf = (c: C) => c.outputs.map((p) => JSON.stringify([p.value, p.bits]));
+  const unlisted = (part: PartDefinition, make: () => C, deps: (c: C) => number[][]) => {
+    let bad = 0, checked = 0;
+    for (let t = 0; t < 150; t++) {
+      const c = make();
+      const d = deps(c);
+      const lim = t % 3 ? 2 : 8;
+      const ins = c.inputs.map((p) => {
+        const w = p.width ?? 1;
+        if (w === 1) return { value: VALS[rnd(lim)] };
+        const bits = Array.from({ length: w }, () => VALS[rnd(lim)]);
+        return { value: bits[0], bits };
+      });
+      evaluate(part, c, ins);
+      const before = outsOf(c);
+      c.inputs.forEach((p, i) => {
+        const w = p.width ?? 1;
+        const v = VALS[(VALS.indexOf(ins[i].value) + 1 + rnd(lim > 2 ? 7 : 1)) % lim];
+        const changed = ins.map((x, k) => (k !== i ? x : w === 1 ? { value: v } : { value: v, bits: [v, ...x.bits!.slice(1)] }));
+        evaluate(part, c, changed);
+        const after = outsOf(c);
+        d.forEach((reads, o) => {
+          if (reads.includes(i)) return;
+          checked++;
+          if (after[o] !== before[o]) bad++;
+        });
+      });
+    }
+    return { bad, checked };
+  };
+  let grouped = 0, unlistedChecks = 0;
+  for (const part of pure.filter((p) => p.pureDeps)) {
+    for (const make of forms(part)) {
+      const { bad, checked } = unlisted(part, make, part.pureDeps!);
+      grouped++;
+      unlistedChecks += checked;
+      if (bad) errors.push(`pin groups: ${part.id} (${make().inputs.length} inputs) has an output that changes with an input it does not list, in ${bad} of ${checked} checks`);
+    }
+  }
+  if (grouped < 60 || unlistedChecks < 100000) errors.push(`pin groups: only ${grouped} parts with pureDeps, ${unlistedChecks} checks`);
+  // The check can fail: a 7486 (XOR) whose outputs leave their first input out
+  const xorChip = allParts().find((p) => p.id === 'ttl7486')!;
+  const dropFirst = (c: C) => xorChip.pureDeps!(c).map((reads) => reads.slice(1));
+  if (!unlisted(xorChip, forms(xorChip)[0], dropFirst).bad) errors.push('pin groups: the check does not see an input left out of pureDeps');
 }
 
 // Level order of the pure parts (7g-5c-2): in every circuit, each wire from a pure part's output to a pure part's
@@ -640,24 +716,45 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
     const f = fastOrderOf(comps, wires);
     if (f.fastLoop !== loop) errors.push(`fast order: ${id} has loop flag ${f.fastLoop} (expected ${loop})`);
     const pures = comps.flatMap((c, ci) => (pureType(c) ? [ci] : []));
-    const ordered = new Set(f.pureOrder);
-    if (ordered.size !== f.pureOrder.length || f.pureOrder.some((ci) => !pureType(comps[ci]))) errors.push(`fast order: ${id} orders a part twice or a part that is not pure`);
-    if (!f.fastLoop && ordered.size !== pures.length) errors.push(`fast order: ${id} leaves ${pures.length - ordered.size} pure parts out with no loop`);
-    comps.forEach((c, ci) => {
-      if ((f.pureLevel[ci] >= 0) !== ordered.has(ci)) errors.push(`fast order: ${id} level of ${c.type} #${ci} disagrees with the order`);
+    if (f.pureOrder.some((ci) => !pureType(comps[ci]))) errors.push(`fast order: ${id} orders a part that is not pure`);
+    // The nodes: every pure part's outputs, each in one node (a part without outputs is one node)
+    pures.forEach((ci) => {
+      const own = f.pureNodes.filter((n) => n.part === ci);
+      const outs = own.flatMap((n) => n.outputs).sort((x, y) => x - y);
+      if (!own.length || JSON.stringify(outs) !== JSON.stringify(comps[ci].outputs.map((_, o) => o))) errors.push(`fast order: ${id} nodes of ${comps[ci].type} #${ci} do not hold its outputs once each`);
+      const placed = own.filter((n) => n.level >= 0);
+      if (!f.fastLoop && placed.length !== own.length) errors.push(`fast order: ${id} leaves a node of ${comps[ci].type} #${ci} out with no loop`);
+      if (f.pureOrder.filter((x) => x === ci).length !== placed.length) errors.push(`fast order: ${id} orders ${comps[ci].type} #${ci} other than once per node`);
+      const want = placed.length === own.length ? Math.min(...own.map((n) => n.level)) : -1;
+      if (f.pureLevel[ci] !== want) errors.push(`fast order: ${id} level of ${comps[ci].type} #${ci} is ${f.pureLevel[ci]} (expected ${want})`);
     });
-    for (let i = 1; i < f.pureOrder.length; i++) {
-      if (f.pureLevel[f.pureOrder[i]] < f.pureLevel[f.pureOrder[i - 1]]) errors.push(`fast order: ${id} order is not by level`);
+    comps.forEach((c, ci) => {
+      if (!pureType(c) && f.pureLevel[ci] !== -1) errors.push(`fast order: ${id} gives ${c.type} #${ci} a level`);
+    });
+    // The order, level by level: the parts of the nodes of each level, in a block
+    const levels = f.pureNodes.filter((n) => n.level >= 0).map((n) => n.level);
+    let at0 = 0;
+    for (let l = 0; levels.includes(l); l++) {
+      const want = f.pureNodes.filter((n) => n.level === l).map((n) => n.part).sort((x, y) => x - y);
+      const got = f.pureOrder.slice(at0, at0 + want.length).sort((x, y) => x - y);
+      if (JSON.stringify(got) !== JSON.stringify(want)) errors.push(`fast order: ${id} order is not by level at level ${l}`);
+      at0 += want.length;
     }
+    if (at0 !== f.pureOrder.length) errors.push(`fast order: ${id} order has ${f.pureOrder.length - at0} entries past its levels`);
     const at = (pinId: string) => comps.findIndex((c) => [...c.inputs, ...c.outputs].some((p) => p.id === pinId));
     let edges = 0;
     for (const w of wires) {
       const a = at(w.fromPinId!), b = at(w.toPinId!);
       if (!pureType(comps[a]) || !pureType(comps[b])) continue;
-      if (!comps[a].outputs.some((p) => p.id === w.fromPinId) || !comps[b].inputs.some((p) => p.id === w.toPinId)) continue;
+      const o = comps[a].outputs.findIndex((p) => p.id === w.fromPinId), i = comps[b].inputs.findIndex((p) => p.id === w.toPinId);
+      if (o < 0 || i < 0) continue;
       edges++;
-      const [la, lb] = [f.pureLevel[a], f.pureLevel[b]];
-      if (la >= 0 && lb >= 0 ? la >= lb : !f.fastLoop) errors.push(`fast order: ${id} ${comps[a].type} #${a} (level ${la}) is not before ${comps[b].type} #${b} (level ${lb})`);
+      // The node of the output before each node that reads the input
+      const na = f.pureNodes.find((n) => n.part === a && n.outputs.includes(o))!;
+      for (const nb of f.pureNodes.filter((n) => n.part === b && n.inputs.includes(i))) {
+        const [la, lb] = [na.level, nb.level];
+        if (la >= 0 && lb >= 0 ? la >= lb : !f.fastLoop) errors.push(`fast order: ${id} ${comps[a].type} #${a} (level ${la}) is not before ${comps[b].type} #${b} (level ${lb})`);
+      }
     }
     return edges;
   };
@@ -725,6 +822,35 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
   const bn = bits(false), bl = bits(true);
   checkOrder('splitter bits', bn.comps, bn.wires, false);
   checkOrder('splitter bit loop', bl.comps, bl.wires, true);
+  // Pin groups (7g-5c-3b): a splitter4's Y0 through a NOT into its own D1 is no loop (its lines are nodes of their
+  // own: D0 at level 0, the NOT at 1, D1 at 2); into D0 it is
+  const lines = (into: string) => {
+    const b = builder();
+    const sp = b.mk('splitter4');
+    b.link(b.mk('clock'), 'CLK', sp, 'D0');
+    const inv = b.mk('not');
+    b.link(sp, 'Y0', inv, 'A');
+    b.link(inv, "A'", sp, into);
+    b.led([sp, 'Y1']);
+    return { b, sp, inv };
+  };
+  const ln = lines('D1');
+  checkOrder('splitter4 line into its next line', ln.b.comps, ln.b.wires, false);
+  const lself = lines('D0');
+  checkOrder('splitter4 line into itself', lself.b.comps, lself.b.wires, true);
+  const lo = fastOrderOf(ln.b.comps, ln.b.wires);
+  const spAt = ln.b.comps.indexOf(ln.sp), invAt = ln.b.comps.indexOf(ln.inv);
+  const lineLevels = JSON.stringify(lo.pureNodes.filter((n) => n.part === spAt).map((n) => [n.outputs, n.inputs, n.level]));
+  if (lineLevels !== '[[[0],[0],0],[[1],[1],2],[[2],[2],0],[[3],[3],0]]' || lo.pureLevel[invAt] !== 1 || lo.pureLevel[spAt] !== 0) errors.push(`fast order: splitter4 nodes ${lineLevels}, NOT level ${lo.pureLevel[invAt]} (expected D1 at level 2 after the NOT at 1)`);
+  if (JSON.stringify(lo.pureOrder.map((ci) => ln.b.comps[ci].type)) !== '["splitter4","splitter4","splitter4","not","splitter4"]') errors.push(`fast order: splitter4 order ${JSON.stringify(lo.pureOrder)}`);
+  // A 7400 whose gate 1 (pins 1 2 -> 3) feeds gate 2 (4 5 -> 6) is no loop, with or without its power pins; gate 1
+  // into its own input is
+  for (const into of ['p4', 'p1']) {
+    for (const vccGnd of [false, true]) {
+      const t = ttlSelfFeed(into, vccGnd);
+      checkOrder(`7400 gate 1 into ${into}${vccGnd ? ' (power pins)' : ''}`, t.b.comps, t.b.wires, into === 'p1');
+    }
+  }
   // The circuits work as built: the counter counts, the bus passes the register, the NOT on the bit bus inverts
   const probeVal = (comps: C[], id: string) => JSON.stringify(comps.find((c) => c.id === id)!.inputs.map((p) => p.bits ?? p.value));
   let sim = simulateCircuit(cnt.comps, cnt.wires);
@@ -866,6 +992,59 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
   if (toggling < 60) errors.push(`fast mode: only ${toggling} of 120 random synchronous circuits change their flip-flops`);
   if (derivedPaths < 300) errors.push(`fast mode: only ${derivedPaths} gates on derived clocks`);
 
+  // Pin groups (7g-5c-3b): random synchronous circuits whose gates are the units of TTL chips (gates, plexers,
+  // adders), each unit reading sources or units made before it, in an order that mixes the chips: units of one chip
+  // feed each other both ways. They run in fast mode, as unit delay.
+  const CHIPS = ['ttl7400', 'ttl7402', 'ttl7404', 'ttl7410', 'ttl7432', 'ttl7486', 'ttl74157', 'ttl74283', 'ttl74139'];
+  let chipFeeds = 0, chipToggling = 0;
+  for (let k = 0; k < 60; k++) {
+    const rnd = lcg(0x5cb + k);
+    const b = builder();
+    const clk = b.mk('clock');
+    const sources: [C, string][] = [[b.mk('constant', one), 'K'], [b.mk('constant', konst(1, 0)), 'K']];
+    const ffs = Array.from({ length: 2 + rnd(4) }, () => b.mk('flipFlopD'));
+    for (const ff of ffs) sources.push([ff, 'Q'], [ff, "Q'"]);
+    const chips = Array.from({ length: 2 + rnd(3) }, () => b.mk(CHIPS[rnd(CHIPS.length)], rnd(2) ? (c) => configureTtl(c, { vccGnd: true }) : undefined));
+    // The units: the outputs of each chip with the inputs they read (power pins wired below)
+    const units = chips.flatMap((c) => {
+      const deps = allParts().find((p) => p.id === c.type)!.pureDeps!(c);
+      const chip = ttlChipOf(c.type)!;
+      const supply = [`${c.id}_p${chip.vcc}`, `${c.id}_p${chip.gnd}`];
+      return c.outputs.map((p, o) => ({ c, out: p.name, ins: deps[o].filter((i) => !supply.includes(c.inputs[i].id)).map((i) => c.inputs[i].name) }));
+    });
+    for (let i = units.length - 1; i > 0; i--) {
+      const j = rnd(i + 1);
+      [units[i], units[j]] = [units[j], units[i]];
+    }
+    const wired = new Set<string>();
+    const made: [C, string][] = [];
+    for (const u of units) {
+      for (const pin of u.ins) {
+        if (wired.has(`${u.c.id}:${pin}`)) continue;
+        wired.add(`${u.c.id}:${pin}`);
+        const pick = [...sources, ...made];
+        const [src, out] = pick[rnd(pick.length)];
+        if (src === u.c) chipFeeds++;
+        b.link(src, out, u.c, pin);
+      }
+      made.push([u.c, u.out]);
+    }
+    for (const c of chips) {
+      if (c.state.ttlVccGnd !== true) continue;
+      const chip = ttlChipOf(c.type)!;
+      b.link(b.mk('vcc'), b.comps[b.comps.length - 1].outputs[0].name, c, ttlPin(c, `p${chip.vcc}`));
+      b.link(b.mk('gnd'), b.comps[b.comps.length - 1].outputs[0].name, c, ttlPin(c, `p${chip.gnd}`));
+    }
+    for (const ff of ffs) {
+      b.link(clk, 'CLK', ff, 'CLK');
+      const [src, out] = made[rnd(made.length)];
+      b.link(src, out, ff, 'D');
+    }
+    if (compare(`random synchronous TTL circuit ${k}`, b.comps, b.wires, 16)) errors.push(`fast mode: random synchronous TTL circuit ${k} falls back`);
+    if (new Set(ffValues(ticks(b.comps, b.wires, 16).out, ffs)).size > 2) chipToggling++;
+  }
+  if (chipFeeds < 60 || chipToggling < 30) errors.push(`fast mode: random synchronous TTL circuits: only ${chipFeeds} units fed by their own chip, ${chipToggling} of 60 change their flip-flops`);
+
   // A shift stage whose clock goes through gates: FF1 (clock direct, D = its own Q') feeds FF2's D, directly or
   // through two buffers; FF2's clock passes 1 or 3 buffers. FF2 takes FF1's old Q, as in timed mode with its delays
   // (unit delay lets FF1's new Q reach FF2 with the late clock when D is direct); with a NOT, FF2 takes the falling
@@ -884,6 +1063,23 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
     const want = clkPath[0] === 'not' ? '10 11 01 00 10 11 01 00' : '10 10 01 01 10 10 01 01';
     const got = seq(FAST), timed = seq(TIMED);
     if (got !== want || timed !== want) errors.push(`fast mode: shift stage with clock through ${clkPath.join(', ')} (D through ${dBufs} buffers) gives ${got} fast, ${timed} timed (expected ${want})`);
+  }
+
+  // Pin groups (7g-5c-3b): the same shift stage with FF2's clock through two inverters of one 7404 (pin 1 -> 2 into
+  // pin 3 -> 4): the clock passes the chip twice in one settle and still arrives with FF1's, so FF2 takes FF1's old Q
+  {
+    const b = builder();
+    const clk = b.mk('clock'), f1 = b.mk('flipFlopD'), f2 = b.mk('flipFlopD');
+    b.link(clk, 'CLK', f1, 'CLK');
+    b.link(f1, "Q'", f1, 'D');
+    const inv = b.mk('ttl7404');
+    b.link(clk, 'CLK', inv, ttlPin(inv, 'p1'));
+    b.link(inv, ttlPin(inv, 'p2'), inv, ttlPin(inv, 'p3'));
+    b.link(inv, ttlPin(inv, 'p4'), f2, 'CLK');
+    b.link(f1, 'Q', f2, 'D');
+    const seq = (opts?: SimulationOptions) => ffValues(ticks(b.comps, b.wires, 8, opts).out, [f1, f2]).slice(1).map((v) => v.split(' ').map((q) => q[0]).join('')).join(' ');
+    const want = '10 10 01 01 10 10 01 01';
+    if (seq(FAST) !== want || seq(TIMED) !== want) errors.push(`fast mode: shift stage with clock through two inverters of a 7404 gives ${seq(FAST)} fast, ${seq(TIMED)} timed (expected ${want})`);
   }
 
   // Reconvergence: XOR(clock, clock through 3 NOTs). Unit delay evaluates the XOR when the clock arrives and again
@@ -933,6 +1129,48 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
     if (eu.y !== 1 || ef.y !== 1) errors.push(`fast mode: ${id} gives ${eu.y} / ${ef.y} (expected 1)`);
     if (ef.fallback !== latch) errors.push(`fast mode: ${id} fallback ${ef.fallback}`);
     if (!latch) compare(id, r.b.comps, r.b.wires, 6);
+  }
+
+  // Pin groups (7g-5c-3b): a 7400 with gate 1 into gate 2 runs in fast mode, as unit delay (with its power pins too)
+  for (const vccGnd of [false, true]) {
+    const t = ttlSelfFeed('p4', vccGnd);
+    if (compare(`7400 gate 1 into gate 2${vccGnd ? ' (power pins)' : ''}`, t.b.comps, t.b.wires, 8)) errors.push(`fast mode: 7400 gate 1 into gate 2${vccGnd ? ' (power pins)' : ''} falls back`);
+  }
+
+  // Pin groups (7g-5c-3b): a toggling flip-flop drives a splitter4's D0, its Y0 goes through a NOT into its own D1,
+  // and Y1 is the data of a second flip-flop on the same clock. It runs in fast mode, as unit delay, and the
+  // splitter4 is evaluated again for D1 in the same wave: in 4 ticks, once per run (its first wave evaluates every
+  // part) and twice for each of D0's 2 changes (at D0's level, at D1's)
+  {
+    const b = builder();
+    const clk = b.mk('clock'), f1 = b.mk('flipFlopD'), f2 = b.mk('flipFlopD');
+    b.link(clk, 'CLK', f1, 'CLK');
+    b.link(clk, 'CLK', f2, 'CLK');
+    b.link(f1, "Q'", f1, 'D');
+    const sp = b.mk('splitter4');
+    b.link(f1, 'Q', sp, 'D0');
+    const inv = b.mk('not');
+    b.link(sp, 'Y0', inv, 'A');
+    b.link(inv, "A'", sp, 'D1');
+    b.link(sp, 'Y1', f2, 'D');
+    b.led([f2, 'Q']);
+    if (compare('splitter4 line into its next line', b.comps, b.wires, 8)) errors.push('fast mode: splitter4 line into its next line falls back');
+    const spDef = allParts().find((p) => p.id === 'splitter4')! as { simulate: NonNullable<PartDefinition['simulate']> };
+    const spSim = spDef.simulate;
+    let n = 0;
+    spDef.simulate = (c, ctx) => {
+      n++;
+      spSim(c, ctx);
+    };
+    try {
+      let s = simulateCircuit(b.comps, b.wires, undefined, FAST);
+      n = 0;
+      for (let t = 0; t < 4; t++) s = simulateCircuit(tickClocks(s.components), s.wires, undefined, FAST);
+      const y = s.components.find((c) => c.id === sp.id)!.outputs.slice(0, 2).map((p) => p.value).join('');
+      if (n !== 8 || y !== '01') errors.push(`fast mode: splitter4 line into its next line is evaluated ${n} times in 4 ticks, Y0 Y1 ${y} (expected 8, 01)`);
+    } finally {
+      spDef.simulate = spSim;
+    }
   }
 }
 

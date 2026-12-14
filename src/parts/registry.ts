@@ -697,6 +697,14 @@ export interface PartDefinition {
    */
   pure?: boolean;
   /**
+   * Fast simulation, for a pure part made of independent units (the gates of a TTL chip, the lines of a splitter4):
+   * per output, by index, the indices of the inputs its value depends on. Fast mode then orders each set of outputs
+   * on its own, so a unit wired into another unit of the same part is no loop. It must follow from the part's type
+   * and pins alone, and list every input an output reads (an input left out would let the output be computed before
+   * that input settled). Unset: every output depends on every input.
+   */
+  pureDeps?: (comp: CircuitComponentInstance) => number[][];
+  /**
    * Timed simulation: time units from an evaluation (or a source's drive) to the new value of output `output` on its
    * net (Logisim-evolution's setPort delay); default 1. A value set in the part's state (comp.state.delay) is used
    * in its place. Unit-delay simulation ignores it.
