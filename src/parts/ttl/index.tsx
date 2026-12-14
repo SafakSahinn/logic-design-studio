@@ -113,6 +113,8 @@ function ttlPart(chip: TtlChip): PartDefinition {
     attributes: chip.expire ? [vccGndAttr, internalAttr, ...monoRcAttrs] : [vccGndAttr, internalAttr],
     // A monostable (74123) reads the live run clock (ttlNow), so its pulse can end with no input change
     volatile: !!chip.expire,
+    // A chip of gates only: no stored values, no clock, no pin that reads back its own output's net
+    pure: !chip.seq && !chip.expire && !chip.inout,
     delay: (comp, i) => {
       const p = comp.outputs[i];
       return ttlDelay(chip.id, p ? ttlPinOfKey(ttlPinKeyOf(comp, p)) : 0);

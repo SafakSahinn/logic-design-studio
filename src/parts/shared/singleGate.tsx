@@ -23,6 +23,7 @@ export function singleGatePart(id: PartId, inverted: boolean): Omit<PartDefiniti
     attributes: [outputModeRow],
     // Logisim NOT: each bit inverted, an undefined bit (or an open input) gives E. Logisim buffer: passes 0 / 1 / E
     // unchanged, an undriven or open input comes out as x.
+    pure: true,
     simulate: (comp, ctx) => {
       const bits = ctx.readBits(0, gateWidth(comp));
       ctx.setBitsOut(0, bits.map((v: SignalValue) => gateOutput(comp, inverted ? notBit(v) : v)));

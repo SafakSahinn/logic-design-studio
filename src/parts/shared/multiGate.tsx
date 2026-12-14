@@ -97,6 +97,7 @@ export function multiGatePart(id: PartId & MultiGateKind): PartDefinition {
     attributes: [inputsRow, negatedRow(id), ...(isXor(kind) ? [xorModeRow] : []), outputModeRow],
     // Logisim computes every bit with the 1-bit rules (Value.and / or / xor / not) and leaves unconnected inputs out;
     // with no input connected the output is E of the gate's width
+    pure: true,
     simulate: (comp, ctx) => {
       const w = gateWidth(comp);
       const connected = comp.inputs.flatMap((p, i) => (ctx.isConnected(p.id) ? [i] : []));

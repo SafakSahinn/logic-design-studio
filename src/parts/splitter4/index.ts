@@ -29,6 +29,7 @@ registerPart({
   ],
   draw: drawSplitter4,
   // Like a Logisim splitter, every bit passes through unchanged (x/E included); an open input leaves its output floating
+  pure: true,
   simulate: (_comp, ctx) => {
     for (let i = 0; i < 4; i++) ctx.setOut(i, ctx.raw[i] ?? 'Z');
   },

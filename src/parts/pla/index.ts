@@ -102,6 +102,7 @@ registerPart({
   ],
   // Evolution's "Edit PLA Program…"
   dialog: { attribute: 'program', component: PlaProgramDialog },
+  pure: true,
   simulate: simulatePla,
   hdl: plaHdl,
   // Its bits are only meaningful as a bus: the analyser cannot read its table

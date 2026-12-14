@@ -116,6 +116,7 @@ registerPart({
   dialog: { attribute: 'matrix', component: PlaRomMatrixDialog },
   // Logisim-evolution PlaRom: Mem.DELAY
   delay: () => 10,
+  pure: true,
   simulate: simulatePlaRom,
   hdl: plaRomHdl,
   // Its bits are only meaningful as a bus: the analyser cannot read its matrices

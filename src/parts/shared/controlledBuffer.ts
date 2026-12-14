@@ -64,6 +64,7 @@ export function controlledPart(inverted: boolean, transistors: number): Omit<Par
     // Like a logic gate, the output powers up unknown (X) until the first step drives it
     create: (comp) => ({ ...comp, outputs: comp.outputs.map((p) => ({ ...p, value: 'X' as SignalValue })) }),
     // (the bit width row comes from the gate width shared with the logic gates)
+    pure: true,
     simulate: (comp, ctx) => simulateControlled(comp, ctx, inverted),
     net: { released: (comp) => !!comp.state.hiZ },
     hdl: (comp, ctx) => controlledHdl(comp, ctx, inverted),

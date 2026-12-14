@@ -73,6 +73,7 @@ registerPart({
   ],
   // Logisim-evolution PlexersLibrary.DELAY
   delay: () => 3,
+  pure: true,
   // Logisim BitSelector: group `select` of the data (bits past the data end are 0); a select with any x/E bit gives all x
   simulate: (comp, ctx) => {
     const dW = comp.inputs[0]?.width ?? 1;

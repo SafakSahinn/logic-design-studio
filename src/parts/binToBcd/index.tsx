@@ -40,6 +40,7 @@ registerPart({
   create: (comp) => placeBfhPins(configureBfhPins(comp, {})),
   size: bfhSize,
   pinPoints: bfhPinPoints,
+  pure: true,
   simulate: (comp, { setBitsOut, readBits }) => {
     binToBcdValues(readBits(0, binToBcdBits(comp)), comp.outputs.length).forEach((v, i) => setBitsOut(i, numberToBits(v, 4)));
   },

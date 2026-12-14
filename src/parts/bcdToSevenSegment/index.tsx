@@ -23,6 +23,7 @@ registerPart({
   create: (comp) => placeBfhPins(configureBfhPins(comp, {})),
   size: bfhSize,
   pinPoints: bfhPinPoints,
+  pure: true,
   simulate: (_comp, { readBits, setOut }) => bcdSegmentValues(readBits(0, 4)).forEach((v, i) => setOut(i, v)),
   // A case table of the 0-9 patterns (bit 0 = segment a), as the reference library's HDL
   hdl: (comp, ctx) => {

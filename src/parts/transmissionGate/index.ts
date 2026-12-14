@@ -30,6 +30,7 @@ registerPart({
   draw: drawTransmissionGate,
   // (the bit width row comes first, from the gate width shared with the logic gates)
   attributes: [gateLocAttribute],
+  pure: true,
   simulate: simulateTransistor,
   hdl: (comp, ctx) => transmissionGateHdl(comp, ctx, t('hdl.gatesUndefined')),
   hdlIo: { canFloat: () => true },

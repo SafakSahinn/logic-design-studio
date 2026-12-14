@@ -16,8 +16,11 @@
 //   stores unit delay keeps it; the generator marks a vector whose circuit oscillates, and only then; with noise
 //   and no seed, a generated vector passes its own run (only oscillating rows fail) and runs give the same rows.
 // - memory pages (7g-5b): a run never changes the pages of its input, of an earlier step or of a slice snapshot.
+// - pure parts (7g-5c): a part marked pure depends on its inputs alone (fast mode evaluates it once per settle).
 import { readFileSync, writeFileSync } from 'node:fs';
-import { createComponentInstance, simulateCircuit, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
+import { configureTtl, createComponentInstance, getBitWidth, setBitWidth, simulateCircuit, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
+import { allParts, type PartDefinition } from '../../src/parts/registry';
+import type { SignalValue } from '../../src/types/logic';
 import { configureArithPins } from '../../src/parts/shared/arith';
 import { configureSplitter } from '../../src/parts/splitter/model';
 import { buildSubcircuitFromSelection, createSubcircuitInstance, registerSubcircuit } from '../../src/utils/subcircuitManager';
@@ -535,6 +538,93 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
     const last = words.slice(words.length - 4);
     if (words.some((v) => v === 0xff) || new Set(words).size < 7 || last[1] !== last[0] || last[2] !== last[0] || last[3] !== last[0] + 1)
       errors.push(`memory pages (${name}): the memories did not follow the counter (${words.join(' ')})`);
+  }
+}
+
+// Pure parts (7g-5c): a part marked pure gives the same outputs and state for the same inputs whatever it did before.
+// Each pure part (its default, an 8-bit form, a TTL chip also with power pins) is evaluated on random inputs after a
+// history of its own, and a fresh copy of it on the same inputs; both must agree. Its own output pins hold random
+// values first, and tick, run and now differ, so a part that reads them shows. Known stateful parts must fail this
+// (the check can fail).
+{
+  let seed = 0x5c1;
+  const rnd = (n: number) => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(seed ^ (seed >>> 15), seed | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return (((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * n | 0;
+  };
+  const VALS: SignalValue[] = [0, 1, 0, 1, 0, 1, 'X', 'Z'];
+  const state = (c: C) => JSON.stringify([c.outputs.map((p) => [p.value, p.bits]), c.state]);
+  const evaluate = (part: PartDefinition, c: C, ins: { value: SignalValue; bits?: SignalValue[] }[]) => {
+    c.inputs.forEach((p, i) => {
+      p.value = ins[i].value;
+      if (ins[i].bits) p.bits = [...ins[i].bits!];
+      else delete p.bits;
+    });
+    c.outputs.forEach((p) => {
+      p.value = VALS[rnd(8)];
+      if (p.bits) p.bits = p.bits.map(() => VALS[rnd(8)]);
+    });
+    part.simulate!(c, {
+      raw: c.inputs.map((p) => p.value),
+      setOut: (i, v) => {
+        if (!c.outputs[i]) return;
+        c.outputs[i].value = v;
+        delete c.outputs[i].bits;
+      },
+      setBitsOut: (i, b) => {
+        if (!c.outputs[i]) return;
+        c.outputs[i].bits = b;
+        c.outputs[i].value = b[0];
+      },
+      isConnected: () => true,
+      tick: rnd(1e6),
+      run: rnd(1e6),
+      now: rnd(1e12),
+      components: [c],
+      readBits: (i, w) => Array.from({ length: w }, (_, k) => c.inputs[i]?.bits?.[k] ?? (w === 1 ? c.inputs[i]?.value : 'X') ?? 'X'),
+    });
+    return state(c);
+  };
+  // How many of the trials disagree, for part `part` built by `make`
+  const disagreements = (part: PartDefinition, make: () => C) => {
+    const kept = make();
+    let bad = 0;
+    for (let t = 0; t < 400; t++) {
+      // two trials in three use 0 / 1 only, so narrow parts see every input combination often
+      const lim = t % 3 ? 2 : 8;
+      const ins = kept.inputs.map((p) => {
+        const w = p.width ?? 1;
+        if (w === 1) return { value: VALS[rnd(lim)] };
+        const bits = Array.from({ length: w }, () => VALS[rnd(lim)]);
+        return { value: bits[0], bits };
+      });
+      if (evaluate(part, kept, ins) !== evaluate(part, make(), ins)) bad++;
+    }
+    return bad;
+  };
+  const forms = (part: PartDefinition): (() => C)[] => {
+    const base = () => createComponentInstance(part.id as C['type'], 0, 0);
+    const wide = () => setBitWidth(base(), 8);
+    // a TTL chip also with its VCC / GND pins (powered or not, by the random inputs on them)
+    const powered = () => configureTtl(base(), { vccGnd: true });
+    const list = getBitWidth(wide()) === getBitWidth(base()) ? [base] : [base, wide];
+    return part.category === 'ttl' ? [...list, powered] : list;
+  };
+  const pure = allParts().filter((p) => p.pure);
+  if (pure.length < 90) errors.push(`pure parts: only ${pure.length} parts are marked pure`);
+  for (const part of pure) {
+    if (!part.simulate || part.drive || part.volatile || part.inner) errors.push(`pure parts: ${part.id} has no simulate, or has drive / volatile / inner`);
+    else for (const make of forms(part)) {
+      const bad = disagreements(part, make);
+      if (bad) errors.push(`pure parts: ${part.id} (${getBitWidth(make())} bits) depends on more than its inputs in ${bad} of 400 trials`);
+    }
+  }
+  // The check finds parts that keep state (it is not blind to them)
+  for (const id of ['flipFlopD', 'register', 'counter', 'srLatch', 'ram', 'ttl7474']) {
+    const part = allParts().find((p) => p.id === id);
+    if (!part || forms(part).every((make) => disagreements(part, make) === 0)) errors.push(`pure parts: the check does not see the state of ${id}`);
   }
 }
 

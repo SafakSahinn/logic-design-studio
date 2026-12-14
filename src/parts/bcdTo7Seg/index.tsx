@@ -31,6 +31,7 @@ registerPart({
     { id: 'outF', name: 'f', type: 'output', relX: 96, relY: 70 },
     { id: 'outG', name: 'g', type: 'output', relX: 96, relY: 80 },
   ],
+  pure: true,
   simulate: (_comp, { raw, setOut }) => hexSegments(raw).forEach((v, i) => setOut(i, v)),
   // Constant lookup table as a sum of minterms over the 4 inputs (bit 0 = A) for each segment
   hdl: (_comp, ctx) => {

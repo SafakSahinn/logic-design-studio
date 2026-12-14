@@ -324,6 +324,7 @@ export function arithPart(id: PartId & ArithType, spec: ArithSpec): PartDefiniti
     },
     pinPoints: arithPinPoints,
     attributes: [arithWidthRow, ...(spec.rows ?? [])],
+    pure: true,
     simulate: simulateArith(spec),
     delay: arithDelay,
     hdl: (c, ctx) => arithHdl(c, ctx, spec.hdl, spec.hdlComment),

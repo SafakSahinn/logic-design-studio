@@ -410,6 +410,7 @@ export function plexerPart(id: PartId & PlexerType): PartDefinition {
     },
     pinPoints: plexerPinPoints,
     attributes: plexerRows(id, id),
+    pure: true,
     simulate: isPriority ? simulatePriority : simulateSelector,
     // Logisim-evolution PlexersLibrary.DELAY
     delay: () => 3,

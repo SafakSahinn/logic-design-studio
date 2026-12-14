@@ -685,6 +685,16 @@ export interface PartDefinition {
    */
   volatile?: boolean;
   /**
+   * Fast simulation: simulate() is a function of the part's input pins and attributes alone. Evaluated again with
+   * the same inputs it gives the same outputs and leaves the same state, whatever it did before; it does not read
+   * its own output pins, tick / run / now, or other parts, and writes no state but what follows from its inputs (a
+   * tri-state buffer's hiZ). Not for a part whose outputs follow state the user changes (a slider, a joystick): such
+   * a change is no input change, and a pure part is evaluated only when its inputs change. Fast mode evaluates a pure
+   * part once per settle, in level order; any other part is sampled at once with the other stateful parts. Not
+   * with drive, volatile or inner. Leave it unset when in doubt: an unmarked part only makes fast mode slower.
+   */
+  pure?: boolean;
+  /**
    * Timed simulation: time units from an evaluation (or a source's drive) to the new value of output `output` on its
    * net (Logisim-evolution's setPort delay); default 1. A value set in the part's state (comp.state.delay) is used
    * in its place. Unit-delay simulation ignores it.

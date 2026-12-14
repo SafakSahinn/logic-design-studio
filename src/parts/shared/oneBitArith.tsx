@@ -81,6 +81,7 @@ export function oneBitArithPart(id: PartId, kind: OneBitKind): PartDefinition {
     // Timed simulation: Logisim-evolution's 1-bit adder (w + 2) and subtractor (w + 4)
     delay: () => (sub ? 5 : 3),
     // Logisim's 1-bit adder / subtractor; a half one is a full one with its carry / borrow in left open
+    pure: true,
     simulate: (_comp, { raw, setOut }) => {
       if (sub) {
         const { diff, borrow } = logisimDiff([raw[0]], [raw[1]], raw[2] ?? 'Z');

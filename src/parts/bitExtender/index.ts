@@ -56,6 +56,7 @@ registerPart({
       set: (c, v) => ((c.state.extendType ?? 'zero') === v ? null : { comp: configureBitExtender(c, { type: v as ExtendType }) }),
     },
   ],
+  pure: true,
   simulate: simulateBitExtender,
   // Lower bits pass, the rest are filled (0, 1, the top input bit or the extension input); a narrower output keeps
   // only the low bits

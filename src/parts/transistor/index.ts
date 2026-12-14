@@ -41,6 +41,7 @@ registerPart({
     },
     gateLocAttribute,
   ],
+  pure: true,
   simulate: simulateTransistor,
   hdl: (comp, ctx) => transistorHdl(comp, ctx, t('hdl.gateUndefined', { kind: comp.state.transistorType === 'n' ? 'N' : 'P' })),
   hdlIo: { canFloat: () => true },
