@@ -17,8 +17,11 @@
 //   and no seed, a generated vector passes its own run (only oscillating rows fail) and runs give the same rows.
 // - memory pages (7g-5b): a run never changes the pages of its input, of an earlier step or of a slice snapshot.
 // - pure parts (7g-5c): a part marked pure depends on its inputs alone (fast mode evaluates it once per settle).
+// - fast order (7g-5c-2): pure parts in level order, loops found only where they are.
+// - fast mode (7g-5c-3): a loop of pure parts falls back to unit delay (and says so); presets and random synchronous
+//   circuits end every tick as in unit delay; a reconverging gate is evaluated once per change.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { configureTtl, createComponentInstance, fastOrderOf, getBitWidth, setBitWidth, simulateCircuit, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS, configureTtl, createComponentInstance, fastOrderOf, getBitWidth, setBitWidth, simulateCircuit, simulateCircuitStep, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
 import { allParts, type PartDefinition } from '../../src/parts/registry';
 import type { SignalValue } from '../../src/types/logic';
 import { configureArithPins } from '../../src/parts/shared/arith';
@@ -732,6 +735,205 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
   const bitsSim = simulateCircuit(bn.comps, bn.wires);
   const ledOut = probeVal(bitsSim.components, bn.comps[bn.comps.length - 1].id);
   if (ledOut !== '[0]') errors.push(`fast order: splitter bits circuit gives ${ledOut} (expected [0])`);
+}
+
+// Fast mode (7g-5c-3): a circuit with a loop of pure parts runs in unit delay and says so; every other circuit here
+// ends each tick as a unit delay run ends it (the presets, and random synchronous circuits: flip-flops on the clock,
+// random gates between them), in runs and in single steps; a gate on two paths of different lengths from one input
+// is evaluated once per input change, where unit delay evaluates it on each path's arrival.
+{
+  const FAST: SimulationOptions = { timing: 'fast' };
+  const look = (s: { components: C[]; wires: W[]; oscillating?: boolean }) => JSON.stringify([s.components, s.wires, !!s.oscillating]);
+  // Ticks of a run, each as the run leaves it; whether a run fell back
+  const ticks = (comps: C[], wires: W[], n: number, opts?: SimulationOptions) => {
+    const out: string[] = [];
+    let fallback = false;
+    let s = simulateCircuit(comps, wires, undefined, opts);
+    for (let t = 0; ; t++) {
+      out.push(look(s));
+      fallback ||= !!s.fastFallback;
+      if (t === n) break;
+      s = simulateCircuit(tickClocks(s.components), s.wires, undefined, opts);
+    }
+    return { out, fallback };
+  };
+  // The manual single step: steps until one changes nothing, tick by tick
+  const steps = (comps: C[], wires: W[], n: number, opts?: SimulationOptions) => {
+    const out: string[] = [];
+    let s = { components: comps, wires, hasChanged: true };
+    for (let t = 0; t <= n; t++) {
+      if (t > 0) s = { ...s, components: tickClocks(s.components) };
+      for (let i = 0; i < comps.length + 10; i++) {
+        s = simulateCircuitStep(s.components, s.wires, opts);
+        if (!s.hasChanged) break;
+      }
+      out.push(look(s));
+    }
+    return out;
+  };
+  const compare = (id: string, comps: C[], wires: W[], n: number) => {
+    const u = ticks(comps, wires, n), f = ticks(comps, wires, n, FAST);
+    const t = u.out.findIndex((x, i) => x !== f.out[i]);
+    if (t >= 0) errors.push(`fast mode: ${id} differs from unit delay at tick ${t}`);
+    const su = steps(comps, wires, Math.min(n, 6)), sf = steps(comps, wires, Math.min(n, 6), FAST);
+    const ts = su.findIndex((x, i) => x !== sf[i]);
+    if (ts >= 0) errors.push(`fast mode: ${id} single steps differ from unit delay at tick ${ts}`);
+    if (u.fallback) errors.push(`fast mode: ${id} unit delay run reports a fallback`);
+    return f.fallback;
+  };
+
+  // Loops: the probes with a loop of pure parts (and only they) fall back, and then run exactly as unit delay
+  for (const p of probes) {
+    const loop = fastOrderOf(p.comps, p.wires).fastLoop;
+    const f = ticks(p.comps, p.wires, 3, FAST);
+    if (f.fallback !== loop) errors.push(`fast mode: ${p.id} fallback ${f.fallback} (loop ${loop})`);
+    if (loop && JSON.stringify(f.out) !== JSON.stringify(ticks(p.comps, p.wires, 3).out)) errors.push(`fast mode: ${p.id} falls back but differs from unit delay`);
+    if (simulateCircuit(p.comps, p.wires, undefined, TIMED).fastFallback) errors.push(`fast mode: ${p.id} timed run reports a fallback`);
+  }
+
+  // The presets
+  let fastPresets = 0;
+  for (const p of CIRCUIT_PRESETS) if (!compare(`preset ${p.id}`, p.components, p.wires, 24)) fastPresets++;
+  if (fastPresets < 25) errors.push(`fast mode: only ${fastPresets} presets run in fast mode`);
+
+  // Random synchronous circuits (seeded): constants, a clock, D flip-flops; each gate reads constants, flip-flop
+  // outputs or earlier gates; each flip-flop's D reads a gate or a flip-flop output. With `derived`, some flip-flops
+  // take the clock through gates (buffers, two NOTs, AND 1, OR 0, XOR 0): fast mode gives them the clock as it gives
+  // the others (no skew), so the flip-flops run as in the circuit with every clock direct, in unit delay.
+  const lcg = (seed: number) => (n: number) => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    return (seed >>> 8) % n;
+  };
+  const GATES = ['and', 'or', 'xor', 'nand', 'nor', 'xnor', 'not'];
+  const randomSync = (k: number, derived: boolean) => {
+    const rnd = lcg(0x5c3 + k), path = lcg(0x77 + k);
+    const b = builder();
+    const clk = b.mk('clock');
+    const k1: [C, string] = [b.mk('constant', one), 'K'], k0: [C, string] = [b.mk('constant', konst(1, 0)), 'K'];
+    const sources: [C, string][] = [k1, k0];
+    const ffs = Array.from({ length: 2 + rnd(5) }, () => b.mk('flipFlopD'));
+    for (const ff of ffs) sources.push([ff, 'Q'], [ff, "Q'"]);
+    const gates: [C, string][] = [];
+    for (let i = 0, n = 3 + rnd(14); i < n; i++) {
+      const type = GATES[rnd(GATES.length)];
+      const gate = b.mk(type);
+      const pick = [...sources, ...gates];
+      for (const pin of gate.inputs) {
+        const [src, out] = pick[rnd(pick.length)];
+        b.link(src, out, gate, pin.name);
+      }
+      gates.push([gate, type === 'not' ? "A'" : 'Y']);
+    }
+    for (const ff of ffs) {
+      let c: [C, string] = [clk, 'CLK'];
+      for (let d = derived ? path(4) : 0; d > 0; d--) {
+        const kind = path(5);
+        if (kind === 0) c = b.chain(c[0], c[1], 1);
+        else if (kind === 1) c = b.nots(c[0], c[1], 2);
+        else {
+          const gate = b.mk(['and', 'or', 'xor'][kind - 2]);
+          b.link(c[0], c[1], gate, 'A');
+          b.link(...(kind === 2 ? k1 : k0), gate, 'B');
+          c = [gate, 'Y'];
+        }
+      }
+      b.link(c[0], c[1], ff, 'CLK');
+      const pick = rnd(3) ? gates : sources.slice(2);
+      const [src, out] = pick[rnd(pick.length)];
+      b.link(src, out, ff, 'D');
+    }
+    for (const g of gates.slice(-2)) b.led(g);
+    return { b, ffs };
+  };
+  const ffValues = (run: string[], ffs: C[]) =>
+    run.map((x) => {
+      const comps = JSON.parse(x)[0] as C[];
+      return ffs.map((ff) => comps.find((c) => c.id === ff.id)!.outputs.map((p) => p.value).join('')).join(' ');
+    });
+  let toggling = 0, derivedPaths = 0;
+  for (let k = 0; k < 120; k++) {
+    const { b, ffs } = randomSync(k, false);
+    if (compare(`random synchronous circuit ${k}`, b.comps, b.wires, 16)) errors.push(`fast mode: random synchronous circuit ${k} falls back`);
+    // the circuits do something: some flip-flop changes over the ticks
+    const run = ticks(b.comps, b.wires, 16).out;
+    if (new Set(ffValues(run, ffs)).size > 2) toggling++;
+    const d = randomSync(k, true);
+    derivedPaths += d.b.comps.length - b.comps.length;
+    const f = ticks(d.b.comps, d.b.wires, 16, FAST);
+    if (f.fallback) errors.push(`fast mode: random synchronous circuit ${k} with derived clocks falls back`);
+    if (JSON.stringify(ffValues(f.out, d.ffs)) !== JSON.stringify(ffValues(run, ffs))) errors.push(`fast mode: random synchronous circuit ${k} with derived clocks differs from its direct clocks in unit delay`);
+  }
+  if (toggling < 60) errors.push(`fast mode: only ${toggling} of 120 random synchronous circuits change their flip-flops`);
+  if (derivedPaths < 300) errors.push(`fast mode: only ${derivedPaths} gates on derived clocks`);
+
+  // A shift stage whose clock goes through gates: FF1 (clock direct, D = its own Q') feeds FF2's D, directly or
+  // through two buffers; FF2's clock passes 1 or 3 buffers. FF2 takes FF1's old Q, as in timed mode with its delays
+  // (unit delay lets FF1's new Q reach FF2 with the late clock when D is direct); with a NOT, FF2 takes the falling
+  // edge (it changes one tick later).
+  for (const [clkPath, dBufs] of [[['buffer'], 2], [['buffer'], 0], [['buffer', 'buffer', 'buffer'], 0], [['not'], 0]] as const) {
+    const b = builder();
+    const clk = b.mk('clock'), f1 = b.mk('flipFlopD'), f2 = b.mk('flipFlopD');
+    b.link(clk, 'CLK', f1, 'CLK');
+    b.link(f1, "Q'", f1, 'D');
+    let c: [C, string] = [clk, 'CLK'];
+    for (const t of clkPath) c = t === 'not' ? b.nots(c[0], c[1], 1) : b.chain(c[0], c[1], 1);
+    b.link(c[0], c[1], f2, 'CLK');
+    const dIn = b.chain(f1, 'Q', dBufs);
+    b.link(dIn[0], dIn[1], f2, 'D');
+    const seq = (opts?: SimulationOptions) => ffValues(ticks(b.comps, b.wires, 8, opts).out, [f1, f2]).slice(1).map((v) => v.split(' ').map((q) => q[0]).join('')).join(' ');
+    const want = clkPath[0] === 'not' ? '10 11 01 00 10 11 01 00' : '10 10 01 01 10 10 01 01';
+    const got = seq(FAST), timed = seq(TIMED);
+    if (got !== want || timed !== want) errors.push(`fast mode: shift stage with clock through ${clkPath.join(', ')} (D through ${dBufs} buffers) gives ${got} fast, ${timed} timed (expected ${want})`);
+  }
+
+  // Reconvergence: XOR(clock, clock through 3 NOTs). Unit delay evaluates the XOR when the clock arrives and again
+  // when the NOTs pass it on (a glitch on its output); fast mode once per tick, after the NOTs settled. With a NOR
+  // latch beside it (a loop), fast mode runs as unit delay.
+  const reconverging = (latch: boolean) => {
+    const b = builder();
+    const clk = b.mk('clock');
+    const xor = b.mk('xor');
+    b.link(clk, 'CLK', xor, 'A');
+    const [last, lastOut] = b.nots(clk, 'CLK', 3);
+    b.link(last, lastOut, xor, 'B');
+    b.led([xor, 'Y']);
+    if (latch) {
+      const n1 = b.mk('nor'), n2 = b.mk('nor');
+      b.link(n1, 'Y', n2, 'A');
+      b.link(n2, 'Y', n1, 'B');
+      b.link(b.mk('switch'), 'Q', n1, 'A');
+      b.link(b.mk('switch'), 'Q', n2, 'B');
+    }
+    return { b, xor };
+  };
+  const xorDef = allParts().find((p) => p.id === 'xor')! as { simulate: NonNullable<PartDefinition['simulate']> };
+  const xorSim = xorDef.simulate;
+  const evals = ({ b, xor }: ReturnType<typeof reconverging>, opts?: SimulationOptions) => {
+    let n = 0;
+    xorDef.simulate = (c, ctx) => {
+      n++;
+      xorSim(c, ctx);
+    };
+    try {
+      let s = simulateCircuit(b.comps, b.wires, undefined, opts);
+      n = 0;
+      for (let t = 0; t < 4; t++) s = simulateCircuit(tickClocks(s.components), s.wires, undefined, opts);
+      const y = s.components.find((c) => c.id === xor.id)!.outputs[0].value;
+      return { n, y, fallback: !!s.fastFallback };
+    } finally {
+      xorDef.simulate = xorSim;
+    }
+  };
+  for (const latch of [false, true]) {
+    const r = reconverging(latch);
+    const eu = evals(r), ef = evals(r, FAST);
+    const want = latch ? 8 : 4;
+    const id = `the reconverging XOR${latch ? ' beside a latch' : ''}`;
+    if (eu.n !== 8 || ef.n !== want) errors.push(`fast mode: ${id} is evaluated ${eu.n} times in unit delay, ${ef.n} in fast mode in 4 ticks (expected 8, ${want})`);
+    if (eu.y !== 1 || ef.y !== 1) errors.push(`fast mode: ${id} gives ${eu.y} / ${ef.y} (expected 1)`);
+    if (ef.fallback !== latch) errors.push(`fast mode: ${id} fallback ${ef.fallback}`);
+    if (!latch) compare(id, r.b.comps, r.b.wires, 6);
+  }
 }
 
 // ---- compare with expected.json ----

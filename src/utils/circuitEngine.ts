@@ -745,6 +745,8 @@ interface SliceEngine {
   finish(cutOff?: boolean): void;
   /** Timed: the time of the last slice, in time units (with noise, a fraction of one is a step of the noise) */
   time(): number;
+  /** Fast mode asked for on a circuit with a loop of pure parts: the engine runs in unit delay instead */
+  fastFallback: boolean;
 }
 
 /** An engine as the timed run that holds it drives it: the phases of a slice, run on every engine of the run */
@@ -859,8 +861,16 @@ export interface SimulationOptions {
    * 'unit' (default): every part takes one slice, and a run ends when a slice changes nothing.
    * 'timed': every part has its own delay; an output change becomes an event at now + delay, the events of one time
    * are applied together, and a run ends when no event is left (Logisim-evolution's Propagator).
+   * 'fast': a run goes in waves, the pure parts taking no time. A wave first settles the pure parts in level order
+   * (each output reaching its net at once), so a clock through gates arrives with the clock itself (a clock tree
+   * without skew); then the parts that are not pure and whose inputs (or state) changed are evaluated together on the
+   * settled nets, and their outputs reach the nets after the wave. A run ends when a wave changes nothing. A synchronous circuit ends each tick where a unit delay run ends it, with its glitches skipped and a
+   * gated or derived clock as if the gates took no time (unit delay gives each a step, which can let a flip-flop take
+   * the data of the same edge); only circuits with races between a clock and data (a clock read as data) can differ.
+   * A circuit with a loop of pure parts runs in unit delay instead, and the result says so (fastFallback). A part not
+   * marked pure (an IC, for now) takes a wave like a flip-flop: a clock through it arrives late.
    */
-  timing?: 'unit' | 'timed';
+  timing?: 'unit' | 'timed' | 'fast';
   /**
    * Timed runs: Logisim-evolution's "add noise to component delays" (its simrand option; its checkbox sets 32). With
    * a setting n above 1, about one output change in n (n rounded up to a power of 2) reaches its net 1/n of a time
@@ -1368,7 +1378,10 @@ function createSliceEngine(
 
   // The compiled netlist, bound to the run's parts and wires (each run has its own nets: they hold its values)
   const topology = topologyOf(components, wires);
-  const { netOfPin, threadMembers } = topology;
+  const { netOfPin, threadMembers, pureOrder, pureLevel } = topology;
+  // Fast mode (the top-level circuit only), or unit delay in its place when pure parts form a loop
+  const fastWanted = !timed && !nest && options?.timing === 'fast';
+  const fast = fastWanted && !topology.fastLoop;
   const nets: SimNet[] = topology.nets.map((n) => ({
     pinIds: n.pinIds,
     wires: n.wires.map((wi) => newWires[wi]),
@@ -1488,8 +1501,9 @@ function createSliceEngine(
   };
 
   // ---- Run state: what changed since the last slice
-  // Nets whose drivers changed: they are resolved again in the next slice (all of them in the first)
+  // Nets whose drivers changed: they are resolved again in the next slice (all of them in the first), and their list
   const netDirty = new Uint8Array(nets.length).fill(1);
+  let dirtyNets: number[] = nets.map((_, ni) => ni);
   // Parts to evaluate in the coming slice: their inputs changed, or their last evaluation changed their state
   let evalNow = new Uint8Array(count).fill(1);
   let evalNext = new Uint8Array(count);
@@ -1502,7 +1516,10 @@ function createSliceEngine(
   });
   const markPinNet = (pinId: string) => {
     const ni = netOfPin.get(pinId);
-    if (ni !== undefined) netDirty[ni] = 1;
+    if (ni !== undefined && !netDirty[ni]) {
+      netDirty[ni] = 1;
+      dirtyNets.push(ni);
+    }
   };
   // Timed: a state change dirtied nets in the evaluation phase; they are resolved in the next slice
   let netsPending = false;
@@ -1602,12 +1619,15 @@ function createSliceEngine(
     });
   };
 
-  // Resolve the nets whose drivers changed
+  // Resolve the nets whose drivers changed (in any order: a net's value depends only on its drivers and pulls)
+  const threadSeen = new Uint8Array(threadMembers.length);
+  const netSeen = new Uint8Array(nets.length);
   const resolveNets = (changedWires?: Set<CircuitWire>) => {
+    if (dirtyNets.length === 0) return;
+    const list = dirtyNets;
+    dirtyNets = [];
     const dirtyThreads: number[] = [];
-    const threadSeen = new Uint8Array(threadMembers.length);
-    for (let ni = 0; ni < nets.length; ni++) {
-      if (!netDirty[ni]) continue;
+    for (const ni of list) {
       netDirty[ni] = 0;
       const net = nets[ni];
       if (net.width === 0) {
@@ -1631,8 +1651,8 @@ function createSliceEngine(
     if (dirtyThreads.length === 0) return;
     // Multi-bit and linked nets: a thread's value comes from the drivers of every net it runs through
     const toAssign: number[] = [];
-    const netSeen = new Uint8Array(nets.length);
     dirtyThreads.forEach((t) => {
+      threadSeen[t] = 0;
       const driverVals: SignalValue[] = [];
       const pulls = new Set<SignalValue>();
       threadMembers[t].forEach(([ni, b]) => {
@@ -1647,6 +1667,7 @@ function createSliceEngine(
       threadConflict[t] = isConflict(driverVals);
     });
     toAssign.forEach((ni) => {
+      netSeen[ni] = 0;
       const net = nets[ni];
       const bits: SignalValue[] = [];
       let conflict = false;
@@ -1757,28 +1778,70 @@ function createSliceEngine(
         evaluateInner(ci, run);
         continue;
       }
-      const simulate = parts[ci]?.simulate;
-      if (!simulate) continue;
-      const comp = comps[ci];
-      const before = { ...comp.state };
-      const writes = pageWriteCount();
-      simulate(comp, {
-        raw: comp.inputs.map((p) => p.value),
-        ...outputSetters(comp, ci),
-        isConnected: isPinConnected,
-        tick: simTick.tick,
-        run: simTick.run,
-        readBits: (i, w) => readBits(comp.inputs[i], w),
-        now: wallClockNow(),
-        components: comps,
-      });
-      // A part whose evaluation changed its state may change again with the same inputs: evaluate it once more
-      if (stateChanged(before, comp.state, writes)) {
-        evalNow[ci] = 1;
-        if (netStateful[ci]) markPartNets(comp);
-        q.reevaluate = true;
-      }
+      evaluatePart(ci);
     }
+  };
+
+  // A part computes its outputs from its input pins
+  const evaluatePart = (ci: number) => {
+    const simulate = parts[ci]?.simulate;
+    if (!simulate) return;
+    const comp = comps[ci];
+    const before = { ...comp.state };
+    const writes = pageWriteCount();
+    simulate(comp, {
+      raw: comp.inputs.map((p) => p.value),
+      ...outputSetters(comp, ci),
+      isConnected: isPinConnected,
+      tick: simTick.tick,
+      run: simTick.run,
+      readBits: (i, w) => readBits(comp.inputs[i], w),
+      now: wallClockNow(),
+      components: comps,
+    });
+    // A part whose evaluation changed its state may change again with the same inputs: evaluate it once more
+    if (stateChanged(before, comp.state, writes)) {
+      evalNow[ci] = 1;
+      if (netStateful[ci]) markPartNets(comp);
+      q.reevaluate = true;
+    }
+  };
+
+  // Fast mode: the pure parts with changed inputs are evaluated in level order, each output reaching its net at once,
+  // so every pure part reads its inputs settled. A part whose state decides its pins' part in a net (a pull, a
+  // released buffer) resolves its input nets again too, which can change a net an earlier part reads (through a pull):
+  // the order is passed again while a pure part is left marked, at most pureOrder.length times (a mark left after
+  // that waits for the next wave).
+  const settlePure = (changedWires?: Set<CircuitWire>) => {
+    for (let pass = 0; pass < pureOrder.length; pass++) {
+      for (const ci of pureOrder) {
+        if (!evalNow[ci]) continue;
+        evaluatePart(ci);
+        // A pure part gives the same outputs and state again on the same inputs: no evaluation of it is left to do
+        evalNow[ci] = 0;
+        resolveNets(changedWires);
+      }
+      if (!pureOrder.some((ci) => evalNow[ci])) return;
+    }
+  };
+  // Fast mode, after the nets took the wave's inputs. First the pure parts settle: what changed since the last wave
+  // (the outputs it left, what the source parts drive now: a clock, through gates too) reaches every part before it
+  // samples, as a clock tree without skew. Then the parts that are not pure and whose inputs or state changed are
+  // evaluated together on the settled nets, and their outputs reach the nets after all of them, to settle in the next
+  // wave.
+  const phaseFast = (changedWires?: Set<CircuitWire>) => {
+    settlePure(changedWires);
+    const evaluate = evalNow;
+    evalNow = evalNext;
+    evalNow.fill(0);
+    evalNext = evaluate;
+    for (let ci = 0; ci < count; ci++) {
+      if (pureLevel[ci] >= 0) {
+        // (settled above: no pure part is left marked; a mark would wait for the next wave, not be lost)
+        if (evaluate[ci]) evalNow[ci] = 1;
+      } else if (evaluate[ci] || volatile[ci]) evaluatePart(ci);
+    }
+    resolveNets(changedWires);
   };
 
   // Timed: the inner part bound to an input port takes the port's bits (its icInput) and drives them now, so they
@@ -1843,6 +1906,12 @@ function createSliceEngine(
   };
 
   const slice = (changedWires?: Set<CircuitWire>): boolean => {
+    if (fast) {
+      begin();
+      phaseIn(changedWires);
+      phaseFast(changedWires);
+      return changed;
+    }
     for (const e of tree) e.begin();
 
     // Timed: move to the next time with work (the first slice is time 0, where every net and part starts dirty),
@@ -1905,6 +1974,7 @@ function createSliceEngine(
     slice,
     finish,
     time: () => q.now / (1 << q.shift),
+    fastFallback: fastWanted && topology.fastLoop,
     tree,
     begin,
     phaseIn,
@@ -1933,14 +2003,16 @@ export function simulateCircuitStep(
   components: CircuitComponentInstance[];
   wires: CircuitWire[];
   hasChanged: boolean;
+  /** Fast mode on a circuit with a loop of pure parts: the step was a unit delay step */
+  fastFallback?: boolean;
 } {
-  // One step is the first slice of a run: every net is resolved and every part evaluated
+  // One step is the first slice of a run (fast mode: its first wave): every net is resolved and every part evaluated
   const engine = createSliceEngine(components, wires, options?.timing === 'timed', undefined, options);
   const hasChanged = engine.slice();
   engine.finish();
   // The step's parts leave the engine: their memory pages are shared again
   releasePages();
-  return { components: engine.components, wires: engine.wires, hasChanged };
+  return { components: engine.components, wires: engine.wires, hasChanged, ...(engine.fastFallback ? { fastFallback: true } : {}) };
 }
 
 /**
@@ -1959,12 +2031,15 @@ export function simulateCircuit(
   oscillatingCompIds?: string[];
   /** Timed runs: the time the run ended at (its last slice), in time units */
   time?: number;
+  /** Fast mode on a circuit with a loop of pure parts: the run was a unit delay run */
+  fastFallback?: boolean;
 } {
   const timed = options?.timing === 'timed';
   // Timed: a run may take Logisim-evolution's simLimit of time slices.
   // Unit delay: each slice moves signals through one level of logic, and an acyclic path cannot be longer than
   // the number of parts, so that many slices always settle it. Only feedback that keeps
-  // oscillating (e.g. NAND(clock, q) after a clock edge) runs into the limit.
+  // oscillating (e.g. NAND(clock, q) after a clock edge) runs into the limit. Fast mode takes the same limit in waves:
+  // a wave after the first goes on only through a part that is not pure, which has a slice of its own in unit delay.
   if (maxIterations === undefined) maxIterations = timed ? TIMED_SIM_LIMIT : components.length + 10;
   // Real-time clocks read one time for the whole run (an IC's inner run keeps its caller's)
   const ownsRtc = rtcFrozen === null;
@@ -1996,6 +2071,8 @@ function simulateCircuitRun(
   oscillatingCompIds?: string[];
   /** Timed runs: the time the run ended at (its last slice), in time units */
   time?: number;
+  /** Fast mode on a circuit with a loop of pure parts: the run was a unit delay run */
+  fastFallback?: boolean;
 } {
   const timed = options?.timing === 'timed';
   let curComps = components;
@@ -2006,6 +2083,7 @@ function simulateCircuitRun(
   const oscComps = new Set<string>();
   let settled = false;
   let time: number | undefined;
+  let fastFallback = false;
 
   if (maxIterations > 0) {
     const engine = createSliceEngine(components, wires, timed, undefined, options);
@@ -2031,6 +2109,7 @@ function simulateCircuitRun(
     }
     engine.finish(!settled);
     if (timed) time = engine.time();
+    fastFallback = engine.fastFallback;
     // Timed: an IC whose inner circuit still changed in the last quarter of a run cut off by its limit
     if (timed && !settled) {
       curComps.forEach((c) => {
@@ -2057,7 +2136,7 @@ function simulateCircuitRun(
       return osc ? { ...rest, oscillating: true } : rest;
     });
   }
-  const timing = time === undefined ? {} : { time };
+  const timing = { ...(time === undefined ? {} : { time }), ...(fastFallback ? { fastFallback } : {}) };
   if ((settled || maxIterations === 0) && oscComps.size === 0) return { components: curComps, wires: curWires, ...timing };
   return {
     components: curComps,
