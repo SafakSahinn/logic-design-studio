@@ -6,6 +6,7 @@ import type { CircuitComponentInstance, CircuitPin, PinDefinition } from '../../
 import type { SignalValue } from '../../types/logic';
 import { clockActs, fitBits, memPinKey } from './memory';
 import { clampBitWidth, pinWithWidth } from './widePin';
+import { writablePage } from './pages';
 
 export type RamType = 'ram' | 'rom' | 'dualRam';
 
@@ -256,14 +257,9 @@ export function memRead(comp: CircuitComponentInstance, addr: number): number {
   return comp.state.memPages?.[Math.floor(addr / MEM_PAGE_SIZE)]?.[addr % MEM_PAGE_SIZE] ?? 0;
 }
 
-/** Store a word; copy on write (the pages are shared with earlier steps' states and with undo history) */
+/** Store a word; copy on write, once per run (the pages are shared with earlier steps' states and with undo history) */
 export function memWrite(comp: CircuitComponentInstance, addr: number, value: number): void {
-  const k = String(Math.floor(addr / MEM_PAGE_SIZE));
-  const pages = { ...(comp.state.memPages ?? {}) };
-  const page = pages[k] ? [...pages[k]] : new Array<number>(MEM_PAGE_SIZE).fill(0);
-  page[addr % MEM_PAGE_SIZE] = value;
-  pages[k] = page;
-  comp.state.memPages = pages;
+  writablePage(comp.state, 'memPages', String(Math.floor(addr / MEM_PAGE_SIZE)), MEM_PAGE_SIZE)[addr % MEM_PAGE_SIZE] = value;
 }
 
 const newPin = (comp: CircuitComponentInstance, id: string, name: string, type: 'input' | 'output'): CircuitPin => ({

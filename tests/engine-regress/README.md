@@ -36,6 +36,9 @@ mode with noise (`noise: 32`, seeds 1 to 5). It also checks:
 - the generator writes its oscillation warning exactly when the runner finds oscillating rows;
 - with noise and no seed (as the app passes it), a generated vector passes its own run apart from oscillating rows,
   and repeated runs give the same rows.
+- memory pages are copied once per run and then written in place (step 7g-5b): a run never changes the pages of its
+  input (the previous step, undo history), of an earlier step's result or of a slice snapshot (RAM, dual-port RAM and
+  a level-triggered RAM fed by a counter, in both modes).
 
 The test vector generator and runner take the simulation options as an argument, as the app passes the project's
 settings to them.

@@ -15,6 +15,7 @@
 // - the project settings (7g-4e): the default is part delays, a file without settings opens with it, a file that
 //   stores unit delay keeps it; the generator marks a vector whose circuit oscillates, and only then; with noise
 //   and no seed, a generated vector passes its own run (only oscillating rows fail) and runs give the same rows.
+// - memory pages (7g-5b): a run never changes the pages of its input, of an earlier step or of a slice snapshot.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createComponentInstance, simulateCircuit, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
 import { configureArithPins } from '../../src/parts/shared/arith';
@@ -472,6 +473,68 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
       const got = level(simulateCircuit(comps, wires, undefined, opts).components, probe);
       if (got !== want) errors.push(`netlist cache (${name}): ${what} reads ${got}, expected ${want}`);
     }
+  }
+}
+
+// Memory pages are copied once per run, then written in place (7g-5b): a run never changes the pages of its input
+// (the previous step's result, undo history), of an earlier step's result or of a slice snapshot (the chronogram's).
+// A counter feeds the data inputs, so every clock writes new words; the dual-port RAM writes two words of one page in
+// the same evaluation, and the starting page is shared by all memories and by the test. A RAM with a level trigger
+// writes the counter's old value when a run starts and its new one when it arrives after the counter's delay: in timed
+// mode that is a later slice of the same run, after a snapshot.
+{
+  const b = builder();
+  const clk = b.mk('clock');
+  const cnt = b.mk('counter');
+  b.link(clk, 'CLK', cnt, 'CLK');
+  for (const [p, v] of [['CT', 1], ['UD', 1], ['LD', 0], ['CLR', 0]] as const) b.link(b.mk('constant', konst(1, v)), 'K', cnt, p);
+  const shared: Record<string, number[]> = { '0': new Array<number>(256).fill(0) };
+  shared['0'][3] = 0x99;
+  shared['0'][5] = 0x77;
+  const preset = (c: C) => ({ ...c, state: { ...c.state, memPages: shared } });
+  const ram = b.mk('ram', preset);
+  b.link(b.mk('constant', konst(8, 5)), 'K', ram, 'A');
+  b.link(cnt, 'Q', ram, 'DIN');
+  const dual = b.mk('dualRam', preset);
+  b.link(b.mk('constant', konst(8, 3)), 'K', dual, 'A0');
+  b.link(b.mk('constant', konst(8, 4)), 'K', dual, 'A1');
+  b.link(cnt, 'Q', dual, 'DIN0');
+  b.link(cnt, 'Q', dual, 'DIN1');
+  for (const [c, pins] of [[ram, ['OE', 'WE']], [dual, ['OE0', 'OE1', 'WE0', 'WE1']]] as const)
+    for (const p of pins) b.link(b.mk('constant', one), 'K', c, p);
+  b.link(clk, 'CLK', ram, 'CLK');
+  b.link(clk, 'CLK', dual, 'CLK0');
+  b.link(clk, 'CLK', dual, 'CLK1');
+  const level = b.mk('ram', (c) => preset({ ...c, state: { ...c.state, trigger: 'high' } }));
+  b.link(b.mk('constant', konst(8, 6)), 'K', level, 'A');
+  b.link(cnt, 'Q', level, 'DIN');
+  for (const p of ['OE', 'WE']) b.link(b.mk('constant', one), 'K', level, p);
+  const startText = JSON.stringify(shared);
+  const pagesOf = (comps: C[]) => comps.filter((c) => [ram.id, dual.id, level.id].includes(c.id)).map((c) => c.state.memPages);
+  const word = (comps: C[], id: string, addr: number) => comps.find((c) => c.id === id)!.state.memPages?.['0']?.[addr] ?? 0;
+  for (const [name, opts] of [['unit', undefined], ['timed', TIMED]] as const) {
+    // every page dict seen so far and its contents when it was seen
+    const seen: [string, Record<string, number[]> | undefined, string][] = [];
+    const keep = (what: string, comps: C[]) => pagesOf(comps).forEach((p) => seen.push([what, p, JSON.stringify(p)]));
+    let comps = b.comps;
+    let wires = b.wires;
+    const words: number[] = [];
+    for (let t = 0; t < 12; t++) {
+      const onSlice: SimulationOptions['onSlice'] = (time, snapshot) => keep(`step ${t} slice ${time}`, snapshot());
+      const sim = simulateCircuit(t === 0 ? comps : tickClocks(comps), wires, undefined, opts ? { ...opts, onSlice } : opts);
+      comps = sim.components;
+      wires = sim.wires;
+      keep(`step ${t}`, comps);
+      words.push(word(comps, ram.id, 5), word(comps, dual.id, 3), word(comps, dual.id, 4), word(comps, level.id, 6));
+    }
+    if (JSON.stringify(shared) !== startText) errors.push(`memory pages (${name}): the starting pages were changed`);
+    for (const [what, p, text] of seen)
+      if (JSON.stringify(p) !== text) errors.push(`memory pages (${name}): the pages of ${what} were changed later`);
+    // the clock rises on every second tick: the words follow the counter (defined values, six of them); the clocked
+    // ones store its value before the edge, the level-triggered one its value after it
+    const last = words.slice(words.length - 4);
+    if (words.some((v) => v === 0xff) || new Set(words).size < 7 || last[1] !== last[0] || last[2] !== last[0] || last[3] !== last[0] + 1)
+      errors.push(`memory pages (${name}): the memories did not follow the counter (${words.join(' ')})`);
   }
 }
 

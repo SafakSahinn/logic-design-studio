@@ -5,6 +5,7 @@
 // evolution does not save it in the .circ either.
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
 import { pinWithWidth } from '../shared/widePin';
+import { writablePage } from '../shared/pages';
 
 /** n rounded and kept within lo..hi */
 const clampRange = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(n)));
@@ -223,14 +224,11 @@ export function videoPixel(comp: CircuitComponentInstance, x: number, y: number)
   return comp.state.videoPages?.[Math.floor(i / VIDEO_PAGE_SIZE)]?.[i % VIDEO_PAGE_SIZE] ?? 0;
 }
 
-/** Store a pixel; copy on write (pages are shared with earlier steps' states and with undo history) */
+/** Store a pixel; copy on write, once per run (pages are shared with earlier steps' states and with undo history) */
 export function videoWrite(comp: CircuitComponentInstance, i: number, rgb: number): void {
   const k = String(Math.floor(i / VIDEO_PAGE_SIZE));
-  const pages = comp.state.videoPages ?? {};
-  if ((pages[k]?.[i % VIDEO_PAGE_SIZE] ?? 0) === rgb) return;
-  const page = pages[k] ? [...pages[k]] : new Array<number>(VIDEO_PAGE_SIZE).fill(0);
-  page[i % VIDEO_PAGE_SIZE] = rgb;
-  comp.state.videoPages = { ...pages, [k]: page };
+  if ((comp.state.videoPages?.[k]?.[i % VIDEO_PAGE_SIZE] ?? 0) === rgb) return;
+  writablePage(comp.state, 'videoPages', k, VIDEO_PAGE_SIZE)[i % VIDEO_PAGE_SIZE] = rgb;
 }
 
 /**

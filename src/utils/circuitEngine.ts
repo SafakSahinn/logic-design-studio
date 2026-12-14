@@ -13,6 +13,7 @@ import { evaluateSubcircuitStateful, getSubcircuitDefinition, openSubcircuitTime
 import { subcircuitLayout, type SubcircuitLayout } from './subcircuitAppearance';
 import { repairWires, setComponentBodySizeResolver } from './wiringEngine';
 import { configureTtlPins, ttlChipOf, type InnerCircuit, type InnerPortReader } from '../parts';
+import { pageWriteCount, releasePages, takePageWrite } from '../parts/shared/pages';
 import {
   allParts,
   setIcHost,
@@ -710,6 +711,14 @@ function sameState(a: Record<string, unknown>, b: Record<string, unknown>): bool
   return n === 0;
 }
 
+// A part's state changed in an evaluation: a field differs, or it wrote its memory pages (written in place, the pages
+// dict may be the same object; every write counts as a change, as when each write made a new dict). `writes` is the
+// page write count before the evaluation.
+function stateChanged(before: Record<string, unknown>, state: Record<string, unknown>, writes: number): boolean {
+  const wrote = pageWriteCount() !== writes && takePageWrite(state);
+  return wrote || !sameState(before, state);
+}
+
 // Logisim pull resistors only act on a net nothing drives to a defined value: one level pulls
 // it there, differing pulls (or an X pull) make it E
 const applyPulls = (v: SignalValue, pulls: Set<SignalValue>): SignalValue =>
@@ -1264,7 +1273,9 @@ function createSliceEngine(
   nest?: { queue: TimedQueue; depth: number; portDrivers: number[]; keys: Set<string> },
   options?: SimulationOptions,
 ): EngineNode {
-  // The run's own copy: the caller's parts and wires are not changed
+  // The run's own copy: the caller's parts and wires are not changed (nor their memory pages: a top-level engine starts
+  // a new owner, so its parts copy a page before they first write it)
+  if (!nest) releasePages();
   const comps: CircuitComponentInstance[] = components.map((c) => ({
     ...c,
     inputs: c.inputs.map((p) => ({ ...p })),
@@ -1640,8 +1651,9 @@ function createSliceEngine(
     for (const ci of driveParts) {
       const comp = comps[ci];
       const before = { ...comp.state };
+      const writes = pageWriteCount();
       parts[ci]!.drive!(comp, { ...outputSetters(comp, ci), tick: simTick.tick, now: wallClockNow() });
-      if (!sameState(before, comp.state)) {
+      if (stateChanged(before, comp.state, writes)) {
         evalNow[ci] = 1;
         if (netStateful[ci]) markPartNets(comp);
       }
@@ -1682,6 +1694,7 @@ function createSliceEngine(
       if (!simulate) continue;
       const comp = comps[ci];
       const before = { ...comp.state };
+      const writes = pageWriteCount();
       simulate(comp, {
         raw: comp.inputs.map((p) => p.value),
         ...outputSetters(comp, ci),
@@ -1693,7 +1706,7 @@ function createSliceEngine(
         components: comps,
       });
       // A part whose evaluation changed its state may change again with the same inputs: evaluate it once more
-      if (!sameState(before, comp.state)) {
+      if (stateChanged(before, comp.state, writes)) {
         evalNow[ci] = 1;
         if (netStateful[ci]) markPartNets(comp);
         q.reevaluate = true;
@@ -1708,6 +1721,7 @@ function createSliceEngine(
     if (!part?.icInput) return;
     const comp = comps[ci];
     const before = { ...comp.state };
+    const writes = pageWriteCount();
     // icInput writes the output pin as well; the drive below sets it again and schedules the change
     const pins = comp.outputs.map((p) => ({ value: p.value, bits: p.bits }));
     part.icInput(comp, bits);
@@ -1716,7 +1730,7 @@ function createSliceEngine(
       p.bits = pins[i].bits;
     });
     part.drive?.(comp, { ...outputSetters(comp, ci), tick: simTick.tick, now: wallClockNow() });
-    if (!sameState(before, comp.state)) {
+    if (stateChanged(before, comp.state, writes)) {
       evalNow[ci] = 1;
       if (netStateful[ci]) markPartNets(comp);
     }
@@ -1743,6 +1757,8 @@ function createSliceEngine(
   // The parts as they stand in the slice: an output that drives a net shows the value it drives now, not the one its
   // part computed last (that one is still on its way)
   const snapshot = (keep?: (comp: CircuitComponentInstance) => boolean): CircuitComponentInstance[] => {
+    // The snapshot shares the run's memory pages: later writes in the run copy them again
+    releasePages();
     const out: CircuitComponentInstance[] = [];
     comps.forEach((c, ci) => {
       if (keep && !keep(c)) return;
@@ -1855,6 +1871,8 @@ export function simulateCircuitStep(
   const engine = createSliceEngine(components, wires, options?.timing === 'timed', undefined, options);
   const hasChanged = engine.slice();
   engine.finish();
+  // The step's parts leave the engine: their memory pages are shared again
+  releasePages();
   return { components: engine.components, wires: engine.wires, hasChanged };
 }
 
@@ -1893,6 +1911,8 @@ export function simulateCircuit(
   } finally {
     if (ownsRtc) rtcFrozen = null;
     if (ownsTick) tickFrozen = null;
+    // The run's parts leave the engine: their memory pages are shared again (undo history, the next run's input)
+    releasePages();
   }
 }
 
