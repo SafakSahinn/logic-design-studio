@@ -954,6 +954,73 @@ interface Topology {
   threadMembers: [number, number][][];
   /** The part of each pin, by pin index */
   pinComp: number[];
+  /** Fast mode: the pure parts (PartDefinition.pure) in level order, each after every pure part it reads, by part index */
+  pureOrder: number[];
+  /** Fast mode: the level of each part in pureOrder (0 = reads no pure part), -1 for a part that is not pure */
+  pureLevel: number[];
+  /** Fast mode: a pure part reads its own output, directly or through pure parts (a combinational loop) */
+  fastLoop: boolean;
+}
+
+/**
+ * Level order of the pure parts and their loops. Part A comes before part B when an output of A drives a signal an
+ * input of B reads; the signals are the nets, and on a bit net its threads (so a splitter carries a link bit by bit).
+ * Only pure parts pass a path on: a part that is not pure starts and ends paths. A net with several drivers (a
+ * tri-state bus) links each of them to each reader. Parts left out of the order read a loop or follow one.
+ * A part is one node: a part with independent units wired to each other (one gate of a TTL chip into another gate of
+ * the same chip, a splitter4 output back into its own input through a NOT) counts as a loop. That is never wrong, only
+ * slower (fast mode falls back to unit delay); per-unit pin groups are a later step.
+ */
+function levelPureParts(comps: CircuitComponentInstance[], nets: CompiledNet[], threadCount: number): Pick<Topology, 'pureOrder' | 'pureLevel' | 'fastLoop'> {
+  const pure = comps.map((c) => !!getPart(c.type)?.pure);
+  const pureLevel = comps.map(() => -1);
+  if (!pure.some(Boolean)) return { pureOrder: [], pureLevel, fastLoop: false };
+  // Pure drivers and pure readers of each signal: threads first, then one whole-net signal per net that is no bit net
+  const unitDrivers: number[][] = Array.from({ length: threadCount + nets.length }, () => []);
+  const unitReaders: number[][] = Array.from({ length: threadCount + nets.length }, () => []);
+  nets.forEach((net, ni) => {
+    const units = net.bitNet ? net.threads! : [threadCount + ni];
+    for (const u of units) {
+      for (const ci of net.driverOwners) if (pure[ci]) unitDrivers[u].push(ci);
+      for (const ci of net.readerOwners) if (pure[ci]) unitReaders[u].push(ci);
+    }
+  });
+  const next: number[][] = comps.map(() => []);
+  const indegree = comps.map(() => 0);
+  const seen = new Set<number>();
+  unitDrivers.forEach((drivers, u) => {
+    for (const a of drivers) {
+      for (const b of unitReaders[u]) {
+        const edge = a * comps.length + b;
+        if (seen.has(edge)) continue;
+        seen.add(edge);
+        next[a].push(b);
+        indegree[b]++;
+      }
+    }
+  });
+  // Kahn's order, level by level
+  let level: number[] = [];
+  comps.forEach((_, ci) => {
+    if (pure[ci] && indegree[ci] === 0) level.push(ci);
+  });
+  const pureOrder: number[] = [];
+  for (let l = 0; level.length; l++) {
+    const following: number[] = [];
+    for (const a of level) {
+      pureLevel[a] = l;
+      pureOrder.push(a);
+      for (const b of next[a]) if (--indegree[b] === 0) following.push(b);
+    }
+    level = following;
+  }
+  return { pureOrder, pureLevel, fastLoop: pureOrder.length !== pure.filter(Boolean).length };
+}
+
+/** Test hook: the fast mode order of a circuit's pure parts, as its compiled netlist holds it */
+export function fastOrderOf(comps: CircuitComponentInstance[], wires: CircuitWire[]): Pick<Topology, 'pureOrder' | 'pureLevel' | 'fastLoop'> {
+  const { pureOrder, pureLevel, fastLoop } = topologyOf(comps, wires);
+  return { pureOrder, pureLevel, fastLoop };
 }
 
 const snap10 = (v: number) => Math.round(v / 10) * 10;
@@ -1259,7 +1326,7 @@ function compileTopology(comps: CircuitComponentInstance[], newWires: CircuitWir
     }
   });
 
-  return { key: topologyKeyOf(comps, newWires), nets, netOfPin, threadMembers, pinComp };
+  return { key: topologyKeyOf(comps, newWires), nets, netOfPin, threadMembers, pinComp, ...levelPureParts(comps, nets, threadMembers.length) };
 }
 
 /**

@@ -18,7 +18,7 @@
 // - memory pages (7g-5b): a run never changes the pages of its input, of an earlier step or of a slice snapshot.
 // - pure parts (7g-5c): a part marked pure depends on its inputs alone (fast mode evaluates it once per settle).
 import { readFileSync, writeFileSync } from 'node:fs';
-import { configureTtl, createComponentInstance, getBitWidth, setBitWidth, simulateCircuit, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
+import { configureTtl, createComponentInstance, fastOrderOf, getBitWidth, setBitWidth, simulateCircuit, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
 import { allParts, type PartDefinition } from '../../src/parts/registry';
 import type { SignalValue } from '../../src/types/logic';
 import { configureArithPins } from '../../src/parts/shared/arith';
@@ -626,6 +626,112 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
     const part = allParts().find((p) => p.id === id);
     if (!part || forms(part).every((make) => disagreements(part, make) === 0)) errors.push(`pure parts: the check does not see the state of ${id}`);
   }
+}
+
+// Level order of the pure parts (7g-5c-2): in every circuit, each wire from a pure part's output to a pure part's
+// input goes to a later level, unless the circuit has a loop of pure parts and one of the two is in it or after it;
+// loops are found in the latches and rings and nowhere else, and through a splitter bit by bit.
+{
+  const pureType = (c: C) => !!allParts().find((p) => p.id === c.type)?.pure;
+  const checkOrder = (id: string, comps: C[], wires: W[], loop: boolean) => {
+    const f = fastOrderOf(comps, wires);
+    if (f.fastLoop !== loop) errors.push(`fast order: ${id} has loop flag ${f.fastLoop} (expected ${loop})`);
+    const pures = comps.flatMap((c, ci) => (pureType(c) ? [ci] : []));
+    const ordered = new Set(f.pureOrder);
+    if (ordered.size !== f.pureOrder.length || f.pureOrder.some((ci) => !pureType(comps[ci]))) errors.push(`fast order: ${id} orders a part twice or a part that is not pure`);
+    if (!f.fastLoop && ordered.size !== pures.length) errors.push(`fast order: ${id} leaves ${pures.length - ordered.size} pure parts out with no loop`);
+    comps.forEach((c, ci) => {
+      if ((f.pureLevel[ci] >= 0) !== ordered.has(ci)) errors.push(`fast order: ${id} level of ${c.type} #${ci} disagrees with the order`);
+    });
+    for (let i = 1; i < f.pureOrder.length; i++) {
+      if (f.pureLevel[f.pureOrder[i]] < f.pureLevel[f.pureOrder[i - 1]]) errors.push(`fast order: ${id} order is not by level`);
+    }
+    const at = (pinId: string) => comps.findIndex((c) => [...c.inputs, ...c.outputs].some((p) => p.id === pinId));
+    let edges = 0;
+    for (const w of wires) {
+      const a = at(w.fromPinId!), b = at(w.toPinId!);
+      if (!pureType(comps[a]) || !pureType(comps[b])) continue;
+      if (!comps[a].outputs.some((p) => p.id === w.fromPinId) || !comps[b].inputs.some((p) => p.id === w.toPinId)) continue;
+      edges++;
+      const [la, lb] = [f.pureLevel[a], f.pureLevel[b]];
+      if (la >= 0 && lb >= 0 ? la >= lb : !f.fastLoop) errors.push(`fast order: ${id} ${comps[a].type} #${a} (level ${la}) is not before ${comps[b].type} #${b} (level ${lb})`);
+    }
+    return edges;
+  };
+  let edges = 0;
+  for (const p of probes) edges += checkOrder(p.id, p.comps, p.wires, p.id.startsWith('sr_race') || p.id.startsWith('osc_'));
+  if (edges < 100) errors.push(`fast order: only ${edges} wires between pure parts checked`);
+
+  // A NOR latch alone, and a gate whose output is its own input
+  const latch = builder();
+  const n1 = latch.mk('nor'), n2 = latch.mk('nor');
+  latch.link(n1, 'Y', n2, 'A');
+  latch.link(n2, 'Y', n1, 'B');
+  checkOrder('nor latch', latch.comps, latch.wires, true);
+  const self = builder();
+  const g1 = self.mk('and');
+  self.link(g1, 'Y', g1, 'A');
+  checkOrder('and to itself', self.comps, self.wires, true);
+  // Counter: register -> adder (+1) -> register; the register breaks the path
+  const cnt = builder();
+  const reg = cnt.mk('register');
+  const ad = cnt.mk('adder', (x) => configureArithPins(x, { width: 8 }));
+  cnt.link(reg, 'Q', ad, 'A');
+  cnt.link(cnt.mk('constant', konst(8, 1)), 'K', ad, 'B');
+  cnt.link(ad, 'S', reg, 'D');
+  cnt.link(cnt.mk('clock'), 'CLK', reg, 'CLK');
+  checkOrder('counter', cnt.comps, cnt.wires, false);
+  // Tri-state bus: two controlled buffers drive one net that a register reads; with a NOT from the bus back to the
+  // data of one of the buffers (either: each driver of the bus counts), the bus is a loop
+  const triBus = (back: 0 | 1 | 2) => {
+    const b = builder();
+    const r = b.mk('register');
+    const ts = [b.mk('triState', (x) => setBitWidth(x, 8)), b.mk('triState', (x) => setBitWidth(x, 8))];
+    const sw = b.mk('switch');
+    const inv = b.mk('not');
+    b.link(sw, 'Q', ts[0], 'EN');
+    b.link(sw, 'Q', inv, 'A');
+    b.link(inv, "A'", ts[1], 'EN');
+    b.link(ts[0], 'Y', ts[1], 'Y');
+    b.link(ts[1], 'Y', r, 'D');
+    ts.forEach((t, i) => {
+      if (back !== i + 1) return b.link(r, 'Q', t, 'A');
+      const fb = b.mk('not', (x) => setBitWidth(x, 8));
+      b.link(ts[0], 'Y', fb, 'A');
+      b.link(fb, "A'", t, 'A');
+    });
+    return b;
+  };
+  for (const back of [0, 1, 2] as const) {
+    const tb = triBus(back);
+    checkOrder(`tri-state bus${back ? ` with a loop through buffer ${back}` : ''}`, tb.comps, tb.wires, back > 0);
+  }
+  // Splitters: a 2-bit bus; a NOT reads bit 0 and drives bit 1 (no loop, bit by bit), or drives bit 0 (a loop)
+  const bits = (loop: boolean) => {
+    const b = builder();
+    const s1 = b.mk('splitter', (x) => configureSplitter(x, { incoming: 2, fanout: 2, bitEnd: [1, 2] }));
+    const s2 = b.mk('splitter', (x) => configureSplitter(x, { incoming: 2, fanout: 2, bitEnd: [1, 2] }));
+    b.link(s1, s1.inputs[0].name, s2, s2.inputs[0].name);
+    const inv = b.mk('not');
+    b.link(s2, s2.outputs[0].name, inv, 'A');
+    b.link(inv, "A'", s1, s1.outputs[loop ? 0 : 1].name);
+    if (!loop) b.link(b.mk('constant', one), 'K', s1, s1.outputs[0].name);
+    b.led([s2, s2.outputs[1].name]);
+    return b;
+  };
+  const bn = bits(false), bl = bits(true);
+  checkOrder('splitter bits', bn.comps, bn.wires, false);
+  checkOrder('splitter bit loop', bl.comps, bl.wires, true);
+  // The circuits work as built: the counter counts, the bus passes the register, the NOT on the bit bus inverts
+  const probeVal = (comps: C[], id: string) => JSON.stringify(comps.find((c) => c.id === id)!.inputs.map((p) => p.bits ?? p.value));
+  let sim = simulateCircuit(cnt.comps, cnt.wires);
+  for (let t = 0; t < 6; t++) sim = simulateCircuit(tickClocks(sim.components), sim.wires);
+  const regQ = sim.components.find((c) => c.id === reg.id)!.outputs[0];
+  const count = (regQ.bits ?? []).reduce<number>((n, v, k) => (v === 1 ? n | (1 << k) : n), 0);
+  if (count !== 3) errors.push(`fast order: counter shows ${JSON.stringify(regQ.bits)} after 6 ticks (expected 3)`);
+  const bitsSim = simulateCircuit(bn.comps, bn.wires);
+  const ledOut = probeVal(bitsSim.components, bn.comps[bn.comps.length - 1].id);
+  if (ledOut !== '[0]') errors.push(`fast order: splitter bits circuit gives ${ledOut} (expected [0])`);
 }
 
 // ---- compare with expected.json ----
