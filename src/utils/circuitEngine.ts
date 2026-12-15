@@ -12,7 +12,7 @@ import { MAX_BIT_WIDTH, resolveDrivers, summarizeBits, type SignalValue } from '
 import { evaluateSubcircuitStateful, getSubcircuitDefinition, openSubcircuitTimed, peekSubcircuitDefinition, subcircuitInternalState, subcircuitIsPure, subcircuitPortWidth } from './subcircuitManager';
 import { subcircuitLayout, type SubcircuitLayout } from './subcircuitAppearance';
 import { repairWires, setComponentBodySizeResolver } from './wiringEngine';
-import { configureTtlPins, ttlChipOf, type InnerCircuit, type InnerPortReader } from '../parts';
+import { configureTtlPins, ttlChipOf, type InnerCircuit, type InnerPortReader, type SimContext } from '../parts';
 import { pageWriteCount, releasePages, takePageWrite } from '../parts/shared/pages';
 import {
   allParts,
@@ -1444,6 +1444,55 @@ function compileTopology(comps: CircuitComponentInstance[], newWires: CircuitWir
  * `nest`: the engine of an IC's inner circuit in a timed run, sharing the run's queue; portDrivers are the inner parts
  * that drive its input ports
  */
+/** What an evaluation's context reads from its engine (createSliceEngine) */
+interface RunView {
+  readsRun: Uint8Array;
+  tick(): { tick: number; run: number };
+  readParts(): CircuitComponentInstance[];
+  isConnected(pinId: string): boolean;
+}
+
+/**
+ * The context of one part evaluation. What depends on more than the part's pins and state (the tick, run number, wall
+ * clock, other parts) is read through getters, which mark the part for every warm start (warmRestart). A class, so
+ * the getters sit on one prototype: getters on an object literal made per evaluation slow every evaluation down.
+ */
+class EvalContext implements SimContext {
+  raw: SignalValue[];
+  // Fields, not methods: parts take them out of the context (const { readBits } = ctx)
+  readonly isConnected: (pinId: string) => boolean;
+  readonly readBits: (index: number, width: number) => SignalValue[];
+  readonly setOut: SimContext['setOut'];
+  readonly setBitsOut: SimContext['setBitsOut'];
+  private readonly ci: number;
+  private readonly view: RunView;
+  constructor(comp: CircuitComponentInstance, ci: number, setOut: SimContext['setOut'], setBitsOut: SimContext['setBitsOut'], view: RunView) {
+    this.ci = ci;
+    this.view = view;
+    this.setOut = setOut;
+    this.setBitsOut = setBitsOut;
+    this.raw = comp.inputs.map((p) => p.value);
+    this.isConnected = view.isConnected;
+    this.readBits = (index, width) => readBits(comp.inputs[index], width);
+  }
+  get tick(): number {
+    this.view.readsRun[this.ci] = 1;
+    return this.view.tick().tick;
+  }
+  get run(): number {
+    this.view.readsRun[this.ci] = 1;
+    return this.view.tick().run;
+  }
+  get now(): number {
+    this.view.readsRun[this.ci] = 1;
+    return wallClockNow();
+  }
+  /** It may write the other parts' state too: no warm start for this engine */
+  get components(): readonly CircuitComponentInstance[] {
+    return this.view.readParts();
+  }
+}
+
 function createSliceEngine(
   components: CircuitComponentInstance[],
   wires: CircuitWire[],
@@ -1615,6 +1664,16 @@ function createSliceEngine(
   const readsRun = new Uint8Array(count);
   // A part read the other parts (and may have written their state): every start of this engine is a full one
   let readsParts = false;
+  // What an evaluation's context reads besides the part's pins (EvalContext)
+  const runView: RunView = {
+    readsRun,
+    tick: () => simTick,
+    readParts: () => {
+      readsParts = true;
+      return comps;
+    },
+    isConnected: isPinConnected,
+  };
   // The last run ended settled (finish without a cut-off): only then can the next one start warm
   let settledRun = false;
   // Parts whose state decides how their pins take part in the net (released, pulls): a state change dirties their nets
@@ -1902,31 +1961,8 @@ function createSliceEngine(
     const comp = comps[ci];
     const before = { ...comp.state };
     const writes = pageWriteCount();
-    // What depends on more than the part's pins and state is read through getters, which mark the part for every
-    // warm start (warmRestart)
-    simulate(comp, {
-      raw: comp.inputs.map((p) => p.value),
-      ...outputSetters(comp, ci),
-      isConnected: isPinConnected,
-      get tick() {
-        readsRun[ci] = 1;
-        return simTick.tick;
-      },
-      get run() {
-        readsRun[ci] = 1;
-        return simTick.run;
-      },
-      readBits: (i, w) => readBits(comp.inputs[i], w),
-      get now() {
-        readsRun[ci] = 1;
-        return wallClockNow();
-      },
-      get components() {
-        // It may write the other parts' state too: no warm start for this engine
-        readsParts = true;
-        return comps;
-      },
-    });
+    const { setOut, setBitsOut } = outputSetters(comp, ci);
+    simulate(comp, new EvalContext(comp, ci, setOut, setBitsOut, runView));
     // A part whose evaluation changed its state may change again with the same inputs: evaluate it once more
     if (stateChanged(before, comp.state, writes)) {
       evalNow[ci] = 1;
