@@ -163,7 +163,7 @@ import {
   TTL_CHIPS, TTL_GROUPS, formatEng, parseEng, setTtlRunning, ttlChipOf, ttlGroupTitle, ttlNextDeadline, ttlNow,
 } from '../parts';
 import { generateVerilogTestbench, generateVhdlTestbench } from '../utils/hdlTestbench';
-import { CLOCK_BUTTON_RATES, CLOCK_LIST_RATES, CLOCK_RATES, formatHz, roughHz } from '../parts/clock/model';
+import { CLOCK_BUTTON_RATES, CLOCK_LIST_RATES, CLOCK_RATES, SOUND_MAX_HZ, formatHz, roughHz } from '../parts/clock/model';
 import {
   getAllSubcircuits,
   deleteCustomSubcircuit,
@@ -1091,6 +1091,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       return tk ? [`${c.id}=${tk.rateHz?.(c, clockHz) ?? clockHz}`] : [];
     })
     .join(',');
+  // Sound parts go silent while any clock runs above SOUND_MAX_HZ (their notes would be clicks, and redoing the audio
+  // nodes on every run is heavy); they sound again once the rates drop
+  const soundRateMuted =
+    isRunning && clockRatesKey !== '' && clockRatesKey.split(',').some((entry) => Number(entry.slice(entry.lastIndexOf('=') + 1)) > SOUND_MAX_HZ);
+  // The notes about it light up only when the circuit has a sound part (inside subcircuits too)
+  const hasSoundPart = (list: CircuitComponentInstance[]): boolean =>
+    list.some((c) => c.type === 'buzzer' || c.type === 'evoBuzzer' || (c.type === 'subcircuit' && !!c.state.subcircuitInternal && hasSoundPart(c.state.subcircuitInternal.components)));
+  const soundRateMutedShown = soundRateMuted && hasSoundPart(components);
   // Simulated time since each rate's last tick; kept across effect re-runs (a rate change restarts the loop)
   const clockPhaseRef = useRef<Record<string, number>>({});
   // The wires the canvas shows. Several frames' runs may queue up before React renders, so a run also notes the wires
@@ -2032,7 +2040,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     );
     if (typeof window === 'undefined') return;
 
-    if (isRunning && activeBuzzer && !isSoundMuted) {
+    if (isRunning && activeBuzzer && !isSoundMuted && !soundRateMuted) {
       try {
         const ctx = getAudioContext();
         if (!ctx) return;
@@ -2120,14 +2128,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         buzzerLastStepRef.current = { note: -1, count: -1, clockVal: false };
       }
     }
-  }, [components, isRunning, isSoundMuted, clockHz, getAudioContext]);
+  }, [components, isRunning, isSoundMuted, soundRateMuted, clockHz, getAudioContext]);
 
   // Logisim-evolution buzzers: each sounding one (inside subcircuits too) loops the clip evolution's sound thread
   // would build for it, made again when its frequency, volume, duty cycle or settings change
   const evoBuzzerSoundsRef = useRef(new Map<string, { src: AudioBufferSourceNode; key: string }>());
   useEffect(() => {
     const want = new Map<string, { key: string; comp: CircuitComponentInstance }>();
-    if (isRunning && !isSoundMuted) {
+    if (isRunning && !isSoundMuted && !soundRateMuted) {
       const walk = (list: CircuitComponentInstance[], path: string) => {
         for (const c of list) {
           if (c.type === 'evoBuzzer' && evoBuzzerSounding(c)) {
@@ -2172,7 +2180,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         // autoplay policy or an unsupported sample rate
       }
     }
-  }, [components, isRunning, isSoundMuted, getAudioContext]);
+  }, [components, isRunning, isSoundMuted, soundRateMuted, getAudioContext]);
   useEffect(() => {
     const playing = evoBuzzerSoundsRef.current;
     return () => {
@@ -5250,6 +5258,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     {clockHz === hz && <Check className="w-3.5 h-3.5 text-blue-600" />}
                   </button>
                 ))}
+                <div
+                  data-menu-sound-note
+                  className={`px-3 pt-1 pb-0.5 text-[10px] leading-snug ${soundRateMutedShown ? 'text-amber-600 font-semibold' : 'text-slate-400'}`}
+                >
+                  {tc('menu.soundRateNote', { hz: formatHz(SOUND_MAX_HZ) })}
+                </div>
               </div>
             )}
           </div>
@@ -7242,10 +7256,16 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
                   : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
               }`}
-              title={isSoundMuted ? tc('webbar.unmute') : tc('webbar.mute')}
+              data-web-sound
+              title={`${isSoundMuted ? tc('webbar.unmute') : tc('webbar.mute')}\n${tc('menu.soundRateNote', { hz: formatHz(SOUND_MAX_HZ) })}`}
             >
               {isSoundMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5 text-blue-500" />}
               <span className="hidden sm:inline">{isSoundMuted ? tc('webbar.muted') : tc('webbar.sound')}</span>
+              {soundRateMutedShown && !isSoundMuted && (
+                <span data-web-sound-rate className={`text-[10px] font-semibold ${cadTheme === 'dark' ? 'text-amber-400' : 'text-amber-600'}`}>
+                  {tc('webbar.soundRateMuted', { hz: formatHz(SOUND_MAX_HZ) })}
+                </span>
+              )}
             </button>
 
             {/* Reset Canvas / Load Preset */}

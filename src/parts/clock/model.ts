@@ -50,6 +50,9 @@ export const CLOCK_RATES = [0.5, 1, 2, 4, 6, 8, 16, 32, 64, 256, 1000, 10000, 10
 export const CLOCK_BUTTON_RATES = CLOCK_RATES.filter((hz) => hz <= 8);
 export const CLOCK_LIST_RATES = CLOCK_RATES.filter((hz) => hz > 8);
 
+/** Sound parts stay silent while a clock runs faster than this: above it their notes would only be clicks */
+export const SOUND_MAX_HZ = 32;
+
 /** A rate as shown: 0.5 Hz, 256 Hz, 1 kHz, 1.2 kHz, 1 MHz (space-free when `compact`, for narrow buttons) */
 export function formatHz(hz: number, compact = false): string {
   const [value, unit] = hz >= 1e6 ? [hz / 1e6, 'MHz'] : hz >= 1e3 ? [hz / 1e3, 'kHz'] : [hz, 'Hz'];
