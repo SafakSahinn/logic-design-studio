@@ -25,7 +25,7 @@
 // - fast mode (7g-5c-3): a loop of pure parts falls back to unit delay (and says so); presets and random synchronous
 //   circuits end every tick as in unit delay; a reconverging gate is evaluated once per change.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { CIRCUIT_PRESETS, configureTtl, createComponentInstance, fastOrderOf, getBitWidth, isPurePart, setBitWidth, simulateCircuit, simulateCircuitStep, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS, configureTtl, createClockRunner, createComponentInstance, fastOrderOf, getBitWidth, isPurePart, setBitWidth, simulateCircuit, simulateCircuitStep, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
 import { allParts, type PartDefinition } from '../../src/parts/registry';
 import type { SignalValue } from '../../src/types/logic';
 import { configureArithPins } from '../../src/parts/shared/arith';
@@ -1328,6 +1328,131 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
     } finally {
       spDef.simulate = spSim;
     }
+  }
+  // The persistent clock runner (7g-5e-2): the canvas loop keeps one engine from tick to tick. The same ticks through
+  // the runner and through simulateCircuit on each ticked list give the same parts, wires and run results, in unit
+  // delay, fast mode and timed mode (with seeded noise too), on the presets, random synchronous circuits (a clock
+  // with long high / low stretches in some), ICs (timed: inner engines), an oscillator and memories. Between ticks the
+  // runner goes on from what it handed out, or starts afresh from another list (an edit, React calling an updater
+  // again on an older list, other wires). Nothing the runner was given or handed out changes later.
+  {
+    const canon = (v: unknown): unknown => {
+      if (Array.isArray(v)) return v.map(canon);
+      if (v && typeof v === 'object') {
+        const o = v as Record<string, unknown>;
+        return Object.fromEntries(Object.keys(o).sort().filter((k) => o[k] !== undefined).map((k) => [k, canon(o[k])]));
+      }
+      return v;
+    };
+    const text = (v: unknown) => JSON.stringify(canon(v));
+    const result = (r: ReturnType<typeof simulateCircuit>) =>
+      text([r.components, r.wires, !!r.oscillating, r.oscillatingWireIds ?? [], r.oscillatingCompIds ?? [], r.time ?? null, !!r.fastFallback]);
+    const MODES: [string, SimulationOptions | undefined][] = [
+      ['unit', undefined],
+      ['fast', FAST],
+      ['timed', { timing: 'timed' }],
+      ['noise', { timing: 'timed', noise: 32, noiseSeed: 7 }],
+    ];
+    let runs = 0, resumed = 0, rebuilt = 0, again = 0, quiet = 0, oscRuns = 0, timedIcRuns = 0;
+    const runnerCheck = (id: string, comps: C[], wires: W[], n: number, seed: number) => {
+      for (const [mode, opts] of MODES) {
+        const pick = lcg(seed);
+        const start = simulateCircuit(comps, wires, undefined, opts);
+        // The old path's lists, and the runner's base (the lists it was last given)
+        let list = start.components, ws = start.wires;
+        const runner = createClockRunner();
+        runner.resume(list, ws, opts);
+        // What the runner was given or handed out, as it was then
+        const kept: [unknown, string][] = [[start, text([start.components, start.wires])]];
+        let handed: { components: C[]; wires: W[] } | null = null;
+        for (let t = 0; t < n; t++) {
+          // Between ticks: go on, hand out and go on from the copies, or start afresh from the old path's lists
+          const how = pick(5);
+          if (how === 1 || how === 2) {
+            handed = runner.hand();
+            kept.push([handed, text([handed.components, handed.wires])]);
+            if (text([handed.components, handed.wires]) !== text([list, ws])) errors.push(`clock runner (${id}, ${mode}): handed lists differ at tick ${t}`);
+            if (how === 2) {
+              runner.resume(handed.components, handed.wires, opts);
+              resumed++;
+            } else {
+              // React's second call of an updater: the base is the older list, the runner starts afresh from it
+              runner.resume(list, ws, opts);
+              rebuilt++;
+            }
+          } else if (how === 3) {
+            runner.resume(list, ws.slice(), opts);
+            rebuilt++;
+          } else if (how === 4) {
+            // React throws a render away and calls the updater again on the same base: the runner has gone on past it
+            const base = runner.hand();
+            kept.push([base, text([base.components, base.wires])]);
+            runner.resume(base.components, base.wires, opts);
+            // (as the loop: a run only when a level changed)
+            if (runner.tick().levelChanged) runner.run();
+            runner.resume(base.components, base.wires, opts);
+            again++;
+          }
+          const updated = tickClocks(list);
+          const step = runner.tick();
+          if (step.ticked !== (updated !== list)) errors.push(`clock runner (${id}, ${mode}): tick says ${step.ticked} at tick ${t}`);
+          const levelChanged = updated.some((c, i) => c !== list[i] && c.state.on !== list[i].state.on);
+          if (step.levelChanged !== levelChanged) errors.push(`clock runner (${id}, ${mode}): level change ${step.levelChanged} at tick ${t}`);
+          list = updated;
+          if (!levelChanged) {
+            quiet++;
+            continue;
+          }
+          const want = simulateCircuit(list, ws, undefined, opts);
+          const got = runner.run();
+          runs++;
+          if (want.oscillating) oscRuns++;
+          if (mode === 'timed' && list.some((c) => c.type.startsWith('subcircuit'))) timedIcRuns++;
+          if (result(got) !== result(want)) {
+            errors.push(`clock runner (${id}, ${mode}): run differs from simulateCircuit at tick ${t}`);
+            return;
+          }
+          list = want.components;
+          ws = want.wires;
+        }
+        for (const [what, was] of kept) {
+          const lists = what as { components: C[]; wires: W[] };
+          if (text([lists.components, lists.wires]) !== was) errors.push(`clock runner (${id}, ${mode}): lists given or handed out were changed later`);
+        }
+      }
+    };
+    for (const p of CIRCUIT_PRESETS) runnerCheck(`preset ${p.id}`, p.components, p.wires, 24, 0x5e2);
+    for (let k = 0; k < 40; k++) {
+      const { b } = randomSync(k, k % 2 === 1);
+      // Some clocks stay high 3 ticks and low 2: ticks that change no level
+      const comps = k % 4 === 0 ? b.comps.map((c) => (c.type === 'clock' ? { ...c, state: { ...c.state, clockHigh: 3, clockLow: 2 } } : c)) : b.comps;
+      runnerCheck(`random synchronous circuit ${k}`, comps, b.wires, 16, 0x5e20 + k);
+    }
+    // ICs: the shift stage with FF2's clock through an IC of a buffer, or an IC holding it
+    for (const def of [icBuf, icIcBuf]) {
+      const b = builder();
+      const clk = b.mk('clock'), f1 = b.mk('flipFlopD'), f2 = b.mk('flipFlopD');
+      b.link(clk, 'CLK', f1, 'CLK');
+      b.link(f1, "Q'", f1, 'D');
+      const ic = b.mk((x) => createSubcircuitInstance(def, x, 0));
+      b.link(clk, 'CLK', ic, 'A');
+      b.link(ic, 'Y', f2, 'CLK');
+      b.link(f1, 'Q', f2, 'D');
+      b.led([f2, 'Q']);
+      runnerCheck(`shift stage through ${def.name}`, b.comps, b.wires, 12, 0x5e3);
+    }
+    // An oscillator: NAND(clock, loop of 3 buffers) oscillates while the clock is high
+    {
+      const b = builder();
+      const clk = b.mk('clock'), nand = b.mk('nand');
+      b.link(clk, 'CLK', nand, 'A');
+      const loop = b.chain(nand, 'Y', 3);
+      b.link(loop[0], loop[1], nand, 'B');
+      b.led([nand, 'Y']);
+      runnerCheck('clocked oscillator', b.comps, b.wires, 8, 0x5e4);
+    }
+    if (runs < 3000 || resumed < 300 || rebuilt < 300 || again < 300 || quiet < 100 || oscRuns < 4 || timedIcRuns < 10)
+      errors.push(`clock runner: only ${runs} runs, ${resumed} resumed, ${rebuilt} rebuilt, ${again} updaters called again, ${quiet} ticks without a run, ${oscRuns} oscillating, ${timedIcRuns} timed with ICs`);
   }
 }
 

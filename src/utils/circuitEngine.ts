@@ -772,6 +772,11 @@ interface EngineNode extends SliceEngine {
   drivePort(ci: number, bits: SignalValue[]): void;
   /** The bits an output port of the inner circuit reads from its pin's net */
   readPort(port: InnerPortReader): SignalValue[];
+  /**
+   * A top-level engine starts a new run on the parts and wires it holds, as a new engine made from them would (the
+   * persistent clock runner, 7g-5e-2)
+   */
+  restart(): void;
 }
 
 /** Timed runs: the one event queue every engine of a run (the circuit and its ICs, at any depth) shares */
@@ -1539,7 +1544,8 @@ function createSliceEngine(
   // Each output's delay, fixed for the run: the part's own (comp.state.delay), else its definition's, else 1 time
   // unit; below 1 counts as 1 (Logisim-evolution Propagator.setValue)
   const slotDelay = new Int32Array(slotPins.length).fill(1);
-  if (timed) {
+  const setDelays = () => {
+    if (!timed) return;
     for (let ci = 0; ci < count; ci++) {
       const comp = comps[ci];
       const own = validDelay(comp.state.delay);
@@ -1551,7 +1557,7 @@ function createSliceEngine(
     for (const ci of nest?.portDrivers ?? []) {
       if (ci >= 0 && ci < count) slotDelay.fill(1, outBase[ci], outBase[ci + 1]);
     }
-  }
+  };
   // The last value scheduled for each slot: a part that computes it again makes no new event. A slot's delay does
   // not change within a run, so its events arrive in the order they were made and this is what the slot will drive
   // once they have arrived (Logisim-evolution makes the event anyway, and it changes nothing when it arrives).
@@ -1589,10 +1595,10 @@ function createSliceEngine(
 
   // ---- Run state: what changed since the last slice
   // Nets whose drivers changed: they are resolved again in the next slice (all of them in the first), and their list
-  const netDirty = new Uint8Array(nets.length).fill(1);
-  let dirtyNets: number[] = nets.map((_, ni) => ni);
+  const netDirty = new Uint8Array(nets.length);
+  let dirtyNets: number[] = [];
   // Parts to evaluate in the coming slice: their inputs changed, or their last evaluation changed their state
-  let evalNow = new Uint8Array(count).fill(1);
+  let evalNow = new Uint8Array(count);
   let evalNext = new Uint8Array(count);
   const volatile = parts.map((p) => !!p?.volatile && !!p.simulate);
   // Parts whose state decides how their pins take part in the net (released, pulls): a state change dirties their nets
@@ -1790,7 +1796,11 @@ function createSliceEngine(
   const innerBlocked = new Uint8Array(count);
   const depth = nest?.depth ?? 0;
   const keys = nest?.keys ?? new Set<string>();
-  if (timed) {
+  // Opened for every run (their engines share the run's queue)
+  const openInners = () => {
+    inners.fill(undefined);
+    innerBlocked.fill(0);
+    if (!timed) return;
     for (let ci = 0; ci < count; ci++) {
       const hook = parts[ci]?.inner;
       if (!hook) continue;
@@ -1807,7 +1817,7 @@ function createSliceEngine(
       // Set again when the run ends
       delete comps[ci].state.oscillating;
     }
-  }
+  };
 
   // The tick of the current slice (a slice outside simulateCircuit, the manual single step, has the same run number
   // for every slice of one tick)
@@ -2074,12 +2084,37 @@ function createSliceEngine(
     },
     drivePort,
     readPort,
+    restart: () => {
+      // A new owner of the memory pages, as a new engine starts
+      releasePages();
+      Object.assign(q, newQueue(options));
+      startRun();
+    },
   };
-  tree = [node];
-  inners.forEach((run) => {
-    if (run) tree.push(...run.engine.tree);
-  });
-  node.tree = tree;
+  // The start of a run, as on a new engine: each output drives what its pin holds, the first slice resolves every net
+  // and evaluates every part, and the inner circuits open again (their engines are new)
+  function startRun() {
+    setDelays();
+    for (let j = 0; j < slotPins.length; j++) {
+      drivenVal[j] = schedVal[j] = slotPins[j].value;
+      drivenBits[j] = schedBits[j] = slotPins[j].bits;
+    }
+    netDirty.fill(1);
+    dirtyNets = nets.map((_, ni) => ni);
+    evalNow.fill(1);
+    evalNext.fill(0);
+    changed = false;
+    netsPending = false;
+    loggedChange = false;
+    simTick = { tick: 0, run: 0 };
+    openInners();
+    tree = [node];
+    inners.forEach((run) => {
+      if (run) tree.push(...run.engine.tree);
+    });
+    node.tree = tree;
+  }
+  startRun();
   return node;
 }
 
@@ -2128,7 +2163,21 @@ export function simulateCircuit(
   // the number of parts, so that many slices always settle it. Only feedback that keeps
   // oscillating (e.g. NAND(clock, q) after a clock edge) runs into the limit. Fast mode takes the same limit in waves:
   // a wave after the first goes on only through a part that is not pure, which has a slice of its own in unit delay.
-  if (maxIterations === undefined) maxIterations = timed ? TIMED_SIM_LIMIT : components.length + 10;
+  if (maxIterations === undefined) maxIterations = runLimitOf(components, options);
+  const limit = maxIterations;
+  return frozenRun(components, () => {
+    if (limit <= 0) return { components, wires };
+    return runEngine(createSliceEngine(components, wires, timed, undefined, options), limit, timed, false);
+  });
+}
+
+/** The slices a run may take (simulateCircuit's default) */
+function runLimitOf(components: CircuitComponentInstance[], options?: SimulationOptions): number {
+  return options?.timing === 'timed' ? TIMED_SIM_LIMIT : components.length + 10;
+}
+
+/** A top-level run: the real-time clocks, the tick and the run number hold still while it goes */
+function frozenRun<T>(components: CircuitComponentInstance[], run: () => T): T {
   // Real-time clocks read one time for the whole run (an IC's inner run keeps its caller's)
   const ownsRtc = rtcFrozen === null;
   if (ownsRtc) rtcFrozen = rtcClock();
@@ -2137,7 +2186,7 @@ export function simulateCircuit(
   // Registry parts with shared run-time objects (SoC buses) follow the circuit once per top-level run
   if (ownsTick) syncPartsForRun(components);
   try {
-    return simulateCircuitRun(components, wires, maxIterations, options);
+    return run();
   } finally {
     if (ownsRtc) rtcFrozen = null;
     if (ownsTick) tickFrozen = null;
@@ -2146,25 +2195,15 @@ export function simulateCircuit(
   }
 }
 
-function simulateCircuitRun(
-  components: CircuitComponentInstance[],
-  wires: CircuitWire[],
-  maxIterations: number,
-  options: SimulationOptions | undefined
-): {
-  components: CircuitComponentInstance[];
-  wires: CircuitWire[];
-  oscillating?: boolean;
-  oscillatingWireIds?: string[];
-  oscillatingCompIds?: string[];
-  /** Timed runs: the time the run ended at (its last slice), in time units */
-  time?: number;
-  /** Fast mode on a circuit with a loop of pure parts: the run was a unit delay run */
-  fastFallback?: boolean;
-} {
-  const timed = options?.timing === 'timed';
-  let curComps = components;
-  let curWires = wires;
+type RunResult = ReturnType<typeof simulateCircuit>;
+
+/**
+ * Runs an engine's slices to the end of the run (at most maxIterations) and marks what kept changing. inPlace: the
+ * engine's own wires take the oscillation marks (a persistent engine goes on with them), else marked wires are copied
+ */
+function runEngine(engine: EngineNode, maxIterations: number, timed: boolean, inPlace: boolean): RunResult {
+  let curComps = engine.components;
+  let curWires = engine.wires;
   // Like Logisim's Propagator: what still changes in the last quarter of the slices is reported as oscillating
   const logFrom = Math.floor((3 * maxIterations) / 4);
   const oscWires = new Set<string>();
@@ -2173,37 +2212,32 @@ function simulateCircuitRun(
   let time: number | undefined;
   let fastFallback = false;
 
-  if (maxIterations > 0) {
-    const engine = createSliceEngine(components, wires, timed, undefined, options);
-    curComps = engine.components;
-    curWires = engine.wires;
-    for (let i = 0; i < maxIterations; i++) {
-      const logging = i >= logFrom;
-      const changedWires = logging ? new Set<CircuitWire>() : undefined;
-      if (!engine.slice(changedWires)) {
-        settled = true;
-        break;
-      }
-      if (changedWires) {
-        // In wire order, slice by slice
-        curWires.forEach((w) => {
-          if (changedWires.has(w)) oscWires.add(w.id);
-        });
-        // A subcircuit that keeps changing inside is drawn with a frame, as in Logisim
-        curComps.forEach((c) => {
-          if (c.state.oscillating) oscComps.add(c.id);
-        });
-      }
+  for (let i = 0; i < maxIterations; i++) {
+    const logging = i >= logFrom;
+    const changedWires = logging ? new Set<CircuitWire>() : undefined;
+    if (!engine.slice(changedWires)) {
+      settled = true;
+      break;
     }
-    engine.finish(!settled);
-    if (timed) time = engine.time();
-    fastFallback = engine.fastFallback;
-    // Timed: an IC whose inner circuit still changed in the last quarter of a run cut off by its limit
-    if (timed && !settled) {
+    if (changedWires) {
+      // In wire order, slice by slice
+      curWires.forEach((w) => {
+        if (changedWires.has(w)) oscWires.add(w.id);
+      });
+      // A subcircuit that keeps changing inside is drawn with a frame, as in Logisim
       curComps.forEach((c) => {
         if (c.state.oscillating) oscComps.add(c.id);
       });
     }
+  }
+  engine.finish(!settled);
+  if (timed) time = engine.time();
+  fastFallback = engine.fastFallback;
+  // Timed: an IC whose inner circuit still changed in the last quarter of a run cut off by its limit
+  if (timed && !settled) {
+    curComps.forEach((c) => {
+      if (c.state.oscillating) oscComps.add(c.id);
+    });
   }
 
   if (settled) {
@@ -2216,7 +2250,12 @@ function simulateCircuitRun(
     });
   }
   // Mark the wires that kept changing for the canvas; clear the marks of an earlier oscillation
-  if (oscWires.size > 0 || curWires.some((w) => w.oscillating)) {
+  if (inPlace) {
+    for (const w of curWires) {
+      if (oscWires.has(w.id)) w.oscillating = true;
+      else if (w.oscillating) delete w.oscillating;
+    }
+  } else if (oscWires.size > 0 || curWires.some((w) => w.oscillating)) {
     curWires = curWires.map((w) => {
       const osc = oscWires.has(w.id);
       if (!!w.oscillating === osc) return w;
@@ -2225,7 +2264,7 @@ function simulateCircuitRun(
     });
   }
   const timing = { ...(time === undefined ? {} : { time }), ...(fastFallback ? { fastFallback } : {}) };
-  if ((settled || maxIterations === 0) && oscComps.size === 0) return { components: curComps, wires: curWires, ...timing };
+  if (settled && oscComps.size === 0) return { components: curComps, wires: curWires, ...timing };
   return {
     components: curComps,
     wires: curWires,
@@ -2233,6 +2272,93 @@ function simulateCircuitRun(
     oscillatingWireIds: [...oscWires],
     oscillatingCompIds: [...oscComps],
     ...timing,
+  };
+}
+
+/**
+ * The canvas run loop's engine (7g-5e-2): one engine kept from tick to tick, so a tick does not copy every part, pin
+ * and wire and bind the nets again. Each run starts as a new engine's would (every net resolved, every part evaluated,
+ * the same frozen clocks, memory page owner and limit), so it gives what simulateCircuit gives on the ticked list.
+ *
+ * resume() goes on only from the very lists the runner last handed out, with the same options object; any other base
+ * (an edit, an input click, other settings, a second call of a React updater on an older list) builds a new engine
+ * from it. The runner's own parts and wires never leave it: hand() gives copies.
+ */
+export interface ClockRunner {
+  /** Go on from these lists (the ones the last hand() gave), else start afresh from them */
+  resume(components: CircuitComponentInstance[], wires: CircuitWire[], options?: SimulationOptions): void;
+  /**
+   * One tick of the given clocks (tickClocks): ticked when one of them is in the circuit, levelChanged when a clock's
+   * level changed (only then does a run follow)
+   */
+  tick(ids?: Set<string>): { ticked: boolean; levelChanged: boolean };
+  /** A run, as simulateCircuit on the ticked list; its components and wires are the runner's own (read them only) */
+  run(): RunResult;
+  /** Copies of the runner's parts and wires, to show; a resume() on them goes on */
+  hand(): { components: CircuitComponentInstance[]; wires: CircuitWire[] };
+}
+
+export function createClockRunner(): ClockRunner {
+  let engine: EngineNode | null = null;
+  let options: SimulationOptions | undefined;
+  let limit = 0;
+  // The lists the last hand() gave, while the engine still holds what they hold
+  let handed: { components: CircuitComponentInstance[]; wires: CircuitWire[]; options: SimulationOptions | undefined } | null = null;
+  const current = (): EngineNode => {
+    if (!engine) throw new Error('ClockRunner: resume() first');
+    return engine;
+  };
+  return {
+    resume(components, wires, opts) {
+      if (engine && handed && handed.components === components && handed.wires === wires && handed.options === opts) return;
+      handed = null;
+      options = opts;
+      limit = runLimitOf(components, opts);
+      engine = createSliceEngine(components, wires, opts?.timing === 'timed', undefined, opts);
+    },
+    tick(ids) {
+      const comps = current().components;
+      const ticked = tickClocks(comps, ids);
+      if (ticked === comps) return { ticked: false, levelChanged: false };
+      handed = null;
+      let levelChanged = false;
+      for (let i = 0; i < comps.length; i++) {
+        const before = comps[i], after = ticked[i];
+        if (after === before) continue;
+        if (after.state.on !== before.state.on) levelChanged = true;
+        // A tick changes the part's state; the engine's pins stay the ones its nets are bound to
+        const { inputs, outputs } = before;
+        Object.assign(before, after);
+        if (after.inputs !== inputs) after.inputs.forEach((p, k) => Object.assign(inputs[k] ?? {}, p));
+        if (after.outputs !== outputs) after.outputs.forEach((p, k) => Object.assign(outputs[k] ?? {}, p));
+        before.inputs = inputs;
+        before.outputs = outputs;
+      }
+      return { ticked: true, levelChanged };
+    },
+    run() {
+      const e = current();
+      handed = null;
+      if (limit <= 0) return { components: e.components, wires: e.wires };
+      return frozenRun(e.components, () => {
+        e.restart();
+        return runEngine(e, limit, options?.timing === 'timed', true);
+      });
+    },
+    hand() {
+      const e = current();
+      // The copies share the engine's memory pages: the next run starts a new page owner (restart), so the engine
+      // copies a page again before it writes it
+      const components = e.components.map((c) => ({
+        ...c,
+        inputs: c.inputs.map((p) => ({ ...p })),
+        outputs: c.outputs.map((p) => ({ ...p })),
+        state: { ...c.state },
+      }));
+      const wires = e.wires.map((w) => ({ ...w }));
+      handed = { components, wires, options };
+      return { components, wires };
+    },
   };
 }
 
