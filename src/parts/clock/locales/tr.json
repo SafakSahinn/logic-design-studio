@@ -9,7 +9,7 @@
     "clockRateHz": {
       "label": "Hız",
       "options": {
-        "global": "Genel ({{hz}}Hz)",
+        "global": "Genel ({{hz}})",
         "globalTitle": "Genel saat hızını kullan"
       }
     },

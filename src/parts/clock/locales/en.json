@@ -9,7 +9,7 @@
     "clockRateHz": {
       "label": "Rate",
       "options": {
-        "global": "Global ({{hz}}Hz)",
+        "global": "Global ({{hz}})",
         "globalTitle": "Use the global clock rate"
       }
     },

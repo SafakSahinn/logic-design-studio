@@ -8,7 +8,7 @@ import { drawClock } from './draw';
 import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
-import { CLOCK_DURATION_MAX, CLOCK_RATES, clockAt, clockLevelAt, getClockConfig, resetClockState, type ClockConfig } from './model';
+import { CLOCK_DURATION_MAX, CLOCK_RATES, clockAt, formatHz, clockLevelAt, getClockConfig, resetClockState, type ClockConfig } from './model';
 import { t } from './text';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
@@ -42,10 +42,14 @@ registerPart({
     // Its own run loop rate, or the global one
     {
       key: 'clockRateHz',
-      kind: 'buttons',
-      options: (_c, ctx) => [
-        { value: 'global', label: t('attributes.clockRateHz.options.global', { hz: ctx.clockHz }), titleKey: 'attributes.clockRateHz.options.globalTitle' },
-        ...CLOCK_RATES.map((hz) => ({ value: hz, label: `${hz}Hz` })),
+      kind: 'select',
+      // A rate the list does not offer (set in an older version, or by hand in the file) stays shown in its place
+      options: (c, ctx) => [
+        { value: 'global', label: t('attributes.clockRateHz.options.global', { hz: formatHz(ctx.clockHz) }), titleKey: 'attributes.clockRateHz.options.globalTitle' },
+        ...[...CLOCK_RATES, c.state.clockRateHz]
+          .filter((hz, i, all): hz is number => typeof hz === 'number' && hz > 0 && all.indexOf(hz) === i)
+          .sort((a, b) => a - b)
+          .map((hz) => ({ value: hz, label: formatHz(hz) })),
       ],
       get: (c) => c.state.clockRateHz ?? 'global',
       set(c, v) {

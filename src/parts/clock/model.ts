@@ -42,5 +42,20 @@ export function clockAt(comp: CircuitComponentInstance, tick: number): CircuitCo
   return { ...comp, state: { ...comp.state, clockTick: tick, on: clockLevelAt(tick, getClockConfig(comp)) } };
 }
 
-/** The run loop rates a clock's own rate setting offers (Hz); without one it follows the global rate */
-export const CLOCK_RATES = [0.5, 1, 2, 4, 6, 8];
+/**
+ * The run loop rates (Hz) the global clock menus and a clock's own rate setting offer; without its own rate a clock
+ * follows the global one. The low ones fit as toolbar buttons, the rest go in a list beside them
+ */
+export const CLOCK_RATES = [0.5, 1, 2, 4, 6, 8, 16, 32, 64, 256, 1000, 10000, 100000, 1000000];
+export const CLOCK_BUTTON_RATES = CLOCK_RATES.filter((hz) => hz <= 8);
+export const CLOCK_LIST_RATES = CLOCK_RATES.filter((hz) => hz > 8);
+
+/** A rate as shown: 0.5 Hz, 256 Hz, 1 kHz, 1.2 kHz, 1 MHz (space-free when `compact`, for narrow buttons) */
+export function formatHz(hz: number, compact = false): string {
+  const [value, unit] = hz >= 1e6 ? [hz / 1e6, 'MHz'] : hz >= 1e3 ? [hz / 1e3, 'kHz'] : [hz, 'Hz'];
+  const text = String(Number(value.toPrecision(6)));
+  return compact ? `${text}${unit}` : `${text} ${unit}`;
+}
+
+/** A measured rate rounded to two significant digits (18432 -> 18000) */
+export const roughHz = (hz: number): number => (hz > 0 ? Number(hz.toPrecision(2)) : 0);

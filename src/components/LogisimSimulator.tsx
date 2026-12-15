@@ -163,6 +163,7 @@ import {
   TTL_CHIPS, TTL_GROUPS, formatEng, parseEng, setTtlRunning, ttlChipOf, ttlGroupTitle, ttlNextDeadline, ttlNow,
 } from '../parts';
 import { generateVerilogTestbench, generateVhdlTestbench } from '../utils/hdlTestbench';
+import { CLOCK_BUTTON_RATES, CLOCK_LIST_RATES, CLOCK_RATES, formatHz, roughHz } from '../parts/clock/model';
 import {
   getAllSubcircuits,
   deleteCustomSubcircuit,
@@ -356,6 +357,15 @@ const CLOCK_MIN_STEP_MS = 0.001;
 const CLOCK_STUCK_MS = 1000;
 // The most steps a frame takes
 const CLOCK_MAX_STEPS = 100000;
+// The real-speed note (7g-5e-3): ticks are counted over windows of this length; a rate is noted below this share of
+// its target and the note goes once every rate is back above the higher share; rates that tick fewer times than
+// CLOCK_LAG_MIN_TICKS in a window are not judged (too few to count)
+const CLOCK_LAG_WINDOW_MS = 1000;
+const CLOCK_LAG_SHOW = 0.8;
+const CLOCK_LAG_HIDE = 0.9;
+const CLOCK_LAG_MIN_TICKS = 20;
+/** A rate running below its target: the target and the measured rate (two significant digits), slowest first */
+type ClockLag = { hz: number; actual: number }[];
 /**
  * A frame's clock steps: the time of each in the frame and the rates it ticks; done: how many steps the run took;
  * made: the parts list the run made; abandoned: given up before its run (which then changes nothing)
@@ -369,17 +379,20 @@ type ClockBatch = {
   done?: number;
   made?: CircuitComponentInstance[];
   abandoned?: boolean;
+  /** The frame time the batch was made at (the real-speed window counts its ticks only if it began by then) */
+  born?: number;
 };
 /**
  * Move each rate's phase on by the simulated time of the steps that ran: the whole frame when all of its steps ran,
  * else up to the last step that ran (the clocks then all slow down alike; the steps after it come again)
  */
-function settleClockBatch(phases: Record<string, number>, batch: ClockBatch): void {
+function settleClockBatch(phases: Record<string, number>, batch: ClockBatch): Map<number, number> {
   const done = batch.done ?? 0;
   const time = done === batch.ats.length && batch.complete ? batch.dt : done > 0 ? batch.ats[done - 1] : 0;
   const ticked = new Map<number, number>();
   for (let i = 0; i < done; i++) for (const hz of batch.ticks[i]) ticked.set(hz, (ticked.get(hz) ?? 0) + 1);
   for (const hz of batch.rates) phases[hz] = Math.max(0, (phases[hz] ?? 0) + time - (ticked.get(hz) ?? 0) * (500 / hz));
+  return ticked;
 }
 const chronoSlicesOf = new WeakMap<CircuitComponentInstance[], { slices: ChronoSlice[]; end: number }>();
 /** The chronogram values of the parts' own rows (top level only: inner circuits keep the slot's final values) */
@@ -762,6 +775,29 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     fastFallbackRef.current = next;
     setFastFallback(next);
   };
+  // The real-speed note (7g-5e-3): the run loop measures each rate's ticks over a window and notes the rates clearly
+  // below their target. Set only when the shown values change
+  const [clockLag, setClockLag] = useState<ClockLag | null>(null);
+  const clockLagKeyRef = useRef('');
+  const noteClockLag = (lag: ClockLag | null) => {
+    const key = lag ? lag.map((l) => `${l.hz}:${l.actual}`).join(',') : '';
+    if (clockLagKeyRef.current === key) return;
+    clockLagKeyRef.current = key;
+    setClockLag(lag);
+  };
+  // The note shows the slowest rate (with its target when that is not the global rate); its tooltip lists them all
+  const clockLagNote = (() => {
+    if (!clockLag?.length) return null;
+    const [worst] = clockLag;
+    const actual = formatHz(worst.actual);
+    return {
+      text: worst.hz === clockHz ? tc('status.clockLag', { actual }) : tc('status.clockLagOf', { target: formatHz(worst.hz), actual }),
+      tip:
+        clockLag.length === 1
+          ? tc('status.clockLagTip', { actual })
+          : tc('status.clockLagTipMany', { list: clockLag.map((l) => `${formatHz(l.hz)} → ≈ ${formatHz(l.actual)}`).join(', ') }),
+    };
+  })();
   const runSim = (comps: CircuitComponentInstance[], ws: CircuitWire[]) => {
     const sim = runSimRecorded(comps, ws);
     noteFastFallback(sim.fastFallback);
@@ -1114,9 +1150,59 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     // and starts afresh from any other (an edit, an input click, other settings, React calling an updater again)
     const runner = createClockRunner();
     let last: number | undefined;
+    // The real-speed window: when it began and the ticks each rate took in it, against real time (slow frames, the
+    // time past CLOCK_MAX_FRAME_MS they do not catch up and frames that wait for React all count as lag). Only a real
+    // pause starts a new one: the page hidden (the browser slows or stops its frames), noted by visibilitychange as
+    // its frames may not run then. The first frame the page shows again starts the window and catches up none of the
+    // pause (no batch of it runs later). A batch's ticks count in the window its frame belongs to: one made before
+    // the window began is left out
+    let windowFrom: number | undefined;
+    let paused = document.hidden;
+    const onVisibility = () => {
+      if (document.hidden) paused = true;
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    const windowTicks = new Map<number, number>();
+    const countTicks = (batch: ClockBatch, ticked: Map<number, number>) => {
+      if (windowFrom === undefined || batch.born === undefined || batch.born < windowFrom) return;
+      ticked.forEach((n, hz) => windowTicks.set(hz, (windowTicks.get(hz) ?? 0) + n));
+    };
+    const judgeWindow = (now: number) => {
+      if (paused) {
+        windowFrom = undefined;
+        if (document.hidden) return;
+        paused = false;
+        last = undefined;
+      }
+      if (windowFrom === undefined) {
+        windowFrom = now;
+        windowTicks.clear();
+        return;
+      }
+      // The window ends where the batch not yet counted began (its ticks go to the next window), else now
+      const open = clockBatchRef.current?.born;
+      const cut = open !== undefined && open >= windowFrom ? open : now;
+      const span = cut - windowFrom;
+      if (span < CLOCK_LAG_WINDOW_MS) return;
+      const shown = clockLagKeyRef.current !== '';
+      const lag: (ClockLag[number] & { share: number })[] = [];
+      let behind = false;
+      for (const hz of rates) {
+        const expected = (2 * hz * span) / 1000;
+        if (expected < CLOCK_LAG_MIN_TICKS) continue;
+        const share = (windowTicks.get(hz) ?? 0) / expected;
+        if (share < (shown ? CLOCK_LAG_HIDE : CLOCK_LAG_SHOW)) behind = true;
+        if (share < CLOCK_LAG_HIDE) lag.push({ hz, actual: roughHz((share * expected * 500) / span), share });
+      }
+      lag.sort((a, b) => a.share - b.share);
+      noteClockLag(behind ? lag.map(({ hz, actual }) => ({ hz, actual })) : null);
+      windowFrom = cut;
+      windowTicks.clear();
+    };
     let frame = requestAnimationFrame(function run(now) {
       frame = requestAnimationFrame(run);
       const phases = clockPhaseRef.current;
+      judgeWindow(now);
       // The time of a frame that waited is caught up in the next one. A batch React has not run for long is given up:
       // its run, should it still come, leaves the parts as they are
       if (clockBatchPendingRef.current) {
@@ -1129,7 +1215,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         // A batch not run by now never changes the parts: its ticks come again
         const settled = clockBatchRef.current;
         if (settled.done === undefined) settled.abandoned = true;
-        settleClockBatch(phases, settled);
+        countTicks(settled, settleClockBatch(phases, settled));
         clockBatchRef.current = null;
       }
       // A frame runs the ticks that fell due since the last one (a hidden window's pause is not caught up)
@@ -1144,7 +1230,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       const next = rates.map((hz) => ({ hz, half: 500 / hz, at: 500 / hz - (phases[hz] ?? 0) }));
       const maxSims = chronoRecordingRef.current ? 1 : Math.max(1, Math.floor(CLOCK_FRAME_BUDGET_MS / simCostRef.current));
       const maxSteps = Math.max(maxSims, Math.min(CLOCK_MAX_STEPS, Math.floor(CLOCK_FRAME_BUDGET_MS / tickCostRef.current)));
-      const batch: ClockBatch = { rates, dt, ats: [], ticks: [], complete: true };
+      const batch: ClockBatch = { rates, dt, ats: [], ticks: [], complete: true, born: now };
       const steps: Set<string>[][] = [];
       for (;;) {
         let at = Infinity;
@@ -1260,7 +1346,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
     return () => {
       cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', onVisibility);
       settleLast();
+      noteClockLag(null);
     };
   }, [isRunning, clockRatesKey]);
 
@@ -5146,9 +5234,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 </button>
                 <div className={`h-[1px] my-1 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`} />
                 <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase">{tc('menu.clockFrequency')}</div>
-                {[0.5, 1, 2, 4, 8, 16, 32].map((hz) => (
+                {CLOCK_RATES.map((hz) => (
                   <button
                     key={hz}
+                    data-menu-clock-hz={hz}
                     onClick={() => {
                       setClockHz(hz);
                       setActiveDesktopMenu(null);
@@ -5157,7 +5246,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       clockHz === hz ? 'text-blue-600 font-bold bg-blue-50/50' : isDark ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-slate-100 text-slate-700'
                     }`}
                   >
-                    <span>{hz} Hz</span>
+                    <span>{formatHz(hz)}</span>
                     {clockHz === hz && <Check className="w-3.5 h-3.5 text-blue-600" />}
                   </button>
                 ))}
@@ -5546,7 +5635,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   <Activity className="w-3 h-3 text-blue-500" />
                   <span>{tc('toolbar.clock')}</span>
                 </span>
-                {[0.5, 1, 2, 4, 6, 8].map((hz) => (
+                {CLOCK_BUTTON_RATES.map((hz) => (
                   <button
                     key={hz}
                     onClick={() => setClockHz(hz)}
@@ -5560,9 +5649,29 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                         : 'text-slate-500 hover:text-slate-800'
                     }`}
                   >
-                    {hz}Hz
+                    {formatHz(hz, true)}
                   </button>
                 ))}
+                <select
+                  data-toolbar-clock-more
+                  value={CLOCK_LIST_RATES.includes(clockHz) ? String(clockHz) : ''}
+                  onChange={(e) => e.target.value && setClockHz(Number(e.target.value))}
+                  title={tc('toolbar.clockMoreTip')}
+                  className={`px-1 py-0.5 rounded text-[10.5px] font-mono font-bold cursor-pointer outline-none border-0 ${
+                    CLOCK_LIST_RATES.includes(clockHz)
+                      ? isDark
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'bg-white text-blue-700 shadow-xs'
+                      : isDark
+                      ? 'bg-transparent text-slate-400 hover:text-slate-100'
+                      : 'bg-transparent text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <option value="" disabled>{tc('toolbar.clockMore')}</option>
+                  {CLOCK_LIST_RATES.map((hz) => (
+                    <option key={hz} value={String(hz)}>{formatHz(hz)}</option>
+                  ))}
+                </select>
               </div>
             </div>
           </div>
@@ -6094,7 +6203,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           <div className={`w-[1px] h-3.5 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
 
           {/* Speed */}
-          <span>{tc('status.clock')} <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{clockHz} Hz</strong></span>
+          <span>
+            {tc('status.clock')} <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{formatHz(clockHz)}</strong>
+            {clockLagNote && (
+              <span data-status-clock-lag title={clockLagNote.tip} className="ml-1.5 text-amber-600 cursor-help">
+                {clockLagNote.text}
+              </span>
+            )}
+          </span>
 
           <div className={`w-[1px] h-3.5 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
 
@@ -6661,7 +6777,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <Activity className="w-3 h-3 text-blue-500" />
                 <span className="hidden md:inline">{tc('toolbar.clock')}</span>
               </span>
-              {[0.5, 1, 2, 4, 6, 8].map((hz) => (
+              {CLOCK_BUTTON_RATES.map((hz) => (
                 <button
                   key={hz}
                   onClick={() => setClockHz(hz)}
@@ -6675,9 +6791,29 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
-                  {hz}Hz
+                  {formatHz(hz, true)}
                 </button>
               ))}
+              <select
+                data-web-clock-more
+                value={CLOCK_LIST_RATES.includes(clockHz) ? String(clockHz) : ''}
+                onChange={(e) => e.target.value && setClockHz(Number(e.target.value))}
+                title={tc('toolbar.clockMoreTip')}
+                className={`px-1.5 py-1 rounded-lg text-[11px] font-mono font-bold cursor-pointer outline-none focus:outline-none focus:ring-0 border-0 ${
+                  CLOCK_LIST_RATES.includes(clockHz)
+                    ? cadTheme === 'dark'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'bg-white text-blue-700 shadow-xs'
+                    : cadTheme === 'dark'
+                    ? 'bg-transparent text-slate-400 hover:text-slate-100'
+                    : 'bg-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <option value="" disabled>{tc('toolbar.clockMore')}</option>
+                {CLOCK_LIST_RATES.map((hz) => (
+                  <option key={hz} value={String(hz)}>{formatHz(hz)}</option>
+                ))}
+              </select>
             </div>
 
             {/* Timing mode and delay noise (Aşama 7g-3), saved with the project */}
@@ -6736,6 +6872,15 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   className={`px-1.5 text-[11px] font-semibold cursor-help ${cadTheme === 'dark' ? 'text-amber-400' : 'text-amber-600'}`}
                 >
                   {tc('status.fastFallback')}
+                </span>
+              )}
+              {clockLagNote && (
+                <span
+                  data-web-clock-lag
+                  title={clockLagNote.tip}
+                  className={`px-1.5 text-[11px] font-semibold cursor-help ${cadTheme === 'dark' ? 'text-amber-400' : 'text-amber-600'}`}
+                >
+                  {clockLagNote.text}
                 </span>
               )}
             </div>
