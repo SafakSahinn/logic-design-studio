@@ -2330,8 +2330,10 @@ function runEngine(engine: EngineNode, maxIterations: number, timed: boolean, in
 
 /**
  * The canvas run loop's engine (7g-5e-2): one engine kept from tick to tick, so a tick does not copy every part, pin
- * and wire and bind the nets again. Each run starts as a new engine's would (every net resolved, every part evaluated,
- * the same frozen clocks, memory page owner and limit), so it gives what simulateCircuit gives on the ticked list.
+ * and wire and bind the nets again. A run gives what simulateCircuit gives on the ticked list (the same frozen clocks,
+ * memory page owner and limit): it starts warm from the last run when that settled (unit delay and fast mode,
+ * 7g-5e-5: only what changed since is evaluated), else as a new engine's would (every net resolved, every part
+ * evaluated).
  *
  * resume() goes on only from the very lists the runner last handed out, with the same options object; any other base
  * (an edit, an input click, other settings, a second call of a React updater on an older list) builds a new engine
@@ -2349,12 +2351,23 @@ export interface ClockRunner {
   run(): RunResult;
   /** Copies of the runner's parts and wires, to show; a resume() on them goes on */
   hand(): { components: CircuitComponentInstance[]; wires: CircuitWire[] };
+  /** Runs that started warm (tests) */
+  warmStarts(): number;
+}
+
+// Warm starts of the clock runner (7g-5e-5); off: every run starts as a new engine's (tests, measurements)
+let warmRuns = true;
+export function setWarmRuns(on: boolean): void {
+  warmRuns = on;
 }
 
 export function createClockRunner(): ClockRunner {
   let engine: EngineNode | null = null;
   let options: SimulationOptions | undefined;
   let limit = 0;
+  // The parts ticks changed since the last run (by index): a warm start evaluates them and resolves their nets
+  const touched = new Set<number>();
+  let warm = 0;
   // The lists the last hand() gave, while the engine still holds what they hold
   let handed: { components: CircuitComponentInstance[]; wires: CircuitWire[]; options: SimulationOptions | undefined } | null = null;
   const current = (): EngineNode => {
@@ -2367,6 +2380,7 @@ export function createClockRunner(): ClockRunner {
       handed = null;
       options = opts;
       limit = runLimitOf(components, opts);
+      touched.clear();
       engine = createSliceEngine(components, wires, opts?.timing === 'timed', undefined, opts);
     },
     tick(ids) {
@@ -2378,6 +2392,7 @@ export function createClockRunner(): ClockRunner {
       for (let i = 0; i < comps.length; i++) {
         const before = comps[i], after = ticked[i];
         if (after === before) continue;
+        touched.add(i);
         if (after.state.on !== before.state.on) levelChanged = true;
         // A tick changes the part's state; the engine's pins stay the ones its nets are bound to
         const { inputs, outputs } = before;
@@ -2394,7 +2409,10 @@ export function createClockRunner(): ClockRunner {
       handed = null;
       if (limit <= 0) return { components: e.components, wires: e.wires };
       return frozenRun(e.components, () => {
-        e.restart();
+        // Warm: only what changed since the last run, which settled (unit delay and fast mode); else as a new engine
+        if (warmRuns && e.warmRestart(touched)) warm++;
+        else e.restart();
+        touched.clear();
         return runEngine(e, limit, options?.timing === 'timed', true);
       });
     },
@@ -2412,6 +2430,7 @@ export function createClockRunner(): ClockRunner {
       handed = { components, wires, options };
       return { components, wires };
     },
+    warmStarts: () => warm,
   };
 }
 

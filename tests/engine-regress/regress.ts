@@ -25,7 +25,7 @@
 // - fast mode (7g-5c-3): a loop of pure parts falls back to unit delay (and says so); presets and random synchronous
 //   circuits end every tick as in unit delay; a reconverging gate is evaluated once per change.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { CIRCUIT_PRESETS, configureTtl, createClockRunner, createComponentInstance, fastOrderOf, getBitWidth, isPurePart, setBitWidth, simulateCircuit, simulateCircuitStep, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS, configureTtl, createClockRunner, createComponentInstance, setRtcClock, setWarmRuns, fastOrderOf, getBitWidth, isPurePart, setBitWidth, simulateCircuit, simulateCircuitStep, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
 import { allParts, type PartDefinition } from '../../src/parts/registry';
 import type { SignalValue } from '../../src/types/logic';
 import { configureArithPins } from '../../src/parts/shared/arith';
@@ -1354,6 +1354,11 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
       ['noise', { timing: 'timed', noise: 32, noiseSeed: 7 }],
     ];
     let runs = 0, resumed = 0, rebuilt = 0, again = 0, quiet = 0, oscRuns = 0, timedIcRuns = 0;
+    // Warm starts (7g-5e-5): unit delay and fast mode only; a run after one cut off by its limit starts afresh
+    let warmUnit = 0, warmTimed = 0, warmStateful = 0;
+    // The wall clock moves 1.5 s a tick (real-time clocks, power-on reset): the same for both paths of one tick
+    let wall = 1_700_000_000_000;
+    setRtcClock(() => wall);
     const runnerCheck = (id: string, comps: C[], wires: W[], n: number, seed: number) => {
       for (const [mode, opts] of MODES) {
         const pick = lcg(seed);
@@ -1393,6 +1398,7 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
             runner.resume(base.components, base.wires, opts);
             again++;
           }
+          wall += 1500;
           const updated = tickClocks(list);
           const step = runner.tick();
           if (step.ticked !== (updated !== list)) errors.push(`clock runner (${id}, ${mode}): tick says ${step.ticked} at tick ${t}`);
@@ -1415,6 +1421,9 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
           list = want.components;
           ws = want.wires;
         }
+        if (opts?.timing === 'timed') warmTimed += runner.warmStarts();
+        else warmUnit += runner.warmStarts();
+        if (id.startsWith('stateful')) warmStateful += runner.warmStarts();
         for (const [what, was] of kept) {
           const lists = what as { components: C[]; wires: W[] };
           if (text([lists.components, lists.wires]) !== was) errors.push(`clock runner (${id}, ${mode}): lists given or handed out were changed later`);
@@ -1451,6 +1460,36 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
       b.led([nand, 'Y']);
       runnerCheck('clocked oscillator', b.comps, b.wires, 8, 0x5e4);
     }
+    // Parts with state and time: a counter addressing a RAM written from a random generator, a register reading it
+    // (cleared by a power-on reset), a real-time clock, and a JK flip-flop on a programmable generator
+    {
+      const b = builder();
+      const clk = b.mk('clock'), cnt = b.mk('counter'), rnd = b.mk('random'), ram = b.mk('ram'), reg = b.mk('register');
+      const por = b.mk('powerOnReset'), rtc = b.mk('realTimeClock'), gen = b.mk('programmableGenerator'), jk = b.mk('flipFlopJK');
+      for (const [c, pin] of [[cnt, 'CT'], [rnd, 'NXT'], [ram, 'WE'], [reg, 'EN'], [jk, 'J'], [jk, 'K']] as [C, string][]) b.link(b.mk('constant', one), 'K', c, pin);
+      for (const c of [cnt, rnd, ram, reg]) b.link(clk, 'CLK', c, c === rnd ? 'CK' : 'CLK');
+      b.link(cnt, 'Q', ram, 'A');
+      b.link(rnd, 'Q', ram, 'DIN');
+      b.link(ram, 'D', reg, 'D');
+      b.link(por, 'POR', reg, 'CLR');
+      b.link(reg, 'Q', b.mk('probe', bus(8)), 'IN');
+      b.link(rtc, 'T[31:0]', b.mk('probe', bus(32)), 'IN');
+      b.link(gen, 'out', jk, 'CLK');
+      b.led([jk, 'Q']);
+      b.led([cnt, 'C']);
+      for (let k = 0; k < 3; k++) runnerCheck(`stateful parts ${k}`, b.comps, b.wires, 40, 0x5e5 + k);
+    }
+    // With warm starts off, the same runs (a few circuits)
+    setWarmRuns(false);
+    try {
+      for (const p of CIRCUIT_PRESETS.slice(0, 4)) runnerCheck(`preset ${p.id} (no warm start)`, p.components, p.wires, 12, 0x5e6);
+    } finally {
+      setWarmRuns(true);
+      setRtcClock();
+    }
+    if (warmTimed !== 0 || warmUnit < 800 || warmStateful < 60)
+      errors.push(`clock runner: ${warmUnit} warm starts in unit delay and fast mode (${warmStateful} with parts of state and time), ${warmTimed} timed (expected 800+ (60+), 0)`);
+    if (process.env.LDS_WARM_LOG) console.log(`warm starts ${warmUnit} (${warmStateful} stateful), runs ${runs}`);
     if (runs < 3000 || resumed < 300 || rebuilt < 300 || again < 300 || quiet < 100 || oscRuns < 4 || timedIcRuns < 10)
       errors.push(`clock runner: only ${runs} runs, ${resumed} resumed, ${rebuilt} rebuilt, ${again} updaters called again, ${quiet} ticks without a run, ${oscRuns} oscillating, ${timedIcRuns} timed with ICs`);
   }
