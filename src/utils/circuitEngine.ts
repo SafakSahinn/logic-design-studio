@@ -9,7 +9,7 @@ import type {
   TruthTableEntry,
 } from '../types/circuit';
 import { MAX_BIT_WIDTH, resolveDrivers, summarizeBits, type SignalValue } from '../types/logic';
-import { evaluateSubcircuitStateful, getSubcircuitDefinition, openSubcircuitTimed, peekSubcircuitDefinition, subcircuitInternalState, subcircuitPortWidth } from './subcircuitManager';
+import { evaluateSubcircuitStateful, getSubcircuitDefinition, openSubcircuitTimed, peekSubcircuitDefinition, subcircuitInternalState, subcircuitIsPure, subcircuitPortWidth } from './subcircuitManager';
 import { subcircuitLayout, type SubcircuitLayout } from './subcircuitAppearance';
 import { repairWires, setComponentBodySizeResolver } from './wiringEngine';
 import { configureTtlPins, ttlChipOf, type InnerCircuit, type InnerPortReader } from '../parts';
@@ -532,6 +532,10 @@ setIcHost({
   evaluate: (def, inputs, internal) => evaluateSubcircuitStateful(def, inputs, internal),
   openTimed: (def, inputs, internal) => openSubcircuitTimed(def, inputs, internal),
   internalState: (components, wires) => subcircuitInternalState(components, wires),
+  isPure: (id) => {
+    const def = peekSubcircuitDefinition(id);
+    return !!def && subcircuitIsPure(def);
+  },
   layout: (comp) => subcircuitLayoutOf(comp),
 });
 
@@ -868,8 +872,11 @@ export interface SimulationOptions {
    * gated or derived clock as if the gates took no time (unit delay gives each a step, which can let a flip-flop take
    * the data of the same edge); only circuits with races between a clock and data (a clock read as data) can differ.
    * A circuit with a loop of pure parts runs in unit delay instead, and the result says so (fastFallback); one unit
-   * of a part wired into another unit of it (PartDefinition.pureDeps: a TTL gate chip) is no loop. A part not
-   * marked pure (an IC, for now) takes a wave like a flip-flop: a clock through it arrives late.
+   * of a part wired into another unit of it (PartDefinition.pureDeps: a TTL gate chip) is no loop. An IC is pure when
+   * its inner circuit is (subcircuitIsPure): it settles inside at once, so a clock through it arrives in time; its
+   * outputs count as reading all its inputs (no pin groups yet), so a path through pure parts from an output back to
+   * an input of the same IC is a loop. A part
+   * not pure (a flip-flop, an IC with state or a loop inside) takes a wave: a clock through it arrives late.
    */
   timing?: 'unit' | 'timed' | 'fast';
   /**
@@ -1124,10 +1131,18 @@ function sameWireKey(k: WireKey, w: CircuitWire): boolean {
 }
 
 /** Fast mode: the part is pure (PartDefinition.pureOf for this instance when the part has it, else pure) */
-function isPurePart(c: CircuitComponentInstance): boolean {
+export function isPurePart(c: CircuitComponentInstance): boolean {
   const part = getPart(c.type);
   if (!part) return false;
   return part.pureOf ? part.pureOf(c) : !!part.pure;
+}
+
+/**
+ * Fast mode: the pure parts of the circuit form a loop. Compiled afresh, not through the cache: an IC's purity
+ * (subcircuitIsPure) is worked out while the cache is searched.
+ */
+export function pureLoopIn(comps: CircuitComponentInstance[], wires: CircuitWire[]): boolean {
+  return compileTopology(comps, wires).fastLoop;
 }
 
 function topologyKeyOf(comps: CircuitComponentInstance[], wires: CircuitWire[]): TopologyKey {

@@ -40,6 +40,11 @@ export interface IcHost {
     components: CircuitComponentInstance[],
     wires: CircuitWire[],
   ): NonNullable<CircuitComponentInstance['state']['subcircuitInternal']>;
+  /**
+   * Fast simulation: the outputs of the IC with this id follow its inputs alone, settled at once inside
+   * (subcircuitIsPure); false for an id not loaded (the library is not reloaded for it)
+   */
+  isPure(id: string): boolean;
   /** The drawn appearance of an instance, null for the chip look (also when its definition is not known) */
   layout(comp: CircuitComponentInstance): IcLayout | null;
   /** The body of an instance with a drawn appearance, null for the chip look (set by the canvas) */

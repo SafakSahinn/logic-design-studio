@@ -63,6 +63,8 @@ registerPart({
   // floats inside
   // Settles its inner circuit, whose parts may change by themselves
   volatile: true,
+  // Fast simulation: pure when its inner circuit is (no state, no loop, no source but its input ports)
+  pureOf: (comp) => !!comp.state.subcircuitId && icHost().isPure(comp.state.subcircuitId),
   simulate(comp, { setBitsOut }) {
     const subDef = definitionOf(comp);
     if (!subDef) return;

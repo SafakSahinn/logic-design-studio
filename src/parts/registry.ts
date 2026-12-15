@@ -691,14 +691,15 @@ export interface PartDefinition {
    * tri-state buffer's hiZ). Not for a part whose outputs follow state the user changes (a slider, a joystick): such
    * a change is no input change, and a pure part is evaluated only when its inputs change. Fast mode evaluates a pure
    * part once per settle, in level order; any other part is sampled at once with the other stateful parts. Not
-   * with drive, volatile or inner. Leave it unset when in doubt: a part marked pure that is not would give wrong
+   * with drive, volatile or inner (an IC is pure per instance, through pureOf). Leave it unset when in doubt: a part marked pure that is not would give wrong
    * results, an unmarked one takes a wave (its outputs reach the nets after the wave, so a clock through it arrives
    * late, after the flip-flops clocked directly have changed).
    */
   pure?: boolean;
   /**
    * Fast simulation, per instance: the part counts as pure (see pure) when this returns true, as for an IC whose
-   * inner circuit is pure. Used in place of pure when set. Its answer may change while the part's pins and type stay
+   * inner circuit is pure (its volatile and inner then count for the other modes only). Used in place of pure when
+   * set. Its answer may change while the part's pins and type stay
    * the same (an IC's definition replaced): the engine keeps it in the compiled netlist's key.
    */
   pureOf?: (comp: CircuitComponentInstance) => boolean;

@@ -8,6 +8,8 @@ import type { SignalValue } from '../types/logic';
 import { summarizeBits } from '../types/logic';
 import {
   createComponentInstance,
+  isPurePart,
+  pureLoopIn,
   simulateCircuit,
   updatePinPositions,
 } from './circuitEngine';
@@ -23,6 +25,28 @@ const SUBCIRCUITS_STORAGE_KEY = 'logicdesign_custom_subcircuits_v1';
 
 // Global runtime registry for fast access during simulation
 const runtimeSubcircuits = new Map<string, CustomSubcircuit>();
+/** Counts every change to the registry: worked-out IC purity (subcircuitIsPure) stays valid while it stands */
+let definitionsVersion = 0;
+/**
+ * Counts the library's edits (a definition registered, saved or deleted here, or the stored library written in
+ * another window), not its reloads: an id a reload did not find is looked for again after one
+ */
+let libraryEdits = 0;
+function putDefinition(id: string, def: CustomSubcircuit, reload = false): void {
+  runtimeSubcircuits.set(id, def);
+  definitionsVersion++;
+  if (!reload) libraryEdits++;
+}
+function dropDefinition(id: string): void {
+  runtimeSubcircuits.delete(id);
+  definitionsVersion++;
+  libraryEdits++;
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === SUBCIRCUITS_STORAGE_KEY || e.key === null) libraryEdits++;
+  });
+}
 
 /** Inner parts of the starter ICs as the code builds them (labels written FROM_DICT not filled in yet) */
 const builtinParts = new Map<string, CircuitComponentInstance[]>();
@@ -231,7 +255,7 @@ function createDefaultSRLatch(): CustomSubcircuit {
  */
 export function initSubcircuits(): CustomSubcircuit[] {
   const defaults = [createDefaultFullAdder(), createDefaultMux2(), createDefaultSRLatch()];
-  defaults.forEach((def) => runtimeSubcircuits.set(def.id, def));
+  defaults.forEach((def) => putDefinition(def.id, def, true));
 
   try {
     const raw = localStorage.getItem(SUBCIRCUITS_STORAGE_KEY);
@@ -243,7 +267,7 @@ export function initSubcircuits(): CustomSubcircuit[] {
           const builtin = defaults.find((def) => def.id === item?.id);
           if (builtin && isUnchangedBuiltin(item, builtin)) return;
           // a 2.7.1-rule RAM / ROM inside becomes an evolution one (saved so the next time the library is written)
-          if (item && item.id) runtimeSubcircuits.set(item.id, Array.isArray(item.components) ? upgradeLegacySubcircuit(item).def : item);
+          if (item && item.id) putDefinition(item.id, Array.isArray(item.components) ? upgradeLegacySubcircuit(item).def : item, true);
         });
       }
     }
@@ -264,12 +288,17 @@ export function getAllSubcircuits(): CustomSubcircuit[] {
   return Array.from(runtimeSubcircuits.values());
 }
 
+/** Ids a reload did not find, with libraryEdits then: not reloaded for again until the library is edited */
+const missingAfterReload = new Map<string, number>();
+
 /**
- * Lookup a subcircuit by its ID
+ * Lookup a subcircuit by its ID (an unknown id reloads the library once, not on every lookup: an instance of a
+ * deleted IC asks in every slice, and a reload gives every definition a new object, worked out again for purity)
  */
 export function getSubcircuitDefinition(id: string): CustomSubcircuit | undefined {
-  if (!runtimeSubcircuits.has(id)) {
+  if (!runtimeSubcircuits.has(id) && missingAfterReload.get(id) !== libraryEdits) {
     initSubcircuits();
+    if (!runtimeSubcircuits.has(id)) missingAfterReload.set(id, libraryEdits);
   }
   return runtimeSubcircuits.get(id);
 }
@@ -287,14 +316,14 @@ export function peekSubcircuitDefinition(id: string | undefined): CustomSubcircu
 /** Make a definition known for this run without saving it (the .circ importer, before the app keeps them) */
 export function registerSubcircuit(subDef: CustomSubcircuit): void {
   if (runtimeSubcircuits.size === 0) initSubcircuits();
-  runtimeSubcircuits.set(subDef.id, subDef);
+  putDefinition(subDef.id, subDef);
 }
 
 /**
  * Save / persist a new or updated custom subcircuit
  */
 export function saveCustomSubcircuit(subDef: CustomSubcircuit): void {
-  runtimeSubcircuits.set(subDef.id, subDef);
+  putDefinition(subDef.id, subDef);
   try {
     // Only persist non-builtins or custom-saved ones
     const all = Array.from(runtimeSubcircuits.values());
@@ -308,7 +337,7 @@ export function saveCustomSubcircuit(subDef: CustomSubcircuit): void {
  * Delete a custom subcircuit definition
  */
 export function deleteCustomSubcircuit(id: string): void {
-  runtimeSubcircuits.delete(id);
+  dropDefinition(id);
   try {
     const all = Array.from(runtimeSubcircuits.values());
     localStorage.setItem(SUBCIRCUITS_STORAGE_KEY, JSON.stringify(all, projectReplacer));
@@ -523,6 +552,62 @@ function buildInnerRun(
     return intComps.length - 1;
   });
   return { intComps, intWires, drivers };
+}
+
+/** Input ports that may be these parts: their outside bits replace what the user set (a clock keeps ticking) */
+const PURE_PORT_INPUTS = new Set(['switch', 'pushbutton']);
+
+type NestedPurity = Map<string, { def: CustomSubcircuit | undefined; pure: boolean }>;
+/** Worked-out purity of a definition, with the nested definitions it read and their purity then */
+const purityCache = new WeakMap<CustomSubcircuit, { pure: boolean; nested: NestedPurity; version: number }>();
+/** Definitions being worked out: one reached again holds itself */
+const purityOpen = new Set<CustomSubcircuit>();
+
+/**
+ * Fast simulation: an instance of the definition is a pure part (PartDefinition.pure): its outputs follow its inputs
+ * alone and settle in one evaluation. Every inner part is pure (a nested IC too), or a switch / push button an input
+ * port drives, or a part that only shows or joins (no outputs or passive, no drive, no simulate, no pull); and the
+ * pure parts inside form no loop. An IC that holds itself (also through others) is not pure. A clock on an input
+ * port counts as not pure. Kept per definition object while the nested definitions stay what they were (checked
+ * again only after the registry changed). A nested IC whose definition is not loaded makes it not pure.
+ */
+export function subcircuitIsPure(def: CustomSubcircuit): boolean {
+  if (purityOpen.has(def)) return false;
+  purityOpen.add(def);
+  try {
+    const known = purityCache.get(def);
+    if (known?.version === definitionsVersion) return known.pure;
+    if (known && [...known.nested].every(([id, n]) => peekSubcircuitDefinition(id) === n.def && (!n.def || subcircuitIsPure(n.def) === n.pure))) {
+      known.version = definitionsVersion;
+      return known.pure;
+    }
+    const nested: NestedPurity = new Map();
+    const pure = workOutPurity(def, nested);
+    purityCache.set(def, { pure, nested, version: definitionsVersion });
+    return pure;
+  } finally {
+    purityOpen.delete(def);
+  }
+}
+
+function workOutPurity(def: CustomSubcircuit, nested: NestedPurity): boolean {
+  const inputTargets = new Set(def.ports.filter((p) => p.type === 'input').map((p) => p.targetCompId));
+  let pure = true;
+  for (const c of def.components) {
+    const part = getPart(c.type);
+    const ok =
+      !!part &&
+      (isPurePart(c) ||
+        (inputTargets.has(c.id) && PURE_PORT_INPUTS.has(c.type)) ||
+        (!part.drive && !part.simulate && !part.volatile && !part.inner && !part.net?.pull && !part.net?.pinPull && (c.outputs.length === 0 || !!part.net?.passive)));
+    // Every nested IC is read (its purity is part of this one's), also after a part that is not pure
+    if (c.type === 'subcircuit' && c.state.subcircuitId) {
+      const inner = peekSubcircuitDefinition(c.state.subcircuitId);
+      nested.set(c.state.subcircuitId, { def: inner, pure: !!inner && subcircuitIsPure(inner) });
+    }
+    if (!ok) pure = false;
+  }
+  return pure && !pureLoopIn(def.components, def.wires);
 }
 
 /** The inner state an instance keeps: the hidden port drivers are rebuilt every evaluation, only the IC's own parts */

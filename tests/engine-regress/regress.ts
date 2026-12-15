@@ -20,16 +20,18 @@
 // - fast order (7g-5c-2): pure parts in level order, loops found only where they are; a part's independent units
 //   (pureDeps, 7g-5c-3b) are ordered on their own, so one unit into another is no loop.
 //   Purity may be per instance (pureOf, 7g-5c-4a), and the cached order follows a changed answer.
+// - pure ICs (7g-5c-4b): an IC whose inner circuit is pure is a pure part, so a clock through it arrives in time;
+//   state, a loop, a source or a clock port inside, or an IC holding itself, make it not pure.
 // - fast mode (7g-5c-3): a loop of pure parts falls back to unit delay (and says so); presets and random synchronous
 //   circuits end every tick as in unit delay; a reconverging gate is evaluated once per change.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { CIRCUIT_PRESETS, configureTtl, createComponentInstance, fastOrderOf, getBitWidth, setBitWidth, simulateCircuit, simulateCircuitStep, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS, configureTtl, createComponentInstance, fastOrderOf, getBitWidth, isPurePart, setBitWidth, simulateCircuit, simulateCircuitStep, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
 import { allParts, type PartDefinition } from '../../src/parts/registry';
 import type { SignalValue } from '../../src/types/logic';
 import { configureArithPins } from '../../src/parts/shared/arith';
 import { ttlChipOf } from '../../src/parts/ttl/chips';
 import { configureSplitter } from '../../src/parts/splitter/model';
-import { buildSubcircuitFromSelection, createSubcircuitInstance, registerSubcircuit } from '../../src/utils/subcircuitManager';
+import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit, subcircuitIsPure } from '../../src/utils/subcircuitManager';
 import { generateExhaustiveTestVector, runCircuitTestbench } from '../../src/utils/testVectorRunner';
 import { te } from '../../src/utils/engineText';
 import { DEFAULT_SIMULATION_SETTINGS, readSimulationSettings, simulationOptionsOf } from '../../src/utils/simulationSettings';
@@ -712,7 +714,7 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
 // input goes to a later level, unless the circuit has a loop of pure parts and one of the two is in it or after it;
 // loops are found in the latches and rings and nowhere else, and through a splitter bit by bit.
 {
-  const pureType = (c: C) => !!allParts().find((p) => p.id === c.type)?.pure;
+  const pureType = (c: C) => isPurePart(c);
   const checkOrder = (id: string, comps: C[], wires: W[], loop: boolean) => {
     const f = fastOrderOf(comps, wires);
     if (f.fastLoop !== loop) errors.push(`fast order: ${id} has loop flag ${f.fastLoop} (expected ${loop})`);
@@ -1101,6 +1103,100 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
     const seq = (opts?: SimulationOptions) => ffValues(ticks(b.comps, b.wires, 8, opts).out, [f1, f2]).slice(1).map((v) => v.split(' ').map((q) => q[0]).join('')).join(' ');
     const want = '10 10 01 01 10 10 01 01';
     if (seq(FAST) !== want || seq(TIMED) !== want) errors.push(`fast mode: shift stage with clock through two inverters of a 7404 gives ${seq(FAST)} fast, ${seq(TIMED)} timed (expected ${want})`);
+  }
+
+  // Pure ICs (7g-5c-4b): the same shift stage with FF2's clock through an IC of one buffer, or through an IC holding
+  // that IC: the IC settles inside at once, so the clock arrives with FF1's and FF2 takes FF1's old Q
+  for (const def of [icBuf, icIcBuf]) {
+    const b = builder();
+    const clk = b.mk('clock'), f1 = b.mk('flipFlopD'), f2 = b.mk('flipFlopD');
+    b.link(clk, 'CLK', f1, 'CLK');
+    b.link(f1, "Q'", f1, 'D');
+    const ic = b.mk((x) => createSubcircuitInstance(def, x, 0));
+    b.link(clk, 'CLK', ic, 'A');
+    b.link(ic, 'Y', f2, 'CLK');
+    b.link(f1, 'Q', f2, 'D');
+    if (!isPurePart(ic)) errors.push(`pure IC: ${def.name} is not pure`);
+    const seq = (opts?: SimulationOptions) => ffValues(ticks(b.comps, b.wires, 8, opts).out, [f1, f2]).slice(1).map((v) => v.split(' ').map((q) => q[0]).join('')).join(' ');
+    const want = '10 10 01 01 10 10 01 01';
+    if (seq(FAST) !== want) errors.push(`pure IC: shift stage with clock through ${def.name} gives ${seq(FAST)} fast (expected ${want})`);
+  }
+
+  // Not pure: a flip-flop, a loop, a constant (a source of its own) or a clock port inside, or an IC holding itself
+  {
+    const icFf = wrapIc('ICFF', (b, a) => {
+      const ff = b.mk('flipFlopD');
+      b.link(a, 'Q', ff, 'D');
+      return [ff, 'Q'];
+    });
+    const icLoop = wrapIc('ICLOOP', (b, a) => {
+      const or = b.mk('or');
+      b.link(a, 'Q', or, 'A');
+      b.link(or, 'Y', or, 'B');
+      return [or, 'Y'];
+    });
+    const icConst = wrapIc('ICCONST', (b, a) => {
+      const and = b.mk('and');
+      b.link(a, 'Q', and, 'A');
+      b.link(b.mk('constant', one), 'K', and, 'B');
+      return [and, 'Y'];
+    });
+    const clockPort = builder();
+    const ck = clockPort.mk('clock', (c) => ({ ...c, label: 'A' }));
+    const ckOut = clockPort.chain(ck, 'CLK', 1);
+    clockPort.link(ckOut[0], ckOut[1], clockPort.mk('led', (c) => ({ ...c, label: 'Y' })), 'D');
+    const icClock = buildSubcircuitFromSelection('ICCLOCK', 'ICCLOCK', '', clockPort.comps, geo(clockPort.comps, clockPort.wires), clockPort.comps);
+    registerSubcircuit(icClock);
+    const icSelfBase = wrapIc('ICSELF', (b, a) => b.chain(a, 'Q', 1));
+    const icSelf: CustomSubcircuit = { ...icSelfBase, components: [...icSelfBase.components, createSubcircuitInstance(icSelfBase, 4000, 400)] };
+    registerSubcircuit(icSelf);
+    if (!icClock.ports.some((p) => p.type === 'input')) errors.push('pure IC: the clock IC has no input port');
+    for (const [def, name] of [[icFf, 'flip-flop'], [icLoop, 'loop'], [icConst, 'constant'], [icClock, 'clock port'], [icSelf, 'itself']] as const) {
+      if (subcircuitIsPure(def)) errors.push(`pure IC: an IC with ${name} inside is pure`);
+    }
+    if (!subcircuitIsPure(icSelfBase) || !subcircuitIsPure(icBuf)) errors.push('pure IC: a buffer IC is not pure');
+
+    // A replaced definition: an IC (and the ICs holding it, two levels up) is pure while its definition holds a buffer,
+    // not after the definition is replaced by one with a flip-flop, and again after it is put back; a circuit's fast
+    // order follows
+    const icRep = wrapIc('ICREP', (b, a) => b.chain(a, 'Q', 1));
+    const icOuter = wrapIc('ICOUTER', (b, a) => {
+      const ic = b.mk((x) => createSubcircuitInstance(icRep, x, 0));
+      b.link(a, 'Q', ic, 'A');
+      return [ic, 'Y'];
+    });
+    const icOuter2 = wrapIc('ICOUTER2', (b, a) => {
+      const ic = b.mk((x) => createSubcircuitInstance(icOuter, x, 0));
+      b.link(a, 'Q', ic, 'A');
+      return [ic, 'Y'];
+    });
+    const top = builder();
+    const sw = top.mk('switch');
+    const outer = top.mk((x) => createSubcircuitInstance(icOuter, x, 0));
+    top.link(sw, 'Q', outer, 'A');
+    top.led([outer, 'Y']);
+    const state = () => `${subcircuitIsPure(getSubcircuitDefinition(icRep.id)!)} ${subcircuitIsPure(icOuter)} ${subcircuitIsPure(icOuter2)} ${fastOrderOf(top.comps, top.wires).pureLevel[1]}`;
+    const before = state();
+    registerSubcircuit({ ...icFf, id: icRep.id });
+    const replaced = state();
+    registerSubcircuit(icRep);
+    const back = state();
+    if (before !== 'true true true 0' || replaced !== 'false false false -1' || back !== before) errors.push(`pure IC: replaced definition gives ${before} / ${replaced} / ${back} (expected true true true 0 / false false false -1 / true true true 0)`);
+
+    // The starter ICs: the full adder and the multiplexer are pure, the SR latch (a loop) is not
+    const starters = ['sub_builtin_full_adder', 'sub_builtin_mux2', 'sub_builtin_sr_latch'].map((id) => subcircuitIsPure(getSubcircuitDefinition(id)!)).join(' ');
+    if (starters !== 'true true false') errors.push(`pure IC: the starter ICs give ${starters} (expected true true false)`);
+    // An unknown id reloads the library once (new starter objects), not again until the library changes, also with
+    // two unknown ids looked up in turn
+    getSubcircuitDefinition('sub_missing');
+    getSubcircuitDefinition('sub_missing2');
+    const adder = getSubcircuitDefinition('sub_builtin_full_adder');
+    getSubcircuitDefinition('sub_missing');
+    getSubcircuitDefinition('sub_missing2');
+    if (getSubcircuitDefinition('sub_builtin_full_adder') !== adder) errors.push('pure IC: an unknown id reloads the library on every lookup');
+    registerSubcircuit(icBuf);
+    getSubcircuitDefinition('sub_missing');
+    if (getSubcircuitDefinition('sub_builtin_full_adder') === adder) errors.push('pure IC: an unknown id is not looked for again after the library changed');
   }
 
   // Reconvergence: XOR(clock, clock through 3 NOTs). Unit delay evaluates the XOR when the clock arrives and again
