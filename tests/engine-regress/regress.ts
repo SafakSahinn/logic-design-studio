@@ -19,6 +19,7 @@
 // - pure parts (7g-5c): a part marked pure depends on its inputs alone (fast mode evaluates it once per settle).
 // - fast order (7g-5c-2): pure parts in level order, loops found only where they are; a part's independent units
 //   (pureDeps, 7g-5c-3b) are ordered on their own, so one unit into another is no loop.
+//   Purity may be per instance (pureOf, 7g-5c-4a), and the cached order follows a changed answer.
 // - fast mode (7g-5c-3): a loop of pure parts falls back to unit delay (and says so); presets and random synchronous
 //   circuits end every tick as in unit delay; a reconverging gate is evaluated once per change.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -772,6 +773,26 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
   const g1 = self.mk('and');
   self.link(g1, 'Y', g1, 'A');
   checkOrder('and to itself', self.comps, self.wires, true);
+  // Purity per instance (PartDefinition.pureOf, 7g-5c-4a): a part with pureOf is pure where it says so, and a changed
+  // answer on the same circuit recompiles the order (the cached netlist keeps the purity it was compiled with)
+  {
+    const two = builder();
+    const a = two.mk('not'), b2 = two.mk('not');
+    two.link(a, "A'", b2, 'A');
+    const notPart = allParts().find((p) => p.id === 'not')!;
+    const levels = () => fastOrderOf(two.comps, two.wires).pureLevel.join(',');
+    const before = levels();
+    let pureB = false;
+    notPart.pureOf = (c) => c.id !== b2.id || pureB;
+    try {
+      if (levels() !== '0,-1') errors.push(`pureOf: a NOT made impure per instance gives levels ${levels()} (expected 0,-1)`);
+      pureB = true;
+      if (levels() !== '0,1') errors.push(`pureOf: the same circuit after pureOf turned true gives levels ${levels()} (expected 0,1)`);
+    } finally {
+      delete notPart.pureOf;
+    }
+    if (before !== '0,1' || levels() !== before) errors.push(`pureOf: without pureOf the NOTs have levels ${before} then ${levels()} (expected 0,1)`);
+  }
   // Counter: register -> adder (+1) -> register; the register breaks the path
   const cnt = builder();
   const reg = cnt.mk('register');

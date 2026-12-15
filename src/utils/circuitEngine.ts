@@ -941,6 +941,8 @@ interface TopologyKey {
   bitLinks: (string | number)[];
   /** Per wire, as the compiler reads it */
   wires: WireKey[];
+  /** Per part: pure in fast mode (isPurePart), as levelPureParts read it */
+  pure: boolean[];
 }
 interface WireKey {
   id: string;
@@ -1000,8 +1002,7 @@ export interface PureNode {
  * follow one. A part with nodes on several levels is in the order once per node, so fast mode evaluates it again
  * when the inputs of a later node change (a unit of a TTL chip wired into another unit of the same chip).
  */
-function levelPureParts(comps: CircuitComponentInstance[], nets: CompiledNet[], threadCount: number): Pick<Topology, 'pureOrder' | 'pureLevel' | 'pureNodes' | 'fastLoop'> {
-  const pure = comps.map((c) => !!getPart(c.type)?.pure);
+function levelPureParts(comps: CircuitComponentInstance[], nets: CompiledNet[], threadCount: number, pure: boolean[]): Pick<Topology, 'pureOrder' | 'pureLevel' | 'pureNodes' | 'fastLoop'> {
   const pureLevel = comps.map(() => -1);
   if (!pure.some(Boolean)) return { pureOrder: [], pureLevel, pureNodes: [], fastLoop: false };
   // The nodes, and the node of each output pin and the nodes of each input pin, by pin index (part by part, inputs
@@ -1122,9 +1123,17 @@ function sameWireKey(k: WireKey, w: CircuitWire): boolean {
   return true;
 }
 
+/** Fast mode: the part is pure (PartDefinition.pureOf for this instance when the part has it, else pure) */
+function isPurePart(c: CircuitComponentInstance): boolean {
+  const part = getPart(c.type);
+  if (!part) return false;
+  return part.pureOf ? part.pureOf(c) : !!part.pure;
+}
+
 function topologyKeyOf(comps: CircuitComponentInstance[], wires: CircuitWire[]): TopologyKey {
-  const key: TopologyKey = { compIds: [], types: [], pinCounts: [], pinIds: [], pinKinds: [], pinGeo: [], joinKeys: [], bitLinks: [], wires: wires.map(wireKeyOf) };
+  const key: TopologyKey = { compIds: [], types: [], pinCounts: [], pinIds: [], pinKinds: [], pinGeo: [], joinKeys: [], bitLinks: [], wires: wires.map(wireKeyOf), pure: [] };
   for (const c of comps) {
+    key.pure.push(isPurePart(c));
     key.compIds.push(c.id);
     key.types.push(c.type);
     key.pinCounts.push(c.inputs.length, c.outputs.length);
@@ -1168,6 +1177,7 @@ function topologyMatches(key: TopologyKey, comps: CircuitComponentInstance[], wi
   for (let ci = 0; ci < comps.length; ci++) {
     const c = comps[ci];
     if (key.compIds[ci] !== c.id || key.types[ci] !== c.type) return false;
+    if (key.pure[ci] !== isPurePart(c)) return false;
     if (key.pinCounts[2 * ci] !== c.inputs.length || key.pinCounts[2 * ci + 1] !== c.outputs.length) return false;
     for (const pin of c.inputs) if (!samePin(pin)) return false;
     for (const pin of c.outputs) if (!samePin(pin)) return false;
@@ -1397,7 +1407,8 @@ function compileTopology(comps: CircuitComponentInstance[], newWires: CircuitWir
     }
   });
 
-  return { key: topologyKeyOf(comps, newWires), nets, netOfPin, threadMembers, pinComp, ...levelPureParts(comps, nets, threadMembers.length) };
+  const key = topologyKeyOf(comps, newWires);
+  return { key, nets, netOfPin, threadMembers, pinComp, ...levelPureParts(comps, nets, threadMembers.length, key.pure) };
 }
 
 /**

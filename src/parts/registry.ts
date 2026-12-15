@@ -697,6 +697,12 @@ export interface PartDefinition {
    */
   pure?: boolean;
   /**
+   * Fast simulation, per instance: the part counts as pure (see pure) when this returns true, as for an IC whose
+   * inner circuit is pure. Used in place of pure when set. Its answer may change while the part's pins and type stay
+   * the same (an IC's definition replaced): the engine keeps it in the compiled netlist's key.
+   */
+  pureOf?: (comp: CircuitComponentInstance) => boolean;
+  /**
    * Fast simulation, for a pure part made of independent units (the gates of a TTL chip, the lines of a splitter4):
    * per output, by index, the indices of the inputs its value depends on. Fast mode then orders each set of outputs
    * on its own, so a unit wired into another unit of the same part is no loop. It must follow from the part's type
