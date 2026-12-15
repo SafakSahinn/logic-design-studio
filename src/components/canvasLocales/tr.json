@@ -295,6 +295,8 @@
     "timingTimed": "Gecikmeli",
     "timingTimedNoise": "Gecikmeli + gürültü",
     "timingFast": "Hızlı",
+    "fastFallback": "(döngü: birim gecikme)",
+    "fastFallbackTip": "Devrede birleşimsel bir geri besleme döngüsü var; hızlı mod bu devreyi birim gecikmeyle çalıştırıyor",
     "sheet": "Sayfa:",
     "sheetFallback": "Sayfa 1",
     "parts": "Bileşen:",

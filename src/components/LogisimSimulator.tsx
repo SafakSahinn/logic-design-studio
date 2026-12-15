@@ -704,7 +704,23 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // what the logged values went through inside the slot (a run on a result not recorded yet goes on after its slices)
   const chronoRecordingRef = useRef(false);
   chronoRecordingRef.current = showWaveform && !isWaveformPaused;
+  // Fast mode on a circuit with a loop of combinational parts runs in unit delay (7g-5d): the last run says so, and
+  // the status bar (desktop) or the timing toolbar (web) shows a short note. Runs happen inside state updaters, so
+  // the state is set only when the answer changes.
+  const [fastFallback, setFastFallback] = useState(false);
+  const fastFallbackRef = useRef(false);
+  const noteFastFallback = (fallback: boolean | undefined) => {
+    const next = !!fallback;
+    if (fastFallbackRef.current === next) return;
+    fastFallbackRef.current = next;
+    setFastFallback(next);
+  };
   const runSim = (comps: CircuitComponentInstance[], ws: CircuitWire[]) => {
+    const sim = runSimRecorded(comps, ws);
+    noteFastFallback(sim.fastFallback);
+    return sim;
+  };
+  const runSimRecorded = (comps: CircuitComponentInstance[], ws: CircuitWire[]) => {
     const options = simOptionsRef.current;
     if (options?.timing !== 'timed' || !chronoRecordingRef.current) return simulateCircuit(comps, ws, undefined, options);
     // Only a run on the very list an earlier unrecorded run made goes on after it; a run on a changed copy of that
@@ -1301,6 +1317,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       const withClockTick = tickClocks(prevComps);
 
       const step = simulateCircuitStep(withClockTick, wires, simOptionsRef.current);
+      noteFastFallback(step.fastFallback);
       setWires(step.wires);
       return step.components;
     });
@@ -5852,7 +5869,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         isDark ? 'bg-[#0B0F19] border-slate-800 text-slate-400' : 'bg-white border-slate-200 text-slate-600 shadow-2xs'
       }`}>
         {/* Left items */}
-        <div className="flex items-center gap-3">
+        {/* Left and right items take equal shares, so the tip sits in the center while there is room; when the left
+            items need more (a long timing note), they keep their width and the tip shortens instead of covering them */}
+        <div className="flex flex-1 items-center gap-3 whitespace-nowrap">
           {/* Running status badge */}
           <div className="flex items-center gap-1.5 font-bold">
             <span className={`w-2 h-2 rounded-full ${isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
@@ -5874,6 +5893,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>
               {tc(simSettings.timing === 'timed' && simSettings.noise ? 'status.timingTimedNoise' : TIMING_KEYS[simSettings.timing].status)}
             </strong>
+            {simSettings.timing === 'fast' && fastFallback && (
+              <span data-status-fast-fallback title={tc('status.fastFallbackTip')} className="ml-1.5 text-amber-600 cursor-help">
+                {tc('status.fastFallback')}
+              </span>
+            )}
           </span>
 
           <div className={`w-[1px] h-3.5 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
@@ -5889,13 +5913,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           <span>{tc('status.steps')} <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{stepCount}</strong></span>
         </div>
 
-        {/* Center tip: completely decoupled and fixed in absolute center to prevent any jitter */}
-        <div className="hidden xl:block absolute left-1/2 -translate-x-1/2 pointer-events-none text-center text-slate-400 text-[10px] whitespace-nowrap">
+        {/* Center tip */}
+        <div className="hidden xl:block min-w-0 px-4 truncate pointer-events-none text-center text-slate-400 text-[10px]">
           {tc('status.hint')}
         </div>
 
         {/* Right items: fixed width tabular-nums to prevent layout shift */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-1 items-center justify-end gap-3">
           <div className="w-28 text-right tabular-nums whitespace-nowrap">
             <span>X: <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{Math.round(mousePos.x)}</strong> Y: <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{Math.round(mousePos.y)}</strong></span>
           </div>
@@ -6494,6 +6518,15 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               >
                 {tc('toolbar.noise')}
               </button>
+              {simSettings.timing === 'fast' && fastFallback && (
+                <span
+                  data-web-fast-fallback
+                  title={tc('status.fastFallbackTip')}
+                  className={`px-1.5 text-[11px] font-semibold cursor-help ${cadTheme === 'dark' ? 'text-amber-400' : 'text-amber-600'}`}
+                >
+                  {tc('status.fastFallback')}
+                </span>
+              )}
             </div>
           </div>
 

@@ -295,6 +295,8 @@
     "timingTimed": "Timed",
     "timingTimedNoise": "Timed + noise",
     "timingFast": "Fast",
+    "fastFallback": "(loop: unit delay)",
+    "fastFallbackTip": "The circuit has a combinational feedback loop; fast mode runs it in unit delay",
     "sheet": "Sheet:",
     "sheetFallback": "Sheet 1",
     "parts": "Parts:",
