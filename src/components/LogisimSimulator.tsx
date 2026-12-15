@@ -344,6 +344,42 @@ const compactNameOf = (type: string): { label: string; badge?: string } | undefi
  * Chronogram, part-delay timing: the slices of the canvas run that made a list of parts (times from the start of the
  * first run not recorded yet; end: the time after its last slice), kept until the chronogram records that list
  */
+// The canvas run loop (7g-5e): the time a frame may spend on clock ticks, the longest gap between two frames that is
+// caught up (a hidden window's pause is not), the tolerance two ticks of different rates count as one step within, and
+// the least time a step is taken to cost
+const CLOCK_FRAME_BUDGET_MS = 10;
+const CLOCK_MAX_FRAME_MS = 100;
+const CLOCK_EPS_MS = 1e-6;
+const CLOCK_MIN_STEP_MS = 0.001;
+// A batch React has not shown after this long is given up (the loop goes on)
+const CLOCK_STUCK_MS = 1000;
+// The most steps a frame takes
+const CLOCK_MAX_STEPS = 100000;
+/**
+ * A frame's clock steps: the time of each in the frame and the rates it ticks; done: how many steps the run took;
+ * made: the parts list the run made; abandoned: given up before its run (which then changes nothing)
+ */
+type ClockBatch = {
+  rates: number[];
+  dt: number;
+  ats: number[];
+  ticks: number[][];
+  complete: boolean;
+  done?: number;
+  made?: CircuitComponentInstance[];
+  abandoned?: boolean;
+};
+/**
+ * Move each rate's phase on by the simulated time of the steps that ran: the whole frame when all of its steps ran,
+ * else up to the last step that ran (the clocks then all slow down alike; the steps after it come again)
+ */
+function settleClockBatch(phases: Record<string, number>, batch: ClockBatch): void {
+  const done = batch.done ?? 0;
+  const time = done === batch.ats.length && batch.complete ? batch.dt : done > 0 ? batch.ats[done - 1] : 0;
+  const ticked = new Map<number, number>();
+  for (let i = 0; i < done; i++) for (const hz of batch.ticks[i]) ticked.set(hz, (ticked.get(hz) ?? 0) + 1);
+  for (const hz of batch.rates) phases[hz] = Math.max(0, (phases[hz] ?? 0) + time - (ticked.get(hz) ?? 0) * (500 / hz));
+}
 const chronoSlicesOf = new WeakMap<CircuitComponentInstance[], { slices: ChronoSlice[]; end: number }>();
 /** The chronogram values of the parts' own rows (top level only: inner circuits keep the slot's final values) */
 const hasChronoRows = (c: CircuitComponentInstance): boolean => !!getPart(c.type)?.chrono;
@@ -999,7 +1035,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Continuous Clock Generator Loop. A clock with its own clockRateHz (set from its toolbar)
   // runs at that rate, the others follow the global clockHz. Clocks of one rate get a tick
   // together every half period (500 / hz ms) and take the level their high / low durations and
-  // phase give for that tick (Logisim); the timer runs at the half period of the fastest clock.
+  // phase give for that tick (Logisim).
   // Programmable generators take the simulation's global tick: they always run at the global clockHz (each ticked
   // part names its rate, PartTick.rateHz)
   const clockRatesKey = components
@@ -1008,50 +1044,185 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       return tk ? [`${c.id}=${tk.rateHz?.(c, clockHz) ?? clockHz}`] : [];
     })
     .join(',');
-  // Time accumulated toward each rate's next tick; kept across effect re-runs because the
-  // effect restarts on every tick (wires change), which would otherwise stall slower clocks
+  // Simulated time since each rate's last tick; kept across effect re-runs (a rate change restarts the loop)
   const clockPhaseRef = useRef<Record<string, number>>({});
+  // The wires the canvas shows. Several frames' runs may queue up before React renders, so a run also notes the wires
+  // it left for the parts it made (input: the wires the canvas showed then): the next run on those parts goes on from
+  // them while the canvas still shows the same wires (an edit in between gives the canvas new wires)
+  const wiresRef = useRef(wires);
+  wiresRef.current = wires;
+  const runWiresOf = useRef(new WeakMap<CircuitComponentInstance[], { input: CircuitWire[]; output: CircuitWire[] }>());
+  // Measured time (ms) of a step that runs the circuit and of one that only ticks: they set how many steps a frame
+  // takes of each kind
+  const simCostRef = useRef(0.5);
+  const tickCostRef = useRef(0.01);
+  // The last batch of steps a frame handed to React, and how many of them the run took (set when it ran): the clocks'
+  // phases move on only by the time of the steps that ran
+  const clockBatchRef = useRef<ClockBatch | null>(null);
+  // A frame's batch waits until React has shown the last one and run the effects that follow it: batches never queue
+  // up, and the effects that follow the parts (the chronogram) see each batch on its own. Every new parts list makes a
+  // new copy of the active sheet (the effect below), whose own render comes last: the batch is freed after it, so
+  // that render does not merge with the next batch (a chain of updates from effects React warns about)
+  const clockBatchPendingRef = useRef(false);
+  const clockPendingSinceRef = useRef(0);
+  const shownComponentsRef = useRef(components);
+  shownComponentsRef.current = components;
   useEffect(() => {
-    if (!isRunning) return;
+    // Only once the batch has run and the sheet holds what it made (or an edit has already replaced that)
+    const batch = clockBatchRef.current;
+    if (!batch) {
+      clockBatchPendingRef.current = false;
+      return;
+    }
+    if (batch.done === undefined) return;
+    const made = batch.made;
+    if (!made || shownComponentsRef.current !== made || sheets.some((sh) => sh.components === made)) clockBatchPendingRef.current = false;
+  }, [sheets]);
+  useEffect(() => {
+    // A batch the run took before the loop restarted moves the phases now; one still waiting for its run (it is
+    // queued, so it runs) does when the next frame finds it done
+    const settleLast = () => {
+      const batch = clockBatchRef.current;
+      if (batch?.done === undefined) return;
+      clockBatchRef.current = null;
+      settleClockBatch(clockPhaseRef.current, batch);
+    };
+    settleLast();
+    if (!isRunning || !clockRatesKey) return;
 
-    const clocks = clockRatesKey
-      ? clockRatesKey.split(',').map((entry) => {
-          const at = entry.lastIndexOf('=');
-          return { id: entry.slice(0, at), hz: Number(entry.slice(at + 1)) };
-        })
-      : [];
-    const intervalMs = Math.max(30, Math.round(500 / Math.max(clockHz, ...clocks.map((c) => c.hz))));
-    const timer = setInterval(() => {
-      // Decide the edges here, outside the state updater, so the updater stays pure
-      // (React may call it twice)
+    const byRate = new Map<number, Set<string>>();
+    clockRatesKey.split(',').forEach((entry) => {
+      const at = entry.lastIndexOf('=');
+      const hz = Number(entry.slice(at + 1));
+      if (!(hz > 0)) return;
+      if (!byRate.has(hz)) byRate.set(hz, new Set());
+      byRate.get(hz)!.add(entry.slice(0, at));
+    });
+    const rates = [...byRate.keys()];
+    let last: number | undefined;
+    let frame = requestAnimationFrame(function run(now) {
+      frame = requestAnimationFrame(run);
       const phases = clockPhaseRef.current;
-      const ticking: Set<string>[] = [];
-      for (const hz of new Set(clocks.map((c) => c.hz))) {
-        const halfPeriod = Math.max(30, 500 / hz);
-        const elapsed = (phases[hz] ?? 0) + intervalMs;
-        if (elapsed + 1 < halfPeriod) {
-          phases[hz] = elapsed;
-        } else {
-          phases[hz] = elapsed - halfPeriod;
-          ticking.push(new Set(clocks.filter((c) => c.hz === hz).map((c) => c.id)));
-        }
+      // The time of a frame that waited is caught up in the next one. A batch React has not run for long is given up:
+      // its run, should it still come, leaves the parts as they are
+      if (clockBatchPendingRef.current) {
+        if (now - clockPendingSinceRef.current < CLOCK_STUCK_MS) return;
+        clockBatchPendingRef.current = false;
+        const stuck = clockBatchRef.current;
+        if (stuck && stuck.done === undefined) stuck.abandoned = true;
       }
-      if (ticking.length === 0) return;
+      if (clockBatchRef.current) {
+        // A batch not run by now never changes the parts: its ticks come again
+        const settled = clockBatchRef.current;
+        if (settled.done === undefined) settled.abandoned = true;
+        settleClockBatch(phases, settled);
+        clockBatchRef.current = null;
+      }
+      // A frame runs the ticks that fell due since the last one (a hidden window's pause is not caught up)
+      const dt = last === undefined ? 0 : Math.min(now - last, CLOCK_MAX_FRAME_MS);
+      last = now;
+      // Decide the edges here, outside the state updater, so the updater stays pure (React may call it twice).
+      // The frame's ticks of every rate, by time; ticks of several rates at one time make one step. Past the frame's
+      // budget the clocks all slow down alike: the simulated time stops at the last step that ran
+      // The run stops after maxSims steps that run the circuit (the steps after them come again in the next frame);
+      // maxSteps bounds the steps that only tick. While the chronogram records, a frame takes one change of level, as
+      // the chronogram records what each render shows
+      const next = rates.map((hz) => ({ hz, half: 500 / hz, at: 500 / hz - (phases[hz] ?? 0) }));
+      const maxSims = chronoRecordingRef.current ? 1 : Math.max(1, Math.floor(CLOCK_FRAME_BUDGET_MS / simCostRef.current));
+      const maxSteps = Math.max(maxSims, Math.min(CLOCK_MAX_STEPS, Math.floor(CLOCK_FRAME_BUDGET_MS / tickCostRef.current)));
+      const batch: ClockBatch = { rates, dt, ats: [], ticks: [], complete: true };
+      const steps: Set<string>[][] = [];
+      for (;;) {
+        let at = Infinity;
+        for (const r of next) if (r.at < at) at = r.at;
+        if (at > dt + CLOCK_EPS_MS) break;
+        if (steps.length >= maxSteps) {
+          batch.complete = false;
+          break;
+        }
+        const step: Set<string>[] = [];
+        const hzs: number[] = [];
+        for (const r of next) {
+          if (r.at - at < CLOCK_EPS_MS) {
+            step.push(byRate.get(r.hz)!);
+            hzs.push(r.hz);
+            r.at += r.half;
+          }
+        }
+        steps.push(step);
+        batch.ats.push(at);
+        batch.ticks.push(hzs);
+      }
+      if (steps.length === 0) {
+        batch.done = 0;
+        settleClockBatch(phases, batch);
+        return;
+      }
 
+      clockBatchRef.current = batch;
+      clockBatchPendingRef.current = true;
+      clockPendingSinceRef.current = now;
+      // The updater notes what the run did on the batch. React calls it again only on the same base (a render it threw
+      // away): the circuit has no transitions, so no update before it waits in a lane of its own to be rebased
       setComponents((prev) => {
-        // A tick that changes no level (inside a long high / low stretch) still has to be counted
-        const updated = ticking.reduce((list, ids) => tickClocks(list, ids), prev);
-        if (updated === prev) return prev;
-        const levelChanged = updated.some((c, i) => c !== prev[i] && c.state.on !== prev[i].state.on);
-        if (!levelChanged) return updated;
-        const sim = runSim(updated, wires);
-        setWires(sim.wires);
-        return sim.components;
+        if (batch.abandoned) return prev;
+        try {
+          // The costs are measured on the first of React's calls only
+          const measure = batch.done === undefined;
+          const began = performance.now();
+          let simTime = 0;
+          const shown = wiresRef.current;
+          const known = runWiresOf.current.get(prev);
+          let ws = known && (known.input === shown || known.output === shown) ? known.output : shown;
+          let list = prev;
+          let done = 0;
+          let ran = 0;
+          for (const step of steps) {
+            done++;
+            // A tick that changes no level (inside a long high / low stretch) still has to be counted
+            const updated = step.reduce((l, ids) => tickClocks(l, ids), list);
+            if (updated === list) continue;
+            const levelChanged = updated.some((c, i) => c !== list[i] && c.state.on !== list[i].state.on);
+            if (!levelChanged) {
+              list = updated;
+              continue;
+            }
+            const simBegan = performance.now();
+            const sim = runSim(updated, ws);
+            simTime += performance.now() - simBegan;
+            list = sim.components;
+            ws = sim.wires;
+            if (++ran >= maxSims) break;
+          }
+          batch.done = done;
+          if (measure) {
+            if (ran > 0) simCostRef.current = Math.max(CLOCK_MIN_STEP_MS, (simCostRef.current + simTime / ran) / 2);
+            const tickTime = (performance.now() - began - simTime) / done;
+            tickCostRef.current = Math.max(CLOCK_MIN_STEP_MS, (tickCostRef.current + tickTime) / 2);
+          }
+          if (list === prev) {
+            // Nothing to show: no render follows to free the next batch
+            clockBatchPendingRef.current = false;
+            return prev;
+          }
+          if (ws !== shown) {
+            runWiresOf.current.set(list, { input: shown, output: ws });
+            setWires(ws);
+          }
+          batch.made = list;
+          return list;
+        } catch (err) {
+          clockBatchPendingRef.current = false;
+          throw err;
+        }
       });
-    }, intervalMs);
+    });
 
-    return () => clearInterval(timer);
-  }, [isRunning, clockHz, clockRatesKey, wires]);
+    return () => {
+      cancelAnimationFrame(frame);
+      settleLast();
+    };
+  }, [isRunning, clockRatesKey]);
 
   // 74123 pulses run on the run clock, which only advances while the simulation runs (evolution freezes them too)
   useEffect(() => {
