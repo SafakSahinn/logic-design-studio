@@ -3,8 +3,11 @@
 import type { SimulationOptions } from './circuitEngine';
 
 export interface SimulationSettings {
-  /** 'unit': every part takes one step; 'timed': every part has its own delay (see SimulationOptions.timing) */
-  timing: 'unit' | 'timed';
+  /**
+   * 'unit': every part takes one step; 'timed': every part has its own delay; 'fast' (step 7g-5d): pure parts settle
+   * at once, falling back to unit delay in a circuit with a loop of them (see SimulationOptions.timing)
+   */
+  timing: 'unit' | 'timed' | 'fast';
   /** Timed runs: add noise to the part delays (Logisim-evolution's checkbox, which sets its simrand option to 32) */
   noise: boolean;
 }
@@ -24,13 +27,17 @@ export function readSimulationSettings(raw: unknown): SimulationSettings {
   if (!raw || typeof raw !== 'object') return DEFAULT_SIMULATION_SETTINGS;
   const r = raw as Record<string, unknown>;
   return {
-    timing: r.timing === 'unit' || r.timing === 'timed' ? r.timing : DEFAULT_SIMULATION_SETTINGS.timing,
+    timing: r.timing === 'unit' || r.timing === 'timed' || r.timing === 'fast' ? r.timing : DEFAULT_SIMULATION_SETTINGS.timing,
     noise: r.noise === true,
   };
 }
 
-/** The engine options for these settings; unit delay passes none, so the engine runs exactly as before */
+/**
+ * The engine options for these settings; unit delay passes none, so the engine runs exactly as before. Noise is for
+ * part delays only: fast mode keeps it stored but passes none.
+ */
 export function simulationOptionsOf(s: SimulationSettings): SimulationOptions | undefined {
+  if (s.timing === 'fast') return { timing: 'fast' };
   if (s.timing !== 'timed') return undefined;
   return s.noise ? { timing: 'timed', noise: NOISE_LEVEL } : { timing: 'timed' };
 }

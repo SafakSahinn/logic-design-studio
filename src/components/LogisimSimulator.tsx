@@ -239,6 +239,13 @@ const isKnownPart = (c: CircuitComponentInstance | null | undefined): c is Circu
 
 /** Parts whose contents the hex editor opens */
 const HEX_EDITABLE_TYPES = new Set<ComponentType>(['ram', 'rom', 'dualRam']);
+
+// Dictionary keys of the timing modes (Aşama 7g-3, fast mode 7g-5d): menu item, its tooltip, status bar word
+const TIMING_KEYS: Record<SimulationSettings['timing'], { menu: string; menuTip: string; status: string }> = {
+  unit: { menu: 'menu.timingUnit', menuTip: 'menu.timingUnitTip', status: 'status.timingUnit' },
+  timed: { menu: 'menu.timingTimed', menuTip: 'menu.timingTimedTip', status: 'status.timingTimed' },
+  fast: { menu: 'menu.timingFast', menuTip: 'menu.timingFastTip', status: 'status.timingFast' },
+};
 import { buildExportSvg } from '../utils/canvasExport';
 import { FpgaDialog } from '../fpga/ui/FpgaDialog';
 import { HdlFpgaTab } from '../fpga/ui/HdlFpgaTab';
@@ -4875,7 +4882,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <div className={`h-[1px] my-1 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`} />
                 {/* Timing mode and delay noise (Aşama 7g-3), saved with the project */}
                 <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase">{tc('menu.timing')}</div>
-                {(['unit', 'timed'] as const).map((mode) => (
+                {(['unit', 'timed', 'fast'] as const).map((mode) => (
                   <button
                     key={mode}
                     data-sim-timing={mode}
@@ -4883,12 +4890,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       changeSimSettings({ timing: mode });
                       setActiveDesktopMenu(null);
                     }}
-                    title={tc(mode === 'unit' ? 'menu.timingUnitTip' : 'menu.timingTimedTip')}
+                    title={tc(TIMING_KEYS[mode].menuTip)}
                     className={`w-full text-left px-3 py-1 flex items-center justify-between cursor-pointer transition-colors ${
                       simSettings.timing === mode ? 'text-blue-600 font-bold bg-blue-50/50' : isDark ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-slate-100 text-slate-700'
                     }`}
                   >
-                    <span>{tc(mode === 'unit' ? 'menu.timingUnit' : 'menu.timingTimed')}</span>
+                    <span>{tc(TIMING_KEYS[mode].menu)}</span>
                     {simSettings.timing === mode && <Check className="w-3.5 h-3.5 text-blue-600" />}
                   </button>
                 ))}
@@ -5865,7 +5872,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           <span data-status-timing={simSettings.timing}>
             {tc('status.timing')}{' '}
             <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>
-              {tc(simSettings.timing === 'unit' ? 'status.timingUnit' : simSettings.noise ? 'status.timingTimedNoise' : 'status.timingTimed')}
+              {tc(simSettings.timing === 'timed' && simSettings.noise ? 'status.timingTimedNoise' : TIMING_KEYS[simSettings.timing].status)}
             </strong>
           </span>
 
@@ -6448,12 +6455,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <Timer className="w-3 h-3 text-blue-500" />
                 <span className="hidden md:inline">{tc('toolbar.timing')}</span>
               </span>
-              {(['unit', 'timed'] as const).map((mode) => (
+              {(['unit', 'timed', 'fast'] as const).map((mode) => (
                 <button
                   key={mode}
                   data-web-timing={mode}
                   onClick={() => changeSimSettings({ timing: mode })}
-                  title={tc(mode === 'unit' ? 'menu.timingUnitTip' : 'menu.timingTimedTip')}
+                  title={tc(TIMING_KEYS[mode].menuTip)}
                   className={`px-2 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors outline-none focus:outline-none focus:ring-0 focus-visible:outline-none select-none ${
                     simSettings.timing === mode
                       ? cadTheme === 'dark'
@@ -6464,7 +6471,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
-                  {tc(mode === 'unit' ? 'status.timingUnit' : 'status.timingTimed')}
+                  {tc(TIMING_KEYS[mode].status)}
                 </button>
               ))}
               <button

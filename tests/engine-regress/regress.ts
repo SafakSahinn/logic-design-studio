@@ -395,8 +395,34 @@ for (const p of probes) {
   if (warns(tt) !== r.timed.osc.length > 0) errors.push(`${p.id}: timed vector oscillation warning ${warns(tt)}, oscillating rows ${r.timed.osc}`);
 }
 
+// Test vectors in fast mode (7g-5d, the canvas passes the project's timing to the generator and the runner): a probe
+// with a loop of pure parts falls back to unit delay and gives the unit vector and rows exactly; every fast vector
+// passes its own rows (but oscillating ones) and comes out the same twice; every other probe gives the unit vector,
+// except the two documented kinds where fast mode settles gates at once: a clock read as data (race_ff_* with the
+// data path longer than the clock path, where unit delay lets the clock in first) and a clock made of a gate glitch
+// (glitch_clock_*, no glitch without gate delays). That list is pinned, so a new difference shows up here.
+{
+  const FAST: SimulationOptions = { timing: 'fast' };
+  const differs: string[] = [];
+  for (const p of probes) {
+    const tu = generateExhaustiveTestVector(p.comps, p.wires);
+    const tf = generateExhaustiveTestVector(p.comps, p.wires, FAST);
+    const rf = runRows(p, tf, FAST);
+    if (tf !== generateExhaustiveTestVector(p.comps, p.wires, FAST) || !same(rf, runRows(p, tf, FAST))) errors.push(`${p.id}: fast test vector runs differ`);
+    if (JSON.stringify(rf.fail) !== JSON.stringify(rf.osc)) errors.push(`${p.id}: fast vector fails its own rows ${rf.fail} (oscillating ${rf.osc})`);
+    if (warns(tf) !== rf.osc.length > 0) errors.push(`${p.id}: fast vector oscillation warning ${warns(tf)}, oscillating rows ${rf.osc}`);
+    if (simulateCircuit(p.comps, p.wires, undefined, FAST).fastFallback) {
+      if (tf !== tu || !same(rf, results[p.id].unit) || !same(runRows(p, tu, FAST), results[p.id].unit)) errors.push(`${p.id}: fast mode fell back but its test vector runs differ from unit delay`);
+    } else if (tf !== tu) differs.push(p.id);
+  }
+  const known = ['race_ff_d2_clk1', 'race_ff_d5_clk3', 'glitch_clock_1', 'glitch_clock_3', 'glitch_clock_5'];
+  if (differs.join() !== known.join()) errors.push(`fast test vectors differ from unit delay for ${differs.join(', ')}, expected ${known.join(', ')}`);
+  if (probes.filter((p) => simulateCircuit(p.comps, p.wires, undefined, FAST).fastFallback).length < 10) errors.push('fast test vectors: too few probes fall back');
+}
+
 // Project settings (7g-4e): part delays by default; a file without settings (from before 7g-3) or with an unknown
-// timing opens with the default; a file that stores unit delay keeps it, and unit delay passes no engine options
+// timing opens with the default; a file that stores unit delay keeps it, and unit delay passes no engine options.
+// Fast mode (7g-5d) is kept too and passes only its timing (noise stays stored for when part delays come back)
 {
   const show = (x: unknown) => JSON.stringify(x);
   const cases: [unknown, object][] = [
@@ -406,11 +432,25 @@ for (const p of probes) {
     [{ timing: 'unit', noise: false }, { timing: 'unit', noise: false }],
     [{ timing: 'unit', noise: true }, { timing: 'unit', noise: true }],
     [{ timing: 'timed', noise: true }, { timing: 'timed', noise: true }],
+    [{ timing: 'fast', noise: false }, { timing: 'fast', noise: false }],
+    [{ timing: 'fast', noise: true }, { timing: 'fast', noise: true }],
+    [{ timing: 'Fast' }, { timing: 'timed', noise: false }],
   ];
   if (show(DEFAULT_SIMULATION_SETTINGS) !== show({ timing: 'timed', noise: false })) errors.push(`settings: default ${show(DEFAULT_SIMULATION_SETTINGS)}`);
   for (const [raw, want] of cases) if (show(readSimulationSettings(raw)) !== show(want)) errors.push(`settings: ${show(raw)} reads as ${show(readSimulationSettings(raw))}, expected ${show(want)}`);
-  const opts = [simulationOptionsOf({ timing: 'unit', noise: true }), simulationOptionsOf({ timing: 'timed', noise: false }), simulationOptionsOf({ timing: 'timed', noise: true })];
-  if (show(opts) !== show([undefined, { timing: 'timed' }, { timing: 'timed', noise: 32 }].map((o) => o ?? null))) errors.push(`settings: engine options ${show(opts)}`);
+  const opts = [
+    simulationOptionsOf({ timing: 'unit', noise: true }),
+    simulationOptionsOf({ timing: 'timed', noise: false }),
+    simulationOptionsOf({ timing: 'timed', noise: true }),
+    simulationOptionsOf({ timing: 'fast', noise: true }),
+  ];
+  if (show(opts) !== show([undefined, { timing: 'timed' }, { timing: 'timed', noise: 32 }, { timing: 'fast' }].map((o) => o ?? null))) errors.push(`settings: engine options ${show(opts)}`);
+  // A project round trip (save writes the settings object, open reads it back) keeps each mode
+  for (const timing of ['unit', 'timed', 'fast'] as const) {
+    const saved = { timing, noise: timing === 'timed' };
+    const back = readSimulationSettings(JSON.parse(JSON.stringify({ simulation: saved })).simulation);
+    if (show(back) !== show(saved)) errors.push(`settings: ${timing} round trip reads as ${show(back)}`);
+  }
 }
 
 // Registers, RAM and ROM writing the same contents again (7g-4a): runs settle and keep the values (a clocked
