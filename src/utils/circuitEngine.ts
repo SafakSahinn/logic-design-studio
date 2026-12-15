@@ -777,6 +777,15 @@ interface EngineNode extends SliceEngine {
    * persistent clock runner, 7g-5e-2)
    */
   restart(): void;
+  /**
+   * Unit delay and fast mode (7g-5e-5): a top-level engine whose last run settled goes on from it, with only what
+   * changed since dirty: the nets and part evaluations that run left pending, the parts given (their state or pins
+   * were set from outside, e.g. a clock tick) and the parts that read the tick, run number, wall clock or other parts.
+   * Every other part has the same inputs and state as when it was last evaluated, so the full start of restart()
+   * would change nothing more. False when it cannot (timed, the last run did not settle or an IC oscillates inside, a
+   * part read the other parts, which it may write): restart() then.
+   */
+  warmRestart(touched: Iterable<number>): boolean;
 }
 
 /** Timed runs: the one event queue every engine of a run (the circuit and its ICs, at any depth) shares */
@@ -1601,6 +1610,13 @@ function createSliceEngine(
   let evalNow = new Uint8Array(count);
   let evalNext = new Uint8Array(count);
   const volatile = parts.map((p) => !!p?.volatile && !!p.simulate);
+  // Parts that read the tick, the run number, the wall clock or the other parts in an evaluation: a warm start
+  // evaluates them again (kept for the engine's life)
+  const readsRun = new Uint8Array(count);
+  // A part read the other parts (and may have written their state): every start of this engine is a full one
+  let readsParts = false;
+  // The last run ended settled (finish without a cut-off): only then can the next one start warm
+  let settledRun = false;
   // Parts whose state decides how their pins take part in the net (released, pulls): a state change dirties their nets
   const netStateful = parts.map((p) => !!(p?.net?.released || p?.net?.pull || p?.net?.pinPull));
   const driveParts: number[] = [];
@@ -1886,15 +1902,30 @@ function createSliceEngine(
     const comp = comps[ci];
     const before = { ...comp.state };
     const writes = pageWriteCount();
+    // What depends on more than the part's pins and state is read through getters, which mark the part for every
+    // warm start (warmRestart)
     simulate(comp, {
       raw: comp.inputs.map((p) => p.value),
       ...outputSetters(comp, ci),
       isConnected: isPinConnected,
-      tick: simTick.tick,
-      run: simTick.run,
+      get tick() {
+        readsRun[ci] = 1;
+        return simTick.tick;
+      },
+      get run() {
+        readsRun[ci] = 1;
+        return simTick.run;
+      },
       readBits: (i, w) => readBits(comp.inputs[i], w),
-      now: wallClockNow(),
-      components: comps,
+      get now() {
+        readsRun[ci] = 1;
+        return wallClockNow();
+      },
+      get components() {
+        // It may write the other parts' state too: no warm start for this engine
+        readsParts = true;
+        return comps;
+      },
     });
     // A part whose evaluation changed its state may change again with the same inputs: evaluate it once more
     if (stateChanged(before, comp.state, writes)) {
@@ -2051,6 +2082,7 @@ function createSliceEngine(
   // Timed: the run's events die with it, so a run cut off by its limit leaves each output pin with the value its net
   // actually carries (the next run evaluates every part again at time 0 and schedules what is still on its way)
   const finish = (cutOff = false) => {
+    settledRun = !cutOff;
     if (!timed) return;
     // Only the outputs that drive a net: a passive part's output (a tunnel) reads its net instead
     for (const net of nets) {
@@ -2090,6 +2122,26 @@ function createSliceEngine(
       Object.assign(q, newQueue(options));
       startRun();
     },
+    warmRestart: (touched) => {
+      // Not after a run cut off by its limit, nor while an IC oscillates inside: the run would go on from a wave that
+      // had not settled (a full start resolves every net and evaluates every part afresh)
+      if (timed || nest || readsParts || !settledRun || comps.some((c) => c.state.oscillating)) return false;
+      settledRun = false;
+      releasePages();
+      Object.assign(q, newQueue(options));
+      // Left pending by the last run: dirtyNets, netDirty and evalNow stay as they are
+      for (const ci of touched) {
+        if (ci < 0 || ci >= count) continue;
+        evalNow[ci] = 1;
+        markPartNets(comps[ci]);
+      }
+      for (let ci = 0; ci < count; ci++) if (readsRun[ci]) evalNow[ci] = 1;
+      changed = false;
+      netsPending = false;
+      loggedChange = false;
+      simTick = { tick: 0, run: 0 };
+      return true;
+    },
   };
   // The start of a run, as on a new engine: each output drives what its pin holds, the first slice resolves every net
   // and evaluates every part, and the inner circuits open again (their engines are new)
@@ -2106,6 +2158,7 @@ function createSliceEngine(
     changed = false;
     netsPending = false;
     loggedChange = false;
+    settledRun = false;
     simTick = { tick: 0, run: 0 };
     openInners();
     tree = [node];

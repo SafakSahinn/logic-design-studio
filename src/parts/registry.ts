@@ -681,7 +681,10 @@ export interface PartDefinition {
    * simulate() runs in every time slice of a run, not only after the part's inputs or its state changed: its
    * outputs depend on more than its pins and its own state (a live clock, a run-time object shared with other
    * parts, another part's state, an inner circuit). Without it, a part whose inputs and state stay as they were
-   * is not evaluated again, since it would give the same outputs.
+   * is not evaluated again, since it would give the same outputs (also from one run of the clock loop to the next:
+   * a warm start evaluates only what changed). The tick, run number, wall clock and other parts read through the
+   * SimContext are seen by the engine; anything read around it (a module-level clock, a page another part writes)
+   * needs volatile.
    */
   volatile?: boolean;
   /**
