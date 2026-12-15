@@ -1145,6 +1145,42 @@ function sameWireKey(k: WireKey, w: CircuitWire): boolean {
 }
 
 /** Fast mode: the part is pure (PartDefinition.pureOf for this instance when the part has it, else pure) */
+/**
+ * The parts a change of the given source parts can reach: their outputs' nets, the parts reading those, their outputs'
+ * nets in turn (through any part, with state or not). The ids of the sources are in it too. The canvas silences the
+ * tone generators a fast clock reaches.
+ */
+export function partsReachedFrom(comps: CircuitComponentInstance[], wires: CircuitWire[], sources: Set<string>): Set<string> {
+  const reached = new Set<string>();
+  if (sources.size === 0) return reached;
+  const { nets } = topologyOf(comps, wires);
+  // The nets each part drives
+  const drives: number[][] = comps.map(() => []);
+  nets.forEach((net, ni) => {
+    for (const ci of net.driverOwners) drives[ci].push(ni);
+  });
+  const seen = new Uint8Array(comps.length);
+  const todo: number[] = [];
+  comps.forEach((c, ci) => {
+    if (sources.has(c.id)) {
+      seen[ci] = 1;
+      todo.push(ci);
+    }
+  });
+  while (todo.length > 0) {
+    const ci = todo.pop()!;
+    reached.add(comps[ci].id);
+    for (const ni of drives[ci]) {
+      for (const r of nets[ni].readerOwners) {
+        if (seen[r]) continue;
+        seen[r] = 1;
+        todo.push(r);
+      }
+    }
+  }
+  return reached;
+}
+
 export function isPurePart(c: CircuitComponentInstance): boolean {
   const part = getPart(c.type);
   if (!part) return false;

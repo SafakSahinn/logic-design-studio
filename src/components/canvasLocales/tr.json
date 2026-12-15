@@ -203,7 +203,7 @@
     "spaceKey": "Boşluk",
     "step": "Tek Adım İlerle",
     "clockFrequency": "Saat Frekansı",
-    "soundRateNote": "Ses parçaları {{hz}} üstündeki saat hızlarında susar",
+    "soundRateNote": "{{hz}} üstündeki saat hızlarında saatle değişen ses parçaları susar",
     "timing": "Zamanlama",
     "timingUnit": "Birim gecikme",
     "timingUnitTip": "Her parça bir adımda değerlendirilir; parça gecikmeleri yok sayılır",

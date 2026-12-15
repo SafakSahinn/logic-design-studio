@@ -203,7 +203,7 @@
     "spaceKey": "Space",
     "step": "Single Step",
     "clockFrequency": "Clock Frequency",
-    "soundRateNote": "Sound parts are silent at clock rates above {{hz}}",
+    "soundRateNote": "Above {{hz}} clock rates, sound parts that change with the clock go silent",
     "timing": "Timing",
     "timingUnit": "Unit delay",
     "timingUnitTip": "Every part is evaluated in one step; part delays are ignored",

@@ -70,6 +70,7 @@ import {
   getComponentSize,
   tickClocks,
   createClockRunner,
+  partsReachedFrom,
   configureImage,
   getImageConfig,
   imageShownSize,
@@ -1091,14 +1092,15 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       return tk ? [`${c.id}=${tk.rateHz?.(c, clockHz) ?? clockHz}`] : [];
     })
     .join(',');
-  // Sound parts go silent while any clock runs above SOUND_MAX_HZ (their notes would be clicks, and redoing the audio
-  // nodes on every run is heavy); they sound again once the rates drop
+  // The chiptune buzzer plays one note per clock step: it goes silent while any clock runs above SOUND_MAX_HZ (its
+  // notes would be clicks, and redoing the audio nodes on every run is heavy); it sounds again once the rates drop.
+  // A tone generator (evoBuzzer) then goes silent only when such a clock reaches it through the wires and parts before
+  // it (evoRateMuted), so a steady tone or a melody of a slow clock keeps sounding beside a fast clock.
   const soundRateMuted =
     isRunning && clockRatesKey !== '' && clockRatesKey.split(',').some((entry) => Number(entry.slice(entry.lastIndexOf('=') + 1)) > SOUND_MAX_HZ);
-  // The notes about it light up only when the circuit has a sound part (inside subcircuits too)
-  const hasSoundPart = (list: CircuitComponentInstance[]): boolean =>
-    list.some((c) => c.type === 'buzzer' || c.type === 'evoBuzzer' || (c.type === 'subcircuit' && !!c.state.subcircuitInternal && hasSoundPart(c.state.subcircuitInternal.components)));
-  const soundRateMutedShown = soundRateMuted && hasSoundPart(components);
+  const [evoRateMuted, setEvoRateMuted] = useState(false);
+  // The notes about it light up only when a sound part is silent for it
+  const soundRateMutedShown = (soundRateMuted && components.some((c) => c.type === 'buzzer')) || (isRunning && evoRateMuted);
   // Simulated time since each rate's last tick; kept across effect re-runs (a rate change restarts the loop)
   const clockPhaseRef = useRef<Record<string, number>>({});
   // The wires the canvas shows. Several frames' runs may queue up before React renders, so a run also notes the wires
@@ -2135,18 +2137,37 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const evoBuzzerSoundsRef = useRef(new Map<string, { src: AudioBufferSourceNode; key: string }>());
   useEffect(() => {
     const want = new Map<string, { key: string; comp: CircuitComponentInstance }>();
-    if (isRunning && !isSoundMuted && !soundRateMuted) {
-      const walk = (list: CircuitComponentInstance[], path: string) => {
+    let rateMuted = false;
+    if (isRunning && !isSoundMuted) {
+      // The parts the clocks above SOUND_MAX_HZ reach (the clocks of the canvas: an IC's own clocks are not ticked); a
+      // tone generator inside an IC goes silent with its IC
+      const fast = new Set<string>();
+      if (soundRateMuted) {
+        for (const entry of clockRatesKey.split(',')) {
+          const at = entry.lastIndexOf('=');
+          if (Number(entry.slice(at + 1)) > SOUND_MAX_HZ) fast.add(entry.slice(0, at));
+        }
+      }
+      const reached = partsReachedFrom(components, wires, fast);
+      const walk = (list: CircuitComponentInstance[], path: string, silent: boolean) => {
         for (const c of list) {
-          if (c.type === 'evoBuzzer' && evoBuzzerSounding(c)) {
+          if (c.type === 'evoBuzzer') {
+            if (!evoBuzzerSounding(c)) continue;
+            if (silent || (path === '' && reached.has(c.id))) {
+              rateMuted = true;
+              continue;
+            }
             const g = getEvoBuzzerConfig(c);
             const st = c.state;
             want.set(path + c.id, { key: [st.buzzerHz, st.buzzerVol, st.buzzerPw, g.wave, g.channel, g.smoothLevel, g.smoothWidth].join('|'), comp: c });
-          } else if (c.type === 'subcircuit' && c.state.subcircuitInternal) walk(c.state.subcircuitInternal.components, `${path}${c.id}/`);
+          } else if (c.type === 'subcircuit' && c.state.subcircuitInternal) {
+            walk(c.state.subcircuitInternal.components, `${path}${c.id}/`, silent || (path === '' && reached.has(c.id)));
+          }
         }
       };
-      walk(components, '');
+      walk(components, '', false);
     }
+    setEvoRateMuted(rateMuted);
     const playing = evoBuzzerSoundsRef.current;
     for (const [id, s] of playing) {
       if (want.get(id)?.key === s.key) continue;
@@ -2180,7 +2201,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         // autoplay policy or an unsupported sample rate
       }
     }
-  }, [components, isRunning, isSoundMuted, soundRateMuted, getAudioContext]);
+  }, [components, wires, isRunning, isSoundMuted, soundRateMuted, clockRatesKey, getAudioContext]);
   useEffect(() => {
     const playing = evoBuzzerSoundsRef.current;
     return () => {
