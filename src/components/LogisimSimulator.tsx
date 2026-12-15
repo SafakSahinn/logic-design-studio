@@ -69,6 +69,7 @@ import {
   togglePortPin,
   getComponentSize,
   tickClocks,
+  createClockRunner,
   configureImage,
   getImageConfig,
   imageShownSize,
@@ -730,10 +731,20 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // through a ref, so callbacks made before a change (the clock interval, deferred handlers) run in the new mode;
   // applySimSettings updates the ref at once, so a project that loads simulates in its own mode right away.
   const [simSettings, setSimSettings] = useState<SimulationSettings>(DEFAULT_SIMULATION_SETTINGS);
+  // The options object is made once per settings object: the canvas run loop's kept engine goes on only with the same
+  // options object (a new one, as after a settings change, starts a new engine)
+  const simOptionsMadeRef = useRef<{ settings: SimulationSettings; options: ReturnType<typeof simulationOptionsOf> } | null>(null);
+  const optionsOfSettings = (s: SimulationSettings) => {
+    const made = simOptionsMadeRef.current;
+    if (made && made.settings === s) return made.options;
+    const options = simulationOptionsOf(s);
+    simOptionsMadeRef.current = { settings: s, options };
+    return options;
+  };
   const simOptionsRef = useRef(simulationOptionsOf(simSettings));
-  simOptionsRef.current = simulationOptionsOf(simSettings);
+  simOptionsRef.current = optionsOfSettings(simSettings);
   const applySimSettings = (next: SimulationSettings) => {
-    simOptionsRef.current = simulationOptionsOf(next);
+    simOptionsRef.current = optionsOfSettings(next);
     setSimSettings(next);
   };
   // Part-delay timing with the chronogram recording: the run's slices go with its result, so the chronogram draws
@@ -1099,6 +1110,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       byRate.get(hz)!.add(entry.slice(0, at));
     });
     const rates = [...byRate.keys()];
+    // One engine kept from tick to tick while the loop runs (7g-5e-2): it goes on from the lists it last handed out,
+    // and starts afresh from any other (an edit, an input click, other settings, React calling an updater again)
+    const runner = createClockRunner();
     let last: number | undefined;
     let frame = requestAnimationFrame(function run(now) {
       frame = requestAnimationFrame(run);
@@ -1169,30 +1183,56 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         try {
           // The costs are measured on the first of React's calls only
           const measure = batch.done === undefined;
-          const began = performance.now();
           let simTime = 0;
           const shown = wiresRef.current;
           const known = runWiresOf.current.get(prev);
           let ws = known && (known.input === shown || known.output === shown) ? known.output : shown;
+          // Timed runs while the chronogram records keep the run-per-list path: their slices go with the list each run
+          // makes (runSimRecorded). Every other run goes on in the kept engine, which hands React one copy at the end.
+          // Until a run comes, the ticks are also applied to the list itself: a batch that only ticks (inside a long
+          // high / low stretch) shows that list, with only the clocks new and the wires as they were, as a copy of the
+          // whole circuit would make every part and wire new (the engine then starts afresh from the next batch's list)
+          const options = simOptionsRef.current;
+          const recorded = options?.timing === 'timed' && chronoRecordingRef.current;
           let list = prev;
           let done = 0;
           let ran = 0;
+          // The engine's start afresh (after an edit, a click, a batch that only ticked) is a one-off cost: it is not
+          // measured, so it does not slow the next frames down
+          if (!recorded) runner.resume(prev, ws, options);
+          const began = performance.now();
           for (const step of steps) {
             done++;
-            // A tick that changes no level (inside a long high / low stretch) still has to be counted
-            const updated = step.reduce((l, ids) => tickClocks(l, ids), list);
-            if (updated === list) continue;
-            const levelChanged = updated.some((c, i) => c !== list[i] && c.state.on !== list[i].state.on);
-            if (!levelChanged) {
+            // A tick that changes no level still has to be counted
+            let levelChanged = false;
+            if (recorded || ran === 0) {
+              const updated = step.reduce((l, ids) => tickClocks(l, ids), list);
+              if (updated !== list) levelChanged = updated.some((c, i) => c !== list[i] && c.state.on !== list[i].state.on);
               list = updated;
-              continue;
             }
+            if (!recorded) {
+              levelChanged = false;
+              // Every rate of the step ticks (no short-circuit once one level has changed)
+              for (const ids of step) if (runner.tick(ids).levelChanged) levelChanged = true;
+            }
+            if (!levelChanged) continue;
             const simBegan = performance.now();
-            const sim = runSim(updated, ws);
+            const sim = recorded ? runSimRecorded(list, ws) : runner.run();
             simTime += performance.now() - simBegan;
-            list = sim.components;
-            ws = sim.wires;
+            noteFastFallback(sim.fastFallback);
+            if (recorded) {
+              list = sim.components;
+              ws = sim.wires;
+            }
             if (++ran >= maxSims) break;
+          }
+          if (!recorded && ran > 0) {
+            // The copy handed out comes with every batch that runs: it counts with the runs
+            const handBegan = performance.now();
+            const handed = runner.hand();
+            simTime += performance.now() - handBegan;
+            list = handed.components;
+            ws = handed.wires;
           }
           batch.done = done;
           if (measure) {
