@@ -31,8 +31,9 @@ function runMode(timing) {
 
 /**
  * The kind of a circuit: how fast mode ran it (fast, or fallback to unit delay), -osc when either run oscillated,
- * -same or -DIFF for the tick-end results of the run loop, -STEPDIFF when the manual single step differs, -ERR when
- * either mode threw (also the same error in both: a crash is never a pass)
+ * -same or -DIFF for the tick-end results of the run loop, -STEPDIFF when the manual single step differs, -RUNDIFF
+ * when the clock runner differs from simulateCircuit per tick in either mode, -ERR when either mode threw (also the
+ * same error in both: a crash is never a pass)
  */
 function compare(unit, fast) {
   if (unit.length !== fast.length) throw new Error(`unit gave ${unit.length} circuits, fast ${fast.length}`);
@@ -45,10 +46,11 @@ function compare(unit, fast) {
     const ft = f[2].split(' ');
     const first = ut.findIndex((x, k) => x !== ft[k]);
     const osc = /!/.test(u[2] + f[2]);
-    const err = /ERR/.test(u[2] + u[3] + f[2] + f[3]);
-    const kind = `${f[1]}${osc ? '-osc' : ''}${first < 0 ? '-same' : '-DIFF'}${u[3] === f[3] ? '' : '-STEPDIFF'}${err ? '-ERR' : ''}`;
+    const err = /ERR/.test(u[2] + u[3] + u[4] + f[2] + f[3] + f[4]);
+    const runDiff = u[2] !== u[4] || f[2] !== f[4];
+    const kind = `${f[1]}${osc ? '-osc' : ''}${first < 0 ? '-same' : '-DIFF'}${u[3] === f[3] ? '' : '-STEPDIFF'}${runDiff ? '-RUNDIFF' : ''}${err ? '-ERR' : ''}`;
     tally[kind] = (tally[kind] ?? 0) + 1;
-    if (first >= 0 || u[3] !== f[3] || err) differing[u[0].split(' ')[0]] = first >= 0 ? `${kind} t${first}` : kind;
+    if (first >= 0 || u[3] !== f[3] || runDiff || err) differing[u[0].split(' ')[0]] = first >= 0 ? `${kind} t${first}` : kind;
   });
   return { tally, differing };
 }
