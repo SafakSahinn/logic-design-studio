@@ -1162,12 +1162,26 @@ function sameWireKey(k: WireKey, w: CircuitWire): boolean {
 export function partsReachedFrom(comps: CircuitComponentInstance[], wires: CircuitWire[], sources: Set<string>): Set<string> {
   const reached = new Set<string>();
   if (sources.size === 0) return reached;
-  const { nets } = topologyOf(comps, wires);
+  const { nets, threadMembers } = topologyOf(comps, wires);
   // The nets each part drives
   const drives: number[][] = comps.map(() => []);
   nets.forEach((net, ni) => {
     for (const ci of net.driverOwners) drives[ci].push(ni);
   });
+  // A bit net reaches the nets its threads join (passive splitters drive no net)
+  const netSeen = new Uint8Array(nets.length);
+  const netsFrom = (start: number): number[] => {
+    const out: number[] = [];
+    const stack = [start];
+    while (stack.length > 0) {
+      const ni = stack.pop()!;
+      if (netSeen[ni]) continue;
+      netSeen[ni] = 1;
+      out.push(ni);
+      for (const t of nets[ni].threads ?? []) for (const [nj] of threadMembers[t]) if (!netSeen[nj]) stack.push(nj);
+    }
+    return out;
+  };
   const seen = new Uint8Array(comps.length);
   const todo: number[] = [];
   comps.forEach((c, ci) => {
@@ -1179,11 +1193,13 @@ export function partsReachedFrom(comps: CircuitComponentInstance[], wires: Circu
   while (todo.length > 0) {
     const ci = todo.pop()!;
     reached.add(comps[ci].id);
-    for (const ni of drives[ci]) {
-      for (const r of nets[ni].readerOwners) {
-        if (seen[r]) continue;
-        seen[r] = 1;
-        todo.push(r);
+    for (const start of drives[ci]) {
+      for (const ni of netsFrom(start)) {
+        for (const r of nets[ni].readerOwners) {
+          if (seen[r]) continue;
+          seen[r] = 1;
+          todo.push(r);
+        }
       }
     }
   }
