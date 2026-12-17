@@ -1,7 +1,7 @@
 {
   "name": "logicdesign-studio",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "LogicDesign Studio - Modern Digital Logic Circuit CAD & Simulator",
   "author": "LogicDesign Studio Team",
   "license": "GPL-3.0-or-later",
