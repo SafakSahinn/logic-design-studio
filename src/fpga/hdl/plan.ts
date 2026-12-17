@@ -16,7 +16,7 @@ import { isClockPart } from '../../parts';
 /** evo TickComponentHdlGeneratorFactory.FPGA_CLOCK */
 export const FPGA_CLOCK = 'fpgaGlobalClock';
 /** evo ToplevelHdlGeneratorFactory.FPGA_TOP_LEVEL_NAME */
-export const FPGA_TOP_LEVEL_NAME = 'LogisimToplevelShell';
+export const FPGA_TOP_LEVEL_NAME = 'ToplevelShell';
 
 export type PortDir = 'in' | 'out' | 'inout';
 

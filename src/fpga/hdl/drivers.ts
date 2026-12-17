@@ -10,7 +10,7 @@ import type { DriverPlan } from './plan';
 export type HdlLang = 'verilog' | 'vhdl';
 
 export type HelperModule =
-  | 'LogisimClockDivider'
+  | 'ClockDivider'
   | 'LedArrayLedDefault'
   | 'RGBArrayLedDefault'
   | 'LedArrayRowScanning'
@@ -56,7 +56,7 @@ const COLORS = ['Red', 'Green', 'Blue'] as const;
 export function helperModuleText(name: HelperModule, lang: HdlLang): string {
   const v = lang === 'verilog';
   switch (name) {
-    case 'LogisimClockDivider':
+    case 'ClockDivider':
       return v ? clockDividerVerilog() : clockDividerVhdl();
     case 'LedArrayLedDefault':
       return v ? defaultVerilog(name, false) : defaultVhdl(name, false);
@@ -85,7 +85,7 @@ function clockDividerVerilog(): string {
   return [
     '// Divides the board clock like the simulator\'s clock: one tick is HALF_PERIOD board clock cycles; the output',
     '// is low for LOW_TICKS ticks, then high for HIGH_TICKS ticks, starting PHASE ticks into that cycle',
-    'module LogisimClockDivider #(',
+    'module ClockDivider #(',
     '  parameter HALF_PERIOD = 1,',
     '  parameter COUNTER_BITS = 1,',
     '  parameter HIGH_TICKS = 1,',
@@ -121,7 +121,7 @@ function clockDividerVhdl(): string {
     ...VHDL_LIBS,
     "-- Divides the board clock like the simulator's clock: one tick is HALF_PERIOD board clock cycles; the output",
     '-- is low for LOW_TICKS ticks, then high for HIGH_TICKS ticks, starting PHASE ticks into that cycle',
-    'entity LogisimClockDivider is',
+    'entity ClockDivider is',
     '  generic (',
     '    HALF_PERIOD : integer := 1;',
     '    COUNTER_BITS : integer := 1;',
@@ -133,9 +133,9 @@ function clockDividerVhdl(): string {
     '    fpgaGlobalClock : in std_logic;',
     '    clockOut : out std_logic',
     '  );',
-    'end entity LogisimClockDivider;',
+    'end entity ClockDivider;',
     '',
-    'architecture Behavioral of LogisimClockDivider is',
+    'architecture Behavioral of ClockDivider is',
     '  function initialLevel return std_logic is',
     '  begin',
     '    if PHASE >= LOW_TICKS then',

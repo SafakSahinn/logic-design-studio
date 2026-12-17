@@ -2,13 +2,13 @@
 //
 // evo starts one tclsh per part with tcl_wrapper.tcl, which sources the user script and talks to Logisim over a
 // socket. On every propagate evo sends all port values; on a new simulation tick ("sync_force") the wrapper sets
-// the input variables, sets the output variables to X, calls the script's logisimForce and sends the output
-// variables back; otherwise ("sync_examine") it calls logisimExamine and the outputs stay as they were.
+// the input variables, sets the output variables to X, calls the script's tickForce and sends the output
+// variables back; otherwise ("sync_examine") it calls tickExamine and the outputs stay as they were.
 // Here the wrapper's procs (examine, force, echo, ...) are installed in a safe child interpreter (src/tools/tcl)
 // from fixed text, and the part calls them directly.
 //
 // One difference is forced by the engine: a step here moves signals one level, so on a tick the part may run
-// before its inputs have settled. Within the run of a tick the part therefore calls logisimForce again whenever its
+// before its inputs have settled. Within the run of a tick the part therefore calls tickForce again whenever its
 // inputs change, each time from the script's global variables as they were before the tick (a snapshot). The
 // same snapshot makes a repeated evaluation of one state (React's strict mode, undo) give the same result.
 import { hasDownloadConsent } from '../../tools';
@@ -65,8 +65,8 @@ proc add {args} { echo "'add' command ignored by this simulator" }
 proc delete {args} { echo "'delete' command ignored by this simulator" }
 proc configure {args} { echo "'configure' command ignored by this simulator" }
 proc WaveRestoreZoom {args} { echo "'WaveRestoreZoom' command ignored by this simulator" }
-proc enableLogisim {args} {}
-proc logisimExamine {} {}
+proc enableTick {args} {}
+proc tickExamine {} {}
 
 namespace eval ::lds_tcl { variable snap {} }
 # The script's variables: the globals and those of its namespaces (not Tcl's own ::tcl / ::oo / ::zlib, nor ::lds_tcl)
@@ -110,16 +110,29 @@ proc ::lds_tcl::step {mode keep ins outs} {
   foreach {name value} $ins { set ::$name $value }
   foreach name $outs { set ::$name X }
   if {$mode ne "force"} {
-    logisimExamine
+    tickExamine
     return
   }
-  logisimForce
+  tickForce
   set values {}
   foreach name $outs {
     if {[catch {set ::$name} value]} { set value X }
     lappend values [regsub -all {[^01]} $value X]
   }
   return [join $values " "]
+}
+`;
+
+/**
+ * Scripts written for older versions of this program name their procs logisimForce, logisimExamine and
+ * enableLogisim; after the script is loaded such a proc takes the current name (replacing the empty default)
+ */
+const LEGACY_PROC_NAMES = String.raw`
+foreach {old new} {logisimForce tickForce logisimExamine tickExamine enableLogisim enableTick} {
+  if {[info procs ::$old] ne ""} {
+    catch {rename ::$new {}}
+    rename ::$old ::$new
+  }
 }
 `;
 
@@ -131,7 +144,7 @@ interface Entry {
   loadError?: TclScriptError;
   /** Console lines of loading the script */
   loadLog: string[];
-  /** No logisimForce has run in this sandbox yet */
+  /** No tickForce has run in this sandbox yet */
   fresh: boolean;
   /** The part state (stateSig) the snapshot was taken in, and whether that force was the sandbox's first */
   base?: string;
@@ -184,8 +197,10 @@ function load(runtime: WaclRuntime, script: string, key: string): Entry {
       entry.loadError = errorOf('load', loaded, script);
       return entry;
     }
+    const renamed = sandbox.run(LEGACY_PROC_NAMES, LOAD_LIMITS);
+    if (!renamed.ok) throw new Error(renamed.result);
     // tcl_wrapper.tcl calls it after sourcing the script; a script may define its own
-    const enabled = sandbox.call(['enableLogisim', 'TRUE'], STEP_LIMITS);
+    const enabled = sandbox.call(['enableTick', 'TRUE'], STEP_LIMITS);
     entry.loadLog.push(...enabled.output);
     if (!enabled.ok) entry.loadError = errorOf('load', enabled, script);
   } catch (e) {

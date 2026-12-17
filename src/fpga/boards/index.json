@@ -6,7 +6,7 @@
     "family": "Artix-7",
     "part": "xc7a35t",
     "clockHz": 100000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "ARROW_SOCKIT",
@@ -15,7 +15,7 @@
     "family": "Cyclone V",
     "part": "5CSXFC6D6F31C6",
     "clockHz": 50000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "BASYS2",
@@ -24,7 +24,7 @@
     "family": "Spartan3E",
     "part": "XC3S100E",
     "clockHz": 2,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "BASYS3",
@@ -33,7 +33,7 @@
     "family": "Artix-7",
     "part": "xc7a35t",
     "clockHz": 100000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "BASYS3_7SEG",
@@ -51,7 +51,7 @@
     "family": "Cyclone IV",
     "part": "EP4CE22F17C7",
     "clockHz": 50000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "CYCLOARDUINO",
@@ -60,7 +60,7 @@
     "family": "Cyclone",
     "part": "EP1C12Q240C8",
     "clockHz": 50000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "CYCLONE_V_GX_STARTER",
@@ -69,7 +69,7 @@
     "family": "Cyclone V",
     "part": "5CGXFC5C6F27C7",
     "clockHz": 50000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "DE0_CV",
@@ -78,7 +78,7 @@
     "family": "Cyclone V",
     "part": "5CEBA4F23C7",
     "clockHz": 50000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "DIGILENT_CMOD_A7_15T",
@@ -87,7 +87,7 @@
     "family": "Artix-7",
     "part": "xc7a15t",
     "clockHz": 12000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "DIGILENT_NEXYS_A7_100T",
@@ -105,7 +105,7 @@
     "family": "Spartan",
     "part": "XC3S500E",
     "clockHz": 50000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "EPM2525_CONSOLE",
@@ -114,7 +114,7 @@
     "family": "MAX 7000",
     "part": "EPM7128SLC84-7",
     "clockHz": 1000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "EPM2525_FULL",
@@ -123,7 +123,7 @@
     "family": "MAX 7000",
     "part": "EPM7128SLC84-7",
     "clockHz": 1000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "FPGA4U",
@@ -132,7 +132,7 @@
     "family": "Cyclone II",
     "part": "EP2C20F484C8",
     "clockHz": 24000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "GECKO4LED",
@@ -141,7 +141,7 @@
     "family": "Spartan3",
     "part": "XC3S5000",
     "clockHz": 25000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "GECKO4_EDUCATION",
@@ -150,7 +150,7 @@
     "family": "Cyclone IV E",
     "part": "EP4CE15F23C8",
     "clockHz": 12000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "GECKO4_EDUCATION_EPFL_EDITION",
@@ -159,7 +159,7 @@
     "family": "Cyclone IV E",
     "part": "EP4CE30F23C8",
     "clockHz": 12000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "GECKO5_EDUCATION",
@@ -168,7 +168,7 @@
     "family": "epc5",
     "part": "85k",
     "clockHz": 50000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "LEGUAN",
@@ -177,7 +177,7 @@
     "family": "Cyclone 10 LP",
     "part": "10CL016YF484C8G",
     "clockHz": 25000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "MAX1000-8k-BOARD",
@@ -186,7 +186,7 @@
     "family": "MAX10",
     "part": "10M08SAU169C8G",
     "clockHz": 12000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "MAX_V_80P_25P",
@@ -195,7 +195,7 @@
     "family": "MAX V",
     "part": "5M570ZF256C5",
     "clockHz": 1000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "MAX_V_CONSOLE",
@@ -204,7 +204,7 @@
     "family": "MAX V",
     "part": "5M570ZF256C5",
     "clockHz": 1000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "MICROLABTLE",
@@ -213,7 +213,7 @@
     "family": "Coolrunner",
     "part": "XC2C64",
     "clockHz": 12000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "REPTAR_SPARTAN_6",
@@ -222,7 +222,7 @@
     "family": "Spartan6",
     "part": "xc6slx150t",
     "clockHz": 100000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "ROBOTCYCLONEFPGA",
@@ -231,7 +231,7 @@
     "family": "Cyclone",
     "part": "EP1C12Q240C8",
     "clockHz": 50000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "SLO_MAX7000S",
@@ -240,7 +240,7 @@
     "family": "MAX7000AE",
     "part": "EPM7256AETC144-7",
     "clockHz": 5000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "TERASIC_DE0",
@@ -249,7 +249,7 @@
     "family": "Cyclone III",
     "part": "EP3C16F484C6",
     "clockHz": 25000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "TERASIC_DE0_NANO",
@@ -258,7 +258,7 @@
     "family": "Cyclone IV",
     "part": "EP4CE22F17C6",
     "clockHz": 50000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "TERASIC_DE10_LITE",
@@ -267,7 +267,7 @@
     "family": "MAX 10",
     "part": "10M50DAF484C7G",
     "clockHz": 50000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "TERASIC_DE10_NANO",
@@ -276,7 +276,7 @@
     "family": "Cyclone V",
     "part": "5CSEBA6U23I7",
     "clockHz": 50000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "TERASIC_DE1_SOC",
@@ -285,7 +285,7 @@
     "family": "Cyclone V",
     "part": "5CSEMA5F31C6",
     "clockHz": 50000000,
-    "origin": "evo"
+    "origin": "imported"
   },
   {
     "file": "TUL_PYNQ_Z2",
@@ -303,6 +303,6 @@
     "family": "zynq",
     "part": "xc7z010",
     "clockHz": 125000000,
-    "origin": "evo"
+    "origin": "imported"
   }
 ]

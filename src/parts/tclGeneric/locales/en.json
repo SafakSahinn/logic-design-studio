@@ -50,7 +50,7 @@
     "lineCol": "Line {{line}}, column {{column}}",
     "console": "Console (echo / puts)",
     "noOutput": "No output yet.",
-    "scriptHint": "logisimForce runs on every tick; examine / force read and set the pins.",
+    "scriptHint": "tickForce runs on every tick; examine / force read and set the pins.",
     "vhdlHint": "Only the entity's ports are used: in ports become inputs, the others outputs.",
     "ports": "Inputs: {{inputs}}  Outputs: {{outputs}}",
     "interfaceError": "Interface: {{message}}",
@@ -60,8 +60,8 @@
   },
   "scriptErrors": {
     "load": "the script failed while loading: {{message}}",
-    "force": "logisimForce failed: {{message}}",
-    "examine": "logisimExamine failed: {{message}}"
+    "force": "tickForce failed: {{message}}",
+    "examine": "tickExamine failed: {{message}}"
   },
   "limits": {
     "commands": "the script ran too many commands (an endless loop?) and was stopped",

@@ -42,7 +42,7 @@ export interface MappablePart {
   type: string;
   label?: string;
   /** evo .circ boardmap key ("/" + label), null while the part has no label */
-  evoKey: string | null;
+  boardMapKey: string | null;
   /** Inputs first, then outputs, then bidirectional pins; in port order, LSB first */
   pins: MapPartPin[];
 }
@@ -86,7 +86,7 @@ export function collectMappableParts(ports: PortDecl[], components: { id: string
     let part = parts.get(src.compId);
     if (!part) {
       const label = labels.get(src.compId);
-      part = { compId: src.compId, type: src.type, label, evoKey: label ? `/${label}` : null, pins: [] };
+      part = { compId: src.compId, type: src.type, label, boardMapKey: label ? `/${label}` : null, pins: [] };
       parts.set(src.compId, part);
     }
     const ids = src.pins ?? [];

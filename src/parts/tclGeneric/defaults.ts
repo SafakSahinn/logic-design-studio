@@ -21,11 +21,11 @@ end TCL_Generic;
 
 export const DEFAULT_SCRIPT = `# TCL Generic script.
 #
-# logisimForce runs once on every simulation tick: read inputs with
+# tickForce runs once on every simulation tick: read inputs with
 # [examine name] and set outputs with [force name value]. Values are
 # binary strings, most significant bit first ("x" = unknown bit).
 # An output the script does not force on a tick is unknown (X).
-# logisimExamine runs when an input changes between ticks; it cannot
+# tickExamine runs when an input changes between ticks; it cannot
 # change the outputs. [echo text] writes to the console of the editor.
 #
 # Example: a 4-bit counter that counts rising edges of horloge_i;
@@ -42,7 +42,7 @@ proc toBinary {value width} {
   return $bits
 }
 
-proc logisimForce {} {
+proc tickForce {} {
   global count lastClock
   set clock [examine horloge_i]
   if {$clock eq "1" && $lastClock eq "0"} {
@@ -59,7 +59,7 @@ proc logisimForce {} {
   }
 }
 
-proc logisimExamine {} {
+proc tickExamine {} {
   # nothing to do between ticks
 }
 `;

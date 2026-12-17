@@ -50,7 +50,7 @@
     "lineCol": "Satır {{line}}, sütun {{column}}",
     "console": "Konsol (echo / puts)",
     "noOutput": "Henüz çıktı yok.",
-    "scriptHint": "logisimForce her tikte çalışır; examine / force uçları okur ve ayarlar.",
+    "scriptHint": "tickForce her tikte çalışır; examine / force uçları okur ve ayarlar.",
     "vhdlHint": "Varlığın yalnızca portları kullanılır: in portları giriş, diğerleri çıkış olur.",
     "ports": "Girişler: {{inputs}}  Çıkışlar: {{outputs}}",
     "interfaceError": "Arayüz: {{message}}",
@@ -60,8 +60,8 @@
   },
   "scriptErrors": {
     "load": "betik yüklenirken hata verdi: {{message}}",
-    "force": "logisimForce hata verdi: {{message}}",
-    "examine": "logisimExamine hata verdi: {{message}}"
+    "force": "tickForce hata verdi: {{message}}",
+    "examine": "tickExamine hata verdi: {{message}}"
   },
   "limits": {
     "commands": "betik çok fazla komut çalıştırdı (sonsuz döngü mü?) ve durduruldu",

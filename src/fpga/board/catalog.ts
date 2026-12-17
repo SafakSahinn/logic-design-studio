@@ -14,8 +14,8 @@ export interface BuiltInBoardEntry {
   part: string;
   /** Board oscillator frequency in Hz */
   clockHz: number;
-  /** evo = shipped with Logisim-evolution v5.0.0 (GPL-3.0); lds = made for Logic Design Studio */
-  origin: 'evo' | 'lds';
+  /** imported = copied unchanged from a GPL-3.0 board collection (see boards/NOTICE.md); lds = made for Logic Design Studio */
+  origin: 'imported' | 'lds';
 }
 
 export const BUILT_IN_BOARDS: readonly BuiltInBoardEntry[] = index as BuiltInBoardEntry[];

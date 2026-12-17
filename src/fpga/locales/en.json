@@ -65,7 +65,7 @@
       "matrixKeypad": "Keypad \"{{name}}\": its row and column ports go to an outside keypad such as a Pmod KYPD; map them to connector pins by hand (the columns need pull-ups).",
       "joystick": "Joystick \"{{name}}\": the board has no joystick; map X / Y to the digital output of an outside joystick / ADC, or to switches, by hand.",
       "realTimeClock": "Real-time clock \"{{name}}\": an FPGA has no wall clock; give the value from an outside RTC or from a counter on the board clock.",
-      "evoBuzzer": "Buzzer \"{{name}}\": its ports (frequency, enable, volume, duty cycle) make no sound on the pins themselves; connect them to a tone (PWM) generator on the board clock or an audio codec and map its output to the board's audio / buzzer pin.",
+      "toneGenerator": "Buzzer \"{{name}}\": its ports (frequency, enable, volume, duty cycle) make no sound on the pins themselves; connect them to a tone (PWM) generator on the board clock or an audio codec and map its output to the board's audio / buzzer pin.",
       "buzzer": "Buzzer \"{{name}}\": connect its enable and note ports to a tone (PWM) generator on the board clock and map its output to the board's audio / buzzer pin.",
       "digitalOscilloscope": "Digital oscilloscope \"{{name}}\": its ports (CLK, inputs, EN, CLR) are not a display on the board; watch them with the FPGA's built-in logic analyzer (Xilinx ILA, Intel SignalTap) or map them by hand to pins going to an outside logic analyzer.",
       "keyboard": "Keyboard \"{{name}}\": the board has none; connect OUT / AV to the output of a UART or PS/2 receiver and RE / CK / CLR to it (or map them to connector pins by hand).",

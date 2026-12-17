@@ -11,7 +11,7 @@ import { dynamicShapeValid } from './dynamicElements';
  * drawing of shapes plus one port element per IC port and an anchor (the instance location and its default
  * facing). The default styles are built from the circuit's pins like evolution's DefaultClassicAppearance
  * (Logisim 2.7.1's box), DefaultHolyCrossAppearance (option "evolution"), DefaultEvolutionAppearance (option
- * "logisim_evolution") and DefaultCustomAppearance (the start of a custom drawing). Our own 'chip' look is not
+ * "nameStrip") and DefaultCustomAppearance (the start of a custom drawing). Our own 'chip' look is not
  * a drawing: it keeps its own code path.
  */
 
@@ -198,8 +198,8 @@ export function buildHolyCrossAppearance(pins: AppearancePin[], name: string): A
   return elementsLast(ret);
 }
 
-/** evolution DefaultEvolutionAppearance (attribute value "logisim_evolution"): stubs, labels, name bar */
-export function buildEvolutionAppearance(pins: AppearancePin[], name: string, fixedSize: boolean): AppearanceShape[] {
+/** evolution DefaultEvolutionAppearance (attribute value "nameStrip"): stubs, labels, name bar */
+export function buildNameStripAppearance(pins: AppearancePin[], name: string, fixedSize: boolean): AppearanceShape[] {
   const { west, east } = westEast(pins);
   const labelWidth = (p: AppearancePin) => p.label.length * FIXED_FONT_CHAR_WIDTH;
   const maxLeft = Math.max(0, ...west.map(labelWidth));
@@ -310,7 +310,7 @@ export function subcircuitAppearanceShapes(def: CustomSubcircuit): AppearanceSha
   const pins = subcircuitAppearancePins(def);
   if (style === 'classic') return buildClassicAppearance(pins);
   if (style === 'evolution') return buildHolyCrossAppearance(pins, def.name);
-  if (style === 'logisim_evolution') return buildEvolutionAppearance(pins, def.name, !!def.appearance?.fixedSize);
+  if (style === 'nameStrip') return buildNameStripAppearance(pins, def.name, !!def.appearance?.fixedSize);
   const shapes = def.appearance?.shapes;
   if (!shapes || !shapes.length) return buildDefaultCustomAppearance(pins);
   // Ports the drawing lacks (added to the circuit after it was drawn) go next to it, like evolution adds them

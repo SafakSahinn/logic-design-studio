@@ -24,7 +24,7 @@ import {
   rtcWordsAt,
   type Io5Config,
   configureBfhPins,
-  configureEvoBuzzerPins,
+  configureToneGeneratorPins,
   configureOscPins,
   isIoDisplay,
   type IoConfig,
@@ -439,13 +439,13 @@ export function tickClocks(components: CircuitComponentInstance[], ids?: Set<str
   });
 }
 
-// ---- Tone generator: a registry part (src/parts/evoBuzzer; settings, pins, layout and sound in its model.ts). Its
+// ---- Tone generator: a registry part (src/parts/toneGenerator; settings, pins, layout and sound in its model.ts). Its
 // settings serve the .circ files.
-export { EVO_BUZZER_DEFAULT_VOL_WIDTH, getEvoBuzzerConfig, type EvoBuzzerConfig } from '../parts';
+export { TONE_GENERATOR_DEFAULT_VOL_WIDTH, getToneGeneratorConfig, type ToneGeneratorConfig } from '../parts';
 
 /** New volume width (1-32) / duty cycle side of a tone generator, its pins placed (the .circ importer) */
-export function configureEvoBuzzer(comp: CircuitComponentInstance, patch: { volWidth?: number; selectLoc?: 'bl' | 'tr' }): CircuitComponentInstance {
-  return updatePinPositions(configureEvoBuzzerPins(comp, patch));
+export function configureToneGenerator(comp: CircuitComponentInstance, patch: { volWidth?: number; selectLoc?: 'bl' | 'tr' }): CircuitComponentInstance {
+  return updatePinPositions(configureToneGeneratorPins(comp, patch));
 }
 
 // ---- Pin keys of the parametric parts ----------------------------------------------------------------
@@ -508,7 +508,7 @@ export function configureTtl(comp: CircuitComponentInstance, patch: Parameters<t
 }
 
 /**
- * The drawn appearance of a subcircuit instance (classic / evolution / logisim_evolution / custom), or null for
+ * The drawn appearance of a subcircuit instance (classic / evolution / nameStrip / custom), or null for
  * our chip look (also when its definition is not known)
  */
 export function subcircuitLayoutOf(comp: CircuitComponentInstance): SubcircuitLayout | null {

@@ -10,14 +10,14 @@ import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
 import {
-  configureEvoBuzzerPins,
-  EVO_BUZZER_FREQ_BITS,
-  EVO_BUZZER_PW_BITS,
-  evoBuzzerPinPoints,
-  evoBuzzerSounding,
-  getEvoBuzzerConfig,
-  type EvoBuzzerChannel,
-  type EvoBuzzerWave,
+  configureToneGeneratorPins,
+  TONE_GENERATOR_FREQ_BITS,
+  TONE_GENERATOR_PW_BITS,
+  toneGeneratorPinPoints,
+  toneGeneratorSounding,
+  getToneGeneratorConfig,
+  type ToneGeneratorChannel,
+  type ToneGeneratorWave,
 } from './model';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
@@ -49,9 +49,9 @@ registerPart({
   ],
   outputs: [],
   // A new tone generator is the reference's: a 7-bit volume, the duty cycle input on the bottom, the label above the body
-  create: (comp) => configureEvoBuzzerPins({ ...comp, state: { ...comp.state, labelPos: 'top' } }, {}),
-  // The layout turns with the part (see evoBuzzerLayout)
-  pinPoints: evoBuzzerPinPoints,
+  create: (comp) => configureToneGeneratorPins({ ...comp, state: { ...comp.state, labelPos: 'top' } }, {}),
+  // The layout turns with the part (see toneGeneratorLayout)
+  pinPoints: toneGeneratorPinPoints,
   /**
    * The reference's Buzzer.propagate: plays while enable is 1. A fully known frequency is taken in Hz (tenths of a Hz
    * cut to whole Hz); one with an x / E bit is 440 Hz; an open frequency input reads 0 (the reference finds no bus
@@ -59,15 +59,15 @@ registerPart({
    * is 0.5 (in effect silent) when not fully known or open; the duty cycle is 128 then
    */
   simulate: (comp, { isConnected, readBits }) => {
-    const cfg = getEvoBuzzerConfig(comp);
+    const cfg = getToneGeneratorConfig(comp);
     const on = readBits(1, 1)[0] === 1;
     let hz: number;
     if (!isConnected(comp.inputs[0]?.id)) hz = 0;
     else {
-      const f = bitsToNumber(readBits(0, EVO_BUZZER_FREQ_BITS));
+      const f = bitsToNumber(readBits(0, TONE_GENERATOR_FREQ_BITS));
       hz = f === undefined ? 440 : cfg.dHz ? Math.trunc(f / 10) : f;
     }
-    const pwv = isConnected(comp.inputs[3]?.id) ? bitsToNumber(readBits(3, EVO_BUZZER_PW_BITS)) : undefined;
+    const pwv = isConnected(comp.inputs[3]?.id) ? bitsToNumber(readBits(3, TONE_GENERATOR_PW_BITS)) : undefined;
     const pw = pwv ?? 128;
     const vv = isConnected(comp.inputs[2]?.id) ? bitsToNumber(readBits(2, cfg.volWidth)) : undefined;
     const vol = vv === undefined ? 0.5 : (vv * 32767) / (2 ** cfg.volWidth - 1);
@@ -81,9 +81,9 @@ registerPart({
   // The reference's Buzzer.paintInstance: a dark round body with three grey rings, a cross and a black middle
   draw: (comp, { isSelected }) => {
     const line = isSelected ? '#2563eb' : '#000000';
-    const g = getEvoBuzzerConfig(comp);
+    const g = getToneGeneratorConfig(comp);
     const hz = comp.state.buzzerHz;
-    const status = evoBuzzerSounding(comp) ? t('draw.playing', { hz }) : !comp.state.buzzerOn ? t('draw.notEnabled') : t('draw.outOfRange', { hz });
+    const status = toneGeneratorSounding(comp) ? t('draw.playing', { hz }) : !comp.state.buzzerOn ? t('draw.notEnabled') : t('draw.outOfRange', { hz });
     return (
       <g>
         <title>{t('draw.title', { wave: t(`draw.waves.${g.wave}`), status })}</title>
@@ -110,44 +110,44 @@ registerPart({
         { value: 'hz', label: 'Hz' },
         { value: 'dhz', labelKey: 'attributes.buzzerDHz.options.dhz' },
       ],
-      get: (c) => (getEvoBuzzerConfig(c).dHz ? 'dhz' : 'hz'),
-      set: (c, v) => ((getEvoBuzzerConfig(c).dHz ? 'dhz' : 'hz') === v ? null : withState(c, { buzzerDHz: v === 'dhz' ? true : undefined })),
+      get: (c) => (getToneGeneratorConfig(c).dHz ? 'dhz' : 'hz'),
+      set: (c, v) => ((getToneGeneratorConfig(c).dHz ? 'dhz' : 'hz') === v ? null : withState(c, { buzzerDHz: v === 'dhz' ? true : undefined })),
     },
     {
       // Only the width changes: the pins stay where they are
       key: 'buzzerVolWidth',
       kind: 'select',
       options: numberOptions(1, 32),
-      get: (c) => getEvoBuzzerConfig(c).volWidth,
-      set: (c, v) => (getEvoBuzzerConfig(c).volWidth === Number(v) ? null : { comp: configureEvoBuzzerPins(c, { volWidth: Number(v) }), stateOnly: true }),
+      get: (c) => getToneGeneratorConfig(c).volWidth,
+      set: (c, v) => (getToneGeneratorConfig(c).volWidth === Number(v) ? null : { comp: configureToneGeneratorPins(c, { volWidth: Number(v) }), stateOnly: true }),
     },
     {
       key: 'buzzerWave',
       kind: 'select',
       options: (['sine', 'square', 'triangle', 'sawtooth', 'noise'] as const).map((v) => ({ value: v, labelKey: `attributes.buzzerWave.options.${v}` })),
-      get: (c) => getEvoBuzzerConfig(c).wave,
-      set: (c, v) => (getEvoBuzzerConfig(c).wave === v ? null : withState(c, { buzzerWave: v === 'sine' ? undefined : (v as Exclude<EvoBuzzerWave, 'sine'>) })),
+      get: (c) => getToneGeneratorConfig(c).wave,
+      set: (c, v) => (getToneGeneratorConfig(c).wave === v ? null : withState(c, { buzzerWave: v === 'sine' ? undefined : (v as Exclude<ToneGeneratorWave, 'sine'>) })),
     },
     {
       key: 'buzzerChannel',
       kind: 'buttons',
       options: (['both', 'left', 'right'] as const).map((v) => ({ value: v, labelKey: `attributes.buzzerChannel.options.${v}` })),
-      get: (c) => getEvoBuzzerConfig(c).channel,
-      set: (c, v) => (getEvoBuzzerConfig(c).channel === v ? null : withState(c, { buzzerChannel: v === 'both' ? undefined : (v as Exclude<EvoBuzzerChannel, 'both'>) })),
+      get: (c) => getToneGeneratorConfig(c).channel,
+      set: (c, v) => (getToneGeneratorConfig(c).channel === v ? null : withState(c, { buzzerChannel: v === 'both' ? undefined : (v as Exclude<ToneGeneratorChannel, 'both'>) })),
     },
     {
       key: 'buzzerSmoothLevel',
       kind: 'select',
       options: numberOptions(0, 10),
-      get: (c) => getEvoBuzzerConfig(c).smoothLevel,
-      set: (c, v) => (getEvoBuzzerConfig(c).smoothLevel === Number(v) ? null : withState(c, { buzzerSmoothLevel: Number(v) === 2 ? undefined : Number(v) })),
+      get: (c) => getToneGeneratorConfig(c).smoothLevel,
+      set: (c, v) => (getToneGeneratorConfig(c).smoothLevel === Number(v) ? null : withState(c, { buzzerSmoothLevel: Number(v) === 2 ? undefined : Number(v) })),
     },
     {
       key: 'buzzerSmoothWidth',
       kind: 'select',
       options: numberOptions(1, 10),
-      get: (c) => getEvoBuzzerConfig(c).smoothWidth,
-      set: (c, v) => (getEvoBuzzerConfig(c).smoothWidth === Number(v) ? null : withState(c, { buzzerSmoothWidth: Number(v) === 2 ? undefined : Number(v) })),
+      get: (c) => getToneGeneratorConfig(c).smoothWidth,
+      set: (c, v) => (getToneGeneratorConfig(c).smoothWidth === Number(v) ? null : withState(c, { buzzerSmoothWidth: Number(v) === 2 ? undefined : Number(v) })),
     },
     {
       // The other pins stay; wires on the duty cycle input follow it to the other side
@@ -157,10 +157,10 @@ registerPart({
         { value: 'bl', labelKey: 'attributes.selectLoc.options.bl' },
         { value: 'tr', labelKey: 'attributes.selectLoc.options.tr' },
       ],
-      get: (c) => getEvoBuzzerConfig(c).selectLoc,
+      get: (c) => getToneGeneratorConfig(c).selectLoc,
       set: (c, v) => {
-        if (getEvoBuzzerConfig(c).selectLoc === v) return null;
-        const next = configureEvoBuzzerPins(c, { selectLoc: v as 'bl' | 'tr' });
+        if (getToneGeneratorConfig(c).selectLoc === v) return null;
+        const next = configureToneGeneratorPins(c, { selectLoc: v as 'bl' | 'tr' });
         const remap = new Map<string, string | null>();
         for (const p of c.inputs) remap.set(`${Math.round(p.x / 10) * 10},${Math.round(p.y / 10) * 10}`, p.id);
         return { comp: next, remap };

@@ -52,7 +52,7 @@ export interface BoardXmlWarning {
 }
 
 // evo's strings, in the order of the model's value lists
-const EVO_KIND_NAMES: Record<BoardIoKind, string> = {
+const XML_KIND_NAMES: Record<BoardIoKind, string> = {
   led: 'Led',
   button: 'Button',
   pin: 'Pin',
@@ -65,11 +65,11 @@ const EVO_KIND_NAMES: Record<BoardIoKind, string> = {
   portIo: 'PortIo',
   localBus: 'LocalBus',
 };
-const EVO_VENDORS: Record<BoardVendor, string> = { altera: 'Altera', xilinx: 'Xilinx', vivado: 'Vivado', openFpga: 'openFPGA' };
-const EVO_PULLS = ['Float', 'Pull Up', 'Pull Down'];
-const EVO_DRIVES = ['Default', '2 mA', '4 mA', '8 mA', '16 mA', '24 mA'];
-const EVO_LED_ARRAY_DRIVES = ['LedDefault', 'LedRowScanning', 'LedColumnScanning', 'RgbDefault', 'RgbRowScanning', 'RgbColScanning'];
-const EVO_SCANNING_DRIVES = ['SevenSegDecoded', 'SevenSegScanningActiveLow', 'SevenSegScanningActiveHi'];
+const XML_VENDORS: Record<BoardVendor, string> = { altera: 'Altera', xilinx: 'Xilinx', vivado: 'Vivado', openFpga: 'openFPGA' };
+const XML_PULLS = ['Float', 'Pull Up', 'Pull Down'];
+const XML_DRIVES = ['Default', '2 mA', '4 mA', '8 mA', '16 mA', '24 mA'];
+const XML_LED_ARRAY_DRIVES = ['LedDefault', 'LedRowScanning', 'LedColumnScanning', 'RgbDefault', 'RgbRowScanning', 'RgbColScanning'];
+const XML_SCANNING_DRIVES = ['SevenSegDecoded', 'SevenSegScanningActiveLow', 'SevenSegScanningActiveHi'];
 const ACTIVE_LOW = 'Active low';
 
 /** Pins evo assumes for a resource whose old-style file gives no direction (IoComponentTypes requirements) */
@@ -90,10 +90,10 @@ const parseJavaUnsigned = (s: string): number | undefined => (/^\+?\d{1,10}$/.te
 const parseJavaLong = (s: string | null): number | undefined =>
   s !== null && /^[+-]?\d{1,18}$/.test(s) && Number.isSafeInteger(Number(s)) ? Number(s) : undefined;
 
-const pullOf = (s: string | null): PullBehavior => PULL_BEHAVIORS[EVO_PULLS.indexOf(s ?? '')] ?? 'float';
+const pullOf = (s: string | null): PullBehavior => PULL_BEHAVIORS[XML_PULLS.indexOf(s ?? '')] ?? 'float';
 // evo writes the default as "Default"; the model's lower-case 'default' never appears in a file
 const ioStandardOf = (s: string | null): IoStandard => (s !== 'default' && IO_STANDARDS.includes(s as IoStandard) ? (s as IoStandard) : 'default');
-const driveOf = (s: string | null): DriveStrength => DRIVE_STRENGTHS[EVO_DRIVES.indexOf(s ?? '')] ?? 0;
+const driveOf = (s: string | null): DriveStrength => DRIVE_STRENGTHS[XML_DRIVES.indexOf(s ?? '')] ?? 0;
 
 function elementChildren(parent: Element): Element[] {
   const out: Element[] = [];
@@ -103,7 +103,7 @@ function elementChildren(parent: Element): Element[] {
 
 function kindOf(elementName: string): BoardIoKind | undefined {
   const lower = elementName.toLowerCase();
-  return BOARD_IO_KINDS.find((k) => EVO_KIND_NAMES[k].toLowerCase() === lower);
+  return BOARD_IO_KINDS.find((k) => XML_KIND_NAMES[k].toLowerCase() === lower);
 }
 
 function readComponent(el: Element, kind: BoardIoKind): BoardIo | undefined {
@@ -170,7 +170,7 @@ function readComponent(el: Element, kind: BoardIoKind): BoardIo | undefined {
         } else {
           rows = r;
           columns = c;
-          driveIndex = Math.max(0, (isArray ? EVO_LED_ARRAY_DRIVES : EVO_SCANNING_DRIVES).indexOf(vals[2]));
+          driveIndex = Math.max(0, (isArray ? XML_LED_ARRAY_DRIVES : XML_SCANNING_DRIVES).indexOf(vals[2]));
         }
         break;
       }
@@ -275,7 +275,7 @@ function readFpga(info: Element): BoardFpga {
   const frequency = parseJavaLong(attr(clock, 'Frequency'));
   if (frequency === undefined || frequency < 0) throw new BoardXmlError('badFpgaParameter', 'Frequency');
   const vendorName = (attr(fpga, 'Vendor') as string).toLowerCase();
-  const vendor = (Object.keys(EVO_VENDORS) as BoardVendor[]).find((v) => EVO_VENDORS[v].toLowerCase() === vendorName);
+  const vendor = (Object.keys(XML_VENDORS) as BoardVendor[]).find((v) => XML_VENDORS[v].toLowerCase() === vendorName);
   if (!vendor) throw new BoardXmlError('unknownVendor', attr(fpga, 'Vendor') as string);
   const jtagPos = parseJavaInt(attr(fpga, 'JTAGPos') ?? '1');
   if (jtagPos === undefined) throw new BoardXmlError('badFpgaParameter', 'JTAGPos');
@@ -387,18 +387,18 @@ function componentAttrs(io: BoardIo): Record<string, string> {
   if (io.label !== undefined) a.Label = io.label;
   if (io.kind === 'ledArray') {
     const la = io.ledArray ?? { rows: 4, columns: 4, drive: 'ledDefault' as const };
-    a.LedArrayInfo = `${la.rows},${la.columns},${EVO_LED_ARRAY_DRIVES[LED_ARRAY_DRIVES.indexOf(la.drive)]}`;
+    a.LedArrayInfo = `${la.rows},${la.columns},${XML_LED_ARRAY_DRIVES[LED_ARRAY_DRIVES.indexOf(la.drive)]}`;
   }
   if (io.kind === 'sevenSegmentScanning') {
     const sc = io.scanning ?? { digits: 4, selectBits: 2, drive: 'decoded' as const };
-    a.ScanningSevenSegInfo = `${sc.digits},${sc.selectBits},${EVO_SCANNING_DRIVES[SCANNING_DRIVES.indexOf(sc.drive)]}`;
+    a.ScanningSevenSegInfo = `${sc.digits},${sc.selectBits},${XML_SCANNING_DRIVES[SCANNING_DRIVES.indexOf(sc.drive)]}`;
   }
   if (boardIoHasRotation(io.kind) && io.rotation !== 0) a.rotation = String(io.rotation);
   if (io.inputPins.length) a.InputPinSet = io.inputPins.join(',');
   if (io.outputPins.length) a.OutputPinSet = io.outputPins.join(',');
   if (io.ioPins.length) a.BiDirPinSet = io.ioPins.join(',');
-  if (io.drive !== 0) a.FPGAPinDriveStrength = EVO_DRIVES[DRIVE_STRENGTHS.indexOf(io.drive)];
-  if (io.pull !== 'float') a.FPGAPinPullBehavior = EVO_PULLS[PULL_BEHAVIORS.indexOf(io.pull)];
+  if (io.drive !== 0) a.FPGAPinDriveStrength = XML_DRIVES[DRIVE_STRENGTHS.indexOf(io.drive)];
+  if (io.pull !== 'float') a.FPGAPinPullBehavior = XML_PULLS[PULL_BEHAVIORS.indexOf(io.pull)];
   if (io.ioStandard !== 'default') a.FPGAPinIOStandard = io.ioStandard;
   if (io.activeLow && io.kind !== 'pin') a.ActivityLevel = ACTIVE_LOW;
   return a;
@@ -422,11 +422,11 @@ export function writeBoardXml(board: BoardDefinition, newline = '\n'): string {
     emptyElement(i2, 'ClockInformation', {
       Frequency: String(f.clock.frequency),
       FPGApin: f.clock.pin.toUpperCase(),
-      PullBehavior: EVO_PULLS[PULL_BEHAVIORS.indexOf(f.clock.pull)],
+      PullBehavior: XML_PULLS[PULL_BEHAVIORS.indexOf(f.clock.pull)],
       IOStandard: f.clock.ioStandard === 'default' ? 'Default' : f.clock.ioStandard,
     }),
     emptyElement(i2, 'FPGAInformation', {
-      Vendor: EVO_VENDORS[f.vendor].toUpperCase(),
+      Vendor: XML_VENDORS[f.vendor].toUpperCase(),
       Part: f.part,
       Family: f.family,
       Package: f.package,
@@ -436,11 +436,11 @@ export function writeBoardXml(board: BoardDefinition, newline = '\n'): string {
       FlashName: f.flashName,
       FlashPos: String(f.flashPos),
     }),
-    emptyElement(i2, 'UnusedPins', { PullBehavior: EVO_PULLS[PULL_BEHAVIORS.indexOf(f.unusedPull)] }),
+    emptyElement(i2, 'UnusedPins', { PullBehavior: XML_PULLS[PULL_BEHAVIORS.indexOf(f.unusedPull)] }),
     `${i1}</BoardInformation>`,
     `${i1}<IOComponents>`,
     `${i2}<!--This section describes all Components present on the boards-->`,
-    ...board.components.map((io) => emptyElement(i2, EVO_KIND_NAMES[io.kind], componentAttrs(io))),
+    ...board.components.map((io) => emptyElement(i2, XML_KIND_NAMES[io.kind], componentAttrs(io))),
     `${i1}</IOComponents>`,
   ];
   if (board.picture?.format === 'jpeg') {

@@ -1,7 +1,7 @@
 // ALU model: 8 operations picked by a 3-bit select, with zero / sign / carry / overflow flags (no Logisim
 // counterpart); its HDL function, the "ALU" text and the port labels.
 import { bitsToNumber, type SignalValue } from '../../types/logic';
-import { ALU_OP_BITS, bitsToSignedBig, definedBits, fillBits, getArithConfig, isLevel, logisimDiff, logisimSum, sigNot } from '../shared/arith';
+import { ALU_OP_BITS, bitsToSignedBig, definedBits, fillBits, getArithConfig, isLevel, bitDiff, bitSum, sigNot } from '../shared/arith';
 import type { ArithSpec } from '../shared/arithPart';
 
 // Bit by bit like the gates: 0 AND x = 0, 1 OR x = 1, anything else undefined is E
@@ -38,14 +38,14 @@ export const aluSpec: ArithSpec = {
     };
     switch (op) {
       case 0: {
-        const r = logisimSum(a, b, cinBits[0]);
+        const r = bitSum(a, b, cinBits[0]);
         y = r.sum;
         c = r.carry;
         v = overflow(false);
         break;
       }
       case 1: {
-        const r = logisimDiff(a, b, cinBits[0]);
+        const r = bitDiff(a, b, cinBits[0]);
         y = r.diff;
         c = r.borrow;
         v = overflow(true);

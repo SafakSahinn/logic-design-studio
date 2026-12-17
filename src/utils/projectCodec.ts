@@ -92,6 +92,9 @@ export function projectReplacerWithoutImages(key: string, value: unknown): unkno
 
 /** JSON.parse reviver for project data: page strings become number pages again (number pages are kept) */
 export function projectReviver(key: string, value: unknown): unknown {
+  // ids renamed in 1.1.0 (7h): files saved before keep opening with the current ones
+  if (key === 'type' && value === 'evoBuzzer') return 'toneGenerator';
+  if (key === 'style' && value === 'logisim_evolution') return 'nameStrip';
   if (key !== 'videoPages' || !isPageMap(value)) return value;
   const out: Record<string, number[]> = {};
   for (const [k, page] of Object.entries(value)) {

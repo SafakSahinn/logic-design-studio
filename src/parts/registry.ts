@@ -4,7 +4,7 @@
 // registerPart() (the 85 TTL chips share one factory in src/parts/ttl). The engine, the canvas, the HDL
 // generator and the analyzer have no per-type code: they ask the part through its hooks (since 7e-11d).
 //
-// Dependency rule: part modules must not import circuitEngine, LogisimSimulator or the other app modules.
+// Dependency rule: part modules must not import circuitEngine, CircuitSimulator or the other app modules.
 // Everything a hook needs from them is handed in through its context object. Only `import type` of the
 // shared types is allowed. This keeps the app depending on the registry and never the other way.
 import type { ComponentType, MouseEvent, ReactNode } from 'react';

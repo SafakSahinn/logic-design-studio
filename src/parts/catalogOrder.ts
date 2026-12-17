@@ -4,7 +4,7 @@
 // not listed (a new one) comes after these, in registration order. Ids that are not registered are skipped.
 export const CATALOG_ORDER: readonly string[] = [
   'switch', 'pushbutton', 'clock', 'vcc', 'gnd', 'constant', 'tunnel', 'pullResistor', 'transistor',
-  'transmissionGate', 'passSwitch', 'twoWaySwitch', 'slider', 'programmableGenerator', 'twoPinLed', 'evoBuzzer',
+  'transmissionGate', 'passSwitch', 'twoWaySwitch', 'slider', 'programmableGenerator', 'twoPinLed', 'toneGenerator',
   'digitalOscilloscope', 'powerOnReset', 'doNotConnect', 'dipSwitch', 'joystick', 'matrixKeypad', 'portIo',
   'binToBcd', 'bcdToSevenSegment', 'rgbVideo', 'keyboard', 'tty', 'telnet', 'realTimeClock', 'asciiKeyboard', 'not',
   'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity', 'pla', 'plaRom', 'triState',

@@ -1,5 +1,5 @@
 // Texts of the canvas (Aşama 7f-3): menus, toolbars, the toolbox, the status bar, toasts and alerts of
-// LogisimSimulator, in one namespace read in the current UI language.
+// CircuitSimulator, in one namespace read in the current UI language.
 import i18n, { registerNamespace } from '../i18n';
 import en from './canvasLocales/en.json';
 import tr from './canvasLocales/tr.json';

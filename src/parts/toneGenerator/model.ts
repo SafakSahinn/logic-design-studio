@@ -7,23 +7,23 @@
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
 import { pinWithWidth } from '../shared/widePin';
 
-export const EVO_BUZZER_DEFAULT_VOL_WIDTH = 7;
-export const EVO_BUZZER_FREQ_BITS = 14;
-export const EVO_BUZZER_PW_BITS = 8;
-export type EvoBuzzerWave = 'sine' | 'square' | 'triangle' | 'sawtooth' | 'noise';
-export type EvoBuzzerChannel = 'both' | 'left' | 'right';
+export const TONE_GENERATOR_DEFAULT_VOL_WIDTH = 7;
+export const TONE_GENERATOR_FREQ_BITS = 14;
+export const TONE_GENERATOR_PW_BITS = 8;
+export type ToneGeneratorWave = 'sine' | 'square' | 'triangle' | 'sawtooth' | 'noise';
+export type ToneGeneratorChannel = 'both' | 'left' | 'right';
 
-export interface EvoBuzzerConfig {
+export interface ToneGeneratorConfig {
   volWidth: number;
   dHz: boolean;
-  wave: EvoBuzzerWave;
-  channel: EvoBuzzerChannel;
+  wave: ToneGeneratorWave;
+  channel: ToneGeneratorChannel;
   smoothLevel: number;
   smoothWidth: number;
   selectLoc: 'bl' | 'tr';
 }
 
-export function getEvoBuzzerConfig(comp: CircuitComponentInstance): EvoBuzzerConfig {
+export function getToneGeneratorConfig(comp: CircuitComponentInstance): ToneGeneratorConfig {
   const st = comp.state;
   return {
     volWidth: comp.inputs[2]?.width ?? 1,
@@ -43,7 +43,7 @@ export function getEvoBuzzerConfig(comp: CircuitComponentInstance): EvoBuzzerCon
  * 90 / 180 degrees the frequency and the volume swap locally, and turned 180 / 270 the duty cycle side swaps (as for
  * the plexers)
  */
-export function evoBuzzerLayout(comp: CircuitComponentInstance): Record<'freq' | 'en' | 'vol' | 'pw', { x: number; y: number }> {
+export function toneGeneratorLayout(comp: CircuitComponentInstance): Record<'freq' | 'en' | 'vol' | 'pw', { x: number; y: number }> {
   const rot = comp.rotation || 0;
   const pairFlip = rot === 90 || rot === 180;
   const selFlip = rot === 180 || rot === 270;
@@ -59,8 +59,8 @@ export function evoBuzzerLayout(comp: CircuitComponentInstance): Record<'freq' |
 const PIN_KEYS = ['freq', 'en', 'vol', 'pw'] as const;
 
 /** Pin points of the part, in pin order (frequency, enable, volume, duty cycle) */
-export function evoBuzzerPinPoints(comp: CircuitComponentInstance): { inputs: { x: number; y: number }[]; outputs: { x: number; y: number }[] } {
-  const l = evoBuzzerLayout(comp);
+export function toneGeneratorPinPoints(comp: CircuitComponentInstance): { inputs: { x: number; y: number }[]; outputs: { x: number; y: number }[] } {
+  const l = toneGeneratorLayout(comp);
   return { inputs: comp.inputs.map((_, i) => l[PIN_KEYS[i] ?? 'en']), outputs: [] };
 }
 
@@ -75,15 +75,15 @@ const newPin = (comp: CircuitComponentInstance, id: string, name: string): Circu
 
 /**
  * New volume width (1-32) / duty cycle side of a tone generator; the other inputs keep their fixed widths. The pins
- * are not placed: the caller places them (the engine's configureEvoBuzzer, or the attribute panel after an edit)
+ * are not placed: the caller places them (the engine's configureToneGenerator, or the attribute panel after an edit)
  */
-export function configureEvoBuzzerPins(comp: CircuitComponentInstance, patch: { volWidth?: number; selectLoc?: 'bl' | 'tr' }): CircuitComponentInstance {
-  const cur = getEvoBuzzerConfig(comp);
+export function configureToneGeneratorPins(comp: CircuitComponentInstance, patch: { volWidth?: number; selectLoc?: 'bl' | 'tr' }): CircuitComponentInstance {
+  const cur = getToneGeneratorConfig(comp);
   const vw = Math.max(1, Math.min(32, Math.round(patch.volWidth ?? cur.volWidth)));
   const state = { ...comp.state };
   if ((patch.selectLoc ?? cur.selectLoc) === 'tr') state.selectLoc = 'tr';
   else delete state.selectLoc;
-  const ids: [string, string, number][] = [['freq', 'F', EVO_BUZZER_FREQ_BITS], ['en', 'EN', 1], ['vol', 'V', vw], ['pw', 'PW', EVO_BUZZER_PW_BITS]];
+  const ids: [string, string, number][] = [['freq', 'F', TONE_GENERATOR_FREQ_BITS], ['en', 'EN', 1], ['vol', 'V', vw], ['pw', 'PW', TONE_GENERATOR_PW_BITS]];
   const inputs = ids.map(([id, name, w], i) => {
     const old = comp.inputs[i];
     return pinWithWidth(old ?? newPin(comp, id, name), w);
@@ -92,7 +92,7 @@ export function configureEvoBuzzerPins(comp: CircuitComponentInstance, patch: { 
 }
 
 /** Does a tone generator sound: enabled, with a frequency the reference's sound thread plays (20 Hz - 20 kHz) */
-export function evoBuzzerSounding(comp: CircuitComponentInstance): boolean {
+export function toneGeneratorSounding(comp: CircuitComponentInstance): boolean {
   const hz = comp.state.buzzerHz ?? 0;
   return comp.state.buzzerOn === true && hz >= 20 && hz <= 20000;
 }
@@ -103,8 +103,8 @@ export function evoBuzzerSounding(comp: CircuitComponentInstance): boolean {
  * smoothed by moving averages (not the sine), one second made of copies of the third period, scaled by the volume to
  * 16-bit samples on the chosen channels. The clip loops while the buzzer plays. Returns the samples as -1..1 floats
  */
-export function evoBuzzerSamples(
-  p: { hz: number; vol: number; pw: number; wave: EvoBuzzerWave; channel: EvoBuzzerChannel; smoothLevel: number; smoothWidth: number },
+export function toneGeneratorSamples(
+  p: { hz: number; vol: number; pw: number; wave: ToneGeneratorWave; channel: ToneGeneratorChannel; smoothLevel: number; smoothWidth: number },
   random: () => number = Math.random,
 ): { sampleRate: number; left: Float32Array; right: Float32Array } {
   const hz = p.hz;

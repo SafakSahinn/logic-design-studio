@@ -1,5 +1,5 @@
 // Controlled buffer / controlled inverter (Logisim Gates ControlledBuffer): what the two parts share. Moved out of
-// circuitEngine, circuitAnalyzer, hdlGenerator and LogisimSimulator in Aşama 7e-5a. Input 0 is the data, input 1 the
+// circuitEngine, circuitAnalyzer, hdlGenerator and CircuitSimulator in Aşama 7e-5a. Input 0 is the data, input 1 the
 // enable (below the body); the output is on the right. The data input and the output take the gate width (the engine's
 // GATE_WIDTH_TYPES / setGateWidth, shared with the logic gates), the enable stays 1 bit.
 import type { CircuitComponentInstance, PinDefinition } from '../../types/circuit';

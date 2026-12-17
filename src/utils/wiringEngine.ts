@@ -86,21 +86,21 @@ export interface CircuitJunction {
  * 1 = HORIZONTAL first (then vertical)
  * 2 = VERTICAL first (then horizontal)
  */
-export type LogisimWireDirection = 0 | 1 | 2;
-export const DIR_NONE: LogisimWireDirection = 0;
-export const DIR_HORIZONTAL: LogisimWireDirection = 1;
-export const DIR_VERTICAL: LogisimWireDirection = 2;
+export type WireDirection = 0 | 1 | 2;
+export const DIR_NONE: WireDirection = 0;
+export const DIR_HORIZONTAL: WireDirection = 1;
+export const DIR_VERTICAL: WireDirection = 2;
 
 /**
  * Exact implementation of Logisim's WiringTool.computeMove(int newX, int newY)
  * Locks initial drag direction (Horizontal-first vs Vertical-first) as soon as
  * the cursor leaves the start location, and only flips if cursor returns to startX or startY.
  */
-export const computeLogisimWireDirection = (
+export const computeWireDirection = (
   start: WirePoint,
   cur: WirePoint,
-  direction: LogisimWireDirection
-): LogisimWireDirection => {
+  direction: WireDirection
+): WireDirection => {
   const s = snapPt10(start);
   const c = snapPt10(cur);
   let dir = direction;
@@ -125,10 +125,10 @@ export const computeLogisimWireDirection = (
  * When `components` is provided, automatically steps around any intermediate component pins
  * (such as sibling input pins on the same gate) so connecting to pin B never shorts pin A.
  */
-export const getLogisimWiringToolSegments = (
+export const getWiringToolSegments = (
   start: WirePoint,
   cur: WirePoint,
-  direction: LogisimWireDirection,
+  direction: WireDirection,
   components?: CircuitComponentInstance[],
   wires?: CircuitWire[]
 ): Array<{ e0: WirePoint; e1: WirePoint }> => {

@@ -2,8 +2,8 @@ import {
   snapTo10,
   snapPt10,
   DIR_NONE,
-  computeLogisimWireDirection,
-  getLogisimWiringToolSegments,
+  computeWireDirection,
+  getWiringToolSegments,
   computeWireShortening,
   moveWireSegment,
   repairWires,
@@ -17,7 +17,7 @@ import {
   getClosestPointOnWire,
   computeCircuitJunctions,
   type WirePoint,
-  type LogisimWireDirection,
+  type WireDirection,
 } from '../utils/wiringEngine';
 import { addLegacyReports, emptyLegacyReport, legacyMemoryNote, upgradeLegacyCircuit } from '../utils/legacyMemory';
 import { hasVideoImages, projectReplacer, projectReplacerWithoutImages, projectReviver } from '../utils/projectCodec';
@@ -76,7 +76,7 @@ import {
   imageShownSize,
   subcircuitLayoutOf,
 } from '../utils/circuitEngine';
-import { CHIPTUNE_NOTE_FREQS, PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, setIcHost, evoBuzzerSamples, evoBuzzerSounding, getEvoBuzzerConfig, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup } from '../parts';
+import { CHIPTUNE_NOTE_FREQS, PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, setIcHost, toneGeneratorSamples, toneGeneratorSounding, getToneGeneratorConfig, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup } from '../parts';
 import { AppearanceShapesSvg } from './AppearanceShapes';
 import { resolveDynamicLive, resolveDynamicTemplate } from '../utils/dynamicElements';
 import AppearanceEditor from './AppearanceEditor';
@@ -552,7 +552,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     pinType: 'input' | 'output';
     x: number;
     y: number;
-    direction?: LogisimWireDirection;
+    direction?: WireDirection;
     hasDragged?: boolean;
     clickedWireId?: string;
     branchPoint?: { x: number; y: number };
@@ -1094,13 +1094,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     .join(',');
   // The chiptune buzzer plays one note per clock step: it goes silent while any clock runs above SOUND_MAX_HZ (its
   // notes would be clicks, and redoing the audio nodes on every run is heavy); it sounds again once the rates drop.
-  // A tone generator (evoBuzzer) then goes silent only when such a clock reaches it through the wires and parts before
-  // it (evoRateMuted), so a steady tone or a melody of a slow clock keeps sounding beside a fast clock.
+  // A tone generator (toneGenerator) then goes silent only when such a clock reaches it through the wires and parts before
+  // it (toneRateMuted), so a steady tone or a melody of a slow clock keeps sounding beside a fast clock.
   const soundRateMuted =
     isRunning && clockRatesKey !== '' && clockRatesKey.split(',').some((entry) => Number(entry.slice(entry.lastIndexOf('=') + 1)) > SOUND_MAX_HZ);
-  const [evoRateMuted, setEvoRateMuted] = useState(false);
+  const [toneRateMuted, setToneRateMuted] = useState(false);
   // The notes about it light up only when a sound part is silent for it
-  const soundRateMutedShown = (soundRateMuted && components.some((c) => c.type === 'buzzer')) || (isRunning && evoRateMuted);
+  const soundRateMutedShown = (soundRateMuted && components.some((c) => c.type === 'buzzer')) || (isRunning && toneRateMuted);
   // Simulated time since each rate's last tick; kept across effect re-runs (a rate change restarts the loop)
   const clockPhaseRef = useRef<Record<string, number>>({});
   // The wires the canvas shows. Several frames' runs may queue up before React renders, so a run also notes the wires
@@ -2134,7 +2134,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Logisim-evolution buzzers: each sounding one (inside subcircuits too) loops the clip evolution's sound thread
   // would build for it, made again when its frequency, volume, duty cycle or settings change
-  const evoBuzzerSoundsRef = useRef(new Map<string, { src: AudioBufferSourceNode; key: string }>());
+  const toneGeneratorSoundsRef = useRef(new Map<string, { src: AudioBufferSourceNode; key: string }>());
   useEffect(() => {
     const want = new Map<string, { key: string; comp: CircuitComponentInstance }>();
     let rateMuted = false;
@@ -2151,13 +2151,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       const reached = partsReachedFrom(components, wires, fast);
       const walk = (list: CircuitComponentInstance[], path: string, silent: boolean) => {
         for (const c of list) {
-          if (c.type === 'evoBuzzer') {
-            if (!evoBuzzerSounding(c)) continue;
+          if (c.type === 'toneGenerator') {
+            if (!toneGeneratorSounding(c)) continue;
             if (silent || (path === '' && reached.has(c.id))) {
               rateMuted = true;
               continue;
             }
-            const g = getEvoBuzzerConfig(c);
+            const g = getToneGeneratorConfig(c);
             const st = c.state;
             want.set(path + c.id, { key: [st.buzzerHz, st.buzzerVol, st.buzzerPw, g.wave, g.channel, g.smoothLevel, g.smoothWidth].join('|'), comp: c });
           } else if (c.type === 'subcircuit' && c.state.subcircuitInternal) {
@@ -2167,8 +2167,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       };
       walk(components, '', false);
     }
-    setEvoRateMuted(rateMuted);
-    const playing = evoBuzzerSoundsRef.current;
+    setToneRateMuted(rateMuted);
+    const playing = toneGeneratorSoundsRef.current;
     for (const [id, s] of playing) {
       if (want.get(id)?.key === s.key) continue;
       try {
@@ -2184,10 +2184,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     if (!ctx) return;
     for (const [id, w] of want) {
       if (playing.has(id)) continue;
-      const g = getEvoBuzzerConfig(w.comp);
+      const g = getToneGeneratorConfig(w.comp);
       const st = w.comp.state;
       try {
-        const snd = evoBuzzerSamples({ hz: st.buzzerHz ?? 0, vol: st.buzzerVol ?? 0, pw: st.buzzerPw ?? 128, wave: g.wave, channel: g.channel, smoothLevel: g.smoothLevel, smoothWidth: g.smoothWidth });
+        const snd = toneGeneratorSamples({ hz: st.buzzerHz ?? 0, vol: st.buzzerVol ?? 0, pw: st.buzzerPw ?? 128, wave: g.wave, channel: g.channel, smoothLevel: g.smoothLevel, smoothWidth: g.smoothWidth });
         const buf = ctx.createBuffer(2, snd.left.length, snd.sampleRate);
         buf.getChannelData(0).set(snd.left);
         buf.getChannelData(1).set(snd.right);
@@ -2203,7 +2203,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     }
   }, [components, wires, isRunning, isSoundMuted, soundRateMuted, clockRatesKey, getAudioContext]);
   useEffect(() => {
-    const playing = evoBuzzerSoundsRef.current;
+    const playing = toneGeneratorSoundsRef.current;
     return () => {
       for (const s of playing.values()) {
         try {
@@ -2398,7 +2398,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     if (wiringFrom) {
       const curSnap = snapPt10(coords);
       const startSnap = snapPt10({ x: wiringFrom.x, y: wiringFrom.y });
-      const nextDir = computeLogisimWireDirection(startSnap, curSnap, wiringFrom.direction || DIR_NONE);
+      const nextDir = computeWireDirection(startSnap, curSnap, wiringFrom.direction || DIR_NONE);
       const dragged = wiringFrom.hasDragged || curSnap.x !== startSnap.x || curSnap.y !== startSnap.y;
       if (nextDir !== wiringFrom.direction || dragged !== wiringFrom.hasDragged) {
         setWiringFrom((prev) => (prev ? { ...prev, direction: nextDir, hasDragged: dragged } : null));
@@ -3726,8 +3726,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         }
       } else {
         // 2. Otherwise compute the 1 or 2 orthogonal segments from Logisim's direction-locked L-bend
-        const dir = computeLogisimWireDirection(startPt, endPt, wiringFrom.direction || DIR_NONE);
-        const segs = getLogisimWiringToolSegments(startPt, endPt, dir, components, prev);
+        const dir = computeWireDirection(startPt, endPt, wiringFrom.direction || DIR_NONE);
+        const segs = getWiringToolSegments(startPt, endPt, dir, components, prev);
         if (segs.length === 0) return prev;
 
         const addedWires: CircuitWire[] = segs.map((seg, idx) => ({
@@ -4979,7 +4979,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         return tc('toolbox.audio');
       },
       icon: '🔊',
-      types: ['buzzer', 'evoBuzzer'] as ComponentType[],
+      types: ['buzzer', 'toneGenerator'] as ComponentType[],
     },
     // TTL chips (Aşama 4), one group per kind, only the kinds that have chips
     ...TTL_GROUPS
@@ -8556,8 +8556,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               const p1 = snapPt10(mousePos);
               if (p0.x === p1.x && p0.y === p1.y) return null;
 
-              const dir = computeLogisimWireDirection(p0, p1, wiringFrom.direction || DIR_NONE);
-              const segs = getLogisimWiringToolSegments(p0, p1, dir, components, wires);
+              const dir = computeWireDirection(p0, p1, wiringFrom.direction || DIR_NONE);
+              const segs = getWiringToolSegments(p0, p1, dir, components, wires);
               if (segs.length === 0) return null;
 
               let previewPath = `M ${segs[0].e0.x},${segs[0].e0.y}`;
@@ -9344,7 +9344,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     ))}
                   </select>
                 </div>
-                {appearDef.appearance?.style === 'logisim_evolution' && (
+                {appearDef.appearance?.style === 'nameStrip' && (
                   <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2">
                     <span className={`text-[11px] font-semibold ${rowLabel}`}>{tc('attr.fixedSize')}</span>
                     <div className="flex gap-1" title={tc('attr.fixedSizeTip')}>
@@ -12310,4 +12310,4 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 };
 
 // Backward-compatible alias export
-export const LogisimSimulator = LogicCircuitSimulator;
+export const CircuitSimulator = LogicCircuitSimulator;

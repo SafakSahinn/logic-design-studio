@@ -4,7 +4,7 @@ The FPGA board definitions in this folder use the Logisim-evolution board XML fo
 
 ## From Logisim-evolution (GPL-3.0)
 
-Every file whose entry in `index.json` has `"origin": "evo"` (31 files) is copied unchanged, apart from line
+Every file whose entry in `index.json` has `"origin": "imported"` (31 files) is copied unchanged, apart from line
 endings, from Logisim-evolution v5.0.0:
 
 - Repository: https://github.com/logisim-evolution/logisim-evolution

@@ -34,15 +34,15 @@ export interface TclPartState {
   /** Bumped by a restart (and a simulation reset): the script starts again in a new interpreter */
   epoch?: number;
   // --- run state (unset = power-on) ---
-  /** Tick and run of the last logisimForce, and the inputs it saw */
+  /** Tick and run of the last tickForce, and the inputs it saw */
   tick?: number;
   forceRun?: number;
   forcedWith?: string;
   /** Inputs of the last call into the script (force or examine) */
   seen?: string;
-  /** Output values of the last logisimForce, one binary string per output pin (MSB first, X for unknown) */
+  /** Output values of the last tickForce, one binary string per output pin (MSB first, X for unknown) */
   out?: string[];
-  /** The last error, until the next successful logisimForce (a load error stays until the script changes) */
+  /** The last error, until the next successful tickForce (a load error stays until the script changes) */
   error?: TclScriptError;
   /** The last console lines (echo / puts), at most LOG_LINES; logMark = where the current tick's lines start */
   log?: string[];

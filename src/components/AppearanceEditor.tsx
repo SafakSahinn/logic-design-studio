@@ -658,7 +658,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
   const handleSize = 6 / zoom;
   const portStroke = dark ? '#93c5fd' : '#2563eb';
 
-  const reset = (kind: 'custom' | 'logisim_evolution' | 'classic' | 'evolution') => {
+  const reset = (kind: 'custom' | 'nameStrip' | 'classic' | 'evolution') => {
     cancelPending();
     commit(portsOnTop(resetShapes(def, kind)), new Set());
   };
@@ -1216,7 +1216,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
                   <RotateCcw className="w-3 h-3 inline mr-1" />
                   {tp('appearance.resetCustom')}
                 </button>
-                <button className={textBtn} onClick={() => reset('logisim_evolution')} title={tp('appearance.resetBandTip')}>
+                <button className={textBtn} onClick={() => reset('nameStrip')} title={tp('appearance.resetBandTip')}>
                   {tp('appearance.resetBand')}
                 </button>
                 <button className={textBtn} onClick={() => reset('classic')} title={tp('appearance.resetClassicTip')}>

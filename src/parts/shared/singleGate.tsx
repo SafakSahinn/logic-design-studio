@@ -1,5 +1,5 @@
 // NOT gate and buffer (Logisim Gates NOT Gate / Buffer): what the two one-input gates share. Moved out of
-// circuitEngine, circuitAnalyzer, hdlGenerator and LogisimSimulator in Aşama 7e-5b. Input 'in' on the left, output
+// circuitEngine, circuitAnalyzer, hdlGenerator and CircuitSimulator in Aşama 7e-5b. Input 'in' on the left, output
 // 'out' on the right; both take the gate width, and the output mode of the logic gates applies (see ./gate.ts).
 import type { ReactNode } from 'react';
 import type { CircuitComponentInstance } from '../../types/circuit';

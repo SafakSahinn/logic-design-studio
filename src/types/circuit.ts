@@ -226,7 +226,7 @@ export interface CircuitComponentInstance {
      * Logisim 2.7.1-rule part of a project file saved before Aşama 7a-3, converted when it is opened
      * (utils/legacyMemory)
      */
-    memFlavor?: 'logisim' | 'evolution';
+    memFlavor?: 'evolution';
     /** RAM of an older file, 2.7.1 rules: data bus (Logisim 'bus'; unset = combined); read only by the conversion */
     ramBus?: 'combined' | 'asynch' | 'separate';
     /** RAM: data bus (evolution 'databus': bidir / bibus / bibusControlled); unset = separate */
@@ -462,16 +462,16 @@ export interface CustomSubcircuit {
 
 /**
  * Logisim-evolution circuit appearance attribute: 'classic' (Logisim 2.7.1's box), 'evolution' (the Holy Cross
- * box; evolution's option value "evolution"), 'logisim_evolution' (evolution's own look), 'custom' (drawn in the
+ * box; evolution's option value "evolution"), 'nameStrip' (evolution's own look), 'custom' (drawn in the
  * appearance editor) plus our own 'chip'
  */
-export type SubcircuitAppearanceStyle = 'chip' | 'classic' | 'evolution' | 'logisim_evolution' | 'custom';
+export type SubcircuitAppearanceStyle = 'chip' | 'classic' | 'evolution' | 'nameStrip' | 'custom';
 
 export interface SubcircuitAppearance {
   style: SubcircuitAppearanceStyle;
   /** The drawing of a custom appearance, in evolution's appearance coordinates (bottom first) */
   shapes?: AppearanceShape[];
-  /** Evolution's "fixed size" for the named box (logisim_evolution style); unset = false like a new evolution circuit */
+  /** Evolution's "fixed size" for the named box (nameStrip style); unset = false like a new evolution circuit */
   fixedSize?: boolean;
 }
 

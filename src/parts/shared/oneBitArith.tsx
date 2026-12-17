@@ -4,7 +4,7 @@
 import type { PinDefinition } from '../../types/circuit';
 import type { PartId } from '../ids';
 import type { DrawContext, PartDefinition } from '../registry';
-import { logisimDiff, logisimSum } from './arith';
+import { bitDiff, bitSum } from './arith';
 
 export interface OneBitKind {
   /** Subtractor (difference / borrow) instead of adder (sum / carry) */
@@ -84,11 +84,11 @@ export function oneBitArithPart(id: PartId, kind: OneBitKind): PartDefinition {
     pure: true,
     simulate: (_comp, { raw, setOut }) => {
       if (sub) {
-        const { diff, borrow } = logisimDiff([raw[0]], [raw[1]], raw[2] ?? 'Z');
+        const { diff, borrow } = bitDiff([raw[0]], [raw[1]], raw[2] ?? 'Z');
         setOut(0, diff[0]);
         setOut(1, borrow);
       } else {
-        const { sum, carry } = logisimSum([raw[0]], [raw[1]], raw[2] ?? 'Z');
+        const { sum, carry } = bitSum([raw[0]], [raw[1]], raw[2] ?? 'Z');
         setOut(0, sum[0]);
         setOut(1, carry);
       }

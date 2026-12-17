@@ -50,7 +50,7 @@ const not = (x: string, lang: HdlLang) => (lang === 'verilog' ? `~${x}` : `not $
 export function writeTopLevel(plan: TopLevelPlan, lang: HdlLang, options: WrapperOptions = {}): string {
   const c = lang === 'verilog' ? '//' : '--';
   const helpers = new Set<HelperModule>();
-  if (plan.clocks.some((k) => k.halfPeriod > 0)) helpers.add('LogisimClockDivider');
+  if (plan.clocks.some((k) => k.halfPeriod > 0)) helpers.add('ClockDivider');
   for (const d of plan.drivers) helpers.add(driverModule(d));
 
   const out: string[] = [
@@ -243,7 +243,7 @@ function topVerilog(plan: TopLevelPlan): string[] {
     out.push(`  // Clock ${clockComment(k, plan.oscillatorHz)}`);
     if (k.halfPeriod > 0) {
       out.push(
-        `  LogisimClockDivider #(${verilogDividerParams(k)}) clock${i} (`,
+        `  ClockDivider #(${verilogDividerParams(k)}) clock${i} (`,
         `    .fpgaGlobalClock(${FPGA_CLOCK}),`,
         `    .clockOut(s_clock_${k.port})`,
         '  );'
@@ -292,7 +292,7 @@ function topVhdl(plan: TopLevelPlan): string[] {
     out.push(`  -- Clock ${clockComment(k, plan.oscillatorHz)}`);
     if (k.halfPeriod > 0) {
       out.push(
-        `  clock${i} : entity work.LogisimClockDivider`,
+        `  clock${i} : entity work.ClockDivider`,
         `    generic map (${dividerGenerics(k)
           .map(([n, v]) => `${n} => ${v}`)
           .join(', ')})`,

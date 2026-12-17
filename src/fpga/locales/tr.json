@@ -65,7 +65,7 @@
       "matrixKeypad": "Tuş takımı \"{{name}}\": satır / sütun portları Pmod KYPD gibi harici bir tuş takımına gider; bunları elle konnektör pinlerine eşleyin (sütunlara pull-up gerekir).",
       "joystick": "Joystick \"{{name}}\": kartta joystick yok; X / Y'yi elle harici bir joystick / ADC'nin sayısal çıkışına ya da anahtarlara eşleyin.",
       "realTimeClock": "Gerçek zaman saati \"{{name}}\": FPGA'da duvar saati yok; değeri harici bir RTC'den ya da kart saatiyle sayan bir sayaçtan verin.",
-      "evoBuzzer": "Ses üreteci \"{{name}}\": portları (frekans, EN, ses, doluluk oranı) pinlerde doğrudan ses vermez; bunları kart saatiyle sayan bir ton (PWM) üretecine ya da ses kodeğine bağlayın, çıkışını kartın ses / buzzer pinine eşleyin.",
+      "toneGenerator": "Ses üreteci \"{{name}}\": portları (frekans, EN, ses, doluluk oranı) pinlerde doğrudan ses vermez; bunları kart saatiyle sayan bir ton (PWM) üretecine ya da ses kodeğine bağlayın, çıkışını kartın ses / buzzer pinine eşleyin.",
       "buzzer": "Buzzer \"{{name}}\": EN ve nota portlarını kart saatiyle sayan bir ton (PWM) üretecine bağlayın, çıkışını kartın ses / buzzer pinine eşleyin.",
       "digitalOscilloscope": "Dijital osiloskop \"{{name}}\": portları (CLK, girişler, EN, CLR) kartta bir gösterge değil; FPGA'nın gömülü mantık analizörüyle (Xilinx ILA, Intel SignalTap) izleyin ya da harici bir mantık analizörüne giden pinlere elle eşleyin.",
       "keyboard": "Klavye \"{{name}}\": kartta yok; OUT / AV'yi bir UART ya da PS/2 alıcısının çıkışına, RE / CK / CLR'yi ona bağlayın (ya da elle konnektör pinlerine eşleyin).",

@@ -98,7 +98,7 @@ import './bcdTo7Seg';
 import './binToBcd';
 import './bcdToSevenSegment';
 import './buzzer';
-import './evoBuzzer';
+import './toneGenerator';
 import './digitalOscilloscope';
 import './dipSwitch';
 import './joystick';
@@ -208,8 +208,8 @@ export {
   configureArithPins,
   getArithConfig,
   getArithMode,
-  logisimDiff,
-  logisimSum,
+  bitDiff,
+  bitSum,
   shifterDistBits,
   type ArithConfig,
   type ArithType,
@@ -284,17 +284,17 @@ export {
 export { HEX_7SEG_MAP } from './bcdTo7Seg/model';
 export { CHIPTUNE_NOTE_FREQS, CHIPTUNE_NOTE_NAMES } from './buzzer/model';
 export {
-  EVO_BUZZER_DEFAULT_VOL_WIDTH,
-  EVO_BUZZER_FREQ_BITS,
-  EVO_BUZZER_PW_BITS,
-  configureEvoBuzzerPins,
-  evoBuzzerSamples,
-  evoBuzzerSounding,
-  getEvoBuzzerConfig,
-  type EvoBuzzerChannel,
-  type EvoBuzzerConfig,
-  type EvoBuzzerWave,
-} from './evoBuzzer/model';
+  TONE_GENERATOR_DEFAULT_VOL_WIDTH,
+  TONE_GENERATOR_FREQ_BITS,
+  TONE_GENERATOR_PW_BITS,
+  configureToneGeneratorPins,
+  toneGeneratorSamples,
+  toneGeneratorSounding,
+  getToneGeneratorConfig,
+  type ToneGeneratorChannel,
+  type ToneGeneratorConfig,
+  type ToneGeneratorWave,
+} from './toneGenerator/model';
 export {
   OSC_DEFAULT_COLOR,
   OSC_DEFAULT_INPUTS,

@@ -10,7 +10,7 @@ import type {
 import {
   buildClassicAppearance,
   buildDefaultCustomAppearance,
-  buildEvolutionAppearance,
+  buildNameStripAppearance,
   buildHolyCrossAppearance,
   subcircuitAppearancePins,
   subcircuitAppearanceShapes,
@@ -34,7 +34,7 @@ type Pt = { x: number; y: number };
 
 /** The appearance styles of a custom IC; label and title are read in the current UI language (getters) */
 export const APPEARANCE_STYLE_OPTIONS: ReadonlyArray<{ readonly value: SubcircuitAppearanceStyle; readonly label: string; readonly title: string }> = (
-  ['chip', 'classic', 'evolution', 'logisim_evolution', 'custom'] as const
+  ['chip', 'classic', 'evolution', 'nameStrip', 'custom'] as const
 ).map((value) => ({
   value,
   get label() {
@@ -113,9 +113,9 @@ export function editorStartShapes(def: CustomSubcircuit): AppearanceShape[] {
 }
 
 /** evolution's two reset buttons: the default custom start, or the Logisim-evolution box with fixed size */
-export function resetShapes(def: CustomSubcircuit, kind: 'custom' | 'logisim_evolution' | 'classic' | 'evolution'): AppearanceShape[] {
+export function resetShapes(def: CustomSubcircuit, kind: 'custom' | 'nameStrip' | 'classic' | 'evolution'): AppearanceShape[] {
   const pins = subcircuitAppearancePins(def);
-  if (kind === 'logisim_evolution') return buildEvolutionAppearance(pins, def.name, true);
+  if (kind === 'nameStrip') return buildNameStripAppearance(pins, def.name, true);
   if (kind === 'classic') return buildClassicAppearance(pins);
   if (kind === 'evolution') return buildHolyCrossAppearance(pins, def.name);
   return buildDefaultCustomAppearance(pins);
@@ -301,12 +301,12 @@ export function shapeBox(s: AppearanceShape): { minX: number; minY: number; maxX
 // ---------------------------------------------------------------------------------------------------------
 
 /** Evolution's Bounds: integer corner and size, a point inside when x <= px < x + w */
-type EvoBounds = { x: number; y: number; w: number; h: number };
+type ShapeBounds = { x: number; y: number; w: number; h: number };
 
-const expandB = (b: EvoBounds, d: number): EvoBounds => (d === 0 ? b : { x: b.x - d, y: b.y - d, w: b.w + 2 * d, h: b.h + 2 * d });
+const expandB = (b: ShapeBounds, d: number): ShapeBounds => (d === 0 ? b : { x: b.x - d, y: b.y - d, w: b.w + 2 * d, h: b.h + 2 * d });
 
 /** Bounds.add(x, y) */
-function addPt(b: EvoBounds, x: number, y: number): EvoBounds {
+function addPt(b: ShapeBounds, x: number, y: number): ShapeBounds {
   let { x: nx, y: ny, w, h } = b;
   if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return b;
   if (x < b.x) {
@@ -350,8 +350,8 @@ function distToPath(p: Pt, pts: Pt[], closed: boolean): number {
 }
 
 /** CanvasObject.getBounds of a shape (the stroke counts from width 2 on, as evolution's shapes) */
-export function evoBounds(s: AppearanceShape, out?: ReadonlySet<string>): EvoBounds {
-  const half = (b: EvoBounds) => (strokeOf(s) < 2 || paintType(s) === 'fill' ? b : expandB(b, Math.trunc(strokeOf(s) / 2)));
+export function shapeBounds(s: AppearanceShape, out?: ReadonlySet<string>): ShapeBounds {
+  const half = (b: ShapeBounds) => (strokeOf(s) < 2 || paintType(s) === 'fill' ? b : expandB(b, Math.trunc(strokeOf(s) / 2)));
   switch (s.kind) {
     case 'rect':
     case 'oval':
@@ -393,7 +393,7 @@ export function evoBounds(s: AppearanceShape, out?: ReadonlySet<string>): EvoBou
 }
 
 /** CanvasObject.contains(loc, false): a stroke-only shape only on its outline */
-export function evoContains(s: AppearanceShape, p: Pt, out?: ReadonlySet<string>): boolean {
+export function shapeContains(s: AppearanceShape, p: Pt, out?: ReadonlySet<string>): boolean {
   const inRect = (x: number, y: number, w: number, h: number) => p.x >= x && p.x < x + w && p.y >= y && p.y < y + h;
   switch (s.kind) {
     case 'rect':
@@ -456,25 +456,25 @@ export function evoContains(s: AppearanceShape, p: Pt, out?: ReadonlySet<string>
  * AbstractCanvasObject.overlaps: the bounds meet in an area and some point of it lies in both shapes. Evolution
  * tries 50 random points; this looks at the points of the common area (thinned out on large areas).
  */
-export function evoOverlaps(a: AppearanceShape, b: AppearanceShape, out?: ReadonlySet<string>): boolean {
-  const A = evoBounds(a, out);
-  const B = evoBounds(b, out);
+export function shapesOverlap(a: AppearanceShape, b: AppearanceShape, out?: ReadonlySet<string>): boolean {
+  const A = shapeBounds(a, out);
+  const B = shapeBounds(b, out);
   const x0 = Math.max(A.x, B.x);
   const y0 = Math.max(A.y, B.y);
   const x1 = Math.min(A.x + A.w, B.x + B.w);
   const y1 = Math.min(A.y + A.h, B.y + B.h);
   if (x1 <= x0 || y1 <= y0) return false;
   const step = Math.max(1, Math.ceil(Math.sqrt(((x1 - x0) * (y1 - y0)) / 4000)));
-  for (let y = y0; y < y1; y += step) for (let x = x0; x < x1; x += step) if (evoContains(a, { x, y }, out) && evoContains(b, { x, y }, out)) return true;
+  for (let y = y0; y < y1; y += step) for (let x = x0; x < x1; x += step) if (shapeContains(a, { x, y }, out) && shapeContains(b, { x, y }, out)) return true;
   return false;
 }
 
 /** ShowStateDialog.pickPlacement: down 10 at a time; past the bottom of the drawing, one column right and back to its top */
-function pickPlacement(avoid: AppearanceShape[], shape: AppearanceDynamicShape, box: EvoBounds, out: ReadonlySet<string>): AppearanceDynamicShape {
+function pickPlacement(avoid: AppearanceShape[], shape: AppearanceDynamicShape, box: ShapeBounds, out: ReadonlySet<string>): AppearanceDynamicShape {
   let s = shape;
-  for (let guard = 0; guard < 20000 && avoid.some((o) => evoOverlaps(s, o, out)); guard++) {
+  for (let guard = 0; guard < 20000 && avoid.some((o) => shapesOverlap(s, o, out)); guard++) {
     s = { ...s, y: s.y + 10 };
-    if (s.x < box.x + box.w && s.y + evoBounds(s).h >= box.y + box.h) s = { ...s, x: s.x + 10, y: Math.trunc((box.y + 9) / 10) * 10 };
+    if (s.x < box.x + box.w && s.y + shapeBounds(s).h >= box.y + box.h) s = { ...s, x: s.x + 10, y: Math.trunc((box.y + 9) / 10) * 10 };
   }
   return s;
 }
@@ -492,9 +492,9 @@ export const dynamicPathKey = (path: string[]) => path.join('\u0000');
 export function applyShowState(def: CustomSubcircuit, shapes: AppearanceShape[], checked: string[][], keepOrder = false): AppearanceShape[] {
   const want = new Set(checked.map(dynamicPathKey));
   const out = new Set(def.ports.filter((p) => p.type === 'output').map((p) => p.id));
-  let box: EvoBounds | null = null;
+  let box: ShapeBounds | null = null;
   for (const s of shapes) {
-    const b = evoBounds(s, out);
+    const b = shapeBounds(s, out);
     box = !box ? b : { x: Math.min(box.x, b.x), y: Math.min(box.y, b.y), w: Math.max(box.x + box.w, b.x + b.w) - Math.min(box.x, b.x), h: Math.max(box.y + box.h, b.y + b.h) - Math.min(box.y, b.y) };
   }
   const bbox = box ?? { x: 0, y: 0, w: 0, h: 0 };

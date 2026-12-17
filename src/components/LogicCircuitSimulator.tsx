@@ -1,2 +1,2 @@
-export { LogicCircuitSimulator, LogisimSimulator } from './LogisimSimulator';
-export type { LogicCircuitSimulatorProps } from './LogisimSimulator';
+export { LogicCircuitSimulator, CircuitSimulator } from './CircuitSimulator';
+export type { LogicCircuitSimulatorProps } from './CircuitSimulator';

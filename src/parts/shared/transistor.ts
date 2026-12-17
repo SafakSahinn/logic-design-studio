@@ -1,5 +1,5 @@
 // Transistor / transmission gate (Logisim std/wiring Transistor, TransmissionGate): what the two parts share. Moved out
-// of circuitEngine, componentAttributes, hdlGenerator and LogisimSimulator in Aşama 7e-4b. Input 0 is the source,
+// of circuitEngine, componentAttributes, hdlGenerator and CircuitSimulator in Aşama 7e-4b. Input 0 is the source,
 // input 1 the gate (the P gate of a transmission gate, whose input 2 is the N gate on the opposite side); the output
 // is the drain. The source and the drain take the gate width (the engine's GATE_WIDTH_TYPES / setGateWidth, shared
 // with the logic gates), the gates stay 1 bit.

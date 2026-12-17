@@ -301,7 +301,7 @@ export const bigToBits = (n: bigint, w: number): SignalValue[] => {
 
 // Logisim's adder (Adder.computeSum): a carry-in that is x or floating counts as 0; an E or
 // undefined bit makes that sum bit E or x, and the carry spreads it to every higher bit
-export const logisimSum = (a: SignalValue[], b: SignalValue[], cin: SignalValue): { sum: SignalValue[]; carry: SignalValue } => {
+export const bitSum = (a: SignalValue[], b: SignalValue[], cin: SignalValue): { sum: SignalValue[]; carry: SignalValue } => {
   let carry: SignalValue = cin === 'X' || cin === 'Z' ? 0 : cin;
   const sum: SignalValue[] = [];
   for (let i = 0; i < a.length; i++) {
@@ -326,7 +326,7 @@ export const logisimSum = (a: SignalValue[], b: SignalValue[], cin: SignalValue)
 
 // Logisim's subtractor: A + NOT B + NOT Bin, borrow = NOT carry (NOT of a non-level is E,
 // so an undefined B gives E); a borrow-in that is x or floating counts as 0
-export const logisimDiff = (a: SignalValue[], b: SignalValue[], bin: SignalValue): { diff: SignalValue[]; borrow: SignalValue } => {
-  const { sum, carry } = logisimSum(a, b.map(sigNot), sigNot(bin === 'X' || bin === 'Z' ? 0 : bin));
+export const bitDiff = (a: SignalValue[], b: SignalValue[], bin: SignalValue): { diff: SignalValue[]; borrow: SignalValue } => {
+  const { sum, carry } = bitSum(a, b.map(sigNot), sigNot(bin === 'X' || bin === 'Z' ? 0 : bin));
   return { diff: sum, borrow: sigNot(carry) };
 };

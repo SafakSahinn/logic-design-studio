@@ -1,6 +1,6 @@
 // The multi-input logic gates (Logisim Gates AND / OR / NAND / NOR / XOR / XNOR / Odd Parity / Even Parity): what
 // the eight gates share. Moved out of circuitEngine, componentAttributes, circuitAnalyzer, hdlGenerator and
-// LogisimSimulator in Aşama 7e-5c. Inputs 'in0'..'inN' on the left (2..32; the body grows past 5), output 'out' in the
+// CircuitSimulator in Aşama 7e-5c. Inputs 'in0'..'inN' on the left (2..32; the body grows past 5), output 'out' in the
 // middle of the right side. Every input can be negated (state.negated, input slots from 0); XOR / XNOR can be
 // "exactly one 1" with more than two inputs (state.xorMode 'one'); the gate width and output mode work as on every
 // gate (./gate.ts).
