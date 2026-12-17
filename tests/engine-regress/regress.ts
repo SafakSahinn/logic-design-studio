@@ -22,6 +22,8 @@
 //   Purity may be per instance (pureOf, 7g-5c-4a), and the cached order follows a changed answer.
 // - pure ICs (7g-5c-4b): an IC whose inner circuit is pure is a pure part, so a clock through it arrives in time;
 //   state, a loop, a source or a clock port inside, or an IC holding itself, make it not pure.
+//   An IC's output ports depend on the input ports whose inner pins reach them (IC pureDeps), so an output wired
+//   into an input it does not read is no loop.
 // - fast mode (7g-5c-3): a loop of pure parts falls back to unit delay (and says so); presets and random synchronous
 //   circuits end every tick as in unit delay; a reconverging gate is evaluated once per change.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -31,7 +33,7 @@ import type { SignalValue } from '../../src/types/logic';
 import { configureArithPins } from '../../src/parts/shared/arith';
 import { ttlChipOf } from '../../src/parts/ttl/chips';
 import { configureSplitter } from '../../src/parts/splitter/model';
-import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit, subcircuitIsPure } from '../../src/utils/subcircuitManager';
+import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit, subcircuitIsPure, subcircuitPureDeps } from '../../src/utils/subcircuitManager';
 import { generateExhaustiveTestVector, runCircuitTestbench } from '../../src/utils/testVectorRunner';
 import { te } from '../../src/utils/engineText';
 import { DEFAULT_SIMULATION_SETTINGS, readSimulationSettings, simulationOptionsOf } from '../../src/utils/simulationSettings';
@@ -1237,6 +1239,65 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
     registerSubcircuit(icBuf);
     getSubcircuitDefinition('sub_missing');
     if (getSubcircuitDefinition('sub_builtin_full_adder') === adder) errors.push('pure IC: an unknown id is not looked for again after the library changed');
+  }
+
+  // IC pin groups (IC pureDeps): an IC of two units (Y = A through a buffer, Z = NOT B) gives each output port the
+  // input port it reads, so its Y wired into its own B is no loop (fast mode runs, as unit delay), Y into A is one;
+  // an IC holding it with that wire inside is pure. Replaced by Y = A AND B, the cached order and the holding IC
+  // follow (a loop, not pure), and put back, the answer is the same array again.
+  {
+    const twoUnits = (name: string, yReadsB: boolean, id?: string) => {
+      const b = builder();
+      const a = b.mk('switch', (c) => ({ ...c, label: 'A' }));
+      const bIn = b.mk('switch', (c) => ({ ...c, label: 'B' }));
+      let y: [C, string];
+      if (yReadsB) {
+        const and = b.mk('and');
+        b.link(a, 'Q', and, 'A');
+        b.link(bIn, 'Q', and, 'B');
+        y = [and, 'Y'];
+      } else y = b.chain(a, 'Q', 1);
+      b.link(y[0], y[1], b.mk('led', (c) => ({ ...c, label: 'Y' })), 'D');
+      const z = b.nots(bIn, 'Q', 1);
+      b.link(z[0], z[1], b.mk('led', (c) => ({ ...c, label: 'Z' })), 'D');
+      const made = buildSubcircuitFromSelection(name, name, '', b.comps, geo(b.comps, b.wires), b.comps);
+      const def = id ? { ...made, id } : made;
+      registerSubcircuit(def);
+      return def;
+    };
+    const groups = (def: CustomSubcircuit) => {
+      const deps = subcircuitPureDeps(def);
+      const ins = def.ports.filter((p) => p.type === 'input'), outs = def.ports.filter((p) => p.type === 'output');
+      return deps ? outs.map((p, o) => `${p.name}:${deps[o].map((i) => ins[i].name).join('')}`).sort().join(' ') : 'none';
+    };
+    const icGroups = twoUnits('ICGROUPS', false);
+    const fed = (into: 'A' | 'B') => {
+      const b = builder();
+      const clk = b.mk('clock');
+      const ic = b.mk((x) => createSubcircuitInstance(icGroups, x, 0));
+      b.link(clk, 'CLK', ic, into === 'B' ? 'A' : 'B');
+      b.link(ic, 'Y', ic, into);
+      b.led([ic, 'Z']);
+      return b;
+    };
+    const intoB = fed('B'), intoA = fed('A');
+    const icHolding = wrapIc('ICGROUPSHOLD', (b, a) => {
+      const ic = b.mk((x) => createSubcircuitInstance(icGroups, x, 0));
+      b.link(a, 'Q', ic, 'A');
+      b.link(ic, 'Y', ic, 'B');
+      return [ic, 'Z'];
+    });
+    const state = () => `${groups(getSubcircuitDefinition(icGroups.id)!)} / ${fastOrderOf(intoB.comps, intoB.wires).fastLoop} ${fastOrderOf(intoA.comps, intoA.wires).fastLoop} / ${groups(icHolding)}`;
+    const before = state();
+    if (before !== 'Y:A Z:B / false true / Y:A') errors.push(`IC pin groups: ${before} (expected Y:A Z:B / false true / Y:A)`);
+    if (compare('IC output into its own input it does not read', intoB.comps, intoB.wires, 8)) errors.push('IC pin groups: an IC output into an input it does not read falls back');
+    const first = subcircuitPureDeps(icGroups);
+    twoUnits('ICGROUPS', true, icGroups.id);
+    const replaced = state();
+    if (replaced !== 'Y:AB Z:B / true true / none') errors.push(`IC pin groups: replaced definition gives ${replaced} (expected Y:AB Z:B / true true / none)`);
+    registerSubcircuit(icGroups);
+    const back = state();
+    if (back !== before || subcircuitPureDeps(icGroups) !== first) errors.push(`IC pin groups: put back gives ${back} (expected ${before}, the same array)`);
   }
 
   // Reconvergence: XOR(clock, clock through 3 NOTs). Unit delay evaluates the XOR when the clock arrives and again

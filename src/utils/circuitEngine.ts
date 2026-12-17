@@ -9,7 +9,7 @@ import type {
   TruthTableEntry,
 } from '../types/circuit';
 import { MAX_BIT_WIDTH, resolveDrivers, summarizeBits, type SignalValue } from '../types/logic';
-import { evaluateSubcircuitStateful, getSubcircuitDefinition, openSubcircuitTimed, peekSubcircuitDefinition, subcircuitInternalState, subcircuitIsPure, subcircuitPortWidth } from './subcircuitManager';
+import { evaluateSubcircuitStateful, getSubcircuitDefinition, openSubcircuitTimed, peekSubcircuitDefinition, subcircuitInternalState, subcircuitIsPure, subcircuitPortWidth, subcircuitPureDeps } from './subcircuitManager';
 import { subcircuitLayout, type SubcircuitLayout } from './subcircuitAppearance';
 import { repairWires, setComponentBodySizeResolver } from './wiringEngine';
 import { configureTtlPins, ttlChipOf, type InnerCircuit, type InnerPortReader, type SimContext } from '../parts';
@@ -536,6 +536,10 @@ setIcHost({
     const def = peekSubcircuitDefinition(id);
     return !!def && subcircuitIsPure(def);
   },
+  pureDeps: (id) => {
+    const def = peekSubcircuitDefinition(id);
+    return def && subcircuitPureDeps(def);
+  },
   layout: (comp) => subcircuitLayoutOf(comp),
 });
 
@@ -964,6 +968,11 @@ interface TopologyKey {
   wires: WireKey[];
   /** Per part: pure in fast mode (isPurePart), as levelPureParts read it */
   pure: boolean[];
+  /**
+   * Per pure part with pureOf (an IC), in part order: its pureDeps answer, which may change with its definition
+   * (compared by identity: the IC library keeps one answer per definition while it holds)
+   */
+  deps: (number[][] | undefined)[];
 }
 interface WireKey {
   id: string;
@@ -1195,10 +1204,85 @@ export function pureLoopIn(comps: CircuitComponentInstance[], wires: CircuitWire
   return compileTopology(comps, wires).fastLoop;
 }
 
-function topologyKeyOf(comps: CircuitComponentInstance[], wires: CircuitWire[]): TopologyKey {
-  const key: TopologyKey = { compIds: [], types: [], pinCounts: [], pinIds: [], pinKinds: [], pinGeo: [], joinKeys: [], bitLinks: [], wires: wires.map(wireKeyOf), pure: [] };
+/**
+ * Fast mode, for an IC's pureDeps: per target pin (by id), the indices of the source pins whose signal reaches it
+ * through wires and pure parts (a part with pureDeps passes an input on to the outputs that read it, another pure
+ * part to all its outputs); a part that is not pure ends a path. Signals are those of levelPureParts: the nets, on a
+ * bit net its threads. A pin the circuit does not have reaches every target and is reached by every source. Compiled
+ * afresh, as pureLoopIn.
+ */
+export function pureReach(comps: CircuitComponentInstance[], wires: CircuitWire[], sources: string[], targets: string[]): number[][] {
+  const t = compileTopology(comps, wires);
+  const threadCount = t.threadMembers.length;
+  const unitsOfNet = (ni: number) => (t.nets[ni].bitNet ? t.nets[ni].threads! : [threadCount + ni]);
+  const netsOfUnit = (u: number) => (u >= threadCount ? [u - threadCount] : t.threadMembers[u].map(([ni]) => ni));
+  const unitsOfPin = (id: string) => {
+    const ni = t.netOfPin.get(id);
+    return ni === undefined ? undefined : unitsOfNet(ni);
+  };
+  // First pin index of each part (inputs then outputs, as compileTopology numbers them)
+  const base: number[] = [];
+  let k = 0;
   for (const c of comps) {
-    key.pure.push(isPurePart(c));
+    base.push(k);
+    k += c.inputs.length + c.outputs.length;
+  }
+  // Per pure part: the outputs that read each input
+  const readersOf = new Map<number, number[][]>();
+  const outputsReading = (ci: number): number[][] => {
+    let r = readersOf.get(ci);
+    if (!r) {
+      const c = comps[ci];
+      const all = c.outputs.map((_, o) => o);
+      const deps = getPart(c.type)?.pureDeps?.(c);
+      // An output pureDeps leaves out reads every input
+      r = c.inputs.map((_, i) => all.filter((o) => !deps?.[o] || deps[o].includes(i)));
+      readersOf.set(ci, r);
+    }
+    return r;
+  };
+  const targetUnits = targets.map((id) => unitsOfPin(id));
+  const reach: number[][] = targets.map(() => []);
+  sources.forEach((id, s) => {
+    const start = unitsOfPin(id);
+    if (!start) {
+      reach.forEach((r) => r.push(s));
+      return;
+    }
+    const seen = new Set<number>(start);
+    const queue = [...start];
+    while (queue.length) {
+      const u = queue.pop()!;
+      for (const ni of netsOfUnit(u)) {
+        for (const p of t.nets[ni].readers) {
+          const ci = t.pinComp[p];
+          const i = p - base[ci];
+          if (!t.key.pure[ci] || i >= comps[ci].inputs.length) continue;
+          for (const o of outputsReading(ci)[i]) {
+            const ni2 = t.netOfPin.get(comps[ci].outputs[o].id);
+            if (ni2 === undefined) continue;
+            for (const u2 of unitsOfNet(ni2)) {
+              if (seen.has(u2)) continue;
+              seen.add(u2);
+              queue.push(u2);
+            }
+          }
+        }
+      }
+    }
+    targetUnits.forEach((units, j) => {
+      if (!units || units.some((u) => seen.has(u))) reach[j].push(s);
+    });
+  });
+  return reach;
+}
+
+function topologyKeyOf(comps: CircuitComponentInstance[], wires: CircuitWire[]): TopologyKey {
+  const key: TopologyKey = { compIds: [], types: [], pinCounts: [], pinIds: [], pinKinds: [], pinGeo: [], joinKeys: [], bitLinks: [], wires: wires.map(wireKeyOf), pure: [], deps: [] };
+  for (const c of comps) {
+    const pure = isPurePart(c);
+    key.pure.push(pure);
+    if (pure && getPart(c.type)?.pureOf) key.deps.push(getPart(c.type)!.pureDeps?.(c));
     key.compIds.push(c.id);
     key.types.push(c.type);
     key.pinCounts.push(c.inputs.length, c.outputs.length);
@@ -1229,6 +1313,7 @@ function topologyMatches(key: TopologyKey, comps: CircuitComponentInstance[], wi
   let p = 0;
   let j = 0;
   let b = 0;
+  let d = 0;
   const samePin = (pin: CircuitPin) => {
     const ok =
       key.pinIds[p] === pin.id &&
@@ -1242,7 +1327,9 @@ function topologyMatches(key: TopologyKey, comps: CircuitComponentInstance[], wi
   for (let ci = 0; ci < comps.length; ci++) {
     const c = comps[ci];
     if (key.compIds[ci] !== c.id || key.types[ci] !== c.type) return false;
-    if (key.pure[ci] !== isPurePart(c)) return false;
+    const pure = isPurePart(c);
+    if (key.pure[ci] !== pure) return false;
+    if (pure && getPart(c.type)?.pureOf && key.deps[d++] !== getPart(c.type)!.pureDeps?.(c)) return false;
     if (key.pinCounts[2 * ci] !== c.inputs.length || key.pinCounts[2 * ci + 1] !== c.outputs.length) return false;
     for (const pin of c.inputs) if (!samePin(pin)) return false;
     for (const pin of c.outputs) if (!samePin(pin)) return false;

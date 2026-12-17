@@ -45,6 +45,11 @@ export interface IcHost {
    * (subcircuitIsPure); false for an id not loaded (the library is not reloaded for it)
    */
   isPure(id: string): boolean;
+  /**
+   * Fast simulation: per output port of a pure IC, the input ports its value depends on (subcircuitPureDeps), the
+   * same array while the definition holds; undefined for an IC that is not pure or not loaded
+   */
+  pureDeps(id: string): number[][] | undefined;
   /** The drawn appearance of an instance, null for the chip look (also when its definition is not known) */
   layout(comp: CircuitComponentInstance): IcLayout | null;
   /** The body of an instance with a drawn appearance, null for the chip look (set by the canvas) */

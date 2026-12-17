@@ -711,9 +711,11 @@ export interface PartDefinition {
    * per output, by index, the indices of the inputs its value depends on. Fast mode then orders each set of outputs
    * on its own, so a unit wired into another unit of the same part is no loop. It must follow from the part's type
    * and pins alone, and list every input an output reads (an input left out would let the output be computed before
-   * that input settled). Unset: every output depends on every input.
+   * that input settled). Unset, or undefined from it: every output depends on every input. With pureOf set (an IC)
+   * it may follow from more than the type and pins: the engine then keeps its answer in the compiled netlist's key,
+   * compared by identity, so it must give the same array while the answer holds.
    */
-  pureDeps?: (comp: CircuitComponentInstance) => number[][];
+  pureDeps?: (comp: CircuitComponentInstance) => number[][] | undefined;
   /**
    * Timed simulation: time units from an evaluation (or a source's drive) to the new value of output `output` on its
    * net (Logisim-evolution's setPort delay); default 1. A value set in the part's state (comp.state.delay) is used

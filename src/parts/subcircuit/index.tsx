@@ -65,6 +65,9 @@ registerPart({
   volatile: true,
   // Fast simulation: pure when its inner circuit is (no state, no loop, no source but its input ports)
   pureOf: (comp) => !!comp.state.subcircuitId && icHost().isPure(comp.state.subcircuitId),
+  // Each output port depends on the input ports whose inner pins reach it: an output wired back into an input it does
+  // not read is no loop in fast mode (pins follow the port order); the engine keeps the answer in the netlist's key
+  pureDeps: (comp) => (comp.state.subcircuitId ? icHost().pureDeps(comp.state.subcircuitId) : undefined),
   simulate(comp, { setBitsOut }) {
     const subDef = definitionOf(comp);
     if (!subDef) return;

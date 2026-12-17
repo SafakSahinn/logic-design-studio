@@ -10,6 +10,7 @@ import {
   createComponentInstance,
   isPurePart,
   pureLoopIn,
+  pureReach,
   simulateCircuit,
   updatePinPositions,
 } from './circuitEngine';
@@ -557,9 +558,14 @@ function buildInnerRun(
 /** Input ports that may be these parts: their outside bits replace what the user set (a clock keeps ticking) */
 const PURE_PORT_INPUTS = new Set(['switch', 'pushbutton']);
 
-type NestedPurity = Map<string, { def: CustomSubcircuit | undefined; pure: boolean }>;
-/** Worked-out purity of a definition, with the nested definitions it read and their purity then */
-const purityCache = new WeakMap<CustomSubcircuit, { pure: boolean; nested: NestedPurity; version: number }>();
+type NestedPurity = Map<string, { def: CustomSubcircuit | undefined; pure: boolean; deps: number[][] | undefined }>;
+/**
+ * Worked-out purity of a definition, with the nested definitions it read and their purity and pureDeps then; its
+ * own pureDeps (subcircuitPureDeps) once asked for, valid while the entry is
+ */
+const purityCache = new WeakMap<CustomSubcircuit, { pure: boolean; nested: NestedPurity; version: number; deps?: number[][] }>();
+/** The last pureDeps worked out for a definition: an equal answer worked out again is this array (the same identity) */
+const lastDeps = new WeakMap<CustomSubcircuit, number[][]>();
 /** Definitions being worked out: one reached again holds itself */
 const purityOpen = new Set<CustomSubcircuit>();
 
@@ -577,7 +583,7 @@ export function subcircuitIsPure(def: CustomSubcircuit): boolean {
   try {
     const known = purityCache.get(def);
     if (known?.version === definitionsVersion) return known.pure;
-    if (known && [...known.nested].every(([id, n]) => peekSubcircuitDefinition(id) === n.def && (!n.def || subcircuitIsPure(n.def) === n.pure))) {
+    if (known && [...known.nested].every(([id, n]) => peekSubcircuitDefinition(id) === n.def && (!n.def || (subcircuitIsPure(n.def) === n.pure && subcircuitPureDeps(n.def) === n.deps)))) {
       known.version = definitionsVersion;
       return known.pure;
     }
@@ -588,6 +594,27 @@ export function subcircuitIsPure(def: CustomSubcircuit): boolean {
   } finally {
     purityOpen.delete(def);
   }
+}
+
+/**
+ * Fast simulation, for a pure definition (subcircuitIsPure): per output port, the input ports (by index among the
+ * input ports) whose inner pin reaches the output port's inner pin through wires and pure parts (pureReach), so an
+ * IC output wired back into an input it does not read is no loop. Undefined for a definition that is not pure. Kept
+ * with its purity; an answer equal to the last one is that same array.
+ */
+export function subcircuitPureDeps(def: CustomSubcircuit): number[][] | undefined {
+  if (!subcircuitIsPure(def)) return undefined;
+  const known = purityCache.get(def);
+  if (!known) return undefined;
+  if (!known.deps) {
+    const inPorts = def.ports.filter((p) => p.type === 'input');
+    const outPorts = def.ports.filter((p) => p.type === 'output');
+    const deps = pureReach(def.components, def.wires, inPorts.map((p) => p.targetPinId), outPorts.map((p) => p.targetPinId));
+    const last = lastDeps.get(def);
+    known.deps = last && last.length === deps.length && last.every((d, i) => d.join() === deps[i].join()) ? last : deps;
+    lastDeps.set(def, known.deps);
+  }
+  return known.deps;
 }
 
 function workOutPurity(def: CustomSubcircuit, nested: NestedPurity): boolean {
@@ -603,7 +630,7 @@ function workOutPurity(def: CustomSubcircuit, nested: NestedPurity): boolean {
     // Every nested IC is read (its purity is part of this one's), also after a part that is not pure
     if (c.type === 'subcircuit' && c.state.subcircuitId) {
       const inner = peekSubcircuitDefinition(c.state.subcircuitId);
-      nested.set(c.state.subcircuitId, { def: inner, pure: !!inner && subcircuitIsPure(inner) });
+      nested.set(c.state.subcircuitId, { def: inner, pure: !!inner && subcircuitIsPure(inner), deps: inner && subcircuitPureDeps(inner) });
     }
     if (!ok) pure = false;
   }
