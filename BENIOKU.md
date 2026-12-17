@@ -19,6 +19,7 @@
 
 * **İçindekiler**
   * [Özellikler](#özellikler)
+  * [Ekran görüntüleri](#ekran-görüntüleri)
   * [Gereksinimler](#gereksinimler)
   * **[İndirme](#i̇ndirme)**
     * [Masaüstü (Windows)](#masaüstü-windows)
@@ -79,6 +80,31 @@ benzetimini yapmak ve aynı tasarımı gerçek bir FPGA kartına aktarmak için 
   * web sürümünde Yosys ve nextpnr-ecp5 tarayıcının içinde çalışır (WebAssembly).
 * **Araçlar:** sayı tabanı dönüştürücü, bellek hex düzenleyici, Telnet terminali.
 * **Türkçe ve İngilizce arayüz.**
+
+---
+
+## Ekran görüntüleri
+
+<p align="center">
+  <img src="docs/img/screenshot-editor-dark.png" alt="Koyu temada şema düzenleyici ve çalışan SAP-1 tarzı işlemci" width="900">
+  <br><sub>Şema düzenleyici (koyu tema): program belleğinden çalışan SAP-1 tarzı bir işlemci.</sub>
+</p>
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/img/screenshot-editor-light.png" alt="Açık temada 74194 kaydırmalı yazmaç devresi"><br><sub>Açık tema: 74194 TTL kaydırmalı yazmaç.</sub></td>
+    <td align="center" width="50%"><img src="docs/img/screenshot-soc.png" alt="Program çalıştırdıktan sonra SoC veriyolu, bellek ve JTAG UART ile RV32IM işlemci"><br><sub>RV32IM SoC: yazmaç dosyası, yürütme izi ve veriyolu işlemleri.</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/img/screenshot-analysis.png" alt="Tam toplayıcının türetilmiş Bool ifadeleri ve doğruluk tablosu" width="70%"><br><sub>Devre çözümleyici: Bool ifadeleri ve doğruluk tablosu.</sub></td>
+    <td align="center"><img src="docs/img/screenshot-timing.png" alt="4 bitlik sayıcının zamanlama diyagramı"><br><sub>VCD dışa aktarımlı zamanlama diyagramı (kronogram).</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/img/screenshot-fpga.jpg" alt="Basys 3 kartına eşlenmiş tam toplayıcı ile FPGA kart eşleme penceresi" width="900">
+  <br><sub>FPGA akışı: bir devrenin giriş ve çıkışlarını Basys 3 kartına eşleme.</sub>
+</p>
 
 ---
 

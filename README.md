@@ -19,6 +19,7 @@
 
 * **Table of contents**
   * [Features](#features)
+  * [Screenshots](#screenshots)
   * [Requirements](#requirements)
   * **[Download](#download)**
     * [Desktop (Windows)](#desktop-windows)
@@ -78,6 +79,31 @@ Project highlights:
   * in the web version, Yosys and nextpnr-ecp5 run in the browser (WebAssembly).
 * **Tools:** number base converter, memory hex editor, Telnet terminal.
 * **Interface in English and Turkish.**
+
+---
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/img/screenshot-editor-dark.png" alt="Schematic editor in the dark theme with a running SAP-1 style CPU" width="900">
+  <br><sub>Schematic editor (dark theme): a SAP-1 style CPU running from its program memory.</sub>
+</p>
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/img/screenshot-editor-light.png" alt="Light theme with a 74194 shift register circuit"><br><sub>Light theme: a 74194 TTL shift register.</sub></td>
+    <td align="center" width="50%"><img src="docs/img/screenshot-soc.png" alt="RV32IM processor with SoC bus, memory and JTAG UART after running a program"><br><sub>RV32IM SoC: register file, execution trace and bus transactions.</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/img/screenshot-analysis.png" alt="Circuit analyzer with derived Boolean expressions and the truth table of a full adder" width="70%"><br><sub>Circuit analyzer: Boolean expressions and truth table.</sub></td>
+    <td align="center"><img src="docs/img/screenshot-timing.png" alt="Timing diagram of a 4-bit counter"><br><sub>Timing diagram (chronogram) with VCD export.</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/img/screenshot-fpga.jpg" alt="FPGA board map with a full adder mapped on a Basys 3" width="900">
+  <br><sub>FPGA flow: mapping a circuit's inputs and outputs on a Basys 3 board.</sub>
+</p>
 
 ---
 
