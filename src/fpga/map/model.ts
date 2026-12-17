@@ -289,20 +289,6 @@ export function wholeResourceOf(part: MappablePart, targets: readonly (PinTarget
   return io;
 }
 
-/** Whether every pin of the part is open, or every pin a constant (evo writes them as open / vconst) */
-export function uniformTarget(targets: readonly (PinTarget | null)[]): 'open' | { value: bigint } | undefined {
-  if (targets.length === 0) return undefined;
-  if (targets.every((t) => t?.kind === 'open')) return 'open';
-  if (targets.every((t) => t?.kind === 'const')) {
-    let value = 0n;
-    targets.forEach((t, i) => {
-      if ((t as { value: 0 | 1 }).value) value |= 1n << BigInt(i);
-    });
-    return { value };
-  }
-  return undefined;
-}
-
 /** Sets one part pin's target in a copy of the mapping */
 export function setPinTarget(mapping: BoardMapping, part: MappablePart, pin: number, target: PinTarget | null): BoardMapping {
   const current = mapping.parts[part.compId] ?? emptyPartMap(part);

@@ -8,11 +8,6 @@ export const BODY_WIDTH = 140;
 export const PIN_TOP = 30;
 export const PIN_GAP = 20;
 
-/** evo's GenericInterfaceComponent geometry (Logisim pixels): loc top-left, inputs west, outputs east */
-export const EVO_WIDTH = 140;
-export const EVO_PIN_TOP = 40;
-export const EVO_PIN_GAP = 10;
-
 /** A port as the pins need it */
 export interface PortShape {
   name: string;
@@ -30,14 +25,6 @@ export function pinPoints(comp: CircuitComponentInstance): { inputs: { x: number
   return {
     inputs: comp.inputs.map((_, i) => ({ x: 0, y: PIN_TOP + PIN_GAP * i })),
     outputs: comp.outputs.map((_, i) => ({ x: BODY_WIDTH, y: PIN_TOP + PIN_GAP * i })),
-  };
-}
-
-/** evo's connection points, for PartCirc.ports */
-export function evoPorts(comp: CircuitComponentInstance): { inputs: { x: number; y: number }[]; outputs: { x: number; y: number }[] } {
-  return {
-    inputs: comp.inputs.map((_, i) => ({ x: 0, y: EVO_PIN_TOP + EVO_PIN_GAP * i })),
-    outputs: comp.outputs.map((_, i) => ({ x: EVO_WIDTH, y: EVO_PIN_TOP + EVO_PIN_GAP * i })),
   };
 }
 

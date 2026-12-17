@@ -43,14 +43,5 @@
     "latchNoClock": "saati olmayan .latch desteklenmiyor",
     "badLatchType": "{{type}} latch tipi desteklenmiyor",
     "portTooWide": "{{port}} portu {{width}} bit genişliğinde (en çok {{max}})"
-  },
-  "evo": {
-    "broken": "metninde hata var ({{message}}); olduğu gibi yazıldı, Logisim-evolution da açamaz",
-    "continuation": "{{line}}. satır \"\\\" ile devam ediyor; Logisim-evolution satırları birleştirmez",
-    "cover": "{{line}}. satırda .names doğruluk tablosu var; Logisim-evolution yalnızca $true / $false / $undef sabitlerini okur (kendi kapı hücrelerine eşleyip yosys write_blif -icells -conn kullanın)",
-    "cell": "{{line}}. satırdaki {{cell}} hücresini Logisim-evolution tanımıyor (tanıdıkları: BUF, NOT, AND, OR, XOR, NAND, NOR, NXOR, ANDNOT, ORNOT, MUX, DFF, DFFSR, DLATCH, PULLUP, PULLDOWN, BUS, TRIS, TRISI)",
-    "latch": "{{line}}. satırda .latch var; Logisim-evolution bunu sessizce atlar",
-    "models": "metinde birden çok .model var; Logisim-evolution düz bir netlist ister (yosys synth -flatten)",
-    "importBroken": "BLIF metni burada kullanılamıyor ({{message}}); düzeltilebilsin diye korundu"
   }
 }

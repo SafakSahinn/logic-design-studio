@@ -72,13 +72,5 @@
     "busy": "Aşağıdaki işlev bir aktarım sürerken 1, aksi halde 0 döndürür.",
     "clearDone": "Aşağıdaki işlevle DONE biti ve kesme silinir.",
     "wraps": "{{start}} taban adresindeki DMA yazmaçları 0xFFFFFFFF'i aşıyor: 0xFFFFFFE8 veya daha düşük bir taban adresi seçin"
-  },
-  "circ": {
-    "idTooLong": "Dosyadaki denetim veri yolu kimliği {{max}} karakterden uzun: DMA bir denetim veri yoluna bağlı değil",
-    "srcIdTooLong": "Dosyadaki kaynak veri yolu kimliği {{max}} karakterden uzun: DMA denetim veri yolundan okuyor",
-    "dstIdTooLong": "Dosyadaki hedef veri yolu kimliği {{max}} karakterden uzun: DMA denetim veri yoluna yazıyor",
-    "badStartAddress": "\"{{value}}\" 32 bitlik bir taban adresi olarak okunamadı: 0x0 kullanılıyor",
-    "badBurstSize": "\"{{value}}\" bir aktarım boyu olarak okunamadı: {{used}} sözcük/tık kullanılıyor",
-    "burstSizeRounded": "\"{{value}}\" aktarım boyu 1, 2, 4 … 256 değerlerinden biri değil: Logisim-evolution'daki gibi {{used}} sözcük/tık kullanılıyor"
   }
 }

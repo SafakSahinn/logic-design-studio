@@ -72,13 +72,5 @@
     "busy": "The following function returns 1 while a transfer runs, else 0.",
     "clearDone": "With the following function the DONE bit and the interrupt are cleared.",
     "wraps": "The DMA registers at base address {{start}} go past 0xFFFFFFFF: choose a base address of 0xFFFFFFE8 or lower"
-  },
-  "circ": {
-    "idTooLong": "The control bus id in the file is longer than {{max}} characters: the DMA is not connected to a control bus",
-    "srcIdTooLong": "The source bus id in the file is longer than {{max}} characters: the DMA reads from its control bus",
-    "dstIdTooLong": "The destination bus id in the file is longer than {{max}} characters: the DMA writes to its control bus",
-    "badStartAddress": "\"{{value}}\" is not a 32-bit base address: 0x0 is used",
-    "badBurstSize": "\"{{value}}\" is not a burst size: {{used}} words/tick is used",
-    "burstSizeRounded": "The burst size \"{{value}}\" is not one of 1, 2, 4 … 256: {{used}} words/tick is used, as Logisim-evolution does"
   }
 }

@@ -77,11 +77,5 @@
     "addresses": "Addresses of this screen. The picture is one 0xRRGGBB word per pixel, row by row:\nthe pixel (x, y) is BUFFER[y * width + x] in the mode in use.\nInitial mode: {{initial}}; modes software may select: {{allowed}}.",
     "noneAllowed": "none",
     "modeFunctions": "With the following functions the VGA mode can be manipulated.\nReading the VGA mode returns the supported modes (see the mode masks above).\nWriting a supported mode mask changes the display mode of the VGA screen."
-  },
-  "circ": {
-    "idTooLong": "The bus id in the file is longer than {{max}} characters: the VGA screen is not connected to a bus",
-    "badStartAddress": "\"{{value}}\" is not a 32-bit base address: 0x0 is used",
-    "badBufferAddress": "\"{{value}}\" is not a 32-bit pixel buffer address: 0x0 is used",
-    "badDisplayMode": "\"{{value}}\" is not a display mode (160x120, 320x240, 640x480, 800x600, 1024x768): {{used}} is used"
   }
 }

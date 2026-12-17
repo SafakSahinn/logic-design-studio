@@ -67,19 +67,5 @@
     "commands": "betik çok fazla komut çalıştırdı (sonsuz döngü mü?) ve durduruldu",
     "time": "betik çok uzun sürdü (sonsuz döngü mü?) ve durduruldu"
   },
-  "errorAt": "satır {{line}}: {{message}}",
-  "evo": {
-    "unreadable": "Logisim-evolution bu entity'yi okuyamaz ({{reason}}); dosyayı açarken bir hata penceresinde durur",
-    "reason": {
-      "duplicated": "metinde birden çok entity var",
-      "noEntity": "aynı adla, aynı büyük/küçük harfle ve end'den sonra entity sözcüğü olmadan \"entity <ad> is … end <ad>;\" ister",
-      "portDecl": "bir port bildirimi okunamıyor",
-      "portType": "{{port}} portu: yalnızca std_logic ve std_logic_vector(<sayı> downto <sayı>) okur",
-      "portMode": "{{port}} portu: yönü in, out ya da inout olmalı"
-    },
-    "ports": "Logisim-evolution metinden bu parçadakinden farklı pinler okur; teller konuma göre yerleştiği için uyuşmaz",
-    "scriptFile": "Logisim-evolution betiği “{{path}}” dosyasından (TCL dosyası özelliği) kurulu bir tclsh ile çalıştırır; betik dosyada yalnız bu uygulama için saklanır ve Logisim-evolution kaydederken onu siler. Betiği {{file}} olarak kaydedin (Betik… → Dosyaya kaydet…) ve Logisim-evolution’da seçin (göreli yol, Logisim-evolution’ın başlatıldığı klasöre göre çözülür)",
-    "importNoScript": "dosyada bu TCL Generic’in betiği yok (ör. Logisim-evolution ile kaydedilmiş; betiği “{{path}}” dosyasında); varsayılan betikle başlar, .tcl dosyasını Betik… → Dosya yükle… ile yükleyin",
-    "importNoPorts": "bu TCL Generic’in portları arayüzünden okunamıyor; arayüz düzeltilene kadar bacaksız kalır"
-  }
+  "errorAt": "satır {{line}}: {{message}}"
 }

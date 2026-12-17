@@ -67,19 +67,5 @@
     "commands": "the script ran too many commands (an endless loop?) and was stopped",
     "time": "the script ran too long (an endless loop?) and was stopped"
   },
-  "errorAt": "line {{line}}: {{message}}",
-  "evo": {
-    "unreadable": "Logisim-evolution cannot read this entity ({{reason}}); it stops at an error dialog while opening the file",
-    "reason": {
-      "duplicated": "the text has more than one entity",
-      "noEntity": "it needs \"entity <name> is … end <name>;\" with the same name, in the same case, and without the word entity after end",
-      "portDecl": "a port declaration cannot be read",
-      "portType": "port {{port}}: it reads only std_logic and std_logic_vector(<number> downto <number>)",
-      "portMode": "port {{port}}: its mode must be in, out or inout"
-    },
-    "ports": "Logisim-evolution reads other pins from the text than this part has; the wires are placed by position, so they will not match",
-    "scriptFile": "Logisim-evolution runs the script from the file “{{path}}” (its TCL file attribute) in an installed tclsh; the script is stored in the file for this app only and Logisim-evolution drops it when it saves. Save the script as {{file}} (Script… → Save file…) and choose it in Logisim-evolution (a relative path is resolved from the folder Logisim-evolution was started in)",
-    "importNoScript": "the file has no script for this TCL Generic (e.g. saved by Logisim-evolution, whose script is in “{{path}}”); it starts with the default script, load the .tcl file with Script… → Load file…",
-    "importNoPorts": "the ports of this TCL Generic cannot be read from its interface; it has no pins until the interface is fixed"
-  }
+  "errorAt": "line {{line}}: {{message}}"
 }

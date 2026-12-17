@@ -77,11 +77,5 @@
     "addresses": "Bu ekranın adresleri. Resim satır satır piksel başına bir 0xRRGGBB sözcüğüdür:\n(x, y) pikseli, kullanılan kipte BUFFER[y * genişlik + x] konumundadır.\nBaşlangıç kipi: {{initial}}; yazılımın seçebileceği kipler: {{allowed}}.",
     "noneAllowed": "yok",
     "modeFunctions": "Aşağıdaki işlevlerle VGA kipi değiştirilir.\nVGA kipini okumak desteklenen kipleri döndürür (yukarıdaki kip maskelerine bakın).\nDesteklenen bir kip maskesi yazmak VGA ekranının görüntü kipini değiştirir."
-  },
-  "circ": {
-    "idTooLong": "Dosyadaki veri yolu kimliği {{max}} karakterden uzun: VGA ekranı bir veri yoluna bağlı değil",
-    "badStartAddress": "\"{{value}}\" 32 bitlik bir taban adresi olarak okunamadı: 0x0 kullanılıyor",
-    "badBufferAddress": "\"{{value}}\" 32 bitlik bir piksel arabelleği adresi olarak okunamadı: 0x0 kullanılıyor",
-    "badDisplayMode": "\"{{value}}\" bir görüntü kipi olarak okunamadı (160x120, 320x240, 640x480, 800x600, 1024x768): {{used}} kullanılıyor"
   }
 }

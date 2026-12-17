@@ -96,19 +96,5 @@
     "portMissing": "the netlist has no port {{port}}",
     "portWidth": "port {{port}} is {{width}} bits in the netlist, {{declared}} declared",
     "verilogHeader": "cannot read the port {{port}} written by Yosys"
-  },
-  "evo": {
-    "notSynthesized": "the part has no netlist: Logisim-evolution gets its pins with undefined outputs, and it opens here not synthesized",
-    "unusable": "the stored netlist cannot be used ({{message}}): Logisim-evolution gets the pins with undefined outputs",
-    "staleMismatch": "the pins changed since the last synthesis: Logisim-evolution gets the pins with undefined outputs; synthesize before exporting",
-    "stale": "the text changed since the last synthesis: Logisim-evolution gets the netlist of the earlier text; synthesize before exporting",
-    "initOne": "{{count}} storage cell(s) power up at 1 here; Logisim-evolution starts them at 0",
-    "pinsLost": "Logisim-evolution reads these pins under another name or width, so they are not wired there: {{names}}",
-    "blifOnly": "Logisim-evolution has no Verilog component: it opens this part as a BLIF Circuit of the synthesized gates, and drops the Verilog text, parameters and stored netlist when it saves the file",
-    "importNoNetlist": "the file has no netlist for this Verilog entity; synthesize it to simulate",
-    "importNetlistBroken": "the stored netlist of this Verilog entity cannot be read; synthesize it again",
-    "importNetlistUnusable": "the stored netlist of this Verilog entity cannot be used ({{message}}); synthesize it again",
-    "importStale": "the stored netlist of this Verilog entity is from an earlier version of its text or parameters; it runs until the part is synthesized again",
-    "importNoPorts": "the ports of this Verilog entity cannot be read; it has no pins until the text is fixed"
   }
 }

@@ -43,14 +43,5 @@
     "latchNoClock": ".latch without a clock is not supported",
     "badLatchType": "latch type {{type}} is not supported",
     "portTooWide": "port {{port}} is {{width}} bits wide (at most {{max}})"
-  },
-  "evo": {
-    "broken": "its text has an error ({{message}}); written as is, Logisim-evolution will not load it either",
-    "continuation": "line {{line}} continues with \"\\\", which Logisim-evolution does not join",
-    "cover": "line {{line}} has a .names truth table; Logisim-evolution only reads the constants $true / $false / $undef (map to its gate cells and use yosys write_blif -icells -conn)",
-    "cell": "line {{line}} uses cell {{cell}}, which Logisim-evolution does not know (it has BUF, NOT, AND, OR, XOR, NAND, NOR, NXOR, ANDNOT, ORNOT, MUX, DFF, DFFSR, DLATCH, PULLUP, PULLDOWN, BUS, TRIS, TRISI)",
-    "latch": "line {{line}} has a .latch, which Logisim-evolution skips without a word",
-    "models": "the text has more than one .model; Logisim-evolution needs a flat netlist (yosys synth -flatten)",
-    "importBroken": "the BLIF text cannot be used here ({{message}}); it is kept so it can be fixed"
   }
 }

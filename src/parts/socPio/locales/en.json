@@ -117,14 +117,5 @@
     "clearAll": "clear all bits of the capture register whatever the parameter \"value\" is",
     "outSet": "With the following function the outputs whose bits are 1 in the parameter \"value\" are set to 1.\nNote: only the lower {{bits}} bits are used.",
     "outClear": "With the following function the outputs whose bits are 1 in the parameter \"value\" are cleared to 0.\nNote: only the lower {{bits}} bits are used."
-  },
-  "circ": {
-    "idTooLong": "The bus id in the file is longer than {{max}} characters: the PIO is not connected to a bus",
-    "badStartAddress": "\"{{value}}\" is not a 32-bit start address: 0x0 is used",
-    "badWidth": "\"{{value}}\" is not a number of bits ({{min}} to {{max}}): {{used}} is used",
-    "badDirection": "\"{{value}}\" is not a direction (bidir, inputonly, outputonly or inout): {{used}} is used",
-    "badOutputResetValue": "\"{{value}}\" is not a 32-bit output reset value: 0x0 is used",
-    "badCaptureEdge": "\"{{value}}\" is not a capture type (rising, falling or any): {{used}} is used",
-    "badIrqType": "\"{{value}}\" is not an IRQ type (level or edge): {{used}} is used"
   }
 }

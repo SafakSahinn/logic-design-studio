@@ -20,11 +20,9 @@ import {
   configureDisplayPins,
   configureDipSwitchPins,
   configureIo5Pins,
-  configureIo5cPins,
   configureVideoPins,
   rtcWordsAt,
   type Io5Config,
-  type Io5cConfig,
   configureBfhPins,
   configureEvoBuzzerPins,
   configureOscPins,
@@ -224,13 +222,7 @@ export {
   telnetReceive,
   telnetSent,
   ttyScreen,
-  type Io5cConfig,
 } from '../parts';
-
-/** New settings of an Aşama 5c part, pins placed (configureIo5cPins + updatePinPositions): the .circ importer */
-export function configureIo5c(comp: CircuitComponentInstance, patch: Partial<Io5cConfig>): CircuitComponentInstance {
-  return updatePinPositions(configureIo5cPins(comp, patch));
-}
 
 // ---- RGB Video: a registry part (src/parts/rgbVideo; settings, pins, layout, colours and image in its model.ts). Its
 // settings serve the canvas, the .circ files and the demo circuit.

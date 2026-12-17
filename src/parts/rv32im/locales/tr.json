@@ -111,13 +111,5 @@
     "toggleTitle": "Burada durak noktası koy veya kaldır",
     "follow": "pc'yi izle",
     "state": "pc = {{pc}} ({{state}})"
-  },
-  "circ": {
-    "idTooLong": "Dosyadaki veri yolu kimliği {{max}} karakterden uzun: işlemci bir veri yoluna bağlı değil",
-    "badResetVector": "\"{{value}}\" 32 bitlik bir reset vektörü olarak okunamadı: 0x0 kullanılıyor",
-    "badPlicBase": "\"{{value}}\" 32 bitlik bir PLIC taban adresi olarak okunamadı: {{used}} kullanılıyor",
-    "badIrqWidth": "\"{{value}}\" bir IRQ girişi sayısı olarak okunamadı (0 ile {{max}} arası): 0 kullanılıyor",
-    "program": "Yüklü program ve işlemci durumu Logisim-evolution'daki gibi dosyaya kaydedilmez: dosyayı açtıktan sonra programı yeniden yükleyin",
-    "asmSource": "Assembler kaynağı Logisim-evolution'daki gibi .circ dosyasına kaydedilmez (bu programın kendi devre dosyasında saklanır)"
   }
 }

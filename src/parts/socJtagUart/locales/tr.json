@@ -68,11 +68,5 @@
     "writeFifoTitle": "Programın yazdığı, henüz TTY pinlerine ulaşmamış karakterler (her yükselen saat kenarında bir tane)",
     "dropped": "{{count}} kayıp (okuma FIFO'su dolu)",
     "hint": "Ekran yalnız saat çalışırken dolar: her yükselen kenarda bir karakter. Sıfırlama iki FIFO'yu ve bu ekranı boşaltır."
-  },
-  "circ": {
-    "idTooLong": "Dosyadaki veri yolu kimliği {{max}} karakterden uzun: JTAG UART bir veri yoluna bağlı değil",
-    "badStartAddress": "\"{{value}}\" 32 bitlik bir başlangıç adresi olarak okunamadı: 0x0 kullanılıyor",
-    "badFifoSize": "\"{{value}}\" bir FIFO boyutu olarak okunamadı (8, 16, 32 … 32768): {{used}} kullanılıyor",
-    "badThreshold": "\"{{value}}\" bir tam sayı (32 bitlik IRQ eşiği) olarak okunamadı: {{used}} kullanılıyor"
   }
 }

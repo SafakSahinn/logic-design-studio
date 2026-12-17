@@ -75,10 +75,5 @@
     "slaves": "Bağlı bağımlı birimler",
     "noSlaves": "Bu veri yoluna henüz bağımlı birim bağlı değil. Bir belleğin Veri yolu özniteliğinde bu veri yolunu seçin.",
     "range": "{{start}} – {{end}}"
-  },
-  "circ": {
-    "idTooLong": "Dosyadaki veri yolu kimliği {{max}} karakterden uzun: veri yoluna yeni bir kimlik verildi, eski kimliği seçen parçalar ona bağlı değil",
-    "badTraceSize": "\"{{value}}\" gösterilen işlem sayısı olarak okunamadı: {{used}} işlem gösteriliyor",
-    "traceSizeClamped": "Dosyada {{value}} işlem gösteriliyor; burada en çok {{max}} gösterilebildiği için {{max}} gösteriliyor"
   }
 }

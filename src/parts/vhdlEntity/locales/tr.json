@@ -78,25 +78,5 @@
     "portMissing": "netlist'te {{port}} portu yok",
     "portWidth": "{{port}} portu netlist'te {{width}} bit, bildirimde {{declared}}",
     "verilogHeader": "GHDL'in yazdığı {{port}} portu okunamıyor"
-  },
-  "evo": {
-    "unreadable": "Logisim-evolution bu entity'yi okuyamaz ({{reason}}); dosyayı açarken bir hata penceresinde durur",
-    "reason": {
-      "duplicated": "metinde birden çok entity var",
-      "noEntity": "aynı adla, aynı büyük/küçük harfle ve end'den sonra entity sözcüğü olmadan \"entity <ad> is … end <ad>;\" ister",
-      "portDecl": "bir port bildirimi okunamıyor",
-      "portType": "{{port}} portu: yalnızca std_logic ve std_logic_vector(<sayı> downto <sayı>) okur",
-      "portMode": "{{port}} portu: yönü in, out ya da inout olmalı"
-    },
-    "ports": "Logisim-evolution metinden bu parçadakinden farklı pinler okur; teller konuma göre yerleştiği için uyuşmaz",
-    "generics": "Logisim-evolution'da generic yok ({{names}}): entity'yi varsayılan değerleriyle gösterir",
-    "genericsSet": "\"{{generics}}\" Generics ayarı yalnızca bu uygulama için saklanır; Logisim-evolution onu kullanmaz",
-    "notSynthesized": "parçanın netlist'i yok; burada sentezlenmemiş olarak açılır",
-    "simulation": "Logisim-evolution VHDL'i yalnızca QuestaSim/ModelSim ile simüle eder ve dosyayı kaydederken saklanan netlist'i ve generic'leri siler",
-    "importNoNetlist": "dosyada bu VHDL entity'sinin netlist'i yok (örneğin Logisim-evolution kaydetmiş); simüle etmek için masaüstü uygulamada sentezleyin",
-    "importNetlistBroken": "bu VHDL entity'sinin saklanan netlist'i okunamıyor; yeniden sentezleyin",
-    "importNetlistUnusable": "bu VHDL entity'sinin saklanan netlist'i kullanılamıyor ({{message}}); yeniden sentezleyin",
-    "importStale": "bu VHDL entity'sinin saklanan netlist'i metnin daha eski bir sürümünden; parça yeniden sentezlenene kadar o çalışır",
-    "importNoPorts": "bu VHDL entity'sinin portları metninden okunamıyor; metin düzeltilene kadar pini yok"
   }
 }

@@ -117,14 +117,5 @@
     "clearAll": "\"value\" parametresi ne olursa olsun yakalama yazmacının tüm bitlerini siler",
     "outSet": "Aşağıdaki işlevle \"value\" parametresinde biti 1 olan çıkışlar 1 yapılır.\nNot: yalnızca alt {{bits}} bit kullanılır.",
     "outClear": "Aşağıdaki işlevle \"value\" parametresinde biti 1 olan çıkışlar 0 yapılır.\nNot: yalnızca alt {{bits}} bit kullanılır."
-  },
-  "circ": {
-    "idTooLong": "Dosyadaki veri yolu kimliği {{max}} karakterden uzun: PIO bir veri yoluna bağlı değil",
-    "badStartAddress": "\"{{value}}\" 32 bitlik bir başlangıç adresi olarak okunamadı: 0x0 kullanılıyor",
-    "badWidth": "\"{{value}}\" bir bit sayısı olarak okunamadı ({{min}} ile {{max}} arası): {{used}} kullanılıyor",
-    "badDirection": "\"{{value}}\" bir yön olarak okunamadı (bidir, inputonly, outputonly ya da inout): {{used}} kullanılıyor",
-    "badOutputResetValue": "\"{{value}}\" 32 bitlik bir çıkış reset değeri olarak okunamadı: 0x0 kullanılıyor",
-    "badCaptureEdge": "\"{{value}}\" bir yakalama türü olarak okunamadı (rising, falling ya da any): {{used}} kullanılıyor",
-    "badIrqType": "\"{{value}}\" bir IRQ türü olarak okunamadı (level ya da edge): {{used}} kullanılıyor"
   }
 }

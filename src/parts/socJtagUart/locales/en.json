@@ -68,11 +68,5 @@
     "writeFifoTitle": "Characters the program wrote that have not reached the TTY pins yet (one per rising clock edge)",
     "dropped": "{{count}} lost (read FIFO full)",
     "hint": "The screen fills only while the clock runs: one character a rising edge. A reset empties both FIFOs and this screen."
-  },
-  "circ": {
-    "idTooLong": "The bus id in the file is longer than {{max}} characters: the JTAG UART is not connected to a bus",
-    "badStartAddress": "\"{{value}}\" is not a 32-bit start address: 0x0 is used",
-    "badFifoSize": "\"{{value}}\" is not a FIFO size (8, 16, 32 … 32768): {{used}} is used",
-    "badThreshold": "\"{{value}}\" is not a whole number (a 32-bit IRQ threshold): {{used}} is used"
   }
 }

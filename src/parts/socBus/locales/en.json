@@ -75,10 +75,5 @@
     "slaves": "Attached slaves",
     "noSlaves": "No slaves are attached to this bus yet. Choose this bus in a memory's Bus attribute.",
     "range": "{{start}} – {{end}}"
-  },
-  "circ": {
-    "idTooLong": "The bus id in the file is longer than {{max}} characters: the bus got a new id, so the parts that name the old one are not connected to it",
-    "badTraceSize": "\"{{value}}\" is not a number of shown transactions: {{used}} are shown",
-    "traceSizeClamped": "The file shows {{value}} transactions; at most {{max}} can be shown here, so {{max}} are shown"
   }
 }

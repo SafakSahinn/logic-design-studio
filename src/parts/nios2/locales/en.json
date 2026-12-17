@@ -118,14 +118,5 @@
     "toggleTitle": "Set or clear a breakpoint here",
     "follow": "Follow pc",
     "state": "pc = {{pc}} ({{state}})"
-  },
-  "circ": {
-    "idTooLong": "The bus id in the file is longer than {{max}} characters: the processor is not connected to a bus",
-    "badResetVector": "\"{{value}}\" is not a 32-bit reset vector: {{used}} is used",
-    "badExceptionVector": "\"{{value}}\" is not a 32-bit exception vector: {{used}} is used",
-    "badBreakVector": "\"{{value}}\" is not a 32-bit break vector: {{used}} is used",
-    "badIrqWidth": "\"{{value}}\" is not a number of IRQ inputs (0 to {{max}}): 0 is used",
-    "program": "The loaded program and the processor state are not saved in the file, as in Logisim-evolution: load the program again after opening it",
-    "asmSource": "The assembler source is not saved in the .circ file, as in Logisim-evolution (it is kept in this program's own circuit file)"
   }
 }
