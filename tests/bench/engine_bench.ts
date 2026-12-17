@@ -2,8 +2,11 @@
 // circuit: parts, steps per tick, steps per second, part evaluations per second and ticks per second, plus a
 // fingerprint of the final state so that an engine change that alters results shows up.
 //
+// A second table (7g-5f) times the clock runner the canvas uses (createClockRunner), with and without warm runs,
+// and checks that both give the same final state.
+//
 // Bundled and run by run.mjs (npm run bench). Not part of the app build.
-import { CIRCUIT_PRESETS, createComponentInstance, simulateCircuit, simulateCircuitStep, tickClocks } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS, createClockRunner, createComponentInstance, setRtcClock, setWarmRuns, simulateCircuit, simulateCircuitStep, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
 
 type Circuit = { comps: CircuitComponentInstance[]; wires: CircuitWire[]; check?: (c: CircuitComponentInstance[]) => string | null };
@@ -180,12 +183,52 @@ function measure(name: string, circuit: Circuit, ticks: number, reps: number): R
   };
 }
 
+// ---- clock runner ----
+
+// The canvas loop: resume the runner on the current circuit, tick it PER_FRAME times (settling after every level
+// change), then hand the circuit back, as one animation frame does.
+const PER_FRAME = 50;
+function runnerRun(circuit: Circuit, opts: SimulationOptions | undefined, ticks: number, warm: boolean) {
+  setWarmRuns(warm);
+  const s0 = simulateCircuit(circuit.comps, circuit.wires, undefined, opts);
+  const t0 = performance.now();
+  const runner = createClockRunner();
+  let h = { components: s0.components, wires: s0.wires };
+  for (let i = 0; i < ticks; i += PER_FRAME) {
+    runner.resume(h.components, h.wires, opts);
+    for (let k = 0; k < PER_FRAME; k++) if (runner.tick().levelChanged) runner.run();
+    h = runner.hand();
+  }
+  const ms = performance.now() - t0;
+  return { ms, out: JSON.stringify(h.components.map((c) => [c.state, c.outputs.map((p) => p.value)])) };
+}
+
+type RunnerRow = { name: string; mode: string; parts: number; ticks: number; fullPerSec: number; warmPerSec: number; factor: number; same: boolean };
+
+function measureRunner(name: string, circuit: Circuit, ticks: number, reps: number): RunnerRow[] {
+  const rows: RunnerRow[] = [];
+  for (const [mode, opts] of [['unit', undefined], ['fast', { timing: 'fast' }]] as [string, SimulationOptions | undefined][]) {
+    let full = Infinity, warm = Infinity, same = true;
+    for (let r = 0; r < reps; r++) {
+      const a = runnerRun(circuit, opts, ticks, false);
+      const b = runnerRun(circuit, opts, ticks, true);
+      full = Math.min(full, a.ms);
+      warm = Math.min(warm, b.ms);
+      same &&= a.out === b.out;
+    }
+    rows.push({ name, mode, parts: circuit.comps.length, ticks, fullPerSec: (ticks / full) * 1000, warmPerSec: (ticks / warm) * 1000, factor: full / warm, same });
+  }
+  setWarmRuns(true);
+  return rows;
+}
+
 // ---- main ----
 
 const args = process.argv.slice(2);
 const json = args.includes('--json');
 const repsArg = args.find((a) => a.startsWith('--reps='));
 const reps = repsArg ? Math.max(1, Number(repsArg.slice(7)) | 0) : 3;
+const withRunner = !args.includes('--no-runner');
 
 const counter = (copies: number, n: number, ticks: number): [string, Circuit, number] => {
   const b = gateCounters(copies, n);
@@ -214,8 +257,29 @@ for (const [name, circuit, ticks] of cases) {
   rows.push(measure(name, circuit, ticks, reps));
 }
 
+const runnerRows: RunnerRow[] = [];
+if (withRunner) {
+  // A fixed wall clock so RTC parts give the same state in the full and the warm run.
+  setRtcClock(() => 1_700_000_000_000);
+  const runnerCases: [string, Circuit, number][] = [
+    ...['counter_hex_demo', 'sap1_micro_cpu_demo', 'ram_memory_demo', 'rgb_matrix_gpu_painter'].map((id): [string, Circuit, number] => {
+      const p = CIRCUIT_PRESETS.find((x) => x.id === id);
+      if (!p) throw new Error(`preset ${id} not found`);
+      return [id, { comps: p.components, wires: p.wires }, 2000];
+    }),
+    ['gate counter 1x32', gateCounters(1, 32), 1000],
+    ['gate counter 4x32', gateCounters(4, 32), 400],
+    ['gate counter 16x32', gateCounters(16, 32), 100],
+  ];
+  for (const [name, circuit, ticks] of runnerCases) {
+    runnerRun(circuit, undefined, PER_FRAME, true); // warm-up
+    runnerRows.push(...measureRunner(name, circuit, ticks, reps));
+  }
+  setRtcClock();
+}
+
 if (json) {
-  console.log(JSON.stringify({ reps, rows }, null, 2));
+  console.log(JSON.stringify(withRunner ? { reps, rows, runner: runnerRows } : { reps, rows }, null, 2));
 } else {
   const fmt = (n: number, d = 0) => n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
   const head = ['circuit', 'parts', 'ticks', 'steps/tick', 'ms', 'steps/s', 'evals/s', 'ticks/s', 'state', 'check'];
@@ -226,5 +290,15 @@ if (json) {
   console.log(`best of ${reps} runs`);
   console.log(line(head));
   for (const b of body) console.log(line(b));
+  if (withRunner) {
+    const rHead = ['clock runner', 'timing', 'parts', 'ticks', 'full ticks/s', 'warm ticks/s', 'x', 'state'];
+    const rBody = runnerRows.map((r) => [r.name, r.mode, fmt(r.parts), fmt(r.ticks), fmt(r.fullPerSec), fmt(r.warmPerSec),
+      fmt(r.factor, 2), r.same ? 'same' : 'DIFFERENT']);
+    const rWidths = rHead.map((h, i) => Math.max(h.length, ...rBody.map((b) => b[i].length)));
+    const rLine = (cells: string[]) => cells.map((s, i) => (i <= 1 || i === 7 ? s.padEnd(rWidths[i]) : s.padStart(rWidths[i]))).join('  ');
+    console.log('');
+    console.log(rLine(rHead));
+    for (const b of rBody) console.log(rLine(b));
+  }
 }
-if (rows.some((r) => r.check !== 'ok')) process.exitCode = 1;
+if (rows.some((r) => r.check !== 'ok') || runnerRows.some((r) => !r.same)) process.exitCode = 1;
