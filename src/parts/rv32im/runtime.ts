@@ -61,7 +61,7 @@ export function cpuRuntime(e: CpuEntry): CpuRuntime {
   rt.core.resetVector = e.resetVector >>> 0;
   rt.plic.configure(e.plicBase, e.irqWidth);
   if (restart) {
-    // after the reset vector is set, so pc starts there; evo: a new processor state is running
+    // after the reset vector is set, so pc starts there; a new processor state is running
     rt.core.reset();
     rt.core.runState = 'running';
   }

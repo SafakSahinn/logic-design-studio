@@ -1,4 +1,4 @@
-// SoC JTAG UART (Aşama 6h), as Logisim-evolution's SoC "SocJtagUart" (an Altera/Intel Avalon JTAG UART): a bus
+// SoC JTAG UART (Aşama 6h; an Altera/Intel Avalon JTAG UART): a bus
 // slave with a write FIFO (program -> TTY pins) and a read FIFO (keyboard pins -> program), interrupt thresholds and
 // an IRQ output. On each rising clock edge one character goes to the TTY and one available keyboard character is
 // taken. Reset high (rising edge) empties the FIFOs and clears the keyboard and the TTY. The "Terminal" window shows
@@ -30,7 +30,7 @@ import { hex, t } from './text';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
-/** A signed 32-bit integer from an attribute edit (evo's thresholds are plain integers), or null */
+/** A signed 32-bit integer from an attribute edit (the thresholds are plain integers), or null */
 const i32 = (value: string | number): number | null => {
   const n = Number(value);
   return Number.isInteger(n) && n >= -(2 ** 31) && n < 2 ** 31 ? n : null;
@@ -44,7 +44,7 @@ function fifoSize(key: 'writeFifoSize' | 'readFifoSize'): PartAttribute {
   return {
     key,
     kind: 'select',
-    // evo shows 1024 and up as "1KB" .. "32KB"
+    // 1024 and up shown as "1KB" .. "32KB"
     options: JTAG_UART_FIFO_SIZES.map((n) => ({ value: n, label: n >= 1024 ? `${n / 1024}KB` : String(n) })),
     get: (comp) => jtagUartState(comp)[key],
     set: (comp, value) => (JTAG_UART_FIFO_SIZES.includes(Number(value)) ? change(comp, key, Number(value)) : null),
@@ -104,7 +104,7 @@ registerPart({
       kind: 'hex',
       get: (comp) => jtagUartState(comp).startAddress,
       set: (comp, value) => {
-        // evo does not align the start address
+        // the start address is not aligned
         const v = u32(value);
         return v === null ? null : change(comp, 'startAddress', v);
       },
@@ -129,7 +129,7 @@ registerPart({
   draw: drawSocJtagUart,
   // Talks to the other parts of its system through a run-time object shared with them
   volatile: true,
-  // Logisim-evolution JtagUartState: 5 time units
+  // 5 time units
   delay: () => 5,
   simulate(comp, ctx) {
     const uart = peekJtagUart(comp.id) ?? jtagUartObject(jtagUartEntry(comp));

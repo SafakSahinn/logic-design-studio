@@ -1,7 +1,7 @@
 // Verilog Entity (Aşama 6c): a Verilog / SystemVerilog design synthesized to a gate netlist by Yosys (src/hdl)
 // and simulated by the netlist engine.
 //
-// Logisim-evolution has no Verilog component (its HDL-IP library has only VHDL Entity and BLIF Circuit).
+// The usual HDL-IP libraries have only VHDL Entity and BLIF Circuit; this part adds Verilog.
 // Here Yosys runs when the user asks: the installed program on the desktop, its WebAssembly build on the web.
 // The netlist is stored in the part, so a file opens and simulates without running Yosys again.
 import { registerNamespace } from '../../i18n';

@@ -1,10 +1,10 @@
-// The Logisim-evolution std/io parts of Aşama 5c: keyboard = Keyboard, tty = TTY, telnet = Telnet. Their settings,
+// The I/O parts of Aşama 5c: keyboard, tty, telnet. Their settings,
 // pins and layout, shared by the parts (the keyboard and the terminal moved into the registry in Aşama 7e-10c), the
 // engine (Telnet), the .circ files and the IC appearance shapes, plus the terminal's contents (TtyState), which a
 // new size reshapes.
 //
-// Drawn twice Logisim's size; evolution gives none of them a facing, so rotation 0 is their only layout. Pin order
-// and behaviour follow evolution 5.0.0's propagate() and its KeyboardData / TtyState / TelnetServer.ByteBuffer. The
+// Drawn at twice the usual size; none of them has a facing, so rotation 0 is their only layout. Pin order
+// and behaviour are fixed by each part's evaluation and its buffer. The
 // parts keep their contents in the component state: the keyboard buffer and cursor, the terminal rows, the Telnet
 // receive buffer and the bytes it sent.
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
@@ -21,21 +21,21 @@ export const TTY_DEFAULT_COLS = 32;
 export const TELNET_DEFAULT_PORT = 8000;
 export const TELNET_DEFAULT_BUFFER = 1024;
 export const TELNET_BUFFER_MAX = 16 * 1024 * 1024;
-/** Evolution TTY default colours: Color.BLACK text on new Color(0, 0, 0, 64) */
+/** TTY default colours: black text on a translucent black (alpha 64) */
 export const TTY_DEFAULT_COLOR = '#000000';
 export const TTY_DEFAULT_BG = '#00000040';
-/** Evolution TTY column width (Tty.COL_WIDTH, the width of 'W' in its 11 pt monospaced font) and row height */
+/** TTY column width (the width of 'W' in an 11 pt monospaced font) and row height */
 const TTY_COL_WIDTH = 7;
 const TTY_ROW_HEIGHT = 15;
 const TTY_BORDER = 6;
 
 export interface Io5cConfig {
-  /** Keyboard buffer length, 1-256 (evolution 'buflen') */
+  /** Keyboard buffer length, 1-256 ('buflen') */
   kbdBufLen: number;
-  /** Terminal rows 1-48 and columns 1-120 (evolution 'rows', 'cols') */
+  /** Terminal rows 1-48 and columns 1-120 ('rows', 'cols') */
   ttyRows: number;
   ttyCols: number;
-  /** Telnet TCP port 1-65535, receive buffer length (evolution 'port', 'buflen') and telnet negotiation ('telnetMode') */
+  /** Telnet TCP port 1-65535, receive buffer length ('port', 'buflen') and telnet negotiation ('telnetMode') */
   telnetPort: number;
   telnetBufLen: number;
   telnetMode: boolean;
@@ -78,11 +78,11 @@ const IO5C_PIN_LABELS: Record<string, string> = { clr: 'CLR', clk: 'CK', en: 'RE
 /** Body size and pin points (unrotated, relative to the top-left corner) of an Aşama 5c part */
 export function io5cGeometry(type: string, cfg: Io5cConfig): { width: number; height: number; pins: Record<string, { x: number; y: number }> } {
   if (type === 'keyboard') {
-    // evolution: bounds (0, -15, 145, 25); clock (0, 0), CLR (20, 10), RE (10, 10), available (130, 10), data (140, 10)
+    // bounds (0, -15, 145, 25); clock (0, 0), CLR (20, 10), RE (10, 10), available (130, 10), data (140, 10)
     return { width: 290, height: 50, pins: { clr: { x: 40, y: 50 }, clk: { x: 0, y: 30 }, en: { x: 20, y: 50 }, avl: { x: 260, y: 50 }, out: { x: 280, y: 50 } } };
   }
   if (type === 'tty') {
-    // evolution: bounds (0, 10 - h, w, h) with w = 12 + 7 * cols, h = 12 + 15 * rows (both at least 30); clock (0, 0),
+    // bounds (0, 10 - h, w, h) with w = 12 + 7 * cols, h = 12 + 15 * rows (both at least 30); clock (0, 0),
     // CLR (20, 10), WE (10, 10), data (0, -10). Ours is rounded up to twice the grid: the pins along the bottom stay
     // on the grid, and so do the body corners of a rotated terminal (half the width - height difference is whole grid)
     const w = Math.max(30, 2 * TTY_BORDER + cfg.ttyCols * TTY_COL_WIDTH);
@@ -92,7 +92,7 @@ export function io5cGeometry(type: string, cfg: Io5cConfig): { width: number; he
     return { width, height, pins: { clr: { x: 40, y: height }, clk: { x: 0, y: height - 20 }, we: { x: 20, y: height }, in: { x: 0, y: height - 40 } } };
   }
   if (type === 'telnet') {
-    // evolution: bounds (-30, -20, 40, 60); in (-30, 10), clock (-30, 20), write (-30, 30) on the left, out (10, 10),
+    // bounds (-30, -20, 40, 60); in (-30, 10), clock (-30, 20), write (-30, 30) on the left, out (10, 10),
     // available (10, 20), read (10, 30) on the right
     return {
       width: 80,
@@ -176,7 +176,7 @@ const newPin = (comp: CircuitComponentInstance, id: string, name: string, type: 
 });
 
 /**
- * New settings of an Aşama 5c part, applied to its contents the way evolution does when the attribute changes:
+ * New settings of an Aşama 5c part, applied to its contents when the attribute changes:
  * a shorter keyboard buffer drops the characters past its end (KeyboardData.updateBufferLength), a resized terminal
  * keeps its last rows and cuts long ones (TtyState.updateSize), a new Telnet port or buffer length starts with an
  * empty buffer (a new server / ByteBuffer; a new server also has no previous clock level). Pins keep their ids (and
@@ -204,7 +204,7 @@ export function configureIo5cPins(comp: CircuitComponentInstance, patch: Partial
     state.telnetPort = cfg.telnetPort;
     state.telnetBufLen = cfg.telnetBufLen;
     state.telnetMode = cfg.telnetMode || undefined;
-    // a changed setting makes evolution run propagate() again
+    // a changed setting makes the part evaluate again
     state.telnetDirty = true;
     if (cfg.telnetPort !== old.telnetPort || cfg.telnetBufLen !== old.telnetBufLen) {
       state.telnetRx = undefined;
@@ -230,7 +230,7 @@ export function configureIo5cPins(comp: CircuitComponentInstance, patch: Partial
 
 /**
  * The trigger row of the keyboard and the terminal: rising or falling edge (texts in the part's attributes.trigger
- * keys). Telnet has none: evolution's always acts on the rising edge.
+ * keys). Telnet has none: it always acts on the rising edge.
  */
 export const io5cTriggerRow: PartAttribute = {
   key: 'trigger',

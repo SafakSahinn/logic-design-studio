@@ -1,7 +1,7 @@
 /**
- * Program window of a PLA (Logisim-evolution's PlaTable.EditorDialog): one row per line, the input bits (most
+ * Program window of a PLA: one row per line, the input bits (most
  * significant first) cycle 0 -> 1 -> x on a click, the output bits 0 <-> 1, each row has a comment. Rows are tried
- * top to bottom, so they can be moved. The program can be read from and written to evolution's text files.
+ * top to bottom, so they can be moved. The program can be read from and written to text files.
  * Edits are kept in a draft until saved; a save goes through the "Program" attribute row (one undo step).
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -46,7 +46,7 @@ export function PlaProgramDialog({ comp, dark, apply, notify, close }: PartDialo
   };
 
   const exportText = () => {
-    // (evolution's file: a comment line, then the rows)
+    // (the file: a comment line, then the rows)
     const blob = new Blob(['# PLA program table\n' + plaTableText(rows)], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -63,7 +63,7 @@ export function PlaProgramDialog({ comp, dark, apply, notify, close }: PartDialo
         notify(t('dialog.noRows'));
         return;
       }
-      // Like evolution the widths must be the part's own (they are set in the attribute panel)
+      // The widths must be the part's own (they are set in the attribute panel)
       if (res.inWidth !== cfg.inWidth || res.outWidth !== cfg.outWidth) {
         notify(t('dialog.widthMismatch', { fileIn: res.inWidth, fileOut: res.outWidth, inW: cfg.inWidth, outW: cfg.outWidth }));
         return;

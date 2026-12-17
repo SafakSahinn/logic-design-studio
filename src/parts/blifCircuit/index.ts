@@ -1,7 +1,7 @@
 // BLIF Circuit (Aşama 6a): a gate-level netlist given as BLIF text, simulated by the netlist engine.
 //
-// Logisim-evolution's counterpart is HDL-IP / BLIFCircuit. Its pins come from the text's .inputs and
-// .outputs in evo's order; a text that does not parse keeps the old pins, shows the error and drives X.
+// Its pins come from the text's .inputs and
+// .outputs in port order; a text that does not parse keeps the old pins, shows the error and drives X.
 import i18n, { registerNamespace } from '../../i18n';
 import { levelOf, readNetlistOutputs, signalOf, stepNetlist, type NetlistError } from '../../netlist';
 import type { CircuitComponentInstance } from '../../types/circuit';
@@ -37,7 +37,7 @@ export function errorText(e: NetlistError): string {
   return e.line === undefined ? message : t('errorAt', { line: e.line, message });
 }
 
-/** evo's GenericInterfaceComponent geometry (Logisim pixels) */
+/** Generic interface box geometry (pixels) */
 
 const snap = (v: number): number => Math.round(v / 10) * 10;
 

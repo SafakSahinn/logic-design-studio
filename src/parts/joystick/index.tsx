@@ -1,4 +1,4 @@
-// Joystick (Logisim Joystick): a stick dragged with the mouse gives X and Y outputs of 2-5 bits, about half the range
+// Joystick: a stick dragged with the mouse gives X and Y outputs of 2-5 bits, about half the range
 // while centred; let go, it springs back to the middle (Aşama 5a part, moved into the registry in Aşama 7e-10a).
 import { registerNamespace } from '../../i18n';
 import { bitsToNumber, numberToBits } from '../../types/logic';
@@ -14,7 +14,7 @@ registerNamespace(partNamespace(PART_ID), { en, tr });
 
 const pins = defaultIo5Pins(PART_ID);
 
-/** Colours offered for the ball (Logisim lets any colour; a colour from a .circ file is kept and listed) */
+/** Colours offered for the ball (any colour is allowed; a colour from a file is kept and listed) */
 const BALL_COLORS: PartAttrOption[] = [
   { value: '#f00000', labelKey: 'attributes.ioOnColor.options.red', swatch: '#f00000' },
   { value: '#00ff00', labelKey: 'attributes.ioOnColor.options.green', swatch: '#00ff00' },
@@ -23,7 +23,7 @@ const BALL_COLORS: PartAttrOption[] = [
   { value: '#f97316', labelKey: 'attributes.ioOnColor.options.orange', swatch: '#f97316' },
   { value: '#f8fafc', labelKey: 'attributes.ioOnColor.options.white', swatch: '#f8fafc' },
 ];
-/** Default ball colour (Logisim's joystick: Color.RED) */
+/** Default ball colour (red) */
 const DEFAULT_BALL = '#ff0000';
 
 const BODY_COLORS: PartAttrOption[] = [
@@ -48,7 +48,7 @@ registerPart({
   outputs: pins.outputs,
   create: (comp) => configureIo5Pins(comp, {}),
   pinPoints: joystickPinPoints,
-  // Logisim Joystick.paintInstance / Poker.paint: rounded box, stick from the centre to the ball. The stick position
+  // Rounded box, stick from the centre to the ball. The stick position
   // is kept in screen directions; inside the rotated body it is turned back so the ball follows the mouse.
   draw(comp, { cadTheme, isSelected, actions }) {
     const stroke = cadTheme === 'dark' ? '#94a3b8' : '#1e293b';
@@ -99,7 +99,7 @@ registerPart({
         (c.state.joyBg ?? 'transparent') === v ? null : { comp: { ...c, state: { ...c.state, joyBg: v === 'transparent' ? undefined : String(v) } }, stateOnly: true },
     },
   ],
-  // Evolution Joystick.propagate: X and Y from the stick's position, always known
+  // X and Y from the stick's position, always known
   simulate(comp, ctx) {
     const bits = getIo5Config(comp).joyBits;
     ctx.setBitsOut(0, numberToBits(joystickValue(comp.state.joyX ?? 0, bits), bits));
@@ -109,7 +109,7 @@ registerPart({
   clickControl: true,
   hdlIo: {
     role: 'input',
-    // X and Y: one joyBits-wide input port each (evolution has no HDL for the joystick: a value from outside). Inside
+    // X and Y: one joyBits-wide input port each (the joystick has no HDL: a value from outside). Inside
     // an IC (no pins of its own) a constant at the current stick position
     ports(comp, ctx) {
       if (ctx.inIc) {

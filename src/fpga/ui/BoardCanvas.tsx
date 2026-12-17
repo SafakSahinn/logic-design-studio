@@ -1,4 +1,4 @@
-// The board photo with its resources drawn on it (evo BoardManipulator): a click on a resource reports the
+// The board photo with its resources drawn on it: a click on a resource reports the
 // resource and the logical pin under the pointer; with onDrawRect a drag on an empty place draws a new rectangle
 // (the board editor). The drawing is an SVG in photo pixels, scaled to the space it gets.
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';

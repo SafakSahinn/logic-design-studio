@@ -1,9 +1,9 @@
-// SoC memory slave (Aşama 6e), after evo's SocMemory / SocMemoryState: a sparse little-endian word store.
-// Words never written read as random values, as in evo (and as real RAM after power-up).
+// SoC memory slave (Aşama 6e): a sparse little-endian word store.
+// Words never written read as random values (as real RAM after power-up).
 import type { SocSlave } from '../bus/bus';
 import { HALF_WORD_ACCESS, WORD_ACCESS, type SocTransaction } from '../bus/transaction';
 
-/** Allowed address widths: the memory holds 2^n bytes (evo: MemSize 10..26) */
+/** Allowed address widths: the memory holds 2^n bytes (MemSize 10..26) */
 export const MEM_SIZE_MIN_BITS = 10;
 export const MEM_SIZE_MAX_BITS = 26;
 export const MEM_SIZE_DEFAULT_BITS = 10;
@@ -20,7 +20,7 @@ export function clampMemSizeBits(bits: number): number {
   return Math.min(MEM_SIZE_MAX_BITS, Math.max(MEM_SIZE_MIN_BITS, Math.round(bits)));
 }
 
-/** Size text as evo draws it: "1kB" .. "64MB" */
+/** Size text as drawn: "1kB" .. "64MB" */
 export function memSizeText(bits: number): string {
   const size = 2 ** clampMemSizeBits(bits);
   return size >= 1048576 ? `${size / 1048576}MB` : `${size / 1024}kB`;
@@ -41,7 +41,7 @@ export class SocMemory implements SocSlave {
     this.configure(config);
   }
 
-  /** New address range; the contents stay (evo keeps them until the simulation is reset) */
+  /** New address range; the contents stay (until the simulation is reset) */
   configure(config: SocMemoryConfig): void {
     this.start = (config.startAddress & ~3) >>> 0;
     this.bytes = 2 ** clampMemSizeBits(config.sizeBits);
@@ -89,7 +89,7 @@ export class SocMemory implements SocSlave {
     return v === undefined ? Math.floor(this.random() * 0x100000000) >>> 0 : v;
   }
 
-  /** evo's lanes: half word by address bit 1, byte by address bits 1..0 (no alignment check here) */
+  /** Byte lanes: half word by address bit 1, byte by address bits 1..0 (no alignment check here) */
   read(address: number, access: number): number {
     const value = this.word(address);
     if (access === WORD_ACCESS) return value;

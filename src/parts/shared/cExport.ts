@@ -1,11 +1,11 @@
-// C driver export shared by the SoC peripherals (PIO, VGA), after evo's "Export C" menu items and SocSupport's
+// C driver export shared by the SoC peripherals (PIO, VGA), the "Export C" items:
 // add*Function: a <NAME>.h with declarations and a <NAME>.c with volatile word accesses at the part's address.
 
 /** Longest component name in identifiers and file names */
 const MAX_NAME = 64;
 
 /**
- * The part name as a C identifier part and file name, as evo builds it (spaces, '@' and ',' become '_', upper case),
+ * The part name as a C identifier part and file name (spaces, '@' and ',' become '_', upper case),
  * then limited to [A-Z0-9_] so that a label cannot break out of an identifier, a comment or a file name. A name with
  * no letter or digit left becomes `fallback`.
  */
@@ -28,13 +28,13 @@ export interface CExport {
   source: string;
 }
 
-/** An address as evo writes it: "0x" + upper-case hex digits, no padding */
+/** An address as written: "0x" + upper-case hex digits, no padding */
 export const cHex = (n: number): string => `0x${(n >>> 0).toString(16).toUpperCase()}`;
 
-/** evo's remarks are /* … *\/ blocks; ours come from the locale, so they are wrapped here */
+/** Remarks are /* … *\/ blocks; ours come from the locale, so they are wrapped here */
 export const cRemark = (text: string): string => `/* ${text.split('\n').join('\n * ')}\n */`;
 
-/** Lines of a header and a source being written; the accessors are evo's SocSupport setter / getter functions */
+/** Lines of a header and a source being written; the accessors are setter / getter functions */
 export class CWriter {
   readonly h: string[] = [];
   readonly c: string[] = [];
@@ -56,7 +56,7 @@ export class CWriter {
     this.c.push(`unsigned int get${this.comp}${fn}() {`, '  volatile unsigned int* base;', `  base = (unsigned int *) ${this.base};`, `  return base[${index}];`, '}', '');
   }
 
-  /** evo's addAllFunctions: a setter and a getter, then a blank header line */
+  /** A setter and a getter, then a blank header line */
   both(fn: string, index: number): void {
     this.setter(fn, index);
     this.getter(fn, index);

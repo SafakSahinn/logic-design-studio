@@ -1,4 +1,4 @@
-// Writing a bitstream to a board (Aşama 6j-3), as Logisim-evolution's OpenFpgaDownload.downloadToBoard:
+// Writing a bitstream to a board (Aşama 6j-3):
 // `openFPGALoader [-f] toplevel.bit` (SRAM is spelled out as -m here), run where the bitstream is. Without -f the design goes to the FPGA's SRAM
 // (lost at power-off); with -f it goes to the configuration flash (kept). The desktop main process asks the user
 // before a flash write. openFPGALoader needs a USB device, so it runs on the desktop only; the web saves the .bit
@@ -14,9 +14,9 @@ import { iseDevice, isIseBoard, type IseOutput } from './ise';
 export type ProgramTarget = 'sram' | 'flash';
 
 /**
- * openFPGALoader cable or board options per board name. evo passes none and lets openFPGALoader use its default
+ * openFPGALoader cable or board options per board name. By default none are passed and openFPGALoader uses its default
  * (a direct FT2232 JTAG interface), which is what the GECKO5 board has; openFPGALoader has no "gecko5" board entry.
- * A board whose programmer needs an explicit choice gets one here, not in the board files (they stay evo's format);
+ * A board whose programmer needs an explicit choice gets one here, not in the board files (they keep their format);
  * a -b board name must also be added to LOADER_BOARDS, a -c cable name to LOADER_CABLES in electron/toolPolicy.cjs.
  */
 const PROGRAMMER_ARGS: Record<string, string[]> = {
@@ -71,7 +71,7 @@ export function planProgram(input: {
     ok: true,
     request: {
       tool: 'openfpgaloader',
-      // evo passes nothing for SRAM (openFPGALoader's default); the policy wants the target spelled out
+      // SRAM needs no option (openFPGALoader's default); the policy wants the target spelled out
       args: [...cable, input.target === 'flash' ? '-f' : '-m', PROGRAM_FILE],
       files: { [PROGRAM_FILE]: input.bitstream },
       outputs: [],

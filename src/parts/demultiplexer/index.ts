@@ -1,4 +1,4 @@
-// Demultiplexer: routes the data input to the output the select input numbers (Logisim Plexers).
+// Demultiplexer: routes the data input to the output the select input numbers (Plexers).
 // Moved into the registry in Aşama 7e-6; shared with the other plexers: src/parts/shared/plexerPart.tsx.
 import { registerPart } from '../registry';
 import { plexerPart, registerPlexerTexts } from '../shared/plexerPart';

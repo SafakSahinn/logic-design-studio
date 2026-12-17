@@ -1,4 +1,4 @@
-// DIP switch (Logisim-evolution DipSwitch): 1-32 on/off switches in one package, each with its own 1-bit output; a
+// DIP switch: 1-32 on/off switches in one package, each with its own 1-bit output; a
 // click on a switch flips it (Aşama 3g part, moved into the registry in Aşama 7e-10a).
 import { registerNamespace } from '../../i18n';
 import type { SignalValue } from '../../types/logic';
@@ -23,7 +23,7 @@ registerPart({
   create: (comp) => configureDipSwitchPins(comp, {}),
   size: dipSize,
   pinPoints: dipPinPoints,
-  // Logisim-evolution DipSwitch facing east: switch i+1 on row i, its output on the right
+  // DIP switch facing east: switch i+1 on row i, its output on the right
   draw(comp, { isSelected, strokeWidth, actions }) {
     const n = getIoConfig(comp).size;
     const bits = comp.state.dipBits ?? 0;

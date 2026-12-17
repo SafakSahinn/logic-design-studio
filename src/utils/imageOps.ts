@@ -1,15 +1,15 @@
 /**
- * Browser side of the Image part (Aşama 5e): reading a picture file, the clipboard, and evolution's three menu
+ * Browser side of the Image part (Aşama 5e): reading a picture file, the clipboard, and the three menu
  * tools (Optimize, Make white transparent) on a canvas. The pure rules (sizes, the white flood fill) live in
  * circuitEngine so the tests can run them without a browser.
  */
 import { IMAGE_MAX_DIMENSION, imageOptimizedSize, type ImageScale, whiteToTransparent } from './circuitEngine';
 import { te } from './engineText';
 
-/** File types evolution's chooser offers (ImageIO also reads BMP, which its clipboard paste accepts) */
+/** File types the chooser offers (BMP is also read, which clipboard paste accepts) */
 export const IMAGE_FILE_ACCEPT = '.png,.jpg,.jpeg,.gif,.bmp,image/png,image/jpeg,image/gif,image/bmp';
 
-/** evolution ImageUtil.fileToBase64: "data:<type>;base64,<file bytes>", the type from the file or its extension */
+/** File to data URL: "data:<type>;base64,<file bytes>", the type from the file or its extension */
 export function fileToImageSource(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -53,7 +53,7 @@ const canvasOf = (w: number, h: number) => {
   return { c, ctx };
 };
 
-/** The picture as evolution holds it (enforceMaxDimensions: above 2048 px scaled down to fit) on a canvas */
+/** The picture as held (above 2048 px scaled down to fit) on a canvas */
 async function decoded(src: string): Promise<HTMLCanvasElement> {
   const img = await loadImage(src);
   let w = img.naturalWidth;
@@ -68,7 +68,7 @@ async function decoded(src: string): Promise<HTMLCanvasElement> {
   return c;
 }
 
-/** evolution "Optimize" (ImageUtil.optimizeImage): the picture redrawn at the size the frame needs, as PNG.
+/** "Optimize": the picture redrawn at the size the frame needs, as PNG.
  * 'same': already that size */
 export async function optimizeImageSource(
   src: string,
@@ -92,7 +92,7 @@ export async function optimizeImageSource(
   return { src: c.toDataURL('image/png'), from, to };
 }
 
-/** evolution "Make white transparent": the white background joined to the border becomes transparent, as PNG */
+/** "Make white transparent": the white background joined to the border becomes transparent, as PNG */
 export async function whiteTransparentSource(src: string): Promise<string> {
   const img = await decoded(src);
   const ctx = img.getContext('2d')!;
@@ -102,7 +102,7 @@ export async function whiteTransparentSource(src: string): Promise<string> {
   return img.toDataURL('image/png');
 }
 
-/** A picture pasted from the clipboard (evolution pasteSystemClipboardImage): PNG, at most 2048 px, and its size */
+/** A picture pasted from the clipboard: PNG, at most 2048 px, and its size */
 export async function clipboardImageSource(blob: Blob): Promise<{ src: string; width: number; height: number }> {
   const url = URL.createObjectURL(blob);
   try {

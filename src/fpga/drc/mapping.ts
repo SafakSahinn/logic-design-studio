@@ -15,7 +15,7 @@ const SAFE_PIN = /^\s*[A-Za-z0-9_]+\s*$/;
 const SAFE_DEVICE_TEXT = /^[A-Za-z0-9 _.-]+$/;
 
 /**
- * Findings about the board itself: resources with no FPGA pin (evo keeps such resources; they cannot be used), and
+ * Findings about the board itself: resources with no FPGA pin (kept in the board, but they cannot be used), and
  * board text that would be written into the constraint files unsafely. .xdc and .qsf files are Tcl the vendor tool
  * runs, so a pin like "E3 [exec ...]" from a downloaded board file must not reach them.
  */
@@ -61,12 +61,12 @@ export function checkMapping(board: BoardDefinition, parts: MappablePart[], mapp
         return;
       }
       if (t.kind === 'open') {
-        // evo tryOpenMap: only an output (or a bidirectional pin) can be left open
+        // only an output (or a bidirectional pin) can be left open
         if (pin.dir === 'in') issues.push({ code: 'openInput', severity: 'error', compId: part.compId, pin: i, values: { pin: pinName } });
         return;
       }
       if (t.kind === 'const') {
-        // evo tryConstantMap: only an input takes a constant
+        // only an input takes a constant
         if (pin.dir !== 'in') issues.push({ code: 'constOnOutput', severity: 'error', compId: part.compId, pin: i, values: { pin: pinName } });
         return;
       }
@@ -105,7 +105,7 @@ export function checkMapping(board: BoardDefinition, parts: MappablePart[], mapp
   const partById = new Map(parts.map((p) => [p.compId, p]));
   for (const [key, users] of logicalUse) {
     if (users.length < 2) continue;
-    // The three colours of one RGB LED part on one LED of an RGB array share the pin (evo tryCompleteMap)
+    // The three colours of one RGB LED part on one LED of an RGB array share the pin
     const [ioKey] = key.split(':');
     const io = findBoardIo(board, ioKey);
     if (io && isRgbArray(io) && users.length === 3 && users.every((u) => u.compId === users[0].compId)) continue;

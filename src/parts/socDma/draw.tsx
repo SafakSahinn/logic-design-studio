@@ -1,8 +1,8 @@
-// SoC DMA body, after evo's SocDma.paintInstance: the title at the top, "Base: <address>" and "Burst: N words/tick"
+// SoC DMA body: the title at the top, "Base: <address>" and "Burst: N words/tick"
 // on the row at y 30, the transfer status at y 50 once the part has run (idle, done, or the percentage moved), the
 // three bus bars CTRL / SRC / DST at y 65 (green with the bus name, red when not connected) and the Reset / clock /
-// IRQ pin marks. Unlike evo, an unset source / destination bar shows that it uses the control bus, in that bus's
-// colour (evo paints it red, though the transfer does run on the control bus).
+// IRQ pin marks. An unset source / destination bar shows that it uses the control bus, in that bus's
+// colour.
 import type { ReactNode } from 'react';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import type { DrawContext } from '../registry';

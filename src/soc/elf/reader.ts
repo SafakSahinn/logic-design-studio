@@ -1,11 +1,11 @@
-// ELF32 reader (Aşama 6e), for the programs a SoC processor loads (evo: ElfHeader / ElfProgramHeader /
+// ELF32 reader (Aşama 6e), for the programs a SoC processor loads (ELF header / program header /
 // ElfSectionHeader / ProcessorReadElf). The file is untrusted input: every offset, size and count is checked
 // against the buffer before it is read, and the loadable size is capped.
 
 export const EM_OPENRISC = 92;
 export const EM_INTEL_NIOS2 = 113;
 export const EM_RISCV = 243;
-/** Architecture names as evo shows them */
+/** Architecture names as shown */
 export const ELF_ARCHITECTURES: Record<number, string> = {
   [EM_OPENRISC]: 'Open Risc',
   [EM_INTEL_NIOS2]: 'Nios II',

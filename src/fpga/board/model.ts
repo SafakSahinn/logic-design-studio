@@ -2,14 +2,14 @@
 //
 // One board = the FPGA chip and its clock, the I/O resources on the board (buttons, LEDs, displays, connector
 // pins ...) with the FPGA pins behind them, and an optional photo the resources are drawn on. The model follows
-// the Logisim-evolution board XML (src/main/resources/resources/logisim/boards/*.xml in evo v5.0.0) so a board
-// read from an evo file and written back is the same file.
+// the board XML format (see src/fpga/boards/NOTICE.md) so a board
+// read from a board file and written back is the same file.
 
-/** Tool chain the board's FPGA is built with (evo FPGAInformation Vendor) */
+/** Tool chain the board's FPGA is built with (the file's Vendor) */
 export type BoardVendor = 'altera' | 'xilinx' | 'vivado' | 'openFpga';
 export const BOARD_VENDORS: readonly BoardVendor[] = ['altera', 'xilinx', 'vivado', 'openFpga'];
 
-/** Kind of an I/O resource (evo IoComponentTypes: Led .. LocalBus) */
+/** Kind of an I/O resource (Led .. LocalBus) */
 export type BoardIoKind =
   | 'led'
   | 'button'
@@ -47,7 +47,7 @@ export const IO_STANDARDS: readonly IoStandard[] = ['default', 'LVCMOS12', 'LVCM
 export type DriveStrength = 0 | 2 | 4 | 8 | 16 | 24;
 export const DRIVE_STRENGTHS: readonly DriveStrength[] = [0, 2, 4, 8, 16, 24];
 
-/** How an LED array's pins drive its LEDs (evo LedArrayDriving) */
+/** How an LED array's pins drive its LEDs */
 export type LedArrayDrive = 'ledDefault' | 'ledRowScanning' | 'ledColumnScanning' | 'rgbDefault' | 'rgbRowScanning' | 'rgbColumnScanning';
 export const LED_ARRAY_DRIVES: readonly LedArrayDrive[] = [
   'ledDefault',
@@ -59,13 +59,13 @@ export const LED_ARRAY_DRIVES: readonly LedArrayDrive[] = [
 ];
 
 /**
- * How a multiplexed 7-segment display picks its digit (evo SevenSegmentScanningDriving):
+ * How a multiplexed 7-segment display picks its digit:
  * decoded = the digit number on selectBits address pins; activeLow / activeHigh = one select pin per digit.
  */
 export type ScanningDrive = 'decoded' | 'activeLow' | 'activeHigh';
 export const SCANNING_DRIVES: readonly ScanningDrive[] = ['decoded', 'activeLow', 'activeHigh'];
 
-/** Rotation of a resource on the photo (evo writes it for DIP switches, displays and LED arrays) */
+/** Rotation of a resource on the photo (written for DIP switches, displays and LED arrays) */
 export type BoardRotation = 0 | 90 | -90 | 180;
 
 /** Rectangle of a resource on the board photo, in photo pixels */
@@ -79,11 +79,11 @@ export interface BoardRect {
 export interface BoardIo {
   kind: BoardIoKind;
   rect: BoardRect;
-  /** Name shown for the resource; evo shows the kind when there is none */
+  /** Name shown for the resource; the kind is shown when there is none */
   label?: string;
   /**
    * FPGA pins behind the resource, by direction, in the board file's order. A resource's pin i counts
-   * inputs first, then outputs, then bidirectional pins (as evo numbers them).
+   * inputs first, then outputs, then bidirectional pins.
    */
   inputPins: string[];
   outputPins: string[];
@@ -91,7 +91,7 @@ export interface BoardIo {
   ioStandard: IoStandard;
   pull: PullBehavior;
   drive: DriveStrength;
-  /** The resource is on at 0 (evo ActivityLevel "Active low"); a Pin is always active high */
+  /** The resource is on at 0 (ActivityLevel "Active low"); a Pin is always active high */
   activeLow: boolean;
   rotation: BoardRotation;
   /** LED arrays only */
@@ -117,7 +117,7 @@ export interface BoardFpga {
   part: string;
   package: string;
   speedGrade: string;
-  /** Programming needs the USB-TMC download path (evo USBTMC) */
+  /** Programming needs the USB-TMC download path */
   usbTmc: boolean;
   /** Position of the FPGA in the JTAG chain */
   jtagPos: number;
@@ -129,13 +129,13 @@ export interface BoardFpga {
   unusedPull: PullBehavior;
 }
 
-/** The board photo: a JPEG (evo format 2) or raw RGB pixels (evo's old format 1, read only) */
+/** The board photo: a JPEG (format 2) or raw RGB pixels (the old format 1, read only) */
 export type BoardPicture =
   | { format: 'jpeg'; width: number; height: number; jpeg: Uint8Array }
   | { format: 'rgb'; width: number; height: number; rgb: Uint8Array };
 
 export interface BoardDefinition {
-  /** Board name; evo uses it as the root element of the board file and as the boardname of a .circ map */
+  /** Board name; the root element of the board file */
   name: string;
   fpga: BoardFpga;
   components: BoardIo[];
@@ -158,7 +158,7 @@ export function boardIoPin(io: BoardIo, index: number): { pin: string; dir: 'in'
   return undefined;
 }
 
-/** Kinds evo writes a rotation for (IoComponentTypes.hasRotationAttribute) */
+/** Kinds the file gives a rotation for */
 export function boardIoHasRotation(kind: BoardIoKind): boolean {
   return kind === 'dipSwitch' || kind === 'sevenSegment' || kind === 'sevenSegmentNoDp' || kind === 'sevenSegmentScanning' || kind === 'ledArray';
 }

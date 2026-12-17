@@ -1,4 +1,4 @@
-// Telnet (Logisim-evolution Telnet): passes bytes between the circuit and a Telnet client. Bytes from the client wait
+// Telnet: passes bytes between the circuit and a Telnet client. Bytes from the client wait
 // in a buffer (AV = 1 while it holds any); with RD = 1, OUT shows the first byte and a rising clock edge takes it, with
 // WR = 1 a clock edge sends the IN byte. Aşama 5c part, moved into the registry in Aşama 7e-10d. The network
 // (WebSocket / TCP) and the terminal window stay in the canvas and use the helpers of model.ts.
@@ -17,7 +17,7 @@ registerNamespace(partNamespace(PART_ID), { en, tr });
 
 const def = defaultIo5c(PART_ID);
 
-/** Its settings change no pins, only the contents, the way evolution does (configureIo5cPins) */
+/** Its settings change no pins, only the contents (configureIo5cPins) */
 function reconfigure(c: CircuitComponentInstance, patch: Partial<Io5cConfig>): PartAttrEdit | null {
   const cur = getIo5cConfig(c);
   if ((Object.keys(patch) as (keyof Io5cConfig)[]).every((k) => cur[k] === patch[k])) return null;
@@ -35,7 +35,7 @@ registerPart({
   create: (comp) => configureIo5cPins(comp, {}),
   size: io5cSize,
   pinPoints: io5cPinPoints,
-  // Logisim-evolution Telnet.paintInstance (x2): box, "Telnet" and the port number, pin names inside
+  // Body (x2): box, "Telnet" and the port number, pin names inside
   draw(comp, { cadTheme, isSelected, components }) {
     const io5Stroke = cadTheme === 'dark' ? '#94a3b8' : '#1e293b';
     const cfg = getIo5cConfig(comp);
@@ -70,7 +70,7 @@ registerPart({
       </g>
     );
   },
-  // evolution's Telnet has a trigger attribute but always acts on the rising edge, so it is not offered
+  // Telnet always acts on the rising edge, so no trigger is offered
   attributes: [
     {
       key: 'telnetPort',
@@ -92,20 +92,20 @@ registerPart({
       set: (c, v) => reconfigure(c, { telnetMode: v === 'on' }),
     },
   ],
-  // Telnet.propagate. Evolution runs it only when an input changes, a byte arrives or a setting changes, and sets the
+  // It runs only when an input changes, a byte arrives or a setting changes, and sets the
   // outputs from the buffer BEFORE the clock edge acts, so after an edge they stay as they were until the next such
   // event (here: the input signature or telnetDirty). It reads its trigger from StdAttr.TRIGGER, which its attribute
   // set does not have (it has EDGE_TRIGGER), so it always acts on the rising edge.
-  // OUT is x while RD is not 1 (evolution sets a 1-bit unknown on the 8-bit port: a pin shows it unknown, while a
+  // OUT is x while RD is not 1 (a pin shows it unknown, while a
   // splitter would read bits 1-7 as errors). Sent: the input byte; 0 for an input wired to nothing (NIL), 255 for an
   // undefined one (toLongValue() = -1).
   // Parts on the same port share one TelnetServer (ServerHolder): its receive buffer, buffer length, previous clock
   // level and sent bytes. Here every part on the port in this circuit keeps an identical copy, written back to all of
   // them below. A part joins its port's server the first time it runs there (telnetJoin): joining a server other
   // parts already use empties its buffer and sets its length (getServer's deleteAll + setBufferSize); a part alone on
-  // its port keeps its own copy (evolution's fresh server). Not followed: ServerHolder keeps a server after its last
+  // its port keeps its own copy (a fresh server). Not followed: keeping a server after its last
   // part left, with that part's last clock level, so a part coming to the port later can take the port change itself
-  // as a clock edge; here a port change forgets the level. Only the parts of one circuit share (evolution's holder is
+  // as a clock edge; here a port change forgets the level. Only the parts of one circuit share (a global holder is
   // app-wide; parts inside an IC have no network).
   // Writes the state of the parts sharing its port (ctx.components)
   volatile: true,
@@ -175,7 +175,7 @@ registerPart({
     }
     share();
   },
-  // Evolution has no HDL for Telnet (its contents live in the simulator). At the top level it is the outside world's:
+  // Telnet has no HDL (its contents live in the simulator). At the top level it is the outside world's:
   // what the part outputs comes in through input ports, what it reads goes out through output ports (a network
   // interface is attached there). Inside an IC (no pins of its own) it is constant, as the simulator sees it there.
   hdl(comp, ctx) {

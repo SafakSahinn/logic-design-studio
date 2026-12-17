@@ -1,7 +1,7 @@
 // TCL Generic part: its state, the interface (pins from a VHDL entity) and the attribute edits.
 //
-// As in Logisim-evolution, the pins come from the ports of a VHDL entity (the "interface") and the behaviour from
-// a Tcl script. evo keeps the script in an external file; here the script text is part of the circuit.
+// The pins come from the ports of a VHDL entity (the "interface") and the behaviour from
+// a Tcl script. The script text is part of the circuit.
 import { HdlError, topVhdlEntity, type VhdlEntity } from '../../hdl';
 import type { CircuitComponentInstance, PinDefinition } from '../../types/circuit';
 import type { PartAttrEdit } from '../registry';
@@ -29,7 +29,7 @@ export interface TclPartState {
   vhdl: string;
   /** The Tcl script, line breaks normalised to \n */
   script: string;
-  /** Logisim-evolution's filePath (the external .tcl file it runs), kept from an imported file; unset = defaultScriptFileName */
+  /** Path of the script file, kept from an imported file; unset = defaultScriptFileName */
   filePath?: string;
   /** Bumped by a restart (and a simulation reset): the script starts again in a new interpreter */
   epoch?: number;
@@ -103,7 +103,7 @@ export function defaultScriptFileName(comp: CircuitComponentInstance): string {
   return `${base.replace(/[^A-Za-z0-9_.-]+/g, '_').replace(/^\.+/, '_').slice(0, 64)}.tcl`;
 }
 
-/** The file Logisim-evolution runs for the part (its filePath attribute) */
+/** The script file of the part (its filePath attribute) */
 export const scriptFilePath = (comp: CircuitComponentInstance): string => partState(comp).filePath ?? defaultScriptFileName(comp);
 
 /** The file name to save the script under: the last part of the filePath when it is a .tcl file, else the default */

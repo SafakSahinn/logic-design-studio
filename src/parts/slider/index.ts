@@ -1,6 +1,6 @@
-// Slider (Logisim-evolution Input/Output-Extra Slider): a knob dragged along a track gives a number of 1-8 bits
-// (Aşama 5h-b part, moved into the registry in Aşama 7e-3c). The 280 x 40 box holds evolution's 275 x 30 body 5 below
-// its top and 5 short of the output side, so the output stays on the grid; unlike evolution, the body turns with the
+// Slider (Input/Output-Extra): a knob dragged along a track gives a number of 1-8 bits
+// (Aşama 5h-b part, moved into the registry in Aşama 7e-3c). The 280 x 40 box holds the 275 x 30 body 5 below
+// its top and 5 short of the output side, so the output stays on the grid; the body turns with the
 // part.
 import { registerNamespace } from '../../i18n';
 import { numberToBits } from '../../types/logic';
@@ -24,7 +24,7 @@ registerPart({
   height: 40,
   inputs: [],
   outputs: [{ id: 'out', name: 'out', type: 'output', relX: 280, relY: 20 }],
-  // A new slider is evolution's: 8 bits, left to right, the knob at the start
+  // A new slider: 8 bits, left to right, the knob at the start
   create: (comp) => configureSlider(comp, { width: SLIDER_MAX_BITS }),
   draw: drawSlider,
   attributes: [
@@ -35,7 +35,7 @@ registerPart({
       get: (c) => getSliderConfig(c).width,
       set: (c, v) => (getSliderConfig(c).width === Number(v) ? null : { comp: configureSlider(c, { width: Number(v) }), stateOnly: true }),
     },
-    // A new direction mirrors the knob, so the value stays (evolution SliderValue.setDirection)
+    // A new direction mirrors the knob, so the value stays
     {
       key: 'sliderRtl',
       kind: 'buttons',
@@ -49,7 +49,7 @@ registerPart({
     radixAttribute(),
     switchColorAttribute(),
   ],
-  // Logisim-evolution Slider.propagate: always a known value, the knob's
+  // Always a known value, the knob's
   simulate(comp, ctx) {
     ctx.setBitsOut(0, numberToBits(sliderValue(comp), getSliderConfig(comp).width));
   },
@@ -57,7 +57,7 @@ registerPart({
   clickControl: true,
   hdlIo: {
     role: 'input',
-    // The knob's value from outside, as wide as the slider (evolution has no HDL for it; on a board, switches). An IC
+    // The knob's value from outside, as wide as the slider (on a board, switches). An IC
     // has no pins of its own for it: there it is a constant at the knob's current value
     ports(comp, ctx) {
       const out = comp.outputs[0];

@@ -1,4 +1,4 @@
-// Pass switch body (Logisim-evolution Switch.paint, facing east: the 'vertical' rocker, DEPTH 3) in the 20 x 30 body
+// Pass switch body (facing east: the 'vertical' rocker, depth 3) in the 20 x 30 body
 // 5 below the box top: a darker side and the face in the body colour, the face tilted towards the lever's side.
 import type { ReactNode } from 'react';
 import type { CircuitComponentInstance } from '../../types/circuit';

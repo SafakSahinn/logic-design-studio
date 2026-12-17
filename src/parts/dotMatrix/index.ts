@@ -1,4 +1,4 @@
-// Dot matrix (Logisim DotMatrix): 1-32 rows and columns driven by column inputs, row inputs or a column / row select
+// Dot matrix: 1-32 rows and columns driven by column inputs, row inputs or a column / row select
 // pair (scanning) (Aşama 3g part, moved into the registry in Aşama 7e-9b; shared with the other displays:
 // shared/ioDisplay.ts, shared/ioDisplayPart.tsx).
 import { registerPart } from '../registry';

@@ -1,5 +1,5 @@
 // TCL Generic (Aşama 6d): a part whose pins come from a VHDL entity and whose behaviour is a Tcl script, as
-// Logisim-evolution's TCL / "TCL Generic". evo runs the script in an external tclsh; here it runs in a sandboxed
+// TCL / "TCL Generic". The usual setup runs the script in an external tclsh; here it runs in a sandboxed
 // in-process Tcl (wacl, src/tools/tcl), on the desktop and on the web alike. See engine.ts for the protocol.
 import { registerNamespace } from '../../i18n';
 import { currentTclRuntime } from '../../tools/tcl';
@@ -62,7 +62,7 @@ registerPart({
   volatile: true,
   simulate: simulateTcl,
   resetState(comp) {
-    // a simulation reset starts the script again (a new epoch gets a new interpreter), as evo restarts its tclsh
+    // a simulation reset starts the script again (a new epoch gets a new interpreter)
     const state = comp.state.part as TclPartState | undefined;
     if (!state || typeof state.script !== 'string') return;
     comp.state.part = { ...powerOn(state), epoch: (state.epoch ?? 0) + 1 } satisfies TclPartState;

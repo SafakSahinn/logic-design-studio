@@ -1,4 +1,4 @@
-// Program listing of a loaded program (Aşama 6e), after evo's AbstractAssembler.getProgram: the sections of the
+// Program listing of a loaded program (Aşama 6e): the sections of the
 // program, read back from memory, as assembler text with labels; code is disassembled by the ISA, data shown as
 // .word lines with their characters. Each line knows its address so a debugger can mark the current pc.
 import type { ProgramImage } from '../program';

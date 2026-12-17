@@ -1,4 +1,4 @@
-// Bit finder model: the index of the lowest or highest 1 (or 0) bit and whether there is one (Logisim's BitFinder);
+// Bit finder model: the index of the lowest or highest 1 (or 0) bit and whether there is one;
 // its HDL function, the find type row and the "find low 1" text.
 import type { SignalValue } from '../../types/logic';
 import { bigToBits, bitFinderOutBits, fillBits, getArithConfig } from '../shared/arith';

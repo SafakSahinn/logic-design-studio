@@ -1,4 +1,4 @@
-// The multi-input logic gates (Logisim Gates AND / OR / NAND / NOR / XOR / XNOR / Odd Parity / Even Parity): what
+// The multi-input logic gates (AND / OR / NAND / NOR / XOR / XNOR / Odd Parity / Even Parity): what
 // the eight gates share. Moved out of circuitEngine, componentAttributes, circuitAnalyzer, hdlGenerator and
 // CircuitSimulator in Aşama 7e-5c. Inputs 'in0'..'inN' on the left (2..32; the body grows past 5), output 'out' in the
 // middle of the right side. Every input can be negated (state.negated, input slots from 0); XOR / XNOR can be
@@ -15,7 +15,7 @@ import { changeGateInputCount, MAX_GATE_INPUTS, MIN_GATE_INPUTS, multiInputGateH
 
 export type MultiGateKind = 'and' | 'or' | 'nand' | 'nor' | 'xor' | 'xnor' | 'oddParity' | 'evenParity';
 
-// Logisim value algebra for gates: a floating or unknown input is not a valid level, so it turns into E unless a
+// Value algebra for gates: a floating or unknown input is not a valid level, so it turns into E unless a
 // controlling value (0 for AND, 1 for OR) decides the output anyway
 const isLevel = (v: SignalValue): v is 0 | 1 => v === 0 || v === 1;
 const sigNot = (a: SignalValue): SignalValue => (isLevel(a) ? (a === 1 ? 0 : 1) : 'E');
@@ -23,7 +23,7 @@ const sigAnd = (a: SignalValue, b: SignalValue): SignalValue => (a === 0 || b ==
 const sigOr = (a: SignalValue, b: SignalValue): SignalValue => (a === 1 || b === 1 ? 1 : a === 0 && b === 0 ? 0 : 'E');
 const sigXor = (a: SignalValue, b: SignalValue): SignalValue => (isLevel(a) && isLevel(b) ? ((a ^ b) as 0 | 1) : 'E');
 
-// The parity gates are Logisim's Odd Parity / Even Parity: always the odd-parity rule, whatever the input count
+// The parity gates: always the odd-parity rule, whatever the input count
 const inverts = (k: MultiGateKind) => k === 'nand' || k === 'nor' || k === 'xnor' || k === 'evenParity';
 const isAnd = (k: MultiGateKind) => k === 'and' || k === 'nand';
 const isOr = (k: MultiGateKind) => k === 'or' || k === 'nor';
@@ -84,7 +84,7 @@ export function multiGatePart(id: PartId & MultiGateKind): PartDefinition {
       { id: 'in1', name: 'B', type: 'input', relX: 0, relY: 40 },
     ],
     outputs: [{ id: 'out', name: 'Y', type: 'output', relX: 80, relY: 30 }],
-    // The output powers up X like Logisim's, so a NAND latch only settles once something drives it
+    // The output powers up X, so a NAND latch only settles once something drives it
     create: powerUpX,
     // (pin ids always follow the gate's id, as before the move)
     canonicalPinIds: true,
@@ -95,7 +95,7 @@ export function multiGatePart(id: PartId & MultiGateKind): PartDefinition {
     }),
     // (the bit width row is the engine's, shared with the other gates)
     attributes: [inputsRow, negatedRow(id), ...(isXor(kind) ? [xorModeRow] : []), outputModeRow],
-    // Logisim computes every bit with the 1-bit rules (Value.and / or / xor / not) and leaves unconnected inputs out;
+    // Every bit is computed with the 1-bit rules (and / or / xor / not), unconnected inputs left out;
     // with no input connected the output is E of the gate's width
     pure: true,
     simulate: (comp, ctx) => {
@@ -121,7 +121,7 @@ export function multiGatePart(id: PartId & MultiGateKind): PartDefinition {
           // Exactly one 1 (GateFunctions.computeExactlyOne): any undefined bit makes it E
           v = col.every(isLevel) ? (col.filter((x) => x === 1).length === 1 ? 1 : 0) : 'E';
         } else {
-          // Odd parity; a single input passes as it is (x stays x) like Logisim's computeOddParity
+          // Odd parity; a single input passes as it is (x stays x)
           v = col.reduce((acc, x) => sigXor(acc, x));
         }
         out.push(gateOutput(comp, inverts(kind) ? sigNot(v) : v));
@@ -156,10 +156,10 @@ export function multiGatePart(id: PartId & MultiGateKind): PartDefinition {
     // Open collector / emitter: the output net can float (tri-state net, pull resistors)
     hdlIo: { canFloat: (c) => !!c.state.outputMode && c.state.outputMode !== '01' },
     boolean: {
-      // Like the simulator (and Logisim), the gate leaves inputs without a driver out
+      // Like the simulator, the gate leaves inputs without a driver out
       openInputs: 'skip',
       expr: (comp, _pin, inputs) => {
-        // "Exactly one 1" over three or more inputs is no XOR chain (Logisim's analyzer refuses it too)
+        // "Exactly one 1" over three or more inputs is no XOR chain (the analyzer refuses it too)
         if (exactlyOne(kind, comp) && inputs.length > 2) return null;
         const product = () => inputs.map((e) => (e.includes('+') || e.includes('⊕') ? `(${e})` : e)).join(' · ');
         const parity = () => inputs.map((e) => (e.includes('+') ? `(${e})` : e)).join(' ⊕ ');
@@ -205,7 +205,7 @@ function drawMultiGate(comp: CircuitComponentInstance, ctx: DrawContext, id: Par
   const isOrShape = t === 'or' || t === 'nor';
   const isXorShape = t === 'xor' || t === 'xnor';
   const bubbleOut = t === 'nand' || t === 'nor' || t === 'xnor';
-  // The parity gates are a plain box with Logisim's label: 2k+1 (odd count of 1s) or 2k (even), no bubble
+  // The parity gates are a plain box with a label: 2k+1 (odd count of 1s) or 2k (even), no bubble
   const isParity = t === 'oddParity' || t === 'evenParity';
   // Where an input lead meets the back of the body: the OR/XOR back is a quadratic curve
   // (x = start + 2·bulge·t(1-t) over t = 0..1 from top to bottom), the AND back is straight

@@ -1,4 +1,4 @@
-// LED bar (Logisim-evolution LedBar): 1-32 segments, one 1-bit input each or one wide input for all of them (bit 0 the
+// LED bar: 1-32 segments, one 1-bit input each or one wide input for all of them (bit 0 the
 // rightmost segment) (Aşama 3g part, moved into the registry in Aşama 7e-9b; shared with the other displays:
 // shared/ioDisplay.ts, shared/ioDisplayPart.tsx).
 import type { SignalValue } from '../../types/logic';

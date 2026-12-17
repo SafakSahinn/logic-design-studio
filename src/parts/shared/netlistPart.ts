@@ -1,9 +1,9 @@
 // Shared pieces of the parts that a netlist drives (BLIF Circuit 6a, VHDL Entity 6b, Verilog 6c): the body
-// geometry of evo's GenericInterfaceComponent, pins built from port lists, and the run state codec.
+// geometry of a generic interface box, pins built from port lists, and the run state codec.
 import { newNetlistState, type CompiledNetlist, type NetlistState } from '../../netlist';
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
 
-/** Body geometry in app pixels (evo's layout at the app's pin spacing): pins down the sides from PIN_TOP */
+/** Body geometry in app pixels (at the app's pin spacing): pins down the sides from PIN_TOP */
 export const BODY_WIDTH = 140;
 export const PIN_TOP = 30;
 export const PIN_GAP = 20;

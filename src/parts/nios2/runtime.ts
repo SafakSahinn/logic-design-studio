@@ -1,6 +1,6 @@
 // Run-time side of the Nios II part: one processor core per component id, outside the circuit (as the SoC memories in
 // shared/socRuntime.ts). The core masters its bus through the canvas's SocManager; unlike the RV32IM it has no
-// slave of its own (evo's Nios2 has no PLIC: the IRQ pins go straight to ipending). The custom-instruction inputs
+// slave of its own (the Nios II has no PLIC: the IRQ pins go straight to ipending). The custom-instruction inputs
 // (done, result) are latched here by simulate() before the core runs, so the core's ports read the pins of the
 // current evaluation. A new epoch (simulation reset) starts the core again; the loaded program (its image, for the
 // listing) and the breakpoints stay with the core.
@@ -75,7 +75,7 @@ export function cpuRuntime(e: CpuEntry): CpuRuntime {
   rt.core.breakVector = e.breakVector >>> 0;
   rt.core.nrOfIrqs = e.irqWidth;
   if (restart) {
-    // after the vectors are set, so pc starts at this part's reset vector; evo: a new processor state is running
+    // after the vectors are set, so pc starts at this part's reset vector; a new processor state is running
     rt.core.reset();
     rt.core.runState = 'running';
   }

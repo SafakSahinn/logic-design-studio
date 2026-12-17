@@ -1,13 +1,13 @@
 export type LogicValue = 0 | 1 | 'X';
 
-// Circuit signal value (Logisim model): 'X' unknown, 'Z' floating, 'E' error (driver conflict).
+// Circuit signal value: 'X' unknown, 'Z' floating, 'E' error (driver conflict).
 // LogicValue above is the truth-table/K-map value where 'X' means don't care.
 export type SignalValue = 0 | 1 | 'X' | 'Z' | 'E';
 
-// Widest pin/wire, as in Logisim 2.7.1 (evolution allows 64 but reads 32-bit files)
+// Widest pin/wire: 32 bits
 export const MAX_BIT_WIDTH = 32;
 
-// Logisim's net rule for one bit: floating and unknown drivers don't count (x combined with 1 is 1),
+// Net rule for one bit: floating and unknown drivers don't count (x combined with 1 is 1),
 // differing driven values short each other out (E), an undriven bit floats (Z) or stays unknown (X)
 export function resolveDrivers(drivers: SignalValue[]): SignalValue {
   let driven: SignalValue | undefined;
@@ -25,7 +25,7 @@ export function resolveDrivers(drivers: SignalValue[]): SignalValue {
 }
 
 // Multi-bit values are SignalValue[] with bit 0 (LSB) first.
-// Text like Logisim's: MSB first, undefined bits (X/Z) as x, groups of 4 separated by spaces
+// Text: MSB first, undefined bits (X/Z) as x, groups of 4 separated by spaces
 export function bitsToString(bits: SignalValue[]): string {
   let s = '';
   for (let i = bits.length - 1; i >= 0; i--) {
@@ -53,10 +53,10 @@ export function numberToBits(n: number, width: number): SignalValue[] {
   return bits;
 }
 
-// Display bases of a probe, as Logisim's RadixOption ('10s' = signed decimal, '10u' = unsigned)
+// Display bases of a probe ('10s' = signed decimal, '10u' = unsigned)
 export type Radix = '2' | '8' | '10s' | '10u' | '16';
 
-// A value in the given base like Logisim's Value.toDisplayString: octal/hex digits that hold an E bit
+// A value in the given base: octal/hex digits that hold an E bit
 // show E, ones with an undefined bit show x (scanning from the digit's top bit); decimal needs every
 // bit defined ("Hata" if any is E, "???" otherwise)
 export function formatBits(bits: SignalValue[], radix: Radix): string {

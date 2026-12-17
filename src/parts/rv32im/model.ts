@@ -1,4 +1,4 @@
-// RV32IM part: its state (evo's Rv32im attributes: resetVector, irqWidth, plicBaseAddress, stateVisible,
+// RV32IM part: its state (attributes: resetVector, irqWidth, plicBaseAddress, stateVisible,
 // SocBusSelection), pins and geometry. The processor itself (registers, pc, trace, PLIC) lives in the run-time
 // object of runtime.ts, keyed by the component id; comp.state.part keeps only what is JSON-safe.
 import { MAX_IRQS, PLIC_DEFAULT_BASE } from '../../soc';
@@ -9,10 +9,10 @@ import { MAX_ASM_SOURCE } from '../shared/cpu/types';
 import { socPartName } from '../shared/socRuntime';
 import { PART_ID } from './id';
 
-/** evo's bounds: 640 x 640 */
+/** Body bounds: 640 x 640 */
 export const BODY_WIDTH = 640;
 export const BODY_HEIGHT = 640;
-/** evo's pins: Reset (0,610), Clock (0,630), IRQi (0, 10 + 10 i) */
+/** Pins: Reset (0,610), Clock (0,630), IRQi (0, 10 + 10 i) */
 export const RESET_Y = 610;
 export const CLOCK_Y = 630;
 export const IRQ_TOP = 10;
@@ -27,7 +27,7 @@ export interface Rv32imPartState {
   irqWidth: number;
   /** Word aligned, unsigned */
   plicBase: number;
-  /** evo's stateVisible: off draws a grey box (faster with a busy CPU) */
+  /** stateVisible: off draws a grey box (faster with a busy CPU) */
   stateVisible: boolean;
   /** Id of the bus the CPU masters and the PLIC answers on ('' = not connected) */
   busId: string;
@@ -66,7 +66,7 @@ export function cpuName(comp: CircuitComponentInstance): string {
   return socPartName(comp.label, partName(PART_ID), comp.x, comp.y);
 }
 
-/** Pin ids: reset, clock, irq0..irqN-1 (inputs in that order, as evo's ports 0, 1, 2..) */
+/** Pin ids: reset, clock, irq0..irqN-1 (inputs in that order, ports 0, 1, 2..) */
 export const irqPinId = (i: number): string => `irq${i}`;
 
 /** Places of the pins in the unrotated body, in comp.inputs order */
@@ -95,7 +95,7 @@ export function withIrqWidth(comp: CircuitComponentInstance, n: number): PartAtt
   return { comp: { ...next, inputs }, remap };
 }
 
-/** A new part: evo's defaults and no label, so its name is "RV32IM@x,y" */
+/** A new part: the defaults and no label, so its name is "RV32IM@x,y" */
 export function newCpu(comp: CircuitComponentInstance): CircuitComponentInstance {
   const next = withCpuState(comp, { resetVector: 0, irqWidth: 0, plicBase: PLIC_DEFAULT_BASE, stateVisible: true, busId: '' });
   return comp.label === partName(PART_ID) ? { ...next, label: '' } : next;

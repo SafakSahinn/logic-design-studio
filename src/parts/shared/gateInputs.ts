@@ -1,5 +1,5 @@
 // Input count of the multi-input logic gates (moved out of componentAttributes in Aşama 7e-5c). Wires keep their pins
-// like in Logisim: wired inputs spread over the new pins (first stays first, last stays last), wires of a removed pin
+// wired inputs spread over the new pins (first stays first, last stays last), wires of a removed pin
 // stay as open wire ends. The body grows around the output, which stays where it was (PartAttrEdit.keepPin).
 import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../../types/circuit';
 import type { PartAttrEdit } from '../registry';
@@ -20,7 +20,7 @@ export function multiInputGatePinY(count: number, idx: number): number {
   if (count === 3) return idx === 0 ? 10 : idx === 1 ? 30 : 50;
   if (count === 4) return idx === 0 ? 10 : idx === 1 ? 20 : idx === 2 ? 40 : 50;
   if (count === 5) return (idx + 1) * 10;
-  // More than 5 inputs: 10px apart around the output like Logisim (an even count skips the middle point)
+  // More than 5 inputs: 10px apart around the output (an even count skips the middle point)
   const mid = multiInputGateHeight(count) / 2;
   if (count % 2 === 1) return mid + 10 * (idx - (count - 1) / 2);
   return mid + 10 * (idx - count / 2) + (idx >= count / 2 ? 10 : 0);
@@ -51,7 +51,7 @@ export function changeGateInputCount(comp: CircuitComponentInstance, canonicalWi
       y: comp.y, // placed by the canvas
     };
   });
-  // A negation belongs to an input slot (like Logisim's negateN): slots that are gone lose theirs
+  // A negation belongs to an input slot: slots that are gone lose theirs
   const negated = comp.state.negated?.filter((i) => i < newCount);
   const state = { ...comp.state, gateInputsCount: newCount };
   if (negated?.length) state.negated = negated;

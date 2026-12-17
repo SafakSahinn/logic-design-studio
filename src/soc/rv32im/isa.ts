@@ -1,8 +1,8 @@
 // RV32IM instruction formats, decoder and register/CSR names (Aşama 6f). Follows the RISC-V unprivileged spec
-// (RV32I + M + Zicsr, FENCE) and the machine-mode part of the privileged spec (MRET, WFI). Logisim-evolution's
+// (RV32I + M + Zicsr, FENCE) and the machine-mode part of the privileged spec (MRET, WFI). The
 // Rv32im covers the same set; where it is incomplete (all valid encodings, reserved fields) the spec decides.
 
-/** ABI register names, as evo and objdump show them */
+/** ABI register names, as objdump shows them */
 export const ABI_NAMES = [
   'zero', 'ra', 'sp', 'gp', 'tp', 't0', 't1', 't2', 's0', 's1', 'a0', 'a1', 'a2', 'a3', 'a4', 'a5',
   'a6', 'a7', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11', 't3', 't4', 't5', 't6',

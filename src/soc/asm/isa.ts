@@ -1,5 +1,5 @@
 // What a processor's instruction set gives the generic SoC assembler (Aşama 6e; implemented by RV32IM in 6f and
-// Nios II in 6g). evo: AssemblerInterface / AssemblerExecutionInterface.
+// Nios II in 6g).
 
 export interface AsmRegisterOperand {
   kind: 'reg';

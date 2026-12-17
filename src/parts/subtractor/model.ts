@@ -1,4 +1,4 @@
-// Subtractor model: Logisim's bit-level difference (shared/arith.ts bitDiff), its HDL function, symbol and labels.
+// Subtractor model: the bit-level difference (shared/arith.ts bitDiff), its HDL function, symbol and labels.
 import { rippleFunction } from '../adder/model';
 import { getArithConfig, bitDiff } from '../shared/arith';
 import type { ArithSpec } from '../shared/arithPart';

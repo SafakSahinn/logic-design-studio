@@ -1,7 +1,7 @@
 // VHDL Entity (Aşama 6b): a VHDL design synthesized to a gate netlist by GHDL + Yosys (src/hdl) and simulated
 // by the netlist engine.
 //
-// Logisim-evolution's counterpart is HDL-IP / "VHDL Entity", which reads only the entity's ports and simulates
+// A simple VHDL Entity reads only the entity's ports and simulates
 // through an external ModelSim/Questa. Here the synthesis runs locally (desktop) when the user asks, and the
 // netlist is stored in the part, so it also simulates where GHDL is missing (the web).
 import { registerNamespace } from '../../i18n';

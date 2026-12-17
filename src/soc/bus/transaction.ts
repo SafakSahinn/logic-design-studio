@@ -1,5 +1,5 @@
-// One SoC bus transaction (Aşama 6e). Same type, access and error codes as Logisim-evolution's SocBusTransaction,
-// so traces and CPU behaviour (6f/6g) match evo.
+// One SoC bus transaction (Aşama 6e): type, access and error codes,
+// shared by the traces and the CPUs (6f/6g).
 
 /** Transaction type bits */
 export const READ_TRANSACTION = 1;
@@ -12,7 +12,7 @@ export const HALF_WORD_ACCESS = 2;
 export const WORD_ACCESS = 3;
 export type SocAccess = typeof BYTE_ACCESS | typeof HALF_WORD_ACCESS | typeof WORD_ACCESS;
 
-/** Error codes (the numbers are evo's) */
+/** Error codes */
 export const SocBusError = {
   none: 0,
   noResponse: 1,

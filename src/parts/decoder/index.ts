@@ -1,4 +1,4 @@
-// Decoder: sets the output the select input numbers to 1 (Logisim Plexers).
+// Decoder: sets the output the select input numbers to 1 (Plexers).
 // Moved into the registry in Aşama 7e-6; shared with the other plexers: src/parts/shared/plexerPart.tsx.
 import { registerPart } from '../registry';
 import { plexerPart, registerPlexerTexts } from '../shared/plexerPart';

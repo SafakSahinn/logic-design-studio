@@ -1,5 +1,5 @@
-// The board editor tab (evo BoardEditor / BoardManipulator): a photo, resources drawn on it with their FPGA pins,
-// the FPGA and its clock; saved to the user's boards (localStorage) or exported / imported as evo board XML.
+// The board editor tab: a photo, resources drawn on it with their FPGA pins,
+// the FPGA and its clock; saved to the user's boards (localStorage) or exported / imported as board XML.
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy, Download, FilePlus2, ImagePlus, Save, Trash2, Upload } from 'lucide-react';
@@ -38,7 +38,7 @@ export interface BoardEditorProps {
 
 type Feedback = { kind: 'ok' | 'error' | 'warning'; text: string }[];
 
-/** A picture file drawn on evo's 740 x 400 board area (scaled to fit, on white), as a JPEG */
+/** A picture file drawn on the 740 x 400 board area (scaled to fit, on white), as a JPEG */
 async function toBoardJpeg(source: CanvasImageSource, w: number, h: number): Promise<BoardPicture> {
   const canvas = document.createElement('canvas');
   canvas.width = BOARD_WIDTH;
@@ -54,7 +54,7 @@ async function toBoardJpeg(source: CanvasImageSource, w: number, h: number): Pro
   return { format: 'jpeg', width: BOARD_WIDTH, height: BOARD_HEIGHT, jpeg: new Uint8Array(await blob.arrayBuffer()) };
 }
 
-/** evo's old raw RGB picture as a JPEG (the board writer only writes JPEG) */
+/** An old raw RGB picture as a JPEG (the board writer only writes JPEG) */
 async function rgbToJpeg(picture: Extract<BoardPicture, { format: 'rgb' }>): Promise<BoardPicture> {
   const canvas = document.createElement('canvas');
   canvas.width = picture.width;

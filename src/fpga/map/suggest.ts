@@ -1,7 +1,7 @@
 // Suggested mapping of a design on a board (replaced the old sequential pin hand-out).
 //
 // Each part type has the resource kinds it goes on, best first (a switch on a DIP switch, then on a button ...).
-// A part takes, in this order: a whole free resource it fits (evo complete map), a run of free consecutive pins
+// A part takes, in this order: a whole free resource it fits (complete map), a run of free consecutive pins
 // of one resource (a 4-bit switch on half of an 8-switch DIP switch, a 7-segment display on one digit of a
 // multiplexed one), or else free pins one by one. Pins already used, and the board's clock pin, are never handed
 // out twice. Parts that have nothing to go on stay unmapped with a note saying what they need.
@@ -106,7 +106,7 @@ function placeScattered(a: Allocator, part: MappablePart): (PinTarget | null)[] 
 function placeSevenSegment(a: Allocator, part: MappablePart): (PinTarget | null)[] | null {
   const whole = placeBlock(a, part, ['sevenSegment', 'sevenSegmentNoDp']);
   if (whole) return whole;
-  // One digit of a multiplexed display: the part's segments on that digit's a..g, dp (evo tryScanningMap)
+  // One digit of a multiplexed display: the part's segments on that digit's a..g, dp
   for (const io of resourcesOf(a.board, ['sevenSegmentScanning'])) {
     for (let digit = 0; digit * 8 < ioLogicalPinCount(io); digit++) {
       const t = mapRun(part, io, digit * 8);

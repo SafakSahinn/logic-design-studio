@@ -1,4 +1,4 @@
-// 7-segment display (Logisim-evolution SevenSegment): inputs a..g and the decimal point light their segments, on 1
+// 7-segment display: inputs a..g and the decimal point light their segments, on 1
 // (common cathode) or on 0 (common anode); the decimal point can be left out (Aşama 3g part, moved into the registry
 // in Aşama 7e-9b; shared with the other displays: shared/ioDisplay.ts, shared/ioDisplayPart.tsx).
 import { registerPart } from '../registry';

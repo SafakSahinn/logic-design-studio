@@ -1,7 +1,7 @@
-// RV32IM body, after evo's Rv32imRiscV / RV32imState / CpuDrawSupport paint: the register file (x names, values,
+// RV32IM body: the register file (x names, values,
 // ABI names; "??????????" for registers not written since reset, the last written one highlighted), the pc, the
 // execution trace (newest on top), and at the bottom the bus bar (green with the bus name, red when not connected)
-// and the run-state bar with evo's start / pause button. Below the register file, where evo leaves space, the
+// and the run-state bar with the start / pause button. Below the register file, in the free space, the
 // machine CSRs and the halt message are shown.
 import type { ReactNode } from 'react';
 import { ABI_NAMES, CSR_NAMES, TRACE_ENTRIES } from '../../soc';

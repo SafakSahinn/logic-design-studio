@@ -1,19 +1,19 @@
-// Nios II processor core (Aşama 6g), after evo's Nios2State.ProcessorState: one instruction per clock edge,
+// Nios II processor core (Aşama 6g): one instruction per clock edge,
 // instruction fetch and data accesses as transactions on the SoC bus, a trace of the last instructions,
-// breakpoints and evo's run / stop / breakpoint / error states.
+// breakpoints and run / stop / breakpoint / error states.
 //
 // Exceptions follow the Nios II Processor Reference: a hardware interrupt or trap saves status in estatus, clears
 // PIE, writes the address after the interrupted (interrupt) or trap instruction to ea and jumps to the exception
 // vector, with the cause in the exception control register; break saves status in bstatus, writes ba and jumps to
-// the break vector; eret / bret return. evo writes ea = the interrupted instruction itself; here a handler
+// the break vector; eret / bret return. Some models write ea = the interrupted instruction itself; here a handler
 // subtracts 4 from ea for hardware interrupts, as on real hardware and in Altera's HAL.
-// Like evo (and a core without the optional exceptions), an invalid instruction, a misaligned or failing access,
+// Like a core without the optional exceptions, an invalid instruction, a misaligned or failing access,
 // a division by zero and rdprs / wrprs (no shadow register sets) stop the core with a message.
 import { BYTE_ACCESS, HALF_WORD_ACCESS, READ_TRANSACTION, SocTransaction, WORD_ACCESS, WRITE_TRANSACTION, busErrorName, type SocAccess } from '../bus/transaction';
 import { decode, type Decoded } from './isa';
 import { formatDecoded, jumpTarget } from './disasm';
 
-/** Instructions kept in the trace (evo: CpuDrawSupport.NR_OF_TRACES) */
+/** Instructions kept in the trace */
 export const TRACE_ENTRIES = 21;
 /** IRQ inputs at most */
 export const MAX_IRQS = 32;
@@ -80,7 +80,7 @@ class Halt {
 export class Nios2Core {
   /** r0..r31 (r0 always 0) */
   readonly regs = new Int32Array(32);
-  /** Written since reset (evo shows the others as "??????????") */
+  /** Written since reset (the others are shown as "??????????") */
   readonly valid: boolean[] = new Array(32).fill(false);
   pc = 0;
   status = STATUS_RSIE;
@@ -140,7 +140,7 @@ export class Nios2Core {
     return (this.irqLines & this.ienable & this.irqMask) >>> 0;
   }
 
-  /** Reset pin / simulation reset; `entry` sets the program's entry point (evo: setEntryPointandReset) */
+  /** Reset pin / simulation reset; `entry` sets the program's entry point */
   reset(entry?: number): void {
     if (entry !== undefined) this.entryPoint = entry >>> 0;
     this.pc = (this.entryPoint ?? this.resetVector) >>> 0;
@@ -168,7 +168,7 @@ export class Nios2Core {
     this.entryPoint = null;
   }
 
-  /** evo's run/stop button: stops a running core, otherwise runs (past a breakpoint it stopped at) */
+  /** The run/stop button: stops a running core, otherwise runs (past a breakpoint it stopped at) */
   toggleRun(): void {
     if (this.runState === 'running') this.runState = 'stopped';
     else {
@@ -307,7 +307,7 @@ export class Nios2Core {
     return true;
   }
 
-  /** Interrupts are taken before the fetch (evo); ea = the address after the interrupted instruction */
+  /** Interrupts are taken before the fetch; ea = the address after the interrupted instruction */
   private takeInterrupt(): void {
     if ((this.status & STATUS_PIE) !== 0 && this.ipending !== 0) this.enterException(Cause.interrupt, this.pc + 4);
   }

@@ -1,10 +1,10 @@
-// Nios II body, after evo's Nios2 / Nios2State / CpuDrawSupport paint (the state 10 lower than the RV32IM's, below
+// Nios II body (the state 10 lower than the RV32IM's, below
 // the names of the top pins): the register file (r names, values, ABI names; "??????????" for registers not
 // written since reset, the last written one highlighted), pc, status, estatus and bstatus, the execution trace
-// (newest on top) and, with IRQ inputs, evo's IRQ panel (the IRQ levels, ienable as the mask and their OR). Without
-// IRQ inputs, where evo leaves the space empty, ienable / ipending / exception are shown. The halt message (or a
+// (newest on top) and, with IRQ inputs, the IRQ panel (the IRQ levels, ienable as the mask and their OR). Without
+// IRQ inputs, where the space would be empty, ienable / ipending / exception are shown. The halt message (or a
 // custom instruction waiting for done) is written at the bottom of that panel. Below: the bus bar and the
-// run-state bar with evo's start / pause button.
+// run-state bar with the start / pause button.
 import type { ReactNode } from 'react';
 import { NIOS2_ABI_NAMES, NIOS2_TRACE_ENTRIES, type Nios2Core } from '../../soc';
 import type { CircuitComponentInstance } from '../../types/circuit';

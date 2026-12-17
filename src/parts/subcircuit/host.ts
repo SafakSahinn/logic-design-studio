@@ -6,7 +6,7 @@ import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit, Subcircui
 import type { SignalValue } from '../../types/logic';
 import type { InnerCircuit } from '../registry';
 
-/** Geometry of a drawn appearance (classic / evolution / custom), in body coordinates */
+/** Geometry of a drawn appearance (classic / name on top / custom), in body coordinates */
 export interface IcLayout {
   width: number;
   height: number;

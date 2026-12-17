@@ -1,4 +1,4 @@
-// Controlled buffer / controlled inverter (Logisim Gates ControlledBuffer): what the two parts share. Moved out of
+// Controlled buffer / controlled inverter: what the two parts share. Moved out of
 // circuitEngine, circuitAnalyzer, hdlGenerator and CircuitSimulator in Aşama 7e-5a. Input 0 is the data, input 1 the
 // enable (below the body); the output is on the right. The data input and the output take the gate width (the engine's
 // GATE_WIDTH_TYPES / setGateWidth, shared with the logic gates), the enable stays 1 bit.
@@ -19,9 +19,9 @@ export const controlledInputs = (): PinDefinition[] => [
 ];
 
 /**
- * Logisim-evolution ControlledBuffer.propagate: enable 1 passes the data (inverted: undefined bits -> E), an error
- * enable is an error on every bit, and 0 or an x / open enable floats (evolution's default "gate undefined: ignore";
- * Logisim 2.7.1 gave E on an x / open enable too). The part remembers whether it floats (state.hiZ): while it does,
+ * Enable 1 passes the data (inverted: undefined bits -> E), an error
+ * enable is an error on every bit, and 0 or an x / open enable floats (the default "gate undefined: ignore";
+ * older parts gave E on an x / open enable). The part remembers whether it floats (state.hiZ): while it does,
  * its output drives nothing on the net (net.released).
  */
 function simulateControlled(comp: CircuitComponentInstance, ctx: SimContext, inverted: boolean): void {

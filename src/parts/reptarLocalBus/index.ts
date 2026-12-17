@@ -1,8 +1,8 @@
-// Reptar Local Bus (Aşama 7d-2), as Logisim-evolution's std/io "ReptarLB": the FPGA end of the REPTAR board's local
-// bus. It has no behaviour of its own in the simulator (evo's propagate() throws "not implemented"): the bus master
+// Reptar Local Bus (Aşama 7d-2, "ReptarLB"): the FPGA end of the REPTAR board's local
+// bus. It has no behaviour of its own in the simulator: the bus master
 // is the board's CPU, which nothing here plays, so the outputs stay undriven. What it is for is the FPGA flow: the
 // HDL export instances a LocalBus module whose bus pins are top-level ports, and the FPGA dialog maps them on the
-// board's local-bus resource (only the REPTAR Spartan-6 board has one). The label is fixed to "LocalBus", evo's
+// board's local-bus resource (only the REPTAR Spartan-6 board has one). The label is fixed to "LocalBus", the
 // HDL entity name.
 import { registerNamespace } from '../../i18n';
 import type { SignalValue } from '../../types/logic';

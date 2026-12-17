@@ -1,4 +1,4 @@
-// SoC Bus part: its state and geometry (evo's SocBus: 640 wide, one 30px row per shown transaction plus the title).
+// SoC Bus part: its state and geometry (640 wide, one 30px row per shown transaction plus the title).
 import { newSocBusId } from '../../soc';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { partName } from '../registry';
@@ -9,20 +9,20 @@ import { PART_ID } from './id';
 export const MAX_BUS_ID_LENGTH = 64;
 
 export const BODY_WIDTH = 640;
-/** Height of one trace row and of the title row (evo's TRACE_HEIGHT) */
+/** Height of one trace row and of the title row */
 export const ROW_HEIGHT = 30;
-/** evo's NrOfTracesAttr: a bit width, 1..32, default 5 */
+/** Number of traces as a bit width, 1..32, default 5 */
 export const TRACE_SIZE_MIN = 1;
 export const TRACE_SIZE_MAX = 32;
 export const TRACE_SIZE_DEFAULT = 5;
 
 /** What the part keeps in comp.state.part (JSON-safe) */
 export interface SocBusPartState {
-  /** evo's hidden SocBusIdentifier: the id the slaves name; new for every new or copied part */
+  /** Hidden bus identifier: the id the slaves name; new for every new or copied part */
   busId: string;
   /** Transactions shown on the body */
   traceSize: number;
-  /** evo's TraceVisible: off draws only a note (faster with a busy CPU) */
+  /** Trace visible: off draws only a note (faster with a busy CPU) */
   traceVisible: boolean;
   /** Bumped by a simulation reset: the trace is cleared */
   epoch?: number;
@@ -59,7 +59,7 @@ export function withBusState(comp: CircuitComponentInstance, patch: Partial<SocB
   return { ...comp, state: { ...comp.state, part: { ...busState(comp), ...patch } satisfies SocBusPartState } };
 }
 
-/** A new part: a new bus id and evo's defaults; no label, so its name is "SoC Bus@x,y" as in evo */
+/** A new part: a new bus id and the defaults; no label, so its name is "SoC Bus@x,y" */
 export function newBus(comp: CircuitComponentInstance): CircuitComponentInstance {
   const next = withBusState(comp, { busId: newSocBusId(), traceSize: TRACE_SIZE_DEFAULT, traceVisible: true });
   return comp.label === partName(PART_ID) ? { ...next, label: '' } : next;

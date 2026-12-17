@@ -1,4 +1,4 @@
-// Matrix keypad model (Logisim-evolution MatrixKeypad; Aşama 5a): 4 x 4 keys between four row inputs and four column
+// Matrix keypad model (Aşama 5a): 4 x 4 keys between four row inputs and four column
 // outputs, raw or wired as a Digilent PmodKYPD. Moved out of circuitEngine in Aşama 7e-10a; its settings and pins are
 // the Aşama 5a parts' (shared/io5.ts).
 import type { CircuitComponentInstance } from '../../types/circuit';
@@ -26,10 +26,10 @@ export function keypadLabels(comp: CircuitComponentInstance): string[] {
 }
 
 /**
- * Evolution MatrixKeypad.propagate: column outputs from the row inputs through the pressed keys.
+ * Column outputs from the row inputs through the pressed keys.
  * Raw: no pressed key floats; pressed keys pass their row's value, two different known values give E.
  * PmodKYPD: 1 unless a pressed key's row is 0 (then 0); E on a row, or a 1 row against a 0 column, gives E.
- * (Evolution's unknown is our x on an input and a floating output.)
+ * (Unknown is our x on an input and a floating output.)
  */
 export function keypadColumns(pressed: number, mode: 'raw' | 'pmod', rows: SignalValue[]): SignalValue[] {
   const U: SignalValue = 'Z';

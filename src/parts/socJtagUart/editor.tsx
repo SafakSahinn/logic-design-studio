@@ -1,6 +1,6 @@
 // The JTAG UART's "Terminal" attribute row and window. The window shows the characters the UART put on its TTY pins
 // (also when no TTY part is wired to them) and queues what is typed into the read FIFO, as if a keyboard on the
-// keyboard pins had sent it: the stand-in for the host side of evo's JTAG link. It reads the run-time object, which
+// keyboard pins had sent it: the stand-in for the host side of a JTAG link. It reads the run-time object, which
 // the simulation changes outside React, so it refreshes on a timer while open.
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';

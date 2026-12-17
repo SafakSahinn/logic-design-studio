@@ -1,5 +1,5 @@
-// ALU model: 8 operations picked by a 3-bit select, with zero / sign / carry / overflow flags (no Logisim
-// counterpart); its HDL function, the "ALU" text and the port labels.
+// ALU model: 8 operations picked by a 3-bit select, with zero / sign / carry / overflow flags; its HDL function,
+// the "ALU" text and the port labels.
 import { bitsToNumber, type SignalValue } from '../../types/logic';
 import { ALU_OP_BITS, bitsToSignedBig, definedBits, fillBits, getArithConfig, isLevel, bitDiff, bitSum, sigNot } from '../shared/arith';
 import type { ArithSpec } from '../shared/arithPart';

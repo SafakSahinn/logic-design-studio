@@ -1,4 +1,4 @@
-// SoC VGA display (Aşama 6h), after Logisim-evolution's SocVga / VgaState. The part has no pins; it is three things
+// SoC VGA display (Aşama 6h). The part has no pins; it is three things
 // on one bus:
 //   slave    a 4-byte mode register (word access only). read: the mask of the modes software may select
 //            (bit i = mode i allowed); write: a one-hot mask selects that mode, any other value (or a mode that is not
@@ -10,12 +10,12 @@
 // The engine keeps the pixels in a Uint32Array plus a version and a dirty row range, so the part redraws only what
 // changed and only when something changed.
 //
-// Deviations from evo, on purpose:
-//   - canHandle compares unsigned addresses at both ends (evo's end used the signed start address, so a register near
+// Chosen on purpose:
+//   - canHandle compares unsigned addresses at both ends (a signed start address at the end would let a register near
 //     the top of the address space never answered)
-//   - a soft mode write is compared with the mode in use (evo compared with the mode of the state's creation, which
+//   - a soft mode write is compared with the mode in use (not with the mode at the state's creation, which
 //     goes stale when the initial mode attribute changes)
-//   - a byte / half-word write into the buffer merges into its byte lanes as a memory does (evo stored the whole write
+//   - a byte / half-word write into the buffer merges into its byte lanes as a memory does (storing the whole write
 //     value as the pixel); pixels are found by word index, so an unaligned buffer address still matches what a reload
 //     reads
 import type { SocSlave, SocSniffer } from '../bus/bus';
@@ -30,7 +30,7 @@ import {
 
 export const VGA_REGISTER_SIZE = 4;
 
-/** Display modes in evo's order (the index is the mode number, bit i of the mode register is mode i) */
+/** Display modes in order (the index is the mode number, bit i of the mode register is mode i) */
 export const VGA_MODES: readonly { readonly name: string; readonly width: number; readonly height: number }[] = [
   { name: '160x120', width: 160, height: 120 },
   { name: '320x240', width: 320, height: 240 },
@@ -40,7 +40,7 @@ export const VGA_MODES: readonly { readonly name: string; readonly width: number
 ];
 export type VgaMode = 0 | 1 | 2 | 3 | 4;
 
-/** Frame of the part around the picture (evo's LEFT/RIGHT/TOP/BOTTOM_MARGIN) */
+/** Frame of the part around the picture (left / right / top / bottom margin) */
 export const VGA_MARGIN = { left: 5, right: 5, top: 20, bottom: 20 } as const;
 
 /** Size of the part in a mode: margins + picture */
@@ -49,7 +49,7 @@ export function vgaPartSize(mode: number): { width: number; height: number } {
   return { width: VGA_MARGIN.left + m.width + VGA_MARGIN.right, height: VGA_MARGIN.top + m.height + VGA_MARGIN.bottom };
 }
 
-/** A mode number from untrusted input, else 0 (evo's getModeIndex) */
+/** A mode number from untrusted input, else 0 */
 export const clampVgaMode = (v: unknown): VgaMode =>
   (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < VGA_MODES.length ? v : 0) as VgaMode;
 
@@ -60,7 +60,7 @@ export function vgaModeByName(name: string): VgaMode | undefined {
 }
 
 export interface SocVgaConfig {
-  /** Unsigned address of the mode register (evo does not align it) */
+  /** Unsigned address of the mode register (not aligned) */
   startAddress: number;
   /** Unsigned address of the first pixel word */
   bufferAddress: number;
@@ -119,14 +119,14 @@ export interface VgaDirtyRows {
   last: number;
 }
 
-/** Master name of the reload reads (evo's "vgadma") */
+/** Master name of the reload reads ("vgadma") */
 export const VGA_RELOAD_MASTER = 'vgadma';
 
 export class SocVga implements SocSlave, SocSniffer {
   readonly key: string;
   private cfg: SocVgaConfig = { ...VGA_DEFAULT_CONFIG };
   private label: () => string;
-  /** Mode selected by software, or null while the initial mode applies (evo's modeSetBySoftware) */
+  /** Mode selected by software, or null while the initial mode applies */
   private softMode: VgaMode | null = null;
   private w = 0;
   private h = 0;
@@ -158,7 +158,7 @@ export class SocVga implements SocSlave, SocSniffer {
     return this.cfg;
   }
 
-  /** Simulation reset (a new evo instance state): the initial mode again, the picture rebuilt from the buffer */
+  /** Simulation reset (a new instance state): the initial mode again, the picture rebuilt from the buffer */
   reset(): void {
     this.softMode = null;
     this.resize();
@@ -234,7 +234,7 @@ export class SocVga implements SocSlave, SocSniffer {
     this.ver++;
   }
 
-  /** New picture size for the mode in use: a black picture that waits for a reload (evo's sizeChanged) */
+  /** New picture size for the mode in use: a black picture that waits for a reload */
   private resize(): void {
     const m = VGA_MODES[this.mode];
     this.w = m.width;
@@ -285,7 +285,7 @@ export class SocVga implements SocSlave, SocSniffer {
     if (t.isWrite) this.writeMode(t.writeData);
   }
 
-  /** evo's mode register write: a one-hot mask of an allowed mode selects it, anything else the initial mode */
+  /** Mode register write: a one-hot mask of an allowed mode selects it, anything else the initial mode */
   private writeMode(data: number): void {
     let mode: VgaMode = this.cfg.displayMode;
     VGA_SOFT_KEYS.forEach((k, i) => {

@@ -1,7 +1,7 @@
-// Simulation of the TCL Generic part: Logisim-evolution's TCL Generic protocol, run in-process in a Tcl sandbox.
+// Simulation of the TCL Generic part: the TCL Generic protocol, run in-process in a Tcl sandbox.
 //
-// evo starts one tclsh per part with tcl_wrapper.tcl, which sources the user script and talks to Logisim over a
-// socket. On every propagate evo sends all port values; on a new simulation tick ("sync_force") the wrapper sets
+// The usual setup starts one tclsh per part with tcl_wrapper.tcl, which sources the user script and talks to the simulator over a
+// socket. On every evaluation all port values are sent; on a new simulation tick ("sync_force") the wrapper sets
 // the input variables, sets the output variables to X, calls the script's tickForce and sends the output
 // variables back; otherwise ("sync_examine") it calls tickExamine and the outputs stay as they were.
 // Here the wrapper's procs (examine, force, echo, ...) are installed in a safe child interpreter (src/tools/tcl)
@@ -27,7 +27,7 @@ export const LOAD_LIMITS: TclLimits = { commands: 2_000_000, timeMs: 2_000 };
 const MAX_SANDBOXES = 32;
 
 // The wrapper's API, installed in the child before the user script. Fixed text: no user value is spliced in.
-// getName / getIndex / the messages are tcl_wrapper.tcl's; examine and force take evo's optional type argument.
+// getName / getIndex / the messages are tcl_wrapper.tcl's; examine and force take the optional type argument.
 const CHILD_PRELUDE = String.raw`
 proc getName {signal} {
   if {[regexp {([^\/\(]+)[0-9\(\)]*$} $signal matched name]} { return $name }
@@ -256,7 +256,7 @@ function safeCall(sandbox: TclSandbox, words: string[]): TclOutcome {
   }
 }
 
-// evo's Value.toBinaryString: 0, 1, x (unknown or floating), E (error)
+// Value as a binary string: 0, 1, x (unknown or floating), E (error)
 const bitChar = (v: SignalValue | undefined): string => (v === 0 ? '0' : v === 1 ? '1' : v === 'E' ? 'E' : 'x');
 
 /** A value from the script as `width` bits: short values padded with X on the left, long ones cut on the left */

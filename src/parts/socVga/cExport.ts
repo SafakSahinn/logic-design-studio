@@ -1,6 +1,6 @@
-// C driver export of the SoC VGA, after evo's VgaMenu.exportC: <NAME>.h defines the soft mode masks (evo's
-// SOFT_MODE_<W>X<H>_MASK) and declares the mode register's setter / getter; <NAME>.c defines them as volatile word
-// accesses at the start address. Added to evo's header: the mode register and frame buffer addresses of this part,
+// C driver export of the SoC VGA: <NAME>.h defines the soft mode masks
+// (SOFT_MODE_<W>X<H>_MASK) and declares the mode register's setter / getter; <NAME>.c defines them as volatile word
+// accesses at the start address. Also in the header: the mode register and frame buffer addresses of this part,
 // a pointer to the frame buffer, the width / height of every mode and the modes this part allows, so a program can
 // draw without looking up the attributes. The mode macros have the same value in every VGA's header, so two
 // headers in one program do not clash (C allows an identical redefinition).

@@ -1,4 +1,4 @@
-// Parametric memory (Logisim std/memory classic appearance: flip-flops, register, counter, shift register): the pins
+// Parametric memory (classic appearance: flip-flops, register, counter, shift register): the pins
 // and their layout, the data width / stage settings, the trigger and the clock test (moved out of the engine in
 // Aşama 7e-8). The engine, the .circ importer / exporter, the HDL generator, the circuit report and the canvas read
 // them through src/parts.
@@ -9,7 +9,7 @@ import { clampBitWidth, pinWithWidth } from './widePin';
 export const FLIP_FLOP_TYPES: ReadonlySet<string> = new Set(['flipFlopD', 'flipFlopT', 'flipFlopJK', 'flipFlopSR']);
 /** Every part of the classic memory family: the flip-flops, register, counter and shift register */
 export const STD_MEMORY_TYPES: ReadonlySet<string> = new Set([...FLIP_FLOP_TYPES, 'register', 'counter', 'shiftRegister']);
-/** Parts whose clock can also act on a level (Logisim StdAttr.TRIGGER); the others take edges only */
+/** Parts whose clock can also act on a level (trigger attribute); the others take edges only */
 export const LEVEL_TRIGGER_TYPES: ReadonlySet<string> = new Set(['flipFlopD', 'flipFlopSR', 'register']);
 export const SHIFT_REGISTER_MAX_LENGTH = 32;
 export type TriggerMode = 'rising' | 'falling' | 'high' | 'low';
@@ -27,7 +27,7 @@ export interface MemConfig {
 export const memPinKey = (comp: CircuitComponentInstance, pin: CircuitPin): string =>
   pin.id.startsWith(`${comp.id}_`) ? pin.id.slice(comp.id.length + 1) : pin.id;
 
-/** Data inputs of a flip-flop, in Logisim's port order */
+/** Data inputs of a flip-flop, in port order */
 export function flipFlopDataKeys(type: string): string[] {
   return type === 'flipFlopD' ? ['d'] : type === 'flipFlopT' ? ['t'] : type === 'flipFlopJK' ? ['j', 'k'] : ['s', 'r'];
 }
@@ -51,13 +51,13 @@ export function memPinWidth(type: string, key: string, w: number): number {
 }
 
 /**
- * Unrotated layout of a memory part, origin at the body's top-left corner. Pins sit where Logisim's classic
+ * Unrotated layout of a memory part, origin at the body's top-left corner. Pins sit where the classic
  * appearance has them (flip-flop: data and clock on the left, Q / Q' on the right, reset 0 / preset 1 /
  * enable along the bottom; register / counter: data, enable, load on the left, clock and clear along the
  * bottom, up/down on top; shift register: shift, data, clock on the left, load and parallel inputs on top,
- * clear and parallel outputs along the bottom). Logisim's 30px wide register / counter and the shift register
+ * clear and parallel outputs along the bottom). The usual 30px wide register / counter and the shift register
  * are made 10px wider on the right where needed, so a quarter turn around the body centre keeps every pin on
- * the 10px grid (width minus height must be a multiple of 20). `anchor` is Logisim's location in this frame.
+ * the 10px grid (width minus height must be a multiple of 20). `anchor` is the part's location in this frame.
  */
 export function memGeometry(type: string, len: number, parallel: boolean): {
   width: number;
@@ -113,7 +113,7 @@ export function memPinLabel(key: string): string {
 }
 
 /**
- * Default body and pins of a memory part with Logisim's defaults (register / counter 8 bits; shift register 1 bit,
+ * Default body and pins of a memory part with the defaults (register / counter 8 bits; shift register 1 bit,
  * 8 stages, parallel load)
  */
 export function memDefaults(type: string): { width: number; height: number; inputs: PinDefinition[]; outputs: PinDefinition[] } {
@@ -192,7 +192,7 @@ export function getCounterMax(comp: CircuitComponentInstance): number {
   return m === undefined ? memMask(w) : (m >>> 0) % 2 ** w;
 }
 
-// Stored value at a new width: extra high bits 0, cut ones dropped (Logisim Value.extendWidth with 0)
+// Stored value at a new width: extra high bits 0, cut ones dropped (width extension with 0)
 export const fitBits = (bits: SignalValue[] | undefined, w: number): SignalValue[] =>
   Array.from({ length: w }, (_, i) => bits?.[i] ?? 0);
 
@@ -207,7 +207,7 @@ const newPin = (comp: CircuitComponentInstance, id: string, name: string, type: 
 
 /**
  * New data width / shift register length / parallel setting; pins keep their ids (and wires), widths follow
- * the data width. The stored value follows like Logisim: bits cut or 0-extended; a counter growing wider
+ * the data width. The stored value follows: bits cut or 0-extended; a counter growing wider
  * goes back to the full maximum, narrower keeps its maximum's low bits (CounterAttributes); a shift register
  * keeps the stages nearest its output (ShiftRegisterData.setDimensions). The pins are not placed: the caller
  * places them (updatePinPositions, placeMemPins or the attribute panel after an edit).
@@ -253,7 +253,7 @@ export function configureMemPins(comp: CircuitComponentInstance, patch: Partial<
 }
 
 /**
- * Whether the clock acts now (Logisim ClockState.updateClock); edges need a clean 0/1 step, the first evaluation
+ * Whether the clock acts now; edges need a clean 0/1 step, the first evaluation
  * has no previous level. Records the level in comp.state[key].
  */
 export function clockActs(comp: CircuitComponentInstance, clk: SignalValue, mode: TriggerMode, key: 'lastClk' | 'lastClkB' = 'lastClk'): boolean {

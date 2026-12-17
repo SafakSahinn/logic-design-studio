@@ -1,4 +1,4 @@
-// Loading a program into a processor part's memory (evo's "Read ELF file" and the assembler window): hidden byte
+// Loading a program into a processor part's memory ("Load ELF…" and the assembler window): hidden byte
 // writes over the CPU's bus, then a reset to the program's entry point. Shared by the processor parts; texts are
 // returned translated.
 import i18n from '../../../i18n';
@@ -25,7 +25,7 @@ export type LoadOutcome = { ok: true; message: string } | { ok: false; message: 
 
 const socText = (key: string, args: Record<string, unknown> = {}) => i18n.t(`${SOC_NAMESPACE}:${key}`, args);
 
-/** Writes the program over the CPU's bus and resets the core to its entry point (stopped, as evo) */
+/** Writes the program over the CPU's bus and resets the core to its entry point (stopped) */
 export function loadImage(ui: CpuPartUi, rt: CpuRuntimeLike, image: ProgramImage): LoadOutcome {
   if (!socManager.getBus(rt.busId)) return { ok: false, message: socText('bus.error.noBusConnected') };
   const r = loadProgram(image, (tr) => socManager.transact(rt.busId, tr), rt.name);

@@ -1,4 +1,4 @@
-// Splitter (Logisim wiring/Splitter): splits a bus into ends or joins ends into a bus, both ways at once. It drives
+// Splitter (Wiring): splits a bus into ends or joins ends into a bus, both ways at once. It drives
 // nothing itself: it only unites the bit threads of its combined end with those of its ends, so the simulator and
 // the HDL netlist resolve them as one (Aşama 2 part, moved into the registry in Aşama 7e-4c). Facing east: the
 // combined end on the left, the ends on the right.

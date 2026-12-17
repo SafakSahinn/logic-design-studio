@@ -1,4 +1,4 @@
-// The "Durations" row of the attribute panel: opens the duration editor, or clears every duration (evolution's
+// The "Durations" row of the attribute panel: opens the duration editor, or clears every duration (as
 // "Clear contents"). Both go through the attribute's set(), so they are undoable like any other edit.
 import { useState } from 'react';
 import { createPortal } from 'react-dom';

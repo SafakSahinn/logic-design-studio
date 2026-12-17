@@ -1,8 +1,8 @@
-// Telnet part TCP servers (Aşama 5c-2b), after Logisim-evolution's TelnetServer + ServerHolder:
+// Telnet part TCP servers (Aşama 5c-2b):
 // - one server per port, shared by every Telnet part that uses it (holders counted; the last one closes it)
 // - the newest client receives what the circuit sends; every client's bytes reach the circuit
 // - telnet mode: on connect the server sends IAC WILL SGA, IAC WILL ECHO and drops IAC <command> <option> from
-//   the input (evolution reads exactly two bytes after IAC, so does this; nothing is escaped on output)
+//   the input (exactly two bytes are read after IAC; nothing is escaped on output)
 // - bound to 127.0.0.1 unless the app-wide network setting asks for 0.0.0.0
 // Plain Node (no Electron), so it can be tested on its own.
 'use strict';

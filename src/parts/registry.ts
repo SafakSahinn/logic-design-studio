@@ -39,7 +39,7 @@ export interface SimContext {
   /** The pin is wired to something (a wire or another pin) */
   isConnected(pinId: string): boolean;
   /**
-   * The simulation's tick count (the clocks' tick; 0 without clocks or after a reset). Logisim parts that act
+   * The simulation's tick count (the clocks' tick; 0 without clocks or after a reset). Parts that act
    * "on a new tick" compare it with the tick they last acted on.
    */
   tick: number;
@@ -90,7 +90,7 @@ export interface InnerCircuit {
   wires: CircuitWire[];
   /**
    * For each input port, the inner part (index in components) whose icInput takes the port's bits, -1 for none. Its
-   * outputs reach the inner nets 1 time unit later, whatever its own delay (Logisim-evolution's inner Pin).
+   * outputs reach the inner nets 1 time unit later, whatever its own delay (like an inner pin).
    */
   inputs: number[];
   /** The bits of each input port the inner circuit was opened with */
@@ -299,7 +299,7 @@ export interface PartAttrEdit {
   stateOnly?: boolean;
   /**
    * Id of a pin that stays where it was: after its pins are placed again the part moves by what the pin moved
-   * (Logisim keeps a part's location when it grows, e.g. a gate's output when its input count changes)
+   * (a part keeps its location when it grows, e.g. a gate's output when its input count changes)
    */
   keepPin?: string;
 }
@@ -486,7 +486,7 @@ export interface HdlContext {
    */
   floating(): void;
   /**
-   * Declares a port of the top-level module that belongs to this part (FPGA pins, evo's "bubble" buses), named after
+   * Declares a port of the top-level module that belongs to this part (FPGA pins, top-level buses), named after
    * `hint` (made unique; `opts.fallback` when the hint gives no valid name, default "port"), and returns its name; the
    * FPGA dialog maps its bits on board pins. `opts.pins` are the canvas pins behind its bits (none by default: test
    * vectors leave the port out), `opts.group` names the port among the part's ports. An IC's module has no such
@@ -555,7 +555,7 @@ export interface PartTest {
 
 /**
  * A part the simulation's ticks move (every tick of the run loop, every manual step, a test vector's row): a clock,
- * which shares one tick count with every other clock (Logisim has one for the whole simulation), or a part that
+ * which shares one tick count with every other clock (one for the whole simulation), or a part that
  * counts its own ticks (a programmable generator)
  */
 export interface PartTick {
@@ -568,7 +568,7 @@ export interface PartTick {
   advance(comp: CircuitComponentInstance, tick: number): CircuitComponentInstance;
   /** The rate (Hz) the canvas run loop ticks the part at; default the global clock rate */
   rateHz?(comp: CircuitComponentInstance, globalHz: number): number;
-  /** A click on the part is one tick for every ticked part, as Logisim's poke of a clock */
+  /** A click on the part is one tick for every ticked part, as a poke of a clock */
   pokeTicksAll?: boolean;
   /** HDL testbench: a note (already translated) about the part's ports `ports`, which it drives tick by tick */
   benchNote?(ports: string[]): string;
@@ -664,7 +664,7 @@ export interface PartDefinition {
   /** Default pins; pin names are signal names and are not translated */
   inputs: PinDefinition[];
   outputs: PinDefinition[];
-  /** The part's label is always this text and cannot be edited (evo's read-only LABEL, e.g. a fixed HDL name) */
+  /** The part's label is always this text and cannot be edited (a read-only label, e.g. a fixed HDL name) */
   fixedLabel?: string;
   /**
    * The part has no label of its own: it has none (an image) or its label is what it shows and edits itself (a text).
@@ -718,13 +718,13 @@ export interface PartDefinition {
   pureDeps?: (comp: CircuitComponentInstance) => number[][] | undefined;
   /**
    * Timed simulation: time units from an evaluation (or a source's drive) to the new value of output `output` on its
-   * net (Logisim-evolution's setPort delay); default 1. A value set in the part's state (comp.state.delay) is used
+   * net (the port delay); default 1. A value set in the part's state (comp.state.delay) is used
    * in its place. Unit-delay simulation ignores it.
    */
   delay?(comp: CircuitComponentInstance, output: number): number;
   /**
    * Timed simulation: the part holds a circuit of its own (a custom IC) whose parts join the run's one event queue,
-   * each with its own delay, instead of simulate() settling that circuit within one evaluation (Logisim-evolution's
+   * each with its own delay, instead of simulate() settling that circuit within one evaluation (the
    * subcircuit states share one Propagator). Unit-delay simulation calls simulate() as before.
    */
   inner?: PartInner;
@@ -805,7 +805,7 @@ export interface PartDefinition {
    */
   resetState?(comp: CircuitComponentInstance): void;
   /**
-   * A click on the part's body through CanvasActions.toggle (evolution's poke): returns the part after it, a copy
+   * A click on the part's body through CanvasActions.toggle (a poke): returns the part after it, a copy
    * with its own state object. The canvas simulates the circuit afterwards.
    */
   poke?(comp: CircuitComponentInstance): CircuitComponentInstance;
@@ -840,7 +840,7 @@ export interface PartDefinition {
   create?(comp: CircuitComponentInstance): CircuitComponentInstance;
   /**
    * The part was copied (copy/paste, duplicate, a duplicated sheet): `comp` is the copy with its new component id
-   * and its own state object. Give it new unique ids where the original's must not be shared (evo's copyInto), and
+   * and its own state object. Give it new unique ids where the original's must not be shared, and
    * record each change in `ctx.renamed` so that copies referring to the old id follow it (relink).
    */
   copied?(comp: CircuitComponentInstance, ctx: CopyContext): CircuitComponentInstance;

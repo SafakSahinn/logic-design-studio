@@ -1,6 +1,6 @@
-// Generic SoC assembler (Aşama 6e), the ISA-independent part of evo's Assembler / AssemblerInfo / AssemblerMacro.
-// Same source format as evo (directives, "name:" labels, "#" comments, ".macro name n" ... ".endm" with @1..@n);
-// GNU as behaviour where evo is incomplete: operator precedence, re-entering a section, .align/.balign/.p2align,
+// Generic SoC assembler (Aşama 6e), the ISA-independent part.
+// Source format: directives, "name:" labels, "#" comments, ".macro name n" ... ".endm" with @1..@n;
+// GNU as behaviour for: operator precedence, re-entering a section, .align/.balign/.p2align,
 // .space/.skip, .set, and directives GCC output carries (.globl, .type, ...) are accepted and ignored.
 import type { ProgramImage, ProgramSection, ProgramSymbol } from '../program';
 import { evaluate, ExprError, type ExprScope } from './expr';
@@ -388,7 +388,7 @@ export function assemble(source: string, isa: IsaAssembler): AsmResult {
         let [nameOp, valueOp, ...rest] = ops();
         // the ISA's one-word options (Nios II ".set noat", ".set nobreak", ...): only change GNU as warnings
         if (name === '.set' && !valueOp && nameOp?.length === 1 && setOptions.has(lower(nameOp[0]))) continue;
-        // evo writes ".equ NAME value" without the comma
+        // also ".equ NAME value" without the comma
         if (!valueOp && nameOp && nameOp.length > 1 && nameOp[0].kind === 'ident') [nameOp, valueOp] = [[nameOp[0]], nameOp.slice(1)];
         const n = nameOp?.[0];
         if (!n || nameOp.length !== 1 || n.kind !== 'ident') {

@@ -1,4 +1,4 @@
-// Push button (Logisim Button): 1 while held down, 0 again when let go (Aşama 0 part, moved into the registry in
+// Push button: 1 while held down, 0 again when let go (Aşama 0 part, moved into the registry in
 // Aşama 7e-3b).
 import { registerNamespace } from '../../i18n';
 import { partNamespace, registerPart } from '../registry';

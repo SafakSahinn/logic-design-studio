@@ -1,7 +1,7 @@
 /**
- * Matrix window of a PLA ROM (Logisim-evolution's PlaRomPanel): the inputs come down from the top, each as its own
+ * Matrix window of a PLA ROM: the inputs come down from the top, each as its own
  * line and its inverse (through a NOT); every AND gate is a row, every output an OR at the bottom. A click on a
- * crossing puts or takes a dot: on the AND side a dot on a bit takes the dot off its inverse, as in evolution. The
+ * crossing puts or takes a dot: on the AND side a dot on a bit takes the dot off its inverse. The
  * lines show the live values the drawn matrix gives for the circuit's input. Edits are kept in a draft until saved; a
  * save goes through the "Matrix" attribute row (one undo step).
  */
@@ -12,7 +12,7 @@ import type { PartDialogProps } from '../registry';
 import { getPlaRomConfig, plaRomOutputValues, plaRomSelected, plaRomTermValues, type PlaRomConfig } from './model';
 import { t } from './text';
 
-// Drawing grid (evolution's panel: 40 per input, 40 per AND gate, 40 per output, a 20 border)
+// Drawing grid (40 per input, 40 per AND gate, 40 per output, a 20 border)
 const B = 20;
 const TOP = 100;
 const ZOOM = 1.25;

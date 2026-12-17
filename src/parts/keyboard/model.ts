@@ -1,10 +1,10 @@
-// Keyboard model (Logisim-evolution Keyboard, Aşama 5c): KeyboardData, a buffer with an editing cursor; the circuit
+// Keyboard model (Aşama 5c): a buffer with an editing cursor; the circuit
 // takes characters from its front. Moved out of circuitEngine in Aşama 7e-10c; the canvas types into the buffer
 // with these helpers while the part is selected.
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { getIo5cConfig } from '../shared/io5c';
 
-/** Whether evolution's keyboard takes a typed character (Keyboard.Poker.keyTyped): not a control character, except backspace, newline and form feed */
+/** Whether the keyboard takes a typed character: not a control character, except backspace, newline and form feed */
 export function keyboardAccepts(code: number): boolean {
   const control = code <= 0x1f || (code >= 0x7f && code <= 0x9f);
   return !control || code === 8 || code === 10 || code === 12;
@@ -23,7 +23,7 @@ export function keyboardType(comp: CircuitComponentInstance, text: string): Circ
   return { ...comp, state: { ...comp.state, kbdBuf: buf, kbdCursor: pos } };
 }
 
-/** Editing keys of evolution's keyboard (Keyboard.Poker.keyPressed): delete at the cursor, cursor left / right / home / end */
+/** Editing keys of the keyboard: delete at the cursor, cursor left / right / home / end */
 export function keyboardKey(comp: CircuitComponentInstance, key: 'delete' | 'left' | 'right' | 'home' | 'end'): CircuitComponentInstance {
   const buf = comp.state.kbdBuf ?? '';
   const pos = Math.min(comp.state.kbdCursor ?? 0, buf.length);
@@ -37,7 +37,7 @@ export function keyboardKey(comp: CircuitComponentInstance, key: 'delete' | 'lef
   return { ...comp, state: { ...comp.state, kbdBuf: next.buf, kbdCursor: next.pos } };
 }
 
-/** Keyboard buffer as evolution shows it: control characters as spaces (KeyboardData.toString), and the cursor */
+/** Keyboard buffer as shown: control characters as spaces, and the cursor */
 export function keyboardText(comp: CircuitComponentInstance): { text: string; cursor: number; specials: { at: number; code: number }[] } {
   const buf = comp.state.kbdBuf ?? '';
   const specials: { at: number; code: number }[] = [];
@@ -52,7 +52,7 @@ export function keyboardText(comp: CircuitComponentInstance): { text: string; cu
 }
 
 /**
- * Part of the keyboard buffer shown in a box `max` characters wide, after evolution's KeyboardData.updateDisplay: the
+ * Part of the keyboard buffer shown in a box `max` characters wide: the
  * whole buffer when it fits, otherwise a window that keeps the cursor in view; a cut-off front keeps the first
  * character followed by an ellipsis (it is the next one the circuit reads), a cut-off end ends with one.
  */

@@ -1,4 +1,4 @@
-// Keyboard (Logisim-evolution Keyboard): typed characters wait in a 1-256 character buffer; OUT is the 7-bit code of
+// Keyboard: typed characters wait in a 1-256 character buffer; OUT is the 7-bit code of
 // the first one, AV 1 while it is not empty; a clock edge with RE on takes the first one, CLR empties the buffer. The
 // canvas types into it while it is selected (Aşama 5c part, moved into the registry in Aşama 7e-10c).
 import { registerNamespace } from '../../i18n';
@@ -35,15 +35,15 @@ registerPart({
   pinPoints: io5cPinPoints,
   // Typing goes into the selected keyboard: a double-click does not open the rename box
   clickControl: true,
-  // Logisim-evolution Keyboard.paintInstance (x2): box, clock triangle, the buffer in a monospaced font with glyphs for
+  // Body (x2): box, clock triangle, the buffer in a monospaced font with glyphs for
   // backspace / newline / form feed (drawSpecials) and dots where it is cut off; the cursor only while the part is
-  // selected (evolution draws it while its poker is active), "Keyboard (n)" when empty
+  // selected (drawn while typing goes to the part), "Keyboard (n)" when empty
   draw(comp, { cadTheme, isSelected }) {
     const io5Stroke = cadTheme === 'dark' ? '#94a3b8' : '#1e293b';
     const { text, cursor, specials } = keyboardText(comp);
     const FS = 22;
     const CW = FS * 0.6;
-    // evolution starts the text 8 units in, right at the clock triangle's tip; ours leaves a small gap after it
+    // the text starts just after the clock triangle's tip, with a small gap
     const X0 = 22;
     const max = Math.floor((290 - X0 - 8) / CW);
     const { start, end } = keyboardView(text, cursor, max);
@@ -115,7 +115,7 @@ registerPart({
     },
     io5cTriggerRow,
   ],
-  // Logisim-evolution Keyboard: OUT after 9 time units, AV after 11
+  // OUT after 9 time units, AV after 11
   delay: (comp, i) => (comp.outputs[i] && io5cPinKey(comp, comp.outputs[i]) === 'avl' ? 11 : 9),
   // Keyboard.propagate: the clock level is always recorded; CLR = 1 empties the buffer, otherwise an edge (RE not 0)
   // takes the first character; OUT = its low 7 bits, AV = 1 unless it is NUL (or the buffer is empty)
@@ -148,7 +148,7 @@ registerPart({
       else ctx.setBitsOut(i, numberToBits(c & 0x7f, 7));
     });
   },
-  // Evolution has no HDL for the keyboard (its buffer lives in the simulator). At the top level it is the outside
+  // The keyboard has no HDL (its buffer lives in the simulator). At the top level it is the outside
   // world's: OUT and AV come in through input ports, RE / CK / CLR go out through output ports (a UART / PS/2 receiver
   // is attached there). Inside an IC (no pins of its own) nobody types into it: its buffer counts as empty.
   hdl(comp, ctx) {

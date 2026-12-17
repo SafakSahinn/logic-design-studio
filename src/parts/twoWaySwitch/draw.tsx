@@ -1,4 +1,4 @@
-// Two-way switch body (Logisim-evolution TwoWaySwitch.paint) in the 40 x 30 body 5 below the box top: a rounded
+// Two-way switch body in the 40 x 30 body 5 below the box top: a rounded
 // outline (filled only with a colour other than white), a dot on each end and the lever from the common end to the
 // pair's end on its side. The first of the pair is the upper end on screen, so turned by 90 / 180 degrees it is drawn
 // at the bottom of the unrotated body.

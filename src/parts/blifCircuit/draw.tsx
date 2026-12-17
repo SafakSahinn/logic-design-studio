@@ -1,11 +1,11 @@
-// BLIF Circuit body: the model name on top, pin names along the sides (as evo's GenericInterfaceComponent)
+// BLIF Circuit body: the model name on top, pin names along the sides (a generic interface box)
 import type { ReactNode } from 'react';
 import { partText, type DrawContext } from '../registry';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { BODY_WIDTH, PIN_GAP, PIN_TOP, blifEntry, blifText, bodySize } from './model';
 import { PART_ID } from './id';
 
-/** Shortens a name to `max` characters, as evo's resizeString does with its "..." */
+/** Shortens a name to `max` characters, ending it with "..." */
 const fit = (s: string, max: number): string => (s.length <= max ? s : `${s.slice(0, Math.max(1, max - 1))}…`);
 
 export function drawBlifCircuit(comp: CircuitComponentInstance, ctx: DrawContext): ReactNode {

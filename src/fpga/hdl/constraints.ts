@@ -1,4 +1,4 @@
-// Pin constraint files of a top-level plan, one writer per tool chain, as Logisim-evolution writes them
+// Pin constraint files of a top-level plan, one writer per tool chain
 // (fpga/download/VivadoDownload, XilinxDownload, AlteraDownload, OpenFpgaDownload): the board oscillator with its
 // period, then every FPGA pin with its IO standard, pull and drive. The LED array / multiplexed display drivers'
 // pins are in the plan already.
@@ -22,7 +22,7 @@ export interface ConstraintOptions {
 /** File extension of a vendor's constraints */
 export const CONSTRAINT_EXTENSION: Record<BoardVendor, string> = { vivado: 'xdc', xilinx: 'ucf', altera: 'qsf', openFpga: 'lpf' };
 
-/** Oscillator frequency as evo writes it ("50 MHz", "12 kHz", or plain Hz) */
+/** Oscillator frequency as the constraint files write it ("50 MHz", "12 kHz", or plain Hz) */
 export function clockFrequencyText(hz: number): string {
   if (hz % 1_000_000 === 0) return `${hz / 1_000_000} MHz`;
   if (hz % 1000 === 0) return `${hz / 1000} kHz`;
@@ -106,7 +106,7 @@ function ise(plan: TopLevelPlan): string[] {
 // --- Intel / Altera Quartus .qsf -------------------------------------------------------------------------------
 
 /**
- * Quartus family names by device prefix. The board files keep evo's family text ("MAX 7000", "Cyclone IV"), which
+ * Quartus family names by device prefix. The board files keep the family text ("MAX 7000", "Cyclone IV"), which
  * Quartus refuses ("MAX 7000": Error 125094, invalid family) or overrides with a warning ("Cyclone IV": the part
  * belongs to Cyclone IV E); the name Quartus wants follows from the part.
  */
@@ -155,7 +155,7 @@ function quartus(plan: TopLevelPlan, board: BoardDefinition, options: Constraint
     const ref = portRef(p, 'altera');
     out.push(`set_location_assignment ${p.fpgaPin} -to ${ref}`);
     if (p.ioStandard !== 'default') out.push(`set_instance_assignment -name IO_STANDARD "${QUARTUS_IO[p.ioStandard]}" -to ${ref}`);
-    // Quartus has a weak pull-up only (evo writes nothing for a pull-down either)
+    // Quartus has a weak pull-up only (nothing is written for a pull-down either)
     if (p.pull === 'pullUp') out.push(`set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to ${ref}`);
     // Quartus checks a current strength against the pin's I/O standard and refuses one on a pin that has none
     // (Error ECUT_CUT_ATOM_PIN_MISSING_IO_STANDARD: the GECKO4 boards' LED drives); such a pin keeps the default

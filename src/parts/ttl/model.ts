@@ -5,7 +5,7 @@ import type { SignalValue } from '../../types/logic';
 import { ttlChipOf, ttlInKey, ttlPinOfKey, ttlPinPoint, ttlPorts, ttlSize } from './chips';
 
 export interface TtlConfig {
-  /** VCC and GND are pins (evolution 'VccGndPorts') */
+  /** VCC and GND are pins ('VccGndPorts') */
   vccGnd: boolean;
 }
 

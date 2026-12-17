@@ -1,5 +1,5 @@
-// Clock durations (Logisim highDuration / lowDuration, evolution phaseOffset). Time is counted in ticks, as in
-// Logisim: a clock is low for `low` ticks, then high for `high` ticks, and `phase` shifts it forward. Tick 0 is the
+// Clock durations (highDuration / lowDuration, phaseOffset). Time is counted in ticks:
+// a clock is low for `low` ticks, then high for `high` ticks, and `phase` shifts it forward. Tick 0 is the
 // reset state. A tick is half a period of the clock's rate (the run loop's toggle interval), so the default 1 / 1
 // clock toggles on every tick.
 import type { CircuitComponentInstance } from '../../types/circuit';
@@ -25,7 +25,7 @@ export function getClockConfig(c: CircuitComponentInstance): ClockConfig {
   };
 }
 
-/** Is the clock high at this tick? (evolution Clock.ClockState.updateTick; 2.7.1 is the same with phase 0) */
+/** Is the clock high at this tick? */
 export function clockLevelAt(tick: number, cfg: ClockConfig): boolean {
   const cycle = cfg.high + cfg.low;
   return (tick + (cfg.phase % cycle)) % cycle >= cfg.low;

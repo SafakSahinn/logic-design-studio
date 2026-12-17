@@ -1,4 +1,4 @@
-// VHDL Entity body: the entity name on top, pin names along the sides (as evo's GenericInterfaceComponent),
+// VHDL Entity body: the entity name on top, pin names along the sides (a generic interface box),
 // and a dot in the top-right corner while the netlist is not the text's (amber: stale, red: failed, grey: none).
 import type { ReactNode } from 'react';
 import type { CircuitComponentInstance } from '../../types/circuit';
@@ -6,7 +6,7 @@ import type { DrawContext } from '../registry';
 import { BODY_WIDTH, PIN_GAP, PIN_TOP, bodySize } from '../shared/netlistPart';
 import { partState, preview, synthStatus } from './model';
 
-/** Shortens a name to `max` characters, as evo's resizeString does with its "..." */
+/** Shortens a name to `max` characters, ending it with "..." */
 const fit = (s: string, max: number): string => (s.length <= max ? s : `${s.slice(0, Math.max(1, max - 1))}…`);
 
 const DOT: Record<string, { light: string; dark: string }> = {

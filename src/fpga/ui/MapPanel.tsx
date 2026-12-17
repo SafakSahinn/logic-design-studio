@@ -1,6 +1,6 @@
 // The map tab: the parts behind the top-level ports on the left, the board in the middle, the picked resource's
 // pins on the right. Pick a part (or one of its pins), then click a resource on the photo or one of its pins
-// (evo FpgaIoInformationContainer.tryMap / PartialMapDialog).
+// (whole and partial maps).
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Crosshair, Eraser, Wand2 } from 'lucide-react';

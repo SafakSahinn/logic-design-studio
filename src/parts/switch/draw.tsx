@@ -1,5 +1,5 @@
 // Switch body: a toggle lever on a brushed plate with a status LED and plaque (a click flips it; a three-state pin
-// left floating has the lever in the middle, indigo like Logisim's x), or one cell per bit when wide.
+// left floating has the lever in the middle, indigo like x), or one cell per bit when wide.
 import type { ReactNode } from 'react';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import type { DrawContext } from '../registry';

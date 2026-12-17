@@ -22,7 +22,7 @@ export function dmaEntry(comp: CircuitComponentInstance): DmaEntry {
 
 /**
  * The engine's bus access for this state: each side on its own bus or the control bus. Null when either side has
- * no bus at all (evo moves nothing then); a bus id that names no bus fails the transaction (no bus connected).
+ * no bus at all (nothing moves then); a bus id that names no bus fails the transaction (no bus connected).
  */
 export function dmaTransact(s: Pick<SocDmaPartState, 'busId' | 'srcBusId' | 'dstBusId'>): DmaTransact | null {
   const { src, dst } = dmaMasterBuses(s);

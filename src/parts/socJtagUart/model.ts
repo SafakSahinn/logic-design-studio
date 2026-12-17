@@ -1,7 +1,7 @@
-// SoC JTAG UART part: its state (evo's JtagUart attributes), pins and geometry. The FIFOs live in the run-time
+// SoC JTAG UART part: its state (attributes), pins and geometry. The FIFOs live in the run-time
 // object of runtime.ts, keyed by the component id; comp.state.part keeps only the JSON-safe attributes.
 //
-// Pins (evo's ports, loc at the top left, body 300 x 60): Clock (0,50), Reset (0,30), IRQ (300,50); along the top
+// Pins (loc at the top left, body 300 x 60): Clock (0,50), Reset (0,30), IRQ (300,50); along the top
 // the keyboard side (read enable (10,0), clear (20,0), available (130,0), 7-bit data in (140,0)) and the TTY side
 // (7-bit data out (160,0), write (180,0), clear (190,0)), so a Keyboard and a TTY part wire straight to them.
 import { normalizeJtagUartConfig, type SocJtagUartConfig } from '../../soc';
@@ -10,7 +10,7 @@ import { partName, type PartAttrEdit } from '../registry';
 import { socPartName } from '../shared/socRuntime';
 import { PART_ID } from './id';
 
-/** evo's bounds: 300 x 60 */
+/** Body bounds: 300 x 60 */
 export const BODY_WIDTH = 300;
 export const BODY_HEIGHT = 60;
 
@@ -78,7 +78,7 @@ export function withJtagUartState(comp: CircuitComponentInstance, patch: Partial
   return { comp: { ...comp, state: { ...comp.state, part: s satisfies SocJtagUartPartState } }, stateOnly: true };
 }
 
-/** A new part: evo's defaults (64-place FIFOs, thresholds 8, not connected) and no label ("JTAG UART@x,y") */
+/** A new part: the defaults (64-place FIFOs, thresholds 8, not connected) and no label ("JTAG UART@x,y") */
 export function newJtagUart(comp: CircuitComponentInstance): CircuitComponentInstance {
   const next = withJtagUartState(comp, { ...normalizeJtagUartConfig({}), busId: '' }).comp;
   return comp.label === partName(PART_ID) ? { ...next, label: '' } : next;

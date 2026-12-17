@@ -1,10 +1,10 @@
-// The I/O displays (Logisim std/io; Aşama 3g): 7-segment display, hex digit, LED bar and dot matrix. Their settings,
+// The I/O displays (Aşama 3g): 7-segment display, hex digit, LED bar and dot matrix. Their settings,
 // pins, layout and what they show, shared by the four parts (moved into the registry in Aşama 7e-9b), the DIP switch
 // (src/parts/dipSwitch keeps the same settings), the .circ files and the IC appearance shapes.
 //
-// ledBar = evolution LedBar, dotMatrix = Logisim DotMatrix, hexDigit = Logisim Hex Digit Display. Our drawings are
-// twice Logisim's (one dot / segment = 20px) so every pin sits on the 10px grid; the pin order and bit order are
-// Logisim's.
+// ledBar, dotMatrix, hexDigit. Our drawings are
+// twice the usual size (one dot / segment = 20px) so every pin sits on the 10px grid; the pin order and bit order are
+// unchanged.
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
 import { bitsToNumber, type SignalValue } from '../../types/logic';
 import type { PartAttrEdit } from '../registry';
@@ -17,7 +17,7 @@ export interface IoConfig {
   cols: number;
   rows: number;
   matrixInput: 'column' | 'row' | 'select';
-  /** Pins on the bottom / left side (bl) or on the top / right side (tr) (evolution 'selloc') */
+  /** Pins on the bottom / left side (bl) or on the top / right side (tr) ('selloc') */
   selectLoc: 'bl' | 'tr';
   /** Hex digit / 7-segment decimal point input */
   dp: boolean;
@@ -107,7 +107,7 @@ export function displayGeometry(type: string, cfg: IoConfig): { width: number; h
     // width - height a multiple of 20: rotated about its centre the pins stay on the 10px grid and on the body edge
     return { width: 60, height: 100, pins: { in: { x: 0, y: 30 }, dp: { x: 0, y: 60 } } };
   }
-  // LED bar = a 1-row dot matrix (evolution LedBar: segments 3 dots tall, 'separated' = column input, 'one wire' = row input)
+  // LED bar = a 1-row dot matrix (segments 3 dots tall, 'separated' = column input, 'one wire' = row input)
   const bar = type === 'ledBar';
   const cols = bar ? cfg.size : cfg.cols;
   const rows = bar ? 1 : cfg.rows;
@@ -117,17 +117,17 @@ export function displayGeometry(type: string, cfg: IoConfig): { width: number; h
   const tr = cfg.selectLoc === 'tr';
   const mode = bar ? (cfg.ledBarMode === 'oneWire' ? 'row' : 'column') : cfg.matrixInput;
   if (mode === 'column') {
-    // Logisim: column i's pin under the middle of the column (above it with selloc top-right), bit 0 = bottom dot
+    // column i's pin under the middle of the column (above it with selloc top-right), bit 0 = bottom dot
     for (let i = 0; i < cols; i++) pins[bar ? `in${i}` : `c${i}`] = { x: U * i + U / 2, y: tr ? 0 : height };
   } else if (mode === 'row') {
-    // Logisim: row i's pin beside the middle of the row, bit 0 = rightmost dot
+    // row i's pin beside the middle of the row, bit 0 = rightmost dot
     for (let i = 0; i < rows; i++) pins[bar ? 'in' : `r${i}`] = { x: tr ? width : 0, y: cellH * i + cellH / 2 };
   } else if (rows === 1) {
-    // Logisim-evolution select with one row: column vector on the left, row bit on the right
+    // select with one row: column vector on the left, row bit on the right
     pins.col = { x: 0, y: U / 2 };
     pins.row = { x: width, y: U / 2 };
   } else {
-    // Logisim select: column vector, row vector 10px (ours 20px) below it, around the middle of the side
+    // select: column vector, row vector 20px below it, around the middle of the side
     const x = tr ? width : 0;
     const y0 = (U / 2) * rows - U / 2;
     pins.col = { x, y: y0 };
@@ -179,7 +179,7 @@ export function configureDisplayPins(comp: CircuitComponentInstance, patch: Part
   cfg.rows = clampIo(cfg.rows);
   const state = { ...comp.state };
   if (comp.type === 'sevenSegment') {
-    // Logisim-evolution 'decimalPoint': without it the part has the 7 segment inputs only
+    // 'decimalPoint': without it the part has the 7 segment inputs only
     state.ioDp = cfg.dp;
     const has = new Map(comp.inputs.map((p) => [displayPinKey(comp, p), p]));
     const inputs = SEVEN_SEGMENT_PINS.filter((p) => cfg.dp || p.id !== 'inDP').map((p) => has.get(p.id) ?? newPin(comp, p.id, p.name));
@@ -242,18 +242,18 @@ export function reconfigureDisplay(c: CircuitComponentInstance, patch: Partial<I
   return { comp: next, remap };
 }
 
-// Bits an input pin reads (LSB first): undriven or open bits are x, like Logisim's unknown value
+// Bits an input pin reads (LSB first): undriven or open bits are x, the unknown value
 const readBits = (pin: CircuitPin | undefined, w: number): SignalValue[] => {
   const raw = pin?.bits && pin.bits.length === w ? pin.bits : w === 1 && pin ? [pin.value] : new Array<SignalValue>(w).fill('X');
   return raw.map((b) => (b === 'Z' ? 'X' : b));
 };
 
-// A display dot / segment: 1 lit, 0 dark, 'E' Logisim's error colour (an input that is neither 0 nor 1)
+// A display dot / segment: 1 lit, 0 dark, 'E' the error colour (an input that is neither 0 nor 1)
 export type IoDot = 1 | 0 | 'E';
 const dotOf = (v: SignalValue): IoDot => (v === 1 ? 1 : v === 0 ? 0 : 'E');
 
 /**
- * Dots of a dot matrix (or LED bar = 1 row), row-major from the top-left corner, as Logisim's DotMatrix
+ * Dots of a dot matrix (or LED bar = 1 row), row-major from the top-left corner, as the dot matrix
  * State.setColumn / setRow / setSelect leave them (persistence 0):
  * - column input i: bit k lights row rows-1-k of column i (bit 0 = bottom)
  * - row input i: bit k lights column cols-1-k of row i (bit 0 = rightmost)
@@ -289,13 +289,13 @@ export function matrixDots(comp: CircuitComponentInstance): IoDot[] {
   return dots;
 }
 
-// Logisim HexDigit: the segments of each value, a..g. An input with any x / E bit lights nothing (evolution's
-// BLANK no-data display; Logisim 2.7.1 drew a dash)
+// Hex digit: the segments of each value, a..g. An input with any x / E bit lights nothing (a
+// blank no-data display)
 const HEX_SEGMENTS = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x67, 0x77, 0x7c, 0x39, 0x5e, 0x79, 0x71];
 
 /**
  * Lit segments of a 7-segment display or hex digit: a, b, c, d, e, f, g, dp. A 7-segment input lights its
- * segment when it is 1 (active high) or when it is anything but 1 (active low, like Logisim: an open input
+ * segment when it is 1 (active high) or when it is anything but 1 (active low: an open input
  * is lit then); a hex digit lights the DP on a 1.
  */
 export function segmentsLit(comp: CircuitComponentInstance): boolean[] {

@@ -1,6 +1,6 @@
-// PLA ROM (Logisim-evolution Input/Output-Extra "PlaRom"): an AND matrix of input literals and an OR matrix of the AND
+// PLA ROM (Input/Output-Extra): an AND matrix of input literals and an OR matrix of the AND
 // terms, with a chip select (Aşama 5h-c part, moved into the registry in Aşama 7e-5d). A 60 x 60 body, the input on the
-// left middle, the output on the right middle and the chip select in the middle of the bottom (evolution's bounds 0,
+// left middle, the output on the right middle and the chip select in the middle of the bottom (bounds 0,
 // -30, 60, 60 from the input).
 import { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
@@ -17,7 +17,7 @@ import { t } from './text';
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
 /**
- * Logisim-evolution has no HDL for its PlaRom: written here as the sum of products it draws, each output the OR of its
+ * HDL: written as the sum of products the matrix draws, each output the OR of its
  * dotted AND gates, each gate the AND of its dotted input bits or their inverses. Where the simulator gives E (a gate
  * without a dot, an output without one, an open input) the HDL has no such value: an empty gate is left out of the OR
  * and an output with no gate is 0. A chip select at its inactive level floats the output, as in the simulator; an open
@@ -80,10 +80,10 @@ registerPart({
     { id: 'cs', name: 'sel', type: 'input', relX: 30, relY: 60 },
   ],
   outputs: [{ id: 'out', name: 'out', type: 'output', relX: 60, relY: 30, width: 4 }],
-  // A new PLA ROM is evolution's: 4 inputs, 4 AND gates, 4 outputs, no dots, chip select active low
+  // A new PLA ROM: 4 inputs, 4 AND gates, 4 outputs, no dots, chip select active low
   create: (comp) => configurePlaRom(comp, { inputs: 4, terms: 4, outputs: 4 }),
   draw: drawPlaRom,
-  // Evolution's "Bit width in", "Number of And gates", "Bit width out", "Select"
+  // "Bit width in", "Number of And gates", "Bit width out", "Select"
   attributes: [
     sizeRow('inputs'),
     sizeRow('terms'),
@@ -112,9 +112,9 @@ registerPart({
       },
     },
   ],
-  // Evolution's "Edit…"
+  // "Edit…"
   dialog: { attribute: 'matrix', component: PlaRomMatrixDialog },
-  // Logisim-evolution PlaRom: Mem.DELAY
+  // memory delay
   delay: () => 10,
   pure: true,
   simulate: simulatePlaRom,
@@ -122,7 +122,7 @@ registerPart({
   // Its bits are only meaningful as a bus: the analyser cannot read its matrices
   boolean: { kind: 'bus' },
   analysis: {
-    // The logic the HDL describes (evolution has no count): an inverter per input bit used inverted, per AND gate of
+    // The logic the HDL describes: an inverter per input bit used inverted, per AND gate of
     // k > 1 literals NAND + NOT (2k + 2), per output of j > 1 gates NOR + NOT (2j + 2), and with a wired chip select a
     // three-state buffer per output bit (6). Empty gates are left out, as in the HDL
     transistors: (c, ctx) => {

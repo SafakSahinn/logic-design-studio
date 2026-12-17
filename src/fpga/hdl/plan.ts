@@ -3,7 +3,7 @@
 // are needed, and which FPGA pins the constraints place. The HDL writer (wrapper.ts) and the constraint writers
 // (constraints.ts) only render this plan.
 //
-// The top level follows Logisim-evolution's ToplevelHdlGeneratorFactory: it instantiates the design module, its
+// The top level: it instantiates the design module, its
 // ports are the FPGA pins in use plus the board clock "fpgaGlobalClock", a pin of an active-low resource is
 // inverted in the top level and its port carries the "n_" prefix, open outputs stay unconnected, constant inputs
 // are tied, and bidirectional pins go straight to the design's inout port.
@@ -13,9 +13,9 @@ import type { ResolvedPin } from '../map/resolve';
 import { boardIoKey } from '../map/model';
 import { isClockPart } from '../../parts';
 
-/** evo TickComponentHdlGeneratorFactory.FPGA_CLOCK */
+/** Name of the board clock port */
 export const FPGA_CLOCK = 'fpgaGlobalClock';
-/** evo ToplevelHdlGeneratorFactory.FPGA_TOP_LEVEL_NAME */
+/** Name of the generated top-level entity */
 export const FPGA_TOP_LEVEL_NAME = 'ToplevelShell';
 
 export type PortDir = 'in' | 'out' | 'inout';
@@ -148,7 +148,7 @@ export interface ClockOptions {
   defaultHz: number;
 }
 
-/** Bits needed to count 0 .. n-1 (evo getNrOfBitsRequired) */
+/** Bits needed to count 0 .. n-1 */
 export function addressBitsFor(n: number): number {
   return n <= 1 ? 0 : Math.ceil(Math.log2(n));
 }
@@ -178,7 +178,7 @@ export function ledArrayPinCount(rows: number, columns: number, drive: LedArrayD
   }
 }
 
-/** Width of a multiplexed display's digit select (evo nrOfControlBits / one pin per digit) */
+/** Width of a multiplexed display's digit select (control bits / one pin per digit) */
 export function scanningSelectWidth(digits: number, selectBits: number, drive: ScanningDrive): number {
   return drive === 'decoded' ? Math.max(addressBitsFor(digits), selectBits) : digits;
 }
@@ -199,7 +199,7 @@ class Names {
   }
 }
 
-/** The external signals of an LED array driver, in board pin order (LDS order; evo's RGB default order is broken) */
+/** The external signals of an LED array driver, in board pin order */
 function ledArrayExternal(id: number, rows: number, columns: number, drive: LedArrayDrive): { ports: TopPort[]; order: { port: string; bit: number }[] } {
   const n = rows * columns;
   const ports: TopPort[] = [];
@@ -413,7 +413,7 @@ export function planTopLevel(input: PlanInput): TopLevelPlan {
           }
         } else plan.bits.push({ kind: 'open' });
       } else {
-        // inout: straight to the pin (evo: IO pins are mapped directly), no inversion
+        // inout: straight to the pin (IO pins are mapped directly), no inversion
         if (t?.kind === 'fpga') {
           const pn = names.make(base);
           fpgaPorts.push({ name: pn, dir: 'inout', width: 1 });
@@ -461,8 +461,8 @@ function signalText(s: { port: string; bit?: number }): string {
 }
 
 /**
- * Color of a part pin on an RGB LED array: an RGB LED part has its red, green and blue all on the same LED (evo
- * tryCompleteMap); they are the part's outputs in order. Any other part pin on an RGB array lights all three.
+ * Color of a part pin on an RGB LED array: an RGB LED part has its red, green and blue all on the same LED (a
+ * complete map); they are the part's outputs in order. Any other part pin on an RGB array lights all three.
  */
 function rgbColorOf(r: ResolvedPin, all: ResolvedPin[], d: Extract<DriverPlan, { kind: 'ledArray' }>): 'red' | 'green' | 'blue' | undefined {
   if (!d.drive.startsWith('rgb') || r.target.kind !== 'internal') return undefined;

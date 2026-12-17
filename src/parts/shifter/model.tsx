@@ -1,5 +1,5 @@
-// Shifter model: logical left / right, arithmetic right, rotate left / right by D bits (Logisim's Shifter); its HDL
-// function, the shift type row and Logisim's shift glyphs.
+// Shifter model: logical left / right, arithmetic right, rotate left / right by D bits; its HDL
+// function, the shift type row and the shift glyphs.
 import { bitsToNumber, type SignalValue } from '../../types/logic';
 import { fillBits, getArithConfig, shifterDistBits } from '../shared/arith';
 import type { ArithSpec } from '../shared/arithPart';
@@ -70,7 +70,7 @@ export const shifterSpec: ArithSpec = {
     };
   },
   decorate: ({ comp, sx, sy, strokeColor }) => {
-    // Logisim's shift glyphs, drawn from x0 = location - 15
+    // The shift glyphs, drawn from x0 = location - 15
     const x0 = sx - 5;
     const r = (x: number, y: number, w: number, h: number, k: string) => <rect key={k} x={x0 + x} y={sy + y} width={w} height={h} fill={strokeColor} />;
     const arrow = (x: number, d: number) => <polygon key="arr" points={`${x0 + x + d},${sy + d} ${x0 + x},${sy} ${x0 + x + d},${sy - d}`} fill={strokeColor} />;

@@ -4,7 +4,7 @@ import { rerouteWiresToRemappedPins, snapPt10 } from './wiringEngine';
 
 /**
  * Joysticks of older project files (Aşama 7b-2). A joystick turned south or west used to have the east pair turned
- * around (X right / below); it now has evolution's order (X left / above), so its two pins swap spots. Wires are
+ * around (X right / below); it now has the current order (X left / above), so its two pins swap spots. Wires are
  * joined to pins by location, so on opening such a file the wires on those pins are re-routed to where each pin now
  * is (as rotating a part does): X stays on the X wire. Joysticks whose pins are already in place are left alone.
  */

@@ -1,4 +1,4 @@
-// The four flip-flops (Logisim std/memory: D, T, J-K, S-R) as registry parts (Aşama 7e-8). They share the pins and
+// The four flip-flops (Memory: D, T, J-K, S-R) as registry parts (Aşama 7e-8). They share the pins and
 // their layout, the trigger row, the simulation rules, the Verilog / VHDL block, the painter and the circuit report
 // entry; each part module (src/parts/<id>) gives only its id and its texts.
 import i18n, { registerNamespace } from '../../i18n';
@@ -52,8 +52,8 @@ export const triggerRow: PartAttribute = {
 };
 
 /**
- * One evaluation (Logisim 2.7.1 and evolution std/memory): clear (reset 0) and preset (1) act only at 1, at any time,
- * clear first; the enable (2.7.1's, evolution dropped it) blocks only at 0. Only a 0/1 next value is stored (J-K or
+ * One evaluation: clear (reset 0) and preset (1) act only at 1, at any time,
+ * clear first; the enable (kept for older files) blocks only at 0. Only a 0/1 next value is stored (J-K or
  * S-R inputs that are not 0/1, S = R = 1: no change). Inputs are in memPinKeys order (open bits x).
  */
 function stepFlipFlop(comp: CircuitComponentInstance, ins: SignalValue[][]): SignalValue[][] {
@@ -208,7 +208,7 @@ export function flipFlopPart(id: PartId & FlipFlopType): PartDefinition {
     },
     pinPoints: memPinPoints,
     attributes: [triggerRow],
-    // Logisim-evolution MemoryLibrary.DELAY
+    // memory delay
     delay: () => 5,
     simulate: (comp, ctx) => {
       stepFlipFlop(comp, comp.inputs.map((p, i) => ctx.readBits(i, p.width ?? 1))).forEach((bits, i) => ctx.setBitsOut(i, bits));

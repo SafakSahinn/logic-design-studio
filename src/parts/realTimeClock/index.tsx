@@ -1,4 +1,4 @@
-// Real-time clock (Logisim-evolution RealTimeClock): the computer's clock as a 64-bit value, milliseconds or seconds
+// Real-time clock: the computer's clock as a 64-bit value, milliseconds or seconds
 // since 1970; the low 32 bits on T[31:0], the high 32 bits on T[63:32] (our widest wire is 32 bits) (Aşama 5a part,
 // 64 bits in Aşama 7c-1, moved into the registry in Aşama 7e-10b).
 import { registerNamespace } from '../../i18n';
@@ -27,7 +27,7 @@ registerPart({
   create: (comp) => configureIo5Pins(comp, {}),
   size: io5Size,
   pinPoints: io5PinPoints,
-  // Logisim-evolution RealTimeClock.paintInstance: white box, clock face, "Time" (drawn in evolution units, x2)
+  // Body: white box, clock face, "Time" (drawn at x2)
   draw(comp, { cadTheme, isSelected }) {
     const io5Stroke = cadTheme === 'dark' ? '#94a3b8' : '#1e293b';
     const cfg = getIo5Config(comp);
@@ -75,7 +75,7 @@ registerPart({
       set: (c, v) => reconfigureIo5(c, { rtcSize: v as Io5Config['rtcSize'] }),
     },
   ],
-  // evolution's one 64-bit output as two 32-bit ones (a clock of an older file may still have only the low one); the
+  // one 64-bit value as two 32-bit outputs (a clock of an older file may still have only the low one); the
   // time is read once per simulation run
   simulate(comp, ctx) {
     const [lo, hi] = rtcWordsAt(ctx.now, getIo5Config(comp).rtcType);
@@ -86,7 +86,7 @@ registerPart({
   wakeAt: (comp, _top, now) => rtcNextWake(now, getIo5Config(comp).rtcType),
   hdlIo: {
     role: 'input',
-    // The 64-bit time from outside, one port (evolution has no HDL for the clock; an FPGA has no wall clock). The
+    // The 64-bit time from outside, one port (an FPGA has no wall clock). The
     // T[31:0] / T[63:32] outputs read its halves through a signal each (a wide pin's bits index a plain name). Inside
     // an IC (no pins of its own) a constant at the time read now
     ports(comp, ctx) {

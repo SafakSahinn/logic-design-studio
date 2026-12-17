@@ -1,6 +1,6 @@
 // Ids of the 7400-series TTL chips (Aşama 4); the part type is 'ttl' + the chip id. Every chip is a registry part
 // made by one shared factory (src/parts/ttl/index.tsx, Aşama 7e-11c), so its id is not listed in PART_IDS one by one.
-// 7400-series TTL chips (Logisim-evolution std/ttl, Aşama 4); the part type is 'ttl' + the evolution id
+// 7400-series TTL chips (Aşama 4); the part type is 'ttl' + the chip id
 export const TTL_CHIP_IDS = [
   '7400', '7402', '7404', '7405', '7408', '7410', '7411', '7413', '7414', '7418', '7419', '7420', '7421', '7424',
   '7427', '7430', '7432', '7434', '7436', '7438', '7447', '7451', '7454', '7458', '7464', '7485', '7486', '7487',

@@ -1,4 +1,4 @@
-// SoC Bus body, after evo's SocBus / SocBusStateInfo / SocBusTransaction paint: the title, the Reset pin name and a
+// SoC Bus body: the title, the Reset pin name and a
 // box of the newest transactions, newest on top. Each row is the running index, the request (master, address,
 // written data, atomic / write / read flags) and the response (slave, address, read data, or the short error in red).
 import type { ReactNode } from 'react';

@@ -1,5 +1,5 @@
-// Multiplier model: A x B + carry in over twice the data width (low half P, high half carry out) in evolution's three
-// modes, the known low product bits of undefined operands (Logisim's rule); its HDL function and symbol.
+// Multiplier model: A x B + carry in over twice the data width (low half P, high half carry out) in three
+// modes, the known low product bits of undefined operands; its HDL function and symbol.
 import type { SignalValue } from '../../types/logic';
 import { allX, bigToBits, bitsToBig, bitsToSignedBig, definedBits, fillBits, getArithConfig, getArithMode, isLevel } from '../shared/arith';
 import { arithHdlTools, arithModeRow, type ArithSpec } from '../shared/arithPart';

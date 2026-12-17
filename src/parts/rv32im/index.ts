@@ -1,4 +1,4 @@
-// RV32IM processor (Aşama 6f), as Logisim-evolution's SoC "Rv32im": a RISC-V RV32IM core that executes one
+// RV32IM processor (Aşama 6f): a RISC-V RV32IM core that executes one
 // instruction per rising clock edge, fetching and accessing data as transactions on its SoC bus, with a minimal PLIC
 // (a slave on the same bus) whose sources are the IRQ pins. Reset high resets the core. Programs are loaded from an
 // ELF file or the assembler window; the body shows the registers, the pc and the execution trace.
@@ -127,7 +127,7 @@ registerPart({
     const rt = peekCpu(comp.id) ?? cpuRuntime(entryOf(comp));
     if (reset === 1) rt.core.reset();
     else {
-      // evo: the PLIC follows the IRQ pins on every evaluation; one instruction per rising clock edge
+      // the PLIC follows the IRQ pins on every evaluation; one instruction per rising clock edge
       const levels: boolean[] = [];
       for (let i = 0; i < s.irqWidth; i++) levels.push(ctx.raw[2 + i] === 1);
       rt.plic.updateIrqs(levels);

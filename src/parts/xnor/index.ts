@@ -1,4 +1,4 @@
-// XNOR gate (Logisim Gates "XNOR Gate"): the inverse of XOR (moved into the registry in Aşama
+// XNOR gate: the inverse of XOR (moved into the registry in Aşama
 // 7e-5c). Shared with the other multi-input gates: src/parts/shared/multiGate.tsx.
 import { registerPart } from '../registry';
 import { registerGateTexts } from '../shared/gate';

@@ -1,9 +1,9 @@
-// Bit selector settings (Logisim BitSelector): data width and output group width; the select width follows
+// Bit selector settings: data width and output group width; the select width follows
 // (moved out of the engine in Aşama 7e-6b).
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
 import { clampBitWidth, pinWithWidth } from '../shared/widePin';
 
-/** Logisim BitSelector.updatePorts: enough select bits to number every group (at least 1). */
+/** Enough select bits to number every group (at least 1). */
 export function bitSelectorSelectWidth(dataWidth: number, groupWidth: number): number {
   let groups = Math.ceil(dataWidth / groupWidth) - 1;
   let bits = 1;

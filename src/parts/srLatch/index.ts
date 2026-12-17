@@ -1,4 +1,4 @@
-// S-R latch: the basic asynchronous memory cell (no Logisim counterpart; it behaves like Logisim's S-R flip-flop
+// S-R latch: the basic asynchronous memory cell (it behaves like the S-R flip-flop
 // driven only by its inputs). Moved into the registry in Aşama 7e-8.
 import { registerNamespace } from '../../i18n';
 import { partNamespace, registerPart } from '../registry';
@@ -24,7 +24,7 @@ registerPart({
     { id: 'outQ', name: 'Q', type: 'output', relX: 84, relY: 20 },
     { id: 'outQBar', name: "Q'", type: 'output', relX: 84, relY: 50 },
   ],
-  // Timed simulation: as Logisim-evolution's S-R flip-flop (MemoryLibrary.DELAY)
+  // Timed simulation: as the S-R flip-flop (memory delay)
   delay: () => 5,
   // S = 1, R = 0 sets, S = 0, R = 1 resets; an x or E on S or R holds the state (as S = R = 1 does)
   simulate: (comp, ctx) => {

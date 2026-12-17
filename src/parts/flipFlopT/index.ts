@@ -1,4 +1,4 @@
-// T flip-flop (Logisim std/memory).
+// T flip-flop (Memory).
 // Moved into the registry in Aşama 7e-8; shared with the other flip-flops: src/parts/shared/flipFlop.tsx.
 import { registerPart } from '../registry';
 import { flipFlopPart, registerMemoryTexts } from '../shared/flipFlop';

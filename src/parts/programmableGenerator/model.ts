@@ -1,14 +1,14 @@
-// Logisim-evolution Input/Output-Extra Programmable Generator: the waveform model.
+// Programmable generator (Input/Output-Extra): the waveform model.
 import type { CircuitComponentInstance } from '../../types/circuit';
 
 const clampRange = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(n)));
 
 // A 1-bit source with a Probe-sized 20 x 20 body, the output on its facing side. It has 1-32 states, each a high and a
 // low duration in ticks: on every tick it counts one more tick in the current state, giving 1 for the state's first
-// `high` ticks and 0 for the next `low` ones, then it goes on to the next state (after the last, the first). Evolution
+// `high` ticks and 0 for the next `low` ones, then it goes on to the next state (after the last, the first). The
 // never calls its tick() (the part is switched off in its library for that), so there only a click steps it; ours
 // takes the simulation's ticks: every tick of the global clock rate, every manual step, and a click on a clock (all
-// ticks together), while a click on the generator itself is one tick of its own, as evolution's poke.
+// ticks together), while a click on the generator itself is one tick of its own (a poke).
 
 export const PG_MIN_STATES = 1;
 export const PG_MAX_STATES = 32;
@@ -36,8 +36,8 @@ function javaSplit(s: string, sep: string): string[] {
 
 /**
  * The high and low durations a Contents string gives for n states (ProgrammableGeneratorState.decodeSavedData): every
- * value missing is 1; values after the first 2n are dropped. Where evolution's parser throws (a word that is not a
- * whole number, 'v*' without a count) evolution cannot use the part at all; ours keeps the values read before it
+ * value missing is 1; values after the first 2n are dropped. A word that is not a
+ * whole number, or 'v*' without a count, ends the reading; the values read before it are kept
  */
 export function pgDecode(contents: string | undefined, n: number): { high: number[]; low: number[] } {
   const high = new Array<number>(n).fill(1);
@@ -69,7 +69,7 @@ export function pgDecode(contents: string | undefined, n: number): { high: numbe
 }
 
 /**
- * The Contents string evolution saves (ProgrammableGeneratorState.saveData): the high durations then the low ones,
+ * The stored Contents string: the high durations then the low ones,
  * three or more equal values in a row as 'v*n', each followed by a space; '' when every duration is 1
  */
 export function pgEncode(high: number[], low: number[]): string {
@@ -137,12 +137,12 @@ export function configurePg(comp: CircuitComponentInstance, patch: { states?: nu
   return { ...comp, state };
 }
 
-/** New durations from the editor (the run state stays, as evolution edits its live data) */
+/** New durations from the editor (the run state stays, the live data is edited) */
 export function setPgDurations(comp: CircuitComponentInstance, high: number[], low: number[]): CircuitComponentInstance {
   return { ...comp, state: { ...comp.state, pgContents: pgEncode(high, low) } };
 }
 
-/** Evolution's "Clear contents" (clearValues): every duration 1 and back to the first state; the output level stays */
+/** "Clear contents": every duration 1 and back to the first state; the output level stays */
 export function clearPg(comp: CircuitComponentInstance): CircuitComponentInstance {
   const state = { ...comp.state, pgContents: '' };
   delete state.pgTicks;
@@ -150,7 +150,7 @@ export function clearPg(comp: CircuitComponentInstance): CircuitComponentInstanc
   return { ...comp, state };
 }
 
-/** Back to power-up (a simulation reset: evolution drops the part's data): first state, no ticks, output 0 */
+/** Back to power-up (a simulation reset drops the part's data): first state, no ticks, output 0 */
 export function resetPgState(state: CircuitComponentInstance['state']): void {
   delete state.pgTicks;
   delete state.pgCur;

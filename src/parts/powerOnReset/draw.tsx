@@ -1,4 +1,4 @@
-// Power-on reset body (evolution PowerOnReset.paintInstance): a white box; the wide one carries the name, the medium
+// Power-on reset body: a white box; the wide one carries the name, the medium
 // and narrow ones a small graph of the pulse (blue axes, red step) that stays upright whatever the facing.
 // Ours only: the part of the step that is out now is drawn stronger. A click starts the pulse again.
 import type { ReactNode } from 'react';

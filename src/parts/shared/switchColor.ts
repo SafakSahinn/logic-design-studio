@@ -1,4 +1,4 @@
-// The body colour row of evolution's Input/Output-Extra parts (slider, pass switch, two-way switch: Logisim-evolution
+// The body colour row of the Input/Output-Extra parts (slider, pass switch, two-way switch:
 // 'color'). Texts come from the part's attributes.switchColor keys (label, title, options.white / red / ...). A colour
 // read from a .circ file that is not one of the choices is kept and listed with its own value.
 import type { PartAttribute, PartAttrOption } from '../registry';

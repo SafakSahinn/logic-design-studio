@@ -1,4 +1,4 @@
-// NOT gate (Logisim Gates "NOT Gate"): inverts every bit (moved into the registry in Aşama 7e-5b). Shared with the
+// NOT gate: inverts every bit (moved into the registry in Aşama 7e-5b). Shared with the
 // buffer: src/parts/shared/singleGate.tsx.
 import { registerPart } from '../registry';
 import { registerGateTexts } from '../shared/gate';

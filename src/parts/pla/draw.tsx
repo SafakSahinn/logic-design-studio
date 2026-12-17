@@ -1,4 +1,4 @@
-// Body of the PLA (Logisim-evolution Pla.paintInstance): a 50 x 50 box with "PLA" in its upper third and, below it,
+// Body of the PLA: a 50 x 50 box with "PLA" in its upper third and, below it,
 // the comment of the row the input selects ("n/a" for none), both upright whatever the facing. The box is drawn inside
 // the 60 x 60 part, its ports on the middle line. Double-click edits the program.
 import type { ReactNode } from 'react';

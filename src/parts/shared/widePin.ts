@@ -13,7 +13,7 @@ export function widePinWidth(comp: CircuitComponentInstance, side: WidePinSide):
   return (side === 'input' ? comp.inputs[0]?.width : comp.outputs[0]?.width) ?? 1;
 }
 
-/** Body of a pin wider than 1 bit, drawn like Logisim's: one 10px cell per bit, 8 bits a row */
+/** Body of a pin wider than 1 bit: one 10px cell per bit, 8 bits a row */
 export function widePinBodySize(width: number): { width: number; height: number } {
   return { width: Math.min(width, 8) * 10 + 20, height: Math.ceil(width / 8) * 20 + 20 };
 }

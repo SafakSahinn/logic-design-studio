@@ -1,7 +1,7 @@
 // Default texts of a new TCL Generic part.
 //
-// The interface is Logisim-evolution's own default (resources/logisim/tcl/entity.templ), so a part made here and
-// one made in evo start with the same pins. The script is a small example of evo's TCL Generic protocol.
+// The interface is the usual TCL Generic default entity, so a new part
+// starts with example pins. The script is a small example of the TCL Generic protocol.
 
 export const DEFAULT_INTERFACE = `library ieee;
 use ieee.std_logic_1164.all;

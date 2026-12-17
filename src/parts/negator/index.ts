@@ -1,4 +1,4 @@
-// Negator: the two's complement of the input (Logisim Arithmetic).
+// Negator: the two's complement of the input (Arithmetic).
 // Moved into the registry in Aşama 7e-7; shared with the other arithmetic parts: src/parts/shared/arithPart.tsx.
 import { registerPart } from '../registry';
 import { arithPart, registerArithTexts } from '../shared/arithPart';

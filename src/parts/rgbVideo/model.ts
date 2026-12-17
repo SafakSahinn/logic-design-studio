@@ -1,8 +1,8 @@
-// RGB Video model (Logisim-evolution std/io 'RGB Video', Video.java, a ManagedComponent; Aşama 5d). Moved out of
+// RGB Video model (Aşama 5d). Moved out of
 // circuitEngine in Aşama 7e-10d. Pins along the bottom edge: RST, CLK, WE, X, Y, DATA; X / Y are as wide as the
 // width / height need (32 - numberOfLeadingZeros(n - 1)), DATA as the colour model's pixel size. The image is kept
 // in the component state as 0xRRGGBB pixels in pages of VIDEO_PAGE_SIZE (projectCodec packs them in project files);
-// evolution does not save it in the .circ either.
+// it is not saved in other formats either.
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
 import { pinWithWidth } from '../shared/widePin';
 import { writablePage } from '../shared/pages';
@@ -28,7 +28,7 @@ export const VIDEO_SIZE_MIN = 2;
 export const VIDEO_SIZE_MAX = 4096;
 export const VIDEO_SCALE_MAX = 8;
 export type VideoColorModel = NonNullable<CircuitComponentInstance['state']['videoColor']>;
-/** Colour models in evolution's COLOR_OPTIONS order, with its option text (the .circ value) and pixel size */
+/** Colour models in order, with their option text (the stored value) and pixel size */
 export const VIDEO_COLOR_MODELS: { id: VideoColorModel; circ: string; bits: number }[] = [
   { id: 'rgb888', circ: '888 RGB (24 bit)', bits: 24 },
   { id: 'rgb555', circ: '555 RGB (15 bit)', bits: 15 },
@@ -41,12 +41,12 @@ export const VIDEO_COLOR_MODELS: { id: VideoColorModel; circ: string; bits: numb
   { id: 'gray4', circ: 'Grayscale (4 bit)', bits: 4 },
   { id: 'vga256', circ: 'VGA256 (8 bit)', bits: 8 },
 ];
-/** Evolution's resolution choices (RESOLUTION_OPTIONS, without Custom) */
+/** The resolution choices (without Custom) */
 export const VIDEO_RESOLUTIONS: [number, number][] = [
   [128, 128], [256, 256], [320, 240], [640, 480], [960, 540], [1024, 768], [1280, 720], [1920, 1080],
 ];
 
-// Indexed palettes of Video.java (atari 128 entries, the others 2^bits), measured from evolution's IndexColorModels
+// Indexed palettes (atari 128 entries, the others 2^bits)
 const VIDEO_PALETTE_HEX: Partial<Record<VideoColorModel, string>> = {
   atari:
     '0000000a0a0a3737375f5f5f7a7a7aa1a1a1c5c5c5ededed0000003521005a4500816c009c8700c3af01e8d326fffa4d' +
@@ -115,7 +115,7 @@ const VIDEO_DIRECT: Partial<Record<VideoColorModel, [number, number, number]>> =
 };
 
 /**
- * 0xRRGGBB evolution paints for a data value (new Color(cm.getRGB(value))). Direct models scale each field to 8 bits
+ * 0xRRGGBB painted for a data value. Direct models scale each field to 8 bits
  * with rounding; indexed ones look the value up. An undefined data input reads -1 (Value.toLongValue): every field
  * full = white for the direct models; the indexed models mask it to their table index (IndexColorModel pixel_mask:
  * 4 bits -> 15, 7 and 8 bits -> 255), past the 128 Atari entries that is 0 = black.
@@ -174,7 +174,7 @@ const VIDEO_PIN_KEYS = ['rst', 'clk', 'we', 'x', 'y', 'data'];
 const VIDEO_PIN_LABELS: Record<string, string> = { rst: 'RST', clk: 'CLK', we: 'WE', x: 'X', y: 'Y', data: 'DATA' };
 
 /**
- * Body size and pin points (unrotated, from the top-left corner). Evolution: bounds (-30, -bh, bw, bh) with
+ * Body size and pin points (unrotated, from the top-left corner). Bounds (-30, -bh, bw, bh) with
  * bw = max(scale * width + 14, 100), bh = max(scale * height + 14, 20), pins on the bottom edge at x = 0, 10, 20,
  * 40, 50, 60. Ours is twice that, rounded up to twice the grid like the terminal (corners stay on the grid when
  * rotated); the screen sits 14 from the top-left corner.
@@ -233,7 +233,7 @@ export function videoWrite(comp: CircuitComponentInstance, i: number, rgb: numbe
 
 /**
  * New RGB video settings; pins keep their ids, X / Y / DATA take the new widths. A new size starts a new image the
- * way evolution's getState does (black, the old image drawn at the top-left corner, so pixels inside both sizes
+ * way a resize does (black, the old image drawn at the top-left corner, so pixels inside both sizes
  * stay) and forgets the previous clock level (the new State's lastClock is null: its next run counts as an edge).
  * Colour, reset, cursor and scale leave the image alone (pixels are stored as colours). The pins are not placed: the
  * caller places them (updatePinPositions, or the attribute panel after an edit).

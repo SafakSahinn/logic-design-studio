@@ -1,4 +1,4 @@
-// 7400-series TTL chips (Logisim-evolution std/ttl, Aşama 4), moved into the registry in Aşama 7e-11c. The chips are
+// 7400-series TTL chips (Aşama 4), moved into the registry in Aşama 7e-11c. The chips are
 // data (chips.ts: pins, logic; hdl.ts: their Verilog / VHDL modules), so one shared factory makes the part of
 // every chip; its id is 'ttl' + the chip id (7e-11c-1 the combinational chips, 7e-11c-2 the sequential ones).
 // Their texts are in text.ts and locales/ (Aşama 7f-1a).
@@ -69,7 +69,7 @@ const internalAttr: PartAttribute = {
   },
 };
 
-/** 74123 external R / C of each half (evolution 1Rext / 1Cext / 2Rext / 2Cext), stored in kΩ / pF */
+/** 74123 external R / C of each half (1Rext / 1Cext / 2Rext / 2Cext), stored in kΩ / pF */
 const monoRcAttr = (half: 0 | 1, unit: EngUnit): PartAttribute => {
   const res = unit === 'kohm';
   const key = res ? 'ttlRext' : 'ttlCext';
@@ -135,7 +135,7 @@ function ttlPart(chip: TtlChip): PartDefinition {
       const p = comp.outputs[i];
       return ttlDelay(chip.id, p ? ttlPinOfKey(ttlPinKeyOf(comp, p)) : 0);
     },
-    // Evolution AbstractTtlGate.propagate: inputs read as Logisim values (an open pin is x)
+    // inputs read as signal values (an open pin is x)
     simulate(comp, { readBits, setOut }) {
       const byKey = new Map(comp.inputs.map((p, i) => [ttlPinKeyOf(comp, p), i]));
       // A sequential chip works on a copy of its stored state (the previous step's part may share the old object)
@@ -152,7 +152,7 @@ function ttlPart(chip: TtlChip): PartDefinition {
         if (v !== undefined) setOut(i, v);
       });
     },
-    // Pins with a built-in pull-up (evolution setPullPorts, the 7447's BI'/RBO')
+    // Pins with a built-in pull-up (the 7447's BI'/RBO')
     net: pullUp
       ? { pinPull: (comp, p) => (pullUp.includes(ttlPinOfKey(ttlPinKeyOf(comp, p))) ? 1 : undefined) }
       : undefined,

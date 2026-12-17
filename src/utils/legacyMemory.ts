@@ -1,16 +1,16 @@
 /**
- * Conversion of the Logisim 2.7.1-rule RAM / ROM parts of older project files (Aşama 7a-3).
+ * Conversion of the old-rule RAM / ROM parts of older project files (Aşama 7a-3).
  *
- * Every memory now follows Logisim-evolution's rules. A RAM / ROM saved before that carries no
- * `memFlavor: 'evolution'` mark (2.7.1 was the default) and is converted when its circuit is opened, keeping its
+ * Every memory now follows the current rules. A RAM / ROM saved before that carries no
+ * `memFlavor: 'evolution'` mark (the old rules were the default) and is converted when its circuit is opened, keeping its
  * place, contents and wires (pins keep their ids and spots):
  * - ROM: the select pin (sel) goes, and the wire on it up to its first junction or pin.
- * - RAM, separate bus: evolution's separate controlled bus (OE = 0 floats like 2.7.1), rising edge, read at once.
- * - RAM, combined bus: evolution's bidirectional bus, rising edge, read at once; 2.7.1 stored when ld (now OE) was
+ * - RAM, separate bus: the separate controlled bus (OE = 0 floats as before), rising edge, read at once.
+ * - RAM, combined bus: the bidirectional bus, rising edge, read at once; the old RAM stored when ld (now OE) was
  *   0, so a NOT gate from OE to the new WE pin keeps that (added only when OE is wired).
  * - RAM, asynchronous bus: bidirectional bus with a low-level trigger (stores while WE = 0); a wire joins WE to OE
- *   (2.7.1 stored while ld was 0).
- * - The clear pin stays only where it is wired (2.7.1 always had one). The select pin goes like the ROM's.
+ *   (the old RAM stored while ld was 0).
+ * - The clear pin stays only where it is wired (the old RAM always had one). The select pin goes like the ROM's.
  */
 import type { CircuitComponentInstance, CircuitPin, CircuitWire, CustomSubcircuit } from '../types/circuit';
 import { configureRam, createComponentInstance, pinKey, updatePinPositions, type RamConfig } from './circuitEngine';
@@ -39,12 +39,12 @@ export function addLegacyReports(a: LegacyMemoryReport, b: LegacyMemoryReport): 
   return { converted: a.converted + b.converted, selectCut: a.selectCut + b.selectCut, inverters: a.inverters + b.inverters, links: a.links + b.links };
 }
 
-/** A RAM / ROM of an older file that still follows the 2.7.1 rules */
+/** A RAM / ROM of an older file that still follows the old rules */
 export function isLegacyMemory(c: CircuitComponentInstance): boolean {
   return (c.type === 'ram' || c.type === 'rom') && c.state?.memFlavor !== 'evolution';
 }
 
-/** evolution settings closest to a 2.7.1 RAM's data bus (2.7.1 always read at once) */
+/** Current settings closest to an old RAM's data bus (the old RAM always read at once) */
 export function legacyRamSettings(bus: LegacyRamBus | undefined, clearPin: boolean): { patch: Partial<RamConfig>; asyncRead: boolean } {
   if (bus === 'separate') return { patch: { dataBus: 'controlled', trigger: 'rising', byteEnables: false, clearPin }, asyncRead: true };
   if (bus === 'asynch') return { patch: { dataBus: 'bidir', trigger: 'low', byteEnables: false, clearPin }, asyncRead: false };
@@ -75,7 +75,7 @@ function weInverter(ram: CircuitComponentInstance, oe: CircuitPin, we: CircuitPi
 }
 
 /**
- * Converts the 2.7.1-rule RAM / ROM parts of one circuit (a sheet or an IC's inside). Returns the same arrays
+ * Converts the old-rule RAM / ROM parts of one circuit (a sheet or an IC's inside). Returns the same arrays
  * when there is none.
  */
 export function upgradeLegacyMemories(
@@ -183,7 +183,7 @@ export function upgradeLegacyCircuit<T extends { components?: CircuitComponentIn
   circuit: T
 ): { circuit: T; report: LegacyMemoryReport } {
   const mem = upgradeLegacyMemories(circuit.components ?? [], circuit.wires ?? []);
-  // joysticks turned south / west whose pins moved to evolution's order (7b-2): their wires follow the pins
+  // joysticks turned south / west whose pins moved to the current order (7b-2): their wires follow the pins
   const joy = upgradeJoystickPins(mem.components, mem.wires);
   // real-time clocks from before 7c-1 get their T[63:32] output
   const rtc = upgradeRtcPins(joy.components);

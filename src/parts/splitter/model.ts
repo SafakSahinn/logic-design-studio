@@ -1,4 +1,4 @@
-// Splitter settings and geometry (Logisim circuit/Splitter*): which end every bit of the combined end goes to, the
+// Splitter settings and geometry: which end every bit of the combined end goes to, the
 // width of every end and where the pins sit. Shared with the presets and the .circ importer / exporter.
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
 import { MAX_BIT_WIDTH } from '../../types/logic';
@@ -7,7 +7,7 @@ export type SplitterAppear = 'left' | 'right' | 'center';
 export const SPLITTER_MAX_FANOUT = 32;
 
 /**
- * Logisim SplitterAttributes.computeDistribution: end (1..fanout) of each bit, LSB first. Ascending
+ * Default distribution: end (1..fanout) of each bit, LSB first. Ascending
  * gives the low bits to end 1; with fewer ends than bits the first `bits % fanout` ends take one extra.
  */
 export function splitterDistribution(fanout: number, bits: number, ascending = true): number[] {
@@ -45,14 +45,14 @@ export function getSplitterConfig(comp: CircuitComponentInstance): { fanout: num
   };
 }
 
-// Index of each bit inside its end (Logisim Splitter.bit_thread), and the width of every end
+// Index of each bit inside its end, and the width of every end
 export function splitterThreads(bitEnd: number[], fanout: number): { thread: number[]; endWidth: number[] } {
   const endWidth = new Array<number>(fanout).fill(0);
   const thread = bitEnd.map((e) => (e > 0 && e <= fanout ? endWidth[e - 1]++ : -1));
   return { thread, endWidth };
 }
 
-// Logisim splitter end labels: runs of consecutive bits per end, e.g. "0-3", "0,2"
+// Splitter end labels: runs of consecutive bits per end, e.g. "0-3", "0,2"
 export function splitterEndLabels(bitEnd: number[], fanout: number): string[] {
   const labels: string[] = new Array<string>(fanout).fill('');
   let cur = -1;
@@ -72,7 +72,7 @@ export function splitterEndLabels(bitEnd: number[], fanout: number): string[] {
 }
 
 /**
- * New splitter settings. Like Logisim, changing the incoming width or the fan out resets the bit
+ * New splitter settings. Changing the incoming width or the fan out resets the bit
  * distribution to the default spread; pins keep their ids so attached wires can follow them. The pins are not
  * placed here: the attribute panel, the presets and the importer place them afterwards.
  */
@@ -119,7 +119,7 @@ export function splitterLayout(fanout: number, appear: SplitterAppear): { combin
 }
 
 /**
- * Pins (Logisim SplitterParameters, facing east): the combined end on the left, the ends 20px to the right and
+ * Pins (facing east): the combined end on the left, the ends 20px to the right and
  * 10px apart, above it (left-handed), below it (right-handed) or around it (centered)
  */
 export function splitterPinPoints(comp: CircuitComponentInstance): { inputs: { x: number; y: number }[]; outputs: { x: number; y: number }[] } {
@@ -131,7 +131,7 @@ export function splitterPinPoints(comp: CircuitComponentInstance): { inputs: { x
 }
 
 /**
- * The bit threads the splitter unites (Logisim splitters join the threads of their ends): bit i of the combined end
+ * The bit threads the splitter unites (splitters join the threads of their ends): bit i of the combined end
  * with bit thread[i] of its end, as [pinA, bitA, pinB, bitB], in bit order
  */
 export function splitterBitLinks(comp: CircuitComponentInstance): [string, number, string, number][] {

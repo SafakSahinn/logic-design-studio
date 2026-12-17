@@ -1,6 +1,6 @@
 // Nios II (R1) instruction formats, decoder and register names (Aşama 6g). Follows the Nios II Processor Reference
 // (classic R1 encoding, the instruction set of a Nios II/s or /f core without MMU, MPU, EIC or shadow register
-// sets). Logisim-evolution's Nios2 covers about the same set; where it differs from the reference (custom
+// sets). Where a choice differs from the reference (custom
 // instruction register bits, call/jmpi target, reserved fields) the reference decides.
 
 /** Register names as GNU objdump shows them (r30 is "sstatus", alias "ba") */

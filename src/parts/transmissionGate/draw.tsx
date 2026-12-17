@@ -1,6 +1,6 @@
-// Transmission gate body (Logisim-evolution TransmissionGate.drawInstance) in the unrotated box: source on the left,
+// Transmission gate body in the unrotated box: source on the left,
 // drain on the right, the P gate (with the bubble) on side s and the N gate opposite it. The channel takes the colour
-// of the value the part puts out, like Logisim's.
+// of the value the part puts out.
 import type { ReactNode } from 'react';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import type { DrawContext } from '../registry';

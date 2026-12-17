@@ -1,4 +1,4 @@
-// The RAM, ROM and dual-port RAM (Logisim std/memory Ram / Rom, Logisim-evolution 5 DualRam) as registry parts
+// The RAM, ROM and dual-port RAM (Memory) as registry parts
 // (Aşama 7e-8). They share the settings, pins and simulation (src/parts/shared/ram.ts), the attribute rows, the
 // Verilog / VHDL block, the painter on the classic memory frame and the circuit report entry; each part module
 // (src/parts/<id>) gives only its id and its texts.
@@ -269,7 +269,7 @@ function ramHdl(c: CircuitComponentInstance, ctx: HdlContext): void {
   };
 
   if (c.type === 'dualRam') {
-    // Two evolution RAM ports on one memory array (as stepDualRam): the shared clear pin, each port's own
+    // Two RAM ports on one memory array (as stepDualRam): the shared clear pin, each port's own
     // address, data, OE, WE, clock and byte enables. Writes: one process for both ports when they share the
     // clock (port 1 after port 0, so it wins on the same word); else Verilog has one always block per
     // port and VHDL one process with both edges (a signal has one driver). Reads per port like the single
@@ -457,7 +457,7 @@ function ramHdl(c: CircuitComponentInstance, ctx: HdlContext): void {
   }
   const store = (blocking: boolean, value: string) => `${idx(mem)} ${blocking && v ? '=' : '<='} ${value};`;
 
-  // RAM (evolution's rules): the clear pin (1) clears and drives 0 (separate) or floats (bidir); a write needs WE = 1 at
+  // RAM: the clear pin (1) clears and drives 0 (separate) or floats (bidir); a write needs WE = 1 at
   // the clock edge, or WE at the trigger level (high: 1, low: 0); byte enables pick the bytes. OE = 0 floats
   // a bidir / controlled bus and keeps a plain separate one; an asynchronous read (or a level trigger)
   // shows the word at once, a clocked read takes it at the edge (after the write, or before it with 'war')
@@ -589,7 +589,7 @@ function ramTransistors(c: CircuitComponentInstance, wired: ReadonlySet<string>)
   }
   // N = 2^n words of w bits. RAM: 6T SRAM cell per bit, n -> 2^n row decoder (7N - 4, as the decoder part),
   // sense amplifier + write driver + precharge per bit 14, control 20; a floating output adds a three-state
-  // buffer per bit (6), an evolution clocked read an output register (28 per bit), a wired clear a reset
+  // buffer per bit (6), a clocked read an output register (28 per bit), a wired clear a reset
   // transistor per cell, byte enables a write gate (AND, 6) each. ROM: NOR ROM, one transistor per bit
   // position, decoder, pull-up + inverter per bit 3
   const tri = ramTriState(c) ? 6 * w : 0;
@@ -600,9 +600,9 @@ function ramTransistors(c: CircuitComponentInstance, wired: ReadonlySet<string>)
 // ---- Painter
 
 /**
- * Logisim std/memory classic painters on the memory frame: port labels just inside the pins and, as Logisim shows a
+ * Classic memory painters on the memory frame: port labels just inside the pins and, as a hex editor shows a
  * running memory, rows of words with the current address highlighted (a dual-port RAM: one two-row table per port).
- * Logisim memories never turn; here the tables stay upright, and a quarter-turned (tall) body shows a short summary
+ * Memories never turn their text; the tables stay upright, and a quarter-turned (tall) body shows a short summary
  */
 function drawRam(comp: CircuitComponentInstance, ctx: DrawContext): React.ReactNode {
   const { cadTheme, strokeColor, gateTextClass } = ctx;
@@ -635,7 +635,7 @@ function drawRam(comp: CircuitComponentInstance, ctx: DrawContext): React.ReactN
       const mask = w >= 32 ? 0xffffffff : 2 ** w - 1;
       const cells: React.ReactNode[] = [];
       if (comp.type === 'dualRam') {
-        // Dual-port RAM: port labels A0 / A1, D0 / D1, ... (evolution's classic names) and one two-row word
+        // Dual-port RAM: port labels A0 / A1, D0 / D1, ... (classic names) and one two-row word
         // table per port, each following its port's address (both addresses marked in both: own port filled,
         // the other one dashed). Turned 180 degrees port 1 is on top, so the upper table shows it
         for (const k of ['a', 'din', 'oe', 'we', 'd', 'a1', 'din1', 'oe1', 'we1', 'd1', 'clr']) labels.push(portLabel(k, ramPinLabel(k, 'dualRam'), false));
@@ -697,7 +697,7 @@ function drawRam(comp: CircuitComponentInstance, ctx: DrawContext): React.ReactN
         );
         return { labels, inside };
       }
-      // RAM / ROM (Logisim Mem / MemState): port labels (evolution's OE, WE, CLR, BE) and four rows of words
+      // RAM / ROM: port labels (OE, WE, CLR, BE) and four rows of words
       labels.push(portLabel('a', 'A', false), portLabel('d', 'D', false), portLabel('din', 'DIN', false));
       labels.push(portLabel('oe', 'OE', false), portLabel('clr', 'CLR', false), portLabel('we', 'WE', false));
       for (let i = 0; i < 4; i++) labels.push(portLabel(`be${i}`, `BE${i}`, true));
@@ -725,7 +725,7 @@ function drawRam(comp: CircuitComponentInstance, ctx: DrawContext): React.ReactN
         const rowH = topBusy && bottomBusy ? 12 : 15;
         const boxY = topBusy ? 13 : 5;
         const rows = Math.ceil(words / cols);
-        // Logisim keeps the current word in view; walking forward it sits on the bottom row
+        // the current word stays in view; walking forward it sits on the bottom row
         const top = cur < 0 ? 0 : Math.max(0, Math.min(Math.floor(cur / cols) - 3, rows - 4));
         const entryW = boxW / cols;
         cells.push(<rect key="tbl" x={boxX} y={boxY} width={boxW} height={rowH * 4} fill="none" stroke={strokeColor} strokeWidth={0.8} />);
@@ -775,7 +775,7 @@ export function ramPartOf(id: PartId & RamType): PartDefinition {
     },
     pinPoints: ramPinPoints,
     attributes: ROWS[id],
-    // Logisim-evolution Mem.DELAY
+    // memory delay
     delay: () => 10,
     simulate: (comp, ctx) => {
       stepRam(comp, comp.inputs.map((p, i) => ctx.readBits(i, p.width ?? 1))).forEach((bits, i) => ctx.setBitsOut(i, bits));

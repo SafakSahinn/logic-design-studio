@@ -1,13 +1,13 @@
 /**
- * 7400-series TTL chips (Logisim-evolution std/ttl, Aşama 4). Each chip is a DIP package with its real pin
+ * 7400-series TTL chips (Aşama 4). Each chip is a DIP package with its real pin
  * numbering: pin 1 bottom-left, counting anticlockwise, so the last pin is top-left (notch on the left when
- * facing east). Like evolution's AbstractTtlGate:
+ * facing east). Like a generic TTL gate:
  * - the ports are the physical pins in order, without the unused (NC) pins and without VCC / GND;
  * - with "VCC/GND pins" on, GND and VCC are two extra inputs; unless GND reads 0 and VCC reads 1 every output
  *   floats;
  * - the body is pins x 10 wide and 60 high, pins 20px apart on the top and bottom edges.
- * The chip logic is evolution's propagateTtl, written over the same port indices. Sequential chips (Aşama 4c)
- * keep their stored values and last clock levels in a TtlSeqState (evolution TtlRegisterData / ShiftRegisterData
+ * The chip logic is written over the same port indices. Sequential chips (Aşama 4c)
+ * keep their stored values and last clock levels in a TtlSeqState (register / shift register data
  * + ClockState), which the engine keeps in the part's state.
  */
 import type { SignalValue } from '../../types/logic';
@@ -18,12 +18,12 @@ export type TtlGroup = 'gates' | 'plexers' | 'arith' | 'sequential' | 'drivers';
 /** The toolbox groups of the chips, in toolbox order (their titles: ttlGroupTitle in text.ts) */
 export const TTL_GROUPS: TtlGroup[] = ['gates', 'plexers', 'arith', 'sequential', 'drivers'];
 
-/** Stored values and last clock levels of a sequential chip (both start at 0 like evolution's) */
+/** Stored values and last clock levels of a sequential chip (both start at 0) */
 export interface TtlSeqState {
   v: SignalValue[];
   clk: SignalValue[];
   /**
-   * The previous evaluation had no power, so the outputs still float (evolution's 74164 reads its own output
+   * The previous evaluation had no power, so the outputs still float (the 74164 reads its own output
    * pins when it shifts: on the first powered evaluation they read unknown)
    */
   off?: boolean;
@@ -41,13 +41,13 @@ export interface TtlCtx {
 }
 
 /**
- * Port values in evolution's port order; the chip returns the values of the output ports it sets. A sequential
+ * Port values in port order; the chip returns the values of the output ports it sets. A sequential
  * chip also gets its state, which it updates in place.
  */
 export type TtlEval = (p: SignalValue[], st: TtlSeqState, ctx: TtlCtx) => (SignalValue | undefined)[];
 
 export interface TtlChip {
-  /** Evolution tool id, also the .circ element name ("7400") */
+  /** Chip id ("7400") */
   id: TtlChipId;
   pins: number;
   /** Output pins (physical numbers) */
@@ -59,18 +59,18 @@ export interface TtlChip {
   /** Port names in port order (datasheet names) */
   names: string[];
   group: TtlGroup;
-  /** Package height (evolution's height argument); unset = 60 */
+  /** Package height; unset = 60 */
   height?: number;
   /** Open-collector outputs: they pull low or float, never drive 1 */
   openCollector?: boolean;
   /** Some outputs float (Z) for defined inputs: tri-state enables, an open-collector pin (74181 A=B) */
   triState?: boolean;
   /**
-   * In/out pins (evolution Port.INOUT, e.g. 7447 BI/RBO): the chip may drive them and reads back the net, so
+   * In/out pins (e.g. 7447 BI/RBO): the chip may drive them and reads back the net, so
    * the part has an output (key p<n>) and an input (key p<n>in) on the same point
    */
   inout?: number[];
-  /** Pins with a built-in pull-up (evolution setPullPorts): an undriven net there reads 1 */
+  /** Pins with a built-in pull-up: an undriven net there reads 1 */
   pullUp?: number[];
   /** Short labels for the "internal structure" view, port order (default: names) */
   labels?: string[];
@@ -82,14 +82,14 @@ export interface TtlChip {
   /** Labels of the NC pins in the "internal structure" view (74123's RC timing pins) */
   ncLabels?: Record<number, string>;
   /**
-   * Timed chip: ends the pulses whose time is up, with or without power (evolution's Swing timer); true when
+   * Timed chip: ends the pulses whose time is up, with or without power (a wall-clock timer); true when
    * something changed
    */
   expire?: (st: TtlSeqState, now: number) => boolean;
   eval: TtlEval;
 }
 
-// ---- Logisim Value rules for one bit (Value.and / or / not / xor) ----------------------------------------
+// ---- Value rules for one bit (and / or / not / xor) ----------------------------------------------------
 const lvl = (v: SignalValue): v is 0 | 1 => v === 0 || v === 1;
 const not = (a: SignalValue): SignalValue => (lvl(a) ? (a === 1 ? 0 : 1) : 'E');
 const and = (...xs: SignalValue[]): SignalValue => xs.reduce((a, b) => (a === 0 || b === 0 ? 0 : a === 1 && b === 1 ? 1 : 'E'));
@@ -98,7 +98,7 @@ const xor = (a: SignalValue, b: SignalValue): SignalValue => (lvl(a) && lvl(b) ?
 const nand = (...xs: SignalValue[]) => not(and(...xs));
 const nor = (...xs: SignalValue[]) => not(or(...xs));
 const buf = (a: SignalValue): SignalValue => a;
-/** Evolution's floating output (Value.UNKNOWN) */
+/** A floating output (unknown) */
 const FLOAT: SignalValue = 'Z';
 
 type Op2 = (a: SignalValue, b: SignalValue) => SignalValue;
@@ -162,10 +162,10 @@ function dual4(id: TtlChipId, op: (...xs: SignalValue[]) => SignalValue): TtlChi
   };
 }
 
-/** Evolution 7405 / 74266: pulls low, releases (floats) for a high, E for an undefined value */
+/** 7405 / 74266: pulls low, releases (floats) for a high, E for an undefined value */
 const ocLow = (high: SignalValue): SignalValue => (high === 1 ? FLOAT : high === 0 ? 0 : 'E');
 
-// ---- MSI chips (Aşama 4b): written over physical pin numbers like evolution's pinNrToPortNr helpers ------
+// ---- MSI chips (Aşama 4b): written over physical pin numbers ------------------------------------------
 
 type PinGet = (pin: number) => SignalValue;
 type PinSet = (pin: number, v: SignalValue) => void;
@@ -190,16 +190,16 @@ function msi(def: MsiDef, logic: (g: PinGet, s: PinSet, st: TtlSeqState, ctx: Tt
   };
 }
 
-/** Evolution's `getPortValue(..) == Value.TRUE` (x, floating and E all read as false) */
+/** The pin reads exactly 1 (x, floating and E all read as false) */
 const hi = (v: SignalValue) => v === 1;
-/** Evolution's `== Value.FALSE` */
+/** The pin reads exactly 0 */
 const lo = (v: SignalValue) => v === 0;
 const lvlOf = (b: boolean): SignalValue => (b ? 1 : 0);
-/** Evolution Value.UNKNOWN: an open input or a floating net (E is Value.ERROR) */
+/** Unknown: an open input or a floating net (E is an error) */
 const unknown = (v: SignalValue) => v === 'X' || v === 'Z';
 
 /**
- * Evolution ClockState.updateClock: stores the new level of clock `i` and tells whether it was an edge (a clean
+ * Stores the new level of clock `i` and tells whether it was an edge (a clean
  * 0 -> 1 step, or 1 -> 0 for a falling edge; the stored level starts at 0)
  */
 function clockEdge(st: TtlSeqState, i: number, clk: SignalValue, falling = false): boolean {
@@ -208,16 +208,16 @@ function clockEdge(st: TtlSeqState, i: number, clk: SignalValue, falling = false
   return falling ? old === 1 && clk === 0 : old === 0 && clk === 1;
 }
 
-/** A stored value on an output pin: evolution drives an unknown value as floating, 0 / 1 / E as they are */
+/** A stored value on an output pin: an unknown value is driven as floating, 0 / 1 / E as they are */
 const drive = (v: SignalValue): SignalValue => (unknown(v) ? FLOAT : v);
-/** Evolution Value.toLongValue of one bit: 0 / 1, anything else -1 */
+/** The long value of one bit: 0 / 1, anything else -1 */
 const toLong = (v: SignalValue): number => (v === 0 ? 0 : v === 1 ? 1 : -1);
 
-/** Evolution Value identity of one bit: x and floating are both Value.UNKNOWN */
+/** Value identity of one bit: x and floating are both unknown */
 const same = (a: SignalValue, b: SignalValue) => a === b || (unknown(a) && unknown(b));
 
 /**
- * Evolution's pal32L1 (74181 / 74381): an active-low sum of products; bit j of a product picks in[j]
+ * PAL sum of products (74181 / 74381): an active-low sum of products; bit j of a product picks in[j]
  */
 function pal(ins: boolean[], products: number[]): boolean {
   const any = products.some((p) => ins.every((v, j) => !(p & (1 << j)) || v));
@@ -225,7 +225,7 @@ function pal(ins: boolean[], products: number[]): boolean {
 }
 
 /**
- * Evolution Ttl74190's Choice: `f` maps a bit mask of the sources (bit i = source i) to a `width`-bit result.
+ * 74190 choice: `f` maps a bit mask of the sources (bit i = source i) to a `width`-bit result.
  * Every mask the sources allow is tried (0 / 1 pin the bit; x, floating and E allow both); a result bit that
  * differs between them reads 'X', or 'E' when a source is E.
  */
@@ -247,11 +247,11 @@ function choose(src: SignalValue[], width: number, f: (mask: number) => number):
   return Array.from({ length: width }, (_, i) => ((diff >> i) & 1 ? (err ? 'E' : 'X') : (((first >> i) & 1) as 0 | 1)));
 }
 
-/** Evolution Ttl74190 COUNT_UP / COUNT_DOWN: the next BCD code (codes 10-15 as the real chip leaves them) */
+/** 74190 count up / down: the next BCD code (codes 10-15 as the real chip leaves them) */
 export const COUNT_UP_190 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 9, 4, 9, 0, 9, 0];
 export const COUNT_DOWN_190 = [9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 3, 4, 5, 6];
 
-/** Evolution 74393 / 744060 nextCount: +1 of a binary word; an E bit makes it all E, an unknown bit all unknown */
+/** 74393 / 744060 next count: +1 of a binary word; an E bit makes it all E, an unknown bit all unknown */
 function countUp(bits: SignalValue[]): SignalValue[] {
   if (bits.includes('E')) return bits.map(() => 'E');
   if (!bits.every(lvl)) return bits.map(() => 'X');
@@ -260,7 +260,7 @@ function countUp(bits: SignalValue[]): SignalValue[] {
 }
 
 /**
- * 74192 / 74193 (evolution Ttl74192, UpDownCounterData): counts on a rising UP / DOWN while the other input
+ * 74192 / 74193 (up / down counter): counts on a rising UP / DOWN while the other input
  * stays 1 (both compared with their values at the previous evaluation); CO' / BO' go low on the falling edge at
  * the end value / 0 and stay until the next action. v = Q0..Q3, CO', BO' (CO' / BO' start at 1); clk = DOWN, UP.
  */
@@ -301,7 +301,7 @@ function upDown(id: TtlChipId, max: number): TtlChip {
   });
 }
 
-/** Evolution Ttl74107 complement: unlike Value.not, an unknown bit stays unknown (E stays E) */
+/** 74107 complement: unlike a plain NOT, an unknown bit stays unknown (E stays E) */
 const complement = (v: SignalValue): SignalValue => (v === 1 ? 0 : v === 0 ? 1 : v === 'E' ? 'E' : 'X');
 
 /** 74273 / 74374 / 74377 D and Q pins, bit 0 = D1 / Q1 */
@@ -309,7 +309,7 @@ const OCTAL_D = [3, 4, 7, 8, 13, 14, 17, 18];
 const OCTAL_Q = [2, 5, 6, 9, 12, 15, 16, 19];
 
 /**
- * 74273 / 74377 (evolution AbstractOctalFlops, 80 high): the clock is sampled first; pin 1 is CLR' (74273, clears
+ * 74273 / 74377 (octal flip-flops, 80 high): the clock is sampled first; pin 1 is CLR' (74273, clears
  * while 0) or E' (74377, the edge loads only while it is 0)
  */
 function octalFlops(id: TtlChipId, enable: boolean) {
@@ -329,7 +329,7 @@ function octalFlops(id: TtlChipId, enable: boolean) {
 }
 
 /**
- * 74594 / 74595 (evolution Ttl74594 / Ttl74595): QB..QH 1..7, QH' 9, SRCLR' 10, SRCLK 11, RCLK 12, pin 13 = RCLR'
+ * 74594 / 74595: QB..QH 1..7, QH' 9, SRCLR' 10, SRCLK 11, RCLK 12, pin 13 = RCLR'
  * (74594) or OE' (74595), SER 14, QA 15. Both clocks are sampled first; a store edge together with a shift edge
  * copies the stages from before the shift. v[0..7] = shift stages QA..QH, v[8..15] = the output register.
  */
@@ -362,7 +362,7 @@ function decimalDecoder(id: TtlChipId, code: (d: number) => number) {
     names: ['Y0\'', 'Y1\'', 'Y2\'', 'Y3\'', 'Y4\'', 'Y5\'', 'Y6\'', 'Y7\'', 'Y8\'', 'Y9\'', 'A3', 'A2', 'A1', 'A0'],
     labels: ['Y0', 'Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6', 'Y7', 'Y8', 'Y9', 'A3', 'A2', 'A1', 'A0'],
   }, (g, s) => {
-    // Evolution Ttl7442: any x / floating / E address bit leaves every output floating
+    // 7442: any x / floating / E address bit leaves every output floating
     const bits = [15, 14, 13, 12].map(g);
     const outs = [1, 2, 3, 4, 5, 6, 7, 9, 10, 11];
     if (bits.some((b) => !lvl(b))) return outs.forEach((pin) => s(pin, FLOAT));
@@ -374,7 +374,7 @@ function decimalDecoder(id: TtlChipId, code: (d: number) => number) {
 /** 74240 / 74241 / 74244 pin pairs (A -> Y): channel 1 enabled by pin 1, channel 2 by pin 19 */
 const OCTAL_CH1 = [[2, 18], [4, 16], [6, 14], [8, 12]];
 const OCTAL_CH2 = [[11, 9], [13, 7], [15, 5], [17, 3]];
-/** Evolution AbstractOctalBuffers: a channel is off only while its enable reads exactly its inactive level */
+/** Octal buffers: a channel is off only while its enable reads exactly its inactive level */
 function octalBuffer(id: TtlChipId, invert: boolean, en2High: boolean) {
   const y = invert ? 'Y\'' : 'Y';
   return msi({
@@ -400,16 +400,16 @@ const BUS_B = [18, 17, 16, 15, 14, 13, 12, 11];
 const TRANSCEIVER_NAMES = ['DIR', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'B8', 'B7', 'B6', 'B5', 'B4', 'B3', 'B2', 'B1', 'OE\''];
 const TRANSCEIVER_LABELS = [...TRANSCEIVER_NAMES.slice(0, 17), 'OE'];
 
-/** Evolution DisplayDecoder.computeDisplayDecoderOutputs: segments a..g per digit, 1 = segment output high (off) */
+/** Display decoder: segments a..g per digit, 1 = segment output high (off) */
 const SEG7_OFF = [
   '0000001', '1001111', '0010010', '0000110', '1001100', '0100100', '1100000', '0001111',
   '0000000', '0001100', '1110010', '1100110', '1011100', '0110100', '1110000', '1111111',
 ];
 
-// ---- 74123 monostable: run clock, external R / C (evolution Ttl74123 + EngineeringAttribute) -----------------
+// ---- 74123 monostable: run clock, external R / C ----------------------------------------------------------
 
 /**
- * Run clock in milliseconds. Like evolution's pulses, it only advances while the simulation runs (Çalıştır):
+ * Run clock in milliseconds. It only advances while the simulation runs (Çalıştır):
  * pausing freezes the time a pulse has left. Wall-clock based, so a saved pulse ends on time after a reload.
  */
 const wallClock = () => (typeof performance !== 'undefined' ? performance.timeOrigin + performance.now() : Date.now());
@@ -454,7 +454,7 @@ export function ttlRcOf(state: { ttlRext?: [number, number]; ttlCext?: [number, 
 
 const ENG_SYMBOL: Record<number, string> = { 0: 'Ω', 3: 'kΩ', 6: 'MΩ', [-12]: 'pF', [-9]: 'nF', [-6]: 'µF' };
 
-/** Evolution EngineeringAttribute display text: 10 kΩ, 100 nF, 1000 µF (largest prefix with a value of at least 1) */
+/** Engineering display text: 10 kΩ, 100 nF, 1000 µF (largest prefix with a value of at least 1) */
 export function formatEng(stored: number, unit: EngUnit): string {
   const { exp, dims } = ENG[unit];
   let chosen = exp;
@@ -470,7 +470,7 @@ export function formatEng(stored: number, unit: EngUnit): string {
 }
 
 /**
- * Evolution EngineeringAttribute.parse: a bare number is the stored unit (kΩ / pF, as in the .circ file); a value
+ * Engineering value parse: a bare number is the stored unit (kΩ / pF, as stored in the file); a value
  * with an SI prefix, a unit or an exponent is absolute (10k = 10 kΩ, 4.7uF, 2.2e-6F) and must land on a whole
  * stored unit. Undefined when invalid or out of range.
  */
@@ -514,13 +514,13 @@ export function parseEng(raw: string, unit: EngUnit): number | undefined {
   return n >= ENG[unit].min && n <= ENG[unit].max ? n : undefined;
 }
 
-/** Evolution Ttl74123.widthNanos: tW(ns) = 0.45 x R(kΩ) x C(pF), at least 1 ns */
+/** 74123 pulse width: tW(ns) = 0.45 x R(kΩ) x C(pF), at least 1 ns */
 export function monoWidthNanos(rext: number, cext: number): number {
   const nanos = Math.round(0.45e-9 * rext * cext * 1_000_000_000.0);
   return nanos < 1 ? 1 : nanos;
 }
 
-/** Evolution Ttl74123.formatWidth: 450 µs, 4.5 ms, 3 s */
+/** 74123 pulse width text: 450 µs, 4.5 ms, 3 s */
 export function formatMonoWidth(nanos: number): string {
   const trim = (x: number) => x.toFixed(3).replace(/\.?0+$/, '');
   if (nanos >= 1e9) return `${trim(nanos / 1e9)} s`;
@@ -535,7 +535,7 @@ const MONO = [
   { a: 9, b: 10, rd: 11, q: 5, qn: 12 },
 ];
 
-/** Evolution MonostableData.expire: a pulse whose time is up ends (v[h] = 1 while half h's pulse runs) */
+/** A pulse whose time is up ends (v[h] = 1 while half h's pulse runs) */
 function monoExpire(st: TtlSeqState, now: number): boolean {
   let changed = false;
   for (let h = 0; h < 2; h++) {
@@ -560,7 +560,7 @@ const CHIPS: TtlChip[] = [
     },
   },
   hex('7404', not),
-  // Evolution openDrain(input): 1 pulls low, 0 floats, anything else E
+  // open drain: 1 pulls low, 0 floats, anything else E
   hex('7405', (a) => ocLow(not(a)), { openCollector: true }),
   quad('7408', (a, b) => and(a, b)),
   triple('7410', nand),
@@ -588,7 +588,7 @@ const CHIPS: TtlChip[] = [
   {
     ...quad('7438', nand),
     openCollector: true,
-    // Evolution reads each input as "is it 1", so an undefined input counts as 0 (the output floats)
+    // each input reads as "is it 1", so an undefined input counts as 0 (the output floats)
     eval: (p) => {
       const o: SignalValue[] = [];
       const gate = (a: SignalValue, b: SignalValue) => (a === 1 && b === 1 ? 0 : FLOAT);
@@ -657,7 +657,7 @@ const CHIPS: TtlChip[] = [
   {
     ...quad('74266', xor),
     openCollector: true,
-    // Evolution: XNOR true floats, anything else (also E) pulls low
+    // XNOR true floats, anything else (also E) pulls low
     eval: (p) => {
       const o: SignalValue[] = [];
       const gate = (a: SignalValue, b: SignalValue) => (not(xor(a, b)) === 1 ? FLOAT : 0);
@@ -673,7 +673,7 @@ const CHIPS: TtlChip[] = [
     names: ['B', 'C', 'LT\'', 'BI\'/RBO\'', 'RBI\'', 'D', 'A', 'e', 'd', 'c', 'b', 'a', 'g', 'f'],
     labels: ['B', 'C', 'LT', 'BI', 'RBI', 'D', 'A', 'e', 'd', 'c', 'b', 'a', 'g', 'f'],
   }, (g, s) => {
-    // Evolution Ttl7447.propagateTtl + DisplayDecoder (x / floating digit bit -> no digit, E reads as 0)
+    // 7447 + display decoder (x / floating digit bit -> no digit, E reads as 0)
     const bits = [7, 1, 2, 6].map(g);
     const digit = bits.some(unknown) ? -1 : bits.reduce<number>((n, v, i) => n | (hi(v) ? 1 << i : 0), 0);
     const blankZero = lo(g(5)) && digit === 0;
@@ -689,7 +689,7 @@ const CHIPS: TtlChip[] = [
     names: ['B3', 'I(A<B)', 'I(A=B)', 'I(A>B)', 'A>B', 'A=B', 'A<B', 'B0', 'A0', 'B1', 'A1', 'A2', 'B2', 'A3'],
     labels: ['B3', 'I<', 'I=', 'I>', 'A>B', 'A=B', 'A<B', 'B0', 'A0', 'B1', 'A1', 'A2', 'B2', 'A3'],
   }, (g, s) => {
-    // Evolution Ttl7485: every input reads as "is it 1"
+    // 7485: every input reads as "is it 1"
     const num = (pins: number[]) => pins.reduce((n, pin, i) => n | (hi(g(pin)) ? 1 << i : 0), 0);
     const a = num([10, 12, 13, 15]);
     const b = num([9, 11, 14, 1]);
@@ -732,7 +732,7 @@ const CHIPS: TtlChip[] = [
     names: ['I4\'', 'I5\'', 'I6\'', 'I7\'', 'EI\'', 'A2\'', 'A1\'', 'A0\'', 'I0\'', 'I1\'', 'I2\'', 'I3\'', 'GS\'', 'EO\''],
     labels: ['I4', 'I5', 'I6', 'I7', 'EI', 'A2', 'A1', 'A0', 'I0', 'I1', 'I2', 'I3', 'GS', 'EO'],
   }, (g, s) => {
-    // Evolution Ttl74148: an input is asserted only when it reads 0
+    // 74148: an input is asserted only when it reads 0
     const enabled = lo(g(5));
     let code = -1;
     if (enabled) {
@@ -780,7 +780,7 @@ const CHIPS: TtlChip[] = [
     id: '74283', pins: 16, out: [1, 4, 9, 10, 13], vcc: 16, gnd: 8, group: 'arith',
     names: ['Σ1', 'B1', 'A1', 'Σ0', 'A0', 'B0', 'C0', 'C4', 'Σ3', 'B3', 'A3', 'Σ2', 'A2', 'B2'],
   }, (g, s) => {
-    // Evolution Ttl74283: every input reads as "is it 1"
+    // 74283: every input reads as "is it 1"
     const num = (pins: number[]) => pins.reduce((n, pin, i) => n | (hi(g(pin)) ? 1 << i : 0), 0);
     const sum = num([5, 3, 14, 12]) + num([6, 2, 15, 11]) + (hi(g(7)) ? 1 : 0);
     [4, 1, 13, 10, 9].forEach((pin, i) => s(pin, ((sum >> i) & 1) as 0 | 1));
@@ -813,7 +813,7 @@ const CHIPS: TtlChip[] = [
     names: ['S', '1I0', '1I1', '1Y', '2I0', '2I1', '2Y', '3Y', '3I1', '3I0', '4Y', '4I1', '4I0', 'OE\''],
     labels: ['S', '1I0', '1I1', '1Y', '2I0', '2I1', '2Y', '3Y', '3I1', '3I0', '4Y', '4I1', '4I0', 'OE'],
   }, (g, s) => {
-    // Evolution Ttl74257.channelOutput / selected
+    // 74257 channel output / selected
     const oe = g(15);
     const sel = g(1);
     for (const [a, b, y] of [[2, 3, 4], [5, 6, 7], [11, 10, 9], [14, 13, 12]]) {
@@ -837,7 +837,7 @@ const CHIPS: TtlChip[] = [
     names: ['1OE\'', '1A', '1Y', '2OE\'', '2A', '2Y', '3Y', '3A', '3OE\'', '4Y', '4A', '4OE\''],
     labels: ['1OE', '1A', '1Y', '2OE', '2A', '2Y', '3Y', '3A', '3OE', '4Y', '4A', '4OE'],
   }, (g, s) => {
-    // Evolution Ttl74125: only an enable reading 1 turns the buffer off
+    // 74125: only an enable reading 1 turns the buffer off
     for (const [oe, a, y] of [[1, 2, 3], [4, 5, 6], [10, 9, 8], [13, 12, 11]]) s(y, hi(g(oe)) ? FLOAT : g(a));
   }),
   msi({
@@ -863,7 +863,7 @@ const CHIPS: TtlChip[] = [
     id: '74245', pins: 20, out: [], inout: [...BUS_A, ...BUS_B], vcc: 20, gnd: 10, group: 'drivers',
     names: TRANSCEIVER_NAMES, labels: TRANSCEIVER_LABELS,
   }, (g, s) => {
-    // Evolution Ttl74245: only OE' reading 1 disables; DIR not reading 1 means B -> A
+    // 74245: only OE' reading 1 disables; DIR not reading 1 means B -> A
     const off = hi(g(19));
     const aToB = hi(g(1));
     BUS_A.forEach((a, k) => {
@@ -876,7 +876,7 @@ const CHIPS: TtlChip[] = [
     id: '74640', pins: 20, out: [], inout: [...BUS_A, ...BUS_B], vcc: 20, gnd: 10, group: 'drivers',
     names: TRANSCEIVER_NAMES, labels: TRANSCEIVER_LABELS,
   }, (g, s) => {
-    // Evolution Ttl74640: enabled only with OE' reading 0, direction only when DIR reads 0 / 1
+    // 74640: enabled only with OE' reading 0, direction only when DIR reads 0 / 1
     const on = lo(g(19));
     const dir = g(1);
     BUS_A.forEach((a, k) => {
@@ -899,7 +899,7 @@ const CHIPS: TtlChip[] = [
     names: ['B0', 'A0', 'S3', 'S2', 'S1', 'S0', 'Cn', 'M', 'F0', 'F1', 'F2', 'F3', 'A=B', 'P\'', 'Cn+4', 'G\'', 'B3', 'A3', 'B2', 'A2', 'B1', 'A1'],
     labels: ['B0', 'A0', 'S3', 'S2', 'S1', 'S0', 'Cn', 'M', 'F0', 'F1', 'F2', 'F3', 'A=B', 'P', 'Cn4', 'G', 'B3', 'A3', 'B2', 'A2', 'B1', 'A1'],
   }, (g, s) => {
-    // Evolution Ttl74181 (PAL form of the datasheet logic); every input reads as "is it 1"
+    // 74181 (PAL form of the datasheet logic); every input reads as "is it 1"
     const a = [2, 23, 21, 19].map((p) => hi(g(p)));
     const b = [1, 22, 20, 18].map((p) => hi(g(p)));
     const sel = [6, 5, 4, 3].map((p) => hi(g(p)));
@@ -951,7 +951,7 @@ const CHIPS: TtlChip[] = [
     names: ['A1', 'B1', 'A0', 'B0', 'S0', 'S1', 'S2', 'F0', 'F1', 'F2', 'F3', 'G\'', 'P\'', 'Cn', 'B3', 'A3', 'B2', 'A2'],
     labels: ['A1', 'B1', 'A0', 'B0', 'S0', 'S1', 'S2', 'F0', 'F1', 'F2', 'F3', 'G', 'P', 'Cn', 'B3', 'A3', 'B2', 'A2'],
   }, (g, s) => {
-    // Evolution Ttl74381 (PAL form); every input reads as "is it 1"
+    // 74381 (PAL form); every input reads as "is it 1"
     const a = [3, 1, 19, 17].map((p) => hi(g(p)));
     const b = [4, 2, 18, 16].map((p) => hi(g(p)));
     const [s0, s1, s2] = [5, 6, 7].map((p) => hi(g(p)));
@@ -995,7 +995,7 @@ const CHIPS: TtlChip[] = [
     names: ['1CLR\'', '1D', '1CLK', '1PRE\'', '1Q', '1Q\'', '2Q\'', '2Q', '2PRE\'', '2CLK', '2D', '2CLR\''],
     labels: ['1CLR', '1D', '1CK', '1PRE', '1Q', '1Q\'', '2Q\'', '2Q', '2PRE', '2CK', '2D', '2CLR'],
   }, (g, s, st) => {
-    // Evolution Ttl7474: both clocks are sampled first; clear and preset act while they read 0
+    // 7474: both clocks are sampled first; clear and preset act while they read 0
     const t = [clockEdge(st, 0, g(3)), clockEdge(st, 1, g(11))];
     const ff = (i: number, clr: number, pre: number, d: number) => {
       if (lo(g(clr)) && lo(g(pre))) st.v[i] = 'X';
@@ -1011,12 +1011,12 @@ const CHIPS: TtlChip[] = [
     s(9, drive(st.v[1]));
   }),
   msi({
-    // Real 7476 pinout (VCC pin 5, GND pin 13); evolution's 7476 keeps the default VCC 16 / GND 8 and so shifts pins 8-16
+    // Real 7476 pinout (VCC pin 5, GND pin 13), not the default VCC 16 / GND 8
     id: '7476', pins: 16, out: [10, 11, 14, 15], vcc: 5, gnd: 13, group: 'sequential', seq: { v: 2, clk: 2 },
     names: ['1CLK', '1PRE\'', '1CLR\'', '1J', '2CLK', '2PRE\'', '2CLR\'', '2J', '2Q\'', '2Q', '2K', '1Q\'', '1Q', '1K'],
     labels: ['1CK', '1PRE', '1CLR', '1J', '2CK', '2PRE', '2CLR', '2J', '2Q\'', '2Q', '2K', '1Q\'', '1Q', '1K'],
   }, (g, s, st) => {
-    // Evolution Ttl7476 (falling edges; J / K count only when they read 1 / 0)
+    // 7476 (falling edges; J / K count only when they read 1 / 0)
     const t = [clockEdge(st, 0, g(1), true), clockEdge(st, 1, g(6), true)];
     const ff = (i: number, pre: number, clr: number, j: number, k: number) => {
       if (lo(g(pre)) && lo(g(clr))) st.v[i] = 'X';
@@ -1040,7 +1040,7 @@ const CHIPS: TtlChip[] = [
     names: ['MR\'', 'CLK', 'D0', 'D1', 'D2', 'D3', 'CEP', 'SPE\'', 'CET', 'Q3', 'Q2', 'Q1', 'Q0', 'TC'],
     labels: ['MR', 'CK', 'D0', 'D1', 'D2', 'D3', 'CEP', 'SPE', 'CET', 'Q3', 'Q2', 'Q1', 'Q0', 'TC'],
   }, (g, s, st) => {
-    // Evolution Ttl74161: the count is a 4-bit number (an undefined D bit loads as -1, i.e. all ones above it)
+    // 74161: the count is a 4-bit number (an undefined D bit loads as -1, i.e. all ones above it)
     const triggered = clockEdge(st, 0, g(2));
     let n = st.v.reduce<number>((acc, b, i) => acc | (b === 1 ? 1 << i : 0), 0);
     if (toLong(g(1)) === 0) n = 0;
@@ -1057,7 +1057,7 @@ const CHIPS: TtlChip[] = [
     names: ['MR\'', 'DSR', 'D0', 'D1', 'D2', 'D3', 'DSL', 'S0', 'S1', 'CLK', 'Q3', 'Q2', 'Q1', 'Q0'],
     labels: ['MR', 'DSR', 'D0', 'D1', 'D2', 'D3', 'DSL', 'S0', 'S1', 'CK', 'Q3', 'Q2', 'Q1', 'Q0'],
   }, (g, s, st) => {
-    // Evolution Ttl74194: while MR' reads 0 the register clears and the clock is not sampled; v[0] = Q0 .. v[3] = Q3
+    // 74194: while MR' reads 0 the register clears and the clock is not sampled; v[0] = Q0 .. v[3] = Q3
     const q = st.v;
     if (lo(g(1))) st.v = [0, 0, 0, 0];
     else if (clockEdge(st, 0, g(11))) {
@@ -1071,13 +1071,13 @@ const CHIPS: TtlChip[] = [
 
   // ---- 4h: counters ------------------------------------------------------------------------------------
   msi({
-    // Evolution keeps the real 7493 supply pins (VCC 5, GND 10)
+    // The real 7493 supply pins (VCC 5, GND 10)
     id: '7493', pins: 14, out: [8, 9, 11, 12], unused: [4, 6, 7, 13], vcc: 5, gnd: 10, group: 'sequential',
     seq: { v: 4, clk: 2 },
     names: ['CKB', 'R0(1)', 'R0(2)', 'QC', 'QB', 'QD', 'QA', 'CKA'],
     labels: ['CKB', 'R1', 'R2', 'QC', 'QB', 'QD', 'QA', 'CKA'],
   }, (g, s, st) => {
-    // Evolution Ttl7493: both clocks are sampled first; v[0] = QA .. v[3] = QD
+    // 7493: both clocks are sampled first; v[0] = QA .. v[3] = QD
     const ta = clockEdge(st, 0, g(14), true);
     const tb = clockEdge(st, 1, g(1), true);
     if (hi(g(2)) && hi(g(3))) st.v = [0, 0, 0, 0];
@@ -1101,7 +1101,7 @@ const CHIPS: TtlChip[] = [
     names: ['MR\'', 'CLK', 'D0', 'D1', 'D2', 'D3', 'CEP', 'SPE\'', 'CET', 'Q3', 'Q2', 'Q1', 'Q0', 'TC'],
     labels: ['MR', 'CK', 'D0', 'D1', 'D2', 'D3', 'CEP', 'SPE', 'CET', 'Q3', 'Q2', 'Q1', 'Q0', 'TC'],
   }, (g, s, st) => {
-    // Evolution Ttl74163: MR', SPE' and the enables count only on the edge (an undefined D bit loads as -1)
+    // 74163: MR', SPE' and the enables count only on the edge (an undefined D bit loads as -1)
     const triggered = clockEdge(st, 0, g(2));
     let n = st.v.reduce<number>((acc, b, i) => acc | (b === 1 ? 1 << i : 0), 0);
     if (triggered) {
@@ -1118,7 +1118,7 @@ const CHIPS: TtlChip[] = [
     names: ['D1', 'Q1', 'Q0', 'CE\'', 'U\'/D', 'Q2', 'Q3', 'D3', 'D2', 'PL\'', 'TC', 'RC\'', 'CP', 'D0'],
     labels: ['D1', 'Q1', 'Q0', 'CE', 'U/D', 'Q2', 'Q3', 'D3', 'D2', 'PL', 'TC', 'RC', 'CP', 'D0'],
   }, (g, s, st) => {
-    // Evolution Ttl74190: every value an unknown input (or stored bit) could have is tried; bits that differ
+    // 74190: every value an unknown input (or stored bit) could have is tried; bits that differ
     // read unknown (E if an input is E). The load is asynchronous.
     const triggered = clockEdge(st, 0, g(14));
     const cnt = choose([g(11), g(4), g(5), g(15), g(1), g(10), g(9), ...st.v], 4, (m) => {
@@ -1143,7 +1143,7 @@ const CHIPS: TtlChip[] = [
     id: '74390', pins: 16, out: [3, 5, 6, 7, 9, 10, 11, 13], vcc: 16, gnd: 8, group: 'sequential', seq: { v: 8, clk: 4 },
     names: ['1CP0', '1MR', '1Q0', '1CP1', '1Q1', '1Q2', '1Q3', '2Q3', '2Q2', '2Q1', '2CP1', '2Q0', '2MR', '2CP0'],
   }, (g, s, st) => {
-    // Evolution Ttl74390: v[4h + i] = bit i of half h; clocks CP0, CP1 of half h are 2h, 2h + 1
+    // 74390: v[4h + i] = bit i of half h; clocks CP0, CP1 of half h are 2h, 2h + 1
     ([[1, 4, 2, [3, 5, 6, 7]], [15, 12, 14, [13, 11, 10, 9]]] as const).forEach(([cp0, cp1, mr, q], h) => {
       const div2 = clockEdge(st, 2 * h, g(cp0), true);
       const div5 = clockEdge(st, 2 * h + 1, g(cp1), true);
@@ -1171,7 +1171,7 @@ const CHIPS: TtlChip[] = [
     id: '74393', pins: 14, out: [3, 4, 5, 6, 8, 9, 10, 11], vcc: 14, gnd: 7, group: 'sequential', seq: { v: 8, clk: 2 },
     names: ['1CP', '1MR', '1Q0', '1Q1', '1Q2', '1Q3', '2Q3', '2Q2', '2Q1', '2Q0', '2MR', '2CP'],
   }, (g, s, st) => {
-    // Evolution Ttl74393: v[4h + i] = bit i of counter h; both clocks are sampled first
+    // 74393: v[4h + i] = bit i of counter h; both clocks are sampled first
     const t = [clockEdge(st, 0, g(1), true), clockEdge(st, 1, g(13), true)];
     ([[2, [3, 4, 5, 6]], [12, [11, 10, 9, 8]]] as const).forEach(([mr, q], h) => {
       let bits = st.v.slice(4 * h, 4 * h + 4);
@@ -1186,7 +1186,7 @@ const CHIPS: TtlChip[] = [
     names: ['Q5', 'Q1', 'Q0', 'Q2', 'Q6', 'Q7', 'Q3', 'Q8', 'Q4', 'Q9', 'Q5-9\'', 'CP1\'', 'CP0', 'MR'],
     labels: ['Q5', 'Q1', 'Q0', 'Q2', 'Q6', 'Q7', 'Q3', 'Q8', 'Q4', 'Q9', 'Q59', 'CP1', 'CP0', 'MR'],
   }, (g, s, st) => {
-    // Evolution Ttl744017: the step is a 4-bit number; anything but 0..9 makes every output unknown
+    // 744017: the step is a 4-bit number; anything but 0..9 makes every output unknown
     const cp0 = g(14);
     const cp1 = g(13);
     const rising0 = clockEdge(st, 0, cp0);
@@ -1213,7 +1213,7 @@ const CHIPS: TtlChip[] = [
     seq: { v: 14, clk: 1 },
     names: ['Q12', 'Q13', 'Q14', 'Q6', 'Q5', 'Q7', 'Q4', 'RS', 'MR', 'Q9', 'Q8', 'Q10'],
   }, (g, s, st) => {
-    // Evolution Ttl744060: v[i] = stage Q(i + 1)
+    // 744060: v[i] = stage Q(i + 1)
     const clocked = clockEdge(st, 0, g(11), true);
     if (hi(g(12))) st.v = Array<SignalValue>(14).fill(0);
     else if (clocked) st.v = countUp(st.v);
@@ -1228,7 +1228,7 @@ const CHIPS: TtlChip[] = [
     names: ['1J', '1Q\'', '1Q', '1K', '2Q', '2Q\'', '2J', '2CLK', '2CLR\'', '2K', '1CLK', '1CLR\''],
     labels: ['1J', '1Q\'', '1Q', '1K', '2Q', '2Q\'', '2J', '2CK', '2CLR', '2K', '1CK', '1CLR'],
   }, (g, s, st) => {
-    // Evolution Ttl74107: an unknown CLR' makes the state unknown (E: error); an unknown J / K matters only when
+    // 74107: an unknown CLR' makes the state unknown (E: error); an unknown J / K matters only when
     // its two values give different results
     const t = [clockEdge(st, 0, g(12), true), clockEdge(st, 1, g(9), true)];
     const levels = (v: SignalValue): boolean[] => (v === 1 ? [true] : v === 0 ? [false] : [false, true]);
@@ -1257,7 +1257,7 @@ const CHIPS: TtlChip[] = [
     names: ['M\'', 'N\'', 'Q1', 'Q2', 'Q3', 'Q4', 'CLK', 'G1\'', 'G2\'', 'D4', 'D3', 'D2', 'D1', 'CLR'],
     labels: ['M', 'N', 'Q1', 'Q2', 'Q3', 'Q4', 'CK', 'G1', 'G2', 'D4', 'D3', 'D2', 'D1', 'CLR'],
   }, (g, s, st) => {
-    // Evolution Ttl74173: the clock is sampled only while loading (CLR not 1, G1' = G2' = 0); v[i] = Q(i + 1)
+    // 74173: the clock is sampled only while loading (CLR not 1, G1' = G2' = 0); v[i] = Q(i + 1)
     if (hi(g(15))) st.v = [0, 0, 0, 0];
     else if (lo(g(9)) && lo(g(10)) && clockEdge(st, 0, g(7))) st.v = [14, 13, 12, 11].map(g);
     const enabled = lo(g(1)) && lo(g(2));
@@ -1268,7 +1268,7 @@ const CHIPS: TtlChip[] = [
     names: ['CLR\'', 'Q1', 'Q1\'', 'D1', 'D2', 'Q2\'', 'Q2', 'CLK', 'Q3', 'Q3\'', 'D3', 'D4', 'Q4\'', 'Q4'],
     labels: ['CLR', 'Q1', 'Q1\'', 'D1', 'D2', 'Q2\'', 'Q2', 'CK', 'Q3', 'Q3\'', 'D3', 'D4', 'Q4\'', 'Q4'],
   }, (g, s, st) => {
-    // Evolution Ttl74175: the clock is sampled first; Q' is Value.not (an unknown bit gives E)
+    // 74175: the clock is sampled first; Q' is a plain NOT (an unknown bit gives E)
     const triggered = clockEdge(st, 0, g(9));
     if (lo(g(1))) st.v = [0, 0, 0, 0];
     else if (triggered) st.v = [4, 5, 12, 13].map(g);
@@ -1282,7 +1282,7 @@ const CHIPS: TtlChip[] = [
     names: ['A0', 'A1', 'A2', 'Q0', 'Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7', 'D', 'LE\'', 'MR\''],
     labels: ['A0', 'A1', 'A2', 'Q0', 'Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7', 'D', 'LE', 'MR'],
   }, (g, s, st) => {
-    // Evolution Ttl74259: with an unknown address bit the outputs it may select merge D with their idle value
+    // 74259: with an unknown address bit the outputs it may select merge D with their idle value
     const [mr, le, d] = [g(15), g(14), g(13)];
     const a = [1, 2, 3].map(g);
     const level = (k: number, idle: SignalValue): SignalValue => {
@@ -1304,7 +1304,7 @@ const CHIPS: TtlChip[] = [
     names: ['OE\'', 'Q1', 'D1', 'D2', 'Q2', 'Q3', 'D3', 'D4', 'Q4', 'CLK', 'Q5', 'D5', 'D6', 'Q6', 'Q7', 'D7', 'D8', 'Q8'],
     labels: ['OE', 'Q1', 'D1', 'D2', 'Q2', 'Q3', 'D3', 'D4', 'Q4', 'CK', 'Q5', 'D5', 'D6', 'Q6', 'Q7', 'D7', 'D8', 'Q8'],
   }, (g, s, st) => {
-    // Evolution Ttl74374
+    // 74374
     if (clockEdge(st, 0, g(11))) st.v = OCTAL_D.map(g);
     const enabled = lo(g(1));
     OCTAL_Q.forEach((pin, i) => s(pin, enabled ? drive(st.v[i]) : FLOAT));
@@ -1315,7 +1315,7 @@ const CHIPS: TtlChip[] = [
     names: ['D2', 'D3', 'D4', 'RA1', 'RA0', 'Q4', 'Q3', 'Q2', 'Q1', 'OE\'', 'WE\'', 'WA1', 'WA0', 'D1'],
     labels: ['D2', 'D3', 'D4', 'RA1', 'RA0', 'Q4', 'Q3', 'Q2', 'Q1', 'OE', 'WE', 'WA1', 'WA0', 'D1'],
   }, (g, s, st) => {
-    // Evolution Ttl74670: an address bit counts as 1 only when it reads 1; v[4w + i] = bit D(i + 1) of word w
+    // 74670: an address bit counts as 1 only when it reads 1; v[4w + i] = bit D(i + 1) of word w
     const addr = (msb: number, lsb: number) => (hi(g(msb)) ? 2 : 0) + (hi(g(lsb)) ? 1 : 0);
     if (lo(g(12))) st.v.splice(4 * addr(13, 14), 4, ...[15, 1, 2, 3].map(g));
     const r = addr(4, 5);
@@ -1329,7 +1329,7 @@ const CHIPS: TtlChip[] = [
     names: ['A', 'B', 'QA', 'QB', 'QC', 'QD', 'CLK', 'CLR\'', 'QE', 'QF', 'QG', 'QH'],
     labels: ['A', 'B', 'QA', 'QB', 'QC', 'QD', 'CK', 'CLR', 'QE', 'QF', 'QG', 'QH'],
   }, (g, s, st) => {
-    // Evolution Ttl74164: the clock is sampled first; the shift reads the chip's own output pins (the stored
+    // 74164: the clock is sampled first; the shift reads the chip's own output pins (the stored
     // values, unknown while they still float after a power-up); v[0] = QA .. v[7] = QH
     const triggered = clockEdge(st, 0, g(8));
     if (lo(g(9))) st.v = Array<SignalValue>(8).fill(0);
@@ -1341,7 +1341,7 @@ const CHIPS: TtlChip[] = [
     names: ['SH/LD\'', 'CLK', 'P4', 'P5', 'P6', 'P7', 'Q7\'', 'Q7', 'SER', 'P0', 'P1', 'P2', 'P3', 'CLK INH'],
     labels: ['SL', 'CK', 'P4', 'P5', 'P6', 'P7', 'Q7\'', 'Q7', 'SER', 'P0', 'P1', 'P2', 'P3', 'INH'],
   }, (g, s, st) => {
-    // Evolution Ttl74165: the clock is sampled first; v[0] = the Q7 stage .. v[7] = the P0 stage
+    // 74165: the clock is sampled first; v[0] = the Q7 stage .. v[7] = the P0 stage
     const triggered = clockEdge(st, 0, g(2));
     if (lo(g(1))) st.v = [6, 5, 4, 3, 14, 13, 12, 11].map(g);
     else if (triggered && lo(g(15))) st.v = [...st.v.slice(1), g(10)];
@@ -1353,7 +1353,7 @@ const CHIPS: TtlChip[] = [
     names: ['SER', 'P0', 'P1', 'P2', 'P3', 'CLK INH', 'CLK', 'CLR\'', 'P4', 'P5', 'P6', 'Q7', 'P7', 'SH/LD\''],
     labels: ['SER', 'P0', 'P1', 'P2', 'P3', 'INH', 'CK', 'CLR', 'P4', 'P5', 'P6', 'Q7', 'P7', 'SL'],
   }, (g, s, st) => {
-    // Evolution Ttl74166: the clock is sampled first; only CLK INH reading 1 inhibits; v[0] = the Q7 stage
+    // 74166: the clock is sampled first; only CLK INH reading 1 inhibits; v[0] = the Q7 stage
     const triggered = clockEdge(st, 0, g(7));
     if (lo(g(9))) st.v = Array<SignalValue>(8).fill(0);
     else if (triggered && !hi(g(6))) {
@@ -1368,7 +1368,7 @@ const CHIPS: TtlChip[] = [
     names: ['S0', 'OE1\'', 'OE2\'', 'G', 'E', 'C', 'A', 'QA', 'CLR\'', 'SR', 'CLK', 'B', 'D', 'F', 'H', 'QH', 'SL', 'S1'],
     labels: ['S0', 'OE1', 'OE2', 'G', 'E', 'C', 'A', 'QA', 'CLR', 'SR', 'CK', 'B', 'D', 'F', 'H', 'QH', 'SL', 'S1'],
   }, (g, s, st) => {
-    // Evolution Ttl74299: while CLR' reads 0 the register clears and the clock is not sampled; v[7] = A .. v[0] = H
+    // 74299: while CLR' reads 0 the register clears and the clock is not sampled; v[7] = A .. v[0] = H
     const io = [16, 4, 15, 5, 14, 6, 13, 7];
     if (lo(g(9))) st.v = Array<SignalValue>(8).fill(0);
     else if (clockEdge(st, 0, g(12))) {
@@ -1390,7 +1390,7 @@ const CHIPS: TtlChip[] = [
     names: ['STR', 'D', 'CP', 'QP0', 'QP1', 'QP2', 'QP3', 'QS1', 'QS2', 'QP7', 'QP6', 'QP5', 'QP4', 'OE'],
     labels: ['STR', 'D', 'CP', 'QP0', 'QP1', 'QP2', 'QP3', 'QS1', 'QS2', 'QP7', 'QP6', 'QP5', 'QP4', 'OE'],
   }, (g, s, st) => {
-    // Evolution Ttl744094: one remembered CP level gives both edges; v[0..7] = shift stages QP0..QP7, v[8..15] =
+    // 744094: one remembered CP level gives both edges; v[0..7] = shift stages QP0..QP7, v[8..15] =
     // the latch, v[16] = QS2
     const old = st.clk[0];
     const cp = g(3);
@@ -1411,7 +1411,7 @@ const CHIPS: TtlChip[] = [
     labels: ['1A', '1B', '1RD', '1nQ', '2Q', '2A', '2B', '2RD', '2nQ', '1Q'],
     ncLabels: { 6: '2C', 7: '2RC', 14: '1C', 15: '1RC' },
   }, (g, s, st, ctx) => {
-    // Evolution Ttl74123 (MonostableData.apply): RD' = 0 clears; with RD' = 1 a clean edge of the datasheet table
+    // 74123: RD' = 0 clears; with RD' = 1 a clean edge of the datasheet table
     // starts the pulse (again); clk[3h..3h+2] = the last A', B, RD' of half h (unknown at power-up)
     MONO.forEach(({ a, b, rd, q, qn }, h) => {
       const [A, B, RD] = [g(a), g(b), g(rd)];
@@ -1442,7 +1442,7 @@ export interface TtlPort {
   pin: number;
   key: string;
   name: string;
-  /** 'inout' = evolution Port.INOUT: an output with key p<n> plus an input with key p<n>in (ttlInKey) */
+  /** 'inout': an output with key p<n> plus an input with key p<n>in (ttlInKey) */
   dir: 'input' | 'output' | 'inout';
 }
 
@@ -1452,7 +1452,7 @@ export const ttlInKey = (pin: number) => `p${pin}in`;
 /** Physical pin number of a pin key (p4, p4in) */
 export const ttlPinOfKey = (key: string) => parseInt(key.slice(1), 10);
 
-/** Evolution's ports: physical order without NC and power pins, then GND and VCC when they are shown */
+/** Ports: physical order without NC and power pins, then GND and VCC when they are shown */
 export function ttlPorts(chip: TtlChip, vccGnd: boolean): TtlPort[] {
   const ports: TtlPort[] = [];
   let k = 0;
@@ -1471,7 +1471,7 @@ export function ttlPorts(chip: TtlChip, vccGnd: boolean): TtlPort[] {
 
 export const TTL_HEIGHT = 60;
 
-/** Package height: evolution's bounds are (0, -30, pins x 10, height) from the location */
+/** Package height: the bounds are (0, -30, pins x 10, height) from the location */
 export const ttlHeight = (chip: TtlChip) => chip.height ?? TTL_HEIGHT;
 
 /**
@@ -1519,7 +1519,7 @@ export function ttlNextDeadline(chip: TtlChip, st: TtlSeqState | undefined): num
 
 /**
  * Output values by pin key; `read` gives what an input pin reads (undriven = 'X'). A sequential chip updates `st`
- * in place; without power it keeps its state untouched (evolution skips propagateTtl).
+ * in place; without power it keeps its state untouched (the chip logic is skipped).
  */
 export function evalTtl(
   chip: TtlChip,
@@ -1530,14 +1530,14 @@ export function evalTtl(
 ): Map<string, SignalValue> {
   const ports = ttlPorts(chip, false);
   const result = new Map<string, SignalValue>();
-  // Evolution's timer ends a pulse with or without power
+  // The timer ends a pulse with or without power
   chip.expire?.(st, ctx.now);
   if (vccGnd && (read(ttlPinKey(chip.gnd)) !== 0 || read(ttlPinKey(chip.vcc)) !== 1)) {
     for (const p of ports) if (p.dir !== 'input') result.set(p.key, FLOAT);
     if (chip.seq) st.off = true;
     return result;
   }
-  // An in/out pin reads its net (the chip's own drive included, like evolution's getPortValue)
+  // An in/out pin reads its net (the chip's own drive included)
   const vals = ports.map((p) => read(p.dir === 'inout' ? ttlInKey(p.pin) : p.key));
   const outs = chip.eval(vals, st, ctx);
   delete st.off;

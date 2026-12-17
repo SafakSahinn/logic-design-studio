@@ -7,7 +7,7 @@ export function isHdlSignalName(e: string): boolean {
 }
 
 /**
- * Verilog only: at time 0 a clock settling from x to 0 / 1 is not an edge (Logisim, the simulator and VHDL
+ * Verilog only: at time 0 a clock settling from x to 0 / 1 is not an edge (the simulator and VHDL
  * rising_edge see none, but Verilog's posedge fires, e.g. on a ripple counter's ~q). The body of an
  * edge-triggered block whose first event is its clock runs at time 0 only for an active asynchronous control.
  * Simulation only: synthesis tools define SYNTHESIS.

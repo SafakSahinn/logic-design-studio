@@ -15,7 +15,7 @@ import { te } from './engineText';
 /*
  * Test vectors (Aşama 3i-1). Two formats are read:
  *
- * - Logisim-evolution's (TestVector / TestVectorEvaluator): a header line of column names (name[width] for a
+ * - the standard format: a header line of column names (name[width] for a
  *   wide one), optional <set> and <seq> columns, one value per column on every following line, # comments.
  *   Input columns are driven, output and clock columns are checked. <DC> = any value, <float> = floating.
  *   A row with <seq> 0 is combinational: the circuit is reset before it. Rows of one <set> (> 0) run in
@@ -36,7 +36,7 @@ import { te } from './engineText';
 type VectorBit = 0 | 1 | 'X' | 'Z';
 
 /**
- * One value of a test vector for a part `width` bits wide, as Logisim-evolution's Value.fromLogString reads
+ * One value of a test vector for a part `width` bits wide, as the standard format reads
  * it: exactly `width` binary digits, 0x… hexadecimal, 0o… octal, 0b… binary or a decimal number (unsigned, or
  * negative in two's complement); underscores are ignored (0x00_ff). x digits are unknown bits (in an expected
  * value: don't care bits); a lone x / X / - is all bits unknown. Without `allowUnknown` x is refused.
@@ -118,7 +118,7 @@ export interface TvRow {
 }
 
 export interface ParsedTestVector {
-  format: 'evolution' | 'legacy';
+  format: 'standard' | 'legacy';
   columns: TvSignal[];
   rows: TvRow[];
   /** Problems that stop the whole test (unknown column, width mismatch, set/seq order) */
@@ -190,7 +190,7 @@ export function parseTestVector(
   const signals = getTestSignals(components, wires);
   const lines = text.split(/\r?\n/);
   const firstData = lines.findIndex((l) => tokensOf(stripComment(l)).length > 0);
-  if (firstData < 0) return { format: 'evolution', columns: [], rows: [], errors: [te('testVector.empty')] };
+  if (firstData < 0) return { format: 'standard', columns: [], rows: [], errors: [te('testVector.empty')] };
   const firstPortOf = (compId: string) => signals.find((s) => s.compId === compId);
 
   // --- the app's older format: "inputs | expected outputs" -------------------------------------------
@@ -232,7 +232,7 @@ export function parseTestVector(
     return { format: 'legacy', columns: [...ins, ...outs], rows, errors };
   }
 
-  // --- Logisim-evolution's format --------------------------------------------------------------------
+  // --- The standard format --------------------------------------------------------------------------
   const errors: string[] = [];
   const header = tokensOf(stripComment(lines[firstData]));
   let setIdx = -1;
@@ -322,7 +322,7 @@ export function parseTestVector(
     rows.push({ line: li + 1, set, seq, cells, errors: rowErrors });
   }
 
-  // Set / seq order, as Logisim-evolution checks it
+  // Set / seq order, as the standard format checks it
   let lastSet = 0;
   let lastSeq = 0;
   for (const r of rows) {
@@ -333,7 +333,7 @@ export function parseTestVector(
     lastSet = r.set;
     lastSeq = r.seq;
   }
-  return { format: 'evolution', columns, rows, errors };
+  return { format: 'standard', columns, rows, errors };
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -408,7 +408,7 @@ function readSignal(comps: CircuitComponentInstance[], sig: TvSignal): SignalVal
 const cellMatches = (cell: TvCell, actual: SignalValue[]): boolean => {
   if (cell.kind === 'dc' || cell.kind === 'bad') return true;
   if (cell.kind === 'float') return actual.every((b) => b === 'Z' || b === 'X');
-  // An x bit takes 0, 1 or an unknown / floating bit but not an error (Logisim-evolution Value.compatible)
+  // An x bit takes 0, 1 or an unknown / floating bit but not an error
   return cell.bits.every((b, k) => (b === 'X' ? actual[k] !== 'E' : actual[k] === b));
 };
 
@@ -484,7 +484,7 @@ export function evaluateTestRows(
       curWires = sim.wires;
       oscillating = !!sim.oscillating;
     } else if (!oscillating) {
-      // Clock tick first (Logisim-evolution ticks every clock, then sets the step's inputs)
+      // Clock tick first (every clock ticks, then the step's inputs are set)
       const ticked = tickClocks(comps).map((c) => (clockIds.has(c.id) ? cloneComp(c) : c));
       const sim = simulateCircuit(ticked, curWires, undefined, options);
       comps = sim.components;
@@ -576,12 +576,12 @@ export function runCircuitTestbench(
 function valueText(bits: SignalValue[]): string {
   const w = bits.length;
   if (bits.every((b) => b === 'Z')) return '<float>';
-  // An error bit (E, short circuit) matches only <DC> (Logisim-evolution: an x bit expects 0, 1 or unknown)
+  // An error bit (E, short circuit) matches only <DC> (an x bit expects 0, 1 or unknown)
   if (bits.some((b) => b === 'E')) return '<DC>';
   const known = bits.every((b) => b === 0 || b === 1);
   if (w === 1) return known ? String(bits[0]) : 'x';
   if (!known || w <= 8) {
-    // "0x…" would read as hexadecimal (Logisim-evolution picks the radix from the prefix first): 0b prefix
+    // "0x…" would read as hexadecimal (the radix comes from the prefix first): 0b prefix
     const t = bitText(bits);
     return t.startsWith('0x') ? `0b${t}` : t;
   }
@@ -593,7 +593,7 @@ function valueText(bits: SignalValue[]): string {
 const pad = (s: string, w: number) => (s.length >= w ? s : s + ' '.repeat(w - s.length));
 
 /**
- * A test vector in Logisim-evolution's format for every input: whole input parts are swept while their bits
+ * A test vector in the standard format for every input: whole input parts are swept while their bits
  * fit in `maxInputs` (the rest stay at their canvas values), and the expected values are the simulator's
  * current results, so the file checks that the circuit (or its generated HDL) still behaves the same.
  * A circuit with a clock or memory gets one sequence (<set> 1): the inputs change on the steps where the

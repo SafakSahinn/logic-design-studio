@@ -1,6 +1,6 @@
-// Logisim-evolution ProgrammableGenerator.paintInstance: Probe's 20 x 20 box with round corners filled in the output
-// level's colour (evolution's 1 / 0 colours), a small white wave (up while the output is 1) and a white 'P'-like mark.
-// The marks stay upright when the part turns, as evolution draws them. A click (while selected) is one tick.
+// Programmable generator body: the probe's 20 x 20 box with round corners filled in the output
+// level's colour (the 1 / 0 colours), a small white wave (up while the output is 1) and a white 'P'-like mark.
+// The marks stay upright when the part turns. A click (while selected) is one tick.
 import type { ReactNode } from 'react';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import type { DrawContext } from '../registry';

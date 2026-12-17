@@ -8,7 +8,7 @@ import { te } from './engineText';
 /*
  * HDL testbenches from test vectors (Aşama 3i). The testbench instantiates the module that generateVerilog /
  * generateVHDL write for the same circuit and runs the test vector the way the in-app runner and
- * Logisim-evolution do (testVectorRunner):
+ * the test vector runner do (testVectorRunner):
  *
  * - every step: on a step that continues a sequence every clock toggles first and the circuit settles, then the
  *   step's inputs are applied, the circuit settles again and the output and clock columns are checked;
@@ -202,7 +202,7 @@ const msbText = (bits: Bit[]) =>
     .map((b) => (b === 0 || b === 1 ? String(b) : b === 'Z' ? 'z' : 'x'))
     .join('');
 
-// An input bit given as x is Logisim's unknown, i.e. floating: drive it as z (a pull on the net then wins)
+// An input bit given as x is unknown, i.e. floating: drive it as z (a pull on the net then wins)
 const driven = (bits: Bit[]): Bit[] => bits.map((b) => (b === 'X' ? 'Z' : b));
 
 // ---------------------------------------------------------------------------------------------------------

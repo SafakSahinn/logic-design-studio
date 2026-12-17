@@ -1,4 +1,4 @@
-// SoC Bus (Aşama 6e), as Logisim-evolution's SoC "SocBus": the bus a SoC's processors, memories and peripherals
+// SoC Bus (Aşama 6e): the bus a SoC's processors, memories and peripherals
 // share. Nothing is wired to it except its Reset input; the other SoC parts name its bus id in their Bus attribute.
 // The body shows the newest transactions; Reset high clears the trace.
 import { registerNamespace } from '../../i18n';
@@ -80,11 +80,11 @@ registerPart({
   // Talks to the other parts of its system through a run-time object shared with them
   volatile: true,
   simulate(comp, ctx) {
-    // evo: Reset high clears the trace
+    // Reset high clears the trace
     if (ctx.raw[0] === 1) peekSocBus(busIdOf(comp))?.trace.clear();
   },
   create: newBus,
-  // evo's copyInto: a copy of a bus still in the circuit is a new bus (slaves copied with it follow it, the others
+  // a copy of a bus still in the circuit is a new bus (slaves copied with it follow it, the others
   // stay with the original); an id no other bus holds any more (cut and paste) is kept
   copied(comp, ctx) {
     const old = busIdOf(comp);

@@ -1,4 +1,4 @@
-// The LED's width and body: one input of 1-32 bits (a Logisim output Pin when it is wider than 1 bit).
+// The LED's width and body: one input of 1-32 bits (an output pin when it is wider than 1 bit).
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { widePinBodySize, widePinWidth, withWidePinWidth } from '../shared/widePin';
 

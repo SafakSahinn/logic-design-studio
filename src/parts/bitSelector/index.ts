@@ -1,4 +1,4 @@
-// Bit selector (Logisim Plexers "Bit Selector"): puts group `select` of the data on the output (Aşama 3 part, moved
+// Bit selector (Plexers): puts group `select` of the data on the output (Aşama 3 part, moved
 // into the registry in Aşama 7e-6b). A 40 x 40 trapezoid facing east: data on the left, the group on the right, the
 // select below.
 import { registerNamespace } from '../../i18n';
@@ -71,10 +71,10 @@ registerPart({
     },
     { key: 'selectWidth', kind: 'info', get: (c) => c.inputs[1]?.width ?? 1 },
   ],
-  // Logisim-evolution PlexersLibrary.DELAY
+  // Plexer delay
   delay: () => 3,
   pure: true,
-  // Logisim BitSelector: group `select` of the data (bits past the data end are 0); a select with any x/E bit gives all x
+  // Group `select` of the data (bits past the data end are 0); a select with any x/E bit gives all x
   simulate: (comp, ctx) => {
     const dW = comp.inputs[0]?.width ?? 1;
     const gW = comp.outputs[0]?.width ?? 1;

@@ -1,4 +1,4 @@
-// Slider body (Logisim-evolution Slider.paintInstance) in the 275 x 30 body 5 below the box top: a rounded outline in
+// Slider body in the 275 x 30 body 5 below the box top: a rounded outline in
 // the body colour, the track 10 above the bottom, the dark grey knob and the output value above it in the chosen base.
 // Turned by 90 / 180 degrees the drawing is turned once more by 180, so the value always grows to the right / up.
 import type { ReactNode } from 'react';

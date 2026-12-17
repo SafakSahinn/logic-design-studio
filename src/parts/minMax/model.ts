@@ -1,4 +1,4 @@
-// Min / max model: the smaller and the larger of A and B, unsigned or signed (evolution's Min/Max); its HDL function
+// Min / max model: the smaller and the larger of A and B, unsigned or signed; its HDL function
 // (the comparator's ordered compare) and labels.
 import { orderFunction } from '../comparator/model';
 import { bitsToBig, bitsToSignedBig, definedBits, fillBits, getArithConfig, getArithMode } from '../shared/arith';

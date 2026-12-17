@@ -1,11 +1,11 @@
-// SoC simulation manager (Aşama 6e), after evo's SocSimulationManager: one per circuit state. SoC parts are not
+// SoC simulation manager (Aşama 6e): one per circuit state. SoC parts are not
 // wired to each other; a bus part owns an id and the other parts name that id in their "bus" attribute.
 import { SocBus, type SocSlave, type SocSniffer } from './bus';
 import { SocBusError, type SocTransaction } from './transaction';
 
 /**
- * New bus id in evo's format: "0x" + 16 hex digits of the time in ms + an object hash in hex
- * (evo: String.format("0x%016X%s", date.getTime(), hash)). Unique enough for one project.
+ * New bus id: "0x" + 16 hex digits of the time in ms + an object hash in hex
+ * ("0x%016X%s" of the time and the hash). Unique enough for one project.
  */
 export function newSocBusId(now = Date.now(), random: () => number = Math.random): string {
   const time = now.toString(16).toUpperCase().padStart(16, '0');
@@ -13,7 +13,7 @@ export function newSocBusId(now = Date.now(), random: () => number = Math.random
   return `0x${time}${hash}`;
 }
 
-/** Evo's bus id shape (an empty id means "not connected") */
+/** The bus id shape (an empty id means "not connected") */
 export function isSocBusId(id: string): boolean {
   return /^0x[0-9A-F]{16}[0-9a-f]+$/i.test(id) && id.length <= 64;
 }
@@ -101,13 +101,13 @@ export class SocManager {
     this.notify();
   }
 
-  /** The bus id a part is attached to and whether that bus exists ("connected" in evo's green/red bar) */
+  /** The bus id a part is attached to and whether that bus exists ("connected" in the green/red bar) */
   attachmentOf(key: string): { busId: string; connected: boolean } | null {
     const a = this.attachments.get(key);
     return a ? { busId: a.busId, connected: this.buses.has(a.busId) } : null;
   }
 
-  /** Starts a transaction from a master on the bus `busId` (evo: initializeTransaction) */
+  /** Starts a transaction from a master on the bus `busId` */
   transact(busId: string, t: SocTransaction): void {
     const bus = this.buses.get(busId)?.bus;
     if (!bus) {

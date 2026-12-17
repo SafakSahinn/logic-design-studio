@@ -72,7 +72,7 @@ export type OpenFlowPlanResult =
   | { ok: false; reason: 'notSupported' | 'unknownPart' | 'badPackage' };
 
 /**
- * Builds the project (design rule check first, as evo) and plans the flow. VHDL is synthesized through ghdl only
+ * Builds the project (design rule check first) and plans the flow. VHDL is synthesized through ghdl only
  * where ghdl runs (the desktop with ghdl installed); elsewhere the same circuit is written in Verilog for the
  * flow, which the HDL tests keep equivalent to the VHDL.
  */

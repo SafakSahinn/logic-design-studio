@@ -1,5 +1,5 @@
-// The "Bit distribution" row of the attribute panel: a toggle that shows one drop-down per incoming bit (Logisim
-// bit0..bitN; 0 = the bit goes to no end) and two buttons that spread the bits in ascending / descending order.
+// The "Bit distribution" row of the attribute panel: a toggle that shows one drop-down per incoming bit
+// (bit0..bitN; 0 = the bit goes to no end) and two buttons that spread the bits in ascending / descending order.
 // Every change goes through the attribute's set() as the bit ends joined by ',', so it is undoable.
 import { useState } from 'react';
 import type { PartEditorProps } from '../registry';

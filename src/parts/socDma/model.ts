@@ -1,16 +1,16 @@
-// SoC DMA part: its state (evo's SocDma attributes), pins and geometry. The registers live in the run-time object of
+// SoC DMA part: its state (attributes), pins and geometry. The registers live in the run-time object of
 // runtime.ts, keyed by the component id; comp.state.part keeps only the JSON-safe attributes.
 //
-// Pins (evo's ports, loc at the top left, body 320 x 120): Reset (0,100), Clock (0,110), IRQ (320,100). They never
-// change. The DMA answers on its control bus (evo's SocBusSelection) and moves data over its source and destination
-// buses (evo's DmaSrcBus / DmaDstBus); an empty source or destination bus means the control bus.
+// Pins (loc at the top left, body 320 x 120): Reset (0,100), Clock (0,110), IRQ (320,100). They never
+// change. The DMA answers on its control bus and moves data over its source and destination
+// buses; an empty source or destination bus means the control bus.
 import { dmaEffectiveBus, normalizeDmaConfig, type SocDmaConfig } from '../../soc';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { partName, type PartAttrEdit } from '../registry';
 import { socPartName } from '../shared/socRuntime';
 import { PART_ID } from './id';
 
-/** evo's bounds: 320 x 120 */
+/** Body bounds: 320 x 120 */
 export const BODY_WIDTH = 320;
 export const BODY_HEIGHT = 120;
 
@@ -81,7 +81,7 @@ export function withDmaState(comp: CircuitComponentInstance, patch: Partial<SocD
   return { comp: { ...comp, state: { ...comp.state, part: s satisfies SocDmaPartState } }, stateOnly: true };
 }
 
-/** A new part: evo's defaults (registers at 0, 16 words a clock, no buses) and no label ("DMA engine@x,y") */
+/** A new part: the defaults (registers at 0, 16 words a clock, no buses) and no label ("DMA engine@x,y") */
 export function newDma(comp: CircuitComponentInstance): CircuitComponentInstance {
   const next = withDmaState(comp, { ...normalizeDmaConfig({}), busId: '', srcBusId: '', dstBusId: '' }).comp;
   return comp.label === partName(PART_ID) ? { ...next, label: '' } : next;

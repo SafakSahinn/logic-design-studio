@@ -1,4 +1,4 @@
-// Custom IC (Logisim's subcircuit): an instance of a circuit the user packaged, its pins the definition's input and
+// Custom IC (subcircuit): an instance of a circuit the user packaged, its pins the definition's input and
 // output ports. Built-in part since the start, moved into the registry in Aşama 7e-11b. The IC library stays where
 // it was (definitions, the inner evaluation, the appearance editor, entering an IC's sheet, the HDL module of a
 // definition) and reaches the part through host.ts.
@@ -59,7 +59,7 @@ registerPart({
       outputs: comp.outputs.map((_p, idx) => layout?.outputs[idx] ?? { x: width, y: 20 * (idx + 1) }),
     };
   },
-  // Every port passes its bits as they are (Logisim SubcircuitFactory.propagate); a wide pin the net gave no bits
+  // Every port passes its bits as they are; a wide pin the net gave no bits
   // floats inside
   // Settles its inner circuit, whose parts may change by themselves
   volatile: true,
@@ -77,7 +77,7 @@ registerPart({
     else delete comp.state.oscillating;
     outVals.forEach((bits, oIdx) => setBitsOut(oIdx, bits));
   },
-  // Timed simulation: the inner parts join the run's event queue (Logisim-evolution's subcircuit state); the inner
+  // Timed simulation: the inner parts join the run's event queue; the inner
   // state is stored when the run ends
   inner: {
     key: (comp) => comp.state.subcircuitId,
@@ -106,7 +106,7 @@ registerPart({
     groupName: (c) => t('report.group', { name: c.state.subcircuitName || c.label || t('report.unnamed') }),
   },
   draw(comp, { cadTheme, isSelected }) {
-    // A drawn appearance (Logisim classic / evolution / custom) is drawn by the canvas
+    // A drawn appearance (classic / name on top / custom) is drawn by the canvas
     const drawn = icHost().drawAppearance?.(comp, { isSelected, dark: cadTheme === 'dark' });
     if (drawn) return drawn;
     const width = CHIP_WIDTH;

@@ -1,4 +1,4 @@
-// Comparator model: A > B, A = B, A < B from the most significant bit down (Logisim's rule, signed by default), and
+// Comparator model: A > B, A = B, A < B from the most significant bit down (signed by default), and
 // the ordered compare the min / max shares in HDL; its HDL function and labels.
 import type { SignalValue } from '../../types/logic';
 import { getArithConfig, getArithMode, isLevel } from '../shared/arith';

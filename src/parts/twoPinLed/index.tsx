@@ -1,6 +1,6 @@
-// Two-pin LED (evolution's Input/Output-Extra TwoPinLed): lights while the anode is 1 and the cathode 0; a bipolar LED
+// Two-pin LED (Input/Output-Extra): lights while the anode is 1 and the cathode 0; a bipolar LED
 // also lights the other way round, in its reverse colour (Aşama 3 part, moved into the registry in Aşama 7e-9a).
-// Evolution has no HDL for it: the export gives its lit state as output ports.
+// It has no HDL of its own: the export gives its lit state as output ports.
 import i18n, { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { partNamespace, registerPart, type PartAttribute, type PartAttrOption } from '../registry';
@@ -51,7 +51,7 @@ registerPart({
   id: PART_ID,
   category: 'outputs',
   group: 'displays',
-  // A 20 x 20 round body with the anode and the cathode on opposite sides (facing west in evolution = not turned
+  // A 20 x 20 round body with the anode and the cathode on opposite sides (facing west = not turned
   // here: the anode on the left)
   width: 20,
   height: 20,

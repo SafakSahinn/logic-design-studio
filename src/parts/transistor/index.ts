@@ -1,4 +1,4 @@
-// Transistor (Logisim-evolution wiring/Transistor): a single P or N transistor. Conducting it passes only the level it
+// Transistor (Wiring): a single P or N transistor. Conducting it passes only the level it
 // passes well (P a 1, N a 0) and leaves the drain floating otherwise (Aşama 5g-c part, moved into the registry in
 // Aşama 7e-4b). Source on the left, drain on the right, the gate above / below the middle (transistorGateOnTop).
 import { registerNamespace } from '../../i18n';
@@ -23,7 +23,7 @@ registerPart({
     { id: 'inG', name: 'G', type: 'input', relX: 20, relY: 0 },
   ],
   outputs: [{ id: 'outD', name: 'D', type: 'output', relX: 40, relY: 20 }],
-  // A new transistor is evolution's default: P type, the gate on the top / right side
+  // A new transistor is the default: P type, the gate on the top / right side
   create: (comp) => createTransistor(comp, { transistorType: 'p' }),
   pinPoints: transistorPinPoints,
   draw: drawTransistor,

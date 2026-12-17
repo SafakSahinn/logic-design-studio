@@ -1,6 +1,6 @@
-// Transistor body (Logisim-evolution Transistor.drawInstance) in the unrotated box: source on the left, drain on the
+// Transistor body in the unrotated box: source on the left, drain on the
 // right, the gate (with the bubble on a P type) on side s. The channel takes the colour of the value the part puts
-// out, like Logisim's.
+// out.
 import type { ReactNode } from 'react';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import type { DrawContext } from '../registry';

@@ -1,19 +1,19 @@
 // FPGA board mapping model (Aşama 6i-2).
 //
-// The unit of a mapping is a canvas part, as in Logisim-evolution (fpga/data/MapComponent.java): a part has a list
+// The unit of a mapping is a canvas part: a part has a list
 // of pins, inputs first, then outputs, then bidirectional pins (directions as the FPGA sees them: a switch is an
 // input, an LED an output). Every pin of a part is mapped on its own to one of:
-//   - a pin of a board resource ("x_y" of the resource's rectangle + the resource's pin index, evo pmap "x_y_pin"),
-//   - open (evo "open"; outputs and bidirectional pins only),
-//   - a constant 0 / 1 (evo vconst; inputs only),
-//   - nothing yet (evo "u").
-// Mapping a part on a whole resource (evo map="x,y") is an operation that fills every pin (mapWhole); whether a
-// stored mapping is such a complete map is derived from it (wholeResourceOf), as evo does when it writes a .circ.
+//   - a pin of a board resource ("x_y" of the resource's rectangle + the resource's pin index),
+//   - open (outputs and bidirectional pins only),
+//   - a constant 0 / 1 (inputs only),
+//   - nothing yet.
+// Mapping a part on a whole resource is an operation that fills every pin (mapWhole); whether a
+// stored mapping is such a complete map is derived from it (wholeResourceOf).
 //
 // A board resource has logical pins (the ones a part maps to) and FPGA pins. They are the same except for two
-// evo resources: an LED array has rows x columns logical pins (one per LED, all outputs) and a multiplexed
+// Resources: an LED array has rows x columns logical pins (one per LED, all outputs) and a multiplexed
 // 7-segment display has digits x 8 (segments a..g, dp of each digit, all outputs); the generated top level drives
-// their real pins (evo FpgaIoInformationContainer, nrOfExternalPins).
+// their real pins (nrOfExternalPins).
 import type { PortDecl } from '../../utils/hdlGenerator';
 import { COMPONENT_CATALOG } from '../../utils/circuitEngine';
 import { isClockPart } from '../../parts';
@@ -41,7 +41,7 @@ export interface MappablePart {
   compId: string;
   type: string;
   label?: string;
-  /** evo .circ boardmap key ("/" + label), null while the part has no label */
+  /** Board map key ("/" + label), null while the part has no label */
   boardMapKey: string | null;
   /** Inputs first, then outputs, then bidirectional pins; in port order, LSB first */
   pins: MapPartPin[];
@@ -64,7 +64,7 @@ export function partPinName(pin: MapPartPin): string {
 
 /**
  * The label the user gave the part, if any. A new part is labelled with its catalog name; that default does not
- * count, as in the .circ export (Logisim parts have no label by default).
+ * count (parts have no label by default).
  */
 export function ownLabel(c: { type: string; label?: string }): string | undefined {
   const label = c.label?.trim();
@@ -75,7 +75,7 @@ const DIR_ORDER: Record<PinDir, number> = { in: 0, out: 1, inout: 2 };
 
 /**
  * The parts behind the top-level ports, in the order their first port comes. Clock ports are left out: they
- * take the board's oscillator, they are not mapped (as in evo). Ports without a canvas part are left out too.
+ * take the board's oscillator, they are not mapped. Ports without a canvas part are left out too.
  */
 export function collectMappableParts(ports: PortDecl[], components: { id: string; type: string; label?: string }[] = []): MappablePart[] {
   const labels = new Map(components.map((c) => [c.id, ownLabel(c)]));
@@ -110,14 +110,14 @@ export function collectClockPorts(ports: PortDecl[]): PortDecl[] {
 
 // --- board resources ---------------------------------------------------------------------------------------
 
-/** Key of a board resource: the top-left corner of its rectangle, "x_y" (evo identifies resources by it) */
+/** Key of a board resource: the top-left corner of its rectangle, "x_y" (resources are identified by it) */
 export function boardIoKey(io: BoardIo): string {
   return `${io.rect.x}_${io.rect.y}`;
 }
 
 /**
  * The resource a key names: the one whose rectangle starts there, or else the first one that holds the point
- * (evo looks a resource up with BoardRectangle.isPointInside).
+ * (a resource is looked up by the point inside its rectangle).
  */
 export function findBoardIo(board: BoardDefinition, key: string): BoardIo | undefined {
   const m = /^(\d+)_(\d+)$/.exec(key);
@@ -149,7 +149,7 @@ export function ioLogicalPinDir(io: BoardIo, index: number): PinDir | undefined 
   return boardIoPin(io, index)?.dir;
 }
 
-/** The pin of a resource a part pin of this direction can take (evo tryInputMap / tryOutputMap / tryIOMap) */
+/** The pin of a resource a part pin of this direction can take */
 export function dirCompatible(partDir: PinDir, ioDir: PinDir): boolean {
   return partDir === ioDir || ioDir === 'inout';
 }
@@ -160,8 +160,8 @@ export function isRgbArray(io: BoardIo): boolean {
 }
 
 /**
- * Name of a resource's logical pin, as an i18n key of the fpga namespace and its values (evo
- * IoComponentTypes.getInputLabel / getOutputLabel / getIoLabel).
+ * Name of a resource's logical pin, as an i18n key of the fpga namespace and its values (input, output
+ * and in/out labels).
  */
 export function ioPinLabel(io: BoardIo, index: number): { key: string; values: Record<string, number | string> } {
   const count = ioLogicalPinCount(io);
@@ -185,7 +185,7 @@ export function ioPinLabel(io: BoardIo, index: number): { key: string; values: R
 const SEGMENTS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'dp'];
 
 /**
- * Name of a local-bus pin (evo IoComponentTypes LocalBus: ReptarLocalBus.getInputLabel / getOutputLabel /
+ * Name of a local-bus pin (LocalBus: input label / output label /
  * getIoLabel): the bus strobes and the upper address bits A15..A23 in, WAIT and IRQ out, the address / data lines.
  */
 function localBusPinName(io: BoardIo, index: number): string {
@@ -204,7 +204,7 @@ export function emptyPartMap(part: MappablePart): (PinTarget | null)[] {
 }
 
 /**
- * Whether the part can go on the whole resource (evo FpgaIoInformationContainer.isCompleteMap): the same number
+ * Whether the part can go on the whole resource: the same number
  * of inputs, outputs and bidirectional pins, or a resource of only bidirectional pins and a part of only inputs
  * or only outputs as many as them.
  */
@@ -219,7 +219,7 @@ export function canMapWhole(part: MappablePart, io: BoardIo): boolean {
 }
 
 /**
- * The part on the whole resource (evo MapComponent.tryMap(FpgaIoInformationContainer)): input k on the
+ * The part on the whole resource: input k on the
  * resource's input k, output k on its output k, a pin the resource lacks in that direction on its
  * bidirectional pin of the same number. Null when the part does not fit (canMapWhole).
  */
@@ -242,7 +242,7 @@ export function mapWhole(part: MappablePart, io: BoardIo): (PinTarget | null)[] 
 }
 
 /**
- * The part's pins on consecutive logical pins of the resource from `start` on (evo's DIP switch on a DIP switch,
+ * The part's pins on consecutive logical pins of the resource from `start` on (a DIP switch on a DIP switch,
  * LED bar on an LED array row, 7-segment display on a digit of a multiplexed one: start = digit x 8). Every pin
  * must exist and take the part pin's direction; null otherwise.
  */
@@ -259,7 +259,7 @@ export function mapRun(part: MappablePart, io: BoardIo, start: number): (PinTarg
 
 /**
  * An RGB LED part (red, green, blue outputs) on one LED of an RGB LED array: all three pins on that logical pin
- * (evo MapComponent.tryCompleteMap). Null when the resource is not an RGB array or the part is not 3 outputs.
+ * Null when the resource is not an RGB array or the part is not 3 outputs.
  */
 export function mapRgbOnArray(part: MappablePart, io: BoardIo, led: number): (PinTarget | null)[] | null {
   if (!isRgbArray(io) || part.pins.length !== 3 || part.pins.some((p) => p.dir !== 'out')) return null;
@@ -269,8 +269,8 @@ export function mapRgbOnArray(part: MappablePart, io: BoardIo, led: number): (Pi
 }
 
 /**
- * The resource the part is completely mapped on, if it is (evo MapComponent.isCompleteMap(true) with the
- * resource taken by nothing else): evo writes such a map as map="x,y". Otherwise undefined (evo writes pmap).
+ * The resource the part is completely mapped on, if it is (with the
+ * resource taken by nothing else). Otherwise undefined.
  */
 export function wholeResourceOf(part: MappablePart, targets: readonly (PinTarget | null)[], board: BoardDefinition, mapping: BoardMapping): BoardIo | undefined {
   if (targets.length !== part.pins.length || targets.length === 0) return undefined;
@@ -281,7 +281,7 @@ export function wholeResourceOf(part: MappablePart, targets: readonly (PinTarget
   if (!io) return undefined;
   const expected = mapWhole(part, io);
   if (!expected || expected.some((t, i) => t?.kind !== 'pin' || (targets[i] as { pin: number }).pin !== t.pin)) return undefined;
-  // Every pin of the resource is this part's (evo isCompletelyMappedBy)
+  // Every pin of the resource is this part's
   for (const [compId, other] of Object.entries(mapping.parts)) {
     if (compId === part.compId) continue;
     if (other.some((t) => t?.kind === 'pin' && t.io === first.io)) return undefined;
@@ -306,7 +306,7 @@ export function setPartTargets(mapping: BoardMapping, part: MappablePart, target
 
 /**
  * Brings a stored mapping up to date with the design: a part that is gone is dropped, a part whose pin count
- * changed starts unmapped (evo MapComponent.copyMapFrom does the same), a part not in the mapping yet is added
+ * changed starts unmapped, a part not in the mapping yet is added
  * unmapped. Returns the new mapping and the ids of the parts that were dropped or reset.
  */
 export function reconcileMapping(mapping: BoardMapping, parts: MappablePart[]): { mapping: BoardMapping; dropped: string[]; reset: string[] } {

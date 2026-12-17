@@ -6,8 +6,8 @@ import { DYNAMIC_DEFAULTS, ledBarFacing, registerText } from '../utils/dynamicEl
 import { appearanceTextBox } from '../utils/subcircuitAppearance';
 
 /**
- * Draws the shapes of a subcircuit appearance (evolution draw shapes) as SVG. On the dark canvas pure black
- * and pure white swap, so evolution's black-on-white drawings stay readable (the Text part does the same with
+ * Draws the shapes of a subcircuit appearance as SVG. On the dark canvas pure black
+ * and pure white swap, so black-on-white drawings stay readable (the Text part does the same with
  * its default colour).
  */
 
@@ -60,7 +60,7 @@ function paintProps(s: AppearancePaint, dark: boolean): React.SVGProps<SVGElemen
 
 /**
  * The part a dynamic element shows: `target` for its settings (the live part, else the definition's own) and
- * `live` when the IC has simulated state for it (null = drawn as evolution does without a simulation)
+ * `live` when the IC has simulated state for it (null = drawn as without a simulation)
  */
 export interface DynamicTarget {
   target: CircuitComponentInstance | null;
@@ -131,7 +131,7 @@ const SEGMENTS = [
   [1, 4, 3, 1],
 ];
 
-/** The paintDynamic of each evolution dynamic shape */
+/** The live drawing of each dynamic shape */
 export function DynamicShapeSvg({ shape: s, dark, dyn }: { shape: AppearanceDynamicShape; dark: boolean; dyn: DynamicTarget }): React.ReactElement {
   const { target, live } = dyn;
   const { x, y, width: w, height: h } = s;
@@ -188,7 +188,7 @@ export function DynamicShapeSvg({ shape: s, dark, dyn }: { shape: AppearanceDyna
           </>
         );
       } else {
-        // facing south (ours turned 90): the triangle points down; facing north: up (evolution shifts it sideways)
+        // facing south (ours turned 90): the triangle points down; facing north: up
         const d = rot === 90 ? 1 : -1;
         const by = cy - d * base;
         const ty = cy + d * tip;
@@ -300,7 +300,7 @@ export function DynamicShapeSvg({ shape: s, dark, dyn }: { shape: AppearanceDyna
       );
     }
     case 'matrix-keypad': {
-      // MatrixKeypadShape.paintDynamic: dark body, 4 x 4 keys of 12 a 2 apart from 3, 3. Evolution paints them all
+      // Matrix keypad: dark body, 4 x 4 keys of 12 a 2 apart from 3, 3. They are all painted
       // up, red in the last row and column; here the keys take the part's own colours (raw: A-D / * / # red;
       // PmodKYPD: navy) and a pressed key is drawn down, as on the part
       const part = live ?? target;

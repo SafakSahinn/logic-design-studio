@@ -1,4 +1,4 @@
-// SoC PIO slave (Aşama 6h), after Logisim-evolution's SocPio / PioState (an Altera/Intel Avalon PIO). Registers
+// SoC PIO slave (Aşama 6h; an Altera/Intel Avalon PIO). Registers
 // (offsets from the start address, word access only, 24 bytes):
 //   0x00 data       read: input pins (not for output-only)   write: output register (not for input-only)
 //   0x04 direction  bidirectional ports only: bit i = 1 drives pin i
@@ -15,13 +15,13 @@ export const PIO_SIZE = 24;
 export const PIO_MIN_WIDTH = 1;
 export const PIO_MAX_WIDTH = 32;
 
-/** evo's option values ("direction"): bidir, inputonly, outputonly, inout */
+/** Option values ("direction"): bidir, inputonly, outputonly, inout */
 export type PioDirection = 'bidir' | 'inputonly' | 'outputonly' | 'inout';
 export const PIO_DIRECTIONS: readonly PioDirection[] = ['bidir', 'inputonly', 'outputonly', 'inout'];
-/** evo's "capturetype" values */
+/** "capturetype" values */
 export type PioCaptureEdge = 'rising' | 'falling' | 'any';
 export const PIO_CAPTURE_EDGES: readonly PioCaptureEdge[] = ['rising', 'falling', 'any'];
-/** evo's "irqtype" values */
+/** "irqtype" values */
 export type PioIrqType = 'level' | 'edge';
 export const PIO_IRQ_TYPES: readonly PioIrqType[] = ['level', 'edge'];
 
@@ -33,7 +33,7 @@ const REG_OUT_SET = 0x10;
 const REG_OUT_CLEAR = 0x14;
 
 export interface SocPioConfig {
-  /** Unsigned start address (evo does not align it) */
+  /** Unsigned start address (not aligned) */
   startAddress: number;
   /** Number of I/O bits, PIO_MIN_WIDTH..PIO_MAX_WIDTH */
   width: number;
@@ -89,14 +89,14 @@ export function normalizePioConfig(c: Partial<SocPioConfig> | undefined): SocPio
   };
 }
 
-/** Which pin groups a direction has (evo's port layout) */
+/** Which pin groups a direction has (the port layout) */
 export const pioHasInputs = (d: PioDirection): boolean => d === 'inputonly' || d === 'inout';
 export const pioHasOutputs = (d: PioDirection): boolean => d !== 'inputonly';
-/** evo's inputGeneratesIrq(): never for output-only ports */
+/** The inputs generate an IRQ: never for output-only ports */
 export const pioGeneratesIrq = (c: Pick<SocPioConfig, 'genIrq' | 'direction'>): boolean => c.genIrq && c.direction !== 'outputonly';
 /**
- * evo's getIrqType(): edge only with synchronous capture (the attribute is hidden otherwise). evo's simulation reads
- * the raw attribute instead, so a hidden 'edge' never fires there; but evo does not save a hidden attribute, so after
+ * IRQ type: edge only with synchronous capture (the attribute is hidden otherwise). A simulation that read
+ * the raw attribute would never fire a hidden 'edge'; and since a hidden attribute is not saved, after
  * reopening the file it is 'level' anyway. LDS runs what the attributes show.
  */
 export const pioEffectiveIrqType = (c: Pick<SocPioConfig, 'genIrq' | 'direction' | 'syncCapture' | 'irqType'>): PioIrqType =>
@@ -106,7 +106,7 @@ export class SocPio implements SocSlave {
   readonly key: string;
   private cfg: SocPioConfig = { ...PIO_DEFAULT_CONFIG };
   private label: () => string;
-  // registers (evo's PioRegState)
+  // registers
   private outputReg = 0;
   private captureReg = 0;
   private directionReg = 0;
@@ -122,7 +122,7 @@ export class SocPio implements SocSlave {
   }
 
   /**
-   * New attributes; the registers stay (evo: the output reset value is used at the next reset). The sampled inputs
+   * New attributes; the registers stay (the output reset value is used at the next reset). The sampled inputs
    * and captured edges are cut to the new width, so a narrower port sees no edges on pins it no longer has.
    */
   configure(config: Partial<SocPioConfig>): void {
@@ -135,7 +135,7 @@ export class SocPio implements SocSlave {
     return this.cfg;
   }
 
-  /** evo's PioRegState.reset */
+  /** Register reset */
   reset(): void {
     this.outputReg = this.cfg.outputResetValue >>> 0;
     this.captureReg = 0;
@@ -149,7 +149,7 @@ export class SocPio implements SocSlave {
     return this.cfg.width >= 32 ? 0xffffffff : (1 << this.cfg.width) - 1;
   }
 
-  /** evo's inputGeneratesIrq() */
+  /** The inputs generate an IRQ */
   get generatesIrq(): boolean {
     return pioGeneratesIrq(this.cfg);
   }
@@ -161,7 +161,7 @@ export class SocPio implements SocSlave {
 
   /**
    * Samples the input pin levels (bit i = pin i; for bidirectional ports the pin's wire): updates the edge capture
-   * register on a change, as evo's propagate does
+   * register on a change, as an evaluation does
    */
   sampleInputs(levels: number): void {
     const next = (levels & this.widthMask) >>> 0;
@@ -276,7 +276,7 @@ export class SocPio implements SocSlave {
       t.error = SocBusError.registerDoesNotExist;
       return;
     }
-    // evo: a read (also an atomic one) only reads
+    // a read (also an atomic one) only reads
     if (t.isRead) t.readData = this.irqMask;
     else {
       this.irqMask = t.writeData >>> 0;
@@ -299,7 +299,7 @@ export class SocPio implements SocSlave {
       t.error = SocBusError.registerDoesNotExist;
       return;
     }
-    // evo flags a read but still applies the (atomic) write data; a plain read writes 0 = no change
+    // a read is flagged but the (atomic) write data still applies; a plain read writes 0 = no change
     if (t.isRead) t.error = SocBusError.writeOnlyAccess;
     if (!t.isWrite) return;
     this.outputReg = (clear ? this.outputReg & ~t.writeData : this.outputReg | t.writeData) >>> 0;

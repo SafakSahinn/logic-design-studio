@@ -1,6 +1,6 @@
-// Two-way (changeover) switch (Logisim-evolution Input/Output-Extra TwoWaySwitch): a click moves the lever to the other
+// Two-way (changeover) switch (Input/Output-Extra): a click moves the lever to the other
 // side. In 1in2out mode the input goes to the output on the lever's side, the other output floats; in 2in1out mode the
-// output takes the input on the lever's side (Aşama 5h part, moved into the registry in Aşama 7e-3d). Evolution's body
+// output takes the input on the lever's side (Aşama 5h part, moved into the registry in Aşama 7e-3d). The body
 // is 40 x 30 with the ports 10 apart; the box here is 40 high (the body 5 below its top), so the ports stay on the grid
 // whatever the facing.
 import type { CircuitComponentInstance } from '../../types/circuit';
@@ -27,7 +27,7 @@ registerNamespace(partNamespace(PART_ID), { en, tr });
 
 /**
  * The common end in the middle of one side (left for 1in2out, right for 2in1out), the pair on the other side. As in
- * evolution the first of the pair is always the upper one on screen (the left one facing north / south), so turned by
+ * the first of the pair is always the upper one on screen (the left one facing north / south), so turned by
  * 90 or 180 degrees the pair swaps places in the unrotated body
  */
 function twoWayPinPoints(comp: CircuitComponentInstance) {
@@ -50,7 +50,7 @@ registerPart({
     { id: 'out0', name: 'out0', type: 'output', relX: 40, relY: 10 },
     { id: 'out1', name: 'out1', type: 'output', relX: 40, relY: 30 },
   ],
-  // A new two-way switch is evolution's default: one input to two outputs, on the first side. Its new pins are put
+  // A new two-way switch is the default: one input to two outputs, on the first side. Its new pins are put
   // in place here (a new part is not turned)
   create: (comp) => {
     const made = configureExtraSwitch(comp, { width: 1, mode: '1in2out' });
@@ -62,7 +62,7 @@ registerPart({
   pinPoints: twoWayPinPoints,
   draw: drawTwoWaySwitch,
   attributes: [
-    // The ends swap sides (the body stays); wires on the old ends are left open, as in evolution
+    // The ends swap sides (the body stays); wires on the old ends are left open
     {
       key: 'twoWayMode',
       kind: 'buttons',

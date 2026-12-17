@@ -2,7 +2,7 @@
 import type { CircuitComponentInstance } from '../../types/circuit';
 import type { DrawContext } from '../registry';
 
-/** Logisim BitSelector painter: a trapezoid narrowing towards the output, "Sel" inside; the select input meets the slanted bottom edge */
+/** Bit selector body: a trapezoid narrowing towards the output, "Sel" inside; the select input meets the slanted bottom edge */
 export function drawBitSelector(_comp: CircuitComponentInstance, { strokeColor, strokeWidth, fillColor, gateTextClass }: DrawContext) {
   return (
     <g>

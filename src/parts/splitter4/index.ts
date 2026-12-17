@@ -28,7 +28,7 @@ registerPart({
     { id: 'out3', name: 'Y3', type: 'output', relX: 84, relY: 60 },
   ],
   draw: drawSplitter4,
-  // Like a Logisim splitter, every bit passes through unchanged (x/E included); an open input leaves its output floating
+  // Like a splitter, every bit passes through unchanged (x/E included); an open input leaves its output floating
   pure: true,
   // Four independent lines: Y0 through a NOT back into D1 is no loop
   pureDeps: () => [[0], [1], [2], [3]],

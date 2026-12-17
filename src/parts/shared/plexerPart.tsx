@@ -29,7 +29,7 @@ export function registerPlexerTexts(id: PartId, own: { en: Record<string, unknow
 
 const text = (id: PartId, key: string, params: Record<string, unknown> = {}): string => i18n.t(`${partNamespace(id)}:${key}`, params);
 
-// ---- Settings rows: like Logisim the part grows around its anchor pin (MUX output, DEMUX data input, decoder select,
+// ---- Settings rows: the part grows around its anchor pin (MUX output, DEMUX data input, decoder select,
 // priority encoder code output), which stays where it was
 
 const ANCHOR: Record<PlexerType, string> = { multiplexer: 'out', demultiplexer: 'in', decoder: 'sel', priorityEncoder: 'out' };
@@ -114,7 +114,7 @@ function plexerRows(id: PartId, type: PlexerType): PartAttribute[] {
 // ---- Simulation
 
 /**
- * Logisim Multiplexer / Demultiplexer / Decoder (2.7.1 and evolution alike): enable 0 gives the 'disabled' value (0 or
+ * Multiplexer / Demultiplexer / Decoder: enable 0 gives the 'disabled' value (0 or
  * x) on every output, an E enable (when wired) E; otherwise a fully defined select picks the input (MUX) or the output
  * that gets the data / 1 (DEMUX / decoder; the others are 0, or x when three-state), a select with an E bit gives E and
  * any other undefined select x
@@ -144,7 +144,7 @@ function simulateSelector(comp: CircuitComponentInstance, ctx: SimContext): void
 }
 
 /**
- * Logisim PriorityEncoder: enabled unless EN_IN is 0; the highest input at 1 gives its number, GS 1 and EN_OUT 0; with
+ * Priority encoder: enabled unless EN_IN is 0; the highest input at 1 gives its number, GS 1 and EN_OUT 0; with
  * none the code is x (disabled: the 'disabled' value), GS 0 and EN_OUT = enabled
  */
 function simulatePriority(comp: CircuitComponentInstance, ctx: SimContext): void {
@@ -276,7 +276,7 @@ function priorityExpr(comp: CircuitComponentInstance, pinIndex: number | undefin
 // ---- Painter
 
 /**
- * Logisim plexer painters: a trapezoid narrowing towards the MUX output (towards the DEMUX / decoder input), the name
+ * Plexer painters: a trapezoid narrowing towards the MUX output (towards the DEMUX / decoder input), the name
  * inside, a grey "0" next to pin 0 and a grey dot just inside the select pin; the priority encoder is a box
  */
 function drawPlexer(comp: CircuitComponentInstance, ctx: DrawContext) {
@@ -340,7 +340,7 @@ function drawPlexer(comp: CircuitComponentInstance, ctx: DrawContext) {
 
 // ---- The part
 
-/** Default pins of a plexer (Logisim-evolution's defaults: 1 select bit, priority encoder 3), facing east */
+/** Default pins of a plexer (1 select bit, priority encoder 3), facing east */
 const DEFAULT_PINS: Record<PlexerType, Pick<PartDefinition, 'width' | 'height' | 'inputs' | 'outputs'>> = {
   multiplexer: {
     width: 60,
@@ -402,7 +402,7 @@ export function plexerPart(id: PartId & PlexerType): PartDefinition {
     category: 'combinational',
     group: 'plexers',
     ...DEFAULT_PINS[id],
-    // A new plexer takes evolution's defaults: 1 select bit (priority encoder 3), MUX / DEMUX without enable
+    // A new plexer takes the defaults: 1 select bit (priority encoder 3), MUX / DEMUX without enable
     create: (comp) => placePlexerPins(configurePlexer(comp, { select: isPriority ? 3 : 1, width: 1, enable: id === 'decoder' })),
     size: (comp) => {
       const l = plexerLayout(comp);
@@ -412,7 +412,7 @@ export function plexerPart(id: PartId & PlexerType): PartDefinition {
     attributes: plexerRows(id, id),
     pure: true,
     simulate: isPriority ? simulatePriority : simulateSelector,
-    // Logisim-evolution PlexersLibrary.DELAY
+    // plexer delay
     delay: () => 3,
     hdl: isPriority ? (c, ctx) => priorityHdl(id, c, ctx) : selectorHdl,
     hdlIo: { canFloat: plexerFloats },

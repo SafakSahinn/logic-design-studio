@@ -1,5 +1,5 @@
-// SoC Memory body, after evo's SocMemory paint: the title, "Base: 0x…" and "Size: …", and a bar that is green with
-// the connected bus's name or red when the memory is not connected (evo's SocBusInfo paint).
+// SoC Memory body: the title, "Base: 0x…" and "Size: …", and a bar that is green with
+// the connected bus's name or red when the memory is not connected.
 import type { ReactNode } from 'react';
 import { memSizeText } from '../../soc';
 import type { CircuitComponentInstance } from '../../types/circuit';

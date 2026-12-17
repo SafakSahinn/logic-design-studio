@@ -1,4 +1,4 @@
-// Port I/O (Logisim-evolution PortIO): 1-64 pins, input-only (the pins are clicked floating / 0 / 1), output-only
+// Port I/O: 1-64 pins, input-only (the pins are clicked floating / 0 / 1), output-only
 // (the pins show the circuit's value) or in/out with one enable or one per pin; pins 32-63 take a second 32-bit bus
 // (Aşama 5a part, 64 pins in Aşama 7c-1, moved into the registry in Aşama 7e-10b).
 import { registerNamespace } from '../../i18n';
@@ -28,7 +28,7 @@ registerPart({
   create: (comp) => configureIo5Pins(comp, {}),
   size: io5Size,
   pinPoints: io5PinPoints,
-  // Logisim-evolution PortIo.paintInstance: grey body under the bus arrows, 2 rows of pin squares (pin n = 2i + j);
+  // Body: grey body under the bus arrows, 2 rows of pin squares (pin n = 2i + j);
   // a click on a square gives that pin floating -> 0 -> 1 (PortPoker)
   draw(comp, { cadTheme, isSelected, actions }) {
     const io5Stroke = cadTheme === 'dark' ? '#94a3b8' : '#1e293b';
@@ -93,8 +93,8 @@ registerPart({
       set: (c, v) => reconfigureIo5(c, { portDir: v as Io5Config['portDir'] }),
     },
   ],
-  // Evolution PortIo.propagate: the pins as the port shows them on OUT (pins 32-63 on OUT1). The simulation notes
-  // which data / enable inputs are wired to nothing (evolution's NIL), which portIoPins reads as E
+  // The pins as the port shows them on OUT (pins 32-63 on OUT1). The simulation notes
+  // which data / enable inputs are wired to nothing, which portIoPins reads as E
   simulate(comp, ctx) {
     const pinOf = (k: string) => comp.inputs.find((p) => io5PinKey(comp, p) === k);
     const isOpen = (k: string) => {
@@ -111,14 +111,14 @@ registerPart({
   },
   // A click on a pin square sets a level (the canvas's portPin action): a double-click does not open the rename box
   clickControl: true,
-  // Evolution PortHdlGeneratorFactory: input-only = an input port, output-only = an output port, in/out = an FPGA
+  // HDL: input-only = an input port, output-only = an output port, in/out = an FPGA
   // three-state pin the circuit drives while the enable is 1 (the read-back is the pin itself)
   hdl(comp, ctx) {
     const label = comp.label || comp.type;
     const cfg = getIo5Config(comp);
     const n = cfg.portSize;
     // Over 32 pins the port is two buses on our side (pins 0-31: en / in / out, pins 32-63: en1 / in1 / out1);
-    // the HDL port is still one n-bit vector, as in evolution
+    // the HDL port is still one n-bit vector
     const idxOf = (k: string) => comp.inputs.findIndex((p) => io5PinKey(comp, p) === k);
     const buses = [
       { lo: 0, w: Math.min(n, PORT_IO_BUS), sfx: '' },
@@ -167,7 +167,7 @@ registerPart({
           const part = slice(pn, b.lo, b.w);
           const where = buses.length > 1 ? t('hdl.pins', { lo: b.lo, hi: b.lo + b.w - 1 }) : '';
           if (enOpen || inOpen) {
-            // As evolution: no drive when the enable or the data is unconnected (the pins stay inputs)
+            // no drive when the enable or the data is unconnected (the pins stay inputs)
             const what = enOpen ? `EN${b.enI === enI ? '' : b.sfx}` : t('hdl.dataInput');
             ctx.comment(t('hdl.openComment', { label, pins: where, what }));
             // VHDL: an inout port nothing assigns drives its default 'U' (Verilog: an undriven wire is z already,

@@ -1,4 +1,4 @@
-// PLA model (Logisim-evolution std/gates Pla + PlaTable): moved out of circuitEngine in Aşama 7e-5d. The program is a
+// PLA model: moved out of circuitEngine in Aşama 7e-5d. The program is a
 // list of rows "input pattern -> output value", tried top to bottom: the first row whose pattern fits the input gives
 // the output (it is a priority table, not an OR of product terms); no row: 0.
 import type { CircuitComponentInstance, CircuitPin, PlaRow } from '../../types/circuit';
@@ -60,7 +60,7 @@ export function configurePla(
 
 /**
  * The row the input selects (PlaTable.valueFor): the first one whose pattern fits. An input with any undefined
- * bit (x, E, open) reads as all ones, as evolution's Value.toLongValue gives -1 for it.
+ * bit (x, E, open) reads as all ones (as the long value -1).
  */
 export function plaMatch(rows: PlaRow[], input: SignalValue[]): PlaRow | undefined {
   const w = input.length;
@@ -83,13 +83,13 @@ export function plaRowComment(row: PlaRow | undefined): string {
   return (cut >= 0 ? c.slice(0, cut) : c).trim();
 }
 
-/** The program as evolution writes it: one "inputs outputs # comment" line per row */
+/** The program as text: one "inputs outputs # comment" line per row */
 export function plaTableText(rows: PlaRow[]): string {
   return rows.map((r) => `${r.in} ${r.out}${r.comment?.trim() ? ` # ${r.comment.trim()}` : ''}\n`).join('');
 }
 
 /**
- * Reads a program text like evolution's PlaTable.parse: per line "0x1 10" or "0 x 1 || 1 0", an optional
+ * Reads a program text: per line "0x1 10" or "0 x 1 || 1 0", an optional
  * "# comment" after it; other lines are skipped. The first row sets the widths, rows of another width are
  * reported and left out. No row at all: null.
  */
@@ -120,7 +120,7 @@ export function parsePlaTable(text: string): { inWidth: number; outWidth: number
         errors.push(t('parse.badOutBit', { line: io, bit: badOut }));
         continue;
       }
-      // (an x among the outputs counts as 0, as evolution computes it)
+      // (an x among the outputs counts as 0)
       b = b.replace(/x/g, '0');
     } else continue;
     if (rows.length === 0) {
@@ -142,8 +142,8 @@ export function parsePlaTable(text: string): { inWidth: number; outWidth: number
 }
 
 /**
- * Logisim-evolution Pla.propagate: the output is always a fully defined value, the first fitting row's or 0. An input
- * with nothing attached reads 0 (evolution finds no bus there: Value.NIL, whose long value is 0); an attached but
+ * The output is always a fully defined value, the first fitting row's or 0. An input
+ * with nothing attached reads 0 (no bus there, a long value of 0); an attached but
  * undriven one is x like any other. The row found is kept in state.plaHit (the body shows its comment, the editor
  * marks it).
  */

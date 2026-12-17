@@ -6,7 +6,7 @@
 // directives, and the .exdc don't-care network. yosys writes all of this with `write_blif` (with or without
 // -icells, -gates, -conn, -cname, -attr, -param, -impltf).
 //
-// Ports follow Logisim-evolution's BlifParser so .circ files keep their pin order: a name in both .inputs
+// Ports keep a fixed pin order: a name in both .inputs
 // and .outputs is an output; single names come first in sorted order, then buses ("a[0]".."a[3]" -> a,
 // 4 bits) in sorted order; a one-bit bus keeps its "[0]" name.
 import { libraryCell } from './cells';
@@ -248,7 +248,7 @@ function latchCell(words: string[], line: number, map: (net: string) => string):
   if (rest.length === 1 || rest.length === 3) {
     const v = rest[rest.length - 1];
     if (!/^[0-3]$/.test(v)) fail('badLatch', `bad latch initial value ${v}`, line);
-    init = v === '1' ? 1 : 0; // 2 (don't care) and 3 (unknown) start at 0, as Logisim's flip-flops do
+    init = v === '1' ? 1 : 0; // 2 (don't care) and 3 (unknown) start at 0, as the flip-flop parts do
     rest = rest.slice(0, -1);
   }
   if (rest.length === 0) fail('latchNoClock', '.latch without a clock is not supported', line);
@@ -270,7 +270,7 @@ function latchCell(words: string[], line: number, map: (net: string) => string):
   };
 }
 
-/** Groups port names into ports the way Logisim-evolution does (see the file comment) */
+/** Groups port names into ports (see the file comment) */
 function groupPorts(names: string[], line: number): NetlistPort[] {
   const singles: string[] = [];
   const buses = new Map<string, Map<number, string>>();

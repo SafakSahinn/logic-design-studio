@@ -1,4 +1,4 @@
-// Splitter body (Logisim SplitterPainter, facing east): the combined end's lead, a spine, one lead per end and the
+// Splitter body (facing east): the combined end's lead, a spine, one lead per end and the
 // bit range of every end. An end with no bits is drawn dashed.
 import type { ReactNode } from 'react';
 import type { CircuitComponentInstance } from '../../types/circuit';

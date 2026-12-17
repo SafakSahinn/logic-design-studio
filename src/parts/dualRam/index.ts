@@ -1,4 +1,4 @@
-// Dual-port RAM (Logisim-evolution 5 DualRam).
+// Dual-port RAM.
 // Moved into the registry in Aşama 7e-8; shared with the RAM group: src/parts/shared/ramPart.tsx.
 import { registerPart } from '../registry';
 import { registerMemoryTexts } from '../shared/flipFlop';

@@ -1,6 +1,6 @@
-// A processor's attribute row, shared by the processor parts: the run controls (evo's start / pause button, plus step
-// and reset), "Load ELF…" (evo's Read ELF file), "Assembler…" (evo's assembler window: write, assemble and load a
-// program) and "Program…" (the loaded program as a listing with the current pc and breakpoints, evo's breakpoint
+// A processor's attribute row, shared by the processor parts: the run controls (start / pause, plus step
+// and reset), "Load ELF…", "Assembler…" (write, assemble and load a
+// program) and "Program…" (the loaded program as a listing with the current pc and breakpoints, the breakpoint
 // panel). The part describes itself with a CpuPartUi; its texts come from the part's own namespace.
 //
 // The core lives outside the circuit; after acting on it the row asks the canvas to simulate again, which redraws the

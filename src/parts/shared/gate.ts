@@ -19,7 +19,7 @@ export function registerGateTexts(id: PartId, own: { en: Record<string, unknown>
 /** A gate's text in the UI language (shared keys such as "chrono.gate" included) */
 export const gateText = (id: PartId, key: string, params: Record<string, unknown> = {}): string => i18n.t(`${partNamespace(id)}:${key}`, params);
 
-/** The "Output Value" row (Logisim's out attribute): normal, open collector, open emitter */
+/** The "Output Value" row (out attribute): normal, open collector, open emitter */
 export const outputModeRow: PartAttribute = {
   key: 'outputMode',
   kind: 'buttons',
@@ -34,7 +34,7 @@ export const gateWidth = (comp: CircuitComponentInstance): number => comp.output
 /** NOT of one bit: an undefined bit (x, Z, E) gives E */
 export const notBit = (v: SignalValue): SignalValue => (v === 0 ? 1 : v === 1 ? 0 : 'E');
 
-/** The output mode applied to one output bit: 0Z floats a 1, Z1 floats a 0; x and E pass unchanged (Logisim pullOutput) */
+/** The output mode applied to one output bit: 0Z floats a 1, Z1 floats a 0; x and E pass unchanged */
 export const gateOutput = (comp: CircuitComponentInstance, v: SignalValue): SignalValue =>
   (comp.state.outputMode === '0Z' && v === 1) || (comp.state.outputMode === 'Z1' && v === 0) ? 'Z' : v;
 

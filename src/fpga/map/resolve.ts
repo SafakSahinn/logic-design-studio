@@ -13,7 +13,7 @@ export type ResolvedTarget =
       ioPin: number;
       fpgaPin: string;
       ioDir: PinDir;
-      /** The resource is on at 0: the top level inverts the signal (evo isExternalInverted) */
+      /** The resource is on at 0: the top level inverts the signal */
       activeLow: boolean;
       pull: PullBehavior;
       ioStandard: IoStandard;

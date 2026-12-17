@@ -1,11 +1,11 @@
-// One row of the SoC Bus trace (evo's SocBusTransaction paint) and the trace's text style.
+// One row of the SoC Bus trace and the trace's text style.
 import type { ReactNode } from 'react';
 import type { SocTransaction } from '../../soc';
 import { ROW_HEIGHT } from './model';
 import { busErrorText, hex, t } from './text';
 import { digitsOf } from './transact';
 
-/** evo's trace box geometry: 630 wide at (5, 25); blocks of 238 with 2px gaps, 14px markers and 78px hex fields */
+/** Trace box geometry: 630 wide at (5, 25); blocks of 238 with 2px gaps, 14px markers and 78px hex fields */
 export const BOX_X = 5;
 export const BOX_Y = 25;
 export const BOX_W = 630;

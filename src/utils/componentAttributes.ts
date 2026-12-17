@@ -1,5 +1,5 @@
 /**
- * Attribute table of each part type (Logisim's attribute panel). Each attribute knows how to read its value
+ * Attribute table of each part type (the attribute panel). Each attribute knows how to read its value
  * from a part and how to give a part a new value; the attribute panel draws the rows and applies the
  * change to every selected part of the same type in one undo step.
  */
@@ -48,7 +48,7 @@ export type AttrKind =
   | 'buttons' // row of toggle buttons
   | 'hex' // hexadecimal text field
   | 'int' // decimal integer text field (32-bit signed)
-  | 'eng' // resistance / capacitance text field with presets (evolution EngineeringAttribute), see AttrDef.unit
+  | 'eng' // resistance / capacitance text field with presets (engineering units), see AttrDef.unit
   | 'text' // free text field, see AttrDef.maxLength
   | 'multiline' // free text box, line breaks kept (Enter = new line, Ctrl+Enter / leaving the box = apply)
   | 'info' // read-only value (a number is shown as a bit width)
@@ -108,7 +108,7 @@ function partAttrDef(id: PartId, a: PartAttribute): AttrDef {
           const edit = a.set!(comp, value, wires);
           if (!edit || edit.stateOnly) return edit;
           let placed = updatePinPositions(edit.comp);
-          // The part moves so that keepPin stays where it was (Logisim keeps a part's location when it grows)
+          // The part moves so that keepPin stays where it was (a part keeps its location when it grows)
           const pinOf = (c: CircuitComponentInstance) => [...c.inputs, ...c.outputs].find((p) => p.id === edit.keepPin);
           const was = edit.keepPin ? pinOf(comp) : undefined;
           const now = edit.keepPin ? pinOf(placed) : undefined;

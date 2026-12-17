@@ -1,12 +1,12 @@
-// Negator model: the two's complement of the input, also bit by bit for undefined inputs (Logisim's rule), shared with
+// Negator model: the two's complement of the input, also bit by bit for undefined inputs, shared with
 // the absolute value; its HDL function and label.
 import type { SignalValue } from '../../types/logic';
 import { bigToBits, bitsToBig, getArithConfig, isLevel } from '../shared/arith';
 import type { ArithSpec } from '../shared/arithPart';
 
 /**
- * Logisim's bitwise two's complement of an input with undefined bits: low 0 bits stay 0 up to the first 1 (an x / E on
- * the way spreads to the bits after it), every bit above that first 1 is inverted (x and E stay). Evolution's Absolute
+ * Bitwise two's complement of an input with undefined bits: low 0 bits stay 0 up to the first 1 (an x / E on
+ * the way spreads to the bits after it), every bit above that first 1 is inverted (x and E stay). The Absolute
  * stops after the first phase (`firstPhaseOnly`, no inversion).
  */
 export function bitwiseNegate(x: SignalValue[], firstPhaseOnly: boolean): SignalValue[] {

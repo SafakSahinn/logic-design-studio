@@ -1,4 +1,4 @@
-// The DMA's transfer status as one line, as evo's body shows it: "Idle", "Done" or
+// The DMA's transfer status as one line, as the body shows it: "Idle", "Done" or
 // "Transferring N% (done/length bytes)". The body and the Status attribute both use it.
 import type { DmaRegisters } from '../../soc';
 import { t } from './text';

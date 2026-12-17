@@ -1,4 +1,4 @@
-// Multiplier: A x B + carry in, the low half P and the high half carry out (Logisim Arithmetic).
+// Multiplier: A x B + carry in, the low half P and the high half carry out (Arithmetic).
 // Moved into the registry in Aşama 7e-7; shared with the other arithmetic parts: src/parts/shared/arithPart.tsx.
 import { registerPart } from '../registry';
 import { arithPart, registerArithTexts } from '../shared/arithPart';

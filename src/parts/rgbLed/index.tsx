@@ -1,5 +1,5 @@
-// RGB LED (evolution's RgbLed): red, green and blue inputs, each lighting its colour on a 1 (common cathode) or on a 0
-// (common anode); drawn twice Logisim's size, rotation 0 is evolution's default facing west (Aşama 5a part, moved into
+// RGB LED: red, green and blue inputs, each lighting its colour on a 1 (common cathode) or on a 0
+// (common anode); drawn at twice the usual size, rotation 0 faces west (Aşama 5a part, moved into
 // the registry in Aşama 7e-9a).
 import { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';

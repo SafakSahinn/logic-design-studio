@@ -1,4 +1,4 @@
-// Bit adder model: the number of 1 bits over 1-32 inputs (Logisim's BitAdder); its HDL function, the input count row
+// Bit adder model: the number of 1 bits over 1-32 inputs; its HDL function, the input count row
 // and the plus symbol.
 import type { SignalValue } from '../../types/logic';
 import { BIT_ADDER_MAX_INPUTS, bitAdderOutBits, getArithConfig } from '../shared/arith';

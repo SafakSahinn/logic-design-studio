@@ -1,4 +1,4 @@
-// Text terminal (Logisim-evolution TTY): a rows x columns text screen; with WE on, each clock edge writes the 7-bit
+// Text terminal (TTY): a rows x columns text screen; with WE on, each clock edge writes the 7-bit
 // ASCII character on IN; newline (10/13) starts a new row, backspace (8) deletes the last character, form feed (12)
 // and CLR clear the screen, at the bottom the rows scroll up (Aşama 5c part, moved into the registry in Aşama 7e-10c).
 import { registerNamespace } from '../../i18n';
@@ -33,7 +33,7 @@ const def = defaultIo5c(PART_ID);
 
 /**
  * A new size moves the pins (the top-left corner stays, the pins along its bottom edge keep their ids, so their
- * wires follow); the contents follow the size the way evolution does (configureIo5cPins)
+ * wires follow); the contents follow the size (configureIo5cPins)
  */
 function reconfigure(c: CircuitComponentInstance, patch: Partial<Io5cConfig>): PartAttrEdit | null {
   const cur = getIo5cConfig(c);
@@ -64,8 +64,8 @@ registerPart({
   create: (comp) => configureIo5cPins(comp, {}),
   size: io5cSize,
   pinPoints: io5cPinPoints,
-  // Logisim-evolution Tty.paintInstance (x2): background colour in a rounded box, clock triangle, the rows in a
-  // monospaced font of the text colour and the cursor line. The canvas under evolution's translucent default
+  // Body (x2): background colour in a rounded box, clock triangle, the rows in a
+  // monospaced font of the text colour and the cursor line. The canvas under the translucent default
   // background is white, so a white layer goes first and the colours look the same on the dark canvas.
   draw(comp, { cadTheme, isSelected }) {
     const io5Stroke = cadTheme === 'dark' ? '#94a3b8' : '#1e293b';
@@ -162,7 +162,7 @@ registerPart({
       }
     }
   },
-  // Evolution has no HDL for the terminal (its screen lives in the simulator). At the top level it is the outside
+  // The terminal has no HDL (its screen lives in the simulator). At the top level it is the outside
   // world's: what it reads goes out through output ports (a UART transmitter or a VGA text controller is attached
   // there). Inside an IC (no pins of its own) its inputs are not used.
   hdl(comp, ctx) {

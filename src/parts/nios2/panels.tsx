@@ -1,4 +1,4 @@
-// The bottom panel of the Nios II's state area: evo's IRQ panel (with IRQ inputs) or the other control registers
+// The bottom panel of the Nios II's state area: the IRQ panel (with IRQ inputs) or the other control registers
 // (without), both ending with the status line (halt message or a custom instruction waiting for done).
 import type { ReactNode } from 'react';
 import type { Nios2Core } from '../../soc';
@@ -7,10 +7,10 @@ import { BLOCK, HexBox, Panel, type Palette } from '../shared/cpu/widgets';
 import { Txt } from '../socBus/traceRow';
 import { hex, t } from './text';
 
-/** The bottom panel of the state area (evo's drawIRQs at (0, 500), 585 x 90) */
+/** The bottom panel of the state area (at (0, 500), 585 x 90) */
 const PY = UY + 500;
 
-/** evo's drawIRQs: per IRQ (right to left) its number, its level and its ienable bit, then the OR of both rows */
+/** IRQ panel: per IRQ (right to left) its number, its level and its ienable bit, then the OR of both rows */
 export function IrqPanel(props: { c: Palette; core: Nios2Core | undefined; irqs: number; status: string; error: boolean }): ReactNode {
   const { c, core } = props;
   const lines = core?.irqLines ?? 0;

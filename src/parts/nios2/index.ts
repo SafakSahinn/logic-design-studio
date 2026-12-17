@@ -1,4 +1,4 @@
-// Nios II processor (Aşama 6g), as Logisim-evolution's SoC "Nios2": a Nios II/s core that executes one instruction
+// Nios II processor (Aşama 6g): a Nios II/s core that executes one instruction
 // per rising clock edge, fetching and accessing data as transactions on its SoC bus. The IRQ pins feed ipending
 // directly (no interrupt controller). Custom instructions drive the pins on the top edge (dataa, datab, start, n, a,
 // readra, b, readrb, c, writerc) and wait for done; the result pin is written to rC. Reset high resets the core.
@@ -148,13 +148,13 @@ registerPart({
     rt.custom.result = bits?.length === 32 ? (bitsToNumber(bits) ?? null) : null;
     if (reset === 1) core.reset();
     else {
-      // evo: ipending follows the IRQ pins on every evaluation; one instruction per rising clock edge
+      // ipending follows the IRQ pins on every evaluation; one instruction per rising clock edge
       let lines = 0;
       for (let i = 0; i < s.irqWidth; i++) if (ctx.raw[FIXED_INPUTS + i] === 1) lines |= 1 << i;
       core.irqLines = lines >>> 0;
       if (prev === 0 && clk === 1) core.tick();
     }
-    // the custom-instruction outputs: floating until the first custom instruction (evo never drives them before)
+    // the custom-instruction outputs: floating until the first custom instruction (nothing drives them before)
     const out = core.customOut;
     CUSTOM_OUTPUTS.forEach((p, i) => {
       if (!out) {

@@ -1,4 +1,4 @@
-// Parametric plexers (Logisim std/plexers: Multiplexer, Demultiplexer, Decoder, PriorityEncoder): their settings,
+// Parametric plexers (Multiplexer, Demultiplexer, Decoder, PriorityEncoder): their settings,
 // pins and layout (moved out of the engine in Aşama 7e-6). The .circ importer / exporter, the HDL generator and the
 // circuit report read them through src/parts.
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
@@ -98,7 +98,7 @@ export interface PlexerLayout {
  * and 32. MUX: data on the left, output in the middle of the right side; DEMUX the mirror image; decoder:
  * outputs on the right; select (and the enable next to it) on the bottom side, or the top with selectLoc
  * 'tr'. Priority encoder: inputs on the left, code output mid-right with GS below it, EN_IN on the bottom
- * and EN_OUT on the top (like Logisim).
+ * and EN_OUT on the top.
  */
 export function plexerLayout(comp: CircuitComponentInstance): PlexerLayout {
   const { select } = getPlexerConfig(comp);
@@ -106,7 +106,7 @@ export function plexerLayout(comp: CircuitComponentInstance): PlexerLayout {
   const sp = n <= 8 ? 20 : 10;
   const height = sp === 20 ? 20 * n + 20 : 10 * n + 20;
   const mid = height / 2;
-  // Like Logisim, whatever the facing: pins are numbered top to bottom / left to right, and the select
+  // Whatever the facing: pins are numbered top to bottom / left to right, and the select
   // location means the bottom or left side ('bl') or the top or right side ('tr') on screen. This layout is
   // rotated with the part, so turned 90 / 180 degrees the numbering runs the other way locally, and turned
   // 180 / 270 the select side swaps

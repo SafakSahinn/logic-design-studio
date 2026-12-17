@@ -1,4 +1,4 @@
-// Clock: a square wave with high / low durations and a phase offset in ticks (Logisim Clock, evolution phaseOffset).
+// Clock: a square wave with high / low durations and a phase offset in ticks.
 // All clocks share the simulation's one tick count; the run loop ticks each at its own rate or the global one.
 // Moved into the registry in Aşama 7e-3a.
 import { registerNamespace } from '../../i18n';
@@ -13,7 +13,7 @@ import { t } from './text';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
-// The durations in ticks. The level follows at once from the tick count the clock has reached (Logisim waits for
+// The durations in ticks. The level follows at once from the tick count the clock has reached (a simulator could wait for
 // the next tick).
 const ticksAttribute = (key: 'clockHigh' | 'clockLow' | 'clockPhase', field: keyof ClockConfig) => ({
   key,

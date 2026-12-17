@@ -1,10 +1,10 @@
-// Log file output of the chronogram (logging step c), after evolution's FilePanel + LogThread.
+// Log file output of the chronogram (logging step c).
 // - Desktop app: a file picked in a save dialog (overwrite / append / cancel when it exists) is appended to as the
 //   history grows, flushed every 500 ms (LogThread.FLUSH_FREQUENCY); the file can be switched off and on again
 //   (FilePanel enable button), writing goes on where it stopped.
 // - Web: there is no file system, so the lines are held in memory and downloaded when the logging stops.
 // The text is the same in both (chronogram.ts advanceChronoLogStream). The file and the on/off state are not saved:
-// a reopened project starts with logging off, as evolution does.
+// a reopened project starts with logging off.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Radix } from '../types/logic';
 import type { WaveformSample } from '../utils/vcdGenerator';
@@ -19,7 +19,7 @@ interface LdsLogBridge {
 const logBridge = (): LdsLogBridge | undefined =>
   typeof window === 'undefined' ? undefined : (window as unknown as { ldsLog?: LdsLogBridge }).ldsLog;
 
-/** evolution LogThread.FLUSH_FREQUENCY */
+/** How often the log file is flushed */
 const FLUSH_MS = 500;
 
 export interface ChronoLogFile {
@@ -94,7 +94,7 @@ export function useChronoLogFile({
       bufferRef.current = [];
       const ok = await bridge.append(target, lines.map((l) => l + eol).join(''));
       if (!ok) {
-        // evolution LogThread: a write error drops the file
+        // a write error drops the file
         setError(te('chronoLog.writeFailed'));
         setEnabledState(false);
         setFile(null);

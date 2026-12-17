@@ -1,4 +1,4 @@
-// Power-on reset: a pulse of 1-10 seconds of real time at power-on (Aşama 3 part after Logisim-evolution's std/wiring
+// Power-on reset: a pulse of 1-10 seconds of real time at power-on (Aşama 3 part
 // PowerOnReset, moved into the registry in Aşama 7e-2).
 import { registerNamespace } from '../../i18n';
 import { partNamespace, registerPart } from '../registry';
@@ -42,7 +42,7 @@ registerPart({
       // The body and its pin change: not a state-only edit
       set: (c, v) => (getPorConfig(c).size === v ? null : { comp: { ...c, state: { ...c.state, porSize: v as 'wide' | 'medium' | 'narrow' } } }),
     },
-    // The level follows the new setting at once (evolution keeps the levels of the pulse it started until a restart)
+    // The level follows the new setting at once
     {
       key: 'porTransition',
       kind: 'buttons',
@@ -74,10 +74,10 @@ registerPart({
     if (st !== comp.state) comp.state = st;
     ctx.setOut(0, comp.state.portValue ?? porLevel(comp));
   },
-  // The pulse ends on the wall clock, whether the simulation runs or not (evolution's Swing timer). A pulse no run
+  // The pulse ends on the wall clock, whether the simulation runs or not. A pulse no run
   // has started yet (a part just placed or loaded) is due at once; inside an IC only pulses already started count
   wakeAt: (comp, top) => (porActive(comp) ? (porDeadline(comp) ?? (top ? 0 : undefined)) : undefined),
-  // A click on the part starts its pulse again (evolution's poke)
+  // A click on the part starts its pulse again
   poke(comp) {
     const state = { ...comp.state };
     restartPor(state);
@@ -87,7 +87,7 @@ registerPart({
   resetState(comp) {
     restartPor(comp.state);
   },
-  // Evolution has no HDL for it. The pulse is real time: inside an IC the level it settles on, on the top level an
+  // There is no HDL for it. The pulse is real time: inside an IC the level it settles on, on the top level an
   // input of the module (the board's reset circuit, or the testbench, gives the pulse)
   hdlIo: {
     role: 'input',

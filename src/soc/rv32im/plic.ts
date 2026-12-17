@@ -1,4 +1,4 @@
-// Minimal single-context PLIC of the RV32IM part (Aşama 6f), after evo's Rv32imPlicState: a bus slave at the
+// Minimal single-context PLIC of the RV32IM part (Aşama 6f): a bus slave at the
 // "PLIC base address" whose sources 1..n are the part's IRQ0..IRQn-1 pins (level-triggered). Registers (offsets as
 // in the RISC-V PLIC layout; word access only):
 //   0x001000 / 0x001004  pending (read-only)       0x002000 / 0x002004  enable
@@ -136,7 +136,7 @@ export class Rv32imPlic implements SocSlave {
         }
         return;
       default:
-        t.error = SocBusError.misalignedAddress; // evo's answer for an unmapped offset
+        t.error = SocBusError.misalignedAddress; // the answer for an unmapped offset
     }
   }
 }

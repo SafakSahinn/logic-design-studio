@@ -1,4 +1,4 @@
-// SoC bus routing and trace (Aşama 6e), after evo's SocBusStateInfo / SocBusState.
+// SoC bus routing and trace (Aşama 6e).
 import { SocBusError, type SocTransaction } from './transaction';
 
 /** A part that answers transactions in an address range (memory, PIO, VGA, ...) */
@@ -22,7 +22,7 @@ export interface SocSniffer {
   sniff(t: SocTransaction): void;
 }
 
-/** Transactions kept per bus, as in evo */
+/** Transactions kept per bus */
 export const TRACE_LIMIT = 10000;
 
 /** Ring buffer of the last TRACE_LIMIT visible transactions of a bus */
@@ -139,7 +139,7 @@ export class SocBus {
     this.gen++;
   }
 
-  /** Routes a transaction to the one slave that handles its address (evo's rules and error order) */
+  /** Routes a transaction to the one slave that handles its address (with a fixed error order) */
   transact(t: SocTransaction): void {
     if (this.slaves.length === 0) t.error = SocBusError.noSlaves;
     else if (t.isRead && t.isWrite && !t.isAtomic) t.error = SocBusError.nonAtomicReadWrite;

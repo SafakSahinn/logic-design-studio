@@ -15,11 +15,11 @@ import {
   mapWhole,
 } from '../map/model';
 
-/** Size of a board photo in evo (every evo board file has a 740 x 400 picture; the board editor scales to it) */
+/** Size of a board photo (every board file has a 740 x 400 picture; the board editor scales to it) */
 export const BOARD_WIDTH = 740;
 export const BOARD_HEIGHT = 400;
 
-/** The board's drawing area: the photo's size, or evo's standard size when there is no photo */
+/** The board's drawing area: the photo's size, or the standard size when there is no photo */
 export function boardSize(board: Pick<BoardDefinition, 'picture'>): { width: number; height: number } {
   return board.picture ? { width: board.picture.width, height: board.picture.height } : { width: BOARD_WIDTH, height: BOARD_HEIGHT };
 }
@@ -38,8 +38,8 @@ export function hitTest(board: Pick<BoardDefinition, 'components'>, x: number, y
 
 /**
  * Where each logical pin of a resource is drawn: an LED array as its grid of LEDs, a multiplexed display as its
- * digits split into 8 segments each, anything else as equal slices along the longer side (evo paintPartialMap
- * paints the same idea). A resource with one pin is its whole rectangle.
+ * digits split into 8 segments each, anything else as equal slices along the longer side. A resource with one
+ * pin is its whole rectangle.
  */
 export function logicalPinRects(io: BoardIo): BoardRect[] {
   const n = ioLogicalPinCount(io);
@@ -110,8 +110,8 @@ export function partMapState(part: MappablePart, targets: readonly (PinTarget | 
 const samePin = (a: PinTarget | null, b: PinTarget | null) => a?.kind === 'pin' && b?.kind === 'pin' && a.io === b.io && a.pin === b.pin;
 
 /**
- * The part with new targets; any other part pin that was on one of the same resource pins loses it (evo
- * unmaps the old part when a resource is taken by a new one). The part's own pins may share one pin (the red,
+ * The part with new targets; any other part pin that was on one of the same resource pins loses it (a
+ * resource taken by a new part unmaps the old one). The part's own pins may share one pin (the red,
  * green and blue of an RGB LED on one LED of an RGB array).
  */
 export function assignPart(mapping: BoardMapping, part: MappablePart, targets: (PinTarget | null)[]): BoardMapping {
@@ -140,7 +140,7 @@ export function assignPin(mapping: BoardMapping, part: MappablePart, index: numb
 }
 
 /**
- * What clicking resource pin `at` with a whole part selected maps (evo FpgaIoInformationContainer.tryMap order):
+ * What clicking resource pin `at` with a whole part selected maps, in this order:
  * an RGB LED on the clicked LED of an RGB array, the whole resource when the part fits it, the part's pins on
  * consecutive pins from the clicked one (from its digit's first segment on a multiplexed display), or else from
  * the first place it fits. Null when the part cannot go on the resource.

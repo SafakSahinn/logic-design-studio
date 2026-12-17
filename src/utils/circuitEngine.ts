@@ -86,7 +86,7 @@ export {
 } from '../parts';
 export { getCounterMax, getMemConfig, getTrigger, memLayout };
 
-// ---- RAM / ROM / dual-port RAM / random generator (Logisim std/memory): settings, pins and layout in
+// ---- RAM / ROM / dual-port RAM / random generator (Memory): settings, pins and layout in
 // src/parts/shared/ram.ts (the RAM, ROM and dual-port RAM are registry parts, src/parts/<id>)
 export {
   MEM_PAGE_SIZE,
@@ -120,7 +120,7 @@ export { IO_DISPLAY_TYPES, IO_MAX_SIZE, defaultIoConfig, getIoConfig, matrixDots
 export { BFH_TYPES, BIN_TO_BCD_DEFAULT_BITS, BIN_TO_BCD_MAX_BITS, BIN_TO_BCD_MIN_BITS, HEX_7SEG_MAP, binToBcdBits, binToBcdDigits } from '../parts';
 
 // ---- DIP switch, joystick, matrix keypad, port I/O, real-time clock: registry parts (src/parts/<id>). The
-// Logisim-evolution std/io parts of Aşama 5a (joystick = Joystick, matrixKeypad = MatrixKeypad, portIo = PortIO,
+// I/O parts of Aşama 5a (joystick, matrixKeypad, portIo,
 // realTimeClock = RealTimeClock) share their settings, pins and layout (src/parts/shared/io5.ts). The helpers serve
 // the canvas, the IC appearance shapes and the .circ files.
 export {
@@ -161,7 +161,7 @@ let rtcClock: () => number = () => Date.now();
 // One simulateCircuit run reads the clock once, so a clock that ticks mid-run cannot keep the circuit from settling
 let rtcFrozen: number | null = null;
 // The simulation tick registry parts see (SimContext.tick / run): one value for a whole simulateCircuit run, as the
-// real-time clock above. The tick is the clocks' tick count (Logisim has one for the whole simulation); the run is
+// real-time clock above. The tick is the clocks' tick count (one for the whole simulation); the run is
 // a number that is new for every top-level run (an IC's inner run keeps its caller's).
 let tickFrozen: { tick: number; run: number } | null = null;
 let runCounter = 0;
@@ -178,7 +178,7 @@ export const wallClockNow = (): number => rtcFrozen ?? rtcClock();
 export function setRtcClock(fn?: () => number): void {
   rtcClock = fn ?? (() => Date.now());
 }
-/** The low 32 bits of the real-time clock's 64-bit value (evolution's epoch milliseconds / seconds) */
+/** The low 32 bits of the real-time clock's 64-bit value (epoch milliseconds / seconds) */
 export function rtcValue(type: 'ms' | 's'): number {
   return rtcWords(type)[0];
 }
@@ -195,7 +195,7 @@ export function configureBfh(comp: CircuitComponentInstance, patch: { binBits?: 
   return updatePinPositions(configureBfhPins(comp, patch));
 }
 
-// ---- Keyboard, text terminal, Telnet: registry parts (src/parts/keyboard, tty, telnet). The Logisim-evolution std/io
+// ---- Keyboard, text terminal, Telnet: registry parts (src/parts/keyboard, tty, telnet). The I/O
 // parts of Aşama 5c (keyboard = Keyboard, tty = TTY, telnet = Telnet) share their settings, pins and layout
 // (src/parts/shared/io5c.ts). The helpers serve the canvas (typing, the Telnet network and terminal window) and the
 // .circ files.
@@ -379,7 +379,7 @@ export function createComponentInstance(
       frequencyHz: 1,
       q: 0,
       qBar: 1,
-      // No previous clock yet: the first evaluation never counts as an edge (like Logisim, whose signals
+      // No previous clock yet: the first evaluation never counts as an edge (signals
       // power up unknown), so a flip-flop clocked by a high signal does not toggle when the circuit starts
       lastClk: undefined,
     },
@@ -388,7 +388,7 @@ export function createComponentInstance(
   return createPart(inst);
 }
 
-// Parts whose single pin can be wider than 1 bit (Logisim Pin); the pin's width is the part's width. Registry parts
+// Parts whose single pin can be wider than 1 bit; the pin's width is the part's width. Registry parts
 // say so themselves (PartDefinition.widePin: switch, LED, constant, do-not-connect mark)
 const widePinSide = (type: ComponentType): WidePinSide | undefined => getPart(type)?.widePin;
 
@@ -397,7 +397,7 @@ export function getBitWidth(comp: CircuitComponentInstance): number {
   return side ? widePinWidth(comp, side) : 1;
 }
 
-// Body size of a part: a pin wider than 1 bit is drawn like Logisim's, one 10px cell per bit, 8 bits a row
+// Body size of a part: a pin wider than 1 bit is drawn with one 10px cell per bit, 8 bits a row
 export function getComponentSize(comp: CircuitComponentInstance): { width: number; height: number } {
   // Every part sizes itself; an unknown type (not a part) gets a plain box
   const part = getPart(comp.type);
@@ -417,7 +417,7 @@ export function setBitWidth(comp: CircuitComponentInstance, width: number): Circ
 
 /**
  * One tick for the ticked parts in `ids` (all of them when omitted). Clocks move to the same tick count, one past
- * the furthest of them, so a clock added later falls in step with the others (Logisim has one tick count for the
+ * the furthest of them, so a clock added later falls in step with the others (one tick count for the
  * whole simulation); parts that count their own ticks (programmable generators) take one tick each. Returns the
  * same array when there is no such part.
  */
@@ -454,7 +454,7 @@ export function configureToneGenerator(comp: CircuitComponentInstance, patch: { 
 export const pinKey = (comp: CircuitComponentInstance, pin: CircuitPin): string =>
   pin.id.startsWith(`${comp.id}_`) ? pin.id.slice(comp.id.length + 1) : pin.id;
 
-// ---- Parametric arithmetic (Logisim std/arith; Absolute, Min/Max, Square Root, Exponentiator from evolution) --
+// ---- Parametric arithmetic (with Absolute, Min/Max, Square Root, Exponentiator) ------------------------------
 // Every arithmetic part is a registry part (src/parts/<id>, settings, pins and layout in src/parts/shared/arith.ts);
 // this stays for the demo circuits and the IC datasheets, which set a width on a new part.
 
@@ -463,7 +463,7 @@ export function configureArith(comp: CircuitComponentInstance, patch: Parameters
   return updatePinPositions(configureArithPins(comp, patch));
 }
 
-// ---- Parametric memory (Logisim std/memory): every flip-flop, register, counter and shift register is a registry
+// ---- Parametric memory: every flip-flop, register, counter and shift register is a registry
 // part (src/parts/<id>; settings, pins and layout in src/parts/shared/memory.ts). This stays for the demo circuits and
 // the .circ importer, which set a width on a new part.
 
@@ -472,7 +472,7 @@ export function configureMem(comp: CircuitComponentInstance, patch: Parameters<t
   return updatePinPositions(configureMemPins(comp, patch));
 }
 
-// ---- RAM / ROM / dual-port RAM / random generator (Logisim std/memory): registry parts (src/parts/<id>; settings,
+// ---- RAM / ROM / dual-port RAM / random generator: registry parts (src/parts/<id>; settings,
 // pins, layout and the RAM simulation in src/parts/shared/ram.ts). This stays for the demo circuits, the IC
 // datasheets, the old-file converter and the .circ importer, which set up a new part.
 
@@ -508,7 +508,7 @@ export function configureTtl(comp: CircuitComponentInstance, patch: Parameters<t
 }
 
 /**
- * The drawn appearance of a subcircuit instance (classic / evolution / nameStrip / custom), or null for
+ * The drawn appearance of a subcircuit instance (classic / name on top / name strip / custom), or null for
  * our chip look (also when its definition is not known)
  */
 export function subcircuitLayoutOf(comp: CircuitComponentInstance): SubcircuitLayout | null {
@@ -608,7 +608,7 @@ setComponentBodySizeResolver((comp) => (COMPONENT_CATALOG[comp.type] ? getCompon
 /**
  * Propagate logic values across wires and components
  */
-// Bits an input pin reads (LSB first): undriven or open bits are x, like Logisim's unknown value
+// Bits an input pin reads (LSB first): undriven or open bits are x, the unknown value
 const readBits = (pin: CircuitPin | undefined, w: number): SignalValue[] => {
   const raw = pin?.bits && pin.bits.length === w ? pin.bits : w === 1 && pin ? [pin.value] : new Array<SignalValue>(w).fill('X');
   return raw.map((b) => (b === 'Z' ? 'X' : b));
@@ -623,7 +623,7 @@ export const sameBits = (a: SignalValue[] | undefined, b: SignalValue[] | undefi
   return true;
 };
 
-// ---- Gate width (Logisim 'Data Bits' of the gates library) -----------------------------------------------
+// ---- Gate width ('Data Bits' of the gates) ---------------------------------------------------------------
 // (the registry's logic gates, transistor, transmission gate, controlled buffer and inverter: src/parts/shared/
 // singleGate.tsx, multiGate.tsx, transistor.ts, controlledBuffer.ts)
 const TRANSISTOR_TYPES = new Set<string>(['transistor', 'transmissionGate']);
@@ -719,7 +719,7 @@ function stateChanged(before: Record<string, unknown>, state: Record<string, unk
   return wrote || !sameState(before, state);
 }
 
-// Logisim pull resistors only act on a net nothing drives to a defined value: one level pulls
+// Pull resistors only act on a net nothing drives to a defined value: one level pulls
 // it there, differing pulls (or an X pull) make it E
 const applyPulls = (v: SignalValue, pulls: Set<SignalValue>): SignalValue =>
   (v === 'Z' || v === 'X') && pulls.size > 0 ? (pulls.size === 1 ? pulls.values().next().value! : 'E') : v;
@@ -751,7 +751,7 @@ interface SliceEngine {
 
 /** An engine as the timed run that holds it drives it: the phases of a slice, run on every engine of the run */
 interface EngineNode extends SliceEngine {
-  /** The engine and the engines of its inner circuits, outer before inner (Logisim-evolution's substates) */
+  /** The engine and the engines of its inner circuits, outer before inner (the substates) */
   tree: EngineNode[];
   /** Starts a slice: nothing changed yet */
   begin(): void;
@@ -800,7 +800,7 @@ interface TimedQueue {
   reevaluate: boolean;
   started: boolean;
   /**
-   * Delay noise (Logisim-evolution's simRandomShift): with shift > 0 times count in 1/2^shift of a time unit, and one
+   * Delay noise: with shift > 0 times count in 1/2^shift of a time unit, and one
    * output change in about 2^shift (counted down by noiseCount) reaches its net one such step late; 0 is off
    */
   shift: number;
@@ -822,11 +822,11 @@ function noiseStream(seed: number): (shift: number) => number {
     return ((t ^ (t >>> 14)) >>> 0) >>> (32 - shift);
   };
 }
-/** Runs without a seed of their own go on along one stream, as Logisim-evolution keeps one Random per simulation */
+/** Runs without a seed of their own go on along one stream (one random source per simulation) */
 const sharedNoise = noiseStream(0x4c445331);
 /** Noise above 2^16 counts as 2^16, so any delay scaled by it (multiplied, below 2^47) stays a safe whole number */
 const MAX_NOISE_SHIFT = 16;
-/** Logisim-evolution's updateRandomness: the noise setting n gives the smallest shift with 2^shift >= n */
+/** The noise setting n gives the smallest shift with 2^shift >= n */
 function noiseShift(noise: unknown): number {
   if (typeof noise !== 'number' || !Number.isFinite(noise) || noise <= 1) return 0;
   let shift = 0;
@@ -874,7 +874,7 @@ export interface SimulationOptions {
   /**
    * 'unit' (default): every part takes one slice, and a run ends when a slice changes nothing.
    * 'timed': every part has its own delay; an output change becomes an event at now + delay, the events of one time
-   * are applied together, and a run ends when no event is left (Logisim-evolution's Propagator).
+   * are applied together, and a run ends when no event is left (an event-driven propagator).
    * 'fast': a run goes in waves, the pure parts taking no time. A wave first settles the pure parts in level order
    * (each output reaching its net at once), so a clock through gates arrives with the clock itself (a clock tree
    * without skew); then the parts that are not pure and whose inputs (or state) changed are evaluated together on the
@@ -890,7 +890,7 @@ export interface SimulationOptions {
    */
   timing?: 'unit' | 'timed' | 'fast';
   /**
-   * Timed runs: Logisim-evolution's "add noise to component delays" (its simrand option; its checkbox sets 32). With
+   * Timed runs: "add noise to component delays" (the checkbox sets 32). With
    * a setting n above 1, about one output change in n (n rounded up to a power of 2) reaches its net 1/n of a time
    * unit late; an IC passing its outputs out is not delayed. Off (0) by default.
    */
@@ -907,7 +907,7 @@ export interface SimulationOptions {
   onSlice?: (time: number, snapshot: (keep?: (comp: CircuitComponentInstance) => boolean) => CircuitComponentInstance[]) => void;
 }
 
-/** Time slices a timed run may take before it counts as oscillating (Logisim-evolution's default simLimit) */
+/** Time slices a timed run may take before it counts as oscillating (the default limit) */
 export const TIMED_SIM_LIMIT = 1000;
 
 /** A delay as a whole number of time units, at least 1; undefined when it is not a finite number */
@@ -1417,7 +1417,7 @@ function compileTopology(comps: CircuitComponentInstance[], newWires: CircuitWir
     }
   }
 
-  // Connect pins to their 10px snapped grid locations (Logisim CircuitWires coordinate connectivity)
+  // Connect pins to their 10px snapped grid locations (coordinate connectivity)
   pinMap.forEach((k, pinId) => {
     const pin = pinAt[k];
     unionPins(pinId, `loc_${snap10(pin.x)}_${snap10(pin.y)}`);
@@ -1469,7 +1469,7 @@ function compileTopology(comps: CircuitComponentInstance[], newWires: CircuitWir
     if (!netPins.has(root)) netPins.set(root, []);
   });
 
-  // Bit links between nets, [netA, bitA, netB, bitB] (parts with PartNet.bitLinks, e.g. Logisim splitters,
+  // Bit links between nets, [netA, bitA, netB, bitB] (parts with PartNet.bitLinks, e.g. splitters,
   // unite the threads of their ends); nets on a link, and every net wider than 1, are resolved bit by bit
   const bitLinks: [string, number, string, number][] = [];
   comps.forEach((c) => {
@@ -1487,8 +1487,8 @@ function compileTopology(comps: CircuitComponentInstance[], newWires: CircuitWir
   const netOfRoot = new Map<string, number>();
   const netOfPin = new Map<string, number>();
   netPins.forEach((pinIds, root) => {
-    // Width of the net from the pins on it (Logisim CircuitWires bundle widths); tunnels, probes and pull resistors
-    // take the width of the net they sit on. 0 = pins of different widths meet (Logisim "Incompatible widths")
+    // Width of the net from the pins on it (bundle widths); tunnels, probes and pull resistors
+    // take the width of the net they sit on. 0 = pins of different widths meet ("Incompatible widths")
     const widths = new Set<number>();
     const net: CompiledNet = { pinIds, wires: netWires.get(root) || [], readers: [], readerOwners: [], drivers: [], driverOwners: [], driverSlots: [], pulls: [], width: 1, bitNet: false };
     pinIds.forEach((pinId) => {
@@ -1499,7 +1499,7 @@ function compileTopology(comps: CircuitComponentInstance[], newWires: CircuitWir
       const ownerNet = getPart(owner.type)?.net;
       if (!ownerNet?.widthFollower) {
         const w = pin.width ?? 1;
-        // A splitter end with no bits mapped to it carries nothing (Logisim width-0 end)
+        // A splitter end with no bits mapped to it carries nothing (a width-0 end)
         if (w > 0) widths.add(w);
       }
       if (pin.type === 'input' || !!ownerNet?.readsNet) {
@@ -1512,7 +1512,7 @@ function compileTopology(comps: CircuitComponentInstance[], newWires: CircuitWir
         net.driverOwners.push(ci);
         net.driverSlots.push(pinSlot[k]);
       }
-      // The pulls on the net (Logisim pull resistors, pins with a built-in pull-up); a pin pull reads the owner's
+      // The pulls on the net (pull resistors, pins with a built-in pull-up); a pin pull reads the owner's
       // first pin with the id
       if (ownerNet?.pull || ownerNet?.pinPull) net.pulls.push(k);
       netOfPin.set(pinId, nets.length);
@@ -1528,7 +1528,7 @@ function compileTopology(comps: CircuitComponentInstance[], newWires: CircuitWir
     nets.push(net);
   });
 
-  // Threads: each bit of a bit net is its own net (a Logisim wire thread), joined across the bit links
+  // Threads: each bit of a bit net is its own net (a wire thread), joined across the bit links
   const bitParent = new Map<string, string>();
   const bitFind = (k: string): string => {
     let r = k;
@@ -1537,7 +1537,7 @@ function compileTopology(comps: CircuitComponentInstance[], newWires: CircuitWir
     return r;
   };
   bitLinks.forEach(([a, ba, b, bb]) => {
-    // Links into a net of the wrong width (or past its width) are dropped, as Logisim skips invalid bundles
+    // Links into a net of the wrong width (or past its width) are dropped, as invalid bundles are skipped
     // (a pin outside the circuit has no net and no width: its link is kept, as an unknown width never compares)
     const wa = netOfRoot.has(a) ? nets[netOfRoot.get(a)!].width : undefined;
     const wb = netOfRoot.has(b) ? nets[netOfRoot.get(b)!].width : undefined;
@@ -1690,7 +1690,7 @@ function createSliceEngine(
     return net.wires.length > 0 || net.pinIds.length > 1;
   };
 
-  // The pulls on a net (Logisim pull resistors, pins with a built-in pull-up)
+  // The pulls on a net (pull resistors, pins with a built-in pull-up)
   const netPulls = (net: SimNet, pulls: Set<SignalValue> = new Set()): Set<SignalValue> => {
     for (let i = 0; i < net.pulls.length; i++) {
       const ci = net.pullOwners[i];
@@ -1728,10 +1728,10 @@ function createSliceEngine(
   };
 
   // ---- Timed mode: the event queue. An event puts a value (and bits) on an output slot at a time; the times wait in
-  // a min-heap, the events of one time in their bucket in the order they were made (Logisim-evolution's serial order)
+  // a min-heap, the events of one time in their bucket in the order they were made (serial order)
   const q: TimedQueue = nest?.queue ?? newQueue(options);
   // Each output's delay, fixed for the run: the part's own (comp.state.delay), else its definition's, else 1 time
-  // unit; below 1 counts as 1 (Logisim-evolution Propagator.setValue)
+  // unit; below 1 counts as 1
   const slotDelay = new Int32Array(slotPins.length).fill(1);
   const setDelays = () => {
     if (!timed) return;
@@ -1749,9 +1749,9 @@ function createSliceEngine(
   };
   // The last value scheduled for each slot: a part that computes it again makes no new event. A slot's delay does
   // not change within a run, so its events arrive in the order they were made and this is what the slot will drive
-  // once they have arrived (Logisim-evolution makes the event anyway, and it changes nothing when it arrives).
+  // once they have arrived (the event is made anyway, and it changes nothing when it arrives).
   // With noise a slot's delay varies by one step, so two of its events can arrive out of order: every change then
-  // makes its event, as in Logisim-evolution.
+  // makes its event.
   // The output slots that drive a net (not a passive part's, which reads its net)
   const drivesNet = new Uint8Array(slotPins.length);
   if (timed && !nest && options?.onSlice) for (const net of nets) for (const j of net.driverSlots) drivesNet[j] = 1;
@@ -1765,7 +1765,7 @@ function createSliceEngine(
     schedBits[j] = pin.bits;
     // A multiplication, not a shift: a large delay scaled by the noise would overflow 32-bit shift arithmetic
     let t = q.now + slotDelay[j] * (1 << q.shift);
-    // Logisim-evolution Propagator.setValueWithPropThread: an IC passing its outputs out gets no noise
+    // an IC passing its outputs out gets no noise
     if (q.shift > 0 && !parts[ci]?.inner) {
       if (q.noiseCount > 0) q.noiseCount--;
       else {
@@ -1943,7 +1943,7 @@ function createSliceEngine(
       }
       const driverVals: SignalValue[] = [];
       driverValues(net, -1, driverVals);
-      // Logisim value model: floating and unknown drivers don't count (x combined with 1 is 1),
+      // Value model: floating and unknown drivers don't count (x combined with 1 is 1),
       // an undriven net floats (Z) or stays unknown (X), and differing driven values short each other out (E)
       assignNet(net, applyPulls(resolveDrivers(driverVals), netPulls(net)), undefined, isConflict(driverVals), false, changedWires);
     }
@@ -1989,7 +1989,7 @@ function createSliceEngine(
   }
 
   // Timed mode: the inner circuits of the parts that have one (custom ICs), each run by its own engine on the shared
-  // queue; the part passes its input bits in and the inner output nets out (Logisim-evolution SubcircuitFactory)
+  // queue; the part passes its input bits in and the inner output nets out
   interface InnerRun {
     inner: InnerCircuit;
     engine: EngineNode;
@@ -2163,7 +2163,7 @@ function createSliceEngine(
   };
 
   // The bits an output port reads: a 1-bit port its pin's net value, a wide one its bits (an inner net without bits is
-  // undriven, x like Logisim's undriven output Pin), as evaluateSubcircuitStateful reads them
+  // undriven, x like an undriven output pin), as evaluateSubcircuitStateful reads them
   const readPort = (port: InnerPortReader): SignalValue[] => {
     const comp = port.comp >= 0 ? comps[port.comp] : undefined;
     const pin = comp && (port.input ? comp.inputs[port.pin] : comp.outputs[port.pin]);
@@ -2378,7 +2378,7 @@ export function simulateCircuit(
   fastFallback?: boolean;
 } {
   const timed = options?.timing === 'timed';
-  // Timed: a run may take Logisim-evolution's simLimit of time slices.
+  // Timed: a run may take the default limit of time slices.
   // Unit delay: each slice moves signals through one level of logic, and an acyclic path cannot be longer than
   // the number of parts, so that many slices always settle it. Only feedback that keeps
   // oscillating (e.g. NAND(clock, q) after a clock edge) runs into the limit. Fast mode takes the same limit in waves:
@@ -2424,7 +2424,7 @@ type RunResult = ReturnType<typeof simulateCircuit>;
 function runEngine(engine: EngineNode, maxIterations: number, timed: boolean, inPlace: boolean): RunResult {
   let curComps = engine.components;
   let curWires = engine.wires;
-  // Like Logisim's Propagator: what still changes in the last quarter of the slices is reported as oscillating
+  // What still changes in the last quarter of the slices is reported as oscillating
   const logFrom = Math.floor((3 * maxIterations) / 4);
   const oscWires = new Set<string>();
   const oscComps = new Set<string>();
@@ -2444,7 +2444,7 @@ function runEngine(engine: EngineNode, maxIterations: number, timed: boolean, in
       curWires.forEach((w) => {
         if (changedWires.has(w)) oscWires.add(w.id);
       });
-      // A subcircuit that keeps changing inside is drawn with a frame, as in Logisim
+      // A subcircuit that keeps changing inside is drawn with a frame
       curComps.forEach((c) => {
         if (c.state.oscillating) oscComps.add(c.id);
       });
@@ -2462,7 +2462,7 @@ function runEngine(engine: EngineNode, maxIterations: number, timed: boolean, in
 
   if (settled) {
     // Unit delay: the outer circuit can settle while an IC keeps oscillating inside with steady outputs (timed: the
-    // inner events share the run's queue, so the run goes on to its limit, as in Logisim-evolution)
+    // inner events share the run's queue, so the run goes on to its limit)
     oscWires.clear();
     oscComps.clear();
     curComps.forEach((c) => {
@@ -3198,7 +3198,7 @@ function dotMatrixPreset(): RawPreset {
 }
 
 function asciiKeyboardPreset(): RawPreset {
-  // Logisim-evolution Keyboard -> TTY: on each clock edge with a character waiting (AV = 1) the keyboard gives up its
+  // Keyboard -> TTY: on each clock edge with a character waiting (AV = 1) the keyboard gives up its
   // first character (RE) and the terminal writes the one on OUT (WE); the button clears both
   // the starting text in the buffer comes from presetLocales (keyboard), in the language the preset is loaded in
   const kbd = busPart('keyboard', 60, 60, FROM_DICT, 'kbd_unit', { state: { kbdBuf: FROM_DICT, kbdCursor: 0 } });
@@ -3224,7 +3224,7 @@ function asciiKeyboardPreset(): RawPreset {
 }
 
 function rgbMatrixPreset(): RawPreset {
-  // Logisim-evolution RGB Video, 16 x 16 pixels at scale 8 in the 8-colour model (DATA bit 2 = R, 1 = G, 0 = B):
+  // RGB Video, 16 x 16 pixels at scale 8 in the 8-colour model (DATA bit 2 = R, 1 = G, 0 = B):
   // the X / Y counters drive the 4-bit X / Y inputs directly and every clock edge paints (X, Y) in the switch colour
   const clk = busPart('clock', 40, 60, FROM_DICT, 'clk_gpu', { state: { frequencyHz: 8 } });
   const cx = busPart('counter', 180, 60, FROM_DICT, 'cnt_x', { configure: (c) => configureMem(c, { width: 4 }) });
@@ -3587,7 +3587,7 @@ const MAX_EXPR_LENGTH = 240;
 // expression (the truth table still gives every bit its minimal SOP). Not '?', which the tri-state
 // formula uses as its condition operator.
 const OPAQUE_EXPR = '\u0000';
-// A gate none of whose inputs has a driver has no formula at all (Logisim's ExpressionComputer leaves
+// A gate none of whose inputs has a driver has no formula at all (the expression is left
 // its output out); a gate reading it skips that input like an open one
 const NO_EXPR = '\u0001';
 const isWidePin = (p: CircuitPin | undefined) => (p?.width ?? 1) > 1;
@@ -3704,7 +3704,7 @@ function booleanExprOf(
   });
   let inputExprs: string[];
   if (own?.openInputs === 'skip') {
-    // Like the simulator (and Logisim), a gate leaves inputs without a driver out
+    // Like the simulator, a gate leaves inputs without a driver out
     inputExprs = traced.filter((e): e is string => e !== null);
     if (inputExprs.length === 0) return NO_EXPR;
   } else if (own?.openInputs === 'single' && traced[0] === null) {
@@ -3800,7 +3800,7 @@ export function generateBooleanExpressions(
   return booleanExpressions;
 }
 
-// Input bits a truth table sweeps (2^8 = 256 rows; Logisim-evolution allows 20) and the most it minimises
+// Input bits a truth table sweeps (2^8 = 256 rows) and the most it minimises
 export const MAX_TRUTH_TABLE_INPUT_BITS = 8;
 export const MAX_MINIMIZE_INPUT_BITS = 6;
 
@@ -3841,7 +3841,7 @@ export function applyTruthTableInputs(
 }
 
 /**
- * Automatically compute Truth Table (2^N combinations) for canvas circuit. Like Logisim-evolution's
+ * Automatically compute Truth Table (2^N combinations) for canvas circuit. Like a circuit analyzer's
  * Analyze.computeTable, a wide input or output is one column per bit, MSB first.
  */
 export function generateTruthTable(
@@ -3930,7 +3930,7 @@ export function generateTruthTable(
     const sim = simulateCircuit(testComps, wires);
     const simById = new Map(sim.components.map((c) => [c.id, c]));
 
-    // Read outputs like Logisim-evolution's Analyze.computeTable: an oscillating row is '@' in
+    // Read outputs: an oscillating row is '@' in
     // every column, E is a conflict, X / Z are don't cares
     const outputVals: TruthTableEntry[] = [];
     outputList.forEach((out) => {
@@ -4006,7 +4006,7 @@ export function generateTruthTable(
 }
 
 /**
- * Minterms and don't cares of one truth-table output column. Like Logisim-evolution's
+ * Minterms and don't cares of one truth-table output column. Like a circuit analyzer's
  * Implicant.computeMinimal, every cell that is not 0 or 1 ('-', 'E', '@') is a don't care.
  */
 export function truthTableColumnTerms(

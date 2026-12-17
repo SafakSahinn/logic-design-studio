@@ -1,10 +1,10 @@
-// The Logisim-evolution std/io parts of Aşama 5a: joystick = Joystick, matrixKeypad = MatrixKeypad, portIo = PortIO,
+// The I/O parts of Aşama 5a: joystick, matrixKeypad, portIo,
 // realTimeClock = RealTimeClock (the RGB LED of this set is a registry part of its own, src/parts/rgbLed). Their
 // settings, pins and layout, shared by the parts (the joystick and the keypad moved into the registry in Aşama 7e-10a),
 // the engine (port I/O, real-time clock), the .circ files and the IC appearance shapes.
 //
-// Drawn twice Logisim's size like the Aşama 3g parts; rotation 0 is evolution's default facing (east). Pin order and
-// behaviour follow evolution 5.0.0's propagate().
+// Drawn at twice the usual size like the Aşama 3g parts; rotation 0 faces east. Pin order and
+// behaviour are fixed by each part's evaluation.
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
 import type { PartAttrEdit } from '../registry';
@@ -15,7 +15,7 @@ export interface Io5Config {
   joyBits: number;
   keypadMode: 'raw' | 'pmod';
   keypadSize: 'normal' | 'large';
-  /** Port I/O pins, 1-64 (evolution: one 64-bit bus; ours: pins 32-63 on a second 32-bit bus per direction) */
+  /** Port I/O pins, 1-64 (pins 32-63 on a second 32-bit bus per direction) */
   portSize: number;
   portDir: 'input' | 'output' | 'inoutSingle' | 'inoutMulti';
   rtcType: 'ms' | 's';
@@ -26,7 +26,7 @@ export const PORT_IO_MAX = 64;
 /** Pins on one Port I/O bus (our widest wire); pins 32-63 take the second bus (en1 / in1 / out1) */
 export const PORT_IO_BUS = 32;
 export const JOYSTICK_RANGE = 14;
-/** Matrix keypad key labels, row-major (evolution KEY_LABELS_RAW / KEY_LABELS_PMOD_KYPD) */
+/** Matrix keypad key labels, row-major (raw and Pmod KYPD layouts) */
 export const KEYPAD_LABELS_RAW = ['1', '2', '3', 'A', '4', '5', '6', 'B', '7', '8', '9', 'C', '*', '0', '#', 'D'];
 export const KEYPAD_LABELS_PMOD = ['1', '2', '3', 'A', '4', '5', '6', 'B', '7', '8', '9', 'C', '0', 'F', 'E', 'D'];
 /** Keys whose label is a setting in raw mode (A, B, C, D, *, #) and where they sit */
@@ -100,10 +100,10 @@ function io5PinLabel(type: string, key: string): string {
 export function io5Geometry(type: string, cfg: Io5Config): { width: number; height: number; pins: Record<string, { x: number; y: number }> } {
   switch (type) {
     case 'joystick':
-      // evolution facing east: 30 x 30 body, X and Y 10px apart on the right side
+      // facing east: 30 x 30 body, X and Y 10px apart on the right side
       return { width: 60, height: 60, pins: { x: { x: 60, y: 20 }, y: { x: 60, y: 40 } } };
     case 'matrixKeypad': {
-      // evolution: row inputs along the bottom, column outputs down the right side, both from the top-left corner
+      // row inputs along the bottom, column outputs down the right side, both from the top-left corner
       const s = cfg.keypadSize === 'large' ? 240 : 120;
       const pins: Record<string, { x: number; y: number }> = {};
       for (let i = 0; i < 4; i++) {
@@ -113,7 +113,7 @@ export function io5Geometry(type: string, cfg: Io5Config): { width: number; heig
       return { width: s, height: s, pins };
     }
     case 'portIo': {
-      // evolution facing east: (10 + ceil(n / 2) * 10) x 50 for n >= 8 pins; enable on the left side at 10, the
+      // facing east: (10 + ceil(n / 2) * 10) x 50 for n >= 8 pins; enable on the left side at 10, the
       // bus pins along the top edge from 10 on (input-only / output-only: the one bus at 10). Over 32 pins the second
       // bus (pins 32-63) comes after the first one's pins on the top edge (its enable on the left side below EN), so
       // the first bus never moves when the pin count changes
@@ -135,8 +135,8 @@ export function io5Geometry(type: string, cfg: Io5Config): { width: number; heig
       return { width, height: 100, pins };
     }
     case 'realTimeClock': {
-      // evolution's default facing east: the 64-bit output on the right side, body 40 x 40 (medium) or 20 x 20 (narrow).
-      // Our widest wire is 32 bits: the low half stays where evolution's one output is, the high half one step below
+      // facing east: the 64-bit value on the right side, body 40 x 40 (medium) or 20 x 20 (narrow).
+      // Our widest wire is 32 bits: the low half sits at the output point, the high half one step below
       const s = cfg.rtcSize === 'narrow' ? 40 : 80;
       return { width: s, height: s, pins: { out: { x: s, y: s / 2 }, hi: { x: s, y: s / 2 + 20 } } };
     }

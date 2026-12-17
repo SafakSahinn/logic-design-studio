@@ -1,6 +1,6 @@
 // Event-driven simulator of a compiled netlist.
 //
-// One step, as in Logisim-evolution's DenseLogicCircuit: apply the input ports, settle the combinational
+// One step: apply the input ports, settle the combinational
 // nodes, update the sequential elements once, settle again. Only nodes whose inputs changed are evaluated.
 // The state is two small typed arrays, so a part can copy it each step (undo, stepping) cheaply.
 import {
@@ -221,7 +221,7 @@ function stepSequential(c: CompiledNetlist, s: NetlistState, sc: Scratch, q: { h
       if (fires) {
         const enabled = e.enable.net < 0 || isActive(levels, e.enable);
         if (isActive(levels, e.syncReset) && (e.syncResetOverEnable || enabled)) next = e.syncReset.value;
-        else if (enabled) next = levels[e.d] === LEV_1 ? LEV_1 : LEV_0; // as evo: anything not high loads 0
+        else if (enabled) next = levels[e.d] === LEV_1 ? LEV_1 : LEV_0; // anything not high loads 0
       }
     }
     if (e.clock.net >= 0) s.prevClock[i] = levels[e.clock.net];

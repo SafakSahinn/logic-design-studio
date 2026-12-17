@@ -1,4 +1,4 @@
-// SoC JTAG UART slave (Aşama 6h), after Logisim-evolution's JtagUart / JtagUartState (an Altera/Intel Avalon JTAG
+// SoC JTAG UART slave (Aşama 6h; an Altera/Intel Avalon JTAG
 // UART). Registers (offsets from the start address, word access only, 8 bytes):
 //   0x00 data     read: pops one character of the read FIFO: bits 7:0 data, bit 15 RVALID, bits 31:16 RAVAIL (the
 //                 characters left after this one); an empty FIFO reads 0. write: bits 7:0 are queued in the write
@@ -6,13 +6,13 @@
 //   0x04 control  bit 0 RE / bit 1 WE (interrupt enables, read-write), bit 8 RI / bit 9 WI (pending, read-only),
 //                 bit 10 AC (set by activity, cleared by writing 1), bits 31:16 WSPACE (free write FIFO places)
 // The two FIFOs are emptied / filled on the rising clock edges by the part, through the pins of a keyboard and a TTY
-// (step()): one character a clock each way, as evo does. A read of the data register pops the read FIFO; a byte or
-// half-word access (a program listing's peek) is rejected before any state is touched, as in evo.
+// (step()): one character a clock each way. A read of the data register pops the read FIFO; a byte or
+// half-word access (a program listing's peek) is rejected before any state is touched.
 import type { SocSlave } from '../bus/bus';
 import { SocBusError, WORD_ACCESS, type SocTransaction } from '../bus/transaction';
 
 export const JTAG_UART_SIZE = 8;
-/** evo's FIFO size options ("WriteFifoSize" / "ReadFifoSize") */
+/** FIFO size options ("WriteFifoSize" / "ReadFifoSize") */
 export const JTAG_UART_FIFO_SIZES: readonly number[] = [8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
 
 const REG_DATA = 0x0;
@@ -26,7 +26,7 @@ const CTRL_AC = 1 << 10;
 const DATA_RVALID = 1 << 15;
 
 export interface SocJtagUartConfig {
-  /** Unsigned start address (evo does not align it) */
+  /** Unsigned start address (not aligned) */
   startAddress: number;
   /** Places of the write FIFO (program -> TTY), one of JTAG_UART_FIFO_SIZES */
   writeFifoSize: number;
@@ -46,7 +46,7 @@ export const JTAG_UART_DEFAULT_CONFIG: Readonly<SocJtagUartConfig> = {
   readThreshold: 8,
 };
 
-/** A FIFO size from untrusted input: one of evo's options, else the default */
+/** A FIFO size from untrusted input: one of the options, else the default */
 export const clampJtagUartFifoSize = (v: unknown, fallback = 64): number =>
   typeof v === 'number' && JTAG_UART_FIFO_SIZES.includes(v) ? v : fallback;
 
@@ -54,7 +54,7 @@ export const clampJtagUartFifoSize = (v: unknown, fallback = 64): number =>
 export function normalizeJtagUartConfig(c: Partial<SocJtagUartConfig> | undefined): SocJtagUartConfig {
   const d = JTAG_UART_DEFAULT_CONFIG;
   const addr = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v % 2 ** 32 >>> 0 : d.startAddress);
-  // evo's thresholds are plain (signed 32-bit) integers
+  // the thresholds are plain (signed 32-bit) integers
   const int = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) | 0 : fallback);
   return {
     startAddress: addr(c?.startAddress),
@@ -135,7 +135,7 @@ export class SocJtagUart implements SocSlave {
   readonly key: string;
   private cfg: SocJtagUartConfig = { ...JTAG_UART_DEFAULT_CONFIG };
   private label: () => string;
-  // evo's JtagUartFifoState
+  // FIFO state
   private writeFifo = new CharQueue();
   private readFifo = new CharQueue();
   private readIrqEnable = false;
@@ -154,7 +154,7 @@ export class SocJtagUart implements SocSlave {
     this.configure(config);
   }
 
-  /** New attributes; the FIFO contents stay (evo reads the sizes when it queues the next character) */
+  /** New attributes; the FIFO contents stay (the sizes are read when the next character is queued) */
   configure(config: Partial<SocJtagUartConfig>): void {
     this.cfg = normalizeJtagUartConfig(config);
   }
@@ -164,8 +164,8 @@ export class SocJtagUart implements SocSlave {
   }
 
   /**
-   * Simulation reset (a new epoch): empties the FIFOs and clears the enables / AC (evo's reset()), and forgets the
-   * pin history and output levels, as a new evo instance state does
+   * Simulation reset (a new epoch): empties the FIFOs and clears the enables / AC, and forgets the
+   * pin history and output levels, as a new instance state does
    */
   reset(): void {
     this.clearRegisters();
@@ -184,14 +184,14 @@ export class SocJtagUart implements SocSlave {
   }
 
   /**
-   * One evaluation of the pins (evo's handleOperations). A rising reset edge clears the registers and pulses the
+   * One evaluation of the pins. A rising reset edge clears the registers and pulses the
    * keyboard / TTY "clear" outputs until reset falls. On a rising clock edge while reset is low: IRQ shows the
    * pending interrupts, one character of the write FIFO goes to the TTY, and an available keyboard character is
    * queued in the read FIFO (read enable alternates, so a held "available" is taken every other clock).
    */
   step(inp: JtagUartInputs): JtagUartOutputs {
     const doReset = (this.lastReset === false || (this.lastReset === undefined && !this.fresh)) && inp.reset === true;
-    // evo also ends a reset after every evaluation whose previous reset level was unknown, so with Reset left open
+    // a reset also ends after every evaluation whose previous reset level was unknown, so with Reset left open
     // it forced the outputs low between clock edges (the keyboard / TTY handshake never completed). Here an open
     // Reset reads as low: only the very first evaluation and a falling reset edge restore the reset levels.
     const endReset = this.fresh || (this.lastReset === true && inp.reset === false);
@@ -217,7 +217,7 @@ export class SocJtagUart implements SocSlave {
       }
       if (inp.available === true && !this.out.readEnable) {
         this.acBit = true;
-        // evo: toLongValue() of a not fully known value is -1, which reads back as 0xFF
+        // the long value of a not fully known value is -1, which reads back as 0xFF
         this.pushRead(inp.data === undefined ? 0xff : inp.data & 0x7f);
         next.readEnable = true;
       } else next.readEnable = false;
@@ -320,7 +320,7 @@ export class SocJtagUart implements SocSlave {
     }
   }
 
-  /** evo's readDataRegister */
+  /** Data register read */
   private popData(): number {
     if (this.readFifo.size === 0) return 0;
     const ch = this.readFifo.pop() & 0xff;

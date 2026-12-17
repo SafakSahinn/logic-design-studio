@@ -1,4 +1,4 @@
-// Square root model: the integer square root of (upper:X) and its remainder (evolution's Square Root); its HDL
+// Square root model: the integer square root of (upper:X) and its remainder; its HDL
 // function, symbol and labels.
 import { allX, badOf, bigToBits, bitsToBig, definedBits, fillBits, getArithConfig } from '../shared/arith';
 import { arithHdlTools, type ArithSpec } from '../shared/arithPart';

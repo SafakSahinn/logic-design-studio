@@ -1,4 +1,4 @@
-// Divider model: (upper:A) / B, its quotient and remainder truncated toward zero, unsigned or signed (evolution's
+// Divider model: (upper:A) / B, its quotient and remainder truncated toward zero, unsigned or signed (by the
 // mode); its HDL function, symbol and labels.
 import i18n from '../../i18n';
 import { allX, badOf, bigToBits, bitsToBig, bitsToSignedBig, definedBits, fillBits, getArithConfig, getArithMode } from '../shared/arith';

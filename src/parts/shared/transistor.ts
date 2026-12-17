@@ -1,4 +1,4 @@
-// Transistor / transmission gate (Logisim std/wiring Transistor, TransmissionGate): what the two parts share. Moved out
+// Transistor / transmission gate (Wiring): what the two parts share. Moved out
 // of circuitEngine, componentAttributes, hdlGenerator and CircuitSimulator in Aşama 7e-4b. Input 0 is the source,
 // input 1 the gate (the P gate of a transmission gate, whose input 2 is the N gate on the opposite side); the output
 // is the drain. The source and the drain take the gate width (the engine's GATE_WIDTH_TYPES / setGateWidth, shared
@@ -11,7 +11,7 @@ import type { HdlContext, PartAttribute, SimContext } from '../registry';
 export const transistorWidth = (comp: CircuitComponentInstance): number => comp.outputs[0]?.width ?? 1;
 
 /**
- * Is the gate (P gate) on the top side of the unrotated body? Like Logisim's 'selloc' the gate location names a
+ * Is the gate (P gate) on the top side of the unrotated body? Like 'selloc' the gate location names a
  * side of the screen: 'tr' = top when the part faces east / west, right when it faces north / south. The layout
  * turns with the part, so facing west / north the local side is the other one.
  */
@@ -30,7 +30,7 @@ export function transistorPinPoints(comp: CircuitComponentInstance) {
 }
 
 /**
- * A new part: the gate on the top / right side (evolution's default) and, like a logic gate, its output powering
+ * A new part: the gate on the top / right side (the default) and, like a logic gate, its output powering
  * up unknown (X) until the first step drives it. A new part is not turned, so its pins are already in place.
  */
 export function createTransistor(comp: CircuitComponentInstance, patch: Partial<CircuitComponentInstance['state']> = {}): CircuitComponentInstance {
@@ -44,9 +44,9 @@ export function createTransistor(comp: CircuitComponentInstance, patch: Partial<
 const isLevel = (v: SignalValue) => v === 0 || v === 1;
 
 /**
- * Logisim-evolution Transistor / TransmissionGate.computeOutput. Conducting (P: gate 0, N: gate 1; the pair: P gate 0
+ * Transistor / transmission gate output. Conducting (P: gate 0, N: gate 1; the pair: P gate 0
  * and N gate 1) the source passes bit by bit, but a single transistor leaves the level it passes badly floating: P a
- * 0, N a 1 (Logisim 2.7.1 passes every level). Blocking (the pair: P gate 1 and N gate 0) the drain floats. A gate
+ * 0, N a 1 (an ideal switch would pass every level). Blocking (the pair: P gate 1 and N gate 0) the drain floats. A gate
  * that is no level (the pair: also both gates alike) makes every driven source bit E and leaves the undriven ones
  * floating.
  */

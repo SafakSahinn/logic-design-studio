@@ -1,4 +1,4 @@
-// Image (Logisim-evolution std/base Image): a picture in a frame, no pins, no logic, not in HDL. Aşama 5e part, moved
+// Image: a picture in a frame, no pins, no logic, not in HDL. Aşama 5e part, moved
 // into the registry in Aşama 7e-11a. The canvas keeps the file picker, the clipboard paste and the image tools
 // (reset size, optimise, white to transparent), which go through the rows here.
 import { registerNamespace } from '../../i18n';
@@ -31,7 +31,7 @@ const imageEdit = (c: CircuitComponentInstance, next: CircuitComponentInstance):
   return (Object.keys(a) as (keyof ImageConfig)[]).every((k) => a[k] === b[k]) ? null : { comp: next, stateOnly: true };
 };
 
-/** The picture: a data URL from the file chooser / clipboard, '' = none (evolution "Image") */
+/** The picture: a data URL from the file chooser / clipboard, '' = none */
 export const IMAGE_SRC_ATTRIBUTE: PartAttribute = {
   key: 'imageSrc',
   kind: 'image',
@@ -40,8 +40,8 @@ export const IMAGE_SRC_ATTRIBUTE: PartAttribute = {
 };
 
 /**
- * Panel tools (evolution's menu items "Reset size", "Optimize", "Make white transparent"): JSON {src?, width?, height?}
- * applied in that order like evolution's mutation; not listed in the attribute rows
+ * Panel tools ("Reset size", "Optimize", "Make white transparent"): JSON {src?, width?, height?}
+ * applied in that order; not listed in the attribute rows
  */
 export const IMAGE_EDIT_ATTRIBUTE: PartAttribute = {
   key: 'imageEdit',
@@ -77,14 +77,14 @@ registerPart({
   height: IMAGE_DEFAULT_SIZE,
   inputs: [],
   outputs: [],
-  // evolution's Image has no label: a new one gets none (a label given on creation is kept, as before)
+  // an Image has no label: a new one gets none (a label given on creation is kept, as before)
   noLabel: true,
   create: (comp) => (partNamesAll(PART_ID).includes(comp.label ?? '') ? { ...comp, label: '' } : comp),
   size: (comp) => {
     const cfg = getImageConfig(comp);
     return { width: cfg.width, height: cfg.height };
   },
-  // evolution Image.paintGhost: the picture placed in the frame (fit / stretch / cover, cover clipped); without a
+  // the picture placed in the frame (fit / stretch / cover, cover clipped); without a
   // picture it could decode, a light grey box with a cross
   draw(comp) {
     const cfg = getImageConfig(comp);
@@ -130,7 +130,7 @@ registerPart({
       </g>
     );
   },
-  // evolution's order
+  // in this order
   attributes: [
     IMAGE_SRC_ATTRIBUTE,
     sizeRow('width'),
@@ -150,7 +150,7 @@ registerPart({
     {
       key: 'imageLicense',
       kind: 'select',
-      // the licence names are evolution's .circ values; only the two plain words are translated
+      // the licence names are stored values; only the two plain words are translated
       options: IMAGE_LICENSES.map((l) => (l === 'Unspecified' || l === 'Other' ? { value: l, labelKey: `attributes.imageLicense.options.${l}` } : { value: l, label: l })),
       get: (c) => getImageConfig(c).license,
       set: (c, v) => imageEdit(c, configureImage(c, { license: IMAGE_LICENSES.includes(String(v)) ? String(v) : 'Unspecified' })),

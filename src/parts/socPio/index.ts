@@ -1,4 +1,4 @@
-// SoC PIO (Aşama 6h), as Logisim-evolution's SoC "SocPio" (an Altera/Intel Avalon PIO): a bus slave with up to 32
+// SoC PIO (Aşama 6h; an Altera/Intel Avalon PIO): a bus slave with up to 32
 // input, output or bidirectional bit pins, optional edge capture and an interrupt output. The program reads and
 // writes its registers over the bus; the part samples the input pins and drives the output pins on every
 // evaluation. Reset high resets the registers. "C header" writes a driver (.h + .c) for the configuration.
@@ -82,7 +82,7 @@ registerPart({
   group: 'soc',
   width: BODY_WIDTH,
   height: BODY_HEIGHT,
-  // evo's default port: input only, 1 bit
+  // default port: input only, 1 bit
   inputs: [
     { id: 'reset', name: 'Reset', type: 'input', relX: RESET_POINT.x, relY: RESET_POINT.y },
     { id: 'in0', name: 'In0', type: 'input', relX: bitX(0), relY: BODY_HEIGHT },
@@ -102,7 +102,7 @@ registerPart({
       kind: 'hex',
       get: (comp) => pioState(comp).startAddress,
       set: (comp, value) => {
-        // evo does not align the PIO's start address
+        // the PIO's start address is not aligned
         const v = u32(value);
         return v === null ? null : change(comp, 'startAddress', v);
       },
@@ -173,12 +173,12 @@ registerPart({
   draw: drawSocPio,
   // Talks to the other parts of its system through a run-time object shared with them
   volatile: true,
-  // Logisim-evolution PioState: 10 time units
+  // 10 time units
   delay: () => 10,
   simulate(comp, ctx) {
     const s = pioState(comp);
     const pio = peekPio(comp.id) ?? pioObject(entryOf(comp));
-    // evo: reset high resets the registers on every evaluation, the pins are still sampled and driven
+    // reset high resets the registers on every evaluation, the pins are still sampled and driven
     if (ctx.raw[0] === 1) pio.reset();
     if (pioHasInputs(s.direction) || s.direction === 'bidir') {
       let levels = 0;

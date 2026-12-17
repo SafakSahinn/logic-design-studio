@@ -1,7 +1,7 @@
-// C driver export of the SoC PIO, after evo's PioMenu.exportC and SocSupport's add*Function: <NAME>.h declares
+// C driver export of the SoC PIO: <NAME>.h declares
 // one setter / getter per register the configuration has, <NAME>.c defines them as volatile word accesses at the
-// start address. Two evo slips are fixed: the direction register is word 1 (evo writes index 2, the irq mask), and
-// the outset / outclear functions come with every port that has outputs (evo writes them only for ports with inputs).
+// start address. The direction register is word 1 (not index 2, the irq mask), and
+// the outset / outclear functions come with every port that has outputs.
 import { pioEffectiveIrqType, type SocPioConfig } from '../../soc';
 import { CWriter, cComponentName as sharedName, cRemark as remark, type CExport } from '../shared/cExport';
 import { t } from './text';

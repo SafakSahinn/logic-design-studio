@@ -1,8 +1,8 @@
-// RV32IM processor core (Aşama 6f), after evo's RV32imState.ProcessorState: one instruction per clock edge,
+// RV32IM processor core (Aşama 6f): one instruction per clock edge,
 // instruction fetch and data accesses as transactions on the SoC bus, a trace of the last instructions,
-// breakpoints and evo's run / stop / breakpoint / error states.
+// breakpoints and run / stop / breakpoint / error states.
 //
-// Where evo is incomplete the RISC-V spec decides: synchronous exceptions (illegal instruction, misaligned or
+// The RISC-V spec decides the details: synchronous exceptions (illegal instruction, misaligned or
 // failing accesses, ecall, ebreak) trap to mtvec like interrupts, with mepc / mcause / mtval set. While the program
 // has not written mtvec since reset there is no handler: the core halts with a message instead (ebreak and ecall
 // then stop after the instruction, so "run" continues the program).
@@ -11,7 +11,7 @@ import { CSR_NAMES, decode, type Decoded } from './isa';
 import { formatDecoded } from './disasm';
 import { CsrFile, MIP_MEIP, MSTATUS_MIE, MSTATUS_MPIE } from './csr';
 
-/** Instructions kept in the trace (evo: CpuDrawSupport.NR_OF_TRACES) */
+/** Instructions kept in the trace */
 export const TRACE_ENTRIES = 21;
 
 /** mcause exception codes */
@@ -72,7 +72,7 @@ class Trap {
 export class Rv32imCore {
   /** x0..x31 (x0 always 0) */
   readonly regs = new Int32Array(32);
-  /** Written since reset (evo shows the others as "??????????") */
+  /** Written since reset (the others are shown as "??????????") */
   readonly valid: boolean[] = new Array(32).fill(false);
   pc = 0;
   readonly csr = new CsrFile();
@@ -95,7 +95,7 @@ export class Rv32imCore {
     this.reset();
   }
 
-  /** Reset pin / simulation reset; `entry` sets the program's entry point (evo: setEntryPointandReset) */
+  /** Reset pin / simulation reset; `entry` sets the program's entry point */
   reset(entry?: number): void {
     if (entry !== undefined) this.entryPoint = entry >>> 0;
     this.pc = (this.entryPoint ?? this.resetVector) >>> 0;
@@ -115,7 +115,7 @@ export class Rv32imCore {
     this.entryPoint = null;
   }
 
-  /** evo's run/stop button: stops a running core, otherwise runs (past a breakpoint it stopped at) */
+  /** The run/stop button: stops a running core, otherwise runs (past a breakpoint it stopped at) */
   toggleRun(): void {
     if (this.runState === 'running') this.runState = 'stopped';
     else {
@@ -190,7 +190,7 @@ export class Rv32imCore {
     c.cycles++;
     this.lastWritten = -1;
 
-    // interrupts are taken before the fetch (evo); mip.MEIP comes from the PLIC
+    // interrupts are taken before the fetch; mip.MEIP comes from the PLIC
     if ((c.mstatus & MSTATUS_MIE) !== 0 && (c.mie & MIP_MEIP) !== 0 && c.meip) {
       if (!this.enterTrap(Cause.machineExternalInterrupt, 0, true)) {
         this.stop('error', { key: 'halt.interrupt', args: { pc: hex8(this.pc) } });

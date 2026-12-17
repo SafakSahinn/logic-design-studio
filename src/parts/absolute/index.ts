@@ -1,4 +1,4 @@
-// Absolute value of the signed input, with an overflow flag (Logisim-evolution Arithmetic).
+// Absolute value of the signed input, with an overflow flag (Arithmetic).
 // Moved into the registry in Aşama 7e-7; shared with the other arithmetic parts: src/parts/shared/arithPart.tsx.
 import { registerPart } from '../registry';
 import { arithPart, registerArithTexts } from '../shared/arithPart';

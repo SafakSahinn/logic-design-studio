@@ -5,7 +5,7 @@ import { getPart } from '../parts';
 export const GRID_SIZE = 10;
 
 /**
- * Snap coordinate value to 10px invisible grid (Logisim standard 10px grid)
+ * Snap coordinate value to 10px invisible grid
  */
 export const snapTo10 = (val: number): number => Math.round(val / GRID_SIZE) * GRID_SIZE;
 
@@ -81,7 +81,7 @@ export interface CircuitJunction {
 }
 
 /**
- * Logisim WiringTool direction constants (from com.cburch.logisim.tools.WiringTool)
+ * Wiring tool direction constants
  * 0 = NONE (at start point)
  * 1 = HORIZONTAL first (then vertical)
  * 2 = VERTICAL first (then horizontal)
@@ -92,7 +92,7 @@ export const DIR_HORIZONTAL: WireDirection = 1;
 export const DIR_VERTICAL: WireDirection = 2;
 
 /**
- * Exact implementation of Logisim's WiringTool.computeMove(int newX, int newY)
+ * The wiring tool's move computation (newX, newY)
  * Locks initial drag direction (Horizontal-first vs Vertical-first) as soon as
  * the cursor leaves the start location, and only flips if cursor returns to startX or startY.
  */
@@ -120,7 +120,7 @@ export const computeWireDirection = (
 };
 
 /**
- * Computes the orthogonal segments produced by Logisim's WiringTool
+ * Computes the orthogonal segments produced by the wiring tool
  * between `start` and `cur` given locked `direction`.
  * When `components` is provided, automatically steps around any intermediate component pins
  * (such as sibling input pins on the same gate) so connecting to pin B never shorts pin A.
@@ -317,7 +317,7 @@ export const simplifyCollinearPoints = (pts: WirePoint[]): WirePoint[] => {
 /**
  * Decomposes any CircuitWire into strictly orthogonal (Horizontal or Vertical)
  * 10px grid-locked segments.
- * In Logisim mode, each wire is a single horizontal or vertical segment (p0.x === p1.x || p0.y === p1.y).
+ * Each wire is a single horizontal or vertical segment (p0.x === p1.x || p0.y === p1.y).
  * Legacy / preset wires with multi-bend paths are also cleanly decomposed.
  */
 export const getWireOrthogonalSegments = (
@@ -359,7 +359,7 @@ export const getWireOrthogonalSegments = (
       prev = curr;
     }
   } else if (p0.x === p1.x || p0.y === p1.y) {
-    // Pure straight horizontal or vertical Logisim Wire segment
+    // Pure straight horizontal or vertical wire segment
     addSeg(p0, p1);
   } else if (wire.branchPoint) {
     const dx = Math.abs(p1.x - p0.x);
@@ -450,7 +450,7 @@ export const getClosestPointOnWire = (
 };
 
 /**
- * Canonical straight Logisim wire segment (e0 <= e1, either horizontal or vertical)
+ * Canonical straight wire segment (e0 <= e1, either horizontal or vertical)
  */
 interface CanonicalSeg {
   x0: number;
@@ -633,7 +633,7 @@ export const getLogicalConnections = (
 };
 
 /**
- * Ids of every wire segment electrically joined to `wireId` through shared endpoints (one Logisim wire / net).
+ * Ids of every wire segment electrically joined to `wireId` through shared endpoints (one wire / net).
  */
 export const getConnectedWireIds = (wires: CircuitWire[], wireId: string): string[] => {
   const keyOf = (p: WirePoint) => `${snapTo10(p.x)},${snapTo10(p.y)}`;
@@ -790,9 +790,9 @@ export const moveWireSegment = (
 };
 
 /**
- * Logisim's WiringTool shortening check (willShorten / getShortenResult in WiringTool.java):
+ * The wiring tool's shortening check (willShorten / getShortenResult):
  * When the user starts dragging at an endpoint of an existing straight wire `w` and drags
- * back along `w` itself, Logisim shortens (or removes if dragged to the other end) `w`.
+ * back along `w` itself, the tool shortens (or removes if dragged to the other end) `w`.
  */
 export const computeWireShortening = (
   wires: CircuitWire[],
@@ -832,7 +832,7 @@ export const computeWireShortening = (
 };
 
 /**
- * Exact implementation of Logisim's `WireRepair` (com.cburch.logisim.circuit.WireRepair):
+ * Wire repair (`WireRepair`):
  * 1. Decomposes all wires into straight horizontal/vertical grid-locked segments.
  * 2. Merges overlapping parallel segments (`doOverlaps`).
  * 3. Splits segments wherever another wire's endpoint or a component pin touches their interior (`doSplits`).
@@ -1342,7 +1342,7 @@ const repairWiresNow = (
         candidates.push([sPt, ePt]);
       }
 
-      // 2. Reuse existing vertical trunk X of the same net (for clean Logisim fan-outs)
+      // 2. Reuse existing vertical trunk X of the same net (for clean fan-outs)
       for (const s of placedNetSegs) {
         if (s.netId === netId && s.isVertical && s.x0 > Math.min(sPt.x, ePt.x) && s.x0 < Math.max(sPt.x, ePt.x)) {
           candidates.push([sPt, { x: s.x0, y: sPt.y }, { x: s.x0, y: ePt.y }, ePt]);
@@ -1581,7 +1581,7 @@ const repairWiresNow = (
     mergedHorz.push(curr);
   }
 
-  // Step 3: `doSplits` (Logisim WireRepair.doMergeSet & WireRepair.doSplits)
+  // Step 3: `doSplits` (doMergeSet & doSplits)
   // A vertical maximal span at x is split at y (y0 < y < y1) IF AND ONLY IF:
   // - A component pin is at (x, y), OR
   // - A horizontal segment has an endpoint at (x, y), OR
@@ -1671,8 +1671,8 @@ const repairWiresNow = (
 };
 
 /**
- * Dynamically computes all true solder dot junctions in the circuit (Logisim CircuitWires.draw).
- * In Logisim, solder dots appear ONLY where 3 or more wire segments terminate/meet at a grid point.
+ * Dynamically computes all true solder dot junctions in the circuit.
+ * Solder dots appear ONLY where 3 or more wire segments terminate/meet at a grid point.
  * - Open wire end (1 segment) -> NO dot
  * - 90° corner (2 segments) -> NO dot
  * - Wire crossing without split (0 endpoints at intersection) -> NO dot
@@ -1778,7 +1778,7 @@ export const computeCircuitJunctions = (
 /**
  * Re-attaches wires after pins of components changed location in place (rotation, gate input count change).
  * `pinRemap` maps an OLD pin location ("x,y") to the id of the pin that now owns that connection
- * (`null` = the pin is gone; its wires stay as open ends, like Logisim).
+ * (`null` = the pin is gone; its wires stay as open ends).
  * Every wire chain that ran from a remapped pin through plain 2-way corners up to its anchor (a pin, a
  * junction or an open end) is removed and re-routed net-aware from the pin's new location to that anchor,
  * so no dangling stubs are left at the old corners.
@@ -1919,7 +1919,7 @@ export const rerouteWiresToRemappedPins = (
 
 /**
  * Computes ONE rigid (dx, dy) shared by every component in a multi-selection drag
- * (Logisim MoveTool semantics). Previously every component was snapped/clamped on its own,
+ * (move tool semantics). Previously every component was snapped/clamped on its own,
  * so a group pushed against the canvas edge (or with off-grid members) got different deltas,
  * which distorted the selection and broke the wires between co-moving components.
  */
@@ -2066,7 +2066,7 @@ export const translateWiresForMovedComponents = (
 
     // Case A: Entire wire cluster is attached ONLY to uniformly moving component(s) (no stationary pins!)
     // Translate the entire wire cluster rigidly 1:1 with the component!
-    // A selected wire that hangs free (touches no pin at all) moves with the selection too, like Logisim.
+    // A selected wire that hangs free (touches no pin at all) moves with the selection too.
     if (
       !uniformMovingDelta &&
       !touchesStationaryPin &&
@@ -2086,7 +2086,7 @@ export const translateWiresForMovedComponents = (
     // anchor is a pin, a junction or an open end) is detached and re-routed net-aware by `repairWires`
     // from the pin's NEW location to the anchor. Untouched parts of the net keep the user's routing.
     // (The previous corner-slide / bridge approach could lay wires collinearly over other nets,
-    // which Logisim's overlap merging turned into short circuits.)
+    // which overlap merging turned into short circuits.)
     if (uniformMovingDelta || hasConflictingDeltas) {
       const inCluster = new Set(clusterIndices);
       const otherEnd = (idx: number, k: string): WirePoint => {
@@ -2154,7 +2154,7 @@ export const translateWiresForMovedComponents = (
 
   // Rigidly translated wire groups keep their shape ONLY if they land on free space.
   // If a translated segment would overlap / touch a stationary wire or a foreign pin
-  // (which Logisim would treat as a connection), the group is re-routed pin-to-pin instead.
+  // (which would count as a connection), the group is re-routed pin-to-pin instead.
   if (rigidGroups.length > 0) {
     const staticSegs = keptWires
       .filter((w) => w.startPoint && w.endPoint)

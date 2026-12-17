@@ -1,4 +1,4 @@
-// The "C header" attribute row of the SoC peripherals (PIO, VGA): evo's "Export C" menu item. It writes <NAME>.h and
+// The "C header" attribute row of the SoC peripherals (PIO, VGA). It writes <NAME>.h and
 // <NAME>.c as two file downloads (the desktop app asks where to save each).
 import { useState, type ReactNode } from 'react';
 import { FileCode2 } from 'lucide-react';

@@ -1,7 +1,7 @@
 // Xilinx 7-series flow through openXC7 (Aşama 6j-6), as openXC7's demo makefiles and Apio's xilinx plugin:
 // yosys synth_xilinx -> nextpnr-xilinx (FASM) -> fasm2frames -> xc7frames2bit.
 //
-// The board files are evo's Vivado boards (vendor "vivado", an .xdc file); nextpnr-xilinx reads the same .xdc the
+// The board files are the Vivado boards (vendor "vivado", an .xdc file); nextpnr-xilinx reads the same .xdc the
 // Vivado export writes (it ignores the create_clock options it does not know). The chip database and Project X-Ray
 // database stay outside the run folder: the desktop main process adds those paths (electron/toolRunner.cjs), the
 // page names only the part.
@@ -30,7 +30,7 @@ export function xc7Device(board: BoardDefinition): { ok: true; part: string } | 
   if (!XC7_DIES.has(die)) return { ok: false, reason: 'unknownPart' };
   const pkg = board.fpga.package.trim().toLowerCase();
   if (!/^[a-z]{2,5}\d{3,4}$/.test(pkg)) return { ok: false, reason: 'badPackage' };
-  // evo writes the speed grade as "-1"; Project X-Ray names the low-power grade "-2L"
+  // the board files write the speed grade as "-1"; Project X-Ray names the low-power grade "-2L"
   const speed = /^-?([1-3])([lL]?)$/.exec(board.fpga.speedGrade.trim());
   if (!speed) return { ok: false, reason: 'badPackage' };
   return { ok: true, part: `${die}${pkg}-${speed[1]}${speed[2].toUpperCase()}` };

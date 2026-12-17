@@ -1,4 +1,4 @@
-// SoC VGA part: its state (evo's SocVga attributes) and name. The picture lives in the run-time object of
+// SoC VGA part: its state (attributes) and name. The picture lives in the run-time object of
 // runtime.ts, keyed by the component id; comp.state.part keeps only the JSON-safe attributes. The part has no pins:
 // it talks to the program only over its SoC bus.
 import { normalizeVgaConfig, type SocVgaConfig } from '../../soc';
@@ -39,7 +39,7 @@ export function withVgaState(comp: CircuitComponentInstance, patch: Partial<SocV
   return { comp: { ...comp, state: { ...comp.state, part: s satisfies SocVgaPartState } }, stateOnly: true };
 }
 
-/** A new part: evo's defaults (160x120, buffer at 0, not connected) and no label ("VGA screen@x,y") */
+/** A new part: the defaults (160x120, buffer at 0, not connected) and no label ("VGA screen@x,y") */
 export function newVga(comp: CircuitComponentInstance): CircuitComponentInstance {
   const next = withVgaState(comp, { ...normalizeVgaConfig({}), busId: '' }).comp;
   return comp.label === partName(PART_ID) ? { ...next, label: '' } : next;

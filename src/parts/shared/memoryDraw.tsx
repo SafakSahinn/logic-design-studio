@@ -1,5 +1,5 @@
-// The painter frame of the classic memory parts (Logisim std/memory classic painters, Aşama 7e-8): a plain box, the
-// clock as a triangle on its pin (Logisim draws it for every trigger; here edges get the triangle, levels none,
+// The painter frame of the classic memory parts (Aşama 7e-8): a plain box, the
+// clock as a triangle on its pin (here edges get the triangle, levels none,
 // falling / low a bubble too), port labels just inside the pins and the stored value in the box. The body turns as a
 // whole; text is turned back around its own point and stays upright.
 import type React from 'react';
@@ -23,7 +23,7 @@ export interface MemDrawKit {
   portLabel(key: string, text: string, secondary: boolean, extra?: number, slide?: number): React.ReactNode;
   /** Text at (x, y) of the body frame, kept upright */
   textAt(x: number, y: number, t: string, size: number, k: string, bold?: boolean): React.ReactNode;
-  /** Stored bits as Logisim shows them: hex digits; an undefined nibble shows x (E if it has an E bit) */
+  /** Stored bits as shown: hex digits; an undefined nibble shows x (E if it has an E bit) */
   hexOf(bits: SignalValue[] | undefined, width: number): string;
   /** The part has the pin with this key now */
   has(key: string): boolean;

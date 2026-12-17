@@ -1,4 +1,4 @@
-// Divider: (upper:A) / B, the quotient and the remainder (Logisim Arithmetic).
+// Divider: (upper:A) / B, the quotient and the remainder (Arithmetic).
 // Moved into the registry in Aşama 7e-7; shared with the other arithmetic parts: src/parts/shared/arithPart.tsx.
 import { registerPart } from '../registry';
 import { arithPart, registerArithTexts } from '../shared/arithPart';

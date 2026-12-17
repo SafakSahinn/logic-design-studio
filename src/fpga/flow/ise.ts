@@ -11,7 +11,7 @@
 import type { BoardDefinition } from '../board/model';
 import type { FlowPlan, FlowStage } from './model';
 
-/** A board with an ISE (.ucf) description: evo's "XILINX" boards */
+/** A board with an ISE (.ucf) description: the "XILINX" boards */
 export function isIseBoard(board: BoardDefinition): boolean {
   return board.fpga.vendor === 'xilinx';
 }
@@ -24,7 +24,7 @@ const CPLD_RE = /^xc(?:2c|95)/;
 export type IseOutput = 'bit' | 'jed';
 
 /**
- * The ISE part name of a board ("xc6slx9-2-tqg144": device, speed grade, package; evo writes the speed grade as
+ * The ISE part name of a board ("xc6slx9-2-tqg144": device, speed grade, package; the board file writes the speed grade as
  * "4" or "-4"), whether it is a CPLD, and its JTAG chain position for iMPACT; or why it cannot be built.
  */
 export function iseDevice(

@@ -1,4 +1,4 @@
-// SoC DMA engine (Aşama 6h), after Logisim-evolution's SocDma / DmaState. The part is a slave on its control bus
+// SoC DMA engine (Aşama 6h). The part is a slave on its control bus
 // (six word registers) and a master on a source and a destination bus (each falls back to the control bus when not
 // set). Registers (offsets from the word-aligned start address, word access only, 24 bytes):
 //   0x00 SRC_ADDR    R/W   source address (the low two bits are cleared); ignored while busy
@@ -12,7 +12,7 @@
 // fixed address does not advance. When all bytes are moved, BUSY falls, DONE rises and, with IRQ_EN, the IRQ pin goes
 // high until DONE is cleared.
 //
-// Kept as evo does, on purpose:
+// Kept on purpose:
 //   - a failed read or write ends the burst; the word is retried on the next clock, so a transfer whose address keeps
 //     failing stays busy for ever (it can only be ended by Reset)
 //   - LENGTH is a signed 32-bit number for START: a length of 2^31 bytes or more never starts
@@ -29,7 +29,7 @@ import {
 } from '../bus/transaction';
 
 export const DMA_REGISTER_SIZE = 0x18;
-/** evo's burst size options (words a clock) */
+/** Burst size options (words a clock) */
 export const DMA_BURST_SIZES: readonly number[] = [1, 2, 4, 8, 16, 32, 64, 128, 256];
 
 export const DMA_REG = {
@@ -50,7 +50,7 @@ export const DMA_STAT_DONE = 1 << 1;
 const CTRL_KEPT = DMA_CTRL_IRQ_EN | DMA_CTRL_DST_FIXED | DMA_CTRL_SRC_FIXED;
 
 export interface SocDmaConfig {
-  /** Unsigned, word-aligned address of the first register (evo clears the low two bits) */
+  /** Unsigned, word-aligned address of the first register (the low two bits are cleared) */
   startAddress: number;
   /** Words moved per rising clock edge, one of DMA_BURST_SIZES */
   burstSize: number;
@@ -58,7 +58,7 @@ export interface SocDmaConfig {
 
 export const DMA_DEFAULT_CONFIG: Readonly<SocDmaConfig> = { startAddress: 0, burstSize: 16 };
 
-/** A burst size from untrusted input as evo parses it: the first option not below it (above 256: 256) */
+/** A burst size from untrusted input: the first option not below it (above 256: 256) */
 export function clampDmaBurstSize(v: unknown, fallback = DMA_DEFAULT_CONFIG.burstSize): number {
   if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
   for (const b of DMA_BURST_SIZES) if (b >= v) return b;
@@ -110,7 +110,7 @@ export class SocDma implements SocSlave {
   readonly key: string;
   private cfg: SocDmaConfig = { ...DMA_DEFAULT_CONFIG };
   private label: () => string;
-  // evo's DmaRegState
+  // register state
   private srcAddr = 0;
   private dstAddr = 0;
   private length = 0;
@@ -128,7 +128,7 @@ export class SocDma implements SocSlave {
     this.configure(config);
   }
 
-  /** New attributes; the registers stay (evo keeps the instance state) */
+  /** New attributes; the registers stay (the instance state is kept) */
   configure(config: Partial<SocDmaConfig>): void {
     this.cfg = normalizeDmaConfig(config);
   }
@@ -137,7 +137,7 @@ export class SocDma implements SocSlave {
     return this.cfg;
   }
 
-  /** Simulation reset (a new evo instance state): clears the registers and forgets the clock history */
+  /** Simulation reset (a new instance state): clears the registers and forgets the clock history */
   reset(): void {
     this.clearRegisters();
     this.lastClock = undefined;
@@ -186,8 +186,8 @@ export class SocDma implements SocSlave {
   }
 
   /**
-   * One evaluation of the pins (evo's propagate). Reset high clears the registers and holds IRQ low; a rising clock
-   * edge while Reset is not high runs a burst through `transact` (null: no bus to use, nothing moves, as in evo).
+   * One evaluation of the pins. Reset high clears the registers and holds IRQ low; a rising clock
+   * edge while Reset is not high runs a burst through `transact` (null: no bus to use, nothing moves).
    * Returns the IRQ level.
    */
   step(inp: DmaInputs, transact: DmaTransact | null): boolean {
@@ -201,7 +201,7 @@ export class SocDma implements SocSlave {
     return this.irqAsserted;
   }
 
-  /** evo's executeBurst: up to burstSize words, one hidden read and one visible write each */
+  /** One burst: up to burstSize words, one hidden read and one visible write each */
   private burst(transact: DmaTransact): void {
     if (!this.busy) return;
     const ctrl = this.control;
@@ -293,10 +293,10 @@ export class SocDma implements SocSlave {
     this.ver++;
   }
 
-  /** evo's control write: keeps IRQ_EN and the fixed bits; START begins a transfer when idle and LENGTH > 0 */
+  /** Control write: keeps IRQ_EN and the fixed bits; START begins a transfer when idle and LENGTH > 0 */
   private writeControl(data: number): void {
     this.control = data & CTRL_KEPT;
-    // evo compares the signed int: a length of 2^31 or more does not start
+    // the length is compared as a signed int: a length of 2^31 or more does not start
     if (data & DMA_CTRL_START && !this.busy && (this.length | 0) > 0) {
       this.busy = true;
       this.done = false;

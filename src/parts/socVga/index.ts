@@ -1,4 +1,4 @@
-// SoC VGA screen (Aşama 6h), as Logisim-evolution's SoC "SocVga": a display with no pins. On its SoC bus it is a
+// SoC VGA screen (Aşama 6h): a display with no pins. On its SoC bus it is a
 // 4-byte mode register (read: the modes software may select, write: a one-hot mask selects one), it sniffs every
 // write into its frame buffer (one 0xRRGGBB word per pixel, row by row) and redraws that pixel, and it reads the whole
 // buffer again when the picture must be rebuilt. Its body grows and shrinks with the mode in use. "C header" writes
@@ -23,7 +23,7 @@ registerNamespace(partNamespace(PART_ID), { en, tr });
 const change = <K extends keyof SocVgaPartState>(comp: CircuitComponentInstance, key: K, value: SocVgaPartState[K]) =>
   vgaState(comp)[key] === value ? null : withVgaState(comp, { [key]: value } as Partial<SocVgaPartState>);
 
-/** A 32-bit address attribute (evo aligns neither the register nor the buffer) */
+/** A 32-bit address attribute (neither the register nor the buffer is aligned) */
 function address(key: 'startAddress' | 'bufferAddress'): PartAttribute {
   return {
     key,

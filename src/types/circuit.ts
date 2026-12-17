@@ -15,7 +15,7 @@ export interface PinDefinition {
   type: 'input' | 'output';
   relX: number; // px relative to component origin
   relY: number;
-  /** Bit width of the pin (Logisim BitWidth); unset = 1 */
+  /** Bit width of the pin; unset = 1 */
   width?: number;
 }
 
@@ -43,7 +43,7 @@ export interface CircuitPin {
   y: number;
 }
 
-/** One row of a PLA program, written as in Logisim-evolution's table text: most significant bit first */
+/** One row of a PLA program, written as table text: most significant bit first */
 export interface PlaRow {
   /** Input pattern, one character per input bit: 0, 1 or x (either) */
   in: string;
@@ -68,9 +68,9 @@ export interface CircuitComponentInstance {
     on?: boolean;
     /** Switch wider than 1 bit: its value as an unsigned number (bit i = input bit i) */
     inputValue?: number;
-    /** Constant: its value as an unsigned number (Logisim 'value'); unset = 1 */
+    /** Constant: its value as an unsigned number ('value'); unset = 1 */
     constValue?: number;
-    /** Probe: display base (Logisim 'radix'); unset = binary */
+    /** Probe: display base ('radix'); unset = binary */
     radix?: Radix;
     /** Set on an input source inside an IC: it drives this value from outside (x/E included) instead of `on` */
     portValue?: SignalValue;
@@ -79,8 +79,8 @@ export interface CircuitComponentInstance {
     frequencyHz?: number;
     /** Clock's own rate chosen in its toolbar; unset = follow the global clock speed */
     clockRateHz?: number;
-    /** Clock: ticks it stays high / low and its phase offset in ticks (Logisim highDuration / lowDuration,
-     *  evolution phaseOffset); unset = 1 / 1 / 0. A tick is half a period of the clock's rate. */
+    /** Clock: ticks it stays high / low and its phase offset in ticks (highDuration / lowDuration,
+     *  phaseOffset); unset = 1 / 1 / 0. A tick is half a period of the clock's rate. */
     clockHigh?: number;
     clockLow?: number;
     clockPhase?: number;
@@ -88,95 +88,95 @@ export interface CircuitComponentInstance {
     clockTick?: number;
     lastClockTick?: number;
     ledColor?: 'green' | 'red' | 'blue' | 'yellow';
-    /** Splitter: end of each incoming bit, LSB first (0 = none, 1..fanout; Logisim bit0..bitN); unset = default spread of 2 bits */
+    /** Splitter: end of each incoming bit, LSB first (0 = none, 1..fanout; bit0..bitN); unset = default spread of 2 bits */
     splitBitEnd?: number[];
-    /** Splitter: side the ends sit on relative to the combined end (Logisim 'appear'); unset = left */
+    /** Splitter: side the ends sit on relative to the combined end ('appear'); unset = left */
     splitAppear?: 'left' | 'right' | 'center';
-    /** PLA: the program, top row first (Logisim-evolution 'table'); the first row matching the input gives the output; unset = no rows */
+    /** PLA: the program, top row first ('table'); the first row matching the input gives the output; unset = no rows */
     plaRows?: PlaRow[];
     /** PLA: index of the row the current input selects (-1: none, the output is 0); set by the simulation */
     plaHit?: number;
     /** PLA ROM: the AND matrix, one string per AND gate (top first), one character per input bit, most significant
-     *  first: '1' the input, '0' the inverted input, '-' not connected (evolution PlaRomData inputAnd); unset = no dots */
+     *  first: '1' the input, '0' the inverted input, '-' not connected (inputAnd); unset = no dots */
     plaRomAnd?: string[];
     /** PLA ROM: the OR matrix, one string per AND gate, one character per output bit, most significant first: '1' the
-     *  gate feeds that output's OR (evolution PlaRomData andOutput) */
+     *  gate feeds that output's OR (andOutput) */
     plaRomOr?: string[];
-    /** PLA ROM: the chip select is active high (Logisim-evolution 'Select' high); unset = active low */
+    /** PLA ROM: the chip select is active high ('Select' high); unset = active low */
     plaRomCsHigh?: boolean;
-    /** Bit extender: how the extra high bits are filled (Logisim 'type'); unset = zero */
+    /** Bit extender: how the extra high bits are filled ('type'); unset = zero */
     extendType?: 'zero' | 'one' | 'sign' | 'input';
     /** Transistor: P type conducts on gate 0 and passes only 1, N type conducts on gate 1 and passes only 0
-     *  (Logisim-evolution 'type'); unset = p */
+     *  ('type'); unset = p */
     transistorType?: 'p' | 'n';
-    /** Pass switch: closed (passes its input); two-way switch: on the second side. Not saved in a .circ (Logisim
+    /** Pass switch: closed (passes its input); two-way switch: on the second side. Not saved in other formats (
      *  keeps it as run state); unset = open / first side */
     switchClosed?: boolean;
-    /** Two-way switch: one input to two outputs or two inputs to one output (Logisim-evolution 'mode'); unset = 1in2out */
+    /** Two-way switch: one input to two outputs or two inputs to one output ('mode'); unset = 1in2out */
     twoWayMode?: '1in2out' | '2in1out';
-    /** Pass / two-way switch / slider body colour, '#rrggbb' (Logisim-evolution 'color'); unset = white */
+    /** Pass / two-way switch / slider body colour, '#rrggbb' ('color'); unset = white */
     switchColor?: string;
-    /** Slider: knob position along the track in pixels, 0-255 (evolution SliderValue.sliderPosition). Run state, not
+    /** Slider: knob position along the track in pixels, 0-255. Run state, not
      *  saved in a .circ; unset = the start of the track (0, or 255 right to left), giving 0 */
     sliderPos?: number;
-    /** Slider: the value grows from right to left (Logisim-evolution 'Direction' right_to_left); unset = left to right */
+    /** Slider: the value grows from right to left ('Direction' right_to_left); unset = left to right */
     sliderRtl?: boolean;
-    /** Two-pin LED: colour when it is off (Logisim-evolution 'offcolor'); unset = #404040 */
+    /** Two-pin LED: colour when it is off ('offcolor'); unset = #404040 */
     ledOffColor?: string;
-    /** Two-pin LED: lights in its reverse colour when the cathode is 1 and the anode 0 (evolution 'bipolar'); unset = false */
+    /** Two-pin LED: lights in its reverse colour when the cathode is 1 and the anode 0 ('bipolar'); unset = false */
     ledBipolar?: boolean;
-    /** Two-pin LED: colour of a bipolar LED driven in reverse (evolution 'reversecolor'); unset = #00f000 */
+    /** Two-pin LED: colour of a bipolar LED driven in reverse ('reversecolor'); unset = #00f000 */
     ledReverseColor?: string;
-    /** Evolution buzzer: the frequency input counts in Hz or in tenths of a Hz (Logisim-evolution 'freq_measure'); unset = Hz */
+    /** Tone generator: the frequency input counts in Hz or in tenths of a Hz ('freq_measure'); unset = Hz */
     buzzerDHz?: boolean;
-    /** Evolution buzzer: waveform (evolution 'waveform'); unset = sine */
+    /** Tone generator: waveform ('waveform'); unset = sine */
     buzzerWave?: 'sine' | 'square' | 'triangle' | 'sawtooth' | 'noise';
-    /** Evolution buzzer: sound channel, both / left / right (evolution 'channel' 3 / 1 / 2); unset = both */
+    /** Tone generator: sound channel, both / left / right ('channel' 3 / 1 / 2); unset = both */
     buzzerChannel?: 'both' | 'left' | 'right';
-    /** Evolution buzzer: smoothing passes 0-10 and their half width 1-10 (evolution 'smooth_level' / 'smooth_width',
+    /** Tone generator: smoothing passes 0-10 and their half width 1-10 ('smooth_level' / 'smooth_width',
      *  not for the sine); unset = 2 / 2 */
     buzzerSmoothLevel?: number;
     buzzerSmoothWidth?: number;
-    /** Evolution buzzer run state, the inputs as Buzzer.propagate reads them into its sound data: playing (enable 1),
+    /** Tone generator run state, the inputs as the part reads them into its sound data: playing (enable 1),
      *  the frequency in Hz, the volume (0-32767, 0.5 when the volume input is open or not fully known) and the duty
      *  cycle (0-255, 128 when unknown) */
     buzzerOn?: boolean;
     buzzerHz?: number;
     buzzerVol?: number;
     buzzerPw?: number;
-    /** Digital oscilloscope: clock cycles shown, 4-35 (Logisim-evolution 'nState'; twice as many columns); unset = 10 */
+    /** Digital oscilloscope: clock cycles shown, 4-35 ('nState'; twice as many columns); unset = 10 */
     oscStates?: number;
-    /** Digital oscilloscope: dashed lines at the clock's rising / falling / both edges or none (evolution 'frontlines');
+    /** Digital oscilloscope: dashed lines at the clock's rising / falling / both edges or none ('frontlines');
      *  unset = rising */
     oscFrontLines?: 'no' | 'rising' | 'falling' | 'both';
-    /** Digital oscilloscope: the clock's own trace and the cycle numbers are hidden (evolution 'showclock' false);
+    /** Digital oscilloscope: the clock's own trace and the cycle numbers are hidden ('showclock' false);
      *  unset = shown */
     oscHideClock?: boolean;
-    /** Digital oscilloscope: frame colour '#rrggbb' (evolution 'color'); unset = #00d0d0 */
+    /** Digital oscilloscope: frame colour '#rrggbb' ('color'); unset = #00d0d0 */
     oscColor?: string;
-    /** Digital oscilloscope run state (evolution DiagramState): one row per input, the clock first, each column a
+    /** Digital oscilloscope run state: one row per input, the clock first, each column a
      *  character '1' / '0' / '-' (not known); the column being written (-1 = none yet); the clock level last seen
      *  (0 / 1 / 'X' / 'E', 'N' = wired to nothing; unset = 'X'); whether the columns scroll left; the cycle number
-     *  (evolution clocknumber, a byte). Not saved in .circ files */
+     *  (clock number, a byte). Not saved in other formats */
     oscRows?: string[];
     oscUsed?: number;
     oscLastClk?: 0 | 1 | 'X' | 'E' | 'N';
     oscMoveBack?: boolean;
     oscClockNo?: number;
-    /** Programmable generator: number of states, 1-32 (Logisim-evolution 'nState'); unset = 4 */
+    /** Programmable generator: number of states, 1-32 ('nState'); unset = 4 */
     pgStates?: number;
-    /** Programmable generator: the durations as evolution's 'Contents' string, the high durations of every state
+    /** Programmable generator: the durations as the 'Contents' string, the high durations of every state
      *  first, then the low ones, in ticks, space separated, 'v*n' for n equal values in a row; '' / unset = all 1 */
     pgContents?: string;
-    /** Programmable generator run state (evolution ProgrammableGeneratorState): ticks spent in the current state and
+    /** Programmable generator run state: ticks spent in the current state and
      *  the current state (unset = 0); the output level is `on`. Not saved in .circ files */
     pgTicks?: number;
     pgCur?: number;
-    /** Power-on reset: body size (Logisim-evolution 'porsize' 3 / 1 / 2); unset = wide */
+    /** Power-on reset: body size ('porsize' 3 / 1 / 2); unset = wide */
     porSize?: 'wide' | 'medium' | 'narrow';
-    /** Power-on reset: the pulse goes high to low (evolution 'porTransition' 1) or low to high (2); unset = hl */
+    /** Power-on reset: the pulse goes high to low ('porTransition' 1) or low to high (2); unset = hl */
     porTransition?: 'hl' | 'lh';
-    /** Power-on reset: length of the pulse in seconds, 1-10 (evolution 'PorHighDuration'); unset = 2 */
+    /** Power-on reset: length of the pulse in seconds, 1-10 ('PorHighDuration'); unset = 2 */
     porDuration?: number;
     /** Power-on reset: wall-clock time (ms) the running pulse ends at; valid only with porRun of this session */
     porEnd?: number;
@@ -184,79 +184,79 @@ export interface CircuitComponentInstance {
     porDone?: boolean;
     /** Power-on reset: the session porEnd / porDone belong to (a circuit opened later powers on again) */
     porRun?: number;
-    /** Pull resistor: level an otherwise undriven net is pulled to (Logisim 'pull'); unset = 0 */
+    /** Pull resistor: level an otherwise undriven net is pulled to ('pull'); unset = 0 */
     pullValue?: 0 | 1 | 'X';
-    /** Gate output value (Logisim 'out'): 0Z = open collector, Z1 = open emitter; unset = 01 */
+    /** Gate output value ('out'): 0Z = open collector, Z1 = open emitter; unset = 01 */
     outputMode?: '01' | '0Z' | 'Z1';
-    /** Gate inputs (0-based) whose value is inverted before the gate reads it (Logisim 'negateN'); unset = none */
+    /** Gate inputs (0-based) whose value is inverted before the gate reads it ('negateN'); unset = none */
     negated?: number[];
-    /** XOR/XNOR with more than two inputs: odd = parity (odd number of 1s), one = exactly one 1 (Logisim 'xor'); unset = odd */
+    /** XOR/XNOR with more than two inputs: odd = parity (odd number of 1s), one = exactly one 1 ('xor'); unset = odd */
     xorMode?: 'odd' | 'one';
-    /** Plexers (MUX/DEMUX/decoder/priority encoder): output value while disabled by enable 0 (Logisim 'disabled'): 0 or floating (x); unset = 0 */
+    /** Plexers (MUX/DEMUX/decoder/priority encoder): output value while disabled by enable 0 ('disabled'): 0 or floating (x); unset = 0 */
     plexDisabled?: '0' | 'Z';
-    /** Demultiplexer/decoder: unselected outputs float (x) instead of 0 (Logisim 'tristate'); unset = false */
+    /** Demultiplexer/decoder: unselected outputs float (x) instead of 0 ('tristate'); unset = false */
     plexTristate?: boolean;
-    /** Switch: three-state input pin (Logisim Pin 'tristate'): starts floating and a click cycles 0 → 1 → Z; unset = false */
+    /** Switch: three-state input pin ('tristate'): starts floating and a click cycles 0 → 1 → Z; unset = false */
     pinTristate?: boolean;
-    /** Plexers: select (and enable) pins on the bottom/left side or the top/right side (Logisim 'selloc'); unset = bl.
+    /** Plexers: select (and enable) pins on the bottom/left side or the top/right side ('selloc'); unset = bl.
      *  Transistor / transmission gate: the side of the gate (the P gate of a transmission gate); unset = tr */
     selectLoc?: 'bl' | 'tr';
-    /** Arithmetic parts: how operands are read (Logisim 'mode'): two's complement, signed A x unsigned B (multiplier), unsigned; unset = signed for the comparator, unsigned otherwise */
+    /** Arithmetic parts: how operands are read ('mode'): two's complement, signed A x unsigned B (multiplier), unsigned; unset = signed for the comparator, unsigned otherwise */
     arithMode?: 'signed' | 'signedUnsigned' | 'unsigned';
-    /** Shifter: logical left/right, arithmetic right, rotate left/right (Logisim 'shift'); unset = ll */
+    /** Shifter: logical left/right, arithmetic right, rotate left/right ('shift'); unset = ll */
     shiftType?: 'll' | 'lr' | 'ar' | 'rl' | 'rr';
-    /** Bit finder: which bit it looks for (Logisim 'type'); unset = low1 */
+    /** Bit finder: which bit it looks for ('type'); unset = low1 */
     findType?: 'low1' | 'high1' | 'low0' | 'high0';
-    /** Flip-flops / register: when the clock acts (Logisim 'trigger'): edges or levels (D, S-R, register); T, J-K, counter and shift register edges only; unset = rising */
+    /** Flip-flops / register: when the clock acts ('trigger'): edges or levels (D, S-R, register); T, J-K, counter and shift register edges only; unset = rising */
     trigger?: 'rising' | 'falling' | 'high' | 'low';
-    /** Counter: largest value (Logisim 'max'), unsigned; unset = all bits 1 */
+    /** Counter: largest value ('max'), unsigned; unset = all bits 1 */
     counterMax?: number;
-    /** Counter: what a count past the goal does (Logisim 'ongoal'); unset = wrap */
+    /** Counter: what a count past the goal does ('ongoal'); unset = wrap */
     counterGoal?: 'wrap' | 'stay' | 'continue' | 'load';
-    /** Shift register: parallel load and stage outputs (Logisim 'parallel'); unset = true */
+    /** Shift register: parallel load and stage outputs ('parallel'); unset = true */
     shiftParallel?: boolean;
-    /** Shift register: number of stages (Logisim 'length', 1-32); unset = 8 */
+    /** Shift register: number of stages ('length', 1-32); unset = 8 */
     shiftLength?: number;
-    /** Register / counter: stored value, LSB first (x / E bits kept, evolution) */
+    /** Register / counter: stored value, LSB first (x / E bits kept) */
     seqBits?: SignalValue[];
     /** Shift register: stage values, stage 0 = the one the serial input enters, last = OUT; each LSB first */
     shiftStages?: SignalValue[][];
     /**
-     * RAM / ROM: every part follows Logisim-evolution's rules and carries 'evolution'. Unset (or 'logisim') is a
-     * Logisim 2.7.1-rule part of a project file saved before Aşama 7a-3, converted when it is opened
+     * RAM / ROM: every current part carries 'evolution' (the current memory rules). Unset is an
+     * old-rule part of a project file saved before Aşama 7a-3, converted when it is opened
      * (utils/legacyMemory)
      */
     memFlavor?: 'evolution';
-    /** RAM of an older file, 2.7.1 rules: data bus (Logisim 'bus'; unset = combined); read only by the conversion */
+    /** RAM of an older file, old rules: data bus ('bus'; unset = combined); read only by the conversion */
     ramBus?: 'combined' | 'asynch' | 'separate';
-    /** RAM: data bus (evolution 'databus': bidir / bibus / bibusControlled); unset = separate */
+    /** RAM: data bus ('databus': bidir / bibus / bibusControlled); unset = separate */
     ramDataBus?: 'bidir' | 'separate' | 'controlled';
-    /** RAM: read without the clock (evolution 'asyncread'); unset = false */
+    /** RAM: read without the clock ('asyncread'); unset = false */
     ramAsyncRead?: boolean;
     /** RAM, clocked read: the value read at the edge is the one after the write ('raw') or before it ('war'); unset = raw */
     ramReadBehavior?: 'raw' | 'war';
-    /** RAM: one byte enable pin per 8 data bits when wider than 8 (evolution 'byteenables'); unset = false */
+    /** RAM: one byte enable pin per 8 data bits when wider than 8 ('byteenables'); unset = false */
     ramByteEnables?: boolean;
-    /** RAM: clear pin (evolution 'clearpin'); unset = false */
+    /** RAM: clear pin ('clearpin'); unset = false */
     ramClearPin?: boolean;
     /** RAM / ROM contents: pages of MEM_PAGE_SIZE words (missing page or word = 0), shared copy-on-write */
     memPages?: Record<string, number[]>;
-    /** RAM / ROM: last address shown (Logisim MemState current), -1 = none */
+    /** RAM / ROM: last address shown, -1 = none */
     memCurrent?: number;
     /** Dual-port RAM: last address shown for port 1 (memCurrent is port 0's), -1 = none */
     memCurrentB?: number;
     /** Dual-port RAM: last value seen on port 1's clock (lastClk is port 0's) */
     lastClkB?: SignalValue;
-    /** RAM / ROM: outputs as last driven (a memory that does not drive keeps them, like Logisim) */
+    /** RAM / ROM: outputs as last driven (a memory that does not drive keeps them) */
     memOut?: SignalValue[][];
-    /** Random generator: seed (Logisim 'seed', 0 = from the time) */
+    /** Random generator: seed ('seed', 0 = from the time) */
     randomSeed?: number;
     /** Random generator: xoshiro256++ state (4 x 64 bits, hex) and the 64-bit seed it starts from (decimal) */
     randomState?: string[];
     randomStart?: string;
     /** Random generator: RST as last seen (a new seed is read when it goes from 0 to 1) */
     randomLastRst?: SignalValue;
-    /** Older files: the Logisim 2.7.1 generator's state, dropped on the first evaluation */
+    /** Older files: the old generator's state, dropped on the first evaluation */
     randomCur?: string;
     randomInit?: string;
     /** Random generator: current output value (unsigned 32-bit) */
@@ -274,57 +274,57 @@ export interface CircuitComponentInstance {
     subcircuitInternal?: { components: CircuitComponentInstance[]; wires: CircuitWire[] };
     // The IC's internal circuit did not settle in its last evaluation
     oscillating?: boolean;
-    /** DIP switch / LED bar: number of switches / segments (Logisim-evolution 'number' / 'matrixcols', 1-32); unset = 8 */
+    /** DIP switch / LED bar: number of switches / segments ('number' / 'matrixcols', 1-32); unset = 8 */
     ioSize?: number;
     /** DIP switch: switch positions, bit i = switch i+1 (unsigned 32-bit); unset = all off */
     dipBits?: number;
-    /** LED bar: one 1-bit input per segment or one wide input (evolution 'inputtype' column / row); unset = separated */
+    /** LED bar: one 1-bit input per segment or one wide input ('inputtype' column / row); unset = separated */
     ledBarMode?: 'separated' | 'oneWire';
-    /** Dot matrix: columns and rows (Logisim 'matrixcols' / 'matrixrows', 1-32); unset = 5 x 7 */
+    /** Dot matrix: columns and rows ('matrixcols' / 'matrixrows', 1-32); unset = 5 x 7 */
     matrixCols?: number;
     matrixRows?: number;
-    /** Dot matrix: how the inputs drive the dots (Logisim 'inputtype'); unset = column */
+    /** Dot matrix: how the inputs drive the dots ('inputtype'); unset = column */
     matrixInput?: 'column' | 'row' | 'select';
-    /** Dot matrix / LED bar: dot shape (Logisim 'dotshape': circle, square, clusterSegment); unset = square (LED bar: padded) */
+    /** Dot matrix / LED bar: dot shape ('dotshape': circle, square, clusterSegment); unset = square (LED bar: padded) */
     dotShape?: 'circle' | 'square' | 'padded';
-    /** Dot matrix / LED bar: Logisim 'persist' (ticks a dot stays lit), kept for .circ files; the simulator has no tick counter and shows 0 */
+    /** Dot matrix / LED bar: 'persist' (ticks a dot stays lit), kept from older files; the simulator has no tick counter and shows 0 */
     ioPersist?: number;
-    /** 7-segment / hex digit: decimal point input (evolution 'decimalPoint'); unset = true */
+    /** 7-segment / hex digit: decimal point input ('decimalPoint'); unset = true */
     ioDp?: boolean;
-    /** 7-segment: segments light on a 0 (common anode; Logisim 'active' false); unset = active high */
+    /** 7-segment: segments light on a 0 (common anode; 'active' false); unset = active high */
     ioActiveLow?: boolean;
-    /** Displays: colour of a lit segment / dot (Logisim 'color'), CSS hex; unset = the part's default */
+    /** Displays: colour of a lit segment / dot ('color'), CSS hex; unset = the part's default */
     ioOnColor?: string;
-    /** TTL chip: VCC and GND are pins that must be wired (evolution 'VccGndPorts'); unset = false */
+    /** TTL chip: VCC and GND are pins that must be wired ('VccGndPorts'); unset = false */
     ttlVccGnd?: boolean;
-    /** TTL chip: draw the gates / pin functions inside the package (evolution 'ShowInternalStructure'); unset = false */
+    /** TTL chip: draw the gates / pin functions inside the package ('ShowInternalStructure'); unset = false */
     ttlInternal?: boolean;
-    /** Sequential TTL chip: stored values (flip-flop Q, counter / register bits) and last clock levels (evolution ClockState) */
+    /** Sequential TTL chip: stored values (flip-flop Q, counter / register bits) and last clock levels */
     ttlSeq?: { v: SignalValue[]; clk: SignalValue[]; off?: boolean; t?: number[] };
     /**
-     * 74123: external timing parts per half (evolution 1Rext / 1Cext / 2Rext / 2Cext): R in kΩ (2-1000), C in pF
+     * 74123: external timing parts per half (1Rext / 1Cext / 2Rext / 2Cext): R in kΩ (2-1000), C in pF
      * (10 000 - 1 000 000 000); unset = 10 kΩ / 100 nF
      */
     ttlRext?: [number, number];
     ttlCext?: [number, number];
-    /** Joystick: stick position in evolution's units, -14..14 each (0 = centre); unset = centre */
+    /** Joystick: stick position in stick units, -14..14 each (0 = centre); unset = centre */
     joyX?: number;
     joyY?: number;
-    /** Joystick: output width (evolution 'bits', 2-5); unset = 4 */
+    /** Joystick: output width ('bits', 2-5); unset = 4 */
     joyBits?: number;
-    /** Joystick: body colour '#rrggbb' (evolution 'bg'); unset = transparent, as evolution's default */
+    /** Joystick: body colour '#rrggbb' ('bg'); unset = transparent */
     joyBg?: string;
     /** Matrix keypad: pressed keys, bit row * 4 + col; unset = none */
     keypadPressed?: number;
-    /** Matrix keypad: evolution 'mode' (raw = pressed keys pass the row value, pmod = Digilent PmodKYPD active low); unset = raw */
+    /** Matrix keypad: 'mode' (raw = pressed keys pass the row value, pmod = Digilent PmodKYPD active low); unset = raw */
     keypadMode?: 'raw' | 'pmod';
-    /** Matrix keypad: evolution 'size' (large = twice the body); unset = normal */
+    /** Matrix keypad: 'size' (large = twice the body); unset = normal */
     keypadSize?: 'normal' | 'large';
-    /** Matrix keypad: labels of the A, B, C, D, *, # keys (evolution keyALabel ... keyHashLabel, raw mode); unset = the defaults */
+    /** Matrix keypad: labels of the A, B, C, D, *, # keys (raw mode); unset = the defaults */
     keypadKeys?: string[];
-    /** Port I/O: number of pins (evolution 'number', 1-64; pins 32-63 on a second bus); unset = 8 */
+    /** Port I/O: number of pins ('number', 1-64; pins 32-63 on a second bus); unset = 8 */
     portSize?: number;
-    /** Port I/O: evolution 'direction'; unset = inoutSingle */
+    /** Port I/O: 'direction'; unset = inoutSingle */
     portDir?: 'input' | 'output' | 'inoutSingle' | 'inoutMulti';
     /** Port I/O: pins the user set by clicking (bit i known) and their levels (bit i = 1); unset = all floating */
     portPokeKnown?: number;
@@ -334,27 +334,27 @@ export interface CircuitComponentInstance {
     portPokeValHi?: number;
     /** Port I/O, set by the simulator: bit 0 = enable input wired to nothing, bit 1 = data input wired to nothing,
      *  bits 2 / 3 = the same for the second bus (EN1 / IN1)
-     *  (evolution reads such a port as NIL, not as unknown); unset = both wired */
+     *  (such a port reads as unconnected, not as unknown); unset = both wired */
     portOpen?: number;
-    /** Real-time clock: evolution 'timeType' (epoch milliseconds / seconds); unset = ms */
+    /** Real-time clock: 'timeType' (epoch milliseconds / seconds); unset = ms */
     rtcType?: 'ms' | 's';
-    /** Real-time clock: evolution 'porsize' (body size); unset = medium */
+    /** Real-time clock: 'porsize' (body size); unset = medium */
     rtcSize?: 'medium' | 'narrow';
-    /** Binary to BCD converter: input width (evolution 'binvalue', 4-13); unset = 9 */
+    /** Binary to BCD converter: input width ('binvalue', 4-13); unset = 9 */
     binBits?: number;
-    /** Keyboard: buffer length (evolution 'buflen', 1-256); unset = 32 */
+    /** Keyboard: buffer length ('buflen', 1-256); unset = 32 */
     kbdBufLen?: number;
     /** Keyboard: buffered characters (front = next out) and the editing cursor; unset = empty */
     kbdBuf?: string;
     kbdCursor?: number;
-    /** Terminal: rows 1-48 and columns 1-120 (evolution 'rows', 'cols'); unset = 8 x 32 */
+    /** Terminal: rows 1-48 and columns 1-120 ('rows', 'cols'); unset = 8 x 32 */
     ttyRows?: number;
     ttyCols?: number;
-    /** Terminal contents (evolution TtyState): the rows - 1 rows above, the cursor's row index, the row being written */
+    /** Terminal contents: the rows - 1 rows above, the cursor's row index, the row being written */
     ttyLines?: string[];
     ttyRow?: number;
     ttyLast?: string;
-    /** Terminal text colour '#rrggbb' and background '#rrggbbaa' (evolution 'color', 'bg'); unset = black on translucent black */
+    /** Terminal text colour '#rrggbb' and background '#rrggbbaa' ('color', 'bg'); unset = black on translucent black */
     ttyColor?: string;
     ttyBg?: string;
     /** Telnet: TCP port (1-65535, unset = 8000), receive buffer length (unset = 1024), telnet negotiation ('telnetMode') */
@@ -377,7 +377,7 @@ export interface CircuitComponentInstance {
     telnetJoin?: string;
     telnetSrvBuf?: number;
     telnetSrv?: string;
-    /** RGB video (evolution 'RGB Video'): colour model ('color'), reset kind ('reset'), cursor off ('cursor' = No Cursor) */
+    /** RGB video: colour model ('color'), reset kind ('reset'), cursor off ('cursor' = No Cursor) */
     videoColor?: 'rgb888' | 'rgb555' | 'rgb565' | 'rgb444' | 'rgb111' | 'atari' | 'xterm16' | 'xterm256' | 'gray4' | 'vga256';
     videoReset?: 'async' | 'sync';
     videoNoCursor?: boolean;
@@ -385,7 +385,7 @@ export interface CircuitComponentInstance {
     videoWidth?: number;
     videoHeight?: number;
     videoScale?: number;
-    /** RGB video: "Custom" chosen in the resolution list while the size is one of the listed ones (evolution keeps
+    /** RGB video: "Custom" chosen in the resolution list while the size is one of the listed ones (it keeps
      * that choice in an unsaved attribute; it only decides whether the width / height fields are offered) */
     videoCustom?: boolean;
     /** RGB video: the image, 0xRRGGBB per pixel (index y * width + x) in pages of 1024; unset page / pixel = black */
@@ -394,19 +394,19 @@ export interface CircuitComponentInstance {
     videoX?: number;
     videoY?: number;
     videoData?: number;
-    /** Image: the picture as a data URL ("data:image/png;base64,...") or a file path (evolution "Image"); unset = none */
+    /** Image: the picture as a data URL ("data:image/png;base64,...") or a file path; unset = none */
     imageSrc?: string;
     /** Image: frame size in canvas units (unset = 64, at least 1) */
     imageWidth?: number;
     imageHeight?: number;
     /** Image: how the picture fills the frame (unset = 'fit') */
     imageScale?: 'fit' | 'stretch' | 'cover';
-    /** Image: evolution's licence option value (unset = 'Unspecified') and attribution text */
+    /** Image: the licence option value (unset = 'Unspecified') and attribution text */
     imageLicense?: string;
     imageAttribution?: string;
-    /** Image: the frame size was set by hand (evolution userSetDimensions), so a new picture keeps it */
+    /** Image: the frame size was set by hand, so a new picture keeps it */
     imageSized?: boolean;
-    /** Text (Logisim Base "Text"; its text is the label): font as evolution's standard string ("SansSerif bold 16",
+    /** Text (its text is the label): font as a standard string ("SansSerif bold 16",
      * unset = that), colour "#rrggbb" / "#rrggbbaa" (unset = black), alignment of the anchor (unset = center / base) */
     textFont?: string;
     textColor?: string;
@@ -428,16 +428,16 @@ export interface SubcircuitPortDefinition {
   type: 'input' | 'output';
   targetCompId: string; // internal component id (e.g. "sw_A" or "led_out")
   targetPinId: string; // internal pin id
-  /** Bit width of the port, taken from the inner pin when packaged (Logisim: the inner Pin's width); unset = 1 */
+  /** Bit width of the port, taken from the inner pin when packaged; unset = 1 */
   width?: number;
   /**
-   * The inner pin's own label when it differs from name (an unlabelled Logisim Pin gets a made-up name but draws
+   * The inner pin's own label when it differs from name (an unlabelled pin gets a made-up name but draws
    * no label on the drawn appearances); unset = name
    */
   pinLabel?: string;
   /**
-   * Where the inner pin sits and which way it points in the circuit the definition came from (a Logisim file):
-   * the default appearances sort and place the ports by it, as Logisim does; unset = the inner part's own
+   * Where the inner pin sits and which way it points in the circuit the definition came from:
+   * the default appearances sort and place the ports by it; unset = the inner part's own
    * position and turn
    */
   pinAt?: { x: number; y: number; facing: 'east' | 'west' | 'north' | 'south' };
@@ -456,26 +456,26 @@ export interface CustomSubcircuit {
   components: CircuitComponentInstance[];
   wires: CircuitWire[];
   createdAt: number;
-  /** How the IC body is drawn (Logisim-evolution's circuit appearance); unset = our own chip look */
+  /** How the IC body is drawn (the circuit appearance); unset = our own chip look */
   appearance?: SubcircuitAppearance;
 }
 
 /**
- * Logisim-evolution circuit appearance attribute: 'classic' (Logisim 2.7.1's box), 'evolution' (the Holy Cross
- * box; evolution's option value "evolution"), 'nameStrip' (evolution's own look), 'custom' (drawn in the
+ * Circuit appearance: 'classic' (a plain box), 'evolution' (name on top: the
+ * name above the box, labels inside), 'nameStrip' (pin stubs and a name strip), 'custom' (drawn in the
  * appearance editor) plus our own 'chip'
  */
 export type SubcircuitAppearanceStyle = 'chip' | 'classic' | 'evolution' | 'nameStrip' | 'custom';
 
 export interface SubcircuitAppearance {
   style: SubcircuitAppearanceStyle;
-  /** The drawing of a custom appearance, in evolution's appearance coordinates (bottom first) */
+  /** The drawing of a custom appearance, in appearance coordinates (bottom first) */
   shapes?: AppearanceShape[];
-  /** Evolution's "fixed size" for the named box (nameStrip style); unset = false like a new evolution circuit */
+  /** "Fixed size" for the name strip box (nameStrip style); unset = false like a new circuit */
   fixedSize?: boolean;
 }
 
-/** Evolution's DrawAttr paint type: stroke only (default), fill only, or both */
+/** Paint type: stroke only (default), fill only, or both */
 export type AppearancePaintType = 'stroke' | 'fill' | 'both';
 
 /** Stroke and fill of a fillable draw shape (defaults: stroke, width 1, black stroke, white fill) */
@@ -488,7 +488,7 @@ export interface AppearancePaint {
 }
 
 /**
- * One object of an appearance drawing (evolution com.cburch.draw.shapes + the port and anchor elements):
+ * One object of an appearance drawing (the draw shapes + the port and anchor elements):
  * rect (round rect when rx is set), oval (bounding box), line, poly (polygon when closed), quadratic curve,
  * text (x, y = alignment point), image, port (a connection point of the IC, by port id) and the anchor
  * (the instance location and the default facing)
@@ -520,7 +520,7 @@ export type AppearanceShape =
   | AppearanceDynamicShape;
 
 /**
- * Evolution's dynamic appearance elements (DynamicElement, the visible-* tags): a part somewhere inside the
+ * Dynamic appearance elements (the visible-* tags): a part somewhere inside the
  * circuit shown live on the IC body. The name is the tag without "visible-".
  */
 export type AppearanceDynamicElement =
@@ -537,7 +537,7 @@ export type AppearanceDynamicElement =
   | 'ledbar'
   | 'matrix-keypad';
 
-/** Font of a dynamic element's label or value (evolution writes family, size, style) */
+/** Font of a dynamic element's label or value (family, size, style) */
 export interface AppearanceFont {
   family: string;
   size: number;
@@ -548,29 +548,29 @@ export interface AppearanceFont {
 export interface AppearanceDynamicShape {
   kind: 'dynamic';
   element: AppearanceDynamicElement;
-  /** Top-left corner and size (evolution's bounds, without the stroke) */
+  /** Top-left corner and size (the bounds, without the stroke) */
   x: number;
   y: number;
   width: number;
   height: number;
   /**
    * Ids of the parts leading to the shown one: path[0] is in this circuit, every later one inside the IC before
-   * it (evolution's DynamicElement.Path)
+   * it (the element's path)
    */
   path: string[];
-  /** Where the shown part's label goes (evolution 'label'); unset = none */
+  /** Where the shown part's label goes ('label'); unset = none */
   label?: 'top' | 'bottom' | 'left' | 'right' | 'center';
   /** Label font; unset = SansSerif plain 7 */
   labelFont?: AppearanceFont;
   /** Label colour; unset = dark grey (#404040) */
   labelColor?: string;
-  /** Outline width (LED, RGB LED, dot matrix, LED bar; evolution 'stroke-width'); unset = 0 (a new element, or one read without the attribute) */
+  /** Outline width (LED, RGB LED, dot matrix, LED bar; 'stroke-width'); unset = 0 (a new element, or one read without the attribute) */
   strokeWidth?: number;
-  /** LED / RGB LED radius (evolution 'value-radius', 1-20); unset = 5 */
+  /** LED / RGB LED radius ('value-radius', 1-20); unset = 5 */
   radius?: number;
-  /** 7-segment / hex digit (1-6, unset 2) or dot matrix / LED bar (1-10, unset 4) scale (evolution 'value-scale') */
+  /** 7-segment / hex digit (1-6, unset 2) or dot matrix / LED bar (1-10, unset 4) scale ('value-scale') */
   scale?: number;
-  /** Register / counter / probe value font (evolution 'value-font-*'); unset = monospaced plain 10 */
+  /** Register / counter / probe value font ('value-font-*'); unset = monospaced plain 10 */
   valueFont?: AppearanceFont;
 }
 
@@ -594,14 +594,14 @@ export interface CircuitWire {
   toPinId: string;
   value: SignalValue;
   hasConflict?: boolean;
-  // Still changing when the simulation gave up settling (Logisim's oscillation points)
+  // Still changing when the simulation gave up settling (oscillation points)
   oscillating?: boolean;
   branchPoint?: { x: number; y: number };
   /** Bit width of the wire's net, taken from the pins on it (unset = 1) */
   width?: number;
   /** Bits of a net wider than 1, LSB first (`value` then holds summarizeBits of them) */
   bits?: SignalValue[];
-  /** Pins of different widths meet on this net (Logisim "Incompatible widths"); the net reads x */
+  /** Pins of different widths meet on this net ("Incompatible widths"); the net reads x */
   widthError?: boolean;
   /** Distinct pin widths meeting on a width-error net, ascending (shown as "Uyumsuz genişlik: 8 / 4") */
   widthList?: number[];
@@ -623,12 +623,12 @@ export interface CircuitPreset {
   wires: CircuitWire[];
 }
 
-// Truth-table output cell as in Logisim-evolution: '-' = don't care (output X or Z),
+// Truth-table output cell: '-' = don't care (output X or Z),
 // 'E' = conflicting drivers, '@' = the circuit oscillates for this row
 export type TruthTableEntry = 0 | 1 | '-' | 'E' | '@';
 
 // One truth-table column = one bit. A part wider than 1 bit gives one column per bit, MSB first
-// (Logisim-evolution Analyze: "A[2] A[1] A[0]"); its columns share `group` (the part's name) and `width`.
+// ("A[2] A[1] A[0]"); its columns share `group` (the part's name) and `width`.
 export interface TruthTableColumn {
   id: string;
   name: string;

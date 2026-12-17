@@ -1,4 +1,4 @@
-// SoC PIO body, after evo's SocPio.paintInstance: the title at (210,50), an "Input pins" box (40,80,340x40) and an
+// SoC PIO body: the title at (210,50), an "Input pins" box (40,80,340x40) and an
 // "Output pins" / "Bi-directional pins" box (40,0,340x40) with the bit numbers (every bit up to 9 bits, else 0 and
 // N-1), the pin names Reset and IRQ, and the bus bar (45,61,330x18): green with the bus name, red when not connected.
 import type { ReactNode } from 'react';
@@ -14,7 +14,7 @@ const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
 function bitNumbers(width: number, y: number, cls: string): ReactNode[] {
   const nums = width > 9 ? [0, width - 1] : Array.from({ length: width }, (_, b) => b);
-  // evo draws N-1 at 380 - 10 N (= the pin's x) when the bits do not fit
+  // N-1 is drawn at 380 - 10 N (= the pin's x) when the bits do not fit
   return nums.map((b) => (
     <text key={b} x={bitX(b)} y={y} textAnchor="middle" dominantBaseline="central" className={cls}>
       {b}

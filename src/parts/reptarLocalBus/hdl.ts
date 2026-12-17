@@ -1,13 +1,13 @@
-// Reptar Local Bus HDL, after evo's ReptarLocalBusHdlGeneratorFactory (VHDL only there; Verilog here is the same
-// circuit). A helper module named LocalBus (evo forces the entity name to the label) turns the bus pins around:
+// Reptar Local Bus HDL (VHDL and Verilog describe the same
+// circuit). A helper module named LocalBus (the entity name is the label) turns the bus pins around:
 //   FPGA_in(0..3)   -> nCS3, nADV_ALE, RE_nOE, nWE          (from the board's CPU)
 //   FPGA_in(4..12)  -> Addr_LB_o(0..8)                      (upper address bits A15..A23)
 //   FPGA_out(0..1)  <- not WAIT3_i, not IRQ_i
 //   Addr_Data_LB_io <-> 16 Xilinx IOBUFs (LVCMOS18, 12 mA, fast), T = Addr_Data_LB_tris_i (1 = read the pins)
-// FPGA_in / FPGA_out / Addr_Data_LB_io are top-level ports of the design (evo's bubble buses), mapped on the
+// FPGA_in / FPGA_out / Addr_Data_LB_io are top-level ports of the design, mapped on the
 // board's LocalBus resource (13 inputs, 2 outputs, 16 bidirectional pins, the same order).
 //
-// Two mistakes of evo's text are not copied: it assigns FPGA_in(11 DOWNTO 4), 8 bits, to the 9-bit Addr_LB_o, and its
+// Two common mistakes are avoided: assigning FPGA_in(11 DOWNTO 4), 8 bits, to the 9-bit Addr_LB_o, and its
 // IOBUF generic map misses the comma after IOSTANDARD; neither compiles.
 import type { CircuitComponentInstance } from '../../types/circuit';
 import type { HdlContext, HdlLang } from '../registry';
@@ -121,7 +121,7 @@ export function reptarLocalBusHdl(comp: CircuitComponentInstance, ctx: HdlContex
   const label = comp.label || LOCAL_BUS_NAME;
   const fpgaIn = ctx.topPort(`${label}_FPGA_in`, 'in', FPGA_IN_WIDTH);
   if (fpgaIn === null) {
-    // Inside an IC: its module has no FPGA pins (evo passes them up as bubbles; ours stay at the top level)
+    // Inside an IC: its module has no FPGA pins (they stay at the top level)
     ctx.comment(t('hdl.insideIcComment'));
     comp.outputs.forEach((p, i) => ctx.assign(i, zeros(ctx.lang, p.width ?? 1, ctx.zero)));
     ctx.warn(t('hdl.insideIc'));

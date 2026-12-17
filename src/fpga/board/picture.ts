@@ -1,4 +1,4 @@
-// Board photo codec of the Logisim-evolution board XML (evo fpga/file/ImageXmlFactory.java).
+// Board photo codec of the board XML format.
 //
 // Format 2 (PixelRGB starts with '@'): the bytes of a JPEG file, each byte written as one or two characters of a
 // per-file code table. The table hands the 64 one-character codes to the most frequent bytes and the two-character
@@ -22,12 +22,12 @@ export class BoardPictureError extends Error {
 }
 
 /**
- * Code table entry k is the code of byte value (k + 128) & 0xff: evo indexes the table with a signed Java byte
+ * Code table entry k is the code of byte value (k + 128) & 0xff: the format indexes the table with a signed byte
  * plus 128.
  */
 const tableIndex = (byte: number) => (byte + 128) & 0xff;
 
-/** evo createCodeTable: counts per table index, then a stable sort from most to least frequent */
+/** The code table: counts per table index, then a stable sort from most to least frequent */
 function createCodeTable(bytes: Uint8Array): string[] {
   const counts = new Array<number>(256).fill(0);
   for (const b of bytes) counts[tableIndex(b)]++;
@@ -37,7 +37,7 @@ function createCodeTable(bytes: Uint8Array): string[] {
   return table;
 }
 
-/** Encodes a JPEG file as evo does: returns the TableData and PixelRGB attribute values */
+/** Encodes a JPEG file for the board XML: returns the TableData and PixelRGB attribute values */
 export function encodeBoardPicture(jpeg: Uint8Array): { codeTable: string; pixels: string } {
   const table = createCodeTable(jpeg);
   const out: string[] = [FORMAT2_MARK];

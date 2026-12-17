@@ -207,7 +207,7 @@ import { te } from '../utils/engineText';
 import i18n, { SUPPORTED_LANGUAGES } from '../i18n';
 import MemoryHexEditor from './MemoryHexEditor';
 
-// A custom IC with a drawn appearance (Logisim classic / evolution / custom): its shapes, a dashed frame when selected.
+// A custom IC with a drawn appearance (classic / name on top / custom): its shapes, a dashed frame when selected.
 // The IC part (src/parts/subcircuit) draws the chip look itself and asks here for the drawn one.
 setIcHost({
   drawAppearance(comp, { isSelected, dark }) {
@@ -277,7 +277,7 @@ export interface CircuitSheet {
   chrono?: ChronoSettings;
 }
 
-// Pin dot colour per signal value (Logisim: blue = floating/unknown, red = error)
+// Pin dot colour per signal value (blue = floating/unknown, red = error)
 const pinDotFill = (v: SignalValue): string =>
   v === 1 ? '#16a34a' : v === 'E' ? '#ef4444' : v === 'Z' || v === 'X' ? '#4f46e5' : '#64748b';
 
@@ -313,7 +313,7 @@ const truthEntryTextClass = (v: TruthTableEntry): string =>
     ? 'text-indigo-500 font-bold'
     : 'text-slate-400';
 
-// Probe display bases (Logisim RadixOption)
+// Probe display bases
 
 /**
  * Adds the parts of the component registry (Aşama 6+) to the desktop toolbox: each into its built-in group, or
@@ -545,7 +545,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Selected preset (null by default for clean start)
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
 
-  // Active wiring state (Logisim WiringTool: direction-locked orthogonal segment drawing)
+  // Active wiring state (direction-locked orthogonal segment drawing)
   const [wiringFrom, setWiringFrom] = useState<{
     compId: string;
     pinId: string;
@@ -643,7 +643,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // The active sheet's chronogram settings live on the sheet, so the autosave and the project file keep them:
   // - time source: undefined = automatic (the first clock by location, step mode without clocks), null = step mode
   // - selection: keys in display order + the top-level keys known then; null = automatic (every top-level loggable
-  //   signal in evolution's default order)
+  //   signal in the default order)
   // - display base of wide signals by key (unset = hexadecimal)
   const activeChrono = sheets.find((s) => s.id === activeSheetId)?.chrono;
   const chronoClockChoice = activeChrono?.clock;
@@ -651,7 +651,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const chronoRadix = activeChrono?.radix;
   const updateChrono = (patch: Partial<ChronoSettings>) =>
     setSheets((prev) => prev.map((s) => (s.id === activeSheetId ? { ...s, chrono: { ...s.chrono, ...patch } } : s)));
-  // Another sheet is another circuit: its log starts over (evolution keeps one log model per circuit state)
+  // Another sheet is another circuit: its log starts over (one log model per circuit state)
   useEffect(() => {
     setChronoLog(emptyChronoLog());
   }, [activeSheetId]);
@@ -882,7 +882,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     type: 'corner1' | 'corner2' | 'segment' | 'waypoint';
     index?: number;
   } | null>(null);
-  // Wire drag-to-branch state (pull branch from anywhere on wire like Logisim)
+  // Wire drag-to-branch state (pull a branch from anywhere on a wire)
   const wireDragStartRef = useRef<{
     wireId: string;
     fromCompId: string;
@@ -935,7 +935,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const svgRef = useRef<SVGSVGElement | null>(null);
   const canvasContainerRef = useRef<HTMLDivElement | null>(null);
 
-  // Subcircuit appearance editor (Logisim-evolution's appearance view) and the IC right-click menu
+  // Subcircuit appearance editor and the IC right-click menu
   const [appearanceEditDefId, setAppearanceEditDefId] = useState<string | null>(null);
   const [icMenu, setIcMenu] = useState<{ x: number; y: number; defId: string } | null>(null);
 
@@ -952,7 +952,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   /**
    * A new appearance for a subcircuit: saved as a new definition object (the layout cache is keyed by it), then
    * every instance in every sheet and inside every other IC is re-laid (anchor kept in place, turned with the
-   * anchor's facing, as evolution) and its wires re-routed to the moved pins. The active sheet's change is one
+   * anchor's facing) and its wires re-routed to the moved pins. The active sheet's change is one
    * undo step that also brings the old appearance back.
    */
   const applySubcircuitAppearance = (defId: string, appearance: SubcircuitAppearance | undefined, opts?: { skipActive?: boolean }) => {
@@ -1003,7 +1003,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     [components, wires, annotations]
   );
 
-  // Put a circuit on the canvas the way every edit does: Logisim WireRepair + simulation.
+  // Put a circuit on the canvas the way every edit does: wire repair + simulation.
   // Synthesised, imported or pasted wires are pin-to-pin connections that still need routing.
   const commitCircuit = (nextComps: CircuitComponentInstance[], nextWires: CircuitWire[]) => {
     const repaired = repairWires(nextWires, nextComps);
@@ -1083,7 +1083,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Continuous Clock Generator Loop. A clock with its own clockRateHz (set from its toolbar)
   // runs at that rate, the others follow the global clockHz. Clocks of one rate get a tick
   // together every half period (500 / hz ms) and take the level their high / low durations and
-  // phase give for that tick (Logisim).
+  // phase give for that tick.
   // Programmable generators take the simulation's global tick: they always run at the global clockHz (each ticked
   // part names its rate, PartTick.rateHz)
   const clockRatesKey = components
@@ -1362,7 +1362,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     };
   }, [isRunning, clockRatesKey]);
 
-  // 74123 pulses run on the run clock, which only advances while the simulation runs (evolution freezes them too)
+  // 74123 pulses run on the run clock, which only advances while the simulation runs (they freeze while it stops)
   useEffect(() => {
     setTtlRunning(isRunning);
   }, [isRunning]);
@@ -1381,7 +1381,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     };
     scan(components);
     if (soonest === Infinity) return;
-    // Browser timers are coarse (a few ms); a shorter pulse ends on the first wake-up, as in evolution
+    // Browser timers are coarse (a few ms); a shorter pulse ends on the first wake-up
     const timer = setTimeout(() => {
       setComponents((prev) => {
         const sim = runSim(prev, wires);
@@ -1406,7 +1406,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   );
 
   // Parts whose outputs change on the wall clock by themselves (a power-on reset pulse ends whether the simulation
-  // runs or not, evolution's Swing timer; a real-time clock, inside ICs too): simulate again when the soonest one is due
+  // runs or not; a real-time clock, inside ICs too): simulate again when the soonest one is due
   const partWake = useMemo(() => {
     let soonest = Infinity;
     const now = wallClockNow();
@@ -1449,7 +1449,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       const saved = localStorage.getItem('logic_workspace_autosave');
       if (saved) {
         const data = JSON.parse(saved, projectReviver);
-        // 2.7.1-rule RAM / ROM parts of an older session follow evolution's rules from now on
+        // RAM / ROM parts of an older session that follow the old memory rules are converted
         let legacyReport = emptyLegacyReport();
         const upgrade = <T extends { components?: CircuitComponentInstance[]; wires?: CircuitWire[] }>(c: T): T => {
           const r = upgradeLegacyCircuit(c);
@@ -1673,7 +1673,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   };
 
   // Toggle interactive switch directly on canvas (First click selects and opens HUD menu, second click toggles)
-  // Click on one bit of a wide switch (Logisim Pin): flips that bit
+  // Click on one bit of a wide switch: flips that bit
   const handleToggleSwitchBit = (e: React.MouseEvent, compId: string, bit: number) => {
     e.stopPropagation();
     if (!selectedCompIds.includes(compId)) {
@@ -1760,7 +1760,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           showToast(tc('toast.imageAlreadyFits', { width: shown.width, height: shown.height }));
           return;
         }
-        // evolution: the picture is replaced; in fit mode the frame takes the new picture size
+        // the picture is replaced; in fit mode the frame takes the new picture size
         const cmd = cfg.scale === 'fit' ? { src: r.src, width: r.to.width, height: r.to.height } : { src: r.src };
         applyAttrRef.current(imageEditAttr, JSON.stringify(cmd), [compId]);
         showToast(tc('toast.imageResampled', { fromWidth: r.from.width, fromHeight: r.from.height, toWidth: r.to.width, toHeight: r.to.height }), 5000);
@@ -1775,8 +1775,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       delete imageToolRef.current[compId];
     }
   };
-  // A picture pasted from the clipboard becomes a new Image at (100, 100) or the nearest free spot (evolution
-  // pasteSystemClipboardImage: PNG, the frame set to the picture size)
+  // A picture pasted from the clipboard becomes a new Image at (100, 100) or the nearest free spot (PNG,
+  // the frame set to the picture size)
   const addPastedImage = (src: string, width: number, height: number) => {
     recordHistory();
     const probe = configureImage(createComponentInstance('image', 0, 0), { src, width, height, sized: true });
@@ -1814,9 +1814,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       return;
     }
     setComponents((prev) => {
-      // A registry part acts on the click itself (evolution's poke: a power-on reset starts its pulse again, a
+      // A registry part acts on the click itself (a poke: a power-on reset starts its pulse again, a
       // programmable generator takes one tick of its own), or the click is one tick for every ticked part (a clock,
-      // as Logisim's poke: "all clocks tick together")
+      // as a poke does: "all clocks tick together")
       const poked = prev.find((c) => c.id === compId);
       const def = poked && getPart(poked.type);
       if (!def?.poke && !def?.tick?.pokeTicksAll) return prev;
@@ -1855,7 +1855,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     });
   };
 
-  // Aşama 5a pokes (evolution's poke tool): the part changes its own state, then the circuit runs again
+  // Aşama 5a pokes: the part changes its own state, then the circuit runs again
   const pokeComponent = (compId: string, fn: (c: CircuitComponentInstance) => CircuitComponentInstance) => {
     setComponents((prev) => {
       let changed = false;
@@ -1872,7 +1872,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     });
   };
 
-  // Pass / two-way switch click (first click selects the part): the lever moves, as evolution's poke
+  // Pass / two-way switch click (first click selects the part): the lever moves
   const handleExtraSwitch = (e: React.MouseEvent, compId: string) => {
     e.stopPropagation();
     if (!selectedCompIds.includes(compId)) {
@@ -1885,7 +1885,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     pokeComponent(compId, (c) => ({ ...c, state: { ...c.state, switchClosed: !c.state.switchClosed } }));
   };
 
-  // Port I/O pin click (first click selects the part): floating -> 0 -> 1 -> floating, as evolution's PortPoker
+  // Port I/O pin click (first click selects the part): floating -> 0 -> 1 -> floating
   const handlePortPin = (e: React.MouseEvent, compId: string, pin: number) => {
     e.stopPropagation();
     if (!selectedCompIds.includes(compId)) {
@@ -1896,7 +1896,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     pokeComponent(compId, (c) => togglePortPin(c, pin));
   };
 
-  // Matrix keypad: the key goes down on mouse down and up on the next mouse up anywhere (one key at a time, as evolution)
+  // Matrix keypad: the key goes down on mouse down and up on the next mouse up anywhere (one key at a time)
   const handleKeypadDown = (e: React.MouseEvent, compId: string, row: number, col: number) => {
     if (e.button !== 0 || !selectedCompIds.includes(compId)) return; // the first click selects / drags the part
     e.stopPropagation();
@@ -1908,7 +1908,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     window.addEventListener('mouseup', release);
   };
 
-  // Joystick: drag the stick (evolution units = half our pixels, from the body centre, in screen directions); release
+  // Joystick: drag the stick (stick units = half our pixels, from the body centre, in screen directions); release
   // puts it back in the middle. Like the other pokes, only a selected joystick takes the drag.
   const handleJoystickDown = (e: React.MouseEvent, comp: CircuitComponentInstance) => {
     if (e.button !== 0 || !selectedCompIds.includes(comp.id) || !svgRef.current) return;
@@ -1934,7 +1934,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     window.addEventListener('mouseup', up);
   };
 
-  // Slider: as evolution's Poker, a press on the knob (its 12 x 12 hit box) starts a drag that moves the knob with the
+  // Slider: a press on the knob (its 12 x 12 hit box) starts a drag that moves the knob with the
   // mouse along the track. Only a selected slider takes it; elsewhere the press selects / moves the part
   const handleSliderDown = (e: React.MouseEvent, comp: CircuitComponentInstance) => {
     if (e.button !== 0 || !selectedCompIds.includes(comp.id) || !svgRef.current) return;
@@ -2132,7 +2132,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     }
   }, [components, isRunning, isSoundMuted, soundRateMuted, clockHz, getAudioContext]);
 
-  // Logisim-evolution buzzers: each sounding one (inside subcircuits too) loops the clip evolution's sound thread
+  // Tone generators: each sounding one (inside subcircuits too) loops the clip a sound thread
   // would build for it, made again when its frequency, volume, duty cycle or settings change
   const toneGeneratorSoundsRef = useRef(new Map<string, { src: AudioBufferSourceNode; key: string }>());
   useEffect(() => {
@@ -2322,14 +2322,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       return;
     }
 
-    // Logisim-style wiring: if a wire is currently active and user clicks on canvas, finish it at that point
+    // Wiring: if a wire is currently active and user clicks on canvas, finish it at that point
     if (e.button === 0 && wiringFrom) {
       const coords = getCanvasCoords(e);
       finishWireAtPoint(coords);
       return;
     }
 
-    // Normal left-click on canvas: first check if user clicked on or near an existing wire (Logisim WiringTool starts wire from any wire point)
+    // Normal left-click on canvas: first check if user clicked on or near an existing wire (a wire can start from any wire point)
     if (e.button === 0 && !wiringFrom) {
       const coords = getCanvasCoords(e);
 
@@ -2394,7 +2394,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const coords = getCanvasCoords(e);
     if (!draggingCompId) setMousePos(coords);
 
-    // Update Logisim WiringTool locked direction when dragging a wire
+    // Update the wiring tool's locked direction when dragging a wire
     if (wiringFrom) {
       const curSnap = snapPt10(coords);
       const startSnap = snapPt10({ x: wiringFrom.x, y: wiringFrom.y });
@@ -2718,7 +2718,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // ---- Telnet parts (Aşama 5c-2b, 7d-1). Desktop: each part asks the main process for the TCP server on its port
   // (shared per port, see electron/telnetServer.cjs); client bytes go into the port's shared buffer once (the
-  // engine keeps every part's copy identical, like evolution's ServerHolder), and the bytes the
+  // engine keeps every part's copy identical), and the bytes the
   // circuit sends go to the newest client once per port (telnetOutgoing). Web: no sockets, a part's terminal
   // window is a client of its port. Only the parts of the open sheet's top level are served (not inside an IC).
   const ldsNet = useMemo(() => getLdsNet(), []);
@@ -3163,7 +3163,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     reader.onload = (event) => {
       const text = (event.target?.result as string) || '';
 
-      // Logisim .circ files are no longer opened (the program is independent of Logisim)
+      // .circ files are no longer opened (the program has its own file format)
       if (file.name.toLowerCase().endsWith('.circ') || text.trim().startsWith('<')) {
         alert(tc('alert.circNotSupported'));
         return;
@@ -3172,7 +3172,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       // Standard JSON circuit parsing
       try {
         const json = JSON.parse(text, projectReviver);
-        // 2.7.1-rule RAM / ROM parts of an older file follow evolution's rules from now on
+        // RAM / ROM parts of an older file that follow the old memory rules are converted
         let legacyReport = emptyLegacyReport();
         const upgrade = <T extends { components?: CircuitComponentInstance[]; wires?: CircuitWire[] }>(c: T): T => {
           const r = upgradeLegacyCircuit(c);
@@ -3648,7 +3648,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   };
 
 
-  // Resolves wire start point snapped to 10px grid (Logisim Wire.e0)
+  // Resolves wire start point snapped to 10px grid
   const getWireStartPt = (wire: CircuitWire): WirePoint => {
     if (wire.startPoint) return snapPt10(wire.startPoint);
     if (wire.branchPoint) return snapPt10(wire.branchPoint);
@@ -3659,7 +3659,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     return { x: 0, y: 0 };
   };
 
-  // Resolves wire end point snapped to 10px grid (Logisim Wire.e1)
+  // Resolves wire end point snapped to 10px grid
   const getWireEndPt = (wire: CircuitWire, startPt: WirePoint): WirePoint => {
     if (wire.endPoint) return snapPt10(wire.endPoint);
     if (wire.toPinId) {
@@ -3689,8 +3689,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     return getClosestPointOnWire(dummyWire, p1, p2, click);
   };
 
-  // Logisim WiringTool.mouseReleased: creates 1 or 2 atomic orthogonal segments (or shortens an existing wire),
-  // then runs Logisim's repairWires() (merge collinear + split at T-junctions) and simulates the circuit.
+  // Wiring tool mouse release: creates 1 or 2 atomic orthogonal segments (or shortens an existing wire),
+  // then runs repairWires() (merge collinear + split at T-junctions) and simulates the circuit.
   const finishWireAtPoint = (point: { x: number; y: number }) => {
     if (!wiringFrom) return;
 
@@ -3705,7 +3705,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     recordHistory();
 
     setWires((prev) => {
-      // 1. Check Logisim computeWireShortening first (dragging an existing wire endpoint inward along itself)
+      // 1. Check computeWireShortening first (dragging an existing wire endpoint inward along itself)
       const shorten = computeWireShortening(prev, startPt, endPt, getWireStartPt, getWireEndPt);
       let candidateWires: CircuitWire[];
 
@@ -3725,7 +3725,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           );
         }
       } else {
-        // 2. Otherwise compute the 1 or 2 orthogonal segments from Logisim's direction-locked L-bend
+        // 2. Otherwise compute the 1 or 2 orthogonal segments from the direction-locked L-bend
         const dir = computeWireDirection(startPt, endPt, wiringFrom.direction || DIR_NONE);
         const segs = getWiringToolSegments(startPt, endPt, dir, components, prev);
         if (segs.length === 0) return prev;
@@ -3753,7 +3753,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     setWiringFrom(null);
   };
 
-  // Connect active wiring to a component pin using Logisim's unified segment + repairWires architecture
+  // Connect active wiring to a component pin using the unified segment + repairWires architecture
   const connectToPin = (_comp: CircuitComponentInstance, pin: CircuitPin) => {
     if (!wiringFrom) return;
     finishWireAtPoint({ x: pin.x, y: pin.y });
@@ -4273,7 +4273,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   };
 
   // Chronogram: the loggable signals (one group of rows per part) and their current values, built in one pass so
-  // the signal list and the recorded values always agree. Order and time source as evolution's log Model.
+  // the signal list and the recorded values always agree. Order and time source as the log model's.
   const chronoProbe = useMemo(() => {
     type Row = Omit<ChronoSignal, 'color'> & { value: WaveformValue; color?: string };
     const groups: { id: string; x: number; y: number; input: boolean; clock: boolean; rows: Row[] }[] = [];
@@ -4286,7 +4286,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       if (own) rows.push(...own.rows(c, name));
       return rows;
     };
-    // evolution counts Button, Clock, input Pin and Random as inputs
+    // Button, Clock, input Pin and Random count as inputs
     const isInputPart = (c: CircuitComponentInstance, rows: Row[]) =>
       rows[0].kind === 'clock' || rows[0].kind === 'input' || !!getPart(c.type)?.chrono?.input;
 
@@ -4316,7 +4316,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       );
     const topLevel = toSignals(groups);
 
-    // Parts inside subcircuit instances (evolution's ComponentSelector tree): keys `${instance}/${innerKey}`,
+    // Parts inside subcircuit instances (a tree of components): keys `${instance}/${innerKey}`,
     // names `${instance}/${innerName}`; offered in the signal picker, never selected automatically
     const subNodes = (list: CircuitComponentInstance[], keyPrefix: string, namePrefix: string): ChronoTreeNode[] =>
       list.flatMap((c) => {
@@ -4347,7 +4347,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   }, [components, chronoClockChoice, chronoSelection, sheets, activeSheetId]);
   const chronoSignals = chronoProbe.signals;
 
-  // Record on every change of the circuit while the panel is open (evolution: every propagation that changed a
+  // Record on every change of the circuit while the panel is open (every propagation that changed a
   // value), also while the simulation is stopped (switch clicks, single steps)
   // (part delays: with the slices of the runs that made these parts, recorded once)
   useEffect(() => {
@@ -4359,7 +4359,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showWaveform, isWaveformPaused, chronoProbe, chronoLimit]);
 
-  // Log file output (evolution FilePanel + LogThread): kept here, so closing the panel does not lose it
+  // Log file output: kept here, so closing the panel does not lose it
   const chronoLogFile = useChronoLogFile({
     samples: chronoLog.samples,
     signals: chronoSignals,
@@ -4379,7 +4379,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         return;
       }
 
-      // Keyboard part (evolution Keyboard.Poker): while one is selected, typed characters go into its buffer and the
+      // Keyboard part: while one is selected, typed characters go into its buffer and the
       // canvas shortcuts on those keys (Delete, Backspace, R, + - 0 /, space, arrows) wait; Esc releases it as usual
       const kbdId = shortcutActionsRef.current.selectedKeyboard();
       if (kbdId && !e.altKey) {
@@ -4392,7 +4392,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           poke(kbdId, (c) => keyboardKey(c, edit));
           return;
         }
-        // the control characters evolution takes: backspace, newline, form feed (also as Ctrl+H, Ctrl+J, Ctrl+L)
+        // the control characters the part takes: backspace, newline, form feed (also as Ctrl+H, Ctrl+J, Ctrl+L)
         const ctrlCodes: Record<string, number> = { h: 8, j: 10, l: 12 };
         let code: number | undefined;
         if (!ctrl && e.key === 'Enter') code = 10;
@@ -4476,7 +4476,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         return;
       }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'v' || e.key === 'V')) {
-        // A picture on the system clipboard wins over copied parts (evolution); only the paste event can see it, so
+        // A picture on the system clipboard wins over copied parts; only the paste event can see it, so
         // the copied parts are pasted there, or here shortly after when the browser sends no paste event
         if (pendingPasteRef.current) clearTimeout(pendingPasteRef.current);
         pendingPasteRef.current = window.setTimeout(() => {
@@ -4766,7 +4766,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     return null;
   };
 
-  // Compute Logisim solder dots (locations with >= 3 wire endpoints)
+  // Compute solder dots (locations with >= 3 wire endpoints)
   const circuitJunctions = useMemo(() => {
     return computeCircuitJunctions(wires, getWireStartPt, getWireEndPt, findPinById);
   }, [wires, components]);
@@ -4784,7 +4784,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     return labelled;
   }, [wires]);
 
-  // Wire jumper bridges removed - Logisim standard flat crossings with solder junction dots
+  // Wire jumper bridges removed - flat crossings with solder junction dots
 
   // Generated Truth Table for active circuit: 2^N full simulations, so only while its window is open
   const truthTableData = useMemo(() => {
@@ -4823,7 +4823,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     () => wires.some((w) => w.oscillating) || components.some((c) => c.state.oscillating),
     [wires, components]
   );
-  // Like Logisim, an oscillation stops the clocks; Run again only resumes once the circuit settles
+  // An oscillation stops the clocks; Run again only resumes once the circuit settles
   useEffect(() => {
     if (hasOscillation && isRunning) {
       setIsRunning(false);
@@ -5952,7 +5952,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     );
   };
 
-  // Render Desktop Left Component Toolbox (Logisim Explorer Panel)
+  // Render Desktop Left Component Toolbox (explorer panel)
   const renderDesktopLeftToolbox = () => {
     const isDark = cadTheme === 'dark';
     const q = desktopToolboxSearch.trim().toLowerCase();
@@ -8127,7 +8127,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               if (!fromPin && !wire.branchPoint && !wire.startPoint) return null;
               if (!toPin && !wire.endPoint) return null;
 
-              // Logisim colours: a multi-bit wire is one colour (black, here the theme's ink), an
+              // Wire colours: a multi-bit wire is one colour (black, here the theme's ink), an
               // unknown bundle gray, a width error orange; only 1-bit wires show 0/1/x levels
               const wireWidth = wire.width ?? 1;
               const isMulti = wireWidth > 1;
@@ -8186,7 +8186,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       return;
                     }
 
-                    // Logisim WiringTool behavior:
+                    // Wiring tool behaviour:
                     // Pressing and dragging from ANY point on ANY wire (interior or endpoint, selected or unselected)
                     // starts drawing a new wire (or shortening if dragged inward from an endpoint).
                     // If the user releases without dragging, handleCanvasMouseUp selects this wire!
@@ -8237,7 +8237,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     strokeLinecap="round"
                     pointerEvents="stroke"
                   />
-                  {/* Oscillating wire: wide red halo, as Logisim circles its oscillation points */}
+                  {/* Oscillating wire: wide red halo that circles its oscillation points */}
                   {wire.oscillating && (
                     <path
                       d={pathD}
@@ -8320,7 +8320,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     strokeLinecap="round"
                   />
 
-                  {/* Width mismatch label (Logisim "Incompatible widths"), once per wire group */}
+                  {/* Width mismatch label ("Incompatible widths"), once per wire group */}
                   {isWidthErr && errorLabelWireIds.has(wire.id) && (() => {
                     const label = tc('overlay.widthMismatch', { widths: (wire.widthList ?? []).join(' / ') });
                     const w = label.length * 5.6 + 16;
@@ -8372,7 +8372,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     </g>
                   )}
 
-                  {/* Logisim Hover Snap Dot: subtle 4px preview showing the exact 10px grid point on the wire */}
+                  {/* Hover snap dot: subtle 4px preview showing the exact 10px grid point on the wire */}
                   {hoveredWireId === wire.id && !draggingWireJoint && (() => {
                     const tap = getClosestPointOnOrthogonalWire(startPt, endPt, mousePos, effectiveMidX, wire.waypoints);
                     return (
@@ -8522,7 +8522,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               );
             })}
 
-            {/* Dynamic Logisim Solder Dots (strictly rendered at locations with >= 3 wire endpoints) */}
+            {/* Dynamic solder dots (strictly rendered at locations with >= 3 wire endpoints) */}
             {circuitJunctions.map((j, idx) => (
               <g key={`dynamic_junc_${j.x}_${j.y}_${idx}`} className="pointer-events-none">
                 <circle
@@ -8550,7 +8550,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               </g>
             ))}
 
-            {/* Dynamic Active Wire being drawn (Logisim WiringTool direction-locked L-bend preview) */}
+            {/* Dynamic active wire being drawn (direction-locked L-bend preview) */}
             {wiringFrom && (() => {
               const p0 = snapPt10({ x: wiringFrom.x, y: wiringFrom.y });
               const p1 = snapPt10(mousePos);
@@ -8661,7 +8661,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     />
                   )}
 
-                  {/* IC that oscillates inside: red frame, as in Logisim */}
+                  {/* IC that oscillates inside: red frame */}
                   {comp.state.oscillating && (
                     <rect
                       x={-4}
@@ -8993,7 +8993,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             </div>
           )}
 
-          {/* Attribute panel (Logisim attribute table): the selected part, or every selected part of one type */}
+          {/* Attribute panel (attribute table): the selected part, or every selected part of one type */}
           {(() => {
             const targets = components.filter((c) => selectedCompIds.includes(c.id));
             if (targets.length === 0 || targets.some((c) => c.type !== targets[0].type)) return null;
@@ -9258,7 +9258,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     </span>
                   );
                 case 'image': {
-                  // evolution ImageSourceAttribute.toDisplayString: none / "[PNG Data]" / the file's name
+                  // picture source shown as none / "[PNG Data]" / the file's name
                   const src = common === undefined ? undefined : String(common);
                   const shown =
                     src === undefined

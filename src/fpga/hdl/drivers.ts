@@ -1,8 +1,8 @@
 // Helper modules of the generated FPGA top level (Aşama 6i-4): the LED array drivers, the multiplexed 7-segment
-// display drivers and the clock divider. Module, parameter and port names follow Logisim-evolution
+// display drivers and the clock divider. Module, parameter and port names follow a fixed convention
 // (std/io/LedArray*HdlGeneratorFactory, RgbArray*, SevenSegmentScanning*), whose behaviour they port: a scanning
 // driver steps to the next row / column / digit at 1 kHz of the board clock, counting down from the last one, and
-// inverts what it drives when the board resource is active low (the address / digit number never). evo's RGB
+// inverts what it drives when the board resource is active low (the address / digit number never). The usual RGB
 // scanning modules take the red input for all three colors in VHDL and its Verilog does not compile; here each
 // color has its own input.
 import type { DriverPlan } from './plan';
@@ -20,7 +20,7 @@ export type HelperModule =
   | 'SevenSegmentScanningDecoded'
   | 'SevenSegmentScanning';
 
-/** Output ports of a 7-segment driver, segment a .. g then the decimal point (evo SevenSegment labels) */
+/** Output ports of a 7-segment driver, segment a .. g then the decimal point */
 export const SEGMENT_PORTS = ['Segment_A', 'Segment_B', 'Segment_C', 'Segment_D', 'Segment_E', 'Segment_F', 'Segment_G', 'DecimalPoint'];
 
 /** The helper module a driver is an instance of */
@@ -42,7 +42,7 @@ export function driverModule(d: DriverPlan): HelperModule {
   }
 }
 
-/** Reload value and width of the 1 kHz scanning counter (evo: fpgaClockFrequency / 1000 - 1) */
+/** Reload value and width of the 1 kHz scanning counter (fpgaClockFrequency / 1000 - 1) */
 export function scanningCounter(oscillatorHz: number): { reload: number; bits: number } {
   const reload = Math.max(0, Math.min(0x7fffffff, Math.floor(oscillatorHz / 1000) - 1));
   let bits = 1;

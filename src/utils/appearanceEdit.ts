@@ -11,7 +11,7 @@ import {
   buildClassicAppearance,
   buildDefaultCustomAppearance,
   buildNameStripAppearance,
-  buildHolyCrossAppearance,
+  buildNameOnTopAppearance,
   subcircuitAppearancePins,
   subcircuitAppearanceShapes,
   subcircuitLayout,
@@ -24,9 +24,9 @@ import { createDynamicShape, dynamicShapeValid, resolveDynamicTemplate } from '.
 import { te } from './engineText';
 
 /**
- * Editing a subcircuit appearance (evolution's appearance editor, com.cburch.logisim.gui.appear + draw tools):
+ * Editing a subcircuit appearance (the appearance editor and its draw tools):
  * what the editor starts from, the geometry of the draw shapes it moves and resizes, and how a changed
- * appearance is carried to every instance (evolution keeps an instance's location on the anchor and its facing
+ * appearance is carried to every instance (an instance keeps its location on the anchor and its facing
  * attribute, so the anchor stays put and the drawing turns with the anchor's facing).
  */
 
@@ -112,16 +112,16 @@ export function editorStartShapes(def: CustomSubcircuit): AppearanceShape[] {
   return subcircuitAppearanceShapes(def) ?? buildDefaultCustomAppearance(subcircuitAppearancePins(def));
 }
 
-/** evolution's two reset buttons: the default custom start, or the Logisim-evolution box with fixed size */
+/** The two reset buttons: the default custom start, or the name strip box with fixed size */
 export function resetShapes(def: CustomSubcircuit, kind: 'custom' | 'nameStrip' | 'classic' | 'evolution'): AppearanceShape[] {
   const pins = subcircuitAppearancePins(def);
   if (kind === 'nameStrip') return buildNameStripAppearance(pins, def.name, true);
   if (kind === 'classic') return buildClassicAppearance(pins);
-  if (kind === 'evolution') return buildHolyCrossAppearance(pins, def.name);
+  if (kind === 'evolution') return buildNameOnTopAppearance(pins, def.name);
   return buildDefaultCustomAppearance(pins);
 }
 
-/** The appearance for a new style; a custom drawing is kept when switching away (evolution keeps it too) */
+/** The appearance for a new style; a custom drawing is kept when switching away */
 export function appearanceWithStyle(def: CustomSubcircuit, style: SubcircuitAppearanceStyle): SubcircuitAppearance | undefined {
   const cur = def.appearance;
   if (style === 'chip' && !cur?.shapes && !cur?.fixedSize) return undefined;
@@ -134,7 +134,7 @@ export function appearanceWithStyle(def: CustomSubcircuit, style: SubcircuitAppe
 // Draw-shape geometry for the editor
 // ---------------------------------------------------------------------------------------------------------
 
-/** Points a shape can be dragged by (evolution getHandles): box corners, line / poly vertices, curve ends + control */
+/** Points a shape can be dragged by: box corners, line / poly vertices, curve ends + control */
 export function shapeHandles(s: AppearanceShape): Pt[] {
   switch (s.kind) {
     case 'rect':
@@ -165,7 +165,7 @@ export function shapeHandles(s: AppearanceShape): Pt[] {
   }
 }
 
-/** The shape with handle `i` moved to `p` (a box keeps the opposite corner; shift = square, like evolution) */
+/** The shape with handle `i` moved to `p` (a box keeps the opposite corner; shift = square) */
 export function moveHandle(s: AppearanceShape, i: number, p: Pt, square = false): AppearanceShape {
   switch (s.kind) {
     case 'rect':
@@ -280,7 +280,7 @@ export function hitShape(s: AppearanceShape, p: Pt, tol: number): boolean {
   }
 }
 
-/** Box of a shape for the rubber band (whole shape inside the band = selected, as evolution's select tool) */
+/** Box of a shape for the rubber band (whole shape inside the band = selected) */
 export function shapeBox(s: AppearanceShape): { minX: number; minY: number; maxX: number; maxY: number } {
   if (s.kind === 'text') {
     const b = textBox(s);
@@ -296,11 +296,11 @@ export function shapeBox(s: AppearanceShape): { minX: number; minY: number; maxX
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Evolution's own geometry (CanvasObject.getBounds / contains(loc, false) / overlaps), used to place new
+// Shape geometry (bounds / contains / overlaps), used to place new
 // dynamic elements where nothing is drawn (ShowStateDialog.pickPlacement)
 // ---------------------------------------------------------------------------------------------------------
 
-/** Evolution's Bounds: integer corner and size, a point inside when x <= px < x + w */
+/** Bounds: integer corner and size, a point inside when x <= px < x + w */
 type ShapeBounds = { x: number; y: number; w: number; h: number };
 
 const expandB = (b: ShapeBounds, d: number): ShapeBounds => (d === 0 ? b : { x: b.x - d, y: b.y - d, w: b.w + 2 * d, h: b.h + 2 * d });
@@ -349,7 +349,7 @@ function distToPath(p: Pt, pts: Pt[], closed: boolean): number {
   return d;
 }
 
-/** CanvasObject.getBounds of a shape (the stroke counts from width 2 on, as evolution's shapes) */
+/** Bounds of a shape (the stroke counts from width 2 on) */
 export function shapeBounds(s: AppearanceShape, out?: ReadonlySet<string>): ShapeBounds {
   const half = (b: ShapeBounds) => (strokeOf(s) < 2 || paintType(s) === 'fill' ? b : expandB(b, Math.trunc(strokeOf(s) / 2)));
   switch (s.kind) {
@@ -453,7 +453,7 @@ export function shapeContains(s: AppearanceShape, p: Pt, out?: ReadonlySet<strin
 }
 
 /**
- * AbstractCanvasObject.overlaps: the bounds meet in an area and some point of it lies in both shapes. Evolution
+ * Overlap: the bounds meet in an area and some point of it lies in both shapes. The
  * tries 50 random points; this looks at the points of the common area (thinned out on large areas).
  */
 export function shapesOverlap(a: AppearanceShape, b: AppearanceShape, out?: ReadonlySet<string>): boolean {
@@ -510,7 +510,7 @@ export function applyShowState(def: CustomSubcircuit, shapes: AppearanceShape[],
     .filter((p) => !present.has(dynamicPathKey(p)))
     .map((path) => ({ path, chain: path.map((_, i) => resolveDynamicTemplate(def, path.slice(0, i + 1))) }))
     .filter((t) => t.chain.every(Boolean));
-  // CompareByLocations: part by part along the paths, x then y (our parts' own corner: they have no Logisim location)
+  // Compare by locations: part by part along the paths, x then y (our parts' own corner)
   if (!keepOrder) toAdd.sort((a, b) => {
     for (let i = 0; i < a.chain.length && i < b.chain.length; i++) {
       const pa = a.chain[i]!;
@@ -536,7 +536,7 @@ export function applyShowState(def: CustomSubcircuit, shapes: AppearanceShape[],
   return portsOnTop([...kept, ...added]);
 }
 
-/** Keeps ports then the anchor on top of the drawing (evolution's CircuitAppearance does so after every change) */
+/** Keeps ports then the anchor on top of the drawing (after every change) */
 export function portsOnTop(list: AppearanceShape[]): AppearanceShape[] {
   return [
     ...list.filter((s) => s.kind !== 'port' && s.kind !== 'anchor'),

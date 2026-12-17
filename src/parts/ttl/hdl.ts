@@ -25,7 +25,7 @@ export type TExpr =
   | { k: 'mux'; s: TExpr; a: TExpr; b: TExpr } // s = 1 -> a, s = 0 -> b
   | { k: 'pick'; sel: TExpr[]; data: TExpr[] } // sel MSB first, data[index]
   | { k: 'gt'; a: TExpr[]; b: TExpr[] } // unsigned a > b, MSB first
-  | { k: 'is'; v: 0 | 1; a: TExpr }; // 1 while a is exactly v (evolution's == TRUE / == FALSE; x, z read as neither)
+  | { k: 'is'; v: 0 | 1; a: TExpr }; // 1 while a is exactly v (x, z read as neither)
 
 export interface TtlModel {
   /** Intermediate wires in order (each may use the earlier ones) */
@@ -66,7 +66,7 @@ const TRIPLE: [number[], number][] = [[[1, 2, 13], 12], [[3, 4, 5], 6], [[9, 10,
 const DUAL4: [number[], number][] = [[[1, 2, 4, 5], 6], [[9, 10, 12, 13], 8]];
 const buf: Gate = (a) => a;
 
-/** 7447 segment patterns a..g per digit, 1 = output high (segment off): evolution's DisplayDecoder */
+/** 7447 segment patterns a..g per digit, 1 = output high (segment off): the display decoder */
 const SEG7_OFF = [
   '0000001', '1001111', '0010010', '0000110', '1001100', '0100100', '1100000', '0001111',
   '0000000', '0001100', '1110010', '1100110', '1011100', '0110100', '1110000', '1111111',
@@ -78,7 +78,7 @@ const decimal = (code: (k: number) => number): TtlModel => ({
   out: Object.fromEntries(DEC10_OUT.map((pin, k) => [pin, nand(...[15, 14, 13, 12].map((a, i) => ((code(k) >> i) & 1 ? a : not(a))))])),
 });
 
-/** Evolution's pal32L1 as gates: active-low sum of products, bit j of a product picks ins[j] */
+/** PAL sum of products as gates: active-low sum of products, bit j of a product picks ins[j] */
 const palT = (ins: TExpr[], products: number[]): TExpr =>
   nor(...products.map((p) => and(...ins.filter((_, j) => (p & (1 << j)) !== 0))));
 
@@ -354,9 +354,9 @@ const MODELS: Record<string, TtlModel> = {
 
 // ---- Sequential chips (Aşama 4e-2) -------------------------------------------------------------------------
 //
-// Both languages follow the simulator (ttlChips.ts, evolution's chips) step by step:
+// Both languages follow the simulator (ttlChips.ts) step by step:
 // - power is exactly vcc = 1 and gnd = 0; without it nothing changes (state and clock tracking frozen);
-// - an input counts as 1 / 0 only when it is exactly 1 / 0 (evolution's == TRUE / == FALSE; x, z read as neither);
+// - an input counts as 1 / 0 only when it is exactly 1 / 0 (x, z read as neither);
 // - the clock edge is a clean 0 -> 1 (7476: 1 -> 0) step of the level the chip last sampled (it starts at 0). The
 //   chip samples its clock only while powered (74194: also while MR' is not 0), so power returning, or the 74194's
 //   MR' going high, with the clock already at 1 is an edge, as in the simulator.
@@ -533,8 +533,8 @@ function seqFn(c: SeqCtx, verilog: string[], vhdl: string[]) {
 }
 
 /**
- * 74161 / 74163 parallel load D3..D0 (pins 6..3): a D bit that is neither 0 nor 1 counts as -1 (evolution's
- * toLongValue), the sum taken mod 16. A function read inside the process: a signal in between would lag the
+ * 74161 / 74163 parallel load D3..D0 (pins 6..3): a D bit that is neither 0 nor 1 counts as -1 (an unknown
+ * value), the sum taken mod 16. A function read inside the process: a signal in between would lag the
  * clock by a delta in VHDL
  */
 function loadSum(c: SeqCtx): string {
@@ -704,7 +704,7 @@ const SEQ: Partial<Record<string, (c: SeqCtx) => void>> = {
     seqOut(c, 15, c.v ? `${cet} & (&cnt)` : `${cet} and cnt(0) and cnt(1) and cnt(2) and cnt(3)`);
   },
   // 74190: D1 1, Q1 2, Q0 3, CE' 4, U'/D 5, Q2 6, Q3 7, D3 9, D2 10, PL' 11, TC 12, RC' 13, CP 14, D0 15.
-  // The simulator (evolution) tries every value its unknown inputs and stored bits could have and makes the bits
+  // The simulator tries every value its unknown inputs and stored bits could have and makes the bits
   // that differ unknown. Verilog simulation: the same search. Structural model: one flip-flop per bit, PL' = 0
   // sets / clears it at once (an unknown D or PL' leaves it x), counting on the clock edge while CE' is 0.
   '74190': (c) => {
@@ -1198,7 +1198,7 @@ const SEQ: Partial<Record<string, (c: SeqCtx) => void>> = {
 
   // ---- 4j: shift registers ---------------------------------------------------------------------------------
   // 74164: A 1, B 2, QA..QD 3..6, CLK 8, CLR' 9, QE..QH 10..13 (q[0] = QA). The clock is sampled first. The
-  // simulator (evolution) shifts what its own output pins read: unknown on the first powered evaluation, while
+  // simulator shifts what its own output pins read: unknown on the first powered evaluation, while
   // they still float. VHDL: drv = the outputs as driven (a delta behind q and the power); synthesis: q itself.
   '74164': (c) => {
     const [a, b, ck, clr] = [1, 2, 8, 9].map(c.i);
@@ -1443,7 +1443,7 @@ function latchProc(c: SeqCtx, conds: string[], st: string[]) {
 
 /**
  * 74192 / 74193: B 1, QB 2, QA 3, DOWN 4, UP 5, QC 6, QD 7, D 9, C 10, LOAD' 11, CO' 12, BO' 13, CLR 14, A 15.
- * The simulator (evolution) counts on a rising UP while DOWN was and stays 1 (or the other way round), compares
+ * The simulator counts on a rising UP while DOWN was and stays 1 (or the other way round), compares
  * each with its value at the previous evaluation, and keeps CO' / BO' low from the falling edge at the end value
  * / 0 until the next action. Structural model: see below (one register domain per input edge, no clock derived
  * from both inputs). Verilog simulation: the simulator's step.
@@ -1454,7 +1454,7 @@ function upDownHdl(c: SeqCtx, max: number) {
   seqWire(c, 'cq', 4);
   seqWire(c, 'co');
   seqWire(c, 'bo');
-  // The loaded value: an undefined D bit counts as -1 (evolution's toLongValue), a sum above the end value loads 0
+  // The loaded value: an undefined D bit counts as -1 (its long value), a sum above the end value loads 0
   seqFn(
     c,
     [

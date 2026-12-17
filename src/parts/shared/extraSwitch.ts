@@ -1,4 +1,4 @@
-// Pass switch / two-way switch (Logisim-evolution std/io/extra Switch, TwoWaySwitch): what the two parts share.
+// Pass switch / two-way switch (Input/Output-Extra): what the two parts share.
 // Moved out of circuitEngine, componentAttributes and hdlGenerator in Aşama 7e-3d. The lever's position is
 // comp.state.switchClosed (closed / on the second side); a click moves it (CanvasActions.extraSwitch).
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
@@ -41,7 +41,7 @@ const newPin = (comp: CircuitComponentInstance, id: string, type: 'input' | 'out
 });
 
 /**
- * New width / mode of a pass or two-way switch. The two-way switch's pins follow evolution's port order: the
+ * New width / mode of a pass or two-way switch. The two-way switch's pins follow a fixed port order: the
  * common end, then the pair (first, second side); in 1in2out the common end is the input 'in' and the pair the
  * outputs 'out0' / 'out1', in 2in1out the pair are the inputs 'in0' / 'in1' and the common end the output 'out'.
  * Pin ids are kept while the mode stays. New pins sit at the part's origin: place the pins again afterwards.
@@ -81,9 +81,9 @@ export function extraSwitchWidthAttribute(): PartAttribute {
 }
 
 /**
- * Logisim-evolution Switch / TwoWaySwitch.propagate: a closed switch passes its input as it is, an open one (and the
+ * A closed switch passes its input as it is, an open one (and the
  * two-way switch's side away from the lever) leaves its output floating. An input with nothing attached gives
- * evolution's Value.NIL, which drives nothing either
+ * a value that drives nothing either
  */
 export function simulateExtraSwitch(comp: CircuitComponentInstance, ctx: SimContext): void {
   const w = getExtraSwitchConfig(comp).width;
@@ -107,7 +107,7 @@ export interface ExtraSwitchHdlText {
 
 /**
  * The lever (1 = closed / second side) picks what each output gets: the input on its side or high impedance. On the
- * top level the lever is an input of the module (a board switch; evolution has no HDL for these parts), inside an IC
+ * top level the lever is an input of the module (a board switch), inside an IC
  * the lever's current position (an IC has no pins of its own for it). An input with nothing attached drives nothing
  * in the simulator either.
  */

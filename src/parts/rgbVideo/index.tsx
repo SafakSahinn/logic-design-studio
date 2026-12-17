@@ -1,4 +1,4 @@
-// RGB Video (Logisim-evolution std/io 'RGB Video'): a pixel screen; on the rising clock edge with WE at 1 it paints
+// RGB Video: a pixel screen; on the rising clock edge with WE at 1 it paints
 // pixel (X, Y) in the DATA colour, RST turns it black (asynchronously or with the clock). Aşama 5d part, moved into
 // the registry in Aşama 7e-10d.
 import { registerNamespace } from '../../i18n';
@@ -40,13 +40,13 @@ function reconfigure(c: CircuitComponentInstance, patch: Partial<VideoConfig>): 
   const cur = getVideoConfig(c);
   if ((Object.keys(patch) as (keyof VideoConfig)[]).every((k) => cur[k] === patch[k])) return null;
   let next = configureVideoPins(c, patch);
-  // a new size picks the matching list entry again (evolution adjustResolution)
+  // a new size picks the matching list entry again
   if (('width' in patch || 'height' in patch) && next.state.videoCustom) next = { ...next, state: { ...next.state, videoCustom: undefined } };
   if (!('width' in patch || 'height' in patch || 'scale' in patch || 'color' in patch)) return { comp: next, stateOnly: true };
   return { comp: next };
 }
 
-/** Resolution choice: one of evolution's list or 'custom' (any other size; evolution "Custom") */
+/** Resolution choice: one of the list or 'custom' (any other size, "Custom") */
 const resolutionOf = (c: CircuitComponentInstance): string => {
   const { width, height } = getVideoConfig(c);
   return !c.state.videoCustom && VIDEO_RESOLUTIONS.some(([w, h]) => w === width && h === height) ? `${width}x${height}` : 'custom';
@@ -72,9 +72,9 @@ registerPart({
   create: (comp) => configureVideoPins(comp, {}),
   size: videoSize,
   pinPoints: videoPinPoints,
-  // Logisim-evolution Video.paintInstance (x2): rounded box, the screen frame 12 in and the image 14 in at 2 * scale
-  // units per pixel, the clock triangle at CLK pointing in, and the blinking cursor (1 s on, 1 s off, evolution
-  // blink()) on the last (X, Y) in the colour on DATA. Pin names are ours (evolution: tooltips only).
+  // Body (x2): rounded box, the screen frame 12 in and the image 14 in at 2 * scale
+  // units per pixel, the clock triangle at CLK pointing in, and the blinking cursor (1 s on, 1 s off)
+  // on the last (X, Y) in the colour on DATA. Pin names are ours.
   draw(comp, { cadTheme, isSelected }) {
     const io5Stroke = cadTheme === 'dark' ? '#94a3b8' : '#1e293b';
     const cfg = getVideoConfig(comp);
@@ -197,7 +197,7 @@ registerPart({
     }
     if (cfg.reset === 'async' && rst && comp.state.videoPages) comp.state.videoPages = undefined;
   },
-  // Evolution has no HDL for the RGB Video (its image lives in the simulator). At the top level the screen is the
+  // The RGB Video has no HDL (its image lives in the simulator). At the top level the screen is the
   // outside world's, like the terminal: everything it reads goes out through output ports and an external display
   // driver (a VGA / HDMI controller with a frame buffer) shows the picture. Inside an IC it reads nothing.
   hdl(comp, ctx) {

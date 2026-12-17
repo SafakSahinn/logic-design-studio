@@ -1,4 +1,4 @@
-// Bit extender body (Logisim BitExtender painter): a box with the fill type above "extend", the port widths at the ports.
+// Bit extender body: a box with the fill type above "extend", the port widths at the ports.
 import type { ReactNode } from 'react';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import type { DrawContext } from '../registry';

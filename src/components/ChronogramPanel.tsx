@@ -1,4 +1,4 @@
-// Chronogram (timing diagram) panel, after Logisim-evolution's gui/chrono: a signal name column with the
+// Chronogram (timing diagram) panel: a signal name column with the
 // current values on the left, the waveforms of every selected signal on one shared time axis on the right.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -32,14 +32,14 @@ import {
 } from '../utils/chronogram';
 import { tp } from './panelText';
 
-// Segment colours for non-binary values, as in evolution's chronogram (x / z: orange box, E: red box)
+// Segment colours for non-binary values (x / z: orange box, E: red box)
 const WAVE_UNKNOWN_FILL = '#eaaa6c';
 const WAVE_ERROR_FILL = '#f97676';
-// A wide sample as one value: its hex text (x / E digits as Logisim shows them) and the colour class of the bus
+// A wide sample as one value: its hex text (x / E digits as the probes show them) and the colour class of the bus
 // segment: E if any bit is E, x if any bit is undefined / floating, else a normal value
 const waveBusText = (bits: SignalValue[], radix: Radix = '16'): string => chronoValueText(bits, radix);
 
-// Display bases of wide signals (evolution RadixOption), as named in the signal's right-click menu
+// Display bases of wide signals, as named in the signal's right-click menu
 const radixOptions = (): [Radix, string][] => [
   ['2', tp('chrono.radix.bin')],
   ['8', tp('chrono.radix.oct')],
@@ -52,7 +52,7 @@ const waveBusKind = (bits: SignalValue[]): 'E' | 'X' | 'ok' =>
   bits.includes('E') ? 'E' : bits.some((b) => b !== 0 && b !== 1) ? 'X' : 'ok';
 
 const ROW_H = 40;
-/** height of the time ruler above the waveforms (evolution's timeline header) */
+/** height of the time ruler above the waveforms (the timeline header) */
 const RULER_H = 22;
 const Y_HIGH = 8;
 const Y_LOW = 32;
@@ -254,7 +254,7 @@ function ValueBadge({ raw, radix = '16' }: { raw: SignalValue | SignalValue[] | 
   );
 }
 
-// Value table (Logisim 2.7.1 log TablePanel; evolution 5.0.0 has none): one row per time slot of the chronogram, a
+// Value table: one row per time slot of the chronogram, a
 // column per selected signal in its display base. Rows are windowed, so an unlimited history stays fast.
 const TABLE_ROW_H = 24;
 const TABLE_HEAD_H = 28;
@@ -397,7 +397,7 @@ function downloadText(text: string, fileName: string) {
   URL.revokeObjectURL(url);
 }
 
-// File tab (Logisim 2.7.1 / evolution FilePanel): the log file options and what the file holds
+// File tab: the log file options and what the file holds
 function ChronoFileTab({
   signals,
   samples,
@@ -432,7 +432,7 @@ function ChronoFileTab({
   ].join('\n');
   return (
     <div className="space-y-3" id="chrono-file">
-      {/* Continuous logging: desktop into a picked file (evolution FilePanel), web held and downloaded at the end */}
+      {/* Continuous logging: desktop into a picked file, web held and downloaded at the end */}
       <div className="rounded-2xl border border-slate-800 bg-slate-950/40 p-3 space-y-2" id="chrono-file-output">
         {lf.canStream ? (
           <>
@@ -637,7 +637,7 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
   useTranslation(); // re-render on a language change
   const { signals, samples, paused, clocks, clockKey, limit } = props;
   const scrollRef = useRef<HTMLDivElement>(null);
-  // Follow the newest slot while the view is at the right end (evolution RightPanel.updateSize)
+  // Follow the newest slot while the view is at the right end
   const atEndRef = useRef(true);
   const t0 = samples.length > 0 ? samples[0].time : 0;
   const slots = samples.length;
@@ -645,7 +645,7 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
   const tick = chronoTickWidth(zoom);
   const width = chronoWidth(slots, zoom);
   const height = RULER_H + signals.length * ROW_H;
-  // time and view x to keep in place across a zoom (evolution RightPanel.zoom keeps the time under the mouse)
+  // time and view x to keep in place across a zoom (the time under the mouse stays put)
   const anchorRef = useRef<{ t: number; vx: number } | null>(null);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
@@ -701,7 +701,7 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
     setZoom(fitChronoZoom(slots, el ? el.clientWidth : 800));
   };
 
-  // Ctrl + wheel zooms at the mouse (evolution ChronoPanel); a plain wheel scrolls as usual. Not a React handler:
+  // Ctrl + wheel zooms at the mouse; a plain wheel scrolls as usual. Not a React handler:
   // those are passive, and the page must not zoom or scroll
   const hasBody = signals.length > 0 && view === 'wave';
   useEffect(() => {
@@ -721,7 +721,7 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
   const marks: number[] = [];
   for (let m = Math.ceil(t0 / step) * step; m <= t0 + slots; m += step) marks.push(m);
 
-  // Cursor (evolution RightPanel: click or drag on the waveforms; unset = pinned at the newest slot). Kept as a slot
+  // Cursor (click or drag on the waveforms; unset = pinned at the newest slot). Kept as a slot
   // time, so zooming keeps it on the same slot; a slot dropped from the history clears it.
   const [cursorT, setCursorT] = useState<number | null>(null);
   const cur = cursorT !== null && cursorT >= t0 && cursorT < t0 + slots ? cursorT : null;
@@ -893,7 +893,7 @@ export function ChronogramPanel(props: ChronogramPanelProps) {
         </div>
       </div>
 
-      {/* Tabs (evolution LogFrame: one window, a tab per view of the shared selection) */}
+      {/* Tabs (one window, a tab per view of the shared selection) */}
       <div className="flex items-center gap-1 -mt-1" role="tablist" id="chrono-tabs">
         {(
           [

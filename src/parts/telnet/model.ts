@@ -1,4 +1,4 @@
-// Telnet model (Logisim-evolution Telnet, Aşama 5c-2b): TelnetServer.ByteBuffer (bytes received from the client)
+// Telnet model (Aşama 5c-2b): the byte buffer (bytes received from the client)
 // and the bytes sent to it. Moved out of circuitEngine in Aşama 7e-10d; the canvas's network layer and terminal
 // window use these helpers. Its settings, pins and layout are shared with the keyboard and the terminal
 // (src/parts/shared/io5c.ts).

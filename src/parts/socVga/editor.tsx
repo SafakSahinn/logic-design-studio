@@ -1,4 +1,4 @@
-// The VGA's "C header" attribute row: evo's "Export C" menu item (the shared SoC export row).
+// The VGA's "C header" attribute row (the shared SoC export row).
 import type { ReactNode } from 'react';
 import type { PartEditorProps } from '../registry';
 import { CExportRow } from '../shared/cExportRow';

@@ -1,4 +1,4 @@
-// Subtractor: A - B - borrow in, with a borrow out (Logisim Arithmetic).
+// Subtractor: A - B - borrow in, with a borrow out (Arithmetic).
 // Moved into the registry in Aşama 7e-7; shared with the other arithmetic parts: src/parts/shared/arithPart.tsx.
 import { registerPart } from '../registry';
 import { arithPart, registerArithTexts } from '../shared/arithPart';

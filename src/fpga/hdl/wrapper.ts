@@ -1,4 +1,4 @@
-// Writes the FPGA top level of a plan (plan.ts) in Verilog or VHDL (evo ToplevelHdlGeneratorFactory): the ports,
+// Writes the FPGA top level of a plan (plan.ts) in Verilog or VHDL: the ports,
 // the signal adaptations (inversion of active-low pins, constants), the clock dividers, the design instance, and
 // the LED array / 7-segment drivers, followed by the helper modules the top level uses.
 import { driverModule, helperModuleText, scanningCounter, SEGMENT_PORTS, type HdlLang, type HelperModule } from './drivers';

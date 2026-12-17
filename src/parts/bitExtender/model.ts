@@ -1,4 +1,4 @@
-// Bit extender model (Logisim wiring/BitExtender): moved out of circuitEngine in Aşama 7e-4a. The input bus is
+// Bit extender model: moved out of circuitEngine in Aşama 7e-4a. The input bus is
 // widened or narrowed to the output width; new high bits are 0, 1, the top input bit (sign) or the extension input.
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
@@ -39,7 +39,7 @@ export function configureBitExtender(
 }
 
 /**
- * Logisim Value.extendWidth: the low bits pass as they are (x/E included, extra ones cut off), new high bits are 0, 1,
+ * Width extension: the low bits pass as they are (x/E included, extra ones cut off), new high bits are 0, 1,
  * the top input bit (sign) or the extension input (x when open)
  */
 export function simulateBitExtender(comp: CircuitComponentInstance, ctx: SimContext): void {

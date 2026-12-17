@@ -1,7 +1,7 @@
-// Chronogram (timing diagram) model, after Logisim-evolution's gui/log Model: the list of signals that can be
+// Chronogram (timing diagram) model: the list of signals that can be
 // logged, the user's selection of them (shared with value logging), and the sample history.
 //
-// Recording follows evolution's default "coarse" granularity:
+// Recording follows the default "coarse" granularity:
 // - clock mode (a clock is the time source, CLOCK_DUAL): every edge of that clock starts a new time slot;
 //   changes between two edges replace the values of the current slot (back-dated to the last edge);
 // - step mode (no clock): every change of any logged value starts a new slot.
@@ -55,14 +55,14 @@ export interface ChronoLog {
   lastClock?: string;
 }
 
-/** evolution's default history limit (Model.historyLimit) */
+/** Default history limit */
 export const CHRONO_DEFAULT_LIMIT = 400;
 /** history limits offered in the panel; 0 = unlimited */
 export const CHRONO_LIMITS = [100, 400, 2000, 0] as const;
 
 export const emptyChronoLog = (clockKey: string | null = null): ChronoLog => ({ samples: [], nextTime: 0, clockKey });
 
-/** One level as evolution's chronogram writes it: 0, 1, x, z, E */
+/** One level as the chronogram writes it: 0, 1, x, z, E */
 export const waveSymbol = (v: SignalValue): string => (v === 'E' ? 'E' : v === 'Z' ? 'z' : v === 'X' ? 'x' : String(v));
 
 /** Key that tells two values apart (scalar value or the bit pattern) */
@@ -128,7 +128,7 @@ const slotSample = (time: number, values: Record<string, WaveformValue>, pts: { 
 /**
  * Add the current values to the log. Returns the same object when nothing is recorded, so React skips a render.
  * clockKey: the time source clock (its key in values), or null for step mode. A different clock key than the
- * log's starts a new log (evolution resets the model when the mode changes).
+ * log's starts a new log (the model resets when the mode changes).
  * slices: the time slices of the runs that led to these values (part-delay timing), times counted from the first
  * run's start; a value that changed on the way shows inside the slot, even when it ended where it started.
  */
@@ -149,7 +149,7 @@ export function recordChrono(
     // no edge (or, in step mode, a run that ended where it started): back-date the change to the current slot,
     // after what the slot already went through
     if (sameChronoValues(last.values, values) && !glitch) return log;
-    // Without slices (unit delay) the slot takes the new values from its start, as evolution back-dates them; a slot
+    // Without slices (unit delay) the slot takes the new values from its start (they are back-dated); a slot
     // that already went through changes keeps them, and ends with the new values
     if (!slices && !last.sub) return { ...log, samples: [...log.samples.slice(0, -1), { time: last.time, values }] };
     const start = last.sub ?? [{ t: 0, values: last.values }];
@@ -183,7 +183,7 @@ export interface ChronoTreeNode {
 
 /**
  * The user's selection: keys in display order, and the top-level keys that existed when it was last edited.
- * A top-level signal that appears later (a new part) is added at the end, as evolution's Model adds new pins
+ * A top-level signal that appears later (a new part) is added at the end, as new pins are
  * and clocks; one the user removed stays removed. null selection = automatic: every top-level signal.
  */
 export interface ChronoSelection {
@@ -192,16 +192,16 @@ export interface ChronoSelection {
 }
 
 /**
- * Chronogram settings of one sheet, saved with it (autosave and project file; not in .circ files: evolution keeps
+ * Chronogram settings of one sheet, saved with it (autosave and project file; other formats keep
  * its log selection out of the file too). Every field unset = the default.
  */
 export interface ChronoSettings {
   selection?: ChronoSelection | null;
   /** time source: a clock key, null = step mode, unset = automatic */
   clock?: string | null;
-  /** display base of wide signals by key (evolution SignalInfo radix); unset = hexadecimal */
+  /** display base of wide signals by key; unset = hexadecimal */
   radix?: Record<string, Radix>;
-  /** log file: write the header line of signal names (evolution Model.fileHeader); unset = yes */
+  /** log file: write the header line of signal names; unset = yes */
   fileHeader?: boolean;
 }
 
@@ -244,7 +244,7 @@ export const moveChronoKey = (keys: string[], from: number, to: number): string[
 };
 
 /**
- * evolution's default order (Model constructor): the time source clock first, then the inputs, then the rest,
+ * the default order: the time source clock first, then the inputs, then the rest,
  * each group sorted by location (Location.sortHorizontal: x, then y). Rows of one part stay together.
  */
 export function sortChronoGroups<T extends { x: number; y: number; input: boolean; clock: boolean }>(groups: T[]): T[] {
@@ -258,8 +258,8 @@ export function sortChronoGroups<T extends { x: number; y: number; input: boolea
 
 /**
  * A logged value as text (chronogram bus label, table cell, log file field): one level as 0 / 1 / x / z / E, a wide
- * value in its display base (hex digits upper case, x / E digits as Logisim shows them). Missing value: '-' as
- * evolution's Signal.getFormattedValue writes it.
+ * value in its display base (hex digits upper case, x / E digits as the probes show them). Missing value: '-' as
+ * the formatted value writes it.
  */
 export function chronoValueText(v: WaveformValue | undefined, radix: Radix = '16'): string {
   if (v === undefined) return '-';
@@ -267,21 +267,21 @@ export function chronoValueText(v: WaveformValue | undefined, radix: Radix = '16
   return radix === '16' ? formatBits(v, '16').toUpperCase().replace(/X/g, 'x') : formatBits(v, radix);
 }
 
-// Log file text, as evolution's LogThread writes it:
+// Log file text:
 //   # mode: clocked granularity: coarse        (or "step"; once at the top)
 //   CLK<TAB>Q                                  (header line of display names, optional, default on)
 //   1<TAB>A<TAB># 5.0 µs                       (values in their display base, then the duration as a comment)
-// A line covers a run of slots in which no logged value changes (evolution's Signal merges equal values and writes
-// the shortest duration of all signals). In coarse mode a slot lasts evolution's default time scale: 5000 ns per
+// A line covers a run of slots in which no logged value changes (equal values merge, and a line writes
+// the shortest duration of all signals). In coarse mode a slot lasts the default time scale: 5000 ns per
 // clock tick in clocked mode, per stable step in step mode.
 
 /** Line end of log files: PrintWriter.println writes the system line separator, so CRLF on Windows */
 export const CHRONO_LOG_EOL = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent) ? '\r\n' : '\n';
 
-/** Length of one slot in the log file (evolution Model.timeScale default) */
+/** Length of one slot in the log file (the default time scale) */
 export const CHRONO_SLOT_NS = 5000;
 
-/** evolution Model.formatDuration (English strings: "%s ns", "%s µs", "%s ms", "%s s"; one decimal) */
+/** Duration text (English strings: "%s ns", "%s µs", "%s ms", "%s s"; one decimal) */
 export function formatChronoDuration(t: number): string {
   if (t < 1000 || t % 100 !== 0) return `${t} ns`;
   if (t < 1000000 || t % 100000 !== 0) return `${(t / 1000).toFixed(1)} µs`;
@@ -344,8 +344,8 @@ export function chronoLogText(
 }
 
 /**
- * A log being written as the history grows (evolution LogThread). It starts with the whole history held when the
- * logging is switched on, as LogThread's cursors start at time 0. The newest slot is not written yet, since in
+ * A log being written as the history grows. It starts with the whole history held when the
+ * logging is switched on, its cursors starting at time 0. The newest slot is not written yet, since in
  * clocked mode it can still change until the next edge; `final` writes it too (logging switched off).
  */
 export interface ChronoLogStream {
@@ -382,8 +382,8 @@ export function advanceChronoLogStream(
   const mode = chronoLogModeLine(clockKey);
   const signalsKey = signals.map((s) => `${s.key}\u0001${s.name}`).join('\u0000');
   const newest = samples.length > 0 ? samples[samples.length - 1].time : -1;
-  // A new time source starts a new log (evolution writes the mode line again); a cleared log starts again at
-  // time 0 (evolution signalsReset: writing goes on from time 0)
+  // A new time source starts a new log (the mode line is written again); a cleared log starts again at
+  // time 0 (writing goes on from time 0)
   if (stream.mode !== null && stream.mode !== mode) lastTime = -1;
   else if (lastTime >= 0) {
     // finished slots are never replaced, so the slot written last is still the same sample unless the log was
@@ -393,7 +393,7 @@ export function advanceChronoLogStream(
   }
   if (stream.mode !== mode || stream.signalsKey !== signalsKey || lastTime !== stream.lastTime) flush();
   if (stream.mode !== mode) lines.push(mode);
-  // the header goes again after the selection changes (evolution selectionChanged -> headerDirty)
+  // the header goes again after the selection changes
   if (stream.signalsKey !== signalsKey && header && signals.length > 0) lines.push(chronoLogHeader(signals));
   if (signals.length > 0) {
     for (const smp of samples) {
@@ -418,20 +418,20 @@ export function advanceChronoLogStream(
 export const sampleBits = (v: WaveformValue | undefined, width: number): SignalValue[] =>
   Array.isArray(v) ? v : v === undefined ? Array<SignalValue>(width).fill('X') : [v];
 
-// Zoom, as evolution's RightPanel: a level 1..40 (default 20); one slot is 20 * 1.15^(level - 20) pixels wide
+// Zoom: a level 1..40 (default 20); one slot is 20 * 1.15^(level - 20) pixels wide
 export const CHRONO_ZOOM_MIN = 1;
 export const CHRONO_ZOOM_MAX = 40;
 export const CHRONO_ZOOM_DEFAULT = 20;
 /** room after the last slot (RightPanel.EXTRA_SPACE) */
 export const CHRONO_EXTRA_SPACE = 40;
-/** widest drawing evolution allows (its offscreen image limit); a zoom in past it is refused */
+/** widest drawing allowed (an offscreen image limit); a zoom in past it is refused */
 export const CHRONO_MAX_WIDTH = 32000;
 
 export const chronoTickWidth = (zoom: number): number => 20 * Math.pow(1.15, zoom - 20);
 
 export const chronoWidth = (slots: number, zoom: number): number => slots * chronoTickWidth(zoom) + CHRONO_EXTRA_SPACE;
 
-/** The zoom level after one step (sens +1 = in, -1 = out), or the same level when evolution would refuse it */
+/** The zoom level after one step (sens +1 = in, -1 = out), or the same level when the zoom is refused */
 export function stepChronoZoom(zoom: number, sens: number, slots: number): number {
   const z = zoom + sens;
   if (z < CHRONO_ZOOM_MIN || z > CHRONO_ZOOM_MAX) return zoom;

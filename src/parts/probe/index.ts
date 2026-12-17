@@ -1,4 +1,4 @@
-// Logic probe (Logisim Probe; also an output Pin of an imported circuit): shows the value on its net, one bit or a bus
+// Logic probe (also an output Pin of an imported circuit): shows the value on its net, one bit or a bus
 // in the chosen base (Aşama 0 part, moved into the registry in Aşama 7e-3c). Its pin takes the width of its net.
 import { registerNamespace } from '../../i18n';
 import type { SignalValue } from '../../types/logic';

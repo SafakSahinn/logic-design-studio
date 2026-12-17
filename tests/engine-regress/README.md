@@ -1,8 +1,8 @@
 # Engine regression tests
 
 `regress.ts` rebuilds a fixed set of probe circuits and checks the engine's results on them against
-`expected.json`. The results were checked against Logisim-evolution 5.0.0 when they were frozen (steps 7g-4a to
-7g-4c); Logisim-evolution is not run here. `run.mjs` bundles the file with rolldown and runs it with Node. It is not
+`expected.json`. The results were checked against a reference simulator when they were frozen (steps 7g-4a to
+7g-4c); no other simulator is run here. `run.mjs` bundles the file with rolldown and runs it with Node. It is not
 part of the app build.
 
 ```sh

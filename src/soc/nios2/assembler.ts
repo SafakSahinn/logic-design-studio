@@ -1,6 +1,6 @@
 // Nios II instruction set for the generic SoC assembler (Aşama 6g): GNU as syntax, its pseudo-instructions (nop,
 // mov, movi, movui, movhi, movia, subi, cmpgt*, cmple*, bgt*, ble*) and the relocation functions %lo, %hi and
-// %hiadj. Branch, call and jmpi operands are target addresses (labels), as in GNU as and evo.
+// %hiadj. Branch, call and jmpi operands are target addresses (labels), as in GNU as.
 import type { AsmEncodeError, AsmInstruction, AsmOperand, IsaAssembler } from '../asm/isa';
 import { disassembleWord } from './disasm';
 import {

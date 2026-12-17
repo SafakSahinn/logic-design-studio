@@ -47,11 +47,11 @@ import {
 } from '../utils/appearanceEdit';
 
 /**
- * Modal appearance editor for one subcircuit, after Logisim-evolution's appearance view: the draw tools (text,
+ * Modal appearance editor for one subcircuit: the draw tools (text,
  * image, line, curve, polyline, rectangle, rounded rectangle, oval, polygon), the select tool (move, resize by
  * handles, rubber band), the shape attributes (paint type, stroke width and colour, fill colour, corner radius,
  * font, alignment), drawing order, the two reset buttons, and the ports and the anchor, which can only be moved
- * (the anchor also turned) and always stay above the drawing. Everything snaps to evolution's 10px grid (Alt
+ * (the anchor also turned) and always stay above the drawing. Everything snaps to a 10px grid (Alt
  * held = free).
  */
 
@@ -73,7 +73,7 @@ const TOOLS: Array<{ id: Tool; label: string; icon: React.ReactNode }> = [
 
 const FONT_FAMILIES = ['SansSerif', 'Serif', 'Monospaced', 'Dialog', 'DialogInput', 'Courier 10 Pitch'];
 
-/** Names of the dynamic elements' parts (evolution shows the factory's display name) */
+/** Names of the dynamic elements' parts (the part type's display name) */
 const ELEMENT_NAMES: Record<AppearanceDynamicElement, string> = {
   led: 'LED',
   get 'two-pin-led'() {
@@ -114,14 +114,14 @@ const labelPositions = (): Array<[NonNullable<AppearanceDynamicShape['label']> |
   ['right', tp('appearance.labelPos.right')],
   ['center', tp('appearance.labelPos.center')],
 ];
-/** Which attributes each element has (evolution's getAttributes of each shape) */
+/** Which attributes each element has */
 const HAS_STROKE = new Set<AppearanceDynamicElement>(['led', 'two-pin-led', 'rgbled', 'dotmatrix', 'ledbar', 'matrix-keypad']);
 const HAS_RADIUS = new Set<AppearanceDynamicElement>(['led', 'two-pin-led', 'rgbled']);
 const HAS_SEG_SCALE = new Set<AppearanceDynamicElement>(['sevensegment', 'hexdigit']);
 const HAS_MATRIX_SCALE = new Set<AppearanceDynamicElement>(['dotmatrix', 'ledbar']);
 const HAS_VALUE_FONT = new Set<AppearanceDynamicElement>(['register', 'counter', 'probe']);
 
-/** A part as the "show state" tree names it (evolution's Ref.toString: "label" Name @ (x, y)) */
+/** A part as the "show state" tree names it: "label" Name @ (x, y) */
 function partTitle(c: CircuitComponentInstance): string {
   const name = c.type === 'subcircuit' ? peekSubcircuitDefinition(c.state.subcircuitId)?.name ?? tp('appearance.icFallback') : (DYNAMIC_ELEMENT_OF[c.type] && ELEMENT_NAMES[DYNAMIC_ELEMENT_OF[c.type]!]) || c.type;
   return `${c.label ? `"${c.label}" ` : ''}${name} @ (${Math.round(c.x)}, ${Math.round(c.y)})`;
@@ -182,7 +182,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
     });
   }, []);
 
-  // "Show state" dialog (evolution ShowStateDialog): the parts that can be shown, ticked = has an element
+  // "Show state" dialog: the parts that can be shown, ticked = has an element
   const tree = useMemo(() => dynamicTree(def), [def]);
   const [stateChecks, setStateChecks] = useState<Set<string> | null>(null);
   const openShowState = () => {
@@ -245,7 +245,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
   };
 
   const portName = useMemo(() => new Map(def.ports.map((p) => [p.id, p])), [def]);
-  // Dynamic elements are drawn as without a simulation (evolution's editor paints them with no state)
+  // Dynamic elements are drawn as without a simulation (the editor paints them with no state)
   const editorDyn = useCallback((s: AppearanceDynamicShape) => ({ target: resolveDynamicTemplate(def, s.path), live: null }), [def]);
 
   /** One undo step: remember the drawing as it is now */
@@ -469,7 +469,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
     setBand(null);
     if (!d) return;
     if (d.mode === 'box' || d.mode === 'line') {
-      // a click without dragging makes nothing (evolution needs a drag too)
+      // a click without dragging makes nothing (a shape needs a drag)
       const s = shapesRef.current[d.index];
       const empty = s && (s.kind === 'line' ? s.x1 === s.x2 && s.y1 === s.y2 : (s.kind === 'rect' || s.kind === 'oval') && (s.width === 0 || s.height === 0));
       if (empty) {
@@ -1302,7 +1302,7 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
   );
 }
 
-/** Line end while drawing; shift keeps it horizontal, vertical or at 45 degrees (evolution LineTool) */
+/** Line end while drawing; shift keeps it horizontal, vertical or at 45 degrees */
 function lineEnd(s: Extract<AppearanceShape, { kind: 'line' }>, p: Pt, constrain: boolean): AppearanceShape {
   if (!constrain) return { ...s, x2: p.x, y2: p.y };
   const dx = p.x - s.x1;

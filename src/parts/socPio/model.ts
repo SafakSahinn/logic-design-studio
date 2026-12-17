@@ -1,7 +1,7 @@
-// SoC PIO part: its state (evo's SocPio attributes), pins and geometry. The registers live in the run-time object of
+// SoC PIO part: its state (attributes), pins and geometry. The registers live in the run-time object of
 // runtime.ts, keyed by the component id; comp.state.part keeps only the JSON-safe attributes.
 //
-// Pins (evo's ports, loc at the top left): Reset (0,110); IRQ (20,0) only when the inputs generate an interrupt;
+// Pins (loc at the top left): Reset (0,110); IRQ (20,0) only when the inputs generate an interrupt;
 // input bit b (370 - 10 b, 120); output / bidirectional bit b (370 - 10 b, 0). A bidirectional bit is an output pin
 // (floating while the direction bit is 0) plus an input pin on the same point that reads the wire back, as the TTL
 // chips' in/out pins.
@@ -11,7 +11,7 @@ import { partName, type PartAttrEdit } from '../registry';
 import { socPartName } from '../shared/socRuntime';
 import { PART_ID } from './id';
 
-/** evo's bounds: 380 x 120 */
+/** Body bounds: 380 x 120 */
 export const BODY_WIDTH = 380;
 export const BODY_HEIGHT = 120;
 export const RESET_POINT = { x: 0, y: 110 };
@@ -41,7 +41,7 @@ export function pioConfig(comp: CircuitComponentInstance): SocPioConfig {
   return cfg;
 }
 
-/** evo's inputGeneratesIrq(): the IRQ pin exists */
+/** The inputs generate an IRQ: the IRQ pin exists */
 export const pioHasIrq = pioGeneratesIrq;
 
 export function pioName(comp: CircuitComponentInstance): string {
@@ -120,7 +120,7 @@ export function withPioState(comp: CircuitComponentInstance, patch: Partial<SocP
   return { comp: { ...next, inputs, outputs }, remap };
 }
 
-/** A new part: evo's defaults (1 input bit, not connected) and no label, so its name is "SoC PIO@x,y" */
+/** A new part: the defaults (1 input bit, not connected) and no label, so its name is "SoC PIO@x,y" */
 export function newPio(comp: CircuitComponentInstance): CircuitComponentInstance {
   const next = withPioState(comp, { ...normalizePioConfig({}), busId: '' }).comp;
   return comp.label === partName(PART_ID) ? { ...next, label: '' } : next;

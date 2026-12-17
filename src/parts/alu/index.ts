@@ -1,4 +1,4 @@
-// ALU: 8 operations on A and B with Z / N / C / V flags (no Logisim counterpart).
+// ALU: 8 operations on A and B with Z / N / C / V flags.
 // Moved into the registry in Aşama 7e-7; shared with the other arithmetic parts: src/parts/shared/arithPart.tsx.
 import { registerPart } from '../registry';
 import { arithPart, registerArithTexts } from '../shared/arithPart';

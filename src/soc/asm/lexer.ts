@@ -1,6 +1,6 @@
-// Line lexer of the SoC assembler (Aşama 6e). The syntax is evo's (AssemblerHighlighter): "#" comments, "name:"
+// Line lexer of the SoC assembler (Aşama 6e). The syntax: "#" comments, "name:"
 // labels, ".directives", decimal and 0x numbers, "strings", "@n" macro parameters, + - * / % << >>; plus the GNU as
-// basics evo lacks: 0b numbers, 'c' characters, & | ^ ~, and "." as the location counter.
+// basics: 0b numbers, 'c' characters, & | ^ ~, and "." as the location counter.
 
 export type TokenKind =
   | 'ident' // name, opcode, register or directive

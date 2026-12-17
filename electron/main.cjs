@@ -77,7 +77,7 @@ ipcMain.handle('lds-net:set-lan', (e, on) => {
   return lan;
 });
 
-// Chronogram log file (logging step c), after evolution's FilePanel + LogThread: the page picks a file through a save
+// Chronogram log file (logging step c): the page picks a file through a save
 // dialog (an existing non-empty file: overwrite / append / cancel) and appends text to it. Only files picked in this
 // run can be written.
 const logFiles = new Set();

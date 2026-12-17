@@ -1,5 +1,5 @@
-// The SoC Bus's attribute row: "Transaction…" opens a dialog that sends one transaction over the bus by hand (evo's
-// BusTransactionInsertionGui), so a memory can be tried without a processor; "Clear trace" empties the trace.
+// The SoC Bus's attribute row: "Transaction…" opens a dialog that sends one transaction over the bus by hand,
+// so a memory can be tried without a processor; "Clear trace" empties the trace.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';

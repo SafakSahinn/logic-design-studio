@@ -1,6 +1,6 @@
-// Shared pieces of a processor body, after evo's CpuDrawSupport: the register file, a titled hex register, the
+// Shared pieces of a processor body: the register file, a titled hex register, the
 // execution trace (newest on top), the grey box of a hidden state, and at the bottom the bus bar (green with the bus
-// name, red when not connected) and the run-state bar with evo's start / pause button.
+// name, red when not connected) and the run-state bar with the start / pause button.
 import type { ReactNode } from 'react';
 import { socHex as hex, socManager } from '../socRuntime';
 import { Txt } from '../../socBus/traceRow';
@@ -9,7 +9,7 @@ import { UNKNOWN, UX, UY, fit, runStateColor } from './palette';
 import type { CpuCoreLike, CpuPartUi, CpuTraceEntry } from './types';
 import { BLOCK, HexBox, Panel, type Palette } from './widgets';
 
-/** evo's register file panel at (UX, UY): 32 rows of "<name> <value> <abi name>"; the last written one highlighted */
+/** Register file panel at (UX, UY): 32 rows of "<name> <value> <abi name>"; the last written one highlighted */
 export function RegisterFile(props: {
   c: Palette;
   title: string;
@@ -44,7 +44,7 @@ export function RegisterFile(props: {
   );
 }
 
-/** evo's drawHexReg: a block-wide panel with a title and one value, `x` / `y` relative to the state area */
+/** A block-wide panel with a title and one value, `x` / `y` relative to the state area */
 export function HexReg(props: { c: Palette; x: number; y: number; title: string; value: number | null; ink?: string }): ReactNode {
   const { c } = props;
   const x = UX + props.x;
@@ -56,7 +56,7 @@ export function HexReg(props: { c: Palette; x: number; y: number; title: string;
   );
 }
 
-/** evo's drawTrace at (170, 40) of the state area: pc, opcode and disassembly of the last instructions */
+/** Trace panel at (170, 40) of the state area: pc, opcode and disassembly of the last instructions */
 export function TracePanel(props: { c: Palette; ui: CpuPartUi; trace: readonly CpuTraceEntry[]; rows: number }): ReactNode {
   const { c, ui } = props;
   const tx = UX + 170;
@@ -100,7 +100,7 @@ export function TracePanel(props: { c: Palette; ui: CpuPartUi; trace: readonly C
   );
 }
 
-/** evo's grey box over the whole state area when the state is not shown */
+/** Grey box over the whole state area when the state is not shown */
 export function HiddenState(props: { c: Palette; ui: CpuPartUi }): ReactNode {
   const { c } = props;
   return (
@@ -113,7 +113,7 @@ export function HiddenState(props: { c: Palette; ui: CpuPartUi }): ReactNode {
   );
 }
 
-/** evo's SocBusInfo (50, 600, 280, 20) and SocUpSimulationState (340, 600, 270, 20) bars */
+/** Bus info (50, 600, 280, 20) and simulation state (340, 600, 270, 20) bars */
 export function CpuBars(props: { c: Palette; ui: CpuPartUi; ctx: DrawContext; busId: string; core: CpuCoreLike | undefined }): ReactNode {
   const { c, ui, ctx, busId, core } = props;
   const bus = busId ? socManager.getBus(busId) : undefined;

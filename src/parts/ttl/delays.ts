@@ -1,15 +1,15 @@
-// Output delays of the TTL chips in the timed simulation (time units), as Logisim-evolution 5.0.0 std/ttl sets
+// Output delays of the TTL chips in the timed simulation (time units), set per chip
 // them in its setPort calls. A chip not in this table drives its outputs after 1 unit (AbstractTtlGate, the
 // decoders, the multiplexers, the buffers, 74181 / 74182 / 74283 / 7485, and also the sequential 74161 / 74163,
-// 74173, 74194, 74299 and 74670, whose evolution DELAY is 1). Chips evolution does not have take the value of the
-// evolution chip closest in function.
+// 74173, 74194, 74299 and 74670, whose delay is 1). Chips without a delay of their own take the value of the
+// chip closest in function.
 import type { TtlChipId } from './ids';
 
 /** A delay for the whole chip, or per output pin number (the pins not listed: `rest`) */
 type TtlDelay = number | { pins: Record<number, number>; rest: number };
 
 const TTL_DELAYS: Partial<Record<TtlChipId, TtlDelay>> = {
-  // Gate chips with evolution delays other than 1
+  // Gate chips with delays other than 1
   '7410': 2,
   '7413': { pins: { 6: 3, 8: 4 }, rest: 3 },
   '7451': 3,
@@ -18,7 +18,7 @@ const TTL_DELAYS: Partial<Record<TtlChipId, TtlDelay>> = {
   '7464': 7,
   // BCD to 7-segment decoder (DisplayDecoder: PlexersLibrary.DELAY)
   '7447': 3,
-  // Priority encoder (no evolution chip; the Priority Encoder part's PlexersLibrary.DELAY)
+  // Priority encoder (the Priority Encoder part's plexer delay)
   '74148': 3,
   // Flip-flops and octal registers (AbstractOctalFlops, 7474, 7476, 74175)
   '7474': 8,

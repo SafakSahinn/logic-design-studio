@@ -1,4 +1,4 @@
-// Controlled inverter (Logisim Gates "Controlled Inverter"): passes its data inverted while the enable is 1 and floats
+// Controlled inverter: passes its data inverted while the enable is 1 and floats
 // otherwise (moved into the registry in Aşama 7e-5a). Shared with the controlled buffer: src/parts/shared/controlledBuffer.ts.
 import { registerNamespace } from '../../i18n';
 import { partNamespace, registerPart } from '../registry';

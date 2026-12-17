@@ -1,4 +1,4 @@
-// LED: lights while its input is 1, in one of four colours; wider than 1 bit it shows its bits like a Logisim output
+// LED: lights while its input is 1, in one of four colours; wider than 1 bit it shows its bits like an output pin
 // Pin (Aşama 0 part, moved into the registry in Aşama 7e-9a).
 import { registerNamespace } from '../../i18n';
 import type { SignalValue } from '../../types/logic';

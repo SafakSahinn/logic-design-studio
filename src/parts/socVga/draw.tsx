@@ -1,4 +1,4 @@
-// SoC VGA body, after evo's SocVga.paintInstance: the title centred in the top margin, the picture in the middle
+// SoC VGA body: the title centred in the top margin, the picture in the middle
 // (5 from the sides, 20 from the top) and the bus bar in the bottom margin: green with the bus name, red when not
 // connected. The body follows the mode in use (vgaPartSize).
 import type { ReactNode } from 'react';

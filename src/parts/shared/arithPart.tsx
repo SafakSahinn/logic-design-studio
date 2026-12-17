@@ -34,7 +34,7 @@ export function registerArithTexts(id: PartId, own: { en: Record<string, unknown
 
 const text = (id: PartId, key: string, params: Record<string, unknown> = {}): string => i18n.t(`${partNamespace(id)}:${key}`, params);
 
-// ---- Settings: like Logisim the part keeps its location, the main output; a bit adder with more inputs grows
+// ---- Settings: the part keeps its location, the main output; a bit adder with more inputs grows
 // around it
 
 const snap10 = (v: number) => Math.round(v / 10) * 10;
@@ -59,7 +59,7 @@ export const arithWidthRow: PartAttribute = {
 };
 
 /**
- * The operand mode row (Logisim's mode attribute): signed or unsigned, the multiplier also signed x unsigned (A signed,
+ * The operand mode row: signed or unsigned, the multiplier also signed x unsigned (A signed,
  * B unsigned)
  */
 export function arithModeRow(signedUnsigned = false): PartAttribute {
@@ -74,8 +74,8 @@ export function arithModeRow(signedUnsigned = false): PartAttribute {
   };
 }
 
-// ---- Painter: Logisim std/arith's plain box, a symbol just left of the location (the main output) and small port
-// labels just inside their pins. Logisim has no facing for these; here the body turns as a whole, so text and symbols
+// ---- Painter: a plain box, a symbol just left of the location (the main output) and small port
+// labels just inside their pins. The body turns as a whole, so text and symbols
 // are turned back around their own point and stay upright
 
 /** What a part's decoration gets from the painter */
@@ -84,14 +84,14 @@ export interface ArithDrawKit {
   /** Body size */
   W: number;
   H: number;
-  /** Symbol centre: 10px left of the location, like Logisim's (x - 15 .. x - 5) */
+  /** Symbol centre: 10px left of the location (x - 15 .. x - 5) */
   sx: number;
   sy: number;
   strokeColor: string;
   gateTextClass: string;
   /** A 2px stroke from (x1, y1) to (x2, y2) around the symbol centre */
   ln(x1: number, y1: number, x2: number, y2: number, key: string): React.ReactNode;
-  /** Port label (Logisim drawPort): just inside the pin's edge, grey when secondary; null for a missing pin */
+  /** Port label: just inside the pin's edge, grey when secondary; null for a missing pin */
   portLabel(key: string, text: string, secondary: boolean): React.ReactNode;
   /** The transform that keeps text drawn at (x, y) upright */
   upright(x: number, y: number): string | undefined;
@@ -285,8 +285,8 @@ function simulateArith(spec: ArithSpec) {
 }
 
 /**
- * Output delay in the timed simulation, Logisim-evolution's per data width w: w + 2 for the adder and the parts
- * built like it (absolute, negator, comparator, min / max, exponentiator; the ALU, which evolution lacks, is
+ * Output delay in the timed simulation, per data width w: w + 2 for the adder and the parts
+ * built like it (absolute, negator, comparator, min / max, exponentiator; the ALU is
  * counted as an adder), w + 4 for the subtractor, w(w + 2) for the multiplier, divider and square root, 3w for the
  * shifter, the output width for the bit adder and the bit finder
  */

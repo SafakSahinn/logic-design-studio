@@ -1,4 +1,4 @@
-// Adder model: Logisim's bit-level sum (shared/arith.ts bitSum), its HDL function, symbol and labels.
+// Adder model: the bit-level sum (shared/arith.ts bitSum), its HDL function, symbol and labels.
 import { getArithConfig, bitSum } from '../shared/arith';
 import { arithHdlTools, type ArithFunction, type ArithHdlInfo, type ArithSpec } from '../shared/arithPart';
 

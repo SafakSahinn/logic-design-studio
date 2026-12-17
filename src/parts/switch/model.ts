@@ -1,6 +1,6 @@
-// Switch behaviour (Logisim input Pin): its value, its width and the three-state pin (Logisim Pin 'tristate',
-// evolution behavior="tristate"). A three-state pin starts floating and a click cycles a bit 0 → 1 → Z → 0, like
-// Logisim's poke. Floating bits live in portValue (1 bit) / portBits (wide), the fields an outside driver of an
+// Switch behaviour (input pin): its value, its width and the three-state pin ('tristate',
+// behavior="tristate"). A three-state pin starts floating and a click cycles a bit 0 → 1 → Z → 0, like
+// a poke. Floating bits live in portValue (1 bit) / portBits (wide), the fields an outside driver of an
 // IC port uses as well.
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { bitsToNumber, numberToBits, type SignalValue } from '../../types/logic';

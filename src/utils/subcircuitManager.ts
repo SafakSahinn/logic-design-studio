@@ -267,7 +267,7 @@ export function initSubcircuits(): CustomSubcircuit[] {
           // an unchanged saved starter IC gives way to the built-in one, which follows the UI language
           const builtin = defaults.find((def) => def.id === item?.id);
           if (builtin && isUnchangedBuiltin(item, builtin)) return;
-          // a 2.7.1-rule RAM / ROM inside becomes an evolution one (saved so the next time the library is written)
+          // an old-rule RAM / ROM inside is converted (saved so the next time the library is written)
           if (item && item.id) putDefinition(item.id, Array.isArray(item.components) ? upgradeLegacySubcircuit(item).def : item, true);
         });
       }
@@ -458,7 +458,7 @@ export function subcircuitPortWidth(subDef: CustomSubcircuit, port: SubcircuitPo
   return portPin(subDef.components, port).pin?.width ?? 1;
 }
 
-/** Ports with their widths filled in from the inner circuit, like Logisim takes a port's width from its
+/** Ports with their widths filled in from the inner circuit, taking a port's width from its
  * Pin. A part whose width follows its net (probe, tunnel) gets the width of that net. 1 bit stays unset. */
 export function withPortWidths(
   ports: SubcircuitPortDefinition[],
@@ -510,7 +510,7 @@ function buildInnerRun(
   const intWires: CircuitWire[] = (sameShape ? previous!.wires : subDef.wires).map((w) => ({ ...w }));
 
   // Drive inputs with the outside values as they are, so x and E reach the parts inside like in
-  // Logisim (an open port floats inside too)
+  // (an open port floats inside too)
   const drivers = inPorts.map((port, idx) => {
     const w = subcircuitPortWidth(subDef, port);
     const given = inputBits[idx];
@@ -659,14 +659,14 @@ export function evaluateSubcircuitStateful(
   const outPorts = subDef.ports.filter((p) => p.type === 'output');
   const { intComps, intWires } = buildInnerRun(subDef, inputBits, previous);
 
-  // Settle the internal circuit; Logisim propagates the whole hierarchy at once, so an oscillation
+  // Settle the internal circuit; the whole hierarchy propagates at once, so an oscillation
   // inside is the outer circuit's oscillation too
   const settled = simulateCircuit(intComps, intWires);
   const curComps = settled.components;
   const curWires = settled.wires;
 
   // Read outputs: a 1-bit port its pin's value, a wide one its bits (an inner net without bits is
-  // undriven, x like Logisim's undriven output Pin)
+  // undriven, x like an undriven output pin)
   const outputs = outPorts.map((port): SignalValue[] => {
     const w = subcircuitPortWidth(subDef, port);
     const { pin } = portPin(curComps, port);
@@ -820,7 +820,7 @@ export function buildSubcircuitFromSelection(
     });
   }
 
-  // IC pins follow the layout on the canvas (top to bottom, then left to right), like Logisim
+  // IC pins follow the layout on the canvas (top to bottom, then left to right)
   const pinPos = (port: SubcircuitPortDefinition) => {
     const comp = selectedComponents.find((c) => c.id === port.targetCompId);
     const pin = comp && [...comp.inputs, ...comp.outputs].find((q) => q.id === port.targetPinId);

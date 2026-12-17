@@ -1,11 +1,11 @@
-// SoC Memory part: its state (evo's SocMemory attributes: StartAddress, MemSize, SocBusSelection) and geometry.
+// SoC Memory part: its state (attributes: StartAddress, MemSize, SocBusSelection) and geometry.
 import { MEM_SIZE_DEFAULT_BITS, clampMemSizeBits, type SocMemoryConfig } from '../../soc';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { partName } from '../registry';
 import { socPartName, type SocMemoryEntry } from '../shared/socRuntime';
 import { PART_ID } from './id';
 
-/** evo's bounds: 320 x 60 */
+/** Body bounds: 320 x 60 */
 export const BODY_WIDTH = 320;
 export const BODY_HEIGHT = 60;
 
@@ -50,7 +50,7 @@ export function memoryEntry(comp: CircuitComponentInstance): SocMemoryEntry {
   return { key: comp.id, busId: s.busId, config: memoryConfig(comp), name: memoryName(comp), epoch: s.epoch ?? 0 };
 }
 
-/** A new part: evo's defaults (start 0, 1 kB, not connected) and no label, so its name is "SoC Memory@x,y" */
+/** A new part: the defaults (start 0, 1 kB, not connected) and no label, so its name is "SoC Memory@x,y" */
 export function newMemory(comp: CircuitComponentInstance): CircuitComponentInstance {
   const next = withMemoryState(comp, { startAddress: 0, sizeBits: MEM_SIZE_DEFAULT_BITS, busId: '' });
   return comp.label === partName(PART_ID) ? { ...next, label: '' } : next;

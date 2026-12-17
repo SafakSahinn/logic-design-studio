@@ -1,6 +1,6 @@
-// DIP switch model (Logisim-evolution DipSwitch; Aşama 3g): 1-32 switches in one package, switch i+1 drives output
+// DIP switch model (Aşama 3g): 1-32 switches in one package, switch i+1 drives output
 // i. It keeps the I/O displays' settings (shared/ioDisplay.ts: only the size counts here). Our drawing is twice
-// Logisim's (one switch = 20px) so every pin sits on the 10px grid; the pin order is Logisim's. Moved out of
+// twice the usual size (one switch = 20px) so every pin sits on the 10px grid; the pin order is unchanged. Moved out of
 // circuitEngine in Aşama 7e-10a.
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
 import type { PartAttrEdit } from '../registry';
@@ -11,7 +11,7 @@ import { pinWithWidth } from '../shared/widePin';
 export function dipGeometry(size: number): { width: number; height: number; pins: Record<string, { x: number; y: number }> } {
   const pins: Record<string, { x: number; y: number }> = {};
   const U = 20;
-  // Logisim-evolution facing east: the switches stacked top to bottom, one output each on the right
+  // facing east: the switches stacked top to bottom, one output each on the right
   for (let i = 0; i < size; i++) pins[`out${i}`] = { x: 3 * U, y: U * (i + 1) };
   return { width: 3 * U, height: U * (size + 1), pins };
 }

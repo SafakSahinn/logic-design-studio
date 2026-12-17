@@ -4,8 +4,8 @@
 // Two families are known:
 // - yosys internal gate cells ($_AND_, $_DFF_P_, ...), written by `write_blif -icells` / `-gates`, by the
 //   default `write_blif` for flip-flops, and found in yosys JSON netlists. Semantics follow yosys simcells.v.
-// - the cell names Logisim-evolution's BLIF component accepts (yosys examples/cmos style: AND, NOT, MUX,
-//   DFF, DFFSR, DLATCH, PULLUP, ...), so BLIF files written for evo load here too.
+// - the common BLIF gate cell names (yosys examples/cmos style: AND, NOT, MUX,
+//   DFF, DFFSR, DLATCH, PULLUP, ...), so BLIF files written with those cells load here too.
 import type { NetlistCell, NetlistCtl, NetlistLoad, NetlistSeq } from './ir';
 
 /** Pin connections of one cell instance: formal pin name -> net name */
@@ -45,7 +45,7 @@ const COMB_CELLS: Record<string, CombSpec> = {
   $_OAI3_: comb(['A', 'B', 'C'], ['1-1', '-11'], false), // ~((A | B) & C)
   $_AOI4_: comb(['A', 'B', 'C', 'D'], ['11--', '--11'], false), // ~((A & B) | (C & D))
   $_OAI4_: comb(['A', 'B', 'C', 'D'], ['1-1-', '1--1', '-11-', '-1-1'], false), // ~((A | B) & (C | D))
-  // Logisim-evolution BLIF names
+  // Common BLIF gate cell names
   BUF: comb(['A'], ['1']),
   NOT: comb(['A'], ['0']),
   AND: comb(['A', 'B'], ['11']),
@@ -162,7 +162,7 @@ const SEQ_CELLS: [RegExp, SeqBuilder][] = [
       return seq(r, { edge: false, d: q, q, asyncLoads: [r.load('R', m[2], 0), r.load('S', m[1], 1)] });
     },
   ],
-  // Logisim-evolution names, all active high
+  // Gate cell names, all active high
   [/^DFF$/, (_m, r) => seq(r, { clock: r.ctl('C', 'P'), edge: true })],
   [/^DFFSR$/, (_m, r) => seq(r, { clock: r.ctl('C', 'P'), edge: true, asyncLoads: [r.load('R', 'P', 0), r.load('S', 'P', 1)] })],
   [/^DLATCH$/, (_m, r) => seq(r, { clock: r.ctl('E', 'P'), edge: false })],
@@ -181,7 +181,7 @@ export function libraryCell(type: string, pins: CellPins): { cells: NetlistCell[
   } else if (type === '$_TBUF_') {
     cells = [{ kind: 'tbuf', a: r.net('A'), en: r.ctl('E', 'P'), output: r.net('Y') }];
   } else if (type === 'TRIS' || type === 'TRISI') {
-    // evo's tri-state gates: Y = A while B is high (TRIS) / not high (TRISI)
+    // tri-state gates: Y = A while B is high (TRIS) / not high (TRISI)
     cells = [{ kind: 'tbuf', a: r.net('A'), en: r.ctl('B', type === 'TRIS' ? 'P' : 'N'), output: r.net('Y') }];
   } else if (type === 'PULLUP' || type === 'PULLDOWN') {
     cells = [{ kind: 'pull', net: r.net('Y'), high: type === 'PULLUP' }];

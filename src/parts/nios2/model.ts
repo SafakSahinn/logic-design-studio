@@ -1,4 +1,4 @@
-// Nios II part: its state (evo's Nios2 attributes: resetVector, exceptionVector, breakVector, irqWidth, stateVisible,
+// Nios II part: its state (attributes: resetVector, exceptionVector, breakVector, irqWidth, stateVisible,
 // SocBusSelection), pins and geometry. The processor itself (registers, pc, trace) lives in the run-time object of
 // runtime.ts, keyed by the component id; comp.state.part keeps only what is JSON-safe.
 import { NIOS2_MAX_IRQS } from '../../soc';
@@ -9,18 +9,18 @@ import { MAX_ASM_SOURCE } from '../shared/cpu/types';
 import { socPartName } from '../shared/socRuntime';
 import { PART_ID } from './id';
 
-/** evo's bounds: 640 x 650 */
+/** Body bounds: 640 x 650 */
 export const BODY_WIDTH = 640;
 export const BODY_HEIGHT = 650;
-/** evo draws the processor state (and the bars below it) 10 lower than the RV32IM, below the top pins' names */
+/** The processor state (and the bars below it) is drawn 10 lower than the RV32IM's, below the top pins' names */
 export const STATE_OFFSET = 10;
-/** evo's pins: Reset (0,620), Clock (0,640), IRQi (0, 40 + 10 i) */
+/** Pins: Reset (0,620), Clock (0,640), IRQi (0, 40 + 10 i) */
 export const RESET_Y = 620;
 export const CLOCK_Y = 640;
 export const IRQ_TOP = 40;
 export const IRQ_GAP = 10;
 
-/** The custom-instruction pins on the top edge (evo's ports, x and bit width); outputs in this order */
+/** The custom-instruction pins on the top edge (x and bit width); outputs in this order */
 export const CUSTOM_OUTPUTS = [
   { id: 'dataa', x: 30, width: 32 },
   { id: 'datab', x: 80, width: 32 },
@@ -51,7 +51,7 @@ export interface Nios2PartState {
   breakVector: number;
   /** Number of IRQ pins (0..32) */
   irqWidth: number;
-  /** evo's stateVisible: off draws a grey box (faster with a busy CPU) */
+  /** stateVisible: off draws a grey box (faster with a busy CPU) */
   stateVisible: boolean;
   /** Id of the bus the CPU masters ('' = not connected) */
   busId: string;
@@ -138,7 +138,7 @@ export function withIrqWidth(comp: CircuitComponentInstance, n: number): PartAtt
   return { comp: { ...next, inputs }, remap };
 }
 
-/** A new part: evo's defaults and no label, so its name is "Nios II@x,y" */
+/** A new part: the defaults and no label, so its name is "Nios II@x,y" */
 export function newCpu(comp: CircuitComponentInstance): CircuitComponentInstance {
   const next = withCpuState(comp, {
     resetVector: 0,

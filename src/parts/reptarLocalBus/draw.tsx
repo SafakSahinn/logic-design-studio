@@ -1,4 +1,4 @@
-// Reptar Local Bus body, after evo's ReptarLocalBus.paintInstance: the bounds and the ten port names written inside
+// Reptar Local Bus body: the bounds and the ten port names written inside
 // the east edge, next to their pins (drawPort ... Direction.WEST), in a font two points smaller than the default.
 // The names end clear of the pin dots drawn on the edge (at BODY_WIDTH - 3 the last letter sat under the dot).
 import type { ReactNode } from 'react';

@@ -60,7 +60,7 @@ export function drawTtlBody(
         {ttlChip.id}
       </text>
       {ttlChip.expire && (() => {
-        // 74123: each half's pulse width under the number (evolution drawTiming), green while the pulse runs
+        // 74123: each half's pulse width under the number, green while the pulse runs
         const rc = ttlRcOf(comp.state);
         return [0, 1].map((h) => (
           <text

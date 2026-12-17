@@ -1,4 +1,4 @@
-// Design rules for an FPGA build (after evo designrulecheck/Netlist.java and CorrectLabel.java): the top level
+// Design rules for an FPGA build: the top level
 // has I/O, the I/O parts have labels the board map and the HDL can use, the clocks come straight from clock
 // parts, and what the HDL export warns about.
 import type { CircuitComponentInstance, CircuitWire } from '../../types/circuit';
@@ -9,10 +9,10 @@ import { getLogicalConnections } from '../../utils/wiringEngine';
 import { ownLabel } from '../map/model';
 import type { DrcIssue } from './issue';
 
-// evo CorrectLabel: letters a-z (any case), digits, space, '-' and '_'
+// Label characters: letters a-z (any case), digits, space, '-' and '_'
 const LABEL_CHARS = /^[a-z0-9 _-]$/i;
 
-// evo Vhdl.VHDL_KEYWORDS (IEEE 1076-2008) and CorrectLabel.VERILOG_KEYWORDS (IEEE 1364-2005)
+// VHDL keywords (IEEE 1076-2008) and Verilog keywords (IEEE 1364-2005)
 const VHDL_KEYWORDS = new Set(
   (
     'abs access after alias all and architecture array assert assume assume_guarantee attribute begin block body ' +
@@ -38,7 +38,7 @@ const VERILOG_KEYWORDS = new Set(
   ).split(' ')
 );
 
-/** Why a label cannot be an HDL name as it is (evo CorrectLabel.nameErrors), or undefined if it can */
+/** Why a label cannot be an HDL name as it is, or undefined if it can */
 export function labelProblem(label: string): { reason: 'char'; char: string } | { reason: 'vhdlKeyword' | 'verilogKeyword' } | undefined {
   for (const ch of label) if (!LABEL_CHARS.test(ch)) return { reason: 'char', char: ch };
   if (VHDL_KEYWORDS.has(label.toLowerCase())) return { reason: 'vhdlKeyword' };
@@ -57,10 +57,10 @@ export function checkDesign(circuitName: string, components: CircuitComponentIns
   const ports = getTopLevelPorts(circuitName, components, wires);
   const byId = new Map(components.map((c) => [c.id, c]));
 
-  // evo TopLevelNoIO
+  // the top level has no I/O
   if (ports.length === 0) issues.push({ code: 'topLevelNoIo', severity: 'error', values: {} });
 
-  // Labels of the parts behind the ports: the board map names them by label (evo .circ "mc key")
+  // Labels of the parts behind the ports: the board map names them by label
   const ioParts = [...new Set(ports.map((p) => p.source?.compId).filter((id): id is string => !!id))]
     .map((id) => byId.get(id))
     .filter((c): c is CircuitComponentInstance => !!c);
@@ -69,7 +69,7 @@ export function checkDesign(circuitName: string, components: CircuitComponentIns
     const label = ownLabel(c) ?? '';
     const port = ports.find((p) => p.source?.compId === c.id)?.name ?? c.type;
     if (!label) {
-      // evo labels such parts itself; the .circ export (6i-5) does the same
+      // such parts are labelled automatically
       issues.push({ code: 'noLabel', severity: 'info', compId: c.id, values: { port } });
       continue;
     }
@@ -78,14 +78,14 @@ export function checkDesign(circuitName: string, components: CircuitComponentIns
       const code = problem.reason === 'char' ? 'labelChar' : `label.${problem.reason}`;
       issues.push({ code, severity: 'warning', compId: c.id, values: { label, port, char: problem.reason === 'char' ? problem.char : '' } });
     }
-    // VHDL is case-insensitive: evo compares labels upper-cased (CorrectLabel.hdlLabelKey)
+    // VHDL is case-insensitive: labels are compared upper-cased
     const key = label.toUpperCase();
     const first = seen.get(key);
     if (first) issues.push({ code: 'duplicateLabel', severity: 'error', compId: c.id, values: { label, other: first.label ?? '' } });
     else seen.set(key, c);
   }
 
-  // Clocks: driven straight by a clock part, not through logic (evo NetList_GatedClock / PossibleGatedClock)
+  // Clocks: driven straight by a clock part, not through logic (no gated clocks)
   const conns = getLogicalConnections(components, wires);
   const driverOf = new Map<string, string>();
   for (const w of conns) driverOf.set(w.toPinId, w.fromPinId);

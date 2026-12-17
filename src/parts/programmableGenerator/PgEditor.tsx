@@ -1,8 +1,8 @@
 /**
- * Duration editor of a programmable generator (Logisim-evolution's ProgrammableGeneratorState.editWindow): one row per
- * state with its high and low duration in ticks. As in evolution only the digits of a field count and a field left
+ * Duration editor of a programmable generator: one row per
+ * state with its high and low duration in ticks. Only the digits of a field count and a field left
  * empty or 0 keeps the old value; Clear sets every duration to 1 and, once saved, starts the generator over at its
- * first state (evolution's Clear). A strip under the table draws one round through every state.
+ * first state (Clear). A strip under the table draws one round through every state.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Eraser, Activity, X } from 'lucide-react';
@@ -18,7 +18,7 @@ export interface PgEditorProps {
   onClose: () => void;
 }
 
-/** evolution's saveValues: the digits of the text as a number; undefined when it gives no value of 1 or more */
+/** The digits of the text as a number; undefined when it gives no value of 1 or more */
 export function pgFieldValue(text: string): number | undefined {
   const digits = text.replace(/\D/g, '');
   if (!digits) return undefined;

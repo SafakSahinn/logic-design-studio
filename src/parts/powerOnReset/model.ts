@@ -1,14 +1,14 @@
 // Power-on reset: its settings and the pulse it runs (shared by the part's hooks, its drawing and the old code that
 // still reads them: the .circ importer / exporter, the attribute panel's limits).
 //
-// The output holds the start level for `seconds` of real time after power-on (evolution runs a Swing timer, whether
+// The output holds the start level for `seconds` of real time after power-on (a timer runs, whether
 // the simulation runs or not), then the other level for good. Power-on is the first run of a session that sees the
-// part, a restart (a click on the part, evolution's poke) or a simulation reset.
+// part, a restart (a click on the part) or a simulation reset.
 import type { CircuitComponentInstance } from '../../types/circuit';
 
 export interface PorConfig {
   size: 'wide' | 'medium' | 'narrow';
-  /** The pulse is high and falls (evolution's default) / is low and rises */
+  /** The pulse is high and falls (the default) / is low and rises */
   startHigh: boolean;
   seconds: number;
 }
@@ -25,7 +25,7 @@ export function getPorConfig(comp: CircuitComponentInstance): PorConfig {
   };
 }
 
-/** Body sizes of evolution's getOffsetBounds: wide 200 x 40, medium 40 x 40, narrow 20 x 20 */
+/** Body sizes: wide 200 x 40, medium 40 x 40, narrow 20 x 20 */
 export const porSizeOf = (size: PorConfig['size']): { width: number; height: number } =>
   size === 'medium' ? { width: 40, height: 40 } : size === 'narrow' ? { width: 20, height: 20 } : { width: 200, height: 40 };
 

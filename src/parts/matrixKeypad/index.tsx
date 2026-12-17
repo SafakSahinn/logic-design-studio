@@ -1,4 +1,4 @@
-// Matrix keypad (Logisim-evolution MatrixKeypad): 4 x 4 keys; a pressed key passes the row input below it to the
+// Matrix keypad: 4 x 4 keys; a pressed key passes the row input below it to the
 // column output on the right (raw), or the keypad acts as a Digilent PmodKYPD (columns 1, 0 when a pressed key's row
 // is 0) (Aşama 5a part, moved into the registry in Aşama 7e-10a).
 import { registerNamespace } from '../../i18n';
@@ -15,7 +15,7 @@ registerNamespace(partNamespace(PART_ID), { en, tr });
 
 const pins = defaultIo5Pins(PART_ID);
 
-/** Labels of the A, B, C, D, *, # keys (evolution keyALabel ... keyHashLabel), raw mode only; one character is drawn */
+/** Labels of the A, B, C, D, *, # keys, raw mode only; one character is drawn */
 const KEY_LABEL_ROWS: PartAttribute[] = KEYPAD_DEFAULT_CUSTOM.map((def, i) => ({
   key: `keypadKey${i}`,
   kind: 'text',
@@ -52,7 +52,7 @@ registerPart({
   create: (comp) => configureIo5Pins(comp, {}),
   size: io5Size,
   pinPoints: io5PinPoints,
-  // Logisim-evolution MatrixKeypad.paintInstance: dark body, 4 x 4 keys
+  // Body: dark body, 4 x 4 keys
   draw(comp, { cadTheme, isSelected, actions }) {
     const stroke = cadTheme === 'dark' ? '#94a3b8' : '#1e293b';
     const cfg = getIo5Config(comp);
@@ -120,7 +120,7 @@ registerPart({
     },
     ...KEY_LABEL_ROWS,
   ],
-  // Evolution MatrixKeypad.propagate: the columns from the rows through the pressed keys
+  // The columns from the rows through the pressed keys
   simulate(comp, ctx) {
     const cols = keypadColumns(comp.state.keypadPressed ?? 0, getIo5Config(comp).keypadMode, comp.inputs.map((_p, i) => ctx.readBits(i, 1)[0]));
     cols.forEach((v, i) => ctx.setOut(i, v));
@@ -131,7 +131,7 @@ registerPart({
     const label = comp.label || comp.type;
     const rowIdx = rowIndices(comp);
     const colIdx = colIndices(comp);
-    // The keypad is the board's (evolution maps it to a PmodKYPD): the rows leave as an output port the circuit
+    // The keypad is the board's (a PmodKYPD): the rows leave as an output port the circuit
     // drives, the columns come back as an input port (bit i = row / column i + 1)
     const rows = ctx.topPort(`out_${label}_rows`, 'out', 4, { fallback: 'out_kp', group: 'rows', pins: rowIdx.filter((i) => i >= 0).map((i) => comp.inputs[i].id) });
     if (rows !== null) {
@@ -163,7 +163,7 @@ registerPart({
   analysis: { role: 'input', noDelay: true },
   // The columns are named after the part in the formulas; they come from outside, so they are no observable outputs
   boolean: { hidden: true },
-  // evolution's MatrixKeypad.Logger: one bit, 1 while any key is down
+  // chronogram signal: one bit, 1 while any key is down
   chrono: {
     rows: (comp, name) => [{ key: comp.id, name: `${name} (KYPD)`, kind: 'input', width: 1, value: comp.state.keypadPressed ? 1 : 0 }],
   },

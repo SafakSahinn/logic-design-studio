@@ -1,5 +1,5 @@
 // A program ready to load into SoC memory (Aşama 6e): what both the ELF reader and the assembler produce. A CPU
-// (6f/6g) loads it with hidden byte writes over its bus, as evo does, then resets to the entry point.
+// (6f/6g) loads it with hidden byte writes over its bus, then resets to the entry point.
 import { BYTE_ACCESS, SocBusError, SocTransaction, WRITE_TRANSACTION, type SocBusErrorCode } from './bus/transaction';
 import { PT_LOAD, SHF_ALLOC, SHF_EXECINSTR, STT_FILE, STT_SECTION, segmentData, type ElfFile } from './elf/reader';
 
@@ -36,7 +36,7 @@ export interface ProgramImage {
   lines?: Map<number, number>;
 }
 
-/** Program of an ELF executable: its PT_LOAD segments at their physical addresses (evo uses p_paddr) */
+/** Program of an ELF executable: its PT_LOAD segments at their physical addresses (p_paddr) */
 export function programFromElf(elf: ElfFile): ProgramImage {
   const chunks: ProgramChunk[] = elf.segments
     .filter((s) => s.type === PT_LOAD && s.memSize > 0)
@@ -62,7 +62,7 @@ export interface LoadResult {
   /** First failing address and the bus error, when !ok */
   address?: number;
   error?: SocBusErrorCode;
-  /** The range of the failing chunk (evo's message names it) */
+  /** The range of the failing chunk (the message names it) */
   chunkStart?: number;
   chunkEnd?: number;
 }

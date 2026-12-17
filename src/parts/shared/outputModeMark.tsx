@@ -1,4 +1,4 @@
-// The mark of an open collector / open emitter gate output (Logisim draws none; shown so the mode is not hidden): drawn
+// The mark of an open collector / open emitter gate output (shown so the mode is not hidden): drawn
 // after the gate's body, at the top right of its `width` x `height` box (moved out of the canvas in Aşama 7e-5c)
 import type { ReactNode } from 'react';
 import type { CircuitComponentInstance } from '../../types/circuit';

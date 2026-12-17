@@ -1,4 +1,4 @@
-// Buffer (Logisim Gates "Buffer"): passes its input unchanged (moved into the registry in Aşama 7e-5b). Shared with
+// Buffer: passes its input unchanged (moved into the registry in Aşama 7e-5b). Shared with
 // the NOT gate: src/parts/shared/singleGate.tsx.
 import { registerPart } from '../registry';
 import { registerGateTexts } from '../shared/gate';

@@ -1,4 +1,4 @@
-// Random generator (Logisim std/memory Random, Logisim-evolution 5's xoshiro256++ generator).
+// Random generator (Memory; an xoshiro256++ generator).
 // Moved into the registry in Aşama 7e-8. Its pins and layout are the RAM family's (src/parts/shared/ram.ts).
 import type React from 'react';
 import i18n from '../../i18n';
@@ -40,7 +40,7 @@ const putRandomState = (comp: CircuitComponentInstance, s: bigint[]): void => {
 /** Start again from the seed picked last (Random.StateData.reset) */
 function randomReset(comp: CircuitComponentInstance): void {
   const st = comp.state;
-  // a part of an older file holds the 2.7.1 generator's state: drop it
+  // a part of an older file holds the old generator's state: drop it
   delete st.randomCur;
   delete st.randomInit;
   if (st.randomStart === undefined) st.randomStart = randomSeedValue(comp).toString();
@@ -52,7 +52,7 @@ function randomStep(comp: CircuitComponentInstance): void {
 }
 
 /**
- * One evaluation of the random generator (Logisim-evolution Random): RST = 1 restarts from the seed, else the clock
+ * One evaluation of the random generator: RST = 1 restarts from the seed, else the clock
  * edge with NXT not 0 steps the xoshiro256++ generator; the output is the low bits of its 64-bit value. The seed is
  * read again only when RST goes from 0 to 1 (a seed of 0 then picks a new time seed).
  */
@@ -91,7 +91,7 @@ const seedRow: PartAttribute = {
   },
 };
 
-// ---- Verilog / VHDL (evolution's RandomHdlGeneratorFactory): four 64-bit state registers starting from the seed's
+// ---- Verilog / VHDL: four 64-bit state registers starting from the seed's
 // SplitMix64 state; the output is the low bits of rotl(s0 + s3, 23) + s0. Controls read like the simulator: open
 // NXT counts as on, open reset as off
 
@@ -193,7 +193,7 @@ function randomHdl(c: CircuitComponentInstance, ctx: HdlContext): void {
   for (const n of notes) ctx.comment(n);
 }
 
-// ---- Painter: Logisim Random on the classic memory frame: Q at the output, the value in hex (two lines past 4
+// ---- Painter: the classic memory frame: Q at the output, the value in hex (two lines past 4
 // digits), kept upright in the middle so no turn puts it on the clock mark
 
 function drawRandom(comp: CircuitComponentInstance, ctx: DrawContext): React.ReactNode {
@@ -237,13 +237,13 @@ registerPart({
   },
   pinPoints: ramPinPoints,
   attributes: [widthRow, seedRow, triggerRow],
-  // Logisim-evolution Random: 4 time units
+  // 4 time units
   delay: () => 4,
   simulate: (comp, ctx) => {
     stepRandom(comp, comp.inputs.map((p, i) => ctx.readBits(i, p.width ?? 1))).forEach((bits, i) => ctx.setBitsOut(i, bits));
   },
   hdl: randomHdl,
-  // evolution counts the random generator as an input of the circuit
+  // the random generator counts as an input of the circuit
   chrono: {
     input: true,
     rows: (c, name) => {
@@ -256,7 +256,7 @@ registerPart({
   analysis: {
     role: 'sequential',
     breaksPath: () => true,
-    // Logisim-evolution's xoshiro256++ (as the HDL): state registers 4 x 64 x 28, seed load + next hold MUXes
+    // xoshiro256++ (as the HDL): state registers 4 x 64 x 28, seed load + next hold MUXes
     // 2 x 256 x 14, the next state's XOR2s (s3 ^ s1, s0 ^ that, s2 ^ s0, s1 ^ that, ^ s1 << 17 on 47 bits: 303 x 8)
     // and the output adders, cut to the bits the output needs: s0 + s3 up to bit 40 + w (rotated by 23, its
     // bits 41 .. 40 + w are the low w), then + s0 on w bits (full adders 28)

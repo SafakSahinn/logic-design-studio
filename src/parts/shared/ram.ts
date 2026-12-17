@@ -1,4 +1,4 @@
-// Parametric RAM / ROM / dual-port RAM / random generator (Logisim std/memory Ram, Rom, Random; Logisim-evolution 5
+// Parametric RAM / ROM / dual-port RAM / random generator (Memory: Ram, Rom, Random, DualRam
 // DualRam): the settings, the pins and their layout, the stored words and the RAM / ROM simulation step (moved out of
 // the engine in Aşama 7e-8). The engine, the .circ importer / exporter, the HDL generator, the circuit report, the
 // hex editor and the canvas read them through src/parts. The random generator still steps in the engine.
@@ -22,7 +22,7 @@ export interface RamConfig {
   addrWidth: number;
   /** Data bits (1-32; random generator: its output width) */
   dataWidth: number;
-  /** RAM data bus (evolution 'databus') */
+  /** RAM data bus ('databus') */
   dataBus: 'bidir' | 'separate' | 'controlled';
   /** RAM trigger */
   trigger: 'rising' | 'falling' | 'high' | 'low';
@@ -33,15 +33,15 @@ export interface RamConfig {
 }
 
 /**
- * Default settings: Logisim-evolution's RAM / ROM (8 address and 8 data bits, separate data bus, rising trigger;
- * random generator: 8 bits). Every memory follows evolution's rules; a 2.7.1 RAM / ROM of an older project file
+ * Default settings: RAM / ROM with 8 address and 8 data bits, separate data bus, rising trigger;
+ * random generator: 8 bits). Every memory follows the current rules; an old-rule RAM / ROM of an older project file
  * is converted when it is opened (utils/legacyMemory).
  */
 export function defaultRamConfig(): RamConfig {
   return { addrWidth: 8, dataWidth: 8, dataBus: 'separate', trigger: 'rising', byteEnables: false, clearPin: false };
 }
 
-/** Byte enable pins of a RAM (evolution RamAppearance.getNrBEPorts) */
+/** Byte enable pins of a RAM */
 export function ramByteEnableCount(cfg: RamConfig): number {
   const edge = cfg.trigger === 'rising' || cfg.trigger === 'falling';
   return cfg.byteEnables && edge && cfg.dataWidth > 8 ? Math.ceil(cfg.dataWidth / 8) : 0;
@@ -73,9 +73,9 @@ export function ramPinKeys(type: string, cfg: RamConfig): { inputs: string[]; ou
 }
 
 /**
- * Pin keys of a dual-port RAM (Logisim-evolution 5 DualRam, port order of DualRamAppearance): port 0 keeps the
+ * Pin keys of a dual-port RAM: port 0 keeps the
  * single RAM's keys, port 1 adds '1' (a1, din1, oe1, we1, clk1, dio1, d1). Byte enables are numbered like
- * evolution's: be0..be(n-1) port 0, be(n)..be(2n-1) port 1 (n = bytes per word). One clear pin for both ports.
+ * order: be0..be(n-1) port 0, be(n)..be(2n-1) port 1 (n = bytes per word). One clear pin for both ports.
  */
 export function dualRamPinKeys(cfg: RamConfig): { inputs: string[]; outputs: string[] } {
   const edge = cfg.trigger === 'rising' || cfg.trigger === 'falling';
@@ -107,10 +107,10 @@ export function ramPinWidth(type: string, key: string, cfg: RamConfig): number {
 }
 
 /**
- * Unrotated layout, origin at the body's top-left corner. RAM / ROM: Logisim's 140 x 80 box (Mem bounds -140,-40):
+ * Unrotated layout, origin at the body's top-left corner. RAM / ROM: a 140 x 80 box (bounds -140,-40):
  * address on the left, data on the right (its location), separate data input below the address, controls along
- * the bottom (WE, CLK, OE, CLR; 'cs' is where Logisim 2.7.1's select pin sat, kept so that a 2.7.1 part of an
- * older file still has a place until it is converted), byte enables on top. Random generator: Logisim's 30 x 40 box made 10px wider on the right (a quarter turn about the
+ * the bottom (WE, CLK, OE, CLR; 'cs' is where the old select pin sat, kept so that an old-rule part of an
+ * older file still has a place until it is converted), byte enables on top. Random generator: a 30 x 40 box made 10px wider on the right (a quarter turn about the
  * centre keeps the pins on the grid), clock and next on the left, reset at the bottom.
  */
 export function ramGeometry(type: string, _cfg: RamConfig): {
@@ -169,7 +169,7 @@ const RAM_PIN_LABELS: Record<string, string> = {
 };
 export function ramPinLabel(key: string, type?: string): string {
   if (type === 'dualRam') {
-    // evolution's classic labels: A0 / A1, D0 / D1, ... (byte enables keep their running number)
+    // classic labels: A0 / A1, D0 / D1, ... (byte enables keep their running number)
     if (/^be\d+$/.test(key)) return key.toUpperCase();
     if (key === 'clr') return 'CLR';
     const port = key.endsWith('1') ? '1' : '0';
@@ -273,7 +273,7 @@ const newPin = (comp: CircuitComponentInstance, id: string, name: string, type: 
 
 /**
  * New RAM / ROM / random generator settings; pins keep their ids (and wires), widths follow the settings. Like
- * Logisim's MemContents.setDimensions, words past a smaller address range go and stored words keep only the
+ * New dimensions: words past a smaller address range go and stored words keep only the
  * bits that still exist. The pins are not placed: the caller places them (updatePinPositions, placeRamPins or the
  * attribute panel after an edit).
  */
@@ -291,7 +291,7 @@ export function configureRamPins(comp: CircuitComponentInstance, patch: Partial<
   };
   const state = { ...comp.state };
   if (comp.type !== 'random') {
-    // every memory follows evolution's rules: the mark tells a converted or new part from a 2.7.1 one of an
+    // every memory follows the current rules: the mark tells a converted or new part from an old-rule one of an
     // older file (utils/legacyMemory)
     state.memFlavor = 'evolution';
     delete state.ramBus;
@@ -337,10 +337,10 @@ const fillBits = (w: number, v: SignalValue): SignalValue[] => new Array<SignalV
 
 /**
  * One evaluation of a RAM / ROM / dual-port RAM: reads its inputs (bits LSB first, in ramPinKeys order) and returns
- * its outputs; an output it does not drive this time keeps its last value, like a Logisim port nobody sets. A
- * floating output (Logisim's unknown value) is Z.
+ * its outputs; an output it does not drive this time keeps its last value, like a port nobody sets. A
+ * floating output (the unknown value) is Z.
  *
- * RAM / ROM follow Logisim-evolution (Ram.propagateByteEnables, Rom.propagate): CLR pin = 1 clears and drives 0 (separate) or floats (bidir),
+ * RAM / ROM: CLR pin = 1 clears and drives 0 (separate) or floats (bidir),
  * without looking at the clock; the write needs WE = 1 at the edge, or WE at the level of a high / low trigger
  * (no clock then); byte enables at 1 pick the bytes written. Reading: OE = 0 floats a bidir / controlled bus and
  * leaves a plain separate one as it is; an address with an E bit gives E, an undefined one x; asynchronous read
@@ -422,15 +422,15 @@ export function stepRam(comp: CircuitComponentInstance, ins: SignalValue[][]): S
 }
 
 /**
- * Dual-port RAM (Logisim-evolution 5 DualRam.propagate): two evolution RAM ports on one contents. CLR = 1 clears
+ * Dual-port RAM: two RAM ports on one contents. CLR = 1 clears
  * and drives both data outputs like the single RAM, without looking at the clocks. Each port writes with WE = 1
  * at its own clock's edge (a level trigger: WE at the active level, no clocks) and reads like the single RAM
  * (OE, E / undefined address, asynchronous or clocked read with raw / war).
  *
- * Where the two ports meet, the part behaves like a real dual-port SRAM rather than copying evolution's
+ * Where the two ports meet, the part behaves like a real dual-port SRAM rather than a simple
  * evaluation order: both writes happen first (port 0, then port 1, so port 1 wins on the same word, byte enables
  * merge), then both ports read the contents after the writes (war: the word before this evaluation's writes).
- * evolution instead reads port 0 before port 1 writes and does not update an asynchronous read when only the other
+ * model that reads port 0 before port 1 writes and does not update an asynchronous read when only the other
  * port wrote, and its low-level trigger never writes (it asks for WE = 1 and WE = 0 at once); here a low trigger
  * writes at WE = 0 like the single RAM.
  */

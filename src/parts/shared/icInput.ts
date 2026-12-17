@@ -1,5 +1,5 @@
 // A 1-bit input part as an IC port (switch, push button, clock: PartDefinition.icInput): it drives the outside
-// value as it is, x and E included, so they reach the parts inside like in Logisim (an open port floats inside too).
+// value as it is, x and E included, so they reach the parts inside unchanged (an open port floats inside too).
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { summarizeBits, type SignalValue } from '../../types/logic';
 

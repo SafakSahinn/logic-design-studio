@@ -1,7 +1,7 @@
 // Run-time side of the SoC parts (Aşama 6e): the one SocManager of the canvas and the bus / memory objects behind
 // the parts.
 //
-// SoC parts are not wired to each other (evo): a bus part owns an id and the other parts name it. What a part keeps
+// SoC parts are not wired to each other: a bus part owns an id and the other parts name it. What a part keeps
 // in comp.state is only its attributes; its bus trace and memory contents live here, outside the circuit, keyed by
 // the bus id / component id (as the TCL Generic keeps its interpreters). Each top-level simulation run hands the
 // parts of the circuit to the parts' syncRun() hooks, which bring the manager in line: new parts are registered,
@@ -212,7 +212,7 @@ export function syncSocMemories(entries: readonly SocMemoryEntry[]): void {
   memories.sync(entries);
 }
 
-/** Name of a SoC part as evo shows it: its label, or "<part name>@x,y" */
+/** Name of a SoC part as shown: its label, or "<part name>@x,y" */
 export function socPartName(label: string | undefined, partName: string, x: number, y: number): string {
   const l = label?.trim();
   return l ? l : `${partName}@${Math.round(x)},${Math.round(y)}`;
@@ -222,7 +222,7 @@ export function socPartName(label: string | undefined, partName: string, x: numb
 export const socHex = (value: number, digits = 8): string => `0x${(value >>> 0).toString(16).toUpperCase().padStart(digits, '0')}`;
 
 /**
- * Options of a "Bus" attribute (evo's SocBusSelection), for every SoC part that attaches to a bus: "not connected",
+ * Options of a "Bus" attribute, for every SoC part that attaches to a bus: "not connected",
  * the buses of the circuit by name, and the part's current id when no bus has it (shown as missing, so the
  * selection is not lost while the bus part is on another sheet or deleted).
  */

@@ -1,4 +1,4 @@
-// C driver export of the SoC DMA, in the style of the PIO's and the VGA's (evo's DMA has no Export C): <NAME>.h
+// C driver export of the SoC DMA, in the style of the PIO's and the VGA's: <NAME>.h
 // defines the register addresses and offsets, the CONTROL / STATUS bits and the burst size, and declares a setter /
 // getter per register plus three helpers (start a transfer, poll BUSY, clear DONE); <NAME>.c defines them as
 // volatile word accesses at the start address.

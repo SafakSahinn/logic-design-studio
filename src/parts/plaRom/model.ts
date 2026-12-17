@@ -1,7 +1,7 @@
-// PLA ROM model (Logisim-evolution std/io/extra PlaRom + PlaRomData): moved out of circuitEngine in Aşama 7e-5d.
+// PLA ROM model: moved out of circuitEngine in Aşama 7e-5d.
 // Unlike the PLA's priority table this is a real two-level array: each AND gate takes the input bits it has a dot on
 // (the bit or its inverse), each output ORs the AND gates it has a dot on. Columns run most significant bit first, as
-// evolution's editor draws them, so a matrix row string reads left to right like the editor.
+// the editor draws them, so a matrix row string reads left to right like the editor.
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
 import type { SimContext } from '../registry';
@@ -31,7 +31,7 @@ const newPin = (comp: CircuitComponentInstance, id: string, name: string, type: 
 });
 
 const clampPlaRom = (n: number) => Math.max(1, Math.min(PLA_ROM_MAX, Math.round(n) || 1));
-// A matrix row at a new width: evolution's updateSize keeps the first (left, most significant) columns and adds empty
+// A matrix row at a new width: a resize keeps the first (left, most significant) columns and adds empty
 // ones on the right
 const plaRomFit = (s: string | undefined, n: number, allowed: string, empty: string): string => {
   const clean = [...(s ?? '')].slice(0, n).map((ch) => (allowed.includes(ch) ? ch : empty)).join('');
@@ -53,7 +53,7 @@ export function getPlaRomConfig(comp: CircuitComponentInstance): PlaRomConfig {
 }
 
 /**
- * New sizes (1-32 each) / matrices / chip select of a PLA ROM. Like evolution's updateSize the dots of the gates and
+ * New sizes (1-32 each) / matrices / chip select of a PLA ROM. On a resize the dots of the gates and
  * columns that stay are kept, new ones are empty (pin ids are kept). The pins are not placed again: the attribute path
  * and the .circ importer do that.
  */
@@ -106,7 +106,7 @@ export function plaRomTermValues(cfg: PlaRomConfig, input: SignalValue[]): Signa
 }
 
 /**
- * PlaRomData.setOutputValue: per output, the OR (Logisim Value.or) of its dotted gates: 1 if one is 1, 0 if all are
+ * Per output, the OR of its dotted gates: 1 if one is 1, 0 if all are
  * 0, E otherwise; an output without a dot is E. Returned LSB first, as the output pin takes it
  */
 export function plaRomOutputValues(cfg: PlaRomConfig, terms: SignalValue[]): SignalValue[] {
@@ -125,7 +125,7 @@ export function plaRomOutputValues(cfg: PlaRomConfig, terms: SignalValue[]): Sig
   });
 }
 
-/** Evolution's "Contents" text: the AND matrix (0 none, 1 inverse, 2 the bit) then the OR matrix (0 / 1), each as
+/** The "Contents" text: the AND matrix (0 none, 1 inverse, 2 the bit) then the OR matrix (0 / 1), each as
  *  runs ("v*n " for three or more, else "v " each); no dot at all gives "" (PlaRomData.saveData) */
 export function plaRomContents(cfg: PlaRomConfig): string {
   const runs = (vals: string[]) => {
@@ -146,9 +146,9 @@ export function plaRomContents(cfg: PlaRomConfig): string {
 }
 
 /**
- * Reads evolution's "Contents" text into matrices of the given sizes (PlaRomData.decodeSavedData): values fill the
+ * Reads the "Contents" text into matrices of the given sizes: values fill the
  * AND matrix gate by gate, then the OR matrix; "v*n" repeats v n times. A value out of range leaves its place empty
- * (evolution prints an error and skips it), values past the end are ignored. `bad` counts the unreadable entries
+ * (it is skipped), values past the end are ignored. `bad` counts the unreadable entries
  */
 export function parsePlaRomContents(text: string, inputs: number, terms: number, outputs: number): { and: string[]; or: string[]; bad: number } {
   const andM = Array.from({ length: terms }, () => new Array<string>(inputs).fill('-'));
@@ -183,8 +183,8 @@ export function parsePlaRomContents(text: string, inputs: number, terms: number,
 }
 
 /**
- * Logisim-evolution PlaRom.propagate: a chip select at its inactive level floats the output; otherwise the AND gates
- * take their dotted literals and the outputs OR their dotted gates. An open input reads as x (evolution finds no value
+ * A chip select at its inactive level floats the output; otherwise the AND gates
+ * take their dotted literals and the outputs OR their dotted gates. An open input reads as x (no value
  * there and keeps its first, unknown one)
  */
 export function simulatePlaRom(comp: CircuitComponentInstance, ctx: SimContext): void {

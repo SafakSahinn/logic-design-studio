@@ -1,4 +1,4 @@
-// The register, counter and shift register (Logisim std/memory) as registry parts (Aşama 7e-8). They share the pins
+// The register, counter and shift register (Memory) as registry parts (Aşama 7e-8). They share the pins
 // and their layout (src/parts/shared/memory.ts), the data width row, the trigger row, the Verilog / VHDL block, the
 // painter frame and the circuit report entry; each part module (src/parts/<id>) gives only its id and its texts.
 import i18n from '../../i18n';
@@ -43,13 +43,13 @@ const defined = (b: SignalValue[]): boolean => b.every((v) => v === 0 || v === 1
 
 /**
  * One evaluation of a register / counter / shift register: reads its inputs (bits LSB first, in memPinKeys order;
- * open bits x), updates its stored state and returns its outputs. Rules of Logisim 2.7.1 and evolution (std/memory):
+ * open bits x), updates its stored state and returns its outputs. Rules:
  * - clear (reset 0) acts only at 1, at any time; enable / count / shift block only at 0
- * - register stores D as it is, x / E bits included (evolution; 2.7.1 skips an undefined D)
- * - counter (evolution's Counter.propagate): up/down pin (open = up), load before count (2.7.1 counts down on
+ * - register stores D as it is, x / E bits included
+ * - counter: up/down pin (open = up), load before count (older parts counted down on
  *   load + count); a D with any x / E bit reads as all ones, so loading it (also at the goal in load mode)
  *   stores the maximum; a value above the maximum is masked with it. Carry = value at the goal (max up, 0
- *   down). Only a pre-7a-3 project can hold an undefined value: counting from it gives E (evolution never
+ *   down). Only a pre-7a-3 project can hold an undefined value: counting from it gives E (a new counter never
  *   gets there), the carry is E while it lasts
  * - shift register: stage values move as they are (x included); load needs 1, shift is on unless 0
  */
@@ -109,7 +109,7 @@ export function stepRegister(comp: CircuitComponentInstance, ins: SignalValue[][
   return [s[len - 1], ...(parallel ? s : [])];
 }
 
-// ---- Settings: like Logisim the part keeps its location (register / counter: Q; shift register: the serial
+// ---- Settings: the part keeps its location (register / counter: Q; shift register: the serial
 // input); stage pins of a shorter shift register vanish and their wires stay as open ends
 
 const snap10 = (v: number) => Math.round(v / 10) * 10;
@@ -254,7 +254,7 @@ function registerHdl(c: CircuitComponentInstance, ctx: HdlContext): void {
   if (id === 'register') {
     act = [set(data('d'))];
   } else if (id === 'counter') {
-    // evolution's rules: load first, up unless U/D is 0; at the goal (max up, 0 down) wrap / stay / step on / load
+    // rules: load first, up unless U/D is 0; at the goal (max up, 0 down) wrap / stay / step on / load
     const max = getCounterMax(c);
     const mask = w >= 32 ? 0xffffffff : 2 ** w - 1;
     const MAX = lit(max, w);
@@ -377,7 +377,7 @@ export function registerPartOf(id: PartId & RegisterType): PartDefinition {
     },
     pinPoints: memPinPoints,
     attributes: ROWS[id],
-    // Logisim-evolution Register / Counter DELAY 8, the shift register 4
+    // Register / Counter delay 8, the shift register 4
     delay: () => (id === 'shiftRegister' ? 4 : 8),
     simulate: (comp, ctx) => {
       stepRegister(comp, comp.inputs.map((p, i) => ctx.readBits(i, p.width ?? 1))).forEach((bits, i) => ctx.setBitsOut(i, bits));

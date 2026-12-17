@@ -1,4 +1,4 @@
-// State and colour of the two-pin LED (evolution's TwoPinLed), shared by its body and the IC appearance shapes.
+// State and colour of the two-pin LED, shared by its body and the IC appearance shapes.
 import type { CircuitComponentInstance } from '../../types/circuit';
 
 export type TwoPinLedState = 'off' | 'forward' | 'reverse';
@@ -17,7 +17,7 @@ export function twoPinLedState(comp: CircuitComponentInstance): TwoPinLedState {
 
 export const TWO_PIN_LED_DEFAULTS = { on: '#f00000', off: '#404040', reverse: '#00f000' } as const;
 
-/** Fill colour of a two-pin LED in a state (evolution paints reverse in the off colour unless bipolar) */
+/** Fill colour of a two-pin LED in a state (reverse is painted in the off colour unless bipolar) */
 export function twoPinLedColor(comp: CircuitComponentInstance, st: TwoPinLedState): string {
   if (st === 'forward') return comp.state.ioOnColor ?? TWO_PIN_LED_DEFAULTS.on;
   if (st === 'reverse' && comp.state.ledBipolar) return comp.state.ledReverseColor ?? TWO_PIN_LED_DEFAULTS.reverse;

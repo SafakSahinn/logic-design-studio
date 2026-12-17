@@ -73,7 +73,7 @@ export const activeRow: PartAttribute = {
   set: (c, v) => ((c.state.ioActiveLow ? 'low' : 'high') === v ? null : { comp: { ...c, state: { ...c.state, ioActiveLow: v === 'low' } }, stateOnly: true }),
 };
 
-/** Colours offered for a lit segment / dot (Logisim lets any colour; a colour from a .circ file is kept and listed) */
+/** Colours offered for a lit segment / dot (any colour is allowed; a colour from a file is kept and listed) */
 const ON_COLORS = [
   ['#f00000', 'red'],
   ['#00ff00', 'green'],
@@ -83,7 +83,7 @@ const ON_COLORS = [
   ['#f8fafc', 'white'],
 ] as const;
 
-/** Default lit colour (Logisim: 7-segment / hex digit red 240,0,0; dot matrix / LED bar Color.GREEN) */
+/** Default lit colour (7-segment / hex digit red 240,0,0; dot matrix / LED bar green) */
 export const SEGMENT_ON_COLOR = '#f00000';
 export const DOT_ON_COLOR = '#00ff00';
 
@@ -125,7 +125,7 @@ export function displayPorts(comp: CircuitComponentInstance, ctx: HdlPortContext
 
 // ---- Bodies ------------------------------------------------------------------------------------------------
 
-/** Logisim SevenSegment.drawBase: segment a..g + DP, lit colour per settings (7-segment display and hex digit) */
+/** Segment a..g + DP, lit colour per settings (7-segment display and hex digit) */
 export function drawSegments(comp: CircuitComponentInstance, { isSelected }: DrawContext): ReactNode {
   const lit = segmentsLit(comp);
   const hex = comp.type === 'hexDigit';
@@ -167,7 +167,7 @@ export function drawSegments(comp: CircuitComponentInstance, { isSelected }: Dra
   );
 }
 
-/** Logisim DotMatrixBase.paintInstance: dark field, one dot per cell (LED bar: 1 row of padded segments 3 dots tall) */
+/** Dark field, one dot per cell (LED bar: 1 row of padded segments 3 dots tall) */
 export function drawDots(comp: CircuitComponentInstance, { isSelected }: DrawContext): ReactNode {
   const cfg = getIoConfig(comp);
   const bar = comp.type === 'ledBar';

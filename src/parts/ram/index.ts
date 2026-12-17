@@ -1,4 +1,4 @@
-// RAM (Logisim std/memory Ram, with evolution's settings).
+// RAM (Memory).
 // Moved into the registry in Aşama 7e-8; shared with the RAM group: src/parts/shared/ramPart.tsx.
 import { registerPart } from '../registry';
 import { registerMemoryTexts } from '../shared/flipFlop';

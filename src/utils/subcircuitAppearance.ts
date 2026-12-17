@@ -7,10 +7,10 @@ import type {
 import { dynamicShapeValid } from './dynamicElements';
 
 /**
- * Subcircuit appearances, after Logisim-evolution 5 (com.cburch.logisim.circuit.appear): an IC body is a
+ * Subcircuit appearances: an IC body is a
  * drawing of shapes plus one port element per IC port and an anchor (the instance location and its default
- * facing). The default styles are built from the circuit's pins like evolution's DefaultClassicAppearance
- * (Logisim 2.7.1's box), DefaultHolyCrossAppearance (option "evolution"), DefaultEvolutionAppearance (option
+ * facing). The default styles are built from the circuit's pins: the classic box,
+ * the name-on-top box (option "evolution"), the name strip box (option
  * "nameStrip") and DefaultCustomAppearance (the start of a custom drawing). Our own 'chip' look is not
  * a drawing: it keeps its own code path.
  */
@@ -21,7 +21,7 @@ interface Pt {
   y: number;
 }
 
-/** What the default appearances read from a circuit pin (evolution: the Pin instance) */
+/** What the default appearances read from a circuit pin */
 export interface AppearancePin {
   portId: string;
   isOutput: boolean;
@@ -29,18 +29,18 @@ export interface AppearancePin {
   width: number;
   /** Connection point of the inner pin (sorting key) */
   loc: Pt;
-  /** Direction the inner pin points (evolution Pin facing; input pins face east by default, outputs west) */
+  /** Direction the inner pin points (input pins face east by default, outputs west) */
   facing: Facing;
 }
 
-// evolution DrawAttr fixed-pitch font metrics and fonts
+// fixed-pitch font metrics and fonts
 const FIXED_FONT_HEIGHT = 12;
 const FIXED_FONT_CHAR_WIDTH = 8;
 const FIXED_FONT_ASCENT = 9;
 const FIXED_FONT_DESCENT = 1;
 const FIXED_FONT = 'Courier 10 Pitch';
 const DEFAULT_FONT = 'SansSerif';
-// evolution AppPreferences.COMPONENT_COLOR default (black) and Wire widths
+// default component colour (black) and wire widths
 const COMPONENT_COLOR = '#000000';
 const WIRE_WIDTH = 3;
 const WIRE_WIDTH_BUS = 4;
@@ -53,7 +53,7 @@ export function rotateFacing(f: Facing, deg: number): Facing {
 }
 const reverse = (f: Facing): Facing => rotateFacing(f, 180);
 
-/** evolution Location.create(x, y, true): Java int division by 5, so it truncates toward zero */
+/** Snapped location: integer division by 5, so it truncates toward zero */
 const snap5 = (v: number) => Math.trunc(v / 5) * 5;
 
 /** Location.sortVertical (top first, then left) or sortHorizontal (left first, then top) */
@@ -64,10 +64,10 @@ function sortPins(pins: AppearancePin[], edge: Facing): AppearancePin[] {
   );
 }
 
-/** evolution PinAttributes.isClock: an input whose label mentions clk / clock (any width) */
+/** A clock pin: an input whose label mentions clk / clock (any width) */
 const isClockPin = (p: AppearancePin) => !p.isOutput && /clk|clock/i.test(p.label);
 
-/** evolution's drawing keeps the port and anchor elements above the shapes: ports, then the anchor, last */
+/** The drawing keeps the port and anchor elements above the shapes: ports, then the anchor, last */
 function elementsLast(list: AppearanceShape[]): AppearanceShape[] {
   return [...list.filter((s) => s.kind !== 'port' && s.kind !== 'anchor'), ...list.filter((s) => s.kind === 'port'), ...list.filter((s) => s.kind === 'anchor')];
 }
@@ -75,7 +75,7 @@ function elementsLast(list: AppearanceShape[]): AppearanceShape[] {
 const port = (portId: string, x: number, y: number): AppearanceShape => ({ kind: 'port', portId, x: snap5(x), y: snap5(y) });
 const anchor = (x: number, y: number): AppearanceShape => ({ kind: 'anchor', x: snap5(x), y: snap5(y), facing: 'east' });
 
-/** Logisim 2.7.1's box (evolution DefaultClassicAppearance): pins on the edge opposite to where they point */
+/** The classic box: pins on the edge opposite to where they point */
 export function buildClassicAppearance(pins: AppearancePin[]): AppearanceShape[] {
   const edge: Record<Facing, AppearancePin[]> = { north: [], south: [], east: [], west: [] };
   for (const p of pins) edge[reverse(p.facing)].push(p);
@@ -136,13 +136,13 @@ function westEast(pins: AppearancePin[]): { west: AppearancePin[]; east: Appeara
   return { west: sortPins(pins.filter((p) => !p.isOutput), 'west'), east: sortPins(pins.filter((p) => p.isOutput), 'east') };
 }
 
-/** Text width of the Holy Cross appearance: 10 point character widths for ' '..'}', 8 for the rest */
+/** Text width of the name-on-top appearance: 10 point character widths for ' '..'}', 8 for the rest */
 const ASCII_WIDTHS = [
   3, 4, 5, 8, 6, 10, 9, 3, 4, 4, 5, 8, 3, 4, 3, 3, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 3, 3, 8, 8, 8, 5, 11, 7, 7, 8, 8, 7, 6, 8, 8, 3, 3,
   7, 6, 9, 8, 8, 7, 8, 7, 7, 5, 8, 7, 9, 6, 7, 6, 4, 3, 4, 8, 5, 5, 6, 6, 5, 6, 6, 4, 6, 6, 2, 2, 5, 2, 10, 6, 6, 6, 6, 4, 5, 4, 6, 6,
   8, 6, 6, 5, 6, 3, 6,
 ];
-export function holyCrossTextWidth(s: string): number {
+export function nameOnTopTextWidth(s: string): number {
   let w = 0;
   for (const ch of s) {
     const c = ch.charCodeAt(0);
@@ -151,8 +151,8 @@ export function holyCrossTextWidth(s: string): number {
   return w;
 }
 
-/** evolution DefaultHolyCrossAppearance (attribute value "evolution"): name on top, labels inside */
-export function buildHolyCrossAppearance(pins: AppearancePin[], name: string): AppearanceShape[] {
+/** Name-on-top box (style value "evolution"): name on top, labels inside */
+export function buildNameOnTopAppearance(pins: AppearancePin[], name: string): AppearanceShape[] {
   const LABEL_OUTSIDE = 5;
   const LABEL_GAP = 15;
   const PORT_GAP = 10;
@@ -160,8 +160,8 @@ export function buildHolyCrossAppearance(pins: AppearancePin[], name: string): A
   const TOP_TEXT_MARGIN = 5;
   const BOTTOM_MARGIN = 5;
   const { west, east } = westEast(pins);
-  const maxLeft = Math.max(0, ...west.map((p) => holyCrossTextWidth(p.label)));
-  const maxRight = Math.max(0, ...east.map((p) => holyCrossTextWidth(p.label)));
+  const maxLeft = Math.max(0, ...west.map((p) => nameOnTopTextWidth(p.label)));
+  const maxRight = Math.max(0, ...east.map((p) => nameOnTopTextWidth(p.label)));
   const maxHorz = Math.max(east.length, west.length);
   let width = 2 * LABEL_OUTSIDE + maxLeft + maxRight + LABEL_GAP;
   width = Math.max(100, Math.trunc((width + 9) / 10) * 10);
@@ -198,7 +198,7 @@ export function buildHolyCrossAppearance(pins: AppearancePin[], name: string): A
   return elementsLast(ret);
 }
 
-/** evolution DefaultEvolutionAppearance (attribute value "nameStrip"): stubs, labels, name bar */
+/** Name strip box (style value "nameStrip"): stubs, labels, name bar */
 export function buildNameStripAppearance(pins: AppearancePin[], name: string, fixedSize: boolean): AppearanceShape[] {
   const { west, east } = westEast(pins);
   const labelWidth = (p: AppearancePin) => p.label.length * FIXED_FONT_CHAR_WIDTH;
@@ -266,7 +266,7 @@ export function buildNameStripAppearance(pins: AppearancePin[], name: string, fi
   return elementsLast(ret);
 }
 
-/** evolution DefaultCustomAppearance: what a new custom appearance starts from */
+/** What a new custom appearance starts from */
 export function buildDefaultCustomAppearance(pins: AppearancePin[]): AppearanceShape[] {
   const { west, east } = westEast(pins);
   const maxVert = Math.max(east.length, west.length);
@@ -309,14 +309,14 @@ export function subcircuitAppearanceShapes(def: CustomSubcircuit): AppearanceSha
   if (style === 'chip') return null;
   const pins = subcircuitAppearancePins(def);
   if (style === 'classic') return buildClassicAppearance(pins);
-  if (style === 'evolution') return buildHolyCrossAppearance(pins, def.name);
+  if (style === 'evolution') return buildNameOnTopAppearance(pins, def.name);
   if (style === 'nameStrip') return buildNameStripAppearance(pins, def.name, !!def.appearance?.fixedSize);
   const shapes = def.appearance?.shapes;
   if (!shapes || !shapes.length) return buildDefaultCustomAppearance(pins);
-  // Ports the drawing lacks (added to the circuit after it was drawn) go next to it, like evolution adds them
+  // Ports the drawing lacks (added to the circuit after it was drawn) go next to it
   const have = new Set(shapes.flatMap((s) => (s.kind === 'port' ? [s.portId] : [])));
   const missing = def.ports.filter((p) => !have.has(p.id));
-  // A dynamic element whose part is gone (or is another part now) is dropped, as evolution removes it
+  // A dynamic element whose part is gone (or is another part now) is dropped
   const out = shapes.filter((s) => (s.kind === 'port' ? def.ports.some((p) => p.id === s.portId) : s.kind !== 'dynamic' || dynamicShapeValid(def, s)));
   if (!out.some((s) => s.kind === 'anchor')) {
     const first = out.find((s) => s.kind === 'port');
@@ -350,7 +350,7 @@ export function appearanceTextBox(s: Extract<AppearanceShape, { kind: 'text' }>)
   return { x, y: baseline - ascent, width, height: ascent + descent + (lines.length - 1) * s.fontSize, baseline };
 }
 
-/** Bounds of a drawing (ports and the anchor count as their point, like evolution's CircuitAppearance.getBounds) */
+/** Bounds of a drawing (ports and the anchor count as their point) */
 export function shapesBounds(shapes: AppearanceShape[]): { minX: number; minY: number; maxX: number; maxY: number } {
   let minX = Infinity;
   let minY = Infinity;

@@ -1,5 +1,5 @@
-// Pass switch (Logisim-evolution Input/Output-Extra Switch): a click closes or opens it; closed it passes its input as
-// it is, open its output floats (Aşama 5h part, moved into the registry in Aşama 7e-3d). Evolution's body is 20 x 30
+// Pass switch (Input/Output-Extra): a click closes or opens it; closed it passes its input as
+// it is, open its output floats (Aşama 5h part, moved into the registry in Aşama 7e-3d). The body is 20 x 30
 // with the ports on its middle line; the box here is 40 high (the body 5 below its top), so the ports stay on the grid
 // whatever the facing.
 import { registerNamespace } from '../../i18n';

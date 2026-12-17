@@ -1,6 +1,6 @@
-// SoC Memory (Aşama 6e), as Logisim-evolution's SoC "Socmem": a slave that answers the transactions of its bus in
+// SoC Memory (Aşama 6e): a slave that answers the transactions of its bus in
 // [start address, start + 2^size). It has no pins; its Bus attribute names the bus. The contents are kept outside
-// the circuit (not saved, as in evo) and forgotten on a simulation reset; unwritten words read as random values.
+// the circuit (not saved) and forgotten on a simulation reset; unwritten words read as random values.
 import { registerNamespace } from '../../i18n';
 import { MEM_SIZE_MAX_BITS, MEM_SIZE_MIN_BITS, memSizeText } from '../../soc';
 import { partNamespace, registerPart } from '../registry';
@@ -37,7 +37,7 @@ registerPart({
       kind: 'hex',
       get: (comp) => memoryState(comp).startAddress,
       set: (comp, value) => {
-        // 32 bits, rounded down to a word as evo's memory does
+        // 32 bits, rounded down to a word
         const n = Number(value);
         if (!Number.isFinite(n)) return null;
         const start = ((n % 2 ** 32) & ~3) >>> 0;

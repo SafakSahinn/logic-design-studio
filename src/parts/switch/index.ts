@@ -1,4 +1,4 @@
-// Input switch (Logisim input Pin): drives 0 / 1, or a value of up to 32 bits, and as a three-state pin also Z
+// Input switch (input pin): drives 0 / 1, or a value of up to 32 bits, and as a three-state pin also Z
 // (Aşama 0 part, moved into the registry in Aşama 7e-3b).
 import { registerNamespace } from '../../i18n';
 import { numberToBits, type SignalValue } from '../../types/logic';
@@ -29,7 +29,7 @@ registerPart({
   widePinBody: true,
   attributes: [
     { ...widePinWidthAttribute('output'), set: (c, v) => (switchWidth(c) === Number(v) ? null : { comp: switchWithWidth(c, Number(v)) }) },
-    // Input pin behaviour (Logisim Pin 'tristate'): a three-state switch starts floating and a click cycles
+    // Input pin behaviour ('tristate'): a three-state switch starts floating and a click cycles
     // 0 → 1 → Z; turned off, its floating bits become 0
     {
       key: 'pinTristate',
@@ -62,7 +62,7 @@ registerPart({
   poke: (comp) => pokeSwitchBit(comp, 0),
   pokeBit: pokeSwitchBit,
   clickControl: true,
-  // A three-state input pin starts floating again, as Logisim resets its pin state
+  // A three-state input pin starts floating again on a reset
   resetState(comp) {
     if (!comp.state.pinTristate) return;
     delete comp.state.portValue;
@@ -113,7 +113,7 @@ registerPart({
           : { ...comp, state: { ...comp.state, on: value % 2 === 1, portValue: undefined } },
     },
   },
-  // A wide switch is one bus row (evolution chronogram), named with its width
+  // A wide switch is one bus row in the chronogram, named with its width
   chrono: {
     rows(comp, name) {
       const w = comp.outputs[0]?.width ?? 1;

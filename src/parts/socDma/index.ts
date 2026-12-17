@@ -1,4 +1,4 @@
-// SoC DMA engine (Aşama 6h), as Logisim-evolution's SoC "SocDma": a linear memory-copy engine driven by a clock pin.
+// SoC DMA engine (Aşama 6h): a linear memory-copy engine driven by a clock pin.
 // It is a slave on its control bus (six word registers: source, destination, length, control, status, bytes done)
 // and a master on a source and a destination bus (each falls back to the control bus). On every rising clock edge
 // while busy it moves up to "burst size" words: a hidden read from the source, then a visible write to the
@@ -74,7 +74,7 @@ registerPart({
       kind: 'hex',
       get: (comp) => dmaState(comp).startAddress,
       set: (comp, value) => {
-        // the engine clears the low two bits (word-aligned registers), as evo does
+        // the engine clears the low two bits (word-aligned registers)
         const v = u32(value);
         return v === null ? null : change(comp, 'startAddress', (v & ~3) >>> 0);
       },

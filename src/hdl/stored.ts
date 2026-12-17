@@ -1,5 +1,5 @@
 // StoredNetlist <-> Netlist: the stored BLIF is parsed by the 6a BLIF front end, then its ports are put back
-// into the HDL's declaration order (parseBlif sorts them the way evo's BLIF Circuit does).
+// into the HDL's declaration order (parseBlif sorts them the way the BLIF Circuit part does).
 import { parseBlif, type Netlist, type NetlistPort } from '../netlist';
 import { HdlError, type StoredNetlist, type StoredPort } from './types';
 import type { VerilogModuleHeader } from './verilogHeader';

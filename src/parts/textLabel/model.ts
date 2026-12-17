@@ -1,16 +1,16 @@
-// Text (Logisim std/base Text): the text's settings, Java's font and colour parsing and the layout of the text block
+// Text: the text's settings, Java's font and colour parsing and the layout of the text block
 // (Aşama 5e part, moved into the registry in Aşama 7e-11a).
 import type { CircuitComponentInstance } from '../../types/circuit';
 
-// textLabel = 'Text' (std/base/Text.java + TextAttributes): a text with no pins and no logic. Evolution's
-// attributes text (the part's label, may hold line breaks), font, color, halign, valign; 2.7.1 has the same ones
-// without color. The text is placed on an anchor point (evolution's location): halign / valign say which point of the
+// textLabel = 'Text': a text with no pins and no logic. Its
+// attributes: text (the part's label, may hold line breaks), font, color, halign, valign; older files have the same ones
+// without color. The text is placed on an anchor point (the location): halign / valign say which point of the
 // text block it is. Here the part's x / y is the top-left corner of the block's box (StringUtil.estimateBounds,
 // grown by 4 like paintGhost's bounds), so the anchor stays where it is when the text or font changes.
 
-/** evolution StdAttr.DEFAULT_LABEL_FONT (the Text tool's default) */
+/** The default label font (the Text tool's default) */
 export const TEXT_DEFAULT_FONT = 'SansSerif bold 16';
-/** Logisim 2.7.1's default Text font (a 2.7.1 file leaves it out) */
+/** The older default Text font (such files leave it out) */
 export const TEXT_DEFAULT_FONT_271 = 'SansSerif plain 12';
 export const TEXT_DEFAULT_COLOR = '#000000';
 export type TextHAlign = 'left' | 'right' | 'center';
@@ -19,7 +19,7 @@ export const TEXT_HALIGNS: TextHAlign[] = ['left', 'right', 'center'];
 export const TEXT_VALIGNS: TextVAlign[] = ['top', 'base', 'bottom', 'center'];
 export type TextFontStyle = 'plain' | 'bold' | 'italic' | 'bolditalic';
 export const TEXT_FONT_STYLES: TextFontStyle[] = ['plain', 'bold', 'italic', 'bolditalic'];
-/** What an empty text shows on the canvas (evolution draws nothing; here it would be impossible to find) */
+/** What an empty text shows on the canvas (otherwise it would be impossible to find) */
 export const TEXT_PLACEHOLDER = 'Metin';
 const TEXT_PAD = 4;
 
@@ -79,15 +79,15 @@ export function decodeTextFont(str: string): TextFont {
   return { family: logical ?? (family === '' ? 'Dialog' : family), style, size };
 }
 
-/** evolution FontAttribute.toStandardString: "Family style size" */
+/** Font as text: "Family style size" */
 export const textFontString = (f: TextFont) => `${f.family} ${f.style} ${f.size}`;
 
 const hex2 = (n: number) => n.toString(16).padStart(2, '0');
 
 /**
- * evolution ColorAttribute.parse: "#rrggbbaa" (9 characters) or java.awt.Color.decode (Integer.decode: #, 0x, 0X
+ * Colour parsing: "#rrggbbaa" (9 characters) or java.awt.Color.decode (Integer.decode: #, 0x, 0X
  * hexadecimal, a leading 0 octal, else decimal; the low 24 bits, opaque), given back as its standard string
- * ("#rrggbb", "#rrggbbaa" when not opaque); null when evolution refuses the value
+ * ("#rrggbb", "#rrggbbaa" when not opaque); null when the value is refused
  */
 export function parseTextColor(value: string): string | null {
   if (value.length === 9) {
@@ -120,7 +120,7 @@ export function parseTextColor(value: string): string | null {
   return `#${hex2((v >> 16) & 255)}${hex2((v >> 8) & 255)}${hex2(v & 255)}`;
 }
 
-/** evolution MultilineStringAttribute.toStandardString: CR / CRLF become LF, other control characters and "&#...;" go */
+/** Multiline text: CR / CRLF become LF, other control characters and "&#...;" go */
 export function textStandardString(text: string): string {
   const n = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   let out = '';
@@ -153,7 +153,7 @@ export interface TextLayout {
   /** box of the text block */
   width: number;
   height: number;
-  /** the anchor (evolution's location) inside the box */
+  /** the anchor (the location) inside the box */
   ax: number;
   ay: number;
   /** the lines drawn (the placeholder for an empty text) and the font */
@@ -162,7 +162,7 @@ export interface TextLayout {
   placeholder: boolean;
 }
 
-/** The text block's box from evolution's StringUtil.estimateBounds (tab = 4 characters, w = size * chars * 2 / 3) */
+/** The text block's estimated box (tab = 4 characters, w = size * chars * 2 / 3) */
 export function textLayout(cfg: TextConfig): TextLayout {
   const font = decodeTextFont(cfg.font);
   const placeholder = cfg.text === '';
@@ -197,7 +197,7 @@ export function textLayout(cfg: TextConfig): TextLayout {
   };
 }
 
-/** The anchor point (evolution's location) of a text part on the canvas */
+/** The anchor point (the location) of a text part on the canvas */
 export function textAnchor(comp: CircuitComponentInstance): { x: number; y: number } {
   const l = textLayout(getTextConfig(comp));
   return { x: comp.x + l.ax, y: comp.y + l.ay };

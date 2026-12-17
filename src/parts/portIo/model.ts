@@ -1,11 +1,11 @@
-// Port I/O model (Logisim-evolution PortIO; Aşama 5a, 64 pins in Aşama 7c-1): the levels the user gives the pins
+// Port I/O model (Aşama 5a, 64 pins in Aşama 7c-1): the levels the user gives the pins
 // and the pins' levels as the port shows them. Moved out of circuitEngine in Aşama 7e-10b; its settings and pins are
 // the Aşama 5a parts' (shared/io5.ts).
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
 import { PORT_IO_BUS, getIo5Config, io5PinKey } from '../shared/io5';
 
-/** Port I/O: a click on pin i cycles the level the user gives it: floating -> 0 -> 1 -> floating (evolution togglePokeValue) */
+/** Port I/O: a click on pin i cycles the level the user gives it: floating -> 0 -> 1 -> floating */
 export function togglePortPin(comp: CircuitComponentInstance, i: number): CircuitComponentInstance {
   if (i < 0 || i >= getIo5Config(comp).portSize) return comp;
   const hi = i >= PORT_IO_BUS;
@@ -24,7 +24,7 @@ export function togglePortPin(comp: CircuitComponentInstance, i: number): Circui
   return { ...comp, state: { ...comp.state, ...st } };
 }
 
-/** The level the user gave Port I/O pin i: 0, 1 or 'Z' (floating, evolution's unknown). Pins 32-63 are in the Hi fields */
+/** The level the user gave Port I/O pin i: 0, 1 or 'Z' (floating, unknown). Pins 32-63 are in the Hi fields */
 export function portPokeOf(comp: CircuitComponentInstance, i: number): SignalValue {
   const hi = i >= PORT_IO_BUS;
   const bit = 2 ** (hi ? i - PORT_IO_BUS : i);
@@ -51,10 +51,10 @@ const readBits = (pin: CircuitPin | undefined, w: number): SignalValue[] => {
 };
 
 /**
- * Evolution PortState.getPinValue for every pin: output-only shows the circuit's value, input-only the user's;
+ * The value of every pin: output-only shows the circuit's value, input-only the user's;
  * in/out: enable x -> E, enable 1 -> the circuit's value (E if the user set a different level), any other
- * enable (0 or E) -> the user's level. Evolution's unknown comes out floating. An input wired to nothing is NIL in
- * evolution and NIL.get(i) is E (checked with evolution 5.0.0): an open enable acts like E (the user's level), an
+ * enable (0 or E) -> the user's level. Unknown comes out floating. An input wired to nothing reads
+ * as E: an open enable acts like E (the user's level), an
  * open data input gives E on every pin (state.portOpen, set by the simulation).
  */
 export function portIoPins(comp: CircuitComponentInstance): SignalValue[] {

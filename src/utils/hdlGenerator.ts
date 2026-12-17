@@ -24,7 +24,7 @@ import { te } from './engineText';
  *    falling edge (posedge / negedge, rising_edge / falling_edge) or a level trigger as a latch; open
  *    enable / count / shift / up-down count as on, open load / clear / preset as off
  *  - custom ICs (subcircuits) are emitted as their own module / entity
- *  - multi-bit nets become vectors; like the simulator (and Logisim-evolution's netlist) every bit of
+ *  - multi-bit nets become vectors; like the simulator every bit of
  *    a net is traced through splitters to its driver, so a splitter emits no code and needs no inout.
  *    A net whose pins have different widths reads x in the simulator and 0 here (with a warning)
  */

@@ -1,16 +1,16 @@
-// Lattice ECP5 flow, as Logisim-evolution's OpenFpgaDownload: yosys synth_ecp5 -> nextpnr-ecp5 -> ecppack.
+// Lattice ECP5 flow: yosys synth_ecp5 -> nextpnr-ecp5 -> ecppack.
 //
-// evo reads VHDL with the ghdl-yosys plugin; plugins are refused by the tool policy (electron/toolPolicy.cjs),
+// VHDL is usually read with the ghdl-yosys plugin; plugins are refused by the tool policy (electron/toolPolicy.cjs),
 // so VHDL goes through `ghdl --synth --out=verilog` first (the same route as the VHDL Entity part, Aşama 6b) and
 // yosys reads ghdl's Verilog. Without ghdl (the web) the caller builds the project in Verilog instead.
 import type { BoardDefinition } from '../board/model';
 import type { FlowPlan, FlowStage } from './model';
 import { GHDL_VERILOG, vhdlToVerilogStage, yosysRead } from './stages';
 
-/** nextpnr-ecp5 device options; evo's board files name the part as "85k", "um5g-25k" ... */
+/** nextpnr-ecp5 device options; the board files name the part as "85k", "um5g-25k" ... */
 const ECP5_PARTS = new Set(['12k', '25k', '45k', '85k', 'um-25k', 'um-45k', 'um-85k', 'um5g-25k', 'um5g-45k', 'um5g-85k']);
 
-/** evo spells the family "epc5" in its board files */
+/** The board files spell the family "epc5" */
 export function isEcp5Board(board: BoardDefinition): boolean {
   return board.fpga.vendor === 'openFpga' && /^(ecp5|epc5)$/i.test(board.fpga.family.trim());
 }
@@ -82,7 +82,7 @@ export function planEcp5Flow(input: Ecp5FlowInput): { ok: true; plan: FlowPlan }
   stages.push({
     id: 'pack',
     tool: 'ecppack',
-    // evo's options: compressed bitstream, 62 MHz configuration clock
+    // options: compressed bitstream, 62 MHz configuration clock
     args: ['--compress', '--freq', '62.0', '--input', ECP5_FILES.config, '--bit', ECP5_FILES.bitstream],
     needs: [ECP5_FILES.config],
     outputs: [ECP5_FILES.bitstream],

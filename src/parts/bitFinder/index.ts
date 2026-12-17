@@ -1,4 +1,4 @@
-// Bit finder: the index of the lowest or highest 1 (or 0) bit (Logisim Arithmetic).
+// Bit finder: the index of the lowest or highest 1 (or 0) bit (Arithmetic).
 // Moved into the registry in Aşama 7e-7; shared with the other arithmetic parts: src/parts/shared/arithPart.tsx.
 import { registerPart } from '../registry';
 import { arithPart, registerArithTexts } from '../shared/arithPart';

@@ -1,4 +1,4 @@
-// Hex digit display (Logisim Hex Digit Display): shows its 4-bit input as 0-F, lights nothing on an undefined bit;
+// Hex digit display: shows its 4-bit input as 0-F, lights nothing on an undefined bit;
 // the DP input lights the decimal point and can be left out (Aşama 3g part, moved into the registry in Aşama 7e-9b;
 // shared with the other displays: shared/ioDisplay.ts, shared/ioDisplayPart.tsx).
 import type { SignalValue } from '../../types/logic';

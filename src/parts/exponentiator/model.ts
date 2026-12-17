@@ -1,5 +1,5 @@
 // Exponentiator model: A to the power B over twice the data width (low half and upper half), unsigned or signed
-// (evolution's Exponentiator); its HDL function and labels.
+// (Exponentiator); its HDL function and labels.
 import { badOf, bigToBits, bitsToBig, bitsToSignedBig, definedBits, fillBits, getArithConfig, getArithMode } from '../shared/arith';
 import { arithHdlTools, arithModeRow, type ArithSpec } from '../shared/arithPart';
 
@@ -18,7 +18,7 @@ export const powModBig = (base: bigint, exp: bigint, mod: bigint): bigint => {
 
 export const exponentiatorSpec: ArithSpec = {
   // A^B, low half and high half of the (wrapped) result; signed: a negative exponent gives 0. An undefined operand
-  // gives E / x (evolution outputs all ones there, a bug not copied)
+  // gives E / x (not all ones)
   compute: (comp, ins) => {
     const { width: w } = getArithConfig(comp);
     const [a, b] = ins;

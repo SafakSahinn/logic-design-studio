@@ -1,4 +1,4 @@
-// Bit extender (Logisim wiring/BitExtender): widens or narrows a bus; the new high bits are 0, 1, the top input bit
+// Bit extender (Wiring): widens or narrows a bus; the new high bits are 0, 1, the top input bit
 // (sign) or a 1-bit extension input on top (Aşama 2 part, moved into the registry in Aşama 7e-4a). Facing east: the
 // input on the left, the output on the right.
 import { registerNamespace } from '../../i18n';
@@ -24,7 +24,7 @@ registerPart({
     { id: 'in1', name: 'ext', type: 'input', relX: 20, relY: 0 },
   ],
   outputs: [{ id: 'out0', name: 'out', type: 'output', relX: 40, relY: 20, width: 16 }],
-  // A new bit extender is type zero (the Logisim default), which has no extension input. A new part is not turned,
+  // A new bit extender is type zero (the default), which has no extension input. A new part is not turned,
   // so its kept pins are already in place
   create: (comp) => configureBitExtender(comp, {}),
   draw: drawBitExtender,

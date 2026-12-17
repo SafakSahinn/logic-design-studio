@@ -1,4 +1,4 @@
-// Transmission gate (Logisim-evolution wiring/TransmissionGate): a P and an N transistor side by side, passing every
+// Transmission gate (Wiring): a P and an N transistor side by side, passing every
 // level while the P gate is 0 and the N gate is 1 (Aşama 5g-c part, moved into the registry in Aşama 7e-4b). Source on
 // the left, drain on the right, the P gate above / below the middle (transistorGateOnTop), the N gate opposite it.
 import { registerNamespace } from '../../i18n';
@@ -24,7 +24,7 @@ registerPart({
     { id: 'inN', name: 'N', type: 'input', relX: 20, relY: 40 },
   ],
   outputs: [{ id: 'outD', name: 'D', type: 'output', relX: 40, relY: 20 }],
-  // A new transmission gate is evolution's default: the P gate on the top / right side
+  // A new transmission gate is the default: the P gate on the top / right side
   create: (comp) => createTransistor(comp),
   pinPoints: transistorPinPoints,
   draw: drawTransmissionGate,

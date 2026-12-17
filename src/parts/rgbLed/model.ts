@@ -1,7 +1,7 @@
 // Colour of the RGB LED, shared by its body and the IC appearance shapes.
 import type { CircuitComponentInstance } from '../../types/circuit';
 
-/** RGB LED colour bits (bit 0 red, 1 green, 2 blue) as evolution paints them: an input lights only on a 1 (active low: inverted) */
+/** RGB LED colour bits (bit 0 red, 1 green, 2 blue) as painted: an input lights only on a 1 (active low: inverted) */
 export function rgbLedBits(comp: CircuitComponentInstance): number {
   let sum = 0;
   comp.inputs.forEach((p, i) => {

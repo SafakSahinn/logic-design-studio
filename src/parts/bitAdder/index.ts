@@ -1,4 +1,4 @@
-// Bit adder: counts the 1 bits on its inputs (Logisim Arithmetic).
+// Bit adder: counts the 1 bits on its inputs (Arithmetic).
 // Moved into the registry in Aşama 7e-7; shared with the other arithmetic parts: src/parts/shared/arithPart.tsx.
 import { registerPart } from '../registry';
 import { arithPart, registerArithTexts } from '../shared/arithPart';

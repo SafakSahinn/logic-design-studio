@@ -1,4 +1,4 @@
-// NOT gate and buffer (Logisim Gates NOT Gate / Buffer): what the two one-input gates share. Moved out of
+// NOT gate and buffer: what the two one-input gates share. Moved out of
 // circuitEngine, circuitAnalyzer, hdlGenerator and CircuitSimulator in Aşama 7e-5b. Input 'in' on the left, output
 // 'out' on the right; both take the gate width, and the output mode of the logic gates applies (see ./gate.ts).
 import type { ReactNode } from 'react';
@@ -21,7 +21,7 @@ export function singleGatePart(id: PartId, inverted: boolean): Omit<PartDefiniti
     create: powerUpX,
     // (the bit width row is the engine's, shared with the other gates)
     attributes: [outputModeRow],
-    // Logisim NOT: each bit inverted, an undefined bit (or an open input) gives E. Logisim buffer: passes 0 / 1 / E
+    // NOT: each bit inverted, an undefined bit (or an open input) gives E. Buffer: passes 0 / 1 / E
     // unchanged, an undriven or open input comes out as x.
     pure: true,
     simulate: (comp, ctx) => {

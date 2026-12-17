@@ -1,4 +1,4 @@
-// Expressions of the SoC assembler (Aşama 6e), with GNU as precedence (evo evaluates strictly left to right):
+// Expressions of the SoC assembler (Aşama 6e), with GNU as precedence (not strictly left to right):
 //   unary - ~ +   >   * / % << >>   >   | & ^   >   + -
 // Values are 64-bit (BigInt) while computing; symbols are labels, .equ names and "." / "pc" (the location counter).
 // An ISA may add relocation functions written "%name(expr)", e.g. RISC-V's %hi / %lo.

@@ -1,5 +1,5 @@
 // The FPGA project files of a circuit on a board (Aşama 6i-4): the design module (hdlGenerator), the top level
-// around it and the pin constraints. As in Logisim-evolution, nothing is generated while the design rule check
+// around it and the pin constraints. Nothing is generated while the design rule check
 // reports an error; its warnings go into the files' headers.
 import type { CircuitComponentInstance, CircuitWire } from '../../types/circuit';
 import { generateVerilog, generateVHDL, getTopLevelPorts, getTopModuleName } from '../../utils/hdlGenerator';

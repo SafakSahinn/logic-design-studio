@@ -1,4 +1,4 @@
-// Parametric arithmetic (Logisim std/arith; Absolute, Min/Max, Square Root, Exponentiator from evolution): the data
+// Parametric arithmetic (with Absolute, Min/Max, Square Root, Exponentiator): the data
 // width setting, the pins and their layout, and the bit-level adder / subtractor (moved out of the engine in Aşama
 // 7e-7). The engine, the .circ importer / exporter, the HDL generator and the circuit report read them through
 // src/parts.
@@ -35,14 +35,14 @@ export const ALU_OP_BITS = 3;
 /** ALU operation codes (op value -> operation) */
 export const ALU_OPS = ['ADD', 'SUB', 'AND', 'OR', 'XOR', 'NOR', 'SLT', 'PASS-B'] as const;
 
-/** Shifter distance width: enough bits to count to the data width (at least 1), like Logisim. */
+/** Shifter distance width: enough bits to count to the data width (at least 1). */
 export function shifterDistBits(w: number): number {
   let s = 1;
   while (1 << s < w) s++;
   return s;
 }
 
-/** Bit adder output width: enough bits to count every input bit (Logisim BitAdder.computeOutputBits). */
+/** Bit adder output width: enough bits to count every input bit. */
 export function bitAdderOutBits(w: number, n: number): number {
   let o = 1;
   while (2 ** o <= w * n) o++;
@@ -68,11 +68,11 @@ export function arithPinWidth(type: string, key: string, w: number, n: number): 
 }
 
 /**
- * Unrotated layout of an arithmetic part, the frame's origin at the body's top-left corner. Logisim's
+ * Unrotated layout of an arithmetic part, the frame's origin at the body's top-left corner. The
  * geometry: a 40x40 body whose location is the main output in the middle of the right side; operands on the
  * left (A above, B below, a single input in the middle), carry / borrow / upper-half input on top, carry /
  * borrow / remainder / flag output at the bottom. The bit adder grows 10px per input past 3 (its box is
- * rounded out to the 10px grid). `anchor` is Logisim's location in this frame.
+ * rounded out to the 10px grid). `anchor` is the part's location in this frame.
  */
 export function arithGeometry(type: string, n: number): {
   width: number;
@@ -81,7 +81,7 @@ export function arithGeometry(type: string, n: number): {
   anchor: { x: number; y: number };
 } {
   if (type === 'alu') {
-    // No Logisim counterpart: A and B on the left, Y in the middle of the right side (the location, like
+    // The ALU: A and B on the left, Y in the middle of the right side (the location, like
     // the other arithmetic parts), operation select and carry-in on top, the four flags along the bottom.
     // Square, so a turned body keeps its pins on the 10px grid
     return {
@@ -178,7 +178,7 @@ export const arithInputKeys = (type: string, n: number): string[] =>
 /** Output pin keys of an arithmetic part in pin order */
 export const arithOutputKeys = (type: string): string[] => ARITH_PINS[type]!.outputs;
 
-/** Default data width of a new part: 8 bits (Logisim's), the exponentiator 32 like evolution */
+/** Default data width of a new part: 8 bits, the exponentiator 32 */
 export const arithDefaultWidth = (type: string): number => (type === 'exponentiator' ? 32 : 8);
 
 /** Default pins of an arithmetic part (its catalog entry), facing east: the default width, a bit adder with 1 input */
@@ -217,7 +217,7 @@ export function getArithConfig(comp: CircuitComponentInstance): ArithConfig {
   return { width: comp.inputs[0]?.width ?? 1, inputs: comp.type === 'bitAdder' ? Math.max(1, comp.inputs.length) : 1 };
 }
 
-/** Operand reading of an arithmetic part (Logisim 'mode'): the comparator is signed unless set, the others unsigned */
+/** Operand reading of an arithmetic part ('mode'): the comparator is signed unless set, the others unsigned */
 export function getArithMode(comp: CircuitComponentInstance): 'signed' | 'signedUnsigned' | 'unsigned' {
   const m = comp.state.arithMode;
   if (m === 'signedUnsigned' && comp.type !== 'multiplier') return 'signed';
@@ -299,7 +299,7 @@ export const bigToBits = (n: bigint, w: number): SignalValue[] => {
   return Array.from({ length: w }, (_, i) => ((v >> BigInt(i)) & 1n ? 1 : 0));
 };
 
-// Logisim's adder (Adder.computeSum): a carry-in that is x or floating counts as 0; an E or
+// Adder sum: a carry-in that is x or floating counts as 0; an E or
 // undefined bit makes that sum bit E or x, and the carry spreads it to every higher bit
 export const bitSum = (a: SignalValue[], b: SignalValue[], cin: SignalValue): { sum: SignalValue[]; carry: SignalValue } => {
   let carry: SignalValue = cin === 'X' || cin === 'Z' ? 0 : cin;
@@ -324,7 +324,7 @@ export const bitSum = (a: SignalValue[], b: SignalValue[], cin: SignalValue): { 
   return { sum, carry };
 };
 
-// Logisim's subtractor: A + NOT B + NOT Bin, borrow = NOT carry (NOT of a non-level is E,
+// Subtractor: A + NOT B + NOT Bin, borrow = NOT carry (NOT of a non-level is E,
 // so an undefined B gives E); a borrow-in that is x or floating counts as 0
 export const bitDiff = (a: SignalValue[], b: SignalValue[], bin: SignalValue): { diff: SignalValue[]; borrow: SignalValue } => {
   const { sum, carry } = bitSum(a, b.map(sigNot), sigNot(bin === 'X' || bin === 'Z' ? 0 : bin));

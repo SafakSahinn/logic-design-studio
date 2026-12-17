@@ -1,4 +1,4 @@
-// Text (Logisim std/base Text): a text with no pins and no logic; its label is the text it shows. Aşama 5e part, moved
+// Text: a text with no pins and no logic; its label is the text it shows. Aşama 5e part, moved
 // into the registry in Aşama 7e-11a. Every edit keeps the text's anchor point where it is.
 import { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
@@ -30,7 +30,7 @@ const textEdit = (c: CircuitComponentInstance, next: CircuitComponentInstance): 
 const textFontPatch = (c: CircuitComponentInstance, patch: Partial<ReturnType<typeof decodeTextFont>>) =>
   textEdit(c, configureText(c, { font: textFontString({ ...decodeTextFont(getTextConfig(c).font), ...patch }) }));
 
-/** Java's logical fonts first (every Logisim has them), then common ones; a family from a file is kept and listed */
+/** Java's logical fonts first, then common ones; a family from a file is kept and listed */
 const TEXT_FAMILIES = ['SansSerif', 'Serif', 'Monospaced', 'Dialog', 'DialogInput', 'Arial', 'Times New Roman', 'Courier New', 'Verdana'];
 
 const COLORS: [key: string, color: string][] = [
@@ -125,7 +125,7 @@ registerPart({
     const l = textLayout(getTextConfig(comp));
     return { width: l.width, height: l.height };
   },
-  // Logisim Text: plain text, no frame; each line placed in the box like evolution's GraphicsUtil.drawText (the box is
+  // Text: plain text, no frame; each line placed in the box (the box is
   // the estimated text block, the anchor is where halign / valign put it). Selection draws the box; an empty text
   // shows a grey placeholder so it can still be found
   draw(comp, { cadTheme, isSelected }) {
@@ -170,7 +170,7 @@ registerPart({
       </g>
     );
   },
-  // evolution's order (text, font, color, halign, valign); the font is split into family / style / size
+  // in order (text, font, color, halign, valign); the font is split into family / style / size
   attributes,
   hdlIo: { role: 'passive' },
   analysis: { role: 'none', noDelay: true },

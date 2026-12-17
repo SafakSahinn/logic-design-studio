@@ -1,4 +1,4 @@
-// Text terminal model (Logisim-evolution TTY, Aşama 5c): TtyState.add and the screen as evolution draws it. Moved
+// Text terminal model (TTY, Aşama 5c): adding characters and the screen as drawn. Moved
 // out of circuitEngine in Aşama 7e-10c; the contents in the state and their resizing are shared (src/parts/shared/io5c.ts).
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { getIo5cConfig, ttyStateOf, type TtyContents } from '../shared/io5c';
@@ -6,7 +6,7 @@ import { getIo5cConfig, ttyStateOf, type TtyContents } from '../shared/io5c';
 /**
  * TtyState.add: form feed clears the screen, backspace deletes the last character of the current row, newline /
  * carriage return end the row, other control characters are ignored, a printable character starts a new row when
- * the current one is full. At the bottom the rows scroll up. Evolution's one-row terminal throws an index error
+ * the current one is full. At the bottom the rows scroll up. A one-row terminal would throw an index error
  * there (its commit() copies a negative length); ours scrolls the single row away instead.
  */
 export function ttyAdd(t: TtyContents, cols: number, code: number): TtyContents {
@@ -26,7 +26,7 @@ export function ttyAdd(t: TtyContents, cols: number, code: number): TtyContents 
   return { ...s, ttyLast: s.ttyLast + String.fromCharCode(code) };
 }
 
-/** Rows of a terminal as evolution draws them (TtyState.getRowString) and the cursor */
+/** Rows of a terminal as drawn and the cursor */
 export function ttyScreen(comp: CircuitComponentInstance): { rows: string[]; cursorRow: number; cursorCol: number } {
   const cfg = getIo5cConfig(comp);
   const t = ttyStateOf(comp.state, cfg);

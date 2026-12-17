@@ -1,19 +1,19 @@
-// Image (Logisim-evolution std/base Image): the picture's settings and the helpers that read its size from the data
+// Image: the picture's settings and the helpers that read its size from the data
 // URL header, place it in the frame and edit it (Aşama 5e part, moved into the registry in Aşama 7e-11a).
 import type { CircuitComponentInstance } from '../../types/circuit';
 
 // image = 'Image' (std/base/Image.java + ImageAttributes): a picture in a frame whose top-left corner is the part's
-// location; no pins, no logic, not in HDL. The picture is kept as evolution keeps it: the source string itself
+// location; no pins, no logic, not in HDL. The picture is kept as its source string itself
 // (normally a "data:image/...;base64," URL, else a file path), so the .circ attribute goes back byte for byte.
-// Evolution decodes it with ImageIO (PNG, JPEG, GIF, BMP) and scales a picture above 2048 px down for drawing;
+// Browsers decode PNG, JPEG, GIF and BMP; a picture above 2048 px is scaled down for drawing;
 // the frame size follows the picture until the user sets it (userSetDimensions).
 
 export const IMAGE_DEFAULT_SIZE = 64;
-/** evolution ImageUtil.MAX_IMAGE_DIMENSION */
+/** Largest picture side drawn at full size */
 export const IMAGE_MAX_DIMENSION = 2048;
 export type ImageScale = 'fit' | 'stretch' | 'cover';
 export const IMAGE_SCALES: ImageScale[] = ['fit', 'stretch', 'cover'];
-/** evolution's licence options (their .circ value), in its order */
+/** The licence options (their stored value), in order */
 export const IMAGE_LICENSES = [
   'Unspecified',
   'Public Domain / CC0',
@@ -65,7 +65,7 @@ export function configureImage(comp: CircuitComponentInstance, patch: Partial<Im
   return { ...comp, inputs: [], outputs: [], state };
 }
 
-/** evolution ImageUtil.formatBytes: "0 B", "512 B", "12.3 KB", ... (1024 steps, one decimal) */
+/** Data size text: "0 B", "512 B", "12.3 KB", ... (1024 steps, one decimal) */
 export function formatImageBytes(bytes: number): string {
   if (bytes <= 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -74,7 +74,7 @@ export function formatImageBytes(bytes: number): string {
   return `${(bytes / 1024 ** g).toFixed(1)} ${units[g]}`;
 }
 
-/** evolution formatDataSize: the UTF-8 size of the source string (the data URL text, not the decoded file) */
+/** Data size: the UTF-8 size of the source string (the data URL text, not the decoded file) */
 export function imageDataSize(src: string): string {
   return formatImageBytes(new TextEncoder().encode(src).length);
 }
@@ -96,7 +96,7 @@ function dataUrlBytes(src: string, maxChars?: number): Uint8Array | null {
   }
 }
 
-/** Picture size from the PNG / GIF / JPEG / BMP header (the formats evolution's ImageIO reads), null otherwise */
+/** Picture size from the PNG / GIF / JPEG / BMP header, null otherwise */
 function headerSize(b: Uint8Array): { width: number; height: number } | null | 'more' {
   const u16be = (i: number) => (b[i] << 8) | b[i + 1];
   const u16le = (i: number) => b[i] | (b[i + 1] << 8);
@@ -143,7 +143,7 @@ function headerSize(b: Uint8Array): { width: number; height: number } | null | '
 
 const imageSizeCache = new Map<string, { width: number; height: number } | null>();
 
-/** The picture's own size in pixels, or null when it is not a data URL evolution could decode */
+/** The picture's own size in pixels, or null when it is not a data URL of a readable picture */
 export function imageNaturalSize(src: string): { width: number; height: number } | null {
   if (imageSizeCache.has(src)) return imageSizeCache.get(src)!;
   let r = (() => {
@@ -161,7 +161,7 @@ export function imageNaturalSize(src: string): { width: number; height: number }
   return r;
 }
 
-/** Size evolution draws the picture at: its own size, scaled down to fit 2048 x 2048 (enforceMaxDimensions) */
+/** Size the picture is drawn at: its own size, scaled down to fit 2048 x 2048 */
 export function imageShownSize(src: string): { width: number; height: number } | null {
   const n = imageNaturalSize(src);
   if (!n || (n.width <= IMAGE_MAX_DIMENSION && n.height <= IMAGE_MAX_DIMENSION)) return n;
@@ -169,14 +169,14 @@ export function imageShownSize(src: string): { width: number; height: number } |
   return { width: Math.max(1, Math.trunc(n.width * scale)), height: Math.max(1, Math.trunc(n.height * scale)) };
 }
 
-/** A new picture (evolution setValue(ATTR_IMAGE)): the frame takes its size unless the user has set the size */
+/** A new picture: the frame takes its size unless the user has set the size */
 export function imageWithSource(comp: CircuitComponentInstance, src: string): CircuitComponentInstance {
   const cfg = getImageConfig(comp);
   const shown = imageShownSize(src);
   return configureImage(comp, shown && !cfg.sized ? { src, width: shown.width, height: shown.height } : { src });
 }
 
-/** A new frame width or height (evolution setValue(ATTR_WIDTH / ATTR_HEIGHT)): 0 or less takes the picture's size
+/** A new frame width or height: 0 or less takes the picture's size
  * on both sides when there is a picture, else 1; afterwards a new picture keeps the frame */
 export function imageWithSize(comp: CircuitComponentInstance, key: 'width' | 'height', value: number): CircuitComponentInstance {
   const shown = imageShownSize(getImageConfig(comp).src);
@@ -185,7 +185,7 @@ export function imageWithSize(comp: CircuitComponentInstance, key: 'width' | 'he
   return configureImage(comp, { [key]: Math.max(1, v), sized: true });
 }
 
-/** Where evolution draws the picture inside the frame (paintGhost), relative to the frame's top-left corner;
+/** Where the picture is drawn inside the frame, relative to the frame's top-left corner;
  * 'cover' may reach outside the frame (it is clipped). null: no decodable picture */
 export function imageDrawRect(cfg: ImageConfig): { x: number; y: number; width: number; height: number } | null {
   const img = imageShownSize(cfg.src);
@@ -198,7 +198,7 @@ export function imageDrawRect(cfg: ImageConfig): { x: number; y: number; width: 
   return { x: Math.trunc((w - tw) / 2), y: Math.trunc((h - th) / 2), width: tw, height: th };
 }
 
-/** evolution ImageUtil.getOptimizedTargetDimensions: the picture size "Optimize" scales to */
+/** The picture size "Optimize" scales to */
 export function imageOptimizedSize(img: { width: number; height: number }, frameW: number, frameH: number, scale: ImageScale): { width: number; height: number } {
   if (frameW <= 0 || frameH <= 0) return { width: 0, height: 0 };
   if (scale === 'stretch' || scale === 'cover') return { width: frameW, height: frameH };
@@ -207,7 +207,7 @@ export function imageOptimizedSize(img: { width: number; height: number }, frame
   return { width: Math.max(1, Math.trunc(img.width * s)), height: Math.max(1, Math.trunc(img.height * s)) };
 }
 
-/** evolution ImageUtil.makeWhiteTransparent on RGBA pixels: the near-white (r, g, b > 235, not fully transparent)
+/** "Make white transparent" on RGBA pixels: the near-white (r, g, b > 235, not fully transparent)
  * area joined to the border, 4-connected, becomes fully transparent (its colour is kept); a new array */
 export function whiteToTransparent(px: Uint8ClampedArray | Uint8Array, w: number, h: number): Uint8ClampedArray {
   const out = new Uint8ClampedArray(px);

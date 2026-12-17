@@ -1,4 +1,4 @@
-// Slider model (Logisim-evolution std/io/extra Slider, SliderValue): the knob's place on the 255-pixel track gives an
+// Slider model: the knob's place on the 255-pixel track gives an
 // 8-bit number, of which the slider outputs the top `width` bits. Moved out of circuitEngine in Aşama 7e-3c.
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
 
@@ -15,14 +15,14 @@ export function getSliderConfig(comp: CircuitComponentInstance): SliderConfig {
   return { width: comp.outputs[0]?.width ?? 1, rtl: comp.state.sliderRtl === true };
 }
 
-/** Knob position in pixels from the left end of the track (evolution draws a new slider at the value-0 end) */
+/** Knob position in pixels from the left end of the track (a new slider starts at the value-0 end) */
 export function sliderPosition(comp: CircuitComponentInstance): number {
   return comp.state.sliderPos ?? (comp.state.sliderRtl ? SLIDER_MAX_POS : 0);
 }
 
 /**
  * SliderValue.getCurrentValue: the position read from the direction's start, as an 8-bit number cut to the width
- * by dropping its low bits. A slider never moved gives 0 whatever its direction (evolution has no data yet)
+ * by dropping its low bits. A slider never moved gives 0 whatever its direction (no data yet)
  */
 export function sliderValue(comp: CircuitComponentInstance): number {
   if (comp.state.sliderPos === undefined) return 0;
@@ -39,7 +39,7 @@ export const sliderFlipped = (comp: CircuitComponentInstance): boolean => {
 
 /**
  * Knob position under a canvas point: the point taken back into the unturned drawing (the body 5 from the box's
- * left, the track starting 10 further), as evolution's Poker.mouseDragged measures it from the body's left edge
+ * left, the track starting 10 further), measured from the body's left edge
  */
 export function sliderPositionAt(comp: CircuitComponentInstance, x: number, y: number): { pos: number; along: number; across: number } {
   const turn = ((comp.rotation || 0) + (sliderFlipped(comp) ? 180 : 0)) % 360;

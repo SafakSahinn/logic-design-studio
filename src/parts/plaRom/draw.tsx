@@ -1,4 +1,4 @@
-// Body of the PLA ROM (Logisim-evolution PlaRom.paintInstance): a white rounded 60 x 60 box with "PLA ROM" in its upper
+// Body of the PLA ROM: a white rounded 60 x 60 box with "PLA ROM" in its upper
 // third, the sizes (inputs x AND gates x outputs) below and "sel" over the chip select, the texts upright whatever the
 // facing. Double-click edits the matrix.
 import type { ReactNode } from 'react';

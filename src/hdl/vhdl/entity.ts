@@ -1,7 +1,7 @@
 // Reads VHDL entity headers: name, generics and ports with their widths.
 //
 // This is not the synthesis path (ghdl is): it gives the pins before the first synthesis, finds the top
-// entity, and lets the .circ exporter tell what Logisim-evolution's much narrower VhdlParser can read.
+// entity.
 // Widths may use integer generics (their defaults, or the part's overrides) in + - * / ** expressions.
 import { MAX_PORT_WIDTH } from '../../netlist';
 import { HdlError } from '../types';

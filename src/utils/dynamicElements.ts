@@ -9,11 +9,11 @@ import { getIo5cConfig, getIoConfig, getMemConfig } from './circuitEngine';
 import { peekSubcircuitDefinition } from './subcircuitManager';
 
 /**
- * Dynamic appearance elements, after Logisim-evolution's DynamicElement and its shapes (LedShape, RgbLedShape,
+ * Dynamic appearance elements and their shapes (LED, RGB LED,
  * SevenSegmentShape, HexDigitShape, RegisterShape, CounterShape, ProbeShape, TtyShape, DotMatrixShape,
  * LedBarShape, TwoPinLedShape, MatrixKeypadShape): a part somewhere inside an IC, reached through a path of part ids,
- * drawn live on the IC body. Evolution offers one for every DynamicElementProvider part; ours are the same parts (the
- * SoC / VGA ones have no counterpart here). Evolution writes the keypad shape as <matrix-keypad> and cannot read it
+ * drawn live on the IC body. There is one for every part that can be shown (the
+ * SoC / VGA ones have none). The keypad shape is a <matrix-keypad> element and cannot read it
  * back, nor the two-pin LED's visible-two-pin-led; both are read here all the same.
  */
 
@@ -56,7 +56,7 @@ export const DYNAMIC_DEFAULTS = {
   valueFont: { family: 'Monospaced', size: 10 },
   labelFont: { family: 'SansSerif', size: 7 },
   labelColor: '#404040',
-  /** Evolution's DynamicElement.COLOR: the outline of an LED drawn without a simulation */
+  /** The outline of an LED drawn without a simulation */
   idleColor: '#42f498',
 } as const;
 
@@ -79,7 +79,7 @@ export function resolveDynamicTemplate(def: CustomSubcircuit, path: string[]): C
   return found;
 }
 
-/** Whether an element still shows a part of the right type (evolution drops it when a part on its path goes) */
+/** Whether an element still shows a part of the right type (it is dropped when a part on its path goes) */
 export function dynamicShapeValid(def: CustomSubcircuit, s: AppearanceDynamicShape): boolean {
   const t = resolveDynamicTemplate(def, s.path);
   return !!t && t.type === DYNAMIC_ELEMENT_TYPE[s.element];
@@ -87,7 +87,7 @@ export function dynamicShapeValid(def: CustomSubcircuit, s: AppearanceDynamicSha
 
 /**
  * The part a path leads to in an IC instance's simulated state (its subcircuitInternal, nested for ICs inside),
- * or null when the instance has no state for it yet (evolution then paints the element as without a simulation)
+ * or null when the instance has no state for it yet (the element is then painted as without a simulation)
  */
 export function resolveDynamicLive(ic: CircuitComponentInstance, path: string[]): CircuitComponentInstance | null {
   let parts = ic.state.subcircuitInternal?.components;
@@ -102,8 +102,8 @@ export function resolveDynamicLive(ic: CircuitComponentInstance, path: string[])
 }
 
 /**
- * A node of the "show state" tree (evolution's ShowStateDialog.enumerate): a part that can be shown (`children`
- * null) or an IC with such parts somewhere inside it; ICs with nothing to show are left out. Unlike evolution
+ * A node of the "show state" tree: a part that can be shown (`children`
+ * null) or an IC with such parts somewhere inside it; ICs with nothing to show are left out. Unlike a flat list
  * (whose Pin is not a DynamicElementProvider) an output port can be shown too: here it is an LED (`port`), and the
  * drawing already accepts an element for it. Such an element cannot go to a .circ file (the export says so).
  */
@@ -135,7 +135,7 @@ export function dynamicTree(def: CustomSubcircuit): DynamicTreeNode[] {
   return walk(def, [], 0);
 }
 
-/** The element with its size recomputed for its part after a radius / scale / value font change (evolution keeps the corner) */
+/** The element with its size recomputed for its part after a radius / scale / value font change (the corner stays) */
 export function resizeDynamicShape(def: CustomSubcircuit, s: AppearanceDynamicShape): AppearanceDynamicShape {
   const size = dynamicElementSize(s.element, resolveDynamicTemplate(def, s.path), s);
   return size.width === s.width && size.height === s.height ? s : { ...s, ...size };
@@ -145,7 +145,7 @@ export function resizeDynamicShape(def: CustomSubcircuit, s: AppearanceDynamicSh
 const jint = (v: number) => Math.trunc(v);
 
 /**
- * Size of an element showing `target` (evolution's bounds): LED 2r square; 7-segment 6s+2 by 9s+2; register,
+ * Size of an element showing `target`: LED 2r square; 7-segment 6s+2 by 9s+2; register,
  * counter and probe StringUtil.estimateBounds of their widest text (2/3 em a character, 1 em high); terminal
  * 2 x border + its columns / rows (the size TtyShape takes once simulated); dot matrix / LED bar one scale-sized
  * cell a dot (LED bar dots 3 cells tall, turned with the part)
@@ -194,7 +194,7 @@ export function dynamicElementSize(
   }
 }
 
-/** A new element for a part at a point (evolution's DynamicElementProvider.createDynamicElement) */
+/** A new element for a part at a point */
 export function createDynamicShape(target: CircuitComponentInstance, path: string[], x: number, y: number): AppearanceDynamicShape | null {
   const element = DYNAMIC_ELEMENT_OF[target.type];
   if (!element) return null;

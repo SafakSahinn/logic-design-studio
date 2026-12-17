@@ -61,7 +61,7 @@ type DialogMode = 'script' | 'vhdl';
 interface DialogProps {
   mode: DialogMode;
   state: TclPartState;
-  /** Name for "Save file" of the script (the file Logisim-evolution runs) */
+  /** Name for "Save file" of the script (the script's file) */
   fileName: string;
   focusLine?: number;
   dark: boolean;

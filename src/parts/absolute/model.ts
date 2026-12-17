@@ -1,5 +1,5 @@
-// Absolute value model: |X| of the signed input, the overflow flag set for the most negative number (evolution's
-// Absolute); its HDL function and label.
+// Absolute value model: |X| of the signed input, the overflow flag set for the most negative number; its HDL
+// function and label.
 import { bitwiseNegate } from '../negator/model';
 import { bigToBits, bitsToSignedBig, getArithConfig, isLevel } from '../shared/arith';
 import { arithHdlTools, type ArithSpec } from '../shared/arithPart';

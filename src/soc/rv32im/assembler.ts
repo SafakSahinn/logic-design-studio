@@ -1,6 +1,6 @@
 // RV32IM instruction set for the generic SoC assembler (Aşama 6f): GNU as syntax, the standard pseudo-instructions
 // of the RISC-V assembly manual (li, la, call, tail, bgt, csrr, ...) and the relocation functions %hi, %lo,
-// %pcrel_hi and %pcrel_lo. Branch and jump operands are target addresses (labels), as in GNU as and evo.
+// %pcrel_hi and %pcrel_lo. Branch and jump operands are target addresses (labels), as in GNU as.
 import type { AsmEncodeError, AsmInstruction, AsmOperand, IsaAssembler } from '../asm/isa';
 import { disassembleWord } from './disasm';
 import {

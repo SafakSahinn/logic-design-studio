@@ -1,6 +1,6 @@
-// Engine regression tests (7g-4d). Fixed probe circuits whose results were checked against Logisim-evolution 5.0.0
+// Engine regression tests (7g-4d). Fixed probe circuits whose results were checked against a reference simulator
 // in steps 7g-4a to 7g-4c, in unit delay and in timed mode. The checked results are frozen in expected.json; this file
-// rebuilds the circuits, runs them again and compares. Logisim-evolution is not run here.
+// rebuilds the circuits, runs them again and compares. No other simulator is run here.
 //
 // Bundled and run by run.mjs (npm run test:engine). Not part of the app build. The test vector generator and runner
 // take the simulation options as an argument (7g-4e), as the app passes the project's settings.

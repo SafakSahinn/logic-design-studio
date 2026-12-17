@@ -1,8 +1,8 @@
 /**
- * Hex editor of a parametric RAM / ROM (Logisim's memory editor): every word of a memory up to 2^24 words in hex,
+ * Hex editor of a parametric RAM / ROM: every word of a memory up to 2^24 words in hex,
  * a few words per row, scrolled virtually (only the rows in view are drawn). Typing hex digits shifts them into the
- * selected word like Logisim; arrows, Page Up / Down, Home / End move. Contents can be read from and written to
- * Logisim's "v2.0 raw" image files. Edits are kept in a draft until saved.
+ * selected word; arrows, Page Up / Down, Home / End move. Contents can be read from and written to
+ * "v2.0 raw" image files. Edits are kept in a draft until saved.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -107,7 +107,7 @@ export default function MemoryHexEditor({ comp, dark, onSave, onClose, onToast }
     if (/^[0-9a-f]$/i.test(k) && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       const d = parseInt(k, 16);
-      // Logisim: a typed digit shifts in from the right; a full word moves on to the next one
+      // a typed digit shifts in from the right; a full word moves on to the next one
       const base = typed === 0 ? 0 : read(cursor);
       write(cursor, base * 16 + d);
       if (typed + 1 >= digits) moveTo(cursor + 1);

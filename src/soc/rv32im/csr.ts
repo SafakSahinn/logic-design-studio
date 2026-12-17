@@ -1,4 +1,4 @@
-// Machine-mode CSR file of the RV32IM core (Aşama 6f). evo's set (mvendorid .. tinfo) plus the counters
+// Machine-mode CSR file of the RV32IM core (Aşama 6f): mvendorid .. tinfo plus the counters
 // (mcycle, minstret and their user read-only shadows), with the WARL masks of the privileged spec for a
 // machine-mode-only hart without a CLINT.
 import { CSR_NAMES as N } from './isa';
@@ -20,7 +20,7 @@ export const IMPLEMENTED_CSRS: readonly number[] = [
 ];
 const IMPLEMENTED = new Set(IMPLEMENTED_CSRS);
 
-/** Plain read/write storage (evo keeps the debug/trigger CSRs as storage, too) */
+/** Plain read/write storage (the debug/trigger CSRs are storage, too) */
 const STORAGE = [N.mscratch, N.mcause, N.mtval, N.dcsr, N.dpc, N.tselect, N.tdata1, N.tdata2];
 
 export class CsrFile {

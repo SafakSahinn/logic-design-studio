@@ -1,5 +1,5 @@
 // The fixed 1-bit adders and subtractors (half / full adder, half / full subtractor) as registry parts (Aşama 7e-7):
-// they share Logisim's bit-level sum / difference, a generic DIP chip body, their gate-level HDL and their Boolean
+// they share the bit-level sum / difference, a generic DIP chip body, their gate-level HDL and their Boolean
 // formulas; each part module (src/parts/<id>) gives only its kind and its texts.
 import type { PinDefinition } from '../../types/circuit';
 import type { PartId } from '../ids';
@@ -78,9 +78,9 @@ export function oneBitArithPart(id: PartId, kind: OneBitKind): PartDefinition {
     category: 'arithmetic',
     group: 'arithmetic',
     ...pins,
-    // Timed simulation: Logisim-evolution's 1-bit adder (w + 2) and subtractor (w + 4)
+    // Timed simulation: 1-bit adder (w + 2) and subtractor (w + 4)
     delay: () => (sub ? 5 : 3),
-    // Logisim's 1-bit adder / subtractor; a half one is a full one with its carry / borrow in left open
+    // 1-bit adder / subtractor; a half one is a full one with its carry / borrow in left open
     pure: true,
     simulate: (_comp, { raw, setOut }) => {
       if (sub) {

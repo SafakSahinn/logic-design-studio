@@ -1,4 +1,4 @@
-// SoC JTAG UART body, after evo's JtagUart.paintInstance: a top strip split into "Keyboard" (0..150) and "TTY"
+// SoC JTAG UART body: a top strip split into "Keyboard" (0..150) and "TTY"
 // (150..200) with the part's title to the right, the Reset / clock / IRQ pin marks, and the bus bar (40,41,220x18):
 // green with the bus name, red when not connected.
 import type { ReactNode } from 'react';

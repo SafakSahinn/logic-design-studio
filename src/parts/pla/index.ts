@@ -1,4 +1,4 @@
-// PLA (Logisim-evolution Gates "PLA"): a programmable logic array, a table of input patterns and their outputs tried
+// PLA (Gates): a programmable logic array, a table of input patterns and their outputs tried
 // from top to bottom (Aşama 5g-e part, moved into the registry in Aşama 7e-5d). A 50 x 50 body whose ports sit 50
 // apart on its middle line; the part's box is 60 x 60 (the body 5 below its top, 10 short of its right side), so the
 // ports stay on the grid whatever the facing.
@@ -22,7 +22,7 @@ registerNamespace(partNamespace(PART_ID), { en, tr });
 const wrap = (e: string) => (/^[A-Za-z0-9_'\\[\]().]+$/.test(e) && !/\s/.test(e) ? e : `(${e})`);
 
 /**
- * Logisim-evolution PlaHdlGeneratorFactory: the rows tried top to bottom, the first fitting one gives the output, none:
+ * HDL: the rows tried top to bottom, the first fitting one gives the output, none:
  * 0. Written as a Verilog ?: / VHDL when-else chain over "input masked by the row's defined bits equals its value" (a
  * row of only x fits everything and ends the chain). An input that is not fully defined reads all ones in the
  * simulator and one with nothing attached reads 0: both give a fixed row, written as that constant
@@ -68,7 +68,7 @@ registerPart({
   height: 60,
   inputs: [{ id: 'in', name: 'in', type: 'input', relX: 0, relY: 30, width: 2 }],
   outputs: [{ id: 'out', name: 'out', type: 'output', relX: 50, relY: 30, width: 2 }],
-  // A new PLA is evolution's: 2 input bits, 2 output bits, an empty program
+  // A new PLA: 2 input bits, 2 output bits, an empty program
   create: (comp) => configurePla(comp, { rows: [] }),
   draw: drawPla,
   attributes: [
@@ -100,7 +100,7 @@ registerPart({
       },
     },
   ],
-  // Evolution's "Edit PLA Program…"
+  // "Edit PLA Program…"
   dialog: { attribute: 'program', component: PlaProgramDialog },
   pure: true,
   simulate: simulatePla,
@@ -108,7 +108,7 @@ registerPart({
   // Its bits are only meaningful as a bus: the analyser cannot read its table
   boolean: { kind: 'bus' },
   analysis: {
-    // The logic the HDL describes (evolution has no count): an inverter per input bit for its complement, per row an
+    // The logic the HDL describes: an inverter per input bit for its complement, per row an
     // AND of its defined bits (NAND + NOT, 2k + 2) and a 2:1 MUX per output bit choosing it over the rows below (14
     // each). A row of only x needs no AND and ends the chain in place of the 0 default; the rows after it are never
     // reached

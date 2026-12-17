@@ -1,4 +1,4 @@
-// Counter (Logisim std/memory).
+// Counter (Memory).
 // Moved into the registry in Aşama 7e-8; shared with the counter group: src/parts/shared/memoryRegister.tsx.
 import { registerPart } from '../registry';
 import { registerMemoryTexts } from '../shared/flipFlop';

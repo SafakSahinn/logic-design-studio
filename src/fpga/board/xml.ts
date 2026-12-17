@@ -1,6 +1,6 @@
-// Reader and writer of the Logisim-evolution board XML (evo fpga/file/BoardReaderClass, BoardWriterClass and
-// FpgaIoInformationContainer). The writer follows evo's output (attribute order, 3-space indent, the three
-// comments) so an evo board file read and written back is the same file.
+// Reader and writer of the board XML format (see src/fpga/boards/NOTICE.md). The writer keeps the format's
+// layout (attribute order, 3-space indent, the three
+// comments) so a board file read and written back is the same file.
 import {
   boardIoHasRotation,
   type BoardDefinition,
@@ -44,14 +44,14 @@ export class BoardXmlError extends Error {
   }
 }
 
-/** Things the reader skipped, as evo does: an unknown element, or a resource with a bad rectangle or pin list */
+/** Things the reader skipped: an unknown element, or a resource with a bad rectangle or pin list */
 export interface BoardXmlWarning {
   code: 'unknownComponent' | 'badComponent' | 'noPicture';
   /** Element name of the skipped resource */
   element?: string;
 }
 
-// evo's strings, in the order of the model's value lists
+// The file's strings, in the order of the model's value lists
 const XML_KIND_NAMES: Record<BoardIoKind, string> = {
   led: 'Led',
   button: 'Button',
@@ -72,7 +72,7 @@ const XML_LED_ARRAY_DRIVES = ['LedDefault', 'LedRowScanning', 'LedColumnScanning
 const XML_SCANNING_DRIVES = ['SevenSegDecoded', 'SevenSegScanningActiveLow', 'SevenSegScanningActiveHi'];
 const ACTIVE_LOW = 'Active low';
 
-/** Pins evo assumes for a resource whose old-style file gives no direction (IoComponentTypes requirements) */
+/** Pins assumed for a resource whose old-style file gives no direction */
 const LEGACY_INPUTS: Partial<Record<BoardIoKind, number>> = { button: 1, dipSwitch: 8, localBus: 13 };
 const LEGACY_OUTPUTS: Partial<Record<BoardIoKind, number>> = {
   led: 1,
@@ -91,7 +91,7 @@ const parseJavaLong = (s: string | null): number | undefined =>
   s !== null && /^[+-]?\d{1,18}$/.test(s) && Number.isSafeInteger(Number(s)) ? Number(s) : undefined;
 
 const pullOf = (s: string | null): PullBehavior => PULL_BEHAVIORS[XML_PULLS.indexOf(s ?? '')] ?? 'float';
-// evo writes the default as "Default"; the model's lower-case 'default' never appears in a file
+// the file writes the default as "Default"; the model's lower-case 'default' never appears in a file
 const ioStandardOf = (s: string | null): IoStandard => (s !== 'default' && IO_STANDARDS.includes(s as IoStandard) ? (s as IoStandard) : 'default');
 const driveOf = (s: string | null): DriveStrength => DRIVE_STRENGTHS[XML_DRIVES.indexOf(s ?? '')] ?? 0;
 
@@ -326,7 +326,7 @@ function readPicture(el: Element): BoardPicture {
   }
 }
 
-/** Reads a board file. Throws BoardXmlError when evo could not read it either. */
+/** Reads a board file. Throws BoardXmlError when the file is not a valid board file. */
 export function parseBoardXml(text: string): { board: BoardDefinition; warnings: BoardXmlWarning[] } {
   let doc: Document;
   try {
@@ -346,7 +346,7 @@ export function parseBoardXml(text: string): { board: BoardDefinition; warnings:
   if (pictures.length === 1) picture = readPicture(pictures[0]);
   else warnings.push({ code: 'noPicture' });
   const components: BoardIo[] = [];
-  // IOComponents, and the separate sections of older files, each read once if present exactly once (as evo)
+  // IOComponents, and the separate sections of older files, each read once if present exactly once
   for (const sectionName of ['PinsInformation', 'ButtonsInformation', 'LEDsInformation', 'IOComponents']) {
     const matches = sections.filter((s) => s.nodeName === sectionName);
     if (matches.length !== 1) continue;
@@ -371,13 +371,13 @@ export function parseBoardXml(text: string): { board: BoardDefinition; warnings:
 const escapeAttr = (s: string) =>
   s.replace(/[&<>"\r\n\t]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\r': '&#13;', '\n': '&#10;', '\t': '&#9;' })[c] as string);
 
-/** One empty element; attributes sorted like evo's DOM serializer (by UTF-16 code unit) */
+/** One empty element; attributes sorted by UTF-16 code unit */
 function emptyElement(indent: string, name: string, attrs: Record<string, string>): string {
   const keys = Object.keys(attrs).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return `${indent}<${name}${keys.map((k) => ` ${k}="${escapeAttr(attrs[k])}"`).join('')}/>`;
 }
 
-/** An XML name evo can use as the root element (and that survives a .circ boardname attribute) */
+/** An XML name usable as the root element */
 export function isValidBoardName(name: string): boolean {
   return /^[A-Za-z_][A-Za-z0-9_.-]*$/.test(name) && !/^xml/i.test(name);
 }
@@ -405,8 +405,8 @@ function componentAttrs(io: BoardIo): Record<string, string> {
 }
 
 /**
- * Writes a board file as evo's board editor does. A board without a JPEG picture is written without the
- * BoardPicture section (evo cannot open such a file; the board editor adds the picture before exporting).
+ * Writes a board file as the board editor does. A board without a JPEG picture is written without the
+ * BoardPicture section (such a file cannot be opened; the board editor adds the picture before exporting).
  */
 export function writeBoardXml(board: BoardDefinition, newline = '\n'): string {
   if (!isValidBoardName(board.name)) throw new BoardXmlError('badBoardName', board.name);
