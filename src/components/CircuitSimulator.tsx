@@ -178,7 +178,7 @@ import {
 } from '../utils/subcircuitManager';
 import type { CustomSubcircuit, SubcircuitAppearance, SubcircuitAppearanceStyle, SubcircuitPortDefinition } from '../types/circuit';
 import { bitsToNumber, bitsToString, type LogicValue, type SignalValue } from '../types/logic';
-import { solveKMap } from '../utils/kmapSolver';
+import { joinKMapVarNames, solveKMap } from '../utils/kmapSolver';
 import { generateVCD, type WaveformValue } from '../utils/vcdGenerator';
 import {
   CHRONO_DEFAULT_LIMIT,
@@ -10014,12 +10014,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     colDefs = [{ label: '0', vals: [0] }, { label: '1', vals: [1] }];
                   } else if (inputsCount === 3) {
                     rowVarName = truthTableData.inputs[0].name;
-                    colVarName = `${truthTableData.inputs[1].name}${truthTableData.inputs[2].name}`;
+                    colVarName = joinKMapVarNames([truthTableData.inputs[1].name, truthTableData.inputs[2].name]);
                     rowDefs = [{ label: '0', vals: [0] }, { label: '1', vals: [1] }];
                     colDefs = GRAY_2;
                   } else {
-                    rowVarName = `${truthTableData.inputs[0].name}${truthTableData.inputs[1].name}`;
-                    colVarName = `${truthTableData.inputs[2].name}${truthTableData.inputs[3].name}`;
+                    rowVarName = joinKMapVarNames([truthTableData.inputs[0].name, truthTableData.inputs[1].name]);
+                    colVarName = joinKMapVarNames([truthTableData.inputs[2].name, truthTableData.inputs[3].name]);
                     rowDefs = GRAY_2;
                     colDefs = GRAY_2;
                   }

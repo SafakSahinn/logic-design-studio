@@ -1,6 +1,11 @@
 import type { KMapGroup, KMapSolution, LogicValue } from '../types/logic';
 import { te } from './engineText';
 
+/** A K-map axis title: single-letter names run together (AB), longer ones get a separator (Input B, Carry In) */
+export function joinKMapVarNames(names: string[]): string {
+  return names.every((n) => n.length === 1) ? names.join('') : names.join(', ');
+}
+
 export interface GridConfig {
   numVars: number;
   rowVars: string[];
