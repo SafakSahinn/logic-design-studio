@@ -86,24 +86,28 @@ benzetimini yapmak ve aynı tasarımı gerçek bir FPGA kartına aktarmak için 
 ## Ekran görüntüleri
 
 <p align="center">
-  <img src="docs/img/screenshot-editor-dark.png" alt="Koyu temada şema düzenleyici ve çalışan SAP-1 tarzı işlemci" width="900">
-  <br><sub>Şema düzenleyici (koyu tema): program belleğinden çalışan SAP-1 tarzı bir işlemci.</sub>
+  <img src="docs/img/screenshot-logo.png" alt="Piksel saati, 16 bitlik adres sayacı ve 64K x 12 ROM ile 320 x 80 RGB video ekranına Logic Design Studio logosunu çizen devre" width="900">
+  <br><sub>Logoyu gerçek bir devre çiziyor: piksel saati 16 bitlik adres sayacını ilerletiyor, 64K × 12 ROM resmi tutuyor, 320 × 80 RGB video ekranı onu piksel piksel boyuyor.</sub>
 </p>
 
-<table>
-  <tr>
-    <td align="center" width="50%"><img src="docs/img/screenshot-editor-light.png" alt="Açık temada 74194 kaydırmalı yazmaç devresi"><br><sub>Açık tema: 74194 TTL kaydırmalı yazmaç.</sub></td>
-    <td align="center" width="50%"><img src="docs/img/screenshot-soc.png" alt="Program çalıştırdıktan sonra SoC veriyolu, bellek ve JTAG UART ile RV32IM işlemci"><br><sub>RV32IM SoC: yazmaç dosyası, yürütme izi ve veriyolu işlemleri.</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/img/screenshot-analysis.png" alt="Tam toplayıcının türetilmiş Bool ifadeleri ve doğruluk tablosu" width="70%"><br><sub>Devre çözümleyici: Bool ifadeleri ve doğruluk tablosu.</sub></td>
-    <td align="center"><img src="docs/img/screenshot-timing.png" alt="4 bitlik sayıcının zamanlama diyagramı"><br><sub>VCD dışa aktarımlı zamanlama diyagramı (kronogram).</sub></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/img/screenshot-soc.png" alt="SoC veriyolunda bellek ve hesapladığı Mandelbrot kümesini gösteren VGA ekranıyla RV32IM işlemci" width="900">
+  <br><sub>RV32IM SoC: bir assembly programı Mandelbrot kümesini sabit noktalı aritmetikle hesaplayıp VGA çerçeve tamponuna yazıyor; solda yazmaç dosyası ve yürütme izi.</sub>
+</p>
 
 <p align="center">
-  <img src="docs/img/screenshot-fpga.jpg" alt="Basys 3 kartına eşlenmiş tam toplayıcı ile FPGA kart eşleme penceresi" width="900">
-  <br><sub>FPGA akışı: bir devrenin giriş ve çıkışlarını Basys 3 kartına eşleme.</sub>
+  <img src="docs/img/screenshot-ttl-clock.png" alt="74192 sayıcılar, 7447 kod çözücüler, bir 7408 ve altı yedi parçalı göstergeden kurulmuş dijital saat" width="900">
+  <br><sub>Gerçek 7400 serisi çiplerden 24 saatlik dijital saat: altı 74192 BCD sayıcı, altı 7447 kod çözücü ve 6 ile 24 sıfırlamaları için bir 7408.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/img/screenshot-fsm.png" alt="Üç fazlı trafik ışığı ve çözülmüş flip-flop denklemleriyle sonlu durum makinesi tasarımcısı" width="900">
+  <br><sub>FSM tasarımcısı: durum tablosu olarak bir trafik ışığı; D flip-flop ve çıkış denklemleri çözülüyor, devre tuvale çiziliyor.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/img/screenshot-fpga.png" alt="TTL dijital saatin DE10-Lite kartının altı yedi parçalı göstergesine eşlendiği FPGA kart eşleme penceresi" width="900">
+  <br><sub>FPGA akışı: TTL saat Verilog'a çevriliyor, altı göstergesi Terasic DE10-Lite kartının HEX0–HEX5 göstergelerine eşleniyor.</sub>
 </p>
 
 ---

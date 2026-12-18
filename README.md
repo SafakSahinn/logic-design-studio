@@ -85,24 +85,28 @@ Project highlights:
 ## Screenshots
 
 <p align="center">
-  <img src="docs/img/screenshot-editor-dark.png" alt="Schematic editor in the dark theme with a running SAP-1 style CPU" width="900">
-  <br><sub>Schematic editor (dark theme): a SAP-1 style CPU running from its program memory.</sub>
+  <img src="docs/img/screenshot-logo.png" alt="A pixel clock, a 16-bit address counter and a 64K x 12 ROM drawing the Logic Design Studio logo on a 320 x 80 RGB video screen" width="900">
+  <br><sub>A real circuit draws the logo: a pixel clock steps a 16-bit address counter, a 64K × 12 ROM holds the picture and a 320 × 80 RGB video screen paints it pixel by pixel.</sub>
 </p>
 
-<table>
-  <tr>
-    <td align="center" width="50%"><img src="docs/img/screenshot-editor-light.png" alt="Light theme with a 74194 shift register circuit"><br><sub>Light theme: a 74194 TTL shift register.</sub></td>
-    <td align="center" width="50%"><img src="docs/img/screenshot-soc.png" alt="RV32IM processor with SoC bus, memory and JTAG UART after running a program"><br><sub>RV32IM SoC: register file, execution trace and bus transactions.</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/img/screenshot-analysis.png" alt="Circuit analyzer with derived Boolean expressions and the truth table of a full adder" width="70%"><br><sub>Circuit analyzer: Boolean expressions and truth table.</sub></td>
-    <td align="center"><img src="docs/img/screenshot-timing.png" alt="Timing diagram of a 4-bit counter"><br><sub>Timing diagram (chronogram) with VCD export.</sub></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/img/screenshot-soc.png" alt="RV32IM processor on a SoC bus with memory and a VGA screen showing the Mandelbrot set it computed" width="900">
+  <br><sub>RV32IM SoC: an assembly program computes the Mandelbrot set in fixed-point arithmetic and writes it to the VGA frame buffer; register file and execution trace on the left.</sub>
+</p>
 
 <p align="center">
-  <img src="docs/img/screenshot-fpga.jpg" alt="FPGA board map with a full adder mapped on a Basys 3" width="900">
-  <br><sub>FPGA flow: mapping a circuit's inputs and outputs on a Basys 3 board.</sub>
+  <img src="docs/img/screenshot-ttl-clock.png" alt="Digital clock built from 74192 counters, 7447 decoders, a 7408 and six seven-segment displays" width="900">
+  <br><sub>A 24-hour digital clock from real 7400-series chips: six 74192 BCD counters, six 7447 decoders and a 7408 for the 6 and 24 resets.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/img/screenshot-fsm.png" alt="Finite state machine designer with a three-phase traffic light and its solved flip-flop equations" width="900">
+  <br><sub>FSM designer: a traffic light as a state table; the D flip-flop and output equations are solved and the circuit is drawn on the canvas.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/img/screenshot-fpga.png" alt="FPGA board map with the TTL digital clock mapped on the six seven-segment displays of a DE10-Lite" width="900">
+  <br><sub>FPGA flow: the TTL clock goes to Verilog and its six displays are mapped on the HEX0–HEX5 displays of a Terasic DE10-Lite.</sub>
 </p>
 
 ---
