@@ -4744,7 +4744,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     // Parts of the component registry (Aşama 6+)
     const part = getPart(comp.type);
     if (!part) return null;
-    if (part.draw) return part.draw(comp, { cadTheme, isSelected, strokeColor, strokeWidth, fillColor, gateTextClass, components, actions: canvasActions });
+    if (part.draw) return part.draw(comp, { cadTheme, isSelected, strokeColor, strokeWidth, fillColor, gateTextClass, components, clockHz, actions: canvasActions });
     // No draw() yet: a plain box with the part's name
     const { width, height } = partSize(part, comp);
     return (

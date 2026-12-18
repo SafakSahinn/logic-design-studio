@@ -1,9 +1,9 @@
-// Clock body: a quartz crystal can with two cycles of its wave (the low part first, in the proportion of the low /
+// Clock body: a quartz crystal can marked with the clock's rate (its own, or the global one it follows), two cycles of its wave (the low part first, in the proportion of the low /
 // high durations) and a LED that lights while the output is 1. A click ticks every clock.
 import type { ReactNode } from 'react';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import type { DrawContext } from '../registry';
-import { getClockConfig } from './model';
+import { formatHz, getClockConfig } from './model';
 
 export function drawClock(comp: CircuitComponentInstance, ctx: DrawContext): ReactNode {
   const isOn = !!comp.state.on;
@@ -17,7 +17,7 @@ export function drawClock(comp: CircuitComponentInstance, ctx: DrawContext): Rea
       <rect x={3} y={3} width={58} height={38} rx={10} fill="none" stroke="#cbd5e1" strokeWidth={1} />
 
       <text x={28} y={17} textAnchor="middle" className="text-[10px] font-mono font-extrabold fill-slate-800 select-none">
-        1.000 MHz
+        {formatHz(comp.state.clockRateHz ?? ctx.clockHz)}
       </text>
 
       {/* Clock Square Wave Icon */}

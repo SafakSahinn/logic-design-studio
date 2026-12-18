@@ -229,6 +229,8 @@ export interface DrawContext {
   gateTextClass: string;
   /** Every part of the circuit on the canvas (e.g. to find other parts sharing a setting) */
   components: readonly CircuitComponentInstance[];
+  /** The global clock rate (Hz) the run loop uses for clocks without a rate of their own */
+  clockHz: number;
   /** The canvas's pointer actions a body can bind to its elements */
   actions: CanvasActions;
 }
