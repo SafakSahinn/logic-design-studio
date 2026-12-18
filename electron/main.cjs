@@ -265,8 +265,10 @@ function createWindow() {
     height: 900,
     minWidth: 1024,
     minHeight: 700,
-    title: 'LogicDesign Studio — Digital Circuit CAD & Simulator',
+    title: 'Logic Design Studio — Digital Circuit CAD & Simulator',
     backgroundColor: '#ffffff',
+    // Taskbar and title bar icon (the packaged exe gets the same one from build.win.icon)
+    icon: path.join(__dirname, 'icon.ico'),
     show: false, // Prevents white/black flicker before DOM paints
     autoHideMenuBar: true,
     webPreferences: {
