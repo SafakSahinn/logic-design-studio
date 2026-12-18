@@ -1038,8 +1038,8 @@ function renderVerilog(m: BuiltModule): string {
     portLines.length > 0 ? portLines.join(',\n') : `  // ${te('hdl.noPorts')}`,
     ');',
     '',
-    ...(m.warnings.length ? [...m.warnings.map((w) => `  // UYARI: ${w}`), ''] : []),
-    ...(sigLines.length ? ['  // Dahili sinyaller', ...sigLines, ''] : []),
+    ...(m.warnings.length ? [...m.warnings.map((w) => `  // ${te('hdl.warning')}: ${w}`), ''] : []),
+    ...(sigLines.length ? [`  // ${te('hdl.internalSignals')}`, ...sigLines, ''] : []),
     ...(m.extraDecls.length ? [...m.extraDecls, ''] : []),
     ...m.body,
     '',
@@ -1066,7 +1066,7 @@ function renderVHDL(m: BuiltModule): string {
     `end entity ${m.name};`,
     '',
     `architecture Behavioral of ${m.name} is`,
-    ...m.warnings.map((w) => `  -- UYARI: ${w}`),
+    ...m.warnings.map((w) => `  -- ${te('hdl.warning')}: ${w}`),
     ...sigLines,
     ...m.extraDecls,
     'begin',
@@ -1093,7 +1093,7 @@ function generate(lang: Lang, circuitName: string, components: CircuitComponentI
 
 /**
  * Warnings the HDL export writes into its modules (top level first, then the custom IC modules), for the FPGA
- * design rule check. They are the same texts generateVerilog puts in its "UYARI" comments.
+ * design rule check. They are the same texts generateVerilog puts in its warning comments.
  */
 export function getHdlWarnings(circuitName: string, components: CircuitComponentInstance[], wires: CircuitWire[]): { module: string; text: string }[] {
   const { top, rendered } = buildDesign('verilog', circuitName, components, wires);
