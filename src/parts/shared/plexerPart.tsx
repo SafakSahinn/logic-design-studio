@@ -2,6 +2,7 @@
 // settings rows, pin layout and painter; each part module (src/parts/<id>) only adds its own texts.
 import i18n, { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
+import { BIT_E, readBit, readInput, widthMask, type KernelIo, type KernelPart, type KernelValues } from '../../kernel/types';
 import { bitsToNumber, numberToBits, type SignalValue } from '../../types/logic';
 import type { PartId } from '../ids';
 import { partNamespace, type DrawContext, type HdlContext, type PartAttrEdit, type PartAttribute, type PartAttrOption, type PartDefinition, type SimContext } from '../registry';
@@ -164,6 +165,130 @@ function simulatePriority(comp: CircuitComponentInstance, ctx: SimContext): void
   ctx.setBitsOut(0, hi < 0 ? new Array<SignalValue>(s).fill(none) : numberToBits(hi, s));
   ctx.setOut(1, hi < 0 && enabled ? 1 : 0);
   ctx.setOut(2, hi < 0 ? 0 : 1);
+}
+
+// ---- On the compiled kernel (v2.0 A-1c): the same rules on bit planes
+
+/**
+ * simulateSelector on the kernel. An input reads as readBits reads it (a floating bit reads x); an x enable counts as
+ * enabled, an E one blocks with E only when wired. A select bit read at a width its net does not have keeps the part
+ * out of the kernel (as the engine reads the pin's summary value there)
+ */
+function compileSelector(comp: CircuitComponentInstance, k: KernelValues, io: KernelIo): KernelPart | undefined {
+  const { select: s, width: w, enable } = getPlexerConfig(comp);
+  const n = 1 << s;
+  const type = comp.type;
+  const isMux = type === 'multiplexer';
+  const selIdx = isMux ? n : type === 'demultiplexer' ? 1 : 0;
+  const mask = widthMask(w);
+  const selMask = widthMask(s);
+  const selNet = io.readAt(selIdx, s);
+  const enNet = enable ? io.readAt(selIdx + 1, 1) : -1;
+  const enWired = enable && !!io.connected[selIdx + 1];
+  if (selNet === undefined || enNet === undefined) return undefined;
+  // MUX: the data inputs; DEMUX: the data input
+  const dataNets: number[] = [];
+  if (isMux) {
+    for (let i = 0; i < n; i++) {
+      const ni = io.readAt(i, w);
+      if (ni === undefined) return undefined;
+      dataNets.push(ni);
+    }
+  } else if (type === 'demultiplexer') {
+    const ni = io.readAt(0, w);
+    if (ni === undefined) return undefined;
+    dataNets.push(ni);
+  }
+  const zDisabled = comp.state.plexDisabled === 'Z';
+  const tristate = !!comp.state.plexTristate;
+  const slots = io.outSlot;
+  const buf = new Int32Array(3);
+  // The value the outputs take when blocked or not selected: 0 (d set, v clear), x (nothing set), E (e set)
+  const KIND_0 = 0;
+  const KIND_X = 1;
+  const KIND_E = 2;
+  const fillOut = (slot: number, kind: number) => {
+    if (kind === KIND_0) k.out(slot, mask, 0, 0, 0);
+    else if (kind === KIND_E) k.out(slot, 0, 0, 0, mask);
+    else k.out(slot, 0, 0, 0, 0);
+  };
+  return {
+    eval(): boolean {
+      // Blocked by the enable, or a select that is not fully defined: every output takes one value
+      let bad = -1;
+      if (enable) {
+        const en = readBit(k, enNet);
+        if (en === 0) bad = zDisabled ? KIND_X : KIND_0;
+        else if (en === BIT_E && enWired) bad = KIND_E;
+      }
+      let sel = 0;
+      if (bad < 0) {
+        readInput(k, selNet, selMask, buf);
+        if (buf[0] !== selMask) bad = buf[2] !== 0 ? KIND_E : KIND_X;
+        else sel = buf[1] >>> 0;
+      }
+      if (isMux) {
+        if (bad >= 0) fillOut(slots[0], bad);
+        else {
+          readInput(k, dataNets[sel], mask, buf);
+          k.out(slots[0], buf[0], buf[1], 0, buf[2]);
+        }
+        return false;
+      }
+      const others = bad >= 0 ? bad : tristate ? KIND_X : KIND_0;
+      const hit = bad >= 0 ? -1 : sel;
+      let dd = 1;
+      let dv = 1;
+      let de = 0;
+      if (hit >= 0 && type === 'demultiplexer') {
+        readInput(k, dataNets[0], mask, buf);
+        dd = buf[0];
+        dv = buf[1];
+        de = buf[2];
+      }
+      for (let i = 0; i < n; i++) {
+        if (i === hit) k.out(slots[i], dd, dv, 0, de);
+        else fillOut(slots[i], others);
+      }
+      return false;
+    },
+  };
+}
+
+/** simulatePriority on the kernel: the enable is off only at 0, an input counts only at 1 */
+function compilePriority(comp: CircuitComponentInstance, k: KernelValues, io: KernelIo): KernelPart | undefined {
+  const { select: s } = getPlexerConfig(comp);
+  const n = 1 << s;
+  const inNets: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    const ni = io.readAt(i, 1);
+    if (ni === undefined) return undefined;
+    inNets.push(ni);
+  }
+  const mask = widthMask(s);
+  // With no input at 1: the code is x, or 0 while disabled with the 'disabled' value 0
+  const zeroDisabled = comp.state.plexDisabled !== 'Z';
+  const [codeSlot, eoSlot, gsSlot] = io.outSlot;
+  return {
+    eval(): boolean {
+      const enabled = readBit(k, inNets[n]) !== 0;
+      let hi = -1;
+      if (enabled) {
+        for (let i = n - 1; i >= 0; i--) {
+          if (readBit(k, inNets[i]) === 1) {
+            hi = i;
+            break;
+          }
+        }
+      }
+      if (hi >= 0) k.out(codeSlot, mask, hi, 0, 0);
+      else if (!enabled && zeroDisabled) k.out(codeSlot, mask, 0, 0, 0);
+      else k.out(codeSlot, 0, 0, 0, 0);
+      k.out(eoSlot, 1, hi < 0 && enabled ? 1 : 0, 0, 0);
+      k.out(gsSlot, 1, hi < 0 ? 0 : 1, 0, 0);
+      return false;
+    },
+  };
 }
 
 // ---- HDL
@@ -412,6 +537,7 @@ export function plexerPart(id: PartId & PlexerType): PartDefinition {
     attributes: plexerRows(id, id),
     pure: true,
     simulate: isPriority ? simulatePriority : simulateSelector,
+    kernel: { compile: isPriority ? compilePriority : compileSelector },
     // plexer delay
     delay: () => 3,
     hdl: isPriority ? (c, ctx) => priorityHdl(id, c, ctx) : selectorHdl,

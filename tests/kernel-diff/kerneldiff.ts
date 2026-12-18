@@ -5,12 +5,13 @@ import '../fast-diff/det';
 // the oscillating flag. Circuits: the presets, and random circuits of the parts the kernel runs (gates with random
 // input counts, negated inputs, widths, output modes and XOR rules, NOT and buffer, the four flip-flops with random
 // triggers, clocks, switches, constants, VCC / GND, LEDs, probes, splitters, tunnels; random wiring with feedback,
-// several drivers and width errors).
+// several drivers and width errors). The parts hooked since A-1c get random circuits of their own (A1C_GROUPS: the
+// plexers so far), so the circuits above stay the same.
 import { resetDet } from '../fast-diff/det';
 import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
 import { CIRCUIT_PRESETS, createClockRunner, createComponentInstance, setBitWidth, setKernelRuns, setRtcClock, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
-import { configureSplitter } from '../../src/parts';
+import { configurePlexer, configureSplitter } from '../../src/parts';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 
 type C = CircuitComponentInstance;
@@ -202,6 +203,52 @@ for (let k = 0; k < FUZZ; k++) {
   runCase(`fuzz${k} w${width} [${comps.map((c) => c.type).join(',')}]`, comps, wireRandomly(`k${k}`, comps), 24);
 }
 
+/**
+ * The parts hooked in A-1c, each group in random circuits of its own (the circuits above stay as they were): the
+ * group's parts with random settings among switches, constants, clocks, a few gates and flip-flops, and probes
+ */
+const A1C_FUZZ = Number(process.env.KERNEL_DIFF_FUZZ_A1C ?? 600);
+const A1C_GROUPS: { name: string; types: string[]; setup: (c: C, width: number, rnd: (n: number) => number) => C }[] = [
+  {
+    name: 'plexer',
+    types: ['multiplexer', 'demultiplexer', 'decoder', 'priorityEncoder'],
+    setup: (c, width, rnd) => {
+      const wide = c.type === 'multiplexer' || c.type === 'demultiplexer';
+      const select = 1 + rnd(3);
+      c = configurePlexer(c, { select, width: wide ? width : 1, enable: rnd(2) === 1 });
+      return updatePinPositions({ ...c, state: { ...c.state, plexDisabled: rnd(2) ? 'Z' : '0', plexTristate: rnd(2) === 1 } });
+    },
+  },
+];
+const A1C_BASE = ['switch', 'switch', 'constant', 'and', 'xor', 'not', 'flipFlopD', 'flipFlopT', 'probe', 'led', 'splitter'];
+A1C_GROUPS.forEach((g, gi) => {
+  for (let k = 0; k < A1C_FUZZ; k++) {
+    resetDet(170000 + 10000 * gi + k);
+    const rnd = (n: number) => Math.floor(Math.random() * n);
+    const width = k % 2 === 0 ? 2 + rnd(7) : 1;
+    const pool = [...g.types, ...g.types, ...g.types, ...A1C_BASE];
+    const comps: C[] = [createComponentInstance('clock' as never, 0, 0, 'clk', `${g.name}${k}_clk`)];
+    const size = 4 + rnd(12);
+    for (let i = 0; i < size; i++) {
+      const type = pool[rnd(pool.length)];
+      let c = createComponentInstance(type as never, 800 + 400 * i, 400 * (1 + (i % 5)), undefined, `${g.name}${k}_c${i}`);
+      if (g.types.includes(type)) c = g.setup(c, width, rnd);
+      if (type.startsWith('flipFlop')) c = { ...c, state: { ...c.state, trigger: TRIGGERS[rnd(4)] as never } };
+      if (type === 'switch' || type === 'constant') c = { ...c, state: { ...c.state, on: rnd(2) === 1, inputValue: rnd(1 << width), constantValue: rnd(1 << width) } };
+      if (type === 'splitter' && width > 1) c = updatePinPositions(configureSplitter(c, { incoming: width, fanout: 2 + rnd(2) }));
+      if (width > 1 && ['and', 'xor', 'not', 'switch', 'constant', 'led'].includes(type) && rnd(3) !== 0) {
+        try {
+          c = setBitWidth(c, width);
+        } catch {
+          // (a part without a width)
+        }
+      }
+      comps.push(c);
+    }
+    runCase(`${g.name}${k} w${width} [${comps.map((c) => c.type).join(',')}]`, comps, wireRandomly(`${g.name}${k}`, comps), 24);
+  }
+});
+
 const ran = total - unsupported.length - loops;
 console.log(
   `${total} circuits: ${ran} on the kernel, ${loops} with a loop of pure parts (fast mode runs unit delay), ${unsupported.length} not supported; ` +
@@ -210,4 +257,9 @@ console.log(
 for (const d of differing.slice(0, 30)) console.log(`DIFF ${d}`);
 if (differing.length > 30) console.log(`... ${differing.length - 30} more`);
 if (list) for (const u of unsupported) console.log(`  not supported: ${u}`);
+// A group whose circuits never reach the kernel tests nothing
+for (const g of A1C_GROUPS) {
+  const n = unsupported.filter((u) => u.startsWith(g.name)).length;
+  if (n > 0) console.log(`  ${g.name}: ${n} of ${A1C_FUZZ} circuits not supported`);
+}
 if (differing.length > 0 || ran === 0) process.exitCode = 1;

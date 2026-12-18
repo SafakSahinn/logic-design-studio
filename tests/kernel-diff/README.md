@@ -9,6 +9,7 @@ a failure. It is not part of the app build.
 npm run test:kernel-diff                          # compare; exits with code 1 when a circuit differs
 npm run test:kernel-diff -- --list                # also print the circuits the kernel does not run
 KERNEL_DIFF_FUZZ=300 npm run test:kernel-diff     # fewer random circuits (default 3000)
+KERNEL_DIFF_FUZZ_A1C=100 npm run test:kernel-diff # fewer random circuits per A-1c group (default 600)
 KERNEL_DIFF_SHOW=fuzz12 npm run test:kernel-diff  # print every field that differs after the first run of a circuit
 ```
 
@@ -24,6 +25,7 @@ hooked in, as the app runs fast mode. A tick's result is a hash of the parts and
 | --- | --- |
 | `preset:*` | The presets, 48 clock ticks; the kernel runs those made only of the parts it has. |
 | `fuzz*` | 3000 random circuits, 24 ticks: two clocks and 4 to 19 parts among the gates (2 to 5 inputs, negated inputs, output modes, the XOR rules), NOT, buffer, the four flip-flops (every trigger), clock, switch, constant, VCC, GND, LED, probe, splitter and tunnel; a third of them 2 to 8 bits wide. An input reads mostly an earlier part or a flip-flop, now and then any part, some inputs two drivers, some none. |
+| `plexer*` | 600 random circuits, 24 ticks, for the parts hooked in A-1c (one group per part family, so the `fuzz*` circuits stay the same): a clock and 4 to 15 parts, mostly the multiplexer, demultiplexer, decoder and priority encoder (1 to 3 select bits, enable on or off, both 'disabled' values, three-state outputs) among switches, constants, AND, XOR, NOT, D and T flip-flops, probes, LEDs and splitters; every other one 2 to 8 bits wide. |
 
 A circuit with a loop of pure parts is counted apart: fast mode runs it in unit delay, which the kernel does not do.
 `det.ts` (from the fast-mode test) freezes the clock and seeds `Math.random`; each path starts from the same seed.
