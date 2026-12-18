@@ -26,7 +26,6 @@
     "unsupported": "{{part}}: '{{type}}' bileşeni HDL'e çevrilemiyor, çıkışları 0 bırakıldı.",
     "openInputs": "boştaki giriş(ler) {{pins}}: simülatörde x, burada 0'a bağlandı",
     "floatingParts": "boşta girişi olan parçalar ({{parts}}): simülatörde x/E görünen bu girişler sentezlenebilirlik için 0'a bağlandı, sonuç simülatörden farklı olabilir.",
-    "project": "Sıfırdan İşlemciye (From Zero to CPU)",
     "noPorts": "Devrede harici I/O portu yok",
     "internalSignals": "Dahili sinyaller",
     "warning": "UYARI"

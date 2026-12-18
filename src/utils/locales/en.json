@@ -26,7 +26,6 @@
     "unsupported": "{{part}}: the '{{type}}' component cannot be converted to HDL, its outputs are left at 0.",
     "openInputs": "unconnected input(s) {{pins}}: x in the simulator, tied to 0 here",
     "floatingParts": "parts with unconnected inputs ({{parts}}): these inputs, x/E in the simulator, are tied to 0 for synthesis; the result may differ from the simulator.",
-    "project": "From Zero to CPU",
     "noPorts": "The circuit has no external I/O ports",
     "internalSignals": "Internal signals",
     "warning": "WARNING"
