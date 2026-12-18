@@ -8,6 +8,10 @@ const { createToolRunner } = require('./toolRunner.cjs');
 const distHtml = path.join(__dirname, '../dist/index.html');
 const isDev = process.env.NODE_ENV === 'development' || (!app.isPackaged && !fs.existsSync(distHtml));
 
+// Keep app data (settings, saved session) in one fixed folder, %APPDATA%\logicdesign-studio. Electron names the
+// folder after productName in a packaged build, so renaming the product would otherwise lose the user's data.
+app.setPath('userData', path.join(app.getPath('appData'), 'logicdesign-studio'));
+
 // Performance optimizations for instant startup
 app.commandLine.appendSwitch('high-dpi-support', '1');
 app.commandLine.appendSwitch('force-device-scale-factor', '1');

@@ -20,7 +20,7 @@
 // Every value that ends up inside a script is checked here against a character set with no Tcl, cmd or shell
 // meaning (no spaces, quotes, braces, brackets, "$", ";", "\\", "%"), so no value can change a template's
 // commands. The input files are an allowlist of types per tool; the constraint files, which the tools read as Tcl
-// (.xdc, .qsf) or as their own language (.ucf), must consist only of the lines LogicDesign Studio writes
+// (.xdc, .qsf) or as their own language (.ucf), must consist only of the lines Logic Design Studio writes
 // (src/fpga/hdl/constraints.ts), each matched against an exact grammar.
 'use strict';
 
