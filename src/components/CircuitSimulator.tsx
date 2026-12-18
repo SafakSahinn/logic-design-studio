@@ -22,7 +22,9 @@ import {
 import { addLegacyReports, emptyLegacyReport, legacyMemoryNote, upgradeLegacyCircuit } from '../utils/legacyMemory';
 import { hasVideoImages, projectReplacer, projectReplacerWithoutImages, projectReviver } from '../utils/projectCodec';
 import {
+  DEFAULT_CLOCK_HZ,
   DEFAULT_SIMULATION_SETTINGS,
+  readClockHz,
   readSimulationSettings,
   simulationOptionsOf,
   type SimulationSettings,
@@ -539,7 +541,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Simulation mode: running continuously vs paused/step-by-step
   const [isRunning, setIsRunning] = useState<boolean>(true);
-  const [clockHz, setClockHz] = useState<number>(1);
+  // The global clock rate travels with the project (file and autosave) since 1.1.2
+  const [clockHz, setClockHz] = useState<number>(DEFAULT_CLOCK_HZ);
   const [stepCount, setStepCount] = useState<number>(0);
 
   // Selected preset (null by default for clean start)
@@ -1478,6 +1481,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           );
           const repaired = repairWires(data.wires || [], refreshedComps);
           applySimSettings(readSimulationSettings(data.simulation));
+          setClockHz(readClockHz(data.clockHz));
           const sim = runSim(refreshedComps, repaired);
           setComponents(sim.components);
           setWires(sim.wires);
@@ -1549,8 +1553,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Debounced Auto-Save to localStorage. A running clock changes the circuit every tick and would push the
   // debounce back forever, so a save is never more than 5 s late, and the page also saves when closed/hidden.
-  const autosaveSnapshotRef = useRef({ components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings });
-  autosaveSnapshotRef.current = { components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings };
+  const autosaveSnapshotRef = useRef({ components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings, clockHz });
+  autosaveSnapshotRef.current = { components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings, clockHz };
   const lastAutosaveRef = useRef(Date.now());
   const autosaveFullRef = useRef(false);
   const autosaveNoImagesRef = useRef(false);
@@ -1605,7 +1609,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const overdue = Date.now() - lastAutosaveRef.current > 5000;
     const timer = setTimeout(writeAutosave, overdue ? 0 : 1200);
     return () => clearTimeout(timer);
-  }, [components, wires, annotations, sheets, activeSheetId, fpgaMappings, simSettings, writeAutosave]);
+  }, [components, wires, annotations, sheets, activeSheetId, fpgaMappings, simSettings, clockHz, writeAutosave]);
   useEffect(() => {
     const onHide = () => {
       if (document.visibilityState === 'hidden') writeAutosave();
@@ -2844,6 +2848,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       fpgaMappings: readSheetMappings(fpgaMappings, updatedSheets.map((s) => s.id)),
       // Simulation settings (Aşama 7g-3): timing mode and delay noise
       simulation: simSettings,
+      // The global clock rate (1.1.2); a clock with its own rate keeps it in its part state
+      clockHz,
       // The definitions live in this browser's storage only; ship them so the file opens anywhere
       subcircuits: collectUsedSubcircuits(updatedSheets.flatMap((s) => s.components)),
     };
@@ -3221,6 +3227,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           setSheets(loadedSheets);
           setFpgaMappings(readSheetMappings(json.fpgaMappings, loadedSheets.map((s) => s.id)));
           applySimSettings(readSimulationSettings(json.simulation));
+          setClockHz(readClockHz(json.clockHz));
           const firstSheet = loadedSheets.find((s) => s.id === json.activeSheetId) || loadedSheets[0];
           setActiveSheetId(firstSheet.id);
           const sim = runSim(firstSheet.components, firstSheet.wires);
@@ -3236,6 +3243,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           const up = upgrade({ components: knownParts(json.components), wires: json.wires as CircuitWire[] });
           const refreshedComps = up.components.map(updatePinPositions);
           applySimSettings(DEFAULT_SIMULATION_SETTINGS);
+          setClockHz(DEFAULT_CLOCK_HZ);
           const sim = runSim(refreshedComps, up.wires);
           const defaultSheet: CircuitSheet = {
             id: 'sheet_1',
