@@ -2701,6 +2701,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     pokeKeyboard: (_id: string, _fn: (c: CircuitComponentInstance) => CircuitComponentInstance) => {},
     addPastedImage: (_src: string, _w: number, _h: number) => {},
     pasteParts: (): boolean => false,
+    newProject: () => {},
+    openProject: () => {},
+    saveProject: () => {},
   });
   shortcutActionsRef.current = {
     step: handleSingleStep,
@@ -2714,6 +2717,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     pokeKeyboard: pokeComponent,
     addPastedImage: (src, w, h) => addPastedImage(src, w, h),
     pasteParts: () => handlePasteClipboard(),
+    newProject: () => handleClearCanvas(),
+    openProject: () => fileInputRef.current?.click(),
+    saveProject: () => handleExportJSON(),
   };
 
   // ---- Telnet parts (Aşama 5c-2b, 7d-1). Desktop: each part asks the main process for the TCP server on its port
@@ -4443,6 +4449,17 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             });
             return;
           }
+        }
+      }
+
+      // Ctrl+N / Ctrl+O / Ctrl+S: the File menu's New, Open and Save (a browser keeps Ctrl+N for itself)
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        const fileAction = { n: 'newProject', o: 'openProject', s: 'saveProject' } as const;
+        const action = fileAction[e.key.toLowerCase() as keyof typeof fileAction];
+        if (action) {
+          e.preventDefault();
+          shortcutActionsRef.current[action]();
+          return;
         }
       }
 
