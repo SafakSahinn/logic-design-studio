@@ -2706,7 +2706,7 @@ function busSignExtendPreset(): RawPreset {
 function busBitSelectorPreset(): RawPreset {
   const d = busPart('switch', 40, 180, FROM_DICT, 'bbs_d', { width: 8, state: { inputValue: 0x3c } });
   const pd = busPart('probe', 40, 90, FROM_DICT, 'bbs_pd', { state: { radix: '16' } });
-  const half = busPart('switch', 180, 240, FROM_DICT, 'bbs_half');
+  const half = busPart('switch', 60, 270, FROM_DICT, 'bbs_half');
   const selN = busPart('bitSelector', 220, 180, FROM_DICT, 'bbs_seln', { selector: { dataWidth: 8, groupWidth: 4 } });
   const hex = hexDigitPart(380, 170, FROM_DICT, 'bbs_hex');
   const pn = busPart('probe', 300, 100, FROM_DICT, 'bbs_pn');
@@ -3229,11 +3229,11 @@ function rgbMatrixPreset(): RawPreset {
   const clk = busPart('clock', 40, 60, FROM_DICT, 'clk_gpu', { state: { frequencyHz: 8 } });
   const cx = busPart('counter', 180, 60, FROM_DICT, 'cnt_x', { configure: (c) => configureMem(c, { width: 4 }) });
   const cy = busPart('counter', 180, 240, FROM_DICT, 'cnt_y', { configure: (c) => configureMem(c, { width: 4 }) });
-  const we = busPart('vcc', 40, 340, FROM_DICT, 'vcc_we');
-  const rst = busPart('pushbutton', 40, 640, FROM_DICT, 'btn_rst');
-  const r = busPart('switch', 40, 410, FROM_DICT, 'sw_r', { state: { on: true } });
-  const g = busPart('switch', 40, 480, FROM_DICT, 'sw_g');
-  const b = busPart('switch', 40, 550, FROM_DICT, 'sw_b', { state: { on: true } });
+  const we = busPart('vcc', 40, 320, FROM_DICT, 'vcc_we');
+  const rst = busPart('pushbutton', 40, 720, FROM_DICT, 'btn_rst');
+  const r = busPart('switch', 40, 400, FROM_DICT, 'sw_r', { state: { on: true } });
+  const g = busPart('switch', 40, 500, FROM_DICT, 'sw_g');
+  const b = busPart('switch', 40, 600, FROM_DICT, 'sw_b', { state: { on: true } });
   const scr = busPart('rgbVideo', 500, 40, FROM_DICT, 'gpu_screen', {
     configure: (c) => configureVideo(c, { width: 16, height: 16, scale: 8, color: 'rgb111' }),
     // the pins and their wires leave along the bottom edge
@@ -3247,7 +3247,7 @@ function rgbMatrixPreset(): RawPreset {
   link(cx, pk(cx, 'carry'), cy, pk(cy, 'ct'));
   link(cx, pk(cx, 'q'), scr, pk(scr, 'x'));
   link(cy, pk(cy, 'q'), scr, pk(scr, 'y'));
-  const rgb = joinBits(link, 'join_rgb', FROM_DICT, 300, 480, [
+  const rgb = joinBits(link, 'join_rgb', FROM_DICT, 300, 500, [
     [b, b.outputs[0]],
     [g, g.outputs[0]],
     [r, r.outputs[0]],
@@ -3457,12 +3457,12 @@ const RAW_CIRCUIT_PRESETS: RawPreset[] = [
     id: 'full_subtractor_demo',
     category: 'arithmetic',
     components: [
-      { ...createComponentInstance('switch', 80, 50, FROM_DICT), id: 'fs_sw_a' },
-      { ...createComponentInstance('switch', 80, 110, FROM_DICT), id: 'fs_sw_b' },
-      { ...createComponentInstance('switch', 80, 170, FROM_DICT), id: 'fs_sw_bin' },
-      { ...createComponentInstance('fullSubtractor', 230, 80, FROM_DICT), id: 'fs_core' },
-      { ...createComponentInstance('led', 390, 70, FROM_DICT), id: 'fs_led_diff' },
-      { ...createComponentInstance('led', 390, 150, FROM_DICT), id: 'fs_led_bout' },
+      { ...createComponentInstance('switch', 80, 40, FROM_DICT), id: 'fs_sw_a' },
+      { ...createComponentInstance('switch', 80, 140, FROM_DICT), id: 'fs_sw_b' },
+      { ...createComponentInstance('switch', 80, 240, FROM_DICT), id: 'fs_sw_bin' },
+      { ...createComponentInstance('fullSubtractor', 230, 140, FROM_DICT), id: 'fs_core' },
+      { ...createComponentInstance('led', 450, 110, FROM_DICT), id: 'fs_led_diff' },
+      { ...createComponentInstance('led', 450, 210, FROM_DICT), id: 'fs_led_bout' },
     ].map(updatePinPositions),
     wires: [
       { id: 'w1', fromCompId: 'fs_sw_a', fromPinId: 'fs_sw_a_out', toCompId: 'fs_core', toPinId: 'fs_core_inA', value: 0 },
@@ -3476,12 +3476,12 @@ const RAW_CIRCUIT_PRESETS: RawPreset[] = [
     id: 'bcd_to_7seg_display_demo',
     category: 'basic',
     components: [
-      { ...createComponentInstance('switch', 60, 50, 'A (Bit 0 LSB)'), id: 'bcd_sw_a' },
-      { ...createComponentInstance('switch', 60, 100, 'B (Bit 1)'), id: 'bcd_sw_b' },
-      { ...createComponentInstance('switch', 60, 150, 'C (Bit 2)'), id: 'bcd_sw_c' },
-      { ...createComponentInstance('switch', 60, 200, 'D (Bit 3 MSB)'), id: 'bcd_sw_d' },
-      { ...createComponentInstance('bcdTo7Seg', 210, 80, 'BCD/Hex → 7-Seg'), id: 'bcd_chip' },
-      { ...createComponentInstance('sevenSegment', 380, 90, FROM_DICT), id: 'bcd_disp' },
+      { ...createComponentInstance('switch', 60, 30, 'A (Bit 0 LSB)'), id: 'bcd_sw_a' },
+      { ...createComponentInstance('switch', 60, 130, 'B (Bit 1)'), id: 'bcd_sw_b' },
+      { ...createComponentInstance('switch', 60, 230, 'C (Bit 2)'), id: 'bcd_sw_c' },
+      { ...createComponentInstance('switch', 60, 330, 'D (Bit 3 MSB)'), id: 'bcd_sw_d' },
+      { ...createComponentInstance('bcdTo7Seg', 210, 160, 'BCD/Hex → 7-Seg'), id: 'bcd_chip' },
+      { ...createComponentInstance('sevenSegment', 380, 170, FROM_DICT), id: 'bcd_disp' },
     ].map(updatePinPositions),
     wires: [
       { id: 'w1', fromCompId: 'bcd_sw_a', fromPinId: 'bcd_sw_a_out', toCompId: 'bcd_chip', toPinId: 'bcd_chip_inA', value: 0 },
