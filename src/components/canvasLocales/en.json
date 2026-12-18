@@ -45,7 +45,7 @@
     "copyName": "{{name}} (Copy)"
   },
   "stats": {
-    "title": "=== CIRCUIT STATISTICS REPORT (LogicDesign CAD) ===",
+    "title": "=== CIRCUIT STATISTICS REPORT (Logic Design CAD) ===",
     "totalComponents": "Total components: {{totalComponents}}",
     "totalTransistors": "Total CMOS transistors (T_cmos): {{totalCMOSTransistors}}",
     "criticalPath": "Critical path depth (t_pd logic levels): {{criticalPathDepth}}",
@@ -229,7 +229,7 @@
     "resetView": "Reset View (100%)",
     "cadTheme": "CAD Theme",
     "help": "Help",
-    "about": "About LogicDesign Studio"
+    "about": "About Logic Design Studio"
   },
   "sim": {
     "stop": "Stop",
@@ -588,7 +588,7 @@
   },
   "about": {
     "version": "v1.0.0 — Professional Logic CAD Simulator",
-    "body": "LogicDesign Studio is a complete desktop EDA CAD environment with logic gates, arithmetic units, multiplexers, flip-flops, memory elements, a K-map solver, a number base converter and a sound synthesizer.",
+    "body": "Logic Design Studio is a complete desktop EDA CAD environment with logic gates, arithmetic units, multiplexers, flip-flops, memory elements, a K-map solver, a number base converter and a sound synthesizer.",
     "featSim": "⚡ Simulation: 32Hz & Turbo",
     "featKmap": "📊 K-Map Solver: 2-4 Variables",
     "featBases": "🔢 Number Conversion: 4 Bases",

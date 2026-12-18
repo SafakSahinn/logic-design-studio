@@ -45,7 +45,7 @@
     "copyName": "{{name}} (Kopya)"
   },
   "stats": {
-    "title": "=== DEVRE İSTATİSTİK RAPORU (LogicDesign CAD) ===",
+    "title": "=== DEVRE İSTATİSTİK RAPORU (Logic Design CAD) ===",
     "totalComponents": "Toplam Bileşen: {{totalComponents}}",
     "totalTransistors": "Toplam CMOS Transistör (T_cmos): {{totalCMOSTransistors}}",
     "criticalPath": "Kritik Yol Derinliği (t_pd logic levels): {{criticalPathDepth}}",
@@ -229,7 +229,7 @@
     "resetView": "Görünümü Sıfırla (%100)",
     "cadTheme": "CAD Teması",
     "help": "Yardım",
-    "about": "LogicDesign Studio Hakkında"
+    "about": "Logic Design Studio Hakkında"
   },
   "sim": {
     "stop": "Durdur",
@@ -588,7 +588,7 @@
   },
   "about": {
     "version": "v1.0.0 — Profesyonel Mantık CAD Simülatörü",
-    "body": "LogicDesign Studio; mantık kapıları, aritmetik birimler, çoklayıcılar, flip-floplar, bellek elemanları, K-Map çözücü, sayı taban dönüştürücü ve ses sentezleyicisi barındıran tam teşekküllü masaüstü EDA CAD ortamıdır.",
+    "body": "Logic Design Studio; mantık kapıları, aritmetik birimler, çoklayıcılar, flip-floplar, bellek elemanları, K-Map çözücü, sayı taban dönüştürücü ve ses sentezleyicisi barındıran tam teşekküllü masaüstü EDA CAD ortamıdır.",
     "featSim": "⚡ Simülasyon: 32Hz & Turbo",
     "featKmap": "📊 K-Map Çözücü: 2-4 Değişken",
     "featBases": "🔢 Sayı Dönüşümü: 4 Taban",

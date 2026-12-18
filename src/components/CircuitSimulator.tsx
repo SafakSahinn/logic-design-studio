@@ -6570,7 +6570,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     <Cpu className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-lg">LogicDesign Studio</h3>
+                    <h3 className="font-bold text-lg">Logic Design Studio</h3>
                     <p className="text-xs text-blue-600 font-mono">{tc('about.version')}</p>
                   </div>
                 </div>

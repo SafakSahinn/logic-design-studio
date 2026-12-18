@@ -83,7 +83,7 @@ export function generateVCD(
   lines.push(`  ${now}`);
   lines.push('$end');
   lines.push('$version');
-  lines.push('  LogicDesign Studio VCD Generator (GTKWave & ModelSim Compatible)');
+  lines.push('  Logic Design Studio VCD Generator (GTKWave & ModelSim Compatible)');
   lines.push('$end');
   lines.push('$timescale');
   lines.push('  1ns');
