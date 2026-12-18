@@ -304,6 +304,8 @@
     "timingFast": "Fast",
     "fastFallback": "(loop: unit delay)",
     "fastFallbackTip": "The circuit has a combinational feedback loop; fast mode runs it in unit delay",
+    "fastEngine": "(engine: not compiled)",
+    "fastEngineTip": "The circuit has a part the compiled fast kernel does not support yet; fast mode runs it on the slower general engine",
     "sheet": "Sheet:",
     "sheetFallback": "Sheet 1",
     "parts": "Parts:",

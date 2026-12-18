@@ -2379,6 +2379,8 @@ export function simulateCircuit(
   time?: number;
   /** Fast mode on a circuit with a loop of pure parts: the run was a unit delay run */
   fastFallback?: boolean;
+  /** Fast mode, no loop: the compiled kernel lacks a part of the circuit, so the run was on the engine */
+  onEngine?: boolean;
 } {
   const timed = options?.timing === 'timed';
   // Timed: a run may take the default limit of time slices.
@@ -2394,7 +2396,7 @@ export function simulateCircuit(
     if (limit <= 0) return { components, wires };
     const kernel = onKernel ? kernelSimulate(components, wires, limit) : undefined;
     if (kernel) return kernel;
-    return runEngine(createSliceEngine(components, wires, timed, undefined, options), limit, timed, false);
+    return noteOnEngine(runEngine(createSliceEngine(components, wires, timed, undefined, options), limit, timed, false), onKernel);
   });
 }
 
@@ -2402,6 +2404,11 @@ export function simulateCircuit(
 let kernelRuns = true;
 export function setKernelRuns(on: boolean): void {
   kernelRuns = on;
+}
+
+/** A fast run the kernel could have taken but the engine ran (not a loop: that is fastFallback) says so */
+function noteOnEngine(result: RunResult, kernelTried: boolean): RunResult {
+  return kernelTried && !result.fastFallback ? { ...result, onEngine: true } : result;
 }
 
 /** The slices a run may take (simulateCircuit's default) */
@@ -2548,6 +2555,8 @@ export function createClockRunner(): ClockRunner {
   let engine: EngineNode | null = null;
   // Fast mode on the compiled kernel (v2.0 A-1), when it has every part of the circuit; else the engine
   let kernel: KernelEngine | undefined;
+  // Fast mode wanted the kernel: a run on the engine says so (onEngine)
+  let kernelTried = false;
   let options: SimulationOptions | undefined;
   let limit = 0;
   // The parts ticks changed since the last run (by index): a warm start evaluates them and resolves their nets
@@ -2566,7 +2575,8 @@ export function createClockRunner(): ClockRunner {
       options = opts;
       limit = runLimitOf(components, opts);
       touched.clear();
-      kernel = kernelRuns && opts?.timing === 'fast' ? KernelEngine.compile(components, wires) : undefined;
+      kernelTried = kernelRuns && opts?.timing === 'fast';
+      kernel = kernelTried ? KernelEngine.compile(components, wires) : undefined;
       engine = kernel ? null : createSliceEngine(components, wires, opts?.timing === 'timed', undefined, opts);
     },
     tick(ids) {
@@ -2619,7 +2629,7 @@ export function createClockRunner(): ClockRunner {
         if (warmRuns && e.warmRestart(touched)) warm++;
         else e.restart();
         touched.clear();
-        return runEngine(e, limit, options?.timing === 'timed', true);
+        return noteOnEngine(runEngine(e, limit, options?.timing === 'timed', true), kernelTried);
       });
     },
     hand() {

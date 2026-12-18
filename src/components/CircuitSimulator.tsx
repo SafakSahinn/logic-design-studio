@@ -779,6 +779,16 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     fastFallbackRef.current = next;
     setFastFallback(next);
   };
+  // Fast mode on the engine, not the compiled kernel (v2.0 A-1): a part the kernel does not have yet. Shown only when
+  // the loop note is not; a single step (always one engine slice) leaves it as it is
+  const [fastOnEngine, setFastOnEngine] = useState(false);
+  const fastOnEngineRef = useRef(false);
+  const noteFastOnEngine = (onEngine: boolean | undefined) => {
+    const next = !!onEngine;
+    if (fastOnEngineRef.current === next) return;
+    fastOnEngineRef.current = next;
+    setFastOnEngine(next);
+  };
   // The real-speed note (7g-5e-3): the run loop measures each rate's ticks over a window and notes the rates clearly
   // below their target. Set only when the shown values change
   const [clockLag, setClockLag] = useState<ClockLag | null>(null);
@@ -805,6 +815,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const runSim = (comps: CircuitComponentInstance[], ws: CircuitWire[]) => {
     const sim = runSimRecorded(comps, ws);
     noteFastFallback(sim.fastFallback);
+    noteFastOnEngine(sim.onEngine);
     return sim;
   };
   const runSimRecorded = (comps: CircuitComponentInstance[], ws: CircuitWire[]) => {
@@ -1319,6 +1330,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             const sim = recorded ? runSimRecorded(list, ws) : runner.run();
             simTime += performance.now() - simBegan;
             noteFastFallback(sim.fastFallback);
+            noteFastOnEngine(sim.onEngine);
             if (recorded) {
               list = sim.components;
               ws = sim.wires;
@@ -6288,6 +6300,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 {tc('status.fastFallback')}
               </span>
             )}
+            {simSettings.timing === 'fast' && !fastFallback && fastOnEngine && (
+              <span data-status-fast-engine title={tc('status.fastEngineTip')} className="ml-1.5 text-amber-600 cursor-help">
+                {tc('status.fastEngine')}
+              </span>
+            )}
           </span>
 
           <div className={`w-[1px] h-3.5 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
@@ -6935,6 +6952,15 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   className={`px-1.5 text-[11px] font-semibold cursor-help ${cadTheme === 'dark' ? 'text-amber-400' : 'text-amber-600'}`}
                 >
                   {tc('status.fastFallback')}
+                </span>
+              )}
+              {simSettings.timing === 'fast' && !fastFallback && fastOnEngine && (
+                <span
+                  data-web-fast-engine
+                  title={tc('status.fastEngineTip')}
+                  className={`px-1.5 text-[11px] font-semibold cursor-help ${cadTheme === 'dark' ? 'text-amber-400' : 'text-amber-600'}`}
+                >
+                  {tc('status.fastEngine')}
                 </span>
               )}
               {clockLagNote && (
