@@ -3769,6 +3769,10 @@ function getObservableOutputs(components: CircuitComponentInstance[]) {
       });
     }
   });
+  // An LED or probe is what the user chose to watch, and it repeats the output of the part that drives it
+  // (a full adder chip's .S next to the S LED), so a circuit that has any sink lists only its sinks
+  const sinks = outputList.filter((o) => o.pinIndex === undefined);
+  if (sinks.length > 0) outputList.splice(0, outputList.length, ...sinks);
   // Names key the expression maps and label the table columns, so two LEDs both called "LED" get "LED (2)"
   const seen = new Map<string, number>();
   outputList.forEach((o) => {
