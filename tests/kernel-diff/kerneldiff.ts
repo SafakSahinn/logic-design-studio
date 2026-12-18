@@ -9,7 +9,7 @@ import '../fast-diff/det';
 import { resetDet } from '../fast-diff/det';
 import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
-import { CIRCUIT_PRESETS, createClockRunner, createComponentInstance, setBitWidth, setRtcClock, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS, createClockRunner, createComponentInstance, setBitWidth, setKernelRuns, setRtcClock, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
 import { configureSplitter } from '../../src/parts';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 
@@ -17,6 +17,8 @@ type C = CircuitComponentInstance;
 type W = CircuitWire;
 
 setRtcClock(() => 1_700_000_000_000);
+// The engine's side is the engine itself: its fast mode would else run these circuits on the kernel
+setKernelRuns(false);
 const FAST = { timing: 'fast' } as const;
 const FUZZ = Number(process.env.KERNEL_DIFF_FUZZ ?? 3000);
 const list = process.argv.includes('--list');
@@ -25,9 +27,10 @@ const strip = (w: W[]) => w.map(({ oscillating: _o, ...r }) => r);
 const line = (comps: C[], wires: W[], osc: boolean | undefined) => h([comps, strip(wires)]) + (osc ? '!' : '');
 
 /** simulateCircuit per tick: the engine's fast mode, or the kernel's */
-function trace(comps: C[], wires: W[], ticks: number, kernel: boolean): string[] {
+function trace(comps: C[], wires: W[], ticks: number, kernel: boolean, hooked = false): string[] {
   resetDet(7);
   const out: string[] = [];
+  setKernelRuns(hooked);
   const sim = (c: C[], w: W[]) => (kernel ? kernelSimulate(c, w)! : simulateCircuit(c, w, undefined, FAST));
   let s = sim(comps, wires);
   out.push(line(s.components, s.wires, s.oscillating));
@@ -35,12 +38,14 @@ function trace(comps: C[], wires: W[], ticks: number, kernel: boolean): string[]
     s = sim(tickClocks(s.components), s.wires);
     out.push(line(s.components, s.wires, s.oscillating));
   }
+  setKernelRuns(false);
   return out;
 }
 
 /** The clock runner's path: the first run as trace's, then each tick through one runner, as the canvas loop drives it */
-function runner(comps: C[], wires: W[], ticks: number, kernel: boolean): { out: string[]; warm: number; runs: number } {
+function runner(comps: C[], wires: W[], ticks: number, kernel: boolean, hooked = false): { out: string[]; warm: number; runs: number } {
   resetDet(7);
+  setKernelRuns(hooked);
   const out: string[] = [];
   const s = kernel ? kernelSimulate(comps, wires)! : simulateCircuit(comps, wires, undefined, FAST);
   out.push(line(s.components, s.wires, s.oscillating));
@@ -57,6 +62,7 @@ function runner(comps: C[], wires: W[], ticks: number, kernel: boolean): { out: 
     shown = rn.hand();
     out.push(line(shown.components, shown.wires, osc));
   }
+  setKernelRuns(false);
   return { out, warm: rn.warmStarts(), runs };
 }
 
@@ -114,6 +120,9 @@ function runCase(name: string, comps: C[], wires: W[], ticks: number) {
     runs += k.runs;
     warm += k.warm;
     paths.push(['runner', e.out, k.out]);
+    // The engine's own entry points with the kernel hooked in (simulateCircuit, createClockRunner)
+    paths.push(['hooked run', paths[0][1], trace(comps, wires, ticks, false, true)]);
+    paths.push(['hooked runner', e.out, runner(comps, wires, ticks, false, true).out]);
   } catch (err) {
     differing.push(`${name} ERR ${(err as Error).stack}`);
     return;

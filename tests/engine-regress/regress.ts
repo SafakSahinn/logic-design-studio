@@ -27,7 +27,7 @@
 // - fast mode (7g-5c-3): a loop of pure parts falls back to unit delay (and says so); presets and random synchronous
 //   circuits end every tick as in unit delay; a reconverging gate is evaluated once per change.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { CIRCUIT_PRESETS, configureTtl, createClockRunner, createComponentInstance, setRtcClock, setWarmRuns, fastOrderOf, getBitWidth, isPurePart, setBitWidth, simulateCircuit, simulateCircuitStep, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS, configureTtl, createClockRunner, createComponentInstance, setKernelRuns, setRtcClock, setWarmRuns, fastOrderOf, getBitWidth, isPurePart, setBitWidth, simulateCircuit, simulateCircuitStep, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
 import { allParts, type PartDefinition } from '../../src/parts/registry';
 import type { SignalValue } from '../../src/types/logic';
 import { configureArithPins } from '../../src/parts/shared/arith';
@@ -1328,6 +1328,8 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
       n++;
       xorSim(c, ctx);
     };
+    // The engine's own fast mode (the compiled kernel does not call simulate)
+    setKernelRuns(false);
     try {
       let s = simulateCircuit(b.comps, b.wires, undefined, opts);
       n = 0;
@@ -1336,6 +1338,7 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
       return { n, y, fallback: !!s.fastFallback };
     } finally {
       xorDef.simulate = xorSim;
+      setKernelRuns(true);
     }
   };
   for (const latch of [false, true]) {

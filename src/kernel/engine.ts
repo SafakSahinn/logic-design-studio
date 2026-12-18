@@ -1,4 +1,4 @@
-// The compiled fast kernel (v2.0 A-1a): fast mode on typed arrays. It runs the circuit with the very rules of the
+// The compiled fast kernel (v2.0 A-1): fast mode on typed arrays. It runs the circuit with the very rules of the
 // engine's fast mode (circuitEngine.ts: createSliceEngine with timing 'fast', runEngine, createClockRunner) and gives
 // the same parts, pins and wires, but keeps the values in bit planes (types.ts) and evaluates each part through the
 // evaluator its module compiles (PartDefinition.kernel), with no copies of parts or state per evaluation.
@@ -9,14 +9,17 @@
 // output, pin or wire, or at its limit, the wires that changed in its last quarter marked as oscillating.
 //
 // The part, pin and wire objects are written only when they are read: the first resolution of a net in a full start
-// (a net's objects may disagree with each other then, as the engine compares each one), and writeBack().
+// (a net's objects may disagree with each other then, as the engine compares each one), and writeBack(), which writes
+// the outputs and nets that changed since it last ran. A run keeps no work per part or net that did not change: the
+// marked parts wait in lists (the pure ones in a heap of their places in the level order), the dirty nets in a list,
+// and a wide net that no splitter joins is resolved on whole planes.
 //
-// Not hooked into the engine yet (A-1b): compile() answers undefined for a circuit it cannot run, and the diff
-// harness (tests/kernel-diff) checks it against the engine.
+// The engine runs fast mode on it (simulateCircuit at the top level and createClockRunner, A-1b) when compile()
+// takes the circuit, and on its own otherwise; the diff harness (tests/kernel-diff) checks it against the engine.
 import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import { getPart, type DriveContext, type PartDefinition } from '../parts';
-import { clockTickOf, sameBits, tickClocks, topologyOf, wallClockNow, type CompiledNet } from '../utils/circuitEngine';
+import { sameBits, topologyOf, wallClockNow, type CompiledNet } from '../utils/circuitEngine';
 import { BIT_E, BIT_X, BIT_Z, widthMask, type KernelIo, type KernelPart, type KernelValues } from './types';
 
 type C = CircuitComponentInstance;
@@ -55,11 +58,10 @@ export class KernelEngine {
   private readonly netWires: W[][];
   private readonly netReaders: CircuitPin[][];
   private readonly wireNet: Int32Array;
-  private readonly threadMembers: [number, number][][];
   private readonly pureOrder: number[];
-  private readonly pureLevel: number[];
   private readonly netOfPin: Map<string, number>;
-  // Nets: planes, conflict, the objects agree with the planes, mask of the width
+  // Nets: planes, conflict, the objects agree with the planes, mask of the width, how the net is resolved (0: one
+  // signal, 1: bit by bit on planes, its threads its own, 2: thread by thread, 3: width error)
   private readonly nd: Int32Array;
   private readonly nv: Int32Array;
   private readonly nz: Int32Array;
@@ -67,6 +69,20 @@ export class KernelEngine {
   private readonly nConf: Uint8Array;
   private readonly nSynced: Uint8Array;
   private readonly nMask: Int32Array;
+  private readonly nKind: Uint8Array;
+  private readonly nHasWires: Uint8Array;
+  private readonly nHasReaders: Uint8Array;
+  // Per net: its driver slots, its reader parts, its threads (flat, from start indices)
+  private readonly drvStart: Int32Array;
+  private readonly drvSlot: Int32Array;
+  private readonly rdStart: Int32Array;
+  private readonly rdPart: Int32Array;
+  private readonly thStart: Int32Array;
+  private readonly thList: Int32Array;
+  // Per thread: its members [net, bit] (flat)
+  private readonly tmStart: Int32Array;
+  private readonly tmNet: Int32Array;
+  private readonly tmBit: Int32Array;
   // Output slots: planes (a bit past the bits a pin has reads its value), value code, bit count, has bits, its pin,
   // its net, what the kernel set (1: value, 2: bits too), the pin's width
   private readonly sd: Int32Array;
@@ -81,22 +97,52 @@ export class KernelEngine {
   private readonly slotPin: CircuitPin[];
   private readonly slotNet: Int32Array;
   private readonly outBase: Int32Array;
-  private readonly sources: number[];
+  // What changed since the objects were last written: slots and nets, as lists with a flag each
+  private readonly sStale: Uint8Array;
+  private readonly staleSlots: Int32Array;
+  private staleSlotN = 0;
+  private readonly nStale: Uint8Array;
+  private readonly staleNets: Int32Array;
+  private staleNetN = 0;
+  private readonly sources: Int32Array;
+  private readonly driveCtx: DriveContext[];
+  /** The parts the ticks move (PartDefinition.tick) */
+  private readonly tickParts: Int32Array;
   private readonly ios: KernelIo[];
   private kparts: (KernelPart | undefined)[];
+  // Marks: the parts to evaluate. A pure part waits in a heap of its places in the pure order (the current pass's, or
+  // the next pass's when its place is already behind), a part that is not pure in a list
+  private readonly marked: Uint8Array;
+  /** Places of each pure part in the pure order (flat, ascending; none for a part that is not pure) */
+  private readonly occStart: Int32Array;
+  private readonly occPos: Int32Array;
+  private heap: Int32Array;
+  private heapN = 0;
+  private nextHeap: Int32Array;
+  private nextHeapN = 0;
+  private settling = false;
+  private curPos = -1;
+  private readonly np: Int32Array;
+  private npN = 0;
+  /** The list is in index order (it is sorted before the parts are evaluated) */
+  private npSorted = true;
+  private readonly npRun: Int32Array;
   // Run state
-  private evalNow: Uint8Array;
-  private evalNext: Uint8Array;
   private readonly netDirty: Uint8Array;
-  private dirtyNets: number[] = [];
+  private readonly dirty: Int32Array;
+  private dirtyN = 0;
   private readonly threadSeen: Uint8Array;
   private readonly netSeen: Uint8Array;
   private readonly threadCode: Uint8Array;
   private readonly threadConf: Uint8Array;
+  private readonly dirtyThreads: Int32Array;
+  private readonly toAssign: Int32Array;
   private changed = false;
   private settledRun = false;
   private logging = false;
   private readonly netLogged: Uint8Array;
+  /** Wires that carry an oscillation mark */
+  private oscMarks: number;
   private tick = 0;
   private now = 0;
   private readonly values: KernelValues;
@@ -110,7 +156,11 @@ export class KernelEngine {
     for (const c of components) {
       const def = getPart(c.type);
       if (def && !supported(def)) return undefined;
-      for (const p of [...c.inputs, ...c.outputs]) {
+      for (const p of c.inputs) {
+        ids.add(p.id);
+        pins++;
+      }
+      for (const p of c.outputs) {
         ids.add(p.id);
         pins++;
       }
@@ -124,12 +174,14 @@ export class KernelEngine {
   private constructor(components: C[], wires: W[], topology: ReturnType<typeof topologyOf>) {
     this.components = components.map((c) => ({ ...c, inputs: c.inputs.map((p) => ({ ...p })), outputs: c.outputs.map((p) => ({ ...p })), state: { ...c.state } }));
     this.wires = wires.map((w) => ({ ...w }));
+    this.oscMarks = this.wires.reduce((n, w) => (w.oscillating ? n + 1 : n), 0);
     const comps = this.components;
-    this.count = comps.length;
+    const count = comps.length;
+    this.count = count;
     this.defs = comps.map((c) => getPart(c.type));
     const pinAt: CircuitPin[] = [];
     this.slotPin = [];
-    this.outBase = new Int32Array(this.count + 1);
+    this.outBase = new Int32Array(count + 1);
     comps.forEach((c, i) => {
       c.inputs.forEach((p) => pinAt.push(p));
       c.outputs.forEach((p) => {
@@ -138,26 +190,51 @@ export class KernelEngine {
       });
       this.outBase[i + 1] = this.outBase[i] + c.outputs.length;
     });
-    this.nets = topology.nets;
+    const nets = topology.nets;
+    this.nets = nets;
     this.netOfPin = topology.netOfPin;
-    this.threadMembers = topology.threadMembers;
     this.pureOrder = topology.pureOrder;
-    this.pureLevel = topology.pureLevel;
-    this.netWires = this.nets.map((n) => n.wires.map((wi) => this.wires[wi]));
-    this.netReaders = this.nets.map((n) => n.readers.map((k) => pinAt[k]));
+    this.netWires = nets.map((n) => n.wires.map((wi) => this.wires[wi]));
+    this.netReaders = nets.map((n) => n.readers.map((k) => pinAt[k]));
     this.wireNet = new Int32Array(this.wires.length).fill(-1);
-    this.nets.forEach((n, ni) => n.wires.forEach((wi) => (this.wireNet[wi] = ni)));
-    const nn = this.nets.length;
+    nets.forEach((n, ni) => n.wires.forEach((wi) => (this.wireNet[wi] = ni)));
+    const nn = nets.length;
     this.nd = new Int32Array(nn);
     this.nv = new Int32Array(nn);
     this.nz = new Int32Array(nn);
     this.ne = new Int32Array(nn);
     this.nConf = new Uint8Array(nn);
     this.nSynced = new Uint8Array(nn);
-    this.nMask = Int32Array.from(this.nets, (n) => (n.width > 1 ? widthMask(n.width) : 1));
+    this.nMask = Int32Array.from(nets, (n) => (n.width > 1 ? widthMask(n.width) : 1));
+    this.nHasWires = Uint8Array.from(nets, (n) => (n.wires.length > 0 ? 1 : 0));
+    this.nHasReaders = Uint8Array.from(nets, (n) => (n.readers.length > 0 ? 1 : 0));
     this.netDirty = new Uint8Array(nn);
+    this.dirty = new Int32Array(nn);
     this.netSeen = new Uint8Array(nn);
     this.netLogged = new Uint8Array(nn);
+    this.toAssign = new Int32Array(nn);
+    this.nStale = new Uint8Array(nn);
+    this.staleNets = new Int32Array(nn);
+    const flat = (lists: readonly (readonly number[])[]): [Int32Array, Int32Array] => {
+      const start = new Int32Array(lists.length + 1);
+      lists.forEach((l, i) => (start[i + 1] = start[i] + l.length));
+      const all = new Int32Array(start[lists.length]);
+      lists.forEach((l, i) => all.set(l, start[i]));
+      return [start, all];
+    };
+    [this.drvStart, this.drvSlot] = flat(nets.map((n) => n.driverSlots));
+    [this.rdStart, this.rdPart] = flat(nets.map((n) => n.readerOwners));
+    [this.thStart, this.thList] = flat(nets.map((n) => n.threads ?? []));
+    const members = topology.threadMembers;
+    [this.tmStart, this.tmNet] = flat(members.map((m) => m.map((x) => x[0])));
+    this.tmBit = Int32Array.from(members.flatMap((m) => m.map((x) => x[1])));
+    // A wide net whose every thread is its own (no splitter joins it) is resolved on whole planes
+    this.nKind = Uint8Array.from(nets, (n, ni) => {
+      if (n.width === 0) return 3;
+      if (!n.bitNet) return 0;
+      const own = n.threads!.every((t) => members[t].length === 1 && members[t][0][0] === ni);
+      return own ? 1 : 2;
+    });
     const ns = this.slotPin.length;
     this.sd = new Int32Array(ns);
     this.sv = new Int32Array(ns);
@@ -167,18 +244,34 @@ export class KernelEngine {
     this.sLen = new Int32Array(ns);
     this.sHasBits = new Uint8Array(ns);
     this.sSet = new Uint8Array(ns);
+    this.sStale = new Uint8Array(ns);
+    this.staleSlots = new Int32Array(ns);
     this.sWidth = Int32Array.from(this.slotPin, (p) => p.width ?? 1);
     this.slotNet = Int32Array.from(this.slotPin, (p) => this.netOfPin.get(p.id) ?? -1);
-    const nt = this.threadMembers.length;
+    const nt = members.length;
     this.threadSeen = new Uint8Array(nt);
     this.threadCode = new Uint8Array(nt);
     this.threadConf = new Uint8Array(nt);
-    this.evalNow = new Uint8Array(this.count);
-    this.evalNext = new Uint8Array(this.count);
-    this.sources = [];
+    this.dirtyThreads = new Int32Array(nt);
+    const sources: number[] = [];
+    const ticked: number[] = [];
     this.defs.forEach((d, ci) => {
-      if (d?.drive) this.sources.push(ci);
+      if (d?.drive) sources.push(ci);
+      if (d?.tick) ticked.push(ci);
     });
+    this.sources = Int32Array.from(sources);
+    this.tickParts = Int32Array.from(ticked);
+    this.driveCtx = [];
+    for (const ci of sources) this.driveCtx[ci] = this.driveContext(ci);
+    // Marks
+    const occ: number[][] = comps.map(() => []);
+    this.pureOrder.forEach((ci, p) => occ[ci].push(p));
+    [this.occStart, this.occPos] = flat(occ);
+    this.marked = new Uint8Array(count);
+    this.heap = new Int32Array(this.pureOrder.length);
+    this.nextHeap = new Int32Array(this.pureOrder.length);
+    this.np = new Int32Array(count);
+    this.npRun = new Int32Array(count);
     this.values = {
       d: this.nd,
       v: this.nv,
@@ -193,13 +286,13 @@ export class KernelEngine {
       inNet: c.inputs.map((p) => this.netOfPin.get(p.id) ?? -1),
       connected: c.inputs.map((p) => {
         const ni = this.netOfPin.get(p.id);
-        return ni !== undefined && (this.nets[ni].wires.length > 0 || this.nets[ni].pinIds.length > 1);
+        return ni !== undefined && (nets[ni].wires.length > 0 || nets[ni].pinIds.length > 1);
       }),
       outSlot: c.outputs.map((_, i) => this.outBase[ci] + i),
       readAt: (i: number, w: number) => {
         const ni = this.netOfPin.get(c.inputs[i]?.id ?? '');
         if (ni === undefined) return -1;
-        const nw = this.nets[ni].width;
+        const nw = nets[ni].width;
         if (nw === 0 || nw === w) return ni;
         return w === 1 ? undefined : -1;
       },
@@ -233,11 +326,21 @@ export class KernelEngine {
         this.fillSlot(j, this.sVal[j], 0);
       }
     }
+    this.sStale.fill(0);
+    this.staleSlotN = 0;
+    this.nStale.fill(0);
+    this.staleNetN = 0;
     this.nSynced.fill(0);
     this.netDirty.fill(1);
-    this.dirtyNets = this.nets.map((_, ni) => ni);
-    this.evalNow.fill(1);
-    this.evalNext.fill(0);
+    for (let ni = 0; ni < this.nets.length; ni++) this.dirty[ni] = ni;
+    this.dirtyN = this.nets.length;
+    this.marked.fill(0);
+    this.heapN = 0;
+    this.nextHeapN = 0;
+    this.npN = 0;
+    this.npSorted = true;
+    this.settling = false;
+    for (let ci = 0; ci < this.count; ci++) this.mark(ci);
     this.changed = false;
     this.settledRun = false;
   }
@@ -272,11 +375,51 @@ export class KernelEngine {
     this.se[j] = (this.se[j] & keep) | (c === BIT_E ? hi : 0);
   }
 
+  private staleSlot(j: number): void {
+    if (!this.sStale[j]) {
+      this.sStale[j] = 1;
+      this.staleSlots[this.staleSlotN++] = j;
+    }
+  }
+
   private markNet(ni: number): void {
     if (ni >= 0 && !this.netDirty[ni]) {
       this.netDirty[ni] = 1;
-      this.dirtyNets.push(ni);
+      this.dirty[this.dirtyN++] = ni;
     }
+  }
+
+  // ---- Marks
+
+  /**
+   * A part to evaluate (the engine's mark). A pure part goes to its next place in the pure order: while the pure parts
+   * settle, a place after the one being evaluated is taken in this pass, else the part waits for the next pass
+   */
+  private mark(ci: number): void {
+    if (this.marked[ci]) return;
+    const from = this.occStart[ci];
+    const to = this.occStart[ci + 1];
+    if (from === to) {
+      // Not pure: only a part with an evaluator does anything when evaluated
+      if (!this.kparts[ci]) return;
+      this.marked[ci] = 1;
+      if (this.npN > 0 && this.np[this.npN - 1] > ci) this.npSorted = false;
+      this.np[this.npN++] = ci;
+      return;
+    }
+    this.marked[ci] = 1;
+    if (this.settling) {
+      for (let k = from; k < to; k++) {
+        const p = this.occPos[k];
+        if (p > this.curPos) {
+          this.heapN = heapPush(this.heap, this.heapN, p);
+          return;
+        }
+      }
+      this.nextHeapN = heapPush(this.nextHeap, this.nextHeapN, this.occPos[from]);
+      return;
+    }
+    this.heapN = heapPush(this.heap, this.heapN, this.occPos[from]);
   }
 
   /** setOut: a new value (its bits, if the pin has any, stay) */
@@ -284,6 +427,7 @@ export class KernelEngine {
     if (this.sVal[j] === code) return;
     this.sVal[j] = code;
     this.sSet[j] |= 1;
+    this.staleSlot(j);
     // A bit past the pin's bits reads its value
     this.fillSlot(j, code, this.sHasBits[j] ? widthMask(this.sLen[j]) : 0);
     this.changed = true;
@@ -309,15 +453,16 @@ export class KernelEngine {
     this.sHasBits[j] = 1;
     this.sVal[j] = sum;
     this.sSet[j] = 3;
+    this.staleSlot(j);
     this.changed = true;
     this.markNet(this.slotNet[j]);
   }
 
-  /** A source part's DriveContext */
+  /** A source part's DriveContext (made once: the tick and the time are the current run's) */
   private driveContext(ci: number): DriveContext {
     const base = this.outBase[ci];
     const n = this.outBase[ci + 1] - base;
-    return {
+    const ctx: DriveContext = {
       setOut: (idx, val) => {
         if (idx >= 0 && idx < n) this.setOne(base + idx, codeOf(val));
       },
@@ -341,9 +486,11 @@ export class KernelEngine {
         }
         this.setWide(base + idx, d, v, z, e, bits.length);
       },
-      tick: this.tick,
-      now: this.now,
+      tick: 0,
+      now: 0,
     };
+    Object.defineProperties(ctx, { tick: { get: () => this.tick }, now: { get: () => this.now } });
+    return ctx;
   }
 
   // ---- Nets
@@ -375,14 +522,18 @@ export class KernelEngine {
     this.nz[ni] = z;
     this.ne[ni] = e;
     this.nConf[ni] = conf;
-    if (this.netWires[ni].length > 0) {
+    if (!this.nStale[ni]) {
+      this.nStale[ni] = 1;
+      this.staleNets[this.staleNetN++] = ni;
+    }
+    if (this.nHasWires[ni]) {
       this.changed = true;
       if (valueChanged && this.logging) this.netLogged[ni] = 1;
     }
-    if (valueChanged && this.netReaders[ni].length > 0) {
+    if (valueChanged && this.nHasReaders[ni]) {
       this.changed = true;
-      const owners = this.nets[ni].readerOwners;
-      for (let k = 0; k < owners.length; k++) this.evalNow[owners[k]] = 1;
+      const to = this.rdStart[ni + 1];
+      for (let k = this.rdStart[ni]; k < to; k++) this.mark(this.rdPart[k]);
     }
   }
 
@@ -433,7 +584,9 @@ export class KernelEngine {
       }
       if (valueChanged && live && this.logging) this.netLogged[ni] = 1;
     }
-    this.netReaders[ni].forEach((pin, k) => {
+    const readers = this.netReaders[ni];
+    for (let k = 0; k < readers.length; k++) {
+      const pin = readers[k];
       let pinChanged = false;
       if (pin.value !== value) {
         pin.value = value;
@@ -446,76 +599,106 @@ export class KernelEngine {
       }
       if (pinChanged) {
         changed = true;
-        if (live) this.evalNow[net.readerOwners[k]] = 1;
+        if (live) this.mark(net.readerOwners[k]);
       }
-    });
+    }
     if (changed && live) this.changed = true;
   }
 
   /** resolveDrivers and isConflict over codes: E when driven values differ, else the one, else x if any x, else Z */
   private resolveNets(): void {
-    if (this.dirtyNets.length === 0) return;
-    const list = this.dirtyNets;
-    this.dirtyNets = [];
-    const dirtyThreads: number[] = [];
-    for (const ni of list) {
+    const n = this.dirtyN;
+    if (n === 0) return;
+    // (assigning a net marks no net: nothing joins the list while it is read)
+    this.dirtyN = 0;
+    let threads = 0;
+    for (let i = 0; i < n; i++) {
+      const ni = this.dirty[i];
       this.netDirty[ni] = 0;
-      const net = this.nets[ni];
-      if (net.width === 0) {
+      const kind = this.nKind[ni];
+      if (kind === 0) {
+        let seen = 0;
+        const to = this.drvStart[ni + 1];
+        for (let k = this.drvStart[ni]; k < to; k++) seen |= 1 << this.sVal[this.drvSlot[k]];
+        const r = resolve(seen);
+        const c = r & 7;
+        this.assign(ni, c === 0 || c === 1 ? 1 : 0, c === 1 ? 1 : 0, c === BIT_Z ? 1 : 0, c === BIT_E ? 1 : 0, r >> 3);
+      } else if (kind === 1) {
+        // Every bit its own thread: all bits at once (a bit per plane)
+        let a0 = 0;
+        let a1 = 0;
+        let aE = 0;
+        let aX = 0;
+        const to = this.drvStart[ni + 1];
+        for (let k = this.drvStart[ni]; k < to; k++) {
+          const j = this.drvSlot[k];
+          const d = this.sd[j];
+          const v = this.sv[j];
+          const u = ~d & ~this.sz[j];
+          a0 |= d & ~v;
+          a1 |= d & v;
+          aE |= u & this.se[j];
+          aX |= u & ~this.se[j];
+        }
+        const conflict = (a0 & a1) | (a0 & aE) | (a1 & aE);
+        const driven = a0 | a1 | aE;
+        this.assign(ni, (a0 | a1) & ~conflict, a1 & ~conflict, ~driven & ~aX, aE | conflict, conflict & this.nMask[ni] ? 1 : 0);
+      } else if (kind === 3) {
         this.assign(ni, 0, 0, 0, 0, 0);
-        continue;
-      }
-      if (net.bitNet) {
-        for (const t of net.threads!) {
+      } else {
+        const to = this.thStart[ni + 1];
+        for (let k = this.thStart[ni]; k < to; k++) {
+          const t = this.thList[k];
           if (this.threadSeen[t]) continue;
           this.threadSeen[t] = 1;
-          dirtyThreads.push(t);
+          this.dirtyThreads[threads++] = t;
         }
-        continue;
       }
-      let seen = 0;
-      const slots = net.driverSlots;
-      for (let k = 0; k < slots.length; k++) seen |= 1 << this.sVal[slots[k]];
-      const [code, conf] = resolve(seen);
-      const c = code;
-      this.assign(ni, c === 0 || c === 1 ? 1 : 0, c === 1 ? 1 : 0, c === BIT_Z ? 1 : 0, c === BIT_E ? 1 : 0, conf);
     }
-    if (dirtyThreads.length === 0) return;
-    const toAssign: number[] = [];
-    for (const t of dirtyThreads) {
+    if (threads === 0) return;
+    let assignN = 0;
+    for (let i = 0; i < threads; i++) {
+      const t = this.dirtyThreads[i];
       this.threadSeen[t] = 0;
       let seen = 0;
-      for (const [ni, b] of this.threadMembers[t]) {
-        const slots = this.nets[ni].driverSlots;
-        for (let k = 0; k < slots.length; k++) {
-          const j = slots[k];
+      const mTo = this.tmStart[t + 1];
+      for (let m = this.tmStart[t]; m < mTo; m++) {
+        const ni = this.tmNet[m];
+        const b = this.tmBit[m];
+        const to = this.drvStart[ni + 1];
+        for (let k = this.drvStart[ni]; k < to; k++) {
+          const j = this.drvSlot[k];
           seen |= 1 << bitCode(this.sd[j], this.sv[j], this.sz[j], this.se[j], b);
         }
         if (!this.netSeen[ni]) {
           this.netSeen[ni] = 1;
-          toAssign.push(ni);
+          this.toAssign[assignN++] = ni;
         }
       }
-      const [code, conf] = resolve(seen);
-      this.threadCode[t] = code;
-      this.threadConf[t] = conf;
+      const r = resolve(seen);
+      this.threadCode[t] = r & 7;
+      this.threadConf[t] = r >> 3;
     }
-    for (const ni of toAssign) {
+    for (let i = 0; i < assignN; i++) {
+      const ni = this.toAssign[i];
       this.netSeen[ni] = 0;
-      const threads = this.nets[ni].threads!;
+      const from = this.thStart[ni];
+      const to = this.thStart[ni + 1];
       let d = 0;
       let v = 0;
       let z = 0;
       let e = 0;
       let conf = 0;
-      for (let b = 0; b < threads.length; b++) {
-        const c = this.threadCode[threads[b]];
-        conf |= this.threadConf[threads[b]];
+      for (let k = from; k < to; k++) {
+        const t = this.thList[k];
+        const c = this.threadCode[t];
+        const bit = 1 << (k - from);
+        conf |= this.threadConf[t];
         if (c === 0 || c === 1) {
-          d |= 1 << b;
-          if (c === 1) v |= 1 << b;
-        } else if (c === BIT_Z) z |= 1 << b;
-        else if (c === BIT_E) e |= 1 << b;
+          d |= bit;
+          if (c === 1) v |= bit;
+        } else if (c === BIT_Z) z |= bit;
+        else if (c === BIT_E) e |= bit;
       }
       this.assign(ni, d, v, z, e, conf);
     }
@@ -523,53 +706,121 @@ export class KernelEngine {
 
   // ---- Waves (fast mode)
 
-  private evaluate(ci: number): void {
-    const kp = this.kparts[ci];
-    // A part whose evaluation changed its state is evaluated once more in the next wave
-    if (kp && kp.eval()) this.evalNow[ci] = 1;
-  }
-
+  /**
+   * The marked pure parts in level order, each output on its net at once; passes repeat while marks remain, at most
+   * one per place in the order (what is left waits for the next wave). A pure part's own mark from its evaluation is
+   * dropped, as the engine clears it after the evaluation.
+   */
   private settlePure(): void {
-    const order = this.pureOrder;
-    for (let pass = 0; pass < order.length; pass++) {
-      for (const ci of order) {
-        if (!this.evalNow[ci]) continue;
-        this.evaluate(ci);
-        this.evalNow[ci] = 0;
+    const passes = this.pureOrder.length;
+    this.settling = true;
+    for (let pass = 0; pass < passes && this.heapN > 0; pass++) {
+      this.curPos = -1;
+      while (this.heapN > 0) {
+        const p = this.heap[0];
+        this.heapN = heapPop(this.heap, this.heapN);
+        const ci = this.pureOrder[p];
+        this.curPos = p;
+        this.marked[ci] = 0;
+        this.kparts[ci]?.eval();
         this.resolveNets();
       }
-      if (!order.some((ci) => this.evalNow[ci])) return;
+      const h = this.heap;
+      this.heap = this.nextHeap;
+      this.heapN = this.nextHeapN;
+      this.nextHeap = h;
+      this.nextHeapN = 0;
     }
+    this.settling = false;
   }
 
   /** One wave; whether any output, pin or wire changed */
   private slice(): boolean {
     this.changed = false;
-    for (const ci of this.sources) this.defs[ci]!.drive!(this.components[ci], this.driveContext(ci));
+    const sources = this.sources;
+    for (let k = 0; k < sources.length; k++) {
+      const ci = sources[k];
+      this.defs[ci]!.drive!(this.components[ci], this.driveCtx[ci]);
+    }
     this.resolveNets();
-    this.settlePure();
-    const marked = this.evalNow;
-    this.evalNow = this.evalNext;
-    this.evalNow.fill(0);
-    this.evalNext = marked;
-    for (let ci = 0; ci < this.count; ci++) {
-      if (this.pureLevel[ci] >= 0) {
-        if (marked[ci]) this.evalNow[ci] = 1;
-      } else if (marked[ci]) this.evaluate(ci);
+    if (this.heapN > 0) this.settlePure();
+    // The marked parts that are not pure, together in index order on the settled nets
+    const n = this.npN;
+    if (n > 0) {
+      const run = this.npRun;
+      run.set(this.np.subarray(0, n));
+      this.npN = 0;
+      if (!this.npSorted) run.subarray(0, n).sort();
+      this.npSorted = true;
+      for (let i = 0; i < n; i++) this.marked[run[i]] = 0;
+      for (let i = 0; i < n; i++) {
+        const ci = run[i];
+        // A part whose evaluation changed its state is evaluated once more in the next wave
+        if (this.kparts[ci]!.eval()) this.mark(ci);
+      }
     }
     this.resolveNets();
     return this.changed;
   }
 
+  /** The shared tick count the clocks have reached (clockTickOf) */
+  private clockTick(): number {
+    let tick = 0;
+    for (let k = 0; k < this.tickParts.length; k++) {
+      const ci = this.tickParts[k];
+      const count = this.defs[ci]!.tick!.count;
+      if (count) tick = Math.max(tick, count(this.components[ci]));
+    }
+    return tick;
+  }
+
+  /**
+   * One tick of the given parts (tickClocks on the engine's parts: the pins stay the ones the nets are bound to);
+   * each part it changed goes into `touched`
+   */
+  tickOnce(ids: Set<string> | undefined, touched: Set<number>): { ticked: boolean; levelChanged: boolean } {
+    const comps = this.components;
+    let tick = -1;
+    let any = false;
+    for (let k = 0; k < this.tickParts.length; k++) {
+      const ci = this.tickParts[k];
+      if (ids && !ids.has(comps[ci].id)) continue;
+      any = true;
+      const count = this.defs[ci]!.tick!.count;
+      if (count) tick = Math.max(tick, count(comps[ci]));
+    }
+    if (!any) return { ticked: false, levelChanged: false };
+    tick += 1;
+    let levelChanged = false;
+    for (let k = 0; k < this.tickParts.length; k++) {
+      const i = this.tickParts[k];
+      const before = comps[i];
+      if (ids && !ids.has(before.id)) continue;
+      const after = this.defs[i]!.tick!.advance(before, tick);
+      if (after === before) continue;
+      touched.add(i);
+      if (after.state.on !== before.state.on) levelChanged = true;
+      const { inputs, outputs } = before;
+      Object.assign(before, after);
+      if (after.inputs !== inputs) after.inputs.forEach((p, q) => Object.assign(inputs[q] ?? {}, p));
+      if (after.outputs !== outputs) after.outputs.forEach((p, q) => Object.assign(outputs[q] ?? {}, p));
+      before.inputs = inputs;
+      before.outputs = outputs;
+    }
+    return { ticked: true, levelChanged };
+  }
+
   /**
    * A run (runEngine): waves until one changes nothing, at most `limit`; the wires that changed in the last quarter
-   * are oscillating. inPlace: the engine's wires take the marks, else marked wires are copied in the result.
+   * are oscillating. inPlace: the engine's wires take the marks and the parts, pins and wires are not written (they
+   * may lag until writeBack, as the clock runner reads them only through hand()); else the objects are written and
+   * marked wires are copied in the result.
    */
   run(limit: number, inPlace: boolean): KernelRunResult {
-    this.tick = clockTickOf(this.components);
+    this.tick = this.clockTick();
     this.now = wallClockNow();
     const logFrom = Math.floor((3 * limit) / 4);
-    const osc = new Set<string>();
+    let osc: Set<string> | undefined;
     let settled = false;
     for (let i = 0; i < limit; i++) {
       this.logging = i >= logFrom;
@@ -579,6 +830,7 @@ export class KernelEngine {
         break;
       }
       if (this.logging) {
+        osc ??= new Set<string>();
         for (let wi = 0; wi < this.wires.length; wi++) {
           const ni = this.wireNet[wi];
           if (ni >= 0 && this.netLogged[ni]) osc.add(this.wires[wi].id);
@@ -587,24 +839,32 @@ export class KernelEngine {
     }
     this.logging = false;
     this.settledRun = settled;
-    if (settled) osc.clear();
-    this.writeBack();
+    if (settled) osc = undefined;
     let wires = this.wires;
     if (inPlace) {
-      for (const w of wires) {
-        if (osc.has(w.id)) w.oscillating = true;
-        else if (w.oscillating) delete w.oscillating;
+      if (osc || this.oscMarks > 0) {
+        let marks = 0;
+        for (const w of wires) {
+          if (osc?.has(w.id)) {
+            w.oscillating = true;
+            marks++;
+          } else if (w.oscillating) delete w.oscillating;
+        }
+        this.oscMarks = marks;
       }
-    } else if (osc.size > 0 || wires.some((w) => w.oscillating)) {
-      wires = wires.map((w) => {
-        const o = osc.has(w.id);
-        if (!!w.oscillating === o) return w;
-        const { oscillating: _old, ...rest } = w;
-        return o ? { ...rest, oscillating: true } : rest;
-      });
+    } else {
+      this.writeBack();
+      if (osc || this.oscMarks > 0) {
+        wires = wires.map((w) => {
+          const o = !!osc?.has(w.id);
+          if (!!w.oscillating === o) return w;
+          const { oscillating: _old, ...rest } = w;
+          return o ? { ...rest, oscillating: true } : rest;
+        });
+      }
     }
     if (settled) return { components: this.components, wires };
-    return { components: this.components, wires, oscillating: true, oscillatingWireIds: [...osc], oscillatingCompIds: [] };
+    return { components: this.components, wires, oscillating: true, oscillatingWireIds: osc ? [...osc] : [], oscillatingCompIds: [] };
   }
 
   /** A full start from the objects as they stand (the engine's restart) */
@@ -620,7 +880,7 @@ export class KernelEngine {
     this.settledRun = false;
     for (const ci of touched) {
       if (ci < 0 || ci >= this.count) continue;
-      this.evalNow[ci] = 1;
+      this.mark(ci);
       const c = this.components[ci];
       for (const p of c.inputs) this.markNet(this.netOfPin.get(p.id) ?? -1);
       for (const p of c.outputs) this.markNet(this.netOfPin.get(p.id) ?? -1);
@@ -629,11 +889,12 @@ export class KernelEngine {
     return true;
   }
 
-  /** The values into the parts, pins and wires */
+  /** The values into the parts, pins and wires (the outputs and nets that changed since they were last written) */
   writeBack(): void {
-    for (let j = 0; j < this.slotPin.length; j++) {
+    for (let i = 0; i < this.staleSlotN; i++) {
+      const j = this.staleSlots[i];
+      this.sStale[j] = 0;
       const set = this.sSet[j];
-      if (!set) continue;
       const p = this.slotPin[j];
       if (set & 2) {
         const bits: SignalValue[] = [];
@@ -642,17 +903,52 @@ export class KernelEngine {
       }
       p.value = valueOf(this.sVal[j]);
     }
-    for (let ni = 0; ni < this.nets.length; ni++) if (this.nSynced[ni]) this.writeNet(ni, false);
+    this.staleSlotN = 0;
+    for (let i = 0; i < this.staleNetN; i++) {
+      const ni = this.staleNets[i];
+      this.nStale[ni] = 0;
+      this.writeNet(ni, false);
+    }
+    this.staleNetN = 0;
     this.kparts.forEach((kp, ci) => kp?.writeState?.(this.components[ci].state));
   }
 }
 
-/** Codes seen (a bit per code) to the resolved code and the conflict flag */
-function resolve(seen: number): [number, number] {
+/** Codes seen (a bit per code) to the resolved code (low 3 bits) and the conflict flag (bit 3) */
+function resolve(seen: number): number {
   const driven = seen & ((1 << 0) | (1 << 1) | (1 << BIT_E));
-  if (driven === 0) return [seen & (1 << BIT_X) ? BIT_X : BIT_Z, 0];
-  if ((driven & (driven - 1)) !== 0) return [BIT_E, 1];
-  return [driven === 1 ? 0 : driven === 2 ? 1 : BIT_E, 0];
+  if (driven === 0) return seen & (1 << BIT_X) ? BIT_X : BIT_Z;
+  if ((driven & (driven - 1)) !== 0) return BIT_E | 8;
+  return driven === 1 ? 0 : driven === 2 ? 1 : BIT_E;
+}
+
+/** A min-heap of places: push, giving the new size */
+function heapPush(h: Int32Array, n: number, x: number): number {
+  let i = n;
+  while (i > 0) {
+    const up = (i - 1) >> 1;
+    if (h[up] <= x) break;
+    h[i] = h[up];
+    i = up;
+  }
+  h[i] = x;
+  return n + 1;
+}
+
+/** A min-heap of places: drop the least (h[0]), giving the new size */
+function heapPop(h: Int32Array, n: number): number {
+  const last = h[--n];
+  let i = 0;
+  for (;;) {
+    let c = 2 * i + 1;
+    if (c >= n) break;
+    if (c + 1 < n && h[c + 1] < h[c]) c++;
+    if (h[c] >= last) break;
+    h[i] = h[c];
+    i = c;
+  }
+  if (n > 0) h[i] = last;
+  return n;
 }
 
 /** The part can run in the kernel (its own hook, or no evaluation of its own) */
@@ -667,11 +963,14 @@ function supported(def: PartDefinition): boolean {
   return true;
 }
 
-/** simulateCircuit in fast mode on the kernel; undefined when the kernel cannot run the circuit */
-export function kernelSimulate(components: C[], wires: W[]): KernelRunResult | undefined {
+/**
+ * simulateCircuit in fast mode on the kernel (limit: its slices, by default the engine's); undefined when the kernel
+ * cannot run the circuit
+ */
+export function kernelSimulate(components: C[], wires: W[], limit = components.length + 10): KernelRunResult | undefined {
   const engine = KernelEngine.compile(components, wires);
   if (!engine) return undefined;
-  const limit = components.length + 10;
+  if (limit <= 0) return { components, wires };
   return engine.run(limit, false);
 }
 
@@ -680,6 +979,7 @@ export interface KernelRunner {
   /** As the engine's runner (its options are fast mode's); false when the kernel cannot run the circuit */
   resume(components: C[], wires: W[], options?: unknown): boolean;
   tick(ids?: Set<string>): { ticked: boolean; levelChanged: boolean };
+  /** A run; its parts, pins and wires may lag behind it (the oscillation marks aside) until hand() */
   run(): KernelRunResult;
   hand(): { components: C[]; wires: W[] };
   warmStarts(): number;
@@ -705,25 +1005,9 @@ export function createKernelRunner(): KernelRunner {
       return !!engine;
     },
     tick(ids) {
-      const comps = current().components;
-      const ticked = tickClocks(comps, ids);
-      if (ticked === comps) return { ticked: false, levelChanged: false };
-      handed = null;
-      let levelChanged = false;
-      for (let i = 0; i < comps.length; i++) {
-        const before = comps[i];
-        const after = ticked[i];
-        if (after === before) continue;
-        touched.add(i);
-        if (after.state.on !== before.state.on) levelChanged = true;
-        const { inputs, outputs } = before;
-        Object.assign(before, after);
-        if (after.inputs !== inputs) after.inputs.forEach((p, k) => Object.assign(inputs[k] ?? {}, p));
-        if (after.outputs !== outputs) after.outputs.forEach((p, k) => Object.assign(outputs[k] ?? {}, p));
-        before.inputs = inputs;
-        before.outputs = outputs;
-      }
-      return { ticked: true, levelChanged };
+      const r = current().tickOnce(ids, touched);
+      if (r.ticked) handed = null;
+      return r;
     },
     run() {
       const e = current();

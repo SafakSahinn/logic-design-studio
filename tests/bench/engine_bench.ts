@@ -3,10 +3,11 @@
 // fingerprint of the final state so that an engine change that alters results shows up.
 //
 // A second table (7g-5f) times the clock runner the canvas uses (createClockRunner), with and without warm runs,
-// and checks that both give the same final state.
+// and checks that both give the same final state. Fast mode runs on the compiled kernel (v2.0 A-1) where it has every
+// part of the circuit; the "fast engine" rows time the engine's own fast mode for comparison.
 //
 // Bundled and run by run.mjs (npm run bench). Not part of the app build.
-import { CIRCUIT_PRESETS, createClockRunner, createComponentInstance, setRtcClock, setWarmRuns, simulateCircuit, simulateCircuitStep, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS, createClockRunner, createComponentInstance, setKernelRuns, setRtcClock, setWarmRuns, simulateCircuit, simulateCircuitStep, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
 
 type Circuit = { comps: CircuitComponentInstance[]; wires: CircuitWire[]; check?: (c: CircuitComponentInstance[]) => string | null };
@@ -207,8 +208,9 @@ type RunnerRow = { name: string; mode: string; parts: number; ticks: number; ful
 
 function measureRunner(name: string, circuit: Circuit, ticks: number, reps: number): RunnerRow[] {
   const rows: RunnerRow[] = [];
-  for (const [mode, opts] of [['unit', undefined], ['fast', { timing: 'fast' }]] as [string, SimulationOptions | undefined][]) {
+  for (const [mode, opts] of [['unit', undefined], ['fast engine', { timing: 'fast' }], ['fast', { timing: 'fast' }]] as [string, SimulationOptions | undefined][]) {
     let full = Infinity, warm = Infinity, same = true;
+    setKernelRuns(mode !== 'fast engine');
     for (let r = 0; r < reps; r++) {
       const a = runnerRun(circuit, opts, ticks, false);
       const b = runnerRun(circuit, opts, ticks, true);
@@ -219,6 +221,7 @@ function measureRunner(name: string, circuit: Circuit, ticks: number, reps: numb
     rows.push({ name, mode, parts: circuit.comps.length, ticks, fullPerSec: (ticks / full) * 1000, warmPerSec: (ticks / warm) * 1000, factor: full / warm, same });
   }
   setWarmRuns(true);
+  setKernelRuns(true);
   return rows;
 }
 

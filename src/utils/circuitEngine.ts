@@ -14,6 +14,8 @@ import { subcircuitLayout, type SubcircuitLayout } from './subcircuitAppearance'
 import { repairWires, setComponentBodySizeResolver } from './wiringEngine';
 import { configureTtlPins, ttlChipOf, type InnerCircuit, type InnerPortReader, type SimContext } from '../parts';
 import { pageWriteCount, releasePages, takePageWrite } from '../parts/shared/pages';
+// (a cycle: the kernel builds on this module's topology; each side uses the other only when it runs)
+import { KernelEngine, kernelSimulate } from '../kernel/engine';
 import {
   allParts,
   setIcHost,
@@ -2386,10 +2388,20 @@ export function simulateCircuit(
   // a wave after the first goes on only through a part that is not pure, which has a slice of its own in unit delay.
   if (maxIterations === undefined) maxIterations = runLimitOf(components, options);
   const limit = maxIterations;
+  // Fast mode at the top level runs on the compiled kernel when it has every part of the circuit (v2.0 A-1)
+  const onKernel = kernelRuns && options?.timing === 'fast' && rtcFrozen === null && tickFrozen === null;
   return frozenRun(components, () => {
     if (limit <= 0) return { components, wires };
+    const kernel = onKernel ? kernelSimulate(components, wires, limit) : undefined;
+    if (kernel) return kernel;
     return runEngine(createSliceEngine(components, wires, timed, undefined, options), limit, timed, false);
   });
+}
+
+// The compiled kernel for fast mode (v2.0 A-1); off: fast mode always runs on the engine (tests, measurements)
+let kernelRuns = true;
+export function setKernelRuns(on: boolean): void {
+  kernelRuns = on;
 }
 
 /** The slices a run may take (simulateCircuit's default) */
@@ -2515,7 +2527,10 @@ export interface ClockRunner {
    * level changed (only then does a run follow)
    */
   tick(ids?: Set<string>): { ticked: boolean; levelChanged: boolean };
-  /** A run, as simulateCircuit on the ticked list; its components and wires are the runner's own (read them only) */
+  /**
+   * A run, as simulateCircuit on the ticked list; its components and wires are the runner's own (read them only). In
+   * fast mode on the compiled kernel they are written when read
+   */
   run(): RunResult;
   /** Copies of the runner's parts and wires, to show; a resume() on them goes on */
   hand(): { components: CircuitComponentInstance[]; wires: CircuitWire[] };
@@ -2531,6 +2546,8 @@ export function setWarmRuns(on: boolean): void {
 
 export function createClockRunner(): ClockRunner {
   let engine: EngineNode | null = null;
+  // Fast mode on the compiled kernel (v2.0 A-1), when it has every part of the circuit; else the engine
+  let kernel: KernelEngine | undefined;
   let options: SimulationOptions | undefined;
   let limit = 0;
   // The parts ticks changed since the last run (by index): a warm start evaluates them and resolves their nets
@@ -2544,14 +2561,20 @@ export function createClockRunner(): ClockRunner {
   };
   return {
     resume(components, wires, opts) {
-      if (engine && handed && handed.components === components && handed.wires === wires && handed.options === opts) return;
+      if ((engine || kernel) && handed && handed.components === components && handed.wires === wires && handed.options === opts) return;
       handed = null;
       options = opts;
       limit = runLimitOf(components, opts);
       touched.clear();
-      engine = createSliceEngine(components, wires, opts?.timing === 'timed', undefined, opts);
+      kernel = kernelRuns && opts?.timing === 'fast' ? KernelEngine.compile(components, wires) : undefined;
+      engine = kernel ? null : createSliceEngine(components, wires, opts?.timing === 'timed', undefined, opts);
     },
     tick(ids) {
+      if (kernel) {
+        const r = kernel.tickOnce(ids, touched);
+        if (r.ticked) handed = null;
+        return r;
+      }
       const comps = current().components;
       const ticked = tickClocks(comps, ids);
       if (ticked === comps) return { ticked: false, levelChanged: false };
@@ -2573,6 +2596,21 @@ export function createClockRunner(): ClockRunner {
       return { ticked: true, levelChanged };
     },
     run() {
+      if (kernel) {
+        const k = kernel;
+        handed = null;
+        if (limit <= 0) return { components: k.components, wires: k.wires };
+        if (warmRuns && k.warmRestart(touched)) warm++;
+        else k.restart();
+        touched.clear();
+        // The kernel writes its parts, pins and wires when they are read (here, or at hand()): the canvas loop reads
+        // only the flags of a run
+        const { components: _c, wires: _w, ...flags } = k.run(limit, true);
+        return Object.defineProperties(flags, {
+          components: { enumerable: true, get: () => (k.writeBack(), k.components) },
+          wires: { enumerable: true, get: () => (k.writeBack(), k.wires) },
+        }) as RunResult;
+      }
       const e = current();
       handed = null;
       if (limit <= 0) return { components: e.components, wires: e.wires };
@@ -2585,7 +2623,8 @@ export function createClockRunner(): ClockRunner {
       });
     },
     hand() {
-      const e = current();
+      if (kernel) kernel.writeBack();
+      const e = kernel ?? current();
       // The copies share the engine's memory pages: the next run starts a new page owner (restart), so the engine
       // copies a page again before it writes it
       const components = e.components.map((c) => ({

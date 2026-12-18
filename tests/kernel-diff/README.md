@@ -13,7 +13,9 @@ KERNEL_DIFF_SHOW=fuzz12 npm run test:kernel-diff  # print every field that diffe
 ```
 
 Each circuit is compared on two paths: `simulateCircuit` per clock tick (the run loop) and the clock runner
-(`createClockRunner`, warm starts on), as the canvas loop drives it. A tick's result is a hash of the parts and wires
+(`createClockRunner`, warm starts on), as the canvas loop drives it. The engine's side runs with the kernel switched
+off (`setKernelRuns(false)`); both paths are run once more through the engine's own entry points with the kernel
+hooked in, as the app runs fast mode. A tick's result is a hash of the parts and wires
 (oscillation marks aside) and the oscillating flag.
 
 ## Circuits
