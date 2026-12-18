@@ -67,6 +67,8 @@ registerPart({
     ticksAttribute('clockPhase', 'phase'),
   ],
   // Driven in the source phase: the level its last tick gave (an IC port bound to it drives portValue)
+  // The compiled kernel drives it with drive() at the start of every run
+  kernel: { source: true },
   drive(comp, ctx) {
     ctx.setOut(0, comp.state.portValue ?? (comp.state.on ? 1 : 0));
   },

@@ -9,7 +9,8 @@ import type { CircuitComponentInstance } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
 import type { PartId } from '../ids';
 import type { DrawContext, PartAttribute, PartDefinition } from '../registry';
-import { gateHdlAssign, gateOutput, gateText, gateWidth, outputModeRow, powerUpX } from './gate';
+import { readInput, widthMask, type KernelIo, type KernelValues } from '../../kernel/types';
+import { gateHdlAssign, gateOutKernel, gateOutput, gateText, gateWidth, outputModeRow, powerUpX } from './gate';
 import { outputModeMark } from './outputModeMark';
 import { changeGateInputCount, MAX_GATE_INPUTS, MIN_GATE_INPUTS, multiInputGateHeight, multiInputGatePinY } from './gateInputs';
 
@@ -70,6 +71,93 @@ const xorModeRow: PartAttribute = {
   set: (c, v) => ((c.state.xorMode ?? 'odd') === v ? null : { comp: { ...c, state: { ...c.state, xorMode: v as 'odd' | 'one' } }, stateOnly: true }),
 };
 
+/**
+ * The gate on the compiled kernel: simulate's rules on bit planes, all bits at once. With two or more inputs a bit is
+ * defined or E (never x): AND gives 0 on any 0 and 1 on all 1, OR the other way round, XOR the parity of defined bits;
+ * a single input passes as it is (x stays x) unless something inverts it or "exactly one 1" reads it.
+ */
+function compileGate(kind: MultiGateKind, comp: CircuitComponentInstance, k: KernelValues, io: KernelIo) {
+  const w = gateWidth(comp);
+  const mask = widthMask(w);
+  const slot = io.outSlot[0];
+  const nets: number[] = [];
+  const neg: boolean[] = [];
+  for (let i = 0; i < comp.inputs.length; i++) {
+    if (!io.connected[i]) continue;
+    const ni = io.readAt(i, w);
+    if (ni === undefined) return undefined;
+    nets.push(ni);
+    neg.push(!!comp.state.negated?.includes(i));
+  }
+  const one = exactlyOne(kind, comp);
+  const invert = inverts(kind);
+  const and = isAnd(kind);
+  const or = isOr(kind);
+  const n = nets.length;
+  const buf = new Int32Array(3);
+  return {
+    eval(): boolean {
+      if (n === 0) {
+        k.out(slot, 0, 0, 0, mask);
+        return false;
+      }
+      let d: number;
+      let v: number;
+      let e: number;
+      if (n === 1 && !one) {
+        readInput(k, nets[0], mask, buf);
+        d = buf[0];
+        v = buf[1];
+        e = buf[2];
+        if (neg[0]) {
+          v = ~v & d;
+          e = mask & ~d;
+        }
+      } else {
+        // Per bit: some input 0 / 1, every input defined, every input 1 / 0, the parity, a second 1
+        let any0 = 0;
+        let any1 = 0;
+        let allD = mask;
+        let all1 = mask;
+        let all0 = mask;
+        let par = 0;
+        let twice = 0;
+        for (let i = 0; i < n; i++) {
+          readInput(k, nets[i], mask, buf);
+          const di = buf[0];
+          const vi = neg[i] ? ~buf[1] & di : buf[1];
+          const lo = di & ~vi;
+          twice |= any1 & vi;
+          any0 |= lo;
+          any1 |= vi;
+          allD &= di;
+          all1 &= vi;
+          all0 &= lo;
+          par ^= vi;
+        }
+        if (and) {
+          d = any0 | all1;
+          v = all1;
+        } else if (or) {
+          d = any1 | all0;
+          v = any1;
+        } else {
+          // Odd parity, or exactly one 1; either needs every bit defined
+          d = allD;
+          v = (one ? any1 & ~twice : par) & allD;
+        }
+        e = mask & ~d;
+      }
+      if (invert) {
+        v = ~v & d;
+        e = mask & ~d;
+      }
+      gateOutKernel(comp, k, slot, d, v, e);
+      return false;
+    },
+  };
+}
+
 /** Everything of a multi-input gate of kind `id` */
 export function multiGatePart(id: PartId & MultiGateKind): PartDefinition {
   const kind: MultiGateKind = id;
@@ -98,6 +186,7 @@ export function multiGatePart(id: PartId & MultiGateKind): PartDefinition {
     // Every bit is computed with the 1-bit rules (and / or / xor / not), unconnected inputs left out;
     // with no input connected the output is E of the gate's width
     pure: true,
+    kernel: { compile: (comp, k, io) => compileGate(kind, comp, k, io) },
     simulate: (comp, ctx) => {
       const w = gateWidth(comp);
       const connected = comp.inputs.flatMap((p, i) => (ctx.isConnected(p.id) ? [i] : []));

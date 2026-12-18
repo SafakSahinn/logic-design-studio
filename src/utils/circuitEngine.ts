@@ -165,7 +165,7 @@ let rtcFrozen: number | null = null;
 // a number that is new for every top-level run (an IC's inner run keeps its caller's).
 let tickFrozen: { tick: number; run: number } | null = null;
 let runCounter = 0;
-function clockTickOf(components: CircuitComponentInstance[]): number {
+export function clockTickOf(components: CircuitComponentInstance[]): number {
   let tick = 0;
   for (const c of components) {
     const count = getPart(c.type)?.tick?.count;
@@ -922,7 +922,7 @@ function validDelay(d: unknown): number | undefined {
 // the run's pin list: part by part, the inputs then the outputs.
 
 /** One net of the compiled netlist, by index (SimNet as a run binds it) */
-interface CompiledNet {
+export interface CompiledNet {
   pinIds: string[];
   /** Index of each wire on the net */
   wires: number[];
@@ -942,7 +942,7 @@ interface CompiledNet {
 }
 
 /** What the netlist was compiled from: a run whose circuit gives the same, part by part and wire by wire, reuses it */
-interface TopologyKey {
+export interface TopologyKey {
   compIds: string[];
   types: string[];
   /** Per part: number of inputs, number of outputs */
@@ -982,7 +982,7 @@ interface WireKey {
   to: string | undefined;
 }
 
-interface Topology {
+export interface Topology {
   key: TopologyKey;
   nets: CompiledNet[];
   netOfPin: Map<string, number>;
@@ -1358,7 +1358,8 @@ const topologyCache: Topology[] = [];
 const TOPOLOGY_CACHE_SIZE = 64;
 
 /** The compiled netlist of the circuit: from the cache when its topology was compiled before */
-function topologyOf(comps: CircuitComponentInstance[], wires: CircuitWire[]): Topology {
+/** The compiled netlist of a circuit (cached; the compiled kernel builds on it too) */
+export function topologyOf(comps: CircuitComponentInstance[], wires: CircuitWire[]): Topology {
   for (let i = topologyCache.length - 1; i >= 0; i--) {
     const t = topologyCache[i];
     if (!topologyMatches(t.key, comps, wires)) continue;

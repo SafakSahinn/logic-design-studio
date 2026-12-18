@@ -12,6 +12,7 @@ import i18n, { registerNamespace, SUPPORTED_LANGUAGES } from '../i18n';
 import type { CircuitComponentInstance, CircuitPin, CircuitWire, ComponentCategory, ComponentMetadata, PinDefinition } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import type { BoardIoKind } from '../fpga/board/model';
+import type { KernelHook } from '../kernel/types';
 import type { PartId } from './ids';
 import type { TtlGroup } from './ttl/chips';
 import { CATALOG_ORDER } from './catalogOrder';
@@ -718,6 +719,11 @@ export interface PartDefinition {
    * compared by identity, so it must give the same array while the answer holds.
    */
   pureDeps?: (comp: CircuitComponentInstance) => number[][] | undefined;
+  /**
+   * Fast simulation on the compiled kernel (src/kernel): how the part runs there. Without it the part runs in the
+   * kernel only when it has no simulate and no drive; otherwise its circuit stays on the engine.
+   */
+  kernel?: KernelHook;
   /**
    * Timed simulation: time units from an evaluation (or a source's drive) to the new value of output `output` on its
    * net (the port delay); default 1. A value set in the part's state (comp.state.delay) is used

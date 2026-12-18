@@ -51,6 +51,8 @@ registerPart({
   ],
   // Driven in the source phase: the outside bits of a wide IC port as they are (x/E/Z included), its number, or its
   // level (a floating bit or an IC port's value in portValue)
+  // The compiled kernel drives it with drive() at the start of every run
+  kernel: { source: true },
   drive(comp, ctx) {
     const out = comp.outputs[0];
     const portBits = comp.state.portBits;

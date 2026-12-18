@@ -1,0 +1,204 @@
+import '../fast-diff/det';
+// The compiled kernel (src/kernel, v2.0 A-1a) against the engine's fast mode. Every circuit the kernel runs must give
+// what fast mode gives, tick by tick, on two paths: simulateCircuit per tick (the run loop) and the clock runner
+// (createClockRunner, warm starts on). A tick's result is a hash of the parts and wires (oscillation marks aside) and
+// the oscillating flag. Circuits: the presets, and random circuits of the parts the kernel runs (gates with random
+// input counts, negated inputs, widths, output modes and XOR rules, NOT and buffer, the four flip-flops with random
+// triggers, clocks, switches, constants, VCC / GND, LEDs, probes, splitters, tunnels; random wiring with feedback,
+// several drivers and width errors).
+import { resetDet } from '../fast-diff/det';
+import { createHash } from 'node:crypto';
+import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
+import { CIRCUIT_PRESETS, createClockRunner, createComponentInstance, setBitWidth, setRtcClock, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
+import { configureSplitter } from '../../src/parts';
+import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
+
+type C = CircuitComponentInstance;
+type W = CircuitWire;
+
+setRtcClock(() => 1_700_000_000_000);
+const FAST = { timing: 'fast' } as const;
+const FUZZ = Number(process.env.KERNEL_DIFF_FUZZ ?? 3000);
+const list = process.argv.includes('--list');
+const h = (o: unknown) => createHash('sha1').update(JSON.stringify(o)).digest('hex').slice(0, 16);
+const strip = (w: W[]) => w.map(({ oscillating: _o, ...r }) => r);
+const line = (comps: C[], wires: W[], osc: boolean | undefined) => h([comps, strip(wires)]) + (osc ? '!' : '');
+
+/** simulateCircuit per tick: the engine's fast mode, or the kernel's */
+function trace(comps: C[], wires: W[], ticks: number, kernel: boolean): string[] {
+  resetDet(7);
+  const out: string[] = [];
+  const sim = (c: C[], w: W[]) => (kernel ? kernelSimulate(c, w)! : simulateCircuit(c, w, undefined, FAST));
+  let s = sim(comps, wires);
+  out.push(line(s.components, s.wires, s.oscillating));
+  for (let t = 1; t <= ticks; t++) {
+    s = sim(tickClocks(s.components), s.wires);
+    out.push(line(s.components, s.wires, s.oscillating));
+  }
+  return out;
+}
+
+/** The clock runner's path: the first run as trace's, then each tick through one runner, as the canvas loop drives it */
+function runner(comps: C[], wires: W[], ticks: number, kernel: boolean): { out: string[]; warm: number; runs: number } {
+  resetDet(7);
+  const out: string[] = [];
+  const s = kernel ? kernelSimulate(comps, wires)! : simulateCircuit(comps, wires, undefined, FAST);
+  out.push(line(s.components, s.wires, s.oscillating));
+  const rn = kernel ? createKernelRunner() : createClockRunner();
+  let shown = { components: s.components, wires: s.wires };
+  let osc = !!s.oscillating;
+  let runs = 0;
+  for (let t = 1; t <= ticks; t++) {
+    rn.resume(shown.components, shown.wires, FAST);
+    if (rn.tick().levelChanged) {
+      runs++;
+      osc = !!rn.run().oscillating;
+    }
+    shown = rn.hand();
+    out.push(line(shown.components, shown.wires, osc));
+  }
+  return { out, warm: rn.warmStarts(), runs };
+}
+
+let total = 0;
+let loops = 0;
+let runs = 0;
+let warm = 0;
+const unsupported: string[] = [];
+const differing: string[] = [];
+
+/** KERNEL_DIFF_SHOW=<name prefix>: the first run of that circuit on both, every field that differs */
+const SHOW = process.env.KERNEL_DIFF_SHOW;
+function show(comps: C[], wires: W[]) {
+  resetDet(7);
+  const e = simulateCircuit(comps, wires, undefined, FAST);
+  resetDet(7);
+  const k = kernelSimulate(comps, wires)!;
+  const walk = (path: string, x: unknown, y: unknown) => {
+    if (JSON.stringify(x) === JSON.stringify(y)) return;
+    if (x && y && typeof x === 'object' && typeof y === 'object' && !Array.isArray(x)) {
+      const keys = new Set([...Object.keys(x), ...Object.keys(y as object)]);
+      for (const key of keys) walk(`${path}.${key}`, (x as Record<string, unknown>)[key], (y as Record<string, unknown>)[key]);
+      if (JSON.stringify(Object.keys(x)) !== JSON.stringify(Object.keys(y as object))) console.log(`  ${path} key order: ${Object.keys(x)} | ${Object.keys(y as object)}`);
+      return;
+    }
+    if (Array.isArray(x) && Array.isArray(y) && x.length === y.length && x.some((v) => v && typeof v === 'object')) {
+      x.forEach((v, i) => walk(`${path}[${i}]`, v, y[i]));
+      return;
+    }
+    console.log(`  ${path}: engine ${JSON.stringify(x)} kernel ${JSON.stringify(y)}`);
+  };
+  walk('components', e.components, k.components);
+  walk('wires', strip(e.wires), strip(k.wires));
+  console.log(`  oscillating: engine ${!!e.oscillating} kernel ${!!k.oscillating}`);
+}
+
+function runCase(name: string, comps: C[], wires: W[], ticks: number) {
+  if (SHOW && name.startsWith(SHOW + ' ')) {
+    console.log(name);
+    show(comps, wires);
+  }
+  total++;
+  if (!KernelEngine.compile(comps, wires)) {
+    // A loop of pure parts: fast mode itself runs unit delay there
+    resetDet(7);
+    if (simulateCircuit(comps, wires, undefined, FAST).fastFallback) loops++;
+    else unsupported.push(name);
+    return;
+  }
+  const paths: [string, string[], string[]][] = [];
+  try {
+    paths.push(['run', trace(comps, wires, ticks, false), trace(comps, wires, ticks, true)]);
+    const e = runner(comps, wires, ticks, false);
+    const k = runner(comps, wires, ticks, true);
+    runs += k.runs;
+    warm += k.warm;
+    paths.push(['runner', e.out, k.out]);
+  } catch (err) {
+    differing.push(`${name} ERR ${(err as Error).stack}`);
+    return;
+  }
+  for (const [path, e, k] of paths) {
+    const at = e.findIndex((x, i) => x !== k[i]);
+    if (at >= 0) {
+      differing.push(`${name} ${path} t${at}${/!/.test(e[at] + k[at]) ? ' (oscillating)' : ''}`);
+      return;
+    }
+  }
+}
+
+/**
+ * Random wiring: most inputs get a random output (some two, some none). An input reads mostly an earlier part or a
+ * flip-flop (feedback through state), now and then any part (a loop of gates, which fast mode runs in unit delay).
+ */
+function wireRandomly(prefix: string, comps: C[]): W[] {
+  const rnd = (n: number) => Math.floor(Math.random() * n);
+  const outs = comps.flatMap((c, ci) => c.outputs.map((p) => [c, p, ci] as const));
+  const wires: W[] = [];
+  let wid = 0;
+  for (const [ci, c] of comps.entries()) {
+    const earlier = outs.filter(([oc, , oi]) => oi < ci || oc.type.startsWith('flipFlop'));
+    for (const p of c.inputs) {
+      if (outs.length === 0 || Math.random() < 0.12) continue;
+      const drivers = Math.random() < 0.08 ? 2 : 1;
+      for (let d = 0; d < drivers; d++) {
+        const pool = earlier.length > 0 && Math.random() < 0.95 ? earlier : outs;
+        const [oc, op] = pool[rnd(pool.length)];
+        wires.push({ id: `${prefix}_w${wid++}`, fromCompId: oc.id, fromPinId: op.id, toCompId: c.id, toPinId: p.id, value: 0 } as W);
+      }
+    }
+  }
+  return wires;
+}
+
+for (const p of CIRCUIT_PRESETS) runCase(`preset:${p.id}`, p.components, p.wires, 48);
+
+const GATES = ['and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity'];
+const POOL = [...GATES, ...GATES, 'not', 'buffer', 'flipFlopD', 'flipFlopT', 'flipFlopJK', 'flipFlopSR', 'flipFlopD', 'flipFlopJK', 'switch', 'constant', 'vcc', 'gnd', 'led', 'probe', 'splitter', 'tunnel', 'tunnel', 'clock'];
+const TRIGGERS = ['rising', 'falling', 'high', 'low'];
+const MODES = ['01', '0Z', 'Z1'];
+for (let k = 0; k < FUZZ; k++) {
+  resetDet(70000 + k);
+  const rnd = (n: number) => Math.floor(Math.random() * n);
+  // A third of the circuits are multi-bit: their gates, switches and constants take one width
+  const width = k % 3 === 0 ? 2 + rnd(7) : 1;
+  const comps: C[] = [createComponentInstance('clock' as never, 0, 0, 'clk', `k${k}_clk`), createComponentInstance('clock' as never, 400, 0, 'clk2', `k${k}_clk2`)];
+  const size = 4 + rnd(16);
+  for (let i = 0; i < size; i++) {
+    const type = POOL[rnd(POOL.length)];
+    const label = type === 'tunnel' ? ['a', 'b'][rnd(2)] : undefined;
+    let c = createComponentInstance(type as never, 800 + 400 * i, 400 * (1 + (i % 5)), label, `k${k}_c${i}`);
+    if (GATES.includes(type)) {
+      const n = 2 + (rnd(3) === 0 ? rnd(4) : 0);
+      if (n > 2) {
+        const extra = Array.from({ length: n - 2 }, (_, j) => ({ ...c.inputs[1], id: `${c.id}_in${j + 2}`, name: String(j + 2) }));
+        c = updatePinPositions({ ...c, inputs: [...c.inputs, ...extra] });
+      }
+      const negated = c.inputs.flatMap((_, j) => (rnd(5) === 0 ? [j] : []));
+      c = { ...c, state: { ...c.state, ...(negated.length ? { negated } : {}), outputMode: MODES[rnd(4) === 0 ? 1 + rnd(2) : 0] as never, ...(rnd(3) === 0 ? { xorMode: 'one' as const } : {}) } };
+    }
+    if (type === 'not' || type === 'buffer') c = { ...c, state: { ...c.state, outputMode: MODES[rnd(4) === 0 ? 1 + rnd(2) : 0] as never } };
+    if (type.startsWith('flipFlop')) c = { ...c, state: { ...c.state, trigger: TRIGGERS[rnd(4)] as never } };
+    if (type === 'switch' || type === 'constant') c = { ...c, state: { ...c.state, on: rnd(2) === 1, inputValue: rnd(1 << width), constantValue: rnd(1 << width) } };
+    if (type === 'splitter' && width > 1) c = updatePinPositions(configureSplitter(c, { incoming: width, fanout: 2 }));
+    if (width > 1 && (GATES.includes(type) || ['not', 'buffer', 'switch', 'constant', 'led'].includes(type)) && rnd(4) !== 0) {
+      try {
+        c = setBitWidth(c, width);
+      } catch {
+        // (a part without a width)
+      }
+    }
+    comps.push(c);
+  }
+  runCase(`fuzz${k} w${width} [${comps.map((c) => c.type).join(',')}]`, comps, wireRandomly(`k${k}`, comps), 24);
+}
+
+const ran = total - unsupported.length - loops;
+console.log(
+  `${total} circuits: ${ran} on the kernel, ${loops} with a loop of pure parts (fast mode runs unit delay), ${unsupported.length} not supported; ` +
+    `${ran - differing.length} same, ${differing.length} differ; runner ${warm} of ${runs} runs warm`,
+);
+for (const d of differing.slice(0, 30)) console.log(`DIFF ${d}`);
+if (differing.length > 30) console.log(`... ${differing.length - 30} more`);
+if (list) for (const u of unsupported) console.log(`  not supported: ${u}`);
+if (differing.length > 0 || ran === 0) process.exitCode = 1;

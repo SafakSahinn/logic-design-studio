@@ -3,11 +3,13 @@
 // behaviour they share.
 import type { PartDefinition } from '../registry';
 
-type LevelSourceHooks = Pick<PartDefinition, 'drive' | 'hdlIo' | 'analysis' | 'boolean'>;
+type LevelSourceHooks = Pick<PartDefinition, 'drive' | 'kernel' | 'hdlIo' | 'analysis' | 'boolean'>;
 
 export function levelSourceHooks(level: 0 | 1): LevelSourceHooks {
   return {
     // Driven in the source phase of every step, like a switch
+    // The compiled kernel drives it with drive() at the start of every run
+    kernel: { source: true },
     drive(_comp, ctx) {
       ctx.setOut(0, level);
     },
