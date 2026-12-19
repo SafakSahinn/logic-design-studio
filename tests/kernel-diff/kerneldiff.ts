@@ -6,7 +6,8 @@ import '../fast-diff/det';
 // input counts, negated inputs, widths, output modes and XOR rules, NOT and buffer, the four flip-flops with random
 // triggers, clocks, switches, constants, VCC / GND, LEDs, probes, splitters, tunnels; random wiring with feedback,
 // several drivers and width errors). The parts hooked since A-1c get random circuits of their own (A1C_GROUPS: the
-// plexers, the arithmetic parts, the register / counter / shift register and the memories so far), so the circuits above stay the same.
+// plexers, the arithmetic parts, the register / counter / shift register and the memories so far), so the circuits above stay the same. Hand-wired
+// sets reach the rules random wiring rarely does (cm*, pb*, rm*, rn*).
 import { resetDet } from '../fast-diff/det';
 import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
@@ -399,6 +400,44 @@ A1C_GROUPS.forEach((g, gi) => {
           link(cnt, 1, probe, 0);
           runCase(`${p} w${width} ${goal} ${dir}${loads ? ' load' : ''} [counter]`, comps, wires, 24);
         }
+}
+
+/**
+ * Push buttons wired by hand (A-1c-5a): held or let go, with no port value or one an IC port bound to it drives (0, 1),
+ * the button clears a counter, feeds a D flip-flop, toggles a T flip-flop and lights an LED.
+ */
+{
+  let n = 0;
+  for (const on of [false, true])
+    for (const portValue of [undefined, 0, 1]) {
+      resetDet(270000 + n);
+      const p = `pb${n++}`;
+      const at = (type: string, i: number) => createComponentInstance(type as never, 800 + 400 * i, 400, undefined, `${p}_${type}${i}`);
+      const clk = at('clock', 0);
+      const vcc = at('vcc', 1);
+      let btn = at('pushbutton', 2);
+      btn = { ...btn, state: { ...btn.state, on, ...(portValue === undefined ? {} : { portValue }) } };
+      const cnt = configureMemPins(at('counter', 3), { width: 4 });
+      const d = at('flipFlopD', 4);
+      const t = at('flipFlopT', 5);
+      const led = at('led', 6);
+      const probe = at('probe', 7);
+      const comps = [clk, vcc, btn, cnt, d, t, led, probe];
+      const wires: W[] = [];
+      const link = (from: C, o: number, to: C, i: number) =>
+        wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 } as W);
+      // counter: clk, clr from the button, ct
+      link(clk, 0, cnt, 1);
+      link(btn, 0, cnt, 2);
+      link(vcc, 0, cnt, 4);
+      link(btn, 0, d, 0);
+      link(clk, 0, d, 1);
+      link(btn, 0, t, 0);
+      link(clk, 0, t, 1);
+      link(btn, 0, led, 0);
+      link(cnt, 1, probe, 0);
+      runCase(`${p}${on ? ' held' : ''} port=${portValue ?? '-'} [pushbutton]`, comps, wires, 16);
+    }
 }
 
 /**
