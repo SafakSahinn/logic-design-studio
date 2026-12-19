@@ -25,6 +25,7 @@ import {
   type MemConfig,
 } from './memory';
 import { drawMemory } from './memoryDraw';
+import { compileRegister } from './memoryRegisterKernel';
 import { WIDTH_OPTIONS } from './widePin';
 
 export type RegisterType = 'register' | 'counter' | 'shiftRegister';
@@ -379,6 +380,7 @@ export function registerPartOf(id: PartId & RegisterType): PartDefinition {
     attributes: ROWS[id],
     // Register / Counter delay 8, the shift register 4
     delay: () => (id === 'shiftRegister' ? 4 : 8),
+    kernel: { compile: compileRegister },
     simulate: (comp, ctx) => {
       stepRegister(comp, comp.inputs.map((p, i) => ctx.readBits(i, p.width ?? 1))).forEach((bits, i) => ctx.setBitsOut(i, bits));
     },

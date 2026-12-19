@@ -6,12 +6,13 @@ import '../fast-diff/det';
 // input counts, negated inputs, widths, output modes and XOR rules, NOT and buffer, the four flip-flops with random
 // triggers, clocks, switches, constants, VCC / GND, LEDs, probes, splitters, tunnels; random wiring with feedback,
 // several drivers and width errors). The parts hooked since A-1c get random circuits of their own (A1C_GROUPS: the
-// plexers and the arithmetic parts so far), so the circuits above stay the same.
+// plexers, the arithmetic parts and the register / counter / shift register so far), so the circuits above stay the same.
 import { resetDet } from '../fast-diff/det';
 import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
+import type { SignalValue } from '../../src/types/logic';
 import { CIRCUIT_PRESETS, createClockRunner, createComponentInstance, setBitWidth, setKernelRuns, setRtcClock, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
-import { configureArithPins, configurePlexer, configureSplitter } from '../../src/parts';
+import { configureArithPins, configureMemPins, configurePlexer, configureSplitter } from '../../src/parts';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 
 type C = CircuitComponentInstance;
@@ -197,7 +198,7 @@ for (let k = 0; k < FUZZ; k++) {
     }
     if (type === 'not' || type === 'buffer') c = { ...c, state: { ...c.state, outputMode: MODES[rnd(4) === 0 ? 1 + rnd(2) : 0] as never } };
     if (type.startsWith('flipFlop')) c = { ...c, state: { ...c.state, trigger: TRIGGERS[rnd(4)] as never } };
-    if (type === 'switch' || type === 'constant') c = { ...c, state: { ...c.state, on: rnd(2) === 1, inputValue: rnd(1 << width), constantValue: rnd(1 << width) } };
+    if (type === 'switch' || type === 'constant') c = { ...c, state: { ...c.state, on: rnd(2) === 1, inputValue: rnd(1 << width), constValue: rnd(1 << width) } };
     if (type === 'splitter' && width > 1) c = updatePinPositions(configureSplitter(c, { incoming: width, fanout: 2 }));
     if (width > 1 && (GATES.includes(type) || ['not', 'buffer', 'switch', 'constant', 'led'].includes(type)) && rnd(4) !== 0) {
       try {
@@ -224,6 +225,10 @@ const A1C_GROUPS: {
   width?: (k: number, rnd: (n: number) => number) => number;
   /** Inputs mostly wired to drivers of their own width */
   sameWidth?: boolean;
+  /** More parts in the pool besides A1C_BASE */
+  extra?: string[];
+  /** Clock ticks per circuit (default 24) */
+  ticks?: number;
 }[] = [
   {
     name: 'plexer',
@@ -253,6 +258,31 @@ const A1C_GROUPS: {
     width: (k, rnd) => (k % 5 === 0 ? 32 : k % 2 === 0 ? 2 + rnd(7) : 1),
     sameWidth: true,
   },
+  {
+    name: 'register',
+    // (the counter twice: it has the most rules)
+    types: ['register', 'counter', 'counter', 'shiftRegister'],
+    setup: (c, width, rnd) => {
+      const parallel = rnd(2) === 1;
+      const length = 1 + rnd(6);
+      c = configureMemPins(c, { width, length, parallel });
+      const pick = <T,>(xs: T[]): T => xs[rnd(xs.length)];
+      // A counter's maximum: unset (all ones), small (reached in a few ticks), or any value under the width
+      const counterMax = pick([undefined, rnd(4), rnd(4), rnd(12), rnd(2 ** Math.min(width, 30))]);
+      // Now and then a stored value with undefined bits (a pre-7a-3 project), so a counter counts into E
+      const bit = (): SignalValue => (rnd(8) === 0 ? pick(['X', 'E', 'Z'] as SignalValue[]) : (rnd(2) as 0 | 1));
+      const value = (): SignalValue[] => Array.from({ length: width }, bit);
+      const st = { ...c.state, trigger: TRIGGERS[rnd(4)] as never, counterGoal: pick(['wrap', 'stay', 'continue', 'load'] as const), counterMax };
+      if (rnd(3) === 0) Object.assign(st, c.type === 'shiftRegister' ? { shiftStages: Array.from({ length }, value) } : { seqBits: value() });
+      return updatePinPositions({ ...c, state: st });
+    },
+    // A quarter of the circuits 32 bits wide (the counter's edge), the others 1 to 8
+    width: (k, rnd) => (k % 4 === 0 ? 32 : k % 2 === 0 ? 2 + rnd(7) : 1),
+    sameWidth: true,
+    // More clocks and 1-bit levels that are never widened (VCC, GND, T flip-flops), so the clock, clear, load, count and
+    // up/down pins mostly get a defined level, now steady, now toggling; more constants for random values to load
+    extra: ['clock', 'clock', 'vcc', 'gnd', 'flipFlopT', 'flipFlopT', 'constant', 'constant'],
+  },
 ];
 const A1C_BASE = ['switch', 'switch', 'constant', 'and', 'xor', 'not', 'flipFlopD', 'flipFlopT', 'probe', 'led', 'splitter'];
 A1C_GROUPS.forEach((g, gi) => {
@@ -260,7 +290,7 @@ A1C_GROUPS.forEach((g, gi) => {
     resetDet(170000 + 10000 * gi + k);
     const rnd = (n: number) => Math.floor(Math.random() * n);
     const width = g.width ? g.width(k, rnd) : k % 2 === 0 ? 2 + rnd(7) : 1;
-    const pool = [...g.types, ...g.types, ...g.types, ...A1C_BASE];
+    const pool = [...g.types, ...g.types, ...g.types, ...A1C_BASE, ...(g.extra ?? [])];
     const comps: C[] = [createComponentInstance('clock' as never, 0, 0, 'clk', `${g.name}${k}_clk`)];
     const size = 4 + rnd(12);
     for (let i = 0; i < size; i++) {
@@ -268,7 +298,7 @@ A1C_GROUPS.forEach((g, gi) => {
       let c = createComponentInstance(type as never, 800 + 400 * i, 400 * (1 + (i % 5)), undefined, `${g.name}${k}_c${i}`);
       if (g.types.includes(type)) c = g.setup(c, width, rnd);
       if (type.startsWith('flipFlop')) c = { ...c, state: { ...c.state, trigger: TRIGGERS[rnd(4)] as never } };
-      if (type === 'switch' || type === 'constant') c = { ...c, state: { ...c.state, on: rnd(2) === 1, inputValue: rnd(2 ** width), constantValue: rnd(2 ** width) } };
+      if (type === 'switch' || type === 'constant') c = { ...c, state: { ...c.state, on: rnd(2) === 1, inputValue: rnd(2 ** width), constValue: rnd(2 ** width) } };
       if (type === 'splitter' && width > 1) c = updatePinPositions(configureSplitter(c, { incoming: width, fanout: 2 + rnd(2) }));
       if (width > 1 && ['and', 'xor', 'not', 'switch', 'constant', 'led'].includes(type) && rnd(3) !== 0) {
         try {
@@ -279,9 +309,56 @@ A1C_GROUPS.forEach((g, gi) => {
       }
       comps.push(c);
     }
-    runCase(`${g.name}${k} w${width} [${comps.map((c) => c.type).join(',')}]`, comps, wireRandomly(`${g.name}${k}`, comps, g.sameWidth), 24);
+    runCase(`${g.name}${k} w${width} [${comps.map((c) => c.type).join(',')}]`, comps, wireRandomly(`${g.name}${k}`, comps, g.sameWidth), g.ticks ?? 24);
   }
 });
+
+/**
+ * Counters wired by hand, so each rule gets reached (random wiring rarely counts a counter to its goal): every goal, up /
+ * down / toggling direction, loading never or every fourth tick, 3 and 32 bits, a small random maximum, a random
+ * value to load. The clock drives clk, T flip-flops divide it for the toggling pins.
+ */
+{
+  const GOALS = ['wrap', 'stay', 'continue', 'load'] as const;
+  let n = 0;
+  for (const width of [3, 32])
+    for (const goal of GOALS)
+      for (const dir of ['up', 'down', 'toggle'])
+        for (const loads of [false, true]) {
+          resetDet(260000 + n);
+          const rnd = (m: number) => Math.floor(Math.random() * m);
+          const p = `cm${n++}`;
+          const at = (type: string, i: number) => createComponentInstance(type as never, 800 + 400 * i, 400, undefined, `${p}_${type}${i}`);
+          const clk = at('clock', 0);
+          const vcc = at('vcc', 1);
+          const gnd = at('gnd', 2);
+          const t1 = at('flipFlopT', 3);
+          const t2 = at('flipFlopT', 4);
+          let value = at('constant', 5);
+          value = { ...setBitWidth(value, width), state: { ...value.state, constValue: rnd(2 ** Math.min(width, 30)) } };
+          let cnt = configureMemPins(at('counter', 6), { width });
+          cnt = updatePinPositions({ ...cnt, state: { ...cnt.state, counterGoal: goal, counterMax: 1 + rnd(6) } });
+          const probe = at('probe', 7);
+          const comps = [clk, vcc, gnd, t1, t2, value, cnt, probe];
+          const wires: W[] = [];
+          const link = (from: C, o: number, to: C, i: number) =>
+            wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 } as W);
+          // T flip-flops: t1 halves the clock, t2 halves t1
+          link(vcc, 0, t1, 0);
+          link(clk, 0, t1, 1);
+          link(vcc, 0, t2, 0);
+          link(t1, 0, t2, 1);
+          // counter: d, clk, clr, ld, ct, ud
+          link(value, 0, cnt, 0);
+          link(clk, 0, cnt, 1);
+          link(gnd, 0, cnt, 2);
+          link(loads ? t2 : gnd, 0, cnt, 3);
+          link(vcc, 0, cnt, 4);
+          link(dir === 'up' ? vcc : dir === 'down' ? gnd : t1, 0, cnt, 5);
+          link(cnt, 1, probe, 0);
+          runCase(`${p} w${width} ${goal} ${dir}${loads ? ' load' : ''} [counter]`, comps, wires, 24);
+        }
+}
 
 const ran = total - unsupported.length - loops;
 console.log(
