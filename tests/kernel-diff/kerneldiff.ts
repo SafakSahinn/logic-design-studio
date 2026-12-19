@@ -7,8 +7,8 @@ import '../fast-diff/det';
 // triggers, clocks, switches, constants, VCC / GND, LEDs, probes, splitters, tunnels; random wiring with feedback,
 // several drivers and width errors). The parts hooked since A-1c get random circuits of their own (A1C_GROUPS: the
 // plexers, the arithmetic parts, the register / counter / shift register, the memories and the RGB video / dot
-// matrix), so the circuits above stay the same. Hand-wired sets reach the rules random wiring rarely does (cm*, pb*,
-// vm*, rm*, rn*).
+// matrix, the parts that run their own simulate), so the circuits above stay the same. Hand-wired sets reach the rules
+// random wiring rarely does (cm*, pb*, vm*, rm*, rn*).
 import { resetDet } from '../fast-diff/det';
 import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
@@ -16,6 +16,8 @@ import type { SignalValue } from '../../src/types/logic';
 import { CIRCUIT_PRESETS, createClockRunner, createComponentInstance, setBitWidth, setKernelRuns, setRtcClock, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
 import { configureArithPins, configureMemPins, configurePlexer, configureRamPins, configureSplitter, ramPinKeys } from '../../src/parts';
 import { configureDisplayPins } from '../../src/parts/shared/ioDisplay';
+import { configureBitExtender } from '../../src/parts/bitExtender/model';
+import { configureBitSelector } from '../../src/parts/bitSelector/model';
 import { configureVideoPins, VIDEO_COLOR_MODELS, VIDEO_PAGE_SIZE, videoPinKey } from '../../src/parts/rgbVideo/model';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { setIcWarmStarts } from '../../src/kernel/ic';
@@ -385,6 +387,24 @@ const A1C_GROUPS: {
     width: (_k, rnd) => [1, 2, 3, 4, 5, 2, 3, 4, 7, 8, 12, 15, 16, 24][rnd(14)],
     sameWidth: true,
     extra: ['clock', 'clock', 'vcc', 'gnd', 'vcc', 'flipFlopT', 'flipFlopT', 'counter', 'counter', 'constant'],
+  },
+  {
+    // A-1c-6: parts run on the kernel through their own simulate (src/parts/shared/simKernel.ts)
+    name: 'simk',
+    types: ['bitExtender', 'bitSelector', 'bcdTo7Seg', 'srLatch'],
+    setup: (c, width, rnd) => {
+      const pick = <T,>(xs: T[]): T => xs[rnd(xs.length)];
+      if (c.type === 'bitExtender')
+        return updatePinPositions(configureBitExtender(c, { inWidth: width, outWidth: pick([1, width, width + rnd(9), 1 + rnd(32)]), type: pick(['zero', 'one', 'sign', 'input'] as const) }));
+      if (c.type === 'bitSelector') return updatePinPositions(configureBitSelector(c, { dataWidth: width, groupWidth: pick([1, 1 + rnd(width), width, 1 + rnd(8)]) }));
+      // Now and then a stored latch level, also an odd one (a hand-edited project)
+      if (c.type === 'srLatch' && rnd(3) === 0) return { ...c, state: { ...c.state, q: pick([0, 1, 'X'] as SignalValue[]), qBar: pick([0, 1, undefined] as (SignalValue | undefined)[]) } };
+      return c;
+    },
+    // A sixth of the circuits 32 bits wide, every other one 2 to 12, the rest 1 to 4
+    width: (k, rnd) => (k % 6 === 0 ? 32 : k % 2 === 0 ? 2 + rnd(11) : 1 + rnd(4)),
+    sameWidth: true,
+    extra: ['clock', 'vcc', 'gnd', 'flipFlopT', 'counter', 'constant'],
   },
 ];
 const A1C_BASE = ['switch', 'switch', 'constant', 'and', 'xor', 'not', 'flipFlopD', 'flipFlopT', 'probe', 'led', 'splitter'];

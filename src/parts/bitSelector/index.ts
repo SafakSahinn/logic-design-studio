@@ -4,7 +4,8 @@
 import { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { bitsToNumber, type SignalValue } from '../../types/logic';
-import { partNamespace, registerPart, type HdlContext } from '../registry';
+import { partNamespace, registerPart, type HdlContext, type SimContext } from '../registry';
+import { compileSimulate } from '../shared/simKernel';
 import { WIDTH_OPTIONS } from '../shared/widePin';
 import { drawBitSelector } from './draw';
 import { PART_ID } from './id';
@@ -74,23 +75,26 @@ registerPart({
   // Plexer delay
   delay: () => 3,
   pure: true,
-  // Group `select` of the data (bits past the data end are 0); a select with any x/E bit gives all x
-  simulate: (comp, ctx) => {
-    const dW = comp.inputs[0]?.width ?? 1;
-    const gW = comp.outputs[0]?.width ?? 1;
-    const data = ctx.readBits(0, dW);
-    const sel = bitsToNumber(ctx.readBits(1, comp.inputs[1]?.width ?? 1));
-    ctx.setBitsOut(
-      0,
-      Array.from({ length: gW }, (_, i): SignalValue => {
-        if (sel === undefined) return 'X';
-        const b = sel * gW + i;
-        return b < dW ? data[b] : 0;
-      })
-    );
-  },
+  simulate: simulateBitSelector,
+  kernel: { compile: compileSimulate(simulateBitSelector) },
   hdl: bitSelectorHdl,
   // Its bits are only meaningful as a bus: its outputs are not single-bit formulas
   boolean: { kind: 'bus' },
   draw: drawBitSelector,
 });
+
+/** Group `select` of the data (bits past the data end are 0); a select with any x/E bit gives all x */
+function simulateBitSelector(comp: CircuitComponentInstance, ctx: SimContext): void {
+  const dW = comp.inputs[0]?.width ?? 1;
+  const gW = comp.outputs[0]?.width ?? 1;
+  const data = ctx.readBits(0, dW);
+  const sel = bitsToNumber(ctx.readBits(1, comp.inputs[1]?.width ?? 1));
+  ctx.setBitsOut(
+    0,
+    Array.from({ length: gW }, (_, i): SignalValue => {
+      if (sel === undefined) return 'X';
+      const b = sel * gW + i;
+      return b < dW ? data[b] : 0;
+    })
+  );
+}

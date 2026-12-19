@@ -1,7 +1,9 @@
 // S-R latch: the basic asynchronous memory cell (it behaves like the S-R flip-flop
 // driven only by its inputs). Moved into the registry in Aşama 7e-8.
 import { registerNamespace } from '../../i18n';
-import { partNamespace, registerPart } from '../registry';
+import { partNamespace, registerPart, type SimContext } from '../registry';
+import { compileSimulate } from '../shared/simKernel';
+import type { CircuitComponentInstance } from '../../types/circuit';
 import { draw } from './draw';
 import { PART_ID } from './id';
 import en from './locales/en.json';
@@ -26,19 +28,8 @@ registerPart({
   ],
   // Timed simulation: as the S-R flip-flop (memory delay)
   delay: () => 5,
-  // S = 1, R = 0 sets, S = 0, R = 1 resets; an x or E on S or R holds the state (as S = R = 1 does)
-  simulate: (comp, ctx) => {
-    const [s, r] = ctx.raw;
-    if (s === 1 && r === 0 && comp.state.q !== 1) {
-      comp.state.q = 1;
-      comp.state.qBar = 0;
-    } else if (s === 0 && r === 1 && comp.state.q !== 0) {
-      comp.state.q = 0;
-      comp.state.qBar = 1;
-    }
-    ctx.setOut(0, comp.state.q ?? 0);
-    ctx.setOut(1, comp.state.qBar ?? 1);
-  },
+  simulate: simulateSrLatch,
+  kernel: { compile: compileSimulate(simulateSrLatch, true) },
   hdl: srLatchHdl,
   draw,
   chrono: { rows: (c, name) => [{ key: `${c.id}_q`, name: `${name} Q`, kind: 'state', width: 1, value: c.outputs[0]?.value ?? 0 }] },
@@ -50,3 +41,17 @@ registerPart({
     comp.state.qBar = 1;
   },
 });
+
+/** S = 1, R = 0 sets, S = 0, R = 1 resets; an x or E on S or R holds the state (as S = R = 1 does) */
+function simulateSrLatch(comp: CircuitComponentInstance, ctx: SimContext): void {
+  const [s, r] = ctx.raw;
+  if (s === 1 && r === 0 && comp.state.q !== 1) {
+    comp.state.q = 1;
+    comp.state.qBar = 0;
+  } else if (s === 0 && r === 1 && comp.state.q !== 0) {
+    comp.state.q = 0;
+    comp.state.qBar = 1;
+  }
+  ctx.setOut(0, comp.state.q ?? 0);
+  ctx.setOut(1, comp.state.qBar ?? 1);
+}

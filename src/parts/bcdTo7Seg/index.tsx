@@ -2,13 +2,17 @@
 // E F for 10-15 (Aşama 0 part, moved into the registry in Aşama 7e-9c). It has no counterpart in the reference
 // library; the decoder that takes only 0-9 is the BCD to 7-segment decoder (src/parts/bcdToSevenSegment).
 import { registerNamespace } from '../../i18n';
-import { partNamespace, registerPart } from '../registry';
+import type { CircuitComponentInstance } from '../../types/circuit';
+import { partNamespace, registerPart, type SimContext } from '../registry';
+import { compileSimulate } from '../shared/simKernel';
 import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { HEX_7SEG_CODES, SEGMENT_NAMES, hexSegments } from './model';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
+
+const simulateHex = (_comp: CircuitComponentInstance, { raw, setOut }: SimContext) => hexSegments(raw).forEach((v, i) => setOut(i, v));
 
 registerPart({
   id: PART_ID,
@@ -32,7 +36,8 @@ registerPart({
     { id: 'outG', name: 'g', type: 'output', relX: 96, relY: 80 },
   ],
   pure: true,
-  simulate: (_comp, { raw, setOut }) => hexSegments(raw).forEach((v, i) => setOut(i, v)),
+  simulate: simulateHex,
+  kernel: { compile: compileSimulate(simulateHex) },
   // Constant lookup table as a sum of minterms over the 4 inputs (bit 0 = A) for each segment
   hdl: (_comp, ctx) => {
     const addr = [ctx.input(0), ctx.input(1), ctx.input(2), ctx.input(3)];
