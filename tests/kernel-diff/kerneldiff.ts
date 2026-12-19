@@ -18,6 +18,9 @@ import { configureArithPins, configureMemPins, configurePlexer, configureRamPins
 import { configureDisplayPins } from '../../src/parts/shared/ioDisplay';
 import { configureVideoPins, VIDEO_COLOR_MODELS, VIDEO_PAGE_SIZE, videoPinKey } from '../../src/parts/rgbVideo/model';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
+import { setIcWarmStarts } from '../../src/kernel/ic';
+import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit } from '../../src/utils/subcircuitManager';
+import type { CustomSubcircuit } from '../../src/types/circuit';
 
 type C = CircuitComponentInstance;
 type W = CircuitWire;
@@ -139,6 +142,16 @@ function runCase(name: string, comps: C[], wires: W[], ticks: number) {
     // The engine's own entry points with the kernel hooked in (simulateCircuit, createClockRunner)
     paths.push(['hooked run', paths[0][1], trace(comps, wires, ticks, false, true)]);
     paths.push(['hooked runner', e.out, runner(comps, wires, ticks, false, true).out]);
+    // A circuit with ICs: their inner runs afresh in every evaluation too, as the engine runs them
+    if (comps.some((c) => c.type === 'subcircuit')) {
+      setIcWarmStarts(false);
+      try {
+        paths.push(['IC afresh run', paths[0][1], trace(comps, wires, ticks, true)]);
+        paths.push(['IC afresh runner', e.out, runner(comps, wires, ticks, true).out]);
+      } finally {
+        setIcWarmStarts(true);
+      }
+    }
   } catch (err) {
     differing.push(`${name} ERR ${(err as Error).stack}`);
     return;
@@ -658,6 +671,116 @@ A1C_GROUPS.forEach((g, gi) => {
       }
 }
 
+/**
+ * Custom ICs (A-1d): random IC definitions, then random circuits of their instances. An IC's inside is a random circuit
+ * of the fuzz pool (feedback, several drivers, a loop of gates now and then, so some ICs oscillate inside) whose
+ * switches, push buttons and clocks are its input ports (now and then wide) and whose LEDs and probes its outputs; a
+ * fifth have no input part, so their undriven pins are the ports (hidden port drivers); every fourth holds an earlier
+ * IC. The built-in full adder, 2:1 multiplexer and SR latch are among them. The circuits: two clocks, switches, a few
+ * gates and flip-flops and 1 to 4 ICs, wired as fuzz*.
+ */
+const IC_DEFS = Number(process.env.KERNEL_DIFF_IC_DEFS ?? 60);
+const IC_FUZZ = Number(process.env.KERNEL_DIFF_IC ?? 400);
+{
+  const g = globalThis as { localStorage?: unknown };
+  const store = new Map<string, string>();
+  g.localStorage ??= { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+  const geo = (comps: C[], wires: W[]) => {
+    const at = (id: string) => comps.flatMap((c) => [...c.inputs, ...c.outputs]).find((p) => p.id === id)!;
+    return wires.map((w) => ({ ...w, startPoint: { x: at(w.fromPinId!).x, y: at(w.fromPinId!).y }, endPoint: { x: at(w.toPinId!).x, y: at(w.toPinId!).y } }));
+  };
+  const defs: CustomSubcircuit[] = ['sub_builtin_full_adder', 'sub_builtin_mux2', 'sub_builtin_sr_latch'].map((id) => getSubcircuitDefinition(id)!);
+  const INNER = ['and', 'or', 'nand', 'nor', 'xor', 'not', 'buffer', 'and', 'or', 'xor', 'flipFlopD', 'flipFlopT', 'flipFlopJK', 'constant', 'tunnel', 'splitter'];
+  for (let k = 0; k < IC_DEFS; k++) {
+    resetDet(310000 + k);
+    const rnd = (n: number) => Math.floor(Math.random() * n);
+    const p = `icd${k}`;
+    const width = k % 4 === 0 ? 2 + rnd(3) : 1;
+    const comps: C[] = [];
+    const add = (type: string, label?: string) => {
+      let c = createComponentInstance(type as never, 800 + 400 * comps.length, 400 * (1 + (comps.length % 5)), label, `${p}_c${comps.length}`);
+      if (type.startsWith('flipFlop')) c = { ...c, state: { ...c.state, trigger: TRIGGERS[rnd(4)] as never } };
+      if (type === 'constant') c = { ...c, state: { ...c.state, constValue: rnd(1 << width) } };
+      if (type === 'splitter' && width > 1) c = updatePinPositions(configureSplitter(c, { incoming: width, fanout: 2 }));
+      if (width > 1 && ['and', 'or', 'nand', 'nor', 'xor', 'not', 'buffer', 'switch', 'constant', 'led', 'probe'].includes(type) && rnd(3) !== 0) {
+        try {
+          c = setBitWidth(c, width);
+        } catch {
+          // (a part without a width)
+        }
+      }
+      comps.push(c);
+      return c;
+    };
+    // Input parts (a fifth of the definitions have none: their undriven pins become the ports)
+    if (k % 5 !== 0) {
+      const ins = 1 + rnd(3);
+      for (let i = 0; i < ins; i++) add(rnd(6) === 0 ? 'pushbutton' : rnd(8) === 0 ? 'clock' : 'switch', `I${i}`);
+    }
+    const size = 2 + rnd(8);
+    for (let i = 0; i < size; i++) {
+      // Every fourth definition holds an earlier one
+      if (i === 0 && k % 4 === 3 && defs.length > 0) {
+        // (its own ids: the packaging places pins by their ids)
+        comps.push(createSubcircuitInstance(defs[rnd(defs.length)], 800 + 400 * comps.length, 400, undefined));
+        continue;
+      }
+      const type = INNER[rnd(INNER.length)];
+      add(type, type === 'tunnel' ? ['a', 'b'][rnd(2)] : undefined);
+    }
+    const outs = 1 + rnd(3);
+    if (k % 5 !== 0) for (let i = 0; i < outs; i++) add(rnd(3) === 0 ? 'probe' : 'led', `O${i}`);
+    const wires = wireRandomly(p, comps);
+    const def = buildSubcircuitFromSelection(`ICD${k}`, `ICD${k}`, '', comps, geo(comps, wires), comps);
+    if (def.ports.length === 0) continue;
+    registerSubcircuit(def);
+    defs.push(def);
+  }
+  // By hand: no input or output parts, so the undriven pins are the input ports and the unused outputs the output
+  // ports, a tunnel's and a splitter's among them (pins that read their net)
+  {
+    const mk = (type: string, i: number, label?: string) => createComponentInstance(type as never, 800 + 400 * i, 400 * (1 + (i % 3)), label, `icx_${type}${i}`);
+    const and = mk('and', 0);
+    const t1 = mk('tunnel', 1, 'x');
+    const t2 = mk('tunnel', 2, 'x');
+    const not4 = setBitWidth(mk('not', 3), 4);
+    const sp = updatePinPositions(configureSplitter(mk('splitter', 4), { incoming: 4, fanout: 2 }));
+    const xor = mk('xor', 5);
+    const comps = [and, t1, t2, not4, sp, xor];
+    const link = (a: C, ap: string, b: C, bp: string) => ({ id: `icx_w${ap}${bp}`, fromCompId: a.id, fromPinId: ap, toCompId: b.id, toPinId: bp, value: 0 }) as W;
+    const wires = [link(and, and.outputs[0].id, t1, t1.inputs[0].id), link(not4, not4.outputs[0].id, sp, sp.inputs[0].id), link(t2, t2.outputs[0].id, xor, xor.inputs[0].id)];
+    const def = buildSubcircuitFromSelection('ICX', 'ICX', '', comps, geo(comps, wires), comps);
+    registerSubcircuit(def);
+    defs.push(def, def);
+  }
+  for (let k = 0; k < IC_FUZZ; k++) {
+    resetDet(320000 + k);
+    const rnd = (n: number) => Math.floor(Math.random() * n);
+    const p = `ic${k}`;
+    const comps: C[] = [createComponentInstance('clock' as never, 0, 0, 'clk', `${p}_clk`), createComponentInstance('clock' as never, 400, 0, 'clk2', `${p}_clk2`)];
+    const at = (type: string) => createComponentInstance(type as never, 800 + 400 * comps.length, 400 * (1 + (comps.length % 5)), undefined, `${p}_c${comps.length}`);
+    const ics = 1 + rnd(4);
+    const size = ics + 2 + rnd(6);
+    const icAt = new Set(Array.from({ length: ics }, () => rnd(size)));
+    const names: string[] = [];
+    for (let i = 0; i < size; i++) {
+      if (icAt.has(i)) {
+        const def = defs[rnd(defs.length)];
+        comps.push(createSubcircuitInstance(def, 800 + 400 * comps.length, 400 * (1 + (comps.length % 5))));
+        names.push(def.name);
+        continue;
+      }
+      const type = ['switch', 'switch', 'and', 'xor', 'not', 'flipFlopD', 'flipFlopT', 'led', 'probe'][rnd(9)];
+      let c = at(type);
+      if (type === 'switch') c = { ...c, state: { ...c.state, on: rnd(2) === 1 } };
+      if (type.startsWith('flipFlop')) c = { ...c, state: { ...c.state, trigger: TRIGGERS[rnd(4)] as never } };
+      comps.push(c);
+      names.push(type);
+    }
+    runCase(`ic${k} [${names.join(',')}]`, comps, wireRandomly(p, comps), 24);
+  }
+}
+
 const ran = total - unsupported.length - loops;
 console.log(
   `${total} circuits: ${ran} on the kernel, ${loops} with a loop of pure parts (fast mode runs unit delay), ${unsupported.length} not supported; ` +
@@ -670,5 +793,9 @@ if (list) for (const u of unsupported) console.log(`  not supported: ${u}`);
 for (const g of A1C_GROUPS) {
   const n = unsupported.filter((u) => u.startsWith(g.name)).length;
   if (n > 0) console.log(`  ${g.name}: ${n} of ${A1C_FUZZ} circuits not supported`);
+}
+{
+  const n = unsupported.filter((u) => /^ic\d/.test(u)).length;
+  if (n > 0) console.log(`  ic: ${n} of ${IC_FUZZ} circuits not supported`);
 }
 if (differing.length > 0 || ran === 0) process.exitCode = 1;

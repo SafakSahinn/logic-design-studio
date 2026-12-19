@@ -555,6 +555,25 @@ function buildInnerRun(
   return { intComps, intWires, drivers };
 }
 
+/** A hidden driver buildInnerRun put on a bare pin that is an input port (not part of the inner state) */
+export function isPortDriver(comp: CircuitComponentInstance): boolean {
+  return comp.id.startsWith(PORT_DRIVER_PREFIX);
+}
+
+/**
+ * A hidden port driver takes new outside bits (as wide as the port), as buildInnerRun makes it: the compiled kernel
+ * keeps an IC's inner circuit from one evaluation to the next and drives its ports again
+ */
+export function redrivePortDriver(comp: CircuitComponentInstance, bits: SignalValue[]): void {
+  const w = bits.length;
+  const val = w === 1 ? bits[0] : summarizeBits(bits);
+  comp.state = w > 1 ? { portBits: [...bits] } : { on: val === 1, portValue: val };
+  const out = comp.outputs[0];
+  if (!out) return;
+  out.value = val;
+  if (w > 1) out.bits = [...bits];
+}
+
 /** Input ports that may be these parts: their outside bits replace what the user set (a clock keeps ticking) */
 const PURE_PORT_INPUTS = new Set(['switch', 'pushbutton']);
 

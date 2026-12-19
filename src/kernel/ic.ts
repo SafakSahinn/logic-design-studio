@@ -1,0 +1,159 @@
+// A custom IC (the subcircuit part) in the compiled kernel (v2.0 A-1d). The engine evaluates an IC by settling its
+// inner circuit in unit delay from a full start (evaluateSubcircuitStateful): the input ports driven with the outside
+// bits, a run of at most its limit, the output ports read from their pins, the inner circuit where the run left it
+// stored in the IC's state. A pure IC is evaluated when its inputs change, any other in every wave (volatile).
+//
+// The kernel does the same on a kernel of its own for the inner circuit (unit delay), kept from one evaluation to the
+// next: its parts, pins and wires stay where the last evaluation left them, which is the stored inner state, so an
+// evaluation drives the ports, starts it afresh and runs it. The inner state is written into the IC's state only when
+// the state is read (writeState), as a copy, so a later evaluation does not change what was handed out.
+import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
+import type { SignalValue } from '../types/logic';
+import { getPart, type InnerPortReader } from '../parts';
+import { getSubcircuitDefinition, isPortDriver, openSubcircuitTimed, redrivePortDriver, subcircuitPortWidth } from '../utils/subcircuitManager';
+import type { KernelCompileOptions, KernelEngine, PinView } from './engine';
+import type { KernelPart } from './types';
+
+export const IC_TYPE = 'subcircuit';
+
+// An IC's inner run starts warm when the last one settled (A-1d); off: afresh every evaluation, as the engine does
+// (tests, measurements)
+let icWarmStarts = true;
+export function setIcWarmStarts(on: boolean): void {
+  icWarmStarts = on;
+}
+
+type C = CircuitComponentInstance;
+type Compile = (components: C[], wires: CircuitWire[], options: KernelCompileOptions) => KernelEngine | undefined;
+
+/** The bits an input port takes from a pin as the engine leaves it (inputBitsOf, then buildInnerRun's check) */
+function portInput(view: PinView | undefined, w: number): SignalValue[] {
+  if (view) {
+    if (w === 1) return [view.value];
+    if (view.bits && view.bits.length === w) return view.bits;
+  }
+  return new Array<SignalValue>(w).fill('Z');
+}
+
+/**
+ * The evaluator of IC ci of `outer`, or undefined when the kernel cannot run it: its definition is not known, it sits
+ * in itself (`stack`), or its inner circuit has a part the kernel does not run
+ */
+export function compileIc(outer: KernelEngine, ci: number, stack: readonly string[], compile: Compile): KernelPart | undefined {
+  const comp = outer.components[ci];
+  const id = comp.state.subcircuitId as string | undefined;
+  if (!id || stack.includes(id)) return undefined;
+  const def = getSubcircuitDefinition(id);
+  if (!def) return undefined;
+  const widths = def.ports.filter((p) => p.type === 'input').map((p) => subcircuitPortWidth(def, p));
+  // The inner circuit as the next evaluation would build it (its ports are driven again then)
+  const opened = openSubcircuitTimed(
+    def,
+    widths.map((w, i) => portInput(comp.inputs[i] && { value: comp.inputs[i].value, bits: comp.inputs[i].bits }, w)),
+    comp.state.subcircuitInternal,
+  );
+  const inner = compile(opened.components, opened.wires, { unit: true, stack: [...stack, id] });
+  if (!inner) return undefined;
+  return new IcPart(outer, ci, inner, opened.inputs, opened.outputs, widths);
+}
+
+class IcPart implements KernelPart {
+  /** The IC's state as its evaluations leave it (subcircuitInternal written when read) */
+  private readonly state: Record<string, unknown>;
+  /** An evaluation since the inner state was last written */
+  private stale = false;
+  private osc: boolean;
+  /** The inner run's limit (simulateCircuit's: its parts, the hidden port drivers among them, and 10) */
+  private readonly limit: number;
+
+  private readonly outer: KernelEngine;
+  private readonly ci: number;
+  private readonly inner: KernelEngine;
+  /** Per input port, the inner part that drives it (-1: none) */
+  private readonly drivers: number[];
+  private readonly readers: InnerPortReader[];
+  /** Per input port, its width */
+  private readonly widths: number[];
+  /** The inner parts the ports drive */
+  private readonly portParts: number[];
+
+  constructor(outer: KernelEngine, ci: number, inner: KernelEngine, drivers: number[], readers: InnerPortReader[], widths: number[]) {
+    this.outer = outer;
+    this.ci = ci;
+    this.inner = inner;
+    this.drivers = drivers;
+    this.readers = readers;
+    this.widths = widths;
+    this.portParts = drivers.filter((d) => d >= 0);
+    const comp = outer.components[ci];
+    this.state = { ...comp.state };
+    this.osc = !!comp.state.oscillating;
+    this.limit = inner.components.length + 10;
+  }
+
+  eval(): boolean {
+    const comp = this.outer.components[this.ci];
+    const inner = this.inner;
+    // Warm, after an inner run that settled (the engine's warm start: what is pending goes on, the ports' parts are
+    // marked); else afresh from the inner objects as the last evaluation left them (the stored inner state). Then the
+    // ports take the outside bits (their parts drive them in every slice)
+    const warm = icWarmStarts && inner.warmRestart(this.portParts);
+    if (!warm) inner.writeBack(false);
+    this.widths.forEach((w, idx) => {
+      const d = this.drivers[idx];
+      if (d === undefined || d < 0) return;
+      const pin = comp.inputs[idx];
+      const bits = portInput(pin && this.outer.readerView(pin), w);
+      const part = inner.components[d];
+      if (isPortDriver(part)) {
+        redrivePortDriver(part, bits);
+        return;
+      }
+      const icInput = getPart(part.type)?.icInput;
+      if (!icInput) return;
+      inner.writePartState(d);
+      icInput(part, bits);
+      inner.recompilePart(d);
+    });
+    if (!warm) inner.fullStart();
+    this.osc = !!inner.run(this.limit, true, this.outer.frozen()).oscillating;
+    // (state first, as simulate writes it: the inner state, then the oscillation mark)
+    if (!('subcircuitInternal' in this.state)) this.state.subcircuitInternal = null;
+    if (this.osc) this.state.oscillating = true;
+    else delete this.state.oscillating;
+    this.stale = true;
+    this.readers.forEach((port, o) => this.outer.setBitsOut(this.ci, o, this.portOutput(port)));
+    // A new inner state every evaluation: the engine sees a changed state
+    return true;
+  }
+
+  /** The bits an output port reads from its inner pin (evaluateSubcircuitStateful) */
+  private portOutput(port: InnerPortReader): SignalValue[] {
+    const w = port.width;
+    if (port.comp < 0) return w === 1 ? [0] : new Array<SignalValue>(w).fill('X');
+    const part = this.inner.components[port.comp];
+    const view = port.input ? this.inner.readerView(part.inputs[port.pin]) : this.inner.outputPinView(port.comp, port.pin);
+    if (w === 1) return [view.value ?? 0];
+    return view.bits && view.bits.length === w ? [...view.bits] : new Array<SignalValue>(w).fill('X');
+  }
+
+  writeState(state: Record<string, unknown>): void {
+    if (this.stale) {
+      this.stale = false;
+      this.inner.writeBack();
+      // A copy: the next evaluation goes on in the inner kernel's own objects (innerStateOf: no hidden port drivers)
+      this.state.subcircuitInternal = {
+        components: this.inner.components
+          .filter((c) => !isPortDriver(c))
+          .map((c) => ({ ...c, inputs: c.inputs.map((p) => ({ ...p })), outputs: c.outputs.map((p) => ({ ...p })), state: { ...c.state } })),
+        wires: this.inner.wires.map((w) => ({ ...w })),
+      };
+    }
+    for (const k of Object.keys(state)) delete state[k];
+    Object.assign(state, this.state);
+  }
+
+  oscillating(): boolean {
+    return this.osc;
+  }
+}

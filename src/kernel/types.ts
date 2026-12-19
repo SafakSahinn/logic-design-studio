@@ -54,6 +54,8 @@ export interface KernelPart {
   eval(): boolean;
   /** Writes the part's state into the state object of its copy, in the order simulate writes it */
   writeState?(state: Record<string, unknown>): void;
+  /** The part oscillates (its state's oscillating, as its last evaluation left it): an IC whose inner run did not settle */
+  oscillating?(): boolean;
 }
 
 /**

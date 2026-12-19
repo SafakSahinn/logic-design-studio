@@ -21,6 +21,7 @@ import type { SignalValue } from '../types/logic';
 import { getPart, type DriveContext, type PartDefinition } from '../parts';
 import { sameBits, topologyOf, wallClockNow, type CompiledNet } from '../utils/circuitEngine';
 import { BIT_E, BIT_X, BIT_Z, widthMask, type KernelIo, type KernelPart, type KernelValues } from './types';
+import { compileIc, IC_TYPE } from './ic';
 
 type C = CircuitComponentInstance;
 type W = CircuitWire;
@@ -38,6 +39,20 @@ const summaryCode = (d: number, v: number, z: number, e: number, w: number): num
   if (~d & m) return BIT_X;
   return v & m ? 1 : 0;
 };
+
+/** How a circuit is compiled: unit delay (an IC's inner circuit, as the engine settles it), and the ICs it sits in */
+export interface KernelCompileOptions {
+  /** Unit delay instead of fast mode: no part settles in level order, a part's outputs reach the nets in the next slice */
+  unit?: boolean;
+  /** The definitions of the ICs the circuit sits in (an IC that holds itself is not compiled) */
+  stack?: readonly string[];
+}
+
+/** A pin as the engine leaves it: its value and bits */
+export interface PinView {
+  value: SignalValue;
+  bits: SignalValue[] | undefined;
+}
 
 /** What a run gives (as simulateCircuit) */
 export interface KernelRunResult {
@@ -59,6 +74,10 @@ export class KernelEngine {
   private readonly netReaders: CircuitPin[][];
   private readonly wireNet: Int32Array;
   private readonly pureOrder: number[];
+  private readonly unit: boolean;
+  private readonly stack: readonly string[];
+  /** The parts that are not pure and are evaluated in every wave (PartDefinition.volatile: an IC) */
+  private readonly volatileParts: Int32Array;
   private readonly netOfPin: Map<string, number>;
   // Nets: planes, conflict, the objects agree with the planes, mask of the width, how the net is resolved (0: one
   // signal, 1: bit by bit on planes, its threads its own, 2: thread by thread, 3: width error)
@@ -148,14 +167,14 @@ export class KernelEngine {
   private readonly values: KernelValues;
 
   /** The circuit compiled for the kernel, or undefined when it has a part or a net the kernel does not run */
-  static compile(components: C[], wires: W[]): KernelEngine | undefined {
+  static compile(components: C[], wires: W[], options: KernelCompileOptions = {}): KernelEngine | undefined {
     const topology = topologyOf(components, wires);
-    if (topology.fastLoop) return undefined;
+    if (topology.fastLoop && !options.unit) return undefined;
     const ids = new Set<string>();
     let pins = 0;
     for (const c of components) {
       const def = getPart(c.type);
-      if (def && !supported(def)) return undefined;
+      if (def && !supported(def, c.type)) return undefined;
       for (const p of c.inputs) {
         ids.add(p.id);
         pins++;
@@ -167,11 +186,13 @@ export class KernelEngine {
     }
     // A pin id given twice: the netlist keeps the last pin with it
     if (ids.size !== pins) return undefined;
-    const engine = new KernelEngine(components, wires, topology);
+    const engine = new KernelEngine(components, wires, topology, options);
     return engine.kparts.every((kp, ci) => kp || !engine.defs[ci]?.simulate) ? engine : undefined;
   }
 
-  private constructor(components: C[], wires: W[], topology: ReturnType<typeof topologyOf>) {
+  private constructor(components: C[], wires: W[], topology: ReturnType<typeof topologyOf>, options: KernelCompileOptions) {
+    this.unit = !!options.unit;
+    this.stack = options.stack ?? [];
     this.components = components.map((c) => ({ ...c, inputs: c.inputs.map((p) => ({ ...p })), outputs: c.outputs.map((p) => ({ ...p })), state: { ...c.state } }));
     this.wires = wires.map((w) => ({ ...w }));
     this.oscMarks = this.wires.reduce((n, w) => (w.oscillating ? n + 1 : n), 0);
@@ -193,7 +214,8 @@ export class KernelEngine {
     const nets = topology.nets;
     this.nets = nets;
     this.netOfPin = topology.netOfPin;
-    this.pureOrder = topology.pureOrder;
+    // Unit delay: no part is settled in level order
+    this.pureOrder = this.unit ? [] : topology.pureOrder;
     this.netWires = nets.map((n) => n.wires.map((wi) => this.wires[wi]));
     this.netReaders = nets.map((n) => n.readers.map((k) => pinAt[k]));
     this.wireNet = new Int32Array(this.wires.length).fill(-1);
@@ -270,6 +292,9 @@ export class KernelEngine {
     this.marked = new Uint8Array(count);
     this.heap = new Int32Array(this.pureOrder.length);
     this.nextHeap = new Int32Array(this.pureOrder.length);
+    this.volatileParts = Int32Array.from(
+      comps.flatMap((_, ci) => (this.defs[ci]?.volatile && this.defs[ci]?.simulate && this.occStart[ci] === this.occStart[ci + 1] ? [ci] : [])),
+    );
     this.np = new Int32Array(count);
     this.npRun = new Int32Array(count);
     this.values = {
@@ -304,6 +329,8 @@ export class KernelEngine {
   /** Each part's evaluator, from its pins and state as they stand */
   private compileParts(): (KernelPart | undefined)[] {
     return this.components.map((c, ci) => {
+      // An IC keeps its inner circuit (nothing else changes an IC's state)
+      if (c.type === IC_TYPE) return this.kparts?.[ci] ?? compileIc(this, ci, this.stack, (cs, ws, o) => KernelEngine.compile(cs, ws, o));
       const hook = this.defs[ci]?.kernel;
       if (!hook || !('compile' in hook)) return undefined;
       return hook.compile(c, this.values, this.ios[ci]);
@@ -744,7 +771,9 @@ export class KernelEngine {
     }
     this.resolveNets();
     if (this.heapN > 0) this.settlePure();
-    // The marked parts that are not pure, together in index order on the settled nets
+    // The marked parts that are not pure, together in index order on the settled nets; a volatile part every wave
+    const vol = this.volatileParts;
+    for (let k = 0; k < vol.length; k++) this.mark(vol[k]);
     const n = this.npN;
     if (n > 0) {
       const run = this.npRun;
@@ -759,7 +788,8 @@ export class KernelEngine {
         if (this.kparts[ci]!.eval()) this.mark(ci);
       }
     }
-    this.resolveNets();
+    // Unit delay: the outputs reach the nets in the next slice (resolved after the sources drive)
+    if (!this.unit) this.resolveNets();
     return this.changed;
   }
 
@@ -816,11 +846,14 @@ export class KernelEngine {
    * may lag until writeBack, as the clock runner reads them only through hand()); else the objects are written and
    * marked wires are copied in the result.
    */
-  run(limit: number, inPlace: boolean): KernelRunResult {
-    this.tick = this.clockTick();
-    this.now = wallClockNow();
+  run(limit: number, inPlace: boolean, frozen?: { tick: number; now: number }): KernelRunResult {
+    // An IC's inner run keeps its caller's tick and time
+    this.tick = frozen ? frozen.tick : this.clockTick();
+    this.now = frozen ? frozen.now : wallClockNow();
     const logFrom = Math.floor((3 * limit) / 4);
     let osc: Set<string> | undefined;
+    // An IC that keeps changing inside (its state's oscillating), in part order as first seen
+    let oscComps: Set<string> | undefined;
     let settled = false;
     for (let i = 0; i < limit; i++) {
       this.logging = i >= logFrom;
@@ -835,11 +868,17 @@ export class KernelEngine {
           const ni = this.wireNet[wi];
           if (ni >= 0 && this.netLogged[ni]) osc.add(this.wires[wi].id);
         }
+        for (let ci = 0; ci < this.count; ci++) if (this.oscillatingPart(ci)) (oscComps ??= new Set<string>()).add(this.components[ci].id);
       }
     }
     this.logging = false;
     this.settledRun = settled;
-    if (settled) osc = undefined;
+    if (settled) {
+      osc = undefined;
+      // Unit delay and fast mode: the circuit can settle while an IC keeps oscillating inside with steady outputs
+      oscComps = undefined;
+      for (let ci = 0; ci < this.count; ci++) if (this.oscillatingPart(ci)) (oscComps ??= new Set<string>()).add(this.components[ci].id);
+    }
     let wires = this.wires;
     if (inPlace) {
       if (osc || this.oscMarks > 0) {
@@ -863,8 +902,14 @@ export class KernelEngine {
         });
       }
     }
-    if (settled) return { components: this.components, wires };
-    return { components: this.components, wires, oscillating: true, oscillatingWireIds: osc ? [...osc] : [], oscillatingCompIds: [] };
+    if (settled && !oscComps) return { components: this.components, wires };
+    return { components: this.components, wires, oscillating: true, oscillatingWireIds: osc ? [...osc] : [], oscillatingCompIds: oscComps ? [...oscComps] : [] };
+  }
+
+  /** The part's state says it oscillates (an IC's from its last evaluation) */
+  private oscillatingPart(ci: number): boolean {
+    const kp = this.kparts[ci];
+    return kp?.oscillating ? kp.oscillating() : !!this.components[ci].state.oscillating;
   }
 
   /** A full start from the objects as they stand (the engine's restart) */
@@ -877,6 +922,8 @@ export class KernelEngine {
   /** A warm start after a run that settled (the engine's warmRestart); false when it must start afresh */
   warmRestart(touched: Iterable<number>): boolean {
     if (!this.settledRun) return false;
+    // Nor while an IC oscillates inside (the engine's rule)
+    for (let ci = 0; ci < this.count; ci++) if (this.oscillatingPart(ci)) return false;
     this.settledRun = false;
     for (const ci of touched) {
       if (ci < 0 || ci >= this.count) continue;
@@ -889,8 +936,11 @@ export class KernelEngine {
     return true;
   }
 
-  /** The values into the parts, pins and wires (the outputs and nets that changed since they were last written) */
-  writeBack(): void {
+  /**
+   * The values into the parts, pins and wires (the outputs and nets that changed since they were last written);
+   * states: the parts' states too
+   */
+  writeBack(states = true): void {
     for (let i = 0; i < this.staleSlotN; i++) {
       const j = this.staleSlots[i];
       this.sStale[j] = 0;
@@ -910,7 +960,72 @@ export class KernelEngine {
       this.writeNet(ni, false);
     }
     this.staleNetN = 0;
-    this.kparts.forEach((kp, ci) => kp?.writeState?.(this.components[ci].state));
+    if (states) this.kparts.forEach((kp, ci) => kp?.writeState?.(this.components[ci].state));
+  }
+
+  // ---- For an IC (ic.ts): the outer circuit's side and the inner circuit's
+
+  /** The tick and time of the current run */
+  frozen(): { tick: number; now: number } {
+    return { tick: this.tick, now: this.now };
+  }
+
+  /** An input pin (one that reads its net) as the engine leaves it after the net was last resolved */
+  readerView(pin: CircuitPin): PinView {
+    const ni = this.netOfPin.get(pin.id);
+    if (ni === undefined) return { value: pin.value, bits: pin.bits };
+    const w = this.nets[ni].width;
+    if (w === 0) return { value: 'X', bits: (pin.width ?? 1) > 1 ? new Array<SignalValue>(pin.width!).fill('X') : undefined };
+    const d = this.nd[ni];
+    const v = this.nv[ni];
+    const z = this.nz[ni];
+    const e = this.ne[ni];
+    if (w === 1) return { value: valueOf(bitCode(d, v, z, e, 0)), bits: undefined };
+    const bits: SignalValue[] = [];
+    for (let b = 0; b < w; b++) bits.push(valueOf(bitCode(d, v, z, e, b)));
+    return { value: valueOf(summaryCode(d, v, z, e, w)), bits };
+  }
+
+  /** Output `idx` of part ci as the engine leaves it: what it drives, or its net's value when it reads the net (a tunnel) */
+  outputPinView(ci: number, idx: number): PinView {
+    const pin = this.components[ci].outputs[idx];
+    this.readerPins ??= new Set(this.netReaders.flat());
+    return this.readerPins.has(pin) ? this.readerView(pin) : this.outputView(ci, idx);
+  }
+  private readerPins: Set<CircuitPin> | undefined;
+
+  /** What output `idx` of part ci drives (its pin's value and bits) */
+  private outputView(ci: number, idx: number): PinView {
+    const j = this.outBase[ci] + idx;
+    let bits: SignalValue[] | undefined;
+    if (this.sHasBits[j]) {
+      bits = [];
+      for (let b = 0; b < this.sLen[j]; b++) bits.push(valueOf(bitCode(this.sd[j], this.sv[j], this.sz[j], this.se[j], b)));
+    }
+    return { value: valueOf(this.sVal[j]), bits };
+  }
+
+  /** Output `idx` of part ci takes bits (setBitsOut) */
+  setBitsOut(ci: number, idx: number, bits: SignalValue[]): void {
+    if (idx < 0 || idx >= this.outBase[ci + 1] - this.outBase[ci]) return;
+    this.driveCtx[ci] ??= this.driveContext(ci);
+    this.driveCtx[ci].setBitsOut(idx, bits);
+  }
+
+  /** Part ci's state as its evaluator holds it, into its object (before something outside changes the object) */
+  writePartState(ci: number): void {
+    this.kparts[ci]?.writeState?.(this.components[ci].state);
+  }
+
+  /** Part ci is compiled again from its object (after something outside changed it) */
+  recompilePart(ci: number): void {
+    const hook = this.defs[ci]?.kernel;
+    if (hook && 'compile' in hook) this.kparts[ci] = hook.compile(this.components[ci], this.values, this.ios[ci]);
+  }
+
+  /** A full start from the objects as they stand (they are written first; the parts keep their evaluators) */
+  fullStart(): void {
+    this.load();
   }
 }
 
@@ -952,8 +1067,9 @@ function heapPop(h: Int32Array, n: number): number {
 }
 
 /** The part can run in the kernel (its own hook, or no evaluation of its own) */
-function supported(def: PartDefinition): boolean {
-  // (icInput only serves an IC's inner circuit in timed mode)
+function supported(def: PartDefinition, type: string): boolean {
+  // (icInput only serves an IC's inner circuit in timed mode) An IC compiles its inner circuit (ic.ts)
+  if (type === IC_TYPE) return true;
   if (def.inner || def.pureOf) return false;
   if (def.net?.pull || def.net?.pinPull || def.net?.released) return false;
   const hook = def.kernel;
