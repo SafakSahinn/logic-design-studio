@@ -23,6 +23,13 @@ export function setIcWarmStarts(on: boolean): void {
   icWarmStarts = on;
 }
 
+// An IC whose input bits did not change since an inner run that settled is not run again (A-1d-2): the run would find
+// nothing to do (the inner sources drive from their states, which only the ports change). Off: run every evaluation
+let icSkipUnchanged = true;
+export function setIcSkipUnchanged(on: boolean): void {
+  icSkipUnchanged = on;
+}
+
 type C = CircuitComponentInstance;
 type Compile = (components: C[], wires: CircuitWire[], options: KernelCompileOptions) => KernelEngine | undefined;
 
@@ -76,6 +83,8 @@ class IcPart implements KernelPart {
   private readonly widths: number[];
   /** The inner parts the ports drive */
   private readonly portParts: number[];
+  /** The input bits of the last evaluation (codes, port after port), undefined before the first */
+  private lastIn: string | undefined;
 
   constructor(outer: KernelEngine, ci: number, inner: KernelEngine, drivers: number[], readers: InnerPortReader[], widths: number[]) {
     this.outer = outer;
@@ -94,16 +103,24 @@ class IcPart implements KernelPart {
   eval(): boolean {
     const comp = this.outer.components[this.ci];
     const inner = this.inner;
+    const inBits = this.widths.map((w, idx) => {
+      const pin = comp.inputs[idx];
+      return portInput(pin && this.outer.readerView(pin), w);
+    });
+    const key = inBits.map((b) => b.join('')).join('|');
+    // The same input bits after an inner run that settled: the run would change nothing (its outputs are set, its
+    // inner state is the one written last). The engine makes a new inner state each time: a changed state
+    if (icSkipUnchanged && icWarmStarts && key === this.lastIn && !this.osc && inner.settled()) return true;
+    this.lastIn = key;
     // Warm, after an inner run that settled (the engine's warm start: what is pending goes on, the ports' parts are
     // marked); else afresh from the inner objects as the last evaluation left them (the stored inner state). Then the
     // ports take the outside bits (their parts drive them in every slice)
     const warm = icWarmStarts && inner.warmRestart(this.portParts);
     if (!warm) inner.writeBack(false);
-    this.widths.forEach((w, idx) => {
+    this.widths.forEach((_w, idx) => {
       const d = this.drivers[idx];
       if (d === undefined || d < 0) return;
-      const pin = comp.inputs[idx];
-      const bits = portInput(pin && this.outer.readerView(pin), w);
+      const bits = inBits[idx];
       const part = inner.components[d];
       if (isPortDriver(part)) {
         redrivePortDriver(part, bits);

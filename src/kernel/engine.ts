@@ -919,6 +919,11 @@ export class KernelEngine {
     this.load();
   }
 
+  /** The last run settled and no warm start followed it */
+  settled(): boolean {
+    return this.settledRun;
+  }
+
   /** A warm start after a run that settled (the engine's warmRestart); false when it must start afresh */
   warmRestart(touched: Iterable<number>): boolean {
     if (!this.settledRun) return false;
