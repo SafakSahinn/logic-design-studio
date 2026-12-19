@@ -6,6 +6,7 @@ import type { CircuitComponentInstance } from '../../types/circuit';
 import { bitsToNumber, numberToBits, type SignalValue } from '../../types/logic';
 import { partNamespace, registerPart, type PartAttrEdit } from '../registry';
 import { videoImageUrl } from './draw';
+import { compileVideo } from './kernel';
 import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
@@ -197,6 +198,8 @@ registerPart({
     }
     if (cfg.reset === 'async' && rst && comp.state.videoPages) comp.state.videoPages = undefined;
   },
+  // The compiled kernel runs the same rules on bit planes (kernel.ts)
+  kernel: { compile: compileVideo },
   // The RGB Video has no HDL (its image lives in the simulator). At the top level the screen is the
   // outside world's, like the terminal: everything it reads goes out through output ports and an external display
   // driver (a VGA / HDMI controller with a frame buffer) shows the picture. Inside an IC it reads nothing.

@@ -6,14 +6,17 @@ import '../fast-diff/det';
 // input counts, negated inputs, widths, output modes and XOR rules, NOT and buffer, the four flip-flops with random
 // triggers, clocks, switches, constants, VCC / GND, LEDs, probes, splitters, tunnels; random wiring with feedback,
 // several drivers and width errors). The parts hooked since A-1c get random circuits of their own (A1C_GROUPS: the
-// plexers, the arithmetic parts, the register / counter / shift register and the memories so far), so the circuits above stay the same. Hand-wired
-// sets reach the rules random wiring rarely does (cm*, pb*, rm*, rn*).
+// plexers, the arithmetic parts, the register / counter / shift register, the memories and the RGB video / dot
+// matrix), so the circuits above stay the same. Hand-wired sets reach the rules random wiring rarely does (cm*, pb*,
+// vm*, rm*, rn*).
 import { resetDet } from '../fast-diff/det';
 import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
 import { CIRCUIT_PRESETS, createClockRunner, createComponentInstance, setBitWidth, setKernelRuns, setRtcClock, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
 import { configureArithPins, configureMemPins, configurePlexer, configureRamPins, configureSplitter, ramPinKeys } from '../../src/parts';
+import { configureDisplayPins } from '../../src/parts/shared/ioDisplay';
+import { configureVideoPins, VIDEO_COLOR_MODELS, VIDEO_PAGE_SIZE, videoPinKey } from '../../src/parts/rgbVideo/model';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 
 type C = CircuitComponentInstance;
@@ -35,13 +38,23 @@ function trace(comps: C[], wires: W[], ticks: number, kernel: boolean, hooked = 
   const out: string[] = [];
   setKernelRuns(hooked);
   const sim = (c: C[], w: W[]) => (kernel ? kernelSimulate(c, w)! : simulateCircuit(c, w, undefined, FAST));
+  const given = h([comps, strip(wires)]);
+  const states: [C[], W[], boolean | undefined][] = [];
   let s = sim(comps, wires);
   out.push(line(s.components, s.wires, s.oscillating));
+  states.push([s.components, s.wires, s.oscillating]);
   for (let t = 1; t <= ticks; t++) {
     s = sim(tickClocks(s.components), s.wires);
     out.push(line(s.components, s.wires, s.oscillating));
+    states.push([s.components, s.wires, s.oscillating]);
   }
   setKernelRuns(false);
+  // No run may change what it was given or what an earlier run gave (pages and other state are shared between them):
+  // a tick whose result hashes differently now is marked
+  if (h([comps, strip(wires)]) !== given) out.push('input changed');
+  states.forEach(([c, w, osc], t) => {
+    if (line(c, w, osc) !== out[t]) out[t] += ' changed later';
+  });
   return out;
 }
 
@@ -325,6 +338,41 @@ const A1C_GROUPS: {
     sameWidth: true,
     extra: ['clock', 'clock', 'vcc', 'gnd', 'vcc', 'flipFlopT', 'flipFlopT', 'counter', 'counter', 'constant'],
   },
+  {
+    name: 'video',
+    // (the RGB video twice: the dot matrix has no rules of its own, only its pins)
+    types: ['rgbVideo', 'rgbVideo', 'dotMatrix'],
+    setup: (c, width, rnd) => {
+      const pick = <T,>(xs: T[]): T => xs[rnd(xs.length)];
+      if (c.type === 'dotMatrix')
+        return updatePinPositions(configureDisplayPins(c, { cols: 1 + rnd(6), rows: 1 + rnd(6), matrixInput: pick(['column', 'row', 'select'] as const) }));
+      // A screen whose X / Y are mostly as wide as the circuit (its switches, constants and counters drive them)
+      const side = () => (width <= 5 && rnd(4) !== 0 ? Math.max(2, 2 ** (width - 1) + 1 + rnd(2 ** (width - 1))) : 2 + rnd(9));
+      const models = VIDEO_COLOR_MODELS.filter((m) => m.bits === width);
+      c = configureVideoPins(c, {
+        width: side(),
+        height: side(),
+        color: models.length > 0 && rnd(3) !== 0 ? pick(models).id : pick(VIDEO_COLOR_MODELS).id,
+        reset: pick(['async', 'sync'] as const),
+        cursor: rnd(2) === 0,
+      });
+      const st = { ...c.state };
+      // Now and then a painted screen, a reset one (undefined pages), stored coordinates, data and a clock level
+      if (rnd(3) === 0) st.videoPages = { 0: Array.from({ length: VIDEO_PAGE_SIZE }, () => (rnd(3) === 0 ? 0 : rnd(2 ** 24))) };
+      else if (rnd(6) === 0) st.videoPages = undefined;
+      if (rnd(4) === 0) {
+        st.videoX = rnd(5) - 1;
+        st.videoY = rnd(5) - 1;
+        st.videoData = rnd(9) - 1;
+      }
+      if (rnd(4) === 0) st.lastClk = pick([0, 1, 'X', 'E'] as SignalValue[]);
+      return updatePinPositions({ ...c, state: st });
+    },
+    // 1 to 5 bits (the coordinates), 7 and 8 (the palettes), 3 and 4 (the small colour models), 12 to 24 now and then
+    width: (_k, rnd) => [1, 2, 3, 4, 5, 2, 3, 4, 7, 8, 12, 15, 16, 24][rnd(14)],
+    sameWidth: true,
+    extra: ['clock', 'clock', 'vcc', 'gnd', 'vcc', 'flipFlopT', 'flipFlopT', 'counter', 'counter', 'constant'],
+  },
 ];
 const A1C_BASE = ['switch', 'switch', 'constant', 'and', 'xor', 'not', 'flipFlopD', 'flipFlopT', 'probe', 'led', 'splitter'];
 A1C_GROUPS.forEach((g, gi) => {
@@ -438,6 +486,67 @@ A1C_GROUPS.forEach((g, gi) => {
       link(cnt, 1, probe, 0);
       runCase(`${p}${on ? ' held' : ''} port=${portValue ?? '-'} [pushbutton]`, comps, wires, 16);
     }
+}
+
+/**
+ * RGB videos wired by hand (A-1c-5b), so pixels get painted and reset (random wiring rarely gives defined coordinates and
+ * WE at a clock edge): a counter steps X on every rising clock edge, another steps Y at half the rate (a T flip-flop
+ * halves the clock), a third counts the data; WE held at 1 or toggling, RST off or toggling at a quarter of the rate,
+ * asynchronous and synchronous reset, three colour models (direct, 3-bit, palette), a 4 x 4 screen and a 3 x 3 one
+ * (the counters then step past its edge, where nothing is painted). A dot matrix (column / row select, 4 bits) is
+ * scanned by two more counters.
+ */
+{
+  let n = 0;
+  for (const [sw, sh] of [[4, 4], [3, 3]])
+    for (const reset of ['async', 'sync'] as const)
+      for (const resets of [false, true])
+        for (const toggles of [false, true])
+          for (const color of ['rgb888', 'rgb111', 'atari'] as const) {
+            resetDet(275000 + n);
+            const p = `vm${n++}`;
+            const at = (type: string, i: number) => createComponentInstance(type as never, 800 + 400 * i, 400, undefined, `${p}_${type}${i}`);
+            const clk = at('clock', 0);
+            const vcc = at('vcc', 1);
+            const gnd = at('gnd', 2);
+            const t1 = at('flipFlopT', 3);
+            const t2 = at('flipFlopT', 4);
+            const bits = VIDEO_COLOR_MODELS.find((m) => m.id === color)!.bits;
+            const cx = configureMemPins(at('counter', 5), { width: 2 });
+            const cy = configureMemPins(at('counter', 6), { width: 2 });
+            const cd = configureMemPins(at('counter', 7), { width: bits });
+            const video = updatePinPositions(configureVideoPins(at('rgbVideo', 8), { width: sw, height: sh, color, reset }));
+            const dots = updatePinPositions(configureDisplayPins(at('dotMatrix', 9), { cols: 4, rows: 4, matrixInput: 'select' }));
+            const cc = configureMemPins(at('counter', 10), { width: 4 });
+            const cr = configureMemPins(at('counter', 11), { width: 4 });
+            const comps = [clk, vcc, gnd, t1, t2, cx, cy, cd, video, dots, cc, cr];
+            const wires: W[] = [];
+            const link = (from: C, o: number, to: C, i: number) =>
+              wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 } as W);
+            // The counter's value output (the one as wide as the counter) and its pins: d, clk, clr, ld, ct, ud
+            const q = (c: C) => c.outputs.findIndex((o) => (o.width ?? 1) === (c.outputs.length > 1 ? Math.max(...c.outputs.map((x) => x.width ?? 1)) : 1));
+            link(vcc, 0, t1, 0);
+            link(clk, 0, t1, 1);
+            link(vcc, 0, t2, 0);
+            link(t1, 0, t2, 1);
+            for (const [c, ck] of [[cx, clk], [cy, t1], [cd, clk], [cc, clk], [cr, t1]] as const) {
+              link(ck, 0, c, 1);
+              link(gnd, 0, c, 2);
+              link(gnd, 0, c, 3);
+              link(vcc, 0, c, 4);
+              link(vcc, 0, c, 5);
+            }
+            const vin = (key: string) => video.inputs.findIndex((x) => videoPinKey(video, x) === key);
+            link(resets ? t2 : gnd, 0, video, vin('rst'));
+            link(clk, 0, video, vin('clk'));
+            link(toggles ? t1 : vcc, 0, video, vin('we'));
+            link(cx, q(cx), video, vin('x'));
+            link(cy, q(cy), video, vin('y'));
+            link(cd, q(cd), video, vin('data'));
+            link(cc, q(cc), dots, 0);
+            link(cr, q(cr), dots, 1);
+            runCase(`${p} ${sw}x${sh} ${reset}${resets ? ' rst' : ''}${toggles ? ' we-toggles' : ''} ${color} [rgbVideo]`, comps, wires, 32);
+          }
 }
 
 /**
