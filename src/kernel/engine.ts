@@ -323,8 +323,20 @@ export class KernelEngine {
       },
     }));
     this.kparts = this.compileParts();
+    this.listOscCandidates();
     this.load();
   }
+
+  /**
+   * The parts that can say they oscillate: an IC (from its evaluator), or a part whose state holds the flag (nothing in
+   * the kernel sets it on another part, so a run need not look at the rest)
+   */
+  private listOscCandidates(): void {
+    const list: number[] = [];
+    for (let ci = 0; ci < this.count; ci++) if (this.kparts[ci]?.oscillating || this.components[ci].state.oscillating) list.push(ci);
+    this.oscCandidates = Int32Array.from(list);
+  }
+  private oscCandidates = new Int32Array(0);
 
   /** Each part's evaluator, from its pins and state as they stand */
   private compileParts(): (KernelPart | undefined)[] {
@@ -868,7 +880,7 @@ export class KernelEngine {
           const ni = this.wireNet[wi];
           if (ni >= 0 && this.netLogged[ni]) osc.add(this.wires[wi].id);
         }
-        for (let ci = 0; ci < this.count; ci++) if (this.oscillatingPart(ci)) (oscComps ??= new Set<string>()).add(this.components[ci].id);
+        for (const ci of this.oscCandidates) if (this.oscillatingPart(ci)) (oscComps ??= new Set<string>()).add(this.components[ci].id);
       }
     }
     this.logging = false;
@@ -877,7 +889,7 @@ export class KernelEngine {
       osc = undefined;
       // Unit delay and fast mode: the circuit can settle while an IC keeps oscillating inside with steady outputs
       oscComps = undefined;
-      for (let ci = 0; ci < this.count; ci++) if (this.oscillatingPart(ci)) (oscComps ??= new Set<string>()).add(this.components[ci].id);
+      for (const ci of this.oscCandidates) if (this.oscillatingPart(ci)) (oscComps ??= new Set<string>()).add(this.components[ci].id);
     }
     let wires = this.wires;
     if (inPlace) {
@@ -916,6 +928,7 @@ export class KernelEngine {
   restart(): void {
     this.writeBack();
     this.kparts = this.compileParts();
+    this.listOscCandidates();
     this.load();
   }
 
@@ -928,7 +941,7 @@ export class KernelEngine {
   warmRestart(touched: Iterable<number>): boolean {
     if (!this.settledRun) return false;
     // Nor while an IC oscillates inside (the engine's rule)
-    for (let ci = 0; ci < this.count; ci++) if (this.oscillatingPart(ci)) return false;
+    for (const ci of this.oscCandidates) if (this.oscillatingPart(ci)) return false;
     this.settledRun = false;
     for (const ci of touched) {
       if (ci < 0 || ci >= this.count) continue;
@@ -1026,6 +1039,7 @@ export class KernelEngine {
   recompilePart(ci: number): void {
     const hook = this.defs[ci]?.kernel;
     if (hook && 'compile' in hook) this.kparts[ci] = hook.compile(this.components[ci], this.values, this.ios[ci]);
+    this.listOscCandidates();
   }
 
   /** A full start from the objects as they stand (they are written first; the parts keep their evaluators) */
