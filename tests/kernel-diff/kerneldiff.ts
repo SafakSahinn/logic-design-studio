@@ -19,7 +19,7 @@ import { configureDisplayPins } from '../../src/parts/shared/ioDisplay';
 import { configureVideoPins, VIDEO_COLOR_MODELS, VIDEO_PAGE_SIZE, videoPinKey } from '../../src/parts/rgbVideo/model';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { setIcWarmStarts } from '../../src/kernel/ic';
-import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit } from '../../src/utils/subcircuitManager';
+import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit, subcircuitIsPure } from '../../src/utils/subcircuitManager';
 import type { CustomSubcircuit } from '../../src/types/circuit';
 
 type C = CircuitComponentInstance;
@@ -676,11 +676,13 @@ A1C_GROUPS.forEach((g, gi) => {
  * of the fuzz pool (feedback, several drivers, a loop of gates now and then, so some ICs oscillate inside) whose
  * switches, push buttons and clocks are its input ports (now and then wide) and whose LEDs and probes its outputs; a
  * fifth have no input part, so their undriven pins are the ports (hidden port drivers); every fourth holds an earlier
- * IC. The built-in full adder, 2:1 multiplexer and SR latch are among them. The circuits: two clocks, switches, a few
+ * IC. The built-in full adder, 2:1 multiplexer and SR latch are among them, and pure definitions of gates, splitters and
+ * tunnels (icp*, A-1d-2: their inner circuit runs in fast mode), some holding an earlier pure IC. The circuits: two clocks, switches, a few
  * gates and flip-flops and 1 to 4 ICs, wired as fuzz*.
  */
 const IC_DEFS = Number(process.env.KERNEL_DIFF_IC_DEFS ?? 60);
 const IC_FUZZ = Number(process.env.KERNEL_DIFF_IC ?? 400);
+const IC_PURE_DEFS = Number(process.env.KERNEL_DIFF_IC_PURE ?? 40);
 {
   const g = globalThis as { localStorage?: unknown };
   const store = new Map<string, string>();
@@ -752,6 +754,49 @@ const IC_FUZZ = Number(process.env.KERNEL_DIFF_IC ?? 400);
     const def = buildSubcircuitFromSelection('ICX', 'ICX', '', comps, geo(comps, wires), comps);
     registerSubcircuit(def);
     defs.push(def, def);
+  }
+  // Pure ICs (A-1d-2: their inner circuit runs in fast mode): gates, NOT / buffer, splitters and tunnels, wired to
+  // earlier parts only, now and then wide, now and then holding an earlier pure IC; only the pure ones are kept
+  const pureDefs = defs.filter((d) => subcircuitIsPure(d));
+  for (let k = 0; k < IC_PURE_DEFS; k++) {
+    resetDet(330000 + k);
+    const rnd = (n: number) => Math.floor(Math.random() * n);
+    const p = `icp${k}`;
+    const width = k % 3 === 0 ? 2 + rnd(4) : 1;
+    const comps: C[] = [];
+    const add = (type: string, label?: string) => {
+      let c = createComponentInstance(type as never, 800 + 400 * comps.length, 400 * (1 + (comps.length % 5)), label, `${p}_c${comps.length}`);
+      if (GATES.includes(type)) c = { ...c, state: { ...c.state, outputMode: MODES[rnd(5) === 0 ? 1 + rnd(2) : 0] as never, ...(rnd(4) === 0 ? { negated: [0] } : {}) } };
+      if (type === 'splitter' && width > 1) c = updatePinPositions(configureSplitter(c, { incoming: width, fanout: 2 }));
+      if (width > 1 && [...GATES, 'not', 'buffer', 'switch', 'led', 'probe'].includes(type) && rnd(4) !== 0) {
+        try {
+          c = setBitWidth(c, width);
+        } catch {
+          // (a part without a width)
+        }
+      }
+      comps.push(c);
+      return c;
+    };
+    const ins = 1 + rnd(4);
+    for (let i = 0; i < ins; i++) add('switch', `I${i}`);
+    const size = 2 + rnd(10);
+    for (let i = 0; i < size; i++) {
+      if (i === 1 && k % 3 === 2 && pureDefs.length > 0) {
+        comps.push(createSubcircuitInstance(pureDefs[rnd(pureDefs.length)], 800 + 400 * comps.length, 400, undefined));
+        continue;
+      }
+      const type = [...GATES, 'not', 'buffer', 'and', 'xor', 'splitter', 'tunnel'][rnd(GATES.length + 6)];
+      add(type, type === 'tunnel' ? ['a', 'b'][rnd(2)] : undefined);
+    }
+    const outs = 1 + rnd(3);
+    for (let i = 0; i < outs; i++) add(rnd(3) === 0 ? 'probe' : 'led', `O${i}`);
+    const wires = wireRandomly(p, comps, true);
+    const def = buildSubcircuitFromSelection(`ICP${k}`, `ICP${k}`, '', comps, geo(comps, wires), comps);
+    if (def.ports.length === 0 || !subcircuitIsPure(def)) continue;
+    registerSubcircuit(def);
+    pureDefs.push(def);
+    defs.push(def);
   }
   for (let k = 0; k < IC_FUZZ; k++) {
     resetDet(320000 + k);

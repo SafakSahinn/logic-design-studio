@@ -7,6 +7,10 @@
 // next: its parts, pins and wires stay where the last evaluation left them, which is the stored inner state, so an
 // evaluation drives the ports, starts it afresh and runs it. The inner state is written into the IC's state only when
 // the state is read (writeState), as a copy, so a later evaluation does not change what was handed out.
+//
+// A-1d-2: a pure IC (no state, no loop inside: PartDefinition.pureOf) runs its inner circuit in fast mode, one pass
+// of its level order instead of a slice per gate level: with no loop and no state, unit delay and fast mode settle to
+// the same values. An IC with state is not run again while its input bits stay the same after a run that settled.
 import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import { getPart, type InnerPortReader } from '../parts';
@@ -26,6 +30,12 @@ export function setIcWarmStarts(on: boolean): void {
 // An IC whose input bits did not change since an inner run that settled is not run again (A-1d-2): the run would find
 // nothing to do (the inner sources drive from their states, which only the ports change). Off: run every evaluation
 let icSkipUnchanged = true;
+
+// A pure IC's inner circuit runs in fast mode (A-1d-2): off: in unit delay, as the engine runs it
+let icFastPure = true;
+export function setIcFastPure(on: boolean): void {
+  icFastPure = on;
+}
 export function setIcSkipUnchanged(on: boolean): void {
   icSkipUnchanged = on;
 }
@@ -59,7 +69,9 @@ export function compileIc(outer: KernelEngine, ci: number, stack: readonly strin
     widths.map((w, i) => portInput(comp.inputs[i] && { value: comp.inputs[i].value, bits: comp.inputs[i].bits }, w)),
     comp.state.subcircuitInternal,
   );
-  const inner = compile(opened.components, opened.wires, { unit: true, stack: [...stack, id] });
+  // A pure IC (no state, no loop inside) settles to the same values in fast mode, in one pass of its level order
+  const pure = icFastPure && !!getPart(IC_TYPE)?.pureOf?.(comp);
+  const inner = compile(opened.components, opened.wires, { unit: !pure, stack: [...stack, id] });
   if (!inner) return undefined;
   return new IcPart(outer, ci, inner, opened.inputs, opened.outputs, widths);
 }
