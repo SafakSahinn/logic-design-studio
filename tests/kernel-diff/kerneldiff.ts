@@ -406,6 +406,17 @@ const A1C_GROUPS: {
     sameWidth: true,
     extra: ['clock', 'vcc', 'gnd', 'flipFlopT', 'counter', 'constant'],
   },
+  {
+    // A-1c-6b: the controlled buffer and inverter (a floating one drives Z, which a released driver gives)
+    name: 'tristate',
+    types: ['triState', 'controlledInverter'],
+    setup: (c, width, rnd) => {
+      if (width > 1 && rnd(4) !== 0) c = setBitWidth(c, width);
+      // Now and then a stored hiZ that the pins do not show yet (a saved project)
+      return rnd(5) === 0 ? { ...c, state: { ...c.state, hiZ: rnd(2) === 0 } } : c;
+    },
+    extra: ['clock', 'flipFlopT', 'switch', 'constant'],
+  },
 ];
 const A1C_BASE = ['switch', 'switch', 'constant', 'and', 'xor', 'not', 'flipFlopD', 'flipFlopT', 'probe', 'led', 'splitter'];
 A1C_GROUPS.forEach((g, gi) => {
@@ -518,6 +529,73 @@ A1C_GROUPS.forEach((g, gi) => {
       link(btn, 0, led, 0);
       link(cnt, 1, probe, 0);
       runCase(`${p}${on ? ' held' : ''} port=${portValue ?? '-'} [pushbutton]`, comps, wires, 16);
+    }
+}
+
+/**
+ * Tri-state buses wired by hand (A-1c-6b): 2 to 4 controlled buffers / inverters drive one bus, their enables from the
+ * clock, T flip-flops dividing it, their inverses, switches, an open pin or a constant E source, so the bus is driven
+ * by one, by none (floating) or by several (a conflict); a probe, an LED or a gate and a D flip-flop (an LED when
+ * wide) read it.
+ */
+{
+  let n = 0;
+  for (const width of [1, 4])
+    for (let k = 0; k < 24; k++) {
+      resetDet(275000 + n);
+      const rnd = (m: number) => Math.floor(Math.random() * m);
+      const p = `tb${n++}`;
+      let i = 0;
+      const at = (type: string) => createComponentInstance(type as never, 800 + 400 * i, 400 * (1 + (i++ % 3)), undefined, `${p}_${type}${i}`);
+      const wide = (c: C) => (width > 1 ? setBitWidth(c, width) : c);
+      const clk = at('clock');
+      const vcc = at('vcc');
+      const t1 = at('flipFlopT');
+      const t2 = at('flipFlopT');
+      const n1 = at('not');
+      const comps: C[] = [clk, vcc, t1, t2, n1];
+      const wires: W[] = [];
+      const link = (from: C, o: number, to: C, ii: number) =>
+        wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[ii].id, value: 0 } as W);
+      link(vcc, 0, t1, 0);
+      link(clk, 0, t1, 1);
+      link(vcc, 0, t2, 0);
+      link(t1, 0, t2, 1);
+      link(t1, 0, n1, 0);
+      // An E source: two constants of different levels on one net
+      const e0 = at('constant');
+      const e1 = { ...at('constant'), state: { constValue: 1, on: true } } as C;
+      comps.push(e0, e1);
+      const enables: [C, number][] = [[clk, 0], [t1, 0], [t2, 0], [n1, 0], [t1, 1]];
+      const reader = wide(at(['probe', 'led', 'and'][rnd(3)]));
+      // (a flip-flop is 1 bit: a wide bus gets a second LED)
+      const latch = width > 1 ? wide(at('led')) : at('flipFlopD');
+      comps.push(reader, latch);
+      const bufs = 2 + rnd(3);
+      let first: C | undefined;
+      for (let b = 0; b < bufs; b++) {
+        const buf = wide(at(rnd(3) === 0 ? 'controlledInverter' : 'triState'));
+        const data = wide({ ...at(rnd(4) === 0 ? 'constant' : 'switch'), state: { on: rnd(2) === 1, inputValue: rnd(2 ** width), constValue: rnd(2 ** width) } } as C);
+        comps.push(buf, data);
+        link(data, 0, buf, 0);
+        const pick = rnd(9);
+        if (pick < 5) link(enables[pick][0], enables[pick][1], buf, 1);
+        else if (pick === 5) {
+          link(e0, 0, buf, 1);
+          link(e1, 0, buf, 1);
+        } else if (pick === 6) {
+          const sw = { ...at('switch'), state: { on: rnd(2) === 1 } } as C;
+          comps.push(sw);
+          link(sw, 0, buf, 1);
+        }
+        // (else the enable is open)
+        // Every output on the bus (the reader's input)
+        link(buf, 0, reader, 0);
+        first ??= buf;
+      }
+      link(first!, 0, latch, 0);
+      if (width === 1) link(clk, 0, latch, 1);
+      runCase(`${p} w${width} [${comps.map((c) => c.type).join(',')}]`, comps, wires, 24);
     }
 }
 

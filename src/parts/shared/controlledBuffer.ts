@@ -4,7 +4,9 @@
 // GATE_WIDTH_TYPES / setGateWidth, shared with the logic gates), the enable stays 1 bit.
 import type { CircuitComponentInstance, PinDefinition } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
+import { readInput, widthMask, type KernelIo, type KernelPart, type KernelValues } from '../../kernel/types';
 import type { HdlContext, PartDefinition, SimContext } from '../registry';
+import { rawBit } from './simKernel';
 
 /** Bits of the data input and the output */
 export const controlledWidth = (comp: CircuitComponentInstance): number => comp.outputs[0]?.width ?? 1;
@@ -34,6 +36,45 @@ function simulateControlled(comp: CircuitComponentInstance, ctx: SimContext, inv
     0,
     isHiZ ? new Array<SignalValue>(w).fill('Z') : en === 1 ? (inverted ? data.map(not) : data) : new Array<SignalValue>(w).fill('E')
   );
+}
+
+/**
+ * simulateControlled on the kernel. The enable is read as the engine reads it (its pin's value: a floating enable is Z),
+ * the data at the part's width. A floating output drives Z, which on a net without pulls (the kernel runs none) is what
+ * a released driver gives (net.released): the engine skips it, and Z counts for nothing when drivers are resolved.
+ */
+function compileControlled(inverted: boolean) {
+  return (comp: CircuitComponentInstance, k: KernelValues, io: KernelIo): KernelPart | undefined => {
+    const w = controlledWidth(comp);
+    const dataNet = io.readAt(0, w);
+    // (an enable on a wider net reads the pin's summary)
+    const enNet = comp.inputs[1] ? io.readAt(1, 1) : -1;
+    if (dataNet === undefined || enNet === undefined) return undefined;
+    const hasEnable = !!comp.inputs[1];
+    const mask = widthMask(w);
+    const slot = io.outSlot[0];
+    const buf = new Int32Array(3);
+    return {
+      eval(): boolean {
+        const en = hasEnable ? rawBit(k, enNet) : 'Z';
+        const isHiZ = en !== 1 && en !== 'E';
+        const was = comp.state.hiZ;
+        comp.state.hiZ = isHiZ;
+        if (slot !== undefined) {
+          if (isHiZ) k.out(slot, 0, 0, mask, 0);
+          else if (en === 'E') k.out(slot, 0, 0, 0, mask);
+          else {
+            readInput(k, dataNet, mask, buf);
+            const d = buf[0];
+            // Undefined data bits pass as x (E stays E); inverted, every undefined bit is E
+            if (inverted) k.out(slot, d, ~buf[1] & d, 0, ~d & mask);
+            else k.out(slot, d, buf[1], 0, buf[2]);
+          }
+        }
+        return was !== isHiZ;
+      },
+    };
+  };
 }
 
 /** The data (inverted) while the enable is 1, else high impedance */
@@ -66,6 +107,7 @@ export function controlledPart(inverted: boolean, transistors: number): Omit<Par
     // (the bit width row comes from the gate width shared with the logic gates)
     pure: true,
     simulate: (comp, ctx) => simulateControlled(comp, ctx, inverted),
+    kernel: { compile: compileControlled(inverted) },
     net: { released: (comp) => !!comp.state.hiZ },
     hdl: (comp, ctx) => controlledHdl(comp, ctx, inverted),
     hdlIo: { canFloat: () => true },

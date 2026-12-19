@@ -10,7 +10,7 @@ import { kernelBits, kernelOutBits } from './arithPart';
 type Simulate = (comp: CircuitComponentInstance, ctx: SimContext) => void;
 
 /** A 1-bit pin's value as the engine leaves it on its net (raw: a floating bit is Z, not x) */
-function rawBit(k: KernelValues, net: number): SignalValue {
+export function rawBit(k: KernelValues, net: number): SignalValue {
   if (net < 0) return 'X';
   if (!(k.d[net] & 1) && k.z[net] & 1 && !(k.e[net] & 1)) return 'Z';
   const c = readBit(k, net);

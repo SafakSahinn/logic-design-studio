@@ -1076,8 +1076,9 @@ function supported(def: PartDefinition, type: string): boolean {
   // (icInput only serves an IC's inner circuit in timed mode) An IC compiles its inner circuit (ic.ts)
   if (type === IC_TYPE) return true;
   if (def.inner || def.pureOf) return false;
-  if (def.net?.pull || def.net?.pinPull || def.net?.released) return false;
   const hook = def.kernel;
+  // A released driver (a floating tri-state buffer) drives Z on the kernel, the same on a net without pulls
+  if (def.net?.pull || def.net?.pinPull || (def.net?.released && !(hook && 'compile' in hook))) return false;
   if (def.drive && !(hook && 'source' in hook)) return false;
   if (def.simulate && !(hook && 'compile' in hook)) return false;
   if (def.volatile && def.simulate) return false;
