@@ -2,7 +2,9 @@
 // the registry in Aşama 7e-9d). The canvas plays the note of a sounding buzzer (model.ts holds the note table).
 import i18n, { registerNamespace } from '../../i18n';
 import type { SignalValue } from '../../types/logic';
-import { partNamespace, registerPart } from '../registry';
+import type { CircuitComponentInstance } from '../../types/circuit';
+import { partNamespace, registerPart, type SimContext } from '../registry';
+import { compileSimulate } from '../shared/simKernel';
 import { displayPorts } from '../shared/ioDisplayPart';
 import { PART_ID } from './id';
 import en from './locales/en.json';
@@ -28,18 +30,8 @@ registerPart({
   ],
   outputs: [],
   // Sounds while EN is 1; N0-N3 (LSB first) choose the note, a buzzer without note inputs plays note 9 (E5)
-  simulate: (comp, { raw }) => {
-    const en = raw[0] === 1;
-    const n0 = raw[1] === 1 ? 1 : 0;
-    const n1 = raw[2] === 1 ? 2 : 0;
-    const n2 = raw[3] === 1 ? 4 : 0;
-    const n3 = raw[4] === 1 ? 8 : 0;
-    const note = raw.length > 1 ? n0 + n1 + n2 + n3 : 9;
-    if (comp.state.on !== en || comp.state.buzzerNote !== note) {
-      comp.state.on = en;
-      comp.state.buzzerNote = note;
-    }
-  },
+  simulate: simulateBuzzer,
+  kernel: { compile: compileSimulate(simulateBuzzer, true) },
   // A piezo enclosure; while it sounds, sound waves and the note's name
   draw: (comp, { strokeColor, strokeWidth }) => {
     const isOn = comp.inputs[0]?.value === 1 || comp.state.on;
@@ -90,3 +82,16 @@ registerPart({
   },
   fpga: { noResource: true },
 });
+
+function simulateBuzzer(comp: CircuitComponentInstance, { raw }: SimContext): void {
+  const en = raw[0] === 1;
+  const n0 = raw[1] === 1 ? 1 : 0;
+  const n1 = raw[2] === 1 ? 2 : 0;
+  const n2 = raw[3] === 1 ? 4 : 0;
+  const n3 = raw[4] === 1 ? 8 : 0;
+  const note = raw.length > 1 ? n0 + n1 + n2 + n3 : 9;
+  if (comp.state.on !== en || comp.state.buzzerNote !== note) {
+    comp.state.on = en;
+    comp.state.buzzerNote = note;
+  }
+}

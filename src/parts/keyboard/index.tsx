@@ -3,7 +3,9 @@
 // canvas types into it while it is selected (Aşama 5c part, moved into the registry in Aşama 7e-10c).
 import { registerNamespace } from '../../i18n';
 import { numberToBits, type SignalValue } from '../../types/logic';
-import { partNamespace, registerPart, type PartAttrEdit } from '../registry';
+import type { CircuitComponentInstance } from '../../types/circuit';
+import { partNamespace, registerPart, type PartAttrEdit, type SimContext } from '../registry';
+import { compileSimulate } from '../shared/simKernel';
 import { KEYBOARD_BUFFER_MAX, configureIo5cPins, defaultIo5c, getIo5cConfig, io5cPinKey, io5cPinPoints, io5cSize, io5cTriggerRow, type Io5cConfig } from '../shared/io5c';
 import { PART_ID } from './id';
 import en from './locales/en.json';
@@ -119,35 +121,8 @@ registerPart({
   delay: (comp, i) => (comp.outputs[i] && io5cPinKey(comp, comp.outputs[i]) === 'avl' ? 11 : 9),
   // Keyboard.propagate: the clock level is always recorded; CLR = 1 empties the buffer, otherwise an edge (RE not 0)
   // takes the first character; OUT = its low 7 bits, AV = 1 unless it is NUL (or the buffer is empty)
-  simulate(comp, ctx) {
-    const level = (k: string): SignalValue => {
-      const i = comp.inputs.findIndex((p) => io5cPinKey(comp, p) === k);
-      return ctx.readBits(i, 1)[0];
-    };
-    const clk = level('clk');
-    const prev = comp.state.lastClk;
-    comp.state.lastClk = clk;
-    let buf = comp.state.kbdBuf ?? '';
-    if (level('clr') === 1) {
-      if (buf !== '' || comp.state.kbdCursor) {
-        comp.state.kbdBuf = '';
-        comp.state.kbdCursor = 0;
-      }
-      buf = '';
-    } else if (level('en') !== 0 && buf !== '') {
-      const go = comp.state.trigger === 'falling' ? prev === 1 && clk === 0 : prev === 0 && clk === 1;
-      if (go) {
-        buf = buf.slice(1);
-        comp.state.kbdBuf = buf;
-        if ((comp.state.kbdCursor ?? 0) > 0) comp.state.kbdCursor = (comp.state.kbdCursor ?? 0) - 1;
-      }
-    }
-    const c = buf === '' ? 0 : buf.charCodeAt(0);
-    comp.outputs.forEach((p, i) => {
-      if (io5cPinKey(comp, p) === 'avl') ctx.setOut(i, c !== 0 ? 1 : 0);
-      else ctx.setBitsOut(i, numberToBits(c & 0x7f, 7));
-    });
-  },
+  simulate: simulateKeyboard,
+  kernel: { compile: compileSimulate(simulateKeyboard, true) },
   // The keyboard has no HDL (its buffer lives in the simulator). At the top level it is the outside
   // world's: OUT and AV come in through input ports, RE / CK / CLR go out through output ports (a UART / PS/2 receiver
   // is attached there). Inside an IC (no pins of its own) nobody types into it: its buffer counts as empty.
@@ -208,3 +183,33 @@ registerPart({
   },
   fpga: { noResource: true },
 });
+
+function simulateKeyboard(comp: CircuitComponentInstance, ctx: SimContext): void {
+  const level = (k: string): SignalValue => {
+    const i = comp.inputs.findIndex((p) => io5cPinKey(comp, p) === k);
+    return ctx.readBits(i, 1)[0];
+  };
+  const clk = level('clk');
+  const prev = comp.state.lastClk;
+  comp.state.lastClk = clk;
+  let buf = comp.state.kbdBuf ?? '';
+  if (level('clr') === 1) {
+    if (buf !== '' || comp.state.kbdCursor) {
+      comp.state.kbdBuf = '';
+      comp.state.kbdCursor = 0;
+    }
+    buf = '';
+  } else if (level('en') !== 0 && buf !== '') {
+    const go = comp.state.trigger === 'falling' ? prev === 1 && clk === 0 : prev === 0 && clk === 1;
+    if (go) {
+      buf = buf.slice(1);
+      comp.state.kbdBuf = buf;
+      if ((comp.state.kbdCursor ?? 0) > 0) comp.state.kbdCursor = (comp.state.kbdCursor ?? 0) - 1;
+    }
+  }
+  const c = buf === '' ? 0 : buf.charCodeAt(0);
+  comp.outputs.forEach((p, i) => {
+    if (io5cPinKey(comp, p) === 'avl') ctx.setOut(i, c !== 0 ? 1 : 0);
+    else ctx.setBitsOut(i, numberToBits(c & 0x7f, 7));
+  });
+}

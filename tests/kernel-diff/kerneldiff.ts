@@ -7,8 +7,9 @@ import '../fast-diff/det';
 // triggers, clocks, switches, constants, VCC / GND, LEDs, probes, splitters, tunnels; random wiring with feedback,
 // several drivers and width errors). The parts hooked since A-1c get random circuits of their own (A1C_GROUPS: the
 // plexers, the arithmetic parts, the register / counter / shift register, the memories and the RGB video / dot
-// matrix, the parts that run their own simulate, the tri-state buffers, the TTL chips), so the circuits above stay the
-// same. Hand-wired sets reach the rules random wiring rarely does (cm*, pb*, tb*, vm*, rm*, rn*).
+// matrix, the parts that run their own simulate, the tri-state buffers, the TTL chips, the I/O parts), so the
+// circuits above stay the same. Hand-wired sets reach the rules random wiring rarely does (cm*, pb*, tb*, vm*, rm*,
+// rn*).
 import { resetDet } from '../fast-diff/det';
 import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
@@ -431,6 +432,22 @@ const A1C_GROUPS: {
     // (wired to earlier parts: a chip of gates wired into itself makes a loop of pure parts)
     sameWidth: true,
     extra: ['clock', 'clock', 'vcc', 'gnd', 'switch', 'switch', 'flipFlopT'],
+  },
+  {
+    // A-1c-6d: the buzzer, the keyboard (a typed buffer now and then) and the terminal, through their own simulate
+    name: 'io',
+    types: ['buzzer', 'keyboard', 'keyboard', 'tty'],
+    setup: (c, _width, rnd) => {
+      const pick = <T,>(xs: T[]): T => xs[rnd(xs.length)];
+      const st = { ...c.state, trigger: pick(['rising', 'falling'] as const) as never };
+      if (c.type === 'keyboard' && rnd(3) !== 0) Object.assign(st, { kbdBuf: pick(['a', 'Hi!', 'x\ny', '\u0000z', 'long text 123']), kbdCursor: rnd(3) });
+      if (c.type === 'tty' && rnd(4) === 0) Object.assign(st, { ttyLines: ['ab', ''], ttyRow: rnd(2), ttyLast: pick(['', 'b']) });
+      return { ...c, state: st };
+    },
+    // The keyboard's OUT and the terminal's input are 7 bits
+    width: (k, rnd) => (k % 2 === 0 ? 7 : 1 + rnd(4)),
+    sameWidth: true,
+    extra: ['clock', 'clock', 'vcc', 'gnd', 'flipFlopT', 'counter'],
   },
 ];
 const A1C_BASE = ['switch', 'switch', 'constant', 'and', 'xor', 'not', 'flipFlopD', 'flipFlopT', 'probe', 'led', 'splitter'];
