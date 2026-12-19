@@ -4,7 +4,8 @@
 // Their texts are in text.ts and locales/ (Aşama 7f-1a).
 import { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
-import { partNamespace, registerPart, type PartAttribute, type PartDefinition } from '../registry';
+import { partNamespace, registerPart, type PartAttribute, type PartDefinition, type SimContext } from '../registry';
+import { compileSimulate } from '../shared/simKernel';
 import {
   ENG_PRESETS,
   evalTtl,
@@ -101,6 +102,23 @@ function ttlPart(chip: TtlChip): PartDefinition {
   };
   const pullUp = chip.pullUp;
   let outputDeps: Map<number, number[]> | undefined;
+  // inputs read as signal values (an open pin is x)
+  const simulate = (comp: CircuitComponentInstance, { readBits, setOut }: SimContext): void => {
+    const byKey = new Map(comp.inputs.map((p, i) => [ttlPinKeyOf(comp, p), i]));
+    // A sequential chip works on a copy of its stored state (the previous step's part may share the old object)
+    const prev = comp.state.ttlSeq;
+    const st = chip.seq ? (prev ? ttlSeqCopy(prev) : ttlSeqInit(chip)) : undefined;
+    const read = (key: string) => {
+      const i = byKey.get(key);
+      return i === undefined ? 'X' : readBits(i, 1)[0];
+    };
+    const outs = evalTtl(chip, comp.state.ttlVccGnd === true, read, st, { ...ttlRcOf(comp.state), now: ttlNow() });
+    if (st) comp.state.ttlSeq = st;
+    comp.outputs.forEach((p, i) => {
+      const v = outs.get(ttlPinKeyOf(comp, p));
+      if (v !== undefined) setOut(i, v);
+    });
+  };
   return {
     id,
     category: 'ttl',
@@ -135,23 +153,9 @@ function ttlPart(chip: TtlChip): PartDefinition {
       const p = comp.outputs[i];
       return ttlDelay(chip.id, p ? ttlPinOfKey(ttlPinKeyOf(comp, p)) : 0);
     },
-    // inputs read as signal values (an open pin is x)
-    simulate(comp, { readBits, setOut }) {
-      const byKey = new Map(comp.inputs.map((p, i) => [ttlPinKeyOf(comp, p), i]));
-      // A sequential chip works on a copy of its stored state (the previous step's part may share the old object)
-      const prev = comp.state.ttlSeq;
-      const st = chip.seq ? (prev ? ttlSeqCopy(prev) : ttlSeqInit(chip)) : undefined;
-      const read = (key: string) => {
-        const i = byKey.get(key);
-        return i === undefined ? 'X' : readBits(i, 1)[0];
-      };
-      const outs = evalTtl(chip, comp.state.ttlVccGnd === true, read, st, { ...ttlRcOf(comp.state), now: ttlNow() });
-      if (st) comp.state.ttlSeq = st;
-      comp.outputs.forEach((p, i) => {
-        const v = outs.get(ttlPinKeyOf(comp, p));
-        if (v !== undefined) setOut(i, v);
-      });
-    },
+    simulate,
+    // The kernel runs the chip's own simulate (not the monostable: it reads the live run clock)
+    kernel: chip.expire ? undefined : { compile: compileSimulate(simulate, !!chip.seq) },
     // Pins with a built-in pull-up (the 7447's BI'/RBO')
     net: pullUp
       ? { pinPull: (comp, p) => (pullUp.includes(ttlPinOfKey(ttlPinKeyOf(comp, p))) ? 1 : undefined) }

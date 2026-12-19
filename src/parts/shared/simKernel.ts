@@ -17,19 +17,23 @@ export function rawBit(k: KernelValues, net: number): SignalValue {
   return c === BIT_X ? 'X' : c === BIT_Z ? 'Z' : c === BIT_E ? 'E' : c;
 }
 
-/** The engine's stateChanged on a state's own fields: a key added or removed, a value that differs (arrays deep) */
+/** The engine's sameStateValue: the same value, or arrays of the same values (deep); other objects by identity */
+function sameValue(x: unknown, y: unknown): boolean {
+  if (Object.is(x, y)) return true;
+  if (!Array.isArray(x) || !Array.isArray(y) || x.length !== y.length) return false;
+  for (let i = 0; i < x.length; i++) if (!sameValue(x[i], y[i])) return false;
+  return true;
+}
+
+/** The engine's stateChanged on a state without memory pages (!sameState): a field differs, or the key counts do */
 function stateDiffers(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
-  const ka = Object.keys(a);
-  if (ka.length !== Object.keys(b).length) return true;
-  for (const key of ka) {
-    if (!(key in b)) return true;
-    const x = a[key];
-    const y = b[key];
-    if (x === y) continue;
-    if (Array.isArray(x) && Array.isArray(y) && x.length === y.length && x.every((v, i) => v === y[i])) continue;
-    return true;
+  let n = 0;
+  for (const key in a) {
+    if (!sameValue(a[key], b[key])) return true;
+    n++;
   }
-  return false;
+  for (const _key in b) n--;
+  return n !== 0;
 }
 
 /**

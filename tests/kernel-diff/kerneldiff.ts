@@ -7,8 +7,8 @@ import '../fast-diff/det';
 // triggers, clocks, switches, constants, VCC / GND, LEDs, probes, splitters, tunnels; random wiring with feedback,
 // several drivers and width errors). The parts hooked since A-1c get random circuits of their own (A1C_GROUPS: the
 // plexers, the arithmetic parts, the register / counter / shift register, the memories and the RGB video / dot
-// matrix, the parts that run their own simulate), so the circuits above stay the same. Hand-wired sets reach the rules
-// random wiring rarely does (cm*, pb*, vm*, rm*, rn*).
+// matrix, the parts that run their own simulate, the tri-state buffers, the TTL chips), so the circuits above stay the
+// same. Hand-wired sets reach the rules random wiring rarely does (cm*, pb*, tb*, vm*, rm*, rn*).
 import { resetDet } from '../fast-diff/det';
 import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
@@ -18,6 +18,8 @@ import { configureArithPins, configureMemPins, configurePlexer, configureRamPins
 import { configureDisplayPins } from '../../src/parts/shared/ioDisplay';
 import { configureBitExtender } from '../../src/parts/bitExtender/model';
 import { configureBitSelector } from '../../src/parts/bitSelector/model';
+import { TTL_CHIPS } from '../../src/parts/ttl/chips';
+import { configureTtlPins, placeTtlPins } from '../../src/parts/ttl/model';
 import { configureVideoPins, VIDEO_COLOR_MODELS, VIDEO_PAGE_SIZE, videoPinKey } from '../../src/parts/rgbVideo/model';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { setIcWarmStarts } from '../../src/kernel/ic';
@@ -416,6 +418,19 @@ const A1C_GROUPS: {
       return rnd(5) === 0 ? { ...c, state: { ...c.state, hiZ: rnd(2) === 0 } } : c;
     },
     extra: ['clock', 'flipFlopT', 'switch', 'constant'],
+  },
+  {
+    // A-1c-6c: the TTL chips, through their own simulate (not the monostable, which reads the run clock, nor a chip
+    // with a pulled-up pin); a quarter with their VCC / GND pins
+    name: 'ttl',
+    types: Object.values(TTL_CHIPS)
+      .filter((chip) => !chip.expire && !chip.pullUp)
+      .map((chip) => `ttl${chip.id}`),
+    setup: (c, _width, rnd) => placeTtlPins(rnd(4) === 0 ? configureTtlPins(c, { vccGnd: true }) : c),
+    width: () => 1,
+    // (wired to earlier parts: a chip of gates wired into itself makes a loop of pure parts)
+    sameWidth: true,
+    extra: ['clock', 'clock', 'vcc', 'gnd', 'switch', 'switch', 'flipFlopT'],
   },
 ];
 const A1C_BASE = ['switch', 'switch', 'constant', 'and', 'xor', 'not', 'flipFlopD', 'flipFlopT', 'probe', 'led', 'splitter'];
