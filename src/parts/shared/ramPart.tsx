@@ -30,6 +30,7 @@ import {
   type RamConfig,
   type RamType,
 } from './ram';
+import { compileRam } from './ramKernel';
 import { WIDTH_OPTIONS } from './widePin';
 
 const text = (id: string, key: string, params: Record<string, unknown> = {}): string => i18n.t(`${partNamespace(id as PartId)}:${key}`, params);
@@ -777,6 +778,7 @@ export function ramPartOf(id: PartId & RamType): PartDefinition {
     attributes: ROWS[id],
     // memory delay
     delay: () => 10,
+    kernel: { compile: compileRam },
     simulate: (comp, ctx) => {
       stepRam(comp, comp.inputs.map((p, i) => ctx.readBits(i, p.width ?? 1))).forEach((bits, i) => ctx.setBitsOut(i, bits));
     },

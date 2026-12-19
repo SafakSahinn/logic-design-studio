@@ -11,6 +11,7 @@ import { clockActs, getTrigger } from '../shared/memory';
 import { drawMemory } from '../shared/memoryDraw';
 import { configureRamPins, getRamConfig, numBits, placeRamPins, ramDefaults, ramLayout, ramPinKeys, ramPinPoints } from '../shared/ram';
 import { reconfigureRam } from '../shared/ramPart';
+import { compileRandom } from '../shared/ramKernel';
 import { WIDTH_OPTIONS } from '../shared/widePin';
 import { XOSHIRO_HDL_DEFAULT_SEED, xoshiroBumpSeed, xoshiroInitialState, xoshiroStep, xoshiroValue } from '../shared/xoshiro';
 import { PART_ID } from './id';
@@ -56,7 +57,7 @@ function randomStep(comp: CircuitComponentInstance): void {
  * edge with NXT not 0 steps the xoshiro256++ generator; the output is the low bits of its 64-bit value. The seed is
  * read again only when RST goes from 0 to 1 (a seed of 0 then picks a new time seed).
  */
-function stepRandom(comp: CircuitComponentInstance, ins: SignalValue[][]): SignalValue[][] {
+export function stepRandom(comp: CircuitComponentInstance, ins: SignalValue[][]): SignalValue[][] {
   const cfg = getRamConfig(comp);
   const keys = ramPinKeys(comp.type, cfg).inputs;
   const st = comp.state;
@@ -239,6 +240,7 @@ registerPart({
   attributes: [widthRow, seedRow, triggerRow],
   // 4 time units
   delay: () => 4,
+  kernel: { compile: (comp, k, io) => compileRandom(comp, k, io, stepRandom) },
   simulate: (comp, ctx) => {
     stepRandom(comp, comp.inputs.map((p, i) => ctx.readBits(i, p.width ?? 1))).forEach((bits, i) => ctx.setBitsOut(i, bits));
   },

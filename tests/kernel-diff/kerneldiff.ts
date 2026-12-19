@@ -6,13 +6,13 @@ import '../fast-diff/det';
 // input counts, negated inputs, widths, output modes and XOR rules, NOT and buffer, the four flip-flops with random
 // triggers, clocks, switches, constants, VCC / GND, LEDs, probes, splitters, tunnels; random wiring with feedback,
 // several drivers and width errors). The parts hooked since A-1c get random circuits of their own (A1C_GROUPS: the
-// plexers, the arithmetic parts and the register / counter / shift register so far), so the circuits above stay the same.
+// plexers, the arithmetic parts, the register / counter / shift register and the memories so far), so the circuits above stay the same.
 import { resetDet } from '../fast-diff/det';
 import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
 import { CIRCUIT_PRESETS, createClockRunner, createComponentInstance, setBitWidth, setKernelRuns, setRtcClock, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
-import { configureArithPins, configureMemPins, configurePlexer, configureSplitter } from '../../src/parts';
+import { configureArithPins, configureMemPins, configurePlexer, configureRamPins, configureSplitter, ramPinKeys } from '../../src/parts';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 
 type C = CircuitComponentInstance;
@@ -283,6 +283,47 @@ const A1C_GROUPS: {
     // up/down pins mostly get a defined level, now steady, now toggling; more constants for random values to load
     extra: ['clock', 'clock', 'vcc', 'gnd', 'flipFlopT', 'flipFlopT', 'constant', 'constant'],
   },
+  {
+    name: 'ram',
+    // (the RAM twice: it has the most rules)
+    types: ['ram', 'ram', 'rom', 'dualRam', 'random'],
+    setup: (c, width, rnd) => {
+      const pick = <T,>(xs: T[]): T => xs[rnd(xs.length)];
+      if (c.type === 'random') {
+        c = configureRamPins(c, { dataWidth: width });
+        return updatePinPositions({ ...c, state: { ...c.state, trigger: TRIGGERS[rnd(4)] as never, randomSeed: pick([0, 1 + rnd(1000), -1 - rnd(1000)]) } });
+      }
+      // The address mostly as wide as the circuit (its switches and constants drive it), else 2 to 5 bits
+      const addrWidth = width >= 2 && width <= 24 && rnd(3) !== 0 ? width : 2 + rnd(4);
+      c = configureRamPins(c, {
+        addrWidth,
+        dataWidth: width,
+        dataBus: pick(['separate', 'separate', 'controlled', 'bidir'] as const),
+        trigger: TRIGGERS[rnd(4)] as never,
+        byteEnables: rnd(2) === 1,
+        clearPin: rnd(3) === 0,
+      });
+      const st = { ...c.state, ramAsyncRead: rnd(3) === 0, ramReadBehavior: pick(['raw', 'war'] as const) };
+      // Now and then preloaded words (some past the data width, as an older file may hold), a stored output, a current address
+      if (rnd(2) === 0) {
+        const pages: Record<string, number[]> = {};
+        const n = 2 ** addrWidth;
+        for (let j = 0; j < 1 + rnd(3); j++) {
+          const page = rnd(Math.ceil(n / 256));
+          pages[String(page)] = Array.from({ length: 256 }, () => (rnd(6) === 0 ? 0 : rnd(2 ** Math.min(width, 30)) + (rnd(8) === 0 ? 2 ** 31 : 0)));
+        }
+        st.memPages = pages;
+      }
+      if (rnd(4) === 0) st.memOut = Array.from({ length: c.type === 'dualRam' ? 2 : 1 }, () => Array.from({ length: width }, () => pick([0, 1, 'X', 'Z', 'E'] as SignalValue[])));
+      if (rnd(4) === 0) st.memCurrent = rnd(2 ** addrWidth);
+      if (rnd(5) === 0) st.lastClk = pick([0, 1, 'X'] as SignalValue[]);
+      return updatePinPositions({ ...c, state: st });
+    },
+    // A sixth of the circuits 32 bits wide (the data's edge), every other one 9 to 16 (byte enables), the rest 1 to 8
+    width: (k, rnd) => (k % 6 === 0 ? 32 : k % 2 === 0 ? 9 + rnd(8) : 1 + rnd(8)),
+    sameWidth: true,
+    extra: ['clock', 'clock', 'vcc', 'gnd', 'vcc', 'flipFlopT', 'flipFlopT', 'counter', 'counter', 'constant'],
+  },
 ];
 const A1C_BASE = ['switch', 'switch', 'constant', 'and', 'xor', 'not', 'flipFlopD', 'flipFlopT', 'probe', 'led', 'splitter'];
 A1C_GROUPS.forEach((g, gi) => {
@@ -358,6 +399,115 @@ A1C_GROUPS.forEach((g, gi) => {
           link(cnt, 1, probe, 0);
           runCase(`${p} w${width} ${goal} ${dir}${loads ? ' load' : ''} [counter]`, comps, wires, 24);
         }
+}
+
+/**
+ * RAMs wired by hand, so that words get written and read back (random wiring rarely gives a defined address, data and
+ * write enable at a clock edge): a counter steps the address on the falling clock edge, another counts the data on the
+ * rising one, T flip-flops give write enables at half and a quarter of the clock rate. RAM and dual-port RAM (port 1 on
+ * the same address, its own write enable) with each trigger and read (raw, war, asynchronous), 8 bits, and 16 bits with
+ * byte enables (one fixed on, one toggling); a ROM with preloaded words.
+ */
+{
+  let n = 0;
+  const cases: { type: 'ram' | 'dualRam' | 'rom'; trigger: string; read: string; width: number; clear: boolean }[] = [];
+  for (const type of ['ram', 'dualRam'] as const)
+    for (const trigger of TRIGGERS)
+      for (const read of ['raw', 'war', 'async'])
+        for (const width of [8, 16]) cases.push({ type, trigger, read, width, clear: read === 'raw' && width === 16 });
+  for (const width of [1, 8, 32]) cases.push({ type: 'rom', trigger: 'rising', read: 'raw', width, clear: false });
+  for (const cs of cases) {
+    resetDet(280000 + n);
+    const rnd = (m: number) => Math.floor(Math.random() * m);
+    const p = `rm${n++}`;
+    const at = (type: string, i: number) => createComponentInstance(type as never, 800 + 400 * i, 400, undefined, `${p}_${type}${i}`);
+    const clk = at('clock', 0);
+    const vcc = at('vcc', 1);
+    const gnd = at('gnd', 2);
+    const t1 = at('flipFlopT', 3);
+    const t2 = at('flipFlopT', 4);
+    let ca = configureMemPins(at('counter', 5), { width: 3 });
+    ca = updatePinPositions({ ...ca, state: { ...ca.state, trigger: 'falling' as never } });
+    const cd = updatePinPositions(configureMemPins(at('counter', 6), { width: cs.width }));
+    const cfg = { addrWidth: 3, dataWidth: cs.width, dataBus: 'separate' as const, trigger: cs.trigger as never, byteEnables: cs.width > 8, clearPin: cs.clear };
+    let mem = configureRamPins(at(cs.type, 7), cfg);
+    const st = { ...mem.state, ramAsyncRead: cs.read === 'async', ramReadBehavior: (cs.read === 'war' ? 'war' : 'raw') as never };
+    if (cs.type === 'rom') st.memPages = { 0: Array.from({ length: 256 }, () => rnd(2 ** Math.min(cs.width, 30))) };
+    mem = updatePinPositions({ ...mem, state: st });
+    const probe = at('probe', 8);
+    const comps = [clk, vcc, gnd, t1, t2, ca, cd, mem, probe];
+    const wires: W[] = [];
+    const link = (from: C, o: number, to: C, i: number) =>
+      wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 } as W);
+    const keys = ramPinKeys(cs.type, cfg).inputs;
+    const pin = (key: string, from: C) => {
+      const i = keys.indexOf(key);
+      if (i >= 0) link(from, 0, mem, i);
+    };
+    link(vcc, 0, t1, 0);
+    link(clk, 0, t1, 1);
+    link(vcc, 0, t2, 0);
+    link(t1, 0, t2, 1);
+    // counters: d, clk, clr, ld, ct, ud
+    for (const c of [ca, cd]) {
+      link(clk, 0, c, 1);
+      link(gnd, 0, c, 2);
+      link(gnd, 0, c, 3);
+      link(vcc, 0, c, 4);
+      link(vcc, 0, c, 5);
+    }
+    pin('a', ca);
+    pin('a1', ca);
+    pin('din', cd);
+    pin('din1', cd);
+    pin('oe', vcc);
+    pin('oe1', t2);
+    pin('we', t2);
+    pin('we1', t1);
+    pin('clk', clk);
+    pin('clk1', clk);
+    pin('clr', gnd);
+    for (let i = 0; i < 4; i++) pin(`be${i}`, i % 2 === 0 ? vcc : t1);
+    link(mem, 0, probe, 0);
+    runCase(`${p} w${cs.width} ${cs.trigger} ${cs.read} [${cs.type}]`, comps, wires, 32);
+  }
+}
+
+/**
+ * Random generators wired by hand: each trigger (the generator has edge triggers only: a level one acts as rising), the
+ * clock pin on the clock or held at 1, NXT on or toggling, RST off or toggling, a fixed seed or one from the time
+ */
+{
+  let n = 0;
+  for (const trigger of TRIGGERS)
+    for (const steady of [false, true])
+      for (const toggles of [false, true]) {
+        resetDet(290000 + n);
+        const p = `rn${n++}`;
+        const at = (type: string, i: number) => createComponentInstance(type as never, 800 + 400 * i, 400, undefined, `${p}_${type}${i}`);
+        const clk = at('clock', 0);
+        const vcc = at('vcc', 1);
+        const gnd = at('gnd', 2);
+        const t1 = at('flipFlopT', 3);
+        const t2 = at('flipFlopT', 4);
+        let rg = configureRamPins(at('random', 5), { dataWidth: 16 });
+        rg = updatePinPositions({ ...rg, state: { ...rg.state, trigger: trigger as never, randomSeed: toggles ? 0 : 1234 } });
+        const probe = at('probe', 6);
+        const comps = [clk, vcc, gnd, t1, t2, rg, probe];
+        const wires: W[] = [];
+        const link = (from: C, o: number, to: C, i: number) =>
+          wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 } as W);
+        link(vcc, 0, t1, 0);
+        link(clk, 0, t1, 1);
+        link(vcc, 0, t2, 0);
+        link(t1, 0, t2, 1);
+        // random: ck, nxt, rst
+        link(steady ? vcc : clk, 0, rg, 0);
+        link(toggles ? t1 : vcc, 0, rg, 1);
+        link(toggles ? t2 : gnd, 0, rg, 2);
+        link(rg, 0, probe, 0);
+        runCase(`${p} ${trigger}${steady ? ' steady' : ''}${toggles ? ' toggles' : ''} [random]`, comps, wires, 24);
+      }
 }
 
 const ran = total - unsupported.length - loops;
