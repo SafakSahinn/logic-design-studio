@@ -1,4 +1,5 @@
 // Adder model: the bit-level sum (shared/arith.ts bitSum), its HDL function, symbol and labels.
+import { BIT_E, readBit, widthMask } from '../../kernel/types';
 import { getArithConfig, bitSum } from '../shared/arith';
 import { arithHdlTools, type ArithFunction, type ArithHdlInfo, type ArithSpec } from '../shared/arithPart';
 
@@ -21,6 +22,22 @@ export const adderSpec: ArithSpec = {
   compute: (_comp, ins) => {
     const { sum, carry } = bitSum(ins[0], ins[1], ins[2][0]);
     return [sum, [carry]];
+  },
+  // Kernel: fully defined operands and a carry in that is not E in plain arithmetic (an x one counts as 0)
+  kernelFast: (comp, k, [aNet, bNet, cNet], [sSlot, cSlot]) => {
+    const w = getArithConfig(comp).width;
+    const mask = widthMask(w);
+    const top = 2 ** w;
+    return () => {
+      if (aNet < 0 || bNet < 0 || (k.d[aNet] & mask) !== mask || (k.d[bNet] & mask) !== mask) return false;
+      let c = readBit(k, cNet);
+      if (c === BIT_E) return false;
+      if (c !== 1) c = 0;
+      const s = ((k.v[aNet] & mask) >>> 0) + ((k.v[bNet] & mask) >>> 0) + c;
+      k.out(sSlot, mask, s & mask, 0, 0);
+      k.out(cSlot, 1, s >= top ? 1 : 0, 0, 0);
+      return true;
+    };
   },
   hdl: (info) => rippleFunction('+', info),
   decorate: ({ ln, portLabel }) => ({

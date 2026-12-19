@@ -1,6 +1,7 @@
 // Comparator model: A > B, A = B, A < B from the most significant bit down (signed by default), and
 // the ordered compare the min / max shares in HDL; its HDL function and labels.
 import type { SignalValue } from '../../types/logic';
+import { widthMask } from '../../kernel/types';
 import { getArithConfig, getArithMode, isLevel } from '../shared/arith';
 import { arithHdlTools, arithModeRow, type ArithFunction, type ArithHdlInfo, type ArithSpec } from '../shared/arithPart';
 
@@ -54,6 +55,22 @@ export const comparatorSpec: ArithSpec = {
       }
     }
     return res.map((v) => [v]);
+  },
+  // Kernel: fully defined operands compared as numbers (signed: sign-extended from the top bit)
+  kernelFast: (comp, k, [aNet, bNet], [gtSlot, eqSlot, ltSlot]) => {
+    const w = getArithConfig(comp).width;
+    const mask = widthMask(w);
+    const sh = 32 - w;
+    const signed = getArithMode(comp) !== 'unsigned';
+    return () => {
+      if (aNet < 0 || bNet < 0 || (k.d[aNet] & mask) !== mask || (k.d[bNet] & mask) !== mask) return false;
+      const a = signed ? (k.v[aNet] << sh) >> sh : (k.v[aNet] & mask) >>> 0;
+      const b = signed ? (k.v[bNet] << sh) >> sh : (k.v[bNet] & mask) >>> 0;
+      k.out(gtSlot, 1, a > b ? 1 : 0, 0, 0);
+      k.out(eqSlot, 1, a === b ? 1 : 0, 0, 0);
+      k.out(ltSlot, 1, a < b ? 1 : 0, 0, 0);
+      return true;
+    };
   },
   hdl: (info) =>
     orderFunction(

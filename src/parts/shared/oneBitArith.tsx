@@ -1,7 +1,9 @@
 // The fixed 1-bit adders and subtractors (half / full adder, half / full subtractor) as registry parts (Aşama 7e-7):
 // they share the bit-level sum / difference, a generic DIP chip body, their gate-level HDL and their Boolean
 // formulas; each part module (src/parts/<id>) gives only its kind and its texts.
-import type { PinDefinition } from '../../types/circuit';
+import { BIT_E, readBit, type KernelIo, type KernelPart, type KernelValues } from '../../kernel/types';
+import type { CircuitComponentInstance, PinDefinition } from '../../types/circuit';
+import type { SignalValue } from '../../types/logic';
 import type { PartId } from '../ids';
 import type { DrawContext, PartDefinition } from '../registry';
 import { bitDiff, bitSum } from './arith';
@@ -67,6 +69,54 @@ function drawChip(width: number, height: number, code: string, title: string, { 
   );
 }
 
+/**
+ * The part on the compiled kernel: A, B (and Cin / Bin) read as 1-bit inputs (a floating bit reads x, so an open carry
+ * / borrow in counts as 0, as raw 'Z' does); defined bits in plain arithmetic, the others through bitSum / bitDiff
+ */
+function compileOneBit(sub: boolean) {
+  return (comp: CircuitComponentInstance, k: KernelValues, io: KernelIo): KernelPart | undefined => {
+    const nets: number[] = [];
+    for (let i = 0; i < comp.inputs.length; i++) {
+      const ni = io.readAt(i, 1);
+      if (ni === undefined) return undefined;
+      nets.push(ni);
+    }
+    const [aNet, bNet] = nets;
+    const cNet = nets.length > 2 ? nets[2] : -1;
+    const [s0, s1] = io.outSlot;
+    const sig = (b: number): SignalValue => (b === 0 || b === 1 ? b : b === BIT_E ? 'E' : 'X');
+    const put = (slot: number, b: SignalValue) => {
+      if (b === 0 || b === 1) k.out(slot, 1, b, 0, 0);
+      else k.out(slot, 0, 0, 0, b === 'E' ? 1 : 0);
+    };
+    return {
+      eval(): boolean {
+        const a = readBit(k, aNet);
+        const b = readBit(k, bNet);
+        // An undefined carry / borrow in counts as 0 unless it is E
+        let c = readBit(k, cNet);
+        if (c !== 0 && c !== 1 && c !== BIT_E) c = 0;
+        if ((a === 0 || a === 1) && (b === 0 || b === 1) && (c === 0 || c === 1)) {
+          const r = sub ? a - b - c : a + b + c;
+          k.out(s0, 1, r & 1, 0, 0);
+          k.out(s1, 1, sub ? (r < 0 ? 1 : 0) : r >> 1, 0, 0);
+          return false;
+        }
+        if (sub) {
+          const { diff, borrow } = bitDiff([sig(a)], [sig(b)], sig(c));
+          put(s0, diff[0]);
+          put(s1, borrow);
+        } else {
+          const { sum, carry } = bitSum([sig(a)], [sig(b)], sig(c));
+          put(s0, sum[0]);
+          put(s1, carry);
+        }
+        return false;
+      },
+    };
+  };
+}
+
 /** A 1-bit adder or subtractor; `id` is one of halfAdder, fullAdder, halfSubtractor, fullSubtractor */
 export function oneBitArithPart(id: PartId, kind: OneBitKind): PartDefinition {
   const { sub, full } = kind;
@@ -93,6 +143,7 @@ export function oneBitArithPart(id: PartId, kind: OneBitKind): PartDefinition {
         setOut(1, carry);
       }
     },
+    kernel: { compile: compileOneBit(sub) },
     // Gates; an open carry / borrow in reads 0 without a note, like the simulator
     hdl: (_comp, ctx) => {
       if (!full) {

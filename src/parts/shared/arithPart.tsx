@@ -5,6 +5,7 @@ import type React from 'react';
 import i18n, { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
+import { readInput, widthMask, type KernelIo, type KernelPart, type KernelValues } from '../../kernel/types';
 import type { PartId } from '../ids';
 import { partNamespace, type DrawContext, type HdlContext, type HdlLang, type PartAttrEdit, type PartAttribute, type PartDefinition, type SimContext } from '../registry';
 import {
@@ -276,11 +277,74 @@ export interface ArithSpec {
   groupKey?(comp: CircuitComponentInstance): string;
   /** More values for the report group text */
   groupParams?(comp: CircuitComponentInstance): Record<string, unknown>;
+  /**
+   * A fast path on the compiled kernel: for the given input nets (read at their pins' widths) and output slots, a
+   * function that computes the outputs and returns true, or returns false (the inputs it does not handle, as undefined
+   * bits) so that compute runs instead
+   */
+  kernelFast?(comp: CircuitComponentInstance, k: KernelValues, nets: readonly number[], slots: readonly number[]): () => boolean;
 }
 
 function simulateArith(spec: ArithSpec) {
   return (comp: CircuitComponentInstance, ctx: SimContext) => {
     spec.compute(comp, comp.inputs.map((p, i) => ctx.readBits(i, p.width ?? 1))).forEach((bits, i) => ctx.setBitsOut(i, bits));
+  };
+}
+
+// ---- On the compiled kernel (v2.0 A-1c): compute on bits read from the planes, or the part's fast path
+
+/** The bits an input net holds as readBits reads them (LSB first; a floating bit reads x) */
+export function kernelBits(k: KernelValues, net: number, w: number, buf: Int32Array): SignalValue[] {
+  readInput(k, net, widthMask(w), buf);
+  const bits = new Array<SignalValue>(w);
+  for (let i = 0; i < w; i++) bits[i] = (buf[0] >>> i) & 1 ? (((buf[1] >>> i) & 1) as 0 | 1) : (buf[2] >>> i) & 1 ? 'E' : 'X';
+  return bits;
+}
+
+/** Drives an output slot with bits as setBitsOut does (a 1-bit output takes bit 0) */
+export function kernelOutBits(k: KernelValues, slot: number, bits: readonly SignalValue[]): void {
+  let d = 0;
+  let v = 0;
+  let z = 0;
+  let e = 0;
+  for (let i = 0; i < bits.length && i < 32; i++) {
+    const b = bits[i];
+    if (b === 0) d |= 1 << i;
+    else if (b === 1) {
+      d |= 1 << i;
+      v |= 1 << i;
+    } else if (b === 'Z') z |= 1 << i;
+    else if (b === 'E') e |= 1 << i;
+  }
+  k.out(slot, d, v, z, e);
+}
+
+/**
+ * simulateArith on the kernel: each input read at its pin's width (a pin whose 1-bit read meets a wider net keeps the
+ * part on the engine), the part's fast path first when it has one
+ */
+function compileArith(spec: ArithSpec) {
+  return (comp: CircuitComponentInstance, k: KernelValues, io: KernelIo): KernelPart | undefined => {
+    const widths = comp.inputs.map((p) => p.width ?? 1);
+    const nets: number[] = [];
+    for (let i = 0; i < widths.length; i++) {
+      const ni = io.readAt(i, widths[i]);
+      if (ni === undefined) return undefined;
+      nets.push(ni);
+    }
+    const slots = io.outSlot;
+    const buf = new Int32Array(3);
+    const fast = spec.kernelFast?.(comp, k, nets, slots);
+    return {
+      eval(): boolean {
+        if (fast && fast()) return false;
+        const ins = nets.map((ni, i) => kernelBits(k, ni, widths[i], buf));
+        spec.compute(comp, ins).forEach((bits, i) => {
+          if (i < slots.length) kernelOutBits(k, slots[i], bits);
+        });
+        return false;
+      },
+    };
   };
 }
 
@@ -326,6 +390,7 @@ export function arithPart(id: PartId & ArithType, spec: ArithSpec): PartDefiniti
     attributes: [arithWidthRow, ...(spec.rows ?? [])],
     pure: true,
     simulate: simulateArith(spec),
+    kernel: { compile: compileArith(spec) },
     delay: arithDelay,
     hdl: (c, ctx) => arithHdl(c, ctx, spec.hdl, spec.hdlComment),
     analysis: {

@@ -6,12 +6,12 @@ import '../fast-diff/det';
 // input counts, negated inputs, widths, output modes and XOR rules, NOT and buffer, the four flip-flops with random
 // triggers, clocks, switches, constants, VCC / GND, LEDs, probes, splitters, tunnels; random wiring with feedback,
 // several drivers and width errors). The parts hooked since A-1c get random circuits of their own (A1C_GROUPS: the
-// plexers so far), so the circuits above stay the same.
+// plexers and the arithmetic parts so far), so the circuits above stay the same.
 import { resetDet } from '../fast-diff/det';
 import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
 import { CIRCUIT_PRESETS, createClockRunner, createComponentInstance, setBitWidth, setKernelRuns, setRtcClock, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
-import { configurePlexer, configureSplitter } from '../../src/parts';
+import { configureArithPins, configurePlexer, configureSplitter } from '../../src/parts';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 
 type C = CircuitComponentInstance;
@@ -141,7 +141,11 @@ function runCase(name: string, comps: C[], wires: W[], ticks: number) {
  * Random wiring: most inputs get a random output (some two, some none). An input reads mostly an earlier part or a
  * flip-flop (feedback through state), now and then any part (a loop of gates, which fast mode runs in unit delay).
  */
-function wireRandomly(prefix: string, comps: C[]): W[] {
+/**
+ * Random wires; with `sameWidth` an input reads only an earlier part or a flip-flop (no loop of pure parts) and takes a
+ * driver of its own width 6 times in 7 when there is one
+ */
+function wireRandomly(prefix: string, comps: C[], sameWidth = false): W[] {
   const rnd = (n: number) => Math.floor(Math.random() * n);
   const outs = comps.flatMap((c, ci) => c.outputs.map((p) => [c, p, ci] as const));
   const wires: W[] = [];
@@ -152,7 +156,11 @@ function wireRandomly(prefix: string, comps: C[]): W[] {
       if (outs.length === 0 || Math.random() < 0.12) continue;
       const drivers = Math.random() < 0.08 ? 2 : 1;
       for (let d = 0; d < drivers; d++) {
-        const pool = earlier.length > 0 && Math.random() < 0.95 ? earlier : outs;
+        let pool = earlier.length > 0 && (sameWidth || Math.random() < 0.95) ? earlier : outs;
+        if (sameWidth && rnd(7) !== 0) {
+          const fit = pool.filter(([, op]) => (op.width ?? 1) === (p.width ?? 1));
+          if (fit.length > 0) pool = fit;
+        }
         const [oc, op] = pool[rnd(pool.length)];
         wires.push({ id: `${prefix}_w${wid++}`, fromCompId: oc.id, fromPinId: op.id, toCompId: c.id, toPinId: p.id, value: 0 } as W);
       }
@@ -208,7 +216,15 @@ for (let k = 0; k < FUZZ; k++) {
  * group's parts with random settings among switches, constants, clocks, a few gates and flip-flops, and probes
  */
 const A1C_FUZZ = Number(process.env.KERNEL_DIFF_FUZZ_A1C ?? 600);
-const A1C_GROUPS: { name: string; types: string[]; setup: (c: C, width: number, rnd: (n: number) => number) => C }[] = [
+const A1C_GROUPS: {
+  name: string;
+  types: string[];
+  setup: (c: C, width: number, rnd: (n: number) => number) => C;
+  /** The circuit's width (default: every other one 2 to 8 bits) */
+  width?: (k: number, rnd: (n: number) => number) => number;
+  /** Inputs mostly wired to drivers of their own width */
+  sameWidth?: boolean;
+}[] = [
   {
     name: 'plexer',
     types: ['multiplexer', 'demultiplexer', 'decoder', 'priorityEncoder'],
@@ -219,13 +235,31 @@ const A1C_GROUPS: { name: string; types: string[]; setup: (c: C, width: number, 
       return updatePinPositions({ ...c, state: { ...c.state, plexDisabled: rnd(2) ? 'Z' : '0', plexTristate: rnd(2) === 1 } });
     },
   },
+  {
+    name: 'arith',
+    types: [
+      'adder', 'subtractor', 'multiplier', 'divider', 'negator', 'absolute', 'comparator', 'minMax', 'shifter', 'squareRoot',
+      'exponentiator', 'bitAdder', 'bitFinder', 'alu', 'halfAdder', 'fullAdder', 'halfSubtractor', 'fullSubtractor',
+    ],
+    setup: (c, width, rnd) => {
+      if (['halfAdder', 'fullAdder', 'halfSubtractor', 'fullSubtractor'].includes(c.type)) return c;
+      c = configureArithPins(c, { width, inputs: 1 + rnd(4) });
+      const mode = ['signed', 'unsigned', 'signedUnsigned'][rnd(3)] as never;
+      const shiftType = ['ll', 'lr', 'ar', 'rl', 'rr'][rnd(5)] as never;
+      const findType = ['low1', 'high1', 'low0', 'high0'][rnd(4)] as never;
+      return updatePinPositions({ ...c, state: { ...c.state, arithMode: mode, shiftType, findType } });
+    },
+    // A fifth of the circuits 32 bits wide (the fast paths' edge), the others 1 to 8
+    width: (k, rnd) => (k % 5 === 0 ? 32 : k % 2 === 0 ? 2 + rnd(7) : 1),
+    sameWidth: true,
+  },
 ];
 const A1C_BASE = ['switch', 'switch', 'constant', 'and', 'xor', 'not', 'flipFlopD', 'flipFlopT', 'probe', 'led', 'splitter'];
 A1C_GROUPS.forEach((g, gi) => {
   for (let k = 0; k < A1C_FUZZ; k++) {
     resetDet(170000 + 10000 * gi + k);
     const rnd = (n: number) => Math.floor(Math.random() * n);
-    const width = k % 2 === 0 ? 2 + rnd(7) : 1;
+    const width = g.width ? g.width(k, rnd) : k % 2 === 0 ? 2 + rnd(7) : 1;
     const pool = [...g.types, ...g.types, ...g.types, ...A1C_BASE];
     const comps: C[] = [createComponentInstance('clock' as never, 0, 0, 'clk', `${g.name}${k}_clk`)];
     const size = 4 + rnd(12);
@@ -234,7 +268,7 @@ A1C_GROUPS.forEach((g, gi) => {
       let c = createComponentInstance(type as never, 800 + 400 * i, 400 * (1 + (i % 5)), undefined, `${g.name}${k}_c${i}`);
       if (g.types.includes(type)) c = g.setup(c, width, rnd);
       if (type.startsWith('flipFlop')) c = { ...c, state: { ...c.state, trigger: TRIGGERS[rnd(4)] as never } };
-      if (type === 'switch' || type === 'constant') c = { ...c, state: { ...c.state, on: rnd(2) === 1, inputValue: rnd(1 << width), constantValue: rnd(1 << width) } };
+      if (type === 'switch' || type === 'constant') c = { ...c, state: { ...c.state, on: rnd(2) === 1, inputValue: rnd(2 ** width), constantValue: rnd(2 ** width) } };
       if (type === 'splitter' && width > 1) c = updatePinPositions(configureSplitter(c, { incoming: width, fanout: 2 + rnd(2) }));
       if (width > 1 && ['and', 'xor', 'not', 'switch', 'constant', 'led'].includes(type) && rnd(3) !== 0) {
         try {
@@ -245,7 +279,7 @@ A1C_GROUPS.forEach((g, gi) => {
       }
       comps.push(c);
     }
-    runCase(`${g.name}${k} w${width} [${comps.map((c) => c.type).join(',')}]`, comps, wireRandomly(`${g.name}${k}`, comps), 24);
+    runCase(`${g.name}${k} w${width} [${comps.map((c) => c.type).join(',')}]`, comps, wireRandomly(`${g.name}${k}`, comps, g.sameWidth), 24);
   }
 });
 

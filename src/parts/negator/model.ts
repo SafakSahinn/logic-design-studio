@@ -1,6 +1,7 @@
 // Negator model: the two's complement of the input, also bit by bit for undefined inputs, shared with
 // the absolute value; its HDL function and label.
 import type { SignalValue } from '../../types/logic';
+import { widthMask } from '../../kernel/types';
 import { bigToBits, bitsToBig, getArithConfig, isLevel } from '../shared/arith';
 import type { ArithSpec } from '../shared/arithPart';
 
@@ -40,6 +41,15 @@ export const negatorSpec: ArithSpec = {
     const x = ins[0];
     if (x.every(isLevel)) return [bigToBits(-bitsToBig(x), w)];
     return [bitwiseNegate(x, false)];
+  },
+  // Kernel: a fully defined input negated as a number
+  kernelFast: (comp, k, [xNet], [outSlot]) => {
+    const mask = widthMask(getArithConfig(comp).width);
+    return () => {
+      if (xNet < 0 || (k.d[xNet] & mask) !== mask) return false;
+      k.out(outSlot, mask, -k.v[xNet] & mask, 0, 0);
+      return true;
+    };
   },
   hdl: ({ w }) => ({ params: [w], outWidths: [w], vLocals: [], vBody: ['$R = -p0;'], hLocals: [], hBody: ['return std_logic_vector(0 - unsigned(p0));'] }),
   decorate: ({ portLabel }) => ({ labels: [portLabel('out', '-x', false)] }),
