@@ -5,6 +5,7 @@ const { pathToFileURL } = require('url');
 const fs = require('fs');
 const { createTelnetHub } = require('./telnetServer.cjs');
 const { createToolRunner } = require('./toolRunner.cjs');
+const { createRv32iCompiler } = require('./rv32iCompiler.cjs');
 const distHtml = path.join(__dirname, '../dist/index.html');
 const isDev = process.env.NODE_ENV === 'development' || (!app.isPackaged && !fs.existsSync(distHtml));
 
@@ -62,6 +63,7 @@ ipcMain.on('lds-net:hello', (e) => {
   if (fromPage(e)) {
     telnet.closeAll();
     tools.cancelAll();
+    compiler.cancelAll();
   }
 });
 ipcMain.on('lds-net:open', (e, msg) => {
@@ -229,6 +231,17 @@ ipcMain.handle('lds-tool:probe', (e, tool) => (fromAppFrame(e) ? tools.probe(Str
 ipcMain.handle('lds-tool:run', (e, req) => (fromAppFrame(e) ? tools.run(req) : { error: { kind: 'bad-request', message: 'Not from the app page' } }));
 ipcMain.handle('lds-tool:cancel', (e, runId) => (fromAppFrame(e) ? tools.cancel(String(runId)) : false));
 
+// The C / C++ compiler of the RV32I template (v2.0 step C-3b): see electron/rv32iCompiler.cjs. Not the generic
+// lds-tool:run: the page sends only sources and an optimization level, every clang flag is built here. Packaged, the
+// trimmed LLVM and the toolchain folder sit in the app's resources (step C-3d); in development the repo's
+// toolchain/rv32i and an installed LLVM are used.
+const compiler = createRv32iCompiler({ readSettings, resourcesPath: app.isPackaged ? process.resourcesPath : undefined, packaged: app.isPackaged });
+ipcMain.handle('lds-cc:probe', (e) => (fromAppFrame(e) ? compiler.probe() : { available: false, reason: 'no-clang', optimizations: [] }));
+ipcMain.handle('lds-cc:compile', (e, req) =>
+  fromAppFrame(e) ? compiler.compile(req) : { ok: false, error: { kind: 'bad-request', message: 'Not from the app page' }, log: '', diagnostics: [] },
+);
+ipcMain.handle('lds-cc:cancel', (e, runId) => (fromAppFrame(e) ? compiler.cancel(String(runId)) : false));
+
 // Vendor FPGA tools (Aşama 6k-1): which installs were found, a version check, and the "where is it" setting. The
 // page never sends a path: it asks this process to open its own folder dialog, and only a folder that holds a
 // known vendor executable is stored (settings.vendorPaths).
@@ -302,6 +315,7 @@ function createWindow() {
   mainWindow.on('closed', () => {
     telnet.closeAll();
     tools.cancelAll();
+    compiler.cancelAll();
     mainWindow = null;
   });
 
@@ -326,6 +340,7 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => {
   telnet.closeAll();
   tools.cancelAll();
+  compiler.cancelAll();
   if (process.platform !== 'darwin') {
     app.quit();
   }

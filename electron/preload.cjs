@@ -60,3 +60,17 @@ contextBridge.exposeInMainWorld('ldsTool', {
   vendorHwServer: () => ipcRenderer.invoke('lds-tool:vendor-hw-server'),
   onProgress: listen('lds-tool:progress', (cb, p) => cb(p.runId, p.progress)),
 });
+
+// The RV32I C / C++ compiler (v2.0 step C-3b): see src/tools/rv32iCompile.ts and electron/rv32iCompiler.cjs.
+// Only source files, an optimization level and a time limit cross; the main process builds the clang command line.
+contextBridge.exposeInMainWorld('ldsCc', {
+  probe: () => ipcRenderer.invoke('lds-cc:probe'),
+  compile: (req) =>
+    ipcRenderer.invoke('lds-cc:compile', {
+      runId: String(req && req.runId),
+      files: plainFiles(req && req.files),
+      optimization: req && req.optimization !== undefined ? String(req.optimization) : undefined,
+      timeoutMs: Number(req && req.timeoutMs) || 0,
+    }),
+  cancel: (runId) => ipcRenderer.invoke('lds-cc:cancel', String(runId)),
+});
