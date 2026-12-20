@@ -1,0 +1,20 @@
+{
+  "comment": "How a C / C++ program for the RV32I template is built: clang <common> <cxx if any C++ source> <optimization> -I<this folder> -T <linkerScript> <runtime...> <sources...> -o <out.elf>. Read by the app (desktop toolchain) and by tests/rv32i-c.",
+  "common": [
+    "--target=riscv32-unknown-elf",
+    "-march=rv32i",
+    "-mabi=ilp32",
+    "-ffreestanding",
+    "-nostdlib",
+    "-ffunction-sections",
+    "-fdata-sections",
+    "-fuse-ld=lld",
+    "-Wl,--gc-sections",
+    "-Wall"
+  ],
+  "cxx": ["-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics"],
+  "optimization": "-O2",
+  "linkerScript": "lds-rv32i.ld",
+  "runtime": ["crt0.S", "lds-rt.c"],
+  "headers": ["lds.h", "string.h"]
+}

@@ -1,0 +1,67 @@
+// The reference bus for Rv32imCore with the memory map of the RV32I template (src/presets/rv32i/template.ts):
+// ROM from 0, RAM at 0x1000_0000 (64 KB, wraps), MMIO at 0xF000_0000 (OUT, TTY, EXIT; the rest read 0).
+// Shared by the lockstep test (tests/rv32i/lockstep.ts) and the C toolchain test (tests/rv32i-c).
+import { WRITE_TRANSACTION, type SocTransaction } from '../../src/soc/bus/transaction';
+import { RV32I_MMIO, RV32I_MMIO_BASE, RV32I_RAM_BASE } from '../../src/presets/rv32i/memoryMap';
+
+export const RV32I_RAM_BYTES = 64 * 1024;
+export const RV32I_ROM_BYTES = 64 * 1024;
+
+const hex = (n: number) => '0x' + (n >>> 0).toString(16).padStart(8, '0');
+
+export class RefBus {
+  readonly rom: Uint8Array;
+  readonly ram = new Uint8Array(RV32I_RAM_BYTES);
+  writes: { address: number; size: number }[] = [];
+  out = 0;
+  exit = 0;
+  exited = false;
+  tty: number[] = [];
+  /**
+   * When set, the PC of the instruction being fetched: a ROM read at any other address is a data load from the
+   * ROM, which the template cannot do (Harvard: its data bus reaches only the RAM and the MMIO), and throws
+   */
+  fetchPc: (() => number) | null = null;
+  constructor(rom: Uint8Array, ram: Uint8Array) {
+    this.rom = rom;
+    this.ram.set(ram);
+  }
+  transact(t: SocTransaction): void {
+    const size = t.access === 1 ? 1 : t.access === 2 ? 2 : 4;
+    const a = t.address >>> 0;
+    const write = (t.type & WRITE_TRANSACTION) !== 0;
+    t.responder = 'ref';
+    if (a >>> 28 === RV32I_RAM_BASE >>> 28) {
+      const o = (a - RV32I_RAM_BASE) % RV32I_RAM_BYTES;
+      if (write) {
+        for (let i = 0; i < size; i++) this.ram[o + i] = (t.writeData >>> (8 * i)) & 0xff;
+        this.writes.push({ address: a, size });
+      } else {
+        let v = 0;
+        for (let i = 0; i < size; i++) v |= this.ram[o + i] << (8 * i);
+        t.readData = v >>> 0;
+      }
+      return;
+    }
+    if (a >>> 28 === RV32I_MMIO_BASE >>> 28) {
+      const reg = (a & 0x1c) >>> 0;
+      if (write) {
+        if (reg === RV32I_MMIO.OUT) this.out = t.writeData >>> 0;
+        if (reg === RV32I_MMIO.TTY) this.tty.push(t.writeData & 0x7f);
+        if (reg === RV32I_MMIO.EXIT) {
+          this.exit = t.writeData >>> 0;
+          this.exited = true;
+        }
+      } else t.readData = reg === RV32I_MMIO.OUT ? this.out : reg === RV32I_MMIO.EXIT ? this.exit : 0;
+      return;
+    }
+    if (write) throw new Error(`reference: write outside RAM / MMIO at ${hex(a)}`);
+    if (this.fetchPc && a !== this.fetchPc() >>> 0) throw new Error(`reference: data load from the ROM at ${hex(a)} (the template cannot)`);
+    let v = 0;
+    for (let i = 0; i < size; i++) v |= (this.rom[a + i] ?? 0) << (8 * i);
+    t.readData = v >>> 0;
+  }
+  master(): string {
+    return 'ref';
+  }
+}

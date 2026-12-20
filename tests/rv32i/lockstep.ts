@@ -13,10 +13,10 @@ import { KernelEngine } from '../../src/kernel/engine';
 import { assemble } from '../../src/soc/asm/assembler';
 import { rv32imAssembler } from '../../src/soc/rv32im/assembler';
 import { Rv32imCore } from '../../src/soc/rv32im/cpu';
-import { WRITE_TRANSACTION, type SocTransaction } from '../../src/soc/bus/transaction';
+import { RefBus, RV32I_RAM_BYTES as RAM_BYTES } from './refBus';
 import { ttyAdd } from '../../src/parts/tty/model';
 import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
-import { rv32iTemplate, RV32I_MMIO, RV32I_MMIO_BASE, RV32I_RAM_BASE } from '../../src/presets/rv32i/template';
+import { rv32iTemplate, RV32I_RAM_BASE } from '../../src/presets/rv32i/template';
 import { RV32I_DEMO_SOURCE, RV32I_DEMO_WORDS } from '../../src/presets/rv32i/demo';
 
 type C = CircuitComponentInstance;
@@ -29,7 +29,6 @@ const store = new Map<string, string>();
   removeItem: (k: string) => void store.delete(k),
 };
 const FAST = { timing: 'fast' } as const;
-const RAM_BYTES = 64 * 1024;
 
 let seed = 99;
 const rnd32 = () => {
@@ -218,59 +217,6 @@ done:
 arr:
   .word 9, -3, 17, 0, 0x7fffffff, -0x80000000, 42, 5, 5, -1, 100, 8, 3, 2, 1, 77
 `;
-
-// ---- the reference ----
-
-class RefBus {
-  readonly rom: Uint8Array;
-  readonly ram = new Uint8Array(RAM_BYTES);
-  writes: { address: number; size: number }[] = [];
-  out = 0;
-  exit = 0;
-  exited = false;
-  tty: number[] = [];
-  constructor(rom: Uint8Array, ram: Uint8Array) {
-    this.rom = rom;
-    this.ram.set(ram);
-  }
-  transact(t: SocTransaction): void {
-    const size = t.access === 1 ? 1 : t.access === 2 ? 2 : 4;
-    const a = t.address >>> 0;
-    const write = (t.type & WRITE_TRANSACTION) !== 0;
-    t.responder = 'ref';
-    if (a >>> 28 === RV32I_RAM_BASE >>> 28) {
-      const o = (a - RV32I_RAM_BASE) % RAM_BYTES;
-      if (write) {
-        for (let i = 0; i < size; i++) this.ram[o + i] = (t.writeData >>> (8 * i)) & 0xff;
-        this.writes.push({ address: a, size });
-      } else {
-        let v = 0;
-        for (let i = 0; i < size; i++) v |= this.ram[o + i] << (8 * i);
-        t.readData = v >>> 0;
-      }
-      return;
-    }
-    if (a >>> 28 === RV32I_MMIO_BASE >>> 28) {
-      const reg = (a & 0x1c) >>> 0;
-      if (write) {
-        if (reg === RV32I_MMIO.OUT) this.out = t.writeData >>> 0;
-        if (reg === RV32I_MMIO.TTY) this.tty.push(t.writeData & 0x7f);
-        if (reg === RV32I_MMIO.EXIT) {
-          this.exit = t.writeData >>> 0;
-          this.exited = true;
-        }
-      } else t.readData = reg === RV32I_MMIO.OUT ? this.out : reg === RV32I_MMIO.EXIT ? this.exit : 0;
-      return;
-    }
-    if (write) throw new Error(`reference: write outside RAM / MMIO at ${hex(a)}`);
-    let v = 0;
-    for (let i = 0; i < size; i++) v |= (this.rom[a + i] ?? 0) << (8 * i);
-    t.readData = v >>> 0;
-  }
-  master(): string {
-    return 'ref';
-  }
-}
 
 // ---- reading the circuit ----
 

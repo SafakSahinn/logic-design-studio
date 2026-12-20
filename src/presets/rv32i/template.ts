@@ -15,11 +15,9 @@ import { Sheet, type Pin } from './sheet';
 import { rv32iUnits } from './units';
 import { RV32I_DEMO_WORDS } from './demo';
 
-export const RV32I_ROM_BASE = 0x0000_0000;
-export const RV32I_RAM_BASE = 0x1000_0000;
-export const RV32I_MMIO_BASE = 0xf000_0000;
-export const RV32I_MEM_ADDR_BITS = 14;
-export const RV32I_MMIO = { OUT: 0x0, TTY: 0x4, SWITCHES: 0x8, CYCLES: 0xc, EXIT: 0x10 } as const;
+import { RV32I_MEM_ADDR_BITS, RV32I_MMIO } from './memoryMap';
+
+export { RV32I_ROM_BASE, RV32I_RAM_BASE, RV32I_MMIO_BASE, RV32I_MEM_ADDR_BITS, RV32I_MMIO } from './memoryMap';
 
 /** Labels the tests and the debugger (C-5) find the parts by */
 export const RV32I_LABELS = { rom: 'IMEM', ram: 'DMEM', pcu: 'PCU', regs: 'REGS', halt: 'HALTED', out: 'OUT', exit: 'EXIT', tty: 'TTY', cycles: 'CYCLES' } as const;

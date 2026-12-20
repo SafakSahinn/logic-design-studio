@@ -1,0 +1,202 @@
+// The C / C++ toolchain of the RV32I template (toolchain/rv32i, v2.0 step C-3): the sample programs in programs/
+// are compiled with clang (the flags of toolchain/rv32i/build.json) at -O0, -O2 and -Os, loaded from the ELF
+// (readElf + programFromElf) into a ROM and a RAM image, and run on Rv32imCore over the reference bus with the
+// template's memory map (tests/rv32i/refBus.ts). Each must end at EXIT with the expected code and TTY output, with
+// no data load from the ROM (the template is Harvard), and code / data within the 64 KB ROM / RAM.
+// Loading the programs into the template circuit itself is step C-4.
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { EM_RISCV, readElf } from '../../src/soc/elf/reader';
+import { programFromElf, type ProgramImage } from '../../src/soc/program';
+import { Rv32imCore } from '../../src/soc/rv32im/cpu';
+import { RV32I_RAM_BASE } from '../../src/presets/rv32i/memoryMap';
+import { RefBus, RV32I_RAM_BYTES, RV32I_ROM_BYTES } from '../rv32i/refBus';
+
+const root = resolve(process.argv[2] ?? '.');
+const toolchain = join(root, 'toolchain', 'rv32i');
+const programs = join(root, 'tests', 'rv32i-c', 'programs');
+const build = JSON.parse(readFileSync(join(toolchain, 'build.json'), 'utf8')) as {
+  common: string[];
+  cxx: string[];
+  linkerScript: string;
+  runtime: string[];
+};
+
+// ---- clang: $LDS_CLANG, then PATH, then the LLVM install folder ----
+
+function findClang(): string | null {
+  const env = process.env.LDS_CLANG;
+  if (env) return existsSync(env) ? env : null;
+  const probe = spawnSync('clang', ['--version'], { encoding: 'utf8' });
+  if (probe.status === 0) return 'clang';
+  for (const dir of ['C:\\Program Files\\LLVM\\bin', '/usr/bin', '/usr/local/bin', '/opt/homebrew/opt/llvm/bin']) {
+    const exe = join(dir, process.platform === 'win32' ? 'clang.exe' : 'clang');
+    if (existsSync(exe)) return exe;
+  }
+  return null;
+}
+
+// ---- what each program must print ----
+
+const hex8 = (v: bigint, bits: number) => BigInt.asUintN(bits, v).toString(16).padStart(bits / 4, '0');
+
+/** The lines muldiv.c prints, by the RISC-V M rules */
+function muldivExpected(): string {
+  const v32 = [0, 1, -1, 2, -2, 3, 7, -7, 100000, -65536, 0x12345678, 2147483647, -2147483648].map(BigInt);
+  const v64 = [0n, 1n, -1n, 3n, -10n, 0x7fffffffn, 0x100000000n, -0x123456789an, 0x7fffffffffffffffn, -0x8000000000000000n];
+  const lines: string[] = [];
+  const divRow = (x: bigint, y: bigint, bits: number) => {
+    const ux = BigInt.asUintN(bits, x);
+    const uy = BigInt.asUintN(bits, y);
+    const min = -(1n << BigInt(bits - 1));
+    const div = y === 0n ? -1n : x === min && y === -1n ? x : x / y; // BigInt / truncates like C
+    const rem = y === 0n ? x : x === min && y === -1n ? 0n : x % y;
+    const udiv = uy === 0n ? -1n : ux / uy;
+    const urem = uy === 0n ? ux : ux % uy;
+    return [x * y, div, rem, udiv, urem].map((n) => hex8(n, bits)).join(' ');
+  };
+  for (const x of v32) for (const y of v32) lines.push(divRow(x, y, 32));
+  for (const x of v64) {
+    for (const y of v64) lines.push(divRow(x, y, 64));
+    for (const s of [0n, 1n, 5n, 31n, 32n, 33n, 63n]) {
+      const ux = BigInt.asUintN(64, x);
+      lines.push([ux << s, ux >> s, x >> s].map((n) => hex8(n, 64)).join(' '));
+    }
+  }
+  return lines.join('\n') + '\n';
+}
+
+interface Sample {
+  file: string;
+  exit: number;
+  tty: string;
+  out?: number;
+}
+
+const SAMPLES: Sample[] = [
+  { file: 'hello.c', exit: 42, tty: 'Hello, RV32I!\n-2147483648 0 1234567 deadbeef\n', out: 0x12345678 },
+  { file: 'fib.c', exit: 6765, tty: 'fib(40) = 102334155\nfib(47) = b11924e1\n' },
+  { file: 'sort.c', exit: 0, tty: '' /* filled in below: the extremes depend on the generator */ },
+  { file: 'muldiv.c', exit: 0, tty: muldivExpected() },
+  { file: 'ctor.cpp', exit: 0, tty: 'rect=12 square=25 shape=21 \nctor ok\n' },
+];
+
+// sort.c: the same values its generator makes, sorted
+{
+  const seeds = [-32768, 32767, 0, -1, 1, 12345, -12345, 7];
+  let state = 2463534242;
+  const values: number[] = [];
+  for (let i = 0; i < 200; i++) {
+    if (i < 8) values.push(seeds[i]);
+    else {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      values.push((state >>> 7) - (1 << 24));
+    }
+  }
+  values.sort((a, b) => a - b);
+  SAMPLES[2].tty = `sorted 200: ${values[0]} .. ${values[199]}\n`;
+}
+
+// ---- compile, load, run ----
+
+function compile(clang: string, file: string, opt: string, outDir: string): { elf?: Uint8Array; log: string } {
+  const out = join(outDir, `${file.replace(/\W/g, '_')}${opt}.elf`);
+  const cxx = /\.(cc|cpp|cxx)$/i.test(file);
+  const args = [
+    ...build.common,
+    ...(cxx ? build.cxx : []),
+    opt,
+    `-I${toolchain}`,
+    '-T',
+    join(toolchain, build.linkerScript),
+    ...build.runtime.map((f) => join(toolchain, f)),
+    join(programs, file),
+    '-o',
+    out,
+  ];
+  const r = spawnSync(clang, args, { encoding: 'utf8' });
+  const log = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
+  if (r.status !== 0) return { log: log || `clang exited with ${r.status}` };
+  return { elf: new Uint8Array(readFileSync(out)), log };
+}
+
+function images(p: ProgramImage): { rom: Uint8Array; ram: Uint8Array; romBytes: number; ramBytes: number } {
+  const rom = new Uint8Array(RV32I_ROM_BYTES);
+  const ram = new Uint8Array(RV32I_RAM_BYTES);
+  let romBytes = 0;
+  let ramBytes = 0;
+  for (const ch of p.chunks) {
+    const end = ch.data.length + ch.zeroFill;
+    if (ch.address >>> 28 === RV32I_RAM_BASE >>> 28) {
+      const o = ch.address - RV32I_RAM_BASE;
+      if (o + end > RV32I_RAM_BYTES) throw new Error(`RAM image past 64 KB (${o + end} bytes)`);
+      ram.set(ch.data, o);
+      ramBytes = Math.max(ramBytes, o + end);
+    } else {
+      if (ch.address + end > RV32I_ROM_BYTES) throw new Error(`ROM image past 64 KB (${ch.address + end} bytes)`);
+      rom.set(ch.data, ch.address);
+      romBytes = Math.max(romBytes, ch.address + end);
+    }
+  }
+  return { rom, ram, romBytes, ramBytes };
+}
+
+const MAX_INSTRUCTIONS = 20_000_000;
+const OPTS = (process.env.RV32I_C_OPTS ?? '-O0,-O2,-Os').split(',');
+const only = process.env.RV32I_C_ONLY;
+
+const clang = findClang();
+if (!clang) {
+  console.log('SKIP: no clang found (install LLVM, put it on PATH, or set LDS_CLANG to clang.exe)');
+} else {
+  const version = spawnSync(clang, ['--version'], { encoding: 'utf8' }).stdout.split('\n')[0];
+  console.log(`clang: ${clang} (${version.trim()})`);
+  const dir = mkdtempSync(join(tmpdir(), 'lds-rv32i-c-'));
+  let failed = 0;
+  try {
+    for (const s of SAMPLES) {
+      if (only && !s.file.startsWith(only)) continue;
+      for (const opt of OPTS) {
+        const errors: string[] = [];
+        let note = '';
+        const c = compile(clang, s.file, opt, dir);
+        if (!c.elf) errors.push(`compile failed:\n${c.log}`);
+        else {
+          if (c.log) errors.push(`compiler warnings:\n${c.log}`);
+          try {
+            const p = programFromElf(readElf(c.elf, { machine: EM_RISCV, littleEndian: true }));
+            const img = images(p);
+            const bus = new RefBus(img.rom, img.ram);
+            const core = new Rv32imCore(bus);
+            bus.fetchPc = () => core.pc;
+            core.reset(p.entry);
+            core.toggleRun();
+            while (!bus.exited && core.runState === 'running' && core.csr.instret < MAX_INSTRUCTIONS) core.tick();
+            const n = Number(core.csr.instret);
+            note = `${String(img.romBytes).padStart(5)} B ROM ${String(img.ramBytes).padStart(5)} B RAM ${String(n).padStart(8)} instructions`;
+            if (!bus.exited) errors.push(`did not reach EXIT: ${core.runState} ${JSON.stringify(core.halt)} at pc 0x${(core.pc >>> 0).toString(16)}`);
+            if ((bus.exit | 0) !== s.exit) errors.push(`EXIT ${bus.exit | 0} want ${s.exit}`);
+            if (s.out !== undefined && bus.out !== s.out) errors.push(`OUT 0x${bus.out.toString(16)} want 0x${s.out.toString(16)}`);
+            const tty = String.fromCharCode(...bus.tty);
+            if (tty !== s.tty) {
+              const at = [...tty].findIndex((ch, i) => ch !== s.tty[i]);
+              const from = Math.max(0, (at < 0 ? Math.min(tty.length, s.tty.length) : at) - 40);
+              errors.push(`TTY differs at ${at < 0 ? 'the end' : at}:\n  got  ${JSON.stringify(tty.slice(from, from + 100))}\n  want ${JSON.stringify(s.tty.slice(from, from + 100))}`);
+            }
+          } catch (e) {
+            errors.push(String(e instanceof Error ? e.message : e));
+          }
+        }
+        if (errors.length) failed++;
+        console.log(`${errors.length ? 'FAIL' : 'ok  '} ${s.file.padEnd(10)} ${opt.padEnd(4)} ${note}`);
+        for (const e of errors) console.log('     ' + e.replace(/\n/g, '\n     '));
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  console.log(failed ? `${failed} failed` : 'all passed');
+  process.exitCode = failed ? 1 : 0;
+}
