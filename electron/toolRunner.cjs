@@ -15,6 +15,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { isSafeRelativePath } = require('./pathRules.cjs');
+const { killTree } = require('./processTree.cjs');
 const { checkToolRequest, confirmationFor } = require('./toolPolicy.cjs');
 const openxc7 = require('./openxc7.cjs');
 const vendor = require('./vendorTools.cjs');
@@ -77,24 +78,6 @@ function isFile(p) {
     return fs.statSync(p).isFile();
   } catch {
     return false;
-  }
-}
-
-/** Kills a process and its children (yosys starts yosys-abc, for example) */
-function killTree(child) {
-  if (!child || child.exitCode !== null || child.killed) return;
-  if (IS_WIN && child.pid) {
-    try {
-      spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, shell: false, stdio: 'ignore' });
-      return;
-    } catch {
-      /* fall through */
-    }
-  }
-  try {
-    child.kill('SIGKILL');
-  } catch {
-    /* already gone */
   }
 }
 

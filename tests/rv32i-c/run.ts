@@ -5,7 +5,8 @@
 // no data load from the ROM (the template is Harvard), and code / data within the 64 KB ROM / RAM.
 // Loading the programs into the template circuit itself is step C-4.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { EM_RISCV, readElf } from '../../src/soc/elf/reader';
@@ -17,25 +18,23 @@ import { RefBus, RV32I_RAM_BYTES, RV32I_ROM_BYTES } from '../rv32i/refBus';
 const root = resolve(process.argv[2] ?? '.');
 const toolchain = join(root, 'toolchain', 'rv32i');
 const programs = join(root, 'tests', 'rv32i-c', 'programs');
-const build = JSON.parse(readFileSync(join(toolchain, 'build.json'), 'utf8')) as {
-  common: string[];
-  cxx: string[];
-  linkerScript: string;
-  runtime: string[];
-};
 
-// ---- clang: $LDS_CLANG, then PATH, then the LLVM install folder ----
+// The app's own compiler module: the same clang lookup and the same command line (electron/rv32iCompiler.cjs)
+interface CompilerModule {
+  readBuild(dir: string): { common: string[]; cxx: string[]; optimization: string; linkerScript: string; runtime: string[] };
+  buildArgs(build: unknown, o: { toolchainDir: string; sources: string[]; optimization?: string; output: string }): string[];
+  findClang(o: { settings?: { toolPaths?: { clang?: string } } }): { exe: string | null; lldMissing?: string } | null;
+}
+const cc = createRequire(join(root, 'package.json'))(join(root, 'electron', 'rv32iCompiler.cjs')) as CompilerModule;
+const build = cc.readBuild(toolchain);
+
+// ---- clang: $LDS_CLANG, then the app's lookup (settings, PATH, the LLVM install folders) ----
 
 function findClang(): string | null {
   const env = process.env.LDS_CLANG;
-  if (env) return existsSync(env) ? env : null;
-  const probe = spawnSync('clang', ['--version'], { encoding: 'utf8' });
-  if (probe.status === 0) return 'clang';
-  for (const dir of ['C:\\Program Files\\LLVM\\bin', '/usr/bin', '/usr/local/bin', '/opt/homebrew/opt/llvm/bin']) {
-    const exe = join(dir, process.platform === 'win32' ? 'clang.exe' : 'clang');
-    if (existsSync(exe)) return exe;
-  }
-  return null;
+  const found = cc.findClang({ settings: env ? { toolPaths: { clang: resolve(env) } } : {} });
+  if (env && found?.exe !== resolve(env)) return null;
+  return found?.exe ?? null;
 }
 
 // ---- what each program must print ----
@@ -103,19 +102,7 @@ const SAMPLES: Sample[] = [
 
 function compile(clang: string, file: string, opt: string, outDir: string): { elf?: Uint8Array; log: string } {
   const out = join(outDir, `${file.replace(/\W/g, '_')}${opt}.elf`);
-  const cxx = /\.(cc|cpp|cxx)$/i.test(file);
-  const args = [
-    ...build.common,
-    ...(cxx ? build.cxx : []),
-    opt,
-    `-I${toolchain}`,
-    '-T',
-    join(toolchain, build.linkerScript),
-    ...build.runtime.map((f) => join(toolchain, f)),
-    join(programs, file),
-    '-o',
-    out,
-  ];
+  const args = cc.buildArgs(build, { toolchainDir: toolchain, sources: [join(programs, file)], optimization: opt, output: out });
   const r = spawnSync(clang, args, { encoding: 'utf8' });
   const log = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
   if (r.status !== 0) return { log: log || `clang exited with ${r.status}` };

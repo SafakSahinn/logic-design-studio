@@ -9,7 +9,9 @@ RV32I_C_OPTS=-O2 npm run test:rv32i-c     # only these optimization levels (defa
 LDS_CLANG=/path/to/clang npm run test:rv32i-c
 ```
 
-The test looks for clang in three places, in order: `$LDS_CLANG`, then PATH, then the usual LLVM install folders.
+The test builds the clang command line and finds clang with the app's own compiler module,
+`electron/rv32iCompiler.cjs`. `$LDS_CLANG` comes first. Then the module's lookup runs: the tool search folders, PATH, then
+the usual LLVM install folders. A clang only counts when `ld.lld` sits in the same folder.
 With no clang found, it prints `SKIP` and exits with code 0.
 
 Each program in `programs/` goes through these steps at each optimization level:
