@@ -388,6 +388,46 @@
       "name": "SR Flip-Flop (NAND Mandalı)",
       "description": "Ters mantıklı S' ve R' girişleri ile 1 bit hafıza tutan çapraz bağlı NAND mandalı.",
       "labels": {}
+    },
+    "sub_rv32i_pcu_v1": {
+      "name": "RV32I Program Sayacı",
+      "description": "Program sayacı: PC, PC + 4 ve sonraki PC (PC + 4; alınan dal ya da JAL için PC + imm; JALR için 0. biti silinmiş ALU sonucu). RUN = 0 PC'yi tutar.",
+      "labels": {}
+    },
+    "sub_rv32i_dec_v1": {
+      "name": "RV32I Komut Çözücü",
+      "description": "Komut çözücü ve kontrol birimi: kayıtçı alanları, yazma izinleri, ALU işlemi, işlenen ve geri yazma seçimleri, sabit türü. ECALL / EBREAK HALT'ı kurar, FENCE hiçbir şey yapmaz.",
+      "labels": {}
+    },
+    "sub_rv32i_imm_v1": {
+      "name": "RV32I Sabit Üreteci",
+      "description": "Sabit üreteci: komutun I / S / B / U / J sabitleri, 32 bite işaret genişletilmiş; IMMT birini seçer.",
+      "labels": {}
+    },
+    "sub_rv32i_regs_v1": {
+      "name": "RV32I Kayıtçı Dosyası",
+      "description": "Kayıtçı dosyası: x1..x31 (32 bit), WE = 1 iken saatin yükselen kenarında yazılır; iki okuma kapısı; x0 her zaman 0 okunur.",
+      "labels": {}
+    },
+    "sub_rv32i_alu_v1": {
+      "name": "RV32I ALU",
+      "description": "ALU: iki 32 bitlik işlenen üzerinde ADD, SUB, SLL, SRL, SRA, SLT, SLTU, XOR, OR, AND; ALUOP = funct3, SUB / SRA için artı 8.",
+      "labels": {}
+    },
+    "sub_rv32i_bru_v1": {
+      "name": "RV32I Dal Birimi",
+      "description": "Dal birimi: rs1 ile rs2'yi funct3'e göre karşılaştırır (BEQ, BNE, BLT, BGE, BLTU, BGEU); TAKEN = BRANCH ve koşul.",
+      "labels": {}
+    },
+    "sub_rv32i_lsu_v1": {
+      "name": "RV32I Yükleme / Saklama Birimi",
+      "description": "Yükleme / saklama birimi: saklanacak veriyi ve bayt izinlerini adresin bayt şeridine kaydırır (SB / SH / SW), okunan veriyi geri kaydırıp işaretli ya da işaretsiz genişletir (LB / LH / LW / LBU / LHU).",
+      "labels": {}
+    },
+    "sub_rv32i_bus_v1": {
+      "name": "RV32I Adres Çözücü",
+      "description": "Adres çözücü: RAM 0x1000_0000'da, MMIO 0xF000_0000'da (kayıtçı = adres bitleri 4:2); her biri için yazma izni.",
+      "labels": {}
     }
   }
 }

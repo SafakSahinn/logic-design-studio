@@ -3586,6 +3586,7 @@ export const CIRCUIT_PRESETS: CircuitPreset[] = RAW_CIRCUIT_PRESETS.map((raw) =>
       return localized;
     },
     wires: repairWires(raw.wires, raw.components),
+    ...(raw.subcircuits ? { subcircuits: raw.subcircuits } : {}),
   };
 });
 

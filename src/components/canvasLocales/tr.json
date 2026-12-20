@@ -341,7 +341,8 @@
     "filterBasic": "Temel & MUX",
     "filterSequential": "Ardışıl & Bellek (RAM)",
     "filterBus": "Veri Yolu & Gösterge",
-    "presetSearch": "Şablon ara... (Örn: RAM, toplayıcı, sayaç)"
+    "presetSearch": "Şablon ara... (Örn: RAM, toplayıcı, sayaç)",
+    "filterProcessor": "İşlemciler"
   },
   "webbar": {
     "tableShort": "Tablo",
@@ -578,7 +579,8 @@
     "parts": "{{parts}} eleman",
     "wires": "{{wires}} tel",
     "load": "Tuvale Yükle",
-    "footer": "Bir şablon yüklendiğinde mevcut çalışma geçmişe kaydedilir (Ctrl+Z ile geri alınabilir)."
+    "footer": "Bir şablon yüklendiğinde mevcut çalışma geçmişe kaydedilir (Ctrl+Z ile geri alınabilir).",
+    "catProcessor": "İşlemci"
   },
   "kmap": {
     "title": "Karnaugh Haritası (K-Map) Çözücü",

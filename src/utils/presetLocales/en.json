@@ -388,6 +388,46 @@
       "name": "SR Flip-Flop (NAND Latch)",
       "description": "A cross-coupled NAND latch that keeps 1 bit with the inverted-logic S' and R' inputs.",
       "labels": {}
+    },
+    "sub_rv32i_pcu_v1": {
+      "name": "RV32I PCU",
+      "description": "Program counter: PC, PC + 4 and the next PC (PC + 4, PC + imm for a taken branch or JAL, the ALU result with bit 0 cleared for JALR). RUN = 0 holds the PC.",
+      "labels": {}
+    },
+    "sub_rv32i_dec_v1": {
+      "name": "RV32I Decoder",
+      "description": "Instruction decoder and control: register fields, write enables, ALU operation, operand and write-back selects, immediate type. ECALL / EBREAK raise HALT, FENCE does nothing.",
+      "labels": {}
+    },
+    "sub_rv32i_imm_v1": {
+      "name": "RV32I Immediate",
+      "description": "Immediate generator: the I / S / B / U / J immediates of the instruction, sign-extended to 32 bits; IMMT picks one.",
+      "labels": {}
+    },
+    "sub_rv32i_regs_v1": {
+      "name": "RV32I Register File",
+      "description": "Register file: x1..x31 (32 bits), written on the rising clock edge when WE = 1; two read ports; x0 always reads 0.",
+      "labels": {}
+    },
+    "sub_rv32i_alu_v1": {
+      "name": "RV32I ALU",
+      "description": "ALU: ADD, SUB, SLL, SRL, SRA, SLT, SLTU, XOR, OR, AND on two 32-bit operands; ALUOP = funct3, plus 8 for SUB / SRA.",
+      "labels": {}
+    },
+    "sub_rv32i_bru_v1": {
+      "name": "RV32I Branch Unit",
+      "description": "Branch unit: compares rs1 and rs2 as funct3 says (BEQ, BNE, BLT, BGE, BLTU, BGEU); TAKEN = BRANCH and the condition.",
+      "labels": {}
+    },
+    "sub_rv32i_lsu_v1": {
+      "name": "RV32I Load / Store Unit",
+      "description": "Load / store unit: shifts store data and byte enables to the byte lane of the address (SB / SH / SW), shifts loaded data back and sign- or zero-extends it (LB / LH / LW / LBU / LHU).",
+      "labels": {}
+    },
+    "sub_rv32i_bus_v1": {
+      "name": "RV32I Bus Decoder",
+      "description": "Address decoder: RAM at 0x1000_0000, MMIO at 0xF000_0000 (register = address bits 4:2), with a write enable for each.",
+      "labels": {}
     }
   }
 }

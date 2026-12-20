@@ -341,7 +341,8 @@
     "filterBasic": "Basics & MUX",
     "filterSequential": "Sequential & Memory (RAM)",
     "filterBus": "Buses & Displays",
-    "presetSearch": "Search presets... (e.g. RAM, adder, counter)"
+    "presetSearch": "Search presets... (e.g. RAM, adder, counter)",
+    "filterProcessor": "Processors"
   },
   "webbar": {
     "tableShort": "Table",
@@ -578,7 +579,8 @@
     "parts": "{{parts}} parts",
     "wires": "{{wires}} wires",
     "load": "Load onto Canvas",
-    "footer": "Loading a preset saves the current work to the history (Ctrl+Z brings it back)."
+    "footer": "Loading a preset saves the current work to the history (Ctrl+Z brings it back).",
+    "catProcessor": "Processor"
   },
   "kmap": {
     "title": "Karnaugh Map (K-Map) Solver",

@@ -1,0 +1,254 @@
+// A small builder for circuits made in code (v2.0 step C-2): the RV32I template's unit ICs and its top level. Parts
+// are placed column by column, wires join part pins by key, and the helpers cover what a datapath needs again and
+// again: bit fields (a splitter per field set), joining fields into a bus, gates of any width and input count,
+// multiplexers, decoders, extenders and constants. A sheet becomes an IC definition (input switches and output LEDs
+// as ports) or the parts and wires of a preset.
+import type { CircuitComponentInstance, CircuitPin, CircuitWire, ComponentType, CustomSubcircuit, SubcircuitPortDefinition } from '../../types/circuit';
+import { createComponentInstance, pinKey, setBitWidth, updatePinPositions } from '../../utils/circuitEngine';
+import { configurePlexer, configureSplitter } from '../../parts';
+import { configureBitExtender } from '../../parts/bitExtender/model';
+import { changeGateInputCount } from '../../parts/shared/gateInputs';
+
+type C = CircuitComponentInstance;
+/** A pin of a part on the sheet: the part and the pin's key ('out', 'in0', 'sel', ...) */
+export type Pin = readonly [C, string];
+
+export interface PartOptions {
+  /** Column the part is placed in (default: the sheet's current column) */
+  col?: number;
+  label?: string;
+  /** Bit width of a part with one wide pin (switch, LED, constant, gate, register via configure, ...) */
+  width?: number;
+  rotation?: C['rotation'];
+  state?: Partial<C['state']>;
+  configure?: (c: C) => C;
+  /** Fixed id suffix (default: the part type and a counter); the debugger finds parts by label, not id */
+  id?: string;
+}
+
+const COL_W = 200;
+
+/** Every pin of a gate / NOT the same width (setBitWidth widens only a gate's output) */
+const allPinsWide = (c: C, w: number): C => {
+  if (w <= 1) return c;
+  const wide = (p: CircuitPin): CircuitPin => {
+    const { bits: _bits, ...rest } = p;
+    return { ...rest, width: w };
+  };
+  return { ...c, inputs: c.inputs.map(wide), outputs: c.outputs.map(wide) };
+};
+const ROW_GAP = 30;
+
+export class Sheet {
+  readonly comps: C[] = [];
+  readonly wires: CircuitWire[] = [];
+  readonly ports: SubcircuitPortDefinition[] = [];
+  private readonly prefix: string;
+  private n = 0;
+  private column = 0;
+  private readonly colY: number[] = [];
+
+  constructor(prefix: string) {
+    this.prefix = prefix;
+  }
+
+  /** Parts added from now on go to column `col` */
+  col(col: number): this {
+    this.column = col;
+    return this;
+  }
+
+  add(type: ComponentType, opt: PartOptions = {}): C {
+    const col = opt.col ?? this.column;
+    const y = this.colY[col] ?? 40;
+    const id = `${this.prefix}_${opt.id ?? `${type}${++this.n}`}`;
+    let c = createComponentInstance(type, 40 + col * COL_W, y, opt.label ?? '', id);
+    if (opt.rotation) c = { ...c, rotation: opt.rotation };
+    if (opt.width && opt.width > 1) c = setBitWidth(c, opt.width);
+    if (opt.configure) c = opt.configure(c);
+    if (opt.state) c = { ...c, state: { ...c.state, ...opt.state } };
+    c = updatePinPositions(c);
+    const ys = [...c.inputs, ...c.outputs].map((p) => p.y);
+    const bottom = Math.max(y + 40, ...ys);
+    this.colY[col] = Math.ceil((bottom + ROW_GAP) / 10) * 10;
+    this.comps.push(c);
+    return c;
+  }
+
+  /** A pin object of a part (throws on an unknown key: a typo in a generator is a bug) */
+  pin(c: C, key: string): CircuitPin {
+    const p = [...c.inputs, ...c.outputs].find((q) => pinKey(c, q) === key);
+    if (!p) throw new Error(`sheet ${this.prefix}: no pin ${key} on ${c.id} (${c.type})`);
+    return p;
+  }
+
+  link(from: Pin, to: Pin): void {
+    const a = this.pin(from[0], from[1]);
+    const b = this.pin(to[0], to[1]);
+    this.wires.push({ id: `${this.prefix}_w${this.wires.length + 1}`, fromCompId: from[0].id, fromPinId: a.id, toCompId: to[0].id, toPinId: b.id, value: 0 });
+  }
+
+  // ---- ports ----
+
+  /** An input port: a switch inside the IC */
+  input(name: string, width = 1): Pin {
+    const sw = this.add('switch', { col: 0, label: name, width, id: `in_${name}` });
+    this.ports.push({ id: `p_in_${name}`, name, type: 'input', targetCompId: sw.id, targetPinId: this.pin(sw, 'out').id, ...(width > 1 ? { width } : {}) });
+    return [sw, 'out'];
+  }
+
+  /** An output port: an LED inside the IC, driven by `src` */
+  output(name: string, src: Pin, width = 1): void {
+    const led = this.add('led', { col: 9, label: name, width, id: `out_${name}` });
+    this.link(src, [led, 'in']);
+    this.ports.push({ id: `p_out_${name}`, name, type: 'output', targetCompId: led.id, targetPinId: this.pin(led, 'in').id, ...(width > 1 ? { width } : {}) });
+  }
+
+  // ---- building blocks ----
+
+  constant(value: number, width = 1, label?: string): Pin {
+    const c = this.add('constant', { width, label: label ?? `0x${(value >>> 0).toString(16)}`, state: { constValue: value >>> 0 } });
+    return [c, 'out'];
+  }
+
+  /**
+   * Bit fields of a bus: one splitter whose ends are the fields [lo, hi] (inclusive, LSB first); a bus bit can be in
+   * one field only (use another slice for overlapping fields)
+   */
+  slice(src: Pin, width: number, fields: readonly (readonly [number, number])[], label = ''): Pin[] {
+    const bitEnd = new Array<number>(width).fill(0);
+    fields.forEach(([lo, hi], i) => {
+      for (let b = lo; b <= hi; b++) {
+        if (bitEnd[b]) throw new Error(`sheet ${this.prefix}: bit ${b} in two fields`);
+        bitEnd[b] = i + 1;
+      }
+    });
+    const s = this.add('splitter', { label, configure: (c) => configureSplitter(c, { incoming: width, fanout: fields.length, bitEnd, appear: 'right' }) });
+    this.link(src, [s, 'in0']);
+    return fields.map((_, i) => [s, `out${i}`] as const);
+  }
+
+  /** One bit of a bus */
+  bit(src: Pin, width: number, b: number): Pin {
+    return this.slice(src, width, [[b, b]], `[${b}]`)[0];
+  }
+
+  /** A bus joined from parts, LSB first: each part a pin with its width */
+  concat(parts: readonly (readonly [Pin, number])[], label = ''): Pin {
+    const width = parts.reduce((s, [, w]) => s + w, 0);
+    const bitEnd: number[] = [];
+    parts.forEach(([, w], i) => {
+      for (let k = 0; k < w; k++) bitEnd.push(i + 1);
+    });
+    const s = this.add('splitter', { label, rotation: 180, configure: (c) => configureSplitter(c, { incoming: width, fanout: parts.length, bitEnd }) });
+    parts.forEach(([p], i) => this.link(p, [s, `out${i}`]));
+    return [s, 'in0'];
+  }
+
+  /** A gate of `width` bits over the inputs; `negated` lists inverted input slots */
+  gate(type: 'and' | 'or' | 'xor' | 'nand' | 'nor', ins: readonly Pin[], width = 1, negated: number[] = [], label = ''): Pin {
+    const g = this.add(type, {
+      label,
+      width,
+      configure: (c) => {
+        const more = allPinsWide(ins.length > 2 ? changeGateInputCount(c, [], ins.length)?.comp ?? c : c, width);
+        return negated.length ? { ...more, state: { ...more.state, negated } } : more;
+      },
+    });
+    ins.forEach((p, i) => this.link(p, [g, `in${i}`]));
+    return [g, 'out'];
+  }
+
+  not(src: Pin, width = 1): Pin {
+    const g = this.add('not', { width, configure: (c) => allPinsWide(c, width) });
+    this.link(src, [g, 'in']);
+    return [g, 'out'];
+  }
+
+  /** A multiplexer of 2^selBits inputs of `width` bits; an undefined input stays open */
+  mux(sel: Pin, selBits: number, ins: readonly (Pin | undefined)[], width: number, label = ''): Pin {
+    const m = this.add('multiplexer', { label, configure: (c) => configurePlexer(c, { select: selBits, width, enable: false }) });
+    this.link(sel, [m, 'sel']);
+    ins.forEach((p, i) => {
+      if (p) this.link(p, [m, `in${i}`]);
+    });
+    return [m, 'out'];
+  }
+
+  /** A decoder of `selBits`: its 2^selBits one-hot outputs; `en` gates them when given */
+  decoder(sel: Pin, selBits: number, en?: Pin, label = ''): Pin[] {
+    const d = this.add('decoder', { label, configure: (c) => configurePlexer(c, { select: selBits, enable: !!en }) });
+    this.link(sel, [d, 'sel']);
+    if (en) this.link(en, [d, 'en']);
+    return Array.from({ length: 2 ** selBits }, (_, i) => [d, `out${i}`] as const);
+  }
+
+  /** Sign or zero extension from `inW` to `outW` bits */
+  extend(src: Pin, inW: number, outW: number, type: 'sign' | 'zero', label = ''): Pin {
+    const e = this.add('bitExtender', { label, configure: (c) => configureBitExtender(c, { inWidth: inW, outWidth: outW, type }) });
+    this.link(src, [e, 'in0']);
+    return [e, 'out0'];
+  }
+
+  /**
+   * An instance of an IC definition, made as createSubcircuitInstance makes one (our chip look: inputs on the left,
+   * outputs on the right, 20 px apart) but with a fixed id; its pins by port name
+   */
+  ic(def: CustomSubcircuit, label: string, idSuffix: string) {
+    const col = this.column;
+    const x = 40 + col * COL_W;
+    const y = this.colY[col] ?? 40;
+    const id = `${this.prefix}_${idSuffix}`;
+    const side = (type: 'input' | 'output') =>
+      def.ports
+        .filter((p) => p.type === type)
+        .map(
+          (port, i): CircuitPin => ({
+            id: `${id}_${port.id}`,
+            name: port.name,
+            type,
+            value: 0,
+            x: type === 'input' ? x : x + 120,
+            y: y + 20 * (i + 1),
+            ...((port.width ?? 1) > 1 ? { width: port.width } : {}),
+          })
+        );
+    const c: C = {
+      id,
+      type: 'subcircuit',
+      label,
+      x,
+      y,
+      inputs: side('input'),
+      outputs: side('output'),
+      state: { subcircuitId: def.id, subcircuitName: def.name, subcircuitCode: def.chipCode ?? 'IC-CUSTOM' },
+    };
+    this.comps.push(c);
+    this.colY[col] = Math.ceil((y + 20 * (Math.max(c.inputs.length, c.outputs.length) + 1) + ROW_GAP) / 10) * 10;
+    return {
+      comp: c,
+      in: (name: string): Pin => [c, `p_in_${name}`],
+      out: (name: string): Pin => [c, `p_out_${name}`],
+    };
+  }
+
+  /** The sheet as an IC definition */
+  toSubcircuit(id: string, name: string, chipCode: string, description: string, color: string): CustomSubcircuit {
+    const ins = this.ports.filter((p) => p.type === 'input').length;
+    const outs = this.ports.length - ins;
+    return {
+      id,
+      name,
+      chipCode,
+      description,
+      category: 'custom',
+      color,
+      width: 120,
+      height: 20 * (Math.max(ins, outs) + 1),
+      ports: this.ports,
+      components: this.comps,
+      wires: this.wires,
+      createdAt: 1766188800000,
+    };
+  }
+}

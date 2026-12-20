@@ -177,6 +177,7 @@ import {
   getSubcircuitDefinition,
   peekSubcircuitDefinition,
   withPortWidths,
+  installPresetSubcircuits,
 } from '../utils/subcircuitManager';
 import type { CustomSubcircuit, SubcircuitAppearance, SubcircuitAppearanceStyle, SubcircuitPortDefinition } from '../types/circuit';
 import { bitsToNumber, bitsToString, type LogicValue, type SignalValue } from '../types/logic';
@@ -873,7 +874,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Preset Shelf Filter & Collapsible State
   const [isPresetsExpanded, setIsPresetsExpanded] = useState<boolean>(false);
   const [presetSearchQuery, setPresetSearchQuery] = useState<string>('');
-  const [presetFilter, setPresetFilter] = useState<'all' | 'arithmetic' | 'basic' | 'sequential' | 'bus' | 'music_graphics'>('all');
+  const [presetFilter, setPresetFilter] = useState<'all' | 'arithmetic' | 'basic' | 'sequential' | 'bus' | 'music_graphics' | 'processor'>('all');
 
   // Grid Snap State (10px grid snapping toggle)
   const [snapToGrid, setSnapToGrid] = useState<boolean>(true);
@@ -4728,6 +4729,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     setSelectedWireId(null);
     setSelectedCompIds([]);
     setSelectedWireIds([]);
+    // The ICs the preset's chips are made of join the library first (the processor template)
+    if (installPresetSubcircuits(preset.subcircuits) > 0) setCustomSubcircuits(getAllSubcircuits());
 
     const refreshedComps = preset.components.map((c) =>
       updatePinPositions({ ...c, x: snapTo10(c.x), y: snapTo10(c.y) })
@@ -6391,6 +6394,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       { id: 'basic', label: tc('gallery.catBasic'), icon: '🔌' },
                       { id: 'bus', label: tc('gallery.catBus'), icon: '🚌' },
                       { id: 'music_graphics', label: tc('gallery.catMedia'), icon: '🎮' },
+                      { id: 'processor', label: tc('gallery.catProcessor'), icon: '🖥️' },
                     ].map((cat) => {
                       const isActive = presetFilterCat === cat.id;
                       const count = cat.id === 'all'
@@ -6481,6 +6485,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                                 ? 'bg-pink-500/15 text-pink-500'
                                 : preset.category === 'bus'
                                 ? 'bg-indigo-500/15 text-indigo-500'
+                                : preset.category === 'processor'
+                                ? 'bg-orange-500/15 text-orange-500'
                                 : 'bg-emerald-500/15 text-emerald-500'
                             }`}>
                               {preset.category}
@@ -6724,6 +6730,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     { id: 'basic' as const, label: tc('web.filterBasic') },
                     { id: 'sequential' as const, label: tc('web.filterSequential') },
                     { id: 'bus' as const, label: tc('web.filterBus') },
+                    { id: 'processor' as const, label: tc('web.filterProcessor') },
                   ].map((f) => (
                     <button
                       key={f.id}

@@ -617,10 +617,15 @@ export interface CircuitWire {
 export interface CircuitPreset {
   id: string;
   name: string;
-  category?: 'basic' | 'arithmetic' | 'sequential' | 'bus' | 'music_graphics';
+  category?: 'basic' | 'arithmetic' | 'sequential' | 'bus' | 'music_graphics' | 'processor';
   description: string;
   components: CircuitComponentInstance[];
   wires: CircuitWire[];
+  /**
+   * IC definitions the preset's subcircuit parts use (the RV32I template's unit ICs); loading the preset adds the
+   * ones the library does not have yet, as opening a project file does
+   */
+  subcircuits?: CustomSubcircuit[];
 }
 
 // Truth-table output cell: '-' = don't care (output X or Z),

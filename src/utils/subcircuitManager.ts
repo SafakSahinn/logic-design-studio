@@ -321,6 +321,23 @@ export function registerSubcircuit(subDef: CustomSubcircuit): void {
 }
 
 /**
+ * The IC definitions a preset brings (CircuitPreset.subcircuits): the ones the library does not have yet are saved,
+ * with their name and description in the current UI language when the dictionary has them (utils/presetLocales
+ * builtinIcs). Returns how many were added. A preset IC that changed gets a new id, so an edited or older copy in
+ * the library is never overwritten.
+ */
+export function installPresetSubcircuits(defs: readonly CustomSubcircuit[] | undefined): number {
+  let added = 0;
+  for (const def of defs ?? []) {
+    if (getSubcircuitDefinition(def.id)) continue;
+    const text = builtinIcText(def.id);
+    saveCustomSubcircuit(text ? { ...def, name: text.name, description: text.description } : def);
+    added++;
+  }
+  return added;
+}
+
+/**
  * Save / persist a new or updated custom subcircuit
  */
 export function saveCustomSubcircuit(subDef: CustomSubcircuit): void {
