@@ -14,7 +14,7 @@ import { resetDet } from './det';
 import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
 import { CIRCUIT_PRESETS, COMPONENT_CATALOG, createClockRunner, createComponentInstance, setRtcClock, simulateCircuit, simulateCircuitStep, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
-import { createSubcircuitInstance, getSubcircuitDefinition } from '../../src/utils/subcircuitManager';
+import { createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { setTtlClock } from '../../src/parts/ttl/chips';
 import { resetCpuRuntimeForTests as resetNios2 } from '../../src/parts/nios2/runtime';
 import { resetCpuRuntimeForTests as resetRv32im } from '../../src/parts/rv32im/runtime';
@@ -150,6 +150,8 @@ function wireRandomly(prefix: string, comps: C[]): W[] {
   return wires;
 }
 
+// The presets' own IC definitions (the RV32I template's unit ICs), as loading a preset adds them
+for (const p of CIRCUIT_PRESETS) p.subcircuits?.forEach(registerSubcircuit);
 for (const p of CIRCUIT_PRESETS) runCase(`preset:${p.id}`, p.components, p.wires, 48);
 
 // Random circuits of every part type but the IC (the cases and their order are those of the scratch rig of 7g-5c-3)

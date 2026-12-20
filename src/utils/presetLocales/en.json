@@ -366,6 +366,11 @@
         "bts_led": "Shared Bus (4 bits)",
         "bts_probe": "Shared Bus (binary)"
       }
+    },
+    "rv32i_template": {
+      "name": "RV32I Processor (single cycle)",
+      "description": "A single-cycle RISC-V RV32I processor built from eight ICs (program counter, decoder, immediate, register file, ALU, branch, load / store, bus) with a 64 KB instruction ROM and a 64 KB data RAM at 0x1000_0000. MMIO at 0xF000_0000: +0 hex display, +4 TTY, +8 switches, +C cycle counter, +10 EXIT (halts). It runs a demo: Fibonacci numbers on the display and the TTY. Open any IC to see or replace its inside.",
+      "labels": {}
     }
   },
   "builtinIcs": {

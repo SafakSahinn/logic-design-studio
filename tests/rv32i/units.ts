@@ -13,6 +13,14 @@ import { OPC, rv32iUnits } from '../../src/presets/rv32i/units';
 type C = CircuitComponentInstance;
 setKernelRuns(false);
 
+// The IC library reads localStorage when it first loads: an empty one in memory (Node has none)
+const store = new Map<string, string>();
+(globalThis as { localStorage?: unknown }).localStorage ??= {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => void store.set(k, v),
+  removeItem: (k: string) => void store.delete(k),
+};
+
 let seed = 12345;
 const rnd32 = () => {
   seed ^= seed << 13;

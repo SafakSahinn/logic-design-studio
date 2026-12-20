@@ -982,7 +982,8 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
     if (simulateCircuit(p.comps, p.wires, undefined, TIMED).fastFallback) errors.push(`fast mode: ${p.id} timed run reports a fallback`);
   }
 
-  // The presets
+  // The presets (with their own IC definitions, as loading a preset adds them)
+  for (const p of CIRCUIT_PRESETS) p.subcircuits?.forEach(registerSubcircuit);
   let fastPresets = 0;
   for (const p of CIRCUIT_PRESETS) if (!compare(`preset ${p.id}`, p.components, p.wires, 24)) fastPresets++;
   if (fastPresets < 25) errors.push(`fast mode: only ${fastPresets} presets run in fast mode`);

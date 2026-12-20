@@ -1,0 +1,199 @@
+// The RV32I template (v2.0 step C-2b): a single-cycle RV32I processor made of the eight unit ICs (units.ts), an
+// instruction ROM, a data RAM and memory-mapped I/O. One instruction per clock cycle (two ticks).
+//
+// Memory map (Harvard):
+//   ROM  0x0000_0000  64 KB of 32-bit words, read at PC[15:2]   ("IMEM")
+//   RAM  0x1000_0000  64 KB, byte enables, asynchronous read     ("DMEM")
+//   MMIO 0xF000_0000  +0 OUT (8 hex digits, read back)  +4 TTY (write a character)  +8 the 8 switches
+//                     +C the cycle counter  +10 EXIT (write the exit code: the core halts)
+// ECALL / EBREAK halt the core too (after the PC moves past them, as Rv32imCore does). RESET clears the PC, the
+// registers, OUT, EXIT, the cycle counter and the halt.
+import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../types/circuit';
+import { configureIo, configureMem, configureRam } from '../../utils/circuitEngine';
+import { MEM_PAGE_SIZE } from '../../parts/shared/ram';
+import { Sheet, type Pin } from './sheet';
+import { rv32iUnits } from './units';
+import { RV32I_DEMO_WORDS } from './demo';
+
+export const RV32I_ROM_BASE = 0x0000_0000;
+export const RV32I_RAM_BASE = 0x1000_0000;
+export const RV32I_MMIO_BASE = 0xf000_0000;
+export const RV32I_MEM_ADDR_BITS = 14;
+export const RV32I_MMIO = { OUT: 0x0, TTY: 0x4, SWITCHES: 0x8, CYCLES: 0xc, EXIT: 0x10 } as const;
+
+/** Labels the tests and the debugger (C-5) find the parts by */
+export const RV32I_LABELS = { rom: 'IMEM', ram: 'DMEM', pcu: 'PCU', regs: 'REGS', halt: 'HALTED', out: 'OUT', exit: 'EXIT', tty: 'TTY', cycles: 'CYCLES' } as const;
+
+/** ROM / RAM pages for words from word address 0 */
+export function memPagesOf(words: readonly number[]): Record<string, number[]> {
+  const pages: Record<string, number[]> = {};
+  words.forEach((w, i) => {
+    const page = String(Math.floor(i / MEM_PAGE_SIZE));
+    pages[page] ??= new Array<number>(MEM_PAGE_SIZE).fill(0);
+    pages[page][i % MEM_PAGE_SIZE] = w >>> 0;
+  });
+  return pages;
+}
+
+export interface Rv32iTemplate {
+  components: CircuitComponentInstance[];
+  wires: CircuitWire[];
+  subcircuits: CustomSubcircuit[];
+}
+
+/** The template with `program` (instruction words from address 0) in the ROM and `data` (words) in the RAM */
+export function rv32iTemplate(program: readonly number[] = RV32I_DEMO_WORDS, data: readonly number[] = []): Rv32iTemplate {
+  const u = rv32iUnits();
+  const s = new Sheet('rv');
+
+  // ---- clock, reset, halt ----
+  s.col(0);
+  const clkPart = s.add('clock', { label: 'CLK', id: 'clk' });
+  const clk: Pin = [clkPart, 'out'];
+  const rstPart = s.add('pushbutton', { label: 'RESET', id: 'reset' });
+  const rst: Pin = [rstPart, 'out'];
+
+  // ---- fetch ----
+  s.col(1);
+  const pcu = s.ic(u.pcu, RV32I_LABELS.pcu, 'pcu');
+  const [pcWord] = s.slice(pcu.out('PC'), 32, [[2, 2 + RV32I_MEM_ADDR_BITS - 1]], 'PC[15:2]');
+  s.col(2);
+  const rom = s.add('rom', {
+    label: RV32I_LABELS.rom,
+    id: 'imem',
+    configure: (c) => configureRam(c, { addrWidth: RV32I_MEM_ADDR_BITS, dataWidth: 32 }),
+    state: { memPages: memPagesOf(program) },
+  });
+  s.link(pcWord, [rom, 'a']);
+  const instr: Pin = [rom, 'd'];
+
+  // ---- decode, registers, immediate ----
+  s.col(3);
+  const dec = s.ic(u.dec, 'DEC', 'dec');
+  const imm = s.ic(u.imm, 'IMM', 'imm');
+  s.link(instr, dec.in('INSTR'));
+  s.link(instr, imm.in('INSTR'));
+  s.link(dec.out('IMMT'), imm.in('IMMT'));
+
+  // halted: set by ECALL / EBREAK or a write to EXIT, cleared by RESET; RUN = not halted
+  s.col(0);
+  const haltReg = s.add('register', { label: RV32I_LABELS.halt, id: 'halted', configure: (c) => configureMem(c, { width: 1 }) });
+  const run = s.not([haltReg, 'q']);
+
+  s.col(4);
+  const regs = s.ic(u.regs, RV32I_LABELS.regs, 'regs');
+  s.link(clk, regs.in('CLK'));
+  s.link(rst, regs.in('RST'));
+  s.link(s.gate('and', [dec.out('REGW'), run]), regs.in('WE'));
+  s.link(dec.out('RD'), regs.in('RD'));
+  s.link(dec.out('RS1'), regs.in('RS1'));
+  s.link(dec.out('RS2'), regs.in('RS2'));
+  const r1 = regs.out('R1');
+  const r2 = regs.out('R2');
+
+  // ---- execute ----
+  s.col(5);
+  const aOp = s.mux(dec.out('ASEL'), 2, [r1, pcu.out('PC'), s.constant(0, 32), undefined], 32, 'ALU A');
+  const bOp = s.mux(dec.out('BSEL'), 1, [r2, imm.out('IMM')], 32, 'ALU B');
+  s.col(6);
+  const alu = s.ic(u.alu, 'ALU', 'alu');
+  s.link(aOp, alu.in('A'));
+  s.link(bOp, alu.in('B'));
+  s.link(dec.out('ALUOP'), alu.in('ALUOP'));
+  const bru = s.ic(u.bru, 'BRU', 'bru');
+  s.link(r1, bru.in('A'));
+  s.link(r2, bru.in('B'));
+  s.link(dec.out('F3'), bru.in('F3'));
+  s.link(dec.out('BRANCH'), bru.in('BRANCH'));
+  const aluY = alu.out('Y');
+
+  // next PC
+  s.link(clk, pcu.in('CLK'));
+  s.link(rst, pcu.in('RST'));
+  s.link(run, pcu.in('RUN'));
+  s.link(bru.out('TAKEN'), pcu.in('TAKEN'));
+  s.link(dec.out('JAL'), pcu.in('JAL'));
+  s.link(dec.out('JALR'), pcu.in('JALR'));
+  s.link(imm.out('IMM'), pcu.in('IMM'));
+  s.link(aluY, pcu.in('ALUY'));
+
+  // ---- memory ----
+  s.col(7);
+  const bus = s.ic(u.bus, 'BUS', 'bus');
+  s.link(aluY, bus.in('ADDR'));
+  s.link(dec.out('MEMW'), bus.in('MEMW'));
+  const lsu = s.ic(u.lsu, 'LSU', 'lsu');
+  s.link(aluY, lsu.in('ADDR'));
+  s.link(dec.out('F3'), lsu.in('F3'));
+  s.link(r2, lsu.in('RS2'));
+  const wdata = lsu.out('WDATA');
+
+  s.col(8);
+  const ram = s.add('ram', {
+    label: RV32I_LABELS.ram,
+    id: 'dmem',
+    configure: (c) => configureRam(c, { addrWidth: RV32I_MEM_ADDR_BITS, dataWidth: 32, byteEnables: true }),
+    state: { ramAsyncRead: true, ...(data.length ? { memPages: memPagesOf(data) } : {}) },
+  });
+  const [dWord] = s.slice(aluY, 32, [[2, 2 + RV32I_MEM_ADDR_BITS - 1]], 'addr[15:2]');
+  s.link(dWord, [ram, 'a']);
+  s.link(wdata, [ram, 'din']);
+  s.link(s.constant(1, 1, '1'), [ram, 'oe']);
+  s.link(s.gate('and', [bus.out('RAMWE'), run]), [ram, 'we']);
+  s.link(clk, [ram, 'clk']);
+  s.slice(lsu.out('BE'), 4, [[0, 0], [1, 1], [2, 2], [3, 3]], 'BE').forEach((p, i) => s.link(p, [ram, `be${i}`]));
+
+  // ---- memory-mapped I/O ----
+  s.col(9);
+  const mmioWe = s.gate('and', [bus.out('MMIOWE'), run]);
+  const sel = s.decoder(bus.out('MMIOREG'), 3, mmioWe, 'MMIO write');
+  const reg32 = (label: string, id: string, en: Pin): Pin => {
+    const r = s.add('register', { label, id, configure: (c) => configureMem(c, { width: 32 }) });
+    s.link(wdata, [r, 'd']);
+    s.link(clk, [r, 'clk']);
+    s.link(rst, [r, 'clr']);
+    s.link(en, [r, 'en']);
+    return [r, 'q'];
+  };
+  const out = reg32(RV32I_LABELS.out, 'out', sel[RV32I_MMIO.OUT / 4]);
+  const exit = reg32(RV32I_LABELS.exit, 'exit', sel[RV32I_MMIO.EXIT / 4]);
+  const cyc = s.add('counter', { label: RV32I_LABELS.cycles, id: 'cycles', configure: (c) => configureMem(c, { width: 32 }) });
+  s.link(clk, [cyc, 'clk']);
+  s.link(rst, [cyc, 'clr']);
+  s.link(s.constant(0, 1, '0'), [cyc, 'ld']);
+  s.link(run, [cyc, 'ct']);
+  s.link(s.constant(1, 1, '1'), [cyc, 'ud']);
+  // an 8-bit switch (a DIP switch part has no kernel hook yet: it would keep the circuit off the compiled kernel)
+  const sw = s.add('switch', { label: 'SWITCHES', id: 'switches', width: 8 });
+  const switches = s.extend([sw, 'out'], 8, 32, 'zero');
+  const mmioRead = s.mux(bus.out('MMIOREG'), 3, [out, undefined, switches, [cyc, 'q'], exit], 32, 'MMIO read');
+
+  s.col(10);
+  const tty = s.add('tty', { label: RV32I_LABELS.tty, id: 'tty' });
+  const [ch] = s.slice(wdata, 32, [[0, 6]], 'char');
+  s.link(ch, [tty, 'in']);
+  s.link(clk, [tty, 'clk']);
+  s.link(sel[RV32I_MMIO.TTY / 4], [tty, 'we']);
+  s.link(rst, [tty, 'clr']);
+  const nibbles = s.slice(out, 32, Array.from({ length: 8 }, (_, i) => [4 * i, 4 * i + 3] as const), 'OUT digits');
+  for (let i = 7; i >= 0; i--) {
+    const d = s.add('hexDigit', { label: `OUT[${4 * i + 3}:${4 * i}]`, id: `hex${i}`, configure: (c) => configureIo(c, { dp: false }) });
+    s.link(nibbles[i], [d, 'in']);
+  }
+
+  // halt: ECALL / EBREAK (DEC's HALT) or the EXIT write, while running
+  s.col(0);
+  s.link(s.constant(1, 1, '1'), [haltReg, 'd']);
+  s.link(clk, [haltReg, 'clk']);
+  s.link(rst, [haltReg, 'clr']);
+  s.link(s.gate('and', [s.gate('or', [dec.out('HALT'), sel[RV32I_MMIO.EXIT / 4]]), run]), [haltReg, 'en']);
+
+  // ---- write back ----
+  s.col(8);
+  const rdata = s.mux(bus.out('MMIOSEL'), 1, [[ram, 'd'], mmioRead], 32, 'load source');
+  s.link(rdata, lsu.in('RDATA'));
+  const wb = s.mux(dec.out('WBSEL'), 2, [aluY, lsu.out('LDATA'), pcu.out('PC4'), undefined], 32, 'write back');
+  s.link(wb, regs.in('WD'));
+
+  return { components: s.comps, wires: s.wires, subcircuits: Object.values(u) };
+}

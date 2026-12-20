@@ -1,12 +1,12 @@
 {
-  "circuits": 3630,
+  "circuits": 3631,
   "tally": {
     "fallback-osc-same": 467,
     "fallback-same": 2599,
     "fast-DIFF-STEPDIFF": 68,
     "fast-osc-DIFF-STEPDIFF": 50,
     "fast-osc-same": 3,
-    "fast-same": 443
+    "fast-same": 444
   },
   "differing": {
     "fuzz99": "fast-DIFF-STEPDIFF t0",

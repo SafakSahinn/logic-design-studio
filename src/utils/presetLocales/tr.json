@@ -366,6 +366,11 @@
         "bts_led": "Ortak Yol (4 bit)",
         "bts_probe": "Ortak Yol (ikili)"
       }
+    },
+    "rv32i_template": {
+      "name": "RV32I İşlemci (tek çevrimli)",
+      "description": "Sekiz IC'den (program sayacı, komut çözücü, sabit üreteci, kayıtçı dosyası, ALU, dal birimi, yükleme / saklama, adres çözücü) kurulmuş tek çevrimli bir RISC-V RV32I işlemci; 64 KB komut ROM'u ve 0x1000_0000'da 64 KB veri RAM'i. MMIO 0xF000_0000'da: +0 hex ekran, +4 TTY, +8 anahtarlar, +C çevrim sayacı, +10 EXIT (durdurur). Bir demo çalıştırır: Fibonacci sayıları ekranda ve TTY'de. Herhangi bir IC'yi açıp içini görebilir ya da değiştirebilirsin.",
+      "labels": {}
     }
   },
   "builtinIcs": {

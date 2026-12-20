@@ -202,6 +202,8 @@ function wireRandomly(prefix: string, comps: C[], sameWidth = false): W[] {
   return wires;
 }
 
+// The presets' own IC definitions (the RV32I template's unit ICs), as loading a preset adds them
+for (const p of CIRCUIT_PRESETS) p.subcircuits?.forEach(registerSubcircuit);
 for (const p of CIRCUIT_PRESETS) runCase(`preset:${p.id}`, p.components, p.wires, 48);
 
 const GATES = ['and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity'];
