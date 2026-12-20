@@ -21,6 +21,7 @@ const os = require('os');
 const path = require('path');
 const { isSafeRelativePath } = require('./pathRules.cjs');
 const { killTree } = require('./processTree.cjs');
+const { parseDiagnostics, cleanText } = require('./ccDiagnostics.cjs');
 
 const IS_WIN = process.platform === 'win32';
 const EXE = IS_WIN ? '.exe' : '';
@@ -345,8 +346,10 @@ function createRv32iCompiler({ readSettings, resourcesPath, packaged = false, li
       // Relative source names from the source folder: clang's messages then name the user's own files
       const args = buildArgs(build, { toolchainDir, sources, optimization, output });
       const r = await execute(found.exe, args, srcDir, { timeoutMs, runId, tmpDir });
-      const log = `${r.stdout}${r.stderr}`.replace(/\r\n/g, '\n').trim();
-      const extra = { log, diagnostics: [], durationMs: Date.now() - started };
+      // The log and the diagnostics name the user's files, not the run folder (ccDiagnostics.cjs)
+      const raw = `${r.stdout}${r.stderr}`.replace(/\r\n/g, '\n').trim();
+      const paths = { srcDir, tmpDir, toolchainDir };
+      const extra = { log: cleanText(raw, paths), diagnostics: parseDiagnostics(raw, paths), durationMs: Date.now() - started };
       if (r.cancelled) return failure('cancelled', 'Cancelled', extra);
       if (r.timedOut) return failure('timeout', `Stopped after ${timeoutMs} ms`, extra);
       if (r.overflow) return failure('output-limit', 'Too much compiler output', extra);
