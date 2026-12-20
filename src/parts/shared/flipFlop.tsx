@@ -131,7 +131,8 @@ function compileFlipFlop(comp: CircuitComponentInstance, k: KernelValues, io: Ke
         if (to === 0 || to === 1) next = to;
       }
       const nextBar = next === 1 ? 0 : 1;
-      const changed = last !== clk || q !== next || qBar !== nextBar;
+      // (a new clock level alone is no change: evaluated again on the same inputs, the flip-flop keeps its outputs)
+      const changed = q !== next || qBar !== nextBar;
       last = clk;
       q = next;
       qBar = nextBar;

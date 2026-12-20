@@ -146,6 +146,8 @@ export class KernelEngine {
   /** The list is in index order (it is sorted before the parts are evaluated) */
   private npSorted = true;
   private readonly npRun: Int32Array;
+  /** The parts that are not pure, in index order (a marked one is in the list) */
+  private readonly nonPure: Int32Array;
   // Run state
   private readonly netDirty: Uint8Array;
   private readonly dirty: Int32Array;
@@ -297,6 +299,7 @@ export class KernelEngine {
     );
     this.np = new Int32Array(count);
     this.npRun = new Int32Array(count);
+    this.nonPure = Int32Array.from(comps.flatMap((_, ci) => (this.occStart[ci] === this.occStart[ci + 1] ? [ci] : [])));
     this.values = {
       d: this.nd,
       v: this.nv,
@@ -789,9 +792,20 @@ export class KernelEngine {
     const n = this.npN;
     if (n > 0) {
       const run = this.npRun;
-      run.set(this.np.subarray(0, n));
+      if (this.npSorted) run.set(this.np.subarray(0, n));
+      else if (n * 16 >= this.nonPure.length) {
+        // Many marked: the marks in index order are cheaper to collect than to sort
+        const all = this.nonPure;
+        let m = 0;
+        for (let k = 0; k < all.length; k++) {
+          const ci = all[k];
+          if (this.marked[ci]) run[m++] = ci;
+        }
+      } else {
+        run.set(this.np.subarray(0, n));
+        run.subarray(0, n).sort();
+      }
       this.npN = 0;
-      if (!this.npSorted) run.subarray(0, n).sort();
       this.npSorted = true;
       for (let i = 0; i < n; i++) this.marked[run[i]] = 0;
       for (let i = 0; i < n; i++) {
