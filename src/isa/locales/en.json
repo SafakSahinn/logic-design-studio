@@ -1,0 +1,13 @@
+{
+  "asm": {
+    "unknown": "Unknown instruction \"{{name}}\"",
+    "operands": "Wrong operands; expected: {{format}}",
+    "register": "No such register",
+    "range": "Value out of range ({{min}} to {{max}})",
+    "align": "The value must be a multiple of {{n}}",
+    "targetRange": "Target too far away (offset {{min}} to {{max}})",
+    "targetAlign": "The target offset must be a multiple of {{n}}",
+    "grew": "The value {{value}} changed after the layout and no longer fits this many words",
+    "expr": "Cannot compute the expansion: {{detail}}"
+  }
+}

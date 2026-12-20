@@ -1,0 +1,121 @@
+{
+  "name": "RV32I",
+  "wordBits": 32,
+  "endian": "little",
+  "mnemonicPad": 7,
+  "registers": {
+    "count": 32,
+    "numberedPrefix": "x",
+    "names": [
+      "zero", "ra", "sp", "gp", "tp", "t0", "t1", "t2", "s0", "s1", "a0", "a1", "a2", "a3", "a4", "a5",
+      "a6", "a7", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "t3", "t4", "t5", "t6"
+    ],
+    "aliases": { "fp": 8 }
+  },
+  "operands": { "rd": "reg", "rs1": "reg", "rs2": "reg", "shamt": "uimm", "pred": "set:iorw", "succ": "set:iorw" },
+  "formats": {
+    "R": { "layout": "funct7:7 rs2:5 rs1:5 funct3:3 rd:5 opcode:7" },
+    "I": { "layout": "imm[11:0] rs1:5 funct3:3 rd:5 opcode:7", "operands": { "imm": "simm" } },
+    "Ish": { "layout": "funct7:7 shamt:5 rs1:5 funct3:3 rd:5 opcode:7" },
+    "S": { "layout": "imm[11:5] rs2:5 rs1:5 funct3:3 imm[4:0] opcode:7", "operands": { "imm": "simm" } },
+    "B": { "layout": "imm[12] imm[10:5] rs2:5 rs1:5 funct3:3 imm[4:1] imm[11] opcode:7", "operands": { "imm": "pcrel" } },
+    "U": { "layout": "imm[19:0] rd:5 opcode:7", "operands": { "imm": "hex" } },
+    "J": { "layout": "imm[20] imm[10:1] imm[11] imm[19:12] rd:5 opcode:7", "operands": { "imm": "pcrel" } },
+    "Fence": { "layout": "fm:4 pred:4 succ:4 rs1:5 funct3:3 rd:5 opcode:7" }
+  },
+  "functions": {
+    "hi": "((x + 0x800) >>> 12) & 0xfffff",
+    "lo": "(x << 20) >> 20"
+  },
+  "instructions": [
+    { "name": "lui",   "format": "U", "fixed": { "opcode": "0b0110111" }, "syntax": "rd, imm" },
+    { "name": "auipc", "format": "U", "fixed": { "opcode": "0b0010111" }, "syntax": "rd, imm" },
+    { "name": "jal",   "format": "J", "fixed": { "opcode": "0b1101111" }, "syntax": "rd, imm" },
+    { "name": "jalr",  "format": "I", "fixed": { "opcode": "0b1100111", "funct3": 0 }, "syntax": ["rd, imm(rs1)", "rd, rs1, imm"] },
+
+    { "name": "beq",  "format": "B", "fixed": { "opcode": "0b1100011", "funct3": 0 }, "syntax": "rs1, rs2, imm" },
+    { "name": "bne",  "format": "B", "fixed": { "opcode": "0b1100011", "funct3": 1 }, "syntax": "rs1, rs2, imm" },
+    { "name": "blt",  "format": "B", "fixed": { "opcode": "0b1100011", "funct3": 4 }, "syntax": "rs1, rs2, imm" },
+    { "name": "bge",  "format": "B", "fixed": { "opcode": "0b1100011", "funct3": 5 }, "syntax": "rs1, rs2, imm" },
+    { "name": "bltu", "format": "B", "fixed": { "opcode": "0b1100011", "funct3": 6 }, "syntax": "rs1, rs2, imm" },
+    { "name": "bgeu", "format": "B", "fixed": { "opcode": "0b1100011", "funct3": 7 }, "syntax": "rs1, rs2, imm" },
+
+    { "name": "lb",  "format": "I", "fixed": { "opcode": "0b0000011", "funct3": 0 }, "syntax": "rd, imm(rs1)" },
+    { "name": "lh",  "format": "I", "fixed": { "opcode": "0b0000011", "funct3": 1 }, "syntax": "rd, imm(rs1)" },
+    { "name": "lw",  "format": "I", "fixed": { "opcode": "0b0000011", "funct3": 2 }, "syntax": "rd, imm(rs1)" },
+    { "name": "lbu", "format": "I", "fixed": { "opcode": "0b0000011", "funct3": 4 }, "syntax": "rd, imm(rs1)" },
+    { "name": "lhu", "format": "I", "fixed": { "opcode": "0b0000011", "funct3": 5 }, "syntax": "rd, imm(rs1)" },
+    { "name": "sb",  "format": "S", "fixed": { "opcode": "0b0100011", "funct3": 0 }, "syntax": "rs2, imm(rs1)" },
+    { "name": "sh",  "format": "S", "fixed": { "opcode": "0b0100011", "funct3": 1 }, "syntax": "rs2, imm(rs1)" },
+    { "name": "sw",  "format": "S", "fixed": { "opcode": "0b0100011", "funct3": 2 }, "syntax": "rs2, imm(rs1)" },
+
+    { "name": "addi",  "format": "I", "fixed": { "opcode": "0b0010011", "funct3": 0 }, "syntax": "rd, rs1, imm" },
+    { "name": "slti",  "format": "I", "fixed": { "opcode": "0b0010011", "funct3": 2 }, "syntax": "rd, rs1, imm" },
+    { "name": "sltiu", "format": "I", "fixed": { "opcode": "0b0010011", "funct3": 3 }, "syntax": "rd, rs1, imm" },
+    { "name": "xori",  "format": "I", "fixed": { "opcode": "0b0010011", "funct3": 4 }, "syntax": "rd, rs1, imm" },
+    { "name": "ori",   "format": "I", "fixed": { "opcode": "0b0010011", "funct3": 6 }, "syntax": "rd, rs1, imm" },
+    { "name": "andi",  "format": "I", "fixed": { "opcode": "0b0010011", "funct3": 7 }, "syntax": "rd, rs1, imm" },
+    { "name": "slli",  "format": "Ish", "fixed": { "opcode": "0b0010011", "funct3": 1, "funct7": 0 }, "syntax": "rd, rs1, shamt" },
+    { "name": "srli",  "format": "Ish", "fixed": { "opcode": "0b0010011", "funct3": 5, "funct7": 0 }, "syntax": "rd, rs1, shamt" },
+    { "name": "srai",  "format": "Ish", "fixed": { "opcode": "0b0010011", "funct3": 5, "funct7": "0b0100000" }, "syntax": "rd, rs1, shamt" },
+
+    { "name": "add",  "format": "R", "fixed": { "opcode": "0b0110011", "funct3": 0, "funct7": 0 }, "syntax": "rd, rs1, rs2" },
+    { "name": "sub",  "format": "R", "fixed": { "opcode": "0b0110011", "funct3": 0, "funct7": "0b0100000" }, "syntax": "rd, rs1, rs2" },
+    { "name": "sll",  "format": "R", "fixed": { "opcode": "0b0110011", "funct3": 1, "funct7": 0 }, "syntax": "rd, rs1, rs2" },
+    { "name": "slt",  "format": "R", "fixed": { "opcode": "0b0110011", "funct3": 2, "funct7": 0 }, "syntax": "rd, rs1, rs2" },
+    { "name": "sltu", "format": "R", "fixed": { "opcode": "0b0110011", "funct3": 3, "funct7": 0 }, "syntax": "rd, rs1, rs2" },
+    { "name": "xor",  "format": "R", "fixed": { "opcode": "0b0110011", "funct3": 4, "funct7": 0 }, "syntax": "rd, rs1, rs2" },
+    { "name": "srl",  "format": "R", "fixed": { "opcode": "0b0110011", "funct3": 5, "funct7": 0 }, "syntax": "rd, rs1, rs2" },
+    { "name": "sra",  "format": "R", "fixed": { "opcode": "0b0110011", "funct3": 5, "funct7": "0b0100000" }, "syntax": "rd, rs1, rs2" },
+    { "name": "or",   "format": "R", "fixed": { "opcode": "0b0110011", "funct3": 6, "funct7": 0 }, "syntax": "rd, rs1, rs2" },
+    { "name": "and",  "format": "R", "fixed": { "opcode": "0b0110011", "funct3": 7, "funct7": 0 }, "syntax": "rd, rs1, rs2" },
+
+    { "name": "fence.tso", "format": "Fence", "fixed": { "opcode": "0b0001111", "funct3": 0, "fm": 8, "pred": 3, "succ": 3 }, "ignore": ["rd", "rs1"], "syntax": "" },
+    { "name": "fence",     "format": "Fence", "fixed": { "opcode": "0b0001111", "funct3": 0 }, "syntax": "pred, succ" },
+    { "name": "ecall",  "format": "I", "fixed": { "opcode": "0b1110011", "funct3": 0, "rd": 0, "rs1": 0, "imm": 0 }, "syntax": "" },
+    { "name": "ebreak", "format": "I", "fixed": { "opcode": "0b1110011", "funct3": 0, "rd": 0, "rs1": 0, "imm": 1 }, "syntax": "" }
+  ],
+  "pseudo": [
+    { "name": "nop",  "syntax": "", "expand": ["addi zero, zero, 0"], "alias": true },
+    { "name": "li",   "syntax": "rd, imm", "operands": { "imm": "imm32" }, "alias": true, "variants": [
+      { "when": "imm >= -2048 && imm <= 2047", "expand": ["addi rd, zero, imm"] },
+      { "when": "(imm & 0xfff) == 0", "expand": ["lui rd, (imm >> 12) & 0xfffff"] },
+      { "expand": ["lui rd, %hi(imm)", "addi rd, rd, %lo(imm)"] }
+    ] },
+    { "name": "mv",   "syntax": "rd, rs", "expand": ["addi rd, rs, 0"], "alias": true },
+    { "name": "not",  "syntax": "rd, rs", "expand": ["xori rd, rs, -1"], "alias": true },
+    { "name": "seqz", "syntax": "rd, rs", "expand": ["sltiu rd, rs, 1"], "alias": true },
+    { "name": "neg",  "syntax": "rd, rs", "expand": ["sub rd, zero, rs"], "alias": true },
+    { "name": "snez", "syntax": "rd, rs", "expand": ["sltu rd, zero, rs"], "alias": true },
+    { "name": "sltz", "syntax": "rd, rs", "expand": ["slt rd, rs, zero"], "alias": true },
+    { "name": "sgtz", "syntax": "rd, rs", "expand": ["slt rd, zero, rs"], "alias": true },
+    { "name": "zext.b", "syntax": "rd, rs", "expand": ["andi rd, rs, 255"] },
+    { "name": "la",   "syntax": "rd, sym", "operands": { "sym": "imm32" }, "expand": ["auipc rd, %hi(sym - pc)", "addi rd, rd, %lo(sym - pc)"] },
+    { "name": "lla",  "syntax": "rd, sym", "operands": { "sym": "imm32" }, "expand": ["auipc rd, %hi(sym - pc)", "addi rd, rd, %lo(sym - pc)"] },
+
+    { "name": "beqz", "syntax": "rs, target", "expand": ["beq rs, zero, target"], "alias": true },
+    { "name": "bnez", "syntax": "rs, target", "expand": ["bne rs, zero, target"], "alias": true },
+    { "name": "bltz", "syntax": "rs, target", "expand": ["blt rs, zero, target"], "alias": true },
+    { "name": "bgez", "syntax": "rs, target", "expand": ["bge rs, zero, target"], "alias": true },
+    { "name": "bgtz", "syntax": "rs, target", "expand": ["blt zero, rs, target"], "alias": true },
+    { "name": "blez", "syntax": "rs, target", "expand": ["bge zero, rs, target"], "alias": true },
+    { "name": "bgt",  "syntax": "rs, rt, target", "expand": ["blt rt, rs, target"] },
+    { "name": "ble",  "syntax": "rs, rt, target", "expand": ["bge rt, rs, target"] },
+    { "name": "bgtu", "syntax": "rs, rt, target", "expand": ["bltu rt, rs, target"] },
+    { "name": "bleu", "syntax": "rs, rt, target", "expand": ["bgeu rt, rs, target"] },
+
+    { "name": "j",    "syntax": "target", "expand": ["jal zero, target"], "alias": true },
+    { "name": "jal",  "syntax": "target", "expand": ["jal ra, target"], "alias": true },
+    { "name": "ret",  "syntax": "", "expand": ["jalr zero, 0(ra)"], "alias": true },
+    { "name": "jr",   "syntax": "rs", "expand": ["jalr zero, 0(rs)"], "alias": true },
+    { "name": "jr",   "syntax": "off(rs)", "expand": ["jalr zero, off(rs)"] },
+    { "name": "jalr", "syntax": "rs", "expand": ["jalr ra, 0(rs)"], "alias": true },
+    { "name": "jalr", "syntax": "rd, rs", "expand": ["jalr rd, 0(rs)"] },
+    { "name": "jalr", "syntax": "off(rs)", "expand": ["jalr ra, off(rs)"] },
+    { "name": "call", "syntax": "sym", "operands": { "sym": "imm32" }, "expand": ["auipc ra, %hi(sym - pc)", "jalr ra, %lo(sym - pc)(ra)"] },
+    { "name": "call", "syntax": "rd, sym", "operands": { "sym": "imm32" }, "expand": ["auipc rd, %hi(sym - pc)", "jalr rd, %lo(sym - pc)(rd)"] },
+    { "name": "tail", "syntax": "sym", "operands": { "sym": "imm32" }, "expand": ["auipc t1, %hi(sym - pc)", "jalr zero, %lo(sym - pc)(t1)"] },
+
+    { "name": "fence", "syntax": "", "expand": ["fence 15, 15"], "alias": true }
+  ]
+}

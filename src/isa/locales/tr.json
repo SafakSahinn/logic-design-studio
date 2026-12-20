@@ -1,0 +1,13 @@
+{
+  "asm": {
+    "unknown": "Bilinmeyen komut \"{{name}}\"",
+    "operands": "Yanlış işlenenler; beklenen: {{format}}",
+    "register": "Böyle bir kayıtçı yok",
+    "range": "Değer aralık dışında ({{min}} ile {{max}} arası)",
+    "align": "Değer {{n}} sayısının katı olmalı",
+    "targetRange": "Hedef çok uzakta (uzaklık {{min}} ile {{max}} arası)",
+    "targetAlign": "Hedef uzaklığı {{n}} sayısının katı olmalı",
+    "grew": "{{value}} değeri yerleşimden sonra değişti ve artık bu kadar kelimeye sığmıyor",
+    "expr": "Açılım hesaplanamıyor: {{detail}}"
+  }
+}
