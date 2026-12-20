@@ -6,8 +6,8 @@ import type { CircuitComponentInstance } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
 import type { PartId } from '../ids';
 import type { DrawContext, PartDefinition } from '../registry';
-import { readInput, widthMask } from '../../kernel/types';
-import { gateHdlAssign, gateOutKernel, gateOutput, gateText, gateWidth, notBit, outputModeRow, powerUpX } from './gate';
+import { FLAT_AND, FLAT_GATE, widthMask } from '../../kernel/types';
+import { gateFlatMode, gateHdlAssign, gateOutput, gateText, gateWidth, notBit, outputModeRow, powerUpX } from './gate';
 import { outputModeMark } from './outputModeMark';
 
 /** Everything of the NOT gate (inverted) / the buffer but its output pin */
@@ -27,22 +27,13 @@ export function singleGatePart(id: PartId, inverted: boolean): Omit<PartDefiniti
     pure: true,
     // On the compiled kernel: the same rules on bit planes
     kernel: {
-      compile: (comp, k, io) => {
+      compile: (comp, _k, io) => {
         const w = gateWidth(comp);
         const mask = widthMask(w);
         const net = io.readAt(0, w);
         if (net === undefined) return undefined;
-        const slot = io.outSlot[0];
-        const buf = new Int32Array(3);
-        return {
-          eval() {
-            readInput(k, net, mask, buf);
-            const d = buf[0];
-            if (inverted) gateOutKernel(comp, k, slot, d, ~buf[1] & d, mask & ~d);
-            else gateOutKernel(comp, k, slot, d, buf[1], buf[2]);
-            return false;
-          },
-        };
+        // A one-input AND, inverted for NOT
+        return { flat: { op: FLAT_GATE, args: [FLAT_AND, inverted ? 1 : 0, gateFlatMode(comp), mask, io.outSlot[0], 1, net, 0] } };
       },
     },
     simulate: (comp, ctx) => {

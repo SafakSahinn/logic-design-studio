@@ -20,7 +20,27 @@ import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../types
 import type { SignalValue } from '../types/logic';
 import { getPart, type DriveContext, type PartDefinition } from '../parts';
 import { sameBits, topologyOf, wallClockNow, type CompiledNet } from '../utils/circuitEngine';
-import { BIT_E, BIT_X, BIT_Z, widthMask, type KernelIo, type KernelPart, type KernelValues } from './types';
+import {
+  BIT_E,
+  BIT_X,
+  BIT_Z,
+  FLAT_AND,
+  FLAT_FF_D,
+  FLAT_FF_JK,
+  FLAT_FF_T,
+  FLAT_GATE,
+  FLAT_ONE,
+  FLAT_OR,
+  FLAT_OUT_0Z,
+  FLAT_OUT_Z1,
+  FLAT_TRIG_FALLING,
+  FLAT_TRIG_HIGH,
+  FLAT_TRIG_LOW,
+  widthMask,
+  type KernelIo,
+  type KernelPart,
+  type KernelValues,
+} from './types';
 import { compileIc, IC_TYPE } from './ic';
 
 type C = CircuitComponentInstance;
@@ -129,6 +149,13 @@ export class KernelEngine {
   private readonly tickParts: Int32Array;
   private readonly ios: KernelIo[];
   private kparts: (KernelPart | undefined)[];
+  // The flat parts (KernelPart.flat): per part its op (0: none, it has an evaluator) and where its arguments and state
+  // start in the shared arrays
+  private readonly fOp: Uint8Array;
+  private readonly fArgAt: Int32Array;
+  private readonly fStAt: Int32Array;
+  private fArgs = new Int32Array(0);
+  private fSt = new Int32Array(0);
   // Marks: the parts to evaluate. A pure part waits in a heap of its places in the pure order (the current pass's, or
   // the next pass's when its place is already behind), a part that is not pure in a list
   private readonly marked: Uint8Array;
@@ -305,10 +332,7 @@ export class KernelEngine {
       v: this.nv,
       z: this.nz,
       e: this.ne,
-      out: (slot, d, v, z, e) => {
-        if (this.sWidth[slot] === 1) this.setOne(slot, bitCode(d, v, z, e, 0));
-        else this.setWide(slot, d, v, z, e, this.sWidth[slot]);
-      },
+      out: (slot, d, v, z, e) => this.drive(slot, d, v, z, e),
     };
     this.ios = comps.map((c, ci) => ({
       inNet: c.inputs.map((p) => this.netOfPin.get(p.id) ?? -1),
@@ -325,7 +349,11 @@ export class KernelEngine {
         return w === 1 ? undefined : -1;
       },
     }));
+    this.fOp = new Uint8Array(count);
+    this.fArgAt = new Int32Array(count);
+    this.fStAt = new Int32Array(count);
     this.kparts = this.compileParts();
+    this.flatten();
     this.listOscCandidates();
     this.load();
   }
@@ -350,6 +378,41 @@ export class KernelEngine {
       if (!hook || !('compile' in hook)) return undefined;
       return hook.compile(c, this.values, this.ios[ci]);
     });
+  }
+
+  /**
+   * The flat parts' arguments and state into the shared arrays; each part's state view moves there (a state that
+   * already sat in the old arrays is copied over)
+   */
+  private flatten(): void {
+    let na = 0;
+    let ns = 0;
+    for (const kp of this.kparts) {
+      if (!kp?.flat) continue;
+      na += kp.flat.args.length;
+      ns += kp.flat.state?.length ?? 0;
+    }
+    const args = new Int32Array(na);
+    const st = new Int32Array(ns);
+    na = 0;
+    ns = 0;
+    for (let ci = 0; ci < this.count; ci++) {
+      const f = this.kparts[ci]?.flat;
+      this.fOp[ci] = f ? f.op : 0;
+      if (!f) continue;
+      this.fArgAt[ci] = na;
+      args.set(f.args, na);
+      na += f.args.length;
+      this.fStAt[ci] = ns;
+      if (f.state) {
+        const len = f.state.length;
+        st.set(f.state, ns);
+        f.state = st.subarray(ns, ns + len);
+        ns += len;
+      }
+    }
+    this.fArgs = args;
+    this.fSt = st;
   }
 
   /** A full start, as a new engine's: the outputs drive what their pins hold, every net dirty, every part to evaluate */
@@ -462,6 +525,141 @@ export class KernelEngine {
       return;
     }
     this.heapN = heapPush(this.heap, this.heapN, this.occPos[from]);
+  }
+
+  /** An output drives a value (KernelValues.out) */
+  private drive(slot: number, d: number, v: number, z: number, e: number): void {
+    if (this.sWidth[slot] === 1) this.setOne(slot, bitCode(d, v, z, e, 0));
+    else this.setWide(slot, d, v, z, e, this.sWidth[slot]);
+  }
+
+  // ---- Flat parts (types.ts: FLAT_GATE, FLAT_FLIPFLOP)
+
+  /** A flat part's evaluation; true when its state changed */
+  private evalFlat(ci: number, op: number): boolean {
+    return op === FLAT_GATE ? this.evalGate(this.fArgAt[ci]) : this.evalFlipFlop(this.fArgAt[ci], this.fStAt[ci]);
+  }
+
+  /** Bit 0 of a net as a 1-bit part reads it (readBit) */
+  private bitAt(ni: number): number {
+    if (ni < 0) return BIT_X;
+    if (this.nd[ni] & 1) return this.nv[ni] & 1;
+    return this.ne[ni] & 1 ? BIT_E : BIT_X;
+  }
+
+  /** A gate (FLAT_GATE) with its arguments at a */
+  private evalGate(a: number): boolean {
+    const g = this.fArgs;
+    const kind = g[a];
+    const mask = g[a + 3];
+    const n = g[a + 5];
+    let d: number;
+    let v: number;
+    let e: number;
+    if (n === 1 && kind !== FLAT_ONE) {
+      const ni = g[a + 6];
+      if (ni < 0) {
+        d = 0;
+        v = 0;
+        e = 0;
+      } else {
+        d = this.nd[ni] & mask;
+        v = this.nv[ni] & d;
+        e = this.ne[ni] & mask & ~d;
+      }
+      if (g[a + 7]) {
+        v = ~v & d;
+        e = mask & ~d;
+      }
+    } else {
+      // Per bit: some input 0 / 1, every input defined, every input 1 / 0, the parity, a second 1
+      let any0 = 0;
+      let any1 = 0;
+      let allD = mask;
+      let all1 = mask;
+      let all0 = mask;
+      let par = 0;
+      let twice = 0;
+      const to = a + 6 + 2 * n;
+      for (let i = a + 6; i < to; i += 2) {
+        const ni = g[i];
+        let di = 0;
+        let vi = 0;
+        if (ni >= 0) {
+          di = this.nd[ni] & mask;
+          vi = this.nv[ni] & di;
+        }
+        if (g[i + 1]) vi = ~vi & di;
+        const lo = di & ~vi;
+        twice |= any1 & vi;
+        any0 |= lo;
+        any1 |= vi;
+        allD &= di;
+        all1 &= vi;
+        all0 &= lo;
+        par ^= vi;
+      }
+      if (kind === FLAT_AND) {
+        d = any0 | all1;
+        v = all1;
+      } else if (kind === FLAT_OR) {
+        d = any1 | all0;
+        v = any1;
+      } else {
+        // Odd parity, or exactly one 1; either needs every bit defined
+        d = allD;
+        v = (kind === FLAT_ONE ? any1 & ~twice : par) & allD;
+      }
+      e = mask & ~d;
+    }
+    if (g[a + 1]) {
+      v = ~v & d;
+      e = mask & ~d;
+    }
+    // The output mode: 0Z floats the 1 bits, Z1 the 0 bits
+    const mode = g[a + 2];
+    const z = mode === FLAT_OUT_0Z ? d & v : mode === FLAT_OUT_Z1 ? d & ~v : 0;
+    this.drive(g[a + 4], d & ~z, v & ~z, z, e);
+    return false;
+  }
+
+  /** A flip-flop (FLAT_FLIPFLOP) with its arguments at a and its state at s */
+  private evalFlipFlop(a: number, s: number): boolean {
+    const g = this.fArgs;
+    const st = this.fSt;
+    st[s + 3] = 1;
+    const clk = this.bitAt(g[a + 4]);
+    const last = st[s + 2];
+    const prev = last === -1 ? clk : last;
+    const trig = g[a + 1];
+    const acts =
+      trig === FLAT_TRIG_FALLING ? prev === 1 && clk === 0 : trig === FLAT_TRIG_HIGH ? clk === 1 : trig === FLAT_TRIG_LOW ? clk === 0 : prev === 0 && clk === 1;
+    const q = st[s];
+    let next = q === 1 ? 1 : 0;
+    if (this.bitAt(g[a + 5]) === 1) next = 0;
+    else if (this.bitAt(g[a + 6]) === 1) next = 1;
+    else if (acts && this.bitAt(g[a + 7]) !== 0) {
+      const type = g[a];
+      const x = this.bitAt(g[a + 2]);
+      const y = this.bitAt(g[a + 3]);
+      let to = BIT_X;
+      if (type === FLAT_FF_D) to = x;
+      else if (type === FLAT_FF_T) to = x === 1 ? 1 - next : next;
+      else if (x === 0 && y === 0) to = next;
+      else if (x === 0 && y === 1) to = 0;
+      else if (x === 1 && y === 0) to = 1;
+      else if (x === 1 && y === 1 && type === FLAT_FF_JK) to = 1 - next;
+      if (to === 0 || to === 1) next = to;
+    }
+    const nextBar = 1 - next;
+    // (a new clock level alone is no change: evaluated again on the same inputs, the flip-flop keeps its outputs)
+    const changed = q !== next || st[s + 1] !== nextBar;
+    st[s + 2] = clk;
+    st[s] = next;
+    st[s + 1] = nextBar;
+    if (g[a + 8] >= 0) this.drive(g[a + 8], 1, next, 0, 0);
+    if (g[a + 9] >= 0) this.drive(g[a + 9], 1, nextBar, 0, 0);
+    return changed;
   }
 
   /** setOut: a new value (its bits, if the pin has any, stay) */
@@ -764,7 +962,9 @@ export class KernelEngine {
         const ci = this.pureOrder[p];
         this.curPos = p;
         this.marked[ci] = 0;
-        this.kparts[ci]?.eval();
+        const op = this.fOp[ci];
+        if (op !== 0) this.evalFlat(ci, op);
+        else this.kparts[ci]?.eval?.();
         this.resolveNets();
       }
       const h = this.heap;
@@ -811,7 +1011,8 @@ export class KernelEngine {
       for (let i = 0; i < n; i++) {
         const ci = run[i];
         // A part whose evaluation changed its state is evaluated once more in the next wave
-        if (this.kparts[ci]!.eval()) this.mark(ci);
+        const op = this.fOp[ci];
+        if (op !== 0 ? this.evalFlat(ci, op) : this.kparts[ci]!.eval!()) this.mark(ci);
       }
     }
     // Unit delay: the outputs reach the nets in the next slice (resolved after the sources drive)
@@ -942,6 +1143,7 @@ export class KernelEngine {
   restart(): void {
     this.writeBack();
     this.kparts = this.compileParts();
+    this.flatten();
     this.listOscCandidates();
     this.load();
   }
@@ -1053,6 +1255,7 @@ export class KernelEngine {
   recompilePart(ci: number): void {
     const hook = this.defs[ci]?.kernel;
     if (hook && 'compile' in hook) this.kparts[ci] = hook.compile(this.components[ci], this.values, this.ios[ci]);
+    this.flatten();
     this.listOscCandidates();
   }
 

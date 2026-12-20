@@ -48,10 +48,56 @@ export interface KernelIo {
   readAt(i: number, w: number): number | undefined;
 }
 
-/** A part compiled for the kernel */
+/**
+ * Op codes of the parts the kernel evaluates itself, from typed arrays in one loop (KernelPart.flat). Arguments, in
+ * order (a net of -1: the pin is on no net and reads x; a slot of -1: no output):
+ *
+ * FLAT_GATE: kind (FLAT_AND, FLAT_OR, FLAT_ODD: odd parity, FLAT_ONE: exactly one 1), invert (1: the result is
+ * inverted), output mode (FLAT_OUT_01, FLAT_OUT_0Z: a 1 floats, FLAT_OUT_Z1: a 0 floats), the mask of the gate's
+ * width, its output slot, the input count n (one or more), then n pairs of an input's net and its negation (1: negated).
+ * One input passes as it is (x stays x) unless something inverts it or FLAT_ONE reads it; two or more give per bit a
+ * defined value or E. No state; the evaluation never reports a change.
+ *
+ * FLAT_FLIPFLOP: type (FLAT_FF_D, FLAT_FF_T, FLAT_FF_JK, FLAT_FF_SR), trigger (FLAT_TRIG_RISING, FLAT_TRIG_FALLING,
+ * FLAT_TRIG_HIGH, FLAT_TRIG_LOW), then the nets of the data inputs a and b, the clock, clear, preset and enable, then
+ * the slots of q and q'. State (4 words): q, q', the last clock level (bit codes; -1: none, -2: anything else) and 1
+ * once evaluated. The evaluation reports a change when q or q' changed.
+ */
+export const FLAT_GATE = 1;
+export const FLAT_FLIPFLOP = 2;
+export const FLAT_AND = 0;
+export const FLAT_OR = 1;
+export const FLAT_ODD = 2;
+export const FLAT_ONE = 3;
+export const FLAT_OUT_01 = 0;
+export const FLAT_OUT_0Z = 1;
+export const FLAT_OUT_Z1 = 2;
+export const FLAT_FF_D = 0;
+export const FLAT_FF_T = 1;
+export const FLAT_FF_JK = 2;
+export const FLAT_FF_SR = 3;
+export const FLAT_TRIG_RISING = 0;
+export const FLAT_TRIG_FALLING = 1;
+export const FLAT_TRIG_HIGH = 2;
+export const FLAT_TRIG_LOW = 3;
+
+/** A part the kernel evaluates itself (see FLAT_GATE) */
+export interface KernelFlat {
+  readonly op: number;
+  readonly args: readonly number[];
+  /**
+   * The part's state words. The kernel moves them into its own memory and puts the view here, so the part's
+   * writeState must read them from this field each time.
+   */
+  state?: Int32Array;
+}
+
+/** A part compiled for the kernel: an evaluator, or a flat part the kernel evaluates itself */
 export interface KernelPart {
   /** Computes the outputs from the input nets (as simulate does); true when the part's state changed */
-  eval(): boolean;
+  eval?(): boolean;
+  /** The part as an op on typed arrays; the kernel then never calls eval */
+  flat?: KernelFlat;
   /** Writes the part's state into the state object of its copy, in the order simulate writes it */
   writeState?(state: Record<string, unknown>): void;
   /** The part oscillates (its state's oscillating, as its last evaluation left it): an IC whose inner run did not settle */

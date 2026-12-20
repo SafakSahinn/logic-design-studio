@@ -6,7 +6,7 @@
 import i18n, { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
-import type { KernelValues } from '../../kernel/types';
+import { FLAT_OUT_01, FLAT_OUT_0Z, FLAT_OUT_Z1 } from '../../kernel/types';
 import type { PartId } from '../ids';
 import { partNamespace, type HdlContext, type PartAttribute } from '../registry';
 import en from './locales/gate.en.json';
@@ -39,15 +39,9 @@ export const notBit = (v: SignalValue): SignalValue => (v === 0 ? 1 : v === 1 ? 
 export const gateOutput = (comp: CircuitComponentInstance, v: SignalValue): SignalValue =>
   (comp.state.outputMode === '0Z' && v === 1) || (comp.state.outputMode === 'Z1' && v === 0) ? 'Z' : v;
 
-/**
- * The output mode on a value in kernel planes (gateOutput bit by bit): 0Z floats the 1 bits, Z1 the 0 bits, x and E
- * pass. Drives the output slot.
- */
-export function gateOutKernel(comp: CircuitComponentInstance, k: KernelValues, slot: number, d: number, v: number, e: number): void {
-  const mode = comp.state.outputMode;
-  const z = mode === '0Z' ? d & v : mode === 'Z1' ? d & ~v : 0;
-  k.out(slot, d & ~z, v & ~z, z, e);
-}
+/** The output mode as the kernel codes it (FLAT_GATE) */
+export const gateFlatMode = (comp: CircuitComponentInstance): number =>
+  comp.state.outputMode === '0Z' ? FLAT_OUT_0Z : comp.state.outputMode === 'Z1' ? FLAT_OUT_Z1 : FLAT_OUT_01;
 
 /** A gate's output powers up unknown (X) until the first step drives it, so feedback loops only settle once driven */
 export const powerUpX = (comp: CircuitComponentInstance): CircuitComponentInstance => ({

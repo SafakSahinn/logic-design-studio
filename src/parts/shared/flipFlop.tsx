@@ -6,7 +6,24 @@ import type { CircuitComponentInstance } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
 import type { PartId } from '../ids';
 import { partNamespace, type HdlContext, type PartAttribute, type PartDefinition } from '../registry';
-import { BIT_E, BIT_X, BIT_Z, readBit, type BitCode, type KernelIo, type KernelPart, type KernelValues } from '../../kernel/types';
+import {
+  BIT_E,
+  BIT_X,
+  BIT_Z,
+  FLAT_FF_D,
+  FLAT_FF_JK,
+  FLAT_FF_SR,
+  FLAT_FF_T,
+  FLAT_FLIPFLOP,
+  FLAT_TRIG_FALLING,
+  FLAT_TRIG_HIGH,
+  FLAT_TRIG_LOW,
+  FLAT_TRIG_RISING,
+  type KernelFlat,
+  type KernelIo,
+  type KernelPart,
+  type KernelValues,
+} from '../../kernel/types';
 import { isHdlSignalName, vPowerUpGuard } from './hdlText';
 import en from './locales/memory.en.json';
 import tr from './locales/memory.tr.json';
@@ -86,65 +103,40 @@ const stateCode = (x: unknown): number => (x === undefined ? -1 : x === 0 ? 0 : 
 const codeValue = (c: number): SignalValue => (c === 0 ? 0 : c === 1 ? 1 : c === BIT_Z ? 'Z' : c === BIT_E ? 'E' : 'X');
 
 /**
- * stepFlipFlop on the compiled kernel: the same rules with the state (q, q', the last clock level) kept as codes;
- * writeState puts it back in the order stepFlipFlop writes it
+ * stepFlipFlop on the compiled kernel: the same rules, which the kernel runs itself (FLAT_FLIPFLOP), with the state
+ * (q, q', the last clock level) kept as codes; writeState puts it back in the order stepFlipFlop writes it
  */
-function compileFlipFlop(comp: CircuitComponentInstance, k: KernelValues, io: KernelIo): KernelPart | undefined {
+function compileFlipFlop(comp: CircuitComponentInstance, _k: KernelValues, io: KernelIo): KernelPart | undefined {
   const n = flipFlopDataKeys(comp.type).length;
   // (an input past the pins reads x; each pin is read at its own width, a flip-flop's are 1 bit)
   const net = (i: number) => (i < comp.inputs.length ? io.readAt(i, comp.inputs[i].width ?? 1) : -1);
-  const read = (ni: number): BitCode => readBit(k, ni);
   for (let i = 0; i < comp.inputs.length; i++) if (net(i) === undefined) return undefined;
-  const nA = net(0) ?? -1;
-  const nB = net(1) ?? -1;
-  const nClk = net(n) ?? -1;
-  const nClr = net(n + 1) ?? -1;
-  const nPre = net(n + 2) ?? -1;
-  const nEn = net(n + 3) ?? -1;
   const mode = getTrigger(comp);
   const type = comp.type;
-  const slotQ = io.outSlot.length > 0 ? io.outSlot[0] : -1;
-  const slotQn = io.outSlot.length > 1 ? io.outSlot[1] : -1;
-  let q = stateCode(comp.state.q);
-  let qBar = stateCode(comp.state.qBar);
-  let last = stateCode(comp.state.lastClk);
-  let evaluated = false;
+  const flat: KernelFlat = {
+    op: FLAT_FLIPFLOP,
+    args: [
+      type === 'flipFlopD' ? FLAT_FF_D : type === 'flipFlopT' ? FLAT_FF_T : type === 'flipFlopJK' ? FLAT_FF_JK : FLAT_FF_SR,
+      mode === 'falling' ? FLAT_TRIG_FALLING : mode === 'high' ? FLAT_TRIG_HIGH : mode === 'low' ? FLAT_TRIG_LOW : FLAT_TRIG_RISING,
+      net(0) ?? -1,
+      net(1) ?? -1,
+      net(n) ?? -1,
+      net(n + 1) ?? -1,
+      net(n + 2) ?? -1,
+      net(n + 3) ?? -1,
+      io.outSlot.length > 0 ? io.outSlot[0] : -1,
+      io.outSlot.length > 1 ? io.outSlot[1] : -1,
+    ],
+    state: Int32Array.of(stateCode(comp.state.q), stateCode(comp.state.qBar), stateCode(comp.state.lastClk), 0),
+  };
   return {
-    eval(): boolean {
-      evaluated = true;
-      const clk = read(nClk);
-      const prev = last === -1 ? clk : last;
-      const acts = mode === 'falling' ? prev === 1 && clk === 0 : mode === 'high' ? clk === 1 : mode === 'low' ? clk === 0 : prev === 0 && clk === 1;
-      let next: 0 | 1 = q === 1 ? 1 : 0;
-      if (read(nClr) === 1) next = 0;
-      else if (read(nPre) === 1) next = 1;
-      else if (acts && read(nEn) !== 0) {
-        const a = read(nA);
-        const b = read(nB);
-        let to: BitCode = BIT_X;
-        if (type === 'flipFlopD') to = a;
-        else if (type === 'flipFlopT') to = a === 1 ? (next === 1 ? 0 : 1) : next;
-        else if (a === 0 && b === 0) to = next;
-        else if (a === 0 && b === 1) to = 0;
-        else if (a === 1 && b === 0) to = 1;
-        else if (a === 1 && b === 1 && type === 'flipFlopJK') to = next === 1 ? 0 : 1;
-        if (to === 0 || to === 1) next = to;
-      }
-      const nextBar = next === 1 ? 0 : 1;
-      // (a new clock level alone is no change: evaluated again on the same inputs, the flip-flop keeps its outputs)
-      const changed = q !== next || qBar !== nextBar;
-      last = clk;
-      q = next;
-      qBar = nextBar;
-      if (slotQ >= 0) k.out(slotQ, 1, next, 0, 0);
-      if (slotQn >= 0) k.out(slotQn, 1, nextBar, 0, 0);
-      return changed;
-    },
+    flat,
     writeState(state) {
-      if (!evaluated) return;
-      state.lastClk = codeValue(last);
-      state.q = codeValue(q);
-      state.qBar = codeValue(qBar);
+      const st = flat.state!;
+      if (!st[3]) return;
+      state.lastClk = codeValue(st[2]);
+      state.q = codeValue(st[0]);
+      state.qBar = codeValue(st[1]);
     },
   };
 }
