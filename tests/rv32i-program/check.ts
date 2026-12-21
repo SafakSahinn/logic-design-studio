@@ -10,6 +10,7 @@ import {
   checkFileName,
   compileFiles,
   defaultProgram,
+  elfFileName,
   parseRv32iProgram,
   programProblems,
   RV32I_PROGRAM_LIMITS,
@@ -178,6 +179,11 @@ function run(elf: Uint8Array) {
   while (!bus.exited && core.runState === 'running' && core.csr.instret < 5_000_000) core.tick();
   return { exited: bus.exited, exit: bus.exit | 0, out: bus.out >>> 0, tty: String.fromCharCode(...bus.tty) };
 }
+// The saved ELF's name
+check('elfFileName: a preset name', elfFileName('RV32I Template') === 'rv32i_template.elf', elfFileName('RV32I Template'));
+check('elfFileName: Turkish letters kept, odd signs folded', elfFileName(' Sayaç / Örnek: 2 ') === 'sayaç_örnek_2.elf', elfFileName(' Sayaç / Örnek: 2 '));
+check('elfFileName: no name', elfFileName(null) === 'program.elf' && elfFileName('') === 'program.elf' && elfFileName(' ?? ') === 'program.elf');
+
 const probe = await cc.probe();
 if (!probe.available) console.log(`SKIP compiling: ${probe.reason}`);
 else {

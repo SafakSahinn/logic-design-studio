@@ -74,6 +74,17 @@ export function saveTextFile(text: string, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Hands bytes to the browser as a binary file download (an ELF, a ROM image) */
+export function saveBinaryFile(bytes: Uint8Array, name: string): void {
+  // A copy, so the Blob does not keep a view of a larger buffer (or a shared one)
+  const url = URL.createObjectURL(new Blob([bytes.slice()], { type: 'application/octet-stream' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /** Downloads both files of an export; the second a moment later, as some browsers drop a download right after another */
 export function saveCExport(files: CExport): void {
   saveTextFile(files.header, files.headerName);

@@ -66,6 +66,23 @@
       "internal": "Internal error: {{message}}"
     }
   },
+  "result": {
+    "counts": "{{errors}} error(s), {{warnings}} warning(s), {{notes}} note(s)",
+    "noDiagnostics": "No diagnostics",
+    "log": "Raw log",
+    "logTitle": "Show / hide the clang and ld.lld output as it is",
+    "logEmpty": "(no output)",
+    "saveElf": "Save ELF",
+    "saveElfTitle": "Save the ELF file of the last compile to disk",
+    "goTo": "Go to this line",
+    "stale": "changed",
+    "staleTitle": "This file changed after the compile: line positions may have moved, compile again",
+    "staleHint": "Some files changed after the compile: the diagnostics may be out of date",
+    "missing": "This file is no longer in the program",
+    "system": "Toolchain file: not editable",
+    "includedFrom": "included from ",
+    "related": "also: "
+  },
   "status": {
     "web": "Web version: no compiler",
     "probing": "Looking for clang…",

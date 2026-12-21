@@ -271,3 +271,13 @@ export const serializeRv32iProgram = (program: Rv32iProgram): Rv32iProgram => ({
   active: program.active,
   optimization: program.optimization,
 });
+
+/** "RV32I Template" -> "rv32i_template.elf"; no circuit name -> "program.elf" */
+export const elfFileName = (circuitName: string | null | undefined): string => {
+  const slug = (circuitName ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}_-]+/gu, '_')
+    .replace(/^_+|_+$/g, '');
+  return `${slug || 'program'}.elf`;
+};

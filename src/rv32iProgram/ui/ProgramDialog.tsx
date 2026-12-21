@@ -3,13 +3,18 @@
 // disk, a source editor with a line gutter (Tab inserts 4 spaces, Ctrl+Enter compiles), the -O level, and Compile /
 // Cancel with the clang status line. The web build edits and saves the program but cannot compile it.
 //
+// After a compile (C-3c-3) the window lists the diagnostics: a click opens the file at line:col, error and warning
+// lines are marked in the gutter, the raw clang / ld.lld log folds open below, and "Save ELF" downloads the result.
+// Diagnostics of a file edited after the compile are kept but marked "changed", and its gutter marks are hidden, as
+// their lines may have moved.
+//
 // The program belongs to the circuit and the caller keeps it; every change goes through rv32iProgramReducer. Typing
 // is held in a local draft and handed over after a short pause (and before any other action), so the large canvas
 // component does not render on every key.
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Ban, Code2, FilePlus2, FileUp, Pencil, RefreshCw, Save, Trash2, X } from 'lucide-react';
-import { saveTextFile } from '../../parts/shared/cExport';
+import { Ban, ChevronDown, ChevronRight, Code2, Download, FilePlus2, FileUp, Pencil, RefreshCw, Save, Trash2, X } from 'lucide-react';
+import { saveBinaryFile, saveTextFile } from '../../parts/shared/cExport';
 import {
   RV32I_OPTIMIZATIONS,
   compileRv32i,
@@ -17,6 +22,7 @@ import {
   rv32iCompilerStatus,
   type Rv32iCompileResult,
   type Rv32iCompilerStatus,
+  type Rv32iDiagnostic,
   type Rv32iOptimization,
 } from '../../tools/rv32iCompile';
 import {
@@ -26,6 +32,7 @@ import {
   checkFileName,
   compileFiles,
   defaultProgram,
+  elfFileName,
   isHeaderName,
   nameKey,
   normalizeName,
@@ -43,8 +50,8 @@ const DRAFT_DELAY_MS = 400;
 
 function colors(dark: boolean) {
   return dark
-    ? { panel: 'bg-slate-900 border-slate-700 text-slate-100', head: 'border-slate-700 bg-slate-800/60', field: 'bg-slate-950 border-slate-600 text-slate-100', gutter: 'bg-slate-900 text-slate-500 border-slate-700', btn: 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600', sub: 'text-slate-400', ok: 'text-emerald-400', warn: 'text-amber-400', err: 'text-red-400', row: 'hover:bg-slate-800', active: 'bg-blue-900/60 text-white', side: 'border-slate-700 bg-slate-900' }
-    : { panel: 'bg-white border-slate-200 text-slate-900', head: 'border-slate-200 bg-slate-50', field: 'bg-white border-slate-300 text-slate-900', gutter: 'bg-slate-50 text-slate-400 border-slate-200', btn: 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300', sub: 'text-slate-500', ok: 'text-emerald-700', warn: 'text-amber-700', err: 'text-red-600', row: 'hover:bg-slate-100', active: 'bg-blue-100 text-blue-900', side: 'border-slate-200 bg-slate-50' };
+    ? { panel: 'bg-slate-900 border-slate-700 text-slate-100', head: 'border-slate-700 bg-slate-800/60', field: 'bg-slate-950 border-slate-600 text-slate-100', gutter: 'bg-slate-900 text-slate-500 border-slate-700', btn: 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600', sub: 'text-slate-400', ok: 'text-emerald-400', warn: 'text-amber-400', err: 'text-red-400', row: 'hover:bg-slate-800', active: 'bg-blue-900/60 text-white', side: 'border-slate-700 bg-slate-900', markErr: 'bg-red-500/30 text-red-200', markWarn: 'bg-amber-500/25 text-amber-200', link: 'hover:bg-slate-800' }
+    : { panel: 'bg-white border-slate-200 text-slate-900', head: 'border-slate-200 bg-slate-50', field: 'bg-white border-slate-300 text-slate-900', gutter: 'bg-slate-50 text-slate-400 border-slate-200', btn: 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300', sub: 'text-slate-500', ok: 'text-emerald-700', warn: 'text-amber-700', err: 'text-red-600', row: 'hover:bg-slate-100', active: 'bg-blue-100 text-blue-900', side: 'border-slate-200 bg-slate-50', markErr: 'bg-red-200 text-red-800', markWarn: 'bg-amber-200 text-amber-800', link: 'hover:bg-slate-100' };
 }
 
 /** The data-* test hook of a control */
@@ -58,10 +65,16 @@ const baseName = (name: string) => name.slice(name.lastIndexOf('/') + 1);
 
 type Notice = { tone: 'ok' | 'warn' | 'err'; text: string } | null;
 
+/** "lib/util.c:12:5" */
+const placeText = (file: string, line: number | null, col: number | null) => `${file}${line != null ? `:${line}` : ''}${line != null && col != null ? `:${col}` : ''}`;
+
+
 export interface ProgramDialogProps {
   /** The circuit's program; null while it has none (the window then shows the default one) */
   program: Rv32iProgram | null;
   setProgram: Dispatch<SetStateAction<Rv32iProgram | null>>;
+  /** Names the saved ELF; null or empty saves "program.elf" */
+  circuitName?: string | null;
   dark: boolean;
   onClose(): void;
 }
@@ -142,6 +155,9 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
   const [result, setResult] = useState<Rv32iCompileResult | null>(null);
   const [problems, setProblems] = useState<Rv32iProgramProblem[]>([]);
   const [notice, setNotice] = useState<Notice>(null);
+  /** Each file's text as the last compile saw it, by name: tells which diagnostics are out of date */
+  const [compiled, setCompiled] = useState<Record<string, string>>({});
+  const [showLog, setShowLog] = useState(false);
 
   const compile = async () => {
     if (runningRef.current) return;
@@ -166,6 +182,7 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
       const r = await compileRv32i({ files: compileFiles(now), optimization: now.optimization }, controller.signal);
       if (controller.signal.aborted && r.error?.kind !== 'cancelled') return;
       setResult(r);
+      setCompiled(Object.fromEntries(now.files.map((f) => [f.name, f.text])));
       setNotice(summary(r));
     } catch (err) {
       setNotice({ tone: 'err', text: t('compile.failed', { message: err instanceof Error ? err.message : String(err) }) });
@@ -270,6 +287,75 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
     if (gutter.current && area.current) gutter.current.scrollTop = area.current.scrollTop;
   }, [program.active]);
 
+  // Diagnostics: a compiler place names one of the program's files (exactly, or as the file system matched it)
+  const findFile = (name: string | null): string | null => {
+    if (!name) return null;
+    return program.files.find((f) => f.name === name)?.name ?? program.files.find((f) => nameKey(f.name) === nameKey(name))?.name ?? null;
+  };
+  /** The file changed (or went away) since the compile that reported on it */
+  const isStale = (name: string | null): boolean => {
+    if (!name || !result) return false;
+    const now = findFile(name);
+    const then = compiled[name] ?? (now ? compiled[now] : undefined);
+    return now === null || then === undefined || program.files.find((f) => f.name === now)?.text !== then;
+  };
+
+  // Going to a place: select the file, then (once its editor is up) put the caret on line:col, both 1-based; with no
+  // line (an ld.lld message names only the file) the file just opens
+  const jumpRef = useRef<{ name: string; line: number | null; col: number | null } | null>(null);
+  const [jumpSeq, setJumpSeq] = useState(0);
+  const goTo = (file: string, line: number | null, col: number | null) => {
+    const name = findFile(file);
+    if (!name) return;
+    jumpRef.current = { name, line, col };
+    if (program.active !== name) act({ type: 'select', name });
+    setJumpSeq((n) => n + 1);
+  };
+  useEffect(() => {
+    const j = jumpRef.current;
+    const el = area.current;
+    if (!j || !el || program.active !== j.name) return;
+    jumpRef.current = null;
+    el.focus();
+    if (j.line == null) return;
+    const all = el.value.split('\n');
+    const row = Math.min(Math.max(j.line, 1), all.length) - 1;
+    let pos = 0;
+    for (let i = 0; i < row; i++) pos += all[i].length + 1;
+    const len = all[row].length;
+    if (j.col == null) el.setSelectionRange(pos, pos + len);
+    else {
+      // clang counts columns in UTF-8 bytes: walk the line to the character at that byte
+      const line = all[row];
+      let at = 0;
+      for (let bytes = 0; at < line.length && bytes < j.col - 1; ) {
+        const cp = line.codePointAt(at) ?? 0;
+        bytes += cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+        at += cp > 0xffff ? 2 : 1;
+      }
+      el.setSelectionRange(pos + at, pos + Math.min(at + 1, len));
+    }
+    el.scrollTop = Math.max(0, row * LINE_HEIGHT - el.clientHeight / 2);
+    if (gutter.current) gutter.current.scrollTop = el.scrollTop;
+  }, [jumpSeq, program.active]);
+
+  /** Gutter marks of the open file: the worst severity on each line, with its messages */
+  const marks = useMemo(() => {
+    const out = new Map<number, { severity: 'error' | 'warning'; messages: string[] }>();
+    if (!result || !activeFile) return out;
+    const then = compiled[activeFile.name];
+    if (then === undefined || then !== activeFile.text) return out;
+    for (const d of result.diagnostics) {
+      if (d.system || d.line == null || (d.severity !== 'error' && d.severity !== 'warning')) continue;
+      if (!d.file || (d.file !== activeFile.name && nameKey(d.file) !== nameKey(activeFile.name))) continue;
+      const m = out.get(d.line) ?? { severity: d.severity, messages: [] };
+      if (d.severity === 'error') m.severity = 'error';
+      m.messages.push(`${d.severity}: ${d.message}`);
+      out.set(d.line, m);
+    }
+    return out;
+  }, [result, activeFile, compiled]);
+
   const close = () => {
     flush();
     props.onClose();
@@ -331,6 +417,17 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
           ))}
         </select>
       </label>
+      {result?.ok && result.elf && (
+        <button
+          type="button"
+          {...hook('save-elf')}
+          className={btn}
+          onClick={() => result.elf && saveBinaryFile(result.elf, elfFileName(props.circuitName))}
+          title={t('result.saveElfTitle')}
+        >
+          <Download size={13} /> {t('result.saveElf')}
+        </button>
+      )}
       {notice && (
         <span {...hook('notice')} className={`text-[11px] ${notice.tone === 'ok' ? c.ok : notice.tone === 'warn' ? c.warn : c.err}`}>
           {notice.text}
@@ -347,6 +444,104 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
       </span>
     </>
   );
+
+  /** One place of a diagnostic: a link when it is one of the program's files */
+  const place = (file: string | null, line: number | null, col: number | null, key?: number): ReactNode => {
+    if (!file) return null;
+    const label = placeText(file, line, col);
+    if (!findFile(file)) return <span key={key}>{label}</span>;
+    return (
+      <button
+        key={key}
+        type="button"
+        className="underline decoration-dotted hover:decoration-solid cursor-pointer"
+        onClick={(e) => {
+          e.stopPropagation();
+          goTo(file, line, col);
+        }}
+        title={t('result.goTo')}
+      >
+        {label}
+      </button>
+    );
+  };
+
+  const diagnosticRow = (d: Rv32iDiagnostic, i: number): ReactNode => {
+    const tone = d.severity === 'error' ? c.err : d.severity === 'warning' ? c.warn : c.sub;
+    const target = !d.system ? findFile(d.file) : null;
+    const stale = !d.system && d.file != null && isStale(d.file);
+    const title = d.system ? t('result.system') : d.file && !findFile(d.file) ? t('result.missing') : stale ? t('result.staleTitle') : target ? t('result.goTo') : undefined;
+    return (
+      <div
+        key={i}
+        data-diag={i}
+        data-severity={d.severity}
+        data-clickable={target ? 'true' : 'false'}
+        data-stale={stale ? 'true' : 'false'}
+        className={`px-1 rounded ${tone} ${target ? `cursor-pointer ${c.link}` : ''} ${stale ? 'opacity-60' : ''}`}
+        onClick={target ? () => goTo(target, d.line, d.col) : undefined}
+        title={title}
+      >
+        <div className="whitespace-pre-wrap break-words">
+          {d.file ? <span className={d.system ? c.sub : ''}>{placeText(d.file, d.line, d.col)}: </span> : null}
+          {d.severity}: {d.message}
+          {stale && <span className={`ml-1 px-1 rounded border text-[10px] ${c.sub}`}>{t('result.stale')}</span>}
+        </div>
+        {d.includedFrom && d.includedFrom.length > 0 && (
+          <div className={`pl-3 ${c.sub}`}>
+            {t('result.includedFrom')}
+            {d.includedFrom.map((p, k) => (
+              <span key={k}>
+                {k > 0 && ' › '}
+                {place(p.file, p.line, null)}
+              </span>
+            ))}
+          </div>
+        )}
+        {d.related && d.related.length > 0 && (
+          <div className={`pl-3 ${c.sub}`}>
+            {t('result.related')}
+            {d.related.map((p, k) => (
+              <span key={k}>
+                {k > 0 && ', '}
+                {place(p.file, p.line, null)}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const resultPanel = (r: Rv32iCompileResult): ReactNode => {
+    const count = (s: Rv32iDiagnostic['severity']) => r.diagnostics.filter((d) => d.severity === s).length;
+    const anyStale = r.diagnostics.some((d) => !d.system && d.file != null && isStale(d.file));
+    return (
+      <div {...hook('result')} className={`border-t flex flex-col min-h-0 max-h-[45%] text-[11px] ${c.head}`}>
+        <div className="px-3 py-1 flex items-center gap-2">
+          <button type="button" {...hook('log-toggle')} className={`inline-flex items-center gap-0.5 font-semibold cursor-pointer ${c.sub}`} onClick={() => setShowLog((v) => !v)} title={t('result.logTitle')} aria-expanded={showLog}>
+            {showLog ? <ChevronDown size={12} /> : <ChevronRight size={12} />} {t('result.log')}
+          </button>
+          <span className={c.sub}>{r.diagnostics.length ? t('result.counts', { errors: count('error'), warnings: count('warning'), notes: count('note') }) : t('result.noDiagnostics')}</span>
+          {anyStale && (
+            <span {...hook('stale-hint')} className={c.warn}>
+              {t('result.staleHint')}
+            </span>
+          )}
+        </div>
+        {r.diagnostics.length > 0 && (
+          <div {...hook('diagnostics')} className="max-h-40 overflow-y-auto px-2 pb-1.5 flex flex-col gap-0.5 font-mono">
+            {r.diagnostics.map(diagnosticRow)}
+          </div>
+        )}
+        {showLog && (
+          <pre {...hook('log')} className={`max-h-48 overflow-auto mx-2 mb-2 p-2 rounded-md border font-mono text-[11px] whitespace-pre ${c.field}`}>
+            {r.log.trim() !== '' ? r.log : t('result.logEmpty')}
+          </pre>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div
@@ -499,11 +694,15 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
             {activeFile ? (
               <div className="flex-1 min-h-0 flex font-mono text-xs">
                 <div ref={gutter} className={`overflow-hidden select-none text-right border-r py-2 ${c.gutter}`} style={{ lineHeight: `${LINE_HEIGHT}px`, minWidth: '3.5em' }}>
-                  {Array.from({ length: lines }, (_, i) => (
-                    <div key={i} className="px-2">
-                      {i + 1}
-                    </div>
-                  ))}
+                  {Array.from({ length: lines }, (_, i) => {
+                    const m = marks.get(i + 1);
+                    if (!m) return <div key={i} className="px-2">{i + 1}</div>;
+                    return (
+                      <div key={i} data-mark={m.severity} data-line={i + 1} className={`px-2 font-semibold ${m.severity === 'error' ? c.markErr : c.markWarn}`} title={m.messages.join('\n')}>
+                        {i + 1}
+                      </div>
+                    );
+                  })}
                 </div>
                 <textarea
                   ref={area}
@@ -544,16 +743,7 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
                 })}
               </div>
             )}
-            {result && !result.ok && result.diagnostics.length > 0 && (
-              <div {...hook('diagnostics')} className={`max-h-32 overflow-y-auto border-t px-3 py-1.5 flex flex-col gap-0.5 font-mono text-[11px] ${c.head}`}>
-                {result.diagnostics.map((d, i) => (
-                  <div key={i} className={d.severity === 'error' ? c.err : d.severity === 'warning' ? c.warn : c.sub}>
-                    {d.file ? `${d.file}${d.line != null ? `:${d.line}` : ''}${d.col != null ? `:${d.col}` : ''}: ` : ''}
-                    {d.severity}: {d.message}
-                  </div>
-                ))}
-              </div>
-            )}
+            {result && (result.diagnostics.length > 0 || result.log.trim() !== '') && resultPanel(result)}
           </div>
         </div>
 

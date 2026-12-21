@@ -11584,7 +11584,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
 
       {showRv32iProgram && (
-        <Rv32iProgramDialog program={rv32iProgram} setProgram={setRv32iProgram} dark={cadTheme === 'dark'} onClose={() => setShowRv32iProgram(false)} />
+        <Rv32iProgramDialog program={rv32iProgram} setProgram={setRv32iProgram} circuitName={selectedPresetId ? currentCircuitName : null} dark={cadTheme === 'dark'} onClose={() => setShowRv32iProgram(false)} />
       )}
 
       {showFpgaDialog && (

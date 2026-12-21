@@ -66,6 +66,23 @@
       "internal": "İç hata: {{message}}"
     }
   },
+  "result": {
+    "counts": "{{errors}} hata, {{warnings}} uyarı, {{notes}} not",
+    "noDiagnostics": "Tanı yok",
+    "log": "Ham günlük",
+    "logTitle": "clang ve ld.lld çıktısını olduğu gibi göster / gizle",
+    "logEmpty": "(çıktı yok)",
+    "saveElf": "ELF'i kaydet",
+    "saveElfTitle": "Son derlemenin ELF dosyasını diske kaydet",
+    "goTo": "Bu satıra git",
+    "stale": "değişti",
+    "staleTitle": "Bu dosya derlemeden sonra değiştirildi: satır yerleri kaymış olabilir, yeniden derleyin",
+    "staleHint": "Bazı dosyalar derlemeden sonra değişti: tanılar eski olabilir",
+    "missing": "Bu dosya artık programda yok",
+    "system": "Araç zinciri dosyası: düzenlenemez",
+    "includedFrom": "içeren: ",
+    "related": "ayrıca: "
+  },
   "status": {
     "web": "Web sürümü: derleyici yok",
     "probing": "clang aranıyor…",
