@@ -1,0 +1,564 @@
+// The "C / C++ program…" window of the RV32I template (v2.0 step C-3c-2), opened from the Tools menu. It edits the
+// circuit's program (src/rv32iProgram/model.ts): a file list with add, rename, delete, open from disk and save to
+// disk, a source editor with a line gutter (Tab inserts 4 spaces, Ctrl+Enter compiles), the -O level, and Compile /
+// Cancel with the clang status line. The web build edits and saves the program but cannot compile it.
+//
+// The program belongs to the circuit and the caller keeps it; every change goes through rv32iProgramReducer. Typing
+// is held in a local draft and handed over after a short pause (and before any other action), so the large canvas
+// component does not render on every key.
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Ban, Code2, FilePlus2, FileUp, Pencil, RefreshCw, Save, Trash2, X } from 'lucide-react';
+import { saveTextFile } from '../../parts/shared/cExport';
+import {
+  RV32I_OPTIMIZATIONS,
+  compileRv32i,
+  rv32iCompileSupported,
+  rv32iCompilerStatus,
+  type Rv32iCompileResult,
+  type Rv32iCompilerStatus,
+  type Rv32iOptimization,
+} from '../../tools/rv32iCompile';
+import {
+  RV32I_DEFAULT_OPTIMIZATION,
+  RV32I_PROGRAM_LIMITS,
+  RV32I_PROGRAM_NAMESPACE,
+  checkFileName,
+  compileFiles,
+  defaultProgram,
+  isHeaderName,
+  nameKey,
+  normalizeName,
+  problemMessage,
+  programProblems,
+  rv32iProgramReducer,
+  type Rv32iProgram,
+  type Rv32iProgramAction,
+  type Rv32iProgramProblem,
+} from '../index';
+
+const LINE_HEIGHT = 18;
+/** How long typing may pause before the text is handed to the circuit */
+const DRAFT_DELAY_MS = 400;
+
+function colors(dark: boolean) {
+  return dark
+    ? { panel: 'bg-slate-900 border-slate-700 text-slate-100', head: 'border-slate-700 bg-slate-800/60', field: 'bg-slate-950 border-slate-600 text-slate-100', gutter: 'bg-slate-900 text-slate-500 border-slate-700', btn: 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600', sub: 'text-slate-400', ok: 'text-emerald-400', warn: 'text-amber-400', err: 'text-red-400', row: 'hover:bg-slate-800', active: 'bg-blue-900/60 text-white', side: 'border-slate-700 bg-slate-900' }
+    : { panel: 'bg-white border-slate-200 text-slate-900', head: 'border-slate-200 bg-slate-50', field: 'bg-white border-slate-300 text-slate-900', gutter: 'bg-slate-50 text-slate-400 border-slate-200', btn: 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300', sub: 'text-slate-500', ok: 'text-emerald-700', warn: 'text-amber-700', err: 'text-red-600', row: 'hover:bg-slate-100', active: 'bg-blue-100 text-blue-900', side: 'border-slate-200 bg-slate-50' };
+}
+
+/** The data-* test hook of a control */
+const hook = (name: string) => ({ 'data-rv32i-program': name });
+
+/** "clang version 23.1.7 (https://github.com/...)" -> "23.1.7" */
+const shortVersion = (v: string | undefined) => (v ? (/version\s+(\S+)/.exec(v)?.[1] ?? v) : '?');
+
+/** The last folder-less part of a name: what a saved copy is called */
+const baseName = (name: string) => name.slice(name.lastIndexOf('/') + 1);
+
+type Notice = { tone: 'ok' | 'warn' | 'err'; text: string } | null;
+
+export interface ProgramDialogProps {
+  /** The circuit's program; null while it has none (the window then shows the default one) */
+  program: Rv32iProgram | null;
+  setProgram: Dispatch<SetStateAction<Rv32iProgram | null>>;
+  dark: boolean;
+  onClose(): void;
+}
+
+export function ProgramDialog(props: ProgramDialogProps): ReactNode {
+  const { t } = useTranslation(RV32I_PROGRAM_NAMESPACE);
+  const { dark, setProgram } = props;
+  const c = colors(dark);
+  const desktop = rv32iCompileSupported();
+
+  // The compiler, asked once when the window opens (and again on request)
+  const [status, setStatus] = useState<Rv32iCompilerStatus | null>(null);
+  const runProbe = useCallback(
+    () =>
+      rv32iCompilerStatus()
+        .then(setStatus)
+        .catch(() => setStatus({ available: false, reason: 'no-clang', optimizations: [] })),
+    [],
+  );
+  useEffect(() => void runProbe(), [runProbe]);
+  const probe = () => {
+    setStatus(null);
+    void runProbe();
+  };
+
+  // Until the first change the circuit has no program: the window shows a default one, at the toolchain's level
+  const base = useMemo<Rv32iProgram>(() => ({ ...defaultProgram(), optimization: status?.default ?? RV32I_DEFAULT_OPTIMIZATION }), [status]);
+  const stored = props.program ?? base;
+
+  const dispatch = useCallback(
+    (action: Rv32iProgramAction) => setProgram((p) => rv32iProgramReducer(p ?? base, action)),
+    [setProgram, base],
+  );
+
+  // Typing goes into the draft of the open file; flush() hands it over
+  const [draft, setDraft] = useState<{ name: string; text: string } | null>(null);
+  /** The draft as the handlers see it, ahead of the next render */
+  const draftRef = useRef<{ name: string; text: string } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flush = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const d = draftRef.current;
+    if (!d) return;
+    draftRef.current = null;
+    setDraft(null);
+    dispatch({ type: 'edit', name: d.name, text: d.text });
+  }, [dispatch]);
+  useEffect(() => flush, [flush]);
+
+  // The program as the user sees it: the stored one with the draft on top
+  const program = useMemo(
+    () => (draft ? rv32iProgramReducer(stored, { type: 'edit', name: draft.name, text: draft.text }) : stored),
+    [stored, draft],
+  );
+  const activeFile = program.files.find((f) => f.name === program.active) ?? null;
+  const text = activeFile?.text ?? '';
+
+  const edit = (value: string) => {
+    if (!activeFile) return;
+    const next = { name: activeFile.name, text: value };
+    draftRef.current = next;
+    setDraft(next);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(flush, DRAFT_DELAY_MS);
+  };
+
+  /** Every action other than typing hands the draft over first */
+  const act = (action: Rv32iProgramAction) => {
+    flush();
+    dispatch(action);
+  };
+
+  // Compile / Cancel
+  const [running, setRunning] = useState<AbortController | null>(null);
+  const runningRef = useRef<AbortController | null>(null);
+  useEffect(() => () => runningRef.current?.abort(), []);
+  const [result, setResult] = useState<Rv32iCompileResult | null>(null);
+  const [problems, setProblems] = useState<Rv32iProgramProblem[]>([]);
+  const [notice, setNotice] = useState<Notice>(null);
+
+  const compile = async () => {
+    if (runningRef.current) return;
+    flush();
+    const now = program;
+    const found = programProblems(now);
+    setProblems(found);
+    setResult(null);
+    if (found.length > 0) {
+      setNotice({ tone: 'err', text: t('compile.problems', { count: found.length }) });
+      return;
+    }
+    if (!desktop || !status?.available) {
+      setNotice({ tone: 'err', text: t(desktop ? 'compile.unavailable' : 'compile.webOnly') });
+      return;
+    }
+    const controller = new AbortController();
+    runningRef.current = controller;
+    setRunning(controller);
+    setNotice({ tone: 'ok', text: t('compile.running') });
+    try {
+      const r = await compileRv32i({ files: compileFiles(now), optimization: now.optimization }, controller.signal);
+      if (controller.signal.aborted && r.error?.kind !== 'cancelled') return;
+      setResult(r);
+      setNotice(summary(r));
+    } catch (err) {
+      setNotice({ tone: 'err', text: t('compile.failed', { message: err instanceof Error ? err.message : String(err) }) });
+    } finally {
+      if (runningRef.current === controller) {
+        runningRef.current = null;
+        setRunning(null);
+      }
+    }
+  };
+
+  const cancel = () => runningRef.current?.abort();
+
+  const summary = (r: Rv32iCompileResult): Notice => {
+    const errors = r.diagnostics.filter((d) => d.severity === 'error').length;
+    const warnings = r.diagnostics.filter((d) => d.severity === 'warning').length;
+    if (r.ok)
+      return {
+        tone: warnings > 0 ? 'warn' : 'ok',
+        text: t('compile.ok', { bytes: r.elf?.length ?? 0, ms: Math.round(r.durationMs ?? 0), warnings }),
+      };
+    if (r.error) return { tone: 'err', text: t(`compile.error.${r.error.kind}`, { message: r.error.message }) };
+    return { tone: 'err', text: t('compile.errors', { errors, warnings }) };
+  };
+
+  // Adding and renaming: one name field at a time
+  const [naming, setNaming] = useState<{ mode: 'add' } | { mode: 'rename'; from: string } | null>(null);
+  const [nameText, setNameText] = useState('');
+  const nameProblem = naming ? checkFileName(program, nameText, naming.mode === 'rename' ? naming.from : undefined) : null;
+  const startNaming = (n: { mode: 'add' } | { mode: 'rename'; from: string }) => {
+    flush();
+    setNaming(n);
+    setNameText(n.mode === 'rename' ? n.from : '');
+    setArmed(null);
+  };
+  const commitName = () => {
+    if (!naming || nameProblem) return;
+    if (naming.mode === 'add') {
+      if (program.files.length >= RV32I_PROGRAM_LIMITS.files) {
+        setNotice({ tone: 'err', text: t('problem.limit.files', { count: program.files.length + 1, max: RV32I_PROGRAM_LIMITS.files }) });
+        return;
+      }
+      act({ type: 'add', name: nameText });
+    } else if (normalizeName(nameText) !== naming.from) act({ type: 'rename', from: naming.from, to: nameText });
+    setNaming(null);
+  };
+
+  // Deleting takes a second click on the same button
+  const [armed, setArmed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!armed) return;
+    const id = setTimeout(() => setArmed(null), 3000);
+    return () => clearTimeout(id);
+  }, [armed]);
+
+  // Open from disk: a known name replaces that file's text, a new one is added
+  const fileRef = useRef<HTMLInputElement>(null);
+  const openFiles = async (list: FileList) => {
+    flush();
+    const failed: string[] = [];
+    // The program as shown, draft included (flush() above has not reached the stored one yet)
+    let current = program;
+    let last: string | null = null;
+    for (const file of Array.from(list)) {
+      const name = normalizeName(file.name);
+      if (file.size > RV32I_PROGRAM_LIMITS.fileBytes) {
+        failed.push(t('problem.limit.fileBytes', { file: name, max: RV32I_PROGRAM_LIMITS.fileBytes }));
+        continue;
+      }
+      let body: string;
+      try {
+        body = (await file.text()).replace(/\r\n?/g, '\n');
+      } catch {
+        failed.push(t('open.readError', { file: name }));
+        continue;
+      }
+      const known = current.files.find((f) => nameKey(f.name) === nameKey(name));
+      const action: Rv32iProgramAction = known ? { type: 'sync', files: [{ name: known.name, text: body }] } : { type: 'add', name, text: body };
+      const next = rv32iProgramReducer(current, action);
+      if (next === current && !known) {
+        const p = checkFileName(current, name);
+        const m = p ? problemMessage(p) : { key: 'problem.limit.files', params: { count: current.files.length + 1, max: RV32I_PROGRAM_LIMITS.files } };
+        failed.push(t(m.key, m.params));
+        continue;
+      }
+      current = next;
+      last = known?.name ?? name;
+    }
+    if (last) {
+      const chosen = last;
+      const final = rv32iProgramReducer(current, { type: 'select', name: chosen });
+      setProgram(final);
+    }
+    setNotice(failed.length ? { tone: 'err', text: failed.join(' · ') } : last ? { tone: 'ok', text: t('open.done', { count: list.length }) } : null);
+  };
+
+  // The editor
+  const area = useRef<HTMLTextAreaElement>(null);
+  const gutter = useRef<HTMLDivElement>(null);
+  const lines = useMemo(() => text.split('\n').length, [text]);
+  useEffect(() => {
+    if (gutter.current && area.current) gutter.current.scrollTop = area.current.scrollTop;
+  }, [program.active]);
+
+  const close = () => {
+    flush();
+    props.onClose();
+  };
+
+  const busy = running !== null;
+  const optimizationLabel = (o: Rv32iOptimization) => (status?.default === o ? t('compile.defaultLevel', { level: o }) : o);
+
+  const statusLine = (): ReactNode => {
+    if (!desktop) return <span {...hook('status')} className={c.sub}>{t('status.web')}</span>;
+    if (!status) return <span {...hook('status')} className={c.sub}>{t('status.probing')}</span>;
+    if (status.available)
+      return (
+        <span {...hook('status')} className={c.sub} title={status.clang}>
+          {t('status.ready', { version: shortVersion(status.version), source: t(`source.${status.source ?? 'path'}`, { defaultValue: status.source ?? '' }) })}
+        </span>
+      );
+    return (
+      <span {...hook('status')} className={c.warn} title={status.clang}>
+        {t(`status.${status.reason ?? 'no-clang'}`)}
+      </span>
+    );
+  };
+
+  const btn = `inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-default ${c.btn}`;
+  const iconBtn = `p-1 rounded-md cursor-pointer ${c.row}`;
+
+  const footer = (
+    <>
+      {busy ? (
+        <button type="button" {...hook('cancel')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer bg-red-600 hover:bg-red-500 text-white" onClick={cancel} title={t('compile.cancelTitle')}>
+          <Ban size={13} /> {t('compile.cancel')}
+        </button>
+      ) : (
+        <button
+          type="button"
+          {...hook('compile')}
+          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-40 disabled:cursor-default"
+          onClick={() => void compile()}
+          disabled={!desktop}
+          title={t(desktop ? 'compile.runTitle' : 'compile.webOnly')}
+        >
+          <Code2 size={13} /> {t('compile.run')}
+        </button>
+      )}
+      <label className={`inline-flex items-center gap-1 text-xs ${c.sub}`} title={t('compile.levelTitle')}>
+        {t('compile.level')}
+        <select
+          {...hook('optimization')}
+          className={`rounded-md border px-1 py-0.5 text-xs ${c.field}`}
+          value={program.optimization}
+          disabled={busy}
+          onChange={(e) => act({ type: 'optimization', value: e.target.value as Rv32iOptimization })}
+        >
+          {RV32I_OPTIMIZATIONS.map((o) => (
+            <option key={o} value={o}>
+              {optimizationLabel(o)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {notice && (
+        <span {...hook('notice')} className={`text-[11px] ${notice.tone === 'ok' ? c.ok : notice.tone === 'warn' ? c.warn : c.err}`}>
+          {notice.text}
+        </span>
+      )}
+      <span className="flex-1" />
+      <span className="text-[11px] inline-flex items-center gap-1">
+        {statusLine()}
+        {desktop && (
+          <button type="button" {...hook('probe')} className={iconBtn} onClick={probe} title={t('status.probeTitle')} aria-label={t('status.probeTitle')}>
+            <RefreshCw size={11} />
+          </button>
+        )}
+      </span>
+    </>
+  );
+
+  return (
+    <div
+      className="fixed inset-0 z-[90] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+      onMouseDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') close();
+      }}
+    >
+      <div role="dialog" aria-modal="true" aria-label={t('dialog.title')} {...hook('dialog')} className={`rounded-2xl w-full max-w-5xl h-[85vh] border shadow-2xl overflow-hidden flex flex-col ${c.panel}`}>
+        <div className={`px-4 py-2.5 border-b flex items-center gap-2 ${c.head}`}>
+          <h2 className="font-semibold text-sm truncate flex-1">{t('dialog.title')}</h2>
+          <button type="button" {...hook('close')} className={`p-1.5 rounded-lg border cursor-pointer ${c.btn}`} onClick={close} aria-label={t('dialog.close')} title={t('dialog.close')}>
+            <X size={16} />
+          </button>
+        </div>
+
+        {!desktop && <div {...hook('web-note')} className={`px-4 py-1.5 border-b text-[11px] ${c.head} ${c.warn}`}>{t('compile.webOnly')}</div>}
+
+        <div className="flex-1 min-h-0 flex">
+          {/* The file list */}
+          <div className={`w-56 shrink-0 border-r flex flex-col ${c.side}`}>
+            <div className="p-2 flex flex-wrap gap-1">
+              <button type="button" {...hook('add')} className={btn} onClick={() => startNaming({ mode: 'add' })} disabled={busy} title={t('files.addTitle')}>
+                <FilePlus2 size={13} /> {t('files.add')}
+              </button>
+              <button type="button" {...hook('open')} className={btn} onClick={() => fileRef.current?.click()} disabled={busy} title={t('files.openTitle')}>
+                <FileUp size={13} /> {t('files.open')}
+              </button>
+              <input
+                ref={fileRef}
+                {...hook('open-input')}
+                type="file"
+                multiple
+                accept=".c,.cc,.cpp,.cxx,.s,.S,.h,.hh,.hpp,.hxx,.inc,text/plain"
+                className="hidden"
+                onChange={(e) => {
+                  const list = e.target.files;
+                  if (list && list.length > 0) void openFiles(list).finally(() => (e.target.value = ''));
+                }}
+              />
+            </div>
+            {naming && (
+              <div className="px-2 pb-2">
+                <input
+                  {...hook('name')}
+                  autoFocus
+                  className={`w-full rounded-md border px-1.5 py-1 font-mono text-xs outline-none ${c.field}`}
+                  placeholder={t('files.namePlaceholder')}
+                  value={nameText}
+                  spellCheck={false}
+                  onChange={(e) => setNameText(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      commitName();
+                    } else if (e.key === 'Escape') {
+                      e.stopPropagation();
+                      setNaming(null);
+                    }
+                  }}
+                />
+                {nameProblem && nameText !== '' && (
+                  <div {...hook('name-problem')} className={`mt-1 text-[11px] ${c.err}`}>
+                    {(() => {
+                      const m = problemMessage(nameProblem);
+                      return t(m.key, m.params);
+                    })()}
+                  </div>
+                )}
+                <div className="mt-1 flex gap-1">
+                  <button type="button" {...hook('name-ok')} className={btn} disabled={!!nameProblem} onClick={commitName}>
+                    {t(naming.mode === 'add' ? 'files.create' : 'files.rename')}
+                  </button>
+                  <button type="button" className={btn} onClick={() => setNaming(null)}>
+                    {t('files.cancel')}
+                  </button>
+                </div>
+              </div>
+            )}
+            <div {...hook('files')} className="flex-1 min-h-0 overflow-y-auto pb-2">
+              {program.files.length === 0 && <div className={`px-3 py-2 text-[11px] ${c.sub}`}>{t('files.none')}</div>}
+              {program.files.map((f) => {
+                const isActive = f.name === program.active;
+                return (
+                  <div
+                    key={f.name}
+                    data-file={f.name}
+                    className={`group flex items-center gap-1 px-2 py-0.5 mx-1 rounded-md cursor-pointer font-mono text-xs ${isActive ? c.active : c.row}`}
+                    onClick={() => act({ type: 'select', name: f.name })}
+                    onDoubleClick={() => !busy && startNaming({ mode: 'rename', from: f.name })}
+                    title={f.name}
+                  >
+                    <span className={`flex-1 truncate ${isHeaderName(f.name) ? c.sub : ''}`}>{f.name}</span>
+                    <button
+                      type="button"
+                      {...hook('rename')}
+                      className={`${iconBtn} opacity-0 group-hover:opacity-100`}
+                      disabled={busy}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        startNaming({ mode: 'rename', from: f.name });
+                      }}
+                      title={t('files.renameTitle')}
+                      aria-label={t('files.renameTitle')}
+                    >
+                      <Pencil size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      {...hook('save')}
+                      className={`${iconBtn} opacity-0 group-hover:opacity-100`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        flush();
+                        saveTextFile(f.name === draftRef.current?.name ? draftRef.current.text : f.text, baseName(f.name));
+                      }}
+                      title={t('files.saveTitle')}
+                      aria-label={t('files.saveTitle')}
+                    >
+                      <Save size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      {...hook('remove')}
+                      className={`${iconBtn} ${armed === f.name ? `opacity-100 ${c.err}` : 'opacity-0 group-hover:opacity-100'}`}
+                      disabled={busy}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (armed !== f.name) return setArmed(f.name);
+                        setArmed(null);
+                        if (naming?.mode === 'rename' && naming.from === f.name) setNaming(null);
+                        act({ type: 'remove', name: f.name });
+                      }}
+                      title={t(armed === f.name ? 'files.removeConfirm' : 'files.removeTitle')}
+                      aria-label={t('files.removeTitle')}
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            <div className={`px-3 py-1.5 border-t text-[10px] ${c.sub} ${c.side}`}>{t('files.hint')}</div>
+          </div>
+
+          {/* The editor of the open file */}
+          <div className="flex-1 min-w-0 flex flex-col">
+            {activeFile ? (
+              <div className="flex-1 min-h-0 flex font-mono text-xs">
+                <div ref={gutter} className={`overflow-hidden select-none text-right border-r py-2 ${c.gutter}`} style={{ lineHeight: `${LINE_HEIGHT}px`, minWidth: '3.5em' }}>
+                  {Array.from({ length: lines }, (_, i) => (
+                    <div key={i} className="px-2">
+                      {i + 1}
+                    </div>
+                  ))}
+                </div>
+                <textarea
+                  ref={area}
+                  key={activeFile.name}
+                  {...hook('source')}
+                  autoFocus
+                  className={`flex-1 resize-none outline-none p-2 whitespace-pre ${c.field}`}
+                  style={{ lineHeight: `${LINE_HEIGHT}px` }}
+                  spellCheck={false}
+                  value={text}
+                  onChange={(e) => edit(e.target.value)}
+                  onBlur={flush}
+                  onScroll={(e) => {
+                    if (gutter.current) gutter.current.scrollTop = e.currentTarget.scrollTop;
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) {
+                      e.preventDefault();
+                      const el = e.currentTarget;
+                      const { selectionStart: a, selectionEnd: b } = el;
+                      edit(text.slice(0, a) + '    ' + text.slice(b));
+                      requestAnimationFrame(() => el.setSelectionRange(a + 4, a + 4));
+                    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                      e.preventDefault();
+                      void compile();
+                    }
+                  }}
+                />
+              </div>
+            ) : (
+              <div className={`flex-1 p-4 text-xs ${c.sub}`}>{t('files.noneOpen')}</div>
+            )}
+            {problems.length > 0 && (
+              <div {...hook('problems')} className={`max-h-32 overflow-y-auto border-t px-3 py-1.5 flex flex-col gap-0.5 text-[11px] ${c.head} ${c.err}`}>
+                {problems.map((p, i) => {
+                  const m = problemMessage(p);
+                  return <div key={i}>{t(m.key, m.params)}</div>;
+                })}
+              </div>
+            )}
+            {result && !result.ok && result.diagnostics.length > 0 && (
+              <div {...hook('diagnostics')} className={`max-h-32 overflow-y-auto border-t px-3 py-1.5 flex flex-col gap-0.5 font-mono text-[11px] ${c.head}`}>
+                {result.diagnostics.map((d, i) => (
+                  <div key={i} className={d.severity === 'error' ? c.err : d.severity === 'warning' ? c.warn : c.sub}>
+                    {d.file ? `${d.file}${d.line != null ? `:${d.line}` : ''}${d.col != null ? `:${d.col}` : ''}: ` : ''}
+                    {d.severity}: {d.message}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className={`px-4 py-2 border-t flex flex-wrap items-center gap-2 ${c.head}`}>{footer}</div>
+      </div>
+    </div>
+  );
+}

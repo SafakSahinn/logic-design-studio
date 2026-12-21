@@ -14,5 +14,73 @@
       "totalBytes": "Dosyaların toplamı {{max}} bayttan büyük"
     },
     "noSource": "Derlenecek kaynak dosya yok (.c, .cpp ya da .s)"
+  },
+  "menu": "C / C++ programı…",
+  "dialog": {
+    "title": "C / C++ programı (RV32I)",
+    "close": "Kapat"
+  },
+  "files": {
+    "add": "Yeni",
+    "addTitle": "Kaynak ya da başlık dosyası ekle",
+    "open": "Aç…",
+    "openTitle": "Diskten dosya aç (aynı adlı dosyanın metni değişir)",
+    "namePlaceholder": "örn. util.c ya da lib/sum.h",
+    "create": "Oluştur",
+    "rename": "Yeniden adlandır",
+    "cancel": "Vazgeç",
+    "renameTitle": "Yeniden adlandır (ya da çift tıkla)",
+    "saveTitle": "Bu dosyayı diske kaydet",
+    "removeTitle": "Bu dosyayı sil",
+    "removeConfirm": "Silmek için yeniden tıkla",
+    "none": "Henüz dosya yok: bir dosya ekleyin ya da diskten açın.",
+    "noneOpen": "Açık dosya yok.",
+    "hint": "Program devre dosyasında saklanır. Ctrl+Enter derler."
+  },
+  "open": {
+    "done": "{{count}} dosya açıldı",
+    "readError": "\"{{file}}\" okunamadı"
+  },
+  "compile": {
+    "run": "Derle",
+    "runTitle": "clang ile derle (Ctrl+Enter)",
+    "cancel": "İptal",
+    "cancelTitle": "Süren derlemeyi durdur",
+    "level": "Eniyileme",
+    "levelTitle": "clang eniyileme düzeyi",
+    "defaultLevel": "{{level}} (varsayılan)",
+    "running": "Derleniyor…",
+    "ok": "Derlendi: {{bytes}} bayt ELF, {{ms}} ms, {{warnings}} uyarı",
+    "errors": "Derleme başarısız: {{errors}} hata, {{warnings}} uyarı",
+    "problems": "Önce programdaki {{count}} sorunu düzeltin",
+    "failed": "Derleme başarısız: {{message}}",
+    "unavailable": "Kullanılabilir derleyici yok: sağdaki duruma bakın",
+    "webOnly": "Derleme yalnız masaüstü uygulamasında; ELF yükleyin ya da assembler kullanın. Programı burada düzenleyip kaydedebilirsiniz.",
+    "error": {
+      "bad-request": "Derleyici programı reddetti: {{message}}",
+      "no-clang": "clang yok: {{message}}",
+      "no-toolchain": "RV32I araç zinciri klasörü eksik: {{message}}",
+      "cancelled": "Derleme iptal edildi",
+      "timeout": "Derleme çok uzun sürdü ve durduruldu",
+      "output-limit": "Derleyici çok fazla çıktı verdi ve durduruldu",
+      "internal": "İç hata: {{message}}"
+    }
+  },
+  "status": {
+    "web": "Web sürümü: derleyici yok",
+    "probing": "clang aranıyor…",
+    "ready": "clang {{version}} ({{source}})",
+    "no-clang": "clang bulunamadı: LLVM kurun (winget install LLVM.LLVM) ve uygulamayı yeniden başlatın",
+    "no-lld": "clang bulundu ama yanında ld.lld yok: tam LLVM paketini kurun",
+    "no-toolchain": "toolchain/rv32i klasörü eksik: uygulamayı yeniden kurun",
+    "no-desktop": "Web sürümü: derleyici yok",
+    "probeTitle": "Derleyiciyi yeniden ara"
+  },
+  "source": {
+    "bundled": "gömülü",
+    "setting": "ayarlardan",
+    "search-dir": "araç klasörü",
+    "path": "PATH",
+    "install": "LLVM kurulumu"
   }
 }

@@ -122,6 +122,7 @@ import {
   Check,
   Grid,
   FileCode,
+  Code2,
   FlaskConical,
   Workflow,
   Binary,
@@ -257,7 +258,8 @@ import { FpgaDialog } from '../fpga/ui/FpgaDialog';
 import { HdlFpgaTab } from '../fpga/ui/HdlFpgaTab';
 import type { BoardMapping } from '../fpga';
 import { readSheetMappings } from '../fpga/map/persist';
-import { parseRv32iProgram, serializeRv32iProgram, type Rv32iProgram } from '../rv32iProgram';
+import { RV32I_PROGRAM_NAMESPACE, parseRv32iProgram, serializeRv32iProgram, type Rv32iProgram } from '../rv32iProgram';
+import { ProgramDialog as Rv32iProgramDialog } from '../rv32iProgram/ui/ProgramDialog';
 import {
   runCircuitTestbench,
   generateExhaustiveTestVector,
@@ -743,8 +745,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [hdlCopied, setHdlCopied] = useState<boolean>(false);
   // FPGA board map dialog; the mapping of each sheet (in memory; saved with the project in Aşama 6i-5)
   const [showFpgaDialog, setShowFpgaDialog] = useState<boolean>(false);
+  // The C / C++ program window of the RV32I template (v2.0 step C-3c-2)
+  const [showRv32iProgram, setShowRv32iProgram] = useState<boolean>(false);
+  const { t: tRv32iProgram } = useTranslation(RV32I_PROGRAM_NAMESPACE);
   const canvasCoveredRef = useRef(false);
-  canvasCoveredRef.current = showFpgaDialog || showHdlModal;
+  canvasCoveredRef.current = showFpgaDialog || showHdlModal || showRv32iProgram;
   const [fpgaMappings, setFpgaMappings] = useState<Record<string, BoardMapping>>({});
   const { t: tFpga } = useTranslation('fpga');
 
@@ -5431,6 +5436,19 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 >
                   <FileCode className="w-3.5 h-3.5 text-emerald-500" />
                   <span>{tc('menu.hdl')}</span>
+                </button>
+                <button
+                  data-rv32i-program-open-menu
+                  onClick={() => {
+                    setShowRv32iProgram(true);
+                    setActiveDesktopMenu(null);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
+                  }`}
+                >
+                  <Code2 className="w-3.5 h-3.5 text-blue-500" />
+                  <span>{tRv32iProgram('menu')}</span>
                 </button>
                 <button
                   data-fpga-open-menu
@@ -11564,6 +11582,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         </div>
       )}
 
+
+      {showRv32iProgram && (
+        <Rv32iProgramDialog program={rv32iProgram} setProgram={setRv32iProgram} dark={cadTheme === 'dark'} onClose={() => setShowRv32iProgram(false)} />
+      )}
 
       {showFpgaDialog && (
         <FpgaDialog

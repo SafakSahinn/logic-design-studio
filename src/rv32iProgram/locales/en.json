@@ -14,5 +14,73 @@
       "totalBytes": "The files together are larger than {{max}} bytes"
     },
     "noSource": "There is no source file to compile (.c, .cpp or .s)"
+  },
+  "menu": "C / C++ program…",
+  "dialog": {
+    "title": "C / C++ program (RV32I)",
+    "close": "Close"
+  },
+  "files": {
+    "add": "New",
+    "addTitle": "Add a source or header file",
+    "open": "Open…",
+    "openTitle": "Open files from disk (a file with a known name replaces its text)",
+    "namePlaceholder": "e.g. util.c or lib/sum.h",
+    "create": "Create",
+    "rename": "Rename",
+    "cancel": "Cancel",
+    "renameTitle": "Rename (or double-click)",
+    "saveTitle": "Save this file to disk",
+    "removeTitle": "Delete this file",
+    "removeConfirm": "Click again to delete",
+    "none": "No files yet: add one or open one from disk.",
+    "noneOpen": "No file is open.",
+    "hint": "The program is saved in the circuit file. Ctrl+Enter compiles."
+  },
+  "open": {
+    "done": "Opened {{count}} file(s)",
+    "readError": "\"{{file}}\" could not be read"
+  },
+  "compile": {
+    "run": "Compile",
+    "runTitle": "Compile with clang (Ctrl+Enter)",
+    "cancel": "Cancel",
+    "cancelTitle": "Stop the running compile",
+    "level": "Optimization",
+    "levelTitle": "The clang optimization level",
+    "defaultLevel": "{{level}} (default)",
+    "running": "Compiling…",
+    "ok": "Compiled: {{bytes}} byte ELF in {{ms}} ms, {{warnings}} warning(s)",
+    "errors": "Compile failed: {{errors}} error(s), {{warnings}} warning(s)",
+    "problems": "Fix {{count}} problem(s) in the program first",
+    "failed": "Compile failed: {{message}}",
+    "unavailable": "No usable compiler: see the status on the right",
+    "webOnly": "Compiling is only in the desktop app; load an ELF or use the assembler instead. You can still edit and save the program here.",
+    "error": {
+      "bad-request": "The compiler refused the program: {{message}}",
+      "no-clang": "No clang: {{message}}",
+      "no-toolchain": "The RV32I toolchain folder is missing: {{message}}",
+      "cancelled": "Compile cancelled",
+      "timeout": "The compile took too long and was stopped",
+      "output-limit": "The compiler printed too much and was stopped",
+      "internal": "Internal error: {{message}}"
+    }
+  },
+  "status": {
+    "web": "Web version: no compiler",
+    "probing": "Looking for clang…",
+    "ready": "clang {{version}} ({{source}})",
+    "no-clang": "clang not found: install LLVM (winget install LLVM.LLVM) and restart the app",
+    "no-lld": "clang was found without ld.lld beside it: install the full LLVM package",
+    "no-toolchain": "The toolchain/rv32i folder is missing: reinstall the app",
+    "no-desktop": "Web version: no compiler",
+    "probeTitle": "Look for the compiler again"
+  },
+  "source": {
+    "bundled": "bundled",
+    "setting": "from settings",
+    "search-dir": "tool folder",
+    "path": "PATH",
+    "install": "LLVM install"
   }
 }
