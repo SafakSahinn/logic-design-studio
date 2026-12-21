@@ -1,0 +1,18 @@
+{
+  "problem": {
+    "name": {
+      "empty": "Bir dosya adı girin",
+      "unsafe": "\"{{file}}\" kullanılabilir bir dosya adı değil (sürücü, \"..\", baştaki ya da boş klasör olamaz)",
+      "chars": "\"{{file}}\": adlarda yalnız harf, rakam ve _ . + - kullanın",
+      "extension": "\"{{file}}\": dosya .c .cpp .cc .cxx .s (kaynak) ya da .h .hpp .hh .hxx .inc (başlık) ile bitmeli",
+      "reserved": "\"{{file}}\" araç zincirinin başlık dosyası; başka bir ad seçin",
+      "duplicate": "\"{{file}}\" adında bir dosya zaten var"
+    },
+    "limit": {
+      "files": "Çok fazla dosya ({{count}}, en çok {{max}})",
+      "fileBytes": "\"{{file}}\" {{max}} bayttan büyük",
+      "totalBytes": "Dosyaların toplamı {{max}} bayttan büyük"
+    },
+    "noSource": "Derlenecek kaynak dosya yok (.c, .cpp ya da .s)"
+  }
+}

@@ -20,6 +20,7 @@
     "test:rv32i": "node tests/rv32i/run.mjs",
     "test:rv32i-c": "node tests/rv32i-c/run.mjs",
     "test:rv32i-cc": "node tests/rv32i-cc/run.mjs",
+    "test:rv32i-program": "node tests/rv32i-program/run.mjs",
     "electron:dev": "electron .",
     "electron:build": "tsc -b && vite build && electron-builder --win"
   },

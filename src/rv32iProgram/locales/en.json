@@ -1,0 +1,18 @@
+{
+  "problem": {
+    "name": {
+      "empty": "Enter a file name",
+      "unsafe": "\"{{file}}\" is not a usable file name (no drive, \"..\", leading or empty folders)",
+      "chars": "\"{{file}}\": use only letters, digits and _ . + - in names",
+      "extension": "\"{{file}}\": a file must end in .c .cpp .cc .cxx .s (sources) or .h .hpp .hh .hxx .inc (headers)",
+      "reserved": "\"{{file}}\" is a toolchain header; pick another name",
+      "duplicate": "There is already a file named \"{{file}}\""
+    },
+    "limit": {
+      "files": "Too many files ({{count}}, at most {{max}})",
+      "fileBytes": "\"{{file}}\" is larger than {{max}} bytes",
+      "totalBytes": "The files together are larger than {{max}} bytes"
+    },
+    "noSource": "There is no source file to compile (.c, .cpp or .s)"
+  }
+}

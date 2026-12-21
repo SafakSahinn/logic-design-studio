@@ -257,6 +257,7 @@ import { FpgaDialog } from '../fpga/ui/FpgaDialog';
 import { HdlFpgaTab } from '../fpga/ui/HdlFpgaTab';
 import type { BoardMapping } from '../fpga';
 import { readSheetMappings } from '../fpga/map/persist';
+import { parseRv32iProgram, serializeRv32iProgram, type Rv32iProgram } from '../rv32iProgram';
 import {
   runCircuitTestbench,
   generateExhaustiveTestVector,
@@ -544,6 +545,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [isRunning, setIsRunning] = useState<boolean>(true);
   // The global clock rate travels with the project (file and autosave) since 1.1.2
   const [clockHz, setClockHz] = useState<number>(DEFAULT_CLOCK_HZ);
+  // The C / C++ program of the RV32I template (v2.0 C-3c): saved with the project (file and autosave); null = none
+  const [rv32iProgram, setRv32iProgram] = useState<Rv32iProgram | null>(null);
   const [stepCount, setStepCount] = useState<number>(0);
 
   // Selected preset (null by default for clean start)
@@ -1495,6 +1498,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           const repaired = repairWires(data.wires || [], refreshedComps);
           applySimSettings(readSimulationSettings(data.simulation));
           setClockHz(readClockHz(data.clockHz));
+          setRv32iProgram(parseRv32iProgram(data.rv32iProgram));
           const sim = runSim(refreshedComps, repaired);
           setComponents(sim.components);
           setWires(sim.wires);
@@ -1566,8 +1570,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Debounced Auto-Save to localStorage. A running clock changes the circuit every tick and would push the
   // debounce back forever, so a save is never more than 5 s late, and the page also saves when closed/hidden.
-  const autosaveSnapshotRef = useRef({ components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings, clockHz });
-  autosaveSnapshotRef.current = { components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings, clockHz };
+  const autosaveSnapshotRef = useRef({ components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings, clockHz, rv32iProgram });
+  autosaveSnapshotRef.current = { components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings, clockHz, rv32iProgram };
   const lastAutosaveRef = useRef(Date.now());
   const autosaveFullRef = useRef(false);
   const autosaveNoImagesRef = useRef(false);
@@ -1580,7 +1584,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       const sheetsHaveContent = snap.sheets.some(
         (s) => s.components.length > 0 || s.wires.length > 0 || (s.annotations || []).length > 0
       );
-      if (snap.components.length === 0 && snap.wires.length === 0 && snap.annotations.length === 0 && !sheetsHaveContent) {
+      if (snap.components.length === 0 && snap.wires.length === 0 && snap.annotations.length === 0 && !sheetsHaveContent && !snap.rv32iProgram) {
         // Cleared workspace: forget the old session instead of restoring it next time
         localStorage.removeItem('logic_workspace_autosave');
         return;
@@ -1622,7 +1626,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const overdue = Date.now() - lastAutosaveRef.current > 5000;
     const timer = setTimeout(writeAutosave, overdue ? 0 : 1200);
     return () => clearTimeout(timer);
-  }, [components, wires, annotations, sheets, activeSheetId, fpgaMappings, simSettings, clockHz, writeAutosave]);
+  }, [components, wires, annotations, sheets, activeSheetId, fpgaMappings, simSettings, clockHz, rv32iProgram, writeAutosave]);
   useEffect(() => {
     const onHide = () => {
       if (document.visibilityState === 'hidden') writeAutosave();
@@ -2863,6 +2867,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       simulation: simSettings,
       // The global clock rate (1.1.2); a clock with its own rate keeps it in its part state
       clockHz,
+      // The RV32I template's C / C++ sources (v2.0 C-3c); left out when the project has none
+      rv32iProgram: rv32iProgram ? serializeRv32iProgram(rv32iProgram) : undefined,
       // The definitions live in this browser's storage only; ship them so the file opens anywhere
       subcircuits: collectUsedSubcircuits(updatedSheets.flatMap((s) => s.components)),
     };
@@ -3241,6 +3247,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           setFpgaMappings(readSheetMappings(json.fpgaMappings, loadedSheets.map((s) => s.id)));
           applySimSettings(readSimulationSettings(json.simulation));
           setClockHz(readClockHz(json.clockHz));
+          setRv32iProgram(parseRv32iProgram(json.rv32iProgram));
           const firstSheet = loadedSheets.find((s) => s.id === json.activeSheetId) || loadedSheets[0];
           setActiveSheetId(firstSheet.id);
           const sim = runSim(firstSheet.components, firstSheet.wires);
@@ -3257,6 +3264,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           const refreshedComps = up.components.map(updatePinPositions);
           applySimSettings(DEFAULT_SIMULATION_SETTINGS);
           setClockHz(DEFAULT_CLOCK_HZ);
+          setRv32iProgram(null);
           const sim = runSim(refreshedComps, up.wires);
           const defaultSheet: CircuitSheet = {
             id: 'sheet_1',
