@@ -257,6 +257,7 @@ function createDefaultSRLatch(): CustomSubcircuit {
 export function initSubcircuits(): CustomSubcircuit[] {
   const defaults = [createDefaultFullAdder(), createDefaultMux2(), createDefaultSRLatch()];
   defaults.forEach((def) => putDefinition(def.id, def, true));
+  storedNotLoaded = [];
 
   try {
     const raw = localStorage.getItem(SUBCIRCUITS_STORAGE_KEY);
@@ -268,7 +269,17 @@ export function initSubcircuits(): CustomSubcircuit[] {
           const builtin = defaults.find((def) => def.id === item?.id);
           if (builtin && isUnchangedBuiltin(item, builtin)) return;
           // an old-rule RAM / ROM inside is converted (saved so the next time the library is written)
-          if (item && item.id) putDefinition(item.id, Array.isArray(item.components) ? upgradeLegacySubcircuit(item).def : item, true);
+          if (!item || !item.id) return;
+          if (!Array.isArray(item.components)) {
+            putDefinition(item.id, item, true);
+            return;
+          }
+          try {
+            putDefinition(item.id, upgradeLegacySubcircuit(item).def, true);
+          } catch {
+            // The converter is not set up yet (a lookup while the modules load): converted on the next lookup
+            storedNotLoaded.push(item);
+          }
         });
       }
     }
@@ -286,7 +297,40 @@ export function getAllSubcircuits(): CustomSubcircuit[] {
   if (runtimeSubcircuits.size === 0) {
     return initSubcircuits();
   }
+  loadStoredLater();
   return Array.from(runtimeSubcircuits.values());
+}
+
+/**
+ * Stored ICs a load could not convert yet: the first lookup can come while the modules are still being set up (a
+ * preset built at load time sizes its chips), before the old-file converter is ready. They are converted and added on
+ * the next lookup or write, so a write never drops them from the stored library; an id registered meanwhile keeps its
+ * newer definition
+ */
+let storedNotLoaded: CustomSubcircuit[] = [];
+function loadStoredLater(beforeWrite = false): void {
+  if (storedNotLoaded.length === 0) return;
+  const items = storedNotLoaded;
+  storedNotLoaded = [];
+  for (const item of items) {
+    if (runtimeSubcircuits.has(item.id)) continue;
+    try {
+      putDefinition(item.id, upgradeLegacySubcircuit(item).def, true);
+    } catch (e) {
+      // Still not ready: tried again on the next lookup. Before a write it is added as stored, so the write keeps it
+      if (!beforeWrite) {
+        storedNotLoaded.push(item);
+        continue;
+      }
+      console.error('Failed to convert a stored subcircuit', e);
+      putDefinition(item.id, item, true);
+    }
+  }
+}
+/** The registry, loaded: from storage when empty, with the stored ICs a first load could not convert */
+function ensureLoaded(beforeWrite = false): void {
+  if (runtimeSubcircuits.size === 0) initSubcircuits();
+  else loadStoredLater(beforeWrite);
 }
 
 /** Ids a reload did not find, with libraryEdits then: not reloaded for again until the library is edited */
@@ -297,6 +341,7 @@ const missingAfterReload = new Map<string, number>();
  * deleted IC asks in every slice, and a reload gives every definition a new object, worked out again for purity)
  */
 export function getSubcircuitDefinition(id: string): CustomSubcircuit | undefined {
+  loadStoredLater();
   if (!runtimeSubcircuits.has(id) && missingAfterReload.get(id) !== libraryEdits) {
     initSubcircuits();
     if (!runtimeSubcircuits.has(id)) missingAfterReload.set(id, libraryEdits);
@@ -310,13 +355,13 @@ export function getSubcircuitDefinition(id: string): CustomSubcircuit | undefine
  */
 export function peekSubcircuitDefinition(id: string | undefined): CustomSubcircuit | undefined {
   if (!id) return undefined;
-  if (runtimeSubcircuits.size === 0) initSubcircuits();
+  ensureLoaded();
   return runtimeSubcircuits.get(id);
 }
 
 /** Make a definition known for this run without saving it (the .circ importer, before the app keeps them) */
 export function registerSubcircuit(subDef: CustomSubcircuit): void {
-  if (runtimeSubcircuits.size === 0) initSubcircuits();
+  ensureLoaded();
   putDefinition(subDef.id, subDef);
 }
 
@@ -341,6 +386,7 @@ export function installPresetSubcircuits(defs: readonly CustomSubcircuit[] | und
  * Save / persist a new or updated custom subcircuit
  */
 export function saveCustomSubcircuit(subDef: CustomSubcircuit): void {
+  ensureLoaded(true);
   putDefinition(subDef.id, subDef);
   try {
     // Only persist non-builtins or custom-saved ones
@@ -355,6 +401,7 @@ export function saveCustomSubcircuit(subDef: CustomSubcircuit): void {
  * Delete a custom subcircuit definition
  */
 export function deleteCustomSubcircuit(id: string): void {
+  ensureLoaded(true);
   dropDefinition(id);
   try {
     const all = Array.from(runtimeSubcircuits.values());

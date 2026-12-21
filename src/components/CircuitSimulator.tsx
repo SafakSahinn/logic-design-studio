@@ -2960,16 +2960,16 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     return 'my_digital_circuit';
   }, [selectedPresetId]);
 
-  const generatedVerilogCode = useMemo(() => {
-    return generateVerilog(currentCircuitName, components, wires);
-  }, [currentCircuitName, components, wires]);
-
-  const generatedVhdlCode = useMemo(() => {
-    return generateVHDL(currentCircuitName, components, wires);
-  }, [currentCircuitName, components, wires]);
+  // The HDL of the circuit: made only while the HDL window shows it, in the language it shows (a running clock makes
+  // a new parts list every frame, and generating both languages for each one took a quarter of the frame)
+  const generateHdlCode = (lang: 'verilog' | 'vhdl') => (lang === 'verilog' ? generateVerilog : generateVHDL)(currentCircuitName, components, wires);
+  const shownHdlCode = useMemo(
+    () => (showHdlModal ? (hdlLang === 'verilog' ? generateVerilog : generateVHDL)(currentCircuitName, components, wires) : ''),
+    [showHdlModal, hdlLang, currentCircuitName, components, wires]
+  );
 
   const handleCopyHdlCode = () => {
-    const code = hdlLang === 'verilog' ? generatedVerilogCode : generatedVhdlCode;
+    const code = generateHdlCode(hdlLang);
     navigator.clipboard.writeText(code);
     setHdlCopied(true);
     setTimeout(() => setHdlCopied(false), 2000);
@@ -2977,7 +2977,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   const handleDownloadHdlFile = () => {
     const isV = hdlLang === 'verilog';
-    const code = isV ? generatedVerilogCode : generatedVhdlCode;
+    const code = generateHdlCode(hdlLang);
     const ext = isV ? 'v' : 'vhd';
     const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -4810,14 +4810,27 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     );
   };
 
-  // Find pin by id
-  const findPinById = (pinId: string): CircuitPin | null => {
-    for (const c of components) {
-      const p = c.inputs.find((i) => i.id === pinId) || c.outputs.find((o) => o.id === pinId);
-      if (p) return p;
-    }
-    return null;
+  // Pin tooltips: each text translated once per render and filled in per pin (a translation per pin cost a few
+  // percent of each frame of a running clock in a large circuit)
+  const pinTipFormats = {
+    input: tc('overlay.pinInput', { name: '\u0001', value: '\u0002' }),
+    output: tc('overlay.pinOutput', { name: '\u0001', value: '\u0002' }),
   };
+  const pinTip = (kind: 'input' | 'output', pin: CircuitPin) =>
+    pinTipFormats[kind].replace('\u0001', () => pin.name).replace('\u0002', () => String(pin.value));
+
+  // Find pin by id. The pins by id are indexed once per parts list: a running clock makes a new list every frame, and
+  // the wires' ends (solder dots, wire drawing) looked each pin up by scanning every part
+  const pinById = useMemo(() => {
+    const map = new Map<string, CircuitPin>();
+    // The first part holding an id wins, as the scan did
+    for (const c of components) {
+      for (const p of c.inputs) if (!map.has(p.id)) map.set(p.id, p);
+      for (const p of c.outputs) if (!map.has(p.id)) map.set(p.id, p);
+    }
+    return map;
+  }, [components]);
+  const findPinById = (pinId: string): CircuitPin | null => pinById.get(pinId) ?? null;
 
   // Compute solder dots (locations with >= 3 wire endpoints)
   const circuitJunctions = useMemo(() => {
@@ -4892,8 +4905,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   }, [components]);
 
   // Filtered Components & Sheets for Command Palette (Ctrl+K). Rebuilt on every render: the actions close
-  // over the current circuit, and a memoised list kept handlers that appended to a stale component list
+  // over the current circuit, and a memoised list kept handlers that appended to a stale component list. Built only
+  // while the palette is open: the catalog's names and descriptions are translated on every read, which cost a tenth of
+  // each frame of a running clock
   const filteredPaletteItems = (() => {
+    if (!showCommandPalette) return [];
     const q = paletteQuery.toLocaleLowerCase('tr').trim();
     const has = (text: string | undefined) => !!text && text.toLocaleLowerCase('tr').includes(q);
     const items: {
@@ -8867,7 +8883,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                           pointerEvents="none"
                         />
                         {/* Pin label tooltip on hover */}
-                        <title>{tc('overlay.pinInput', { name: pin.name, value: pin.value })}</title>
+                        <title>{pinTip('input', pin)}</title>
                       </g>
                     );
                   })}
@@ -8942,7 +8958,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                           className="group-hover:scale-125 transition-transform pointer-events-none"
                           pointerEvents="none"
                         />
-                        <title>{tc('overlay.pinOutput', { name: pin.name, value: pin.value })}</title>
+                        <title>{pinTip('output', pin)}</title>
                       </g>
                     );
                   })}
@@ -11559,7 +11575,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             ) : (
               <div className="flex-1 overflow-y-auto p-4 sm:p-5 bg-slate-950">
                 <pre className="font-mono text-xs text-emerald-300 leading-relaxed whitespace-pre selection:bg-emerald-700 selection:text-white">
-                  <code>{hdlLang === 'verilog' ? generatedVerilogCode : generatedVhdlCode}</code>
+                  <code>{shownHdlCode}</code>
                 </pre>
               </div>
             )}

@@ -10,7 +10,7 @@ import { icHost } from './host';
 import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
-import { t } from './text';
+import { pinTitle, t } from './text';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -127,8 +127,6 @@ registerPart({
     };
     const codeShown = fit(code, 7.2);
     const nameShown = fit(name, 5.3);
-    const pinTitle = (pin: CircuitPin, wide: boolean, dir: 'input' | 'output') =>
-      t(wide ? `body.${dir}Wide` : `body.${dir}`, { name: pin.name, width: pin.width });
 
     return (
       <g filter="url(#gateShadow)">
@@ -190,7 +188,7 @@ registerPart({
                 {pin.name}
                 {wide && <tspan className="fill-sky-300 font-semibold">[{pin.width}]</tspan>}
               </text>
-              <title>{pinTitle(pin, wide, 'input')}</title>
+              <title>{pinTitle(pin.name, pin.width ?? 1, wide, 'input')}</title>
             </g>
           );
         })}
@@ -204,7 +202,7 @@ registerPart({
                 {pin.name}
                 {wide && <tspan className="fill-sky-300 font-semibold">[{pin.width}]</tspan>}
               </text>
-              <title>{pinTitle(pin, wide, 'output')}</title>
+              <title>{pinTitle(pin.name, pin.width ?? 1, wide, 'output')}</title>
             </g>
           );
         })}
