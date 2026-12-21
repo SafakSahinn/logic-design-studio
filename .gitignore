@@ -25,3 +25,6 @@ dist-ssr
 
 dist_electron/
 *.exe
+
+# Trimmed LLVM copied by scripts/bundle-llvm.mjs (never committed)
+/build/
