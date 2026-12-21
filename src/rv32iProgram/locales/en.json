@@ -83,6 +83,31 @@
     "includedFrom": "included from ",
     "related": "also: "
   },
+  "external": {
+    "open": "External editor",
+    "openTitle": "Writes the files into a working folder and opens it in an editor (VS Code, or the one in the settings): files saved there come in here, edits made here are written there",
+    "openedEditor": "{{editor}} opened on the working folder",
+    "openedFolder": "No editor found: the working folder is open, open the files in the editor you like",
+    "failed": "Could not open the external editor: {{message}}",
+    "linkedEditor": "{{editor}} linked",
+    "linkedFolder": "Working folder linked",
+    "linkedTitle": "Working folder: {{dir}}",
+    "compileOnSave": "Compile on save",
+    "compileOnSaveTitle": "Compile on every save in the external editor (a running compile is cancelled)",
+    "reveal": "Open again",
+    "revealTitle": "Open the editor (or the folder) again",
+    "stop": "Unlink",
+    "stopTitle": "Stop watching the working folder",
+    "synced": "Taken from the external editor: {{files}}",
+    "conflict": "The external editor's save replaced unsaved edits made here: {{files}}",
+    "stopped": "The external editor link was lost: {{message}}",
+    "writeFailed": "Could not write to the working folder: {{message}}",
+    "skip": {
+      "name": "\"{{file}}\" not taken: unusable name (letters, digits, _ . + - and / for folders only)",
+      "size": "\"{{file}}\" not taken: the file is too big",
+      "refused": "\"{{file}}\" not taken: the name clashes with a program file, is reserved, or the file limit is reached"
+    }
+  },
   "status": {
     "web": "Web version: no compiler",
     "probing": "Looking for clang…",

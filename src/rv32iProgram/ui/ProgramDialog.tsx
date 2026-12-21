@@ -8,12 +8,17 @@
 // Diagnostics of a file edited after the compile are kept but marked "changed", and its gutter marks are hidden, as
 // their lines may have moved.
 //
+// "External editor" (C-3c-4, desktop only) writes the files into a working folder the app owns and starts an editor
+// on it (src/tools/rv32iSources.ts). Files saved there come into the program, and with "Compile on save" (on by
+// default) each save compiles, replacing a compile still running. Edits made here are written to the folder. When a
+// save there meets unsaved text here, the save wins and the bar names the file. Closing the window ends the link.
+//
 // The program belongs to the circuit and the caller keeps it; every change goes through rv32iProgramReducer. Typing
 // is held in a local draft and handed over after a short pause (and before any other action), so the large canvas
 // component does not render on every key.
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Ban, ChevronDown, ChevronRight, Code2, Download, FilePlus2, FileUp, Pencil, RefreshCw, Save, Trash2, X } from 'lucide-react';
+import { Ban, ChevronDown, ChevronRight, Code2, Download, ExternalLink, FilePlus2, FileUp, FolderOpen, Link2, Pencil, RefreshCw, Save, Trash2, Unlink, X } from 'lucide-react';
 import { saveBinaryFile, saveTextFile } from '../../parts/shared/cExport';
 import {
   RV32I_OPTIMIZATIONS,
@@ -25,6 +30,16 @@ import {
   type Rv32iDiagnostic,
   type Rv32iOptimization,
 } from '../../tools/rv32iCompile';
+import {
+  onRv32iSourcesChanged,
+  openRv32iSources,
+  revealRv32iSources,
+  rv32iSourcesSupported,
+  stopRv32iSources,
+  writeRv32iSources,
+  type Rv32iSourcesChange,
+  type Rv32iSourcesShown,
+} from '../../tools/rv32iSources';
 import {
   RV32I_DEFAULT_OPTIMIZATION,
   RV32I_PROGRAM_LIMITS,
@@ -64,6 +79,16 @@ const shortVersion = (v: string | undefined) => (v ? (/version\s+(\S+)/.exec(v)?
 const baseName = (name: string) => name.slice(name.lastIndexOf('/') + 1);
 
 type Notice = { tone: 'ok' | 'warn' | 'err'; text: string } | null;
+
+/** "Compile on save" is remembered across sessions; on unless switched off */
+const COMPILE_ON_SAVE_KEY = 'lds.rv32iProgram.compileOnSave';
+function readCompileOnSave(): boolean {
+  try {
+    return localStorage.getItem(COMPILE_ON_SAVE_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
 
 /** "lib/util.c:12:5" */
 const placeText = (file: string, line: number | null, col: number | null) => `${file}${line != null ? `:${line}` : ''}${line != null && col != null ? `:${col}` : ''}`;
@@ -159,10 +184,15 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
   const [compiled, setCompiled] = useState<Record<string, string>>({});
   const [showLog, setShowLog] = useState(false);
 
-  const compile = async () => {
-    if (runningRef.current) return;
-    flush();
-    const now = program;
+  /** Compiles the program as shown, or `given` (a save in the external editor), which replaces a running compile */
+  const compile = async (given?: Rv32iProgram) => {
+    if (runningRef.current) {
+      if (!given) return;
+      runningRef.current.abort();
+      runningRef.current = null;
+    }
+    if (!given) flush();
+    const now = given ?? program;
     const found = programProblems(now);
     setProblems(found);
     setResult(null);
@@ -180,6 +210,8 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
     setNotice({ tone: 'ok', text: t('compile.running') });
     try {
       const r = await compileRv32i({ files: compileFiles(now), optimization: now.optimization }, controller.signal);
+      // A newer compile took over: its result is the one to show
+      if (runningRef.current !== controller) return;
       if (controller.signal.aborted && r.error?.kind !== 'cancelled') return;
       setResult(r);
       setCompiled(Object.fromEntries(now.files.map((f) => [f.name, f.text])));
@@ -207,6 +239,118 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
     if (r.error) return { tone: 'err', text: t(`compile.error.${r.error.kind}`, { message: r.error.message }) };
     return { tone: 'err', text: t('compile.errors', { errors, warnings }) };
   };
+
+  // The external editor (desktop): the working folder's link, null while there is none
+  const externalOk = rv32iSourcesSupported();
+  const [linked, setLinked] = useState<{ dir: string; editor: string | null } | null>(null);
+  const linkedRef = useRef(false);
+  /** Each file's text as the working folder holds it, by name */
+  const synced = useRef(new Map<string, string>());
+  const [extNote, setExtNote] = useState<Notice>(null);
+  const [compileOnSave, setCompileOnSave] = useState(readCompileOnSave);
+  const toggleCompileOnSave = (on: boolean) => {
+    setCompileOnSave(on);
+    try {
+      localStorage.setItem(COMPILE_ON_SAVE_KEY, on ? '1' : '0');
+    } catch {
+      /* kept for this session */
+    }
+  };
+  const shownNotice = (r: Rv32iSourcesShown): Notice =>
+    r.ok
+      ? { tone: 'ok', text: r.opened === 'editor' ? t('external.openedEditor', { editor: r.editor ?? '' }) : t('external.openedFolder') }
+      : { tone: 'err', text: t('external.failed', { message: r.error ?? '' }) };
+
+  const openExternal = async () => {
+    flush();
+    const now = program;
+    const r = await openRv32iSources(
+      now.files.map((f) => ({ name: f.name, text: f.text })),
+      now.active,
+    );
+    if (r.dir) {
+      synced.current = new Map(now.files.map((f) => [f.name, f.text]));
+      linkedRef.current = true;
+      setLinked({ dir: r.dir, editor: r.opened === 'editor' ? (r.editor ?? null) : null });
+    }
+    setExtNote(null);
+    setNotice(shownNotice(r));
+  };
+  const revealExternal = async () => setNotice(shownNotice(await revealRv32iSources()));
+  const stopExternal = () => {
+    linkedRef.current = false;
+    synced.current = new Map();
+    setLinked(null);
+    setExtNote(null);
+    void stopRv32iSources();
+  };
+  // Closing the window ends the link
+  useEffect(
+    () => () => {
+      if (linkedRef.current) void stopRv32iSources();
+    },
+    [],
+  );
+
+  // Edits made here go to the folder (after the draft is handed over), renamed and removed files included
+  useEffect(() => {
+    if (!linked) return;
+    const files = stored.files.filter((f) => synced.current.get(f.name) !== f.text);
+    const names = new Set(stored.files.map((f) => f.name));
+    const removed = [...synced.current.keys()].filter((n) => !names.has(n));
+    if (files.length === 0 && removed.length === 0) return;
+    for (const f of files) synced.current.set(f.name, f.text);
+    for (const n of removed) synced.current.delete(n);
+    void writeRv32iSources(
+      files.map((f) => ({ name: f.name, text: f.text })),
+      removed,
+    ).then((r) => {
+      if (!r.ok) setExtNote({ tone: 'err', text: t('external.writeFailed', { message: r.error ?? '' }) });
+    });
+  }, [stored, linked, t]);
+
+  // Files saved in the folder come in; the external save wins over unsaved text here
+  const onExternal = (change: Rv32iSourcesChange) => {
+    if (!linkedRef.current) return;
+    if (change.stopped) {
+      linkedRef.current = false;
+      synced.current = new Map();
+      setLinked(null);
+      setNotice({ tone: 'err', text: t('external.stopped', { message: change.message ?? '' }) });
+      return;
+    }
+    const skipped = (change.skipped ?? []).map((s) => t(`external.skip.${s.reason}`, { file: s.name }));
+    const files = change.files ?? [];
+    let next = program;
+    let taken = 0;
+    const conflicts: string[] = [];
+    if (files.length > 0) {
+      flush();
+      for (const f of files) {
+        const here = program.files.find((x) => nameKey(x.name) === nameKey(f.name));
+        const was = here ? synced.current.get(here.name) : undefined;
+        if (here && was !== undefined && here.text !== was && here.text !== f.text) conflicts.push(here.name);
+      }
+      next = rv32iProgramReducer(program, { type: 'sync', files });
+      for (const f of files) {
+        const got = next.files.find((x) => nameKey(x.name) === nameKey(f.name));
+        if (got && got.text === f.text) {
+          synced.current.set(got.name, got.text);
+          taken++;
+        } else skipped.push(t('external.skip.refused', { file: f.name }));
+      }
+      if (next !== program) setProgram(next);
+    }
+    if (conflicts.length) setExtNote({ tone: 'warn', text: t('external.conflict', { files: conflicts.join(', ') }) });
+    else if (skipped.length) setExtNote({ tone: 'err', text: skipped.join(' · ') });
+    else if (taken > 0) setExtNote({ tone: 'ok', text: t('external.synced', { count: taken, files: files.map((f) => f.name).join(', ') }) });
+    if (compileOnSave && next !== program) void compile(next);
+  };
+  const onExternalRef = useRef(onExternal);
+  useEffect(() => {
+    onExternalRef.current = onExternal;
+  });
+  useEffect(() => onRv32iSourcesChanged((c) => onExternalRef.current(c)), []);
 
   // Adding and renaming: one name field at a time
   const [naming, setNaming] = useState<{ mode: 'add' } | { mode: 'rename'; from: string } | null>(null);
@@ -572,6 +716,11 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
               <button type="button" {...hook('open')} className={btn} onClick={() => fileRef.current?.click()} disabled={busy} title={t('files.openTitle')}>
                 <FileUp size={13} /> {t('files.open')}
               </button>
+              {externalOk && !linked && (
+                <button type="button" {...hook('external')} className={btn} onClick={() => void openExternal()} title={t('external.openTitle')}>
+                  <ExternalLink size={13} /> {t('external.open')}
+                </button>
+              )}
               <input
                 ref={fileRef}
                 {...hook('open-input')}
@@ -691,6 +840,29 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
 
           {/* The editor of the open file */}
           <div className="flex-1 min-w-0 flex flex-col">
+            {linked && (
+              <div {...hook('external-bar')} className={`px-3 py-1 border-b flex flex-wrap items-center gap-2 text-[11px] ${c.head}`}>
+                <span className={`inline-flex items-center gap-1 font-semibold ${c.ok}`} title={t('external.linkedTitle', { dir: linked.dir })}>
+                  <Link2 size={12} /> {linked.editor ? t('external.linkedEditor', { editor: linked.editor }) : t('external.linkedFolder')}
+                </span>
+                <label className="inline-flex items-center gap-1 cursor-pointer" title={t('external.compileOnSaveTitle')}>
+                  <input type="checkbox" {...hook('compile-on-save')} checked={compileOnSave} onChange={(e) => toggleCompileOnSave(e.target.checked)} />
+                  {t('external.compileOnSave')}
+                </label>
+                {extNote && (
+                  <span {...hook('external-note')} className={extNote.tone === 'ok' ? c.sub : extNote.tone === 'warn' ? c.warn : c.err}>
+                    {extNote.text}
+                  </span>
+                )}
+                <span className="flex-1" />
+                <button type="button" {...hook('external-reveal')} className={btn} onClick={() => void revealExternal()} title={t('external.revealTitle')}>
+                  <FolderOpen size={12} /> {t('external.reveal')}
+                </button>
+                <button type="button" {...hook('external-stop')} className={btn} onClick={stopExternal} title={t('external.stopTitle')}>
+                  <Unlink size={12} /> {t('external.stop')}
+                </button>
+              </div>
+            )}
             {activeFile ? (
               <div className="flex-1 min-h-0 flex font-mono text-xs">
                 <div ref={gutter} className={`overflow-hidden select-none text-right border-r py-2 ${c.gutter}`} style={{ lineHeight: `${LINE_HEIGHT}px`, minWidth: '3.5em' }}>

@@ -74,3 +74,19 @@ contextBridge.exposeInMainWorld('ldsCc', {
     }),
   cancel: (runId) => ipcRenderer.invoke('lds-cc:cancel', String(runId)),
 });
+
+// "Open in external editor" for the RV32I program (v2.0 step C-3c-4): see src/tools/rv32iSources.ts and
+// electron/rv32iSources.cjs. Only file names and texts cross; the main process owns the working folder.
+const textFiles = (files) =>
+  Array.isArray(files) ? files.map((f) => ({ name: String(f && f.name), text: String(f && f.text) })) : [];
+contextBridge.exposeInMainWorld('ldsSrc', {
+  open: (req) => ipcRenderer.invoke('lds-src:open', { files: textFiles(req && req.files), active: req && typeof req.active === 'string' ? req.active : null }),
+  write: (req) =>
+    ipcRenderer.invoke('lds-src:write', {
+      files: textFiles(req && req.files),
+      removed: Array.isArray(req && req.removed) ? req.removed.map(String) : [],
+    }),
+  reveal: () => ipcRenderer.invoke('lds-src:reveal'),
+  stop: () => ipcRenderer.invoke('lds-src:stop'),
+  onChanged: listen('lds-src:changed', (cb, p) => cb(p)),
+});

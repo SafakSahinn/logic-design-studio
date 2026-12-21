@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
@@ -6,6 +6,7 @@ const fs = require('fs');
 const { createTelnetHub } = require('./telnetServer.cjs');
 const { createToolRunner } = require('./toolRunner.cjs');
 const { createRv32iCompiler } = require('./rv32iCompiler.cjs');
+const { createRv32iSources, findEditor, launchEditor } = require('./rv32iSources.cjs');
 const distHtml = path.join(__dirname, '../dist/index.html');
 const isDev = process.env.NODE_ENV === 'development' || (!app.isPackaged && !fs.existsSync(distHtml));
 
@@ -64,6 +65,7 @@ ipcMain.on('lds-net:hello', (e) => {
     telnet.closeAll();
     tools.cancelAll();
     compiler.cancelAll();
+    sources.stop();
   }
 });
 ipcMain.on('lds-net:open', (e, msg) => {
@@ -242,6 +244,35 @@ ipcMain.handle('lds-cc:compile', (e, req) =>
 );
 ipcMain.handle('lds-cc:cancel', (e, runId) => (fromAppFrame(e) ? compiler.cancel(String(runId)) : false));
 
+// "Open in external editor" for the RV32I program (v2.0 step C-3c-4): see electron/rv32iSources.cjs. The page sends
+// file names and texts only; the working folder is this app's own, and the editor comes from the settings or the
+// VS Code install, never from the page.
+const sources = createRv32iSources({
+  dir: () => path.join(app.getPath('userData'), 'rv32i-src', 'program'),
+  onChange: (change) => toPage('lds-src:changed', change),
+});
+/** Points the editor (or, with none, the file manager) at the working folder */
+async function showSources(file) {
+  const dir = sources.dir();
+  if (!dir) return { ok: false, error: 'No external editor session' };
+  const editor = findEditor(readSettings());
+  if (editor && (await launchEditor(editor, dir, file))) return { ok: true, dir, opened: 'editor', editor: editor.name };
+  const failed = await shell.openPath(dir);
+  return failed ? { ok: false, dir, error: failed } : { ok: true, dir, opened: 'folder' };
+}
+const notFromApp = { ok: false, error: 'Not from the app page' };
+ipcMain.handle('lds-src:open', async (e, req) => {
+  if (!fromAppFrame(e)) return notFromApp;
+  const r = sources.open(req);
+  return r.ok ? showSources(r.file) : r;
+});
+ipcMain.handle('lds-src:reveal', (e) => (fromAppFrame(e) ? showSources(null) : notFromApp));
+ipcMain.handle('lds-src:write', (e, req) => (fromAppFrame(e) ? sources.write(req) : notFromApp));
+ipcMain.handle('lds-src:stop', (e) => {
+  if (fromAppFrame(e)) sources.stop();
+  return true;
+});
+
 // Vendor FPGA tools (Aşama 6k-1): which installs were found, a version check, and the "where is it" setting. The
 // page never sends a path: it asks this process to open its own folder dialog, and only a folder that holds a
 // known vendor executable is stored (settings.vendorPaths).
@@ -316,6 +347,7 @@ function createWindow() {
     telnet.closeAll();
     tools.cancelAll();
     compiler.cancelAll();
+    sources.stop();
     mainWindow = null;
   });
 
@@ -341,6 +373,7 @@ app.on('window-all-closed', () => {
   telnet.closeAll();
   tools.cancelAll();
   compiler.cancelAll();
+  sources.stop();
   if (process.platform !== 'darwin') {
     app.quit();
   }

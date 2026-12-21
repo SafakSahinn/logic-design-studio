@@ -83,6 +83,31 @@
     "includedFrom": "içeren: ",
     "related": "ayrıca: "
   },
+  "external": {
+    "open": "Harici editör",
+    "openTitle": "Dosyaları bir çalışma klasörüne yazar ve editörde (VS Code ya da ayarlardaki editör) açar: orada kaydedilenler buraya gelir, burada yapılan düzenlemeler oraya yazılır",
+    "openedEditor": "{{editor}} çalışma klasöründe açıldı",
+    "openedFolder": "Editör bulunamadı: çalışma klasörü açıldı, dosyaları istediğiniz editörde açın",
+    "failed": "Harici editör açılamadı: {{message}}",
+    "linkedEditor": "{{editor}} bağlı",
+    "linkedFolder": "Çalışma klasörü bağlı",
+    "linkedTitle": "Çalışma klasörü: {{dir}}",
+    "compileOnSave": "Kaydedince derle",
+    "compileOnSaveTitle": "Harici editördeki her kayıtta derle (süren derleme iptal edilir)",
+    "reveal": "Yeniden aç",
+    "revealTitle": "Editörü (ya da klasörü) yeniden aç",
+    "stop": "Bağlantıyı kes",
+    "stopTitle": "Çalışma klasörünü izlemeyi bırak",
+    "synced": "Harici editörden alındı: {{files}}",
+    "conflict": "Buradaki kaydedilmemiş düzenlemelerin yerine harici editörün kaydı geçti: {{files}}",
+    "stopped": "Harici editör bağlantısı koptu: {{message}}",
+    "writeFailed": "Çalışma klasörüne yazılamadı: {{message}}",
+    "skip": {
+      "name": "\"{{file}}\" alınmadı: ad kullanılamaz (yalnız harf, rakam, _ . + - ve klasör için /)",
+      "size": "\"{{file}}\" alınmadı: dosya çok büyük",
+      "refused": "\"{{file}}\" alınmadı: ad programdaki bir dosyayla çakışıyor, ayrılmış ya da dosya sınırı dolu"
+    }
+  },
   "status": {
     "web": "Web sürümü: derleyici yok",
     "probing": "clang aranıyor…",
