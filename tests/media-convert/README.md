@@ -16,3 +16,8 @@ of `src/mediaConvert` on synthetic inputs:
 6. the en / tr dictionaries have the same keys and hold every key the window uses.
 
 It prints `media-convert: N/N checks passed` and exits with code 1 on a failure.
+
+`node tests/media-convert/gui.mjs [--port=9381]` is a click check in the production desktop build (`npm run build`
+first): on a fresh profile and its own debugging port it opens the window from the Tools menu on the RV32I game
+console preset, converts a generated BMP gradient and loads it into the ROM, converts a generated WAV to PCM and to
+buzzer notes, and prints what the window shows as JSON (screenshots in `OUT_DIR`, default `%TEMP%/lds-media-convert-gui`).
