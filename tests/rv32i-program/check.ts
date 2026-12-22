@@ -6,6 +6,9 @@
 //   5. loading into the template (C-4b): ROM / RAM pages of a program image, its range checks, the template's
 //      ROM / RAM found on a canvas and given the image, RESET putting it back
 //      and how a program ended (C-4c), read from the template after a run on the canvas engine
+//   7. the samples box (step D): the sample a program is as it comes, else none; and the editor's syntax highlighting
+//      (src/rv32iProgram/highlight.ts): tokens per kind for C, C++ and assembly, states across lines, the tokens of
+//      a line joining back to it, and the speed of a large file
 //   6. with clang installed: the default main.c compiles without a diagnostic at every level, and runs to EXIT 0
 //      from the ROM / RAM pages the load makes
 import { createRequire } from 'node:module';
@@ -41,6 +44,8 @@ import { haltMessage, rv32iHaltOf } from '../../src/rv32iProgram/halt';
 import { rv32iTemplate } from '../../src/presets/rv32i/template';
 import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
 import type { ProgramImage } from '../../src/soc/program';
+import { RV32I_SAMPLES, loadedSample, programIsUserWork, sampleProgram } from '../../src/rv32iProgram/samples';
+import { highlightSource, sourceLanguage, tokenizeLine, type SourceLanguage, type SourceToken, type TokenKind } from '../../src/rv32iProgram/highlight';
 
 const root = resolve(process.argv[2] ?? '.');
 const load = createRequire(join(root, 'package.json'));
@@ -274,6 +279,95 @@ const image = (chunks: ReturnType<typeof chunk>[], entry = 0): ProgramImage => (
   check('halt: null without a template', rv32iHaltOf([]) === null && rv32iHaltOf(e0.comps.filter((c) => c.id !== 'rv_dmem')) === null);
   check('speed: slow outside fast mode or with a low clock', runsSlowly('timed', 1e6) && runsSlowly('fast', 1) && !runsSlowly('fast', FAST_CLOCK_HZ));
   check('halt: the messages carry the code', same(haltMessage({ cause: 'exit', code: 7 }), { key: 'halt.exit', params: { code: 7 } }) && haltMessage({ cause: 'ebreak' }).key === 'halt.ebreak');
+}
+
+// ---- 7. the samples box and the editor's highlighting
+{
+  const def = defaultProgram();
+  for (const s of RV32I_SAMPLES) {
+    const p = sampleProgram(s);
+    check(`samples box: ${s.id} shows its name`, loadedSample(p)?.id === s.id && loadedSample({ ...p, optimization: '-O0', active: null })?.id === s.id);
+    const edited = { ...p, files: [{ ...p.files[0], text: p.files[0].text + '\n' }] };
+    check(`samples box: ${s.id} edited shows the placeholder`, loadedSample(edited) === undefined && programIsUserWork(edited, def));
+    check(`samples box: ${s.id} with a file more shows the placeholder`, loadedSample({ ...p, files: [...p.files, { name: 'x.c', text: '' }] }) === undefined);
+  }
+  check('samples box: the default program and no files show the placeholder', loadedSample(def) === undefined && loadedSample(empty) === undefined);
+  check('samples box: every sample has a name in both dictionaries', RV32I_SAMPLES.every((s) => {
+    const [, id, key] = s.nameKey.split('.');
+    const pick = (d: unknown) => (d as { samples?: Record<string, Record<string, string>> }).samples?.[id]?.[key];
+    return typeof pick(en) === 'string' && typeof pick(tr) === 'string';
+  }));
+
+  check('highlight: languages by extension', ['main.c', 'u.h', 't.inc'].every((n) => sourceLanguage(n) === 'c') && ['a.cpp', 'b.CC', 'c.cxx', 'u.hpp', 'u.hh', 'u.hxx'].every((n) => sourceLanguage(n) === 'cpp') && ['start.S', 'x.s', 'lib/y.S'].every((n) => sourceLanguage(n) === 'asm'));
+  const kinds = (lang: SourceLanguage, line: string, state: 0 | 1 | 2 = 0) => tokenizeLine(lang, line, state).tokens.filter((t) => t.kind).map((t) => `${t.kind}:${t.text}`);
+  const has = (what: string, lang: SourceLanguage, line: string, want: string[]) => {
+    const got = kinds(lang, line);
+    check(`highlight: ${what}`, want.every((w) => got.includes(w)), got);
+  };
+  has('C keywords, types, numbers', 'c', 'static unsigned int x = 0x1F + 10u + 1.5e-3f; return x;', ['keyword:static', 'type:unsigned', 'type:int', 'number:0x1F', 'number:10u', 'number:1.5e-3f', 'keyword:return']);
+  has('C types ending in _t', 'c', 'uint32_t a; my_thing_t b;', ['type:uint32_t', 'type:my_thing_t']);
+  has('C strings and characters with escapes', 'c', `puts("a \\"b\\" // no"); char c = '\\'';`, ['string:"a \\"b\\" // no"', "string:'\\''"]);
+  has('C line comment', 'c', 'x++; // the end "x"', ['comment:// the end "x"']);
+  has('C preprocessor line', 'c', '  #include <stdint.h> // types', ['preproc:#include', 'string:<stdint.h>', 'comment:// types']);
+  has('C # define', 'c', '# define N 16', ['preproc:# define', 'number:16']);
+  check('highlight: C++ keywords only in C++', kinds('cpp', 'class A : public B {};').includes('keyword:class') && !kinds('c', 'class A;').includes('keyword:class'));
+  has('a hex float exponent, a hex number with e', 'c', 'x = 0x1p-3 + 0x1e+2;', ['number:0x1p-3', 'number:0x1e']);
+  // states across lines
+  const a = tokenizeLine('c', 'int a; /* open', 0);
+  const b = tokenizeLine('c', 'still comment', a.end);
+  const z = tokenizeLine('c', 'done */ int b;', b.end);
+  check('highlight: a block comment over lines', a.end === 1 && b.end === 1 && b.tokens.length === 1 && b.tokens[0].kind === 'comment' && z.end === 0 && kinds('c', 'done */ int b;', 1).join() === 'comment:done */,type:int', [a.end, b.end, z.end]);
+  const m1 = tokenizeLine('c', '#define TWICE(x) \\', 0);
+  const m2 = tokenizeLine('c', '  ((x) * 2)', m1.end);
+  check('highlight: a preprocessor line continued', m1.end === 2 && m2.end === 0 && kinds('c', '  ((x) * 2)', 2).includes('number:2'), [m1.end, m2.end]);
+  // assembly
+  has('asm label, mnemonic, registers, number', 'asm', 'loop:  addi a0, a0, -1   # count down', ['label:loop:', 'mnemonic:addi', 'register:a0', 'number:-1', 'comment:# count down']);
+  has('asm directives', 'asm', '    .section .text.start, "ax"', ['directive:.section', 'string:"ax"']);
+  has('asm local labels and references', 'asm', '1:  bnez t0, 1b', ['label:1:', 'mnemonic:bnez', 'register:t0', 'number:1b']);
+  has('asm relocations and offsets', 'asm', '    lw ra, %lo(sym)(sp)', ['mnemonic:lw', 'register:ra', 'keyword:%lo', 'register:sp']);
+  has('asm dotted mnemonics, .L labels', 'asm', '.L2: fence.i', ['label:.L2:', 'mnemonic:fence.i']);
+  has('asm preprocessor in .S', 'asm', '#include "regs.h"', ['preproc:#include', 'string:"regs.h"']);
+  has('asm // comment', 'asm', '  ret // back', ['mnemonic:ret', 'comment:// back']);
+  check('highlight: asm a minus between operands is no sign', !kinds('asm', '  li a0, N-1').includes('number:-1') && kinds('asm', '  li a0, N-1').includes('number:1'));
+  check('highlight: asm block comment over lines', tokenizeLine('asm', '/* a', 0).end === 1 && kinds('asm', 'b */ nop', 1).join() === 'comment:b */,mnemonic:nop');
+  // every line of every sample, and of odd lines, joins back to itself
+  const join = (ts: SourceToken[]) => ts.map((t) => t.text).join('');
+  const odd = ['', '\t\tx', '"open string', "'", '/*', '*/', '#', '0x', '.', 'a:b:c', '%', '-', '\\', '1:', '  # ', 'é ü ş // ğ', '1e+', '0x1p+'];
+  let joins = true;
+  for (const lang of ['c', 'cpp', 'asm'] as const) {
+    for (const s of RV32I_SAMPLES) {
+      const lines = s.files[0].text.split('\n');
+      highlightSource(lang, s.files[0].text).forEach((ts, i) => (joins &&= join(ts) === lines[i]));
+    }
+    for (const line of odd) for (const st of [0, 1, 2] as const) joins &&= join(tokenizeLine(lang, line, st).tokens) === line;
+  }
+  check('highlight: the tokens of a line join back to it', joins);
+  // memoized lines give what a fresh tokenizing gives, and a large file stays fast (real time: det.ts fixes performance.now)
+  const now = () => Number(process.hrtime.bigint()) / 1e6;
+  const big = Array.from({ length: 40 }, () => RV32I_SAMPLES.map((s) => s.files[0].text).join('\n')).join('\n');
+  const lineCount = big.split('\n').length;
+  let t0 = now();
+  const h1 = highlightSource('c', big);
+  const cold = now() - t0;
+  const edited = big.replace('int', 'int /* x');
+  t0 = now();
+  const h2 = highlightSource('c', edited);
+  const warm = now() - t0;
+  let fresh = true;
+  let state: 0 | 1 | 2 = 0;
+  edited.split('\n').forEach((line, i) => {
+    const r = tokenizeLine('c', line, state);
+    state = r.end;
+    fresh &&= JSON.stringify(r.tokens) === JSON.stringify(h2[i]);
+  });
+  check('highlight: memoized lines equal fresh ones (after an edit that opens a comment)', fresh && h1.length === lineCount);
+  const kindsSeen = new Set<TokenKind | null>(h1.flat().map((t) => t.kind));
+  check('highlight: the samples have every C kind', ['comment', 'string', 'number', 'keyword', 'type', 'preproc'].every((k) => kindsSeen.has(k as TokenKind)), [...kindsSeen]);
+  t0 = now();
+  highlightSource('c', big.replace('int', 'long'));
+  const edit = now() - t0;
+  console.log(`  highlight: ${lineCount} lines, cold ${cold.toFixed(1)} ms, edit opening a comment ${warm.toFixed(1)} ms, one-line edit ${edit.toFixed(1)} ms`);
+  check('highlight: a one-line edit of a large file under 25 ms', edit < 25, edit);
 }
 
 // ---- 6. the default program, compiled

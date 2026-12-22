@@ -22,6 +22,10 @@
 //
 // "Samples" (step D) puts a sample program (samples.ts) in place of the files, asking first when they hold work of the
 // user's own; a game sample notes that it needs the RV32I Game Console circuit.
+// The box shows the sample the files are as it comes, else its placeholder.
+//
+// The editor colours C, C++ and assembly: a highlighted layer (SourceHighlight.tsx, ../highlight.ts) lies under the
+// textarea, whose text is transparent, so editing stays the textarea's own.
 //
 // The program belongs to the circuit and the caller keeps it; every change goes through rv32iProgramReducer. Typing
 // is held in a local draft and handed over after a short pause (and before any other action), so the large canvas
@@ -35,6 +39,8 @@ import { haltMessage, type Rv32iHalt } from '../halt';
 import type { Rv32iImageResult, Rv32iLoadProblem } from '../load';
 import { FAST_CLOCK_HZ, runsSlowly } from '../speed';
 import { RV32I_SAMPLES, loadedSample, programIsUserWork, rv32iSample, sampleProgram, type Rv32iSample } from '../samples';
+import { sourceLanguage } from '../highlight';
+import { SourceHighlight } from './SourceHighlight';
 import { formatHz } from '../../parts/clock/model';
 import { saveBinaryFile, saveTextFile } from '../../parts/shared/cExport';
 import {
@@ -81,13 +87,15 @@ import {
 } from '../index';
 
 const LINE_HEIGHT = 18;
+/** The editor's padding (the highlight layer under it has the same), in pixels */
+const EDITOR_PADDING = 8;
 /** How long typing may pause before the text is handed to the circuit */
 const DRAFT_DELAY_MS = 400;
 
 function colors(dark: boolean) {
   return dark
-    ? { panel: 'bg-slate-900 border-slate-700 text-slate-100', head: 'border-slate-700 bg-slate-800/60', field: 'bg-slate-950 border-slate-600 text-slate-100', gutter: 'bg-slate-900 text-slate-500 border-slate-700', btn: 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600', sub: 'text-slate-400', ok: 'text-emerald-400', warn: 'text-amber-400', err: 'text-red-400', row: 'hover:bg-slate-800', active: 'bg-blue-900/60 text-white', side: 'border-slate-700 bg-slate-900', markErr: 'bg-red-500/30 text-red-200', markWarn: 'bg-amber-500/25 text-amber-200', link: 'hover:bg-slate-800' }
-    : { panel: 'bg-white border-slate-200 text-slate-900', head: 'border-slate-200 bg-slate-50', field: 'bg-white border-slate-300 text-slate-900', gutter: 'bg-slate-50 text-slate-400 border-slate-200', btn: 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300', sub: 'text-slate-500', ok: 'text-emerald-700', warn: 'text-amber-700', err: 'text-red-600', row: 'hover:bg-slate-100', active: 'bg-blue-100 text-blue-900', side: 'border-slate-200 bg-slate-50', markErr: 'bg-red-200 text-red-800', markWarn: 'bg-amber-200 text-amber-800', link: 'hover:bg-slate-100' };
+    ? { panel: 'bg-slate-900 border-slate-700 text-slate-100', head: 'border-slate-700 bg-slate-800/60', field: 'bg-slate-950 border-slate-600 text-slate-100', gutter: 'bg-slate-900 text-slate-500 border-slate-700', btn: 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600', sub: 'text-slate-400', ok: 'text-emerald-400', warn: 'text-amber-400', err: 'text-red-400', row: 'hover:bg-slate-800', active: 'bg-blue-900/60 text-white', side: 'border-slate-700 bg-slate-900', markErr: 'bg-red-500/30 text-red-200', markWarn: 'bg-amber-500/25 text-amber-200', link: 'hover:bg-slate-800', caret: 'caret-slate-100 selection:bg-blue-400/35' }
+    : { panel: 'bg-white border-slate-200 text-slate-900', head: 'border-slate-200 bg-slate-50', field: 'bg-white border-slate-300 text-slate-900', gutter: 'bg-slate-50 text-slate-400 border-slate-200', btn: 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300', sub: 'text-slate-500', ok: 'text-emerald-700', warn: 'text-amber-700', err: 'text-red-600', row: 'hover:bg-slate-100', active: 'bg-blue-100 text-blue-900', side: 'border-slate-200 bg-slate-50', markErr: 'bg-red-200 text-red-800', markWarn: 'bg-amber-200 text-amber-800', link: 'hover:bg-slate-100', caret: 'caret-slate-900 selection:bg-blue-500/25' };
 }
 
 /** The data-* test hook of a control */
@@ -1084,13 +1092,14 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
                     );
                   })}
                 </div>
+                <div key={activeFile.name} className={`relative flex-1 min-w-0 flex ${c.field}`}>
+                <SourceHighlight text={text} language={sourceLanguage(activeFile.name)} dark={dark} area={area} lineHeight={LINE_HEIGHT} padding={EDITOR_PADDING} className={c.field} />
                 <textarea
                   ref={area}
-                  key={activeFile.name}
                   {...hook('source')}
                   autoFocus
-                  className={`flex-1 resize-none outline-none p-2 whitespace-pre ${c.field}`}
-                  style={{ lineHeight: `${LINE_HEIGHT}px` }}
+                  className={`relative flex-1 resize-none outline-none whitespace-pre bg-transparent text-transparent ${c.caret}`}
+                  style={{ lineHeight: `${LINE_HEIGHT}px`, padding: EDITOR_PADDING, tabSize: 8 }}
                   spellCheck={false}
                   value={text}
                   onChange={(e) => edit(e.target.value)}
@@ -1111,6 +1120,7 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
                     }
                   }}
                 />
+                </div>
               </div>
             ) : (
               <div className={`flex-1 p-4 text-xs ${c.sub}`}>{t('files.noneOpen')}</div>
