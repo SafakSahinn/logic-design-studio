@@ -60,16 +60,22 @@ export function DebuggerWindow(props: DebuggerWindowProps): ReactNode {
   const c = colors(props.dark);
   const { components, running } = props;
 
-  // The circuit as the window shows it: every change while paused, a few times a second while running
-  const [shown, setShown] = useState(components);
+  // The circuit as the window shows it: every change while paused, a few times a second while running (from the
+  // circuit as the run began)
+  const [sampled, setSampled] = useState(components);
+  const [sampling, setSampling] = useState(running);
+  if (sampling !== running) {
+    setSampling(running);
+    setSampled(components);
+  }
+  const shown = running ? sampled : components;
   const latest = useRef(components);
-  latest.current = components;
   useEffect(() => {
-    if (!running) setShown(components);
-  }, [components, running]);
+    latest.current = components;
+  });
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(() => setShown(latest.current), RUNNING_REFRESH_MS);
+    const timer = setInterval(() => setSampled(latest.current), RUNNING_REFRESH_MS);
     return () => clearInterval(timer);
   }, [running]);
 
@@ -118,7 +124,9 @@ export function DebuggerWindow(props: DebuggerWindowProps): ReactNode {
 
   // F5: continue / pause, F10: step (not while typing in a field)
   const keys = useRef(props);
-  keys.current = props;
+  useEffect(() => {
+    keys.current = props;
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
