@@ -1,13 +1,14 @@
 // Tile and sprite graphics processor: a scrolling tile map background and 64 sprites on its own 256-pixel-wide screen,
 // driven over a word bus (ADDR, DIN, DOUT, WE, RE) with a VBLANK output for frame pacing (model.ts, the register map
-// in docs/tile-sprite-registers.md), drawn line by line (render.ts) through one PNG image (draw.ts). The engine and
+// in docs/tile-sprite-registers.md), drawn line by line (render.ts) through one pixel screen (draw.ts). The engine and
 // the compiled kernel run the same simulate (shared/simKernel.ts), so both keep exactly the same state.
 import { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { bitsToNumber, numberToBits, type SignalValue } from '../../types/logic';
 import { partNamespace, registerPart, type PartAttrEdit, type SimContext } from '../registry';
 import { compileSimulate } from '../shared/simKernel';
-import { tsImageUrl } from './draw';
+import { PixelScreen } from '../pixelScreen';
+import { paintTs } from './draw';
 import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
@@ -113,7 +114,7 @@ registerPart({
     const SW = screen * TS_WIDTH;
     const SH = screen * cfg.height;
     const run = tsRunOf(comp);
-    const url = tsImageUrl(run?.front, cfg.height, cfg.limit);
+    const frame = run?.front;
     const label = (key: string) => (
       <text key={key} x={pins[key].x} y={H - 4} textAnchor="middle" fill={stroke} style={{ fontSize: key === 'vbl' ? 7 : 8, fontFamily: 'sans-serif' }} className="select-none">
         {key === 'vbl' ? 'VBL' : TS_PIN_LABELS[key]}
@@ -124,7 +125,17 @@ registerPart({
       <g>
         <rect x={0} y={0} width={W} height={H} rx={6} fill={cadTheme === 'dark' ? '#0f172a' : '#ffffff'} stroke={isSelected ? '#3b82f6' : stroke} strokeWidth={isSelected ? 3 : 2.5} />
         <rect x={12} y={12} width={SW + 4} height={SH + 4} fill="#000000" stroke={stroke} strokeWidth={2} />
-        {url && <image href={url} x={14} y={14} width={SW} height={SH} preserveAspectRatio="none" style={{ imageRendering: 'pixelated' }} />}
+        <PixelScreen
+          source={frame}
+          look={`${cfg.height}/${cfg.limit}`}
+          pw={TS_WIDTH}
+          ph={cfg.height}
+          paint={(pixels) => frame && paintTs(frame, cfg.height, cfg.limit, pixels)}
+          x={14}
+          y={14}
+          width={SW}
+          height={SH}
+        />
         <text x={W - 10} y={H - 4} textAnchor="end" fill={stroke} style={{ fontSize: 8, fontFamily: 'sans-serif', fontWeight: 'bold' }} className="select-none">
           {t('meta.badge')}
         </text>
