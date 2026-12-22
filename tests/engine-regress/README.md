@@ -39,6 +39,12 @@ mode with noise (`noise: 32`, seeds 1 to 5). It also checks:
 - memory pages are copied once per run and then written in place (step 7g-5b): a run never changes the pages of its
   input (the previous step, undo history), of an earlier step's result or of a slice snapshot (RAM, dual-port RAM and
   a level-triggered RAM fed by a counter, in both modes).
+- the clock runners' hand-outs share what did not change (`src/utils/handedCopies.ts`): a part or wire with the same
+  content as in the runner's last hand-out is the same object again, any change (a pin's value or bits, a state field
+  such as the clock level, the TTY's text, video or memory pages, a key added or deleted, a wire's value, bits or
+  marks) gives a new one, a hand-out never holds the engine's own objects and never changes later; on every preset
+  (the RV32I Game Console among them) in unit delay, fast mode and on the kernel runner, a second hand-out with no
+  run between is the first again, and a `resume()` from a hand-out goes on warm.
 
 The test vector generator and runner take the simulation options as an argument, as the app passes the project's
 settings to them.

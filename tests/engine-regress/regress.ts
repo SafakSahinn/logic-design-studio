@@ -36,6 +36,8 @@ import { configureSplitter } from '../../src/parts/splitter/model';
 import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit, subcircuitIsPure, subcircuitPureDeps } from '../../src/utils/subcircuitManager';
 import { generateExhaustiveTestVector, runCircuitTestbench } from '../../src/utils/testVectorRunner';
 import { te } from '../../src/utils/engineText';
+import { createKernelRunner } from '../../src/kernel/engine';
+import { handCopies } from '../../src/utils/handedCopies';
 import { DEFAULT_SIMULATION_SETTINGS, readSimulationSettings, simulationOptionsOf } from '../../src/utils/simulationSettings';
 import type { CircuitComponentInstance as C, CircuitWire as W, CustomSubcircuit } from '../../src/types/circuit';
 
@@ -1418,7 +1420,7 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
       ['timed', { timing: 'timed' }],
       ['noise', { timing: 'timed', noise: 32, noiseSeed: 7 }],
     ];
-    let runs = 0, resumed = 0, rebuilt = 0, again = 0, quiet = 0, oscRuns = 0, timedIcRuns = 0;
+    let runs = 0, resumed = 0, rebuilt = 0, again = 0, quiet = 0, oscRuns = 0, timedIcRuns = 0, sharedParts = 0;
     // Warm starts (7g-5e-5): unit delay and fast mode only; a run after one cut off by its limit starts afresh
     let warmUnit = 0, warmTimed = 0, warmStateful = 0;
     // The wall clock moves 1.5 s a tick (real-time clocks, power-on reset): the same for both paths of one tick
@@ -1435,11 +1437,22 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
         // What the runner was given or handed out, as it was then
         const kept: [unknown, string][] = [[start, text([start.components, start.wires])]];
         let handed: { components: C[]; wires: W[] } | null = null;
+        // The runner's last hand-out: a part or wire of the same content is the same object again, and only then
+        let lastHand: { components: C[]; wires: W[] } | null = null;
+        const handShare = (h: { components: C[]; wires: W[] }, t: number) => {
+          if (lastHand) {
+            const bad = sharingProblem(lastHand, h, text);
+            if (bad) errors.push(`clock runner (${id}, ${mode}): hand-out at tick ${t}: ${bad}`);
+            sharedParts += h.components.filter((c, i) => c === lastHand!.components[i]).length;
+          }
+          lastHand = h;
+        };
         for (let t = 0; t < n; t++) {
           // Between ticks: go on, hand out and go on from the copies, or start afresh from the old path's lists
           const how = pick(5);
           if (how === 1 || how === 2) {
             handed = runner.hand();
+            handShare(handed, t);
             kept.push([handed, text([handed.components, handed.wires])]);
             if (text([handed.components, handed.wires]) !== text([list, ws])) errors.push(`clock runner (${id}, ${mode}): handed lists differ at tick ${t}`);
             if (how === 2) {
@@ -1456,6 +1469,7 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
           } else if (how === 4) {
             // React throws a render away and calls the updater again on the same base: the runner has gone on past it
             const base = runner.hand();
+            handShare(base, t);
             kept.push([base, text([base.components, base.wires])]);
             runner.resume(base.components, base.wires, opts);
             // (as the loop: a run only when a level changed)
@@ -1555,8 +1569,176 @@ for (const ty of ['register', 'counter', 'ram', 'rom']) {
     if (warmTimed !== 0 || warmUnit < 800 || warmStateful < 60)
       errors.push(`clock runner: ${warmUnit} warm starts in unit delay and fast mode (${warmStateful} with parts of state and time), ${warmTimed} timed (expected 800+ (60+), 0)`);
     if (process.env.LDS_WARM_LOG) console.log(`warm starts ${warmUnit} (${warmStateful} stateful), runs ${runs}`);
+    if (sharedParts < 10_000) errors.push(`clock runner: only ${sharedParts} parts handed out again as the same object`);
+    if (process.env.LDS_WARM_LOG) console.log(`parts handed out again ${sharedParts}`);
     if (runs < 3000 || resumed < 300 || rebuilt < 300 || again < 300 || quiet < 100 || oscRuns < 4 || timedIcRuns < 10)
       errors.push(`clock runner: only ${runs} runs, ${resumed} resumed, ${rebuilt} rebuilt, ${again} updaters called again, ${quiet} ticks without a run, ${oscRuns} oscillating, ${timedIcRuns} timed with ICs`);
+  }
+}
+
+// Structural sharing of the runners' hand-outs (createClockRunner and createKernelRunner, handedCopies.ts): a part
+// or wire whose content did not change since the last hand-out is the same object again (the canvas skips it), and
+// any change gives a new one. "The same content" here: the same text (keys set to undefined left out), a nested
+// object in a part's state (memory or video pages, an IC's inner state, arrays of arrays) the same object.
+
+/** What breaks the sharing rule between two hand-outs of one runner; '' when nothing */
+function sharingProblem(prev: { components: C[]; wires: W[] }, next: { components: C[]; wires: W[] }, text: (v: unknown) => string): string {
+  const nested = (v: unknown) => !!v && typeof v === 'object' && (!Array.isArray(v) || v.some((x) => !!x && typeof x === 'object'));
+  for (let i = 0; i < next.components.length; i++) {
+    const c = next.components[i], p = prev.components[i];
+    if (!p || p.id !== c.id) continue;
+    const same = text(c) === text(p) && Object.keys({ ...c.state, ...p.state }).every((k) => !(nested(c.state[k as keyof C['state']]) || nested(p.state[k as keyof C['state']])) || c.state[k as keyof C['state']] === p.state[k as keyof C['state']]);
+    if (same !== (c === p)) return `part ${c.id} ${same ? 'unchanged but a new object' : 'changed but the same object'}`;
+  }
+  for (let i = 0; i < next.wires.length; i++) {
+    const w = next.wires[i], p = prev.wires[i];
+    if (!p || p.id !== w.id) continue;
+    const same = text(w) === text(p);
+    if (same !== (w === p)) return `wire ${w.id} ${same ? 'unchanged but a new object' : 'changed but the same object'}`;
+  }
+  return '';
+}
+
+{
+  const canon = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(canon);
+    if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>;
+      return Object.fromEntries(Object.keys(o).sort().filter((k) => o[k] !== undefined).map((k) => [k, canon(o[k])]));
+    }
+    return v;
+  };
+  const text = (v: unknown) => JSON.stringify(canon(v));
+  type L = { components: C[]; wires: W[] };
+  const sameAt = (a: L, b: L) => ({
+    parts: b.components.filter((c, i) => c === a.components[i]).length,
+    wires: b.wires.filter((w, i) => w === a.wires[i]).length,
+  });
+
+  // handCopies on lists the test changes as the engine and the kernel change theirs: a field gets a new value (a pin's
+  // bits, a state's pages, the TTY's lines: new arrays and dicts, never changed in place)
+  {
+    const tty = createComponentInstance('tty' as never, 0, 0);
+    const video = createComponentInstance('rgbVideo' as never, 400, 0);
+    const ram = createComponentInstance('ram' as never, 800, 0);
+    const clock = createComponentInstance('clock' as never, 1200, 0);
+    const probe = createComponentInstance('probe' as never, 1600, 0);
+    tty.state = { ...tty.state, ttyLines: ['AB', ''], ttyRow: 1, ttyLast: 'C' };
+    video.state = { ...video.state, videoPages: { '0': [1, 2, 3] } };
+    ram.state = { ...ram.state, memPages: { '0': [7, 8, 9] } };
+    clock.state = { ...clock.state, on: false, clockTick: 3 };
+    probe.inputs = [{ ...probe.inputs[0], width: 4, bits: [0, 1, 0, 1], value: 'X' }];
+    const wire = (id: string): W => ({ id, fromCompId: 'a', fromPinId: 'a0', toCompId: 'b', toPinId: 'b0', value: 'X', width: 4, bits: [1, 1, 0, 0], waypoints: [{ x: 1, y: 2 }] });
+    // The "engine's" own objects
+    const eng: L = structuredClone({ components: [tty, video, ram, clock, probe], wires: [wire('w0'), wire('w1'), wire('w2')] });
+    const [T, V, R, K, P] = [0, 1, 2, 3, 4];
+    const cases: [string, 'part' | 'wire', number, boolean, (e: L) => void][] = [
+      ['pin value', 'part', P, true, (e) => void (e.components[P].inputs[0].value = 1)],
+      ['pin bits', 'part', P, true, (e) => void (e.components[P].inputs[0].bits = [1, 1, 0, 1])],
+      ['pin bits, the same items in a new array', 'part', P, false, (e) => void (e.components[P].inputs[0].bits = [...e.components[P].inputs[0].bits!])],
+      ['pin key added', 'part', P, true, (e) => void Object.assign(e.components[P].outputs[0] ?? e.components[P].inputs[0], { extra: 1 })],
+      ['clock on', 'part', K, true, (e) => void (e.components[K].state.on = true)],
+      ['clock tick', 'part', K, true, (e) => void (e.components[K].state.clockTick = 4)],
+      ['TTY text', 'part', T, true, (e) => void (e.components[T].state.ttyLines = ['AB', 'X'])],
+      ['TTY last line', 'part', T, true, (e) => void (e.components[T].state.ttyLast = 'CD')],
+      ['TTY lines, the same items in a new array', 'part', T, false, (e) => void (e.components[T].state.ttyLines = [...e.components[T].state.ttyLines!])],
+      ['video pages', 'part', V, true, (e) => void (e.components[V].state.videoPages = { ...e.components[V].state.videoPages, '0': [1, 2, 4] })],
+      ['video cleared', 'part', V, true, (e) => void (e.components[V].state.videoPages = undefined)],
+      ['memory pages', 'part', R, true, (e) => void (e.components[R].state.memPages = { ...e.components[R].state.memPages, '1': [5] })],
+      ['state key deleted', 'part', R, true, (e) => void delete e.components[R].state.memPages],
+      ['state key set to undefined where there was none', 'part', R, false, (e) => void (e.components[R].state.memPages = undefined)],
+      ['state key added', 'part', R, true, (e) => void (e.components[R].state.memCurrent = 3)],
+      ['part moved', 'part', T, true, (e) => void (e.components[T].x += 10)],
+      ['part label', 'part', T, true, (e) => void (e.components[T].label = 'L')],
+      ['wire value', 'wire', 1, true, (e) => void (e.wires[1].value = 0)],
+      ['wire bits', 'wire', 1, true, (e) => void (e.wires[1].bits = [1, 1, 0, 1])],
+      ['wire bits, the same items in a new array', 'wire', 1, false, (e) => void (e.wires[1].bits = [...e.wires[1].bits!])],
+      ['wire oscillating', 'wire', 2, true, (e) => void (e.wires[2].oscillating = true)],
+      ['wire oscillating no longer', 'wire', 2, true, (e) => void delete e.wires[2].oscillating],
+      ['wire width error', 'wire', 0, true, (e) => void (e.wires[0].widthError = true)],
+      ['wire width error set to undefined', 'wire', 0, true, (e) => void (e.wires[0].widthError = undefined)],
+      ['wire width list', 'wire', 0, true, (e) => void (e.wires[0].widthList = [1, 4])],
+      ['wire width list, the same items in a new array', 'wire', 0, false, (e) => void (e.wires[0].widthList = [1, 4])],
+    ];
+    let prev = handCopies(eng.components, eng.wires, null);
+    const again = handCopies(eng.components, eng.wires, prev);
+    const all = sameAt(prev, again);
+    if (all.parts !== 5 || all.wires !== 3) errors.push(`hand-out sharing: nothing changed, yet ${5 - all.parts} parts and ${3 - all.wires} wires are new objects`);
+    if (prev.components.some((c, i) => c === eng.components[i]) || prev.wires.some((w, i) => w === eng.wires[i])) errors.push('hand-out sharing: a hand-out holds the engine\'s own objects');
+    prev = again;
+    for (const [what, kind, at, changes, change] of cases) {
+      const before = text(prev);
+      change(eng);
+      const next = handCopies(eng.components, eng.wires, prev);
+      const n = sameAt(prev, next);
+      const newAt = kind === 'part' ? next.components[at] !== prev.components[at] : next.wires[at] !== prev.wires[at];
+      const others = kind === 'part' ? n.parts === 4 && n.wires === 3 : n.parts === 5 && n.wires === 2;
+      if (changes ? !newAt || !others : n.parts !== 5 || n.wires !== 3) errors.push(`hand-out sharing: ${what}: ${n.parts} of 5 parts and ${n.wires} of 3 wires the same objects (${changes ? 'only the changed one should be new' : 'all should be'})`);
+      if (text(prev) !== before) errors.push(`hand-out sharing: ${what}: the last hand-out changed`);
+      if (text(next) !== text(eng)) errors.push(`hand-out sharing: ${what}: the hand-out differs from the engine's lists`);
+      if (next.components.some((c, i) => c === eng.components[i] || c.state === eng.components[i].state || c.inputs.some((p, k) => p === eng.components[i].inputs[k]))) errors.push(`hand-out sharing: ${what}: a hand-out holds the engine's own objects`);
+      prev = next;
+    }
+  }
+
+  // The runners on the presets (the RV32I Game Console among them: video and memory pages, the TTY, ICs): a second hand-out with no run between is the first again, object for object; after
+  // runs, the sharing rule holds; a resume() from a hand-out goes on warm, one from another list does not
+  {
+    const FAST: SimulationOptions = { timing: 'fast' };
+    type Runner = { resume(c: C[], w: W[], o?: SimulationOptions): unknown; tick(): { levelChanged: boolean }; run(): unknown; hand(): L; warmStarts(): number };
+    let warmFromHand = 0, coldFromOther = 0, shared = 0, circuits = 0, ran = 0;
+    const check = (id: string, make: () => Runner, comps: C[], wires: W[], opts?: SimulationOptions) => {
+      const r = make();
+      if (r.resume(comps, wires, opts) === false) return;
+      circuits++;
+      // Ticks until a run (a clock edge), n of them
+      const runs = (n: number): number => {
+        let k = 0;
+        for (let t = 0; k < n && t < 64; t++) {
+          if (!r.tick().levelChanged) continue;
+          r.run();
+          k++;
+        }
+        return k;
+      };
+      runs(3);
+      const h1 = r.hand();
+      const h2 = r.hand();
+      const s = sameAt(h1, h2);
+      if (s.parts !== h1.components.length || s.wires !== h1.wires.length) errors.push(`hand-out sharing (${id}): a second hand-out with no run between has ${h1.components.length - s.parts} new parts and ${h1.wires.length - s.wires} new wires`);
+      const kept = text(h2);
+      r.resume(h2.components, h2.wires, opts);
+      const w0 = r.warmStarts();
+      if (runs(1)) ran++;
+      if (r.warmStarts() > w0) warmFromHand++;
+      const h3 = r.hand();
+      const bad = sharingProblem(h2, h3, text);
+      if (bad) errors.push(`hand-out sharing (${id}): ${bad}`);
+      shared += sameAt(h2, h3).parts;
+      runs(2);
+      const h4 = r.hand();
+      const bad4 = sharingProblem(h3, h4, text);
+      if (bad4) errors.push(`hand-out sharing (${id}): ${bad4}`);
+      if (text(h2) !== kept) errors.push(`hand-out sharing (${id}): a hand-out changed later`);
+      // From another list (a copy of the outer array) the runner starts afresh
+      r.resume(h4.components.slice(), h4.wires, opts);
+      const w1 = r.warmStarts();
+      runs(1);
+      if (r.warmStarts() > w1) coldFromOther++;
+    };
+    const kernelRunner = (): Runner => {
+      const k = createKernelRunner();
+      return { resume: (c, w) => k.resume(c, w), tick: () => k.tick(), run: () => k.run(), hand: () => k.hand(), warmStarts: () => k.warmStarts() };
+    };
+    for (const p of CIRCUIT_PRESETS) {
+      check(`preset ${p.id}, unit delay`, createClockRunner, p.components, p.wires);
+      check(`preset ${p.id}, fast mode`, createClockRunner, p.components, p.wires, FAST);
+      check(`preset ${p.id}, kernel runner`, kernelRunner, p.components, p.wires);
+    }
+    if (coldFromOther !== 0 || warmFromHand < ran * 0.8)
+      errors.push(`hand-out sharing: a resume() from a hand-out went on warm in ${warmFromHand} of ${ran} circuits with a run (expected 80%+), from another list in ${coldFromOther} (expected 0)`);
+    if (shared < circuits * 3) errors.push(`hand-out sharing: only ${shared} parts handed out again as the same object after a run, in ${circuits} circuits`);
+    if (process.env.LDS_WARM_LOG) console.log(`hand-out sharing: ${circuits} circuits, ${ran} with a run, ${warmFromHand} warm from a hand-out, ${shared} parts shared after a run`);
   }
 }
 
