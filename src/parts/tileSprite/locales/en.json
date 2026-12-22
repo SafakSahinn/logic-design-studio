@@ -1,0 +1,56 @@
+{
+  "meta": {
+    "name": "Tile & Sprite Graphics Processor",
+    "toolbox": "Tile & Sprite Graphics",
+    "badge": "TILE",
+    "description": "A video chip that composes the picture itself, so a slow processor only has to move things: a 32 × 32 tile map of 8 × 8 tiles that scrolls and wraps, 64 sprites (8 × 8 or 8 × 16, flipped, palette, in front of or behind the background, at most 8 a line with an overflow flag) and 8 palettes of 16 colours from 12-bit RGB. A word bus drives it: on a rising clock edge with WE = 1, DIN is written at ADDR (registers, palette, sprite, tile map and pattern RAM); with RE = 1, DOUT shows the word at ADDR (it floats while RE = 0). A beam runs 264 lines a frame; VBLANK is 1 in the vertical blank, when the chip latches the frame it shows. RST at 1 resets the registers and the beam (the video memory keeps its contents)"
+  },
+  "attributes": {
+    "tsResolution": {
+      "label": "Resolution",
+      "title": "Visible pixels: 256 × 240 or 256 × 192. A frame is 264 lines in both, the rest is the vertical blank (24 or 72 lines)"
+    },
+    "tsScale": {
+      "label": "Scale",
+      "title": "How many grid units a pixel takes on the canvas (1-4)"
+    },
+    "tsSpriteLimit": {
+      "label": "Sprites a line",
+      "title": "Most sprites drawn on one line; the higher numbered ones are dropped and STATUS bit 1 (OVERFLOW) is set. Real video chips have such a limit, which is why sprites flicker in old games",
+      "options": {
+        "n8": "8 (classic)",
+        "n16": "16",
+        "n64": "64 (no limit)"
+      }
+    },
+    "tsTiming": {
+      "label": "Beam speed",
+      "title": "How fast the beam runs: clocks a line, or lines a clock. A frame is 264 lines, so this sets how many clocks a frame takes (and the time a processor has to prepare the next one)",
+      "options": {
+        "m3": "8 lines a clock (33 clocks a frame)",
+        "m2": "4 lines a clock (66 clocks a frame)",
+        "m1": "2 lines a clock (132 clocks a frame)",
+        "0": "1 line a clock (264 clocks a frame)",
+        "1": "2 clocks a line (528 clocks a frame)",
+        "2": "4 clocks a line (1056 clocks a frame)",
+        "3": "8 clocks a line (2112 clocks a frame)",
+        "4": "16 clocks a line (4224 clocks a frame)",
+        "5": "32 clocks a line (8448 clocks a frame)",
+        "6": "64 clocks a line (16896 clocks a frame)"
+      }
+    }
+  },
+  "body": {
+    "title": "Tile and sprite graphics processor: 256 × {{height}} pixels, scale {{scale}}, {{limit}} sprites a line, {{clocks}} clocks a frame; frame {{frames}}, beam on line {{line}}; CTRL {{ctrl}}h, scroll {{sx}}, {{sy}}, VADDR {{vaddr}}h",
+    "pins": "Pins:\nCLK: the bus and the beam work on the rising edge\nWE: 1 = write DIN at ADDR on the edge (an unwired WE counts as 0)\nRE: 1 = DOUT shows the word at ADDR, 0 = DOUT floats (an unwired RE counts as 1)\nADDR (13 bits): word address\nDIN (16 bits): word to write\nDOUT (16 bits): word read\nVBLANK: 1 in the vertical blank (CTRL bit 2 enables it); use it as a frame interrupt\nRST: at 1 back to power-on at once (registers, beam, screen; the memory stays)",
+    "registers": "Address map (word addresses, hex):\n0000 CTRL (R/W): bit 0 background on, 1 sprites on, 2 VBLANK pin on, 3 VDATA steps by 32 (else 1); after reset 7\n0001 STATUS (R): bit 0 in vertical blank, 1 sprite overflow, 2 sprite 0 hit the background, 3 two sprites collided (bits 1-3: the frame on the screen)\n0002 SCROLL_X, 0003 SCROLL_Y (R/W, 0-255; the map wraps)\n0004 VADDR (R/W): memory address for VDATA\n0005 VDATA (R/W): the word at VADDR; a write stores it and moves VADDR on\n0006 LINE (R): beam line 0-263\n0007 FRAME (R): frames shown, counts up at each vertical blank\n000F ID (R): 5453h\n0080-00FF palettes: 8 × 16 colours, 0RGB (0-3 background, 4-7 sprites; colour 0 is transparent, palette 0 colour 0 is the backdrop)\n0100-01FF sprites: 64 × (X, Y, TILE, ATTR); ATTR bits 1-0 palette, 2 flip H, 3 flip V, 4 behind the background, 5 8 × 16, 7 shown\n0400-07FF tile map 32 × 32: bits 7-0 tile, 9-8 palette, 10 flip H, 11 flip V\n1000-1FFF patterns: 256 tiles × 16 words, a row is 2 words, a hex digit a pixel (left pixel in bits 15-12)"
+  },
+  "hdl": {
+    "icComment": "{{label}}: the tile and sprite graphics processor inside the IC is not in the HDL; DOUT and VBLANK read 0",
+    "comment": "{{label}}: tile and sprite graphics processor outside; RST/CLK/WE/RE/ADDR/DIN output ports, DOUT/VBLANK input ports",
+    "warning": "{{label}}: the tile and sprite graphics processor has no HDL counterpart; RST / CLK / WE / RE / ADDR / DIN became output ports and DOUT / VBLANK input ports, an outside video chip must answer them."
+  },
+  "test": {
+    "unsupported": "the tile and sprite graphics processor's DOUT / VBLANK outputs cannot be driven by a test vector (in the simulator they come from its memory and beam)"
+  }
+}

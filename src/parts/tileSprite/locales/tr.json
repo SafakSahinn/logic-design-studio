@@ -1,0 +1,56 @@
+{
+  "meta": {
+    "name": "Karo ve Hareketli Nesne Grafik İşlemcisi",
+    "toolbox": "Karo ve Nesne Grafiği",
+    "badge": "TILE",
+    "description": "Resmi kendisi oluşturan bir görüntü çipi; böylece yavaş bir işlemcinin yalnız nesneleri yerinden oynatması yeter: kayan ve kenarlardan dolanan 32 × 32'lik bir karo haritası (8 × 8 karolar), 64 hareketli nesne (8 × 8 ya da 8 × 16, çevrilebilir, paletli, arka planın önünde ya da arkasında, bir satırda en çok 8 tane, taşma bayrağıyla) ve 12 bit RGB'den 16'şar renkli 8 palet. Bir sözcük yoluyla sürülür: saatin yükselen kenarında WE = 1 ise DIN, ADDR adresine yazılır (yazmaçlar, palet, nesne, karo haritası ve desen belleği); RE = 1 iken DOUT, ADDR'deki sözcüğü gösterir (RE = 0 iken boşta kalır). Işın bir karede 264 satır tarar; VBLANK dikey boşlukta 1'dir, çip gösterdiği kareyi o anda kilitler. RST 1 iken yazmaçlar ve ışın sıfırlanır (görüntü belleği içeriğini korur)"
+  },
+  "attributes": {
+    "tsResolution": {
+      "label": "Çözünürlük",
+      "title": "Görünen pikseller: 256 × 240 ya da 256 × 192. İkisinde de bir kare 264 satırdır, kalanı dikey boşluktur (24 ya da 72 satır)"
+    },
+    "tsScale": {
+      "label": "Ölçek",
+      "title": "Bir pikselin tuvalde kaç ızgara birimi kapladığı (1-4)"
+    },
+    "tsSpriteLimit": {
+      "label": "Satır başına nesne",
+      "title": "Bir satırda en çok kaç hareketli nesne çizildiği; numarası büyük olanlar atlanır ve STATUS bit 1 (OVERFLOW) 1 olur. Gerçek görüntü çiplerinde böyle bir sınır vardır; eski oyunlarda nesnelerin titremesinin nedeni budur",
+      "options": {
+        "n8": "8 (klasik)",
+        "n16": "16",
+        "n64": "64 (sınırsız)"
+      }
+    },
+    "tsTiming": {
+      "label": "Işın hızı",
+      "title": "Işının ne hızda ilerlediği: satır başına saat ya da saat başına satır. Bir kare 264 satırdır; bu ayar bir karenin kaç saat sürdüğünü (işlemcinin sonraki kareyi hazırlamaya ne kadar vakti olduğunu) belirler",
+      "options": {
+        "m3": "Saatte 8 satır (karede 33 saat)",
+        "m2": "Saatte 4 satır (karede 66 saat)",
+        "m1": "Saatte 2 satır (karede 132 saat)",
+        "0": "Saatte 1 satır (karede 264 saat)",
+        "1": "Satırda 2 saat (karede 528 saat)",
+        "2": "Satırda 4 saat (karede 1056 saat)",
+        "3": "Satırda 8 saat (karede 2112 saat)",
+        "4": "Satırda 16 saat (karede 4224 saat)",
+        "5": "Satırda 32 saat (karede 8448 saat)",
+        "6": "Satırda 64 saat (karede 16896 saat)"
+      }
+    }
+  },
+  "body": {
+    "title": "Karo ve hareketli nesne grafik işlemcisi: 256 × {{height}} piksel, ölçek {{scale}}, satırda {{limit}} nesne, karede {{clocks}} saat; kare {{frames}}, ışın {{line}}. satırda; CTRL {{ctrl}}h, kaydırma {{sx}}, {{sy}}, VADDR {{vaddr}}h",
+    "pins": "Uçlar:\nCLK: yol ve ışın yükselen kenarda çalışır\nWE: 1 = kenarda DIN'i ADDR'ye yaz (bağlı olmayan WE 0 sayılır)\nRE: 1 = DOUT ADDR'deki sözcüğü gösterir, 0 = DOUT boşta (bağlı olmayan RE 1 sayılır)\nADDR (13 bit): sözcük adresi\nDIN (16 bit): yazılacak sözcük\nDOUT (16 bit): okunan sözcük\nVBLANK: dikey boşlukta 1 (CTRL bit 2 açar); kare kesmesi olarak kullanın\nRST: 1 iken hemen açılış durumuna döner (yazmaçlar, ışın, ekran; bellek kalır)",
+    "registers": "Adres haritası (sözcük adresleri, onaltılık):\n0000 CTRL (O/Y): bit 0 arka plan açık, 1 nesneler açık, 2 VBLANK ucu açık, 3 VDATA 32'şer ilerler (yoksa 1'er); sıfırlamadan sonra 7\n0001 STATUS (O): bit 0 dikey boşlukta, 1 nesne taşması, 2 nesne 0 arka plana değdi, 3 iki nesne çarpıştı (bit 1-3: ekrandaki kareninki)\n0002 SCROLL_X, 0003 SCROLL_Y (O/Y, 0-255; harita kenarlardan dolanır)\n0004 VADDR (O/Y): VDATA'nın bellek adresi\n0005 VDATA (O/Y): VADDR'deki sözcük; yazınca saklar ve VADDR'yi ilerletir\n0006 LINE (O): ışının satırı 0-263\n0007 FRAME (O): gösterilen kare sayısı, her dikey boşlukta artar\n000F ID (O): 5453h\n0080-00FF paletler: 8 × 16 renk, 0RGB (0-3 arka plan, 4-7 nesneler; renk 0 saydamdır, palet 0 renk 0 zemin rengidir)\n0100-01FF nesneler: 64 × (X, Y, TILE, ATTR); ATTR bit 1-0 palet, 2 yatay çevir, 3 dikey çevir, 4 arka planın arkasında, 5 8 × 16, 7 görünür\n0400-07FF karo haritası 32 × 32: bit 7-0 karo, 9-8 palet, 10 yatay çevir, 11 dikey çevir\n1000-1FFF desenler: 256 karo × 16 sözcük, bir satır 2 sözcük, bir piksel bir onaltılık basamak (soldaki piksel bit 15-12'de)"
+  },
+  "hdl": {
+    "icComment": "{{label}}: IC içindeki karo ve hareketli nesne grafik işlemcisi HDL'de yok; DOUT ve VBLANK 0 okunur",
+    "comment": "{{label}}: karo ve hareketli nesne grafik işlemcisi dışarıda; RST/CLK/WE/RE/ADDR/DIN çıkış portları, DOUT/VBLANK giriş portları",
+    "warning": "{{label}}: karo ve hareketli nesne grafik işlemcisinin HDL karşılığı yok; RST / CLK / WE / RE / ADDR / DIN çıkış portu, DOUT / VBLANK giriş portu oldu, bunlara dışarıdaki bir görüntü çipi cevap vermeli."
+  },
+  "test": {
+    "unsupported": "karo ve hareketli nesne grafik işlemcisinin DOUT / VBLANK çıkışları bir test vektörüyle sürülemez (benzetimde belleğinden ve ışınından gelir)"
+  }
+}

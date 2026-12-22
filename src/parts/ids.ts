@@ -29,5 +29,10 @@ export const COMPACT_PART_IDS = [
   'sevenSegmentSmall',
 ] as const;
 
+// Display chips added after the fast-diff baseline (its random circuits leave them out, as the compact variants)
+export const DISPLAY_CHIP_IDS = [
+  'tileSprite',
+] as const;
+
 // The 85 TTL chips are registry parts too: one shared factory registers them (src/parts/ttl), their ids are generated
-export type PartId = (typeof PART_IDS)[number] | (typeof COMPACT_PART_IDS)[number] | TtlType;
+export type PartId = (typeof PART_IDS)[number] | (typeof COMPACT_PART_IDS)[number] | (typeof DISPLAY_CHIP_IDS)[number] | TtlType;

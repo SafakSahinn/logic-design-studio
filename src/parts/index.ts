@@ -123,6 +123,7 @@ import './graphics3d';
 import './vgaTiming';
 import './vgaMonitor';
 import './vgaText';
+import './tileSprite';
 import './textLabel';
 import './image';
 import './subcircuit';
