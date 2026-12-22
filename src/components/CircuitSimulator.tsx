@@ -7166,6 +7166,21 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               <span className="hidden md:inline">{tc('toolbar.hex')}</span>
             </button>
 
+            {/* The RV32I template's C / C++ program window: edit, load an ELF (C-4b; the desktop menu has it under Tools) */}
+            <button
+              data-rv32i-program-open-web
+              onClick={() => setShowRv32iProgram(true)}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
+                cadTheme === 'dark'
+                  ? 'bg-blue-950/60 hover:bg-blue-900/80 text-blue-300 border-blue-800/60'
+                  : 'bg-blue-50/80 hover:bg-blue-100 text-blue-700 border-blue-200/80'
+              }`}
+              title={tRv32iProgram('menu')}
+            >
+              <Code2 className="w-3.5 h-3.5 text-blue-400" />
+              <span className="hidden md:inline">C / C++</span>
+            </button>
+
             {/* Circuit Statistics & CMOS Transistor Report */}
             <button
               onClick={handleOpenStatsModal}
