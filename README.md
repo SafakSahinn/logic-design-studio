@@ -19,6 +19,7 @@
 
 * **Table of contents**
   * [Features](#features)
+  * [Your own processor, programmed in C](#your-own-processor-programmed-in-c)
   * [Screenshots](#screenshots)
   * [Requirements](#requirements)
   * **[Download](#download)**
@@ -69,6 +70,9 @@ Project highlights:
 * **HDL:**
   * generate Verilog or VHDL and a matching testbench from any circuit;
   * describe parts in VHDL, Verilog, BLIF or Tcl.
+* **A processor you can open up, programmed in C / C++:** a single-cycle RV32I processor built from the editor's own
+  parts, a C / C++ compiler for it, and a debugger with breakpoints, steps and registers
+  ([more below](#your-own-processor-programmed-in-c)).
 * **System-on-chip parts:**
   * RV32IM and Nios II processors with a built-in assembler and ELF loading;
   * bus, memory, DMA, PIO, VGA and JTAG UART peripherals.
@@ -79,6 +83,50 @@ Project highlights:
   * in the web version, Yosys and nextpnr-ecp5 run in the browser (WebAssembly).
 * **Tools:** number base converter, memory hex editor, Telnet terminal.
 * **Interface in English and Turkish.**
+
+---
+
+## Your own processor, programmed in C
+
+The **RV32I template** (*Processor* category of the circuit presets) is a complete single-cycle RISC-V processor drawn
+with the editor's standard parts: a PC unit, a decoder, an immediate generator, a 31 × 32-bit register file, an ALU,
+a branch unit, load / store alignment, a 64 KB instruction ROM (`IMEM`), a 64 KB data RAM (`DMEM`) and memory-mapped
+I/O. Every unit is an IC you can open, study and replace with your own design. It runs one instruction per clock
+cycle; in the *Fast* timing mode it runs on the compiled simulation kernel.
+
+| Address | What |
+| --- | --- |
+| `0x0000_0000` | ROM, 64 KB: the program's code |
+| `0x1000_0000` | RAM, 64 KB: data, heap and stack |
+| `0xF000_0000` | `OUT`: 8 hex digits |
+| `0xF000_0004` | `TTY`: write a character to the terminal |
+| `0xF000_0008` | `SWITCHES`: read the 8 switches |
+| `0xF000_000C` | `CYCLES`: clock cycles since reset |
+| `0xF000_0010` | `EXIT`: write the exit code, the processor halts |
+
+**Writing the program.** *Tools → C / C++ program…* (on the web: the *C / C++* toolbar button) opens a small editor
+for the circuit's own source files, saved with the circuit. `#include "lds.h"` gives `putchar`, `puts`,
+`print_int`, `print_hex`, `out`, `switches`, `cycles` and `exit`. *Compile* builds the program with clang
+(`-march=rv32i`, `-O0` to `-Os`) and loads it into the ROM and RAM; *RESET* starts it again from the loaded image.
+Diagnostics open the file at the line, and *External editor* links the files to VS Code with compile-on-save.
+
+* **Desktop:** the installer ships a trimmed LLVM (clang and ld.lld), so nothing else is needed. An LLVM on `PATH` or
+  set in the settings is used instead when present.
+* **Web:** the browser has no compiler; load an ELF file built elsewhere with *Load ELF…*, or write assembly.
+
+**Debugging it.** *Tools → RV32I debugger…* (on the web: the bug button) opens a window beside the running circuit:
+
+* Continue, Pause, Step one instruction and Reset (`F5`, `F10`);
+* the PC and the cycle counter, and the disassembly around the PC with the program's symbols;
+* breakpoints: click a line of the listing or type a symbol (`main`, `fib_rec`). The run stops at the clock edge
+  where the PC reaches the address, before that instruction runs;
+* the 32 registers by ABI name, with the ones the last step or run changed marked;
+* a memory view by address or symbol, and the TTY output.
+
+Breakpoints are saved with the project. Watching the PC does not slow the run down.
+
+The debugger also works on a processor you build yourself: label its parts `PC`, `x1`…`x31` (or `ra`, `sp`, …),
+`IMEM` and `DMEM`, or right-click a part and choose its role under *Debugger*.
 
 ---
 
@@ -157,6 +205,10 @@ npm run electron:build  # build the portable .exe and the installer into dist_el
 ```bash
 npm run test:engine     # simulation engine regression tests
 npm run test:fast-diff  # compares the fast mode against the reference engine
+npm run test:kernel-diff        # compiled kernel against the engine
+npm run test:rv32i              # RV32I template against the Rv32imCore reference, cycle by cycle
+npm run test:rv32i-c-template   # the C test programs compiled and run on the template
+npm run test:rv32i-debug        # debugger breakpoints and steps against the reference
 npm run bench           # simulation speed benchmark
 npm run lint
 ```
@@ -171,6 +223,12 @@ npm run lint
 | `src/netlist` | Netlist engine for HDL and BLIF parts |
 | `src/hdl` | Verilog / VHDL generation and parsing |
 | `src/soc` | Processors, assemblers, ELF loader and peripherals |
+| `src/kernel` | Compiled fast-mode simulation kernel |
+| `src/isa` | ISA description files and the table-driven assembler / disassembler |
+| `src/presets/rv32i` | The RV32I template circuit, generated in code |
+| `src/rv32iProgram` | C / C++ program window and loading into the template |
+| `src/rv32iDebug` | Debugger |
+| `toolchain/rv32i` | `crt0`, linker script, `lds.h` and runtime for the template |
 | `src/fpga` | Boards, pin mapping, design-rule check, build flows |
 | `src/tools` | External and WebAssembly tool runners |
 | `src/i18n` | Translations (English, Turkish) |

@@ -19,6 +19,7 @@
 
 * **İçindekiler**
   * [Özellikler](#özellikler)
+  * [Kendi işlemcin, C ile programlanır](#kendi-işlemcin-c-ile-programlanır)
   * [Ekran görüntüleri](#ekran-görüntüleri)
   * [Gereksinimler](#gereksinimler)
   * **[İndirme](#i̇ndirme)**
@@ -69,6 +70,9 @@ benzetimini yapmak ve aynı tasarımı gerçek bir FPGA kartına aktarmak için 
 * **HDL:**
   * her devreden Verilog ya da VHDL kodu ve buna uygun testbench üretme;
   * parçaları VHDL, Verilog, BLIF ya da Tcl ile tanımlama.
+* **İçini açabildiğin, C / C++ ile programlanan bir işlemci:** düzenleyicinin kendi parçalarıyla kurulmuş tek
+  çevrimli bir RV32I işlemci, onun için bir C / C++ derleyicisi ve durak noktaları, adım adım çalıştırma ve
+  yazmaçlar sunan bir hata ayıklayıcı ([ayrıntılar aşağıda](#kendi-işlemcin-c-ile-programlanır)).
 * **Yonga üstü sistem (SoC) parçaları:**
   * dahili çevirici (assembler) ve ELF yükleme desteğiyle RV32IM ve Nios II işlemciler;
   * veri yolu, bellek, DMA, PIO, VGA ve JTAG UART çevre birimleri.
@@ -80,6 +84,53 @@ benzetimini yapmak ve aynı tasarımı gerçek bir FPGA kartına aktarmak için 
   * web sürümünde Yosys ve nextpnr-ecp5 tarayıcının içinde çalışır (WebAssembly).
 * **Araçlar:** sayı tabanı dönüştürücü, bellek hex düzenleyici, Telnet terminali.
 * **Türkçe ve İngilizce arayüz.**
+
+---
+
+## Kendi işlemcin, C ile programlanır
+
+**RV32I şablonu** (hazır devrelerin *İşlemci* kategorisinde), düzenleyicinin standart parçalarıyla çizilmiş eksiksiz,
+tek çevrimli bir RISC-V işlemcidir: PC birimi, komut çözücü, sabit üreteci, 31 × 32 bitlik yazmaç dosyası, ALU, dal
+birimi, yükleme / saklama hizalayıcısı, 64 KB'lık komut ROM'u (`IMEM`), 64 KB'lık veri RAM'i (`DMEM`) ve bellek
+eşlemeli G/Ç. Her birim açıp inceleyebileceğin, kendi tasarımınla değiştirebileceğin bir IC'dir. Her saat çevriminde
+bir komut çalıştırır; *Hızlı* zamanlama kipinde derlenmiş benzetim çekirdeğinde koşar.
+
+| Adres | Ne |
+| --- | --- |
+| `0x0000_0000` | ROM, 64 KB: programın kodu |
+| `0x1000_0000` | RAM, 64 KB: veri, yığın (heap) ve yığıt (stack) |
+| `0xF000_0000` | `OUT`: 8 onaltılık hane |
+| `0xF000_0004` | `TTY`: terminale bir karakter yaz |
+| `0xF000_0008` | `SWITCHES`: 8 anahtarı oku |
+| `0xF000_000C` | `CYCLES`: sıfırlamadan beri geçen saat çevrimi |
+| `0xF000_0010` | `EXIT`: çıkış kodunu yaz, işlemci durur |
+
+**Programı yazmak.** *Araçlar → C / C++ programı…* (webde: araç çubuğundaki *C / C++* düğmesi), devrenin kendi
+kaynak dosyalarını düzenleyen küçük bir editör açar; dosyalar devreyle birlikte kaydedilir. `#include "lds.h"` ile
+`putchar`, `puts`, `print_int`, `print_hex`, `out`, `switches`, `cycles` ve `exit` gelir. *Derle*, programı clang ile
+derler (`-march=rv32i`, `-O0` ile `-Os` arası) ve ROM ile RAM'e yükler; *RESET* programı yüklenen hâlinden yeniden
+başlatır. Tanılamaya tıklayınca dosya o satırda açılır; *Dış editör* dosyaları kaydedince derleyecek şekilde VS Code'a
+bağlar.
+
+* **Masaüstü:** kurulum programı kırpılmış bir LLVM (clang ve ld.lld) ile gelir, başka bir şey gerekmez. `PATH`'te
+  ya da ayarlarda bir LLVM varsa o kullanılır.
+* **Web:** tarayıcıda derleyici yoktur; başka yerde derlenmiş bir ELF dosyasını *ELF yükle…* ile yükle ya da
+  assembly yaz.
+
+**Hata ayıklamak.** *Araçlar → RV32I hata ayıklayıcı…* (webde: böcek düğmesi), çalışan devrenin yanında bir pencere
+açar:
+
+* Devam, Duraklat, tek komut Adım ve Sıfırla (`F5`, `F10`);
+* PC ve çevrim sayacı, PC'nin çevresindeki komutların programın sembolleriyle disassembly'si;
+* durak noktaları: listede bir satıra tıkla ya da bir sembol yaz (`main`, `fib_rec`). Çalışma, PC o adrese geldiği
+  saat kenarında, o komut çalışmadan durur;
+* ABI adlarıyla 32 yazmaç; son adımın ya da çalışmanın değiştirdikleri işaretlidir;
+* adrese ya da sembole göre bellek görünümü ve TTY çıktısı.
+
+Durak noktaları projeyle birlikte kaydedilir. PC'yi izlemek çalışmayı yavaşlatmaz.
+
+Hata ayıklayıcı kendi kurduğun işlemcide de çalışır: parçalarını `PC`, `x1`…`x31` (ya da `ra`, `sp`, …), `IMEM` ve
+`DMEM` diye etiketle ya da bir parçaya sağ tıklayıp *Hata ayıklayıcı* altından görevini seç.
 
 ---
 
@@ -158,6 +209,10 @@ npm run electron:build  # taşınabilir .exe ve kurulum dosyasını dist_electro
 ```bash
 npm run test:engine     # benzetim motoru regresyon testleri
 npm run test:fast-diff  # hızlı kipi referans motorla karşılaştırır
+npm run test:kernel-diff        # derlenmiş çekirdeği motorla karşılaştırır
+npm run test:rv32i              # RV32I şablonunu Rv32imCore referansıyla çevrim çevrim karşılaştırır
+npm run test:rv32i-c-template   # C test programlarını derleyip şablonda çalıştırır
+npm run test:rv32i-debug        # hata ayıklayıcının durak noktalarını ve adımlarını referansla karşılaştırır
 npm run bench           # benzetim hızı ölçümü
 npm run lint
 ```
@@ -172,6 +227,12 @@ npm run lint
 | `src/netlist` | HDL ve BLIF parçaları için netlist motoru |
 | `src/hdl` | Verilog / VHDL üretimi ve ayrıştırma |
 | `src/soc` | İşlemciler, çeviriciler, ELF yükleyici ve çevre birimleri |
+| `src/kernel` | Hızlı kipin derlenmiş benzetim çekirdeği |
+| `src/isa` | Komut seti tanım dosyaları ve tablo güdümlü çevirici / disassembler |
+| `src/presets/rv32i` | Kodla üretilen RV32I şablon devresi |
+| `src/rv32iProgram` | C / C++ program penceresi ve şablona yükleme |
+| `src/rv32iDebug` | Hata ayıklayıcı |
+| `toolchain/rv32i` | Şablon için `crt0`, bağlayıcı betiği, `lds.h` ve çalışma zamanı |
 | `src/fpga` | Kartlar, bacak eşleme, tasarım kuralı denetimi, derleme akışları |
 | `src/tools` | Harici ve WebAssembly araç çalıştırıcıları |
 | `src/i18n` | Çeviriler (Türkçe, İngilizce) |
