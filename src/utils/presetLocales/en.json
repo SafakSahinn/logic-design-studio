@@ -590,6 +590,36 @@
       "description": "The RV32I processor template with a peripheral of your own kind on its expansion bus. MMIO addresses with bit 12 set (0xF000_1000 to 0xF000_1FFF) go to the expansion connector at the right: eight chip selects EXP_CS0..EXP_CS7 (slot n at 0xF000_1000 + 0x200 * n), the word register EXP_A (address bits 8:2), the store data EXP_WD, the byte enables EXP_BE, the strobes EXP_WR / EXP_RD, EXP_CLK, EXP_RST, and the read data EXP_Q0..EXP_Q7 (a slot with nothing on it reads 0). Slot 0 holds the EXP DEMO IC, built from a register, a counter, gates and a multiplexer: +0 LEDS (the LED bar), +4 TIMER (an 8-bit counter of clock cycles). Load the \"Expansion Bus\" sample from the C / C++ program window; docs/expansion-bus.md shows how to build and attach your own peripheral.",
       "labels": {}
     },
+    "rv32i_brick_1": {
+      "name": "Brick Game 1/6: Processor and Memory",
+      "description": "Step 1 of building a classic handheld brick game from scratch. The RV32I CPU IC with a 64 KB program ROM (IMEM) and a 64 KB data RAM (DMEM, 0x1000_0000). A 4-to-16 decoder on address bits 31:28 picks the region: output 1 the RAM, output 15 the I/O (0xF000_0000). Every store to the I/O region writes one 10-bit register shown on a row of 10 dots. The device clock runs at its own 5 kHz. Load the sample \"Brick 1: LED Row\" from the C / C++ program window. Guide: docs/brick-game.md.",
+      "labels": {}
+    },
+    "rv32i_brick_2": {
+      "name": "Brick Game 2/6: The Play Field",
+      "description": "Step 2: the 10 x 20 dot field. A 5-to-32 decoder on address bits 6:2, enabled by \"a store to the I/O region\", gives one write strobe per I/O slot; slots 0-19 are 20 row registers of 10 bits driving the field's rows (bit 9 the left dot). One store updates a whole row. Sample: \"Brick 2: Falling Piece\".",
+      "labels": {}
+    },
+    "rv32i_brick_3": {
+      "name": "Brick Game 3/6: Buttons and Time",
+      "description": "Step 3: input. The six buttons (LEFT RIGHT ROTATE DOWN DROP START) are KEYS at slot 30 and a cycle counter is TIMER at slot 31; address bit 2 picks between them, and the region decides whether a load reads the RAM or the I/O. Sample: \"Brick 3: Move a Piece\".",
+      "labels": {}
+    },
+    "rv32i_brick_4": {
+      "name": "Brick Game 4/6: Score Digits",
+      "description": "Step 4: numbers. SCORE (slot 24, 6 digits), HI-SCORE (25, 6 digits), LEVEL (26, 2 digits) and LINES (27, 4 digits): registers on hex digits, written in BCD (one decimal digit per 4 bits). Sample: \"Brick 4: BCD Counters\".",
+      "labels": {}
+    },
+    "rv32i_brick_5": {
+      "name": "Brick Game 5/6: Sound",
+      "description": "Step 5: the SOUND register (slot 28: bit 4 on, bits 3:0 the note) and the buzzer. Sample: \"Brick 5: Button Notes\".",
+      "labels": {}
+    },
+    "rv32i_brick_6": {
+      "name": "Brick Game 6/6: Complete Device",
+      "description": "The complete handheld brick game: the 10 x 20 field, the 4 x 4 NEXT matrix (slots 20-23), SCORE, HI-SCORE, LEVEL and LINES digits, six buttons and a buzzer, all on the RV32I CPU's memory-mapped I/O, no graphics chip. The device clock runs at 5 kHz; the game runs 30 frames a second. Sample: \"Brick 6: Brick Game\" (START begins, LEFT / RIGHT choose the level first).",
+      "labels": {}
+    },
     "own_isa_cpu": {
       "name": "LDS-16 Processor (own instruction set)",
       "description": "A single-cycle 16-bit processor with its own instruction set (not RISC-V): 8 registers (r0 = 0), 4K-word instruction ROM (IMEM), 32K-word data RAM (DMEM), word-addressed. MMIO: 0xFF00 TTY, 0xFF01 hex display, 0xFF02 EXIT (halts), 0xFF03 switches. It runs a demo that greets on the TTY and counts on the display. Open Tools > Own processor program… to edit its ISA description and write assembly or C for it.",

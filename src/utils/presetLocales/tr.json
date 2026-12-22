@@ -590,6 +590,36 @@
       "description": "Genişleme yolunda kendi türünden bir çevre birimi olan RV32I işlemci şablonu. Bit 12'si 1 olan MMIO adresleri (0xF000_1000 - 0xF000_1FFF) sağdaki genişleme konnektörüne gider: sekiz yonga seçimi EXP_CS0..EXP_CS7 (n. yuva 0xF000_1000 + 0x200 * n'de), kelime yazmacı EXP_A (adres bit 8:2), yazma verisi EXP_WD, bayt yetkileri EXP_BE, EXP_WR / EXP_RD darbeleri, EXP_CLK, EXP_RST ve okuma verisi EXP_Q0..EXP_Q7 (boş bir yuva 0 okur). 0. yuvada bir yazmaç, bir sayaç, kapılar ve bir çoklayıcıdan kurulu EXP DEMO IC'si var: +0 LEDS (LED çubuğu), +4 TIMER (saat çevrimlerini sayan 8 bitlik sayaç). C / C++ program penceresinden \"Genişleme Yolu\" örneğini yükle; kendi çevre birimini kurup bağlamak için docs/expansion-bus.tr.md'ye bak.",
       "labels": {}
     },
+    "rv32i_brick_1": {
+      "name": "Tuğla Oyunu 1/6: İşlemci ve Bellek",
+      "description": "Klasik el tipi tuğla oyununu sıfırdan kurmanın 1. adımı. RV32I işlemci IC'si, 64 KB program ROM'u (IMEM) ve 64 KB veri RAM'i (DMEM, 0x1000_0000). Adres bitleri 31:28 üzerindeki 4'ten 16'ya kod çözücü bölgeyi seçer: çıkış 1 RAM, çıkış 15 G/Ç (0xF000_0000). G/Ç bölgesine yapılan her yazma, 10 noktalık bir satırda görünen tek bir 10 bitlik yazmacı yazar. Cihaz saati kendi 5 kHz hızında çalışır. C / C++ program penceresinden \"Tuğla 1: LED Satırı\" örneğini yükleyin. Kılavuz: docs/brick-game.tr.md.",
+      "labels": {}
+    },
+    "rv32i_brick_2": {
+      "name": "Tuğla Oyunu 2/6: Oyun Alanı",
+      "description": "2. adım: 10 x 20 nokta alanı. Adres bitleri 6:2 üzerindeki, \"G/Ç bölgesine yazma\" ile etkinleşen 5'ten 32'ye kod çözücü her G/Ç yuvası için bir yazma sinyali verir; 0-19 yuvaları alanın satırlarını süren 10 bitlik 20 satır yazmacıdır (bit 9 en soldaki nokta). Tek bir yazma bütün bir satırı günceller. Örnek: \"Tuğla 2: Düşen Parça\".",
+      "labels": {}
+    },
+    "rv32i_brick_3": {
+      "name": "Tuğla Oyunu 3/6: Düğmeler ve Zaman",
+      "description": "3. adım: giriş. Altı düğme (LEFT RIGHT ROTATE DOWN DROP START) 30. yuvada KEYS, bir çevrim sayacı 31. yuvada TIMER'dır; aralarında adres biti 2 seçer, bir okumanın RAM'den mi G/Ç'den mi yapılacağına bölge karar verir. Örnek: \"Tuğla 3: Parçayı Oynat\".",
+      "labels": {}
+    },
+    "rv32i_brick_4": {
+      "name": "Tuğla Oyunu 4/6: Skor Haneleri",
+      "description": "4. adım: sayılar. SCORE (24. yuva, 6 hane), HISCORE (25, 6 hane), LEVEL (26, 2 hane) ve LINES (27, 4 hane): onaltılık hanelere bağlı yazmaçlar, BCD yazılır (4 bitte bir ondalık hane). Örnek: \"Tuğla 4: BCD Sayaçlar\".",
+      "labels": {}
+    },
+    "rv32i_brick_5": {
+      "name": "Tuğla Oyunu 5/6: Ses",
+      "description": "5. adım: SOUND yazmacı (28. yuva: bit 4 açık, bit 3:0 nota) ve buzzer. Örnek: \"Tuğla 5: Düğme Notaları\".",
+      "labels": {}
+    },
+    "rv32i_brick_6": {
+      "name": "Tuğla Oyunu 6/6: Tam Cihaz",
+      "description": "Tam el tipi tuğla oyunu: 10 x 20 alan, 4 x 4 NEXT matrisi (20-23. yuvalar), SCORE, HISCORE, LEVEL ve LINES haneleri, altı düğme ve buzzer; hepsi RV32I işlemcinin bellek eşlemeli G/Ç'sinde, grafik yongası yok. Cihaz saati 5 kHz; oyun saniyede 30 kare çalışır. Örnek: \"Tuğla 6: Tuğla Oyunu\" (START başlatır, önce LEFT / RIGHT seviyeyi seçer).",
+      "labels": {}
+    },
     "own_isa_cpu": {
       "name": "LDS-16 İşlemci (kendi komut seti)",
       "description": "Kendi komut seti olan (RISC-V değil) tek çevrimli 16 bitlik bir işlemci: 8 yazmaç (r0 = 0), 4K sözcüklük komut ROM'u (IMEM), 32K sözcüklük veri RAM'i (DMEM), sözcük adresli. MMIO: 0xFF00 TTY, 0xFF01 hex ekran, 0xFF02 EXIT (durdurur), 0xFF03 anahtarlar. TTY'de selam veren ve ekranda sayan bir demo çalıştırır. Komut seti tanımını düzenlemek, assembly ya da C yazmak için Araçlar > Kendi işlemci programı… penceresini aç.",
