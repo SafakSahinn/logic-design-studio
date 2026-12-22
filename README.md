@@ -246,6 +246,7 @@ npm run test:rv32i-games        # the game console, the games and the build-it-y
 npm run test:own-isa            # own-ISA assembler and C subset compiler
 npm run test:own-isa-circuit    # the LDS-16 sample programs on the LDS-16 circuit
 npm run test:preset-layout      # no two parts or labels of an example circuit overlap
+npm run test:gui-perf           # desktop build: the games keep 30 screen updates and frames a second (after npm run build)
 npm run bench           # simulation speed benchmark
 npm run lint
 ```

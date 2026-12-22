@@ -1,0 +1,333 @@
+// GUI speed test (npm run test:gui-perf): the RV32I game console in the production desktop build, on a fresh
+// profile of its own. For each game it opens ?preset=rv32i_game, compiles and loads the sample through the program
+// dialog, runs it in fast mode at 1 MHz and measures, over a few seconds, the real clock rate the status bar notes,
+// the screen updates a second, and (from a CPU profile) the clock batches a second with their simulation / show
+// split. It fails when the screen or the game falls below the thresholds, or when the clock loop is stuck.
+//
+//   node tests/gui-perf/run.mjs [snake|blocks ...] [--json] [--min-screen=30] [--min-frame=30] [--port=9371]
+//                               [--with-session] [--cpu-load=N] [--warmup=3000] [--measure=8000] [--keep-profile]
+//
+// Needs `npm run build` (dist/) and Node 22+ (built-in WebSocket). See README.md.
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const GAMES = {
+  // the constant that turns the clock rate into the game's frame (blocks) or step (snake) rate
+  blocks: { file: 'blocks.ts', constant: 'FRAME_CYCLES', gated: true },
+  snake: { file: 'snake.ts', constant: 'STEP_CYCLES', gated: false },
+};
+const TARGET_HZ = 1e6;
+const STUCK_BATCHES = 5;
+
+// ---- options -----------------------------------------------------------------------------------------------------
+const args = process.argv.slice(2);
+const opt = (name, def) => {
+  const a = args.find((x) => x === `--${name}` || x.startsWith(`--${name}=`));
+  if (!a) return def;
+  return a.includes('=') ? a.slice(a.indexOf('=') + 1) : true;
+};
+const JSON_OUT = !!opt('json', false);
+const MIN_SCREEN = Number(opt('min-screen', 30));
+const MIN_FRAME = Number(opt('min-frame', 30));
+const PORT = Number(opt('port', 9371));
+const WITH_SESSION = !!opt('with-session', false);
+const CPU_LOAD = Number(opt('cpu-load', 0));
+const WARMUP_MS = Number(opt('warmup', 3000));
+const MEASURE_MS = Number(opt('measure', 8000));
+const KEEP_PROFILE = !!opt('keep-profile', false);
+const picked = [...args.filter((a) => !a.startsWith('--')), ...(process.env.GUI_PERF_GAMES ?? '').split(',').filter(Boolean)];
+const games = picked.length ? picked : Object.keys(GAMES);
+for (const g of games) if (!GAMES[g]) throw new Error(`unknown game "${g}" (${Object.keys(GAMES).join(', ')})`);
+
+const log = (...a) => {
+  if (!JSON_OUT) console.log(...a);
+};
+
+process.env.CDP_PORT = String(PORT);
+const { connect, sleep, waiter } = await import(new URL('../fpga-ui/cdp.mjs', import.meta.url).href);
+
+/** The non-zero value of a #define in a sample's C source (the LDS_TEST branch sets it to 0) */
+function sampleConstant(file, name) {
+  const src = readFileSync(join(ROOT, 'src/rv32iProgram/samples', file), 'utf8');
+  const values = [...src.matchAll(new RegExp(`#define\\s+${name}\\s+(\\d+)`, 'g'))].map((m) => Number(m[1])).filter((v) => v > 0);
+  if (values.length !== 1) throw new Error(`${file}: expected one non-zero ${name}, found ${values.join(', ') || 'none'}`);
+  return values[0];
+}
+
+/** "(actual ≈ 812.5 kHz)" -> 812500 */
+function parseRate(text) {
+  const m = /≈\s*([\d.]+)\s*(MHz|kHz|Hz)/.exec(text ?? '');
+  if (!m) return null;
+  return Number(m[1]) * { MHz: 1e6, kHz: 1e3, Hz: 1 }[m[2]];
+}
+
+const median = (a) => {
+  if (!a.length) return null;
+  const s = [...a].sort((x, y) => x - y);
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+const pct = (a, q) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(q * (a.length - 1))] : null);
+const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+
+/**
+ * Clock batches from a CPU profile: a sample whose stack holds the app bundle's `slice` function (the clock loop's
+ * run of a batch) is simulation time; runs of such samples less than 1.5 ms apart make one batch.
+ */
+function batchesOf(profile) {
+  const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+  const parent = new Map();
+  for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
+  const memo = new Map();
+  const inRun = (id) => {
+    if (memo.has(id)) return memo.get(id);
+    let x = id;
+    let r = false;
+    while (x !== undefined) {
+      const f = byId.get(x).callFrame;
+      if (f.functionName === 'slice' && /\/assets\/index-[^/]*\.js$/.test(f.url)) {
+        r = true;
+        break;
+      }
+      x = parent.get(x);
+    }
+    memo.set(id, r);
+    return r;
+  };
+  let t = 0;
+  const segs = [];
+  let cur = null;
+  for (let i = 0; i < profile.samples.length; i++) {
+    t += profile.timeDeltas[i];
+    if (!inRun(profile.samples[i])) continue;
+    if (!cur || t - cur.end > 1500) segs.push((cur = { start: t, end: t }));
+    else cur.end = t;
+  }
+  const seconds = (profile.endTime - profile.startTime) / 1e6;
+  const sim = segs.map((s) => (s.end - s.start) / 1000);
+  const gaps = segs.slice(1).map((s, i) => (s.start - segs[i].end) / 1000);
+  const simTotal = sim.reduce((x, y) => x + y, 0);
+  return {
+    count: segs.length,
+    perSecond: segs.length / seconds,
+    simMs: avg(sim),
+    showMs: avg(gaps),
+    gapP90Ms: pct(gaps, 0.9),
+    gapMaxMs: gaps.length ? Math.max(...gaps) : null,
+    simShare: simTotal / (seconds * 1000),
+  };
+}
+
+// Everything this script started, killed on Ctrl+C as well
+const started = new Set();
+process.on('SIGINT', () => {
+  for (const ch of started) killTree(ch);
+  process.exit(130);
+});
+
+function killTree(child) {
+  if (!child || child.exitCode !== null) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+  else child.kill('SIGKILL');
+}
+
+// ---- one game ------------------------------------------------------------------------------------------------------
+async function measureGame(game) {
+  const { file, constant, gated } = GAMES[game];
+  const cycles = sampleConstant(file, constant);
+  const profileDir = mkdtempSync(join(tmpdir(), 'lds-gui-perf-'));
+  const electronExe = createRequire(import.meta.url)('electron');
+  const env = { ...process.env };
+  delete env.NODE_ENV; // the production build in dist/, not the dev server
+  delete env.ELECTRON_RUN_AS_NODE;
+  const app = spawn(
+    electronExe,
+    [
+      ROOT,
+      `--remote-debugging-port=${PORT}`,
+      `--user-data-dir=${profileDir}`,
+      '--mute-audio',
+      '--disable-features=CalculateNativeWinOcclusion',
+      '--disable-renderer-backgrounding',
+      '--disable-backgrounding-occluded-windows',
+    ],
+    { cwd: ROOT, env, stdio: 'ignore' }
+  );
+  started.add(app);
+  const load = [];
+  let c;
+  try {
+    for (let i = 0; i < 60; i++) {
+      try {
+        const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+        if (list.some((t) => t.type === 'page')) break;
+      } catch {
+        // not up yet
+      }
+      await sleep(500);
+    }
+    const ready = `document.readyState==='complete' && !!document.querySelector('[data-toolbar-clock-more]')`;
+    c = await connect('');
+    await waiter(c.ev)(ready, 30000);
+    const navigate = async () => {
+      await c.ev(`(()=>{location.href = location.href.split('?')[0] + '?preset=rv32i_game'; return 1})()`);
+      c.close();
+      await sleep(2000);
+      c = await connect('');
+      await waiter(c.ev)(ready, 30000);
+    };
+    await navigate();
+    if (WITH_SESSION) {
+      // A saved session in the profile: the preset then opens on a new sheet next to the restored one
+      const saved = await waiter(c.ev)(`!!localStorage.getItem('logic_workspace_autosave')`, 15000);
+      log(`  [${game}] saved session: ${saved === true ? 'yes' : 'NO (autosave did not write)'}`);
+      await navigate();
+    }
+    for (let i = 0; i < CPU_LOAD; i++) {
+      const busy = spawn(process.execPath, ['-e', 'for(;;){}'], { stdio: 'ignore' });
+      started.add(busy);
+      load.push(busy);
+    }
+    const { ev, send } = c;
+    await send('Page.bringToFront');
+    const w = await send('Browser.getWindowForTarget');
+    await send('Browser.setWindowBounds', { windowId: w.result?.windowId, bounds: { windowState: 'normal' } });
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await sleep(1000);
+
+    // Tools menu -> program dialog -> sample -> compile and load -> fast mode -> close
+    const q = (h) => `document.querySelector('[data-rv32i-program="${h}"]')`;
+    await ev(`(()=>{const m=[...document.querySelectorAll('button')].find(e=>/^(Araçlar|Tools)$/.test(e.textContent.trim())); m?.click(); return !!m})()`);
+    await sleep(300);
+    if (!(await ev(`!!document.querySelector('[data-rv32i-program-open-menu]')`))) {
+      const at = await ev(`(()=>{const m=[...document.querySelectorAll('button')].find(e=>/^(Araçlar|Tools)$/.test(e.textContent.trim()) && e.getBoundingClientRect().y<40); if(!m) return null; const r=m.getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]})()`);
+      if (at) for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', clickCount: 1 });
+      await sleep(500);
+    }
+    if (!(await ev(`(()=>{const b=document.querySelector('[data-rv32i-program-open-menu]'); b?.click(); return !!b})()`))) throw new Error('no program dialog entry in the Tools menu');
+    if (!(await waiter(ev)(`!!${q('samples')}`, 10000))) throw new Error('program dialog did not open');
+    await ev(`(()=>{const s=${q('samples')}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'${game}'); s.dispatchEvent(new Event('change',{bubbles:true})); return 1})()`);
+    await sleep(500);
+    await ev(`${q('sample-replace')}?.click()`);
+    await sleep(500);
+    await ev(`${q('compile')}.click()`);
+    // The dialog's notice line tells the outcome: "... ELF ... · loaded into the circuit ..." on success
+    const notice = await waiter(ev)(`(()=>{const t=${q('notice')}?.textContent||''; return /ELF|error|hata|fail|başarısız/i.test(t) ? t : ''})()`, 90000);
+    if (!/ELF/.test(String(notice))) throw new Error(`compile failed: ${String(notice).slice(0, 300) || 'no outcome within 90 s'}`);
+    await sleep(1000);
+    // The offer to switch to fast mode (1 MHz) shows only while the circuit is not in fast mode yet
+    const fastOffer = (await ev(`(()=>{const b=${q('fast-switch')}; b?.click(); return !!b})()`)) ? 'switched' : 'not offered';
+    await sleep(500);
+    await ev(`${q('close')}?.click()`);
+    await sleep(500);
+    // 1 MHz on the toolbar's clock list
+    await ev(`(()=>{const s=document.querySelector('[data-toolbar-clock-more]'); if(s.value!=='${TARGET_HZ}'){Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'${TARGET_HZ}'); s.dispatchEvent(new Event('change',{bubbles:true}))} return s.value})()`);
+    const clockValue = await ev(`document.querySelector('[data-toolbar-clock-more]').value`);
+    if (Number(clockValue) !== TARGET_HZ) throw new Error(`clock is at ${clockValue}, not ${TARGET_HZ} Hz`);
+
+    // Frames, and frames in which the page changed
+    await ev(`(()=>{window.__gpF=0; window.__gpU=0; window.__gpM=0; new MutationObserver(()=>{window.__gpM=1}).observe(document.body,{subtree:true,childList:true,attributes:true,characterData:true}); const loop=()=>{window.__gpF++; if(window.__gpM){window.__gpU++; window.__gpM=0} requestAnimationFrame(loop)}; requestAnimationFrame(loop); return 1})()`);
+    await sleep(WARMUP_MS);
+    await send('Profiler.enable');
+    await send('Profiler.setSamplingInterval', { interval: 250 });
+    await send('Profiler.start');
+    const t0 = Date.now();
+    const f0 = await ev('window.__gpF');
+    const u0 = await ev('window.__gpU');
+    const notes = [];
+    const note = `[...document.querySelectorAll('*')].filter(e=>e.children.length===0 && /≈/.test(e.textContent)).map(e=>e.textContent.trim())[0] ?? ''`;
+    while (Date.now() - t0 < MEASURE_MS) {
+      await sleep(1000);
+      notes.push(await ev(note));
+    }
+    const f1 = await ev('window.__gpF');
+    const u1 = await ev('window.__gpU');
+    const seconds = (Date.now() - t0) / 1000;
+    const profile = (await send('Profiler.stop')).result.profile;
+    // The saved session names the active sheet: it must be one of the sheets (the clock loop waits on that sheet)
+    const sheetState = await ev(`(()=>{const d=JSON.parse(localStorage.getItem('logic_workspace_autosave')||'null'); if(!d) return null; const ids=(d.sheets||[]).map(s=>s.id); return {active:d.activeSheetId, sheets:ids, ok:ids.includes(d.activeSheetId)}})()`);
+
+    // No note: the rate is not clearly below its target
+    const rates = notes.map(parseRate);
+    const rateHz = rates.some((r) => r !== null) ? median(rates.map((r) => r ?? TARGET_HZ)) : TARGET_HZ;
+    const batches = batchesOf(profile);
+    const res = {
+      game,
+      fastOffer,
+      rateHz,
+      rateNoted: rates.some((r) => r !== null),
+      notes,
+      screenPerSecond: (u1 - u0) / seconds,
+      rafPerSecond: (f1 - f0) / seconds,
+      batches,
+      cyclesConstant: constant,
+      cycles,
+      gameRate: rateHz / cycles,
+      activeSheet: sheetState,
+      stuck: batches.perSecond < STUCK_BATCHES,
+      // The app's Local Storage lives in the test's own profile (the user's session stays untouched)
+      isolated: existsSync(join(profileDir, 'Local Storage')),
+      logs: c.logs.slice(0, 8),
+    };
+    const failures = [];
+    if (res.stuck) failures.push(`STUCK clock loop: ${batches.perSecond.toFixed(1)} batches/s (< ${STUCK_BATCHES}), max gap ${batches.gapMaxMs?.toFixed(0)} ms`);
+    if (res.screenPerSecond < MIN_SCREEN) failures.push(`screen ${res.screenPerSecond.toFixed(1)}/s < ${MIN_SCREEN}`);
+    if (gated && res.gameRate < MIN_FRAME) failures.push(`game ${res.gameRate.toFixed(1)} frames/s < ${MIN_FRAME}`);
+    if (!res.isolated) failures.push(`the app did not use the test profile ${profileDir}`);
+    if (sheetState && !sheetState.ok) failures.push(`active sheet ${sheetState.active} is not among the sheets [${sheetState.sheets.join(', ')}]`);
+    res.failures = failures;
+    return res;
+  } finally {
+    if (c) c.close();
+    for (const l of load) killTree(l);
+    killTree(app);
+    if (!KEEP_PROFILE) {
+      for (let i = 0; i < 10; i++) {
+        try {
+          rmSync(profileDir, { recursive: true, force: true });
+          break;
+        } catch {
+          await sleep(500);
+        }
+      }
+    } else log(`  [${game}] profile kept: ${profileDir}`);
+  }
+}
+
+// ---- main ------------------------------------------------------------------------------------------------------------
+if (!existsSync(join(ROOT, 'dist/index.html'))) {
+  console.error('dist/index.html is missing: run `npm run build` first');
+  process.exit(2);
+}
+const fmtHz = (hz) => (hz >= 1e6 ? `${(hz / 1e6).toFixed(2)} MHz` : hz >= 1e3 ? `${(hz / 1e3).toFixed(1)} kHz` : `${hz.toFixed(0)} Hz`);
+const results = [];
+let failed = false;
+for (const game of games) {
+  log(`${game}: measuring (${WARMUP_MS / 1000} s warm-up, ${MEASURE_MS / 1000} s)${WITH_SESSION ? ', with a saved session' : ''}${CPU_LOAD ? `, ${CPU_LOAD} busy CPU load process(es)` : ''}`);
+  let r;
+  try {
+    r = await measureGame(game);
+  } catch (err) {
+    r = { game, error: String(err?.message ?? err), failures: [String(err?.message ?? err)] };
+  }
+  results.push(r);
+  if (r.failures.length) failed = true;
+  if (r.error) {
+    log(`${game}: ERROR ${r.error}`);
+    continue;
+  }
+  const b = r.batches;
+  const unit = GAMES[game].gated ? 'frames/s' : 'steps/s';
+  log(
+    `${game}: real ${fmtHz(r.rateHz)}${r.rateNoted ? '' : ' (no lag note)'} | screen ${r.screenPerSecond.toFixed(1)} updates/s (rAF ${r.rafPerSecond.toFixed(1)}) | ` +
+      `batches ${b.perSecond.toFixed(1)}/s (sim ${b.simMs?.toFixed(1) ?? '-'} ms, show ${b.showMs?.toFixed(1) ?? '-'} ms, gap p90 ${b.gapP90Ms?.toFixed(1) ?? '-'} ms, sim ${(100 * b.simShare).toFixed(0)}%) | ` +
+      `game ${r.gameRate.toFixed(0)} ${unit} (${r.cyclesConstant} ${r.cycles}) | ${r.failures.length ? 'FAIL: ' + r.failures.join('; ') : 'ok'}`
+  );
+  if (r.logs.length) log(`  console: ${r.logs.join(' | ')}`);
+}
+if (JSON_OUT) console.log(JSON.stringify({ thresholds: { minScreen: MIN_SCREEN, minFrame: MIN_FRAME, stuckBatches: STUCK_BATCHES }, results }, null, 2));
+process.exit(failed ? 1 : 0);

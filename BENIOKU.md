@@ -250,6 +250,7 @@ npm run test:rv32i-games        # oyun konsolu, oyunlar ve kendin-kur iskeleti
 npm run test:own-isa            # kendi komut seti assembler'ı ve C alt küme derleyicisi
 npm run test:own-isa-circuit    # LDS-16 örnek programları LDS-16 devresinde
 npm run test:preset-layout      # hazır devrelerde hiçbir parça ya da etiket üst üste binmez
+npm run test:gui-perf           # masaüstü derlemesi: oyunlar saniyede 30 ekran güncellemesi ve kare tutar (npm run build sonrası)
 npm run bench           # benzetim hızı ölçümü
 npm run lint
 ```
