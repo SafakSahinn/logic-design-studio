@@ -31,6 +31,7 @@
     "test:rv32i-web-cc": "node tests/rv32i-web-cc/run.mjs",
     "test:preset-layout": "node tests/preset-layout/run.mjs",
     "test:graphics3d": "node tests/graphics3d/run.mjs",
+    "test:vga": "node tests/vga/run.mjs",
     "test:gui-perf": "node tests/gui-perf/run.mjs",
     "test:media-convert": "node tests/media-convert/run.mjs",
     "fetch:web-clang": "node scripts/fetch-web-clang.mjs",

@@ -148,6 +148,8 @@ export function monSample(run: MonRun | undefined, hs: number, vs: number, rgb: 
       raster.clear();
     }
     r.hRun = NO_SIGNAL_CLOCKS + 1;
+    // (a VS standing still too stops counting: a steady no signal changes nothing)
+    if (r.vRun > NO_SIGNAL_CLOCKS) r.vRun = NO_SIGNAL_CLOCKS + 1;
     return same(prev, r);
   }
   if (r.status === MON_NO_SIGNAL && r.hHi > 0 && r.hLo > 0) r.status = MON_SEARCHING;
