@@ -66,5 +66,14 @@
   "status": {
     "hit": "Durak noktası: {{where}}"
   },
-  "symbols": "{{count}} sembol"
+  "symbols": "{{count}} sembol",
+  "roleMenu": {
+    "title": "Hata ayıklayıcı",
+    "pc": "Bu parça PC",
+    "imem": "Bu parça komut belleği (IMEM)",
+    "dmem": "Bu parça veri belleği (DMEM)",
+    "reg": "Bu parça kayıtçı…",
+    "clear": "Hata ayıklayıcı rolünü kaldır",
+    "badge": "Hata ayıklayıcı rolü: {{role}}"
+  }
 }

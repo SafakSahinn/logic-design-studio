@@ -21,6 +21,7 @@ import { debuggable, findDebugTarget, registerOf, withDebugRole, type DebugTarge
 import { memWord, probeWord, readSnapshot } from '../../src/rv32iDebug/read';
 import { SymbolTable, listing } from '../../src/rv32iDebug/symbols';
 import { stepInstruction, watchPc, type BreakWatch } from '../../src/rv32iDebug/run';
+import { MAX_SAVED_BREAKPOINTS, parseBreakpoints, serializeBreakpoints } from '../../src/rv32iDebug/saved';
 
 type C = CircuitComponentInstance;
 interface Compiler {
@@ -128,6 +129,21 @@ setKernelRuns(true);
   check('symbols: name at', s.nameAt(0x10) === 'a' && s.nameAt(0x14) === undefined);
   check('symbols: describe', s.describe(0x18) === 'a+0x8' && s.describe(0x20) === 'b' && s.describe(0x4) === undefined);
   check('symbols: resolve', s.resolve('b') === 0x20 && s.resolve('0x1C') === 0x1c && s.resolve('64') === 64 && s.resolve('nope') === undefined);
+}
+
+// ---- 2b. breakpoints saved with the project ----
+{
+  const same = (a: ReadonlySet<number>, b: number[]) => a.size === b.length && b.every((x) => a.has(x));
+  check('saved bps: none left out', serializeBreakpoints(new Set()) === undefined);
+  const saved = serializeBreakpoints(new Set([0x10, 0xfffffffc, 0x4]));
+  check('saved bps: sorted', JSON.stringify(saved) === JSON.stringify([0x4, 0x10, 0xfffffffc]));
+  check('saved bps: round trip through JSON', same(parseBreakpoints(JSON.parse(JSON.stringify({ b: saved })).b), [0x4, 0x10, 0xfffffffc]));
+  check('saved bps: old file without the field', parseBreakpoints(undefined).size === 0);
+  const bad: unknown[] = [null, 5, '0x10', {}, [1, -1], [1, 2 ** 32], [1.5], ['16'], [NaN], [Infinity], [1, null]];
+  check('saved bps: invalid ignored', bad.every((v) => parseBreakpoints(v).size === 0));
+  const many = Array.from({ length: MAX_SAVED_BREAKPOINTS }, (_, i) => 4 * i);
+  check('saved bps: limit kept', parseBreakpoints(many).size === MAX_SAVED_BREAKPOINTS && parseBreakpoints([...many, 0x9000]).size === 0);
+  check('saved bps: edge values', same(parseBreakpoints([0, 0xffffffff]), [0, 0xffffffff]));
 }
 
 const probe = await compiler.probe();

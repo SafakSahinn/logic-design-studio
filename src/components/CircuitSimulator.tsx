@@ -264,8 +264,9 @@ import { FAST_CLOCK_HZ as RV32I_FAST_CLOCK_HZ } from '../rv32iProgram/speed';
 import { ProgramDialog as Rv32iProgramDialog } from '../rv32iProgram/ui/ProgramDialog';
 import { haltMessage, rv32iHaltOf } from '../rv32iProgram/halt';
 import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iImageResult } from '../rv32iProgram/load';
-import { RV32I_DEBUG_NAMESPACE, findPcProbe, probeWord, stepInstruction, watchPc, withDebugRole, type BreakWatch, type DebugRole } from '../rv32iDebug';
+import { RV32I_DEBUG_NAMESPACE, findPcProbe, hasRoleEntries, parseBreakpoints, probeWord, serializeBreakpoints, stepInstruction, watchPc, withDebugRole, type BreakWatch, type DebugRole } from '../rv32iDebug';
 import { DebuggerWindow as Rv32iDebuggerWindow } from '../rv32iDebug/ui/DebuggerWindow';
+import { DebugRoleBadge, DebugRoleItems, DebugRoleMenu } from '../rv32iDebug/ui/RoleMenu';
 import {
   runCircuitTestbench,
   generateExhaustiveTestVector,
@@ -990,7 +991,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Subcircuit appearance editor and the IC right-click menu
   const [appearanceEditDefId, setAppearanceEditDefId] = useState<string | null>(null);
-  const [icMenu, setIcMenu] = useState<{ x: number; y: number; defId: string } | null>(null);
+  const [icMenu, setIcMenu] = useState<{ x: number; y: number; defId: string; compId?: string } | null>(null);
+  // The debugger's role menu of a part that has no other context menu (v2.0 C-5)
+  const [rv32iRoleMenu, setRv32iRoleMenu] = useState<{ x: number; y: number; compId: string } | null>(null);
 
   /** The appearances of the subcircuits used by these parts */
   const usedAppearances = (comps: CircuitComponentInstance[]): Record<string, SubcircuitAppearance | undefined> => {
@@ -1554,6 +1557,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           applySimSettings(readSimulationSettings(data.simulation));
           setClockHz(readClockHz(data.clockHz));
           setRv32iProgram(parseRv32iProgram(data.rv32iProgram));
+          setRv32iBreakpoints(parseBreakpoints(data.rv32iBreakpoints));
           const sim = runSim(refreshedComps, repaired);
           setComponents(sim.components);
           setWires(sim.wires);
@@ -1625,8 +1629,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Debounced Auto-Save to localStorage. A running clock changes the circuit every tick and would push the
   // debounce back forever, so a save is never more than 5 s late, and the page also saves when closed/hidden.
-  const autosaveSnapshotRef = useRef({ components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings, clockHz, rv32iProgram });
-  autosaveSnapshotRef.current = { components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings, clockHz, rv32iProgram };
+  const autosaveSnapshotRef = useRef({ components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings, clockHz, rv32iProgram, rv32iBreakpoints: serializeBreakpoints(rv32iBreakpoints) });
+  autosaveSnapshotRef.current = { components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings, clockHz, rv32iProgram, rv32iBreakpoints: serializeBreakpoints(rv32iBreakpoints) };
   const lastAutosaveRef = useRef(Date.now());
   const autosaveFullRef = useRef(false);
   const autosaveNoImagesRef = useRef(false);
@@ -1681,7 +1685,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const overdue = Date.now() - lastAutosaveRef.current > 5000;
     const timer = setTimeout(writeAutosave, overdue ? 0 : 1200);
     return () => clearTimeout(timer);
-  }, [components, wires, annotations, sheets, activeSheetId, fpgaMappings, simSettings, clockHz, rv32iProgram, writeAutosave]);
+  }, [components, wires, annotations, sheets, activeSheetId, fpgaMappings, simSettings, clockHz, rv32iProgram, rv32iBreakpoints, writeAutosave]);
   useEffect(() => {
     const onHide = () => {
       if (document.visibilityState === 'hidden') writeAutosave();
@@ -2999,6 +3003,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       clockHz,
       // The RV32I template's C / C++ sources (v2.0 C-3c); left out when the project has none
       rv32iProgram: rv32iProgram ? serializeRv32iProgram(rv32iProgram) : undefined,
+      // The RV32I debugger's breakpoints (v2.0 C-5); left out when there are none
+      rv32iBreakpoints: serializeBreakpoints(rv32iBreakpoints),
       // The definitions live in this browser's storage only; ship them so the file opens anywhere
       subcircuits: collectUsedSubcircuits(updatedSheets.flatMap((s) => s.components)),
     };
@@ -3379,6 +3385,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           applySimSettings(readSimulationSettings(json.simulation));
           setClockHz(readClockHz(json.clockHz));
           setRv32iProgram(parseRv32iProgram(json.rv32iProgram));
+          setRv32iBreakpoints(parseBreakpoints(json.rv32iBreakpoints));
           const firstSheet = loadedSheets.find((s) => s.id === json.activeSheetId) || loadedSheets[0];
           setActiveSheetId(firstSheet.id);
           const sim = runSim(firstSheet.components, firstSheet.wires);
@@ -3396,6 +3403,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           applySimSettings(DEFAULT_SIMULATION_SETTINGS);
           setClockHz(DEFAULT_CLOCK_HZ);
           setRv32iProgram(null);
+          setRv32iBreakpoints(new Set());
           const sim = runSim(refreshedComps, up.wires);
           const defaultSheet: CircuitSheet = {
             id: 'sheet_1',
@@ -4903,6 +4911,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     setWiringFrom(null);
     setSelectedCompIds([]);
     setSelectedWireIds([]);
+    setRv32iBreakpoints(new Set());
     try {
       localStorage.removeItem('logic_workspace_autosave');
     } catch {}
@@ -8910,12 +8919,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     handleComponentMouseDown(e, comp);
                   }}
                   onContextMenu={(e) => {
-                    if (comp.type !== 'subcircuit' || !comp.state.subcircuitId) return;
+                    const ic = comp.type === 'subcircuit' && comp.state.subcircuitId;
+                    if (!ic && !hasRoleEntries(comp)) return;
                     e.preventDefault();
                     e.stopPropagation();
                     setSelectedCompIds([comp.id]);
                     setSelectedWireIds([]);
-                    setIcMenu({ x: e.clientX, y: e.clientY, defId: comp.state.subcircuitId });
+                    if (ic) setIcMenu({ x: e.clientX, y: e.clientY, defId: comp.state.subcircuitId!, compId: comp.id });
+                    else setRv32iRoleMenu({ x: e.clientX, y: e.clientY, compId: comp.id });
                   }}
                   onDoubleClick={(e) => handleComponentDoubleClick(e, comp)}
                   onClick={(e) => {
@@ -8946,6 +8957,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       className="pointer-events-none"
                     />
                   )}
+
+                  <DebugRoleBadge comp={comp} width={compW} />
 
                   {/* IC that oscillates inside: red frame */}
                   {comp.state.oscillating && (
@@ -11336,7 +11349,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             <div
               id="ic-context-menu"
               className={`absolute min-w-[13rem] py-1 rounded-xl border shadow-xl ${dark ? 'bg-slate-800 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-800'}`}
-              style={{ left: Math.min(icMenu.x, window.innerWidth - 230), top: Math.min(icMenu.y, window.innerHeight - 260) }}
+              style={{ left: Math.min(icMenu.x, window.innerWidth - 230), top: Math.max(8, Math.min(icMenu.y, window.innerHeight - 440)) }}
               onMouseDown={(e) => e.stopPropagation()}
             >
               <div className={`px-3 py-1 text-[10px] font-bold uppercase tracking-wide ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{def.name}</div>
@@ -11366,10 +11379,30 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   {o.label}
                 </button>
               ))}
+              {(() => {
+                const comp = components.find((c) => c.id === icMenu.compId);
+                return comp && hasRoleEntries(comp) ? (
+                  <>
+                    <div className={`my-1 border-t ${dark ? 'border-slate-700' : 'border-slate-200'}`} />
+                    <DebugRoleItems comp={comp} dark={dark} onSetRole={handleRv32iSetRole} onDone={() => setIcMenu(null)} />
+                  </>
+                ) : null;
+              })()}
             </div>
           </div>
         );
       })()}
+
+      {rv32iRoleMenu && components.some((c) => c.id === rv32iRoleMenu.compId) && (
+        <DebugRoleMenu
+          x={rv32iRoleMenu.x}
+          y={rv32iRoleMenu.y}
+          comp={components.find((c) => c.id === rv32iRoleMenu.compId)!}
+          dark={cadTheme === 'dark'}
+          onSetRole={handleRv32iSetRole}
+          onClose={() => setRv32iRoleMenu(null)}
+        />
+      )}
 
       {appearanceEditDefId && peekSubcircuitDefinition(appearanceEditDefId) && (
         <AppearanceEditor

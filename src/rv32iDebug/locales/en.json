@@ -66,5 +66,14 @@
   "status": {
     "hit": "Breakpoint at {{where}}"
   },
-  "symbols": "{{count}} symbols"
+  "symbols": "{{count}} symbols",
+  "roleMenu": {
+    "title": "Debugger",
+    "pc": "This is the PC",
+    "imem": "This is the instruction memory (IMEM)",
+    "dmem": "This is the data memory (DMEM)",
+    "reg": "This is register…",
+    "clear": "Clear debugger role",
+    "badge": "Debugger role: {{role}}"
+  }
 }
