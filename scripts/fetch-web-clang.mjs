@@ -7,8 +7,9 @@
 // What is fetched and every file's hash are pinned in src/tools/rv32iClang/pack.json; the page checks the same
 // hashes before it runs anything.
 //
-// usage: node scripts/fetch-web-clang.mjs [out-dir]        default out-dir: build/rv32i-clang
-// The web edition copies the result into dist/rv32i-clang when it deploys. Never committed.
+// usage: node scripts/fetch-web-clang.mjs [out-dir] [--copy-to <dir>]      default out-dir: build/rv32i-clang
+//   --copy-to   also copy the checked result there (the web edition's predeploy: dist/rv32i-clang)
+// out-dir is a cache: a later run with every file intact downloads nothing. Never committed.
 //
 // out-dir/
 //   index.json    a copy of pack.json (the page reads it to see that the compiler is hosted)
@@ -24,15 +25,27 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pack = JSON.parse(readFileSync(join(root, 'src', 'tools', 'rv32iClang', 'pack.json'), 'utf8'));
-const out = resolve(process.argv[2] || join(root, 'build', 'rv32i-clang'));
+const args = process.argv.slice(2);
+const copyAt = args.indexOf('--copy-to');
+const copyTo = copyAt >= 0 ? resolve(args.splice(copyAt, 2)[1] ?? '') : null;
+const out = resolve(args[0] || join(root, 'build', 'rv32i-clang'));
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 const TOOLS = ['clang.mjs', 'clang.wasm', 'lld.mjs', 'lld.wasm'];
 
 /** Every pinned file present with its hash */
 const intact = () => Object.entries(pack.files).every(([f, e]) => existsSync(join(out, f)) && sha256(readFileSync(join(out, f))) === e.sha256);
 
+/** The --copy-to step: the whole checked folder */
+function copy() {
+  if (!copyTo) return;
+  rmSync(copyTo, { recursive: true, force: true });
+  cpSync(out, copyTo, { recursive: true });
+  console.log(`fetch-web-clang: copied to ${relative(root, copyTo) || copyTo}`);
+}
+
 if (existsSync(join(out, 'index.json')) && intact()) {
   console.log(`fetch-web-clang: ${relative(root, out) || out} already holds ${pack.name} ${pack.release}`);
+  copy();
   process.exit(0);
 }
 
@@ -74,6 +87,7 @@ try {
   writeFileSync(join(out, 'index.json'), JSON.stringify(pack, null, 2) + '\n');
   const mb = Object.values(pack.files).reduce((s, e) => s + e.bytes, 0) / 1024 / 1024;
   console.log(`fetch-web-clang: ${relative(root, out) || out} ready (${mb.toFixed(1)} MiB, ${Object.keys(resource).length} headers)`);
+  copy();
 } finally {
   rmSync(work, { recursive: true, force: true });
 }
