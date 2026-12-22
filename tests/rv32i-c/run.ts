@@ -80,6 +80,7 @@ const SAMPLES: Sample[] = [
   { file: 'sort.c', exit: 0, tty: '' /* filled in below: the extremes depend on the generator */ },
   { file: 'muldiv.c', exit: 0, tty: muldivExpected() },
   { file: 'ctor.cpp', exit: 0, tty: 'rect=12 square=25 shape=21 \nctor ok\n' },
+  { file: 'cxx.cpp', exit: 0, tty: 'order abcde\nwoof yip tweet \ntemplates 15 120\nlambdas 61 101\nmoves 4 21\ncxx ok\n' },
 ];
 
 // sort.c: the same values its generator makes, sorted

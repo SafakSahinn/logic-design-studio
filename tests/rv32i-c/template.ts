@@ -31,7 +31,7 @@ const CHECK_EVERY = 1000;
 const RERUN_BELOW = 10_000;
 const MAX_INSTRUCTIONS = 20_000_000;
 /** The exit code of each program: [small, full] */
-const EXITS: Record<string, [number, number]> = { 'hello.c': [42, 42], 'fib.c': [55, 6765], 'sort.c': [0, 0], 'muldiv.c': [0, 0], 'ctor.cpp': [0, 0] };
+const EXITS: Record<string, [number, number]> = { 'hello.c': [42, 42], 'fib.c': [55, 6765], 'sort.c': [0, 0], 'muldiv.c': [0, 0], 'ctor.cpp': [0, 0], 'cxx.cpp': [0, 0] };
 
 const [rootArg, file, opt, size] = process.argv.slice(2);
 const root = resolve(rootArg);

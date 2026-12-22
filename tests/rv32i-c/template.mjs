@@ -17,7 +17,7 @@ const only = process.env.RV32I_C_ONLY ?? '';
 const opts = (process.env.RV32I_C_OPTS ?? '-O0,-O2,-Os').split(',');
 const parallel = Number(process.env.RV32I_C_JOBS) || Math.max(1, Math.min(8, Math.floor(availableParallelism() / 2)));
 // The longest first, so none is left running alone at the end
-const files = ['muldiv.c', 'fib.c', 'sort.c', 'ctor.cpp', 'hello.c'].filter((f) => f.startsWith(only));
+const files = ['muldiv.c', 'fib.c', 'sort.c', 'cxx.cpp', 'ctor.cpp', 'hello.c'].filter((f) => f.startsWith(only));
 const jobs = opts.flatMap((opt) => files.map((file) => ({ file, opt })));
 jobs.sort((a, b) => files.indexOf(a.file) - files.indexOf(b.file));
 
