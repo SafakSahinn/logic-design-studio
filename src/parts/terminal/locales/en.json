@@ -1,0 +1,70 @@
+{
+  "meta": {
+    "name": "Terminal (Serial Monitor)",
+    "toolbox": "Terminal",
+    "badge": "TERM",
+    "description": "A text screen with a keyboard at the end of a link, like a serial monitor or a VT100: what arrives is written on the screen, what is typed is sent. Serial mode: wire RX to a UART's TX and TX to its RX; the terminal has its own 8N1 UART with the same clock cycles a bit. Parallel mode: WE writes the byte on DIN on a clock edge, typed bytes wait on DOUT (AV = 1) until RE takes them. Understands CR, LF, backspace, tab, form feed (clear) and ANSI escape sequences: cursor moves (ESC[A..H), clearing (ESC[J, ESC[K), 16 colours and bold (ESC[...m). Click its screen to type into it (Esc stops)."
+  },
+  "attributes": {
+    "termMode": {
+      "label": "Link",
+      "title": "Serial: one wire each way through the terminal's own UART (RX, TX). Parallel: an 8-bit bus with strobes (DIN, WE, DOUT, AV, RE), no UART needed",
+      "options": { "serial": "Serial (RX/TX)", "parallel": "Parallel (byte bus)" }
+    },
+    "termDiv": {
+      "label": "Clock cycles a bit",
+      "title": "N of the terminal's UART: must match the UART at the other end (baud rate = clock rate / N)",
+      "option": "{{n}} (≈ {{baud}} baud)"
+    },
+    "termCols": { "label": "Columns", "title": "Characters in a line; a narrower screen cuts the end of the lines" },
+    "termRows": { "label": "Rows", "title": "Lines on the screen; a lower screen moves its top lines into the scrollback" },
+    "termEcho": {
+      "label": "Local echo",
+      "title": "Typed characters are also written on the own screen. Leave it off when the other end echoes them back (an echo circuit, a program that prints what it reads), or every character shows twice",
+      "options": { "off": "Off", "on": "On" }
+    },
+    "termEnter": {
+      "label": "Enter sends",
+      "title": "What the Enter key sends: CR (13, a VT100's and most serial devices'), LF (10, C's '\\n') or CR LF",
+      "options": { "cr": "CR", "lf": "LF", "crlf": "CR LF" }
+    },
+    "termLineEnd": {
+      "label": "Line endings",
+      "title": "How received CR and LF move the cursor",
+      "options": {
+        "lf": "LF = new line, CR = line start",
+        "strict": "VT100: LF only moves down",
+        "cr": "CR also = new line (CR LF counts once)"
+      }
+    },
+    "termBs": {
+      "label": "Backspace (8)",
+      "title": "A received backspace moves the cursor one column left; 'Erases' also blanks that cell, as a serial monitor does",
+      "options": { "erase": "Erases", "move": "Only moves" }
+    },
+    "termScrollback": { "label": "Scrollback lines", "title": "Lines kept above the screen as they scroll off the top (shown in the terminal window)" },
+    "termTheme": {
+      "label": "Colours",
+      "title": "Default text and background colour of the screen (ANSI colours draw over them)",
+      "options": { "green": "Green phosphor", "amber": "Amber", "white": "White on black", "paper": "Paper", "blue": "Blue" }
+    },
+    "termWindow": {
+      "label": "Terminal window",
+      "title": "The same session in a larger window: scrollback, an input line, copy, paste, clear and saving the log"
+    }
+  },
+  "body": {
+    "title": "Terminal {{cols}} x {{rows}}; cursor at row {{row}}, column {{col}}",
+    "serial": "SERIAL 8N1 · {{div}} cycles/bit",
+    "parallel": "PARALLEL",
+    "typing": "typing (Esc stops)",
+    "clickToType": "click the screen to type",
+    "pinsSerial": "RX: serial input, wire it to the TX of a UART (unwired reads 1, idle)\nTX: serial output of the keys typed, wire it to the RX of a UART\nCLK: the terminal's UART steps on each rising edge (N edges a bit)\nRST: 1 blanks the screen and stops the link",
+    "pinsParallel": "DIN (8 bits): the byte WE writes on the screen\nWE: 1 on a rising CLK edge writes DIN (undefined DIN writes '?')\nDOUT (8 bits): the oldest typed byte not yet taken (0 when none)\nAV: 1 while a typed byte waits\nRE: 1 on a rising CLK edge takes the byte on DOUT\nCLK: writes and reads happen on its rising edge; typed keys join the buffer one per edge\nRST: 1 blanks the screen and empties the buffer"
+  },
+  "hdl": {
+    "icComment": "{{label}}: the terminal inside the IC is not in the HDL; its outputs are idle (TX 1, AV 0)",
+    "comment": "{{label}}: terminal outside; its inputs became output ports and its outputs input ports",
+    "warning": "{{label}}: the terminal has no HDL counterpart; its pins became top-level ports, where a real terminal (a USB-serial adapter for TX / RX) goes."
+  }
+}

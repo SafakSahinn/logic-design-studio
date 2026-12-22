@@ -1,0 +1,34 @@
+{
+  "meta": {
+    "name": "UART (Serial Port)",
+    "toolbox": "UART",
+    "badge": "UART",
+    "description": "Universal asynchronous receiver-transmitter: sends and receives bytes one bit at a time over a single wire each way, the way a microcontroller talks to a serial terminal. Frame 8N1: a start bit (0), 8 data bits (least significant first) and a stop bit (1), each bit N clock cycles long. The processor side writes a byte with WR (DIN goes into the TX FIFO) and reads one with RD (DOUT is the oldest byte received); RXAV, TXRDY, TXBUSY, OVR and FERR tell its state. Wire TX to the other side's RX and RX to its TX (crossed). Watch TX, RX and SMP on the chronogram or an oscilloscope to see the frames and where the receiver samples each bit."
+  },
+  "attributes": {
+    "uartDiv": {
+      "label": "Clock cycles a bit",
+      "title": "N: how many clock cycles one bit lasts on the line (the divisor). Baud rate = clock rate / N; both ends of a link must use the same N, otherwise the receiver reads garbage and flags framing errors (FERR). The receiver checks each bit in its middle, N / 2 cycles after the start bit's edge and then every N cycles.",
+      "option": "{{n}} (≈ {{baud}} baud)"
+    },
+    "uartDepth": {
+      "label": "FIFO depth",
+      "title": "Bytes each FIFO holds. The TX FIFO keeps bytes written while a frame is still being sent (a write to a full one is lost, TXRDY = 0 warns); the RX FIFO keeps received bytes until RD takes them (a byte that arrives when it is full is lost and OVR turns on)."
+    },
+    "uartWindow": {
+      "label": "Terminal window",
+      "title": "A terminal window on this UART: it shows the bytes the UART sends on TX and types bytes straight into its RX FIFO (as if they arrived on RX), so a circuit can be tried without a Terminal part"
+    },
+    "uartStatus": {
+      "label": "State",
+      "title": "Bytes waiting in each FIFO, and bytes sent and received since power-on"
+    }
+  },
+  "status": "TX FIFO {{txq}}/{{depth}}, RX FIFO {{rxq}}/{{depth}}; sent {{tx}}, received {{rx}}",
+  "body": {
+    "setting": "8N1 · {{div}} cycles/bit",
+    "totals": "sent {{tx}}  recv {{rx}}",
+    "title": "UART 8N1, {{div}} clock cycles a bit, FIFOs of {{depth}}; {{tx}} bytes sent, {{rx}} received",
+    "pins": "DIN (8 bits): the byte WR writes\nWR: 1 on a rising CLK edge puts DIN into the TX FIFO (lost when full)\nRD: 1 on a rising CLK edge takes the byte on DOUT out of the RX FIFO and clears OVR / FERR\nDOUT (8 bits): the oldest byte received (0 when none)\nRXAV: 1 while a received byte waits\nTXRDY: 1 while the TX FIFO has room for a write\nTXBUSY: 1 while a frame is on TX or bytes wait to be sent\nOVR: overrun, a byte arrived while the RX FIFO was full and was lost\nFERR: framing error, a stop bit read 0 (wrong baud rate or a break)\nTX: serial output, 1 when idle; wire it to the RX of the other side\nRX: serial input (unwired reads 1, idle); wire it to the TX of the other side\nSMP: 1 for one clock cycle after each edge where the receiver read RX (start check, 8 data bits, stop bit)\nCLK: everything happens on its rising edge\nRST: 1 empties both FIFOs and stops sending at once"
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "meta": {
+    "name": "Terminal (Seri Monitör)",
+    "toolbox": "Terminal",
+    "badge": "TERM",
+    "description": "Bir bağlantının ucunda klavyeli bir metin ekranı; bir seri monitör ya da VT100 gibi: gelen ekrana yazılır, yazılan gönderilir. Seri kip: RX'i bir UART'ın TX'ine, TX'i onun RX'ine bağlayın; terminalin bit başına aynı saat çevrimiyle çalışan kendi 8N1 UART'ı vardır. Paralel kip: WE, saat kenarında DIN'deki baytı yazar; yazılan baytlar RE alana kadar DOUT'ta bekler (AV = 1). CR, LF, geri silme, sekme, sayfa besleme (temizleme) ve ANSI kaçış dizilerini anlar: imleç hareketleri (ESC[A..H), silme (ESC[J, ESC[K), 16 renk ve kalın yazı (ESC[...m). Yazmak için ekranına tıklayın (Esc bırakır)."
+  },
+  "attributes": {
+    "termMode": {
+      "label": "Bağlantı",
+      "title": "Seri: terminalin kendi UART'ı üzerinden her yöne bir tel (RX, TX). Paralel: sinyalli 8 bitlik bir veri yolu (DIN, WE, DOUT, AV, RE), UART gerekmez",
+      "options": { "serial": "Seri (RX/TX)", "parallel": "Paralel (bayt yolu)" }
+    },
+    "termDiv": {
+      "label": "Bit başına saat çevrimi",
+      "title": "Terminalin UART'ının N değeri: karşı uçtaki UART'la aynı olmalıdır (baud hızı = saat frekansı / N)",
+      "option": "{{n}} (≈ {{baud}} baud)"
+    },
+    "termCols": { "label": "Sütun", "title": "Bir satırdaki karakter sayısı; daraltınca satırların sonu kesilir" },
+    "termRows": { "label": "Satır", "title": "Ekrandaki satır sayısı; alçaltınca üst satırlar geçmişe kayar" },
+    "termEcho": {
+      "label": "Yerel yankı",
+      "title": "Yazılan karakterler kendi ekrana da yazılır. Karşı uç geri gönderiyorsa (yankı devresi, okuduğunu yazan bir program) kapalı bırakın, yoksa her karakter iki kez görünür",
+      "options": { "off": "Kapalı", "on": "Açık" }
+    },
+    "termEnter": {
+      "label": "Enter gönderir",
+      "title": "Enter tuşunun gönderdiği: CR (13; VT100 ve çoğu seri cihaz), LF (10; C'deki '\\n') ya da CR LF",
+      "options": { "cr": "CR", "lf": "LF", "crlf": "CR LF" }
+    },
+    "termLineEnd": {
+      "label": "Satır sonları",
+      "title": "Gelen CR ve LF'nin imleci nasıl taşıdığı",
+      "options": {
+        "lf": "LF = yeni satır, CR = satır başı",
+        "strict": "VT100: LF yalnız aşağı iner",
+        "cr": "CR de yeni satır (CR LF bir kez sayılır)"
+      }
+    },
+    "termBs": {
+      "label": "Geri silme (8)",
+      "title": "Gelen geri silme imleci bir sütun sola taşır; 'Siler' seçiliyse seri monitörlerdeki gibi o hücreyi de boşaltır",
+      "options": { "erase": "Siler", "move": "Yalnız taşır" }
+    },
+    "termScrollback": { "label": "Geçmiş satırları", "title": "Ekranın üstünden kayan ve saklanan satırlar (terminal penceresinde görünür)" },
+    "termTheme": {
+      "label": "Renkler",
+      "title": "Ekranın varsayılan yazı ve arka plan rengi (ANSI renkleri bunların üstüne çizilir)",
+      "options": { "green": "Yeşil fosfor", "amber": "Kehribar", "white": "Siyah üstüne beyaz", "paper": "Kâğıt", "blue": "Mavi" }
+    },
+    "termWindow": {
+      "label": "Terminal penceresi",
+      "title": "Aynı oturum daha büyük bir pencerede: geçmiş, giriş satırı, kopyalama, yapıştırma, temizleme ve kaydı kaydetme"
+    }
+  },
+  "body": {
+    "title": "Terminal {{cols}} x {{rows}}; imleç {{row}}. satır, {{col}}. sütunda",
+    "serial": "SERİ 8N1 · bit başına {{div}} çevrim",
+    "parallel": "PARALEL",
+    "typing": "yazılıyor (Esc bırakır)",
+    "clickToType": "yazmak için ekrana tıklayın",
+    "pinsSerial": "RX: seri giriş, bir UART'ın TX'ine bağlayın (bağlanmamışsa 1, boşta okunur)\nTX: yazılan tuşların seri çıkışı, bir UART'ın RX'ine bağlayın\nCLK: terminalin UART'ı her yükselen kenarda bir adım atar (bit başına N kenar)\nRST: 1 iken ekranı boşaltır ve bağlantıyı durdurur",
+    "pinsParallel": "DIN (8 bit): WE'nin ekrana yazdığı bayt\nWE: yükselen CLK kenarında 1 ise DIN'i yazar (tanımsız DIN '?' yazar)\nDOUT (8 bit): henüz alınmamış en eski yazılan bayt (yoksa 0)\nAV: yazılmış bir bayt beklerken 1\nRE: yükselen CLK kenarında 1 ise DOUT'taki baytı alır\nCLK: yazma ve okuma yükselen kenarında olur; yazılan tuşlar her kenarda bir tane tampona girer\nRST: 1 iken ekranı boşaltır ve tamponu boşaltır"
+  },
+  "hdl": {
+    "icComment": "{{label}}: IC içindeki terminal HDL'de yok; çıkışları boşta (TX 1, AV 0)",
+    "comment": "{{label}}: terminal dışarıda; girişleri çıkış portu, çıkışları giriş portu oldu",
+    "warning": "{{label}}: terminalin HDL karşılığı yok; bacakları üst modül portu oldu, oraya gerçek bir terminal (TX / RX için USB-seri dönüştürücü) bağlanır."
+  }
+}

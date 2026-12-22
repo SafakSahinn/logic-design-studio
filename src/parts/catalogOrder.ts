@@ -27,4 +27,7 @@ export const CATALOG_ORDER: readonly string[] = [
   'ttl74670', 'ttl74688', 'ttl744017', 'ttl744060', 'ttl744075', 'ttl744094', 'ttl747266', 'blifCircuit',
   'vhdlEntity', 'verilogEntity', 'tclGeneric', 'socBus', 'socMemory', 'rv32im', 'nios2', 'socPio', 'socJtagUart',
   'socVga', 'socDma', 'reptarLocalBus',
+  // UART and Terminal (serial monitor)
+  'uart',
+  'terminal',
 ];

@@ -1,0 +1,34 @@
+{
+  "meta": {
+    "name": "UART (Seri Port)",
+    "toolbox": "UART",
+    "badge": "UART",
+    "description": "Evrensel asenkron alıcı-verici: baytları her yönde tek bir tel üzerinden bit bit gönderir ve alır; bir mikrodenetleyicinin seri terminalle konuşma yolu budur. Çerçeve 8N1: bir başlangıç biti (0), 8 veri biti (en düşük anlamlı bit önce) ve bir bitiş biti (1); her bit N saat çevrimi sürer. İşlemci tarafı WR ile bayt yazar (DIN, TX FIFO'ya girer), RD ile bayt okur (DOUT alınan en eski bayttır); RXAV, TXRDY, TXBUSY, OVR ve FERR durumunu bildirir. TX'i karşı tarafın RX'ine, RX'i onun TX'ine bağlayın (çapraz). Çerçeveleri ve alıcının her biti nerede örneklediğini görmek için TX, RX ve SMP'yi zaman diyagramında ya da osiloskopta izleyin."
+  },
+  "attributes": {
+    "uartDiv": {
+      "label": "Bit başına saat çevrimi",
+      "title": "N: bir bitin hatta kaç saat çevrimi sürdüğü (bölen). Baud hızı = saat frekansı / N; bir bağlantının iki ucu aynı N'yi kullanmalıdır, yoksa alıcı anlamsız baytlar okur ve çerçeve hatası (FERR) bildirir. Alıcı her biti ortasında okur: başlangıç bitinin kenarından N / 2 çevrim sonra, sonra her N çevrimde bir.",
+      "option": "{{n}} (≈ {{baud}} baud)"
+    },
+    "uartDepth": {
+      "label": "FIFO derinliği",
+      "title": "Her FIFO'nun tuttuğu bayt sayısı. TX FIFO, bir çerçeve gönderilirken yazılan baytları bekletir (dolu FIFO'ya yazılan bayt kaybolur, TXRDY = 0 uyarır); RX FIFO, alınan baytları RD alana kadar tutar (FIFO doluyken gelen bayt kaybolur ve OVR yanar)."
+    },
+    "uartWindow": {
+      "label": "Terminal penceresi",
+      "title": "Bu UART'a bağlı bir terminal penceresi: UART'ın TX'ten gönderdiği baytları gösterir, yazılan baytları doğrudan RX FIFO'suna koyar (RX'ten gelmiş gibi); böylece bir devre Terminal parçası olmadan denenebilir"
+    },
+    "uartStatus": {
+      "label": "Durum",
+      "title": "Her FIFO'da bekleyen baytlar ve açılıştan beri gönderilen ve alınan baytlar"
+    }
+  },
+  "status": "TX FIFO {{txq}}/{{depth}}, RX FIFO {{rxq}}/{{depth}}; gönderilen {{tx}}, alınan {{rx}}",
+  "body": {
+    "setting": "8N1 · bit başına {{div}} çevrim",
+    "totals": "gön. {{tx}}  alın. {{rx}}",
+    "title": "UART 8N1, bit başına {{div}} saat çevrimi, {{depth}} baytlık FIFO'lar; {{tx}} bayt gönderildi, {{rx}} bayt alındı",
+    "pins": "DIN (8 bit): WR'nin yazdığı bayt\nWR: yükselen CLK kenarında 1 ise DIN'i TX FIFO'ya koyar (doluysa kaybolur)\nRD: yükselen CLK kenarında 1 ise DOUT'taki baytı RX FIFO'dan alır, OVR / FERR'i siler\nDOUT (8 bit): alınan en eski bayt (yoksa 0)\nRXAV: alınmış bir bayt beklerken 1\nTXRDY: TX FIFO'da yazılacak yer varken 1\nTXBUSY: TX'te bir çerçeve varken ya da gönderilecek bayt beklerken 1\nOVR: taşma, RX FIFO doluyken bir bayt geldi ve kayboldu\nFERR: çerçeve hatası, bitiş biti 0 okundu (yanlış baud hızı ya da kesme)\nTX: seri çıkış, boştayken 1; karşı tarafın RX'ine bağlayın\nRX: seri giriş (bağlanmamışsa 1, boşta okunur); karşı tarafın TX'ine bağlayın\nSMP: alıcının RX'i okuduğu her kenardan sonra bir saat çevrimi 1 (başlangıç kontrolü, 8 veri biti, bitiş biti)\nCLK: her şey yükselen kenarında olur\nRST: 1 iken iki FIFO'yu boşaltır ve gönderimi hemen durdurur"
+  }
+}

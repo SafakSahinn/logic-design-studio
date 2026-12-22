@@ -127,6 +127,9 @@ import './textLabel';
 import './image';
 import './subcircuit';
 import './ttl';
+// UART and Terminal (serial monitor)
+import './uart';
+import './terminal';
 
 export {
   allParts,
