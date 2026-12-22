@@ -13,6 +13,7 @@ KERNEL_DIFF_FUZZ_A1C=100 npm run test:kernel-diff # fewer random circuits per A-
 KERNEL_DIFF_SHOW=fuzz12 npm run test:kernel-diff  # print every field that differs after the first run of a circuit
 KERNEL_DIFF_IC=50 npm run test:kernel-diff        # fewer random IC circuits (default 400)
 KERNEL_DIFF_IC_FLIPS=10 npm run test:kernel-diff  # fewer IC circuits clicked between runs (default 60)
+KERNEL_DIFF_FAST_PATH=50 npm run test:kernel-diff # fewer operand sets per arithmetic fast path and width (default 300)
 ```
 
 Each circuit is compared on two paths: `simulateCircuit` per clock tick (the run loop) and the clock runner
@@ -32,7 +33,7 @@ in place where it is shared) shows as a difference.
 | `plexer*` | 600 random circuits, 24 ticks, for the parts hooked in A-1c (one group per part family, so the `fuzz*` circuits stay the same): a clock and 4 to 15 parts, mostly the multiplexer, demultiplexer, decoder and priority encoder (1 to 3 select bits, enable on or off, both 'disabled' values, three-state outputs) among switches, constants, AND, XOR, NOT, D and T flip-flops, probes, LEDs and splitters; every other one 2 to 8 bits wide. |
 | `arith*` | 600 random circuits, 24 ticks, the same way for the arithmetic parts: the adder, subtractor, multiplier, divider, negator, absolute, comparator, min / max, shifter, square root, exponentiator, bit adder (1 to 4 inputs), bit finder and ALU (random operand modes, shift and find types) and the four 1-bit adders / subtractors. A fifth of them are 32 bits wide (the fast paths' edge), half of the rest 2 to 8; an input reads only an earlier part or a flip-flop, of its own width 6 times in 7. |
 | `register*` | 600 random circuits, 24 ticks, for the register, counter and shift register: random width (a quarter 32 bits, the rest 1 to 8), trigger, shift length (1 to 6) and parallel or serial, counter goal and maximum (unset, mostly small so it is reached, or any), now and then a stored value with x / Z / E bits (a pre-7a-3 project: the counter counts into E). Extra clocks, VCC, GND and T flip-flops (1-bit levels, steady or toggling) and constants (values to load) in the pool so the clock, clear, load, count and up/down pins mostly get a defined level; inputs wired as in `arith*`. |
-| `cm*` | 48 counters wired by hand, 24 ticks, so each counter rule is reached: every goal, counting up / down / toggling direction, loading never or every fourth tick, 3 and 32 bits, a maximum of 1 to 6, a random value to load. |
+| `cm*` | 72 counters wired by hand, 24 ticks, so each counter rule is reached: every goal, counting up / down / toggling direction, loading never or every fourth tick, 3, 31 and 32 bits, a maximum of 1 to 6, a random value to load. |
 | `pb*` | 6 push buttons wired by hand, 16 ticks: held or let go, no port value or one bound from an IC port (0, 1); the button clears a counter, feeds D and T flip-flops and an LED. |
 | `ram*` | 600 random circuits, 24 ticks, for the RAM, ROM, dual-port RAM and random generator: data width a sixth 32 bits, every other one 9 to 16 (byte enables), the rest 1 to 8; the address mostly as wide as the circuit, else 2 to 5 bits; random data bus (separate, controlled, bidirectional), trigger, byte enables, clear pin, asynchronous read, raw / war; now and then preloaded words (some past the data width), a stored output with x / Z / E bits, a current address and a last clock level; the random generator with a fixed, negative or time seed. Extra clocks, VCC, GND, T flip-flops and counters in the pool; inputs wired as in `arith*`. |
 | `video*` | 600 random circuits, 24 ticks, for the RGB video and the dot matrix: the circuit 1 to 5 bits wide (the coordinates), 3, 4, 7 or 8 (the small colour models and palettes), now and then 12 to 24; a screen of 2 to 10 pixels a side, its X / Y mostly as wide as the circuit; random colour model (mostly one whose DATA is as wide as the circuit), reset (asynchronous, synchronous) and cursor; now and then a painted screen, a reset one (undefined pages), stored coordinates and data and a clock level; the dot matrix with 1 to 6 columns and rows and each input mode. Extra clocks, VCC, GND, T flip-flops, counters and constants in the pool; inputs wired as in `arith*`. |
@@ -51,3 +52,9 @@ in place where it is shared) shows as a difference.
 
 A circuit with a loop of pure parts is counted apart: fast mode runs it in unit delay, which the kernel does not do.
 `det.ts` (from the fast-mode test) freezes the clock and seeds `Math.random`; each path starts from the same seed.
+
+The arithmetic fast paths (`fp`) are checked apart, without circuits: the adder, subtractor, comparator and negator
+kernel fast paths on random planes at widths 1, 2, 5, 8, 16, 30, 31 and 32 (`KERNEL_DIFF_FAST_PATH` operand sets each,
+default 300), operands mostly defined, now and then with x / Z / E bits, a carry / borrow in of 0, 1, x or E. Each must
+take every fully defined operand set and give what `compute` gives on the same bits; the run fails when one declines
+defined operands, differs from `compute` or never runs at a width.

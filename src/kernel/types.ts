@@ -15,8 +15,8 @@ export const BIT_Z = 3;
 export const BIT_E = 4;
 export type BitCode = 0 | 1 | typeof BIT_X | typeof BIT_Z | typeof BIT_E;
 
-/** The bits under a width of 1 to 32 */
-export const widthMask = (w: number): number => (w >= 32 ? -1 : (1 << w) - 1);
+/** The bits under a width of 1 to 32, as an int32 (31 bits: 0x7fffffff, 32 bits: -1), so `(x & m) === m` holds */
+export const widthMask = (w: number): number => (w >= 32 ? -1 : ((1 << w) - 1) | 0);
 
 /** The kernel's values: the nets' planes (what the pins on a net read) and the output setter */
 export interface KernelValues {

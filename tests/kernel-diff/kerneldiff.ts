@@ -36,6 +36,12 @@ import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kern
 import { setIcWarmStarts } from '../../src/kernel/ic';
 import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit, subcircuitIsPure } from '../../src/utils/subcircuitManager';
 import type { CustomSubcircuit } from '../../src/types/circuit';
+import { widthMask } from '../../src/kernel/types';
+import type { ArithSpec } from '../../src/parts/shared/arithPart';
+import { adderSpec } from '../../src/parts/adder/model';
+import { subtractorSpec } from '../../src/parts/subtractor/model';
+import { comparatorSpec } from '../../src/parts/comparator/model';
+import { negatorSpec } from '../../src/parts/negator/model';
 
 type C = CircuitComponentInstance;
 type W = CircuitWire;
@@ -516,13 +522,13 @@ A1C_GROUPS.forEach((g, gi) => {
 
 /**
  * Counters wired by hand, so each rule gets reached (random wiring rarely counts a counter to its goal): every goal, up /
- * down / toggling direction, loading never or every fourth tick, 3 and 32 bits, a small random maximum, a random
+ * down / toggling direction, loading never or every fourth tick, 3, 31 and 32 bits, a small random maximum, a random
  * value to load. The clock drives clk, T flip-flops divide it for the toggling pins.
  */
 {
   const GOALS = ['wrap', 'stay', 'continue', 'load'] as const;
   let n = 0;
-  for (const width of [3, 32])
+  for (const width of [3, 32, 31])
     for (const goal of GOALS)
       for (const dir of ['up', 'down', 'toggle'])
         for (const loads of [false, true]) {
@@ -1981,6 +1987,80 @@ const compactUsed = new Map<string, number>();
   }
 }
 
+/**
+ * The arithmetic fast paths (fp): the adder, subtractor, comparator and negator kernel fast paths straight on random
+ * planes, widths 1 to 32 (31 and 32 the edge of widthMask), operands mostly defined, now and then with x / Z / E bits,
+ * a carry / borrow in of 0, 1, x or E. A fast path must take every fully defined operand (and a carry in that is not
+ * E) and give what compute gives on the same bits; it may decline the others (compute then runs).
+ */
+const fastPathFails: string[] = [];
+const fastPathHits = new Map<string, number>();
+{
+  const FP_TRIALS = Number(process.env.KERNEL_DIFF_FAST_PATH ?? 300);
+  const SPECS: [string, ArithSpec][] = [['adder', adderSpec], ['subtractor', subtractorSpec], ['comparator', comparatorSpec], ['negator', negatorSpec]];
+  const MODES_A = ['signed', 'unsigned', 'signedUnsigned'] as const;
+  const codeBit = (d: number, v: number, z: number, e: number, i: number): SignalValue =>
+    (d >>> i) & 1 ? (((v >>> i) & 1) as 0 | 1) : (z >>> i) & 1 ? 'Z' : (e >>> i) & 1 ? 'E' : 'X';
+  resetDet(410000);
+  const rnd = (n: number) => Math.floor(Math.random() * n);
+  const word = () => (Math.random() * 2 ** 32) | 0;
+  for (const [type, spec] of SPECS)
+    for (const width of [1, 2, 5, 8, 16, 30, 31, 32]) {
+      for (let t = 0; t < FP_TRIALS; t++) {
+        let comp = configureArithPins(createComponentInstance(type as never, 0, 0, undefined, `fp_${type}`), { width });
+        comp = updatePinPositions({ ...comp, state: { ...comp.state, arithMode: MODES_A[rnd(3)] as never } });
+        const n = comp.inputs.length;
+        const d = new Int32Array(n);
+        const v = new Int32Array(n);
+        const z = new Int32Array(n);
+        const e = new Int32Array(n);
+        for (let i = 0; i < n; i++) {
+          const pw = comp.inputs[i].width ?? 1;
+          const pm = widthMask(pw);
+          v[i] = word();
+          const carryIn = i === 2 && (type === 'adder' || type === 'subtractor');
+          if (carryIn) {
+            // carry / borrow in: 0, 1, x or E
+            const c = rnd(4);
+            d[i] = c < 2 ? 1 : 0;
+            v[i] = c === 1 ? 1 : 0;
+            e[i] = c === 3 ? 1 : 0;
+          } else if (rnd(4) === 0) {
+            // a few undefined bits, floating, error or unknown
+            const u = word() & word() & pm;
+            d[i] = ~u;
+            z[i] = u & word();
+            e[i] = u & ~z[i] & word();
+          } else d[i] = -1;
+        }
+        const outs: number[][] = [];
+        const k = {
+          d, v, z, e,
+          out(slot: number, od: number, ov: number, oz: number, oe: number) {
+            outs[slot] = [od, ov, oz, oe];
+          },
+        };
+        const fast = spec.kernelFast!(comp, k, comp.inputs.map((_, i) => i), comp.outputs.map((_, i) => i));
+        const took = fast();
+        const defined = comp.inputs.every((p, i) =>
+          i === 2 && (type === 'adder' || type === 'subtractor') ? (e[i] & 1) === 0 : (d[i] & widthMask(p.width ?? 1)) === widthMask(p.width ?? 1),
+        );
+        const name = `fp ${type} w${width} ${comp.state.arithMode} #${t}`;
+        if (defined && !took) {
+          fastPathFails.push(`${name}: declined defined operands`);
+          continue;
+        }
+        if (!took) continue;
+        fastPathHits.set(`${type} w${width}`, (fastPathHits.get(`${type} w${width}`) ?? 0) + 1);
+        const ins = comp.inputs.map((p, i) => Array.from({ length: p.width ?? 1 }, (_, b) => (codeBit(d[i], v[i], z[i], e[i], b) === 'Z' ? 'X' : codeBit(d[i], v[i], z[i], e[i], b))));
+        const want = spec.compute(comp, ins as SignalValue[][]);
+        const got = comp.outputs.map((p, j) => Array.from({ length: p.width ?? 1 }, (_, b) => codeBit(outs[j][0], outs[j][1], outs[j][2], outs[j][3], b)));
+        if (JSON.stringify(want) !== JSON.stringify(got)) fastPathFails.push(`${name}: ${JSON.stringify(got)} != ${JSON.stringify(want)}`);
+      }
+      if (!fastPathHits.get(`${type} w${width}`)) fastPathFails.push(`fp ${type} w${width}: the fast path never ran`);
+    }
+}
+
 const ran = total - unsupported.length - loops;
 console.log(
   `${total} circuits: ${ran} on the kernel, ${loops} with a loop of pure parts (fast mode runs unit delay), ${unsupported.length} not supported; ` +
@@ -2041,5 +2121,11 @@ for (const [group, cases] of [['dip', dipCases], ['steady sources', steadyCases]
   if (compactCases.length > 0 && missing.length > 0) process.exitCode = 1;
   for (const m of compactMismatch.slice(0, 10)) console.log(`  COMPACT DIFF ${m}`);
   if (n > 0 || compactMismatch.length > 0) process.exitCode = 1;
+}
+// The arithmetic fast paths: every width takes defined operands and gives what compute gives
+{
+  console.log(`arithmetic fast paths: ${[...fastPathHits].map(([t, c]) => `${t} ${c}`).join(', ')}`);
+  for (const f of fastPathFails.slice(0, 10)) console.log(`  FAST PATH ${f}`);
+  if (fastPathFails.length > 0) process.exitCode = 1;
 }
 if (differing.length > 0 || ran === 0) process.exitCode = 1;
