@@ -343,6 +343,154 @@ const bytesOf = (s: string) => [...s].map((c) => c.charCodeAt(0));
 
 // ---- Example circuits
 
+const preset = (id: string) => CIRCUIT_PRESETS.find((p) => p.id === id)!;
+const byId = (cs: C[], suffix: string) => cs.find((c) => c.id.endsWith(suffix))!;
+const screenRows = (cs: C[], suffix: string) => termScreenOf(byId(cs, suffix)).lines.map((l) => l.t.trimEnd());
+const outLevel = (c: C, k: string) => {
+  const p = c.outputs.find((q) => pinKey(c, q) === k)!;
+  return p.bits ? p.bits.join('') : String(p.value);
+};
+
+/**
+ * Runs `ticks` ticks on the engine or the kernel; between ticks `step(tick, comps)` may change parts (a button) and
+ * type bytes; `probe(comps)` is called after every tick
+ */
+function drive(comps: C[], wires: W[], ticks: number, kernel: boolean, step?: (t: number, cs: C[]) => C[], probe?: (cs: C[]) => void) {
+  resetInboxForTests();
+  setKernelRuns(false);
+  const sim = (c: C[], w: W[]) => (kernel ? kernelSimulate(c, w)! : simulateCircuit(c, w, undefined, { timing: 'fast' }));
+  let s = sim(comps, wires);
+  for (let t = 0; t < ticks; t++) {
+    const cs = step ? step(t, s.components) : s.components;
+    s = sim(tickClocks(cs), s.wires);
+    probe?.(s.components);
+  }
+  return s.components;
+}
+
+const setState = (cs: C[], suffix: string, patch: Record<string, unknown>) => cs.map((c) => (c.id.endsWith(suffix) ? { ...c, state: { ...c.state, ...patch } } : c));
+
+{
+  // Hello: the first line arrives with its colours
+  const p = preset('terminal_uart_hello');
+  for (const kernel of [false, true]) {
+    const cs = drive(p.components, p.wires, 3600, kernel);
+    const rows = screenRows(cs, '_term');
+    check(`hello (${kernel ? 'kernel' : 'engine'}): first line`, rows[0] === 'Hello from a UART!', JSON.stringify(rows.slice(0, 2)));
+    const a = termScreenOf(byId(cs, '_term')).lines[0].a;
+    check(`hello (${kernel ? 'kernel' : 'engine'}): coloured`, !!a && attrFg(a[0]) === 2 && attrFg(a[13]) === 3, JSON.stringify(a?.slice(0, 16)));
+  }
+}
+
+{
+  // Echo presets: typed text comes back, through the UART part and through the gate UART, engine and kernel alike
+  for (const id of ['terminal_uart_echo', 'uart_gates_echo']) {
+    const p = preset(id);
+    const term = p.components.find((c) => c.type === 'terminal')!;
+    const onKernel = !!kernelSimulate(p.components, p.wires);
+    if (!onKernel) console.log(`  ${id}: not on the kernel (${[...new Set(p.components.map((c) => c.type))].join(', ')})`);
+    const res = [false, onKernel].map((kernel) => drive(p.components, p.wires, 1200, kernel, (t, cs) => (t === 3 && inboxType(term.id, bytesOf('Gates!\r')), cs)));
+    const rows = screenRows(res[0], '_term');
+    check(`${id}: echo`, rows[0] === 'Gates!' && termScreenOf(byId(res[0], '_term')).cx === 0, JSON.stringify(rows.slice(0, 2)));
+    check(`${id}: engine and kernel alike`, JSON.stringify(res[0].map((c) => c.state)) === JSON.stringify(res[1].map((c) => c.state)));
+  }
+}
+
+{
+  // Gate transmitter against the UART part, fed the same DIN, WR and clock: the same TX level after every tick
+  const p = preset('uart_gates_tx');
+  const b = { comps: [...p.components], wires: [...p.wires] };
+  const clk = byId(b.comps, '_clk');
+  const sw = byId(b.comps, '_byte');
+  const wr = byId(b.comps, '_wr');
+  let uart = createComponentInstance('uart' as never, 1400, 900, '', 'cmp_uart');
+  uart = updatePinPositions(configureUart(uart, { div: 4 }));
+  b.comps.push(uart);
+  const pinOf = (c: C, k: string) => [...c.inputs, ...c.outputs].find((q) => pinKey(c, q) === k)!;
+  const add = (a: C, ak: string, k: string) => b.wires.push({ id: `cmp_w${b.wires.length}`, fromCompId: a.id, fromPinId: pinOf(a, ak).id, toCompId: uart.id, toPinId: pinOf(uart, k).id, value: 0 } as W);
+  add(clk, 'out', 'clk');
+  add(sw, 'out', 'din');
+  add(wr, 'out', 'wr');
+  const presses: [number, number, number][] = [
+    [4, 30, 0x41],
+    [200, 210, 0x00],
+    [400, 420, 0xff],
+    [600, 640, 0x5a],
+    [690, 700, 0x81],
+  ];
+  for (const kernel of [false, true]) {
+    let gate = '';
+    let part = '';
+    const cs = drive(
+      b.comps,
+      b.wires,
+      900,
+      kernel,
+      (t, cs0) => {
+        let cs1 = cs0;
+        for (const [on, off, v] of presses) {
+          if (t === on - 2) cs1 = setState(cs1, '_byte', { inputValue: v });
+          if (t === on) cs1 = setState(cs1, '_send', { on: true });
+          if (t === off) cs1 = setState(cs1, '_send', { on: false });
+        }
+        return cs1;
+      },
+      (cs1) => {
+        gate += outLevel(byId(cs1, '_tx_out'), 'out');
+        part += outLevel(byId(cs1, 'cmp_uart'), 'tx');
+      },
+    );
+    const name = kernel ? 'kernel' : 'engine';
+    check(`gate TX = UART TX bit for bit (${name})`, gate === part && gate.includes('0'), `\n${gate}\n${part}`);
+    check(`gate TX frames reach the terminal (${name})`, screenRows(cs, '_term')[0].startsWith('A'), JSON.stringify(screenRows(cs, '_term')[0]));
+    check(`gate TX: five frames (${name})`, (gate.match(/10{1,}/g) ?? []).length >= 5);
+  }
+}
+
+{
+  // Gate receiver against the UART part on the same RX line: RXAV rises on the same tick with the same byte
+  const p = preset('uart_gates_rx');
+  const b = { comps: [...p.components], wires: [...p.wires] };
+  const term = byId(b.comps, '_term');
+  const clk = byId(b.comps, '_clk');
+  let uart = createComponentInstance('uart' as never, 1400, 900, '', 'cmp_uart');
+  uart = updatePinPositions(configureUart(uart, { div: 4 }));
+  b.comps.push(uart);
+  const pinOf = (c: C, k: string) => [...c.inputs, ...c.outputs].find((q) => pinKey(c, q) === k)!;
+  b.wires.push({ id: 'cmp_w1', fromCompId: clk.id, fromPinId: pinOf(clk, 'out').id, toCompId: uart.id, toPinId: pinOf(uart, 'clk').id, value: 0 } as W);
+  b.wires.push({ id: 'cmp_w2', fromCompId: term.id, fromPinId: pinOf(term, 'tx').id, toCompId: uart.id, toPinId: pinOf(uart, 'rx').id, value: 0 } as W);
+  for (const byte of [0x48, 0xa5, 0x00, 0xff, 0x0d]) {
+    let gateAt = -1;
+    let partAt = -1;
+    let gateByte = '';
+    let partByte = '';
+    let tick = 0;
+    drive(
+      b.comps,
+      b.wires,
+      140,
+      false,
+      (t, cs) => (t === 2 && inboxType(term.id, [byte]), cs),
+      (cs) => {
+        tick++;
+        const g = byId(cs, '_rx_av');
+        const u = byId(cs, 'cmp_uart');
+        if (gateAt < 0 && outLevel(g, 'q') === '1') {
+          gateAt = tick;
+          gateByte = outLevel(byId(cs, '_rx_data'), 'q');
+        }
+        if (partAt < 0 && outLevel(u, 'rxav') === '1') {
+          partAt = tick;
+          partByte = outLevel(u, 'dout');
+        }
+      },
+    );
+    check(`gate RX = UART RX, byte ${byte}`, gateAt > 0 && gateAt === partAt && gateByte === partByte && gateByte === byte.toString(2).padStart(8, '0').split('').reverse().join(''), `${gateAt}/${partAt} ${gateByte}/${partByte}`);
+  }
+}
+
+// ---- Example circuits
+
 for (const id of ['terminal_uart_hello', 'terminal_uart_echo', 'uart_gates_tx', 'uart_gates_rx', 'uart_gates_echo']) {
   check(`preset ${id} registered`, CIRCUIT_PRESETS.some((p) => p.id === id));
 }
