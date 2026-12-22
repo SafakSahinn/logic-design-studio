@@ -1,5 +1,6 @@
 // Shifter model: logical left / right, arithmetic right, rotate left / right by D bits; its HDL
 // function, the shift type row and the shift glyphs.
+import { widthMask } from '../../kernel/types';
 import { bitsToNumber, type SignalValue } from '../../types/logic';
 import { fillBits, getArithConfig, shifterDistBits } from '../shared/arith';
 import type { ArithSpec } from '../shared/arithPart';
@@ -39,6 +40,33 @@ export const shifterSpec: ArithSpec = {
       for (let i = 0; i < w; i++) y[i] = t === 'rr' ? x[(i + d) % w] : x[(i - d + w) % w];
     }
     return [y];
+  },
+  // Kernel: fully defined data and distance, shifted as compute shifts them, on words
+  kernelFast: (comp, k, [xNet, dNet], [outSlot]) => {
+    const { width: w } = getArithConfig(comp);
+    const mask = widthMask(w) | 0;
+    const dMask = widthMask(comp.inputs[1]?.width ?? 1) | 0;
+    if (outSlot === undefined) return () => false;
+    return () => {
+      if (xNet < 0 || dNet < 0 || (k.d[xNet] & mask) !== mask || (k.d[dNet] & dMask) !== dMask) return false;
+      const x = k.v[xNet] & mask;
+      let d = (k.v[dNet] & dMask) >>> 0;
+      let y = x;
+      if (d !== 0) {
+        const t = comp.state.shiftType ?? 'll';
+        if (t === 'll') y = d >= w ? 0 : x << d;
+        else if (t === 'lr') y = d >= w ? 0 : x >>> d;
+        else if (t === 'ar') y = (x << (32 - w)) >> (32 - w) >> Math.min(d, w, 31);
+        else {
+          // (a distance still past the width, from a distance pin wider than the part's own, goes to compute)
+          if (d >= w) d -= w;
+          if (d >= w) return false;
+          if (d !== 0) y = t === 'rr' ? (x >>> d) | (x << (w - d)) : (x << d) | (x >>> (w - d));
+        }
+      }
+      k.out(outSlot, mask, y & mask, 0, 0);
+      return true;
+    };
   },
   // Logical shifts past the width give 0, arithmetic right fills the top bit; rotations wrap a distance past the width
   // once (the distance is below 2w), numeric_std rotates modulo the length
