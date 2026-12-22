@@ -172,10 +172,12 @@
     "pick": "Samples…",
     "title": "Replace the files with a sample program",
     "gameMark": "game console",
+    "expansionMark": "expansion bus",
     "confirm": "Replace your files with \"{{name}}\"? Your changes to them are lost (save them to disk first to keep them).",
     "replace": "Replace",
     "loaded": "Loaded the sample \"{{name}}\": compile it and load it into the circuit",
     "loadedGame": "Loaded the sample \"{{name}}\": it needs the RV32I Game Console circuit (Presets, Processor)",
+    "loadedExpansion": "Loaded the sample \"{{name}}\": it needs the RV32I Expansion Bus Example circuit (Presets, Processor)",
     "hello": {
       "name": "Hello",
       "description": "Text on the TTY and a number on the hex digits"
@@ -207,6 +209,10 @@
     "bricks": {
       "name": "Bricks (C++)",
       "description": "A brick-breaking game in C++ (classes, virtual functions, a template, lambdas): LEFT / RIGHT move the paddle, A serves"
+    },
+    "expansion": {
+      "name": "Expansion Bus",
+      "description": "Drives a peripheral of your own kind on the expansion connector: a running light on its LEDs, its timer read back"
     }
   }
 }

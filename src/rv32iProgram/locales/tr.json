@@ -172,10 +172,12 @@
     "pick": "Örnekler…",
     "title": "Dosyaları bir örnek programla değiştir",
     "gameMark": "oyun konsolu",
+    "expansionMark": "genişleme yolu",
     "confirm": "Dosyaların \"{{name}}\" ile değiştirilsin mi? Onlardaki değişikliklerin kaybolur (saklamak için önce diske kaydet).",
     "replace": "Değiştir",
     "loaded": "\"{{name}}\" örneği yüklendi: derleyip devreye yükle",
     "loadedGame": "\"{{name}}\" örneği yüklendi: RV32I Oyun Konsolu devresini ister (Hazır Devreler, İşlemci)",
+    "loadedExpansion": "\"{{name}}\" örneği yüklendi: RV32I Genişleme Yolu Örneği devresini ister (Hazır Devreler, İşlemci)",
     "hello": {
       "name": "Merhaba",
       "description": "TTY'de yazı, hex basamaklarda bir sayı"
@@ -207,6 +209,10 @@
     "bricks": {
       "name": "Tuğlalar (C++)",
       "description": "C++ ile tuğla kırma oyunu (sınıflar, sanal fonksiyonlar, şablon, lambda): SOL / SAĞ raketi oynatır, A topu atar"
+    },
+    "expansion": {
+      "name": "Genişleme Yolu",
+      "description": "Genişleme konnektöründeki kendi türünden bir çevre birimini sürer: LED'lerinde kayan ışık, sayacını geri okur"
     }
   }
 }

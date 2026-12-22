@@ -243,7 +243,8 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
     setSampleAsk(null);
     act({ type: 'replace', program: { ...sampleProgram(s), optimization: program.optimization } });
     const name = t(s.nameKey);
-    setNotice({ tone: 'ok', text: s.preset === 'rv32i_game' ? t('samples.loadedGame', { name }) : t('samples.loaded', { name }) });
+    const loadedKey = s.preset === 'rv32i_game' ? 'samples.loadedGame' : s.preset === 'rv32i_expansion' ? 'samples.loadedExpansion' : 'samples.loaded';
+    setNotice({ tone: 'ok', text: t(loadedKey, { name }) });
   };
   // The box shows the sample the files are as it comes, else its placeholder (the user's own work, the default)
   const programFiles = program.files;
@@ -915,7 +916,7 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
                 {RV32I_SAMPLES.map((s) => (
                   <option key={s.id} value={s.id} title={t(s.descriptionKey)}>
                     {t(s.nameKey)}
-                    {s.preset === 'rv32i_game' ? ` (${t('samples.gameMark')})` : ''}
+                    {s.preset === 'rv32i_game' ? ` (${t('samples.gameMark')})` : s.preset === 'rv32i_expansion' ? ` (${t('samples.expansionMark')})` : ''}
                   </option>
                 ))}
               </select>
