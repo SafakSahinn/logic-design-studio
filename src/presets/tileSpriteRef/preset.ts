@@ -18,7 +18,9 @@ import { TSR_PALETTE, TSR_SIZE, TSR_SPRITE0_Y, TSR_SPRITE1_START, tsrMapRom, tsr
 function rom(s: Sheet, id: string, addrBits: number, dataBits: number, words: number[]) {
   const pages: Record<string, number[]> = {};
   for (let i = 0; i < words.length; i += MEM_PAGE_SIZE) pages[String(i / MEM_PAGE_SIZE)] = words.slice(i, i + MEM_PAGE_SIZE);
-  return s.add('rom', { id, configure: (c) => configureRam(c, { addrWidth: addrBits, dataWidth: dataBits }), state: { memPages: pages } });
+  // memCurrent set from the start: a ROM whose address is still undefined in unit delay's first wave would otherwise
+  // get its state keys in another order than in fast mode (memOut first), which the mode comparisons see as a difference
+  return s.add('rom', { id, configure: (c) => configureRam(c, { addrWidth: addrBits, dataWidth: dataBits }), state: { memPages: pages, memCurrent: 0 } });
 }
 
 /** Pixel `col` of a 16-bit pattern row (2 bits a pixel, pixel i in bits 2i+1:2i): a bit selector of 2-bit groups */
