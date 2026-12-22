@@ -61,8 +61,9 @@ function soundIn(log: [number, number][], from: number): { notes: number[]; cycl
   if (start < 0 || end < 0) return null;
   return { notes: log.slice(start, end).map(([, v]) => v), cycles: log[end][0] - log[start][0] };
 }
-/** Checks that a sound from log entry `from` on played `want` and went quiet within `max` cycles */
-const heard = (log: [number, number][], from: number, want: number[], max: number, what: string) => {
+/** Runs until a sound from log entry `from` on has gone quiet; checks that it played `want` and took at most `max` cycles */
+const heard = (m: Machine, log: [number, number][], from: number, want: number[], max: number, what: string) => {
+  m.until(() => soundIn(log, from) !== null, 20_000, 5);
   const s = soundIn(log, from);
   check(!!s && JSON.stringify(s.notes) === JSON.stringify(want), `${what}: the buzzer played ${JSON.stringify(s?.notes.map(hex))}, want ${JSON.stringify(want.map(hex))}`);
   check(!!s && s.cycles <= max, `${what}: the sound took ${s?.cycles} cycles, want at most ${Math.round(max)}`);
@@ -98,7 +99,7 @@ async function snake() {
     }
     const perStep = (m.cycles - c0) / 8;
     // the start jingle (C4 G4 C5, a step a note, the last two) went quiet within its four steps
-    heard(log, 0, [T(0), T(4), T(7)], 5 * perStep, 'snake: start sound');
+    heard(m, log, 0, [T(0), T(4), T(7)], 5 * perStep, 'snake: start sound');
     check(h0?.[1] === 16 && h0?.[0] > 8, `snake: the head should go right along row 16, is at ${h0}`);
     notes.push(`${perStep.toFixed(0)} instructions a step`);
     // ---- reaction to the buttons and the joystick ----
@@ -143,9 +144,8 @@ async function snake() {
       );
       check(ok, `snake: food ${eaten} not eaten (OUT ${hex(m.out())}, TTY ${JSON.stringify(m.tty())}, halt ${JSON.stringify(m.halt())}, PC ${hex(outputOf(m.part("rv_pcu")))})\n${screenText(m.screen())}`);
       // a rising blip (C5 G5, a step each) on eating
-      m.until(() => soundIn(log, from) !== null, 4 * perStep, 5);
       check(log.slice(from).every(([, v]) => v === 0 || v === T(7) || v === T(11)), `snake: food ${eaten}: a sound before eating`);
-      heard(log, from, [T(7), T(11)], 3 * perStep, `snake: food ${eaten} sound`);
+      heard(m, log, from, [T(7), T(11)], 3 * perStep, `snake: food ${eaten} sound`);
     }
     hold(null);
     check(cellsOf(m.screen(), GREEN).length === 2 + 3 * 2 - 0 || cellsOf(m.screen(), GREEN).length >= 6, `snake: the snake did not grow (${cellsOf(m.screen(), GREEN).length} body cells)`);
@@ -158,7 +158,7 @@ async function snake() {
     check(m.halt() === null, 'snake: the program ended at GAME OVER');
     m.run(500);
     // a falling tune (C5 G4 C4) at GAME OVER, gone quiet while the game waits for A (the test build's steps take no time)
-    heard(log, crash, [T(7), T(4), T(0)], 1000, 'snake: GAME OVER sound');
+    heard(m, log, crash, [T(7), T(4), T(0)], 1000, 'snake: GAME OVER sound');
     check(outputOf(m.part('rv_tone')) === 0, 'snake: the buzzer still sounds while waiting for A');
     m.button('rv_btn_a', true);
     m.run(300);
@@ -174,8 +174,10 @@ async function snake() {
 
 // ---------------------------------------------------------------------------------------------------------------
 const WELL = { x: 11, y: 6, cols: 10, rows: 20 };
+const LANDING = 1000;
 async function blocks() {
   const m = new Machine(rv32iGame(), await compile(root, sampleFiles('blocks'), ['LDS_TEST']));
+  const log = toneLog(m);
   timed(m, () => {
     /** The well's cells: colour by [col][row] */
     const well = () => {
@@ -210,6 +212,7 @@ async function blocks() {
     };
     for (const [i, target] of [0, 2, 4, 6, 8].entries()) {
       if (i > 0) check(m.until(() => cells(YELLOW).some(([, r]) => r === 0), 20_000), `blocks: O piece ${i + 1} did not come`);
+      const moves = log.length;
       // the falling piece's column, read while all four of its cells show (not halfway through a redraw)
       const moving = () => cells(YELLOW).filter(([, r]) => r < 16);
       const column = () => {
@@ -223,8 +226,14 @@ async function blocks() {
         press(right ? 'rv_btn_right' : 'rv_btn_left', () => moving().length === 4 && minCol(moving()) === col + (right ? 1 : -1), `blocks: the piece did not move ${right ? 'right' : 'left'}`);
       }
       check(column() === target, `blocks: O piece ${i + 1} is not at column ${target}`);
+      check(log.slice(moves).every(([, v]) => v === 0), `blocks: O piece ${i + 1}: a sound on moving sideways`);
       const before = m.out();
+      const drop = log.length;
       press('rv_btn_b', () => m.out() !== before, `blocks: B did not drop O piece ${i + 1}:\n${screenText(m.screen())}`);
+      // a low blip (C4, a frame) as a piece lands; the fifth fills two rows: E5 G5 C6, a frame a note. The frame a
+      // piece lands in settles it, brings the next one and draws the preview: up to LANDING cycles
+      if (i < 4) heard(m, log, drop, [T(0)], LANDING, `blocks: O piece ${i + 1} landing sound`);
+      else heard(m, log, drop, [T(9), T(11), T(14)], LANDING + 3 * perFrame0, 'blocks: two-row sound');
     }
     check(m.out() === bcd(35), `blocks: score ${hex(m.out())} after five O pieces and two rows, want 0x35`);
     check(cells(YELLOW).length === 0, `blocks: the two full rows were not cleared:\n${screenText(m.screen())}`);
@@ -234,9 +243,14 @@ async function blocks() {
     check(m.until(() => cells(WHITE).length === 4, 5000), 'blocks: no L piece after the O pieces');
     const shape = () => JSON.stringify(cells(WHITE).map(([c, r]) => [c - minCol(cells(WHITE)), r - Math.min(...cells(WHITE).map((x) => x[1]))]).sort());
     const before = shape();
+    const turned = log.length;
     press('rv_btn_a', () => cells(WHITE).length === 4 && shape() !== before, 'blocks: A did not turn the piece');
+    // a tick (C6, a frame) on a turn
+    heard(m, log, turned, [T(14)], 2 * perFrame0, 'blocks: turn sound');
     // ---- drop the rest without moving them until the well fills up ----
+    let last = 0;
     for (let n = 0; n < 40 && !m.tty().includes('GAME OVER'); n++) {
+      last = log.length;
       const score = m.out();
       m.button('rv_btn_b', true);
       m.until(() => m.out() !== score || m.tty().includes('GAME OVER'), 20_000, 10);
@@ -248,6 +262,11 @@ async function blocks() {
     check(!!over, `blocks: no GAME OVER on the TTY:\n${m.tty()}`);
     if (over) check(bcd(Number(over[1])) === m.out() && over[2] === '2', `blocks: GAME OVER says ${over[0]}, OUT ${hex(m.out())}`);
     m.run(300);
+    // a falling tune (C5 G4 C4) at GAME OVER, right after the last piece's blip, gone quiet while the game waits for A
+    const end = log.findIndex(([, v], i) => i >= last && v === T(7));
+    check(end > last && log[end - 1][1] === T(0), `blocks: the last piece did not blip before GAME OVER: ${JSON.stringify(log.slice(last))}`);
+    heard(m, log, end, [T(7), T(4), T(0)], 2000, 'blocks: GAME OVER sound');
+    check(m.word('rv_tone') === 0, 'blocks: the buzzer still sounds while waiting for A');
     m.button('rv_btn_a', true);
     m.run(300);
     m.button('rv_btn_a', false);

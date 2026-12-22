@@ -3,7 +3,8 @@
 export const BLOCKS_C = String.raw`// Falling blocks for the RV32I Game Console.
 // LEFT / RIGHT move the piece, A or UP turns it, DOWN drops it faster, B drops it at once. A full row clears.
 // The score is on the hex digits (in decimal): 1 a piece, 10 / 30 / 60 / 100 for 1 / 2 / 3 / 4 rows at once.
-// After GAME OVER press A for a new game.
+// After GAME OVER press A for a new game. The buzzer ticks on a turn, blips when a piece lands, runs up a scale
+// when rows clear (longer for more rows) and plays a falling tune at GAME OVER.
 //
 // The circuit runs a few thousand instructions a second, so only cells that change are drawn: a moving piece
 // redraws its four cells, and after a row clears only the rows that hold blocks are compared with what the screen
@@ -46,6 +47,32 @@ static unsigned int score, lines, seed = 0x9e3779b9u;
 #ifdef LDS_TEST
 static unsigned int dealt;
 #endif
+
+/* Sounds: a note a frame (0x10 | note 0..14, as play_tone takes it), 0 ends one. The game loop moves them on, so
+   a sound never holds the game up. */
+#define N(note) (0x10 | (note))
+static const unsigned char TURN_SOUND[] = {N(14), 0};
+static const unsigned char LAND_SOUND[] = {N(0), 0};
+static const unsigned char CLEAR_SOUND[] = {N(4), N(7), N(9), N(11), N(14), 0}; /* n rows: the last n + 1 notes */
+static const unsigned char OVER_SOUND[] = {N(7), N(7), N(4), N(4), N(0), N(0), N(0), 0};
+static const unsigned char *sound; /* the note playing, 0 when quiet */
+
+/* The next note of the sound playing */
+static void sound_step(void) {
+  unsigned int n = *sound;
+  if (n) {
+    play_tone(n);
+    sound++;
+  } else {
+    stop_tone();
+    sound = 0;
+  }
+}
+
+static void play(const unsigned char *s) {
+  sound = s;
+  sound_step();
+}
 
 static unsigned int random_bits(void) {
   seed ^= seed << 13;
@@ -160,11 +187,20 @@ static void settle(void) {
   lines += (unsigned int)cleared;
   out_decimal(score);
   if (cleared) {
-    play_tone(12);
+    play(CLEAR_SOUND + 4 - cleared);
     redraw_well();
   } else {
-    play_tone(2);
+    play(LAND_SOUND);
   }
+}
+
+/* Waits until A is pressed (want 1) or let go (want 0), the sound going on a note a frame meanwhile */
+static void wait_a(unsigned int want, unsigned int *next) {
+  while (!(read_input() & BTN_A) != !want)
+    if (sound && (int)(cycles() - *next) >= 0) {
+      *next += FRAME_CYCLES;
+      sound_step();
+    }
 }
 
 static void new_game(void) {
@@ -200,13 +236,14 @@ int main(void) {
         if ((int)(cycles() - next) > 0) next = cycles();
         unsigned int pressed = keys & ~held;
         held = keys;
-        stop_tone();
+        if (sound) sound_step();
         int x = px, t = turn;
         if (pressed & BTN_LEFT) x--;
         if (pressed & BTN_RIGHT) x++;
         if (pressed & (BTN_A | BTN_UP)) t = (t + 1) & 3;
         if ((x != px || t != turn) && fits(t, x, py)) {
           show_piece(LDS_BLACK);
+          if (t != turn) play(TURN_SOUND);
           px = x;
           turn = t;
           show_piece(color[piece]);
@@ -226,19 +263,20 @@ int main(void) {
       }
       settle();
     }
-    play_tone(0);
+    play(OVER_SOUND);
     print("GAME OVER  score ");
     print_int((int)score);
     print("  rows ");
     print_int((int)lines);
     putchar('\n');
     puts("A: play again");
-    while (!(read_input() & BTN_A)) {
-    }
+    next = cycles() + FRAME_CYCLES;
+    wait_a(1, &next);
     seed ^= cycles();
     if (!seed) seed = 1;
-    while (read_input() & BTN_A) {
-    }
+    wait_a(0, &next);
+    stop_tone();
+    sound = 0;
   }
 }
 `;
