@@ -61,6 +61,16 @@ function icOutput(c: C, name: string): number {
   return def.ports.filter((p) => p.type === 'output').findIndex((p) => p.name.toUpperCase() === name);
 }
 
+/**
+ * The PC output of an IC that is a processor: its "PC" output, or for one labelled CPU (the build-it-yourself
+ * skeleton's empty CPU) its instruction address "iAddr"; -1 when it has none
+ */
+function icPcOutput(c: C, up: string): number {
+  if (up !== RV32I_LABELS.pcu && up !== 'PC' && up !== 'CPU') return -1;
+  const k = icOutput(c, 'PC');
+  return k >= 0 || up !== 'CPU' ? k : icOutput(c, 'IADDR');
+}
+
 /** A part that holds a value on its first output (a register, a counter, any part with an output) */
 const hasOutput = (c: C): boolean => c.outputs.length > 0;
 
@@ -84,8 +94,8 @@ export function findDebugTarget(components: readonly C[]): DebugTarget {
     const up = label.toUpperCase();
     if (!t.pc) {
       if (c.type === 'subcircuit') {
-        const k = icOutput(c, 'PC');
-        if (k >= 0 && (up === RV32I_LABELS.pcu || up === 'PC' || up === 'CPU')) t.pc = { id: c.id, idx: k };
+        const k = icPcOutput(c, up);
+        if (k >= 0) t.pc = { id: c.id, idx: k };
       } else if (up === 'PC' && hasOutput(c)) t.pc = { id: c.id, idx: 0 };
     }
     if (!t.imem && up === RV32I_LABELS.rom && (c.type === 'rom' || c.type === 'ram')) t.imem = c.id;
@@ -116,8 +126,7 @@ export function findPcProbe(components: readonly C[]): DebugProbe | null {
   for (const c of components) {
     const up = (c.label ?? '').trim().toUpperCase();
     if (c.type === 'subcircuit') {
-      if (up !== RV32I_LABELS.pcu && up !== 'PC' && up !== 'CPU') continue;
-      const k = icOutput(c, 'PC');
+      const k = icPcOutput(c, up);
       if (k >= 0) return { id: c.id, idx: k };
     } else if (up === 'PC' && hasOutput(c)) return { id: c.id, idx: 0 };
   }

@@ -17,7 +17,8 @@ import { isRv32iReset, rv32iImageFromElf, withRv32iImage, type Rv32iMemoryImage 
 import { Rv32imCore } from '../../src/soc/rv32im/cpu';
 import { disassembleWord } from '../../src/soc/rv32im/disasm';
 import { RefBus, RV32I_RAM_BYTES, RV32I_ROM_BYTES } from '../rv32i/refBus';
-import { debuggable, findDebugTarget, registerOf, withDebugRole, type DebugTarget } from '../../src/rv32iDebug/target';
+import { rv32iSkeleton as skeleton } from '../../src/presets/rv32i/skeleton';
+import { debuggable, findDebugTarget, findPcProbe, registerOf, withDebugRole, type DebugTarget } from '../../src/rv32iDebug/target';
 import { memWord, probeWord, readSnapshot } from '../../src/rv32iDebug/read';
 import { SymbolTable, listing } from '../../src/rv32iDebug/symbols';
 import { stepInstruction, watchPc, type BreakWatch } from '../../src/rv32iDebug/run';
@@ -121,6 +122,16 @@ setKernelRuns(true);
   check('role: cleared', findDebugTarget(withDebugRole(moved, 'rv_exit', null)).pc?.id === 'rv_pcu');
   const reg = findDebugTarget(withDebugRole(t0.components, 'rv_out', 'x7'));
   check('role: register on a top-level part', reg.regs[7]?.id === 'rv_out' && !reg.regs[7].inner);
+}
+
+// ---- 1b. the build-it-yourself skeleton: the PC is its CPU's iAddr ----
+{
+  const sk = skeleton();
+  sk.subcircuits.forEach(registerSubcircuit);
+  const t = findDebugTarget(sk.components);
+  const cpu = sk.components.find((c) => c.label === 'CPU' && c.type === 'subcircuit');
+  check('skeleton: PC on the CPU IC iAddr', !!cpu && t.pc?.id === cpu.id && findPcProbe(sk.components)?.id === cpu.id, JSON.stringify(t.pc));
+  check('skeleton: IMEM and DMEM', t.imem !== null && t.dmem !== null, `${t.imem} ${t.dmem}`);
 }
 
 // ---- 2. symbols ----
