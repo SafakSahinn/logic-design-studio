@@ -280,6 +280,20 @@
         "gpu_screen": "16x16 RGB Video Display"
       }
     },
+    "graphics3d_shapes_demo": {
+      "name": "3D Graphics Chip: Rotating Triangle, Square, Pyramid and Cube",
+      "description": "A 3D graphics chip draws four rotating shapes on its 128x128 screen. An 11-bit counter steps a 2048-word ROM that holds a program of 64 frames, 32 commands each; a splitter divides each 20-bit word into DATA (bits 15-0) and CMD (bits 19-16, shown on the hex digit), and every rising clock edge runs one command. Each frame clears the screen (CLEAR), sets the size (SCALE), then for every shape sets its colour, rotation about X, Y and Z and position and draws it (DRAW), and finally shows the finished picture with PRESENT: the chip is double buffered, so the screen never shows a frame half drawn. The chip computes everything with integers: a sine table for the rotations, a perspective divide, back faces of the pyramid and cube culled, flat shading and a depth buffer. At 1000 Hz that is about 31 frames a second; the button starts over from a black screen.",
+      "labels": {
+        "g3d_clk": "Command Clock (CLK)",
+        "g3d_rst": "Start Over (RST)",
+        "g3d_we": "Write Enable (WE=1)",
+        "g3d_cnt": "Command Counter",
+        "g3d_rom": "Command Program ROM (64 frames x 32)",
+        "g3d_split": "DATA / CMD",
+        "g3d_cmd": "Command (CMD)",
+        "g3d_chip": "3D Graphics Chip (128x128)"
+      }
+    },
     "bus_split_join": {
       "name": "Multi-Bit: Splitting and Joining an 8-Bit Bus (Splitter)",
       "description": "A splitter divides an 8-bit bus into two 4-bit halves; each half goes over a single 4-bit wire to its own hex display. A west-facing splitter joins the same halves back into 8 bits with their places swapped (A5 → 5A). The splitter works both ways: the same part both splits and joins.",

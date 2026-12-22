@@ -63,6 +63,8 @@ import { rv32iGame } from '../presets/rv32i/game';
 import { rv32iSkeleton } from '../presets/rv32i/skeleton';
 import { lds16Preset } from '../ownIsa/sample/preset';
 import { handCopies } from './handedCopies';
+import { configureG3d } from '../parts/graphics3d/model';
+import { g3dDemoProgram } from '../parts/graphics3d/demo';
 export {
   ALU_OP_BITS,
   ALU_OPS,
@@ -3345,6 +3347,49 @@ function rgbMatrixPreset(): RawPreset {
   };
 }
 
+function graphics3dPreset(): RawPreset {
+  // 3D graphics chip: an 11-bit counter steps a 2048 x 20 ROM holding 64 frames of 32 commands (graphics3d/demo.ts);
+  // a splitter gives the chip DATA (bits 15:0) and CMD (bits 19:16), and every rising clock edge runs one command.
+  // Each frame clears the screen, draws the triangle, square, pyramid and cube turned a little further and shows the
+  // finished frame with PRESENT; the button starts over from a black screen
+  const clk = busPart('clock', 40, 60, FROM_DICT, 'g3d_clk', { state: { frequencyHz: 1000 } });
+  const rst = busPart('pushbutton', 40, 180, FROM_DICT, 'g3d_rst');
+  const we = busPart('vcc', 40, 300, FROM_DICT, 'g3d_we');
+  const cnt = busPart('counter', 160, 60, FROM_DICT, 'g3d_cnt', { configure: (c) => configureMem(c, { width: 11 }) });
+  const program = g3dDemoProgram();
+  const pages: Record<string, number[]> = {};
+  for (let i = 0; i < program.length; i += MEM_PAGE_SIZE) pages[String(i / MEM_PAGE_SIZE)] = program.slice(i, i + MEM_PAGE_SIZE);
+  const rom = busPart('rom', 340, 60, FROM_DICT, 'g3d_rom', {
+    configure: (c) => configureRam(c, { addrWidth: 11, dataWidth: 20 }),
+    state: { memPages: pages },
+  });
+  const split = busPart('splitter', 560, 80, FROM_DICT, 'g3d_split', {
+    splitter: { incoming: 20, fanout: 2, appear: 'right', bitEnd: [...Array<number>(16).fill(1), ...Array<number>(4).fill(2)] },
+  });
+  const cmd = hexDigitPart(560, 220, FROM_DICT, 'g3d_cmd');
+  const chip = busPart('graphics3d', 700, 40, FROM_DICT, 'g3d_chip', {
+    configure: (c) => configureG3d(c, { width: 128, height: 128, scale: 1 }),
+    state: { labelPos: 'top' },
+  });
+  const { wires, link } = busWires();
+  link(clk, clk.outputs[0], cnt, pk(cnt, 'clk'));
+  link(rst, rst.outputs[0], cnt, pk(cnt, 'clr'));
+  link(cnt, pk(cnt, 'q'), rom, pk(rom, 'a'));
+  link(rom, pk(rom, 'd'), split, split.inputs[0]);
+  link(split, split.outputs[0], chip, pk(chip, 'data'));
+  link(split, split.outputs[1], chip, pk(chip, 'cmd'));
+  link(split, split.outputs[1], cmd, pk(cmd, 'in'));
+  link(clk, clk.outputs[0], chip, pk(chip, 'clk'));
+  link(we, we.outputs[0], chip, pk(chip, 'we'));
+  link(rst, rst.outputs[0], chip, pk(chip, 'rst'));
+  return {
+    id: 'graphics3d_shapes_demo',
+    category: 'music_graphics',
+    components: [clk, rst, we, cnt, rom, split, cmd, chip],
+    wires,
+  };
+}
+
 function busAluPreset(): RawPreset {
   const a = busPart('switch', 60, 120, FROM_DICT, 'bal_a', { width: 4, state: { inputValue: 7 } });
   const b = busPart('switch', 60, 220, FROM_DICT, 'bal_b', { width: 4, state: { inputValue: 5 } });
@@ -3593,6 +3638,7 @@ const RAW_CIRCUIT_PRESETS: RawPreset[] = [
   dotMatrixPreset(),
   asciiKeyboardPreset(),
   rgbMatrixPreset(),
+  graphics3dPreset(),
   busSplitJoinPreset(),
   busAluPreset(),
   busSignExtendPreset(),

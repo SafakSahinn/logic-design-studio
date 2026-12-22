@@ -280,6 +280,20 @@
         "gpu_screen": "16x16 RGB Video Ekranı"
       }
     },
+    "graphics3d_shapes_demo": {
+      "name": "3D Grafik Çipi: Dönen Üçgen, Kare, Piramit ve Küp",
+      "description": "Bir 3D grafik çipi 128x128 ekranına dönen dört şekil çizer. 11 bitlik bir sayaç, her biri 32 komutluk 64 karelik bir program tutan 2048 kelimelik ROM'u adım adım okur; bir ayırıcı her 20 bitlik kelimeyi DATA (bit 15-0) ve CMD (bit 19-16, onaltılık göstergede görünür) olarak böler ve saatin her yükselen kenarında bir komut çalışır. Her kare ekranı temizler (CLEAR), boyutu ayarlar (SCALE), sonra her şekil için rengini, X, Y ve Z eksenleri etrafındaki dönüşünü ve konumunu ayarlayıp onu çizer (DRAW), en sonunda bitmiş resmi PRESENT ile gösterir: çip çift tamponludur, bu yüzden ekran hiçbir zaman yarım çizilmiş bir kare göstermez. Çip her şeyi tam sayılarla hesaplar: dönüşler için sinüs tablosu, perspektif bölmesi, piramit ve küpün arka yüzlerinin atlanması, düz gölgelendirme ve derinlik tamponu. 1000 Hz'de bu saniyede yaklaşık 31 karedir; düğme siyah ekrandan yeniden başlatır.",
+      "labels": {
+        "g3d_clk": "Komut Saati (CLK)",
+        "g3d_rst": "Baştan Başla (RST)",
+        "g3d_we": "Yazma İzni (WE=1)",
+        "g3d_cnt": "Komut Sayacı",
+        "g3d_rom": "Komut Programı ROM'u (64 kare x 32)",
+        "g3d_split": "DATA / CMD",
+        "g3d_cmd": "Komut (CMD)",
+        "g3d_chip": "3D Grafik Çipi (128x128)"
+      }
+    },
     "bus_split_join": {
       "name": "Çok Bitli: 8-Bit Veri Yolunu Bölme ve Birleştirme (Splitter)",
       "description": "8 bitlik bir veri yolu splitter ile iki 4 bitlik yarıma bölünür; her yarım 4 bitlik tek telle kendi Hex ekranına gider. Aynı yarımlar, batıya bakan bir splitter ile yer değiştirerek yeniden 8 bite birleştirilir (A5 → 5A). Splitter iki yönlüdür: aynı parça hem ayırır hem birleştirir.",
