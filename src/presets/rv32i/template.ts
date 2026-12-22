@@ -15,12 +15,9 @@ import { Sheet, type Pin } from './sheet';
 import { rv32iUnits } from './units';
 import { RV32I_DEMO_WORDS } from './demo';
 
-import { RV32I_MEM_ADDR_BITS, RV32I_MMIO } from './memoryMap';
+import { RV32I_LABELS, RV32I_MEM_ADDR_BITS, RV32I_MMIO } from './memoryMap';
 
-export { RV32I_ROM_BASE, RV32I_RAM_BASE, RV32I_MMIO_BASE, RV32I_MEM_ADDR_BITS, RV32I_MMIO } from './memoryMap';
-
-/** Labels the tests and the debugger (C-5) find the parts by */
-export const RV32I_LABELS = { rom: 'IMEM', ram: 'DMEM', pcu: 'PCU', regs: 'REGS', halt: 'HALTED', out: 'OUT', exit: 'EXIT', tty: 'TTY', cycles: 'CYCLES' } as const;
+export { RV32I_ROM_BASE, RV32I_RAM_BASE, RV32I_MMIO_BASE, RV32I_MEM_ADDR_BITS, RV32I_MMIO, RV32I_LABELS } from './memoryMap';
 
 /** ROM / RAM pages for words from word address 0 */
 export function memPagesOf(words: readonly number[]): Record<string, number[]> {
@@ -48,7 +45,7 @@ export function rv32iTemplate(program: readonly number[] = RV32I_DEMO_WORDS, dat
   s.col(0);
   const clkPart = s.add('clock', { label: 'CLK', id: 'clk' });
   const clk: Pin = [clkPart, 'out'];
-  const rstPart = s.add('pushbutton', { label: 'RESET', id: 'reset' });
+  const rstPart = s.add('pushbutton', { label: RV32I_LABELS.reset, id: 'reset' });
   const rst: Pin = [rstPart, 'out'];
 
   // ---- fetch ----

@@ -3,7 +3,10 @@
 //   2. the reducer: add, rename, remove, edit, select, optimization, sync; refused actions return the same object
 //   3. limits (files, bytes per file, bytes in all, no source) and the reading of saved programs
 //   4. dictionaries: every problem code has an en and a tr message with the same placeholders
-//   5. with clang installed: the default main.c compiles without a diagnostic at every level and runs to EXIT 0
+//   5. loading into the template (C-4b): ROM / RAM pages of a program image, its range checks, the template's
+//      ROM / RAM found on a canvas and given the image, RESET putting it back
+//   6. with clang installed: the default main.c compiles without a diagnostic at every level, and runs to EXIT 0
+//      from the ROM / RAM pages the load makes
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import {
@@ -26,6 +29,14 @@ import { programFromElf } from '../../src/soc/program';
 import { Rv32imCore } from '../../src/soc/rv32im/cpu';
 import { RV32I_RAM_BASE } from '../../src/presets/rv32i/memoryMap';
 import { RefBus, RV32I_RAM_BYTES, RV32I_ROM_BYTES } from '../rv32i/refBus';
+import { findRv32iTemplate, rv32iImage, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iMemoryImage } from '../../src/rv32iProgram/load';
+// a localStorage for the subcircuit library, and the engine before the template, which its preset list builds
+// (as tests/rv32i/lockstep.ts)
+import '../fast-diff/det';
+import '../../src/utils/circuitEngine';
+import { rv32iTemplate } from '../../src/presets/rv32i/template';
+import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
+import type { ProgramImage } from '../../src/soc/program';
 
 const root = resolve(process.argv[2] ?? '.');
 const load = createRequire(join(root, 'package.json'));
@@ -162,15 +173,87 @@ for (const c of codes) {
   check(`message ${c} in en and tr, same placeholders`, typeof e === 'string' && typeof t === 'string' && holes(e) === holes(t), { e, t });
 }
 
-// ---- 5. the default program, compiled
+for (const k of ['outside', 'entry', 'empty', 'noTemplate', 'manyTemplates']) {
+  const e = lookup(en, `load.error.${k}`);
+  const t = lookup(tr, `load.error.${k}`);
+  check(`message load.error.${k} in en and tr, same placeholders`, typeof e === 'string' && typeof t === 'string' && holes(e) === holes(t), { e, t });
+}
+for (const k of ['load.run', 'load.file', 'load.afterCompile', 'load.done', 'load.doneFile', 'load.readError', 'fast.text', 'fast.switch', 'fast.keep', 'fast.never', 'fast.switched']) {
+  const e = lookup(en, k);
+  const t = lookup(tr, k);
+  check(`message ${k} in en and tr, same placeholders`, typeof e === 'string' && typeof t === 'string' && holes(e) === holes(t), { e, t });
+}
+
+// ---- 5. loading into the template
+/** The bytes of pages, as a memory of `bytes` */
+function bytesOf(pages: Record<string, number[]>, bytes: number): Uint8Array {
+  const out = new Uint8Array(bytes);
+  for (const [k, page] of Object.entries(pages))
+    page.forEach((w, i) => {
+      const at = 4 * (Number(k) * MEM_PAGE_SIZE + i);
+      for (let b = 0; b < 4; b++) out[at + b] = (w >>> (8 * b)) & 0xff;
+    });
+  return out;
+}
+const chunk = (address: number, data: number[], zeroFill = 0) => ({ address, data: Uint8Array.from(data), zeroFill });
+const image = (chunks: ReturnType<typeof chunk>[], entry = 0): ProgramImage => ({ entry, chunks, sections: [], symbols: [] });
+{
+  const r = rv32iImage(image([chunk(0, [0x13, 0, 0, 0, 0x73, 0, 0x10, 0]), chunk(RV32I_RAM_BASE + 2, [0xaa, 0xbb, 0xcc], 8), chunk(RV32I_RAM_BASE + 0x2000, [1])]));
+  check('image: words little-endian, unaligned bytes, a page per 4 KB of words', r.ok && r.image.rom['0'][0] === 0x13 && r.image.rom['0'][1] === 0x00100073 && r.image.ram['0'][0] === 0xbbaa0000 && r.image.ram['0'][1] === 0xcc && r.image.ram[String(Math.floor(0x800 / MEM_PAGE_SIZE))]?.[0x800 % MEM_PAGE_SIZE] === 1, r);
+  check('image: byte counts include the zero fill', r.ok && r.image.romBytes === 8 && r.image.ramBytes === 3 + 8 + 1, r.ok && [r.image.romBytes, r.image.ramBytes]);
+  const at = (c: ReturnType<typeof chunk>[], entry = 0) => {
+    const x = rv32iImage(image(c, entry));
+    return x.ok ? 'ok' : x.problem.code;
+  };
+  check('image: the last ROM byte fits', at([chunk(0xfffc, [1, 2, 3, 4])]) === 'ok');
+  check('image: past the ROM is outside', at([chunk(0xfffc, [1, 2, 3, 4, 5])]) === 'outside');
+  check('image: past the RAM (zero fill) is outside', at([chunk(0, [1]), chunk(RV32I_RAM_BASE + 0xfff0, [1], 16)]) === 'outside');
+  check('image: between ROM and RAM is outside', at([chunk(0, [1]), chunk(0x0001_0000, [1])]) === 'outside');
+  check('image: MMIO is outside', at([chunk(0, [1]), chunk(0xf000_0000, [1])]) === 'outside');
+  check('image: no ROM code is empty', at([chunk(RV32I_RAM_BASE, [1])]) === 'empty');
+  check('image: an entry other than 0 is refused', at([chunk(0, [1])], 4) === 'entry');
+  check('elf: not an ELF', (() => {
+    const x = rv32iImageFromElf(Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52]));
+    return !x.ok && x.problem.code === 'elf' && x.problem.elf.code === 'notElf';
+  })());
+
+  const t = rv32iTemplate();
+  const found = findRv32iTemplate(t.components);
+  check('template: ROM, RAM and RESET found', !('code' in found) && found.rom.id === 'rv_imem' && found.ram.id === 'rv_dmem' && found.reset?.id === 'rv_reset', 'code' in found ? found : [found.rom.id, found.ram.id, found.reset?.id]);
+  const noCode = (x: unknown) => (x && typeof x === 'object' && 'code' in x ? (x as { code: string }).code : null);
+  check('template: none on the canvas', noCode(findRv32iTemplate(t.components.filter((c) => c.id !== 'rv_dmem'))) === 'noTemplate');
+  check('template: two on the canvas', noCode(findRv32iTemplate([...t.components, ...t.components.map((c) => ({ ...c, id: c.id + '2' }))])) === 'manyTemplates');
+  if (r.ok) {
+    const img: Rv32iMemoryImage = r.image;
+    const loaded = withRv32iImage(t.components, img);
+    const ok = Array.isArray(loaded);
+    const byId = (cs: typeof t.components, id: string) => cs.find((c) => c.id === id)!;
+    check('load: ROM and RAM hold the image, live and kept', ok && byId(loaded, 'rv_imem').state.memPages === img.rom && byId(loaded, 'rv_imem').state.loadedPages === img.rom && byId(loaded, 'rv_dmem').state.memPages === img.ram && byId(loaded, 'rv_dmem').state.loadedPages === img.ram);
+    check('load: other parts untouched', ok && loaded.every((c, i) => c === t.components[i] || c.id === 'rv_imem' || c.id === 'rv_dmem'));
+    if (ok) {
+      check('reset: nothing to do while the contents are the loaded ones', withLoadedPagesRestored(loaded) === loaded);
+      const ran = loaded.map((c) => (c.id === 'rv_dmem' ? { ...c, state: { ...c.state, memPages: { '0': new Array<number>(MEM_PAGE_SIZE).fill(7) } } } : c));
+      const back = withLoadedPagesRestored(ran);
+      check('reset: a written RAM gets the loaded contents back', byId([...back], 'rv_dmem').state.memPages === img.ram && byId([...back], 'rv_imem') === byId(ran, 'rv_imem'));
+    }
+  }
+}
+
+// ---- 6. the default program, compiled
 function run(elf: Uint8Array) {
   const prog = programFromElf(readElf(elf, { machine: EM_RISCV, littleEndian: true }));
-  const rom = new Uint8Array(RV32I_ROM_BYTES);
-  const ram = new Uint8Array(RV32I_RAM_BYTES);
+  // the ROM and RAM as the load fills them, checked against the ELF's chunks
+  const loaded = rv32iImageFromElf(elf);
+  if (!loaded.ok) throw new Error(`load: ${loaded.problem.code}`);
+  const rom = bytesOf(loaded.image.rom, RV32I_ROM_BYTES);
+  const ram = bytesOf(loaded.image.ram, RV32I_RAM_BYTES);
+  const romRef = new Uint8Array(RV32I_ROM_BYTES);
+  const ramRef = new Uint8Array(RV32I_RAM_BYTES);
   for (const ch of prog.chunks) {
-    if (ch.address >>> 28 === RV32I_RAM_BASE >>> 28) ram.set(ch.data, ch.address - RV32I_RAM_BASE);
-    else rom.set(ch.data, ch.address);
+    if (ch.address >>> 28 === RV32I_RAM_BASE >>> 28) ramRef.set(ch.data, ch.address - RV32I_RAM_BASE);
+    else romRef.set(ch.data, ch.address);
   }
+  check('load of a compiled ELF: the same bytes as its chunks', rom.every((b, i) => b === romRef[i]) && ram.every((b, i) => b === ramRef[i]));
   const bus = new RefBus(rom, ram);
   const core = new Rv32imCore(bus);
   bus.fetchPc = () => core.pc;

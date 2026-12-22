@@ -124,5 +124,31 @@
     "search-dir": "araç klasörü",
     "path": "PATH",
     "install": "LLVM kurulumu"
+  },
+  "load": {
+    "run": "Devreye yükle",
+    "runTitle": "Son derlemenin programını şablonun ROM ve RAM'ine yazar ve işlemciyi sıfırlar",
+    "file": "ELF yükle…",
+    "fileTitle": "Diskteki bir RV32I ELF dosyasını şablonun ROM ve RAM'ine yükler",
+    "afterCompile": "Derleyince yükle",
+    "afterCompileTitle": "Başarılı her derlemeyi hemen devreye yükler",
+    "done": "Devreye yüklendi: ROM'a {{rom}} bayt, RAM'e {{ram}} bayt; işlemci sıfırlandı",
+    "doneFile": "{{file}} yüklendi: ROM'a {{rom}} bayt, RAM'e {{ram}} bayt; işlemci sıfırlandı",
+    "readError": "\"{{file}}\" okunamadı",
+    "error": {
+      "outside": "Programın {{start}} - {{end}} aralığında baytları var; bu aralık ROM'un (0x00000000, 64 KB) ve RAM'in (0x10000000, 64 KB) dışında",
+      "entry": "Program {{entry}} adresinden başlıyor, ama şablon 0x00000000'dan başlar (lds-rv32i.ld ile bağlayın)",
+      "empty": "Programda ROM'a gidecek kod yok",
+      "noTemplate": "Tuvalde RV32I şablonu yok (IMEM etiketli bir ROM ve DMEM etiketli bir RAM): önce işlemci kategorisinden yerleştirin",
+      "manyTemplates": "Tuvalde birden fazla RV32I şablonu var: programın gideceği yer tek olsun diye birini bırakın"
+    }
+  },
+  "fast": {
+    "text": "Program yüklendi. Şablon hızlı mod dışında çok yavaş çalışır ('zamanlı' modda yaklaşık 30 Hz).",
+    "switch": "Hızlı moda geç",
+    "keep": "Böyle kalsın",
+    "never": "Bir daha sorma",
+    "neverTitle": "Bundan sonra her yüklemede zamanlama olduğu gibi kalsın",
+    "switched": "Hızlı mod açık"
   }
 }

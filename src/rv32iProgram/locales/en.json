@@ -124,5 +124,31 @@
     "search-dir": "tool folder",
     "path": "PATH",
     "install": "LLVM install"
+  },
+  "load": {
+    "run": "Load into circuit",
+    "runTitle": "Put the last compile's program into the template's ROM and RAM and reset the processor",
+    "file": "Load ELF…",
+    "fileTitle": "Load an RV32I ELF file from disk into the template's ROM and RAM",
+    "afterCompile": "Load after compiling",
+    "afterCompileTitle": "Put each successful compile into the circuit at once",
+    "done": "Loaded into the circuit: {{rom}} bytes in ROM, {{ram}} bytes in RAM; the processor was reset",
+    "doneFile": "{{file}} loaded: {{rom}} bytes in ROM, {{ram}} bytes in RAM; the processor was reset",
+    "readError": "\"{{file}}\" could not be read",
+    "error": {
+      "outside": "The program has bytes at {{start}} - {{end}}, outside the ROM (0x00000000, 64 KB) and the RAM (0x10000000, 64 KB)",
+      "entry": "The program starts at {{entry}}, but the template starts at 0x00000000 (link it with lds-rv32i.ld)",
+      "empty": "The program has no code for the ROM",
+      "noTemplate": "There is no RV32I template on the canvas (a ROM labelled IMEM and a RAM labelled DMEM): place it from the processor category first",
+      "manyTemplates": "There is more than one RV32I template on the canvas: keep one, so the program has a single place to go"
+    }
+  },
+  "fast": {
+    "text": "Program loaded. Outside fast mode the template runs very slowly (about 30 Hz in 'timed' mode).",
+    "switch": "Switch to fast mode",
+    "keep": "Keep it",
+    "never": "Don't ask again",
+    "neverTitle": "Keep the timing as it is after every load from now on",
+    "switched": "Fast mode is on"
   }
 }

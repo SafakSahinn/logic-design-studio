@@ -13,12 +13,20 @@
 // default) each save compiles, replacing a compile still running. Edits made here are written to the folder. When a
 // save there meets unsaved text here, the save wins and the bar names the file. Closing the window ends the link.
 //
+// "Load into circuit" (C-4b) puts the last compile's ELF into the template's ROM and RAM and resets the processor;
+// "Load after compiling" (on by default) does it after every successful compile, and "Load ELF…" loads a file from
+// disk (the web build too). After a load outside fast mode a bar offers to switch to it, as the template crawls in
+// the other modes; "Don't ask again" is remembered.
+//
 // The program belongs to the circuit and the caller keeps it; every change goes through rv32iProgramReducer. Typing
 // is held in a local draft and handed over after a short pause (and before any other action), so the large canvas
 // component does not render on every key.
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Ban, ChevronDown, ChevronRight, Code2, Download, ExternalLink, FilePlus2, FileUp, FolderOpen, Link2, Pencil, RefreshCw, Save, Trash2, Unlink, X } from 'lucide-react';
+import { Ban, ChevronDown, ChevronRight, Code2, Cpu, Download, ExternalLink, FilePlus2, FileUp, FolderOpen, Gauge, Link2, Pencil, RefreshCw, Save, Trash2, Unlink, Upload, X } from 'lucide-react';
+import i18n from '../../i18n';
+import { MAX_ELF_FILE_BYTES, SOC_NAMESPACE } from '../../soc';
+import type { Rv32iImageResult, Rv32iLoadProblem } from '../load';
 import { saveBinaryFile, saveTextFile } from '../../parts/shared/cExport';
 import {
   RV32I_OPTIMIZATIONS,
@@ -90,6 +98,27 @@ function readCompileOnSave(): boolean {
   }
 }
 
+/** A remembered on/off choice of the window (localStorage), `fallback` until one is made */
+function readFlag(key: string, fallback: boolean): boolean {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v !== '0';
+  } catch {
+    return fallback;
+  }
+}
+function writeFlag(key: string, on: boolean): void {
+  try {
+    localStorage.setItem(key, on ? '1' : '0');
+  } catch {
+    /* kept for this session */
+  }
+}
+/** "Load after compiling": on unless switched off */
+const LOAD_AFTER_COMPILE_KEY = 'lds.rv32iProgram.loadAfterCompile';
+/** The fast-mode offer after a load: shown unless "Don't ask again" was clicked */
+const FAST_OFFER_KEY = 'lds.rv32iProgram.fastOffer';
+
 /** "lib/util.c:12:5" */
 const placeText = (file: string, line: number | null, col: number | null) => `${file}${line != null ? `:${line}` : ''}${line != null && col != null ? `:${col}` : ''}`;
 
@@ -102,6 +131,14 @@ export interface ProgramDialogProps {
   circuitName?: string | null;
   dark: boolean;
   onClose(): void;
+  /**
+   * Puts an ELF into the circuit's RV32I template and resets it (C-4b): the image on success, else why not. Without
+   * it the window has no load controls.
+   */
+  onLoadElf?(elf: Uint8Array): Rv32iImageResult;
+  /** The canvas timing mode: a load outside 'fast' offers onFastMode */
+  timing?: 'unit' | 'timed' | 'fast';
+  onFastMode?(): void;
 }
 
 export function ProgramDialog(props: ProgramDialogProps): ReactNode {
@@ -215,7 +252,9 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
       if (controller.signal.aborted && r.error?.kind !== 'cancelled') return;
       setResult(r);
       setCompiled(Object.fromEntries(now.files.map((f) => [f.name, f.text])));
-      setNotice(summary(r));
+      const done = summary(r);
+      const loaded = r.ok && r.elf && canLoad && loadAfterCompile ? loadElf(r.elf) : null;
+      setNotice(loaded ? { tone: loaded.tone === 'ok' ? (done?.tone ?? 'ok') : loaded.tone, text: `${done?.text ?? ''} · ${loaded.text}` } : done);
     } catch (err) {
       setNotice({ tone: 'err', text: t('compile.failed', { message: err instanceof Error ? err.message : String(err) }) });
     } finally {
@@ -227,6 +266,48 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
   };
 
   const cancel = () => runningRef.current?.abort();
+
+  // Loading into the circuit (C-4b)
+  const { onLoadElf, onFastMode } = props;
+  const canLoad = onLoadElf !== undefined;
+  const [loadAfterCompile, setLoadAfterCompile] = useState(() => readFlag(LOAD_AFTER_COMPILE_KEY, true));
+  const toggleLoadAfterCompile = (on: boolean) => {
+    setLoadAfterCompile(on);
+    writeFlag(LOAD_AFTER_COMPILE_KEY, on);
+  };
+  const [fastOffer, setFastOffer] = useState(false);
+  const problemText = (p: Rv32iLoadProblem): string =>
+    p.code === 'elf' ? i18n.t(`${SOC_NAMESPACE}:elf.error.${p.elf.code}`, p.elf.args) : t(`load.error.${p.code}`, 'params' in p ? p.params : {});
+  /** Loads the ELF (`file`: the name of a file from disk); the outcome as a notice */
+  const loadElf = (elf: Uint8Array, file?: string): Notice => {
+    if (!onLoadElf) return null;
+    const r = onLoadElf(elf);
+    if (!r.ok) {
+      setFastOffer(false);
+      return { tone: 'err', text: problemText(r.problem) };
+    }
+    if (props.timing !== 'fast' && onFastMode && readFlag(FAST_OFFER_KEY, true)) setFastOffer(true);
+    const params = { rom: r.image.romBytes, ram: r.image.ramBytes, file: file ?? '' };
+    return { tone: 'ok', text: t(file ? 'load.doneFile' : 'load.done', params) };
+  };
+  const elfRef = useRef<HTMLInputElement>(null);
+  const loadFile = async (file: File) => {
+    if (file.size > MAX_ELF_FILE_BYTES) return setNotice({ tone: 'err', text: i18n.t(`${SOC_NAMESPACE}:elf.error.tooLarge`) });
+    let bytes: Uint8Array;
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer());
+    } catch {
+      return setNotice({ tone: 'err', text: t('load.readError', { file: file.name }) });
+    }
+    setNotice(loadElf(bytes, file.name));
+  };
+  const switchToFast = () => {
+    onFastMode?.();
+    setFastOffer(false);
+    setNotice({ tone: 'ok', text: t('fast.switched') });
+  };
+  // A switch to fast mode made elsewhere answers the offer too
+  const showFastOffer = fastOffer && props.timing !== 'fast';
 
   const summary = (r: Rv32iCompileResult): Notice => {
     const errors = r.diagnostics.filter((d) => d.severity === 'error').length;
@@ -571,6 +652,34 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
         >
           <Download size={13} /> {t('result.saveElf')}
         </button>
+      )}
+      {canLoad && result?.ok && result.elf && (
+        <button type="button" {...hook('load')} className={btn} onClick={() => result.elf && setNotice(loadElf(result.elf))} disabled={busy} title={t('load.runTitle')}>
+          <Cpu size={13} /> {t('load.run')}
+        </button>
+      )}
+      {canLoad && desktop && (
+        <label className={`inline-flex items-center gap-1 text-xs cursor-pointer ${c.sub}`} title={t('load.afterCompileTitle')}>
+          <input type="checkbox" {...hook('load-after-compile')} checked={loadAfterCompile} onChange={(e) => toggleLoadAfterCompile(e.target.checked)} />
+          {t('load.afterCompile')}
+        </label>
+      )}
+      {canLoad && (
+        <>
+          <button type="button" {...hook('load-file')} className={btn} onClick={() => elfRef.current?.click()} disabled={busy} title={t('load.fileTitle')}>
+            <Upload size={13} /> {t('load.file')}
+          </button>
+          <input
+            ref={elfRef}
+            {...hook('load-file-input')}
+            type="file"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void loadFile(f).finally(() => (e.target.value = ''));
+            }}
+          />
+        </>
       )}
       {notice && (
         <span {...hook('notice')} className={`text-[11px] ${notice.tone === 'ok' ? c.ok : notice.tone === 'warn' ? c.warn : c.err}`}>
@@ -919,6 +1028,32 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
           </div>
         </div>
 
+        {showFastOffer && (
+          <div {...hook('fast-offer')} className={`px-4 py-1.5 border-t flex flex-wrap items-center gap-2 text-[11px] ${c.head}`}>
+            <span className={`inline-flex items-center gap-1 ${c.warn}`}>
+              <Gauge size={13} /> {t('fast.text')}
+            </span>
+            <span className="flex-1" />
+            <button type="button" {...hook('fast-switch')} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold cursor-pointer bg-blue-600 hover:bg-blue-500 text-white" onClick={switchToFast}>
+              {t('fast.switch')}
+            </button>
+            <button type="button" {...hook('fast-keep')} className={btn} onClick={() => setFastOffer(false)}>
+              {t('fast.keep')}
+            </button>
+            <button
+              type="button"
+              {...hook('fast-never')}
+              className={`underline decoration-dotted cursor-pointer ${c.sub}`}
+              onClick={() => {
+                writeFlag(FAST_OFFER_KEY, false);
+                setFastOffer(false);
+              }}
+              title={t('fast.neverTitle')}
+            >
+              {t('fast.never')}
+            </button>
+          </div>
+        )}
         <div className={`px-4 py-2 border-t flex flex-wrap items-center gap-2 ${c.head}`}>{footer}</div>
       </div>
     </div>

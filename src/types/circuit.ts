@@ -241,6 +241,8 @@ export interface CircuitComponentInstance {
     ramClearPin?: boolean;
     /** RAM / ROM contents: pages of MEM_PAGE_SIZE words (missing page or word = 0), shared copy-on-write */
     memPages?: Record<string, number[]>;
+    /** RAM / ROM: the contents a program load put there (RV32I template, C-4b); its RESET button puts them back */
+    loadedPages?: Record<string, number[]>;
     /** RAM / ROM: last address shown, -1 = none */
     memCurrent?: number;
     /** Dual-port RAM: last address shown for port 1 (memCurrent is port 0's), -1 = none */
