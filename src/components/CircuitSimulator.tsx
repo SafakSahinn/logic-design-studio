@@ -78,7 +78,7 @@ import {
   imageShownSize,
   subcircuitLayoutOf,
 } from '../utils/circuitEngine';
-import { CHIPTUNE_NOTE_FREQS, PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, setIcHost, toneGeneratorSamples, toneGeneratorSounding, getToneGeneratorConfig, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup } from '../parts';
+import { CHIPTUNE_NOTE_FREQS, PART_TOOLBOX_GROUPS, type CanvasActions, copyParts, setIcHost, toneGeneratorSamples, toneGeneratorSounding, getToneGeneratorConfig, getPart, isClockPart, onSimulationRequest, partFixedLabel, partName, partSize, partToolboxName, partsInGroup, setSliderPosition, sliderPosition, sliderPositionAt, toolboxGroupTitle, type ToolboxGroup, variantsAfterBase } from '../parts';
 import { AppearanceShapesSvg } from './AppearanceShapes';
 import { resolveDynamicLive, resolveDynamicTemplate } from '../utils/dynamicElements';
 import AppearanceEditor from './AppearanceEditor';
@@ -341,7 +341,8 @@ const truthEntryTextClass = (v: TruthTableEntry): string =>
 function withPartGroups<G extends { id: string; title: string; types: ComponentType[] }>(groups: G[]) {
   // A part the group already names keeps its place in the list
   const merged = groups.map((g) => {
-    const types = [...g.types, ...partsInGroup(g.id as ToolboxGroup).filter((t) => !g.types.includes(t))];
+    // A compact variant follows its full-size part, wherever the registry appends it
+    const types = variantsAfterBase([...g.types, ...partsInGroup(g.id as ToolboxGroup).filter((t) => !g.types.includes(t))]);
     // A copy that keeps getters (the TTL group titles follow the UI language)
     return Object.defineProperties({ ...g }, { ...Object.getOwnPropertyDescriptors(g), types: { value: types, enumerable: true, writable: true, configurable: true } });
   });
@@ -3817,7 +3818,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       !!getPart(c.type)?.icInput || c.type === 'tunnel'
     );
     const outputComps = sheet.components.filter((c) =>
-      ['sevenSegment', 'tunnel'].includes(c.type) || !!getPart(c.type)?.icOutput
+      ['sevenSegment', 'sevenSegmentSmall', 'tunnel'].includes(c.type) || !!getPart(c.type)?.icOutput
     );
 
     if (inputComps.length === 0 && outputComps.length === 0) {

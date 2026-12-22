@@ -14,6 +14,7 @@ registerNamespace(partNamespace(PART_ID), { en, tr });
 
 registerPart({
   id: PART_ID,
+  variantOf: 'switch',
   category: 'inputs',
   group: 'wiring',
   width: SMALL_SWITCH_WIDTH,
