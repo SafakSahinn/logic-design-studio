@@ -142,10 +142,10 @@ export class Sheet {
     return [sw, 'out'];
   }
 
-  /** An output port: an LED inside the IC, driven by `src` */
-  output(name: string, src: Pin, width = 1): void {
+  /** An output port: an LED inside the IC, driven by `src` (null: not driven yet, for the user to wire) */
+  output(name: string, src: Pin | null, width = 1): void {
     const led = this.add('led', { col: 9, label: name, width, id: `out_${name}` });
-    this.link(src, [led, 'in']);
+    if (src) this.link(src, [led, 'in']);
     this.ports.push({ id: `p_out_${name}`, name, type: 'output', targetCompId: led.id, targetPinId: this.pin(led, 'in').id, ...(width > 1 ? { width } : {}) });
   }
 

@@ -59,6 +59,8 @@ import { te } from './engineText';
 import { FROM_DICT, localizeParts, presetText } from './presetText';
 import { currentLanguage, type Language } from '../i18n';
 import { rv32iTemplate } from '../presets/rv32i/template';
+import { rv32iGame } from '../presets/rv32i/game';
+import { rv32iSkeleton } from '../presets/rv32i/skeleton';
 export {
   ALU_OP_BITS,
   ALU_OPS,
@@ -3552,6 +3554,9 @@ const RAW_CIRCUIT_PRESETS: RawPreset[] = [
   sap1Preset(),
   // The RV32I processor template (v2.0 C-2): eight unit ICs, ROM, RAM, MMIO, running the demo program
   { id: 'rv32i_template', category: 'processor', ...rv32iTemplate() },
+  // Its game variant (v2.0 D: screen, joystick, buttons, buzzer) and the "build it yourself" circuit (C-6)
+  { id: 'rv32i_game', category: 'processor', ...rv32iGame() },
+  { id: 'rv32i_skeleton', category: 'processor', ...rv32iSkeleton() },
   chiptuneMusicBoxPreset(),
   chiptuneSynthPreset(),
   dotMatrixPreset(),

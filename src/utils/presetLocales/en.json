@@ -371,6 +371,16 @@
       "name": "RV32I Processor (single cycle)",
       "description": "A single-cycle RISC-V RV32I processor built from eight ICs (program counter, decoder, immediate, register file, ALU, branch, load / store, bus) with a 64 KB instruction ROM and a 64 KB data RAM at 0x1000_0000. MMIO at 0xF000_0000: +0 hex display, +4 TTY, +8 switches, +C cycle counter, +10 EXIT (halts). It runs a demo: Fibonacci numbers on the display and the TTY. Open any IC to see or replace its inside.",
       "labels": {}
+    },
+    "rv32i_game": {
+      "name": "RV32I Game Console",
+      "description": "The RV32I processor template with game I/O: a 32 x 32 screen (16 colours), a joystick, six buttons (LEFT, RIGHT, UP, DOWN, A, B) and a buzzer. MMIO at 0xF000_0000 as in the template, plus +14 VIDEO (write a pixel: colour << 16 | y << 8 | x), +18 INPUT (read the buttons and the joystick) / TONE (write: bit 4 on, bits 3:0 the note), +1C CLEAR (write: blank the screen). Load a game from the C / C++ program window (Samples: Snake, Falling Blocks).",
+      "labels": {}
+    },
+    "rv32i_skeleton": {
+      "name": "RV32I: Build Your Own CPU",
+      "description": "The RV32I template's instruction ROM, data RAM, MMIO, clock and reset around an empty CPU IC for you to build. Its pins: in clk, rst, iData (the instruction at iAddr), dRead (the word at dAddr); out iAddr (the PC), dAddr, dWrite, we (a store), byteMask (the bytes a store writes), halt (ECALL / EBREAK). Open the CPU IC and build the datapath; the C / C++ program window loads programs into it as into the template.",
+      "labels": {}
     }
   },
   "builtinIcs": {

@@ -30,6 +30,18 @@ export function memPagesOf(words: readonly number[]): Record<string, number[]> {
   return pages;
 }
 
+/** What a variant of the template (game.ts) wires its own I/O to */
+export interface Rv32iTemplateIo {
+  clk: Pin;
+  rst: Pin;
+  /** The store data (LSU WDATA) */
+  wdata: Pin;
+  /** The MMIO register write strobes, one per register (address bits 4:2), already gated by RUN */
+  sel: Pin[];
+  /** The MMIO read multiplexer (8 inputs by register number; 5, 6 and 7 are open in the template) */
+  mmioRead: CircuitComponentInstance;
+}
+
 export interface Rv32iTemplate {
   components: CircuitComponentInstance[];
   wires: CircuitWire[];
@@ -38,6 +50,14 @@ export interface Rv32iTemplate {
 
 /** The template with `program` (instruction words from address 0) in the ROM and `data` (words) in the RAM */
 export function rv32iTemplate(program: readonly number[] = RV32I_DEMO_WORDS, data: readonly number[] = []): Rv32iTemplate {
+  return buildRv32iTemplate(program, data);
+}
+
+/**
+ * The template; `extend` adds a variant's parts after all of the template's, so the template's parts keep their ids
+ * and order in the variant too
+ */
+export function buildRv32iTemplate(program: readonly number[], data: readonly number[], extend?: (s: Sheet, io: Rv32iTemplateIo) => void): Rv32iTemplate {
   const u = rv32iUnits();
   const s = new Sheet('rv');
 
@@ -139,9 +159,45 @@ export function rv32iTemplate(program: readonly number[] = RV32I_DEMO_WORDS, dat
   s.slice(lsu.out('BE'), 4, [[0, 0], [1, 1], [2, 2], [3, 3]], 'BE').forEach((p, i) => s.link(p, [ram, `be${i}`]));
 
   // ---- memory-mapped I/O ----
-  s.col(9);
-  const mmioWe = s.gate('and', [bus.out('MMIOWE'), run]);
-  const sel = s.decoder(bus.out('MMIOREG'), 3, mmioWe, 'MMIO write');
+  const { sel, mmioRead } = rv32iMmio(s, { clk, rst, run, wdata, mmioWe: bus.out('MMIOWE'), mmioReg: bus.out('MMIOREG') }, 9);
+
+  // halt: ECALL / EBREAK (DEC's HALT) or the EXIT write, while running
+  s.col(0);
+  s.link(s.constant(1, 1, '1'), [haltReg, 'd']);
+  s.link(clk, [haltReg, 'clk']);
+  s.link(rst, [haltReg, 'clr']);
+  s.link(s.gate('and', [s.gate('or', [dec.out('HALT'), sel[RV32I_MMIO.EXIT / 4]]), run]), [haltReg, 'en']);
+
+  // ---- write back ----
+  s.col(8);
+  const rdata = s.mux(bus.out('MMIOSEL'), 1, [[ram, 'd'], mmioRead], 32, 'load source');
+  s.link(rdata, lsu.in('RDATA'));
+  const wb = s.mux(dec.out('WBSEL'), 2, [aluY, lsu.out('LDATA'), pcu.out('PC4'), undefined], 32, 'write back');
+  s.link(wb, regs.in('WD'));
+
+  if (extend) extend(s, { clk, rst, wdata, sel, mmioRead: mmioRead[0] });
+  s.finish();
+  return { components: s.comps, wires: s.wires, subcircuits: Object.values(u) };
+}
+
+/** The template's MMIO wiring (the "build it yourself" preset has the same) */
+export interface Rv32iMmioIn {
+  clk: Pin;
+  rst: Pin;
+  run: Pin;
+  wdata: Pin;
+  /** BUS's MMIOWE and MMIOREG */
+  mmioWe: Pin;
+  mmioReg: Pin;
+}
+
+/**
+ * The MMIO registers in columns `col` and `col + 1`: OUT and its hex digits, the TTY, the switches, the cycle counter
+ * and EXIT; the write strobes (gated by RUN) and the read multiplexer
+ */
+export function rv32iMmio(s: Sheet, { clk, rst, run, wdata, mmioWe, mmioReg }: Rv32iMmioIn, col: number): { sel: Pin[]; mmioRead: Pin } {
+  s.col(col);
+  const sel = s.decoder(mmioReg, 3, s.gate('and', [mmioWe, run]), 'MMIO write');
   const reg32 = (label: string, id: string, en: Pin): Pin => {
     const r = s.add('register', { label, id, configure: (c) => configureMem(c, { width: 32 }) });
     s.link(wdata, [r, 'd']);
@@ -161,9 +217,9 @@ export function rv32iTemplate(program: readonly number[] = RV32I_DEMO_WORDS, dat
   // an 8-bit switch (a DIP switch part has no kernel hook yet: it would keep the circuit off the compiled kernel)
   const sw = s.add('switch', { label: 'SWITCHES', id: 'switches', width: 8 });
   const switches = s.extend([sw, 'out'], 8, 32, 'zero');
-  const mmioRead = s.mux(bus.out('MMIOREG'), 3, [out, undefined, switches, [cyc, 'q'], exit], 32, 'MMIO read');
+  const mmioRead = s.mux(mmioReg, 3, [out, undefined, switches, [cyc, 'q'], exit], 32, 'MMIO read');
 
-  s.col(10);
+  s.col(col + 1);
   const tty = s.add('tty', { label: RV32I_LABELS.tty, id: 'tty' });
   const [ch] = s.slice(wdata, 32, [[0, 6]], 'char');
   s.link(ch, [tty, 'in']);
@@ -175,21 +231,5 @@ export function rv32iTemplate(program: readonly number[] = RV32I_DEMO_WORDS, dat
     const d = s.add('hexDigit', { label: `OUT[${4 * i + 3}:${4 * i}]`, id: `hex${i}`, configure: (c) => configureIo(c, { dp: false }) });
     s.link(nibbles[i], [d, 'in']);
   }
-
-  // halt: ECALL / EBREAK (DEC's HALT) or the EXIT write, while running
-  s.col(0);
-  s.link(s.constant(1, 1, '1'), [haltReg, 'd']);
-  s.link(clk, [haltReg, 'clk']);
-  s.link(rst, [haltReg, 'clr']);
-  s.link(s.gate('and', [s.gate('or', [dec.out('HALT'), sel[RV32I_MMIO.EXIT / 4]]), run]), [haltReg, 'en']);
-
-  // ---- write back ----
-  s.col(8);
-  const rdata = s.mux(bus.out('MMIOSEL'), 1, [[ram, 'd'], mmioRead], 32, 'load source');
-  s.link(rdata, lsu.in('RDATA'));
-  const wb = s.mux(dec.out('WBSEL'), 2, [aluY, lsu.out('LDATA'), pcu.out('PC4'), undefined], 32, 'write back');
-  s.link(wb, regs.in('WD'));
-
-  s.finish();
-  return { components: s.comps, wires: s.wires, subcircuits: Object.values(u) };
+  return { sel, mmioRead };
 }
