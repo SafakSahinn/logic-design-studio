@@ -1,0 +1,26 @@
+{
+  "meta": {
+    "name": "VGA Text Controller",
+    "toolbox": "VGA Text",
+    "badge": "TXT",
+    "description": "How a PC's text mode works: a character memory (one 16-bit word per cell: character code in bits 7-0, foreground colour in 11-8, background in 15-12, 16 VGA colours), a font ROM of 8×8 characters (drawn for this program; the 8×16 layouts show each row twice) and a hardware cursor. Write it through a simple bus on the rising clock edge while WE is 1: RS = 0 puts DATA into cell ADDR (row × columns + column), RS = 1 writes a register (0 cursor cell, 1 cursor style, 2 start address for hardware scrolling, 3 fill every cell). It shows its screen on its body; give PX / PY from a VGA timing generator in the same mode and R / G / B carry the pixel's colour to a VGA monitor: column = PX / 8 and row = PY / font height pick the cell, its code and the pixel row pick a font byte, PX mod 8 picks the bit, the bit picks the foreground or background colour."
+  },
+  "attributes": {
+    "vgaTextLayout": {
+      "label": "Layout",
+      "title": "Columns × rows, the font cell and the VGA mode the screen fills: set the VGA timing generator to that mode so PX / PY match. A new layout clears the screen"
+    },
+    "vgaTextBits": {
+      "label": "Bits per colour",
+      "title": "Width of the R / G / B outputs (set the VGA monitor to the same): the palette's 8-bit values are cut to their top bits"
+    },
+    "vgaTextScale": {
+      "label": "Scale",
+      "title": "Grid units per screen pixel on the canvas"
+    }
+  },
+  "body": {
+    "title": "VGA text controller: {{cols}} × {{rows}} cells of 8 × {{fontH}} pixels ({{mode}}); cursor on cell {{cursor}}, start address {{start}}",
+    "pins": "CLK: bus writes and the frame count on the rising edge\nWE: 1 = write on this clock edge\nRS: register select: 0 = ADDR is a cell (0 .. {{last}}), 1 = ADDR is a register: 0 CURSOR (cell), 1 STYLE (bit 0 shown, bit 1 blinking, bit 2 block), 2 START (cell shown at the top left: scrolling), 3 FILL (every cell = DATA)\nADDR: cell number (row × columns + column) or register number\nDATA (16 bits): cell word = character (bits 7-0) + foreground (11-8) + background (15-12)\nPX / PY: pixel coordinates of the {{mode}} mode, from a VGA timing generator's X / Y\nR / G / B ({{bits}} bits each): colour of pixel (PX, PY), black outside the visible area"
+  }
+}

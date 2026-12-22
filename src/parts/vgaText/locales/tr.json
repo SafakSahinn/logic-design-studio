@@ -1,0 +1,26 @@
+{
+  "meta": {
+    "name": "VGA Metin Denetleyicisi",
+    "toolbox": "VGA Metin",
+    "badge": "TXT",
+    "description": "Bir PC'nin metin kipi nasıl çalışır: karakter belleği (hücre başına 16 bitlik bir sözcük: 7-0 bitleri karakter kodu, 11-8 ön plan rengi, 15-12 arka plan, 16 VGA rengi), 8×8 karakterlik bir yazıtipi ROM'u (bu program için çizildi; 8×16 düzenler her satırı iki kez gösterir) ve bir donanım imleci. WE 1 iken saatin yükselen kenarında basit bir veri yoluyla yazılır: RS = 0 DATA'yı ADDR hücresine koyar (satır × sütun sayısı + sütun), RS = 1 bir yazmaca yazar (0 imleç hücresi, 1 imleç biçimi, 2 donanım kaydırması için başlangıç adresi, 3 bütün hücreleri doldur). Ekranını gövdesinde gösterir; aynı kipteki bir VGA zamanlama üretecinden PX / PY verin, R / G / B pikselin rengini VGA monitöre taşır: sütun = PX / 8 ve satır = PY / yazıtipi yüksekliği hücreyi seçer, onun kodu ve piksel satırı bir yazıtipi baytını seçer, PX mod 8 biti seçer, bit ön plan ya da arka plan rengini seçer."
+  },
+  "attributes": {
+    "vgaTextLayout": {
+      "label": "Düzen",
+      "title": "Sütun × satır, yazıtipi hücresi ve ekranın doldurduğu VGA kipi: PX / PY uyuşsun diye VGA zamanlama üretecini o kipe ayarlayın. Yeni düzen ekranı temizler"
+    },
+    "vgaTextBits": {
+      "label": "Renk başına bit",
+      "title": "R / G / B çıkışlarının genişliği (VGA monitörü de aynısına ayarlayın): paletin 8 bitlik değerleri üst bitlerine kısaltılır"
+    },
+    "vgaTextScale": {
+      "label": "Ölçek",
+      "title": "Tuvalde ekran pikseli başına ızgara birimi"
+    }
+  },
+  "body": {
+    "title": "VGA metin denetleyicisi: 8 × {{fontH}} piksellik {{cols}} × {{rows}} hücre ({{mode}}); imleç {{cursor}}. hücrede, başlangıç adresi {{start}}",
+    "pins": "CLK: veri yolu yazmaları ve kare sayımı yükselen kenarda\nWE: 1 = bu saat kenarında yaz\nRS: yazmaç seçimi: 0 = ADDR bir hücredir (0 .. {{last}}), 1 = ADDR bir yazmaçtır: 0 CURSOR (hücre), 1 STYLE (bit 0 görünür, bit 1 yanıp söner, bit 2 blok), 2 START (sol üstte gösterilen hücre: kaydırma), 3 FILL (her hücre = DATA)\nADDR: hücre numarası (satır × sütun sayısı + sütun) ya da yazmaç numarası\nDATA (16 bit): hücre sözcüğü = karakter (7-0 bitleri) + ön plan (11-8) + arka plan (15-12)\nPX / PY: {{mode}} kipinin piksel koordinatları, bir VGA zamanlama üretecinin X / Y çıkışlarından\nR / G / B (her biri {{bits}} bit): (PX, PY) pikselinin rengi, görünen alanın dışında siyah"
+  }
+}

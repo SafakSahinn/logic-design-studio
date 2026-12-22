@@ -1,0 +1,46 @@
+{
+  "meta": {
+    "name": "VGA Monitör",
+    "toolbox": "VGA Monitör",
+    "badge": "VGA",
+    "description": "VGA kablosunun ucundaki monitör: yalnız HS, VS ve R / G / B renklerini alır, her piksel saatinde (CLK) bir kez örnekler ve görüntüyü gerçek bir monitör gibi sinyallerden yeniden kurar. Eşzamanlama kutbunu kendisi bulur, satır başına saati (HS'den HS'ye) ve kare başına satırı (VS'den VS'ye) ölçer, iki kararlı kareden sonra kilitlenir ve tanıdığı kipi gösterir. Tanımadığı zamanlama \"aralık dışı\", kesilen sinyal \"sinyal yok\" olur; değişen zamanlama ise yeniden kilitlenene kadar görüntüyü kaydırır. Sinyal görünümü boşluklar ve darbeler dahil karenin tamamını gösterir, böylece görünen resmin nerede durduğunu görürsünüz."
+  },
+  "attributes": {
+    "vgaMonView": {
+      "label": "Görünüm",
+      "title": "Resim: kipin görünen bölümü, monitörün gösterdiği gibi. Sinyal: bir karede örneklenen her şey, HS darbesinden başlayarak; darbeler renklendirilir (HS mavi, VS kırmızı), görünen pencere yeşil çerçeveyle gösterilir: çevresindeki siyah bantlar boşluklardır (porch)",
+      "options": { "picture": "Resim", "signal": "Sinyal" }
+    },
+    "vgaMonBits": {
+      "label": "Renk başına bit",
+      "title": "R, G ve B genişliği: 1 (8 renk), 2 (64), 4 (4096, DE10-Lite'ın dirençli DAC'ı gibi) ya da 8 (gerçek renk). Değer tam parlaklığa ölçeklenir: tüm bitler 1 ise 255"
+    },
+    "vgaMonSize": {
+      "label": "Ekran boyutu",
+      "title": "Tuvaldeki panelin boyutu (4:3); resim paneli dolduracak şekilde ölçeklenir, monitörün her kipte ekranını doldurması gibi",
+      "options": { "s": "Küçük (160 × 120)", "m": "Orta (320 × 240)", "l": "Büyük (640 × 480)" }
+    }
+  },
+  "osd": {
+    "noSignal": "SİNYAL YOK",
+    "noSignalHint": "HSYNC darbesi yok: HS ve CLK'yi denetleyin",
+    "detecting": "ALGILANIYOR…",
+    "measured": "Y {{line}} saat/satır · D {{lines}} satır",
+    "outOfRange": "ARALIK DIŞI",
+    "outOfRangeLine": "Y {{line}} saat · D {{lines}} satır",
+    "outOfRangeHint": "bilinmeyen zamanlama: sinyal görünümüne bakın",
+    "notLocked": "KİLİTLİ DEĞİL",
+    "locked": "{{width}}×{{height}} @{{refresh}}Hz H{{h}} V{{v}}",
+    "unlocked": "KİLİTLİ DEĞİL · Y {{line}} · D {{lines}}",
+    "searching": "ALGILANIYOR · Y {{line}} · D {{lines}}"
+  },
+  "body": {
+    "title": "VGA monitör: {{status}}; ölçülen: satır başına {{line}} saat, kare başına {{lines}} satır, HS {{hPol}}, VS {{vPol}}",
+    "pins": "CLK: piksel saati, her yükselen kenarda bir örnek (gerçek monitör bunu HS'den üretir)\nHS: yatay eşzamanlama; kısa seviyesi darbedir, her darbede yeni satır başlar\nVS: dikey eşzamanlama; her darbede yeni kare başlar\nR / G / B (her biri {{bits}} bit): pikselin rengi, boşluklar ve darbeler sırasında siyah"
+  },
+  "hdl": {
+    "icComment": "{{label}}: IC içindeki VGA monitör HDL'de yok, girişleri kullanılmaz",
+    "comment": "{{label}}: VGA monitör dışarıda; HS / VS / R / G / B çıkış portları, bir VGA konnektörünün pinleri",
+    "warning": "{{label}}: VGA monitör dış dünyadır: HS / VS / R / G / B çıkış portu oldu. FPGA kartında bunları VGA konnektör pinlerine eşleyin (DE10-Lite: VGA_HS, VGA_VS, VGA_R/G/B) ve zamanlama üretecini 640×480 kipinde 25 MHz piksel saatiyle çalıştırın; gerçek monitör küçük öğretim kiplerini kabul etmez."
+  }
+}

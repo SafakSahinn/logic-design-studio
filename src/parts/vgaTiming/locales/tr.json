@@ -1,0 +1,45 @@
+{
+  "meta": {
+    "name": "VGA Zamanlama Üreteci",
+    "toolbox": "VGA Zamanlama",
+    "badge": "VGA",
+    "description": "Her VGA görüntüsünün kalbi: iki sayaç ve birkaç karşılaştırıcı. Her saatte bir piksel: X bir satırın piksellerini, Y bir karenin satırlarını sayar. Bir satır görünen piksellerden, ardından ön boşluk (front porch), yatay eşzamanlama darbesi (HS) ve arka boşluktan (back porch) oluşur; bir kare görünen satırlardan ve aynı üç bölümün satır cinsinden sayılmasından (VS) oluşur. DE piksel görünürken 1, FS bir karenin ilk pikselinde 1'dir. X ve Y'yi bir kare tamponunun (RAM / ROM) adresi olarak kullanın, onun rengini VGA monitörün R / G / B girişlerine, HS / VS'yi de doğrudan monitöre verin: tam bir VGA hattı böyle kurulur. 640×480 @60 Hz ve 640×400 @70 Hz gerçek kiplerdir (25,175 MHz piksel saati); küçük kipler aynı zamanlamanın küçültülmüş hâlidir, simülatör bir kareyi kısa sürede çizebilsin diye. HDL çıktısı sentezlenebilir."
+  },
+  "attributes": {
+    "vgaMode": {
+      "label": "Kip",
+      "title": "Görünen boyut ve zamanlama. Gerçek kipleri gerçek bir monitör kabul eder (25,175 MHz'de); küçük olanlar öğretim kipleridir: 640×480 küçültülmüş, her boşluk ve darbe en az bir piksel. Özel: kendi sayılarınız (VGA monitör o zaman \"aralık dışı\" der, sinyal görünümü yine de kareyi gösterir)",
+      "options": {
+        "real": "Standart bir VGA kipi: gerçek bir monitör 25,175 MHz piksel saatiyle gösterir",
+        "small": "Bu programın bir öğretim kipi: 640×480 zamanlaması küçültülmüş, kare başına az saat",
+        "custom": "Özel zamanlama"
+      }
+    },
+    "vgaCustom_width": { "label": "Görünen piksel", "title": "Bir satırda gösterilen piksel sayısı (X = 0 .. bu - 1, DE = 1)" },
+    "vgaCustom_hfp": { "label": "Yatay ön boşluk", "title": "Görünen piksellerden sonra, eşzamanlama darbesinden önceki boş pikseller" },
+    "vgaCustom_hs": { "label": "Yatay darbe", "title": "Yatay eşzamanlama darbesinin pikselleri (HS etkin seviyede): monitör bununla yeni satıra geçer" },
+    "vgaCustom_hbp": { "label": "Yatay arka boşluk", "title": "Darbeden sonra, bir sonraki görünen pikselden önceki boş pikseller (bu sırada bir CRT'nin ışını geri döner)" },
+    "vgaCustom_height": { "label": "Görünen satır", "title": "Bir karede gösterilen satır sayısı (Y = 0 .. bu - 1)" },
+    "vgaCustom_vfp": { "label": "Dikey ön boşluk", "title": "Görünen satırlardan sonra, dikey eşzamanlama darbesinden önceki boş satırlar" },
+    "vgaCustom_vs": { "label": "Dikey darbe", "title": "Dikey eşzamanlama darbesinin satırları (VS etkin seviyede): monitör bununla yeni kareye geçer" },
+    "vgaCustom_vbp": { "label": "Dikey arka boşluk", "title": "Dikey darbeden sonra, ilk görünen satırdan önceki boş satırlar" },
+    "vgaHPol": { "label": "HS kutbu", "title": "Yatay darbenin etkin seviyesi: negatif (darbe sırasında 0, diğer zamanlarda 1; VGA'nın olağanı) ya da pozitif. Kip kendi standart kutbunu seçer, değiştirebilirsiniz" },
+    "vgaVPol": { "label": "VS kutbu", "title": "Dikey darbenin etkin seviyesi. VGA 350, 400 ve 480 satırlık kiplerini iki kutbun birleşiminden ayırt ederdi (640×480: ikisi de negatif, 640×400: VS pozitif)" },
+    "polarity": { "options": { "neg": "Negatif (−)", "pos": "Pozitif (+)" } },
+    "vgaClock": {
+      "label": "Piksel saati",
+      "title": "Her saat kenarında bir piksel: bu kipin yenileme hızı için gereken saat ve bir karenin kaç saat sürdüğü",
+      "mode": "Yenileme hızı için {{mhz}} MHz; kare başına {{clocks}} saat",
+      "custom": "Kare başına {{clocks}} saat (1 kHz'de saniyede {{fps1k}} kare)"
+    }
+  },
+  "body": {
+    "custom": "özel",
+    "title": "VGA zamanlama üreteci: {{mode}}, satır başına {{hTotal}} piksel, kare başına {{vTotal}} satır; şu an X = {{x}}, Y = {{y}}",
+    "pins": "CLK: her yükselen kenarda bir piksel (X artar, Y satır başına bir kez)\nRST: 1 iken bir sonraki yükselen kenar X ve Y'yi 0 yapar (eşzamanlı)\nHS: yatay eşzamanlama, X = {{hStart}} .. {{hEnd}} iken etkin\nVS: dikey eşzamanlama, Y = {{vStart}} .. {{vEnd}} iken etkin\nDE: görüntü etkin, X < {{width}} ve Y < {{height}} iken 1 (piksel görünür); bunun dışında R / G / B siyah olmalı\nX: piksel sayacı 0 .. {{xMax}}\nY: satır sayacı 0 .. {{yMax}}\nFS: kare başlangıcı, yalnız X = 0 ve Y = 0 iken 1"
+  },
+  "hdl": {
+    "comment": "{{label}}: VGA zamanlaması {{width}}x{{height}}, satır başına {{hTotal}} piksel, kare başına {{vTotal}} satır (hcount / vcount saatin yükselen kenarında ilerler)",
+    "clockOpen": "{{label}}: CLK sürülmüyor: sayaçlar 0'da kalır"
+  }
+}

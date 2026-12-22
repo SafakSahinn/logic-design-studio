@@ -1,0 +1,46 @@
+{
+  "meta": {
+    "name": "VGA Monitor",
+    "toolbox": "VGA Monitor",
+    "badge": "VGA",
+    "description": "A monitor on a VGA cable: it gets nothing but HS, VS and the colours R / G / B, sampled once per pixel clock (CLK), and rebuilds the picture from the signals as a real monitor does. It finds the sync polarity itself, measures the clocks per line (HS to HS) and the lines per frame (VS to VS), locks after two stable frames and shows the mode it recognised. A timing it does not know is \"out of range\", a signal that stops is \"no signal\", a timing that changes makes the picture roll until it locks again. The signal view shows the whole frame, porches and sync pulses too, so you can see where the visible picture sits."
+  },
+  "attributes": {
+    "vgaMonView": {
+      "label": "View",
+      "title": "Picture: the visible part of the mode, as a monitor shows it. Signal: everything it samples in a frame, from the HS pulse on, the sync pulses tinted (HS blue, VS red) and the visible window outlined in green: the porches are the black bands around it",
+      "options": { "picture": "Picture", "signal": "Signal" }
+    },
+    "vgaMonBits": {
+      "label": "Bits per colour",
+      "title": "Width of R, G and B: 1 (8 colours), 2 (64), 4 (4096, as the DE10-Lite's resistor DAC) or 8 (true colour). The value is scaled to full brightness: all ones is 255"
+    },
+    "vgaMonSize": {
+      "label": "Screen size",
+      "title": "Size of the panel on the canvas (4:3); the picture is scaled to fill it, as a monitor fills its screen with any mode",
+      "options": { "s": "Small (160 × 120)", "m": "Medium (320 × 240)", "l": "Large (640 × 480)" }
+    }
+  },
+  "osd": {
+    "noSignal": "NO SIGNAL",
+    "noSignalHint": "no HSYNC pulses: check HS and CLK",
+    "detecting": "DETECTING…",
+    "measured": "H {{line}} clk/line · V {{lines}} lines",
+    "outOfRange": "OUT OF RANGE",
+    "outOfRangeLine": "H {{line}} clk · V {{lines}} lines",
+    "outOfRangeHint": "unknown timing: see the signal view",
+    "notLocked": "NOT LOCKED",
+    "locked": "{{width}}×{{height}} @{{refresh}}Hz H{{h}} V{{v}}",
+    "unlocked": "NOT LOCKED · H {{line}} · V {{lines}}",
+    "searching": "DETECTING · H {{line}} · V {{lines}}"
+  },
+  "body": {
+    "title": "VGA monitor: {{status}}; measured {{line}} clocks per line, {{lines}} lines per frame, HS {{hPol}}, VS {{vPol}}",
+    "pins": "CLK: the pixel clock, one sample per rising edge (a real monitor makes it from HS)\nHS: horizontal sync; its short level is the pulse, a line starts at each pulse\nVS: vertical sync; a frame starts at each pulse\nR / G / B ({{bits}} bits each): the colour of the pixel, black during the porches and pulses"
+  },
+  "hdl": {
+    "icComment": "{{label}}: the VGA monitor inside the IC is not in the HDL, its inputs are not used",
+    "comment": "{{label}}: VGA monitor outside; HS / VS / R / G / B output ports, the pins of a VGA connector",
+    "warning": "{{label}}: the VGA monitor is the outside world: HS / VS / R / G / B became output ports. On an FPGA board map them on its VGA connector pins (DE10-Lite: VGA_HS, VGA_VS, VGA_R/G/B) and run the timing generator at a 25 MHz pixel clock in the 640×480 mode; a real monitor does not accept the small teaching modes."
+  }
+}

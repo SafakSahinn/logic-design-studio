@@ -1,0 +1,45 @@
+{
+  "meta": {
+    "name": "VGA Timing Generator",
+    "toolbox": "VGA Timing",
+    "badge": "VGA",
+    "description": "The heart of every VGA picture: two counters and a few comparators. One pixel per clock: X counts the pixels of a line, Y the lines of a frame. A line is the visible pixels, then the front porch, the horizontal sync pulse (HS) and the back porch; a frame is the visible lines, then the same three counted in lines (VS). DE is 1 while the pixel is visible, FS for the first pixel of a frame. Use X and Y as the address of a frame buffer (RAM / ROM), give its colour to the VGA monitor's R / G / B and HS / VS straight to the monitor: that is a complete VGA pipeline. 640×480 @60 Hz and 640×400 @70 Hz are the real modes (25.175 MHz pixel clock); the small modes are the same timing scaled down so the simulator can draw a frame in a moment. The HDL export is synthesizable."
+  },
+  "attributes": {
+    "vgaMode": {
+      "label": "Mode",
+      "title": "Visible size and timing. The real modes are what a real monitor accepts (at 25.175 MHz); the small ones are teaching modes: 640×480 scaled down, every porch and pulse at least one pixel. Custom: your own numbers (the VGA monitor then says \"out of range\", its signal view still shows the frame)",
+      "options": {
+        "real": "A standard VGA mode: a real monitor shows it at a 25.175 MHz pixel clock",
+        "small": "A teaching mode of this program: 640×480 timing scaled down, few clocks per frame",
+        "custom": "Custom timing"
+      }
+    },
+    "vgaCustom_width": { "label": "Visible pixels", "title": "Pixels per line that are shown (X = 0 .. this - 1, DE = 1)" },
+    "vgaCustom_hfp": { "label": "H front porch", "title": "Blank pixels after the visible ones, before the sync pulse" },
+    "vgaCustom_hs": { "label": "H sync pulse", "title": "Pixels of the horizontal sync pulse (HS at its active level): the monitor starts a new line on it" },
+    "vgaCustom_hbp": { "label": "H back porch", "title": "Blank pixels after the sync pulse, before the next visible pixel (a CRT's beam flies back meanwhile)" },
+    "vgaCustom_height": { "label": "Visible lines", "title": "Lines per frame that are shown (Y = 0 .. this - 1)" },
+    "vgaCustom_vfp": { "label": "V front porch", "title": "Blank lines after the visible ones, before the vertical sync pulse" },
+    "vgaCustom_vs": { "label": "V sync pulse", "title": "Lines of the vertical sync pulse (VS at its active level): the monitor starts a new frame on it" },
+    "vgaCustom_vbp": { "label": "V back porch", "title": "Blank lines after the vertical sync pulse, before the first visible line" },
+    "vgaHPol": { "label": "HS polarity", "title": "Active level of the horizontal sync pulse: negative (0 during the pulse, 1 otherwise; VGA's usual) or positive. A mode sets its standard polarity, you may change it" },
+    "vgaVPol": { "label": "VS polarity", "title": "Active level of the vertical sync pulse. VGA told its 350, 400 and 480 line modes apart by the two polarities (640×480: both negative, 640×400: VS positive)" },
+    "polarity": { "options": { "neg": "Negative (−)", "pos": "Positive (+)" } },
+    "vgaClock": {
+      "label": "Pixel clock",
+      "title": "One pixel per clock edge: the clock this mode needs for its refresh rate, and the clocks one frame takes",
+      "mode": "{{mhz}} MHz for the refresh rate; {{clocks}} clocks per frame",
+      "custom": "{{clocks}} clocks per frame ({{fps1k}} frames per second at 1 kHz)"
+    }
+  },
+  "body": {
+    "custom": "custom",
+    "title": "VGA timing generator: {{mode}}, {{hTotal}} pixels per line, {{vTotal}} lines per frame; now X = {{x}}, Y = {{y}}",
+    "pins": "CLK: one pixel per rising edge (X counts up, Y once per line)\nRST: at 1 the next rising edge sets X and Y to 0 (synchronous)\nHS: horizontal sync, active while X = {{hStart}} .. {{hEnd}}\nVS: vertical sync, active while Y = {{vStart}} .. {{vEnd}}\nDE: display enable, 1 while X < {{width}} and Y < {{height}} (the pixel is visible); outside it R / G / B must be black\nX: pixel counter 0 .. {{xMax}}\nY: line counter 0 .. {{yMax}}\nFS: frame start, 1 only while X = 0 and Y = 0"
+  },
+  "hdl": {
+    "comment": "{{label}}: VGA timing {{width}}x{{height}}, {{hTotal}} pixels per line, {{vTotal}} lines per frame (hcount / vcount step on the rising clock edge)",
+    "clockOpen": "{{label}}: CLK is not driven: the counters stay at 0"
+  }
+}

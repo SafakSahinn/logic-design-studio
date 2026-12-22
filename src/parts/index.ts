@@ -119,6 +119,10 @@ import './asciiKeyboard';
 import './telnet';
 import './rgbVideo';
 import './graphics3d';
+// VGA: timing generator, monitor, text controller
+import './vgaTiming';
+import './vgaMonitor';
+import './vgaText';
 import './textLabel';
 import './image';
 import './subcircuit';
