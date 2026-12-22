@@ -155,7 +155,9 @@ for (const p of CIRCUIT_PRESETS) p.subcircuits?.forEach(registerSubcircuit);
 for (const p of CIRCUIT_PRESETS) runCase(`preset:${p.id}`, p.components, p.wires, 48);
 
 // Random circuits of every part type but the IC (the cases and their order are those of the scratch rig of 7g-5c-3)
-const types = Object.keys(COMPONENT_CATALOG).filter((t) => t !== 'subcircuit');
+// The small switch (the switch's behaviour in a smaller body, added after the baseline) is left out, so the cases stay
+// those of the baseline; the kernel-diff test covers it
+const types = Object.keys(COMPONENT_CATALOG).filter((t) => t !== 'subcircuit' && t !== 'switchSmall');
 for (let k = 0; k < FUZZ; k++) {
   resetDet(1000 + k);
   const rnd = (n: number) => Math.floor(Math.random() * n);

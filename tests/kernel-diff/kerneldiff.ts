@@ -1060,6 +1060,93 @@ const steadyCases: string[] = [];
 }
 
 /**
+ * The small switch (the 1-bit switch in a compact body, the same kernel hook): a plain one and a three-state one beside
+ * a switch and the push button, feeding gates, a D flip-flop, an LED and probes. Their state changes between runs
+ * through the same calls as ss*: canvas clicks (poke), the attribute panel (the three-state behaviour), the truth
+ * table's apply and a test vector row (now and then Z or x bits); every tick, every other or every third. Counted
+ * among the steady sources: every circuit must reach the kernel.
+ */
+{
+  const attr = (type: string, key: string) => getComponentAttributes(type as never).find((a) => a.key === key)!;
+  let n = 0;
+  for (const via of ['click', 'attribute', 'truth', 'test'] as const)
+    for (const every of [1, 2, 3]) {
+      const seed = n;
+      resetDet(285000 + seed);
+      const p = `sss${n++}`;
+      const at = (type: string, i: number) => createComponentInstance(type as never, 800 + 400 * i, 400, undefined, `${p}_${type}${i}`);
+      const clk = at('clock', 0);
+      const small = at('switchSmall', 1);
+      const tri = attr('switchSmall', 'pinTristate').set!(at('switchSmall', 2), 'tristate', [])!.comp;
+      const sw = at('switch', 3);
+      const btn = at('pushbutton', 4);
+      const and = at('and', 5);
+      const or = at('or', 6);
+      const xor = at('xor', 7);
+      const d = at('flipFlopD', 8);
+      const led = at('led', 9);
+      const probe = at('probe', 10);
+      const probe1 = at('probe', 11);
+      const comps = [clk, small, tri, sw, btn, and, or, xor, d, led, probe, probe1];
+      const wires: W[] = [];
+      const link = (from: C, o: number, to: C, i: number) =>
+        wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 } as W);
+      link(small, 0, and, 0);
+      link(sw, 0, and, 1);
+      link(and, 0, d, 0);
+      link(clk, 0, d, 1);
+      link(tri, 0, or, 0);
+      link(btn, 0, or, 1);
+      link(or, 0, led, 0);
+      link(small, 0, xor, 0);
+      link(tri, 0, xor, 1);
+      link(xor, 0, probe, 0);
+      link(tri, 0, probe1, 0);
+      const set = (cs: C[], id: string, f: (c: C) => C | null | undefined) => {
+        const next = cs.map((c) => (c.id === id ? f(c) ?? c : c));
+        return next.some((c, i) => c !== cs[i]) ? next : cs;
+      };
+      const def = (c: C) => getPart(c.type)!;
+      const between: Between = (tick, cs) => {
+        if (tick % every !== 0) return cs;
+        const b = (s: number): 0 | 1 => (((tick * 37 + seed * 11) >>> s) & 1 ? 1 : 0);
+        switch (via) {
+          case 'click':
+            // The small switch, the three-state one (0, 1, Z), the switch beside them
+            if (tick % 3 === 0) return set(cs, small.id, (c) => def(c).poke!(c));
+            if (tick % 3 === 1) return set(cs, tri.id, (c) => def(c).poke!(c));
+            return set(cs, sw.id, (c) => def(c).poke!(c));
+          case 'attribute': {
+            // The three-state behaviour of either small switch, turned on and off, and a click now and then
+            const id = tick % 2 === 0 ? tri.id : small.id;
+            const cur = cs.find((c) => c.id === id)!;
+            const next = applyAttribute(attr('switchSmall', 'pinTristate'), cur.state.pinTristate ? 'simple' : 'tristate', cs, [id], wires)?.comps ?? cs;
+            return tick % 3 === 0 ? set(next, small.id, (c) => def(c).poke!(c)) : next;
+          }
+          case 'truth': {
+            const columns = [small, tri, sw, btn].map((c, i) => ({ compId: c.id, bit: 0, id: `c${i}`, name: `c${i}` }));
+            const next = applyTruthTableInputs(cs, columns, columns.map((_, i) => b(i)));
+            return next.some((c, i) => c !== cs[i]) ? next : cs;
+          }
+          case 'test': {
+            // As a test vector row: copies of the parts, driven in place; now and then bits that are not 0 or 1
+            const odd: SignalValue = tick % 5 === 0 ? 'Z' : tick % 7 === 0 ? 'X' : b(0);
+            const drive = (c: C, bits: SignalValue[]) => {
+              const copy = { ...c, inputs: c.inputs.map((q) => ({ ...q })), outputs: c.outputs.map((q) => ({ ...q })), state: { ...c.state } };
+              def(c).test!.drive!(copy, bits as never, c.id);
+              return copy;
+            };
+            return cs.map((c) => (c.id === small.id ? drive(c, [odd]) : c.id === tri.id ? drive(c, [b(1)]) : c.id === sw.id ? drive(c, [b(2)]) : c));
+          }
+        }
+      };
+      const name = `${p} via=${via} every=${every} [small switch]`;
+      steadyCases.push(name);
+      runCase(name, comps, wires, 24, between);
+    }
+}
+
+/**
  * Tri-state buses wired by hand (A-1c-6b): 2 to 4 controlled buffers / inverters drive one bus, their enables from the
  * clock, T flip-flops dividing it, their inverses, switches, an open pin or a constant E source, so the bus is driven
  * by one, by none (floating) or by several (a conflict); a probe, an LED or a gate and a D flip-flop (an LED when
@@ -1482,6 +1569,42 @@ const IC_FLIPS = Number(process.env.KERNEL_DIFF_IC_FLIPS ?? 60);
       });
     };
     runCase(`icf${k} [${names.join(',')}]`, comps, wireRandomly(p, comps), 24, between);
+  }
+  // ICs whose input ports are small switches (one of them three-state), driven by outside small switches and a switch
+  // clicked between runs, every tick or every other: the small switches inside take each change like switches do
+  for (let k = 0; k < 4; k++) {
+    resetDet(345000 + k);
+    const p = `icss${k}`;
+    const mk = (type: string, i: number, label?: string) => createComponentInstance(type as never, 800 + 400 * i, 400 * (1 + (i % 3)), label, `${p}_in_${type}${i}`);
+    const a = mk('switchSmall', 0, 'A');
+    const bIn = k % 2 === 0 ? mk('switchSmall', 1, 'B') : getPart('switchSmall')!.attributes!.find((x) => x.key === 'pinTristate')!.set!(mk('switchSmall', 1, 'B'), 'tristate', [])!.comp;
+    const x = mk('xor', 2);
+    const nand = mk('nand', 3);
+    const o0 = mk('led', 4, 'O0');
+    const o1 = mk('probe', 5, 'O1');
+    const inner = [a, bIn, x, nand, o0, o1];
+    const iw = (from: C, to: C, i: number) => ({ id: `${p}_iw${from.id}${to.id}${i}`, fromCompId: from.id, fromPinId: from.outputs[0].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 }) as W;
+    const innerWires = [iw(a, x, 0), iw(bIn, x, 1), iw(a, nand, 0), iw(bIn, nand, 1), iw(x, o0, 0), iw(nand, o1, 0)];
+    const def = buildSubcircuitFromSelection(`ICSS${k}`, `ICSS${k}`, '', inner, geo(inner, innerWires), inner);
+    registerSubcircuit(def);
+    const at = (type: string, i: number) => createComponentInstance(type as never, 800 + 400 * i, 400, undefined, `${p}_${type}${i}`);
+    const clk = createComponentInstance('clock' as never, 0, 0, 'clk', `${p}_clk`);
+    const s0 = at('switchSmall', 0);
+    const s1 = k < 2 ? at('switchSmall', 1) : at('switch', 1);
+    const ic = createSubcircuitInstance(def, 800 + 400 * 2, 400);
+    const t = at('flipFlopT', 3);
+    const q0 = at('probe', 4);
+    const q1 = at('probe', 5);
+    const comps = [clk, s0, s1, ic, t, q0, q1];
+    const ow = (from: C, o: number, to: C, i: number) => ({ id: `${p}_w${from.id}${o}${to.id}${i}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 }) as W;
+    const wires = [ow(s0, 0, ic, 0), ow(s1, 0, ic, 1), ow(ic, 0, q0, 0), ow(ic, 1, q1, 0), ow(ic, 0, t, 0), ow(clk, 0, t, 1)];
+    const every = 1 + (k % 2);
+    const between: Between = (tick, cs) => {
+      if (tick % every !== 0) return cs;
+      const id = tick % 3 === 2 ? s1.id : s0.id;
+      return cs.map((c) => (c.id === id ? getPart(c.type)!.poke!(c) : c));
+    };
+    runCase(`${p} [small switch IC ${def.ports.length} ports]`, comps, wires, 24, between);
   }
 }
 
