@@ -2,8 +2,10 @@
 // pressed on D0-D6 and a data-ready strobe on ST, which CLR clears. Keys come from its quick keys or from typing
 // while it is selected (moved into the registry in Aşama 7e-10c; not listed in the desktop toolbox).
 import { registerNamespace } from '../../i18n';
+import type { CircuitComponentInstance } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
-import { partNamespace, registerPart } from '../registry';
+import { partNamespace, registerPart, type SimContext } from '../registry';
+import { compileSimulate } from '../shared/simKernel';
 import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
@@ -97,13 +99,9 @@ registerPart({
   },
   // Timed simulation: as the keyboard (code after 9 time units, strobe after 11)
   delay: (_comp, i) => (i === 7 ? 11 : 9),
-  // CLR = 1 clears the strobe
-  simulate(comp, ctx) {
-    if (ctx.raw[0] === 1 && comp.state.strobe) {
-      comp.state.strobe = false;
-      if (comp.outputs[7]) ctx.setOut(7, 0);
-    }
-  },
+  simulate: simulateAsciiKeyboard,
+  // A steady source (a typed key is an edit, which starts the kernel again) whose own simulate clears the strobe
+  kernel: { compile: compileSimulate(simulateAsciiKeyboard, true), source: true, steady: true },
   hdlIo: {
     role: 'input',
     // The data and the strobe come from outside: a 7-bit and a 1-bit input port
@@ -131,3 +129,11 @@ registerPart({
   },
   fpga: { noResource: true },
 });
+
+// CLR = 1 clears the strobe
+function simulateAsciiKeyboard(comp: CircuitComponentInstance, ctx: SimContext): void {
+  if (ctx.raw[0] === 1 && comp.state.strobe) {
+    comp.state.strobe = false;
+    if (comp.outputs[7]) ctx.setOut(7, 0);
+  }
+}

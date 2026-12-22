@@ -133,6 +133,12 @@ export type KernelHook =
   | {
       /** The evaluator of one part, or undefined when this instance is not supported */
       compile(comp: CircuitComponentInstance, k: KernelValues, io: KernelIo): KernelPart | undefined;
+      /**
+       * The part is a source as well (it has both drive and simulate): its drive() runs as a source's, its evaluator
+       * when its inputs change; steady as a source's
+       */
+      source?: true;
+      steady?: true;
     };
 
 /** An input as a gate reads it (readBits: a floating bit reads x): planes into the given array [d, v, e] */
