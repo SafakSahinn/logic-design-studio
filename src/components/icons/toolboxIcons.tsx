@@ -4,14 +4,12 @@
  * - line: 24x24 viewBox, 1.75 px stroke, round caps and joins, drawn in currentColor so they follow the theme and
  *   the hover/selection text colours;
  * - glossy: fixed colours in the emoji style (gradient body, top highlight, dark outline), readable on both themes.
- * TOOLBOX_ICON_STYLE picks the set.
+ * The user picks the set in Settings > Preferences > Display (the toolboxIconStyle preference, glossy by default).
  */
 import { useId, type ReactNode } from 'react';
+import { usePreference, type ToolboxIconStyle } from '../../preferences/store';
 
-export type ToolboxIconStyle = 'line' | 'glossy';
-
-/** The icon set the toolbox shows: change this one line to go back to the line icons */
-export const TOOLBOX_ICON_STYLE: ToolboxIconStyle = 'glossy';
+export type { ToolboxIconStyle } from '../../preferences/store';
 
 /** Inner SVG of each icon, keyed by toolbox group id */
 const ICONS: Record<string, ReactNode> = {
@@ -498,11 +496,19 @@ const GLOSSY_ICONS: Record<string, (p: string) => ReactNode> = {
   ),
 };
 
-/** Icon of a toolbox group: every TTL group (ttl_*) shares the chip icon, an unknown group gets the TTL chip too */
+/** Icon of a toolbox group in the set the user picked (re-renders when the preference changes) */
 export function ToolboxIcon({ id, className }: { id: string; className?: string }) {
+  return <ToolboxIconInStyle id={id} style={usePreference('toolboxIconStyle')} className={className} />;
+}
+
+/**
+ * Icon of a toolbox group in the given set (the Preferences window previews both): every TTL group (ttl_*) shares
+ * the chip icon, an unknown group gets the TTL chip too
+ */
+export function ToolboxIconInStyle({ id, style, className }: { id: string; style: ToolboxIconStyle; className?: string }) {
   const key = id.startsWith('ttl_') ? 'ttl' : id in ICONS ? id : 'ttl';
   const uid = useId().replace(/[^A-Za-z0-9_-]/g, '');
-  if (TOOLBOX_ICON_STYLE === 'glossy') {
+  if (style === 'glossy') {
     return (
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" data-toolbox-icon={key} className={className}>
         {GLOSSY_ICONS[key](`ic-${key}-${uid}-`)}
