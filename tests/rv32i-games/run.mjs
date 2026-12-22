@@ -17,7 +17,7 @@ const root = resolve(here, '..', '..');
 const all = ['blocks', 'snake', 'g3d', 'expansion', 'skeleton', 'samples', 'harmless', 'layout'];
 all.unshift('bricks', 'bricks-engine');
 // the Brick Game jobs (brick.ts): the steps' engine runs take longest
-all.unshift('brickSteps', 'brick');
+all.unshift('brickImages', 'brickSteps', 'brick');
 all.push('brickPace');
 const only = process.env.RV32I_GAMES_ONLY ? process.env.RV32I_GAMES_ONLY.split(',') : all;
 const jobs = all.filter((j) => only.includes(j));

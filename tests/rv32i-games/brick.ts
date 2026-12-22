@@ -3,10 +3,13 @@
 // (start, move / turn / drop, 1, 2, 3 and 4 rows cleared, the level going up after 10 rows with a faster fall,
 // pause, GAME OVER with the hi-score kept, a new game); and the real pacing: 30 frames a second at 5 kHz.
 import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { CIRCUIT_PRESETS, setKernelRuns } from '../../src/utils/circuitEngine';
 import { rv32iBrick } from '../../src/presets/rv32i/brick';
 import { BRICK_CLOCK_HZ, BRICK_STEPS, brickPresetId } from '../../src/presets/rv32i/brickMap';
-import { findRv32iTemplate } from '../../src/rv32iProgram/load';
+import { findRv32iTemplate, rv32iImageFromElf } from '../../src/rv32iProgram/load';
+import { BRICK_IMAGES, type BrickImage } from '../../src/presets/rv32i/brickImages';
 import { rv32iSample, samplePresetKeys } from '../../src/rv32iProgram/samples';
 import { Machine, compile } from './harness';
 
@@ -421,4 +424,36 @@ export async function brickPace({ root, check, notes, timed }: BrickContext): Pr
     notes.push(`with buttons pressed a row falls every ${steady.join(' / ')} cycles (27 x ${FRAME} = ${want}): ${(BRICK_CLOCK_HZ / FRAME).toFixed(1)} frames/s at ${BRICK_CLOCK_HZ} Hz`);
   });
   check(m.engineRuns === 0, `brick pace: ${m.engineRuns} runs on the engine`);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+/**
+ * The programs the presets open with (src/presets/rv32i/brickImages.ts) are the samples compiled now: the job
+ * compiles each step's sample as the program window does and compares; BRICK_IMAGES_UPDATE=1 writes the file anew.
+ * The full game (step 6) then plays from the preset without opening the program window.
+ */
+export async function brickImages({ root, check, notes }: BrickContext): Promise<void> {
+  const images: BrickImage[] = [];
+  for (let step = 1; step <= BRICK_STEPS; step++) {
+    const loaded = rv32iImageFromElf(await compile(root, filesOf(step)));
+    check(loaded.ok, `brick step ${step}: the sample does not load`);
+    if (!loaded.ok) return;
+    images.push({ rom: loaded.image.rom, ram: loaded.image.ram, symbols: loaded.image.symbols ?? [] });
+  }
+  const text = images.map((im) => JSON.stringify(im)).join(',\n  ');
+  const file = join(root, 'src/presets/rv32i/brickImages.ts');
+  const source = readFileSync(file, 'utf8');
+  const head = source.slice(0, source.indexOf('export const BRICK_IMAGES'));
+  const fresh = `${head}export const BRICK_IMAGES: readonly BrickImage[] = [\n  ${text},\n];\n`;
+  if (process.env.BRICK_IMAGES_UPDATE) {
+    writeFileSync(file, fresh);
+    notes.push('brickImages: file written');
+    return;
+  }
+  check(source.replace(/\r\n/g, '\n') === fresh, 'brickImages: src/presets/rv32i/brickImages.ts is not the samples compiled now (run with BRICK_IMAGES_UPDATE=1)');
+  // the preset of step 6 starts the game from its own ROM: the title screen shows up without loading anything
+  const m = new Machine(rv32iBrick(6, undefined, undefined, BRICK_IMAGES[5]), null);
+  m.run(20000);
+  check(rowsOf(m).some((r) => r !== 0), 'brickImages: step 6 preset draws nothing on its own');
+  notes.push(`brickImages: ${images.map((im) => Object.values(im.rom).reduce((n, p) => n + p.length, 0)).join('/')} ROM cells, step 6 draws its title from the preset`);
 }

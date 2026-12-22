@@ -24,6 +24,7 @@ import { Sheet, type Pin } from './sheet';
 import { rv32iReferenceCpu } from './skeleton';
 import { memPagesOf, type Rv32iTemplate } from './template';
 import { RV32I_DEMO_WORDS } from './demo';
+import type { BrickImage } from './brickImages';
 import { RV32I_LABELS, RV32I_MEM_ADDR_BITS, RV32I_SKELETON_LABELS } from './memoryMap';
 import { BRICK_CLOCK_HZ, BRICK_CPU_IC_ID, BRICK_DIGITS, BRICK_FIELD, BRICK_KEYS, BRICK_NEXT, BRICK_PART_IDS, BRICK_SLOT } from './brickMap';
 
@@ -45,8 +46,11 @@ function keyId(name: string): string {
   return `key_${name.toLowerCase()}`;
 }
 
-/** The device after `step` (1-6) with `program` in the ROM */
-export function rv32iBrick(step: number, program: readonly number[] = RV32I_DEMO_WORDS, data: readonly number[] = []): Rv32iTemplate {
+/**
+ * The device after `step` (1-6) with `program` in the ROM, or with `image` loaded as the program window loads a
+ * program (ROM and RAM contents kept for RESET, the symbols for the debugger)
+ */
+export function rv32iBrick(step: number, program: readonly number[] = RV32I_DEMO_WORDS, data: readonly number[] = [], image?: BrickImage): Rv32iTemplate {
   const [cpuDef, ...units] = brickCpu();
   const s = new Sheet('rv');
 
@@ -75,7 +79,7 @@ export function rv32iBrick(step: number, program: readonly number[] = RV32I_DEMO
     label: RV32I_LABELS.rom,
     id: 'imem',
     configure: (c) => configureRam(c, { addrWidth: RV32I_MEM_ADDR_BITS, dataWidth: 32 }),
-    state: { memPages: memPagesOf(program) },
+    state: image ? { memPages: image.rom, loadedPages: image.rom, programSymbols: [...image.symbols] } : { memPages: memPagesOf(program) },
   });
   s.link(iWord, [rom, 'a']);
   s.link([rom, 'd'], cpu.in('iData'));
@@ -97,7 +101,7 @@ export function rv32iBrick(step: number, program: readonly number[] = RV32I_DEMO
     label: RV32I_LABELS.ram,
     id: 'dmem',
     configure: (c) => configureRam(c, { addrWidth: RV32I_MEM_ADDR_BITS, dataWidth: 32, byteEnables: true }),
-    state: { ramAsyncRead: true, ...(data.length ? { memPages: memPagesOf(data) } : {}) },
+    state: { ramAsyncRead: true, ...(image ? { memPages: image.ram, loadedPages: image.ram } : data.length ? { memPages: memPagesOf(data) } : {}) },
   });
   s.link(dWord, [ram, 'a']);
   s.link(cpu.out('dWrite'), [ram, 'din']);

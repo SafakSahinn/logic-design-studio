@@ -23,6 +23,8 @@ const GAMES = {
   // the Brick Game device (step 6): its own preset and sample, its clock at its own 5 kHz (the toolbar's rate is
   // left alone), the dots counted by their fill; START begins a game and DOWN is held, so a piece falls every frame
   brick: { file: 'brick.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_brick_6', sample: 'brick6', hz: 5000, videoAttrs: ['fill'], press: 'START', hold: 'DOWN' },
+  // the same game straight from the preset: its ROM already holds the compiled game, no program window
+  brickPreset: { file: 'brick.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_brick_6', sample: null, hz: 5000, videoAttrs: ['fill'], press: 'START', hold: 'DOWN' },
 };
 const TARGET_HZ = 1e6;
 const STUCK_BATCHES = 5;
@@ -207,6 +209,8 @@ async function measureGame(game) {
 
     // Tools menu -> program dialog -> sample -> compile and load -> fast mode -> close
     const q = (h) => `document.querySelector('[data-rv32i-program="${h}"]')`;
+    let fastOffer = 'preset';
+    if (sample) {
     await ev(`(()=>{const m=[...document.querySelectorAll('button')].find(e=>/^(Araçlar|Tools)$/.test(e.textContent.trim())); m?.click(); return !!m})()`);
     await sleep(300);
     if (!(await ev(`!!document.querySelector('[data-rv32i-program-open-menu]')`))) {
@@ -226,10 +230,11 @@ async function measureGame(game) {
     if (!/ELF/.test(String(notice))) throw new Error(`compile failed: ${String(notice).slice(0, 300) || 'no outcome within 90 s'}`);
     await sleep(1000);
     // The offer to switch to fast mode (1 MHz) shows only while the circuit is not in fast mode yet
-    const fastOffer = (await ev(`(()=>{const b=${q('fast-switch')}; b?.click(); return !!b})()`)) ? 'switched' : 'not offered';
+    fastOffer = (await ev(`(()=>{const b=${q('fast-switch')}; b?.click(); return !!b})()`)) ? 'switched' : 'not offered';
     await sleep(500);
     await ev(`${q('close')}?.click()`);
     await sleep(500);
+    }
     // 1 MHz on the toolbar's clock list
     if (!hz) await ev(`(()=>{const s=document.querySelector('[data-toolbar-clock-more]'); if(s.value!=='${TARGET_HZ}'){Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'${TARGET_HZ}'); s.dispatchEvent(new Event('change',{bubbles:true}))} return s.value})()`);
     const clockValue = await ev(`document.querySelector('[data-toolbar-clock-more]').value`);
