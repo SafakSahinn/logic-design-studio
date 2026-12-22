@@ -130,3 +130,17 @@ export function withOwnLoad(components: readonly C[], plan: OwnLoadPlan): C[] {
     return m ? { ...c, state: { ...c.state, memPages: m.pages, loadedPages: m.pages } } : c;
   });
 }
+
+export type OwnLoadOutcome = { ok: true; components: C[]; plan: OwnLoadPlan } | { ok: false; problem: OwnLoadProblem };
+
+/** planOwnLoad + withOwnLoad: the components with the program in place, or why not (the canvas then presses RESET) */
+export function ownLoad(
+  components: readonly C[],
+  project: Pick<OwnIsaProject, 'codeLabel' | 'dataLabel' | 'resetLabel'>,
+  asm: Pick<OwnAsmResult, 'chunks' | 'textBase' | 'dataBase'>,
+  isa: { unitBits: number; littleEndian: boolean },
+): OwnLoadOutcome {
+  const plan = planOwnLoad(components, project, asm, isa);
+  if ('code' in plan) return { ok: false, problem: plan };
+  return { ok: true, components: withOwnLoad(components, plan), plan };
+}

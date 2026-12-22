@@ -59,6 +59,7 @@ import { te } from './engineText';
 import { FROM_DICT, localizeParts, presetText } from './presetText';
 import { currentLanguage, type Language } from '../i18n';
 import { rv32iTemplate } from '../presets/rv32i/template';
+import { lds16Preset } from '../ownIsa/sample/preset';
 export {
   ALU_OP_BITS,
   ALU_OPS,
@@ -3552,6 +3553,8 @@ const RAW_CIRCUIT_PRESETS: RawPreset[] = [
   sap1Preset(),
   // The RV32I processor template (v2.0 C-2): eight unit ICs, ROM, RAM, MMIO, running the demo program
   { id: 'rv32i_template', category: 'processor', ...rv32iTemplate() },
+  // The own-ISA sample processor (v2.0 step B): LDS-16, a 16-bit CPU that is not RISC-V
+  { id: 'own_isa_cpu', category: 'processor', ...lds16Preset() },
   chiptuneMusicBoxPreset(),
   chiptuneSynthPreset(),
   dotMatrixPreset(),

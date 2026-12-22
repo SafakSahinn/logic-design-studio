@@ -4,9 +4,15 @@
 //   3. byte-addressed RV32I through this assembler against the SoC assembler (same bytes),
 //   4. loading into ROM / RAM parts by label: one unit per word, four bytes per 32-bit word, big-endian lanes, and
 //      the load problems,
-//   5. the project model: reading, writing, the reducer and the limits.
+//   5. the project model: reading, writing, the reducer and the limits,
+//   6. the own_isa_cpu preset, and the en / tr texts against the keys the sources use (run from the repo root).
 import '../fast-diff/det';
-import { createComponentInstance, configureRam } from '../../src/utils/circuitEngine';
+import { CIRCUIT_PRESETS, createComponentInstance, configureRam } from '../../src/utils/circuitEngine';
+import en from '../../src/ownIsa/locales/en.json';
+import tr from '../../src/ownIsa/locales/tr.json';
+import presetEn from '../../src/utils/presetLocales/en.json';
+import presetTr from '../../src/utils/presetLocales/tr.json';
+import { lds16SampleWords } from '../../src/ownIsa/sample/preset';
 import type { CircuitComponentInstance } from '../../src/types/circuit';
 import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
 import { assemble } from '../../src/soc/asm/assembler';
@@ -211,6 +217,36 @@ const word = (c: CircuitComponentInstance, i: number) => c.state.memPages?.[Stri
   eq(ownIsaReducer(p, { type: 'targets', dataLabel: 'RAM', dataBase: null }).dataLabel, 'RAM', 'targets');
   eq(ownIsaProblems(p), [], 'sample has no problems');
   eq(ownIsaProblems({ ...p, codeLabel: ' ', c: 'y'.repeat(OWN_ISA_LIMITS.textBytes + 1) }).map((q) => q.code), ['limit.textBytes', 'label.empty'], 'problems');
+}
+
+// ---------- 6. the preset and the texts
+{
+  const preset = CIRCUIT_PRESETS.find((p) => p.id === 'own_isa_cpu');
+  check(!!preset && preset.category === 'processor', 'own_isa_cpu preset registered');
+  const imem = preset?.components.find((c) => c.label === 'IMEM');
+  const [text] = lds16SampleWords();
+  check(text.length > 10 && imem?.state.memPages?.['0']?.[0] === text[0] && imem.state.memPages['0'][text.length - 1] === text[text.length - 1], 'preset IMEM holds the sample');
+  for (const [name, loc] of [['en', presetEn], ['tr', presetTr]] as const) {
+    const e = (loc as { presets?: Record<string, { name?: string }> }).presets?.own_isa_cpu ?? (loc as Record<string, { name?: string }>).own_isa_cpu;
+    check(!!e?.name, `preset text ${name}`);
+  }
+  const keys = (o: unknown, pre = ''): string[] =>
+    o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => keys(v, pre ? `${pre}.${k}` : k)) : [pre];
+  const ke = keys(en).sort();
+  const kt = keys(tr).sort();
+  eq(ke.filter((k) => !kt.includes(k)), [], 'keys missing in tr');
+  eq(kt.filter((k) => !ke.includes(k)), [], 'keys missing in en');
+  // every key the sources use is in the texts
+  const fs = await import('node:fs');
+  const read = (f: string) => fs.readFileSync(`src/ownIsa/${f}`, 'utf8');
+  const used = new Set<string>();
+  for (const f of ['c/lexer.ts', 'c/parser.ts', 'c/codegen.ts', 'c/compile.ts']) for (const m of read(f).matchAll(/CError\('([a-zA-Z]+)'/g)) used.add(`c.error.${m[1]}`);
+  for (const m of read('c/mapping.ts').matchAll(/bad\('([a-zA-Z]+)'/g)) used.add(`mapping.error.${m[1]}`);
+  for (const m of read('asm.ts').matchAll(/'(asm\.[a-zA-Z]+)'/g)) used.add(m[1]);
+  for (const m of read('load.ts').matchAll(/code: '([a-zA-Z]+)'/g)) used.add(`load.error.${m[1]}`);
+  used.add('mapping.error.json');
+  eq([...used].filter((k) => !ke.includes(k)), [], 'keys used but not in the texts');
+  check(used.size > 80, `keys found in the sources: ${used.size}`);
 }
 
 console.log(`asm: ${checks} checks, ${failures ? `${failures} FAILURE(S)` : 'ok'}`);

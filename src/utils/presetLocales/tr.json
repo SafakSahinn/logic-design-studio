@@ -371,6 +371,11 @@
       "name": "RV32I İşlemci (tek çevrimli)",
       "description": "Sekiz IC'den (program sayacı, komut çözücü, sabit üreteci, kayıtçı dosyası, ALU, dal birimi, yükleme / saklama, adres çözücü) kurulmuş tek çevrimli bir RISC-V RV32I işlemci; 64 KB komut ROM'u ve 0x1000_0000'da 64 KB veri RAM'i. MMIO 0xF000_0000'da: +0 hex ekran, +4 TTY, +8 anahtarlar, +C çevrim sayacı, +10 EXIT (durdurur). Bir demo çalıştırır: Fibonacci sayıları ekranda ve TTY'de. Herhangi bir IC'yi açıp içini görebilir ya da değiştirebilirsin.",
       "labels": {}
+    },
+    "own_isa_cpu": {
+      "name": "LDS-16 İşlemci (kendi komut seti)",
+      "description": "Kendi komut seti olan (RISC-V değil) tek çevrimli 16 bitlik bir işlemci: 8 kayıtçı (r0 = 0), 4K sözcüklük komut ROM'u (IMEM), 32K sözcüklük veri RAM'i (DMEM), sözcük adresli. MMIO: 0xFF00 TTY, 0xFF01 hex ekran, 0xFF02 EXIT (durdurur), 0xFF03 anahtarlar. TTY'de selam veren ve ekranda sayan bir demo çalıştırır. Komut seti tanımını düzenlemek, assembly ya da C yazmak için Araçlar > Kendi işlemci programı… penceresini aç.",
+      "labels": {}
     }
   },
   "builtinIcs": {

@@ -1,0 +1,190 @@
+{
+  "menu": "Kendi işlemci programı…",
+  "dialog": {
+    "title": "Kendi işlemcin: komut seti, assembly ve C",
+    "close": "Kapat"
+  },
+  "tab": {
+    "isa": "Komut seti",
+    "mapping": "C eşlemesi",
+    "asm": "Assembly",
+    "c": "C",
+    "isaTitle": "JSON olarak komut seti: biçimler, komutlar, sözde komutlar",
+    "mappingTitle": "C derleyicisinin işlemlerinin bu komut setinde nasıl yazıldığı (JSON)",
+    "asmTitle": "Bir assembly programı",
+    "cTitle": "Bir C programı (alt küme: int, unsigned, char, işaretçiler, diziler, fonksiyonlar)"
+  },
+  "source": {
+    "label": "Program",
+    "asm": "Assembly",
+    "c": "C",
+    "title": "Derle ve Yükle hangi programı kullansın"
+  },
+  "sample": {
+    "load": "Örneği yükle",
+    "title": "Dört metni ve hedefleri LDS-16 örneğiyle değiştir (LDS-16 işlemcisini işlemci kategorisinden yerleştir)",
+    "confirm": "Değiştirmek için yeniden tıkla",
+    "done": "LDS-16 örneği yüklendi"
+  },
+  "targets": {
+    "code": "Kod belleği",
+    "data": "Veri belleği",
+    "reset": "Sıfırlama düğmesi",
+    "codeBase": "adres",
+    "dataBase": "adres",
+    "afterCode": "kodun ardından",
+    "codeTitle": "Kodun gideceği ROM / RAM'in etiketi",
+    "dataTitle": "Verinin gideceği ROM / RAM'in etiketi (aynı etiket: ikisi için tek bellek)",
+    "resetTitle": "Yüklemeden sonra işlemciyi sıfırlayan düğmenin etiketi",
+    "baseTitle": "Belleğin ilk sözcüğünün adresi, komut setinin adres birimiyle (onluk ya da 0x onaltılık)",
+    "afterCodeTitle": "Veriyi sabit bir adres yerine kodun hemen ardına koy"
+  },
+  "build": {
+    "run": "Derle",
+    "runTitle": "Programı çevir ya da derle (Ctrl+Enter)",
+    "ok": "Derlendi: {{text}} kod ve {{data}} veri birimi ({{unit}} bitlik birimler)",
+    "failed": "Derleme başarısız: {{count}} sorun",
+    "problems": "Önce projedeki {{count}} sorunu düzelt"
+  },
+  "view": {
+    "generated": "Üretilen assembly",
+    "listing": "Döküm",
+    "none": "Dökümü burada görmek için programı derle.",
+    "noGenerated": "C'den üretilen assembly derlemeden sonra burada görünür.",
+    "address": "Adres",
+    "units": "İçerik",
+    "source": "Kaynak"
+  },
+  "diag": {
+    "goTo": "Bu satıra git",
+    "place": {
+      "isa": "Komut seti",
+      "mapping": "C eşlemesi",
+      "asm": "Assembly",
+      "c": "C",
+      "generated": "Üretilen assembly"
+    }
+  },
+  "load": {
+    "run": "Devreye yükle",
+    "runTitle": "Derle, programı etiketli belleklere koy ve işlemciyi sıfırla",
+    "done": "Yüklendi: {{memories}}; işlemci sıfırlandı",
+    "doneNoReset": "Yüklendi: {{memories}} ({{label}} etiketli sıfırlama düğmesi yok)",
+    "memory": "{{label}} içine {{units}} birim",
+    "error": {
+      "noMemory": "Tuvalde \"{{label}}\" etiketli ROM ya da RAM yok",
+      "manyMemories": "Birden çok ROM / RAM \"{{label}}\" etiketli: birini bırak",
+      "width": "\"{{label}}\" {{width}} bitlik sözcükler tutuyor, {{unit}} bitlik birimleri tutamaz (genişlik onun katı olmalı)",
+      "outside": "{{address}} adresi \"{{label}}\" dışında",
+      "overlap": "Kod ve veri \"{{label}}\" içinde {{address}} adresinde çakışıyor",
+      "empty": "Programda kod yok"
+    }
+  },
+  "problem": {
+    "limit": {
+      "textBytes": "{{tab}} metni {{max}} bayttan büyük",
+      "totalBytes": "Metinler birlikte {{max}} bayttan büyük"
+    },
+    "label": {
+      "empty": "{{what}} parçasının etiketini gir",
+      "long": "{{what}} etiketi {{max}} karakterden uzun"
+    },
+    "base": "Başlangıç adresi 0 ile 0xFFFFFFFF arasında olmalı"
+  },
+  "isa": {
+    "json": "Komut seti geçerli bir JSON değil: {{detail}}",
+    "file": "Komut seti tanımı: {{detail}}"
+  },
+  "asm": {
+    "tooManyLines": "Programda {{max}} satırdan fazlası var",
+    "badAddress": "Adres 0 ile 0xFFFFFFFF arasında olmalı",
+    "badAlign": "Hizalama 1 ile 1048576 arasında olmalı",
+    "tooLarge": "Program {{max}} birimden büyük",
+    "dataWidth": "{{bits}} bitlik veri bu setin {{unit}} bitlik adres birimine uymuyor (.cell kullan)",
+    "dataRange": "Değer {{bits}} bite sığmıyor",
+    "expectedString": "\"Tırnak\" içinde bir metin bekleniyor",
+    "unknownDirective": "Bilinmeyen yönerge \"{{name}}\"",
+    "overlap": "Programın iki parçası {{address}} adresine yerleşiyor"
+  },
+  "mapping": {
+    "error": {
+      "json": "C eşlemesi geçerli bir JSON değil: {{detail}}",
+      "notObject": "C eşlemesi bir JSON nesnesi olmalı",
+      "intBits": "\"intBits\" 16 ya da 32 olmalı",
+      "intUnit": "int bir adres biriminden ({{unit}} bit) dar olamaz",
+      "register": "\"{{role}}\": \"{{name}}\" komut setinin bir kayıtçısı değil",
+      "temps": "\"temps\" en az 3 kayıtçı içermeli",
+      "tempsTwice": "\"temps\" içinde bir kayıtçı iki kez geçiyor",
+      "roleIsTemp": "\"{{role}}\" ({{name}}) temps içinden biri olamaz",
+      "sameRegister": "\"{{a}}\" ve \"{{b}}\" farklı kayıtçılar olmalı",
+      "retRegister": "\"ret\" sp, fp ya da scratch olamaz",
+      "returnSlots": "\"returnSlots\" 0 ile 8 arasında olmalı",
+      "lines": "\"{{name}}\" bir metin ya da metin listesi olmalı",
+      "defines": "\"defines\" adları sayılara ya da metinlere eşlemeli",
+      "ops": "\"ops\" işlem şablonlarından oluşan bir nesne olmalı",
+      "unknownOp": "Bilinmeyen işlem \"{{name}}\"",
+      "template": "\"{{name}}\" şablonu bir metin, metin listesi ya da {\"asm\": ..., \"imm\": [en küçük, en büyük]} olmalı",
+      "immRange": "\"{{name}}\": \"imm\", {imm} alan bir işlemde [en küçük, en büyük] olmalı",
+      "placeholder": "\"{{name}}\" bilinmeyen {{field}} yer tutucusunu kullanıyor; alabildikleri {{fields}} ve {uid}",
+      "missingOp": "Eşlemede \"{{name}}\" işlemi olmalı"
+    }
+  },
+  "c": {
+    "error": {
+      "badEscape": "Bilinmeyen kaçış dizisi",
+      "badNumber": "Geçersiz sayı \"{{text}}\"",
+      "numberTooLarge": "{{text}} sayısı unsigned int'e sığmıyor",
+      "badCharacter": "Geçersiz karakter sabiti",
+      "unterminatedString": "Metin \" ile kapatılmamış",
+      "unknownCharacter": "Beklenmeyen karakter \"{{char}}\"",
+      "macroTooLarge": "Makrolar çok fazla metne açılıyor",
+      "badDirective": "Desteklenmeyen ya da yanlış yerde önişlemci satırı #{{name}}",
+      "functionMacro": "Parametreli makrolar desteklenmiyor ({{name}})",
+      "unclosedIf": "#endif olmadan #ifdef / #ifndef",
+      "expected": "\"{{what}}\" bekleniyordu, \"{{got}}\" bulundu",
+      "tooDeep": "İfade ya da deyim çok derin iç içe",
+      "unsupported": "{{what}} bu C alt kümesinde desteklenmiyor",
+      "badType": "Tür sözcüklerinin geçersiz birleşimi",
+      "expectedType": "Bir tür bekleniyor (int, unsigned, char ya da void)",
+      "signedChar": "signed char desteklenmiyor (char işaretsizdir)",
+      "arraySize": "Dizinin en az 1 olan sabit bir boyutu olmalı",
+      "expectedExpression": "Bir ifade bekleniyordu, \"{{got}}\" bulundu",
+      "expectedName": "Bir ad bekleniyordu, \"{{got}}\" bulundu",
+      "voidObject": "\"{{name}}\" void türünde olamaz",
+      "paramName": "Gövdesi olan bir fonksiyonun her parametresinin adı olmalı",
+      "missingOp": "C eşlemesinde \"{{name}}\" işlemi yok, program ise ona ihtiyaç duyuyor",
+      "unknownName": "\"{{name}}\" bildirilmemiş",
+      "functionAsValue": "\"{{name}}\" bir fonksiyon: fonksiyon işaretçileri desteklenmiyor",
+      "redeclared": "\"{{name}}\" iki kez bildirilmiş",
+      "voidValue": "Bir void değer kullanılıyor",
+      "badCast": "{{type}} türüne dönüştürülemez",
+      "badConversion": "{{from}} türü {{to}} türüne dönüştürülemez",
+      "derefNonPointer": "Yalnız bir işaretçinin gösterdiğine erişilebilir, {{type}} değil",
+      "derefVoid": "void işaretçinin gösterdiğine erişilemez",
+      "indexNonPointer": "Yalnız bir dizi ya da işaretçi indislenebilir",
+      "notLvalue": "Buna atama yapılamaz ya da adresi alınamaz",
+      "notAssignable": "Buna atama yapılamaz (bir dizi ya da fonksiyon)",
+      "badOperand": "\"{{op}}\" {{type}} türüne uygulanamaz",
+      "badOperands": "\"{{op}}\" {{a}} ve {{b}} türlerine uygulanamaz",
+      "voidPointerArith": "void işaretçi üzerinde aritmetik",
+      "notFunction": "\"{{name}}\" bir fonksiyon değil",
+      "unknownFunction": "\"{{name}}\" fonksiyonu bildirilmemiş",
+      "argCount": "\"{{name}}\" {{want}} argüman alıyor, {{got}} verildi",
+      "condTypes": "?: işlecinin iki yanının da değeri olmalı ya da hiçbirinin olmamalı",
+      "breakOutside": "Döngü dışında break",
+      "continueOutside": "Döngü dışında continue",
+      "returnValue": "void bir fonksiyon değer döndüremez",
+      "returnNoValue": "Bu fonksiyon bir değer döndürmeli",
+      "badInit": "\"{{name}}\" için geçersiz ilk değer",
+      "initTooLong": "\"{{name}}\" için fazla ilk değer",
+      "conflictingTypes": "\"{{name}}\" farklı türlerle bildirilmiş",
+      "redefined": "\"{{name}}\" fonksiyonu iki kez tanımlanmış",
+      "notConstant": "Bir global değişkenin ilk değeri sabit ya da adres olmalı",
+      "tooLarge": "C programı {{max}} bayttan büyük",
+      "reservedName": "__ ile başlayan adlar ayrılmış ({{name}})",
+      "noMain": "Programda main fonksiyonu yok",
+      "undefinedFunction": "\"{{name}}\" çağrılıyor ama hiç tanımlanmamış",
+      "internal": "Derleyicinin iç hatası: {{detail}}"
+    }
+  }
+}

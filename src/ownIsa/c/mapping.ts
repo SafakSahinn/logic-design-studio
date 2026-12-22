@@ -213,7 +213,7 @@ export function parseMapping(text: string, model: IsaModel): { mapping: CMapping
       }
       for (const l of t.lines)
         for (const m of l.matchAll(/\{([A-Za-z]+)\}/g))
-          if (m[1] !== 'uid' && !OP_FIELDS[op].includes(m[1])) bad('placeholder', { name, field: m[1], fields: OP_FIELDS[op].map((f) => `{${f}}`).join(' ') || '—' }, name);
+          if (m[1] !== 'uid' && !OP_FIELDS[op].includes(m[1])) bad('placeholder', { name, field: `{${m[1]}}`, fields: OP_FIELDS[op].map((f) => `{${f}}`).join(' ') || '—' }, name);
       ops[op] = t;
     }
     for (const op of REQUIRED_OPS) if (!ops[op]) bad('missingOp', { name: op }, 'ops');
