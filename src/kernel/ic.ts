@@ -93,8 +93,8 @@ class IcPart implements KernelPart {
   private readonly readers: InnerPortReader[];
   /** Per input port, its width */
   private readonly widths: number[];
-  /** The inner parts the ports drive */
-  private readonly portParts: number[];
+  /** The inner parts the ports whose bits changed drive (filled per evaluation) */
+  private readonly portParts: number[] = [];
   /** The input bits of the last evaluation (codes, port after port), undefined before the first */
   private lastIn: string | undefined;
   /**
@@ -127,7 +127,6 @@ class IcPart implements KernelPart {
     this.drivers = drivers;
     this.readers = readers;
     this.widths = widths;
-    this.portParts = drivers.filter((d) => d >= 0);
     const comp = outer.components[ci];
     this.state = { ...comp.state };
     this.osc = !!comp.state.oscillating;
@@ -227,11 +226,15 @@ class IcPart implements KernelPart {
     // inner state is the one written last), unless an inner part reads the tick, the time or the other parts. The engine
     // makes a new inner state each time: a changed state
     if (icSkipUnchanged && icWarmStarts && same && !this.osc && inner.settled() && !inner.readsOutside()) return true;
-    // Warm, after an inner run that settled (the engine's warm start: what is pending goes on, the ports' parts are
-    // marked); else afresh from the inner objects as the last evaluation left them (the stored inner state). Then the
-    // ports take the outside bits (their parts drive them in every slice). A port whose bits did not change is left:
-    // its part holds them already (only icInput / redrivePortDriver change it, the same bits give the same part)
-    const warm = icWarmStarts && inner.warmRestart(this.portParts);
+    // Warm, after an inner run that settled (the engine's warm start: what is pending goes on, the parts of the ports
+    // whose bits changed are marked: the others and their nets stay as the settled run left them); else afresh from the
+    // inner objects as the last evaluation left them (the stored inner state). Then the ports take the outside bits
+    // (their parts drive them in every slice). A port whose bits did not change is left: its part holds them already
+    // (only icInput / redrivePortDriver change it, the same bits give the same part)
+    const touched = this.portParts;
+    touched.length = 0;
+    for (let idx = 0; idx < this.drivers.length; idx++) if (this.drivers[idx] >= 0 && this.inChanged[idx]) touched.push(this.drivers[idx]);
+    const warm = icWarmStarts && inner.warmRestart(touched);
     if (!warm) {
       this.flushPorts();
       inner.writeBack(false);
