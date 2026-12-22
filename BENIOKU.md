@@ -132,6 +132,38 @@ Durak noktaları projeyle birlikte kaydedilir. PC'yi izlemek çalışmayı yava�
 Hata ayıklayıcı kendi kurduğun işlemcide de çalışır: parçalarını `PC`, `x1`…`x31` (ya da `ra`, `sp`, …), `IMEM` ve
 `DMEM` diye etiketle ya da bir parçaya sağ tıklayıp *Hata ayıklayıcı* altından görevini seç.
 
+**Oyunlar: RV32I Oyun Konsolu.** *RV32I Oyun Konsolu* hazır devresi, oyun G/Ç'si eklenmiş şablondur: 16 renkli
+32 × 32 ekran, bir joystick, altı düğme (sol, sağ, yukarı, aşağı, A, B) ve bir buzzer. `lds.h` buna `draw_pixel`,
+`fill_rect`, `clear_screen`, `read_input`, `play_tone`, `stop_tone` ve `frame_wait` ekler. Program penceresinin
+*Örnekler* menüsünde bunun için yazılmış iki oyun var: *Yılan* ve *Düşen Bloklar*.
+
+| Adres | Ne |
+| --- | --- |
+| `0xF000_0014` | `VIDEO`: bir piksel yaz, `renk << 16 \| y << 8 \| x` |
+| `0xF000_0018` | `INPUT` (okuma): düğmeler ve joystick; `TONE` (yazma): bit 4 açık, bit 3:0 nota |
+| `0xF000_001C` | `CLEAR`: yazınca ekran silinir |
+
+**İşlemciyi kendin kur.** *RV32I: Kendi İşlemcini Kur* hazır devresi şablonun ROM'unu, RAM'ini, G/Ç'sini, saatini ve
+reset'ini tutar, ortada boş bir CPU IC'si bırakır. IC'yi açıp veri yolunu kur; uçları giriş olarak `clk`, `rst`,
+`iData`, `dRead`, çıkış olarak `iAddr`, `dAddr`, `dWrite`, `we`, `byteMask`, `halt`. Program penceresi ve hata
+ayıklayıcı bununla da şablondaki gibi çalışır.
+
+### Kendi komut setin
+
+İşlemcinin RISC-V olması gerekmez. *Araçlar → Kendi işlemci programı…* (webde: araç çubuğundaki *ISA* düğmesi) kendi
+komut setini tanımlar ve onun için program derler; masaüstünde olduğu gibi tarayıcıda da çalışır:
+
+* **Komut seti:** JSON olarak biçimler, komutlar ve sözde komutlar; bayt ya da sözcük adresli;
+* **C eşlemesi:** C derleyicisinin işlemlerinin senin komutlarınla nasıl yazıldığı;
+* **Assembly** ya da **C** (alt küme: `int`, `unsigned`, `char`, işaretçiler, diziler ve fonksiyonlar). C derleyicisi
+  eşleme üzerinden assembly yazar, eşlemenin bıraktığı işlemler için çalışma zamanı yordamları ekler;
+* *Derle* listeyi ve üretilen assembly'yi gösterir; *Devreye yükle* programı hedef olarak etiketlenen belleklere
+  koyar ve işlemcinin reset düğmesine basar.
+
+*LDS-16 İşlemci* hazır devresi hazır bir örnektir: 8 yazmaçlı, 4K sözcüklük komut ROM'u ve 32K sözcüklük veri RAM'i
+olan, kendi komut setiyle tek çevrimli 16 bitlik bir işlemci. Penceredeki *Örneği yükle* onun komut setini, eşlemesini
+ve programlarını doldurur. Proje devreyle birlikte kaydedilir.
+
 ---
 
 ## Ekran görüntüleri
@@ -213,6 +245,9 @@ npm run test:kernel-diff        # derlenmiş çekirdeği motorla karşılaştır
 npm run test:rv32i              # RV32I şablonunu Rv32imCore referansıyla çevrim çevrim karşılaştırır
 npm run test:rv32i-c-template   # C test programlarını derleyip şablonda çalıştırır
 npm run test:rv32i-debug        # hata ayıklayıcının durak noktalarını ve adımlarını referansla karşılaştırır
+npm run test:rv32i-games        # oyun konsolu, oyunlar ve kendin-kur iskeleti
+npm run test:own-isa            # kendi komut seti assembler'ı ve C alt küme derleyicisi
+npm run test:own-isa-circuit    # LDS-16 örnek programları LDS-16 devresinde
 npm run bench           # benzetim hızı ölçümü
 npm run lint
 ```
@@ -229,9 +264,10 @@ npm run lint
 | `src/soc` | İşlemciler, çeviriciler, ELF yükleyici ve çevre birimleri |
 | `src/kernel` | Hızlı kipin derlenmiş benzetim çekirdeği |
 | `src/isa` | Komut seti tanım dosyaları ve tablo güdümlü çevirici / disassembler |
-| `src/presets/rv32i` | Kodla üretilen RV32I şablon devresi |
+| `src/presets/rv32i` | Kodla üretilen RV32I şablon, oyun konsolu ve iskelet devreleri |
 | `src/rv32iProgram` | C / C++ program penceresi ve şablona yükleme |
 | `src/rv32iDebug` | Hata ayıklayıcı |
+| `src/ownIsa` | Kendi işlemci araç zinciri (assembler, C alt küme derleyicisi, yükleyici) ve LDS-16 örneği |
 | `toolchain/rv32i` | Şablon için `crt0`, bağlayıcı betiği, `lds.h` ve çalışma zamanı |
 | `src/fpga` | Kartlar, bacak eşleme, tasarım kuralı denetimi, derleme akışları |
 | `src/tools` | Harici ve WebAssembly araç çalıştırıcıları |

@@ -128,6 +128,38 @@ Breakpoints are saved with the project. Watching the PC does not slow the run do
 The debugger also works on a processor you build yourself: label its parts `PC`, `x1`…`x31` (or `ra`, `sp`, …),
 `IMEM` and `DMEM`, or right-click a part and choose its role under *Debugger*.
 
+**Games: the RV32I game console.** The *RV32I Game Console* preset is the template with game I/O: a 32 × 32 screen
+in 16 colours, a joystick, six buttons (left, right, up, down, A, B) and a buzzer. `lds.h` adds `draw_pixel`,
+`fill_rect`, `clear_screen`, `read_input`, `play_tone`, `stop_tone` and `frame_wait`. The program window's *Samples*
+menu has two games written for it, *Snake* and *Falling Blocks*.
+
+| Address | What |
+| --- | --- |
+| `0xF000_0014` | `VIDEO`: write a pixel, `colour << 16 \| y << 8 \| x` |
+| `0xF000_0018` | `INPUT` (read): the buttons and the joystick; `TONE` (write): bit 4 on, bits 3:0 the note |
+| `0xF000_001C` | `CLEAR`: write to blank the screen |
+
+**Build the CPU yourself.** The *RV32I: Build Your Own CPU* preset keeps the template's ROM, RAM, I/O, clock and
+reset around an empty CPU IC. Open the IC and build the datapath; its pins are `clk`, `rst`, `iData`, `dRead` in and
+`iAddr`, `dAddr`, `dWrite`, `we`, `byteMask`, `halt` out. The program window and the debugger work with it as with
+the template.
+
+### Your own instruction set
+
+The processor does not have to be RISC-V. *Tools → Own processor program…* (on the web: the *ISA* toolbar button)
+describes an instruction set of your own and builds programs for it, in the browser as well as on the desktop:
+
+* **ISA:** formats, instructions and pseudo-instructions as JSON, byte- or word-addressed;
+* **C mapping:** how the C compiler's operations are written in your instructions;
+* **Assembly** or **C** (a subset: `int`, `unsigned`, `char`, pointers, arrays and functions). The C compiler writes
+  assembly through the mapping and adds runtime routines for what the mapping leaves out;
+* *Build* shows the listing and the generated assembly; *Load into circuit* puts the program into the memories
+  labelled as targets and presses the processor's reset button.
+
+The *LDS-16 Processor* preset is a worked example: a single-cycle 16-bit processor with 8 registers, a 4K-word
+instruction ROM, a 32K-word data RAM and its own instruction set. The window's *Load sample* fills in its ISA,
+mapping and programs. The project is saved with the circuit.
+
 ---
 
 ## Screenshots
@@ -209,6 +241,9 @@ npm run test:kernel-diff        # compiled kernel against the engine
 npm run test:rv32i              # RV32I template against the Rv32imCore reference, cycle by cycle
 npm run test:rv32i-c-template   # the C test programs compiled and run on the template
 npm run test:rv32i-debug        # debugger breakpoints and steps against the reference
+npm run test:rv32i-games        # the game console, the games and the build-it-yourself skeleton
+npm run test:own-isa            # own-ISA assembler and C subset compiler
+npm run test:own-isa-circuit    # the LDS-16 sample programs on the LDS-16 circuit
 npm run bench           # simulation speed benchmark
 npm run lint
 ```
@@ -225,9 +260,10 @@ npm run lint
 | `src/soc` | Processors, assemblers, ELF loader and peripherals |
 | `src/kernel` | Compiled fast-mode simulation kernel |
 | `src/isa` | ISA description files and the table-driven assembler / disassembler |
-| `src/presets/rv32i` | The RV32I template circuit, generated in code |
+| `src/presets/rv32i` | The RV32I template, game console and skeleton circuits, generated in code |
 | `src/rv32iProgram` | C / C++ program window and loading into the template |
 | `src/rv32iDebug` | Debugger |
+| `src/ownIsa` | Own-processor toolchain (assembler, C subset compiler, loader) and the LDS-16 sample |
 | `toolchain/rv32i` | `crt0`, linker script, `lds.h` and runtime for the template |
 | `src/fpga` | Boards, pin mapping, design-rule check, build flows |
 | `src/tools` | External and WebAssembly tool runners |
