@@ -5068,7 +5068,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           ? 'toast.gpuLoaded'
           : preset.id === 'graphics3d_shapes_demo'
             ? 'toast.graphics3dLoaded'
-            : preset.id.startsWith('tilesprite_')
+            : preset.id === 'tilesprite_seaside_demo'
               ? 'toast.tileSpriteLoaded'
               : preset.id.startsWith('vga_')
               ? 'toast.vgaLoaded'
