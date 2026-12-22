@@ -340,7 +340,7 @@
     },
     "terminal_uart_hello": {
       "name": "Terminal: UART \"Hello\" Gönderiyor (Seri Monitör)",
-      "description": "7 bitlik bir sayaç, her sözcüğünde bir karakter olan bir mesaj tutan ROM'u adım adım okur (8. bit karakteri işaretler, 0 mesajı bitirir). Sözcük bir karakterken ve UART'ın TX FIFO'sunda yer varken (TXRDY) VE kapısı WR verir: UART DIN'deki baytı alır, sayaç ilerler. UART her baytı TX'ten 8N1 çerçevesi olarak, bit başına 4 saat çevrimiyle gönderir; Terminal'in kendi UART'ı RX'ten alır ve ekrana yazar. Mesajda ANSI kaçış dizileri var (kalın yeşil için ESC[1;32m, sıfırlamak için ESC[0m), bu yüzden bir kısmı renkli. Düğme sayacı, UART'ı ve ekranı temizler, mesaj yeniden gider. Terminalin ekranına tıklayıp yazın: yazdıklarınız UART'ın RX FIFO'suna gider (RXAV yanar).",
+      "description": "8 bitlik bir sayaç, her sözcüğünde bir karakter olan bir mesaj tutan ROM'u adım adım okur (8. bit karakteri işaretler, 0 mesajı bitirir). Sözcük bir karakterken ve UART'ın TX FIFO'sunda yer varken (TXRDY) VE kapısı WR verir: UART DIN'deki baytı alır, sayaç ilerler. UART her baytı TX'ten 8N1 çerçevesi olarak, bit başına 4 saat çevrimiyle gönderir; Terminal'in kendi UART'ı RX'ten alır ve ekrana yazar. Mesajda ANSI kaçış dizileri var (kalın yeşil için ESC[1;32m, sıfırlamak için ESC[0m), bu yüzden bir kısmı renkli. Düğme sayacı, UART'ı ve ekranı temizler, mesaj yeniden gider. Terminalin ekranına tıklayıp yazın: yazdıklarınız UART'ın RX FIFO'suna gider (RXAV yanar).",
       "labels": {
         "th_clk": "Saat (1 kHz)",
         "th_again": "Yeniden Gönder",

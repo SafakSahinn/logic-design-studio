@@ -340,7 +340,7 @@
     },
     "terminal_uart_hello": {
       "name": "Terminal: a UART Sends \"Hello\" (Serial Monitor)",
-      "description": "A 7-bit counter steps a ROM that holds a message, one character a word (bit 8 marks a character, 0 ends it). While the word is a character and the UART's TX FIFO has room (TXRDY), the AND gate gives WR: the UART takes the byte on DIN and the counter moves on. The UART sends each byte as an 8N1 frame on TX, 4 clock cycles a bit; the Terminal's own UART receives it on RX and writes it on the screen. The message carries ANSI escape sequences (ESC[1;32m for bold green, ESC[0m to reset), so part of it is coloured. The button clears the counter, the UART and the screen and the message goes again. Click the terminal's screen and type: what you type goes back to the UART's RX FIFO (RXAV lights).",
+      "description": "An 8-bit counter steps a ROM that holds a message, one character a word (bit 8 marks a character, 0 ends it). While the word is a character and the UART's TX FIFO has room (TXRDY), the AND gate gives WR: the UART takes the byte on DIN and the counter moves on. The UART sends each byte as an 8N1 frame on TX, 4 clock cycles a bit; the Terminal's own UART receives it on RX and writes it on the screen. The message carries ANSI escape sequences (ESC[1;32m for bold green, ESC[0m to reset), so part of it is coloured. The button clears the counter, the UART and the screen and the message goes again. Click the terminal's screen and type: what you type goes back to the UART's RX FIFO (RXAV lights).",
       "labels": {
         "th_clk": "Clock (1 kHz)",
         "th_again": "Send Again",

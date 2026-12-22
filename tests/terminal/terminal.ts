@@ -12,6 +12,7 @@ import { generateVerilog, generateVHDL } from '../../src/utils/hdlGenerator';
 import { CIRCUIT_PRESETS, createComponentInstance, pinKey, setKernelRuns, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
 import { kernelSimulate } from '../../src/kernel/engine';
 import { configureUart } from '../../src/parts/uart/model';
+import { HELLO_MESSAGE } from '../../src/parts/terminal/demo';
 import { configureTerm, termScreenOf, type TermConfig } from '../../src/parts/terminal/model';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
 
@@ -389,9 +390,15 @@ const setState = (cs: C[], suffix: string, patch: Record<string, unknown>) => cs
   // Hello: the first line arrives with its colours
   const p = preset('terminal_uart_hello');
   for (const kernel of [false, true]) {
-    const cs = drive(p.components, p.wires, 3600, kernel);
+    const cs = drive(p.components, p.wires, 14000, kernel);
     const rows = screenRows(cs, '_term');
     check(`hello (${kernel ? 'kernel' : 'engine'}): first line`, rows[0] === 'Hello from a UART!', JSON.stringify(rows.slice(0, 2)));
+    check(
+      `hello (${kernel ? 'kernel' : 'engine'}): the whole message once`,
+      JSON.stringify(rows.slice(0, 5)) === JSON.stringify(['Hello from a UART!', 'Each byte: a start bit, 8 data bits', 'and a stop bit, 4 clock cycles each.', 'Press the button to send it again.', '']),
+      JSON.stringify(rows.slice(0, 5)),
+    );
+    check(`hello (${kernel ? 'kernel' : 'engine'}): it fits the ROM`, HELLO_MESSAGE.length <= 255 && [...HELLO_MESSAGE].every((ch) => ch.length === 1));
     const a = termScreenOf(byId(cs, '_term')).lines[0].a;
     check(`hello (${kernel ? 'kernel' : 'engine'}): coloured`, !!a && attrFg(a[0]) === 2 && attrFg(a[13]) === 3, JSON.stringify(a?.slice(0, 16)));
   }

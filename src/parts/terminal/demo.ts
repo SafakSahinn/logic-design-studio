@@ -24,8 +24,8 @@ export const GATE_UART_DIV = 4;
 /** The message of terminal_uart_hello (bytes, ANSI escapes included) */
 export const HELLO_MESSAGE =
   '\x1b[1;32mHello\x1b[0m from a \x1b[1;33mUART\x1b[0m!\r\n' +
-  'Each byte: 1 start bit, 8 data bits, 1 stop bit,\r\n' +
-  '4 clock cycles a bit.\r\n' +
+  'Each byte: a start bit, 8 data bits\r\n' +
+  'and a stop bit, 4 clock cycles each.\r\n' +
   '\x1b[36mPress the button to send it again.\x1b[0m\r\n';
 
 class Sheet {
@@ -74,8 +74,8 @@ export function terminalHelloPreset(): { components: C[]; wires: CircuitWire[] }
   const clk = s.add('clock', 40, 60, 'clk', undefined, clockState);
   const again = s.add('pushbutton', 40, 200, 'again');
   const vcc = s.add('vcc', 60, 320, 'vcc');
-  const cnt = s.add('counter', 180, 60, 'cnt', (c) => configureMem(c, { width: 7 }));
-  const rom = s.add('rom', 360, 60, 'rom', (c) => configureRam(c, { addrWidth: 7, dataWidth: 9 }), { memPages: { 0: Array.from({ length: 256 }, (_, i) => msg[i] ?? 0) } });
+  const cnt = s.add('counter', 180, 60, 'cnt', (c) => configureMem(c, { width: 8 }));
+  const rom = s.add('rom', 360, 60, 'rom', (c) => configureRam(c, { addrWidth: 8, dataWidth: 9 }), { memPages: { 0: Array.from({ length: 256 }, (_, i) => msg[i] ?? 0) } });
   const split = s.add('splitter', 580, 80, 'split', (c) => configureSplitter(c, { incoming: 9, fanout: 2, bitEnd: [...Array<number>(8).fill(1), 2] }));
   const and = s.add('and', 660, 220, 'and');
   const probe = s.add('probe', 660, 20, 'byte', undefined, { radix: '16' });
