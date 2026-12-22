@@ -9,7 +9,7 @@ app, so the programs you build with them are yours.
 | `crt0.S` | Start-up code: sets the stack, clears `.bss`, runs the global constructors (`.init_array`), calls `main` and writes its return value to EXIT. |
 | `lds-rv32i.ld` | Linker script. `.text` goes to the ROM at 0. `.rodata`, `.init_array`, `.data`, `.bss` and the stack go to the RAM at `0x1000_0000`. |
 | `lds-rt.c` | Run-time functions, because RV32I has no M extension: 32 and 64-bit multiply and divide, 64-bit shifts, `memcpy`, `memmove`, `memset`, `memcmp`, `strlen`, and the C++ stubs. |
-| `lds.h` | The template's I/O: `putchar`, `puts`, `print`, `print_int`, `print_hex`, `out`, `switches`, `cycles`, `exit`. |
+| `lds.h` | The template's I/O: `putchar`, `puts`, `print`, `print_int`, `print_hex`, `out`, `out_decimal`, `switches`, `cycles`, `exit`. The game console's I/O: `pixel`, `fill`, `clear_screen`, `input`, `input_raw`, `tone`, `tone_off`, and the timing helpers `wait_until`, `wait_cycles`, `frame_wait`. |
 | `string.h` | Declarations of the memory and string functions in `lds-rt.c`. |
 | `build.json` | The compiler flags. The app and the tests both read this file. |
 
@@ -24,6 +24,18 @@ the MMIO. That is why read-only data lives in the RAM. The loader writes the RAM
 | `0x0000_0000` | 64 KB | ROM: code |
 | `0x1000_0000` | 64 KB | RAM: data, then the stack from the top down |
 | `0xF000_0000` | | MMIO: `+0` OUT, `+4` TTY, `+8` switches, `+C` cycle counter, `+10` EXIT |
+
+The RV32I Game Console preset adds three registers. On the plain template a write to them does nothing and a read
+gives undefined bits.
+
+| Register | Read | Write |
+| --- | --- | --- |
+| `+14` VIDEO | the screen size, `width \| height << 8` (32 x 32) | one pixel: `colour << 16 \| y << 8 \| x`, 16 colours (`LDS_BLACK` ... `LDS_WHITE`) |
+| `+18` INPUT / TONE | the buttons LEFT, RIGHT, UP, DOWN, A, B in bits 0-5, the joystick X in bits 11:8 and Y in 15:12 | the buzzer: bit 4 on, bits 3:0 the note |
+| `+1C` CLEAR | 0 | blanks the screen |
+
+One instruction takes one clock cycle, and the circuit runs a few thousand of them a second. A game should draw only
+the cells that change and take its pace from `cycles()`.
 
 ## Building by hand
 
