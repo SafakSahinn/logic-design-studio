@@ -31,6 +31,7 @@ import {
 } from '../utils/simulationSettings';
 import { MAX_PART_DELAY, parseDelayInput, partDelayDefaults, withPartDelay } from '../utils/partDelay';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 import type {
   ComponentType,
   CircuitComponentInstance,
@@ -255,6 +256,8 @@ const TIMING_KEYS: Record<SimulationSettings['timing'], { menu: string; menuTip:
   fast: { menu: 'menu.timingFast', menuTip: 'menu.timingFastTip', status: 'status.timingFast' },
 };
 import { buildExportSvg } from '../utils/canvasExport';
+import { WireCanvas, WireLookPaths, type WireToDraw } from './wireCanvas';
+import { junctionLook, wireLook } from './wireLook';
 import { FpgaDialog } from '../fpga/ui/FpgaDialog';
 import { HdlFpgaTab } from '../fpga/ui/HdlFpgaTab';
 import type { BoardMapping } from '../fpga';
@@ -957,6 +960,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Wire hover state for floating live signal tooltip
   const [hoveredWireId, setHoveredWireId] = useState<string | null>(null);
+  // Wires are drawn on the wire layer (a canvas, wireCanvas.tsx); the picture export turns them into SVG for a moment
+  const [wiresAsSvg, setWiresAsSvg] = useState(false);
 
   // Dragging state for moving components on canvas
   const [draggingCompId, setDraggingCompId] = useState<string | null>(null);
@@ -3559,7 +3564,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Standalone picture of the whole circuit (not just the visible part of the canvas)
   const buildCircuitPicture = () => {
     if (!svgRef.current) return null;
-    const pic = buildExportSvg(svgRef.current, { panX: panOffset.x, panY: panOffset.y, zoom }, cadTheme === 'dark' ? '#0b1120' : '#ffffff');
+    // The export copies the SVG: the wires are drawn as SVG paths for it, and back on the wire layer after it
+    flushSync(() => setWiresAsSvg(true));
+    let pic: ReturnType<typeof buildExportSvg> = null;
+    try {
+      pic = buildExportSvg(svgRef.current, { panX: panOffset.x, panY: panOffset.y, zoom }, cadTheme === 'dark' ? '#0b1120' : '#ffffff');
+    } finally {
+      flushSync(() => setWiresAsSvg(false));
+    }
     if (!pic) showToast(tc('toast.nothingToExport'));
     return pic;
   };
@@ -8873,23 +8885,22 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               );
             })}
 
-            {/* Render Wires */}
-            {wires.map((wire) => {
+            {/* Render Wires: their strokes go to the wire layer (wireCanvas.tsx) unless the picture export asks for SVG */}
+            {(() => {
+            const wireStrokes: WireToDraw[] = [];
+            const dark = cadTheme === 'dark';
+            const wireEls = wires.map((wire) => {
               const fromPin = findPinById(wire.fromPinId);
               const toPin = findPinById(wire.toPinId);
               if (!fromPin && !wire.branchPoint && !wire.startPoint) return null;
               if (!toPin && !wire.endPoint) return null;
 
-              // Wire colours: a multi-bit wire is one colour (black, here the theme's ink), an
-              // unknown bundle gray, a width error orange; only 1-bit wires show 0/1/x levels
+              // Wire colours (wireLook): only 1-bit wires show 0/1/x levels; the tooltip below tells the value
               const wireWidth = wire.width ?? 1;
               const isMulti = wireWidth > 1;
               const isWidthErr = !!wire.widthError;
               const isHigh = !isMulti && !isWidthErr && wire.value === 1;
               const isError = !isWidthErr && (wire.hasConflict || wire.value === 'E');
-              const isFloating = !isMulti && !isWidthErr && (wire.value === 'Z' || wire.value === 'X');
-              const isMultiUnknown = isMulti && !!wire.bits && wire.bits.every((b) => b === 'X' || b === 'Z');
-              const isThick = isMulti || isWidthErr;
               const isSelected = selectedWireIds.includes(wire.id);
 
               const startPt = getWireStartPt(wire);
@@ -8918,6 +8929,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               const effectiveMidX = wire.elbowX !== undefined ? snapTo10(wire.elbowX) : defaultMidX;
               const midX = effectiveMidX;
               const midY = snapTo10((startPt.y + endPt.y) / 2);
+              const look = wireLook(wire, isSelected, dark);
+              if (!wiresAsSvg) wireStrokes.push({ d: pathD, look });
               const isStraightHoriz = startPt.y === endPt.y && (!wire.waypoints || wire.waypoints.length === 0);
               const isStraightVert = startPt.x === endPt.x && (!wire.waypoints || wire.waypoints.length === 0);
 
@@ -8990,74 +9003,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     strokeLinecap="round"
                     pointerEvents="stroke"
                   />
-                  {/* Oscillating wire: wide red halo that circles its oscillation points */}
-                  {wire.oscillating && (
-                    <path
-                      d={pathD}
-                      fill="none"
-                      stroke="#ef4444"
-                      strokeWidth={isThick ? 16 : 14}
-                      opacity={0.35}
-                      strokeLinecap="round"
-                      pointerEvents="none"
-                    />
-                  )}
-                  {/* Outer wire / glow if HIGH or SELECTED or CONFLICT. Always there, hidden when off: a running clock
-                      flips wires between 0 and 1 every frame, and adding and removing the path cost more than hiding it */}
-                  <path
-                    d={pathD}
-                    fill="none"
-                    visibility={isError || isSelected || isHigh ? undefined : 'hidden'}
-                    stroke={
-                      isError
-                        ? (cadTheme === 'dark' ? '#fb7185' : '#fca5a5')
-                        : isSelected
-                        ? (cadTheme === 'dark' ? '#38bdf8' : '#93c5fd')
-                        : (cadTheme === 'dark' ? '#4ade80' : '#86efac')
-                    }
-                    strokeWidth={isError || isSelected ? (isThick ? 11 : 8) : 7}
-                    opacity={isError || isSelected ? (cadTheme === 'dark' ? 0.85 : 0.8) : cadTheme === 'dark' ? 0.75 : 0.6}
-                    strokeLinecap="round"
-                    pointerEvents="none"
-                  />
-                  {/* Visible wire path */}
-                  <path
-                    d={pathD}
-                    fill="none"
-                    pointerEvents="none"
-                    stroke={
-                      isWidthErr
-                        ? '#ff7b00'
-                        : isError
-                        ? '#ef4444'
-                        : isSelected
-                        ? (cadTheme === 'dark' ? '#38bdf8' : '#2563eb')
-                        : isHigh
-                        ? (cadTheme === 'dark' ? '#22c55e' : '#16a34a')
-                        : isFloating
-                        ? (cadTheme === 'dark' ? '#818cf8' : '#4f46e5')
-                        : isMultiUnknown
-                        ? (cadTheme === 'dark' ? '#64748b' : '#94a3b8')
-                        : isMulti
-                        ? (cadTheme === 'dark' ? '#e2e8f0' : '#1e293b')
-                        : (cadTheme === 'dark' ? '#334155' : '#64748b')
-                    }
-                    strokeWidth={
-                      isThick
-                        ? isSelected
-                          ? 5.5
-                          : 4.5
-                        : isError
-                        ? 3.5
-                        : isSelected
-                        ? 3.5
-                        : isHigh
-                        ? 3
-                        : 2.5
-                    }
-                    strokeDasharray={isError ? '6,4' : isSelected ? '6,3' : undefined}
-                    strokeLinecap="round"
-                  />
+                  {/* Halo, glow and visible stroke: on the wire layer, as SVG for the picture export */}
+                  {wiresAsSvg && <WireLookPaths d={pathD} look={look} />}
 
                   {/* Width mismatch label ("Incompatible widths"), once per wire group */}
                   {isWidthErr && errorLabelWireIds.has(wire.id) && (() => {
@@ -9259,35 +9206,24 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   })()}
                 </g>
               );
-            })}
-
-            {/* Dynamic solder dots (strictly rendered at locations with >= 3 wire endpoints) */}
-            {circuitJunctions.map((j, idx) => (
-              <g key={`dynamic_junc_${j.x}_${j.y}_${idx}`} className="pointer-events-none">
-                <circle
-                  cx={j.x}
-                  cy={j.y}
-                  r={j.width > 1 || j.widthError ? 6 : 4.5}
-                  fill={
-                    j.widthError
-                      ? '#ff7b00'
-                      : j.hasConflict || j.value === 'E'
-                      ? '#ef4444'
-                      : j.width > 1
-                      ? j.unknown
-                        ? (cadTheme === 'dark' ? '#64748b' : '#94a3b8')
-                        : (cadTheme === 'dark' ? '#e2e8f0' : '#1e293b')
-                      : j.value === 1
-                      ? (cadTheme === 'dark' ? '#22c55e' : '#16a34a')
-                      : j.value === 'Z' || j.value === 'X'
-                      ? (cadTheme === 'dark' ? '#818cf8' : '#4f46e5')
-                      : (cadTheme === 'dark' ? '#94a3b8' : '#1e293b')
-                  }
-                  stroke={cadTheme === 'dark' ? '#0f172a' : '#ffffff'}
-                  strokeWidth={1.5}
-                />
-              </g>
-            ))}
+            });
+            return (
+              <>
+                {!wiresAsSvg && <WireCanvas wires={wireStrokes} junctions={circuitJunctions} dark={dark} pan={panOffset} zoom={zoom} />}
+                {wireEls}
+                {/* Dynamic solder dots (strictly rendered at locations with >= 3 wire endpoints) */}
+                {wiresAsSvg &&
+                  circuitJunctions.map((j, idx) => {
+                    const jl = junctionLook(j, dark);
+                    return (
+                      <g key={`dynamic_junc_${j.x}_${j.y}_${idx}`} className="pointer-events-none">
+                        <circle cx={j.x} cy={j.y} r={jl.r} fill={jl.fill} stroke={jl.ring} strokeWidth={1.5} />
+                      </g>
+                    );
+                  })}
+              </>
+            );
+            })()}
 
             {/* Dynamic active wire being drawn (direction-locked L-bend preview) */}
             {wiringFrom && (() => {
