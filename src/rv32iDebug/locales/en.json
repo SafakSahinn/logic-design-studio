@@ -1,0 +1,70 @@
+{
+  "menu": "RV32I debugger…",
+  "title": "RV32I debugger",
+  "close": "Close",
+  "state": {
+    "running": "Running",
+    "paused": "Paused",
+    "breakpoint": "At breakpoint {{where}}",
+    "noTarget": "No processor to debug: place the RV32I template, or label your processor's parts (a PC output, a ROM labelled IMEM) and bind them below"
+  },
+  "run": {
+    "continue": "Continue",
+    "continueTitle": "Run until a breakpoint (F5)",
+    "pause": "Pause",
+    "pauseTitle": "Pause the simulation (F5)",
+    "step": "Step",
+    "stepTitle": "Run one instruction: to the next rising clock edge (F10)",
+    "reset": "Reset",
+    "resetTitle": "Press RESET: the program is loaded again and starts from its entry"
+  },
+  "pc": "PC",
+  "cycles": "Cycles",
+  "listing": {
+    "title": "Disassembly",
+    "follow": "Follow PC",
+    "goPlaceholder": "address or symbol",
+    "go": "Go",
+    "toggle": "Click to set or clear a breakpoint",
+    "noImem": "No instruction memory (a ROM labelled IMEM)"
+  },
+  "regs": {
+    "title": "Registers",
+    "changed": "Changed by the last run or step",
+    "unbound": "not bound"
+  },
+  "bp": {
+    "title": "Breakpoints",
+    "placeholder": "symbol or address, e.g. main",
+    "add": "Add",
+    "none": "No breakpoints: click a line of the listing or add one by name.",
+    "remove": "Remove",
+    "unknown": "\"{{text}}\" is no symbol of the loaded program and no address",
+    "clear": "Clear all"
+  },
+  "mem": {
+    "title": "Memory",
+    "placeholder": "address or symbol",
+    "show": "Show",
+    "none": "No memory at that address (IMEM 0x00000000, DMEM 0x10000000)"
+  },
+  "tty": {
+    "title": "TTY output",
+    "empty": "(nothing written yet)"
+  },
+  "bind": {
+    "title": "Bindings",
+    "hint": "The debugger finds the template by its labels. For a processor of your own, label its parts (PC, x1..x31 or ABI names, IMEM, DMEM) or pick them here.",
+    "role": "Role",
+    "part": "Part",
+    "set": "Bind",
+    "clear": "Unbind",
+    "auto": "(by label)",
+    "found": "PC: {{pc}} · IMEM: {{imem}} · DMEM: {{dmem}} · registers: {{regs}}/31",
+    "missing": "none"
+  },
+  "status": {
+    "hit": "Breakpoint at {{where}}"
+  },
+  "symbols": "{{count}} symbols"
+}

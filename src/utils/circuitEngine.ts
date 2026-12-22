@@ -2544,6 +2544,12 @@ export interface ClockRunner {
   hand(): { components: CircuitComponentInstance[]; wires: CircuitWire[] };
   /** Runs that started warm (tests) */
   warmStarts(): number;
+  /**
+   * Output `idx` of the part with this id, as the last run left it, as an unsigned number; null when a bit is not 0
+   * or 1 or there is no such part. Cheap on the compiled kernel (no write-back): the debugger reads the PC after
+   * every run (v2.0 C-5)
+   */
+  outputWord(compId: string, idx?: number): number | null;
 }
 
 // Warm starts of the clock runner (7g-5e-5); off: every run starts as a new engine's (tests, measurements)
@@ -2565,6 +2571,8 @@ export function createClockRunner(): ClockRunner {
   let warm = 0;
   // The lists the last hand() gave, while the engine still holds what they hold
   let handed: { components: CircuitComponentInstance[]; wires: CircuitWire[]; options: SimulationOptions | undefined } | null = null;
+  // Part index by id, for outputWord (rebuilt when the engine's list changes)
+  let indexOf: { list: CircuitComponentInstance[]; at: Map<string, number> } | null = null;
   const current = (): EngineNode => {
     if (!engine) throw new Error('ClockRunner: resume() first');
     return engine;
@@ -2649,7 +2657,28 @@ export function createClockRunner(): ClockRunner {
       return { components, wires };
     },
     warmStarts: () => warm,
+    outputWord(compId, idx = 0) {
+      const comps = kernel ? kernel.components : engine?.components;
+      if (!comps) return null;
+      if (indexOf === null || indexOf.list !== comps) indexOf = { list: comps, at: new Map(comps.map((c, i) => [c.id, i])) };
+      const ci = indexOf.at.get(compId);
+      if (ci === undefined) return null;
+      if (kernel) return kernel.outputWord(ci, idx);
+      return wordOf(comps[ci].outputs[idx]);
+    },
   };
+}
+
+/** A pin as an unsigned number; null while a bit is not 0 or 1 */
+function wordOf(pin: CircuitPin | undefined): number | null {
+  if (!pin) return null;
+  const bits = pin.bits ?? [pin.value];
+  let v = 0;
+  for (let i = 0; i < bits.length; i++) {
+    if (bits[i] === 1) v += 2 ** i;
+    else if (bits[i] !== 0) return null;
+  }
+  return v;
 }
 
 /**

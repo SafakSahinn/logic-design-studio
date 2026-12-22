@@ -9,7 +9,7 @@
 import type { CircuitComponentInstance } from '../types/circuit';
 import { MEM_PAGE_SIZE } from '../parts/shared/ram';
 import { EM_RISCV, ElfError, readElf } from '../soc/elf/reader';
-import { programFromElf, type ProgramImage } from '../soc/program';
+import { programFromElf, type ProgramImage, type ProgramSymbol } from '../soc/program';
 import { RV32I_LABELS, RV32I_MEM_ADDR_BITS, RV32I_RAM_BASE, RV32I_ROM_BASE } from '../presets/rv32i/memoryMap';
 
 type Pages = Record<string, number[]>;
@@ -24,6 +24,8 @@ export interface Rv32iMemoryImage {
   romBytes: number;
   ramBytes: number;
   entry: number;
+  /** The program's symbols (functions, labels), for the debugger (C-5); kept in the ROM's state */
+  symbols?: ProgramSymbol[];
 }
 
 /** Why a program cannot go into the template; code is a key of the rv32iProgram namespace ("load.error.<code>") */
@@ -69,7 +71,7 @@ export function rv32iImage(program: ProgramImage): Rv32iImageResult {
   }
   if (romBytes === 0) return { ok: false, problem: { code: 'empty' } };
   if (program.entry >>> 0 !== RV32I_ROM_BASE) return { ok: false, problem: { code: 'entry', params: { entry: hex32(program.entry) } } };
-  return { ok: true, image: { rom, ram, romBytes, ramBytes, entry: program.entry >>> 0 } };
+  return { ok: true, image: { rom, ram, romBytes, ramBytes, entry: program.entry >>> 0, symbols: program.symbols } };
 }
 
 /** The ROM and RAM contents of an RV32I ELF executable */
@@ -107,7 +109,7 @@ export function withRv32iImage(components: readonly C[], image: Rv32iMemoryImage
   const found = findRv32iTemplate(components);
   if ('code' in found) return found;
   return components.map((c) => {
-    if (c === found.rom) return { ...c, state: { ...c.state, memPages: image.rom, loadedPages: image.rom } };
+    if (c === found.rom) return { ...c, state: { ...c.state, memPages: image.rom, loadedPages: image.rom, programSymbols: image.symbols ?? [] } };
     if (c === found.ram) return { ...c, state: { ...c.state, memPages: image.ram, loadedPages: image.ram } };
     return c;
   });

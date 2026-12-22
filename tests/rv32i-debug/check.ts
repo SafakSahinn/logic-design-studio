@@ -1,0 +1,253 @@
+// The RV32I debugger's model and run control (v2.0 step C-5) on the template circuit, against Rv32imCore.
+// A C program is compiled the app's way and loaded with its symbols; a breakpoint on a symbol must stop the circuit at
+// the same instruction as the core's breakpoint, hit after hit, with the same PC, registers, cycle count and RAM.
+// The instruction step must match the core's step. Also: the target found by labels and by roles, the symbol table,
+// the listing, and the cost of watching the PC.
+// usage (by run.mjs): node check.mjs <repo root>
+import '../fast-diff/det';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import { createClockRunner, setKernelRuns, simulateCircuit, type ClockRunner } from '../../src/utils/circuitEngine';
+import { registerSubcircuit } from '../../src/utils/subcircuitManager';
+import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
+import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
+import { rv32iTemplate } from '../../src/presets/rv32i/template';
+import { isRv32iReset, rv32iImageFromElf, withRv32iImage, type Rv32iMemoryImage } from '../../src/rv32iProgram/load';
+import { Rv32imCore } from '../../src/soc/rv32im/cpu';
+import { disassembleWord } from '../../src/soc/rv32im/disasm';
+import { RefBus, RV32I_RAM_BYTES, RV32I_ROM_BYTES } from '../rv32i/refBus';
+import { debuggable, findDebugTarget, registerOf, withDebugRole, type DebugTarget } from '../../src/rv32iDebug/target';
+import { memWord, probeWord, readSnapshot } from '../../src/rv32iDebug/read';
+import { SymbolTable, listing } from '../../src/rv32iDebug/symbols';
+import { stepInstruction, watchPc, type BreakWatch } from '../../src/rv32iDebug/run';
+
+type C = CircuitComponentInstance;
+interface Compiler {
+  probe(): Promise<{ available: boolean }>;
+  compile(req: { runId: string; files: Record<string, string>; optimization: string }): Promise<{ ok: boolean; elf?: Uint8Array; log: string; error?: { message: string } }>;
+}
+
+const FAST = { timing: 'fast' } as const;
+/** Real time in ms (the det shim freezes performance.now) */
+const now = () => Number(process.hrtime.bigint()) / 1e6;
+const root = resolve(process.argv[2] ?? '.');
+const hex = (n: number | null) => (n === null ? 'null' : '0x' + (n >>> 0).toString(16).padStart(8, '0'));
+let passed = 0;
+const failures: string[] = [];
+function check(name: string, ok: boolean, detail = '') {
+  if (ok) passed++;
+  else failures.push(`${name}${detail ? ': ' + detail : ''}`);
+}
+
+function bytesOf(pages: Rv32iMemoryImage['rom'], bytes: number): Uint8Array {
+  const out = new Uint8Array(bytes);
+  const view = new DataView(out.buffer);
+  for (let w = 0; w < bytes / 4; w++) view.setUint32(4 * w, pages[String(Math.floor(w / MEM_PAGE_SIZE))]?.[w % MEM_PAGE_SIZE] ?? 0, true);
+  return out;
+}
+
+function reset(components: readonly C[], wires: CircuitWire[]) {
+  const press = (comps: readonly C[], on: boolean) => comps.map((c) => (isRv32iReset(c) ? { ...c, state: { ...c.state, on } } : c));
+  const down = simulateCircuit(press(components, true), wires, undefined, FAST);
+  return simulateCircuit(press(down.components, false), down.wires, undefined, FAST);
+}
+
+/** Runs as the canvas loop does (tick, run on a level change, PC read) until a breakpoint hit or `maxRuns` runs */
+function runToBreak(runner: ClockRunner, watch: BreakWatch, last: number | null | undefined, maxRuns: number): { hit: boolean; last: number | null | undefined; runs: number } {
+  let runs = 0;
+  while (runs < maxRuns) {
+    const t = runner.tick();
+    if (!t.levelChanged) continue;
+    runner.run();
+    runs++;
+    const w = watchPc(runner, watch, last);
+    last = w.pc;
+    if (w.hit) return { hit: true, last, runs };
+  }
+  return { hit: false, last, runs };
+}
+
+/** The core run to its next breakpoint (or the end); returns the instructions it executed */
+function coreToBreak(core: Rv32imCore, bus: RefBus, max: number): number {
+  let n = 0;
+  if (core.runState !== 'running') core.toggleRun();
+  while (n < max && !bus.exited) {
+    if (!core.tick()) break;
+    n++;
+  }
+  return n;
+}
+
+function compare(label: string, comps: readonly C[], t: DebugTarget, core: Rv32imCore, bus: RefBus, instructions: number) {
+  const snap = readSnapshot(comps, t);
+  check(`${label}: PC`, snap.pc === core.pc >>> 0, `${hex(snap.pc)} want ${hex(core.pc)}`);
+  const bad = snap.regs.findIndex((v, i) => v !== core.read(i) >>> 0);
+  check(`${label}: registers`, bad < 0, bad < 0 ? '' : `x${bad} ${hex(snap.regs[bad])} want ${hex(core.read(bad))}`);
+  check(`${label}: cycles`, snap.cycles === instructions, `${snap.cycles} want ${instructions}`);
+  const dmem = comps.find((c) => c.id === t.dmem);
+  let ramBad = -1;
+  for (let w = 0; w < RV32I_RAM_BYTES / 4 && ramBad < 0; w++) {
+    const want = bus.ram[4 * w] | (bus.ram[4 * w + 1] << 8) | (bus.ram[4 * w + 2] << 16) | (bus.ram[4 * w + 3] << 24);
+    if (memWord(dmem, w) !== want >>> 0) ramBad = w;
+  }
+  check(`${label}: RAM`, ramBad < 0, `word ${ramBad}`);
+}
+
+const { createRv32iCompiler } = createRequire(join(root, 'package.json'))('./electron/rv32iCompiler.cjs') as { createRv32iCompiler(o: object): Compiler };
+const clang = process.env.LDS_CLANG;
+const compiler = createRv32iCompiler({ readSettings: () => (clang ? { toolPaths: { clang: resolve(clang) } } : {}) });
+
+const t0 = rv32iTemplate();
+t0.subcircuits.forEach(registerSubcircuit);
+setKernelRuns(true);
+
+// ---- 1. the target by labels ----
+{
+  const t = findDebugTarget(reset(t0.components, t0.wires).components);
+  check('template: PC found on PCU', t.pc?.id === 'rv_pcu' && t.pc.idx === 0, JSON.stringify(t.pc));
+  check('template: IMEM and DMEM', t.imem === 'rv_imem' && t.dmem === 'rv_dmem', `${t.imem} ${t.dmem}`);
+  check('template: TTY and CYCLES', t.tty === 'rv_tty' && t.cycles === 'rv_cycles', `${t.tty} ${t.cycles}`);
+  const unbound = t.regs.slice(1).filter((r) => !r).length;
+  check('template: 31 registers bound inside REGS', unbound === 0 && t.regs[5]?.id === 'rv_regs' && !!t.regs[5].inner, `${unbound} unbound`);
+  check('template: debuggable', debuggable(t));
+  check('registerOf', registerOf('x5') === 5 && registerOf('t0') === 5 && registerOf('fp') === 8 && registerOf('zero') === -1 && registerOf('x32') === -1 && registerOf('PC') === -1);
+  // a role wins over a label, and moves from part to part
+  const withRole = withDebugRole(t0.components, 'rv_out', 'pc');
+  check('role: pc on OUT wins', findDebugTarget(withRole).pc?.id === 'rv_out');
+  const moved = withDebugRole(withRole, 'rv_exit', 'pc');
+  check('role: one part per role', moved.find((c) => c.id === 'rv_out')?.state.debugRole === undefined && findDebugTarget(moved).pc?.id === 'rv_exit');
+  check('role: cleared', findDebugTarget(withDebugRole(moved, 'rv_exit', null)).pc?.id === 'rv_pcu');
+  const reg = findDebugTarget(withDebugRole(t0.components, 'rv_out', 'x7'));
+  check('role: register on a top-level part', reg.regs[7]?.id === 'rv_out' && !reg.regs[7].inner);
+}
+
+// ---- 2. symbols ----
+{
+  const s = new SymbolTable([{ name: 'b', address: 0x20 }, { name: 'a', address: 0x10 }, { name: 'a2', address: 0x10 }]);
+  check('symbols: name at', s.nameAt(0x10) === 'a' && s.nameAt(0x14) === undefined);
+  check('symbols: describe', s.describe(0x18) === 'a+0x8' && s.describe(0x20) === 'b' && s.describe(0x4) === undefined);
+  check('symbols: resolve', s.resolve('b') === 0x20 && s.resolve('0x1C') === 0x1c && s.resolve('64') === 64 && s.resolve('nope') === undefined);
+}
+
+const probe = await compiler.probe();
+if (!probe.available) {
+  console.log('SKIP the compiled-program part: no clang found (install LLVM, or set LDS_CLANG)');
+} else {
+  const source = readFileSync(join(root, 'tests', 'rv32i-c', 'programs', 'fib.c'), 'utf8');
+  const compiled = await compiler.compile({ runId: 'debug', files: { 'fib.c': `#define LDS_SMALL 1\n#line 1\n${source}` }, optimization: '-O0' });
+  if (!compiled.ok || !compiled.elf) throw new Error(`compile failed: ${compiled.log}`);
+  const loaded = rv32iImageFromElf(compiled.elf);
+  if (!loaded.ok) throw new Error(`load: ${loaded.problem.code}`);
+  const image = loaded.image;
+  const loadedComps = withRv32iImage(t0.components, image);
+  if (!Array.isArray(loadedComps)) throw new Error(`load: ${loadedComps.code}`);
+  const symbols = new SymbolTable(loadedComps.find((c) => c.id === 'rv_imem')?.state.programSymbols ?? []);
+  const fibAt = symbols.resolve('fib_rec');
+  const mainAt = symbols.resolve('main');
+  check('ELF symbols kept in the ROM: main, fib_rec', fibAt !== undefined && mainAt !== undefined, `${symbols.list.length} symbols`);
+
+  // the listing names main and agrees with the hand-written disassembler
+  const rom = loadedComps.find((c) => c.id === 'rv_imem');
+  const rows = listing((w) => memWord(rom, w), mainAt ?? 0, 96, symbols);
+  if (rows[0].label !== 'main') console.log('symbols at main:', symbols.list.filter((x) => x.address === mainAt));
+  check('listing: label at main', rows[0].label === 'main');
+  const differ = rows.filter((r) => {
+    const ref = disassembleWord(r.word, r.address);
+    return ref !== null && !r.text.startsWith(ref.split(' <')[0].replace(/\s+/g, ' ').trim().split(' ')[0]);
+  });
+  check('listing: mnemonics agree with the rv32im disassembler', differ.length === 0, differ.map((r) => `${hex(r.address)} ${r.text}`).join('; '));
+  check('listing: a call names its target', rows.some((r) => /<fib_rec>/.test(r.text)), rows.map((r) => r.text).join(' | '));
+
+  // ---- 3. breakpoints: the circuit against the core, hit after hit ----
+  const start = reset(loadedComps, t0.wires);
+  const target = findDebugTarget(start.components);
+  const bus = new RefBus(bytesOf(image.rom, RV32I_ROM_BYTES), bytesOf(image.ram, RV32I_RAM_BYTES));
+  const core = new Rv32imCore(bus);
+  core.reset(image.entry);
+  const runner = createClockRunner();
+  runner.resume(start.components, start.wires, FAST);
+  const watch: BreakWatch = { pc: target.pc!, breakpoints: new Set([fibAt!]) };
+  core.breakpoints.add(fibAt!);
+  let last: number | null | undefined = probeWord(start.components, target.pc);
+  let instructions = 0;
+  const hitsToCheck = new Set([1, 2, 3, 10, 50, 177]);
+  let hits = 0;
+  const began = now();
+  let runsWatched = 0;
+  for (; hits < 177; ) {
+    const r = runToBreak(runner, watch, last, 2_000_000);
+    runsWatched += r.runs;
+    last = r.last;
+    instructions += coreToBreak(core, bus, 2_000_000);
+    if (!r.hit || core.runState !== 'breakpoint') {
+      check(`breakpoint hit ${hits + 1}`, false, `circuit hit ${r.hit}, core ${core.runState} at ${hex(core.pc)}`);
+      break;
+    }
+    hits++;
+    if (hitsToCheck.has(hits)) {
+      const { components, wires } = runner.hand();
+      compare(`hit ${hits} at fib_rec`, components, target, core, bus, instructions);
+      runner.resume(components, wires, FAST);
+    }
+  }
+  const watchedMs = now() - began;
+  check('177 hits of fib_rec (fib(0..10) recursion)', hits === 177, `${hits}`);
+
+  // ---- 4. the instruction step against the core's step ----
+  {
+    let { components, wires } = runner.hand();
+    for (let i = 1; i <= 12; i++) {
+      runner.resume(components, wires, FAST);
+      const before = probeWord(components, target.pc);
+      const s = stepInstruction(runner, target.pc!, before);
+      core.step();
+      instructions++;
+      ({ components, wires } = runner.hand());
+      check(`step ${i}: two clock levels`, s.edges === 2 && s.pc === core.pc >>> 0, `${s.edges} levels, ${hex(s.pc)}`);
+      if (i === 1 || i === 12) compare(`step ${i}`, components, target, core, bus, instructions);
+    }
+    // a breakpoint removed: the run goes to the end, as the core does
+    runner.resume(components, wires, FAST);
+    const none: BreakWatch = { pc: target.pc!, breakpoints: new Set() };
+    core.breakpoints.clear();
+    const coreRest = coreToBreak(core, bus, 5_000_000);
+    const r = runToBreak(runner, none, probeWord(components, target.pc), 2 * coreRest + 8);
+    check('no breakpoint: runs to the end', !r.hit && bus.exited);
+    const end = runner.hand();
+    compare('end', end.components, target, core, bus, instructions + coreRest);
+    // the halted core: a step stops after one cycle with the PC unchanged
+    runner.resume(end.components, end.wires, FAST);
+    const pcEnd = probeWord(end.components, target.pc);
+    const s = stepInstruction(runner, target.pc!, pcEnd);
+    check('step on a halted core: one cycle, PC kept', s.edges === 2 && s.pc === pcEnd, `${s.edges} ${hex(s.pc)}`);
+  }
+
+  // ---- 5. what watching costs ----
+  {
+    const runFor = (watched: boolean, cycles: number) => {
+      const s = reset(loadedComps, t0.wires);
+      const r = createClockRunner();
+      r.resume(s.components, s.wires, FAST);
+      const w: BreakWatch = { pc: target.pc!, breakpoints: new Set([0xfffffff0]) };
+      let lastPc: number | null | undefined = undefined;
+      const t = now();
+      for (let n = 0; n < 2 * cycles; ) {
+        if (!r.tick().levelChanged) continue;
+        r.run();
+        n++;
+        if (watched) lastPc = watchPc(r, w, lastPc).pc;
+      }
+      return cycles / ((now() - t) / 1000);
+    };
+    runFor(false, 2000);
+    const plain = runFor(false, 8000);
+    const watched = runFor(true, 8000);
+    console.log(`speed: ${plain.toFixed(0)} instructions/s unwatched, ${watched.toFixed(0)} watched (${((watched / plain) * 100).toFixed(0)}%); breakpoint run ${(runsWatched / 2 / (watchedMs / 1000)).toFixed(0)}/s with hand-outs`);
+    check('watching the PC costs under 15%', watched > 0.85 * plain, `${watched.toFixed(0)} vs ${plain.toFixed(0)}`);
+  }
+}
+
+console.log(`rv32i-debug: ${passed} passed, ${failures.length} failed`);
+for (const f of failures.slice(0, 20)) console.log('  FAIL ' + f);
+process.exitCode = failures.length ? 1 : 0;

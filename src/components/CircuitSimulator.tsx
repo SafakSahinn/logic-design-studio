@@ -134,6 +134,7 @@ import {
   BarChart3,
   Hand,
   MousePointer,
+  Bug,
 } from 'lucide-react';
 import { analyzeCircuit, type CircuitAnalysisReport } from '../utils/circuitAnalyzer';
 import { IC_DATASHEETS, localizedDatasheet } from '../utils/icDatasheets';
@@ -263,6 +264,8 @@ import { FAST_CLOCK_HZ as RV32I_FAST_CLOCK_HZ } from '../rv32iProgram/speed';
 import { ProgramDialog as Rv32iProgramDialog } from '../rv32iProgram/ui/ProgramDialog';
 import { haltMessage, rv32iHaltOf } from '../rv32iProgram/halt';
 import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iImageResult } from '../rv32iProgram/load';
+import { RV32I_DEBUG_NAMESPACE, findPcProbe, probeWord, stepInstruction, watchPc, withDebugRole, type BreakWatch, type DebugRole } from '../rv32iDebug';
+import { DebuggerWindow as Rv32iDebuggerWindow } from '../rv32iDebug/ui/DebuggerWindow';
 import {
   runCircuitTestbench,
   generateExhaustiveTestVector,
@@ -391,6 +394,10 @@ type ClockBatch = {
   abandoned?: boolean;
   /** The frame time the batch was made at (the real-speed window counts its ticks only if it began by then) */
   born?: number;
+  /** The RV32I debugger (C-5b): the PC before the batch and after its run, and the breakpoint the run stopped at */
+  pcFrom?: number | null;
+  pcTo?: number | null;
+  hit?: number;
 };
 /**
  * Move each rate's phase on by the simulated time of the steps that ran: the whole frame when all of its steps ran,
@@ -750,6 +757,18 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [showFpgaDialog, setShowFpgaDialog] = useState<boolean>(false);
   // The C / C++ program window of the RV32I template (v2.0 step C-3c-2)
   const [showRv32iProgram, setShowRv32iProgram] = useState<boolean>(false);
+  // The RV32I debugger (v2.0 step C-5): its window, the breakpoints (byte addresses) and the one the run stopped at
+  const [showRv32iDebug, setShowRv32iDebug] = useState<boolean>(false);
+  const [rv32iBreakpoints, setRv32iBreakpoints] = useState<ReadonlySet<number>>(() => new Set());
+  const [rv32iDebugHit, setRv32iDebugHit] = useState<number | null>(null);
+  const { t: tRv32iDebug } = useTranslation(RV32I_DEBUG_NAMESPACE);
+  // What the run loop watches: the PC and the breakpoints (null without breakpoints, so the loop reads nothing), the
+  // PC its last run left, and what a hit does
+  const rv32iPcProbe = useMemo(() => (rv32iBreakpoints.size ? findPcProbe(components) : null), [components, rv32iBreakpoints]);
+  const rv32iWatchRef = useRef<BreakWatch | null>(null);
+  rv32iWatchRef.current = rv32iPcProbe ? { pc: rv32iPcProbe, breakpoints: rv32iBreakpoints } : null;
+  const rv32iLastPcRef = useRef<number | null | undefined>(undefined);
+  const rv32iBreakRef = useRef<(pc: number) => void>(() => {});
   const { t: tRv32iProgram } = useTranslation(RV32I_PROGRAM_NAMESPACE);
   // How the program on the canvas's RV32I template ended (C-4c): shown in the status bar (desktop), the timing toolbar
   // (web) and the program window until RESET
@@ -1261,6 +1280,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         if (settled.done === undefined) settled.abandoned = true;
         countTicks(settled, settleClockBatch(phases, settled));
         clockBatchRef.current = null;
+        // The RV32I debugger: the PC the run left, and a breakpoint it stopped at ends the run here
+        if (!settled.abandoned && settled.pcTo !== undefined) rv32iLastPcRef.current = settled.pcTo;
+        if (!settled.abandoned && settled.hit !== undefined) {
+          rv32iBreakRef.current(settled.hit);
+          return;
+        }
       }
       // A frame runs the ticks that fell due since the last one (a hidden window's pause is not caught up)
       const dt = last === undefined ? 0 : Math.min(now - last, CLOCK_MAX_FRAME_MS);
@@ -1274,7 +1299,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       const next = rates.map((hz) => ({ hz, half: 500 / hz, at: 500 / hz - (phases[hz] ?? 0) }));
       const maxSims = chronoRecordingRef.current ? 1 : Math.max(1, Math.floor(CLOCK_FRAME_BUDGET_MS / simCostRef.current));
       const maxSteps = Math.max(maxSims, Math.min(CLOCK_MAX_STEPS, Math.floor(CLOCK_FRAME_BUDGET_MS / tickCostRef.current)));
-      const batch: ClockBatch = { rates, dt, ats: [], ticks: [], complete: true, born: now };
+      const batch: ClockBatch = { rates, dt, ats: [], ticks: [], complete: true, born: now, pcFrom: rv32iLastPcRef.current };
+      const watch = rv32iWatchRef.current;
       const steps: Set<string>[][] = [];
       for (;;) {
         let at = Infinity;
@@ -1327,6 +1353,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           let list = prev;
           let done = 0;
           let ran = 0;
+          let lastPc = batch.pcFrom;
+          batch.hit = undefined;
           // The engine's start afresh (after an edit, a click, a batch that only ticked) is a one-off cost: it is not
           // measured, so it does not slow the next frames down
           if (!recorded) runner.resume(prev, ws, options);
@@ -1355,7 +1383,17 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               list = sim.components;
               ws = sim.wires;
             }
-            if (++ran >= maxSims) break;
+            ran++;
+            // The RV32I debugger (C-5b): the PC after every run; a breakpoint stops the batch at this step
+            if (watch && !recorded) {
+              const w = watchPc(runner, watch, lastPc);
+              lastPc = w.pc;
+              if (w.hit) {
+                batch.hit = w.pc!;
+                break;
+              }
+            }
+            if (ran >= maxSims) break;
           }
           if (!recorded && ran > 0) {
             // The copy handed out comes with every batch that runs: it counts with the runs
@@ -1365,6 +1403,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             list = handed.components;
             ws = handed.wires;
           }
+          if (watch) batch.pcTo = lastPc;
           batch.done = done;
           if (measure) {
             if (ran > 0) simCostRef.current = Math.max(CLOCK_MIN_STEP_MS, (simCostRef.current + simTime / ran) / 2);
@@ -2048,6 +2087,58 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       return sim.components;
     });
     return r;
+  };
+
+  // The RV32I debugger (C-5): a hit pauses the simulation and shows where
+  rv32iBreakRef.current = (pc: number) => {
+    setIsRunning(false);
+    setRv32iDebugHit(pc);
+    setShowRv32iDebug(true);
+  };
+  useEffect(() => {
+    if (isRunning) setRv32iDebugHit(null);
+  }, [isRunning]);
+  // One instruction: the clocks tick until the PC changes (at most one cycle), from the paused circuit
+  const handleRv32iStep = () => {
+    setIsRunning(false);
+    setRv32iDebugHit(null);
+    setComponents((prev) => {
+      const probe = findPcProbe(prev);
+      if (!probe) return prev;
+      const runner = createClockRunner();
+      runner.resume(prev, wires, simOptionsRef.current);
+      const s = stepInstruction(runner, probe, probeWord(prev, probe));
+      if (s.edges === 0) return prev;
+      const handed = runner.hand();
+      rv32iLastPcRef.current = s.pc;
+      setWires(handed.wires);
+      return handed.components;
+    });
+  };
+  // RESET pressed and released: the loaded program comes back and starts from its entry
+  const handleRv32iReset = () => {
+    setRv32iDebugHit(null);
+    rv32iLastPcRef.current = undefined;
+    setComponents((prev) => {
+      const reset = prev.find(isRv32iReset);
+      if (!reset) return prev;
+      const press = (comps: CircuitComponentInstance[], on: boolean) => comps.map((c) => (c.id === reset.id ? { ...c, state: { ...c.state, on } } : c));
+      let sim = runSim(press([...withLoadedPagesRestored(prev)], true), wires);
+      sim = runSim(press(sim.components, false), sim.wires);
+      setWires(sim.wires);
+      return sim.components;
+    });
+  };
+  const handleRv32iToggleBreakpoint = (address: number) =>
+    setRv32iBreakpoints((prev) => {
+      const next = new Set(prev);
+      if (next.has(address >>> 0)) next.delete(address >>> 0);
+      else next.add(address >>> 0);
+      return next;
+    });
+  const handleRv32iSetRole = (id: string, role: DebugRole | null) => {
+    recordHistory();
+    setComponents((prev) => withDebugRole(prev, id, role));
   };
 
   // ASCII Keyboard character selection / keypress handler
@@ -5502,6 +5593,19 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   <span>{tRv32iProgram('menu')}</span>
                 </button>
                 <button
+                  data-rv32i-debug-open-menu
+                  onClick={() => {
+                    setShowRv32iDebug(true);
+                    setActiveDesktopMenu(null);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
+                  }`}
+                >
+                  <Bug className="w-3.5 h-3.5 text-blue-500" />
+                  <span>{tRv32iDebug('menu')}</span>
+                </button>
+                <button
                   data-fpga-open-menu
                   onClick={() => {
                     setShowFpgaDialog(true);
@@ -7205,6 +7309,19 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             >
               <Code2 className="w-3.5 h-3.5 text-blue-400" />
               <span className="hidden md:inline">C / C++</span>
+            </button>
+            {/* The RV32I debugger (C-5) */}
+            <button
+              data-rv32i-debug-open-web
+              onClick={() => setShowRv32iDebug(true)}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
+                cadTheme === 'dark'
+                  ? 'bg-blue-950/60 hover:bg-blue-900/80 text-blue-300 border-blue-800/60'
+                  : 'bg-blue-50/80 hover:bg-blue-100 text-blue-700 border-blue-200/80'
+              }`}
+              title={tRv32iDebug('menu')}
+            >
+              <Bug className="w-3.5 h-3.5 text-blue-400" />
             </button>
 
             {/* Circuit Statistics & CMOS Transistor Report */}
@@ -11670,6 +11787,27 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           changeSimSettings({ timing: 'fast' });
           setClockHz(RV32I_FAST_CLOCK_HZ);
         }} />
+      )}
+
+      {showRv32iDebug && (
+        <Rv32iDebuggerWindow
+          components={components}
+          running={isRunning}
+          breakpoints={rv32iBreakpoints}
+          hit={rv32iDebugHit}
+          dark={cadTheme === 'dark'}
+          onContinue={() => {
+            setRv32iDebugHit(null);
+            setIsRunning(true);
+          }}
+          onPause={() => setIsRunning(false)}
+          onStep={handleRv32iStep}
+          onReset={handleRv32iReset}
+          onToggleBreakpoint={handleRv32iToggleBreakpoint}
+          onClearBreakpoints={() => setRv32iBreakpoints(new Set())}
+          onSetRole={handleRv32iSetRole}
+          onClose={() => setShowRv32iDebug(false)}
+        />
       )}
 
       {showFpgaDialog && (

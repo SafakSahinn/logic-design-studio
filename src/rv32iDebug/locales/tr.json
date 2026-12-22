@@ -1,0 +1,70 @@
+{
+  "menu": "RV32I hata ayıklayıcı…",
+  "title": "RV32I hata ayıklayıcı",
+  "close": "Kapat",
+  "state": {
+    "running": "Çalışıyor",
+    "paused": "Duraklatıldı",
+    "breakpoint": "Durak noktasında: {{where}}",
+    "noTarget": "Hata ayıklanacak işlemci yok: RV32I şablonunu yerleştirin ya da kendi işlemcinizin parçalarını etiketleyin (PC çıkışı, IMEM etiketli ROM) ve aşağıdan bağlayın"
+  },
+  "run": {
+    "continue": "Devam",
+    "continueTitle": "Bir durak noktasına kadar çalıştır (F5)",
+    "pause": "Duraklat",
+    "pauseTitle": "Simülasyonu duraklat (F5)",
+    "step": "Adım",
+    "stepTitle": "Bir komut çalıştır: bir sonraki yükselen saat kenarına kadar (F10)",
+    "reset": "Sıfırla",
+    "resetTitle": "RESET'e bas: program yeniden yüklenir ve girişinden başlar"
+  },
+  "pc": "PC",
+  "cycles": "Çevrim",
+  "listing": {
+    "title": "Disassembly",
+    "follow": "PC'yi izle",
+    "goPlaceholder": "adres ya da sembol",
+    "go": "Git",
+    "toggle": "Durak noktası koymak ya da kaldırmak için tıklayın",
+    "noImem": "Komut belleği yok (IMEM etiketli ROM)"
+  },
+  "regs": {
+    "title": "Kayıtçılar",
+    "changed": "Son çalıştırmada ya da adımda değişti",
+    "unbound": "bağlı değil"
+  },
+  "bp": {
+    "title": "Durak noktaları",
+    "placeholder": "sembol ya da adres, ör. main",
+    "add": "Ekle",
+    "none": "Durak noktası yok: listede bir satıra tıklayın ya da adıyla ekleyin.",
+    "remove": "Kaldır",
+    "unknown": "\"{{text}}\" yüklü programın bir sembolü ya da bir adres değil",
+    "clear": "Hepsini temizle"
+  },
+  "mem": {
+    "title": "Bellek",
+    "placeholder": "adres ya da sembol",
+    "show": "Göster",
+    "none": "Bu adreste bellek yok (IMEM 0x00000000, DMEM 0x10000000)"
+  },
+  "tty": {
+    "title": "TTY çıktısı",
+    "empty": "(henüz bir şey yazılmadı)"
+  },
+  "bind": {
+    "title": "Bağlantılar",
+    "hint": "Hata ayıklayıcı şablonu etiketlerinden tanır. Kendi işlemciniz için parçaları etiketleyin (PC, x1..x31 ya da ABI adları, IMEM, DMEM) ya da buradan seçin.",
+    "role": "Görev",
+    "part": "Parça",
+    "set": "Bağla",
+    "clear": "Bağı kaldır",
+    "auto": "(etiketten)",
+    "found": "PC: {{pc}} · IMEM: {{imem}} · DMEM: {{dmem}} · kayıtçılar: {{regs}}/31",
+    "missing": "yok"
+  },
+  "status": {
+    "hit": "Durak noktası: {{where}}"
+  },
+  "symbols": "{{count}} sembol"
+}

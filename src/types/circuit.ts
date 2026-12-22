@@ -243,6 +243,10 @@ export interface CircuitComponentInstance {
     memPages?: Record<string, number[]>;
     /** RAM / ROM: the contents a program load put there (RV32I template, C-4b); its RESET button puts them back */
     loadedPages?: Record<string, number[]>;
+    /** ROM: the symbols of the program loaded there (RV32I template, C-5 debugger) */
+    programSymbols?: { name: string; address: number }[];
+    /** The part's role in the RV32I debugger (C-5): 'pc', 'imem', 'dmem' or a register 'x1'..'x31' */
+    debugRole?: string;
     /** RAM / ROM: last address shown, -1 = none */
     memCurrent?: number;
     /** Dual-port RAM: last address shown for port 1 (memCurrent is port 0's), -1 = none */

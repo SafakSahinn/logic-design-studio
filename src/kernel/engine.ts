@@ -1239,6 +1239,29 @@ export class KernelEngine {
     return { value: valueOf(this.sVal[j]), bits };
   }
 
+  /**
+   * Output `idx` of part ci as an unsigned number when every bit under its width is 0 or 1, else null. It reads the
+   * planes only (no write-back), so the debugger can read the PC after every run (v2.0 C-5)
+   */
+  outputWord(ci: number, idx: number): number | null {
+    if (ci < 0 || ci >= this.count || idx < 0 || idx >= this.outBase[ci + 1] - this.outBase[ci]) return null;
+    const pin = this.components[ci].outputs[idx];
+    this.readerPins ??= new Set(this.netReaders.flat());
+    if (this.readerPins.has(pin)) {
+      const ni = this.netOfPin.get(pin.id);
+      if (ni === undefined) return null;
+      const m = this.nMask[ni];
+      return (this.nd[ni] & m) === m ? (this.nv[ni] & m) >>> 0 : null;
+    }
+    const j = this.outBase[ci] + idx;
+    if (this.sWidth[j] <= 1) {
+      const v = this.sVal[j];
+      return v === 0 || v === 1 ? v : null;
+    }
+    const m = widthMask(this.sWidth[j]);
+    return (this.sd[j] & m) === m ? (this.sv[j] & m) >>> 0 : null;
+  }
+
   /** Output `idx` of part ci takes bits (setBitsOut) */
   setBitsOut(ci: number, idx: number, bits: SignalValue[]): void {
     if (idx < 0 || idx >= this.outBase[ci + 1] - this.outBase[ci]) return;
