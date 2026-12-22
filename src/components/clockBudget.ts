@@ -14,7 +14,7 @@
 // batches, where two-frame batches alone show exactly 30 and any spill drops below).
 
 /** The screen updates a second the budget aims at */
-const TARGET_UPDATES = 36;
+const TARGET_UPDATES = 33;
 /** The least simulation time a batch is given frames for (ms) */
 const MIN_SIM_MS = 3;
 /** The simulation time of a batch is kept between these (ms) */
