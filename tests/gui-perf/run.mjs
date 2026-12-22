@@ -9,7 +9,7 @@
 //
 // Needs `npm run build` (dist/) and Node 22+ (built-in WebSocket). See README.md.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,6 +36,8 @@ const MIN_SCREEN = Number(opt('min-screen', 30));
 const MIN_FRAME = Number(opt('min-frame', 30));
 const PORT = Number(opt('port', 9371));
 const WITH_SESSION = !!opt('with-session', false);
+// --save-profile=<path prefix>: the CPU profile of each game's measured window, for a closer look
+const SAVE_PROFILE = opt('save-profile', '');
 const CPU_LOAD = Number(opt('cpu-load', 0));
 const WARMUP_MS = Number(opt('warmup', 3000));
 const MEASURE_MS = Number(opt('measure', 8000));
@@ -230,7 +232,7 @@ async function measureGame(game) {
     if (Number(clockValue) !== TARGET_HZ) throw new Error(`clock is at ${clockValue}, not ${TARGET_HZ} Hz`);
 
     // Frames, and frames in which the page changed
-    await ev(`(()=>{window.__gpF=0; window.__gpU=0; window.__gpM=0; new MutationObserver(()=>{window.__gpM=1}).observe(document.body,{subtree:true,childList:true,attributes:true,characterData:true}); const loop=()=>{window.__gpF++; if(window.__gpM){window.__gpU++; window.__gpM=0} requestAnimationFrame(loop)}; requestAnimationFrame(loop); return 1})()`);
+    await ev(`(()=>{window.__gpF=0; window.__gpU=0; window.__gpM=0; new MutationObserver(()=>{window.__gpM=1}).observe(document.body,{subtree:true,childList:true,attributes:true,characterData:true}); window.__gpV=0; window.__gpVU=0; new MutationObserver(()=>{window.__gpV=1}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['href','xlink:href']}); const loop=()=>{window.__gpF++; if(window.__gpM){window.__gpU++; window.__gpM=0} if(window.__gpV){window.__gpVU++; window.__gpV=0} requestAnimationFrame(loop)}; requestAnimationFrame(loop); return 1})()`);
     await sleep(WARMUP_MS);
     await send('Profiler.enable');
     await send('Profiler.setSamplingInterval', { interval: 250 });
@@ -238,6 +240,7 @@ async function measureGame(game) {
     const t0 = Date.now();
     const f0 = await ev('window.__gpF');
     const u0 = await ev('window.__gpU');
+    const v0 = await ev('window.__gpVU');
     const notes = [];
     const note = `[...document.querySelectorAll('*')].filter(e=>e.children.length===0 && /≈/.test(e.textContent)).map(e=>e.textContent.trim())[0] ?? ''`;
     while (Date.now() - t0 < MEASURE_MS) {
@@ -246,8 +249,10 @@ async function measureGame(game) {
     }
     const f1 = await ev('window.__gpF');
     const u1 = await ev('window.__gpU');
+    const v1 = await ev('window.__gpVU');
     const seconds = (Date.now() - t0) / 1000;
     const profile = (await send('Profiler.stop')).result.profile;
+    if (SAVE_PROFILE) writeFileSync(`${SAVE_PROFILE}-${game}.cpuprofile`, JSON.stringify(profile));
     // The saved session names the active sheet: it must be one of the sheets (the clock loop waits on that sheet)
     const sheetState = await ev(`(()=>{const d=JSON.parse(localStorage.getItem('logic_workspace_autosave')||'null'); if(!d) return null; const ids=(d.sheets||[]).map(s=>s.id); return {active:d.activeSheetId, sheets:ids, ok:ids.includes(d.activeSheetId)}})()`);
 
@@ -263,6 +268,8 @@ async function measureGame(game) {
       notes,
       screenPerSecond: (u1 - u0) / seconds,
       rafPerSecond: (f1 - f0) / seconds,
+      // Frames in which a picture (the game's video display) changed
+      videoPerSecond: (v1 - v0) / seconds,
       batches,
       cyclesConstant: constant,
       cycles,
@@ -323,7 +330,7 @@ for (const game of games) {
   const b = r.batches;
   const unit = GAMES[game].gated ? 'frames/s' : 'steps/s';
   log(
-    `${game}: real ${fmtHz(r.rateHz)}${r.rateNoted ? '' : ' (no lag note)'} | screen ${r.screenPerSecond.toFixed(1)} updates/s (rAF ${r.rafPerSecond.toFixed(1)}) | ` +
+    `${game}: real ${fmtHz(r.rateHz)}${r.rateNoted ? '' : ' (no lag note)'} | screen ${r.screenPerSecond.toFixed(1)} updates/s (rAF ${r.rafPerSecond.toFixed(1)}, video ${r.videoPerSecond.toFixed(1)}) | ` +
       `batches ${b.perSecond.toFixed(1)}/s (sim ${b.simMs?.toFixed(1) ?? '-'} ms, show ${b.showMs?.toFixed(1) ?? '-'} ms, gap p90 ${b.gapP90Ms?.toFixed(1) ?? '-'} ms, sim ${(100 * b.simShare).toFixed(0)}%) | ` +
       `game ${r.gameRate.toFixed(0)} ${unit} (${r.cyclesConstant} ${r.cycles}) | ${r.failures.length ? 'FAIL: ' + r.failures.join('; ') : 'ok'}`
   );
