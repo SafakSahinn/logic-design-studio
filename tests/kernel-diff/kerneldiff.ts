@@ -9,12 +9,12 @@ import '../fast-diff/det';
 // plexers, the arithmetic parts, the register / counter / shift register, the memories and the RGB video / dot
 // matrix, the parts that run their own simulate, the tri-state buffers, the TTL chips, the I/O parts, the joystick), so the
 // circuits above stay the same. Hand-wired sets reach the rules random wiring rarely does (cm*, pb*, tb*, vm*, g3d*,
-// rm*, rn*); dip*, ss* and icf* change the inputs between runs as the app does (the steady sources must follow).
+// vga*, rm*, rn*); dip*, ss* and icf* change the inputs between runs as the app does (the steady sources must follow).
 import { resetDet } from '../fast-diff/det';
 import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
-import { applyTruthTableInputs, CIRCUIT_PRESETS, createClockRunner, createComponentInstance, setBitWidth, setKernelRuns, setRtcClock, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
+import { applyTruthTableInputs, CIRCUIT_PRESETS, createClockRunner, createComponentInstance, pinKey, setBitWidth, setKernelRuns, setRtcClock, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
 import { allParts, configureArithPins, configureDipSwitchPins, configureMemPins, configurePlexer, configureRamPins, configureSplitter, getPart, ramPinKeys, toggleDipSwitch } from '../../src/parts';
 import { applyAttribute, getComponentAttributes } from '../../src/utils/componentAttributes';
 import { configureDisplayPins } from '../../src/parts/shared/ioDisplay';
@@ -26,6 +26,9 @@ import { TTL_CHIPS } from '../../src/parts/ttl/chips';
 import { configureTtlPins, placeTtlPins } from '../../src/parts/ttl/model';
 import { configureVideoPins, VIDEO_COLOR_MODELS, VIDEO_PAGE_SIZE, videoPinKey } from '../../src/parts/rgbVideo/model';
 import { configureG3d, G3D_CMD, g3dDrawData, g3dPinKey, g3dTriangleData } from '../../src/parts/graphics3d/model';
+import { configureGen } from '../../src/parts/vgaTiming/model';
+import { configureMon } from '../../src/parts/vgaMonitor/model';
+import { configureText } from '../../src/parts/vgaText/model';
 import { configureIo5Pins, io5PinKey } from '../../src/parts/shared/io5';
 import { configureIo5cPins, io5cPinKey } from '../../src/parts/shared/io5c';
 import { togglePortPin } from '../../src/parts/portIo/model';
@@ -1373,6 +1376,106 @@ const g3dCases: string[] = [];
 }
 
 /**
+ * VGA parts wired by hand (vga*), long enough for the monitor to measure, lock, unlock and lose the signal (random
+ * wiring rarely gives a steady sync): a timing generator on two tiny custom timings (12 x 9 and 10 x 7 clocks, each
+ * polarity) or HS / VS from counter bits (a 4-clock line, 32 lines: locks out of range), RST unwired, held at 0,
+ * toggling every 128 clocks (lines of the wrong length: unlock and roll) or held at 1 for 4200 clocks (no signal);
+ * the monitor at each colour depth, R / G / B from a counter. Text controllers (20x15 and 40x30) with PX / PY from
+ * counters, ADDR / DATA from counters, RS unwired, held at 0 or toggling, WE unwired, held or toggling (cell writes
+ * and every register, FILL included). The run fails when any of them does not reach the kernel.
+ */
+const vgaCases: string[] = [];
+{
+  let n = 0;
+  const key = (c: C, k: string, out = false) => (out ? c.outputs : c.inputs).findIndex((x) => pinKey(c, x) === k);
+  for (const source of ['genA', 'genB', 'counter'] as const)
+    for (const rst of ['open', 'low', 'toggles', 'high'] as const) {
+      if (source === 'counter' && rst !== 'open') continue;
+      const p = `vga${n++}`;
+      const bits = [1, 2, 4, 8][n % 4];
+      const at = (type: string, i: number) => createComponentInstance(type as never, 800 + 400 * i, 400, undefined, `${p}_${type}${i}`);
+      const clk = at('clock', 0);
+      const vcc = at('vcc', 1);
+      const gnd = at('gnd', 2);
+      const cnt = updatePinPositions(configureMemPins(at('counter', 3), { width: 8 }));
+      const col = updatePinPositions(configureMemPins(at('counter', 4), { width: bits }));
+      const split = updatePinPositions(configureSplitter(at('splitter', 5), { incoming: 8, fanout: 8, bitEnd: [1, 2, 3, 4, 5, 6, 7, 8] }));
+      const custom = source === 'genA' ? [8, 1, 2, 1, 6, 1, 1, 1] : [6, 1, 1, 2, 4, 1, 1, 1];
+      const gen = updatePinPositions(configureGen(at('vgaTiming', 6), { mode: 'custom', custom, hPol: source === 'genA' ? 0 : 1, vPol: source === 'genA' ? 1 : 0 }));
+      const mon = updatePinPositions(configureMon(at('vgaMonitor', 7), { bits }));
+      const comps = [clk, vcc, gnd, cnt, col, split, gen, mon];
+      const wires: W[] = [];
+      const link = (from: C, o: number, to: C, i: number) =>
+        wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 } as W);
+      const q = (c: C) => c.outputs.findIndex((o) => (o.width ?? 1) === Math.max(...c.outputs.map((x) => x.width ?? 1)));
+      // counters: d, clk, clr, ld, ct, ud
+      for (const c of [cnt, col]) {
+        link(clk, 0, c, 1);
+        link(gnd, 0, c, 2);
+        link(gnd, 0, c, 3);
+        link(vcc, 0, c, 4);
+        link(vcc, 0, c, 5);
+      }
+      link(cnt, q(cnt), split, 0);
+      link(clk, 0, gen, key(gen, 'clk'));
+      if (rst !== 'open') link(rst === 'low' ? gnd : rst === 'high' ? vcc : split, rst === 'toggles' ? 7 : 0, gen, key(gen, 'rst'));
+      link(clk, 0, mon, key(mon, 'clk'));
+      if (source === 'counter') {
+        link(split, 1, mon, key(mon, 'hs'));
+        link(split, 6, mon, key(mon, 'vs'));
+      } else {
+        link(gen, key(gen, 'hs', true), mon, key(mon, 'hs'));
+        link(gen, key(gen, 'vs', true), mon, key(mon, 'vs'));
+      }
+      for (const k of ['r', 'g', 'b']) link(col, q(col), mon, key(mon, k));
+      const name = `${p} ${source} rst=${rst} ${bits}-bit [vga]`;
+      vgaCases.push(name);
+      runCase(name, comps, wires, rst === 'high' ? 8400 : 900);
+    }
+  for (const layout of ['20x15', '40x30'] as const)
+    for (const rs of ['open', 'low', 'toggles'] as const)
+      for (const we of ['open', 'held', 'toggles'] as const) {
+        const p = `vga${n++}`;
+        const at = (type: string, i: number) => createComponentInstance(type as never, 800 + 400 * i, 400, undefined, `${p}_${type}${i}`);
+        const txt = updatePinPositions(configureText(at('vgaText', 0), { layout, bits: [1, 2, 4, 8][n % 4] }));
+        const width = (k: string) => txt.inputs[key(txt, k)].width ?? 1;
+        const clk = at('clock', 1);
+        const vcc = at('vcc', 2);
+        const gnd = at('gnd', 3);
+        const t1 = at('flipFlopT', 4);
+        const cx = updatePinPositions(configureMemPins(at('counter', 5), { width: width('px') }));
+        const cy = updatePinPositions(configureMemPins(at('counter', 6), { width: width('py') }));
+        const ca = updatePinPositions(configureMemPins(at('counter', 7), { width: width('addr') }));
+        const cd = updatePinPositions(configureMemPins(at('counter', 8), { width: 16 }));
+        const comps = [txt, clk, vcc, gnd, t1, cx, cy, ca, cd];
+        const wires: W[] = [];
+        const link = (from: C, o: number, to: C, i: number) =>
+          wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 } as W);
+        const q = (c: C) => c.outputs.findIndex((o) => (o.width ?? 1) === Math.max(...c.outputs.map((x) => x.width ?? 1)));
+        link(vcc, 0, t1, 0);
+        link(clk, 0, t1, 1);
+        // PY counts at half the clock rate and wraps: frames; ADDR / DATA count on the falling edge of half the rate
+        for (const [c, ck] of [[cx, clk], [cy, t1], [ca, t1], [cd, clk]] as const) {
+          link(ck, 0, c, 1);
+          link(gnd, 0, c, 2);
+          link(gnd, 0, c, 3);
+          link(vcc, 0, c, 4);
+          link(vcc, 0, c, 5);
+        }
+        link(clk, 0, txt, key(txt, 'clk'));
+        link(cx, q(cx), txt, key(txt, 'px'));
+        link(cy, q(cy), txt, key(txt, 'py'));
+        link(ca, q(ca), txt, key(txt, 'addr'));
+        link(cd, q(cd), txt, key(txt, 'data'));
+        if (we !== 'open') link(we === 'held' ? vcc : t1, 0, txt, key(txt, 'we'));
+        if (rs !== 'open') link(rs === 'low' ? gnd : t1, 0, txt, key(txt, 'rs'));
+        const name = `${p} text ${layout} rs=${rs} we=${we} [vga]`;
+        vgaCases.push(name);
+        runCase(name, comps, wires, 300);
+      }
+}
+
+/**
  * RAMs wired by hand, so that words get written and read back (random wiring rarely gives a defined address, data and
  * write enable at a clock edge): a counter steps the address on the falling clock edge, another counts the data on the
  * rising one, T flip-flops give write enables at half and a quarter of the clock rate. RAM and dual-port RAM (port 1 on
@@ -2123,6 +2226,14 @@ for (const [group, cases] of [['dip', dipCases], ['steady sources', steadyCases]
   const n = unsupported.filter((u) => xinCases.includes(u)).length;
   if (n > 0) {
     console.log(`  xin: ${n} of ${xinCases.length} circuits not supported`);
+    process.exitCode = 1;
+  }
+}
+// The VGA parts have kernel hooks: their circuits must all reach the kernel
+{
+  const n = unsupported.filter((u) => vgaCases.includes(u)).length;
+  if (n > 0) {
+    console.log(`  vga: ${n} of ${vgaCases.length} circuits not supported`);
     process.exitCode = 1;
   }
 }
