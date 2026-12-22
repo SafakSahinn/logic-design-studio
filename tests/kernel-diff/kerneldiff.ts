@@ -22,7 +22,10 @@ import { configureBitSelector } from '../../src/parts/bitSelector/model';
 import { TTL_CHIPS } from '../../src/parts/ttl/chips';
 import { configureTtlPins, placeTtlPins } from '../../src/parts/ttl/model';
 import { configureVideoPins, VIDEO_COLOR_MODELS, VIDEO_PAGE_SIZE, videoPinKey } from '../../src/parts/rgbVideo/model';
-import { configureIo5Pins } from '../../src/parts/shared/io5';
+import { configureIo5Pins, io5PinKey } from '../../src/parts/shared/io5';
+import { configureIo5cPins, io5cPinKey } from '../../src/parts/shared/io5c';
+import { togglePortPin } from '../../src/parts/portIo/model';
+import { telnetReceive } from '../../src/parts/telnet/model';
 // Slider, matrix keypad, pass and two-way switch (xin*)
 import { configureExtraSwitch, configureSlider, setKeypadKey, setSliderPosition, sliderPosition } from '../../src/parts';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
@@ -1231,6 +1234,181 @@ const IC_PURE_DEFS = Number(process.env.KERNEL_DIFF_IC_PURE ?? 40);
   }
 }
 
+/**
+ * Real-time clock, Port I/O and Telnet wired by hand (v2.0 review: their kernel hooks), self-contained. The real-time
+ * clock (ms / s, one or two outputs, also inside an IC) reads a time that moves between runs (KernelIo.now: a warm
+ * start evaluates it again), feeding probes, a wide XOR and a D flip-flop through a splitter. Port I/O in every
+ * direction with 1, 8 and 40 pins, its data from constants or the clock or left open, some pins clicked between runs.
+ * Telnet, one part or two sharing a port (they read each other: KernelIo.parts), its strobes from the clock, switches
+ * and T flip-flops, bytes from the client now and then between runs (telnetReceive, as the canvas gives them).
+ */
+const ioSrcCases: string[] = [];
+{
+  const RTC_BASE = 1_700_000_000_000;
+  let rtcAt = 0;
+  const wireOf = (p: string, wires: W[]) => (from: C, o: number, to: C, i: number) =>
+    wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 } as W);
+  const geo = (comps: C[], wires: W[]) => {
+    const pin = (id: string) => comps.flatMap((c) => [...c.inputs, ...c.outputs]).find((q) => q.id === id)!;
+    return wires.map((w) => ({ ...w, startPoint: { x: pin(w.fromPinId!).x, y: pin(w.fromPinId!).y }, endPoint: { x: pin(w.toPinId!).x, y: pin(w.toPinId!).y } }));
+  };
+  const ioCase = (name: string, comps: C[], wires: W[], between?: Between) => {
+    ioSrcCases.push(name);
+    runCase(name, comps, wires, 20, between);
+  };
+
+  // Real-time clock: the time is base + rtcAt * step, rtcAt the tick of the last change (every path starts at the last
+  // tick, which the path before left)
+  let n = 0;
+  for (const type of ['ms', 's'] as const)
+    for (const step of [0, 700, 1234, 2 ** 32 + 5])
+      for (const form of ['two', 'one', 'ic'] as const) {
+        setRtcClock(() => RTC_BASE + rtcAt * step);
+        const p = `rtc${n++}`;
+        const at = (t: string, i: number) => createComponentInstance(t as never, 800 + 400 * i, 400, undefined, `${p}_${t}${i}`);
+        let rtc = configureIo5Pins(at('realTimeClock', 1), { rtcType: type });
+        if (form === 'one') rtc = { ...rtc, outputs: rtc.outputs.slice(0, 1) };
+        const clk = at('clock', 0);
+        let src: C = rtc;
+        let defs: C[] = [];
+        if (form === 'ic') {
+          // Inside an IC: the inner clock reads its caller's time
+          const lo = setBitWidth(createComponentInstance('probe' as never, 1200, 400, 'O0', `${p}_in_lo`), 32);
+          const hi = setBitWidth(createComponentInstance('probe' as never, 1200, 800, 'O1', `${p}_in_hi`), 32);
+          const inner = [rtc, lo, hi];
+          const iw: W[] = [];
+          const ilink = wireOf(`${p}_i`, iw);
+          ilink(rtc, 0, lo, 0);
+          ilink(rtc, 1, hi, 0);
+          const def = buildSubcircuitFromSelection(`RTC${p}`, `RTC${p}`, '', inner, geo(inner, iw), inner);
+          registerSubcircuit(def);
+          src = createSubcircuitInstance(def, 1200, 400, undefined);
+          defs = [src];
+        }
+        const sp = updatePinPositions(configureSplitter(at('splitter', 2), { incoming: 32, fanout: 32 }));
+        const xor = setBitWidth(at('xor', 3), 32);
+        const d = at('flipFlopD', 4);
+        const t = at('flipFlopT', 5);
+        const p0 = at('probe', 6);
+        const p1 = at('probe', 7);
+        const px = at('probe', 8);
+        const comps = [clk, ...(form === 'ic' ? defs : [rtc]), sp, xor, d, t, p0, p1, px];
+        const wires: W[] = [];
+        const link = wireOf(p, wires);
+        const outs = src.outputs.length;
+        link(src, 0, sp, 0);
+        link(src, 0, xor, 0);
+        link(src, outs > 1 ? 1 : 0, xor, 1);
+        link(sp, 3, d, 0);
+        link(clk, 0, d, 1);
+        link(sp, 10, t, 0);
+        link(clk, 0, t, 1);
+        link(src, 0, p0, 0);
+        if (outs > 1) link(src, 1, p1, 0);
+        link(xor, 0, px, 0);
+        rtcAt = 20;
+        ioCase(`${p} ${type} step=${step} ${form} [realTimeClock]`, comps, wires, (tick, cs) => {
+          rtcAt = tick;
+          return cs;
+        });
+      }
+  setRtcClock(() => RTC_BASE);
+
+  // Port I/O
+  n = 0;
+  for (const dir of ['input', 'output', 'inoutSingle', 'inoutMulti'] as const)
+    for (const size of [1, 8, 40])
+      for (const feed of ['const', 'clock', 'open'] as const) {
+        resetDet(276000 + n);
+        const p = `pio${n++}`;
+        const at = (t: string, i: number) => createComponentInstance(t as never, 800 + 400 * i, 400, undefined, `${p}_${t}${i}`);
+        const port = updatePinPositions(configureIo5Pins(at('portIo', 1), { portSize: size, portDir: dir }));
+        const clk = at('clock', 0);
+        const comps: C[] = [clk, port];
+        const wires: W[] = [];
+        const link = wireOf(p, wires);
+        port.inputs.forEach((pin, i) => {
+          const w = pin.width ?? 1;
+          const isData = io5PinKey(port, pin).startsWith('in');
+          if (feed === 'open' && isData) return;
+          if (feed === 'clock' && w === 1) return void link(clk, 0, port, i);
+          let k = at('constant', comps.length);
+          k = w > 1 ? setBitWidth(k, w) : k;
+          k = { ...k, state: { ...k.state, constValue: (0x5a3c_96e1 + 977 * i * (n + 3)) % 2 ** Math.min(w, 31) } };
+          comps.push(k);
+          link(k, 0, port, i);
+        });
+        port.outputs.forEach((pin, o) => {
+          const pr = setBitWidth(at('probe', comps.length), pin.width ?? 1);
+          comps.push(pr);
+          link(port, o, pr, 0);
+        });
+        if (port.outputs.length) {
+          const d = at('flipFlopD', comps.length);
+          comps.push(d);
+          const sp = updatePinPositions(configureSplitter(at('splitter', comps.length), { incoming: port.outputs[0].width ?? 1, fanout: port.outputs[0].width ?? 1 }));
+          if ((port.outputs[0].width ?? 1) > 1) {
+            comps.push(sp);
+            link(port, 0, sp, 0);
+            link(sp, Math.min(5, sp.outputs.length - 1), d, 0);
+          } else link(port, 0, d, 0);
+          link(clk, 0, d, 1);
+        }
+        const between: Between = (tick, cs) =>
+          cs.map((c) => (c.id !== port.id || tick % 3 === 0 ? c : togglePortPin(togglePortPin(c, (tick * 7) % size), (tick * 3 + 1) % size)));
+        ioCase(`${p} ${dir} ${size} ${feed} [portIo]`, comps, wires, between);
+      }
+
+  // Telnet
+  n = 0;
+  for (const share of ['alone', 'shared', 'apart'] as const)
+    for (const strobes of ['held', 'clocked', 'divided'] as const)
+      for (const rx of ['none', 'bytes'] as const) {
+        resetDet(277000 + n);
+        const p = `tn${n++}`;
+        const at = (t: string, i: number) => createComponentInstance(t as never, 800 + 400 * i, 400, undefined, `${p}_${t}${i}`);
+        const clk = at('clock', 0);
+        const sw = at('switch', 1);
+        const on = { ...sw, state: { ...sw.state, on: true } };
+        const tff = at('flipFlopT', 2);
+        const tff2 = at('flipFlopT', 3);
+        const vcc = at('vcc', 4);
+        const k8w = setBitWidth(at('constant', 5), 8);
+        const k8 = { ...k8w, state: { ...k8w.state, constValue: 0x41 + n } };
+        const comps: C[] = [clk, on, tff, tff2, vcc, k8];
+        const wires: W[] = [];
+        const link = wireOf(p, wires);
+        link(vcc, 0, tff, 0);
+        link(clk, 0, tff, 1);
+        link(tff, 0, tff2, 0);
+        link(clk, 0, tff2, 1);
+        const tns: C[] = [];
+        for (let k = 0; k < (share === 'alone' ? 1 : 2); k++) {
+          const tn = configureIo5cPins(at('telnet', 6 + k), { telnetPort: share === 'apart' ? 23 + k : 23, telnetBufLen: 4 + k });
+          tns.push(tn);
+          comps.push(tn);
+          const io = (key: string) => tn.inputs.findIndex((q) => io5cPinKey(tn, q) === key);
+          const oo = (key: string) => tn.outputs.findIndex((q) => io5cPinKey(tn, q) === key);
+          link(k8, 0, tn, io('in'));
+          link(clk, 0, tn, io('clk'));
+          const wr = strobes === 'held' ? on : strobes === 'clocked' ? tff : tff2;
+          const rd = strobes === 'held' ? on : strobes === 'clocked' ? tff2 : tff;
+          if (k === 0 || share !== 'shared') link(wr, 0, tn, io('wr'));
+          link(rd, 0, tn, io('rd'));
+          const out = setBitWidth(at('probe', 8 + 2 * k), 8);
+          const av = at('led', 9 + 2 * k);
+          comps.push(out, av);
+          link(tn, oo('out'), out, 0);
+          link(tn, oo('av'), av, 0);
+        }
+        const between: Between | undefined =
+          rx === 'none'
+            ? undefined
+            : (tick, cs) => (tick % 4 !== 1 ? cs : cs.map((c) => (c.id === tns[0].id ? telnetReceive(c, [0x30 + tick, 0x0a, 0xff]) : c)));
+        ioCase(`${p} ${share} ${strobes} rx=${rx} [telnet]`, comps, wires, between);
+      }
+}
+
 const ran = total - unsupported.length - loops;
 console.log(
   `${total} circuits: ${ran} on the kernel, ${loops} with a loop of pure parts (fast mode runs unit delay), ${unsupported.length} not supported; ` +
@@ -1261,6 +1439,14 @@ for (const g of A1C_GROUPS) {
   const n = unsupported.filter((u) => xinCases.includes(u)).length;
   if (n > 0) {
     console.log(`  xin: ${n} of ${xinCases.length} circuits not supported`);
+    process.exitCode = 1;
+  }
+}
+// The real-time clock, Port I/O and Telnet have kernel hooks: their circuits must all reach the kernel
+{
+  const n = unsupported.filter((u) => ioSrcCases.includes(u)).length;
+  if (n > 0) {
+    console.log(`  rtc / portIo / telnet: ${n} of ${ioSrcCases.length} circuits not supported`);
     process.exitCode = 1;
   }
 }
