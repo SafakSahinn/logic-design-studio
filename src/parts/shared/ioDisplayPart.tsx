@@ -57,6 +57,19 @@ export const dotShapeRow: PartAttribute = {
     (c.state.dotShape ?? 'square') === v ? null : { comp: { ...c, state: { ...c.state, dotShape: v as 'square' | 'circle' | 'padded' } }, stateOnly: true },
 };
 
+/** LED (lit on dark) or LCD (dark on light, a monochrome handheld's screen) */
+export const panelRow: PartAttribute = {
+  key: 'ioPanel',
+  kind: 'buttons',
+  options: ['led', 'lcd'].map((value) => ({ value, labelKey: `attributes.ioPanel.options.${value}` })),
+  get: (c) => c.state.ioPanel ?? 'led',
+  set: (c, v) => ((c.state.ioPanel ?? 'led') === v ? null : { comp: { ...c, state: { ...c.state, ioPanel: v as 'led' | 'lcd' } }, stateOnly: true }),
+};
+
+/** The LCD panel's colours: the light glass, a dark dot / segment, an unlit one (faint) */
+export const LCD_COLORS = { panel: '#c7cdb8', on: '#1d2118', off: '#b7bea6', frame: '#8e957f' } as const;
+const isLcd = (c: CircuitComponentInstance) => c.state.ioPanel === 'lcd';
+
 export const dpRow: PartAttribute = {
   key: 'ioDp',
   kind: 'buttons',
@@ -99,6 +112,8 @@ export function colorRow(def: string): PartAttribute {
     },
     get: (c) => c.state.ioOnColor ?? def,
     set: (c, v) => ((c.state.ioOnColor ?? def) === v ? null : { comp: { ...c, state: { ...c.state, ioOnColor: String(v) } }, stateOnly: true }),
+    // an LCD has its own dark colour
+    visible: (c) => !isLcd(c),
   };
 }
 
@@ -130,8 +145,10 @@ export function drawSegments(comp: CircuitComponentInstance, { isSelected }: Dra
   const lit = segmentsLit(comp);
   const hex = comp.type === 'hexDigit';
   const hasDp = comp.state.ioDp ?? true;
-  const onColor = comp.state.ioOnColor ?? SEGMENT_ON_COLOR;
-  const offColor = '#2a1518';
+  const lcd = isLcd(comp);
+  const onColor = lcd ? LCD_COLORS.on : comp.state.ioOnColor ?? SEGMENT_ON_COLOR;
+  const offColor = lcd ? LCD_COLORS.off : '#2a1518';
+  const glow = (on: boolean) => (on && !lcd ? `drop-shadow(0 0 4px ${onColor})` : undefined);
   const W = hex ? 60 : 72;
   const H = hex ? 100 : 96;
   // segments as the 7-segment part always drew them (hex digit: the same, 3px left and 3px down)
@@ -150,16 +167,16 @@ export function drawSegments(comp: CircuitComponentInstance, { isSelected }: Dra
   const labelY = (i: number) => (hex ? 30 + 30 * i : 10 + 10 * i);
   return (
     <g filter="url(#gateShadow)">
-      <rect x={hex ? 0 : 14} y={2} width={hex ? W : 56} height={H - 4} rx={6} fill="#090d16" stroke={isSelected ? '#3b82f6' : '#1e293b'} strokeWidth={isSelected ? 2 : 1.5} />
+      <rect x={hex ? 0 : 14} y={2} width={hex ? W : 56} height={H - 4} rx={6} fill={lcd ? LCD_COLORS.panel : '#090d16'} stroke={isSelected ? '#3b82f6' : lcd ? LCD_COLORS.frame : '#1e293b'} strokeWidth={isSelected ? 2 : 1.5} />
       {labels.map((lbl, i) => (
         <text key={lbl} x={hex ? 6 : 8} y={labelY(i) + 3} textAnchor={hex ? 'start' : 'middle'} className="text-[7.5px] font-mono font-bold fill-slate-400 select-none">
           {lbl}
         </text>
       ))}
       {segs.map(([x, y, w, h], i) => (
-        <rect key={i} x={x} y={y} width={w} height={h} rx={1.5} fill={lit[i] ? onColor : offColor} filter={lit[i] ? `drop-shadow(0 0 4px ${onColor})` : undefined} />
+        <rect key={i} x={x} y={y} width={w} height={h} rx={1.5} fill={lit[i] ? onColor : offColor} filter={glow(lit[i])} />
       ))}
-      {hasDp && <circle cx={59 + dx} cy={71 + dy} r={3} fill={lit[7] ? onColor : offColor} filter={lit[7] ? `drop-shadow(0 0 4px ${onColor})` : undefined} />}
+      {hasDp && <circle cx={59 + dx} cy={71 + dy} r={3} fill={lit[7] ? onColor : offColor} filter={glow(lit[7])} />}
       <text x={hex ? W / 2 + 6 : 42} y={H - 8} textAnchor="middle" className="text-[7px] font-mono font-bold fill-slate-500 select-none">
         {hex ? 'HEX' : comp.state.ioActiveLow ? '7-SEG CA' : '7-SEG'}
       </text>
@@ -175,10 +192,13 @@ export function drawDots(comp: CircuitComponentInstance, { isSelected }: DrawCon
   const rows = bar ? 1 : cfg.rows;
   const cellH = bar ? 60 : 20;
   const dots = matrixDots(comp);
-  const onColor = comp.state.ioOnColor ?? DOT_ON_COLOR;
-  const offColor = '#4b5563';
+  const lcd = isLcd(comp);
+  const onColor = lcd ? LCD_COLORS.on : comp.state.ioOnColor ?? DOT_ON_COLOR;
+  const offColor = lcd ? LCD_COLORS.off : '#4b5563';
   const errColor = '#c00000';
   const shape = bar ? 'padded' : comp.state.dotShape ?? 'square';
+  // an LCD's square dot: a frame with a filled centre, as on a handheld brick game
+  const lcdSquare = lcd && shape === 'square';
   const cells: ReactNode[] = [];
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -189,14 +209,21 @@ export function drawDots(comp: CircuitComponentInstance, { isSelected }: DrawCon
       const key = r * cols + c;
       if (shape === 'circle') cells.push(<circle key={key} cx={x + 10} cy={y + 10} r={8} fill={fill} />);
       else if (shape === 'padded') cells.push(<rect key={key} x={x + 4} y={y + cellH / 5} width={12} height={(cellH * 3) / 5} fill={fill} />);
+      else if (lcdSquare)
+        cells.push(
+          <g key={key}>
+            <rect x={x + 2} y={y + 2} width={16} height={16} fill="none" stroke={fill} strokeWidth={2} />
+            <rect x={x + 6} y={y + 6} width={8} height={8} fill={fill} />
+          </g>
+        );
       else cells.push(<rect key={key} x={x} y={y} width={20} height={20} fill={fill} />);
     }
   }
   return (
     <g>
-      <rect x={0} y={0} width={20 * cols} height={cellH * rows} fill="#262b33" />
+      <rect x={0} y={0} width={20 * cols} height={cellH * rows} fill={lcd ? LCD_COLORS.panel : '#262b33'} />
       {cells}
-      <rect x={0} y={0} width={20 * cols} height={cellH * rows} fill="none" stroke={isSelected ? '#3b82f6' : bar ? 'none' : '#3f3f46'} strokeWidth={isSelected ? 2.5 : 2} />
+      <rect x={0} y={0} width={20 * cols} height={cellH * rows} fill="none" stroke={isSelected ? '#3b82f6' : bar ? 'none' : lcd ? LCD_COLORS.frame : '#3f3f46'} strokeWidth={isSelected ? 2.5 : 2} />
     </g>
   );
 }

@@ -65,6 +65,14 @@
         "tr": "Top / right"
       }
     },
+    "ioPanel": {
+      "label": "Panel",
+      "title": "LED: lit dots / segments on a dark panel. LCD: dark dots / segments on a light panel, the unlit ones faint, as on a monochrome handheld game",
+      "options": {
+        "led": "LED",
+        "lcd": "LCD"
+      }
+    },
     "dotShape": {
       "label": "Dot shape",
       "title": "How the dots are drawn",

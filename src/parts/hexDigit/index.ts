@@ -4,7 +4,7 @@
 import type { SignalValue } from '../../types/logic';
 import { registerPart } from '../registry';
 import { configureDisplayPins, defaultDisplayPins, displayPinKey, displayPinPoints, displaySize, placeDisplayPins } from '../shared/ioDisplay';
-import { SEGMENT_ON_COLOR, colorRow, displayPorts, dpRow, drawSegments, registerDisplayTexts } from '../shared/ioDisplayPart';
+import { SEGMENT_ON_COLOR, colorRow, displayPorts, dpRow, drawSegments, panelRow, registerDisplayTexts } from '../shared/ioDisplayPart';
 import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
@@ -23,7 +23,7 @@ registerPart({
   size: displaySize,
   pinPoints: displayPinPoints,
   draw: drawSegments,
-  attributes: [dpRow, colorRow(SEGMENT_ON_COLOR)],
+  attributes: [dpRow, panelRow, colorRow(SEGMENT_ON_COLOR)],
   hdlIo: {
     role: 'output',
     // One port for the 4-bit value, one for the DP

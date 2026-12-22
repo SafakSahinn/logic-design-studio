@@ -65,6 +65,14 @@
         "tr": "Üst / Sağ"
       }
     },
+    "ioPanel": {
+      "label": "Panel",
+      "title": "LED: koyu panelde yanan noktalar / segmentler. LCD: açık renk panelde koyu noktalar / segmentler, sönükler soluk; tek renkli el oyun cihazlarındaki gibi",
+      "options": {
+        "led": "LED",
+        "lcd": "LCD"
+      }
+    },
     "dotShape": {
       "label": "Nokta şekli",
       "title": "Noktaların çizim şekli",

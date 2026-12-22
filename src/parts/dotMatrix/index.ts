@@ -12,6 +12,7 @@ import {
   matrixColsRow,
   matrixInputRow,
   matrixRowsRow,
+  panelRow,
   registerDisplayTexts,
   selectLocRow,
 } from '../shared/ioDisplayPart';
@@ -33,7 +34,7 @@ registerPart({
   size: displaySize,
   pinPoints: displayPinPoints,
   draw: drawDots,
-  attributes: [matrixColsRow, matrixRowsRow, matrixInputRow, selectLocRow, dotShapeRow, colorRow(DOT_ON_COLOR)],
+  attributes: [matrixColsRow, matrixRowsRow, matrixInputRow, selectLocRow, dotShapeRow, panelRow, colorRow(DOT_ON_COLOR)],
   hdlIo: {
     role: 'output',
     // One port per column / row input or per select vector

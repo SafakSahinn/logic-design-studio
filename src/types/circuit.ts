@@ -301,6 +301,8 @@ export interface CircuitComponentInstance {
     ioActiveLow?: boolean;
     /** Displays: colour of a lit segment / dot ('color'), CSS hex; unset = the part's default */
     ioOnColor?: string;
+    /** Dot matrix / hex digit: 'lcd' draws dark dots / segments on a light panel (a monochrome handheld LCD); unset = 'led' */
+    ioPanel?: 'led' | 'lcd';
     /** TTL chip: VCC and GND are pins that must be wired ('VccGndPorts'); unset = false */
     ttlVccGnd?: boolean;
     /** TTL chip: draw the gates / pin functions inside the package ('ShowInternalStructure'); unset = false */
