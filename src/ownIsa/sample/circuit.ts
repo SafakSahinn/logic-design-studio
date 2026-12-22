@@ -157,11 +157,13 @@ export function lds16Circuit(program: readonly number[] = [], data: readonly num
   const [ramAddr] = s.slice(aluY, 16, [[0, LDS16_DMEM_ADDR_BITS - 1]], 'RAM address');
   const [mmioReg, isMmio] = s.slice(aluY, 16, [[0, 1], [15, 15]], 'MMIO');
   const notMmio = s.not(isMmio);
+  // loadedPages: RESET puts the initial data back, as after a load from the window
+  const dataPages = data.length ? pagesOfWords(data) : null;
   const dmem = s.add('ram', {
     label: LDS16_LABELS.dmem,
     id: 'dmem',
     configure: (c) => configureRam(c, { addrWidth: LDS16_DMEM_ADDR_BITS, dataWidth: 16 }),
-    state: { ramAsyncRead: true, ...(data.length ? { memPages: pagesOfWords(data) } : {}) },
+    state: { ramAsyncRead: true, ...(dataPages ? { memPages: dataPages, loadedPages: dataPages } : {}) },
   });
   s.link(ramAddr, [dmem, 'a']);
   s.link(portB, [dmem, 'din']);
