@@ -70,6 +70,7 @@ import { vgaTestPatternPreset, vgaTextDemoPreset, vgaTextGatesPreset, vgaTimingG
 import { terminalEchoPreset, terminalHelloPreset, uartGatesEchoPreset, uartGatesRxPreset, uartGatesTxPreset } from '../parts/terminal/demo';
 import { configureTs } from '../parts/tileSprite/model';
 import { tsDemoMemory, tsDemoProgram } from '../parts/tileSprite/demo';
+import { tsRefPreset } from '../presets/tileSpriteRef/preset';
 export {
   ALU_OP_BITS,
   ALU_OPS,
@@ -3715,6 +3716,8 @@ const RAW_CIRCUIT_PRESETS: RawPreset[] = [
   { id: 'uart_gates_rx', category: 'music_graphics', ...uartGatesRxPreset() },
   { id: 'uart_gates_echo', category: 'music_graphics', ...uartGatesEchoPreset() },
   tileSpritePreset(),
+  { id: 'tilesprite_ref_step1', category: 'music_graphics', ...tsRefPreset(1) },
+  { id: 'tilesprite_ref_step2', category: 'music_graphics', ...tsRefPreset(2) },
   busSplitJoinPreset(),
   busAluPreset(),
   busSignExtendPreset(),

@@ -448,6 +448,41 @@
         "ts_chip": "Karo ve Nesne Grafik İşlemcisi (256x240)"
       }
     },
+    "tilesprite_ref_step1": {
+      "name": "Standart Parçalardan Karo ve Nesne Görüntüsü, Adım 1: Işın ve Karo Arka Planı",
+      "description": "Bir karo görüntü çipinin arka plan katmanı, yalnızca standart parçalardan kurulmuş hali (karo ve hareketli nesne grafik işlemcisinin küçültülmüş başvuru tasarımı; docs/tile-sprite-reference.md). İki 6 bitlik sayaç ışındır: X her saatte, Y ise X başa döndüğünde (X'in elde çıkışı) sayar. Işının üst bitleri bir karo haritası girdisini seçer (8 x 8 karo, Harita ROM adresi = {Y[5:3], X[5:3]}); karo numarası ve karo içindeki satır Y[2:0], Desen ROM'unda 16 bitlik bir satır seçer (8 piksel, her biri 2 bit); bir bit seçici o satırın X[2:0]. pikselini seçer (i. piksel 2i+1:2i bitlerinde) ve Palet ROM'u 2 bitlik rengi 12 bit RGB'ye çevirir. RGB video her saat kenarında bu rengi (X, Y)'ye boyar; bir kare 64 x 64 = 4096 saat sürer. Harita ya da Desen ROM'unda bir sözcüğü değiştirin, resmin bir sonraki geçişte değiştiğini görün.",
+      "labels": {
+        "tsr1_clk": "Piksel Saati",
+        "tsr1_x": "Işın X (sütun)",
+        "tsr1_y": "Işın Y (satır)",
+        "tsr1_map": "Karo Haritası ROM (8x8)",
+        "tsr1_pattern": "Desen ROM (16 karo x 8 satır)",
+        "tsr1_palette": "Palet ROM (8 renk)",
+        "tsr1_video": "Ekran (64x64 RGB Video)"
+      }
+    },
+    "tilesprite_ref_step2": {
+      "name": "Standart Parçalardan Karo ve Nesne Görüntüsü, Adım 2: Öncelikli İki Hareketli Nesne",
+      "description": "Adım 1'in arka planı ve iki 8 x 8 hareketli nesne, yine yalnızca standart parçalarla. Her nesne için iki çıkarıcı dx = X - SX ve dy = Y - SY verir; ikisi de borç vermiyor ve iki fark da 8'den küçükse ışın nesnenin kutusunun içindedir; bunu her eksen için 4 girişli bir NOR kapısı denetler (borç, bit 5, bit 4, bit 3). dy[2:0] nesnenin kendi ROM'unda bir satır, dx[2:0] o satırda bir piksel seçer (yine bir bit seçiciyle); renk 0 saydamdır, yani nesne kutunun içinde ve rengi 0 değilse görünür. İki çoklayıcı önceliği belirler: nesne 0, nesne 1'in önünde, ikisi de arka planın önünde; palet ROM'unun üst yarısı nesne renklerini tutar. Y sayacının elde çıkışıyla sayan bir kare sayacı nesne 0'ı her karede bir piksel kaydırır; iki anahtar nesne 1'i taşır. Devre, aynı karolar, harita, palet ve nesne konumları için yerleşik karo ve hareketli nesne grafik işlemcisinin çizdiğinin aynısını çizer.",
+      "labels": {
+        "tsr2_clk": "Piksel Saati",
+        "tsr2_x": "Işın X (sütun)",
+        "tsr2_y": "Işın Y (satır)",
+        "tsr2_map": "Karo Haritası ROM (8x8)",
+        "tsr2_pattern": "Desen ROM (16 karo x 8 satır)",
+        "tsr2_palette": "Palet ROM (8 renk)",
+        "tsr2_video": "Ekran (64x64 RGB Video)",
+        "tsr2_frame": "Kare Sayacı",
+        "tsr2_s1x": "Nesne 1 X",
+        "tsr2_s1y": "Nesne 1 Y",
+        "tsr2_s0dx": "N0: X - SX",
+        "tsr2_s0dy": "N0: Y - SY",
+        "tsr2_s1dx": "N1: X - SX",
+        "tsr2_s1dy": "N1: Y - SY",
+        "tsr2_s0rom": "Nesne 0 ROM",
+        "tsr2_s1rom": "Nesne 1 ROM"
+      }
+    },
     "bus_split_join": {
       "name": "Çok Bitli: 8-Bit Veri Yolunu Bölme ve Birleştirme (Splitter)",
       "description": "8 bitlik bir veri yolu splitter ile iki 4 bitlik yarıma bölünür; her yarım 4 bitlik tek telle kendi Hex ekranına gider. Aynı yarımlar, batıya bakan bir splitter ile yer değiştirerek yeniden 8 bite birleştirilir (A5 → 5A). Splitter iki yönlüdür: aynı parça hem ayırır hem birleştirir.",

@@ -448,6 +448,41 @@
         "ts_chip": "Tile & Sprite Graphics Processor (256x240)"
       }
     },
+    "tilesprite_ref_step1": {
+      "name": "Tile & Sprite Video from Standard Parts, Step 1: Beam and Tile Background",
+      "description": "The background layer of a tile video chip, built only from standard parts (the reduced reference design of the tile and sprite graphics processor; docs/tile-sprite-reference.md). Two 6-bit counters are the beam: X counts every clock, Y counts when X wraps (X's carry). The beam's upper bits pick a tile map entry (8 x 8 tiles, Map ROM address = {Y[5:3], X[5:3]}), the tile number and the line inside the tile Y[2:0] pick a 16-bit row in the Pattern ROM (8 pixels, 2 bits each), a bit selector picks pixel X[2:0] of that row (pixel i in bits 2i+1:2i), and the Palette ROM turns the 2-bit colour into 12-bit RGB. The RGB video paints that colour at (X, Y) on every clock edge, so a frame takes 64 x 64 = 4096 clocks. Change a word in the Map ROM or Pattern ROM and watch the picture change on the next pass.",
+      "labels": {
+        "tsr1_clk": "Pixel Clock",
+        "tsr1_x": "Beam X (column)",
+        "tsr1_y": "Beam Y (line)",
+        "tsr1_map": "Tile Map ROM (8x8)",
+        "tsr1_pattern": "Pattern ROM (16 tiles x 8 rows)",
+        "tsr1_palette": "Palette ROM (8 colours)",
+        "tsr1_video": "Screen (64x64 RGB Video)"
+      }
+    },
+    "tilesprite_ref_step2": {
+      "name": "Tile & Sprite Video from Standard Parts, Step 2: Two Sprites with Priority",
+      "description": "Step 1's background plus two 8 x 8 sprites, still from standard parts only. For each sprite two subtractors give dx = X - SX and dy = Y - SY; the beam is inside the sprite's box when neither borrows and both differences are below 8, which a 4-input NOR gate checks per axis (borrow, bit 5, bit 4, bit 3). dy[2:0] picks a row in the sprite's own ROM, dx[2:0] the pixel in it (another bit selector); colour 0 is transparent, so the sprite is visible where it is inside and its colour is not 0. Two multiplexers set the priority: sprite 0 in front of sprite 1, both in front of the background; the palette ROM's upper half holds the sprite colours. A frame counter clocked by the Y counter's carry moves sprite 0 one pixel a frame; the two switches move sprite 1. The circuit draws exactly what the built-in tile and sprite graphics processor draws for the same tiles, map, palette and sprite places.",
+      "labels": {
+        "tsr2_clk": "Pixel Clock",
+        "tsr2_x": "Beam X (column)",
+        "tsr2_y": "Beam Y (line)",
+        "tsr2_map": "Tile Map ROM (8x8)",
+        "tsr2_pattern": "Pattern ROM (16 tiles x 8 rows)",
+        "tsr2_palette": "Palette ROM (8 colours)",
+        "tsr2_video": "Screen (64x64 RGB Video)",
+        "tsr2_frame": "Frame Counter",
+        "tsr2_s1x": "Sprite 1 X",
+        "tsr2_s1y": "Sprite 1 Y",
+        "tsr2_s0dx": "S0: X - SX",
+        "tsr2_s0dy": "S0: Y - SY",
+        "tsr2_s1dx": "S1: X - SX",
+        "tsr2_s1dy": "S1: Y - SY",
+        "tsr2_s0rom": "Sprite 0 ROM",
+        "tsr2_s1rom": "Sprite 1 ROM"
+      }
+    },
     "bus_split_join": {
       "name": "Multi-Bit: Splitting and Joining an 8-Bit Bus (Splitter)",
       "description": "A splitter divides an 8-bit bus into two 4-bit halves; each half goes over a single 4-bit wire to its own hex display. A west-facing splitter joins the same halves back into 8 bits with their places swapped (A5 → 5A). The splitter works both ways: the same part both splits and joins.",

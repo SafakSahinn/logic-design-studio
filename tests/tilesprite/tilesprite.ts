@@ -46,6 +46,8 @@ import { TS_DEMO_BLOCK, TS_DEMO_FRAMES, tsDemoFrame, tsDemoMemory, tsDemoProgram
 import { CIRCUIT_PRESETS, createComponentInstance, setKernelRuns, simulateCircuit, tickClocks } from '../../src/utils/circuitEngine';
 import { kernelSimulate } from '../../src/kernel/engine';
 import type { CircuitComponentInstance } from '../../src/types/circuit';
+import { videoPixel } from '../../src/parts/rgbVideo/model';
+import { TSR_SIZE, TSR_SPRITE0_Y, TSR_SPRITE1_START, tsRefChipMemory } from '../../src/presets/tileSpriteRef/content';
 
 let passed = 0;
 let failed = 0;
@@ -375,6 +377,61 @@ const read = (c: CircuitComponentInstance, addr: number) => tsRead(tsRunOf(c), g
       check('demo: scroll moves with the frames', run.front.sx === want.scroll, `${run.front.sx} vs ${want.scroll}`);
       check('demo: gull moved', tsWord(run.front.mem, TS_SPRITE_BASE + 8) === (want.sprites[2][0] & 0xffff));
       check('demo: the picture renders', new Set(tsRender(run.front, 240, 8)).size >= 12);
+    }
+  }
+}
+
+
+// ---- The reference design from standard parts: the same picture as the chip
+
+{
+  const FRAME = TSR_SIZE * TSR_SIZE;
+  for (const step of [1, 2] as const) {
+    const preset = CIRCUIT_PRESETS.find((p) => p.id === `tilesprite_ref_step${step}`);
+    check(`reference step ${step} registered`, !!preset);
+    if (!preset) continue;
+    const types = new Set(preset.components.map((c) => c.type));
+    check(`reference step ${step}: standard parts only`, !types.has('tileSprite') && !types.has('subcircuit'), [...types].join(' '));
+    const run = (kernel: boolean, ticks: number) => {
+      setKernelRuns(false);
+      const sim = (c: CircuitComponentInstance[], w: typeof preset.wires) => (kernel ? kernelSimulate(c, w) : simulateCircuit(c, w, undefined, { timing: 'fast' }));
+      let st = sim(preset.components, preset.wires);
+      if (!st) return undefined;
+      for (let t = 0; t < ticks; t++) st = sim(tickClocks(st.components), st.wires)!;
+      return st.components;
+    };
+    // Two ticks a clock: three full frames, the beam back at (0, 0)
+    const frames = 3;
+    const comps = run(true, 2 * frames * FRAME);
+    check(`reference step ${step} runs on the kernel`, !!comps);
+    if (!comps) continue;
+    const at = (id: string) => comps.find((c) => c.id === `tsr${step}_${id}`)!;
+    const q = (c: CircuitComponentInstance) => {
+      const o = c.outputs.find((p) => (p.width ?? 1) === 6)!;
+      return o.bits ? o.bits.reduce<number>((n, b, i) => n + (b === 1 ? 2 ** i : 0), 0) : -1;
+    };
+    check(`reference step ${step}: beam back at (0, 0)`, q(at('x')) === 0 && q(at('y')) === 0, `${q(at('x'))}, ${q(at('y'))}`);
+    // The frame drawn last showed sprite 0 at the frame count it had during lines 0-62 (one less than now)
+    const sprites = step === 2 ? [{ x: (q(at('frame')) + 63) & 63, y: TSR_SPRITE0_Y }, TSR_SPRITE1_START] : [];
+    const want = tsRender({ ctrl: TS_CTRL_BG | TS_CTRL_SPRITES, sx: 0, sy: 0, mem: tsRefChipMemory(sprites) }, 240, 8);
+    const video = at('video');
+    let bad = 0;
+    let first = '';
+    for (let y = 0; y < TSR_SIZE; y++)
+      for (let x = 0; x < TSR_SIZE; x++)
+        if (videoPixel(video, x, y) !== px(want, x, y)) {
+          if (!bad) first = `(${x}, ${y}) ${videoPixel(video, x, y).toString(16)} vs ${px(want, x, y).toString(16)}`;
+          bad++;
+        }
+    check(`reference step ${step}: every pixel as the chip draws it`, bad === 0, `${bad} differ, first ${first}`);
+    if (step === 2) {
+      const sp = new Set<number>();
+      for (let y = 0; y < 40; y++) for (let x = 0; x < TSR_SIZE; x++) sp.add(videoPixel(video, x, y));
+      check('reference step 2: both sprites on the screen', sp.has(0xee2222) && sp.has(0x111122), [...sp].map((v) => v.toString(16)).join(' '));
+      // the engine draws the same
+      const e = run(false, 2 * FRAME + 2);
+      const k = run(true, 2 * FRAME + 2);
+      check('reference step 2: engine and kernel alike', !!e && !!k && JSON.stringify(e.map((c) => c.state)) === JSON.stringify(k.map((c) => c.state)));
     }
   }
 }
