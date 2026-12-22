@@ -105,6 +105,7 @@
     "icDeleted": "Özel entegre kütüphaneden silindi.",
     "icSaved": "\"{{name}}\" ({{chipCode}}) kütüphaneye eklendi!",
     "gpuLoaded": "RGB Video Ekranı Yüklendi! Hız: {{targetHz}} Hz (Çiziyor 🎨)",
+    "tileSpriteLoaded": "Karo ve Nesne Grafik İşlemcisi Yüklendi! Hız: {{targetHz}} Hz (kayan bir deniz kıyısı)",
     "graphics3dLoaded": "3D Grafik Çipi Yüklendi! Hız: {{targetHz}} Hz (Şekiller dönüyor 🧊)",
     "vgaLoaded": "VGA devresi hızlı modda yüklendi: {{targetHz}} Hz piksel saati; monitör iki kareden sonra kilitlenir 🖥️",
     "musicLoaded": "Müzik Kiti Yüklendi! Tempo: {{targetHz}} Hz (Çalıyor 🎵)",

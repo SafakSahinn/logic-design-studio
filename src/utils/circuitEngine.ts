@@ -68,6 +68,8 @@ import { configureG3d } from '../parts/graphics3d/model';
 import { g3dDemoProgram } from '../parts/graphics3d/demo';
 import { vgaTestPatternPreset, vgaTextDemoPreset, vgaTextGatesPreset, vgaTimingGatesPreset } from '../presets/vga';
 import { terminalEchoPreset, terminalHelloPreset, uartGatesEchoPreset, uartGatesRxPreset, uartGatesTxPreset } from '../parts/terminal/demo';
+import { configureTs } from '../parts/tileSprite/model';
+import { tsDemoMemory, tsDemoProgram } from '../parts/tileSprite/demo';
 export {
   ALU_OP_BITS,
   ALU_OPS,
@@ -3395,6 +3397,61 @@ function graphics3dPreset(): RawPreset {
   };
 }
 
+function tileSpritePreset(): RawPreset {
+  // Tile and sprite graphics processor: its video memory comes loaded with the seaside scene (tileSprite/demo.ts); a
+  // ROM sequencer moves it. A 4-bit step counter on the clock and an 8-bit frame counter on the chip's VBLANK output
+  // join into the 12-bit address of a 4096 x 29 ROM: frame f's 16 bus writes (ADDR in bits 28:16, DATA in bits
+  // 15:0), repeated until the next vertical blank moves on to frame f + 1. The beam runs 8 lines a clock (33 clocks a
+  // frame), so at 1000 Hz the scene moves about 30 frames a second; the button resets the chip and both counters
+  const clk = busPart('clock', 40, 60, FROM_DICT, 'ts_clk', { state: { frequencyHz: 1000 } });
+  const rst = busPart('pushbutton', 40, 200, FROM_DICT, 'ts_rst');
+  const we = busPart('vcc', 40, 340, FROM_DICT, 'ts_we');
+  const step = busPart('counter', 160, 40, FROM_DICT, 'ts_step', { configure: (c) => configureMem(c, { width: 4 }) });
+  const frame = busPart('counter', 160, 220, FROM_DICT, 'ts_frame', { configure: (c) => configureMem(c, { width: 8 }) });
+  const join = busPart('splitter', 340, 120, FROM_DICT, 'ts_join', {
+    splitter: { incoming: 12, fanout: 2, bitEnd: [...Array<number>(4).fill(1), ...Array<number>(8).fill(2)] },
+    rotation: 180,
+  });
+  const program = tsDemoProgram();
+  const pages: Record<string, number[]> = {};
+  for (let i = 0; i < program.length; i += MEM_PAGE_SIZE) pages[String(i / MEM_PAGE_SIZE)] = program.slice(i, i + MEM_PAGE_SIZE);
+  const rom = busPart('rom', 420, 60, FROM_DICT, 'ts_rom', {
+    configure: (c) => configureRam(c, { addrWidth: 12, dataWidth: 29 }),
+    state: { memPages: pages },
+  });
+  const split = busPart('splitter', 640, 80, FROM_DICT, 'ts_split', {
+    splitter: { incoming: 29, fanout: 2, appear: 'right', bitEnd: [...Array<number>(16).fill(1), ...Array<number>(13).fill(2)] },
+  });
+  const chip = busPart('tileSprite', 760, 40, FROM_DICT, 'ts_chip', {
+    configure: (c) => {
+      const cfg = configureTs(c, { height: 240, scale: 2, limit: 8, timing: -3 });
+      const part = cfg.state.part as { run?: unknown };
+      return { ...cfg, state: { ...cfg.state, part: { ...part, run: { ctrl: 7, sx: 0, sy: 0, vaddr: 0, line: 0, phase: 0, frame: 0, flags: 0, mem: tsDemoMemory() } } } };
+    },
+    state: { labelPos: 'top' },
+  });
+  const { wires, link } = busWires();
+  link(clk, clk.outputs[0], step, pk(step, 'clk'));
+  link(rst, rst.outputs[0], step, pk(step, 'clr'));
+  link(chip, pk(chip, 'vbl'), frame, pk(frame, 'clk'));
+  link(rst, rst.outputs[0], frame, pk(frame, 'clr'));
+  link(step, pk(step, 'q'), join, join.outputs[0]);
+  link(frame, pk(frame, 'q'), join, join.outputs[1]);
+  link(join, join.inputs[0], rom, pk(rom, 'a'));
+  link(rom, pk(rom, 'd'), split, split.inputs[0]);
+  link(split, split.outputs[0], chip, pk(chip, 'din'));
+  link(split, split.outputs[1], chip, pk(chip, 'addr'));
+  link(clk, clk.outputs[0], chip, pk(chip, 'clk'));
+  link(we, we.outputs[0], chip, pk(chip, 'we'));
+  link(rst, rst.outputs[0], chip, pk(chip, 'rst'));
+  return {
+    id: 'tilesprite_seaside_demo',
+    category: 'music_graphics',
+    components: [clk, rst, we, step, frame, join, rom, split, chip],
+    wires,
+  };
+}
+
 function busAluPreset(): RawPreset {
   const a = busPart('switch', 60, 120, FROM_DICT, 'bal_a', { width: 4, state: { inputValue: 7 } });
   const b = busPart('switch', 60, 220, FROM_DICT, 'bal_b', { width: 4, state: { inputValue: 5 } });
@@ -3657,6 +3714,7 @@ const RAW_CIRCUIT_PRESETS: RawPreset[] = [
   { id: 'uart_gates_tx', category: 'music_graphics', ...uartGatesTxPreset() },
   { id: 'uart_gates_rx', category: 'music_graphics', ...uartGatesRxPreset() },
   { id: 'uart_gates_echo', category: 'music_graphics', ...uartGatesEchoPreset() },
+  tileSpritePreset(),
   busSplitJoinPreset(),
   busAluPreset(),
   busSignExtendPreset(),

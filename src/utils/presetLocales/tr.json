@@ -433,6 +433,21 @@
         "ge_tx_out": "TX"
       }
     },
+    "tilesprite_seaside_demo": {
+      "name": "Karo ve Hareketli Nesne Grafik İşlemcisi: Deniz Kıyısı",
+      "description": "Bir karo ve hareketli nesne grafik işlemcisi kayan bir deniz kıyısı gösterir: karo haritasında gökyüzü ve bulutlar, adalar, deniz ve kumsal, üstünde yedi hareketli nesne (güneş, iki martı, zıplayan bir balık ve yelkenli bir tekne). Görüntü belleğinde paletler, karolar, harita ve nesne tablosu hazırdır, tıpkı bir oyun kartuşunun grafiklerini getirmesi gibi; devre yalnızca çipin yolu üzerinden nesneleri oynatır. Saatle sayan 4 bitlik bir adım sayacı ile çipin VBLANK çıkışıyla sayan 8 bitlik bir kare sayacı, 4096 sözcüklük bir ROM'un adresinde birleşir: her karenin 16 yol yazmasından oluşan bir bloğu vardır (bit 28-16 ADDR, bit 15-0 DATA: kaydırma, martıların konumu ve kanat karoları, balık ve tekne); blok, sonraki dikey boşluk kare sayacını ilerletene kadar tekrar tekrar yazılır. Çip resmi her dikey boşlukta kilitler, bu yüzden kare hiç yırtılmaz. Önceliklere dikkat edin: güneş arka planın arkasındadır, bulutlar önünden geçer (ve nesne 0 çarpma bayrağını, STATUS bit 2'yi 1 yapar); balık da arka planın arkasındadır, suyun altında gizlenir, yalnızca havadayken görünür ve dönüşte baş aşağı çevrilir. Işın saatte 8 satır, karede 33 saat ilerler: 1000 Hz'de saniyede yaklaşık 30 kare. Düğme çipi ve iki sayacı sıfırlar.",
+      "labels": {
+        "ts_clk": "Saat (CLK)",
+        "ts_rst": "Baştan Başla (RST)",
+        "ts_we": "Yazma İzni (WE=1)",
+        "ts_step": "Yazma Adımı (0-15)",
+        "ts_frame": "Kare Sayacı (VBLANK)",
+        "ts_join": "Kare / Adım",
+        "ts_rom": "Hareket Programı ROM'u (256 kare x 16)",
+        "ts_split": "DATA / ADDR",
+        "ts_chip": "Karo ve Nesne Grafik İşlemcisi (256x240)"
+      }
+    },
     "bus_split_join": {
       "name": "Çok Bitli: 8-Bit Veri Yolunu Bölme ve Birleştirme (Splitter)",
       "description": "8 bitlik bir veri yolu splitter ile iki 4 bitlik yarıma bölünür; her yarım 4 bitlik tek telle kendi Hex ekranına gider. Aynı yarımlar, batıya bakan bir splitter ile yer değiştirerek yeniden 8 bite birleştirilir (A5 → 5A). Splitter iki yönlüdür: aynı parça hem ayırır hem birleştirir.",

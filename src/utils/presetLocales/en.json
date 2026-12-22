@@ -433,6 +433,21 @@
         "ge_tx_out": "TX"
       }
     },
+    "tilesprite_seaside_demo": {
+      "name": "Tile & Sprite Graphics Processor: Seaside Scene",
+      "description": "A tile and sprite graphics processor shows a scrolling seaside: sky and clouds, islands, the sea and a beach on its tile map, and seven sprites on top (the sun, two seagulls, a jumping fish and a sailing boat). Its video memory already holds the palettes, the tiles, the map and the sprite table, as a cartridge brings its graphics; the circuit only moves things, through the chip's bus. A 4-bit step counter on the clock and an 8-bit frame counter clocked by the chip's VBLANK output join into the address of a 4096-word ROM: each frame has a block of 16 bus writes (ADDR in bits 28-16, DATA in bits 15-0: the scroll, the gulls' positions and wing tiles, the fish and the boat), written over and over until the next vertical blank moves the frame counter on. The chip latches the picture at each vertical blank, so a frame never tears. Watch the priorities: the sun is behind the background, so clouds pass in front of it (and set the sprite 0 hit flag, STATUS bit 2); the fish is behind the background too, hidden by the water and seen only in the air, and flips upside down on its way back. The beam runs 8 lines a clock, 33 clocks a frame: about 30 frames a second at 1000 Hz. The button resets the chip and both counters.",
+      "labels": {
+        "ts_clk": "Clock (CLK)",
+        "ts_rst": "Start Over (RST)",
+        "ts_we": "Write Enable (WE=1)",
+        "ts_step": "Write Step (0-15)",
+        "ts_frame": "Frame Counter (VBLANK)",
+        "ts_join": "Frame / Step",
+        "ts_rom": "Move Program ROM (256 frames x 16)",
+        "ts_split": "DATA / ADDR",
+        "ts_chip": "Tile & Sprite Graphics Processor (256x240)"
+      }
+    },
     "bus_split_join": {
       "name": "Multi-Bit: Splitting and Joining an 8-Bit Bus (Splitter)",
       "description": "A splitter divides an 8-bit bus into two 4-bit halves; each half goes over a single 4-bit wire to its own hex display. A west-facing splitter joins the same halves back into 8 bits with their places swapped (A5 → 5A). The splitter works both ways: the same part both splits and joins.",
