@@ -197,7 +197,7 @@ export function drawDots(comp: CircuitComponentInstance, { isSelected }: DrawCon
   const offColor = lcd ? LCD_COLORS.off : '#4b5563';
   const errColor = '#c00000';
   const shape = bar ? 'padded' : comp.state.dotShape ?? 'square';
-  // an LCD's square dot: a frame with a filled centre, as on a handheld brick game
+  // an LCD's square dot: a square with a gap around it, as on a handheld brick game
   const lcdSquare = lcd && shape === 'square';
   const cells: ReactNode[] = [];
   for (let r = 0; r < rows; r++) {
@@ -209,13 +209,8 @@ export function drawDots(comp: CircuitComponentInstance, { isSelected }: DrawCon
       const key = r * cols + c;
       if (shape === 'circle') cells.push(<circle key={key} cx={x + 10} cy={y + 10} r={8} fill={fill} />);
       else if (shape === 'padded') cells.push(<rect key={key} x={x + 4} y={y + cellH / 5} width={12} height={(cellH * 3) / 5} fill={fill} />);
-      else if (lcdSquare)
-        cells.push(
-          <g key={key}>
-            <rect x={x + 2} y={y + 2} width={16} height={16} fill="none" stroke={fill} strokeWidth={2} />
-            <rect x={x + 6} y={y + 6} width={8} height={8} fill={fill} />
-          </g>
-        );
+      // (one shape a dot: a big matrix redraws all of its dots when one changes)
+      else if (lcdSquare) cells.push(<rect key={key} x={x + 2} y={y + 2} width={16} height={16} rx={1} fill={fill} />);
       else cells.push(<rect key={key} x={x} y={y} width={20} height={20} fill={fill} />);
     }
   }

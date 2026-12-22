@@ -22,6 +22,10 @@ For each game (`snake` and `blocks` by default) the script
      are the simulation of a batch, the time between two batches is showing it (React render, effects, paint);
    - the game rate the clock rate gives: rate / `FRAME_CYCLES` for blocks (frames a second), rate / `STEP_CYCLES`
      for snake (steps a second). Both constants are read from `src/rv32iProgram/samples/*.ts`.
+   For *brick* (the Brick Game device, `?preset=rv32i_brick_6`, sample *Brick 6*) the clock keeps its own 5 kHz
+   (the toolbar's rate is not set), the script presses START on the canvas after the warm-up and holds DOWN while
+   it measures (a piece falls a row every frame), and the video changes are frames in which a dot's or a segment's
+   `fill` changed.
 4. kills the Electron process tree it started and deletes the profile, also when a step fails.
 
 The user's own Local Storage and saved session are never touched: the app honours `--user-data-dir`

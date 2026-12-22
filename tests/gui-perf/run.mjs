@@ -4,7 +4,7 @@
 // the screen updates a second, and (from a CPU profile) the clock batches a second with their simulation / show
 // split. It fails when the screen or the game falls below the thresholds, or when the clock loop is stuck.
 //
-//   node tests/gui-perf/run.mjs [snake|blocks ...] [--json] [--min-screen=30] [--min-frame=30] [--port=9371]
+//   node tests/gui-perf/run.mjs [snake|blocks|brick ...] [--json] [--min-screen=30] [--min-frame=30] [--port=9371]
 //                               [--with-session] [--cpu-load=N] [--warmup=3000] [--measure=8000] [--keep-profile]
 //
 // Needs `npm run build` (dist/) and Node 22+ (built-in WebSocket). See README.md.
@@ -20,6 +20,9 @@ const GAMES = {
   // the constant that turns the clock rate into the game's frame (blocks) or step (snake) rate
   blocks: { file: 'blocks.ts', constant: 'FRAME_CYCLES', gated: true },
   snake: { file: 'snake.ts', constant: 'STEP_CYCLES', gated: false },
+  // the Brick Game device (step 6): its own preset and sample, its clock at its own 5 kHz (the toolbar's rate is
+  // left alone), the dots counted by their fill; START begins a game and DOWN is held, so a piece falls every frame
+  brick: { file: 'brick.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_brick_6', sample: 'brick6', hz: 5000, videoAttrs: ['fill'], press: 'START', hold: 'DOWN' },
 };
 const TARGET_HZ = 1e6;
 const STUCK_BATCHES = 5;
@@ -139,7 +142,8 @@ function killTree(child) {
 
 // ---- one game ------------------------------------------------------------------------------------------------------
 async function measureGame(game) {
-  const { file, constant, gated } = GAMES[game];
+  const { file, constant, gated, preset = 'rv32i_game', sample = game, hz, videoAttrs = ['href', 'xlink:href', 'data-frame'], press, hold } = GAMES[game];
+  const targetHz = hz ?? TARGET_HZ;
   const cycles = sampleConstant(file, constant);
   const profileDir = mkdtempSync(join(tmpdir(), 'lds-gui-perf-'));
   const electronExe = createRequire(import.meta.url)('electron');
@@ -176,7 +180,7 @@ async function measureGame(game) {
     c = await connect('');
     await waiter(c.ev)(ready, 30000);
     const navigate = async () => {
-      await c.ev(`(()=>{location.href = location.href.split('?')[0] + '?preset=rv32i_game'; return 1})()`);
+      await c.ev(`(()=>{location.href = location.href.split('?')[0] + '?preset=${preset}'; return 1})()`);
       c.close();
       await sleep(2000);
       c = await connect('');
@@ -212,7 +216,7 @@ async function measureGame(game) {
     }
     if (!(await ev(`(()=>{const b=document.querySelector('[data-rv32i-program-open-menu]'); b?.click(); return !!b})()`))) throw new Error('no program dialog entry in the Tools menu');
     if (!(await waiter(ev)(`!!${q('samples')}`, 10000))) throw new Error('program dialog did not open');
-    await ev(`(()=>{const s=${q('samples')}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'${game}'); s.dispatchEvent(new Event('change',{bubbles:true})); return 1})()`);
+    await ev(`(()=>{const s=${q('samples')}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'${sample}'); s.dispatchEvent(new Event('change',{bubbles:true})); return 1})()`);
     await sleep(500);
     await ev(`${q('sample-replace')}?.click()`);
     await sleep(500);
@@ -227,13 +231,24 @@ async function measureGame(game) {
     await ev(`${q('close')}?.click()`);
     await sleep(500);
     // 1 MHz on the toolbar's clock list
-    await ev(`(()=>{const s=document.querySelector('[data-toolbar-clock-more]'); if(s.value!=='${TARGET_HZ}'){Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'${TARGET_HZ}'); s.dispatchEvent(new Event('change',{bubbles:true}))} return s.value})()`);
+    if (!hz) await ev(`(()=>{const s=document.querySelector('[data-toolbar-clock-more]'); if(s.value!=='${TARGET_HZ}'){Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'${TARGET_HZ}'); s.dispatchEvent(new Event('change',{bubbles:true}))} return s.value})()`);
     const clockValue = await ev(`document.querySelector('[data-toolbar-clock-more]').value`);
-    if (Number(clockValue) !== TARGET_HZ) throw new Error(`clock is at ${clockValue}, not ${TARGET_HZ} Hz`);
+    if (!hz && Number(clockValue) !== TARGET_HZ) throw new Error(`clock is at ${clockValue}, not ${TARGET_HZ} Hz`);
 
     // Frames, and frames in which the page changed
-    await ev(`(()=>{window.__gpF=0; window.__gpU=0; window.__gpM=0; new MutationObserver(()=>{window.__gpM=1}).observe(document.body,{subtree:true,childList:true,attributes:true,characterData:true}); window.__gpV=0; window.__gpVU=0; new MutationObserver(()=>{window.__gpV=1}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['href','xlink:href','data-frame']}); const loop=()=>{window.__gpF++; if(window.__gpM){window.__gpU++; window.__gpM=0} if(window.__gpV){window.__gpVU++; window.__gpV=0} requestAnimationFrame(loop)}; requestAnimationFrame(loop); return 1})()`);
+    await ev(`(()=>{window.__gpF=0; window.__gpU=0; window.__gpM=0; new MutationObserver(()=>{window.__gpM=1}).observe(document.body,{subtree:true,childList:true,attributes:true,characterData:true}); window.__gpV=0; window.__gpVU=0; new MutationObserver(()=>{window.__gpV=1}).observe(document.body,{subtree:true,attributes:true,attributeFilter:${JSON.stringify(videoAttrs)}}); const loop=()=>{window.__gpF++; if(window.__gpM){window.__gpU++; window.__gpM=0} if(window.__gpV){window.__gpVU++; window.__gpV=0} requestAnimationFrame(loop)}; requestAnimationFrame(loop); return 1})()`);
     await sleep(WARMUP_MS);
+    if (press || hold) {
+      // a canvas push button by its label: mouse down / up on its body (the 60 x 52 faceplate)
+      await ev(`(()=>{window.__gpBtn=(label,down)=>{const t=[...document.querySelectorAll('text')].find(e=>e.textContent.trim()===label); let g=t; const body='rect[width="60"][height="52"]'; while(g&&!(g.querySelector&&g.querySelector(body))) g=g.parentElement; const r=g&&g.querySelector(body); if(!r) return false; const b=r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent(down?'mousedown':'mouseup',{bubbles:true,clientX:b.x+b.width/2,clientY:b.y+b.height/2,button:0})); return true}; return 1})()`);
+      if (press) {
+        if (!(await ev(`window.__gpBtn('${press}',true)`))) throw new Error(`no ${press} button on the canvas`);
+        await sleep(300);
+        await ev(`window.__gpBtn('${press}',false)`);
+        await sleep(300);
+      }
+      if (hold && !(await ev(`window.__gpBtn('${hold}',true)`))) throw new Error(`no ${hold} button on the canvas`);
+    }
     await send('Profiler.enable');
     await send('Profiler.setSamplingInterval', { interval: 250 });
     await send('Profiler.start');
@@ -258,7 +273,8 @@ async function measureGame(game) {
 
     // No note: the rate is not clearly below its target
     const rates = notes.map(parseRate);
-    const rateHz = rates.some((r) => r !== null) ? median(rates.map((r) => r ?? TARGET_HZ)) : TARGET_HZ;
+    const rateHz = rates.some((r) => r !== null) ? median(rates.map((r) => r ?? targetHz)) : targetHz;
+    if (hold) await ev(`window.__gpBtn('${hold}',false)`);
     const batches = batchesOf(profile);
     const res = {
       game,
