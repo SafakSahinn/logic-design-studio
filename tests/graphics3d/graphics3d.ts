@@ -19,6 +19,10 @@ import {
   type G3dRun,
 } from '../../src/parts/graphics3d/model';
 import { G3D_SHAPE_GEOMETRY, g3dFacesEye, g3dRender, g3dTransform } from '../../src/parts/graphics3d/render';
+import { G3D_DEMO_FRAMES, G3D_DEMO_FRAME_WORDS, g3dDemoProgram } from '../../src/parts/graphics3d/demo';
+import { CIRCUIT_PRESETS, setKernelRuns, simulateCircuit, tickClocks } from '../../src/utils/circuitEngine';
+import { kernelSimulate } from '../../src/kernel/engine';
+import type { CircuitComponentInstance } from '../../src/types/circuit';
 
 let passed = 0;
 let failed = 0;
@@ -205,6 +209,42 @@ const describe = (a: Set<string>, b: Set<string>) =>
   const a = g3dRender(list, 128, 128, 'rgb565').join();
   const b = g3dRender(list.map((e) => [...e]), 128, 128, 'rgb565').join();
   check('render is deterministic', a === b);
+}
+
+// ---- The example circuit: frames shown, on the engine and the kernel alike
+
+{
+  const words = g3dDemoProgram();
+  check('demo program size', words.length === G3D_DEMO_FRAMES * G3D_DEMO_FRAME_WORDS && words.every((w) => w >= 0 && w < 2 ** 20));
+  check('demo frames end with PRESENT', words.every((w, i) => (i % G3D_DEMO_FRAME_WORDS === G3D_DEMO_FRAME_WORDS - 1) === (w >>> 16 === G3D_CMD.PRESENT)));
+  const demo = CIRCUIT_PRESETS.find((p) => p.id === 'graphics3d_shapes_demo');
+  check('demo preset registered', !!demo && demo.category === 'music_graphics');
+  if (demo) {
+    const runTicks = (kernel: boolean, ticks: number) => {
+      setKernelRuns(false);
+      const sim = (c: CircuitComponentInstance[], w: typeof demo.wires) => (kernel ? kernelSimulate(c, w)! : simulateCircuit(c, w, undefined, { timing: 'fast' }));
+      let s = sim(demo.components, demo.wires);
+      for (let t = 0; t < ticks; t++) s = sim(tickClocks(s.components), s.wires);
+      return s.components.find((c) => c.type === 'graphics3d')!;
+    };
+    // Two ticks a clock period, the first run counts as an edge: three frames take 3 * 32 edges
+    const ticks = 2 * 3 * G3D_DEMO_FRAME_WORDS + 4;
+    const e = runTicks(false, ticks);
+    const k = runTicks(true, ticks);
+    const run = (e.state.part as { run?: G3dRun }).run;
+    check('demo: three frames shown', run?.frames === 3, String(run?.frames));
+    check('demo: a frame is CLEAR and four shapes', run?.front.length === 5 && run.front.slice(1).every((x, i) => x[0] === 1 && x[1] === i));
+    check('demo: engine and kernel alike', JSON.stringify(e.state) === JSON.stringify(k.state));
+    if (run) {
+      const px = g3dRender(run.front, 128, 128, 'rgb565');
+      const quarter = (qx: number, qy: number) => {
+        const set = new Set<number>();
+        for (let y = qy * 64; y < qy * 64 + 64; y++) for (let x = qx * 64; x < qx * 64 + 64; x++) set.add(px[y * 128 + x]);
+        return set.size;
+      };
+      check('demo: every quarter shows its shape', [quarter(0, 0), quarter(1, 0), quarter(0, 1), quarter(1, 1)].every((n) => n >= 2));
+    }
+  }
 }
 
 console.log(`graphics3d: ${passed} passed, ${failed} failed`);

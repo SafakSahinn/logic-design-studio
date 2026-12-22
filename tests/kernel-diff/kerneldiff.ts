@@ -8,8 +8,8 @@ import '../fast-diff/det';
 // several drivers and width errors). The parts hooked since A-1c get random circuits of their own (A1C_GROUPS: the
 // plexers, the arithmetic parts, the register / counter / shift register, the memories and the RGB video / dot
 // matrix, the parts that run their own simulate, the tri-state buffers, the TTL chips, the I/O parts, the joystick), so the
-// circuits above stay the same. Hand-wired sets reach the rules random wiring rarely does (cm*, pb*, tb*, vm*, rm*,
-// rn*); dip*, ss* and icf* change the inputs between runs as the app does (the steady sources must follow).
+// circuits above stay the same. Hand-wired sets reach the rules random wiring rarely does (cm*, pb*, tb*, vm*, g3d*,
+// rm*, rn*); dip*, ss* and icf* change the inputs between runs as the app does (the steady sources must follow).
 import { resetDet } from '../fast-diff/det';
 import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
@@ -25,6 +25,7 @@ import { pgTick } from '../../src/parts/programmableGenerator/model';
 import { TTL_CHIPS } from '../../src/parts/ttl/chips';
 import { configureTtlPins, placeTtlPins } from '../../src/parts/ttl/model';
 import { configureVideoPins, VIDEO_COLOR_MODELS, VIDEO_PAGE_SIZE, videoPinKey } from '../../src/parts/rgbVideo/model';
+import { configureG3d, G3D_CMD, g3dDrawData, g3dPinKey, g3dTriangleData } from '../../src/parts/graphics3d/model';
 import { configureIo5Pins, io5PinKey } from '../../src/parts/shared/io5';
 import { configureIo5cPins, io5cPinKey } from '../../src/parts/shared/io5c';
 import { togglePortPin } from '../../src/parts/portIo/model';
@@ -1275,6 +1276,96 @@ const steadyCases: string[] = [];
 }
 
 /**
+ * 3D graphics chips wired by hand (g3d*), so commands run (random wiring rarely gives a defined command at a clock edge):
+ * a 5-bit counter steps a ROM of 20-bit words (DATA in bits 15:0, CMD in bits 19:16, split by a splitter) on the rising
+ * edge; the words are a drawing program (CLEAR, colours, rotations, scale, position, every shape and mode, custom
+ * vertices and triangles, PRESENT) or random words. Two more sources: CMD and DATA straight from counters (4 and 16
+ * bits: every command in turn), and the program with DATA through a tri-state buffer enabled at half the clock rate
+ * (an undefined DATA runs nothing). WE unwired (counts as 1), held at 1 or toggling, RST unwired, held at 0 or toggling
+ * at a quarter of the clock rate. The run fails when any of them does not reach the kernel.
+ */
+const g3dCases: string[] = [];
+{
+  const word = (cmd: number, data: number) => cmd * 65536 + (data & 0xffff);
+  const C3 = G3D_CMD;
+  const program = [
+    word(C3.CLEAR, 0x0841), word(C3.COLOUR, 0xf800), word(C3.ROT_X, 20), word(C3.ROT_Y, 40), word(C3.SCALE, 200),
+    word(C3.POS_X, -200), word(C3.DRAW, g3dDrawData(3)), word(C3.COLOUR, 0x07e0), word(C3.POS_X, 200),
+    word(C3.DRAW, g3dDrawData(2, 1)), word(C3.ROT_Z, 99), word(C3.DRAW, g3dDrawData(1, 2)), word(C3.POS_Z, 300),
+    word(C3.DRAW, g3dDrawData(0, 3)), word(C3.PRESENT, 0), word(C3.VERTEX_X, -256), word(C3.VERTEX_Y, -256),
+    word(C3.VERTEX_Z, 0), word(C3.VERTEX_X, 256), word(C3.VERTEX_Y, -256), word(C3.VERTEX_Z, 0), word(C3.VERTEX_X, 0),
+    word(C3.VERTEX_Y, 256), word(C3.VERTEX_Z, 0), word(C3.TRIANGLE, g3dTriangleData(0, true)), word(C3.NOP, 0),
+    word(C3.DRAW, g3dDrawData(6)), word(C3.PRESENT, 0), word(C3.COLOUR, 0xffff), word(C3.CLEAR, 0), word(C3.PRESENT, 0),
+    word(C3.ROT_Y, 41),
+  ];
+  let n = 0;
+  for (const source of ['program', 'random', 'direct', 'tristate'] as const)
+    for (const we of ['open', 'held', 'toggles'] as const)
+      for (const rst of ['open', 'held', 'toggles'] as const) {
+        resetDet(276000 + n);
+        const rnd = (m: number) => Math.floor(Math.random() * m);
+        const p = `g3d${n++}`;
+        const at = (type: string, i: number) => createComponentInstance(type as never, 800 + 400 * i, 400, undefined, `${p}_${type}${i}`);
+        const clk = at('clock', 0);
+        const vcc = at('vcc', 1);
+        const gnd = at('gnd', 2);
+        const t1 = at('flipFlopT', 3);
+        const t2 = at('flipFlopT', 4);
+        const ca = updatePinPositions(configureMemPins(at('counter', 5), { width: source === 'direct' ? 4 : 5 }));
+        const cd = updatePinPositions(configureMemPins(at('counter', 6), { width: 16 }));
+        const cfg = { addrWidth: 5, dataWidth: 20, dataBus: 'separate' as const };
+        let rom = configureRamPins(at('rom', 7), cfg);
+        const words = source === 'random' ? Array.from({ length: 32 }, () => rnd(2 ** 20)) : program;
+        rom = updatePinPositions({ ...rom, state: { ...rom.state, memPages: { 0: Array.from({ length: 256 }, (_, i) => words[i] ?? 0) } } });
+        const split = updatePinPositions(configureSplitter(at('splitter', 8), { incoming: 20, fanout: 2, bitEnd: [...Array(16).fill(1), ...Array(4).fill(2)] }));
+        const buf = setBitWidth(at('triState', 9), 16);
+        const chip = updatePinPositions(configureG3d(at('graphics3d', 10), { width: 32, height: 32 }));
+        const comps = [clk, vcc, gnd, t1, t2, ca, cd, rom, split, buf, chip];
+        const wires: W[] = [];
+        const link = (from: C, o: number, to: C, i: number) =>
+          wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 } as W);
+        const q = (c: C) => c.outputs.findIndex((o) => (o.width ?? 1) === Math.max(...c.outputs.map((x) => x.width ?? 1)));
+        link(vcc, 0, t1, 0);
+        link(clk, 0, t1, 1);
+        link(vcc, 0, t2, 0);
+        link(t1, 0, t2, 1);
+        // counters: d, clk, clr, ld, ct, ud
+        for (const c of [ca, cd]) {
+          link(clk, 0, c, 1);
+          link(gnd, 0, c, 2);
+          link(gnd, 0, c, 3);
+          link(vcc, 0, c, 4);
+          link(vcc, 0, c, 5);
+        }
+        const keys = ramPinKeys('rom', cfg).inputs;
+        link(ca, q(ca), rom, keys.indexOf('a'));
+        link(rom, 0, split, 0);
+        const cin = (key: string) => chip.inputs.findIndex((x) => g3dPinKey(chip, x) === key);
+        link(clk, 0, chip, cin('clk'));
+        if (we !== 'open') link(we === 'held' ? vcc : t1, 0, chip, cin('we'));
+        if (rst !== 'open') link(rst === 'held' ? gnd : t2, 0, chip, cin('rst'));
+        if (source === 'direct') {
+          link(ca, q(ca), chip, cin('cmd'));
+          link(cd, q(cd), chip, cin('data'));
+        } else {
+          link(split, 1, chip, cin('cmd'));
+          if (source === 'tristate') {
+            link(split, 0, buf, 0);
+            link(t1, 0, buf, 1);
+            link(buf, 0, chip, cin('data'));
+          } else link(split, 0, chip, cin('data'));
+        }
+        const name = `${p} ${source} we=${we} rst=${rst} [graphics3d]`;
+        g3dCases.push(name);
+        runCase(name, comps, wires, 72);
+      }
+  // The example circuit long enough for three frames to be shown (the presets above run 48 ticks: no PRESENT yet)
+  const demo = CIRCUIT_PRESETS.find((x) => x.id === 'graphics3d_shapes_demo')!;
+  g3dCases.push('g3d-demo 200 ticks [graphics3d]');
+  runCase('g3d-demo 200 ticks [graphics3d]', demo.components, demo.wires, 200);
+}
+
+/**
  * RAMs wired by hand, so that words get written and read back (random wiring rarely gives a defined address, data and
  * write enable at a clock edge): a counter steps the address on the falling clock edge, another counts the data on the
  * rising one, T flip-flops give write enables at half and a quarter of the clock rate. RAM and dual-port RAM (port 1 on
@@ -1813,6 +1904,14 @@ for (const [group, cases] of [['dip', dipCases], ['steady sources', steadyCases]
   const n = unsupported.filter((u) => xinCases.includes(u)).length;
   if (n > 0) {
     console.log(`  xin: ${n} of ${xinCases.length} circuits not supported`);
+    process.exitCode = 1;
+  }
+}
+// The 3D graphics chip has a kernel hook: its circuits must all reach the kernel
+{
+  const n = unsupported.filter((u) => g3dCases.includes(u)).length;
+  if (n > 0) {
+    console.log(`  graphics3d: ${n} of ${g3dCases.length} circuits not supported`);
     process.exitCode = 1;
   }
 }
