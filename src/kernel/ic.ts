@@ -93,8 +93,8 @@ class IcPart implements KernelPart {
   private readonly readers: InnerPortReader[];
   /** Per input port, its width */
   private readonly widths: number[];
-  /** The inner parts the ports whose bits changed drive (filled per evaluation) */
-  private readonly portParts: number[] = [];
+  /** The inner parts the ports whose bits changed drive (the first ones, filled per evaluation) */
+  private readonly portParts: Int32Array;
   /** The input bits of the last evaluation (codes, port after port), undefined before the first */
   private lastIn: string | undefined;
   /**
@@ -134,6 +134,7 @@ class IcPart implements KernelPart {
     this.inPlanes = new Int32Array(4 * widths.length);
     this.inChanged = new Uint8Array(widths.length);
     this.pending = new Uint8Array(widths.length);
+    this.portParts = new Int32Array(widths.length);
     this.sources = Int32Array.from(readers, (port) => (port.comp >= 0 ? inner.portSource(port.comp, port.pin, port.input) : -1));
   }
 
@@ -232,9 +233,9 @@ class IcPart implements KernelPart {
     // (their parts drive them in every slice). A port whose bits did not change is left: its part holds them already
     // (only icInput / redrivePortDriver change it, the same bits give the same part)
     const touched = this.portParts;
-    touched.length = 0;
-    for (let idx = 0; idx < this.drivers.length; idx++) if (this.drivers[idx] >= 0 && this.inChanged[idx]) touched.push(this.drivers[idx]);
-    const warm = icWarmStarts && inner.warmRestart(touched);
+    let n = 0;
+    for (let idx = 0; idx < this.drivers.length; idx++) if (this.drivers[idx] >= 0 && this.inChanged[idx]) touched[n++] = this.drivers[idx];
+    const warm = icWarmStarts && inner.warmRestartParts(touched, n);
     if (!warm) {
       this.flushPorts();
       inner.writeBack(false);

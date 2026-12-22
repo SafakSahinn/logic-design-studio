@@ -193,11 +193,11 @@ export class KernelEngine {
   private nextHeapN = 0;
   private settling = false;
   private curPos = -1;
-  private readonly np: Int32Array;
+  private np: Int32Array;
   private npN = 0;
   /** The list is in index order (it is sorted before the parts are evaluated) */
   private npSorted = true;
-  private readonly npRun: Int32Array;
+  private npRun: Int32Array;
   /** The parts that are not pure, in index order (a marked one is in the list) */
   private readonly nonPure: Int32Array;
   // Run state
@@ -1131,9 +1131,8 @@ export class KernelEngine {
     for (let k = 0; k < vol.length; k++) this.mark(vol[k]);
     const n = this.npN;
     if (n > 0) {
-      const run = this.npRun;
-      if (this.npSorted) run.set(this.np.subarray(0, n));
-      else if (n * 16 >= this.nonPure.length) {
+      let run = this.npRun;
+      if (!this.npSorted && n * 16 >= this.nonPure.length) {
         // Many marked: the marks in index order are cheaper to collect than to sort
         const all = this.nonPure;
         let m = 0;
@@ -1142,8 +1141,11 @@ export class KernelEngine {
           if (this.marked[ci]) run[m++] = ci;
         }
       } else {
-        run.set(this.np.subarray(0, n));
-        run.subarray(0, n).sort();
+        // The list itself is run, no copy (the parts evaluated mark into the other one)
+        run = this.np;
+        this.np = this.npRun;
+        this.npRun = run;
+        if (!this.npSorted) run.subarray(0, n).sort();
       }
       this.npN = 0;
       this.npSorted = true;
@@ -1302,19 +1304,41 @@ export class KernelEngine {
 
   /** A warm start after a run that settled (the engine's warmRestart); false when it must start afresh */
   warmRestart(touched: Iterable<number>): boolean {
+    if (!this.canWarm()) return false;
+    for (const ci of touched) this.touch(ci);
+    this.warmed();
+    return true;
+  }
+
+  /** warmRestart with the first n parts of a list touched */
+  warmRestartParts(parts: Int32Array, n: number): boolean {
+    if (!this.canWarm()) return false;
+    for (let i = 0; i < n; i++) this.touch(parts[i]);
+    this.warmed();
+    return true;
+  }
+
+  /** A warm start can follow (the last run settled), and does: the run is not settled any more */
+  private canWarm(): boolean {
     if (!this.settledRun || this.readsParts) return false;
     // Nor while an IC oscillates inside (the engine's rule)
     for (const ci of this.oscCandidates) if (this.oscillatingPart(ci)) return false;
     this.settledRun = false;
-    for (const ci of touched) {
-      if (ci < 0 || ci >= this.count) continue;
-      this.mark(ci);
-      const to = this.pinNetStart[ci + 1];
-      for (let k = this.pinNetStart[ci]; k < to; k++) this.markNet(this.pinNets[k]);
-    }
+    return true;
+  }
+
+  /** A part a warm start marks, with the nets of its pins */
+  private touch(ci: number): void {
+    if (ci < 0 || ci >= this.count) return;
+    this.mark(ci);
+    const to = this.pinNetStart[ci + 1];
+    for (let k = this.pinNetStart[ci]; k < to; k++) this.markNet(this.pinNets[k]);
+  }
+
+  /** After the touched parts: the parts that read the tick or the time are marked too */
+  private warmed(): void {
     for (const ci of this.runReaderList) this.mark(ci);
     this.changed = false;
-    return true;
   }
 
   /**
