@@ -4,7 +4,7 @@
 //
 // Equal content, as compared here (a key set to undefined counts as no key):
 //   - a wire: the same own keys, each value === (arrays such as bits and widthList item by item);
-//   - a part: the same id and own keys, each value === (arrays item by item); inputs and outputs pin by pin, each pin
+//   - a part: the same id and own keys, each value === (arrays item by item, arrays of arrays two levels deep); inputs and outputs pin by pin, each pin
 //     as a wire is; the state's own keys likewise. A state value is never changed in place by the engine or the
 //     kernel: memory and video pages are copy on write (src/parts/shared/pages.ts, and the kernel parts' own copies
 //     in ramKernel.ts and rgbVideo/kernel.ts, given up at each writeState), the TTY's lines and a register's bits are
@@ -15,12 +15,21 @@ import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../types
 type C = CircuitComponentInstance;
 type W = CircuitWire;
 
-/** Same values, arrays item by item */
+/** Same items: === or, for arrays of arrays (a shift register's stages, written anew at each run), item by item */
+function sameItems(x: readonly unknown[], y: readonly unknown[], nested: boolean): boolean {
+  for (let i = 0; i < x.length; i++) {
+    const a = x[i], b = y[i];
+    if (a === b) continue;
+    if (!nested || !Array.isArray(a) || !Array.isArray(b) || a.length !== b.length || !sameItems(a, b, false)) return false;
+  }
+  return true;
+}
+
+/** Same values, arrays item by item (arrays of arrays two levels deep) */
 function sameValue(x: unknown, y: unknown): boolean {
   if (x === y) return true;
   if (!Array.isArray(x) || !Array.isArray(y) || x.length !== y.length) return false;
-  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
-  return true;
+  return sameItems(x, y, true);
 }
 
 /**
