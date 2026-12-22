@@ -1,0 +1,39 @@
+{
+  "menu": {
+    "settings": "Settings",
+    "preferences": "Preferences…"
+  },
+  "dialog": {
+    "title": "Preferences",
+    "close": "Close",
+    "sections": "Preference sections"
+  },
+  "section": {
+    "display": "Display"
+  },
+  "display": {
+    "iconStyle": "Toolbox icons",
+    "iconStyleHint": "How the group icons of the left component palette are drawn.",
+    "line": "Line",
+    "glossy": "Glossy",
+    "theme": "Theme",
+    "themeHint": "Colours of the whole window and the canvas.",
+    "light": "Light",
+    "dark": "Dark",
+    "language": "Language",
+    "languageHint": "Language of menus, windows and part texts.",
+    "grid": "Canvas pattern",
+    "gridHint": "Background of the drawing area.",
+    "gridDots": "Dots",
+    "gridLines": "Grid",
+    "gridClean": "Plain",
+    "toolbox": "Component palette",
+    "toolboxHint": "Show the component palette on the left side of the window.",
+    "shown": "Shown",
+    "hidden": "Hidden",
+    "languageNames": {
+      "en": "English",
+      "tr": "Türkçe"
+    }
+  }
+}

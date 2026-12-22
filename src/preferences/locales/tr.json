@@ -1,0 +1,39 @@
+{
+  "menu": {
+    "settings": "Ayarlar",
+    "preferences": "Tercihler…"
+  },
+  "dialog": {
+    "title": "Tercihler",
+    "close": "Kapat",
+    "sections": "Tercih bölümleri"
+  },
+  "section": {
+    "display": "Görüntü"
+  },
+  "display": {
+    "iconStyle": "Araç kutusu simgeleri",
+    "iconStyleHint": "Soldaki parça paletinde grup simgelerinin çizim biçimi.",
+    "line": "Çizgi",
+    "glossy": "Parlak",
+    "theme": "Tema",
+    "themeHint": "Tüm pencerenin ve tuvalin renkleri.",
+    "light": "Açık",
+    "dark": "Koyu",
+    "language": "Dil",
+    "languageHint": "Menülerin, pencerelerin ve parça metinlerinin dili.",
+    "grid": "Tuval deseni",
+    "gridHint": "Çizim alanının arka planı.",
+    "gridDots": "Nokta",
+    "gridLines": "Izgara",
+    "gridClean": "Düz",
+    "toolbox": "Parça paleti",
+    "toolboxHint": "Pencerenin solundaki parça paletini göster.",
+    "shown": "Görünür",
+    "hidden": "Gizli",
+    "languageNames": {
+      "en": "English",
+      "tr": "Türkçe"
+    }
+  }
+}
