@@ -6,7 +6,7 @@ export const CATALOG_ORDER: readonly string[] = [
   'switch', 'switchSmall', 'pushbutton', 'clock', 'vcc', 'gnd', 'constant', 'tunnel', 'pullResistor', 'transistor',
   'transmissionGate', 'passSwitch', 'twoWaySwitch', 'slider', 'programmableGenerator', 'twoPinLed', 'toneGenerator',
   'digitalOscilloscope', 'powerOnReset', 'doNotConnect', 'dipSwitch', 'joystick', 'matrixKeypad', 'portIo',
-  'binToBcd', 'bcdToSevenSegment', 'rgbVideo', 'keyboard', 'tty', 'telnet', 'realTimeClock', 'asciiKeyboard', 'not',
+  'binToBcd', 'bcdToSevenSegment', 'rgbVideo', 'graphics3d', 'keyboard', 'tty', 'telnet', 'realTimeClock', 'asciiKeyboard', 'not',
   'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity', 'pla', 'plaRom', 'triState',
   'controlledInverter', 'led', 'probe', 'buzzer', 'hexDigit', 'ledBar', 'dotMatrix', 'rgbLed', 'textLabel', 'image',
   'sevenSegment', 'srLatch', 'halfAdder', 'fullAdder', 'halfSubtractor', 'fullSubtractor', 'bcdTo7Seg', 'splitter4',

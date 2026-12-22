@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "name": "3D Graphics Chip",
+    "toolbox": "3D Graphics",
+    "badge": "3D",
+    "description": "Draws rotating 3D shapes on its own screen: a triangle, a square, a pyramid, a cube and triangles of your own, flat shaded, in one colour or as wireframes, with back faces culled and a depth buffer. One command per rising clock edge while WE is 1: CMD picks it (1 CLEAR, 2 COLOUR, 3-5 ROTATE X/Y/Z, 6 SCALE, 7-9 POSITION X/Y/Z, 10 DRAW, 11-13 VERTEX X/Y/Z, 14 TRIANGLE, 15 PRESENT), DATA is its value. Double buffered: PRESENT shows the finished picture. RST at 1 turns it back to power-on"
+  },
+  "attributes": {
+    "g3dResolution": {
+      "label": "Resolution",
+      "title": "Pixel size of the screen. The pictures are kept as drawing commands, so they are drawn again at the new size"
+    },
+    "g3dColor": {
+      "label": "Colour model",
+      "title": "How the DATA of CLEAR and COLOUR describes a colour (the RGB video's models that fit in 16 bits; the value is masked to the model's bit count). Flat shading darkens the colour by the light on each face",
+      "options": {
+        "rgb555": "15-bit RGB (5-5-5)",
+        "rgb565": "16-bit RGB (5-6-5)",
+        "rgb444": "12-bit RGB (4-4-4)",
+        "rgb111": "8 colours (3 bits: R G B)",
+        "atari": "Atari 2600 (7 bits)",
+        "xterm16": "XTerm16 (4 bits)",
+        "xterm256": "XTerm256 (8 bits)",
+        "gray4": "Greyscale (4 bits)",
+        "vga256": "VGA256 (8 bits)"
+      }
+    },
+    "g3dScale": {
+      "label": "Scale",
+      "title": "How many grid units square a pixel is on the screen (1-4)"
+    }
+  },
+  "body": {
+    "title": "3D graphics chip: {{width}} × {{height}} pixels, {{model}}, scale {{scale}}; {{frames}} frames presented, {{entries}} drawing commands on the screen",
+    "pins": "CLK: a command runs on the rising edge while WE is 1 (an unwired WE counts as 1)\nCMD (4 bits): 0 NOP, 1 CLEAR (fill with colour DATA), 2 COLOUR, 3/4/5 ROTATE X/Y/Z (DATA bits 7-0: 0-255 = 0-360°), 6 SCALE (DATA/256), 7/8/9 POSITION X/Y/Z (signed, 256 = 1.0), 10 DRAW (DATA bits 2-0: 0 triangle, 1 square, 2 pyramid, 3 cube; bits 5-4: 0 shaded, 1 solid, 2 wireframe, 3 visible edges), 11/12/13 VERTEX X/Y/Z (Z pushes the vertex), 14 TRIANGLE (the last three vertices; bit 6 one-sided: drawn when its vertices go clockwise on the screen), 15 PRESENT (show the picture)\nDATA (16 bits): the command's value\nRST: at 1 back to power-on at once"
+  },
+  "hdl": {
+    "icComment": "{{label}}: the picture of the 3D graphics chip inside the IC is not in the HDL, its inputs are not used",
+    "undefined": "{{label}}: {{pin}} undefined; the simulator then runs no command",
+    "comment": "{{label}}: 3D graphics chip outside; RST/CK/WE/CMD/DATA output ports (a command runs on the rising edge of CK while WE = 1, RST asynchronous)",
+    "warning": "{{label}}: the 3D graphics chip has no HDL counterpart; RST / CK / WE / CMD / DATA became output ports, an outside renderer must draw the picture."
+  }
+}

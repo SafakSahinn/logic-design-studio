@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "name": "3D Grafik Çipi",
+    "toolbox": "3D Grafik",
+    "badge": "3D",
+    "description": "Kendi ekranına dönen 3D şekiller çizer: üçgen, kare, piramit, küp ve kendi üçgenleriniz; düz gölgeli, tek renk ya da tel kafes, arka yüzler atlanır ve derinlik tamponu kullanılır. WE 1 iken saatin her yükselen kenarında bir komut: CMD komutu seçer (1 CLEAR, 2 COLOUR, 3-5 DÖNDÜR X/Y/Z, 6 ÖLÇEK, 7-9 KONUM X/Y/Z, 10 DRAW, 11-13 KÖŞE X/Y/Z, 14 TRIANGLE, 15 PRESENT), DATA değeridir. Çift tamponlu: PRESENT bitmiş resmi gösterir. RST 1 iken açılış durumuna döner"
+  },
+  "attributes": {
+    "g3dResolution": {
+      "label": "Çözünürlük",
+      "title": "Ekranın piksel boyutu. Resimler çizim komutları olarak saklandığı için yeni boyutta yeniden çizilir"
+    },
+    "g3dColor": {
+      "label": "Renk modeli",
+      "title": "CLEAR ve COLOUR komutlarının DATA değerinin bir rengi nasıl tarif ettiği (RGB Video'nun 16 bite sığan modelleri; değer modelin bit sayısına göre maskelenir). Düz gölgelendirme rengi her yüze düşen ışığa göre koyulaştırır",
+      "options": {
+        "rgb555": "15 bit RGB (5-5-5)",
+        "rgb565": "16 bit RGB (5-6-5)",
+        "rgb444": "12 bit RGB (4-4-4)",
+        "rgb111": "8 renk (3 bit: R G B)",
+        "atari": "Atari 2600 (7 bit)",
+        "xterm16": "XTerm16 (4 bit)",
+        "xterm256": "XTerm256 (8 bit)",
+        "gray4": "Gri tonlar (4 bit)",
+        "vga256": "VGA256 (8 bit)"
+      }
+    },
+    "g3dScale": {
+      "label": "Ölçek",
+      "title": "Bir pikselin ekranda kaç birim kare olduğu (1-4)"
+    }
+  },
+  "body": {
+    "title": "3D grafik çipi: {{width}} × {{height}} piksel, {{model}}, ölçek {{scale}}; {{frames}} kare gösterildi, ekranda {{entries}} çizim komutu",
+    "pins": "CLK: WE 1 iken yükselen kenarda bir komut çalışır (bağlanmamış WE 1 sayılır)\nCMD (4 bit): 0 NOP, 1 CLEAR (DATA rengiyle doldur), 2 COLOUR, 3/4/5 DÖNDÜR X/Y/Z (DATA bit 7-0: 0-255 = 0-360°), 6 ÖLÇEK (DATA/256), 7/8/9 KONUM X/Y/Z (işaretli, 256 = 1,0), 10 DRAW (DATA bit 2-0: 0 üçgen, 1 kare, 2 piramit, 3 küp; bit 5-4: 0 gölgeli, 1 düz renk, 2 tel kafes, 3 görünen kenarlar), 11/12/13 KÖŞE X/Y/Z (Z köşeyi ekler), 14 TRIANGLE (son üç köşe; bit 6 tek yüzlü: köşeleri ekranda saat yönünde dönüyorsa çizilir), 15 PRESENT (resmi göster)\nDATA (16 bit): komutun değeri\nRST: 1 iken hemen açılış durumuna döner"
+  },
+  "hdl": {
+    "icComment": "{{label}}: IC içindeki 3D grafik çipinin resmi HDL'de yok, girişleri kullanılmaz",
+    "undefined": "{{label}}: {{pin}} tanımsız; simülatör bu durumda komut çalıştırmaz",
+    "comment": "{{label}}: 3D grafik çipi dışarıda; RST/CK/WE/CMD/DATA çıkış portu (komut CK'nin yükselen kenarında WE = 1 iken çalışır, RST asenkron)",
+    "warning": "{{label}}: 3D grafik çipinin HDL karşılığı yok; RST / CK / WE / CMD / DATA çıkış portu oldu, resmi harici bir çizici çizmeli."
+  }
+}

@@ -111,6 +111,7 @@ import './tty';
 import './asciiKeyboard';
 import './telnet';
 import './rgbVideo';
+import './graphics3d';
 import './textLabel';
 import './image';
 import './subcircuit';
