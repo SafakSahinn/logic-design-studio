@@ -592,32 +592,32 @@
     },
     "rv32i_brick_1": {
       "name": "Brick Game 1/6: Processor and Memory",
-      "description": "Step 1 of building a classic handheld brick game from scratch. The RV32I CPU IC with a 64 KB program ROM (IMEM) and a 64 KB data RAM (DMEM, 0x1000_0000). A 4-to-16 decoder on address bits 31:28 picks the region: output 1 the RAM, output 15 the I/O (0xF000_0000). Every store to the I/O region writes one 10-bit register shown on a row of 10 dots. The device clock runs at its own 5 kHz. Load the sample \"Brick 1: LED Row\" from the C / C++ program window. Guide: docs/brick-game.md.",
+      "description": "Step 1 of building a classic handheld brick game from scratch. The RV32I CPU IC with a 64 KB program ROM (IMEM) and a 64 KB data RAM (DMEM, 0x1000_0000). A 4-to-16 decoder on address bits 31:28 picks the region: output 1 the RAM, output 15 the I/O (0xF000_0000). Every store to the I/O region writes one 10-bit register shown on a row of 10 dots. The device clock runs at its own 5 kHz. The ROM already holds the sample \"Brick 1: LED Row\" compiled; open it in the C / C++ program window to read or change it. Guide: docs/brick-game.md.",
       "labels": {}
     },
     "rv32i_brick_2": {
       "name": "Brick Game 2/6: The Play Field",
-      "description": "Step 2: the 10 x 20 dot field. A 5-to-32 decoder on address bits 6:2, enabled by \"a store to the I/O region\", gives one write strobe per I/O slot; slots 0-19 are 20 row registers of 10 bits driving the field's rows (bit 9 the left dot). One store updates a whole row. Sample: \"Brick 2: Falling Piece\".",
+      "description": "Step 2: the 10 x 20 dot field. A 5-to-32 decoder on address bits 6:2, enabled by \"a store to the I/O region\", gives one write strobe per I/O slot; slots 0-19 are 20 row registers of 10 bits driving the field's rows (bit 9 the left dot). One store updates a whole row. Its ROM holds the sample \"Brick 2: Falling Piece\" compiled.",
       "labels": {}
     },
     "rv32i_brick_3": {
       "name": "Brick Game 3/6: Buttons and Time",
-      "description": "Step 3: input. The six buttons (LEFT RIGHT ROTATE DOWN DROP START) are KEYS at slot 30 and a cycle counter is TIMER at slot 31; address bit 2 picks between them, and the region decides whether a load reads the RAM or the I/O. Sample: \"Brick 3: Move a Piece\".",
+      "description": "Step 3: input. The six buttons (LEFT RIGHT ROTATE DOWN DROP START) are KEYS at slot 30 and a cycle counter is TIMER at slot 31; address bit 2 picks between them, and the region decides whether a load reads the RAM or the I/O. Its ROM holds the sample \"Brick 3: Move a Piece\" compiled.",
       "labels": {}
     },
     "rv32i_brick_4": {
       "name": "Brick Game 4/6: Score Digits",
-      "description": "Step 4: numbers. SCORE (slot 24, 6 digits), HI-SCORE (25, 6 digits), LEVEL (26, 2 digits) and LINES (27, 4 digits): registers on hex digits, written in BCD (one decimal digit per 4 bits). Sample: \"Brick 4: BCD Counters\".",
+      "description": "Step 4: numbers. SCORE (slot 24, 6 digits), HI-SCORE (25, 6 digits), LEVEL (26, 2 digits) and LINES (27, 4 digits): registers on hex digits, written in BCD (one decimal digit per 4 bits). Its ROM holds the sample \"Brick 4: BCD Counters\" compiled.",
       "labels": {}
     },
     "rv32i_brick_5": {
       "name": "Brick Game 5/6: Sound",
-      "description": "Step 5: the SOUND register (slot 28: bit 4 on, bits 3:0 the note) and the buzzer. Sample: \"Brick 5: Button Notes\".",
+      "description": "Step 5: the SOUND register (slot 28: bit 4 on, bits 3:0 the note) and the buzzer. Its ROM holds the sample \"Brick 5: Button Notes\" compiled.",
       "labels": {}
     },
     "rv32i_brick_6": {
       "name": "Brick Game 6/6: Complete Device",
-      "description": "The complete handheld brick game: the 10 x 20 field, the 4 x 4 NEXT matrix (slots 20-23), SCORE, HI-SCORE, LEVEL and LINES digits, six buttons and a buzzer, all on the RV32I CPU's memory-mapped I/O, no graphics chip. The device clock runs at 5 kHz; the game runs 30 frames a second. Sample: \"Brick 6: Brick Game\" (START begins, LEFT / RIGHT choose the level first).",
+      "description": "The complete handheld brick game: the 10 x 20 field, the 4 x 4 NEXT matrix (slots 20-23), SCORE, HI-SCORE, LEVEL and LINES digits, six buttons and a buzzer, all on the RV32I CPU's memory-mapped I/O, no graphics chip. The device clock runs at 5 kHz; the game runs 30 frames a second. The ROM already holds the sample \"Brick 6: Brick Game\" compiled, so it plays at once: START begins, LEFT / RIGHT choose the level first.",
       "labels": {}
     },
     "own_isa_cpu": {

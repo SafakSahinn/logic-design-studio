@@ -442,7 +442,7 @@ export async function brickImages({ root, check, notes }: BrickContext): Promise
   }
   const text = images.map((im) => JSON.stringify(im)).join(',\n  ');
   const file = join(root, 'src/presets/rv32i/brickImages.ts');
-  const source = readFileSync(file, 'utf8');
+  const source = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
   const head = source.slice(0, source.indexOf('export const BRICK_IMAGES'));
   const fresh = `${head}export const BRICK_IMAGES: readonly BrickImage[] = [\n  ${text},\n];\n`;
   if (process.env.BRICK_IMAGES_UPDATE) {
@@ -450,7 +450,7 @@ export async function brickImages({ root, check, notes }: BrickContext): Promise
     notes.push('brickImages: file written');
     return;
   }
-  check(source.replace(/\r\n/g, '\n') === fresh, 'brickImages: src/presets/rv32i/brickImages.ts is not the samples compiled now (run with BRICK_IMAGES_UPDATE=1)');
+  check(source === fresh, 'brickImages: src/presets/rv32i/brickImages.ts is not the samples compiled now (run with BRICK_IMAGES_UPDATE=1)');
   // the preset of step 6 starts the game from its own ROM: the title screen shows up without loading anything
   const m = new Machine(rv32iBrick(6, undefined, undefined, BRICK_IMAGES[5]), null);
   m.run(20000);

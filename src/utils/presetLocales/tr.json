@@ -592,32 +592,32 @@
     },
     "rv32i_brick_1": {
       "name": "Tuğla Oyunu 1/6: İşlemci ve Bellek",
-      "description": "Klasik el tipi tuğla oyununu sıfırdan kurmanın 1. adımı. RV32I işlemci IC'si, 64 KB program ROM'u (IMEM) ve 64 KB veri RAM'i (DMEM, 0x1000_0000). Adres bitleri 31:28 üzerindeki 4'ten 16'ya kod çözücü bölgeyi seçer: çıkış 1 RAM, çıkış 15 G/Ç (0xF000_0000). G/Ç bölgesine yapılan her yazma, 10 noktalık bir satırda görünen tek bir 10 bitlik yazmacı yazar. Cihaz saati kendi 5 kHz hızında çalışır. C / C++ program penceresinden \"Tuğla 1: LED Satırı\" örneğini yükleyin. Kılavuz: docs/brick-game.tr.md.",
+      "description": "Klasik el tipi tuğla oyununu sıfırdan kurmanın 1. adımı. RV32I işlemci IC'si, 64 KB program ROM'u (IMEM) ve 64 KB veri RAM'i (DMEM, 0x1000_0000). Adres bitleri 31:28 üzerindeki 4'ten 16'ya kod çözücü bölgeyi seçer: çıkış 1 RAM, çıkış 15 G/Ç (0xF000_0000). G/Ç bölgesine yapılan her yazma, 10 noktalık bir satırda görünen tek bir 10 bitlik yazmacı yazar. Cihaz saati kendi 5 kHz hızında çalışır. ROM, \"Tuğla 1: LED Satırı\" örneğinin derlenmiş halini zaten taşıyor; okumak ya da değiştirmek için C / C++ program penceresinde açın. Kılavuz: docs/brick-game.tr.md.",
       "labels": {}
     },
     "rv32i_brick_2": {
       "name": "Tuğla Oyunu 2/6: Oyun Alanı",
-      "description": "2. adım: 10 x 20 nokta alanı. Adres bitleri 6:2 üzerindeki, \"G/Ç bölgesine yazma\" ile etkinleşen 5'ten 32'ye kod çözücü her G/Ç yuvası için bir yazma sinyali verir; 0-19 yuvaları alanın satırlarını süren 10 bitlik 20 satır yazmacıdır (bit 9 en soldaki nokta). Tek bir yazma bütün bir satırı günceller. Örnek: \"Tuğla 2: Düşen Parça\".",
+      "description": "2. adım: 10 x 20 nokta alanı. Adres bitleri 6:2 üzerindeki, \"G/Ç bölgesine yazma\" ile etkinleşen 5'ten 32'ye kod çözücü her G/Ç yuvası için bir yazma sinyali verir; 0-19 yuvaları alanın satırlarını süren 10 bitlik 20 satır yazmacıdır (bit 9 en soldaki nokta). Tek bir yazma bütün bir satırı günceller. ROM'u \"Tuğla 2: Düşen Parça\" örneğinin derlenmiş halini taşır.",
       "labels": {}
     },
     "rv32i_brick_3": {
       "name": "Tuğla Oyunu 3/6: Düğmeler ve Zaman",
-      "description": "3. adım: giriş. Altı düğme (LEFT RIGHT ROTATE DOWN DROP START) 30. yuvada KEYS, bir çevrim sayacı 31. yuvada TIMER'dır; aralarında adres biti 2 seçer, bir okumanın RAM'den mi G/Ç'den mi yapılacağına bölge karar verir. Örnek: \"Tuğla 3: Parçayı Oynat\".",
+      "description": "3. adım: giriş. Altı düğme (LEFT RIGHT ROTATE DOWN DROP START) 30. yuvada KEYS, bir çevrim sayacı 31. yuvada TIMER'dır; aralarında adres biti 2 seçer, bir okumanın RAM'den mi G/Ç'den mi yapılacağına bölge karar verir. ROM'u \"Tuğla 3: Parçayı Oynat\" örneğinin derlenmiş halini taşır.",
       "labels": {}
     },
     "rv32i_brick_4": {
       "name": "Tuğla Oyunu 4/6: Skor Haneleri",
-      "description": "4. adım: sayılar. SCORE (24. yuva, 6 hane), HISCORE (25, 6 hane), LEVEL (26, 2 hane) ve LINES (27, 4 hane): onaltılık hanelere bağlı yazmaçlar, BCD yazılır (4 bitte bir ondalık hane). Örnek: \"Tuğla 4: BCD Sayaçlar\".",
+      "description": "4. adım: sayılar. SCORE (24. yuva, 6 hane), HISCORE (25, 6 hane), LEVEL (26, 2 hane) ve LINES (27, 4 hane): onaltılık hanelere bağlı yazmaçlar, BCD yazılır (4 bitte bir ondalık hane). ROM'u \"Tuğla 4: BCD Sayaçlar\" örneğinin derlenmiş halini taşır.",
       "labels": {}
     },
     "rv32i_brick_5": {
       "name": "Tuğla Oyunu 5/6: Ses",
-      "description": "5. adım: SOUND yazmacı (28. yuva: bit 4 açık, bit 3:0 nota) ve buzzer. Örnek: \"Tuğla 5: Düğme Notaları\".",
+      "description": "5. adım: SOUND yazmacı (28. yuva: bit 4 açık, bit 3:0 nota) ve buzzer. ROM'u \"Tuğla 5: Düğme Notaları\" örneğinin derlenmiş halini taşır.",
       "labels": {}
     },
     "rv32i_brick_6": {
       "name": "Tuğla Oyunu 6/6: Tam Cihaz",
-      "description": "Tam el tipi tuğla oyunu: 10 x 20 alan, 4 x 4 NEXT matrisi (20-23. yuvalar), SCORE, HISCORE, LEVEL ve LINES haneleri, altı düğme ve buzzer; hepsi RV32I işlemcinin bellek eşlemeli G/Ç'sinde, grafik yongası yok. Cihaz saati 5 kHz; oyun saniyede 30 kare çalışır. Örnek: \"Tuğla 6: Tuğla Oyunu\" (START başlatır, önce LEFT / RIGHT seviyeyi seçer).",
+      "description": "Tam el tipi tuğla oyunu: 10 x 20 alan, 4 x 4 NEXT matrisi (20-23. yuvalar), SCORE, HISCORE, LEVEL ve LINES haneleri, altı düğme ve buzzer; hepsi RV32I işlemcinin bellek eşlemeli G/Ç'sinde, grafik yongası yok. Cihaz saati 5 kHz; oyun saniyede 30 kare çalışır. ROM, \"Tuğla 6: Tuğla Oyunu\" örneğinin derlenmiş halini taşıyor, oyun hemen oynanır: START başlatır, önce LEFT / RIGHT seviyeyi seçer.",
       "labels": {}
     },
     "own_isa_cpu": {
