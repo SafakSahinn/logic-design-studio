@@ -6,6 +6,8 @@
 //   RAM  0x1000_0000  64 KB, byte enables, asynchronous read     ("DMEM")
 //   MMIO 0xF000_0000  +0 OUT (8 hex digits, read back)  +4 TTY (write a character)  +8 the 8 switches
 //                     +C the cycle counter  +10 EXIT (write the exit code: the core halts)
+//   EXP  0xF000_1000  the expansion bus: eight chip-select slots of 512 bytes for the user's peripherals, on a
+//                     connector of tunnels (expansion.ts)
 // ECALL / EBREAK halt the core too (after the PC moves past them, as Rv32imCore does). RESET clears the PC, the
 // registers, OUT, EXIT, the cycle counter and the halt.
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../types/circuit';
@@ -14,6 +16,7 @@ import { MEM_PAGE_SIZE } from '../../parts/shared/ram';
 import { Sheet, type Pin } from './sheet';
 import { rv32iUnits } from './units';
 import { RV32I_DEMO_WORDS } from './demo';
+import { rv32iExpansion } from './expansion';
 
 import { RV32I_LABELS, RV32I_MEM_ADDR_BITS, RV32I_MMIO } from './memoryMap';
 
@@ -42,6 +45,12 @@ export interface Rv32iTemplateIo {
   mmioRead: CircuitComponentInstance;
 }
 
+/** Options of a variant of the template */
+export interface Rv32iTemplateOptions {
+  /** Expansion slots a peripheral of the variant drives (their EXP_Qn get no constant 0) */
+  expansionDriven?: readonly number[];
+}
+
 export interface Rv32iTemplate {
   components: CircuitComponentInstance[];
   wires: CircuitWire[];
@@ -57,7 +66,12 @@ export function rv32iTemplate(program: readonly number[] = RV32I_DEMO_WORDS, dat
  * The template; `extend` adds a variant's parts after all of the template's, so the template's parts keep their ids
  * and order in the variant too
  */
-export function buildRv32iTemplate(program: readonly number[], data: readonly number[], extend?: (s: Sheet, io: Rv32iTemplateIo) => void): Rv32iTemplate {
+export function buildRv32iTemplate(
+  program: readonly number[],
+  data: readonly number[],
+  extend?: (s: Sheet, io: Rv32iTemplateIo) => void,
+  options: Rv32iTemplateOptions = {},
+): Rv32iTemplate {
   const u = rv32iUnits();
   const s = new Sheet('rv');
 
@@ -158,8 +172,18 @@ export function buildRv32iTemplate(program: readonly number[], data: readonly nu
   s.link(clk, [ram, 'clk']);
   s.slice(lsu.out('BE'), 4, [[0, 0], [1, 1], [2, 2], [3, 3]], 'BE').forEach((p, i) => s.link(p, [ram, `be${i}`]));
 
-  // ---- memory-mapped I/O ----
-  const { sel, mmioRead } = rv32iMmio(s, { clk, rst, run, wdata, mmioWe: bus.out('MMIOWE'), mmioReg: bus.out('MMIOREG') }, 9);
+  // ---- the expansion bus (address bit 12 in the MMIO region) ----
+  const exp = rv32iExpansion(
+    s,
+    { clk, rst, run, addr: aluY, mmioSel: bus.out('MMIOSEL'), memr: dec.out('MEMR'), memw: dec.out('MEMW'), wdata, be: lsu.out('BE') },
+    15,
+    options.expansionDriven,
+  );
+
+  // ---- memory-mapped I/O: its registers take the writes outside the expansion window ----
+  s.col(7);
+  const mmioWe = s.gate('and', [bus.out('MMIOWE'), exp.window], 1, [1], 'MMIO write, not EXP');
+  const { sel, mmioRead } = rv32iMmio(s, { clk, rst, run, wdata, mmioWe, mmioReg: bus.out('MMIOREG') }, 9);
 
   // halt: ECALL / EBREAK (DEC's HALT) or the EXIT write, while running
   s.col(0);
@@ -170,7 +194,8 @@ export function buildRv32iTemplate(program: readonly number[], data: readonly nu
 
   // ---- write back ----
   s.col(8);
-  const rdata = s.mux(bus.out('MMIOSEL'), 1, [[ram, 'd'], mmioRead], 32, 'load source');
+  const ioRead = s.mux(exp.window, 1, [mmioRead, exp.read], 32, 'MMIO / EXP');
+  const rdata = s.mux(bus.out('MMIOSEL'), 1, [[ram, 'd'], ioRead], 32, 'load source');
   s.link(rdata, lsu.in('RDATA'));
   const wb = s.mux(dec.out('WBSEL'), 2, [aluY, lsu.out('LDATA'), pcu.out('PC4'), undefined], 32, 'write back');
   s.link(wb, regs.in('WD'));

@@ -1,5 +1,5 @@
 // The reference bus for Rv32imCore with the memory map of the RV32I template (src/presets/rv32i/template.ts):
-// ROM from 0, RAM at 0x1000_0000 (64 KB, wraps), MMIO at 0xF000_0000 (OUT, TTY, EXIT; the rest read 0).
+// ROM from 0, RAM at 0x1000_0000 (64 KB, wraps), MMIO at 0xF000_0000 (OUT, TTY, EXIT; the rest read 0), the empty expansion bus at 0xF000_1000 (reads 0).
 // Shared by the lockstep test (tests/rv32i/lockstep.ts) and the C toolchain test (tests/rv32i-c).
 import { WRITE_TRANSACTION, type SocTransaction } from '../../src/soc/bus/transaction';
 import { RV32I_MMIO, RV32I_MMIO_BASE, RV32I_RAM_BASE } from '../../src/presets/rv32i/memoryMap';
@@ -44,6 +44,11 @@ export class RefBus {
       return;
     }
     if (a >>> 28 === RV32I_MMIO_BASE >>> 28) {
+      // the expansion bus (address bit 12): no peripheral on the template's connector, so a load reads 0
+      if (a & 0x1000) {
+        if (!write) t.readData = 0;
+        return;
+      }
       const reg = (a & 0x1c) >>> 0;
       if (write) {
         if (reg === RV32I_MMIO.OUT) this.out = t.writeData >>> 0;

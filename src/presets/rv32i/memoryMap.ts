@@ -6,6 +6,14 @@ export const RV32I_MMIO_BASE = 0xf000_0000;
 /** Word address bits of the ROM and the RAM: 2^14 words = 64 KB each */
 export const RV32I_MEM_ADDR_BITS = 14;
 export const RV32I_MMIO = { OUT: 0x0, TTY: 0x4, SWITCHES: 0x8, CYCLES: 0xc, EXIT: 0x10 } as const;
+/**
+ * The expansion bus (expansion.ts): MMIO addresses with bit 12 set go to user peripherals instead of the registers
+ * above. Slot n (chip select CSn) is at base + n * slotBytes; a peripheral sees the word register number, address
+ * bits 8:2 (regBits). Bits 27:13 are not decoded.
+ */
+export const RV32I_EXPANSION = { base: 0xf000_1000, slots: 8, slotBytes: 0x200, regBits: 7 } as const;
+/** The expansion bus example (expansionDemo.ts): its slot, its registers (offsets in the slot) and its labels */
+export const RV32I_EXPANSION_DEMO = { slot: 0, LEDS: 0x0, TIMER: 0x4, label: 'EXP DEMO', ledsLabel: 'EXP LEDS' } as const;
 /** Labels the tests, the program load (C-4b) and the debugger (C-5) find the template's parts by */
 export const RV32I_LABELS = { rom: 'IMEM', ram: 'DMEM', pcu: 'PCU', regs: 'REGS', halt: 'HALTED', out: 'OUT', exit: 'EXIT', tty: 'TTY', cycles: 'CYCLES', reset: 'RESET' } as const;
 
