@@ -28,8 +28,9 @@
     "gridLines": "Izgara",
     "gridClean": "Düz",
     "toolbox": "Parça paleti",
-    "toolboxHint": "Pencerenin solundaki parça paletini göster.",
+    "toolboxHint": "Soldaki bileşen kütüphanesi: tam görünür, grup simgelerinden oluşan bir şeride daraltılmış (Ctrl+B) ya da tamamen gizli.",
     "shown": "Görünür",
+    "collapsed": "Yalnız simgeler",
     "hidden": "Gizli",
     "languageNames": {
       "en": "English",

@@ -288,7 +288,9 @@
     "presetParts": "{{parts}}e",
     "dragTip": "Tıkla veya Tuvale Sürükle-Bırak",
     "myIcs": "Özel Entegrelerim",
-    "editAppearance": "Görünümü düzenle…"
+    "editAppearance": "Görünümü düzenle…",
+    "collapse": "Kütüphaneyi simge şeridine daralt (Ctrl+B)",
+    "expand": "Kütüphaneyi genişlet (Ctrl+B)"
   },
   "status": {
     "running": "ÇALIŞIYOR",
@@ -564,6 +566,7 @@
     "escape": "Tüm Seçimleri Temizle / Modalları Kapat",
     "kDoubleClick": "Çift Tık",
     "rename": "Bileşeni / Göstergeyi Yeniden Adlandır",
+    "toolbox": "Bileşen kütüphanesini daralt / genişlet",
     "tipLabel": "İpucu:",
     "tip": " Tuval üzerindeki herhangi bir giriş anahtarına doğrudan tıklayarak 0 ile 1 arasında anında geçiş yapabilir, Karnaugh haritasındaki minterm hücrelerine tıklayarak anahtarları otomatik kurabilirsiniz.",
     "ok": "Anladım"

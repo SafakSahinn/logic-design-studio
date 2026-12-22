@@ -1,8 +1,9 @@
 // Click check of Settings > Preferences… in the production desktop build (needs `npm run build`), on a fresh profile
 // of its own and its own debugging port: opens the menu and the window in light / English, switches the toolbox icon
 // style both ways (the toolbox follows at once), the canvas pattern, then theme and language from the window itself,
-// closes it with Esc, reopens it in dark / Turkish, hides and shows the palette, and reloads to see the icon style
-// kept. Prints what it saw as JSON; screenshots go to OUT_DIR (default: %TEMP%/lds-preferences-gui).
+// closes it with Esc, reopens it in dark / Turkish, hides, collapses and shows the palette, folds and unfolds it with
+// Ctrl+B, the strip's arrow and a strip icon, checks the toolbar has no language switch, and reloads to see the icon
+// style and the folded library kept. Prints what it saw as JSON; screenshots go to OUT_DIR (default: %TEMP%/lds-preferences-gui).
 //   node tests/preferences/gui.mjs [--port=9417]
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -108,16 +109,47 @@ try {
   await sleep(300);
   expect('toolboxLineDark', (await toolboxStyle()) === 'line');
   await shot('dialog-tr-dark-line.png');
-  await click('[data-preferences-option="toolbox:false"]');
+  await click('[data-preferences-option="toolbox:hidden"]');
   await sleep(300);
   expect('paletteHidden', await ev(`!document.querySelector(${TOOLBOX_ICON})`));
-  await click('[data-preferences-option="toolbox:true"]');
+  await click('[data-preferences-option="toolbox:collapsed"]');
+  await sleep(300);
+  expect('paletteCollapsed', await ev(`!!document.querySelector('[data-toolbox-strip] [data-toolbox-icon]') && !document.querySelector('[data-toolbox-collapse]')`));
+  await click('[data-preferences-option="toolbox:shown"]');
+  await sleep(300);
+  expect('paletteShown', await ev(`!document.querySelector('[data-toolbox-strip]') && !!document.querySelector('[data-toolbox-collapse]')`));
   await click('[data-preferences-option="theme:light"]');
   await sleep(300);
   await shot('dialog-tr-light-line.png');
   await click('[data-preferences="close"]');
   await sleep(300);
   await shot('closed-tr-light-line.png');
+  // The toolbar has no language switch any more: the language is in the Preferences window only
+  expect('noToolbarLanguageSwitch', await ev(`![...document.querySelectorAll('button')].some(b=>/^(EN|TR)$/.test(b.textContent.trim()))`));
+  // Fold / unfold: the header arrow, Ctrl+B both ways, a strip icon opens its group, the strip's arrow
+  const folded = () => ev(`!!document.querySelector('[data-toolbox-strip]')`);
+  const ctrlB = async () => {
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'b', code: 'KeyB', windowsVirtualKeyCode: 66, modifiers: 2 });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'b', code: 'KeyB', windowsVirtualKeyCode: 66, modifiers: 2 });
+    await sleep(250);
+  };
+  await click('[data-toolbox-collapse]');
+  await sleep(250);
+  expect('foldByArrow', await folded());
+  await ctrlB();
+  expect('unfoldByCtrlB', !(await folded()));
+  await ctrlB();
+  expect('foldByCtrlB', await folded());
+  out.stripTitles = await ev(`[...document.querySelectorAll('[data-toolbox-strip-group]')].map(b=>b.title).join(' | ')`);
+  await click('[data-toolbox-strip-group="memory"]');
+  await sleep(300);
+  expect('stripOpensGroup', !(await folded()) && (await ev(`document.querySelector('[data-toolbox-group="memory"]')?.querySelectorAll('[draggable]').length ?? 0`)) > 0);
+  await click('[data-toolbox-collapse]');
+  await sleep(250);
+  await click('[data-toolbox-expand]');
+  await sleep(250);
+  expect('unfoldByArrow', !(await folded()));
+  await ctrlB();
   await ev(`(()=>{setTimeout(()=>location.reload(), 50); return 1})()`);
   c.close();
   await sleep(3000);
@@ -125,6 +157,7 @@ try {
   await waiter(c.ev)(`document.readyState==='complete' && !!document.querySelector(${TOOLBOX_ICON})`, 30000);
   await sleep(500);
   out.afterReload = await c.ev(`localStorage.getItem('lds.preferences')`);
+  expect('keptCollapsed', await c.ev(`!!document.querySelector('[data-toolbox-strip]')`));
   expect('keptAfterReload', (await c.ev(`document.querySelector(${TOOLBOX_ICON}).getAttribute('stroke')`)) === 'currentColor');
   out.logs = c.logs;
   c.close();

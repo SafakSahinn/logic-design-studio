@@ -11,6 +11,8 @@ import { ToolboxIconInStyle } from '../../components/icons/toolboxIcons';
 import { PREFERENCES_NAMESPACE, TOOLBOX_ICON_STYLES, setPreference, usePreference, type ToolboxIconStyle } from '../index';
 
 export type GridPattern = 'dots' | 'lines' | 'clean';
+/** The component palette: the full library, folded to its strip of group icons, or not on screen at all */
+export type ToolboxMode = 'shown' | 'collapsed' | 'hidden';
 
 export interface PreferencesDialogProps {
   dark: boolean;
@@ -18,8 +20,8 @@ export interface PreferencesDialogProps {
   onThemeChange: (theme: 'light' | 'dark') => void;
   gridMode: GridPattern;
   onGridModeChange: (mode: GridPattern) => void;
-  showToolbox: boolean;
-  onShowToolboxChange: (show: boolean) => void;
+  toolbox: ToolboxMode;
+  onToolboxChange: (mode: ToolboxMode) => void;
 }
 
 type SectionId = 'display';
@@ -105,7 +107,7 @@ export function PreferencesDialog(props: PreferencesDialogProps) {
   );
 }
 
-function DisplaySection({ dark, onThemeChange, gridMode, onGridModeChange, showToolbox, onShowToolboxChange }: PreferencesDialogProps) {
+function DisplaySection({ dark, onThemeChange, gridMode, onGridModeChange, toolbox, onToolboxChange }: PreferencesDialogProps) {
   const { t } = useTranslation(PREFERENCES_NAMESPACE);
   const c = colors(dark);
   const iconStyle = usePreference('toolboxIconStyle');
@@ -194,10 +196,11 @@ function DisplaySection({ dark, onThemeChange, gridMode, onGridModeChange, showT
         'toolbox',
         t('display.toolbox'),
         t('display.toolboxHint'),
-        segmented('toolbox', showToolbox, [
-          { value: true, label: t('display.shown') },
-          { value: false, label: t('display.hidden') },
-        ], onShowToolboxChange),
+        segmented('toolbox', toolbox, [
+          { value: 'shown', label: t('display.shown') },
+          { value: 'collapsed', label: t('display.collapsed') },
+          { value: 'hidden', label: t('display.hidden') },
+        ], onToolboxChange),
       )}
     </div>
   );

@@ -1,9 +1,10 @@
 // The desktop component library (left toolbox): presets, the part groups and the user's ICs. A memoized component of
 // its own: a running clock re-renders the canvas every frame, and drawing the whole library each time (hundreds of
 // rows, a translation per row) cost about a millisecond of every frame. Its actions go through a ref, so the rows
-// always call the simulator's current handlers.
+// always call the simulator's current handlers. Collapsed, the library is a narrow strip of the group icons: an icon
+// names its group on hover and opens the library at that group.
 import { memo, type RefObject } from 'react';
-import { ChevronDown, ChevronUp, Search, Shapes, Zap } from 'lucide-react';
+import { ChevronDown, ChevronsLeft, ChevronsRight, ChevronUp, Search, Shapes, Zap } from 'lucide-react';
 import { partToolboxName } from '../parts';
 import type { ComponentType, CustomSubcircuit } from '../types/circuit';
 import { CIRCUIT_PRESETS } from '../utils/circuitEngine';
@@ -19,12 +20,18 @@ export interface DesktopToolboxActions {
   addPart: (type: ComponentType) => void;
   addSubcircuit: (sub: CustomSubcircuit) => void;
   editAppearance: (id: string) => void;
+  /** Fold the library to the icon strip or unfold it */
+  setCollapsed: (collapsed: boolean) => void;
+  /** Unfold the library with this group open */
+  openGroup: (id: string) => void;
 }
 
 export interface DesktopLeftToolboxProps {
   isDark: boolean;
   /** The UI language: a new one draws the library again */
   lang: string;
+  /** Shown as the narrow strip of group icons */
+  collapsed: boolean;
   search: string;
   categoryOpen: Record<string, boolean>;
   groups: readonly { id: string; title: string; types: ComponentType[] }[];
@@ -32,7 +39,8 @@ export interface DesktopLeftToolboxProps {
   actions: RefObject<DesktopToolboxActions>;
 }
 
-export const DesktopLeftToolbox = memo(function DesktopLeftToolbox({ isDark, search, categoryOpen, groups, subcircuits, actions }: DesktopLeftToolboxProps) {
+export const DesktopLeftToolbox = memo(function DesktopLeftToolbox({ isDark, collapsed, search, categoryOpen, groups, subcircuits, actions }: DesktopLeftToolboxProps) {
+  if (collapsed) return <CollapsedStrip isDark={isDark} groups={groups} hasSubcircuits={subcircuits.length > 0} actions={actions} />;
   const q = search.trim().toLowerCase();
   return (
     <div className={`w-64 h-full border-r flex flex-col shrink-0 select-none overflow-hidden text-xs transition-colors ${
@@ -42,9 +50,16 @@ export const DesktopLeftToolbox = memo(function DesktopLeftToolbox({ isDark, sea
       <div className={`p-2.5 border-b space-y-2 ${isDark ? 'border-slate-800 bg-[#0B0F19]' : 'border-slate-200 bg-white'}`}>
         <div className="flex items-center justify-between font-bold uppercase tracking-wider text-[11px]">
           <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>{tc('side.library')}</span>
-          <span className={`font-mono px-1.5 py-0.2 rounded text-[9px] ${isDark ? 'bg-blue-950 text-blue-400' : 'bg-blue-100 text-blue-700'}`}>
-            CAD
-          </span>
+          <button
+            type="button"
+            onClick={() => actions.current.setCollapsed(true)}
+            title={tc('side.collapse')}
+            aria-label={tc('side.collapse')}
+            data-toolbox-collapse
+            className={`p-0.5 -my-0.5 rounded cursor-pointer transition-colors ${isDark ? 'text-slate-400 hover:bg-slate-800 hover:text-slate-200' : 'text-slate-500 hover:bg-slate-200 hover:text-slate-800'}`}
+          >
+            <ChevronsLeft className="w-3.5 h-3.5" />
+          </button>
         </div>
         <div className="relative">
           <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${isDark ? 'text-slate-500' : 'text-slate-400'}`} />
@@ -66,6 +81,7 @@ export const DesktopLeftToolbox = memo(function DesktopLeftToolbox({ isDark, sea
       <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
         {/* Circuit Presets (Hazır Devreler) Collapsible Section */}
         <div
+          data-toolbox-group="presets"
           className={`rounded-xl overflow-hidden border transition-colors ${
             isDark
               ? 'border-amber-900/60 bg-amber-950/20'
@@ -161,6 +177,7 @@ export const DesktopLeftToolbox = memo(function DesktopLeftToolbox({ isDark, sea
           return (
             <div
               key={group.id}
+              data-toolbox-group={group.id}
               className={`rounded-xl overflow-hidden border transition-colors ${
                 isDark
                   ? 'border-slate-800/80 bg-slate-900/40'
@@ -231,7 +248,7 @@ export const DesktopLeftToolbox = memo(function DesktopLeftToolbox({ isDark, sea
 
         {/* Custom Subcircuits (User ICs) */}
         {subcircuits.length > 0 && (
-          <div className={`rounded-xl overflow-hidden border transition-colors ${
+          <div data-toolbox-group="subcircuits" className={`rounded-xl overflow-hidden border transition-colors ${
             isDark ? 'border-purple-900/50 bg-purple-950/20' : 'border-purple-200 bg-purple-50/50 shadow-2xs'
           }`}>
             <button
@@ -291,3 +308,56 @@ export const DesktopLeftToolbox = memo(function DesktopLeftToolbox({ isDark, sea
     </div>
   );
 });
+
+/** The folded library: an expand arrow and one button per group (its icon; the name shows on hover) */
+function CollapsedStrip({ isDark, groups, hasSubcircuits, actions }: {
+  isDark: boolean;
+  groups: DesktopLeftToolboxProps['groups'];
+  hasSubcircuits: boolean;
+  actions: RefObject<DesktopToolboxActions>;
+}) {
+  const item = `w-8 h-8 rounded-lg flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+    isDark ? 'text-slate-300 hover:bg-slate-800 hover:text-white' : 'text-slate-700 hover:bg-slate-200 hover:text-slate-900'
+  }`;
+  const entries = [
+    { id: 'presets', title: tc('side.presets') },
+    ...groups.map((g) => ({ id: g.id, title: g.title })),
+    ...(hasSubcircuits ? [{ id: 'subcircuits', title: tc('side.myIcs') }] : []),
+  ];
+  return (
+    <div
+      data-toolbox-strip
+      className={`w-11 h-full border-r flex flex-col items-center shrink-0 select-none overflow-hidden transition-colors ${
+        isDark ? 'bg-[#0B0F19] border-slate-800' : 'bg-slate-50 border-slate-200'
+      }`}
+    >
+      <div className={`w-full flex justify-center py-1.5 border-b ${isDark ? 'border-slate-800' : 'border-slate-200 bg-white'}`}>
+        <button
+          type="button"
+          onClick={() => actions.current.setCollapsed(false)}
+          title={tc('side.expand')}
+          aria-label={tc('side.expand')}
+          data-toolbox-expand
+          className={item}
+        >
+          <ChevronsRight className="w-4 h-4" />
+        </button>
+      </div>
+      <div className="flex-1 w-full overflow-y-auto overflow-x-hidden flex flex-col items-center gap-1 py-1.5">
+        {entries.map((e) => (
+          <button
+            key={e.id}
+            type="button"
+            onClick={() => actions.current.openGroup(e.id)}
+            title={e.title}
+            aria-label={e.title}
+            data-toolbox-strip-group={e.id}
+            className={item}
+          >
+            {e.id === 'presets' ? <span className="text-base leading-none">⚡</span> : <ToolboxIcon id={e.id} className="w-5 h-5" />}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

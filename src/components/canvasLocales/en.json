@@ -288,7 +288,9 @@
     "presetParts": "{{parts}}p",
     "dragTip": "Click or drag onto the canvas",
     "myIcs": "My Custom ICs",
-    "editAppearance": "Edit appearance…"
+    "editAppearance": "Edit appearance…",
+    "collapse": "Collapse the library to an icon strip (Ctrl+B)",
+    "expand": "Expand the library (Ctrl+B)"
   },
   "status": {
     "running": "RUNNING",
@@ -564,6 +566,7 @@
     "escape": "Clear all selections / close dialogs",
     "kDoubleClick": "Double click",
     "rename": "Rename a part / display",
+    "toolbox": "Collapse / expand the component library",
     "tipLabel": "Tip:",
     "tip": " Click any input switch on the canvas to flip it between 0 and 1 at once, or click the minterm cells of the Karnaugh map to set the switches automatically.",
     "ok": "Got it"

@@ -479,6 +479,29 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [presetModalSearch, setPresetModalSearch] = useState<string>('');
   const [presetFilterCat, setPresetFilterCat] = useState<string>('all');
   const [showLeftToolbox, setShowLeftToolbox] = useState<boolean>(true);
+  // The library folded to its strip of group icons (remembered per browser); hidden (above) takes it away entirely
+  const [toolboxCollapsed, setToolboxCollapsedState] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('lds.toolboxCollapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const setToolboxCollapsed = (collapsed: boolean) => {
+    setToolboxCollapsedState(collapsed);
+    try {
+      localStorage.setItem('lds.toolboxCollapsed', collapsed ? '1' : '0');
+    } catch {
+      // storage unavailable: the state still applies for this session
+    }
+  };
+  /** Ctrl+B: a hidden library comes back unfolded, a shown one folds or unfolds */
+  const toggleToolboxCollapsed = () => {
+    if (!showLeftToolbox) {
+      setShowLeftToolbox(true);
+      setToolboxCollapsed(false);
+    } else setToolboxCollapsed(!toolboxCollapsed);
+  };
   const [desktopToolboxSearch, setDesktopToolboxSearch] = useState<string>('');
   const [toolboxCategoryOpen, setToolboxCategoryOpen] = useState<Record<string, boolean>>({
     presets: false,
@@ -2971,6 +2994,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     newProject: () => {},
     openProject: () => {},
     saveProject: () => {},
+    toggleToolbox: () => {},
+    hasToolbox: false,
   });
   shortcutActionsRef.current = {
     step: handleSingleStep,
@@ -2987,6 +3012,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     newProject: () => handleClearCanvas(),
     openProject: () => fileInputRef.current?.click(),
     saveProject: () => handleExportJSON(),
+    toggleToolbox: toggleToolboxCollapsed,
+    hasToolbox: desktopMode,
   };
 
   // ---- Telnet parts (Aşama 5c-2b, 7d-1). Desktop: each part asks the main process for the TCP server on its port
@@ -4743,11 +4770,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         }
       }
 
-      // Ctrl+N / Ctrl+O / Ctrl+S: the File menu's New, Open and Save (a browser keeps Ctrl+N for itself)
+      // Ctrl+N / Ctrl+O / Ctrl+S: the File menu's New, Open and Save (a browser keeps Ctrl+N for itself); Ctrl+B folds
+      // or unfolds the component library
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
-        const fileAction = { n: 'newProject', o: 'openProject', s: 'saveProject' } as const;
+        const fileAction = { n: 'newProject', o: 'openProject', s: 'saveProject', b: 'toggleToolbox' } as const;
         const action = fileAction[e.key.toLowerCase() as keyof typeof fileAction];
-        if (action) {
+        // (the library is the desktop layout's: elsewhere Ctrl+B stays the browser's)
+        if (action && (action !== 'toggleToolbox' || shortcutActionsRef.current.hasToolbox)) {
           e.preventDefault();
           shortcutActionsRef.current[action]();
           return;
@@ -6639,11 +6668,18 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     addPart: (type) => handleAddComponent(type),
     addSubcircuit: handleAddSubcircuit,
     editAppearance: setAppearanceEditDefId,
+    setCollapsed: setToolboxCollapsed,
+    openGroup: (id) => {
+      setToolboxCollapsed(false);
+      setToolboxCategoryOpen((prev) => ({ ...prev, [id]: true }));
+      requestAnimationFrame(() => document.querySelector(`[data-toolbox-group="${id}"]`)?.scrollIntoView({ block: 'nearest' }));
+    },
   };
   const renderDesktopLeftToolbox = () => (
     <DesktopLeftToolbox
       isDark={cadTheme === 'dark'}
       lang={i18n.language}
+      collapsed={toolboxCollapsed}
       search={desktopToolboxSearch}
       categoryOpen={toolboxCategoryOpen}
       groups={DESKTOP_TOOLBOX_GROUPS}
@@ -10822,6 +10858,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   { key: '0', desc: tc('shortcuts.resetView') },
                   { key: 'Esc', desc: tc('shortcuts.escape') },
                   { key: tc('shortcuts.kDoubleClick'), desc: tc('shortcuts.rename') },
+                  ...(desktopMode ? [{ key: 'Ctrl + B', desc: tc('shortcuts.toolbox') }] : []),
                 ].map((item, idx) => (
                   <div
                     key={idx}
@@ -11711,8 +11748,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           onThemeChange={(theme) => theme !== cadTheme && toggleCadTheme()}
           gridMode={gridMode}
           onGridModeChange={setGridMode}
-          showToolbox={showLeftToolbox}
-          onShowToolboxChange={setShowLeftToolbox}
+          toolbox={!showLeftToolbox ? 'hidden' : toolboxCollapsed ? 'collapsed' : 'shown'}
+          onToolboxChange={(mode) => {
+            setShowLeftToolbox(mode !== 'hidden');
+            if (mode !== 'hidden') setToolboxCollapsed(mode === 'collapsed');
+          }}
         />
       )}
 

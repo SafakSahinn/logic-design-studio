@@ -28,8 +28,9 @@
     "gridLines": "Grid",
     "gridClean": "Plain",
     "toolbox": "Component palette",
-    "toolboxHint": "Show the component palette on the left side of the window.",
+    "toolboxHint": "The left component library: shown in full, collapsed to a strip of group icons (Ctrl+B), or hidden entirely.",
     "shown": "Shown",
+    "collapsed": "Icons only",
     "hidden": "Hidden",
     "languageNames": {
       "en": "English",
