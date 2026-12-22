@@ -397,6 +397,16 @@ const CLOCK_LAG_HIDE = 0.9;
 const CLOCK_LAG_MIN_TICKS = 20;
 /** A rate running below its target: the target and the measured rate (two significant digits), slowest first */
 type ClockLag = { hz: number; actual: number }[];
+/** The chronogram's probe of the circuit: its signals (top level and the subcircuit tree), the selected ones, the
+ * values to record, and the clocks that can be the time source with the chosen one */
+type ChronoProbe = {
+  topLevel: ChronoSignal[];
+  tree: ChronoTreeNode;
+  signals: ChronoSignal[];
+  values: Record<string, WaveformValue>;
+  clocks: { key: string; name: string }[];
+  clockKey: string | null;
+};
 /**
  * A frame's clock steps: the time of each in the frame and the rates it ticks; done: how many steps the run took;
  * made: the parts list the run made; abandoned: given up before its run (which then changes nothing)
@@ -4618,7 +4628,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Chronogram: the loggable signals (one group of rows per part) and their current values, built in one pass so
   // the signal list and the recorded values always agree. Order and time source as the log model's.
-  const chronoProbe = useMemo(() => {
+  // While the panel is closed nothing records, so the probe is kept as it was (a running clock makes new parts every
+  // batch, and building the probe cost about half a millisecond of each); opening the panel builds it anew
+  const chronoProbeKept = useRef<ChronoProbe | null>(null);
+  const chronoProbe = useMemo((): ChronoProbe => {
+    if (!showWaveform && chronoProbeKept.current) return chronoProbeKept.current;
     type Row = Omit<ChronoSignal, 'color'> & { value: WaveformValue; color?: string };
     const groups: { id: string; x: number; y: number; input: boolean; clock: boolean; rows: Row[] }[] = [];
     const inputNames = getInputSignalNames(components);
@@ -4688,7 +4702,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     });
     const signals = selectedChronoSignals(flattenChronoTree(tree), selectedKeys);
     return { topLevel, tree, signals, values, clocks, clockKey };
-  }, [components, chronoClockChoice, chronoSelection, sheets, activeSheetId]);
+  }, [components, chronoClockChoice, chronoSelection, sheets, activeSheetId, showWaveform]);
+  chronoProbeKept.current = chronoProbe;
   const chronoSignals = chronoProbe.signals;
 
   // Record on every change of the circuit while the panel is open (every propagation that changed a
