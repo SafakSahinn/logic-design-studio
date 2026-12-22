@@ -12,7 +12,8 @@
 // (a net's objects may disagree with each other then, as the engine compares each one), and writeBack(), which writes
 // the outputs and nets that changed since it last ran. A run keeps no work per part or net that did not change: the
 // marked parts wait in lists (the pure ones in a heap of their places in the level order), the dirty nets in a list,
-// and a wide net that no splitter joins is resolved on whole planes.
+// a wide net that no splitter joins is resolved on whole planes, and the nets a splitter joins on planes of their
+// threads (a bit per thread, the runs of a net's bits on consecutive threads moved at once).
 //
 // The engine runs fast mode on it (simulateCircuit at the top level and createClockRunner, A-1b) when compile()
 // takes the circuit, and on its own otherwise; the diff harness (tests/kernel-diff) checks it against the engine.
@@ -120,12 +121,25 @@ export class KernelEngine {
   private readonly drvSlot: Int32Array;
   private readonly rdStart: Int32Array;
   private readonly rdPart: Int32Array;
-  private readonly thStart: Int32Array;
-  private readonly thList: Int32Array;
-  // Per thread: its members [net, bit] (flat)
-  private readonly tmStart: Int32Array;
-  private readonly tmNet: Int32Array;
-  private readonly tmBit: Int32Array;
+  // A net that a splitter joins (kind 2) is resolved on planes of its threads: a bit per thread, the threads
+  // numbered as the topology numbers them. Per such net: its runs of bits on consecutive threads (flat, 3 numbers a
+  // run: its first bit, its length, its first thread), and the nets that share a thread with it (itself first)
+  private readonly segStart: Int32Array;
+  private readonly segs: Int32Array;
+  private readonly nbStart: Int32Array;
+  private readonly nbList: Int32Array;
+  // The threads' resolved planes and conflict (kept from run to run), and in a resolution: what their drivers drive
+  // (some 0, 1, e, x) and which threads are dirty
+  private readonly td: Int32Array;
+  private readonly tv: Int32Array;
+  private readonly tz: Int32Array;
+  private readonly te: Int32Array;
+  private readonly tConf: Int32Array;
+  private readonly t0: Int32Array;
+  private readonly t1: Int32Array;
+  private readonly tE: Int32Array;
+  private readonly tX: Int32Array;
+  private readonly tDirty: Int32Array;
   // Output slots: planes (a bit past the bits a pin has reads its value), value code, bit count, has bits, its pin,
   // its net, what the kernel set (1: value, 2: bits too), the pin's width
   private readonly sd: Int32Array;
@@ -186,11 +200,7 @@ export class KernelEngine {
   private readonly netDirty: Uint8Array;
   private readonly dirty: Int32Array;
   private dirtyN = 0;
-  private readonly threadSeen: Uint8Array;
   private readonly netSeen: Uint8Array;
-  private readonly threadCode: Uint8Array;
-  private readonly threadConf: Uint8Array;
-  private readonly dirtyThreads: Int32Array;
   private readonly toAssign: Int32Array;
   private changed = false;
   private settledRun = false;
@@ -287,11 +297,8 @@ export class KernelEngine {
     };
     [this.drvStart, this.drvSlot] = flat(nets.map((n) => n.driverSlots));
     [this.rdStart, this.rdPart] = flat(nets.map((n) => n.readerOwners));
-    [this.thStart, this.thList] = flat(nets.map((n) => n.threads ?? []));
     [this.pinNetStart, this.pinNets] = flat(comps.map((c) => [...c.inputs, ...c.outputs].map((p) => this.netOfPin.get(p.id) ?? -1)));
     const members = topology.threadMembers;
-    [this.tmStart, this.tmNet] = flat(members.map((m) => m.map((x) => x[0])));
-    this.tmBit = Int32Array.from(members.flatMap((m) => m.map((x) => x[1])));
     // A wide net whose every thread is its own (no splitter joins it) is resolved on whole planes
     this.nKind = Uint8Array.from(nets, (n, ni) => {
       if (n.width === 0) return 3;
@@ -299,6 +306,39 @@ export class KernelEngine {
       const own = n.threads!.every((t) => members[t].length === 1 && members[t][0][0] === ni);
       return own ? 1 : 2;
     });
+    const joined = (ni: number) => this.nKind[ni] === 2;
+    [this.segStart, this.segs] = flat(
+      nets.map((n, ni) => {
+        const runs: number[] = [];
+        if (!joined(ni)) return runs;
+        const th = n.threads!;
+        for (let b = 0; b < th.length; b++) {
+          if (b > 0 && th[b] === th[b - 1] + 1) runs[runs.length - 2]++;
+          else runs.push(b, 1, th[b]);
+        }
+        return runs;
+      }),
+    );
+    [this.nbStart, this.nbList] = flat(
+      nets.map((n, ni) => {
+        if (!joined(ni)) return [];
+        // In the order the threads' members meet them (the order the nets are assigned in)
+        const seen = new Set<number>();
+        for (const t of n.threads!) for (const [nj] of members[t]) seen.add(nj);
+        return [...seen];
+      }),
+    );
+    const words = ((members.length + 31) >> 5) + 1;
+    this.td = new Int32Array(words);
+    this.tv = new Int32Array(words);
+    this.tz = new Int32Array(words);
+    this.te = new Int32Array(words);
+    this.tConf = new Int32Array(words);
+    this.t0 = new Int32Array(words);
+    this.t1 = new Int32Array(words);
+    this.tE = new Int32Array(words);
+    this.tX = new Int32Array(words);
+    this.tDirty = new Int32Array(words);
     const ns = this.slotPin.length;
     this.sd = new Int32Array(ns);
     this.sv = new Int32Array(ns);
@@ -312,11 +352,6 @@ export class KernelEngine {
     this.staleSlots = new Int32Array(ns);
     this.sWidth = Int32Array.from(this.slotPin, (p) => p.width ?? 1);
     this.slotNet = Int32Array.from(this.slotPin, (p) => this.netOfPin.get(p.id) ?? -1);
-    const nt = members.length;
-    this.threadSeen = new Uint8Array(nt);
-    this.threadCode = new Uint8Array(nt);
-    this.threadConf = new Uint8Array(nt);
-    this.dirtyThreads = new Int32Array(nt);
     const sources: number[] = [];
     const ticked: number[] = [];
     this.defs.forEach((d, ci) => {
@@ -888,7 +923,7 @@ export class KernelEngine {
     if (n === 0) return;
     // (assigning a net marks no net: nothing joins the list while it is read)
     this.dirtyN = 0;
-    let threads = 0;
+    let assignN = 0;
     for (let i = 0; i < n; i++) {
       const ni = this.dirty[i];
       this.netDirty[ni] = 0;
@@ -923,61 +958,99 @@ export class KernelEngine {
       } else if (kind === 3) {
         this.assign(ni, 0, 0, 0, 0, 0);
       } else {
-        const to = this.thStart[ni + 1];
-        for (let k = this.thStart[ni]; k < to; k++) {
-          const t = this.thList[k];
-          if (this.threadSeen[t]) continue;
-          this.threadSeen[t] = 1;
-          this.dirtyThreads[threads++] = t;
+        // Joined by a splitter: its threads are dirty, the nets on them are assigned after the rest
+        const to = this.segStart[ni + 1];
+        for (let k = this.segStart[ni]; k < to; k += 3) scatter(this.tDirty, -1, this.segs[k], this.segs[k + 1], this.segs[k + 2]);
+        const nTo = this.nbStart[ni + 1];
+        for (let k = this.nbStart[ni]; k < nTo; k++) {
+          const nj = this.nbList[k];
+          if (!this.netSeen[nj]) {
+            this.netSeen[nj] = 1;
+            this.toAssign[assignN++] = nj;
+          }
         }
       }
     }
-    if (threads === 0) return;
-    let assignN = 0;
-    for (let i = 0; i < threads; i++) {
-      const t = this.dirtyThreads[i];
-      this.threadSeen[t] = 0;
-      let seen = 0;
-      const mTo = this.tmStart[t + 1];
-      for (let m = this.tmStart[t]; m < mTo; m++) {
-        const ni = this.tmNet[m];
-        const b = this.tmBit[m];
-        const to = this.drvStart[ni + 1];
-        for (let k = this.drvStart[ni]; k < to; k++) {
-          const j = this.drvSlot[k];
-          seen |= 1 << bitCode(this.sd[j], this.sv[j], this.sz[j], this.se[j], b);
-        }
-        if (!this.netSeen[ni]) {
-          this.netSeen[ni] = 1;
-          this.toAssign[assignN++] = ni;
+    if (assignN === 0) return;
+    // What the drivers of those nets drive, on their threads (every member of a dirty thread is among the nets)
+    for (let i = 0; i < assignN; i++) {
+      const ni = this.toAssign[i];
+      let a0 = 0;
+      let a1 = 0;
+      let aE = 0;
+      let aX = 0;
+      const to = this.drvStart[ni + 1];
+      for (let k = this.drvStart[ni]; k < to; k++) {
+        const j = this.drvSlot[k];
+        const d = this.sd[j];
+        const v = this.sv[j];
+        const u = ~d & ~this.sz[j];
+        a0 |= d & ~v;
+        a1 |= d & v;
+        aE |= u & this.se[j];
+        aX |= u & ~this.se[j];
+      }
+      const sTo = this.segStart[ni + 1];
+      for (let k = this.segStart[ni]; k < sTo; k += 3) {
+        const b = this.segs[k];
+        const len = this.segs[k + 1];
+        const t = this.segs[k + 2];
+        scatter(this.t0, a0, b, len, t);
+        scatter(this.t1, a1, b, len, t);
+        scatter(this.tE, aE, b, len, t);
+        scatter(this.tX, aX, b, len, t);
+      }
+    }
+    // The dirty threads resolved (as on a net resolved on planes), the scratch words cleared
+    for (let i = 0; i < assignN; i++) {
+      const ni = this.toAssign[i];
+      const sTo = this.segStart[ni + 1];
+      for (let k = this.segStart[ni]; k < sTo; k += 3) {
+        const t = this.segs[k + 2];
+        const last = (t + this.segs[k + 1] - 1) >> 5;
+        for (let w = t >> 5; w <= last; w++) {
+          const m = this.tDirty[w];
+          if (m !== 0) {
+            const a0 = this.t0[w];
+            const a1 = this.t1[w];
+            const aE = this.tE[w];
+            const conflict = (a0 & a1) | (a0 & aE) | (a1 & aE);
+            const driven = a0 | a1 | aE;
+            const keep = ~m;
+            this.td[w] = (this.td[w] & keep) | ((a0 | a1) & ~conflict & m);
+            this.tv[w] = (this.tv[w] & keep) | (a1 & ~conflict & m);
+            this.tz[w] = (this.tz[w] & keep) | (~driven & ~this.tX[w] & m);
+            this.te[w] = (this.te[w] & keep) | ((aE | conflict) & m);
+            this.tConf[w] = (this.tConf[w] & keep) | (conflict & m);
+            this.tDirty[w] = 0;
+          }
+          this.t0[w] = 0;
+          this.t1[w] = 0;
+          this.tE[w] = 0;
+          this.tX[w] = 0;
         }
       }
-      const r = resolve(seen);
-      this.threadCode[t] = r & 7;
-      this.threadConf[t] = r >> 3;
     }
     for (let i = 0; i < assignN; i++) {
       const ni = this.toAssign[i];
       this.netSeen[ni] = 0;
-      const from = this.thStart[ni];
-      const to = this.thStart[ni + 1];
       let d = 0;
       let v = 0;
       let z = 0;
       let e = 0;
       let conf = 0;
-      for (let k = from; k < to; k++) {
-        const t = this.thList[k];
-        const c = this.threadCode[t];
-        const bit = 1 << (k - from);
-        conf |= this.threadConf[t];
-        if (c === 0 || c === 1) {
-          d |= bit;
-          if (c === 1) v |= bit;
-        } else if (c === BIT_Z) z |= bit;
-        else if (c === BIT_E) e |= bit;
+      const sTo = this.segStart[ni + 1];
+      for (let k = this.segStart[ni]; k < sTo; k += 3) {
+        const b = this.segs[k];
+        const len = this.segs[k + 1];
+        const t = this.segs[k + 2];
+        d |= gather(this.td, len, t) << b;
+        v |= gather(this.tv, len, t) << b;
+        z |= gather(this.tz, len, t) << b;
+        e |= gather(this.te, len, t) << b;
+        conf |= gather(this.tConf, len, t);
       }
-      this.assign(ni, d, v, z, e, conf);
+      this.assign(ni, d, v, z, e, conf !== 0 ? 1 : 0);
     }
   }
 
@@ -1456,6 +1529,24 @@ export class KernelEngine {
 /** One code as planes of bit 0 [d, v, z, e] */
 function codePlanes(c: number): [number, number, number, number] {
   return c === 0 ? [1, 0, 0, 0] : c === 1 ? [1, 1, 0, 0] : c === BIT_Z ? [0, 0, 1, 0] : c === BIT_E ? [0, 0, 0, 1] : [0, 0, 0, 0];
+}
+
+/** Bits b..b+len-1 of p onto threads t..t+len-1 of the thread planes w (OR) */
+function scatter(w: Int32Array, p: number, b: number, len: number, t: number): void {
+  const bits = (p >>> b) & widthMask(len);
+  const at = t >> 5;
+  const off = t & 31;
+  w[at] |= bits << off;
+  if (off + len > 32) w[at + 1] |= bits >>> (32 - off);
+}
+
+/** Threads t..t+len-1 of the thread planes w as bits 0..len-1 */
+function gather(w: Int32Array, len: number, t: number): number {
+  const at = t >> 5;
+  const off = t & 31;
+  let bits = w[at] >>> off;
+  if (off + len > 32) bits |= w[at + 1] << (32 - off);
+  return bits & widthMask(len);
 }
 
 /** Codes seen (a bit per code) to the resolved code (low 3 bits) and the conflict flag (bit 3) */
