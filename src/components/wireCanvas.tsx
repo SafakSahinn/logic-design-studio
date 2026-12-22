@@ -117,8 +117,8 @@ export function WireCanvas({ wires, junctions, dark, pan, zoom }: WireCanvasProp
       g.stroke();
     }
     if (cache.size > 2 * used.size + 64) for (const d of cache.keys()) if (!used.has(d)) cache.delete(d);
-    // Pictures drawn: tests count the screen's updates a second by DOM changes
-    cv.dataset.frame = String(++frames.current);
+    // Pictures drawn (data-drawn): tests count the screen's updates a second by DOM changes
+    cv.dataset.drawn = String(++frames.current);
   });
   return (
     <foreignObject

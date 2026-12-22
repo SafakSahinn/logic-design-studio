@@ -15,6 +15,9 @@ For each game (`snake` and `blocks` by default) the script
      up with its 1 MHz target);
    - screen updates a second: animation frames in which the page changed (a `MutationObserver` and a
      `requestAnimationFrame` counter), next to the plain frame rate;
+     the canvases count through their attributes: the wire layer sets `data-drawn` and the pixel screens of the video
+     displays `data-frame` on each picture; video changes a second are frames in which an image `href` or a pixel
+     screen's `data-frame` changed;
    - clock batches a second and their split, from a CPU profile: the samples under the app bundle's `slice` function
      are the simulation of a batch, the time between two batches is showing it (React render, effects, paint);
    - the game rate the clock rate gives: rate / `FRAME_CYCLES` for blocks (frames a second), rate / `STEP_CYCLES`
