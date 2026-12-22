@@ -59,7 +59,7 @@ Then the priority, as the chip does it (sprite 0 in front of sprite 1, both in f
    visible; a second one chooses sprite 0's colour over that when sprite 0 is visible.
 6. An *OR* of the two visible signals is bit 2 of the palette address: palette words 4-7 are the sprite colours.
 
-The example moves sprite 0 with a 6-bit **frame counter** clocked by the Y counter's carry (one step a frame) and
+The example moves sprite 0 with a 6-bit **frame counter** on the pixel clock whose count enable is the AND of the X and Y carries, so it steps once, on the frame's last pixel (keep one clock: a clock made from logic, such as the Y carry, races the parts on the real clock), and
 sprite 1 with two 6-bit **switches**.
 
 ## Things to try

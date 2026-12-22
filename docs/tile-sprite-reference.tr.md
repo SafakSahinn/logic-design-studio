@@ -61,7 +61,7 @@ Sonra öncelik, çipin yaptığı gibi (nesne 0, nesne 1'in önünde, ikisi de a
    ikincisi nesne 0 görünürken onun yerine nesne 0'ın rengini seçer.
 6. İki görünür sinyalinin *OR*'u palet adresinin 2. bitidir: palet sözcükleri 4-7 nesne renkleridir.
 
-Örnek, nesne 0'ı Y sayacının elde çıkışıyla sayan 6 bitlik bir **kare sayacıyla** (karede bir adım), nesne 1'i iki
+Örnek, nesne 0'ı piksel saatiyle çalışan, sayma izni X ve Y elde çıkışlarının AND'i olan 6 bitlik bir **kare sayacıyla** oynatır; sayaç yalnızca karenin son pikselinde bir adım atar (tek saat kullanın: Y elde çıkışı gibi mantıktan üretilen bir saat, gerçek saatteki parçalarla yarışır). Nesne 1'i iki
 6 bitlik **anahtarla** oynatır.
 
 ## Deneyebilecekleriniz

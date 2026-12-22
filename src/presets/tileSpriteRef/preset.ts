@@ -4,7 +4,7 @@
 //           the palette ROM paint a 64 x 64 RGB video one pixel a clock
 //   step 2  plus two sprites: per sprite a subtractor pair compares the beam with the sprite's place, a NOR gate says
 //           "inside the 8 x 8 box", the sprite's ROM row and a bit selector give its pixel; two multiplexers choose
-//           sprite 0, then sprite 1, then the background. A frame counter (clocked by the Y counter's carry) moves
+//           sprite 0, then sprite 1, then the background. A frame counter (counting on the frame's last pixel) moves
 //           sprite 0 across; switches move sprite 1.
 // The circuit draws what the built-in chip draws for the same contents (content.ts, tests/tilesprite).
 import type { CircuitComponentInstance, CircuitWire } from '../../types/circuit';
@@ -38,7 +38,7 @@ export interface TsRefPreset {
 export function tsRefPreset(step: 1 | 2): TsRefPreset {
   const s = new Sheet(step === 1 ? 'tsr1' : 'tsr2');
 
-  // ---- clock and beam: X counts every clock, Y when X wraps (X's carry), the frame counter when Y wraps
+  // ---- clock and beam: X counts every clock, Y when X wraps (X's carry), the frame counter on the last pixel
   s.col(0);
   const clk: Pin = [s.add('clock', { id: 'clk', state: { frequencyHz: 100000 } }), 'out'];
   const we = s.constant(1, 1, '1');
@@ -76,7 +76,9 @@ export function tsRefPreset(step: 1 | 2): TsRefPreset {
     // ---- sprites: sprite 0 at (frame, TSR_SPRITE0_Y), sprite 1 where its switches say
     s.col(0);
     const frame = s.add('counter', { id: 'frame', col: 1, configure: (c) => configureMem(c, { width: 6 }) });
-    s.link([cy, 'carry'], [frame, 'clk']);
+    // synchronous: the pixel clock, counting only on the frame's last pixel (both carries 1), not a clock made of the Y carry
+    s.link(clk, [frame, 'clk']);
+    s.link(s.gate('and', [[cx, 'carry'], [cy, 'carry']], 1, [], 'X=63, Y=63'), [frame, 'ct']);
     const places: [Pin, Pin][] = [
       [[frame, 'q'], s.constant(TSR_SPRITE0_Y, 6, String(TSR_SPRITE0_Y))],
       [
