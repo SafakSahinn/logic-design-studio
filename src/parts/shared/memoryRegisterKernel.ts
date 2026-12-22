@@ -97,6 +97,8 @@ export function compileRegister(comp: CircuitComponentInstance, k: KernelValues,
   if (type === 'register') {
     let s = toPlanes(comp.state.seqBits, w);
     return {
+      // On an edge the data and the enable are read only when the clock changes
+      quiet: mode === 'high' || mode === 'low' ? undefined : [0, 3],
       eval(): boolean {
         evaluated = true;
         const a = acts(1);

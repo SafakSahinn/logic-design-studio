@@ -119,8 +119,12 @@ export class KernelEngine {
   // Per net: its driver slots, its reader parts, its threads (flat, from start indices)
   private readonly drvStart: Int32Array;
   private readonly drvSlot: Int32Array;
-  private readonly rdStart: Int32Array;
-  private readonly rdPart: Int32Array;
+  private rdStart = new Int32Array(0);
+  private rdPart = new Int32Array(0);
+  /** Per net, its reader pins: their parts and their input indices (-1: an output pin), flat from start indices */
+  private readonly rdAllStart: Int32Array;
+  private readonly rdAllPart: Int32Array;
+  private readonly rdAllInput: Int32Array;
   // A net that a splitter joins (kind 2) is resolved on planes of its threads: a bit per thread, the threads
   // numbered as the topology numbers them. Per such net: its runs of bits on consecutive threads (flat, 3 numbers a
   // run: its first bit, its length, its first thread), and the nets that share a thread with it (itself first)
@@ -296,7 +300,13 @@ export class KernelEngine {
       return [start, all];
     };
     [this.drvStart, this.drvSlot] = flat(nets.map((n) => n.driverSlots));
-    [this.rdStart, this.rdPart] = flat(nets.map((n) => n.readerOwners));
+    [this.rdAllStart, this.rdAllPart] = flat(nets.map((n) => n.readerOwners));
+    const inputAt: number[] = [];
+    comps.forEach((c) => {
+      c.inputs.forEach((_, i) => inputAt.push(i));
+      c.outputs.forEach(() => inputAt.push(-1));
+    });
+    this.rdAllInput = Int32Array.from(nets.flatMap((n) => n.readers.map((k) => inputAt[k])));
     [this.pinNetStart, this.pinNets] = flat(comps.map((c) => [...c.inputs, ...c.outputs].map((p) => this.netOfPin.get(p.id) ?? -1)));
     const members = topology.threadMembers;
     // A wide net whose every thread is its own (no splitter joins it) is resolved on whole planes
@@ -426,7 +436,23 @@ export class KernelEngine {
     this.kparts = this.compileParts();
     this.flatten();
     this.listOscCandidates();
+    this.listReaders();
     this.load();
+  }
+
+  /** The parts a change of each net marks: its readers but the pins their parts call quiet (KernelPart.quiet) */
+  private listReaders(): void {
+    const start = new Int32Array(this.nets.length + 1);
+    const parts: number[] = [];
+    for (let ni = 0; ni < this.nets.length; ni++) {
+      for (let k = this.rdAllStart[ni]; k < this.rdAllStart[ni + 1]; k++) {
+        const ci = this.rdAllPart[k];
+        if (!this.kparts[ci]?.quiet?.includes(this.rdAllInput[k])) parts.push(ci);
+      }
+      start[ni + 1] = parts.length;
+    }
+    this.rdStart = start;
+    this.rdPart = Int32Array.from(parts);
   }
 
   /**
@@ -1260,6 +1286,7 @@ export class KernelEngine {
     this.kparts = this.compileParts();
     this.flatten();
     this.listOscCandidates();
+    this.listReaders();
     this.load();
   }
 
@@ -1515,6 +1542,7 @@ export class KernelEngine {
       const was = this.kparts[ci];
       this.kparts[ci] = hook.compile(this.components[ci], this.values, this.ios[ci]);
       if (was?.flat || this.kparts[ci]?.flat) this.flatten();
+      if (was?.quiet || this.kparts[ci]?.quiet) this.listReaders();
     }
     const candidate = !!(this.kparts[ci]?.oscillating || this.components[ci].state.oscillating);
     if (candidate !== this.oscCandidates.includes(ci)) this.listOscCandidates();

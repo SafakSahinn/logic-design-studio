@@ -113,6 +113,11 @@ export interface KernelPart {
   writeState?(state: Record<string, unknown>): void;
   /** The part oscillates (its state's oscillating, as its last evaluation left it): an IC whose inner run did not settle */
   oscillating?(): boolean;
+  /**
+   * Inputs whose change alone leaves the part as it is once it was evaluated (its evaluation would change no output and
+   * no state, as an edge-triggered register's data): a change of only these does not mark it
+   */
+  quiet?: readonly number[];
 }
 
 /**
