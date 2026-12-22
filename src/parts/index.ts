@@ -129,6 +129,7 @@ export {
   copyParts,
   createPart,
   getPart,
+  hdlTypeName,
   isClockPart,
   partCatalog,
   onSimulationRequest,

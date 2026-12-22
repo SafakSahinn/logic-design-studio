@@ -1,7 +1,7 @@
 // Push button: 1 while held down, 0 again when let go (Aşama 0 part, moved into the registry in
 // Aşama 7e-3b).
 import { registerNamespace } from '../../i18n';
-import { partNamespace, registerPart } from '../registry';
+import { hdlTypeName, partNamespace, registerPart } from '../registry';
 import { icInputBit } from '../shared/icInput';
 import { drawPushbutton } from './draw';
 import { PART_ID } from './id';
@@ -39,7 +39,7 @@ registerPart({
         if (out && !ctx.driven(out.id)) ctx.constant(out.id, comp.state.on ? 1 : 0, 1);
         return;
       }
-      const pn = ctx.name(`in_${comp.label || comp.type}`, 'in_sig');
+      const pn = ctx.name(`in_${comp.label || hdlTypeName(comp)}`, 'in_sig');
       ctx.port(pn, 'in', 1, { pins: comp.outputs.slice(0, 1).map((p) => p.id) });
       if (out) ctx.drive(out.id, pn);
     },

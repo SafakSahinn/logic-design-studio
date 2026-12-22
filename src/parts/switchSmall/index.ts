@@ -3,6 +3,7 @@
 import { registerNamespace } from '../../i18n';
 import { partNamespace, registerPart } from '../registry';
 import { icInputBit } from '../shared/icInput';
+import { PART_ID as SWITCH_ID } from '../switch/id';
 import { floatingSwitchState, pokeSwitchBit, switchBits, switchStateFor } from '../switch/model';
 import { drawSwitchSmall } from './draw';
 import { PART_ID } from './id';
@@ -66,7 +67,8 @@ registerPart({
         if (out && !ctx.driven(out.id)) ctx.constant(out.id, comp.state.on ? 1 : 0, 1);
         return;
       }
-      const pn = ctx.name(`in_${comp.label || comp.type}`, 'in_sig');
+      // Unlabelled it is named as the switch is (in_switch)
+      const pn = ctx.name(`in_${comp.label || SWITCH_ID}`, 'in_sig');
       ctx.port(pn, 'in', 1, { pins: comp.outputs.slice(0, 1).map((p) => p.id) });
       if (out) ctx.drive(out.id, pn);
     },

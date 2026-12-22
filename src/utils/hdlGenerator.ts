@@ -3,7 +3,7 @@ import { numberToBits } from '../types/logic';
 import { getLogicalConnections } from './wiringEngine';
 import { wallClockNow } from './circuitEngine';
 import { getSubcircuitDefinition, subcircuitPortWidth } from './subcircuitManager';
-import { getPart, partName, type HdlBit, type HdlPortContext, type PartId } from '../parts';
+import { getPart, hdlTypeName, partName, type HdlBit, type HdlPortContext, type PartId } from '../parts';
 import { te } from './engineText';
 
 /*
@@ -421,8 +421,12 @@ function buildModule(
     (c) => !isHdlInput(c) && !isHdlOutput(c) && !isHdlPassive(c)
   );
   const compNames = new Map<string, string>();
-  // Short block prefix so pin suffixes (_q0, _cout ...) survive in the signal names
-  for (const c of internalComps) compNames.set(c.id, baseIdentifier(c.label || c.type, c.type.toLowerCase()).slice(0, 24).replace(/_$/, ''));
+  // Short block prefix so pin suffixes (_q0, _cout ...) survive in the signal names (a compact variant is named as its
+  // base part)
+  for (const c of internalComps) {
+    const type = hdlTypeName(c);
+    compNames.set(c.id, baseIdentifier(c.label || type, type.toLowerCase()).slice(0, 24).replace(/_$/, ''));
+  }
 
   // A bus bit (splitter thread) driven only by 1-bit tri-state outputs that sit on different wires: like
   // a 1-bit tri-state net, they all drive one shared signal (otherwise only the first would be read)

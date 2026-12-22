@@ -37,6 +37,7 @@ import { setIcWarmStarts } from '../../src/kernel/ic';
 import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit, subcircuitIsPure } from '../../src/utils/subcircuitManager';
 import type { CustomSubcircuit } from '../../src/types/circuit';
 import { widthMask } from '../../src/kernel/types';
+import { generateVerilog, generateVHDL } from '../../src/utils/hdlGenerator';
 import type { ArithSpec } from '../../src/parts/shared/arithPart';
 import { adderSpec } from '../../src/parts/adder/model';
 import { subtractorSpec } from '../../src/parts/subtractor/model';
@@ -1920,6 +1921,8 @@ const ioSrcCases: string[] = [];
  */
 const compactCases: string[] = [];
 const compactMismatch: string[] = [];
+const compactHdlMismatch: string[] = [];
+let compactHdl = 0;
 const compactUsed = new Map<string, number>();
 {
   const COMPACT_OF = new Map(allParts().flatMap((d) => (d.variantOf ? [[d.variantOf as string, d.id as string] as const] : [])));
@@ -1932,6 +1935,25 @@ const compactUsed = new Map<string, number>();
       cs.map((c) => [c.id, c.state, c.inputs.map((q) => [q.id, q.value, q.bits, q.width]), c.outputs.map((q) => [q.id, q.value, q.bits, q.width])]),
       ws.map((w) => [w.id, w.value, w.bits]),
     ]);
+  // The HDL of a circuit, Verilog and VHDL, without the comment lines (they name each part's own type)
+  const hdlOf = (cs: C[], ws: W[]) =>
+    [generateVerilog('cv', cs, ws), generateVHDL('cv', cs, ws)].map((t) => t.split('\n').filter((l) => !/^\s*(\/\/|--)/.test(l)).join('\n'));
+  // Labelled as created, and unlabelled (the names then come from the part's type)
+  const unlabelled = (cs: C[]) => cs.map((c) => ({ ...c, label: '' }));
+  const sameHdl = (name: string, full: C[], small: C[], ws: W[]) => {
+    compactHdl++;
+    for (const [f, s, how] of [[full, small, 'labelled'], [unlabelled(full), unlabelled(small), 'unlabelled']] as const) {
+      const [a, b] = [hdlOf(f, ws), hdlOf(s, ws)];
+      for (let i = 0; i < 2; i++) {
+        if (a[i] === b[i]) continue;
+        const la = a[i].split('\n');
+        const lb = b[i].split('\n');
+        const at = la.findIndex((l, j) => l !== lb[j]);
+        compactHdlMismatch.push(`${name} ${how} ${i ? 'VHDL' : 'Verilog'}: ${la[at]?.trim()} | ${lb[at]?.trim()}`);
+        return;
+      }
+    }
+  };
   const valueTrace = (comps: C[], wires: W[], ticks: number, between: Between): string[] => {
     resetDet(7);
     let s = simulateCircuit(comps, wires, undefined, FAST);
@@ -1984,6 +2006,16 @@ const compactUsed = new Map<string, number>();
     const compact = valueTrace(small, wires, 24, between);
     const at = full.findIndex((x, i) => x !== compact[i]);
     if (at >= 0) compactMismatch.push(`${name} t${at}`);
+    // The same HDL as the full-size circuit (an unlabelled compact part is named as its base part)
+    sameHdl(name, comps, small, wires);
+  }
+  // The small switch (a part of its own, not a variant) against the switch, plain and three-state
+  for (const tri of [false, true]) {
+    const sw = createComponentInstance('switch' as never, 0, 0, undefined, 'cvs_sw');
+    const full = [tri ? getComponentAttributes('switch' as never).find((a) => a.key === 'pinTristate')!.set!(sw, 'tristate', [])!.comp : sw, createComponentInstance('led' as never, 400, 0, undefined, 'cvs_led')];
+    const ws: W[] = [{ id: 'cvs_w0', fromCompId: 'cvs_sw', fromPinId: full[0].outputs[0].id, toCompId: 'cvs_led', toPinId: full[1].inputs[0].id, value: 0 } as W];
+    const small = [updatePinPositions({ ...full[0], type: 'switchSmall' as never }), full[1]];
+    sameHdl(`cvs ${tri ? 'three-state' : 'plain'} switchSmall`, full, small, ws);
   }
 }
 
@@ -2120,7 +2152,9 @@ for (const [group, cases] of [['dip', dipCases], ['steady sources', steadyCases]
   if (missing.length > 0) console.log(`  not in any circuit: ${missing.map((d) => d.id).join(', ')}`);
   if (compactCases.length > 0 && missing.length > 0) process.exitCode = 1;
   for (const m of compactMismatch.slice(0, 10)) console.log(`  COMPACT DIFF ${m}`);
-  if (n > 0 || compactMismatch.length > 0) process.exitCode = 1;
+  console.log(`  HDL (Verilog, VHDL): ${compactHdl} circuits, ${compactHdlMismatch.length} differ from the full-size parts`);
+  for (const m of compactHdlMismatch.slice(0, 10)) console.log(`  COMPACT HDL DIFF ${m}`);
+  if (n > 0 || compactMismatch.length > 0 || compactHdlMismatch.length > 0) process.exitCode = 1;
 }
 // The arithmetic fast paths: every width takes defined operands and gives what compute gives
 {

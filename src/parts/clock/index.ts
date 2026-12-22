@@ -2,7 +2,7 @@
 // All clocks share the simulation's one tick count; the run loop ticks each at its own rate or the global one.
 // Moved into the registry in Aşama 7e-3a.
 import { registerNamespace } from '../../i18n';
-import { partNamespace, registerPart } from '../registry';
+import { hdlTypeName, partNamespace, registerPart } from '../registry';
 import { icInputBit } from '../shared/icInput';
 import { drawClock } from './draw';
 import { PART_ID } from './id';
@@ -89,7 +89,7 @@ registerPart({
   hdlIo: {
     role: 'input',
     ports(comp, ctx) {
-      const label = comp.label || comp.type;
+      const label = comp.label || hdlTypeName(comp);
       const pn = ctx.name(/clk|saat|clock/i.test(label) ? label : `clk_${label}`, 'clk');
       const out = comp.outputs[0];
       ctx.port(pn, 'in', 1, { pins: out ? [out.id] : [] });

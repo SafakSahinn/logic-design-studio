@@ -955,6 +955,14 @@ export function getPart(type: string): PartDefinition | undefined {
   return parts.get(type);
 }
 
+/**
+ * The type a part's HDL names are built from when it has no label: a compact variant's base part (an unlabelled small
+ * push button is in_pushbutton, as the push button is), else its own type
+ */
+export function hdlTypeName(comp: { type: string }): string {
+  return parts.get(comp.type)?.variantOf ?? comp.type;
+}
+
 /** A clock: a part whose ticks share the simulation's one tick count (see PartTick.count) */
 export function isClockPart(type: string): boolean {
   return !!parts.get(type)?.tick?.count;

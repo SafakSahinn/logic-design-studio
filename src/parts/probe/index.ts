@@ -2,7 +2,7 @@
 // in the chosen base (Aşama 0 part, moved into the registry in Aşama 7e-3c). Its pin takes the width of its net.
 import { registerNamespace } from '../../i18n';
 import type { SignalValue } from '../../types/logic';
-import { partNamespace, registerPart } from '../registry';
+import { hdlTypeName, partNamespace, registerPart } from '../registry';
 import { radixAttribute } from '../shared/radix';
 import { drawProbe } from './draw';
 import { PART_ID } from './id';
@@ -30,7 +30,7 @@ registerPart({
     ports(comp, ctx) {
       const pin = comp.inputs[0];
       if (!pin) return;
-      const pn = ctx.name(`out_${comp.label || comp.type}`, 'out_sig');
+      const pn = ctx.name(`out_${comp.label || hdlTypeName(comp)}`, 'out_sig');
       const width = (pin.width ?? 1) > 1 ? pin.width! : Math.max(1, ctx.netWidth(pin.id));
       ctx.port(pn, 'out', width, { pins: [pin.id] });
       ctx.assign(pn, width > 1 ? ctx.readBits(pin.id, width) : ctx.read(pin.id));

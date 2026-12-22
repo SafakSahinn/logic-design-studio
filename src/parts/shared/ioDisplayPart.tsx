@@ -5,7 +5,7 @@ import { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import type { PartId } from '../ids';
 import type { DrawContext, HdlPortContext, PartAttribute } from '../registry';
-import { partNamespace } from '../registry';
+import { hdlTypeName, partNamespace } from '../registry';
 import { IO_MAX_SIZE, type IoConfig, getIoConfig, matrixDots, reconfigureDisplay, segmentsLit } from './ioDisplay';
 import en from './locales/display.en.json';
 import tr from './locales/display.tr.json';
@@ -109,7 +109,7 @@ export function colorRow(def: string): PartAttribute {
  * group of 1-bit inputs (7-segment, separated LED bar) is one vector, bit i = input i.
  */
 export function displayPorts(comp: CircuitComponentInstance, ctx: HdlPortContext, prefix: string, groups: { suffix: string; pins: CircuitComponentInstance['inputs'] }[]): void {
-  const label = comp.label || comp.type;
+  const label = comp.label || hdlTypeName(comp);
   for (const g of groups) {
     if (g.pins.length === 0) continue;
     const pn = ctx.name(`${prefix}_${label}${g.suffix ? `_${g.suffix}` : ''}`, 'out_sig');
