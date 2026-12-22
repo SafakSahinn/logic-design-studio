@@ -19,7 +19,7 @@ export const BLOCKS_C = String.raw`// Falling blocks for the RV32I Game Console.
 #ifdef LDS_TEST
 #define FRAME_CYCLES 0 /* the tests run it as fast as the circuit goes */
 #else
-#define FRAME_CYCLES 300 /* clock cycles a frame */
+#define FRAME_CYCLES 150 /* clock cycles a frame: about six frames a second at the ~1 kHz the game console runs at in the app */
 #endif
 #define FALL_FRAMES 4 /* frames a row while nothing is pressed */
 

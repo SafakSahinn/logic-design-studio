@@ -13,7 +13,7 @@ export const SNAKE_C = String.raw`// Snake for the RV32I Game Console.
 #ifdef LDS_TEST
 #define STEP_CYCLES 0 /* the tests run it as fast as the circuit goes */
 #else
-#define STEP_CYCLES 1000 /* clock cycles a step: two or three steps a second */
+#define STEP_CYCLES 250 /* clock cycles a step: about four steps a second at the ~1 kHz the game console runs at in the app */
 #endif
 
 enum { WALL = LDS_GRAY, BODY = LDS_GREEN, HEAD = LDS_LIME, FOOD = LDS_RED };

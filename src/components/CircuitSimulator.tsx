@@ -364,6 +364,10 @@ const compactNameOf = (type: string): { label: string; badge?: string } | undefi
 // caught up (a hidden window's pause is not), the tolerance two ticks of different rates count as one step within, and
 // the least time a step is taken to cost
 const CLOCK_FRAME_BUDGET_MS = 10;
+// While the run falls behind, a batch may take up to this long: twice the time React takes to show a batch, so a large
+// circuit (an RV32I processor, whose canvas takes ~15 ms to show) spends most of the time running rather than drawing,
+// still showing at least about 20 times a second (v2.0)
+const CLOCK_BEHIND_BUDGET_MS = 33;
 const CLOCK_MAX_FRAME_MS = 100;
 const CLOCK_EPS_MS = 1e-6;
 const CLOCK_MIN_STEP_MS = 0.001;
@@ -395,6 +399,8 @@ type ClockBatch = {
   abandoned?: boolean;
   /** The frame time the batch was made at (the real-speed window counts its ticks only if it began by then) */
   born?: number;
+  /** The time its run took (ms), set by the first run */
+  spent?: number;
   /** The RV32I debugger (C-5b): the PC before the batch and after its run, and the breakpoint the run stopped at */
   pcFrom?: number | null;
   pcTo?: number | null;
@@ -1265,6 +1271,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       windowFrom = cut;
       windowTicks.clear();
     };
+    // The average time React takes to show a batch, and whether the last batch fell behind its ticks
+    let showCost: number | undefined;
+    let behind = false;
     let frame = requestAnimationFrame(function run(now) {
       frame = requestAnimationFrame(run);
       const phases = clockPhaseRef.current;
@@ -1281,6 +1290,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         // A batch not run by now never changes the parts: its ticks come again
         const settled = clockBatchRef.current;
         if (settled.done === undefined) settled.abandoned = true;
+        // How long showing a batch takes (its whole turn less its run), and whether the run is behind its ticks
+        if (!settled.abandoned && settled.spent !== undefined && settled.born !== undefined) {
+          const shown = Math.max(0, now - settled.born - settled.spent);
+          showCost = showCost === undefined ? shown : (3 * showCost + shown) / 4;
+          behind = (settled.done ?? 0) < settled.ats.length || !settled.complete;
+        }
         countTicks(settled, settleClockBatch(phases, settled));
         clockBatchRef.current = null;
         // The RV32I debugger: the PC the run left, and a breakpoint it stopped at ends the run here
@@ -1300,8 +1315,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       // maxSteps bounds the steps that only tick. While the chronogram records, a frame takes one change of level, as
       // the chronogram records what each render shows
       const next = rates.map((hz) => ({ hz, half: 500 / hz, at: 500 / hz - (phases[hz] ?? 0) }));
-      const maxSims = chronoRecordingRef.current ? 1 : Math.max(1, Math.floor(CLOCK_FRAME_BUDGET_MS / simCostRef.current));
-      const maxSteps = Math.max(maxSims, Math.min(CLOCK_MAX_STEPS, Math.floor(CLOCK_FRAME_BUDGET_MS / tickCostRef.current)));
+      // Behind its ticks, a batch runs for twice the time showing one takes (within CLOCK_BEHIND_BUDGET_MS)
+      const budget = behind && showCost !== undefined ? Math.min(CLOCK_BEHIND_BUDGET_MS, Math.max(CLOCK_FRAME_BUDGET_MS, 2 * showCost)) : CLOCK_FRAME_BUDGET_MS;
+      const maxSims = chronoRecordingRef.current ? 1 : Math.max(1, Math.floor(budget / simCostRef.current));
+      const maxSteps = Math.max(maxSims, Math.min(CLOCK_MAX_STEPS, Math.floor(budget / tickCostRef.current)));
       const batch: ClockBatch = { rates, dt, ats: [], ticks: [], complete: true, born: now, pcFrom: rv32iLastPcRef.current };
       const watch = rv32iWatchRef.current;
       const steps: Set<string>[][] = [];
@@ -1409,6 +1426,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           if (watch) batch.pcTo = lastPc;
           batch.done = done;
           if (measure) {
+            batch.spent = performance.now() - began;
             if (ran > 0) simCostRef.current = Math.max(CLOCK_MIN_STEP_MS, (simCostRef.current + simTime / ran) / 2);
             const tickTime = (performance.now() - began - simTime) / done;
             tickCostRef.current = Math.max(CLOCK_MIN_STEP_MS, (tickCostRef.current + tickTime) / 2);
