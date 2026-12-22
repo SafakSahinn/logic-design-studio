@@ -144,11 +144,22 @@
     }
   },
   "fast": {
-    "text": "Program yüklendi. Şablon hızlı mod dışında çok yavaş çalışır ('zamanlı' modda yaklaşık 30 Hz).",
-    "switch": "Hızlı moda geç",
+    "text": "Program yüklendi. Şablon bu ayarlarla çok yavaş çalışır (zamanlama: {{timing}}, saat: {{clock}}).",
+    "switch": "Hızlı moda geç (saat {{clock}})",
     "keep": "Böyle kalsın",
     "never": "Bir daha sorma",
-    "neverTitle": "Bundan sonra her yüklemede zamanlama olduğu gibi kalsın",
-    "switched": "Hızlı mod açık"
+    "neverTitle": "Bundan sonra her yüklemede zamanlama ve saat olduğu gibi kalsın",
+    "switched": "Hızlı mod açık, saat {{clock}}",
+    "timing": {
+      "unit": "birim gecikme",
+      "timed": "zamanlı",
+      "fast": "hızlı"
+    }
+  },
+  "halt": {
+    "exit": "Program bitti, çıkış kodu {{code}}",
+    "ecall": "Program ECALL komutunda durdu",
+    "ebreak": "Program EBREAK komutunda durdu",
+    "tip": "RV32I işlemcisi durdu; programı yeniden çalıştırmak için RESET'e basın"
   }
 }

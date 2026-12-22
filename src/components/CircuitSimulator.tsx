@@ -259,7 +259,9 @@ import { HdlFpgaTab } from '../fpga/ui/HdlFpgaTab';
 import type { BoardMapping } from '../fpga';
 import { readSheetMappings } from '../fpga/map/persist';
 import { RV32I_PROGRAM_NAMESPACE, parseRv32iProgram, serializeRv32iProgram, type Rv32iProgram } from '../rv32iProgram';
+import { FAST_CLOCK_HZ as RV32I_FAST_CLOCK_HZ } from '../rv32iProgram/speed';
 import { ProgramDialog as Rv32iProgramDialog } from '../rv32iProgram/ui/ProgramDialog';
+import { haltMessage, rv32iHaltOf } from '../rv32iProgram/halt';
 import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iImageResult } from '../rv32iProgram/load';
 import {
   runCircuitTestbench,
@@ -749,6 +751,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // The C / C++ program window of the RV32I template (v2.0 step C-3c-2)
   const [showRv32iProgram, setShowRv32iProgram] = useState<boolean>(false);
   const { t: tRv32iProgram } = useTranslation(RV32I_PROGRAM_NAMESPACE);
+  // How the program on the canvas's RV32I template ended (C-4c): shown in the status bar (desktop), the timing toolbar
+  // (web) and the program window until RESET
+  const rv32iHalt = useMemo(() => rv32iHaltOf(components), [components]);
+  const rv32iHaltNote = (() => {
+    if (!rv32iHalt) return null;
+    const m = haltMessage(rv32iHalt);
+    return { text: tRv32iProgram(m.key, m.params), tip: tRv32iProgram('halt.tip'), ok: rv32iHalt.cause === 'exit' && rv32iHalt.code === 0 };
+  })();
   const canvasCoveredRef = useRef(false);
   canvasCoveredRef.current = showFpgaDialog || showHdlModal || showRv32iProgram;
   const [fpgaMappings, setFpgaMappings] = useState<Record<string, BoardMapping>>({});
@@ -6344,6 +6354,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               {isRunning ? tc('status.running') : tc('status.paused')}
             </span>
           </div>
+          {rv32iHaltNote && (
+            <span data-status-rv32i-halt title={rv32iHaltNote.tip} className={`font-bold cursor-help ${rv32iHaltNote.ok ? 'text-emerald-600' : 'text-amber-600'}`}>
+              {rv32iHaltNote.text}
+            </span>
+          )}
 
           <div className={`w-[1px] h-3.5 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
 
@@ -7044,6 +7059,17 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   className={`px-1.5 text-[11px] font-semibold cursor-help ${cadTheme === 'dark' ? 'text-amber-400' : 'text-amber-600'}`}
                 >
                   {clockLagNote.text}
+                </span>
+              )}
+              {rv32iHaltNote && (
+                <span
+                  data-web-rv32i-halt
+                  title={rv32iHaltNote.tip}
+                  className={`px-1.5 text-[11px] font-semibold cursor-help ${
+                    rv32iHaltNote.ok ? (cadTheme === 'dark' ? 'text-emerald-400' : 'text-emerald-600') : cadTheme === 'dark' ? 'text-amber-400' : 'text-amber-600'
+                  }`}
+                >
+                  {rv32iHaltNote.text}
                 </span>
               )}
             </div>
@@ -11640,7 +11666,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
 
       {showRv32iProgram && (
-        <Rv32iProgramDialog program={rv32iProgram} setProgram={setRv32iProgram} circuitName={selectedPresetId ? currentCircuitName : null} dark={cadTheme === 'dark'} onClose={() => setShowRv32iProgram(false)} onLoadElf={handleLoadRv32iElf} timing={simSettings.timing} onFastMode={() => changeSimSettings({ timing: 'fast' })} />
+        <Rv32iProgramDialog program={rv32iProgram} setProgram={setRv32iProgram} circuitName={selectedPresetId ? currentCircuitName : null} dark={cadTheme === 'dark'} onClose={() => setShowRv32iProgram(false)} onLoadElf={handleLoadRv32iElf} timing={simSettings.timing} clockHz={clockHz} halt={rv32iHalt} onFastMode={() => {
+          changeSimSettings({ timing: 'fast' });
+          setClockHz(RV32I_FAST_CLOCK_HZ);
+        }} />
       )}
 
       {showFpgaDialog && (

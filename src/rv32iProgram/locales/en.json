@@ -144,11 +144,22 @@
     }
   },
   "fast": {
-    "text": "Program loaded. Outside fast mode the template runs very slowly (about 30 Hz in 'timed' mode).",
-    "switch": "Switch to fast mode",
+    "text": "Program loaded. The template runs very slowly with these settings (timing: {{timing}}, clock: {{clock}}).",
+    "switch": "Switch to fast mode ({{clock}} clock)",
     "keep": "Keep it",
     "never": "Don't ask again",
-    "neverTitle": "Keep the timing as it is after every load from now on",
-    "switched": "Fast mode is on"
+    "neverTitle": "Keep the timing and the clock as they are after every load from now on",
+    "switched": "Fast mode is on, clock {{clock}}",
+    "timing": {
+      "unit": "unit delay",
+      "timed": "timed",
+      "fast": "fast"
+    }
+  },
+  "halt": {
+    "exit": "Program ended, exit code {{code}}",
+    "ecall": "Program stopped at ECALL",
+    "ebreak": "Program stopped at EBREAK",
+    "tip": "The RV32I processor halted; press RESET to run the program again"
   }
 }

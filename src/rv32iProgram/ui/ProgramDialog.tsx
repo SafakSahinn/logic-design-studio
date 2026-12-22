@@ -15,18 +15,22 @@
 //
 // "Load into circuit" (C-4b) puts the last compile's ELF into the template's ROM and RAM and resets the processor;
 // "Load after compiling" (on by default) does it after every successful compile, and "Load ELF…" loads a file from
-// disk (the web build too). After a load outside fast mode a bar offers to switch to it, as the template crawls in
-// the other modes; "Don't ask again" is remembered.
+// disk (the web build too). After a load outside fast mode, or with a slow clock, a bar offers fast mode at the
+// highest clock rate, as the template crawls otherwise; "Don't ask again" is remembered. When the program ends, the
+// bar says how (C-4c): its exit code, or the ECALL / EBREAK it stopped at.
 //
 // The program belongs to the circuit and the caller keeps it; every change goes through rv32iProgramReducer. Typing
 // is held in a local draft and handed over after a short pause (and before any other action), so the large canvas
 // component does not render on every key.
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Ban, ChevronDown, ChevronRight, Code2, Cpu, Download, ExternalLink, FilePlus2, FileUp, FolderOpen, Gauge, Link2, Pencil, RefreshCw, Save, Trash2, Unlink, Upload, X } from 'lucide-react';
+import { Ban, ChevronDown, ChevronRight, CircleStop, Code2, Cpu, Download, ExternalLink, FilePlus2, FileUp, FolderOpen, Gauge, Link2, Pencil, RefreshCw, Save, Trash2, Unlink, Upload, X } from 'lucide-react';
 import i18n from '../../i18n';
 import { MAX_ELF_FILE_BYTES, SOC_NAMESPACE } from '../../soc';
+import { haltMessage, type Rv32iHalt } from '../halt';
 import type { Rv32iImageResult, Rv32iLoadProblem } from '../load';
+import { FAST_CLOCK_HZ, runsSlowly } from '../speed';
+import { formatHz } from '../../parts/clock/model';
 import { saveBinaryFile, saveTextFile } from '../../parts/shared/cExport';
 import {
   RV32I_OPTIMIZATIONS,
@@ -136,9 +140,13 @@ export interface ProgramDialogProps {
    * it the window has no load controls.
    */
   onLoadElf?(elf: Uint8Array): Rv32iImageResult;
-  /** The canvas timing mode: a load outside 'fast' offers onFastMode */
+  /** The canvas timing mode and clock rate: a load while the template runs slowly offers onFastMode (speed.ts) */
   timing?: 'unit' | 'timed' | 'fast';
+  clockHz?: number;
+  /** Fast mode with the clock at FAST_CLOCK_HZ */
   onFastMode?(): void;
+  /** How the program on the template ended; null while it runs */
+  halt?: Rv32iHalt | null;
 }
 
 export function ProgramDialog(props: ProgramDialogProps): ReactNode {
@@ -276,6 +284,8 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
     writeFlag(LOAD_AFTER_COMPILE_KEY, on);
   };
   const [fastOffer, setFastOffer] = useState(false);
+  const { timing = 'fast', clockHz = FAST_CLOCK_HZ } = props;
+  const slow = runsSlowly(timing, clockHz);
   const problemText = (p: Rv32iLoadProblem): string =>
     p.code === 'elf' ? i18n.t(`${SOC_NAMESPACE}:elf.error.${p.elf.code}`, p.elf.args) : t(`load.error.${p.code}`, 'params' in p ? p.params : {});
   /** Loads the ELF (`file`: the name of a file from disk); the outcome as a notice */
@@ -286,7 +296,7 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
       setFastOffer(false);
       return { tone: 'err', text: problemText(r.problem) };
     }
-    if (props.timing !== 'fast' && onFastMode && readFlag(FAST_OFFER_KEY, true)) setFastOffer(true);
+    if (slow && onFastMode && readFlag(FAST_OFFER_KEY, true)) setFastOffer(true);
     const params = { rom: r.image.romBytes, ram: r.image.ramBytes, file: file ?? '' };
     return { tone: 'ok', text: t(file ? 'load.doneFile' : 'load.done', params) };
   };
@@ -304,10 +314,12 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
   const switchToFast = () => {
     onFastMode?.();
     setFastOffer(false);
-    setNotice({ tone: 'ok', text: t('fast.switched') });
+    setNotice({ tone: 'ok', text: t('fast.switched', { clock: formatHz(FAST_CLOCK_HZ) }) });
   };
-  // A switch to fast mode made elsewhere answers the offer too
-  const showFastOffer = fastOffer && props.timing !== 'fast';
+  // The same settings made elsewhere answer the offer too
+  const showFastOffer = fastOffer && slow;
+  const halted = props.halt ? haltMessage(props.halt) : null;
+  const haltOk = props.halt?.cause === 'exit' && props.halt.code === 0;
 
   const summary = (r: Rv32iCompileResult): Notice => {
     const errors = r.diagnostics.filter((d) => d.severity === 'error').length;
@@ -686,6 +698,11 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
           {notice.text}
         </span>
       )}
+      {halted && (
+        <span {...hook('halt')} title={t('halt.tip')} className={`inline-flex items-center gap-1 text-[11px] font-semibold ${haltOk ? c.ok : c.warn}`}>
+          <CircleStop size={13} /> {t(halted.key, halted.params)}
+        </span>
+      )}
       <span className="flex-1" />
       <span className="text-[11px] inline-flex items-center gap-1">
         {statusLine()}
@@ -1031,11 +1048,11 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
         {showFastOffer && (
           <div {...hook('fast-offer')} className={`px-4 py-1.5 border-t flex flex-wrap items-center gap-2 text-[11px] ${c.head}`}>
             <span className={`inline-flex items-center gap-1 ${c.warn}`}>
-              <Gauge size={13} /> {t('fast.text')}
+              <Gauge size={13} /> {t('fast.text', { timing: t(`fast.timing.${timing}`), clock: formatHz(clockHz) })}
             </span>
             <span className="flex-1" />
             <button type="button" {...hook('fast-switch')} className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold cursor-pointer bg-blue-600 hover:bg-blue-500 text-white" onClick={switchToFast}>
-              {t('fast.switch')}
+              {t('fast.switch', { clock: formatHz(FAST_CLOCK_HZ) })}
             </button>
             <button type="button" {...hook('fast-keep')} className={btn} onClick={() => setFastOffer(false)}>
               {t('fast.keep')}

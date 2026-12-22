@@ -5,6 +5,7 @@
 //   4. dictionaries: every problem code has an en and a tr message with the same placeholders
 //   5. loading into the template (C-4b): ROM / RAM pages of a program image, its range checks, the template's
 //      ROM / RAM found on a canvas and given the image, RESET putting it back
+//      and how a program ended (C-4c), read from the template after a run on the canvas engine
 //   6. with clang installed: the default main.c compiles without a diagnostic at every level, and runs to EXIT 0
 //      from the ROM / RAM pages the load makes
 import { createRequire } from 'node:module';
@@ -33,7 +34,10 @@ import { findRv32iTemplate, rv32iImage, rv32iImageFromElf, withLoadedPagesRestor
 // a localStorage for the subcircuit library, and the engine before the template, which its preset list builds
 // (as tests/rv32i/lockstep.ts)
 import '../fast-diff/det';
-import '../../src/utils/circuitEngine';
+import { createClockRunner, simulateCircuit } from '../../src/utils/circuitEngine';
+import { registerSubcircuit } from '../../src/utils/subcircuitManager';
+import { FAST_CLOCK_HZ, runsSlowly } from '../../src/rv32iProgram/speed';
+import { haltMessage, rv32iHaltOf } from '../../src/rv32iProgram/halt';
 import { rv32iTemplate } from '../../src/presets/rv32i/template';
 import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
 import type { ProgramImage } from '../../src/soc/program';
@@ -178,7 +182,7 @@ for (const k of ['outside', 'entry', 'empty', 'noTemplate', 'manyTemplates']) {
   const t = lookup(tr, `load.error.${k}`);
   check(`message load.error.${k} in en and tr, same placeholders`, typeof e === 'string' && typeof t === 'string' && holes(e) === holes(t), { e, t });
 }
-for (const k of ['load.run', 'load.file', 'load.afterCompile', 'load.done', 'load.doneFile', 'load.readError', 'fast.text', 'fast.switch', 'fast.keep', 'fast.never', 'fast.switched']) {
+for (const k of ['load.run', 'load.file', 'load.afterCompile', 'load.done', 'load.doneFile', 'load.readError', 'fast.text', 'fast.switch', 'fast.keep', 'fast.never', 'fast.switched', 'fast.timing.unit', 'fast.timing.timed', 'fast.timing.fast', 'halt.exit', 'halt.ecall', 'halt.ebreak', 'halt.tip']) {
   const e = lookup(en, k);
   const t = lookup(tr, k);
   check(`message ${k} in en and tr, same placeholders`, typeof e === 'string' && typeof t === 'string' && holes(e) === holes(t), { e, t });
@@ -237,6 +241,39 @@ const image = (chunks: ReturnType<typeof chunk>[], entry = 0): ProgramImage => (
       check('reset: a written RAM gets the loaded contents back', byId([...back], 'rv_dmem').state.memPages === img.ram && byId([...back], 'rv_imem') === byId(ran, 'rv_imem'));
     }
   }
+}
+
+// How a program ended: the template run in fast mode until it halts
+{
+  const fast = { timing: 'fast' } as const;
+  const t = rv32iTemplate();
+  t.subcircuits.forEach(registerSubcircuit);
+  const endOf = (words: number[], ticks = 24) => {
+    const loaded = withRv32iImage(t.components, { rom: { '0': [...words, ...new Array<number>(MEM_PAGE_SIZE - words.length).fill(0)] }, ram: {}, romBytes: 4 * words.length, ramBytes: 0, entry: 0 });
+    if (!Array.isArray(loaded)) throw new Error('no template');
+    const first = simulateCircuit(loaded, t.wires, undefined, fast);
+    const runner = createClockRunner();
+    runner.resume(first.components, first.wires, fast);
+    let comps = first.components;
+    for (let i = 0; i < ticks; i++) if (runner.tick().levelChanged) comps = runner.run().components;
+    return { halt: rv32iHaltOf(comps), comps };
+  };
+  // lui t0, 0xf0000; addi a0, zero, code; sw a0, 16(t0); j .
+  const exitWith = (code: number) => [0xf00002b7, (((code & 0xfff) << 20) | 0x513) >>> 0, 0x00a2a823, 0x0000006f];
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const e0 = endOf(exitWith(0));
+  check('halt: EXIT 0', same(e0.halt, { cause: 'exit', code: 0 }), e0.halt);
+  const e3 = endOf(exitWith(-3)).halt;
+  check('halt: a negative exit code is signed', same(e3, { cause: 'exit', code: -3 }), e3);
+  const ec = endOf([0x00000013, 0x00000073]).halt;
+  check('halt: ECALL', same(ec, { cause: 'ecall' }), ec);
+  const eb = endOf([0x00100073]).halt;
+  check('halt: EBREAK', same(eb, { cause: 'ebreak' }), eb);
+  const loop = endOf([0x0000006f]).halt;
+  check('halt: null while the program runs', loop === null, loop);
+  check('halt: null without a template', rv32iHaltOf([]) === null && rv32iHaltOf(e0.comps.filter((c) => c.id !== 'rv_dmem')) === null);
+  check('speed: slow outside fast mode or with a low clock', runsSlowly('timed', 1e6) && runsSlowly('fast', 1) && !runsSlowly('fast', FAST_CLOCK_HZ));
+  check('halt: the messages carry the code', same(haltMessage({ cause: 'exit', code: 7 }), { key: 'halt.exit', params: { code: 7 } }) && haltMessage({ cause: 'ebreak' }).key === 'halt.ebreak');
 }
 
 // ---- 6. the default program, compiled
