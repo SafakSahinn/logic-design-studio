@@ -25,6 +25,7 @@ import { Machine, cellsOf, compile, outputOf, repoRoot, screenText } from './har
 import { G3D_CMD, g3dCommand, type G3dEntry, type G3dPartState, type G3dRun } from '../../src/parts/graphics3d/model';
 import { g3dRender } from '../../src/parts/graphics3d/render';
 import { RV32I_GAME_G3D } from '../../src/presets/rv32i/memoryMap';
+import { brick, brickPace, brickSteps } from './brick';
 
 type C = CircuitComponentInstance;
 const [rootArg, job] = process.argv.slice(2);
@@ -902,6 +903,11 @@ const perFrame: [string, number][] = [];
 const jobs: Record<string, () => Promise<void>> = { snake, blocks, samples, skeleton, harmless, layout, g3d, expansion };
 jobs.bricks = bricks;
 jobs['bricks-engine'] = bricksEngine;
+// the Brick Game device (brick.ts)
+const brickContext = { root, check, notes, timed };
+jobs.brick = () => brick(brickContext);
+jobs.brickPace = () => brickPace(brickContext);
+jobs.brickSteps = () => brickSteps(brickContext);
 try {
   if (!jobs[job]) throw new Error(`no job ${job}`);
   await jobs[job]();
