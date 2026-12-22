@@ -11,6 +11,7 @@ import { partNamespace, registerPart, type PartAttrEdit, type SimContext } from 
 import { compileSimulate } from '../shared/simKernel';
 import { UART_DIV_MAX, UART_FIFO_DEPTHS, UART_POWER_ON, uartBaud, uartEdge, uartHostByte, uartOutputs } from './core';
 import { drawUart } from './draw';
+import { renderUartModule, UART_HDL_PORTS } from './hdl';
 import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
@@ -146,6 +147,27 @@ registerPart({
         return { key: `${comp.id}_${k}`, name: `${name} ${k.toUpperCase()}${w > 1 ? `[${w}]` : ''}`, kind: k === 'rx' ? ('input' as const) : ('output' as const), width: w, value };
       });
     },
+  },
+  // One module per divisor and FIFO depth (hdl.ts); an open RX reads the idle 1, open strobes 0
+  hdl(comp, ctx) {
+    const cfg = getUartConfig(comp);
+    const mod = ctx.module(`d${cfg.div}f${cfg.depth}`, `lds_uart_d${cfg.div}_f${cfg.depth}`, (lang, name) => renderUartModule(lang, name, cfg.div, cfg.depth));
+    const inAt = (k: string) => comp.inputs.findIndex((p) => uartPinKey(comp, p) === k);
+    const outAt = (k: string) => comp.outputs.findIndex((p) => uartPinKey(comp, p) === k);
+    ctx.comment(t('hdl.comment', { label: comp.label || comp.type, div: cfg.div, depth: cfg.depth }));
+    ctx.instance(
+      mod,
+      '',
+      UART_HDL_PORTS.map(([name, dir, w]): [string, string] => {
+        if (dir === 'out') {
+          const i = outAt(name);
+          return [name, i < 0 ? '' : ctx.output(i)];
+        }
+        const i = inAt(name);
+        if (i < 0) return [name, w > 1 ? ctx.concat(Array.from({ length: w }, () => ctx.bit(ctx.zero))) : name === 'rx' ? ctx.one : ctx.zero];
+        return [name, ctx.input(i, false, name === 'rx' ? ctx.one : undefined)];
+      }),
+    );
   },
   analysis: { role: 'sequential' },
   test: { hasState: true },

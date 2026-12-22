@@ -8,6 +8,7 @@ import { UART_POWER_ON, uartEdge, uartFrameBits, uartHostByte, uartOutputs, uart
 import { ATTR_BOLD, ATTR_DEFAULT, ATTR_INVERSE, attrBg, attrFg, termBlank, termFeedText, termResize, termRuns, termText, type TermOptions, type TermScreen } from '../../src/terminal/screen';
 import { TERM_CLEAR, inboxType, resetInboxForTests } from '../../src/terminal/inbox';
 import { keyToBytes, textToBytes } from '../../src/terminal/keys';
+import { generateVerilog, generateVHDL } from '../../src/utils/hdlGenerator';
 import { CIRCUIT_PRESETS, createComponentInstance, pinKey, setKernelRuns, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
 import { kernelSimulate } from '../../src/kernel/engine';
 import { configureUart } from '../../src/parts/uart/model';
@@ -339,6 +340,20 @@ const bytesOf = (s: string) => [...s].map((c) => c.charCodeAt(0));
   check('local echo writes typed bytes', termScreenOf(out2.find((c) => c.id === term.id)!).lines[0].t.startsWith('ab'));
   const out3 = both('window clear', noLoop.comps, noLoop.wires, 30, { 1: [term.id, bytesOf('ab')], 12: [term.id, [TERM_CLEAR]] });
   check('TERM_CLEAR blanks the screen', termScreenOf(out3.find((c) => c.id === term.id)!).lines[0].t.trim() === '');
+}
+
+// ---- HDL
+
+{
+  const p = CIRCUIT_PRESETS.find((x) => x.id === 'terminal_uart_echo')!;
+  const v = generateVerilog('echo', p.components, p.wires);
+  const h = generateVHDL('echo', p.components, p.wires);
+  check('HDL: a Verilog module for the UART', /module lds_uart_d4_f16 \(/.test(v) && /lds_uart_d4_f16 u_\w+/.test(v), v.slice(0, 400));
+  check('HDL: a VHDL entity for the UART', /entity lds_uart_d4_f16 is/.test(h) && /entity work\.lds_uart_d4_f16|: lds_uart_d4_f16|lds_uart_d4_f16 port map|work\.lds_uart_d4_f16/i.test(h));
+  check('HDL: the UART is not reported as missing', !/uart[^\n]*(no HDL|not convert)/i.test(v));
+  const u = createComponentInstance('uart' as never, 0, 0, '', 'hx');
+  const one = generateVerilog('one', [updatePinPositions(configureUart(u, { div: 7, depth: 1 }))], []);
+  check('HDL: divisor and depth in the module', /module lds_uart_d7_f1 /.test(one) && /16'd7/.test(one) && /16'd3/.test(one) && /\(txn < 1\)/.test(one), one.slice(0, 300));
 }
 
 // ---- Example circuits

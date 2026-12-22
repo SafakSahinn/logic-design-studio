@@ -30,5 +30,8 @@
     "totals": "gön. {{tx}}  alın. {{rx}}",
     "title": "UART 8N1, bit başına {{div}} saat çevrimi, {{depth}} baytlık FIFO'lar; {{tx}} bayt gönderildi, {{rx}} bayt alındı",
     "pins": "DIN (8 bit): WR'nin yazdığı bayt\nWR: yükselen CLK kenarında 1 ise DIN'i TX FIFO'ya koyar (doluysa kaybolur)\nRD: yükselen CLK kenarında 1 ise DOUT'taki baytı RX FIFO'dan alır, OVR / FERR'i siler\nDOUT (8 bit): alınan en eski bayt (yoksa 0)\nRXAV: alınmış bir bayt beklerken 1\nTXRDY: TX FIFO'da yazılacak yer varken 1\nTXBUSY: TX'te bir çerçeve varken ya da gönderilecek bayt beklerken 1\nOVR: taşma, RX FIFO doluyken bir bayt geldi ve kayboldu\nFERR: çerçeve hatası, bitiş biti 0 okundu (yanlış baud hızı ya da kesme)\nTX: seri çıkış, boştayken 1; karşı tarafın RX'ine bağlayın\nRX: seri giriş (bağlanmamışsa 1, boşta okunur); karşı tarafın TX'ine bağlayın\nSMP: alıcının RX'i okuduğu her kenardan sonra bir saat çevrimi 1 (başlangıç kontrolü, 8 veri biti, bitiş biti)\nCLK: her şey yükselen kenarında olur\nRST: 1 iken iki FIFO'yu boşaltır ve gönderimi hemen durdurur"
+  },
+  "hdl": {
+    "comment": "{{label}}: UART 8N1, bit başına {{div}} saat çevrimi, {{depth}} baytlık FIFO'lar; terminal penceresinde yazılan baytlar yalnız simülatörde"
   }
 }

@@ -30,5 +30,8 @@
     "totals": "sent {{tx}}  recv {{rx}}",
     "title": "UART 8N1, {{div}} clock cycles a bit, FIFOs of {{depth}}; {{tx}} bytes sent, {{rx}} received",
     "pins": "DIN (8 bits): the byte WR writes\nWR: 1 on a rising CLK edge puts DIN into the TX FIFO (lost when full)\nRD: 1 on a rising CLK edge takes the byte on DOUT out of the RX FIFO and clears OVR / FERR\nDOUT (8 bits): the oldest byte received (0 when none)\nRXAV: 1 while a received byte waits\nTXRDY: 1 while the TX FIFO has room for a write\nTXBUSY: 1 while a frame is on TX or bytes wait to be sent\nOVR: overrun, a byte arrived while the RX FIFO was full and was lost\nFERR: framing error, a stop bit read 0 (wrong baud rate or a break)\nTX: serial output, 1 when idle; wire it to the RX of the other side\nRX: serial input (unwired reads 1, idle); wire it to the TX of the other side\nSMP: 1 for one clock cycle after each edge where the receiver read RX (start check, 8 data bits, stop bit)\nCLK: everything happens on its rising edge\nRST: 1 empties both FIFOs and stops sending at once"
+  },
+  "hdl": {
+    "comment": "{{label}}: UART 8N1, {{div}} clock cycles a bit, FIFOs of {{depth}} bytes; bytes typed in its terminal window are simulator only"
   }
 }
