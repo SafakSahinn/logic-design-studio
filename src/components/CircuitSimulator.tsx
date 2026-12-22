@@ -263,6 +263,9 @@ import { RV32I_PROGRAM_NAMESPACE, parseRv32iProgram, serializeRv32iProgram, type
 import { FAST_CLOCK_HZ as RV32I_FAST_CLOCK_HZ } from '../rv32iProgram/speed';
 import { ProgramDialog as Rv32iProgramDialog } from '../rv32iProgram/ui/ProgramDialog';
 import { haltMessage, rv32iHaltOf } from '../rv32iProgram/halt';
+import { OWN_ISA_NAMESPACE, isOwnReset, ownLoad, parseOwnIsaProject, type OwnAsmResult, type OwnIsaProject, type OwnLoadOutcome } from '../ownIsa';
+import { OwnIsaDialog } from '../ownIsa/ui/OwnIsaDialog';
+import type { IsaModel } from '../isa';
 import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iImageResult } from '../rv32iProgram/load';
 import { RV32I_DEBUG_NAMESPACE, findPcProbe, hasRoleEntries, parseBreakpoints, probeWord, serializeBreakpoints, stepInstruction, watchPc, withDebugRole, type BreakWatch, type DebugRole } from '../rv32iDebug';
 import { DebuggerWindow as Rv32iDebuggerWindow } from '../rv32iDebug/ui/DebuggerWindow';
@@ -566,6 +569,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [clockHz, setClockHz] = useState<number>(DEFAULT_CLOCK_HZ);
   // The C / C++ program of the RV32I template (v2.0 C-3c): saved with the project (file and autosave); null = none
   const [rv32iProgram, setRv32iProgram] = useState<Rv32iProgram | null>(null);
+  // The own-processor project (v2.0 B): ISA description, sources and target memories, saved in the circuit file
+  const [ownIsaProject, setOwnIsaProject] = useState<OwnIsaProject | null>(null);
   const [stepCount, setStepCount] = useState<number>(0);
 
   // Selected preset (null by default for clean start)
@@ -764,6 +769,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [showFpgaDialog, setShowFpgaDialog] = useState<boolean>(false);
   // The C / C++ program window of the RV32I template (v2.0 step C-3c-2)
   const [showRv32iProgram, setShowRv32iProgram] = useState<boolean>(false);
+  const [showOwnIsa, setShowOwnIsa] = useState<boolean>(false);
   // The RV32I debugger (v2.0 step C-5): its window, the breakpoints (byte addresses) and the one the run stopped at
   const [showRv32iDebug, setShowRv32iDebug] = useState<boolean>(false);
   const [rv32iBreakpoints, setRv32iBreakpoints] = useState<ReadonlySet<number>>(() => new Set());
@@ -777,6 +783,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const rv32iLastPcRef = useRef<number | null | undefined>(undefined);
   const rv32iBreakRef = useRef<(pc: number) => void>(() => {});
   const { t: tRv32iProgram } = useTranslation(RV32I_PROGRAM_NAMESPACE);
+  const { t: tOwnIsa } = useTranslation(OWN_ISA_NAMESPACE);
   // How the program on the canvas's RV32I template ended (C-4c): shown in the status bar (desktop), the timing toolbar
   // (web) and the program window until RESET
   const rv32iHalt = useMemo(() => rv32iHaltOf(components), [components]);
@@ -786,7 +793,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     return { text: tRv32iProgram(m.key, m.params), tip: tRv32iProgram('halt.tip'), ok: rv32iHalt.cause === 'exit' && rv32iHalt.code === 0 };
   })();
   const canvasCoveredRef = useRef(false);
-  canvasCoveredRef.current = showFpgaDialog || showHdlModal || showRv32iProgram;
+  canvasCoveredRef.current = showFpgaDialog || showHdlModal || showRv32iProgram || showOwnIsa;
   const [fpgaMappings, setFpgaMappings] = useState<Record<string, BoardMapping>>({});
   const { t: tFpga } = useTranslation('fpga');
 
@@ -1575,6 +1582,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           applySimSettings(readSimulationSettings(data.simulation));
           setClockHz(readClockHz(data.clockHz));
           setRv32iProgram(parseRv32iProgram(data.rv32iProgram));
+          setOwnIsaProject(parseOwnIsaProject(data.ownIsaProject));
           setRv32iBreakpoints(parseBreakpoints(data.rv32iBreakpoints));
           const sim = runSim(refreshedComps, repaired);
           setComponents(sim.components);
@@ -1647,8 +1655,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Debounced Auto-Save to localStorage. A running clock changes the circuit every tick and would push the
   // debounce back forever, so a save is never more than 5 s late, and the page also saves when closed/hidden.
-  const autosaveSnapshotRef = useRef({ components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings, clockHz, rv32iProgram, rv32iBreakpoints: serializeBreakpoints(rv32iBreakpoints) });
-  autosaveSnapshotRef.current = { components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings, clockHz, rv32iProgram, rv32iBreakpoints: serializeBreakpoints(rv32iBreakpoints) };
+  const autosaveSnapshotRef = useRef({ components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings, clockHz, rv32iProgram, ownIsaProject, rv32iBreakpoints: serializeBreakpoints(rv32iBreakpoints) });
+  autosaveSnapshotRef.current = { components, wires, annotations, sheets, activeSheetId, fpgaMappings, simulation: simSettings, clockHz, rv32iProgram, ownIsaProject, rv32iBreakpoints: serializeBreakpoints(rv32iBreakpoints) };
   const lastAutosaveRef = useRef(Date.now());
   const autosaveFullRef = useRef(false);
   const autosaveNoImagesRef = useRef(false);
@@ -1661,7 +1669,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       const sheetsHaveContent = snap.sheets.some(
         (s) => s.components.length > 0 || s.wires.length > 0 || (s.annotations || []).length > 0
       );
-      if (snap.components.length === 0 && snap.wires.length === 0 && snap.annotations.length === 0 && !sheetsHaveContent && !snap.rv32iProgram) {
+      if (snap.components.length === 0 && snap.wires.length === 0 && snap.annotations.length === 0 && !sheetsHaveContent && !snap.rv32iProgram && !snap.ownIsaProject) {
         // Cleared workspace: forget the old session instead of restoring it next time
         localStorage.removeItem('logic_workspace_autosave');
         return;
@@ -1703,7 +1711,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const overdue = Date.now() - lastAutosaveRef.current > 5000;
     const timer = setTimeout(writeAutosave, overdue ? 0 : 1200);
     return () => clearTimeout(timer);
-  }, [components, wires, annotations, sheets, activeSheetId, fpgaMappings, simSettings, clockHz, rv32iProgram, rv32iBreakpoints, writeAutosave]);
+  }, [components, wires, annotations, sheets, activeSheetId, fpgaMappings, simSettings, clockHz, rv32iProgram, ownIsaProject, rv32iBreakpoints, writeAutosave]);
   useEffect(() => {
     const onHide = () => {
       if (document.visibilityState === 'hidden') writeAutosave();
@@ -2083,7 +2091,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       });
       if (!changed) return prev;
       // The RV32I template's RESET puts a loaded program back (C-4b)
-      const sim = runSim(isDown && currentComp && isRv32iReset(currentComp) ? [...withLoadedPagesRestored(updated)] : updated, wires);
+      const sim = runSim(isDown && currentComp && (isRv32iReset(currentComp) || (ownIsaProject && isOwnReset(currentComp, ownIsaProject))) ? [...withLoadedPagesRestored(updated)] : updated, wires);
       setWires(sim.wires);
       return sim.components;
     });
@@ -2109,6 +2117,21 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       return sim.components;
     });
     return r;
+  };
+
+  // Loads a built own-ISA program (v2.0 B) into the memories its project names, then presses and releases its RESET
+  const handleLoadOwnIsa = (project: OwnIsaProject, asm: OwnAsmResult, model: IsaModel): OwnLoadOutcome => {
+    const out = ownLoad(components, project, asm, model);
+    if (!out.ok) return out;
+    recordHistory();
+    const reset = out.components.find((c) => isOwnReset(c, project));
+    const press = (comps: CircuitComponentInstance[], on: boolean) =>
+      reset ? comps.map((c) => (c.id === reset.id ? { ...c, state: { ...c.state, on } } : c)) : comps;
+    let sim = runSim(press(out.components, true), wires);
+    sim = runSim(press(sim.components, false), sim.wires);
+    setComponents(sim.components);
+    setWires(sim.wires);
+    return out;
   };
 
   // The RV32I debugger (C-5): a hit pauses the simulation and shows where
@@ -3021,6 +3044,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       clockHz,
       // The RV32I template's C / C++ sources (v2.0 C-3c); left out when the project has none
       rv32iProgram: rv32iProgram ? serializeRv32iProgram(rv32iProgram) : undefined,
+      // The own-processor project (v2.0 B); left out when the project has none
+      ownIsaProject: ownIsaProject ?? undefined,
       // The RV32I debugger's breakpoints (v2.0 C-5); left out when there are none
       rv32iBreakpoints: serializeBreakpoints(rv32iBreakpoints),
       // The definitions live in this browser's storage only; ship them so the file opens anywhere
@@ -3403,6 +3428,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           applySimSettings(readSimulationSettings(json.simulation));
           setClockHz(readClockHz(json.clockHz));
           setRv32iProgram(parseRv32iProgram(json.rv32iProgram));
+          setOwnIsaProject(parseOwnIsaProject(json.ownIsaProject));
           setRv32iBreakpoints(parseBreakpoints(json.rv32iBreakpoints));
           const firstSheet = loadedSheets.find((s) => s.id === json.activeSheetId) || loadedSheets[0];
           setActiveSheetId(firstSheet.id);
@@ -3421,6 +3447,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           applySimSettings(DEFAULT_SIMULATION_SETTINGS);
           setClockHz(DEFAULT_CLOCK_HZ);
           setRv32iProgram(null);
+          setOwnIsaProject(null);
           setRv32iBreakpoints(new Set());
           const sim = runSim(refreshedComps, up.wires);
           const defaultSheet: CircuitSheet = {
@@ -5620,6 +5647,19 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   <span>{tRv32iProgram('menu')}</span>
                 </button>
                 <button
+                  data-own-isa-open-menu
+                  onClick={() => {
+                    setShowOwnIsa(true);
+                    setActiveDesktopMenu(null);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
+                  }`}
+                >
+                  <Cpu className="w-3.5 h-3.5 text-violet-500" />
+                  <span>{tOwnIsa('menu')}</span>
+                </button>
+                <button
                   data-rv32i-debug-open-menu
                   onClick={() => {
                     setShowRv32iDebug(true);
@@ -7336,6 +7376,20 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             >
               <Code2 className="w-3.5 h-3.5 text-blue-400" />
               <span className="hidden md:inline">C / C++</span>
+            </button>
+            {/* The own-processor program window (v2.0 B) */}
+            <button
+              data-own-isa-open-web
+              onClick={() => setShowOwnIsa(true)}
+              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs ${
+                cadTheme === 'dark'
+                  ? 'bg-violet-950/60 hover:bg-violet-900/80 text-violet-300 border-violet-800/60'
+                  : 'bg-violet-50/80 hover:bg-violet-100 text-violet-700 border-violet-200/80'
+              }`}
+              title={tOwnIsa('menu')}
+            >
+              <Cpu className="w-3.5 h-3.5 text-violet-400" />
+              <span className="hidden md:inline">ISA</span>
             </button>
             {/* The RV32I debugger (C-5) */}
             <button
@@ -11833,6 +11887,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       )}
 
 
+      {showOwnIsa && (
+        <OwnIsaDialog project={ownIsaProject} setProject={setOwnIsaProject} dark={cadTheme === 'dark'} onClose={() => setShowOwnIsa(false)} onLoad={handleLoadOwnIsa} />
+      )}
       {showRv32iProgram && (
         <Rv32iProgramDialog program={rv32iProgram} setProgram={setRv32iProgram} circuitName={selectedPresetId ? currentCircuitName : null} dark={cadTheme === 'dark'} onClose={() => setShowRv32iProgram(false)} onLoadElf={handleLoadRv32iElf} timing={simSettings.timing} clockHz={clockHz} halt={rv32iHalt} onFastMode={() => {
           changeSimSettings({ timing: 'fast' });

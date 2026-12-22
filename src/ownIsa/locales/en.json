@@ -1,0 +1,190 @@
+{
+  "menu": "Own processor program…",
+  "dialog": {
+    "title": "Own processor: ISA, assembly and C",
+    "close": "Close"
+  },
+  "tab": {
+    "isa": "ISA",
+    "mapping": "C mapping",
+    "asm": "Assembly",
+    "c": "C",
+    "isaTitle": "The instruction set as JSON: formats, instructions, pseudo-instructions",
+    "mappingTitle": "How the C compiler's operations are written in this instruction set (JSON)",
+    "asmTitle": "An assembly program",
+    "cTitle": "A C program (a subset: int, unsigned, char, pointers, arrays, functions)"
+  },
+  "source": {
+    "label": "Program",
+    "asm": "Assembly",
+    "c": "C",
+    "title": "Which program Build and Load use"
+  },
+  "sample": {
+    "load": "Load sample",
+    "title": "Replace all four texts and the targets with the LDS-16 sample (place the LDS-16 processor from the processor category)",
+    "confirm": "Click again to replace",
+    "done": "The LDS-16 sample is loaded"
+  },
+  "targets": {
+    "code": "Code memory",
+    "data": "Data memory",
+    "reset": "Reset button",
+    "codeBase": "at",
+    "dataBase": "at",
+    "afterCode": "after the code",
+    "codeTitle": "Label of the ROM / RAM the code goes to",
+    "dataTitle": "Label of the ROM / RAM the data goes to (the same label: one memory for both)",
+    "resetTitle": "Label of the pushbutton that resets the processor after a load",
+    "baseTitle": "Address of the memory's first word, in the instruction set's address units (decimal or 0x hex)",
+    "afterCodeTitle": "Put the data right after the code instead of at a fixed address"
+  },
+  "build": {
+    "run": "Build",
+    "runTitle": "Assemble or compile the program (Ctrl+Enter)",
+    "ok": "Built: {{text}} code and {{data}} data units ({{unit}}-bit units)",
+    "failed": "Build failed: {{count}} problem(s)",
+    "problems": "Fix {{count}} problem(s) in the project first"
+  },
+  "view": {
+    "generated": "Generated assembly",
+    "listing": "Listing",
+    "none": "Build the program to see its listing here.",
+    "noGenerated": "The assembly generated from C appears here after a build.",
+    "address": "Address",
+    "units": "Contents",
+    "source": "Source"
+  },
+  "diag": {
+    "goTo": "Go to this line",
+    "place": {
+      "isa": "ISA",
+      "mapping": "C mapping",
+      "asm": "Assembly",
+      "c": "C",
+      "generated": "Generated assembly"
+    }
+  },
+  "load": {
+    "run": "Load into circuit",
+    "runTitle": "Build, then put the program into the labelled memories and reset the processor",
+    "done": "Loaded: {{memories}}; the processor was reset",
+    "doneNoReset": "Loaded: {{memories}} (no reset button labelled {{label}})",
+    "memory": "{{units}} units in {{label}}",
+    "error": {
+      "noMemory": "There is no ROM or RAM labelled \"{{label}}\" on the canvas",
+      "manyMemories": "More than one ROM / RAM is labelled \"{{label}}\": keep one",
+      "width": "\"{{label}}\" holds {{width}}-bit words, which cannot hold {{unit}}-bit units (the width must be a multiple)",
+      "outside": "Address {{address}} is outside \"{{label}}\"",
+      "overlap": "Code and data overlap at {{address}} in \"{{label}}\"",
+      "empty": "The program has no code"
+    }
+  },
+  "problem": {
+    "limit": {
+      "textBytes": "The {{tab}} text is larger than {{max}} bytes",
+      "totalBytes": "The texts together are larger than {{max}} bytes"
+    },
+    "label": {
+      "empty": "Enter the label of the {{what}} part",
+      "long": "The {{what}} label is longer than {{max}} characters"
+    },
+    "base": "A start address must be 0 to 0xFFFFFFFF"
+  },
+  "isa": {
+    "json": "The ISA is not valid JSON: {{detail}}",
+    "file": "ISA description: {{detail}}"
+  },
+  "asm": {
+    "tooManyLines": "The program has more than {{max}} lines",
+    "badAddress": "The address must be 0 to 0xFFFFFFFF",
+    "badAlign": "The alignment must be 1 to 1048576",
+    "tooLarge": "The program is larger than {{max}} units",
+    "dataWidth": "{{bits}}-bit data does not fit this set's {{unit}}-bit address units (use .cell)",
+    "dataRange": "The value does not fit {{bits}} bits",
+    "expectedString": "A string in \"quotes\" is expected",
+    "unknownDirective": "Unknown directive \"{{name}}\"",
+    "overlap": "Two parts of the program are placed at {{address}}"
+  },
+  "mapping": {
+    "error": {
+      "json": "The C mapping is not valid JSON: {{detail}}",
+      "notObject": "The C mapping must be a JSON object",
+      "intBits": "\"intBits\" must be 16 or 32",
+      "intUnit": "int cannot be narrower than an address unit ({{unit}} bits)",
+      "register": "\"{{role}}\": \"{{name}}\" is not a register of the ISA",
+      "temps": "\"temps\" must list at least 3 registers",
+      "tempsTwice": "A register appears twice in \"temps\"",
+      "roleIsTemp": "\"{{role}}\" ({{name}}) cannot be one of the temps",
+      "sameRegister": "\"{{a}}\" and \"{{b}}\" must be different registers",
+      "retRegister": "\"ret\" cannot be sp, fp or scratch",
+      "returnSlots": "\"returnSlots\" must be 0 to 8",
+      "lines": "\"{{name}}\" must be a string or a list of strings",
+      "defines": "\"defines\" must map names to numbers or texts",
+      "ops": "\"ops\" must be an object of operation templates",
+      "unknownOp": "Unknown operation \"{{name}}\"",
+      "template": "The template of \"{{name}}\" must be a string, a list of strings or {\"asm\": ..., \"imm\": [min, max]}",
+      "immRange": "\"{{name}}\": \"imm\" must be [min, max] on an operation with {imm}",
+      "placeholder": "\"{{name}}\" uses the unknown placeholder {{field}}; it takes {{fields}} and {uid}",
+      "missingOp": "The mapping needs the operation \"{{name}}\""
+    }
+  },
+  "c": {
+    "error": {
+      "badEscape": "Unknown escape sequence",
+      "badNumber": "Invalid number \"{{text}}\"",
+      "numberTooLarge": "The number {{text}} does not fit an unsigned int",
+      "badCharacter": "Invalid character constant",
+      "unterminatedString": "The string is not closed with \"",
+      "unknownCharacter": "Unexpected character \"{{char}}\"",
+      "macroTooLarge": "The macros expand to too much text",
+      "badDirective": "Unsupported or misplaced preprocessor line #{{name}}",
+      "functionMacro": "Macros with parameters are not supported ({{name}})",
+      "unclosedIf": "#ifdef / #ifndef without #endif",
+      "expected": "\"{{what}}\" expected, found \"{{got}}\"",
+      "tooDeep": "The expression or statement is nested too deeply",
+      "unsupported": "{{what}} is not supported by this C subset",
+      "badType": "Invalid combination of type words",
+      "expectedType": "A type is expected (int, unsigned, char or void)",
+      "signedChar": "signed char is not supported (char is unsigned)",
+      "arraySize": "An array needs a constant size of at least 1",
+      "expectedExpression": "An expression is expected, found \"{{got}}\"",
+      "expectedName": "A name is expected, found \"{{got}}\"",
+      "voidObject": "\"{{name}}\" cannot have type void",
+      "paramName": "Every parameter of a function body needs a name",
+      "missingOp": "The C mapping has no \"{{name}}\" operation, and the program needs it",
+      "unknownName": "\"{{name}}\" is not declared",
+      "functionAsValue": "\"{{name}}\" is a function: function pointers are not supported",
+      "redeclared": "\"{{name}}\" is declared twice",
+      "voidValue": "A void value is used",
+      "badCast": "Cannot cast to {{type}}",
+      "badConversion": "Cannot convert {{from}} to {{to}}",
+      "derefNonPointer": "Only a pointer can be dereferenced, not {{type}}",
+      "derefVoid": "A void pointer cannot be dereferenced",
+      "indexNonPointer": "Only an array or a pointer can be indexed",
+      "notLvalue": "This is not something that can be assigned or have its address taken",
+      "notAssignable": "This cannot be assigned (an array or a function)",
+      "badOperand": "\"{{op}}\" cannot be applied to {{type}}",
+      "badOperands": "\"{{op}}\" cannot be applied to {{a}} and {{b}}",
+      "voidPointerArith": "Arithmetic on a void pointer",
+      "notFunction": "\"{{name}}\" is not a function",
+      "unknownFunction": "The function \"{{name}}\" is not declared",
+      "argCount": "\"{{name}}\" takes {{want}} argument(s), {{got}} given",
+      "condTypes": "Both sides of ?: must have a value, or neither",
+      "breakOutside": "break outside a loop",
+      "continueOutside": "continue outside a loop",
+      "returnValue": "A void function cannot return a value",
+      "returnNoValue": "This function must return a value",
+      "badInit": "Invalid initializer of \"{{name}}\"",
+      "initTooLong": "Too many initial values for \"{{name}}\"",
+      "conflictingTypes": "\"{{name}}\" is declared with different types",
+      "redefined": "The function \"{{name}}\" is defined twice",
+      "notConstant": "A global's initial value must be a constant or an address",
+      "tooLarge": "The C program is larger than {{max}} bytes",
+      "reservedName": "Names starting with __ are reserved ({{name}})",
+      "noMain": "The program has no main function",
+      "undefinedFunction": "\"{{name}}\" is called but never defined",
+      "internal": "Internal compiler error: {{detail}}"
+    }
+  }
+}

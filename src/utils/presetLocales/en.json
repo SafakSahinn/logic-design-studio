@@ -381,6 +381,11 @@
       "name": "RV32I: Build Your Own CPU",
       "description": "The RV32I template's instruction ROM, data RAM, MMIO, clock and reset around an empty CPU IC for you to build. Its pins: in clk, rst, iData (the instruction at iAddr), dRead (the word at dAddr); out iAddr (the PC), dAddr, dWrite, we (a store), byteMask (the bytes a store writes), halt (ECALL / EBREAK). Open the CPU IC and build the datapath; the C / C++ program window loads programs into it as into the template.",
       "labels": {}
+    },
+    "own_isa_cpu": {
+      "name": "LDS-16 Processor (own instruction set)",
+      "description": "A single-cycle 16-bit processor with its own instruction set (not RISC-V): 8 registers (r0 = 0), 4K-word instruction ROM (IMEM), 32K-word data RAM (DMEM), word-addressed. MMIO: 0xFF00 TTY, 0xFF01 hex display, 0xFF02 EXIT (halts), 0xFF03 switches. It runs a demo that greets on the TTY and counts on the display. Open Tools > Own processor program… to edit its ISA description and write assembly or C for it.",
+      "labels": {}
     }
   },
   "builtinIcs": {

@@ -2,7 +2,7 @@
   "asm": {
     "unknown": "Bilinmeyen komut \"{{name}}\"",
     "operands": "Yanlış işlenenler; beklenen: {{format}}",
-    "register": "Böyle bir kayıtçı yok",
+    "register": "Böyle bir yazmaç yok",
     "range": "Değer aralık dışında ({{min}} ile {{max}} arası)",
     "align": "Değer {{n}} sayısının katı olmalı",
     "targetRange": "Hedef çok uzakta (uzaklık {{min}} ile {{max}} arası)",

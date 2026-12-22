@@ -92,7 +92,7 @@ export function isaAssembler(model: IsaModel): IsaAssembler {
         const vals: OperandValue[] = e.args.map((a) =>
           a.kind === 'reg' ? { reg: reg(a.reg) } : a.kind === 'imm' ? { imm: value(a) } : { mem: value(a), base: reg(a.base) },
         );
-        const r = encodeInstruction(model, e.inst, e.form, vals, (instr.address + j * model.wordBytes) >>> 0);
+        const r = encodeInstruction(model, e.inst, e.form, vals, (instr.address + j * model.wordUnits) >>> 0);
         if ('error' in r) {
           // point the error at the pseudo operand that went into the failing one unchanged
           const a = r.error.operand === undefined ? undefined : e.args[r.error.operand];
