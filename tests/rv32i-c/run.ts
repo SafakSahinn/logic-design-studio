@@ -3,7 +3,7 @@
 // (readElf + programFromElf) into a ROM and a RAM image, and run on Rv32imCore over the reference bus with the
 // template's memory map (tests/rv32i/refBus.ts). Each must end at EXIT with the expected code and TTY output, with
 // no data load from the ROM (the template is Harvard), and code / data within the 64 KB ROM / RAM.
-// Loading the programs into the template circuit itself is step C-4.
+// template.mjs runs them on the template circuit itself (npm run test:rv32i-c-template).
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';

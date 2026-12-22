@@ -4,7 +4,11 @@
 #include <stdint.h>
 #include <string.h>
 
+#ifdef LDS_SMALL  // for the template circuit
+#define N 32
+#else
 #define N 200
+#endif
 
 static const int16_t seed_table[8] = {-32768, 32767, 0, -1, 1, 12345, -12345, 7};
 

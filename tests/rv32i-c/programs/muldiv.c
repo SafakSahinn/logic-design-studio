@@ -5,9 +5,15 @@
 #include "lds.h"
 #include <stdint.h>
 
+#ifdef LDS_SMALL  // for the template circuit: fewer pairs
+static const int32_t v32[] = {0, -1, 7, -2147483647 - 1};
+static const int64_t v64[] = {-1, 0x123456789aLL};
+static const int shifts[] = {0, 5, 32, 63};
+#else
 static const int32_t v32[] = {0, 1, -1, 2, -2, 3, 7, -7, 100000, -65536, 0x12345678, 2147483647, -2147483647 - 1};
 static const int64_t v64[] = {0, 1, -1, 3, -10, 0x7fffffffLL, 0x100000000LL, -0x123456789aLL, 0x7fffffffffffffffLL, -0x7fffffffffffffffLL - 1};
 static const int shifts[] = {0, 1, 5, 31, 32, 33, 63};
+#endif
 
 // The run-time functions themselves, for the cases where C leaves / and % undefined
 int32_t __divsi3(int32_t, int32_t);
