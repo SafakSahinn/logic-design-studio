@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "Küçük Anahtar",
+    "toolbox": "Küçük Anahtar",
+    "badge": "Toggle",
+    "description": "0 veya 1 mantık seviyesi sağlayan kompakt açma/kapama anahtarı; anahtarla aynı giriş, daha küçük gövdede"
+  },
+  "attributes": {
+    "pinTristate": {
+      "label": "Davranış",
+      "title": "3 durumlu giriş kayan (Z) başlar, tıklandıkça 0 → 1 → Z sırasıyla döner",
+      "options": {
+        "simple": "Normal",
+        "simpleTitle": "Tıklandıkça 0 ↔ 1",
+        "tristate": "3 durumlu",
+        "tristateTitle": "Kayan (Z) başlar, tıklandıkça 0 → 1 → Z"
+      }
+    }
+  }
+}

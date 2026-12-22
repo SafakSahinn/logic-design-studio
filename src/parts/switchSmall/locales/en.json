@@ -1,0 +1,20 @@
+{
+  "meta": {
+    "name": "Small Switch",
+    "toolbox": "Small Switch",
+    "badge": "Toggle",
+    "description": "Compact on/off switch that gives a 0 or 1 logic level, the same input as the switch in a smaller body"
+  },
+  "attributes": {
+    "pinTristate": {
+      "label": "Behavior",
+      "title": "A three-state input starts floating (Z) and cycles 0 → 1 → Z with each click",
+      "options": {
+        "simple": "Normal",
+        "simpleTitle": "Each click: 0 ↔ 1",
+        "tristate": "Three-state",
+        "tristateTitle": "Starts floating (Z), each click: 0 → 1 → Z"
+      }
+    }
+  }
+}

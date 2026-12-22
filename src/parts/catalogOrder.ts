@@ -3,7 +3,7 @@
 // Parts moving from the old code into src/parts keep their place here, so the catalog reads the same; a part
 // not listed (a new one) comes after these, in registration order. Ids that are not registered are skipped.
 export const CATALOG_ORDER: readonly string[] = [
-  'switch', 'pushbutton', 'clock', 'vcc', 'gnd', 'constant', 'tunnel', 'pullResistor', 'transistor',
+  'switch', 'switchSmall', 'pushbutton', 'clock', 'vcc', 'gnd', 'constant', 'tunnel', 'pullResistor', 'transistor',
   'transmissionGate', 'passSwitch', 'twoWaySwitch', 'slider', 'programmableGenerator', 'twoPinLed', 'toneGenerator',
   'digitalOscilloscope', 'powerOnReset', 'doNotConnect', 'dipSwitch', 'joystick', 'matrixKeypad', 'portIo',
   'binToBcd', 'bcdToSevenSegment', 'rgbVideo', 'keyboard', 'tty', 'telnet', 'realTimeClock', 'asciiKeyboard', 'not',

@@ -28,6 +28,7 @@ import './powerOnReset';
 import './clock';
 import './programmableGenerator';
 import './switch';
+import './switchSmall';
 import './pushbutton';
 import './probe';
 import './slider';
