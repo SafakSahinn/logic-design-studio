@@ -4946,8 +4946,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       const targetHz = clkComp?.state?.frequencyHz || 4;
       setClockHz(targetHz);
       setIsRunning(true);
-      const isGpu = preset.id === 'rgb_matrix_gpu_painter';
-      showToast(isGpu ? tc('toast.gpuLoaded', { targetHz }) : tc('toast.musicLoaded', { targetHz }));
+      const toastKey =
+        preset.id === 'rgb_matrix_gpu_painter'
+          ? 'toast.gpuLoaded'
+          : preset.id === 'graphics3d_shapes_demo'
+            ? 'toast.graphics3dLoaded'
+            : 'toast.musicLoaded';
+      showToast(tc(toastKey, { targetHz }));
     }
   };
 
@@ -5219,7 +5224,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       get title() {
         return tc('toolbox.displays');
       },
-      types: ['led', 'twoPinLed', 'rgbLed', 'ledBar', 'sevenSegment', 'hexDigit', 'dotMatrix', 'tty', 'rgbVideo', 'digitalOscilloscope', 'textLabel', 'image'] as ComponentType[],
+      types: ['led', 'twoPinLed', 'rgbLed', 'ledBar', 'sevenSegment', 'hexDigit', 'dotMatrix', 'tty', 'rgbVideo', 'graphics3d', 'digitalOscilloscope', 'textLabel', 'image'] as ComponentType[],
     },
     {
       id: 'audio',

@@ -105,6 +105,7 @@
     "icDeleted": "Custom IC removed from the library.",
     "icSaved": "\"{{name}}\" ({{chipCode}}) added to the library!",
     "gpuLoaded": "RGB Video display loaded! Speed: {{targetHz}} Hz (drawing 🎨)",
+    "graphics3dLoaded": "3D graphics chip loaded! Speed: {{targetHz}} Hz (rotating shapes 🧊)",
     "musicLoaded": "Music kit loaded! Tempo: {{targetHz}} Hz (playing 🎵)",
     "oscillation": "Oscillation detected: the circuit does not settle, simulation stopped."
   },
