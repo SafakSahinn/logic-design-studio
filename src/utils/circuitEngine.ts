@@ -3406,23 +3406,23 @@ function tileSpritePreset(): RawPreset {
   const clk = busPart('clock', 40, 60, FROM_DICT, 'ts_clk', { state: { frequencyHz: 1000 } });
   const rst = busPart('pushbutton', 40, 200, FROM_DICT, 'ts_rst');
   const we = busPart('vcc', 40, 340, FROM_DICT, 'ts_we');
-  const step = busPart('counter', 160, 40, FROM_DICT, 'ts_step', { configure: (c) => configureMem(c, { width: 4 }) });
-  const frame = busPart('counter', 160, 220, FROM_DICT, 'ts_frame', { configure: (c) => configureMem(c, { width: 8 }) });
-  const join = busPart('splitter', 340, 120, FROM_DICT, 'ts_join', {
+  const step = busPart('counter', 180, 40, FROM_DICT, 'ts_step', { configure: (c) => configureMem(c, { width: 4 }) });
+  const frame = busPart('counter', 180, 260, FROM_DICT, 'ts_frame', { configure: (c) => configureMem(c, { width: 8 }) });
+  const join = busPart('splitter', 360, 140, FROM_DICT, 'ts_join', {
     splitter: { incoming: 12, fanout: 2, bitEnd: [...Array<number>(4).fill(1), ...Array<number>(8).fill(2)] },
     rotation: 180,
   });
   const program = tsDemoProgram();
   const pages: Record<string, number[]> = {};
   for (let i = 0; i < program.length; i += MEM_PAGE_SIZE) pages[String(i / MEM_PAGE_SIZE)] = program.slice(i, i + MEM_PAGE_SIZE);
-  const rom = busPart('rom', 420, 60, FROM_DICT, 'ts_rom', {
+  const rom = busPart('rom', 480, 60, FROM_DICT, 'ts_rom', {
     configure: (c) => configureRam(c, { addrWidth: 12, dataWidth: 29 }),
     state: { memPages: pages },
   });
-  const split = busPart('splitter', 640, 80, FROM_DICT, 'ts_split', {
+  const split = busPart('splitter', 700, 80, FROM_DICT, 'ts_split', {
     splitter: { incoming: 29, fanout: 2, appear: 'right', bitEnd: [...Array<number>(16).fill(1), ...Array<number>(13).fill(2)] },
   });
-  const chip = busPart('tileSprite', 760, 40, FROM_DICT, 'ts_chip', {
+  const chip = busPart('tileSprite', 820, 40, FROM_DICT, 'ts_chip', {
     configure: (c) => {
       const cfg = configureTs(c, { height: 240, scale: 2, limit: 8, timing: -3 });
       const part = cfg.state.part as { run?: unknown };
