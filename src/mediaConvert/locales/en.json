@@ -1,0 +1,142 @@
+{
+  "menu": "Media to memory…",
+  "dialog": {
+    "title": "Media to memory: picture and sound converter",
+    "close": "Close"
+  },
+  "tab": {
+    "image": "Picture",
+    "audio": "Sound"
+  },
+  "source": {
+    "openImage": "Open picture…",
+    "openAudio": "Open sound…",
+    "dropImage": "or drop a PNG, JPG, GIF or BMP file here",
+    "dropAudio": "or drop a WAV, MP3 or OGG file here",
+    "imageInfo": "{{name}}: {{width}} × {{height}} pixels",
+    "audioInfo": "{{name}}: {{rate}} Hz, {{channels}} channel(s), {{seconds}} s"
+  },
+  "image": {
+    "width": "Width (pixels)",
+    "height": "Height (pixels)",
+    "lockAspect": "Keep aspect ratio",
+    "lockAspectTitle": "Changing the width changes the height to match the picture, and the other way",
+    "fit": "Fit",
+    "format": "Colour format",
+    "dither": "Dithering",
+    "threshold": "Threshold (0-255)",
+    "thresholdTitle": "Pixels at least this bright become 1 (white)",
+    "background": "Background",
+    "backgroundTitle": "Fills the border of a kept aspect ratio and shows through transparent pixels",
+    "videoHint": "{{bits}} bits a pixel; an RGB video part with the colour model \"{{model}}\" shows these values",
+    "noVideoHint": "{{bits}} bits a pixel"
+  },
+  "fit": {
+    "stretch": "Stretch to the size",
+    "keep": "Keep aspect (border)",
+    "crop": "Keep aspect (crop)"
+  },
+  "format": {
+    "mono": "1-bit mono (threshold)",
+    "gray4": "Grayscale (4 bit)",
+    "gray8": "Grayscale (8 bit)",
+    "rgb111": "8-colour RGB (3 bit)",
+    "rgb332": "RRRGGGBB (8 bit)",
+    "rgb444": "444 RGB (12 bit)",
+    "rgb555": "555 RGB (15 bit)",
+    "rgb565": "565 RGB (16 bit)",
+    "rgb888": "888 RGB (24 bit)",
+    "xterm16": "XTerm16 index (4 bit)",
+    "xterm256": "XTerm256 index (8 bit)",
+    "vga256": "VGA256 index (8 bit)",
+    "atari": "Atari 2600 index (7 bit)"
+  },
+  "dither": {
+    "none": "None",
+    "floyd": "Floyd–Steinberg"
+  },
+  "audio": {
+    "mode": "Conversion",
+    "trimStart": "Start (s)",
+    "trimEnd": "End (s)",
+    "trimEndTitle": "0 = to the end of the sound",
+    "rate": "Sample rate",
+    "rateValue": "{{rate}} Hz",
+    "bits": "Sample size",
+    "bitsValue": "{{bits}} bit unsigned",
+    "normalize": "Normalize (loudest = full scale)",
+    "pcmHint": "Mono samples, silence at mid scale: a ROM read at the sample rate feeds a DAC-like output.",
+    "fps": "Frames a second",
+    "fpsTitle": "The game loop's frame rate: one note is chosen each frame",
+    "minLevel": "Silence below (%)",
+    "minLevelTitle": "A frame quieter than this share of the loudest frame is a rest",
+    "minFrames": "Shortest note (frames)",
+    "minFramesTitle": "A shorter note joins the note before it",
+    "fold": "Fold octaves into C4–C6",
+    "foldTitle": "Pitches outside the buzzer's range are moved by octaves into it; off: they become rests",
+    "notesHint": "The pitch of each frame becomes one of the console buzzer's 15 notes (0 C4 … 14 C6, play_tone) or a rest."
+  },
+  "mode": {
+    "pcm": "PCM samples (DAC)",
+    "notes": "Buzzer notes"
+  },
+  "target": {
+    "option": "{{name}}: {{words}} words × {{bits}} bits",
+    "type": {
+      "ram": "RAM",
+      "rom": "ROM",
+      "dualRam": "Dual-port RAM"
+    }
+  },
+  "out": {
+    "target": "Memory",
+    "fileOnly": "None (files only)",
+    "dataWidth": "Data width",
+    "dataWidthOf": "{{bits}} bits (the memory's)",
+    "start": "Start address",
+    "startTitle": "Address of the first word, decimal or 0x hex",
+    "perWord": "Values a word",
+    "perWordTitle": "Narrow values share a word",
+    "split": "one value in {{count}} words",
+    "order": "Order",
+    "orderTitle": "Where the first value of a word goes (or which part of a wide value comes first)",
+    "rowPad": "Each row starts a new word",
+    "rowPadTitle": "The last word of a row is not shared with the next row",
+    "name": "File / C name",
+    "nameTitle": "The name of the saved files and of the C array",
+    "summary": "{{count}} words of {{bits}} bits, addresses {{first}} … {{last}}",
+    "nothing": "Open a file to convert it.",
+    "tooBig": "{{dropped}} words do not fit in the memory ({{capacity}} words) and are left out.",
+    "notesFormat": "Words: (frames << 4) | note, note 15 = rest, a 0 word ends the tune. The C array has {note, frames} pairs.",
+    "load": "Load into the memory",
+    "loadNoTarget": "Choose a memory of the circuit first"
+  },
+  "order": {
+    "lsb": "First in the low bits",
+    "msb": "First in the high bits"
+  },
+  "preview": {
+    "none": "The converted picture shows here.",
+    "play": "Play the converted sound",
+    "stop": "Stop",
+    "samples": "{{count}} samples, {{seconds}} s",
+    "events": "{{count}} events, {{notes}} of them notes (note × frames):",
+    "rest": "rest"
+  },
+  "save": {
+    "raw": "v2.0 raw",
+    "rawTitle": "Save as a \"v2.0 raw\" image (the hex editor's Open / Save format)",
+    "hex": "Hex",
+    "hexTitle": "Save as plain hex, one word a line (the start address is not in the file)",
+    "c": "C array",
+    "cTitle": "Save as a C header with the array and its sizes, for the RV32I C programs"
+  },
+  "notice": {
+    "imageUnreadable": "\"{{name}}\" could not be read as a picture.",
+    "audioUnreadable": "\"{{name}}\" could not be read as a sound.",
+    "startPastEnd": "The start address is past the end of the memory ({{capacity}} words).",
+    "loaded": "{{count}} words loaded into {{name}}.",
+    "loadedCut": "{{count}} words loaded into {{name}}; {{dropped}} did not fit.",
+    "notesWidth": "Buzzer notes need a data width of at least 5 bits."
+  }
+}

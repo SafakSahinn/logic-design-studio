@@ -1,0 +1,142 @@
+{
+  "menu": "Ortamdan belleğe…",
+  "dialog": {
+    "title": "Ortamdan belleğe: resim ve ses dönüştürücü",
+    "close": "Kapat"
+  },
+  "tab": {
+    "image": "Resim",
+    "audio": "Ses"
+  },
+  "source": {
+    "openImage": "Resim aç…",
+    "openAudio": "Ses aç…",
+    "dropImage": "ya da bir PNG, JPG, GIF veya BMP dosyasını buraya bırakın",
+    "dropAudio": "ya da bir WAV, MP3 veya OGG dosyasını buraya bırakın",
+    "imageInfo": "{{name}}: {{width}} × {{height}} piksel",
+    "audioInfo": "{{name}}: {{rate}} Hz, {{channels}} kanal, {{seconds}} sn"
+  },
+  "image": {
+    "width": "Genişlik (piksel)",
+    "height": "Yükseklik (piksel)",
+    "lockAspect": "En-boy oranını koru",
+    "lockAspectTitle": "Genişlik değişince yükseklik resme uyacak şekilde değişir, tersi de geçerli",
+    "fit": "Sığdırma",
+    "format": "Renk biçimi",
+    "dither": "Titreklik (dithering)",
+    "threshold": "Eşik (0-255)",
+    "thresholdTitle": "En az bu kadar parlak pikseller 1 (beyaz) olur",
+    "background": "Arka plan",
+    "backgroundTitle": "Korunan en-boy oranının kenarını doldurur ve saydam piksellerin arkasında görünür",
+    "videoHint": "Piksel başına {{bits}} bit; renk modeli \"{{model}}\" olan bir RGB video parçası bu değerleri gösterir",
+    "noVideoHint": "Piksel başına {{bits}} bit"
+  },
+  "fit": {
+    "stretch": "Boyuta uzat",
+    "keep": "Oranı koru (kenarlı)",
+    "crop": "Oranı koru (kırp)"
+  },
+  "format": {
+    "mono": "1 bit tek renk (eşik)",
+    "gray4": "Gri tonlama (4 bit)",
+    "gray8": "Gri tonlama (8 bit)",
+    "rgb111": "8 renkli RGB (3 bit)",
+    "rgb332": "RRRGGGBB (8 bit)",
+    "rgb444": "444 RGB (12 bit)",
+    "rgb555": "555 RGB (15 bit)",
+    "rgb565": "565 RGB (16 bit)",
+    "rgb888": "888 RGB (24 bit)",
+    "xterm16": "XTerm16 sırası (4 bit)",
+    "xterm256": "XTerm256 sırası (8 bit)",
+    "vga256": "VGA256 sırası (8 bit)",
+    "atari": "Atari 2600 sırası (7 bit)"
+  },
+  "dither": {
+    "none": "Yok",
+    "floyd": "Floyd–Steinberg"
+  },
+  "audio": {
+    "mode": "Dönüşüm",
+    "trimStart": "Başlangıç (sn)",
+    "trimEnd": "Bitiş (sn)",
+    "trimEndTitle": "0 = sesin sonuna kadar",
+    "rate": "Örnekleme hızı",
+    "rateValue": "{{rate}} Hz",
+    "bits": "Örnek boyu",
+    "bitsValue": "{{bits}} bit işaretsiz",
+    "normalize": "Normalleştir (en yüksek = tam ölçek)",
+    "pcmHint": "Tek kanallı örnekler, sessizlik ölçeğin ortasında: örnekleme hızında okunan bir ROM, DAC benzeri bir çıkışı besler.",
+    "fps": "Saniyedeki kare",
+    "fpsTitle": "Oyun döngüsünün kare hızı: her karede bir nota seçilir",
+    "minLevel": "Sessizlik eşiği (%)",
+    "minLevelTitle": "En yüksek kareye göre bu oranın altında kalan kare susma olur",
+    "minFrames": "En kısa nota (kare)",
+    "minFramesTitle": "Daha kısa bir nota kendinden önceki notaya katılır",
+    "fold": "Oktavları C4–C6 aralığına katla",
+    "foldTitle": "Buzzer'ın aralığı dışındaki perdeler oktav oktav içeri taşınır; kapalıyken susma olur",
+    "notesHint": "Her karenin perdesi konsol buzzer'ının 15 notasından biri (0 C4 … 14 C6, play_tone) ya da susma olur."
+  },
+  "mode": {
+    "pcm": "PCM örnekleri (DAC)",
+    "notes": "Buzzer notaları"
+  },
+  "target": {
+    "option": "{{name}}: {{words}} sözcük × {{bits}} bit",
+    "type": {
+      "ram": "RAM",
+      "rom": "ROM",
+      "dualRam": "Çift kapılı RAM"
+    }
+  },
+  "out": {
+    "target": "Bellek",
+    "fileOnly": "Yok (yalnız dosya)",
+    "dataWidth": "Veri genişliği",
+    "dataWidthOf": "{{bits}} bit (belleğinki)",
+    "start": "Başlangıç adresi",
+    "startTitle": "İlk sözcüğün adresi, onluk ya da 0x ile onaltılık",
+    "perWord": "Sözcük başına değer",
+    "perWordTitle": "Dar değerler bir sözcüğü paylaşır",
+    "split": "bir değer {{count}} sözcükte",
+    "order": "Sıra",
+    "orderTitle": "Sözcüğün ilk değerinin nereye gideceği (ya da geniş bir değerin hangi parçasının önce geleceği)",
+    "rowPad": "Her satır yeni sözcükte başlar",
+    "rowPadTitle": "Bir satırın son sözcüğü sonraki satırla paylaşılmaz",
+    "name": "Dosya / C adı",
+    "nameTitle": "Kaydedilen dosyaların ve C dizisinin adı",
+    "summary": "{{bits}} bitlik {{count}} sözcük, adresler {{first}} … {{last}}",
+    "nothing": "Dönüştürmek için bir dosya açın.",
+    "tooBig": "{{dropped}} sözcük belleğe ({{capacity}} sözcük) sığmıyor ve dışarıda kalıyor.",
+    "notesFormat": "Sözcükler: (kare << 4) | nota, nota 15 = susma, 0 sözcüğü ezgiyi bitirir. C dizisinde {nota, kare} çiftleri var.",
+    "load": "Belleğe yükle",
+    "loadNoTarget": "Önce devredeki bir belleği seçin"
+  },
+  "order": {
+    "lsb": "İlki düşük bitlerde",
+    "msb": "İlki yüksek bitlerde"
+  },
+  "preview": {
+    "none": "Dönüştürülen resim burada görünür.",
+    "play": "Dönüştürülen sesi çal",
+    "stop": "Durdur",
+    "samples": "{{count}} örnek, {{seconds}} sn",
+    "events": "{{count}} olay, {{notes}} tanesi nota (nota × kare):",
+    "rest": "susma"
+  },
+  "save": {
+    "raw": "v2.0 raw",
+    "rawTitle": "\"v2.0 raw\" görüntüsü olarak kaydet (onaltılık düzenleyicinin Aç / Kaydet biçimi)",
+    "hex": "Hex",
+    "hexTitle": "Satır başına bir sözcük, düz onaltılık olarak kaydet (başlangıç adresi dosyada yok)",
+    "c": "C dizisi",
+    "cTitle": "Dizi ve boyutlarıyla bir C başlık dosyası olarak kaydet, RV32I C programları için"
+  },
+  "notice": {
+    "imageUnreadable": "\"{{name}}\" resim olarak okunamadı.",
+    "audioUnreadable": "\"{{name}}\" ses olarak okunamadı.",
+    "startPastEnd": "Başlangıç adresi belleğin sonunu aşıyor ({{capacity}} sözcük).",
+    "loaded": "{{name}} belleğine {{count}} sözcük yüklendi.",
+    "loadedCut": "{{name}} belleğine {{count}} sözcük yüklendi; {{dropped}} tanesi sığmadı.",
+    "notesWidth": "Buzzer notaları için veri genişliği en az 5 bit olmalı."
+  }
+}
