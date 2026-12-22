@@ -7,6 +7,16 @@
  *   +0x08 SWITCHES  read the 8 switches
  *   +0x0C CYCLES    read the clock cycles since reset
  *   +0x10 EXIT      write the exit code: the core halts (returning from main does this too)
+ * The game console (the "RV32I Game Console" preset) adds, in registers the plain template leaves unused (there a
+ * write does nothing and a read gives undefined bits):
+ *   +0x14 VIDEO     write (colour << 16) | (y << 8) | x: one pixel of the 32 x 32 screen (16 colours, LDS_BLACK..)
+ *                   read: the screen size, width | (height << 8)
+ *   +0x18 INPUT     read: the buttons in bits 0-5 (BTN_LEFT ... BTN_B), the joystick X in bits 11:8, Y in 15:12
+ *                   (1..15 each, 8 when centred; Y grows downwards)
+ *         TONE      write: bit 4 sounds the buzzer, bits 3:0 the note (0 C4, 1 D4 ... 7 C5 ... 14 C6)
+ *   +0x1C CLEAR     write: blanks the screen (on the clock edge, as a pixel write)
+ * One instruction takes one clock cycle, and the circuit runs a few thousand of them a second: draw only what changed
+ * and pace a game with cycles() (wait_until, frame_wait), not with loops counted by hand.
  */
 #ifndef LDS_H
 #define LDS_H
@@ -26,6 +36,27 @@ int main();
 #define LDS_SWITCHES LDS_REG(0x08)
 #define LDS_CYCLES LDS_REG(0x0C)
 #define LDS_EXIT LDS_REG(0x10)
+#define LDS_VIDEO LDS_REG(0x14)
+#define LDS_INPUT LDS_REG(0x18)
+#define LDS_TONE LDS_REG(0x18)
+#define LDS_CLEAR LDS_REG(0x1C)
+
+#define LDS_SCREEN_W 32
+#define LDS_SCREEN_H 32
+
+/* The 16 colours of the screen (xterm order) */
+enum {
+  LDS_BLACK, LDS_MAROON, LDS_GREEN, LDS_OLIVE, LDS_NAVY, LDS_PURPLE, LDS_TEAL, LDS_SILVER,
+  LDS_GRAY, LDS_RED, LDS_LIME, LDS_YELLOW, LDS_BLUE, LDS_FUCHSIA, LDS_AQUA, LDS_WHITE
+};
+
+/* read_input() bits: the buttons, and the joystick pushed that way */
+#define BTN_LEFT 0x01u
+#define BTN_RIGHT 0x02u
+#define BTN_UP 0x04u
+#define BTN_DOWN 0x08u
+#define BTN_A 0x10u
+#define BTN_B 0x20u
 
 /* Ends the program with `code` (shown on EXIT) */
 __attribute__((noreturn)) void exit(int code);
@@ -38,6 +69,77 @@ static inline unsigned int switches(void) { return LDS_SWITCHES & 0xffu; }
 
 /* Clock cycles since reset (one instruction per cycle) */
 static inline unsigned int cycles(void) { return LDS_CYCLES; }
+
+/* ---- game console: screen, input, sound, timing ---- */
+
+/* Paints the pixel at (x, y), 0 <= x, y < 32, with a colour 0..15; one store, one clock cycle */
+static inline void draw_pixel(unsigned int x, unsigned int y, unsigned int color) {
+  LDS_VIDEO = ((color & 0xfu) << 16) | ((y & 0xffu) << 8) | (x & 0xffu);
+}
+
+/* Paints a w x h rectangle from (x, y) (w * h stores: keep it small) */
+static inline void fill_rect(unsigned int x, unsigned int y, unsigned int w, unsigned int h, unsigned int color) {
+  for (unsigned int j = 0; j < h; j++)
+    for (unsigned int i = 0; i < w; i++) draw_pixel(x + i, y + j, color);
+}
+
+/* Blanks the whole screen (black) in one store */
+static inline void clear_screen(void) { LDS_CLEAR = 0; }
+
+/* The raw INPUT word: the buttons in bits 0-5, the joystick X in bits 11:8 and Y in 15:12 */
+static inline unsigned int read_input_raw(void) { return LDS_INPUT & 0xffffu; }
+
+/* The buttons held (BTN_ bits), the joystick pushed past half way counting as the direction buttons */
+static inline unsigned int read_input(void) {
+  unsigned int raw = read_input_raw();
+  unsigned int keys = raw & 0x3fu;
+  unsigned int jx = (raw >> 8) & 0xfu;
+  unsigned int jy = (raw >> 12) & 0xfu;
+  if (jx != 0) {
+    if (jx <= 5) keys |= BTN_LEFT;
+    if (jx >= 11) keys |= BTN_RIGHT;
+  }
+  if (jy != 0) {
+    if (jy <= 5) keys |= BTN_UP;
+    if (jy >= 11) keys |= BTN_DOWN;
+  }
+  return keys;
+}
+
+/* Sounds note 0..14 (0 C4, 2 E4, 4 G4, 7 C5, 14 C6) until stop_tone() or another play_tone() */
+static inline void play_tone(unsigned int note) { LDS_TONE = 0x10u | (note & 0xfu); }
+
+/* Silences the buzzer */
+static inline void stop_tone(void) { LDS_TONE = 0; }
+
+/* Waits until the cycle counter reaches `t` (counting past 2^32 too) */
+static inline void wait_until(unsigned int t) {
+  while ((int)(cycles() - t) < 0) {
+  }
+}
+
+/* Waits `n` clock cycles (n instructions) */
+static inline void wait_cycles(unsigned int n) { wait_until(cycles() + n); }
+
+/*
+ * One frame of `period` cycles: waits until *next, then moves *next on by a period. A frame that took longer
+ * starts the next one from now (no catching up). Start with *next = cycles().
+ */
+static inline void frame_wait(unsigned int *next, unsigned int period) {
+  if ((int)(cycles() - *next) > 0) *next = cycles();
+  wait_until(*next);
+  *next += period;
+}
+
+/* Shows `value` in decimal on the 8 hex digits (each digit 0-9: binary-coded decimal) */
+static inline void out_decimal(unsigned int value) {
+  unsigned int bcd = 0;
+  for (int shift = 0; shift < 32 && value; shift += 4) {
+    bcd |= (value % 10u) << shift;
+    value /= 10u;
+  }
+  LDS_OUT = bcd;
+}
 
 static inline int putchar(int c) {
   LDS_TTY = (unsigned int)c & 0xffu;

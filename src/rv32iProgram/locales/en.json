@@ -161,5 +161,34 @@
     "ecall": "Program stopped at ECALL",
     "ebreak": "Program stopped at EBREAK",
     "tip": "The RV32I processor halted; press RESET to run the program again"
+  },
+  "samples": {
+    "pick": "Samples…",
+    "title": "Replace the files with a sample program",
+    "gameMark": "game console",
+    "confirm": "Replace your files with \"{{name}}\"? Your changes to them are lost (save them to disk first to keep them).",
+    "replace": "Replace",
+    "loaded": "Loaded the sample \"{{name}}\": compile it and load it into the circuit",
+    "loadedGame": "Loaded the sample \"{{name}}\": it needs the RV32I Game Console circuit (Presets, Processor)",
+    "hello": {
+      "name": "Hello",
+      "description": "Text on the TTY and a number on the hex digits"
+    },
+    "fibonacci": {
+      "name": "Fibonacci",
+      "description": "The first 15 Fibonacci numbers on the TTY and, in decimal, on the hex digits"
+    },
+    "switches": {
+      "name": "Switches",
+      "description": "The 8 switches on the hex digits and the TTY; all eight on ends it"
+    },
+    "snake": {
+      "name": "Snake",
+      "description": "Snake on the game console's screen: joystick or arrow buttons, A to play again"
+    },
+    "blocks": {
+      "name": "Falling Blocks",
+      "description": "A falling-block game: arrows move, A turns, B drops; full rows clear"
+    }
   }
 }

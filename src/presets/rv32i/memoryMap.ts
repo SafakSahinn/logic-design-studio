@@ -8,3 +8,32 @@ export const RV32I_MEM_ADDR_BITS = 14;
 export const RV32I_MMIO = { OUT: 0x0, TTY: 0x4, SWITCHES: 0x8, CYCLES: 0xc, EXIT: 0x10 } as const;
 /** Labels the tests, the program load (C-4b) and the debugger (C-5) find the template's parts by */
 export const RV32I_LABELS = { rom: 'IMEM', ram: 'DMEM', pcu: 'PCU', regs: 'REGS', halt: 'HALTED', out: 'OUT', exit: 'EXIT', tty: 'TTY', cycles: 'CYCLES', reset: 'RESET' } as const;
+
+/**
+ * The game variant's I/O (step D), in the MMIO registers the template leaves free (5, 6 and 7): on the plain template
+ * a write there selects no register and does nothing; a read there gives undefined bits.
+ *   +14 VIDEO  write (color << 16) | (y << 8) | x: one pixel; read: the screen size, width | height << 8
+ *   +18 INPUT  read: buttons LEFT RIGHT UP DOWN A B in bits 0-5, the joystick X in bits 11:8 and Y in 15:12
+ *       TONE   write: bit 4 sounds the buzzer, bits 3:0 the note (0 C4 ... 14 C6)
+ *   +1C CLEAR  write: blanks the screen
+ */
+export const RV32I_GAME_MMIO = { VIDEO: 0x14, INPUT: 0x18, TONE: 0x18, CLEAR: 0x1c } as const;
+/** The game variant's screen: pixels a side, the colour model (16 colours, xterm order) and the canvas scale */
+export const RV32I_GAME_SCREEN = { width: 32, height: 32, color: 'xterm16', scale: 8 } as const;
+/** Bits of the joystick's X and Y */
+export const RV32I_GAME_JOY_BITS = 4;
+/** Labels of the game variant's own parts (it has the template's too) */
+export const RV32I_GAME_LABELS = {
+  video: 'VIDEO',
+  joystick: 'JOYSTICK',
+  tone: 'TONE',
+  buzzer: 'BUZZER',
+  left: 'LEFT',
+  right: 'RIGHT',
+  up: 'UP',
+  down: 'DOWN',
+  a: 'A',
+  b: 'B',
+} as const;
+/** Label of the "build it yourself" preset's CPU IC */
+export const RV32I_SKELETON_LABELS = { cpu: 'CPU' } as const;

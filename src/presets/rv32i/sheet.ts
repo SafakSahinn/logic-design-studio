@@ -3,8 +3,11 @@
 // again: bit fields (a splitter per field set), joining fields into a bus, gates of any width and input count,
 // multiplexers, decoders, extenders and constants. A sheet becomes an IC definition (input switches and output LEDs
 // as ports) or the parts and wires of a preset.
+//
+// Layout: parts stack down their column by their real body size (no two overlap), and finish() spaces the columns by
+// their widest part with a channel for the wires between them, so a column number says only the order.
 import type { CircuitComponentInstance, CircuitPin, CircuitWire, ComponentType, CustomSubcircuit, SubcircuitPortDefinition } from '../../types/circuit';
-import { createComponentInstance, pinKey, setBitWidth, updatePinPositions } from '../../utils/circuitEngine';
+import { createComponentInstance, getComponentSize, pinKey, setBitWidth, updatePinPositions } from '../../utils/circuitEngine';
 import { configurePlexer, configureSplitter } from '../../parts';
 import { configureBitExtender } from '../../parts/bitExtender/model';
 import { changeGateInputCount } from '../../parts/shared/gateInputs';
@@ -27,6 +30,8 @@ export interface PartOptions {
 }
 
 const COL_W = 200;
+/** The wire channel between two columns */
+const COL_GAP = 100;
 
 /** Every pin of a gate / NOT the same width (setBitWidth widens only a gate's output) */
 const allPinsWide = (c: C, w: number): C => {
@@ -47,6 +52,11 @@ export class Sheet {
   private n = 0;
   private column = 0;
   private readonly colY: number[] = [];
+  /** The column of each part (by id), for finish() */
+  private readonly colOf = new Map<string, number>();
+  private finished = false;
+  /** The body size of each IC instance (by id): asking the engine would load the IC library while presets are made */
+  private readonly icSize = new Map<string, { width: number; height: number }>();
 
   constructor(prefix: string) {
     this.prefix = prefix;
@@ -69,9 +79,9 @@ export class Sheet {
     if (opt.state) c = { ...c, state: { ...c.state, ...opt.state } };
     c = updatePinPositions(c);
     const ys = [...c.inputs, ...c.outputs].map((p) => p.y);
-    const bottom = Math.max(y + 40, ...ys);
+    const bottom = Math.max(y + 40, c.y + getComponentSize(c).height, ...ys);
     this.colY[col] = Math.ceil((bottom + ROW_GAP) / 10) * 10;
-    this.comps.push(c);
+    this.put(c, col);
     return c;
   }
 
@@ -80,6 +90,43 @@ export class Sheet {
     const p = [...c.inputs, ...c.outputs].find((q) => pinKey(c, q) === key);
     if (!p) throw new Error(`sheet ${this.prefix}: no pin ${key} on ${c.id} (${c.type})`);
     return p;
+  }
+
+  private put(c: C, col: number): void {
+    if (this.finished) throw new Error(`sheet ${this.prefix}: a part added after finish()`);
+    this.comps.push(c);
+    this.colOf.set(c.id, col);
+  }
+
+  /**
+   * Places the columns: each starts COL_GAP right of the widest part (pins included) of the column before it. Parts
+   * keep their order and ids; only x moves. Called once the sheet is complete (toSubcircuit calls it).
+   */
+  finish(): this {
+    if (this.finished) return this;
+    this.finished = true;
+    const right = new Map<number, number>();
+    const left = new Map<number, number>();
+    for (const c of this.comps) {
+      const col = this.colOf.get(c.id) ?? 0;
+      const xs = [c.x + (this.icSize.get(c.id) ?? getComponentSize(c)).width, ...[...c.inputs, ...c.outputs].map((p) => p.x)];
+      right.set(col, Math.max(right.get(col) ?? -Infinity, ...xs));
+      left.set(col, Math.min(left.get(col) ?? Infinity, c.x, ...[...c.inputs, ...c.outputs].map((p) => p.x)));
+    }
+    const cols = [...right.keys()].sort((a, b) => a - b);
+    const dx = new Map<number, number>();
+    let edge = -Infinity;
+    for (const col of cols) {
+      const base = 40 + col * COL_W;
+      const start = edge === -Infinity ? base : Math.ceil((edge + COL_GAP - (left.get(col)! - base)) / 10) * 10;
+      dx.set(col, start - base);
+      edge = right.get(col)! + (start - base);
+    }
+    this.comps.forEach((c, i) => {
+      const d = dx.get(this.colOf.get(c.id) ?? 0) ?? 0;
+      if (d) this.comps[i] = { ...c, x: c.x + d, inputs: c.inputs.map((p) => ({ ...p, x: p.x + d })), outputs: c.outputs.map((p) => ({ ...p, x: p.x + d })) };
+    });
+    return this;
   }
 
   link(from: Pin, to: Pin): void {
@@ -223,7 +270,8 @@ export class Sheet {
       outputs: side('output'),
       state: { subcircuitId: def.id, subcircuitName: def.name, subcircuitCode: def.chipCode ?? 'IC-CUSTOM' },
     };
-    this.comps.push(c);
+    this.put(c, col);
+    this.icSize.set(id, { width: 120, height: 20 * (Math.max(c.inputs.length, c.outputs.length) + 1) });
     this.colY[col] = Math.ceil((y + 20 * (Math.max(c.inputs.length, c.outputs.length) + 1) + ROW_GAP) / 10) * 10;
     return {
       comp: c,
@@ -234,6 +282,7 @@ export class Sheet {
 
   /** The sheet as an IC definition */
   toSubcircuit(id: string, name: string, chipCode: string, description: string, color: string): CustomSubcircuit {
+    this.finish();
     const ins = this.ports.filter((p) => p.type === 'input').length;
     const outs = this.ports.length - ins;
     return {

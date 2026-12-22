@@ -3,7 +3,7 @@
 import type { CircuitComponentInstance } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import { MEM_PAGE_SIZE } from '../parts/shared/ram';
-import { RV32I_LABELS, RV32I_MEM_ADDR_BITS } from '../presets/rv32i/memoryMap';
+import { RV32I_LABELS, RV32I_MEM_ADDR_BITS, RV32I_SKELETON_LABELS } from '../presets/rv32i/memoryMap';
 import { findRv32iTemplate } from './load';
 
 /** 'exit': the program wrote `code` to EXIT (returning from main does); else the instruction the core stopped at */
@@ -35,7 +35,9 @@ export function rv32iHaltOf(components: readonly C[]): Rv32iHalt | null {
   const found = findRv32iTemplate(components);
   if ('code' in found) return null;
   // The PC moves on at the edge that sets HALTED, so the instruction that stopped the core is the one before it
-  const pc = outputOf(components.find((c) => c.type === 'subcircuit' && c.label === RV32I_LABELS.pcu));
+  // (the template's PCU; in "build it yourself" the CPU IC, whose first output is iAddr)
+  const pcPart = components.find((c) => c.type === 'subcircuit' && c.label === RV32I_LABELS.pcu) ?? components.find((c) => c.type === 'subcircuit' && c.label === RV32I_SKELETON_LABELS.cpu);
+  const pc = outputOf(pcPart);
   if (pc !== null) {
     const word = ((pc >>> 2) - 1) & ((1 << RV32I_MEM_ADDR_BITS) - 1);
     const instr = found.rom.state.memPages?.[String(Math.floor(word / MEM_PAGE_SIZE))]?.[word % MEM_PAGE_SIZE] ?? 0;

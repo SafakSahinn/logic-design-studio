@@ -161,5 +161,34 @@
     "ecall": "Program ECALL komutunda durdu",
     "ebreak": "Program EBREAK komutunda durdu",
     "tip": "RV32I işlemcisi durdu; programı yeniden çalıştırmak için RESET'e basın"
+  },
+  "samples": {
+    "pick": "Örnekler…",
+    "title": "Dosyaları bir örnek programla değiştir",
+    "gameMark": "oyun konsolu",
+    "confirm": "Dosyaların \"{{name}}\" ile değiştirilsin mi? Onlardaki değişikliklerin kaybolur (saklamak için önce diske kaydet).",
+    "replace": "Değiştir",
+    "loaded": "\"{{name}}\" örneği yüklendi: derleyip devreye yükle",
+    "loadedGame": "\"{{name}}\" örneği yüklendi: RV32I Oyun Konsolu devresini ister (Hazır Devreler, İşlemci)",
+    "hello": {
+      "name": "Merhaba",
+      "description": "TTY'de yazı, hex basamaklarda bir sayı"
+    },
+    "fibonacci": {
+      "name": "Fibonacci",
+      "description": "İlk 15 Fibonacci sayısı TTY'de ve onluk olarak hex basamaklarda"
+    },
+    "switches": {
+      "name": "Anahtarlar",
+      "description": "8 anahtar hex basamaklarda ve TTY'de; sekizi birden açılınca biter"
+    },
+    "snake": {
+      "name": "Yılan",
+      "description": "Oyun konsolunun ekranında yılan: joystick ya da ok düğmeleri, yeniden oynamak için A"
+    },
+    "blocks": {
+      "name": "Düşen Bloklar",
+      "description": "Blok düşürme oyunu: oklar kaydırır, A döndürür, B bırakır; dolan satırlar silinir"
+    }
   }
 }

@@ -2,8 +2,10 @@
 // while centred; let go, it springs back to the middle (Aşama 5a part, moved into the registry in Aşama 7e-10a).
 import { registerNamespace } from '../../i18n';
 import { bitsToNumber, numberToBits } from '../../types/logic';
-import { partNamespace, registerPart, type PartAttrOption } from '../registry';
+import { partNamespace, registerPart, type PartAttrOption, type SimContext } from '../registry';
 import { configureIo5Pins, defaultIo5Pins, getIo5Config, reconfigureIo5 } from '../shared/io5';
+import { compileSimulate } from '../shared/simKernel';
+import type { CircuitComponentInstance } from '../../types/circuit';
 import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
@@ -99,12 +101,9 @@ registerPart({
         (c.state.joyBg ?? 'transparent') === v ? null : { comp: { ...c, state: { ...c.state, joyBg: v === 'transparent' ? undefined : String(v) } }, stateOnly: true },
     },
   ],
-  // X and Y from the stick's position, always known
-  simulate(comp, ctx) {
-    const bits = getIo5Config(comp).joyBits;
-    ctx.setBitsOut(0, numberToBits(joystickValue(comp.state.joyX ?? 0, bits), bits));
-    ctx.setBitsOut(1, numberToBits(joystickValue(comp.state.joyY ?? 0, bits), bits));
-  },
+  simulate: simulateJoystick,
+  // On the compiled kernel through the same simulate: a moved stick is a new part object, which recompiles the circuit
+  kernel: { compile: compileSimulate(simulateJoystick) },
   // Dragging the stick works the part: a double-click does not open the rename box
   clickControl: true,
   hdlIo: {
@@ -131,3 +130,10 @@ registerPart({
   test: { unsupportedInput: () => t('test.unsupported') },
   fpga: { noResource: true },
 });
+
+/** X and Y from the stick's position, always known */
+function simulateJoystick(comp: CircuitComponentInstance, ctx: SimContext): void {
+  const bits = getIo5Config(comp).joyBits;
+  ctx.setBitsOut(0, numberToBits(joystickValue(comp.state.joyX ?? 0, bits), bits));
+  ctx.setBitsOut(1, numberToBits(joystickValue(comp.state.joyY ?? 0, bits), bits));
+}

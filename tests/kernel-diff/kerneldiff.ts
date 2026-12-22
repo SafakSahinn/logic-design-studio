@@ -7,7 +7,7 @@ import '../fast-diff/det';
 // triggers, clocks, switches, constants, VCC / GND, LEDs, probes, splitters, tunnels; random wiring with feedback,
 // several drivers and width errors). The parts hooked since A-1c get random circuits of their own (A1C_GROUPS: the
 // plexers, the arithmetic parts, the register / counter / shift register, the memories and the RGB video / dot
-// matrix, the parts that run their own simulate, the tri-state buffers, the TTL chips, the I/O parts), so the
+// matrix, the parts that run their own simulate, the tri-state buffers, the TTL chips, the I/O parts, the joystick), so the
 // circuits above stay the same. Hand-wired sets reach the rules random wiring rarely does (cm*, pb*, tb*, vm*, rm*,
 // rn*).
 import { resetDet } from '../fast-diff/det';
@@ -22,6 +22,7 @@ import { configureBitSelector } from '../../src/parts/bitSelector/model';
 import { TTL_CHIPS } from '../../src/parts/ttl/chips';
 import { configureTtlPins, placeTtlPins } from '../../src/parts/ttl/model';
 import { configureVideoPins, VIDEO_COLOR_MODELS, VIDEO_PAGE_SIZE, videoPinKey } from '../../src/parts/rgbVideo/model';
+import { configureIo5Pins } from '../../src/parts/shared/io5';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { setIcWarmStarts } from '../../src/kernel/ic';
 import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit, subcircuitIsPure } from '../../src/utils/subcircuitManager';
@@ -450,6 +451,19 @@ const A1C_GROUPS: {
     width: (k, rnd) => (k % 2 === 0 ? 7 : 1 + rnd(4)),
     sameWidth: true,
     extra: ['clock', 'clock', 'vcc', 'gnd', 'flipFlopT', 'counter'],
+  },
+  {
+    // D: the joystick through its own simulate, the stick anywhere (centred, at an edge, past it), 2 to 5 bits
+    name: 'joy',
+    types: ['joystick'],
+    setup: (c, width, rnd) => {
+      const pos = () => [0, -14, 14, -20, 20, rnd(29) - 14][rnd(6)];
+      c = configureIo5Pins(c, { joyBits: width });
+      return updatePinPositions({ ...c, state: { ...c.state, joyX: pos(), joyY: pos() } });
+    },
+    width: (_k, rnd) => 2 + rnd(4),
+    sameWidth: true,
+    extra: ['clock', 'register', 'adder', 'comparator'],
   },
 ];
 const A1C_BASE = ['switch', 'switch', 'constant', 'and', 'xor', 'not', 'flipFlopD', 'flipFlopT', 'probe', 'led', 'splitter'];

@@ -19,6 +19,9 @@
 // highest clock rate, as the template crawls otherwise; "Don't ask again" is remembered. When the program ends, the
 // bar says how (C-4c): its exit code, or the ECALL / EBREAK it stopped at.
 //
+// "Samples" (step D) puts a sample program (samples.ts) in place of the files, asking first when they hold work of the
+// user's own; a game sample notes that it needs the RV32I Game Console circuit.
+//
 // The program belongs to the circuit and the caller keeps it; every change goes through rv32iProgramReducer. Typing
 // is held in a local draft and handed over after a short pause (and before any other action), so the large canvas
 // component does not render on every key.
@@ -30,6 +33,7 @@ import { MAX_ELF_FILE_BYTES, SOC_NAMESPACE } from '../../soc';
 import { haltMessage, type Rv32iHalt } from '../halt';
 import type { Rv32iImageResult, Rv32iLoadProblem } from '../load';
 import { FAST_CLOCK_HZ, runsSlowly } from '../speed';
+import { RV32I_SAMPLES, programIsUserWork, rv32iSample, sampleProgram, type Rv32iSample } from '../samples';
 import { formatHz } from '../../parts/clock/model';
 import { saveBinaryFile, saveTextFile } from '../../parts/shared/cExport';
 import {
@@ -216,6 +220,22 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
   const act = (action: Rv32iProgramAction) => {
     flush();
     dispatch(action);
+  };
+
+  // Samples: one replaces the files; asked first when they are the user's own work
+  const [sampleAsk, setSampleAsk] = useState<Rv32iSample | null>(null);
+  const applySample = (s: Rv32iSample) => {
+    setSampleAsk(null);
+    act({ type: 'replace', program: { ...sampleProgram(s), optimization: program.optimization } });
+    const name = t(s.nameKey);
+    setNotice({ tone: 'ok', text: s.preset === 'rv32i_game' ? t('samples.loadedGame', { name }) : t('samples.loaded', { name }) });
+  };
+  const chooseSample = (id: string) => {
+    const s = rv32iSample(id);
+    if (!s) return;
+    flush();
+    if (programIsUserWork(program, base)) setSampleAsk(s);
+    else applySample(s);
   };
 
   // Compile / Cancel
@@ -842,6 +862,23 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
               <button type="button" {...hook('open')} className={btn} onClick={() => fileRef.current?.click()} disabled={busy} title={t('files.openTitle')}>
                 <FileUp size={13} /> {t('files.open')}
               </button>
+              <select
+                {...hook('samples')}
+                className={`rounded-lg border px-1 py-1 text-xs font-semibold cursor-pointer disabled:opacity-40 ${c.btn}`}
+                value=""
+                disabled={busy}
+                title={t('samples.title')}
+                aria-label={t('samples.title')}
+                onChange={(e) => chooseSample(e.target.value)}
+              >
+                <option value="">{t('samples.pick')}</option>
+                {RV32I_SAMPLES.map((s) => (
+                  <option key={s.id} value={s.id} title={t(s.descriptionKey)}>
+                    {t(s.nameKey)}
+                    {s.preset === 'rv32i_game' ? ` (${t('samples.gameMark')})` : ''}
+                  </option>
+                ))}
+              </select>
               {externalOk && !linked && (
                 <button type="button" {...hook('external')} className={btn} onClick={() => void openExternal()} title={t('external.openTitle')}>
                   <ExternalLink size={13} /> {t('external.open')}
@@ -860,6 +897,19 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
                 }}
               />
             </div>
+            {sampleAsk && (
+              <div {...hook('sample-confirm')} className={`mx-2 mb-2 p-2 rounded-lg border text-[11px] ${c.field}`}>
+                <div className={c.warn}>{t('samples.confirm', { name: t(sampleAsk.nameKey) })}</div>
+                <div className="mt-1 flex gap-1">
+                  <button type="button" {...hook('sample-replace')} className={btn} onClick={() => applySample(sampleAsk)}>
+                    {t('samples.replace')}
+                  </button>
+                  <button type="button" {...hook('sample-cancel')} className={btn} onClick={() => setSampleAsk(null)}>
+                    {t('files.cancel')}
+                  </button>
+                </div>
+              </div>
+            )}
             {naming && (
               <div className="px-2 pb-2">
                 <input
