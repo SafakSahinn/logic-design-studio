@@ -157,8 +157,9 @@ for (const p of CIRCUIT_PRESETS) runCase(`preset:${p.id}`, p.components, p.wires
 
 // Random circuits of every part type but the IC (the cases and their order are those of the scratch rig of 7g-5c-3)
 // The small switch and the other compact variants (a part's behaviour in a smaller body, added after the baseline) are
-// left out, so the cases stay those of the baseline; the kernel-diff test covers them (sss*, cv*)
-const compact = new Set<string>(['switchSmall', ...COMPACT_PART_IDS]);
+// left out, so the cases stay those of the baseline; the kernel-diff test covers them (sss*, cv*). So are the VGA parts
+// (added after the baseline, covered by kernel-diff vga* and test:vga)
+const compact = new Set<string>(['switchSmall', ...COMPACT_PART_IDS, 'vgaTiming', 'vgaMonitor', 'vgaText']);
 const types = Object.keys(COMPONENT_CATALOG).filter((t) => t !== 'subcircuit' && !compact.has(t));
 for (let k = 0; k < FUZZ; k++) {
   resetDet(1000 + k);
