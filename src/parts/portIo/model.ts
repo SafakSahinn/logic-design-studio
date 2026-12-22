@@ -57,21 +57,22 @@ const readBits = (pin: CircuitPin | undefined, w: number): SignalValue[] => {
  * as E: an open enable acts like E (the user's level), an
  * open data input gives E on every pin (state.portOpen, set by the simulation).
  */
-export function portIoPins(comp: CircuitComponentInstance): SignalValue[] {
+export function portIoPins(comp: CircuitComponentInstance, read?: (key: string, w: number) => SignalValue[]): SignalValue[] {
   const cfg = getIo5Config(comp);
   const n = cfg.portSize;
-  const byKey = (k: string) => comp.inputs.find((p) => io5PinKey(comp, p) === k);
+  // The input pins as they stand, or as the simulation reads them (`read`: the kernel keeps no pins up to date)
+  const readKey = read ?? ((k: string, w: number) => readBits(comp.inputs.find((p) => io5PinKey(comp, p) === k), w));
   const unk = (v: SignalValue) => v === 'X' || v === 'Z';
   const norm = (v: SignalValue): SignalValue => (unk(v) ? 'Z' : v);
   // portOpen: bit 0 / 1 = EN / IN wired to nothing, bit 2 / 3 = EN1 / IN1 (the second bus, pins 32-63)
   const open = comp.state.portOpen ?? 0;
   const w0 = Math.min(n, PORT_IO_BUS);
   const isOpen = (i: number, flag: number) => (open & (i < PORT_IO_BUS ? flag : flag << 2)) !== 0;
-  const both = (k: string) => [...readBits(byKey(k), w0), ...(n > w0 ? readBits(byKey(`${k}1`), n - w0) : [])];
+  const both = (k: string) => [...readKey(k, w0), ...(n > w0 ? readKey(`${k}1`, n - w0) : [])];
   const data = cfg.portDir === 'input' ? [] : both('in').map((v, i) => (isOpen(i, 2) ? 'E' : norm(v)));
   const en: SignalValue[] =
     cfg.portDir === 'inoutSingle'
-      ? [open & 1 ? 'E' : readBits(byKey('en'), 1)[0]]
+      ? [open & 1 ? 'E' : readKey('en', 1)[0]]
       : cfg.portDir === 'inoutMulti'
         ? both('en').map((v, i) => (isOpen(i, 1) ? 'E' : v))
         : [];

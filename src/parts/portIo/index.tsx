@@ -3,7 +3,9 @@
 // (Aşama 5a part, 64 pins in Aşama 7c-1, moved into the registry in Aşama 7e-10b).
 import { registerNamespace } from '../../i18n';
 import type { SignalValue } from '../../types/logic';
-import { partNamespace, registerPart, type HdlBit, type PartTestBit } from '../registry';
+import type { CircuitComponentInstance } from '../../types/circuit';
+import { partNamespace, registerPart, type HdlBit, type PartTestBit, type SimContext } from '../registry';
+import { compileSimulate } from '../shared/simKernel';
 import { PORT_IO_BUS, PORT_IO_MAX, configureIo5Pins, defaultIo5Config, defaultIo5Pins, getIo5Config, io5Geometry, io5PinKey, io5PinPoints, io5Size, reconfigureIo5, type Io5Config } from '../shared/io5';
 import { PART_ID } from './id';
 import en from './locales/en.json';
@@ -16,6 +18,23 @@ registerNamespace(partNamespace(PART_ID), { en, tr });
 const pins = defaultIo5Pins(PART_ID);
 const geo = io5Geometry(PART_ID, defaultIo5Config());
 const DIRS: Io5Config['portDir'][] = ['input', 'output', 'inoutSingle', 'inoutMulti'];
+
+// The pins as the port shows them on OUT (pins 32-63 on OUT1). The simulation notes which data / enable inputs are
+// wired to nothing, which portIoPins reads as E
+function simulatePortIo(comp: CircuitComponentInstance, ctx: SimContext): void {
+  const indexOf = (k: string) => comp.inputs.findIndex((p) => io5PinKey(comp, p) === k);
+  const isOpen = (k: string) => {
+    const p = comp.inputs[indexOf(k)];
+    return !!p && !ctx.isConnected(p.id);
+  };
+  const open = (isOpen('en') ? 1 : 0) | (isOpen('in') ? 2 : 0) | (isOpen('en1') ? 4 : 0) | (isOpen('in1') ? 8 : 0);
+  if ((comp.state.portOpen ?? 0) !== open) comp.state = { ...comp.state, portOpen: open || undefined };
+  if (comp.outputs.length) {
+    const bits = portIoPins(comp, (k, w) => ctx.readBits(indexOf(k), w));
+    ctx.setBitsOut(0, bits.slice(0, PORT_IO_BUS));
+    if (comp.outputs.length > 1) ctx.setBitsOut(1, bits.slice(PORT_IO_BUS));
+  }
+}
 
 registerPart({
   id: PART_ID,
@@ -93,22 +112,10 @@ registerPart({
       set: (c, v) => reconfigureIo5(c, { portDir: v as Io5Config['portDir'] }),
     },
   ],
-  // The pins as the port shows them on OUT (pins 32-63 on OUT1). The simulation notes
-  // which data / enable inputs are wired to nothing, which portIoPins reads as E
-  simulate(comp, ctx) {
-    const pinOf = (k: string) => comp.inputs.find((p) => io5PinKey(comp, p) === k);
-    const isOpen = (k: string) => {
-      const p = pinOf(k);
-      return !!p && !ctx.isConnected(p.id);
-    };
-    const open = (isOpen('en') ? 1 : 0) | (isOpen('in') ? 2 : 0) | (isOpen('en1') ? 4 : 0) | (isOpen('in1') ? 8 : 0);
-    if ((comp.state.portOpen ?? 0) !== open) comp.state = { ...comp.state, portOpen: open || undefined };
-    if (comp.outputs.length) {
-      const bits = portIoPins(comp);
-      ctx.setBitsOut(0, bits.slice(0, PORT_IO_BUS));
-      if (comp.outputs.length > 1) ctx.setBitsOut(1, bits.slice(PORT_IO_BUS));
-    }
-  },
+  simulate: simulatePortIo,
+  // On the compiled kernel through the same simulate (its state: which inputs are open); a click on a pin square is
+  // a new part object, which recompiles the circuit
+  kernel: { compile: compileSimulate(simulatePortIo, true) },
   // A click on a pin square sets a level (the canvas's portPin action): a double-click does not open the rename box
   clickControl: true,
   // HDL: input-only = an input port, output-only = an output port, in/out = an FPGA
