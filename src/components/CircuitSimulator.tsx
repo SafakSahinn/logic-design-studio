@@ -5258,16 +5258,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       <div className={`h-7 border-b flex items-center px-2 text-xs font-medium select-none relative z-40 transition-colors ${
         isDark ? 'bg-[#0B0F19] border-slate-800 text-slate-300' : 'bg-slate-100/90 border-slate-200 text-slate-700'
       }`}>
-        <div className="flex items-center gap-1.5 mr-4 font-bold">
-          {/* The app icon (electron/icon.ico): a white chip on a blue rounded square */}
-          <span className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[5px] bg-blue-600">
-            <Cpu className="w-3 h-3 text-white" strokeWidth={2.5} />
-          </span>
-          <span className={`tracking-wide font-extrabold ${isDark ? 'text-blue-400' : 'text-blue-700'}`}>Logic Design</span>
-          <span className={`text-[10px] font-mono px-1 rounded ${isDark ? 'bg-blue-950 text-blue-300' : 'bg-blue-100 text-blue-800'}`}>CAD</span>
-        </div>
-
-        {/* Menus */}
+        {/* Menus (the window's title bar already shows the app icon and name: the bar starts with File) */}
         <div className="flex items-center gap-1">
           {/* Dosya (File) Menu */}
           <div className="relative">
