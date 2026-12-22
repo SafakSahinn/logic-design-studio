@@ -42,6 +42,7 @@ import {
   type KernelValues,
 } from './types';
 import { compileIc, IC_TYPE } from './ic';
+import { handCopies } from '../utils/handedCopies';
 
 type C = CircuitComponentInstance;
 type W = CircuitWire;
@@ -1496,6 +1497,7 @@ export function createKernelRunner(): KernelRunner {
   const touched = new Set<number>();
   let warm = 0;
   let handed: { components: C[]; wires: W[] } | null = null;
+  let last: { components: C[]; wires: W[] } | null = null;
   const current = (): KernelEngine => {
     if (!engine) throw new Error('KernelRunner: resume() first');
     return engine;
@@ -1526,9 +1528,10 @@ export function createKernelRunner(): KernelRunner {
     hand() {
       const e = current();
       e.writeBack();
-      const components = e.components.map((c) => ({ ...c, inputs: c.inputs.map((p) => ({ ...p })), outputs: c.outputs.map((p) => ({ ...p })), state: { ...c.state } }));
-      const wires = e.wires.map((w) => ({ ...w }));
+      // A part or wire that did not change is the last hand-out's copy again
+      const { components, wires } = handCopies(e.components, e.wires, last);
       handed = { components, wires };
+      last = handed;
       return { components, wires };
     },
     warmStarts: () => warm,

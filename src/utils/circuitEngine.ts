@@ -62,6 +62,7 @@ import { rv32iTemplate } from '../presets/rv32i/template';
 import { rv32iGame } from '../presets/rv32i/game';
 import { rv32iSkeleton } from '../presets/rv32i/skeleton';
 import { lds16Preset } from '../ownIsa/sample/preset';
+import { handCopies } from './handedCopies';
 export {
   ALU_OP_BITS,
   ALU_OPS,
@@ -2528,7 +2529,8 @@ function runEngine(engine: EngineNode, maxIterations: number, timed: boolean, in
  *
  * resume() goes on only from the very lists the runner last handed out, with the same options object; any other base
  * (an edit, an input click, other settings, a second call of a React updater on an older list) builds a new engine
- * from it. The runner's own parts and wires never leave it: hand() gives copies.
+ * from it. The runner's own parts and wires never leave it: hand() gives copies (the last hand-out's
+ * copy again for a part or wire that did not change, handedCopies.ts).
  */
 export interface ClockRunner {
   /** Go on from these lists (the ones the last hand() gave), else start afresh from them */
@@ -2574,6 +2576,8 @@ export function createClockRunner(): ClockRunner {
   let warm = 0;
   // The lists the last hand() gave, while the engine still holds what they hold
   let handed: { components: CircuitComponentInstance[]; wires: CircuitWire[]; options: SimulationOptions | undefined } | null = null;
+  // The last hand-out (kept past a run or another base): its copies are handed again where nothing changed
+  let last: { components: CircuitComponentInstance[]; wires: CircuitWire[] } | null = null;
   // Part index by id, for outputWord (rebuilt when the engine's list changes)
   let indexOf: { list: CircuitComponentInstance[]; at: Map<string, number> } | null = null;
   const current = (): EngineNode => {
@@ -2648,15 +2652,10 @@ export function createClockRunner(): ClockRunner {
       if (kernel) kernel.writeBack();
       const e = kernel ?? current();
       // The copies share the engine's memory pages: the next run starts a new page owner (restart), so the engine
-      // copies a page again before it writes it
-      const components = e.components.map((c) => ({
-        ...c,
-        inputs: c.inputs.map((p) => ({ ...p })),
-        outputs: c.outputs.map((p) => ({ ...p })),
-        state: { ...c.state },
-      }));
-      const wires = e.wires.map((w) => ({ ...w }));
+      // copies a page again before it writes it. A part or wire that did not change is the last hand-out's copy again
+      const { components, wires } = handCopies(e.components, e.wires, last);
       handed = { components, wires, options };
+      last = { components, wires };
       return { components, wires };
     },
     warmStarts: () => warm,
