@@ -105,6 +105,10 @@ class IcPart implements KernelPart {
   /** The planes of those nets at the last evaluation (4 words per port), valid once `hadIn` */
   private inPlanes: Int32Array;
   private hadIn = false;
+  /** Per input port, its bits changed since the last evaluation (all of them before the first, or without inNets) */
+  private inChanged: Uint8Array;
+  /** An output port's planes (portPlanes) */
+  private readonly outPlanes = new Int32Array(4);
 
   constructor(outer: KernelEngine, ci: number, inner: KernelEngine, drivers: number[], readers: InnerPortReader[], widths: number[]) {
     this.outer = outer;
@@ -119,6 +123,7 @@ class IcPart implements KernelPart {
     this.osc = !!comp.state.oscillating;
     this.limit = inner.components.length + 10;
     this.inPlanes = new Int32Array(4 * widths.length);
+    this.inChanged = new Uint8Array(widths.length);
   }
 
   /** The outer nets the input ports read, or null when a pin is on none */
@@ -141,11 +146,17 @@ class IcPart implements KernelPart {
     const nets = this.inNets;
     if (nets) {
       let same = this.hadIn;
-      for (let idx = 0; idx < nets.length; idx++) if (nets[idx] >= 0 && this.outer.copyNet(nets[idx], this.inPlanes, 4 * idx)) same = false;
+      for (let idx = 0; idx < nets.length; idx++) {
+        const changed = (nets[idx] >= 0 && this.outer.copyNet(nets[idx], this.inPlanes, 4 * idx)) || !this.hadIn;
+        this.inChanged[idx] = changed ? 1 : 0;
+        if (changed) same = false;
+      }
       this.hadIn = true;
       return same;
     }
-    const key = this.inputBits(comp)
+    this.inChanged.fill(1);
+    const key = this.widths
+      .map((w, idx) => this.inputBits(comp, idx, w))
       .map((b) => b.join(''))
       .join('|');
     const same = key === this.lastIn;
@@ -153,12 +164,10 @@ class IcPart implements KernelPart {
     return same;
   }
 
-  /** The bits each input port takes from the outside */
-  private inputBits(comp: C): SignalValue[][] {
-    return this.widths.map((w, idx) => {
-      const pin = comp.inputs[idx];
-      return portInput(pin && this.outer.readerView(pin), w);
-    });
+  /** The bits input port idx (w wide) takes from the outside */
+  private inputBits(comp: C, idx: number, w: number): SignalValue[] {
+    const pin = comp.inputs[idx];
+    return portInput(pin && this.outer.readerView(pin), w);
   }
 
   eval(): boolean {
@@ -168,16 +177,16 @@ class IcPart implements KernelPart {
     // The same input bits after an inner run that settled: the run would change nothing (its outputs are set, its
     // inner state is the one written last). The engine makes a new inner state each time: a changed state
     if (icSkipUnchanged && icWarmStarts && same && !this.osc && inner.settled()) return true;
-    const inBits = this.inputBits(comp);
     // Warm, after an inner run that settled (the engine's warm start: what is pending goes on, the ports' parts are
     // marked); else afresh from the inner objects as the last evaluation left them (the stored inner state). Then the
-    // ports take the outside bits (their parts drive them in every slice)
+    // ports take the outside bits (their parts drive them in every slice). A port whose bits did not change is left:
+    // its part holds them already (only icInput / redrivePortDriver change it, the same bits give the same part)
     const warm = icWarmStarts && inner.warmRestart(this.portParts);
     if (!warm) inner.writeBack(false);
-    this.widths.forEach((_w, idx) => {
+    this.widths.forEach((w, idx) => {
       const d = this.drivers[idx];
-      if (d === undefined || d < 0) return;
-      const bits = inBits[idx];
+      if (d === undefined || d < 0 || !this.inChanged[idx]) return;
+      const bits = this.inputBits(comp, idx, w);
       const part = inner.components[d];
       if (isPortDriver(part)) {
         redrivePortDriver(part, bits);
@@ -198,7 +207,13 @@ class IcPart implements KernelPart {
     if (this.osc) this.state.oscillating = true;
     else delete this.state.oscillating;
     this.stale = true;
-    this.readers.forEach((port, o) => this.outer.setBitsOut(this.ci, o, this.portOutput(port)));
+    const out = this.outPlanes;
+    this.readers.forEach((port, o) => {
+      // On planes, as portOutput's bits would drive it; the bits themselves for a port with no pin or on no net
+      if (port.comp >= 0 && this.inner.portPlanes(port.comp, port.pin, port.input, port.width, out))
+        this.outer.setPlanesOut(this.ci, o, out[0], out[1], out[2], out[3], port.width);
+      else this.outer.setBitsOut(this.ci, o, this.portOutput(port));
+    });
     // A new inner state every evaluation: the engine sees a changed state
     return true;
   }

@@ -1256,6 +1256,57 @@ export class KernelEngine {
     return true;
   }
 
+  /**
+   * The bits an IC's output port reads from pin `idx` of part ci (an input pin as it reads its net, an output pin as
+   * outputPinView gives it), w wide, as planes into into[0..3]: the pin's value for one bit, its bits when they are
+   * w, else x (portOutput). False, nothing written, for a pin on no net
+   */
+  portPlanes(ci: number, idx: number, input: boolean, w: number, into: Int32Array): boolean {
+    const c = this.components[ci];
+    const pin = input ? c.inputs[idx] : c.outputs[idx];
+    if (!pin) return false;
+    let d = 0;
+    let v = 0;
+    let z = 0;
+    let e = 0;
+    this.readerPins ??= new Set(this.netReaders.flat());
+    if (input || this.readerPins.has(pin)) {
+      const ni = this.netOfPin.get(pin.id);
+      if (ni === undefined) return false;
+      const nw = this.nets[ni].width;
+      // (a width error reads x)
+      if (nw > 0 && (w === 1 || nw === w)) {
+        d = this.nd[ni];
+        v = this.nv[ni];
+        z = this.nz[ni];
+        e = this.ne[ni];
+        if (w === 1 && nw > 1) [d, v, z, e] = codePlanes(summaryCode(d, v, z, e, nw));
+      }
+    } else {
+      const j = this.outBase[ci] + idx;
+      if (w === 1) [d, v, z, e] = codePlanes(this.sVal[j]);
+      else if (this.sHasBits[j] && this.sLen[j] === w) {
+        d = this.sd[j];
+        v = this.sv[j];
+        z = this.sz[j];
+        e = this.se[j];
+      }
+    }
+    into[0] = d;
+    into[1] = v;
+    into[2] = z;
+    into[3] = e;
+    return true;
+  }
+
+  /** Output `idx` of part ci takes w bits as planes (setBitsOut of their codes) */
+  setPlanesOut(ci: number, idx: number, d: number, v: number, z: number, e: number, w: number): void {
+    if (idx < 0 || idx >= this.outBase[ci + 1] - this.outBase[ci]) return;
+    const j = this.outBase[ci] + idx;
+    if (w === 1) this.setOne(j, bitCode(d, v, z, e, 0));
+    else this.setWide(j, d, v, z, e, w);
+  }
+
   /** Output `idx` of part ci as the engine leaves it: what it drives, or its net's value when it reads the net (a tunnel) */
   outputPinView(ci: number, idx: number): PinView {
     const pin = this.components[ci].outputs[idx];
@@ -1330,6 +1381,11 @@ export class KernelEngine {
   fullStart(): void {
     this.load();
   }
+}
+
+/** One code as planes of bit 0 [d, v, z, e] */
+function codePlanes(c: number): [number, number, number, number] {
+  return c === 0 ? [1, 0, 0, 0] : c === 1 ? [1, 1, 0, 0] : c === BIT_Z ? [0, 0, 1, 0] : c === BIT_E ? [0, 0, 0, 1] : [0, 0, 0, 0];
 }
 
 /** Codes seen (a bit per code) to the resolved code (low 3 bits) and the conflict flag (bit 3) */
