@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
 import { CIRCUIT_PRESETS, createClockRunner, createComponentInstance, setBitWidth, setKernelRuns, setRtcClock, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
-import { configureArithPins, configureMemPins, configurePlexer, configureRamPins, configureSplitter, ramPinKeys } from '../../src/parts';
+import { configureArithPins, configureDipSwitchPins, configureMemPins, configurePlexer, configureRamPins, configureSplitter, ramPinKeys, toggleDipSwitch } from '../../src/parts';
 import { configureDisplayPins } from '../../src/parts/shared/ioDisplay';
 import { configureBitExtender } from '../../src/parts/bitExtender/model';
 import { configureBitSelector } from '../../src/parts/bitSelector/model';
@@ -41,8 +41,11 @@ const h = (o: unknown) => createHash('sha1').update(JSON.stringify(o)).digest('h
 const strip = (w: W[]) => w.map(({ oscillating: _o, ...r }) => r);
 const line = (comps: C[], wires: W[], osc: boolean | undefined) => h([comps, strip(wires)]) + (osc ? '!' : '');
 
+/** A change made between two runs, as a click on the canvas makes it (tick t, the parts as the last run left them) */
+type Between = (t: number, comps: C[]) => C[];
+
 /** simulateCircuit per tick: the engine's fast mode, or the kernel's */
-function trace(comps: C[], wires: W[], ticks: number, kernel: boolean, hooked = false): string[] {
+function trace(comps: C[], wires: W[], ticks: number, kernel: boolean, hooked = false, between?: Between): string[] {
   resetDet(7);
   const out: string[] = [];
   setKernelRuns(hooked);
@@ -53,7 +56,7 @@ function trace(comps: C[], wires: W[], ticks: number, kernel: boolean, hooked = 
   out.push(line(s.components, s.wires, s.oscillating));
   states.push([s.components, s.wires, s.oscillating]);
   for (let t = 1; t <= ticks; t++) {
-    s = sim(tickClocks(s.components), s.wires);
+    s = sim(tickClocks(between ? between(t, s.components) : s.components), s.wires);
     out.push(line(s.components, s.wires, s.oscillating));
     states.push([s.components, s.wires, s.oscillating]);
   }
@@ -68,7 +71,7 @@ function trace(comps: C[], wires: W[], ticks: number, kernel: boolean, hooked = 
 }
 
 /** The clock runner's path: the first run as trace's, then each tick through one runner, as the canvas loop drives it */
-function runner(comps: C[], wires: W[], ticks: number, kernel: boolean, hooked = false): { out: string[]; warm: number; runs: number } {
+function runner(comps: C[], wires: W[], ticks: number, kernel: boolean, hooked = false, between?: Between): { out: string[]; warm: number; runs: number } {
   resetDet(7);
   setKernelRuns(hooked);
   const out: string[] = [];
@@ -79,6 +82,13 @@ function runner(comps: C[], wires: W[], ticks: number, kernel: boolean, hooked =
   let osc = !!s.oscillating;
   let runs = 0;
   for (let t = 1; t <= ticks; t++) {
+    // A click runs the circuit at once (as the canvas does), and the runner goes on from that run
+    const clicked = between ? between(t, shown.components) : shown.components;
+    if (clicked !== shown.components) {
+      const r = kernel ? kernelSimulate(clicked, shown.wires)! : simulateCircuit(clicked, shown.wires, undefined, FAST);
+      shown = { components: r.components, wires: r.wires };
+      osc = !!r.oscillating;
+    }
     rn.resume(shown.components, shown.wires, FAST);
     if (rn.tick().levelChanged) {
       runs++;
@@ -124,7 +134,7 @@ function show(comps: C[], wires: W[]) {
   console.log(`  oscillating: engine ${!!e.oscillating} kernel ${!!k.oscillating}`);
 }
 
-function runCase(name: string, comps: C[], wires: W[], ticks: number) {
+function runCase(name: string, comps: C[], wires: W[], ticks: number, between?: Between) {
   if (SHOW && name.startsWith(SHOW + ' ')) {
     console.log(name);
     show(comps, wires);
@@ -139,21 +149,21 @@ function runCase(name: string, comps: C[], wires: W[], ticks: number) {
   }
   const paths: [string, string[], string[]][] = [];
   try {
-    paths.push(['run', trace(comps, wires, ticks, false), trace(comps, wires, ticks, true)]);
-    const e = runner(comps, wires, ticks, false);
-    const k = runner(comps, wires, ticks, true);
+    paths.push(['run', trace(comps, wires, ticks, false, false, between), trace(comps, wires, ticks, true, false, between)]);
+    const e = runner(comps, wires, ticks, false, false, between);
+    const k = runner(comps, wires, ticks, true, false, between);
     runs += k.runs;
     warm += k.warm;
     paths.push(['runner', e.out, k.out]);
     // The engine's own entry points with the kernel hooked in (simulateCircuit, createClockRunner)
-    paths.push(['hooked run', paths[0][1], trace(comps, wires, ticks, false, true)]);
-    paths.push(['hooked runner', e.out, runner(comps, wires, ticks, false, true).out]);
+    paths.push(['hooked run', paths[0][1], trace(comps, wires, ticks, false, true, between)]);
+    paths.push(['hooked runner', e.out, runner(comps, wires, ticks, false, true, between).out]);
     // A circuit with ICs: their inner runs afresh in every evaluation too, as the engine runs them
     if (comps.some((c) => c.type === 'subcircuit')) {
       setIcWarmStarts(false);
       try {
-        paths.push(['IC afresh run', paths[0][1], trace(comps, wires, ticks, true)]);
-        paths.push(['IC afresh runner', e.out, runner(comps, wires, ticks, true).out]);
+        paths.push(['IC afresh run', paths[0][1], trace(comps, wires, ticks, true, false, between)]);
+        paths.push(['IC afresh runner', e.out, runner(comps, wires, ticks, true, false, between).out]);
       } finally {
         setIcWarmStarts(true);
       }
@@ -581,6 +591,68 @@ A1C_GROUPS.forEach((g, gi) => {
 }
 
 /**
+ * DIP switches wired by hand (v2.0 review): 1, 8 and 32 switches, all off, all on or a pattern; the switches feed
+ * gates, D and T flip-flops, an LED and a probe. Some flip switches between runs, as clicks on the canvas do (one
+ * switch, or several at once, every other tick or every tick).
+ */
+const dipCases: string[] = [];
+{
+  let n = 0;
+  for (const size of [1, 8, 32])
+    for (const bits of [0, 0xffffffff, 0xa5c3_96e1])
+      for (const flips of ['none', 'one', 'many'] as const) {
+        resetDet(275000 + n);
+        const p = `dip${n++}`;
+        const at = (type: string, i: number) => createComponentInstance(type as never, 800 + 400 * i, 400, undefined, `${p}_${type}${i}`);
+        const clk = at('clock', 0);
+        let dip = updatePinPositions(configureDipSwitchPins(at('dipSwitch', 1), { size }));
+        dip = updatePinPositions(configureDipSwitchPins({ ...dip, state: { ...dip.state, dipBits: bits >>> 0 } }, { size }));
+        const and = at('and', 2);
+        const xor = at('xor', 3);
+        const or = at('or', 4);
+        const nand = at('nand', 5);
+        const d = at('flipFlopD', 6);
+        const t = at('flipFlopT', 7);
+        const led = at('led', 8);
+        const probe = at('probe', 9);
+        const comps = [clk, dip, and, xor, or, nand, d, t, led, probe];
+        const wires: W[] = [];
+        const link = (from: C, o: number, to: C, i: number) =>
+          wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 } as W);
+        // Switch k of the package (the last one when it has fewer)
+        const q = (k: number) => Math.min(k, size - 1);
+        link(dip, q(0), and, 0);
+        link(dip, q(1), and, 1);
+        link(dip, q(2), xor, 0);
+        link(dip, q(3), xor, 1);
+        link(dip, q(4), or, 0);
+        link(and, 0, or, 1);
+        link(dip, q(5), nand, 0);
+        link(dip, q(6), nand, 1);
+        link(dip, q(7), d, 0);
+        link(clk, 0, d, 1);
+        link(xor, 0, t, 0);
+        link(clk, 0, t, 1);
+        link(dip, q(31), led, 0);
+        link(or, 0, probe, 0);
+        const between: Between | undefined =
+          flips === 'none'
+            ? undefined
+            : (tick, cs) =>
+                cs.map((c) => {
+                  if (c.id !== dip.id) return c;
+                  if (flips === 'one') return tick % 2 === 0 ? toggleDipSwitch(c, (tick * 3) % size) : c;
+                  let next = c;
+                  for (const k of [tick % size, (tick * 5 + 1) % size, 31 % size]) next = toggleDipSwitch(next, k);
+                  return next;
+                });
+        const name = `${p} ${size} bits=${(bits >>> 0).toString(16)} flips=${flips} [dipSwitch]`;
+        dipCases.push(name);
+        runCase(name, comps, wires, 24, between);
+      }
+}
+
+/**
  * Tri-state buses wired by hand (A-1c-6b): 2 to 4 controlled buffers / inverters drive one bus, their enables from the
  * clock, T flip-flops dividing it, their inverses, switches, an open pin or a constant E source, so the bus is driven
  * by one, by none (floating) or by several (a conflict); a probe, an LED or a gate and a D flip-flop (an LED when
@@ -988,5 +1060,13 @@ for (const g of A1C_GROUPS) {
 {
   const n = unsupported.filter((u) => /^ic\d/.test(u)).length;
   if (n > 0) console.log(`  ic: ${n} of ${IC_FUZZ} circuits not supported`);
+}
+// The DIP switch has a kernel hook: its circuits must all reach the kernel
+{
+  const n = unsupported.filter((u) => dipCases.includes(u)).length;
+  if (n > 0) {
+    console.log(`  dip: ${n} of ${dipCases.length} circuits not supported`);
+    process.exitCode = 1;
+  }
 }
 if (differing.length > 0 || ran === 0) process.exitCode = 1;
