@@ -16,6 +16,10 @@
  *         TONE      write: bit 4 sounds the buzzer, bits 3:0 the note (0 C4, 1 D4 ... 7 C5 ... 14 C6)
  *   +0x1C CLEAR     write: blanks the screen (on the clock edge, as a pixel write)
  *   +0x0C G3D       write: one command of the 3D graphics chip (cmd << 16 | data; see g3d.h); a load still reads CYCLES
+ * The registers above answer only while address bit 12 is 0. Both the template and the game console have an expansion
+ * bus for peripherals you build yourself at 0xF000_1000 (EXP_BASE): eight chip-select slots of 512 bytes,
+ * EXP_CS(n) = 0xF000_1000 + 0x200 * n, each up to 128 word registers (EXP_REG(n, r)); see "expansion bus" below and
+ * docs/expansion-bus.md.
  * One instruction takes one clock cycle, and the circuit runs a few thousand of them a second: draw only what changed
  * and pace a game with cycles() (wait_until, frame_wait), not with loops counted by hand.
  */
@@ -41,6 +45,29 @@ int main();
 #define LDS_INPUT LDS_REG(0x18)
 #define LDS_TONE LDS_REG(0x18)
 #define LDS_CLEAR LDS_REG(0x1C)
+
+/* ---- expansion bus: peripherals of your own on the connector's slots CS0..CS7 ----
+ * A store to slot n puts the word on EXP_WD, the register number (address bits 8:2) on EXP_A and raises EXP_CSn and
+ * EXP_WR for one clock cycle; a load raises EXP_CSn and EXP_RD and reads the word the peripheral drives on EXP_Qn
+ * (0 from a slot with nothing on it). Use 32-bit accesses: the byte enables (EXP_BE) are there for a peripheral that
+ * wants SB / SH, but a load always reads the whole word from EXP_Qn. */
+#define EXP_BASE 0xF0001000u
+#define EXP_SLOTS 8
+#define EXP_SLOT_SIZE 0x200u
+/* The base address of slot n (0..7), chip select EXP_CSn */
+#define EXP_CS(n) (EXP_BASE + (unsigned int)(n) * EXP_SLOT_SIZE)
+/* Word register r (0..127) of slot n, as a variable: EXP_REG(0, 1) = 5; x = EXP_REG(0, 1); */
+#define EXP_REG(n, r) (*(volatile unsigned int *)(EXP_CS(n) + 4u * (unsigned int)(r)))
+
+/* Writes `value` to register `reg` of the peripheral in slot `slot` */
+static inline void expansion_write(unsigned int slot, unsigned int reg, unsigned int value) {
+  *(volatile unsigned int *)(EXP_CS(slot & 7u) + 4u * (reg & 0x7fu)) = value;
+}
+
+/* Reads register `reg` of the peripheral in slot `slot` */
+static inline unsigned int expansion_read(unsigned int slot, unsigned int reg) {
+  return *(volatile unsigned int *)(EXP_CS(slot & 7u) + 4u * (reg & 0x7fu));
+}
 
 #define LDS_SCREEN_W 32
 #define LDS_SCREEN_H 32
