@@ -37,6 +37,7 @@ if (!probe.available || (clang && probe.clang !== clang)) {
     } else {
       const builds = opt.ab ? [['A', resolve(opt.ab)], ['B', out]] : [['', out]];
       const rates = new Map();
+      const states = new Map();
       for (let r = 0; r < reps; r++)
         for (const game of games)
           for (const [name, file] of builds) {
@@ -44,8 +45,11 @@ if (!probe.available || (clang && probe.clang !== clang)) {
             if (p.status !== 0) throw new Error(`${name} ${game} failed:\n${p.stdout}${p.stderr}`);
             const res = JSON.parse(p.stdout.trim().split('\n').pop());
             const key = `${game}${name && ' ' + name}`;
+            // Every build and rep must leave the game in the same state
+            if (!states.has(game)) states.set(game, res.state);
+            if (res.state !== states.get(game)) throw new Error(`${key}: the game ended in state ${res.state}, not ${states.get(game)} as before`);
             rates.set(key, [...(rates.get(key) ?? []), res.rate]);
-            console.log(`${key}: ${res.rate.toFixed(0)} cycles/s`);
+            console.log(`${key}: ${res.rate.toFixed(0)} cycles/s, state ${res.state}`);
           }
       const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
       console.log(`median of ${reps}:`);

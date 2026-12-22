@@ -28,4 +28,8 @@ for (let i = 0; i < batches; i++) {
 const seconds = Number(process.hrtime.bigint() - t0) / 1e9;
 const cycles = batches * batch;
 if (m.engineRuns !== 0) throw new Error(`${game}: ${m.engineRuns} runs on the engine (not the compiled kernel)`);
-console.log(JSON.stringify({ game, cycles, seconds, rate: cycles / seconds, out: m.out() }));
+// Where the game got to (the same on every build of the kernel that keeps its results): FNV-1a of the screen, the TTY
+// and OUT
+let hash = 0x811c9dc5;
+for (const ch of `${JSON.stringify(m.screen())}|${m.tty()}|${m.out()}`) hash = Math.imul(hash ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+console.log(JSON.stringify({ game, cycles, seconds, rate: cycles / seconds, state: hash.toString(16).padStart(8, '0') }));
