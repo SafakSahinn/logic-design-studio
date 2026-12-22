@@ -31,9 +31,13 @@ export const DYNAMIC_ELEMENT_OF: Partial<Record<ComponentType, AppearanceDynamic
   dotMatrix: 'dotmatrix',
   ledBar: 'ledbar',
   matrixKeypad: 'matrix-keypad',
+  // The compact variants show as their base parts (the same state, another body)
+  ledSmall: 'led',
+  sevenSegmentSmall: 'sevensegment',
+  probeSmall: 'probe',
 };
 
-/** Part type each element shows (to check that a path still ends at the right part) */
+/** Part type each element shows (its base part: DYNAMIC_ELEMENT_OF maps the compact variants to it too) (to check that a path still ends at the right part) */
 export const DYNAMIC_ELEMENT_TYPE: Record<AppearanceDynamicElement, ComponentType> = {
   led: 'led',
   'two-pin-led': 'twoPinLed',
@@ -79,10 +83,13 @@ export function resolveDynamicTemplate(def: CustomSubcircuit, path: string[]): C
   return found;
 }
 
-/** Whether an element still shows a part of the right type (it is dropped when a part on its path goes) */
+/**
+ * Whether an element still shows a part of the right type, the base part or a compact variant of it (it is dropped
+ * when a part on its path goes)
+ */
 export function dynamicShapeValid(def: CustomSubcircuit, s: AppearanceDynamicShape): boolean {
   const t = resolveDynamicTemplate(def, s.path);
-  return !!t && t.type === DYNAMIC_ELEMENT_TYPE[s.element];
+  return !!t && DYNAMIC_ELEMENT_OF[t.type] === s.element;
 }
 
 /**
