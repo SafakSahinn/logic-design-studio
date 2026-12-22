@@ -116,6 +116,21 @@ try {
   await typeText('AZ');
   await sleep(2500);
   await c.shot('gates-rx.png');
+
+  // The floating terminal window: Tools > Terminal window opens it for the circuit's terminal, typing into it echoes
+  await open('terminal_uart_echo');
+  await c.ev(`(()=>{const m=[...document.querySelectorAll('button')].find(e=>/^(Araçlar|Tools)$/.test(e.textContent.trim())); m?.click(); return !!m})()`);
+  await sleep(400);
+  if (!(await c.ev(`!!document.querySelector('[data-terminal-open-menu]')`))) {
+    const at = await c.ev(`(()=>{const m=[...document.querySelectorAll('button')].find(e=>/^(Araçlar|Tools)$/.test(e.textContent.trim()) && e.getBoundingClientRect().y<40); if(!m) return null; const r=m.getBoundingClientRect(); return [r.x+r.width/2, r.y+r.height/2]})()`);
+    if (at) for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await c.send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', clickCount: 1 });
+    await sleep(500);
+  }
+  out.menuEntry = await c.ev(`!!document.querySelector('[data-terminal-open-menu]')`);
+  await c.ev(`(()=>{const b=document.querySelector('[data-terminal-open-menu]'); b?.click(); return !!b})()`);
+  out.windowMs = await until(`!!document.querySelector('[data-lds-terminal-window]')`, 10000);
+  expect('window', !!(await c.ev(`!!document.querySelector('[data-lds-terminal-window]')`)));
+  await c.shot('window.png');
 } catch (e) {
   out.error = String(e?.stack ?? e);
   failed = true;

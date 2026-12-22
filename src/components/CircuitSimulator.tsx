@@ -136,6 +136,7 @@ import {
   Hand,
   MousePointer,
   Bug,
+  SquareTerminal,
 } from 'lucide-react';
 import { analyzeCircuit, type CircuitAnalysisReport } from '../utils/circuitAnalyzer';
 import { IC_DATASHEETS, localizedDatasheet } from '../utils/icDatasheets';
@@ -268,6 +269,7 @@ import { haltMessage, rv32iHaltOf } from '../rv32iProgram/halt';
 import { OWN_ISA_NAMESPACE, isOwnReset, ownLoad, parseOwnIsaProject, type OwnAsmResult, type OwnIsaProject, type OwnLoadOutcome } from '../ownIsa';
 import { OwnIsaDialog } from '../ownIsa/ui/OwnIsaDialog';
 import { MEDIA_CONVERT_NAMESPACE } from '../mediaConvert';
+import { TerminalWindows, openTerminalFor, openTerminalWindow as openSerialTerminalWindow, TERMINAL_NAMESPACE } from '../terminal';
 import { MediaConvertDialog } from '../mediaConvert/ui/MediaConvertDialog';
 import { PREFERENCES_NAMESPACE } from '../preferences';
 import { PreferencesDialog } from '../preferences/ui/PreferencesDialog';
@@ -819,6 +821,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const { t: tRv32iProgram } = useTranslation(RV32I_PROGRAM_NAMESPACE);
   const { t: tOwnIsa } = useTranslation(OWN_ISA_NAMESPACE);
   const { t: tMediaConvert } = useTranslation(MEDIA_CONVERT_NAMESPACE);
+  const { t: tTerminal } = useTranslation(TERMINAL_NAMESPACE);
   const { t: tPreferences } = useTranslation(PREFERENCES_NAMESPACE);
   // How the program on the canvas's RV32I template ended (C-4c): shown in the status bar (desktop), the timing toolbar
   // (web) and the program window until RESET
@@ -4475,6 +4478,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         openTerminalWindow(comp.id);
         return;
       }
+      // UART / Terminal: double-click opens the serial terminal window
+      if (comp.type === 'terminal' || comp.type === 'uart') {
+        openSerialTerminalWindow(comp.id);
+        return;
+      }
       // Interactive canvas controls should NOT open the rename modal on rapid double-click
       if (getPart(comp.type)?.clickControl) {
         return;
@@ -6042,6 +6050,19 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 >
                   <ImageIcon className="w-3.5 h-3.5 text-pink-500" />
                   <span>{tMediaConvert('menu')}</span>
+                </button>
+                <button
+                  data-terminal-open-menu
+                  onClick={() => {
+                    if (!openTerminalFor(components, selectedCompIds)) showToast(tTerminal('noTarget'));
+                    setActiveDesktopMenu(null);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
+                  }`}
+                >
+                  <SquareTerminal className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>{tTerminal('menu')}</span>
                 </button>
                 <button
                   data-rv32i-debug-open-menu
@@ -12577,6 +12598,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           </div>
         </div>
       )}
+
+      {/* Serial terminal windows of UART / Terminal parts */}
+      <TerminalWindows components={components} dark={cadTheme === 'dark'} clockHz={clockHz} />
 
       {/* Telnet terminal windows (Aşama 5c-2b) */}
       {terminalWins.map((w) => {
