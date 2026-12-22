@@ -10,6 +10,7 @@ app, so the programs you build with them are yours.
 | `lds-rv32i.ld` | Linker script. `.text` goes to the ROM at 0. `.rodata`, `.init_array`, `.data`, `.bss` and the stack go to the RAM at `0x1000_0000`. |
 | `lds-rt.c` | Run-time functions, because RV32I has no M extension: 32 and 64-bit multiply and divide, 64-bit shifts, `memcpy`, `memmove`, `memset`, `memcmp`, `strlen`, and the C++ stubs. |
 | `lds.h` | The template's I/O: `putchar`, `puts`, `print`, `print_int`, `print_hex`, `out`, `out_decimal`, `switches`, `cycles`, `exit`. The game console's I/O: `draw_pixel`, `fill_rect`, `clear_screen`, `read_input`, `read_input_raw`, `play_tone`, `stop_tone`, and the timing helpers `wait_until`, `wait_cycles`, `frame_wait`. |
+| `g3d.h` | The game console's 3D graphics chip: `g3d_clear`, `g3d_colour`, `g3d_rot` (and `_x` / `_y` / `_z`), `g3d_scale`, `g3d_pos` (and `_x` / `_y` / `_z`), `g3d_draw`, `g3d_vertex`, `g3d_triangle`, `g3d_present`, `g3d_cmd`, the shape, mode and command constants and `G3D_RGB`. |
 | `string.h` | Declarations of the memory and string functions in `lds-rt.c`. |
 | `build.json` | The compiler flags. The app and the tests both read this file. |
 
@@ -33,6 +34,12 @@ gives undefined bits.
 | `+14` VIDEO | the screen size, `width \| height << 8` (32 x 32) | one pixel: `colour << 16 \| y << 8 \| x`, 16 colours (`LDS_BLACK` ... `LDS_WHITE`) |
 | `+18` INPUT / TONE | the buttons LEFT, RIGHT, UP, DOWN, A, B in bits 0-5, the joystick X in bits 11:8 and Y in 15:12 | the buzzer: bit 4 on, bits 3:0 the note |
 | `+1C` CLEAR | 0 | blanks the screen |
+
+It also has a 3D graphics chip (the "3D GPU" part, 128 x 128, 16-bit RGB 5-6-5 colours) on the write side of `+C`,
+the cycle counter's register: a load there still reads `cycles()`, and a store gives the chip one command on the
+clock edge, the command in bits 19:16 and its argument in bits 15:0 (`g3d.h`). The MMIO register number is address
+bits 4:2, so `+C` was the one register a store left unused (`+20` would reach OUT again). On the plain template the
+store does nothing.
 
 One instruction takes one clock cycle, and the circuit runs a few thousand of them a second. A game should draw only
 the cells that change and take its pace from `cycles()`.

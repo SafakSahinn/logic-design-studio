@@ -16,5 +16,5 @@
   "optimization": "-O2",
   "linkerScript": "lds-rv32i.ld",
   "runtime": ["crt0.S", "lds-rt.c"],
-  "headers": ["lds.h", "string.h"]
+  "headers": ["lds.h", "string.h", "g3d.h"]
 }
