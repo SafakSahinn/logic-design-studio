@@ -195,6 +195,14 @@
     "blocks": {
       "name": "Düşen Bloklar",
       "description": "Sesli blok düşürme oyunu: oklar kaydırır, A döndürür, B bırakır; dolan satırlar silinir"
+    },
+    "shapes3d": {
+      "name": "3B Şekiller",
+      "description": "3B grafik çipi bir üçgen, bir kare, bir piramit ve bir küp döndürür"
+    },
+    "cube3d": {
+      "name": "3B Döndür",
+      "description": "Bir 3B şekli oklarla döndür; A çizim biçimini, B şekli değiştirir"
     }
   }
 }

@@ -195,6 +195,14 @@
     "blocks": {
       "name": "Falling Blocks",
       "description": "A falling-block game with sounds: arrows move, A turns, B drops; full rows clear"
+    },
+    "shapes3d": {
+      "name": "3D Shapes",
+      "description": "The 3D graphics chip turns a triangle, a square, a pyramid and a cube"
+    },
+    "cube3d": {
+      "name": "3D Turn",
+      "description": "Turn a 3D shape with the arrows; A changes how it is drawn, B the shape"
     }
   }
 }
