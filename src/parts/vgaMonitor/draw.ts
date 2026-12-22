@@ -1,47 +1,36 @@
-// The VGA monitor's raster as a PNG data URL, one <image> as the RGB video (rgbVideo/draw.ts). Pages are copy on write,
-// so the pages object identifies the picture; cached per pages object, size and view. The signal view tints the
-// samples taken during a sync pulse (HS blue, VS red, both purple) over their colour.
+// The VGA monitor's picture for its pixel screen (parts/pixelScreen.tsx): a window of the raster (the mode's visible
+// part, or the whole frame in the signal view). Pages are copy on write, so the pages object identifies the picture.
+// The signal view tints the samples taken during a sync pulse (HS blue, VS red, both purple) over their colour.
+import { pixelWord } from '../pixelWord';
 import { VIDEO_PAGE_SIZE } from '../rgbVideo/model';
 import { HS_FLAG, VS_FLAG } from './model';
 
-const cache = new WeakMap<Record<string, number[]>, { w: number; h: number; tint: boolean; url: string }>();
+const BLACK = pixelWord(0);
 
-export const monImageUrl = (pages: Record<string, number[]> | undefined, w: number, h: number, tint: boolean): string | null => {
-  if (!pages || w <= 0 || h <= 0 || typeof document === 'undefined') return null;
-  const hit = cache.get(pages);
-  if (hit && hit.w === w && hit.h === h && hit.tint === tint) return hit.url;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  const img = ctx.createImageData(w, h);
-  const d = img.data;
-  for (let i = 3; i < d.length; i += 4) d[i] = 255;
-  const n = w * h;
-  for (const [k, page] of Object.entries(pages)) {
-    const base = Number(k) * VIDEO_PAGE_SIZE;
-    for (let j = 0; j < page.length; j++) {
-      const px = page[j];
-      const i = base + j;
-      if (!px || i >= n) continue;
-      let r = (px >> 16) & 255;
-      let g = (px >> 8) & 255;
-      let b = px & 255;
-      if (tint && px & (HS_FLAG | VS_FLAG)) {
-        const hs = px & HS_FLAG;
-        const vs = px & VS_FLAG;
-        r = Math.min(255, (r >> 1) + (vs ? 110 : 0) + (hs && vs ? 20 : 0));
-        g = g >> 1;
-        b = Math.min(255, (b >> 1) + (hs ? 140 : 0));
-      }
-      d[i * 4] = r;
-      d[i * 4 + 1] = g;
-      d[i * 4 + 2] = b;
-    }
+/** Sample i of the raster (0 when not written) */
+const sample = (pages: Record<string, number[]>, i: number): number => pages[Math.floor(i / VIDEO_PAGE_SIZE)]?.[i % VIDEO_PAGE_SIZE] ?? 0;
+
+/** A sample as the colour shown: its colour, tinted in the signal view while a pulse was active */
+export function monColour(px: number, tint: boolean): number {
+  let r = (px >> 16) & 255;
+  let g = (px >> 8) & 255;
+  let b = px & 255;
+  if (tint && px & (HS_FLAG | VS_FLAG)) {
+    const hs = px & HS_FLAG;
+    const vs = px & VS_FLAG;
+    r = Math.min(255, (r >> 1) + (vs ? 110 : 0) + (hs && vs ? 20 : 0));
+    g = g >> 1;
+    b = Math.min(255, (b >> 1) + (hs ? 140 : 0));
   }
-  ctx.putImageData(img, 0, 0);
-  const url = canvas.toDataURL('image/png');
-  cache.set(pages, { w, h, tint, url });
-  return url;
-};
+  return (r << 16) | (g << 8) | b;
+}
+
+/** Paints the raster window (x0, y0, w x h) of a raster `stride` samples wide into the pixels */
+export function paintMonitor(pages: Record<string, number[]>, stride: number, x0: number, y0: number, tint: boolean, pixels: Uint32Array, w: number, h: number): void {
+  pixels.fill(BLACK);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const px = sample(pages, (y0 + y) * stride + x0 + x);
+      if (px) pixels[y * w + x] = pixelWord(monColour(px, tint));
+    }
+}

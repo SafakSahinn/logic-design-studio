@@ -9,7 +9,8 @@ import { partNamespace, registerPart, type PartAttrEdit } from '../registry';
 import { writablePage } from '../shared/pages';
 import { VIDEO_PAGE_SIZE } from '../rgbVideo/model';
 import { vgaMode } from '../vgaTiming/modes';
-import { monImageUrl } from './draw';
+import { PixelScreen } from '../pixelScreen';
+import { paintMonitor } from './draw';
 import { PART_ID } from './id';
 import { compileMon } from './kernel';
 import en from './locales/en.json';
@@ -90,7 +91,7 @@ registerPart({
     const win = monWindow(run);
     const signal = cfg.view === 'signal';
     const showPicture = L > 0 && status !== MON_NO_SIGNAL && (signal || win !== null);
-    const url = showPicture ? monImageUrl(comp.state.videoPages, L, F, signal) : null;
+    const pages = showPicture ? comp.state.videoPages : undefined;
     const box = signal || !win ? { x: 0, y: 0, width: L, height: F } : win;
     const label = (key: string, text: string) => (
       <text key={key} x={pins[key].x} y={H - 4} textAnchor="middle" fill={stroke} style={{ fontSize: 8, fontFamily: 'sans-serif' }} className="select-none">
@@ -124,11 +125,30 @@ registerPart({
       <g>
         <rect x={0} y={0} width={W} height={H} rx={8} fill={cadTheme === 'dark' ? '#1e293b' : '#e2e8f0'} stroke={isSelected ? '#3b82f6' : stroke} strokeWidth={isSelected ? 3 : 2.5} />
         <rect x={P.x - 2} y={P.y - 2} width={P.width + 4} height={P.height + 4} fill="#000000" stroke={stroke} strokeWidth={2} />
-        {url && (
-          <svg x={P.x} y={P.y} width={P.width} height={P.height} viewBox={`${box.x} ${box.y} ${box.width} ${box.height}`} preserveAspectRatio="none" overflow="hidden">
-            <image href={url} x={0} y={0} width={L} height={F} preserveAspectRatio="none" style={{ imageRendering: 'pixelated' }} />
-            {signal && win && <rect x={win.x} y={win.y} width={win.width} height={win.height} fill="none" stroke="#22c55e" strokeWidth={Math.max(0.5, L / P.width)} strokeDasharray={`${2 * Math.max(0.5, L / P.width)}`} />}
-          </svg>
+        {showPicture && (
+          <PixelScreen
+            source={pages}
+            look={`${signal}|${L}|${F}|${box.x}|${box.y}|${box.width}|${box.height}`}
+            pw={box.width}
+            ph={box.height}
+            paint={(pixels, w, h) => pages && paintMonitor(pages, L, box.x, box.y, signal, pixels, w, h)}
+            x={P.x}
+            y={P.y}
+            width={P.width}
+            height={P.height}
+          />
+        )}
+        {showPicture && signal && win && (
+          <rect
+            x={P.x + (win.x * P.width) / L}
+            y={P.y + (win.y * P.height) / F}
+            width={(win.width * P.width) / L}
+            height={(win.height * P.height) / F}
+            fill="none"
+            stroke="#22c55e"
+            strokeWidth={1}
+            strokeDasharray="3 2"
+          />
         )}
         {message}
         {notLockedBadge && (

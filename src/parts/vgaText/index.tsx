@@ -8,7 +8,8 @@ import { bitsToNumber, numberToBits, type SignalValue } from '../../types/logic'
 import { partNamespace, registerPart, type PartAttrEdit } from '../registry';
 import { MEM_PAGE_SIZE } from '../shared/ram';
 import { writablePage } from '../shared/pages';
-import { textImageUrl } from './draw';
+import { PixelScreen } from '../pixelScreen';
+import { paintText } from './draw';
 import { PART_ID } from './id';
 import { compileText } from './kernel';
 import en from './locales/en.json';
@@ -71,7 +72,7 @@ registerPart({
     const l = textLayout(cfg);
     const regs = textRegsOf(comp);
     const { width: W, height: H, screen: S, pins } = textGeometry(cfg);
-    const url = textImageUrl(comp.state.memPages, l, regs);
+    const pages = comp.state.memPages;
     const n = textCells(l);
     // the cursor's place on the screen (the start address moves the cells)
     const shown = (((regs.cursor % n) - regs.start) % n + n) % n;
@@ -89,7 +90,17 @@ registerPart({
       <g>
         <rect x={0} y={0} width={W} height={H} rx={6} fill={cadTheme === 'dark' ? '#0f172a' : '#ffffff'} stroke={isSelected ? '#3b82f6' : stroke} strokeWidth={isSelected ? 3 : 2.5} />
         <rect x={S.x - 2} y={S.y - 2} width={S.width + 4} height={S.height + 4} fill="#000000" stroke={stroke} strokeWidth={2} />
-        {url && <image href={url} x={S.x} y={S.y} width={S.width} height={S.height} preserveAspectRatio="none" style={{ imageRendering: 'pixelated' }} />}
+        <PixelScreen
+          source={pages}
+          look={`${l.id}|${regs.start}`}
+          pw={l.cols * 8}
+          ph={l.rows * l.fontH}
+          paint={(pixels, w, h) => pages && paintText(pages, l, regs, pixels, w, h)}
+          x={S.x}
+          y={S.y}
+          width={S.width}
+          height={S.height}
+        />
         {regs.style & STYLE_SHOWN ? (
           <rect x={S.x + cCol * 8 * px} y={S.y + (cRow * l.fontH + cy) * px} width={8 * px} height={(l.fontH - cy) * px} fill={hex(TEXT_PALETTE[(word >> 8) & 15])} style={{ mixBlendMode: 'difference' }}>
             {regs.style & STYLE_BLINK ? <animate attributeName="opacity" values="1;0" dur="1s" calcMode="discrete" repeatCount="indefinite" /> : null}
