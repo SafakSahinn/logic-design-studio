@@ -14,7 +14,7 @@ import { build } from 'rolldown';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
 // The longest first
-const all = ['blocks', 'snake', 'g3d', 'skeleton', 'samples', 'harmless', 'layout'];
+const all = ['blocks', 'snake', 'g3d', 'expansion', 'skeleton', 'samples', 'harmless', 'layout'];
 all.unshift('bricks', 'bricks-engine');
 const only = process.env.RV32I_GAMES_ONLY ? process.env.RV32I_GAMES_ONLY.split(',') : all;
 const jobs = all.filter((j) => only.includes(j));

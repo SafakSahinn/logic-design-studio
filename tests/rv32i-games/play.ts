@@ -10,6 +10,12 @@ import type { CircuitComponentInstance } from '../../src/types/circuit';
 import { rv32iTemplate, type Rv32iTemplate } from '../../src/presets/rv32i/template';
 import { rv32iGame } from '../../src/presets/rv32i/game';
 import { rv32iReferenceCpu, rv32iSkeleton } from '../../src/presets/rv32i/skeleton';
+import { expDemoDevice, rv32iExpansionDemo, type ExpDemoPeripheral } from '../../src/presets/rv32i/expansionDemo';
+import { Sheet } from '../../src/presets/rv32i/sheet';
+import { buildSubcircuitFromSelection, createSubcircuitInstance } from '../../src/utils/subcircuitManager';
+import { repairWires } from '../../src/utils/wiringEngine';
+import { EXP_TUNNEL } from '../../src/presets/rv32i/expansion';
+import { RV32I_EXPANSION } from '../../src/presets/rv32i/memoryMap';
 import { findRv32iTemplate } from '../../src/rv32iProgram/load';
 import { RV32I_SAMPLES, programIsUserWork, rv32iSample, sampleProgram } from '../../src/rv32iProgram/samples';
 import { defaultProgram } from '../../src/rv32iProgram/model';
@@ -745,6 +751,103 @@ int main(void) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+/** The LED bar's 8 bits (NaN while one is not 0 or 1) */
+const ledsOf = (m: Machine): number => {
+  const pin = m.part('rv_expdemo_bar').inputs[0];
+  return (pin.bits ?? [pin.value]).reduce<number>((v, b, k) => (b === 1 ? v + 2 ** k : b === 0 ? v : NaN), 0);
+};
+/** FNV-1a over OUT, TTY, the PC and the LED bar */
+function expPrint(m: Machine): string {
+  const text = JSON.stringify([m.out(), m.tty(), outputOf(m.part('rv_pcu')), ledsOf(m)]);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+async function expansion() {
+  const elf = await compile(root, sampleFiles('expansion'), ['LDS_TEST']);
+  check(rv32iSample('expansion')?.preset === 'rv32i_expansion', 'expansion: the sample is not for the expansion preset');
+  // A user's own peripheral, packaged the app's way: the logic between input switches and output LEDs on a canvas of
+  // its own, routed as the canvas routes a loaded circuit, made an IC by the packager's function (as Package IC does)
+  // and placed as the canvas places a library IC
+  const canvas = new Sheet('user');
+  const io = { clk: canvas.input('CLK'), rst: canvas.input('RST'), cs: canvas.input('CS'), wr: canvas.input('WR'), a: canvas.input('A', RV32I_EXPANSION.regBits), wd: canvas.input('WD', 32) };
+  const dev = expDemoDevice(canvas, io, 1);
+  canvas.output('Q', dev.q, 32);
+  canvas.output('LEDS', dev.leds, 8);
+  canvas.finish();
+  const packaged = buildSubcircuitFromSelection('MY_PERIPHERAL', 'MY-PERIPH', 'a user peripheral', canvas.comps, repairWires(canvas.wires, canvas.comps));
+  const ports = packaged.ports.map((p) => `${p.type === 'input' ? 'in' : 'out'} ${p.name}/${p.width ?? 1}`).join(', ');
+  check(ports === 'in CLK/1, in RST/1, in CS/1, in WR/1, in A/7, in WD/32, out Q/32, out LEDS/8', `expansion: the packaged IC's ports ${ports}`);
+  registerSubcircuit(packaged);
+  const user: ExpDemoPeripheral = (x, y) => createSubcircuitInstance(packaged, x, y, 'MY PERIPHERAL');
+
+  // the sample on the example: the peripheral in its IC, the same logic on the top sheet, and the user's packaged IC
+  const runs = ([['IC', 'ic'], ['flat', 'flat'], ['packaged', user]] as const).map(([name, peripheral]) => {
+    const m = new Machine(rv32iExpansionDemo(undefined, undefined, peripheral), elf);
+    const outs: number[] = [];
+    timed(m, () =>
+      m.until(() => {
+        const o = m.out();
+        if (!Object.is(outs[outs.length - 1], o)) outs.push(o);
+        return m.halt() !== null;
+      }, 20_000, 5),
+    );
+    const t = /timer after 100 cycles: (\d+)\n/.exec(m.tty());
+    const light = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => 1 << i);
+    check(JSON.stringify(m.halt()) === '{"cause":"exit","code":0}', `expansion ${name}: ended ${JSON.stringify(m.halt())}`);
+    check(JSON.stringify(outs) === JSON.stringify([0, ...light, ...light, 0xa5]), `expansion ${name}: OUT ran ${outs.map(hex).join(' ')}`);
+    check(!!t && +t[1] >= 100 && +t[1] < 120, `expansion ${name}: TTY ${JSON.stringify(m.tty())}`);
+    check(m.tty().startsWith('Expansion bus: slot 0\n') && m.tty().endsWith('slot 1 reads 00000000\n'), `expansion ${name}: TTY ${JSON.stringify(m.tty())}`);
+    check(ledsOf(m) === 0xa5 && m.out() === 0xa5, `expansion ${name}: LEDs ${hex(ledsOf(m))} OUT ${hex(m.out())}`);
+    check(m.engineRuns === 0, `expansion ${name}: runs on the engine`);
+    return { m, timer: t?.[1] };
+  });
+  for (const r of runs.slice(1)) check(r.m.cycles === runs[0].m.cycles && r.m.tty() === runs[0].m.tty(), `expansion: the peripherals differ (${runs.map((x) => x.m.cycles).join(' / ')} cycles)`);
+  notes.push(`sample ${runs[0].m.cycles} cycles, timer ${runs[0].timer}`);
+
+  // the engine keeps the kernel's state through the whole sample
+  const prints = (kernel: boolean) => {
+    const m = new Machine(rv32iExpansionDemo(), elf, kernel);
+    const p: string[] = [];
+    for (let c = 100; c <= runs[0].m.cycles + 100; c += 100) {
+      m.run(100);
+      p.push(expPrint(m));
+    }
+    return p;
+  };
+  const k = prints(true);
+  const e = prints(false);
+  const bad = k.findIndex((p, i) => p !== e[i]);
+  check(bad < 0, `expansion: the engine differs from the kernel at check ${bad}: ${e[bad]} want ${k[bad]}`);
+  notes.push(`engine = kernel at ${k.length} checks, last ${k[k.length - 1]}`);
+
+  // an empty connector: stores reach no built-in register (not OUT, EXIT, VIDEO, TTY), loads read 0
+  const text = `#include "lds.h"
+int main(void) {
+  out(0x1234);
+  EXP_REG(0, 0) = 0xdead;
+  EXP_REG(3, 5) = 1;
+  LDS_REG(0x1000 + 0x04) = 'X';
+  LDS_REG(0x1000 + 0x10) = 9;
+  LDS_REG(0x1000 + 0x14) = (LDS_RED << 16) | (2 << 8) | 1;
+  expansion_write(7, 127, 5);
+  print_hex(expansion_read(0, 0) | expansion_read(7, 127) | EXP_REG(2, 0) | LDS_REG(0x1000));
+  putchar(10);
+  return 3;
+}
+`;
+  const empty = await compile(root, [{ name: 'main.c', text }]);
+  for (const [name, circuit] of [['template', rv32iTemplate()], ['game', rv32iGame()]] as const) {
+    const m = toEnd(new Machine(circuit, empty), 20_000);
+    check(JSON.stringify(m.halt()) === '{"cause":"exit","code":3}' && m.out() === 0x1234 && m.tty() === '00000000\n', `expansion: empty connector on the ${name}: ${JSON.stringify(m.halt())} OUT ${hex(m.out())} TTY ${JSON.stringify(m.tty())}`);
+    if (name === 'game') check(cellsOf(m.screen(), RED).length === 0, 'expansion: a store to the window painted a pixel');
+  }
+  // the address map the header and the circuit share
+  check(RV32I_EXPANSION.base === 0xf0001000 && RV32I_EXPANSION.slots === 8 && RV32I_EXPANSION.slotBytes === 0x200, 'expansion: the address map');
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 async function layout() {
   const box = (c: C) => {
     const s = getComponentSize(c);
@@ -758,7 +861,14 @@ async function layout() {
         if (b[i].x0 < b[j].x1 && b[j].x0 < b[i].x1 && b[i].y0 < b[j].y1 && b[j].y0 < b[i].y1) errors.push(`layout ${name}: ${comps[i].id} overlaps ${comps[j].id}`);
   };
   const ref = rv32iReferenceCpu();
-  const circuits: [string, Rv32iTemplate][] = [['template', rv32iTemplate()], ['game', rv32iGame()], ['skeleton', rv32iSkeleton()], ['skeleton + CPU', rv32iSkeleton(undefined, undefined, ref[0], ref.slice(1))]];
+  const circuits: [string, Rv32iTemplate][] = [
+    ['template', rv32iTemplate()],
+    ['game', rv32iGame()],
+    ['skeleton', rv32iSkeleton()],
+    ['skeleton + CPU', rv32iSkeleton(undefined, undefined, ref[0], ref.slice(1))],
+    ['expansion', rv32iExpansionDemo()],
+    ['expansion flat', rv32iExpansionDemo(undefined, undefined, 'flat')],
+  ];
   for (const [name, t] of circuits) {
     t.subcircuits.forEach(registerSubcircuit);
     overlaps(name, t.components);
@@ -776,7 +886,11 @@ async function layout() {
   }
   for (const label of Object.values(RV32I_LABELS)) check(game.components.some((c) => c.label === label), `game: no part labelled ${label}`);
   for (const label of Object.values(RV32I_GAME_LABELS)) check(game.components.some((c) => c.label === label), `game: no part labelled ${label}`);
-  for (const id of ['rv32i_template', 'rv32i_game', 'rv32i_skeleton']) {
+  // the expansion connector: every signal on the template and the game console
+  const names = [EXP_TUNNEL.clk, EXP_TUNNEL.rst, EXP_TUNNEL.a, EXP_TUNNEL.wd, EXP_TUNNEL.be, EXP_TUNNEL.wr, EXP_TUNNEL.rd, ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap((n) => [EXP_TUNNEL.cs(n), EXP_TUNNEL.q(n)])];
+  for (const [name, t] of [circuits[0], circuits[1]])
+    for (const n of names) check(t.components.some((c) => c.type === 'tunnel' && c.label === n), `${name}: no connector tunnel ${n}`);
+  for (const id of ['rv32i_template', 'rv32i_game', 'rv32i_skeleton', 'rv32i_expansion']) {
     const p = CIRCUIT_PRESETS.find((x) => x.id === id);
     check(!!p && p.category === 'processor' && !!p.name && p.name !== id, `preset ${id}: missing or without a name`);
   }
@@ -785,7 +899,7 @@ async function layout() {
 
 // ---------------------------------------------------------------------------------------------------------------
 const perFrame: [string, number][] = [];
-const jobs: Record<string, () => Promise<void>> = { snake, blocks, samples, skeleton, harmless, layout, g3d };
+const jobs: Record<string, () => Promise<void>> = { snake, blocks, samples, skeleton, harmless, layout, g3d, expansion };
 jobs.bricks = bricks;
 jobs['bricks-engine'] = bricksEngine;
 try {
