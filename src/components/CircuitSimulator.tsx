@@ -265,6 +265,8 @@ import { ProgramDialog as Rv32iProgramDialog } from '../rv32iProgram/ui/ProgramD
 import { haltMessage, rv32iHaltOf } from '../rv32iProgram/halt';
 import { OWN_ISA_NAMESPACE, isOwnReset, ownLoad, parseOwnIsaProject, type OwnAsmResult, type OwnIsaProject, type OwnLoadOutcome } from '../ownIsa';
 import { OwnIsaDialog } from '../ownIsa/ui/OwnIsaDialog';
+import { MEDIA_CONVERT_NAMESPACE } from '../mediaConvert';
+import { MediaConvertDialog } from '../mediaConvert/ui/MediaConvertDialog';
 import type { IsaModel } from '../isa';
 import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iImageResult } from '../rv32iProgram/load';
 import { RV32I_DEBUG_NAMESPACE, findPcProbe, hasRoleEntries, parseBreakpoints, probeWord, serializeBreakpoints, stepInstruction, watchPc, withDebugRole, type BreakWatch, type DebugRole } from '../rv32iDebug';
@@ -770,6 +772,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // The C / C++ program window of the RV32I template (v2.0 step C-3c-2)
   const [showRv32iProgram, setShowRv32iProgram] = useState<boolean>(false);
   const [showOwnIsa, setShowOwnIsa] = useState<boolean>(false);
+  const [showMediaConvert, setShowMediaConvert] = useState<boolean>(false);
   // The RV32I debugger (v2.0 step C-5): its window, the breakpoints (byte addresses) and the one the run stopped at
   const [showRv32iDebug, setShowRv32iDebug] = useState<boolean>(false);
   const [rv32iBreakpoints, setRv32iBreakpoints] = useState<ReadonlySet<number>>(() => new Set());
@@ -784,6 +787,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const rv32iBreakRef = useRef<(pc: number) => void>(() => {});
   const { t: tRv32iProgram } = useTranslation(RV32I_PROGRAM_NAMESPACE);
   const { t: tOwnIsa } = useTranslation(OWN_ISA_NAMESPACE);
+  const { t: tMediaConvert } = useTranslation(MEDIA_CONVERT_NAMESPACE);
   // How the program on the canvas's RV32I template ended (C-4c): shown in the status bar (desktop), the timing toolbar
   // (web) and the program window until RESET
   const rv32iHalt = useMemo(() => rv32iHaltOf(components), [components]);
@@ -793,7 +797,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     return { text: tRv32iProgram(m.key, m.params), tip: tRv32iProgram('halt.tip'), ok: rv32iHalt.cause === 'exit' && rv32iHalt.code === 0 };
   })();
   const canvasCoveredRef = useRef(false);
-  canvasCoveredRef.current = showFpgaDialog || showHdlModal || showRv32iProgram || showOwnIsa;
+  canvasCoveredRef.current = showFpgaDialog || showHdlModal || showRv32iProgram || showOwnIsa || showMediaConvert;
   const [fpgaMappings, setFpgaMappings] = useState<Record<string, BoardMapping>>({});
   const { t: tFpga } = useTranslation('fpga');
 
@@ -5658,6 +5662,19 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 >
                   <Cpu className="w-3.5 h-3.5 text-violet-500" />
                   <span>{tOwnIsa('menu')}</span>
+                </button>
+                <button
+                  data-media-convert-open-menu
+                  onClick={() => {
+                    setShowMediaConvert(true);
+                    setActiveDesktopMenu(null);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center gap-2.5 cursor-pointer transition-colors ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
+                  }`}
+                >
+                  <ImageIcon className="w-3.5 h-3.5 text-pink-500" />
+                  <span>{tMediaConvert('menu')}</span>
                 </button>
                 <button
                   data-rv32i-debug-open-menu
@@ -11887,6 +11904,20 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       )}
 
 
+      {/* Media to memory: the loaded words are one undoable edit, like a hex editor save */}
+      {showMediaConvert && (
+        <MediaConvertDialog
+          components={components}
+          dark={cadTheme === 'dark'}
+          onClose={() => setShowMediaConvert(false)}
+          onLoad={(compId, pages) => {
+            recordHistory();
+            const sim = runSim(components.map((c) => (c.id === compId ? { ...c, state: { ...c.state, memPages: pages, loadedPages: undefined } } : c)), wires);
+            setComponents(sim.components);
+            setWires(sim.wires);
+          }}
+        />
+      )}
       {showOwnIsa && (
         <OwnIsaDialog project={ownIsaProject} setProject={setOwnIsaProject} dark={cadTheme === 'dark'} onClose={() => setShowOwnIsa(false)} onLoad={handleLoadOwnIsa} />
       )}
