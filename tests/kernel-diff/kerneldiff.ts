@@ -8,7 +8,7 @@ import '../fast-diff/det';
 // several drivers and width errors). The parts hooked since A-1c get random circuits of their own (A1C_GROUPS: the
 // plexers, the arithmetic parts, the register / counter / shift register, the memories and the RGB video / dot
 // matrix, the parts that run their own simulate, the tri-state buffers, the TTL chips, the I/O parts, the joystick), so the
-// circuits above stay the same. Hand-wired sets reach the rules random wiring rarely does (cm*, pb*, tb*, vm*, g3d*,
+// circuits above stay the same. Hand-wired sets reach the rules random wiring rarely does (cm*, pb*, tb*, vm*, g3d*, ts*,
 // vga*, rm*, rn*); dip*, ss* and icf* change the inputs between runs as the app does (the steady sources must follow).
 import { resetDet } from '../fast-diff/det';
 import { createHash } from 'node:crypto';
@@ -31,6 +31,7 @@ import { configureMon } from '../../src/parts/vgaMonitor/model';
 import { configureText } from '../../src/parts/vgaText/model';
 import { configureUart, uartPinKey } from '../../src/parts/uart/model';
 import { configureTerm, termPinKey } from '../../src/parts/terminal/model';
+import { configureTs, TS_MAP_BASE, TS_PALETTE_BASE, TS_PATTERN_BASE, TS_REG, TS_SPRITE_BASE, tsPinKey } from '../../src/parts/tileSprite/model';
 import { configureIo5Pins, io5PinKey } from '../../src/parts/shared/io5';
 import { configureIo5cPins, io5cPinKey } from '../../src/parts/shared/io5c';
 import { togglePortPin } from '../../src/parts/portIo/model';
@@ -1475,6 +1476,93 @@ const vgaCases: string[] = [];
         vgaCases.push(name);
         runCase(name, comps, wires, 300);
       }
+ * Tile and sprite graphics processors wired by hand (ts*), so bus writes and reads happen: a 5-bit counter steps a ROM of
+ * 29-bit words (DATA in bits 15:0, ADDR in bits 28:16, split by a splitter); the words are a program (palette, pattern,
+ * map and sprite words, nine sprites on one line, VADDR / VDATA, CTRL with the 32 step, scroll, reads of STATUS, LINE,
+ * FRAME and VDATA) or random words, or ADDR and DIN come straight from counters (13 and 16 bits). The beam runs 8 lines a
+ * clock on a 192-line screen, so frames are latched within the run; VBLANK clocks a T flip-flop, DOUT goes to a probe.
+ * WE unwired (counts as 0), held at 1 or toggling, RE unwired (counts as 1) or toggling (DOUT floats half the time), RST
+ * unwired, held at 0 or toggling at a quarter of the clock rate. The run fails when any of them does not reach the kernel.
+ */
+const tsCases: string[] = [];
+{
+  const word = (addr: number, data: number) => addr * 65536 + (data & 0xffff);
+  const program = [
+    word(TS_PALETTE_BASE, 0x08c), word(TS_PALETTE_BASE + 1, 0xf00), word(TS_PALETTE_BASE + 65, 0x0f0),
+    word(TS_PATTERN_BASE + 16, 0x1111), word(TS_PATTERN_BASE + 17, 0x1001), word(TS_PATTERN_BASE + 18, 0x1221),
+    word(TS_MAP_BASE, 1), word(TS_MAP_BASE + 33, 0x501), word(TS_REG.SCROLL_X, 3), word(TS_REG.SCROLL_Y, 250),
+    word(TS_REG.VADDR, TS_SPRITE_BASE),
+    ...Array.from({ length: 9 }, (_, n) => [word(TS_REG.VDATA, n * 9 - 4), word(TS_REG.VDATA, 2), word(TS_REG.VDATA, 1), word(TS_REG.VDATA, 0x80 | (n & 31))]).flat(),
+    word(TS_REG.CTRL, 0xf), word(TS_REG.VADDR, TS_MAP_BASE + 2), word(TS_REG.VDATA, 1), word(TS_REG.VDATA, 1),
+    word(TS_REG.STATUS, 0), word(TS_REG.LINE, 5), word(TS_REG.FRAME, 0), word(TS_REG.CTRL, 7), word(TS_REG.ID, 0),
+  ].slice(0, 32);
+  let n = 0;
+  for (const source of ['program', 'random', 'direct'] as const)
+    for (const we of ['open', 'held', 'toggles'] as const)
+      for (const re of ['open', 'toggles'] as const)
+        for (const rst of ['open', 'held', 'toggles'] as const) {
+          resetDet(277000 + n);
+          const rnd = (m: number) => Math.floor(Math.random() * m);
+          const p = `ts${n++}`;
+          const at = (type: string, i: number) => createComponentInstance(type as never, 800 + 400 * i, 400, undefined, `${p}_${type}${i}`);
+          const clk = at('clock', 0);
+          const vcc = at('vcc', 1);
+          const gnd = at('gnd', 2);
+          const t1 = at('flipFlopT', 3);
+          const t2 = at('flipFlopT', 4);
+          const ca = updatePinPositions(configureMemPins(at('counter', 5), { width: source === 'direct' ? 13 : 5 }));
+          const cd = updatePinPositions(configureMemPins(at('counter', 6), { width: 16 }));
+          const cfg = { addrWidth: 5, dataWidth: 29, dataBus: 'separate' as const };
+          let rom = configureRamPins(at('rom', 7), cfg);
+          const words = source === 'random' ? Array.from({ length: 32 }, () => rnd(2 ** 29)) : program;
+          rom = updatePinPositions({ ...rom, state: { ...rom.state, memPages: { 0: Array.from({ length: 256 }, (_, i) => words[i] ?? 0) } } });
+          const split = updatePinPositions(configureSplitter(at('splitter', 8), { incoming: 29, fanout: 2, bitEnd: [...Array(16).fill(1), ...Array(13).fill(2)] }));
+          const chip = updatePinPositions(configureTs(at('tileSprite', 9), { height: 192, timing: -3 }));
+          const t3 = at('flipFlopT', 10);
+          const probe = at('probe', 11);
+          const comps = [clk, vcc, gnd, t1, t2, ca, cd, rom, split, chip, t3, probe];
+          const wires: W[] = [];
+          const link = (from: C, o: number, to: C, i: number) =>
+            wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 } as W);
+          const q = (c: C) => c.outputs.findIndex((o) => (o.width ?? 1) === Math.max(...c.outputs.map((x) => x.width ?? 1)));
+          link(vcc, 0, t1, 0);
+          link(clk, 0, t1, 1);
+          link(vcc, 0, t2, 0);
+          link(t1, 0, t2, 1);
+          for (const c of [ca, cd]) {
+            link(clk, 0, c, 1);
+            link(gnd, 0, c, 2);
+            link(gnd, 0, c, 3);
+            link(vcc, 0, c, 4);
+            link(vcc, 0, c, 5);
+          }
+          const keys = ramPinKeys('rom', cfg).inputs;
+          link(ca, q(ca), rom, keys.indexOf('a'));
+          link(rom, 0, split, 0);
+          const cin = (key: string) => chip.inputs.findIndex((x) => tsPinKey(chip, x) === key);
+          const cout = (key: string) => chip.outputs.findIndex((x) => tsPinKey(chip, x) === key);
+          link(clk, 0, chip, cin('clk'));
+          if (we !== 'open') link(we === 'held' ? vcc : t1, 0, chip, cin('we'));
+          if (re !== 'open') link(t1, 0, chip, cin('re'));
+          if (rst !== 'open') link(rst === 'held' ? gnd : t2, 0, chip, cin('rst'));
+          if (source === 'direct') {
+            link(ca, q(ca), chip, cin('addr'));
+            link(cd, q(cd), chip, cin('din'));
+          } else {
+            link(split, 1, chip, cin('addr'));
+            link(split, 0, chip, cin('din'));
+          }
+          link(vcc, 0, t3, 0);
+          link(chip, cout('vbl'), t3, 1);
+          link(chip, cout('dout'), probe, 0);
+          const name = `${p} ${source} we=${we} re=${re} rst=${rst} [tileSprite]`;
+          tsCases.push(name);
+          runCase(name, comps, wires, 80);
+        }
+  // The example circuit long enough for five frames to be latched (the presets above run 48 ticks)
+  const demo = CIRCUIT_PRESETS.find((x) => x.id === 'tilesprite_seaside_demo')!;
+  tsCases.push('ts-demo 340 ticks [tileSprite]');
+  runCase('ts-demo 340 ticks [tileSprite]', demo.components, demo.wires, 340);
 }
 
 /**
@@ -2338,6 +2426,14 @@ for (const [group, cases] of [['dip', dipCases], ['steady sources', steadyCases]
   const n = unsupported.filter((u) => uartCases.includes(u)).length;
   if (n > 0) {
     console.log(`  uart / terminal: ${n} of ${uartCases.length} circuits not supported`);
+    process.exitCode = 1;
+  }
+}
+// The tile and sprite graphics processor has a kernel hook: its circuits must all reach the kernel
+{
+  const n = unsupported.filter((u) => tsCases.includes(u)).length;
+  if (n > 0) {
+    console.log(`  tileSprite: ${n} of ${tsCases.length} circuits not supported`);
     process.exitCode = 1;
   }
 }
