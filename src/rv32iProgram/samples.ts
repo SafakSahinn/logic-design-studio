@@ -43,9 +43,13 @@ export const sampleProgram = (s: Rv32iSample): Rv32iProgram => ({
   optimization: RV32I_DEFAULT_OPTIMIZATION,
 });
 
+const sameFiles = (a: readonly { name: string; text: string }[], b: readonly { name: string; text: string }[]) =>
+  a.length === b.length && a.every((f, i) => f.name === b[i].name && f.text === b[i].text);
+
+/** The sample the program is, as it comes (its files unchanged), if any */
+export const loadedSample = (program: Pick<Rv32iProgram, 'files'>): Rv32iSample | undefined => RV32I_SAMPLES.find((s) => sameFiles(program.files, s.files));
+
 /** Whether replacing the program would lose the user's work: it has files, and they are neither the default program nor a sample as it comes */
 export function programIsUserWork(program: Rv32iProgram, defaults: Rv32iProgram): boolean {
-  const same = (a: readonly { name: string; text: string }[], b: readonly { name: string; text: string }[]) =>
-    a.length === b.length && a.every((f, i) => f.name === b[i].name && f.text === b[i].text);
-  return program.files.length > 0 && !same(program.files, defaults.files) && !RV32I_SAMPLES.some((s) => same(program.files, s.files));
+  return program.files.length > 0 && !sameFiles(program.files, defaults.files) && loadedSample(program) === undefined;
 }

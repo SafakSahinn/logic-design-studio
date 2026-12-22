@@ -34,7 +34,7 @@ import { MAX_ELF_FILE_BYTES, SOC_NAMESPACE } from '../../soc';
 import { haltMessage, type Rv32iHalt } from '../halt';
 import type { Rv32iImageResult, Rv32iLoadProblem } from '../load';
 import { FAST_CLOCK_HZ, runsSlowly } from '../speed';
-import { RV32I_SAMPLES, programIsUserWork, rv32iSample, sampleProgram, type Rv32iSample } from '../samples';
+import { RV32I_SAMPLES, loadedSample, programIsUserWork, rv32iSample, sampleProgram, type Rv32iSample } from '../samples';
 import { formatHz } from '../../parts/clock/model';
 import { saveBinaryFile, saveTextFile } from '../../parts/shared/cExport';
 import {
@@ -237,6 +237,9 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
     const name = t(s.nameKey);
     setNotice({ tone: 'ok', text: s.preset === 'rv32i_game' ? t('samples.loadedGame', { name }) : t('samples.loaded', { name }) });
   };
+  // The box shows the sample the files are as it comes, else its placeholder (the user's own work, the default)
+  const programFiles = program.files;
+  const shownSample = useMemo(() => loadedSample({ files: programFiles })?.id ?? '', [programFiles]);
   const chooseSample = (id: string) => {
     const s = rv32iSample(id);
     if (!s) return;
@@ -894,7 +897,7 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
               <select
                 {...hook('samples')}
                 className={`rounded-lg border px-1 py-1 text-xs font-semibold cursor-pointer disabled:opacity-40 ${c.btn}`}
-                value=""
+                value={shownSample}
                 disabled={busy}
                 title={t('samples.title')}
                 aria-label={t('samples.title')}
