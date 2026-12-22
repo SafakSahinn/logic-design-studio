@@ -1251,15 +1251,15 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       return tk ? [`${c.id}=${tk.rateHz?.(c, clockHz) ?? clockHz}`] : [];
     })
     .join(',');
-  // The chiptune buzzer plays one note per clock step: it goes silent while any clock runs above SOUND_MAX_HZ (its
-  // notes would be clicks, and redoing the audio nodes on every run is heavy); it sounds again once the rates drop.
+  // The chiptune buzzer plays one note per clock step; while any clock runs above SOUND_MAX_HZ it follows its input as a
+  // level instead (a held note sounds steadily, so a processor's sound register is heard; see the buzzer effect).
   // A tone generator (toneGenerator) then goes silent only when such a clock reaches it through the wires and parts before
   // it (toneRateMuted), so a steady tone or a melody of a slow clock keeps sounding beside a fast clock.
   const soundRateMuted =
     isRunning && clockRatesKey !== '' && clockRatesKey.split(',').some((entry) => Number(entry.slice(entry.lastIndexOf('=') + 1)) > SOUND_MAX_HZ);
   const [toneRateMuted, setToneRateMuted] = useState(false);
   // The notes about it light up only when a sound part is silent for it
-  const soundRateMutedShown = (soundRateMuted && components.some((c) => c.type === 'buzzer')) || (isRunning && toneRateMuted);
+  const soundRateMutedShown = isRunning && toneRateMuted;
   // Simulated time since each rate's last tick; kept across effect re-runs (a rate change restarts the loop)
   const clockPhaseRef = useRef<Record<string, number>>({});
   // The wires the canvas shows. Several frames' runs may queue up before React renders, so a run also notes the wires
@@ -2356,6 +2356,49 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       (c) => c.type === 'buzzer' && (c.inputs[0]?.value === 1 || c.state.on)
     );
     if (typeof window === 'undefined') return;
+
+    // Above SOUND_MAX_HZ the buzzer follows its input as a level (a processor's sound register, held for a while):
+    // a held note sounds steadily and starts again only when the note changes or the input comes back on. The
+    // oscillator stays up while the clock runs, so a fast circuit does not rebuild audio nodes on every run.
+    if (isRunning && !isSoundMuted && soundRateMuted && components.some((c) => c.type === 'buzzer')) {
+      try {
+        const ctx = getAudioContext();
+        if (!ctx) return;
+        if (!buzzerOscRef.current || !buzzerGainRef.current) {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'square';
+          gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          buzzerOscRef.current = osc;
+          buzzerGainRef.current = gain;
+          buzzerLastStepRef.current = { note: -1, count: -1, clockVal: false };
+        }
+        const gainNode = buzzerGainRef.current;
+        const now = ctx.currentTime;
+        const noteIdx = activeBuzzer ? (activeBuzzer.state.buzzerNote ?? 9) : -1;
+        const freq = noteIdx >= 0 ? (CHIPTUNE_NOTE_FREQS[noteIdx] ?? 659.25) : 0;
+        const last = buzzerLastStepRef.current;
+        const on = freq > 0;
+        if (on && (!last.clockVal || last.note !== noteIdx)) {
+          buzzerOscRef.current.frequency.setValueAtTime(freq, now);
+          gainNode.gain.cancelScheduledValues(now);
+          gainNode.gain.setValueAtTime(0.001, now);
+          gainNode.gain.linearRampToValueAtTime(0.04, now + 0.006);
+          gainNode.gain.exponentialRampToValueAtTime(0.035, now + 0.025);
+        } else if (!on && last.clockVal) {
+          gainNode.gain.cancelScheduledValues(now);
+          gainNode.gain.setValueAtTime(0.035, now);
+          gainNode.gain.linearRampToValueAtTime(0.0001, now + 0.012);
+        }
+        buzzerLastStepRef.current = { note: noteIdx, count: -1, clockVal: on };
+      } catch {
+        // autoplay policy
+      }
+      return;
+    }
 
     if (isRunning && activeBuzzer && !isSoundMuted && !soundRateMuted) {
       try {
