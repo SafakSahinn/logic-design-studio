@@ -388,7 +388,7 @@
     },
     "rv32i_game": {
       "name": "RV32I Game Console",
-      "description": "The RV32I processor template with game I/O: a 32 x 32 screen (16 colours), a joystick, six buttons (LEFT, RIGHT, UP, DOWN, A, B) and a buzzer. MMIO at 0xF000_0000 as in the template, plus +14 VIDEO (write a pixel: colour << 16 | y << 8 | x), +18 INPUT (read the buttons and the joystick) / TONE (write: bit 4 on, bits 3:0 the note), +1C CLEAR (write: blank the screen). Load a game from the C / C++ program window (Samples: Snake, Falling Blocks).",
+      "description": "The RV32I processor template with game I/O: a 32 x 32 screen (16 colours), a joystick, six buttons (LEFT, RIGHT, UP, DOWN, A, B) and a buzzer. MMIO at 0xF000_0000 as in the template, plus +14 VIDEO (write a pixel: colour << 16 | y << 8 | x), +18 INPUT (read the buttons and the joystick) / TONE (write: bit 4 on, bits 3:0 the note), +1C CLEAR (write: blank the screen), and a 3D graphics chip (3D GPU, 128 x 128) on +0C (write: one command, cmd << 16 | data; a read still gives the cycle counter; g3d.h). Load a game from the C / C++ program window (Samples: Snake, Falling Blocks, 3D Shapes, 3D Turn).",
       "labels": {}
     },
     "rv32i_skeleton": {

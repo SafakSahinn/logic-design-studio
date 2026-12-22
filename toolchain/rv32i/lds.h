@@ -15,6 +15,7 @@
  *                   (1..15 each, 8 when centred; Y grows downwards)
  *         TONE      write: bit 4 sounds the buzzer, bits 3:0 the note (0 C4, 1 D4 ... 7 C5 ... 14 C6)
  *   +0x1C CLEAR     write: blanks the screen (on the clock edge, as a pixel write)
+ *   +0x0C G3D       write: one command of the 3D graphics chip (cmd << 16 | data; see g3d.h); a load still reads CYCLES
  * One instruction takes one clock cycle, and the circuit runs a few thousand of them a second: draw only what changed
  * and pace a game with cycles() (wait_until, frame_wait), not with loops counted by hand.
  */

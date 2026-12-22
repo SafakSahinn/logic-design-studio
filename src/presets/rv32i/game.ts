@@ -9,12 +9,16 @@
 //          settles after an edge
 //   INPUT  a load from +18: the buttons (bits 0-5) and the joystick's X and Y (4 bits each, bits 11:8 and 15:12)
 //   TONE   a store to +18 keeps bits 4:0 in a register: bit 4 sounds the buzzer, bits 3:0 choose the note
+//   G3D    a store to +0C (the cycle counter's register, read-only until now) gives the 3D graphics chip one command
+//          on the clock edge: CMD = bits 19:16, DATA = bits 15:0, WE = the register's write strobe; RESET resets
+//          the chip
 import { configureMem } from '../../utils/circuitEngine';
 import { configureVideoPins } from '../../parts/rgbVideo/model';
+import { configureG3d } from '../../parts/graphics3d/model';
 import { configureIo5Pins } from '../../parts/shared/io5';
 import type { Pin, Sheet } from './sheet';
 import { buildRv32iTemplate, type Rv32iTemplate, type Rv32iTemplateIo } from './template';
-import { RV32I_GAME_JOY_BITS, RV32I_GAME_LABELS, RV32I_GAME_MMIO, RV32I_GAME_SCREEN } from './memoryMap';
+import { RV32I_GAME_G3D, RV32I_GAME_JOY_BITS, RV32I_GAME_LABELS, RV32I_GAME_MMIO, RV32I_GAME_SCREEN } from './memoryMap';
 import { RV32I_DEMO_WORDS } from './demo';
 
 /** The game circuit with `program` in the ROM and `data` in the RAM (default: the template's demo) */
@@ -73,4 +77,19 @@ function addGameIo(s: Sheet, { clk, rst, wdata, sel, mmioRead }: Rv32iTemplateIo
   s.link(px, [video, 'x']);
   s.link(py, [video, 'y']);
   s.link(pc, [video, 'data']);
+
+  // ---- 3D graphics chip ----
+  s.col(12);
+  const [g3dData, g3dCmd] = s.slice(wdata, 32, [[0, 15], [16, 19]], 'data / cmd');
+  s.col(13);
+  const g3d = s.add('graphics3d', {
+    label: L.g3d,
+    id: 'g3d',
+    configure: (c) => configureG3d(c, RV32I_GAME_G3D),
+  });
+  s.link(rst, [g3d, 'rst']);
+  s.link(clk, [g3d, 'clk']);
+  s.link(sel[RV32I_GAME_MMIO.G3D / 4], [g3d, 'we']);
+  s.link(g3dCmd, [g3d, 'cmd']);
+  s.link(g3dData, [g3d, 'data']);
 }

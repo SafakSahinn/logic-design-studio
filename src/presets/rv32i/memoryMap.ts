@@ -16,8 +16,13 @@ export const RV32I_LABELS = { rom: 'IMEM', ram: 'DMEM', pcu: 'PCU', regs: 'REGS'
  *   +18 INPUT  read: buttons LEFT RIGHT UP DOWN A B in bits 0-5, the joystick X in bits 11:8 and Y in 15:12
  *       TONE   write: bit 4 sounds the buzzer, bits 3:0 the note (0 C4 ... 14 C6)
  *   +1C CLEAR  write: blanks the screen
+ * and a 3D graphics chip (src/parts/graphics3d) on the write of the read-only cycle counter register (3), the one
+ * register a store leaves free (the MMIO register number is address bits 4:2, so a +20 would be OUT again):
+ *   +0C G3D    write (cmd << 16) | data: one command of the chip (cmd bits 19:16, data bits 15:0); read: CYCLES
  */
-export const RV32I_GAME_MMIO = { VIDEO: 0x14, INPUT: 0x18, TONE: 0x18, CLEAR: 0x1c } as const;
+export const RV32I_GAME_MMIO = { VIDEO: 0x14, INPUT: 0x18, TONE: 0x18, CLEAR: 0x1c, G3D: 0x0c } as const;
+/** The game variant's 3D graphics chip: its screen and colour model (16-bit RGB 5-6-5) */
+export const RV32I_GAME_G3D = { width: 128, height: 128, color: 'rgb565', scale: 1 } as const;
 /** The game variant's screen: pixels a side, the colour model (16 colours, xterm order) and the canvas scale */
 export const RV32I_GAME_SCREEN = { width: 32, height: 32, color: 'xterm16', scale: 8 } as const;
 /** Bits of the joystick's X and Y */
@@ -28,6 +33,7 @@ export const RV32I_GAME_LABELS = {
   joystick: 'JOYSTICK',
   tone: 'TONE',
   buzzer: 'BUZZER',
+  g3d: '3D GPU',
   left: 'LEFT',
   right: 'RIGHT',
   up: 'UP',
