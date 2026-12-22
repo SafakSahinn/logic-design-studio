@@ -30,7 +30,7 @@ import {
   type SimulationSettings,
 } from '../utils/simulationSettings';
 import { MAX_PART_DELAY, parseDelayInput, partDelayDefaults, withPartDelay } from '../utils/partDelay';
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import type {
   ComponentType,
@@ -278,6 +278,7 @@ import { RV32I_DEBUG_NAMESPACE, findPcProbe, hasRoleEntries, parseBreakpoints, p
 import { DebuggerWindow as Rv32iDebuggerWindow } from '../rv32iDebug/ui/DebuggerWindow';
 import { DebugRoleBadge, DebugRoleItems, DebugRoleMenu } from '../rv32iDebug/ui/RoleMenu';
 import { DesktopLeftToolbox, type DesktopToolboxActions } from './DesktopLeftToolbox';
+import { ClockBudget } from './clockBudget';
 import {
   runCircuitTestbench,
   generateExhaustiveTestVector,
@@ -374,18 +375,8 @@ const compactNameOf = (type: string): { label: string; badge?: string } | undefi
 // The canvas run loop (7g-5e): the time a frame may spend on clock ticks, the longest gap between two frames that is
 // caught up (a hidden window's pause is not), the tolerance two ticks of different rates count as one step within, and
 // the least time a step is taken to cost
+// (while the run falls behind its ticks, the time a batch may run comes from the display frames: clockBudget.ts)
 const CLOCK_FRAME_BUDGET_MS = 10;
-// While the run falls behind, a batch runs as long as the screen still shows about 30 batches a second: a batch's
-// frame (from its animation frame to the next batch's) longer than CLOCK_FRAME_LATE_MS took a third 60 Hz frame. Two
-// late batches in a row (one alone is a hiccup: a garbage collection, another window) shrink the time a batch may run
-// by CLOCK_BUDGET_CUT, and that time becomes the ceiling; below 90% of the ceiling it grows by CLOCK_BUDGET_STEP_MS a
-// batch, above it by CLOCK_BUDGET_PROBE_MS, between CLOCK_MIN_BUDGET_MS and CLOCK_BEHIND_BUDGET_MS
-const CLOCK_BEHIND_BUDGET_MS = 33;
-const CLOCK_FRAME_LATE_MS = 42;
-const CLOCK_MIN_BUDGET_MS = 4;
-const CLOCK_BUDGET_STEP_MS = 0.5;
-const CLOCK_BUDGET_PROBE_MS = 0.2;
-const CLOCK_BUDGET_CUT = 0.9;
 const CLOCK_MAX_FRAME_MS = 100;
 // While the clock runs, the active sheet takes a copy of the canvas at most this often (the sheet sync effect)
 const SHEET_SYNC_RUNNING_MS = 1000;
@@ -421,6 +412,8 @@ type ClockBatch = {
   born?: number;
   /** The time its run took (ms), set by the first run */
   spent?: number;
+  /** When React committed the parts it made (performance.now()) */
+  shownAt?: number;
   /** The RV32I debugger (C-5b): the PC before the batch and after its run, and the breakpoint the run stopped at */
   pcFrom?: number | null;
   pcTo?: number | null;
@@ -1248,6 +1241,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const clockPendingSinceRef = useRef(0);
   const shownComponentsRef = useRef(components);
   shownComponentsRef.current = components;
+  // When React committed the batch's parts (the frame budget counts the time up to it as the batch's)
+  useLayoutEffect(() => {
+    const batch = clockBatchRef.current;
+    if (batch && batch.made === components && batch.shownAt === undefined) batch.shownAt = performance.now();
+  }, [components]);
   useEffect(() => {
     // Only once the batch has run and the sheet holds what it made (or an edit has already replaced that)
     const batch = clockBatchRef.current;
@@ -1336,12 +1334,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       windowTicks.clear();
     };
     // The time a batch may run while the run is behind, and whether the last batch fell behind its ticks
-    let behindBudget = CLOCK_FRAME_BUDGET_MS;
-    let budgetCeiling = Infinity;
-    let lateBefore = false;
+    const behindBudget = new ClockBudget();
     let behind = false;
     let frame = requestAnimationFrame(function run(now) {
       frame = requestAnimationFrame(run);
+      behindBudget.frameAt(now);
       const phases = clockPhaseRef.current;
       judgeWindow(now);
       // The time of a frame that waited is caught up in the next one. A batch React has not run for long is given up:
@@ -1356,18 +1353,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         // A batch not run by now never changes the parts: its ticks come again
         const settled = clockBatchRef.current;
         if (settled.done === undefined) settled.abandoned = true;
-        // Whether the run is behind its ticks, and the batch's frame against the target
+        // Whether the run is behind its ticks; behind, the budget learns the batch's overhead and display frames
         if (!settled.abandoned && settled.spent !== undefined && settled.born !== undefined) {
           behind = (settled.done ?? 0) < settled.ats.length || !settled.complete;
-          const late = now - settled.born > CLOCK_FRAME_LATE_MS;
-          if (behind && late && lateBefore) {
-            budgetCeiling = behindBudget;
-            behindBudget = Math.max(CLOCK_MIN_BUDGET_MS, behindBudget * CLOCK_BUDGET_CUT);
-          } else if (behind && !late) {
-            const step = behindBudget < 0.9 * budgetCeiling ? CLOCK_BUDGET_STEP_MS : CLOCK_BUDGET_PROBE_MS;
-            behindBudget = Math.min(CLOCK_BEHIND_BUDGET_MS, behindBudget + step);
-          }
-          lateBefore = late;
+          if (behind) behindBudget.settle({ born: settled.born, now, spent: settled.spent, shownAt: settled.shownAt });
         }
         countTicks(settled, settleClockBatch(phases, settled));
         clockBatchRef.current = null;
@@ -1388,8 +1377,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       // maxSteps bounds the steps that only tick. While the chronogram records, a frame takes one change of level, as
       // the chronogram records what each render shows
       const next = rates.map((hz) => ({ hz, half: 500 / hz, at: 500 / hz - (phases[hz] ?? 0) }));
-      // Behind its ticks, a batch runs for the time the frame target leaves it (behindBudget)
-      const budget = behind ? behindBudget : CLOCK_FRAME_BUDGET_MS;
+      // Behind its ticks, a batch runs for the time its display frames leave it (behindBudget)
+      const budget = behind ? behindBudget.next() : CLOCK_FRAME_BUDGET_MS;
       const maxSims = chronoRecordingRef.current ? 1 : Math.max(1, Math.floor(budget / simCostRef.current));
       const maxSteps = Math.max(maxSims, Math.min(CLOCK_MAX_STEPS, Math.floor(budget / tickCostRef.current)));
       const batch: ClockBatch = { rates, dt, ats: [], ticks: [], complete: true, born: now, pcFrom: rv32iLastPcRef.current };
