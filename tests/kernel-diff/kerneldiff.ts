@@ -1475,6 +1475,9 @@ const vgaCases: string[] = [];
         vgaCases.push(name);
         runCase(name, comps, wires, 300);
       }
+}
+
+/**
  * UARTs and Terminals wired by hand (ut*), so bytes get sent and received: UART A sends the bytes of an 8-bit counter
  * (WR held at 1 or toggling with a T flip-flop) to UART B over TX -> RX and B answers on the other line (B's DOUT into
  * its DIN, WR = RD); B reads with RD held, toggling or from its RXAV; RST unwired or toggling at a quarter of the clock
