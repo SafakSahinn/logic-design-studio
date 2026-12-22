@@ -178,7 +178,10 @@ export function assembleOwn(source: string, model: IsaModel, options: OwnAsmOpti
   // ---- statements
   const statements: Statement[] = [];
   lines.forEach((raw, line) => {
-    const { tokens, errors } = lexLine(stripComment(raw));
+    // "name = value" is ".equ name, value" (the lexer has no "="; the columns stay)
+    const text = stripComment(raw).replace(/^(\s*[A-Za-z_.$][A-Za-z0-9_.$]*\s*)=/, '$1,');
+    const eqForm = text !== stripComment(raw);
+    const { tokens, errors } = lexLine(text);
     for (const e of errors) add(line, { col: e.col, length: 1 }, `asm.error.${e.key}`, undefined, 'soc');
     if (errors.length) return;
     const labels: Token[] = [];
@@ -187,9 +190,8 @@ export function assembleOwn(source: string, model: IsaModel, options: OwnAsmOpti
       labels.push(tokens[i]);
       i += 2;
     }
-    // "name = value" is .equ
-    if (tokens[i]?.kind === 'ident' && tokens[i + 1]?.text === '=' ) {
-      statements.push({ line, labels, head: { ...tokens[i + 1], text: '.equ' }, args: [tokens[i], { ...tokens[i + 1], kind: 'punct', text: ',' }, ...tokens.slice(i + 2)] });
+    if (eqForm) {
+      statements.push({ line, labels, head: { ...tokens[0], text: '.equ' }, args: tokens });
       return;
     }
     const head = tokens[i];
@@ -458,7 +460,8 @@ export function assembleOwn(source: string, model: IsaModel, options: OwnAsmOpti
     const c = sorted[i];
     const sameMemory = options.dataBase === null || p.section === c.section;
     if (sameMemory && c.address < p.address + p.units.length) {
-      const row = listing.find((l) => l.address === c.address && l.section === c.section);
+      const rows = listing.filter((l) => l.address === c.address && (options.dataBase === null || l.section === c.section));
+      const row = rows[rows.length - 1];
       add(row?.line ?? 0, { col: 0, length: 1 }, 'asm.overlap', { address: `0x${c.address.toString(16)}` });
       break;
     }
