@@ -1,0 +1,58 @@
+{
+  "notSmall": {
+    "meta": {
+      "name": "Small NOT Gate",
+      "toolbox": "Small NOT",
+      "badge": "Inverter",
+      "description": "Compact NOT gate, the same gate in a smaller body. Inverts its input: 0 gives 1, 1 gives 0 (A')"
+    }
+  },
+  "andSmall": {
+    "meta": {
+      "name": "Small AND Gate",
+      "toolbox": "Small AND",
+      "badge": "Conjunction",
+      "description": "Compact AND gate, the same gate in a smaller body. Gives 1 when both inputs are 1 (A · B)"
+    }
+  },
+  "orSmall": {
+    "meta": {
+      "name": "Small OR Gate",
+      "toolbox": "Small OR",
+      "badge": "Disjunction",
+      "description": "Compact OR gate, the same gate in a smaller body. Gives 1 when at least one input is 1 (A + B)"
+    }
+  },
+  "nandSmall": {
+    "meta": {
+      "name": "Small NAND Gate",
+      "toolbox": "Small NAND",
+      "badge": "NOT AND",
+      "description": "Compact NAND gate, the same gate in a smaller body. The inverse of the AND gate: (A · B)'"
+    }
+  },
+  "norSmall": {
+    "meta": {
+      "name": "Small NOR Gate",
+      "toolbox": "Small NOR",
+      "badge": "NOT OR",
+      "description": "Compact NOR gate, the same gate in a smaller body. The inverse of the OR gate: (A + B)'"
+    }
+  },
+  "xorSmall": {
+    "meta": {
+      "name": "Small XOR Gate",
+      "toolbox": "Small XOR",
+      "badge": "Exclusive OR",
+      "description": "Compact XOR gate, the same gate in a smaller body. Gives 1 when the inputs differ (A ⊕ B)"
+    }
+  },
+  "xnorSmall": {
+    "meta": {
+      "name": "Small XNOR Gate",
+      "toolbox": "Small XNOR",
+      "badge": "Exclusive NOR",
+      "description": "Compact XNOR gate, the same gate in a smaller body. Gives 1 when the inputs are equal (equality gate)"
+    }
+  }
+}

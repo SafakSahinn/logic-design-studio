@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "name": "Small LED",
+    "toolbox": "Small LED",
+    "description": "Compact LED that lights while its input is 1, the same output as the LED in a smaller body"
+  }
+}

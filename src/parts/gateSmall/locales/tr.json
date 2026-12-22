@@ -1,0 +1,58 @@
+{
+  "notSmall": {
+    "meta": {
+      "name": "Küçük NOT Kapısı (Değil)",
+      "toolbox": "Küçük NOT",
+      "badge": "Değil",
+      "description": "Kompakt NOT kapısı; aynı kapı, daha küçük gövdede. Girişin tersini alır: 0 ise 1, 1 ise 0 (A')"
+    }
+  },
+  "andSmall": {
+    "meta": {
+      "name": "Küçük AND Kapısı (VE)",
+      "toolbox": "Küçük AND",
+      "badge": "VE",
+      "description": "Kompakt AND kapısı; aynı kapı, daha küçük gövdede. Her iki giriş 1 olduğunda çıkışı 1 verir (A · B)"
+    }
+  },
+  "orSmall": {
+    "meta": {
+      "name": "Küçük OR Kapısı (VEYA)",
+      "toolbox": "Küçük OR",
+      "badge": "VEYA",
+      "description": "Kompakt OR kapısı; aynı kapı, daha küçük gövdede. En az bir giriş 1 olduğunda çıkışı 1 verir (A + B)"
+    }
+  },
+  "nandSmall": {
+    "meta": {
+      "name": "Küçük NAND Kapısı (VE DEĞİL)",
+      "toolbox": "Küçük NAND",
+      "badge": "VE DEĞİL",
+      "description": "Kompakt NAND kapısı; aynı kapı, daha küçük gövdede. AND kapısının değili: (A · B)'"
+    }
+  },
+  "norSmall": {
+    "meta": {
+      "name": "Küçük NOR Kapısı (VEYA DEĞİL)",
+      "toolbox": "Küçük NOR",
+      "badge": "VEYA DEĞİL",
+      "description": "Kompakt NOR kapısı; aynı kapı, daha küçük gövdede. OR kapısının değili: (A + B)'"
+    }
+  },
+  "xorSmall": {
+    "meta": {
+      "name": "Küçük XOR Kapısı (Özel VEYA)",
+      "toolbox": "Küçük XOR",
+      "badge": "Özel VEYA",
+      "description": "Kompakt XOR kapısı; aynı kapı, daha küçük gövdede. Girişler birbirinden farklı olduğunda 1 verir (A ⊕ B)"
+    }
+  },
+  "xnorSmall": {
+    "meta": {
+      "name": "Küçük XNOR Kapısı (Özel VEYA DEĞİL)",
+      "toolbox": "Küçük XNOR",
+      "badge": "Özel VEYA DEĞİL",
+      "description": "Kompakt XNOR kapısı; aynı kapı, daha küçük gövdede. Girişler birbirine eşit olduğunda 1 verir (Eşitlik kapısı)"
+    }
+  }
+}

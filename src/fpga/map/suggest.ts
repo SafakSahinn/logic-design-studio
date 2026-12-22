@@ -10,7 +10,7 @@ import type { PortDecl } from '../../utils/hdlGenerator';
 import type { BoardMapping, MappablePart, PinDir, PinTarget } from './model';
 import { boardIoKey, canMapWhole, dirCompatible, ioLogicalPinCount, ioLogicalPinDir, isInternalResource, isRgbArray, mapRgbOnArray, mapRun, mapWhole } from './model';
 import { occupiedFpgaPins } from './resolve';
-import { getPart } from '../../parts';
+import { getPart, isSevenSegment } from '../../parts';
 
 /** A remark about a part (or a clock port) the suggestion could not settle by itself; text from fpga:note.<code> */
 export interface MapNote {
@@ -177,7 +177,7 @@ export function suggestMapping(
       mapping.parts[part.compId] = targets ?? part.pins.map(() => null);
       continue;
     }
-    if (part.type === 'sevenSegment') targets = placeSevenSegment(a, part);
+    if (isSevenSegment(part.type)) targets = placeSevenSegment(a, part);
     else if (part.type === 'rgbLed') targets = placeRgbLed(a, part);
     else if (part.pins.every((p) => p.dir === part.pins[0].dir)) targets = placeBlock(a, part, kindsFor(part.type, part.pins[0].dir));
     if (targets) take(a, targets);

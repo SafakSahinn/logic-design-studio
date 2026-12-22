@@ -26,11 +26,14 @@ import './pullResistor';
 import './tunnel';
 import './powerOnReset';
 import './clock';
+import './clockSmall';
 import './programmableGenerator';
 import './switch';
 import './switchSmall';
 import './pushbutton';
+import './pushbuttonSmall';
 import './probe';
+import './probeSmall';
 import './slider';
 import './passSwitch';
 import './twoWaySwitch';
@@ -49,6 +52,8 @@ import './nand';
 import './nor';
 import './xor';
 import './xnor';
+// Compact NOT / AND / OR / NAND / NOR / XOR / XNOR
+import './gateSmall';
 import './oddParity';
 import './evenParity';
 import './pla';
@@ -89,9 +94,11 @@ import './rom';
 import './dualRam';
 import './random';
 import './led';
+import './ledSmall';
 import './twoPinLed';
 import './rgbLed';
 import './sevenSegment';
+import './sevenSegmentSmall';
 import './hexDigit';
 import './ledBar';
 import './dotMatrix';
@@ -138,6 +145,7 @@ export {
   requestSimulation,
   syncPartsForRun,
   toolboxGroupTitle,
+  variantsAfterBase,
   PART_TOOLBOX_GROUPS,
 } from './registry';
 export type {
@@ -178,7 +186,7 @@ export type {
   SimContext,
   ToolboxGroup,
 } from './registry';
-export { PART_IDS, type PartId } from './ids';
+export { COMPACT_PART_IDS, PART_IDS, type PartId } from './ids';
 export { icHost, setIcHost, type IcHost, type IcLayout } from './subcircuit/host';
 // Behaviour the app shares with the parts (engine, canvas, .circ import / export)
 export { clampBitWidth, maskToWidth, widePinBodySize, widePinWidth, withWidePinWidth, type WidePinSide } from './shared/widePin';
@@ -266,6 +274,7 @@ export {
   IO_MAX_SIZE,
   clampIo,
   configureDisplayPins,
+  isSevenSegment,
   defaultIoConfig,
   getIoConfig,
   isIoDisplay,

@@ -639,7 +639,7 @@ export function redrivePortDriver(comp: CircuitComponentInstance, bits: SignalVa
 }
 
 /** Input ports that may be these parts: their outside bits replace what the user set (a clock keeps ticking) */
-const PURE_PORT_INPUTS = new Set(['switch', 'switchSmall', 'pushbutton']);
+const PURE_PORT_INPUTS = new Set(['switch', 'switchSmall', 'pushbutton', 'pushbuttonSmall']);
 
 type NestedPurity = Map<string, { def: CustomSubcircuit | undefined; pure: boolean; deps: number[][] | undefined }>;
 /**

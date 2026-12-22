@@ -49,6 +49,8 @@ export function getIoConfig(comp: CircuitComponentInstance): IoConfig {
 export const IO_DISPLAY_TYPES = ['sevenSegment', 'hexDigit', 'ledBar', 'dotMatrix'] as const;
 export type IoDisplayType = (typeof IO_DISPLAY_TYPES)[number];
 export const isIoDisplay = (type: string): type is IoDisplayType => (IO_DISPLAY_TYPES as readonly string[]).includes(type);
+/** The 7-segment display or its compact variant (the same inputs and settings) */
+export const isSevenSegment = (type: string): boolean => type === 'sevenSegment' || type === 'sevenSegmentSmall';
 
 /** Key of a pin inside its part: the pin id without the part id prefix */
 export const displayPinKey = (comp: CircuitComponentInstance, pin: CircuitPin): string =>
@@ -178,7 +180,7 @@ export function configureDisplayPins(comp: CircuitComponentInstance, patch: Part
   cfg.cols = clampIo(cfg.cols);
   cfg.rows = clampIo(cfg.rows);
   const state = { ...comp.state };
-  if (comp.type === 'sevenSegment') {
+  if (isSevenSegment(comp.type)) {
     // 'decimalPoint': without it the part has the 7 segment inputs only
     state.ioDp = cfg.dp;
     const has = new Map(comp.inputs.map((p) => [displayPinKey(comp, p), p]));

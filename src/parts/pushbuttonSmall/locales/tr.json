@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Küçük Basma Butonu",
+    "toolbox": "Küçük Basma Butonu",
+    "badge": "Pulse",
+    "description": "Basılı tutulduğunda 1, bırakıldığında 0 veren kompakt anlık buton; basma butonuyla aynı giriş, daha küçük gövdede"
+  }
+}

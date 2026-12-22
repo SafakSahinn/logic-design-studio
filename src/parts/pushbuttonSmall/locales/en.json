@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Small Push Button",
+    "toolbox": "Small Push Button",
+    "badge": "Pulse",
+    "description": "Compact momentary button: 1 while held down, 0 when released, the same input as the push button in a smaller body"
+  }
+}

@@ -636,7 +636,9 @@ export const sameBits = (a: SignalValue[] | undefined, b: SignalValue[] | undefi
 // (the registry's logic gates, transistor, transmission gate, controlled buffer and inverter: src/parts/shared/
 // singleGate.tsx, multiGate.tsx, transistor.ts, controlledBuffer.ts)
 const TRANSISTOR_TYPES = new Set<string>(['transistor', 'transmissionGate']);
-export const GATE_WIDTH_TYPES: ComponentType[] = ['not', 'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity', 'triState', 'controlledInverter', 'transistor', 'transmissionGate'];
+export const GATE_WIDTH_TYPES: ComponentType[] = ['not', 'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity', 'triState', 'controlledInverter', 'transistor', 'transmissionGate',
+  // the compact gates (src/parts/gateSmall)
+  'notSmall', 'andSmall', 'orSmall', 'nandSmall', 'norSmall', 'xorSmall', 'xnorSmall'];
 // Controlled buffer / inverter, transistor, transmission gate: the data pin and the output take the width, the
 // control pin (the gates) stays 1 bit
 const isGateDataPin = (comp: CircuitComponentInstance, inputIdx: number) =>

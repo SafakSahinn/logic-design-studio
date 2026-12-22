@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Small 7-Segment Display",
+    "toolbox": "Small 7-Segment",
+    "badge": "LED",
+    "description": "Compact 7-segment LED display driven by its A-G and DP inputs, the same display in a smaller body"
+  }
+}

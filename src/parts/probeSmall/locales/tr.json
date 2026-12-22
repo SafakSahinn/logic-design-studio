@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "name": "Küçük Mantık Probu",
+    "toolbox": "Küçük Mantık Probu",
+    "description": "Sinyalin anlık değerini (0 ya da 1, ya da bir yol değeri) gösteren kompakt prob; mantık probuyla aynı, daha küçük gövdede"
+  }
+}

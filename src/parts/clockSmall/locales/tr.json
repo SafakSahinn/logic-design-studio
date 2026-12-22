@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Küçük Saat Darbesi",
+    "toolbox": "Küçük Saat Sinyali",
+    "badge": "CLK",
+    "description": "Kompakt periyodik 0-1 kare dalga üreteci; aynı saat, daha küçük gövdede"
+  }
+}

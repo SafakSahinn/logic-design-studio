@@ -1,0 +1,8 @@
+{
+  "meta": {
+    "name": "Small Clock",
+    "toolbox": "Small Clock",
+    "badge": "CLK",
+    "description": "Compact periodic 0-1 square wave generator, the same clock in a smaller body"
+  }
+}

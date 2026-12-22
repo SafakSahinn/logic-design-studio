@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "name": "Small Logic Probe",
+    "toolbox": "Small Logic Probe",
+    "description": "Compact probe that shows the signal's present value (0 or 1, or a bus value), the same as the logic probe in a smaller body"
+  }
+}
