@@ -12,7 +12,10 @@ const isDev = process.env.NODE_ENV === 'development' || (!app.isPackaged && !fs.
 
 // Keep app data (settings, saved session) in one fixed folder, %APPDATA%\logicdesign-studio. Electron names the
 // folder after productName in a packaged build, so renaming the product would otherwise lose the user's data.
-app.setPath('userData', path.join(app.getPath('appData'), 'logicdesign-studio'));
+// A --user-data-dir switch wins: the GUI tests (tests/gui-perf) run on a fresh profile of their own and must never
+// touch the user's saved session.
+const userDataDir = app.commandLine.getSwitchValue('user-data-dir');
+app.setPath('userData', userDataDir ? path.resolve(userDataDir) : path.join(app.getPath('appData'), 'logicdesign-studio'));
 
 // Performance optimizations for instant startup
 app.commandLine.appendSwitch('high-dpi-support', '1');
