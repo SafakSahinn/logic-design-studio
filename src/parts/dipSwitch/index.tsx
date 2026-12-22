@@ -62,8 +62,8 @@ registerPart({
     },
   ],
   // Driven in the source phase, as switches are: bit i of the switch positions on output i
-  // The compiled kernel drives it with drive() at the start of every run
-  kernel: { source: true },
+  // The compiled kernel drives it with drive() once after each full start (a click starts a new run from new parts)
+  kernel: { source: true, steady: true },
   drive(comp, ctx) {
     const bits = comp.state.dipBits ?? 0;
     comp.outputs.forEach((_p, i) => ctx.setOut(i, (bits >>> i) & 1 ? 1 : 0));
