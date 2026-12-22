@@ -20,8 +20,8 @@
       <PortIo BiDirPinSet="PIN_W1,PIN_T2,PIN_R2,PIN_R1" FPGAPinIOStandard="LVTTL" Label="VGA_GREEN" Rect_x_y_w_h="585,100,70,15"/>
       <PortIo BiDirPinSet="PIN_P1,PIN_T1,PIN_P4,PIN_N2" FPGAPinIOStandard="LVTTL" Label="VGA_BLUE" Rect_x_y_w_h="585,120,70,15"/>
       <PortIo BiDirPinSet="PIN_V10,PIN_W10,PIN_V9,PIN_W9,PIN_V8,PIN_W8,PIN_V7,PIN_W7,PIN_W6,PIN_V5,PIN_W5,PIN_AA15,PIN_AA14,PIN_W13,PIN_W12,PIN_AB13,PIN_AB12,PIN_Y11,PIN_AB11,PIN_W11,PIN_AB10,PIN_AA10,PIN_AA9,PIN_Y8,PIN_AA8,PIN_Y7,PIN_AA7,PIN_Y6,PIN_AA6,PIN_Y5,PIN_AA5,PIN_Y4,PIN_AB3,PIN_Y3,PIN_AB2,PIN_AA2" FPGAPinIOStandard="LVTTL" Label="JP1" Rect_x_y_w_h="154,3,400,50"/>
-      <Pin FPGAPinIOStandard="LVTTL" FPGAPinPullBehavior="Pull Down" Label="VGA_HS" Rect_x_y_w_h="585,140,15,15"/>
-      <Pin FPGAPinIOStandard="LVTTL" FPGAPinPullBehavior="Pull Down" Label="VGA_VS" Rect_x_y_w_h="605,140,15,15"/>
+      <Pin BiDirPinSet="PIN_N3" FPGAPinIOStandard="LVTTL" Label="VGA_HS" Rect_x_y_w_h="585,140,15,15"/>
+      <Pin BiDirPinSet="PIN_N1" FPGAPinIOStandard="LVTTL" Label="VGA_VS" Rect_x_y_w_h="605,140,15,15"/>
       <PortIo BiDirPinSet="PIN_AB5,PIN_AB6,PIN_AB7,PIN_AB8,PIN_AB9,PIN_Y10,PIN_AA11,PIN_AA12,PIN_AB17,PIN_AA17,PIN_AB19,PIN_AA19,PIN_Y19,PIN_AB20,PIN_AB21,PIN_AA20" FPGAPinIOStandard="LVTTL" Label="Arduino_IO" Rect_x_y_w_h="190,60,320,20"/>
       <SevenSegment ActivityLevel="Active low" FPGAPinIOStandard="LVTTL" Label="HEX4" OutputPinSet="PIN_F18,PIN_E20,PIN_E19,PIN_J18,PIN_H19,PIN_F19,PIN_F20,PIN_J20" Rect_x_y_w_h="83,325,50,70"/>
       <Pin BiDirPinSet="PIN_F16" FPGAPinIOStandard="LVTTL" Label="Arduino_RST" Rect_x_y_w_h="277,300,15,15"/>

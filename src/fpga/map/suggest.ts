@@ -128,6 +128,42 @@ function placeRgbLed(a: Allocator, part: MappablePart): (PinTarget | null)[] | n
   return null;
 }
 
+// A VGA monitor on the board's VGA connector: its HS / VS / R / G / B ports on the resources labelled for them (the
+// DE10-Lite's VGA_HS, VGA_VS, VGA_RED, ...). A colour wider than the connector's DAC drops its low bits (they stay
+// open); a narrower one drives the DAC's high bits (the low ones are not driven).
+const VGA_SIGNALS: [string, RegExp][] = [
+  ['hs', /(^|_)(HS|HSYNC|H_SYNC)$/i],
+  ['vs', /(^|_)(VS|VSYNC|V_SYNC)$/i],
+  ['r', /(^|_)(R|RED)$/i],
+  ['g', /(^|_)(G|GREEN)$/i],
+  ['b', /(^|_)(B|BLUE)$/i],
+];
+
+function placeVga(a: Allocator, part: MappablePart): (PinTarget | null)[] | null {
+  const ios = new Map<string, BoardIo>();
+  for (const [key, re] of VGA_SIGNALS) {
+    const io = a.board.components.find((c) => !!c.label && /VGA/i.test(c.label) && re.test(c.label) && ioLogicalPinCount(c) > 0);
+    if (!io) return null;
+    ios.set(key, io);
+  }
+  const targets: (PinTarget | null)[] = [];
+  for (const pin of part.pins) {
+    const key = pin.port.slice(pin.port.lastIndexOf('_') + 1);
+    const io = ios.get(key);
+    if (!io) return null;
+    const n = ioLogicalPinCount(io);
+    const at = pin.bit - (pin.width - n);
+    if (at < 0) {
+      targets.push({ kind: 'open' });
+      continue;
+    }
+    const dir = ioLogicalPinDir(io, at);
+    if (!dir || !dirCompatible(pin.dir, dir) || !isFree(a, io, at)) return null;
+    targets.push({ kind: 'pin', io: boardIoKey(io), pin: at });
+  }
+  return targets;
+}
+
 const partName = (part: MappablePart) => part.label || part.pins[0]?.port || part.type;
 
 /**
@@ -177,7 +213,8 @@ export function suggestMapping(
       mapping.parts[part.compId] = targets ?? part.pins.map(() => null);
       continue;
     }
-    if (isSevenSegment(part.type)) targets = placeSevenSegment(a, part);
+    if (part.type === 'vgaMonitor') targets = placeVga(a, part);
+    else if (isSevenSegment(part.type)) targets = placeSevenSegment(a, part);
     else if (part.type === 'rgbLed') targets = placeRgbLed(a, part);
     else if (part.pins.every((p) => p.dir === part.pins[0].dir)) targets = placeBlock(a, part, kindsFor(part.type, part.pins[0].dir));
     if (targets) take(a, targets);
