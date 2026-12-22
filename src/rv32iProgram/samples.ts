@@ -9,9 +9,12 @@ import { CUBE3D_C, SHAPES3D_C } from './samples/graphics3d';
 import { BRICKS_CPP } from './samples/bricks';
 import { SNAKE_C } from './samples/snake';
 import { EXPANSION_C } from './samples/expansion';
+import { BRICK6_C } from './samples/brick';
+import { BRICK_H } from './samples/brickHeader';
+import { BRICK1_C, BRICK2_C, BRICK3_C, BRICK4_C, BRICK5_C } from './samples/brickSteps';
 import { FIBONACCI_C, HELLO_C, SWITCHES_C } from './samples/small';
 
-export type Rv32iSamplePreset = 'rv32i_template' | 'rv32i_game' | 'rv32i_expansion';
+export type Rv32iSamplePreset = 'rv32i_template' | 'rv32i_game' | 'rv32i_expansion' | `rv32i_brick_${number}`;
 
 export interface Rv32iSample {
   id: string;
@@ -30,6 +33,25 @@ const sample = (id: string, preset: Rv32iSamplePreset, text: string, name = 'mai
   preset,
 });
 
+/** A Brick Game step's sample: main.c and brick.h, for the step's preset (src/presets/rv32i/brick.ts) */
+function brickSample(step: number, text: string): Rv32iSample {
+  return {
+    ...sample(`brick${step}`, `rv32i_brick_${step}`, text),
+    files: [
+      { name: 'main.c', text },
+      { name: 'brick.h', text: BRICK_H },
+    ],
+  };
+}
+
+/** The i18n keys of the notice after loading a sample and of the mark beside its name in the list ('': no mark) */
+export function samplePresetKeys(s: Rv32iSample): { loaded: string; mark: string } {
+  if (s.preset === 'rv32i_game') return { loaded: 'samples.loadedGame', mark: 'samples.gameMark' };
+  if (s.preset === 'rv32i_expansion') return { loaded: 'samples.loadedExpansion', mark: 'samples.expansionMark' };
+  if (s.preset.startsWith('rv32i_brick_')) return { loaded: 'samples.loadedBrick', mark: 'samples.brickMark' };
+  return { loaded: 'samples.loaded', mark: '' };
+}
+
 export const RV32I_SAMPLES: readonly Rv32iSample[] = [
   sample('hello', 'rv32i_template', HELLO_C),
   sample('fibonacci', 'rv32i_template', FIBONACCI_C),
@@ -40,6 +62,8 @@ export const RV32I_SAMPLES: readonly Rv32iSample[] = [
   sample('cube3d', 'rv32i_game', CUBE3D_C),
   sample('bricks', 'rv32i_game', BRICKS_CPP, 'main.cpp'),
   sample('expansion', 'rv32i_expansion', EXPANSION_C),
+  // The Brick Game build: a program for each step's preset, with the device's header
+  ...[BRICK1_C, BRICK2_C, BRICK3_C, BRICK4_C, BRICK5_C, BRICK6_C].map((text, i) => brickSample(i + 1, text)),
 ];
 
 export const rv32iSample = (id: string): Rv32iSample | undefined => RV32I_SAMPLES.find((s) => s.id === id);

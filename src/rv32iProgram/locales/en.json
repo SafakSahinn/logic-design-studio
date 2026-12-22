@@ -178,6 +178,8 @@
     "loaded": "Loaded the sample \"{{name}}\": compile it and load it into the circuit",
     "loadedGame": "Loaded the sample \"{{name}}\": it needs the RV32I Game Console circuit (Presets, Processor)",
     "loadedExpansion": "Loaded the sample \"{{name}}\": it needs the RV32I Expansion Bus Example circuit (Presets, Processor)",
+    "loadedBrick": "Loaded the sample \"{{name}}\": it needs the circuit \"Brick Game {{step}}/6\" (Presets, Processor)",
+    "brickMark": "Brick Game",
     "hello": {
       "name": "Hello",
       "description": "Text on the TTY and a number on the hex digits"
@@ -213,6 +215,30 @@
     "expansion": {
       "name": "Expansion Bus",
       "description": "Drives a peripheral of your own kind on the expansion connector: a running light on its LEDs, its timer read back"
+    },
+    "brick1": {
+      "name": "Brick 1: LED Row",
+      "description": "Step 1 of the Brick Game build: a dot runs along the LED row (a counted wait, no timer yet)"
+    },
+    "brick2": {
+      "name": "Brick 2: Falling Piece",
+      "description": "Step 2: T pieces fall down the 10 x 20 field and stack up; only changed rows are written"
+    },
+    "brick3": {
+      "name": "Brick 3: Move a Piece",
+      "description": "Step 3: a block moved with the buttons, falling on the TIMER: LEFT / RIGHT, DOWN, DROP"
+    },
+    "brick4": {
+      "name": "Brick 4: BCD Counters",
+      "description": "Step 4: a stopwatch, the seconds and the button presses on the digits, in BCD"
+    },
+    "brick5": {
+      "name": "Brick 5: Button Notes",
+      "description": "Step 5: each button plays a note on the buzzer; START plays a tune"
+    },
+    "brick6": {
+      "name": "Brick 6: Brick Game",
+      "description": "Step 6: the classic falling-brick game: levels, NEXT, score, hi-score, pause, sounds; START to play"
     }
   }
 }

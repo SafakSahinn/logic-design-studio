@@ -178,6 +178,8 @@
     "loaded": "\"{{name}}\" örneği yüklendi: derleyip devreye yükle",
     "loadedGame": "\"{{name}}\" örneği yüklendi: RV32I Oyun Konsolu devresini ister (Hazır Devreler, İşlemci)",
     "loadedExpansion": "\"{{name}}\" örneği yüklendi: RV32I Genişleme Yolu Örneği devresini ister (Hazır Devreler, İşlemci)",
+    "loadedBrick": "\"{{name}}\" örneği yüklendi: \"Tuğla Oyunu {{step}}/6\" devresi gerekir (Hazır Devreler, İşlemci)",
+    "brickMark": "Tuğla Oyunu",
     "hello": {
       "name": "Merhaba",
       "description": "TTY'de yazı, hex basamaklarda bir sayı"
@@ -213,6 +215,30 @@
     "expansion": {
       "name": "Genişleme Yolu",
       "description": "Genişleme konnektöründeki kendi türünden bir çevre birimini sürer: LED'lerinde kayan ışık, sayacını geri okur"
+    },
+    "brick1": {
+      "name": "Tuğla 1: LED Satırı",
+      "description": "Tuğla Oyunu yapımının 1. adımı: LED satırında bir nokta gider gelir (sayarak bekler, henüz zamanlayıcı yok)"
+    },
+    "brick2": {
+      "name": "Tuğla 2: Düşen Parça",
+      "description": "2. adım: T parçaları 10 x 20 alanda düşüp üst üste yığılır; yalnız değişen satırlar yazılır"
+    },
+    "brick3": {
+      "name": "Tuğla 3: Parçayı Oynat",
+      "description": "3. adım: düğmelerle oynatılan, TIMER ile düşen bir blok: LEFT / RIGHT, DOWN, DROP"
+    },
+    "brick4": {
+      "name": "Tuğla 4: BCD Sayaçlar",
+      "description": "4. adım: hanelerde BCD olarak bir kronometre, saniyeler ve düğme basışları"
+    },
+    "brick5": {
+      "name": "Tuğla 5: Düğme Notaları",
+      "description": "5. adım: her düğme buzzer'da bir nota çalar; START bir ezgi çalar"
+    },
+    "brick6": {
+      "name": "Tuğla 6: Tuğla Oyunu",
+      "description": "6. adım: klasik düşen tuğla oyunu: seviyeler, NEXT, skor, en yüksek skor, duraklatma, sesler; oynamak için START"
     }
   }
 }

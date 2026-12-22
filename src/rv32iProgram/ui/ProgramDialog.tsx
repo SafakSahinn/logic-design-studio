@@ -38,7 +38,7 @@ import { MAX_ELF_FILE_BYTES, SOC_NAMESPACE } from '../../soc';
 import { haltMessage, type Rv32iHalt } from '../halt';
 import type { Rv32iImageResult, Rv32iLoadProblem } from '../load';
 import { FAST_CLOCK_HZ, runsSlowly } from '../speed';
-import { RV32I_SAMPLES, loadedSample, programIsUserWork, rv32iSample, sampleProgram, type Rv32iSample } from '../samples';
+import { RV32I_SAMPLES, loadedSample, programIsUserWork, rv32iSample, sampleProgram, samplePresetKeys, type Rv32iSample } from '../samples';
 import { sourceLanguage } from '../highlight';
 import { SourceHighlight } from './SourceHighlight';
 import { formatHz } from '../../parts/clock/model';
@@ -243,8 +243,7 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
     setSampleAsk(null);
     act({ type: 'replace', program: { ...sampleProgram(s), optimization: program.optimization } });
     const name = t(s.nameKey);
-    const loadedKey = s.preset === 'rv32i_game' ? 'samples.loadedGame' : s.preset === 'rv32i_expansion' ? 'samples.loadedExpansion' : 'samples.loaded';
-    setNotice({ tone: 'ok', text: t(loadedKey, { name }) });
+    setNotice({ tone: 'ok', text: t(samplePresetKeys(s).loaded, { name, step: s.preset.replace(/^rv32i_brick_/, '') }) });
   };
   // The box shows the sample the files are as it comes, else its placeholder (the user's own work, the default)
   const programFiles = program.files;
@@ -916,7 +915,7 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
                 {RV32I_SAMPLES.map((s) => (
                   <option key={s.id} value={s.id} title={t(s.descriptionKey)}>
                     {t(s.nameKey)}
-                    {s.preset === 'rv32i_game' ? ` (${t('samples.gameMark')})` : s.preset === 'rv32i_expansion' ? ` (${t('samples.expansionMark')})` : ''}
+                    {samplePresetKeys(s).mark && ` (${t(samplePresetKeys(s).mark)})`}
                   </option>
                 ))}
               </select>
