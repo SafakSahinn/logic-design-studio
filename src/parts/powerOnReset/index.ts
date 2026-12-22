@@ -68,7 +68,9 @@ registerPart({
       },
     },
   ],
-  // Driven in the source phase of every step: the pulse advances on the run's wall clock
+  // Driven in the source phase of every step: the pulse advances on the run's wall clock. On the kernel a source of
+  // every wave too (not steady: the wall clock moves between runs without anything else changing)
+  kernel: { source: true },
   drive(comp, ctx) {
     const st = stepPor(comp, ctx.now);
     if (st !== comp.state) comp.state = st;
