@@ -2463,7 +2463,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           if (Number(entry.slice(at + 1)) > SOUND_MAX_HZ) fast.add(entry.slice(0, at));
         }
       }
-      const reached = partsReachedFrom(components, wires, fast);
+      // Only a circuit with a sounding tone generator (inside ICs too) needs them: the walk is a topology check of the
+      // whole circuit, run for every clock batch
+      const sounding = (list: CircuitComponentInstance[]): boolean =>
+        list.some((c) =>
+          c.type === 'toneGenerator' ? toneGeneratorSounding(c) : c.type === 'subcircuit' && !!c.state.subcircuitInternal && sounding(c.state.subcircuitInternal.components)
+        );
+      const reached = sounding(components) ? partsReachedFrom(components, wires, fast) : new Set<string>();
       const walk = (list: CircuitComponentInstance[], path: string, silent: boolean) => {
         for (const c of list) {
           if (c.type === 'toneGenerator') {
