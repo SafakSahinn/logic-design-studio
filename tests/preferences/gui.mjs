@@ -1,0 +1,145 @@
+// Click check of Settings > Preferences… in the production desktop build (needs `npm run build`), on a fresh profile
+// of its own and its own debugging port: opens the menu and the window in light / English, switches the toolbox icon
+// style both ways (the toolbox follows at once), the canvas pattern, then theme and language from the window itself,
+// closes it with Esc, reopens it in dark / Turkish, hides and shows the palette, and reloads to see the icon style
+// kept. Prints what it saw as JSON; screenshots go to OUT_DIR (default: %TEMP%/lds-preferences-gui).
+//   node tests/preferences/gui.mjs [--port=9417]
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const portArg = process.argv.find((a) => a.startsWith('--port='));
+const PORT = portArg ? Number(portArg.slice(7)) : 9417;
+process.env.CDP_PORT = String(PORT);
+process.env.OUT_DIR ??= join(tmpdir(), 'lds-preferences-gui');
+const { connect, sleep, waiter } = await import(new URL('../fpga-ui/cdp.mjs', import.meta.url).href);
+
+const profile = mkdtempSync(join(tmpdir(), 'lds-preferences-profile-'));
+const env = { ...process.env };
+delete env.NODE_ENV; // the production build in dist/
+delete env.ELECTRON_RUN_AS_NODE;
+const electronExe = createRequire(import.meta.url)('electron');
+const app = spawn(electronExe, [ROOT, `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--mute-audio'], { cwd: ROOT, env, stdio: 'ignore' });
+const out = {};
+/** A toolbox icon in the left palette (the window's previews carry the same attribute) */
+const TOOLBOX_ICON = `'[data-toolbox-icon]:not([data-preferences="dialog"] *)'`;
+let failed = false;
+const expect = (name, ok) => {
+  out[`ok_${name}`] = ok;
+  if (!ok) failed = true;
+};
+try {
+  for (let i = 0; i < 60; i++) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      if (list.some((t) => t.type === 'page')) break;
+    } catch {
+      // not up yet
+    }
+    await sleep(500);
+  }
+  let c = await connect('');
+  await waiter(c.ev)(`document.readyState==='complete' && !!document.querySelector('[data-preferences-menu]')`, 30000);
+  const { ev, shot, send } = c;
+  await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 860, deviceScaleFactor: 1, mobile: false });
+  await sleep(800);
+  const click = (sel) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)}); e?.click(); return !!e})()`);
+  /** The set the toolbox draws: the line icons carry a stroke on the <svg> */
+  const toolboxStyle = () => ev(`(()=>{const s=document.querySelector(${TOOLBOX_ICON}); return s ? (s.getAttribute('stroke') ? 'line' : 'glossy') : null})()`);
+  const state = async () =>
+    JSON.parse(
+      await ev(
+        `JSON.stringify({lang: document.documentElement.lang, prefs: localStorage.getItem('lds.preferences'), theme: localStorage.getItem('logic_cad_theme'), checked: [...document.querySelectorAll('[data-preferences-option][aria-checked=true]')].map(e=>e.dataset.preferencesOption), focus: document.activeElement?.dataset?.preferences ?? document.activeElement?.tagName})`,
+      ),
+    );
+  const openDialog = async (name) => {
+    await click('[data-preferences-menu]');
+    await sleep(300);
+    out[`menu_${name}`] = await ev(`document.querySelector('[data-preferences-menu]').textContent + ' / ' + document.querySelector('[data-preferences-open-menu]')?.textContent`);
+    await shot(`menu-${name}.png`);
+    await click('[data-preferences-open-menu]');
+    await waiter(ev)(`!!document.querySelector('[data-preferences="dialog"]')`, 5000);
+    await sleep(300);
+  };
+
+  // light / English
+  await openDialog('en-light');
+  const first = await state();
+  out.open_en = first;
+  expect('defaultGlossy', (await toolboxStyle()) === 'glossy' && first.checked.includes('iconStyle:glossy'));
+  expect('focusInDialog', first.focus === 'dialog');
+  await shot('dialog-en-light.png');
+  await click('[data-preferences-option="iconStyle:line"]');
+  await sleep(300);
+  expect('toolboxLine', (await toolboxStyle()) === 'line');
+  await shot('dialog-en-light-line.png');
+  await click('[data-preferences-option="iconStyle:glossy"]');
+  await sleep(200);
+  expect('toolboxGlossy', (await toolboxStyle()) === 'glossy');
+  await click('[data-preferences-option="grid:dots"]');
+  await click('[data-preferences-option="theme:dark"]');
+  await click('[data-preferences-option="language:tr"]');
+  await sleep(400);
+  const switched = await state();
+  out.afterSwitch = switched;
+  expect('switched', switched.lang === 'tr' && switched.theme === 'dark' && switched.checked.includes('grid:dots'));
+  await shot('dialog-switched-tr-dark.png');
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await sleep(300);
+  expect('closedByEsc', await ev(`!document.querySelector('[data-preferences="dialog"]')`));
+  const viewMenu = `[...document.querySelectorAll('button')].find(e=>/^(Görünüm|View)$/.test(e.textContent.trim()))`;
+  await ev(`${viewMenu}?.click()`);
+  await sleep(200);
+  out.viewMenuGrid = await ev(`[...document.querySelectorAll('span')].find(s=>/^(dots|lines|clean)$/.test(s.textContent.trim()))?.textContent ?? null`);
+  await ev(`${viewMenu}?.click()`);
+  await sleep(200);
+  expect('sameGridState', out.viewMenuGrid === 'dots');
+  await shot('after-esc-tr-dark-dots.png');
+
+  // dark / Turkish
+  await openDialog('tr-dark');
+  await shot('dialog-tr-dark.png');
+  await click('[data-preferences-option="iconStyle:line"]');
+  await sleep(300);
+  expect('toolboxLineDark', (await toolboxStyle()) === 'line');
+  await shot('dialog-tr-dark-line.png');
+  await click('[data-preferences-option="toolbox:false"]');
+  await sleep(300);
+  expect('paletteHidden', await ev(`!document.querySelector(${TOOLBOX_ICON})`));
+  await click('[data-preferences-option="toolbox:true"]');
+  await click('[data-preferences-option="theme:light"]');
+  await sleep(300);
+  await shot('dialog-tr-light-line.png');
+  await click('[data-preferences="close"]');
+  await sleep(300);
+  await shot('closed-tr-light-line.png');
+  await ev(`(()=>{setTimeout(()=>location.reload(), 50); return 1})()`);
+  c.close();
+  await sleep(3000);
+  c = await connect('');
+  await waiter(c.ev)(`document.readyState==='complete' && !!document.querySelector(${TOOLBOX_ICON})`, 30000);
+  await sleep(500);
+  out.afterReload = await c.ev(`localStorage.getItem('lds.preferences')`);
+  expect('keptAfterReload', (await c.ev(`document.querySelector(${TOOLBOX_ICON}).getAttribute('stroke')`)) === 'currentColor');
+  out.logs = c.logs;
+  c.close();
+} catch (e) {
+  out.error = String(e?.stack ?? e);
+  failed = true;
+} finally {
+  app.kill();
+  await sleep(500);
+  try {
+    rmSync(profile, { recursive: true, force: true });
+  } catch {
+    // Electron may still hold a file for a moment
+  }
+  console.log(JSON.stringify(out, null, 1));
+  console.log(failed ? 'preferences gui: FAILED' : 'preferences gui: all checks passed');
+  process.exitCode = failed ? 1 : 0;
+}
