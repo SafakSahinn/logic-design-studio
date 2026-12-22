@@ -135,6 +135,11 @@ export class Machine {
     return c;
   }
 
+  /** Output `idx` of a part as the last cycle left it, read off the runner without handing the parts out (cheap) */
+  word(id: string, idx = 0): number {
+    return this.runner.outputWord(id, idx) ?? NaN;
+  }
+
   out(): number {
     return outputOf(this.part('rv_out'));
   }

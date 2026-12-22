@@ -40,12 +40,44 @@ const timed = <T,>(m: Machine, f: () => T): T => {
 };
 const sampleFiles = (id: string) => rv32iSample(id)!.files;
 
+/** The buzzer's changes as the machine runs, read every cycle: [cycle, TONE value (0x10 | note), 0 = quiet] */
+function toneLog(m: Machine): [number, number][] {
+  const log: [number, number][] = [];
+  let last = 0;
+  const run = m.run.bind(m);
+  m.run = (n: number) => {
+    for (let i = 0; i < n; i++) {
+      run(1);
+      const v = m.word('rv_tone');
+      if (v !== last) log.push([m.cycles, (last = v)]);
+    }
+  };
+  return log;
+}
+/** The first sound in `log` from entry `from` on: its notes up to the buzzer going quiet, and the cycles it sounded */
+function soundIn(log: [number, number][], from: number): { notes: number[]; cycles: number } | null {
+  const start = log.findIndex(([, v], i) => i >= from && v !== 0);
+  const end = log.findIndex(([, v], i) => i > start && v === 0);
+  if (start < 0 || end < 0) return null;
+  return { notes: log.slice(start, end).map(([, v]) => v), cycles: log[end][0] - log[start][0] };
+}
+/** Checks that a sound from log entry `from` on played `want` and went quiet within `max` cycles */
+const heard = (log: [number, number][], from: number, want: number[], max: number, what: string) => {
+  const s = soundIn(log, from);
+  check(!!s && JSON.stringify(s.notes) === JSON.stringify(want), `${what}: the buzzer played ${JSON.stringify(s?.notes.map(hex))}, want ${JSON.stringify(want.map(hex))}`);
+  check(!!s && s.cycles <= max, `${what}: the sound took ${s?.cycles} cycles, want at most ${Math.round(max)}`);
+  if (s) notes.push(`${what} ${s.cycles} cycles`);
+};
+// TONE values: 0x10 | note (0 C4, 4 G4, 7 C5, 9 E5, 11 G5, 14 C6)
+const T = (note: number) => 0x10 | note;
+
 // The xterm colours the games use
 const GRAY = 8, GREEN = 2, LIME = 10, RED = 9, YELLOW = 11, BLACK = 0;
 
 // ---------------------------------------------------------------------------------------------------------------
 async function snake() {
   const m = new Machine(rv32iGame(), await compile(root, sampleFiles('snake'), ['LDS_TEST']));
+  const log = toneLog(m);
   timed(m, () => {
     const head = () => cellsOf(m.screen(), LIME)[0];
     check(m.until(() => !!head() && cellsOf(m.screen(), RED).length === 1, 20_000), 'snake: no head and food after 20000 cycles');
@@ -65,6 +97,8 @@ async function snake() {
       h0 = head();
     }
     const perStep = (m.cycles - c0) / 8;
+    // the start jingle (C4 G4 C5, a step a note, the last two) went quiet within its four steps
+    heard(log, 0, [T(0), T(4), T(7)], 5 * perStep, 'snake: start sound');
     check(h0?.[1] === 16 && h0?.[0] > 8, `snake: the head should go right along row 16, is at ${h0}`);
     notes.push(`${perStep.toFixed(0)} instructions a step`);
     // ---- reaction to the buttons and the joystick ----
@@ -84,11 +118,10 @@ async function snake() {
       if (k) m.button(keys[k], true);
       held = k;
     };
-    let toned = false;
     for (let eaten = 1; eaten <= 3 && !errors.length; eaten++) {
+      const from = log.length;
       const ok = m.until(
         () => {
-          if (outputOf(m.part('rv_tone')) >= 16) toned = true;
           if (m.out() === bcd(eaten)) return true;
           const screen = m.screen();
           const h = cellsOf(screen, LIME)[0];
@@ -109,17 +142,24 @@ async function snake() {
         Math.max(5, Math.floor(perStep / 2)),
       );
       check(ok, `snake: food ${eaten} not eaten (OUT ${hex(m.out())}, TTY ${JSON.stringify(m.tty())}, halt ${JSON.stringify(m.halt())}, PC ${hex(outputOf(m.part("rv_pcu")))})\n${screenText(m.screen())}`);
+      // a rising blip (C5 G5, a step each) on eating
+      m.until(() => soundIn(log, from) !== null, 4 * perStep, 5);
+      check(log.slice(from).every(([, v]) => v === 0 || v === T(7) || v === T(11)), `snake: food ${eaten}: a sound before eating`);
+      heard(log, from, [T(7), T(11)], 3 * perStep, `snake: food ${eaten} sound`);
     }
     hold(null);
-    check(toned, 'snake: no tone when eating');
     check(cellsOf(m.screen(), GREEN).length === 2 + 3 * 2 - 0 || cellsOf(m.screen(), GREEN).length >= 6, `snake: the snake did not grow (${cellsOf(m.screen(), GREEN).length} body cells)`);
     if (errors.length) return;
     // ---- crash into the top wall, game over, A for a new game ----
     hold('up');
+    const crash = log.length;
     check(m.until(() => m.tty().includes('GAME OVER  score 3'), 20_000), `snake: no GAME OVER on the TTY:\n${m.tty()}`);
     hold(null);
     check(m.halt() === null, 'snake: the program ended at GAME OVER');
     m.run(500);
+    // a falling tune (C5 G4 C4) at GAME OVER, gone quiet while the game waits for A (the test build's steps take no time)
+    heard(log, crash, [T(7), T(4), T(0)], 1000, 'snake: GAME OVER sound');
+    check(outputOf(m.part('rv_tone')) === 0, 'snake: the buzzer still sounds while waiting for A');
     m.button('rv_btn_a', true);
     m.run(300);
     m.button('rv_btn_a', false);
