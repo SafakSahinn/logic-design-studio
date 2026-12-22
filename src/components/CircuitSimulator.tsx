@@ -267,6 +267,8 @@ import { OWN_ISA_NAMESPACE, isOwnReset, ownLoad, parseOwnIsaProject, type OwnAsm
 import { OwnIsaDialog } from '../ownIsa/ui/OwnIsaDialog';
 import { MEDIA_CONVERT_NAMESPACE } from '../mediaConvert';
 import { MediaConvertDialog } from '../mediaConvert/ui/MediaConvertDialog';
+import { PREFERENCES_NAMESPACE } from '../preferences';
+import { PreferencesDialog } from '../preferences/ui/PreferencesDialog';
 import type { IsaModel } from '../isa';
 import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iImageResult } from '../rv32iProgram/load';
 import { RV32I_DEBUG_NAMESPACE, findPcProbe, hasRoleEntries, parseBreakpoints, probeWord, serializeBreakpoints, stepInstruction, watchPc, withDebugRole, type BreakWatch, type DebugRole } from '../rv32iDebug';
@@ -783,6 +785,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [showRv32iProgram, setShowRv32iProgram] = useState<boolean>(false);
   const [showOwnIsa, setShowOwnIsa] = useState<boolean>(false);
   const [showMediaConvert, setShowMediaConvert] = useState<boolean>(false);
+  const [showPreferences, setShowPreferences] = useState<boolean>(false);
   // The RV32I debugger (v2.0 step C-5): its window, the breakpoints (byte addresses) and the one the run stopped at
   const [showRv32iDebug, setShowRv32iDebug] = useState<boolean>(false);
   const [rv32iBreakpoints, setRv32iBreakpoints] = useState<ReadonlySet<number>>(() => new Set());
@@ -798,6 +801,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const { t: tRv32iProgram } = useTranslation(RV32I_PROGRAM_NAMESPACE);
   const { t: tOwnIsa } = useTranslation(OWN_ISA_NAMESPACE);
   const { t: tMediaConvert } = useTranslation(MEDIA_CONVERT_NAMESPACE);
+  const { t: tPreferences } = useTranslation(PREFERENCES_NAMESPACE);
   // How the program on the canvas's RV32I template ended (C-4c): shown in the status bar (desktop), the timing toolbar
   // (web) and the program window until RESET
   const rv32iHalt = useMemo(() => rv32iHaltOf(components), [components]);
@@ -6137,6 +6141,42 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 >
                   <span>{tc('menu.cadTheme')} ({isDark ? tc('theme.dark') : tc('theme.light')})</span>
                   {isDark ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-indigo-600" />}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Settings Menu: Preferences… */}
+          <div className="relative">
+            <button
+              data-preferences-menu
+              onClick={() => setActiveDesktopMenu(activeDesktopMenu === 'settings' ? null : 'settings')}
+              className={`px-2.5 py-1 rounded text-xs transition-colors cursor-pointer ${
+                activeDesktopMenu === 'settings'
+                  ? 'bg-blue-600 text-white font-bold'
+                  : isDark
+                  ? 'hover:bg-slate-800 text-slate-200'
+                  : 'hover:bg-slate-200/80 text-slate-700'
+              }`}
+            >
+              {tPreferences('menu.settings')}
+            </button>
+            {activeDesktopMenu === 'settings' && (
+              <div className={`absolute top-full left-0 mt-0.5 w-56 rounded-xl shadow-2xl py-1 text-xs border z-50 ${
+                isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-800'
+              }`}>
+                <button
+                  data-preferences-open-menu
+                  onClick={() => {
+                    setShowPreferences(true);
+                    setActiveDesktopMenu(null);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center gap-2 cursor-pointer transition-colors ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-blue-500" />
+                  <span>{tPreferences('menu.preferences')}</span>
                 </button>
               </div>
             )}
@@ -11978,6 +12018,19 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         </div>
       )}
 
+
+      {/* Settings > Preferences…: drives the same theme, language, grid and palette state as the other controls */}
+      {showPreferences && (
+        <PreferencesDialog
+          dark={cadTheme === 'dark'}
+          onClose={() => setShowPreferences(false)}
+          onThemeChange={(theme) => theme !== cadTheme && toggleCadTheme()}
+          gridMode={gridMode}
+          onGridModeChange={setGridMode}
+          showToolbox={showLeftToolbox}
+          onShowToolboxChange={setShowLeftToolbox}
+        />
+      )}
 
       {/* Media to memory: the loaded words are one undoable edit, like a hex editor save */}
       {showMediaConvert && (
