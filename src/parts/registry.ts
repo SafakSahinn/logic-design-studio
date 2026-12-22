@@ -661,6 +661,11 @@ export interface PartDefinition {
   group: ToolboxGroup;
   /** An old part kept for older files: not listed in the desktop toolbox (still in the catalog and the palette) */
   toolboxHidden?: boolean;
+  /**
+   * A compact variant of another part (src/parts/shared/compactVariant.ts): same behaviour in a smaller body. Listed
+   * right after that part in the catalog and the toolbox (variantsAfterBase).
+   */
+  variantOf?: PartId;
   /** Default body size, unrotated */
   width: number;
   height: number;
@@ -1028,8 +1033,31 @@ export function partCatalog(): Record<PartId, ComponentMetadata> {
   const all: Record<string, ComponentMetadata> = {};
   for (const def of parts.values()) all[def.id] = partMetadata(def);
   // In the fixed catalog order, so a part keeps its place when it moves into the registry; new parts after it
+  const order = CATALOG_ORDER.filter((id) => id in all);
+  const listed = new Set(order);
+  const rest = variantsAfterBase([...order, ...Object.keys(all).filter((id) => !listed.has(id))]);
   const merged: Record<string, ComponentMetadata> = {};
-  for (const id of CATALOG_ORDER) if (id in all) merged[id] = all[id];
-  for (const id of Object.keys(all)) if (!(id in merged)) merged[id] = all[id];
+  for (const id of rest) merged[id] = all[id];
   return merged as Record<PartId, ComponentMetadata>;
+}
+
+/**
+ * A list of part types with each compact variant (PartDefinition.variantOf) moved right after its base part, after
+ * the base's earlier variants; a variant whose base is not in the list keeps its place. The order is otherwise kept.
+ */
+export function variantsAfterBase<T extends string>(types: readonly T[]): T[] {
+  const baseOf = (t: string) => parts.get(t)?.variantOf;
+  const present = new Set<string>(types);
+  const out: T[] = types.filter((t) => {
+    const b = baseOf(t);
+    return !b || !present.has(b);
+  });
+  for (const t of types) {
+    const b = baseOf(t);
+    if (!b || !present.has(b)) continue;
+    let at = out.indexOf(b as T) + 1;
+    while (at < out.length && baseOf(out[at]) === b) at++;
+    out.splice(at, 0, t);
+  }
+  return out;
 }
