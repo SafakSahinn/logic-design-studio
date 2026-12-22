@@ -65,6 +65,7 @@ import { lds16Preset } from '../ownIsa/sample/preset';
 import { handCopies } from './handedCopies';
 import { configureG3d } from '../parts/graphics3d/model';
 import { g3dDemoProgram } from '../parts/graphics3d/demo';
+import { vgaTestPatternPreset, vgaTextDemoPreset, vgaTextGatesPreset, vgaTimingGatesPreset } from '../presets/vga';
 export {
   ALU_OP_BITS,
   ALU_OPS,
@@ -3641,6 +3642,11 @@ const RAW_CIRCUIT_PRESETS: RawPreset[] = [
   asciiKeyboardPreset(),
   rgbMatrixPreset(),
   graphics3dPreset(),
+  // VGA: generator + frame buffer + monitor, the text controller, and both built from standard parts (presets/vga)
+  { id: 'vga_test_pattern', category: 'music_graphics', ...vgaTestPatternPreset() },
+  { id: 'vga_text_demo', category: 'music_graphics', ...vgaTextDemoPreset() },
+  { id: 'vga_timing_gates', category: 'music_graphics', ...vgaTimingGatesPreset() },
+  { id: 'vga_text_gates', category: 'music_graphics', ...vgaTextGatesPreset() },
   busSplitJoinPreset(),
   busAluPreset(),
   busSignExtendPreset(),

@@ -294,6 +294,50 @@
         "g3d_chip": "3D Grafik Çipi (128x128)"
       }
     },
+    "vga_test_pattern": {
+      "name": "VGA: Zamanlama Üreteci, Kare Tamponu ve Monitör (Test Deseni)",
+      "description": "Eksiksiz bir VGA hattı. VGA zamanlama üreteci 80x60 öğretim kipinde pikselleri (X) ve satırları (Y) sayar, her saatte bir piksel, ve HS ile VS eşzamanlama darbelerini üretir. X ve Y birlikte bir kare tamponu ROM'unun adresidir (Y üst bitlerde, böylece bir satır 128 sözcüktür ve çarpıcı gerekmez); 12 bitlik sözcüğü renktir, 4'er bitlik R, G ve B'ye ayrılır. VGA monitör, kablodaki gerçek bir monitör gibi yalnız HS, VS ve renkleri alır: eşzamanlama kutbunu bulur, satır ve kare uzunluklarını ölçer, iki kararlı kareden sonra kilitlenir ve resmi gösterir: renk çubukları, gri geçiş, kırmızı / yeşil / mavi geçişler ve en dış piksellerde beyaz bir çerçeve. ROM görünen alanın dışında 0 tutar, böylece boşluklar ve darbeler siyah kalır. Karenin tamamını boşluklar ve darbelerle görmek için monitörün görünümünü Sinyal yapın. En yüksek hız için hızlı simülasyonda çalıştırın (Simülasyon menüsü): bir kare 6600 saattir.",
+      "labels": {
+        "vtp_clk": "Piksel saati",
+        "vtp_gen": "VGA zamanlama (80x60)",
+        "vtp_fb": "Kare tamponu ROM (8K x 12)",
+        "vtp_mon": "VGA monitör"
+      }
+    },
+    "vga_text_demo": {
+      "name": "VGA: Sıralayıcıyla Yazılan Metin Denetleyicisi",
+      "description": "VGA metin denetleyicisi bir karakter belleği (hücre başına karakter kodu + ön plan + arka plan rengi), bir yazıtipi ROM'u ve bir imleç tutar. Burada 7 bitlik bir sayaç, veri yolu yazmalarından oluşan bir ROM'da bir kez ilerler (her 27 bitlik sözcükten WE, RS, ADDR, DATA ayrılır): ilki ekranı mavi üstüne beyazla doldurur (yazmaç 3), sonrakiler satırları, blok olarak 16 rengi ve bir kutu çizgisini yazar, son ikisi imleci istemin arkasına koyup yanıp söndürür. Sayaç sonra sonunda kalır (0 sözcükleri: WE = 0); düğme her şeyi yeniden yazar. Denetleyici ekranını gövdesinde gösterir; 160x120 kipindeki VGA zamanlama üreteci ona piksel koordinatlarını (PX / PY) verir ve o pikselin R / G / B rengi üretecin HS / VS'siyle VGA monitöre gider: gerçek bir metin kipinin her piksel için yaptığı budur (sayaçlardan hücre -> karakter belleği -> yazıtipi ROM'u -> bit -> renk). Hızlı simülasyonda çalıştırın: bir kare 26400 saattir.",
+      "labels": {
+        "vtx_clk": "Piksel saati",
+        "vtx_again": "Yeniden yaz",
+        "vtx_seq": "Sıralayıcı",
+        "vtx_prog": "Yazma ROM'u",
+        "vtx_gen": "VGA zamanlama (160x120)",
+        "vtx_txt": "VGA metin denetleyicisi (20x15)",
+        "vtx_mon": "VGA monitör"
+      }
+    },
+    "vga_timing_gates": {
+      "name": "Kapılarla VGA 1: Sayaç ve Karşılaştırıcılarla Zamanlama Üreteci",
+      "description": "Yalnız standart parçalardan kurulmuş VGA zamanlama üreteci: yaptığı her şeyi görebilir ve kendiniz kurabilirsiniz. X sayacı bir satırın piksellerini 0..99 sayar ve başa döner (en büyük değeri 99'a ayarlı); Y sayacı satır başına bir kez, X en büyük değerindeyken sayar (X'in taşması Y'nin sayma girişine), 0..65. Sabitlerle karşılaştıran altı işaretsiz karşılaştırıcı sayaçları çözer: HS = (X < 82) VEYA DEĞİL (X < 94) yalnız 12 piksellik darbe sırasında 0'dır (negatif kutup), VS aynı şekilde 61. satır için, DE = (X < 80) VE (Y < 60) görünen piksellerde 1'dir. Renk sayaçlardan gelir (R = X'in 6-3 bitleri, G = Y'nin 5-2 bitleri, B = 8) ve DE ile VE'lenir, böylece boşluklar siyah kalır. VGA monitör 80x60 kipini tanır. docs/vga-from-gates.tr.md her adımı anlatır.",
+      "labels": {
+        "vtg_clk": "Piksel saati",
+        "vtg_cnt_x": "X sayacı (0-99)",
+        "vtg_cnt_y": "Y sayacı (0-65)",
+        "vtg_mon": "VGA monitör"
+      }
+    },
+    "vga_text_gates": {
+      "name": "Kapılarla VGA 2: ROM'lar ve Bit Seçiciyle Metin Kipi",
+      "description": "Standart parçalardan kurulmuş 20x15 metin kipi. 1. bölümün zamanlama üreteci burada bir IC'dir (160x120 kipinde; sayaçlarını ve karşılaştırıcılarını görmek için açın). X sütuna (7-3 bitleri) ve karakter içindeki piksele (2-0 bitleri), Y satıra (6-3 bitleri) ve piksel satırına (2-0 bitleri) ayrılır. Satır ve sütun karakter ROM'unu adresler (satır x 32 + sütun), onun kodu ve piksel satırı yazıtipi ROM'unu adresler (kod x 8 + satır, piksel satırı başına bir bayt, en soldaki piksel 7. bitte), bir bit seçici de o baytın 7 - px bitini seçer (DEĞİL kapısı px'i 7 - px yapar). DE ile VE'lenen bit R, G ve B'de beyaz ya da siyah olur. Gerçek donanım yazıtipi baytını her 8 pikselde bir kaydırmalı yazmaca yükler ve her saatte bir bit çıkarır; bit seçici aynı pikseli boru hattı gecikmesi olmadan verir. Sonuç, yerleşik VGA metin denetleyicisininkiyle piksel piksel ve saat saat aynıdır (birim testleri bunu denetler).",
+      "labels": {
+        "vtt_clk": "Piksel saati",
+        "vtt_tim": "VGA zamanlama (IC, 160x120)",
+        "vtt_chars": "Karakter ROM'u (512 x 8)",
+        "vtt_font": "Yazıtipi ROM'u (2048 x 8)",
+        "vtt_mon": "VGA monitör"
+      }
+    },
     "bus_split_join": {
       "name": "Çok Bitli: 8-Bit Veri Yolunu Bölme ve Birleştirme (Splitter)",
       "description": "8 bitlik bir veri yolu splitter ile iki 4 bitlik yarıma bölünür; her yarım 4 bitlik tek telle kendi Hex ekranına gider. Aynı yarımlar, batıya bakan bir splitter ile yer değiştirerek yeniden 8 bite birleştirilir (A5 → 5A). Splitter iki yönlüdür: aynı parça hem ayırır hem birleştirir.",

@@ -294,6 +294,50 @@
         "g3d_chip": "3D Graphics Chip (128x128)"
       }
     },
+    "vga_test_pattern": {
+      "name": "VGA: Timing Generator, Frame Buffer and Monitor (Test Pattern)",
+      "description": "A complete VGA pipeline. The VGA timing generator counts pixels (X) and lines (Y) in the 80x60 teaching mode, one pixel per clock, and makes the sync pulses HS and VS. X and Y together are the address of a frame buffer ROM (Y in the high bits, so a row is 128 words and no multiplier is needed); its 12-bit word is the colour, split into R, G and B of 4 bits each. The VGA monitor gets only HS, VS and the colours, like a real monitor on a cable: it finds the sync polarity, measures the line and frame lengths, locks after two stable frames and shows the picture: colour bars, a grey ramp, red / green / blue ramps and a white frame on the outermost pixels. The ROM holds 0 outside the visible area, so the porches and pulses stay black. Switch the monitor's view to Signal to see the whole frame with its porches and sync pulses. Run it in fast simulation (Simulation menu) for the best speed: a frame is 6600 clocks.",
+      "labels": {
+        "vtp_clk": "Pixel clock",
+        "vtp_gen": "VGA timing (80x60)",
+        "vtp_fb": "Frame buffer ROM (8K x 12)",
+        "vtp_mon": "VGA monitor"
+      }
+    },
+    "vga_text_demo": {
+      "name": "VGA: Text Controller Written by a Sequencer",
+      "description": "The VGA text controller holds a character memory (character code + foreground + background colour per cell), a font ROM and a cursor. Here a 7-bit counter steps once through a ROM of bus writes (WE, RS, ADDR, DATA split from each 27-bit word): the first fills the screen white on blue (register 3), the next write the lines, the 16 colours as blocks and a line of box characters, the last two put the cursor after the prompt and make it blink. The counter then stays at its end (words of 0: WE = 0); the button writes everything again. The controller shows its screen on its body; the VGA timing generator in the 160x120 mode gives it the pixel coordinates PX / PY, and its R / G / B for that pixel go to the VGA monitor with the generator's HS / VS: what a real text mode does for every pixel (cell from the counters -> character memory -> font ROM -> bit -> colour). Run it in fast simulation: a frame is 26400 clocks.",
+      "labels": {
+        "vtx_clk": "Pixel clock",
+        "vtx_again": "Write again",
+        "vtx_seq": "Sequencer",
+        "vtx_prog": "Bus writes ROM",
+        "vtx_gen": "VGA timing (160x120)",
+        "vtx_txt": "VGA text controller (20x15)",
+        "vtx_mon": "VGA monitor"
+      }
+    },
+    "vga_timing_gates": {
+      "name": "VGA from Gates 1: Timing Generator from Counters and Comparators",
+      "description": "The VGA timing generator built only from standard parts, so you can see (and build) everything it does. Counter X counts the pixels of a line 0..99 and wraps (its maximum is set to 99); counter Y counts once per line, when X is at its maximum (X's carry into Y's count enable), 0..65. Six unsigned comparators against constants decode the counters: HS = (X < 82) OR NOT (X < 94) is 0 only during the 12-pixel sync pulse (negative polarity), VS likewise for line 61, DE = (X < 80) AND (Y < 60) is 1 on the visible pixels. The colour comes from the counters (R = X bits 6-3, G = Y bits 5-2, B = 8), ANDed with DE so the blanking is black. The VGA monitor recognises the 80x60 mode. docs/vga-from-gates.md explains every step.",
+      "labels": {
+        "vtg_clk": "Pixel clock",
+        "vtg_cnt_x": "X counter (0-99)",
+        "vtg_cnt_y": "Y counter (0-65)",
+        "vtg_mon": "VGA monitor"
+      }
+    },
+    "vga_text_gates": {
+      "name": "VGA from Gates 2: Text Mode from ROMs and a Bit Selector",
+      "description": "A 20x15 text mode built from standard parts. The timing generator of part 1 is an IC here (in the 160x120 mode; open it to see its counters and comparators). X is split into the column (bits 7-3) and the pixel in the character (bits 2-0), Y into the row (bits 6-3) and the pixel row (bits 2-0). Row and column address the character ROM (row x 32 + column), its code and the pixel row address the font ROM (code x 8 + row, one byte per pixel row, the leftmost pixel in bit 7), and a bit selector picks bit 7 - px of that byte (the NOT turns px into 7 - px). The bit, ANDed with DE, becomes white or black on R, G and B. Real hardware loads the font byte into a shift register every 8 pixels and shifts one bit out per clock; the bit selector gives the same pixel without the pipeline delay. The result is the same, pixel for pixel and clock for clock, as the built-in VGA text controller (the unit tests check it).",
+      "labels": {
+        "vtt_clk": "Pixel clock",
+        "vtt_tim": "VGA timing (IC, 160x120)",
+        "vtt_chars": "Character ROM (512 x 8)",
+        "vtt_font": "Font ROM (2048 x 8)",
+        "vtt_mon": "VGA monitor"
+      }
+    },
     "bus_split_join": {
       "name": "Multi-Bit: Splitting and Joining an 8-Bit Bus (Splitter)",
       "description": "A splitter divides an 8-bit bus into two 4-bit halves; each half goes over a single 4-bit wire to its own hex display. A west-facing splitter joins the same halves back into 8 bits with their places swapped (A5 → 5A). The splitter works both ways: the same part both splits and joins.",
