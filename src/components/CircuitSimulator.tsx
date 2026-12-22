@@ -5068,7 +5068,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           ? 'toast.gpuLoaded'
           : preset.id === 'graphics3d_shapes_demo'
             ? 'toast.graphics3dLoaded'
-            : preset.id.startsWith('vga_')
+            : preset.id.startsWith('tilesprite_')
+              ? 'toast.tileSpriteLoaded'
+              : preset.id.startsWith('vga_')
               ? 'toast.vgaLoaded'
               : 'toast.musicLoaded';
       showToast(tc(toastKey, { targetHz }));
