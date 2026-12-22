@@ -1678,24 +1678,76 @@ const repairWiresNow = (
  * - Wire crossing without split (0 endpoints at intersection) -> NO dot
  * - T-junction (3 segments) or 4-way split junction (4 segments) -> SOLDER DOT!
  */
+// Where the junctions are depends only on the wires' segments; a running clock changes only their values. The last
+// layout is kept with the segments it came from (one canvas draws junctions at a time)
+interface JunctionLayout {
+  sig: string;
+  /** Each junction's point and the wires whose segment ends meet there, in the order their values are folded */
+  points: { x: number; y: number; wires: number[] }[];
+}
+let lastJunctionLayout: JunctionLayout | null = null;
+
 export const computeCircuitJunctions = (
   wires: CircuitWire[],
   getWireStart: (w: CircuitWire) => WirePoint,
   getWireEnd: (w: CircuitWire, start: WirePoint) => WirePoint,
   _findPin?: (pinId: string) => CircuitPin | null | undefined
 ): CircuitJunction[] => {
+  const segsOf: WireSegment[][] = [];
+  let sig = '';
+  for (let wi = 0; wi < wires.length; wi++) {
+    const w = wires[wi];
+    const startPt = getWireStart(w);
+    const segs = getWireOrthogonalSegments(w, startPt, getWireEnd(w, startPt));
+    segsOf.push(segs);
+    sig += '|';
+    for (const s of segs) sig += `${s.x1},${s.y1},${s.x2},${s.y2};`;
+  }
+  let layout = lastJunctionLayout;
+  if (!layout || layout.sig !== sig) {
+    layout = { sig, points: junctionLayoutOf(segsOf) };
+    lastJunctionLayout = layout;
+  }
+
+  // Wires meeting at a dot belong to one net, so they carry the same value; errors win
+  const junctions: CircuitJunction[] = [];
+  for (const p of layout.points) {
+    let info: { value: SignalValue; hasConflict: boolean; width: number; widthError: boolean; unknown: boolean } | undefined;
+    for (const wi of p.wires) {
+      const w = wires[wi];
+      const unknown = (w.width ?? 1) > 1 && !!w.bits && w.bits.every((b) => b === 'X' || b === 'Z');
+      const prev = info;
+      info = {
+        value: prev?.value === 'E' ? 'E' : prev?.value === 1 && w.value !== 'E' ? 1 : w.value,
+        hasConflict: !!prev?.hasConflict || !!w.hasConflict,
+        width: Math.max(prev?.width ?? 1, w.width ?? 1),
+        widthError: !!prev?.widthError || !!w.widthError,
+        unknown: prev ? prev.unknown && unknown : unknown,
+      };
+    }
+    const wireInfo = info || { value: 0, hasConflict: false, width: 1, widthError: false, unknown: false };
+    junctions.push({
+      x: p.x,
+      y: p.y,
+      value: wireInfo.value,
+      hasConflict: wireInfo.hasConflict,
+      width: wireInfo.width,
+      widthError: wireInfo.widthError,
+      unknown: wireInfo.unknown,
+    });
+  }
+  return junctions;
+};
+
+/** The junctions of these segments (by wire): points where three or more directions meet */
+function junctionLayoutOf(segsOf: WireSegment[][]): JunctionLayout['points'] {
   const allSegments: WireSegment[] = [];
   const endpointPoints = new Map<string, WirePoint>();
-  const pointWireValues = new Map<string, { value: SignalValue; hasConflict: boolean; width: number; widthError: boolean; unknown: boolean }>();
+  const pointWires = new Map<string, number[]>();
 
   const keyOf = (x: number, y: number) => `${x},${y}`;
 
-  for (const w of wires) {
-    const startPt = getWireStart(w);
-    const endPt = getWireEnd(w, startPt);
-    const segs = getWireOrthogonalSegments(w, startPt, endPt);
-    const unknown = (w.width ?? 1) > 1 && !!w.bits && w.bits.every((b) => b === 'X' || b === 'Z');
-
+  segsOf.forEach((segs, wi) => {
     for (const s of segs) {
       allSegments.push(s);
       const k1 = keyOf(s.x1, s.y1);
@@ -1704,19 +1756,13 @@ export const computeCircuitJunctions = (
       if (!endpointPoints.has(k1)) endpointPoints.set(k1, { x: s.x1, y: s.y1 });
       if (!endpointPoints.has(k2)) endpointPoints.set(k2, { x: s.x2, y: s.y2 });
 
-      // Wires meeting at a dot belong to one net, so they carry the same value; errors win
       for (const k of [k1, k2]) {
-        const prev = pointWireValues.get(k);
-        pointWireValues.set(k, {
-          value: prev?.value === 'E' ? 'E' : prev?.value === 1 && w.value !== 'E' ? 1 : w.value,
-          hasConflict: !!prev?.hasConflict || !!w.hasConflict,
-          width: Math.max(prev?.width ?? 1, w.width ?? 1),
-          widthError: !!prev?.widthError || !!w.widthError,
-          unknown: prev ? prev.unknown && unknown : unknown,
-        });
+        const list = pointWires.get(k);
+        if (list) list.push(wi);
+        else pointWires.set(k, [wi]);
       }
     }
-  }
+  });
 
   const pointDirs = new Map<string, Set<'N' | 'S' | 'E' | 'W'>>();
   for (const [key] of endpointPoints) {
@@ -1755,25 +1801,15 @@ export const computeCircuitJunctions = (
     }
   }
 
-  const junctions: CircuitJunction[] = [];
+  const points: JunctionLayout['points'] = [];
   for (const [key, dirs] of pointDirs) {
     if (dirs.size >= 3) {
       const pt = endpointPoints.get(key)!;
-      const wireInfo = pointWireValues.get(key) || { value: 0, hasConflict: false, width: 1, widthError: false, unknown: false };
-      junctions.push({
-        x: pt.x,
-        y: pt.y,
-        value: wireInfo.value,
-        hasConflict: wireInfo.hasConflict,
-        width: wireInfo.width,
-        widthError: wireInfo.widthError,
-        unknown: wireInfo.unknown,
-      });
+      points.push({ x: pt.x, y: pt.y, wires: pointWires.get(key) ?? [] });
     }
   }
-
-  return junctions;
-};
+  return points;
+}
 
 /**
  * Re-attaches wires after pins of components changed location in place (rotation, gate input count change).
