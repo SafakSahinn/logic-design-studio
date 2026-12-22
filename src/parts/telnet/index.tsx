@@ -5,7 +5,8 @@
 import { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { bitsToNumber, numberToBits, type SignalValue } from '../../types/logic';
-import { partNamespace, registerPart, type PartAttrEdit } from '../registry';
+import { partNamespace, registerPart, type PartAttrEdit, type SimContext } from '../registry';
+import { compileSimulate } from '../shared/simKernel';
 import { configureIo5cPins, defaultIo5c, getIo5cConfig, io5cPinKey, io5cPinPoints, io5cSize, type Io5cConfig } from '../shared/io5c';
 import { PART_ID } from './id';
 import en from './locales/en.json';
@@ -16,6 +17,74 @@ import { t } from './text';
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
 const def = defaultIo5c(PART_ID);
+
+/** One evaluation (the comment on simulate below) */
+function simulateTelnet(comp: CircuitComponentInstance, ctx: SimContext): void {
+  const tcfg = getIo5cConfig(comp);
+  const joinKey = `${comp.id}|${tcfg.telnetPort}`;
+  const peers = ctx.components.filter(
+    (c) => c !== comp && c.type === 'telnet' && c.state.telnetJoin === `${c.id}|${tcfg.telnetPort}` && getIo5cConfig(c).telnetPort === tcfg.telnetPort
+  );
+  const share = () => {
+    for (const p of peers) {
+      p.state.telnetRx = comp.state.telnetRx;
+      p.state.telnetSrvBuf = comp.state.telnetSrvBuf;
+      p.state.lastClk = comp.state.lastClk;
+      p.state.telnetTx = comp.state.telnetTx;
+      p.state.telnetTxCount = comp.state.telnetTxCount;
+      p.state.telnetSrv = comp.state.telnetSrv;
+    }
+  };
+  const at = (k: string) => comp.inputs.findIndex((p) => io5cPinKey(comp, p) === k);
+  const inPin = comp.inputs[at('in')];
+  const inBits = ctx.readBits(at('in'), 8);
+  const open = !inPin || !ctx.isConnected(inPin.id);
+  const clk = ctx.readBits(at('clk'), 1)[0];
+  const wr = ctx.readBits(at('wr'), 1)[0];
+  const rd = ctx.readBits(at('rd'), 1)[0];
+  const sig = `${open ? 'N' : inBits.join('')}|${clk}|${wr}|${rd}`;
+  const joined = comp.state.telnetJoin === joinKey;
+  if (sig === comp.state.telnetSig && !comp.state.telnetDirty && joined) return;
+  comp.state.telnetSig = sig;
+  comp.state.telnetDirty = undefined;
+  if (!joined) {
+    comp.state.telnetJoin = joinKey;
+    comp.state.telnetSrvBuf = tcfg.telnetBufLen;
+    if (peers.length > 0) {
+      const s = peers[0].state;
+      comp.state.telnetRx = undefined;
+      comp.state.lastClk = s.lastClk;
+      comp.state.telnetTx = s.telnetTx;
+      comp.state.telnetTxCount = s.telnetTxCount;
+      comp.state.telnetSrv = s.telnetSrv;
+    } else {
+      comp.state.telnetSrv = `${joinKey}|${comp.state.telnetTxCount ?? 0}`;
+    }
+  }
+  // Telnet.getData: a part whose buffer length differs from the server's gives the server a new, empty buffer (so
+  // parts with different lengths on one port keep emptying it)
+  if (comp.state.telnetSrvBuf !== tcfg.telnetBufLen) {
+    comp.state.telnetSrvBuf = tcfg.telnetBufLen;
+    comp.state.telnetRx = undefined;
+  }
+  const prev = comp.state.lastClk;
+  comp.state.lastClk = clk;
+  const rx = comp.state.telnetRx ?? '';
+  comp.outputs.forEach((p, i) => {
+    if (io5cPinKey(comp, p) === 'av') ctx.setOut(i, rx !== '' ? 1 : 0);
+    else ctx.setBitsOut(i, rd === 1 ? numberToBits(rx === '' ? 0xff : rx.charCodeAt(0), 8) : new Array<SignalValue>(8).fill('X'));
+  });
+  if (prev === 0 && clk === 1) {
+    if (wr === 1) {
+      const v = open ? 0 : (bitsToNumber(inBits) ?? 0xff);
+      const tx = (comp.state.telnetTx ?? '') + String.fromCharCode(v);
+      comp.state.telnetTx = tx.length > TELNET_TX_KEEP ? tx.slice(tx.length - TELNET_TX_KEEP) : tx;
+      comp.state.telnetTxCount = (comp.state.telnetTxCount ?? 0) + 1;
+    }
+    if (rd === 1 && rx !== '') comp.state.telnetRx = rx.slice(1);
+  }
+  share();
+}
 
 /** Its settings change no pins, only the contents (configureIo5cPins) */
 function reconfigure(c: CircuitComponentInstance, patch: Partial<Io5cConfig>): PartAttrEdit | null {
@@ -109,72 +178,11 @@ registerPart({
   // app-wide; parts inside an IC have no network).
   // Writes the state of the parts sharing its port (ctx.components)
   volatile: true,
-  simulate(comp, ctx) {
-    const tcfg = getIo5cConfig(comp);
-    const joinKey = `${comp.id}|${tcfg.telnetPort}`;
-    const peers = ctx.components.filter(
-      (c) => c !== comp && c.type === 'telnet' && c.state.telnetJoin === `${c.id}|${tcfg.telnetPort}` && getIo5cConfig(c).telnetPort === tcfg.telnetPort
-    );
-    const share = () => {
-      for (const p of peers) {
-        p.state.telnetRx = comp.state.telnetRx;
-        p.state.telnetSrvBuf = comp.state.telnetSrvBuf;
-        p.state.lastClk = comp.state.lastClk;
-        p.state.telnetTx = comp.state.telnetTx;
-        p.state.telnetTxCount = comp.state.telnetTxCount;
-        p.state.telnetSrv = comp.state.telnetSrv;
-      }
-    };
-    const at = (k: string) => comp.inputs.findIndex((p) => io5cPinKey(comp, p) === k);
-    const inPin = comp.inputs[at('in')];
-    const inBits = ctx.readBits(at('in'), 8);
-    const open = !inPin || !ctx.isConnected(inPin.id);
-    const clk = ctx.readBits(at('clk'), 1)[0];
-    const wr = ctx.readBits(at('wr'), 1)[0];
-    const rd = ctx.readBits(at('rd'), 1)[0];
-    const sig = `${open ? 'N' : inBits.join('')}|${clk}|${wr}|${rd}`;
-    const joined = comp.state.telnetJoin === joinKey;
-    if (sig === comp.state.telnetSig && !comp.state.telnetDirty && joined) return;
-    comp.state.telnetSig = sig;
-    comp.state.telnetDirty = undefined;
-    if (!joined) {
-      comp.state.telnetJoin = joinKey;
-      comp.state.telnetSrvBuf = tcfg.telnetBufLen;
-      if (peers.length > 0) {
-        const s = peers[0].state;
-        comp.state.telnetRx = undefined;
-        comp.state.lastClk = s.lastClk;
-        comp.state.telnetTx = s.telnetTx;
-        comp.state.telnetTxCount = s.telnetTxCount;
-        comp.state.telnetSrv = s.telnetSrv;
-      } else {
-        comp.state.telnetSrv = `${joinKey}|${comp.state.telnetTxCount ?? 0}`;
-      }
-    }
-    // Telnet.getData: a part whose buffer length differs from the server's gives the server a new, empty buffer (so
-    // parts with different lengths on one port keep emptying it)
-    if (comp.state.telnetSrvBuf !== tcfg.telnetBufLen) {
-      comp.state.telnetSrvBuf = tcfg.telnetBufLen;
-      comp.state.telnetRx = undefined;
-    }
-    const prev = comp.state.lastClk;
-    comp.state.lastClk = clk;
-    const rx = comp.state.telnetRx ?? '';
-    comp.outputs.forEach((p, i) => {
-      if (io5cPinKey(comp, p) === 'av') ctx.setOut(i, rx !== '' ? 1 : 0);
-      else ctx.setBitsOut(i, rd === 1 ? numberToBits(rx === '' ? 0xff : rx.charCodeAt(0), 8) : new Array<SignalValue>(8).fill('X'));
-    });
-    if (prev === 0 && clk === 1) {
-      if (wr === 1) {
-        const v = open ? 0 : (bitsToNumber(inBits) ?? 0xff);
-        const tx = (comp.state.telnetTx ?? '') + String.fromCharCode(v);
-        comp.state.telnetTx = tx.length > TELNET_TX_KEEP ? tx.slice(tx.length - TELNET_TX_KEEP) : tx;
-        comp.state.telnetTxCount = (comp.state.telnetTxCount ?? 0) + 1;
-      }
-      if (rd === 1 && rx !== '') comp.state.telnetRx = rx.slice(1);
-    }
-    share();
-  },
+  simulate: simulateTelnet,
+  // On the compiled kernel through the same simulate, in every wave as on the engine; it reads the other parts, so the
+  // kernel gives up its warm starts. Bytes from the client come as a new part object (telnetReceive), which recompiles
+  // the circuit
+  kernel: { compile: compileSimulate(simulateTelnet, true) },
   // Telnet has no HDL (its contents live in the simulator). At the top level it is the outside world's:
   // what the part outputs comes in through input ports, what it reads goes out through output ports (a network
   // interface is attached there). Inside an IC (no pins of its own) it is constant, as the simulator sees it there.
