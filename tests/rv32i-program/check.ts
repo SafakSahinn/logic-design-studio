@@ -345,7 +345,10 @@ const image = (chunks: ReturnType<typeof chunk>[], entry = 0): ProgramImage => (
   check('highlight: the tokens of a line join back to it', joins);
   // memoized lines give what a fresh tokenizing gives, and a large file stays fast (real time: det.ts fixes performance.now)
   const now = () => Number(process.hrtime.bigint()) / 1e6;
-  const big = Array.from({ length: 40 }, () => RV32I_SAMPLES.map((s) => s.files[0].text).join('\n')).join('\n');
+  // (the samples repeated, cut to a fixed size: a new sample does not make the file larger)
+  const BIG_LINES = 40000;
+  const one = RV32I_SAMPLES.map((s) => s.files[0].text).join('\n');
+  const big = Array.from({ length: Math.ceil(BIG_LINES / one.split('\n').length) }, () => one).join('\n').split('\n').slice(0, BIG_LINES).join('\n');
   const lineCount = big.split('\n').length;
   let t0 = now();
   const h1 = highlightSource('c', big);
