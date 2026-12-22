@@ -3690,6 +3690,7 @@ export const CIRCUIT_PRESETS: CircuitPreset[] = RAW_CIRCUIT_PRESETS.map((raw) =>
     },
     wires: repairWires(raw.wires, raw.components),
     ...(raw.subcircuits ? { subcircuits: raw.subcircuits } : {}),
+    ...(raw.timing ? { timing: raw.timing } : {}),
   };
 });
 

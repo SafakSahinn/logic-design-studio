@@ -852,7 +852,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   };
   const simOptionsRef = useRef(simulationOptionsOf(simSettings));
   simOptionsRef.current = optionsOfSettings(simSettings);
+  // The settings last applied, read by code that runs before a re-render (a preset opened at mount, after the restore)
+  const simSettingsRef = useRef<SimulationSettings>(DEFAULT_SIMULATION_SETTINGS);
   const applySimSettings = (next: SimulationSettings) => {
+    simSettingsRef.current = next;
     simOptionsRef.current = optionsOfSettings(next);
     setSimSettings(next);
   };
@@ -5039,6 +5042,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     // The ICs the preset's chips are made of join the library first (the processor template)
     if (installPresetSubcircuits(preset.subcircuits) > 0) setCustomSubcircuits(getAllSubcircuits());
 
+    // A preset may name the timing it needs (video circuits run in fast mode on the compiled kernel): applied before
+    // the first run, so that run already uses it
+    if (preset.timing && preset.timing !== simSettingsRef.current.timing) applySimSettings({ ...simSettingsRef.current, timing: preset.timing });
+
     const refreshedComps = preset.components.map((c) =>
       updatePinPositions({ ...c, x: snapTo10(c.x), y: snapTo10(c.y) })
     );
@@ -5049,9 +5056,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     // The old circuit's notes would float over the preset (undo brings them back with the old circuit)
     setAnnotations([]);
     setSelectedAnnotationId(null);
-
-    // A preset may name the timing it needs (video circuits run in fast mode on the compiled kernel)
-    if (preset.timing && preset.timing !== simSettings.timing) changeSimSettings({ timing: preset.timing });
 
     // If preset is music or graphics, set appropriate clock tempo & auto-run
     const clkComp = preset.components.find((c) => c.type === 'clock');
