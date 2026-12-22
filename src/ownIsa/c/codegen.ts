@@ -55,6 +55,8 @@ export const cLabel = (name: string): string => `_${name}`;
 export class CodeGen {
   readonly out: string[] = [];
   readonly data: string[] = [];
+  /** String literals, placed after the globals */
+  readonly stringData: string[] = [];
   private readonly m: CMapping;
   private readonly target: Target;
   private readonly S: number;
@@ -328,8 +330,8 @@ export class CodeGen {
     if (!l) {
       l = `.S${this.strings.size + 1}`;
       this.strings.set(key, l);
-      this.data.push(`${l}:`);
-      this.data.push(...this.dataLines([...codes.map((c) => wrap(c, this.target.unitBits, true)), 0], this.target.unitBits));
+      this.stringData.push(`${l}:`);
+      this.stringData.push(...this.dataLines([...codes.map((c) => wrap(c, this.target.unitBits, true)), 0], this.target.unitBits));
     }
     return l;
   }
@@ -1145,6 +1147,7 @@ export class CodeGen {
     }
     const values: (number | string)[] = [];
     for (let i = 0; i < n; i++) values.push(i < items.length ? this.staticValue(items[i], elem, bits) : 0);
+    if (elem.k !== 'char' && this.S > 1) this.data.push(`    .align ${this.S}`);
     this.data.push(`${label}:`);
     if (values.every((v) => v === 0) && n > 8) this.data.push(`    .space ${(n * bits) / unit}`);
     else this.data.push(...this.dataLines(values, bits));

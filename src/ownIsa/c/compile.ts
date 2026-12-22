@@ -78,6 +78,7 @@ export function compileC(source: string, mapping: CMapping, model: IsaModel): CC
       ...gen.out,
       '    .data',
       ...gen.data,
+      ...gen.stringData,
       '',
     ];
     return { ok: true, asm: lines.join('\n'), diagnostics: [] };
