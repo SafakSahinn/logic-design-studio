@@ -272,6 +272,7 @@ import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, withLoadedPagesRest
 import { RV32I_DEBUG_NAMESPACE, findPcProbe, hasRoleEntries, parseBreakpoints, probeWord, serializeBreakpoints, stepInstruction, watchPc, withDebugRole, type BreakWatch, type DebugRole } from '../rv32iDebug';
 import { DebuggerWindow as Rv32iDebuggerWindow } from '../rv32iDebug/ui/DebuggerWindow';
 import { DebugRoleBadge, DebugRoleItems, DebugRoleMenu } from '../rv32iDebug/ui/RoleMenu';
+import { ToolboxIcon } from './icons/toolboxIcons';
 import {
   runCircuitTestbench,
   generateExhaustiveTestVector,
@@ -337,7 +338,7 @@ const truthEntryTextClass = (v: TruthTableEntry): string =>
  * Adds the parts of the component registry (Aşama 6+) to the desktop toolbox: each into its built-in group, or
  * into a group of registry parts listed after the built-in groups and before the TTL groups.
  */
-function withPartGroups<G extends { id: string; title: string; icon: string; types: ComponentType[] }>(groups: G[]) {
+function withPartGroups<G extends { id: string; title: string; types: ComponentType[] }>(groups: G[]) {
   // A part the group already names keeps its place in the list
   const merged = groups.map((g) => {
     const types = [...g.types, ...partsInGroup(g.id as ToolboxGroup).filter((t) => !g.types.includes(t))];
@@ -350,7 +351,6 @@ function withPartGroups<G extends { id: string; title: string; icon: string; typ
     get title() {
       return toolboxGroupTitle(g);
     },
-    icon: '🧾',
     types: partsInGroup(g) as ComponentType[],
   }));
   const ttlAt = merged.findIndex((g) => g.id.startsWith('ttl_'));
@@ -5180,7 +5180,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       get title() {
         return tc('toolbox.wiring');
       },
-      icon: '🔌',
       types: ['switch', 'pushbutton', 'dipSwitch', 'joystick', 'matrixKeypad', 'portIo', 'realTimeClock', 'keyboard', 'telnet', 'clock', 'programmableGenerator', 'vcc', 'gnd', 'constant', 'probe', 'splitter', 'splitter4', 'bitExtender', 'tunnel', 'pullResistor', 'transistor', 'transmissionGate', 'powerOnReset', 'doNotConnect', 'passSwitch', 'twoWaySwitch', 'slider'] as ComponentType[],
     },
     {
@@ -5188,7 +5187,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       get title() {
         return tc('toolbox.gates');
       },
-      icon: '🚪',
       types: ['not', 'buffer', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'oddParity', 'evenParity', 'triState', 'controlledInverter', 'pla', 'plaRom'] as ComponentType[],
     },
     {
@@ -5196,7 +5194,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       get title() {
         return tc('toolbox.plexers');
       },
-      icon: '🔀',
       types: ['multiplexer', 'demultiplexer', 'decoder', 'priorityEncoder', 'bcdTo7Seg', 'binToBcd', 'bcdToSevenSegment', 'bitSelector'] as ComponentType[],
     },
     {
@@ -5204,7 +5201,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       get title() {
         return tc('toolbox.arithmetic');
       },
-      icon: '➕',
       types: [
         'adder', 'subtractor', 'multiplier', 'divider', 'negator', 'absolute', 'comparator', 'minMax', 'shifter',
         'squareRoot', 'exponentiator', 'bitAdder', 'bitFinder', 'alu', 'halfAdder', 'fullAdder', 'halfSubtractor', 'fullSubtractor',
@@ -5215,7 +5211,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       get title() {
         return tc('toolbox.memory');
       },
-      icon: '💾',
       types: ['flipFlopD', 'flipFlopT', 'flipFlopJK', 'flipFlopSR', 'srLatch', 'register', 'counter', 'shiftRegister', 'ram', 'dualRam', 'rom', 'random'] as ComponentType[],
     },
     {
@@ -5223,7 +5218,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       get title() {
         return tc('toolbox.displays');
       },
-      icon: '💡',
       types: ['led', 'twoPinLed', 'rgbLed', 'ledBar', 'sevenSegment', 'hexDigit', 'dotMatrix', 'tty', 'rgbVideo', 'digitalOscilloscope', 'textLabel', 'image'] as ComponentType[],
     },
     {
@@ -5231,7 +5225,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       get title() {
         return tc('toolbox.audio');
       },
-      icon: '🔊',
       types: ['buzzer', 'toneGenerator'] as ComponentType[],
     },
     // TTL chips (Aşama 4), one group per kind, only the kinds that have chips
@@ -5242,7 +5235,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         get title() {
           return ttlGroupTitle(g);
         },
-        icon: '🧩',
         // in number order (7400 ... 7487, 74107 ..., 744017 ...)
         types: Object.values(TTL_CHIPS)
           .filter((c) => c.group === g)
@@ -6407,7 +6399,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   }`}
                 >
                   <div className="flex items-center gap-2">
-                    <span className="text-sm">{group.icon}</span>
+                    <ToolboxIcon id={group.id} className="w-4 h-4 shrink-0" />
                     <span className="text-xs">{group.title}</span>
                   </div>
                   {isOpen ? <ChevronUp className="w-3.5 h-3.5 text-slate-400" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-400" />}
@@ -6472,7 +6464,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 }`}
               >
                 <div className="flex items-center gap-2">
-                  <span className="text-sm">🧩</span>
+                  <ToolboxIcon id="subcircuits" className="w-4 h-4 shrink-0" />
                   <span>{tc('side.myIcs')}</span>
                 </div>
                 {toolboxCategoryOpen['subcircuits'] ? (
