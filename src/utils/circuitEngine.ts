@@ -3699,7 +3699,7 @@ const RAW_CIRCUIT_PRESETS: RawPreset[] = [
   // The expansion bus with an example peripheral of the user's kind (an IC of standard parts) on slot 0
   { id: 'rv32i_expansion', category: 'processor', ...rv32iExpansionDemo() },
   // The Brick Game device, built in six steps (a classic monochrome handheld: 10 x 20 dot field, digits, buttons)
-  ...Array.from({ length: BRICK_STEPS }, (_, i) => ({ id: brickPresetId(i + 1), category: 'processor' as const, ...rv32iBrick(i + 1) })),
+  ...Array.from({ length: BRICK_STEPS }, (_, i) => ({ id: brickPresetId(i + 1), category: 'processor' as const, timing: 'fast' as const, ...rv32iBrick(i + 1) })),
   // The own-ISA sample processor (v2.0 step B): LDS-16, a 16-bit CPU that is not RISC-V
   { id: 'own_isa_cpu', category: 'processor', ...lds16Preset() },
   chiptuneMusicBoxPreset(),
