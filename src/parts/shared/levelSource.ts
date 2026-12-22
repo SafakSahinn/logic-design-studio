@@ -8,8 +8,8 @@ type LevelSourceHooks = Pick<PartDefinition, 'drive' | 'kernel' | 'hdlIo' | 'ana
 export function levelSourceHooks(level: 0 | 1): LevelSourceHooks {
   return {
     // Driven in the source phase of every step, like a switch
-    // The compiled kernel drives it with drive() at the start of every run
-    kernel: { source: true },
+    // The compiled kernel drives it with drive() once after each full start
+    kernel: { source: true, steady: true },
     drive(_comp, ctx) {
       ctx.setOut(0, level);
     },

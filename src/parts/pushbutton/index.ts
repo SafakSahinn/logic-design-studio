@@ -20,8 +20,8 @@ registerPart({
   outputs: [{ id: 'out', name: 'OUT', type: 'output', relX: 60, relY: 30 }],
   draw: drawPushbutton,
   // Driven in the source phase: its level (an IC port bound to it drives portValue)
-  // The compiled kernel drives it with drive() at the start of every run, like a switch
-  kernel: { source: true },
+  // The compiled kernel drives it with drive() once after each full start or new outside bits, like a switch
+  kernel: { source: true, steady: true },
   drive(comp, ctx) {
     ctx.setOut(0, comp.state.portValue ?? (comp.state.on ? 1 : 0));
   },

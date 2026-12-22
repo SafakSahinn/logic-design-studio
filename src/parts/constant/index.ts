@@ -46,8 +46,8 @@ registerPart({
     },
   ],
   // Driven in the source phase of every step, like a switch
-  // The compiled kernel drives it with drive() at the start of every run
-  kernel: { source: true },
+  // The compiled kernel drives it with drive() once after each full start (its value never changes while it runs)
+  kernel: { source: true, steady: true },
   drive(comp, ctx) {
     const w = constantWidth(comp);
     if (w === 1) ctx.setOut(0, constantValue(comp) % 2 === 1 ? 1 : 0);

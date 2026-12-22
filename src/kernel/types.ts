@@ -110,7 +110,15 @@ export interface KernelPart {
  * simulate and no drive (a display, a probe, a tunnel, a splitter); any other part keeps the circuit on the engine.
  */
 export type KernelHook =
-  | { source: true }
+  | {
+      source: true;
+      /**
+       * drive() depends on the part's state and pins only, and nothing changes them while the kernel runs but the
+       * kernel itself (a full start, an IC driving its inner port parts): the kernel drives the part once after each
+       * full start or change instead of in every wave (driving the same value again changes nothing)
+       */
+      steady?: true;
+    }
   | {
       /** The evaluator of one part, or undefined when this instance is not supported */
       compile(comp: CircuitComponentInstance, k: KernelValues, io: KernelIo): KernelPart | undefined;

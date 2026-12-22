@@ -144,6 +144,9 @@ export class KernelEngine {
   private readonly staleNets: Int32Array;
   private staleNetN = 0;
   private readonly sources: Int32Array;
+  // A steady source (KernelHook steady) drives once after a full start or a change of it: it is steady, it drove
+  private readonly steadySrc: Uint8Array;
+  private readonly steadyDriven: Uint8Array;
   private readonly driveCtx: DriveContext[];
   /** The parts the ticks move (PartDefinition.tick) */
   private readonly tickParts: Int32Array;
@@ -311,6 +314,11 @@ export class KernelEngine {
       if (d?.tick) ticked.push(ci);
     });
     this.sources = Int32Array.from(sources);
+    this.steadySrc = Uint8Array.from(this.defs, (d) => {
+      const hook = d?.kernel;
+      return hook && 'source' in hook && hook.steady ? 1 : 0;
+    });
+    this.steadyDriven = new Uint8Array(count);
     this.tickParts = Int32Array.from(ticked);
     this.driveCtx = [];
     for (const ci of sources) this.driveCtx[ci] = this.driveContext(ci);
@@ -433,6 +441,7 @@ export class KernelEngine {
     }
     this.sStale.fill(0);
     this.staleSlotN = 0;
+    this.steadyDriven.fill(0);
     this.nStale.fill(0);
     this.staleNetN = 0;
     this.nSynced.fill(0);
@@ -982,6 +991,10 @@ export class KernelEngine {
     const sources = this.sources;
     for (let k = 0; k < sources.length; k++) {
       const ci = sources[k];
+      if (this.steadySrc[ci]) {
+        if (this.steadyDriven[ci]) continue;
+        this.steadyDriven[ci] = 1;
+      }
       this.defs[ci]!.drive!(this.components[ci], this.driveCtx[ci]);
     }
     this.resolveNets();
@@ -1056,6 +1069,7 @@ export class KernelEngine {
       const after = this.defs[i]!.tick!.advance(before, tick);
       if (after === before) continue;
       touched.add(i);
+      this.steadyDriven[i] = 0;
       if (after.state.on !== before.state.on) levelChanged = true;
       const { inputs, outputs } = before;
       Object.assign(before, after);
@@ -1220,6 +1234,28 @@ export class KernelEngine {
     return { value: valueOf(summaryCode(d, v, z, e, w)), bits };
   }
 
+  /** The net an input pin reads, or -1 when it is on none */
+  readerNet(pin: CircuitPin): number {
+    return this.netOfPin.get(pin.id) ?? -1;
+  }
+
+  /**
+   * Net ni's planes (d, v, z, e: as assign leaves them, one bit pattern per value of the pins on it) into `into` from
+   * `at`; whether they differ from what was there
+   */
+  copyNet(ni: number, into: Int32Array, at: number): boolean {
+    const d = this.nd[ni];
+    const v = this.nv[ni];
+    const z = this.nz[ni];
+    const e = this.ne[ni];
+    if (into[at] === d && into[at + 1] === v && into[at + 2] === z && into[at + 3] === e) return false;
+    into[at] = d;
+    into[at + 1] = v;
+    into[at + 2] = z;
+    into[at + 3] = e;
+    return true;
+  }
+
   /** Output `idx` of part ci as the engine leaves it: what it drives, or its net's value when it reads the net (a tunnel) */
   outputPinView(ci: number, idx: number): PinView {
     const pin = this.components[ci].outputs[idx];
@@ -1274,12 +1310,20 @@ export class KernelEngine {
     this.kparts[ci]?.writeState?.(this.components[ci].state);
   }
 
-  /** Part ci is compiled again from its object (after something outside changed it) */
+  /**
+   * Part ci is compiled again from its object (after something outside changed it): a source drives again in the next
+   * wave; the flat parts move only when ci was or is one, the oscillation candidates change only by ci
+   */
   recompilePart(ci: number): void {
+    this.steadyDriven[ci] = 0;
     const hook = this.defs[ci]?.kernel;
-    if (hook && 'compile' in hook) this.kparts[ci] = hook.compile(this.components[ci], this.values, this.ios[ci]);
-    this.flatten();
-    this.listOscCandidates();
+    if (hook && 'compile' in hook) {
+      const was = this.kparts[ci];
+      this.kparts[ci] = hook.compile(this.components[ci], this.values, this.ios[ci]);
+      if (was?.flat || this.kparts[ci]?.flat) this.flatten();
+    }
+    const candidate = !!(this.kparts[ci]?.oscillating || this.components[ci].state.oscillating);
+    if (candidate !== this.oscCandidates.includes(ci)) this.listOscCandidates();
   }
 
   /** A full start from the objects as they stand (they are written first; the parts keep their evaluators) */
