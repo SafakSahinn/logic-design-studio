@@ -1,11 +1,12 @@
 // 3D graphics chip: draws rotating 3D shapes (triangle, square, pyramid, cube, custom triangles) on its own screen,
 // one command per clock edge (model.ts), double buffered (PRESENT shows the finished picture), rendered with integer
-// fixed-point math (render.ts) through one PNG image (draw.ts), on the engine and the compiled kernel (kernel.ts).
+// fixed-point math (render.ts) through one pixel screen (draw.ts), on the engine and the compiled kernel (kernel.ts).
 import { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { bitsToNumber, numberToBits, type SignalValue } from '../../types/logic';
 import { partNamespace, registerPart, type PartAttrEdit } from '../registry';
-import { g3dImageUrl } from './draw';
+import { PixelScreen } from '../pixelScreen';
+import { paintG3d } from './draw';
 import { PART_ID } from './id';
 import { compileG3d } from './kernel';
 import en from './locales/en.json';
@@ -59,7 +60,7 @@ registerPart({
     const SW = screen * cfg.width;
     const SH = screen * cfg.height;
     const run = g3dRunOf(comp);
-    const url = g3dImageUrl(run?.front, cfg.width, cfg.height, cfg.color);
+    const list = run?.front.length ? run.front : undefined;
     const label = (key: string, text: string) => (
       <text key={key} x={pins[key].x} y={H - 4} textAnchor="middle" fill={stroke} style={{ fontSize: 8, fontFamily: 'sans-serif' }} className="select-none">
         {text}
@@ -70,7 +71,17 @@ registerPart({
       <g>
         <rect x={0} y={0} width={W} height={H} rx={6} fill={cadTheme === 'dark' ? '#0f172a' : '#ffffff'} stroke={isSelected ? '#3b82f6' : stroke} strokeWidth={isSelected ? 3 : 2.5} />
         <rect x={12} y={12} width={SW + 4} height={SH + 4} fill="#000000" stroke={stroke} strokeWidth={2} />
-        {url && <image href={url} x={14} y={14} width={SW} height={SH} preserveAspectRatio="none" style={{ imageRendering: 'pixelated' }} />}
+        <PixelScreen
+          source={list}
+          look={cfg.color}
+          pw={cfg.width}
+          ph={cfg.height}
+          paint={(pixels, w, h) => list && paintG3d(list, cfg.color, pixels, w, h)}
+          x={14}
+          y={14}
+          width={SW}
+          height={SH}
+        />
         <text x={W - 10} y={H - 4} textAnchor="end" fill={stroke} style={{ fontSize: 8, fontFamily: 'sans-serif', fontWeight: 'bold' }} className="select-none">
           3D
         </text>

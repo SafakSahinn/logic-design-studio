@@ -232,7 +232,7 @@ async function measureGame(game) {
     if (Number(clockValue) !== TARGET_HZ) throw new Error(`clock is at ${clockValue}, not ${TARGET_HZ} Hz`);
 
     // Frames, and frames in which the page changed
-    await ev(`(()=>{window.__gpF=0; window.__gpU=0; window.__gpM=0; new MutationObserver(()=>{window.__gpM=1}).observe(document.body,{subtree:true,childList:true,attributes:true,characterData:true}); window.__gpV=0; window.__gpVU=0; new MutationObserver(()=>{window.__gpV=1}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['href','xlink:href']}); const loop=()=>{window.__gpF++; if(window.__gpM){window.__gpU++; window.__gpM=0} if(window.__gpV){window.__gpVU++; window.__gpV=0} requestAnimationFrame(loop)}; requestAnimationFrame(loop); return 1})()`);
+    await ev(`(()=>{window.__gpF=0; window.__gpU=0; window.__gpM=0; new MutationObserver(()=>{window.__gpM=1}).observe(document.body,{subtree:true,childList:true,attributes:true,characterData:true}); window.__gpV=0; window.__gpVU=0; new MutationObserver(()=>{window.__gpV=1}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['href','xlink:href','data-frame']}); const loop=()=>{window.__gpF++; if(window.__gpM){window.__gpU++; window.__gpM=0} if(window.__gpV){window.__gpVU++; window.__gpV=0} requestAnimationFrame(loop)}; requestAnimationFrame(loop); return 1})()`);
     await sleep(WARMUP_MS);
     await send('Profiler.enable');
     await send('Profiler.setSamplingInterval', { interval: 250 });

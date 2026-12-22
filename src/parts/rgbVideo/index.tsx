@@ -5,7 +5,8 @@ import { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { bitsToNumber, numberToBits, type SignalValue } from '../../types/logic';
 import { partNamespace, registerPart, type PartAttrEdit } from '../registry';
-import { videoImageUrl } from './draw';
+import { PixelScreen } from '../pixelScreen';
+import { paintVideo } from './draw';
 import { compileVideo } from './kernel';
 import { PART_ID } from './id';
 import en from './locales/en.json';
@@ -83,7 +84,7 @@ registerPart({
     const px = 2 * cfg.scale;
     const SW = px * cfg.width;
     const SH = px * cfg.height;
-    const url = videoImageUrl(comp.state.videoPages, cfg.width, cfg.height);
+    const pages = comp.state.videoPages;
     const vx = comp.state.videoX ?? -1;
     const vy = comp.state.videoY ?? -1;
     const showCursor = cfg.cursor && vx >= 0 && vx < cfg.width && vy >= 0 && vy < cfg.height;
@@ -97,7 +98,16 @@ registerPart({
       <g>
         <rect x={0} y={0} width={W} height={H} rx={6} fill={cadTheme === 'dark' ? '#0f172a' : '#ffffff'} stroke={isSelected ? '#3b82f6' : io5Stroke} strokeWidth={isSelected ? 3 : 2.5} />
         <rect x={12} y={12} width={SW + 4} height={SH + 4} fill="#000000" stroke={io5Stroke} strokeWidth={2} />
-        {url && <image href={url} x={14} y={14} width={SW} height={SH} preserveAspectRatio="none" style={{ imageRendering: 'pixelated' }} />}
+        <PixelScreen
+          source={pages}
+          pw={cfg.width}
+          ph={cfg.height}
+          paint={(pixels, w, h) => pages && paintVideo(pages, pixels, w, h)}
+          x={14}
+          y={14}
+          width={SW}
+          height={SH}
+        />
         {showCursor && (
           <rect x={14 + vx * px} y={14 + vy * px} width={px} height={px} fill={`#${videoRgb(cfg.color, comp.state.videoData ?? -1).toString(16).padStart(6, '0')}`}>
             <animate attributeName="opacity" values="1;0" dur="2s" calcMode="discrete" repeatCount="indefinite" />
