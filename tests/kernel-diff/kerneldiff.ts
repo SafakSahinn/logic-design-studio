@@ -19,6 +19,8 @@ import { configureArithPins, configureDipSwitchPins, configureMemPins, configure
 import { configureDisplayPins } from '../../src/parts/shared/ioDisplay';
 import { configureBitExtender } from '../../src/parts/bitExtender/model';
 import { configureBitSelector } from '../../src/parts/bitSelector/model';
+import { restartPor } from '../../src/parts/powerOnReset/model';
+import { pgTick } from '../../src/parts/programmableGenerator/model';
 import { TTL_CHIPS } from '../../src/parts/ttl/chips';
 import { configureTtlPins, placeTtlPins } from '../../src/parts/ttl/model';
 import { configureVideoPins, VIDEO_COLOR_MODELS, VIDEO_PAGE_SIZE, videoPinKey } from '../../src/parts/rgbVideo/model';
@@ -840,6 +842,116 @@ const xinCases: string[] = [];
               lever === 'flip' ? only(two.id, (c, tick) => (tick % 2 === 0 ? { ...c, state: { ...c.state, switchClosed: !c.state.switchClosed } } : c)) : undefined;
             return [comps, between];
           });
+}
+
+/**
+ * Input sources with a wall clock, ticks of their own or a simulate of their own (v2.0 review): the ASCII keyboard (a
+ * source whose simulate clears the strobe; keys typed between runs, CLR from a switch, the clock divided or open), the
+ * power-on reset (its pulse on a wall clock that moves 700 ms a tick, back to the start for the last tick so that each
+ * path's first run starts at the same time; restarted by a click now and then) and the programmable generator (moved
+ * by the ticks, clicked now and then). Each feeds gates, a D flip-flop, an LED and a probe. All must reach the kernel.
+ */
+{
+  const srcCases: string[] = [];
+  const RTC_BASE = 1_700_000_000_000;
+  let rtcStep = 0;
+  setRtcClock(() => RTC_BASE + 700 * rtcStep);
+  let n = 0;
+  const build = (type: string, setup: (c: C) => C, clicks: ((t: number, c: C) => C) | undefined, label: string, timed = false) => {
+    resetDet(276000 + n);
+    const p = `src${n++}`;
+    const at = (ty: string, i: number) => createComponentInstance(ty as never, 800 + 400 * i, 400, undefined, `${p}_${ty}${i}`);
+    const clk = at('clock', 0);
+    const part = setup(at(type, 1));
+    const sw = at('switch', 2);
+    const tff = at('flipFlopT', 3);
+    const and = at('and', 4);
+    const xor = at('xor', 5);
+    const d = at('flipFlopD', 6);
+    const led = at('led', 7);
+    const probe = at('probe', 8);
+    const one = at('switch', 9);
+    const comps = [clk, part, sw, tff, and, xor, d, led, probe, { ...one, state: { ...one.state, on: true } }];
+    const wires: W[] = [];
+    const link = (from: C, o: number, to: C, i: number) =>
+      wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 } as W);
+    const last = part.outputs.length - 1;
+    link(comps[9], 0, tff, 0);
+    link(clk, 0, tff, 1);
+    if (type === 'asciiKeyboard') {
+      // CLR: the switch (clicked between runs), the divided clock or nothing
+      if (label.includes('clr=sw')) link(sw, 0, part, 0);
+      if (label.includes('clr=div')) link(tff, 0, part, 0);
+      link(part, 0, and, 0);
+      link(part, last, and, 1);
+      link(part, 1, xor, 0);
+      link(part, 6, xor, 1);
+    } else {
+      link(part, 0, and, 0);
+      link(clk, 0, and, 1);
+      link(part, 0, xor, 0);
+      link(tff, 0, xor, 1);
+    }
+    link(and, 0, d, 0);
+    link(clk, 0, d, 1);
+    link(xor, 0, led, 0);
+    link(part, last, probe, 0);
+    const ticks = 24;
+    const between: Between | undefined =
+      clicks || timed
+        ? (tick, cs) => {
+            if (timed) rtcStep = tick < ticks ? tick : 0;
+            return clicks ? cs.map((c) => (c.id === part.id ? clicks(tick, c) : c.id === sw.id && tick % 4 === 1 ? { ...c, state: { ...c.state, on: !c.state.on } } : c)) : cs;
+          }
+        : undefined;
+    const name = `${p} ${label} [${type}]`;
+    srcCases.push(name);
+    rtcStep = 0;
+    runCase(name, comps, wires, ticks, between);
+  };
+  // ASCII keyboard: a key every third tick (now and then the same one), or none
+  const typeKey = (t: number, c: C): C => {
+    if (t % 3 !== 0) return c;
+    const code = t % 9 === 0 ? 65 : 32 + ((t * 37) % 95);
+    return { ...c, state: { ...c.state, asciiChar: String.fromCharCode(code), asciiCode: code, strobe: true } };
+  };
+  for (const clr of ['open', 'sw', 'div'])
+    for (const typing of [false, true])
+      for (const strobe of [false, true])
+        build('asciiKeyboard', (c) => ({ ...c, state: { ...c.state, strobe, asciiCode: 0x5a, asciiChar: 'Z' } }), typing ? typeKey : clr === 'sw' ? (_t, c) => c : undefined, `clr=${clr} typing=${typing} strobe=${strobe}`);
+  // Power-on reset: 1, 3 and 10 seconds, falling or rising, restarted by a click at tick 12 or never
+  for (const seconds of [1, 3, 10])
+    for (const transition of ['hl', 'lh'] as const)
+      for (const restart of [false, true])
+        build(
+          'powerOnReset',
+          (c) => ({ ...c, state: { ...c.state, porDuration: seconds, porTransition: transition } }),
+          restart
+            ? (t, c) => {
+                if (t !== 12) return c;
+                const state = { ...c.state };
+                restartPor(state);
+                return { ...c, state };
+              }
+            : undefined,
+          `s=${seconds} ${transition} restart=${restart}`,
+          true,
+        );
+  // Programmable generator: 1, 4 and 7 states with given durations, clicked every fifth tick or never
+  for (const [states, contents] of [
+    [1, ''],
+    [4, '2 1 3 1 1 2 1 1 '],
+    [7, '1 4 2 1*3 3 0 2 1 '],
+  ] as const)
+    for (const click of [false, true])
+      build('programmableGenerator', (c) => ({ ...c, state: { ...c.state, pgStates: states, pgContents: contents } }), click ? (t, c) => (t % 5 === 0 ? pgTick(c) : c) : undefined, `n=${states} click=${click}`);
+  setRtcClock(() => RTC_BASE);
+  // These sources have kernel hooks: their circuits must all reach the kernel
+  const missing = unsupported.filter((u) => srcCases.includes(u)).length;
+  if (missing > 0) {
+    console.log(`  src: ${missing} of ${srcCases.length} circuits not supported`);
+    process.exitCode = 1;
+  }
 }
 
 /**
