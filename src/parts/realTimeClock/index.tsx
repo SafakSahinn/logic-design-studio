@@ -2,8 +2,10 @@
 // since 1970; the low 32 bits on T[31:0], the high 32 bits on T[63:32] (our widest wire is 32 bits) (Aşama 5a part,
 // 64 bits in Aşama 7c-1, moved into the registry in Aşama 7e-10b).
 import { registerNamespace } from '../../i18n';
+import type { CircuitComponentInstance } from '../../types/circuit';
 import { bitsToNumber, numberToBits } from '../../types/logic';
-import { partNamespace, registerPart, type PartTestBit } from '../registry';
+import { partNamespace, registerPart, type PartTestBit, type SimContext } from '../registry';
+import { compileSimulate } from '../shared/simKernel';
 import { configureIo5Pins, defaultIo5Config, defaultIo5Pins, getIo5Config, io5Geometry, io5PinPoints, io5Size, reconfigureIo5, type Io5Config } from '../shared/io5';
 import { PART_ID } from './id';
 import en from './locales/en.json';
@@ -15,6 +17,14 @@ registerNamespace(partNamespace(PART_ID), { en, tr });
 
 const pins = defaultIo5Pins(PART_ID);
 const geo = io5Geometry(PART_ID, defaultIo5Config());
+
+// one 64-bit value as two 32-bit outputs (a clock of an older file may still have only the low one); the time is read
+// once per simulation run
+function simulateRtc(comp: CircuitComponentInstance, ctx: SimContext): void {
+  const [lo, hi] = rtcWordsAt(ctx.now, getIo5Config(comp).rtcType);
+  ctx.setBitsOut(0, numberToBits(lo, 32));
+  if (comp.outputs.length > 1) ctx.setBitsOut(1, numberToBits(hi, 32));
+}
 
 registerPart({
   id: PART_ID,
@@ -75,13 +85,10 @@ registerPart({
       set: (c, v) => reconfigureIo5(c, { rtcSize: v as Io5Config['rtcSize'] }),
     },
   ],
-  // one 64-bit value as two 32-bit outputs (a clock of an older file may still have only the low one); the
-  // time is read once per simulation run
-  simulate(comp, ctx) {
-    const [lo, hi] = rtcWordsAt(ctx.now, getIo5Config(comp).rtcType);
-    ctx.setBitsOut(0, numberToBits(lo, 32));
-    if (comp.outputs.length > 1) ctx.setBitsOut(1, numberToBits(hi, 32));
-  },
+  simulate: simulateRtc,
+  // On the compiled kernel through the same simulate: it reads the run's time from the kernel, so every warm start
+  // evaluates it again (as the engine does)
+  kernel: { compile: compileSimulate(simulateRtc) },
   // The canvas runs the circuit again when the time shown changes (inside ICs too)
   wakeAt: (comp, _top, now) => rtcNextWake(now, getIo5Config(comp).rtcType),
   hdlIo: {
