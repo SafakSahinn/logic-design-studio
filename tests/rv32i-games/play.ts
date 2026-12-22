@@ -16,6 +16,9 @@ import { defaultProgram } from '../../src/rv32iProgram/model';
 import en from '../../src/rv32iProgram/locales/en.json';
 import tr from '../../src/rv32iProgram/locales/tr.json';
 import { Machine, cellsOf, compile, outputOf, repoRoot, screenText } from './harness';
+import { G3D_CMD, g3dCommand, type G3dEntry, type G3dPartState, type G3dRun } from '../../src/parts/graphics3d/model';
+import { g3dRender } from '../../src/parts/graphics3d/render';
+import { RV32I_GAME_G3D } from '../../src/presets/rv32i/memoryMap';
 
 type C = CircuitComponentInstance;
 const [rootArg, job] = process.argv.slice(2);
@@ -380,6 +383,159 @@ int main(void) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+/** The 3D graphics chip's run state on a machine (undefined: power-on) */
+const g3dOf = (m: Machine): G3dRun | undefined => (m.part('rv_g3d').state.part as G3dPartState | undefined)?.run;
+const g3dFrames = (m: Machine): number => g3dOf(m)?.frames ?? 0;
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+async function g3d() {
+  // g3d.h: every helper sends the commands it should, one store each; the chip's state is the model's for them
+  const text = `#include "g3d.h"
+int main(void) {
+  g3d_clear(G3D_NAVY);
+  g3d_colour(G3D_RGB(255, 128, 0));
+  g3d_rot(10, 300, -1);
+  g3d_scale(G3D_ONE + 64);
+  g3d_pos(-G3D_ONE, G3D_ONE / 2, -3);
+  g3d_draw(G3D_PYRAMID, G3D_WIRE_VISIBLE);
+  g3d_vertex(0, G3D_ONE, 0);
+  g3d_vertex(-G3D_ONE, -G3D_ONE, 5);
+  g3d_vertex(G3D_ONE, -G3D_ONE, -5);
+  g3d_triangle(G3D_SOLID, 1);
+  g3d_present();
+  g3d_rot_x(1);
+  g3d_rot_y(2);
+  g3d_rot_z(3);
+  g3d_pos_x(4);
+  g3d_pos_y(5);
+  g3d_pos_z(6);
+  g3d_draw(G3D_CUBE, G3D_SHADED);
+  g3d_cmd(G3D_NOP, 0x1234);
+  out(cycles() != 0);
+  return 9;
+}
+`;
+  const want: [number, number][] = [
+    [G3D_CMD.CLEAR, 0x0008], [G3D_CMD.COLOUR, 0xfc00], [G3D_CMD.ROT_X, 10], [G3D_CMD.ROT_Y, 300 & 255], [G3D_CMD.ROT_Z, 255],
+    [G3D_CMD.SCALE, 320], [G3D_CMD.POS_X, -256], [G3D_CMD.POS_Y, 128], [G3D_CMD.POS_Z, -3], [G3D_CMD.DRAW, 0x32],
+    [G3D_CMD.VERTEX_X, 0], [G3D_CMD.VERTEX_Y, 256], [G3D_CMD.VERTEX_Z, 0], [G3D_CMD.VERTEX_X, -256], [G3D_CMD.VERTEX_Y, -256], [G3D_CMD.VERTEX_Z, 5],
+    [G3D_CMD.VERTEX_X, 256], [G3D_CMD.VERTEX_Y, -256], [G3D_CMD.VERTEX_Z, -5], [G3D_CMD.TRIANGLE, 0x50], [G3D_CMD.PRESENT, 0],
+    [G3D_CMD.ROT_X, 1], [G3D_CMD.ROT_Y, 2], [G3D_CMD.ROT_Z, 3], [G3D_CMD.POS_X, 4], [G3D_CMD.POS_Y, 5], [G3D_CMD.POS_Z, 6], [G3D_CMD.DRAW, 3],
+    [G3D_CMD.NOP, 0x1234],
+  ];
+  const expected = want.reduce<G3dRun | undefined>((r, [c, d]) => g3dCommand(r, c, d), undefined);
+  const api = await compile(root, [{ name: 'main.c', text }]);
+  const m = toEnd(new Machine(rv32iGame(), api), 20_000);
+  check(JSON.stringify(m.halt()) === '{"cause":"exit","code":9}' && m.out() === 1, `g3d.h: ended ${JSON.stringify(m.halt())} OUT ${hex(m.out())}`);
+  check(same(g3dOf(m), expected), `g3d.h: the chip's state\n${JSON.stringify(g3dOf(m))}\nwant\n${JSON.stringify(expected)}`);
+  check(m.engineRuns === 0, 'g3d.h: runs on the engine');
+  // the other I/O is untouched: the screen blank, the buzzer quiet, the TTY empty
+  check(cellsOf(m.screen(), BLACK).length === 32 * 32 && m.word('rv_tone') === 0 && m.tty() === '', 'g3d.h: a store to the chip reached the screen, the buzzer or the TTY');
+  // on the plain template the stores do nothing
+  const t = toEnd(new Machine(rv32iTemplate(), api), 20_000);
+  check(JSON.stringify(t.halt()) === '{"cause":"exit","code":9}' && t.out() === 1 && t.tty() === '', `g3d.h on the template: ended ${JSON.stringify(t.halt())}`);
+  // RESET puts the chip back to power-on
+  m.press((c) => c.id === 'rv_reset', true);
+  m.run(1);
+  check(g3dOf(m) === undefined, 'g3d: RESET leaves the chip state');
+  m.press((c) => c.id === 'rv_reset', false);
+
+  // the 3D shapes sample: each frame clears, draws the four shapes turned 4 steps further and presents
+  const shapesElf = await compile(root, sampleFiles('shapes3d'), ['LDS_TEST']);
+  const frameOf = (a: number): G3dEntry[] => [
+    [0, 0x0008],
+    [1, 0, 0, 0xffe0, 0, a & 255, (a >> 2) & 255, 168, -256, 256, 0],
+    [1, 1, 0, 0x07ff, a & 255, 0, 32, 168, 256, 256, 0],
+    [1, 2, 0, 0xfd20, 232, a & 255, 0, 168, -256, -256, 0],
+    [1, 3, 0, 0xf81f, a & 255, (2 * a) & 255, 0, 168, 256, -256, 0],
+  ];
+  const s = new Machine(rv32iGame(), shapesElf);
+  const presents: number[] = [];
+  timed(s, () => {
+    for (let f = 1; f <= 70; f++) {
+      if (!s.until(() => g3dFrames(s) >= f, 5_000, 1)) break;
+      presents.push(s.cycles);
+      check(g3dFrames(s) === f, `shapes3d: ${g3dFrames(s)} frames, want ${f}`);
+      if (f === 1 || f === 2 || f === 64 || f === 65) check(same(g3dOf(s)?.front, frameOf((4 * (f - 1)) & 255)), `shapes3d: frame ${f}\n${JSON.stringify(g3dOf(s)?.front)}\nwant\n${JSON.stringify(frameOf((4 * (f - 1)) & 255))}`);
+    }
+  });
+  check(presents.length === 70, `shapes3d: ${presents.length} of 70 frames`);
+  s.run(20);
+  check(s.out() === g3dFrames(s), `shapes3d: OUT ${s.out()}, ${g3dFrames(s)} frames`);
+  check(s.engineRuns === 0, 'shapes3d: runs on the engine');
+  const gaps = presents.slice(1).map((c, i) => c - presents[i]);
+  const perFrameCycles = Math.max(...gaps);
+  check(perFrameCycles <= 100, `shapes3d: a frame takes ${perFrameCycles} cycles, more than the 100 the program gives it`);
+  perFrame.push(['shapes3d', perFrameCycles]);
+  // the picture: each shape in its own quarter on the navy background
+  {
+    const { width: w, height: h, color } = RV32I_GAME_G3D;
+    const px = g3dRender(g3dOf(s)!.front, w, h, color);
+    const navy = px[0];
+    const quarter = (qx: number, qy: number) => {
+      let n = 0;
+      for (let y = (qy * h) / 2; y < ((qy + 1) * h) / 2; y++) for (let x = (qx * w) / 2; x < ((qx + 1) * w) / 2; x++) if (px[y * w + x] !== navy) n++;
+      return n;
+    };
+    const q = [quarter(0, 0), quarter(1, 0), quarter(0, 1), quarter(1, 1)];
+    check(q.every((n) => n > 200), `shapes3d: pixels drawn in the quarters ${q.join(' ')}`);
+    notes.push(`shapes3d quarters ${q.join('/')} px`);
+  }
+  // the engine keeps exactly the kernel's state: the chip, OUT and the cycles, frame by frame
+  {
+    const k = new Machine(rv32iGame(), shapesElf);
+    const e = new Machine(rv32iGame(), shapesElf, false);
+    for (let i = 0; i < 6; i++) {
+      k.run(50);
+      e.run(50);
+      const ks = k.part('rv_g3d').state;
+      const es = e.part('rv_g3d').state;
+      check(same(ks, es), `shapes3d: engine and kernel differ at cycle ${k.cycles}\n${JSON.stringify(es)}\n${JSON.stringify(ks)}`);
+      check(k.out() === e.out() && same(k.halt(), e.halt()), `shapes3d: engine and kernel OUT / halt differ at cycle ${k.cycles}`);
+    }
+    check(g3dFrames(k) >= 2, `shapes3d: ${g3dFrames(k)} frames in ${k.cycles} cycles on the engine and the kernel`);
+    notes.push(`engine = kernel over ${k.cycles} cycles (${g3dFrames(k)} frames)`);
+  }
+
+  // the turn sample: a frame only when something changes; the arrows turn, A the mode, B the shape
+  const c = new Machine(rv32iGame(), await compile(root, sampleFiles('cube3d'), ['LDS_TEST']));
+  const shown = () => g3dOf(c)?.front ?? [];
+  const cube = (rx: number, ry: number, shape = 3, mode = 0, colour = 0xf81f): G3dEntry[] => [[0, 0], [1, shape, mode, colour, rx & 255, ry & 255, 0, 256, 0, 0, 0]];
+  timed(c, () => {
+    check(c.until(() => g3dFrames(c) === 1, 2_000, 1) && same(shown(), cube(24, 32)), `cube3d: the first frame ${JSON.stringify(shown())}`);
+    c.run(600);
+    check(g3dFrames(c) === 1, `cube3d: ${g3dFrames(c)} frames with nothing pressed`);
+    check(c.out() === ((24 << 16) | 32), `cube3d: OUT ${hex(c.out())}`);
+    c.button('rv_btn_right', true);
+    check(c.until(() => g3dFrames(c) === 3, 2_000, 1), 'cube3d: RIGHT held makes no frames');
+    c.button('rv_btn_right', false);
+    check(same(shown(), cube(24, 24)), `cube3d: RIGHT ${JSON.stringify(shown())}`);
+    c.run(300);
+    const f = g3dFrames(c);
+    check(f === 3, `cube3d: ${f} frames after RIGHT was let go, want 3`);
+    c.joystick(0, -14); // pushed up
+    check(c.until(() => g3dFrames(c) === f + 1, 2_000, 1) && shown()[1]?.[4] === 28, `cube3d: the joystick up ${JSON.stringify(shown())}`);
+    c.joystick(0, 0);
+    c.run(300);
+    const ry = shown()[1][5], rx = shown()[1][4];
+    const press = (id: string) => {
+      const n = g3dFrames(c);
+      c.button(id, true);
+      c.until(() => g3dFrames(c) > n, 2_000, 1);
+      c.run(300);
+      c.button(id, false);
+      c.run(300);
+      check(g3dFrames(c) === n + 1, `cube3d: ${id} held made ${g3dFrames(c) - n} frames, want 1`);
+    };
+    press('rv_btn_a');
+    check(same(shown(), cube(rx, ry, 3, 1)), `cube3d: A ${JSON.stringify(shown())}`);
+    press('rv_btn_b');
+    check(same(shown(), cube(rx, ry, 2, 1, 0xfd20)), `cube3d: B ${JSON.stringify(shown())}`);
+  });
+  check(c.engineRuns === 0, 'cube3d: runs on the engine');
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 async function layout() {
   const box = (c: C) => {
     const s = getComponentSize(c);
@@ -420,7 +576,7 @@ async function layout() {
 
 // ---------------------------------------------------------------------------------------------------------------
 const perFrame: [string, number][] = [];
-const jobs: Record<string, () => Promise<void>> = { snake, blocks, samples, skeleton, harmless, layout };
+const jobs: Record<string, () => Promise<void>> = { snake, blocks, samples, skeleton, harmless, layout, g3d };
 try {
   if (!jobs[job]) throw new Error(`no job ${job}`);
   await jobs[job]();

@@ -58,8 +58,12 @@ export class Machine {
   private runner = createClockRunner();
   private dirty = true;
 
-  constructor(circuit: Rv32iTemplate, elf: Uint8Array | null) {
-    setKernelRuns(true);
+  /** On the compiled kernel (the default) or, with `kernel` false, on the engine alone */
+  private readonly kernel: boolean;
+
+  constructor(circuit: Rv32iTemplate, elf: Uint8Array | null, kernel = true) {
+    this.kernel = kernel;
+    setKernelRuns(kernel);
     circuit.subcircuits.forEach(registerSubcircuit);
     let comps = circuit.components;
     if (elf) {
@@ -104,6 +108,7 @@ export class Machine {
 
   /** `n` clock cycles (two ticks each) */
   run(n: number): void {
+    setKernelRuns(this.kernel);
     if (this.dirty) {
       this.runner.resume(this.components, this.wires, FAST);
       this.dirty = false;
