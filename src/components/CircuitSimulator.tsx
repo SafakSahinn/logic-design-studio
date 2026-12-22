@@ -370,11 +370,20 @@ const compactNameOf = (type: string): { label: string; badge?: string } | undefi
 // caught up (a hidden window's pause is not), the tolerance two ticks of different rates count as one step within, and
 // the least time a step is taken to cost
 const CLOCK_FRAME_BUDGET_MS = 10;
-// While the run falls behind, a batch may take up to this long: twice the time React takes to show a batch, so a large
-// circuit (an RV32I processor, whose canvas takes ~15 ms to show) spends most of the time running rather than drawing,
-// still showing at least about 20 times a second (v2.0)
+// While the run falls behind, a batch runs as long as the screen still shows about 30 batches a second: a batch's
+// frame (from its animation frame to the next batch's) longer than CLOCK_FRAME_LATE_MS took a third 60 Hz frame. Two
+// late batches in a row (one alone is a hiccup: a garbage collection, another window) shrink the time a batch may run
+// by CLOCK_BUDGET_CUT, and that time becomes the ceiling; below 90% of the ceiling it grows by CLOCK_BUDGET_STEP_MS a
+// batch, above it by CLOCK_BUDGET_PROBE_MS, between CLOCK_MIN_BUDGET_MS and CLOCK_BEHIND_BUDGET_MS
 const CLOCK_BEHIND_BUDGET_MS = 33;
+const CLOCK_FRAME_LATE_MS = 42;
+const CLOCK_MIN_BUDGET_MS = 4;
+const CLOCK_BUDGET_STEP_MS = 0.5;
+const CLOCK_BUDGET_PROBE_MS = 0.2;
+const CLOCK_BUDGET_CUT = 0.9;
 const CLOCK_MAX_FRAME_MS = 100;
+// While the clock runs, the active sheet takes a copy of the canvas at most this often (the sheet sync effect)
+const SHEET_SYNC_RUNNING_MS = 1000;
 const CLOCK_EPS_MS = 1e-6;
 const CLOCK_MIN_STEP_MS = 0.001;
 // A batch React has not shown after this long is given up (the loop goes on)
@@ -1100,12 +1109,44 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     return right;
   };
 
-  // Keep active sheet in sync with canvas components, wires, and annotations
+  // Keep active sheet in sync with canvas components, wires, and annotations. A running clock's batches are copied
+  // at most once every SHEET_SYNC_RUNNING_MS (and once more after the last one): the copy is a second render of the
+  // whole window, which cost each batch as much as showing it. Everything that needs the active sheet reads the canvas
+  // itself (export, autosave, sheet switch), so the sheet's copy may lag behind while the clock runs
+  const sheetSyncLatestRef = useRef({ components, wires, annotations, activeSheetId });
+  sheetSyncLatestRef.current = { components, wires, annotations, activeSheetId };
+  const sheetSyncAtRef = useRef(0);
+  const sheetSyncTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
-    setSheets((prev) =>
-      prev.map((s) => (s.id === activeSheetId ? { ...s, components, wires, annotations } : s))
-    );
+    const syncSheet = () => {
+      sheetSyncAtRef.current = performance.now();
+      const latest = sheetSyncLatestRef.current;
+      setSheets((prev) =>
+        prev.map((s) =>
+          s.id === latest.activeSheetId ? { ...s, components: latest.components, wires: latest.wires, annotations: latest.annotations } : s
+        )
+      );
+    };
+    const batch = clockBatchRef.current;
+    const fromRun = !!batch && batch.done !== undefined && batch.made === components;
+    const wait = SHEET_SYNC_RUNNING_MS - (performance.now() - sheetSyncAtRef.current);
+    if (fromRun && wait > 0) {
+      // No sheet render follows: the batch is freed here
+      clockBatchPendingRef.current = false;
+      if (sheetSyncTimerRef.current === undefined)
+        sheetSyncTimerRef.current = setTimeout(() => {
+          sheetSyncTimerRef.current = undefined;
+          syncSheet();
+        }, wait);
+      return;
+    }
+    if (sheetSyncTimerRef.current !== undefined) {
+      clearTimeout(sheetSyncTimerRef.current);
+      sheetSyncTimerRef.current = undefined;
+    }
+    syncSheet();
   }, [components, wires, annotations, activeSheetId]);
+  useEffect(() => () => clearTimeout(sheetSyncTimerRef.current), []);
 
   // Undo / Redo: move one snapshot between the two stacks and put it on the canvas. Done outside the state
   // updaters (side effects inside an updater run twice under StrictMode and doubled the other stack)
@@ -1207,8 +1248,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     }
     if (batch.done === undefined) return;
     const made = batch.made;
-    if (!made || shownComponentsRef.current !== made || sheets.some((sh) => sh.components === made)) clockBatchPendingRef.current = false;
-  }, [sheets]);
+    // (with no active sheet the sync writes nowhere: the batch is freed too, else each one waits out CLOCK_STUCK_MS)
+    if (!made || shownComponentsRef.current !== made || !sheets.some((sh) => sh.id === activeSheetId) || sheets.some((sh) => sh.components === made))
+      clockBatchPendingRef.current = false;
+  }, [sheets, activeSheetId]);
   useEffect(() => {
     // A batch the run took before the loop restarted moves the phases now; one still waiting for its run (it is
     // queued, so it runs) does when the next frame finds it done
@@ -1283,8 +1326,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       windowFrom = cut;
       windowTicks.clear();
     };
-    // The average time React takes to show a batch, and whether the last batch fell behind its ticks
-    let showCost: number | undefined;
+    // The time a batch may run while the run is behind, and whether the last batch fell behind its ticks
+    let behindBudget = CLOCK_FRAME_BUDGET_MS;
+    let budgetCeiling = Infinity;
+    let lateBefore = false;
     let behind = false;
     let frame = requestAnimationFrame(function run(now) {
       frame = requestAnimationFrame(run);
@@ -1302,11 +1347,18 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         // A batch not run by now never changes the parts: its ticks come again
         const settled = clockBatchRef.current;
         if (settled.done === undefined) settled.abandoned = true;
-        // How long showing a batch takes (its whole turn less its run), and whether the run is behind its ticks
+        // Whether the run is behind its ticks, and the batch's frame against the target
         if (!settled.abandoned && settled.spent !== undefined && settled.born !== undefined) {
-          const shown = Math.max(0, now - settled.born - settled.spent);
-          showCost = showCost === undefined ? shown : (3 * showCost + shown) / 4;
           behind = (settled.done ?? 0) < settled.ats.length || !settled.complete;
+          const late = now - settled.born > CLOCK_FRAME_LATE_MS;
+          if (behind && late && lateBefore) {
+            budgetCeiling = behindBudget;
+            behindBudget = Math.max(CLOCK_MIN_BUDGET_MS, behindBudget * CLOCK_BUDGET_CUT);
+          } else if (behind && !late) {
+            const step = behindBudget < 0.9 * budgetCeiling ? CLOCK_BUDGET_STEP_MS : CLOCK_BUDGET_PROBE_MS;
+            behindBudget = Math.min(CLOCK_BEHIND_BUDGET_MS, behindBudget + step);
+          }
+          lateBefore = late;
         }
         countTicks(settled, settleClockBatch(phases, settled));
         clockBatchRef.current = null;
@@ -1327,8 +1379,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       // maxSteps bounds the steps that only tick. While the chronogram records, a frame takes one change of level, as
       // the chronogram records what each render shows
       const next = rates.map((hz) => ({ hz, half: 500 / hz, at: 500 / hz - (phases[hz] ?? 0) }));
-      // Behind its ticks, a batch runs for twice the time showing one takes (within CLOCK_BEHIND_BUDGET_MS)
-      const budget = behind && showCost !== undefined ? Math.min(CLOCK_BEHIND_BUDGET_MS, Math.max(CLOCK_FRAME_BUDGET_MS, 2 * showCost)) : CLOCK_FRAME_BUDGET_MS;
+      // Behind its ticks, a batch runs for the time the frame target leaves it (behindBudget)
+      const budget = behind ? behindBudget : CLOCK_FRAME_BUDGET_MS;
       const maxSims = chronoRecordingRef.current ? 1 : Math.max(1, Math.floor(budget / simCostRef.current));
       const maxSteps = Math.max(maxSims, Math.min(CLOCK_MAX_STEPS, Math.floor(budget / tickCostRef.current)));
       const batch: ClockBatch = { rates, dt, ats: [], ticks: [], complete: true, born: now, pcFrom: rv32iLastPcRef.current };
@@ -1592,24 +1644,32 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           const sim = runSim(refreshedComps, repaired);
           setComponents(sim.components);
           setWires(sim.wires);
-          const restoredActiveId: string =
-            Array.isArray(data.sheets) && data.sheets.some((sh: CircuitSheet) => sh.id === data.activeSheetId)
-              ? data.activeSheetId
-              : 'sheet_1';
+          const savedSheets: CircuitSheet[] = Array.isArray(data.sheets) ? data.sheets : [];
+          // A saved active id that names no saved sheet: the canvas gets a sheet of its own (an active id with no
+          // sheet left the canvas out of every sheet, and a running clock waited a second for each batch)
+          const activeKnown = savedSheets.some((sh) => sh.id === data.activeSheetId);
+          const restoredActiveId: string = activeKnown
+            ? data.activeSheetId
+            : savedSheets.length === 0 || !savedSheets.some((sh) => sh.id === 'sheet_1')
+              ? 'sheet_1'
+              : `sheet_${Date.now()}`;
           const restoredAnnotations: CircuitAnnotation[] = Array.isArray(data.annotations) ? data.annotations : [];
           // The active sheet's entry gets the restored canvas explicitly: with a preset sheet added below, the
           // sync effect never writes it back
           const activeEntry = { components: sim.components, wires: sim.wires, annotations: restoredAnnotations };
           setSheets(
-            Array.isArray(data.sheets) && data.sheets.length > 0
-              ? data.sheets.map((sh: CircuitSheet) =>
-                  sh.id === restoredActiveId ? { ...sh, ...activeEntry } : { ...sh, components: known(sh.components) }
-                )
+            savedSheets.length > 0
+              ? [
+                  ...savedSheets.map((sh: CircuitSheet) =>
+                    sh.id === restoredActiveId ? { ...sh, ...activeEntry } : { ...sh, components: known(sh.components) }
+                  ),
+                  ...(activeKnown ? [] : [{ id: restoredActiveId, name: tc('sheet.main'), ...activeEntry }]),
+                ]
               : [{ id: 'sheet_1', name: tc('sheet.main'), ...activeEntry }]
           );
           setActiveSheetId(restoredActiveId);
           setAnnotations(restoredAnnotations);
-          setFpgaMappings(readSheetMappings(data.fpgaMappings, Array.isArray(data.sheets) && data.sheets.length > 0 ? data.sheets.map((sh: CircuitSheet) => sh.id) : ['sheet_1']));
+          setFpgaMappings(readSheetMappings(data.fpgaMappings, savedSheets.length > 0 ? [...savedSheets.map((sh) => sh.id), ...(activeKnown ? [] : [restoredActiveId])] : ['sheet_1']));
           restored = true;
           if (!urlPreset) {
             const memNote = legacyMemoryNote(legacyReport);
@@ -2235,6 +2295,15 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     toggleBit: handleToggleSwitchBit,
     keyboardChar: handleToggleKeyboardChar,
   };
+  // The parts' drawings are kept while a part does not change (partDrawCache): what they call goes through these
+  // forwarders to this render's handlers, so a kept drawing never calls a stale one
+  const canvasActionsRef = useRef(canvasActions);
+  canvasActionsRef.current = canvasActions;
+  const stableCanvasActions = useMemo<CanvasActions>(() => {
+    const out = {} as Record<string, (...a: unknown[]) => void>;
+    for (const k of Object.keys(canvasActionsRef.current)) out[k] = (...a: unknown[]) => (canvasActionsRef.current as unknown as Record<string, (...a: unknown[]) => void>)[k](...a);
+    return out as unknown as CanvasActions;
+  }, []);
 
   // Web Audio Chiptune Buzzer Tone Generator (Supports 16 Musical Notes, Authentic ADSR Envelope & Sequenced Articulation)
   useEffect(() => {
@@ -4987,7 +5056,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     // Parts of the component registry (Aşama 6+)
     const part = getPart(comp.type);
     if (!part) return null;
-    if (part.draw) return part.draw(comp, { cadTheme, isSelected, strokeColor, strokeWidth, fillColor, gateTextClass, components, clockHz, actions: canvasActions });
+    if (part.draw) return part.draw(comp, { cadTheme, isSelected, strokeColor, strokeWidth, fillColor, gateTextClass, components, clockHz, actions: stableCanvasActions });
     // No draw() yet: a plain box with the part's name
     const { width, height } = partSize(part, comp);
     return (
@@ -5008,6 +5077,277 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   };
   const pinTip = (kind: 'input' | 'output', pin: CircuitPin) =>
     pinTipFormats[kind].replace('\u0001', () => pin.name).replace('\u0002', () => String(pin.value));
+
+  // One part on the canvas (its body, label, pins). Its handlers read this render's state and handlers through
+  // partLatest, as a kept drawing (partDrawCache) outlives the render that made it
+  const partLatest = useRef({ handleComponentMouseDown, handleComponentDoubleClick, handlePinClick, handlePinMouseUp, wiringFrom, selectedCompIds });
+  partLatest.current = { handleComponentMouseDown, handleComponentDoubleClick, handlePinClick, handlePinMouseUp, wiringFrom, selectedCompIds };
+  const partDrawCacheRef = useRef(new Map<string, { comp: CircuitComponentInstance; key: string; el: React.ReactNode }>());
+  // What a part's drawing shows besides the part itself; null: never kept (a Telnet draws its peers; the processor
+  // cores and SoC parts draw from runtimes outside the circuit, which move on while the part object stays the same)
+  const partDrawKeyOf = (comp: CircuitComponentInstance, isSelected: boolean): string | null =>
+    comp.type === 'telnet' || comp.type === 'rv32im' || comp.type === 'nios2' || comp.type.startsWith('soc')
+      ? null
+      : `${isSelected ? 1 : 0}|${wiringFrom ? wiringFrom.pinId : ''}|${cadTheme}|${i18n.language}|${pinTipFormats.input}|${pinTipFormats.output}|${isClockPart(comp.type) ? clockHz : ''}`;
+  const renderPart = (comp: CircuitComponentInstance, isSelected: boolean) => {
+
+              const { width: compW, height: compH } = getComponentSize(comp);
+              const smallPinDots = !!getPart(comp.type)?.smallPinDots;
+
+              return (
+                <g
+                  key={comp.id}
+                  transform={`translate(${comp.x}, ${comp.y})`}
+                  onMouseDown={(e) => {
+                    if (e.button === 2) {
+                      e.stopPropagation();
+                      return;
+                    }
+                    partLatest.current.handleComponentMouseDown(e, comp);
+                  }}
+                  onContextMenu={(e) => {
+                    const ic = comp.type === 'subcircuit' && comp.state.subcircuitId;
+                    if (!ic && !hasRoleEntries(comp)) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setSelectedCompIds([comp.id]);
+                    setSelectedWireIds([]);
+                    if (ic) setIcMenu({ x: e.clientX, y: e.clientY, defId: comp.state.subcircuitId!, compId: comp.id });
+                    else setRv32iRoleMenu({ x: e.clientX, y: e.clientY, compId: comp.id });
+                  }}
+                  onDoubleClick={(e) => partLatest.current.handleComponentDoubleClick(e, comp)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    // Shift-click is toggled once in handleComponentMouseDown; toggling again here undid it
+                    if (!e.shiftKey) {
+                      if (!partLatest.current.selectedCompIds.includes(comp.id)) {
+                        setSelectedCompIds([comp.id]);
+                        setSelectedWireIds([]);
+                      }
+                    }
+                  }}
+                  className="cursor-grab active:cursor-grabbing"
+                >
+                  {/* Selection Indicator Box */}
+                  {isSelected && (
+                    <rect
+                      x={-6}
+                      y={-6}
+                      width={compW + 12}
+                      height={compH + 12}
+                      rx={14}
+                      fill="none"
+                      stroke="#3b82f6"
+                      strokeWidth={1.5}
+                      strokeDasharray="4,4"
+                      transform={comp.rotation ? `rotate(${comp.rotation}, ${compW / 2}, ${compH / 2})` : undefined}
+                      className="pointer-events-none"
+                    />
+                  )}
+
+                  <DebugRoleBadge comp={comp} width={compW} />
+
+                  {/* IC that oscillates inside: red frame */}
+                  {comp.state.oscillating && (
+                    <rect
+                      x={-4}
+                      y={-4}
+                      width={compW + 8}
+                      height={compH + 8}
+                      rx={10}
+                      fill="none"
+                      stroke="#ef4444"
+                      strokeWidth={2.5}
+                      transform={comp.rotation ? `rotate(${comp.rotation}, ${compW / 2}, ${compH / 2})` : undefined}
+                      className="pointer-events-none"
+                    />
+                  )}
+
+                  {/* Component Shape Body with Rotation */}
+                  <g transform={comp.rotation ? `rotate(${comp.rotation}, ${compW / 2}, ${compH / 2})` : undefined}>
+                    {renderGateBody(comp)}
+                  </g>
+
+                  {/* Component Label Text with Alignment (Top, Bottom, Center, Hidden) */}
+                  {/* (a part without a label of its own draws none: a Text's label is the text it draws itself) */}
+                  {comp.label && comp.state.labelPos !== 'hidden' && !getPart(comp.type)?.noLabel && (
+                    <text
+                      x={compW / 2}
+                      y={
+                        comp.state.labelPos === 'top'
+                          ? -10
+                          : comp.state.labelPos === 'center'
+                          ? compH / 2 + 4
+                          : compH + 16
+                      }
+                      textAnchor="middle"
+                      className="text-[10px] font-sans font-semibold fill-slate-500 select-none pointer-events-none"
+                    >
+                      {comp.label}
+                    </text>
+                  )}
+
+                  {/* Input Pins */}
+                  {comp.inputs.map((pin, pinIdx) => {
+                    // A memory's bus input reads back its data pin on the same point: one pin is drawn there
+                    if (RAM_TYPES.has(comp.type) && (plexerPinKey(comp, pin) === 'dio' || plexerPinKey(comp, pin) === 'dio1')) return null;
+                    // A TTL in/out pin (7447 BI/RBO) is drawn once, by its output half
+                    if (ttlChipOf(comp.type) && plexerPinKey(comp, pin).endsWith('in')) return null;
+                    const isValidTarget = wiringFrom && wiringFrom.pinId !== pin.id;
+
+                    // Clamped hit radius ensures neighboring pins (e.g. 10px apart on 5-input gates) never overlap
+                    let minNeighborDist = 40;
+                    for (let i = 0; i < comp.inputs.length; i++) {
+                      if (i !== pinIdx) {
+                        const dist = Math.hypot(comp.inputs[i].x - pin.x, comp.inputs[i].y - pin.y);
+                        if (dist < minNeighborDist) minNeighborDist = dist;
+                      }
+                    }
+                    const hitRadius = Math.max(5, Math.min(10, Math.floor((minNeighborDist - 1) / 2)));
+
+                    return (
+                      <g
+                        key={pin.id}
+                        transform={`translate(${pin.x - comp.x}, ${pin.y - comp.y})`}
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          suppressPinClickRef.current = false;
+                          if (!partLatest.current.wiringFrom && e.button === 0) {
+                            const snappedPin = snapPt10({ x: pin.x, y: pin.y });
+                            wiringStartTimeRef.current = Date.now();
+                            setWiringFrom({
+                              compId: comp.id,
+                              pinId: pin.id,
+                              pinType: pin.type,
+                              x: snappedPin.x,
+                              y: snappedPin.y,
+                              direction: DIR_NONE,
+                              hasDragged: false,
+                            });
+                            setSelectedCompIds([]);
+                            setSelectedWireIds([]);
+                          }
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          partLatest.current.handlePinClick(e, comp, pin);
+                        }}
+                        onMouseUp={(e) => {
+                          e.stopPropagation();
+                          partLatest.current.handlePinMouseUp(e, comp, pin);
+                        }}
+                        className="cursor-pointer group"
+                      >
+                        {/* Clamped hit target preventing overlap with adjacent pins */}
+                        <circle cx={0} cy={0} r={hitRadius} fill="transparent" pointerEvents="all" />
+                        {/* Valid target indicator ring while wiring */}
+                        {isValidTarget && (
+                          <circle
+                            cx={0}
+                            cy={0}
+                            r={Math.min(9, hitRadius + 3)}
+                            fill="rgba(34, 197, 94, 0.2)"
+                            stroke="#22c55e"
+                            strokeWidth={2}
+                            className="animate-pulse pointer-events-none"
+                            pointerEvents="none"
+                          />
+                        )}
+                        {/* Pin dot */}
+                        <circle
+                          cx={0}
+                          cy={0}
+                          // Small grey dots: the pins are close together and carry no value of their own (a splitter)
+                          r={smallPinDots ? 2.5 : 4.5}
+                          fill={smallPinDots ? '#94a3b8' : pinDotFill(pin.value)}
+                          stroke="#ffffff"
+                          strokeWidth={smallPinDots ? 1 : 1.5}
+                          className="group-hover:scale-125 transition-transform pointer-events-none"
+                          pointerEvents="none"
+                        />
+                        {/* Pin label tooltip on hover */}
+                        <title>{pinTip('input', pin)}</title>
+                      </g>
+                    );
+                  })}
+
+                  {/* Output Pins */}
+                  {comp.outputs.map((pin, pinIdx) => {
+                    const isValidTarget = wiringFrom && wiringFrom.pinId !== pin.id;
+
+                    let minNeighborDist = 40;
+                    for (let i = 0; i < comp.outputs.length; i++) {
+                      if (i !== pinIdx) {
+                        const dist = Math.hypot(comp.outputs[i].x - pin.x, comp.outputs[i].y - pin.y);
+                        if (dist < minNeighborDist) minNeighborDist = dist;
+                      }
+                    }
+                    const hitRadius = Math.max(5, Math.min(10, Math.floor((minNeighborDist - 1) / 2)));
+
+                    return (
+                      <g
+                        key={pin.id}
+                        transform={`translate(${pin.x - comp.x}, ${pin.y - comp.y})`}
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          suppressPinClickRef.current = false;
+                          if (!partLatest.current.wiringFrom && e.button === 0) {
+                            const snappedPin = snapPt10({ x: pin.x, y: pin.y });
+                            wiringStartTimeRef.current = Date.now();
+                            setWiringFrom({
+                              compId: comp.id,
+                              pinId: pin.id,
+                              pinType: pin.type,
+                              x: snappedPin.x,
+                              y: snappedPin.y,
+                              direction: DIR_NONE,
+                              hasDragged: false,
+                            });
+                            setSelectedCompIds([]);
+                            setSelectedWireIds([]);
+                          }
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          partLatest.current.handlePinClick(e, comp, pin);
+                        }}
+                        onMouseUp={(e) => {
+                          e.stopPropagation();
+                          partLatest.current.handlePinMouseUp(e, comp, pin);
+                        }}
+                        className="cursor-pointer group"
+                      >
+                        <circle cx={0} cy={0} r={hitRadius} fill="transparent" pointerEvents="all" />
+                        {isValidTarget && (
+                          <circle
+                            cx={0}
+                            cy={0}
+                            r={Math.min(9, hitRadius + 3)}
+                            fill="rgba(34, 197, 94, 0.2)"
+                            stroke="#22c55e"
+                            strokeWidth={2}
+                            className="animate-pulse pointer-events-none"
+                            pointerEvents="none"
+                          />
+                        )}
+                        <circle
+                          cx={0}
+                          cy={0}
+                          // Small grey dots: the pins are close together and carry no value of their own (a splitter)
+                          r={smallPinDots ? 2.5 : 4.5}
+                          fill={smallPinDots ? '#94a3b8' : pinDotFill(pin.value)}
+                          stroke="#ffffff"
+                          strokeWidth={smallPinDots ? 1 : 1.5}
+                          className="group-hover:scale-125 transition-transform pointer-events-none"
+                          pointerEvents="none"
+                        />
+                        <title>{pinTip('output', pin)}</title>
+                      </g>
+                    );
+                  })}
+                </g>
+              );
+  };
 
   // Find pin by id. The pins by id are indexed once per parts list: a running clock makes a new list every frame, and
   // the wires' ends (solder dots, wire drawing) looked each pin up by scanning every part
@@ -5186,7 +5526,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       get title() {
         return tc('toolbox.wiring');
       },
-      types: ['switch', 'pushbutton', 'dipSwitch', 'joystick', 'matrixKeypad', 'portIo', 'realTimeClock', 'keyboard', 'telnet', 'clock', 'programmableGenerator', 'vcc', 'gnd', 'constant', 'probe', 'splitter', 'splitter4', 'bitExtender', 'tunnel', 'pullResistor', 'transistor', 'transmissionGate', 'powerOnReset', 'doNotConnect', 'passSwitch', 'twoWaySwitch', 'slider'] as ComponentType[],
+      types: ['switch', 'switchSmall', 'pushbutton', 'dipSwitch', 'joystick', 'matrixKeypad', 'portIo', 'realTimeClock', 'keyboard', 'telnet', 'clock', 'programmableGenerator', 'vcc', 'gnd', 'constant', 'probe', 'splitter', 'splitter4', 'bitExtender', 'tunnel', 'pullResistor', 'transistor', 'transmissionGate', 'powerOnReset', 'doNotConnect', 'passSwitch', 'twoWaySwitch', 'slider'] as ComponentType[],
     },
     {
       id: 'gates',
@@ -8622,38 +8962,24 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       pointerEvents="none"
                     />
                   )}
-                  {/* Outer wire / glow if HIGH or SELECTED or CONFLICT */}
-                  {isError ? (
-                    <path
-                      d={pathD}
-                      fill="none"
-                      stroke={cadTheme === 'dark' ? '#fb7185' : '#fca5a5'}
-                      strokeWidth={isThick ? 11 : 8}
-                      opacity={cadTheme === 'dark' ? 0.85 : 0.8}
-                      strokeLinecap="round"
-                      pointerEvents="none"
-                    />
-                  ) : isSelected ? (
-                    <path
-                      d={pathD}
-                      fill="none"
-                      stroke={cadTheme === 'dark' ? '#38bdf8' : '#93c5fd'}
-                      strokeWidth={isThick ? 11 : 8}
-                      opacity={cadTheme === 'dark' ? 0.85 : 0.8}
-                      strokeLinecap="round"
-                      pointerEvents="none"
-                    />
-                  ) : isHigh ? (
-                    <path
-                      d={pathD}
-                      fill="none"
-                      stroke={cadTheme === 'dark' ? '#4ade80' : '#86efac'}
-                      strokeWidth={7}
-                      opacity={cadTheme === 'dark' ? 0.75 : 0.6}
-                      strokeLinecap="round"
-                      pointerEvents="none"
-                    />
-                  ) : null}
+                  {/* Outer wire / glow if HIGH or SELECTED or CONFLICT. Always there, hidden when off: a running clock
+                      flips wires between 0 and 1 every frame, and adding and removing the path cost more than hiding it */}
+                  <path
+                    d={pathD}
+                    fill="none"
+                    visibility={isError || isSelected || isHigh ? undefined : 'hidden'}
+                    stroke={
+                      isError
+                        ? (cadTheme === 'dark' ? '#fb7185' : '#fca5a5')
+                        : isSelected
+                        ? (cadTheme === 'dark' ? '#38bdf8' : '#93c5fd')
+                        : (cadTheme === 'dark' ? '#4ade80' : '#86efac')
+                    }
+                    strokeWidth={isError || isSelected ? (isThick ? 11 : 8) : 7}
+                    opacity={isError || isSelected ? (cadTheme === 'dark' ? 0.85 : 0.8) : cadTheme === 'dark' ? 0.75 : 0.6}
+                    strokeLinecap="round"
+                    pointerEvents="none"
+                  />
                   {/* Visible wire path */}
                   <path
                     d={pathD}
@@ -8982,263 +9308,23 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             {/* Render Components */}
             {components.map((comp) => {
               const isSelected = selectedCompIds.includes(comp.id);
-              const { width: compW, height: compH } = getComponentSize(comp);
-              const smallPinDots = !!getPart(comp.type)?.smallPinDots;
-
-              return (
-                <g
-                  key={comp.id}
-                  transform={`translate(${comp.x}, ${comp.y})`}
-                  onMouseDown={(e) => {
-                    if (e.button === 2) {
-                      e.stopPropagation();
-                      return;
-                    }
-                    handleComponentMouseDown(e, comp);
-                  }}
-                  onContextMenu={(e) => {
-                    const ic = comp.type === 'subcircuit' && comp.state.subcircuitId;
-                    if (!ic && !hasRoleEntries(comp)) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setSelectedCompIds([comp.id]);
-                    setSelectedWireIds([]);
-                    if (ic) setIcMenu({ x: e.clientX, y: e.clientY, defId: comp.state.subcircuitId!, compId: comp.id });
-                    else setRv32iRoleMenu({ x: e.clientX, y: e.clientY, compId: comp.id });
-                  }}
-                  onDoubleClick={(e) => handleComponentDoubleClick(e, comp)}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    // Shift-click is toggled once in handleComponentMouseDown; toggling again here undid it
-                    if (!e.shiftKey) {
-                      if (!selectedCompIds.includes(comp.id)) {
-                        setSelectedCompIds([comp.id]);
-                        setSelectedWireIds([]);
-                      }
-                    }
-                  }}
-                  className="cursor-grab active:cursor-grabbing"
-                >
-                  {/* Selection Indicator Box */}
-                  {isSelected && (
-                    <rect
-                      x={-6}
-                      y={-6}
-                      width={compW + 12}
-                      height={compH + 12}
-                      rx={14}
-                      fill="none"
-                      stroke="#3b82f6"
-                      strokeWidth={1.5}
-                      strokeDasharray="4,4"
-                      transform={comp.rotation ? `rotate(${comp.rotation}, ${compW / 2}, ${compH / 2})` : undefined}
-                      className="pointer-events-none"
-                    />
-                  )}
-
-                  <DebugRoleBadge comp={comp} width={compW} />
-
-                  {/* IC that oscillates inside: red frame */}
-                  {comp.state.oscillating && (
-                    <rect
-                      x={-4}
-                      y={-4}
-                      width={compW + 8}
-                      height={compH + 8}
-                      rx={10}
-                      fill="none"
-                      stroke="#ef4444"
-                      strokeWidth={2.5}
-                      transform={comp.rotation ? `rotate(${comp.rotation}, ${compW / 2}, ${compH / 2})` : undefined}
-                      className="pointer-events-none"
-                    />
-                  )}
-
-                  {/* Component Shape Body with Rotation */}
-                  <g transform={comp.rotation ? `rotate(${comp.rotation}, ${compW / 2}, ${compH / 2})` : undefined}>
-                    {renderGateBody(comp)}
-                  </g>
-
-                  {/* Component Label Text with Alignment (Top, Bottom, Center, Hidden) */}
-                  {/* (a part without a label of its own draws none: a Text's label is the text it draws itself) */}
-                  {comp.label && comp.state.labelPos !== 'hidden' && !getPart(comp.type)?.noLabel && (
-                    <text
-                      x={compW / 2}
-                      y={
-                        comp.state.labelPos === 'top'
-                          ? -10
-                          : comp.state.labelPos === 'center'
-                          ? compH / 2 + 4
-                          : compH + 16
-                      }
-                      textAnchor="middle"
-                      className="text-[10px] font-sans font-semibold fill-slate-500 select-none pointer-events-none"
-                    >
-                      {comp.label}
-                    </text>
-                  )}
-
-                  {/* Input Pins */}
-                  {comp.inputs.map((pin, pinIdx) => {
-                    // A memory's bus input reads back its data pin on the same point: one pin is drawn there
-                    if (RAM_TYPES.has(comp.type) && (plexerPinKey(comp, pin) === 'dio' || plexerPinKey(comp, pin) === 'dio1')) return null;
-                    // A TTL in/out pin (7447 BI/RBO) is drawn once, by its output half
-                    if (ttlChipOf(comp.type) && plexerPinKey(comp, pin).endsWith('in')) return null;
-                    const isValidTarget = wiringFrom && wiringFrom.pinId !== pin.id;
-
-                    // Clamped hit radius ensures neighboring pins (e.g. 10px apart on 5-input gates) never overlap
-                    let minNeighborDist = 40;
-                    for (let i = 0; i < comp.inputs.length; i++) {
-                      if (i !== pinIdx) {
-                        const dist = Math.hypot(comp.inputs[i].x - pin.x, comp.inputs[i].y - pin.y);
-                        if (dist < minNeighborDist) minNeighborDist = dist;
-                      }
-                    }
-                    const hitRadius = Math.max(5, Math.min(10, Math.floor((minNeighborDist - 1) / 2)));
-
-                    return (
-                      <g
-                        key={pin.id}
-                        transform={`translate(${pin.x - comp.x}, ${pin.y - comp.y})`}
-                        onMouseDown={(e) => {
-                          e.stopPropagation();
-                          suppressPinClickRef.current = false;
-                          if (!wiringFrom && e.button === 0) {
-                            const snappedPin = snapPt10({ x: pin.x, y: pin.y });
-                            wiringStartTimeRef.current = Date.now();
-                            setWiringFrom({
-                              compId: comp.id,
-                              pinId: pin.id,
-                              pinType: pin.type,
-                              x: snappedPin.x,
-                              y: snappedPin.y,
-                              direction: DIR_NONE,
-                              hasDragged: false,
-                            });
-                            setSelectedCompIds([]);
-                            setSelectedWireIds([]);
-                          }
-                        }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handlePinClick(e, comp, pin);
-                        }}
-                        onMouseUp={(e) => {
-                          e.stopPropagation();
-                          handlePinMouseUp(e, comp, pin);
-                        }}
-                        className="cursor-pointer group"
-                      >
-                        {/* Clamped hit target preventing overlap with adjacent pins */}
-                        <circle cx={0} cy={0} r={hitRadius} fill="transparent" pointerEvents="all" />
-                        {/* Valid target indicator ring while wiring */}
-                        {isValidTarget && (
-                          <circle
-                            cx={0}
-                            cy={0}
-                            r={Math.min(9, hitRadius + 3)}
-                            fill="rgba(34, 197, 94, 0.2)"
-                            stroke="#22c55e"
-                            strokeWidth={2}
-                            className="animate-pulse pointer-events-none"
-                            pointerEvents="none"
-                          />
-                        )}
-                        {/* Pin dot */}
-                        <circle
-                          cx={0}
-                          cy={0}
-                          // Small grey dots: the pins are close together and carry no value of their own (a splitter)
-                          r={smallPinDots ? 2.5 : 4.5}
-                          fill={smallPinDots ? '#94a3b8' : pinDotFill(pin.value)}
-                          stroke="#ffffff"
-                          strokeWidth={smallPinDots ? 1 : 1.5}
-                          className="group-hover:scale-125 transition-transform pointer-events-none"
-                          pointerEvents="none"
-                        />
-                        {/* Pin label tooltip on hover */}
-                        <title>{pinTip('input', pin)}</title>
-                      </g>
-                    );
-                  })}
-
-                  {/* Output Pins */}
-                  {comp.outputs.map((pin, pinIdx) => {
-                    const isValidTarget = wiringFrom && wiringFrom.pinId !== pin.id;
-
-                    let minNeighborDist = 40;
-                    for (let i = 0; i < comp.outputs.length; i++) {
-                      if (i !== pinIdx) {
-                        const dist = Math.hypot(comp.outputs[i].x - pin.x, comp.outputs[i].y - pin.y);
-                        if (dist < minNeighborDist) minNeighborDist = dist;
-                      }
-                    }
-                    const hitRadius = Math.max(5, Math.min(10, Math.floor((minNeighborDist - 1) / 2)));
-
-                    return (
-                      <g
-                        key={pin.id}
-                        transform={`translate(${pin.x - comp.x}, ${pin.y - comp.y})`}
-                        onMouseDown={(e) => {
-                          e.stopPropagation();
-                          suppressPinClickRef.current = false;
-                          if (!wiringFrom && e.button === 0) {
-                            const snappedPin = snapPt10({ x: pin.x, y: pin.y });
-                            wiringStartTimeRef.current = Date.now();
-                            setWiringFrom({
-                              compId: comp.id,
-                              pinId: pin.id,
-                              pinType: pin.type,
-                              x: snappedPin.x,
-                              y: snappedPin.y,
-                              direction: DIR_NONE,
-                              hasDragged: false,
-                            });
-                            setSelectedCompIds([]);
-                            setSelectedWireIds([]);
-                          }
-                        }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handlePinClick(e, comp, pin);
-                        }}
-                        onMouseUp={(e) => {
-                          e.stopPropagation();
-                          handlePinMouseUp(e, comp, pin);
-                        }}
-                        className="cursor-pointer group"
-                      >
-                        <circle cx={0} cy={0} r={hitRadius} fill="transparent" pointerEvents="all" />
-                        {isValidTarget && (
-                          <circle
-                            cx={0}
-                            cy={0}
-                            r={Math.min(9, hitRadius + 3)}
-                            fill="rgba(34, 197, 94, 0.2)"
-                            stroke="#22c55e"
-                            strokeWidth={2}
-                            className="animate-pulse pointer-events-none"
-                            pointerEvents="none"
-                          />
-                        )}
-                        <circle
-                          cx={0}
-                          cy={0}
-                          // Small grey dots: the pins are close together and carry no value of their own (a splitter)
-                          r={smallPinDots ? 2.5 : 4.5}
-                          fill={smallPinDots ? '#94a3b8' : pinDotFill(pin.value)}
-                          stroke="#ffffff"
-                          strokeWidth={smallPinDots ? 1 : 1.5}
-                          className="group-hover:scale-125 transition-transform pointer-events-none"
-                          pointerEvents="none"
-                        />
-                        <title>{pinTip('output', pin)}</title>
-                      </g>
-                    );
-                  })}
-                </g>
-              );
+              // A part's drawing is kept while the part object and what else it shows stay the same: a running clock
+              // hands React the unchanged parts as they were, and drawing every part each frame cost most of the frame
+              const drawKey = partDrawKeyOf(comp, isSelected);
+              const kept = drawKey === null ? undefined : partDrawCacheRef.current.get(comp.id);
+              if (kept && kept.comp === comp && kept.key === drawKey) return kept.el;
+              const el = renderPart(comp, isSelected);
+              if (drawKey !== null) partDrawCacheRef.current.set(comp.id, { comp, key: drawKey, el });
+              return el;
             })}
+            {(() => {
+              const cache = partDrawCacheRef.current;
+              if (cache.size > components.length) {
+                const ids = new Set(components.map((c) => c.id));
+                for (const id of cache.keys()) if (!ids.has(id)) cache.delete(id);
+              }
+              return null;
+            })()}
 
             {/* Box Selection Marquee */}
             {selectionBox && (
