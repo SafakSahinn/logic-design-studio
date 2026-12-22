@@ -37,11 +37,13 @@ function cpuSheet(build?: (s: Sheet, ins: Record<string, Pin>) => Record<CpuOutp
   const ins: Record<string, Pin> = {};
   for (const [name, width] of CPU_INPUTS) ins[name] = s.input(name, width);
   const outs = build?.(s, ins);
-  for (const [name, width] of CPU_OUTPUTS) s.output(name, outs?.[name] ?? null, width);
+  // The empty CPU drives its outputs with 0 (the PC stays at 0, nothing is written): a quiet circuit to start from,
+  // not floating buses. Replace each constant with the logic that makes the output.
+  for (const [name, width] of CPU_OUTPUTS) s.output(name, outs ? outs[name] : s.constant(0, width, `${name} = 0: replace`), width);
   return s.toSubcircuit(RV32I_CPU_IC_ID, 'RV32I CPU', 'RV-CPU', CPU_DESCRIPTION, '#7c3aed');
 }
 
-/** The empty CPU IC: its ports only */
+/** The empty CPU IC: its ports, the outputs held at 0 */
 export function rv32iSkeletonCpu(): CustomSubcircuit {
   return cpuSheet();
 }

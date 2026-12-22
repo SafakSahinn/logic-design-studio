@@ -55,6 +55,8 @@ export class Sheet {
   /** The column of each part (by id), for finish() */
   private readonly colOf = new Map<string, number>();
   private finished = false;
+  /** The body size of each IC instance (by id): asking the engine would load the IC library while presets are made */
+  private readonly icSize = new Map<string, { width: number; height: number }>();
 
   constructor(prefix: string) {
     this.prefix = prefix;
@@ -107,7 +109,7 @@ export class Sheet {
     const left = new Map<number, number>();
     for (const c of this.comps) {
       const col = this.colOf.get(c.id) ?? 0;
-      const xs = [c.x + getComponentSize(c).width, ...[...c.inputs, ...c.outputs].map((p) => p.x)];
+      const xs = [c.x + (this.icSize.get(c.id) ?? getComponentSize(c)).width, ...[...c.inputs, ...c.outputs].map((p) => p.x)];
       right.set(col, Math.max(right.get(col) ?? -Infinity, ...xs));
       left.set(col, Math.min(left.get(col) ?? Infinity, c.x, ...[...c.inputs, ...c.outputs].map((p) => p.x)));
     }
@@ -142,10 +144,10 @@ export class Sheet {
     return [sw, 'out'];
   }
 
-  /** An output port: an LED inside the IC, driven by `src` (null: not driven yet, for the user to wire) */
-  output(name: string, src: Pin | null, width = 1): void {
+  /** An output port: an LED inside the IC, driven by `src` */
+  output(name: string, src: Pin, width = 1): void {
     const led = this.add('led', { col: 9, label: name, width, id: `out_${name}` });
-    if (src) this.link(src, [led, 'in']);
+    this.link(src, [led, 'in']);
     this.ports.push({ id: `p_out_${name}`, name, type: 'output', targetCompId: led.id, targetPinId: this.pin(led, 'in').id, ...(width > 1 ? { width } : {}) });
   }
 
@@ -269,6 +271,7 @@ export class Sheet {
       state: { subcircuitId: def.id, subcircuitName: def.name, subcircuitCode: def.chipCode ?? 'IC-CUSTOM' },
     };
     this.put(c, col);
+    this.icSize.set(id, { width: 120, height: 20 * (Math.max(c.inputs.length, c.outputs.length) + 1) });
     this.colY[col] = Math.ceil((y + 20 * (Math.max(c.inputs.length, c.outputs.length) + 1) + ROW_GAP) / 10) * 10;
     return {
       comp: c,

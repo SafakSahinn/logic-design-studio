@@ -50,7 +50,7 @@ enum {
   LDS_GRAY, LDS_RED, LDS_LIME, LDS_YELLOW, LDS_BLUE, LDS_FUCHSIA, LDS_AQUA, LDS_WHITE
 };
 
-/* input() bits: the buttons, and the joystick pushed that way */
+/* read_input() bits: the buttons, and the joystick pushed that way */
 #define BTN_LEFT 0x01u
 #define BTN_RIGHT 0x02u
 #define BTN_UP 0x04u
@@ -73,25 +73,25 @@ static inline unsigned int cycles(void) { return LDS_CYCLES; }
 /* ---- game console: screen, input, sound, timing ---- */
 
 /* Paints the pixel at (x, y), 0 <= x, y < 32, with a colour 0..15; one store, one clock cycle */
-static inline void pixel(unsigned int x, unsigned int y, unsigned int color) {
+static inline void draw_pixel(unsigned int x, unsigned int y, unsigned int color) {
   LDS_VIDEO = ((color & 0xfu) << 16) | ((y & 0xffu) << 8) | (x & 0xffu);
 }
 
 /* Paints a w x h rectangle from (x, y) (w * h stores: keep it small) */
-static inline void fill(unsigned int x, unsigned int y, unsigned int w, unsigned int h, unsigned int color) {
+static inline void fill_rect(unsigned int x, unsigned int y, unsigned int w, unsigned int h, unsigned int color) {
   for (unsigned int j = 0; j < h; j++)
-    for (unsigned int i = 0; i < w; i++) pixel(x + i, y + j, color);
+    for (unsigned int i = 0; i < w; i++) draw_pixel(x + i, y + j, color);
 }
 
 /* Blanks the whole screen (black) in one store */
 static inline void clear_screen(void) { LDS_CLEAR = 0; }
 
 /* The raw INPUT word: the buttons in bits 0-5, the joystick X in bits 11:8 and Y in 15:12 */
-static inline unsigned int input_raw(void) { return LDS_INPUT & 0xffffu; }
+static inline unsigned int read_input_raw(void) { return LDS_INPUT & 0xffffu; }
 
 /* The buttons held (BTN_ bits), the joystick pushed past half way counting as the direction buttons */
-static inline unsigned int input(void) {
-  unsigned int raw = input_raw();
+static inline unsigned int read_input(void) {
+  unsigned int raw = read_input_raw();
   unsigned int keys = raw & 0x3fu;
   unsigned int jx = (raw >> 8) & 0xfu;
   unsigned int jy = (raw >> 12) & 0xfu;
@@ -106,11 +106,11 @@ static inline unsigned int input(void) {
   return keys;
 }
 
-/* Sounds note 0..14 (0 C4, 2 E4, 4 G4, 7 C5, 14 C6) until tone_off() or another tone() */
-static inline void tone(unsigned int note) { LDS_TONE = 0x10u | (note & 0xfu); }
+/* Sounds note 0..14 (0 C4, 2 E4, 4 G4, 7 C5, 14 C6) until stop_tone() or another play_tone() */
+static inline void play_tone(unsigned int note) { LDS_TONE = 0x10u | (note & 0xfu); }
 
 /* Silences the buzzer */
-static inline void tone_off(void) { LDS_TONE = 0; }
+static inline void stop_tone(void) { LDS_TONE = 0; }
 
 /* Waits until the cycle counter reaches `t` (counting past 2^32 too) */
 static inline void wait_until(unsigned int t) {

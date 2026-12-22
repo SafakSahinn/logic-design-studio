@@ -33,7 +33,7 @@ static unsigned int random_bits(void) {
   return seed;
 }
 
-static void draw(unsigned int cell, unsigned int color) { pixel(cell & (W - 1), cell / W, color); }
+static void draw(unsigned int cell, unsigned int color) { draw_pixel(cell & (W - 1), cell / W, color); }
 
 static void place_food(void) {
   do food = random_bits() & (W * H - 1);
@@ -89,11 +89,11 @@ static int step(int delta) {
     score++;
     out_decimal(score);
     grow += 2;
-    tone(7);
+    play_tone(7);
     tone_steps = 2;
     place_food();
   } else if (tone_steps && !--tone_steps) {
-    tone_off();
+    stop_tone();
   }
   return 1;
 }
@@ -108,7 +108,7 @@ int main(void) {
       /* until the step's time, the last direction pushed counts */
       unsigned int keys = 0;
       do {
-        unsigned int k = input() & (BTN_LEFT | BTN_RIGHT | BTN_UP | BTN_DOWN);
+        unsigned int k = read_input() & (BTN_LEFT | BTN_RIGHT | BTN_UP | BTN_DOWN);
         if (k) keys = k;
       } while ((int)(cycles() - next) < 0);
       next += STEP_CYCLES;
@@ -120,18 +120,18 @@ int main(void) {
       else if ((keys & BTN_DOWN) && delta != -W) delta = W;
       if (!step(delta)) break;
     }
-    tone(0);
+    play_tone(0);
     print("GAME OVER  score ");
     print_int((int)score);
     putchar('\n');
     puts("A: play again");
     wait_cycles(300);
-    tone_off();
-    while (!(input() & BTN_A)) {
+    stop_tone();
+    while (!(read_input() & BTN_A)) {
     }
     seed ^= cycles();
     if (!seed) seed = 1;
-    while (input() & BTN_A) {
+    while (read_input() & BTN_A) {
     }
   }
 }

@@ -303,10 +303,10 @@ async function harmless() {
   const text = `#include "lds.h"
 int main(void) {
   clear_screen();
-  pixel(3, 4, LDS_RED);
-  fill(0, 0, 2, 2, LDS_WHITE);
-  tone(5);
-  tone_off();
+  draw_pixel(3, 4, LDS_RED);
+  fill_rect(0, 0, 2, 2, LDS_WHITE);
+  play_tone(5);
+  stop_tone();
   out(0x1234);
   puts("ok");
   return 7;

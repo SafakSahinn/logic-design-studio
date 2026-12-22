@@ -96,13 +96,13 @@ static int fits(int t, int x, int y) {
 static void show_piece(unsigned int c) {
   for (int k = 0; k < 4; k++) {
     int y = py + cells[piece][turn][k][1];
-    if (y >= 0) pixel(LEFT + px + cells[piece][turn][k][0], TOP + y, c);
+    if (y >= 0) draw_pixel(LEFT + px + cells[piece][turn][k][0], TOP + y, c);
   }
 }
 
 static void show_next(void) {
-  fill(NEXT_X, NEXT_Y, 4, 2, LDS_BLACK);
-  for (int k = 0; k < 4; k++) pixel(NEXT_X + cells[next_piece][0][k][0], NEXT_Y + cells[next_piece][0][k][1], color[next_piece]);
+  fill_rect(NEXT_X, NEXT_Y, 4, 2, LDS_BLACK);
+  for (int k = 0; k < 4; k++) draw_pixel(NEXT_X + cells[next_piece][0][k][0], NEXT_Y + cells[next_piece][0][k][1], color[next_piece]);
 }
 
 /* Draws the well's cells that differ from the screen, from the highest row that held a block down */
@@ -111,7 +111,7 @@ static void redraw_well(void) {
     for (int x = 0; x < COLS; x++)
       if (shown[y][x] != well[y][x]) {
         shown[y][x] = well[y][x];
-        pixel(LEFT + x, TOP + y, well[y][x]);
+        draw_pixel(LEFT + x, TOP + y, well[y][x]);
       }
 }
 
@@ -160,10 +160,10 @@ static void settle(void) {
   lines += (unsigned int)cleared;
   out_decimal(score);
   if (cleared) {
-    tone(12);
+    play_tone(12);
     redraw_well();
   } else {
-    tone(2);
+    play_tone(2);
   }
 }
 
@@ -174,10 +174,10 @@ static void new_game(void) {
   for (int y = 0; y < ROWS; y++) well[y] = rows[y];
   stack_top = ROWS;
   for (int y = TOP; y <= TOP + ROWS; y++) {
-    pixel(LEFT - 1, y, LDS_GRAY);
-    pixel(LEFT + COLS, y, LDS_GRAY);
+    draw_pixel(LEFT - 1, y, LDS_GRAY);
+    draw_pixel(LEFT + COLS, y, LDS_GRAY);
   }
-  fill(LEFT, TOP + ROWS, COLS, 1, LDS_GRAY);
+  fill_rect(LEFT, TOP + ROWS, COLS, 1, LDS_GRAY);
   score = 0;
   lines = 0;
   out_decimal(0);
@@ -194,13 +194,13 @@ int main(void) {
     while (spawn()) {
       for (;;) {
         unsigned int keys = 0;
-        do keys |= input();
+        do keys |= read_input();
         while ((int)(cycles() - next) < 0);
         next += FRAME_CYCLES;
         if ((int)(cycles() - next) > 0) next = cycles();
         unsigned int pressed = keys & ~held;
         held = keys;
-        tone_off();
+        stop_tone();
         int x = px, t = turn;
         if (pressed & BTN_LEFT) x--;
         if (pressed & BTN_RIGHT) x++;
@@ -226,18 +226,18 @@ int main(void) {
       }
       settle();
     }
-    tone(0);
+    play_tone(0);
     print("GAME OVER  score ");
     print_int((int)score);
     print("  rows ");
     print_int((int)lines);
     putchar('\n');
     puts("A: play again");
-    while (!(input() & BTN_A)) {
+    while (!(read_input() & BTN_A)) {
     }
     seed ^= cycles();
     if (!seed) seed = 1;
-    while (input() & BTN_A) {
+    while (read_input() & BTN_A) {
     }
   }
 }
