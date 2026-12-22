@@ -1,9 +1,17 @@
 /**
- * Line icons of the desktop toolbox groups (left panel), designed by the Neon design pass (Gemini) at the user's
- * request. One set: 24x24 viewBox, 1.75 px stroke, round caps and joins, drawn in currentColor so they follow the
- * theme and the hover/selection text colours.
+ * Icons of the desktop toolbox groups (left panel), designed by the Neon design pass (Gemini) at the user's request.
+ * Two sets with the same shapes:
+ * - line: 24x24 viewBox, 1.75 px stroke, round caps and joins, drawn in currentColor so they follow the theme and
+ *   the hover/selection text colours;
+ * - glossy: fixed colours in the emoji style (gradient body, top highlight, dark outline), readable on both themes.
+ * TOOLBOX_ICON_STYLE picks the set.
  */
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
+
+export type ToolboxIconStyle = 'line' | 'glossy';
+
+/** The icon set the toolbox shows: change this one line to go back to the line icons */
+export const TOOLBOX_ICON_STYLE: ToolboxIconStyle = 'glossy';
 
 /** Inner SVG of each icon, keyed by toolbox group id */
 const ICONS: Record<string, ReactNode> = {
@@ -125,9 +133,382 @@ const ICONS: Record<string, ReactNode> = {
   ),
 };
 
+/**
+ * Inner SVG of each glossy icon, keyed by toolbox group id. `p` is a per-instance id prefix: the same icon is shown
+ * several times (every TTL group uses the chip), and gradient ids must be unique in the document.
+ */
+const GLOSSY_ICONS: Record<string, (p: string) => ReactNode> = {
+  wiring: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}main`} x1="4" y1="6" x2="20" y2="18" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFE066" />
+          <stop offset="50%" stopColor="#FF9F1C" />
+          <stop offset="100%" stopColor="#EA580C" />
+        </linearGradient>
+        <radialGradient id={`${p}node`} cx="35%" cy="30%" r="70%">
+          <stop offset="0%" stopColor="#FFF3B0" />
+          <stop offset="45%" stopColor="#FB923C" />
+          <stop offset="100%" stopColor="#C2410C" />
+        </radialGradient>
+      </defs>
+      <g stroke="#7C2D12" strokeWidth="3.6" strokeLinecap="round">
+        <line x1="2" y1="14" x2="5" y2="14" />
+        <line x1="8.7" y1="12.8" x2="16.5" y2="7.5" />
+        <line x1="19" y1="14" x2="22" y2="14" />
+      </g>
+      <g stroke={`url(#${p}main)`} strokeWidth="1.9" strokeLinecap="round">
+        <line x1="2" y1="14" x2="5" y2="14" />
+        <line x1="8.7" y1="12.8" x2="16.5" y2="7.5" />
+        <line x1="19" y1="14" x2="22" y2="14" />
+      </g>
+      <line x1="9.2" y1="12" x2="15.8" y2="7.5" stroke="#FFFFFF" strokeOpacity="0.6" strokeWidth="0.65" strokeLinecap="round" />
+      <circle cx="7" cy="14" r="2.5" fill={`url(#${p}node)`} stroke="#7C2D12" strokeWidth="1.1" />
+      <circle cx="6.2" cy="13.2" r="0.7" fill="#FFFFFF" fillOpacity="0.75" />
+      <circle cx="17" cy="14" r="2.5" fill={`url(#${p}node)`} stroke="#7C2D12" strokeWidth="1.1" />
+      <circle cx="16.2" cy="13.2" r="0.7" fill="#FFFFFF" fillOpacity="0.75" />
+    </>
+  ),
+  gates: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}body`} x1="6" y1="6" x2="18" y2="18" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#7DD3FC" />
+          <stop offset="48%" stopColor="#3B82F6" />
+          <stop offset="100%" stopColor="#1D4ED8" />
+        </linearGradient>
+        <linearGradient id={`${p}pin`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#E0F2FE" />
+          <stop offset="100%" stopColor="#60A5FA" />
+        </linearGradient>
+      </defs>
+      <g stroke="#1E3A8A" strokeWidth="3.4" strokeLinecap="round">
+        <line x1="2" y1="9" x2="6" y2="9" />
+        <line x1="2" y1="15" x2="6" y2="15" />
+        <line x1="18" y1="12" x2="22" y2="12" />
+      </g>
+      <g stroke={`url(#${p}pin)`} strokeWidth="1.8" strokeLinecap="round">
+        <line x1="2" y1="9" x2="6" y2="9" />
+        <line x1="2" y1="15" x2="6" y2="15" />
+        <line x1="18" y1="12" x2="22" y2="12" />
+      </g>
+      <path d="M6 6h6a6 6 0 0 1 0 12H6Z" fill={`url(#${p}body)`} stroke="#1E3A8A" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M6.8 15.6h5.2a4.6 4.6 0 0 0 4.4-3.1A5.2 5.2 0 0 1 12 17.2H6.8Z" fill="#1E3A8A" fillOpacity="0.32" />
+      <path d="M7.3 7.3h4.5a4.6 4.6 0 0 1 3.9 2.2" stroke="#FFFFFF" strokeOpacity="0.6" strokeWidth="1.1" strokeLinecap="round" />
+    </>
+  ),
+  plexers: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}body`} x1="7" y1="4" x2="17" y2="20" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#F0ABFC" />
+          <stop offset="50%" stopColor="#C026D3" />
+          <stop offset="100%" stopColor="#7E22CE" />
+        </linearGradient>
+        <linearGradient id={`${p}pin`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FAE8FF" />
+          <stop offset="100%" stopColor="#D946EF" />
+        </linearGradient>
+      </defs>
+      <g stroke="#4A044E" strokeWidth="3.4" strokeLinecap="round">
+        <line x1="3" y1="9" x2="7" y2="9" />
+        <line x1="3" y1="15" x2="7" y2="15" />
+        <line x1="17" y1="12" x2="21" y2="12" />
+        <line x1="12" y1="18.5" x2="12" y2="22" />
+      </g>
+      <g stroke={`url(#${p}pin)`} strokeWidth="1.8" strokeLinecap="round">
+        <line x1="3" y1="9" x2="7" y2="9" />
+        <line x1="3" y1="15" x2="7" y2="15" />
+        <line x1="17" y1="12" x2="21" y2="12" />
+        <line x1="12" y1="18.5" x2="12" y2="22" />
+      </g>
+      <path d="M7 4l10 3v10l-10 3Z" fill={`url(#${p}body)`} stroke="#4A044E" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M7.6 17.8l8.8-2.6v1.3l-8.8 2.6Z" fill="#4A044E" fillOpacity="0.32" />
+      <path d="M8.2 5.6l7.6 2.3" stroke="#FFFFFF" strokeOpacity="0.6" strokeWidth="1.1" strokeLinecap="round" />
+    </>
+  ),
+  arithmetic: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}main`} x1="3" y1="4" x2="21" y2="20" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#86EFAC" />
+          <stop offset="50%" stopColor="#22C55E" />
+          <stop offset="100%" stopColor="#15803D" />
+        </linearGradient>
+      </defs>
+      <g stroke="#14532D" strokeWidth="3.7" strokeLinecap="round">
+        <line x1="6" y1="4" x2="6" y2="10" />
+        <line x1="3" y1="7" x2="9" y2="7" />
+        <line x1="15" y1="7" x2="21" y2="7" />
+        <line x1="4" y1="15" x2="8" y2="19" />
+        <line x1="8" y1="15" x2="4" y2="19" />
+        <line x1="15" y1="15.2" x2="21" y2="15.2" />
+        <line x1="15" y1="19" x2="21" y2="19" />
+      </g>
+      <g stroke={`url(#${p}main)`} strokeWidth="2" strokeLinecap="round">
+        <line x1="6" y1="4" x2="6" y2="10" />
+        <line x1="3" y1="7" x2="9" y2="7" />
+        <line x1="15" y1="7" x2="21" y2="7" />
+        <line x1="4" y1="15" x2="8" y2="19" />
+        <line x1="8" y1="15" x2="4" y2="19" />
+        <line x1="15" y1="15.2" x2="21" y2="15.2" />
+        <line x1="15" y1="19" x2="21" y2="19" />
+      </g>
+      <g stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="0.65" strokeLinecap="round">
+        <line x1="3.4" y1="6.3" x2="8.6" y2="6.3" />
+        <line x1="15.4" y1="6.3" x2="20.6" y2="6.3" />
+        <line x1="15.4" y1="14.5" x2="20.6" y2="14.5" />
+        <line x1="15.4" y1="18.3" x2="20.6" y2="18.3" />
+      </g>
+    </>
+  ),
+  memory: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}body`} x1="6" y1="4" x2="18" y2="20" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#67E8F9" />
+          <stop offset="50%" stopColor="#06B6D4" />
+          <stop offset="100%" stopColor="#0E7490" />
+        </linearGradient>
+        <linearGradient id={`${p}pin`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#CFFAFE" />
+          <stop offset="100%" stopColor="#22D3EE" />
+        </linearGradient>
+        <linearGradient id={`${p}clk`} x1="6" y1="13" x2="10" y2="18" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FEF08A" />
+          <stop offset="100%" stopColor="#F59E0B" />
+        </linearGradient>
+      </defs>
+      <g stroke="#164E63" strokeWidth="3.4" strokeLinecap="round">
+        <line x1="2" y1="8.5" x2="6" y2="8.5" />
+        <line x1="2" y1="15.5" x2="6" y2="15.5" />
+        <line x1="18" y1="8.5" x2="22" y2="8.5" />
+        <line x1="18" y1="15.5" x2="22" y2="15.5" />
+      </g>
+      <g stroke={`url(#${p}pin)`} strokeWidth="1.8" strokeLinecap="round">
+        <line x1="2" y1="8.5" x2="6" y2="8.5" />
+        <line x1="2" y1="15.5" x2="6" y2="15.5" />
+        <line x1="18" y1="8.5" x2="22" y2="8.5" />
+        <line x1="18" y1="15.5" x2="22" y2="15.5" />
+      </g>
+      <rect x="6" y="4" width="12" height="16" rx="1.8" fill={`url(#${p}body)`} stroke="#164E63" strokeWidth="1.2" />
+      <rect x="6.7" y="17.5" width="10.6" height="1.8" rx="0.8" fill="#164E63" fillOpacity="0.32" />
+      <rect x="7.5" y="5.2" width="9" height="1.8" rx="0.9" fill="#FFFFFF" fillOpacity="0.5" />
+      <polygon points="6.2,13.2 10.2,15.5 6.2,17.8" fill={`url(#${p}clk)`} stroke="#164E63" strokeWidth="1" strokeLinejoin="round" />
+    </>
+  ),
+  displays: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}led`} x1="4" y1="3" x2="18" y2="21" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FF8A80" />
+          <stop offset="48%" stopColor="#EF4444" />
+          <stop offset="100%" stopColor="#B91C1C" />
+        </linearGradient>
+        <radialGradient id={`${p}dot`} cx="35%" cy="30%" r="70%">
+          <stop offset="0%" stopColor="#FECACA" />
+          <stop offset="50%" stopColor="#EF4444" />
+          <stop offset="100%" stopColor="#991B1B" />
+        </radialGradient>
+      </defs>
+      <g fill={`url(#${p}led)`} stroke="#7F1D1D" strokeWidth="0.95" strokeLinejoin="round">
+        <path d="M6.6 3.2h6.8l.9 1.2-.9 1.2H6.6l-.9-1.2Z" />
+        <path d="M6.6 10.8h6.8l.9 1.2-.9 1.2H6.6l-.9-1.2Z" />
+        <path d="M6.6 18.4h6.8l.9 1.2-.9 1.2H6.6l-.9-1.2Z" />
+        <path d="M5.2 4.9l1.2.9v4.6l-1.2.9-1.2-.9V5.8Z" />
+        <path d="M14.8 4.9l1.2.9v4.6l-1.2.9-1.2-.9V5.8Z" />
+        <path d="M5.2 12.7l1.2.9v4.6l-1.2.9-1.2-.9v-4.6Z" />
+        <path d="M14.8 12.7l1.2.9v4.6l-1.2.9-1.2-.9v-4.6Z" />
+      </g>
+      <g stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="0.65" strokeLinecap="round">
+        <line x1="7.2" y1="4" x2="12.8" y2="4" />
+        <line x1="7.2" y1="11.6" x2="12.8" y2="11.6" />
+      </g>
+      <circle cx="19.8" cy="19.3" r="2.2" fill={`url(#${p}dot)`} stroke="#7F1D1D" strokeWidth="1" />
+      <circle cx="19.1" cy="18.6" r="0.65" fill="#FFFFFF" fillOpacity="0.75" />
+    </>
+  ),
+  audio: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}body`} x1="3" y1="5" x2="13" y2="19" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FBCFE8" />
+          <stop offset="45%" stopColor="#EC4899" />
+          <stop offset="100%" stopColor="#BE185D" />
+        </linearGradient>
+        <linearGradient id={`${p}wave`} x1="16" y1="7" x2="21" y2="17" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#F9A8D4" />
+          <stop offset="100%" stopColor="#DB2777" />
+        </linearGradient>
+      </defs>
+      <path d="M3 9h4l5-4v14l-5-4H3Z" fill={`url(#${p}body)`} stroke="#831843" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M3.7 13.8h3.5l4.1 3.3v1.1l-4.5-3.6H3.7Z" fill="#831843" fillOpacity="0.32" />
+      <path d="M4.2 10h2.8l3.7-3" stroke="#FFFFFF" strokeOpacity="0.6" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" />
+      <g stroke="#831843" strokeWidth="3.4" strokeLinecap="round">
+        <path d="M16 9.5a3.5 3.5 0 0 1 0 5" />
+        <path d="M19 7a7 7 0 0 1 0 10" />
+      </g>
+      <g stroke={`url(#${p}wave)`} strokeWidth="1.8" strokeLinecap="round">
+        <path d="M16 9.5a3.5 3.5 0 0 1 0 5" />
+        <path d="M19 7a7 7 0 0 1 0 10" />
+      </g>
+    </>
+  ),
+  hdl: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}bracket`} x1="3" y1="6" x2="21" y2="18" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#E2E8F0" />
+          <stop offset="50%" stopColor="#64748B" />
+          <stop offset="100%" stopColor="#334155" />
+        </linearGradient>
+        <linearGradient id={`${p}slash`} x1="14" y1="5" x2="10" y2="19" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#BAE6FD" />
+          <stop offset="55%" stopColor="#38BDF8" />
+          <stop offset="100%" stopColor="#0284C7" />
+        </linearGradient>
+      </defs>
+      <g stroke="#0F172A" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="7.5,7 2.8,12 7.5,17" />
+        <polyline points="16.5,7 21.2,12 16.5,17" />
+        <line x1="13.8" y1="5.5" x2="10.2" y2="18.5" />
+      </g>
+      <g stroke={`url(#${p}bracket)`} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="7.5,7 2.8,12 7.5,17" />
+        <polyline points="16.5,7 21.2,12 16.5,17" />
+      </g>
+      <line x1="13.8" y1="5.5" x2="10.2" y2="18.5" stroke={`url(#${p}slash)`} strokeWidth="2.1" strokeLinecap="round" />
+      <g stroke="#FFFFFF" strokeOpacity="0.6" strokeWidth="0.65" strokeLinecap="round">
+        <line x1="7" y1="7.2" x2="3.8" y2="10.6" />
+        <line x1="17" y1="7.2" x2="20.2" y2="10.6" />
+        <line x1="13.4" y1="6.2" x2="12.1" y2="10.8" />
+      </g>
+    </>
+  ),
+  soc: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}body`} x1="5" y1="5" x2="19" y2="19" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#6366F1" />
+          <stop offset="50%" stopColor="#3730A3" />
+          <stop offset="100%" stopColor="#1E1B4B" />
+        </linearGradient>
+        <linearGradient id={`${p}core`} x1="9" y1="9" x2="15" y2="15" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#93C5FD" />
+          <stop offset="55%" stopColor="#3B82F6" />
+          <stop offset="100%" stopColor="#1D4ED8" />
+        </linearGradient>
+        <linearGradient id={`${p}pin`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#FEF08A" />
+          <stop offset="100%" stopColor="#D97706" />
+        </linearGradient>
+      </defs>
+      <g stroke="#0F172A" strokeWidth="2.9" strokeLinecap="round">
+        <line x1="8" y1="2.2" x2="8" y2="5" />
+        <line x1="12" y1="2.2" x2="12" y2="5" />
+        <line x1="16" y1="2.2" x2="16" y2="5" />
+        <line x1="8" y1="19" x2="8" y2="21.8" />
+        <line x1="12" y1="19" x2="12" y2="21.8" />
+        <line x1="16" y1="19" x2="16" y2="21.8" />
+        <line x1="2.2" y1="8" x2="5" y2="8" />
+        <line x1="2.2" y1="12" x2="5" y2="12" />
+        <line x1="2.2" y1="16" x2="5" y2="16" />
+        <line x1="19" y1="8" x2="21.8" y2="8" />
+        <line x1="19" y1="12" x2="21.8" y2="12" />
+        <line x1="19" y1="16" x2="21.8" y2="16" />
+      </g>
+      <g stroke={`url(#${p}pin)`} strokeWidth="1.5" strokeLinecap="round">
+        <line x1="8" y1="2.2" x2="8" y2="5" />
+        <line x1="12" y1="2.2" x2="12" y2="5" />
+        <line x1="16" y1="2.2" x2="16" y2="5" />
+        <line x1="8" y1="19" x2="8" y2="21.8" />
+        <line x1="12" y1="19" x2="12" y2="21.8" />
+        <line x1="16" y1="19" x2="16" y2="21.8" />
+        <line x1="2.2" y1="8" x2="5" y2="8" />
+        <line x1="2.2" y1="12" x2="5" y2="12" />
+        <line x1="2.2" y1="16" x2="5" y2="16" />
+        <line x1="19" y1="8" x2="21.8" y2="8" />
+        <line x1="19" y1="12" x2="21.8" y2="12" />
+        <line x1="19" y1="16" x2="21.8" y2="16" />
+      </g>
+      <rect x="5" y="5" width="14" height="14" rx="2" fill={`url(#${p}body)`} stroke="#0F172A" strokeWidth="1.2" />
+      <rect x="6.4" y="6" width="11.2" height="1.4" rx="0.7" fill="#FFFFFF" fillOpacity="0.35" />
+      <rect x="8.8" y="8.8" width="6.4" height="6.4" rx="1.2" fill={`url(#${p}core)`} stroke="#0F172A" strokeWidth="1" />
+      <rect x="9.8" y="9.7" width="4.4" height="1.2" rx="0.6" fill="#FFFFFF" fillOpacity="0.65" />
+    </>
+  ),
+  ttl: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}body`} x1="6" y1="3" x2="18" y2="21" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FCD34D" />
+          <stop offset="48%" stopColor="#D97706" />
+          <stop offset="100%" stopColor="#78350F" />
+        </linearGradient>
+        <linearGradient id={`${p}pin`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#F8FAFC" />
+          <stop offset="100%" stopColor="#94A3B8" />
+        </linearGradient>
+      </defs>
+      <g stroke="#451A03" strokeWidth="3.3" strokeLinecap="round">
+        <line x1="2.4" y1="7.5" x2="6" y2="7.5" />
+        <line x1="2.4" y1="12" x2="6" y2="12" />
+        <line x1="2.4" y1="16.5" x2="6" y2="16.5" />
+        <line x1="18" y1="7.5" x2="21.6" y2="7.5" />
+        <line x1="18" y1="12" x2="21.6" y2="12" />
+        <line x1="18" y1="16.5" x2="21.6" y2="16.5" />
+      </g>
+      <g stroke={`url(#${p}pin)`} strokeWidth="1.7" strokeLinecap="round">
+        <line x1="2.4" y1="7.5" x2="6" y2="7.5" />
+        <line x1="2.4" y1="12" x2="6" y2="12" />
+        <line x1="2.4" y1="16.5" x2="6" y2="16.5" />
+        <line x1="18" y1="7.5" x2="21.6" y2="7.5" />
+        <line x1="18" y1="12" x2="21.6" y2="12" />
+        <line x1="18" y1="16.5" x2="21.6" y2="16.5" />
+      </g>
+      <path d="M7.5 3h2.3a2.2 2.2 0 0 0 4.4 0h2.3A1.5 1.5 0 0 1 18 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19.5v-15A1.5 1.5 0 0 1 7.5 3Z" fill={`url(#${p}body)`} stroke="#451A03" strokeWidth="1.2" strokeLinejoin="round" />
+      <rect x="6.7" y="18.3" width="10.6" height="1.9" rx="0.8" fill="#451A03" fillOpacity="0.35" />
+      <rect x="7.4" y="6.8" width="2" height="9.4" rx="1" fill="#FFFFFF" fillOpacity="0.38" />
+    </>
+  ),
+  subcircuits: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}top`} x1="4" y1="3" x2="20" y2="12" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#EDE9FE" />
+          <stop offset="55%" stopColor="#C4B5FD" />
+          <stop offset="100%" stopColor="#A78BFA" />
+        </linearGradient>
+        <linearGradient id={`${p}left`} x1="4" y1="7" x2="12" y2="21" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#A78BFA" />
+          <stop offset="100%" stopColor="#7C3AED" />
+        </linearGradient>
+        <linearGradient id={`${p}right`} x1="12" y1="7" x2="20" y2="21" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#6D28D9" />
+          <stop offset="100%" stopColor="#4C1D95" />
+        </linearGradient>
+      </defs>
+      <path d="M12 2.5L20.2 7.25 12 12 3.8 7.25Z" fill={`url(#${p}top)`} />
+      <path d="M3.8 7.25L12 12v9.5L3.8 16.75Z" fill={`url(#${p}left)`} />
+      <path d="M20.2 7.25L12 12v9.5l8.2-4.75Z" fill={`url(#${p}right)`} />
+      <path d="M4.8 7.8L12 12l7.2-4.2M12 12v8.5" stroke="#FFFFFF" strokeOpacity="0.5" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M12 2.5L20.2 7.25v9.5L12 21.5l-8.2-4.75v-9.5Z" stroke="#2E1065" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M3.8 7.25L12 12l8.2-4.75M12 12v9.5" stroke="#2E1065" strokeOpacity="0.55" strokeWidth="0.9" strokeLinejoin="round" />
+    </>
+  ),
+};
+
 /** Icon of a toolbox group: every TTL group (ttl_*) shares the chip icon, an unknown group gets the TTL chip too */
 export function ToolboxIcon({ id, className }: { id: string; className?: string }) {
   const key = id.startsWith('ttl_') ? 'ttl' : id in ICONS ? id : 'ttl';
+  const uid = useId().replace(/[^A-Za-z0-9_-]/g, '');
+  if (TOOLBOX_ICON_STYLE === 'glossy') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" data-toolbox-icon={key} className={className}>
+        {GLOSSY_ICONS[key](`ic-${key}-${uid}-`)}
+      </svg>
+    );
+  }
   return (
     <svg
       viewBox="0 0 24 24"
