@@ -27,6 +27,10 @@ import { VIDEO_PAGE_SIZE } from '../../src/parts/rgbVideo/model';
 import { FONT_8X8, fontRow } from '../../src/parts/vgaText/font';
 import { STYLE_BLOCK, STYLE_SHOWN, TEXT_LAYOUTS, cellOf, TEXT_PALETTE, TEXT_POWER_ON, TEXT_REG, textCell, textEdge, textPixel, type TextRegs } from '../../src/parts/vgaText/model';
 import { gatesTextController } from '../../src/presets/vga';
+import { suggestMapping } from '../../src/fpga/map/suggest';
+import { generateVerilog, generateVHDL } from '../../src/utils/hdlGenerator';
+import type { BoardDefinition, BoardIo } from '../../src/fpga/board/model';
+import type { MappablePart } from '../../src/fpga/map/model';
 import { testPatternWords, fbAddress } from '../../src/presets/vga/content';
 
 type C = CircuitComponentInstance;
@@ -431,6 +435,53 @@ for (const [id, ticks] of [['vga_test_pattern', 2 * 6600 * 3], ['vga_timing_gate
   check(`${id}: engine and kernel end ${ticks / 2} clocks alike`, e === k);
 }
 setKernelRuns(true);
+
+// ---- 8. FPGA: the monitor's ports go on the board's VGA connector (resources as on the DE10-Lite)
+
+{
+  const io = (label: string, x: number, pins: string[]) => ({ kind: pins.length > 1 ? 'portIo' : 'pin', label, rect: { x, y: 0, width: 10, height: 10 }, inputPins: [], outputPins: [], ioPins: pins }) as unknown as BoardIo;
+  const board = {
+    name: 'VGA_TEST',
+    fpga: { clock: { pin: 'CLK', frequency: 50e6 } },
+    components: [
+      io('LED_R', 0, ['L0', 'L1', 'L2', 'L3']),
+      io('VGA_RED', 10, ['R0', 'R1', 'R2', 'R3']),
+      io('VGA_GREEN', 20, ['G0', 'G1', 'G2', 'G3']),
+      io('VGA_BLUE', 30, ['B0', 'B1', 'B2', 'B3']),
+      io('VGA_HS', 40, ['HS']),
+      io('VGA_VS', 50, ['VS']),
+    ],
+  } as unknown as BoardDefinition;
+  const part = (bits: number): MappablePart => ({
+    compId: 'mon',
+    type: 'vgaMonitor',
+    label: 'mon',
+    boardMapKey: '/mon',
+    pins: ['hs', 'vs', 'r', 'g', 'b'].flatMap((k) => {
+      const w = k.length === 2 ? 1 : bits;
+      return Array.from({ length: w }, (_, bit) => ({ port: `vga_mon_${k}`, bit, width: w, dir: 'out' as const }));
+    }),
+  });
+  const pinOf = (bits: number) => {
+    const { mapping } = suggestMapping(board, [part(bits)]);
+    return mapping.parts.mon.map((t) => (t?.kind === 'pin' ? board.components.find((c) => `${c.rect.x}_${c.rect.y}` === t.io)!.ioPins[t.pin] : t?.kind ?? '-')).join(' ');
+  };
+  check('FPGA: 4-bit colours on the VGA connector', pinOf(4) === 'HS VS R0 R1 R2 R3 G0 G1 G2 G3 B0 B1 B2 B3', pinOf(4));
+  check('FPGA: 8-bit colours drop their low bits', pinOf(8) === 'HS VS open open open open R0 R1 R2 R3 open open open open G0 G1 G2 G3 open open open open B0 B1 B2 B3', pinOf(8));
+  check('FPGA: 2-bit colours on the high bits', pinOf(2) === 'HS VS R2 R3 G2 G3 B2 B3', pinOf(2));
+}
+
+// ---- 9. HDL: the timing generator is synthesizable, the monitor becomes output ports
+
+{
+  const p = preset('vga_test_pattern');
+  const v = generateVerilog('vtp', p.components, p.wires);
+  const d = generateVHDL('vtp', p.components, p.wires);
+  if (process.env.VGA_HDL) console.log(v, d);
+  check('Verilog: the generator counts on the clock edge', /always @\(posedge/.test(v) && /hcount|h_count|hcnt/i.test(v));
+  check('Verilog: HS / VS / R / G / B output ports', ['hs', 'vs', 'r', 'g', 'b'].every((k) => new RegExp(`output\\s+(wire\\s+)?(\\[\\d+:0\\]\\s*)?vga_\\w*_${k}\\b`).test(v)));
+  check('VHDL: rising_edge and the output ports', /rising_edge/.test(d) && ['hs', 'vs', 'r', 'g', 'b'].every((k) => new RegExp(`vga_\\w*_${k}\\s*:\\s*out`, 'i').test(d)));
+}
 
 for (const r of rates) console.log(`  rate ${r}`);
 console.log(`vga: ${passed} passed, ${failed} failed`);
