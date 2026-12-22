@@ -13,6 +13,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "bench": "node tests/bench/run.mjs",
+    "bench:games": "node tests/bench-games/run.mjs",
     "test:engine": "node tests/engine-regress/run.mjs",
     "test:fast-diff": "node tests/fast-diff/run.mjs",
     "test:kernel-diff": "node tests/kernel-diff/run.mjs",
