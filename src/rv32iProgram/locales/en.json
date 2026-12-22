@@ -190,11 +190,11 @@
     },
     "snake": {
       "name": "Snake",
-      "description": "Snake on the game console's screen: joystick or arrow buttons, A to play again"
+      "description": "Snake on the game console's screen, with sounds: joystick or arrow buttons, A to play again"
     },
     "blocks": {
       "name": "Falling Blocks",
-      "description": "A falling-block game: arrows move, A turns, B drops; full rows clear"
+      "description": "A falling-block game with sounds: arrows move, A turns, B drops; full rows clear"
     }
   }
 }

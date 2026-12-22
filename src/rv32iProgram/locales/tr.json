@@ -190,11 +190,11 @@
     },
     "snake": {
       "name": "Yılan",
-      "description": "Oyun konsolunun ekranında yılan: joystick ya da ok düğmeleri, yeniden oynamak için A"
+      "description": "Oyun konsolunun ekranında sesli yılan: joystick ya da ok düğmeleri, yeniden oynamak için A"
     },
     "blocks": {
       "name": "Düşen Bloklar",
-      "description": "Blok düşürme oyunu: oklar kaydırır, A döndürür, B bırakır; dolan satırlar silinir"
+      "description": "Sesli blok düşürme oyunu: oklar kaydırır, A döndürür, B bırakır; dolan satırlar silinir"
     }
   }
 }
