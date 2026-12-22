@@ -12,6 +12,7 @@ app, so the programs you build with them are yours.
 | `lds.h` | The template's I/O: `putchar`, `puts`, `print`, `print_int`, `print_hex`, `out`, `out_decimal`, `switches`, `cycles`, `exit`. The game console's I/O: `draw_pixel`, `fill_rect`, `clear_screen`, `read_input`, `read_input_raw`, `play_tone`, `stop_tone`, and the timing helpers `wait_until`, `wait_cycles`, `frame_wait`. |
 | `g3d.h` | The game console's 3D graphics chip: `g3d_clear`, `g3d_colour`, `g3d_rot` (and `_x` / `_y` / `_z`), `g3d_scale`, `g3d_pos` (and `_x` / `_y` / `_z`), `g3d_draw`, `g3d_vertex`, `g3d_triangle`, `g3d_present`, `g3d_cmd`, the shape, mode and command constants and `G3D_RGB`. |
 | `string.h` | Declarations of the memory and string functions in `lds-rt.c`. |
+| `new`, `initializer_list`, `utility` | The few C++ library headers a freestanding program needs: placement `new` (and `std::launder`), `std::initializer_list`, and `std::move`, `std::forward`, `std::swap`. |
 | `build.json` | The compiler flags. The app and the tests both read this file. |
 
 ## Memory map
@@ -55,9 +56,32 @@ clang --target=riscv32-unknown-elf -march=rv32i -mabi=ilp32 -ffreestanding -nost
 
 For C++ sources, add `-fno-exceptions -fno-rtti -fno-threadsafe-statics`.
 
+## C++
+
+A program is C++ when any of its sources ends in `.cc`, `.cpp` or `.cxx`; C and C++ files can be mixed (a C
+function called from C++ needs `extern "C"` on its declaration). The build adds `-fno-exceptions -fno-rtti
+-fno-threadsafe-statics` and uses clang's default standard, C++17. This is the subset that works:
+
+| Works | How |
+| --- | --- |
+| Classes, inheritance, constructors and destructors, references, namespaces, operator overloading | as usual |
+| Constructors of globals and `static` members | `crt0` runs `.init_array` before `main`, in declaration order within a file (`__attribute__((init_priority(N)))` orders them across files) |
+| Function-local `static` objects | built on first use, guarded by a plain flag (one thread, so no lock) |
+| Virtual functions, pure virtual classes, virtual destructors | a call to a pure or deleted virtual function ends the program with exit code -1 |
+| Templates, `constexpr`, `auto`, `enum class`, `static_assert`, structured bindings, `if constexpr` | compile-time features, no run-time support needed |
+| Lambdas, with or without captures | a lambda is an ordinary object; pass it to a template parameter (there is no `std::function`). A lambda without captures converts to a function pointer. |
+| `std::initializer_list`, range-for over a braced list | `#include <initializer_list>` |
+| `std::move`, `std::forward`, `std::swap` | `#include <utility>` |
+| Objects in static storage built later | placement new: `#include <new>`, then `new (room) Thing(...)` in an `alignas(Thing) unsigned char room[sizeof(Thing)]` |
+
+What does not work: exceptions (`throw`, `try`), RTTI (`dynamic_cast`, `typeid`), the heap (`new T` without a place,
+`delete` of such an object: the link fails with an undefined `operator new`), threads, and the rest of the C++
+standard library (`std::vector`, `std::string`, `std::function`, `<iostream>`, `<algorithm>`, ...). `<cstdint>` and
+`<cstddef>` are not there either; include `<stdint.h>` and `<stddef.h>`.
+
 ## Limits
 
 - There is no C library: no `printf` and no `malloc`. Use the functions in `lds.h`.
 - In C++, write `int main()`. `lds.h` declares it `extern "C"`, so `crt0` can call it.
-- C++ has no exceptions, no RTTI and no heap. `operator delete` is an empty stub. Destructors of globals never run, because the program ends at EXIT.
+- C++ has no exceptions, no RTTI and no heap (see above). `operator delete` is an empty stub. Destructors of globals never run, because the program ends at EXIT.
 - Division by zero and `INT_MIN / -1` give the RISC-V M extension results: `x / 0 = -1`, `x % 0 = x`.

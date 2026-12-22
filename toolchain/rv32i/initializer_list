@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: MIT
+// <initializer_list> for the RV32I template: what `{1, 2, 3}` becomes when a function takes std::initializer_list,
+// and what a range-for over a braced list needs. The compiler fills it in: a pointer to the items and their count.
+#ifndef LDS_INITIALIZER_LIST
+#define LDS_INITIALIZER_LIST
+
+#include <stddef.h>
+
+namespace std {
+template <typename T>
+class initializer_list {
+  const T *items_;
+  size_t count_;
+  // only the compiler builds a non-empty list
+  constexpr initializer_list(const T *items, size_t count) noexcept : items_(items), count_(count) {}
+
+ public:
+  using value_type = T;
+  using reference = const T &;
+  using const_reference = const T &;
+  using size_type = size_t;
+  using iterator = const T *;
+  using const_iterator = const T *;
+
+  constexpr initializer_list() noexcept : items_(nullptr), count_(0) {}
+  constexpr size_t size() const noexcept { return count_; }
+  constexpr const T *begin() const noexcept { return items_; }
+  constexpr const T *end() const noexcept { return items_ + count_; }
+};
+
+template <typename T>
+constexpr const T *begin(initializer_list<T> list) noexcept {
+  return list.begin();
+}
+template <typename T>
+constexpr const T *end(initializer_list<T> list) noexcept {
+  return list.end();
+}
+}  // namespace std
+
+#endif

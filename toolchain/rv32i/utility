@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+// <utility> for the RV32I template: std::move, std::forward and std::swap, the parts templates use most.
+#ifndef LDS_UTILITY
+#define LDS_UTILITY
+
+#include <stddef.h>
+
+namespace std {
+template <typename T>
+struct remove_reference {
+  using type = T;
+};
+template <typename T>
+struct remove_reference<T &> {
+  using type = T;
+};
+template <typename T>
+struct remove_reference<T &&> {
+  using type = T;
+};
+template <typename T>
+using remove_reference_t = typename remove_reference<T>::type;
+
+template <typename T>
+constexpr remove_reference_t<T> &&move(T &&value) noexcept {
+  return static_cast<remove_reference_t<T> &&>(value);
+}
+
+template <typename T>
+constexpr T &&forward(remove_reference_t<T> &value) noexcept {
+  return static_cast<T &&>(value);
+}
+template <typename T>
+constexpr T &&forward(remove_reference_t<T> &&value) noexcept {
+  return static_cast<T &&>(value);
+}
+
+template <typename T>
+constexpr void swap(T &a, T &b) noexcept {
+  T t = move(a);
+  a = move(b);
+  b = move(t);
+}
+template <typename T, size_t N>
+constexpr void swap(T (&a)[N], T (&b)[N]) noexcept {
+  for (size_t i = 0; i < N; i++) swap(a[i], b[i]);
+}
+}  // namespace std
+
+#endif

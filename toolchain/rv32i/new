@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: MIT
+// <new> for the RV32I template: placement new only. There is no heap, so `new T` (without a place) does not link;
+// build objects in static storage instead:
+//   alignas(Thing) static unsigned char room[sizeof(Thing)];
+//   Thing *t = new (room) Thing(1, 2);
+#ifndef LDS_NEW
+#define LDS_NEW
+
+#include <stddef.h>
+
+inline void *operator new(size_t, void *place) noexcept { return place; }
+inline void *operator new[](size_t, void *place) noexcept { return place; }
+inline void operator delete(void *, void *) noexcept {}
+inline void operator delete[](void *, void *) noexcept {}
+
+namespace std {
+/** Tells the compiler that `p` points to a new object built in the same storage (needed only after placement new
+ * over an object with const or reference members) */
+template <typename T>
+constexpr T *launder(T *p) noexcept {
+  return __builtin_launder(p);
+}
+}  // namespace std
+
+#endif

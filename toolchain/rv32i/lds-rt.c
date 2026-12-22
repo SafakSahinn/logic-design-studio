@@ -5,8 +5,8 @@
  *     extension gives: x / 0 = -1 (all ones), x % 0 = x, INT_MIN / -1 = INT_MIN, INT_MIN % -1 = 0.
  *   64-bit shifts: __ashldi3, __lshrdi3, __ashrdi3
  *   memory and strings (declared in string.h): memcpy, memmove, memset, memcmp, strlen
- *   C++: __cxa_atexit (destructors of globals never run: the program ends at EXIT), __cxa_pure_virtual, __dso_handle,
- *     an empty operator delete (no heap)
+ *   C++: __cxa_atexit (destructors of globals never run: the program ends at EXIT), __cxa_pure_virtual,
+ *     __cxa_deleted_virtual, __dso_handle, an empty operator delete (no heap)
  * No function here uses * / % on its own type: the compiler would turn them into calls back to these. */
 #include <stddef.h>
 #include <stdint.h>
@@ -253,6 +253,9 @@ __attribute__((noreturn)) void exit(int code);
 
 /* A call to a pure virtual function: ends the program with code -1 */
 void __cxa_pure_virtual(void) { exit(-1); }
+
+/* A call to a deleted virtual function (`virtual void f() = delete;`): ends the program with code -1 */
+void __cxa_deleted_virtual(void) { exit(-1); }
 
 /* operator delete(void *) and operator delete(void *, size_t): a class with a virtual destructor refers to them.
  * There is no heap, so they do nothing; weak, so a program with its own allocator can define them. */
