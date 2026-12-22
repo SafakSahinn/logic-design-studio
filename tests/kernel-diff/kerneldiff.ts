@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
 import { applyTruthTableInputs, CIRCUIT_PRESETS, createClockRunner, createComponentInstance, setBitWidth, setKernelRuns, setRtcClock, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
-import { configureArithPins, configureDipSwitchPins, configureMemPins, configurePlexer, configureRamPins, configureSplitter, getPart, ramPinKeys, toggleDipSwitch } from '../../src/parts';
+import { allParts, configureArithPins, configureDipSwitchPins, configureMemPins, configurePlexer, configureRamPins, configureSplitter, getPart, ramPinKeys, toggleDipSwitch } from '../../src/parts';
 import { applyAttribute, getComponentAttributes } from '../../src/utils/componentAttributes';
 import { configureDisplayPins } from '../../src/parts/shared/ioDisplay';
 import { configureBitExtender } from '../../src/parts/bitExtender/model';
@@ -1697,6 +1697,37 @@ const IC_FLIPS = Number(process.env.KERNEL_DIFF_IC_FLIPS ?? 60);
     };
     runCase(`${p} [small switch IC ${def.ports.length} ports]`, comps, wires, 24, between);
   }
+  // ICs whose ports are compact parts: a small push button and a small clock as inputs, a small LED and a small probe as
+  // outputs, compact gates inside; the outside push button pressed and let go between runs
+  for (let k = 0; k < 4; k++) {
+    resetDet(346000 + k);
+    const p = `iccv${k}`;
+    const mk = (type: string, i: number, label?: string) => createComponentInstance(type as never, 800 + 400 * i, 400 * (1 + (i % 3)), label, `${p}_in_${type}${i}`);
+    const a = mk('pushbuttonSmall', 0, 'A');
+    const bIn = mk(k % 2 === 0 ? 'clockSmall' : 'switchSmall', 1, 'B');
+    const x = mk('xorSmall', 2);
+    const nand = mk('nandSmall', 3);
+    const o0 = mk('ledSmall', 4, 'O0');
+    const o1 = mk('probeSmall', 5, 'O1');
+    const inner = [a, bIn, x, nand, o0, o1];
+    const iw = (from: C, to: C, i: number) => ({ id: `${p}_iw${from.id}${to.id}${i}`, fromCompId: from.id, fromPinId: from.outputs[0].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 }) as W;
+    const innerWires = [iw(a, x, 0), iw(bIn, x, 1), iw(a, nand, 0), iw(bIn, nand, 1), iw(x, o0, 0), iw(nand, o1, 0)];
+    const def = buildSubcircuitFromSelection(`ICCV${k}`, `ICCV${k}`, '', inner, geo(inner, innerWires), inner);
+    registerSubcircuit(def);
+    const at = (type: string, i: number) => createComponentInstance(type as never, 800 + 400 * i, 400, undefined, `${p}_${type}${i}`);
+    const clk = createComponentInstance('clockSmall' as never, 0, 0, 'clk', `${p}_clk`);
+    const b0 = at('pushbuttonSmall', 0);
+    const ic = createSubcircuitInstance(def, 800 + 400 * 2, 400);
+    const t = at('flipFlopT', 3);
+    const q0 = at('ledSmall', 4);
+    const q1 = at('probeSmall', 5);
+    const comps = [clk, b0, ic, t, q0, q1];
+    const ow = (from: C, o: number, to: C, i: number) => ({ id: `${p}_w${from.id}${o}${to.id}${i}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 }) as W;
+    const wires = [ow(b0, 0, ic, 0), ow(clk, 0, ic, 1), ow(ic, 0, q0, 0), ow(ic, 1, q1, 0), ow(ic, 0, t, 0), ow(clk, 0, t, 1)];
+    const every = 1 + (k % 2);
+    const between: Between = (tick, cs) => (tick % every !== 0 ? cs : cs.map((c) => (c.id === b0.id ? { ...c, state: { ...c.state, on: !c.state.on } } : c)));
+    runCase(`${p} [compact parts IC ${def.ports.length} ports]`, comps, wires, 24, between);
+  }
 }
 
 /**
@@ -1874,6 +1905,82 @@ const ioSrcCases: string[] = [];
       }
 }
 
+/**
+ * Compact variants (cv*): random circuits as fuzz* of the parts that have a compact variant (the gates but parity, NOT,
+ * clock, push button, LED, probe, 7-segment display) among flip-flops, switches and constants, a third of them 2 to 8
+ * bits wide; push buttons pressed and let go between runs. Each circuit runs again with every such part swapped for its
+ * compact variant (the same pin ids, other body): that circuit must run on the kernel as fast mode does, and give, tick
+ * by tick, the same pin and wire values and part states as the full-size one in fast mode.
+ */
+const compactCases: string[] = [];
+const compactMismatch: string[] = [];
+const compactUsed = new Map<string, number>();
+{
+  const COMPACT_OF = new Map(allParts().flatMap((d) => (d.variantOf ? [[d.variantOf as string, d.id as string] as const] : [])));
+  const CV_FUZZ = Number(process.env.KERNEL_DIFF_FUZZ_CV ?? 300);
+  const CV_GATES = ['and', 'or', 'nand', 'nor', 'xor', 'xnor'];
+  const CV_POOL = [...CV_GATES, ...CV_GATES, 'not', 'not', 'flipFlopD', 'flipFlopT', 'switch', 'constant', 'clock', 'pushbutton', 'led', 'led', 'probe', 'probe', 'sevenSegment'];
+  // What a run shows, without the bodies: part states, pin values and wire values
+  const values = (cs: C[], ws: W[]) =>
+    h([
+      cs.map((c) => [c.id, c.state, c.inputs.map((q) => [q.id, q.value, q.bits, q.width]), c.outputs.map((q) => [q.id, q.value, q.bits, q.width])]),
+      ws.map((w) => [w.id, w.value, w.bits]),
+    ]);
+  const valueTrace = (comps: C[], wires: W[], ticks: number, between: Between): string[] => {
+    resetDet(7);
+    let s = simulateCircuit(comps, wires, undefined, FAST);
+    const out = [values(s.components, s.wires)];
+    for (let t = 1; t <= ticks; t++) {
+      s = simulateCircuit(tickClocks(between(t, s.components)), s.wires, undefined, FAST);
+      out.push(values(s.components, s.wires));
+    }
+    return out;
+  };
+  for (let k = 0; k < CV_FUZZ; k++) {
+    resetDet(395000 + k);
+    const rnd = (n: number) => Math.floor(Math.random() * n);
+    const width = k % 3 === 0 ? 2 + rnd(7) : 1;
+    const comps: C[] = [createComponentInstance('clock' as never, 0, 0, 'clk', `cv${k}_clk`)];
+    const size = 4 + rnd(14);
+    for (let i = 0; i < size; i++) {
+      const type = CV_POOL[rnd(CV_POOL.length)];
+      let c = createComponentInstance(type as never, 800 + 400 * i, 400 * (1 + (i % 5)), undefined, `cv${k}_c${i}`);
+      if (CV_GATES.includes(type)) {
+        const n = 2 + (rnd(3) === 0 ? rnd(5) : 0);
+        if (n > 2) {
+          const extra = Array.from({ length: n - 2 }, (_, j) => ({ ...c.inputs[1], id: `${c.id}_in${j + 2}`, name: String(j + 2) }));
+          c = updatePinPositions({ ...c, inputs: [...c.inputs, ...extra] });
+        }
+        const negated = c.inputs.flatMap((_, j) => (rnd(5) === 0 ? [j] : []));
+        c = { ...c, state: { ...c.state, ...(negated.length ? { negated } : {}), outputMode: MODES[rnd(4) === 0 ? 1 + rnd(2) : 0] as never, ...(rnd(3) === 0 ? { xorMode: 'one' as const } : {}) } };
+      }
+      if (type === 'not') c = { ...c, state: { ...c.state, outputMode: MODES[rnd(4) === 0 ? 1 + rnd(2) : 0] as never } };
+      if (type.startsWith('flipFlop')) c = { ...c, state: { ...c.state, trigger: TRIGGERS[rnd(4)] as never } };
+      if (type === 'switch' || type === 'constant' || type === 'pushbutton') c = { ...c, state: { ...c.state, on: rnd(2) === 1, inputValue: rnd(1 << width), constValue: rnd(1 << width) } };
+      if (type === 'clock') c = { ...c, state: { ...c.state, clockHigh: 1 + rnd(3), clockLow: 1 + rnd(3), clockPhase: rnd(3) } };
+      if (type === 'sevenSegment') c = { ...c, state: { ...c.state, ioActiveLow: rnd(2) === 1 } };
+      if (type === 'sevenSegment' && rnd(3) === 0) c = updatePinPositions(configureDisplayPins(c, { dp: false }));
+      if (width > 1 && (CV_GATES.includes(type) || ['not', 'switch', 'constant', 'led'].includes(type)) && rnd(4) !== 0) c = setBitWidth(c, width);
+      comps.push(c);
+    }
+    const wires = wireRandomly(`cv${k}`, comps);
+    // Push buttons pressed and let go as the pointer does, every other tick
+    const between: Between = (tick, cs) => (tick % 2 !== 0 ? cs : cs.map((c) => (c.type.startsWith('pushbutton') ? { ...c, state: { ...c.state, on: !c.state.on } } : c)));
+    const small = comps.map((c) => {
+      const to = COMPACT_OF.get(c.type);
+      if (to) compactUsed.set(to, (compactUsed.get(to) ?? 0) + 1);
+      return to ? updatePinPositions({ ...c, type: to as never }) : c;
+    });
+    const name = `cv${k} w${width} [${small.map((c) => c.type).join(',')}]`;
+    compactCases.push(name);
+    runCase(name, small, wires, 24, between);
+    const full = valueTrace(comps, wires, 24, between);
+    const compact = valueTrace(small, wires, 24, between);
+    const at = full.findIndex((x, i) => x !== compact[i]);
+    if (at >= 0) compactMismatch.push(`${name} t${at}`);
+  }
+}
+
 const ran = total - unsupported.length - loops;
 console.log(
   `${total} circuits: ${ran} on the kernel, ${loops} with a loop of pure parts (fast mode runs unit delay), ${unsupported.length} not supported; ` +
@@ -1922,5 +2029,17 @@ for (const [group, cases] of [['dip', dipCases], ['steady sources', steadyCases]
     console.log(`  rtc / portIo / telnet: ${n} of ${ioSrcCases.length} circuits not supported`);
     process.exitCode = 1;
   }
+}
+// The compact variants: every circuit reaches the kernel (or has a loop of pure parts) and behaves as its full-size twin
+{
+  const n = unsupported.filter((u) => compactCases.includes(u)).length;
+  console.log(`compact variants: ${compactCases.length} circuits, ${n} not supported, ${compactMismatch.length} differ from the full-size parts`);
+  console.log(`  parts: ${[...compactUsed].map(([t, c]) => `${t} ${c}`).join(', ')}`);
+  // Every compact variant (but the small switch, tested in sss*) must be in the circuits
+  const missing = allParts().filter((d) => d.variantOf && !compactUsed.has(d.id));
+  if (missing.length > 0) console.log(`  not in any circuit: ${missing.map((d) => d.id).join(', ')}`);
+  if (compactCases.length > 0 && missing.length > 0) process.exitCode = 1;
+  for (const m of compactMismatch.slice(0, 10)) console.log(`  COMPACT DIFF ${m}`);
+  if (n > 0 || compactMismatch.length > 0) process.exitCode = 1;
 }
 if (differing.length > 0 || ran === 0) process.exitCode = 1;

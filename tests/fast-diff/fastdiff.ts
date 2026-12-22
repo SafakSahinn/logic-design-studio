@@ -16,6 +16,7 @@ import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circ
 import { CIRCUIT_PRESETS, COMPONENT_CATALOG, createClockRunner, createComponentInstance, setRtcClock, simulateCircuit, simulateCircuitStep, tickClocks, type SimulationOptions } from '../../src/utils/circuitEngine';
 import { createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { setTtlClock } from '../../src/parts/ttl/chips';
+import { COMPACT_PART_IDS } from '../../src/parts/ids';
 import { resetCpuRuntimeForTests as resetNios2 } from '../../src/parts/nios2/runtime';
 import { resetCpuRuntimeForTests as resetRv32im } from '../../src/parts/rv32im/runtime';
 import { resetDmaRuntimeForTests } from '../../src/parts/socDma/runtime';
@@ -155,9 +156,10 @@ for (const p of CIRCUIT_PRESETS) p.subcircuits?.forEach(registerSubcircuit);
 for (const p of CIRCUIT_PRESETS) runCase(`preset:${p.id}`, p.components, p.wires, 48);
 
 // Random circuits of every part type but the IC (the cases and their order are those of the scratch rig of 7g-5c-3)
-// The small switch (the switch's behaviour in a smaller body, added after the baseline) is left out, so the cases stay
-// those of the baseline; the kernel-diff test covers it
-const types = Object.keys(COMPONENT_CATALOG).filter((t) => t !== 'subcircuit' && t !== 'switchSmall');
+// The small switch and the other compact variants (a part's behaviour in a smaller body, added after the baseline) are
+// left out, so the cases stay those of the baseline; the kernel-diff test covers them (sss*, cv*)
+const compact = new Set<string>(['switchSmall', ...COMPACT_PART_IDS]);
+const types = Object.keys(COMPONENT_CATALOG).filter((t) => t !== 'subcircuit' && !compact.has(t));
 for (let k = 0; k < FUZZ; k++) {
   resetDet(1000 + k);
   const rnd = (n: number) => Math.floor(Math.random() * n);
