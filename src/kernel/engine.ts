@@ -1267,6 +1267,43 @@ export class KernelEngine {
     return { value: valueOf(summaryCode(d, v, z, e, w)), bits };
   }
 
+  /**
+   * The planes of the bits an IC's input port w wide takes (portInput of readerView) from net ni (-1: its pin is on no
+   * net, or there is no pin) read by a pin pinWidth wide, when the net held planes src[at..at+3]; into into[0..3]
+   */
+  portInputPlanes(ni: number, pinWidth: number, w: number, src: Int32Array, at: number, into: Int32Array): void {
+    let d = 0;
+    let v = 0;
+    let z = widthMask(w);
+    let e = 0;
+    const nw = ni < 0 ? -1 : this.nets[ni].width;
+    if (nw === 0) {
+      // A width error reads x (bits of x only when the pin is w wide)
+      if (w === 1 || pinWidth === w) z = 0;
+    } else if (nw === w) {
+      d = src[at];
+      v = src[at + 1];
+      z = src[at + 2];
+      e = src[at + 3];
+    } else if (w === 1 && nw > 1) [d, v, z, e] = codePlanes(summaryCode(src[at], src[at + 1], src[at + 2], src[at + 3], nw));
+    into[0] = d;
+    into[1] = v;
+    into[2] = z;
+    into[3] = e;
+  }
+
+  /** Planes w wide as bits (one bit for w = 1) */
+  bitsOfPlanes(d: number, v: number, z: number, e: number, w: number): SignalValue[] {
+    const bits: SignalValue[] = [];
+    for (let b = 0; b < w; b++) bits.push(valueOf(bitCode(d, v, z, e, b)));
+    return bits;
+  }
+
+  /** Part ci is a steady source that drove since the last full start or change of it (it keeps its outputs) */
+  droveSteady(ci: number): boolean {
+    return this.steadySrc[ci] === 1 && this.steadyDriven[ci] === 1;
+  }
+
   /** The net an input pin reads, or -1 when it is on none */
   readerNet(pin: CircuitPin): number {
     return this.netOfPin.get(pin.id) ?? -1;

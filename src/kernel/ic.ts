@@ -109,6 +109,14 @@ class IcPart implements KernelPart {
   private inChanged: Uint8Array;
   /** An output port's planes (portPlanes) */
   private readonly outPlanes = new Int32Array(4);
+  /** An input port's planes (portInputPlanes) */
+  private readonly portIn = new Int32Array(4);
+  /**
+   * Per input port, a switch drives it whose output took the port's bits on planes in a warm run while its state still
+   * holds the bits before (flushPorts writes them before the state is read or a full start drives from it)
+   */
+  private readonly pending: Uint8Array;
+  private anyPending = false;
 
   constructor(outer: KernelEngine, ci: number, inner: KernelEngine, drivers: number[], readers: InnerPortReader[], widths: number[]) {
     this.outer = outer;
@@ -124,6 +132,44 @@ class IcPart implements KernelPart {
     this.limit = inner.components.length + 10;
     this.inPlanes = new Int32Array(4 * widths.length);
     this.inChanged = new Uint8Array(widths.length);
+    this.pending = new Uint8Array(widths.length);
+  }
+
+  /**
+   * An input port takes its bits on planes (warm runs only): its part is a switch w wide that drives them as they are
+   * and keeps them (a steady source that drove), and its pin's net is known
+   */
+  private onPlanes(d: number, w: number): boolean {
+    const part = this.inner.components[d];
+    if (part.type !== 'switch' || (part.outputs[0]?.width ?? 1) !== w || !this.inner.droveSteady(d)) return false;
+    // (a 1-bit switch with bits of a wide port left in its state would drive them)
+    return w > 1 || isPortDriver(part) || part.state.portBits === undefined;
+  }
+
+  /** The planes of the bits input port idx takes, from the planes of its net at the last evaluation, into portIn */
+  private inputPlanes(comp: C, idx: number, w: number): Int32Array {
+    this.outer.portInputPlanes(this.inNets![idx], comp.inputs[idx]?.width ?? 1, w, this.inPlanes, 4 * idx, this.portIn);
+    return this.portIn;
+  }
+
+  /** The bits the ports took on planes into their switches' states (as icInput / redrivePortDriver would) */
+  private flushPorts(): void {
+    if (!this.anyPending) return;
+    this.anyPending = false;
+    const comp = this.outer.components[this.ci];
+    this.widths.forEach((w, idx) => {
+      if (!this.pending[idx]) return;
+      this.pending[idx] = 0;
+      const p = this.inputPlanes(comp, idx, w);
+      const bits = this.outer.bitsOfPlanes(p[0], p[1], p[2], p[3], w);
+      const d = this.drivers[idx];
+      const part = this.inner.components[d];
+      if (isPortDriver(part)) redrivePortDriver(part, bits);
+      else {
+        this.inner.writePartState(d);
+        getPart(part.type)?.icInput?.(part, bits);
+      }
+    });
   }
 
   /** The outer nets the input ports read, or null when a pin is on none */
@@ -183,10 +229,21 @@ class IcPart implements KernelPart {
     // ports take the outside bits (their parts drive them in every slice). A port whose bits did not change is left:
     // its part holds them already (only icInput / redrivePortDriver change it, the same bits give the same part)
     const warm = icWarmStarts && inner.warmRestart(this.portParts);
-    if (!warm) inner.writeBack(false);
+    if (!warm) {
+      this.flushPorts();
+      inner.writeBack(false);
+    }
     this.widths.forEach((w, idx) => {
       const d = this.drivers[idx];
       if (d === undefined || d < 0 || !this.inChanged[idx]) return;
+      // Warm: on planes straight into the switch's output (its state later, flushPorts)
+      if (warm && this.inNets && this.onPlanes(d, w)) {
+        const p = this.inputPlanes(comp, idx, w);
+        inner.setPlanesOut(d, 0, p[0], p[1], p[2], p[3], w);
+        this.pending[idx] = 1;
+        this.anyPending = true;
+        return;
+      }
       const bits = this.inputBits(comp, idx, w);
       const part = inner.components[d];
       if (isPortDriver(part)) {
@@ -232,6 +289,7 @@ class IcPart implements KernelPart {
   writeState(state: Record<string, unknown>): void {
     if (this.stale) {
       this.stale = false;
+      this.flushPorts();
       this.inner.writeBack();
       // A copy: the next evaluation goes on in the inner kernel's own objects (innerStateOf: no hidden port drivers)
       this.state.subcircuitInternal = {
