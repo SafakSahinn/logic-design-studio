@@ -46,7 +46,9 @@ registerPart({
       },
     },
   ],
-  // Driven in the source phase: the level its last tick gave (ProgrammableGenerator.propagate: 'sending')
+  // Driven in the source phase: the level its last tick gave (ProgrammableGenerator.propagate: 'sending'). On the
+  // kernel a source of every wave, as the clock
+  kernel: { source: true },
   drive(comp, ctx) {
     ctx.setOut(0, comp.state.portValue ?? (comp.state.on ? 1 : 0));
   },
