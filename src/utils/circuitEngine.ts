@@ -2820,7 +2820,7 @@ function busTriStatePreset(): RawPreset {
     const src = busPart('switch', 40, y + 30, FROM_DICT, `bts_${key}`, { width: 4, state: { inputValue: value } });
     const en = busPart('switch', 40, y + 130, FROM_DICT, `bts_en${key}`, { state: { on: enabled } });
     const sp = busPart('splitter', 160, y + 30, FROM_DICT, `bts_s${key}`, { splitter: { incoming: 4, fanout: 4 } });
-    const bufs = [0, 1, 2, 3].map((i) => busPart('triState', 240, y + i * 50 - 20, FROM_DICT, `bts_t${key}${i}`));
+    const bufs = [0, 1, 2, 3].map((i) => busPart('triState', 240, y + i * 70 - 20, FROM_DICT, `bts_t${key}${i}`));
     const jn = busPart('splitter', 400, y + 30, FROM_DICT, `bts_j${key}`, { splitter: { incoming: 4, fanout: 4 }, rotation: 180 });
     const tun = busPart('tunnel', 450, y + 20, FROM_DICT, `bts_tun${key}`);
     link(src, src.outputs[0], sp, sp.inputs[0]);
@@ -2833,10 +2833,10 @@ function busTriStatePreset(): RawPreset {
     parts.push(src, en, sp, ...bufs, jn, tun);
   };
   side('a', 40, 0x3, true);
-  side('b', 290, 0x5, false);
-  const tunOut = busPart('tunnel', 600, 220, FROM_DICT, 'bts_tunout');
-  const led = busPart('led', 720, 210, FROM_DICT, 'bts_led', { width: 4 });
-  const probe = busPart('probe', 720, 280, FROM_DICT, 'bts_probe');
+  side('b', 380, 0x5, false);
+  const tunOut = busPart('tunnel', 600, 300, FROM_DICT, 'bts_tunout');
+  const led = busPart('led', 720, 290, FROM_DICT, 'bts_led', { width: 4 });
+  const probe = busPart('probe', 720, 360, FROM_DICT, 'bts_probe');
   link(tunOut, tunOut.outputs[0], led, led.inputs[0]);
   link(tunOut, tunOut.outputs[0], probe, probe.inputs[0]);
   parts.push(tunOut, led, probe);
@@ -2946,7 +2946,7 @@ function decoder2to4Preset(): RawPreset {
   const dec = busPart('decoder', 230, 110, FROM_DICT, 'dec_1', {
     configure: (c) => configurePlexer(c, { select: 2, enable: true }),
   });
-  const leds = [0, 1, 2, 3].map((i) => busPart('led', 380, 40 + i * 80, FROM_DICT, `led_dec_${i}`));
+  const leds = [0, 1, 2, 3].map((i) => busPart('led', 380, 40 + i * 90, FROM_DICT, `led_dec_${i}`));
   const { wires, link } = busWires();
   link(a, a.outputs[0], dec, pk(dec, 'sel'));
   link(en, en.outputs[0], dec, pk(dec, 'en'));
@@ -3173,7 +3173,7 @@ function sap1Preset(): RawPreset {
     state: { ramAsyncRead: true, memPages: memContents([3, 7, 2, 9, 12, 5, 1, 14, 0, 4, 8, 11, 15, 6, 10, 13]) },
   });
   const we = busPart('switch', 200, 260, FROM_DICT, 'cpu_we');
-  const vcc = busPart('vcc', 260, 330, FROM_DICT, 'cpu_vcc');
+  const vcc = busPart('vcc', 260, 360, FROM_DICT, 'cpu_vcc');
   const regA = busPart('register', 620, 60, FROM_DICT, 'cpu_reg_a', { configure: (c) => configureMem(c, { width: 4 }) });
   const regEn = busPart('switch', 500, 170, FROM_DICT, 'cpu_reg_we', { state: { on: true } });
   const disp = hexDigitPart(780, 60, FROM_DICT, 'cpu_disp');
