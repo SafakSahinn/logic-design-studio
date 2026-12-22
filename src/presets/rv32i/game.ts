@@ -4,7 +4,9 @@
 // find them the same way; the game parts come after them.
 //
 //   VIDEO  a 32 x 32 RGB video, 16 colours: a store to +14 paints one pixel on the clock edge (X = bits 4:0,
-//          Y = bits 12:8, colour = bits 19:16); a store to +1C, or RESET, blanks it at once
+//          Y = bits 12:8, colour = bits 19:16); a store to +1C, or RESET, blanks it on the clock edge. The reset is
+//          synchronous: an asynchronous one would also take the glitches of the MMIO decoder while the datapath
+//          settles after an edge
 //   INPUT  a load from +18: the buttons (bits 0-5) and the joystick's X and Y (4 bits each, bits 11:8 and 15:12)
 //   TONE   a store to +18 keeps bits 4:0 in a register: bit 4 sounds the buzzer, bits 3:0 choose the note
 import { configureMem } from '../../utils/circuitEngine';
@@ -56,16 +58,18 @@ function addGameIo(s: Sheet, { clk, rst, wdata, sel, mmioRead }: Rv32iTemplateIo
   link(s.constant(width | (height << 8), 32, `${width} x ${height}`), `in${RV32I_GAME_MMIO.VIDEO / 4}`);
   link(s.constant(0, 32, '0'), `in${RV32I_GAME_MMIO.CLEAR / 4}`);
   const [px, py, pc] = s.slice(wdata, 32, [[0, 4], [8, 12], [16, 19]], 'x / y / colour');
-  const blank = s.gate('or', [rst, sel[RV32I_GAME_MMIO.CLEAR / 4]], 1, [], 'blank');
+  const clear = sel[RV32I_GAME_MMIO.CLEAR / 4];
+  const blank = s.gate('or', [rst, clear], 1, [], 'blank');
+  const we = s.gate('or', [sel[RV32I_GAME_MMIO.VIDEO / 4], blank], 1, [], 'pixel / blank');
   s.col(13);
   const video = s.add('rgbVideo', {
     label: L.video,
     id: 'video',
-    configure: (c) => configureVideoPins(c, { width, height, color, scale, cursor: false, reset: 'async' }),
+    configure: (c) => configureVideoPins(c, { width, height, color, scale, cursor: false, reset: 'sync' }),
   });
   s.link(blank, [video, 'rst']);
   s.link(clk, [video, 'clk']);
-  s.link(sel[RV32I_GAME_MMIO.VIDEO / 4], [video, 'we']);
+  s.link(we, [video, 'we']);
   s.link(px, [video, 'x']);
   s.link(py, [video, 'y']);
   s.link(pc, [video, 'data']);
