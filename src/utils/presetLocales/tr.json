@@ -338,6 +338,101 @@
         "vtt_mon": "VGA monitör"
       }
     },
+    "terminal_uart_hello": {
+      "name": "Terminal: UART \"Hello\" Gönderiyor (Seri Monitör)",
+      "description": "7 bitlik bir sayaç, her sözcüğünde bir karakter olan bir mesaj tutan ROM'u adım adım okur (8. bit karakteri işaretler, 0 mesajı bitirir). Sözcük bir karakterken ve UART'ın TX FIFO'sunda yer varken (TXRDY) VE kapısı WR verir: UART DIN'deki baytı alır, sayaç ilerler. UART her baytı TX'ten 8N1 çerçevesi olarak, bit başına 4 saat çevrimiyle gönderir; Terminal'in kendi UART'ı RX'ten alır ve ekrana yazar. Mesajda ANSI kaçış dizileri var (kalın yeşil için ESC[1;32m, sıfırlamak için ESC[0m), bu yüzden bir kısmı renkli. Düğme sayacı, UART'ı ve ekranı temizler, mesaj yeniden gider. Terminalin ekranına tıklayıp yazın: yazdıklarınız UART'ın RX FIFO'suna gider (RXAV yanar).",
+      "labels": {
+        "th_clk": "Saat (1 kHz)",
+        "th_again": "Yeniden Gönder",
+        "th_vcc": "Yukarı Say",
+        "th_cnt": "Karakter Sayacı",
+        "th_rom": "Mesaj ROM'u",
+        "th_split": "Karakter / Geçerli",
+        "th_and": "WR = Geçerli · TXRDY",
+        "th_byte": "DIN",
+        "th_uart": "UART (bit başına 4 çevrim)",
+        "th_term": "Terminal"
+      }
+    },
+    "terminal_uart_echo": {
+      "name": "Terminal: UART Üzerinden Yankı",
+      "description": "Terminalin ekranına tıklayıp yazın. Her tuş Terminal'in TX'inden 8N1 çerçevesi olarak UART'ın RX'ine gider; bitiş biti gelince bayt RX FIFO'sunda bekler ve RXAV yanar. Bekleyen bir bayt varken ve TX FIFO'sunda yer varken (TXRDY) VE kapısı aynı saat kenarında RD ve WR verir: bayt RX FIFO'sundan çıkar, DOUT -> DIN üzerinden TX FIFO'suna girer ve UART onu Terminal'e geri gönderir, o da ekranına yazar (yerel yankı kapalı; gördüğünüz devreden geri gelendir). Osiloskop terminalden gelen hattı (1), UART'ın örnekleme sinyali SMP'yi (2: her bitin ortasında bir darbe) ve geri dönen hattı (3) gösterir.",
+      "labels": {
+        "te_clk": "Saat (1 kHz)",
+        "te_and": "RD = WR = RXAV · TXRDY",
+        "te_byte": "Alınan Bayt",
+        "te_uart": "UART (bit başına 4 çevrim)",
+        "te_term": "Terminal",
+        "te_osc": "1 Terminal TX  2 SMP  3 UART TX"
+      }
+    },
+    "uart_gates_tx": {
+      "name": "Kapılarla UART, Adım 1: Verici",
+      "description": "Yalnızca standart parçalarla kurulmuş bir UART vericisi: düğmeye her basışta 8 anahtardaki baytı bir Terminal'e gönderir (bit başına 4 saat çevrimi, 8N1). Bir D flip-flop ve bir VE kapısı bir basışı tek bir WR darbesine çevirir. BUSY bir J-K flip-flop'tur: J = WR çerçeveyi yalnız boştayken başlatır, K = DONE bitirir. START = WR · BUSY değil, 10 katlı kaydırmalı yazmaca çerçeveyi yükler (bitiş 1, veri bitleri 7..0, başlangıç 0 OUT'u süren son katta) ve sayaçları sıfırlar. BUSY iken 2 bitlik baud sayacı 0-3 sayar; 3'teki eldesi ve BUSY her 4 çevrimde bir TICK verir: yazmaç sıradaki biti dışarı kaydırır, 4 bitlik bit sayacı sayar. Sayı 9 iken gelen TICK, DONE'dur: bitiş biti 4 çevrimini doldurmuştur. TX = OUT + BUSY değil, böylece hat 1'de bekler. Lamba READY'yi (BUSY değil) gösterir. Dalga biçimi UART parçasınınkiyle bit bit aynıdır. Bkz. docs/uart-from-gates.tr.md.",
+      "labels": {
+        "gt_clk": "Saat (1 kHz)",
+        "gt_byte": "Gönderilecek Bayt",
+        "gt_send": "Gönder",
+        "gt_edge": "Önceki Basış",
+        "gt_wr": "WR (Tek Darbe)",
+        "gt_ready": "READY",
+        "gt_term": "Terminal",
+        "gt_tx_busy": "BUSY (J=WR, K=DONE)",
+        "gt_tx_start": "START",
+        "gt_tx_baud": "Baud Sayacı (0-3)",
+        "gt_tx_tick": "TICK",
+        "gt_tx_bits": "Bit Sayacı (0-9)",
+        "gt_tx_last": "Sayı = 9",
+        "gt_tx_done": "DONE",
+        "gt_tx_dsplit": "Veri Bitleri",
+        "gt_tx_sr": "Çerçeve Kaydırmalı Yazmacı (10)",
+        "gt_tx_out": "TX"
+      }
+    },
+    "uart_gates_rx": {
+      "name": "Kapılarla UART, Adım 2: Alıcı",
+      "description": "Yalnızca standart parçalarla kurulmuş bir UART alıcısı: terminalin ekranına tıklayıp yazın; her tuş 8N1 çerçevesi olarak gelir (bit başına 4 saat çevrimi), problda (DOUT) görünür ve Oku'ya basana kadar RXAV'yi yakar. Boştayken RX'teki 0 bir başlangıç bitidir: START = RX değil · BUSY değil, BUSY'yi (J-K flip-flop) kurar ve 2 bitlik baud sayacına 2 yükler; böylece eldesi 2 çevrim sonra, başlangıç bitinin ortasında, sonra her 4 çevrimde bir gelir: SAMPLE = elde · BUSY. Her SAMPLE, RX'i 9 katlı kaydırmalı yazmaca kaydırır ve bit sayacını sayar (0 başlangıç, 1-8 veri, 9 bitiş). Sayı 9 iken gelen SAMPLE, END'dir: veri yazmacı 8 veri bitini kaydırmalı yazmaçtan alır, RXAV yanar, BUSY sıfırlanır. Terminal yerel yankı yapar, yazdığınızı görürsünüz. Bkz. docs/uart-from-gates.tr.md.",
+      "labels": {
+        "gr_clk": "Saat (1 kHz)",
+        "gr_term": "Terminal (Yerel Yankı)",
+        "gr_read": "Oku (RD)",
+        "gr_dout": "DOUT",
+        "gr_rxav": "RXAV",
+        "gr_rx_not": "RX değil",
+        "gr_rx_busy": "BUSY (J=START, K=END)",
+        "gr_rx_start": "START",
+        "gr_rx_two": "2",
+        "gr_rx_baud": "Baud Sayacı (2'den)",
+        "gr_rx_sample": "SAMPLE",
+        "gr_rx_bits": "Bit Sayacı (0-9)",
+        "gr_rx_last": "Sayı = 9",
+        "gr_rx_end": "END",
+        "gr_rx_sr": "RX Kaydırmalı Yazmacı (9)",
+        "gr_rx_join": "Veri Bitleri",
+        "gr_rx_data": "Veri Yazmacı",
+        "gr_rx_av": "RXAV (J=END, K=RD)"
+      }
+    },
+    "uart_gates_echo": {
+      "name": "Kapılarla UART, Adım 3: Yankı",
+      "description": "2. adımın alıcısı ve 1. adımın vericisi birlikte, yalnızca standart parçalarla: terminalin ekranına tıklayıp yazın, her tuş devreden geçip geri gelir (terminalin yerel yankısı kapalı). Bir bayt alınmışken (RXAV) ve verici boştayken (READY) VE kapısı tek bir darbe verir; bu darbe alıcı için RD, verici için WR'dir: veri yazmacındaki bayt vericinin DIN'i olur. UART parçasıyla kurulan aynı devre Terminal: UART Üzerinden Yankı örneğidir. Bkz. docs/uart-from-gates.tr.md.",
+      "labels": {
+        "ge_clk": "Saat (1 kHz)",
+        "ge_term": "Terminal",
+        "ge_echo": "RD = WR = RXAV · READY",
+        "ge_rx_busy": "RX BUSY",
+        "ge_rx_baud": "RX Baud Sayacı",
+        "ge_rx_bits": "RX Bit Sayacı",
+        "ge_rx_sr": "RX Kaydırmalı Yazmacı",
+        "ge_rx_data": "Alınan Bayt",
+        "ge_rx_av": "RXAV",
+        "ge_tx_busy": "TX BUSY",
+        "ge_tx_baud": "TX Baud Sayacı",
+        "ge_tx_bits": "TX Bit Sayacı",
+        "ge_tx_sr": "TX Çerçeve Yazmacı",
+        "ge_tx_out": "TX"
+      }
+    },
     "bus_split_join": {
       "name": "Çok Bitli: 8-Bit Veri Yolunu Bölme ve Birleştirme (Splitter)",
       "description": "8 bitlik bir veri yolu splitter ile iki 4 bitlik yarıma bölünür; her yarım 4 bitlik tek telle kendi Hex ekranına gider. Aynı yarımlar, batıya bakan bir splitter ile yer değiştirerek yeniden 8 bite birleştirilir (A5 → 5A). Splitter iki yönlüdür: aynı parça hem ayırır hem birleştirir.",

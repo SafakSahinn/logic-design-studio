@@ -338,6 +338,101 @@
         "vtt_mon": "VGA monitor"
       }
     },
+    "terminal_uart_hello": {
+      "name": "Terminal: a UART Sends \"Hello\" (Serial Monitor)",
+      "description": "A 7-bit counter steps a ROM that holds a message, one character a word (bit 8 marks a character, 0 ends it). While the word is a character and the UART's TX FIFO has room (TXRDY), the AND gate gives WR: the UART takes the byte on DIN and the counter moves on. The UART sends each byte as an 8N1 frame on TX, 4 clock cycles a bit; the Terminal's own UART receives it on RX and writes it on the screen. The message carries ANSI escape sequences (ESC[1;32m for bold green, ESC[0m to reset), so part of it is coloured. The button clears the counter, the UART and the screen and the message goes again. Click the terminal's screen and type: what you type goes back to the UART's RX FIFO (RXAV lights).",
+      "labels": {
+        "th_clk": "Clock (1 kHz)",
+        "th_again": "Send Again",
+        "th_vcc": "Count Up",
+        "th_cnt": "Character Counter",
+        "th_rom": "Message ROM",
+        "th_split": "Char / Valid",
+        "th_and": "WR = Valid · TXRDY",
+        "th_byte": "DIN",
+        "th_uart": "UART (4 cycles/bit)",
+        "th_term": "Terminal"
+      }
+    },
+    "terminal_uart_echo": {
+      "name": "Terminal: Echo Through a UART",
+      "description": "Click the terminal's screen and type. Each key goes out of the Terminal's TX as an 8N1 frame into the UART's RX; when the stop bit is in, the byte waits in the RX FIFO and RXAV turns on. The AND gate gives RD and WR on the same clock edge when a byte waits and the TX FIFO has room (TXRDY): the byte leaves the RX FIFO and goes into the TX FIFO through DOUT -> DIN, and the UART sends it back to the Terminal, which writes it on its screen (local echo is off, so what you see came back through the circuit). The oscilloscope shows the line from the terminal (1), the UART's sampling strobe SMP (2: one pulse in the middle of each bit) and the line back (3).",
+      "labels": {
+        "te_clk": "Clock (1 kHz)",
+        "te_and": "RD = WR = RXAV · TXRDY",
+        "te_byte": "Byte Received",
+        "te_uart": "UART (4 cycles/bit)",
+        "te_term": "Terminal",
+        "te_osc": "1 Terminal TX  2 SMP  3 UART TX"
+      }
+    },
+    "uart_gates_tx": {
+      "name": "UART From Gates, Step 1: Transmitter",
+      "description": "A UART transmitter built only from standard parts, sending the byte on the 8 switches to a Terminal at each press of the button (4 clock cycles a bit, 8N1). A D flip-flop and an AND gate turn a press into one WR pulse. BUSY is a J-K flip-flop: J = WR starts a frame only while idle, K = DONE ends it. START = WR · not BUSY loads the 10-stage shift register with the frame (stop 1, data bits 7..0, start 0 in the last stage, which drives OUT) and clears the counters. While BUSY the 2-bit baud counter counts 0-3; its carry at 3 and BUSY give TICK every 4 cycles: the register shifts the next bit out and the 4-bit bit counter counts. TICK at count 9 is DONE: the stop bit had its 4 cycles. TX = OUT + not BUSY, so the line rests at 1. The lamp shows READY (not BUSY). Its waveform is the UART part's, bit for bit. See docs/uart-from-gates.md.",
+      "labels": {
+        "gt_clk": "Clock (1 kHz)",
+        "gt_byte": "Byte to Send",
+        "gt_send": "Send",
+        "gt_edge": "Previous Press",
+        "gt_wr": "WR (One Pulse)",
+        "gt_ready": "READY",
+        "gt_term": "Terminal",
+        "gt_tx_busy": "BUSY (J=WR, K=DONE)",
+        "gt_tx_start": "START",
+        "gt_tx_baud": "Baud Counter (0-3)",
+        "gt_tx_tick": "TICK",
+        "gt_tx_bits": "Bit Counter (0-9)",
+        "gt_tx_last": "Count = 9",
+        "gt_tx_done": "DONE",
+        "gt_tx_dsplit": "Data Bits",
+        "gt_tx_sr": "Frame Shift Register (10)",
+        "gt_tx_out": "TX"
+      }
+    },
+    "uart_gates_rx": {
+      "name": "UART From Gates, Step 2: Receiver",
+      "description": "A UART receiver built only from standard parts: click the terminal's screen and type; each key arrives as an 8N1 frame (4 clock cycles a bit), shows on the probe (DOUT) and lights RXAV until you press Read. In idle a 0 on RX is a start bit: START = not RX · not BUSY sets BUSY (a J-K flip-flop) and loads the 2-bit baud counter with 2, so its carry comes 2 cycles later, in the middle of the start bit, and then every 4 cycles: SAMPLE = carry · BUSY. Each SAMPLE shifts RX into a 9-stage shift register and counts the bit counter (0 start, 1-8 data, 9 stop). SAMPLE at count 9 is END: the data register takes the 8 data bits from the shift register, RXAV turns on and BUSY clears. The terminal echoes locally, so you see what you typed. See docs/uart-from-gates.md.",
+      "labels": {
+        "gr_clk": "Clock (1 kHz)",
+        "gr_term": "Terminal (Local Echo)",
+        "gr_read": "Read (RD)",
+        "gr_dout": "DOUT",
+        "gr_rxav": "RXAV",
+        "gr_rx_not": "not RX",
+        "gr_rx_busy": "BUSY (J=START, K=END)",
+        "gr_rx_start": "START",
+        "gr_rx_two": "2",
+        "gr_rx_baud": "Baud Counter (from 2)",
+        "gr_rx_sample": "SAMPLE",
+        "gr_rx_bits": "Bit Counter (0-9)",
+        "gr_rx_last": "Count = 9",
+        "gr_rx_end": "END",
+        "gr_rx_sr": "RX Shift Register (9)",
+        "gr_rx_join": "Data Bits",
+        "gr_rx_data": "Data Register",
+        "gr_rx_av": "RXAV (J=END, K=RD)"
+      }
+    },
+    "uart_gates_echo": {
+      "name": "UART From Gates, Step 3: Echo",
+      "description": "The receiver of step 2 and the transmitter of step 1 together, from standard parts only: click the terminal's screen and type, and each key comes back through the circuit (the terminal's local echo is off). When a byte was received (RXAV) and the transmitter is idle (READY), the AND gate gives one pulse that is both RD for the receiver and WR for the transmitter: the data register's byte becomes the transmitter's DIN. The same circuit with the UART part is the Terminal: Echo Through a UART example. See docs/uart-from-gates.md.",
+      "labels": {
+        "ge_clk": "Clock (1 kHz)",
+        "ge_term": "Terminal",
+        "ge_echo": "RD = WR = RXAV · READY",
+        "ge_rx_busy": "RX BUSY",
+        "ge_rx_baud": "RX Baud Counter",
+        "ge_rx_bits": "RX Bit Counter",
+        "ge_rx_sr": "RX Shift Register",
+        "ge_rx_data": "Received Byte",
+        "ge_rx_av": "RXAV",
+        "ge_tx_busy": "TX BUSY",
+        "ge_tx_baud": "TX Baud Counter",
+        "ge_tx_bits": "TX Bit Counter",
+        "ge_tx_sr": "TX Frame Register",
+        "ge_tx_out": "TX"
+      }
+    },
     "bus_split_join": {
       "name": "Multi-Bit: Splitting and Joining an 8-Bit Bus (Splitter)",
       "description": "A splitter divides an 8-bit bus into two 4-bit halves; each half goes over a single 4-bit wire to its own hex display. A west-facing splitter joins the same halves back into 8 bits with their places swapped (A5 → 5A). The splitter works both ways: the same part both splits and joins.",

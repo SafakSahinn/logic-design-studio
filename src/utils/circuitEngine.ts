@@ -67,6 +67,7 @@ import { handCopies } from './handedCopies';
 import { configureG3d } from '../parts/graphics3d/model';
 import { g3dDemoProgram } from '../parts/graphics3d/demo';
 import { vgaTestPatternPreset, vgaTextDemoPreset, vgaTextGatesPreset, vgaTimingGatesPreset } from '../presets/vga';
+import { terminalEchoPreset, terminalHelloPreset, uartGatesEchoPreset, uartGatesRxPreset, uartGatesTxPreset } from '../parts/terminal/demo';
 export {
   ALU_OP_BITS,
   ALU_OPS,
@@ -3650,6 +3651,12 @@ const RAW_CIRCUIT_PRESETS: RawPreset[] = [
   { id: 'vga_text_demo', category: 'music_graphics', timing: 'fast', ...vgaTextDemoPreset() },
   { id: 'vga_timing_gates', category: 'music_graphics', timing: 'fast', ...vgaTimingGatesPreset() },
   { id: 'vga_text_gates', category: 'music_graphics', timing: 'fast', ...vgaTextGatesPreset() },
+  // UART and Terminal (serial monitor), and a UART built from standard parts in three steps
+  { id: 'terminal_uart_hello', category: 'music_graphics', ...terminalHelloPreset() },
+  { id: 'terminal_uart_echo', category: 'music_graphics', ...terminalEchoPreset() },
+  { id: 'uart_gates_tx', category: 'music_graphics', ...uartGatesTxPreset() },
+  { id: 'uart_gates_rx', category: 'music_graphics', ...uartGatesRxPreset() },
+  { id: 'uart_gates_echo', category: 'music_graphics', ...uartGatesEchoPreset() },
   busSplitJoinPreset(),
   busAluPreset(),
   busSignExtendPreset(),
