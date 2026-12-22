@@ -632,6 +632,11 @@ export interface CircuitPreset {
    * ones the library does not have yet, as opening a project file does
    */
   subcircuits?: CustomSubcircuit[];
+  /**
+   * The simulation timing the preset opens in. Video circuits (VGA) need fast mode on the compiled kernel to show
+   * a picture at all; without it the preset keeps the user's current timing.
+   */
+  timing?: 'unit' | 'timed' | 'fast';
 }
 
 // Truth-table output cell: '-' = don't care (output X or Z),

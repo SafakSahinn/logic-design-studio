@@ -5042,6 +5042,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     setAnnotations([]);
     setSelectedAnnotationId(null);
 
+    // A preset may name the timing it needs (video circuits run in fast mode on the compiled kernel)
+    if (preset.timing && preset.timing !== simSettings.timing) changeSimSettings({ timing: preset.timing });
+
     // If preset is music or graphics, set appropriate clock tempo & auto-run
     const clkComp = preset.components.find((c) => c.type === 'clock');
     if (preset.category === 'music_graphics' || presetId.includes('chiptune')) {
@@ -5053,7 +5056,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           ? 'toast.gpuLoaded'
           : preset.id === 'graphics3d_shapes_demo'
             ? 'toast.graphics3dLoaded'
-            : 'toast.musicLoaded';
+            : preset.id.startsWith('vga_')
+              ? 'toast.vgaLoaded'
+              : 'toast.musicLoaded';
       showToast(tc(toastKey, { targetHz }));
     }
   };
