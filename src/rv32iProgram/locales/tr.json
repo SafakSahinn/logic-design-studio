@@ -203,6 +203,10 @@
     "cube3d": {
       "name": "3B Döndür",
       "description": "Bir 3B şekli oklarla döndür; A çizim biçimini, B şekli değiştirir"
+    },
+    "bricks": {
+      "name": "Tuğlalar (C++)",
+      "description": "C++ ile tuğla kırma oyunu (sınıflar, sanal fonksiyonlar, şablon, lambda): SOL / SAĞ raketi oynatır, A topu atar"
     }
   }
 }

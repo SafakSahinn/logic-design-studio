@@ -203,6 +203,10 @@
     "cube3d": {
       "name": "3D Turn",
       "description": "Turn a 3D shape with the arrows; A changes how it is drawn, B the shape"
+    },
+    "bricks": {
+      "name": "Bricks (C++)",
+      "description": "A brick-breaking game in C++ (classes, virtual functions, a template, lambdas): LEFT / RIGHT move the paddle, A serves"
     }
   }
 }

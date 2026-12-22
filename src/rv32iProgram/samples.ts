@@ -1,11 +1,12 @@
-// The sample programs of the C / C++ program window (v2.0 step D): small ones for the RV32I template, and two games
-// and two programs of the 3D graphics chip for the RV32I Game Console. A sample replaces the program's files
+// The sample programs of the C / C++ program window (v2.0 step D): small ones for the RV32I template, games for the
+// RV32I Game Console (Bricks in C++) and two programs of the 3D graphics chip. A sample replaces the program's files
 // (ProgramDialog asks first); `preset` is the circuit it needs (the game console has all of the template's I/O too,
 // so every sample runs there).
 import type { Rv32iProgram } from './model';
 import { RV32I_DEFAULT_OPTIMIZATION } from './model';
 import { BLOCKS_C } from './samples/blocks';
 import { CUBE3D_C, SHAPES3D_C } from './samples/graphics3d';
+import { BRICKS_CPP } from './samples/bricks';
 import { SNAKE_C } from './samples/snake';
 import { FIBONACCI_C, HELLO_C, SWITCHES_C } from './samples/small';
 
@@ -20,11 +21,11 @@ export interface Rv32iSample {
   preset: Rv32iSamplePreset;
 }
 
-const sample = (id: string, preset: Rv32iSamplePreset, text: string): Rv32iSample => ({
+const sample = (id: string, preset: Rv32iSamplePreset, text: string, name = 'main.c'): Rv32iSample => ({
   id,
   nameKey: `samples.${id}.name`,
   descriptionKey: `samples.${id}.description`,
-  files: [{ name: 'main.c', text }],
+  files: [{ name, text }],
   preset,
 });
 
@@ -36,6 +37,7 @@ export const RV32I_SAMPLES: readonly Rv32iSample[] = [
   sample('blocks', 'rv32i_game', BLOCKS_C),
   sample('shapes3d', 'rv32i_game', SHAPES3D_C),
   sample('cube3d', 'rv32i_game', CUBE3D_C),
+  sample('bricks', 'rv32i_game', BRICKS_CPP, 'main.cpp'),
 ];
 
 export const rv32iSample = (id: string): Rv32iSample | undefined => RV32I_SAMPLES.find((s) => s.id === id);
