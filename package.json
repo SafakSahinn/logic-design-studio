@@ -33,6 +33,7 @@
     "test:graphics3d": "node tests/graphics3d/run.mjs",
     "test:vga": "node tests/vga/run.mjs",
     "test:terminal": "node tests/terminal/run.mjs",
+    "test:tilesprite": "node tests/tilesprite/run.mjs",
     "test:gui-perf": "node tests/gui-perf/run.mjs",
     "test:media-convert": "node tests/media-convert/run.mjs",
     "fetch:web-clang": "node scripts/fetch-web-clang.mjs",
