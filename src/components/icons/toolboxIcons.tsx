@@ -152,20 +152,20 @@ const GLOSSY_ICONS: Record<string, (p: string) => ReactNode> = {
           <stop offset="100%" stopColor="#C2410C" />
         </radialGradient>
       </defs>
-      <g stroke="#7C2D12" strokeWidth="3.6" strokeLinecap="round">
+      <g stroke="#7C2D12" strokeWidth="4.3" strokeLinecap="round">
         <line x1="2" y1="14" x2="5" y2="14" />
         <line x1="8.7" y1="12.8" x2="16.5" y2="7.5" />
         <line x1="19" y1="14" x2="22" y2="14" />
       </g>
-      <g stroke={`url(#${p}main)`} strokeWidth="1.9" strokeLinecap="round">
+      <g stroke={`url(#${p}main)`} strokeWidth="2.6" strokeLinecap="round">
         <line x1="2" y1="14" x2="5" y2="14" />
         <line x1="8.7" y1="12.8" x2="16.5" y2="7.5" />
         <line x1="19" y1="14" x2="22" y2="14" />
       </g>
-      <line x1="9.2" y1="12" x2="15.8" y2="7.5" stroke="#FFFFFF" strokeOpacity="0.6" strokeWidth="0.65" strokeLinecap="round" />
-      <circle cx="7" cy="14" r="2.5" fill={`url(#${p}node)`} stroke="#7C2D12" strokeWidth="1.1" />
+      <line x1="9.2" y1="12" x2="15.8" y2="7.5" stroke="#FFFFFF" strokeOpacity="0.6" strokeWidth="0.8" strokeLinecap="round" />
+      <circle cx="7" cy="14" r="2.8" fill={`url(#${p}node)`} stroke="#7C2D12" strokeWidth="1.2" />
       <circle cx="6.2" cy="13.2" r="0.7" fill="#FFFFFF" fillOpacity="0.75" />
-      <circle cx="17" cy="14" r="2.5" fill={`url(#${p}node)`} stroke="#7C2D12" strokeWidth="1.1" />
+      <circle cx="17" cy="14" r="2.8" fill={`url(#${p}node)`} stroke="#7C2D12" strokeWidth="1.2" />
       <circle cx="16.2" cy="13.2" r="0.7" fill="#FFFFFF" fillOpacity="0.75" />
     </>
   ),
@@ -177,7 +177,7 @@ const GLOSSY_ICONS: Record<string, (p: string) => ReactNode> = {
           <stop offset="48%" stopColor="#3B82F6" />
           <stop offset="100%" stopColor="#1D4ED8" />
         </linearGradient>
-        <linearGradient id={`${p}pin`} x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`${p}pin`} x1="0" y1="3" x2="0" y2="21" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#E0F2FE" />
           <stop offset="100%" stopColor="#60A5FA" />
         </linearGradient>
@@ -205,7 +205,7 @@ const GLOSSY_ICONS: Record<string, (p: string) => ReactNode> = {
           <stop offset="50%" stopColor="#C026D3" />
           <stop offset="100%" stopColor="#7E22CE" />
         </linearGradient>
-        <linearGradient id={`${p}pin`} x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`${p}pin`} x1="0" y1="3" x2="0" y2="21" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#FAE8FF" />
           <stop offset="100%" stopColor="#D946EF" />
         </linearGradient>
@@ -270,7 +270,7 @@ const GLOSSY_ICONS: Record<string, (p: string) => ReactNode> = {
           <stop offset="50%" stopColor="#06B6D4" />
           <stop offset="100%" stopColor="#0E7490" />
         </linearGradient>
-        <linearGradient id={`${p}pin`} x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`${p}pin`} x1="0" y1="3" x2="0" y2="21" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#CFFAFE" />
           <stop offset="100%" stopColor="#22D3EE" />
         </linearGradient>
@@ -358,9 +358,9 @@ const GLOSSY_ICONS: Record<string, (p: string) => ReactNode> = {
     <>
       <defs>
         <linearGradient id={`${p}bracket`} x1="3" y1="6" x2="21" y2="18" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#E2E8F0" />
-          <stop offset="50%" stopColor="#64748B" />
-          <stop offset="100%" stopColor="#334155" />
+          <stop offset="0%" stopColor="#F8FAFC" />
+          <stop offset="50%" stopColor="#94A3B8" />
+          <stop offset="100%" stopColor="#475569" />
         </linearGradient>
         <linearGradient id={`${p}slash`} x1="14" y1="5" x2="10" y2="19" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#BAE6FD" />
@@ -389,21 +389,21 @@ const GLOSSY_ICONS: Record<string, (p: string) => ReactNode> = {
     <>
       <defs>
         <linearGradient id={`${p}body`} x1="5" y1="5" x2="19" y2="19" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#6366F1" />
-          <stop offset="50%" stopColor="#3730A3" />
-          <stop offset="100%" stopColor="#1E1B4B" />
+          <stop offset="0%" stopColor="#A5B4FC" />
+          <stop offset="50%" stopColor="#6366F1" />
+          <stop offset="100%" stopColor="#4338CA" />
         </linearGradient>
         <linearGradient id={`${p}core`} x1="9" y1="9" x2="15" y2="15" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#93C5FD" />
-          <stop offset="55%" stopColor="#3B82F6" />
-          <stop offset="100%" stopColor="#1D4ED8" />
+          <stop offset="0%" stopColor="#E0F2FE" />
+          <stop offset="55%" stopColor="#38BDF8" />
+          <stop offset="100%" stopColor="#0284C7" />
         </linearGradient>
-        <linearGradient id={`${p}pin`} x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={`${p}pin`} x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#FEF08A" />
           <stop offset="100%" stopColor="#D97706" />
         </linearGradient>
       </defs>
-      <g stroke="#0F172A" strokeWidth="2.9" strokeLinecap="round">
+      <g stroke="#0F172A" strokeWidth="3.3" strokeLinecap="round">
         <line x1="8" y1="2.2" x2="8" y2="5" />
         <line x1="12" y1="2.2" x2="12" y2="5" />
         <line x1="16" y1="2.2" x2="16" y2="5" />
@@ -417,7 +417,7 @@ const GLOSSY_ICONS: Record<string, (p: string) => ReactNode> = {
         <line x1="19" y1="12" x2="21.8" y2="12" />
         <line x1="19" y1="16" x2="21.8" y2="16" />
       </g>
-      <g stroke={`url(#${p}pin)`} strokeWidth="1.5" strokeLinecap="round">
+      <g stroke={`url(#${p}pin)`} strokeWidth="1.9" strokeLinecap="round">
         <line x1="8" y1="2.2" x2="8" y2="5" />
         <line x1="12" y1="2.2" x2="12" y2="5" />
         <line x1="16" y1="2.2" x2="16" y2="5" />
@@ -445,7 +445,7 @@ const GLOSSY_ICONS: Record<string, (p: string) => ReactNode> = {
           <stop offset="48%" stopColor="#D97706" />
           <stop offset="100%" stopColor="#78350F" />
         </linearGradient>
-        <linearGradient id={`${p}pin`} x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`${p}pin`} x1="0" y1="3" x2="0" y2="21" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#F8FAFC" />
           <stop offset="100%" stopColor="#94A3B8" />
         </linearGradient>
@@ -458,7 +458,7 @@ const GLOSSY_ICONS: Record<string, (p: string) => ReactNode> = {
         <line x1="18" y1="12" x2="21.6" y2="12" />
         <line x1="18" y1="16.5" x2="21.6" y2="16.5" />
       </g>
-      <g stroke={`url(#${p}pin)`} strokeWidth="1.7" strokeLinecap="round">
+      <g stroke={`url(#${p}pin)`} strokeWidth="2" strokeLinecap="round">
         <line x1="2.4" y1="7.5" x2="6" y2="7.5" />
         <line x1="2.4" y1="12" x2="6" y2="12" />
         <line x1="2.4" y1="16.5" x2="6" y2="16.5" />
