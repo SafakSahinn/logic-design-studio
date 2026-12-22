@@ -23,6 +23,8 @@ import { TTL_CHIPS } from '../../src/parts/ttl/chips';
 import { configureTtlPins, placeTtlPins } from '../../src/parts/ttl/model';
 import { configureVideoPins, VIDEO_COLOR_MODELS, VIDEO_PAGE_SIZE, videoPinKey } from '../../src/parts/rgbVideo/model';
 import { configureIo5Pins } from '../../src/parts/shared/io5';
+// Slider, matrix keypad, pass and two-way switch (xin*)
+import { configureExtraSwitch, configureSlider, setKeypadKey, setSliderPosition, sliderPosition } from '../../src/parts';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { setIcWarmStarts } from '../../src/kernel/ic';
 import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit, subcircuitIsPure } from '../../src/utils/subcircuitManager';
@@ -653,6 +655,191 @@ const dipCases: string[] = [];
 }
 
 /**
+ * Slider, matrix keypad, pass switch and two-way switch wired by hand: each runs its own simulate on the kernel. The
+ * knob moves, keys go down and up (two in one column now and then) and levers flip between runs, as the canvas does;
+ * the inputs read a clock, T flip-flops, a constant, an open pin, two drivers or nothing, and two pass switches drive
+ * one bus.
+ */
+const xinCases: string[] = [];
+{
+  let n = 0;
+  const kase = (title: string, build: (at: (type: string) => C, link: (from: C, o: number, to: C, i: number) => void) => [C[], Between | undefined]) => {
+    resetDet(281000 + n);
+    const p = `xin${n++}`;
+    let i = 0;
+    const at = (type: string) => createComponentInstance(type as never, 800 + 400 * i, 400 * (1 + (i++ % 3)), undefined, `${p}_${type}${i}`);
+    const wires: W[] = [];
+    const link = (from: C, o: number, to: C, ii: number) =>
+      wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[ii].id, value: 0 } as W);
+    const [comps, between] = build(at, link);
+    const name = `${p} ${title} [${[...new Set(comps.map((c) => c.type))].join(',')}]`;
+    xinCases.push(name);
+    runCase(name, comps, wires, 24, between);
+  };
+  const only = (id: string, f: (c: C, tick: number) => C): Between => (tick, cs) => cs.map((c) => (c.id === id ? f(c, tick) : c));
+
+  // Slider: 1, 3 and 8 bits, either direction, never moved or at a place; the knob still, or moved every other tick
+  for (const width of [1, 3, 8])
+    for (const rtl of [false, true])
+      for (const move of ['none', 'step', 'jump'] as const)
+        kase(`slider w${width} ${rtl ? 'rtl' : 'ltr'} move=${move}`, (at, link) => {
+          let sl = updatePinPositions(configureSlider(at('slider'), { width, rtl }));
+          if (move !== 'none') sl = setSliderPosition(sl, 37);
+          const probe = setBitWidth(at('probe'), width);
+          const led = setBitWidth(at('led'), width);
+          const clk = at('clock');
+          const and = setBitWidth(at('and'), width);
+          const sw = { ...setBitWidth(at('switch'), width), state: { on: true, inputValue: 2 ** width - 1 } } as C;
+          const d = at('flipFlopD');
+          const comps = [clk, sl, probe, led, and, sw, d];
+          link(sl, 0, probe, 0);
+          link(sl, 0, led, 0);
+          link(sl, 0, and, 0);
+          link(sw, 0, and, 1);
+          if (width === 1) {
+            link(sl, 0, d, 0);
+            link(clk, 0, d, 1);
+          }
+          const between =
+            move === 'none'
+              ? undefined
+              : only(sl.id, (c, tick) => (move === 'step' ? (tick % 2 === 0 ? setSliderPosition(c, sliderPosition(c) + 23) : c) : setSliderPosition(c, (tick * 97) % 256)));
+          return [comps, between];
+        });
+
+  // Matrix keypad: raw and PmodKYPD; the rows from the clock, a T flip-flop, a constant 0 / 1 and an open pin, or
+  // E (two drivers); keys still, one key down and up, or several (two in a column) changing every tick
+  for (const mode of ['raw', 'pmod'] as const)
+    for (const rows of ['mixed', 'e'] as const)
+      for (const keys of ['none', 'held', 'one', 'many'] as const)
+        kase(`keypad ${mode} rows=${rows} keys=${keys}`, (at, link) => {
+          let kp = updatePinPositions(configureIo5Pins(at('matrixKeypad'), { keypadMode: mode }));
+          if (keys === 'held') kp = setKeypadKey(setKeypadKey(kp, 0, 0, true), 2, 3, true);
+          const clk = at('clock');
+          const vcc = at('vcc');
+          const t1 = at('flipFlopT');
+          const c0 = at('constant');
+          const c1 = { ...at('constant'), state: { constValue: 1, on: true } } as C;
+          const comps = [clk, vcc, t1, c0, c1, kp];
+          link(vcc, 0, t1, 0);
+          link(clk, 0, t1, 1);
+          link(clk, 0, kp, 0);
+          link(t1, 0, kp, 1);
+          if (rows === 'e') {
+            link(c0, 0, kp, 2);
+            link(c1, 0, kp, 2);
+          } else link(c1, 0, kp, 2);
+          // (row 3 is open)
+          const d = at('flipFlopD');
+          const xor = at('xor');
+          comps.push(d, xor);
+          link(kp, 0, d, 0);
+          link(clk, 0, d, 1);
+          link(kp, 1, xor, 0);
+          link(kp, 2, xor, 1);
+          for (let col = 0; col < 4; col++) {
+            const probe = at(col % 2 ? 'probe' : 'led');
+            comps.push(probe);
+            link(kp, col, probe, 0);
+          }
+          const between =
+            keys === 'one'
+              ? only(kp.id, (c, tick) => (tick % 2 === 0 ? setKeypadKey(c, (tick >> 1) % 4, (tick >> 2) % 4, (tick & 2) === 0) : c))
+              : keys === 'many'
+                ? only(kp.id, (c, tick) => {
+                    let next = setKeypadKey(c, tick % 4, tick % 4, tick % 3 !== 0);
+                    next = setKeypadKey(next, (tick + 1) % 4, 1, tick % 2 === 0);
+                    return setKeypadKey(next, (tick + 2) % 4, 1, tick % 5 !== 0);
+                  })
+                : undefined;
+          return [comps, between];
+        });
+
+  // Pass switch: 1 and 4 bits, the input from the clock (a T flip-flop's count when wide), a constant, an open input
+  // or none wired; closed or open, flipped every other tick; a second one on the same bus, flipped against it
+  for (const width of [1, 4])
+    for (const src of ['clock', 'const', 'open', 'none'] as const)
+      for (const lever of ['open', 'closed', 'flip'] as const)
+        kase(`pass w${width} in=${src} lever=${lever}`, (at, link) => {
+          const ps = { ...updatePinPositions(configureExtraSwitch(at('passSwitch'), { width })), state: { switchClosed: lever === 'closed' } } as C;
+          const ps2 = { ...updatePinPositions(configureExtraSwitch(at('passSwitch'), { width })), state: { switchClosed: true } } as C;
+          const clk = at('clock');
+          const sw = { ...setBitWidth(at('switch'), width), state: { on: true, inputValue: 5 } } as C;
+          const cst = { ...setBitWidth(at('constant'), width), state: { constValue: 2 ** width - 2, on: true } } as C;
+          const open = setBitWidth(at('triState'), width);
+          const probe = setBitWidth(at('probe'), width);
+          const led = setBitWidth(at('led'), width);
+          const comps = [clk, sw, cst, open, ps, ps2, probe, led];
+          if (src === 'clock') {
+            if (width === 1) link(clk, 0, ps, 0);
+            else {
+              // A counter counting up on the clock (d, clk, clr, ld, ct, ud)
+              const ctr = updatePinPositions(configureMemPins(at('counter'), { width }));
+              const vcc = at('vcc');
+              const gnd = at('gnd');
+              comps.push(ctr, vcc, gnd);
+              link(clk, 0, ctr, 1);
+              link(gnd, 0, ctr, 2);
+              link(gnd, 0, ctr, 3);
+              link(vcc, 0, ctr, 4);
+              link(vcc, 0, ctr, 5);
+              link(ctr, 1, ps, 0);
+            }
+          } else if (src === 'const') link(cst, 0, ps, 0);
+          else if (src === 'open') link(open, 0, ps, 0);
+          link(sw, 0, ps2, 0);
+          link(ps, 0, probe, 0);
+          link(ps2, 0, probe, 0);
+          link(ps, 0, led, 0);
+          if (width === 1) {
+            const d = at('flipFlopD');
+            comps.push(d);
+            link(ps, 0, d, 0);
+            link(clk, 0, d, 1);
+          }
+          const flip = (c: C) => ({ ...c, state: { ...c.state, switchClosed: !c.state.switchClosed } });
+          const between: Between | undefined =
+            lever === 'flip'
+              ? (tick, cs) => cs.map((c) => (tick % 2 === 0 && c.id === ps.id ? flip(c) : tick % 3 === 0 && c.id === ps2.id ? flip(c) : c))
+              : undefined;
+          return [comps, between];
+        });
+
+  // Two-way switch: one input to two outputs and two inputs to one, 1 and 4 bits; the inputs from the clock /
+  // a switch, a constant or nothing; the lever still on either side or flipped every other tick
+  for (const mode of ['1in2out', '2in1out'] as const)
+    for (const width of [1, 4])
+      for (const wired of ['both', 'one'] as const)
+        for (const lever of ['first', 'second', 'flip'] as const)
+          kase(`twoWay ${mode} w${width} wired=${wired} lever=${lever}`, (at, link) => {
+            const tw = updatePinPositions(configureExtraSwitch(at('twoWaySwitch'), { width, mode }));
+            const two = { ...tw, state: { ...tw.state, switchClosed: lever === 'second' } };
+            const clk = at('clock');
+            const sw = { ...setBitWidth(at('switch'), width), state: { on: true, inputValue: 6 } } as C;
+            const cst = { ...setBitWidth(at('constant'), width), state: { constValue: 1, on: true } } as C;
+            const comps = [clk, sw, cst, two];
+            const a: [C, number] = width === 1 ? [clk, 0] : [sw, 0];
+            link(a[0], a[1], two, 0);
+            if (two.inputs.length > 1 && wired === 'both') link(cst, 0, two, 1);
+            for (let o = 0; o < two.outputs.length; o++) {
+              const probe = setBitWidth(at(o ? 'led' : 'probe'), width);
+              comps.push(probe);
+              link(two, o, probe, 0);
+              if (wired === 'both' && mode === '1in2out' && o === 1) link(cst, 0, probe, 0);
+            }
+            if (width === 1) {
+              const t = at('flipFlopT');
+              comps.push(t);
+              link(two, 0, t, 0);
+              link(clk, 0, t, 1);
+            }
+            const between =
+              lever === 'flip' ? only(two.id, (c, tick) => (tick % 2 === 0 ? { ...c, state: { ...c.state, switchClosed: !c.state.switchClosed } } : c)) : undefined;
+            return [comps, between];
+          });
+}
+
+/**
  * Tri-state buses wired by hand (A-1c-6b): 2 to 4 controlled buffers / inverters drive one bus, their enables from the
  * clock, T flip-flops dividing it, their inverses, switches, an open pin or a constant E source, so the bus is driven
  * by one, by none (floating) or by several (a conflict); a probe, an LED or a gate and a D flip-flop (an LED when
@@ -1066,6 +1253,14 @@ for (const g of A1C_GROUPS) {
   const n = unsupported.filter((u) => dipCases.includes(u)).length;
   if (n > 0) {
     console.log(`  dip: ${n} of ${dipCases.length} circuits not supported`);
+    process.exitCode = 1;
+  }
+}
+// The slider, matrix keypad, pass and two-way switch have kernel hooks: their circuits must all reach the kernel
+{
+  const n = unsupported.filter((u) => xinCases.includes(u)).length;
+  if (n > 0) {
+    console.log(`  xin: ${n} of ${xinCases.length} circuits not supported`);
     process.exitCode = 1;
   }
 }
