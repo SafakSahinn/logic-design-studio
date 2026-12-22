@@ -11,7 +11,10 @@ import { rv32iTemplate, type Rv32iTemplate } from '../../src/presets/rv32i/templ
 import { rv32iGame } from '../../src/presets/rv32i/game';
 import { rv32iReferenceCpu, rv32iSkeleton } from '../../src/presets/rv32i/skeleton';
 import { findRv32iTemplate } from '../../src/rv32iProgram/load';
-import { RV32I_SAMPLES, rv32iSample } from '../../src/rv32iProgram/samples';
+import { RV32I_SAMPLES, programIsUserWork, rv32iSample, sampleProgram } from '../../src/rv32iProgram/samples';
+import { defaultProgram } from '../../src/rv32iProgram/model';
+import en from '../../src/rv32iProgram/locales/en.json';
+import tr from '../../src/rv32iProgram/locales/tr.json';
 import { Machine, cellsOf, compile, outputOf, repoRoot, screenText } from './harness';
 
 type C = CircuitComponentInstance;
@@ -251,6 +254,16 @@ async function samples() {
     notes.push(`switches ${m.cycles} cycles`);
   }
   check(RV32I_SAMPLES.length >= 5 && RV32I_SAMPLES.every((s) => s.files.length > 0), 'samples: the list');
+  // the picker asks before replacing work of the user's own only
+  const def = defaultProgram();
+  const snakeProgram = sampleProgram(rv32iSample('snake')!);
+  check(!programIsUserWork(def, def) && !programIsUserWork(snakeProgram, def) && !programIsUserWork({ ...def, files: [] }, def), 'samples: the default program or a sample counts as work');
+  check(programIsUserWork({ ...snakeProgram, files: [{ name: 'main.c', text: snakeProgram.files[0].text + '// mine\n' }] }, def), 'samples: an edited file does not count as work');
+  // every text in both languages
+  const has = (dict: unknown, key: string) => typeof key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], dict) === 'string';
+  for (const sm of RV32I_SAMPLES)
+    for (const key of [sm.nameKey, sm.descriptionKey]) check(has(en, key) && has(tr, key), `samples: no text ${key} in en / tr`);
+  for (const key of ['pick', 'title', 'gameMark', 'confirm', 'replace', 'loaded', 'loadedGame']) check(has(en, `samples.${key}`) && has(tr, `samples.${key}`), `samples: no text samples.${key} in en / tr`);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
