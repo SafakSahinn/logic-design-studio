@@ -3,7 +3,8 @@
 // rolldown and runs each rep in a process of its own, one after another; prints the median of the reps.
 // To compare two builds on a busy machine, save a bundle of one and run it interleaved with the other:
 //   npm run bench:games -- --save=<file>     (bundle the tree as it is now into <file>, run nothing)
-//   npm run bench:games -- --ab=<file>       (A: the saved bundle, B: the tree as it is now; reps alternate A, B)
+//   npm run bench:games -- --ab=<file>       (A: the saved bundle, B: the tree as it is now; A, B, then B, A)
+// B/A: the median of the reps' ratios of B to A (each pair runs back to back, so it shares the load of the moment).
 // Other options: --reps=5 --games=snake,blocks --warm=1700 --batches=60 --batch=170
 // Prints SKIP and exits with 0 when no clang is installed.
 import { spawnSync } from 'node:child_process';
@@ -40,7 +41,8 @@ if (!probe.available || (clang && probe.clang !== clang)) {
       const states = new Map();
       for (let r = 0; r < reps; r++)
         for (const game of games)
-          for (const [name, file] of builds) {
+          // (A first in even reps, B first in odd ones)
+          for (const [name, file] of r % 2 ? [...builds].reverse() : builds) {
             const p = spawnSync(process.execPath, [...(opt.prof ? ['--cpu-prof', `--cpu-prof-dir=${resolve(opt.prof)}`] : []), file, root, game, ...args], { encoding: 'utf8', windowsHide: true });
             if (p.status !== 0) throw new Error(`${name} ${game} failed:\n${p.stdout}${p.stderr}`);
             const res = JSON.parse(p.stdout.trim().split('\n').pop());
@@ -55,7 +57,10 @@ if (!probe.available || (clang && probe.clang !== clang)) {
       console.log(`median of ${reps}:`);
       for (const game of games) {
         const line = builds.map(([name]) => `${name || 'rate'} ${median(rates.get(`${game}${name && ' ' + name}`)).toFixed(0)}`).join('  ');
-        const gain = opt.ab ? `  B/A ${((median(rates.get(`${game} B`)) / median(rates.get(`${game} A`)) - 1) * 100).toFixed(1)}%` : '';
+        // Each rep's B over its A (run one after the other, they share the machine's load): the median of those ratios
+        const a = rates.get(`${game} A`);
+        const ratios = opt.ab ? rates.get(`${game} B`).map((b, i) => b / a[i]) : [];
+        const gain = opt.ab ? `  B/A ${((median(ratios) - 1) * 100).toFixed(1)}% (median of the reps' ratios; ratio of medians ${((median(rates.get(`${game} B`)) / median(a) - 1) * 100).toFixed(1)}%)` : '';
         console.log(`  ${game}: ${line} cycles/s${gain}`);
       }
     }
