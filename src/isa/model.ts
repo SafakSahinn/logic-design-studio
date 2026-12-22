@@ -22,6 +22,11 @@ export interface IsaFile {
   /** Instruction width in bits (8..32, a multiple of 8) */
   wordBits: number;
   endian?: 'little' | 'big';
+  /**
+   * What one address step is: 'byte' (default; a word takes wordBits / 8 addresses) or 'word' (memory of whole
+   * words: each instruction takes one address, so pc-relative offsets and labels count words)
+   */
+  addressUnit?: 'byte' | 'word';
   registers: {
     count: number;
     /** Display name of each register, in number order (the disassembler shows these) */
@@ -158,6 +163,10 @@ export interface IsaModel {
   name: string;
   wordBits: number;
   wordBytes: number;
+  /** Addresses one instruction word takes: wordBytes, or 1 for a word-addressed set */
+  wordUnits: number;
+  /** Bits of one address step: 8, or wordBits for a word-addressed set */
+  unitBits: number;
   littleEndian: boolean;
   registerCount: number;
   /** Display names by number */
@@ -294,6 +303,10 @@ export function compileIsa(file: IsaFile): IsaModel {
   if (!Number.isInteger(wordBits) || wordBits < 8 || wordBits > 32 || wordBits % 8 !== 0) {
     throw new IsaFileError('wordBits', 'must be 8, 16, 24 or 32');
   }
+  if (file.addressUnit !== undefined && file.addressUnit !== 'byte' && file.addressUnit !== 'word') {
+    throw new IsaFileError('addressUnit', 'must be "byte" or "word"');
+  }
+  const wordUnits = file.addressUnit === 'word' ? 1 : wordBits / 8;
   // registers
   const r = file.registers;
   if (!r || !Number.isInteger(r.count) || r.count < 1 || r.count > 1024) throw new IsaFileError('registers.count', 'must be 1..1024');
@@ -523,6 +536,8 @@ export function compileIsa(file: IsaFile): IsaModel {
     name: String(file.name ?? 'ISA'),
     wordBits,
     wordBytes: wordBits / 8,
+    wordUnits,
+    unitBits: file.addressUnit === 'word' ? wordBits : 8,
     littleEndian: (file.endian ?? 'little') === 'little',
     registerCount: r.count,
     registerNames,

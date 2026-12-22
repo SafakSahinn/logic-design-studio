@@ -115,7 +115,7 @@ export function formatOperand(model: IsaModel, type: OperandType, v: number, pc:
     case 'hex':
       return '0x' + (v >>> 0).toString(16);
     case 'pcrel':
-      return '0x' + ((pc + v) >>> 0).toString(16).padStart(8, '0');
+      return '0x' + ((pc + v) >>> 0).toString(16).padStart(model.wordUnits === 1 ? Math.max(4, model.wordBits / 4) : 8, '0');
     case 'set': {
       const n = type.letters.length;
       let s = '';
