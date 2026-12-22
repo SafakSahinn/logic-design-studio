@@ -245,6 +245,7 @@ npm run test:rv32i-debug        # debugger breakpoints and steps against the ref
 npm run test:rv32i-games        # the game console, the games and the build-it-yourself skeleton
 npm run test:own-isa            # own-ISA assembler and C subset compiler
 npm run test:own-isa-circuit    # the LDS-16 sample programs on the LDS-16 circuit
+npm run test:preset-layout      # no two parts or labels of an example circuit overlap
 npm run bench           # simulation speed benchmark
 npm run lint
 ```

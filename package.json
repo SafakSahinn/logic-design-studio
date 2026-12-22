@@ -28,6 +28,7 @@
     "test:rv32i-sources": "node tests/rv32i-sources/run.mjs",
     "test:rv32i-debug": "node tests/rv32i-debug/run.mjs",
     "test:rv32i-web-cc": "node tests/rv32i-web-cc/run.mjs",
+    "test:preset-layout": "node tests/preset-layout/run.mjs",
     "fetch:web-clang": "node scripts/fetch-web-clang.mjs",
     "electron:dev": "electron .",
     "bundle:llvm": "node scripts/bundle-llvm.mjs",
