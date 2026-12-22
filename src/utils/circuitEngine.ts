@@ -3366,7 +3366,7 @@ function graphics3dPreset(): RawPreset {
   const split = busPart('splitter', 560, 80, FROM_DICT, 'g3d_split', {
     splitter: { incoming: 20, fanout: 2, appear: 'right', bitEnd: [...Array<number>(16).fill(1), ...Array<number>(4).fill(2)] },
   });
-  const cmd = hexDigitPart(560, 220, FROM_DICT, 'g3d_cmd');
+  const cmd = hexDigitPart(560, 180, FROM_DICT, 'g3d_cmd');
   const chip = busPart('graphics3d', 700, 40, FROM_DICT, 'g3d_chip', {
     configure: (c) => configureG3d(c, { width: 128, height: 128, scale: 1 }),
     state: { labelPos: 'top' },
