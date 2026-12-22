@@ -74,7 +74,7 @@ Sonra öncelik, çipin yaptığı gibi (nesne 0, nesne 1'in önünde, ikisi de a
 
 ## Hız
 
-Küçültülmüş tasarım piksel başına bir saat ister: karede 4096 saat. Masaüstü uygulamada Hızlı zamanlama kipinde
-(Simülasyon menüsü) adım 1 yaklaşık 74 kHz, adım 2 yaklaşık 40 kHz çalıştı (saniyede yaklaşık 18 ve 10 kare); Parça
+Küçültülmüş tasarım piksel başına bir saat ister: karede 4096 saat. Masaüstü uygulamada Hızlı zamanlama kipinde (örnek devreler
+yüklenince bu kipe geçer) adım 1 yaklaşık 74 kHz, adım 2 yaklaşık 40 kHz çalıştı (saniyede yaklaşık 18 ve 10 kare); Parça
 gecikmeleri kipinde çok daha yavaştır. Yerleşik çip ise her dikey boşlukta bütün bir kareyi oluşturur ve yolunun
 hızında çalışır.

@@ -73,7 +73,7 @@ sprite 1 with two 6-bit **switches**.
 
 ## Speed
 
-The reduced design needs one clock a pixel: 4096 clocks a frame. In the Fast timing mode (Simulation menu) the
+The reduced design needs one clock a pixel: 4096 clocks a frame. In the Fast timing mode (the example circuits switch to it when they load) the
 desktop app ran step 1 at about 74 kHz and step 2 at about 40 kHz (about 18 and 10 frames a second); in the Part
 delays mode it is much slower. The built-in chip composes a whole frame per vertical blank and runs at the speed of
 its bus instead.

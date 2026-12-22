@@ -1476,6 +1476,9 @@ const vgaCases: string[] = [];
         vgaCases.push(name);
         runCase(name, comps, wires, 300);
       }
+}
+
+/**
  * Tile and sprite graphics processors wired by hand (ts*), so bus writes and reads happen: a 5-bit counter steps a ROM of
  * 29-bit words (DATA in bits 15:0, ADDR in bits 28:16, split by a splitter); the words are a program (palette, pattern,
  * map and sprite words, nine sprites on one line, VADDR / VDATA, CTRL with the 32 step, scroll, reads of STATUS, LINE,
