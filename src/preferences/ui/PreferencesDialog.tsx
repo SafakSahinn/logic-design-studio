@@ -1,7 +1,8 @@
 // The Settings > Preferences… window: a list of sections on the left (Display for now; a new section is one more
 // SECTIONS entry and one more panel) and the section's settings on the right. The toolbox icon style lives in the
 // preferences store; theme, language, canvas pattern and the component palette are the app's own state, which the
-// caller passes in with its setters, so the window and the old controls always show the same value.
+// caller passes in with its setters, so the window and the old controls always show the same value. The backdrop is
+// not blurred, so a change shows at once in the window behind.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Monitor, Settings, X, type LucideIcon } from 'lucide-react';
@@ -54,7 +55,7 @@ export function PreferencesDialog(props: PreferencesDialogProps) {
 
   return (
     <div
-      className="fixed inset-0 z-[90] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-[90] bg-slate-900/40 flex items-center justify-center p-4"
       onMouseDown={(e) => {
         e.stopPropagation();
         if (e.target === e.currentTarget) onClose();
