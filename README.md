@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SafakSahinn/logic-design-studio/releases"><img src="https://img.shields.io/badge/version-1.2.0-2563EB" alt="Version 1.2.0"></a>
+  <a href="https://github.com/SafakSahinn/logic-design-studio/releases"><img src="https://img.shields.io/badge/version-2.0.0-2563EB" alt="Version 2.0.0"></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-1E40AF" alt="License: GPL-3.0-or-later"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Web-60A5FA" alt="Platform: Windows x64 and Web"></a>
   <a href="https://safaksahinn.github.io/logic-design-web/"><img src="https://img.shields.io/badge/web-live-2563EB" alt="Web version: live"></a>
@@ -195,7 +195,7 @@ mapping and programs. The project is saved with the circuit.
 
 | Edition | Needs |
 | --- | --- |
-| Desktop | Windows 10 or 11, 64-bit. No installation needed (portable `.exe`). |
+| Desktop | Windows 10 or 11, 64-bit. Installed with a setup `.exe` (NSIS installer). |
 | Web | A current Chrome, Edge or Firefox. The in-browser FPGA tools are downloaded on first use (Yosys ≈ 80 MB, nextpnr-ecp5 ≈ 170 MB). |
 | FPGA vendor flows (optional) | Vivado, Quartus Prime / Quartus II 13.0 or ISE installed on the same machine (desktop only). |
 
@@ -205,8 +205,9 @@ mapping and programs. The project is saved with the circuit.
 
 ### Desktop (Windows)
 
-Download `Logic.Design.Studio-Portable-1.2.0.exe` from the
-[Releases](https://github.com/SafakSahinn/logic-design-studio/releases) page and run it. Nothing is installed.
+Download `Logic.Design.Studio-Kurulum-2.0.0.exe` from the
+[Releases](https://github.com/SafakSahinn/logic-design-studio/releases) page and run the installer.
+The installer also ships a trimmed LLVM toolchain (clang + ld.lld, about 162 MB) for the C / C++ program window, so no separate compiler is needed. Earlier releases shipped a portable `.exe`; from 2.0.0 on there is only the installer.
 
 ### Web version
 
@@ -229,7 +230,7 @@ npm install
 npm run dev             # run in the browser (Vite dev server)
 npm run build           # build into dist/
 npm run electron:dev    # run the desktop shell on dist/
-npm run electron:build  # build the portable .exe and the installer into dist_electron/
+npm run electron:build  # build the installer into dist_electron/
 ```
 
 ### Tests
