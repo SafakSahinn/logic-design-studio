@@ -207,7 +207,6 @@ import {
 import { ChronogramPanel } from './ChronogramPanel';
 import { useChronoLogFile } from './useChronoLogFile';
 import { useTranslation } from 'react-i18next';
-import { LanguageSwitcher } from '../i18n/LanguageSwitcher';
 import { tc } from './canvasText';
 import { te } from '../utils/engineText';
 import i18n, { SUPPORTED_LANGUAGES } from '../i18n';
@@ -6429,7 +6428,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               {isDark ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-indigo-600" />}
             </button>
 
-            <LanguageSwitcher theme={isDark ? 'dark' : 'light'} />
           </div>
         </div>
 
