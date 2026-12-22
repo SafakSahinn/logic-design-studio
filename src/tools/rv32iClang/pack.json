@@ -1,0 +1,33 @@
+{
+  "comment": "The WebAssembly clang + ld.lld of the web edition (v2.0 step C-7): scripts/fetch-web-clang.mjs fetches it, src/tools/rv32iClang/web.ts checks every file against these hashes before running it.",
+  "name": "CrispLLVM",
+  "release": "v0.7.1",
+  "llvm": "23.1.7",
+  "downloadMB": 34,
+  "archive": {
+    "url": "https://github.com/CrispStrobe/CrispLLVM/releases/download/v0.7.1/crispllvm-wasm-minimal-0.7.1.tar.gz",
+    "sha256": "afb37873f790f9861b92d32f59bb3400db78b9b5b3e6c9cff4419cba1c23291d"
+  },
+  "files": {
+    "clang.mjs": {
+      "bytes": 70780,
+      "sha256": "9d320f9ee9965e6ec2e711b9104248a648be07a40f2250bd63cbd0f643d42533"
+    },
+    "clang.wasm": {
+      "bytes": 60110843,
+      "sha256": "82acc770623656cebb9df6afed936538ed1176582e126aaffcb8c59a5124f6d2"
+    },
+    "lld.mjs": {
+      "bytes": 68192,
+      "sha256": "1e6aa24f6b40057b82ecef1e3b909b7882bccbd7e7a41bfd0ec2db8938109561"
+    },
+    "lld.wasm": {
+      "bytes": 38954656,
+      "sha256": "96460af320e42b3aa7647852f6f6a78731daf4c4defc51ef0fa68b1314f3db5c"
+    },
+    "resource.json": {
+      "bytes": 162807,
+      "sha256": "c78571e71b3faaf645a9ca3b83de69c39b9530637255f189a71b113bb8a2033f"
+    }
+  }
+}

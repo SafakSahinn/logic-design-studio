@@ -1,7 +1,8 @@
 // The "C / C++ program…" window of the RV32I template (v2.0 step C-3c-2), opened from the Tools menu. It edits the
 // circuit's program (src/rv32iProgram/model.ts): a file list with add, rename, delete, open from disk and save to
 // disk, a source editor with a line gutter (Tab inserts 4 spaces, Ctrl+Enter compiles), the -O level, and Compile /
-// Cancel with the clang status line. The web build edits and saves the program but cannot compile it.
+// Cancel with the clang status line. The web build compiles in the browser (src/tools/rv32iClang, step C-7): the
+// first compile asks to download the compiler (ToolDownloadDialog) and shows the download's progress.
 //
 // After a compile (C-3c-3) the window lists the diagnostics: a click opens the file at line:col, error and warning
 // lines are marked in the gutter, the raw clang / ld.lld log folds open below, and "Save ELF" downloads the result.
@@ -39,8 +40,11 @@ import { saveBinaryFile, saveTextFile } from '../../parts/shared/cExport';
 import {
   RV32I_OPTIMIZATIONS,
   compileRv32i,
+  grantWebCompilerConsent,
   rv32iCompileSupported,
   rv32iCompilerStatus,
+  webCompilerNeedsConsent,
+  type WebCompileProgress,
   type Rv32iCompileResult,
   type Rv32iCompilerStatus,
   type Rv32iDiagnostic,
@@ -56,6 +60,7 @@ import {
   type Rv32iSourcesChange,
   type Rv32iSourcesShown,
 } from '../../tools/rv32iSources';
+import { useToolDownloadConsent } from '../../tools/useToolDownloadConsent';
 import {
   RV32I_DEFAULT_OPTIMIZATION,
   RV32I_PROGRAM_LIMITS,
@@ -157,7 +162,9 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
   const { t } = useTranslation(RV32I_PROGRAM_NAMESPACE);
   const { dark, setProgram } = props;
   const c = colors(dark);
-  const desktop = rv32iCompileSupported();
+  /** This edition has a compiler: the desktop app's clang, or the browser's WebAssembly one */
+  const canCompile = rv32iCompileSupported();
+  const { confirmDownload, downloadDialog } = useToolDownloadConsent(dark);
 
   // The compiler, asked once when the window opens (and again on request)
   const [status, setStatus] = useState<Rv32iCompilerStatus | null>(null);
@@ -265,16 +272,37 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
       setNotice({ tone: 'err', text: t('compile.problems', { count: found.length }) });
       return;
     }
-    if (!desktop || !status?.available) {
-      setNotice({ tone: 'err', text: t(desktop ? 'compile.unavailable' : 'compile.webOnly') });
+    if (!canCompile || !status?.available) {
+      setNotice({ tone: 'err', text: t(canCompile ? 'compile.unavailable' : 'compile.webOnly') });
       return;
+    }
+    // The web edition downloads the compiler on first use, once the user agrees
+    const download = webCompilerNeedsConsent();
+    if (download) {
+      const agreed = await confirmDownload({ tool: 'rv32i-clang', displayName: download.displayName, downloadMB: download.downloadMB });
+      if (!agreed) {
+        setNotice({ tone: 'err', text: t('compile.declined') });
+        return;
+      }
+      grantWebCompilerConsent();
     }
     const controller = new AbortController();
     runningRef.current = controller;
     setRunning(controller);
     setNotice({ tone: 'ok', text: t('compile.running') });
+    const onProgress = (p: WebCompileProgress) => {
+      if (runningRef.current !== controller) return;
+      const mb = (n: number) => (n / 1024 / 1024).toFixed(1);
+      const text =
+        p.phase === 'download'
+          ? t('compile.downloading', { done: mb(p.done), total: mb(p.total) })
+          : p.file === 'program.elf'
+            ? t('compile.linking')
+            : t('compile.step', { file: (p.file ?? '').split('/').pop(), n: p.done + 1, total: p.total });
+      setNotice({ tone: 'ok', text });
+    };
     try {
-      const r = await compileRv32i({ files: compileFiles(now), optimization: now.optimization }, controller.signal);
+      const r = await compileRv32i({ files: compileFiles(now), optimization: now.optimization }, controller.signal, onProgress);
       // A newer compile took over: its result is the one to show
       if (runningRef.current !== controller) return;
       if (controller.signal.aborted && r.error?.kind !== 'cancelled') return;
@@ -622,7 +650,7 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
   const optimizationLabel = (o: Rv32iOptimization) => (status?.default === o ? t('compile.defaultLevel', { level: o }) : o);
 
   const statusLine = (): ReactNode => {
-    if (!desktop) return <span {...hook('status')} className={c.sub}>{t('status.web')}</span>;
+    if (!canCompile) return <span {...hook('status')} className={c.sub}>{t('status.web')}</span>;
     if (!status) return <span {...hook('status')} className={c.sub}>{t('status.probing')}</span>;
     if (status.available)
       return (
@@ -652,8 +680,8 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
           {...hook('compile')}
           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-40 disabled:cursor-default"
           onClick={() => void compile()}
-          disabled={!desktop}
-          title={t(desktop ? 'compile.runTitle' : 'compile.webOnly')}
+          disabled={!canCompile}
+          title={t(canCompile ? 'compile.runTitle' : 'compile.webOnly')}
         >
           <Code2 size={13} /> {t('compile.run')}
         </button>
@@ -690,7 +718,7 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
           <Cpu size={13} /> {t('load.run')}
         </button>
       )}
-      {canLoad && desktop && (
+      {canLoad && canCompile && (
         <label className={`inline-flex items-center gap-1 text-xs cursor-pointer ${c.sub}`} title={t('load.afterCompileTitle')}>
           <input type="checkbox" {...hook('load-after-compile')} checked={loadAfterCompile} onChange={(e) => toggleLoadAfterCompile(e.target.checked)} />
           {t('load.afterCompile')}
@@ -726,7 +754,7 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
       <span className="flex-1" />
       <span className="text-[11px] inline-flex items-center gap-1">
         {statusLine()}
-        {desktop && (
+        {canCompile && (
           <button type="button" {...hook('probe')} className={iconBtn} onClick={probe} title={t('status.probeTitle')} aria-label={t('status.probeTitle')}>
             <RefreshCw size={11} />
           </button>
@@ -834,6 +862,7 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
   };
 
   return (
+    <>
     <div
       className="fixed inset-0 z-[90] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
       onMouseDown={(e) => e.stopPropagation()}
@@ -850,7 +879,7 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
           </button>
         </div>
 
-        {!desktop && <div {...hook('web-note')} className={`px-4 py-1.5 border-b text-[11px] ${c.head} ${c.warn}`}>{t('compile.webOnly')}</div>}
+        {!canCompile && <div {...hook('web-note')} className={`px-4 py-1.5 border-b text-[11px] ${c.head} ${c.warn}`}>{t('compile.webOnly')}</div>}
 
         <div className="flex-1 min-h-0 flex">
           {/* The file list */}
@@ -1124,5 +1153,8 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
         <div className={`px-4 py-2 border-t flex flex-wrap items-center gap-2 ${c.head}`}>{footer}</div>
       </div>
     </div>
+    {/* Outside the window's element: its Escape would otherwise close the window too */}
+    {downloadDialog}
+    </>
   );
 }

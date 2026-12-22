@@ -107,7 +107,8 @@ export function describeToolStatus(status: ToolStatus): string {
 
 /** What the consent dialog shows */
 export interface DownloadRequest {
-  tool: ToolId;
+  /** The tool, or the RV32I C / C++ compiler of the web edition (src/tools/rv32iClang), which is not a ToolId */
+  tool: ToolId | 'rv32i-clang';
   displayName: string;
   downloadMB: number;
 }

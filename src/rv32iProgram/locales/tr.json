@@ -55,7 +55,7 @@
     "problems": "Önce programdaki {{count}} sorunu düzeltin",
     "failed": "Derleme başarısız: {{message}}",
     "unavailable": "Kullanılabilir derleyici yok: sağdaki duruma bakın",
-    "webOnly": "Derleme yalnız masaüstü uygulamasında; ELF yükleyin ya da assembler kullanın. Programı burada düzenleyip kaydedebilirsiniz.",
+    "webOnly": "Bu tarayıcı derleyiciyi çalıştıramıyor (WebAssembly ve https sayfası gerekir); ELF yükleyin ya da assembler kullanın. Programı burada düzenleyip kaydedebilirsiniz.",
     "error": {
       "bad-request": "Derleyici programı reddetti: {{message}}",
       "no-clang": "clang yok: {{message}}",
@@ -64,7 +64,11 @@
       "timeout": "Derleme çok uzun sürdü ve durduruldu",
       "output-limit": "Derleyici çok fazla çıktı verdi ve durduruldu",
       "internal": "İç hata: {{message}}"
-    }
+    },
+    "downloading": "Derleyici indiriliyor: {{done}} / {{total}} MB",
+    "step": "{{file}} derleniyor ({{n}}/{{total}})…",
+    "linking": "Bağlanıyor…",
+    "declined": "Derleyici indirilmedi: derlemek için bir kez indirilmesi gerekir"
   },
   "result": {
     "counts": "{{errors}} hata, {{warnings}} uyarı, {{notes}} not",
@@ -116,14 +120,16 @@
     "no-lld": "clang bulundu ama yanında ld.lld yok: tam LLVM paketini kurun",
     "no-toolchain": "toolchain/rv32i klasörü eksik: uygulamayı yeniden kurun",
     "no-desktop": "Web sürümü: derleyici yok",
-    "probeTitle": "Derleyiciyi yeniden ara"
+    "probeTitle": "Derleyiciyi yeniden ara",
+    "no-web": "Web derleyicisi bu sitede yok: ELF yükleyin ya da assembler kullanın"
   },
   "source": {
     "bundled": "gömülü",
     "setting": "ayarlardan",
     "search-dir": "araç klasörü",
     "path": "PATH",
-    "install": "LLVM kurulumu"
+    "install": "LLVM kurulumu",
+    "web": "tarayıcıda"
   },
   "load": {
     "run": "Devreye yükle",

@@ -1,5 +1,5 @@
 {
-  "comment": "How a C / C++ program for the RV32I template is built: clang <common> <cxx if any C++ source> <optimization> -I<this folder> -T <linkerScript> <runtime...> <sources...> -o <out.elf>. Read by the app (desktop toolchain) and by tests/rv32i-c.",
+  "comment": "How a C / C++ program for the RV32I template is built: clang <common> <cxx if any C++ source> <optimization> -I<this folder> -T <linkerScript> <runtime...> <sources...> -o <out.elf>. Read by the desktop app (electron/rv32iCompiler.cjs), by the web edition's WebAssembly clang (src/tools/rv32iClang/core.ts) and by tests/rv32i-c.",
   "common": [
     "--target=riscv32-unknown-elf",
     "-march=rv32i",

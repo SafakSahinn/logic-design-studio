@@ -55,7 +55,7 @@
     "problems": "Fix {{count}} problem(s) in the program first",
     "failed": "Compile failed: {{message}}",
     "unavailable": "No usable compiler: see the status on the right",
-    "webOnly": "Compiling is only in the desktop app; load an ELF or use the assembler instead. You can still edit and save the program here.",
+    "webOnly": "This browser cannot run the compiler (it needs WebAssembly and an https page); load an ELF or use the assembler instead. You can still edit and save the program here.",
     "error": {
       "bad-request": "The compiler refused the program: {{message}}",
       "no-clang": "No clang: {{message}}",
@@ -64,7 +64,11 @@
       "timeout": "The compile took too long and was stopped",
       "output-limit": "The compiler printed too much and was stopped",
       "internal": "Internal error: {{message}}"
-    }
+    },
+    "downloading": "Downloading the compiler: {{done}} / {{total}} MB",
+    "step": "Compiling {{file}} ({{n}}/{{total}})…",
+    "linking": "Linking…",
+    "declined": "The compiler was not downloaded: compiling needs it once"
   },
   "result": {
     "counts": "{{errors}} error(s), {{warnings}} warning(s), {{notes}} note(s)",
@@ -116,14 +120,16 @@
     "no-lld": "clang was found without ld.lld beside it: install the full LLVM package",
     "no-toolchain": "The toolchain/rv32i folder is missing: reinstall the app",
     "no-desktop": "Web version: no compiler",
-    "probeTitle": "Look for the compiler again"
+    "probeTitle": "Look for the compiler again",
+    "no-web": "The web compiler is not on this site: load an ELF or use the assembler"
   },
   "source": {
     "bundled": "bundled",
     "setting": "from settings",
     "search-dir": "tool folder",
     "path": "PATH",
-    "install": "LLVM install"
+    "install": "LLVM install",
+    "web": "in the browser"
   },
   "load": {
     "run": "Load into circuit",
