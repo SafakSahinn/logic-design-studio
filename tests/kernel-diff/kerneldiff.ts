@@ -29,6 +29,8 @@ import { configureG3d, G3D_CMD, g3dDrawData, g3dPinKey, g3dTriangleData } from '
 import { configureGen } from '../../src/parts/vgaTiming/model';
 import { configureMon } from '../../src/parts/vgaMonitor/model';
 import { configureText } from '../../src/parts/vgaText/model';
+import { configureUart, uartPinKey } from '../../src/parts/uart/model';
+import { configureTerm, termPinKey } from '../../src/parts/terminal/model';
 import { configureIo5Pins, io5PinKey } from '../../src/parts/shared/io5';
 import { configureIo5cPins, io5cPinKey } from '../../src/parts/shared/io5c';
 import { togglePortPin } from '../../src/parts/portIo/model';
@@ -1473,6 +1475,89 @@ const vgaCases: string[] = [];
         vgaCases.push(name);
         runCase(name, comps, wires, 300);
       }
+ * UARTs and Terminals wired by hand (ut*), so bytes get sent and received: UART A sends the bytes of an 8-bit counter
+ * (WR held at 1 or toggling with a T flip-flop) to UART B over TX -> RX and B answers on the other line (B's DOUT into
+ * its DIN, WR = RD); B reads with RD held, toggling or from its RXAV; RST unwired or toggling at a quarter of the clock
+ * rate; 1, 3, 4 and 7 clock cycles a bit, FIFOs of 1 and 16. Then Terminals: a serial one on A's TX (and its TX into
+ * A's RX), a parallel one written from the counter (WE, RE toggling) with DOUT into a probe. The examples run long
+ * enough to send bytes. The run fails when any of them does not reach the kernel.
+ */
+const uartCases: string[] = [];
+{
+  let n = 0;
+  for (const div of [1, 3, 4, 7])
+    for (const depth of [1, 16])
+      for (const wr of ['held', 'toggles'] as const)
+        for (const rd of ['held', 'toggles', 'rxav'] as const)
+          for (const rst of ['open', 'toggles'] as const) {
+            if (rd === 'rxav' && rst === 'toggles' && depth === 1) continue;
+            resetDet(286000 + n);
+            const p = `ut${n++}`;
+            const at = (type: string, i: number) => createComponentInstance(type as never, 800 + 400 * i, 400, undefined, `${p}_${type}${i}`);
+            const clk = at('clock', 0);
+            const vcc = at('vcc', 1);
+            const gnd = at('gnd', 2);
+            const t1 = at('flipFlopT', 3);
+            const t2 = at('flipFlopT', 4);
+            const cnt = updatePinPositions(configureMemPins(at('counter', 5), { width: 8 }));
+            const a = updatePinPositions(configureUart(at('uart', 6), { div, depth }));
+            const b = updatePinPositions(configureUart(at('uart', 7), { div, depth }));
+            const term = updatePinPositions(configureTerm(at('terminal', 8), { div, cols: 16, rows: 4 }));
+            const par = updatePinPositions(configureTerm(at('terminal', 9), { mode: 'parallel', cols: 16, rows: 2 }));
+            const probe = setBitWidth(at('probe', 10), 8);
+            const comps = [clk, vcc, gnd, t1, t2, cnt, a, b, term, par, probe];
+            const wires: W[] = [];
+            const pin = (c: C, k: string) => [...c.inputs, ...c.outputs].find((x) => (c.type === 'uart' ? uartPinKey(c, x) : c.type === 'terminal' ? termPinKey(c, x) : x.id.slice(c.id.length + 1)) === k)!;
+            const link = (from: C, fk: string, to: C, tk: string) =>
+              wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: pin(from, fk).id, toCompId: to.id, toPinId: pin(to, tk).id, value: 0 } as W);
+            link(vcc, 'out', t1, 't');
+            link(clk, 'out', t1, 'clk');
+            link(vcc, 'out', t2, 't');
+            link(t1, 'q', t2, 'clk');
+            link(clk, 'out', cnt, 'clk');
+            link(gnd, 'out', cnt, 'clr');
+            link(gnd, 'out', cnt, 'ld');
+            link(vcc, 'out', cnt, 'ct');
+            link(vcc, 'out', cnt, 'ud');
+            for (const u of [a, b]) {
+              link(clk, 'out', u, 'clk');
+              if (rst === 'toggles') link(t2, 'q', u, 'rst');
+            }
+            link(cnt, 'q', a, 'din');
+            link(wr === 'held' ? vcc : t1, wr === 'held' ? 'out' : 'q', a, 'wr');
+            link(vcc, 'out', a, 'rd');
+            link(a, 'tx', b, 'rx');
+            link(b, 'tx', a, 'rx');
+            link(b, 'dout', b, 'din');
+            if (rd === 'rxav') {
+              link(b, 'rxav', b, 'rd');
+              link(b, 'rxav', b, 'wr');
+            } else {
+              link(rd === 'held' ? vcc : t2, rd === 'held' ? 'out' : 'q', b, 'rd');
+              link(t1, 'q', b, 'wr');
+            }
+            link(clk, 'out', term, 'clk');
+            link(a, 'tx', term, 'rx');
+            link(clk, 'out', par, 'clk');
+            link(cnt, 'q', par, 'din');
+            link(t1, 'q', par, 'we');
+            link(t2, 'q', par, 're');
+            link(par, 'dout', probe, 'in');
+            const name = `${p} div=${div} depth=${depth} wr=${wr} rd=${rd} rst=${rst} [uart]`;
+            uartCases.push(name);
+            runCase(name, comps, wires, 24 * div + 48);
+          }
+  // The examples long enough for bytes to arrive (the presets above run 48 ticks: 0.6 of a frame)
+  for (const [id, ticks] of [
+    ['terminal_uart_hello', 400],
+    ['uart_gates_echo', 200],
+    ['uart_gates_tx', 200],
+  ] as const) {
+    const demo = CIRCUIT_PRESETS.find((x) => x.id === id)!;
+    const name = `${id} ${ticks} ticks [uart]`;
+    uartCases.push(name);
+    runCase(name, demo.components, demo.wires, ticks);
+  }
 }
 
 /**
@@ -2242,6 +2327,14 @@ for (const [group, cases] of [['dip', dipCases], ['steady sources', steadyCases]
   const n = unsupported.filter((u) => g3dCases.includes(u)).length;
   if (n > 0) {
     console.log(`  graphics3d: ${n} of ${g3dCases.length} circuits not supported`);
+    process.exitCode = 1;
+  }
+}
+// The UART and the Terminal have kernel hooks: their circuits must all reach the kernel
+{
+  const n = unsupported.filter((u) => uartCases.includes(u)).length;
+  if (n > 0) {
+    console.log(`  uart / terminal: ${n} of ${uartCases.length} circuits not supported`);
     process.exitCode = 1;
   }
 }
