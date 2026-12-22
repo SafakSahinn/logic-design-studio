@@ -5611,7 +5611,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               onClick={() => setActiveDesktopMenu(activeDesktopMenu === 'file' ? null : 'file')}
               className={`px-2.5 py-1 rounded text-xs transition-colors cursor-pointer ${
                 activeDesktopMenu === 'file'
-                  ? 'bg-blue-600 text-white font-bold'
+                  ? 'bg-blue-600 text-white'
                   : isDark
                   ? 'hover:bg-slate-800 text-slate-200'
                   : 'hover:bg-slate-200/80 text-slate-700'
@@ -5707,7 +5707,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               onClick={() => setActiveDesktopMenu(activeDesktopMenu === 'edit' ? null : 'edit')}
               className={`px-2.5 py-1 rounded text-xs transition-colors cursor-pointer ${
                 activeDesktopMenu === 'edit'
-                  ? 'bg-blue-600 text-white font-bold'
+                  ? 'bg-blue-600 text-white'
                   : isDark
                   ? 'hover:bg-slate-800 text-slate-200'
                   : 'hover:bg-slate-200/80 text-slate-700'
@@ -5775,7 +5775,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               onClick={() => setActiveDesktopMenu(activeDesktopMenu === 'sim' ? null : 'sim')}
               className={`px-2.5 py-1 rounded text-xs transition-colors cursor-pointer ${
                 activeDesktopMenu === 'sim'
-                  ? 'bg-blue-600 text-white font-bold'
+                  ? 'bg-blue-600 text-white'
                   : isDark
                   ? 'hover:bg-slate-800 text-slate-200'
                   : 'hover:bg-slate-200/80 text-slate-700'
@@ -5885,7 +5885,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               onClick={() => setActiveDesktopMenu(activeDesktopMenu === 'tools' ? null : 'tools')}
               className={`px-2.5 py-1 rounded text-xs transition-colors cursor-pointer ${
                 activeDesktopMenu === 'tools'
-                  ? 'bg-blue-600 text-white font-bold'
+                  ? 'bg-blue-600 text-white'
                   : isDark
                   ? 'hover:bg-slate-800 text-slate-200'
                   : 'hover:bg-slate-200/80 text-slate-700'
@@ -6082,7 +6082,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               onClick={() => setActiveDesktopMenu(activeDesktopMenu === 'view' ? null : 'view')}
               className={`px-2.5 py-1 rounded text-xs transition-colors cursor-pointer ${
                 activeDesktopMenu === 'view'
-                  ? 'bg-blue-600 text-white font-bold'
+                  ? 'bg-blue-600 text-white'
                   : isDark
                   ? 'hover:bg-slate-800 text-slate-200'
                   : 'hover:bg-slate-200/80 text-slate-700'
@@ -6154,7 +6154,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               onClick={() => setActiveDesktopMenu(activeDesktopMenu === 'settings' ? null : 'settings')}
               className={`px-2.5 py-1 rounded text-xs transition-colors cursor-pointer ${
                 activeDesktopMenu === 'settings'
-                  ? 'bg-blue-600 text-white font-bold'
+                  ? 'bg-blue-600 text-white'
                   : isDark
                   ? 'hover:bg-slate-800 text-slate-200'
                   : 'hover:bg-slate-200/80 text-slate-700'
@@ -6189,7 +6189,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               onClick={() => setActiveDesktopMenu(activeDesktopMenu === 'help' ? null : 'help')}
               className={`px-2.5 py-1 rounded text-xs transition-colors cursor-pointer ${
                 activeDesktopMenu === 'help'
-                  ? 'bg-blue-600 text-white font-bold'
+                  ? 'bg-blue-600 text-white'
                   : isDark
                   ? 'hover:bg-slate-800 text-slate-200'
                   : 'hover:bg-slate-200/80 text-slate-700'
