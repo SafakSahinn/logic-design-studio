@@ -17,13 +17,17 @@ const SEGS: [number, number, number, number][] = [
   [16.5, 22.5, 16.5, 40.5],
   [20, 45, 33, 45],
 ];
-const OFF = '#94a3b8';
+// Dark segments: clearly visible on either window yet well apart from lit ones (a light slate on the dark window, a
+// darker one on the light window, where a light slate fades into the plate)
+const OFF_DARK = { color: '#94a3b8', opacity: 0.32 };
+const OFF_LIGHT = { color: '#64748b', opacity: 0.42 };
 
 export function drawSevenSegmentSmall(comp: CircuitComponentInstance, ctx: DrawContext): ReactNode {
   const lit = segmentsLit(comp);
   const on = comp.state.ioOnColor ?? SEGMENT_ON_COLOR;
   const hasDp = comp.state.ioDp ?? true;
   const glow = `drop-shadow(0 0 2px ${on})`;
+  const off = ctx.cadTheme === 'dark' ? OFF_DARK : OFF_LIGHT;
   return (
     <g filter="url(#gateShadow)">
       {comp.inputs.map((p) => {
@@ -40,14 +44,14 @@ export function drawSevenSegmentSmall(comp: CircuitComponentInstance, ctx: DrawC
           y1={y1}
           x2={x2}
           y2={y2}
-          stroke={lit[i] ? on : OFF}
-          strokeOpacity={lit[i] ? 1 : 0.22}
+          stroke={lit[i] ? on : off.color}
+          strokeOpacity={lit[i] ? 1 : off.opacity}
           strokeWidth={4}
           strokeLinecap="round"
           filter={lit[i] ? glow : undefined}
         />
       ))}
-      {hasDp && <circle cx={42} cy={72} r={2.2} fill={lit[7] ? on : OFF} fillOpacity={lit[7] ? 1 : 0.22} filter={lit[7] ? glow : undefined} />}
+      {hasDp && <circle cx={42} cy={72} r={2.2} fill={lit[7] ? on : off.color} fillOpacity={lit[7] ? 1 : off.opacity} filter={lit[7] ? glow : undefined} />}
     </g>
   );
 }
