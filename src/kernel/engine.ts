@@ -1427,46 +1427,49 @@ export class KernelEngine {
   }
 
   /**
-   * The bits an IC's output port reads from pin `idx` of part ci (an input pin as it reads its net, an output pin as
-   * outputPinView gives it), w wide, as planes into into[0..3]: the pin's value for one bit, its bits when they are
-   * w, else x (portOutput). False, nothing written, for a pin on no net
+   * Where an IC's output port reads pin `idx` of part ci (portPlanes): its net for an input pin or a pin that reads
+   * its net (>= 0), else its output slot (-2 - slot); -1 for no pin or a pin on no net
    */
-  portPlanes(ci: number, idx: number, input: boolean, w: number, into: Int32Array): boolean {
+  portSource(ci: number, idx: number, input: boolean): number {
     const c = this.components[ci];
     const pin = input ? c.inputs[idx] : c.outputs[idx];
-    if (!pin) return false;
-    let d = 0;
-    let v = 0;
-    let z = 0;
-    let e = 0;
+    if (!pin) return -1;
     this.readerPins ??= new Set(this.netReaders.flat());
-    if (input || this.readerPins.has(pin)) {
-      const ni = this.netOfPin.get(pin.id);
-      if (ni === undefined) return false;
-      const nw = this.nets[ni].width;
+    if (input || this.readerPins.has(pin)) return this.netOfPin.get(pin.id) ?? -1;
+    return -2 - (this.outBase[ci] + idx);
+  }
+
+  /**
+   * The bits an IC's output port reads from a pin (portSource, not -1: an input pin as it reads its net, an output pin
+   * as outputPinView gives it), w wide, as planes into into[0..3]: the pin's value for one bit, its bits when they are
+   * w, else x (portOutput)
+   */
+  portPlanes(src: number, w: number, into: Int32Array): void {
+    into[0] = 0;
+    into[1] = 0;
+    into[2] = 0;
+    into[3] = 0;
+    if (src >= 0) {
+      const nw = this.nets[src].width;
       // (a width error reads x)
-      if (nw > 0 && (w === 1 || nw === w)) {
-        d = this.nd[ni];
-        v = this.nv[ni];
-        z = this.nz[ni];
-        e = this.ne[ni];
-        if (w === 1 && nw > 1) [d, v, z, e] = codePlanes(summaryCode(d, v, z, e, nw));
+      if (nw <= 0 || (w !== 1 && nw !== w)) return;
+      if (w === 1 && nw > 1) codeInto(summaryCode(this.nd[src], this.nv[src], this.nz[src], this.ne[src], nw), into);
+      else {
+        into[0] = this.nd[src];
+        into[1] = this.nv[src];
+        into[2] = this.nz[src];
+        into[3] = this.ne[src];
       }
-    } else {
-      const j = this.outBase[ci] + idx;
-      if (w === 1) [d, v, z, e] = codePlanes(this.sVal[j]);
-      else if (this.sHasBits[j] && this.sLen[j] === w) {
-        d = this.sd[j];
-        v = this.sv[j];
-        z = this.sz[j];
-        e = this.se[j];
-      }
+      return;
     }
-    into[0] = d;
-    into[1] = v;
-    into[2] = z;
-    into[3] = e;
-    return true;
+    const j = -2 - src;
+    if (w === 1) codeInto(this.sVal[j], into);
+    else if (this.sHasBits[j] && this.sLen[j] === w) {
+      into[0] = this.sd[j];
+      into[1] = this.sv[j];
+      into[2] = this.sz[j];
+      into[3] = this.se[j];
+    }
   }
 
   /** Output `idx` of part ci takes w bits as planes (setBitsOut of their codes) */
@@ -1552,6 +1555,15 @@ export class KernelEngine {
   fullStart(): void {
     this.load();
   }
+}
+
+/** One code as planes of bit 0 into into[0..3] (zeros there) */
+function codeInto(c: number, into: Int32Array): void {
+  if (c === 0 || c === 1) {
+    into[0] = 1;
+    into[1] = c;
+  } else if (c === BIT_Z) into[2] = 1;
+  else if (c === BIT_E) into[3] = 1;
 }
 
 /** One code as planes of bit 0 [d, v, z, e] */

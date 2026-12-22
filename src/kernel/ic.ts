@@ -109,6 +109,8 @@ class IcPart implements KernelPart {
   private inChanged: Uint8Array;
   /** An output port's planes (portPlanes) */
   private readonly outPlanes = new Int32Array(4);
+  /** Per output port, where it reads its inner pin (portSource; -1: no pin, or a pin on no net) */
+  private readonly sources: Int32Array;
   /** An input port's planes (portInputPlanes) */
   private readonly portIn = new Int32Array(4);
   /**
@@ -133,6 +135,7 @@ class IcPart implements KernelPart {
     this.inPlanes = new Int32Array(4 * widths.length);
     this.inChanged = new Uint8Array(widths.length);
     this.pending = new Uint8Array(widths.length);
+    this.sources = Int32Array.from(readers, (port) => (port.comp >= 0 ? inner.portSource(port.comp, port.pin, port.input) : -1));
   }
 
   /**
@@ -263,14 +266,16 @@ class IcPart implements KernelPart {
     // (state first, as simulate writes it: the inner state, then the oscillation mark)
     if (!('subcircuitInternal' in this.state)) this.state.subcircuitInternal = null;
     if (this.osc) this.state.oscillating = true;
-    else delete this.state.oscillating;
+    else if ('oscillating' in this.state) delete this.state.oscillating;
     this.stale = true;
     const out = this.outPlanes;
     this.readers.forEach((port, o) => {
       // On planes, as portOutput's bits would drive it; the bits themselves for a port with no pin or on no net
-      if (port.comp >= 0 && this.inner.portPlanes(port.comp, port.pin, port.input, port.width, out))
+      const src = this.sources[o];
+      if (src !== -1) {
+        this.inner.portPlanes(src, port.width, out);
         this.outer.setPlanesOut(this.ci, o, out[0], out[1], out[2], out[3], port.width);
-      else this.outer.setBitsOut(this.ci, o, this.portOutput(port));
+      } else this.outer.setBitsOut(this.ci, o, this.portOutput(port));
     });
     // A new inner state every evaluation: the engine sees a changed state
     return true;
