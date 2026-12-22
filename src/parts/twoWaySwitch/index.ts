@@ -16,6 +16,7 @@ import {
   twoWayPairSwapped,
   type TwoWayMode,
 } from '../shared/extraSwitch';
+import { compileSimulate } from '../shared/simKernel';
 import { switchColorAttribute } from '../shared/switchColor';
 import { drawTwoWaySwitch } from './draw';
 import { PART_ID } from './id';
@@ -77,6 +78,8 @@ registerPart({
     switchColorAttribute(),
   ],
   simulate: simulateExtraSwitch,
+  // On the compiled kernel through the same simulate: a moved lever is a new part object, which recompiles the circuit
+  kernel: { compile: compileSimulate(simulateExtraSwitch) },
   // A click moves the lever: a double-click does not open the rename box
   clickControl: true,
   hdl: (comp, ctx) =>

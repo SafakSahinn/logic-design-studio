@@ -3,8 +3,9 @@
 // is 0) (Aşama 5a part, moved into the registry in Aşama 7e-10a).
 import { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
-import { partNamespace, registerPart, type PartAttribute } from '../registry';
+import { partNamespace, registerPart, type PartAttribute, type SimContext } from '../registry';
 import { KEYPAD_DEFAULT_CUSTOM, configureIo5Pins, defaultIo5Pins, getIo5Config, io5PinKey, io5PinPoints, io5Size, reconfigureIo5, type Io5Config } from '../shared/io5';
+import { compileSimulate } from '../shared/simKernel';
 import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
@@ -36,6 +37,12 @@ const KEY_LABEL_ROWS: PartAttribute[] = KEYPAD_DEFAULT_CUSTOM.map((def, i) => ({
 /** Indices of the row inputs r0..r3 and the column outputs c0..c3 (-1 when missing) */
 const rowIndices = (c: CircuitComponentInstance) => [0, 1, 2, 3].map((r) => c.inputs.findIndex((p) => io5PinKey(c, p) === `r${r}`));
 const colIndices = (c: CircuitComponentInstance) => [0, 1, 2, 3].map((k) => c.outputs.findIndex((p) => io5PinKey(c, p) === `c${k}`));
+
+/** The columns from the rows through the pressed keys */
+function simulateKeypad(comp: CircuitComponentInstance, ctx: SimContext): void {
+  const cols = keypadColumns(comp.state.keypadPressed ?? 0, getIo5Config(comp).keypadMode, comp.inputs.map((_p, i) => ctx.readBits(i, 1)[0]));
+  cols.forEach((v, i) => ctx.setOut(i, v));
+}
 
 // Key colours (raw: blue, A-D / * / # red; PmodKYPD: navy), pressed keys darker
 const RED_KEYS = [3, 7, 11, 12, 14, 15];
@@ -120,11 +127,10 @@ registerPart({
     },
     ...KEY_LABEL_ROWS,
   ],
-  // The columns from the rows through the pressed keys
-  simulate(comp, ctx) {
-    const cols = keypadColumns(comp.state.keypadPressed ?? 0, getIo5Config(comp).keypadMode, comp.inputs.map((_p, i) => ctx.readBits(i, 1)[0]));
-    cols.forEach((v, i) => ctx.setOut(i, v));
-  },
+  simulate: simulateKeypad,
+  // On the compiled kernel through the same simulate: a pressed or released key is a new part object, which recompiles
+  // the circuit
+  kernel: { compile: compileSimulate(simulateKeypad) },
   // Pressing a key works the part: a double-click does not open the rename box
   clickControl: true,
   hdl(comp, ctx) {

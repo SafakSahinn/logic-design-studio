@@ -2,10 +2,12 @@
 // (Aşama 5h-b part, moved into the registry in Aşama 7e-3c). The 280 x 40 box holds the 275 x 30 body 5 below
 // its top and 5 short of the output side, so the output stays on the grid; the body turns with the
 // part.
+import type { CircuitComponentInstance } from '../../types/circuit';
 import { registerNamespace } from '../../i18n';
 import { numberToBits } from '../../types/logic';
-import { partNamespace, registerPart } from '../registry';
+import { partNamespace, registerPart, type SimContext } from '../registry';
 import { radixAttribute } from '../shared/radix';
+import { compileSimulate } from '../shared/simKernel';
 import { switchColorAttribute } from '../shared/switchColor';
 import { drawSlider } from './draw';
 import { PART_ID } from './id';
@@ -15,6 +17,11 @@ import { SLIDER_MAX_BITS, configureSlider, getSliderConfig, sliderValue } from '
 import { t } from './text';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
+
+/** Always a known value, the knob's */
+function simulateSlider(comp: CircuitComponentInstance, ctx: SimContext): void {
+  ctx.setBitsOut(0, numberToBits(sliderValue(comp), getSliderConfig(comp).width));
+}
 
 registerPart({
   id: PART_ID,
@@ -49,10 +56,9 @@ registerPart({
     radixAttribute(),
     switchColorAttribute(),
   ],
-  // Always a known value, the knob's
-  simulate(comp, ctx) {
-    ctx.setBitsOut(0, numberToBits(sliderValue(comp), getSliderConfig(comp).width));
-  },
+  simulate: simulateSlider,
+  // On the compiled kernel through the same simulate: a moved knob is a new part object, which recompiles the circuit
+  kernel: { compile: compileSimulate(simulateSlider) },
   // Dragging the knob works the part: a double-click does not open the rename box
   clickControl: true,
   hdlIo: {

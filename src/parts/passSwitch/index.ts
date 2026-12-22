@@ -5,6 +5,7 @@
 import { registerNamespace } from '../../i18n';
 import { partNamespace, registerPart } from '../registry';
 import { extraSwitchHdl, extraSwitchHeld, extraSwitchWidthAttribute, simulateExtraSwitch } from '../shared/extraSwitch';
+import { compileSimulate } from '../shared/simKernel';
 import { switchColorAttribute } from '../shared/switchColor';
 import { drawPassSwitch } from './draw';
 import { PART_ID } from './id';
@@ -25,6 +26,8 @@ registerPart({
   draw: drawPassSwitch,
   attributes: [extraSwitchWidthAttribute(), switchColorAttribute()],
   simulate: simulateExtraSwitch,
+  // On the compiled kernel through the same simulate: a moved lever is a new part object, which recompiles the circuit
+  kernel: { compile: compileSimulate(simulateExtraSwitch) },
   // A click moves the lever: a double-click does not open the rename box
   clickControl: true,
   hdl: (comp, ctx) =>
