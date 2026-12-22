@@ -100,6 +100,9 @@ export class KernelEngine {
   /** The parts that are not pure and are evaluated in every wave (PartDefinition.volatile: an IC, a part with an evaluator) */
   private readonly volatileParts: Int32Array;
   private readonly netOfPin: Map<string, number>;
+  /** Per part, the nets of its pins (inputs, then outputs; -1: a pin on no net), flat from start indices */
+  private readonly pinNetStart: Int32Array;
+  private readonly pinNets: Int32Array;
   // Nets: planes, conflict, the objects agree with the planes, mask of the width, how the net is resolved (0: one
   // signal, 1: bit by bit on planes, its threads its own, 2: thread by thread, 3: width error)
   private readonly nd: Int32Array;
@@ -285,6 +288,7 @@ export class KernelEngine {
     [this.drvStart, this.drvSlot] = flat(nets.map((n) => n.driverSlots));
     [this.rdStart, this.rdPart] = flat(nets.map((n) => n.readerOwners));
     [this.thStart, this.thList] = flat(nets.map((n) => n.threads ?? []));
+    [this.pinNetStart, this.pinNets] = flat(comps.map((c) => [...c.inputs, ...c.outputs].map((p) => this.netOfPin.get(p.id) ?? -1)));
     const members = topology.threadMembers;
     [this.tmStart, this.tmNet] = flat(members.map((m) => m.map((x) => x[0])));
     this.tmBit = Int32Array.from(members.flatMap((m) => m.map((x) => x[1])));
@@ -1205,9 +1209,8 @@ export class KernelEngine {
     for (const ci of touched) {
       if (ci < 0 || ci >= this.count) continue;
       this.mark(ci);
-      const c = this.components[ci];
-      for (const p of c.inputs) this.markNet(this.netOfPin.get(p.id) ?? -1);
-      for (const p of c.outputs) this.markNet(this.netOfPin.get(p.id) ?? -1);
+      const to = this.pinNetStart[ci + 1];
+      for (let k = this.pinNetStart[ci]; k < to; k++) this.markNet(this.pinNets[k]);
     }
     for (const ci of this.runReaderList) this.mark(ci);
     this.changed = false;
