@@ -34,7 +34,7 @@ export function compilerOf(root: string): Compiler {
 export async function compile(root: string, files: { name: string; text: string }[], defines: string[] = [], optimization = '-O2'): Promise<Uint8Array> {
   const pre = defines.map((d) => `#define ${d} 1\n`).join('');
   const req: Record<string, string> = {};
-  for (const f of files) req[f.name] = pre && /\.c$/.test(f.name) ? `${pre}#line 1\n${f.text}` : f.text;
+  for (const f of files) req[f.name] = pre && /\.(c|cc|cpp|cxx)$/.test(f.name) ? `${pre}#line 1\n${f.text}` : f.text;
   const r = await compilerOf(root).compile({ runId: 'games', files: req, optimization });
   if (!r.ok || !r.elf) throw new Error(`compile failed: ${r.error?.message ?? ''}\n${r.log}`);
   if (r.log.trim()) throw new Error(`compiler warnings:\n${r.log}`);
@@ -49,7 +49,7 @@ export const outputOf = (c: C, i = 0): number => {
 
 const XTERM16 = Array.from({ length: 16 }, (_, i) => videoRgb('xterm16', i));
 
-/** The circuit running on the kernel, cycle by cycle */
+/** The circuit running on the kernel (or, with `kernel` false, on the engine), cycle by cycle */
 export class Machine {
   components: C[];
   wires: CircuitWire[];

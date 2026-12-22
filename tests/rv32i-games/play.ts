@@ -280,6 +280,215 @@ async function blocks() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Bricks, the C++ sample: the screen's layout
+const BR = { top: 3, rows: 4, cols: 10, w: 3, paddleY: 30, paddleW: 5, lives: [30, 29, 28] };
+const AQUA = 14, WHITE = 15, FUCHSIA = 13, PURPLE = 5, MAROON = 1, BLUE = 12;
+/** The points each brick colour gives when it breaks (a purple brick is a pink one hit once) */
+const BRICK_POINTS: Record<number, number> = { [RED]: 1, [LIME]: 1, [BLUE]: 1, [FUCHSIA]: 3, [PURPLE]: 3, [YELLOW]: 5 };
+/** The bricks as the screen shows them: colour by [row][col] (0: gone), read from each brick's middle cell */
+const brickGrid = (s: number[][]) => Array.from({ length: BR.rows }, (_, r) => Array.from({ length: BR.cols }, (_, c) => s[BR.top + r][1 + c * BR.w + 1]));
+/** The game's state on the screen: the paddle's left cell, the ball, the lives left */
+function bricksView(s: number[][]) {
+  const paddle = cellsOf(s, AQUA).filter(([, y]) => y === BR.paddleY);
+  const ball = cellsOf(s, WHITE)[0];
+  const lives = BR.lives.filter((x) => s[0][x] === MAROON).length;
+  return { paddle: paddle.length ? Math.min(...paddle.map(([x]) => x)) : -1, paddleCells: paddle.length, ball, lives };
+}
+
+async function bricks() {
+  const m = new Machine(rv32iGame(), await compile(root, sampleFiles('bricks'), ['LDS_TEST']));
+  const log = toneLog(m);
+  timed(m, () => {
+    const view = () => bricksView(m.screen());
+    // ---- the start screen ----
+    // level 1: a pink row, a red one with two yellow bricks, a green one, a blue one; level 2: two pink rows
+    const startLayout = (s: number[][], level = 1) => {
+      const g = brickGrid(s);
+      const bonus = (i: number) => i === 2 || i === 7;
+      if (level > 1) return [g[0], g[1]].every((row) => row.every((c) => c === FUCHSIA)) && g[2].every((c, i) => c === (bonus(i) ? YELLOW : LIME)) && g[3].every((c) => c === BLUE);
+      return g[0].every((c) => c === FUCHSIA) && g[1].every((c, i) => c === (bonus(i) ? YELLOW : RED)) && g[2].every((c) => c === LIME) && g[3].every((c) => c === BLUE);
+    };
+    check(m.until(() => startLayout(m.screen()) && !!view().ball, 30_000), `bricks: no start screen:\n${screenText(m.screen())}`);
+    let s = m.screen();
+    // a brick is three cells of one colour
+    const whole = brickGrid(s).every((row, r) => row.every((c, k) => [0, 1, 2].every((i) => s[BR.top + r][1 + k * BR.w + i] === c)));
+    check(whole, 'bricks: a brick is not three cells of one colour');
+    check(cellsOf(s, GRAY).length === 32 + 2 * 31 - 3, `bricks: ${cellsOf(s, GRAY).length} wall cells, want 91`);
+    let v = view();
+    check(v.lives === 3 && v.paddleCells === BR.paddleW && v.paddle === 13, `bricks: lives ${v.lives}, paddle ${v.paddleCells} cells from x ${v.paddle}`);
+    check(v.ball?.[0] === 15 && v.ball?.[1] === BR.paddleY - 1, `bricks: the ball is not on the paddle: ${v.ball}`);
+    check(m.out() === 0, `bricks: OUT ${hex(m.out())} at the start`);
+    check(m.tty().startsWith('BRICKS'), `bricks: TTY ${JSON.stringify(m.tty())}`);
+    notes.push(`start screen after ${m.cycles} cycles`);
+    heard(m, log, 0, [T(0), T(4), T(7)], 20_000, 'bricks: start sound');
+    // ---- before the serve the ball rides on the paddle ----
+    m.button('rv_btn_left', true);
+    check(m.until(() => view().paddle === 10, 5000, 5), 'bricks: LEFT did not move the paddle');
+    m.button('rv_btn_left', false);
+    m.run(200);
+    v = view();
+    check(v.paddleCells === BR.paddleW && v.ball?.[0] === v.paddle + 2 && v.ball?.[1] === BR.paddleY - 1, `bricks: the ball did not ride on the paddle (paddle ${v.paddle}, ball ${v.ball})`);
+    m.joystick(14, 0);
+    check(m.until(() => view().paddle === 12, 5000, 5), 'bricks: the joystick did not move the paddle');
+    m.joystick(0, 0);
+    m.run(200);
+    // ---- A serves: up and to the right, a cell a frame ----
+    m.button('rv_btn_a', true);
+    check(m.until(() => (view().ball?.[1] ?? 99) < BR.paddleY - 1, 3000, 2), 'bricks: A did not serve the ball');
+    m.button('rv_btn_a', false);
+    const b0 = view().ball!;
+    const c0 = m.cycles;
+    check(m.until(() => view().ball?.[1] === b0[1] - 8, 20_000, 2), 'bricks: the ball does not fly');
+    const perStep = (m.cycles - c0) / 8;
+    check(view().ball?.[0] === b0[0] + 8, `bricks: the ball should go up to the right, is at ${view().ball} from ${b0}`);
+    notes.push(`${perStep.toFixed(0)} instructions a frame`);
+    perFrame.push(['bricks', perStep]);
+    // ---- an autopilot keeps the paddle under the ball: bricks break, the score follows ----
+    const keys = { left: 'rv_btn_left', right: 'rv_btn_right' } as const;
+    let held: keyof typeof keys | null = null;
+    const hold = (k: keyof typeof keys | null) => {
+      if (k === held) return;
+      if (held) m.button(keys[held], false);
+      if (k) m.button(keys[k], true);
+      held = k;
+    };
+    const steer = (follow: boolean) => {
+      const w = view();
+      if (!w.ball || w.paddleCells !== BR.paddleW) return; // halfway through a redraw: keep what is held
+      const centre = w.paddle + 2;
+      const want = follow ? w.ball[0] : w.ball[0] > 15 ? 3 : 28;
+      hold(want < centre ? 'left' : want > centre ? 'right' : null);
+    };
+    let sawPurple = false;
+    const fromLog = log.length;
+    check(
+      m.until(
+        () => {
+          steer(true);
+          const g = brickGrid(m.screen());
+          if (g.some((row) => row.includes(PURPLE))) sawPurple = true;
+          return sawPurple && g.flat().filter((c) => c === 0).length >= 12 && g[1][2] === 0;
+        },
+        400_000,
+        Math.max(5, Math.floor(perStep / 2)),
+      ),
+      `bricks: the autopilot did not break 12 bricks, a bonus brick and hit a pink one (lives ${view().lives}):\n${screenText(m.screen())}`,
+    );
+    check(view().lives === 3, `bricks: the autopilot lost a ball (lives ${view().lives})`);
+    const played = new Set(log.slice(fromLog).map(([, v]) => v));
+    for (const [note, what] of [[T(9), 'a brick breaking'], [T(2), 'the paddle'], [T(4), 'a pink brick hit once'], [T(14), 'the bonus brick']] as const)
+      check(played.has(note), `bricks: no sound for ${what} (${hex(note)})`);
+    // ---- the autopilot clears level 1: LEVEL 2 on the TTY, its tune, two pink rows, every brick's points ----
+    const level = log.length;
+    check(m.until(() => (steer(true), m.tty().includes('LEVEL 2')), 1_500_000, Math.max(5, Math.floor(perStep / 2))), `bricks: the autopilot did not clear level 1 (lives ${view().lives}):\n${screenText(m.screen())}`);
+    hold(null);
+    if (errors.length) return;
+    // the ball may break a yellow brick (C5 G5 C6) on its way: the level tune is the C5 followed by E5
+    const tuneAt = () => log.findIndex(([, v], i) => i >= level && v === T(7) && log[i + 1]?.[1] === T(9));
+    m.until(() => tuneAt() >= 0, 20_000, 5);
+    check(tuneAt() >= 0, `bricks: no level tune: ${JSON.stringify(log.slice(level).map(([, v]) => hex(v)))}`);
+    if (tuneAt() >= 0) heard(m, log, tuneAt(), [T(7), T(9), T(11), T(14)], 6 * perStep, 'bricks: level tune');
+    // 10 pink (3), 8 red, 10 green, 10 blue (1), 2 yellow (5)
+    check(m.out() === bcd(68), `bricks: score ${hex(m.out())} after level 1, want 68`);
+    check(m.until(() => startLayout(m.screen(), 2), 5000), `bricks: no level 2 wall:\n${screenText(m.screen())}`);
+    v = view();
+    check(v.lives === 3 && v.ball?.[1] === BR.paddleY - 1 && v.ball?.[0] === v.paddle + 2, `bricks: level 2 does not start with the ball on the paddle: ${v.ball}`);
+    const level2 = brickGrid(m.screen());
+    m.button('rv_btn_a', true);
+    m.run(200);
+    m.button('rv_btn_a', false);
+    m.until(() => (steer(true), brickGrid(m.screen()).flat().filter((c) => c === 0).length >= 3), 200_000, Math.max(5, Math.floor(perStep / 2)));
+    // ---- the autopilot steers away: the ball is lost, a life goes, the score matches the bricks gone ----
+    const lost = log.length;
+    check(m.until(() => (steer(false), view().lives === 2), 100_000, Math.max(5, Math.floor(perStep / 2))), 'bricks: the ball was not lost');
+    hold(null);
+    // the ball may hit bricks on its way down: the lost-ball tune is the E4 followed by D4
+    const tune = () => log.findIndex(([, v], i) => i >= lost && v === T(4) && log[i + 1]?.[1] === T(2));
+    m.until(() => tune() >= 0, 10 * perStep, 5);
+    const lostAt = tune();
+    check(lostAt >= 0, `bricks: no lost-ball tune: ${JSON.stringify(log.slice(lost).map(([, v]) => hex(v)))}`);
+    if (lostAt >= 0) heard(m, log, lostAt, [T(4), T(2), T(0)], 5 * perStep, 'bricks: lost ball sound');
+    s = m.screen();
+    const after = brickGrid(s);
+    const points = level2.flat().reduce((sum, c, i) => sum + (c !== 0 && after.flat()[i] === 0 ? BRICK_POINTS[c] : 0), 68);
+    check(m.out() === bcd(points), `bricks: score ${hex(m.out())} for the bricks gone, want ${points}`);
+    v = view();
+    check(v.ball?.[1] === BR.paddleY - 1 && v.ball?.[0] === v.paddle + 2, `bricks: the ball is not served again on the paddle: ${v.ball}`);
+    if (errors.length) return;
+    // ---- two more lost balls: GAME OVER, A for a new game ----
+    const score = m.out();
+    for (let lives = 2; lives > 0 && !errors.length; lives--) {
+      m.button('rv_btn_a', true);
+      m.run(200);
+      m.button('rv_btn_a', false);
+      check(m.until(() => (steer(false), view().lives === lives - 1 || m.tty().includes('GAME OVER')), 100_000, Math.max(5, Math.floor(perStep / 2))), `bricks: ball ${4 - lives} was not lost`);
+      hold(null);
+    }
+    check(m.until(() => m.tty().includes('A: play again'), 20_000), `bricks: no GAME OVER on the TTY:\n${m.tty()}`);
+    const said = m.tty().match(/GAME OVER {2}score (\d+) {2}level (\d+)/);
+    check(!!said && bcd(Number(said[1])) === m.out() && m.out() >= score && said[2] === '2', `bricks: GAME OVER says ${said?.[0]}, OUT ${hex(m.out())}`);
+    check(m.halt() === null, 'bricks: the program ended at GAME OVER');
+    m.run(500);
+    // the GAME OVER tune starts at the last C5 in the log
+    const over = log.map(([, v]) => v).lastIndexOf(T(7));
+    check(over >= 0 && log.slice(over).every(([, v]) => [T(7), T(4), T(0), 0].includes(v)), `bricks: no GAME OVER tune: ${JSON.stringify(log.slice(-6))}`);
+    heard(m, log, over, [T(7), T(4), T(0)], 2000, 'bricks: GAME OVER sound');
+    check(m.word('rv_tone') === 0, 'bricks: the buzzer still sounds while waiting for A');
+    m.button('rv_btn_a', true);
+    m.run(300);
+    m.button('rv_btn_a', false);
+    check(m.until(() => m.out() === 0 && startLayout(m.screen()) && view().lives === 3 && !!view().ball, 40_000), `bricks: A did not start a new game:\n${screenText(m.screen())}`);
+    notes.push(`${m.cycles} cycles`);
+  });
+  check(m.engineRuns === 0, `bricks: ${m.engineRuns} runs on the engine (not the compiled kernel)`);
+}
+
+/** Bricks under the same scripted input on the compiled kernel and on the engine: the same screen, OUT, TTY, buzzer and PC, cycle for cycle at each check */
+async function bricksEngine() {
+  const elf = await compile(root, sampleFiles('bricks'), ['LDS_TEST']);
+  // the start screen is drawn by about cycle 2750: then the paddle moves right, A serves, the paddle moves left
+  const script: [number, string, boolean][] = [
+    [2800, 'rv_btn_right', true],
+    [3100, 'rv_btn_right', false],
+    [3150, 'rv_btn_a', true],
+    [3350, 'rv_btn_a', false],
+    [3400, 'rv_btn_left', true],
+    [3800, 'rv_btn_left', false],
+  ];
+  const END = 4000, EVERY = 400;
+  const fingerprints = (kernel: boolean) => {
+    const m = new Machine(rv32iGame(), elf, kernel);
+    const prints: string[] = [];
+    const marks = [...new Set([...script.map(([c]) => c), ...Array.from({ length: END / EVERY }, (_, i) => (i + 1) * EVERY)])].sort((a, b) => a - b);
+    for (const mark of marks) {
+      m.run(mark - m.cycles);
+      prints.push(fingerprint(m));
+      for (const [c, id, on] of script) if (c === mark) m.button(id, on);
+    }
+    return { prints, m };
+  };
+  const k = fingerprints(true);
+  const t0 = process.hrtime.bigint();
+  const e = fingerprints(false);
+  const engineSeconds = Number(process.hrtime.bigint() - t0) / 1e9;
+  check(k.m.engineRuns === 0, `bricks engine: ${k.m.engineRuns} kernel runs fell back to the engine`);
+  const bad = k.prints.findIndex((p, i) => p !== e.prints[i]);
+  check(bad < 0, `bricks engine: the engine differs from the kernel at check ${bad}: ${e.prints[bad]} want ${k.prints[bad]}`);
+  const s = k.m.screen();
+  const ball = cellsOf(s, WHITE)[0];
+  check(brickGrid(s).flat().every((c) => c > 0) && cellsOf(s, AQUA).length === BR.paddleW && !!ball && ball[1] < BR.paddleY - 1, `bricks engine: the screen after ${END} cycles (all bricks, the paddle, the ball served):\n${screenText(s)}`);
+  notes.push(`${k.prints.length} checks over ${END} cycles alike, last ${k.prints[k.prints.length - 1].slice(0, 8)}; engine ${engineSeconds.toFixed(1)} s`);
+}
+
+/** FNV-1a over the screen, OUT, TTY, buzzer and PC */
+function fingerprint(m: Machine): string {
+  const text = JSON.stringify([m.screen(), m.out(), m.tty(), m.word('rv_tone'), outputOf(m.part('rv_pcu'))]);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 /** Runs a program to its end; the machine */
 function toEnd(m: Machine, max: number): Machine {
   timed(m, () => m.until(() => m.halt() !== null, max, 20));
@@ -577,6 +786,8 @@ async function layout() {
 // ---------------------------------------------------------------------------------------------------------------
 const perFrame: [string, number][] = [];
 const jobs: Record<string, () => Promise<void>> = { snake, blocks, samples, skeleton, harmless, layout, g3d };
+jobs.bricks = bricks;
+jobs['bricks-engine'] = bricksEngine;
 try {
   if (!jobs[job]) throw new Error(`no job ${job}`);
   await jobs[job]();
