@@ -7,14 +7,15 @@
 // frames may then simulate k * frame - overhead - margin; the margin grows by MARGIN_STEP_MS when a batch spills into a
 // later frame and shrinks slowly while they land.
 //
-// Each batch takes one frame or two: one while the screen shows fewer than TARGET_UPDATES updates a second (over the
-// last batches) and one frame leaves at least MIN_SIM_MS to simulate, else two. Two frames run most of the simulation
-// (the overhead is paid once per batch); mixing in one-frame batches keeps the screen above 30 updates a second with a
-// margin, where only two-frame batches show exactly 30 at 60 Hz and any spill drops below.
+// A batch takes k frames or k + 1: k is the most frames that still fit TARGET_UPDATES batches a second (at least the
+// frames that leave MIN_SIM_MS to simulate), k while the screen shows fewer than TARGET_UPDATES updates a second over
+// the last batches, else k + 1. Longer batches run more of the simulation (the overhead is paid once per batch); the
+// mix keeps the screen above 30 updates a second with a margin on any display rate (at 60 Hz: one- and two-frame
+// batches, where two-frame batches alone show exactly 30 and any spill drops below).
 
-/** The screen updates a second the budget aims at when one-frame batches leave enough time to simulate */
-const TARGET_UPDATES = 40;
-/** The least simulation time a one-frame batch is worth taking for (ms) */
+/** The screen updates a second the budget aims at */
+const TARGET_UPDATES = 36;
+/** The least simulation time a batch is given frames for (ms) */
 const MIN_SIM_MS = 3;
 /** The simulation time of a batch is kept between these (ms) */
 const FLOOR_MS = 4;
@@ -28,6 +29,8 @@ const MARGIN_RELAX_MS = 0.05;
 /** Weights of the newest sample in the running overhead and update-rate averages */
 const OVERHEAD_WEIGHT = 0.25;
 const RATE_WEIGHT = 0.15;
+/** The most display frames a batch is given */
+const MAX_FRAMES = 12;
 /** A display frame shorter or longer than these is not taken as the display's frame time (ms) */
 const FRAME_MIN_MS = 4;
 const FRAME_MAX_MS = 50;
@@ -83,8 +86,10 @@ export class ClockBudget {
   next(): number {
     const overhead = this.overhead ?? this.frame;
     const sim = (k: number) => k * this.frame - overhead - this.margin;
+    let k = Math.max(1, Math.floor(1000 / TARGET_UPDATES / this.frame));
+    while (k < MAX_FRAMES && sim(k) < MIN_SIM_MS) k++;
     const slow = this.period === undefined || 1000 / this.period < TARGET_UPDATES;
-    this.frames = slow && sim(1) >= MIN_SIM_MS ? 1 : 2;
+    this.frames = slow ? k : k + 1;
     return Math.min(CEIL_MS, Math.max(FLOOR_MS, sim(this.frames)));
   }
 }
