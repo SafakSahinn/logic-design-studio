@@ -3,10 +3,10 @@
 // input on the left, the output on the right.
 import { registerNamespace } from '../../i18n';
 import { partNamespace, registerPart, type HdlBit } from '../registry';
-import { compileSimulate } from '../shared/simKernel';
 import { WIDTH_OPTIONS } from '../shared/widePin';
 import { drawBitExtender } from './draw';
 import { PART_ID } from './id';
+import { compileBitExtender } from './kernel';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { configureBitExtender, simulateBitExtender, type ExtendType } from './model';
@@ -59,7 +59,7 @@ registerPart({
   ],
   pure: true,
   simulate: simulateBitExtender,
-  kernel: { compile: compileSimulate(simulateBitExtender) },
+  kernel: { compile: compileBitExtender },
   // Lower bits pass, the rest are filled (0, 1, the top input bit or the extension input); a narrower output keeps
   // only the low bits
   hdl: (comp, ctx) => {
