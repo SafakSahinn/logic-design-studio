@@ -157,7 +157,7 @@ karede bir nota çalar, böylece bir ses oyunu hiç bekletmez.
   sırasında START oyunu duraklatır ve NEXT "P" gösterir; devam etmek için yeniden START'a basın.
 * **LEFT / RIGHT**: parçayı kaydırır. Buton basılı tutulursa hareket 8 kare sonra tekrarlar, sonra her 3 karede bir.
 * **ROTATE**: parçayı saat yönünde döndürür.
-* **DOWN**: parça daha hızlı düşer (2 karede bir satır).
+* **DOWN**: parça daha hızlı düşer (her karede bir satır, saniyede 30 satır).
 * **DROP**: parçayı hemen bırakır.
 
 ### Kurallar
@@ -186,7 +186,7 @@ Bir kare **166 çevrimdir**: 5000 Hz / 30 = saniyede 30 kare. Program her karede
 2. KEYS'i bir kez okur ve hangi butonlara yeni basıldığını bulur;
 3. çalan sesin sıradaki notasını çalar;
 4. bir buton istiyorsa ve parça oraya sığıyorsa parçayı kaydırır ya da döndürür;
-5. sıradaki düşüşe kalan kareyi sayar (`FALL_FRAMES[level]`, DOWN basılıyken 2 kare);
+5. sıradaki düşüşe kalan kareyi sayar (`FALL_FRAMES[level]`, DOWN basılıyken her kare);
 6. **yalnız değişen satırları** yazar: bir satırın istenen sözcüğü yerleşmiş noktalar VEYA parçanın o satırdaki
    noktalarıdır, ve program onu yalnız `shown[y]`'den farklıysa yazar.
 

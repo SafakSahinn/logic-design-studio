@@ -157,7 +157,7 @@ Add the **NEXT** matrix: 4 x 4 with row input, and four 4-bit registers on slots
   game, START pauses it and NEXT shows "P"; press START again to go on.
 * **LEFT / RIGHT**: move the piece. Holding the button repeats the move after 8 frames, then every 3 frames.
 * **ROTATE**: turn the piece clockwise.
-* **DOWN**: fall faster (a row every 2 frames).
+* **DOWN**: fall faster (a row every frame, 30 rows a second).
 * **DROP**: drop the piece at once.
 
 ### Rules
@@ -186,7 +186,7 @@ A frame is **166 cycles**: 5000 Hz / 30 = 30 frames a second. In every frame the
 2. reads KEYS once and works out which buttons are newly pressed;
 3. plays the next note of the current sound;
 4. moves or turns the piece if a button asks for it and the piece fits there;
-5. counts down to the next fall (`FALL_FRAMES[level]`, or 2 frames while DOWN is held);
+5. counts down to the next fall (`FALL_FRAMES[level]`, or every frame while DOWN is held);
 6. writes **only the rows that changed**: each row's wanted word is the settled dots OR the piece's dots in that
    row, and the program stores it only if it differs from `shown[y]`.
 

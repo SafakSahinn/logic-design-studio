@@ -25,27 +25,25 @@ import { rv32iReferenceCpu } from './skeleton';
 import { memPagesOf, type Rv32iTemplate } from './template';
 import { RV32I_DEMO_WORDS } from './demo';
 import { RV32I_LABELS, RV32I_MEM_ADDR_BITS, RV32I_SKELETON_LABELS } from './memoryMap';
-import { BRICK_CLOCK_HZ, BRICK_DIGITS, BRICK_FIELD, BRICK_KEYS, BRICK_NEXT, BRICK_SLOT } from './brickMap';
+import { BRICK_CLOCK_HZ, BRICK_CPU_IC_ID, BRICK_DIGITS, BRICK_FIELD, BRICK_KEYS, BRICK_NEXT, BRICK_PART_IDS, BRICK_SLOT } from './brickMap';
 
 type C = CircuitComponentInstance;
 
-/**
- * The working CPU IC under an id of its own: the "build it yourself" preset's CPU IC (empty, or the student's own)
- * keeps its id, so loading this device never replaces it in the IC library
- */
-export const BRICK_CPU_IC_ID = 'sub_rv32i_cpu_ref_v1';
+// (Only functions and imports at the top level: circuitEngine builds the presets while it loads, and imports this
+// module in a cycle, so a top-level const here could still be uninitialised then.)
 
+/** The working CPU IC under an id of its own (BRICK_CPU_IC_ID) */
 function brickCpu(): CustomSubcircuit[] {
   const [cpu, ...units] = rv32iReferenceCpu();
   return [{ ...cpu, id: BRICK_CPU_IC_ID }, ...units];
 }
 
-/** Ids (after the sheet's "rv_" prefix) of the panel parts, placed as a device by placePanel */
-const FIELD_ID = 'field';
-const LEDROW_ID = 'ledrow';
-const NEXT_ID = 'next';
-const digitId = (name: string, i: number) => `${name.toLowerCase()}${i}`;
-const keyId = (name: string) => `key_${name.toLowerCase()}`;
+function digitId(name: string, i: number): string {
+  return `${name.toLowerCase()}${i}`;
+}
+function keyId(name: string): string {
+  return `key_${name.toLowerCase()}`;
+}
 
 /** The device after `step` (1-6) with `program` in the ROM */
 export function rv32iBrick(step: number, program: readonly number[] = RV32I_DEMO_WORDS, data: readonly number[] = []): Rv32iTemplate {
@@ -132,7 +130,7 @@ export function rv32iBrick(step: number, program: readonly number[] = RV32I_DEMO
     s.col(5);
     const q = outReg('LED ROW', 'ledrow_reg', BRICK_FIELD.cols, ioWe);
     s.col(9);
-    const row = show(s.add('dotMatrix', { label: 'LED ROW', id: LEDROW_ID, configure: (c) => configureIo(c, { cols: BRICK_FIELD.cols, rows: 1, matrixInput: 'row' }), state: LCD }));
+    const row = show(s.add('dotMatrix', { label: 'LED ROW', id: BRICK_PART_IDS.ledRow, configure: (c) => configureIo(c, { cols: BRICK_FIELD.cols, rows: 1, matrixInput: 'row' }), state: LCD }));
     s.link(q, [row, 'r0']);
   }
 
@@ -145,7 +143,7 @@ export function rv32iBrick(step: number, program: readonly number[] = RV32I_DEMO
     const field = show(
       s.add('dotMatrix', {
         label: 'FIELD',
-        id: FIELD_ID,
+        id: BRICK_PART_IDS.field,
         configure: (c) => configureIo(c, { cols: BRICK_FIELD.cols, rows: BRICK_FIELD.rows, matrixInput: 'row' }),
         state: LCD,
       })
@@ -205,7 +203,7 @@ export function rv32iBrick(step: number, program: readonly number[] = RV32I_DEMO
   if (step >= 6) {
     s.col(9);
     const next = show(
-      s.add('dotMatrix', { label: 'NEXT', id: NEXT_ID, configure: (c) => configureIo(c, { cols: BRICK_NEXT.cols, rows: BRICK_NEXT.rows, matrixInput: 'row' }), state: LCD })
+      s.add('dotMatrix', { label: 'NEXT', id: BRICK_PART_IDS.next, configure: (c) => configureIo(c, { cols: BRICK_NEXT.cols, rows: BRICK_NEXT.rows, matrixInput: 'row' }), state: LCD })
     );
     for (let y = 0; y < BRICK_NEXT.rows; y++) {
       s.col(7);
@@ -238,15 +236,15 @@ function placePanel(comps: C[], panelIds: Set<string>): C[] {
   const byId = new Map(comps.map((c) => [c.id.replace(/^rv_/, ''), c]));
   const size = (id: string) => getComponentSize(byId.get(id)!);
   // the field (or step 1's LED row)
-  const main = byId.has(FIELD_ID) ? FIELD_ID : LEDROW_ID;
+  const main = byId.has(BRICK_PART_IDS.field) ? BRICK_PART_IDS.field : BRICK_PART_IDS.ledRow;
   at.set(main, [x0, y0]);
   const fieldH = size(main).height;
   // right of it: NEXT, then the numbers, a group under the other (LEVEL and LINES side by side)
   const rx = x0 + size(main).width + 80;
   let ry = y0;
-  if (byId.has(NEXT_ID)) {
-    at.set(NEXT_ID, [rx, ry]);
-    ry += size(NEXT_ID).height + 50;
+  if (byId.has(BRICK_PART_IDS.next)) {
+    at.set(BRICK_PART_IDS.next, [rx, ry]);
+    ry += size(BRICK_PART_IDS.next).height + 50;
   }
   const digitW = byId.has(digitId('SCORE', 0)) ? size(digitId('SCORE', 0)).width : 0;
   const digitH = byId.has(digitId('SCORE', 0)) ? size(digitId('SCORE', 0)).height : 0;

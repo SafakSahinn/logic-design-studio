@@ -22,16 +22,12 @@ export const BRICK6_C = String.raw`// Brick Game: the falling-brick game of the 
 //   slower clock it slows down, never skipping a frame.
 #include "brick.h"
 
-#ifdef LDS_TEST
-#define FRAME_CYCLES 0 /* the tests run it as fast as the circuit goes */
-#else
-#define FRAME_CYCLES 166 /* CLOCK_HZ / 30: 30 frames a second */
-#endif
+#define FRAME_CYCLES 166 /* CLOCK_HZ / 30: 30 frames a second (the tests too: they check the pacing) */
 
 /* Frames a row falls, by level 1-15 (30 frames = 1 second) */
 static const unsigned char FALL_FRAMES[16] = {0, 27, 24, 21, 18, 15, 12, 10, 8, 6, 5, 4, 4, 3, 3, 2};
 #define MAX_LEVEL 15
-#define DOWN_FRAMES 2   /* DOWN held: a row every 2 frames */
+#define DOWN_FRAMES 1   /* DOWN held: a row every frame */
 #define REPEAT_DELAY 8  /* LEFT / RIGHT held this many frames after a press start to repeat ... */
 #define REPEAT_FRAMES 3 /* ... every 3 frames */
 #define FLASH_FRAMES 3  /* a cleared row flashes off and on 3 times, 3 frames each */
@@ -53,10 +49,10 @@ enum { PIECE_I, PIECE_O };
 
 /*
  * Every turn of every piece, made at the start: the box's 4 rows as dot masks (bit 3 = the box's left column),
- * and the columns and the row the cells reach, for the edge tests
+ * and the leftmost and rightmost columns the cells reach, for the edge tests
  */
 static unsigned char box_row[7][4][4];
-static signed char box_left[7][4], box_right[7][4], box_bottom[7][4];
+static signed char box_left[7][4], box_right[7][4];
 
 static void make_turns(void) {
   for (int p = 0; p < 7; p++) {
@@ -64,7 +60,6 @@ static void make_turns(void) {
     for (int t = 0; t < 4; t++) {
       box_left[p][t] = 3;
       box_right[p][t] = 0;
-      box_bottom[p][t] = 0;
     }
     for (int c = 0; c < 4; c++) {
       int x = SHAPE[p][c][0], y = SHAPE[p][c][1];
@@ -72,7 +67,6 @@ static void make_turns(void) {
         box_row[p][t][y] |= (unsigned char)(8 >> x);
         if (x < box_left[p][t]) box_left[p][t] = (signed char)x;
         if (x > box_right[p][t]) box_right[p][t] = (signed char)x;
-        if (y > box_bottom[p][t]) box_bottom[p][t] = (signed char)y;
         int nx = n - y; /* a quarter turn clockwise in the box */
         y = x;
         x = nx;
@@ -89,7 +83,10 @@ static unsigned int place(unsigned int mask4, int x) {
 
 /* ---- the game's state (in the RAM) ---------------------------------------------------------------------- */
 
-static unsigned int field[FIELD_H]; /* settled dots, a row a word (bit 9 = the left column), as the row registers */
+/* Settled dots, a row a word (bit 9 = the left column), as the row registers; 4 full rows below the field are its
+   floor, so a piece that would go through the bottom hits them like any settled dot */
+static unsigned int field[FIELD_H + 4];
+static unsigned int piece_rows[4];  /* the falling piece's dots in its 4 box rows, placed at px: kept, not recomputed */
 static unsigned int shown[FIELD_H]; /* what each row register holds now */
 static int piece, turn, px, py;     /* the falling piece: its box at column px, row py */
 static int piece_on;                /* 0 while no piece is shown (flash, game over) */
@@ -103,14 +100,17 @@ static unsigned int frame_at;       /* TIMER value the next frame starts at */
 static unsigned int dealt;
 #endif
 
-/* Whether the piece fits at column x, row y in turn t */
-static int fits(int t, int x, int y) {
-  if (x + box_left[piece][t] < 0 || x + box_right[piece][t] >= FIELD_W || y + box_bottom[piece][t] >= FIELD_H) return 0;
-  for (int r = 0; r < 4; r++) {
-    unsigned int m = box_row[piece][t][r];
-    if (m && y + r >= 0 && (field[y + r] & place(m, x))) return 0;
-  }
+/* The piece's rows in turn t at column x into rows[]; 0 when a cell is past the left or right edge */
+static int piece_at(int t, int x, unsigned int rows[4]) {
+  if (x + box_left[piece][t] < 0 || x + box_right[piece][t] >= FIELD_W) return 0;
+  for (int r = 0; r < 4; r++) rows[r] = place(box_row[piece][t][r], x);
   return 1;
+}
+
+/* Whether rows[] (a piece's rows) fit with the top one at row y: no dot on a settled dot or the floor */
+static int fits(const unsigned int rows[4], int y) {
+  const unsigned int *f = &field[y];
+  return !((f[0] & rows[0]) | (f[1] & rows[1]) | (f[2] & rows[2]) | (f[3] & rows[3]));
 }
 
 /* Writes field rows y0..y1 that differ from what they show: the settled dots and the piece */
@@ -120,7 +120,7 @@ static void draw_rows(int y0, int y1) {
   for (int y = y0; y <= y1; y++) {
     unsigned int want = field[y];
     int r = y - py;
-    if (piece_on && r >= 0 && r < 4) want |= place(box_row[piece][turn][r], px);
+    if (piece_on && r >= 0 && r < 4) want |= piece_rows[r];
     if (want != shown[y]) {
       shown[y] = want;
       FIELD_ROW(y) = want;
@@ -129,6 +129,19 @@ static void draw_rows(int y0, int y1) {
 }
 
 static void draw_field(void) { draw_rows(0, FIELD_H - 1); }
+
+/* The piece's 4 rows only (after a move or a turn): the frame's common case, kept short */
+static void draw_piece(void) {
+  unsigned int *s = &shown[py];
+  const unsigned int *f = &field[py];
+  for (int r = 0; r < 4 && py + r < FIELD_H; r++) {
+    unsigned int want = f[r] | piece_rows[r];
+    if (want != s[r]) {
+      s[r] = want;
+      FIELD_ROW(py + r) = want;
+    }
+  }
+}
 
 /* The 4 x 4 NEXT matrix: rows of 4 dots, bit 3 the left one */
 static void show_next(void) {
@@ -191,8 +204,8 @@ static unsigned int random_bits(void) {
 }
 
 #ifdef LDS_TEST
-/* The tests' pieces: 5 O (2 rows), 10 I (4 rows), I I O (1 row), 8 I and an O (3 rows); then random ones */
-static const unsigned char TEST_PIECES[] = {1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+/* The tests' pieces: 5 O (2 rows), 10 I (4 rows), I I O (1 row), an O and 8 I (3 rows); then random ones */
+static const unsigned char TEST_PIECES[] = {1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0};
 #endif
 
 static int deal(void) {
@@ -213,7 +226,8 @@ static int spawn(void) {
   turn = 0;
   px = piece == PIECE_O ? 4 : 3;
   py = 0;
-  if (!fits(turn, px, py)) return 0;
+  piece_at(turn, px, piece_rows);
+  if (!fits(piece_rows, py)) return 0;
   piece_on = 1;
   draw_rows(py, py + 3);
   return 1;
@@ -230,7 +244,7 @@ static void add_score(unsigned int bcd_points) {
 /* The piece settles: full rows flash and clear, the score, LINES and the level go up */
 static void land(void) {
   for (int r = 0; r < 4; r++)
-    if (box_row[piece][turn][r]) field[py + r] |= place(box_row[piece][turn][r], px);
+    if (py + r < FIELD_H) field[py + r] |= piece_rows[r];
   piece_on = 0;
   /* the full rows (only the piece's rows can have filled up) */
   unsigned int full = 0; /* bit r: row py + r is full */
@@ -364,23 +378,26 @@ static void play_game(void) {
         repeat_in = REPEAT_FRAMES;
       }
       int t = (pressed & KEY_ROTATE) ? (turn + 1) & 3 : turn;
-      if ((dx || t != turn) && fits(t, px + dx, py)) {
+      unsigned int moved[4];
+      if ((dx || t != turn) && piece_at(t, px + dx, moved) && fits(moved, py)) {
+        for (int r = 0; r < 4; r++) piece_rows[r] = moved[r];
         play(t != turn ? TURN_SOUND : MOVE_SOUND);
         px += dx;
         turn = t;
-        draw_rows(py, py + 3);
+        draw_piece();
       }
       if (pressed & KEY_DROP) {
         int from = py;
-        while (fits(turn, px, py + 1)) py++;
+        while (fits(piece_rows, py + 1)) py++;
         draw_rows(from, py + 3);
         break;
       }
       if (++fall < ((keys & KEY_DOWN) ? DOWN_FRAMES : FALL_FRAMES[level])) continue;
       fall = 0;
-      if (!fits(turn, px, py + 1)) break;
+      if (!fits(piece_rows, py + 1)) break;
       py++;
-      draw_rows(py - 1, py + 3);
+      draw_rows(py - 1, py - 1); /* the row the piece left */
+      draw_piece();
     }
     land();
   }
@@ -388,6 +405,7 @@ static void play_game(void) {
 
 int main(void) {
   make_turns();
+  for (int y = FIELD_H; y < FIELD_H + 4; y++) field[y] = 0x3ffu; /* the floor */
   SCORE = 0;
   HISCORE = 0;
   LINES = 0;

@@ -30,3 +30,10 @@ export const BRICK_CLOCK_HZ = 5000;
 /** The steps of the build, one preset each (brick.ts) */
 export const BRICK_STEPS = 6;
 export const brickPresetId = (step: number): string => `rv32i_brick_${step}`;
+/**
+ * The working CPU IC under an id of its own: the "build it yourself" preset's CPU IC (empty, or the student's own)
+ * keeps its id, so loading the Brick Game never replaces it in the IC library
+ */
+export const BRICK_CPU_IC_ID = 'sub_rv32i_cpu_ref_v1';
+/** Ids (after the sheet's "rv_" prefix) of the displays */
+export const BRICK_PART_IDS = { field: 'field', ledRow: 'ledrow', next: 'next' } as const;
