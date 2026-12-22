@@ -388,7 +388,7 @@
     },
     "rv32i_game": {
       "name": "RV32I Oyun Konsolu",
-      "description": "Oyun G/Ç'li RV32I işlemci şablonu: 32 x 32 ekran (16 renk), bir joystick, altı düğme (LEFT, RIGHT, UP, DOWN, A, B) ve bir buzzer. MMIO 0xF000_0000'da şablondaki gibi, ek olarak +14 VIDEO (bir piksel yaz: renk << 16 | y << 8 | x), +18 INPUT (düğmeleri ve joystick'i oku) / TONE (yaz: bit 4 açık, bit 3:0 nota), +1C CLEAR (yaz: ekranı sil), ayrıca +0C'de bir 3B grafik çipi (3D GPU, 128 x 128; yaz: bir komut, cmd << 16 | data; okuma yine çevrim sayacını verir; g3d.h). C / C++ program penceresinden bir oyun yükle (Örnekler: Yılan, Düşen Bloklar, 3B Şekiller, 3B Döndür).",
+      "description": "Oyun G/Ç'li RV32I işlemci şablonu: 32 x 32 ekran (16 renk), bir joystick, altı düğme (LEFT, RIGHT, UP, DOWN, A, B) ve bir buzzer. MMIO 0xF000_0000'da şablondaki gibi, ek olarak +14 VIDEO (bir piksel yaz: renk << 16 | y << 8 | x), +18 INPUT (düğmeleri ve joystick'i oku) / TONE (yaz: bit 4 açık, bit 3:0 nota), +1C CLEAR (yaz: ekranı sil), ayrıca +0C'de bir 3B grafik çipi (3D GPU, 128 x 128; yaz: bir komut, cmd << 16 | data; okuma yine çevrim sayacını verir; g3d.h). C / C++ program penceresinden bir oyun yükle (Örnekler: Yılan, Düşen Bloklar, Tuğlalar (C++), 3B Şekiller, 3B Döndür).",
       "labels": {}
     },
     "rv32i_skeleton": {
