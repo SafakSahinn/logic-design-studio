@@ -190,5 +190,6 @@ export function rv32iTemplate(program: readonly number[] = RV32I_DEMO_WORDS, dat
   const wb = s.mux(dec.out('WBSEL'), 2, [aluY, lsu.out('LDATA'), pcu.out('PC4'), undefined], 32, 'write back');
   s.link(wb, regs.in('WD'));
 
+  s.finish();
   return { components: s.comps, wires: s.wires, subcircuits: Object.values(u) };
 }
