@@ -46,6 +46,17 @@ export interface KernelIo {
    * value, which the kernel does not read: the part is then not compiled)
    */
   readAt(i: number, w: number): number | undefined;
+  /**
+   * The current run's clock tick and wall-clock time (as SimContext.tick / now). A part that reads them is evaluated
+   * again on every warm start, as the engine does with a part that read them.
+   */
+  tick(): number;
+  now(): number;
+  /**
+   * The kernel's parts (as SimContext.components: the very objects the evaluators hold, a part may write another's
+   * state). A part that reads them gives up the kernel's warm starts, as on the engine.
+   */
+  parts(): readonly CircuitComponentInstance[];
 }
 
 /**

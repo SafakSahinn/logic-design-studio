@@ -175,8 +175,9 @@ class IcPart implements KernelPart {
     const inner = this.inner;
     const same = this.sameInput(comp);
     // The same input bits after an inner run that settled: the run would change nothing (its outputs are set, its
-    // inner state is the one written last). The engine makes a new inner state each time: a changed state
-    if (icSkipUnchanged && icWarmStarts && same && !this.osc && inner.settled()) return true;
+    // inner state is the one written last), unless an inner part reads the tick, the time or the other parts. The engine
+    // makes a new inner state each time: a changed state
+    if (icSkipUnchanged && icWarmStarts && same && !this.osc && inner.settled() && !inner.readsOutside()) return true;
     // Warm, after an inner run that settled (the engine's warm start: what is pending goes on, the ports' parts are
     // marked); else afresh from the inner objects as the last evaluation left them (the stored inner state). Then the
     // ports take the outside bits (their parts drive them in every slice). A port whose bits did not change is left:

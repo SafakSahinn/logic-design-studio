@@ -96,7 +96,7 @@ export class KernelEngine {
   private readonly pureOrder: number[];
   private readonly unit: boolean;
   private readonly stack: readonly string[];
-  /** The parts that are not pure and are evaluated in every wave (PartDefinition.volatile: an IC) */
+  /** The parts that are not pure and are evaluated in every wave (PartDefinition.volatile: an IC, a part with an evaluator) */
   private readonly volatileParts: Int32Array;
   private readonly netOfPin: Map<string, number>;
   // Nets: planes, conflict, the objects agree with the planes, mask of the width, how the net is resolved (0: one
@@ -196,6 +196,11 @@ export class KernelEngine {
   private oscMarks: number;
   private tick = 0;
   private now = 0;
+  // Parts that read the tick or the time (KernelIo.tick / now): every warm start evaluates them again
+  private readonly runReaders: Uint8Array;
+  private runReaderList: number[] = [];
+  /** A part read the other parts (KernelIo.parts): no warm start for this kernel, as on the engine */
+  private readsParts = false;
   private readonly values: KernelValues;
 
   /** The circuit compiled for the kernel, or undefined when it has a part or a net the kernel does not run */
@@ -342,6 +347,12 @@ export class KernelEngine {
       e: this.ne,
       out: (slot, d, v, z, e) => this.drive(slot, d, v, z, e),
     };
+    this.runReaders = new Uint8Array(count);
+    const readsRun = (ci: number) => {
+      if (this.runReaders[ci]) return;
+      this.runReaders[ci] = 1;
+      this.runReaderList.push(ci);
+    };
     this.ios = comps.map((c, ci) => ({
       inNet: c.inputs.map((p) => this.netOfPin.get(p.id) ?? -1),
       connected: c.inputs.map((p) => {
@@ -355,6 +366,18 @@ export class KernelEngine {
         const nw = nets[ni].width;
         if (nw === 0 || nw === w) return ni;
         return w === 1 ? undefined : -1;
+      },
+      tick: () => {
+        readsRun(ci);
+        return this.tick;
+      },
+      now: () => {
+        readsRun(ci);
+        return this.now;
+      },
+      parts: () => {
+        this.readsParts = true;
+        return this.components;
       },
     }));
     this.fOp = new Uint8Array(count);
@@ -1162,6 +1185,11 @@ export class KernelEngine {
     this.load();
   }
 
+  /** A part read the tick, the time or the other parts (KernelIo): its outputs may change with the same inputs */
+  readsOutside(): boolean {
+    return this.readsParts || this.runReaderList.length > 0;
+  }
+
   /** The last run settled and no warm start followed it */
   settled(): boolean {
     return this.settledRun;
@@ -1169,7 +1197,7 @@ export class KernelEngine {
 
   /** A warm start after a run that settled (the engine's warmRestart); false when it must start afresh */
   warmRestart(touched: Iterable<number>): boolean {
-    if (!this.settledRun) return false;
+    if (!this.settledRun || this.readsParts) return false;
     // Nor while an IC oscillates inside (the engine's rule)
     for (const ci of this.oscCandidates) if (this.oscillatingPart(ci)) return false;
     this.settledRun = false;
@@ -1180,6 +1208,7 @@ export class KernelEngine {
       for (const p of c.inputs) this.markNet(this.netOfPin.get(p.id) ?? -1);
       for (const p of c.outputs) this.markNet(this.netOfPin.get(p.id) ?? -1);
     }
+    for (const ci of this.runReaderList) this.mark(ci);
     this.changed = false;
     return true;
   }
@@ -1434,8 +1463,8 @@ function supported(def: PartDefinition, type: string): boolean {
   // A released driver (a floating tri-state buffer) drives Z on the kernel, the same on a net without pulls
   if (def.net?.pull || def.net?.pinPull || (def.net?.released && !(hook && 'compile' in hook))) return false;
   if (def.drive && !(hook && 'source' in hook)) return false;
+  // (a volatile part with an evaluator is evaluated in every wave, as on the engine)
   if (def.simulate && !(hook && 'compile' in hook)) return false;
-  if (def.volatile && def.simulate) return false;
   return true;
 }
 

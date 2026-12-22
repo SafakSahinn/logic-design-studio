@@ -1,5 +1,6 @@
 // A part's own simulate on the compiled kernel (v2.0 A-1c-6): for a part whose simulate reads its inputs only through
 // readBits and raw (1-bit pins) and writes only its outputs and its own state, so it needs no evaluator of its own.
+// The tick, the time and the other parts come from the kernel (KernelIo), so a part reading them runs here too.
 // Slower than a hand-written evaluator (it builds bit arrays), meant for parts that are rare in a circuit.
 import type { CircuitComponentInstance } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
@@ -72,10 +73,17 @@ export function compileSimulate(simulate: Simulate, stateful = false) {
         const ni = w === widths[i] ? nets[i] : io.readAt(i, w);
         return ni === undefined ? new Array<SignalValue>(w).fill('X') : kernelBits(k, ni, w, buf);
       },
-      tick: 0,
+      get tick() {
+        return io.tick();
+      },
+      // (the kernel keeps no run number: no part on it reads one)
       run: 0,
-      now: 0,
-      components: [],
+      get now() {
+        return io.now();
+      },
+      get components() {
+        return io.parts();
+      },
     };
     return {
       eval(): boolean {
