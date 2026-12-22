@@ -265,8 +265,8 @@ function link(wires: W[], from: C, fk: string, to: C, tk: string) {
 
 const FAST = { timing: 'fast' } as const;
 /** A clock runner on a circuit: step() ticks once (half a clock period) */
-function runner(comps: C[], wires: W[]) {
-  setKernelRuns(true);
+function runner(comps: C[], wires: W[], kernel = true) {
+  setKernelRuns(kernel);
   const s = simulateCircuit(comps, wires, undefined, FAST);
   const rn = createClockRunner();
   rn.resume(s.components, s.wires, FAST);
@@ -416,6 +416,21 @@ for (const id of ['vga_test_pattern', 'vga_text_demo', 'vga_timing_gates', 'vga_
   for (let y = 0; y < 120; y++) for (let x = 0; x < 160; x++) if (monPixel(out, 'vtt_mon', x, y) !== monPixel(out, 'ref_mon', x, y)) diff++;
   check('text from gates: the two monitors show the same picture', diff === 0, `${diff} pixels differ`);
 }
+
+// ---- 7. The engine's fast mode against the kernel over whole frames (kernel-diff compares the first ticks)
+
+for (const [id, ticks] of [['vga_test_pattern', 2 * 6600 * 3], ['vga_timing_gates', 2 * 6600 * 3]] as const) {
+  const p = preset(id);
+  const end = (kernel: boolean) => {
+    const rn = runner(p.components, p.wires, kernel);
+    for (let t = 0; t < ticks; t++) rn.step();
+    return JSON.stringify(rn.hand().components.map((c) => [c.id, c.state, c.outputs.map((o) => o.bits ?? o.value)]));
+  };
+  const e = timed(`${id} on the engine (fast mode, no kernel)`, ticks, () => end(false));
+  const k = end(true);
+  check(`${id}: engine and kernel end ${ticks / 2} clocks alike`, e === k);
+}
+setKernelRuns(true);
 
 for (const r of rates) console.log(`  rate ${r}`);
 console.log(`vga: ${passed} passed, ${failed} failed`);
