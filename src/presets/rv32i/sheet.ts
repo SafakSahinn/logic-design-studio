@@ -280,6 +280,26 @@ export class Sheet {
     };
   }
 
+  /**
+   * An IC instance made elsewhere (by the app's own createSubcircuitInstance, as a user places a packaged IC) at the
+   * next free spot of the current column, with the chip look's size; `pin` finds its pins by port name
+   */
+  placeIc(make: (x: number, y: number) => C) {
+    const col = this.column;
+    const y = this.colY[col] ?? 40;
+    const c = make(40 + col * COL_W, y);
+    const height = 20 * (Math.max(c.inputs.length, c.outputs.length) + 1);
+    this.put(c, col);
+    this.icSize.set(c.id, { width: 120, height });
+    this.colY[col] = Math.ceil((y + height + ROW_GAP) / 10) * 10;
+    const pin = (name: string): Pin => {
+      const p = [...c.inputs, ...c.outputs].find((q) => q.name === name);
+      if (!p) throw new Error(`sheet ${this.prefix}: no port ${name} on ${c.id}`);
+      return [c, pinKey(c, p)];
+    };
+    return { comp: c, pin };
+  }
+
   /** The sheet as an IC definition */
   toSubcircuit(id: string, name: string, chipCode: string, description: string, color: string): CustomSubcircuit {
     this.finish();

@@ -427,17 +427,22 @@
     },
     "rv32i_template": {
       "name": "RV32I Processor (single cycle)",
-      "description": "A single-cycle RISC-V RV32I processor built from eight ICs (program counter, decoder, immediate, register file, ALU, branch, load / store, bus) with a 64 KB instruction ROM and a 64 KB data RAM at 0x1000_0000. MMIO at 0xF000_0000: +0 hex display, +4 TTY, +8 switches, +C cycle counter, +10 EXIT (halts). It runs a demo: Fibonacci numbers on the display and the TTY. Open any IC to see or replace its inside.",
+      "description": "A single-cycle RISC-V RV32I processor built from eight ICs (program counter, decoder, immediate, register file, ALU, branch, load / store, bus) with a 64 KB instruction ROM and a 64 KB data RAM at 0x1000_0000. MMIO at 0xF000_0000: +0 hex display, +4 TTY, +8 switches, +C cycle counter, +10 EXIT (halts). From 0xF000_1000 an expansion bus (eight chip-select slots on a connector of EXP_ tunnels at the right) takes peripherals of your own; see the RV32I Expansion Bus Example. It runs a demo: Fibonacci numbers on the display and the TTY. Open any IC to see or replace its inside.",
       "labels": {}
     },
     "rv32i_game": {
       "name": "RV32I Game Console",
-      "description": "The RV32I processor template with game I/O: a 32 x 32 screen (16 colours), a joystick, six buttons (LEFT, RIGHT, UP, DOWN, A, B) and a buzzer. MMIO at 0xF000_0000 as in the template, plus +14 VIDEO (write a pixel: colour << 16 | y << 8 | x), +18 INPUT (read the buttons and the joystick) / TONE (write: bit 4 on, bits 3:0 the note), +1C CLEAR (write: blank the screen), and a 3D graphics chip (3D GPU, 128 x 128) on +0C (write: one command, cmd << 16 | data; a read still gives the cycle counter; g3d.h). Load a game from the C / C++ program window (Samples: Snake, Falling Blocks, Bricks (C++), 3D Shapes, 3D Turn).",
+      "description": "The RV32I processor template with game I/O: a 32 x 32 screen (16 colours), a joystick, six buttons (LEFT, RIGHT, UP, DOWN, A, B) and a buzzer. MMIO at 0xF000_0000 as in the template, plus +14 VIDEO (write a pixel: colour << 16 | y << 8 | x), +18 INPUT (read the buttons and the joystick) / TONE (write: bit 4 on, bits 3:0 the note), +1C CLEAR (write: blank the screen), and a 3D graphics chip (3D GPU, 128 x 128) on +0C (write: one command, cmd << 16 | data; a read still gives the cycle counter; g3d.h). The expansion bus at 0xF000_1000 is there too (see the RV32I Expansion Bus Example). Load a game from the C / C++ program window (Samples: Snake, Falling Blocks, Bricks (C++), 3D Shapes, 3D Turn).",
       "labels": {}
     },
     "rv32i_skeleton": {
       "name": "RV32I: Build Your Own CPU",
       "description": "The RV32I template's instruction ROM, data RAM, MMIO, clock and reset around an empty CPU IC for you to build. Its pins: in clk, rst, iData (the instruction at iAddr), dRead (the word at dAddr); out iAddr (the PC), dAddr, dWrite, we (a store), byteMask (the bytes a store writes), halt (ECALL / EBREAK). Open the CPU IC and build the datapath; the C / C++ program window loads programs into it as into the template.",
+      "labels": {}
+    },
+    "rv32i_expansion": {
+      "name": "RV32I Expansion Bus Example",
+      "description": "The RV32I processor template with a peripheral of your own kind on its expansion bus. MMIO addresses with bit 12 set (0xF000_1000 to 0xF000_1FFF) go to the expansion connector at the right: eight chip selects EXP_CS0..EXP_CS7 (slot n at 0xF000_1000 + 0x200 * n), the word register EXP_A (address bits 8:2), the store data EXP_WD, the byte enables EXP_BE, the strobes EXP_WR / EXP_RD, EXP_CLK, EXP_RST, and the read data EXP_Q0..EXP_Q7 (a slot with nothing on it reads 0). Slot 0 holds the EXP DEMO IC, built from a register, a counter, gates and a multiplexer: +0 LEDS (the LED bar), +4 TIMER (an 8-bit counter of clock cycles). Load the \"Expansion Bus\" sample from the C / C++ program window; docs/expansion-bus.md shows how to build and attach your own peripheral.",
       "labels": {}
     },
     "own_isa_cpu": {
@@ -505,6 +510,11 @@
     "sub_rv32i_bus_v1": {
       "name": "RV32I Bus Decoder",
       "description": "Address decoder: RAM at 0x1000_0000, MMIO at 0xF000_0000 (register = address bits 4:2), with a write enable for each.",
+      "labels": {}
+    },
+    "sub_rv32i_expdemo_v1": {
+      "name": "Expansion Demo: LEDs + Timer",
+      "description": "A peripheral for the RV32I expansion bus: +0 LEDS (write bits 7:0, read back), +4 TIMER (an 8-bit counter of clock cycles; write loads it). Wire CS to EXP_CSn and Q to EXP_Qn.",
       "labels": {}
     }
   }

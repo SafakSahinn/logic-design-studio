@@ -61,6 +61,7 @@ import { currentLanguage, type Language } from '../i18n';
 import { rv32iTemplate } from '../presets/rv32i/template';
 import { rv32iGame } from '../presets/rv32i/game';
 import { rv32iSkeleton } from '../presets/rv32i/skeleton';
+import { rv32iExpansionDemo } from '../presets/rv32i/expansionDemo';
 import { lds16Preset } from '../ownIsa/sample/preset';
 import { handCopies } from './handedCopies';
 import { configureG3d } from '../parts/graphics3d/model';
@@ -3634,6 +3635,8 @@ const RAW_CIRCUIT_PRESETS: RawPreset[] = [
   // Its game variant (v2.0 D: screen, joystick, buttons, buzzer) and the "build it yourself" circuit (C-6)
   { id: 'rv32i_game', category: 'processor', ...rv32iGame() },
   { id: 'rv32i_skeleton', category: 'processor', ...rv32iSkeleton() },
+  // The expansion bus with an example peripheral of the user's kind (an IC of standard parts) on slot 0
+  { id: 'rv32i_expansion', category: 'processor', ...rv32iExpansionDemo() },
   // The own-ISA sample processor (v2.0 step B): LDS-16, a 16-bit CPU that is not RISC-V
   { id: 'own_isa_cpu', category: 'processor', ...lds16Preset() },
   chiptuneMusicBoxPreset(),

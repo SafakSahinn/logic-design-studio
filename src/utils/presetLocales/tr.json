@@ -427,17 +427,22 @@
     },
     "rv32i_template": {
       "name": "RV32I İşlemci (tek çevrimli)",
-      "description": "Sekiz IC'den (program sayacı, komut çözücü, sabit üreteci, yazmaç dosyası, ALU, dal birimi, yükleme / saklama, adres çözücü) kurulmuş tek çevrimli bir RISC-V RV32I işlemci; 64 KB komut ROM'u ve 0x1000_0000'da 64 KB veri RAM'i. MMIO 0xF000_0000'da: +0 hex ekran, +4 TTY, +8 anahtarlar, +C çevrim sayacı, +10 EXIT (durdurur). Bir demo çalıştırır: Fibonacci sayıları ekranda ve TTY'de. Herhangi bir IC'yi açıp içini görebilir ya da değiştirebilirsin.",
+      "description": "Sekiz IC'den (program sayacı, komut çözücü, sabit üreteci, yazmaç dosyası, ALU, dal birimi, yükleme / saklama, adres çözücü) kurulmuş tek çevrimli bir RISC-V RV32I işlemci; 64 KB komut ROM'u ve 0x1000_0000'da 64 KB veri RAM'i. MMIO 0xF000_0000'da: +0 hex ekran, +4 TTY, +8 anahtarlar, +C çevrim sayacı, +10 EXIT (durdurur). 0xF000_1000'dan itibaren bir genişleme yolu (sağda EXP_ tünellerinden bir konnektörde sekiz yonga seçimi yuvası) kendi çevre birimlerini alır; RV32I Genişleme Yolu Örneği'ne bak. Bir demo çalıştırır: Fibonacci sayıları ekranda ve TTY'de. Herhangi bir IC'yi açıp içini görebilir ya da değiştirebilirsin.",
       "labels": {}
     },
     "rv32i_game": {
       "name": "RV32I Oyun Konsolu",
-      "description": "Oyun G/Ç'li RV32I işlemci şablonu: 32 x 32 ekran (16 renk), bir joystick, altı düğme (LEFT, RIGHT, UP, DOWN, A, B) ve bir buzzer. MMIO 0xF000_0000'da şablondaki gibi, ek olarak +14 VIDEO (bir piksel yaz: renk << 16 | y << 8 | x), +18 INPUT (düğmeleri ve joystick'i oku) / TONE (yaz: bit 4 açık, bit 3:0 nota), +1C CLEAR (yaz: ekranı sil), ayrıca +0C'de bir 3B grafik çipi (3D GPU, 128 x 128; yaz: bir komut, cmd << 16 | data; okuma yine çevrim sayacını verir; g3d.h). C / C++ program penceresinden bir oyun yükle (Örnekler: Yılan, Düşen Bloklar, Tuğlalar (C++), 3B Şekiller, 3B Döndür).",
+      "description": "Oyun G/Ç'li RV32I işlemci şablonu: 32 x 32 ekran (16 renk), bir joystick, altı düğme (LEFT, RIGHT, UP, DOWN, A, B) ve bir buzzer. MMIO 0xF000_0000'da şablondaki gibi, ek olarak +14 VIDEO (bir piksel yaz: renk << 16 | y << 8 | x), +18 INPUT (düğmeleri ve joystick'i oku) / TONE (yaz: bit 4 açık, bit 3:0 nota), +1C CLEAR (yaz: ekranı sil), ayrıca +0C'de bir 3B grafik çipi (3D GPU, 128 x 128; yaz: bir komut, cmd << 16 | data; okuma yine çevrim sayacını verir; g3d.h). 0xF000_1000'daki genişleme yolu burada da var (RV32I Genişleme Yolu Örneği'ne bak). C / C++ program penceresinden bir oyun yükle (Örnekler: Yılan, Düşen Bloklar, Tuğlalar (C++), 3B Şekiller, 3B Döndür).",
       "labels": {}
     },
     "rv32i_skeleton": {
       "name": "RV32I: Kendi İşlemcini Kur",
       "description": "RV32I şablonunun komut ROM'u, veri RAM'i, MMIO'su, saati ve reset'i; ortada senin kuracağın boş bir CPU IC'si. Uçları: giriş clk, rst, iData (iAddr'deki komut), dRead (dAddr'deki sözcük); çıkış iAddr (PC), dAddr, dWrite, we (saklama), byteMask (saklamanın yazdığı baytlar), halt (ECALL / EBREAK). CPU IC'sini açıp veri yolunu kur; C / C++ program penceresi programları şablondaki gibi buna yükler.",
+      "labels": {}
+    },
+    "rv32i_expansion": {
+      "name": "RV32I Genişleme Yolu Örneği",
+      "description": "Genişleme yolunda kendi türünden bir çevre birimi olan RV32I işlemci şablonu. Bit 12'si 1 olan MMIO adresleri (0xF000_1000 - 0xF000_1FFF) sağdaki genişleme konnektörüne gider: sekiz yonga seçimi EXP_CS0..EXP_CS7 (n. yuva 0xF000_1000 + 0x200 * n'de), kelime yazmacı EXP_A (adres bit 8:2), yazma verisi EXP_WD, bayt yetkileri EXP_BE, EXP_WR / EXP_RD darbeleri, EXP_CLK, EXP_RST ve okuma verisi EXP_Q0..EXP_Q7 (boş bir yuva 0 okur). 0. yuvada bir yazmaç, bir sayaç, kapılar ve bir çoklayıcıdan kurulu EXP DEMO IC'si var: +0 LEDS (LED çubuğu), +4 TIMER (saat çevrimlerini sayan 8 bitlik sayaç). C / C++ program penceresinden \"Genişleme Yolu\" örneğini yükle; kendi çevre birimini kurup bağlamak için docs/expansion-bus.tr.md'ye bak.",
       "labels": {}
     },
     "own_isa_cpu": {
@@ -505,6 +510,11 @@
     "sub_rv32i_bus_v1": {
       "name": "RV32I Adres Çözücü",
       "description": "Adres çözücü: RAM 0x1000_0000'da, MMIO 0xF000_0000'da (yazmaç = adres bitleri 4:2); her biri için yazma izni.",
+      "labels": {}
+    },
+    "sub_rv32i_expdemo_v1": {
+      "name": "Genişleme Örneği: LED + Sayaç",
+      "description": "RV32I genişleme yolu için bir çevre birimi: +0 LEDS (bit 7:0 yazılır, geri okunur), +4 TIMER (saat çevrimlerini sayan 8 bitlik sayaç; yazmak yükler). CS'yi EXP_CSn'ye, Q'yu EXP_Qn'ye bağla.",
       "labels": {}
     }
   }
