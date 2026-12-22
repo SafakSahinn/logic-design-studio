@@ -419,6 +419,9 @@ type ClockBatch = {
   pcFrom?: number | null;
   pcTo?: number | null;
   hit?: number;
+  /** The wires the run made, for the wires updater queued right after the parts' one (each call of the parts' updater
+   * sets it anew; unset: the wires stay as they are) */
+  wires?: CircuitWire[];
 };
 /**
  * Move each rate's phase on by the simulated time of the steps that ran: the whole frame when all of its steps ran,
@@ -1445,6 +1448,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       // The updater notes what the run did on the batch. React calls it again only on the same base (a render it threw
       // away): the circuit has no transitions, so no update before it waits in a lane of its own to be rebased
       setComponents((prev) => {
+        batch.wires = undefined;
         if (batch.abandoned) return prev;
         try {
           // The costs are measured on the first of React's calls only
@@ -1528,7 +1532,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           }
           if (ws !== shown) {
             runWiresOf.current.set(list, { input: shown, output: ws });
-            setWires(ws);
+            batch.wires = ws;
           }
           batch.made = list;
           return list;
@@ -1537,6 +1541,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           throw err;
         }
       });
+      // The run's wires go in the same render as its parts: queued after them, this updater runs after theirs (the
+      // wires hook comes after the parts hook). A setWires inside the parts' updater would be an update during render,
+      // which makes React render the whole simulator twice per batch
+      setWires((current) => batch.wires ?? current);
     });
 
     return () => {
