@@ -36,6 +36,7 @@ import {
   type TermConfig,
 } from './model';
 import { t } from './text';
+import { edgeByKey } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -153,6 +154,7 @@ registerPart({
     },
     { key: 'termWindow', kind: 'editor', singleOnly: true, editor: OpenTerminalWindowRow, get: () => '' },
   ],
+  edge: edgeByKey({ rx: 'level', clk: 'clock', rst: 'async', din: 'level', we: 'level', re: 'level' }),
   simulate: simulateTerminal,
   kernel: { compile: compileSimulate(simulateTerminal, true) },
   // back to power-on: blank screen, idle link; what was typed before is not sent

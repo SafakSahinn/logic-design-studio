@@ -577,6 +577,33 @@ export interface PartTick {
   benchNote?(ports: string[]): string;
 }
 
+/**
+ * How an input of a part with state acts:
+ *   clock    the part takes its sampled inputs when it changes (an edge, or a level for a latch trigger);
+ *   async    it changes the part's state or outputs at any time, whatever the clock does (a clear, a preset, an
+ *            asynchronous load or reset);
+ *   sampled  it is read only when a clock acts (a D input, a synchronous enable or load);
+ *   level    it reaches the outputs or the state at any time otherwise (an address on an asynchronous read, an output
+ *            enable, a pin read while the part runs on its own). Also the safe role of a pin not known to be sampled.
+ */
+export type EdgePinRole = 'clock' | 'async' | 'sampled' | 'level';
+
+/**
+ * The inputs of a part with state by their role (EdgePinRole), declared per part type: IC flattening
+ * (src/kernel/flatten.ts edgePlan) reads them instead of guessing a pin's role from its name. Every part type that
+ * keeps a state and has inputs declares it (tests/kernel-diff checks that none is missing).
+ */
+export interface PartEdge {
+  /** The role of each input, in comp.inputs order (undefined: a pin the declaration does not know) */
+  roles(comp: CircuitComponentInstance): (EdgePinRole | undefined)[];
+  /**
+   * IC flattening may run this instance as an edge part: its outputs and state change only when a clock pin acts on
+   * an edge (not a level) or an async pin changes, from its sampled pins and its own state; no pin is level. Unset:
+   * never (the IC around the part stays nested)
+   */
+  flattens?(comp: CircuitComponentInstance): boolean;
+}
+
 /** The part in the FPGA mapping suggestion */
 export interface PartFpga {
   /** Board resource kinds the part's pins go on, best first; default by pin direction (inputs on switches, outputs on LEDs) */
@@ -805,6 +832,8 @@ export interface PartDefinition {
   test?: PartTest;
   /** The part in the FPGA mapping suggestion */
   fpga?: PartFpga;
+  /** The roles of the inputs of a part with state (a clock, a clear, a sampled data pin): see PartEdge */
+  edge?: PartEdge;
   /** The simulation's ticks move the part (a clock, a programmable generator) */
   tick?: PartTick;
   /**

@@ -11,6 +11,7 @@ import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { keypadColumns, keypadLabels } from './model';
 import { t } from './text';
+import { EDGE_ALL_LEVEL } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -127,6 +128,7 @@ registerPart({
     },
     ...KEY_LABEL_ROWS,
   ],
+  edge: EDGE_ALL_LEVEL,
   simulate: simulateKeypad,
   // On the compiled kernel through the same simulate: a pressed or released key is a new part object, which recompiles
   // the circuit

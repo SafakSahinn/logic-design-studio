@@ -23,6 +23,7 @@ import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { t } from './text';
+import { EDGE_ALL_LEVEL } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -77,6 +78,7 @@ registerPart({
     extraSwitchWidthAttribute(),
     switchColorAttribute(),
   ],
+  edge: EDGE_ALL_LEVEL,
   simulate: simulateExtraSwitch,
   // On the compiled kernel through the same simulate: a moved lever is a new part object, which recompiles the circuit
   kernel: { compile: compileSimulate(simulateExtraSwitch) },

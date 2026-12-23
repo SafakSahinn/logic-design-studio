@@ -20,7 +20,8 @@
 //     its inputs a wave later. Each output port gets a delay (DELAY_TYPE, compiled in engine.ts): a part that is not
 //     pure and passes its input net to the outer net, so the outputs come a wave later here too. (An IC inside one
 //     that is not pure takes no delay of its own: the nested kernel settles it within that IC's evaluation.)
-//   - an IC with state inside (registers, flip-flops): the nested kernel runs its inner circuit in unit delay, each
+//   - an IC with state inside (edge parts: those whose type says so and names its pins' roles, PartDefinition.edge:
+//     the edge-triggered flip-flops and register): the nested kernel runs its inner circuit in unit delay, each
 //     part a slice, within one evaluation, where the flat run evaluates the pure parts at once and the others together
 //     once a wave. The two agree when every clock (and clear, preset) inside sits straight on an input port's net, so
 //     every edge comes from the ports in the first slice, and an edge part samples what the last evaluation left behind
@@ -363,12 +364,17 @@ function flatLevel(comps: C[], wires: W[], prefix: string, off: number, stack: r
   return { items, wires: ws };
 }
 
-/** The parts with state an IC may hold and still be flattened (edgePlan): edge-triggered, their pins by role */
-const EDGE_PARTS = new Set(['register', 'flipFlopD', 'flipFlopT', 'flipFlopJK', 'flipFlopSR']);
-/** An edge part's pin by its key (the id's last part): the clock, an asynchronous one (clear, preset), or sampled at the edge */
-function edgeRole(p: CircuitPin): 'clock' | 'async' | 'sampled' {
-  const key = p.id.slice(p.id.lastIndexOf('_') + 1);
-  return key === 'clk' ? 'clock' : key === 'clr' || key === 'pre' ? 'async' : 'sampled';
+/**
+ * The roles of an edge part's inputs (PartDefinition.edge: the part type declares them), or undefined when the part
+ * is no edge part here (it does not flatten as one, a trigger on a level, a pin the declaration does not know or one
+ * read at any time)
+ */
+function edgeRoles(c: C): ('clock' | 'async' | 'sampled')[] | undefined {
+  const edge = getPart(c.type)?.edge;
+  if (!edge?.flattens?.(c)) return undefined;
+  const roles = edge.roles(c);
+  if (roles.length !== c.inputs.length || roles.some((r) => r === undefined || r === 'level')) return undefined;
+  return roles as ('clock' | 'async' | 'sampled')[];
 }
 
 /**
@@ -391,6 +397,7 @@ function edgeRole(p: CircuitPin): 'clock' | 'async' | 'sampled' {
 function edgePlan(inner: C[], wires: W[], portPins: (CircuitPin | undefined)[], portParts: Set<number>, outPins: CircuitPin[], stack: readonly string[]): Set<number> | undefined {
   const topology = topologyOf(inner, wires);
   const role: ('gate' | 'edge' | 'quiet')[] = [];
+  const pinRoles = new Map<number, ('clock' | 'async' | 'sampled')[]>();
   for (let ci = 0; ci < inner.length; ci++) {
     const c = inner[ci];
     if (portParts.has(ci)) {
@@ -402,9 +409,10 @@ function edgePlan(inner: C[], wires: W[], portPins: (CircuitPin | undefined)[], 
       const def = id && !stack.includes(id) ? getSubcircuitDefinition(id) : undefined;
       if (!def || kindOf(def, [...stack, id!]) === 'stateful') return undefined;
       role.push('gate');
-    } else if (EDGE_PARTS.has(c.type)) {
-      const t = c.state.trigger ?? 'rising';
-      if (t !== 'rising' && t !== 'falling') return undefined;
+    } else if (getPart(c.type)?.edge) {
+      const roles = edgeRoles(c);
+      if (!roles) return undefined;
+      pinRoles.set(ci, roles);
       role.push('edge');
     } else if (stateFree(c)) role.push(c.outputs.length === 0 ? 'quiet' : 'gate');
     else return undefined;
@@ -433,9 +441,10 @@ function edgePlan(inner: C[], wires: W[], portPins: (CircuitPin | undefined)[], 
     else delayed.add(idx);
   }
   for (let ci = 0; ci < inner.length; ci++) {
-    if (role[ci] !== 'edge') continue;
-    for (const p of inner[ci].inputs) {
-      if (edgeRole(p) === 'sampled') continue;
+    const roles = pinRoles.get(ci);
+    if (!roles) continue;
+    for (const [k, p] of inner[ci].inputs.entries()) {
+      if (roles[k] === 'sampled') continue;
       const ni = topology.netOfPin.get(p.id);
       // (an open clock never acts)
       if (ni === undefined || topology.nets[ni].drivers.length === 0) continue;

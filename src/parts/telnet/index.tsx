@@ -13,6 +13,7 @@ import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { TELNET_TX_KEEP } from './model';
 import { t } from './text';
+import { edgeByKey } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -178,6 +179,7 @@ registerPart({
   // app-wide; parts inside an IC have no network).
   // Writes the state of the parts sharing its port (ctx.components)
   volatile: true,
+  edge: edgeByKey({ in: 'level', clk: 'clock', wr: 'level', rd: 'level' }),
   simulate: simulateTelnet,
   // On the compiled kernel through the same simulate, in every wave as on the engine; it reads the other parts, so the
   // kernel gives up its warm starts. Bytes from the client come as a new part object (telnetReceive), which recompiles

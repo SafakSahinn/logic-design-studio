@@ -27,6 +27,7 @@ import {
   type G3dConfig,
 } from './model';
 import { t } from './text';
+import { edgeByKey } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -123,6 +124,7 @@ registerPart({
       set: (c, v) => reconfigure(c, { scale: Number(v) }),
     },
   ],
+  edge: edgeByKey({ rst: 'async', clk: 'clock', we: 'level', cmd: 'level', data: 'level' }),
   // State.tick as the RGB video: a run is a rising edge when there is no previous clock level or the clock went
   // 0 -> 1. RST = 1 goes back to power-on at once; otherwise on an edge with WE = 1 (an unwired WE counts as 1) the
   // command on CMD runs with DATA (an unwired one reads 0; an undefined CMD or DATA runs nothing)

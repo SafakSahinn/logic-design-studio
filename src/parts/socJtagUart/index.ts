@@ -27,6 +27,7 @@ import {
 } from './model';
 import { jtagUartEntry, jtagUartObject, peekJtagUart, syncJtagUarts } from './runtime';
 import { hex, t } from './text';
+import { edgeByKey } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -131,6 +132,7 @@ registerPart({
   volatile: true,
   // 5 time units
   delay: () => 5,
+  edge: edgeByKey({ clock: 'clock', reset: 'async', kbdAvailable: 'level', kbdData: 'level' }),
   simulate(comp, ctx) {
     const uart = peekJtagUart(comp.id) ?? jtagUartObject(jtagUartEntry(comp));
     const bits = comp.inputs[3]?.bits;
