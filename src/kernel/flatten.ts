@@ -733,7 +733,16 @@ function viewLevel(flat: FlatCircuit, level: Level, comps: readonly C[], wires: 
  */
 function lazyInner(build: () => { components: C[]; wires: W[] }): { components: C[]; wires: W[] } {
   let built: { components: C[]; wires: W[] } | undefined;
-  const get = () => (built ??= build());
+  // (the builder holds the whole flat circuit, whose parts are the circuit it was compiled from, each IC with its own
+  // lazy inner state: dropped once built, or a circuit compiled again from every hand-out would keep them all)
+  let make: (() => { components: C[]; wires: W[] }) | undefined = build;
+  const get = () => {
+    if (!built) {
+      built = make!();
+      make = undefined;
+    }
+    return built;
+  };
   const inner = {} as { components: C[]; wires: W[] };
   Object.defineProperty(inner, 'components', { enumerable: true, get: () => get().components });
   Object.defineProperty(inner, 'wires', { enumerable: true, get: () => get().wires });
