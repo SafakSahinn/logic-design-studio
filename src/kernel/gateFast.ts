@@ -1,4 +1,4 @@
-// Phase 4 research (docs/design/v3-gate-level-rv32i.md, section 10): kernel paths for gate-level circuits, behind a
+// Phase 4 research (docs/design/v3-gate-level-rv32i.md, section 11): kernel paths for gate-level circuits, behind a
 // flag that is off by default. With it on the kernel gives the very same results (kernel-diff 0 differ), only faster
 // on circuits of thousands of 1-bit gates and flip-flops:
 //   - the marked pure parts wait in bit sets of their places in the level order instead of a heap (the same order);
