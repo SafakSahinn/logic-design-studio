@@ -49,6 +49,7 @@ The run exits 1 when, for any game:
 ```sh
 node tests/gui-perf/run.mjs                    # both games
 node tests/gui-perf/run.mjs blocks             # one game (or GUI_PERF_GAMES=blocks)
+node tests/gui-perf/run.mjs frameLatchTearing frameLatchVsync   # the frame latch examples (4096 Hz, only when named)
 node tests/gui-perf/run.mjs --json             # results as JSON
 node tests/gui-perf/run.mjs --min-screen=25 --min-frame=20
 node tests/gui-perf/run.mjs --with-session     # a saved session first: the preset opens on a new sheet next to it
