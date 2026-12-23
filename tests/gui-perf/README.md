@@ -62,3 +62,26 @@ The numbers depend on the whole machine. Close other heavy programs and do not r
 copy of the app while it measures; a busy machine shows a lower rate and fewer screen updates. Run `npm run build`
 first: the test measures `dist/`, not the dev server. It needs Node 22+ (built-in `WebSocket`) and clang for the
 sample (see the program dialog's compiler status).
+
+## Regression guard: `npm run test:perf`
+
+`tests/perf/run.mjs` runs `bench:games` (kernel cycles a second, snake and blocks) and this GUI test for all four
+games (`blocks`, `snake`, `brick`, `brickPreset`), each 3 times, and checks the medians:
+
+- every game keeps `minFps` (30) frames a second: the game rate for blocks and brick (never above their screen
+  updates), the screen updates for snake; a stuck clock loop or another structural failure in any run also fails;
+- the kernel's cycles a second do not drop more than `maxKernelDropPct` (15 %) below this machine's baseline.
+
+The floor, the allowed drop, the run count and the game lists are in `tests/perf/thresholds.json` (committed). Kernel
+speed depends on the machine, so the baseline lives in `tests/perf/baselines.local.json` (gitignored), keyed by host
+name and CPU model; without one the kernel rows only report. It prints a table and exits 1 on a failure.
+
+```sh
+npm run build                                  # the GUI part measures dist/
+npm run test:perf -- --update-baseline         # record this machine's kernel baseline (the fps floor is still checked)
+npm run test:perf                              # check
+npm run test:perf -- --runs=1 --skip-gui       # kernel only, one run (also --skip-kernel)
+npm run test:perf -- --port=9381               # GUI runs use ports 9381, 9382, ... (default 9381)
+```
+
+The same rules as above hold for stable numbers: on a busy machine both checks can fail without a regression.

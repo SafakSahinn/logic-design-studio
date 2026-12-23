@@ -1,0 +1,7 @@
+{
+  "minFps": 30,
+  "maxKernelDropPct": 15,
+  "runs": 3,
+  "kernelGames": ["snake", "blocks"],
+  "guiGames": ["blocks", "snake", "brick", "brickPreset"]
+}

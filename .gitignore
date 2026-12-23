@@ -28,3 +28,6 @@ dist_electron/
 
 # Trimmed LLVM copied by scripts/bundle-llvm.mjs (never committed)
 /build/
+
+# Per-machine speed baselines of npm run test:perf
+/tests/perf/baselines.local.json
