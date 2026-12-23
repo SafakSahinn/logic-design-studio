@@ -11,9 +11,10 @@
 // The chip cannot be read: the four EXP_Qn keep their constant 0.
 //
 // Clocking: the CPU, the timing generator, the text controller's pixel pipeline and the monitor all run on EXP_CLK,
-// one pixel a clock. The 160 x 120 mode is 200 x 132 = 26,400 clocks a frame, so the picture is redrawn
-// clock rate / 26,400 times a second (38 at 1 MHz). The cells change at once (the controller reads them as the beam
-// passes), so text the CPU writes shows up within one frame.
+// one pixel a clock. The 160 x 120 mode (the smallest a text layout fills) is 200 x 132 = 26,400 clocks a frame, so
+// the monitor is redrawn clock rate / 26,400 times a second: 38 at 1 MHz, but one frame every few seconds at the few
+// thousand clock cycles a second the console reaches on the canvas, where the beam is seen drawing the picture. The
+// controller's own screen shows the cells as they are, so text the CPU writes shows up there at once.
 import { configureText } from '../../parts/vgaText/model';
 import { configureGen } from '../../parts/vgaTiming/model';
 import { configureMon } from '../../parts/vgaMonitor/model';
@@ -49,7 +50,7 @@ export function addVgaText(s: Sheet, col: number): void {
   s.link(clk, [gen, 'clk']);
   s.link(rst, [gen, 'rst']);
   s.col(col + 3);
-  const txt = s.add('vgaText', { label: RV32I_VGA_TEXT.label, id: 'vga_text', configure: (c) => configureText(c, { layout: RV32I_VGA_TEXT.layout, scale: 1, bits: 4 }) });
+  const txt = s.add('vgaText', { label: RV32I_VGA_TEXT.label, id: 'vga_text', configure: (c) => configureText(c, { layout: RV32I_VGA_TEXT.layout, scale: 2, bits: 4 }) });
   s.link(clk, [txt, 'clk']);
   s.link(we, [txt, 'we']);
   s.link(cs[3], [txt, 'rs']);

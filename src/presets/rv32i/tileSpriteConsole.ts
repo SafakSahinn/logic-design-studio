@@ -10,9 +10,11 @@
 //   ADDR = 000000 EXP_A      WE = CS2 AND EXP_WR      DIN = WD[15:0]      RE = 1      EXP_Q2 = DOUT widened to 32 bits
 // Reads have no side effects on this chip, so RE can stay 1 (DOUT always drives EXP_Q2).
 //
-// Clocking: the chip's beam runs on EXP_CLK at 2^RV32I_TILESPRITE.timing clocks a line, 264 lines a frame (16,896
-// clocks a frame at timing 6: 59 frames a second at 1 MHz). The chip latches the picture at each vertical blank, so
-// the CPU may write at any time; a program waits for FRAME to change between steps.
+// Clocking: the chip's beam runs on EXP_CLK at 2^RV32I_TILESPRITE.timing clocks a line, 264 lines a frame: at timing
+// 0 a frame is 264 clocks, so the few thousand clock cycles a second the whole console reaches on the canvas still
+// give a moving picture (about 15 frames a second at 4 kHz), and one frame leaves the CPU time for a frame's work
+// (the sample needs about 100 cycles). The chip latches the picture at each vertical blank, so the CPU may write at
+// any time; a program waits for FRAME to change between steps.
 import { configureTs } from '../../parts/tileSprite/model';
 import type { Sheet } from './sheet';
 import { buildRv32iTemplate, type Rv32iTemplate } from './template';

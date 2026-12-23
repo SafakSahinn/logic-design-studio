@@ -20,12 +20,13 @@ export const RV32I_EXPANSION_DEMO = { slot: 0, LEDS: 0x0, TIMER: 0x4, label: 'EX
  *   UART          slot 0 (0xF000_1000): +0 DATA (read: pop a received byte, write: send one), +4 STATUS; a Terminal
  *                 on its TX / RX; `div` clock cycles a bit on both
  *   TILE / SPRITE slot 2 (0xF000_1400): the chip's word addresses 0x00-0x7F (its registers 0x00-0x0F), so the
- *                 video memory is reached through VADDR / VDATA; `timing` is the chip's beam (2^timing clocks a line)
+ *                 video memory is reached through VADDR / VDATA; `timing` is the chip's beam (2^timing clocks a line:
+ *                 0, a frame of 264 clocks)
  *   VGA TEXT      slots 4-6 (0xF000_1800): the cells, cell i at + 4 * i; slot 7 (0xF000_1E00): the registers
  *                 (+0 CURSOR, +4 STYLE, +8 START, +C FILL); write only, a 20 x 15 layout on the 160 x 120 mode
  */
 export const RV32I_UART = { slot: 0, DATA: 0x0, STATUS: 0x4, div: 4, label: 'UART', terminalLabel: 'TERMINAL' } as const;
-export const RV32I_TILESPRITE = { slot: 2, timing: 6, label: 'TILE/SPRITE' } as const;
+export const RV32I_TILESPRITE = { slot: 2, timing: 0, label: 'TILE/SPRITE' } as const;
 export const RV32I_VGA_TEXT = { slot: 4, regSlot: 7, layout: '20x15', mode: '160x120', label: 'VGA TEXT', timingLabel: 'VGA TIMING', monitorLabel: 'VGA MONITOR' } as const;
 /** Labels the tests, the program load (C-4b) and the debugger (C-5) find the template's parts by */
 export const RV32I_LABELS = { rom: 'IMEM', ram: 'DMEM', pcu: 'PCU', regs: 'REGS', halt: 'HALTED', out: 'OUT', exit: 'EXIT', tty: 'TTY', cycles: 'CYCLES', reset: 'RESET' } as const;
