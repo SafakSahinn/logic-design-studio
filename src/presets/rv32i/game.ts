@@ -26,7 +26,8 @@ export function rv32iGame(program: readonly number[] = RV32I_DEMO_WORDS, data: r
   return buildRv32iTemplate(program, data, addGameIo);
 }
 
-function addGameIo(s: Sheet, { clk, rst, wdata, sel, mmioRead }: Rv32iTemplateIo): void {
+/** The game console's own I/O on the template's sheet (a variant with more parts calls it from its own `extend`) */
+export function addGameIo(s: Sheet, { clk, rst, wdata, sel, mmioRead }: Rv32iTemplateIo): void {
   const L = RV32I_GAME_LABELS;
   const link = (from: Pin, key: string) => s.link(from, [mmioRead, key]);
 

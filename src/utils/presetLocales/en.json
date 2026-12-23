@@ -590,6 +590,21 @@
       "description": "The RV32I processor template with a peripheral of your own kind on its expansion bus. MMIO addresses with bit 12 set (0xF000_1000 to 0xF000_1FFF) go to the expansion connector at the right: eight chip selects EXP_CS0..EXP_CS7 (slot n at 0xF000_1000 + 0x200 * n), the word register EXP_A (address bits 8:2), the store data EXP_WD, the byte enables EXP_BE, the strobes EXP_WR / EXP_RD, EXP_CLK, EXP_RST, and the read data EXP_Q0..EXP_Q7 (a slot with nothing on it reads 0). Slot 0 holds the EXP DEMO IC, built from a register, a counter, gates and a multiplexer: +0 LEDS (the LED bar), +4 TIMER (an 8-bit counter of clock cycles). Load the \"Expansion Bus\" sample from the C / C++ program window; docs/expansion-bus.md shows how to build and attach your own peripheral.",
       "labels": {}
     },
+    "rv32i_uart": {
+      "name": "RV32I + UART Terminal",
+      "description": "The RV32I processor template with the built-in UART attached through its expansion bus, the way you attach any chip: connector tunnels and a little glue logic on the top sheet. Slot 0 (0xF000_1000): +0 DATA (a store sends a byte; a load takes the oldest received byte), +4 STATUS (bit 0 RXAV, 1 TXRDY, 2 TXBUSY, 3 OVR, 4 FERR). Glue: WR = CS0 AND EXP_WR AND NOT A[0], RD = CS0 AND EXP_RD AND NOT A[0], a multiplexer on A[0] picks DATA or STATUS onto EXP_Q0. A Terminal on the UART's TX / RX (4 clock cycles a bit) shows the output; click its screen and type. The ROM holds the sample \"Serial Terminal\" compiled (uart.h: printf, getchar, a line editor). Guide: docs/expansion-bus.md, \"Attaching the built-in chips\".",
+      "labels": {}
+    },
+    "rv32i_vga_text": {
+      "name": "RV32I + VGA Text",
+      "description": "The RV32I Game Console with the built-in VGA text controller attached through its expansion bus: a 20 x 15 screen of character cells, a VGA timing generator (160 x 120 mode) and a VGA monitor, all on the CPU clock (one pixel a clock: 26,400 clocks a frame). The chip takes slots 4-7: the cells at 0xF000_1800 + 4 * i (slots 4-6), the registers CURSOR, STYLE, START, FILL at 0xF000_1E00 (slot 7). Glue: ADDR = CS6 CS5 EXP_A, RS = CS7, WE = (CS4 OR CS5 OR CS6 OR CS7) AND EXP_WR. The ROM holds the sample \"VGA Text\" compiled (vga_text.h): a counter, the switches and a menu (UP / DOWN, A). Guide: docs/expansion-bus.md, \"Attaching the built-in chips\".",
+      "labels": {}
+    },
+    "rv32i_tilesprite": {
+      "name": "RV32I + Tile & Sprite",
+      "description": "The RV32I Game Console with the built-in tile and sprite graphics processor attached through its expansion bus: a 256 x 240 picture of a scrolling tile map and up to 64 sprites, composed by the chip. Slot 2 (0xF000_1400) reaches the chip's registers (CTRL, STATUS, SCROLL_X, SCROLL_Y, VADDR, VDATA, LINE, FRAME, ID); the video memory is written through VADDR / VDATA. Glue: ADDR = EXP_A widened to 13 bits, WE = CS2 AND EXP_WR, DOUT widened to 32 bits onto EXP_Q2. The chip's beam takes 64 clocks a line (16,896 clocks a frame). The ROM holds the sample \"Tile & Sprite\" compiled (tilesprite.h): fly the plane with the joystick or the arrows. Guide: docs/expansion-bus.md, \"Attaching the built-in chips\".",
+      "labels": {}
+    },
     "rv32i_brick_1": {
       "name": "Brick Game 1/6: Processor and Memory",
       "description": "Step 1 of building a classic handheld brick game from scratch. The RV32I CPU IC with a 64 KB program ROM (IMEM) and a 64 KB data RAM (DMEM, 0x1000_0000). A 4-to-16 decoder on address bits 31:28 picks the region: output 1 the RAM, output 15 the I/O (0xF000_0000). Every store to the I/O region writes one 10-bit register shown on a row of 10 dots. The device clock runs at its own 5 kHz. The ROM already holds the sample \"Brick 1: LED Row\" compiled; open it in the C / C++ program window to read or change it. Guide: docs/brick-game.md.",

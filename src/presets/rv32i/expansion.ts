@@ -67,6 +67,16 @@ export const EXP_TUNNEL = {
   q: (n: number) => `EXP_Q${n}`,
 } as const;
 
+/** A tunnel on the device side of the connector, reading connector signal `name` (EXP_CLK, EXP_CS0, ...) */
+export function expTap(s: Sheet, name: string, id: string): Pin {
+  return [s.add('tunnel', { label: name, id }), 'out'];
+}
+
+/** A tunnel on the device side driving the read data EXP_Qn of slot `n` from `q` (32 bits) */
+export function expDrive(s: Sheet, n: number, q: Pin, id: string): void {
+  s.link(q, [s.add('tunnel', { label: EXP_TUNNEL.q(n), id }), 'in']);
+}
+
 /**
  * The expansion decode in column `col`, its read tunnels in `col - 1` and the connector in `col + 1` (constants) and
  * `col + 2` (tunnels). `driven` lists the slots a peripheral on the sheet drives: they get no constant 0.

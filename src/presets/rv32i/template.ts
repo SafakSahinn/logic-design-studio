@@ -49,6 +49,8 @@ export interface Rv32iTemplateIo {
 export interface Rv32iTemplateOptions {
   /** Expansion slots a peripheral of the variant drives (their EXP_Qn get no constant 0) */
   expansionDriven?: readonly number[];
+  /** The CPU clock's own rate in Hz (default: the toolbar's clock rate) */
+  clockHz?: number;
 }
 
 export interface Rv32iTemplate {
@@ -77,7 +79,7 @@ export function buildRv32iTemplate(
 
   // ---- clock, reset, halt ----
   s.col(0);
-  const clkPart = s.add('clock', { label: 'CLK', id: 'clk' });
+  const clkPart = s.add('clock', { label: 'CLK', id: 'clk', ...(options.clockHz ? { state: { clockRateHz: options.clockHz } } : {}) });
   const clk: Pin = [clkPart, 'out'];
   const rstPart = s.add('pushbutton', { label: RV32I_LABELS.reset, id: 'reset' });
   const rst: Pin = [rstPart, 'out'];
