@@ -1,7 +1,7 @@
 # v3 yol haritası: kapı düzeyinde RV32I şablonu (özet)
 
 Ayrıntılı İngilizce belge: [v3-gate-level-rv32i.md](v3-gate-level-rv32i.md). Bu sayfa yalnızca bir özettir; ürün
-kodu yazılmadı, yalnızca ölçüm yapıldı.
+kodu yazılmadı, yalnızca ölçüm yapıldı (P4 araştırma kodu çekirdekte, kapalı bir bayrağın arkasında: en altta).
 
 ## Ne istiyoruz
 
@@ -61,3 +61,19 @@ Toplam yaklaşık 27 - 40 iş günü.
 
 Kapı düzeyinde RV32I şablonu bugünkü üreteçlerle yapılabilir ve doğru çalışıyor, ama bugün oynanabilir değil. Önce
 P1 - P3 (doğru, içi açılabilen, yavaş bir CPU), sonra P4'ün ölçülen hızlanmasına göre devam ya da dur kararı.
+
+## P4 araştırması (ölçüldü, bayrak arkasında)
+
+Çekirdekte, varsayılanı kapalı bir bayrağın (`LDS_KERNEL_GATE_FAST=1`, `src/kernel/gateFast.ts`) arkasında dört
+yol denendi: saf parçaların sırası yığın yerine bit kümesinde; kenar tetiklemeli flip-flopun veri ve etkin girişi
+"sessiz"; saat, temizleme, ön ayar ve etkin ağları ortak flip-floplar tek banka olarak bir kez işaretleniyor ve
+yüklemeyen üyeler atlanıyor; tek başına bir 1 bitlik ağı (ya da ayırıcı ipliğini) süren kapı değerini doğrudan ağa
+yazıyor. Bayrak açıkken kernel-diff 0 fark, fast-diff, engine, part-edge, rv32i ve rv32i-games geçiyor; v3
+prototipinin lockstep testi de geçiyor (units işi bayrak kapalıyken de bellek yetmezliğinden düşüyor).
+
+Hız (yoğun makine, açık/kapalı sırayla, 5 ölçümün ortancası): ALU + REGS kapı düzeyinde 2 354'ten 6 580 çevrim/s'ye
+(**2,8 kat**), yalnız REGS 3,25 kat, yalnız ALU 1,53 kat; RTL oyunları da %12 - 16 hızlandı. Bütün çekirdek için yeni
+tahmin: sessiz makinede başsız **~6 - 8 kHz** (önce ~3 kHz), simülasyon işçisiyle arayüzde ~2 - 2,7 kHz. Oyunların
+istediği 4,5 - 7,5 kHz'e giriyor, 10 kHz hedefine değil. Derlenmiş kapı adaları denenmedi: bir çevrimde 3 302 kapının
+~925'i hesaplanıyor, tek parça bir hesaplayıcı 14 kat fazla kapı hesaplardı. Sonraki kaldıraç, kapı düzeyindeki veri
+yollarının biçimi (32 eş bit dilimini kelime olarak hesaplamak). Ayrıntılar İngilizce belgenin 10. bölümünde.
