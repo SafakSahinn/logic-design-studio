@@ -2,10 +2,12 @@
 //
 // A running clock changes many parts each batch; most of a large circuit (a processor next to the game screen it
 // drives) is outside the visible canvas, and re-drawing those parts cost React's render and commit plus the browser's
-// style and paint work for nothing. A part off view therefore keeps the drawing it had; it is drawn anew as soon as a
-// render finds it in view (a pan, a zoom or a larger canvas: the canvas size is state, so a resize renders).
+// style and paint work for nothing. A part off view therefore keeps the drawing it had, hidden (display="none": the
+// browser paints the whole canvas SVG on each change, off-view parts included, and a hidden part costs it nothing);
+// it is drawn anew as soon as a render finds it in view (a pan, a zoom or a larger canvas: the canvas size is state,
+// so a resize renders).
 
-import { useCallback, useRef, useState } from 'react';
+import { cloneElement, isValidElement, useCallback, useRef, useState, type ReactNode } from 'react';
 import { getComponentSize } from '../utils/circuitEngine';
 import type { CircuitComponentInstance } from '../types/circuit';
 
@@ -37,6 +39,11 @@ export function partOffView(comp: CircuitComponentInstance, v: CanvasView): bool
   if (!comp.rotation) return boxOffView(comp.x, comp.y, width, height, v);
   const side = Math.max(width, height);
   return boxOffView(comp.x + (width - side) / 2, comp.y + (height - side) / 2, side, side, v);
+}
+
+/** A part's drawing (its outer <g>) hidden; its inner elements are the same, so React leaves them alone */
+export function hideDrawing(el: ReactNode): ReactNode {
+  return isValidElement<{ display?: string }>(el) ? cloneElement(el, { display: 'none' }) : el;
 }
 
 /**

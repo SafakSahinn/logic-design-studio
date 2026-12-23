@@ -261,7 +261,7 @@ const TIMING_KEYS: Record<SimulationSettings['timing'], { menu: string; menuTip:
 import { buildExportSvg } from '../utils/canvasExport';
 import { WireCanvas, WireLookPaths, type WireToDraw } from './wireCanvas';
 import { junctionLook, wireLook } from './wireLook';
-import { partOffView, useElementSize, type CanvasView } from './partCulling';
+import { hideDrawing, partOffView, useElementSize, type CanvasView } from './partCulling';
 import { FpgaDialog } from '../fpga/ui/FpgaDialog';
 import { HdlFpgaTab } from '../fpga/ui/HdlFpgaTab';
 import type { BoardMapping } from '../fpga';
@@ -5264,7 +5264,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // partLatest, as a kept drawing (partDrawCache) outlives the render that made it
   const partLatest = useRef({ handleComponentMouseDown, handleComponentDoubleClick, handlePinClick, handlePinMouseUp, wiringFrom, selectedCompIds });
   partLatest.current = { handleComponentMouseDown, handleComponentDoubleClick, handlePinClick, handlePinMouseUp, wiringFrom, selectedCompIds };
-  const partDrawCacheRef = useRef(new Map<string, { comp: CircuitComponentInstance; key: string; el: React.ReactNode }>());
+  const partDrawCacheRef = useRef(new Map<string, { comp: CircuitComponentInstance; key: string; el: React.ReactNode; hidden?: React.ReactNode }>());
   // What a part's drawing shows besides the part itself; null: never kept (a Telnet draws its peers; the processor
   // cores and SoC parts draw from runtimes outside the circuit, which move on while the part object stays the same)
   const partDrawKeyOf = (comp: CircuitComponentInstance, isSelected: boolean): string | null =>
@@ -8885,11 +8885,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               const drawKey = partDrawKeyOf(comp, isSelected);
               const kept = drawKey === null ? undefined : partDrawCacheRef.current.get(comp.id);
               if (kept && kept.key === drawKey) {
+                // Off view the part keeps its last drawing, hidden (partCulling.ts): where the part is and where that
+                // drawing sits (a part moved, or one of another sheet with the same id) are both off view; the
+                // picture export draws everything
+                if (!wiresAsSvg && partOffView(comp, partView) && partOffView(kept.comp, partView))
+                  return (kept.hidden ??= hideDrawing(kept.el));
                 if (kept.comp === comp) return kept.el;
-                // Off view the part keeps its last drawing (partCulling.ts): where the part is and where that drawing
-                // sits (a part moved, or one of another sheet with the same id) are both off view; the picture export
-                // draws everything
-                if (!wiresAsSvg && partOffView(comp, partView) && partOffView(kept.comp, partView)) return kept.el;
               }
               const el = renderPart(comp, isSelected);
               if (drawKey !== null) partDrawCacheRef.current.set(comp.id, { comp, key: drawKey, el });
