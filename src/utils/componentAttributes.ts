@@ -79,6 +79,18 @@ export interface AttrDef {
   editor?: PartAttribute['editor'];
   /** The label sits above the value, which takes the full width */
   stacked?: boolean;
+  /** 'select' rows: a last "Custom…" entry that turns the list into a text field (texts already translated) */
+  custom?: AttrCustom;
+}
+
+/** The "Custom…" entry of a 'select' row, see PartAttribute.custom */
+export interface AttrCustom {
+  label: string;
+  placeholder?: string;
+  title?: string;
+  invalid?: string;
+  parse(text: string): AttrValue | null;
+  format(value: AttrValue): string;
 }
 
 /**
@@ -124,6 +136,21 @@ function partAttrDef(id: PartId, a: PartAttribute): AttrDef {
     maxLength: a.maxLength,
     editor: a.editor,
     stacked: a.stacked,
+    custom: a.custom && customDef(id, a.key, a.custom),
+  };
+}
+
+/** The "Custom…" entry of a registry part's row with its texts in the current UI language */
+function customDef(id: PartId, key: string, custom: NonNullable<PartAttribute['custom']>): AttrCustom {
+  const text = `attributes.${key}.custom`;
+  const params = custom.params?.() ?? {};
+  return {
+    label: partText(id, `${text}.label`, params),
+    placeholder: partTextOptional(id, `${text}.placeholder`, params),
+    title: partTextOptional(id, `${text}.title`, params),
+    invalid: partTextOptional(id, `${text}.invalid`, params),
+    parse: (t) => custom.parse(t),
+    format: (v) => custom.format(v),
   };
 }
 
