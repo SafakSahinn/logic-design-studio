@@ -1129,12 +1129,15 @@ export class KernelEngine {
     // What the drivers of those nets drive, on their threads (every member of a dirty thread is among the nets)
     for (let i = 0; i < assignN; i++) {
       const ni = this.toAssign[i];
+      const from = this.drvStart[ni];
+      const to = this.drvStart[ni + 1];
+      // (a net nothing drives adds nothing to its threads: a splitter's side, the usual case)
+      if (from === to) continue;
       let a0 = 0;
       let a1 = 0;
       let aE = 0;
       let aX = 0;
-      const to = this.drvStart[ni + 1];
-      for (let k = this.drvStart[ni]; k < to; k++) {
+      for (let k = from; k < to; k++) {
         const j = this.drvSlot[k];
         const d = this.sd[j];
         const v = this.sv[j];
