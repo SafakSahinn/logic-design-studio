@@ -13,8 +13,14 @@ import type { Rv32iTemplate } from '../../src/presets/rv32i/template';
 import { RV32I_GAME_SCREEN } from '../../src/presets/rv32i/memoryMap';
 import { rv32iHaltOf, type Rv32iHalt } from '../../src/rv32iProgram/halt';
 import { isRv32iReset, rv32iImageFromElf, withRv32iImage } from '../../src/rv32iProgram/load';
+import { setKernelCodegen } from '../../src/kernel/codegen';
+import { setRegisterEdgeOnce } from '../../src/parts/shared/memoryRegisterKernel';
 
 type C = CircuitComponentInstance;
+// LDS_CODEGEN=1: the kernel resolves nets and evaluates gates through generated code (experiment, src/kernel/codegen.ts)
+if (process.env.LDS_CODEGEN === '1') setKernelCodegen(true);
+// LDS_REGISTER_EDGE_ONCE=1: an edge-triggered register is not evaluated again for its clock level alone (experiment)
+if (process.env.LDS_REGISTER_EDGE_ONCE === '1') setRegisterEdgeOnce(true);
 const FAST = { timing: 'fast' } as const;
 
 interface Compiler {

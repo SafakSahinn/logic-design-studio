@@ -40,6 +40,8 @@ import { telnetReceive } from '../../src/parts/telnet/model';
 import { configureExtraSwitch, configureSlider, setKeypadKey, setSliderPosition, sliderPosition } from '../../src/parts';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { setIcWarmStarts } from '../../src/kernel/ic';
+import { setKernelCodegen } from '../../src/kernel/codegen';
+import { setRegisterEdgeOnce } from '../../src/parts/shared/memoryRegisterKernel';
 import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit, subcircuitIsPure } from '../../src/utils/subcircuitManager';
 import type { CustomSubcircuit } from '../../src/types/circuit';
 import { widthMask } from '../../src/kernel/types';
@@ -56,6 +58,10 @@ type W = CircuitWire;
 setRtcClock(() => 1_700_000_000_000);
 // The engine's side is the engine itself: its fast mode would else run these circuits on the kernel
 setKernelRuns(false);
+// LDS_CODEGEN=1: the kernel side resolves nets and evaluates gates through generated code (experiment, src/kernel/codegen.ts)
+if (process.env.LDS_CODEGEN === '1') setKernelCodegen(true);
+// LDS_REGISTER_EDGE_ONCE=1: an edge-triggered register is not evaluated again for its clock level alone (experiment)
+if (process.env.LDS_REGISTER_EDGE_ONCE === '1') setRegisterEdgeOnce(true);
 const FAST = { timing: 'fast' } as const;
 const FUZZ = Number(process.env.KERNEL_DIFF_FUZZ ?? 3000);
 const list = process.argv.includes('--list');

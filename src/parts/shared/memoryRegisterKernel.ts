@@ -7,6 +7,14 @@ import type { SignalValue } from '../../types/logic';
 import { BIT_E, BIT_X, BIT_Z, readBit, readInput, widthMask, type BitCode, type KernelIo, type KernelPart, type KernelValues } from '../../kernel/types';
 import { getCounterMax, getMemConfig, getTrigger } from './memory';
 
+// Experiment, off by default: an edge-triggered register returns no state change when only its clock level changed.
+// Its evaluation in the next wave (with the same clock level) would act on no edge and change nothing, and a change of
+// its clock or clear marks it anyway; its data and enable are quiet inputs. Saves that second evaluation per edge
+let registerEdgeOnce = false;
+export function setRegisterEdgeOnce(on: boolean): void {
+  registerEdgeOnce = on;
+}
+
 /** A stored value as bit planes (only the bits under the width count) */
 interface Planes {
   d: number;
@@ -94,6 +102,8 @@ export function compileRegister(comp: CircuitComponentInstance, k: KernelValues,
     return prev === 0 && clk === 1;
   };
 
+  // (experiment, setRegisterEdgeOnce) an edge-triggered register whose clock level alone changed is not evaluated again
+  const edgeOnce = registerEdgeOnce && mode !== 'high' && mode !== 'low';
   if (type === 'register') {
     let s = toPlanes(comp.state.seqBits, w);
     return {
@@ -105,7 +115,7 @@ export function compileRegister(comp: CircuitComponentInstance, k: KernelValues,
         let next = s;
         if (one(2) === 1) next = zeros(mask);
         else if (a && one(3) !== 0) next = data(0);
-        const changed = clkChanged || !samePlanes(s, next);
+        const changed = (clkChanged && !edgeOnce) || !samePlanes(s, next);
         s = next;
         out(0, s);
         return changed;
