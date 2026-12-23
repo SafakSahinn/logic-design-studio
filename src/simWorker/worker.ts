@@ -5,9 +5,7 @@
 // The run loop (with the engine) first: the modules' order of evaluation is then the one the app and the Node tests
 // have (the IC library first meets a preset that looks it up while it loads)
 import { SimRunLoop } from './runLoop';
-import { registerSubcircuit } from '../utils/subcircuitManager';
-import { setTtlRunning } from '../parts/ttl/chips';
-import { inboxLoad } from '../terminal/inbox';
+import { handleToWorker } from './host';
 import type { FromWorker, ToWorker } from './protocol';
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
@@ -39,17 +37,7 @@ const loop = new SimRunLoop({
 ctx.onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
   try {
-    if (m.type === 'inbox') {
-      inboxLoad(m.logs);
-      return;
-    }
-    if (m.type === 'start') {
-      for (const def of m.subcircuits) registerSubcircuit(def);
-      inboxLoad(m.inbox);
-      setTtlRunning(true);
-    }
-    if (m.type === 'stop') setTtlRunning(false);
-    loop.handle(m);
+    handleToWorker(loop, m);
   } catch (err) {
     ctx.postMessage({ type: 'error', epoch: 'epoch' in m ? m.epoch : -1, message: String((err as Error)?.stack ?? err) } satisfies FromWorker);
   }

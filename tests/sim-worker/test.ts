@@ -11,6 +11,10 @@ import { Machine, compile, repoRoot } from '../rv32i-games/harness';
 import { createClockRunner, simulateCircuit } from '../../src/utils/circuitEngine';
 import { applyLists, diffLists, type CircuitLists } from '../../src/simWorker/delta';
 import { SimRunLoop } from '../../src/simWorker/runLoop';
+import { handleToWorker } from '../../src/simWorker/host';
+import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition } from '../../src/utils/subcircuitManager';
+import { createComponentInstance, updatePinPositions } from '../../src/utils/circuitEngine';
+import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../../src/types/circuit';
 import type { FromWorker, ToWorker } from '../../src/simWorker/protocol';
 
 const [rootArg, game] = process.argv.slice(2);
@@ -84,7 +88,7 @@ const hr = () => Number(process.hrtime.bigint()) / 1e6;
     now: () => now,
     schedule: (fn, delay) => queue.push({ at: now + delay, fn }),
   });
-  const send = (m: ToWorker) => loop.handle(structuredClone(m));
+  const send = (m: ToWorker) => handleToWorker(loop, structuredClone(m));
   let epoch = 1;
   send({ type: 'start', epoch, lists: start, options: { timing: 'fast' }, subcircuits: getAllSubcircuits(), rates: [[HZ, tickIds]], phases: {}, inbox: [] });
   let page = structuredClone(start);
@@ -173,6 +177,87 @@ const hr = () => Number(process.hrtime.bigint()) / 1e6;
   runUntil(170);
   check(page.components.find((c) => c.id === 'rv_btn_a')?.label === 'A2', 'loop: the label stays after the next snapshots');
   check(mirror.steps > at, `loop: the run goes on after the label edit (${mirror.steps} > ${at})`);
+}
+
+// ---- 3. a user-defined IC: its definition reaches the worker only in the start message -------------------------------
+{
+  // An IC of two T flip-flops and a constant, packaged as the user's selection would be
+  const ff1 = createComponentInstance('flipFlopT', 100, 100, 'FF1', 'u_ff1');
+  const ff2 = createComponentInstance('flipFlopT', 300, 100, 'FF2', 'u_ff2');
+  const one = createComponentInstance('vcc', 0, 0, 'ONE', 'u_one');
+  const pin = (c: CircuitComponentInstance, re: RegExp, out: boolean): CircuitPin => {
+    const p = (out ? c.outputs : c.inputs).find((x) => re.test(x.name));
+    if (!p) throw new Error(`${c.type}: no pin ${re} in ${(out ? c.outputs : c.inputs).map((x) => x.name).join(', ')}`);
+    return p;
+  };
+  let wn = 0;
+  const wire = (a: CircuitComponentInstance, ap: CircuitPin, b: CircuitComponentInstance, bp: CircuitPin): CircuitWire => ({
+    id: `w${++wn}`,
+    fromCompId: a.id,
+    fromPinId: ap.id,
+    toCompId: b.id,
+    toPinId: bp.id,
+    value: 0,
+  });
+  const inner = [ff1, ff2, one];
+  const innerWires = [
+    wire(one, one.outputs[0], ff1, pin(ff1, /^T$/, false)),
+    wire(one, one.outputs[0], ff2, pin(ff2, /^T$/, false)),
+    wire(ff1, pin(ff1, /^Q$/, true), ff2, pin(ff2, /CLK|^C$|>/i, false)),
+  ];
+  const def = { ...buildSubcircuitFromSelection('DIV4', 'DIV4', '', inner, innerWires), id: 'user_div4_test' };
+  check(!getSubcircuitDefinition(def.id), 'user IC: not in the library before the start');
+  check(def.ports.some((p) => p.type === 'input') && def.ports.some((p) => p.type === 'output'), `user IC: ports ${def.ports.map((p) => `${p.type}:${p.name}`).join(' ')}`);
+  // The outer circuit: a clock on the IC's first input, an LED on its outputs
+  const ic = updatePinPositions(createSubcircuitInstance(def, 200, 200, 'U1'));
+  const clk = createComponentInstance('clock', 0, 200, 'CLK', 'u_clk');
+  const leds = ic.outputs.map((_, k) => createComponentInstance('led', 500, 200 + 40 * k, `L${k}`, `u_led${k}`));
+  const vcc = createComponentInstance('vcc', 0, 400, 'VCC', 'u_vcc');
+  const comps = [clk, vcc, ic, ...leds];
+  // (the ports as the library made them: each flip-flop's own pins; the clock on every CLK, 1 on every T and EN)
+  const wires = [
+    ...ic.inputs.flatMap((p) => (p.name === 'CLK' ? [wire(clk, clk.outputs[0], ic, p)] : p.name === 'T' || p.name === 'EN' ? [wire(vcc, vcc.outputs[0], ic, p)] : [])),
+    ...leds.map((l, k) => wire(ic, ic.outputs[k], l, l.inputs[0])),
+  ];
+  // The page side: nothing registered; the worker takes the definition from the start message
+  const HZ = 1000;
+  let now = 0;
+  const queue: { at: number; fn: () => void }[] = [];
+  const posted: FromWorker[] = [];
+  const loop = new SimRunLoop({ post: (m) => posted.push(structuredClone(m)), now: () => now, schedule: (fn, d) => queue.push({ at: now + d, fn }) });
+  handleToWorker(loop, structuredClone({ type: 'start', epoch: 1, lists: { components: comps, wires }, options: { timing: 'fast' }, subcircuits: [def], rates: [[HZ, [clk.id]]], phases: {}, inbox: [] } satisfies ToWorker));
+  check(!!getSubcircuitDefinition(def.id), 'user IC: in the worker library after the start');
+  let page: CircuitLists = structuredClone({ components: comps, wires });
+  let seq = 0;
+  let steps = 0;
+  const levels: string[] = [];
+  while (now < 40) {
+    now += 1;
+    for (;;) {
+      const i = queue.findIndex((q) => q.at <= now);
+      if (i < 0) break;
+      queue.splice(i, 1)[0].fn();
+    }
+    for (const m of posted.splice(0)) {
+      if (m.type !== 'snapshot') throw new Error(`worker: ${m.type} ${'message' in m ? m.message : 'reason' in m ? m.reason : ''}`);
+      if (m.seq !== seq + 1) continue;
+      page = applyLists(page, m.delta);
+      seq = m.seq;
+      steps = m.steps;
+      levels.push(page.components.filter((c) => c.type === 'led').map((c) => c.inputs[0].value).join(''));
+      handleToWorker(loop, { type: 'ack', epoch: 1, seq });
+    }
+  }
+  check(loop.runs > 0 && !posted.some((m) => m.type !== 'snapshot'), `user IC: the worker ran it (${loop.runs} runs)`);
+  // The reference: the clock runner stepped straight to the same step
+  const runner = createClockRunner();
+  runner.resume(comps, wires, { timing: 'fast' });
+  for (let n = 0; n < steps; n++) if (runner.tick().levelChanged) runner.run();
+  const ref = runner.hand();
+  check(canon(page) === canon(ref), `user IC: the page copy at step ${steps} equals the reference run`);
+  check(new Set(levels).size > 1, `user IC: its output changes (${[...new Set(levels)].join(' ')})`);
+  console.log(`user IC ports: ${def.ports.map((p) => `${p.type}:${p.name}`).join(" ")}`);
+  console.log(`user IC: ${steps} steps, ${loop.runs} runs, ${levels.length} snapshots, outputs seen ${[...new Set(levels)].join(' ')}`);
 }
 console.log(failed ? 'FAILED' : 'ok');
 process.exit(failed ? 1 : 0);

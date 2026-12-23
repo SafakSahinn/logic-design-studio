@@ -38,6 +38,8 @@ function putDefinition(id: string, def: CustomSubcircuit, reload = false): void 
   definitionsVersion++;
   if (!reload) libraryEdits++;
 }
+/** Changes on every definition added, replaced or removed (the simulation worker posts the library again then) */
+export const subcircuitDefinitionsVersion = (): number => definitionsVersion;
 function dropDefinition(id: string): void {
   runtimeSubcircuits.delete(id);
   definitionsVersion++;
@@ -260,7 +262,8 @@ export function initSubcircuits(): CustomSubcircuit[] {
   storedNotLoaded = [];
 
   try {
-    const raw = localStorage.getItem(SUBCIRCUITS_STORAGE_KEY);
+    // (none in the simulation worker: the page posts it the definitions it knows)
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(SUBCIRCUITS_STORAGE_KEY);
     if (raw) {
       const parsed: CustomSubcircuit[] = JSON.parse(raw, projectReviver);
       if (Array.isArray(parsed)) {
@@ -391,7 +394,7 @@ export function saveCustomSubcircuit(subDef: CustomSubcircuit): void {
   try {
     // Only persist non-builtins or custom-saved ones
     const all = Array.from(runtimeSubcircuits.values());
-    localStorage.setItem(SUBCIRCUITS_STORAGE_KEY, JSON.stringify(all, projectReplacer));
+    if (typeof localStorage !== 'undefined') localStorage.setItem(SUBCIRCUITS_STORAGE_KEY, JSON.stringify(all, projectReplacer));
   } catch (e) {
     console.error('Failed to save subcircuits to localStorage', e);
   }
@@ -405,7 +408,7 @@ export function deleteCustomSubcircuit(id: string): void {
   dropDefinition(id);
   try {
     const all = Array.from(runtimeSubcircuits.values());
-    localStorage.setItem(SUBCIRCUITS_STORAGE_KEY, JSON.stringify(all, projectReplacer));
+    if (typeof localStorage !== 'undefined') localStorage.setItem(SUBCIRCUITS_STORAGE_KEY, JSON.stringify(all, projectReplacer));
   } catch (e) {
     console.error('Failed to delete subcircuit from localStorage', e);
   }

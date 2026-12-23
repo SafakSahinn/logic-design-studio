@@ -12,6 +12,7 @@ import type { ClockLagEntry, FromWorker, ToWorker } from './protocol';
 import type { SimulationOptions } from '../utils/circuitEngine';
 import type { CustomSubcircuit } from '../types/circuit';
 import { inboxCopy, onInbox } from '../terminal/inbox';
+import { getAllSubcircuits, subcircuitDefinitionsVersion } from '../utils/subcircuitManager';
 
 /** A snapshot React has not shown after this long counts as shown (ms) */
 const STUCK_MS = 1000;
@@ -82,6 +83,8 @@ export class SimWorkerSession {
   /** This run's first epoch; the worker's edit counts of this run as last posted */
   private readonly firstEpoch: number;
   private workerEdits: [number, number] = [0, 0];
+  /** The IC library's version the worker has */
+  private library: number;
   /** Snapshots shown and edits posted (tests, measurements) */
   shown = 0;
   edits = 0;
@@ -90,6 +93,7 @@ export class SimWorkerSession {
     this.cb = cb;
     this.epoch = ++epochs;
     this.firstEpoch = this.epoch;
+    this.library = subcircuitDefinitionsVersion();
     this.mirror = { lists: start.lists, seq: 0 };
     this.onMessage = (m) => this.receive(m);
     listeners.add(this.onMessage);
@@ -177,7 +181,11 @@ export class SimWorkerSession {
       const input = !!inputRun && sameLists(inputRun.from, base) && sameLists(inputRun.to, shown);
       inputRun = null;
       this.epoch = ++epochs;
-      this.post(delta ? { type: 'edit', epoch: this.epoch, on, delta, ...(input ? { input } : {}) } : { type: 'edit', epoch: this.epoch, full: shown });
+      // An IC made or edited since the last post: the worker's library takes the definitions again
+      const library = subcircuitDefinitionsVersion() !== this.library ? getAllSubcircuits() : undefined;
+      this.library = subcircuitDefinitionsVersion();
+      const defs = library ? { subcircuits: library } : {};
+      this.post(delta ? { type: 'edit', epoch: this.epoch, on, delta, ...(input ? { input } : {}), ...defs } : { type: 'edit', epoch: this.epoch, full: shown, ...defs });
       this.mirror = { lists: shown, seq: 0 };
       this.pending = [];
       this.edits++;

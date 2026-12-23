@@ -3551,7 +3551,7 @@ function busAluPreset(): RawPreset {
 /**
  * Standard Circuit Presets from "Sıfırdan İşlemciye"
  */
-const RAW_CIRCUIT_PRESETS: RawPreset[] = [
+const rawCircuitPresets = (): RawPreset[] => [
   {
     id: 'half_adder',
     category: 'arithmetic',
@@ -3801,7 +3801,7 @@ const RAW_CIRCUIT_PRESETS: RawPreset[] = [
  * The presets with their name, description and part labels in the current UI language (utils/presetLocales). The
  * parts are made once per language; a preset already on the canvas keeps the language it was loaded in.
  */
-export const CIRCUIT_PRESETS: CircuitPreset[] = RAW_CIRCUIT_PRESETS.map((raw) => {
+const buildCircuitPresets = (): CircuitPreset[] => rawCircuitPresets().map((raw) => {
   const parts = new Map<Language, CircuitComponentInstance[]>();
   return {
     id: raw.id,
@@ -3825,6 +3825,24 @@ export const CIRCUIT_PRESETS: CircuitPreset[] = RAW_CIRCUIT_PRESETS.map((raw) =>
     ...(raw.subcircuits ? { subcircuits: raw.subcircuits } : {}),
     ...(raw.timing ? { timing: raw.timing } : {}),
   };
+});
+
+// Building the presets takes seconds (the RV32I ones assemble programs and images). The page builds them as the module
+// loads; the simulation worker (simWorker/worker.ts), which never shows one, builds them only if something reads the
+// list, so its start does not wait for them
+const presetList: CircuitPreset[] = [];
+let presetsBuilt = false;
+const ensurePresets = (): void => {
+  if (presetsBuilt) return;
+  presetsBuilt = true;
+  presetList.push(...buildCircuitPresets());
+};
+if (typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope === 'undefined') ensurePresets();
+export const CIRCUIT_PRESETS: CircuitPreset[] = new Proxy(presetList, {
+  get: (t, k, r) => (ensurePresets(), Reflect.get(t, k, r)),
+  has: (t, k) => (ensurePresets(), Reflect.has(t, k)),
+  ownKeys: (t) => (ensurePresets(), Reflect.ownKeys(t)),
+  getOwnPropertyDescriptor: (t, k) => (ensurePresets(), Reflect.getOwnPropertyDescriptor(t, k)),
 });
 
 /**

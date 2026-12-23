@@ -44,6 +44,8 @@ export type ToWorker =
       full?: CircuitLists;
       /** The delta is an input the user worked and the page's run of it on the base (an IC's inner changes are that run's) */
       input?: boolean;
+      /** The IC definitions again, when the page's library changed since the last post (an IC made or edited) */
+      subcircuits?: CustomSubcircuit[];
     }
   /** The page shows this snapshot: the next one may come */
   | { type: 'ack'; epoch: number; seq: number }
