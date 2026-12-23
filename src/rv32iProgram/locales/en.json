@@ -177,6 +177,7 @@
     "vgaTextMark": "VGA text",
     "tileSpriteMark": "tile & sprite",
     "allChipsMark": "all chips",
+    "colorBlocksMark": "Color Blocks",
     "confirm": "Replace your files with \"{{name}}\"? Your changes to them are lost (save them to disk first to keep them).",
     "replace": "Replace",
     "loaded": "Loaded the sample \"{{name}}\": compile it and load it into the circuit",
@@ -186,6 +187,7 @@
     "loadedVgaText": "Loaded the sample \"{{name}}\": it needs the RV32I + VGA Text circuit (Presets, Processor)",
     "loadedTileSprite": "Loaded the sample \"{{name}}\": it needs the RV32I + Tile & Sprite circuit (Presets, Processor)",
     "loadedAllChips": "Loaded the sample \"{{name}}\": it needs the RV32I Console + All Chips circuit (Presets, Processor)",
+    "loadedColorBlocks": "Loaded the sample \"{{name}}\": it needs the Color Blocks circuit (Presets, Processor)",
     "loadedBrick": "Loaded the sample \"{{name}}\": it needs the circuit \"Brick Game {{step}}/6\" (Presets, Processor)",
     "brickMark": "Brick Game",
     "hello": {
@@ -239,6 +241,10 @@
     "allChips": {
       "name": "All Chips",
       "description": "The UART, the VGA text controller and the tile and sprite chip together: a greeting on the Terminal, typing echoed onto the VGA screen, a bouncing ball sprite"
+    },
+    "colorBlocks": {
+      "name": "Color Blocks",
+      "description": "A colour falling-blocks game on the tile and sprite chip: 7 coloured pieces, NEXT, score, high score, levels, pause, sounds; A to play"
     },
     "brick1": {
       "name": "Brick 1: LED Row",

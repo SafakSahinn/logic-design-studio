@@ -1,7 +1,7 @@
 // The project's simulation settings (Aşama 7g-3): how the canvas runs the engine. They travel with the project
 // (project file and autosave): the simulation options are kept in the project.
 import type { SimulationOptions } from './circuitEngine';
-import { CLOCK_RATES } from '../parts/clock/model';
+import { isClockRate } from '../parts/clock/model';
 
 export interface SimulationSettings {
   /**
@@ -47,9 +47,9 @@ export function simulationOptionsOf(s: SimulationSettings): SimulationOptions | 
 export const DEFAULT_CLOCK_HZ = 1;
 
 /**
- * The global clock rate read from a project file or autosave: one of the rates the clock menus offer, otherwise the
- * default (a missing, hand-edited or unknown value)
+ * The global clock rate read from a project file or autosave: one of the rates the clock menus offer or a custom one
+ * in their range, otherwise the default (a missing, hand-edited or out-of-range value)
  */
 export function readClockHz(raw: unknown): number {
-  return typeof raw === 'number' && CLOCK_RATES.includes(raw) ? raw : DEFAULT_CLOCK_HZ;
+  return isClockRate(raw) ? raw : DEFAULT_CLOCK_HZ;
 }

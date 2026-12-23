@@ -26,6 +26,9 @@ For each game (`snake` and `blocks` by default) the script
    (the toolbar's rate is not set), the script presses START on the canvas after the warm-up and holds DOWN while
    it measures (a piece falls a row every frame), and the video changes are frames in which a dot's or a segment's
    `fill` changed.
+   For *colorBlocks* (`?preset=rv32i_color_blocks`, the game already in its ROM, no program window) the clock keeps
+   its own 4.2 kHz too, the script presses A after the warm-up and holds DOWN, and the video changes are the tile and
+   sprite chip's pictures (`data-frame`).
 4. kills the Electron process tree it started and deletes the profile, also when a step fails.
 
 The user's own Local Storage and saved session are never touched: the app honours `--user-data-dir`
@@ -84,9 +87,9 @@ sample (see the program dialog's compiler status).
 ## Regression guard: `npm run test:perf`
 
 `tests/perf/run.mjs` runs `bench:games` (kernel cycles a second, snake and blocks) and this GUI test for all four
-games (`blocks`, `snake`, `brick`, `brickPreset`), each 3 times, and checks the medians:
+games (`blocks`, `snake`, `brick`, `brickPreset`, `colorBlocks`), each 3 times, and checks the medians:
 
-- every game keeps `minFps` (30) frames a second: the game rate for blocks and brick (never above their screen
+- every game keeps `minFps` (30) frames a second: the game rate for blocks, brick and colorBlocks (never above their screen
   updates), the screen updates for snake; a stuck clock loop or another structural failure in any run also fails;
 - the kernel's cycles a second do not drop more than `maxKernelDropPct` (15 %) below this machine's baseline.
 

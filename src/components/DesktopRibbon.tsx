@@ -29,8 +29,9 @@ import {
   Undo2,
   Workflow,
 } from 'lucide-react';
-import { CLOCK_BUTTON_RATES, CLOCK_LIST_RATES, formatHz } from '../parts/clock/model';
+import { CLOCK_BUTTON_RATES, formatHz } from '../parts/clock/model';
 import { tc } from './canvasText';
+import { ClockRateSelect } from './ClockRateSelect';
 
 /** What the ribbon's buttons do (the simulator's current handlers) */
 export interface DesktopRibbonActions {
@@ -66,13 +67,15 @@ export interface DesktopRibbonProps {
   lang: string;
   isRunning: boolean;
   clockHz: number;
+  /** A new value opens the custom clock rate field (the Simulation menu's "Custom…") */
+  clockCustomRequest: number;
   canUndo: boolean;
   canRedo: boolean;
   showWaveform: boolean;
   actions: RefObject<DesktopRibbonActions>;
 }
 
-export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, clockHz, canUndo, canRedo, showWaveform, actions }: DesktopRibbonProps) {
+export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, clockHz, clockCustomRequest, canUndo, canRedo, showWaveform, actions }: DesktopRibbonProps) {
   return (
     <div className={`flex flex-col select-none transition-colors shrink-0 ${
       isDark ? 'bg-[#0D1322] text-slate-300' : 'bg-white text-slate-700'
@@ -205,26 +208,23 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
                   {formatHz(hz, true)}
                 </button>
               ))}
-              <select
-                data-toolbar-clock-more
-                value={CLOCK_LIST_RATES.includes(clockHz) ? String(clockHz) : ''}
-                onChange={(e) => e.target.value && actions.current.setClockHz(Number(e.target.value))}
-                title={tc('toolbar.clockMoreTip')}
-                className={`px-1 py-0.5 rounded text-[10.5px] font-mono font-bold cursor-pointer outline-none border-0 ${
-                  CLOCK_LIST_RATES.includes(clockHz)
-                    ? isDark
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'bg-white text-blue-700 shadow-xs'
-                    : isDark
-                    ? 'bg-transparent text-slate-400 hover:text-slate-100'
-                    : 'bg-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <option value="" disabled>{tc('toolbar.clockMore')}</option>
-                {CLOCK_LIST_RATES.map((hz) => (
-                  <option key={hz} value={String(hz)}>{formatHz(hz)}</option>
-                ))}
-              </select>
+              <ClockRateSelect
+                clockHz={clockHz}
+                setClockHz={(hz) => actions.current.setClockHz(hz)}
+                dataName="data-toolbar-clock-more"
+                editRequest={clockCustomRequest}
+                classFor={(active) =>
+                  `px-1 py-0.5 rounded text-[10.5px] font-mono font-bold cursor-pointer outline-none border-0 ${
+                    active
+                      ? isDark
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'bg-white text-blue-700 shadow-xs'
+                      : isDark
+                      ? 'bg-transparent text-slate-400 hover:text-slate-100'
+                      : 'bg-transparent text-slate-500 hover:text-slate-800'
+                  }`
+                }
+              />
             </div>
           </div>
         </div>
