@@ -84,6 +84,7 @@ export class SimRunLoop {
   private fastFallback: boolean | undefined;
   /** Steps and runs so far (tests) */
   steps = 0;
+  private stepsAtStart = 0;
   /** Steps since the start along the line of bases the circuit now goes on from (an edit on an older base goes back) */
   lineSteps = 0;
   runs = 0;
@@ -113,6 +114,7 @@ export class SimRunLoop {
         this.lagKey = '';
         this.fastFallback = undefined;
         this.lineSteps = 0;
+        this.stepsAtStart = this.steps;
         this.inputEdits = 0;
         this.fullEdits = 0;
         this.newBase(m.epoch, m.lists);
@@ -337,6 +339,7 @@ export class SimRunLoop {
       epoch: this.epoch,
       seq: this.seq,
       steps: this.lineSteps,
+      ran: this.steps - this.stepsAtStart,
       delta,
       fastFallback: this.fastFallback,
       edits: [this.inputEdits, this.fullEdits],

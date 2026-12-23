@@ -61,6 +61,8 @@ export type FromWorker =
       seq: number;
       /** Clock steps from the start to this snapshot along its line of bases (tests, measurements) */
       steps: number;
+      /** Clock steps the worker ran since the start, edits that went back to an older base included (measurements) */
+      ran?: number;
       delta: ListDelta;
       /** The real-speed note: unset when it did not change since the last snapshot, null when no rate lags */
       lag?: ClockLagEntry[] | null;

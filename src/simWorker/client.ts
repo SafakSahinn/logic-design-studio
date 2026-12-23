@@ -19,7 +19,8 @@ const STUCK_MS = 1000;
 
 let worker: Worker | null = null;
 /** Counts over every session, for the speed test (tests/gui-perf reads window.__ldsSimWorker) */
-const stats = { shown: 0, edits: 0, refused: 0, inputEdits: 0, fullEdits: 0, fullWhy: '' };
+/** steps: clock steps of all runs as their snapshots came (the worker's exact clock rate: steps / 2 a cycle) */
+const stats = { shown: 0, edits: 0, refused: 0, inputEdits: 0, fullEdits: 0, fullWhy: '', steps: 0 };
 (globalThis as { __ldsSimWorker?: typeof stats }).__ldsSimWorker = stats;
 let epochs = 0;
 const listeners = new Set<(m: FromWorker) => void>();
@@ -83,6 +84,8 @@ export class SimWorkerSession {
   /** This run's first epoch; the worker's edit counts of this run as last posted */
   private readonly firstEpoch: number;
   private workerEdits: [number, number] = [0, 0];
+  /** The worker's steps in this run as last posted */
+  private ran = 0;
   /** The IC library's version the worker has */
   private library: number;
   /** Snapshots shown and edits posted (tests, measurements) */
@@ -135,6 +138,10 @@ export class SimWorkerSession {
     if (m.type === 'snapshot') {
       // (a message of an earlier run, posted before its stop)
       if (m.epoch < this.firstEpoch) return;
+      if (m.ran !== undefined) {
+        stats.steps += m.ran - this.ran;
+        this.ran = m.ran;
+      }
       // The notes are the worker's, not the snapshot's: they count also when its snapshot is not shown (an edit came)
       if (m.lag !== undefined) this.cb.noteLag(m.lag);
       if (m.fastFallback !== undefined) this.cb.noteFastFallback(m.fastFallback);

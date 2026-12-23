@@ -57,6 +57,8 @@ const MEASURE_MS = Number(opt('measure', 8000));
 const KEEP_PROFILE = !!opt('keep-profile', false);
 // --trace: after the measured window, a 3 s browser timeline: main-thread time by event (script, style, layout, paint...)
 const TRACE = !!opt('trace', false);
+// --trace-categories=a,b: the timeline's categories (default devtools.timeline and its disabled-by-default part)
+const TRACE_CATEGORIES = String(opt('trace-categories', '') || 'devtools.timeline,disabled-by-default-devtools.timeline');
 // --inject-css="<css>": a style sheet added to the page before the measurement (A/B experiments on the rendering)
 const INJECT_CSS = opt('inject-css', '');
 // --electron-args="--js-flags=... --foo": extra Electron / Chromium switches (A/B experiments on the app's switches)
@@ -352,7 +354,7 @@ async function measureGame(game) {
       worker: (() => {
         const a = JSON.parse(w0), b = JSON.parse(w1);
         return a && b
-          ? { shownPerSecond: (b.shown - a.shown) / seconds, editsPerSecond: (b.edits - a.edits) / seconds, refused: b.refused, inputEdits: (b.inputEdits ?? 0) - (a.inputEdits ?? 0), fullEdits: (b.fullEdits ?? 0) - (a.fullEdits ?? 0) }
+          ? { shownPerSecond: (b.shown - a.shown) / seconds, cyclesPerSecond: b.steps === undefined ? null : (b.steps - a.steps) / 2 / seconds, editsPerSecond: (b.edits - a.edits) / seconds, refused: b.refused, inputEdits: (b.inputEdits ?? 0) - (a.inputEdits ?? 0), fullEdits: (b.fullEdits ?? 0) - (a.fullEdits ?? 0) }
           : null;
       })(),
       // The app's Local Storage lives in the test's own profile (the user's session stays untouched)
@@ -397,7 +399,7 @@ async function traceMainThread(c) {
     if (m.method === 'Tracing.dataCollected') events.push(...m.params.value);
     else if (m.method === 'Tracing.tracingComplete') done();
   });
-  await c.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline', transferMode: 'ReportEvents' });
+  await c.send('Tracing.start', { categories: TRACE_CATEGORIES, transferMode: 'ReportEvents' });
   const t0 = Date.now();
   await sleep(3000);
   await c.send('Tracing.end');
@@ -417,8 +419,18 @@ async function traceMainThread(c) {
   const inner = {};
   for (const e of mine) if (/^(UpdateLayoutTree|Layout|Paint|PrePaint|Layerize|Commit|ScrollLayer|HitTest|ParseHTML|RasterTask|CompositeLayers|FunctionCall|EvaluateScript|TimerFire|FireAnimationFrame|GCEvent|MinorGC|MajorGC|V8.GC_SCAVENGER|UpdateLayer|IntersectionObserverController::computeIntersections)$/.test(e.name))
     inner[e.name] = (inner[e.name] ?? 0) + e.dur / 1000 / seconds;
+  // Self time by event (its time less that of the events nested in it): what a RunTask spends outside the named steps
+  const self = {};
+  const stack = [];
+  for (const e of mine) {
+    while (stack.length && stack[stack.length - 1].end <= e.ts) stack.pop();
+    const parent = stack[stack.length - 1];
+    if (parent) self[parent.name] -= e.dur / 1000 / seconds;
+    self[e.name] = (self[e.name] ?? 0) + e.dur / 1000 / seconds;
+    stack.push({ name: e.name, end: e.ts + e.dur });
+  }
   const round = (o) => Object.fromEntries(Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => [k, Math.round(v)]));
-  return { topMsPerSecond: round(by), innerMsPerSecond: round(inner) };
+  return { topMsPerSecond: round(by), innerMsPerSecond: round(inner), selfMsPerSecond: round(self) };
 }
 
 // ---- main ------------------------------------------------------------------------------------------------------------
@@ -449,13 +461,13 @@ for (const game of games) {
     `${game}: real ${fmtHz(r.rateHz)}${r.rateNoted ? (r.notedSamples.split('/')[0] === r.notedSamples.split('/')[1] ? '' : ` (lag note in ${r.notedSamples} samples)`) : ' (no lag note)'} | screen ${r.screenPerSecond.toFixed(1)} updates/s (rAF ${r.rafPerSecond.toFixed(1)}, video ${r.videoPerSecond.toFixed(1)}) | ` +
       `batches ${b.perSecond.toFixed(1)}/s (sim ${b.simMs?.toFixed(1) ?? '-'} ms, show ${b.showMs?.toFixed(1) ?? '-'} ms, gap p90 ${b.gapP90Ms?.toFixed(1) ?? '-'} ms, sim ${(100 * b.simShare).toFixed(0)}%) | ` +
       `game ${r.gameRate.toFixed(0)} ${unit} (${r.cyclesConstant} ${r.cycles}) | ` +
-      (r.simWorker && r.worker ? `worker snapshots ${r.worker.shownPerSecond.toFixed(1)}/s, edits ${r.worker.editsPerSecond.toFixed(1)}/s (${r.worker.inputEdits} inputs, ${r.worker.fullEdits} full), refused ${r.worker.refused} | ` : '') +
+      (r.simWorker && r.worker ? `worker ${r.worker.cyclesPerSecond === null ? '' : `${(r.worker.cyclesPerSecond / 1000).toFixed(2)} kHz exact, `}snapshots ${r.worker.shownPerSecond.toFixed(1)}/s, edits ${r.worker.editsPerSecond.toFixed(1)}/s (${r.worker.inputEdits} inputs, ${r.worker.fullEdits} full), refused ${r.worker.refused} | ` : '') +
       `${r.failures.length ? 'FAIL: ' + r.failures.join('; ') : 'ok'}`
   );
   if (r.picturesPerSecond.length) log(`  pixel screens: ${r.picturesPerSecond.map(([n, shown]) => `${n} pictures/s${shown ? '' : ' (off view)'}`).join(', ')}`);
   log(`  renderer CPU ms/s: main thread ${r.cpu.ThreadTime.toFixed(0)}, process ${r.cpu.ProcessTime.toFixed(0)} (script ${r.cpu.ScriptDuration.toFixed(0)}, style ${r.cpu.RecalcStyleDuration.toFixed(0)}, layout ${r.cpu.LayoutDuration.toFixed(0)})`);
   if (r.logs.length) log(`  console: ${r.logs.join(' | ')}`);
-  if (r.timeline) log(`  main thread ms/s: top ${JSON.stringify(r.timeline.topMsPerSecond)}\n  inside: ${JSON.stringify(r.timeline.innerMsPerSecond)}`);
+  if (r.timeline) log(`  main thread ms/s: top ${JSON.stringify(r.timeline.topMsPerSecond)}\n  inside: ${JSON.stringify(r.timeline.innerMsPerSecond)}\n  self: ${JSON.stringify(r.timeline.selfMsPerSecond)}`);
 }
 if (JSON_OUT) console.log(JSON.stringify({ thresholds: { minScreen: MIN_SCREEN, minFrame: MIN_FRAME, stuckBatches: STUCK_BATCHES }, results }, null, 2));
 process.exit(failed ? 1 : 0);
