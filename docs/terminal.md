@@ -56,40 +56,19 @@ openTerminalWindow(comp.id);
 
 Both parts also have an "Open terminal window" row in the attribute panel.
 
-## Planned RV32I console hook-up (not wired yet)
+## On the RV32I CPU: uart.h
 
-MMIO registers after the game console's (`LDS_MMIO_BASE = 0xF000_0000`):
+The **RV32I + UART Terminal** preset attaches a UART to slot 0 of the RV32I expansion bus (`0xF000_1000`), with a
+Terminal on its TX / RX, through visible glue logic (two AND gates for WR / RD, a multiplexer for the read):
 
-| Offset | Name | Read | Write |
+| Address | Name | Read | Write |
 | --- | --- | --- | --- |
-| +0x20 | UART_DATA | RX byte in bits 7:0 (the head of the RX FIFO); the load also pops it (RD strobe = decoder select of +0x20 and a load) | bits 7:0 into the TX FIFO (WR strobe) |
-| +0x24 | UART_STATUS | bit 0 RXAV, bit 1 TXRDY, bit 2 TXBUSY, bit 3 OVR, bit 4 FERR | ignored |
+| `0xF000_1000` | UART_DATA | RX byte in bits 7:0 (the head of the RX FIFO); the load also pops it (RD on the load's clock edge) | bits 7:0 into the TX FIFO (WR) |
+| `0xF000_1004` | UART_STATUS | bit 0 RXAV, bit 1 TXRDY, bit 2 TXBUSY, bit 3 OVR, bit 4 FERR | ignored |
 
-The UART part's clock is the CPU clock; its divisor sets the baud rate (the Terminal part uses the same divisor). The
-console's existing `TTY` register at +0x04 can stay for the old text output.
-
-C API (in `lds.h`, freestanding, no libc):
-
-```c
-#define LDS_UART_DATA   LDS_REG(0x20)
-#define LDS_UART_STATUS LDS_REG(0x24)
-#define UART_RXAV  0x01u
-#define UART_TXRDY 0x02u
-#define UART_TXBUSY 0x04u
-#define UART_OVR   0x08u
-#define UART_FERR  0x10u
-
-static inline void uart_putc(int c) { while (!(LDS_UART_STATUS & UART_TXRDY)) {} LDS_UART_DATA = (unsigned)c & 0xffu; }
-static inline int uart_getc(void) { while (!(LDS_UART_STATUS & UART_RXAV)) {} return (int)(LDS_UART_DATA & 0xffu); }
-static inline int uart_poll(void) { return (LDS_UART_STATUS & UART_RXAV) ? (int)(LDS_UART_DATA & 0xffu) : -1; }
-
-/* stdio retarget: '\n' goes out as CR LF; getchar echoes and turns CR into '\n' */
-static inline int putchar(int c) { if (c == '\n') uart_putc('\r'); uart_putc(c); return c & 0xff; }
-static inline int getchar(void) { int c = uart_getc(); if (c == '\r') c = '\n'; putchar(c); return c; }
-int printf(const char *fmt, ...);  /* lds-rt.c: %d %i %u %x %X %c %s %p %%, width and '0' / '-' flags */
-int gets_s(char *buf, int size);   /* a line with backspace editing, for scanf-like parsing with atoi / strtol */
-```
-
-`printf` would be a small formatter over `putchar` in `lds-rt.c`; `scanf` is better replaced by reading a line
-(`gets_s`) and parsing it. With the console wired this way, `printf("x = %d\n", x)` shows on a Terminal part wired to
-the UART's TX / RX, or in the UART's terminal window without a Terminal part.
+The UART's clock is the CPU clock; both it and the Terminal take 4 clock cycles a bit. `toolchain/rv32i/uart.h` has
+`uart_putc`, `uart_getc`, `uart_poll`, `uart_flush`, `uart_puts`, `uart_gets` (a line with echo and Backspace) and,
+when it is included before `lds.h`, sends `putchar`, `puts`, `print` and `printf` to the UART and reads `getchar`
+from it (CR becomes `'\n'`; `'\n'` goes out as one LF, which the preset's Terminal takes as a new line). `printf`
+itself is in `lds.h` (`%d %i %u %x %X %c %s %p %%`, width, `-` and `0` flags). See
+[Attaching the built-in chips](expansion-bus.md#8-attaching-the-built-in-chips).

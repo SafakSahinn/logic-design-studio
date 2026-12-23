@@ -84,50 +84,13 @@ the vertical blank the chip latches the frame it shows: the registers and the me
 on the screen never changes in the middle of a frame, so a program can write at any time; the usual loop is to wait
 for FRAME to change (or for VBLANK), then write the new positions.
 
-## C header (intended memory-mapped use)
+## On the RV32I CPU: tilesprite.h
 
-The chip is not wired to the RV32I console yet. On a 32-bit bus the natural mapping is one chip word per 32-bit slot
-(the low 16 bits), so word address A sits at `BASE + 4 * A`:
-
-```c
-#define TS_BASE        0x30000000u   /* example base, chosen by the console */
-#define TS_REG(a)      (*(volatile unsigned int *)(TS_BASE + 4u * (a)))
-#define TS_CTRL        TS_REG(0x0000)
-#define TS_STATUS      TS_REG(0x0001)
-#define TS_SCROLL_X    TS_REG(0x0002)
-#define TS_SCROLL_Y    TS_REG(0x0003)
-#define TS_VADDR       TS_REG(0x0004)
-#define TS_VDATA       TS_REG(0x0005)
-#define TS_LINE        TS_REG(0x0006)
-#define TS_FRAME       TS_REG(0x0007)
-#define TS_ID          TS_REG(0x000F)
-#define TS_PALETTE(p, c)  TS_REG(0x0080 + 16 * (p) + (c))
-#define TS_SPRITE_X(n)    TS_REG(0x0100 + 4 * (n))
-#define TS_SPRITE_Y(n)    TS_REG(0x0101 + 4 * (n))
-#define TS_SPRITE_TILE(n) TS_REG(0x0102 + 4 * (n))
-#define TS_SPRITE_ATTR(n) TS_REG(0x0103 + 4 * (n))
-#define TS_MAP(c, r)      TS_REG(0x0400 + 32 * (r) + (c))
-#define TS_PATTERN(t, w)  TS_REG(0x1000 + 16 * (t) + (w))
-
-#define TS_CTRL_BG 1u
-#define TS_CTRL_SPRITES 2u
-#define TS_CTRL_VBLANK_PIN 4u
-#define TS_CTRL_INC32 8u
-#define TS_STATUS_VBLANK 1u
-#define TS_STATUS_OVERFLOW 2u
-#define TS_STATUS_HIT 4u
-#define TS_STATUS_COLLIDE 8u
-#define TS_ATTR_FLIP_H 4u
-#define TS_ATTR_FLIP_V 8u
-#define TS_ATTR_BEHIND 16u
-#define TS_ATTR_TALL 32u
-#define TS_ATTR_SHOW 128u
-
-static inline void ts_wait_frame(void) {
-  unsigned int f = TS_FRAME;
-  while (TS_FRAME == f) { }
-}
-```
-
-The bus decoder of the console then gives the chip ADDR = (CPU address - BASE) >> 2 (13 bits), DIN = the low 16 bits
-of the store data, WE for a store in the window, RE for a load in the window, and the CPU clock on CLK.
+The **RV32I + Tile & Sprite** preset attaches the chip to slot 2 of the RV32I expansion bus (`0xF000_1400`) with
+visible glue logic: ADDR = the bus's 7-bit register number widened with zeros, WE = CS2 AND the store strobe, DIN =
+the low 16 bits of the store data, RE = 1, DOUT widened to 32 bits as the load data. One chip word sits in each
+32-bit word of the slot (word address A at `0xF000_1400 + 4 * A`), so the slot reaches the registers 0x00-0x7F and the
+video memory is written through VADDR / VDATA. `toolchain/rv32i/tilesprite.h` has the register names and helpers
+(`ts_poke`, `ts_write`, `ts_palette`, `ts_tile`, `ts_map`, `ts_sprite`, `ts_scroll`, `ts_wait_frame`, ...); see
+[Attaching the built-in chips](expansion-bus.md#8-attaching-the-built-in-chips) for the glue, the clocking and the
+sample program.
