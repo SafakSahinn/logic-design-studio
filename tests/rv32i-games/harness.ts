@@ -13,8 +13,11 @@ import type { Rv32iTemplate } from '../../src/presets/rv32i/template';
 import { RV32I_GAME_SCREEN } from '../../src/presets/rv32i/memoryMap';
 import { rv32iHaltOf, type Rv32iHalt } from '../../src/rv32iProgram/halt';
 import { isRv32iReset, rv32iImageFromElf, withRv32iImage } from '../../src/rv32iProgram/load';
+import { setRegisterEdgeOnce } from '../../src/parts/shared/memoryRegisterKernel';
 
 type C = CircuitComponentInstance;
+// LDS_REGISTER_EDGE_ONCE=1: an edge-triggered register is not evaluated again for its clock level alone (experiment)
+if (process.env.LDS_REGISTER_EDGE_ONCE === '1') setRegisterEdgeOnce(true);
 const FAST = { timing: 'fast' } as const;
 
 interface Compiler {

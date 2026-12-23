@@ -51,6 +51,7 @@ import {
   subcircuitPortWidth,
   subcircuitPureDeps,
 } from '../../src/utils/subcircuitManager';
+import { setRegisterEdgeOnce } from '../../src/parts/shared/memoryRegisterKernel';
 import type { CustomSubcircuit } from '../../src/types/circuit';
 import { widthMask } from '../../src/kernel/types';
 import { generateVerilog, generateVHDL } from '../../src/utils/hdlGenerator';
@@ -66,6 +67,8 @@ type W = CircuitWire;
 setRtcClock(() => 1_700_000_000_000);
 // The engine's side is the engine itself: its fast mode would else run these circuits on the kernel
 setKernelRuns(false);
+// LDS_REGISTER_EDGE_ONCE=1: an edge-triggered register is not evaluated again for its clock level alone (experiment)
+if (process.env.LDS_REGISTER_EDGE_ONCE === '1') setRegisterEdgeOnce(true);
 const FAST = { timing: 'fast' } as const;
 const FUZZ = Number(process.env.KERNEL_DIFF_FUZZ ?? 3000);
 const list = process.argv.includes('--list');
