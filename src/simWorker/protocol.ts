@@ -32,6 +32,8 @@ export type ToWorker =
       phases: Record<string, number>;
       /** The bytes typed into terminals and UARTs (terminal/inbox.ts), which the parts read on their clock edges */
       inbox: InboxLog[];
+      /** The last run's final snapshot had not reached the page: its ICs' insides may lag (innerSync.ts) */
+      afterFinal?: boolean;
     }
   /** The inbox again, after a byte was typed */
   | { type: 'inbox'; logs: InboxLog[] }
@@ -44,9 +46,13 @@ export type ToWorker =
       full?: CircuitLists;
       /** The delta is an input the user worked and the page's run of it on the base (an IC's inner changes are that run's) */
       input?: boolean;
+      /** The parts the input itself changed (the other parts' state changes are the page's run of it) */
+      acted?: string[];
       /** The IC definitions again, when the page's library changed since the last post (an IC made or edited) */
       subcircuits?: CustomSubcircuit[];
     }
+  /** The run stops on the list the page shows (this base): the worker posts every IC's inside on it (final) */
+  | { type: 'final'; epoch: number; seq: number }
   /** The page shows this snapshot: the next one may come */
   | { type: 'ack'; epoch: number; seq: number }
   /** The page is hidden (no catch-up of the pause) or shown again */
@@ -72,7 +78,11 @@ export type FromWorker =
       edits?: [number, number];
       /** Why the last full edit was not taken as an input */
       fullWhy?: string;
+      /** Every IC's inside is of the snapshot's time (innerSync.ts): its lists are whole */
+      full?: boolean;
     }
+  /** The kernel's lists as they are when the run stops, every IC's inside with them, from the base the page named */
+  | { type: 'final'; epoch: number; seq: number; steps: number; delta: ListDelta }
   /** The worker does not run this circuit (not on the compiled kernel): the page runs it itself */
   | { type: 'refused'; epoch: number; reason: string }
   | { type: 'error'; epoch: number; message: string };

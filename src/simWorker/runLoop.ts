@@ -10,6 +10,7 @@
 import { createClockRunner, sameValue, type ClockRunner, type SimulationOptions, type StateChange } from '../utils/circuitEngine';
 import { roughHz } from '../parts/clock/model';
 import { applyLists, diffLists, type CircuitLists, type ListDelta } from './delta';
+import { mergeEdit, quietIcs, withPageInsides } from './innerSync';
 import { LAG_HIDE, LAG_MIN_TICKS, LAG_SHOW, LAG_WINDOW_MS, type ClockLagEntry, type FromWorker, type ToWorker } from './protocol';
 
 /** The longest a slice runs before the loop looks at its messages (ms) */
@@ -30,6 +31,12 @@ const SECOND_POST_MS = 12;
 const SNAPSHOT_SHARE = 0.1;
 const MIN_POST_GAP_MS = 1000 / 60;
 const MAX_POST_GAP_MS = 1000 / 30;
+/**
+ * A full snapshot (every IC's inside, innerSync.ts) comes at least this often, and takes at most FULL_SHARE of the
+ * worker's time (its cost / share apart)
+ */
+const FULL_EVERY_MS = 250;
+const FULL_SHARE = 0.05;
 /** Bases kept for edits that name an older one */
 const KEPT_BASES = 6;
 /** The clock is read every this many steps within a slice */
@@ -54,6 +61,13 @@ interface Rate {
 
 const keyOf = (epoch: number, seq: number) => `${epoch}:${seq}`;
 
+/** A list the page holds: its steps, and whether its ICs' insides are those of its time (else some lag, innerSync.ts) */
+interface Base {
+  lists: CircuitLists;
+  steps: number;
+  complete: boolean;
+}
+
 /** The fields of a pin and of a wire that a run sets (an input edit may change only them) */
 const PIN_VALUES: Record<string, true> = { value: true, bits: true };
 const WIRE_VALUES: Record<string, true> = { value: true, bits: true, hasConflict: true, oscillating: true };
@@ -75,7 +89,7 @@ export class SimRunLoop {
   private epoch = 0;
   private seq = 0;
   /** The lists of the bases the page may name, by key (the newest last) */
-  private bases = new Map<string, { lists: CircuitLists; steps: number }>();
+  private bases = new Map<string, Base>();
   /** The list the next snapshot is the delta from */
   private base: CircuitLists | null = null;
   /** The last snapshot the page showed (its seq in this epoch) and when the last one was posted */
@@ -84,6 +98,12 @@ export class SimRunLoop {
   /** The last slice ended with ticks still due (the clock behind real time); a snapshot's cost (ms, smoothed) */
   private behind = false;
   private postCost = 0;
+  /** The top-level ICs whose inside only a full snapshot carries; when the last full one went, and its cost (ms) */
+  private quiet: number[] = [];
+  private fullAt = -Infinity;
+  private fullCost = 0;
+  /** The page's lists and the kernel's when the last run stopped (its final snapshot), for a start that came first */
+  private lastFinal: { page: CircuitLists; now: CircuitLists } | undefined;
   private dirty = false;
   private running = false;
   private paused = false;
@@ -129,33 +149,41 @@ export class SimRunLoop {
         this.stepsAtStart = this.steps;
         this.inputEdits = 0;
         this.fullEdits = 0;
-        this.newBase(m.epoch, m.lists);
+        // (a start before the last run's final snapshot reached the page: its insides lag, the last run's kernel had them)
+        const last = this.lastFinal;
+        this.lastFinal = undefined;
+        const carried = m.afterFinal && last ? mergeEdit(m.lists, last.page, last.now) : undefined;
+        this.newBase(m.epoch, m.lists, !carried, carried);
         this.wake();
         return;
       }
       case 'edit': {
-        let lists = m.full;
-        const on = !lists && m.on && m.delta ? this.bases.get(keyOf(m.on.epoch, m.on.seq)) : undefined;
-        if (on) lists = applyLists(on.lists, m.delta!);
+        const on = m.on ? this.bases.get(keyOf(m.on.epoch, m.on.seq)) : undefined;
+        const lists = m.full ?? (on && m.delta ? applyLists(on.lists, m.delta) : undefined);
         if (!lists) {
           this.host.post({ type: 'error', epoch: m.epoch, message: `no base ${m.on ? keyOf(m.on.epoch, m.on.seq) : '-'}` });
           return;
         }
         // An input the user set (part states only): the running kernel takes it and goes on from where it is; any
         // other edit goes back to its base, the kernel compiled afresh from the edited lists
-        if (on && this.setInputs(on.lists, lists, m.delta!, !!m.input)) {
+        if (on && m.delta && this.setInputs(on.lists, lists, m.delta, !!m.input, m.acted)) {
           this.inputEdits++;
           this.epoch = m.epoch;
           this.seq = 0;
-          this.keepBase(lists);
+          this.keepBase(lists, on.complete);
           this.base = lists;
           this.acked = 0;
           this.dirty = true;
         } else {
-          if (!on) this.fullWhy = 'shape';
+          if (!m.delta) this.fullWhy = 'shape';
           this.fullEdits++;
-          if (on) this.lineSteps = on.steps;
-          this.newBase(m.epoch, lists);
+          if (on && !on.complete && this.runner) {
+            // (insides of the base's time were never built: the kernel goes on from where it is, the edit on top)
+            this.newBase(m.epoch, lists, false, mergeEdit(lists, on.lists, this.runner.hand()));
+          } else {
+            if (on && m.delta) this.lineSteps = on.steps;
+            this.newBase(m.epoch, lists, !on || on.complete);
+          }
         }
         this.wake();
         return;
@@ -177,6 +205,21 @@ export class SimRunLoop {
         this.restartTicksAt(this.host.now());
         this.wake();
         return;
+      case 'final': {
+        // The run stops: the page gets every inside, the kernel's as it is now, on the list it shows
+        // (a base whose insides are of its time: the page keeps it as it is)
+        const on = this.bases.get(keyOf(m.epoch, m.seq));
+        if (!this.runner || !on) return;
+        const none: ListDelta = { parts: [], wires: [] };
+        if (on.complete) {
+          this.host.post({ type: 'final', epoch: m.epoch, seq: m.seq, steps: on.steps, delta: none });
+          return;
+        }
+        const now = this.runner.hand();
+        this.lastFinal = { page: on.lists, now };
+        this.host.post({ type: 'final', epoch: m.epoch, seq: m.seq, steps: this.lineSteps, delta: diffLists(on.lists, now) ?? none });
+        return;
+      }
       case 'stop':
         this.running = false;
         this.gen++;
@@ -194,7 +237,8 @@ export class SimRunLoop {
    * input (else they make it a full edit); a state key the kernel changed since the base (a key buffer the circuit
    * read), a part's own fields or the circuit's shape make it a full edit
    */
-  private setInputs(base: CircuitLists, edited: CircuitLists, delta: ListDelta, input: boolean): boolean {
+  private setInputs(base: CircuitLists, edited: CircuitLists, delta: ListDelta, input: boolean, acted?: string[]): boolean {
+    const own = acted && new Set(acted);
     const runner = this.runner;
     if (!runner) return false;
     const why = (w: string) => ((this.fullWhy = w), false);
@@ -208,10 +252,13 @@ export class SimRunLoop {
       const keys = [...Object.keys(d.state?.set ?? {}), ...(d.state?.del ?? []), ...Object.keys(d.stateObj ?? {})];
       if (b.type === IC_TYPE || d.ic || keys.includes('subcircuitInternal')) {
         // An IC's state (its inner circuit, its marks): an input's run on the page changed it (its inputs changed, the
-        // kernel's run evaluates it again), else a change of the user's
-        if (!input && (keys.length || d.ic)) return why(`${b.id} inner circuit`);
+        // kernel's run evaluates it again), else a change of the user's; a quiet IC's inside on the page is only ever the
+        // page's own runs on an inside that lags (innerSync.ts)
+        if (!input && (keys.length || d.ic) && !this.quiet.includes(d.i)) return why(`${b.id} inner circuit`);
         continue;
       }
+      // (a part the input did not change itself: its state is the page's run of the input, which the kernel's run makes again)
+      if (input && own && !own.has(b.id)) continue;
       const was = a.state as Record<string, unknown>, to = b.state as Record<string, unknown>;
       if (keys.length) changes.push({ id: b.id, keys: keys.map((key) => ({ key, was: was[key], to: to[key] })) });
     }
@@ -222,19 +269,24 @@ export class SimRunLoop {
     return true;
   }
 
-  /** A new base the page holds as well: the runner goes on from it (a new kernel copy) */
-  private newBase(epoch: number, lists: CircuitLists): void {
+  /**
+   * A new base the page holds as well (complete: its insides are of its time): the runner goes on from `run` (a new
+   * kernel copy), the page's lists unless an edit went on from the kernel's own
+   */
+  private newBase(epoch: number, lists: CircuitLists, complete: boolean, run: CircuitLists = lists): void {
     this.epoch = epoch;
     this.seq = 0;
-    this.keepBase(lists);
+    this.keepBase(lists, complete);
     this.base = lists;
     this.acked = 0;
-    this.dirty = false;
-    this.runner!.resume(lists.components, lists.wires, this.options);
+    // (the page's lists are not the kernel's: a snapshot goes at once)
+    this.dirty = run !== lists;
+    this.quiet = quietIcs(run.components);
+    this.runner!.resume(run.components, run.wires, this.options);
   }
 
-  private keepBase(lists: CircuitLists): void {
-    this.bases.set(keyOf(this.epoch, this.seq), { lists, steps: this.lineSteps });
+  private keepBase(lists: CircuitLists, complete: boolean): void {
+    this.bases.set(keyOf(this.epoch, this.seq), { lists, steps: this.lineSteps, complete });
     while (this.bases.size > KEPT_BASES) this.bases.delete(this.bases.keys().next().value as string);
   }
 
@@ -347,12 +399,15 @@ export class SimRunLoop {
     // (a clock behind real time: its snapshots spaced by their cost; the first after a start or an edit goes at once)
     if (this.behind && this.seq > 0 && this.lagToSend === undefined && t0 - this.postedAt < Math.min(MAX_POST_GAP_MS, Math.max(MIN_POST_GAP_MS, this.postCost / SNAPSHOT_SHARE))) return;
     const handed = this.runner.hand();
-    const next: CircuitLists = { components: handed.components, wires: handed.wires };
+    // Every IC's inside (a full snapshot): the first of a start or an edit, then every so often; else the quiet ICs
+    // keep the inside the page holds
+    const full = this.quiet.length === 0 || this.seq === 0 || t0 - this.fullAt >= Math.max(FULL_EVERY_MS, this.fullCost / FULL_SHARE);
+    const next: CircuitLists = full ? { components: handed.components, wires: handed.wires } : withPageInsides(handed, this.base, this.quiet);
     const delta = diffLists(this.base, next) ?? { parts: [], wires: [] };
     this.dirty = false;
     if (!delta.parts.length && !delta.wires.length && this.lagToSend === undefined) return;
     this.seq++;
-    this.keepBase(next);
+    this.keepBase(next, full);
     this.base = next;
     this.postedAt = this.host.now();
     const m: FromWorker = {
@@ -365,6 +420,7 @@ export class SimRunLoop {
       fastFallback: this.fastFallback,
       edits: [this.inputEdits, this.fullEdits],
       fullWhy: this.fullWhy,
+      ...(full ? { full } : {}),
     };
     if (this.lagToSend !== undefined) m.lag = this.lagToSend;
     this.lagToSend = undefined;
@@ -372,5 +428,9 @@ export class SimRunLoop {
     // (the post's structured clone included)
     const cost = this.host.now() - t0;
     this.postCost = this.postCost === 0 ? cost : 0.8 * this.postCost + 0.2 * cost;
+    if (full && this.quiet.length) {
+      this.fullAt = t0;
+      this.fullCost = cost;
+    }
   }
 }

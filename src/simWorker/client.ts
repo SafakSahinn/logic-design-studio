@@ -10,12 +10,16 @@
 import { diffLists, applyLists, type CircuitLists } from './delta';
 import type { ClockLagEntry, FromWorker, ToWorker } from './protocol';
 import type { SimulationOptions } from '../utils/circuitEngine';
-import type { CustomSubcircuit } from '../types/circuit';
+import type { CircuitComponentInstance, CustomSubcircuit } from '../types/circuit';
 import { inboxCopy, onInbox } from '../terminal/inbox';
 import { getAllSubcircuits, subcircuitDefinitionsVersion } from '../utils/subcircuitManager';
 
 /** A snapshot React has not shown after this long counts as shown (ms) */
 const STUCK_MS = 1000;
+/** How long a stopped run waits for its final snapshot (ms) */
+const FINAL_WAIT_MS = 2000;
+/** A run stopped and its final snapshot has not come yet: the next start says so (its insides may lag) */
+let finalPending = false;
 
 let worker: Worker | null = null;
 /** Counts over every session, for the speed test (tests/gui-perf reads window.__ldsSimWorker) */
@@ -39,12 +43,31 @@ function workerOf(): Worker {
  * An edit from exactly those lists to exactly these goes to the worker marked as an input: an IC's inner circuit it
  * changed is then the page's run of the input (the worker's run makes it again), not a change of the user's
  */
-let inputRun: { from: CircuitLists; to: CircuitLists } | null = null;
+let inputRun: { from: CircuitLists; to: CircuitLists; acted: Set<string> } | null = null;
 const sameLists = (a: CircuitLists, b: CircuitLists) => a.components === b.components && a.wires === b.wires;
 
-/** An input's run on the page (CircuitSimulator.tsx runInputSim): `from` the lists it acted on, `to` those it made */
-export function noteInputRun(from: CircuitLists, to: CircuitLists): void {
-  inputRun = inputRun && sameLists(inputRun.to, from) ? { from: inputRun.from, to } : { from, to };
+/**
+ * An input's run on the page (CircuitSimulator.tsx runInputSim): `from` the lists it acted on, `acted` the parts as
+ * the input left them before the run, `to` the lists the run made. The parts the input itself changed go with the edit:
+ * the other parts' state changes are the page's run (on insides that may lag, innerSync.ts), which the worker's makes again
+ */
+export function noteInputRun(from: CircuitLists, acted: readonly CircuitComponentInstance[], to: CircuitLists): void {
+  const ids = inputRun && sameLists(inputRun.to, from) ? inputRun.acted : new Set<string>();
+  acted.forEach((c, i) => {
+    if (c !== from.components[i]) ids.add(c.id);
+  });
+  inputRun = { from: inputRun && sameLists(inputRun.to, from) ? inputRun.from : from, to, acted: ids };
+}
+
+/** The session of the run going on */
+let running: SimWorkerSession | null = null;
+
+/**
+ * The lists a save (the autosave, a project file) should take of what React shows: while the worker runs the clock
+ * and the page's quiet ICs lag behind (innerSync.ts), the last full snapshot shown, if no edit came after it
+ */
+export function savedLists(shown: CircuitLists): CircuitLists {
+  return running?.wholeLists(shown) ?? shown;
 }
 
 /** Whether this page can run the simulation in a worker */
@@ -81,6 +104,14 @@ export class SimWorkerSession {
   private readonly onVisibility: () => void;
   private readonly offInbox: () => void;
   private ended = false;
+  /** The worker refused the run (no final snapshot then); the base the final one goes on, until it came */
+  private refusedRun = false;
+  private final: { epoch: number; seq: number; lists: CircuitLists } | null = null;
+  /**
+   * The lists of the last full snapshot shown (every IC's inside of its time), while no edit came after it: what a
+   * save takes while the clock runs (savedLists), since the page's quiet ICs lag behind their outsides in between
+   */
+  private whole: CircuitLists | null;
   /** This run's first epoch; the worker's edit counts of this run as last posted */
   private readonly firstEpoch: number;
   private workerEdits: [number, number] = [0, 0];
@@ -98,6 +129,8 @@ export class SimWorkerSession {
     this.firstEpoch = this.epoch;
     this.library = subcircuitDefinitionsVersion();
     this.mirror = { lists: start.lists, seq: 0 };
+    this.whole = start.lists;
+    running = this;
     this.onMessage = (m) => this.receive(m);
     listeners.add(this.onMessage);
     this.onVisibility = () => this.post({ type: document.hidden ? 'pause' : 'resume' });
@@ -114,7 +147,7 @@ export class SimWorkerSession {
       });
     });
     try {
-      this.post({ type: 'start', epoch: this.epoch, ...start, inbox: inboxCopy() });
+      this.post({ type: 'start', epoch: this.epoch, ...start, inbox: inboxCopy(), ...(finalPending ? { afterFinal: true } : {}) });
       if (document.hidden) this.post({ type: 'pause' });
     } catch (err) {
       // A value that cannot be posted (structured clone): the page's own loop
@@ -128,12 +161,17 @@ export class SimWorkerSession {
 
   private refuse(reason: string): void {
     if (this.ended) return;
+    this.refusedRun = true;
     this.end();
     stats.refused++;
     this.cb.refused(reason);
   }
 
   private receive(m: FromWorker): void {
+    if (m.type === 'final') {
+      this.receiveFinal(m);
+      return;
+    }
     if (this.ended) return;
     if (m.type === 'snapshot') {
       // (a message of an earlier run, posted before its stop)
@@ -174,6 +212,7 @@ export class SimWorkerSession {
       // On the snapshot (also when a change of the user's came on top of it): the worker may post the next one
       if (w.applied || (shown.components === w.made.components && shown.wires === w.made.wires)) {
         this.mirror = { lists: w.made, seq: w.snap.seq };
+        if (w.snap.full) this.whole = w.made;
         this.post({ type: 'ack', epoch: this.epoch, seq: w.snap.seq });
       } else if (shown.components === this.mirror.lists.components && shown.wires === this.mirror.lists.wires) {
         // Not shown and nothing else came: shown again
@@ -192,14 +231,16 @@ export class SimWorkerSession {
         sameLists(inputRun.from, base) &&
         shown.components === inputRun.to.components &&
         (shown.wires === inputRun.to.wires || shown.wires === inputRun.from.wires);
+      const acted = input ? [...inputRun!.acted] : undefined;
       inputRun = null;
       this.epoch = ++epochs;
       // An IC made or edited since the last post: the worker's library takes the definitions again
       const library = subcircuitDefinitionsVersion() !== this.library ? getAllSubcircuits() : undefined;
       this.library = subcircuitDefinitionsVersion();
       const defs = library ? { subcircuits: library } : {};
-      this.post(delta ? { type: 'edit', epoch: this.epoch, on, delta, ...(input ? { input } : {}), ...defs } : { type: 'edit', epoch: this.epoch, full: shown, ...defs });
+      this.post(delta ? { type: 'edit', epoch: this.epoch, on, delta, ...(input ? { input, acted } : {}), ...defs } : { type: 'edit', epoch: this.epoch, on, full: shown, ...defs });
       this.mirror = { lists: shown, seq: 0 };
+      this.whole = null;
       this.pending = [];
       this.edits++;
       stats.edits++;
@@ -213,6 +254,7 @@ export class SimWorkerSession {
     const next = applyLists(base, snap.delta);
     if (next.components === base.components && next.wires === base.wires) {
       this.mirror = { lists: base, seq: snap.seq };
+      if (snap.full) this.whole = base;
       this.post({ type: 'ack', epoch: this.epoch, seq: snap.seq });
       return;
     }
@@ -223,11 +265,48 @@ export class SimWorkerSession {
     this.cb.apply(next, base, (on) => (waiting.applied = on));
   }
 
+  /**
+   * The run's last snapshot (every IC's inside, innerSync.ts), on the list the page showed when it stopped: shown
+   * unless the user changed the circuit since
+   */
+  private receiveFinal(m: Extract<FromWorker, { type: 'final' }>): void {
+    const f = this.final;
+    if (!f || m.epoch !== f.epoch || m.seq !== f.seq) return;
+    this.final = null;
+    listeners.delete(this.onMessage);
+    finalPending = false;
+    this.cb.apply(applyLists(f.lists, m.delta), f.lists, () => {});
+  }
+
+  /** savedLists: the shown lists when they are whole or a change of the user's came since the last whole ones */
+  wholeLists(shown: CircuitLists): CircuitLists | null {
+    const w = this.waiting;
+    if (w && sameLists(shown, w.made)) return w.snap.full ? shown : this.whole;
+    return sameLists(shown, this.mirror.lists) ? this.whole : null;
+  }
+
   /** The run ends: the worker stops (it keeps nothing of the run) */
   end(): void {
     if (this.ended) return;
     this.ended = true;
-    listeners.delete(this.onMessage);
+    if (running === this) running = null;
+    // The list the page shows (a snapshot handed to React counts as shown): the worker's final snapshot goes on it
+    if (!this.refusedRun) {
+      const w = this.waiting;
+      this.final = w ? { epoch: this.epoch, seq: w.snap.seq, lists: w.made } : { epoch: this.epoch, seq: this.mirror.seq, lists: this.mirror.lists };
+      finalPending = true;
+      this.post({ type: 'final', epoch: this.final.epoch, seq: this.final.seq });
+      // (no final comes when the page's insides are those of their time: the listener goes with the next run)
+      queueMicrotask(() => {
+        if (!this.final) return;
+        setTimeout(() => {
+          if (!this.final) return;
+          this.final = null;
+          listeners.delete(this.onMessage);
+          finalPending = false;
+        }, FINAL_WAIT_MS);
+      });
+    } else listeners.delete(this.onMessage);
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.offInbox();
     this.post({ type: 'stop' });
