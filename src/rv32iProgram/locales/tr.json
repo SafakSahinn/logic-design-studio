@@ -177,6 +177,7 @@
     "vgaTextMark": "VGA metin",
     "tileSpriteMark": "karo ve sprite",
     "allChipsMark": "tüm çipler",
+    "colorBlocksMark": "Renkli Bloklar",
     "confirm": "Dosyaların \"{{name}}\" ile değiştirilsin mi? Onlardaki değişikliklerin kaybolur (saklamak için önce diske kaydet).",
     "replace": "Değiştir",
     "loaded": "\"{{name}}\" örneği yüklendi: derleyip devreye yükle",
@@ -186,6 +187,7 @@
     "loadedVgaText": "\"{{name}}\" örneği yüklendi: RV32I + VGA Metin devresini ister (Hazır Devreler, İşlemci)",
     "loadedTileSprite": "\"{{name}}\" örneği yüklendi: RV32I + Karo ve Sprite devresini ister (Hazır Devreler, İşlemci)",
     "loadedAllChips": "\"{{name}}\" örneği yüklendi: RV32I Konsol + Tüm Çipler devresini ister (Hazır Devreler, İşlemci)",
+    "loadedColorBlocks": "\"{{name}}\" örneği yüklendi: Renkli Bloklar devresini ister (Hazır Devreler, İşlemci)",
     "loadedBrick": "\"{{name}}\" örneği yüklendi: \"Tuğla Oyunu {{step}}/6\" devresi gerekir (Hazır Devreler, İşlemci)",
     "brickMark": "Tuğla Oyunu",
     "hello": {
@@ -239,6 +241,10 @@
     "allChips": {
       "name": "Tüm Çipler",
       "description": "UART, VGA metin denetleyicisi ve karo ve sprite çipi birlikte: Terminal'de bir selam, yazdıkların VGA ekranında da görünür, seken bir top sprite'ı"
+    },
+    "colorBlocks": {
+      "name": "Renkli Bloklar",
+      "description": "Karo ve sprite çipinde renkli bir düşen bloklar oyunu: 7 renkli parça, NEXT, skor, en yüksek skor, seviyeler, duraklatma, sesler; oynamak için A"
     },
     "brick1": {
       "name": "Tuğla 1: LED Satırı",

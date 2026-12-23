@@ -35,6 +35,10 @@ export const RV32I_EXPANSION_DEMO = { slot: 0, LEDS: 0x0, TIMER: 0x4, label: 'EX
  */
 export const RV32I_UART = { slot: 0, DATA: 0x0, STATUS: 0x4, div: 4, label: 'UART', terminalLabel: 'TERMINAL' } as const;
 export const RV32I_TILESPRITE = { slot: 2, timing: 0, label: 'TILE/SPRITE' } as const;
+/** The Color Blocks preset (colorBlocks.ts): its own clock rate (Hz), the chip's beam timing (2^timing clocks a line),
+ * the game's frame in clock cycles (the sample's FRAME_CYCLES) and the chip's screen scale */
+export const COLOR_BLOCKS = { clockHz: 4200, timing: -1, frameCycles: 140, scale: 2 } as const;
+export const COLOR_BLOCKS_PRESET_ID = 'rv32i_color_blocks';
 export const RV32I_VGA_TEXT = { slot: 4, regSlot: 7, layout: '20x15', mode: '160x120', label: 'VGA TEXT', timingLabel: 'VGA TIMING', monitorLabel: 'VGA MONITOR' } as const;
 /** Labels the tests, the program load (C-4b) and the debugger (C-5) find the template's parts by */
 export const RV32I_LABELS = { rom: 'IMEM', ram: 'DMEM', pcu: 'PCU', regs: 'REGS', halt: 'HALTED', out: 'OUT', exit: 'EXIT', tty: 'TTY', cycles: 'CYCLES', reset: 'RESET' } as const;
