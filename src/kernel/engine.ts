@@ -43,7 +43,7 @@ import {
   type KernelValues,
 } from './types';
 import { compileIc, IC_TYPE } from './ic';
-import { flattenIcs, flatView, kernelFlattenIcs, type FlatCircuit } from './flatten';
+import { flattenIcs, flatView, kernelFlattenIcs, shellOutputPin, type FlatCircuit } from './flatten';
 import { handCopies } from '../utils/handedCopies';
 
 type C = CircuitComponentInstance;
@@ -1558,6 +1558,14 @@ export class KernelEngine {
    * planes only (no write-back), so the debugger can read the PC after every run (v2.0 C-5)
    */
   outputWord(ci: number, idx: number): number | null {
+    // A flattened IC's output: what the net of its pin on the shell holds
+    const shellPin = this.flat ? shellOutputPin(this.flat, ci, idx) : undefined;
+    if (shellPin) {
+      const ni = this.netOfPin.get(shellPin.id);
+      if (ni === undefined) return null;
+      const m = this.nMask[ni];
+      return (this.nd[ni] & m) === m ? (this.nv[ni] & m) >>> 0 : null;
+    }
     if (ci < 0 || ci >= this.count || idx < 0 || idx >= this.outBase[ci + 1] - this.outBase[ci]) return null;
     const pin = this.components[ci].outputs[idx];
     this.readerPins ??= new Set(this.netReaders.flat());

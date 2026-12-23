@@ -69,6 +69,8 @@ export interface FlatCircuit {
   components: C[];
   wires: W[];
   level: Level;
+  /** Per shell (by flat index), how many of its pins are the part's inputs (the rest are its outputs) */
+  shellInputs: Map<number, number>;
 }
 
 interface Out {
@@ -78,6 +80,7 @@ interface Out {
   placed: number;
   /** The ports' joins: the outer pin (flat id), the IC's inner prefix, an input port, the port's width */
   joins: { pin: string; prefix: string; input: boolean; width: number }[];
+  shellInputs: Map<number, number>;
 }
 
 /** The bits an input port takes from a pin (ic.ts portInput) */
@@ -108,6 +111,12 @@ function shell(c: C, prefix: string, off: number): C {
   };
 }
 
+/** Output `idx` of the part flat part fi stands for when it is a shell: its pin on the shell (else undefined) */
+export function shellOutputPin(flat: FlatCircuit, fi: number, idx: number): CircuitPin | undefined {
+  const n = flat.shellInputs.get(fi);
+  return n !== undefined && idx >= 0 ? flat.components[fi].inputs[n + idx] : undefined;
+}
+
 const shift = (pt: { x: number; y: number } | undefined, off: number) => pt && { ...pt, x: pt.x + off };
 
 function movedWire(w: W, prefix: string, off: number): W {
@@ -121,9 +130,9 @@ function movedWire(w: W, prefix: string, off: number): W {
 /** The circuit with its ICs flattened, or undefined when it has none or one cannot be flattened */
 export function flattenIcs(components: C[], wires: W[]): FlatCircuit | undefined {
   if (!components.some((c) => c.type === IC_TYPE)) return undefined;
-  const out: Out = { comps: [], wires: [], placed: 0, joins: [] };
+  const out: Out = { comps: [], wires: [], placed: 0, joins: [], shellInputs: new Map() };
   const level = flatLevel(components, wires, '', 0, [], out, new Map());
-  return level && joinsHold(out) ? { components: out.comps, wires: out.wires, level } : undefined;
+  return level && joinsHold(out) ? { components: out.comps, wires: out.wires, level, shellInputs: out.shellInputs } : undefined;
 }
 
 /**
@@ -230,6 +239,7 @@ function flatIc(c: C, prefix: string, off: number, stack: readonly string[], out
     join(outerPin, part, pin, `out${o}`);
   }
   const fi = out.comps.length;
+  out.shellInputs.set(fi, c.inputs.length);
   out.comps.push(shell(c, prefix, off));
   const level = flatLevel(inner, opened.wires, innerPrefix, innerOff, [...stack, id], out, ports);
   if (!level) return undefined;
