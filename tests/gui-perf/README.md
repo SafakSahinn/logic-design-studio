@@ -54,7 +54,23 @@ node tests/gui-perf/run.mjs --min-screen=25 --min-frame=20
 node tests/gui-perf/run.mjs --with-session     # a saved session first: the preset opens on a new sheet next to it
 node tests/gui-perf/run.mjs --cpu-load=8       # 8 busy-loop processes during the run
 node tests/gui-perf/run.mjs --port=9371 --warmup=3000 --measure=8000 --keep-profile
+node tests/gui-perf/run.mjs --electron-args="--js-flags=--max-semi-space-size=32"   # extra Electron / Chromium switches
 ```
+
+Each game also reports the renderer's CPU time a second (`Performance.getMetrics`): its main thread, the whole
+process, and the script, style and layout parts. A main thread near 1000 ms/s means the page, not the machine, sets
+the pace.
+
+## Comparing switches: `ab.mjs`
+
+```sh
+node tests/gui-perf/ab.mjs 3 brickPreset,blocks base= semi="--js-flags=--max-semi-space-size=32" -- --trace
+```
+
+runs every variant (`label=switches`, the first one is the baseline) once per game in each round, interleaved, and
+prints each run and the medians. Options after `--` go to `run.mjs`; `AB_PORT` sets the first debugging port (9411).
+On a busy machine the real clock rate of one variant can spread by several times between runs: compare medians of
+several rounds, and the CPU and sim / show columns next to the rate.
 
 ## Stable numbers
 

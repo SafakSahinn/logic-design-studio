@@ -6,6 +6,7 @@
 //
 //   node tests/gui-perf/run.mjs [snake|blocks|brick ...] [--json] [--min-screen=30] [--min-frame=30] [--port=9371]
 //                               [--with-session] [--cpu-load=N] [--warmup=3000] [--measure=8000] [--keep-profile] [--trace]
+//                               [--electron-args="--js-flags=--max-semi-space-size=32 ..."]
 //
 // Needs `npm run build` (dist/) and Node 22+ (built-in WebSocket). See README.md.
 import { spawn, spawnSync } from 'node:child_process';
@@ -51,6 +52,8 @@ const KEEP_PROFILE = !!opt('keep-profile', false);
 const TRACE = !!opt('trace', false);
 // --inject-css="<css>": a style sheet added to the page before the measurement (A/B experiments on the rendering)
 const INJECT_CSS = opt('inject-css', '');
+// --electron-args="--js-flags=... --foo": extra Electron / Chromium switches (A/B experiments on the app's switches)
+const ELECTRON_ARGS = String(opt('electron-args', '') || '').split(/\s+/).filter(Boolean);
 const picked = [...args.filter((a) => !a.startsWith('--')), ...(process.env.GUI_PERF_GAMES ?? '').split(',').filter(Boolean)];
 const games = picked.length ? picked : Object.keys(GAMES);
 for (const g of games) if (!GAMES[g]) throw new Error(`unknown game "${g}" (${Object.keys(GAMES).join(', ')})`);
@@ -166,6 +169,7 @@ async function measureGame(game) {
       '--disable-features=CalculateNativeWinOcclusion',
       '--disable-renderer-backgrounding',
       '--disable-backgrounding-occluded-windows',
+      ...ELECTRON_ARGS,
     ],
     { cwd: ROOT, env, stdio: 'ignore' }
   );
@@ -261,6 +265,11 @@ async function measureGame(game) {
     if (INJECT_CSS) await ev(`(()=>{const s=document.createElement('style'); s.textContent=${JSON.stringify(String(INJECT_CSS))}; document.head.appendChild(s); return 1})()`);
     await send('Profiler.enable');
     await send('Profiler.setSamplingInterval', { interval: 250 });
+    // The renderer's CPU time (ThreadTime: its main thread, ProcessTime: the whole process), which unlike the rates
+    // above barely depends on how busy the rest of the machine is
+    await send('Performance.enable', { timeDomain: 'threadTicks' });
+    const metrics = async () => Object.fromEntries(((await send('Performance.getMetrics')).result?.metrics ?? []).map((m) => [m.name, m.value]));
+    const m0 = await metrics();
     await send('Profiler.start');
     const t0 = Date.now();
     const f0 = await ev('window.__gpF');
@@ -276,6 +285,7 @@ async function measureGame(game) {
     const u1 = await ev('window.__gpU');
     const v1 = await ev('window.__gpVU');
     const seconds = (Date.now() - t0) / 1000;
+    const m1 = await metrics();
     const profile = (await send('Profiler.stop')).result.profile;
     if (SAVE_PROFILE) writeFileSync(`${SAVE_PROFILE}-${game}.cpuprofile`, JSON.stringify(profile));
     const timeline = TRACE ? await traceMainThread(c) : null;
@@ -298,6 +308,10 @@ async function measureGame(game) {
       // Frames in which a picture (the game's video display) changed
       videoPerSecond: (v1 - v0) / seconds,
       batches,
+      // CPU ms a second of the renderer (main thread, whole process) and of its script, style and layout
+      cpu: Object.fromEntries(
+        ['ThreadTime', 'ProcessTime', 'ScriptDuration', 'RecalcStyleDuration', 'LayoutDuration', 'TaskDuration'].map((k) => [k, ((m1[k] ?? 0) - (m0[k] ?? 0)) * 1000 / seconds])
+      ),
       cyclesConstant: constant,
       cycles,
       gameRate: rateHz / cycles,
@@ -398,6 +412,7 @@ for (const game of games) {
       `batches ${b.perSecond.toFixed(1)}/s (sim ${b.simMs?.toFixed(1) ?? '-'} ms, show ${b.showMs?.toFixed(1) ?? '-'} ms, gap p90 ${b.gapP90Ms?.toFixed(1) ?? '-'} ms, sim ${(100 * b.simShare).toFixed(0)}%) | ` +
       `game ${r.gameRate.toFixed(0)} ${unit} (${r.cyclesConstant} ${r.cycles}) | ${r.failures.length ? 'FAIL: ' + r.failures.join('; ') : 'ok'}`
   );
+  log(`  renderer CPU ms/s: main thread ${r.cpu.ThreadTime.toFixed(0)}, process ${r.cpu.ProcessTime.toFixed(0)} (script ${r.cpu.ScriptDuration.toFixed(0)}, style ${r.cpu.RecalcStyleDuration.toFixed(0)}, layout ${r.cpu.LayoutDuration.toFixed(0)})`);
   if (r.logs.length) log(`  console: ${r.logs.join(' | ')}`);
   if (r.timeline) log(`  main thread ms/s: top ${JSON.stringify(r.timeline.topMsPerSecond)}\n  inside: ${JSON.stringify(r.timeline.innerMsPerSecond)}`);
 }
