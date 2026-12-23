@@ -118,6 +118,12 @@ export interface KernelPart {
    * no state, as an edge-triggered register's data): a change of only these does not mark it
    */
   quiet?: readonly number[];
+  /**
+   * A volatile part (PartDefinition.volatile) evaluated only when an input changes, not in every wave: its evaluation
+   * with the inputs of the last one changes nothing (no output, no state) and returns false (an IC that is not pure only
+   * for its steady sources, icSteady.ts)
+   */
+  inputDriven?: boolean;
 }
 
 /**

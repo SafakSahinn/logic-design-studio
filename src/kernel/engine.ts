@@ -98,8 +98,11 @@ export class KernelEngine {
   private readonly pureOrder: number[];
   private readonly unit: boolean;
   private readonly stack: readonly string[];
-  /** The parts that are not pure and are evaluated in every wave (PartDefinition.volatile: an IC, a part with an evaluator) */
-  private readonly volatileParts: Int32Array;
+  /**
+   * The parts that are not pure and are evaluated in every wave (PartDefinition.volatile: an IC, a part with an
+   * evaluator), but those whose evaluator is input driven (KernelPart.inputDriven)
+   */
+  private volatileParts: Int32Array;
   private readonly netOfPin: Map<string, number>;
   /** Per part, the nets of its pins (inputs, then outputs; -1: a pin on no net), flat from start indices */
   private readonly pinNetStart: Int32Array;
@@ -434,6 +437,8 @@ export class KernelEngine {
     this.fArgAt = new Int32Array(count);
     this.fStAt = new Int32Array(count);
     this.kparts = this.compileParts();
+    // (an IC keeps its evaluator over restarts: the list holds)
+    this.volatileParts = this.volatileParts.filter((ci) => !this.kparts[ci]?.inputDriven);
     this.flatten();
     this.listOscCandidates();
     this.listReaders();

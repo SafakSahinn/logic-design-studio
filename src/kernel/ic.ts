@@ -72,10 +72,11 @@ export function compileIc(outer: KernelEngine, ci: number, stack: readonly strin
   );
   // A pure IC (no state, no loop inside) settles to the same values in fast mode, in one pass of its level order; so
   // does one that is not pure only for its steady sources (icSteady.ts)
-  const pure = icFastPure && (!!getPart(IC_TYPE)?.pureOf?.(comp) || steadyPureIc(def));
+  const steady = steadyPureIc(def);
+  const pure = icFastPure && (!!getPart(IC_TYPE)?.pureOf?.(comp) || steady);
   const inner = compile(opened.components, opened.wires, { unit: !pure, stack: [...stack, id] });
   if (!inner) return undefined;
-  return new IcPart(outer, ci, inner, opened.inputs, opened.outputs, widths);
+  return new IcPart(outer, ci, inner, opened.inputs, opened.outputs, widths, steady);
 }
 
 class IcPart implements KernelPart {
@@ -122,7 +123,14 @@ class IcPart implements KernelPart {
   private readonly pending: Uint8Array;
   private anyPending = false;
 
-  constructor(outer: KernelEngine, ci: number, inner: KernelEngine, drivers: number[], readers: InnerPortReader[], widths: number[]) {
+  /**
+   * Not pure only for its steady sources (icSteady.ts): no state, no loop, nothing read from outside, so an evaluation
+   * with the same input bits is always skipped below. It is evaluated only when an input changes, not in every wave
+   */
+  readonly inputDriven: boolean;
+
+  constructor(outer: KernelEngine, ci: number, inner: KernelEngine, drivers: number[], readers: InnerPortReader[], widths: number[], inputDriven: boolean) {
+    this.inputDriven = inputDriven;
     this.outer = outer;
     this.ci = ci;
     this.inner = inner;
@@ -228,7 +236,8 @@ class IcPart implements KernelPart {
     // The same input bits after an inner run that settled: the run would change nothing (its outputs are set, its
     // inner state is the one written last), unless an inner part reads the tick, the time or the other parts. The engine
     // makes a new inner state each time: a changed state
-    if (icSkipUnchanged && icWarmStarts && same && !this.osc && inner.settled() && !inner.readsOutside()) return true;
+    // (an input-driven IC: nothing changed, it need not be evaluated again)
+    if (icSkipUnchanged && icWarmStarts && same && !this.osc && inner.settled() && !inner.readsOutside()) return !this.inputDriven;
     // Warm, after an inner run that settled (the engine's warm start: what is pending goes on, the parts of the ports
     // whose bits changed are marked: the others and their nets stay as the settled run left them); else afresh from the
     // inner objects as the last evaluation left them (the stored inner state). Then the ports take the outside bits
