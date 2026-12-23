@@ -35,6 +35,7 @@ import {
   type TsConfig,
 } from './model';
 import { t } from './text';
+import { edgeByKey } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -188,6 +189,7 @@ registerPart({
       set: (c, v) => reconfigure(c, { timing: Number(v) }),
     },
   ],
+  edge: edgeByKey({ rst: 'async', clk: 'clock', we: 'level', re: 'level', addr: 'level', din: 'level' }),
   simulate: simulateTileSprite,
   kernel: { compile: compileSimulate(simulateTileSprite, true) },
   // No HDL: the picture and the video memory live in the simulator. At the top level the chip is the outside world's,

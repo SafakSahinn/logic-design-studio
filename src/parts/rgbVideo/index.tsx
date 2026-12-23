@@ -31,6 +31,7 @@ import {
   type VideoConfig,
 } from './model';
 import { t } from './text';
+import { edgeByKey } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -183,6 +184,7 @@ registerPart({
       set: (c, v) => reconfigure(c, { frame: v === 'on' }),
     },
   ],
+  edge: edgeByKey({ rst: 'async', clk: 'clock', we: 'level', x: 'level', y: 'level', data: 'level' }),
   // Video.propagate: X, Y and DATA are read every run (an undefined value is -1, an unwired end reads NIL = 0) and
   // kept for the cursor. State.tick counts a run as a rising edge when there is no previous clock level (a new State:
   // first run, new size) or the clock went 0 -> 1; on it, WE = 1 paints the pixel (outside the screen nothing

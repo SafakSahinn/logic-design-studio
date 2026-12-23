@@ -12,6 +12,7 @@ import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { portIoPins, portPokeOf, portPokeState } from './model';
 import { t } from './text';
+import { EDGE_ALL_LEVEL } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -112,6 +113,7 @@ registerPart({
       set: (c, v) => reconfigureIo5(c, { portDir: v as Io5Config['portDir'] }),
     },
   ],
+  edge: EDGE_ALL_LEVEL,
   simulate: simulatePortIo,
   // On the compiled kernel through the same simulate (its state: which inputs are open); a click on a pin square is
   // a new part object, which recompiles the circuit

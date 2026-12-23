@@ -9,6 +9,7 @@ import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { srLatchHdl } from './model';
+import { edgeByKey } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -28,6 +29,7 @@ registerPart({
   ],
   // Timed simulation: as the S-R flip-flop (memory delay)
   delay: () => 5,
+  edge: edgeByKey({ inS: 'async', inR: 'async' }),
   simulate: simulateSrLatch,
   kernel: { compile: compileSimulate(simulateSrLatch, true) },
   hdl: srLatchHdl,

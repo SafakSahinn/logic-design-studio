@@ -34,6 +34,7 @@ import {
   getTrigger,
   LEVEL_TRIGGER_TYPES,
   memDefaults,
+  memEdge,
   memLayout,
   memPinKey,
   memPinKeys,
@@ -272,6 +273,7 @@ export function flipFlopPart(id: PartId & FlipFlopType): PartDefinition {
     // memory delay
     delay: () => 5,
     kernel: { compile: compileFlipFlop },
+    edge: memEdge(id),
     simulate: (comp, ctx) => {
       stepFlipFlop(comp, comp.inputs.map((p, i) => ctx.readBits(i, p.width ?? 1))).forEach((bits, i) => ctx.setBitsOut(i, bits));
     },

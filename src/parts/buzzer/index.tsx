@@ -10,6 +10,7 @@ import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { CHIPTUNE_NOTE_NAMES } from './model';
+import { EDGE_ALL_LEVEL } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -29,6 +30,7 @@ registerPart({
     { id: 'pitch3', name: 'N3', type: 'input', relX: 0, relY: 60 },
   ],
   outputs: [],
+  edge: EDGE_ALL_LEVEL,
   // Sounds while EN is 1; N0-N3 (LSB first) choose the note, a buzzer without note inputs plays note 9 (E5)
   simulate: simulateBuzzer,
   kernel: { compile: compileSimulate(simulateBuzzer, true) },

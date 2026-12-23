@@ -4,6 +4,8 @@
 // them through src/parts.
 import type { CircuitComponentInstance, CircuitPin, PinDefinition } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
+import type { PartEdge } from '../registry';
+import { edgeByKey, family } from './edgeRoles';
 import { clampBitWidth, pinWithWidth } from './widePin';
 
 export const FLIP_FLOP_TYPES: ReadonlySet<string> = new Set(['flipFlopD', 'flipFlopT', 'flipFlopJK', 'flipFlopSR']);
@@ -181,6 +183,25 @@ export function getTrigger(comp: CircuitComponentInstance): TriggerMode {
   const t = comp.state.trigger ?? 'rising';
   if (!LEVEL_TRIGGER_TYPES.has(comp.type) && (t === 'high' || t === 'low')) return 'rising';
   return t;
+}
+
+/** The part acts on a clock edge (its trigger is rising or falling, not a level: a latch) */
+const edgeTriggered = (comp: CircuitComponentInstance): boolean => {
+  const t = getTrigger(comp);
+  return t === 'rising' || t === 'falling';
+};
+
+/**
+ * The roles of a memory part's inputs (stepFlipFlop, stepRegister): clear and preset act at any time; data, enable,
+ * load, count and shift are read only when the clock acts; the counter's up/down reaches the carry at any time. The
+ * flip-flops and the register flatten as edge parts when edge-triggered (their outputs are their stored bits)
+ */
+export function memEdge(type: string): PartEdge {
+  if (type === 'counter') return edgeByKey({ d: 'sampled', clk: 'clock', clr: 'async', ld: 'sampled', ct: 'sampled', ud: 'level' });
+  if (type === 'shiftRegister') return edgeByKey({ sh: 'sampled', in: 'sampled', clk: 'clock', clr: 'async', ld: 'sampled' }, (k) => (family(k, 'd') ? 'sampled' : undefined));
+  if (type === 'register') return edgeByKey({ d: 'sampled', clk: 'clock', clr: 'async', en: 'sampled' }, undefined, edgeTriggered);
+  const data = Object.fromEntries(flipFlopDataKeys(type).map((k) => [k, 'sampled' as const]));
+  return edgeByKey({ ...data, clk: 'clock', clr: 'async', pre: 'async', en: 'sampled' }, undefined, edgeTriggered);
 }
 
 const memMask = (w: number): number => (w >= 32 ? 0xffffffff : 2 ** w - 1);
