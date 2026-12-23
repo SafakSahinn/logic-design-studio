@@ -12,6 +12,7 @@ import { rv32imAssembler } from '../../src/soc/rv32im/assembler';
 import { rv32iTemplate } from '../../src/presets/rv32i/template';
 import { partCounts } from './gateUnits';
 import { repairWires } from '../../src/utils/wiringEngine';
+import { kernelGateFast } from '../../src/kernel/gateFast';
 
 const u = rv32iUnits();
 if (process.env.V3_ROUTE === '1') route();
@@ -115,6 +116,7 @@ loop:
   console.log(
     JSON.stringify({
       gates: gates.join(',') || 'rtl',
+      gateFast: kernelGateFast(),
       cycles,
       ms: Math.round(ms),
       rate: Math.round((cycles / ms) * 1000),
