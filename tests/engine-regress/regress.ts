@@ -37,6 +37,7 @@ import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDe
 import { generateExhaustiveTestVector, runCircuitTestbench } from '../../src/utils/testVectorRunner';
 import { te } from '../../src/utils/engineText';
 import { createKernelRunner } from '../../src/kernel/engine';
+import { setKernelFlattenIcs } from '../../src/kernel/flatten';
 import { handCopies } from '../../src/utils/handedCopies';
 import { DEFAULT_SIMULATION_SETTINGS, readSimulationSettings, simulationOptionsOf } from '../../src/utils/simulationSettings';
 import type { CircuitComponentInstance as C, CircuitWire as W, CustomSubcircuit } from '../../src/types/circuit';
@@ -368,6 +369,8 @@ const SEEDS = [1, 2, 3, 4, 5];
 type Result = { unitTv: string; timedTv: string; unit: Rows; timed: Rows; noise: Rows[] };
 const results: Record<string, Result> = {};
 const errors: string[] = [];
+// LDS_FLATTEN_ICS=1 (or =stateful): the kernel runs the ICs flattened into the outer circuit (experiment, src/kernel/flatten.ts)
+if (process.env.LDS_FLATTEN_ICS) setKernelFlattenIcs(process.env.LDS_FLATTEN_ICS === 'stateful' ? 'stateful' : process.env.LDS_FLATTEN_ICS === '1');
 const same = (a: Rows, b: Rows) => JSON.stringify(a) === JSON.stringify(b);
 
 for (const p of probes) {

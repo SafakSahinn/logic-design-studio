@@ -469,11 +469,13 @@ function viewItem(flat: FlatCircuit, item: Item, comps: readonly C[], wires: rea
   // (the IC's own pins lag only inside another IC; the bits its ports take, as its inner side, always)
   const own = top ? undefined : lag;
   const inner = viewLevel(flat, item.level, comps, wires, lag, (idx) => portInput(fc.inputs[idx] && { ...fc.inputs[idx], ...valuesOf(fc.inputs[idx], lag) }, item.widths[idx]));
+  // (a pure or stateless IC never oscillates inside, as the nested kernel runs it: its inner circuit has no loop)
+  const { oscillating: _o, ...state } = { ...o.state, subcircuitInternal: viewInner(flat, item, inner) };
   return {
     ...o,
     inputs: o.inputs.map((p, k) => withValues(p, fc.inputs[k], own)),
     outputs: o.outputs.map((p, k) => withValues(p, fc.inputs[nIn + k], own)),
-    state: { ...o.state, subcircuitInternal: viewInner(flat, item, inner) },
+    state,
   };
 }
 
