@@ -21,6 +21,15 @@ const TICK_EPS_MS = 1e-6;
 /** Snapshots the page has not shown yet, at most; a second one waits this long after the last (ms) */
 const MAX_IN_FLIGHT = 2;
 const SECOND_POST_MS = 12;
+/**
+ * While the clock is behind real time, the clock gets the worker's time before the screen: snapshots come at most
+ * MIN_POST_GAP_MS apart (60 a second) and take at most SNAPSHOT_SHARE of its time (the next one waits its cost / share
+ * after the last, at most MAX_POST_GAP_MS: 30 a second). A clock that keeps up gets a snapshot as soon as the page has
+ * shown the last one
+ */
+const SNAPSHOT_SHARE = 0.1;
+const MIN_POST_GAP_MS = 1000 / 60;
+const MAX_POST_GAP_MS = 1000 / 30;
 /** Bases kept for edits that name an older one */
 const KEPT_BASES = 6;
 /** The clock is read every this many steps within a slice */
@@ -72,6 +81,9 @@ export class SimRunLoop {
   /** The last snapshot the page showed (its seq in this epoch) and when the last one was posted */
   private acked = 0;
   private postedAt = -Infinity;
+  /** The last slice ended with ticks still due (the clock behind real time); a snapshot's cost (ms, smoothed) */
+  private behind = false;
+  private postCost = 0;
   private dirty = false;
   private running = false;
   private paused = false;
@@ -258,7 +270,10 @@ export class SimRunLoop {
     for (;;) {
       let at = Infinity;
       for (const r of this.rates) if (r.due < at) at = r.due;
-      if (at > now) break;
+      if (at > now) {
+        this.behind = false;
+        break;
+      }
       let levelChanged = false;
       for (const r of this.rates) {
         if (r.due - at >= TICK_EPS_MS) continue;
@@ -282,7 +297,10 @@ export class SimRunLoop {
       }
       if (++n % CLOCK_EVERY === 0) {
         now = host.now();
-        if (now >= end) break;
+        if (now >= end) {
+          this.behind = true;
+          break;
+        }
       }
     }
     this.judgeLag(host.now());
@@ -323,8 +341,11 @@ export class SimRunLoop {
     if (!this.runner || !this.base) return;
     // One snapshot in flight goes at once; a second (taken while the page shows the first) only a frame apart
     const inFlight = this.seq - this.acked;
-    if (inFlight >= MAX_IN_FLIGHT || (inFlight > 0 && this.host.now() - this.postedAt < SECOND_POST_MS)) return;
+    const t0 = this.host.now();
+    if (inFlight >= MAX_IN_FLIGHT || (inFlight > 0 && t0 - this.postedAt < SECOND_POST_MS)) return;
     if (!this.dirty && this.lagToSend === undefined) return;
+    // (a clock behind real time: its snapshots spaced by their cost; the first after a start or an edit goes at once)
+    if (this.behind && this.seq > 0 && this.lagToSend === undefined && t0 - this.postedAt < Math.min(MAX_POST_GAP_MS, Math.max(MIN_POST_GAP_MS, this.postCost / SNAPSHOT_SHARE))) return;
     const handed = this.runner.hand();
     const next: CircuitLists = { components: handed.components, wires: handed.wires };
     const delta = diffLists(this.base, next) ?? { parts: [], wires: [] };
@@ -348,5 +369,8 @@ export class SimRunLoop {
     if (this.lagToSend !== undefined) m.lag = this.lagToSend;
     this.lagToSend = undefined;
     this.host.post(m);
+    // (the post's structured clone included)
+    const cost = this.host.now() - t0;
+    this.postCost = this.postCost === 0 ? cost : 0.8 * this.postCost + 0.2 * cost;
   }
 }
