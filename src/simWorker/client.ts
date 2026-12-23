@@ -178,7 +178,13 @@ export class SimWorkerSession {
     if (shown.components !== base.components || shown.wires !== base.wires) {
       const delta = diffLists(base, shown);
       const on = { epoch: this.epoch, seq: this.mirror.seq };
-      const input = !!inputRun && sameLists(inputRun.from, base) && sameLists(inputRun.to, shown);
+      // (the run's wires may come a render after its parts: an edit of the parts alone is that input too, and the wires'
+      // values then follow as an edit of their own)
+      const input =
+        !!inputRun &&
+        sameLists(inputRun.from, base) &&
+        shown.components === inputRun.to.components &&
+        (shown.wires === inputRun.to.wires || shown.wires === inputRun.from.wires);
       inputRun = null;
       this.epoch = ++epochs;
       // An IC made or edited since the last post: the worker's library takes the definitions again
