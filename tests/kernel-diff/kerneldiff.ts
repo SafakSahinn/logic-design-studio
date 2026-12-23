@@ -1228,6 +1228,103 @@ const steadyCases: string[] = [];
 }
 
 /**
+ * Pulled buses wired by hand: tri-state buses as in tb*, with one or two pull resistors (0, 1 or X each) on the bus, so
+ * the bus floats to its pull, to E (differing pulls) or is driven over it; on a 4-bit bus now and then a splitter, a
+ * pull on one of its fans (the pulled bits joined across the splitter), a probe on each fan; TTL chips with a pin of
+ * their own pulled up (the pull of a part's pin).
+ */
+const pullCases: string[] = [];
+{
+  let n = 0;
+  for (const width of [1, 4])
+    for (let k = 0; k < 32; k++) {
+      resetDet(276000 + n);
+      const rnd = (m: number) => Math.floor(Math.random() * m);
+      const p = `pu${n++}`;
+      let i = 0;
+      const at = (type: string) => createComponentInstance(type as never, 800 + 400 * i, 400 * (1 + (i++ % 3)), undefined, `${p}_${type}${i}`);
+      const wide = (c: C) => (width > 1 ? setBitWidth(c, width) : c);
+      const pull = () => ({ ...at('pullResistor'), state: { pullValue: [0, 1, 'X'][rnd(3)] } }) as C;
+      const clk = at('clock');
+      const vcc = at('vcc');
+      const t1 = at('flipFlopT');
+      const comps: C[] = [clk, vcc, t1];
+      const wires: W[] = [];
+      const link = (from: C, o: number, to: C, ii: number) =>
+        wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[ii].id, value: 0 } as W);
+      link(vcc, 0, t1, 0);
+      link(clk, 0, t1, 1);
+      const enables: [C, number][] = [[clk, 0], [t1, 0], [t1, 1]];
+      const reader = wide(at(['probe', 'led', 'and'][rnd(3)]));
+      comps.push(reader);
+      // 0 to 3 drivers (none: the bus only floats to its pull)
+      const bufs = rnd(4);
+      let bus: C | undefined;
+      for (let b = 0; b < bufs; b++) {
+        const buf = wide(at(rnd(3) === 0 ? 'controlledInverter' : 'triState'));
+        const data = wide({ ...at(rnd(4) === 0 ? 'constant' : 'switch'), state: { on: rnd(2) === 1, inputValue: rnd(2 ** width), constValue: rnd(2 ** width) } } as C);
+        comps.push(buf, data);
+        link(data, 0, buf, 0);
+        const pick = rnd(4);
+        if (pick < 3) link(enables[pick][0], enables[pick][1], buf, 1);
+        link(buf, 0, reader, 0);
+        bus ??= buf;
+      }
+      const pulls = 1 + rnd(2);
+      for (let q = 0; q < pulls; q++) {
+        const r = pull();
+        comps.push(r);
+        // A pull resistor's pin joins the bus through the reader's input net (a wire from the bus driver, or a wire
+        // from the reader's pin when nothing drives it)
+        if (bus) link(bus, 0, r, 0);
+        else wires.push({ id: `${p}_w${wires.length}`, fromCompId: reader.id, fromPinId: reader.inputs[0].id, toCompId: r.id, toPinId: r.inputs[0].id, value: 0 } as W);
+      }
+      if (width === 1) {
+        const latch = at('flipFlopD');
+        comps.push(latch);
+        if (bus) link(bus, 0, latch, 0);
+        link(clk, 0, latch, 1);
+      } else if (bus && k % 2 === 0) {
+        // A splitter on the bus, a pull on one fan, a probe on each fan
+        const split = updatePinPositions(configureSplitter(at('splitter'), { incoming: 4, fanout: 2 }));
+        comps.push(split);
+        link(bus, 0, split, 0);
+        const r = pull();
+        comps.push(r);
+        link(split, rnd(2), r, 0);
+        for (let o = 0; o < 2; o++) {
+          const pr = at('probe');
+          comps.push(pr);
+          link(split, o, pr, 0);
+        }
+      }
+      const name = `${p} w${width} [${comps.map((c) => c.type).join(',')}]`;
+      pullCases.push(name);
+      runCase(name, comps, wires, 24);
+    }
+  // TTL chips with a pulled-up pin, open or driven: the 7447's BI'/RBO' and the like
+  for (const chip of Object.values(TTL_CHIPS).filter((c) => !c.expire && c.pullUp))
+    for (let k = 0; k < 4; k++) {
+      resetDet(277000 + n);
+      const rnd = (m: number) => Math.floor(Math.random() * m);
+      const p = `pu${n++}`;
+      const comps: C[] = [createComponentInstance('clock' as never, 0, 0, 'clk', `${p}_clk`)];
+      const pool = ['switch', 'switch', 'flipFlopT', 'vcc', 'gnd', 'probe', 'led'];
+      for (let q = 0; q < 6; q++) {
+        let c = createComponentInstance(pool[rnd(pool.length)] as never, 1200 + 400 * q, 800, undefined, `${p}_c${q}`);
+        if (c.type === 'switch') c = { ...c, state: { ...c.state, on: rnd(2) === 1 } };
+        comps.push(c);
+      }
+      // (last: its inputs read the parts above)
+      comps.push(placeTtlPins(createComponentInstance(`ttl${chip.id}` as never, 800, 400, undefined, `${p}_chip`)));
+      // (inputs left open now and then: a pulled-up pin then reads 1)
+      const name = `${p} [ttl${chip.id}]`;
+      pullCases.push(name);
+      runCase(name, comps, wireRandomly(p, comps, true), 24);
+    }
+}
+
+/**
  * RGB videos wired by hand (A-1c-5b), so pixels get painted and reset (random wiring rarely gives defined coordinates and
  * WE at a clock edge): a counter steps X on every rising clock edge, another steps Y at half the rate (a T flip-flop
  * halves the clock), a third counts the data; WE held at 1 or toggling, RST off or toggling at a quarter of the rate,
@@ -2405,6 +2502,14 @@ for (const [group, cases] of [['dip', dipCases], ['steady sources', steadyCases]
   const n = unsupported.filter((u) => xinCases.includes(u)).length;
   if (n > 0) {
     console.log(`  xin: ${n} of ${xinCases.length} circuits not supported`);
+    process.exitCode = 1;
+  }
+}
+// Pull resistors and pulled pins run on the kernel: their circuits must all reach it
+{
+  const n = unsupported.filter((u) => pullCases.includes(u)).length;
+  if (n > 0) {
+    console.log(`  pull: ${n} of ${pullCases.length} circuits not supported`);
     process.exitCode = 1;
   }
 }
