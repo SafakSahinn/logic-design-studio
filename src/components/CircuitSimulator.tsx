@@ -1271,9 +1271,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const simWorkerPref = usePreference('simWorker');
   const [simWorkerRefused, setSimWorkerRefused] = useState(false);
   const simWorkerSessionRef = useRef<SimWorkerSession | null>(null);
-  // A snapshot shown frees the worker's next one at once (not a frame later), and a waiting one is applied
+  // A snapshot shown frees the worker's next one at once (not a frame later); the next is shown in the next frame
   useEffect(() => {
-    simWorkerSessionRef.current?.frame({ components, wires }, performance.now());
+    simWorkerSessionRef.current?.frame({ components, wires }, performance.now(), false);
   }, [components, wires]);
   if (!isRunning && simWorkerRefused) setSimWorkerRefused(false);
   const simWorkerOn =

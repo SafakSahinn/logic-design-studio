@@ -16,6 +16,9 @@ import type { CustomSubcircuit } from '../types/circuit';
 const STUCK_MS = 1000;
 
 let worker: Worker | null = null;
+/** Counts over every session, for the speed test (tests/gui-perf reads window.__ldsSimWorker) */
+const stats = { shown: 0, edits: 0, refused: 0 };
+(globalThis as { __ldsSimWorker?: typeof stats }).__ldsSimWorker = stats;
 let epochs = 0;
 const listeners = new Set<(m: FromWorker) => void>();
 
@@ -54,7 +57,8 @@ export interface SimWorkerStart {
 export class SimWorkerSession {
   private epoch: number;
   private mirror: { lists: CircuitLists; seq: number };
-  private pending: Extract<FromWorker, { type: 'snapshot' }> | null = null;
+  /** Snapshots posted and not applied yet, in order */
+  private pending: Extract<FromWorker, { type: 'snapshot' }>[] = [];
   private waiting: { snap: Extract<FromWorker, { type: 'snapshot' }>; made: CircuitLists; shownBefore: CircuitLists; since: number; applied: boolean } | null = null;
   private readonly cb: SimWorkerCallbacks;
   private readonly onMessage: (m: FromWorker) => void;
@@ -88,13 +92,14 @@ export class SimWorkerSession {
   private refuse(reason: string): void {
     if (this.ended) return;
     this.end();
+    stats.refused++;
     this.cb.refused(reason);
   }
 
   private receive(m: FromWorker): void {
     if (this.ended) return;
     if (m.type === 'snapshot') {
-      if (m.epoch === this.epoch) this.pending = m;
+      if (m.epoch === this.epoch) this.pending.push(m);
       return;
     }
     if (m.epoch === this.epoch || m.epoch === -1) {
@@ -103,8 +108,11 @@ export class SimWorkerSession {
     }
   }
 
-  /** An animation frame: `shown` is what React shows now */
-  frame(shown: CircuitLists, now: number): void {
+  /**
+   * An animation frame (or React's commit, with `show` false: the shown snapshot is acked at once, the next one waits
+   * for the frame, so React renders once a frame): `shown` is what React shows now
+   */
+  frame(shown: CircuitLists, now: number, show = true): void {
     if (this.ended) return;
     const w = this.waiting;
     if (w) {
@@ -117,7 +125,7 @@ export class SimWorkerSession {
         this.post({ type: 'ack', epoch: this.epoch, seq: w.snap.seq });
       } else if (shown.components === this.mirror.lists.components && shown.wires === this.mirror.lists.wires) {
         // Not shown and nothing else came: shown again
-        this.pending = w.snap;
+        this.pending.unshift(w.snap);
       }
     }
     // A change of the user's (React shows lists the worker does not have)
@@ -128,13 +136,16 @@ export class SimWorkerSession {
       this.epoch = ++epochs;
       this.post(delta ? { type: 'edit', epoch: this.epoch, on, delta } : { type: 'edit', epoch: this.epoch, full: shown });
       this.mirror = { lists: shown, seq: 0 };
-      this.pending = null;
+      this.pending = [];
       this.edits++;
+      stats.edits++;
       return;
     }
-    const snap = this.pending;
+    if (!show) return;
+    while (this.pending.length && this.pending[0].seq <= this.mirror.seq) this.pending.shift();
+    const snap = this.pending[0];
     if (!snap || snap.seq !== this.mirror.seq + 1) return;
-    this.pending = null;
+    this.pending.shift();
     if (snap.lag !== undefined) this.cb.noteLag(snap.lag);
     if (snap.fastFallback !== undefined) this.cb.noteFastFallback(snap.fastFallback);
     const next = applyLists(base, snap.delta);
@@ -146,6 +157,7 @@ export class SimWorkerSession {
     const waiting = { snap, made: next, shownBefore: shown, since: now, applied: false };
     this.waiting = waiting;
     this.shown++;
+    stats.shown++;
     this.cb.apply(next, base, (on) => (waiting.applied = on));
   }
 

@@ -271,6 +271,7 @@ async function measureGame(game) {
     const f0 = await ev('window.__gpF');
     const u0 = await ev('window.__gpU');
     const v0 = await ev('window.__gpVU');
+    const w0 = await ev('JSON.stringify(window.__ldsSimWorker ?? null)');
     const notes = [];
     const note = `[...document.querySelectorAll('*')].filter(e=>e.children.length===0 && /≈/.test(e.textContent)).map(e=>e.textContent.trim())[0] ?? ''`;
     while (Date.now() - t0 < MEASURE_MS) {
@@ -280,6 +281,7 @@ async function measureGame(game) {
     const f1 = await ev('window.__gpF');
     const u1 = await ev('window.__gpU');
     const v1 = await ev('window.__gpVU');
+    const w1 = await ev('JSON.stringify(window.__ldsSimWorker ?? null)');
     const seconds = (Date.now() - t0) / 1000;
     const profile = (await send('Profiler.stop')).result.profile;
     if (SAVE_PROFILE) writeFileSync(`${SAVE_PROFILE}-${game}.cpuprofile`, JSON.stringify(profile));
@@ -309,6 +311,11 @@ async function measureGame(game) {
       activeSheet: sheetState,
       stuck: !SIM_WORKER && batches.perSecond < STUCK_BATCHES,
       simWorker: SIM_WORKER,
+      // The worker's snapshots shown and the edits posted to it a second, and whether it refused the circuit
+      worker: (() => {
+        const a = JSON.parse(w0), b = JSON.parse(w1);
+        return a && b ? { shownPerSecond: (b.shown - a.shown) / seconds, editsPerSecond: (b.edits - a.edits) / seconds, refused: b.refused } : null;
+      })(),
       // The app's Local Storage lives in the test's own profile (the user's session stays untouched)
       isolated: existsSync(join(profileDir, 'Local Storage')),
       logs: c.logs.slice(0, 8),
@@ -402,7 +409,9 @@ for (const game of games) {
   log(
     `${game}: real ${fmtHz(r.rateHz)}${r.rateNoted ? '' : ' (no lag note)'} | screen ${r.screenPerSecond.toFixed(1)} updates/s (rAF ${r.rafPerSecond.toFixed(1)}, video ${r.videoPerSecond.toFixed(1)}) | ` +
       `batches ${b.perSecond.toFixed(1)}/s (sim ${b.simMs?.toFixed(1) ?? '-'} ms, show ${b.showMs?.toFixed(1) ?? '-'} ms, gap p90 ${b.gapP90Ms?.toFixed(1) ?? '-'} ms, sim ${(100 * b.simShare).toFixed(0)}%) | ` +
-      `game ${r.gameRate.toFixed(0)} ${unit} (${r.cyclesConstant} ${r.cycles}) | ${r.failures.length ? 'FAIL: ' + r.failures.join('; ') : 'ok'}`
+      `game ${r.gameRate.toFixed(0)} ${unit} (${r.cyclesConstant} ${r.cycles}) | ` +
+      (r.simWorker && r.worker ? `worker snapshots ${r.worker.shownPerSecond.toFixed(1)}/s, edits ${r.worker.editsPerSecond.toFixed(1)}/s, refused ${r.worker.refused} | ` : '') +
+      `${r.failures.length ? 'FAIL: ' + r.failures.join('; ') : 'ok'}`
   );
   if (r.logs.length) log(`  console: ${r.logs.join(' | ')}`);
   if (r.timeline) log(`  main thread ms/s: top ${JSON.stringify(r.timeline.topMsPerSecond)}\n  inside: ${JSON.stringify(r.timeline.innerMsPerSecond)}`);

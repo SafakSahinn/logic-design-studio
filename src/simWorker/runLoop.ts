@@ -18,6 +18,9 @@ const SLICE_MS = 4;
 const MAX_BEHIND_MS = 100;
 /** Ticks closer than this make one step (ms) */
 const TICK_EPS_MS = 1e-6;
+/** Snapshots the page has not shown yet, at most; a second one waits this long after the last (ms) */
+const MAX_IN_FLIGHT = 2;
+const SECOND_POST_MS = 12;
 /** Bases kept for edits that name an older one */
 const KEPT_BASES = 6;
 /** The clock is read every this many steps within a slice */
@@ -52,7 +55,9 @@ export class SimRunLoop {
   private bases = new Map<string, { lists: CircuitLists; steps: number }>();
   /** The list the next snapshot is the delta from */
   private base: CircuitLists | null = null;
-  private inFlight = false;
+  /** The last snapshot the page showed (its seq in this epoch) and when the last one was posted */
+  private acked = 0;
+  private postedAt = -Infinity;
   private dirty = false;
   private running = false;
   private paused = false;
@@ -111,8 +116,8 @@ export class SimRunLoop {
         return;
       }
       case 'ack':
-        if (m.epoch !== this.epoch || m.seq !== this.seq) return;
-        this.inFlight = false;
+        if (m.epoch !== this.epoch || m.seq <= this.acked) return;
+        this.acked = m.seq;
         if (this.running && !this.paused) this.maybePost();
         return;
       case 'pause':
@@ -143,7 +148,7 @@ export class SimRunLoop {
     this.seq = 0;
     this.keepBase(lists);
     this.base = lists;
-    this.inFlight = false;
+    this.acked = 0;
     this.dirty = false;
     this.runner!.resume(lists.components, lists.wires, this.options);
   }
@@ -247,7 +252,10 @@ export class SimRunLoop {
   }
 
   private maybePost(): void {
-    if (this.inFlight || !this.runner || !this.base) return;
+    if (!this.runner || !this.base) return;
+    // One snapshot in flight goes at once; a second (taken while the page shows the first) only a frame apart
+    const inFlight = this.seq - this.acked;
+    if (inFlight >= MAX_IN_FLIGHT || (inFlight > 0 && this.host.now() - this.postedAt < SECOND_POST_MS)) return;
     if (!this.dirty && this.lagToSend === undefined) return;
     const handed = this.runner.hand();
     const next: CircuitLists = { components: handed.components, wires: handed.wires };
@@ -257,7 +265,7 @@ export class SimRunLoop {
     this.seq++;
     this.keepBase(next);
     this.base = next;
-    this.inFlight = true;
+    this.postedAt = this.host.now();
     const m: FromWorker = { type: 'snapshot', epoch: this.epoch, seq: this.seq, steps: this.lineSteps, delta, fastFallback: this.fastFallback };
     if (this.lagToSend !== undefined) m.lag = this.lagToSend;
     this.lagToSend = undefined;
