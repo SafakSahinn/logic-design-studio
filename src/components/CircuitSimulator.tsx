@@ -1391,6 +1391,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         }
       );
       simWorkerSessionRef.current = session;
+      // (the page's phase record: one object for the whole life of the page, kept up to date in place)
+      const pagePhases = clockPhaseRef.current;
       let shown = requestAnimationFrame(function show(now) {
         shown = requestAnimationFrame(show);
         session.frame({ components: shownComponentsRef.current, wires: wiresRef.current }, now);
@@ -1399,6 +1401,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         cancelAnimationFrame(shown);
         simWorkerSessionRef.current = null;
         session.end();
+        // The next run (here or in the worker) goes on from the phases of the circuit shown, not from the start's
+        if (session.phases) Object.assign(pagePhases, session.phases);
         noteClockLag(null);
       };
     }
