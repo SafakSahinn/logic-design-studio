@@ -6184,6 +6184,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           {/* Simülasyon (Simulation) Menu */}
           <div className="relative">
             <button
+              data-desktop-menu="sim"
               onClick={() => setActiveDesktopMenu(activeDesktopMenu === 'sim' ? null : 'sim')}
               className={`px-2.5 py-1 rounded text-xs transition-colors cursor-pointer ${
                 activeDesktopMenu === 'sim'
@@ -6780,7 +6781,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
           {/* Speed */}
           <span>
-            {tc('status.clock')} <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>{formatHz(clockHz)}</strong>
+            {tc('status.clock')} <strong data-status-clock-hz={clockHz} className={isDark ? 'text-slate-200' : 'text-slate-800'}>{formatHz(clockHz)}</strong>
             {clockLagNote && (
               <span data-status-clock-lag title={clockLagNote.tip} className="ml-1.5 text-amber-600 cursor-help">
                 {clockLagNote.text}
