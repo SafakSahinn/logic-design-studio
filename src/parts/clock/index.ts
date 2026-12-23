@@ -8,7 +8,19 @@ import { drawClock } from './draw';
 import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
-import { CLOCK_DURATION_MAX, CLOCK_RATES, clockAt, formatHz, clockLevelAt, getClockConfig, resetClockState, type ClockConfig } from './model';
+import {
+  CLOCK_CUSTOM_MAX_HZ,
+  CLOCK_CUSTOM_MIN_HZ,
+  CLOCK_DURATION_MAX,
+  CLOCK_RATES,
+  clockAt,
+  formatHz,
+  clockLevelAt,
+  getClockConfig,
+  parseHz,
+  resetClockState,
+  type ClockConfig,
+} from './model';
 import { t } from './text';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
@@ -51,6 +63,12 @@ registerPart({
           .sort((a, b) => a - b)
           .map((hz) => ({ value: hz, label: formatHz(hz) })),
       ],
+      // "Custom…": a typed rate in the global clock's custom range (4.2 kHz, 4,2k, 1MHz); listed above once set
+      custom: {
+        parse: parseHz,
+        format: (v) => (typeof v === 'number' ? formatHz(v) : ''),
+        params: () => ({ min: formatHz(CLOCK_CUSTOM_MIN_HZ), max: formatHz(CLOCK_CUSTOM_MAX_HZ) }),
+      },
       get: (c) => c.state.clockRateHz ?? 'global',
       set(c, v) {
         if ((c.state.clockRateHz ?? 'global') === v) return null;

@@ -11,6 +11,12 @@
       "options": {
         "global": "Genel ({{hz}})",
         "globalTitle": "Genel saat hızını kullan"
+      },
+      "custom": {
+        "label": "Özel…",
+        "placeholder": "ör. 4,2 kHz",
+        "title": "{{min}} ile {{max}} arasında bir hız yazın (Hz, kHz ya da MHz), sonra Enter; Esc vazgeçer",
+        "invalid": "{{min}} ile {{max}} arasında bir hız değil: ör. 750 Hz, 4,2 kHz ya da 1 MHz yazın"
       }
     },
     "clockHigh": {
