@@ -248,6 +248,9 @@ const isKnownPart = (c: CircuitComponentInstance | null | undefined): c is Circu
 
 /** Parts whose contents the hex editor opens */
 const HEX_EDITABLE_TYPES = new Set<ComponentType>(['ram', 'rom', 'dualRam']);
+/** What a user looks at and presses: a preset too big to show whole opens framed on these (frameCircuit) */
+const FRAMED_PART_TYPES = new Set<string>(['dotMatrix', 'rgbVideo', 'vgaMonitor', 'vgaText', 'graphics3d', 'tileSprite', 'terminal', 'tty', 'hexDigit', 'sevenSegment', 'sevenSegmentSmall', 'ledBar', 'led', 'ledSmall', 'rgbLed', 'pushbutton', 'pushbuttonSmall', 'joystick', 'buzzer', 'keyboard', 'asciiKeyboard']);
+const FRAMED_SCREEN_TYPES = new Set<string>(['dotMatrix', 'rgbVideo', 'vgaMonitor', 'vgaText', 'graphics3d', 'tileSprite', 'terminal']);
 
 // Dictionary keys of the timing modes (Aşama 7g-3, fast mode 7g-5d): menu item, its tooltip, status bar word
 const TIMING_KEYS: Record<SimulationSettings['timing'], { menu: string; menuTip: string; status: string }> = {
@@ -3055,6 +3058,49 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     setPanOffset({ x: 0, y: 0 });
   };
 
+  // Frame a freshly opened circuit: all of it when it fits at a readable zoom, otherwise the parts a user looks at
+  // and presses (screens, digits, LEDs, buttons, joystick), so a game device opens on its screen and keys
+  const frameCircuit = (comps: readonly CircuitComponentInstance[]) => {
+    const el = canvasContainerRef.current;
+    if (!el || comps.length === 0) return;
+    const vw = el.clientWidth;
+    const vh = el.clientHeight;
+    if (vw < 100 || vh < 100) return;
+    const boxOf = (list: readonly CircuitComponentInstance[]) => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const c of list) {
+        const { width, height } = getComponentSize(c);
+        x0 = Math.min(x0, c.x); y0 = Math.min(y0, c.y);
+        x1 = Math.max(x1, c.x + width); y1 = Math.max(y1, c.y + height);
+      }
+      return { x0: x0 - 40, y0: y0 - 40, x1: x1 + 40, y1: y1 + 60 };
+    };
+    const zoomFor = (b: { x0: number; y0: number; x1: number; y1: number }) => Math.min(vw / (b.x1 - b.x0), vh / (b.y1 - b.y0));
+    // Too big to show whole at 60 %: the largest screen and the parts a user faces around it (its digits, LEDs, keys;
+    // a reset key next to the CPU far away stays out), or those parts anywhere when there is no screen
+    let box = boxOf(comps);
+    if (zoomFor(box) < 0.6) {
+      const facing = comps.filter((c) => FRAMED_PART_TYPES.has(c.type));
+      const area = (c: CircuitComponentInstance) => { const { width, height } = getComponentSize(c); return width * height; };
+      const screen = facing.filter((c) => FRAMED_SCREEN_TYPES.has(c.type)).sort((a, b) => area(b) - area(a))[0];
+      if (screen) {
+        const s = boxOf([screen]);
+        const reach = Math.max(500, 1.5 * Math.max(s.x1 - s.x0, s.y1 - s.y0));
+        box = boxOf(facing.filter((c) => {
+          const { width, height } = getComponentSize(c);
+          const cx = c.x + width / 2, cy = c.y + height / 2;
+          return cx > s.x0 - reach && cx < s.x1 + reach && cy > s.y0 - reach && cy < s.y1 + reach;
+        }));
+      } else if (facing.length > 0) box = boxOf(facing);
+    }
+    const z = Math.min(1, Math.max(0.4, Number(zoomFor(box).toFixed(2))));
+    setZoom(z);
+    setPanOffset({
+      x: Math.round(vw / 2 - ((box.x0 + box.x1) / 2) * z),
+      y: Math.round(vh / 2 - ((box.y0 + box.y1) / 2) * z),
+    });
+  };
+
   // Latest versions of plain handlers the keyboard shortcuts call; the key listener effect
   // is not re-created on every render, so it reads them from here instead of a stale closure
   const pendingPasteRef = useRef(0);
@@ -5126,6 +5172,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const sim = runSim(refreshedComps, repaired);
     setComponents(sim.components);
     setWires(sim.wires);
+    requestAnimationFrame(() => frameCircuit(sim.components));
     // The old circuit's notes would float over the preset (undo brings them back with the old circuit)
     setAnnotations([]);
     setSelectedAnnotationId(null);
