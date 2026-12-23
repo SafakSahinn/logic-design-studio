@@ -5265,6 +5265,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const partLatest = useRef({ handleComponentMouseDown, handleComponentDoubleClick, handlePinClick, handlePinMouseUp, wiringFrom, selectedCompIds });
   partLatest.current = { handleComponentMouseDown, handleComponentDoubleClick, handlePinClick, handlePinMouseUp, wiringFrom, selectedCompIds };
   const partDrawCacheRef = useRef(new Map<string, { comp: CircuitComponentInstance; key: string; el: React.ReactNode; hidden?: React.ReactNode }>());
+  // Each wire's kept SVG (see the wire list) and the handlers it reads at event time
+  const wireDrawCacheRef = useRef(new Map<string, { key: string; el: React.ReactNode }>());
+  const wireLatest = useRef({ getCanvasCoords, finishWireAtPoint, wiringFrom });
+  wireLatest.current = { getCanvasCoords, finishWireAtPoint, wiringFrom };
   // What a part's drawing shows besides the part itself; null: never kept (a Telnet draws its peers; the processor
   // cores and SoC parts draw from runtimes outside the circuit, which move on while the part object stays the same)
   const partDrawKeyOf = (comp: CircuitComponentInstance, isSelected: boolean): string | null =>
@@ -8485,6 +8489,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             {(() => {
             const wireStrokes: WireToDraw[] = [];
             const dark = cadTheme === 'dark';
+            const wireDrawCache = wireDrawCacheRef.current;
+            if (wireDrawCache.size > wires.length) {
+              const ids = new Set(wires.map((w) => w.id));
+              for (const id of wireDrawCache.keys()) if (!ids.has(id)) wireDrawCache.delete(id);
+            }
             const wireEls = wires.map((wire) => {
               const fromPin = findPinById(wire.fromPinId);
               const toPin = findPinById(wire.toPinId);
@@ -8527,10 +8536,19 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               const midY = snapTo10((startPt.y + endPt.y) / 2);
               const look = wireLook(wire, isSelected, dark);
               if (!wiresAsSvg) wireStrokes.push({ d: pathD, look });
+              // The wire's SVG (hit path, error labels) is kept while what it shows stays the same: its look is on
+              // the wire layer, so a running clock that only changes values leaves it alone. Selected, hovered, while
+              // wiring or for the picture export it is drawn anew (handles, tooltip, values, look paths)
+              const wireDrawKey =
+                wiresAsSvg || isSelected || hoveredWireId === wire.id || wiringFrom
+                  ? null
+                  : `${pathD}|${effectiveMidX}|${midY}|${wire.fromCompId}|${wire.fromPinId}|${isWidthErr ? (wire.widthList ?? []).join('/') : ''}|${wire.hasConflict ? 1 : 0}|${errorLabelWireIds.has(wire.id) ? 1 : 0}|${i18n.language}`;
+              const keptWire = wireDrawKey === null ? undefined : wireDrawCache.get(wire.id);
+              if (keptWire && keptWire.key === wireDrawKey) return keptWire.el;
               const isStraightHoriz = startPt.y === endPt.y && (!wire.waypoints || wire.waypoints.length === 0);
               const isStraightVert = startPt.x === endPt.x && (!wire.waypoints || wire.waypoints.length === 0);
 
-              return (
+              const wireEl = (
                 <g
                   key={wire.id}
                   onMouseEnter={() => setHoveredWireId(wire.id)}
@@ -8539,12 +8557,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     if (e.button !== 0) return;
                     e.stopPropagation();
 
-                    const clickCoords = getCanvasCoords(e);
+                    const latest = wireLatest.current;
+                    const clickCoords = latest.getCanvasCoords(e);
                     const tap = getClosestPointOnOrthogonalWire(startPt, endPt, clickCoords, effectiveMidX, wire.waypoints);
 
                     // If user is already drawing a wire and clicks on this wire, finish the wire here!
-                    if (wiringFrom) {
-                      finishWireAtPoint(tap);
+                    if (latest.wiringFrom) {
+                      latest.finishWireAtPoint(tap);
                       return;
                     }
 
@@ -8567,6 +8586,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     });
                   }}
                   onMouseUp={(e) => {
+                    const { wiringFrom, getCanvasCoords, finishWireAtPoint } = wireLatest.current;
                     if (wiringFrom) {
                       e.stopPropagation();
                       const upCoords = getCanvasCoords(e);
@@ -8802,6 +8822,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   })()}
                 </g>
               );
+              if (wireDrawKey !== null) wireDrawCache.set(wire.id, { key: wireDrawKey, el: wireEl });
+              return wireEl;
             });
             return (
               <>
