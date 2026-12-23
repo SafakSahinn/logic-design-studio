@@ -29,7 +29,9 @@ import {
   FLAT_FF_D,
   FLAT_FF_JK,
   FLAT_FF_T,
+  FLAT_FLIPFLOP,
   FLAT_GATE,
+  FLAT_ODD,
   FLAT_ONE,
   FLAT_OR,
   FLAT_OUT_0Z,
@@ -37,6 +39,7 @@ import {
   FLAT_TRIG_FALLING,
   FLAT_TRIG_HIGH,
   FLAT_TRIG_LOW,
+  FLAT_TRIG_RISING,
   widthMask,
   type KernelIo,
   type KernelPart,
@@ -45,6 +48,7 @@ import {
 import { compileIc, IC_TYPE } from './ic';
 import { DELAY_TYPE, flattenIcs, flatView, kernelFlattenIcs, shellOutputPin, type FlatCircuit } from './flatten';
 import { handCopies } from '../utils/handedCopies';
+import { bitSet, flipFlopBanks, kernelGateFast, setPlace, type FlipFlopBanks } from './gateFast';
 
 type C = CircuitComponentInstance;
 type W = CircuitWire;
@@ -205,6 +209,31 @@ export class KernelEngine {
   private heapN = 0;
   private nextHeap: Int32Array;
   private nextHeapN = 0;
+  /**
+   * kernelGateFast (gateFast.ts): the heaps as bit sets of places (heapN / nextHeapN still count them), and the
+   * flip-flop banks
+   */
+  private readonly gateFast = kernelGateFast();
+  private pend = new Int32Array(0);
+  private pendNext = new Int32Array(0);
+  private banks: FlipFlopBanks | undefined;
+  /**
+   * Per bank: every member was evaluated since the last full start (its state and outputs as its evaluation left
+   * them, its last clock level the bank's), and that clock level
+   */
+  private bankClean = new Uint8Array(0);
+  private bankClk = new Int32Array(0);
+  /**
+   * Per part: a 1-bit flat gate that alone drives a plain 1-bit net (1), or the one thread of a 1-bit net a splitter
+   * joins (2, its thread in gateThread): settleSets puts its output on the net itself
+   */
+  private fastGate = new Uint8Array(0);
+  private gateThread = new Int32Array(0);
+  /**
+   * Per fast gate, its shape for gateCode: 0 any, 1 AND / 2 OR of two or more inputs, 3 XOR of two, each input on a
+   * net and none negated (the inversion and the output mode still apply)
+   */
+  private gateShape = new Uint8Array(0);
   private settling = false;
   private curPos = -1;
   private np: Int32Array;
@@ -479,6 +508,10 @@ export class KernelEngine {
     this.marked = new Uint8Array(count);
     this.heap = new Int32Array(this.pureOrder.length);
     this.nextHeap = new Int32Array(this.pureOrder.length);
+    if (this.gateFast) {
+      this.pend = bitSet(this.pureOrder.length);
+      this.pendNext = bitSet(this.pureOrder.length);
+    }
     this.volatileParts = Int32Array.from(
       comps.flatMap((_, ci) => (this.defs[ci]?.volatile && this.defs[ci]?.simulate && this.occStart[ci] === this.occStart[ci + 1] ? [ci] : [])),
     );
@@ -539,15 +572,124 @@ export class KernelEngine {
   private listReaders(): void {
     const start = new Int32Array(this.nets.length + 1);
     const parts: number[] = [];
+    // (kernelGateFast) a flip-flop in a bank is marked through its bank's leader, once per net
+    const banks = this.gateFast ? this.listBanks() : undefined;
+    if (this.gateFast) this.listFastGates();
+    const seen = banks && new Int32Array(this.count).fill(-1);
     for (let ni = 0; ni < this.nets.length; ni++) {
       for (let k = this.rdAllStart[ni]; k < this.rdAllStart[ni + 1]; k++) {
-        const ci = this.rdAllPart[k];
-        if (!this.kparts[ci]?.quiet?.includes(this.rdAllInput[k])) parts.push(ci);
+        let ci = this.rdAllPart[k];
+        if (this.kparts[ci]?.quiet?.includes(this.rdAllInput[k])) continue;
+        if (banks) {
+          ci = banks.leader[ci];
+          if (seen![ci] === ni) continue;
+          seen![ci] = ni;
+        }
+        parts.push(ci);
       }
       start[ni + 1] = parts.length;
     }
     this.rdStart = start;
     this.rdPart = Int32Array.from(parts);
+  }
+
+  /**
+   * (kernelGateFast) The flip-flop banks (gateFast.ts): edge-triggered flat flip-flops with 1-bit outputs, by trigger,
+   * clock, clear, preset and enable nets. A net nothing drives (not joined by a splitter) keeps one value, its pull's
+   * or Z: such nets count as one (each flip-flop's open preset is a net of its own)
+   */
+  private listBanks(): FlipFlopBanks {
+    const g = this.fArgs;
+    const key = (ni: number): string =>
+      ni >= 0 && this.drvStart[ni] === this.drvStart[ni + 1] && this.nKind[ni] !== 2 ? `c${this.nKind[ni] === 3 ? 'w' : this.nPull[ni]}` : String(ni);
+    this.banks = flipFlopBanks(this.count, (ci) => {
+      if (this.fOp[ci] !== FLAT_FLIPFLOP) return undefined;
+      const a = this.fArgAt[ci];
+      const trig = g[a + 1];
+      if (trig !== FLAT_TRIG_RISING && trig !== FLAT_TRIG_FALLING) return undefined;
+      for (const slot of [g[a + 8], g[a + 9]]) if (slot >= 0 && this.sWidth[slot] !== 1) return undefined;
+      return `${trig},${key(g[a + 4])},${key(g[a + 5])},${key(g[a + 6])},${key(g[a + 7])}`;
+    });
+    const n = this.banks.start.length - 1;
+    this.bankClean = new Uint8Array(n);
+    this.bankClk = new Int32Array(n);
+    return this.banks;
+  }
+
+  /**
+   * (kernelGateFast) The 1-bit flat gates whose output slot is the only driver of a 1-bit net that no splitter joins and
+   * nothing pulls: resolving that net gives the slot's code, so settleSets assigns it at once (gateNow). The same for a
+   * 1-bit net a splitter joins when nothing else drives its thread (the other nets on it have no drivers) and nothing
+   * pulls it: the thread takes the slot's code and the nets on it are assigned from their threads, as resolveNets does
+   */
+  private listFastGates(): void {
+    const g = this.fArgs;
+    this.fastGate = new Uint8Array(this.count);
+    this.gateThread = new Int32Array(this.count);
+    this.gateShape = new Uint8Array(this.count);
+    for (let ci = 0; ci < this.count; ci++) {
+      if (this.fOp[ci] !== FLAT_GATE) continue;
+      const a = this.fArgAt[ci];
+      const j = g[a + 4];
+      if (g[a + 3] !== 1 || j < 0 || this.sWidth[j] !== 1) continue;
+      const ni = this.slotNet[j];
+      if (ni < 0 || this.drvStart[ni + 1] - this.drvStart[ni] !== 1 || this.drvSlot[this.drvStart[ni]] !== j) continue;
+      const n = g[a + 5];
+      let plain = n >= 2;
+      for (let i = 0; i < n; i++) if (g[a + 6 + 2 * i] < 0 || g[a + 7 + 2 * i] !== 0) plain = false;
+      if (plain) this.gateShape[ci] = g[a] === FLAT_AND ? 1 : g[a] === FLAT_OR ? 2 : g[a] === FLAT_ODD && n === 2 ? 3 : 0;
+      if (this.nKind[ni] === 0) {
+        if (this.nPull[ni] < 0) this.fastGate[ci] = 1;
+        continue;
+      }
+      if (this.nKind[ni] !== 2 || this.nets[ni].width !== 1 || this.segStart[ni + 1] - this.segStart[ni] !== 3) continue;
+      const t = this.segs[this.segStart[ni] + 2];
+      if (this.tpAny[t >> 5] & (1 << (t & 31))) continue;
+      // (nbList holds the driven nets that share a thread with it)
+      let alone = true;
+      for (let k = this.nbStart[ni]; k < this.nbStart[ni + 1]; k++) if (this.nbList[k] !== ni) alone = false;
+      if (!alone) continue;
+      this.fastGate[ci] = 2;
+      this.gateThread[ci] = t;
+    }
+  }
+
+  /**
+   * (kernelGateFast) A thread a fast gate alone drives (listFastGates: 2) takes what its slot j drives (bit 0 of the
+   * slot's planes, as resolveNets reads a driver on threads), and the nets on it are assigned from their threads
+   */
+  private threadNow(t: number, j: number): void {
+    const w = t >> 5;
+    const sh = t & 31;
+    const keep = ~(1 << sh);
+    const d = this.sd[j] & 1;
+    const z = ~d & this.sz[j] & 1;
+    this.td[w] = (this.td[w] & keep) | (d << sh);
+    this.tv[w] = (this.tv[w] & keep) | ((d & this.sv[j]) << sh);
+    this.tz[w] = (this.tz[w] & keep) | (z << sh);
+    this.te[w] = (this.te[w] & keep) | ((~d & ~z & this.se[j] & 1) << sh);
+    this.tConf[w] &= keep;
+    const to = this.thStart[t + 1];
+    for (let k = this.thStart[t]; k < to; k++) {
+      const nj = this.thNet[k];
+      let d = 0;
+      let v = 0;
+      let z = 0;
+      let e = 0;
+      let conf = 0;
+      const sTo = this.segStart[nj + 1];
+      for (let q = this.segStart[nj]; q < sTo; q += 3) {
+        const b = this.segs[q];
+        const len = this.segs[q + 1];
+        const tt = this.segs[q + 2];
+        d |= gather(this.td, len, tt) << b;
+        v |= gather(this.tv, len, tt) << b;
+        z |= gather(this.tz, len, tt) << b;
+        e |= gather(this.te, len, tt) << b;
+        conf |= gather(this.tConf, len, tt);
+      }
+      this.assign(nj, d, v, z, e, conf !== 0 ? 1 : 0);
+    }
   }
 
   /**
@@ -656,6 +798,9 @@ export class KernelEngine {
     this.marked.fill(0);
     this.heapN = 0;
     this.nextHeapN = 0;
+    this.pend.fill(0);
+    this.pendNext.fill(0);
+    this.bankClean.fill(0);
     this.npN = 0;
     this.npSorted = true;
     this.settling = false;
@@ -728,6 +873,25 @@ export class KernelEngine {
       return;
     }
     this.marked[ci] = 1;
+    if (this.gateFast) {
+      // The same places, in bit sets (settlePure)
+      if (this.settling) {
+        for (let k = from; k < to; k++) {
+          const p = this.occPos[k];
+          if (p > this.curPos) {
+            setPlace(this.pend, p);
+            this.heapN++;
+            return;
+          }
+        }
+        setPlace(this.pendNext, this.occPos[from]);
+        this.nextHeapN++;
+        return;
+      }
+      setPlace(this.pend, this.occPos[from]);
+      this.heapN++;
+      return;
+    }
     if (this.settling) {
       for (let k = from; k < to; k++) {
         const p = this.occPos[k];
@@ -752,7 +916,63 @@ export class KernelEngine {
 
   /** A flat part's evaluation; true when its state changed */
   private evalFlat(ci: number, op: number): boolean {
-    return op === FLAT_GATE ? this.evalGate(this.fArgAt[ci]) : this.evalFlipFlop(this.fArgAt[ci], this.fStAt[ci]);
+    if (op === FLAT_GATE) return this.evalGate(this.fArgAt[ci]);
+    if (this.banks && this.banks.bankOf[ci] >= 0) return this.evalBank(this.banks.bankOf[ci]);
+    return this.evalFlipFlop(this.fArgAt[ci], this.fStAt[ci]);
+  }
+
+  /**
+   * (kernelGateFast) A flip-flop bank: each member as evalFlipFlop gives it. The shared clock, clear, preset and enable
+   * are read once; a member that was evaluated before, is neither cleared nor preset and does not load (no edge, or
+   * the enable 0) only takes the clock level, its outputs and state as they are (its evaluation would change nothing
+   * else). The bank's evaluation reports a change when a member's state changed. A clean bank (bankClean) whose
+   * members do not load passes over them at once: a change of the clock marks the bank, so each member's last clock
+   * level is the bank's, and a member is evaluated only through its bank or with the clock level the bank last saw
+   */
+  private evalBank(b: number): boolean {
+    const banks = this.banks!;
+    const g = this.fArgs;
+    const st = this.fSt;
+    const sVal = this.sVal;
+    const from = banks.start[b];
+    const to = banks.start[b + 1];
+    const a0 = this.fArgAt[banks.members[from]];
+    const falling = g[a0 + 1] === FLAT_TRIG_FALLING;
+    const clk = this.bitAt(g[a0 + 4]);
+    const hold = this.bitAt(g[a0 + 5]) !== 1 && this.bitAt(g[a0 + 6]) !== 1;
+    const off = this.bitAt(g[a0 + 7]) === 0;
+    if (hold && this.bankClean[b]) {
+      const last = this.bankClk[b];
+      if (off || !(falling ? last === 1 && clk === 0 : last === 0 && clk === 1)) {
+        for (let k = from; k < to; k++) st[this.fStAt[banks.members[k]] + 2] = clk;
+        this.bankClk[b] = clk;
+        return false;
+      }
+    }
+    let changed = false;
+    for (let k = from; k < to; k++) {
+      const ci = banks.members[k];
+      const a = this.fArgAt[ci];
+      const s = this.fStAt[ci];
+      if (hold && st[s + 3] === 1) {
+        const last = st[s + 2];
+        const prev = last === -1 ? clk : last;
+        const acts = falling ? prev === 1 && clk === 0 : prev === 0 && clk === 1;
+        if (!acts || off) {
+          const q = st[s];
+          const qs = g[a + 8];
+          const qb = g[a + 9];
+          if ((q === 0 || q === 1) && st[s + 1] === 1 - q && (qs < 0 || sVal[qs] === q) && (qb < 0 || sVal[qb] === 1 - q)) {
+            st[s + 2] = clk;
+            continue;
+          }
+        }
+      }
+      if (this.evalFlipFlop(a, s)) changed = true;
+    }
+    this.bankClean[b] = 1;
+    this.bankClk[b] = clk;
+    return changed;
   }
 
   /** Bit 0 of a net as a 1-bit part reads it (readBit) */
@@ -836,6 +1056,129 @@ export class KernelEngine {
     const z = mode === FLAT_OUT_0Z ? d & v : mode === FLAT_OUT_Z1 ? d & ~v : 0;
     this.drive(g[a + 4], d & ~z, v & ~z, z, e);
     return false;
+  }
+
+  /**
+   * (kernelGateFast) A fast gate (listFastGates) while the pure parts settle: evalGate's value as a code, set as setOne
+   * sets it, and its net assigned as resolveNets would resolve it (one driver: its code, no conflict)
+   */
+  private gateNow(ci: number): void {
+    const a = this.fArgAt[ci];
+    const c = this.gateCode(a, this.gateShape[ci]);
+    const j = this.fArgs[a + 4];
+    if (this.sVal[j] === c) return;
+    this.sVal[j] = c;
+    this.sSet[j] |= 1;
+    this.staleSlot(j);
+    this.fillSlot(j, c, this.sHasBits[j] ? widthMask(this.sLen[j]) : 0);
+    this.changed = true;
+    if (this.fastGate[ci] === 2) this.threadNow(this.gateThread[ci], j);
+    else this.assign(this.slotNet[j], c === 0 || c === 1 ? 1 : 0, c === 1 ? 1 : 0, c === BIT_Z ? 1 : 0, c === BIT_E ? 1 : 0, 0);
+  }
+
+  /** evalGate of a 1-bit gate (its mask 1) as the code it drives */
+  private gateCode(a: number, shape: number): number {
+    const g = this.fArgs;
+    const kind = g[a];
+    const n = g[a + 5];
+    let d: number;
+    let v: number;
+    let e: number;
+    if (shape !== 0) {
+      // (gateShape) the same planes with only the terms the shape needs
+      const nd = this.nd;
+      const nv = this.nv;
+      const to = a + 6 + 2 * n;
+      if (shape === 1) {
+        let any0 = 0;
+        let all1 = 1;
+        for (let i = a + 6; i < to; i += 2) {
+          const di = nd[g[i]];
+          const vi = nv[g[i]] & di;
+          any0 |= di & ~vi;
+          all1 &= vi;
+        }
+        d = (any0 | all1) & 1;
+        v = all1 & 1;
+      } else if (shape === 2) {
+        let any1 = 0;
+        let all0 = 1;
+        for (let i = a + 6; i < to; i += 2) {
+          const di = nd[g[i]];
+          const vi = nv[g[i]] & di;
+          any1 |= vi;
+          all0 &= di & ~vi;
+        }
+        d = (any1 | all0) & 1;
+        v = any1 & 1;
+      } else {
+        const x = g[a + 6];
+        const y = g[a + 8];
+        d = nd[x] & nd[y] & 1;
+        v = (nv[x] ^ nv[y]) & d;
+      }
+      e = 1 & ~d;
+    } else if (n === 1 && kind !== FLAT_ONE) {
+      const ni = g[a + 6];
+      if (ni < 0) {
+        d = 0;
+        v = 0;
+        e = 0;
+      } else {
+        d = this.nd[ni] & 1;
+        v = this.nv[ni] & d;
+        e = this.ne[ni] & 1 & ~d;
+      }
+      if (g[a + 7]) {
+        v = ~v & d;
+        e = 1 & ~d;
+      }
+    } else {
+      let any0 = 0;
+      let any1 = 0;
+      let allD = 1;
+      let all1 = 1;
+      let all0 = 1;
+      let par = 0;
+      let twice = 0;
+      const to = a + 6 + 2 * n;
+      for (let i = a + 6; i < to; i += 2) {
+        const ni = g[i];
+        let di = 0;
+        let vi = 0;
+        if (ni >= 0) {
+          di = this.nd[ni] & 1;
+          vi = this.nv[ni] & di;
+        }
+        if (g[i + 1]) vi = ~vi & di;
+        const lo = di & ~vi;
+        twice |= any1 & vi;
+        any0 |= lo;
+        any1 |= vi;
+        allD &= di;
+        all1 &= vi;
+        all0 &= lo;
+        par ^= vi;
+      }
+      if (kind === FLAT_AND) {
+        d = any0 | all1;
+        v = all1;
+      } else if (kind === FLAT_OR) {
+        d = any1 | all0;
+        v = any1;
+      } else {
+        d = allD;
+        v = (kind === FLAT_ONE ? any1 & ~twice : par) & allD;
+      }
+      e = 1 & ~d;
+    }
+    if (g[a + 1]) {
+      v = ~v & d;
+      e = 1 & ~d;
+    }
+    const mode = g[a + 2];
+    if (mode === FLAT_OUT_0Z ? d & v : mode === FLAT_OUT_Z1 ? d & ~v & 1 : 0) return BIT_Z;
+    return d & 1 ? v & 1 : e & 1 ? BIT_E : BIT_X;
   }
 
   /** A flip-flop (FLAT_FLIPFLOP) with its arguments at a and its state at s */
@@ -1295,6 +1638,11 @@ export class KernelEngine {
   private settlePure(): void {
     const passes = this.pureOrder.length;
     this.settling = true;
+    if (this.gateFast) {
+      this.settleSets(passes);
+      this.settling = false;
+      return;
+    }
     for (let pass = 0; pass < passes && this.heapN > 0; pass++) {
       this.curPos = -1;
       while (this.heapN > 0) {
@@ -1315,6 +1663,40 @@ export class KernelEngine {
       this.nextHeapN = 0;
     }
     this.settling = false;
+  }
+
+  /** (kernelGateFast) settlePure on the bit sets: the lowest place first, as the heap gives them */
+  private settleSets(passes: number): void {
+    for (let pass = 0; pass < passes && this.heapN > 0; pass++) {
+      this.curPos = -1;
+      const set = this.pend;
+      let w = 0;
+      while (this.heapN > 0) {
+        // (a part evaluated marks only places after its own: the words behind w stay empty)
+        let x = set[w];
+        while (x === 0) x = set[++w];
+        const low = x & -x;
+        set[w] = x ^ low;
+        this.heapN--;
+        const p = (w << 5) | (31 - Math.clz32(low));
+        const ci = this.pureOrder[p];
+        this.curPos = p;
+        this.marked[ci] = 0;
+        // (no net is dirty here: each evaluation's are resolved after it)
+        if (this.fastGate[ci]) {
+          this.gateNow(ci);
+          continue;
+        }
+        const op = this.fOp[ci];
+        if (op !== 0) this.evalFlat(ci, op);
+        else this.kparts[ci]?.eval?.();
+        this.resolveNets();
+      }
+      this.pend = this.pendNext;
+      this.heapN = this.nextHeapN;
+      this.pendNext = set;
+      this.nextHeapN = 0;
+    }
   }
 
   /** One wave; whether any output, pin or wire changed */
@@ -1911,7 +2293,7 @@ export class KernelEngine {
       this.kparts[ci] = hook.compile(this.components[ci], this.values, this.ios[ci]);
       this.writersOf = undefined;
       if (was?.flat || this.kparts[ci]?.flat) this.flatten();
-      if (was?.quiet || this.kparts[ci]?.quiet) this.listReaders();
+      if (was?.quiet || this.kparts[ci]?.quiet || (this.gateFast && (was?.flat || this.kparts[ci]?.flat))) this.listReaders();
     }
     const candidate = !!(this.kparts[ci]?.oscillating || this.components[ci].state.oscillating);
     if (candidate !== this.oscCandidates.includes(ci)) this.listOscCandidates();
