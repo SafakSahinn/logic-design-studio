@@ -17,8 +17,10 @@ function wire(url) {
   let id = 0;
   const pending = new Map();
   const logs = [];
+  const listeners = new Set();
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
+    if (m.method) for (const f of listeners) f(m);
     if (m.id && pending.has(m.id)) {
       pending.get(m.id)(m);
       pending.delete(m.id);
@@ -32,7 +34,7 @@ function wire(url) {
       pending.set(i, res);
       ws.send(JSON.stringify({ id: i, method, params }));
     });
-  return { ws, send, logs, opened: new Promise((r) => (ws.onopen = r)) };
+  return { ws, send, logs, listeners, opened: new Promise((r) => (ws.onopen = r)) };
 }
 
 /** Connects to the first page whose URL contains urlPart (any page when none does) */
@@ -40,7 +42,7 @@ export async function connect(urlPart = '') {
   const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
   const page = list.find((t) => t.type === 'page' && t.url.includes(urlPart)) ?? list.find((t) => t.type === 'page');
   if (!page) throw new Error(`no page on CDP port ${PORT}`);
-  const { ws, send, logs, opened } = wire(page.webSocketDebuggerUrl);
+  const { ws, send, logs, listeners, opened } = wire(page.webSocketDebuggerUrl);
   await opened;
   await send('Runtime.enable');
   await send('Page.enable');
@@ -53,7 +55,9 @@ export async function connect(urlPart = '') {
     const r = await send('Page.captureScreenshot', { format: 'png' });
     writeFileSync(join(OUT_DIR, name), Buffer.from(r.result.data, 'base64'));
   };
-  return { send, ev, shot, logs, close: () => ws.close() };
+  /** on(f): f gets every CDP event (Tracing.dataCollected and the like); returns the unsubscribe */
+  const on = (f) => (listeners.add(f), () => listeners.delete(f));
+  return { send, ev, shot, logs, on, close: () => ws.close() };
 }
 
 /** The browser-level target (Browser.* methods, e.g. download behaviour in headless Chrome) */

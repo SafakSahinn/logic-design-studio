@@ -5,7 +5,7 @@
 // split. It fails when the screen or the game falls below the thresholds, or when the clock loop is stuck.
 //
 //   node tests/gui-perf/run.mjs [snake|blocks|brick ...] [--json] [--min-screen=30] [--min-frame=30] [--port=9371]
-//                               [--with-session] [--cpu-load=N] [--warmup=3000] [--measure=8000] [--keep-profile]
+//                               [--with-session] [--cpu-load=N] [--warmup=3000] [--measure=8000] [--keep-profile] [--trace]
 //
 // Needs `npm run build` (dist/) and Node 22+ (built-in WebSocket). See README.md.
 import { spawn, spawnSync } from 'node:child_process';
@@ -47,6 +47,10 @@ const CPU_LOAD = Number(opt('cpu-load', 0));
 const WARMUP_MS = Number(opt('warmup', 3000));
 const MEASURE_MS = Number(opt('measure', 8000));
 const KEEP_PROFILE = !!opt('keep-profile', false);
+// --trace: after the measured window, a 3 s browser timeline: main-thread time by event (script, style, layout, paint...)
+const TRACE = !!opt('trace', false);
+// --inject-css="<css>": a style sheet added to the page before the measurement (A/B experiments on the rendering)
+const INJECT_CSS = opt('inject-css', '');
 const picked = [...args.filter((a) => !a.startsWith('--')), ...(process.env.GUI_PERF_GAMES ?? '').split(',').filter(Boolean)];
 const games = picked.length ? picked : Object.keys(GAMES);
 for (const g of games) if (!GAMES[g]) throw new Error(`unknown game "${g}" (${Object.keys(GAMES).join(', ')})`);
@@ -254,6 +258,7 @@ async function measureGame(game) {
       }
       if (hold && !(await ev(`window.__gpBtn('${hold}',true)`))) throw new Error(`no ${hold} button on the canvas`);
     }
+    if (INJECT_CSS) await ev(`(()=>{const s=document.createElement('style'); s.textContent=${JSON.stringify(String(INJECT_CSS))}; document.head.appendChild(s); return 1})()`);
     await send('Profiler.enable');
     await send('Profiler.setSamplingInterval', { interval: 250 });
     await send('Profiler.start');
@@ -273,6 +278,7 @@ async function measureGame(game) {
     const seconds = (Date.now() - t0) / 1000;
     const profile = (await send('Profiler.stop')).result.profile;
     if (SAVE_PROFILE) writeFileSync(`${SAVE_PROFILE}-${game}.cpuprofile`, JSON.stringify(profile));
+    const timeline = TRACE ? await traceMainThread(c) : null;
     // The saved session names the active sheet: it must be one of the sheets (the clock loop waits on that sheet)
     const sheetState = await ev(`(()=>{const d=JSON.parse(localStorage.getItem('logic_workspace_autosave')||'null'); if(!d) return null; const ids=(d.sheets||[]).map(s=>s.id); return {active:d.activeSheetId, sheets:ids, ok:ids.includes(d.activeSheetId)}})()`);
 
@@ -300,6 +306,7 @@ async function measureGame(game) {
       // The app's Local Storage lives in the test's own profile (the user's session stays untouched)
       isolated: existsSync(join(profileDir, 'Local Storage')),
       logs: c.logs.slice(0, 8),
+      timeline,
     };
     const failures = [];
     if (res.stuck) failures.push(`STUCK clock loop: ${batches.perSecond.toFixed(1)} batches/s (< ${STUCK_BATCHES}), max gap ${batches.gapMaxMs?.toFixed(0)} ms`);
@@ -324,6 +331,42 @@ async function measureGame(game) {
       }
     } else log(`  [${game}] profile kept: ${profileDir}`);
   }
+}
+
+/**
+ * A 3 s devtools timeline of the page: the renderer main thread's time a second by top-level event name (nested
+ * events are left out, so the shares add up), e.g. FunctionCall, UpdateLayoutTree, Layout, Paint, PrePaint
+ */
+async function traceMainThread(c) {
+  const events = [];
+  let done;
+  const finished = new Promise((r) => (done = r));
+  const off = c.on((m) => {
+    if (m.method === 'Tracing.dataCollected') events.push(...m.params.value);
+    else if (m.method === 'Tracing.tracingComplete') done();
+  });
+  await c.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline', transferMode: 'ReportEvents' });
+  const t0 = Date.now();
+  await sleep(3000);
+  await c.send('Tracing.end');
+  await finished;
+  off();
+  const seconds = (Date.now() - t0) / 1000;
+  const main = events.find((e) => e.name === 'thread_name' && e.args?.name === 'CrRendererMain');
+  const mine = events.filter((e) => main && e.pid === main.pid && e.tid === main.tid && e.ph === 'X' && e.dur > 0).sort((a, b) => a.ts - b.ts);
+  const by = {};
+  let end = -1;
+  for (const e of mine) {
+    if (e.ts < end) continue; // nested in the previous top-level event
+    end = e.ts + e.dur;
+    by[e.name] = (by[e.name] ?? 0) + e.dur / 1000 / seconds;
+  }
+  // Inside the top-level tasks: style, layout, paint and the like, which RunTask wraps
+  const inner = {};
+  for (const e of mine) if (/^(UpdateLayoutTree|Layout|Paint|PrePaint|Layerize|Commit|ScrollLayer|HitTest|ParseHTML|RasterTask|CompositeLayers|FunctionCall|EvaluateScript|TimerFire|FireAnimationFrame|GCEvent|MinorGC|MajorGC|V8.GC_SCAVENGER|UpdateLayer|IntersectionObserverController::computeIntersections)$/.test(e.name))
+    inner[e.name] = (inner[e.name] ?? 0) + e.dur / 1000 / seconds;
+  const round = (o) => Object.fromEntries(Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => [k, Math.round(v)]));
+  return { topMsPerSecond: round(by), innerMsPerSecond: round(inner) };
 }
 
 // ---- main ------------------------------------------------------------------------------------------------------------
@@ -356,6 +399,7 @@ for (const game of games) {
       `game ${r.gameRate.toFixed(0)} ${unit} (${r.cyclesConstant} ${r.cycles}) | ${r.failures.length ? 'FAIL: ' + r.failures.join('; ') : 'ok'}`
   );
   if (r.logs.length) log(`  console: ${r.logs.join(' | ')}`);
+  if (r.timeline) log(`  main thread ms/s: top ${JSON.stringify(r.timeline.topMsPerSecond)}\n  inside: ${JSON.stringify(r.timeline.innerMsPerSecond)}`);
 }
 if (JSON_OUT) console.log(JSON.stringify({ thresholds: { minScreen: MIN_SCREEN, minFrame: MIN_FRAME, stuckBatches: STUCK_BATCHES }, results }, null, 2));
 process.exit(failed ? 1 : 0);
