@@ -33,6 +33,9 @@ const GAMES = {
   // when named (not in the default run): node tests/gui-perf/run.mjs frameLatchTearing frameLatchVsync
   frameLatchTearing: { cycles: 1024, constant: 'pixels a frame', gated: false, preset: 'frame_latch_tearing', sample: null, hz: 4096, optIn: true },
   frameLatchVsync: { cycles: 1024, constant: 'pixels a frame', gated: false, preset: 'frame_latch_vsync', sample: null, hz: 4096, optIn: true },
+  // Color Blocks on the tile and sprite chip, straight from its preset (the ROM holds the game) at its own 4.2 kHz: A
+  // begins a game and DOWN is held, so a piece falls a row every frame; the chip's pictures count by data-frame
+  colorBlocks: { file: 'colorBlocks.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_color_blocks', sample: null, hz: 4200, videoAttrs: ['data-frame'], press: 'A', hold: 'DOWN' },
 };
 const TARGET_HZ = 1e6;
 const STUCK_BATCHES = 5;

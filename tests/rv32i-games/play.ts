@@ -27,10 +27,12 @@ import { g3dRender } from '../../src/parts/graphics3d/render';
 import { RV32I_GAME_G3D } from '../../src/presets/rv32i/memoryMap';
 import { brick, brickImages, brickPace, brickSteps } from './brick';
 import { periphAllChips, periphImages, periphTiles, periphUart, periphVga } from './periph';
+import { colorBlocks, colorBlocksImage } from './colorBlocks';
 import { rv32iUartConsole } from '../../src/presets/rv32i/uartConsole';
 import { rv32iVgaTextConsole } from '../../src/presets/rv32i/vgaTextConsole';
 import { rv32iTileSpriteConsole } from '../../src/presets/rv32i/tileSpriteConsole';
 import { rv32iAllChipsConsole } from '../../src/presets/rv32i/allChipsConsole';
+import { rv32iColorBlocksConsole } from '../../src/presets/rv32i/colorBlocks';
 
 type C = CircuitComponentInstance;
 const [rootArg, job] = process.argv.slice(2);
@@ -897,6 +899,7 @@ async function layout() {
     ['vga text', rv32iVgaTextConsole()],
     ['tile & sprite', rv32iTileSpriteConsole()],
     ['all chips', rv32iAllChipsConsole()],
+    ['color blocks', rv32iColorBlocksConsole()],
   ];
   for (const [name, t] of circuits) {
     t.subcircuits.forEach(registerSubcircuit);
@@ -919,7 +922,7 @@ async function layout() {
   const names = [EXP_TUNNEL.clk, EXP_TUNNEL.rst, EXP_TUNNEL.a, EXP_TUNNEL.wd, EXP_TUNNEL.be, EXP_TUNNEL.wr, EXP_TUNNEL.rd, ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap((n) => [EXP_TUNNEL.cs(n), EXP_TUNNEL.q(n)])];
   for (const [name, t] of [circuits[0], circuits[1]])
     for (const n of names) check(t.components.some((c) => c.type === 'tunnel' && c.label === n), `${name}: no connector tunnel ${n}`);
-  for (const id of ['rv32i_template', 'rv32i_game', 'rv32i_skeleton', 'rv32i_expansion', 'rv32i_uart', 'rv32i_vga_text', 'rv32i_tilesprite', 'rv32i_all_chips']) {
+  for (const id of ['rv32i_template', 'rv32i_game', 'rv32i_skeleton', 'rv32i_expansion', 'rv32i_uart', 'rv32i_vga_text', 'rv32i_tilesprite', 'rv32i_all_chips', 'rv32i_color_blocks']) {
     const p = CIRCUIT_PRESETS.find((x) => x.id === id);
     check(!!p && p.category === 'processor' && !!p.name && p.name !== id, `preset ${id}: missing or without a name`);
   }
@@ -943,6 +946,9 @@ jobs.periphVga = () => periphVga(brickContext);
 jobs.periphTiles = () => periphTiles(brickContext);
 jobs.periphImages = () => periphImages(brickContext);
 jobs.periphAllChips = () => periphAllChips(brickContext);
+// Color Blocks on the tile and sprite chip (colorBlocks.ts)
+jobs.colorBlocks = () => colorBlocks(brickContext);
+jobs.colorBlocksImage = () => colorBlocksImage(brickContext);
 try {
   if (!jobs[job]) throw new Error(`no job ${job}`);
   await jobs[job]();

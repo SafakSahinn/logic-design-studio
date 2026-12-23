@@ -13,6 +13,7 @@ import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { BODY_HEIGHT, BODY_WIDTH, INPUT_PINS, LOCAL_BUS_NAME, OUTPUT_PINS } from './model';
+import { EDGE_ALL_LEVEL } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -25,6 +26,7 @@ registerPart({
   inputs: INPUT_PINS,
   outputs: OUTPUT_PINS,
   fixedLabel: LOCAL_BUS_NAME,
+  edge: EDGE_ALL_LEVEL,
   // Outside-world signals: nothing drives them in the simulator
   simulate(comp, ctx) {
     comp.outputs.forEach((p, i) => {

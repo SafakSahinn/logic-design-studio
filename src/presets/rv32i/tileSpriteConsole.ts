@@ -24,8 +24,9 @@ import { RV32I_DEMO_WORDS } from './demo';
 import { RV32I_EXPANSION, RV32I_TILESPRITE } from './memoryMap';
 import { FAST_CLOCK_HZ } from '../../rv32iProgram/speed';
 
-/** The tile and sprite chip and its glue on the device side of the connector, from column `col` */
-export function addTileSprite(s: Sheet, col: number): void {
+/** The tile and sprite chip and its glue on the device side of the connector, from column `col` (`timing`: the beam's
+ * clocks a line as a power of two, RV32I_TILESPRITE.timing unless given; `scale`: the screen's pixels a chip pixel) */
+export function addTileSprite(s: Sheet, col: number, timing: number = RV32I_TILESPRITE.timing, scale = 1): void {
   const n = RV32I_TILESPRITE.slot;
   s.col(col);
   const clk = expTap(s, EXP_TUNNEL.clk, 'ts_clk');
@@ -42,7 +43,7 @@ export function addTileSprite(s: Sheet, col: number): void {
   const [din] = s.slice(wd, 32, [[0, 15]], 'WD[15:0]');
 
   s.col(col + 2);
-  const ts = s.add('tileSprite', { label: RV32I_TILESPRITE.label, id: 'tilesprite', configure: (c) => configureTs(c, { timing: RV32I_TILESPRITE.timing, scale: 1 }) });
+  const ts = s.add('tileSprite', { label: RV32I_TILESPRITE.label, id: 'tilesprite', configure: (c) => configureTs(c, { timing, scale }) });
   s.link(rst, [ts, 'rst']);
   s.link(clk, [ts, 'clk']);
   s.link(we, [ts, 'we']);

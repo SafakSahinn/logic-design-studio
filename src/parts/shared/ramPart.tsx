@@ -30,6 +30,7 @@ import {
   type RamConfig,
   type RamType,
 } from './ram';
+import { edgeByKey, family } from './edgeRoles';
 import { compileRam } from './ramKernel';
 import { WIDTH_OPTIONS } from './widePin';
 
@@ -762,6 +763,16 @@ function drawRam(comp: CircuitComponentInstance, ctx: DrawContext): React.ReactN
 // ---- The part
 
 /** A RAM, ROM or dual-port RAM: `id` is one of the three */
+/**
+ * The roles of a memory's inputs (stepRam): the clocks, the clear acting at any time; the address, data, enables
+ * and byte enables reach the outputs or the words at any time on some setting (an asynchronous read or write), so
+ * they count as level. No memory flattens as an edge part
+ */
+const RAM_EDGE = edgeByKey(
+  { clk: 'clock', clk1: 'clock', clr: 'async' },
+  (k) => (['a', 'a1', 'din', 'din1', 'dio', 'dio1', 'oe', 'oe1', 'we', 'we1'].includes(k) || family(k, 'be') ? 'level' : undefined),
+);
+
 export function ramPartOf(id: PartId & RamType): PartDefinition {
   const writable = id !== 'rom';
   return {
@@ -779,6 +790,7 @@ export function ramPartOf(id: PartId & RamType): PartDefinition {
     // memory delay
     delay: () => 10,
     kernel: { compile: compileRam },
+    edge: RAM_EDGE,
     simulate: (comp, ctx) => {
       stepRam(comp, comp.inputs.map((p, i) => ctx.readBits(i, p.width ?? 1))).forEach((bits, i) => ctx.setBitsOut(i, bits));
     },

@@ -20,7 +20,8 @@
 //     its inputs a wave later. Each output port gets a delay (DELAY_TYPE, compiled in engine.ts): a part that is not
 //     pure and passes its input net to the outer net, so the outputs come a wave later here too. (An IC inside one
 //     that is not pure takes no delay of its own: the nested kernel settles it within that IC's evaluation.)
-//   - an IC with state inside (registers, flip-flops): the nested kernel runs its inner circuit in unit delay, each
+//   - an IC with state inside (edge parts: those whose type says so and names its pins' roles, PartDefinition.edge:
+//     the edge-triggered flip-flops and register): the nested kernel runs its inner circuit in unit delay, each
 //     part a slice, within one evaluation, where the flat run evaluates the pure parts at once and the others together
 //     once a wave. The two agree when every clock (and clear, preset) inside sits straight on an input port's net, so
 //     every edge comes from the ports in the first slice, and an edge part samples what the last evaluation left behind
@@ -119,9 +120,9 @@ type Item =
   | { kind: 'port'; fi: number; orig: C; port: number }
   /**
    * An IC: its shell, the widths of its input ports, its inner circuit, its index among the flattened ICs and per input
-   * port the flat index of its delay (-1: none)
+   * port and per output port the flat index of its delay (-1: none)
    */
-  | { kind: 'ic'; fi: number; orig: C; widths: number[]; level: Level; index: number; inDelays: number[] };
+  | { kind: 'ic'; fi: number; orig: C; widths: number[]; level: Level; index: number; inDelays: number[]; outDelays: number[] };
 
 /** One circuit of the hierarchy (the top level or an IC's inner circuit): where its parts and wires are in the flat lists */
 interface Level {
@@ -145,6 +146,12 @@ export interface FlatCircuit {
   /** The nets of the input ports' joins (their inner side may lag: FlatLag) */
   inNets: Int32Array;
   /**
+   * Per such net, the prefixes of the ICs whose input port it joins: the pins and wires on it that lag are theirs (an
+   * id with one of these prefixes), not those of the IC that drives the net or of the top level, nor those of an IC in
+   * the same top-level IC as the driver
+   */
+  inPrefixes: Map<number, readonly string[]>;
+  /**
    * The last view of each inner part, port part, IC and inner wire (by its item or wire entry): a view whose content did
    * not change is that same object again, an IC whose inner parts and wires all did keeps its inner state object (as
    * the nested kernel writes a new one only after an evaluation), so the canvas and the IC inspector can skip them
@@ -161,8 +168,15 @@ export interface FlatCircuit {
    * settle once more (the nested kernel's evaluation settles the inner circuit before it ends)
    */
   settles: Uint8Array;
+  /**
+   * An IC with state inside that edgePlan would take stays nested because it has no inner state yet (a new IC: see
+   * flatIc): once a run gave it one, compiling the circuit again flattens it (the runners do, createKernelRunner)
+   */
+  fresh: boolean;
   partOwner: Int32Array;
   wireOwner: Int32Array;
+  /** Every flattened IC marked dirty (an IC's inside built when read: lazyInner), made at the first view */
+  allDirty?: Uint8Array;
 }
 
 /** A pin's value and bits */
@@ -179,6 +193,8 @@ export interface FlatValue {
 export interface FlatLag {
   wire(wi: number): FlatValue | undefined;
   pin(id: string): FlatValue | undefined;
+  /** An IC's input pin (flat id) as its inner side (flat prefix `inner`) takes it */
+  port(id: string, inner: string): FlatValue | undefined;
 }
 
 interface Out {
@@ -194,6 +210,8 @@ interface Out {
    * (or sits in) an IC with state inside (FlatCircuit.settles)
    */
   ics: { parent: number; c0: number; c1: number; w0: number; w1: number; settles: boolean }[];
+  /** FlatCircuit.fresh */
+  fresh: boolean;
 }
 
 /**
@@ -256,7 +274,7 @@ function movedWire(w: W, prefix: string, off: number): W {
 /** The circuit with its ICs flattened, or undefined when it has none or one cannot be flattened */
 export function flattenIcs(components: C[], wires: W[]): FlatCircuit | undefined {
   if (!components.some((c) => c.type === IC_TYPE)) return undefined;
-  const out: Out = { comps: [], wires: [], placed: 0, joins: [], shellInputs: new Map(), ics: [] };
+  const out: Out = { comps: [], wires: [], placed: 0, joins: [], shellInputs: new Map(), ics: [], fresh: false };
   const level = flatLevel(components, wires, '', 0, [], out, new Map(), false, -1);
   const held = level && joinsHold(out);
   if (!level || !held) return undefined;
@@ -275,10 +293,12 @@ export function flattenIcs(components: C[], wires: W[]): FlatCircuit | undefined
     shellInputs: out.shellInputs,
     quiet: held.quiet,
     topWires,
-    inNets: Int32Array.from(held.inNets),
+    inNets: Int32Array.from(held.inNets.keys()),
+    inPrefixes: held.inNets,
     memo: new WeakMap(),
     icParent: Int32Array.from(out.ics, (r) => r.parent),
     settles: Uint8Array.from(out.ics, (r) => (r.settles ? 1 : 0)),
+    fresh: out.fresh,
     partOwner,
     wireOwner,
   };
@@ -291,12 +311,12 @@ export function flattenIcs(components: C[], wires: W[]): FlatCircuit | undefined
  * driver (the port reads what the pin drives, the join what the net holds), and no IC joins one net twice. The
  * wires that then show no conflict (FlatCircuit.quiet), or undefined when a join does not hold
  */
-function joinsHold(out: Out): { quiet: Set<number>; inNets: Set<number> } | undefined {
+function joinsHold(out: Out): { quiet: Set<number>; inNets: Map<number, string[]> } | undefined {
   const topology = topologyOf(out.comps, out.wires);
   const pinIds = out.comps.flatMap((c) => [...c.inputs, ...c.outputs].map((p) => p.id));
   const joined = new Map<number, Set<string>>();
   const quiet = new Set<number>();
-  const inNets = new Set<number>();
+  const inNets = new Map<number, string[]>();
   for (const j of out.joins) {
     const ni = topology.netOfPin.get(j.pin);
     if (ni === undefined) return undefined;
@@ -312,7 +332,15 @@ function joinsHold(out: Out): { quiet: Set<number>; inNets: Set<number> } | unde
     ics.add(j.prefix);
     joined.set(ni, ics);
     for (const wi of net.wires) if (out.wires[wi].id.startsWith(j.prefix) === input) quiet.add(wi);
-    if (input) inNets.add(ni);
+    if (input) {
+      // (an IC inside the same top-level IC as the net's driver lags not: the nested kernel settled that top-level IC's
+      // inner circuit, its inner ICs and the driver alike, in one evaluation)
+      const d = net.drivers.length > 0 ? pinIds[net.drivers[0]] : '';
+      const top = d.includes('/') ? d.slice(0, d.indexOf('/') + 1) : '';
+      const readers = inNets.get(ni) ?? [];
+      if (!top || !j.prefix.startsWith(top)) readers.push(j.prefix);
+      inNets.set(ni, readers);
+    }
   }
   return { quiet, inNets };
 }
@@ -363,12 +391,17 @@ function flatLevel(comps: C[], wires: W[], prefix: string, off: number, stack: r
   return { items, wires: ws };
 }
 
-/** The parts with state an IC may hold and still be flattened (edgePlan): edge-triggered, their pins by role */
-const EDGE_PARTS = new Set(['register', 'flipFlopD', 'flipFlopT', 'flipFlopJK', 'flipFlopSR']);
-/** An edge part's pin by its key (the id's last part): the clock, an asynchronous one (clear, preset), or sampled at the edge */
-function edgeRole(p: CircuitPin): 'clock' | 'async' | 'sampled' {
-  const key = p.id.slice(p.id.lastIndexOf('_') + 1);
-  return key === 'clk' ? 'clock' : key === 'clr' || key === 'pre' ? 'async' : 'sampled';
+/**
+ * The roles of an edge part's inputs (PartDefinition.edge: the part type declares them), or undefined when the part
+ * is no edge part here (it does not flatten as one, a trigger on a level, a pin the declaration does not know or one
+ * read at any time)
+ */
+function edgeRoles(c: C): ('clock' | 'async' | 'sampled')[] | undefined {
+  const edge = getPart(c.type)?.edge;
+  if (!edge?.flattens?.(c)) return undefined;
+  const roles = edge.roles(c);
+  if (roles.length !== c.inputs.length || roles.some((r) => r === undefined || r === 'level')) return undefined;
+  return roles as ('clock' | 'async' | 'sampled')[];
 }
 
 /**
@@ -391,6 +424,7 @@ function edgeRole(p: CircuitPin): 'clock' | 'async' | 'sampled' {
 function edgePlan(inner: C[], wires: W[], portPins: (CircuitPin | undefined)[], portParts: Set<number>, outPins: CircuitPin[], stack: readonly string[]): Set<number> | undefined {
   const topology = topologyOf(inner, wires);
   const role: ('gate' | 'edge' | 'quiet')[] = [];
+  const pinRoles = new Map<number, ('clock' | 'async' | 'sampled')[]>();
   for (let ci = 0; ci < inner.length; ci++) {
     const c = inner[ci];
     if (portParts.has(ci)) {
@@ -402,9 +436,10 @@ function edgePlan(inner: C[], wires: W[], portPins: (CircuitPin | undefined)[], 
       const def = id && !stack.includes(id) ? getSubcircuitDefinition(id) : undefined;
       if (!def || kindOf(def, [...stack, id!]) === 'stateful') return undefined;
       role.push('gate');
-    } else if (EDGE_PARTS.has(c.type)) {
-      const t = c.state.trigger ?? 'rising';
-      if (t !== 'rising' && t !== 'falling') return undefined;
+    } else if (getPart(c.type)?.edge) {
+      const roles = edgeRoles(c);
+      if (!roles) return undefined;
+      pinRoles.set(ci, roles);
       role.push('edge');
     } else if (stateFree(c)) role.push(c.outputs.length === 0 ? 'quiet' : 'gate');
     else return undefined;
@@ -433,9 +468,10 @@ function edgePlan(inner: C[], wires: W[], portPins: (CircuitPin | undefined)[], 
     else delayed.add(idx);
   }
   for (let ci = 0; ci < inner.length; ci++) {
-    if (role[ci] !== 'edge') continue;
-    for (const p of inner[ci].inputs) {
-      if (edgeRole(p) === 'sampled') continue;
+    const roles = pinRoles.get(ci);
+    if (!roles) continue;
+    for (const [k, p] of inner[ci].inputs.entries()) {
+      if (roles[k] === 'sampled') continue;
       const ni = topology.netOfPin.get(p.id);
       // (an open clock never acts)
       if (ni === undefined || topology.nets[ni].drivers.length === 0) continue;
@@ -493,6 +529,13 @@ function flatIc(c: C, prefix: string, off: number, stack: readonly string[], out
   if (stateful) {
     const plan = edgePlan(inner, opened.wires, targets.map((t) => t?.pin), new Set(opened.inputs.filter((d) => d >= 0)), outs.map((t) => t.pin), [...stack, id]);
     if (!plan) return 'nested';
+    // A new IC (no inner state: its output pins are not what its inner circuit gives) stays nested for now: the nested
+    // kernel shows its output pins until its first evaluation, a wave into the run, where the flat run would give its
+    // inner parts' outputs (and what its gates make of them) at once; after a run its state agrees with its pins
+    if (!c.state.subcircuitInternal) {
+      out.fresh = true;
+      return 'nested';
+    }
     delayedIn = plan;
   }
   const innerPrefix = `${prefix}${c.id}/`;
@@ -542,9 +585,10 @@ function flatIc(c: C, prefix: string, off: number, stack: readonly string[], out
     if (delayedIn.has(idx)) inDelays[idx] = delay(c.inputs[idx], t.comp, before(t), `i${idx}`, 20 * idx);
     else join(c.inputs[idx], t.comp, t.pin, `in${idx}`);
   });
-  outs.forEach((t, o) => {
-    if (delayed) delay(c.outputs[o], t.comp, t.pin, `o${o}`, 20 * (inPorts.length + o));
-    else join(c.outputs[o], t.comp, t.pin, `out${o}`);
+  const outDelays = outs.map((t, o) => {
+    if (delayed) return delay(c.outputs[o], t.comp, t.pin, `o${o}`, 20 * (inPorts.length + o));
+    join(c.outputs[o], t.comp, t.pin, `out${o}`);
+    return -1;
   });
   const fi = out.comps.length;
   out.shellInputs.set(fi, c.inputs.length);
@@ -557,7 +601,7 @@ function flatIc(c: C, prefix: string, off: number, stack: readonly string[], out
   out.wires.push(...joins);
   range.c1 = out.comps.length;
   range.w1 = out.wires.length;
-  return { kind: 'ic', fi, orig: c, widths, level, index, inDelays };
+  return { kind: 'ic', fi, orig: c, widths, level, index, inDelays, outDelays };
 }
 
 // ---- The app's objects from the flat ones
@@ -609,6 +653,21 @@ function viewLevel(flat: FlatCircuit, level: Level, comps: readonly C[], wires: 
   return { components, wires: ws };
 }
 
+/**
+ * An IC's inner state (state.subcircuitInternal) that builds its parts and wires when either is first read, then keeps
+ * them: a hand-out builds no IC's inside that nothing reads (the canvas reads only the open IC, a probe or the
+ * chronogram inside one). It reads the flat objects as they stand then: the kernel writes them only in its next view
+ * or write-back, so a read before that gives what the hand-out held, a later one the newer values
+ */
+function lazyInner(build: () => { components: C[]; wires: W[] }): { components: C[]; wires: W[] } {
+  let built: { components: C[]; wires: W[] } | undefined;
+  const get = () => (built ??= build());
+  const inner = {} as { components: C[]; wires: W[] };
+  Object.defineProperty(inner, 'components', { enumerable: true, get: () => get().components });
+  Object.defineProperty(inner, 'wires', { enumerable: true, get: () => get().wires });
+  return inner;
+}
+
 /** An inner circuit's view: the last one when every part and wire in it is its last view */
 function viewInner(flat: FlatCircuit, item: Extract<Item, { kind: 'ic' }>, inner: { components: C[]; wires: W[] }): { components: C[]; wires: W[] } {
   const key = item.level;
@@ -638,14 +697,22 @@ function viewItem(flat: FlatCircuit, item: Item, comps: readonly C[], wires: rea
   // (the IC's own pins lag only inside another IC; the bits its ports take, as its inner side, always)
   const own = top ? undefined : lag;
   // (a port behind a delay: the bits it gave the inside)
-  const taken = (idx: number) => (item.inDelays[idx] >= 0 ? comps[item.inDelays[idx]].outputs[0] : fc.inputs[idx] && { ...fc.inputs[idx], ...valuesOf(fc.inputs[idx], lag) });
-  const inner = viewLevel(flat, item.level, comps, wires, dirty, lag, (idx) => portInput(taken(idx), item.widths[idx]));
+  const taken = (idx: number) => {
+    if (item.inDelays[idx] >= 0) return comps[item.inDelays[idx]].outputs[0];
+    const p = fc.inputs[idx];
+    return p && { ...p, ...(lag?.port(p.id, `${fc.id}/`) ?? { value: p.value, bits: p.bits }) };
+  };
+  // Built when first read (lazyInner), on every IC dirty: what the memo of an IC inside holds may be older than the
+  // last time it was written, since its view is built only when read
+  const all = (flat.allDirty ??= new Uint8Array(dirty.length).fill(1));
+  const inner = lazyInner(() => viewInner(flat, item, viewLevel(flat, item.level, comps, wires, all, lag, (idx) => portInput(taken(idx), item.widths[idx]))));
   // (a pure or stateless IC never oscillates inside, as the nested kernel runs it: its inner circuit has no loop)
-  const { oscillating: _o, ...state } = { ...o.state, subcircuitInternal: viewInner(flat, item, inner) };
+  const { oscillating: _o, ...state } = { ...o.state, subcircuitInternal: inner };
   return {
     ...o,
     inputs: o.inputs.map((p, k) => withValues(p, fc.inputs[k], own)),
-    outputs: o.outputs.map((p, k) => withValues(p, fc.inputs[nIn + k], own)),
+    // (an output behind a delay: what it drives, as the IC's output pin holds it, whatever else drives its net)
+    outputs: o.outputs.map((p, k) => withValues(p, item.outDelays[k] >= 0 ? comps[item.outDelays[k]].outputs[0] : fc.inputs[nIn + k], own)),
     state,
   };
 }

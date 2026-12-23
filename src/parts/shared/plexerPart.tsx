@@ -212,6 +212,10 @@ function compileSelector(comp: CircuitComponentInstance, k: KernelValues, io: Ke
     else if (kind === KIND_E) k.out(slot, 0, 0, 0, mask);
     else k.out(slot, 0, 0, 0, 0);
   };
+  // DEMUX / decoder: what the last evaluation drove (-1 before the first: every output is driven then). Nothing else
+  // drives a part's outputs, and a restart compiles the part again
+  let lastOthers = -1;
+  let lastHit = -1;
   return {
     eval(): boolean {
       // Blocked by the enable, or a select that is not fully defined: every output takes one value
@@ -246,10 +250,17 @@ function compileSelector(comp: CircuitComponentInstance, k: KernelValues, io: Ke
         dv = buf[1];
         de = buf[2];
       }
-      for (let i = 0; i < n; i++) {
-        if (i === hit) k.out(slots[i], dd, dv, 0, de);
-        else fillOut(slots[i], others);
-      }
+      if (others === lastOthers) {
+        // The other outputs hold `others` from the last evaluation: only the one hit then and the one hit now change
+        if (lastHit >= 0 && lastHit !== hit) fillOut(slots[lastHit], others);
+        if (hit >= 0) k.out(slots[hit], dd, dv, 0, de);
+      } else
+        for (let i = 0; i < n; i++) {
+          if (i === hit) k.out(slots[i], dd, dv, 0, de);
+          else fillOut(slots[i], others);
+        }
+      lastOthers = others;
+      lastHit = hit;
       return false;
     },
   };

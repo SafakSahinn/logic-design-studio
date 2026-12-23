@@ -5,6 +5,8 @@
 //   npm run bench:games -- --save=<file>     (bundle the tree as it is now into <file>, run nothing)
 //   npm run bench:games -- --ab=<file>       (A: the saved bundle, B: the tree as it is now; A, B, then B, A)
 // B/A: the median of the reps' ratios of B to A (each pair runs back to back, so it shares the load of the moment).
+// --cpu: compare the cycles a second of the process's own CPU time (less noisy on a loaded machine) instead of the
+// wall clock's.
 // Other options: --reps=5 --games=snake,blocks --warm=1700 --batches=60 --batch=170
 // Prints SKIP and exits with 0 when no clang is installed.
 import { spawnSync } from 'node:child_process';
@@ -50,11 +52,11 @@ if (!probe.available || (clang && probe.clang !== clang)) {
             // Every build and rep must leave the game in the same state
             if (!states.has(game)) states.set(game, res.state);
             if (res.state !== states.get(game)) throw new Error(`${key}: the game ended in state ${res.state}, not ${states.get(game)} as before`);
-            rates.set(key, [...(rates.get(key) ?? []), res.rate]);
-            console.log(`${key}: ${res.rate.toFixed(0)} cycles/s, state ${res.state}`);
+            rates.set(key, [...(rates.get(key) ?? []), opt.cpu ? res.cpuRate : res.rate]);
+            console.log(`${key}: ${res.rate.toFixed(0)} cycles/s (${res.cpuRate.toFixed(0)} a CPU second), state ${res.state}`);
           }
       const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
-      console.log(`median of ${reps}:`);
+      console.log(`median of ${reps}${opt.cpu ? ' (cycles a CPU second)' : ''}:`);
       for (const game of games) {
         const line = builds.map(([name]) => `${name || 'rate'} ${median(rates.get(`${game}${name && ' ' + name}`)).toFixed(0)}`).join('  ');
         // Each rep's B over its A (run one after the other, they share the machine's load): the median of those ratios

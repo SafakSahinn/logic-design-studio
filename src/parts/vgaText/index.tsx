@@ -40,6 +40,7 @@ import {
   type TextConfig,
 } from './model';
 import { t } from './text';
+import { edgeByKey } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -143,6 +144,7 @@ registerPart({
       set: (c, v) => reconfigure(c, { scale: Number(v) }),
     },
   ],
+  edge: edgeByKey({ clk: 'clock', we: 'level', rs: 'level', addr: 'level', data: 'level', px: 'level', py: 'level' }),
   // A run is a rising edge only when the clock went 0 -> 1 (the first evaluation is no edge): on it the frame count
   // follows PY and a bus write runs (WE = 1; an unwired WE or RS reads 0, an unwired ADDR / DATA 0, an undefined one
   // writes nothing). The colour outputs follow PX / PY on every run (undefined: black)

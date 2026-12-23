@@ -30,6 +30,7 @@ import { hasTtlHdl, renderTtlModule, ttlHdlPorts, ttlOutputDeps } from './hdl';
 import type { TtlType } from './ids';
 import { configureTtlPins, getTtlConfig, placeTtlPins, ttlPinKeyOf, ttlPinPoints } from './model';
 import { ttlDelay } from './delays';
+import { ttlEdge } from './edge';
 import { drawTtlBody } from './draw';
 import { chipTexts, t, ttlTitle } from './text';
 import { ttlTransistors } from './transistors';
@@ -153,6 +154,8 @@ function ttlPart(chip: TtlChip): PartDefinition {
       const p = comp.outputs[i];
       return ttlDelay(chip.id, p ? ttlPinOfKey(ttlPinKeyOf(comp, p)) : 0);
     },
+    // The roles of the inputs of a chip that is not pure (its clocks, clears, ...)
+    edge: !chip.seq && !chip.expire && !chip.inout ? undefined : ttlEdge(chip),
     simulate,
     // The kernel runs the chip's own simulate (not the monostable: it reads the live run clock)
     kernel: chip.expire ? undefined : { compile: compileSimulate(simulate, !!chip.seq) },

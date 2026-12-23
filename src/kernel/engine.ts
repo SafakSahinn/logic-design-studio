@@ -1129,12 +1129,15 @@ export class KernelEngine {
     // What the drivers of those nets drive, on their threads (every member of a dirty thread is among the nets)
     for (let i = 0; i < assignN; i++) {
       const ni = this.toAssign[i];
+      const from = this.drvStart[ni];
+      const to = this.drvStart[ni + 1];
+      // (a net nothing drives adds nothing to its threads: a splitter's side, the usual case)
+      if (from === to) continue;
       let a0 = 0;
       let a1 = 0;
       let aE = 0;
       let aX = 0;
-      const to = this.drvStart[ni + 1];
-      for (let k = this.drvStart[ni]; k < to; k++) {
+      for (let k = from; k < to; k++) {
         const j = this.drvSlot[k];
         const d = this.sd[j];
         const v = this.sv[j];
@@ -1389,11 +1392,13 @@ export class KernelEngine {
       }
     }
     this.logging = false;
+    // (the inner settle first: an output port it changes reaches the input ports of the ICs after it, which the nested
+    // kernel's last evaluation of them did not see either)
+    if (!settled && this.flat) this.settleInside();
     if (this.lastWave) {
       this.lastWave = false;
       if (!settled) this.noteLag();
     }
-    if (!settled && this.flat) this.settleInside();
     this.settledRun = settled;
     if (settled) {
       osc = undefined;
@@ -1490,6 +1495,15 @@ export class KernelEngine {
     }
   }
 
+  /**
+   * What a pin or wire (by its flat id) on net ni shows after a run stopped at its limit: the lagging value when it is
+   * on the inner side of an input port the net joins (FlatCircuit.inPrefixes), else none (it shows the net)
+   */
+  private lagOf(lag: Map<number, PinView>, ni: number | undefined, id: string): PinView | undefined {
+    const l = ni === undefined ? undefined : lag.get(ni);
+    return l && this.flat!.inPrefixes.get(ni!)?.some((p) => id.startsWith(p)) ? l : undefined;
+  }
+
   /** The part's state says it oscillates (an IC's from its last evaluation) */
   private oscillatingPart(ci: number): boolean {
     const kp = this.kparts[ci];
@@ -1519,11 +1533,9 @@ export class KernelEngine {
       this.wires,
       dirty,
       lag && {
-        wire: (wi) => lag.get(this.wireNet[wi]),
-        pin: (id) => {
-          const ni = this.netOfPin.get(id);
-          return ni === undefined ? undefined : lag.get(ni);
-        },
+        wire: (wi) => this.lagOf(lag, this.wireNet[wi], this.wires[wi].id),
+        pin: (id) => this.lagOf(lag, this.netOfPin.get(id), id),
+        port: (id, inner) => this.lagOf(lag, this.netOfPin.get(id), inner),
       },
     );
     dirty.fill(0);
@@ -1615,10 +1627,21 @@ export class KernelEngine {
       this.writeNet(ni, false);
     }
     this.staleNetN = 0;
-    if (states) this.kparts.forEach((kp, ci) => kp?.writeState?.(this.components[ci].state));
+    if (states) {
+      // (the parts with a state to write, listed again after the parts are compiled anew)
+      if (this.writersOf !== this.kparts) {
+        this.writersOf = this.kparts;
+        this.writers = Int32Array.from(this.kparts.flatMap((kp, ci) => (kp?.writeState ? [ci] : [])));
+      }
+      const ws = this.writers;
+      for (let i = 0; i < ws.length; i++) this.kparts[ws[i]]!.writeState!(this.components[ws[i]].state);
+    }
   }
 
   // ---- For an IC (ic.ts): the outer circuit's side and the inner circuit's
+
+  private writers = new Int32Array(0);
+  private writersOf: (KernelPart | undefined)[] | undefined;
 
   /** The tick and time of the current run */
   frozen(): { tick: number; now: number } {
@@ -1826,6 +1849,7 @@ export class KernelEngine {
     if (hook && 'compile' in hook) {
       const was = this.kparts[ci];
       this.kparts[ci] = hook.compile(this.components[ci], this.values, this.ios[ci]);
+      this.writersOf = undefined;
       if (was?.flat || this.kparts[ci]?.flat) this.flatten();
       if (was?.quiet || this.kparts[ci]?.quiet) this.listReaders();
     }
@@ -1866,6 +1890,14 @@ export class KernelEngine {
   /** The kernel runs a flat circuit (flatten.ts): its own lists are not the app's (view()) */
   isFlat(): boolean {
     return !!this.flat;
+  }
+
+  /**
+   * A new IC with state inside stays nested here until a run gave it an inner state (flatten.ts FlatCircuit.fresh): a
+   * runner compiles the circuit again from what the run handed out, so that it flattens
+   */
+  compilesAgain(): boolean {
+    return !!this.flat?.fresh;
   }
 
   /** A full start from the objects as they stand (they are written first; the parts keep their evaluators) */
@@ -1987,14 +2019,17 @@ export function createKernelRunner(): KernelRunner {
   let warm = 0;
   let handed: { components: C[]; wires: W[] } | null = null;
   let last: { components: C[]; wires: W[] } | null = null;
+  // The kernel ran with a new IC kept nested (KernelEngine.compilesAgain): the next resume compiles again
+  let again = false;
   const current = (): KernelEngine => {
     if (!engine) throw new Error('KernelRunner: resume() first');
     return engine;
   };
   return {
     resume(components, wires) {
-      if (engine && handed && handed.components === components && handed.wires === wires) return true;
+      if (engine && !again && handed && handed.components === components && handed.wires === wires) return true;
       handed = null;
+      again = false;
       limit = components.length + 10;
       touched.clear();
       engine = KernelEngine.compile(components, wires);
@@ -2013,6 +2048,7 @@ export function createKernelRunner(): KernelRunner {
       else e.restart();
       touched.clear();
       const r = e.run(limit, true);
+      if (e.compilesAgain()) again = true;
       // (a flat circuit: the app's lists, built when read)
       if (!e.isFlat()) return r;
       const { components: _c, wires: _w, ...flags } = r;

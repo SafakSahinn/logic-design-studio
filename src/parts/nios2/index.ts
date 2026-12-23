@@ -35,6 +35,7 @@ import {
 import { entryOf } from './program';
 import { cpuRuntime, peekCpu, syncCpus } from './runtime';
 import { haltText, hex, runStateText, t } from './text';
+import { edgeByKey, family } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -134,6 +135,7 @@ registerPart({
   draw: drawNios2,
   // Talks to the other parts of its system through a run-time object shared with them
   volatile: true,
+  edge: edgeByKey({ reset: 'async', clock: 'clock', done: 'level', result: 'level' }, (k) => (family(k, 'irq') ? 'level' : undefined)),
   simulate(comp, ctx) {
     const s = cpuState(comp);
     const reset = ctx.raw[0];

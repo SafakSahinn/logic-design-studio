@@ -30,6 +30,7 @@ import {
   uartRunOf,
 } from './model';
 import { t } from './text';
+import { edgeByKey } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -129,6 +130,7 @@ registerPart({
     },
     { key: 'uartWindow', kind: 'editor', singleOnly: true, editor: OpenTerminalWindowRow, get: () => '' },
   ],
+  edge: edgeByKey({ din: 'level', wr: 'level', rd: 'level', clk: 'clock', rst: 'async', rx: 'level' }),
   simulate: simulateUart,
   kernel: { compile: compileSimulate(simulateUart, true) },
   resetState(comp) {

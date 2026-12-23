@@ -105,25 +105,76 @@ export function compileRegister(comp: CircuitComponentInstance, k: KernelValues,
   // (setRegisterEdgeOnce) an edge-triggered register whose clock level alone changed is not evaluated again
   const edgeOnce = registerEdgeOnce && mode !== 'high' && mode !== 'low';
   if (type === 'register') {
-    let s = toPlanes(comp.state.seqBits, w);
+    // The register runs on every clock edge: its evaluation keeps the stored planes in numbers and reads its pins
+    // directly, allocating nothing (as acts, one and data above)
+    const s0 = toPlanes(comp.state.seqBits, w);
+    let sd = s0.d;
+    let sv = s0.v;
+    let sz = s0.z;
+    let se = s0.e;
+    const clkNet = nIn > 1 ? nets[1] : -2;
+    const clrNet = nIn > 2 ? nets[2] : -2;
+    const enNet = nIn > 3 ? nets[3] : -2;
+    const dataNet = nIn > 0 ? nets[0] : -2;
+    const dataMask = nIn > 0 ? widthMask(Math.min(pinW[0], 32)) & mask : 0;
+    const pad = mask & ~dataMask;
+    const outSlot = slots.length > 0 ? slots[0] : -1;
+    const bit = (net: number): BitCode => (net === -2 ? BIT_X : readBit(k, net));
+    const rising = mode !== 'falling' && mode !== 'high' && mode !== 'low';
+    let driven = false;
     return {
       // On an edge the data and the enable are read only when the clock changes
       quiet: mode === 'high' || mode === 'low' ? undefined : [0, 3],
       eval(): boolean {
         evaluated = true;
-        const a = acts(1);
-        let next = s;
-        if (one(2) === 1) next = zeros(mask);
-        else if (a && one(3) !== 0) next = data(0);
-        const changed = (clkChanged && !edgeOnce) || !samePlanes(s, next);
-        s = next;
-        out(0, s);
-        return changed;
+        const clk = bit(clkNet);
+        const prev = last === -1 ? clk : last;
+        const clkNew = last !== clk;
+        last = clk;
+        const a = rising ? prev === 0 && clk === 1 : mode === 'falling' ? prev === 1 && clk === 0 : mode === 'high' ? clk === 1 : clk === 0;
+        let nd = sd;
+        let nv = sv;
+        let nz = sz;
+        let ne = se;
+        if (bit(clrNet) === 1) {
+          nd = mask;
+          nv = 0;
+          nz = 0;
+          ne = 0;
+        } else if (a && bit(enNet) !== 0) {
+          // data(0): bits past the pin (or a missing pin) are 0
+          nz = 0;
+          if (dataNet === -2) {
+            nd = mask;
+            nv = 0;
+            ne = 0;
+          } else if (dataNet < 0) {
+            nd = pad;
+            nv = 0;
+            ne = 0;
+          } else {
+            const d = k.d[dataNet] & dataMask;
+            nd = d | pad;
+            nv = k.v[dataNet] & d;
+            ne = k.e[dataNet] & dataMask & ~d;
+          }
+        }
+        const stored = nd !== sd || nv !== sv || nz !== sz || ne !== se;
+        sd = nd;
+        sv = nv;
+        sz = nz;
+        se = ne;
+        // (the output holds the stored value once driven: nothing else drives it, a restart compiles the part again)
+        if (outSlot >= 0 && (stored || !driven)) {
+          k.out(outSlot, sd, sv, sz, se);
+          driven = true;
+        }
+        return stored || (clkNew && !edgeOnce);
       },
       writeState(state) {
         if (!evaluated) return;
         state.lastClk = codeValue(last);
-        state.seqBits = toBits(s, w);
+        state.seqBits = toBits({ d: sd, v: sv, z: sz, e: se }, w);
       },
     };
   }

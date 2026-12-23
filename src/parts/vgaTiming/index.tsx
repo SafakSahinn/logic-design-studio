@@ -29,6 +29,7 @@ import {
   type VgaGenConfig,
 } from './model';
 import { t } from './text';
+import { edgeByKey } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -165,6 +166,7 @@ registerPart({
       },
     },
   ],
+  edge: edgeByKey({ clk: 'clock', rst: 'async' }),
   // A run is a rising edge only when the clock went 0 -> 1 (the first evaluation is no edge). On it the counters
   // step, or go back to 0 when RST is 1 (an unwired RST never resets). The outputs follow the counters
   simulate(comp, ctx) {
