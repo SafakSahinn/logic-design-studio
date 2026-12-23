@@ -23,6 +23,7 @@
 import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import { getPart } from '../parts';
+import { topologyOf } from '../utils/circuitEngine';
 import { getSubcircuitDefinition, isPortDriver, openSubcircuitTimed, subcircuitPortWidth } from '../utils/subcircuitManager';
 
 type C = CircuitComponentInstance;
@@ -68,6 +69,8 @@ interface Out {
   wires: W[];
   /** Inner circuits placed so far (each takes the next offset) */
   placed: number;
+  /** The ports' joins: the outer pin (flat id), the IC's inner prefix, an input port, the port's width */
+  joins: { pin: string; prefix: string; input: boolean; width: number }[];
 }
 
 /** The bits an input port takes from a pin (ic.ts portInput) */
@@ -111,9 +114,32 @@ function movedWire(w: W, prefix: string, off: number): W {
 /** The circuit with its ICs flattened, or undefined when it has none or one cannot be flattened */
 export function flattenIcs(components: C[], wires: W[]): FlatCircuit | undefined {
   if (!components.some((c) => c.type === IC_TYPE)) return undefined;
-  const out: Out = { comps: [], wires: [], placed: 0 };
+  const out: Out = { comps: [], wires: [], placed: 0, joins: [] };
   const level = flatLevel(components, wires, '', 0, [], out, new Map());
-  return level && { components: out.comps, wires: out.wires, level };
+  return level && joinsHold(out) ? { components: out.comps, wires: out.wires, level } : undefined;
+}
+
+/**
+ * Every join gives what the port gave: its net is as wide as the port (an inner pin that takes its net's width may
+ * sit on a wider net), the net of an input port has no driver inside the IC and the net of an output port none
+ * outside it (else a join would short what the port kept apart), and no IC joins one net twice
+ */
+function joinsHold(out: Out): boolean {
+  const topology = topologyOf(out.comps, out.wires);
+  const pinIds = out.comps.flatMap((c) => [...c.inputs, ...c.outputs].map((p) => p.id));
+  const joined = new Map<number, Set<string>>();
+  for (const j of out.joins) {
+    const ni = topology.netOfPin.get(j.pin);
+    if (ni === undefined) return false;
+    const net = topology.nets[ni];
+    if (net.width !== j.width) return false;
+    const ics = joined.get(ni) ?? new Set<string>();
+    if (ics.has(j.prefix)) return false;
+    ics.add(j.prefix);
+    joined.set(ni, ics);
+    for (const k of net.drivers) if (pinIds[k].startsWith(j.prefix) === j.input) return false;
+  }
+  return true;
 }
 
 /** One circuit into the flat lists (prefix '': the top level); `ports`: its input parts on ports, by index, to their port */
@@ -168,8 +194,10 @@ function flatIc(c: C, prefix: string, off: number, stack: readonly string[], out
   const innerPrefix = `${prefix}${c.id}/`;
   const innerOff = ++out.placed * SPAN;
   const joins: W[] = [];
-  const join = (outerPin: CircuitPin, innerComp: C, innerPin: CircuitPin, name: string) =>
+  const join = (outerPin: CircuitPin, innerComp: C, innerPin: CircuitPin, name: string) => {
+    out.joins.push({ pin: prefix + outerPin.id, prefix: innerPrefix, input: name.startsWith('in'), width: (outerPin.width ?? 1) });
     joins.push({ id: `${innerPrefix}~${name}`, fromCompId: prefix + c.id, fromPinId: prefix + outerPin.id, toCompId: innerPrefix + innerComp.id, toPinId: innerPrefix + innerPin.id, value: 0 });
+  };
   const ports = new Map<number, number>();
   for (let idx = 0; idx < inPorts.length; idx++) {
     const w = widths[idx];
