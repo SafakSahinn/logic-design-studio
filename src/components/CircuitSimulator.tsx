@@ -247,6 +247,11 @@ const isKnownPart = (c: CircuitComponentInstance | null | undefined): c is Circu
   !!c && !!COMPONENT_CATALOG[c.type] && Array.isArray(c.inputs) && Array.isArray(c.outputs);
 
 /** Parts whose contents the hex editor opens */
+// The parts the scans below look for inside ICs (icMayHold: an IC that cannot hold one is not opened)
+const isTtlChipType = (type: string): boolean => !!ttlChipOf(type);
+const wakesOnClock = (type: string): boolean => !!getPart(type)?.wakeAt;
+const isToneGeneratorType = (type: string): boolean => type === 'toneGenerator';
+
 const HEX_EDITABLE_TYPES = new Set<ComponentType>(['ram', 'rom', 'dualRam']);
 /** What a user looks at and presses: a preset too big to show whole opens framed on these (frameCircuit) */
 const FRAMED_PART_TYPES = new Set<string>(['dotMatrix', 'rgbVideo', 'vgaMonitor', 'vgaText', 'graphics3d', 'tileSprite', 'terminal', 'tty', 'hexDigit', 'sevenSegment', 'sevenSegmentSmall', 'ledBar', 'led', 'ledSmall', 'rgbLed', 'pushbutton', 'pushbuttonSmall', 'joystick', 'buzzer', 'keyboard', 'asciiKeyboard']);
@@ -286,6 +291,7 @@ import { DebugRoleBadge, DebugRoleItems, DebugRoleMenu } from '../rv32iDebug/ui/
 import { DesktopLeftToolbox, type DesktopToolboxActions } from './DesktopLeftToolbox';
 import { DesktopRibbon, type DesktopRibbonActions } from './DesktopRibbon';
 import { ClockBudget } from './clockBudget';
+import { icMayHold } from '../utils/icContents';
 import {
   runCircuitTestbench,
   generateExhaustiveTestVector,
@@ -1650,7 +1656,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         const chip = ttlChipOf(c.type);
         const t = chip ? ttlNextDeadline(chip, c.state.ttlSeq) : undefined;
         if (t !== undefined && t < soonest) soonest = t;
-        if (c.state.subcircuitInternal) scan(c.state.subcircuitInternal.components);
+        if (c.state.subcircuitInternal && icMayHold(c, isTtlChipType)) scan(c.state.subcircuitInternal.components);
       }
     };
     scan(components);
@@ -1688,7 +1694,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       for (const c of list) {
         const t = getPart(c.type)?.wakeAt?.(c, top, now);
         if (t !== undefined && t < soonest) soonest = t;
-        if (c.state.subcircuitInternal) scan(c.state.subcircuitInternal.components, false);
+        if (c.state.subcircuitInternal && icMayHold(c, wakesOnClock)) scan(c.state.subcircuitInternal.components, false);
       }
     };
     scan(components, true);
@@ -2580,7 +2586,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       // whole circuit, run for every clock batch
       const sounding = (list: CircuitComponentInstance[]): boolean =>
         list.some((c) =>
-          c.type === 'toneGenerator' ? toneGeneratorSounding(c) : c.type === 'subcircuit' && !!c.state.subcircuitInternal && sounding(c.state.subcircuitInternal.components)
+          c.type === 'toneGenerator' ? toneGeneratorSounding(c) : c.type === 'subcircuit' && !!c.state.subcircuitInternal && icMayHold(c, isToneGeneratorType) && sounding(c.state.subcircuitInternal.components)
         );
       const reached = sounding(components) ? partsReachedFrom(components, wires, fast) : new Set<string>();
       const walk = (list: CircuitComponentInstance[], path: string, silent: boolean) => {
@@ -2594,7 +2600,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             const g = getToneGeneratorConfig(c);
             const st = c.state;
             want.set(path + c.id, { key: [st.buzzerHz, st.buzzerVol, st.buzzerPw, g.wave, g.channel, g.smoothLevel, g.smoothWidth].join('|'), comp: c });
-          } else if (c.type === 'subcircuit' && c.state.subcircuitInternal) {
+          } else if (c.type === 'subcircuit' && c.state.subcircuitInternal && icMayHold(c, isToneGeneratorType)) {
             walk(c.state.subcircuitInternal.components, `${path}${c.id}/`, silent || (path === '' && reached.has(c.id)));
           }
         }

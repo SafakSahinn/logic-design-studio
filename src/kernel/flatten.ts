@@ -175,6 +175,8 @@ export interface FlatCircuit {
   fresh: boolean;
   partOwner: Int32Array;
   wireOwner: Int32Array;
+  /** Every flattened IC marked dirty (an IC's inside built when read: lazyInner), made at the first view */
+  allDirty?: Uint8Array;
 }
 
 /** A pin's value and bits */
@@ -651,6 +653,21 @@ function viewLevel(flat: FlatCircuit, level: Level, comps: readonly C[], wires: 
   return { components, wires: ws };
 }
 
+/**
+ * An IC's inner state (state.subcircuitInternal) that builds its parts and wires when either is first read, then keeps
+ * them: a hand-out builds no IC's inside that nothing reads (the canvas reads only the open IC, a probe or the
+ * chronogram inside one). It reads the flat objects as they stand then: the kernel writes them only in its next view
+ * or write-back, so a read before that gives what the hand-out held, a later one the newer values
+ */
+function lazyInner(build: () => { components: C[]; wires: W[] }): { components: C[]; wires: W[] } {
+  let built: { components: C[]; wires: W[] } | undefined;
+  const get = () => (built ??= build());
+  const inner = {} as { components: C[]; wires: W[] };
+  Object.defineProperty(inner, 'components', { enumerable: true, get: () => get().components });
+  Object.defineProperty(inner, 'wires', { enumerable: true, get: () => get().wires });
+  return inner;
+}
+
 /** An inner circuit's view: the last one when every part and wire in it is its last view */
 function viewInner(flat: FlatCircuit, item: Extract<Item, { kind: 'ic' }>, inner: { components: C[]; wires: W[] }): { components: C[]; wires: W[] } {
   const key = item.level;
@@ -685,9 +702,12 @@ function viewItem(flat: FlatCircuit, item: Item, comps: readonly C[], wires: rea
     const p = fc.inputs[idx];
     return p && { ...p, ...(lag?.port(p.id, `${fc.id}/`) ?? { value: p.value, bits: p.bits }) };
   };
-  const inner = viewLevel(flat, item.level, comps, wires, dirty, lag, (idx) => portInput(taken(idx), item.widths[idx]));
+  // Built when first read (lazyInner), on every IC dirty: what the memo of an IC inside holds may be older than the
+  // last time it was written, since its view is built only when read
+  const all = (flat.allDirty ??= new Uint8Array(dirty.length).fill(1));
+  const inner = lazyInner(() => viewInner(flat, item, viewLevel(flat, item.level, comps, wires, all, lag, (idx) => portInput(taken(idx), item.widths[idx]))));
   // (a pure or stateless IC never oscillates inside, as the nested kernel runs it: its inner circuit has no loop)
-  const { oscillating: _o, ...state } = { ...o.state, subcircuitInternal: viewInner(flat, item, inner) };
+  const { oscillating: _o, ...state } = { ...o.state, subcircuitInternal: inner };
   return {
     ...o,
     inputs: o.inputs.map((p, k) => withValues(p, fc.inputs[k], own)),
