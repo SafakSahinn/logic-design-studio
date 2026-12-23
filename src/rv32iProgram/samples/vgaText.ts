@@ -9,11 +9,9 @@ export const VGA_TEXT_C = String.raw`// VGA Text: a 20 x 15 text screen on a VGA
 #define FG VGA_WHITE
 #define BG VGA_BLUE
 
-#ifdef LDS_TEST
+// the counter steps every TICK clock cycles: about once a second at the few thousand cycles a second the console
+// reaches on the canvas
 #define TICK 2000u
-#else
-#define TICK 50000u
-#endif
 
 static const char *const items[] = {"Count up", "Count down", "Stop", "Zero", "Colours"};
 #define ITEMS 5u
