@@ -70,16 +70,16 @@ Appendices: the RV32I memory map and `lds.h` functions; wire colour legend.
 
 ## Screenshots
 
-All taken at 1440 x 900 CSS pixels with device scale 2 (crisp in print), light theme unless noted, in both UI
-languages. File names (in `img/tr/` and `img/en/`):
+All taken from the desktop (Electron) build at 1440 x 900 CSS pixels with device scale 2 (crisp in print), light
+theme unless noted, in both UI languages, with the component library hidden unless the picture is about it. File names (in `img/tr/` and `img/en/`):
 
 | File | State |
 | --- | --- |
 | `window-empty.png` | first launch, empty canvas (light) |
 | `window-dark.png` | half adder in the dark theme |
 | `menu-file.png`, `menu-simulation.png`, `menu-tools.png` | the menus opened |
-| `first-and.png` | two switches, an AND gate and an LED, wired, one switch on |
-| `half-adder.png` | preset `half_adder`, running |
+| `palette.png` | the quick-add window (`/`) searching for `xor` |
+| `half-adder.png`, `half-adder-on.png` | preset `half_adder`, running; both switches on |
 | `attributes.png` | a part selected, its attributes panel shown |
 | `palette.png` | the quick-add palette with a search |
 | `counter.png` | preset `counter_hex_demo` running |
@@ -88,13 +88,14 @@ languages. File names (in `img/tr/` and `img/en/`):
 | `scope.png` | oscilloscope panel under a running counter |
 | `fsm.png`, `testbench.png`, `stats.png`, `base.png`, `datasheet.png` | the other analysis tools |
 | `bus.png`, `ram.png`, `hex-editor.png` | `bus_split_join`, `ram_memory_demo`, hex memory editor |
-| `packager.png`, `appearance.png` | IC packager, appearance editor |
+| `packager.png`, `appearance.png`, `ic-inside.png` | IC packager, appearance editor, inside the RV32I ALU chip |
 | `hdl.png`, `fpga.png` | HDL window (Verilog), FPGA board map |
 | `rv32i.png` | preset `rv32i_template` |
-| `program.png` | C / C++ program window with a sample |
+| `program.png`, `program-compiled.png` | C / C++ program window with the `hello` sample, before and after compiling |
 | `debugger.png` | RV32I debugger stopped at a breakpoint |
 | `game.png` | `rv32i_game` running Snake |
 | `brick.png`, `vga.png`, `uart.png` | `rv32i_brick_6`, `vga_text_demo`, `terminal_uart_hello` |
+| `tilesprite.png`, `graphics3d.png`, `media.png`, `toolbox.png` | `tilesprite_seaside_demo`, `graphics3d_shapes_demo`, Media to memory, the open component library |
 | `skeleton.png`, `own-isa.png` | `rv32i_skeleton`, Own processor program window on `own_isa_cpu` |
 | `preferences.png`, `shortcuts.png` | Preferences window, shortcuts guide |
 
