@@ -640,6 +640,11 @@
       "description": "The complete handheld brick game: the 10 x 20 field, the 4 x 4 NEXT matrix (slots 20-23), SCORE, HI-SCORE, LEVEL and LINES digits, six buttons and a buzzer, all on the RV32I CPU's memory-mapped I/O, no graphics chip. The device clock runs at 5 kHz; the game runs 30 frames a second. The ROM already holds the sample \"Brick 6: Brick Game\" compiled, so it plays at once: START begins, LEFT / RIGHT choose the level first.",
       "labels": {}
     },
+    "rv32i_color_blocks": {
+      "name": "Color Blocks (RV32I + Tile & Sprite)",
+      "description": "A colour falling-blocks game on the RV32I Game Console: the tile and sprite graphics processor is attached through the expansion bus as in \"RV32I + Tile & Sprite\" (slot 2, 0xF000_1400; ADDR = EXP_A widened to 13 bits, WE = CS2 AND EXP_WR, DOUT widened onto EXP_Q2). The well, its frame and the text are tiles of the chip's map, the falling piece is 4 sprites, each piece has its own colour. The clock runs at its own 5 kHz: the game runs 30 frames a second (166 cycles a frame) and the chip's beam draws 2 lines a clock, a new picture every 132 cycles. The ROM already holds the sample \"Color Blocks\" compiled, so it plays at once: LEFT / RIGHT choose the starting level, A starts and turns, B drops, DOWN falls faster, UP pauses. Guide: docs/color-blocks.md.",
+      "labels": {}
+    },
     "own_isa_cpu": {
       "name": "LDS-16 Processor (own instruction set)",
       "description": "A single-cycle 16-bit processor with its own instruction set (not RISC-V): 8 registers (r0 = 0), 4K-word instruction ROM (IMEM), 32K-word data RAM (DMEM), word-addressed. MMIO: 0xFF00 TTY, 0xFF01 hex display, 0xFF02 EXIT (halts), 0xFF03 switches. It runs a demo that greets on the TTY and counts on the display. Open Tools > Own processor program… to edit its ISA description and write assembly or C for it.",

@@ -640,6 +640,11 @@
       "description": "Tam el tipi tuğla oyunu: 10 x 20 alan, 4 x 4 NEXT matrisi (20-23. yuvalar), SCORE, HISCORE, LEVEL ve LINES haneleri, altı düğme ve buzzer; hepsi RV32I işlemcinin bellek eşlemeli G/Ç'sinde, grafik yongası yok. Cihaz saati 5 kHz; oyun saniyede 30 kare çalışır. ROM, \"Tuğla 6: Tuğla Oyunu\" örneğinin derlenmiş halini taşıyor, oyun hemen oynanır: START başlatır, önce LEFT / RIGHT seviyeyi seçer.",
       "labels": {}
     },
+    "rv32i_color_blocks": {
+      "name": "Renkli Bloklar (RV32I + Karo ve Sprite)",
+      "description": "RV32I Oyun Konsolunda renkli bir düşen bloklar oyunu: karo ve sprite grafik işlemcisi genişleme yoluna \"RV32I + Karo ve Sprite\" hazır devresindeki gibi bağlıdır (yuva 2, 0xF000_1400; ADDR = 13 bite genişletilmiş EXP_A, WE = CS2 VE EXP_WR, genişletilmiş DOUT EXP_Q2'ye). Kuyu, çerçevesi ve yazılar çipin haritasındaki karolardır, düşen parça 4 sprite'tır, her parçanın kendi rengi vardır. Saat kendi 5 kHz hızında çalışır: oyun saniyede 30 kare çalışır (kare başına 166 çevrim), çipin taraması her saatte 2 satır çizer, her 132 çevrimde yeni bir görüntü. ROM, \"Renkli Bloklar\" örneğinin derlenmiş halini zaten taşıyor, oyun hemen oynanır: LEFT / RIGHT başlangıç seviyesini seçer, A başlatır ve döndürür, B bırakır, DOWN hızlı düşürür, UP duraklatır. Rehber: docs/color-blocks.tr.md.",
+      "labels": {}
+    },
     "own_isa_cpu": {
       "name": "LDS-16 İşlemci (kendi komut seti)",
       "description": "Kendi komut seti olan (RISC-V değil) tek çevrimli 16 bitlik bir işlemci: 8 yazmaç (r0 = 0), 4K sözcüklük komut ROM'u (IMEM), 32K sözcüklük veri RAM'i (DMEM), sözcük adresli. MMIO: 0xFF00 TTY, 0xFF01 hex ekran, 0xFF02 EXIT (durdurur), 0xFF03 anahtarlar. TTY'de selam veren ve ekranda sayan bir demo çalıştırır. Komut seti tanımını düzenlemek, assembly ya da C yazmak için Araçlar > Kendi işlemci programı… penceresini aç.",
