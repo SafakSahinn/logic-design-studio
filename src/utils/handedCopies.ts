@@ -55,9 +55,12 @@ function samePins(a: CircuitPin[], b: CircuitPin[]): boolean {
 const PART_SKIP: Record<string, true> = { inputs: true, outputs: true, state: true };
 
 /** The part as `prev` holds it (prev a copy of an earlier hand-out) */
-function samePart(c: C, prev: C): boolean {
+export function samePart(c: C, prev: C): boolean {
   return c.id === prev.id && sameFields(c, prev, true, PART_SKIP) && samePins(c.outputs, prev.outputs) && samePins(c.inputs, prev.inputs) && sameFields(c.state, prev.state, true);
 }
+
+/** The wire as `prev` holds it */
+export const sameWire = (w: W, prev: W): boolean => w.id === prev.id && sameFields(w, prev, true);
 
 const copyPart = (c: C): C => ({ ...c, inputs: c.inputs.map((p) => ({ ...p })), outputs: c.outputs.map((p) => ({ ...p })), state: { ...c.state } });
 
@@ -75,7 +78,7 @@ export function handCopies(components: readonly C[], wires: readonly W[], prev: 
   const outW = new Array<W>(wires.length);
   for (let i = 0; i < wires.length; i++) {
     const w = wires[i], p = pw?.[i];
-    outW[i] = p !== undefined && w.id === p.id && sameFields(w, p, true) ? p : { ...w };
+    outW[i] = p !== undefined && sameWire(w, p) ? p : { ...w };
   }
   return { components: outC, wires: outW };
 }

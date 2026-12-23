@@ -12,12 +12,15 @@ import { videoRgb, VIDEO_PAGE_SIZE } from '../../src/parts/rgbVideo/model';
 import type { Rv32iTemplate } from '../../src/presets/rv32i/template';
 import { RV32I_GAME_SCREEN } from '../../src/presets/rv32i/memoryMap';
 import { rv32iHaltOf, type Rv32iHalt } from '../../src/rv32iProgram/halt';
+import { setKernelFlattenIcs } from '../../src/kernel/flatten';
 import { isRv32iReset, rv32iImageFromElf, withRv32iImage } from '../../src/rv32iProgram/load';
 import { setRegisterEdgeOnce } from '../../src/parts/shared/memoryRegisterKernel';
 
 type C = CircuitComponentInstance;
-// LDS_REGISTER_EDGE_ONCE=1: an edge-triggered register is not evaluated again for its clock level alone (experiment)
-if (process.env.LDS_REGISTER_EDGE_ONCE === '1') setRegisterEdgeOnce(true);
+// LDS_REGISTER_EDGE_ONCE=0: the register edge-once rule off (on by default)
+if (process.env.LDS_REGISTER_EDGE_ONCE) setRegisterEdgeOnce(process.env.LDS_REGISTER_EDGE_ONCE !== '0');
+// LDS_FLATTEN_ICS=0: ICs run nested; =stateful: every IC flattened, inexact (exact flattening is on by default, src/kernel/flatten.ts)
+if (process.env.LDS_FLATTEN_ICS) setKernelFlattenIcs(process.env.LDS_FLATTEN_ICS === 'stateful' ? 'stateful' : process.env.LDS_FLATTEN_ICS !== '0');
 const FAST = { timing: 'fast' } as const;
 
 interface Compiler {
