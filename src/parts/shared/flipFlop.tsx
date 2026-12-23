@@ -24,6 +24,7 @@ import {
   type KernelPart,
   type KernelValues,
 } from '../../kernel/types';
+import { kernelGateFast } from '../../kernel/gateFast';
 import { isHdlSignalName, vPowerUpGuard } from './hdlText';
 import en from './locales/memory.en.json';
 import tr from './locales/memory.tr.json';
@@ -130,8 +131,12 @@ function compileFlipFlop(comp: CircuitComponentInstance, _k: KernelValues, io: K
     ],
     state: Int32Array.of(stateCode(comp.state.q), stateCode(comp.state.qBar), stateCode(comp.state.lastClk), 0),
   };
+  // (kernelGateFast) an edge-triggered flip-flop's data and enable are quiet: without a clock edge they change nothing,
+  // and a change of its clock, clear or preset marks it anyway
+  const quiet = kernelGateFast() && (mode === 'rising' || mode === 'falling') ? [...Array(n).keys(), n + 3].filter((i) => i < comp.inputs.length) : undefined;
   return {
     flat,
+    quiet,
     writeState(state) {
       const st = flat.state!;
       if (!st[3]) return;

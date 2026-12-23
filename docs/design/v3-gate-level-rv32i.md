@@ -1,6 +1,6 @@
 # v3 roadmap: a gate-level RV32I template
 
-Status: roadmap and measurements only (no product code). Decision recorded earlier (KARAR 1): the v2 RV32I template
+Status: roadmap and measurements; Phase 4 research paths in the kernel behind a flag, off by default (section 11). Decision recorded earlier (KARAR 1): the v2 RV32I template
 stays at RTL level; v3 adds a template where every unit IC is opened down to logic gates and flip-flops, built from
 visible standard parts. Turkish summary: [v3-gate-level-rv32i.tr.md](v3-gate-level-rv32i.tr.md).
 
@@ -312,3 +312,107 @@ Wires: the generator emits plain pin-to-pin wires (no waypoints) and keeps the s
 **Left for P3:** PCU, DEC, IMM, BRU, LSU and BUS (and the optional top-level glue) at gate level from the library
 (EQ32, LT, ADD8, HA, MUX2x32 and MUX4 are there for them), the whole-core lockstep and a gate template with every
 unit at gate level.
+
+## 11. Phase 4 research: kernel paths for gate-level circuits (measured)
+
+Status: research prototype in the kernel, **behind a flag that is off by default** (`src/kernel/gateFast.ts`:
+`setKernelGateFast(true)`, or `LDS_KERNEL_GATE_FAST=1` in the environment of any test or benchmark). The flag is read
+when a kernel is compiled; with it off the kernel runs exactly as before.
+
+### 11.1 What the flag changes
+
+Where the time went with the flag off (ALU + REGS at gate level, counted per clock cycle, i.e. two runs):
+
+| Per cycle | Flag off | Flag on |
+| --- | ---: | ---: |
+| pure gate evaluations | 930 | 925 (all but ~6 on the fast path below) |
+| flip-flop evaluations (of which change their state) | 2 519 (1) | 23 single + 63 bank evaluations |
+| marks (parts put on the to-do lists) | 4 256 | 1 780 |
+| output slot writes through `setOne` | 6 000 | 84 |
+| net resolutions (`resolveNets` calls) | 996 | 71 |
+
+So the flip-flops were the largest item (992 flip-flops woken by both clock edges and by every change of the write
+data, while one register loads at most), then the per-gate event overhead. Four techniques, each exact by
+construction:
+
+1. **Bit-set scheduler.** The marked pure parts wait in bit sets of their places in the level order instead of a
+   binary heap; the settle loop takes the lowest set bit, which is the heap's order. O(1) marks, no sift.
+2. **Quiet flip-flop data (K2).** An edge-triggered flip-flop's data and enable inputs are quiet
+   (`KernelPart.quiet`, as the register's edge-once rule already does): without a clock edge they change nothing, and a
+   change of the clock, clear or preset still marks it.
+3. **Flip-flop banks (K2).** Flat flip-flops with the same trigger, clock, clear, preset and enable nets (a net nothing
+   drives counts as one constant, so each flip-flop's open preset does not split a bank) form a bank: a change of a
+   shared net marks the bank's first member once, and its evaluation reads the shared nets once. A member that does not
+   load only takes the clock level; a clean bank (every member evaluated since the last full start) that does not load
+   passes over all its members in one loop. In the register file: 31 banks of 32.
+4. **Fast 1-bit gate outputs (K4).** A 1-bit gate that alone drives a plain 1-bit net (no other driver, no pull, no
+   splitter) puts its new code on the net inside the settle loop, skipping the dirty list and `resolveNets`; a 1-bit
+   gate whose net a splitter joins does the same on its thread when nothing else drives that thread (the bus side), and
+   assigns the nets on it from their threads. Plain AND / OR of two or more inputs and two-input XOR are evaluated with
+   only the plane terms they need.
+
+Not done: **compiled gate islands (K3)**. The counts above show why it does not pay at this activity: a cycle
+evaluates ~925 of the 3 302 gates, in 4 of its ~9 settles. One straight-line evaluator over all gates would evaluate
+~13 000 gates a cycle (14x more) and would still have to write every changed net for the views and mark the readers
+outside the island; it would have to cost under ~6 ns a gate (writes included) to break even with the event path at
+~80 ns a gate evaluation. Per-unit islands only halve that. Bit-parallel slices (32 identical gates on the bits of the
+same buses as one word operation) would cut the count, but every input bit lives on its own 1-bit net, so each word
+costs 32 gathers; it needs a different net layout for gate-level buses and stays a design question. No native addon
+was tried: the remaining cost is spread over the event machinery (settle loop with the gate update ~18 %, gate
+evaluation ~16 %, net assignment ~16 %, marks ~15 %, net resolution for the other parts ~13 % of the kernel's profile),
+not one hot kernel a C++ port would speed up, and a call into native code per gate or per wave would cost more than it
+saves.
+
+### 11.2 Exactness
+
+With the flag on: `test:kernel-diff` 9 955 circuits on the kernel, **0 differ** (also the IC, flattening and runner
+checks); `test:fast-diff` matches its baseline; `test:engine` ok; `test:part-edge` OK; `test:rv32i` (units, lockstep,
+template) passes; `test:rv32i-games` all 21 jobs pass (the games end in the same states, including `bricks-engine`
+against the engine); the v3 prototype's lockstep (`run.mjs --check`, ALU + REGS at gate level) matches `Rv32imCore`
+on all seven programs. The v3 prototype's `units` job runs out of memory (4 GB and 12 GB heaps) **with the flag off
+too**, so it is a problem of that job on the 4 600-part ICs, not of these paths; it was not checked with the flag.
+
+### 11.3 Speed
+
+Headless, `node tests/v3-gate-level/run.mjs --ab --reps=5 --cycles=4000` (flag off and on alternating, median of 5,
+`V3_HANDS=20`), on a busy machine (other agents running):
+
+| Variant | Kernel parts | Off: cycles/s | On: cycles/s | Speed-up | hand() off / on |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RTL (v2) | 315 | 23 124 | 27 447 | 1.19x | 0.4 / 0.3 ms |
+| ALU at gate level | 1 448 | 7 616 | 11 653 | **1.53x** | 0.6 / 0.7 ms |
+| REGS at gate level | 3 435 | 3 308 | 10 746 | **3.25x** | 1.7 / 1.6 ms |
+| ALU + REGS at gate level | 4 568 | 2 354 | 6 580 | **2.80x** | 2.0 / 1.8 ms |
+
+Single runs earlier on a quieter moment gave ALU + REGS 2 400 - 3 650 cycles/s off and 8 100 - 11 900 on. The
+hand-out after a batch is ~2 ms in both modes (the lazy IC views of `eee7c5d` landed meanwhile; section 4.1's 12 - 21 ms
+are history); the flag does not touch it.
+
+Games on the RTL template, `npm run bench:games -- --env-ab=LDS_KERNEL_GATE_FAST=1 --reps=6` (A and B the same build,
+B with the flag): snake **+11.6 %**, blocks **+16.0 %** (median of the reps' ratios; noisy machine), same final
+states. The flag does not make normal circuits slower.
+
+### 11.4 Updated extrapolation
+
+Per kernel part and cycle, from the table: the combinational ALU costs ~0.044 us a part with the flag (0.078 off), the
+register file ~0.018 us (0.083 off). The remaining units add ~1 700 - 2 200 mostly combinational parts:
+
+| Where | Whole gate-level core, flag off | Whole gate-level core, flag on |
+| --- | ---: | ---: |
+| Headless, this busy machine | ~1.7 kHz | **~4 kHz** (3.5 - 4.5) |
+| Headless, quiet machine (x1.5 - 1.9, section 4.1) | ~3 kHz | **~6 - 8 kHz** |
+| GUI, simulation worker (~1/3 of headless, section 4.2) | ~1 kHz | ~2 - 2.7 kHz |
+
+So the flag brings the whole core from ~3 kHz to about **7 kHz headless** on a quiet machine: inside the 4.5 - 7.5 kHz
+the games need for 30 frames/s, but not the 10 kHz aimed at, and the GUI worker stays 2 - 3x short.
+
+### 11.5 Recommendation
+
+- Turn the flag on by default after one more review round: it is exact on every suite, makes the RTL games 10 - 15 %
+  faster and the gate-level prototype ~2.8x. Banks and quiet data help any circuit with many flip-flops, the fast gate
+  path any circuit of 1-bit gates.
+- The next lever is not more scheduling work but the shape of gate-level buses: per-bit nets joined by splitters cost
+  thread resolutions and keep 32 identical gates apart. A bus-aware layout (bit slices evaluated as words where 32
+  gates read the bits of the same buses) is the only route to 10 kHz+ that this measurement sees; measure it on P3's
+  real units before building it. The bus-width gate fallback of section 2 stays the safe option.
+- Fix the prototype `units` job's memory use before P3, so the unit tests can run on the full gate-level ICs.

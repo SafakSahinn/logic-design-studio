@@ -9,6 +9,8 @@
 //                                                    IC test (60 vectors) and the lockstep test on each gate variant
 //   node tests/v3-gate-level/run.mjs --library       library.ts, template.ts and memory.ts only (npm run test:v3-gates)
 //   node tests/v3-gate-level/run.mjs --cycles=8000 --reps=5
+//   node tests/v3-gate-level/run.mjs --ab            each variant with the kernel's gate paths off and on
+//                                                    (LDS_KERNEL_GATE_FAST, src/kernel/gateFast.ts), runs alternating
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -50,21 +52,34 @@ try {
       }
     }
     console.log('--- speed');
+    const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+    const modes = 'ab' in opt ? ['0', '1'] : [undefined];
     for (const v of variants) {
-      const rows = [];
-      for (let i = 0; i < reps; i++) {
-        const r = spawnSync(process.execPath, [out, cycles], { encoding: 'utf8', env: env(v) });
-        if ((r.status ?? 1) !== 0) {
-          console.log(r.stdout, r.stderr);
-          status = 1;
-          break;
+      const rows = modes.map(() => []);
+      for (let i = 0; i < reps && !status; i++) {
+        for (let k = 0; k < modes.length; k++) {
+          const e = modes[k] === undefined ? env(v) : { ...env(v), LDS_KERNEL_GATE_FAST: modes[k] };
+          const r = spawnSync(process.execPath, [out, cycles], { encoding: 'utf8', env: e });
+          if ((r.status ?? 1) !== 0) {
+            console.log(r.stdout, r.stderr);
+            status = 1;
+            break;
+          }
+          rows[k].push(JSON.parse(r.stdout.trim().split('\n').pop()));
         }
-        rows.push(JSON.parse(r.stdout.trim().split('\n').pop()));
       }
-      if (!rows.length) continue;
-      rows.sort((a, b) => a.rate - b.rate);
-      const m = rows[Math.floor(rows.length / 2)];
-      console.log(JSON.stringify({ ...m, rates: rows.map((x) => x.rate) }));
+      if (!rows[0].length) continue;
+      rows.forEach((rs, k) => {
+        rs.sort((a, b) => a.rate - b.rate);
+        const m = rs[Math.floor(rs.length / 2)];
+        const mode = modes[k] === undefined ? {} : { gateFast: modes[k] === '1' };
+        console.log(JSON.stringify({ ...mode, ...m, rates: rs.map((x) => x.rate), handMsMedian: median(rs.map((x) => x.handMs)) }));
+      });
+      if (modes.length === 2 && rows[1].length) {
+        // (runs alternate, so the ratio of the medians is fair on a busy machine)
+        const ratio = median(rows[1].map((x) => x.rate)) / median(rows[0].map((x) => x.rate));
+        console.log(JSON.stringify({ gates: v, speedup: Math.round(ratio * 100) / 100 }));
+      }
     }
   }
 } finally {
