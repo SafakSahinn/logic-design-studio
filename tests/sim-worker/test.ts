@@ -86,7 +86,7 @@ const hr = () => Number(process.hrtime.bigint()) / 1e6;
   });
   const send = (m: ToWorker) => loop.handle(structuredClone(m));
   let epoch = 1;
-  send({ type: 'start', epoch, lists: start, options: { timing: 'fast' }, subcircuits: getAllSubcircuits(), rates: [[HZ, tickIds]], phases: {} });
+  send({ type: 'start', epoch, lists: start, options: { timing: 'fast' }, subcircuits: getAllSubcircuits(), rates: [[HZ, tickIds]], phases: {}, inbox: [] });
   let page = structuredClone(start);
   let mirror = { lists: page, seq: 0, steps: 0 };
   let snapshots = 0;
@@ -113,18 +113,18 @@ const hr = () => Number(process.hrtime.bigint()) / 1e6;
   // A button pressed on the page: an edit on the base it shows, run there first (as the app's input handlers do); the
   // worker's running kernel takes it as an input (no fresh compile) at the step it is at
   const edits: { steps: number; id: string; on: boolean; full: boolean }[] = [];
-  const editOn = (edited: CircuitLists) => {
+  const editOn = (edited: CircuitLists, input = false) => {
     const d = diffLists(mirror.lists, edited);
     const on2 = { epoch, seq: mirror.seq };
     epoch++;
-    send(d ? { type: 'edit', epoch, on: on2, delta: d } : { type: 'edit', epoch, full: edited });
+    send(d ? { type: 'edit', epoch, on: on2, delta: d, input } : { type: 'edit', epoch, full: edited });
     page = edited;
   };
   const press = (id: string, on: boolean) => {
     const toggled = page.components.map((c) => (c.id === id ? { ...c, state: { ...c.state, on } } : c));
     const sim = simulateCircuit(toggled, page.wires, undefined, { timing: 'fast' });
     const full0 = loop.fullEdits;
-    editOn({ components: sim.components, wires: sim.wires });
+    editOn({ components: sim.components, wires: sim.wires }, true);
     // The step the edit took effect at: where the kernel was (an input), or the base it was made on (a full edit)
     const full = loop.fullEdits > full0;
     edits.push({ steps: loop.lineSteps, id, on, full });

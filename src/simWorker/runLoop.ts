@@ -48,6 +48,7 @@ const keyOf = (epoch: number, seq: number) => `${epoch}:${seq}`;
 /** The fields of a pin and of a wire that a run sets (an input edit may change only them) */
 const PIN_VALUES: Record<string, true> = { value: true, bits: true };
 const WIRE_VALUES: Record<string, true> = { value: true, bits: true, hasConflict: true, oscillating: true };
+const IC_TYPE = 'subcircuit';
 
 /** Whether two objects hold the same content but for the `but` keys */
 function sameBut(a: object | undefined, b: object | undefined, but: Record<string, true>): boolean {
@@ -89,6 +90,8 @@ export class SimRunLoop {
   /** Edits the running kernel took as inputs, and edits that compiled it afresh */
   inputEdits = 0;
   fullEdits = 0;
+  /** Why the last edit was not taken as an input */
+  fullWhy = '';
 
   private readonly host: RunLoopHost;
 
@@ -126,7 +129,7 @@ export class SimRunLoop {
         }
         // An input the user set (part states only): the running kernel takes it and goes on from where it is; any
         // other edit goes back to its base, the kernel compiled afresh from the edited lists
-        if (on && this.setInputs(on.lists, lists, m.delta!)) {
+        if (on && this.setInputs(on.lists, lists, m.delta!, !!m.input)) {
           this.inputEdits++;
           this.epoch = m.epoch;
           this.seq = 0;
@@ -135,6 +138,7 @@ export class SimRunLoop {
           this.acked = 0;
           this.dirty = true;
         } else {
+          if (!on) this.fullWhy = 'shape';
           this.fullEdits++;
           if (on) this.lineSteps = on.steps;
           this.newBase(m.epoch, lists);
@@ -172,25 +176,32 @@ export class SimRunLoop {
   /**
    * An edit that only sets part states (an input clicked, a key pressed) on the running kernel, then a run: true when
    * the kernel took it. The pins' and wires' values the edit changed are the page's run of the input on its base, which
-   * the kernel's run makes again from where it is; a state key the kernel changed since the base (a key buffer the
-   * circuit read), an IC's inner circuit, a part's own fields or the circuit's shape make it a full edit
+   * the kernel's run makes again from where it is, and so are an IC's inner changes when the page marked the edit as an
+   * input (else they make it a full edit); a state key the kernel changed since the base (a key buffer the circuit
+   * read), a part's own fields or the circuit's shape make it a full edit
    */
-  private setInputs(base: CircuitLists, edited: CircuitLists, delta: ListDelta): boolean {
+  private setInputs(base: CircuitLists, edited: CircuitLists, delta: ListDelta, input: boolean): boolean {
     const runner = this.runner;
     if (!runner) return false;
-    for (const [i] of delta.wires) if (!sameBut(base.wires[i], edited.wires[i], WIRE_VALUES)) return false;
+    const why = (w: string) => ((this.fullWhy = w), false);
+    for (const [i] of delta.wires) if (!sameBut(base.wires[i], edited.wires[i], WIRE_VALUES)) return why(`wire ${edited.wires[i].id}`);
     const changes: StateChange[] = [];
     for (const d of delta.parts) {
-      if (d.own || d.ic) return false;
       const a = base.components[d.i], b = edited.components[d.i];
-      for (const [k] of d.ins ?? []) if (!sameBut(a.inputs[k], b.inputs[k], PIN_VALUES)) return false;
-      for (const [k] of d.outs ?? []) if (!sameBut(a.outputs[k], b.outputs[k], PIN_VALUES)) return false;
+      if (d.own) return why(`${b.id} own ${Object.keys(d.own.set ?? {}).concat(d.own.del ?? []).join(' ')}`);
+      for (const [k] of d.ins ?? []) if (!sameBut(a.inputs[k], b.inputs[k], PIN_VALUES)) return why(`${b.id} pin`);
+      for (const [k] of d.outs ?? []) if (!sameBut(a.outputs[k], b.outputs[k], PIN_VALUES)) return why(`${b.id} pin`);
       const keys = [...Object.keys(d.state?.set ?? {}), ...(d.state?.del ?? []), ...Object.keys(d.stateObj ?? {})];
-      if (keys.includes('subcircuitInternal')) return false;
+      if (b.type === IC_TYPE || d.ic || keys.includes('subcircuitInternal')) {
+        // An IC's state (its inner circuit, its marks): an input's run on the page changed it (its inputs changed, the
+        // kernel's run evaluates it again), else a change of the user's
+        if (!input && (keys.length || d.ic)) return why(`${b.id} inner circuit`);
+        continue;
+      }
       const was = a.state as Record<string, unknown>, to = b.state as Record<string, unknown>;
       if (keys.length) changes.push({ id: b.id, keys: keys.map((key) => ({ key, was: was[key], to: to[key] })) });
     }
-    if (!runner.setStates(changes)) return false;
+    if (!runner.setStates(changes)) return why(`state ${changes.map((ch) => `${ch.id}.${ch.keys.map((k) => k.key).join('+')}`).join(' ')}`);
     const res = runner.run();
     this.runs++;
     this.fastFallback = !!res.fastFallback;
@@ -329,6 +340,7 @@ export class SimRunLoop {
       delta,
       fastFallback: this.fastFallback,
       edits: [this.inputEdits, this.fullEdits],
+      fullWhy: this.fullWhy,
     };
     if (this.lagToSend !== undefined) m.lag = this.lagToSend;
     this.lagToSend = undefined;

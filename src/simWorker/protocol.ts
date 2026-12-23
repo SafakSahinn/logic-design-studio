@@ -8,6 +8,7 @@
 import type { SimulationOptions } from '../utils/circuitEngine';
 import type { CustomSubcircuit } from '../types/circuit';
 import type { CircuitLists, ListDelta } from './delta';
+import type { InboxLog } from '../terminal/inbox';
 
 /** A clock rate below its target: the target and the measured rate */
 export type ClockLagEntry = { hz: number; actual: number };
@@ -29,9 +30,21 @@ export type ToWorker =
       rates: [number, string[]][];
       /** Simulated time since each rate's last tick (ms), as the page's loop left it */
       phases: Record<string, number>;
+      /** The bytes typed into terminals and UARTs (terminal/inbox.ts), which the parts read on their clock edges */
+      inbox: InboxLog[];
     }
+  /** The inbox again, after a byte was typed */
+  | { type: 'inbox'; logs: InboxLog[] }
   /** The user's change: on a base (delta) or the whole circuit (full); it starts a new epoch */
-  | { type: 'edit'; epoch: number; on?: BaseRef; delta?: ListDelta; full?: CircuitLists }
+  | {
+      type: 'edit';
+      epoch: number;
+      on?: BaseRef;
+      delta?: ListDelta;
+      full?: CircuitLists;
+      /** The delta is an input the user worked and the page's run of it on the base (an IC's inner changes are that run's) */
+      input?: boolean;
+    }
   /** The page shows this snapshot: the next one may come */
   | { type: 'ack'; epoch: number; seq: number }
   /** The page is hidden (no catch-up of the pause) or shown again */
@@ -53,6 +66,8 @@ export type FromWorker =
       fastFallback?: boolean;
       /** Edits of this run so far: taken by the running kernel as inputs, and compiled afresh (tests, measurements) */
       edits?: [number, number];
+      /** Why the last full edit was not taken as an input */
+      fullWhy?: string;
     }
   /** The worker does not run this circuit (not on the compiled kernel): the page runs it itself */
   | { type: 'refused'; epoch: number; reason: string }
