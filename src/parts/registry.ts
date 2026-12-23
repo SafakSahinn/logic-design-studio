@@ -858,6 +858,12 @@ export interface PartDefinition {
    */
   clickControl?: boolean;
   /**
+   * State keys the part's own run changes back that an input sets each time it acts (an ASCII keyboard's strobe,
+   * cleared by CLR): with the simulation worker running the clock, an input sets them on the running kernel as the
+   * input left them, also when the page's copy still held that value (simWorker/client.ts noteInputRun)
+   */
+  inputKeys?: readonly string[];
+  /**
    * Puts the part's run state back to power-on when the circuit is reset (test vectors). `comp` is already a
    * copy of the part with its own state object: assign to comp.state fields.
    */

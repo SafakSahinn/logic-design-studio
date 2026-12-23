@@ -48,6 +48,8 @@ export type ToWorker =
       input?: boolean;
       /** The parts the input itself changed (the other parts' state changes are the page's run of it) */
       acted?: string[];
+      /** Of the acted parts, their inputKeys (PartDefinition) as the input left them, by part id: set as they are */
+      inputSet?: Record<string, Record<string, unknown>>;
       /** The IC definitions again, when the page's library changed since the last post (an IC made or edited) */
       subcircuits?: CustomSubcircuit[];
     }

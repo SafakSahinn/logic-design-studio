@@ -4971,7 +4971,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 }
                 return c;
               });
-              const sim = runSim(updated, wires);
+              const sim = runInputSim(prev, updated, wires);
               setWires(sim.wires);
               return sim.components;
             });
