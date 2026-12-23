@@ -17,6 +17,7 @@ import { getPart, type InnerPortReader } from '../parts';
 import { getSubcircuitDefinition, isPortDriver, openSubcircuitTimed, redrivePortDriver, subcircuitPortWidth } from '../utils/subcircuitManager';
 import type { KernelCompileOptions, KernelEngine, PinView } from './engine';
 import type { KernelPart } from './types';
+import { steadyPureIc } from './icSteady';
 
 export const IC_TYPE = 'subcircuit';
 
@@ -69,8 +70,9 @@ export function compileIc(outer: KernelEngine, ci: number, stack: readonly strin
     widths.map((w, i) => portInput(comp.inputs[i] && { value: comp.inputs[i].value, bits: comp.inputs[i].bits }, w)),
     comp.state.subcircuitInternal,
   );
-  // A pure IC (no state, no loop inside) settles to the same values in fast mode, in one pass of its level order
-  const pure = icFastPure && !!getPart(IC_TYPE)?.pureOf?.(comp);
+  // A pure IC (no state, no loop inside) settles to the same values in fast mode, in one pass of its level order; so
+  // does one that is not pure only for its steady sources (icSteady.ts)
+  const pure = icFastPure && (!!getPart(IC_TYPE)?.pureOf?.(comp) || steadyPureIc(def));
   const inner = compile(opened.components, opened.wires, { unit: !pure, stack: [...stack, id] });
   if (!inner) return undefined;
   return new IcPart(outer, ci, inner, opened.inputs, opened.outputs, widths);

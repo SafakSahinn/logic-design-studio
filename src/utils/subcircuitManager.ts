@@ -700,16 +700,30 @@ export function subcircuitPureDeps(def: CustomSubcircuit): number[][] | undefine
   return known.deps;
 }
 
+/** The inner parts a definition's input ports drive (by id) */
+export function subcircuitInputTargets(def: CustomSubcircuit): Set<string> {
+  return new Set(def.ports.filter((p) => p.type === 'input').map((p) => p.targetCompId));
+}
+
+/**
+ * Inner part c leaves its definition pure (subcircuitIsPure, the loop check aside): a pure part, a switch / push
+ * button an input port drives (`inputTargets`), or a part that only shows or joins
+ */
+export function keepsSubcircuitPure(c: CircuitComponentInstance, inputTargets: ReadonlySet<string>): boolean {
+  const part = getPart(c.type);
+  return (
+    !!part &&
+    (isPurePart(c) ||
+      (inputTargets.has(c.id) && PURE_PORT_INPUTS.has(c.type)) ||
+      (!part.drive && !part.simulate && !part.volatile && !part.inner && !part.net?.pull && !part.net?.pinPull && (c.outputs.length === 0 || !!part.net?.passive)))
+  );
+}
+
 function workOutPurity(def: CustomSubcircuit, nested: NestedPurity): boolean {
-  const inputTargets = new Set(def.ports.filter((p) => p.type === 'input').map((p) => p.targetCompId));
+  const inputTargets = subcircuitInputTargets(def);
   let pure = true;
   for (const c of def.components) {
-    const part = getPart(c.type);
-    const ok =
-      !!part &&
-      (isPurePart(c) ||
-        (inputTargets.has(c.id) && PURE_PORT_INPUTS.has(c.type)) ||
-        (!part.drive && !part.simulate && !part.volatile && !part.inner && !part.net?.pull && !part.net?.pinPull && (c.outputs.length === 0 || !!part.net?.passive)));
+    const ok = keepsSubcircuitPure(c, inputTargets);
     // Every nested IC is read (its purity is part of this one's), also after a part that is not pure
     if (c.type === 'subcircuit' && c.state.subcircuitId) {
       const inner = peekSubcircuitDefinition(c.state.subcircuitId);
