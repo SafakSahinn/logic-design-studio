@@ -7,7 +7,9 @@
 //   node tests/gui-perf/run.mjs [snake|blocks|brick|brickPreset|frameLatchTearing|frameLatchVsync ...] [--json] [--min-screen=30] [--min-frame=30] [--port=9371]
 //                               [--with-session] [--cpu-load=N] [--warmup=3000] [--measure=8000] [--keep-profile] [--trace]
 //                               [--electron-args="--js-flags=--max-semi-space-size=32 ..."]
-//                               [--sim-worker]
+//                               [--sim-worker] [--web=http://127.0.0.1:4173/]
+// --web: the plain browser build at that address (vite preview of dist/) in Chrome (CHROME, else its usual place)
+// instead of Electron; the program dialog compiles with the web compiler there
 //
 // Needs `npm run build` (dist/) and Node 22+ (built-in WebSocket). See README.md.
 import { spawn, spawnSync } from 'node:child_process';
@@ -62,6 +64,7 @@ const ELECTRON_ARGS = String(opt('electron-args', '') || '').split(/\s+/).filter
 // --sim-worker: the clock runs in the simulation worker (Preferences > Performance); the clock loop's batches are then
 // not on the page's thread, so the stuck check is left out
 const SIM_WORKER = !!opt('sim-worker', false);
+const WEB = opt('web', '');
 const picked = [...args.filter((a) => !a.startsWith('--')), ...(process.env.GUI_PERF_GAMES ?? '').split(',').filter(Boolean)];
 const games = picked.length ? picked : Object.keys(GAMES).filter((g) => !GAMES[g].optIn);
 for (const g of games) if (!GAMES[g]) throw new Error(`unknown game "${g}" (${Object.keys(GAMES).join(', ')})`);
@@ -167,10 +170,12 @@ async function measureGame(game) {
   const env = { ...process.env };
   delete env.NODE_ENV; // the production build in dist/, not the dev server
   delete env.ELECTRON_RUN_AS_NODE;
+  const chrome = WEB && [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].find((p) => p && existsSync(p));
+  if (WEB && !chrome) throw new Error('no Chrome found (set CHROME)');
   const app = spawn(
-    electronExe,
+    WEB ? chrome : electronExe,
     [
-      ROOT,
+      ...(WEB ? ['--no-first-run', '--no-default-browser-check', '--window-size=1500,950', String(WEB)] : [ROOT]),
       `--remote-debugging-port=${PORT}`,
       `--user-data-dir=${profileDir}`,
       '--mute-audio',
@@ -194,7 +199,7 @@ async function measureGame(game) {
       }
       await sleep(500);
     }
-    const ready = `document.readyState==='complete' && !!document.querySelector('[data-toolbar-clock-more]')`;
+    const ready = `document.readyState==='complete' && !!document.querySelector('[data-toolbar-clock-more], [data-web-clock-more]')`;
     c = await connect('');
     await waiter(c.ev)(ready, 30000);
     const navigate = async () => {
@@ -220,7 +225,7 @@ async function measureGame(game) {
     const { ev, send } = c;
     await send('Page.bringToFront');
     const w = await send('Browser.getWindowForTarget');
-    await send('Browser.setWindowBounds', { windowId: w.result?.windowId, bounds: { windowState: 'normal' } });
+    if (!WEB) await send('Browser.setWindowBounds', { windowId: w.result?.windowId, bounds: { windowState: 'normal' } });
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await sleep(1000);
 
@@ -228,6 +233,7 @@ async function measureGame(game) {
     const q = (h) => `document.querySelector('[data-rv32i-program="${h}"]')`;
     let fastOffer = 'preset';
     if (sample) {
+    if (!(await ev(`(()=>{const b=document.querySelector('[data-rv32i-program-open-web]'); b?.click(); return !!b})()`))) {
     await ev(`(()=>{const m=[...document.querySelectorAll('button')].find(e=>/^(Araçlar|Tools)$/.test(e.textContent.trim())); m?.click(); return !!m})()`);
     await sleep(300);
     if (!(await ev(`!!document.querySelector('[data-rv32i-program-open-menu]')`))) {
@@ -236,6 +242,7 @@ async function measureGame(game) {
       await sleep(500);
     }
     if (!(await ev(`(()=>{const b=document.querySelector('[data-rv32i-program-open-menu]'); b?.click(); return !!b})()`))) throw new Error('no program dialog entry in the Tools menu');
+    }
     if (!(await waiter(ev)(`!!${q('samples')}`, 10000))) throw new Error('program dialog did not open');
     await ev(`(()=>{const s=${q('samples')}; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'${sample}'); s.dispatchEvent(new Event('change',{bubbles:true})); return 1})()`);
     await sleep(500);
@@ -253,8 +260,8 @@ async function measureGame(game) {
     await sleep(500);
     }
     // 1 MHz on the toolbar's clock list
-    if (!hz) await ev(`(()=>{const s=document.querySelector('[data-toolbar-clock-more]'); if(s.value!=='${TARGET_HZ}'){Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'${TARGET_HZ}'); s.dispatchEvent(new Event('change',{bubbles:true}))} return s.value})()`);
-    const clockValue = await ev(`document.querySelector('[data-toolbar-clock-more]').value`);
+    if (!hz) await ev(`(()=>{const s=document.querySelector('[data-toolbar-clock-more], [data-web-clock-more]'); if(s.value!=='${TARGET_HZ}'){Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'${TARGET_HZ}'); s.dispatchEvent(new Event('change',{bubbles:true}))} return s.value})()`);
+    const clockValue = await ev(`document.querySelector('[data-toolbar-clock-more], [data-web-clock-more]').value`);
     if (!hz && Number(clockValue) !== TARGET_HZ) throw new Error(`clock is at ${clockValue}, not ${TARGET_HZ} Hz`);
 
     // Frames, and frames in which the page changed
@@ -285,6 +292,9 @@ async function measureGame(game) {
     const u0 = await ev('window.__gpU');
     const v0 = await ev('window.__gpVU');
     const w0 = await ev('JSON.stringify(window.__ldsSimWorker ?? null)');
+    // Pictures painted by each pixel screen (its canvas's data-frame), and whether each is drawn in view
+    const pictures = `JSON.stringify([...document.querySelectorAll('canvas[data-frame]')].map(c=>{const r=c.getBoundingClientRect(); return [Number(c.dataset.frame), r.width>0 && r.right>0 && r.bottom>0 && r.x<innerWidth && r.y<innerHeight]}))`;
+    const pic0 = JSON.parse(await ev(pictures));
     const notes = [];
     const note = `[...document.querySelectorAll('*')].filter(e=>e.children.length===0 && /≈/.test(e.textContent)).map(e=>e.textContent.trim())[0] ?? ''`;
     while (Date.now() - t0 < MEASURE_MS) {
@@ -295,6 +305,7 @@ async function measureGame(game) {
     const u1 = await ev('window.__gpU');
     const v1 = await ev('window.__gpVU');
     const w1 = await ev('JSON.stringify(window.__ldsSimWorker ?? null)');
+    const pic1 = JSON.parse(await ev(pictures));
     const seconds = (Date.now() - t0) / 1000;
     const m1 = await metrics();
     const profile = (await send('Profiler.stop')).result.profile;
@@ -303,21 +314,28 @@ async function measureGame(game) {
     // The saved session names the active sheet: it must be one of the sheets (the clock loop waits on that sheet)
     const sheetState = await ev(`(()=>{const d=JSON.parse(localStorage.getItem('logic_workspace_autosave')||'null'); if(!d) return null; const ids=(d.sheets||[]).map(s=>s.id); return {active:d.activeSheetId, sheets:ids, ok:ids.includes(d.activeSheetId)}})()`);
 
-    // No note: the rate is not clearly below its target
+    // No note: the rate is not clearly below its target. A window with notes in some samples only takes the median of
+    // the noted rates when they are at least half (else the target): the median of target and noted values mixed
+    // averaged the two middle ones into a rate the clock never ran at (a 503 kHz "reading" of a ~7 kHz run at 1 MHz)
     const rates = notes.map(parseRate);
-    const rateHz = rates.some((r) => r !== null) ? median(rates.map((r) => r ?? targetHz)) : targetHz;
+    const noted = rates.filter((r) => r !== null);
+    const rateHz = noted.length * 2 >= rates.length && noted.length > 0 ? median(noted) : targetHz;
     if (hold) await ev(`window.__gpBtn('${hold}',false)`);
     const batches = batchesOf(profile);
     const res = {
       game,
       fastOffer,
       rateHz,
-      rateNoted: rates.some((r) => r !== null),
+      rateNoted: noted.length > 0,
+      // Samples with a lag note, of all (a run that lags in some seconds only shows a mixed count)
+      notedSamples: `${noted.length}/${rates.length}`,
       notes,
       screenPerSecond: (u1 - u0) / seconds,
       rafPerSecond: (f1 - f0) / seconds,
       // Frames in which a picture (the game's video display) changed
       videoPerSecond: (v1 - v0) / seconds,
+      // Per pixel screen: pictures painted a second, and whether it is in view
+      picturesPerSecond: pic1.map(([f, shown], k) => [Math.round(((f - (pic0[k]?.[0] ?? f)) / seconds) * 10) / 10, shown]),
       batches,
       // CPU ms a second of the renderer (main thread, whole process) and of its script, style and layout
       cpu: Object.fromEntries(
@@ -329,13 +347,16 @@ async function measureGame(game) {
       activeSheet: sheetState,
       stuck: !SIM_WORKER && batches.perSecond < STUCK_BATCHES,
       simWorker: SIM_WORKER,
+      build: WEB ? 'web' : 'electron',
       // The worker's snapshots shown and the edits posted to it a second, and whether it refused the circuit
       worker: (() => {
         const a = JSON.parse(w0), b = JSON.parse(w1);
-        return a && b ? { shownPerSecond: (b.shown - a.shown) / seconds, editsPerSecond: (b.edits - a.edits) / seconds, refused: b.refused } : null;
+        return a && b
+          ? { shownPerSecond: (b.shown - a.shown) / seconds, editsPerSecond: (b.edits - a.edits) / seconds, refused: b.refused, inputEdits: (b.inputEdits ?? 0) - (a.inputEdits ?? 0), fullEdits: (b.fullEdits ?? 0) - (a.fullEdits ?? 0) }
+          : null;
       })(),
       // The app's Local Storage lives in the test's own profile (the user's session stays untouched)
-      isolated: existsSync(join(profileDir, 'Local Storage')),
+      isolated: existsSync(join(profileDir, 'Local Storage')) || existsSync(join(profileDir, 'Default', 'Local Storage')),
       logs: c.logs.slice(0, 8),
       timeline,
     };
@@ -425,12 +446,13 @@ for (const game of games) {
   const b = r.batches;
   const unit = GAMES[game].gated || GAMES[game].cycles ? 'frames/s' : 'steps/s';
   log(
-    `${game}: real ${fmtHz(r.rateHz)}${r.rateNoted ? '' : ' (no lag note)'} | screen ${r.screenPerSecond.toFixed(1)} updates/s (rAF ${r.rafPerSecond.toFixed(1)}, video ${r.videoPerSecond.toFixed(1)}) | ` +
+    `${game}: real ${fmtHz(r.rateHz)}${r.rateNoted ? (r.notedSamples.split('/')[0] === r.notedSamples.split('/')[1] ? '' : ` (lag note in ${r.notedSamples} samples)`) : ' (no lag note)'} | screen ${r.screenPerSecond.toFixed(1)} updates/s (rAF ${r.rafPerSecond.toFixed(1)}, video ${r.videoPerSecond.toFixed(1)}) | ` +
       `batches ${b.perSecond.toFixed(1)}/s (sim ${b.simMs?.toFixed(1) ?? '-'} ms, show ${b.showMs?.toFixed(1) ?? '-'} ms, gap p90 ${b.gapP90Ms?.toFixed(1) ?? '-'} ms, sim ${(100 * b.simShare).toFixed(0)}%) | ` +
       `game ${r.gameRate.toFixed(0)} ${unit} (${r.cyclesConstant} ${r.cycles}) | ` +
-      (r.simWorker && r.worker ? `worker snapshots ${r.worker.shownPerSecond.toFixed(1)}/s, edits ${r.worker.editsPerSecond.toFixed(1)}/s, refused ${r.worker.refused} | ` : '') +
+      (r.simWorker && r.worker ? `worker snapshots ${r.worker.shownPerSecond.toFixed(1)}/s, edits ${r.worker.editsPerSecond.toFixed(1)}/s (${r.worker.inputEdits} inputs, ${r.worker.fullEdits} full), refused ${r.worker.refused} | ` : '') +
       `${r.failures.length ? 'FAIL: ' + r.failures.join('; ') : 'ok'}`
   );
+  if (r.picturesPerSecond.length) log(`  pixel screens: ${r.picturesPerSecond.map(([n, shown]) => `${n} pictures/s${shown ? '' : ' (off view)'}`).join(', ')}`);
   log(`  renderer CPU ms/s: main thread ${r.cpu.ThreadTime.toFixed(0)}, process ${r.cpu.ProcessTime.toFixed(0)} (script ${r.cpu.ScriptDuration.toFixed(0)}, style ${r.cpu.RecalcStyleDuration.toFixed(0)}, layout ${r.cpu.LayoutDuration.toFixed(0)})`);
   if (r.logs.length) log(`  console: ${r.logs.join(' | ')}`);
   if (r.timeline) log(`  main thread ms/s: top ${JSON.stringify(r.timeline.topMsPerSecond)}\n  inside: ${JSON.stringify(r.timeline.innerMsPerSecond)}`);

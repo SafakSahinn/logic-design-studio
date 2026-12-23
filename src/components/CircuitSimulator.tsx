@@ -276,7 +276,7 @@ import { MEDIA_CONVERT_NAMESPACE } from '../mediaConvert';
 import { TerminalWindows, openTerminalFor, openTerminalWindow as openSerialTerminalWindow, TERMINAL_NAMESPACE } from '../terminal';
 import { MediaConvertDialog } from '../mediaConvert/ui/MediaConvertDialog';
 import { PREFERENCES_NAMESPACE, usePreference } from '../preferences';
-import { SimWorkerSession, simWorkerAvailable } from '../simWorker/client';
+import { SimWorkerSession, noteInputRun, simWorkerAvailable } from '../simWorker/client';
 import { PreferencesDialog } from '../preferences/ui/PreferencesDialog';
 import type { IsaModel } from '../isa';
 import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iImageResult } from '../rv32iProgram/load';
@@ -930,6 +930,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const sim = runSimRecorded(comps, ws);
     noteFastFallback(sim.fastFallback);
     noteFastOnEngine(sim.onEngine);
+    return sim;
+  };
+  // An input the user worked (a click, a key): its run is noted for the simulation worker, which then takes the edit
+  // into its running circuit as an input (simWorker/client.ts noteInputRun)
+  const runInputSim = (prev: CircuitComponentInstance[], comps: CircuitComponentInstance[], ws: CircuitWire[]) => {
+    const sim = runSim(comps, ws);
+    noteInputRun({ components: prev, wires: ws }, { components: sim.components, wires: sim.wires });
     return sim;
   };
   const runSimRecorded = (comps: CircuitComponentInstance[], ws: CircuitWire[]) => {
@@ -1965,7 +1972,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         const pokeBit = c.id === compId ? getPart(c.type)?.pokeBit : undefined;
         return pokeBit ? pokeBit(c, bit) : c;
       });
-      const sim = runSim(updated, wires);
+      const sim = runInputSim(prev, updated, wires);
       // The sound follows the bit the part drives now (0 → 1 is "on", 1 → Z or 0 "off")
       const out = sim.components.find((c) => c.id === compId)?.outputs[0];
       playSwitchSound((out?.bits?.[bit] ?? out?.value) === 1);
@@ -2101,7 +2108,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       if (!def?.poke && !def?.tick?.pokeTicksAll) return prev;
       const poke = def.poke;
       const next = poke ? prev.map((c) => (c.id === compId ? poke(c) : c)) : tickClocks(prev);
-      const sim = runSim(next, wires);
+      const sim = runInputSim(prev, next, wires);
       // A control part sounds like a switch: "on" when its output is 1 now (a switch going to Z is "off")
       if (def.clickControl) playSwitchSound(sim.components.find((c) => c.id === compId)?.outputs[0]?.value === 1);
       setWires(sim.wires);
@@ -2128,7 +2135,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         return c;
       });
       playSwitchSound(toggledTo);
-      const sim = runSim(updated, wires);
+      const sim = runInputSim(prev, updated, wires);
       setWires(sim.wires);
       return sim.components;
     });
@@ -2145,7 +2152,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         return next;
       });
       if (!changed) return prev;
-      const sim = runSim(updated, wires);
+      const sim = runInputSim(prev, updated, wires);
       setWires(sim.wires);
       return sim.components;
     });
@@ -2264,7 +2271,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       });
       if (!changed) return prev;
       // The RV32I template's RESET puts a loaded program back (C-4b)
-      const sim = runSim(isDown && currentComp && (isRv32iReset(currentComp) || (ownIsaProject && isOwnReset(currentComp, ownIsaProject))) ? [...withLoadedPagesRestored(updated)] : updated, wires);
+      const sim = runInputSim(prev, isDown && currentComp && (isRv32iReset(currentComp) || (ownIsaProject && isOwnReset(currentComp, ownIsaProject))) ? [...withLoadedPagesRestored(updated)] : updated, wires);
       setWires(sim.wires);
       return sim.components;
     });
@@ -2384,7 +2391,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         }
         return c;
       });
-      const sim = runSim(updated, wires);
+      const sim = runInputSim(prev, updated, wires);
       setWires(sim.wires);
       return sim.components;
     });
@@ -5193,7 +5200,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           return next;
         });
         if (!released) return prev;
-        const sim = runSim(updated, wires);
+        const sim = runInputSim(prev, updated, wires);
         setWires(sim.wires);
         return sim.components;
       });
@@ -5498,6 +5505,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               return (
                 <g
                   key={comp.id}
+                  data-comp-id={comp.id}
+                  data-comp-type={comp.type}
                   transform={`translate(${comp.x}, ${comp.y})`}
                   onMouseDown={(e) => {
                     if (e.button === 2) {
@@ -8179,6 +8188,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               return (
                 <div
                   key={sheet.id}
+                  data-sheet-tab={sheet.id}
                   onClick={() => !isEditing && handleSwitchSheet(sheet.id)}
                   className={`group flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all border ${
                     isActive
@@ -8278,6 +8288,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
             {/* Add New Sheet Button */}
             <button
+              data-sheet-add
               onClick={handleAddSheet}
               className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-dashed transition-all cursor-pointer shadow-2xs ${
                 cadTheme === 'dark'

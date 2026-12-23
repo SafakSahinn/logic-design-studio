@@ -1,11 +1,11 @@
 // The simulation worker (the page starts it through client.ts): runs the clock at speed off the page's thread
-// (runLoop.ts). The IC definitions come with each start, as the worker has no library of its own.
+// (runLoop.ts). The IC definitions come with each start, as the worker has no library of its own, and so do the bytes
+// typed into terminals and UARTs (the page posts them again on every byte typed).
 /// <reference lib="webworker" />
 // The run loop (with the engine) first: the modules' order of evaluation is then the one the app and the Node tests
 // have (the IC library first meets a preset that looks it up while it loads)
 import { SimRunLoop } from './runLoop';
-import { registerSubcircuit } from '../utils/subcircuitManager';
-import { setTtlRunning } from '../parts/ttl/chips';
+import { handleToWorker } from './host';
 import type { FromWorker, ToWorker } from './protocol';
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
@@ -37,12 +37,7 @@ const loop = new SimRunLoop({
 ctx.onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
   try {
-    if (m.type === 'start') {
-      for (const def of m.subcircuits) registerSubcircuit(def);
-      setTtlRunning(true);
-    }
-    if (m.type === 'stop') setTtlRunning(false);
-    loop.handle(m);
+    handleToWorker(loop, m);
   } catch (err) {
     ctx.postMessage({ type: 'error', epoch: 'epoch' in m ? m.epoch : -1, message: String((err as Error)?.stack ?? err) } satisfies FromWorker);
   }

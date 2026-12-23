@@ -95,6 +95,26 @@ export function onInbox(listener: () => void): () => void {
 /** Changes on every byte typed (for useSyncExternalStore) */
 export const inboxVersion = (): number => version;
 
+/** A part's log as a copy that can be posted (the simulation worker runs the circuit on a copy of the logs) */
+export interface InboxLog {
+  id: string;
+  session: number;
+  start: number;
+  bytes: number[];
+}
+
+/** Every log, copied */
+export function inboxCopy(): InboxLog[] {
+  return [...logs].map(([id, l]) => ({ id, session: l.session, start: l.start, bytes: l.bytes.slice() }));
+}
+
+/** The logs become these (the simulation worker: the page's logs, posted on every byte typed) */
+export function inboxLoad(copy: readonly InboxLog[]): void {
+  logs.clear();
+  for (const l of copy) logs.set(l.id, { session: l.session, start: l.start, bytes: l.bytes.slice() });
+  changed();
+}
+
 /** Test hook: every log emptied */
 export function resetInboxForTests(): void {
   logs.clear();

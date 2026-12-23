@@ -1833,6 +1833,36 @@ export class KernelEngine {
     if (candidate !== this.oscCandidates.includes(ci)) this.listOscCandidates();
   }
 
+  /** Top-level part index by id (partIndex) */
+  private topIndex: Map<string, number> | undefined;
+
+  /** The index of the top-level part with this id; -1 when there is none (an IC's inner part in a flat circuit too) */
+  partIndex(id: string): number {
+    if (!this.topIndex) {
+      this.topIndex = new Map();
+      const owner = this.flat?.partOwner;
+      for (let ci = 0; ci < this.count; ci++) if (!owner || owner[ci] < 0) this.topIndex.set(this.components[ci].id, ci);
+    }
+    return this.topIndex.get(id) ?? -1;
+  }
+
+  /** Part ci's state as it stands now (its evaluator's written into its object first): read it only */
+  partState(ci: number): C['state'] {
+    this.writePartState(ci);
+    return this.components[ci].state;
+  }
+
+  /**
+   * Part ci takes this state (a new object) from outside, as an input the user set while the clock runs: the part is
+   * compiled again from it and touched, so the next run (a warm start, else a full one) goes on from it
+   */
+  setPartState(ci: number, state: C['state'], touched: Set<number>): void {
+    this.viewed = undefined;
+    this.components[ci].state = state;
+    this.recompilePart(ci);
+    touched.add(ci);
+  }
+
   /** The kernel runs a flat circuit (flatten.ts): its own lists are not the app's (view()) */
   isFlat(): boolean {
     return !!this.flat;

@@ -2575,6 +2575,40 @@ export interface ClockRunner {
    * every run (v2.0 C-5)
    */
   outputWord(compId: string, idx?: number): number | null;
+  /**
+   * Parts' states set from outside while the clock runs (inputs the user changed), on the compiled kernel only: per
+   * part, the state keys it changes, each with the value it had where the change was made (`was`) and the one it takes
+   * (`to`, undefined: the key goes). All or nothing: false (nothing set) when the runner is not on the kernel, a part is
+   * not at its top level or a key no longer holds its `was` (the run changed it since); the caller then starts afresh
+   * from its lists. A run should follow, so the rest of the circuit takes the new states
+   */
+  setStates(changes: StateChange[]): boolean;
+}
+
+/** A part's state keys set from outside (ClockRunner.setStates) */
+export interface StateChange {
+  id: string;
+  keys: { key: string; was: unknown; to: unknown }[];
+}
+
+const isPlainValue = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && !ArrayBuffer.isView(v) && Object.getPrototypeOf(v) === Object.prototype;
+
+/** Equal content: ===, or arrays, typed arrays and plain objects item by item (values copied by postMessage compare equal) */
+export function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return Number.isNaN(a) && Number.isNaN(b);
+  if (Array.isArray(a) || ArrayBuffer.isView(a)) {
+    const x = a as ArrayLike<unknown>, y = b as ArrayLike<unknown>;
+    if (Array.isArray(a) !== Array.isArray(b) || !(Array.isArray(b) || ArrayBuffer.isView(b)) || x.length !== y.length) return false;
+    for (let i = 0; i < x.length; i++) if (!sameValue(x[i], y[i])) return false;
+    return true;
+  }
+  if (!isPlainValue(a) || !isPlainValue(b)) return false;
+  const ka = Object.keys(a).filter((k) => a[k] !== undefined), kb = Object.keys(b).filter((k) => b[k] !== undefined);
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) if (!sameValue(a[k], b[k])) return false;
+  return true;
 }
 
 // Warm starts of the clock runner (7g-5e-5); off: every run starts as a new engine's (tests, measurements)
@@ -2686,6 +2720,28 @@ export function createClockRunner(): ClockRunner {
       if (ci === undefined) return null;
       if (kernel) return kernel.outputWord(ci, idx);
       return wordOf(comps[ci].outputs[idx]);
+    },
+    setStates(changes) {
+      const k = kernel;
+      if (!k) return false;
+      const at: number[] = [];
+      for (const ch of changes) {
+        const ci = k.partIndex(ch.id);
+        if (ci < 0) return false;
+        const now = k.partState(ci) as Record<string, unknown>;
+        for (const { key, was } of ch.keys) if (!sameValue(now[key], was)) return false;
+        at.push(ci);
+      }
+      changes.forEach((ch, n) => {
+        const state = { ...(k.components[at[n]].state as Record<string, unknown>) };
+        for (const { key, to } of ch.keys) {
+          if (to === undefined) delete state[key];
+          else state[key] = to;
+        }
+        k.setPartState(at[n], state as CircuitComponentInstance['state'], touched);
+      });
+      if (changes.length) handed = null;
+      return true;
     },
   };
 }
@@ -3496,7 +3552,7 @@ function busAluPreset(): RawPreset {
 /**
  * Standard Circuit Presets from "Sıfırdan İşlemciye"
  */
-const RAW_CIRCUIT_PRESETS: RawPreset[] = [
+const rawCircuitPresets = (): RawPreset[] => [
   {
     id: 'half_adder',
     category: 'arithmetic',
@@ -3749,7 +3805,7 @@ const RAW_CIRCUIT_PRESETS: RawPreset[] = [
  * The presets with their name, description and part labels in the current UI language (utils/presetLocales). The
  * parts are made once per language; a preset already on the canvas keeps the language it was loaded in.
  */
-export const CIRCUIT_PRESETS: CircuitPreset[] = RAW_CIRCUIT_PRESETS.map((raw) => {
+const buildCircuitPresets = (): CircuitPreset[] => rawCircuitPresets().map((raw) => {
   const parts = new Map<Language, CircuitComponentInstance[]>();
   return {
     id: raw.id,
@@ -3773,6 +3829,24 @@ export const CIRCUIT_PRESETS: CircuitPreset[] = RAW_CIRCUIT_PRESETS.map((raw) =>
     ...(raw.subcircuits ? { subcircuits: raw.subcircuits } : {}),
     ...(raw.timing ? { timing: raw.timing } : {}),
   };
+});
+
+// Building the presets takes seconds (the RV32I ones assemble programs and images). The page builds them as the module
+// loads; the simulation worker (simWorker/worker.ts), which never shows one, builds them only if something reads the
+// list, so its start does not wait for them
+const presetList: CircuitPreset[] = [];
+let presetsBuilt = false;
+const ensurePresets = (): void => {
+  if (presetsBuilt) return;
+  presetsBuilt = true;
+  presetList.push(...buildCircuitPresets());
+};
+if (typeof (globalThis as { WorkerGlobalScope?: unknown }).WorkerGlobalScope === 'undefined') ensurePresets();
+export const CIRCUIT_PRESETS: CircuitPreset[] = new Proxy(presetList, {
+  get: (t, k, r) => (ensurePresets(), Reflect.get(t, k, r)),
+  has: (t, k) => (ensurePresets(), Reflect.has(t, k)),
+  ownKeys: (t) => (ensurePresets(), Reflect.ownKeys(t)),
+  getOwnPropertyDescriptor: (t, k) => (ensurePresets(), Reflect.getOwnPropertyDescriptor(t, k)),
 });
 
 /**

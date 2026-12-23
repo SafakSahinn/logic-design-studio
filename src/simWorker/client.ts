@@ -11,13 +11,15 @@ import { diffLists, applyLists, type CircuitLists } from './delta';
 import type { ClockLagEntry, FromWorker, ToWorker } from './protocol';
 import type { SimulationOptions } from '../utils/circuitEngine';
 import type { CustomSubcircuit } from '../types/circuit';
+import { inboxCopy, onInbox } from '../terminal/inbox';
+import { getAllSubcircuits, subcircuitDefinitionsVersion } from '../utils/subcircuitManager';
 
 /** A snapshot React has not shown after this long counts as shown (ms) */
 const STUCK_MS = 1000;
 
 let worker: Worker | null = null;
 /** Counts over every session, for the speed test (tests/gui-perf reads window.__ldsSimWorker) */
-const stats = { shown: 0, edits: 0, refused: 0 };
+const stats = { shown: 0, edits: 0, refused: 0, inputEdits: 0, fullEdits: 0, fullWhy: '' };
 (globalThis as { __ldsSimWorker?: typeof stats }).__ldsSimWorker = stats;
 let epochs = 0;
 const listeners = new Set<(m: FromWorker) => void>();
@@ -29,6 +31,19 @@ function workerOf(): Worker {
     worker.onerror = (e) => listeners.forEach((l) => l({ type: 'error', epoch: -1, message: e.message || 'worker failed to load' }));
   }
   return worker;
+}
+
+/**
+ * The page's last inputs (clicks, keys) in a row: the lists the first acted on and the lists the last one's run made.
+ * An edit from exactly those lists to exactly these goes to the worker marked as an input: an IC's inner circuit it
+ * changed is then the page's run of the input (the worker's run makes it again), not a change of the user's
+ */
+let inputRun: { from: CircuitLists; to: CircuitLists } | null = null;
+const sameLists = (a: CircuitLists, b: CircuitLists) => a.components === b.components && a.wires === b.wires;
+
+/** An input's run on the page (CircuitSimulator.tsx runInputSim): `from` the lists it acted on, `to` those it made */
+export function noteInputRun(from: CircuitLists, to: CircuitLists): void {
+  inputRun = inputRun && sameLists(inputRun.to, from) ? { from: inputRun.from, to } : { from, to };
 }
 
 /** Whether this page can run the simulation in a worker */
@@ -63,7 +78,13 @@ export class SimWorkerSession {
   private readonly cb: SimWorkerCallbacks;
   private readonly onMessage: (m: FromWorker) => void;
   private readonly onVisibility: () => void;
+  private readonly offInbox: () => void;
   private ended = false;
+  /** This run's first epoch; the worker's edit counts of this run as last posted */
+  private readonly firstEpoch: number;
+  private workerEdits: [number, number] = [0, 0];
+  /** The IC library's version the worker has */
+  private library: number;
   /** Snapshots shown and edits posted (tests, measurements) */
   shown = 0;
   edits = 0;
@@ -71,13 +92,26 @@ export class SimWorkerSession {
   constructor(start: SimWorkerStart, cb: SimWorkerCallbacks) {
     this.cb = cb;
     this.epoch = ++epochs;
+    this.firstEpoch = this.epoch;
+    this.library = subcircuitDefinitionsVersion();
     this.mirror = { lists: start.lists, seq: 0 };
     this.onMessage = (m) => this.receive(m);
     listeners.add(this.onMessage);
     this.onVisibility = () => this.post({ type: document.hidden ? 'pause' : 'resume' });
     document.addEventListener('visibilitychange', this.onVisibility);
+    // The bytes typed into terminals and UARTs live on the page (terminal/inbox.ts): the worker gets a copy now and
+    // again after every byte (once a task, however many came in it)
+    let inboxQueued = false;
+    this.offInbox = onInbox(() => {
+      if (inboxQueued) return;
+      inboxQueued = true;
+      queueMicrotask(() => {
+        inboxQueued = false;
+        if (!this.ended) this.post({ type: 'inbox', logs: inboxCopy() });
+      });
+    });
     try {
-      this.post({ type: 'start', epoch: this.epoch, ...start });
+      this.post({ type: 'start', epoch: this.epoch, ...start, inbox: inboxCopy() });
       if (document.hidden) this.post({ type: 'pause' });
     } catch (err) {
       // A value that cannot be posted (structured clone): the page's own loop
@@ -99,6 +133,17 @@ export class SimWorkerSession {
   private receive(m: FromWorker): void {
     if (this.ended) return;
     if (m.type === 'snapshot') {
+      // (a message of an earlier run, posted before its stop)
+      if (m.epoch < this.firstEpoch) return;
+      // The notes are the worker's, not the snapshot's: they count also when its snapshot is not shown (an edit came)
+      if (m.lag !== undefined) this.cb.noteLag(m.lag);
+      if (m.fastFallback !== undefined) this.cb.noteFastFallback(m.fastFallback);
+      if (m.edits) {
+        stats.inputEdits += m.edits[0] - this.workerEdits[0];
+        stats.fullEdits += m.edits[1] - this.workerEdits[1];
+        this.workerEdits = m.edits;
+        if (m.fullWhy) stats.fullWhy = m.fullWhy;
+      }
       if (m.epoch === this.epoch) this.pending.push(m);
       return;
     }
@@ -133,8 +178,20 @@ export class SimWorkerSession {
     if (shown.components !== base.components || shown.wires !== base.wires) {
       const delta = diffLists(base, shown);
       const on = { epoch: this.epoch, seq: this.mirror.seq };
+      // (the run's wires may come a render after its parts: an edit of the parts alone is that input too, and the wires'
+      // values then follow as an edit of their own)
+      const input =
+        !!inputRun &&
+        sameLists(inputRun.from, base) &&
+        shown.components === inputRun.to.components &&
+        (shown.wires === inputRun.to.wires || shown.wires === inputRun.from.wires);
+      inputRun = null;
       this.epoch = ++epochs;
-      this.post(delta ? { type: 'edit', epoch: this.epoch, on, delta } : { type: 'edit', epoch: this.epoch, full: shown });
+      // An IC made or edited since the last post: the worker's library takes the definitions again
+      const library = subcircuitDefinitionsVersion() !== this.library ? getAllSubcircuits() : undefined;
+      this.library = subcircuitDefinitionsVersion();
+      const defs = library ? { subcircuits: library } : {};
+      this.post(delta ? { type: 'edit', epoch: this.epoch, on, delta, ...(input ? { input } : {}), ...defs } : { type: 'edit', epoch: this.epoch, full: shown, ...defs });
       this.mirror = { lists: shown, seq: 0 };
       this.pending = [];
       this.edits++;
@@ -146,8 +203,6 @@ export class SimWorkerSession {
     const snap = this.pending[0];
     if (!snap || snap.seq !== this.mirror.seq + 1) return;
     this.pending.shift();
-    if (snap.lag !== undefined) this.cb.noteLag(snap.lag);
-    if (snap.fastFallback !== undefined) this.cb.noteFastFallback(snap.fastFallback);
     const next = applyLists(base, snap.delta);
     if (next.components === base.components && next.wires === base.wires) {
       this.mirror = { lists: base, seq: snap.seq };
@@ -167,6 +222,7 @@ export class SimWorkerSession {
     this.ended = true;
     listeners.delete(this.onMessage);
     document.removeEventListener('visibilitychange', this.onVisibility);
+    this.offInbox();
     this.post({ type: 'stop' });
   }
 }
