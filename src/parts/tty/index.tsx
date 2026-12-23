@@ -3,9 +3,8 @@
 // and CLR clear the screen, at the bottom the rows scroll up (Aşama 5c part, moved into the registry in Aşama 7e-10c).
 import { registerNamespace } from '../../i18n';
 import type { CircuitComponentInstance } from '../../types/circuit';
-import { bitsToNumber, numberToBits, type SignalValue } from '../../types/logic';
+import { numberToBits, type SignalValue } from '../../types/logic';
 import { partNamespace, registerPart, type PartAttrEdit, type PartAttrOption, type SimContext } from '../registry';
-import { compileSimulate } from '../shared/simKernel';
 import {
   TTY_COLS_MAX,
   TTY_DEFAULT_BG,
@@ -19,13 +18,13 @@ import {
   io5cPinPoints,
   io5cSize,
   io5cTriggerRow,
-  ttyStateOf,
   type Io5cConfig,
 } from '../shared/io5c';
 import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
-import { ttyAdd, ttyScreen } from './model';
+import { compileTty } from './kernel';
+import { ttyPins, ttyScreen, ttyStep } from './model';
 import { t } from './text';
 import { edgeByKey } from '../shared/edgeRoles';
 
@@ -142,7 +141,7 @@ registerPart({
   // Tty.propagate: CLR = 1 clears the screen, otherwise an edge (WE not 0) writes the input character, '?' when the
   // input is not fully defined
   simulate: simulateTty,
-  kernel: { compile: compileSimulate(simulateTty, true) },
+  kernel: { compile: compileTty },
   // The terminal has no HDL (its screen lives in the simulator). At the top level it is the outside
   // world's: what it reads goes out through output ports (a UART transmitter or a VGA text controller is attached
   // there). Inside an IC (no pins of its own) its inputs are not used.
@@ -197,26 +196,5 @@ registerPart({
 });
 
 function simulateTty(comp: CircuitComponentInstance, ctx: SimContext): void {
-  const at = (k: string) => comp.inputs.findIndex((p) => io5cPinKey(comp, p) === k);
-  const cfg = getIo5cConfig(comp);
-  const clk = ctx.readBits(at('clk'), 1)[0];
-  const prev = comp.state.lastClk;
-  comp.state.lastClk = clk;
-  if (ctx.readBits(at('clr'), 1)[0] === 1) {
-    const st = ttyStateOf(comp.state, cfg);
-    if (st.ttyRow !== 0 || st.ttyLast !== '' || st.ttyLines.some((l) => l !== '')) {
-      comp.state.ttyLines = st.ttyLines.map(() => '');
-      comp.state.ttyRow = 0;
-      comp.state.ttyLast = '';
-    }
-  } else if (ctx.readBits(at('we'), 1)[0] !== 0) {
-    const go = comp.state.trigger === 'falling' ? prev === 1 && clk === 0 : prev === 0 && clk === 1;
-    if (go) {
-      const code = bitsToNumber(ctx.readBits(at('in'), 7)) ?? 63;
-      const st = ttyAdd(ttyStateOf(comp.state, cfg), cfg.ttyCols, code);
-      comp.state.ttyLines = st.ttyLines;
-      comp.state.ttyRow = st.ttyRow;
-      comp.state.ttyLast = st.ttyLast;
-    }
-  }
+  ttyStep(comp, ctx, ttyPins(comp));
 }

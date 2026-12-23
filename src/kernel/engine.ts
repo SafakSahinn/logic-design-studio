@@ -1129,12 +1129,15 @@ export class KernelEngine {
     // What the drivers of those nets drive, on their threads (every member of a dirty thread is among the nets)
     for (let i = 0; i < assignN; i++) {
       const ni = this.toAssign[i];
+      const from = this.drvStart[ni];
+      const to = this.drvStart[ni + 1];
+      // (a net nothing drives adds nothing to its threads: a splitter's side, the usual case)
+      if (from === to) continue;
       let a0 = 0;
       let a1 = 0;
       let aE = 0;
       let aX = 0;
-      const to = this.drvStart[ni + 1];
-      for (let k = this.drvStart[ni]; k < to; k++) {
+      for (let k = from; k < to; k++) {
         const j = this.drvSlot[k];
         const d = this.sd[j];
         const v = this.sv[j];
@@ -1624,10 +1627,21 @@ export class KernelEngine {
       this.writeNet(ni, false);
     }
     this.staleNetN = 0;
-    if (states) this.kparts.forEach((kp, ci) => kp?.writeState?.(this.components[ci].state));
+    if (states) {
+      // (the parts with a state to write, listed again after the parts are compiled anew)
+      if (this.writersOf !== this.kparts) {
+        this.writersOf = this.kparts;
+        this.writers = Int32Array.from(this.kparts.flatMap((kp, ci) => (kp?.writeState ? [ci] : [])));
+      }
+      const ws = this.writers;
+      for (let i = 0; i < ws.length; i++) this.kparts[ws[i]]!.writeState!(this.components[ws[i]].state);
+    }
   }
 
   // ---- For an IC (ic.ts): the outer circuit's side and the inner circuit's
+
+  private writers = new Int32Array(0);
+  private writersOf: (KernelPart | undefined)[] | undefined;
 
   /** The tick and time of the current run */
   frozen(): { tick: number; now: number } {
@@ -1835,6 +1849,7 @@ export class KernelEngine {
     if (hook && 'compile' in hook) {
       const was = this.kparts[ci];
       this.kparts[ci] = hook.compile(this.components[ci], this.values, this.ios[ci]);
+      this.writersOf = undefined;
       if (was?.flat || this.kparts[ci]?.flat) this.flatten();
       if (was?.quiet || this.kparts[ci]?.quiet) this.listReaders();
     }

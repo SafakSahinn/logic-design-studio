@@ -19,10 +19,10 @@ export function rawBit(k: KernelValues, net: number): SignalValue {
 }
 
 /** The engine's sameStateValue: the same value, or arrays of the same values (deep); other objects by identity */
-function sameValue(x: unknown, y: unknown): boolean {
+export function sameStateValue(x: unknown, y: unknown): boolean {
   if (Object.is(x, y)) return true;
   if (!Array.isArray(x) || !Array.isArray(y) || x.length !== y.length) return false;
-  for (let i = 0; i < x.length; i++) if (!sameValue(x[i], y[i])) return false;
+  for (let i = 0; i < x.length; i++) if (!sameStateValue(x[i], y[i])) return false;
   return true;
 }
 
@@ -30,7 +30,7 @@ function sameValue(x: unknown, y: unknown): boolean {
 function stateDiffers(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
   let n = 0;
   for (const key in a) {
-    if (!sameValue(a[key], b[key])) return true;
+    if (!sameStateValue(a[key], b[key])) return true;
     n++;
   }
   for (const _key in b) n--;
@@ -44,47 +44,8 @@ function stateDiffers(a: Record<string, unknown>, b: Record<string, unknown>): b
  */
 export function compileSimulate(simulate: Simulate, stateful = false) {
   return (comp: CircuitComponentInstance, k: KernelValues, io: KernelIo): KernelPart | undefined => {
-    const widths = comp.inputs.map((p) => p.width ?? 1);
-    const nets: number[] = [];
-    for (let i = 0; i < widths.length; i++) {
-      const ni = io.readAt(i, widths[i]);
-      if (ni === undefined) return undefined;
-      nets.push(ni);
-    }
-    const buf = new Int32Array(3);
-    const slots = io.outSlot;
-    const pinIndex = new Map(comp.inputs.map((p, i) => [p.id, i]));
-    const ctx: SimContext = {
-      get raw() {
-        return nets.map((ni, i) => (widths[i] === 1 ? rawBit(k, ni) : 'X'));
-      },
-      setOut: (idx, v) => {
-        if (idx >= 0 && idx < slots.length) kernelOutBits(k, slots[idx], [v]);
-      },
-      setBitsOut: (idx, bits) => {
-        if (idx >= 0 && idx < slots.length) kernelOutBits(k, slots[idx], bits);
-      },
-      isConnected: (pinId) => {
-        const i = pinIndex.get(pinId);
-        return i !== undefined && !!io.connected[i];
-      },
-      readBits: (i, w) => {
-        if (i < 0 || i >= nets.length) return new Array<SignalValue>(w).fill('X');
-        const ni = w === widths[i] ? nets[i] : io.readAt(i, w);
-        return ni === undefined ? new Array<SignalValue>(w).fill('X') : kernelBits(k, ni, w, buf);
-      },
-      get tick() {
-        return io.tick();
-      },
-      // (the kernel keeps no run number: no part on it reads one)
-      run: 0,
-      get now() {
-        return io.now();
-      },
-      get components() {
-        return io.parts();
-      },
-    };
+    const ctx = kernelSimContext(comp, k, io);
+    if (!ctx) return undefined;
     return {
       eval(): boolean {
         if (!stateful) {
@@ -97,4 +58,53 @@ export function compileSimulate(simulate: Simulate, stateful = false) {
       },
     };
   };
+}
+
+/**
+ * The SimContext a part's simulate reads the kernel's nets through (as compileSimulate gives it), or undefined when a
+ * 1-bit read meets a wider net (the part then stays on the engine)
+ */
+export function kernelSimContext(comp: CircuitComponentInstance, k: KernelValues, io: KernelIo): SimContext | undefined {
+  const widths = comp.inputs.map((p) => p.width ?? 1);
+  const nets: number[] = [];
+  for (let i = 0; i < widths.length; i++) {
+    const ni = io.readAt(i, widths[i]);
+    if (ni === undefined) return undefined;
+    nets.push(ni);
+  }
+  const buf = new Int32Array(3);
+  const slots = io.outSlot;
+  const pinIndex = new Map(comp.inputs.map((p, i) => [p.id, i]));
+  const ctx: SimContext = {
+    get raw() {
+      return nets.map((ni, i) => (widths[i] === 1 ? rawBit(k, ni) : 'X'));
+    },
+    setOut: (idx, v) => {
+      if (idx >= 0 && idx < slots.length) kernelOutBits(k, slots[idx], [v]);
+    },
+    setBitsOut: (idx, bits) => {
+      if (idx >= 0 && idx < slots.length) kernelOutBits(k, slots[idx], bits);
+    },
+    isConnected: (pinId) => {
+      const i = pinIndex.get(pinId);
+      return i !== undefined && !!io.connected[i];
+    },
+    readBits: (i, w) => {
+      if (i < 0 || i >= nets.length) return new Array<SignalValue>(w).fill('X');
+      const ni = w === widths[i] ? nets[i] : io.readAt(i, w);
+      return ni === undefined ? new Array<SignalValue>(w).fill('X') : kernelBits(k, ni, w, buf);
+    },
+    get tick() {
+      return io.tick();
+    },
+    // (the kernel keeps no run number: no part on it reads one)
+    run: 0,
+    get now() {
+      return io.now();
+    },
+    get components() {
+      return io.parts();
+    },
+  };
+  return ctx;
 }
