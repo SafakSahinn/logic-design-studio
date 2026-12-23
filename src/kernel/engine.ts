@@ -241,8 +241,6 @@ export class KernelEngine {
         engine.slotOwner = new Int32Array(engine.slotPin.length);
         for (let ci = 0; ci < engine.count; ci++) engine.slotOwner.fill(ci, engine.outBase[ci], engine.outBase[ci + 1]);
         engine.stateOwners = Int32Array.from(engine.kparts.flatMap((kp, ci) => (kp?.writeState && flat.partOwner[ci] >= 0 ? [flat.partOwner[ci]] : [])));
-        engine.partDirty = new Uint8Array(engine.count).fill(1);
-        engine.wireDirty = new Uint8Array(engine.wires.length).fill(1);
         return engine;
       }
     }
@@ -269,12 +267,6 @@ export class KernelEngine {
   private icDirty: Uint8Array | undefined;
   private stateOwners = new Int32Array(0);
   private slotOwner = new Int32Array(0);
-  /**
-   * Per flat part and wire, its object was written since the last view (a flat circuit): an inner part or wire that
-   * was not is its last view again, unbuilt. The parts that write a state at every write-back are always written
-   */
-  private partDirty: Uint8Array | undefined;
-  private wireDirty: Uint8Array | undefined;
   /** The last view showed a lag (the next one builds every IC again) */
   private viewLagged = false;
 
@@ -660,8 +652,6 @@ export class KernelEngine {
     this.changed = false;
     this.settledRun = false;
     this.icDirty?.fill(1);
-    this.partDirty?.fill(1);
-    this.wireDirty?.fill(1);
   }
 
   /** A slot's planes from a pin's bits; past them, the value */
@@ -1061,9 +1051,6 @@ export class KernelEngine {
       const own = this.flat!;
       for (const wi of net.wires) this.dirtyIc(own.wireOwner[wi]);
       for (const ci of net.readerOwners) this.dirtyIc(own.partOwner[ci]);
-      const pd = this.partDirty!, wd = this.wireDirty!;
-      for (const wi of net.wires) wd[wi] = 1;
-      for (const ci of net.readerOwners) pd[ci] = 1;
     }
   }
 
@@ -1356,7 +1343,6 @@ export class KernelEngine {
       if (after === before) continue;
       touched.add(i);
       this.steadyDriven[i] = 0;
-      if (this.partDirty) this.partDirty[i] = 1;
       if (after.state.on !== before.state.on) levelChanged = true;
       const { inputs, outputs } = before;
       Object.assign(before, after);
@@ -1418,7 +1404,6 @@ export class KernelEngine {
     let wires = this.wires;
     if (inPlace || this.flat) {
       if (osc || this.oscMarks > 0) {
-        this.wireDirty?.fill(1);
         let marks = 0;
         for (const w of wires) {
           if (osc?.has(w.id)) {
@@ -1526,18 +1511,13 @@ export class KernelEngine {
     const lag = this.lag;
     const dirty = this.icDirty!;
     for (const o of this.stateOwners) this.dirtyIc(o);
-    if (lag || this.viewLagged) {
-      dirty.fill(1);
-      this.partDirty!.fill(1);
-      this.wireDirty!.fill(1);
-    }
+    if (lag || this.viewLagged) dirty.fill(1);
     this.viewLagged = !!lag;
     this.viewed = flatView(
       this.flat,
       this.components,
       this.wires,
       dirty,
-      { parts: this.partDirty!, wires: this.wireDirty! },
       lag && {
         wire: (wi) => lag.get(this.wireNet[wi]),
         pin: (id) => {
@@ -1547,8 +1527,6 @@ export class KernelEngine {
       },
     );
     dirty.fill(0);
-    this.partDirty!.fill(0);
-    this.wireDirty!.fill(0);
     return this.viewed;
   }
 
@@ -1628,10 +1606,7 @@ export class KernelEngine {
         p.bits = bits;
       }
       p.value = valueOf(this.sVal[j]);
-      if (this.icDirty) {
-        this.dirtyIc(this.flat!.partOwner[this.slotOwner[j]]);
-        this.partDirty![this.slotOwner[j]] = 1;
-      }
+      if (this.icDirty) this.dirtyIc(this.flat!.partOwner[this.slotOwner[j]]);
     }
     this.staleSlotN = 0;
     for (let i = 0; i < this.staleNetN; i++) {
@@ -1640,12 +1615,7 @@ export class KernelEngine {
       this.writeNet(ni, false);
     }
     this.staleNetN = 0;
-    if (states)
-      this.kparts.forEach((kp, ci) => {
-        if (!kp?.writeState) return;
-        if (this.partDirty) this.partDirty[ci] = 1;
-        kp.writeState(this.components[ci].state);
-      });
+    if (states) this.kparts.forEach((kp, ci) => kp?.writeState?.(this.components[ci].state));
   }
 
   // ---- For an IC (ic.ts): the outer circuit's side and the inner circuit's
@@ -1843,9 +1813,7 @@ export class KernelEngine {
 
   /** Part ci's state as its evaluator holds it, into its object (before something outside changes the object) */
   writePartState(ci: number): void {
-    const kp = this.kparts[ci];
-    if (kp?.writeState && this.partDirty) this.partDirty[ci] = 1;
-    kp?.writeState?.(this.components[ci].state);
+    this.kparts[ci]?.writeState?.(this.components[ci].state);
   }
 
   /**
@@ -1891,7 +1859,6 @@ export class KernelEngine {
   setPartState(ci: number, state: C['state'], touched: Set<number>): void {
     this.viewed = undefined;
     this.components[ci].state = state;
-    if (this.partDirty) this.partDirty[ci] = 1;
     this.recompilePart(ci);
     touched.add(ci);
   }

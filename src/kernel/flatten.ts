@@ -592,44 +592,17 @@ function kept<T extends object>(flat: FlatCircuit, key: object, next: T, same: (
   return next;
 }
 
-/**
- * Per flat part and wire, whether its object was written since the last view (the kernel's marks): an inner part or
- * wire that was not is its last view again
- */
-export interface FlatWritten {
-  parts: Uint8Array;
-  wires: Uint8Array;
-}
-
-function viewLevel(
-  flat: FlatCircuit,
-  level: Level,
-  comps: readonly C[],
-  wires: readonly W[],
-  dirty: Uint8Array,
-  written: FlatWritten | undefined,
-  lag: FlatLag | undefined,
-  portBits: (idx: number) => SignalValue[]
-): { components: C[]; wires: W[] } {
+function viewLevel(flat: FlatCircuit, level: Level, comps: readonly C[], wires: readonly W[], dirty: Uint8Array, lag: FlatLag | undefined, portBits: (idx: number) => SignalValue[]): { components: C[]; wires: W[] } {
   const components = level.items.map((item): C => {
     if (item.kind === 'plain' && !item.orig) return comps[item.fi];
-    // (an inner part not written since the last view: that view)
-    if (item.kind === 'plain' && written && !written.parts[item.fi]) {
-      const last = flat.memo.get(item) as C | undefined;
-      if (last) return last;
-    }
     // (an IC none of whose parts and wires was written since the last view: that view)
     if (item.kind === 'ic' && !dirty[item.index]) {
       const last = flat.memo.get(item) as C | undefined;
       if (last) return last;
     }
-    return kept(flat, item, viewItem(flat, item, comps, wires, dirty, written, lag, portBits, level === flat.level), samePart);
+    return kept(flat, item, viewItem(flat, item, comps, wires, dirty, lag, portBits, level === flat.level), samePart);
   });
   const ws = level.wires.map((entry): W => {
-    if (entry.orig && written && !written.wires[entry.wi]) {
-      const last = flat.memo.get(entry) as W | undefined;
-      if (last) return last;
-    }
     const w = viewWire(flat, entry, wires, lag);
     return entry.orig ? kept(flat, entry, w, sameWire) : w;
   });
@@ -646,17 +619,7 @@ function viewInner(flat: FlatCircuit, item: Extract<Item, { kind: 'ic' }>, inner
   return inner;
 }
 
-function viewItem(
-  flat: FlatCircuit,
-  item: Item,
-  comps: readonly C[],
-  wires: readonly W[],
-  dirty: Uint8Array,
-  written: FlatWritten | undefined,
-  lag: FlatLag | undefined,
-  portBits: (idx: number) => SignalValue[],
-  top: boolean
-): C {
+function viewItem(flat: FlatCircuit, item: Item, comps: readonly C[], wires: readonly W[], dirty: Uint8Array, lag: FlatLag | undefined, portBits: (idx: number) => SignalValue[], top: boolean): C {
   const fc = comps[item.fi];
   if (item.kind === 'plain') {
     const o = item.orig;
@@ -676,7 +639,7 @@ function viewItem(
   const own = top ? undefined : lag;
   // (a port behind a delay: the bits it gave the inside)
   const taken = (idx: number) => (item.inDelays[idx] >= 0 ? comps[item.inDelays[idx]].outputs[0] : fc.inputs[idx] && { ...fc.inputs[idx], ...valuesOf(fc.inputs[idx], lag) });
-  const inner = viewLevel(flat, item.level, comps, wires, dirty, written, lag, (idx) => portInput(taken(idx), item.widths[idx]));
+  const inner = viewLevel(flat, item.level, comps, wires, dirty, lag, (idx) => portInput(taken(idx), item.widths[idx]));
   // (a pure or stateless IC never oscillates inside, as the nested kernel runs it: its inner circuit has no loop)
   const { oscillating: _o, ...state } = { ...o.state, subcircuitInternal: viewInner(flat, item, inner) };
   return {
@@ -711,6 +674,6 @@ function viewWire(flat: FlatCircuit, { wi, orig }: Level['wires'][number], wires
  * The app's parts and wires from the flat ones (written back first): the top level, each IC with its inner state; an
  * IC not marked in `dirty` (FlatCircuit.icParent) is its last view
  */
-export function flatView(flat: FlatCircuit, comps: readonly C[], wires: readonly W[], dirty: Uint8Array, written?: FlatWritten, lag?: FlatLag): { components: C[]; wires: W[] } {
-  return viewLevel(flat, flat.level, comps, wires, dirty, written, lag, () => []);
+export function flatView(flat: FlatCircuit, comps: readonly C[], wires: readonly W[], dirty: Uint8Array, lag?: FlatLag): { components: C[]; wires: W[] } {
+  return viewLevel(flat, flat.level, comps, wires, dirty, lag, () => []);
 }
