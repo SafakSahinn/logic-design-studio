@@ -10,10 +10,13 @@ export const TOOLBOX_ICON_STYLES: readonly ToolboxIconStyle[] = ['line', 'glossy
 export interface Preferences {
   /** Icons of the desktop toolbox groups: outline drawings in the text colour, or the coloured emoji-style set */
   toolboxIconStyle: ToolboxIconStyle;
+  /** Run the clock at speed in a worker thread, off the page's thread (experimental) */
+  simWorker: boolean;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
   toolboxIconStyle: 'glossy',
+  simWorker: false,
 };
 
 const STORAGE_KEY = 'lds.preferences';
@@ -27,6 +30,8 @@ function load(): Preferences {
     if (stored && typeof stored === 'object') {
       const style = (stored as Record<string, unknown>).toolboxIconStyle;
       if (TOOLBOX_ICON_STYLES.includes(style as ToolboxIconStyle)) prefs.toolboxIconStyle = style as ToolboxIconStyle;
+      const simWorker = (stored as Record<string, unknown>).simWorker;
+      if (typeof simWorker === 'boolean') prefs.simWorker = simWorker;
     }
   } catch {
     // Storage unavailable or a broken value: the defaults

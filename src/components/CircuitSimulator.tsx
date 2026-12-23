@@ -275,7 +275,8 @@ import { OwnIsaDialog } from '../ownIsa/ui/OwnIsaDialog';
 import { MEDIA_CONVERT_NAMESPACE } from '../mediaConvert';
 import { TerminalWindows, openTerminalFor, openTerminalWindow as openSerialTerminalWindow, TERMINAL_NAMESPACE } from '../terminal';
 import { MediaConvertDialog } from '../mediaConvert/ui/MediaConvertDialog';
-import { PREFERENCES_NAMESPACE } from '../preferences';
+import { PREFERENCES_NAMESPACE, usePreference } from '../preferences';
+import { SimWorkerSession, simWorkerAvailable } from '../simWorker/client';
 import { PreferencesDialog } from '../preferences/ui/PreferencesDialog';
 import type { IsaModel } from '../isa';
 import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iImageResult } from '../rv32iProgram/load';
@@ -1275,6 +1276,18 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const soundRateMutedShown = isRunning && toneRateMuted;
   // Simulated time since each rate's last tick; kept across effect re-runs (a rate change restarts the loop)
   const clockPhaseRef = useRef<Record<string, number>>({});
+  // The run loop in the simulation worker (a preference, off by default): fast mode only, not while the chronogram
+  // records or the RV32I debugger watches the PC (those read every run), and not again in a run the worker refused
+  const simWorkerPref = usePreference('simWorker');
+  const [simWorkerRefused, setSimWorkerRefused] = useState(false);
+  const simWorkerSessionRef = useRef<SimWorkerSession | null>(null);
+  // A snapshot shown frees the worker's next one at once (not a frame later); the next is shown in the next frame
+  useEffect(() => {
+    simWorkerSessionRef.current?.frame({ components, wires }, performance.now(), false);
+  }, [components, wires]);
+  if (!isRunning && simWorkerRefused) setSimWorkerRefused(false);
+  const simWorkerOn =
+    simWorkerPref && !simWorkerRefused && simWorkerAvailable() && simSettings.timing === 'fast' && !(showWaveform && !isWaveformPaused) && !rv32iPcProbe;
   // The wires the canvas shows. Several frames' runs may queue up before React renders, so a run also notes the wires
   // it left for the parts it made (input: the wires the canvas showed then): the next run on those parts goes on from
   // them while the canvas still shows the same wires (an edit in between gives the canvas new wires)
@@ -1335,6 +1348,43 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       byRate.get(hz)!.add(entry.slice(0, at));
     });
     const rates = [...byRate.keys()];
+    // The simulation worker (Preferences > Performance, off by default): it runs the clock on a copy of its own and
+    // this loop only shows what it posts (simWorker/client.ts); a circuit it does not run comes back here
+    if (simWorkerOn) {
+      const session = new SimWorkerSession(
+        {
+          lists: { components: shownComponentsRef.current, wires: wiresRef.current },
+          options: simOptionsRef.current,
+          subcircuits: getAllSubcircuits(),
+          rates: [...byRate].map(([hz, ids]) => [hz, [...ids]]),
+          phases: { ...clockPhaseRef.current },
+        },
+        {
+          apply(next, base, applied) {
+            setComponents((prev) => {
+              const on = prev === base.components;
+              applied(on);
+              return on ? next.components : prev;
+            });
+            setWires((prev) => (prev === base.wires ? next.wires : prev));
+          },
+          noteLag: noteClockLag,
+          noteFastFallback,
+          refused: () => setSimWorkerRefused(true),
+        }
+      );
+      simWorkerSessionRef.current = session;
+      let shown = requestAnimationFrame(function show(now) {
+        shown = requestAnimationFrame(show);
+        session.frame({ components: shownComponentsRef.current, wires: wiresRef.current }, now);
+      });
+      return () => {
+        cancelAnimationFrame(shown);
+        simWorkerSessionRef.current = null;
+        session.end();
+        noteClockLag(null);
+      };
+    }
     // One engine kept from tick to tick while the loop runs (7g-5e-2): it goes on from the lists it last handed out,
     // and starts afresh from any other (an edit, an input click, other settings, React calling an updater again)
     const runner = createClockRunner();
@@ -1577,7 +1627,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       settleLast();
       noteClockLag(null);
     };
-  }, [isRunning, clockRatesKey]);
+  }, [isRunning, clockRatesKey, simWorkerOn]);
 
   // 74123 pulses run on the run clock, which only advances while the simulation runs (they freeze while it stops)
   useEffect(() => {

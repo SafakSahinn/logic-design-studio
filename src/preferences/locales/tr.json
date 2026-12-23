@@ -9,7 +9,8 @@
     "sections": "Tercih bölümleri"
   },
   "section": {
-    "display": "Görüntü"
+    "display": "Görüntü",
+    "performance": "Performans"
   },
   "display": {
     "iconStyle": "Araç kutusu simgeleri",
@@ -36,5 +37,11 @@
       "en": "English",
       "tr": "Türkçe"
     }
+  },
+  "performance": {
+    "simWorker": "Simülasyon arka plan iş parçacığında (deneysel)",
+    "simWorkerHint": "Saat hızlı kipte çalışırken devre kendi iş parçacığında simüle edilir; böylece simülasyon ile ekranın çizimi yan yana yürür. Düzenleme, tek adım, kronogram ve kesme noktaları ana iş parçacığında kalır.",
+    "on": "Açık",
+    "off": "Kapalı"
   }
 }

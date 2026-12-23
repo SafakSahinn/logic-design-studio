@@ -36,6 +36,7 @@
     "test:tilesprite": "node tests/tilesprite/run.mjs",
     "test:gui-perf": "node tests/gui-perf/run.mjs",
     "test:perf": "node tests/perf/run.mjs",
+    "test:sim-worker": "node tests/sim-worker/run.mjs",
     "test:media-convert": "node tests/media-convert/run.mjs",
     "fetch:web-clang": "node scripts/fetch-web-clang.mjs",
     "electron:dev": "electron .",

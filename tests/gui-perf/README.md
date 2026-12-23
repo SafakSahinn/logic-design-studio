@@ -55,6 +55,7 @@ node tests/gui-perf/run.mjs --with-session     # a saved session first: the pres
 node tests/gui-perf/run.mjs --cpu-load=8       # 8 busy-loop processes during the run
 node tests/gui-perf/run.mjs --port=9371 --warmup=3000 --measure=8000 --keep-profile
 node tests/gui-perf/run.mjs --electron-args="--js-flags=--max-semi-space-size=32"   # extra Electron / Chromium switches
+node tests/gui-perf/run.mjs --sim-worker            # the clock in the simulation worker (Preferences > Performance); no stuck check
 ```
 
 Each game also reports the renderer's CPU time a second (`Performance.getMetrics`): its main thread, the whole
