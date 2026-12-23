@@ -299,6 +299,8 @@ try {
       // The load note names what the example is: a music kit only where something plays
       const music = p.id.includes('chiptune') || p.types.includes('buzzer');
       if (!music && /Music kit|Müzik Kiti/.test(toast)) fail(`load note calls it a music kit: ${toast}`);
+      // ... and names a clock rate only where there is a clock
+      if (!p.clock && /\bHz\b/.test(toast)) fail(`load note names a clock the example does not have: ${toast}`);
       if (toast) notes.push(`note "${toast.slice(0, 60)}"`);
       const lang = await c.ev('document.documentElement.lang');
       if (lang !== LANG) fail(`page language ${lang}`);

@@ -5275,7 +5275,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               ? 'toast.vgaLoaded'
               : presetId.includes('chiptune') || preset.components.some((c) => c.type === 'buzzer')
               ? 'toast.musicLoaded'
-              : 'toast.exampleRunning';
+              : clkComp
+              ? 'toast.exampleRunning'
+              : 'toast.exampleLoaded'; // no clock (the dot matrix): no clock rate to name
       showToast(tc(toastKey, { targetHz }));
     }
   };
