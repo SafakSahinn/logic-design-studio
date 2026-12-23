@@ -3845,9 +3845,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   };
 
   // Switch Active Circuit Sheet
-  const handleSwitchSheet = (targetSheetId: string) => {
+  // `added`: a sheet added in this same event (not in `sheets` yet: an IC opened for the first time)
+  const handleSwitchSheet = (targetSheetId: string, added?: CircuitSheet) => {
     if (targetSheetId === activeSheetId) return;
-    const target = sheets.find((s) => s.id === targetSheetId);
+    const target = added?.id === targetSheetId ? added : sheets.find((s) => s.id === targetSheetId);
     if (!target) return;
 
     // Persist current active sheet before switching
@@ -4645,7 +4646,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             wires: dropped > 0 ? repairWires(subDef.wires, parts) : subDef.wires,
           };
           setSheets((prev) => [...prev, newSheet]);
-          handleSwitchSheet(newSheet.id);
+          handleSwitchSheet(newSheet.id, newSheet);
           showToast(tc('toast.enteredIc', { name: subDef.name, code: subDef.chipCode || 'IC' }) + (dropped > 0 ? tc('toast.enteredIcDropped', { dropped }) : ''));
           return;
         }
@@ -5272,7 +5273,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               ? 'toast.tileSpriteLoaded'
               : preset.id.startsWith('vga_')
               ? 'toast.vgaLoaded'
-              : 'toast.musicLoaded';
+              : presetId.includes('chiptune') || preset.components.some((c) => c.type === 'buzzer')
+              ? 'toast.musicLoaded'
+              : 'toast.exampleRunning';
       showToast(tc(toastKey, { targetHz }));
     }
   };
@@ -8226,6 +8229,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <div
                   key={sheet.id}
                   data-sheet-tab={sheet.id}
+                  data-sheet-active={isActive}
                   onClick={() => !isEditing && handleSwitchSheet(sheet.id)}
                   className={`group flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all border ${
                     isActive
@@ -12620,7 +12624,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
       {/* Floating Action Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-2xl backdrop-blur-md border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-150">
+        <div data-toast className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-2xl backdrop-blur-md border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-150">
           <Check className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{toastMessage}</span>
         </div>
