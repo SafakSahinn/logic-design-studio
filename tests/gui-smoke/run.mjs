@@ -219,6 +219,15 @@ try {
     await sleep(500);
     return (await c.ev(`document.querySelector('[data-status-timing]')?.dataset.statusTiming ?? ''`)) === 'fast';
   };
+  /** Whether the shown parts differ from `from` at any sample over `ms` */
+  const changedDuring = async (ms, from) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) {
+      await sleep(250);
+      if ((await hash()) !== from) return true;
+    }
+    return false;
+  };
   /** The input parts on screen, in canvas order: [id, type] */
   const inputs = async (types) =>
     JSON.parse(
@@ -240,7 +249,28 @@ try {
     return ok;
   };
   /** Pokes the inputs one at a time until a shown part changes; the poke that did it, or null */
+  /** Clicks the first terminal screen and types `text` into it (a UART terminal sends what is typed); false: none */
+  const typeInTerminal = async (text) => {
+    const at = JSON.parse(
+      await c.ev(`JSON.stringify((()=>{const e=document.querySelector('[data-lds-terminal]'); if(!e) return null; const b=e.getBoundingClientRect(); return {x:(b.x+Math.min(b.right,innerWidth-4))/2, y:(b.y+Math.min(b.bottom,innerHeight-4))/2}})())`),
+    );
+    if (!at) return false;
+    for (const type of ['mousePressed', 'mouseReleased']) await c.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
+    await sleep(300);
+    for (const ch of text) {
+      await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch, windowsVirtualKeyCode: ch.toUpperCase().charCodeAt(0) });
+      await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, windowsVirtualKeyCode: ch.toUpperCase().charCodeAt(0) });
+      await sleep(60);
+    }
+    return true;
+  };
   const pokeUntilChange = async (wait) => {
+    // A terminal first: the UART circuits sit idle until a character comes
+    const before = await hash();
+    if (await typeInTerminal('ok')) {
+      await sleep(wait * 2);
+      if ((await hash()) !== before) return 'typing in the terminal';
+    }
     const list = await inputs(['switch', 'pushbutton']);
     for (const [id, type] of list.slice(0, 6)) {
       const before = await hash();
@@ -275,13 +305,14 @@ try {
         if ((await running()) !== 'running') fail('clock did not start');
         const a = await hash();
         // The terminals' own text, where the preset prints by itself
-        const want = { terminal_uart_hello: 'Hello from a UART!', ascii_keyboard_terminal: 'Hello!' }[p.id];
+        const want = { terminal_uart_hello: 'Hello from a UART!', ascii_keyboard_terminal: LANG === 'tr' ? 'Merhaba!' : 'Hello!' }[p.id];
         if (want) {
           const ok = await waiter(c.ev)(`document.body.innerText.includes(${JSON.stringify(want)}) || [...document.querySelectorAll('[data-comp-id]')].some(e=>e.textContent.includes(${JSON.stringify(want)}))`, 20000);
           if (ok !== true) fail(`terminal never showed "${want}"`);
-        } else await sleep(RUN_MS);
-        const b = await hash();
-        if (a === b) {
+        }
+        // Sampled through the run: a counter can be back where it started at the end of it
+        const moved = (await changedDuring(want ? 500 : RUN_MS, a)) || (await hash()) !== a;
+        if (!moved) {
           const by = await pokeUntilChange(1500);
           if (!by || by === 'no inputs') fail(`nothing shown changed while running${by ? ' (no inputs)' : ''}`);
           else notes.push(`changed after ${by}`);
@@ -308,7 +339,8 @@ try {
           await sleep(1200);
           const tabs1 = await c.ev(`document.querySelectorAll('[data-sheet-tab]').length`);
           const inner = await c.ev(`document.querySelectorAll('svg [data-comp-id]').length`);
-          if (!(tabs1 > tabs0) || !(inner > 0)) fail(`IC ${icId} did not open (sheets ${tabs0}->${tabs1}, parts ${inner})`);
+          const active = await c.ev(`document.querySelector('[data-sheet-tab][data-sheet-active="true"]')?.dataset.sheetTab ?? null`);
+          if (!(tabs1 > tabs0) || !(inner > 0) || active === home) fail(`IC ${icId} did not open (sheets ${tabs0}->${tabs1}, active ${active}, parts ${inner})`);
           else await shot(`${LANG}-${p.id}-ic.jpg`);
           await c.ev(`(()=>{document.querySelector('[data-sheet-tab="${home}"]')?.click(); return 1})()`);
           await sleep(1000);
@@ -339,9 +371,7 @@ try {
         if ((await running()) !== 'running') await clickRun();
         await sleep(800);
         const st0 = JSON.parse(await c.ev('JSON.stringify(window.__ldsSimWorker ?? null)'));
-        const a = await hash();
-        await sleep(RUN_MS);
-        const b = await hash();
+        const moved = await changedDuring(RUN_MS, await hash());
         const st1 = JSON.parse(await c.ev('JSON.stringify(window.__ldsSimWorker ?? null)'));
         if (!st1) fail('worker: no worker stats');
         else {
@@ -349,7 +379,7 @@ try {
           if (st1.refused > 0) fail(`worker: refused the circuit (${st1.fullWhy || st1.refused})`);
           notes.push(`worker shown ${st1.shown - (st0?.shown ?? 0)}`);
         }
-        if (a === b) {
+        if (!moved) {
           const by = await pokeUntilChange(1500);
           if (!by || by === 'no inputs') fail('worker: nothing shown changed while running');
           else notes.push(`worker changed after ${by}`);
