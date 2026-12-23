@@ -6,7 +6,7 @@
 //   npm run bench:games -- --ab=<file>       (A: the saved bundle, B: the tree as it is now; A, B, then B, A)
 // B/A: the median of the reps' ratios of B to A (each pair runs back to back, so it shares the load of the moment).
 //   npm run bench:games -- --env-ab=NAME=VALUE  (A and B: the tree as it is now, B with the environment variable set,
-//                                               e.g. --env-ab=LDS_KERNEL_GATE_FAST=1)
+//                                               e.g. --env-ab=LDS_KERNEL_GATE_FAST=0)
 // --cpu: compare the cycles a second of the process's own CPU time (less noisy on a loaded machine) instead of the
 // wall clock's.
 // Other options: --reps=5 --games=snake,blocks --warm=1700 --batches=60 --batch=170
