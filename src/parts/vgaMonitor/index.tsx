@@ -40,6 +40,7 @@ import {
   type MonRun,
 } from './model';
 import { t } from './text';
+import { edgeByKey } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -193,6 +194,7 @@ registerPart({
       set: (c, v) => reconfigure(c, { size: v as MonConfig['size'] }),
     },
   ],
+  edge: edgeByKey({ clk: 'clock', hs: 'level', vs: 'level', r: 'level', g: 'level', b: 'level' }),
   // A run is a sample when the clock went 0 -> 1 (the first evaluation is no edge): HS / VS as levels (an unwired or
   // undefined one reads 0), R / G / B at the channel width (unwired or undefined: 0), into the sync processor
   simulate(comp, ctx) {

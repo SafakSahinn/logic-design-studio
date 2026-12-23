@@ -15,6 +15,7 @@ import tr from './locales/tr.json';
 import { BODY_HEIGHT, BODY_WIDTH, RESET_POINT, bitX, newPio, pinPoints, pioConfig, pioHasIrq, pioName, pioState, withPioState, type SocPioPartState } from './model';
 import { peekPio, pioObject, syncPios, type PioEntry } from './runtime';
 import { hex, t } from './text';
+import { edgeByKey, family } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -175,6 +176,7 @@ registerPart({
   volatile: true,
   // 10 time units
   delay: () => 10,
+  edge: edgeByKey({ reset: 'async' }, (k) => (family(k, 'in') || family(k, 'io', 'in') ? 'level' : undefined)),
   simulate(comp, ctx) {
     const s = pioState(comp);
     const pio = peekPio(comp.id) ?? pioObject(entryOf(comp));

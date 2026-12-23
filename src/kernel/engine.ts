@@ -1389,11 +1389,13 @@ export class KernelEngine {
       }
     }
     this.logging = false;
+    // (the inner settle first: an output port it changes reaches the input ports of the ICs after it, which the nested
+    // kernel's last evaluation of them did not see either)
+    if (!settled && this.flat) this.settleInside();
     if (this.lastWave) {
       this.lastWave = false;
       if (!settled) this.noteLag();
     }
-    if (!settled && this.flat) this.settleInside();
     this.settledRun = settled;
     if (settled) {
       osc = undefined;
@@ -1490,6 +1492,15 @@ export class KernelEngine {
     }
   }
 
+  /**
+   * What a pin or wire (by its flat id) on net ni shows after a run stopped at its limit: the lagging value when it is
+   * on the inner side of an input port the net joins (FlatCircuit.inPrefixes), else none (it shows the net)
+   */
+  private lagOf(lag: Map<number, PinView>, ni: number | undefined, id: string): PinView | undefined {
+    const l = ni === undefined ? undefined : lag.get(ni);
+    return l && this.flat!.inPrefixes.get(ni!)?.some((p) => id.startsWith(p)) ? l : undefined;
+  }
+
   /** The part's state says it oscillates (an IC's from its last evaluation) */
   private oscillatingPart(ci: number): boolean {
     const kp = this.kparts[ci];
@@ -1519,11 +1530,9 @@ export class KernelEngine {
       this.wires,
       dirty,
       lag && {
-        wire: (wi) => lag.get(this.wireNet[wi]),
-        pin: (id) => {
-          const ni = this.netOfPin.get(id);
-          return ni === undefined ? undefined : lag.get(ni);
-        },
+        wire: (wi) => this.lagOf(lag, this.wireNet[wi], this.wires[wi].id),
+        pin: (id) => this.lagOf(lag, this.netOfPin.get(id), id),
+        port: (id, inner) => this.lagOf(lag, this.netOfPin.get(id), inner),
       },
     );
     dirty.fill(0);
@@ -1868,6 +1877,14 @@ export class KernelEngine {
     return !!this.flat;
   }
 
+  /**
+   * A new IC with state inside stays nested here until a run gave it an inner state (flatten.ts FlatCircuit.fresh): a
+   * runner compiles the circuit again from what the run handed out, so that it flattens
+   */
+  compilesAgain(): boolean {
+    return !!this.flat?.fresh;
+  }
+
   /** A full start from the objects as they stand (they are written first; the parts keep their evaluators) */
   fullStart(): void {
     this.viewed = undefined;
@@ -1987,14 +2004,17 @@ export function createKernelRunner(): KernelRunner {
   let warm = 0;
   let handed: { components: C[]; wires: W[] } | null = null;
   let last: { components: C[]; wires: W[] } | null = null;
+  // The kernel ran with a new IC kept nested (KernelEngine.compilesAgain): the next resume compiles again
+  let again = false;
   const current = (): KernelEngine => {
     if (!engine) throw new Error('KernelRunner: resume() first');
     return engine;
   };
   return {
     resume(components, wires) {
-      if (engine && handed && handed.components === components && handed.wires === wires) return true;
+      if (engine && !again && handed && handed.components === components && handed.wires === wires) return true;
       handed = null;
+      again = false;
       limit = components.length + 10;
       touched.clear();
       engine = KernelEngine.compile(components, wires);
@@ -2013,6 +2033,7 @@ export function createKernelRunner(): KernelRunner {
       else e.restart();
       touched.clear();
       const r = e.run(limit, true);
+      if (e.compilesAgain()) again = true;
       // (a flat circuit: the app's lists, built when read)
       if (!e.isFlat()) return r;
       const { components: _c, wires: _w, ...flags } = r;

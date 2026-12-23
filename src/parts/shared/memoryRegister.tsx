@@ -16,6 +16,7 @@ import {
   getMemConfig,
   getTrigger,
   memDefaults,
+  memEdge,
   memLayout,
   memPinKey,
   memPinKeys,
@@ -381,6 +382,7 @@ export function registerPartOf(id: PartId & RegisterType): PartDefinition {
     // Register / Counter delay 8, the shift register 4
     delay: () => (id === 'shiftRegister' ? 4 : 8),
     kernel: { compile: compileRegister },
+    edge: memEdge(id),
     simulate: (comp, ctx) => {
       stepRegister(comp, comp.inputs.map((p, i) => ctx.readBits(i, p.width ?? 1))).forEach((bits, i) => ctx.setBitsOut(i, bits));
     },

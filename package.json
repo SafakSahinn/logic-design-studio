@@ -17,6 +17,7 @@
     "test:engine": "node tests/engine-regress/run.mjs",
     "test:fast-diff": "node tests/fast-diff/run.mjs",
     "test:kernel-diff": "node tests/kernel-diff/run.mjs",
+    "test:part-edge": "node tests/part-edge/run.mjs",
     "test:isa-diff": "node tests/isa-diff/run.mjs",
     "test:own-isa": "node tests/own-isa/run.mjs compiler && node tests/own-isa/run.mjs asm",
     "test:own-isa-circuit": "node tests/own-isa/run.mjs circuit",

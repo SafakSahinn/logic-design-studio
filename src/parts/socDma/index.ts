@@ -19,6 +19,7 @@ import { BODY_HEIGHT, BODY_WIDTH, INPUT_PINS, OUTPUT_PINS, dmaMasterBuses, dmaSt
 import { dmaEntry, dmaObject, dmaTransact, peekDma, syncDmas } from './runtime';
 import { dmaStatusLine } from './status';
 import { hex, t } from './text';
+import { edgeByKey } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -104,6 +105,7 @@ registerPart({
   draw: drawSocDma,
   // Talks to the other parts of its system through a run-time object shared with them
   volatile: true,
+  edge: edgeByKey({ reset: 'async', clock: 'clock' }),
   simulate(comp, ctx) {
     const dma = peekDma(comp.id) ?? dmaObject(dmaEntry(comp));
     const irq = dma.step({ reset: level(ctx.raw[0]), clock: level(ctx.raw[1]) }, dmaTransact(dmaState(comp)));

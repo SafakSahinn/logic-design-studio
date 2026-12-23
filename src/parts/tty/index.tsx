@@ -27,6 +27,7 @@ import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { ttyAdd, ttyScreen } from './model';
 import { t } from './text';
+import { edgeByKey } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -137,6 +138,7 @@ registerPart({
         (c.state.ttyBg ?? TTY_DEFAULT_BG) === v ? null : { comp: { ...c, state: { ...c.state, ttyBg: v === TTY_DEFAULT_BG ? undefined : String(v) } }, stateOnly: true },
     },
   ],
+  edge: edgeByKey({ clr: 'async', clk: 'clock', we: 'level', in: 'level' }),
   // Tty.propagate: CLR = 1 clears the screen, otherwise an edge (WE not 0) writes the input character, '?' when the
   // input is not fully defined
   simulate: simulateTty,

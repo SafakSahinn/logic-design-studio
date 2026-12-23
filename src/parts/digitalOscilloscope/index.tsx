@@ -30,6 +30,7 @@ import {
   type OscFrontLines,
   type OscLevel,
 } from './model';
+import { edgeByKey, family } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -74,6 +75,7 @@ registerPart({
   create: (comp) => configureOscPins({ ...comp, state: { ...comp.state, labelPos: 'top' } }, {}),
   size: oscSize,
   pinPoints: oscPinPoints,
+  edge: edgeByKey({ clk: 'clock', en: 'level', clr: 'async' }, (k) => (family(k, 'in') ? 'level' : undefined)),
   // DigitalOscilloscope.propagate (oscStep). A pin wired to nothing reads as NIL ('N'), which is neither x nor a
   // level: an open clock still runs (but never changes), open enable / clear do not stop or clear it, an open input
   // draws nothing

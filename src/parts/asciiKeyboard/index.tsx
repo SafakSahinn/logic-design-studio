@@ -10,6 +10,7 @@ import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { t } from './text';
+import { edgeByKey } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -99,6 +100,7 @@ registerPart({
   },
   // Timed simulation: as the keyboard (code after 9 time units, strobe after 11)
   delay: (_comp, i) => (i === 7 ? 11 : 9),
+  edge: edgeByKey({ inClr: 'async' }),
   simulate: simulateAsciiKeyboard,
   // A steady source (a typed key is an edit, which starts the kernel again) whose own simulate clears the strobe
   kernel: { compile: compileSimulate(simulateAsciiKeyboard, true), source: true, steady: true },

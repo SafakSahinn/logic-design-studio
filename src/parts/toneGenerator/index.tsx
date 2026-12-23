@@ -19,6 +19,7 @@ import {
   type ToneGeneratorChannel,
   type ToneGeneratorWave,
 } from './model';
+import { EDGE_ALL_LEVEL } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -58,6 +59,7 @@ registerPart({
    * there: Value.NIL, whose long value is 0), out of the playable range. The volume scales its input to 0-32767 and
    * is 0.5 (in effect silent) when not fully known or open; the duty cycle is 128 then
    */
+  edge: EDGE_ALL_LEVEL,
   simulate: (comp, { isConnected, readBits }) => {
     const cfg = getToneGeneratorConfig(comp);
     const on = readBits(1, 1)[0] === 1;
