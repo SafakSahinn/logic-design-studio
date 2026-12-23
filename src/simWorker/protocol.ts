@@ -1,0 +1,64 @@
+// Messages between the page and the simulation worker (worker.ts). The worker runs the clock at speed on a kernel copy
+// of the circuit; the page shows what it posts and posts back what the user changes.
+//
+// Bases: each side keeps the lists it last agreed on with the other. A base is named by an epoch (a new one at every
+// start and edit) and a sequence number in it (0: the list the start or edit gave, then one per snapshot). A
+// snapshot is the delta from its base to the next; an edit names the base it was made on, so the worker applies it
+// to that base even when it has posted newer snapshots meanwhile (the page drops snapshots of an older epoch).
+import type { SimulationOptions } from '../utils/circuitEngine';
+import type { CustomSubcircuit } from '../types/circuit';
+import type { CircuitLists, ListDelta } from './delta';
+
+/** A clock rate below its target: the target and the measured rate */
+export type ClockLagEntry = { hz: number; actual: number };
+
+export interface BaseRef {
+  epoch: number;
+  seq: number;
+}
+
+export type ToWorker =
+  | {
+      type: 'start';
+      epoch: number;
+      lists: CircuitLists;
+      options: SimulationOptions | undefined;
+      /** The IC definitions the page knows (the worker's registry is empty) */
+      subcircuits: CustomSubcircuit[];
+      /** Clock rates (Hz) and the ids of the parts that tick at each */
+      rates: [number, string[]][];
+      /** Simulated time since each rate's last tick (ms), as the page's loop left it */
+      phases: Record<string, number>;
+    }
+  /** The user's change: on a base (delta) or the whole circuit (full); it starts a new epoch */
+  | { type: 'edit'; epoch: number; on?: BaseRef; delta?: ListDelta; full?: CircuitLists }
+  /** The page shows this snapshot: the next one may come */
+  | { type: 'ack'; epoch: number; seq: number }
+  /** The page is hidden (no catch-up of the pause) or shown again */
+  | { type: 'pause' }
+  | { type: 'resume' }
+  | { type: 'stop' };
+
+export type FromWorker =
+  | {
+      type: 'snapshot';
+      epoch: number;
+      seq: number;
+      /** Clock steps from the start to this snapshot along its line of bases (tests, measurements) */
+      steps: number;
+      delta: ListDelta;
+      /** The real-speed note: unset when it did not change since the last snapshot, null when no rate lags */
+      lag?: ClockLagEntry[] | null;
+      /** Fast mode ran in unit delay (a loop of pure parts), when that changed */
+      fastFallback?: boolean;
+    }
+  /** The worker does not run this circuit (not on the compiled kernel): the page runs it itself */
+  | { type: 'refused'; epoch: number; reason: string }
+  | { type: 'error'; epoch: number; message: string };
+
+/** The real-speed note's window and thresholds (as the page's run loop in CircuitSimulator.tsx) */
+export const LAG_WINDOW_MS = 1000;
+export const LAG_SHOW = 0.8;
+export const LAG_HIDE = 0.9;
+export const LAG_MIN_TICKS = 20;
+

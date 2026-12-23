@@ -5,7 +5,7 @@
 // not blurred, so a change shows at once in the window behind.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Monitor, Settings, X, type LucideIcon } from 'lucide-react';
+import { Gauge, Monitor, Settings, X, type LucideIcon } from 'lucide-react';
 import { SUPPORTED_LANGUAGES, currentLanguage, setLanguage } from '../../i18n';
 import { ToolboxIconInStyle } from '../../components/icons/toolboxIcons';
 import { PREFERENCES_NAMESPACE, TOOLBOX_ICON_STYLES, setPreference, usePreference, type ToolboxIconStyle } from '../index';
@@ -24,8 +24,11 @@ export interface PreferencesDialogProps {
   onToolboxChange: (mode: ToolboxMode) => void;
 }
 
-type SectionId = 'display';
-const SECTIONS: { id: SectionId; icon: LucideIcon }[] = [{ id: 'display', icon: Monitor }];
+type SectionId = 'display' | 'performance';
+const SECTIONS: { id: SectionId; icon: LucideIcon }[] = [
+  { id: 'display', icon: Monitor },
+  { id: 'performance', icon: Gauge },
+];
 
 /** Toolbox groups shown in the icon style previews */
 const PREVIEW_ICONS = ['wiring', 'gates', 'memory', 'displays', 'soc'];
@@ -100,7 +103,10 @@ export function PreferencesDialog(props: PreferencesDialogProps) {
               </button>
             ))}
           </nav>
-          <div className="flex-1 min-w-0 overflow-y-auto p-4">{section === 'display' && <DisplaySection {...props} />}</div>
+          <div className="flex-1 min-w-0 overflow-y-auto p-4">
+            {section === 'display' && <DisplaySection {...props} />}
+            {section === 'performance' && <PerformanceSection dark={dark} />}
+          </div>
         </div>
       </div>
     </div>
@@ -202,6 +208,37 @@ function DisplaySection({ dark, onThemeChange, gridMode, onGridModeChange, toolb
           { value: 'hidden', label: t('display.hidden') },
         ], onToolboxChange),
       )}
+    </div>
+  );
+}
+
+function PerformanceSection({ dark }: { dark: boolean }) {
+  const { t } = useTranslation(PREFERENCES_NAMESPACE);
+  const c = colors(dark);
+  const simWorker = usePreference('simWorker');
+  return (
+    <div>
+      <div {...hook('simWorker')} className={`py-3 flex flex-col gap-2 ${c.divider}`}>
+        <div>
+          <div className="text-xs font-semibold">{t('performance.simWorker')}</div>
+          <div className={`text-[11px] ${c.sub}`}>{t('performance.simWorkerHint')}</div>
+        </div>
+        <div role="radiogroup" className={`inline-flex self-start rounded-lg border overflow-hidden text-xs font-semibold ${c.seg}`}>
+          {[false, true].map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              role="radio"
+              aria-checked={on === simWorker}
+              data-preferences-option={`simWorker:${String(on)}`}
+              className={`px-3 py-1 cursor-pointer transition-colors ${on === simWorker ? c.segOn : c.segOff}`}
+              onClick={() => setPreference('simWorker', on)}
+            >
+              {t(on ? 'performance.on' : 'performance.off')}
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

@@ -54,6 +54,7 @@ node tests/gui-perf/run.mjs --min-screen=25 --min-frame=20
 node tests/gui-perf/run.mjs --with-session     # a saved session first: the preset opens on a new sheet next to it
 node tests/gui-perf/run.mjs --cpu-load=8       # 8 busy-loop processes during the run
 node tests/gui-perf/run.mjs --port=9371 --warmup=3000 --measure=8000 --keep-profile
+node tests/gui-perf/run.mjs --sim-worker            # the clock in the simulation worker (Preferences > Performance); no stuck check
 ```
 
 ## Stable numbers
