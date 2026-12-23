@@ -60,15 +60,12 @@ export function noteInputRun(from: CircuitLists, acted: readonly CircuitComponen
   inputRun = { from: chained ? chained.from : from, to, acted: ids };
 }
 
-/** The session of the run going on */
-let running: SimWorkerSession | null = null;
-
 /**
  * The lists a save (the autosave, a project file) should take of what React shows: while the worker runs the clock
  * and the page's quiet ICs lag behind (innerSync.ts), the last full snapshot shown, if no edit came after it
  */
 export function savedLists(shown: CircuitLists): CircuitLists {
-  return running?.wholeLists(shown) ?? shown;
+  return SimWorkerSession.running?.wholeLists(shown) ?? shown;
 }
 
 /** Whether this page can run the simulation in a worker */
@@ -104,6 +101,8 @@ export class SimWorkerSession {
   private readonly onMessage: (m: FromWorker) => void;
   private readonly onVisibility: () => void;
   private readonly offInbox: () => void;
+  /** The session of the run going on (savedLists) */
+  static running: SimWorkerSession | null = null;
   private ended = false;
   /** The worker refused the run (no final snapshot then); the base the final one goes on, until it came */
   private refusedRun = false;
@@ -131,7 +130,7 @@ export class SimWorkerSession {
     this.library = subcircuitDefinitionsVersion();
     this.mirror = { lists: start.lists, seq: 0 };
     this.whole = start.lists;
-    running = this;
+    SimWorkerSession.running = this;
     this.onMessage = (m) => this.receive(m);
     listeners.add(this.onMessage);
     this.onVisibility = () => this.post({ type: document.hidden ? 'pause' : 'resume' });
@@ -296,7 +295,7 @@ export class SimWorkerSession {
   end(): void {
     if (this.ended) return;
     this.ended = true;
-    if (running === this) running = null;
+    if (SimWorkerSession.running === this) SimWorkerSession.running = null;
     // The list the page shows (a snapshot handed to React counts as shown): the worker's final snapshot goes on it
     if (!this.refusedRun) {
       const w = this.waiting;
