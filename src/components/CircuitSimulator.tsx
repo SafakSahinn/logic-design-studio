@@ -5805,6 +5805,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // running clock (new component objects every tick) reuses the last result
   const hudExpressionsCacheRef = useRef<{ key: string; value: { [outputName: string]: string } }>({ key: '', value: {} });
   const hudExpressions = useMemo(() => {
+    // (no input variable: no expression, and no key of the whole circuit built a frame)
+    const cache = hudExpressionsCacheRef.current;
+    if (!components.some(isInputVariable)) {
+      if (cache.key !== '') cache.value = {};
+      cache.key = '';
+      return cache.value;
+    }
     const pinKey = (p: { id: string; x: number; y: number }) => `${p.id}@${Math.round(p.x)},${Math.round(p.y)}`;
     const key = [
       ...components.map((c) => `${c.id}|${c.type}|${c.label}|${c.inputs.map(pinKey).join(',')}|${c.outputs.map(pinKey).join(',')}`),
@@ -5815,12 +5822,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           }`
       ),
     ].join(';');
-    const cache = hudExpressionsCacheRef.current;
     if (cache.key !== key) {
       cache.key = key;
-      cache.value = components.some(isInputVariable)
-        ? generateBooleanExpressions(components, wires)
-        : {};
+      cache.value = generateBooleanExpressions(components, wires);
     }
     return cache.value;
   }, [components, wires]);
