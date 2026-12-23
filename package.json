@@ -41,6 +41,7 @@
     "test:tilesprite": "node tests/tilesprite/run.mjs",
     "test:gui-perf": "node tests/gui-perf/run.mjs",
     "test:clock-custom": "node tests/clock-custom/gui.mjs",
+    "test:gui-smoke": "node tests/gui-smoke/run.mjs",
     "test:clock-custom-unit": "node tests/clock-custom/unit.mjs",
     "test:perf": "node tests/perf/run.mjs",
     "test:sim-worker": "node tests/sim-worker/run.mjs",

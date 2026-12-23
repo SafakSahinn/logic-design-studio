@@ -109,6 +109,7 @@
     "graphics3dLoaded": "3D Grafik Çipi Yüklendi! Hız: {{targetHz}} Hz (Şekiller dönüyor 🧊)",
     "vgaLoaded": "VGA devresi hızlı modda yüklendi: {{targetHz}} Hz piksel saati; monitör iki kareden sonra kilitlenir 🖥️",
     "musicLoaded": "Müzik Kiti Yüklendi! Tempo: {{targetHz}} Hz (Çalıyor 🎵)",
+    "exampleRunning": "Örnek yüklendi ve çalışıyor: {{targetHz}} Hz saat",
     "oscillation": "Salınım tespit edildi: devre oturmuyor, simülasyon durduruldu."
   },
   "subcircuit": {
