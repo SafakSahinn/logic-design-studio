@@ -5,9 +5,11 @@
 // copies hold the same content, not the same objects.
 //
 // A list delta holds, by index, the parts and wires that differ. A part is patched field by field: its own keys
-// (other than its pins and state), the pins that differ (a pin whole), the state keys that differ; a state value that
-// is a plain object (memory and video pages) key by key, and an IC's inner circuit as a list delta of its own. A
-// changed part is a new object, an unchanged one the same object (the canvas skips it). Values are compared with ===,
+// (other than its pins and state), the keys of each pin that differs, the state keys that differ; a state value that
+// is a plain object (memory and video pages) key by key, and an IC's inner circuit as a list delta of its own. A wire
+// is patched key by key as well: a run changes only its values (value, bits, the marks), so the delta carries those
+// and not its ids again. A changed part or wire is a new object, an unchanged one the same object (the canvas skips
+// it). Values are compared with ===,
 // arrays item by item: a value is never changed in place (handedCopies.ts), so a new object means new content or a
 // copy of equal content (sent again, which is still right).
 import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../types/circuit';
@@ -34,8 +36,9 @@ export interface PartDelta {
   i: number;
   /** Own keys other than inputs, outputs and state */
   own?: ObjectDelta;
-  ins?: [number, CircuitPin][];
-  outs?: [number, CircuitPin][];
+  /** The pins that differ, by index, key by key */
+  ins?: [number, ObjectDelta][];
+  outs?: [number, ObjectDelta][];
   /** State keys set or removed whole */
   state?: ObjectDelta;
   /** State values that are plain objects on both sides, key by key */
@@ -47,7 +50,8 @@ export interface PartDelta {
 /** Changes of a list of parts and wires of the same shape (the same ids at the same places) */
 export interface ListDelta {
   parts: PartDelta[];
-  wires: [number, W][];
+  /** The wires that differ, by index, key by key */
+  wires: [number, ObjectDelta][];
 }
 
 const isPlain = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v) && !ArrayBuffer.isView(v) && Object.getPrototypeOf(v) === Object.prototype;
@@ -82,11 +86,13 @@ function applyObject<T extends object>(base: T, d: ObjectDelta): T {
   return out as T;
 }
 
-function diffPins(prev: CircuitPin[], next: CircuitPin[]): [number, CircuitPin][] | undefined {
-  let out: [number, CircuitPin][] | undefined;
+function diffPins(prev: CircuitPin[], next: CircuitPin[]): [number, ObjectDelta][] | undefined {
+  let out: [number, ObjectDelta][] | undefined;
   for (let i = 0; i < next.length; i++) {
     const a = prev[i], b = next[i];
-    if (a !== b && (!a || diffObject(a as unknown as Obj, b as unknown as Obj))) (out ??= []).push([i, b]);
+    if (a === b) continue;
+    const d = a ? diffObject(a as unknown as Obj, b as unknown as Obj) : { set: { ...b } as unknown as Obj };
+    if (d) (out ??= []).push([i, d]);
   }
   return out;
 }
@@ -164,18 +170,20 @@ export function diffLists(prev: CircuitLists, next: CircuitLists): ListDelta | n
     const d = diffPart(i, a, b);
     if (d) parts.push(d);
   }
-  const wires: [number, W][] = [];
+  const wires: [number, ObjectDelta][] = [];
   for (let i = 0; i < next.wires.length; i++) {
     const a = prev.wires[i], b = next.wires[i];
-    if (a !== b && diffObject(a as unknown as Obj, b as unknown as Obj)) wires.push([i, b]);
+    if (a === b) continue;
+    const d = diffObject(a as unknown as Obj, b as unknown as Obj);
+    if (d) wires.push([i, d]);
   }
   return { parts, wires };
 }
 
-function applyPins(base: CircuitPin[], d: [number, CircuitPin][] | undefined): CircuitPin[] {
+function applyPins(base: CircuitPin[], d: [number, ObjectDelta][] | undefined): CircuitPin[] {
   if (!d) return base;
   const out = base.slice();
-  for (const [i, p] of d) out[i] = p;
+  for (const [i, p] of d) out[i] = applyObject(base[i] ?? ({} as CircuitPin), p);
   return out;
 }
 
@@ -203,7 +211,7 @@ export function applyLists(base: CircuitLists, d: ListDelta): CircuitLists {
   let wires = base.wires;
   if (d.wires.length) {
     wires = base.wires.slice();
-    for (const [i, w] of d.wires) wires[i] = w;
+    for (const [i, w] of d.wires) wires[i] = applyObject(base.wires[i], w);
   }
   return { components, wires };
 }
