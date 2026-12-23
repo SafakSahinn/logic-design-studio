@@ -40,7 +40,7 @@ const CXX_RE = /\.(cc|cpp|cxx)$/i;
 /** One folder or file name: letters, digits, _ . + - (no spaces, so every shell and editor handles it) */
 const SEGMENT_RE = /^[A-Za-z0-9_][A-Za-z0-9_.+-]*$/;
 /** The toolchain headers (toolchain/rv32i/build.json "headers"): a user file of the same name would hide them */
-const RESERVED = new Set(['lds.h', 'string.h', 'g3d.h']);
+const RESERVED = new Set(['lds.h', 'string.h', 'g3d.h', 'uart.h', 'vga_text.h', 'tilesprite.h']);
 
 export const isCompiledName = (name: string): boolean => COMPILED_RE.test(name);
 export const isHeaderName = (name: string): boolean => HEADER_RE.test(name);

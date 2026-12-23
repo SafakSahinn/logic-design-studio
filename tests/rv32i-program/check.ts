@@ -96,6 +96,9 @@ const bad: [string, Rv32iProgramProblemCode][] = [
   ['lds.h', 'name.reserved'],
   ['String.H', 'name.reserved'],
   ['g3d.h', 'name.reserved'],
+  ['uart.h', 'name.reserved'],
+  ['VGA_TEXT.H', 'name.reserved'],
+  ['tilesprite.h', 'name.reserved'],
 ];
 for (const n of good) check(`accepts ${JSON.stringify(n)}`, code(empty, n) === null, code(empty, n));
 for (const [n, want] of bad) check(`refuses ${JSON.stringify(n)} as ${want}`, code(empty, n) === want, code(empty, n));

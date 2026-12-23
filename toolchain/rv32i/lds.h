@@ -20,6 +20,8 @@
  * bus for peripherals you build yourself at 0xF000_1000 (EXP_BASE): eight chip-select slots of 512 bytes,
  * EXP_CS(n) = 0xF000_1000 + 0x200 * n, each up to 128 word registers (EXP_REG(n, r)); see "expansion bus" below and
  * docs/expansion-bus.md.
+ * The built-in chips attached through the expansion bus have headers of their own: uart.h (UART + Terminal, and
+ * putchar / getchar / printf on the UART), vga_text.h (VGA text controller), tilesprite.h (tile and sprite chip).
  * One instruction takes one clock cycle, and the circuit runs a few thousand of them a second: draw only what changed
  * and pace a game with cycles() (wait_until, frame_wait), not with loops counted by hand.
  */
@@ -169,9 +171,35 @@ static inline void out_decimal(unsigned int value) {
   LDS_OUT = bcd;
 }
 
+#ifdef LDS_STDIO_UART
+/* uart.h was included first: the standard output (putchar, puts, print, printf, ...) goes to the UART */
+static inline int putchar(int c) {
+  uart_putc(c);
+  return c & 0xff;
+}
+#else
+/* The standard output: the TTY */
 static inline int putchar(int c) {
   LDS_TTY = (unsigned int)c & 0xffu;
   return c & 0xff;
+}
+#endif
+
+/* printf's formatter (lds-rt.c): writes through `put` */
+int lds_vprintf(int (*put)(int), const char *fmt, __builtin_va_list ap);
+
+static inline int lds_putchar_(int c) { return putchar(c); }
+
+/*
+ * Formatted output to putchar: %d %i %u %x %X %c %s %p %%, a field width, the flags '-' and '0' ("%5d", "%08x",
+ * "%-10s"); no floating point. Returns the characters written.
+ */
+__attribute__((format(printf, 1, 2))) static inline int printf(const char *fmt, ...) {
+  __builtin_va_list ap;
+  __builtin_va_start(ap, fmt);
+  int n = lds_vprintf(lds_putchar_, fmt, ap);
+  __builtin_va_end(ap);
+  return n;
 }
 
 /* Writes `s` and a newline */

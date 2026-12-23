@@ -5,6 +5,7 @@
  *     extension gives: x / 0 = -1 (all ones), x % 0 = x, INT_MIN / -1 = INT_MIN, INT_MIN % -1 = 0.
  *   64-bit shifts: __ashldi3, __lshrdi3, __ashrdi3
  *   memory and strings (declared in string.h): memcpy, memmove, memset, memcmp, strlen
+ *   formatted output: lds_vprintf, the formatter behind lds.h's printf
  *   C++: __cxa_atexit (destructors of globals never run: the program ends at EXIT), __cxa_pure_virtual,
  *     __cxa_deleted_virtual, __dso_handle, an empty operator delete (no heap)
  * No function here uses * / % on its own type: the compiler would turn them into calls back to these. */
@@ -236,6 +237,119 @@ size_t strlen(const char *s) {
     LDS_KEEP_LOOP();
   }
   return (size_t)(p - s);
+}
+
+/* ---- formatted output ---- */
+
+/* Decimal digits of u into buf, the most significant first; returns how many. By subtraction, not division: a
+ * division costs a few hundred cycles on RV32I without M, a digit here at most nine subtractions. */
+static int lds_dec(char *buf, uint32_t u) {
+  static const uint32_t pow10[10] = {1000000000u, 100000000u, 10000000u, 1000000u, 100000u, 10000u, 1000u, 100u, 10u, 1u};
+  int n = 0;
+  for (int i = 0; i < 10; i++) {
+    char d = '0';
+    while (u >= pow10[i]) {
+      u -= pow10[i];
+      d++;
+    }
+    if (d != '0' || n || i == 9) buf[n++] = d;
+  }
+  return n;
+}
+
+/* Hex digits of u into buf without leading zeros (at least one); `digits` gives the case */
+static int lds_hex(char *buf, uint32_t u, const char *digits) {
+  int n = 0;
+  for (int s = 28; s >= 0; s -= 4) {
+    unsigned int d = (u >> s) & 15u;
+    if (d || n || s == 0) buf[n++] = digits[d];
+  }
+  return n;
+}
+
+/*
+ * printf's formatter: writes `fmt` through `put`, one character a call, and returns how many it wrote.
+ * Conversions %d %i %u %x %X %c %s %p %%, a field width, the flags '-' (left) and '0' (zeros); 'l' and 'h' are
+ * accepted and ignored (int and long are both 32 bits). No floating point.
+ */
+int lds_vprintf(int (*put)(int), const char *fmt, __builtin_va_list ap) {
+  int count = 0;
+  while (*fmt) {
+    char c = *fmt++;
+    if (c != '%') {
+      put(c);
+      count++;
+      continue;
+    }
+    int left = 0, zero = 0, width = 0;
+    for (;; fmt++) {
+      if (*fmt == '-') left = 1;
+      else if (*fmt == '0') zero = 1;
+      else break;
+    }
+    while (*fmt >= '0' && *fmt <= '9') width = (width << 3) + (width << 1) + (*fmt++ - '0');
+    while (*fmt == 'l' || *fmt == 'h') fmt++;
+    c = *fmt;
+    if (c) fmt++;
+    char buf[12];
+    const char *s = buf;
+    const char *prefix = "";
+    int len = 0;
+    switch (c) {
+      case 'd':
+      case 'i': {
+        int v = __builtin_va_arg(ap, int);
+        if (v < 0) prefix = "-";
+        len = lds_dec(buf, v < 0 ? 0u - (uint32_t)v : (uint32_t)v);
+        break;
+      }
+      case 'u':
+        len = lds_dec(buf, __builtin_va_arg(ap, unsigned int));
+        break;
+      case 'x':
+        len = lds_hex(buf, __builtin_va_arg(ap, unsigned int), "0123456789abcdef");
+        break;
+      case 'X':
+        len = lds_hex(buf, __builtin_va_arg(ap, unsigned int), "0123456789ABCDEF");
+        break;
+      case 'p': {
+        uint32_t u = (uint32_t)__builtin_va_arg(ap, void *);
+        prefix = "0x";
+        for (int k = 0; k < 8; k++) buf[k] = "0123456789abcdef"[(u >> (28 - 4 * k)) & 15u];
+        len = 8;
+        break;
+      }
+      case 'c':
+        buf[0] = (char)__builtin_va_arg(ap, int);
+        len = 1;
+        break;
+      case 's':
+        s = __builtin_va_arg(ap, const char *);
+        if (!s) s = "(null)";
+        while (s[len]) len++;
+        break;
+      case '%':
+        buf[0] = '%';
+        len = 1;
+        break;
+      default: /* not a conversion (or the format ended): written as it stands */
+        buf[0] = '%';
+        buf[1] = c;
+        len = c ? 2 : 1;
+        break;
+    }
+    int plen = 0;
+    while (prefix[plen]) plen++;
+    int pad = width - len - plen;
+    if (!left && !zero)
+      for (; pad > 0; pad--, count++) put(' ');
+    for (int k = 0; k < plen; k++, count++) put(prefix[k]);
+    if (!left && zero)
+      for (; pad > 0; pad--, count++) put('0');
+    for (int k = 0; k < len; k++, count++) put(s[k]);
+    for (; pad > 0; pad--, count++) put(' ');
+  }
+  return count;
 }
 
 /* ---- C++ ---- */

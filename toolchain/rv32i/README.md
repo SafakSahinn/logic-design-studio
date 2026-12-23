@@ -8,9 +8,12 @@ app, so the programs you build with them are yours.
 | --- | --- |
 | `crt0.S` | Start-up code: sets the stack, clears `.bss`, runs the global constructors (`.init_array`), calls `main` and writes its return value to EXIT. |
 | `lds-rv32i.ld` | Linker script. `.text` goes to the ROM at 0. `.rodata`, `.init_array`, `.data`, `.bss` and the stack go to the RAM at `0x1000_0000`. |
-| `lds-rt.c` | Run-time functions, because RV32I has no M extension: 32 and 64-bit multiply and divide, 64-bit shifts, `memcpy`, `memmove`, `memset`, `memcmp`, `strlen`, and the C++ stubs. |
-| `lds.h` | The template's I/O: `putchar`, `puts`, `print`, `print_int`, `print_hex`, `out`, `out_decimal`, `switches`, `cycles`, `exit`. The game console's I/O: `draw_pixel`, `fill_rect`, `clear_screen`, `read_input`, `read_input_raw`, `play_tone`, `stop_tone`, and the timing helpers `wait_until`, `wait_cycles`, `frame_wait`. The expansion bus: `EXP_BASE`, `EXP_CS(n)`, `EXP_REG(n, r)`, `expansion_write`, `expansion_read`. |
+| `lds-rt.c` | Run-time functions, because RV32I has no M extension: 32 and 64-bit multiply and divide, 64-bit shifts, `memcpy`, `memmove`, `memset`, `memcmp`, `strlen`, `lds_vprintf` (the formatter of `printf`), and the C++ stubs. |
+| `lds.h` | The template's I/O: `putchar`, `puts`, `print`, `print_int`, `print_hex`, `printf`, `out`, `out_decimal`, `switches`, `cycles`, `exit`. The game console's I/O: `draw_pixel`, `fill_rect`, `clear_screen`, `read_input`, `read_input_raw`, `play_tone`, `stop_tone`, and the timing helpers `wait_until`, `wait_cycles`, `frame_wait`. The expansion bus: `EXP_BASE`, `EXP_CS(n)`, `EXP_REG(n, r)`, `expansion_write`, `expansion_read`. |
 | `g3d.h` | The game console's 3D graphics chip: `g3d_clear`, `g3d_colour`, `g3d_rot` (and `_x` / `_y` / `_z`), `g3d_scale`, `g3d_pos` (and `_x` / `_y` / `_z`), `g3d_draw`, `g3d_vertex`, `g3d_triangle`, `g3d_present`, `g3d_cmd`, the shape, mode and command constants and `G3D_RGB`. |
+| `uart.h` | The UART on the expansion bus (the RV32I + UART Terminal preset, slot 0): `uart_putc`, `uart_getc`, `uart_poll`, `uart_flush`, `uart_puts`, `uart_gets`, and, included before `lds.h`, `putchar` / `printf` on the UART and `getchar`. |
+| `vga_text.h` | The VGA text controller on the expansion bus (the RV32I + VGA Text preset, slots 4-7): `vga_put`, `vga_print`, `vga_print_uint`, `vga_clear`, `vga_clear_row`, `vga_scroll`, `vga_cursor`, `vga_cursor_style`, the 16 colours. |
+| `tilesprite.h` | The tile and sprite graphics processor on the expansion bus (the RV32I + Tile & Sprite preset, slot 2): `ts_poke`, `ts_peek`, `ts_write`, `ts_fill`, `ts_color`, `ts_palette`, `ts_tile`, `ts_map`, `ts_sprite`, `ts_sprite_move`, `ts_scroll`, `ts_frame`, `ts_wait_frame`, `ts_wait_vblank`. |
 | `string.h` | Declarations of the memory and string functions in `lds-rt.c`. |
 | `new`, `initializer_list`, `utility` | The few C++ library headers a freestanding program needs: placement `new` (and `std::launder`), `std::initializer_list`, and `std::move`, `std::forward`, `std::swap`. |
 | `build.json` | The compiler flags. The app and the tests both read this file. |
@@ -85,7 +88,7 @@ standard library (`std::vector`, `std::string`, `std::function`, `<iostream>`, `
 
 ## Limits
 
-- There is no C library: no `printf` and no `malloc`. Use the functions in `lds.h`.
+- There is no C library: no `malloc`, no `scanf`, no floating-point `printf`. Use the functions in `lds.h` (its `printf` handles integers, characters and strings).
 - In C++, write `int main()`. `lds.h` declares it `extern "C"`, so `crt0` can call it.
 - C++ has no exceptions, no RTTI and no heap (see above). `operator delete` is an empty stub. Destructors of globals never run, because the program ends at EXIT.
 - Division by zero and `INT_MIN / -1` give the RISC-V M extension results: `x / 0 = -1`, `x % 0 = x`.
