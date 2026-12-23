@@ -2,12 +2,18 @@
 // instruction fetch and data accesses as transactions on the SoC bus, a trace of the last instructions,
 // breakpoints and run / stop / breakpoint / error states.
 //
-// The RISC-V spec decides the details: synchronous exceptions (illegal instruction, misaligned or
-// failing accesses, ecall, ebreak) trap to mtvec like interrupts, with mepc / mcause / mtval set. While the program
+// The RISC-V spec decides the details: synchronous exceptions (illegal instruction, misaligned or failing accesses,
+// ecall, ebreak) trap to mtvec like interrupts, with mepc / mcause / mtval set. While the program
 // has not written mtvec since reset there is no handler: the core halts with a message instead (ebreak and ecall
 // then stop after the instruction, so "run" continues the program).
+//
+// Speed: every fetch still goes over the bus (the bus trace, MMIO and memory edits see it as before), but the decoded
+// fields of each fetched word are kept in a direct-mapped cache by pc, checked against the word fetched, so no
+// invalidation is needed when code memory changes. The trace records into a ring buffer and is disassembled only when
+// read (cpuTrace.ts). No allocation per instruction but the bus transactions.
 import { BYTE_ACCESS, HALF_WORD_ACCESS, READ_TRANSACTION, SocTransaction, WORD_ACCESS, WRITE_TRANSACTION, busErrorName, type SocAccess } from '../bus/transaction';
-import { CSR_NAMES, decode, type Decoded } from './isa';
+import { CpuTrace, type CpuTraceEntry } from '../cpuTrace';
+import { CSR_NAMES, decode, type Op } from './isa';
 import { formatDecoded } from './disasm';
 import { CsrFile, MIP_MEIP, MSTATUS_MIE, MSTATUS_MPIE } from './csr';
 
@@ -31,17 +37,7 @@ export const Cause = {
 
 export type RunState = 'running' | 'stopped' | 'breakpoint' | 'error';
 
-export interface TraceEntry {
-  pc: number;
-  /** The fetched word; null when the fetch failed */
-  word: number | null;
-  /** Disassembly ("" when the word is not an instruction) */
-  text: string;
-  /** The instruction stopped the core with an error */
-  error: boolean;
-  /** mcause of the trap the instruction took */
-  trap?: number;
-}
+export type TraceEntry = CpuTraceEntry;
 
 /** Why the core stopped: i18n key in the "rv32im" namespace ("halt.<name>") and its arguments */
 export interface HaltInfo {
@@ -69,6 +65,49 @@ class Trap {
   }
 }
 
+/** Disassembly of a trace entry */
+const formatWord = (word: number, pc: number): string => {
+  const d = decode(word);
+  return d ? formatDecoded(d, pc) : '';
+};
+
+// ---- numeric operation codes of the execute switch (0: empty cache slot, ILLEGAL: not an instruction)
+const OPS: readonly Op[] = [
+  'lui', 'auipc', 'jal', 'jalr', 'beq', 'bne', 'blt', 'bge', 'bltu', 'bgeu',
+  'lb', 'lh', 'lw', 'lbu', 'lhu', 'sb', 'sh', 'sw',
+  'addi', 'slti', 'sltiu', 'xori', 'ori', 'andi', 'slli', 'srli', 'srai',
+  'add', 'sub', 'sll', 'slt', 'sltu', 'xor', 'srl', 'sra', 'or', 'and',
+  'mul', 'mulh', 'mulhsu', 'mulhu', 'div', 'divu', 'rem', 'remu',
+  'fence', 'fence.tso', 'wfi', 'ecall', 'ebreak', 'mret',
+  'csrrw', 'csrrs', 'csrrc', 'csrrwi', 'csrrsi', 'csrrci',
+];
+const CODE = new Map<Op, number>(OPS.map((op, i) => [op, i + 1]));
+const C_LUI = 1, C_AUIPC = 2, C_JAL = 3, C_JALR = 4, C_BEQ = 5, C_BNE = 6, C_BLT = 7, C_BGE = 8, C_BLTU = 9, C_BGEU = 10;
+const C_LB = 11, C_LH = 12, C_LW = 13, C_LBU = 14, C_LHU = 15, C_SB = 16, C_SH = 17, C_SW = 18;
+const C_ADDI = 19, C_SLTI = 20, C_SLTIU = 21, C_XORI = 22, C_ORI = 23, C_ANDI = 24, C_SLLI = 25, C_SRLI = 26, C_SRAI = 27;
+const C_ADD = 28, C_SUB = 29, C_SLL = 30, C_SLT = 31, C_SLTU = 32, C_XOR = 33, C_SRL = 34, C_SRA = 35, C_OR = 36, C_AND = 37;
+const C_MUL = 38, C_MULH = 39, C_MULHSU = 40, C_MULHU = 41, C_DIV = 42, C_DIVU = 43, C_REM = 44, C_REMU = 45;
+const C_FENCE = 46, C_FENCE_TSO = 47, C_WFI = 48, C_ECALL = 49, C_EBREAK = 50, C_MRET = 51;
+const C_CSRRW = 52, C_CSRRS = 53, C_CSRRWI = 55, C_CSRRSI = 56, C_CSRRCI = 57;
+// 54: csrrc (the default of the csr switch)
+const ILLEGAL = 255;
+
+/** Slots of the decoded-instruction cache (direct-mapped by pc / 4) */
+const DCACHE_SIZE = 4096;
+const DCACHE_MASK = DCACHE_SIZE - 1;
+
+/** High 32 bits of the unsigned 64-bit product of two unsigned 32-bit values, exactly (16-bit limbs) */
+function mulhu32(a: number, b: number): number {
+  const a0 = a & 0xffff;
+  const a1 = a >>> 16;
+  const b0 = b & 0xffff;
+  const b1 = b >>> 16;
+  const p01 = a0 * b1;
+  const p10 = a1 * b0;
+  const mid = ((a0 * b0) >>> 16) + (p01 & 0xffff) + (p10 & 0xffff);
+  return (a1 * b1 + (p01 >>> 16) + (p10 >>> 16) + (mid >>> 16)) >>> 0;
+}
+
 export class Rv32imCore {
   /** x0..x31 (x0 always 0) */
   readonly regs = new Int32Array(32);
@@ -84,15 +123,27 @@ export class Rv32imCore {
   halt: HaltInfo | null = null;
   /** Register written by the last instruction, -1 if none */
   lastWritten = -1;
-  /** Newest first */
-  trace: TraceEntry[] = [];
   readonly breakpoints = new Set<number>();
   private continueAfterBreak = false;
   private readonly bus: Rv32imBusPort;
+  private readonly ring = new CpuTrace(TRACE_ENTRIES, formatWord);
+  // decoded-instruction cache: the word each slot holds and its fields
+  private readonly dWord = new Int32Array(DCACHE_SIZE);
+  private readonly dCode = new Uint8Array(DCACHE_SIZE);
+  private readonly dRd = new Uint8Array(DCACHE_SIZE);
+  private readonly dRs1 = new Uint8Array(DCACHE_SIZE);
+  private readonly dRs2 = new Uint8Array(DCACHE_SIZE);
+  private readonly dImm = new Int32Array(DCACHE_SIZE);
+  private readonly dCsr = new Uint16Array(DCACHE_SIZE);
 
   constructor(bus: Rv32imBusPort) {
     this.bus = bus;
     this.reset();
+  }
+
+  /** The last instructions, newest first (disassembled when read) */
+  get trace(): TraceEntry[] {
+    return this.ring.entries();
   }
 
   /** Reset pin / simulation reset; `entry` sets the program's entry point */
@@ -104,7 +155,7 @@ export class Rv32imCore {
     this.valid[0] = true;
     this.csr.reset();
     this.lastWritten = -1;
-    this.trace = [];
+    this.ring.clear();
     this.runState = 'stopped';
     this.halt = null;
     this.continueAfterBreak = false;
@@ -131,7 +182,7 @@ export class Rv32imCore {
     // the run past a breakpoint covers only the first instruction after Start, wherever the core stopped
     const pass = this.continueAfterBreak;
     this.continueAfterBreak = false;
-    if (!pass && this.breakpoints.has(this.pc)) {
+    if (!pass && this.breakpoints.size !== 0 && this.breakpoints.has(this.pc)) {
       this.runState = 'breakpoint';
       this.halt = { key: 'halt.breakpoint', args: { pc: hex8(this.pc) } };
       return false;
@@ -160,11 +211,6 @@ export class Rv32imCore {
     this.lastWritten = rd;
   }
 
-  private addTrace(e: TraceEntry): void {
-    this.trace.unshift(e);
-    if (this.trace.length > TRACE_ENTRIES) this.trace.length = TRACE_ENTRIES;
-  }
-
   private access(type: number, address: number, data: number, access: SocAccess): SocTransaction {
     const t = new SocTransaction(type, address >>> 0, data, access, this.bus.master());
     this.bus.transact(t);
@@ -185,6 +231,24 @@ export class Rv32imCore {
     return true;
   }
 
+  /** Decodes `word` into cache slot `slot`; returns its operation code */
+  private fill(slot: number, word: number): number {
+    const d = decode(word);
+    this.dWord[slot] = word;
+    if (!d) {
+      this.dCode[slot] = ILLEGAL;
+      return ILLEGAL;
+    }
+    const code = CODE.get(d.op)!;
+    this.dCode[slot] = code;
+    this.dRd[slot] = d.rd;
+    this.dRs1[slot] = d.rs1;
+    this.dRs2[slot] = d.rs2;
+    this.dImm[slot] = d.imm;
+    this.dCsr[slot] = d.csr;
+    return code;
+  }
+
   private execute(): void {
     const c = this.csr;
     c.cycles++;
@@ -194,50 +258,51 @@ export class Rv32imCore {
     if ((c.mstatus & MSTATUS_MIE) !== 0 && (c.mie & MIP_MEIP) !== 0 && c.meip) {
       if (!this.enterTrap(Cause.machineExternalInterrupt, 0, true)) {
         this.stop('error', { key: 'halt.interrupt', args: { pc: hex8(this.pc) } });
-        this.addTrace({ pc: this.pc, word: null, text: '', error: true });
+        this.ring.add(this.pc, null, true, -1);
         return;
       }
     }
 
     const pc = this.pc;
     let word: number | null = null;
-    let d: Decoded | null = null;
     try {
       if ((pc & 3) !== 0) throw new Trap(Cause.instructionMisaligned, pc, { key: 'halt.misalignedFetch', args: { pc: hex8(pc) } });
       const f = this.access(READ_TRANSACTION, pc, 0, WORD_ACCESS);
       if (f.hasError) {
         throw new Trap(Cause.instructionAccessFault, pc, { key: 'halt.fetchError', args: { pc: hex8(pc), error: busErrorName(f.error) } });
       }
-      word = f.readData >>> 0;
-      d = decode(word);
-      if (!d) throw new Trap(Cause.illegalInstruction, word, { key: 'halt.illegal', args: { pc: hex8(pc), word: hex8(word) } });
-      const wroteInstret = this.run(d, pc, word);
+      const w = f.readData >>> 0;
+      word = w;
+      const slot = (pc >>> 2) & DCACHE_MASK;
+      let code = this.dCode[slot];
+      if (code === 0 || this.dWord[slot] !== (w | 0)) code = this.fill(slot, w | 0);
+      if (code === ILLEGAL) throw new Trap(Cause.illegalInstruction, w, { key: 'halt.illegal', args: { pc: hex8(pc), word: hex8(w) } });
+      const wroteInstret = this.run(code, slot, pc, w);
       if (!wroteInstret) c.instret++;
-      this.addTrace({ pc, word, text: formatDecoded(d, pc), error: false });
+      this.ring.add(pc, w, false, -1);
     } catch (e) {
       if (!(e instanceof Trap)) throw e;
-      const text = d ? formatDecoded(d, pc) : '';
       if (e.cause === Cause.breakpoint && !c.mtvecSet) {
         // no handler: stop like a debugger breakpoint, after the instruction
         this.pc = (pc + 4) >>> 0;
         c.instret++;
-        this.addTrace({ pc, word, text, error: false });
+        this.ring.add(pc, word, false, -1);
         this.stop('breakpoint', e.halt);
         return;
       }
       if (e.cause === Cause.ecallM && !c.mtvecSet) {
         this.pc = (pc + 4) >>> 0;
         c.instret++;
-        this.addTrace({ pc, word, text, error: false });
+        this.ring.add(pc, word, false, -1);
         this.stop('stopped', e.halt);
         return;
       }
       if (this.enterTrap(e.cause, e.tval, false)) {
-        this.addTrace({ pc, word, text, error: false, trap: e.cause });
+        this.ring.add(pc, word, false, e.cause);
         return;
       }
       this.lastWritten = -1;
-      this.addTrace({ pc, word, text, error: true });
+      this.ring.add(pc, word, true, -1);
       this.stop('error', e.halt);
     }
   }
@@ -247,172 +312,183 @@ export class Rv32imCore {
     this.halt = halt;
   }
 
-  /** Executes a decoded instruction; returns whether it wrote minstret (no increment then) */
-  private run(d: Decoded, pc: number, word: number): boolean {
-    const { op, rd, rs1, rs2, imm } = d;
-    const a = this.read(rs1);
-    const b = this.read(rs2);
+  /** A jump / taken branch target; traps when it is not word-aligned */
+  private target(pc: number, target: number): number {
+    const t = target >>> 0;
+    if ((t & 3) !== 0) throw new Trap(Cause.instructionMisaligned, t, { key: 'halt.misalignedJump', args: { pc: hex8(pc), target: hex8(t) } });
+    return t;
+  }
+
+  private load(code: number, rd: number, addr: number, pc: number): void {
+    const size = code === C_LW ? 4 : code === C_LB || code === C_LBU ? 1 : 2;
+    if (addr % size !== 0) throw new Trap(Cause.loadMisaligned, addr, { key: 'halt.misalignedLoad', args: { pc: hex8(pc), address: hex8(addr) } });
+    const t = this.access(READ_TRANSACTION, addr, 0, size === 4 ? WORD_ACCESS : size === 2 ? HALF_WORD_ACCESS : BYTE_ACCESS);
+    if (t.hasError) {
+      throw new Trap(Cause.loadAccessFault, addr, { key: 'halt.loadError', args: { pc: hex8(pc), address: hex8(addr), error: busErrorName(t.error) } });
+    }
+    const v = t.readData;
+    this.write(rd, code === C_LB ? (v << 24) >> 24 : code === C_LH ? (v << 16) >> 16 : code === C_LBU ? v & 0xff : code === C_LHU ? v & 0xffff : v | 0);
+  }
+
+  private store(code: number, addr: number, b: number, pc: number): void {
+    const size = code === C_SW ? 4 : code === C_SB ? 1 : 2;
+    if (addr % size !== 0) throw new Trap(Cause.storeMisaligned, addr, { key: 'halt.misalignedStore', args: { pc: hex8(pc), address: hex8(addr) } });
+    const data = size === 4 ? b >>> 0 : size === 2 ? b & 0xffff : b & 0xff;
+    const t = this.access(WRITE_TRANSACTION, addr, data, size === 4 ? WORD_ACCESS : size === 2 ? HALF_WORD_ACCESS : BYTE_ACCESS);
+    if (t.hasError) {
+      throw new Trap(Cause.storeAccessFault, addr, { key: 'halt.storeError', args: { pc: hex8(pc), address: hex8(addr), error: busErrorName(t.error) } });
+    }
+  }
+
+  /** Executes the decoded instruction in cache slot `slot`; returns whether it wrote minstret (no increment then) */
+  private run(code: number, slot: number, pc: number, word: number): boolean {
+    const rd = this.dRd[slot];
+    const rs1 = this.dRs1[slot];
+    const imm = this.dImm[slot];
+    const regs = this.regs;
+    const a = rs1 === 0 ? 0 : regs[rs1];
+    const rs2 = this.dRs2[slot];
+    const b = rs2 === 0 ? 0 : regs[rs2];
     let next = (pc + 4) >>> 0;
-    const jump = (target: number) => {
-      const t = target >>> 0;
-      if ((t & 3) !== 0) throw new Trap(Cause.instructionMisaligned, t, { key: 'halt.misalignedJump', args: { pc: hex8(pc), target: hex8(t) } });
-      next = t;
-    };
     let wroteInstret = false;
 
-    switch (op) {
-      case 'lui':
+    switch (code) {
+      case C_LUI:
         this.write(rd, imm);
         break;
-      case 'auipc':
+      case C_AUIPC:
         this.write(rd, (pc + imm) | 0);
         break;
-      case 'jal':
-        jump(pc + imm);
+      case C_JAL:
+        next = this.target(pc, pc + imm);
         this.write(rd, pc + 4);
         break;
-      case 'jalr':
-        jump((a + imm) & ~1);
+      case C_JALR:
+        next = this.target(pc, (a + imm) & ~1);
         this.write(rd, pc + 4);
         break;
-      case 'beq':
-        if (a === b) jump(pc + imm);
+      case C_BEQ:
+        if (a === b) next = this.target(pc, pc + imm);
         break;
-      case 'bne':
-        if (a !== b) jump(pc + imm);
+      case C_BNE:
+        if (a !== b) next = this.target(pc, pc + imm);
         break;
-      case 'blt':
-        if (a < b) jump(pc + imm);
+      case C_BLT:
+        if (a < b) next = this.target(pc, pc + imm);
         break;
-      case 'bge':
-        if (a >= b) jump(pc + imm);
+      case C_BGE:
+        if (a >= b) next = this.target(pc, pc + imm);
         break;
-      case 'bltu':
-        if (a >>> 0 < b >>> 0) jump(pc + imm);
+      case C_BLTU:
+        if (a >>> 0 < b >>> 0) next = this.target(pc, pc + imm);
         break;
-      case 'bgeu':
-        if (a >>> 0 >= b >>> 0) jump(pc + imm);
+      case C_BGEU:
+        if (a >>> 0 >= b >>> 0) next = this.target(pc, pc + imm);
         break;
-      case 'lb':
-      case 'lh':
-      case 'lw':
-      case 'lbu':
-      case 'lhu': {
-        const addr = (a + imm) >>> 0;
-        const size = op === 'lw' ? 4 : op === 'lb' || op === 'lbu' ? 1 : 2;
-        if (addr % size !== 0) throw new Trap(Cause.loadMisaligned, addr, { key: 'halt.misalignedLoad', args: { pc: hex8(pc), address: hex8(addr) } });
-        const t = this.access(READ_TRANSACTION, addr, 0, size === 4 ? WORD_ACCESS : size === 2 ? HALF_WORD_ACCESS : BYTE_ACCESS);
-        if (t.hasError) {
-          throw new Trap(Cause.loadAccessFault, addr, { key: 'halt.loadError', args: { pc: hex8(pc), address: hex8(addr), error: busErrorName(t.error) } });
-        }
-        const v = t.readData;
-        this.write(rd, op === 'lb' ? (v << 24) >> 24 : op === 'lh' ? (v << 16) >> 16 : op === 'lbu' ? v & 0xff : op === 'lhu' ? v & 0xffff : v | 0);
+      case C_LB:
+      case C_LH:
+      case C_LW:
+      case C_LBU:
+      case C_LHU:
+        this.load(code, rd, (a + imm) >>> 0, pc);
         break;
-      }
-      case 'sb':
-      case 'sh':
-      case 'sw': {
-        const addr = (a + imm) >>> 0;
-        const size = op === 'sw' ? 4 : op === 'sb' ? 1 : 2;
-        if (addr % size !== 0) throw new Trap(Cause.storeMisaligned, addr, { key: 'halt.misalignedStore', args: { pc: hex8(pc), address: hex8(addr) } });
-        const data = size === 4 ? b >>> 0 : size === 2 ? b & 0xffff : b & 0xff;
-        const t = this.access(WRITE_TRANSACTION, addr, data, size === 4 ? WORD_ACCESS : size === 2 ? HALF_WORD_ACCESS : BYTE_ACCESS);
-        if (t.hasError) {
-          throw new Trap(Cause.storeAccessFault, addr, { key: 'halt.storeError', args: { pc: hex8(pc), address: hex8(addr), error: busErrorName(t.error) } });
-        }
+      case C_SB:
+      case C_SH:
+      case C_SW:
+        this.store(code, (a + imm) >>> 0, b, pc);
         break;
-      }
-      case 'addi':
+      case C_ADDI:
         this.write(rd, a + imm);
         break;
-      case 'slti':
+      case C_SLTI:
         this.write(rd, a < imm ? 1 : 0);
         break;
-      case 'sltiu':
+      case C_SLTIU:
         this.write(rd, a >>> 0 < imm >>> 0 ? 1 : 0);
         break;
-      case 'xori':
+      case C_XORI:
         this.write(rd, a ^ imm);
         break;
-      case 'ori':
+      case C_ORI:
         this.write(rd, a | imm);
         break;
-      case 'andi':
+      case C_ANDI:
         this.write(rd, a & imm);
         break;
-      case 'slli':
+      case C_SLLI:
         this.write(rd, a << imm);
         break;
-      case 'srli':
+      case C_SRLI:
         this.write(rd, a >>> imm);
         break;
-      case 'srai':
+      case C_SRAI:
         this.write(rd, a >> imm);
         break;
-      case 'add':
+      case C_ADD:
         this.write(rd, a + b);
         break;
-      case 'sub':
+      case C_SUB:
         this.write(rd, a - b);
         break;
-      case 'sll':
+      case C_SLL:
         this.write(rd, a << (b & 31));
         break;
-      case 'slt':
+      case C_SLT:
         this.write(rd, a < b ? 1 : 0);
         break;
-      case 'sltu':
+      case C_SLTU:
         this.write(rd, a >>> 0 < b >>> 0 ? 1 : 0);
         break;
-      case 'xor':
+      case C_XOR:
         this.write(rd, a ^ b);
         break;
-      case 'srl':
+      case C_SRL:
         this.write(rd, a >>> (b & 31));
         break;
-      case 'sra':
+      case C_SRA:
         this.write(rd, a >> (b & 31));
         break;
-      case 'or':
+      case C_OR:
         this.write(rd, a | b);
         break;
-      case 'and':
+      case C_AND:
         this.write(rd, a & b);
         break;
-      case 'mul':
+      case C_MUL:
         this.write(rd, Math.imul(a, b));
         break;
-      case 'mulh':
-        this.write(rd, Number(BigInt.asIntN(32, (BigInt(a) * BigInt(b)) >> 32n)));
+      // the signed high products from the unsigned one: subtract the other operand for each negative one (mod 2^32)
+      case C_MULH:
+        this.write(rd, mulhu32(a >>> 0, b >>> 0) - (a < 0 ? b : 0) - (b < 0 ? a : 0));
         break;
-      case 'mulhsu':
-        this.write(rd, Number(BigInt.asIntN(32, (BigInt(a) * BigInt(b >>> 0)) >> 32n)));
+      case C_MULHSU:
+        this.write(rd, mulhu32(a >>> 0, b >>> 0) - (a < 0 ? b : 0));
         break;
-      case 'mulhu':
-        this.write(rd, Number(BigInt.asIntN(32, (BigInt(a >>> 0) * BigInt(b >>> 0)) >> 32n)));
+      case C_MULHU:
+        this.write(rd, mulhu32(a >>> 0, b >>> 0));
         break;
       // division by zero and overflow give the spec's results instead of a trap
-      case 'div':
+      case C_DIV:
         this.write(rd, b === 0 ? -1 : a === -0x80000000 && b === -1 ? a : Math.trunc(a / b));
         break;
-      case 'divu':
+      case C_DIVU:
         this.write(rd, b === 0 ? -1 : Math.floor((a >>> 0) / (b >>> 0)));
         break;
-      case 'rem':
+      case C_REM:
         this.write(rd, b === 0 ? a : a === -0x80000000 && b === -1 ? 0 : a % b);
         break;
-      case 'remu':
+      case C_REMU:
         this.write(rd, b === 0 ? a : (a >>> 0) % (b >>> 0));
         break;
-      case 'fence':
-      case 'fence.tso':
-      case 'wfi':
+      case C_FENCE:
+      case C_FENCE_TSO:
+      case C_WFI:
         break; // one hart, no caches; wfi may be a no-op
-      case 'ecall':
+      case C_ECALL:
         throw new Trap(Cause.ecallM, 0, { key: 'halt.ecall', args: { pc: hex8(pc), a7: this.read(17) } });
-      case 'ebreak':
+      case C_EBREAK:
         throw new Trap(Cause.breakpoint, pc, { key: 'halt.ebreak', args: { pc: hex8(pc) } });
-      case 'mret': {
+      case C_MRET: {
         const c = this.csr;
         const mpie = (c.mstatus & MSTATUS_MPIE) !== 0;
         c.mstatus = (c.mstatus & ~MSTATUS_MIE) | (mpie ? MSTATUS_MIE : 0) | MSTATUS_MPIE;
@@ -420,11 +496,11 @@ export class Rv32imCore {
         break;
       }
       default: {
-        // Zicsr
-        const csr = d.csr;
-        const immForm = op === 'csrrwi' || op === 'csrrsi' || op === 'csrrci';
+        // Zicsr (C_CSRRW .. C_CSRRCI)
+        const csr = this.dCsr[slot];
+        const immForm = code === C_CSRRWI || code === C_CSRRSI || code === C_CSRRCI;
         const src = immForm ? imm : a;
-        const isWrite = op === 'csrrw' || op === 'csrrwi';
+        const isWrite = code === C_CSRRW || code === C_CSRRWI;
         const writes = isWrite || (immForm ? imm !== 0 : rs1 !== 0);
         const illegal = () =>
           new Trap(Cause.illegalInstruction, word, { key: 'halt.illegalCsr', args: { pc: hex8(pc), csr: '0x' + csr.toString(16).padStart(3, '0') } });
@@ -432,7 +508,7 @@ export class Rv32imCore {
         if (writes && CsrFile.readOnly(csr)) throw illegal();
         const old = isWrite && rd === 0 ? 0 : this.csr.read(csr);
         if (writes) {
-          const value = isWrite ? src : op === 'csrrs' || op === 'csrrsi' ? old | src : old & ~src;
+          const value = isWrite ? src : code === C_CSRRS || code === C_CSRRSI ? old | src : old & ~src;
           this.csr.write(csr, value);
           if (csr === CSR_NAMES.minstret || csr === CSR_NAMES.minstreth) wroteInstret = true;
         }
