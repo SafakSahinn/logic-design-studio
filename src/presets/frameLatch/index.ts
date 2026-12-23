@@ -1,9 +1,9 @@
 // The frame latch examples: tearing on the RGB Video and its fix, built only from standard parts.
-//   frame_latch_tearing  a scan (X, Y counters) paints a white bar on blue, one pixel per clock; a frame counter P
-//                        moves the bar 4 pixels right at the end of every frame. The latch is off: the screen shows
+//   frame_latch_tearing  a scan (X, Y counters) paints a white bar on black, one pixel per clock; a frame counter P
+//                        moves the bar 4 pixels left at the end of every frame. The latch is off: the screen shows
 //                        the painted image as it is drawn, so the bar is broken where the old frame meets the new one
-//   frame_latch_vsync    the same circuit with the frame latch on; FR = (X = 0) AND (Y = 0), 1 for the clock after the
-//                        last pixel of a frame is painted, so the screen only ever shows whole frames
+//   frame_latch_vsync    the same circuit with the frame latch on; FR is the "last pixel" signal a clock later (a D
+//                        flip-flop): it rises as the frame's last pixel is painted, so the screen only shows whole frames
 // docs/frame-latch.md (and .tr.md) walks through both. Parts are placed by the sheet builder (no two overlap).
 import type { CircuitComponentInstance, CircuitWire } from '../../types/circuit';
 import { configureArith, configureMem, configureVideo } from '../../utils/circuitEngine';
@@ -17,14 +17,18 @@ export const FL_SIZE = 32;
 export const FL_CLOCK_HZ = 4096;
 /** Colours of the 8-colour model (DATA bit 2 = R, 1 = G, 0 = B) */
 export const FL_BAR = 7;
-export const FL_BACK = 1;
-/** Column where the bar of frame p starts: X[4:2] = P[2:0] (4 pixels wide, 8 places) */
-export const flBarAt = (x: number, p: number): boolean => x >> 2 === (p & 7);
+export const FL_BACK = 0;
+/**
+ * Whether pixel column x is in the bar of frame p: X[4:2] = NOT P (4 pixels wide, 8 places, starting at the right edge).
+ * Pixel (0, 0) of the first frame is black: the power-on run paints it before the colour logic has settled in unit
+ * delay (DATA still 0) and after it in fast mode, so both modes paint the same black there
+ */
+export const flBarAt = (x: number, p: number): boolean => x >> 2 === (~p & 7);
 
 export function frameLatchPreset(latch: boolean): Built {
   const sh = new Sheet(latch ? 'flv' : 'flt');
   const clk = sh.add('clock', { col: 0, id: 'clk', label: 'CLK', state: { frequencyHz: FL_CLOCK_HZ } });
-  const we = sh.constant(1, 1, 'WE = 1');
+  const we = [sh.add('vcc', { id: 'we', label: 'WE' }), 'out'] as const;
   // the scan: X counts the pixels of a row, Y counts once per row (X's carry), P once per frame (both carries)
   sh.col(1);
   const cx = sh.add('counter', { id: 'cnt_x', label: 'X', configure: (c) => configureMem(c, { width: 5 }) });
@@ -37,29 +41,26 @@ export function frameLatchPreset(latch: boolean): Built {
   const cp = sh.add('counter', { id: 'cnt_p', label: 'P', configure: (c) => configureMem(c, { width: 3 }) });
   sh.link([clk, 'out'], [cp, 'clk']);
   sh.link(last, [cp, 'ct']);
-  // the picture: the pixel is in the bar when X[4:2] = P
+  // the picture: the pixel is in the bar when X[4:2] = NOT P
   sh.col(3);
   const [xBar] = sh.slice([cx, 'q'], 5, [[2, 4]], 'X[4:2]');
-  const cmp = sh.add('comparator', { id: 'bar', label: 'X[4:2] = P', configure: (c) => configureArith(c, { width: 3 }), state: { arithMode: 'unsigned' } });
+  const cmp = sh.add('comparator', { id: 'bar', label: 'X[4:2] = NOT P', configure: (c) => configureArith(c, { width: 3 }), state: { arithMode: 'unsigned' } });
   sh.link(xBar, [cmp, 'a']);
-  sh.link([cp, 'q'], [cmp, 'b']);
-  const back = sh.constant(FL_BACK, 3, 'blue');
+  sh.link(sh.not([cp, 'q'], 3), [cmp, 'b']);
+  const back = sh.constant(FL_BACK, 3, 'black');
   const bar = sh.constant(FL_BAR, 3, 'white');
   sh.col(4);
   const data = sh.mux([cmp, 'eq'], 1, [back, bar], 3, 'colour');
   let fr: readonly [CircuitComponentInstance, string] | undefined;
   if (latch) {
-    // end of frame: the counters are back at (0, 0), so the frame's last pixel has just been painted
-    const at0 = (v: CircuitComponentInstance, id: string, name: string) => {
-      const r = sh.add('rangeCheck', { id, label: name, configure: (c) => configureArith(c, { width: 5 }) });
-      sh.link([v, 'q'], [r, 'in']);
-      return [r, 'hit'] as const;
-    };
+    // end of frame: "last pixel" a clock later, so FR rises on the clock edge that paints the frame's last pixel
+    // (the screen copies after the write) and stays 1 for one clock, like a vsync pulse. A flip-flop starts at 0, so
+    // the first rising edge of FR comes at the end of the first frame
     sh.col(3);
-    const x0 = at0(cx, 'x0', 'X = 0');
-    const y0 = at0(cy, 'y0', 'Y = 0');
-    sh.col(4);
-    fr = sh.gate('and', [x0, y0], 1, [], 'FR');
+    const ff = sh.add('flipFlopD', { id: 'vsync', label: 'FR' });
+    sh.link(last, [ff, 'd']);
+    sh.link([clk, 'out'], [ff, 'clk']);
+    fr = [ff, 'q'];
   }
   sh.col(5);
   const scr = sh.add('rgbVideo', {

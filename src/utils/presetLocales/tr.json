@@ -340,7 +340,7 @@
     },
     "frame_latch_tearing": {
       "name": "Kare Mandalı 1: RGB Video'da Yırtılma",
-      "description": "Mavi üzerinde beyaz bir çubuk; iki sayaçlı bir tarama (X bir satırın piksellerini sayar, Y her satırda bir kez, X'in taşmasıyla sayar) onu 4096 Hz'de her saatte bir piksel olarak boyar, yani 32 x 32'lik bir kare çeyrek saniye sürer. P sayacı her karede bir kez sayar (X'in taşması VE Y'nin taşması: son piksel) ve çubuk X[4:2] = P olan yerdedir, böylece her karede 4 piksel sağa atlar. Ekranın kare mandalı kapalıdır: ekran resmi boyanırken gösterir; çizilen satırın üstünde çubuk yeni yerindedir, altında hâlâ eski yerinde. Bu kırılmaya yırtılma (tearing) denir. 2. bölüm onu giderir; docs/frame-latch.tr.md her adımı anlatır.",
+      "description": "Siyah üzerinde beyaz bir çubuk; iki sayaçlı bir tarama (X bir satırın piksellerini sayar, Y her satırda bir kez, X'in taşmasıyla sayar) onu 4096 Hz'de her saatte bir piksel olarak boyar, yani 32 x 32'lik bir kare çeyrek saniye sürer. P sayacı her karede bir kez sayar (X'in taşması VE Y'nin taşması: son piksel) ve çubuk X[4:2] = DEĞİL P olan yerdedir, böylece sağ kenardan başlar ve her karede 4 piksel sola atlar. Ekranın kare mandalı kapalıdır: ekran resmi boyanırken gösterir; çizilen satırın üstünde çubuk yeni yerindedir, altında hâlâ eski yerinde. Bu kırılmaya yırtılma (tearing) denir. 2. bölüm onu giderir; docs/frame-latch.tr.md her adımı anlatır.",
       "labels": {
         "flt_clk": "Piksel saati (4096 Hz)",
         "flt_cnt_x": "X sayacı (0-31)",
@@ -351,12 +351,13 @@
     },
     "frame_latch_vsync": {
       "name": "Kare Mandalı 2: FR (vsync) ile Yırtılmasız Ekran",
-      "description": "1. bölümün devresi, ekranın Kare mandalı özelliği açık olarak; bu özellik FR girişini ekler: pikseller yine CLK ve WE ile boyanır, ama ekran FR'nin son yükselen kenarında kopyalanan resmi gösterir. FR standart parçalardan kurulmuş bir kare sonu işaretidir: iki aralık denetleyicisi (sınırlar 0 ile 0) X = 0 ve Y = 0 verir, ikisinin VE'si karenin son pikseli boyandıktan sonraki saatte 1 olur, tıpkı bir vsync darbesi gibi. Böylece ekran yalnızca tamamlanmış kareleri gösterir ve çubuk hiç kırılmaz. docs/frame-latch.tr.md her adımı anlatır.",
+      "description": "1. bölümün devresi, ekranın Kare mandalı özelliği açık olarak; bu özellik FR girişini ekler: pikseller yine CLK ve WE ile boyanır, ama ekran FR'nin son yükselen kenarında kopyalanan resmi gösterir. FR standart parçalardan kurulmuş bir kare sonu işaretidir: 1. bölümdeki \"son piksel\" VE'si (X'in taşması VE Y'nin taşması) piksel saatiyle çalışan bir D flip-flop'tan geçer; böylece FR karenin son pikselini boyayan saat kenarında yükselir (ekran kopyayı o yazmadan sonra alır) ve bir saat boyunca 1 kalır, tıpkı bir vsync darbesi gibi. Böylece ekran yalnızca tamamlanmış kareleri gösterir ve çubuk hiç kırılmaz. docs/frame-latch.tr.md her adımı anlatır.",
       "labels": {
         "flv_clk": "Piksel saati (4096 Hz)",
         "flv_cnt_x": "X sayacı (0-31)",
         "flv_cnt_y": "Y sayacı (0-31)",
         "flv_cnt_p": "P: kare sayacı (0-7)",
+        "flv_vsync": "FR: vsync (D flip-flop)",
         "flv_scr": "RGB Video 32 x 32, kare mandalı açık"
       }
     },
