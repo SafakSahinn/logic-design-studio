@@ -261,6 +261,7 @@ const TIMING_KEYS: Record<SimulationSettings['timing'], { menu: string; menuTip:
 import { buildExportSvg } from '../utils/canvasExport';
 import { WireCanvas, WireLookPaths, type WireToDraw } from './wireCanvas';
 import { junctionLook, wireLook } from './wireLook';
+import { hideDrawing, partOffView, useElementSize, type CanvasView } from './partCulling';
 import { FpgaDialog } from '../fpga/ui/FpgaDialog';
 import { HdlFpgaTab } from '../fpga/ui/HdlFpgaTab';
 import type { BoardMapping } from '../fpga';
@@ -1062,6 +1063,15 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const canvasContainerRef = useRef<HTMLDivElement | null>(null);
+  // The canvas size (partCulling.ts) rides on the container's ref
+  const { size: canvasSize, observe: observeCanvasSize } = useElementSize();
+  const canvasContainerRefCb = useCallback(
+    (el: HTMLDivElement | null) => {
+      canvasContainerRef.current = el;
+      observeCanvasSize(el);
+    },
+    [observeCanvasSize]
+  );
 
   // Subcircuit appearance editor and the IC right-click menu
   const [appearanceEditDefId, setAppearanceEditDefId] = useState<string | null>(null);
@@ -5241,6 +5251,145 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     );
   };
 
+  // The canvas SVG's patterns, filters and gradients: the same element while the grid and theme stay, so React skips
+  // it on every render of a running clock
+  const canvasDefs = useMemo(
+    () => (
+    <defs>
+      {/* Canvas Background Grid */}
+      <pattern id="gridPattern" width="20" height="20" patternUnits="userSpaceOnUse">
+        {gridMode === 'lines' ? (
+          <>
+            {/* 10px minor grid lines for micro-alignment */}
+            <path
+              d="M 10 0 L 10 20 M 0 10 L 20 10"
+              fill="none"
+              stroke={cadTheme === 'dark' ? '#0d1322' : '#f1f5f9'}
+              strokeWidth="0.6"
+            />
+            {/* 20px major squared notebook (kareli defter) lines */}
+            <path
+              d="M 20 0 L 0 0 0 20"
+              fill="none"
+              stroke={cadTheme === 'dark' ? '#1e293b' : '#cbd5e1'}
+              strokeWidth="1"
+            />
+          </>
+        ) : gridMode === 'dots' ? (
+          <>
+            {/* Dots placed strictly on square intersection corners */}
+            <circle cx="0" cy="0" r="1.3" fill={cadTheme === 'dark' ? '#334155' : '#94a3b8'} />
+            <circle cx="20" cy="0" r="1.3" fill={cadTheme === 'dark' ? '#334155' : '#94a3b8'} />
+            <circle cx="0" cy="20" r="1.3" fill={cadTheme === 'dark' ? '#334155' : '#94a3b8'} />
+            <circle cx="20" cy="20" r="1.3" fill={cadTheme === 'dark' ? '#334155' : '#94a3b8'} />
+          </>
+        ) : null}
+      </pattern>
+
+      {/* Component Drop Shadow */}
+      <filter id="gateShadow" x="-15%" y="-15%" width="130%" height="130%">
+        <feDropShadow dx="0" dy="2" stdDeviation="2.5" floodColor="#0f172a" floodOpacity={cadTheme === 'dark' ? 0.35 : 0.12} />
+      </filter>
+
+      {/* Logic Gate Gradient (clean acrylic white/slate in light mode, dark metallic slate in dark mode) */}
+      <linearGradient id="gateGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor={cadTheme === 'dark' ? '#1E293B' : '#ffffff'} />
+        <stop offset="100%" stopColor={cadTheme === 'dark' ? '#0F172A' : '#f8fafc'} />
+      </linearGradient>
+
+      {/* Brushed Aluminum Faceplate */}
+      <linearGradient id="metalPlate" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#f1f5f9" />
+        <stop offset="50%" stopColor="#e2e8f0" />
+        <stop offset="100%" stopColor="#cbd5e1" />
+      </linearGradient>
+
+      {/* Chrome Bat Lever */}
+      <linearGradient id="metalLever" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#f8fafc" />
+        <stop offset="35%" stopColor="#94a3b8" />
+        <stop offset="70%" stopColor="#cbd5e1" />
+        <stop offset="100%" stopColor="#475569" />
+      </linearGradient>
+
+      {/* Quartz Crystal Metallic Case */}
+      <linearGradient id="crystalBody" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#ffffff" />
+        <stop offset="30%" stopColor="#e2e8f0" />
+        <stop offset="70%" stopColor="#cbd5e1" />
+        <stop offset="100%" stopColor="#94a3b8" />
+      </linearGradient>
+
+      {/* DIP IC Molded Epoxy Body */}
+      <linearGradient id="icBody" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#1e293b" />
+        <stop offset="25%" stopColor="#0f172a" />
+        <stop offset="85%" stopColor="#020617" />
+        <stop offset="100%" stopColor="#0f172a" />
+      </linearGradient>
+
+      {/* DIP IC Tinned Silver Pins */}
+      <linearGradient id="icPin" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stopColor="#cbd5e1" />
+        <stop offset="50%" stopColor="#f8fafc" />
+        <stop offset="100%" stopColor="#94a3b8" />
+      </linearGradient>
+
+      {/* Off LED Dome Gradient (top-middle highlight for vertical stance) */}
+      <radialGradient id="ledGradOff" cx="50%" cy="30%" r="70%">
+        <stop offset="0%" stopColor="#f1f5f9" />
+        <stop offset="60%" stopColor="#cbd5e1" />
+        <stop offset="100%" stopColor="#94a3b8" />
+      </radialGradient>
+
+      {/* Green LED On Gradient & Glow Filter */}
+      <radialGradient id="ledGradOnGreen" cx="50%" cy="30%" r="70%">
+        <stop offset="0%" stopColor="#bbf7d0" />
+        <stop offset="30%" stopColor="#4ade80" />
+        <stop offset="75%" stopColor="#22c55e" />
+        <stop offset="100%" stopColor="#15803d" />
+      </radialGradient>
+      <filter id="ledGlowGreen" x="-30%" y="-30%" width="160%" height="160%">
+        <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#22c55e" floodOpacity="0.8" />
+      </filter>
+
+      {/* Red LED On Gradient & Glow Filter */}
+      <radialGradient id="ledGradOnRed" cx="50%" cy="30%" r="70%">
+        <stop offset="0%" stopColor="#fecaca" />
+        <stop offset="30%" stopColor="#f87171" />
+        <stop offset="75%" stopColor="#ef4444" />
+        <stop offset="100%" stopColor="#991b1b" />
+      </radialGradient>
+      <filter id="ledGlowRed" x="-30%" y="-30%" width="160%" height="160%">
+        <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#ef4444" floodOpacity="0.8" />
+      </filter>
+
+      {/* Blue LED On Gradient & Glow Filter */}
+      <radialGradient id="ledGradOnBlue" cx="50%" cy="30%" r="70%">
+        <stop offset="0%" stopColor="#bfdbfe" />
+        <stop offset="30%" stopColor="#60a5fa" />
+        <stop offset="75%" stopColor="#3b82f6" />
+        <stop offset="100%" stopColor="#1d4ed8" />
+      </radialGradient>
+      <filter id="ledGlowBlue" x="-30%" y="-30%" width="160%" height="160%">
+        <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#3b82f6" floodOpacity="0.8" />
+      </filter>
+
+      {/* Yellow LED On Gradient & Glow Filter */}
+      <radialGradient id="ledGradOnYellow" cx="50%" cy="30%" r="70%">
+        <stop offset="0%" stopColor="#fef08a" />
+        <stop offset="30%" stopColor="#facc15" />
+        <stop offset="75%" stopColor="#eab308" />
+        <stop offset="100%" stopColor="#a16207" />
+      </radialGradient>
+      <filter id="ledGlowYellow" x="-30%" y="-30%" width="160%" height="160%">
+        <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#eab308" floodOpacity="0.8" />
+      </filter>
+    </defs>
+    ),
+    [gridMode, cadTheme]
+  );
+
   // Pin tooltips: each text translated once per render and filled in per pin (a translation per pin cost a few
   // percent of each frame of a running clock in a large circuit)
   const pinTipFormats = {
@@ -5254,17 +5403,47 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // partLatest, as a kept drawing (partDrawCache) outlives the render that made it
   const partLatest = useRef({ handleComponentMouseDown, handleComponentDoubleClick, handlePinClick, handlePinMouseUp, wiringFrom, selectedCompIds });
   partLatest.current = { handleComponentMouseDown, handleComponentDoubleClick, handlePinClick, handlePinMouseUp, wiringFrom, selectedCompIds };
-  const partDrawCacheRef = useRef(new Map<string, { comp: CircuitComponentInstance; key: string; el: React.ReactNode }>());
+  const partDrawCacheRef = useRef(new Map<string, { comp: CircuitComponentInstance; key: string; el: React.ReactNode; hidden?: React.ReactNode }>());
+  // Each wire's kept SVG (see the wire list) and the handlers it reads at event time
+  const wireDrawCacheRef = useRef(
+    new Map<string, {
+      geo: object; fromCompId: string; fromPinId: string; widths: string; conflict: boolean; labelled: boolean;
+      language: string; el: React.ReactNode;
+    }>()
+  );
+  const pinDrawCacheRef = useRef(new Map<string, { key: string; el: React.ReactNode }>());
+  // Each wire's shape (end points and SVG path) and what it was made from
+  const wireGeoCacheRef = useRef(
+    new Map<string, {
+      startPoint: CircuitWire['startPoint']; branchPoint: CircuitWire['branchPoint']; endPoint: CircuitWire['endPoint'];
+      waypoints: CircuitWire['waypoints']; elbowX: CircuitWire['elbowX'];
+      fx?: number; fy?: number; tx?: number; ty?: number; startPt: WirePoint; endPt: WirePoint; pathD: string;
+    }>()
+  );
+  const wireLatest = useRef({ getCanvasCoords, finishWireAtPoint, wiringFrom });
+  wireLatest.current = { getCanvasCoords, finishWireAtPoint, wiringFrom };
   // What a part's drawing shows besides the part itself; null: never kept (a Telnet draws its peers; the processor
   // cores and SoC parts draw from runtimes outside the circuit, which move on while the part object stays the same)
   const partDrawKeyOf = (comp: CircuitComponentInstance, isSelected: boolean): string | null =>
     comp.type === 'telnet' || comp.type === 'rv32im' || comp.type === 'nios2' || comp.type.startsWith('soc')
       ? null
       : `${isSelected ? 1 : 0}|${wiringFrom ? wiringFrom.pinId : ''}|${cadTheme}|${i18n.language}|${pinTipFormats.input}|${pinTipFormats.output}|${isClockPart(comp.type) ? clockHz : ''}`;
+  // The visible canvas: a kept drawing of a part off view stays as it is (partCulling.ts)
+  const partView: CanvasView = { panX: panOffset.x, panY: panOffset.y, zoom, width: canvasSize.width, height: canvasSize.height };
   const renderPart = (comp: CircuitComponentInstance, isSelected: boolean) => {
 
               const { width: compW, height: compH } = getComponentSize(comp);
               const smallPinDots = !!getPart(comp.type)?.smallPinDots;
+              // A pin's drawing is kept while its place, look and tooltip stay the same (a part drawn anew because one
+              // pin changed leaves its other pins alone); its handlers use only the part's and pin's ids and places
+              const keepPin = (pin: CircuitPin, key: string, draw: () => React.ReactNode) => {
+                const id = `${comp.id}\u0000${pin.id}`;
+                const kept = pinDrawCacheRef.current.get(id);
+                if (kept && kept.key === key) return kept.el;
+                const el = draw();
+                pinDrawCacheRef.current.set(id, { key, el });
+                return el;
+              };
 
               return (
                 <g
@@ -5376,8 +5555,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       }
                     }
                     const hitRadius = Math.max(5, Math.min(10, Math.floor((minNeighborDist - 1) / 2)));
+                    const tip = pinTip('input', pin);
+                    const pinKey = `${pin.x},${pin.y},${comp.x},${comp.y}|${pin.type}|${hitRadius}|${isValidTarget ? 1 : 0}|${smallPinDots ? 1 : 0}|${pinDotFill(pin.value)}|${tip}`;
 
-                    return (
+                    return keepPin(pin, pinKey, () => (
                       <g
                         key={pin.id}
                         transform={`translate(${pin.x - comp.x}, ${pin.y - comp.y})`}
@@ -5438,9 +5619,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                           pointerEvents="none"
                         />
                         {/* Pin label tooltip on hover */}
-                        <title>{pinTip('input', pin)}</title>
+                        <title>{tip}</title>
                       </g>
-                    );
+                    ));
                   })}
 
                   {/* Output Pins */}
@@ -5455,8 +5636,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       }
                     }
                     const hitRadius = Math.max(5, Math.min(10, Math.floor((minNeighborDist - 1) / 2)));
+                    const tip = pinTip('output', pin);
+                    const pinKey = `${pin.x},${pin.y},${comp.x},${comp.y}|${pin.type}|${hitRadius}|${isValidTarget ? 1 : 0}|${smallPinDots ? 1 : 0}|${pinDotFill(pin.value)}|${tip}`;
 
-                    return (
+                    return keepPin(pin, pinKey, () => (
                       <g
                         key={pin.id}
                         transform={`translate(${pin.x - comp.x}, ${pin.y - comp.y})`}
@@ -5513,9 +5696,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                           className="group-hover:scale-125 transition-transform pointer-events-none"
                           pointerEvents="none"
                         />
-                        <title>{pinTip('output', pin)}</title>
+                        <title>{tip}</title>
                       </g>
-                    );
+                    ));
                   })}
                 </g>
               );
@@ -8077,7 +8260,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
         {/* Interactive SVG Canvas */}
         <div
-          ref={canvasContainerRef}
+          ref={canvasContainerRefCb}
           onDragOver={(e) => e.preventDefault()}
           onDrop={handleCanvasDrop}
           className={`relative flex-1 w-full h-full min-h-0 overflow-hidden select-none transition-colors ${
@@ -8123,137 +8306,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             }}
           >
             {/* SVG Filter & Gradient Definitions for Realistic Hardware */}
-            <defs>
-              {/* Canvas Background Grid */}
-              <pattern id="gridPattern" width="20" height="20" patternUnits="userSpaceOnUse">
-                {gridMode === 'lines' ? (
-                  <>
-                    {/* 10px minor grid lines for micro-alignment */}
-                    <path
-                      d="M 10 0 L 10 20 M 0 10 L 20 10"
-                      fill="none"
-                      stroke={cadTheme === 'dark' ? '#0d1322' : '#f1f5f9'}
-                      strokeWidth="0.6"
-                    />
-                    {/* 20px major squared notebook (kareli defter) lines */}
-                    <path
-                      d="M 20 0 L 0 0 0 20"
-                      fill="none"
-                      stroke={cadTheme === 'dark' ? '#1e293b' : '#cbd5e1'}
-                      strokeWidth="1"
-                    />
-                  </>
-                ) : gridMode === 'dots' ? (
-                  <>
-                    {/* Dots placed strictly on square intersection corners */}
-                    <circle cx="0" cy="0" r="1.3" fill={cadTheme === 'dark' ? '#334155' : '#94a3b8'} />
-                    <circle cx="20" cy="0" r="1.3" fill={cadTheme === 'dark' ? '#334155' : '#94a3b8'} />
-                    <circle cx="0" cy="20" r="1.3" fill={cadTheme === 'dark' ? '#334155' : '#94a3b8'} />
-                    <circle cx="20" cy="20" r="1.3" fill={cadTheme === 'dark' ? '#334155' : '#94a3b8'} />
-                  </>
-                ) : null}
-              </pattern>
-
-              {/* Component Drop Shadow */}
-              <filter id="gateShadow" x="-15%" y="-15%" width="130%" height="130%">
-                <feDropShadow dx="0" dy="2" stdDeviation="2.5" floodColor="#0f172a" floodOpacity={cadTheme === 'dark' ? 0.35 : 0.12} />
-              </filter>
-
-              {/* Logic Gate Gradient (clean acrylic white/slate in light mode, dark metallic slate in dark mode) */}
-              <linearGradient id="gateGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={cadTheme === 'dark' ? '#1E293B' : '#ffffff'} />
-                <stop offset="100%" stopColor={cadTheme === 'dark' ? '#0F172A' : '#f8fafc'} />
-              </linearGradient>
-
-              {/* Brushed Aluminum Faceplate */}
-              <linearGradient id="metalPlate" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#f1f5f9" />
-                <stop offset="50%" stopColor="#e2e8f0" />
-                <stop offset="100%" stopColor="#cbd5e1" />
-              </linearGradient>
-
-              {/* Chrome Bat Lever */}
-              <linearGradient id="metalLever" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#f8fafc" />
-                <stop offset="35%" stopColor="#94a3b8" />
-                <stop offset="70%" stopColor="#cbd5e1" />
-                <stop offset="100%" stopColor="#475569" />
-              </linearGradient>
-
-              {/* Quartz Crystal Metallic Case */}
-              <linearGradient id="crystalBody" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#ffffff" />
-                <stop offset="30%" stopColor="#e2e8f0" />
-                <stop offset="70%" stopColor="#cbd5e1" />
-                <stop offset="100%" stopColor="#94a3b8" />
-              </linearGradient>
-
-              {/* DIP IC Molded Epoxy Body */}
-              <linearGradient id="icBody" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#1e293b" />
-                <stop offset="25%" stopColor="#0f172a" />
-                <stop offset="85%" stopColor="#020617" />
-                <stop offset="100%" stopColor="#0f172a" />
-              </linearGradient>
-
-              {/* DIP IC Tinned Silver Pins */}
-              <linearGradient id="icPin" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#cbd5e1" />
-                <stop offset="50%" stopColor="#f8fafc" />
-                <stop offset="100%" stopColor="#94a3b8" />
-              </linearGradient>
-
-              {/* Off LED Dome Gradient (top-middle highlight for vertical stance) */}
-              <radialGradient id="ledGradOff" cx="50%" cy="30%" r="70%">
-                <stop offset="0%" stopColor="#f1f5f9" />
-                <stop offset="60%" stopColor="#cbd5e1" />
-                <stop offset="100%" stopColor="#94a3b8" />
-              </radialGradient>
-
-              {/* Green LED On Gradient & Glow Filter */}
-              <radialGradient id="ledGradOnGreen" cx="50%" cy="30%" r="70%">
-                <stop offset="0%" stopColor="#bbf7d0" />
-                <stop offset="30%" stopColor="#4ade80" />
-                <stop offset="75%" stopColor="#22c55e" />
-                <stop offset="100%" stopColor="#15803d" />
-              </radialGradient>
-              <filter id="ledGlowGreen" x="-30%" y="-30%" width="160%" height="160%">
-                <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#22c55e" floodOpacity="0.8" />
-              </filter>
-
-              {/* Red LED On Gradient & Glow Filter */}
-              <radialGradient id="ledGradOnRed" cx="50%" cy="30%" r="70%">
-                <stop offset="0%" stopColor="#fecaca" />
-                <stop offset="30%" stopColor="#f87171" />
-                <stop offset="75%" stopColor="#ef4444" />
-                <stop offset="100%" stopColor="#991b1b" />
-              </radialGradient>
-              <filter id="ledGlowRed" x="-30%" y="-30%" width="160%" height="160%">
-                <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#ef4444" floodOpacity="0.8" />
-              </filter>
-
-              {/* Blue LED On Gradient & Glow Filter */}
-              <radialGradient id="ledGradOnBlue" cx="50%" cy="30%" r="70%">
-                <stop offset="0%" stopColor="#bfdbfe" />
-                <stop offset="30%" stopColor="#60a5fa" />
-                <stop offset="75%" stopColor="#3b82f6" />
-                <stop offset="100%" stopColor="#1d4ed8" />
-              </radialGradient>
-              <filter id="ledGlowBlue" x="-30%" y="-30%" width="160%" height="160%">
-                <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#3b82f6" floodOpacity="0.8" />
-              </filter>
-
-              {/* Yellow LED On Gradient & Glow Filter */}
-              <radialGradient id="ledGradOnYellow" cx="50%" cy="30%" r="70%">
-                <stop offset="0%" stopColor="#fef08a" />
-                <stop offset="30%" stopColor="#facc15" />
-                <stop offset="75%" stopColor="#eab308" />
-                <stop offset="100%" stopColor="#a16207" />
-              </radialGradient>
-              <filter id="ledGlowYellow" x="-30%" y="-30%" width="160%" height="160%">
-                <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#eab308" floodOpacity="0.8" />
-              </filter>
-            </defs>
+            {canvasDefs}
 
             {/* Transform Layer for Pan & Zoom Navigation */}
             <g transform={`translate(${panOffset.x}, ${panOffset.y}) scale(${zoom})`}>
@@ -8473,6 +8526,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             {(() => {
             const wireStrokes: WireToDraw[] = [];
             const dark = cadTheme === 'dark';
+            const wireDrawCache = wireDrawCacheRef.current;
+            const wireGeoCache = wireGeoCacheRef.current;
+            if (wireDrawCache.size > wires.length || wireGeoCache.size > wires.length) {
+              const ids = new Set(wires.map((w) => w.id));
+              for (const id of wireDrawCache.keys()) if (!ids.has(id)) wireDrawCache.delete(id);
+              for (const id of wireGeoCache.keys()) if (!ids.has(id)) wireGeoCache.delete(id);
+            }
             const wireEls = wires.map((wire) => {
               const fromPin = findPinById(wire.fromPinId);
               const toPin = findPinById(wire.toPinId);
@@ -8487,27 +8547,42 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               const isError = !isWidthErr && (wire.hasConflict || wire.value === 'E');
               const isSelected = selectedWireIds.includes(wire.id);
 
-              const startPt = getWireStartPt(wire);
-              const endPt = getWireEndPt(wire, startPt);
-
-              const segs = getWireOrthogonalSegments(wire, startPt, endPt);
-              let pathD = segmentsToSvgPath(segs);
+              // The wire's shape, kept while what it is made of stays the same (a running clock changes values only)
+              const fx = fromPin?.x, fy = fromPin?.y, tx = toPin?.x, ty = toPin?.y;
+              let geo = wireGeoCache.get(wire.id);
               if (
-                fromPin &&
-                snapTo10(fromPin.x) === startPt.x &&
-                snapTo10(fromPin.y) === startPt.y &&
-                (fromPin.x !== startPt.x || fromPin.y !== startPt.y)
+                !geo ||
+                geo.startPoint !== wire.startPoint || geo.branchPoint !== wire.branchPoint || geo.endPoint !== wire.endPoint ||
+                geo.waypoints !== wire.waypoints || geo.elbowX !== wire.elbowX ||
+                geo.fx !== fx || geo.fy !== fy || geo.tx !== tx || geo.ty !== ty
               ) {
-                pathD = `M ${fromPin.x},${fromPin.y} L ${startPt.x},${startPt.y} ${pathD}`;
+                const startPt = getWireStartPt(wire);
+                const endPt = getWireEndPt(wire, startPt);
+                const segs = getWireOrthogonalSegments(wire, startPt, endPt);
+                let pathD = segmentsToSvgPath(segs);
+                if (
+                  fromPin &&
+                  snapTo10(fromPin.x) === startPt.x &&
+                  snapTo10(fromPin.y) === startPt.y &&
+                  (fromPin.x !== startPt.x || fromPin.y !== startPt.y)
+                ) {
+                  pathD = `M ${fromPin.x},${fromPin.y} L ${startPt.x},${startPt.y} ${pathD}`;
+                }
+                if (
+                  toPin &&
+                  snapTo10(toPin.x) === endPt.x &&
+                  snapTo10(toPin.y) === endPt.y &&
+                  (toPin.x !== endPt.x || toPin.y !== endPt.y)
+                ) {
+                  pathD = `${pathD} L ${toPin.x},${toPin.y}`;
+                }
+                geo = {
+                  startPoint: wire.startPoint, branchPoint: wire.branchPoint, endPoint: wire.endPoint,
+                  waypoints: wire.waypoints, elbowX: wire.elbowX, fx, fy, tx, ty, startPt, endPt, pathD,
+                };
+                wireGeoCache.set(wire.id, geo);
               }
-              if (
-                toPin &&
-                snapTo10(toPin.x) === endPt.x &&
-                snapTo10(toPin.y) === endPt.y &&
-                (toPin.x !== endPt.x || toPin.y !== endPt.y)
-              ) {
-                pathD = `${pathD} L ${toPin.x},${toPin.y}`;
-              }
+              const { startPt, endPt, pathD } = geo;
 
               const defaultMidX = snapTo10((startPt.x + endPt.x) / 2);
               const effectiveMidX = wire.elbowX !== undefined ? snapTo10(wire.elbowX) : defaultMidX;
@@ -8515,10 +8590,30 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               const midY = snapTo10((startPt.y + endPt.y) / 2);
               const look = wireLook(wire, isSelected, dark);
               if (!wiresAsSvg) wireStrokes.push({ d: pathD, look });
+              // The wire's SVG (hit path, error labels) is kept while what it shows stays the same: its look is on
+              // the wire layer, so a running clock that only changes values leaves it alone. Selected, hovered, while
+              // wiring or for the picture export it is drawn anew (handles, tooltip, values, look paths)
+              // (its shape is the geo object; the rest is compared field by field, no key string is built a frame)
+              const keepable = !(wiresAsSvg || isSelected || hoveredWireId === wire.id || wiringFrom);
+              const widthsShown = isWidthErr ? (wire.widthList ?? []).join('/') : '';
+              const conflict = !!wire.hasConflict;
+              const labelled = errorLabelWireIds.has(wire.id);
+              const keptWire = keepable ? wireDrawCache.get(wire.id) : undefined;
+              if (
+                keptWire &&
+                keptWire.geo === geo &&
+                keptWire.fromCompId === wire.fromCompId &&
+                keptWire.fromPinId === wire.fromPinId &&
+                keptWire.widths === widthsShown &&
+                keptWire.conflict === conflict &&
+                keptWire.labelled === labelled &&
+                keptWire.language === i18n.language
+              )
+                return keptWire.el;
               const isStraightHoriz = startPt.y === endPt.y && (!wire.waypoints || wire.waypoints.length === 0);
               const isStraightVert = startPt.x === endPt.x && (!wire.waypoints || wire.waypoints.length === 0);
 
-              return (
+              const wireEl = (
                 <g
                   key={wire.id}
                   onMouseEnter={() => setHoveredWireId(wire.id)}
@@ -8527,12 +8622,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     if (e.button !== 0) return;
                     e.stopPropagation();
 
-                    const clickCoords = getCanvasCoords(e);
+                    const latest = wireLatest.current;
+                    const clickCoords = latest.getCanvasCoords(e);
                     const tap = getClosestPointOnOrthogonalWire(startPt, endPt, clickCoords, effectiveMidX, wire.waypoints);
 
                     // If user is already drawing a wire and clicks on this wire, finish the wire here!
-                    if (wiringFrom) {
-                      finishWireAtPoint(tap);
+                    if (latest.wiringFrom) {
+                      latest.finishWireAtPoint(tap);
                       return;
                     }
 
@@ -8555,6 +8651,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     });
                   }}
                   onMouseUp={(e) => {
+                    const { wiringFrom, getCanvasCoords, finishWireAtPoint } = wireLatest.current;
                     if (wiringFrom) {
                       e.stopPropagation();
                       const upCoords = getCanvasCoords(e);
@@ -8790,6 +8887,12 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   })()}
                 </g>
               );
+              if (keepable)
+                wireDrawCache.set(wire.id, {
+                  geo, fromCompId: wire.fromCompId, fromPinId: wire.fromPinId, widths: widthsShown, conflict, labelled,
+                  language: i18n.language, el: wireEl,
+                });
+              return wireEl;
             });
             return (
               <>
@@ -8872,7 +8975,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               // hands React the unchanged parts as they were, and drawing every part each frame cost most of the frame
               const drawKey = partDrawKeyOf(comp, isSelected);
               const kept = drawKey === null ? undefined : partDrawCacheRef.current.get(comp.id);
-              if (kept && kept.comp === comp && kept.key === drawKey) return kept.el;
+              if (kept && kept.key === drawKey) {
+                // Off view the part keeps its last drawing, hidden (partCulling.ts): where the part is and where that
+                // drawing sits (a part moved, or one of another sheet with the same id) are both off view; the
+                // picture export draws everything
+                if (!wiresAsSvg && partOffView(comp, partView) && partOffView(kept.comp, partView))
+                  return (kept.hidden ??= hideDrawing(kept.el));
+                if (kept.comp === comp) return kept.el;
+              }
               const el = renderPart(comp, isSelected);
               if (drawKey !== null) partDrawCacheRef.current.set(comp.id, { comp, key: drawKey, el });
               return el;
@@ -8882,6 +8992,16 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               if (cache.size > components.length) {
                 const ids = new Set(components.map((c) => c.id));
                 for (const id of cache.keys()) if (!ids.has(id)) cache.delete(id);
+              }
+              const pins = pinDrawCacheRef.current;
+              if (pins.size > 64) {
+                let count = 0;
+                for (const c of components) count += c.inputs.length + c.outputs.length;
+                if (pins.size > 2 * count + 64) {
+                  const ids = new Set<string>();
+                  for (const c of components) for (const p of [...c.inputs, ...c.outputs]) ids.add(`${c.id}\u0000${p.id}`);
+                  for (const id of pins.keys()) if (!ids.has(id)) pins.delete(id);
+                }
               }
               return null;
             })()}

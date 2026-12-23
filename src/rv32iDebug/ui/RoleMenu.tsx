@@ -1,7 +1,7 @@
 // The canvas side of the RV32I debugger's bindings (v2.0 step C-5): the "Debugger" entries of a part's context menu
 // (this is the PC / IMEM / DMEM / register x1..x31, clear the role) and the badge a bound part shows on the canvas.
 // The roles are the ones the debugger window's Bindings section sets (state.debugRole, see target.ts).
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Bug } from 'lucide-react';
 import type { CircuitComponentInstance } from '../../types/circuit';
@@ -94,8 +94,16 @@ export function DebugRoleMenu(props: { x: number; y: number; comp: C; dark: bool
   );
 }
 
-/** The canvas badge of a part with a debugger role, above its top-right corner (nothing without a role) */
-export function DebugRoleBadge(props: { comp: C; width: number }) {
+/**
+ * The canvas badge of a part with a debugger role, above its top-right corner (nothing without a role). It is drawn
+ * anew only when the role or the part's width changes: a running clock hands it a new part object every batch
+ */
+export const DebugRoleBadge = memo(
+  RoleBadge,
+  (a: { comp: C; width: number }, b: { comp: C; width: number }) => a.width === b.width && roleOf(a.comp) === roleOf(b.comp)
+);
+
+function RoleBadge(props: { comp: C; width: number }) {
   const { t } = useTranslation(RV32I_DEBUG_NAMESPACE);
   const role = roleOf(props.comp);
   if (!role) return null;
