@@ -1,0 +1,84 @@
+\chapter{Analysis tools}
+\label{ch:analysis}
+
+The \ui{Analysis Suite} on the second row of the ribbon gathers the tools to inspect, verify and generate circuits.
+This chapter introduces each tool on an example.
+
+\section{Truth table and circuit analyzer}
+
+The \ui{Truth Table} button opens the \ui{Circuit Analyzer} window. It tries every combination of the input switches
+on the canvas and writes each output's value into a table. The Boolean expressions derived from the circuit are shown
+on top. A row's \ui{Try →} button applies that input combination to the switches on the canvas; the row matching the
+switches' current state is highlighted in green. \ui{Download CSV} saves the table as a spreadsheet file.
+
+\shot[0.72\linewidth]{truth-table}{The truth table and derived expressions of the full adder (\preset{full\_adder}).}{truth-table}
+
+The analysis needs at least one input switch (switch or button) and one output part (LED, probe and so on) on the
+canvas. The window's \ui{Karnaugh Map (K-Map)} tab shows the map of circuits with up to four inputs and the minimal
+expression found with the Quine–McCluskey method.
+
+\section{Karnaugh map solver}
+
+The \ui{K-Map} button opens the stand-alone \ui{Karnaugh Map (K-Map) Solver}. Pick two, three or four variables and
+fill the map by clicking cells (they cycle through 0, 1 and don't-care \code{X}), by typing a list of minterms or by
+typing a Boolean expression. The solver finds the minimal sum of products (SOP).
+
+\shot[0.62\linewidth]{kmap}{The four-variable Karnaugh map solver.}{kmap}
+
+\section{Synthesis from a Boolean expression}
+
+The \ui{Boolean Synthesis} button opens the \ui{Combinational Circuit Analysis \& Synthesizer}. Type an expression such
+as \code{A * B + C'} into \ui{Boolean logic function}. The window lists the operators: \code{*}, \code{\&} or
+juxtaposition for AND, \code{+} or \code{|} for OR, \code{'}, \code{!} or \code{\textasciitilde} for NOT and
+\code{\textasciicircum} for XOR. Choose the gate family (\ui{Standard (AND-OR)}, \ui{Universal NAND} or
+\ui{Universal NOR}) and the placement, then press \ui{Synthesize onto the Canvas}. The program draws the gates and
+wires itself. The second tab does the same from a truth table.
+
+\shot[0.72\linewidth]{synth}{Synthesizing a circuit from a Boolean expression.}{synth}
+
+\section{Oscilloscope and timing diagram}
+
+The \ui{Oscilloscope} button shows and hides the \ui{Timing Diagram (Chronogram)} panel under the canvas. The panel
+records the signals each time the circuit changes. The time axis can follow the edges of a clock or every change.
+The \ui{Signals} button chooses and orders the signals to watch, signals inside subcircuits included. Right-click a
+multi-bit signal's column to change its radix (binary, decimal, hexadecimal). The recording can be downloaded as a VCD
+file for GTKWave or ModelSim.
+
+\shot{scope}{The 4-bit counter's signals in the timing diagram.}{scope}
+
+\section{Finite state machine designer}
+
+The \ui{Design FSM} button opens the \ui{Finite State Machine (FSM) Designer \& Synthesizer}. You enter the states and
+transitions as a table: each row gives the current state, the input X, the next state and the output Z. You can also
+start from one of the templates, such as the sequence detector or the traffic light. The program solves the D
+flip-flop and output equations; \ui{Draw the FSM Circuit on the Canvas} places the flip-flops, the clock, the input
+switch and the gates.
+
+\shot[0.72\linewidth]{fsm}{The finite state machine designer.}{fsm}
+
+\section{Testbench and test vectors}
+
+The \ui{Testbench} button opens the \ui{Automatic Test Vector / Testbench Runner}. A test vector is plain text whose
+first row names the columns; input columns are driven, output columns are compared with the expected value.
+\ui{Generate a Vector from All Inputs} writes a full vector and takes the expected values from the simulator's current
+results. \ui{Run Tests} tries each row and marks it \ui{PASS} or \ui{FAIL}. The same vector is used to generate a
+Verilog or VHDL testbench in the HDL window.
+
+\shot[0.72\linewidth]{testbench}{The test vector window for the full adder.}{testbench}
+
+\section{Circuit statistics}
+
+The \ui{Statistics \& CMOS} button opens the \ui{Circuit Statistics \& CMOS Transistor Analysis} report: the number
+of gates and nets, inputs and outputs, the depth of the critical path in gates, and how many transistors the circuit
+would take in standard CMOS. \ui{Copy Report to Clipboard} copies the report as text.
+
+\shot[0.72\linewidth]{stats}{The statistics report of the full adder.}{stats}
+
+\section{Base converter and IC datasheets}
+
+The \ui{Base} button opens the \ui{Number Systems \& Base Converter}, which converts numbers between binary, octal,
+decimal and hexadecimal. The \ui{Datasheets} button opens datasheet cards of 74xx chips. Each card has the pinout, the
+pin functions, the truth table and an \ui{Add This IC to the Canvas} button. The program has 85 TTL chips with their
+real pinouts and propagation delays.
+
+\shotpair{base}{datasheet}{The base converter on the left, a 74xx datasheet card on the right.}{base-datasheet}

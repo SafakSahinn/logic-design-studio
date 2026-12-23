@@ -161,10 +161,7 @@ export const RECIPES = [
   dialog('hex-editor', 'ram_memory_demo', (h) => h.click(h.T('canvas', 'toolbar.hex'))),
   dialog('packager', 'full_adder', (h) => h.click(h.T('canvas', 'toolbar.pack'))),
   dialog('hdl', 'full_adder', (h) => h.click('HDL & FPGA')),
-  dialog('fpga', 'counter_hex_demo', async (h) => {
-    await h.click('HDL & FPGA');
-    await h.clickSel('[data-fpga-open]');
-  }, 1500),
+  dialog('fpga', 'counter_hex_demo', (h) => toolsItem(h, 'data-fpga-open-menu'), 2500),
   {
     name: 'ic-inside',
     async run(h) {
@@ -200,12 +197,12 @@ export const RECIPES = [
   {
     name: 'game',
     async run(h) {
-      await h.open('rv32i_game');
+      await h.open('rv32i_game', { fit: false });
       await programSample(h, 'snake', true);
       await h.ev(`document.querySelector('[data-rv32i-program="fast-switch"]')?.click()`);
       await h.sleep(400);
       await h.clickSel('[data-rv32i-program="close"]');
-      await h.sleep(6000);
+      await h.sleep(12000);
       await h.shot('game');
     },
   },
@@ -224,10 +221,18 @@ export const RECIPES = [
       await h.sleep(4000);
       for (let i = 0; i < 6; i++) await h.ev(`document.querySelector('[data-rv32i-debug="step"]')?.click()`), await h.sleep(500);
       await h.sleep(800);
-      await h.shot('debugger');
+      const r = await h.ev(`(()=>{const b=document.querySelector('[data-rv32i-debug="window"]').getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height}})()`);
+      await h.shot('debugger', { x: Math.max(0, r.x - 12), y: Math.max(0, r.y - 12), width: Math.min(1440 - Math.max(0, r.x - 12), r.w + 24), height: Math.min(900 - Math.max(0, r.y - 12), r.h + 24) });
     },
   },
-  preset('brick', 'rv32i_brick_6', 2500, 0.9),
+  {
+    name: 'brick',
+    async run(h) {
+      await h.open('rv32i_brick_6', { fit: false });
+      await h.sleep(3000);
+      await h.shot('brick');
+    },
+  },
   preset('vga', 'vga_text_demo', 5000),
   preset('tilesprite', 'tilesprite_seaside_demo', 4000),
   preset('graphics3d', 'graphics3d_shapes_demo', 4000),
@@ -240,8 +245,8 @@ export const RECIPES = [
   }, 2500),
   dialog('media', 'half_adder', (h) => toolsItem(h, 'data-media-convert-open-menu')),
   dialog('preferences', 'half_adder', async (h) => {
-    await h.click(h.T('prefs', 'menu.settings'));
     await h.clickSel('[data-preferences-menu]');
+    await h.click(h.T('prefs', 'menu.preferences'));
   }),
   dialog('shortcuts', 'half_adder', (h) => h.click(h.T('canvas', 'controls.shortcuts'))),
 ];

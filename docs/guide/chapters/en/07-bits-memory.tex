@@ -1,0 +1,61 @@
+\chapter{Multi-bit signals, memory and displays}
+\label{ch:bits}
+
+In real designs signals are mostly not single bits but words of 4, 8 or 32 bits. This chapter covers working with
+buses, filling memories and showing results on displays.
+
+\section{Buses}
+
+A part's bit width is set in the \ui{Attributes} panel. Multi-bit wires are drawn thick and show the value they
+carry. When two parts with different widths are connected the wire turns orange and \ui{Incompatible widths} appears.
+
+\begin{itemize}
+  \item The \ui{Splitter} splits a bus into bits or smaller buses; used the other way round it joins bits into a bus.
+  \item The \ui{Bit Extender} carries a number onto a wider bus, signed or unsigned.
+  \item The bit selector takes a chosen bit or group of bits out of a bus.
+  \item Tri-state buffers let several sources drive the same bus in turn. An undriven bus carries \code{Z} and is drawn
+  in indigo.
+\end{itemize}
+
+\shot{bus}{Splitting an 8-bit bus and joining it again (\preset{bus\_split\_join}).}{bus}
+
+A \ui{Tunnel} connects points with the same label without a wire. In large circuits tunnels cut down the wire
+clutter a lot.
+
+\section{Memory: RAM and ROM}
+
+The \ui{Memory \& Sequential Circuits} group has flip-flops, registers, counters, shift registers, RAM, dual-port RAM
+and ROM. A memory's address and data widths are set in the \ui{Attributes} panel.
+
+\shot{ram}{A 16×4-bit RAM and a hex display (\preset{ram\_memory\_demo}).}{ram}
+
+\subsection{The hex memory editor}
+
+The \ui{Hex Memory} button opens the contents of the RAMs and ROMs on the canvas in a hexadecimal grid. Click a word
+and type hex digits; they shift in from the right. Move with the arrow keys, \kbd{Page Up} / \kbd{Page Down} and
+\kbd{Home} / \kbd{End}, or jump with \ui{Go to address}. \ui{Open file} and \ui{Save to file} read and write the
+contents in the ``v2.0 raw'' format. While the simulation runs, the address the circuit is accessing is highlighted.
+
+\shot[0.8\linewidth]{hex-editor}{RAM contents in the hex editor.}{hex-editor}
+
+\subsection{Pictures and sound into memory}
+
+\menu{Tools}[Media to memory…] converts a picture (PNG, JPG, GIF, BMP) or a sound (WAV, MP3, OGG) into words that can be
+loaded into a memory. For a picture you choose the width, height and colour format; for a sound the sample rate and
+bit depth. The result can be written straight into a ROM on the canvas or saved as a file.
+
+\shot[0.8\linewidth]{media}{The \ui{Media to memory: picture and sound converter} window.}{media}
+
+\section{Displays and outputs}
+
+The \ui{Displays \& Outputs} group has LEDs, 7-segment and hex displays, the LED bar, the dot matrix, the RGB LED, the
+RGB video screen, the VGA monitor and the text terminal. \ui{Sound \& Hardware} has the buzzer, the tone generator,
+the keyboard, the joystick and the real-time clock.
+
+\shotpair{tilesprite}{graphics3d}{The tile and sprite graphics processor on the left
+(\preset{tilesprite\_seaside\_demo}), the 3D graphics chip on the right (\preset{graphics3d\_shapes\_demo}).}{video}
+
+\begin{tip}
+Video and game circuits need a high clock rate. Choose \menu{Simulation}[Timing][Fast] for them. Most templates open
+with the right mode and clock rate.
+\end{tip}

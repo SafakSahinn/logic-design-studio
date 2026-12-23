@@ -1,0 +1,103 @@
+\chapter{Your first circuit}
+\label{ch:first}
+
+In this chapter you build the smallest circuit, two switches, an AND gate and an LED, and then turn it into a half
+adder. Along the way you learn to place parts, draw wires and change a part's settings.
+
+\section{Placing parts}
+
+There are three ways to add a part to the canvas:
+
+\begin{enumerate}
+  \item Click the part's name in the \ui{Component Library}. The part is placed in the visible area of the canvas.
+  \item Drag the part from the library and drop it where you want it.
+  \item Press \kbd{/} or \kbd{Ctrl}+\kbd{K}. Type the part's name in the search window, pick it with the arrow keys
+  and add it with \kbd{Enter}. This window searches gates, ICs, subcircuits and sheets together.
+\end{enumerate}
+
+\shot[0.8\linewidth]{palette}{Searching for \code{xor} in the quick-add window.}{palette}
+
+For the first circuit add two input switches and an LED from the \ui{Wiring \& Input / Output} group and an \ui{AND}
+gate from \ui{Basic Logic Gates}. Drag them into place: switches on the left, gate in the middle, LED on the right.
+
+\section{Drawing wires}
+
+The inputs and outputs (pins) of every part are small circles. To connect two pins:
+
+\begin{enumerate}
+  \item Click the output pin of the first switch. The note \ui{Wiring active: click the target pin} appears at the top.
+  \item If you want the wire to turn, click the canvas at each corner. Wires are always made of horizontal and
+  vertical segments.
+  \item Click the upper input pin of the AND gate. The wire is done.
+\end{enumerate}
+
+Right-click or press \kbd{Esc} to cancel a wire. A new branch can start from any point of an existing wire; a branch
+point is shown as a solid dot. Connect the second switch to the gate's lower input and the gate's output to the LED
+the same way.
+
+\subsection{Wire colours}
+
+While the simulation runs, the colour of a wire shows the value it carries, so you see at a glance where a circuit
+works and where it does not.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \foreach \c/\w/\t/\y in {
+    ldsmuted/2.5/{Logic 0 (low)}/0,
+    ldsgreen/3/{Logic 1 (high)}/-0.65,
+    ldsindigo/2.5/{Not driven or undefined (Z, x)}/-1.3,
+    ldsred/3.5/{Conflict: two outputs drive different values onto one wire}/-1.95,
+    ldsblue/3.5/{Selected wire}/-2.6,
+    ldsink/4.5/{Multi-bit bus (thick line)}/-3.25,
+    ldsorange/4.5/{Width mismatch: the pins have different bit widths}/-3.9} {
+    \draw[\c,line width=\w*0.55pt,line cap=round] (0,\y) -- (2.2,\y);
+    \fill[\c] (2.2,\y) circle (2.2pt);
+    \node[anchor=west,font=\small] at (2.6,\y) {\t};
+  }
+\end{tikzpicture}
+\caption{Wire colours in the light theme.}
+\label{fig:wire-colours}
+\end{figure}
+
+\section{Trying the switches}
+
+The simulation starts by itself when the program opens; the status bar reads \ui{RUNNING}. Clicking an input switch
+flips it between 0 and 1. When both switches are 1, the AND gate's output becomes 1, the wire turns green and the LED
+lights up.
+
+\begin{tryit}
+Select the gate, delete it with \kbd{Delete}, put an \ui{OR} gate in its place and wire it again. Now the LED also
+lights with a single switch.
+\end{tryit}
+
+\section{The half adder}
+
+A half adder adds two bits: the same two inputs go to an XOR gate, which gives the sum (S), and to an AND gate, which
+gives the carry (C). Rearrange your circuit like this, or open the ready-made version: pick \ui{1-Bit Half Adder} in
+\menu{File}[Circuit Templates...] (\preset{half\_adder}).
+
+\shot{half-adder-on}{The half adder with both inputs at 1: sum 0, carry 1. Wires carrying logic 1 are green.}{half-adder}
+
+The \ui{FORMULA} strip at the bottom right of the canvas shows the circuit's Boolean expressions live:
+$S = A \oplus B$ and $C = A \cdot B$. The \ui{Table →} link at its end opens the truth table
+(Chapter~\ref{ch:analysis}).
+
+\section{Selecting, moving and changing}
+
+\begin{itemize}
+  \item Click a part to select it. \kbd{Shift}-click to select several, or drag with the left button on an empty area
+  to select everything inside a rectangle.
+  \item A small toolbar appears over the selected part: \ui{Rename / change label}, \ui{Rotate 90° (R)},
+  \ui{Duplicate (Ctrl+D / Ctrl+C)} and \ui{Delete (Delete)}.
+  \item Double-click a part to change its label. Labels are also used in truth tables, formulas and generated HDL.
+  \item The selected part's settings appear in the \ui{Attributes} panel on the right: \ui{Label}, \ui{Delay}, the
+  number of inputs, the bit width and the settings of that kind of part.
+\end{itemize}
+
+\shot{attributes}{A selected XOR gate: the toolbar above it and the \ui{Attributes} panel on the right.}{attributes}
+
+\begin{caution}
+\kbd{Ctrl}+\kbd{Z} undoes the last action and \kbd{Ctrl}+\kbd{Y} redoes it. Loading an example or clearing the canvas
+can be undone too; still, make a habit of saving important work with \menu{File}[Save Project].
+\end{caution}

@@ -1,0 +1,59 @@
+\chapter{Example circuits}
+\label{ch:examples}
+
+The program ships a library of example circuits, from the classic circuits of textbooks to a complete processor. They
+are working examples and starting points for your own designs.
+
+\section{The template gallery}
+
+\menu{File}[Circuit Templates...] (or \menu{Tools}[Circuit Templates]) opens the gallery. Its circuits are sorted into
+categories: \ui{Basic Gates}, \ui{Arithmetic}, \ui{Bus / MUX}, \ui{Sequential / Memory}, \ui{Retro Media / GPU} and
+\ui{Processor}. The search box at the top searches by name. Each card has a short description and the numbers of
+parts and wires; \ui{Load onto Canvas} opens the circuit.
+
+\shot{presets}{The \ui{Circuit Presets \& Example Library} window.}{presets}
+
+A template opens on a new sheet; your earlier work stays on the other sheets. The same examples are listed in the
+\ui{Example Circuits} group at the top of the \ui{Component Library}.
+
+\section{A map of the examples}
+
+The table lists the examples used most often in this guide with their ids. In the web edition the id opens the
+circuit directly with a \file{?tab=circuit-simulator\&preset=<id>} link.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Id} & \ldshead{Circuit}\\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{\color{ldsblue}Basic gates and combinational circuits}}\\
+\preset{half\_adder}, \preset{full\_adder} & 1-bit half and full adder\\
+\preset{mux\_2to1}, \preset{decoder\_demo} & 2:1 multiplexer, 2:4 decoder\\
+\preset{magnitude\_comparator} & 4-bit magnitude comparator (7485)\\
+\preset{alu\_bus\_splitter} & 4-bit ALU, constants and hex display\\
+\multicolumn{2}{@{}l}{\textbf{\color{ldsblue}Sequential circuits and memory}}\\
+\preset{sr\_latch\_memory}, \preset{d\_flip\_flop\_memory} & SR latch, 1-bit memory with a D flip-flop\\
+\preset{counter\_hex\_demo} & 4-bit synchronous counter and 7-segment display\\
+\preset{ram\_memory\_demo} & 16×4-bit RAM and hex display\\
+\multicolumn{2}{@{}l}{\textbf{\color{ldsblue}Buses}}\\
+\preset{bus\_split\_join}, \preset{bus\_alu4} & splitting and joining an 8-bit bus, driving an ALU with buses\\
+\multicolumn{2}{@{}l}{\textbf{\color{ldsblue}Video, sound and communication}}\\
+\preset{vga\_text\_demo}, \preset{vga\_timing\_gates} & VGA text controller, VGA timing from gates\\
+\preset{terminal\_uart\_hello}, \preset{uart\_gates\_tx} & a UART writing to a terminal, a UART transmitter from gates\\
+\preset{tilesprite\_seaside\_demo} & tile and sprite graphics processor\\
+\preset{chiptune\_music\_box} & 8-bit music box\\
+\multicolumn{2}{@{}l}{\textbf{\color{ldsblue}Processors}}\\
+\preset{sap1\_micro\_cpu\_demo} & SAP-1 simple CPU\\
+\preset{rv32i\_template}, \preset{rv32i\_game} & RV32I processor and the RV32I game console\\
+\preset{rv32i\_skeleton} & RV32I: Build Your Own CPU\\
+\preset{rv32i\_brick\_1} … \preset{rv32i\_brick\_6} & the brick game in six steps\\
+\preset{own\_isa\_cpu} & LDS-16 processor (own instruction set)\\
+\bottomrule
+\end{tabularx}
+\caption*{Frequently used example circuits.}
+\end{table}
+
+\begin{tip}
+Do not be afraid to change an example. Opening the template again always brings back the original.
+\end{tip}

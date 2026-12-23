@@ -1,0 +1,49 @@
+\chapter{Hardware description languages and FPGA}
+\label{ch:hdl}
+
+A circuit you build on the canvas does not have to stay on the screen. The program generates Verilog or VHDL from
+every circuit and takes the same design onto a real FPGA board. It also works the other way: instead of drawing a part
+you can write it in a hardware description language (HDL).
+
+\section{Generating Verilog and VHDL}
+
+The \ui{HDL \& FPGA} button opens the \ui{Hardware Description Language (HDL) Code Generator}. The window shows the
+synthesizable Verilog and VHDL of the circuit on the canvas. Part labels become the module's port and signal names,
+so meaningful names on switches and LEDs make the generated code readable.
+
+\begin{itemize}
+  \item \ui{Copy Code}, \ui{Download Verilog (.v)} and \ui{Download VHDL (.vhd)} export the code.
+  \item \ui{Download Testbench} generates a simulation file from the test vector of the testbench window (or from all
+  input combinations when it is empty). Simulate it together with the design file in ModelSim, Vivado or Quartus.
+\end{itemize}
+
+\shot[0.8\linewidth]{hdl}{The full adder in Verilog.}{hdl}
+
+\section{Parts described in HDL}
+
+Instead of drawing a part with gates you can describe it in VHDL, Verilog, BLIF or Tcl. Such parts sit in the toolbox
+like any other, are placed on the canvas and run in the simulation. The ``your own chip'' step of the learning path
+(Figure~\ref{fig:path}) can be climbed this way too: a student can write their ALU in Verilog and plug it into the
+processor.
+
+\section{Mapping to an FPGA board}
+
+\menu{Tools}[FPGA board map] (or the FPGA button of the HDL window) opens the board map window. Its tabs are \ui{Map},
+\ui{Design check}, \ui{Build \& program} and \ui{Board editor}.
+
+\begin{enumerate}
+  \item Pick your board from the list. 34 boards are defined, among them Basys~3, Nexys~A7, PYNQ-Z2 and the DE series;
+  you can add your own board file as well.
+  \item On the picture of the board, connect each input and output of the circuit to a board resource (LED, button,
+  switch, 7-segment display).
+  \item The design check lists unmapped pins, direction mismatches and resources the board does not have.
+  \item Choose a flow and build: vendor tools such as Vivado, Quartus or ISE, or the open-source Yosys and nextpnr
+  flows (ECP5 and Xilinx 7-series). The board is programmed with openFPGALoader.
+\end{enumerate}
+
+\shot{fpga}{The FPGA board map window.}{fpga}
+
+\begin{note}
+In the web edition Yosys and nextpnr-ecp5 run inside the browser (WebAssembly) and are downloaded on first use. The
+vendor tools can only be used from the desktop edition, when they are installed on the same computer.
+\end{note}

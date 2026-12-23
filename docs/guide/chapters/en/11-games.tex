@@ -1,0 +1,86 @@
+\chapter{Games and devices}
+\label{ch:games}
+
+Once the processor runs, it is time to make it a device. This chapter introduces the game console, the brick game
+built in six steps, and the video and communication units that connect to the processor.
+
+\section{The RV32I game console}
+
+The \ui{RV32I Game Console} (\preset{rv32i\_game}) adds game I/O to the RV32I template: a 32×32 screen in 16 colours,
+a joystick, six buttons (left, right, up, down, A, B) and a buzzer. For this circuit \code{lds.h} also provides
+\code{draw\_pixel}, \code{fill\_rect}, \code{clear\_screen}, \code{read\_input}, \code{play\_tone}, \code{stop\_tone}
+and \code{frame\_wait}.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Address} & \ldshead{What}\\
+\midrule
+\code{0xF000\_0014} & \code{VIDEO}: write a pixel, \code{colour << 16 | y << 8 | x}\\
+\code{0xF000\_0018} & read: \code{INPUT}, the buttons and the joystick; write: \code{TONE}, bit 4 on, bits 3:0 the note\\
+\code{0xF000\_001C} & \code{CLEAR}: write to blank the screen\\
+\bottomrule
+\end{tabularx}
+\caption*{The extra addresses of the game console.}
+\end{table}
+
+To run a game:
+
+\begin{enumerate}
+  \item Open \preset{rv32i\_game}.
+  \item In \menu{Tools}[C / C++ program…] pick the \code{snake} or \code{blocks} (Falling Blocks) sample from
+  \ui{Samples…}.
+  \item Press \ui{Compile} and accept the offer to switch to fast mode.
+  \item Close the window and play with the joystick and the buttons.
+\end{enumerate}
+
+\shot{game}{Snake on the RV32I game console, in fast mode with a 1~MHz clock.}{game}
+
+\section{The brick game in six steps}
+
+The brick game builds the classic monochrome handheld around the RV32I processor, without a graphics chip: a 10×20
+dot play field, a small matrix for the next piece, score digits, buttons and a buzzer. The processor itself writes
+every dot and digit through memory-mapped I/O.
+
+It is built in six steps. Each step has a template (\ui{Brick Game 1/6} … \ui{Brick Game 6/6},
+\preset{rv32i\_brick\_1} … \preset{rv32i\_brick\_6}) and a C sample that runs on it:
+
+\begin{enumerate}
+  \item processor and memory;
+  \item the play field;
+  \item buttons and time;
+  \item score digits;
+  \item sound;
+  \item the complete device.
+\end{enumerate}
+
+To build a step yourself, open the previous step's circuit and add the parts the step lists. Compare your work with
+the step's template. The detailed building guide is \file{docs/brick-game.md} in the repository.
+
+\shot[0.85\linewidth]{brick}{The finished brick game (\preset{rv32i\_brick\_6}). The ROM of step six already holds the
+compiled game.}{brick}
+
+\section{Video and communication units}
+
+The other units that connect to the processor are also built from standard parts and documented step by step:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{4.4cm}L@{}}
+\toprule
+\ldshead{Topic} & \ldshead{Templates and document}\\
+\midrule
+VGA from gates & \preset{vga\_timing\_gates}, \preset{vga\_text\_gates}, \preset{rv32i\_vga\_text};
+\file{docs/vga-from-gates.md}\\
+UART from gates & \preset{uart\_gates\_tx}, \preset{uart\_gates\_rx}, \preset{uart\_gates\_echo}, \preset{rv32i\_uart};
+\file{docs/uart-from-gates.md}\\
+Tiles and sprites & \preset{tilesprite\_ref\_step1}, \preset{tilesprite\_ref\_step2}, \preset{rv32i\_tilesprite};
+\file{docs/tile-sprite-reference.md}\\
+Expansion bus & \preset{rv32i\_expansion}; \file{docs/expansion-bus.md}\\
+\bottomrule
+\end{tabularx}
+\caption*{Units that connect to the processor.}
+\end{table}
+
+\shot{vga}{A VGA text screen written by a sequencer (\preset{vga\_text\_demo}).}{vga}

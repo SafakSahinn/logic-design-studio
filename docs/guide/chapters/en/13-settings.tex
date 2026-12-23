@@ -1,0 +1,78 @@
+\chapter{Settings, files and shortcuts}
+\label{ch:settings}
+
+\section{The Preferences window}
+
+\menu{Settings}[Preferences…] sets how the program looks. The \ui{Display} section has:
+
+\begin{itemize}
+  \item \ui{Toolbox icons}: the group icons of the left palette as outlines (\ui{Line}) or in colour (\ui{Glossy});
+  \item \ui{Theme}: \ui{Light} or \ui{Dark};
+  \item \ui{Language}: the language of menus, windows and part texts, \ui{English} or \ui{Türkçe};
+  \item \ui{Canvas pattern}: the background of the drawing area, \ui{Dots}, \ui{Grid} or \ui{Plain};
+  \item \ui{Component palette}: the left library in full (\ui{Shown}), as an icon strip (\ui{Icons only}) or
+  \ui{Hidden}.
+\end{itemize}
+
+\shot[0.8\linewidth]{preferences}{The Preferences window.}{preferences}
+
+\section{Files}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{3.6cm}L@{}}
+\toprule
+\ldshead{File} & \ldshead{What it holds, how it is made}\\
+\midrule
+Project (\file{.json}) & All sheets, custom chips, simulation settings, C sources and breakpoints.
+\menu{File}[Save Project] (\kbd{Ctrl}+\kbd{S}) and \menu{File}[Open Project...] (\kbd{Ctrl}+\kbd{O}).\\
+Autosave & The program keeps your work by itself and brings it back the next time. Still save to a file: large
+pictures may not fit in the autosave.\\
+Picture (\file{.png}, \file{.svg}) & The schematic as a picture: \menu{File}[Save as Image] or \menu{File}[Save as
+Vector], or the \ui{PNG} and \ui{SVG} buttons of the ribbon.\\
+IC package (\file{.json}) & One custom chip, downloaded from the packager.\\
+Memory (\file{v2.0 raw}) & Memory contents read and written by the hex editor.\\
+Truth table (\file{.csv}) & The table downloaded from the circuit analyzer.\\
+Waveform (\file{.vcd}) & The recording of the timing diagram, for GTKWave.\\
+HDL (\file{.v}, \file{.vhd}) & Design and testbench from the HDL window.\\
+\bottomrule
+\end{tabularx}
+\caption*{The files the program uses.}
+\end{table}
+
+\begin{caution}
+Logisim \file{.circ} files are not opened. Only this program's project and circuit files (\file{.json}) can be opened.
+\end{caution}
+
+\section{Keyboard shortcuts}
+
+The \ui{Shortcuts} button at the bottom left of the canvas opens the guide to all shortcuts.
+
+\shot[0.8\linewidth]{shortcuts}{The keyboard shortcuts guide.}{shortcuts}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{5.2cm}L@{}}
+\toprule
+\ldshead{Key} & \ldshead{Action}\\
+\midrule
+\kbd{Space} (short press) & Start or pause the simulation\\
+\kbd{F10} & Advance one step\\
+\kbd{Delete} & Delete the selected part or wire\\
+\kbd{Ctrl}+\kbd{Z} / \kbd{Ctrl}+\kbd{Y} & Undo / redo\\
+\kbd{Ctrl}+\kbd{D} & Duplicate the selected parts\\
+\kbd{R} & Rotate the selected part by 90°\\
+\kbd{Ctrl}+\kbd{C} / \kbd{X} / \kbd{V} & Copy, cut, paste (across sheets too)\\
+\kbd{Shift}+click & Select several parts\\
+Left drag & Rectangle selection\\
+Right drag, \kbd{Space} (held) & Pan the canvas\\
+\kbd{Ctrl}+wheel & Zoom in and out\\
+\kbd{Esc} & Clear selections, close dialogs\\
+Double click & Rename a part; enter a chip\\
+\kbd{/} or \kbd{Ctrl}+\kbd{K} & Quick-add window\\
+\kbd{Ctrl}+\kbd{B} & Fold or unfold the component library\\
+\kbd{F5} & Continue or pause in the debugger\\
+\bottomrule
+\end{tabularx}
+\caption*{Common shortcuts.}
+\end{table}

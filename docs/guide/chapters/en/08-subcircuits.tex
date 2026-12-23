@@ -1,0 +1,56 @@
+\chapter{Sheets, subcircuits and your own chips}
+\label{ch:subcircuits}
+
+Building a big design on one canvas is hard. In Logic Design Studio you build a circuit once, package it as an
+integrated circuit (IC) and use it as often as you like. Here the central idea of the guide becomes concrete: you make
+your own adder, your own ALU and your own register file, and put them together in a processor.
+
+\section{Sheets}
+
+The \ui{Sheets} strip above the canvas shows the sheets of the project. \ui{New Sheet} opens an empty sheet. The
+pencil next to a sheet's name renames it, the copy icon duplicates it. Copy and paste (\kbd{Ctrl}+\kbd{C},
+\kbd{Ctrl}+\kbd{V}) work across sheets too.
+
+A sheet can be used as a chip on another sheet. Search for the sheet's name in the quick-add window (\kbd{/}): the
+result marked \ui{Sheet chip} adds the sheet to the canvas as an IC. The sheet's input switches become the chip's
+input pins, its LEDs and displays the output pins.
+
+\begin{caution}
+To use a sheet as a chip it needs at least one input (switch or clock) and one output (LED or display). Otherwise the
+program shows a warning.
+\end{caution}
+
+\section{The custom IC packager}
+
+The \ui{Package IC} button opens the \ui{Subcircuit (IC) Packager}. The window examines the circuit on the canvas,
+lists its input and output ports and the number of gates and wires inside, and draws a preview of the packaged chip.
+Give the chip a code and a description, then:
+
+\begin{itemize}
+  \item \ui{Save to Library} adds the chip to the \ui{My Custom ICs} group of the \ui{Component Library};
+  \item \ui{Download the IC Package (.json)} writes the chip to a file for use on another computer.
+\end{itemize}
+
+\shot[0.8\linewidth]{packager}{Packaging the full adder as a chip.}{packager}
+
+\section{Entering a chip}
+
+Double-click a chip on the canvas to open it: its circuit appears on its own sheet and the status bar shows the chip's
+name. Wires inside are live while the simulation runs, so you can watch, for example, which operation a processor's
+ALU selects.
+
+\shot{ic-inside}{Inside the ALU chip of the RV32I processor.}{ic-inside}
+
+\section{The appearance editor}
+
+A chip's body does not have to be a rectangle. Right-click the chip and choose \ui{Edit appearance…} (or use the
+\ui{Appearance} row of the \ui{Attributes} panel). The \ui{Appearance Editor} lets you draw the body with text, picture,
+line, curve, rectangle, oval and polygon tools, place the pins, and show displays from inside the chip (LEDs,
+7-segment displays, registers) on its body. The saved appearance applies to every instance of the chip.
+
+\shot{appearance}{The appearance editor.}{appearance}
+
+\begin{tryit}
+Package the half adder of Chapter~\ref{ch:first}. Then build a full adder on a new sheet from two half adder chips
+and an OR gate, and compare it with \preset{full\_adder}.
+\end{tryit}

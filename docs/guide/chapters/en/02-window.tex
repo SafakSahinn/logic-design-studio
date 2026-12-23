@@ -1,0 +1,71 @@
+\chapter{A tour of the window}
+
+When you open the program you see an empty canvas with toolbars around it. This chapter introduces each part of the
+window in turn. The numbers in Figure~\ref{fig:window-map} match the list below.
+
+\begin{figure}[H]
+\centering
+\ldsannotated{window-empty}{%
+  \ldscallout{1}{330}{14}
+  \ldscallout{2}{700}{46}
+  \ldscallout{3}{560}{82}
+  \ldscallout{4}{150}{200}
+  \ldscallout{5}{620}{125}
+  \ldscallout{6}{840}{360}
+  \ldscallout{7}{1362}{182}
+  \ldscallout{8}{358}{798}
+  \ldscallout{9}{1110}{793}
+  \ldscallout{10}{700}{846}}
+\caption{The main window on first launch and its areas.}
+\label{fig:window-map}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{Menu bar:} the \ui{File}, \ui{Edit}, \ui{Simulation}, \ui{Tools}, \ui{View}, \ui{Settings} and
+  \ui{Help} menus. Every command of the program can be reached from here.
+  \item \textbf{Ribbon:} new, open and save; \ui{Undo}, \ui{Redo} and delete; the \ui{Run}/\ui{Stop} button that starts
+  and pauses the simulation; \ui{Step}; the \ui{Clock} rate and the \ui{More} list for higher rates. At the right end
+  are the \ui{PNG} and \ui{SVG} export buttons and the theme button.
+  \item \textbf{Analysis Suite:} the \ui{Truth Table}, \ui{Boolean Synthesis}, \ui{Oscilloscope}, \ui{Design FSM},
+  \ui{Testbench}, \ui{Hex Memory}, \ui{HDL \& FPGA}, \ui{Statistics \& CMOS}, \ui{Package IC}, \ui{Datasheets},
+  \ui{K-Map} and \ui{Base} tools, described from Chapter~\ref{ch:analysis} on.
+  \item \textbf{Component Library:} every part, in groups. The \ui{Example Circuits} group at the top lists the
+  example circuits. Type a name such as \code{AND} or \code{MUX} in the search box to find a part.
+  \item \textbf{Sheets:} a project can have several sheets. \ui{Main Circuit} is the first one; \ui{New Sheet} opens
+  another.
+  \item \textbf{Canvas:} where the circuit is drawn. When it is empty it shows \ui{Empty canvas · Start designing}.
+  \item \textbf{Clear:} deletes everything on the canvas, after a second confirmation.
+  \item \textbf{Shortcuts:} opens the guide to all keyboard shortcuts (Chapter~\ref{ch:settings}).
+  \item \textbf{View controls:} switch between \ui{Select mode} and \ui{Pan} (hand tool), zoom out and in, the zoom
+  level, \ui{Reset view} and the canvas pattern (\ui{Dots}, \ui{Grid}, \ui{Plain}).
+  \item \textbf{Status bar:} the simulation state (\ui{RUNNING} or \ui{PAUSED}), clock rate, timing mode, active
+  sheet, part and wire counts, the step counter and the mouse position on the canvas.
+\end{enumerate}
+
+\section{The component library}
+
+The library groups the parts in seven groups: \ui{Wiring \& Input / Output}, \ui{Basic Logic Gates},
+\ui{Plexers \& Selectors}, \ui{Arithmetic Circuits}, \ui{Memory \& Sequential Circuits}, \ui{Displays \& Outputs} and
+\ui{Sound \& Hardware}. Click a group's title to open or close it. To add a part, click it or drag it onto the
+canvas. Chips you packaged yourself appear in the \ui{My Custom ICs} group.
+
+\shot[0.62\linewidth]{toolbox}{The left side of the window with the component library open.}{toolbox}
+
+The library takes room. \kbd{Ctrl}+\kbd{B} folds it to a strip of icons and back. \menu{View}[Left Component Palette]
+hides it completely, so the canvas gets the whole width. Most screenshots in this guide hide the library this way.
+
+\section{Menus}
+
+\shotpair{menu-file}{menu-tools}{The \ui{File} menu on the left, the \ui{Tools} menu on the right.}{menus}
+
+The \ui{File} menu opens, saves and exports projects; \ui{Circuit Templates...} is here too. The \ui{Tools} menu
+gathers the analysis tools and the processor tools: \ui{C / C++ program…}, \ui{Own processor program…},
+\ui{Media to memory…}, \ui{Terminal window}, \ui{RV32I debugger…} and \ui{FPGA board map}. The \ui{Simulation} menu
+is described in Chapter~\ref{ch:simulation}, the \ui{Settings} menu in Chapter~\ref{ch:settings}.
+
+\section{Light and dark theme}
+
+The moon button at the right end of the ribbon, or \menu{View}[CAD Theme], switches the whole window to the dark theme.
+In the dark theme wires carrying logic 1 are bright green and selected wires light blue. The choice is remembered.
+
+\shot{window-dark}{The full adder in the dark theme.}{window-dark}

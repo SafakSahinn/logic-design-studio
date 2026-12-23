@@ -1,0 +1,59 @@
+\chapter{Reference}
+\label{ch:reference}
+
+\section{lds.h functions}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{5.4cm}L@{}}
+\toprule
+\ldshead{Function} & \ldshead{What it does}\\
+\midrule
+\code{putchar(c)}, \code{puts(s)} & Writes a character or a string to the terminal (\code{TTY}).\\
+\code{print\_int(n)}, \code{print\_hex(n)} & Writes a number in decimal or hexadecimal.\\
+\code{out(n)} & Writes the number to the 8-digit hex display (\code{OUT}).\\
+\code{switches()} & Reads the 8 switches (\code{SWITCHES}).\\
+\code{cycles()} & Reads the clock cycles since reset (\code{CYCLES}).\\
+\code{exit(code)} & Writes the exit code and halts the processor (\code{EXIT}).\\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{\color{ldsblue}Game console only}}\\
+\code{draw\_pixel(x, y, colour)} & Draws a pixel (\code{VIDEO}).\\
+\code{fill\_rect(…)}, \code{clear\_screen()} & Fills a rectangle, blanks the screen.\\
+\code{read\_input()} & Reads the buttons and the joystick (\code{INPUT}).\\
+\code{play\_tone(note)}, \code{stop\_tone()} & Plays a note on the buzzer, silences it (\code{TONE}).\\
+\code{frame\_wait()} & Waits for the next frame.\\
+\bottomrule
+\end{tabularx}
+\caption*{The functions of the \code{lds.h} header.}
+\end{table}
+
+\section{Memory map}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+  \tikzset{blk/.style={draw=ldsblue,rounded corners=3pt,minimum width=5.2cm,align=center}}
+  \node[blk,fill=ldsbluebg,minimum height=1.3cm] (rom) at (0,0) {\textbf{ROM} · 64~KB\\\footnotesize the program's code};
+  \node[blk,fill=ldsbluebg,minimum height=1.3cm,below=0.5cm of rom] (ram) {\textbf{RAM} · 64~KB\\\footnotesize data, heap, stack};
+  \node[blk,fill=ldsnavy,text=white,draw=ldsnavy,minimum height=2.4cm,below=0.5cm of ram,align=left,font=\footnotesize\ttfamily] (io) {%
+    OUT \ \ \ \ \ \ F000\_0000\\TTY \ \ \ \ \ \ F000\_0004\\SWITCHES F000\_0008\\CYCLES \ \ F000\_000C\\EXIT \ \ \ \ \ F000\_0010\\VIDEO \ \ \ F000\_0014\\INPUT/TONE F000\_0018\\CLEAR \ \ \ F000\_001C};
+  \node[anchor=east,font=\footnotesize\ttfamily,text=ldsmuted] at (rom.north west) {0000\_0000\ };
+  \node[anchor=east,font=\footnotesize\ttfamily,text=ldsmuted] at (ram.north west) {1000\_0000\ };
+  \node[anchor=east,font=\footnotesize\ttfamily,text=ldsmuted] at (io.north west) {F000\_0000\ };
+  \node[anchor=west,font=\footnotesize,text=ldsmuted,align=left] at ([xshift=4mm]io.east) {memory-mapped\\input and output};
+\end{tikzpicture}
+\caption{The address space of the RV32I template and the game console.}
+\label{fig:memory-map}
+\end{figure}
+
+\section{More documents}
+
+The \file{docs/} folder of the repository has these detailed guides:
+
+\begin{itemize}
+  \item \file{brick-game.md}: building the brick game in six steps;
+  \item \file{vga-from-gates.md} and \file{uart-from-gates.md}: VGA and UART from gates;
+  \item \file{tile-sprite-reference.md}: tile and sprite video from standard parts;
+  \item \file{expansion-bus.md}: the RV32I expansion bus and adding your own peripherals;
+  \item \file{terminal.md}: the terminal window.
+\end{itemize}
