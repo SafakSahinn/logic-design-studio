@@ -5405,8 +5405,21 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   partLatest.current = { handleComponentMouseDown, handleComponentDoubleClick, handlePinClick, handlePinMouseUp, wiringFrom, selectedCompIds };
   const partDrawCacheRef = useRef(new Map<string, { comp: CircuitComponentInstance; key: string; el: React.ReactNode; hidden?: React.ReactNode }>());
   // Each wire's kept SVG (see the wire list) and the handlers it reads at event time
-  const wireDrawCacheRef = useRef(new Map<string, { key: string; el: React.ReactNode }>());
+  const wireDrawCacheRef = useRef(
+    new Map<string, {
+      geo: object; fromCompId: string; fromPinId: string; widths: string; conflict: boolean; labelled: boolean;
+      language: string; el: React.ReactNode;
+    }>()
+  );
   const pinDrawCacheRef = useRef(new Map<string, { key: string; el: React.ReactNode }>());
+  // Each wire's shape (end points and SVG path) and what it was made from
+  const wireGeoCacheRef = useRef(
+    new Map<string, {
+      startPoint: CircuitWire['startPoint']; branchPoint: CircuitWire['branchPoint']; endPoint: CircuitWire['endPoint'];
+      waypoints: CircuitWire['waypoints']; elbowX: CircuitWire['elbowX'];
+      fx?: number; fy?: number; tx?: number; ty?: number; startPt: WirePoint; endPt: WirePoint; pathD: string;
+    }>()
+  );
   const wireLatest = useRef({ getCanvasCoords, finishWireAtPoint, wiringFrom });
   wireLatest.current = { getCanvasCoords, finishWireAtPoint, wiringFrom };
   // What a part's drawing shows besides the part itself; null: never kept (a Telnet draws its peers; the processor
@@ -8514,9 +8527,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             const wireStrokes: WireToDraw[] = [];
             const dark = cadTheme === 'dark';
             const wireDrawCache = wireDrawCacheRef.current;
-            if (wireDrawCache.size > wires.length) {
+            const wireGeoCache = wireGeoCacheRef.current;
+            if (wireDrawCache.size > wires.length || wireGeoCache.size > wires.length) {
               const ids = new Set(wires.map((w) => w.id));
               for (const id of wireDrawCache.keys()) if (!ids.has(id)) wireDrawCache.delete(id);
+              for (const id of wireGeoCache.keys()) if (!ids.has(id)) wireGeoCache.delete(id);
             }
             const wireEls = wires.map((wire) => {
               const fromPin = findPinById(wire.fromPinId);
@@ -8532,27 +8547,42 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               const isError = !isWidthErr && (wire.hasConflict || wire.value === 'E');
               const isSelected = selectedWireIds.includes(wire.id);
 
-              const startPt = getWireStartPt(wire);
-              const endPt = getWireEndPt(wire, startPt);
-
-              const segs = getWireOrthogonalSegments(wire, startPt, endPt);
-              let pathD = segmentsToSvgPath(segs);
+              // The wire's shape, kept while what it is made of stays the same (a running clock changes values only)
+              const fx = fromPin?.x, fy = fromPin?.y, tx = toPin?.x, ty = toPin?.y;
+              let geo = wireGeoCache.get(wire.id);
               if (
-                fromPin &&
-                snapTo10(fromPin.x) === startPt.x &&
-                snapTo10(fromPin.y) === startPt.y &&
-                (fromPin.x !== startPt.x || fromPin.y !== startPt.y)
+                !geo ||
+                geo.startPoint !== wire.startPoint || geo.branchPoint !== wire.branchPoint || geo.endPoint !== wire.endPoint ||
+                geo.waypoints !== wire.waypoints || geo.elbowX !== wire.elbowX ||
+                geo.fx !== fx || geo.fy !== fy || geo.tx !== tx || geo.ty !== ty
               ) {
-                pathD = `M ${fromPin.x},${fromPin.y} L ${startPt.x},${startPt.y} ${pathD}`;
+                const startPt = getWireStartPt(wire);
+                const endPt = getWireEndPt(wire, startPt);
+                const segs = getWireOrthogonalSegments(wire, startPt, endPt);
+                let pathD = segmentsToSvgPath(segs);
+                if (
+                  fromPin &&
+                  snapTo10(fromPin.x) === startPt.x &&
+                  snapTo10(fromPin.y) === startPt.y &&
+                  (fromPin.x !== startPt.x || fromPin.y !== startPt.y)
+                ) {
+                  pathD = `M ${fromPin.x},${fromPin.y} L ${startPt.x},${startPt.y} ${pathD}`;
+                }
+                if (
+                  toPin &&
+                  snapTo10(toPin.x) === endPt.x &&
+                  snapTo10(toPin.y) === endPt.y &&
+                  (toPin.x !== endPt.x || toPin.y !== endPt.y)
+                ) {
+                  pathD = `${pathD} L ${toPin.x},${toPin.y}`;
+                }
+                geo = {
+                  startPoint: wire.startPoint, branchPoint: wire.branchPoint, endPoint: wire.endPoint,
+                  waypoints: wire.waypoints, elbowX: wire.elbowX, fx, fy, tx, ty, startPt, endPt, pathD,
+                };
+                wireGeoCache.set(wire.id, geo);
               }
-              if (
-                toPin &&
-                snapTo10(toPin.x) === endPt.x &&
-                snapTo10(toPin.y) === endPt.y &&
-                (toPin.x !== endPt.x || toPin.y !== endPt.y)
-              ) {
-                pathD = `${pathD} L ${toPin.x},${toPin.y}`;
-              }
+              const { startPt, endPt, pathD } = geo;
 
               const defaultMidX = snapTo10((startPt.x + endPt.x) / 2);
               const effectiveMidX = wire.elbowX !== undefined ? snapTo10(wire.elbowX) : defaultMidX;
@@ -8563,12 +8593,23 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               // The wire's SVG (hit path, error labels) is kept while what it shows stays the same: its look is on
               // the wire layer, so a running clock that only changes values leaves it alone. Selected, hovered, while
               // wiring or for the picture export it is drawn anew (handles, tooltip, values, look paths)
-              const wireDrawKey =
-                wiresAsSvg || isSelected || hoveredWireId === wire.id || wiringFrom
-                  ? null
-                  : `${pathD}|${effectiveMidX}|${midY}|${wire.fromCompId}|${wire.fromPinId}|${isWidthErr ? (wire.widthList ?? []).join('/') : ''}|${wire.hasConflict ? 1 : 0}|${errorLabelWireIds.has(wire.id) ? 1 : 0}|${i18n.language}`;
-              const keptWire = wireDrawKey === null ? undefined : wireDrawCache.get(wire.id);
-              if (keptWire && keptWire.key === wireDrawKey) return keptWire.el;
+              // (its shape is the geo object; the rest is compared field by field, no key string is built a frame)
+              const keepable = !(wiresAsSvg || isSelected || hoveredWireId === wire.id || wiringFrom);
+              const widthsShown = isWidthErr ? (wire.widthList ?? []).join('/') : '';
+              const conflict = !!wire.hasConflict;
+              const labelled = errorLabelWireIds.has(wire.id);
+              const keptWire = keepable ? wireDrawCache.get(wire.id) : undefined;
+              if (
+                keptWire &&
+                keptWire.geo === geo &&
+                keptWire.fromCompId === wire.fromCompId &&
+                keptWire.fromPinId === wire.fromPinId &&
+                keptWire.widths === widthsShown &&
+                keptWire.conflict === conflict &&
+                keptWire.labelled === labelled &&
+                keptWire.language === i18n.language
+              )
+                return keptWire.el;
               const isStraightHoriz = startPt.y === endPt.y && (!wire.waypoints || wire.waypoints.length === 0);
               const isStraightVert = startPt.x === endPt.x && (!wire.waypoints || wire.waypoints.length === 0);
 
@@ -8846,7 +8887,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   })()}
                 </g>
               );
-              if (wireDrawKey !== null) wireDrawCache.set(wire.id, { key: wireDrawKey, el: wireEl });
+              if (keepable)
+                wireDrawCache.set(wire.id, {
+                  geo, fromCompId: wire.fromCompId, fromPinId: wire.fromPinId, widths: widthsShown, conflict, labelled,
+                  language: i18n.language, el: wireEl,
+                });
               return wireEl;
             });
             return (
