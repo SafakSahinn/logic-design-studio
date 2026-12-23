@@ -6,11 +6,8 @@
 //   node tests/v3-gate-level/run.mjs                 speed of rtl, alu, regs, alu+regs (median of 3 runs each)
 //   node tests/v3-gate-level/run.mjs --check         also the gate library test (library.ts) and the gate template
 //                                                    preset against the RTL template (template.ts), then the unit
-//                                                    IC test and the lockstep test on each gate variant
-//                                                    (units: 60 vectors, 12 with the gate-level register file:
-//                                                    tests/rv32i/units.ts compiles the bench again per vector and
-//                                                    ran out of the default 4 GB heap with 60 of them)
-//   node tests/v3-gate-level/run.mjs --library       library.ts and template.ts only (npm run test:v3-gates)
+//                                                    IC test (60 vectors) and the lockstep test on each gate variant
+//   node tests/v3-gate-level/run.mjs --library       library.ts, template.ts and memory.ts only (npm run test:v3-gates)
 //   node tests/v3-gate-level/run.mjs --cycles=8000 --reps=5
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -33,9 +30,9 @@ try {
     return file;
   };
   if ('check' in opt || 'library' in opt) {
-    for (const job of ['library', 'template']) {
+    for (const job of ['library', 'template', 'memory']) {
       console.log(`--- gate ${job}`);
-      const r = spawnSync(process.execPath, [await bundle(job)], { stdio: 'inherit' });
+      const r = spawnSync(process.execPath, [...(job === 'memory' ? ['--expose-gc'] : []), await bundle(job)], { stdio: 'inherit' });
       if ((r.status ?? 1) !== 0) status = 1;
     }
   }
@@ -47,7 +44,7 @@ try {
       for (const v of variants.filter((x) => x !== 'rtl')) {
         for (const job of ['units', 'lockstep']) {
           console.log(`--- ${v}: ${job}`);
-          const r = spawnSync(process.execPath, [await bundle(`${job}.entry`)], { stdio: 'inherit', env: { ...env(v), V3_MIRRORS: job === 'lockstep' ? '1' : '', RV32I_VECTORS: process.env.RV32I_VECTORS ?? (v.includes('regs') ? '12' : '60') } });
+          const r = spawnSync(process.execPath, [await bundle(`${job}.entry`)], { stdio: 'inherit', env: { ...env(v), V3_MIRRORS: job === 'lockstep' ? '1' : '', RV32I_VECTORS: process.env.RV32I_VECTORS ?? '60' } });
           if ((r.status ?? 1) !== 0) status = 1;
         }
       }
