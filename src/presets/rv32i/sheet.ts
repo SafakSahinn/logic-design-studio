@@ -52,6 +52,10 @@ export class Sheet {
   private n = 0;
   private column = 0;
   private readonly colY: number[] = [];
+  /** The space below a part before the next one in its column (rows()) */
+  private rowGap = ROW_GAP;
+  /** A wider wire channel left of a column than COL_GAP (px, by column), for finish() */
+  private readonly gapOf = new Map<number, number>();
   /** The column of each part (by id), for finish() */
   private readonly colOf = new Map<string, number>();
   private finished = false;
@@ -68,6 +72,21 @@ export class Sheet {
     return this;
   }
 
+  /**
+   * Makes the wire channel left of column `col` `px` wide instead of COL_GAP: room for the router where many wires
+   * run side by side between two columns (a column of bit splitters feeding a column of gates)
+   */
+  channel(col: number, px: number): this {
+    this.gapOf.set(col, px);
+    return this;
+  }
+
+  /** Leaves `px` below each part added from now on (default ROW_GAP): room for wires that run between parts */
+  rows(px: number): this {
+    this.rowGap = px;
+    return this;
+  }
+
   add(type: ComponentType, opt: PartOptions = {}): C {
     const col = opt.col ?? this.column;
     const y = this.colY[col] ?? 40;
@@ -80,7 +99,7 @@ export class Sheet {
     c = updatePinPositions(c);
     const ys = [...c.inputs, ...c.outputs].map((p) => p.y);
     const bottom = Math.max(y + 40, c.y + getComponentSize(c).height, ...ys);
-    this.colY[col] = Math.ceil((bottom + ROW_GAP) / 10) * 10;
+    this.colY[col] = Math.ceil((bottom + this.rowGap) / 10) * 10;
     this.put(c, col);
     return c;
   }
@@ -118,7 +137,7 @@ export class Sheet {
     let edge = -Infinity;
     for (const col of cols) {
       const base = 40 + col * COL_W;
-      const start = edge === -Infinity ? base : Math.ceil((edge + COL_GAP - (left.get(col)! - base)) / 10) * 10;
+      const start = edge === -Infinity ? base : Math.ceil((edge + (this.gapOf.get(col) ?? COL_GAP) - (left.get(col)! - base)) / 10) * 10;
       dx.set(col, start - base);
       edge = right.get(col)! + (start - base);
     }
@@ -272,7 +291,7 @@ export class Sheet {
     };
     this.put(c, col);
     this.icSize.set(id, { width: 120, height: 20 * (Math.max(c.inputs.length, c.outputs.length) + 1) });
-    this.colY[col] = Math.ceil((y + 20 * (Math.max(c.inputs.length, c.outputs.length) + 1) + ROW_GAP) / 10) * 10;
+    this.colY[col] = Math.ceil((y + 20 * (Math.max(c.inputs.length, c.outputs.length) + 1) + this.rowGap) / 10) * 10;
     return {
       comp: c,
       in: (name: string): Pin => [c, `p_in_${name}`],
@@ -291,7 +310,7 @@ export class Sheet {
     const height = 20 * (Math.max(c.inputs.length, c.outputs.length) + 1);
     this.put(c, col);
     this.icSize.set(c.id, { width: 120, height });
-    this.colY[col] = Math.ceil((y + height + ROW_GAP) / 10) * 10;
+    this.colY[col] = Math.ceil((y + height + this.rowGap) / 10) * 10;
     const pin = (name: string): Pin => {
       const p = [...c.inputs, ...c.outputs].find((q) => q.name === name);
       if (!p) throw new Error(`sheet ${this.prefix}: no port ${name} on ${c.id}`);
