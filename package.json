@@ -15,6 +15,7 @@
     "bench": "node tests/bench/run.mjs",
     "bench:games": "node tests/bench-games/run.mjs",
     "bench:cores": "node tests/fast-core-bench/run.mjs",
+    "bench:router": "node tests/router-bench/run.mjs",
     "test:engine": "node tests/engine-regress/run.mjs",
     "test:fast-diff": "node tests/fast-diff/run.mjs",
     "test:core-diff": "node tests/core-diff/run.mjs",

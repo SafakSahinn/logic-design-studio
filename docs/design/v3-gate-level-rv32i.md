@@ -162,6 +162,11 @@ more than 9 minutes and was stopped, on the ALU (1 154 parts) more than 100 s (`
 app calls it after edits on a sheet and when a preset loads (top level only). Opening a generated IC does not route,
 but any edit on that sheet would hang the UI.
 
+Update (router-speed branch, `npm run bench:router`): an occupancy grid for the route checks and the grid search, an
+A* search on bucket lists for big circuits, a reachability test before each search and one retry pass on big sheets
+bring the gate-level ALU to about 2 s (72 shorts instead of 139) and the whole REGS to about 20 - 30 s (1 504 shorts:
+4 167 of its 10 501 connections find no free route in its dense columns). The presets' routing is unchanged.
+
 ## 6. Kernel and app work needed
 
 Ordered by what it unlocks:
