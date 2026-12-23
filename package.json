@@ -49,7 +49,8 @@
     "fetch:web-clang": "node scripts/fetch-web-clang.mjs",
     "electron:dev": "electron .",
     "bundle:llvm": "node scripts/bundle-llvm.mjs",
-    "electron:build": "node scripts/bundle-llvm.mjs && tsc -b && vite build && electron-builder --win"
+    "electron:build": "node scripts/bundle-llvm.mjs && tsc -b && vite build && electron-builder --win",
+    "test:ic-contents": "node tests/ic-contents/unit.mjs"
   },
   "build": {
     "appId": "com.logicdesign.studio",

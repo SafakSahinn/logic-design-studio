@@ -3,12 +3,16 @@
 // that wake on the wall clock, the sounding tone generators) skips an IC that cannot hold them, so it does not read
 // state.subcircuitInternal, which the compiled kernel builds only when read (kernel/flatten.ts lazyInner).
 import type { CircuitComponentInstance, CustomSubcircuit } from '../types/circuit';
-import { peekSubcircuitDefinition } from './subcircuitManager';
+import { peekSubcircuitDefinition, subcircuitDefinitionsVersion } from './subcircuitManager';
 
 type TypeTest = (type: string) => boolean;
 
-/** Per definition object (a changed definition is a new object), per test: the answer */
-const known = new WeakMap<CustomSubcircuit, Map<TypeTest, boolean>>();
+/**
+ * Per definition object, per test: the answer. An answer also depends on the definitions nested inside, and editing
+ * one of those does not make a new object for the IC around it, so every answer is dropped when any definition changes
+ */
+let known = new WeakMap<CustomSubcircuit, Map<TypeTest, boolean>>();
+let knownVersion = -1;
 
 function defHolds(def: CustomSubcircuit, test: TypeTest, open: Set<CustomSubcircuit>): boolean {
   const kept = known.get(def)?.get(test);
@@ -37,6 +41,11 @@ function defHolds(def: CustomSubcircuit, test: TypeTest, open: Set<CustomSubcirc
  * answers are kept per test); true when its definition is not known. `test` must depend on the type alone
  */
 export function icMayHold(ic: CircuitComponentInstance, test: TypeTest): boolean {
+  const version = subcircuitDefinitionsVersion();
+  if (version !== knownVersion) {
+    known = new WeakMap();
+    knownVersion = version;
+  }
   const def = peekSubcircuitDefinition(ic.state.subcircuitId);
   return !def || defHolds(def, test, new Set());
 }
