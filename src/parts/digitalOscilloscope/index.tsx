@@ -1,7 +1,9 @@
 // Digital oscilloscope: draws its inputs' levels in a new column at every change of the clock's level (Aşama 5h-e
 // part, moved into the registry in Aşama 7e-9d). Settings, layout and run state: model.ts; body: draw.tsx.
 import { registerNamespace } from '../../i18n';
-import { partNamespace, registerPart, type PartAttrOption } from '../registry';
+import type { CircuitComponentInstance } from '../../types/circuit';
+import { partNamespace, registerPart, type PartAttrOption, type SimContext } from '../registry';
+import { compileSimulate } from '../shared/simKernel';
 import { displayPorts } from '../shared/ioDisplayPart';
 import { drawOscilloscope } from './draw';
 import { PART_ID } from './id';
@@ -30,6 +32,18 @@ import {
 } from './model';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
+
+// DigitalOscilloscope.propagate (oscStep). A pin wired to nothing reads as NIL ('N'), which is neither x nor a level: an
+// open clock still runs (but never changes), open enable / clear do not stop or clear it, an open input draws nothing
+function simulateOsc(comp: CircuitComponentInstance, { isConnected, readBits }: SimContext): void {
+  const cfg = getOscConfig(comp);
+  const levels = comp.inputs.map((p, i) => (!isConnected(p.id) ? 'N' : readBits(i, 1)[0]) as OscLevel);
+  const before = oscRunOf(comp);
+  const r = oscStep(before, 2 * cfg.states, levels);
+  if (r.used !== before.used || r.last !== before.last || r.moveBack !== before.moveBack || r.clockNo !== before.clockNo || r.rows.some((row, i) => row !== before.rows[i])) {
+    oscStoreRun(comp.state, r, cfg.states);
+  }
+}
 
 const numberOptions = (from: number, to: number): PartAttrOption[] =>
   Array.from({ length: to - from + 1 }, (_, i) => ({ value: from + i, label: String(from + i) }));
@@ -63,15 +77,9 @@ registerPart({
   // DigitalOscilloscope.propagate (oscStep). A pin wired to nothing reads as NIL ('N'), which is neither x nor a
   // level: an open clock still runs (but never changes), open enable / clear do not stop or clear it, an open input
   // draws nothing
-  simulate: (comp, { isConnected, readBits }) => {
-    const cfg = getOscConfig(comp);
-    const levels = comp.inputs.map((p, i) => (!isConnected(p.id) ? 'N' : readBits(i, 1)[0]) as OscLevel);
-    const before = oscRunOf(comp);
-    const r = oscStep(before, 2 * cfg.states, levels);
-    if (r.used !== before.used || r.last !== before.last || r.moveBack !== before.moveBack || r.clockNo !== before.clockNo || r.rows.some((row, i) => row !== before.rows[i])) {
-      oscStoreRun(comp.state, r, cfg.states);
-    }
-  },
+  simulate: simulateOsc,
+  // The same simulate on the compiled kernel (its run state in the kernel's copy of the part)
+  kernel: { compile: compileSimulate(simulateOsc, true) },
   draw: drawOscilloscope,
   attributes: [
     {

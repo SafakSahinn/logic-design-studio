@@ -36,6 +36,7 @@ import { configureIo5Pins, io5PinKey } from '../../src/parts/shared/io5';
 import { configureIo5cPins, io5cPinKey } from '../../src/parts/shared/io5c';
 import { togglePortPin } from '../../src/parts/portIo/model';
 import { telnetReceive } from '../../src/parts/telnet/model';
+import { configureOscPins } from '../../src/parts/digitalOscilloscope/model';
 // Slider, matrix keypad, pass and two-way switch (xin*)
 import { configureExtraSwitch, configureSlider, setKeypadKey, setSliderPosition, sliderPosition } from '../../src/parts';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
@@ -496,6 +497,23 @@ const A1C_GROUPS: {
     width: (_k, rnd) => 2 + rnd(4),
     sameWidth: true,
     extra: ['clock', 'register', 'adder', 'comparator'],
+  },
+  {
+    // The digital oscilloscope through its own simulate: 1 to 5 inputs, 4 to 12 cycles, now and then a diagram already
+    // drawn (a saved project); open pins read NIL
+    name: 'osc',
+    types: ['digitalOscilloscope'],
+    setup: (c, _width, rnd) => {
+      c = updatePinPositions(configureOscPins(c, { inputs: 1 + rnd(5), states: 4 + rnd(9), showClock: rnd(2) === 1 }));
+      if (rnd(4) === 0) {
+        const len = 2 * (c.state.oscStates ?? 10);
+        const rows = Array.from({ length: c.inputs.length - 2 }, () => Array.from({ length: len }, () => '01-'[rnd(3)]).join(''));
+        c = { ...c, state: { ...c.state, oscRows: rows, oscUsed: rnd(len), oscLastClk: [0, 1][rnd(2)] as never } };
+      }
+      return c;
+    },
+    width: () => 1,
+    extra: ['clock', 'clock', 'flipFlopT', 'counter'],
   },
 ];
 const A1C_BASE = ['switch', 'switch', 'constant', 'and', 'xor', 'not', 'flipFlopD', 'flipFlopT', 'probe', 'led', 'splitter'];
