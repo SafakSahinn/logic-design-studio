@@ -1,0 +1,245 @@
+// Screenshots of the user guide (npm run guide:shots): drives the production desktop build (Electron on dist/, after
+// `npm run build`) over the Chrome DevTools protocol, on a fresh profile of its own, muted, and writes every picture
+// of the guide into docs/guide/img/<lang>/.
+//
+//   node docs/guide/tools/shots.mjs [--lang=tr,en] [--only=name1,name2] [--port=9401] [--serve]
+//
+// --serve only starts the app (Turkish, light) and keeps it open for exploring with tools/x.mjs.
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { RECIPES } from './recipes.mjs';
+
+const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
+const IMG = fileURLToPath(new URL('../img', import.meta.url));
+const args = process.argv.slice(2);
+const opt = (name, def) => {
+  const a = args.find((x) => x === `--${name}` || x.startsWith(`--${name}=`));
+  if (!a) return def;
+  return a.includes('=') ? a.slice(a.indexOf('=') + 1) : true;
+};
+const PORT = Number(opt('port', 9401));
+const LANGS = String(opt('lang', 'tr,en')).split(',');
+const ONLY = opt('only', '') ? String(opt('only')).split(',') : null;
+const SERVE = !!opt('serve', false);
+process.env.CDP_PORT = String(PORT);
+const { connect, sleep, waiter } = await import(new URL('../../../tests/fpga-ui/cdp.mjs', import.meta.url).href);
+
+/** The locale strings of the app, by namespace file: T('canvas', 'toolbar.truthTable') */
+const LOCALE_FILES = {
+  canvas: 'src/components/canvasLocales',
+  panel: 'src/components/panelLocales',
+  prefs: 'src/preferences/locales',
+  program: 'src/rv32iProgram/locales',
+  debug: 'src/rv32iDebug/locales',
+  ownIsa: 'src/ownIsa/locales',
+  terminal: 'src/terminal/locales',
+  fpga: 'src/fpga/locales',
+  media: 'src/mediaConvert/locales',
+};
+function localeOf(lang) {
+  const all = {};
+  for (const [ns, dir] of Object.entries(LOCALE_FILES)) all[ns] = JSON.parse(readFileSync(join(ROOT, dir, `${lang}.json`), 'utf8'));
+  return (ns, key) => {
+    const v = key.split('.').reduce((o, k) => (o == null ? o : o[k]), all[ns]);
+    if (typeof v !== 'string') throw new Error(`no locale string ${ns}:${key}`);
+    return v;
+  };
+}
+
+function killTree(child) {
+  if (!child || child.exitCode !== null) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+  else child.kill('SIGKILL');
+}
+
+async function launch(lang, theme) {
+  const profileDir = mkdtempSync(join(tmpdir(), 'lds-guide-'));
+  const electronExe = createRequire(import.meta.url)('electron');
+  const env = { ...process.env };
+  delete env.NODE_ENV;
+  delete env.ELECTRON_RUN_AS_NODE;
+  const app = spawn(
+    electronExe,
+    [ROOT, `--remote-debugging-port=${PORT}`, `--user-data-dir=${profileDir}`, '--mute-audio',
+      '--disable-features=CalculateNativeWinOcclusion', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'],
+    { cwd: ROOT, env, stdio: 'ignore' }
+  );
+  process.on('exit', () => killTree(app));
+  process.on('SIGINT', () => process.exit(130));
+  for (let i = 0; i < 120; i++) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      if (list.some((t) => t.type === 'page')) break;
+    } catch {
+      // not up yet
+    }
+    await sleep(500);
+  }
+  let c = await connect('');
+  await waiter(c.ev)(`document.readyState==='complete' && !!document.querySelector('[data-toolbar-clock-more]')`, 30000);
+  await c.ev(`localStorage.setItem('lds.language', ${JSON.stringify(lang)}); localStorage.setItem('logic_cad_theme', ${JSON.stringify(theme)}); 1`);
+  const close = () => {
+    c.close();
+    killTree(app);
+    try {
+      rmSync(profileDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    } catch {
+      console.warn(`  (profile ${profileDir} left behind)`);
+    }
+  };
+  return { get c() { return c; }, set c(v) { c = v; }, close };
+}
+
+/** The page helpers a recipe gets */
+function helpers(session, lang) {
+  const T = localeOf(lang);
+  const ev = (e) => session.c.ev(e);
+  const ready = `document.readyState==='complete' && !!document.querySelector('[data-toolbar-clock-more]')`;
+  const h = {
+    T,
+    lang,
+    ev,
+    sleep,
+    async metrics() {
+      await session.c.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
+    },
+    /** Opens the app afresh (no preset) or on a preset */
+    async open(preset, { toolbox = false, fit = 0.8 } = {}) {
+      // the page must not save its session while it unloads: every picture starts on a clean workspace
+      await ev(`(()=>{const keep={};for(const k of ['lds.language','logic_cad_theme','lds.toolboxCollapsed'])keep[k]=localStorage.getItem(k);localStorage.clear();for(const k in keep)if(keep[k]!==null)localStorage.setItem(k,keep[k]);Storage.prototype.setItem=function(){};location.href = location.href.split('?')[0] + ${JSON.stringify(preset ? `?preset=${preset}` : '')}; return 1})()`);
+      session.c.close();
+      await sleep(1500);
+      session.c = await connect('');
+      await waiter(session.c.ev)(ready, 30000);
+      await h.metrics();
+      await sleep(1200);
+      if (!toolbox) await h.hideToolbox();
+      if (preset && fit) await h.fit(fit);
+    },
+    /** Clicks the first visible element (button by default) whose text contains `text` */
+    async click(text, selector = 'button', nth = 0) {
+      const r = await ev(`(()=>{const t=${JSON.stringify(text)};const els=[...document.querySelectorAll(${JSON.stringify(selector)})].filter(e=>e.offsetParent!==null && (e.textContent||'').replace(/\\s+/g,' ').includes(t));const e=els[${nth}];if(!e)return 'none';e.scrollIntoView({block:'nearest'});e.click();return 'ok'})()`);
+      if (r !== 'ok') throw new Error(`click: no ${selector} with "${text}"`);
+      await sleep(500);
+    },
+    /** Clicks the first visible element whose title attribute starts with `title` */
+    async clickTitle(title, nth = 0) {
+      const r = await ev(`(()=>{const t=${JSON.stringify(title)};const els=[...document.querySelectorAll('[title]')].filter(e=>e.offsetParent!==null && e.getAttribute('title').startsWith(t));const e=els[${nth}];if(!e)return 'none';e.click();return 'ok'})()`);
+      if (r !== 'ok') throw new Error(`clickTitle: nothing titled "${title}"`);
+      await sleep(500);
+    },
+    /** Opens a menu of the menu bar and clicks one of its items */
+    async menu(menuKey, item) {
+      await h.click(T('canvas', menuKey), 'button');
+      if (item) await h.click(item, 'button');
+    },
+    /** Takes the left component library away (View > Left Component Palette), so the canvas gets the room */
+    async hideToolbox() {
+      const shown = await ev(`!!document.querySelector('[data-toolbox-collapse]')`);
+      if (shown) await h.menu('menu.view', T('canvas', 'menu.leftPalette'));
+    },
+    async type(text) {
+      await session.c.send('Input.insertText', { text });
+      await sleep(400);
+    },
+    async clickSel(selector) {
+      const r = await ev(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return 'none';e.click();return 'ok'})()`);
+      if (r !== 'ok') throw new Error(`clickSel: no ${selector}`);
+      await sleep(500);
+    },
+    /** A real mouse click at page coordinates (CSS pixels) */
+    async mouse(x, y, { button = 'left', clickCount = 1 } = {}) {
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
+        await session.c.send('Input.dispatchMouseEvent', { type, x, y, button, clickCount: type === 'mouseMoved' ? 0 : clickCount });
+      await sleep(300);
+    },
+    async key(key, code = key, modifiers = 0, keyCode) {
+      await session.c.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, modifiers, windowsVirtualKeyCode: keyCode });
+      await session.c.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, modifiers, windowsVirtualKeyCode: keyCode });
+      await sleep(300);
+    },
+    /** Centres of the parts on the canvas, in page coordinates, with their label texts */
+    async parts() {
+      return ev(`[...document.querySelectorAll('svg g.cursor-grab')].map(g=>{const r=g.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),w:Math.round(r.width),h:Math.round(r.height),text:(g.textContent||'').trim().slice(0,40)}})`);
+    },
+    /** The box around every part on the canvas and the canvas box itself (CSS pixels) */
+    async boxes() {
+      return ev(`(()=>{const svg=document.querySelector('svg.cursor-crosshair');const k=svg.getBoundingClientRect();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const g of svg.querySelectorAll('g.cursor-grab')){const r=g.getBoundingClientRect();if(!r.width)continue;x0=Math.min(x0,r.x);y0=Math.min(y0,r.y);x1=Math.max(x1,r.right);y1=Math.max(y1,r.bottom)}return {k:{x:k.x,y:k.y,w:k.width,h:k.height},b:{x:x0,y:y0,w:x1-x0,h:y1-y0}}})()`);
+    },
+    /** Pans (right-button drag on the canvas) and zooms (Ctrl + wheel) until the circuit fills `fill` of the canvas */
+    async fit(fill = 0.8, maxSteps = 30) {
+      const drag = async (dx, dy) => {
+        const { k } = await h.boxes();
+        const x = k.x + 12, y = k.y + k.h - 70;
+        await session.c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'right', buttons: 2, clickCount: 1 });
+        for (let i = 1; i <= 8; i++)
+          await session.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + (dx * i) / 8, y: y + (dy * i) / 8, button: 'right', buttons: 2 });
+        await session.c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + dx, y: y + dy, button: 'right', buttons: 0, clickCount: 1 });
+        await sleep(250);
+      };
+      const centre = async () => {
+        const { k, b } = await h.boxes();
+        await drag(k.x + k.w / 2 - (b.x + b.w / 2), k.y + k.h / 2 - (b.y + b.h / 2));
+      };
+      await centre();
+      // the app zooms by 1.08 per Ctrl + wheel notch (between 40 % and 250 %): the notches the wanted size needs
+      const { k, b } = await h.boxes();
+      const s = Math.max(b.w / k.w, b.h / k.h);
+      const notches = Math.min(maxSteps, Math.round(Math.abs(Math.log(fill / s) / Math.log(1.08))));
+      for (let i = 0; i < notches; i++) {
+        await session.c.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: k.x + k.w / 2, y: k.y + k.h / 2, deltaX: 0, deltaY: s < fill ? -100 : 100, modifiers: 2 });
+        await sleep(40);
+      }
+      await sleep(700);
+      await centre();
+      await session.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+      await sleep(400);
+    },
+    /** Saves the topmost dialog (the largest box inside the last full-window overlay), with a margin */
+    async shotModal(name, margin = 14) {
+      const r = await ev(`(()=>{const ov=[...document.querySelectorAll('div')].filter(e=>{const s=getComputedStyle(e);return s.position==='fixed'&&e.offsetWidth>=innerWidth-2&&e.offsetHeight>=innerHeight-2&&e.children.length});const o=ov[ov.length-1];if(!o)return null;let best=null,area=0;for(const c of o.querySelectorAll(':scope > *, :scope > * > *')){const b=c.getBoundingClientRect();const a=b.width*b.height;if(a>area&&b.width<innerWidth-4){area=a;best=b}}return best&&{x:best.x,y:best.y,w:best.width,h:best.height}})()`);
+      if (!r) throw new Error('shotModal: no dialog');
+      const x = Math.max(0, r.x - margin), y = Math.max(0, r.y - margin);
+      await h.shot(name, { x, y, width: Math.min(1440 - x, r.w + 2 * margin), height: Math.min(900 - y, r.h + 2 * margin) });
+    },
+    /** Saves the page (or a clip of it, CSS pixels) as img/<lang>/<name>.png */
+    async shot(name, clip) {
+      const params = { format: 'png', captureBeyondViewport: false };
+      if (clip) params.clip = { ...clip, scale: 1 };
+      const r = await session.c.send('Page.captureScreenshot', params);
+      const dir = join(IMG, lang);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, `${name}.png`), Buffer.from(r.result.data, 'base64'));
+      console.log(`  ${lang}/${name}.png`);
+    },
+  };
+  return h;
+}
+
+for (const lang of LANGS) {
+  for (const theme of ['light', 'dark']) {
+    const recipes = RECIPES.filter((r) => (r.theme ?? 'light') === theme && (!ONLY || ONLY.includes(r.name)));
+    if (!recipes.length && !SERVE) continue;
+    const session = await launch(lang, theme);
+    const h = helpers(session, lang);
+    await h.open();
+    if (SERVE) {
+      console.log(`serving on port ${PORT} (${lang}, ${theme}); Ctrl+C to stop`);
+      await new Promise(() => {});
+    }
+    for (const r of recipes) {
+      try {
+        await r.run(h);
+      } catch (e) {
+        console.error(`  ${lang}/${r.name} FAILED: ${e.message}`);
+        process.exitCode = 1;
+      }
+    }
+    session.close();
+    await sleep(3000);
+  }
+}

@@ -1,0 +1,59 @@
+\chapter{Başvuru}
+\label{ch:reference}
+
+\section{lds.h işlevleri}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{5.4cm}L@{}}
+\toprule
+\ldshead{İşlev} & \ldshead{Ne yapar}\\
+\midrule
+\code{putchar(c)}, \code{puts(s)} & Terminale bir karakter ya da bir metin yazar (\code{TTY}).\\
+\code{print\_int(n)}, \code{print\_hex(n)} & Bir sayıyı onluk ya da onaltılık olarak yazar.\\
+\code{out(n)} & Sayıyı 8 haneli onaltılık göstergeye yazar (\code{OUT}).\\
+\code{switches()} & 8 anahtarın durumunu okur (\code{SWITCHES}).\\
+\code{cycles()} & Sıfırlamadan bu yana geçen saat çevrimini okur (\code{CYCLES}).\\
+\code{exit(code)} & Çıkış kodunu yazar ve işlemciyi durdurur (\code{EXIT}).\\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{\color{ldsblue}Yalnız oyun konsolunda}}\\
+\code{draw\_pixel(x, y, renk)} & Bir piksel çizer (\code{VIDEO}).\\
+\code{fill\_rect(…)}, \code{clear\_screen()} & Bir dikdörtgeni doldurur, ekranı siler.\\
+\code{read\_input()} & Düğmeleri ve oyun kolunu okur (\code{INPUT}).\\
+\code{play\_tone(nota)}, \code{stop\_tone()} & Buzzer'da bir nota çalar, susturur (\code{TONE}).\\
+\code{frame\_wait()} & Bir sonraki kareye kadar bekler.\\
+\bottomrule
+\end{tabularx}
+\caption*{\code{lds.h} başlık dosyasının işlevleri.}
+\end{table}
+
+\section{Bellek haritası}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+  \tikzset{blk/.style={draw=ldsblue,rounded corners=3pt,minimum width=5.2cm,align=center}}
+  \node[blk,fill=ldsbluebg,minimum height=1.3cm] (rom) at (0,0) {\textbf{ROM} · 64~KB\\\footnotesize programın kodu};
+  \node[blk,fill=ldsbluebg,minimum height=1.3cm,below=0.5cm of rom] (ram) {\textbf{RAM} · 64~KB\\\footnotesize veri, yığın, yığıt};
+  \node[blk,fill=ldsnavy,text=white,draw=ldsnavy,minimum height=2.4cm,below=0.5cm of ram,align=left,font=\footnotesize\ttfamily] (io) {%
+    OUT \ \ \ \ \ \ F000\_0000\\TTY \ \ \ \ \ \ F000\_0004\\SWITCHES F000\_0008\\CYCLES \ \ F000\_000C\\EXIT \ \ \ \ \ F000\_0010\\VIDEO \ \ \ F000\_0014\\INPUT/TONE F000\_0018\\CLEAR \ \ \ F000\_001C};
+  \node[anchor=east,font=\footnotesize\ttfamily,text=ldsmuted] at (rom.north west) {0000\_0000\ };
+  \node[anchor=east,font=\footnotesize\ttfamily,text=ldsmuted] at (ram.north west) {1000\_0000\ };
+  \node[anchor=east,font=\footnotesize\ttfamily,text=ldsmuted] at (io.north west) {F000\_0000\ };
+  \node[anchor=west,font=\footnotesize,text=ldsmuted,align=left] at ([xshift=4mm]io.east) {bellek eşlemeli\\giriş ve çıkış};
+\end{tikzpicture}
+\caption{RV32I şablonunun ve oyun konsolunun adres uzayı.}
+\label{fig:memory-map}
+\end{figure}
+
+\section{Daha fazla belge}
+
+Depodaki \file{docs/} klasöründe şu ayrıntılı kılavuzlar bulunur:
+
+\begin{itemize}
+  \item \file{brick-game.tr.md}: tuğla oyununun altı adımlık yapımı;
+  \item \file{vga-from-gates.tr.md} ve \file{uart-from-gates.tr.md}: kapılarla VGA ve UART;
+  \item \file{tile-sprite-reference.tr.md}: standart parçalardan karo ve hareketli nesne görüntüsü;
+  \item \file{expansion-bus.tr.md}: RV32I genişleme yolu ve kendi çevre birimlerinizi eklemek;
+  \item \file{terminal.md}: terminal penceresi.
+\end{itemize}

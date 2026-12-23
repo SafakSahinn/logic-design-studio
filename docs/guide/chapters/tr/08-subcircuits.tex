@@ -1,0 +1,57 @@
+\chapter{Sayfalar, alt devreler ve kendi yongalarınız}
+\label{ch:subcircuits}
+
+Büyük bir tasarımı tek bir tuvalde kurmak zordur. Logic Design Studio'da bir devreyi bir kez kurar, onu bir entegre
+(IC) olarak paketler ve sonra istediğiniz kadar kullanırsınız. Kılavuzun temel fikri burada somutlaşır: kendi
+toplayıcınızı, kendi ALU'nuzu, kendi yazmaç dosyanızı yapıp onları bir işlemcide birleştirirsiniz.
+
+\section{Sayfalar}
+
+Tuvalin üstündeki \ui{Sayfalar} şeridi projenin sayfalarını gösterir. \ui{Yeni Sayfa} yeni bir boş sayfa açar.
+Bir sayfanın adının yanındaki kalem simgesi sayfayı yeniden adlandırır, kopya simgesi sayfayı çoğaltır. Kopyalama ve
+yapıştırma (\kbd{Ctrl}+\kbd{C}, \kbd{Ctrl}+\kbd{V}) sayfalar arasında da çalışır.
+
+Bir sayfa başka bir sayfada entegre olarak kullanılabilir. Hızlı ekleme penceresinde (\kbd{/}) sayfanın adını aratın:
+\ui{Sayfa çipi} etiketli sonuç, o sayfayı bir entegre olarak tuvale ekler. Sayfanın giriş anahtarları entegrenin giriş
+bacakları, LED ve göstergeleri ise çıkış bacakları olur.
+
+\begin{caution}
+Bir sayfayı entegre olarak kullanmak için sayfada en az bir giriş (anahtar ya da saat) ve bir çıkış (LED ya da gösterge)
+bulunmalıdır. Aksi halde program bir uyarı gösterir.
+\end{caution}
+
+\section{Özel entegre paketleyici}
+
+\ui{IC Paketle} düğmesi \ui{Alt Devre (IC / Subcircuit) Paketleyici}'yi açar. Pencere tuvaldeki devreyi inceler; giriş
+ve çıkış portlarını, içteki kapı ve tel sayısını listeler ve paketlenmiş entegrenin bir önizlemesini çizer. Entegreye
+bir kod ve açıklama verin, sonra:
+
+\begin{itemize}
+  \item \ui{Kütüphaneye Kaydet} entegreyi \ui{Bileşen Kütüphanesi}'nin \ui{Özel Entegrelerim} grubuna ekler;
+  \item \ui{Entegre Paketini İndir (.json)} entegreyi başka bir bilgisayarda kullanmak için bir dosyaya yazar.
+\end{itemize}
+
+\shot[0.8\linewidth]{packager}{Tam toplayıcıyı bir entegre olarak paketlemek.}{packager}
+
+\section{Bir entegrenin içine girmek}
+
+Tuvaldeki bir entegreye çift tıklamak onun içini açar: entegrenin devresi kendi sayfasında görünür ve durum çubuğunda
+entegrenin adı yazar. Benzetim çalışırken içerideki teller de canlıdır; bir işlemcinin ALU'sunun içinde hangi
+işlemin seçildiğini böylece izleyebilirsiniz.
+
+\shot{ic-inside}{RV32I işlemcinin ALU entegresinin içi.}{ic-inside}
+
+\section{Görünüm düzenleyici}
+
+Bir entegrenin gövdesi bir dikdörtgen olmak zorunda değildir. Entegreye sağ tıklayıp \ui{Görünümü düzenle…}
+seçeneğini seçin (ya da \ui{Özellikler} panelindeki \ui{Görünüm} satırını kullanın). \ui{Görünüm Düzenleyici};
+metin, resim, çizgi, eğri, dikdörtgen, elips ve çokgen araçlarıyla gövdeyi çizmenizi, bacakları yerleştirmenizi ve
+içerideki göstergeleri (LED, 7 parçalı gösterge, yazmaç gibi) gövdenin üstünde göstermenizi sağlar. Kaydedilen görünüm
+entegrenin bütün örneklerine uygulanır.
+
+\shot{appearance}{Görünüm düzenleyici.}{appearance}
+
+\begin{tryit}
+Bölüm~\ref{ch:first}'teki yarım toplayıcıyı paketleyin. Sonra yeni bir sayfada iki yarım toplayıcı entegresi ve bir
+VEYA kapısıyla tam toplayıcıyı kurun. Sonucu \preset{full\_adder} ile karşılaştırın.
+\end{tryit}

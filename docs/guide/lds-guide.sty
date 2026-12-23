@@ -1,0 +1,228 @@
+% Logic Design Studio user guide template: the app's own palette (Tailwind colours of src/components, the brand
+% blues of the banner), a dark-navy band like the dark theme on the cover and the chapter openings, rounded cards like
+% the app's panels. Load after \def\ldslang{tr} or {en}; compile with xelatex.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{lds-guide}[2026/12/23 Logic Design Studio guide template]
+
+\RequirePackage[a4paper,top=2.6cm,bottom=2.4cm,left=2.2cm,right=2.2cm,headheight=15pt]{geometry}
+\RequirePackage{fontspec}
+\RequirePackage{polyglossia}
+\RequirePackage{xcolor}
+\RequirePackage{graphicx}
+\RequirePackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,shapes.geometric,fit,backgrounds,shadows}
+\RequirePackage[most]{tcolorbox}
+\RequirePackage{titlesec}
+\RequirePackage{fancyhdr}
+\RequirePackage{enumitem}
+\RequirePackage{booktabs}
+\RequirePackage{tabularx}
+\RequirePackage{array}
+\RequirePackage{float}
+\RequirePackage{caption}
+\RequirePackage{etoolbox}
+\RequirePackage{xparse}
+\RequirePackage{listings}
+\RequirePackage[hidelinks]{hyperref}
+\RequirePackage{bookmark}
+
+% ---- language ------------------------------------------------------------------------------------------------------
+\ifdefstring{\ldslang}{tr}{%
+  \setdefaultlanguage{turkish}%
+  \newcommand{\ldsfigname}{Şekil}%
+  \newcommand{\ldschaptername}{Bölüm}%
+  \newcommand{\ldscontents}{İçindekiler}%
+  \newcommand{\ldstipname}{İpucu}%
+  \newcommand{\ldswarnname}{Dikkat}%
+  \newcommand{\ldstryname}{Deneyin}%
+  \newcommand{\ldsnotename}{Not}%
+  \newcommand{\ldsguidename}{Kullanım Kılavuzu}%
+}{%
+  \setdefaultlanguage{english}%
+  \newcommand{\ldsfigname}{Figure}%
+  \newcommand{\ldschaptername}{Chapter}%
+  \newcommand{\ldscontents}{Contents}%
+  \newcommand{\ldstipname}{Tip}%
+  \newcommand{\ldswarnname}{Caution}%
+  \newcommand{\ldstryname}{Try it}%
+  \newcommand{\ldsnotename}{Note}%
+  \newcommand{\ldsguidename}{User Guide}%
+}
+
+% ---- fonts: Segoe UI like the app's sans-serif interface, Consolas for code -----------------------------------------
+\setmainfont{Segoe UI}[
+  UprightFont = segoeui.ttf, BoldFont = segoeuib.ttf, ItalicFont = segoeuii.ttf, BoldItalicFont = segoeuiz.ttf,
+  Path = C:/Windows/Fonts/]
+\setsansfont{Segoe UI}[
+  UprightFont = segoeui.ttf, BoldFont = segoeuib.ttf, ItalicFont = segoeuii.ttf, BoldItalicFont = segoeuiz.ttf,
+  Path = C:/Windows/Fonts/]
+\newfontfamily\ldslight{Segoe UI Light}[UprightFont = segoeuil.ttf, BoldFont = segoeuisl.ttf, Path = C:/Windows/Fonts/]
+\setmonofont{Consolas}[
+  UprightFont = consola.ttf, BoldFont = consolab.ttf, ItalicFont = consolai.ttf, BoldItalicFont = consolaz.ttf,
+  Path = C:/Windows/Fonts/, Scale = 0.92]
+\linespread{1.12}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+
+% ---- colours (app palette) -----------------------------------------------------------------------------------------
+\definecolor{ldsblue}{HTML}{2563EB}       % blue-600: selection, active menu, primary buttons
+\definecolor{ldsbluedark}{HTML}{1E40AF}   % blue-800: banner lettering
+\definecolor{ldsbluelight}{HTML}{60A5FA}  % blue-400: banner traces
+\definecolor{ldsbluebg}{HTML}{EFF6FF}     % blue-50: hover backgrounds
+\definecolor{ldsink}{HTML}{0F172A}        % slate-900: text
+\definecolor{ldsslate}{HTML}{334155}      % slate-700
+\definecolor{ldsmuted}{HTML}{64748B}      % slate-500
+\definecolor{ldsmuted2}{HTML}{94A3B8}     % slate-400
+\definecolor{ldsrule}{HTML}{E2E8F0}       % slate-200: panel borders
+\definecolor{ldspage}{HTML}{F8FAFC}       % slate-50: app background
+\definecolor{ldsnavy}{HTML}{0D1322}       % dark ribbon
+\definecolor{ldsnight}{HTML}{0B0F19}      % dark canvas
+\definecolor{ldsgreen}{HTML}{16A34A}      % high wire (light theme)
+\definecolor{ldsgreenbright}{HTML}{22C55E}% high wire (dark theme)
+\definecolor{ldsamber}{HTML}{F59E0B}      % Run / Stop
+\definecolor{ldsred}{HTML}{EF4444}        % conflict
+\definecolor{ldsindigo}{HTML}{4F46E5}     % floating Z / X
+\definecolor{ldsorange}{HTML}{FF7B00}     % width error
+\color{ldsink}
+
+% ---- headers and footers -------------------------------------------------------------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyhead[L]{\small\color{ldsmuted}\textbf{\color{ldsblue}Logic Design Studio}\enspace·\enspace\nouppercase{\leftmark}}
+\fancyhead[R]{\small\color{ldsmuted}\ldsguidename}
+\fancyfoot[C]{\tikz\node[fill=ldsblue,text=white,rounded corners=6pt,inner xsep=7pt,inner ysep=3pt,font=\small\bfseries]{\thepage};}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\tikz\node[fill=ldsblue,text=white,rounded corners=6pt,inner xsep=7pt,inner ysep=3pt,font=\small\bfseries]{\thepage};}}
+\renewcommand{\chaptermark}[1]{\markboth{#1}{}}
+
+% ---- chapter opening: a navy band across the top of the page, like the dark ribbon ---------------------------------
+\titleformat{\chapter}[block]{}{}{0pt}{\ldschapterhead}
+\titlespacing*{\chapter}{0pt}{3.4cm}{1.2em}
+\newcommand{\ldschapterhead}[1]{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[ldsnavy] (current page.north west) rectangle ([yshift=-5.2cm]current page.north east);
+    \fill[ldsblue] ([yshift=-5.2cm]current page.north west) rectangle ([yshift=-5.35cm]current page.north east);
+    \foreach \x/\y in {1.2/-1.1, 2.4/-1.7, 15.5/-0.8, 17.2/-1.9, 18.6/-1.2} {
+      \fill[ldsbluelight!70] ([xshift=\x cm,yshift=\y cm]current page.north west) circle (1.6pt);
+    }
+    \draw[ldsbluelight!45,line width=0.8pt] ([xshift=1.2cm,yshift=-1.1cm]current page.north west) -- ++(1.2,0) -- ++(0,-0.6) -- ++(11.9,0) -- ++(0,0.9) -- ++(1.7,0);
+    \draw[ldsbluelight!45,line width=0.8pt] ([xshift=17.2cm,yshift=-1.9cm]current page.north west) -- ++(1.4,0) -- ++(0,0.7);
+    \ifnum\value{chapter}>0
+    \node[anchor=south west,text=ldsbluelight,font=\fontsize{11}{12}\selectfont\bfseries] at ([xshift=2.2cm,yshift=-3.3cm]current page.north west)
+      {\MakeUppercase{\ldschaptername}};
+    \node[anchor=south east,text=ldsblue!80!white,font=\fontsize{54}{54}\selectfont\bfseries] at ([xshift=-2.2cm,yshift=-4.55cm]current page.north east)
+      {\thechapter};
+    \fi
+    \node[anchor=north west,text=white,font=\fontsize{24}{28}\selectfont\bfseries,text width=13.5cm,align=left] at ([xshift=2.2cm,yshift=-3.35cm]current page.north west) {#1};
+  \end{tikzpicture}}
+\titleformat{name=\chapter,numberless}[block]{}{}{0pt}{\ldschapterhead}
+
+\titleformat{\section}{\Large\bfseries\color{ldsink}}{\tikz[baseline=-0.6ex]\node[fill=ldsblue,text=white,rounded corners=3pt,inner sep=3pt,font=\normalsize\bfseries]{\thesection};}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.6em}{0.6em}
+\titleformat{\subsection}{\large\bfseries\color{ldsbluedark}}{}{0pt}{}
+\titlespacing*{\subsection}{0pt}{1.2em}{0.3em}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{ldsslate}}{}{0pt}{}
+\setcounter{secnumdepth}{1}
+\setcounter{tocdepth}{1}
+
+% ---- lists ---------------------------------------------------------------------------------------------------------
+\setlist{itemsep=0.2em,topsep=0.3em,parsep=0.15em}
+\setlist[itemize,1]{label={\color{ldsblue}\small$\bullet$}}
+\setlist[enumerate,1]{label={\protect\tikz[baseline=-0.65ex]\protect\node[circle,fill=ldsblue,text=white,inner sep=1.4pt,font=\scriptsize\bfseries]{\arabic*};},leftmargin=2em}
+
+% ---- UI vocabulary -------------------------------------------------------------------------------------------------
+% \ui{Run}: a label of the interface, as it reads on screen
+\newcommand{\ui}[1]{\textbf{\color{ldsbluedark}#1}}
+% \menu{Tools}{C / C++ program…}: a path through the menus, in rounded chips
+\newcommand{\ldschip}[1]{\tikz[baseline=(c.base)]\node[fill=ldsbluebg,draw=ldsblue!35,rounded corners=3pt,inner xsep=4pt,inner ysep=1.5pt,text=ldsbluedark,font=\small\bfseries](c){\strut #1};}
+\NewDocumentCommand{\menu}{m o o}{\ldschip{#1}\IfValueT{#2}{\,{\color{ldsmuted}\small\textbf{›}}\,\ldschip{#2}}\IfValueT{#3}{\,{\color{ldsmuted}\small\textbf{›}}\,\ldschip{#3}}}
+% \kbd{Ctrl}: a key cap
+\newcommand{\kbd}[1]{\tikz[baseline=(k.base)]\node[draw=ldsmuted2,fill=white,rounded corners=2.5pt,inner xsep=3.5pt,inner ysep=1.2pt,font=\ttfamily\small,text=ldsink,line width=0.5pt,drop shadow={shadow xshift=0pt,shadow yshift=-0.6pt,opacity=0.35}](k){\strut #1};}
+% \preset{half_adder}: an example circuit id
+\newcommand{\preset}[1]{\texttt{\color{ldsslate}#1}}
+\newcommand{\code}[1]{\texttt{\color{ldsslate}#1}}
+\newcommand{\file}[1]{\texttt{\color{ldsslate}#1}}
+
+% ---- boxes in the style of the app's cards -------------------------------------------------------------------------
+\newtcolorbox{ldsbox}[3]{enhanced,breakable,colback=#1!6!white,colframe=#1!55!white,boxrule=0.6pt,arc=6pt,
+  left=10pt,right=10pt,top=6pt,bottom=6pt,borderline west={3pt}{0pt}{#1},
+  fonttitle=\bfseries\small,coltitle=#1!80!black,colbacktitle=#1!6!white,title={#2\enspace #3},
+  attach title to upper={\par\smallskip},before skip=0.8em,after skip=0.8em}
+\newenvironment{tip}{\begin{ldsbox}{ldsblue}{\tikz\node[circle,fill=ldsblue,text=white,inner sep=1pt,font=\scriptsize\bfseries]{i};}{\ldstipname}}{\end{ldsbox}}
+\newenvironment{caution}{\begin{ldsbox}{ldsamber}{\tikz\node[regular polygon,regular polygon sides=3,fill=ldsamber,text=white,inner sep=0.6pt,font=\tiny\bfseries]{!};}{\ldswarnname}}{\end{ldsbox}}
+\newenvironment{tryit}{\begin{ldsbox}{ldsgreen}{\tikz\node[circle,fill=ldsgreen,text=white,inner sep=1pt,font=\scriptsize\bfseries]{▶};}{\ldstryname}}{\end{ldsbox}}
+\newenvironment{note}{\begin{ldsbox}{ldsmuted}{\tikz\node[circle,fill=ldsmuted,text=white,inner sep=1.4pt,font=\scriptsize\bfseries]{✎};}{\ldsnotename}}{\end{ldsbox}}
+
+% ---- screenshots: a rounded frame with a soft shadow, like a window --------------------------------------------------
+\captionsetup{font={small,color=ldsmuted},labelfont={bf,color=ldsblue},labelsep=period,skip=6pt}
+\captionsetup[figure]{name=\ldsfigname}
+\newcommand{\ldsimgdir}{img/\ldslang/}
+\newcommand{\ldsframe}[2][\linewidth]{%
+  \tcbox[enhanced,colback=white,colframe=ldsrule,boxrule=0.8pt,arc=5pt,boxsep=0pt,left=0pt,right=0pt,top=0pt,bottom=0pt,
+    drop fuzzy shadow=ldsmuted!45,clip upper]{\IfFileExists{#2.png}{\includegraphics[width=#1]{#2}}%
+    {\parbox[c][0.3\linewidth][c]{#1}{\centering\color{ldsred}\ttfamily missing: \detokenize{#2}}}}}
+% \shot[width]{file}{caption}{label}: a screenshot of the language edition
+\NewDocumentCommand{\shot}{O{\linewidth} m m m}{%
+  \begin{figure}[H]\centering\ldsframe[#1]{\ldsimgdir#2}\caption{#3}\label{fig:#4}\end{figure}}
+% \shotpair{file1}{file2}{caption}{label}: two screenshots side by side
+\NewDocumentCommand{\shotpair}{m m m m}{%
+  \begin{figure}[H]\centering\ldsframe[0.475\linewidth]{\ldsimgdir#1}\hfill\ldsframe[0.475\linewidth]{\ldsimgdir#2}\caption{#3}\label{fig:#4}\end{figure}}
+
+% ---- code listings ---------------------------------------------------------------------------------------------------
+\lstset{basicstyle=\ttfamily\small\color{ldsink},backgroundcolor=\color{ldspage},frame=single,rulecolor=\color{ldsrule},
+  framesep=6pt,xleftmargin=6pt,xrightmargin=6pt,keywordstyle=\color{ldsblue}\bfseries,commentstyle=\color{ldsgreen}\itshape,
+  stringstyle=\color{ldsorange},showstringspaces=false,columns=fullflexible,keepspaces=true,
+  literate={ç}{{\c{c}}}1 {ğ}{{\u{g}}}1 {ı}{{\i}}1 {ö}{{\"o}}1 {ş}{{\c{s}}}1 {ü}{{\"u}}1 {İ}{{\.I}}1 {Ç}{{\c{C}}}1 {Ş}{{\c{S}}}1 {Ö}{{\"O}}1 {Ü}{{\"U}}1 {Ğ}{{\u{G}}}1}
+
+% ---- tables ----------------------------------------------------------------------------------------------------------
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.25}
+\newcommand{\ldshead}[1]{\textbf{\color{ldsbluedark}#1}}
+
+% ---- cover -----------------------------------------------------------------------------------------------------------
+% \ldscover{title}{subtitle}{edition line}
+\newcommand{\ldscover}[3]{%
+  \begin{titlepage}
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[ldsnavy] (current page.south west) rectangle (current page.north east);
+    \fill[ldsblue] ([yshift=7.2cm]current page.south west) rectangle ([yshift=7.35cm]current page.south east);
+    % circuit traces in the banner's style
+    \begin{scope}[ldsbluelight!35,line width=0.9pt]
+      \foreach \y/\a/\b in {2.0/1.0/6.5, 2.8/2.2/9.0, 3.6/0.6/4.8, 4.4/3.0/12.5, 5.2/1.5/7.5, 6.0/0.8/10.0} {
+        \draw ([xshift=\a cm,yshift=\y cm]current page.south west) -- ([xshift=\b cm,yshift=\y cm]current page.south west);
+        \fill ([xshift=\b cm,yshift=\y cm]current page.south west) circle (2pt);
+      }
+      \draw ([xshift=6.5cm,yshift=2.0cm]current page.south west) -- ++(0,0.8);
+      \draw ([xshift=12.5cm,yshift=4.4cm]current page.south west) -- ++(0,1.6) -- ++(5,0);
+      \fill ([xshift=17.5cm,yshift=6.0cm]current page.south west) circle (2pt);
+    \end{scope}
+    \node[fill=white,rounded corners=14pt,inner sep=10pt] at ([yshift=-7.2cm]current page.north)
+      {\includegraphics[width=15.5cm]{../img/banner.png}};
+    \node[text=white,font=\fontsize{34}{40}\selectfont\bfseries,align=center,text width=17cm] at ([yshift=-13.4cm]current page.north) {#1};
+    \node[text=ldsbluelight,font=\fontsize{15}{20}\selectfont,align=center,text width=16cm] at ([yshift=-15.6cm]current page.north) {#2};
+    \node[text=ldsmuted2,font=\small,align=center] at ([yshift=1.2cm]current page.south) {#3};
+  \end{tikzpicture}
+  \end{titlepage}}
+
+% ---- contents --------------------------------------------------------------------------------------------------------
+\RequirePackage{titletoc}
+\titlecontents{chapter}[2.2em]{\addvspace{0.7em}\bfseries\color{ldsink}}
+  {\contentslabel[{\tikz\node[fill=ldsblue,text=white,rounded corners=3pt,inner sep=2.5pt,font=\small\bfseries,minimum width=1.5em]{\thecontentslabel};}]{2.2em}}
+  {}{\hfill\color{ldsblue}\contentspage}
+\titlecontents{section}[4.6em]{\color{ldsslate}}{\contentslabel{2.4em}}{}{\titlerule*[0.6pc]{\color{ldsrule}.}\contentspage}
+\renewcommand{\contentsname}{\ldscontents}
+
+% ---- annotated screenshot: numbered callouts at screen coordinates (CSS pixels of the 1440 x 900 window) ------------
+% \ldsannotated{file}{\ldscallout{1}{x}{y} ...}
+\newlength{\ldsannw}
+\newcommand{\ldsannotated}[2]{%
+  \setlength{\ldsannw}{\linewidth}%
+  \tcbox[enhanced,colback=white,colframe=ldsrule,boxrule=0.8pt,arc=5pt,boxsep=0pt,left=0pt,right=0pt,top=0pt,bottom=0pt,
+    drop fuzzy shadow=ldsmuted!45]{%
+  \begin{tikzpicture}[x=\ldsannw/1440,y=-\ldsannw/1440]
+    \node[anchor=north west,inner sep=0pt] at (0,0) {\includegraphics[width=\ldsannw]{\ldsimgdir#1}};
+    #2
+  \end{tikzpicture}}}
+\newcommand{\ldscallout}[3]{%
+  \node[circle,fill=ldsblue,text=white,draw=white,line width=1.2pt,inner sep=0pt,minimum size=17pt,
+    font=\footnotesize\bfseries,drop shadow={opacity=0.4}] at (#2,#3) {#1};}

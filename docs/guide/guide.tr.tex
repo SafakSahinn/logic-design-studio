@@ -1,0 +1,27 @@
+% Logic Design Studio user guide, tr edition. Build: node docs/guide/tools/build.mjs (or npm run guide:pdf).
+\documentclass[11pt,oneside]{report}
+\def\ldslang{tr}
+\usepackage{lds-guide}
+\input{chapters/tr/meta}
+\begin{document}
+\ldscover{\ldstitle}{\ldssubtitle}{\ldsedition}
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+\input{chapters/tr/01-introduction}
+\input{chapters/tr/02-window}
+\input{chapters/tr/03-first-circuit}
+\input{chapters/tr/04-simulation}
+\input{chapters/tr/05-examples}
+\input{chapters/tr/06-analysis}
+\input{chapters/tr/07-bits-memory}
+\input{chapters/tr/08-subcircuits}
+\input{chapters/tr/09-hdl-fpga}
+\input{chapters/tr/10-rv32i}
+\input{chapters/tr/11-games}
+\input{chapters/tr/12-own-cpu}
+\input{chapters/tr/13-settings}
+\appendix
+\input{chapters/tr/a-reference}
+\end{document}

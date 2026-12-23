@@ -1,0 +1,102 @@
+\chapter{Başlarken}
+
+Logic Design Studio, sayısal mantık devrelerini tasarlamak ve benzetimini yapmak için yazılmış ücretsiz ve açık
+kaynaklı bir programdır. Tek bir VE kapısıyla başlayan bir çalışma, aynı programda adım adım büyüyerek kendi
+yazmaçları, aritmetik birimi ve belleği olan bir işlemciye, sonra da o işlemcide çalışan bir C oyununa kadar
+ilerleyebilir. Bu kılavuz programı hiç açmamış birini bu yolun sonuna kadar götürmek için yazıldı.
+
+\section{Bu kılavuz kimin için?}
+
+Logic Design Studio bir eğitim platformudur. Kılavuz şu okurları düşünerek hazırlandı:
+
+\begin{itemize}
+  \item sayısal tasarım ya da bilgisayar organizasyonu dersi alan öğrenciler;
+  \item laboratuvar föylerini hazır örnek devrelerin çevresinde kurmak isteyen öğretmenler;
+  \item bir bilgisayarın içinde neler olup bittiğini kendi gözüyle görmek isteyen meraklılar.
+\end{itemize}
+
+Okurdan yalnızca ikili sayıları bilmesi beklenir. Kılavuz sayısal mantık kuramını anlatmaz. Her işin programda nasıl
+yapıldığını gösterir ve konuyu en iyi anlatan hazır devreyi işaret eder.
+
+\section{Temel fikir: hazır yongalar birer örnektir}
+
+Programdaki büyük devreler, örneğin RV32I işlemci, oyun konsolu ya da tuğla oyunu, kapalı kutular değildir. Hepsi
+araç kutusundaki standart parçalardan kurulmuştur. Her birimin içine girip nasıl çalıştığını inceleyebilir, sonra onu
+kendi tasarımınızla değiştirebilirsiniz. Öğrenme yolu Şekil~\ref{fig:path}'de görüldüğü gibi dört basamaktan oluşur.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  stp/.style={draw=ldsblue,fill=ldsbluebg,rounded corners=6pt,minimum width=3.3cm,minimum height=1.55cm,align=center,font=\small},
+  arr/.style={-{Stealth[length=7pt]},line width=1.2pt,ldsblue}]
+  \node[stp] (g) {\textbf{\color{ldsbluedark}Kapı}\\[-1pt]\footnotesize VE, VEYA, DEĞİL\\[-2pt]\footnotesize anahtar ve LED};
+  \node[stp,right=0.8cm of g] (b) {\textbf{\color{ldsbluedark}Blok}\\[-1pt]\footnotesize toplayıcı, sayaç\\[-2pt]\footnotesize yazmaç, bellek};
+  \node[stp,right=0.8cm of b] (i) {\textbf{\color{ldsbluedark}Kendi yonganız}\\[-1pt]\footnotesize alt devre (IC)\\[-2pt]\footnotesize ya da HDL};
+  \node[stp,right=0.8cm of i,fill=ldsnavy,text=white,draw=ldsnavy] (c) {\textbf{İşlemci}\\[-1pt]\footnotesize RV32I ya da\\[-2pt]\footnotesize kendi komut setiniz};
+  \draw[arr] (g) -- (b); \draw[arr] (b) -- (i); \draw[arr] (i) -- (c);
+  \node[below=0.35cm of c,font=\footnotesize\color{ldsmuted},align=center] {C ile yazılmış\\programlar ve oyunlar};
+\end{tikzpicture}
+\caption{Kılavuzun izlediği öğrenme yolu.}
+\label{fig:path}
+\end{figure}
+
+\begin{tip}
+Her bölümün sonunda, anlatılan konuyu gösteren hazır devrenin adı verilir. Bir şeyi kendiniz kurmadan önce o hazır
+devreyi açıp incelemek, sonra boş bir sayfada aynısını kurmaya çalışmak en verimli çalışma yoludur.
+\end{tip}
+
+\section{Masaüstü ve web sürümleri}
+
+Program iki biçimde kullanılabilir.
+
+\begin{description}[style=nextline,leftmargin=1.2em,font=\bfseries\color{ldsbluedark}]
+  \item[Masaüstü (Windows)] Sürümler sayfasından \file{Logic.Design.Studio-Kurulum-2.0.0.exe} kurulum dosyasını
+  indirip çalıştırın. Kurulum, C ve C++ programlarını derlemek için gereken küçültülmüş LLVM araç zincirini (clang ve
+  ld.lld) da içerir; ayrıca bir derleyici kurmanız gerekmez. Bu kılavuzdaki bütün ekran görüntüleri masaüstü
+  sürümünden alınmıştır.
+  \item[Web] \file{safaksahinn.github.io/logic-design-web} adresini güncel bir Chrome, Edge ya da Firefox ile açın.
+  Kurulum gerekmez. C derleyicisi tarayıcının içinde ancak sitenin WebAssembly derleyicisi sunduğu durumda çalışır;
+  sunmadığında başka yerde derlenmiş bir ELF dosyası yüklenebilir ya da çevirici (assembly) dili kullanılabilir. Ağır
+  işler (büyük FPGA akışları, C derlemesi) için masaüstü sürümü önerilir. Bir hazır devreyi doğrudan açan bağlantılar şu biçimdedir:
+  \file{?tab=circuit-simulator\&preset=half\_adder}.
+\end{description}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Sürüm} & \ldshead{Gerekenler}\\
+\midrule
+Masaüstü & Windows 10 ya da 11, 64 bit. NSIS kurulum dosyasıyla kurulur.\\
+Web & Güncel bir Chrome, Edge ya da Firefox. Tarayıcı içi FPGA araçları ilk kullanımda indirilir (Yosys yaklaşık
+80~MB, nextpnr-ecp5 yaklaşık 170~MB).\\
+FPGA üretici akışları & İsteğe bağlı: aynı bilgisayarda kurulu Vivado, Quartus ya da ISE (yalnız masaüstü).\\
+\bottomrule
+\end{tabularx}
+\caption*{Sistem gereksinimleri.}
+\end{table}
+
+\section{Bu kılavuz nasıl okunur?}
+
+Kılavuz baştan sona okunacak biçimde sıralanmıştır, ancak her bölüm tek başına da anlaşılır.
+
+\begin{itemize}
+  \item Arayüzdeki adlar ekranda göründüğü gibi \ui{kalın ve mavi} yazılır.
+  \item Menü yolları çiplerle gösterilir: \menu{Araçlar}[C / C++ programı…] ifadesi önce \ui{Araçlar} menüsünü açıp
+  sonra \ui{C / C++ programı…} öğesine tıklamak anlamına gelir.
+  \item Tuşlar tuş başlığı biçiminde yazılır: \kbd{Ctrl}+\kbd{Z}.
+  \item Hazır devrelerin kimlikleri \preset{half\_adder} gibi eşit aralıklı yazıyla verilir. Bu kimlikler web
+  bağlantılarında da kullanılır.
+\end{itemize}
+
+Kutuların anlamı:
+
+\begin{tryit}
+Kendi elinizle yapmanız için küçük bir alıştırma.
+\end{tryit}
+\begin{caution}
+Sık yapılan bir hata ya da veri kaybına yol açabilecek bir durum.
+\end{caution}
+\begin{note}
+Konuyu derinleştiren ek bilgi.
+\end{note}

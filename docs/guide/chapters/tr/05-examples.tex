@@ -1,0 +1,59 @@
+\chapter{Hazır örnek devreler}
+\label{ch:examples}
+
+Program, ders kitaplarındaki klasik devrelerden tam bir işlemciye kadar uzanan bir örnek devre kütüphanesiyle gelir. Bu
+devreler hem çalışır örnek hem de kendi tasarımlarınız için başlangıç noktasıdır.
+
+\section{Şablon galerisi}
+
+\menu{Dosya}[Hazır Devre Şablonları…] (ya da \menu{Araçlar}[Hazır Devre Şablonları]) galeriyi açar. Galeride
+devreler kategorilere ayrılmıştır: \ui{Temel Kapılar}, \ui{Veri Yolu / MUX}, \ui{Ardışıl / Bellek}, \ui{Retro Medya /
+GPU} ve \ui{İşlemci}. Üstteki arama kutusu adla arama yapar. Her kartta devrenin kısa açıklaması, eleman ve tel sayısı
+yazar; \ui{Tuvale Yükle} düğmesi devreyi açar.
+
+\shot{presets}{\ui{Hazır Devre Şablonları \& Örnek Kütüphanesi} penceresi.}{presets}
+
+Bir şablon açıldığında yeni bir sayfaya yerleşir; önceki çalışmanız diğer sayfalarda kalır. Aynı örnekler
+\ui{Bileşen Kütüphanesi}'nin en üstündeki \ui{Hazır Örnek Devreler} grubunda da listelenir.
+
+\section{Örneklerin haritası}
+
+Aşağıdaki tablo kılavuzda sık geçen örnekleri ve kimliklerini toplar. Kimlik, web sürümünde
+\file{?tab=circuit-simulator\&preset=<kimlik>} bağlantısıyla devreyi doğrudan açmaya yarar.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Kimlik} & \ldshead{Devre}\\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{\color{ldsblue}Temel kapılar ve birleşimsel devreler}}\\
+\preset{half\_adder}, \preset{full\_adder} & 1 bitlik yarım ve tam toplayıcı\\
+\preset{mux\_2to1}, \preset{decoder\_demo} & 2:1 çoklayıcı, 2:4 kod çözücü\\
+\preset{magnitude\_comparator} & 4 bitlik büyüklük karşılaştırıcı (7485)\\
+\preset{alu\_bus\_splitter} & 4 bitlik ALU, sabitler ve onaltılık gösterge\\
+\multicolumn{2}{@{}l}{\textbf{\color{ldsblue}Ardışıl devreler ve bellek}}\\
+\preset{sr\_latch\_memory}, \preset{d\_flip\_flop\_memory} & SR mandalı, D flip-flop ile 1 bitlik bellek\\
+\preset{counter\_hex\_demo} & 4 bitlik senkron sayaç ve 7 parçalı gösterge\\
+\preset{ram\_memory\_demo} & 16×4 bitlik RAM ve onaltılık gösterge\\
+\multicolumn{2}{@{}l}{\textbf{\color{ldsblue}Veri yolları}}\\
+\preset{bus\_split\_join}, \preset{bus\_alu4} & 8 bitlik yolu bölme ve birleştirme, yollarla ALU sürmek\\
+\multicolumn{2}{@{}l}{\textbf{\color{ldsblue}Görüntü, ses ve iletişim}}\\
+\preset{vga\_text\_demo}, \preset{vga\_timing\_gates} & VGA metin denetleyicisi, kapılarla VGA zamanlaması\\
+\preset{terminal\_uart\_hello}, \preset{uart\_gates\_tx} & UART ile terminale yazı, kapılarla UART vericisi\\
+\preset{tilesprite\_seaside\_demo} & Karo ve hareketli nesne grafik işlemcisi\\
+\preset{chiptune\_music\_box} & 8 bitlik müzik kutusu\\
+\multicolumn{2}{@{}l}{\textbf{\color{ldsblue}İşlemciler}}\\
+\preset{sap1\_micro\_cpu\_demo} & SAP-1 basit işlemci\\
+\preset{rv32i\_template}, \preset{rv32i\_game} & RV32I işlemci ve RV32I oyun konsolu\\
+\preset{rv32i\_skeleton} & RV32I: Kendi İşlemcini Kur\\
+\preset{rv32i\_brick\_1} … \preset{rv32i\_brick\_6} & Altı adımda tuğla oyunu\\
+\preset{own\_isa\_cpu} & LDS-16 işlemci (kendi komut seti)\\
+\bottomrule
+\end{tabularx}
+\caption*{Sık kullanılan hazır devreler.}
+\end{table}
+
+\begin{tip}
+Bir örneği değiştirmekten çekinmeyin. Şablonu yeniden açmak her zaman özgün hâlini geri getirir.
+\end{tip}

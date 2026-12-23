@@ -1,0 +1,48 @@
+\chapter{Donanım tanımlama dilleri ve FPGA}
+\label{ch:hdl}
+
+Tuvalde kurduğunuz bir devre yalnızca ekranda kalmak zorunda değildir. Program her devreden Verilog ya da VHDL kodu
+üretir ve aynı tasarımı gerçek bir FPGA kartına taşır. Tersi de mümkündür: bir parçayı çizmek yerine bir donanım
+tanımlama diliyle (HDL) yazabilirsiniz.
+
+\section{Devreden Verilog ve VHDL üretmek}
+
+\ui{HDL \& FPGA} düğmesi \ui{Donanım Tanımlama Dili (HDL) Kod Üretici}'yi açar. Pencere tuvaldeki devrenin
+sentezlenebilir Verilog ve VHDL karşılığını gösterir. Parçaların etiketleri modülün port ve sinyal adları olur; bu
+nedenle anahtarlara ve LED'lere anlamlı adlar vermek üretilen kodu okunur kılar.
+
+\begin{itemize}
+  \item \ui{Kodu Kopyala}, \ui{Verilog İndir (.v)} ve \ui{VHDL İndir (.vhd)} kodu dışarı aktarır.
+  \item \ui{Testbench İndir}, testbench penceresindeki test vektöründen (boşsa bütün giriş birleşimlerinden) bir
+  benzetim dosyası üretir. Bu dosya tasarım dosyasıyla birlikte ModelSim, Vivado ya da Quartus'ta benzetilebilir.
+\end{itemize}
+
+\shot[0.8\linewidth]{hdl}{Tam toplayıcının Verilog karşılığı.}{hdl}
+
+\section{HDL ile parça tanımlamak}
+
+Bir parçayı kapılarla çizmek yerine VHDL, Verilog, BLIF ya da Tcl ile tanımlayabilirsiniz. Bu parçalar araç kutusunda
+diğer parçalar gibi durur, tuvale yerleştirilir ve benzetimde çalışır. Kılavuzun öğrenme yolundaki ``kendi yonganız''
+basamağı (Şekil~\ref{fig:path}) bu yolla da çıkılabilir: bir öğrenci ALU'sunu Verilog ile yazıp işlemcinin içine
+takabilir.
+
+\section{FPGA kartına eşleme}
+
+\menu{Araçlar}[FPGA kart eşleme] (ya da HDL penceresindeki FPGA düğmesi) kart eşleme penceresini açar.
+
+\begin{enumerate}
+  \item Listeden kartınızı seçin. Basys~3, Nexys~A7, PYNQ-Z2 ve DE serisi dahil 34 kart tanımlıdır; kendi kart
+  dosyanızı da ekleyebilirsiniz.
+  \item Kartın resminde devrenin her girişini ve çıkışını bir kart kaynağına (LED, buton, anahtar, 7 parçalı ekran)
+  bağlayın.
+  \item Tasarım kuralı denetimi eşlenmemiş pinleri, yön uyuşmazlıklarını ve kartta olmayan kaynakları listeler.
+  \item Akışı seçip derleyin: Vivado, Quartus ya da ISE gibi üretici araçları ya da açık kaynaklı Yosys ve nextpnr
+  akışları (ECP5 ve Xilinx 7 serisi). Kart openFPGALoader ile programlanır.
+\end{enumerate}
+
+\shot{fpga}{FPGA kart eşleme penceresi.}{fpga}
+
+\begin{note}
+Web sürümünde Yosys ve nextpnr-ecp5 tarayıcının içinde (WebAssembly) çalışır ve ilk kullanımda indirilir. Üretici
+araçları yalnız masaüstü sürümünde, aynı bilgisayarda kuruluysa kullanılabilir.
+\end{note}

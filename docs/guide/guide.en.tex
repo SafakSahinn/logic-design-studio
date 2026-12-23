@@ -1,0 +1,27 @@
+% Logic Design Studio user guide, en edition. Build: node docs/guide/tools/build.mjs (or npm run guide:pdf).
+\documentclass[11pt,oneside]{report}
+\def\ldslang{en}
+\usepackage{lds-guide}
+\input{chapters/en/meta}
+\begin{document}
+\ldscover{\ldstitle}{\ldssubtitle}{\ldsedition}
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+\input{chapters/en/01-introduction}
+\input{chapters/en/02-window}
+\input{chapters/en/03-first-circuit}
+\input{chapters/en/04-simulation}
+\input{chapters/en/05-examples}
+\input{chapters/en/06-analysis}
+\input{chapters/en/07-bits-memory}
+\input{chapters/en/08-subcircuits}
+\input{chapters/en/09-hdl-fpga}
+\input{chapters/en/10-rv32i}
+\input{chapters/en/11-games}
+\input{chapters/en/12-own-cpu}
+\input{chapters/en/13-settings}
+\appendix
+\input{chapters/en/a-reference}
+\end{document}
