@@ -170,7 +170,7 @@ import {
   TTL_CHIPS, TTL_GROUPS, formatEng, parseEng, setTtlRunning, ttlChipOf, ttlGroupTitle, ttlNextDeadline, ttlNow,
 } from '../parts';
 import { generateVerilogTestbench, generateVhdlTestbench } from '../utils/hdlTestbench';
-import { CLOCK_BUTTON_RATES, CLOCK_LIST_RATES, CLOCK_RATES, SOUND_MAX_HZ, formatHz, roughHz } from '../parts/clock/model';
+import { CLOCK_BUTTON_RATES, CLOCK_RATES, SOUND_MAX_HZ, formatHz, roughHz } from '../parts/clock/model';
 import {
   getAllSubcircuits,
   deleteCustomSubcircuit,
@@ -285,6 +285,7 @@ import { DebuggerWindow as Rv32iDebuggerWindow } from '../rv32iDebug/ui/Debugger
 import { DebugRoleBadge, DebugRoleItems, DebugRoleMenu } from '../rv32iDebug/ui/RoleMenu';
 import { DesktopLeftToolbox, type DesktopToolboxActions } from './DesktopLeftToolbox';
 import { DesktopRibbon, type DesktopRibbonActions } from './DesktopRibbon';
+import { ClockRateSelect } from './ClockRateSelect';
 import { ClockBudget } from './clockBudget';
 import {
   runCircuitTestbench,
@@ -620,6 +621,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [isRunning, setIsRunning] = useState<boolean>(true);
   // The global clock rate travels with the project (file and autosave) since 1.1.2
   const [clockHz, setClockHz] = useState<number>(DEFAULT_CLOCK_HZ);
+  // Counts the Simulation menu's "Custom…" picks: each one opens the toolbar's custom rate field
+  const [clockCustomRequest, setClockCustomRequest] = useState(0);
   // The C / C++ program of the RV32I template (v2.0 C-3c): saved with the project (file and autosave); null = none
   const [rv32iProgram, setRv32iProgram] = useState<Rv32iProgram | null>(null);
   // The own-processor project (v2.0 B): ISA description, sources and target memories, saved in the circuit file
@@ -6278,6 +6281,23 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     {clockHz === hz && <Check className="w-3.5 h-3.5 text-blue-600" />}
                   </button>
                 ))}
+                {/* A rate off the list (a preset's own or a typed one) shows checked; "Custom…" opens the toolbar field */}
+                {!CLOCK_RATES.includes(clockHz) && (
+                  <div data-menu-clock-hz={clockHz} className="w-full px-3 py-1 flex items-center justify-between text-blue-600 font-bold bg-blue-50/50">
+                    <span>{formatHz(clockHz)}</span>
+                    <Check className="w-3.5 h-3.5 text-blue-600" />
+                  </div>
+                )}
+                <button
+                  data-menu-clock-custom
+                  onClick={() => {
+                    setActiveDesktopMenu(null);
+                    setClockCustomRequest((n) => n + 1);
+                  }}
+                  className={`w-full text-left px-3 py-1 cursor-pointer transition-colors ${isDark ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}
+                >
+                  {tc('toolbar.clockCustom')}
+                </button>
                 <div
                   data-menu-sound-note
                   className={`px-3 pt-1 pb-0.5 text-[10px] leading-snug ${soundRateMutedShown ? 'text-amber-600 font-semibold' : 'text-slate-400'}`}
@@ -6692,6 +6712,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       lang={i18n.language}
       isRunning={isRunning}
       clockHz={clockHz}
+      clockCustomRequest={clockCustomRequest}
       canUndo={historyStack.length > 0}
       canRedo={redoStack.length > 0}
       showWaveform={showWaveform}
@@ -7358,26 +7379,23 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   {formatHz(hz, true)}
                 </button>
               ))}
-              <select
-                data-web-clock-more
-                value={CLOCK_LIST_RATES.includes(clockHz) ? String(clockHz) : ''}
-                onChange={(e) => e.target.value && setClockHz(Number(e.target.value))}
-                title={tc('toolbar.clockMoreTip')}
-                className={`px-1.5 py-1 rounded-lg text-[11px] font-mono font-bold cursor-pointer outline-none focus:outline-none focus:ring-0 border-0 ${
-                  CLOCK_LIST_RATES.includes(clockHz)
-                    ? cadTheme === 'dark'
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'bg-white text-blue-700 shadow-xs'
-                    : cadTheme === 'dark'
-                    ? 'bg-transparent text-slate-400 hover:text-slate-100'
-                    : 'bg-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <option value="" disabled>{tc('toolbar.clockMore')}</option>
-                {CLOCK_LIST_RATES.map((hz) => (
-                  <option key={hz} value={String(hz)}>{formatHz(hz)}</option>
-                ))}
-              </select>
+              <ClockRateSelect
+                clockHz={clockHz}
+                setClockHz={setClockHz}
+                dataName="data-web-clock-more"
+                editRequest={clockCustomRequest}
+                classFor={(active) =>
+                  `px-1.5 py-1 rounded-lg text-[11px] font-mono font-bold cursor-pointer outline-none focus:outline-none focus:ring-0 border-0 ${
+                    active
+                      ? cadTheme === 'dark'
+                        ? 'bg-blue-600 text-white shadow-xs'
+                        : 'bg-white text-blue-700 shadow-xs'
+                      : cadTheme === 'dark'
+                      ? 'bg-transparent text-slate-400 hover:text-slate-100'
+                      : 'bg-transparent text-slate-500 hover:text-slate-800'
+                  }`
+                }
+              />
             </div>
 
             {/* Timing mode and delay noise (Aşama 7g-3), saved with the project */}

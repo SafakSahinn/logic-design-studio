@@ -50,6 +50,30 @@ export const CLOCK_RATES = [0.5, 1, 2, 4, 6, 8, 16, 32, 64, 256, 1000, 10000, 10
 export const CLOCK_BUTTON_RATES = CLOCK_RATES.filter((hz) => hz <= 8);
 export const CLOCK_LIST_RATES = CLOCK_RATES.filter((hz) => hz > 8);
 
+/**
+ * The range a typed (custom) global rate may take: the run loop takes at most CLOCK_MAX_STEPS ticks a frame, so the
+ * list's highest rate is also the highest it keeps up with; below the lowest a tick would come less than once in
+ * ten seconds
+ */
+export const CLOCK_CUSTOM_MIN_HZ = 0.1;
+export const CLOCK_CUSTOM_MAX_HZ = Math.max(...CLOCK_RATES);
+
+/** Is this a rate the global clock may run at: a list rate or one in the custom range */
+export const isClockRate = (hz: unknown): hz is number =>
+  typeof hz === 'number' && Number.isFinite(hz) && (CLOCK_RATES.includes(hz) || (hz >= CLOCK_CUSTOM_MIN_HZ && hz <= CLOCK_CUSTOM_MAX_HZ));
+
+/**
+ * A typed rate: a number (a decimal point or comma) with an optional unit, Hz, kHz or MHz in any case ("4.2 kHz",
+ * "4,2k", "5000", "1MHz"). Kept to six significant digits; null when it does not read or falls outside the custom range
+ */
+export function parseHz(text: string): number | null {
+  const m = /^\s*(\d+(?:[.,]\d*)?|[.,]\d+)\s*(k|m)?(?:hz)?\s*$/i.exec(text);
+  if (!m) return null;
+  const scale = m[2] ? (m[2].toLowerCase() === 'k' ? 1e3 : 1e6) : 1;
+  const hz = Number((Number(m[1].replace(',', '.')) * scale).toPrecision(6));
+  return Number.isFinite(hz) && hz >= CLOCK_CUSTOM_MIN_HZ && hz <= CLOCK_CUSTOM_MAX_HZ ? hz : null;
+}
+
 /** Sound parts stay silent while a clock runs faster than this: above it their notes would only be clicks */
 export const SOUND_MAX_HZ = 32;
 
