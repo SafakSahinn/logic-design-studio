@@ -158,6 +158,7 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => actions.current.toggleRunning()}
+              data-toolbar-run={isRunning ? 'running' : 'stopped'}
               className={`px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition-all focus:outline-none select-none ${
                 isRunning
                   ? 'bg-amber-500 hover:bg-amber-600 text-white active:scale-95'
