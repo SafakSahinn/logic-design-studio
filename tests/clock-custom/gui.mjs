@@ -5,7 +5,9 @@
 // rate stays), types "10,24 kHz" (applied), and measures the clock: the real rate the status bar's lag note gives
 // (none: it keeps up) and the pictures the latched screen paints a second (the vsync example paints once a frame of
 // 1024 clocks, so 10 at 10.24 kHz). Opens the field from the Simulation menu's "Custom…" and leaves it with Esc, picks
-// a list rate, types "10.24k", then reloads and checks the autosave brought the typed rate back. Prints what it saw as JSON; screenshots go to OUT_DIR
+// a list rate, types "10.24k". Selects the clock part and gives its own rate row a typed rate through its "Custom…"
+// entry (a text that does not read is refused, "4,2k" is listed and selected), then reloads and checks the autosave
+// brought both typed rates back. Prints what it saw as JSON; screenshots go to OUT_DIR
 // (default: %TEMP%/lds-clock-custom-gui).
 //   node tests/clock-custom/gui.mjs [--port=9451] [--measure=6000]
 import { spawn, spawnSync } from 'node:child_process';
@@ -181,6 +183,41 @@ try {
   await type('10.24k');
   await key('Enter');
   expect('shortUnitReads', (await state()).status === TARGET_HZ);
+
+  // The clock part's own rate row: its Custom… entry, a text that does not read, then a typed rate selected in the list
+  const selectClock = async (ev) => {
+    await ev(`(()=>{const g=document.querySelector('[data-comp-type="clock"]'); const r=g?.querySelector('rect'); if(!r) return 0; const b=r.getBoundingClientRect();
+      for (const t of ['mousedown','mouseup']) r.dispatchEvent(new MouseEvent(t,{bubbles:true,clientX:b.x+b.width/2,clientY:b.y+b.height/2,button:0})); return 1})()`);
+    await sleep(400);
+  };
+  const partRow = async (ev) =>
+    JSON.parse(
+      await ev(`JSON.stringify((()=>{const s=document.querySelector('[data-attr-select="clockRateHz"]'); const i=document.querySelector('[data-attr-custom-input="clockRateHz"]');
+        return {list: s ? {value: s.value, shown: s.selectedOptions[0]?.textContent, options: [...s.options].map(o=>o.textContent)} : null,
+        input: i ? {value: i.value, invalid: i.getAttribute('aria-invalid'), focused: document.activeElement===i} : null}})())`),
+    );
+  const partInput = `document.querySelector('[data-attr-custom-input="clockRateHz"]')`;
+  await selectClock(ev);
+  const partBefore = await partRow(ev);
+  out.partBefore = partBefore;
+  expect('partRowGlobal', partBefore.list?.value === 'global' && partBefore.list.options.at(-1) === 'Custom…' && partBefore.list.options.includes('1 kHz'));
+  await ev(`(()=>{const s=document.querySelector('[data-attr-select="clockRateHz"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'\\u0000custom'); s.dispatchEvent(new Event('change',{bubbles:true})); return 1})()`);
+  await sleep(300);
+  const partOpened = await partRow(ev);
+  out.partOpened = partOpened;
+  expect('partFieldOpens', partOpened.input?.focused === true && partOpened.input.value === '');
+  const partType = async (text) => {
+    await ev(`(()=>{const i=${partInput}; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,${JSON.stringify(text)}); i.dispatchEvent(new Event('input',{bubbles:true}));
+      i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true})); return 1})()`);
+    await sleep(300);
+  };
+  await partType('12 parsecs');
+  expect('partBadTextRefused', (await partRow(ev)).input?.invalid === 'true');
+  await partType('4,2k');
+  const partApplied = await partRow(ev);
+  out.partApplied = partApplied;
+  expect('partTypedApplied', partApplied.input === null && partApplied.list?.value === '4200' && partApplied.list.shown === '4.2 kHz' && partApplied.list.options.at(-1) === 'Custom…');
+  await shot('part-custom-applied.png');
   await sleep(2500); // the autosave
   await ev(`(()=>{setTimeout(()=>location.href = location.href.split('?')[0], 50); return 1})()`);
   c.close();
@@ -190,6 +227,9 @@ try {
   await sleep(1000);
   out.afterReload = await c.ev(`(()=>{const s=document.querySelector(${LIST}); return [document.querySelector('[data-status-clock-hz]')?.dataset.statusClockHz, s.value, s.dataset.clockCustom].join('|')})()`);
   expect('keptAfterReload', out.afterReload === `${TARGET_HZ}|current|${TARGET_HZ}`);
+  await selectClock(c.ev);
+  out.partAfterReload = await partRow(c.ev);
+  expect('partKeptAfterReload', out.partAfterReload.list?.value === '4200' && out.partAfterReload.list.shown === '4.2 kHz');
   out.logs = c.logs;
   c.close();
 } catch (e) {
