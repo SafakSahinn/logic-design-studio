@@ -231,6 +231,10 @@ export class KernelEngine {
       const engine = flat && KernelEngine.build(flat.components, flat.wires, options);
       if (engine) {
         engine.flat = flat;
+        engine.icDirty = new Uint8Array(flat.icParent.length).fill(1);
+        engine.slotOwner = new Int32Array(engine.slotPin.length);
+        for (let ci = 0; ci < engine.count; ci++) engine.slotOwner.fill(ci, engine.outBase[ci], engine.outBase[ci + 1]);
+        engine.stateOwners = Int32Array.from(engine.kparts.flatMap((kp, ci) => (kp?.writeState && flat.partOwner[ci] >= 0 ? [flat.partOwner[ci]] : [])));
         return engine;
       }
     }
@@ -249,6 +253,26 @@ export class KernelEngine {
   private lag: Map<number, PinView> | undefined;
   /** A flat circuit's last view, until the kernel runs, ticks or starts again (view()) */
   private viewed: { components: C[]; wires: W[] } | undefined;
+  /**
+   * Per flattened IC (FlatCircuit.icParent), a part or wire in it was written since the last view (its view is built
+   * again, an IC that stayed as it was keeps its last one); the inner parts' owners that write a state at every
+   * write-back; per output slot, its part
+   */
+  private icDirty: Uint8Array | undefined;
+  private stateOwners = new Int32Array(0);
+  private slotOwner = new Int32Array(0);
+  /** The last view showed a lag (the next one builds every IC again) */
+  private viewLagged = false;
+
+  /** IC `o` and the ICs around it changed (icDirty) */
+  private dirtyIc(o: number): void {
+    const dirty = this.icDirty!;
+    const parent = this.flat!.icParent;
+    while (o >= 0 && !dirty[o]) {
+      dirty[o] = 1;
+      o = parent[o];
+    }
+  }
 
   private static build(components: C[], wires: W[], options: KernelCompileOptions): KernelEngine | undefined {
     const topology = topologyOf(components, wires);
@@ -595,6 +619,7 @@ export class KernelEngine {
     for (let ci = 0; ci < this.count; ci++) this.mark(ci);
     this.changed = false;
     this.settledRun = false;
+    this.icDirty?.fill(1);
   }
 
   /** A slot's planes from a pin's bits; past them, the value */
@@ -990,6 +1015,11 @@ export class KernelEngine {
       }
     }
     if (changed && live) this.changed = true;
+    if (changed && this.icDirty) {
+      const own = this.flat!;
+      for (const wi of net.wires) this.dirtyIc(own.wireOwner[wi]);
+      for (const ci of net.readerOwners) this.dirtyIc(own.partOwner[ci]);
+    }
   }
 
   /** resolveDrivers and isConflict over codes: E when driven values differ, else the one, else x if any x, else Z */
@@ -1300,6 +1330,7 @@ export class KernelEngine {
       this.lastWave = false;
       if (!settled) this.noteLag();
     }
+    if (!settled && this.flat) this.settleInside();
     this.settledRun = settled;
     if (settled) {
       osc = undefined;
@@ -1343,6 +1374,27 @@ export class KernelEngine {
       });
     }
     return { components, wires, oscillating: true, oscillatingWireIds: oscIds, oscillatingCompIds: oscComps ? [...oscComps] : [] };
+  }
+
+  /**
+   * After a flat run stopped at its limit: the marked pure parts inside the ICs with state inside (FlatCircuit.settles)
+   * settle, in the level order, as the nested kernel's last evaluation of such an IC settled its inner circuit (the
+   * parts outside stay marked for the next run)
+   */
+  private settleInside(): void {
+    const flat = this.flat!;
+    if (!flat.settles.includes(1)) return;
+    const order = this.pureOrder;
+    for (let p = 0; p < order.length; p++) {
+      const ci = order[p];
+      const o = flat.partOwner[ci];
+      if (!this.marked[ci] || o < 0 || !flat.settles[o]) continue;
+      // (it stays marked, its place in the heap kept: the next run evaluates it again, to the same values)
+      const op = this.fOp[ci];
+      if (op !== 0) this.evalFlat(ci, op);
+      else this.kparts[ci]?.eval?.();
+      this.resolveNets();
+    }
   }
 
   /** The input ports' nets as the pure parts left them in the last wave (lag) */
@@ -1394,10 +1446,15 @@ export class KernelEngine {
     if (this.viewed) return this.viewed;
     this.writeBack();
     const lag = this.lag;
-    return (this.viewed = flatView(
+    const dirty = this.icDirty!;
+    for (const o of this.stateOwners) this.dirtyIc(o);
+    if (lag || this.viewLagged) dirty.fill(1);
+    this.viewLagged = !!lag;
+    this.viewed = flatView(
       this.flat,
       this.components,
       this.wires,
+      dirty,
       lag && {
         wire: (wi) => lag.get(this.wireNet[wi]),
         pin: (id) => {
@@ -1405,7 +1462,9 @@ export class KernelEngine {
           return ni === undefined ? undefined : lag.get(ni);
         },
       },
-    ));
+    );
+    dirty.fill(0);
+    return this.viewed;
   }
 
   /** A full start from the objects as they stand (the engine's restart) */
@@ -1484,6 +1543,7 @@ export class KernelEngine {
         p.bits = bits;
       }
       p.value = valueOf(this.sVal[j]);
+      if (this.icDirty) this.dirtyIc(this.flat!.partOwner[this.slotOwner[j]]);
     }
     this.staleSlotN = 0;
     for (let i = 0; i < this.staleNetN; i++) {
