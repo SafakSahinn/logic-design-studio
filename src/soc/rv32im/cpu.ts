@@ -13,6 +13,7 @@
 // read (cpuTrace.ts). No allocation per instruction but the bus transactions.
 import { BYTE_ACCESS, HALF_WORD_ACCESS, READ_TRANSACTION, SocTransaction, WORD_ACCESS, WRITE_TRANSACTION, busErrorName, type SocAccess } from '../bus/transaction';
 import { CpuTrace, type CpuTraceEntry } from '../cpuTrace';
+import { mulhs32, mulhsu32, mulhu32 } from '../mulh';
 import { CSR_NAMES, decode, type Op } from './isa';
 import { formatDecoded } from './disasm';
 import { CsrFile, MIP_MEIP, MSTATUS_MIE, MSTATUS_MPIE } from './csr';
@@ -95,18 +96,6 @@ const ILLEGAL = 255;
 /** Slots of the decoded-instruction cache (direct-mapped by pc / 4) */
 const DCACHE_SIZE = 4096;
 const DCACHE_MASK = DCACHE_SIZE - 1;
-
-/** High 32 bits of the unsigned 64-bit product of two unsigned 32-bit values, exactly (16-bit limbs) */
-function mulhu32(a: number, b: number): number {
-  const a0 = a & 0xffff;
-  const a1 = a >>> 16;
-  const b0 = b & 0xffff;
-  const b1 = b >>> 16;
-  const p01 = a0 * b1;
-  const p10 = a1 * b0;
-  const mid = ((a0 * b0) >>> 16) + (p01 & 0xffff) + (p10 & 0xffff);
-  return (a1 * b1 + (p01 >>> 16) + (p10 >>> 16) + (mid >>> 16)) >>> 0;
-}
 
 export class Rv32imCore {
   /** x0..x31 (x0 always 0) */
@@ -457,12 +446,11 @@ export class Rv32imCore {
       case C_MUL:
         this.write(rd, Math.imul(a, b));
         break;
-      // the signed high products from the unsigned one: subtract the other operand for each negative one (mod 2^32)
       case C_MULH:
-        this.write(rd, mulhu32(a >>> 0, b >>> 0) - (a < 0 ? b : 0) - (b < 0 ? a : 0));
+        this.write(rd, mulhs32(a, b));
         break;
       case C_MULHSU:
-        this.write(rd, mulhu32(a >>> 0, b >>> 0) - (a < 0 ? b : 0));
+        this.write(rd, mulhsu32(a, b));
         break;
       case C_MULHU:
         this.write(rd, mulhu32(a >>> 0, b >>> 0));

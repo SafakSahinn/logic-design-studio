@@ -10,6 +10,8 @@
 // Like a core without the optional exceptions, an invalid instruction, a misaligned or failing access,
 // a division by zero and rdprs / wrprs (no shadow register sets) stop the core with a message.
 import { BYTE_ACCESS, HALF_WORD_ACCESS, READ_TRANSACTION, SocTransaction, WORD_ACCESS, WRITE_TRANSACTION, busErrorName, type SocAccess } from '../bus/transaction';
+import { CpuTrace, type CpuTraceEntry } from '../cpuTrace';
+import { mulhs32, mulhsu32, mulhu32 } from '../mulh';
 import { decode, type Decoded } from './isa';
 import { formatDecoded, jumpTarget } from './disasm';
 
@@ -27,17 +29,7 @@ export const Cause = { interrupt: 2, trap: 3 } as const;
 
 export type RunState = 'running' | 'stopped' | 'breakpoint' | 'error';
 
-export interface TraceEntry {
-  pc: number;
-  /** The fetched word; null when the fetch failed */
-  word: number | null;
-  /** Disassembly ("" when the word is not an instruction) */
-  text: string;
-  /** The instruction stopped the core with an error */
-  error: boolean;
-  /** Exception cause the instruction took (trap) */
-  trap?: number;
-}
+export type TraceEntry = CpuTraceEntry;
 
 /** Why the core stopped: i18n key in the "nios2" namespace ("halt.<name>") and its arguments */
 export interface HaltInfo {
@@ -69,6 +61,16 @@ export interface Nios2Ports {
 }
 
 const hex8 = (n: number) => '0x' + (n >>> 0).toString(16).toUpperCase().padStart(8, '0');
+
+/** Disassembly of a trace entry */
+const formatWord = (word: number, pc: number): string => {
+  const d = decode(word);
+  return d ? formatDecoded(d, pc) : '';
+};
+
+/** Slots of the decoded-instruction cache (direct-mapped by pc / 4, checked against the fetched word) */
+const DCACHE_SIZE = 4096;
+const DCACHE_MASK = DCACHE_SIZE - 1;
 
 class Halt {
   readonly info: HaltInfo;
@@ -102,8 +104,6 @@ export class Nios2Core {
   halt: HaltInfo | null = null;
   /** Register written by the last instruction, -1 if none */
   lastWritten = -1;
-  /** Newest first */
-  trace: TraceEntry[] = [];
   readonly breakpoints = new Set<number>();
   /** Last values driven on the custom-instruction outputs (null before the first custom instruction) */
   customOut: CustomRequest | null = null;
@@ -114,10 +114,19 @@ export class Nios2Core {
   cycles = 0;
   private continueAfterBreak = false;
   private readonly ports: Nios2Ports;
+  private readonly ring = new CpuTrace(TRACE_ENTRIES, formatWord);
+  private readonly dWord = new Uint32Array(DCACHE_SIZE);
+  private readonly dFilled = new Uint8Array(DCACHE_SIZE);
+  private readonly dCache: (Decoded | null)[] = new Array<Decoded | null>(DCACHE_SIZE).fill(null);
 
   constructor(ports: Nios2Ports) {
     this.ports = ports;
     this.reset();
+  }
+
+  /** The last instructions, newest first (disassembled when read) */
+  get trace(): TraceEntry[] {
+    return this.ring.entries();
   }
 
   /** Number of IRQ inputs (0..32); fewer inputs also clear the ienable bits of the removed ones */
@@ -154,7 +163,7 @@ export class Nios2Core {
     this.exception = 0;
     this.cycles = 0;
     this.lastWritten = -1;
-    this.trace = [];
+    this.ring.clear();
     this.runState = 'stopped';
     this.halt = null;
     this.continueAfterBreak = false;
@@ -187,7 +196,7 @@ export class Nios2Core {
     // the run past a breakpoint covers only the first instruction after Start, wherever the core stopped
     const pass = this.continueAfterBreak;
     this.continueAfterBreak = false;
-    if (!pass && this.breakpoints.has(this.pc)) {
+    if (!pass && this.breakpoints.size !== 0 && this.breakpoints.has(this.pc)) {
       this.runState = 'breakpoint';
       this.halt = { key: 'halt.breakpoint', args: { pc: hex8(this.pc) } };
       return false;
@@ -261,11 +270,6 @@ export class Nios2Core {
     }
   }
 
-  private addTrace(e: TraceEntry): void {
-    this.trace.unshift(e);
-    if (this.trace.length > TRACE_ENTRIES) this.trace.length = TRACE_ENTRIES;
-  }
-
   private access(type: number, address: number, data: number, access: SocAccess): SocTransaction {
     const t = new SocTransaction(type, address >>> 0, data, access, this.ports.master());
     this.ports.transact(t);
@@ -327,46 +331,62 @@ export class Nios2Core {
       if ((pc & 3) !== 0) throw new Halt({ key: 'halt.misalignedFetch', args: { pc: hex8(pc) } });
       const f = this.access(READ_TRANSACTION, pc, 0, WORD_ACCESS);
       if (f.hasError) throw new Halt({ key: 'halt.fetchError', args: { pc: hex8(pc), error: busErrorName(f.error) } });
-      word = f.readData >>> 0;
-      d = decode(word);
-      if (!d) throw new Halt({ key: 'halt.illegal', args: { pc: hex8(pc), word: hex8(word) } });
+      const w = f.readData >>> 0;
+      word = w;
+      // the decoded word of this pc, when the cache slot still holds the word just fetched
+      const slot = (pc >>> 2) & DCACHE_MASK;
+      if (this.dWord[slot] === w && this.dFilled[slot] === 1) d = this.dCache[slot];
+      else {
+        d = decode(w);
+        this.dWord[slot] = w;
+        this.dFilled[slot] = 1;
+        this.dCache[slot] = d;
+      }
+      if (!d) throw new Halt({ key: 'halt.illegal', args: { pc: hex8(pc), word: hex8(w) } });
       const trap = this.run(d, pc);
-      this.addTrace({ pc, word, text: formatDecoded(d, pc), error: false, ...(trap !== undefined ? { trap } : {}) });
+      this.ring.add(pc, w, false, trap ?? -1);
     } catch (e) {
       if (!(e instanceof Halt)) throw e;
       this.lastWritten = -1;
-      this.addTrace({ pc, word, text: d ? formatDecoded(d, pc) : '', error: true });
+      this.ring.add(pc, word, true, -1);
       this.stop('error', e.info);
     }
   }
 
+  /** A jump / taken branch target; halts when it is not word-aligned */
+  private target(pc: number, target: number): number {
+    const t = target >>> 0;
+    if ((t & 3) !== 0) throw new Halt({ key: 'halt.misalignedJump', args: { pc: hex8(pc), target: hex8(t) } });
+    return t;
+  }
+
+  private load(rb: number, address: number, size: 1 | 2 | 4, signed: boolean, pc: number): void {
+    const addr = address >>> 0;
+    if (addr % size !== 0) throw new Halt({ key: 'halt.misalignedLoad', args: { pc: hex8(pc), address: hex8(addr) } });
+    const t = this.access(READ_TRANSACTION, addr, 0, size === 4 ? WORD_ACCESS : size === 2 ? HALF_WORD_ACCESS : BYTE_ACCESS);
+    if (t.hasError) throw new Halt({ key: 'halt.loadError', args: { pc: hex8(pc), address: hex8(addr), error: busErrorName(t.error) } });
+    const v = t.readData;
+    this.write(rb, size === 4 ? v | 0 : size === 2 ? (signed ? (v << 16) >> 16 : v & 0xffff) : signed ? (v << 24) >> 24 : v & 0xff);
+  }
+
+  private store(address: number, b: number, size: 1 | 2 | 4, pc: number): void {
+    const addr = address >>> 0;
+    if (addr % size !== 0) throw new Halt({ key: 'halt.misalignedStore', args: { pc: hex8(pc), address: hex8(addr) } });
+    const data = size === 4 ? b >>> 0 : size === 2 ? b & 0xffff : b & 0xff;
+    const t = this.access(WRITE_TRANSACTION, addr, data, size === 4 ? WORD_ACCESS : size === 2 ? HALF_WORD_ACCESS : BYTE_ACCESS);
+    if (t.hasError) throw new Halt({ key: 'halt.storeError', args: { pc: hex8(pc), address: hex8(addr), error: busErrorName(t.error) } });
+  }
+
   /** Executes a decoded instruction; returns the exception cause when it trapped */
   private run(d: Decoded, pc: number): number | undefined {
-    const { op, a: ra, b: rb, c: rc, imm } = d;
+    const op = d.op;
+    const ra = d.a;
+    const rb = d.b;
+    const rc = d.c;
+    const imm = d.imm;
     const a = this.read(ra);
     const b = this.read(rb);
     let next = (pc + 4) >>> 0;
-    const jump = (target: number) => {
-      const t = target >>> 0;
-      if ((t & 3) !== 0) throw new Halt({ key: 'halt.misalignedJump', args: { pc: hex8(pc), target: hex8(t) } });
-      next = t;
-    };
-    const load = (size: 1 | 2 | 4, signed: boolean) => {
-      const addr = (a + imm) >>> 0;
-      if (addr % size !== 0) throw new Halt({ key: 'halt.misalignedLoad', args: { pc: hex8(pc), address: hex8(addr) } });
-      const t = this.access(READ_TRANSACTION, addr, 0, size === 4 ? WORD_ACCESS : size === 2 ? HALF_WORD_ACCESS : BYTE_ACCESS);
-      if (t.hasError) throw new Halt({ key: 'halt.loadError', args: { pc: hex8(pc), address: hex8(addr), error: busErrorName(t.error) } });
-      const v = t.readData;
-      this.write(rb, size === 4 ? v | 0 : size === 2 ? (signed ? (v << 16) >> 16 : v & 0xffff) : signed ? (v << 24) >> 24 : v & 0xff);
-    };
-    const store = (size: 1 | 2 | 4) => {
-      const addr = (a + imm) >>> 0;
-      if (addr % size !== 0) throw new Halt({ key: 'halt.misalignedStore', args: { pc: hex8(pc), address: hex8(addr) } });
-      const data = size === 4 ? b >>> 0 : size === 2 ? b & 0xffff : b & 0xff;
-      const t = this.access(WRITE_TRANSACTION, addr, data, size === 4 ? WORD_ACCESS : size === 2 ? HALF_WORD_ACCESS : BYTE_ACCESS);
-      if (t.hasError) throw new Halt({ key: 'halt.storeError', args: { pc: hex8(pc), address: hex8(addr), error: busErrorName(t.error) } });
-    };
-    const mulHigh = (x: bigint, y: bigint) => Number(BigInt.asIntN(32, (x * y) >> 32n));
     let trap: number | undefined;
 
     switch (op) {
@@ -410,72 +430,72 @@ export class Nios2Core {
       // ---------- loads and stores (the io variants bypass a data cache; there is none)
       case 'ldw':
       case 'ldwio':
-        load(4, true);
+        this.load(rb, a + imm, 4, true, pc);
         break;
       case 'ldh':
       case 'ldhio':
-        load(2, true);
+        this.load(rb, a + imm, 2, true, pc);
         break;
       case 'ldhu':
       case 'ldhuio':
-        load(2, false);
+        this.load(rb, a + imm, 2, false, pc);
         break;
       case 'ldb':
       case 'ldbio':
-        load(1, true);
+        this.load(rb, a + imm, 1, true, pc);
         break;
       case 'ldbu':
       case 'ldbuio':
-        load(1, false);
+        this.load(rb, a + imm, 1, false, pc);
         break;
       case 'stw':
       case 'stwio':
-        store(4);
+        this.store(a + imm, b, 4, pc);
         break;
       case 'sth':
       case 'sthio':
-        store(2);
+        this.store(a + imm, b, 2, pc);
         break;
       case 'stb':
       case 'stbio':
-        store(1);
+        this.store(a + imm, b, 1, pc);
         break;
       // ---------- branches and jumps (branch offsets count from the next instruction)
       case 'br':
-        jump(pc + 4 + imm);
+        next = this.target(pc, pc + 4 + imm);
         break;
       case 'beq':
-        if (a === b) jump(pc + 4 + imm);
+        if (a === b) next = this.target(pc, pc + 4 + imm);
         break;
       case 'bne':
-        if (a !== b) jump(pc + 4 + imm);
+        if (a !== b) next = this.target(pc, pc + 4 + imm);
         break;
       case 'bge':
-        if (a >= b) jump(pc + 4 + imm);
+        if (a >= b) next = this.target(pc, pc + 4 + imm);
         break;
       case 'blt':
-        if (a < b) jump(pc + 4 + imm);
+        if (a < b) next = this.target(pc, pc + 4 + imm);
         break;
       case 'bgeu':
-        if (a >>> 0 >= b >>> 0) jump(pc + 4 + imm);
+        if (a >>> 0 >= b >>> 0) next = this.target(pc, pc + 4 + imm);
         break;
       case 'bltu':
-        if (a >>> 0 < b >>> 0) jump(pc + 4 + imm);
+        if (a >>> 0 < b >>> 0) next = this.target(pc, pc + 4 + imm);
         break;
       case 'call':
-        jump(jumpTarget(pc, imm));
+        next = this.target(pc, jumpTarget(pc, imm));
         this.write(31, pc + 4);
         break;
       case 'jmpi':
-        jump(jumpTarget(pc, imm));
+        next = this.target(pc, jumpTarget(pc, imm));
         break;
       case 'callr':
-        jump(a);
+        next = this.target(pc, a);
         this.write(31, pc + 4);
         break;
       case 'jmp':
       case 'ret':
-        jump(a);
+        next = this.target(pc, a);
         break;
       case 'nextpc':
         this.write(rc, pc + 4);
@@ -488,7 +508,7 @@ export class Nios2Core {
         break;
       case 'eret':
         this.status = this.estatus;
-        jump(a); // ea
+        next = this.target(pc, a); // ea
         break;
       case 'break':
         this.bstatus = this.status;
@@ -498,7 +518,7 @@ export class Nios2Core {
         break;
       case 'bret':
         this.status = this.bstatus;
-        jump(a); // ba
+        next = this.target(pc, a); // ba
         break;
       case 'rdctl':
         this.write(rc, this.readControl(imm));
@@ -551,13 +571,13 @@ export class Nios2Core {
         this.write(rc, Math.imul(a, b));
         break;
       case 'mulxss':
-        this.write(rc, mulHigh(BigInt(a), BigInt(b)));
+        this.write(rc, mulhs32(a, b));
         break;
       case 'mulxuu':
-        this.write(rc, mulHigh(BigInt(a >>> 0), BigInt(b >>> 0)));
+        this.write(rc, mulhu32(a >>> 0, b >>> 0));
         break;
       case 'mulxsu':
-        this.write(rc, mulHigh(BigInt(a), BigInt(b >>> 0)));
+        this.write(rc, mulhsu32(a, b));
         break;
       case 'div':
       case 'divu':
