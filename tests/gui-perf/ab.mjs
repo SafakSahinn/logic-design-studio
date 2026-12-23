@@ -3,7 +3,7 @@
 //   node tests/gui-perf/ab.mjs <rounds> <game[,game...]> <label=switches> [<label=switches> ...] [-- <run.mjs options>]
 //   node tests/gui-perf/ab.mjs 3 blocks,brick base= semi="--js-flags=--max-semi-space-size=32" -- --trace
 //
-// Each round runs every variant once per game, interleaved (A B A B ...), so that a machine whose load drifts
+// Each round runs every variant once per game, interleaved (A B, B A, A B ...), so that a machine whose load drifts
 // affects all variants alike. Each run is `run.mjs <game> --json --electron-args=<switches>`. Prints every run and
 // the medians, with the spread of the real clock rate.
 import { spawnSync } from 'node:child_process';
@@ -27,7 +27,8 @@ const BASE_PORT = Number(process.env.AB_PORT ?? 9411);
 let run = 0;
 const res = {};
 for (let r = 0; r < Number(rounds); r++) {
-  for (const v of variants) {
+  // (the variants in order in even rounds, reversed in odd ones, so a load that rises or falls does not favour one)
+  for (const v of r % 2 ? [...variants].reverse() : variants) {
     for (const g of games) {
       const port = BASE_PORT + (run++ % 20);
       const a = ['tests/gui-perf/run.mjs', g, '--json', `--port=${port}`, ...passThrough];
