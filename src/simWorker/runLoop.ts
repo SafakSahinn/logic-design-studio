@@ -389,6 +389,13 @@ export class SimRunLoop {
     for (const r of this.rates) r.ticks = 0;
   }
 
+  /** Each rate's time since its last tick at real time `now` (ms), at most its half period (a tick owed is let go) */
+  private phasesAt(now: number): Record<string, number> {
+    const phases: Record<string, number> = {};
+    for (const r of this.rates) phases[r.hz] = Math.min(r.half, Math.max(0, now - (r.due - r.half)));
+    return phases;
+  }
+
   private maybePost(): void {
     if (!this.runner || !this.base) return;
     // One snapshot in flight goes at once; a second (taken while the page shows the first) only a frame apart
@@ -417,6 +424,7 @@ export class SimRunLoop {
       steps: this.lineSteps,
       ran: this.steps - this.stepsAtStart,
       delta,
+      phases: this.phasesAt(this.postedAt),
       fastFallback: this.fastFallback,
       edits: [this.inputEdits, this.fullEdits],
       fullWhy: this.fullWhy,

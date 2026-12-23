@@ -30,6 +30,7 @@ import {
   type SimulationSettings,
 } from '../utils/simulationSettings';
 import { MAX_PART_DELAY, parseDelayInput, partDelayDefaults, withPartDelay } from '../utils/partDelay';
+import { moveJoinsNets } from '../utils/moveNetGuard';
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import type {
@@ -1391,6 +1392,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         }
       );
       simWorkerSessionRef.current = session;
+      // (the page's phase record: one object for the whole life of the page, kept up to date in place)
+      const pagePhases = clockPhaseRef.current;
       let shown = requestAnimationFrame(function show(now) {
         shown = requestAnimationFrame(show);
         session.frame({ components: shownComponentsRef.current, wires: wiresRef.current }, now);
@@ -1399,6 +1402,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         cancelAnimationFrame(shown);
         simWorkerSessionRef.current = null;
         session.end();
+        // The next run (here or in the worker) goes on from the phases of the circuit shown, not from the start's
+        if (session.phases) Object.assign(pagePhases, session.phases);
         noteClockLag(null);
       };
     }
@@ -2993,7 +2998,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       if (didMove && dragStartSnapshotRef.current) {
         const initialComps = dragStartSnapshotRef.current.components;
         const initialWires = dragStartSnapshotRef.current.wires;
-        recordHistory(initialComps, initialWires);
 
         const finalCoords = pendingDragCoordsRef.current || getCanvasCoords(e);
         const offsets = dragGroupOffsetsRef.current;
@@ -3015,9 +3019,17 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             : initialWires;
 
         const repaired = repairWires(translatedWires, finalComps);
-        const sim = runSim(finalComps, repaired);
-        setComponents(sim.components);
-        setWires(sim.wires);
+        if (moveJoinsNets({ components: initialComps, wires: initialWires }, { components: finalComps, wires: repaired }, new Set(movedCompDeltas.keys()))) {
+          // No route keeps the moved pins off the nets they landed on: the parts stay where they were
+          setComponents(initialComps);
+          setWires(initialWires);
+          showToast(tc('toast.moveWouldJoinNets'));
+        } else {
+          recordHistory(initialComps, initialWires);
+          const sim = runSim(finalComps, repaired);
+          setComponents(sim.components);
+          setWires(sim.wires);
+        }
       } else {
         setWires((prev) => {
           const repaired = repairWires(prev, components);

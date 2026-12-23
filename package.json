@@ -45,6 +45,7 @@
     "test:clock-custom-unit": "node tests/clock-custom/unit.mjs",
     "test:perf": "node tests/perf/run.mjs",
     "test:sim-worker": "node tests/sim-worker/run.mjs",
+    "test:move-nets": "node tests/move-nets/run.mjs",
     "test:media-convert": "node tests/media-convert/run.mjs",
     "guide:shots": "node docs/guide/tools/shots.mjs",
     "guide:pdf": "node docs/guide/tools/build.mjs",

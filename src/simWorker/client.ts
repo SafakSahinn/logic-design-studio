@@ -8,7 +8,7 @@
 //     change React has not shown yet (they leave a list that is not the base as it is).
 // One worker serves every run (its bundle and compiled code load once); a session is one run of the clock.
 import { diffLists, applyLists, type CircuitLists } from './delta';
-import type { ClockLagEntry, FromWorker, ToWorker } from './protocol';
+import { phasesAfter, type ClockLagEntry, type FromWorker, type ToWorker } from './protocol';
 import type { SimulationOptions } from '../utils/circuitEngine';
 import type { CircuitComponentInstance, CustomSubcircuit } from '../types/circuit';
 import { inboxCopy, onInbox } from '../terminal/inbox';
@@ -91,6 +91,8 @@ export interface SimWorkerStart {
   phases: Record<string, number>;
 }
 
+type Snapshot = Extract<FromWorker, { type: 'snapshot' }>;
+
 export class SimWorkerSession {
   private epoch: number;
   private mirror: { lists: CircuitLists; seq: number };
@@ -119,6 +121,12 @@ export class SimWorkerSession {
   private ran = 0;
   /** The IC library's version the worker has */
   private library: number;
+  /** The last snapshot the page showed (null before the first): its clock phases are left to the page */
+  private shownSnap: Snapshot | null = null;
+  /** When each snapshot came (the page's time) */
+  private readonly cameAt = new WeakMap<Snapshot, number>();
+  /** When the run ended (the page's time) */
+  private endedAt: number | undefined;
   /** Snapshots shown and edits posted (tests, measurements) */
   shown = 0;
   edits = 0;
@@ -189,7 +197,10 @@ export class SimWorkerSession {
         this.workerEdits = m.edits;
         if (m.fullWhy) stats.fullWhy = m.fullWhy;
       }
-      if (m.epoch === this.epoch) this.pending.push(m);
+      if (m.epoch === this.epoch) {
+        this.cameAt.set(m, performance.now());
+        this.pending.push(m);
+      }
       return;
     }
     if (m.epoch === this.epoch || m.epoch === -1) {
@@ -217,6 +228,7 @@ export class SimWorkerSession {
       if ((w.applied && !overridden) || (shown.components === w.made.components && shown.wires === w.made.wires)) {
         this.mirror = { lists: w.made, seq: w.snap.seq };
         if (w.snap.full) this.whole = w.made;
+        this.shownSnap = w.snap;
         this.post({ type: 'ack', epoch: this.epoch, seq: w.snap.seq });
       } else if (overridden) {
         this.post({ type: 'ack', epoch: this.epoch, seq: w.snap.seq });
@@ -261,6 +273,7 @@ export class SimWorkerSession {
     if (next.components === base.components && next.wires === base.wires) {
       this.mirror = { lists: base, seq: snap.seq };
       if (snap.full) this.whole = base;
+      this.shownSnap = snap;
       this.post({ type: 'ack', epoch: this.epoch, seq: snap.seq });
       return;
     }
@@ -269,6 +282,17 @@ export class SimWorkerSession {
     this.shown++;
     stats.shown++;
     this.cb.apply(next, base, (on) => (waiting.applied = on));
+  }
+
+  /**
+   * The clock phases (ms since each rate's last tick) of the circuit the page shows, as the worker's run left them and
+   * on to the run's end (or now): null when no snapshot was shown (the start's phases still hold)
+   */
+  get phases(): Record<string, number> | null {
+    // (a snapshot React took but the next frame has not acked yet is the one shown)
+    const snap = this.waiting?.applied ? this.waiting.snap : this.shownSnap;
+    if (!snap) return null;
+    return phasesAfter(snap.phases, (this.endedAt ?? performance.now()) - (this.cameAt.get(snap) ?? performance.now()));
   }
 
   /**
@@ -291,10 +315,11 @@ export class SimWorkerSession {
     return sameLists(shown, this.mirror.lists) ? this.whole : null;
   }
 
-  /** The run ends: the worker stops (it keeps nothing of the run) */
+  /** The run ends: the worker stops (it keeps nothing of the run); `phases` still reads after it */
   end(): void {
     if (this.ended) return;
     this.ended = true;
+    this.endedAt = performance.now();
     if (SimWorkerSession.running === this) SimWorkerSession.running = null;
     // The list the page shows (a snapshot handed to React counts as shown): the worker's final snapshot goes on it
     if (!this.refusedRun) {

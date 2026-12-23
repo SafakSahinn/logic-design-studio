@@ -57,6 +57,7 @@
   },
   "toast": {
     "statsCopied": "Circuit statistics report copied to the clipboard",
+    "moveWouldJoinNets": "The part was not moved there: one of its pins would short to another net (its wire could not be routed around it)",
     "restoredDropped": "Your previous session was restored ({{droppedParts}} unknown parts skipped: the old version's fixed 4-bit parts and the 16x16 RGB matrix are gone, use the adjustable parts and RGB Video instead{{memSuffix}}).",
     "restoredNote": "Your previous session was restored ({{memNote}}).",
     "restored": "Your previous session was restored automatically.",
