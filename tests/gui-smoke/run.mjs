@@ -6,8 +6,8 @@
 //     nothing changed it flips an input switch while running and looks again. The UART / keyboard terminals must show
 //     their text. Stops the clock and checks the run button says so.
 //   - a preset with no clock: flips its switches (presses its buttons) one at a time until a shown part changes.
-//   - a preset with ICs: double-clicks the first IC on the canvas (the IC's own sheet opens with its parts) and goes
-//     back to the preset's sheet.
+//   - a preset with ICs: double-clicks the first IC on the canvas (the IC's own sheet opens with its parts, framed on
+//     them) and goes back to the preset's sheet (in the view it had).
 //   - exports a PNG and an SVG (caught at the download link: a decodable PNG, an SVG that parses, both non-empty).
 //   - a clocked preset again with Preferences > Performance > simulation worker on, in fast mode: the worker must show
 //     snapshots, refuse nothing, and the shown parts must change.
@@ -353,6 +353,8 @@ try {
       if (p.ics.length) {
         const tabs0 = await c.ev(`document.querySelectorAll('[data-sheet-tab]').length`);
         const home = await c.ev(`document.querySelector('[data-sheet-tab]')?.dataset.sheetTab ?? null`);
+        // Where the preset sheet's parts sit on screen: going back to it gives back its view
+        const homeAt = await c.ev(`(()=>{const g=document.querySelector('svg [data-comp-id="${p.ics[0]}"]'); if(!g) return null; const r=g.getBoundingClientRect(); return Math.round(r.x)+','+Math.round(r.y)})()`);
         const icId = await c.ev(`(()=>{const g=[...document.querySelectorAll('svg [data-comp-type="subcircuit"]')].find(g=>!g.parentElement.closest('[data-comp-id]')); if(!g) return null; g.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,button:0})); return g.dataset.compId})()`);
         if (!icId) fail('no IC drawn to open');
         else {
@@ -362,10 +364,18 @@ try {
           const active = await c.ev(`document.querySelector('[data-sheet-tab][data-sheet-active="true"]')?.dataset.sheetTab ?? null`);
           if (!(tabs1 > tabs0) || !(inner > 0) || active === home) fail(`IC ${icId} did not open (sheets ${tabs0}->${tabs1}, active ${active}, parts ${inner})`);
           else await shot(`${LANG}-${p.id}-ic.jpg`);
+          // The IC's sheet opens framed on its parts: the middle of the canvas falls inside the box of the parts shown
+          const framed = await c.ev(`(()=>{const v=document.querySelector('[data-canvas-container]').getBoundingClientRect(); let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,n=0;
+            for (const g of document.querySelectorAll('svg [data-comp-id]')) { if (g.parentElement.closest('[data-comp-id]')) continue; const r=g.getBoundingClientRect(); if (!(r.width>0)) continue;
+              if (r.right<v.left||r.left>v.right||r.bottom<v.top||r.top>v.bottom) continue; n++; x0=Math.min(x0,r.left); y0=Math.min(y0,r.top); x1=Math.max(x1,r.right); y1=Math.max(y1,r.bottom); }
+            const cx=(v.left+v.right)/2, cy=(v.top+v.bottom)/2; return n>0 && cx>x0-40 && cx<x1+40 && cy>y0-40 && cy<y1+40})()`);
+          if (!framed) fail(`IC ${icId} sheet not framed on its parts`);
           await c.ev(`(()=>{document.querySelector('[data-sheet-tab="${home}"]')?.click(); return 1})()`);
           await sleep(1000);
           const back = await c.ev(`document.querySelectorAll('svg [data-comp-id]').length`);
           if (!(back > 0)) fail('preset sheet empty after the IC');
+          const backAt = await c.ev(`(()=>{const g=document.querySelector('svg [data-comp-id="${p.ics[0]}"]'); if(!g) return null; const r=g.getBoundingClientRect(); return Math.round(r.x)+','+Math.round(r.y)})()`);
+          if (homeAt && backAt !== homeAt) fail(`preset sheet's view not given back after the IC (${homeAt} -> ${backAt})`);
         }
       }
       for (const kind of ['png', 'svg']) {

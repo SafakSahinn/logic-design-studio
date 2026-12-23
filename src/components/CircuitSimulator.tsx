@@ -692,6 +692,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Zoom & Pan Viewport State (Canvas Navigation)
   const [zoom, setZoom] = useState<number>(1);
   const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  /** Each sheet's zoom and pan while another one is shown (this session only: not saved with the project) */
+  const sheetViewsRef = useRef(new Map<string, { zoom: number; pan: { x: number; y: number } }>());
   const [isPanning, setIsPanning] = useState<boolean>(false);
   const [canvasMode, setCanvasMode] = useState<'select' | 'pan'>('select');
   const panStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -3727,6 +3729,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             return { ...up, components: up.components.map(updatePinPositions) };
           });
           setSheets(loadedSheets);
+          sheetViewsRef.current.clear();
           setFpgaMappings(readSheetMappings(json.fpgaMappings, loadedSheets.map((s) => s.id)));
           applySimSettings(readSimulationSettings(json.simulation));
           setClockHz(readClockHz(json.clockHz));
@@ -3760,6 +3763,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             wires: sim.wires,
           };
           setSheets([defaultSheet]);
+          sheetViewsRef.current.clear();
           setFpgaMappings({});
           setActiveSheetId('sheet_1');
           setComponents(sim.components);
@@ -3855,6 +3859,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     if (targetSheetId === activeSheetId) return;
     const target = added?.id === targetSheetId ? added : sheets.find((s) => s.id === targetSheetId);
     if (!target) return;
+    // The view goes with its sheet: the one left keeps its zoom and pan, the one opened gets back its own or, opened
+    // for the first time (an IC's sheet), is framed on its parts as a circuit is on open
+    sheetViewsRef.current.set(activeSheetId, { zoom, pan: panOffset });
+    const view = sheetViewsRef.current.get(targetSheetId);
 
     // Persist current active sheet before switching
     setSheets((prev) =>
@@ -3866,6 +3874,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const sim = runSim(refreshedComps, target.wires);
     setComponents(sim.components);
     setWires(sim.wires);
+    if (view) {
+      setZoom(view.zoom);
+      setPanOffset(view.pan);
+    } else requestAnimationFrame(() => frameCircuit(sim.components));
     // Notes belong to their sheet (otherwise the sync effect would copy this sheet's notes onto the target)
     setAnnotations(target.annotations || []);
     setSelectedAnnotationId(null);
@@ -5258,6 +5270,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const sim = runSim(refreshedComps, repaired);
     setComponents(sim.components);
     setWires(sim.wires);
+    // (views kept for other sheets belonged to the circuit before)
+    sheetViewsRef.current.clear();
     requestAnimationFrame(() => frameCircuit(sim.components));
     // The old circuit's notes would float over the preset (undo brings them back with the old circuit)
     setAnnotations([]);
