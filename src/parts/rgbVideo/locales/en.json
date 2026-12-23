@@ -56,6 +56,14 @@
     "videoScale": {
       "label": "Scale",
       "title": "How many grid units square a pixel is on the screen (1-8); at a large resolution the body grows very large"
+    },
+    "videoFrameLatch": {
+      "label": "Frame latch",
+      "title": "Adds an FR (frame) input, like a real vsync: pixels are still painted with CLK / WE, but the screen shows the image copied on FR's last rising edge, so a frame being drawn never shows half done (no tearing). Until the first FR edge (and after loading a file: the shown frame is not saved) the screen shows the painted image. RST blackens the shown frame too",
+      "options": {
+        "on": "On",
+        "off": "Off"
+      }
     }
   },
   "body": {
@@ -72,6 +80,7 @@
     "resetSync": "with the clock",
     "resetAsync": "asynchronous",
     "comment": "{{label}}: {{width}}x{{height}} screen outside ({{model}}); RST/CK/WE/X/Y/DATA output ports (a pixel is written on the rising edge of CK while WE = 1, RST {{reset}})",
-    "warning": "{{label}}: the RGB Video has no HDL counterpart; RST / CK / WE / X / Y / DATA became output ports, an outside driver (a VGA / HDMI controller with a frame buffer) must show the picture."
+    "warning": "{{label}}: the RGB Video has no HDL counterpart; RST / CK / WE / X / Y / DATA became output ports, an outside driver (a VGA / HDMI controller with a frame buffer) must show the picture.",
+    "frameComment": "{{label}}: frame latch on; FR is an output port too, the outside driver shows the frame buffer copied on FR's rising edge (double buffering)"
   }
 }

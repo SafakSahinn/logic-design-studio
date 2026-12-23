@@ -1,14 +1,16 @@
 // The RGB video on the compiled kernel (v2.0 A-1c-5b): its simulate (index.tsx) on bit planes.
 //
 // As the RAM (shared/ramKernel.ts), the part keeps a private copy of its state, written in the order simulate writes
-// it (videoX, videoY, videoData, lastClk, videoPages), so that writeState can put it back key by key in that order.
+// it (videoX, videoY, videoData, lastClk, lastFr, videoPages, videoShown), so that writeState can put it back key by key in that order.
 // The pixels stay in the videoPages dict of fixed-size pages, copied by the part itself before it first writes them
 // (its own copy on write, apart from pages.ts's epochs, which the kernel does not release): once writeState has
 // handed them out (the runner's copies share them), they are copied again before the next write.
 //
 // eval() says the state changed exactly when the engine sees it change (stateChanged in circuitEngine.ts): videoX,
 // videoY, videoData or lastClk new or different, a pixel written (only when its colour differs: videoWrite skips the
-// same colour), or a reset that sets videoPages to undefined where it was a dict or was missing.
+// same colour), or a reset that sets videoPages to undefined where it was a dict or was missing. With the frame latch,
+// lastFr new or different, and videoShown set to another dict (or null) than it held: the latch shares the pages
+// dict, which is handed out then (the next write copies it, as the engine's releasePages makes it do).
 import type { CircuitComponentInstance } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
 import { BIT_E, BIT_Z, readBit, widthMask, type BitCode, type KernelIo, type KernelPart, type KernelValues } from '../../kernel/types';
@@ -55,7 +57,8 @@ export function compileVideo(comp: CircuitComponentInstance, k: KernelValues, io
   const clkNet = levelPin('clk', true);
   const rstNet = levelPin('rst');
   const weNet = levelPin('we');
-  if (!ok || clkNet === null) return undefined;
+  const frNet = cfg.frame ? levelPin('fr', true) : null;
+  if (!ok || clkNet === null || (cfg.frame && frNet === null)) return undefined;
 
   const value = (pin: { net: number; mask: number } | null): number => {
     if (!pin) return 0;
@@ -121,12 +124,30 @@ export function compileVideo(comp: CircuitComponentInstance, k: KernelValues, io
       const prev = st.lastClk;
       if (set('lastClk', clk)) changed = true;
       const tick = prev === undefined || (prev === 0 && clk === 1);
+      let frEdge = false;
+      if (frNet !== null) {
+        const fr = codeValue(readBit(k, frNet));
+        frEdge = st.lastFr === 0 && fr === 1;
+        if (set('lastFr', fr)) changed = true;
+      }
       const rst = isOne(rstNet);
       if (tick && isOne(weNet)) {
         if (x >= 0 && x < cfg.width && y >= 0 && y < cfg.height && write(y * cfg.width + x, videoRgb(cfg.color, data))) changed = true;
-        if (cfg.reset === 'sync' && rst && blacken()) changed = true;
+        if (cfg.reset === 'sync' && rst) {
+          if (blacken()) changed = true;
+          if (cfg.frame && set('videoShown', null)) changed = true;
+        }
       }
-      if (cfg.reset === 'async' && rst && st.videoPages && blacken()) changed = true;
+      if (cfg.reset === 'async' && rst) {
+        if (st.videoPages && blacken()) changed = true;
+        if (cfg.frame && st.videoShown !== null && set('videoShown', null)) changed = true;
+      }
+      if (frEdge) {
+        if (set('videoShown', pages ?? null)) changed = true;
+        // the shown image shares the pages: the next write copies them
+        dictOwned = false;
+        owned.clear();
+      }
       return changed;
     },
     writeState(state) {

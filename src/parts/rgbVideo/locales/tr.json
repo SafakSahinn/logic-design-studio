@@ -56,6 +56,14 @@
     "videoScale": {
       "label": "Ölçek",
       "title": "Bir pikselin ekranda kaç birim kare olduğu (1-8); büyük çözünürlükte gövde çok büyür"
+    },
+    "videoFrameLatch": {
+      "label": "Kare mandalı",
+      "title": "Gerçek bir vsync gibi FR (kare) girişi ekler: pikseller yine CLK / WE ile boyanır, ama ekran FR'nin son yükselen kenarında kopyalanan görüntüyü gösterir; çizilmekte olan kare hiçbir zaman yarım görünmez (yırtılma olmaz). İlk FR kenarına kadar (ve dosya açıldıktan sonra: gösterilen kare kaydedilmez) ekran boyanan görüntüyü gösterir. RST gösterilen kareyi de siyaha döndürür",
+      "options": {
+        "on": "Açık",
+        "off": "Kapalı"
+      }
     }
   },
   "body": {
@@ -72,6 +80,7 @@
     "resetSync": "saatle",
     "resetAsync": "asenkron",
     "comment": "{{label}}: {{width}}x{{height}} ekran dışarıda ({{model}}); RST/CK/WE/X/Y/DATA çıkış portu (piksel CK'nin yükselen kenarında WE = 1 iken yazılır, RST {{reset}})",
-    "warning": "{{label}}: RGB Video'nun HDL karşılığı yok; RST / CK / WE / X / Y / DATA çıkış portu oldu, görüntüyü harici bir sürücü (çerçeve tamponlu VGA / HDMI denetleyicisi) göstermeli."
+    "warning": "{{label}}: RGB Video'nun HDL karşılığı yok; RST / CK / WE / X / Y / DATA çıkış portu oldu, görüntüyü harici bir sürücü (çerçeve tamponlu VGA / HDMI denetleyicisi) göstermeli.",
+    "frameComment": "{{label}}: kare mandalı açık; FR de çıkış portu oldu, harici sürücü FR'nin yükselen kenarında kopyalanan çerçeve tamponunu göstermeli (çift tamponlama)"
   }
 }

@@ -6,6 +6,7 @@ import type { CircuitComponentInstance } from '../../types/circuit';
 import { bitsToNumber, numberToBits, type SignalValue } from '../../types/logic';
 import { partNamespace, registerPart, type PartAttrEdit } from '../registry';
 import { PixelScreen } from '../pixelScreen';
+import { releasePages } from '../shared/pages';
 import { paintVideo } from './draw';
 import { compileVideo } from './kernel';
 import { PART_ID } from './id';
@@ -24,6 +25,7 @@ import {
   videoPinKey,
   videoPinPoints,
   videoRgb,
+  videoShownPages,
   videoSize,
   videoWrite,
   type VideoConfig,
@@ -44,7 +46,7 @@ function reconfigure(c: CircuitComponentInstance, patch: Partial<VideoConfig>): 
   let next = configureVideoPins(c, patch);
   // a new size picks the matching list entry again
   if (('width' in patch || 'height' in patch) && next.state.videoCustom) next = { ...next, state: { ...next.state, videoCustom: undefined } };
-  if (!('width' in patch || 'height' in patch || 'scale' in patch || 'color' in patch)) return { comp: next, stateOnly: true };
+  if (!('width' in patch || 'height' in patch || 'scale' in patch || 'color' in patch || 'frame' in patch)) return { comp: next, stateOnly: true };
   return { comp: next };
 }
 
@@ -84,7 +86,8 @@ registerPart({
     const px = 2 * cfg.scale;
     const SW = px * cfg.width;
     const SH = px * cfg.height;
-    const pages = comp.state.videoPages;
+    // with the frame latch, the image latched at the last FR edge (until the first one, the painted one)
+    const pages = videoShownPages(comp);
     const vx = comp.state.videoX ?? -1;
     const vy = comp.state.videoY ?? -1;
     const showCursor = cfg.cursor && vx >= 0 && vx < cfg.width && vy >= 0 && vy < cfg.height;
@@ -119,6 +122,7 @@ registerPart({
         {label('x', 'X')}
         {label('y', 'Y')}
         {label('data', 'DATA')}
+        {cfg.frame && label('fr', 'FR')}
         <title>{t('body.title', { width: cfg.width, height: cfg.height, model, scale: cfg.scale, x: vx < 0 ? '?' : vx, y: vy < 0 ? '?' : vy })}</title>
       </g>
     );
@@ -171,12 +175,21 @@ registerPart({
       get: (c) => getVideoConfig(c).scale,
       set: (c, v) => reconfigure(c, { scale: Number(v) }),
     },
+    {
+      key: 'videoFrameLatch',
+      kind: 'buttons',
+      options: (['on', 'off'] as const).map((value) => ({ value, labelKey: `attributes.videoFrameLatch.options.${value}` })),
+      get: (c) => (getVideoConfig(c).frame ? 'on' : 'off'),
+      set: (c, v) => reconfigure(c, { frame: v === 'on' }),
+    },
   ],
   // Video.propagate: X, Y and DATA are read every run (an undefined value is -1, an unwired end reads NIL = 0) and
   // kept for the cursor. State.tick counts a run as a rising edge when there is no previous clock level (a new State:
   // first run, new size) or the clock went 0 -> 1; on it, WE = 1 paints the pixel (outside the screen nothing
   // happens), and with synchronous reset RST = 1 then blackens the screen. Asynchronous reset: RST = 1 blackens it on
-  // every run.
+  // every run. Frame latch (ours, off by default): FR is read every run like CLK; a 0 -> 1 change (not the first run)
+  // copies the painted image to the shown one after this run's write and reset, so a pixel written on the same edge
+  // is in the frame. RST blackens the shown image too (the screen goes black at once either way).
   simulate(comp, ctx) {
     const at = (k: string) => comp.inputs.findIndex((p) => videoPinKey(comp, p) === k);
     const cfg = getVideoConfig(comp);
@@ -201,12 +214,35 @@ registerPart({
     const prev = comp.state.lastClk;
     comp.state.lastClk = clk;
     const tick = prev === undefined || (prev === 0 && clk === 1);
+    let frEdge = false;
+    if (cfg.frame) {
+      const fr = ctx.readBits(at('fr'), 1)[0];
+      frEdge = comp.state.lastFr === 0 && fr === 1;
+      comp.state.lastFr = fr;
+    }
     const rst = level('rst') === 1;
     if (tick && level('we') === 1) {
       if (x >= 0 && x < cfg.width && y >= 0 && y < cfg.height) videoWrite(comp, y * cfg.width + x, videoRgb(cfg.color, data));
-      if (cfg.reset === 'sync' && rst) comp.state.videoPages = undefined;
+      if (cfg.reset === 'sync' && rst) {
+        comp.state.videoPages = undefined;
+        if (cfg.frame) comp.state.videoShown = null;
+      }
     }
-    if (cfg.reset === 'async' && rst && comp.state.videoPages) comp.state.videoPages = undefined;
+    if (cfg.reset === 'async' && rst) {
+      if (comp.state.videoPages) comp.state.videoPages = undefined;
+      if (cfg.frame && comp.state.videoShown !== null) comp.state.videoShown = null;
+    }
+    if (frEdge) {
+      // the shown image shares the painted pages: they are released so the next write copies them first
+      comp.state.videoShown = comp.state.videoPages ?? null;
+      releasePages();
+    }
+  },
+  // Test vectors start from power-on: the screen shows the painted image again until the next FR edge
+  resetState(comp) {
+    if (!getVideoConfig(comp).frame) return;
+    delete comp.state.videoShown;
+    delete comp.state.lastFr;
   },
   // The compiled kernel runs the same rules on bit planes (kernel.ts)
   kernel: { compile: compileVideo },
@@ -253,18 +289,21 @@ registerPart({
     outPort('rst', 1, ctrl('rst'));
     outPort('clk', 1, ctrl('clk'));
     outPort('we', 1, ctrl('we'));
+    // the frame latch's FR goes out like CLK: the outside driver swaps its frame buffers on its rising edge
+    if (cfg.frame) outPort('fr', 1, ctrl('fr'));
     for (const k of ['x', 'y', 'data']) {
       const { w, rhs } = word(k);
       outPort(k, w, rhs);
     }
     const model = VIDEO_COLOR_MODELS.find((m) => m.id === cfg.color)!;
     ctx.comment(t('hdl.comment', { label, width: cfg.width, height: cfg.height, model: model.circ, reset: t(cfg.reset === 'sync' ? 'hdl.resetSync' : 'hdl.resetAsync') }));
+    if (cfg.frame) ctx.comment(t('hdl.frameComment', { label }));
     ctx.warn(t('hdl.warning', { label }), true);
   },
   chrono: {
     // the data and strobe lines the circuit gives it, read like an LED bar
     rows: (comp, name) =>
-      (['x', 'y', 'data', 'we', 'rst'] as const).map((k) => {
+      (getVideoConfig(comp).frame ? ['x', 'y', 'data', 'we', 'rst', 'fr'] : ['x', 'y', 'data', 'we', 'rst']).map((k) => {
         const p = comp.inputs.find((q) => videoPinKey(comp, q) === k);
         const w = p?.width ?? 1;
         const value = w > 1 ? (p?.bits ? [...p.bits] : Array<SignalValue>(w).fill('X')) : p?.value ?? 'Z';

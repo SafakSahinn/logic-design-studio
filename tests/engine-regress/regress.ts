@@ -38,6 +38,8 @@ import { generateExhaustiveTestVector, runCircuitTestbench } from '../../src/uti
 import { te } from '../../src/utils/engineText';
 import { createKernelRunner } from '../../src/kernel/engine';
 import { handCopies } from '../../src/utils/handedCopies';
+import { configureVideoPins, videoPinKey, videoPixel, videoShownPages } from '../../src/parts/rgbVideo/model';
+import { projectReplacer } from '../../src/utils/projectCodec';
 import { DEFAULT_SIMULATION_SETTINGS, readSimulationSettings, simulationOptionsOf } from '../../src/utils/simulationSettings';
 import type { CircuitComponentInstance as C, CircuitWire as W, CustomSubcircuit } from '../../src/types/circuit';
 
@@ -1740,6 +1742,45 @@ function sharingProblem(prev: { components: C[]; wires: W[] }, next: { component
     if (shared < circuits * 3) errors.push(`hand-out sharing: only ${shared} parts handed out again as the same object after a run, in ${circuits} circuits`);
     if (process.env.LDS_WARM_LOG) console.log(`hand-out sharing: ${circuits} circuits, ${ran} with a run, ${warmFromHand} warm from a hand-out, ${shared} parts shared after a run`);
   }
+}
+
+// ---- RGB video frame latch: the screen shows the image copied on FR's rising edge (the reference simulate, driven
+// by hand; the kernel is held to it by kernel-diff) ----
+{
+  const def = allParts().find((p) => p.id === 'rgbVideo')!;
+  let v = configureVideoPins(createComponentInstance('rgbVideo' as never, 0, 0), { width: 4, height: 4, frame: true });
+  const keys = v.inputs.map((p) => videoPinKey(v, p));
+  const fail = (m: string) => errors.push(`rgbVideo frame latch: ${m}`);
+  if (keys.join() !== 'rst,clk,we,x,y,data,fr') fail(`pins ${keys.join()}`);
+  const pins: Record<string, number> = { rst: 0, clk: 0, we: 1, x: 0, y: 0, data: 0, fr: 0 };
+  const step = (set: Record<string, number>) => {
+    Object.assign(pins, set);
+    const ctx = {
+      isConnected: () => true,
+      readBits: (i: number, w: number) => Array.from({ length: w }, (_, b) => ((pins[keys[i]] >>> b) & 1) as SignalValue),
+    };
+    def.simulate!(v, ctx as never);
+  };
+  const shown = (x: number) => videoShownPages(v)?.['0']?.[x] ?? 0;
+  step({});
+  step({ x: 0, data: 0xff0000, clk: 1 });
+  if (shown(0) !== 0xff0000) fail('before the first FR edge the painted image is not shown');
+  step({ clk: 0, fr: 1 });
+  step({ fr: 0 });
+  step({ x: 1, data: 0x00ff00, clk: 1 });
+  step({ clk: 0 });
+  if (shown(0) !== 0xff0000 || shown(1) !== 0) fail(`after the latch a new pixel shows before FR (${shown(1)})`);
+  if (videoPixel(v, 1, 0) !== 0x00ff00) fail('the pixel was not painted');
+  step({ fr: 1 });
+  if (shown(1) !== 0x00ff00) fail('FR edge did not show the new pixel');
+  step({ rst: 1 });
+  if (shown(0) !== 0 || videoPixel(v, 0, 0) !== 0) fail('RST did not blacken both images');
+  if (JSON.stringify(v.state, projectReplacer).includes('videoShown')) fail('the shown image is saved');
+  v = configureVideoPins(v, { frame: false });
+  if (v.inputs.length !== 6 || v.state.videoShown !== undefined) fail('turning the latch off kept FR or the shown image');
+  // off by default: no FR pin, no new state key
+  const plain = createComponentInstance('rgbVideo' as never, 0, 0);
+  if (plain.inputs.length !== 6 || 'videoFrameLatch' in plain.state) fail('a new video has a frame latch');
 }
 
 // ---- compare with expected.json ----
