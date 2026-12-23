@@ -1627,10 +1627,21 @@ export class KernelEngine {
       this.writeNet(ni, false);
     }
     this.staleNetN = 0;
-    if (states) this.kparts.forEach((kp, ci) => kp?.writeState?.(this.components[ci].state));
+    if (states) {
+      // (the parts with a state to write, listed again after the parts are compiled anew)
+      if (this.writersOf !== this.kparts) {
+        this.writersOf = this.kparts;
+        this.writers = Int32Array.from(this.kparts.flatMap((kp, ci) => (kp?.writeState ? [ci] : [])));
+      }
+      const ws = this.writers;
+      for (let i = 0; i < ws.length; i++) this.kparts[ws[i]]!.writeState!(this.components[ws[i]].state);
+    }
   }
 
   // ---- For an IC (ic.ts): the outer circuit's side and the inner circuit's
+
+  private writers = new Int32Array(0);
+  private writersOf: (KernelPart | undefined)[] | undefined;
 
   /** The tick and time of the current run */
   frozen(): { tick: number; now: number } {
@@ -1838,6 +1849,7 @@ export class KernelEngine {
     if (hook && 'compile' in hook) {
       const was = this.kparts[ci];
       this.kparts[ci] = hook.compile(this.components[ci], this.values, this.ios[ci]);
+      this.writersOf = undefined;
       if (was?.flat || this.kparts[ci]?.flat) this.flatten();
       if (was?.quiet || this.kparts[ci]?.quiet) this.listReaders();
     }
