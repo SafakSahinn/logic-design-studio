@@ -4,9 +4,8 @@
 // Simulation menu shows it checked. Then picks "Custom…" in the list, types a rate that does not read (refused, the
 // rate stays), types "10,24 kHz" (applied), and measures the clock: the real rate the status bar's lag note gives
 // (none: it keeps up) and the pictures the latched screen paints a second (the vsync example paints once a frame of
-// 1024 clocks, so 10 at
-// 10.24 kHz). Opens the field from the Simulation menu's "Custom…" and leaves it with Esc, then reloads and checks the
-// autosave brought the typed rate back. Prints what it saw as JSON; screenshots go to OUT_DIR
+// 1024 clocks, so 10 at 10.24 kHz). Opens the field from the Simulation menu's "Custom…" and leaves it with Esc, picks
+// a list rate, types "10.24k", then reloads and checks the autosave brought the typed rate back. Prints what it saw as JSON; screenshots go to OUT_DIR
 // (default: %TEMP%/lds-clock-custom-gui).
 //   node tests/clock-custom/gui.mjs [--port=9451] [--measure=6000]
 import { spawn, spawnSync } from 'node:child_process';
