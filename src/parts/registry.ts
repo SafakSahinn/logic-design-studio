@@ -8,7 +8,7 @@
 // Everything a hook needs from them is handed in through its context object. Only `import type` of the
 // shared types is allowed. This keeps the app depending on the registry and never the other way.
 import type { ComponentType, MouseEvent, ReactNode } from 'react';
-import i18n, { registerNamespace, SUPPORTED_LANGUAGES } from '../i18n';
+import i18n, { registerNamespace, SUPPORTED_LANGUAGES, textGeneration } from '../i18n';
 import type { CircuitComponentInstance, CircuitPin, CircuitWire, ComponentCategory, ComponentMetadata, PinDefinition } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import type { BoardIoKind } from '../fpga/board/model';
@@ -969,11 +969,14 @@ export function copyParts(copies: readonly CircuitComponentInstance[], others: r
   return out.map((c) => parts.get(c.type)?.relink?.(c, ctx.renamed) ?? c);
 }
 
+let syncers: PartDefinition[] | null = null;
+
 /** Runs the syncRun() hook of every registered part that has one, with that type's parts of the circuit */
 export function syncPartsForRun(components: readonly CircuitComponentInstance[]): void {
+  // the parts with a hook, in registration order (made again after a registration)
+  syncers ??= [...parts.values()].filter((def) => def.syncRun);
   let byType: Map<string, CircuitComponentInstance[]> | null = null;
-  for (const def of parts.values()) {
-    if (!def.syncRun) continue;
+  for (const def of syncers) {
     if (!byType) {
       byType = new Map();
       for (const c of components) {
@@ -982,7 +985,7 @@ export function syncPartsForRun(components: readonly CircuitComponentInstance[])
         else byType.set(c.type, [c]);
       }
     }
-    def.syncRun(byType.get(def.id) ?? []);
+    def.syncRun!(byType.get(def.id) ?? []);
   }
 }
 
@@ -994,6 +997,7 @@ export function partNamespace(id: PartId): string {
 export function registerPart(def: PartDefinition): void {
   if (parts.has(def.id)) throw new Error(`Part "${def.id}" is registered twice`);
   parts.set(def.id, def);
+  syncers = null;
 }
 
 export function getPart(type: string): PartDefinition | undefined {
@@ -1041,9 +1045,25 @@ export function partToolboxName(type: string): { label: string; badge?: string }
   return def && { label: partTextOptional(def.id, 'meta.toolbox') ?? partName(def.id), badge: partTextOptional(def.id, 'meta.badge') };
 }
 
+// Part names by id for one UI language and set of texts: the SoC parts name themselves on every run (their bus
+// traces and memory maps show the names), so a clock edge would otherwise go through i18next several times
+const names = new Map<string, string>();
+let namesLanguage: string | undefined;
+let namesGeneration = -1;
+
 /** Display name of a part in the current UI language */
 export function partName(id: PartId): string {
-  return partText(id, 'meta.name');
+  if (i18n.language !== namesLanguage || textGeneration() !== namesGeneration) {
+    names.clear();
+    namesLanguage = i18n.language;
+    namesGeneration = textGeneration();
+  }
+  let name = names.get(id);
+  if (name === undefined) {
+    name = partText(id, 'meta.name');
+    names.set(id, name);
+  }
+  return name;
 }
 
 /** Display names of a part in every UI language (e.g. to tell a default label from one the user gave) */

@@ -91,11 +91,19 @@ export function currentLanguage(): Language {
   return isLanguage(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LANGUAGE;
 }
 
+let generation = 0;
+
+/** Grows whenever registerNamespace adds texts (for caches of translated texts) */
+export function textGeneration(): number {
+  return generation;
+}
+
 /** Registers a module's dictionaries, e.g. registerNamespace('part.blifCircuit', { en, tr }). */
 export function registerNamespace(
   namespace: string,
   dictionaries: Partial<Record<Language, Record<string, unknown>>>,
 ): void {
+  generation++;
   for (const language of SUPPORTED_LANGUAGES) {
     const dictionary = dictionaries[language];
     if (dictionary) i18n.addResourceBundle(language, namespace, dictionary, true, true);
