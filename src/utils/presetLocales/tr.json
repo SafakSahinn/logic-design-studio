@@ -338,6 +338,28 @@
         "vtt_mon": "VGA monitör"
       }
     },
+    "frame_latch_tearing": {
+      "name": "Kare Mandalı 1: RGB Video'da Yırtılma",
+      "description": "Mavi üzerinde beyaz bir çubuk; iki sayaçlı bir tarama (X bir satırın piksellerini sayar, Y her satırda bir kez, X'in taşmasıyla sayar) onu 4096 Hz'de her saatte bir piksel olarak boyar, yani 32 x 32'lik bir kare çeyrek saniye sürer. P sayacı her karede bir kez sayar (X'in taşması VE Y'nin taşması: son piksel) ve çubuk X[4:2] = P olan yerdedir, böylece her karede 4 piksel sağa atlar. Ekranın kare mandalı kapalıdır: ekran resmi boyanırken gösterir; çizilen satırın üstünde çubuk yeni yerindedir, altında hâlâ eski yerinde. Bu kırılmaya yırtılma (tearing) denir. 2. bölüm onu giderir; docs/frame-latch.tr.md her adımı anlatır.",
+      "labels": {
+        "flt_clk": "Piksel saati (4096 Hz)",
+        "flt_cnt_x": "X sayacı (0-31)",
+        "flt_cnt_y": "Y sayacı (0-31)",
+        "flt_cnt_p": "P: kare sayacı (0-7)",
+        "flt_scr": "RGB Video 32 x 32, kare mandalı kapalı"
+      }
+    },
+    "frame_latch_vsync": {
+      "name": "Kare Mandalı 2: FR (vsync) ile Yırtılmasız Ekran",
+      "description": "1. bölümün devresi, ekranın Kare mandalı özelliği açık olarak; bu özellik FR girişini ekler: pikseller yine CLK ve WE ile boyanır, ama ekran FR'nin son yükselen kenarında kopyalanan resmi gösterir. FR standart parçalardan kurulmuş bir kare sonu işaretidir: iki aralık denetleyicisi (sınırlar 0 ile 0) X = 0 ve Y = 0 verir, ikisinin VE'si karenin son pikseli boyandıktan sonraki saatte 1 olur, tıpkı bir vsync darbesi gibi. Böylece ekran yalnızca tamamlanmış kareleri gösterir ve çubuk hiç kırılmaz. docs/frame-latch.tr.md her adımı anlatır.",
+      "labels": {
+        "flv_clk": "Piksel saati (4096 Hz)",
+        "flv_cnt_x": "X sayacı (0-31)",
+        "flv_cnt_y": "Y sayacı (0-31)",
+        "flv_cnt_p": "P: kare sayacı (0-7)",
+        "flv_scr": "RGB Video 32 x 32, kare mandalı açık"
+      }
+    },
     "terminal_uart_hello": {
       "name": "Terminal: UART \"Hello\" Gönderiyor (Seri Monitör)",
       "description": "8 bitlik bir sayaç, her sözcüğünde bir karakter olan bir mesaj tutan ROM'u adım adım okur (8. bit karakteri işaretler, 0 mesajı bitirir). Sözcük bir karakterken ve UART'ın TX FIFO'sunda yer varken (TXRDY) VE kapısı WR verir: UART DIN'deki baytı alır, sayaç ilerler. UART her baytı TX'ten 8N1 çerçevesi olarak, bit başına 4 saat çevrimiyle gönderir; Terminal'in kendi UART'ı RX'ten alır ve ekrana yazar. Mesajda ANSI kaçış dizileri var (kalın yeşil için ESC[1;32m, sıfırlamak için ESC[0m), bu yüzden bir kısmı renkli. Düğme sayacı, UART'ı ve ekranı temizler, mesaj yeniden gider. Terminalin ekranına tıklayıp yazın: yazdıklarınız UART'ın RX FIFO'suna gider (RXAV yanar).",

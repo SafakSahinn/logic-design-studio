@@ -76,6 +76,7 @@ import { handCopies } from './handedCopies';
 import { configureG3d } from '../parts/graphics3d/model';
 import { g3dDemoProgram } from '../parts/graphics3d/demo';
 import { vgaTestPatternPreset, vgaTextDemoPreset, vgaTextGatesPreset, vgaTimingGatesPreset } from '../presets/vga';
+import { frameLatchPreset } from '../presets/frameLatch';
 import { terminalEchoPreset, terminalHelloPreset, uartGatesEchoPreset, uartGatesRxPreset, uartGatesTxPreset } from '../parts/terminal/demo';
 import { configureTs } from '../parts/tileSprite/model';
 import { tsDemoMemory, tsDemoProgram } from '../parts/tileSprite/demo';
@@ -3726,6 +3727,9 @@ const RAW_CIRCUIT_PRESETS: RawPreset[] = [
   { id: 'vga_text_demo', category: 'music_graphics', timing: 'fast', ...vgaTextDemoPreset() },
   { id: 'vga_timing_gates', category: 'music_graphics', timing: 'fast', ...vgaTimingGatesPreset() },
   { id: 'vga_text_gates', category: 'music_graphics', timing: 'fast', ...vgaTextGatesPreset() },
+  // Tearing on the RGB Video and its fix with the frame latch (FR from an end-of-frame signal), presets/frameLatch
+  { id: 'frame_latch_tearing', category: 'music_graphics', timing: 'fast', ...frameLatchPreset(false) },
+  { id: 'frame_latch_vsync', category: 'music_graphics', timing: 'fast', ...frameLatchPreset(true) },
   // UART and Terminal (serial monitor), and a UART built from standard parts in three steps
   { id: 'terminal_uart_hello', category: 'music_graphics', ...terminalHelloPreset() },
   { id: 'terminal_uart_echo', category: 'music_graphics', ...terminalEchoPreset() },

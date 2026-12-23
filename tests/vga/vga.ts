@@ -23,7 +23,8 @@ import {
   monWindow,
   type MonRun,
 } from '../../src/parts/vgaMonitor/model';
-import { VIDEO_PAGE_SIZE } from '../../src/parts/rgbVideo/model';
+import { VIDEO_PAGE_SIZE, videoShownPages } from '../../src/parts/rgbVideo/model';
+import { FL_BACK, FL_BAR, FL_SIZE, flBarAt } from '../../src/presets/frameLatch';
 import { FONT_8X8, fontRow } from '../../src/parts/vgaText/font';
 import { STYLE_BLOCK, STYLE_SHOWN, TEXT_LAYOUTS, cellOf, TEXT_PALETTE, TEXT_POWER_ON, TEXT_REG, textCell, textEdge, textPixel, type TextRegs } from '../../src/parts/vgaText/model';
 import { gatesTextController } from '../../src/presets/vga';
@@ -490,6 +491,52 @@ setKernelRuns(true);
   check('Verilog: the generator counts on the clock edge', /always @\(posedge/.test(v) && /hcount|h_count|hcnt/i.test(v));
   check('Verilog: HS / VS / R / G / B output ports', ['hs', 'vs', 'r', 'g', 'b'].every((k) => new RegExp(`output\\s+(wire\\s+)?(\\[\\d+:0\\]\\s*)?vga_\\w*_${k}\\b`).test(v)));
   check('VHDL: rising_edge and the output ports', /rising_edge/.test(d) && ['hs', 'vs', 'r', 'g', 'b'].every((k) => new RegExp(`vga_\\w*_${k}\\s*:\\s*out`, 'i').test(d)));
+}
+
+// ---- 10. Frame latch examples (src/presets/frameLatch): tearing without the latch, whole frames with it
+
+{
+  // the frames the screen shows, sampled every 61 ticks over 6 frames: a whole frame is frame p's picture in every
+  // row; a torn one is anything else (rows of two frames, the row being painted half old and half new)
+  const rgb111 = (v: number) => ((v & 4 ? 0xff0000 : 0) | (v & 2 ? 0xff00 : 0) | (v & 1 ? 0xff : 0)) >>> 0;
+  const rowFrame = (pages: Record<string, number[]> | undefined, y: number): number => {
+    for (let p = 0; p < 8; p++) {
+      let ok = true;
+      for (let x = 0; x < FL_SIZE && ok; x++) {
+        const i = y * FL_SIZE + x;
+        ok = (pages?.[Math.floor(i / VIDEO_PAGE_SIZE)]?.[i % VIDEO_PAGE_SIZE] ?? 0) === rgb111(flBarAt(x, p) ? FL_BAR : FL_BACK);
+      }
+      if (ok) return p;
+    }
+    return -1;
+  };
+  const watch = (id: string) => {
+    const p = preset(id);
+    check(`${id}: registered`, !!p && p.category === 'music_graphics');
+    check(`${id}: on the kernel`, !!p && kernelSimulate(p.components, p.wires) !== undefined);
+    const rn = runner(p.components, p.wires);
+    const frameTicks = 2 * FL_SIZE * FL_SIZE;
+    let torn = 0;
+    let whole = 0;
+    const seen = new Set<number>();
+    for (let t = 1; t <= 6 * frameTicks; t++) {
+      rn.step();
+      // from the second frame on (the first one is drawn over a black screen)
+      if (t < frameTicks + 8 || t % 61) continue;
+      const scr = rn.hand().components.find((c) => c.id.endsWith('_scr'))!;
+      const rows = Array.from({ length: FL_SIZE }, (_, y) => rowFrame(videoShownPages(scr), y));
+      if (rows[0] !== -1 && rows.every((r) => r === rows[0])) {
+        whole++;
+        seen.add(rows[0]);
+      } else torn++;
+    }
+    return { torn, whole, frames: seen.size };
+  };
+  const off = watch('frame_latch_tearing');
+  check('frame latch off: the screen tears (rows of two frames)', off.torn > 100, JSON.stringify(off));
+  const on = watch('frame_latch_vsync');
+  check('frame latch on: the shown frame never mixes two frames', on.torn === 0 && on.whole > 150, JSON.stringify(on));
+  check('frame latch on: the bar moves (several whole frames shown)', on.frames >= 4, JSON.stringify(on));
 }
 
 for (const r of rates) console.log(`  rate ${r}`);
