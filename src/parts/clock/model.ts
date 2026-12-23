@@ -62,14 +62,19 @@ export const CLOCK_CUSTOM_MAX_HZ = Math.max(...CLOCK_RATES);
 export const isClockRate = (hz: unknown): hz is number =>
   typeof hz === 'number' && Number.isFinite(hz) && (CLOCK_RATES.includes(hz) || (hz >= CLOCK_CUSTOM_MIN_HZ && hz <= CLOCK_CUSTOM_MAX_HZ));
 
+/** SI prefixes a typed rate may carry: k in either case, M (upper-case) mega and m (lower-case) milli */
+const HZ_PREFIX: Record<string, number> = { k: 1e3, K: 1e3, M: 1e6, m: 1e-3 };
+
 /**
- * A typed rate: a number (a decimal point or comma) with an optional unit, Hz, kHz or MHz in any case ("4.2 kHz",
- * "4,2k", "5000", "1MHz"). Kept to six significant digits; null when it does not read or falls outside the custom range
+ * A typed rate: a number (a decimal point or comma) with an optional unit ("4.2 kHz", "4,2k", "5000", "1MHz",
+ * "500 mHz"). The prefix is case-sensitive as in SI: "M" is mega and "m" is milli, so "5 mHz" and a bare "5m" are
+ * 5 millihertz, "5M" and "5 MHz" are 5 megahertz; "k" and "K" both mean kilo. The "Hz" part reads in any case.
+ * Kept to six significant digits; null when it does not read or falls outside the custom range
  */
 export function parseHz(text: string): number | null {
-  const m = /^\s*(\d+(?:[.,]\d*)?|[.,]\d+)\s*(k|m)?(?:hz)?\s*$/i.exec(text);
+  const m = /^\s*(\d+(?:[.,]\d*)?|[.,]\d+)\s*([kKMm])?(?:[hH][zZ])?\s*$/.exec(text);
   if (!m) return null;
-  const scale = m[2] ? (m[2].toLowerCase() === 'k' ? 1e3 : 1e6) : 1;
+  const scale = m[2] ? HZ_PREFIX[m[2]] : 1;
   const hz = Number((Number(m[1].replace(',', '.')) * scale).toPrecision(6));
   return Number.isFinite(hz) && hz >= CLOCK_CUSTOM_MIN_HZ && hz <= CLOCK_CUSTOM_MAX_HZ ? hz : null;
 }
