@@ -301,6 +301,14 @@ try {
       if (!music && /Music kit|Müzik Kiti/.test(toast)) fail(`load note calls it a music kit: ${toast}`);
       // ... and names a clock rate only where there is a clock
       if (!p.clock && /\bHz\b/.test(toast)) fail(`load note names a clock the example does not have: ${toast}`);
+      // A chip's screen (VGA monitor, tile & sprite, terminal) opens in view, not the console's own dark one
+      const chipScreens = ['vgaMonitor', 'tileSprite', 'terminal'];
+      if (p.types.some((t) => chipScreens.includes(t))) {
+        const inView = await c.ev(`[...document.querySelectorAll('svg [data-comp-id]')].filter((g) => ${JSON.stringify(chipScreens)}.includes(g.dataset.compType)).some((g) => {
+          const r = g.getBoundingClientRect(), v = document.querySelector('[data-canvas-container]')?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+          return r.width > 0 && r.left >= v.left - 1 && r.right <= v.right + 1 && r.top >= v.top - 1 && r.bottom <= v.bottom + 1; })`);
+        if (!inView) fail('no chip screen in view after opening');
+      }
       if (toast) notes.push(`note "${toast.slice(0, 60)}"`);
       const lang = await c.ev('document.documentElement.lang');
       if (lang !== LANG) fail(`page language ${lang}`);

@@ -256,6 +256,9 @@ const HEX_EDITABLE_TYPES = new Set<ComponentType>(['ram', 'rom', 'dualRam']);
 /** What a user looks at and presses: a preset too big to show whole opens framed on these (frameCircuit) */
 const FRAMED_PART_TYPES = new Set<string>(['dotMatrix', 'rgbVideo', 'vgaMonitor', 'vgaText', 'graphics3d', 'tileSprite', 'terminal', 'tty', 'hexDigit', 'sevenSegment', 'sevenSegmentSmall', 'ledBar', 'led', 'ledSmall', 'rgbLed', 'pushbutton', 'pushbuttonSmall', 'joystick', 'buzzer', 'keyboard', 'asciiKeyboard']);
 const FRAMED_SCREEN_TYPES = new Set<string>(['dotMatrix', 'rgbVideo', 'vgaMonitor', 'vgaText', 'graphics3d', 'tileSprite', 'terminal']);
+/** Screens a chip on the RV32I console's expansion bus draws on: framed before the console's own (larger) screens, which
+ *  stay dark while a program works such a chip */
+const FRAMED_FIRST_SCREEN_TYPES = new Set<string>(['vgaMonitor', 'tileSprite', 'terminal']);
 
 // Dictionary keys of the timing modes (Aşama 7g-3, fast mode 7g-5d): menu item, its tooltip, status bar word
 const TIMING_KEYS: Record<SimulationSettings['timing'], { menu: string; menuTip: string; status: string }> = {
@@ -3137,7 +3140,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   };
 
   // Frame a freshly opened circuit: all of it when it fits at a readable zoom, otherwise the parts a user looks at
-  // and presses (screens, digits, LEDs, buttons, joystick), so a game device opens on its screen and keys
+  // and presses (screens, digits, LEDs, buttons, joystick), so a game device opens on its screen and keys (and a console
+  // with a chip on its bus on that chip's screen)
   const frameCircuit = (comps: readonly CircuitComponentInstance[]) => {
     const el = canvasContainerRef.current;
     if (!el || comps.length === 0) return;
@@ -3160,7 +3164,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     if (zoomFor(box) < 0.6) {
       const facing = comps.filter((c) => FRAMED_PART_TYPES.has(c.type));
       const area = (c: CircuitComponentInstance) => { const { width, height } = getComponentSize(c); return width * height; };
-      const screen = facing.filter((c) => FRAMED_SCREEN_TYPES.has(c.type)).sort((a, b) => area(b) - area(a))[0];
+      const rank = (c: CircuitComponentInstance) => (FRAMED_FIRST_SCREEN_TYPES.has(c.type) ? 0 : 1);
+      const screen = facing.filter((c) => FRAMED_SCREEN_TYPES.has(c.type)).sort((a, b) => rank(a) - rank(b) || area(b) - area(a))[0];
       if (screen) {
         const s = boxOf([screen]);
         const reach = Math.max(500, 1.5 * Math.max(s.x1 - s.x0, s.y1 - s.y0));
@@ -8365,6 +8370,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         {/* Interactive SVG Canvas */}
         <div
           ref={canvasContainerRefCb}
+          data-canvas-container
           onDragOver={(e) => e.preventDefault()}
           onDrop={handleCanvasDrop}
           className={`relative flex-1 w-full h-full min-h-0 overflow-hidden select-none transition-colors ${
