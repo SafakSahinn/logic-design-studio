@@ -16,7 +16,8 @@
  *         TONE      write: bit 4 sounds the buzzer, bits 3:0 the note (0 C4, 1 D4 ... 7 C5 ... 14 C6)
  *   +0x1C CLEAR     write: blanks the screen (on the clock edge, as a pixel write)
  *   +0x0C G3D       write: one command of the 3D graphics chip (cmd << 16 | data; see g3d.h); a load still reads CYCLES
- * The registers above answer only while address bit 12 is 0. Both the template and the game console have an expansion
+ * The register number is address bits 6:2: +0x20 ... +0x7C (registers 8-31) are free for registers of your own
+ * (LDS_REG(offset)). The registers above answer only while address bit 12 is 0. Both the template and the game console have an expansion
  * bus for peripherals you build yourself at 0xF000_1000 (EXP_BASE): eight chip-select slots of 512 bytes,
  * EXP_CS(n) = 0xF000_1000 + 0x200 * n, each up to 128 word registers (EXP_REG(n, r)); see "expansion bus" below and
  * docs/expansion-bus.md.

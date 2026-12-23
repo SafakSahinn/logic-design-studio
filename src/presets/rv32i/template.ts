@@ -5,7 +5,8 @@
 //   ROM  0x0000_0000  64 KB of 32-bit words, read at PC[15:2]   ("IMEM")
 //   RAM  0x1000_0000  64 KB, byte enables, asynchronous read     ("DMEM")
 //   MMIO 0xF000_0000  +0 OUT (8 hex digits, read back)  +4 TTY (write a character)  +8 the 8 switches
-//                     +C the cycle counter  +10 EXIT (write the exit code: the core halts)
+//                     +C the cycle counter  +10 EXIT (write the exit code: the core halts); the register number is
+//                     address bits 6:2, so +14 ... +7C are 27 more registers a variant can use (game.ts uses +14 ... +1C)
 //   EXP  0xF000_1000  the expansion bus: eight chip-select slots of 512 bytes for the user's peripherals, on a
 //                     connector of tunnels (expansion.ts)
 // ECALL / EBREAK halt the core too (after the PC moves past them, as Rv32imCore does). RESET clears the PC, the
@@ -18,9 +19,9 @@ import { rv32iUnits } from './units';
 import { RV32I_DEMO_WORDS } from './demo';
 import { rv32iExpansion } from './expansion';
 
-import { RV32I_LABELS, RV32I_MEM_ADDR_BITS, RV32I_MMIO } from './memoryMap';
+import { RV32I_LABELS, RV32I_MEM_ADDR_BITS, RV32I_MMIO, RV32I_MMIO_REG_BITS } from './memoryMap';
 
-export { RV32I_ROM_BASE, RV32I_RAM_BASE, RV32I_MMIO_BASE, RV32I_MEM_ADDR_BITS, RV32I_MMIO, RV32I_LABELS } from './memoryMap';
+export { RV32I_ROM_BASE, RV32I_RAM_BASE, RV32I_MMIO_BASE, RV32I_MEM_ADDR_BITS, RV32I_MMIO, RV32I_MMIO_REG_BITS, RV32I_MMIO_REGS, RV32I_LABELS } from './memoryMap';
 
 /** ROM / RAM pages for words from word address 0 */
 export function memPagesOf(words: readonly number[]): Record<string, number[]> {
@@ -39,9 +40,9 @@ export interface Rv32iTemplateIo {
   rst: Pin;
   /** The store data (LSU WDATA) */
   wdata: Pin;
-  /** The MMIO register write strobes, one per register (address bits 4:2), already gated by RUN */
+  /** The MMIO register write strobes, one per register (address bits 6:2: RV32I_MMIO_REGS), already gated by RUN */
   sel: Pin[];
-  /** The MMIO read multiplexer (8 inputs by register number; 5, 6 and 7 are open in the template) */
+  /** The MMIO read multiplexer (RV32I_MMIO_REGS inputs by register number; 5 to 31 are open in the template) */
   mmioRead: CircuitComponentInstance;
 }
 
@@ -224,7 +225,7 @@ export interface Rv32iMmioIn {
  */
 export function rv32iMmio(s: Sheet, { clk, rst, run, wdata, mmioWe, mmioReg }: Rv32iMmioIn, col: number): { sel: Pin[]; mmioRead: Pin } {
   s.col(col);
-  const sel = s.decoder(mmioReg, 3, s.gate('and', [mmioWe, run]), 'MMIO write');
+  const sel = s.decoder(mmioReg, RV32I_MMIO_REG_BITS, s.gate('and', [mmioWe, run]), 'MMIO write');
   const reg32 = (label: string, id: string, en: Pin): Pin => {
     const r = s.add('register', { label, id, configure: (c) => configureMem(c, { width: 32 }) });
     s.link(wdata, [r, 'd']);
@@ -244,7 +245,7 @@ export function rv32iMmio(s: Sheet, { clk, rst, run, wdata, mmioWe, mmioReg }: R
   // an 8-bit switch (a DIP switch part has no kernel hook yet: it would keep the circuit off the compiled kernel)
   const sw = s.add('switch', { label: 'SWITCHES', id: 'switches', width: 8 });
   const switches = s.extend([sw, 'out'], 8, 32, 'zero');
-  const mmioRead = s.mux(mmioReg, 3, [out, undefined, switches, [cyc, 'q'], exit], 32, 'MMIO read');
+  const mmioRead = s.mux(mmioReg, RV32I_MMIO_REG_BITS, [out, undefined, switches, [cyc, 'q'], exit], 32, 'MMIO read');
 
   s.col(col + 1);
   const tty = s.add('tty', { label: RV32I_LABELS.tty, id: 'tty' });

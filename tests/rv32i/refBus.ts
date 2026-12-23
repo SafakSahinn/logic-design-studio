@@ -49,7 +49,7 @@ export class RefBus {
         if (!write) t.readData = 0;
         return;
       }
-      const reg = (a & 0x1c) >>> 0;
+      const reg = (a & 0x7c) >>> 0;
       if (write) {
         if (reg === RV32I_MMIO.OUT) this.out = t.writeData >>> 0;
         if (reg === RV32I_MMIO.TTY) this.tty.push(t.writeData & 0x7f);

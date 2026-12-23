@@ -11,9 +11,10 @@
 import type { CustomSubcircuit } from '../../types/circuit';
 import { configureArith, configureMem } from '../../utils/circuitEngine';
 import { Sheet, type Pin } from './sheet';
+import { RV32I_MMIO_REG_BITS } from './memoryMap';
 
 export const RV32I_IC_VERSION = 1;
-const icId = (name: string) => `sub_rv32i_${name}_v${RV32I_IC_VERSION}`;
+const icId = (name: string, version = RV32I_IC_VERSION) => `sub_rv32i_${name}_v${version}`;
 
 export const RV32I_IC_IDS = {
   pcu: icId('pcu'),
@@ -23,7 +24,8 @@ export const RV32I_IC_IDS = {
   alu: icId('alu'),
   bru: icId('bru'),
   lsu: icId('lsu'),
-  bus: icId('bus'),
+  // v2: the MMIO register number widened from address bits 4:2 to 6:2 (32 registers)
+  bus: icId('bus', 2),
 } as const;
 
 /** Opcode[6:2] of the instruction groups the decoder knows */
@@ -272,13 +274,13 @@ function lsu(): CustomSubcircuit {
   return s.toSubcircuit(RV32I_IC_IDS.lsu, 'RV32I Load / Store Unit', 'RV-LSU', 'Load / store unit: shifts store data and byte enables to the byte lane of the address (SB / SH / SW), shifts loaded data back and sign- or zero-extends it (LB / LH / LW / LBU / LHU).', '#14b8a6');
 }
 
-/** BUS: the address decoder: RAM at 0x1xxx_xxxx, MMIO at 0xFxxx_xxxx, the MMIO register number */
+/** BUS: the address decoder: RAM at 0x1xxx_xxxx, MMIO at 0xFxxx_xxxx, the MMIO register number (address bits 6:2) */
 function bus(): CustomSubcircuit {
   const s = new Sheet('bus');
   const addr = s.input('ADDR', 32);
   const memw = s.input('MEMW');
   s.col(1);
-  const [reg, region] = s.slice(addr, 32, [[2, 4], [28, 31]], 'region');
+  const [reg, region] = s.slice(addr, 32, [[2, 2 + RV32I_MMIO_REG_BITS - 1], [28, 31]], 'region');
   s.col(2);
   const d = s.decoder(region, 4, undefined, 'addr[31:28]');
   s.col(3);
@@ -287,8 +289,8 @@ function bus(): CustomSubcircuit {
   s.output('RAMWE', ramWe);
   s.output('MMIOWE', mmioWe);
   s.output('MMIOSEL', d[15]);
-  s.output('MMIOREG', reg, 3);
-  return s.toSubcircuit(RV32I_IC_IDS.bus, 'RV32I Bus Decoder', 'RV-BUS', 'Address decoder: RAM at 0x1000_0000, MMIO at 0xF000_0000 (register = address bits 4:2); write enables for each.', '#64748b');
+  s.output('MMIOREG', reg, RV32I_MMIO_REG_BITS);
+  return s.toSubcircuit(RV32I_IC_IDS.bus, 'RV32I Bus Decoder', 'RV-BUS', 'Address decoder: RAM at 0x1000_0000, MMIO at 0xF000_0000 (register = address bits 6:2, 32 registers); write enables for each.', '#64748b');
 }
 
 let built: Record<keyof typeof RV32I_IC_IDS, CustomSubcircuit> | null = null;

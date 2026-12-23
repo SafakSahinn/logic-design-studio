@@ -25,6 +25,12 @@ Pencere, her biri bir yonga seçimine (chip select) karşılık gelen sekiz **yu
 
 Adres bit 27:13 çözülmez, bu yüzden pencere orada tekrarlanır. Yukarıdaki adresleri kullan.
 
+Hazır yazmaçlar 32 kelimedir: n = 0 - 31 için `0xF000_0000` + 4 n (`+0x00` - `+0x7C`). BUS'ın `MMIOREG` çıkışı adres
+bit 6:2'dir. 5'ten 32'ye bir kod çözücü (`MMIO write`) her yazmaca yazma darbesini, 32 girişli bir çoklayıcı
+(`MMIO read`) da yüklemesini verir. Şablon 0 - 4 numaralı yazmaçları, oyun konsolu 5 - 7'yi kullanır. 8 - 31 boştur:
+üst sayfaya kendi yazmacını koyup `MMIO write`'ın n numaralı çıkışına ve `MMIO read`'in n numaralı girişine
+bağlayabilirsin. Hazır yazmaçlar `0xF000_0FFF`'e kadar her 128 baytta bir tekrarlanır.
+
 ## 2. Devredeki adres çözücü
 
 Hepsi üst sayfada, MMIO yazmaçlarının sağında açıkça görünür:
@@ -205,13 +211,15 @@ olarak. Üçü de derlenmiş çekirdekte aynı sonucu verir, motor da hazır dev
 Yerleşik UART, VGA metin denetleyicisi ve karo ve sprite grafik işlemcisi de kendi çevre birimin gibi bağlanır:
 konnektörün adlarını taşıyan tüneller, üst sayfada birkaç kapı, ayırıcı ve genişletici; gizli hiçbir şey yok. Her
 birinin, C örneği ROM'da derlenmiş olarak açılan bir hazır devresi (İşlemci kategorisi) ve `toolchain/rv32i` içinde bir
-başlık dosyası var. Üçü farklı yuvaları kullanır; hepsi aynı işlemciyi paylaşabilir.
+başlık dosyası var. Üçü farklı yuvaları kullanır; hepsi aynı işlemciyi paylaşabilir: **RV32I Konsol + Tüm Çipler**
+hazır devresinde üçü birden oyun konsolundadır, her biri kendi hazır devresindeki gibi bağlanmıştır.
 
 | Hazır devre | Taban | Yuvalar | Başlık | Örnek |
 | --- | --- | --- | --- | --- |
 | **RV32I + UART Terminal** (şablon) | `0xF000_1000` | 0 | `uart.h` | Seri Terminal |
 | **RV32I + Karo ve Sprite** (oyun konsolu) | `0xF000_1400` | 2 | `tilesprite.h` | Karo ve Sprite |
 | **RV32I + VGA Metin** (oyun konsolu) | `0xF000_1800` | 4-7 | `vga_text.h` | VGA Metin |
+| **RV32I Konsol + Tüm Çipler** (oyun konsolu) | üçü de | 0, 2, 4-7 | üçü de | Tüm Çipler |
 
 ### UART + Terminal (yuva 0)
 

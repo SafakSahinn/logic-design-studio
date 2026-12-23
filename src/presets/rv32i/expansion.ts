@@ -4,7 +4,7 @@
 //
 // Address decode (RV32I_EXPANSION in memoryMap.ts):
 //   in the MMIO region (BUS's MMIOSEL: address bits 31:28 = 0xF), address bit 12 picks the window:
-//     bit 12 = 0  the template's own MMIO registers (OUT, TTY, ... : bits 4:2), as before
+//     bit 12 = 0  the template's own MMIO registers (OUT, TTY, ... : bits 6:2, 32 registers), as before
 //     bit 12 = 1  the expansion window: slot = bits 11:9 (CS0..CS7, 512 bytes each), register = bits 8:2 (EXP_A)
 //   so 0xF000_1000 + 0x200 * n is the base of slot n. Bits 27:13 are not decoded (the window repeats there).
 //

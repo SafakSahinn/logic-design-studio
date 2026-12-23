@@ -7,6 +7,7 @@
 //                     vga_text.h's helpers
 //   periphTiles       the Tile & Sprite sample's chip registers, video memory and picture, the joystick; tilesprite.h
 //   periphImages      src/presets/rv32i/periphImages.ts is the samples compiled now (PERIPH_IMAGES_UPDATE=1 writes it)
+//   periphAllChips    the All Chips sample on the game console with all three chips (allChipsConsole.ts)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CircuitComponentInstance } from '../../src/types/circuit';
@@ -14,6 +15,7 @@ import { CIRCUIT_PRESETS } from '../../src/utils/circuitEngine';
 import { rv32iUartConsole } from '../../src/presets/rv32i/uartConsole';
 import { rv32iVgaTextConsole } from '../../src/presets/rv32i/vgaTextConsole';
 import { rv32iTileSpriteConsole } from '../../src/presets/rv32i/tileSpriteConsole';
+import { rv32iAllChipsConsole } from '../../src/presets/rv32i/allChipsConsole';
 import { PERIPH_IMAGES, type PeriphImage } from '../../src/presets/rv32i/periphImages';
 import { withProgramImage } from '../../src/presets/rv32i/programImage';
 import { rv32iTemplate, type Rv32iTemplate } from '../../src/presets/rv32i/template';
@@ -441,11 +443,12 @@ int main(void) {
 // ---------------------------------------------------------------------------------------------------------------
 // The programs the presets open with
 
-const IMAGE_SAMPLES = ['serial', 'vgaText', 'tileSprite'] as const;
+const IMAGE_SAMPLES = ['serial', 'vgaText', 'tileSprite', 'allChips'] as const;
 const PRESET_OF: Record<(typeof IMAGE_SAMPLES)[number], [string, () => Rv32iTemplate]> = {
   serial: ['rv32i_uart', rv32iUartConsole],
   vgaText: ['rv32i_vga_text', rv32iVgaTextConsole],
   tileSprite: ['rv32i_tilesprite', rv32iTileSpriteConsole],
+  allChips: ['rv32i_all_chips', rv32iAllChipsConsole],
 };
 
 export async function periphImages({ root, check, notes }: PeriphContext): Promise<void> {
@@ -480,9 +483,68 @@ export async function periphImages({ root, check, notes }: PeriphContext): Promi
         ? termOf(m).startsWith('Hello from RV32I')
         : id === 'vgaText'
           ? vgaScreen(m).rows[0] === '  RV32I  VGA TEXT   '
-          : tsWord(tsOf(m).mem, 0x80) === 0x5af;
+          : id === 'tileSprite'
+            ? tsWord(tsOf(m).mem, 0x80) === 0x5af
+            : termOf(m).startsWith(ALL_CHIPS_HELLO) && vgaScreen(m).rows[0] === ALL_CHIPS_TITLE;
     check(shows, `periphImages: preset ${presetId} does not start its sample on its own`);
   }
   notes.push(`periphImages: ${IMAGE_SAMPLES.map((id) => Object.values(images[id].rom).reduce((n, p) => n + p.length, 0)).join('/')} ROM cells, each preset starts its sample`);
   check(RV32I_UART.slot === 0, 'uart: the slot');
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// All three chips on the game console
+
+const ALL_CHIPS_HELLO = 'Hello from RV32I: the UART, VGA text\nand tile & sprite on one console.\nType here: it shows on the VGA screen.';
+const ALL_CHIPS_TITLE = '  RV32I  ALL CHIPS  ';
+
+export async function periphAllChips(ctx: PeriphContext): Promise<void> {
+  const { root, check, notes, timed } = ctx;
+  sampleChecks(ctx, 'allChips', 'rv32i_all_chips', 'samples.loadedAllChips');
+  const elf = await compile(root, filesOf('allChips'));
+  resetInboxForTests();
+  const m = new Machine(rv32iAllChipsConsole(), elf);
+  // the set-up of the three chips, then the main loop with the ball shown
+  timed(m, () => {
+    check(m.until(() => termOf(m).startsWith(ALL_CHIPS_HELLO) && tsOf(m).mem !== undefined && sprite0(tsOf(m))[3] === 0x80, 200_000, 200), `all chips: the set-up ends: ${JSON.stringify(termOf(m))}`);
+    frames(m, 2);
+  });
+  const vga = vgaScreen(m);
+  check(vga.rows[0] === ALL_CHIPS_TITLE && vga.rows[4].startsWith(' Typed on the UART:'), `all chips: the VGA screen ${JSON.stringify(vga.rows.slice(0, 5))}`);
+  let r = tsOf(m);
+  check(tsWord(r.mem, 0x81) === 0x236 && tsWord(r.mem, 0x81 + 0x40) === 0xfc2 && tsWord(r.mem, 0x400) === 1 && tsWord(r.mem, 0x400 + 32 * 32 - 1) === 1, 'all chips: the palettes and the floor');
+  const [bx0, by0] = sprite0(r);
+  frames(m, 16);
+  r = tsOf(m);
+  const [bx1, by1] = sprite0(r);
+  check(bx1 !== bx0 && by1 !== by0 && (bx1 - bx0) % 2 === 0, `all chips: the ball ${bx0},${by0} -> ${bx1},${by1}`);
+  check(/^ Frame +\d+/.test(vgaScreen(m).rows[2]) && m.out() > 0, `all chips: the frame count ${JSON.stringify(vgaScreen(m).rows[2])} OUT ${hex(m.out())}`);
+
+  // typing on the Terminal: echoed there and put on the VGA screen
+  const before = termOf(m);
+  inboxType('rv_terminal', bytesOf('hi\r'));
+  m.until(() => termOf(m).length > before.length + 2, 100_000, 200);
+  m.run(2000);
+  check(termOf(m) === `${before}\nhi`, `all chips: the Terminal after typing ${JSON.stringify(termOf(m).slice(before.length))}`);
+  check(vgaScreen(m).rows[6].startsWith(' hi '), `all chips: the VGA row ${JSON.stringify(vgaScreen(m).rows[6])}`);
+  check(m.engineRuns === 0, 'all chips: runs on the engine');
+  check(m.tty() === '', `all chips: the TTY got ${JSON.stringify(m.tty())}`);
+  notes.push(`sample ${m.cycles} cycles, ball ${bx0},${by0} -> ${bx1},${by1}`);
+
+  // the engine keeps the kernel's state with all three chips (over the set-up and some frames)
+  const prints = (kernel: boolean) => {
+    resetInboxForTests();
+    const x = new Machine(rv32iAllChipsConsole(), elf, kernel);
+    const p: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      x.run(1000);
+      const t = tsOf(x);
+      p.push(fnv(JSON.stringify([t.sx, t.vaddr, t.frame, t.mem, vgaScreen(x).words, termOf(x), x.out()])));
+    }
+    return p;
+  };
+  const k = prints(true);
+  const e = prints(false);
+  const bad = k.findIndex((p, i) => p !== e[i]);
+  check(bad < 0, `all chips: the engine differs from the kernel at check ${bad}: ${e[bad]} want ${k[bad]}`);
 }

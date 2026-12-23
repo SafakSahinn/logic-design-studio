@@ -15,7 +15,7 @@ import { Sheet } from '../../src/presets/rv32i/sheet';
 import { buildSubcircuitFromSelection, createSubcircuitInstance } from '../../src/utils/subcircuitManager';
 import { repairWires } from '../../src/utils/wiringEngine';
 import { EXP_TUNNEL } from '../../src/presets/rv32i/expansion';
-import { RV32I_EXPANSION } from '../../src/presets/rv32i/memoryMap';
+import { RV32I_EXPANSION, RV32I_MMIO_REGS } from '../../src/presets/rv32i/memoryMap';
 import { findRv32iTemplate } from '../../src/rv32iProgram/load';
 import { RV32I_SAMPLES, programIsUserWork, rv32iSample, sampleProgram } from '../../src/rv32iProgram/samples';
 import { defaultProgram } from '../../src/rv32iProgram/model';
@@ -26,10 +26,11 @@ import { G3D_CMD, g3dCommand, type G3dEntry, type G3dPartState, type G3dRun } fr
 import { g3dRender } from '../../src/parts/graphics3d/render';
 import { RV32I_GAME_G3D } from '../../src/presets/rv32i/memoryMap';
 import { brick, brickImages, brickPace, brickSteps } from './brick';
-import { periphImages, periphTiles, periphUart, periphVga } from './periph';
+import { periphAllChips, periphImages, periphTiles, periphUart, periphVga } from './periph';
 import { rv32iUartConsole } from '../../src/presets/rv32i/uartConsole';
 import { rv32iVgaTextConsole } from '../../src/presets/rv32i/vgaTextConsole';
 import { rv32iTileSpriteConsole } from '../../src/presets/rv32i/tileSpriteConsole';
+import { rv32iAllChipsConsole } from '../../src/presets/rv32i/allChipsConsole';
 
 type C = CircuitComponentInstance;
 const [rootArg, job] = process.argv.slice(2);
@@ -848,6 +849,25 @@ int main(void) {
     check(JSON.stringify(m.halt()) === '{"cause":"exit","code":3}' && m.out() === 0x1234 && m.tty() === '00000000\n', `expansion: empty connector on the ${name}: ${JSON.stringify(m.halt())} OUT ${hex(m.out())} TTY ${JSON.stringify(m.tty())}`);
     if (name === 'game') check(cellsOf(m.screen(), RED).length === 0, 'expansion: a store to the window painted a pixel');
   }
+  // the built-in registers are address bits 6:2: +20 ... +7C are registers 8-31 with nothing on them (with bits 4:2
+  // they were OUT, TTY, ... again), and +80 is OUT again
+  const wide = `#include "lds.h"
+int main(void) {
+  out(0x1234);
+  for (unsigned int a = 0x20; a < 0x80; a += 4) LDS_REG(a) = (LDS_RED << 16) | a;
+  print_hex(LDS_OUT);
+  LDS_REG(0x80) = 0x5678;
+  putchar(10);
+  return 4;
+}
+`;
+  const wideElf = await compile(root, [{ name: 'main.c', text: wide }]);
+  for (const [name, circuit] of [['template', rv32iTemplate()], ['game', rv32iGame()]] as const) {
+    const m = toEnd(new Machine(circuit, wideElf), 20_000);
+    check(JSON.stringify(m.halt()) === '{"cause":"exit","code":4}' && m.out() === 0x5678 && m.tty() === '00001234\n', `expansion: registers 8-31 on the ${name}: ${JSON.stringify(m.halt())} OUT ${hex(m.out())} TTY ${JSON.stringify(m.tty())}`);
+    if (name === 'game') check(cellsOf(m.screen(), RED).length === 0, 'expansion: a store to registers 8-31 painted a pixel');
+  }
+  check(RV32I_MMIO_REGS === 32, 'expansion: the MMIO register count');
   // the address map the header and the circuit share
   check(RV32I_EXPANSION.base === 0xf0001000 && RV32I_EXPANSION.slots === 8 && RV32I_EXPANSION.slotBytes === 0x200, 'expansion: the address map');
 }
@@ -876,6 +896,7 @@ async function layout() {
     ['uart', rv32iUartConsole()],
     ['vga text', rv32iVgaTextConsole()],
     ['tile & sprite', rv32iTileSpriteConsole()],
+    ['all chips', rv32iAllChipsConsole()],
   ];
   for (const [name, t] of circuits) {
     t.subcircuits.forEach(registerSubcircuit);
@@ -898,7 +919,7 @@ async function layout() {
   const names = [EXP_TUNNEL.clk, EXP_TUNNEL.rst, EXP_TUNNEL.a, EXP_TUNNEL.wd, EXP_TUNNEL.be, EXP_TUNNEL.wr, EXP_TUNNEL.rd, ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap((n) => [EXP_TUNNEL.cs(n), EXP_TUNNEL.q(n)])];
   for (const [name, t] of [circuits[0], circuits[1]])
     for (const n of names) check(t.components.some((c) => c.type === 'tunnel' && c.label === n), `${name}: no connector tunnel ${n}`);
-  for (const id of ['rv32i_template', 'rv32i_game', 'rv32i_skeleton', 'rv32i_expansion', 'rv32i_uart', 'rv32i_vga_text', 'rv32i_tilesprite']) {
+  for (const id of ['rv32i_template', 'rv32i_game', 'rv32i_skeleton', 'rv32i_expansion', 'rv32i_uart', 'rv32i_vga_text', 'rv32i_tilesprite', 'rv32i_all_chips']) {
     const p = CIRCUIT_PRESETS.find((x) => x.id === id);
     check(!!p && p.category === 'processor' && !!p.name && p.name !== id, `preset ${id}: missing or without a name`);
   }
@@ -921,6 +942,7 @@ jobs.periphUart = () => periphUart(brickContext);
 jobs.periphVga = () => periphVga(brickContext);
 jobs.periphTiles = () => periphTiles(brickContext);
 jobs.periphImages = () => periphImages(brickContext);
+jobs.periphAllChips = () => periphAllChips(brickContext);
 try {
   if (!jobs[job]) throw new Error(`no job ${job}`);
   await jobs[job]();
