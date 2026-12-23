@@ -11,6 +11,12 @@
       "options": {
         "global": "Global ({{hz}})",
         "globalTitle": "Use the global clock rate"
+      },
+      "custom": {
+        "label": "Custom…",
+        "placeholder": "e.g. 4.2 kHz",
+        "title": "Type a rate from {{min}} to {{max}} (Hz, kHz or MHz), then Enter; Esc cancels",
+        "invalid": "Not a rate from {{min}} to {{max}}: type e.g. 750 Hz, 4.2 kHz or 1 MHz"
       }
     },
     "clockHigh": {

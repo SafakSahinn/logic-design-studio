@@ -358,6 +358,22 @@ export interface PartAttribute {
   editor?: ComponentType<PartEditorProps>;
   /** The label sits above the value, which takes the panel's full width (a tall editor), instead of beside it */
   stacked?: boolean;
+  /** 'select' rows: a last "Custom…" entry that turns the list into a text field for a value the list does not hold */
+  custom?: PartAttrCustom;
+}
+
+/**
+ * The "Custom…" entry of a 'select' row. Its texts come from "attributes.<key>.custom.label" (the entry),
+ * ".placeholder", ".title" (the field's tooltip) and ".invalid" (the tooltip after a text that does not read) of the
+ * part's namespace, filled with `params()`. List the current value among the options so it shows selected.
+ */
+export interface PartAttrCustom {
+  /** The value a typed text stands for, or null when it does not read */
+  parse(text: string): PartAttrValue | null;
+  /** The text the field opens with for the current value ('' for none) */
+  format(value: PartAttrValue): string;
+  /** Values filled into the texts, e.g. a range */
+  params?(): Record<string, unknown>;
 }
 
 export type HdlLang = 'verilog' | 'vhdl';
@@ -1036,14 +1052,14 @@ export function partNamesAll(id: PartId): string[] {
 }
 
 /** Text of a part's i18n key in the current UI language */
-export function partText(id: PartId, key: string): string {
-  return i18n.t(`${partNamespace(id)}:${key}`);
+export function partText(id: PartId, key: string, params: Record<string, unknown> = {}): string {
+  return i18n.t(`${partNamespace(id)}:${key}`, params);
 }
 
 /** Like partText, but undefined when the key has no text (optional texts such as tooltips) */
-export function partTextOptional(id: PartId, key: string): string | undefined {
+export function partTextOptional(id: PartId, key: string, params: Record<string, unknown> = {}): string | undefined {
   const full = `${partNamespace(id)}:${key}`;
-  return i18n.exists(full) ? i18n.t(full) : undefined;
+  return i18n.exists(full) ? i18n.t(full, params) : undefined;
 }
 
 /** Catalog entry of a registered part; name and description follow the current UI language */

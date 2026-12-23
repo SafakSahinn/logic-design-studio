@@ -290,6 +290,7 @@ import { DebuggerWindow as Rv32iDebuggerWindow } from '../rv32iDebug/ui/Debugger
 import { DebugRoleBadge, DebugRoleItems, DebugRoleMenu } from '../rv32iDebug/ui/RoleMenu';
 import { DesktopLeftToolbox, type DesktopToolboxActions } from './DesktopLeftToolbox';
 import { DesktopRibbon, type DesktopRibbonActions } from './DesktopRibbon';
+import { AttrSelect } from './AttrSelect';
 import { ClockRateSelect } from './ClockRateSelect';
 import { ClockBudget } from './clockBudget';
 import { icMayHold } from '../utils/icContents';
@@ -9251,20 +9252,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               switch (def.kind) {
                 case 'select':
                   return (
-                    <select
-                      value={common === undefined ? '' : String(common)}
-                      onChange={(e) => {
-                        const opt = options.find((o) => String(o.value) === e.target.value);
-                        if (opt) handleApplyAttribute(def, opt.value, ids);
-                      }}
+                    <AttrSelect
+                      key={ids.join('|')}
+                      def={def}
+                      options={options}
+                      common={common}
+                      apply={(v) => handleApplyAttribute(def, v, ids)}
                       className={fieldCls}
-                      title={def.title}
-                    >
-                      {common === undefined && <option value="" disabled>—</option>}
-                      {options.map((o) => (
-                        <option key={String(o.value)} value={String(o.value)}>{o.label}</option>
-                      ))}
-                    </select>
+                    />
                   );
                 case 'buttons':
                   return (
