@@ -14,7 +14,7 @@ import { resetDet } from '../fast-diff/det';
 import { createHash } from 'node:crypto';
 import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
-import { applyTruthTableInputs, CIRCUIT_PRESETS, createClockRunner, createComponentInstance, pinKey, setBitWidth, setKernelRuns, setRtcClock, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
+import { applyTruthTableInputs, CIRCUIT_PRESETS, createClockRunner, createComponentInstance, pinKey, setBitWidth, setGateWidth, setKernelRuns, setRtcClock, simulateCircuit, tickClocks, updatePinPositions } from '../../src/utils/circuitEngine';
 import { allParts, configureArithPins, configureDipSwitchPins, configureMemPins, configurePlexer, configureRamPins, configureSplitter, getPart, ramPinKeys, toggleDipSwitch } from '../../src/parts';
 import { applyAttribute, getComponentAttributes } from '../../src/utils/componentAttributes';
 import { configureDisplayPins } from '../../src/parts/shared/ioDisplay';
@@ -52,7 +52,8 @@ import {
   subcircuitPureDeps,
 } from '../../src/utils/subcircuitManager';
 import { setRegisterEdgeOnce } from '../../src/parts/shared/memoryRegisterKernel';
-import { setKernelFlattenIcs } from '../../src/kernel/flatten';
+import { flattenIcs, kernelFlattenIcs, setKernelFlattenIcs } from '../../src/kernel/flatten';
+import { edgeDeclarationFailures } from '../part-edge/check';
 import type { CustomSubcircuit } from '../../src/types/circuit';
 import { widthMask } from '../../src/kernel/types';
 import { generateVerilog, generateVHDL } from '../../src/utils/hdlGenerator';
@@ -1929,6 +1930,10 @@ const IC_PURE_DEFS = Number(process.env.KERNEL_DIFF_IC_PURE ?? 40);
 const icPureFails: string[] = [];
 let icPureChecks = 0;
 const IC_FLIPS = Number(process.env.KERNEL_DIFF_IC_FLIPS ?? 60);
+/** The icsf* and icso* circuits: their ICs from the stateful definitions and how many of them the flat kernel took */
+/** The view check of the flat runner (icv): circuits, reads compared, objects handed out again, failures */
+let icViewStats: { cases: number; reads: number; kept: number; fails: string[] } | undefined;
+let icSfStats: { circuits: number; ics: number; flat: number; oscCircuits: number; oscRuns: number; defs: number; alone: number } | undefined;
 {
   const g = globalThis as { localStorage?: unknown };
   const store = new Map<string, string>();
@@ -2356,6 +2361,428 @@ const IC_FLIPS = Number(process.env.KERNEL_DIFF_IC_FLIPS ?? 60);
     const between: Between = (tick, cs) => (tick % 4 !== 0 ? cs : cs.map((c) => (c.id === s1.id ? getPart(c.type)!.poke!(c) : c)));
     runCase(`${p} [edge race IC ${def.ports.length} ports]`, comps, wires, 24, between);
   }
+
+  // ---- ICs on the flat kernel's stateful path (src/kernel/flatten.ts edgePlan): definitions built so that edgePlan
+  // takes most of them, in random circuits beside ICs that stay nested
+  const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)];
+  /**
+   * A source for one of a part's pins not used for another of its pins when there is one: the flat kernel joins no net
+   * to two ports of one IC (src/kernel/flatten.ts joinsHold), nor two output ports to one inner net
+   */
+  const fresh = (xs: readonly [C, number][], used: Set<string>): [C, number] | undefined => {
+    const free = xs.filter(([c, o]) => !used.has(c.outputs[o].id));
+    if (free.length === 0) return undefined;
+    const x = pick(free);
+    used.add(x[0].outputs[x[1]].id);
+    return x;
+  };
+  const wireOf = (p: string, wires: W[]) => (from: C, o: number, to: C, i: number) =>
+    void wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 } as W);
+  const partOf = (p: string, comps: C[]) => (type: string, label?: string) => {
+    const c = createComponentInstance(type as never, 800 + 400 * comps.length, 400 * (1 + (comps.length % 5)), label, `${p}_c${comps.length}`);
+    comps.push(c);
+    return c;
+  };
+  const icOf = (comps: C[], def: CustomSubcircuit) => {
+    const c = createSubcircuitInstance(def, 800 + 400 * comps.length, 400 * (1 + (comps.length % 5)));
+    comps.push(c);
+    return c;
+  };
+  /** The label of the input part behind an IC's input port i ('' for a bare pin) */
+  const portLabel = (def: CustomSubcircuit, i: number): string => {
+    const port = def.ports.filter((q) => q.type === 'input')[i];
+    return def.components.find((c) => c.id === port?.targetCompId)?.label ?? '';
+  };
+  // Gate ICs, one bit wide: pure, or stateless (a constant inside: the flat run puts a delay on their outputs), every
+  // third holding an earlier one (ICs inside ICs, up to several levels)
+  const gateDefs: CustomSubcircuit[] = [];
+  for (let k = 0; k < 24; k++) {
+    resetDet(350000 + k);
+    const rnd = (n: number) => Math.floor(Math.random() * n);
+    const p = `icsg${k}`;
+    const comps: C[] = [];
+    const wires: W[] = [];
+    const add = partOf(p, comps);
+    const link = wireOf(p, wires);
+    const ins = Array.from({ length: 1 + rnd(3) }, (_, i) => add('switch', `I${i}`));
+    const srcs: [C, number][] = ins.map((c) => [c, 0]);
+    if (k % 2 === 1) {
+      const k1 = add('constant');
+      comps[comps.length - 1] = { ...k1, state: { ...k1.state, constValue: rnd(2) } };
+      srcs.push([comps[comps.length - 1], 0]);
+    }
+    const made: [C, number][] = [];
+    if (k % 3 === 2 && gateDefs.length > 0) {
+      const inner = icOf(comps, pick(gateDefs));
+      const used = new Set<string>();
+      inner.inputs.forEach((_, i) => {
+        const from = fresh(srcs, used);
+        if (from) link(...from, inner, i);
+      });
+      inner.outputs.forEach((_, o) => made.push([inner, o]));
+    }
+    for (let g = 0; g < 1 + rnd(3); g++) {
+      const gate = add(pick(['and', 'or', 'xor', 'nand', 'not', 'xnor']));
+      gate.inputs.forEach((_, i) => link(...pick([...srcs, ...made]), gate, i));
+      made.push([gate, 0]);
+    }
+    const shown = new Set<string>();
+    for (let o = 0; o < Math.min(made.length, 1 + rnd(2)); o++) link(...fresh(made, shown)!, add('led', `O${o}`), 0);
+    const def = buildSubcircuitFromSelection(`ICSG${k}`, `ICSG${k}`, '', comps, geo(comps, wires), comps);
+    registerSubcircuit(def);
+    gateDefs.push(def);
+  }
+  // ICs with edge parts inside that edgePlan takes: clock ports (one or two) straight on the parts' clocks, a clear
+  // port straight on some clears and presets, sampled ports straight on sampled pins only, gated ports read by gates
+  // only (they take a delay); the sampled pins read the sampled ports, the parts' own outputs and the gates; the gates
+  // (and gate ICs) the gated ports, the parts' outputs and earlier gates; the outputs a part or a gate. A fifth are
+  // registers 2 to 4 bits wide with gates of that width. Every sixth is spoilt (a clock through a gate, or a sampled
+  // port also read by a gate): edgePlan keeps it nested
+  const IC_SF_DEFS = Number(process.env.KERNEL_DIFF_IC_SF_DEFS ?? 48);
+  const sfDefs: CustomSubcircuit[] = [];
+  for (let k = 0; k < IC_SF_DEFS; k++) {
+    resetDet(352000 + k);
+    const rnd = (n: number) => Math.floor(Math.random() * n);
+    const p = `icsd${k}`;
+    const w = k % 5 === 4 ? 2 + rnd(3) : 1;
+    const comps: C[] = [];
+    const wires: W[] = [];
+    const add = partOf(p, comps);
+    const link = wireOf(p, wires);
+    const wide = (c: C): C => {
+      if (w === 1) return c;
+      const at = comps.indexOf(c);
+      try {
+        comps[at] = c.type === 'register' ? configureMemPins(c, { width: w }) : GATES.includes(c.type) || c.type === 'not' ? setGateWidth(c, w) : setBitWidth(c, w);
+      } catch {
+        // (a part without a width)
+      }
+      return comps[at];
+    };
+    const clks = Array.from({ length: rnd(3) === 0 ? 2 : 1 }, (_, i) => add('switch', `CLK${i}`));
+    const clr = rnd(2) ? add('switch', 'CLR') : undefined;
+    const sampledPorts = Array.from({ length: 1 + rnd(2) }, (_, i) => wide(add('switch', `S${i}`)));
+    const gatedPorts = Array.from({ length: rnd(3) }, (_, i) => wide(add('switch', `G${i}`)));
+    const edges = Array.from({ length: 1 + rnd(4) }, () => {
+      const type = w > 1 ? 'register' : pick(['flipFlopD', 'flipFlopT', 'flipFlopJK', 'flipFlopSR', 'register', 'flipFlopD']);
+      let c = add(type);
+      c = type === 'register' ? configureMemPins(c, { width: w }) : c;
+      comps[comps.length - 1] = { ...c, state: { ...c.state, trigger: (rnd(2) ? 'rising' : 'falling') as never } };
+      return comps[comps.length - 1];
+    });
+    const gates = Array.from({ length: 1 + rnd(4) }, () => (w === 1 && rnd(4) === 0 ? icOf(comps, pick(gateDefs)) : wide(add(pick(['and', 'or', 'xor', 'nand', 'nor', 'not', 'xnor'])))));
+    const outsOf = (cs: C[]) => cs.flatMap((c) => c.outputs.map((_, o) => [c, o] as [C, number]));
+    // (a gate reads gated ports, the parts and earlier gates: no loop of gates)
+    gates.forEach((g, gi) => {
+      const used = new Set<string>();
+      const pool = [...outsOf(gatedPorts), ...outsOf(edges), ...outsOf(gates.slice(0, gi))];
+      g.inputs.forEach((_, i) => {
+        const from = g.type === 'subcircuit' ? fresh(pool, used) : pick(pool);
+        if (from) link(...from, g, i);
+      });
+    });
+    for (const e of edges) {
+      const roles = getPart(e.type)!.edge!.roles(e);
+      e.inputs.forEach((pin, i) => {
+        if (roles[i] === 'clock') link(pick(clks), 0, e, i);
+        else if (roles[i] === 'async') {
+          if (clr && rnd(3) === 0) link(clr, 0, e, i);
+        } else if ((pin.width ?? 1) === w && rnd(6) !== 0) link(...pick([...outsOf(sampledPorts), ...outsOf(edges), ...outsOf(gates)]), e, i);
+      });
+    }
+    if (k % 6 === 5 && w === 1) {
+      // (spoilt, the pin's wire replaced: a clock made by a gate, or a sampled port read by a gate too)
+      const e = edges[0];
+      const [to, i] = rnd(2) ? [e, getPart(e.type)!.edge!.roles(e).indexOf('clock')] : [gates[gates.length - 1], 0];
+      const at = wires.findIndex((x) => x.toPinId === to.inputs[i].id);
+      if (at >= 0) wires.splice(at, 1);
+      if (to === e) link(gates[0], 0, e, i);
+      else link(sampledPorts[0], 0, to, i);
+    }
+    const shown = new Set<string>();
+    const outPool = [...outsOf(edges), ...outsOf(gates)];
+    for (let o = 0; o < Math.min(outPool.length, 1 + rnd(3)); o++) {
+      const out = wide(add(w === 1 && rnd(3) === 0 ? 'probe' : 'led', `O${o}`));
+      link(...fresh(outPool, shown)!, out, 0);
+    }
+    const def = buildSubcircuitFromSelection(`ICSD${k}`, `ICSD${k}`, '', comps, geo(comps, wires), comps);
+    registerSubcircuit(def);
+    sfDefs.push(def);
+  }
+  // ICs holding one of these (an IC with state inside an IC: the outer one stays nested, its inner run flattens or not
+  // on its own) behind a gate on one port
+  const wrapDefs: CustomSubcircuit[] = [];
+  for (let k = 0; k < 8; k++) {
+    resetDet(354000 + k);
+    const p = `icsw${k}`;
+    const comps: C[] = [];
+    const wires: W[] = [];
+    const add = partOf(p, comps);
+    const link = wireOf(p, wires);
+    const inner = sfDefs[(5 * k) % sfDefs.length];
+    if (subcircuitPortWidth(inner, inner.ports.find((q) => q.type === 'input')!) !== 1) continue;
+    const clk = add('switch', 'CLK');
+    const d = add('switch', 'D');
+    const x = add('xor');
+    const ic = icOf(comps, inner);
+    link(clk, 0, x, 0);
+    link(d, 0, x, 1);
+    ic.inputs.forEach((pin, i) => (pin.width ?? 1) === 1 && link(i === 0 ? clk : i % 2 ? x : d, 0, ic, i));
+    ic.outputs.forEach((pin, o) => (pin.width ?? 1) === 1 && link(ic, o, add('led', `O${o}`), 0));
+    const def = buildSubcircuitFromSelection(`ICSW${k}`, `ICSW${k}`, '', comps, geo(comps, wires), comps);
+    registerSubcircuit(def);
+    wrapDefs.push(def);
+  }
+  const sfIds = new Set(sfDefs.map((d) => d.id));
+  /**
+   * How many of the circuit's own ICs from sfDefs there are and how many of them the flat kernel takes once a run gave
+   * them an inner state (a new IC stays nested until then: flatten.ts flatIc)
+   */
+  const sfCount = (comps: C[], wires: W[]): [number, number] => {
+    const n = comps.filter((c) => c.type === 'subcircuit' && sfIds.has(c.state.subcircuitId as string)).length;
+    if (!kernelFlattenIcs()) return [n, 0];
+    resetDet(7);
+    const ran = kernelSimulate(comps, wires);
+    const flat = ran && flattenIcs(ran.components, ran.wires);
+    const taken = flat ? flat.level.items.filter((it) => it.kind === 'ic' && sfIds.has(it.orig.state.subcircuitId as string)).length : 0;
+    return [n, taken];
+  };
+  /**
+   * Random wiring of a circuit with ICs: an IC's clock port mostly on a clock (else a T flip-flop, a gate, an earlier
+   * IC's output: a clock made outside), other inputs on any earlier part or on a part with state anywhere (feedback
+   * through flip-flops and the ICs with state), widths matched when a driver of the width is there
+   */
+  const wireIcs = (p: string, comps: C[], clocks: C[], skip: ReadonlySet<C> = new Set()): W[] => {
+    const wires: W[] = [];
+    const link = wireOf(p, wires);
+    const stateful = (c: C) => c.type.startsWith('flipFlop') || (c.type === 'subcircuit' && !subcircuitIsPure(getSubcircuitDefinition(c.state.subcircuitId as string)!));
+    comps.forEach((c, ci) => {
+      if (skip.has(c)) return;
+      const def = c.type === 'subcircuit' ? getSubcircuitDefinition(c.state.subcircuitId as string) : undefined;
+      // (an IC's ports each on a net of their own)
+      const used = new Set<string>();
+      c.inputs.forEach((pin, i) => {
+        if (Math.random() < 0.06) return;
+        const pw = pin.width ?? 1;
+        const clock = def && portLabel(def, i).startsWith('CLK') && pw === 1 && Math.random() < 0.7 ? fresh(clocks.map((x) => [x, 0]), used) : undefined;
+        if (clock) return link(...clock, c, i);
+        // (not its own outputs: an input port joined to the net its inner parts drive is not flattened)
+        const pool = comps.flatMap((d, di) => (di < ci || (stateful(d) && d !== c) ? d.outputs.flatMap((q, o) => ((q.width ?? 1) === pw ? [[d, o] as [C, number]] : [])) : []));
+        const from = def ? fresh(pool, used) : pool.length > 0 ? pick(pool) : undefined;
+        if (from) link(...from, c, i);
+      });
+    });
+    return wires;
+  };
+  // Each definition alone: the clock on its clock ports, a switch of its width on every other input port (clicked
+  // between runs), its outputs on probes; whether the flat kernel takes it
+  const sfAlone = sfDefs.filter((def, k) => {
+    resetDet(354500 + k);
+    const p = `icsa${k}`;
+    const comps: C[] = [];
+    const wires: W[] = [];
+    const add = partOf(p, comps);
+    const link = wireOf(p, wires);
+    const clk = add('clock', 'clk');
+    const ic = icOf(comps, def);
+    // (every other one fed back: a port on one of its own outputs of the width, each output at most once)
+    const back = new Set<string>();
+    ic.inputs.forEach((pin, i) => {
+      if (portLabel(def, i) === 'CLK0') return link(clk, 0, ic, i);
+      const own = k % 2 === 1 && portLabel(def, i) !== 'CLR' ? fresh(ic.outputs.flatMap((q, o) => ((q.width ?? 1) === (pin.width ?? 1) ? [[ic, o] as [C, number]] : [])), back) : undefined;
+      if (own) return link(...own, ic, i);
+      let sw = add('switch');
+      if ((pin.width ?? 1) > 1) sw = comps[comps.length - 1] = setBitWidth(sw, pin.width ?? 1);
+      link(sw, 0, ic, i);
+    });
+    ic.outputs.forEach((_, o) => link(ic, o, add('probe'), 0));
+    const taken = sfCount(comps, wires)[1];
+    const clicked = comps.filter((c) => c.type === 'switch').map((c) => c.id);
+    const between: Between = (tick, cs) => (clicked.length === 0 ? cs : cs.map((c) => (c.id === clicked[tick % clicked.length] ? getPart(c.type)!.poke!(c) : c)));
+    runCase(`${p} [${def.name} alone]`, comps, wires, 24, between);
+    return taken > 0;
+  }).length;
+  const IC_SF = Number(process.env.KERNEL_DIFF_IC_SF ?? 200);
+  // (circuits of both groups for the view check below)
+  const IC_VIEW = Number(process.env.KERNEL_DIFF_IC_VIEW ?? 48);
+  const viewCases: { name: string; comps: C[]; wires: W[]; between: Between }[] = [];
+  const sfStats = { circuits: 0, ics: 0, flat: 0, oscCircuits: 0, oscRuns: 0, defs: sfDefs.length, alone: sfAlone };
+  for (let k = 0; k < IC_SF; k++) {
+    resetDet(355000 + k);
+    const rnd = (n: number) => Math.floor(Math.random() * n);
+    const p = `icsf${k}`;
+    const comps: C[] = [];
+    const add = partOf(p, comps);
+    const clocks = [add('clock', 'clk')];
+    if (rnd(3) === 0) clocks.push(add('clock', 'clk2'));
+    // (the clock again through buffers, for an IC with two clock ports)
+    const bufs = [add('buffer'), add('buffer')];
+    clocks.push(...bufs);
+    const names: string[] = [];
+    const size = 3 + rnd(6);
+    for (let i = 0; i < size; i++) {
+      const r = rnd(10);
+      const def = r < 4 ? pick(sfDefs) : r === 4 ? pick(edgeDefs) : r === 5 ? pick(gateDefs) : r === 6 && wrapDefs.length > 0 ? pick(wrapDefs) : undefined;
+      if (def) {
+        icOf(comps, def);
+        names.push(def.name);
+        continue;
+      }
+      const type = pick(['switch', 'switch', 'xor', 'not', 'buffer', 'and', 'flipFlopT', 'flipFlopD', 'probe']);
+      add(type);
+      names.push(type);
+    }
+    // (at least one IC that edgePlan takes)
+    if (!names.some((n) => n.startsWith('ICSD'))) {
+      icOf(comps, sfDefs[k % sfDefs.length]);
+      names.push(sfDefs[k % sfDefs.length].name);
+    }
+    const wires = [...wireIcs(p, comps, clocks, new Set(bufs)), ...bufs.map((b, i) => ({ id: `${p}_wb${i}`, fromCompId: clocks[0].id, fromPinId: clocks[0].outputs[0].id, toCompId: b.id, toPinId: b.inputs[0].id, value: 0 }) as W)];
+    // (every fourth: an IC's output also driven by a switch, a conflict on its net)
+    const sw = comps.find((c) => c.type === 'switch');
+    const icOut = comps.find((c) => c.type === 'subcircuit' && c.outputs.length > 0 && (c.outputs[0].width ?? 1) === 1);
+    if (k % 4 === 0 && sw && icOut) wires.push({ id: `${p}_wc`, fromCompId: sw.id, fromPinId: sw.outputs[0].id, toCompId: icOut.id, toPinId: icOut.outputs[0].id, value: 0 } as W);
+    const [n, taken] = sfCount(comps, wires);
+    sfStats.circuits++;
+    sfStats.ics += n;
+    sfStats.flat += taken;
+    const clicked = comps.filter((c) => c.type === 'switch').map((c) => c.id);
+    const between: Between = (tick, cs) => {
+      if (clicked.length === 0 || tick % 3 !== 0) return cs;
+      const id = clicked[tick % clicked.length];
+      return cs.map((c) => (c.id === id ? getPart(c.type)!.poke!(c) : c));
+    };
+    runCase(`${p} [${names.join(',')}]`, comps, wires, 24, between);
+    if (viewCases.length < IC_VIEW) viewCases.push({ name: p, comps, wires, between });
+  }
+  // Runs that stop at their limit with these ICs in the circuit: an oscillator outside (a D flip-flop on a high
+  // trigger with D = NOT Q, or a stateless gate IC in a loop with a NOT, its delay making the wave) run by a switch
+  // clicked between runs, so some runs settle and some do not; its output into the ICs' data and clock ports
+  const IC_SF_OSC = Number(process.env.KERNEL_DIFF_IC_SF_OSC ?? 48);
+  const statelessGates = gateDefs.filter((d) => !subcircuitIsPure(d));
+  for (let k = 0; k < IC_SF_OSC; k++) {
+    resetDet(357000 + k);
+    const rnd = (n: number) => Math.floor(Math.random() * n);
+    const p = `icso${k}`;
+    const comps: C[] = [];
+    const wires: W[] = [];
+    const add = partOf(p, comps);
+    const link = wireOf(p, wires);
+    const clk = add('clock', 'clk');
+    const en = add('switch', 'EN');
+    comps[1] = { ...en, state: { ...en.state, on: true } };
+    const not = add('not');
+    let osc: C;
+    if (k % 2 === 0) {
+      const ff = add('flipFlopD');
+      osc = comps[comps.length - 1] = { ...ff, state: { ...ff.state, trigger: 'high' as never } };
+      link(osc, 0, not, 0);
+      link(not, 0, osc, 0);
+      link(comps[1], 0, osc, 1);
+    } else {
+      const g = icOf(comps, statelessGates[k % statelessGates.length] ?? gateDefs[0]);
+      const and = add('and');
+      link(comps[1], 0, and, 0);
+      link(not, 0, and, 1);
+      g.inputs.forEach((_, i) => link(i === 0 ? and : comps[1], 0, g, i));
+      link(g, 0, not, 0);
+      osc = g;
+    }
+    const names = [osc.type === 'subcircuit' ? 'gate IC loop' : 'latch loop'];
+    for (let i = 0; i < 1 + rnd(3); i++) {
+      const def = rnd(4) === 0 ? pick(edgeDefs) : sfDefs[(3 * k + i) % sfDefs.length];
+      const ic = icOf(comps, def);
+      names.push(def.name);
+      ic.inputs.forEach((pin, j) => {
+        if ((pin.width ?? 1) !== 1) return;
+        const clock = portLabel(def, j).startsWith('CLK');
+        const r = rnd(4);
+        link(clock ? (r === 0 ? osc : clk) : r === 0 ? clk : r === 1 ? comps[1] : r === 2 ? not : osc, 0, ic, j);
+      });
+      ic.outputs.forEach((_, o) => link(ic, o, add('probe'), 0));
+    }
+    const [n, taken] = sfCount(comps, wires);
+    sfStats.ics += n;
+    sfStats.flat += taken;
+    if (kernelSimulate(comps, wires)?.oscillating) sfStats.oscRuns++;
+    sfStats.oscCircuits++;
+    const between: Between = (tick, cs) => (tick % 4 !== 0 ? cs : cs.map((c) => (c.id === en.id ? getPart(c.type)!.poke!(c) : c)));
+    runCase(`${p} [${names.join(',')}]`, comps, wires, 24, between);
+    if (viewCases.length < IC_VIEW + IC_VIEW / 4) viewCases.push({ name: p, comps, wires, between });
+  }
+  icSfStats = sfStats;
+  // The ICs' inner state as the app reads it (the IC inspector, the chronogram: state.subcircuitInternal of the parts a
+  // run or hand() gives) on the app's clock runner (createClockRunner on the kernel), flattened against nested: each run's lists read twice (view() keeps them),
+  // the lists hand() gives after each run and after a tick with no run, switches clicked now and then (a new circuit
+  // for the runner: resume compiles again). Read for read the flat runner must show what the nested one shows, and an
+  // inner state (anywhere) or an IC (from hand()) the flat runner gives again as the same object must still hold what
+  // it held
+  const flatMode = kernelFlattenIcs();
+  const innerOf = (cs: readonly C[]) =>
+    JSON.stringify(cs.filter((c) => c.type === 'subcircuit').map((c) => [c.id, c.inputs, c.outputs, c.state.subcircuitInternal]));
+  const reads = (vc: (typeof viewCases)[number], flat: boolean) => {
+    setKernelFlattenIcs(flat);
+    resetDet(7);
+    const out: string[] = [];
+    const seen = new Map<object, string>();
+    let kept = 0;
+    let stale = 0;
+    // (a part or inner state handed out again as the same object holds what it held when first handed out)
+    // (a run's lists are the kernel's own, a part kept nested its live object: only its inner state there)
+    const note = (cs: readonly C[], parts: boolean) => {
+      for (const c of cs) {
+        if (c.type !== 'subcircuit') continue;
+        for (const o of [parts ? c : undefined, c.state.subcircuitInternal as object | undefined]) {
+          if (!o) continue;
+          const json = JSON.stringify(o);
+          const was = seen.get(o);
+          if (was === undefined) seen.set(o, json);
+          else {
+            kept++;
+            if (was !== json) stale++;
+          }
+        }
+      }
+    };
+    // (the app's clock runner, on the kernel as fast mode runs it)
+    setKernelRuns(true);
+    const rn = createClockRunner();
+    let shown = { components: vc.comps, wires: vc.wires };
+    for (let t = 1; t <= 24; t++) {
+      const clicked = t % 5 === 0 ? vc.between(t, shown.components) : shown.components;
+      setKernelFlattenIcs(flat);
+      rn.resume(clicked, shown.wires, FAST);
+      const { levelChanged } = rn.tick();
+      if (levelChanged || t % 7 === 0) {
+        const r = rn.run();
+        const a = r.components;
+        const b = r.components;
+        if (a !== b) out.push(`t${t} run lists read twice are not the same lists`);
+        out.push(`t${t} run ${innerOf(a)} osc ${!!r.oscillating}`);
+        note(a, false);
+      }
+      shown = rn.hand();
+      out.push(`t${t} hand ${innerOf(shown.components)}`);
+      note(shown.components, true);
+    }
+    setKernelRuns(false);
+    setKernelFlattenIcs(flatMode);
+    return { out, kept, stale };
+  };
+  const view = { cases: 0, reads: 0, kept: 0, fails: [] as string[] };
+  if (flatMode && (!ONLY || ONLY.includes('icv*'))) {
+    for (const vc of viewCases) {
+      view.cases++;
+      const f = reads(vc, true);
+      const n = reads(vc, false);
+      view.reads += f.out.length;
+      view.kept += f.kept;
+      if (f.stale > 0) view.fails.push(`${vc.name}: ${f.stale} objects handed out again changed since`);
+      const at = f.out.findIndex((x, i) => x !== n.out[i]);
+      if (at >= 0 || f.out.length !== n.out.length) view.fails.push(`${vc.name}: ${(f.out[at] ?? '').slice(0, 12)} differs from the nested runner`);
+    }
+  }
+  icViewStats = view;
 }
 
 /**
@@ -2859,5 +3286,30 @@ for (const [group, cases] of [['dip', dipCases], ['steady sources', steadyCases]
   console.log(`arithmetic fast paths: ${[...fastPathHits].map(([t, c]) => `${t} ${c}`).join(', ')}`);
   for (const f of fastPathFails.slice(0, 10)) console.log(`  FAST PATH ${f}`);
   if (fastPathFails.length > 0) process.exitCode = 1;
+}
+// The ICs built for the flat kernel's stateful path: most of them must take it (else the circuits test the nested path)
+if (icSfStats) {
+  const s = icSfStats;
+  console.log(
+    `stateful ICs: ${s.alone} of ${s.defs} definitions flattened alone; ${s.circuits} icsf and ${s.oscCircuits} icso circuits, ${s.flat} of ${s.ics} ICs from the stateful definitions flattened` +
+      `${kernelFlattenIcs() ? '' : ' (flattening off)'}; ${s.oscRuns} icso circuits stop at the run limit on their first run`,
+  );
+  if (kernelFlattenIcs() && s.ics > 0 && s.flat < s.ics / 2) {
+    console.log('  fewer than half of them flattened: the icsf / icso circuits no longer test the flat stateful path');
+    process.exitCode = 1;
+  }
+}
+if (icViewStats && icViewStats.cases > 0) {
+  const v = icViewStats;
+  console.log(`IC inner state on the flat runner: ${v.cases} circuits, ${v.reads} reads the same as nested, ${v.kept} objects handed out again; ${v.fails.length} failures`);
+  for (const f of v.fails.slice(0, 10)) console.log(`  IC VIEW ${f}`);
+  if (v.fails.length > 0) process.exitCode = 1;
+}
+// The input roles of the stateful part types, which IC flattening reads (tests/part-edge)
+{
+  const e = edgeDeclarationFailures();
+  console.log(`part input roles: ${e.types} stateful part types, ${e.failures.length} missing or incomplete`);
+  for (const f of e.failures.slice(0, 10)) console.log(`  EDGE ${f}`);
+  if (e.failures.length > 0) process.exitCode = 1;
 }
 if (differing.length > 0 || ran === 0) process.exitCode = 1;
