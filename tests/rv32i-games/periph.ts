@@ -239,7 +239,7 @@ export async function periphVga(ctx: PeriphContext): Promise<void> {
   const got = [s.rows[0], s.rows[2].slice(0, 10) + ' '.repeat(10), s.rows[3], s.rows[5].trimEnd(), s.rows[7].trimEnd(), s.rows[8].trimEnd(), s.rows[9].trimEnd(), s.rows[10].trimEnd(), s.rows[11].trimEnd(), s.rows[14]];
   check(JSON.stringify(got) === JSON.stringify(want), `vga: the screen\n${s.rows.join('\n')}`);
   check(s.words[0][2] === 0xb052 && s.words[7][1] === 0xe13e && s.words[8][2] === 0x1f43, `vga: the colours ${s.words[0][2].toString(16)} ${s.words[7][1].toString(16)} ${s.words[8][2].toString(16)}`);
-  check(s.words[13].slice(2, 18).every((w, c) => w === (0xdb | (c << 8) | (1 << 12))), 'vga: the colour row');
+  check(s.words[13].slice(2, 18).every((w, c) => w === (0x7f | (c << 8) | (1 << 12))), 'vga: the colour row');
   const counter = () => Number(vgaScreen(m).rows[2].slice(10, 16));
   const c0 = counter();
   check(c0 >= m.cycles / 2000 - 4 && c0 <= m.cycles / 2000 && [c0, c0 - 1].map((n) => parseInt(String(n), 16)).includes(m.out()), `vga: the counter ${c0} (OUT ${hex(m.out())}) after ${m.cycles} cycles at 2000 a step`);

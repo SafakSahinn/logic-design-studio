@@ -35,7 +35,7 @@ int main(void) {
   vga_print(0, 14, "UP/DOWN choose, A ok", VGA_LIGHT_GRAY, BG);
   for (unsigned int i = 0; i < ITEMS; i++) draw_item(i, 0);
   // the colour row: the 16 colours as blocks
-  for (unsigned int c = 0; c < 16; c++) vga_put(2 + c, 13, 0xDB, c, BG);
+  for (unsigned int c = 0; c < 16; c++) vga_put(2 + c, 13, 0x7F, c, BG); // 0x7F: the full block
 
   unsigned int chosen = 0, count = 0, held = 0, sw = 0x100, colour = VGA_LIGHT_GREEN;
   int step = 1;
