@@ -1,0 +1,231 @@
+# v3 roadmap: a gate-level RV32I template
+
+Status: roadmap and measurements only (no product code). Decision recorded earlier (KARAR 1): the v2 RV32I template
+stays at RTL level; v3 adds a template where every unit IC is opened down to logic gates and flip-flops, built from
+visible standard parts. Turkish summary: [v3-gate-level-rv32i.tr.md](v3-gate-level-rv32i.tr.md).
+
+## 1. Where we start
+
+The v2 template (`src/presets/rv32i/template.ts`) is a single-cycle RV32I core: eight unit ICs from
+`src/presets/rv32i/units.ts` (PCU, DEC, IMM, REGS, ALU, BRU, LSU, BUS), a ROM, a RAM and memory-mapped I/O on a top
+sheet of 97 parts. The units are code-generated with the `Sheet` builder (`sheet.ts`) from RTL parts: registers,
+adders, shifters, comparators, multiplexers, decoders, wide gates, splitters. Inside the eight ICs there are 188
+parts; on the compiled kernel with IC flattening ("exact", the default) the whole core is **315 parts and 408 nets**.
+
+A gate-level template keeps the same top level, ports and encodings, so every v3 unit is a drop-in replacement of
+its RTL chip (same IC id scheme, same port names): `tests/rv32i/units.ts` (reference functions) and
+`tests/rv32i/lockstep.ts` (against `Rv32imCore`) test it unchanged. ROM, RAM and the MMIO devices stay standard
+memory / I/O parts: a 64 KB RAM of flip-flops is not a teaching goal and would be 500 000+ parts.
+
+## 2. Inventory: gates and flip-flops per unit
+
+"Gate level" here means 1-bit gates (AND / OR / XOR / NOT, multi-input allowed up to 32 inputs), 1-bit D
+flip-flops (with the standard enable and clear pins) and splitters to break buses into bits. Counts are kernel parts
+(splitters, port switches and LEDs included). **Measured** rows come from the prototype generators in
+`tests/v3-gate-level/gateUnits.ts`; the others are estimates from the same construction style.
+
+| Unit | RTL parts | Gate-level construction | Gates | Flip-flops | Parts | |
+| --- | ---: | --- | ---: | ---: | ---: | --- |
+| ALU | 20 | ripple-carry add / sub (5 gates a bit, B xor SUB), SLT / SLTU from the difference, 5-stage right barrel shifter with input / output reversal for SLL, AND / OR, AND-OR result select | 1 146 | 0 | **1 154** | measured |
+| REGS | 44 | 31 x 32 D flip-flops (enable = write select, clear = RST), 5-to-31 write decoder of AND6, two read ports: decoder + 31-term AND-OR a bit | 2 156 | 992 | **3 163** | measured |
+| PCU | 21 | 32 D flip-flops, PC + 4 incrementer (half-adder chain, ~60), PC + imm ripple adder (~160), two 32-bit 2:1 muxes (~200), `& ~1` is wiring | ~420 | 32 | ~470 | estimate |
+| LSU | 26 | store align: 2-stage byte shifter left (~200), load align right (~200), sign / zero extend and LB/LH/LW/LBU/LHU select (~130), byte enables (~20) | ~550 | 0 | ~560 | estimate |
+| BRU | 12 | equality (32 XOR + NOR), signed / unsigned less-than through a subtractor chain (~170), 8:1 condition select | ~230 | 0 | ~240 | estimate |
+| IMM | 20 | the five formats are wiring; sign extension is fan-out of bit 31; 5:1 select of AND-OR terms a bit | ~180 | 0 | ~190 | estimate |
+| DEC | 35 | opcode[6:2] decode of the 11 groups (AND5 + NOT), funct3 decode, a few ORs, the funct3 / alt mux | ~60 | 0 | ~70 | estimate |
+| BUS | 10 | two AND4 on address[31:28] and the two write enables | ~10 | 0 | ~15 | estimate |
+| top-level glue (optional) | 97 | ALU A (3:1), ALU B (2:1) and write-back (3:1) multiplexers as gates; memories and I/O stay | ~500 | 1 | ~600 | estimate |
+| **whole core** | **285** | | **~4 750** | **1 025** | **~5 900 inside, ~6 400 with glue** | |
+
+Nets grow faster than parts: the gate-level REGS alone has 5 524 kernel nets against 3 435 parts (every flip-flop
+output and every AND term is a net). The whole core is expected at about **8 000 - 9 000 nets**.
+
+A cheaper "gates of bus width" variant (32-bit wide AND / OR / XOR, so a read port is 31 wide ANDs and one wide OR)
+would cut the combinational part count about tenfold, but it hides the bit slices that are the point of a gate-level
+template. It is a fallback if the kernel work of section 6 falls short, not the plan.
+
+## 3. How to generate it
+
+The template is code-generated, and the v3 units should be too:
+
+- **A gate library next to `sheet.ts`** (one module per building block, e.g. `src/presets/rv32i/gates/`): bit
+  helpers (bits of a bus, bus of bits), `mux2` of gates with a shared inverted select, `decoderOf` (AND of literals),
+  `fullAdder`, ripple `adder` / `subtractor`, `barrelShifter`, `dffRegister` (n D flip-flops sharing clk / en / clr),
+  `andOrSelect` (one-hot select). The prototype has most of them inline in `gateUnits.ts`.
+- **Hierarchy for viewing, flatness for running.** Each unit should be built as nested ICs (ALU -> 32-bit adder ->
+  1-bit full adder -> gates; REGS -> 32-bit register -> D flip-flops), so a sheet the user opens holds tens of
+  parts, not thousands, and the chain "open the IC, see the gates" works at every level. The kernel's exact
+  flattening already removes the hierarchy at run time (the prototype is flat inside each unit and flattens: 4 568
+  kernel parts, `flat: true`). Nested ICs with flip-flops are flattened only when every clock / clear sits straight
+  on an input port (flatten.ts `edgePlan`): the generators must pass CLK and RST through ports, never through gates.
+- **Layout and routed wires from the generator.** The wire router does not scale to these sheets (section 5.4), so
+  the generator must place bit slices on a regular grid and emit wires with waypoints (or straight runs) that
+  `repairWires` accepts as they are.
+- **Same ids and ports**: `sub_rv32i_<unit>_gate_v1` ids next to the RTL `sub_rv32i_<unit>_v1`, the same port names
+  and order, so the top level can be built with either set (`rv32iUnits()` vs a `rv32iGateUnits()`), and the two
+  templates are two presets.
+
+## 4. Measurement prototype
+
+`tests/v3-gate-level/` (EXPERIMENTAL, not part of the app): `gateUnits.ts` makes gate-level ALU and REGS with the RTL
+chips' ids and ports, `swap.ts` puts them into `rv32iUnits()` (env `V3_GATES=alu,regs`), `speed.ts` times the template
+through the clock runner exactly as the canvas drives it (fast mode, compiled kernel, exact IC flattening and
+register edge-once on, the defaults), and `run.mjs` runs each variant in its own process:
+
+```sh
+node tests/v3-gate-level/run.mjs                    # speed: rtl, alu, regs, alu+regs (median of 3)
+node tests/v3-gate-level/run.mjs --check            # also tests/rv32i's unit and lockstep tests on each variant
+node tests/v3-gate-level/run.mjs --reps=5 --cycles=4000 --variants=rtl,alu+regs
+```
+
+**Correctness.** With both units at gate level, `units` passes (all eight ICs match their references on the kernel
+and in fast mode; 150 vectors) and `lockstep` passes all seven programs (alu-hand, alu-random, mem-hand, mem-random,
+branches, sort, demo) against `Rv32imCore`. No run fell back to the engine.
+
+### 4.1 Headless (Node, clock runner, no reads between cycles)
+
+Same machine, two sessions: a quiet one (single runs) and a busier one (median of 5 runs, spread in brackets).
+
+| Variant | Kernel parts | Kernel nets | Waves / run | Cycles/s (quiet) | Cycles/s (busy, median of 5) | hand() after a batch |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| RTL (v2) | 315 | 408 | 5.06 | 26 844 | 18 167 (14 325 - 27 104) | 1.7 ms |
+| ALU at gate level | 1 448 | 1 594 | 4.56 | 9 216 | 6 385 (5 486 - 7 518) | 9.2 ms |
+| REGS at gate level | 3 435 | 5 524 | 5.06 | 5 888 | 3 783 (3 686 - 4 330) | 13.4 ms |
+| ALU + REGS at gate level | 4 568 | 6 710 | 4.56 | 4 399 - 4 813 | 3 019 (2 619 - 3 575) | 11.9 - 21.4 ms |
+
+The wave count does not grow: pure gates settle in level order within a wave, so the 64-gate-deep carry chain costs
+parts, not waves. **Time per cycle grows linearly with the part count**, about 0.045 - 0.065 us per kernel part per
+cycle (combinational parts at the top of that range, the idle flip-flops at the bottom).
+
+A CPU profile of the timed loop (ALU + REGS) shows where the time goes: `evalFlipFlop` 25 % (all 992 flip-flops are
+woken by both clock edges although at most 32 of them load), pure-part settling 43 % (`settlePure` + `evalGate`), net
+resolution 28 % (`resolveNets` + `assign`).
+
+### 4.2 GUI (production build, `tests/gui-perf`, blocks, clock target 1 MHz)
+
+The prototype was put into a temporary local build (`rv32iUnits()` returning the gate-level ALU and REGS; reverted,
+never committed) and measured with `node tests/gui-perf/run.mjs blocks` with and without `--sim-worker`:
+
+| Template | Main thread: real clock | Main thread: batches / show time | Simulation worker: real clock | Worker snapshots |
+| --- | ---: | --- | ---: | ---: |
+| RTL (v2) | 11.5 kHz (77 blocks frames/s) | 47 / s, 8.2 ms sim + 12.4 ms show | 26.0 kHz (173 frames/s) | 53.8 / s |
+| ALU + REGS at gate level | **18 Hz** (0 frames/s) | 8 / s, ~0 ms sim + 112 ms show | **1.6 kHz** (10 frames/s) | 28.8 / s |
+
+On the main thread the simulation itself is not the problem: the profile of the measured window is dominated by
+`KernelEngine.view()` inside `hand()` (building each flattened IC's `subcircuitInternal` back for the app, every
+batch, ~112 ms per batch for 4 400 inner parts), so the clock loop runs a handful of cycles per batch. The worker
+avoids that on the UI thread and reaches about a third of the headless rate (its snapshots still cost).
+
+### 4.3 Extrapolation to the whole core
+
+The remaining units add about 1 700 parts (about 2 200 with the top-level glue), mostly combinational (adders,
+muxes), so at the measured ~0.05 - 0.065 us per part and cycle:
+
+| Where | Today, ALU + REGS (measured) | Whole gate-level core today (extrapolated) |
+| --- | ---: | ---: |
+| Headless, quiet machine | 4.4 - 4.8 kHz | **~3 kHz** (2.6 - 3.3 kHz) |
+| Headless, busy machine | 3.0 kHz | ~2.2 kHz |
+| GUI, simulation worker | 1.6 kHz | **~1 kHz** |
+| GUI, main thread | 18 Hz | **~10 - 15 Hz** (view-bound) |
+
+## 5. Game speeds and what the kernel must handle
+
+### 5.1 What the games need
+
+| Game | Cycles per frame / step | Clock for 30 frames/s |
+| --- | ---: | ---: |
+| blocks (`FRAME_CYCLES`) | 150 | 4.5 kHz |
+| brick (`FRAME_CYCLES`, device clock 5 kHz) | 166 | 5 kHz |
+| snake (`STEP_CYCLES` 250; screen updates are the check) | 250 | 7.5 kHz for 30 steps/s; plays well at 1 - 2 kHz |
+
+So a gate-level core must run **5 - 10 kHz in the GUI** for the games to feel like the RTL template. Today's
+projection (~1 kHz with the worker) is **5 - 10 x short**; on the main thread it is ~500 x short. Realistic without
+kernel work: snake at a slow pace with the worker (a step every ~0.25 s at 1 kHz), blocks and brick at 5 - 7
+frames/s: watchable demos, not games.
+
+### 5.2 Load on the kernel (whole core)
+
+- ~6 000 - 6 400 parts, ~8 000 - 9 000 nets, ~1 025 flip-flops on one clock net;
+- ~4.5 - 5 waves per clock edge (unchanged from RTL), two edges a cycle;
+- at 10 kHz: ~60 M part evaluations a second if everything is re-evaluated, which is why section 6 aims at not
+  evaluating what did not change and at evaluating gate islands as words.
+
+### 5.3 The view / snapshot path
+
+`hand()` builds every flattened IC's inner state each batch: O(inner parts), 12 - 21 ms headless and ~112 ms in the
+renderer for 4 400 parts. At 30 batches a second this alone exceeds the frame budget.
+
+### 5.4 The wire router
+
+`repairWires` on the generated sheets does not finish in useful time: on the gate-level REGS (3 163 parts) it ran for
+more than 9 minutes and was stopped, on the ALU (1 154 parts) more than 100 s (`V3_ROUTE=1` job of `speed.ts`). The
+app calls it after edits on a sheet and when a preset loads (top level only). Opening a generated IC does not route,
+but any edit on that sheet would hang the UI.
+
+## 6. Kernel and app work needed
+
+Ordered by what it unlocks:
+
+1. **Lazy IC views (K1, GUI blocker).** Build `subcircuitInternal` only for ICs whose inside is shown (an open IC
+   sheet, a probe, the debugger, the chronogram), and incrementally from the inner parts that changed. Target:
+   `hand()` under 2 ms for the whole gate-level core, main-thread GUI then limited by simulation like the RTL
+   template. The same for the worker's snapshots.
+2. **Flip-flop banks (K2).** Do not wake an edge part whose enable is 0 on a clock edge, and skip falling edges for
+   rising-edge parts; or fuse flip-flops that share clk / en / clr into one word-wide state update inside the kernel
+   (the view still shows 1-bit flip-flops). Removes most of the 25 % flip-flop share.
+3. **Compiled gate islands (K3, the big lever).** Fuse connected pure 1-bit gates into one evaluator generated at
+   compile time (straight-line JS or WebAssembly over a net array in level order), and detect bit-slice groups
+   (32 identical gates on bits of the same buses) to evaluate them as one 32-bit word operation. Levelised compiled
+   code is typically 10x+ faster than per-part event evaluation for netlists of this size. Must keep the event
+   semantics the tests check (fast-diff, kernel-diff, lockstep).
+4. **Net resolution of 1-bit nets (K4).** A fast path for 1-bit nets with a single driver and no wires shown (most
+   gate outputs): skip the multi-driver resolution (`resolveNets` / `assign`, 28 %).
+5. **Router scalability (K5).** Generators emit routed wires; `repairWires` routes only the wires an edit touched
+   and has a time / size cap with straight-line fallback.
+
+Expected effect, from the profile shares: K2 + K4 about 1.5 - 2x, K3 3 - 10x on the combinational share, K1 removes
+the main-thread collapse. Reaching **≥ 10 kHz headless and ≥ 5 kHz in the GUI** for the whole core needs K1 + K2 +
+K3; K3 is the uncertain one.
+
+## 7. Phases and effort
+
+Effort in focused working days of one developer / agent track; measurements re-run after each phase with
+`tests/v3-gate-level/run.mjs`, `npm run bench:games` and `npm run test:gui-perf`.
+
+| Phase | Content | Effort | Exit check |
+| --- | --- | ---: | --- |
+| P0 | This roadmap and the prototype measurement | done | numbers above |
+| P1 | K1 lazy / incremental IC views and worker snapshots | 3 - 5 d | prototype ALU + REGS in the GUI main thread ≥ 2 kHz; existing suites unchanged |
+| P2 | Gate library module, gate-level ALU and REGS as nested ICs with layout and routed wires, unit tests | 5 - 7 d | `test:rv32i` units on gate ICs; opening every level shows gates |
+| P3 | PCU, DEC, IMM, BRU, LSU, BUS (and optional top glue) at gate level; the gate-level template as its own preset (en + tr texts) | 5 - 7 d | lockstep of all programs; games run (slowly) |
+| P4 | K2 flip-flop banks, K4 1-bit nets, K3 compiled gate islands | 10 - 15 d | ≥ 10 kHz headless, ≥ 5 kHz GUI (worker) for the whole core; kernel-diff / fast-diff clean |
+| P5 | K5 router, guide chapter (en + tr) "the CPU down to gates", gui-perf entry and thresholds for the gate template | 4 - 6 d | gui-perf blocks ≥ 30 frames/s with the gate template, or a documented lower floor |
+
+Total: about **27 - 40 working days**. P1 is useful on its own (big ICs in any user circuit); P2 + P3 give a correct
+but slow gate-level CPU; P4 decides whether it is playable.
+
+## 8. Risks
+
+- **K3 may not reach 10x** while keeping the kernel's exact event semantics (oscillation detection, x / z values,
+  views per part). Fallback: the bus-width gate variant (section 2) or a template that is "gate level to look at,
+  RTL to run" (both kept in sync by the lockstep test), with games on the RTL template.
+- **Memory and compile time**: ~9 000 nets and the flat view; the preset build plus kernel compile must stay under
+  about 1 s when the preset opens (not measured yet: the GUI runs above opened the prototype preset and ran it, but
+  its load time was not timed).
+- **Editing generated sheets**: until K5, an edit inside a gate-level IC can hang the UI on wire repair.
+- **Flattening rules**: a generator that gates a clock or a clear (e.g. a clock enable built as AND) makes the IC
+  fall out of exact flattening and run nested, much slower. Generators must keep CLK / RST straight on ports; a test
+  should assert `flat: true` for the gate template.
+- **Measurement noise**: the same RTL run spread 14 - 27 kHz on a busy machine; compare medians and ratios (gate /
+  RTL), as `bench:games --ab` does.
+- **Undefined ALU codes**: the RTL ALU leaves ALUOP 9 - 12, 14, 15 open (x); gate logic gives a value. Harmless (the
+  decoder never sends them) but a reference test that compares x would differ.
+
+## 9. Verdict
+
+A full gate-level RV32I template is **feasible and correct** with the existing generators (the prototype ALU and
+register file pass every RV32I unit and lockstep test on the kernel, flattened). It is **not playable today**: the
+whole core projects to ~3 kHz headless, ~1 kHz in the GUI with the simulation worker and ~10 - 15 Hz on the main
+thread, against the 5 - 10 kHz the games need. The view path (K1) is the first fix and is worth doing regardless;
+playable games at gate level depend on compiled gate islands (K3). Plan v3 as P1 -> P3 first (a correct, viewable
+gate-level CPU running slow programs), then P4 with a go / no-go on the measured K3 speed-up.

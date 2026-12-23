@@ -1,0 +1,60 @@
+// EXPERIMENTAL (v3 roadmap measurement, docs/design/v3-gate-level-rv32i.md): the RV32I template with its ALU and / or
+// register file at gate level (gateUnits.ts) on the compiled kernel. Bundles the entries with rolldown and runs each
+// variant in a process of its own (the IC library holds one definition per id): swap.ts picks the ICs, speed.ts
+// times the template, units.entry.ts / lockstep.entry.ts run tests/rv32i's tests on it.
+// usage:
+//   node tests/v3-gate-level/run.mjs                 speed of rtl, alu, regs, alu+regs (median of 3 runs each)
+//   node tests/v3-gate-level/run.mjs --check         also the unit IC test and the lockstep test on each gate variant
+//   node tests/v3-gate-level/run.mjs --cycles=8000 --reps=5
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'rolldown';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const opt = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
+const cycles = opt.cycles ?? '4000';
+const reps = Number(opt.reps ?? 3);
+const variants = (opt.variants ?? 'rtl,alu,regs,alu+regs').split(',');
+const dir = mkdtempSync(join(tmpdir(), 'lds-v3-gates-'));
+let status = 0;
+try {
+  const bundle = async (name) => {
+    const file = join(dir, `${name}.mjs`);
+    await build({ input: join(here, `${name}.ts`), platform: 'node', external: [/^node:/], output: { file, format: 'esm' }, logLevel: 'warn' });
+    return file;
+  };
+  const out = await bundle('speed');
+  const env = (v) => ({ ...process.env, V3_GATES: v === 'rtl' ? '' : v.replace('+', ',') });
+  if ('check' in opt) {
+    for (const v of variants.filter((x) => x !== 'rtl')) {
+      for (const job of ['units', 'lockstep']) {
+        console.log(`--- ${v}: ${job}`);
+        const r = spawnSync(process.execPath, [await bundle(`${job}.entry`)], { stdio: 'inherit', env: { ...env(v), V3_MIRRORS: job === 'lockstep' ? '1' : '' } });
+        if ((r.status ?? 1) !== 0) status = 1;
+      }
+    }
+  }
+  console.log('--- speed');
+  for (const v of variants) {
+    const rows = [];
+    for (let i = 0; i < reps; i++) {
+      const r = spawnSync(process.execPath, [out, cycles], { encoding: 'utf8', env: env(v) });
+      if ((r.status ?? 1) !== 0) {
+        console.log(r.stdout, r.stderr);
+        status = 1;
+        break;
+      }
+      rows.push(JSON.parse(r.stdout.trim().split('\n').pop()));
+    }
+    if (!rows.length) continue;
+    rows.sort((a, b) => a.rate - b.rate);
+    const m = rows[Math.floor(rows.length / 2)];
+    console.log(JSON.stringify({ ...m, rates: rows.map((x) => x.rate) }));
+  }
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+process.exitCode = status;

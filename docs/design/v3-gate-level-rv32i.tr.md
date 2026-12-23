@@ -1,0 +1,63 @@
+# v3 yol haritası: kapı düzeyinde RV32I şablonu (özet)
+
+Ayrıntılı İngilizce belge: [v3-gate-level-rv32i.md](v3-gate-level-rv32i.md). Bu sayfa yalnızca bir özettir; ürün
+kodu yazılmadı, yalnızca ölçüm yapıldı.
+
+## Ne istiyoruz
+
+v2'deki RV32I şablonu RTL düzeyinde kalıyor (KARAR 1). v3'te, şablondaki her entegrenin (ALU, kod çözücü, anlık
+değer birimi, yükleme/saklama birimi, PCU, yazmaç dosyası, veri yolu) içi mantık kapılarına ve flip-floplara kadar
+açılmış, görünür standart parçalardan kurulu ikinci bir şablon olacak. Portlar ve kodlamalar aynı kaldığı için yeni
+birimler eski testlerle (`tests/rv32i`) doğrudan sınanabiliyor. ROM, RAM ve G/Ç aygıtları standart parça olarak
+kalıyor.
+
+## Boyut
+
+- Ölçülen: kapı düzeyinde ALU 1 154 parça (1 146 kapı), yazmaç dosyası 3 163 parça (992 D flip-flop, 2 156 kapı).
+- Tahmin: bütün çekirdek yaklaşık 5 900 parça (üst düzeydeki çoklayıcılar da açılırsa yaklaşık 6 400), yaklaşık
+  1 025 flip-flop ve 8 000 - 9 000 ağ. Bugünkü RTL çekirdek çekirdekte (kernel) 315 parça.
+
+## Ölçüm sonuçları
+
+Deneysel betik: `tests/v3-gate-level/run.mjs` (uygulamanın parçası değil). ALU ve yazmaç dosyası kapı düzeyindeyken
+bütün birim testleri ve Rv32imCore'a karşı yedi lockstep programının hepsi geçti; düzleştirme (flattening) açık
+kaldı.
+
+| Ölçüm | RTL (v2) | ALU + yazmaçlar kapı düzeyinde | Bütün çekirdek (tahmin) |
+| --- | ---: | ---: | ---: |
+| Arayüzsüz (Node), sessiz makine | 26,8 kHz | 4,4 - 4,8 kHz | yaklaşık 3 kHz |
+| Arayüz, simülasyon işçisiyle | 26,0 kHz | 1,6 kHz | yaklaşık 1 kHz |
+| Arayüz, ana iş parçacığında | 11,5 kHz | 18 Hz | 10 - 15 Hz |
+
+Süre parça sayısıyla doğrusal artıyor (parça başına döngüde yaklaşık 0,05 µs); dalga sayısı artmıyor. Ana iş
+parçacığındaki çöküşün nedeni simülasyon değil: her toplu çalıştırmadan sonra entegrelerin iç görünümü baştan
+kuruluyor (toplu başına yaklaşık 112 ms). Kablo yönlendirici de bu büyüklükteki sayfalarda bitmiyor (ALU'da 100 s'den
+uzun, yazmaç dosyasında 9 dakikadan uzun sürdü ve durduruldu).
+
+## Oyunlar için ne gerekiyor
+
+Saniyede 30 kare için blocks 4,5 kHz, brick 5 kHz, snake yaklaşık 7,5 kHz istiyor. Yani arayüzde 5 - 10 kHz
+gerekiyor; bugünkü tahmin bunun 5 - 10 kat altında. Çekirdek iyileştirmesi olmadan kapı düzeyindeki CPU izlenebilir
+bir gösteri olur, oynanabilir oyun olmaz.
+
+## Gereken çekirdek işleri
+
+1. Entegre iç görünümlerini yalnızca gerektiğinde ve değişen parçalardan kurmak (arayüz için ilk şart).
+2. Etkin girişi 0 olan flip-flopları saat kenarında uyandırmamak, ortak saat/etkin girişli flip-flopları kelime
+   olarak güncellemek.
+3. Birbirine bağlı saf kapı adalarını derleme anında tek bir hesaplayıcıya çevirmek, 32 eş bit dilimini tek 32 bitlik
+   işlem olarak hesaplamak (asıl hızlanma buradan; en belirsiz adım da bu).
+4. Tek sürücülü 1 bitlik ağlar için hızlı yol.
+5. Kablo yönlendiricinin ölçeklenmesi: üreteç kabloları yönlendirilmiş olarak versin, düzenlemede yalnızca dokunulan
+   kablolar yönlendirilsin.
+
+## Aşamalar ve süre
+
+P1 görünüm işi (3 - 5 gün), P2 kapı kitaplığı ile ALU ve yazmaçlar (5 - 7 gün), P3 kalan birimler ve ayrı ön ayar
+(5 - 7 gün), P4 çekirdek hızlandırma (10 - 15 gün), P5 yönlendirici, kılavuz bölümü ve arayüz testleri (4 - 6 gün).
+Toplam yaklaşık 27 - 40 iş günü.
+
+## Karar önerisi
+
+Kapı düzeyinde RV32I şablonu bugünkü üreteçlerle yapılabilir ve doğru çalışıyor, ama bugün oynanabilir değil. Önce
+P1 - P3 (doğru, içi açılabilen, yavaş bir CPU), sonra P4'ün ölçülen hızlanmasına göre devam ya da dur kararı.
