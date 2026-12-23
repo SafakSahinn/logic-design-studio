@@ -10,7 +10,7 @@ import { pureLoopIn } from '../utils/circuitEngine';
 import { keepsSubcircuitPure, subcircuitInputTargets } from '../utils/subcircuitManager';
 
 // Off: such an IC's inner circuit runs in unit delay, as the engine runs it (tests, measurements)
-let icFastSteady = false;
+let icFastSteady = true;
 export function setIcFastSteady(on: boolean): void {
   icFastSteady = on;
 }

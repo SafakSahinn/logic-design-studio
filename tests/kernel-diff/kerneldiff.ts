@@ -40,6 +40,7 @@ import { telnetReceive } from '../../src/parts/telnet/model';
 import { configureExtraSwitch, configureSlider, setKeypadKey, setSliderPosition, sliderPosition } from '../../src/parts';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { setIcWarmStarts } from '../../src/kernel/ic';
+import { steadyPureIc } from '../../src/kernel/icSteady';
 import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit, subcircuitIsPure } from '../../src/utils/subcircuitManager';
 import type { CustomSubcircuit } from '../../src/types/circuit';
 import { widthMask } from '../../src/kernel/types';
@@ -1776,6 +1777,10 @@ const IC_DEFS = Number(process.env.KERNEL_DIFF_IC_DEFS ?? 60);
 const IC_FUZZ = Number(process.env.KERNEL_DIFF_IC ?? 400);
 const IC_PURE_DEFS = Number(process.env.KERNEL_DIFF_IC_PURE ?? 40);
 const IC_FLIPS = Number(process.env.KERNEL_DIFF_IC_FLIPS ?? 60);
+const IC_STEADY_DEFS = Number(process.env.KERNEL_DIFF_IC_STEADY_DEFS ?? 40);
+const IC_STEADY = Number(process.env.KERNEL_DIFF_IC_STEADY ?? 120);
+/** The steady-source IC definitions kept (printed with the tally) */
+let steadyKept = 0;
 {
   const g = globalThis as { localStorage?: unknown };
   const store = new Map<string, string>();
@@ -2016,6 +2021,79 @@ const IC_FLIPS = Number(process.env.KERNEL_DIFF_IC_FLIPS ?? 60);
     const every = 1 + (k % 2);
     const between: Between = (tick, cs) => (tick % every !== 0 ? cs : cs.map((c) => (c.id === b0.id ? { ...c, state: { ...c.state, on: !c.state.on } } : c)));
     runCase(`${p} [compact parts IC ${def.ports.length} ports]`, comps, wires, 24, between);
+  }
+  // ICs that are not pure only for their steady sources inside (constants, VCC / GND: src/kernel/icSteady.ts, their
+  // inner circuit runs in fast mode on the kernel): gates wired to earlier parts, a constant, VCC or GND among them;
+  // only those steadyPureIc accepts are kept. Then circuits of them with outside switches clicked between runs
+  const steadyDefs: CustomSubcircuit[] = [];
+  for (let k = 0; k < IC_STEADY_DEFS; k++) {
+    resetDet(350000 + k);
+    const rnd = (n: number) => Math.floor(Math.random() * n);
+    const p = `ics${k}`;
+    const width = k % 3 === 0 ? 2 + rnd(4) : 1;
+    const comps: C[] = [];
+    const add = (type: string, label?: string) => {
+      let c = createComponentInstance(type as never, 800 + 400 * comps.length, 400 * (1 + (comps.length % 5)), label, `${p}_c${comps.length}`);
+      if (type === 'constant') c = { ...c, state: { ...c.state, constValue: rnd(1 << width) } };
+      if (width > 1 && [...GATES, 'not', 'buffer', 'switch', 'constant', 'led', 'probe'].includes(type) && rnd(4) !== 0) {
+        try {
+          c = setBitWidth(c, width);
+        } catch {
+          // (a part without a width)
+        }
+      }
+      comps.push(c);
+      return c;
+    };
+    const ins = 1 + rnd(3);
+    for (let i = 0; i < ins; i++) add('switch', `I${i}`);
+    add(['constant', 'constant', 'vcc', 'gnd'][rnd(4)]);
+    const size = 2 + rnd(9);
+    for (let i = 0; i < size; i++) {
+      if (i === 1 && k % 4 === 3 && pureDefs.length > 0) {
+        comps.push(createSubcircuitInstance(pureDefs[rnd(pureDefs.length)], 800 + 400 * comps.length, 400, undefined));
+        continue;
+      }
+      const type = [...GATES, 'not', 'buffer', 'xor', 'constant', 'vcc', 'gnd', 'splitter', 'tunnel'][rnd(GATES.length + 8)];
+      add(type, type === 'tunnel' ? ['a', 'b'][rnd(2)] : undefined);
+    }
+    const outs = 1 + rnd(3);
+    for (let i = 0; i < outs; i++) add(rnd(3) === 0 ? 'probe' : 'led', `O${i}`);
+    const wires = wireRandomly(p, comps, true);
+    const def = buildSubcircuitFromSelection(`ICS${k}`, `ICS${k}`, '', comps, geo(comps, wires), comps);
+    if (def.ports.length === 0 || !steadyPureIc(def)) continue;
+    registerSubcircuit(def);
+    steadyDefs.push(def);
+  }
+  steadyKept = steadyDefs.length;
+  for (let k = 0; steadyDefs.length > 0 && k < IC_STEADY; k++) {
+    resetDet(355000 + k);
+    const rnd = (n: number) => Math.floor(Math.random() * n);
+    const p = `icst${k}`;
+    const comps: C[] = [createComponentInstance('clock' as never, 0, 0, 'clk', `${p}_clk`)];
+    const at = (type: string) => createComponentInstance(type as never, 800 + 400 * comps.length, 400 * (1 + (comps.length % 5)), undefined, `${p}_c${comps.length}`);
+    const names: string[] = [];
+    const size = 4 + rnd(6);
+    for (let i = 0; i < size; i++) {
+      if (i % 3 === 2) {
+        const def = steadyDefs[rnd(steadyDefs.length)];
+        comps.push(createSubcircuitInstance(def, 800 + 400 * comps.length, 400 * (1 + (comps.length % 5))));
+        names.push(def.name);
+        continue;
+      }
+      const type = ['switch', 'switch', 'constant', 'xor', 'flipFlopD', 'flipFlopT', 'probe'][rnd(7)];
+      let c = at(type);
+      if (type.startsWith('flipFlop')) c = { ...c, state: { ...c.state, trigger: TRIGGERS[rnd(4)] as never } };
+      comps.push(c);
+      names.push(type);
+    }
+    const clicked = comps.filter((c) => c.type === 'switch').map((c) => c.id);
+    const between: Between = (tick, cs) => {
+      if (clicked.length === 0 || tick % 2 !== 0) return cs;
+      const id = clicked[(tick >> 1) % clicked.length];
+      return cs.map((c) => (c.id === id ? getPart(c.type)!.poke!(c) : c));
+    };
+    runCase(`icst${k} [${names.join(',')}]`, comps, wireRandomly(p, comps), 24, between);
   }
 }
 
@@ -2380,6 +2458,7 @@ console.log(
   `${total} circuits: ${ran} on the kernel, ${loops} with a loop of pure parts (fast mode runs unit delay), ${unsupported.length} not supported; ` +
     `${ran - differing.length} same, ${differing.length} differ; runner ${warm} of ${runs} runs warm`,
 );
+console.log(`steady-source IC definitions: ${steadyKept} of ${IC_STEADY_DEFS} kept`);
 for (const d of differing.slice(0, 30)) console.log(`DIFF ${d}`);
 if (differing.length > 30) console.log(`... ${differing.length - 30} more`);
 if (list) for (const u of unsupported) console.log(`  not supported: ${u}`);
