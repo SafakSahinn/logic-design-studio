@@ -109,6 +109,7 @@
     "graphics3dLoaded": "3D graphics chip loaded! Speed: {{targetHz}} Hz (rotating shapes 🧊)",
     "vgaLoaded": "VGA circuit loaded in fast mode: {{targetHz}} Hz pixel clock; the monitor locks after two frames 🖥️",
     "musicLoaded": "Music kit loaded! Tempo: {{targetHz}} Hz (playing 🎵)",
+    "exampleRunning": "Example loaded and running: {{targetHz}} Hz clock",
     "oscillation": "Oscillation detected: the circuit does not settle, simulation stopped."
   },
   "subcircuit": {

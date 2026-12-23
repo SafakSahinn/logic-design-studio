@@ -5270,7 +5270,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               ? 'toast.tileSpriteLoaded'
               : preset.id.startsWith('vga_')
               ? 'toast.vgaLoaded'
-              : 'toast.musicLoaded';
+              : presetId.includes('chiptune') || preset.components.some((c) => c.type === 'buzzer')
+              ? 'toast.musicLoaded'
+              : 'toast.exampleRunning';
       showToast(tc(toastKey, { targetHz }));
     }
   };
@@ -12611,7 +12613,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
       {/* Floating Action Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-2xl backdrop-blur-md border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-150">
+        <div data-toast className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-2xl backdrop-blur-md border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2 duration-150">
           <Check className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{toastMessage}</span>
         </div>
