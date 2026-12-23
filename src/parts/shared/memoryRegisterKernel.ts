@@ -7,10 +7,10 @@ import type { SignalValue } from '../../types/logic';
 import { BIT_E, BIT_X, BIT_Z, readBit, readInput, widthMask, type BitCode, type KernelIo, type KernelPart, type KernelValues } from '../../kernel/types';
 import { getCounterMax, getMemConfig, getTrigger } from './memory';
 
-// Experiment, off by default: an edge-triggered register returns no state change when only its clock level changed.
+// On by default (kernel-diff 0 differ; +6-10% on the RV32I games): an edge-triggered register returns no state change when only its clock level changed.
 // Its evaluation in the next wave (with the same clock level) would act on no edge and change nothing, and a change of
 // its clock or clear marks it anyway; its data and enable are quiet inputs. Saves that second evaluation per edge
-let registerEdgeOnce = false;
+let registerEdgeOnce = true;
 export function setRegisterEdgeOnce(on: boolean): void {
   registerEdgeOnce = on;
 }
@@ -102,7 +102,7 @@ export function compileRegister(comp: CircuitComponentInstance, k: KernelValues,
     return prev === 0 && clk === 1;
   };
 
-  // (experiment, setRegisterEdgeOnce) an edge-triggered register whose clock level alone changed is not evaluated again
+  // (setRegisterEdgeOnce) an edge-triggered register whose clock level alone changed is not evaluated again
   const edgeOnce = registerEdgeOnce && mode !== 'high' && mode !== 'low';
   if (type === 'register') {
     let s = toPlanes(comp.state.seqBits, w);
