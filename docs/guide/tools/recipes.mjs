@@ -92,7 +92,7 @@ export const RECIPES = [
   {
     name: 'menu-file',
     async run(h) {
-      await h.open('half_adder');
+      await h.open('half_adder', { fit: false });
       await h.click(h.T('canvas', 'menu.file'));
       await h.shot('menu-file', MENU_CLIP);
     },
@@ -100,7 +100,7 @@ export const RECIPES = [
   {
     name: 'menu-simulation',
     async run(h) {
-      await h.open('half_adder');
+      await h.open('half_adder', { fit: false });
       await h.click(h.T('canvas', 'menu.simulation'));
       await h.shot('menu-simulation', { x: 0, y: 0, width: 620, height: 820 });
     },
@@ -108,7 +108,7 @@ export const RECIPES = [
   {
     name: 'menu-tools',
     async run(h) {
-      await h.open('half_adder');
+      await h.open('half_adder', { fit: false });
       await h.click(h.T('canvas', 'menu.tools'));
       await h.shot('menu-tools', MENU_CLIP);
     },
@@ -177,6 +177,8 @@ export const RECIPES = [
       await h.ev(`(()=>{const b=[...document.querySelectorAll('button,div[role=tab],span')].filter(e=>e.offsetParent!==null&&/ALU/.test(e.textContent||'')&&e.getBoundingClientRect().y<140&&e.getBoundingClientRect().y>100).pop();b?.click();return !!b})()`);
       await h.sleep(1500);
       await h.key('Escape', 'Escape', 0, 27);
+      await h.clickTitle(h.T('canvas', 'controls.resetView'));
+      await h.sleep(800);
       await h.fit(0.9);
       await h.shot('ic-inside');
     },
@@ -225,7 +227,10 @@ export const RECIPES = [
       await h.clickSel('[data-rv32i-debug="reset"]');
       await h.ev(`document.querySelector('[data-rv32i-debug="continue"]')?.click()`);
       await h.sleep(4000);
-      for (let i = 0; i < 6; i++) await h.ev(`document.querySelector('[data-rv32i-debug="step"]')?.click()`), await h.sleep(500);
+      for (let i = 0; i < 6; i++) {
+        await h.ev(`document.querySelector('[data-rv32i-debug="step"]')?.click()`);
+        await h.sleep(500);
+      }
       await h.sleep(800);
       const r = await h.ev(`(()=>{const b=document.querySelector('[data-rv32i-debug="window"]').getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height}})()`);
       await h.shot('debugger', { x: Math.max(0, r.x - 12), y: Math.max(0, r.y - 12), width: Math.min(1440 - Math.max(0, r.x - 12), r.w + 24), height: Math.min(900 - Math.max(0, r.y - 12), r.h + 24) });

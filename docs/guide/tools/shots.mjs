@@ -176,7 +176,8 @@ function helpers(session, lang) {
       h.fitPick = pick;
       const drag = async (dx, dy) => {
         const { k } = await h.boxes();
-        const x = k.x + 12, y = k.y + k.h - 70;
+        // a spot near the top right, under the Clear button: clear of the corner panels and rarely on a part
+        const x = k.x + k.w - 80, y = k.y + 90;
         await session.c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'right', buttons: 2, clickCount: 1 });
         for (let i = 1; i <= 8; i++)
           await session.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + (dx * i) / 8, y: y + (dy * i) / 8, button: 'right', buttons: 2 });
@@ -192,6 +193,7 @@ function helpers(session, lang) {
       const { k, b } = await h.boxes();
       const s = Math.max(b.w / k.w, b.h / k.h);
       const notches = Math.min(maxSteps, Math.round(Math.abs(Math.log(fill / s) / Math.log(1.08))));
+      if (process.env.GUIDE_DEBUG) console.log('fit', JSON.stringify({ k, b, s, notches }));
       for (let i = 0; i < notches; i++) {
         await session.c.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: k.x + k.w / 2, y: k.y + k.h / 2, deltaX: 0, deltaY: s < fill ? -100 : 100, modifiers: 2 });
         await sleep(40);
