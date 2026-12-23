@@ -3557,9 +3557,10 @@ function busAluPreset(): RawPreset {
 }
 
 /**
- * Standard Circuit Presets from "Sıfırdan İşlemciye"
+ * Standard Circuit Presets from "Sıfırdan İşlemciye" (exported for the router benchmark, tests/router-bench, which
+ * routes the presets' wires as written)
  */
-const rawCircuitPresets = (): RawPreset[] => [
+export const rawCircuitPresets = (): RawPreset[] => [
   {
     id: 'half_adder',
     category: 'arithmetic',
