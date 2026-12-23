@@ -173,11 +173,17 @@
     "title": "Replace the files with a sample program",
     "gameMark": "game console",
     "expansionMark": "expansion bus",
+    "uartMark": "UART",
+    "vgaTextMark": "VGA text",
+    "tileSpriteMark": "tile & sprite",
     "confirm": "Replace your files with \"{{name}}\"? Your changes to them are lost (save them to disk first to keep them).",
     "replace": "Replace",
     "loaded": "Loaded the sample \"{{name}}\": compile it and load it into the circuit",
     "loadedGame": "Loaded the sample \"{{name}}\": it needs the RV32I Game Console circuit (Presets, Processor)",
     "loadedExpansion": "Loaded the sample \"{{name}}\": it needs the RV32I Expansion Bus Example circuit (Presets, Processor)",
+    "loadedUart": "Loaded the sample \"{{name}}\": it needs the RV32I + UART Terminal circuit (Presets, Processor)",
+    "loadedVgaText": "Loaded the sample \"{{name}}\": it needs the RV32I + VGA Text circuit (Presets, Processor)",
+    "loadedTileSprite": "Loaded the sample \"{{name}}\": it needs the RV32I + Tile & Sprite circuit (Presets, Processor)",
     "loadedBrick": "Loaded the sample \"{{name}}\": it needs the circuit \"Brick Game {{step}}/6\" (Presets, Processor)",
     "brickMark": "Brick Game",
     "hello": {
@@ -215,6 +221,18 @@
     "expansion": {
       "name": "Expansion Bus",
       "description": "Drives a peripheral of your own kind on the expansion connector: a running light on its LEDs, its timer read back"
+    },
+    "serial": {
+      "name": "Serial Terminal",
+      "description": "Hello, an echo and a tiny command line (help, echo, add, hex, out, sw, cycles, quit) over the UART on the expansion bus, with printf"
+    },
+    "vgaText": {
+      "name": "VGA Text",
+      "description": "A 20 x 15 text screen on a VGA monitor: a title, a counter, the switches and a menu worked with the buttons"
+    },
+    "tileSprite": {
+      "name": "Tile & Sprite",
+      "description": "A scrolling landscape of tiles and a plane sprite you fly with the joystick or the buttons"
     },
     "brick1": {
       "name": "Brick 1: LED Row",
