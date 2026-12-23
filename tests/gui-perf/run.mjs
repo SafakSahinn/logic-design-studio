@@ -27,9 +27,9 @@ const GAMES = {
   brick: { file: 'brick.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_brick_6', sample: 'brick6', hz: 5000, videoAttrs: ['fill'], press: 'START', hold: 'DOWN' },
   // the same game straight from the preset: its ROM already holds the compiled game, no program window
   brickPreset: { file: 'brick.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_brick_6', sample: null, hz: 5000, videoAttrs: ['fill'], press: 'START', hold: 'DOWN' },
-  // Color Blocks on the tile and sprite chip, straight from its preset (the ROM holds the game) at its own 5 kHz: A
+  // Color Blocks on the tile and sprite chip, straight from its preset (the ROM holds the game) at its own 4.2 kHz: A
   // begins a game and DOWN is held, so a piece falls a row every frame; the chip's pictures count by data-frame
-  colorBlocks: { file: 'colorBlocks.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_color_blocks', sample: null, hz: 5000, videoAttrs: ['data-frame'], press: 'A', hold: 'DOWN' },
+  colorBlocks: { file: 'colorBlocks.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_color_blocks', sample: null, hz: 4200, videoAttrs: ['data-frame'], press: 'A', hold: 'DOWN' },
 };
 const TARGET_HZ = 1e6;
 const STUCK_BATCHES = 5;

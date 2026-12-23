@@ -642,7 +642,7 @@
     },
     "rv32i_color_blocks": {
       "name": "Color Blocks (RV32I + Tile & Sprite)",
-      "description": "A colour falling-blocks game on the RV32I Game Console: the tile and sprite graphics processor is attached through the expansion bus as in \"RV32I + Tile & Sprite\" (slot 2, 0xF000_1400; ADDR = EXP_A widened to 13 bits, WE = CS2 AND EXP_WR, DOUT widened onto EXP_Q2). The well, its frame and the text are tiles of the chip's map, the falling piece is 4 sprites, each piece has its own colour. The clock runs at its own 5 kHz: the game runs 30 frames a second (166 cycles a frame) and the chip's beam draws 2 lines a clock, a new picture every 132 cycles. The ROM already holds the sample \"Color Blocks\" compiled, so it plays at once: LEFT / RIGHT choose the starting level, A starts and turns, B drops, DOWN falls faster, UP pauses. Guide: docs/color-blocks.md.",
+      "description": "A colour falling-blocks game on the RV32I Game Console: the tile and sprite graphics processor is attached through the expansion bus as in \"RV32I + Tile & Sprite\" (slot 2, 0xF000_1400; ADDR = EXP_A widened to 13 bits, WE = CS2 AND EXP_WR, DOUT widened onto EXP_Q2). The well, its frame and the text are tiles of the chip's map, the falling piece is 4 sprites, each piece has its own colour. The clock runs at its own 4.2 kHz: the game runs 30 frames a second (140 cycles a frame) and the chip's beam draws 2 lines a clock, a new picture every 132 cycles. The ROM already holds the sample \"Color Blocks\" compiled, so it plays at once: LEFT / RIGHT choose the starting level, A starts and turns, B drops, DOWN falls faster, UP pauses. Guide: docs/color-blocks.md.",
       "labels": {}
     },
     "own_isa_cpu": {

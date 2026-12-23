@@ -5,7 +5,7 @@
 //                      LINES, the flash, the sounds), pause, GAME OVER with the grey fill and HIGH, a new game; the
 //                      engine keeping the kernel's chip state
 //   colorBlocksImage   src/presets/rv32i/colorBlocksImage.ts is the sample compiled now (COLOR_BLOCKS_IMAGE_UPDATE=1
-//                      writes it); the preset plays from its own ROM, 30 frames a second at 5 kHz while buttons move
+//                      writes it); the preset plays from its own ROM, 30 frames a second at 4.2 kHz while buttons move
 //                      the piece
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -111,7 +111,7 @@ function presetChecks(check: BrickContext['check']): void {
   const p = CIRCUIT_PRESETS.find((x) => x.id === COLOR_BLOCKS_PRESET_ID);
   check(!!p && p.category === 'processor' && p.timing === 'fast' && !!p.name && p.name !== p.id, 'color blocks: no preset');
   const c = rv32iColorBlocksConsole();
-  check(c.components.find((x) => x.id === 'rv_clk')?.state.clockRateHz === COLOR_BLOCKS.clockHz, 'color blocks: the clock is not at its own 5 kHz');
+  check(c.components.find((x) => x.id === 'rv_clk')?.state.clockRateHz === COLOR_BLOCKS.clockHz, 'color blocks: the clock is not at its own 4.2 kHz');
   const ts = c.components.find((x) => x.id === 'rv_tilesprite');
   check(!!ts && getTsConfig(ts).timing === COLOR_BLOCKS.timing, 'color blocks: the chip timing');
 }
@@ -294,8 +294,8 @@ export async function colorBlocks({ root, check, notes, timed }: BrickContext): 
 // ---------------------------------------------------------------------------------------------------------------
 /**
  * The program the preset opens with (colorBlocksImage.ts) is the sample compiled now; COLOR_BLOCKS_IMAGE_UPDATE=1
- * writes the file anew. The preset then plays from its own ROM at the real pacing: frames of 166 cycles, a row every
- * 30 frames at level 1 = 4980 cycles, also while the buttons move the piece.
+ * writes the file anew. The preset then plays from its own ROM at the real pacing: frames of 140 cycles, a row every
+ * 30 frames at level 1 = 4200 cycles, also while the buttons move the piece.
  */
 export async function colorBlocksImage({ root, check, notes, timed }: BrickContext): Promise<void> {
   const loaded = rv32iImageFromElf(await compile(root, files()));

@@ -59,16 +59,16 @@ tam listesi [tile-sprite-registers.md](tile-sprite-registers.md) dosyasındadır
 
 RV32I + Karo ve Sprite hazır devresinden iki ayar farklıdır. İkisi de kendin değiştirebileceğin özniteliklerdir:
 
-1. **Saat (CLK)** araç çubuğunu izlemez, kendi **5 kHz** hızında çalışır. Oyun hızını çevrim sayacıyla ayarlar: bir
-   kare 166 çevrimdir, 5 kHz'te bu saniyede 30 kare eder. Saat araç çubuğunun 1 MHz'ini izleseydi oyun bilgisayarın
+1. **Saat (CLK)** araç çubuğunu izlemez, kendi **4,2 kHz** hızında çalışır. Oyun hızını çevrim sayacıyla ayarlar: bir
+   kare 140 çevrimdir, 4,2 kHz'te bu saniyede 30 kare eder. Saat araç çubuğunun 1 MHz'ini izleseydi oyun bilgisayarın
    yetişebildiği kadar hızlı çalışır, hızı da bilgisayarın yüküyle değişirdi.
 2. **Çipin ışın hızı** "Saatte 2 satır"dır (timing -1). Işının bir karesi böylece 264 / 2 = 132 saat sürer ve çip
-   5 kHz'te saniyede yaklaşık 38 yeni görüntü verir. Bu, oyunun saniyedeki 30 karesinden sıktır; her değişiklik bir
+   4,2 kHz'te saniyede yaklaşık 32 yeni görüntü verir. Bu, oyunun saniyedeki 30 karesinden sıktır; her değişiklik bir
    sonraki kare başlamadan ekrandadır.
 
 Devreyi kendin kurmak için **RV32I + Karo ve Sprite** hazır devresini aç, TILE/SPRITE çipini seç ve *Işın hızı*nı
 "Saatte 2 satır" yap. Sonra örneği yükle, derle ve çalıştır. Araç çubuğunun saatiyle de oyun oynanır ama hızı
-bilgisayarına bağlıdır. Hazır devrenin kendi 5 kHz saati hızı sabit tutar.
+bilgisayarına bağlıdır. Hazır devrenin kendi 4,2 kHz saati hızı sabit tutar.
 
 ## Program, adım adım
 
@@ -128,7 +128,7 @@ yeniden çizmek için bunlara ihtiyaç duyar.
 
 ### 5. Bir kare
 
-`next_frame` çevrim sayacında karenin zamanını bekler (`frame_wait`, 166 çevrim), düğmeleri okur (`keys` basılı
+`next_frame` çevrim sayacında karenin zamanını bekler (140 çevrim), düğmeleri okur (`keys` basılı
 olanlar, `pressed` bu karede yeni basılanlar) ve çalan sesin bir notasını çalar. `play_game` içindeki oyun döngüsü
 her karede şunları yapar:
 
@@ -139,9 +139,10 @@ her karede şunları yapar:
 5. bir sonraki düşüşe kadar geri sayar (`FALL_FRAMES[level]`, DOWN basılıyken her kare) ve parçayı bir satır
    indirir; inemiyorsa yerleştirir.
 
-Sıradan bir kare birkaç düzine komut ve çipe bir düzine kadar yazmadır; 166 çevrimin rahatça içinde kalır. Satır
-silmek gibi daha uzun süren bir kare, bir sonrakini geç başlatır. Hiçbir şey atlanmaz ve oyun sonradan arayı kapatmak
-için hızlanmaz.
+Sıradan bir kare birkaç düzine komut ve çipe bir düzine kadar yazmadır; 140 çevrimin içinde kalır. Kaydırmayla
+düşüşün aynı kareye denk geldiği bir kare biraz gecikebilir. Yine de zaman çizelgesi korunur; yapacak işi daha az
+olan sonraki kareler aradaki zamanı kapatır. Satır silmek gibi bütün bir kare kadar gecikmiş bir kare ise zaman
+çizelgesini o andan yeniden başlatır. Hiçbir şey atlanmaz ve oyun sonradan arayı kapatmak için acele etmez.
 
 ### 6. Satır silmek
 
@@ -180,5 +181,5 @@ hızını ölçer, önce 2 sonra 4 satır siler ve skoru her parçanın düştü
 duraklatır, GAME OVER'a ulaşır ve yeni bir oyun başlatır. Sesleri ve motorun çekirdekle aynı çip durumunu
 koruduğunu da denetler. `colorBlocksImage` işi, hazır devrenin ROM'unun örneğin şu anki derlenmiş hali olduğunu
 denetler (`COLOR_BLOCKS_IMAGE_UPDATE=1`, `src/presets/rv32i/colorBlocksImage.ts` dosyasını yeniden yazar). Ardından
-hazır devreyi kendi ROM'undan oynatır ve hızı denetler: 5 kHz'te, düğmelere basılırken bile, 1. seviyede her
-30 x 166 = 4980 çevrimde bir satır düşer. `npm run test:gui-perf colorBlocks` oyunu masaüstü uygulamasında ölçer.
+hazır devreyi kendi ROM'undan oynatır ve hızı denetler: 4,2 kHz'te, düğmelere basılırken bile, 1. seviyede her
+30 x 140 = 4200 çevrimde bir satır düşer. `npm run test:gui-perf colorBlocks` oyunu masaüstü uygulamasında ölçer.

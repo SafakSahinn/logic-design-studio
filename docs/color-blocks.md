@@ -59,17 +59,17 @@ VADDR on by 1, or by 32 when CTRL has INC32 set, which walks down a column of th
 
 Two settings differ from the RV32I + Tile & Sprite preset. Both are attributes you can change yourself:
 
-1. **The clock (CLK)** runs at its own rate of **5 kHz** instead of following the toolbar. The game paces itself
-   with the cycle counter: a frame is 166 cycles, so 5 kHz gives 30 frames a second. If the clock followed the
+1. **The clock (CLK)** runs at its own rate of **4.2 kHz** instead of following the toolbar. The game paces itself
+   with the cycle counter: a frame is 140 cycles, so 4.2 kHz gives 30 frames a second. If the clock followed the
    toolbar's 1 MHz instead, the game would run as fast as your computer manages, and its speed would change with the
    computer's load.
 2. **The chip's beam speed** is "2 lines a clock" (timing -1). A frame of the beam then takes 264 / 2 = 132 clocks, so
-   the chip shows a new picture about 38 times a second at 5 kHz. That is more often than the game's 30 frames, so
+   the chip shows a new picture about 32 times a second at 4.2 kHz. That is more often than the game's 30 frames, so
    every change is on the screen before the next frame starts.
 
 To build it yourself, open **RV32I + Tile & Sprite**, select the TILE/SPRITE chip and set its *Beam speed* to
 "2 lines a clock". Then load the sample, compile it and run it. With the toolbar's clock the game is playable, but its speed
-depends on your computer. The preset's own 5 kHz clock keeps it steady.
+depends on your computer. The preset's own 4.2 kHz clock keeps it steady.
 
 ## The program, step by step
 
@@ -130,7 +130,7 @@ draw the rows that came down.
 
 ### 5. A frame
 
-`next_frame` waits for the frame's time on the cycle counter (`frame_wait`, 166 cycles), reads the buttons (`keys`
+`next_frame` waits for the frame's time on the cycle counter (140 cycles), reads the buttons (`keys`
 held, `pressed` new this frame) and plays one note of the current sound. The game loop in `play_game` then does
 this each frame:
 
@@ -141,9 +141,10 @@ this each frame:
 5. it counts down to the next fall (`FALL_FRAMES[level]`, or every frame while DOWN is held) and moves the piece a
    row, or lands it when it cannot go on.
 
-A common frame is a few dozen instructions plus a dozen stores to the chip, well inside the 166 cycles. A frame that
-takes longer, like one that clears rows, starts the next one late. Nothing is skipped and the game does not speed up
-afterwards to catch up.
+A common frame is a few dozen instructions plus a dozen stores to the chip, inside the 140 cycles. A frame where a
+move and a fall come together can run a little late. It keeps the schedule anyway, and the next frames, which have
+less to do, make up the time. A frame that runs a whole frame late, like one that clears rows, starts the schedule
+again from now. Nothing is skipped and the game does not rush afterwards to catch up.
 
 ### 6. Clearing rows
 
@@ -182,5 +183,5 @@ checks the fall rate, clears 2 and then 4 rows with the score worked out from wh
 reaches GAME OVER and starts a new game. It also checks the sounds and that the engine keeps the kernel's chip
 state. The job `colorBlocksImage` checks that the preset's ROM is the sample compiled now
 (`COLOR_BLOCKS_IMAGE_UPDATE=1` rewrites `src/presets/rv32i/colorBlocksImage.ts`). It then plays the preset from its
-own ROM and checks the pacing: at 5 kHz a row falls every 30 x 166 = 4980 cycles at level 1, even while buttons are
+own ROM and checks the pacing: at 4.2 kHz a row falls every 30 x 140 = 4200 cycles at level 1, even while buttons are
 being pressed. `npm run test:gui-perf colorBlocks` measures the game in the desktop app.

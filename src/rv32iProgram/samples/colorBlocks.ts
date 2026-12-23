@@ -23,13 +23,13 @@ export const COLOR_BLOCKS_C = String.raw`// Color Blocks: a colour falling-block
 //   through two ports: VADDR (an address in the chip's video memory) and VDATA (a word there; VADDR then steps on).
 //
 // Timing
-//   The game runs in frames of FRAME_CYCLES clock cycles: 166 cycles at the preset's 5 kHz clock is 30 frames a
+//   The game runs in frames of FRAME_CYCLES clock cycles: 140 cycles at the preset's 4.2 kHz clock is 30 frames a
 //   second. Each frame reads the buttons, moves the piece, plays one note of a sound and writes the chip only where
 //   something changed. The chip shows a new picture every 132 clock cycles (its beam draws 2 lines a clock), so
 //   each frame's changes are on the screen before the next frame starts.
 #include "tilesprite.h"
 
-#define FRAME_CYCLES 166 /* 5 kHz / 30: 30 frames a second (the tests too: they check the pacing) */
+#define FRAME_CYCLES 140 /* 4.2 kHz / 30: 30 frames a second (the tests too: they check the pacing) */
 
 /* Frames a row falls, by level 1-15 (30 frames = 1 second) */
 static const unsigned char FALL_FRAMES[16] = {0, 30, 26, 22, 19, 16, 13, 11, 9, 7, 6, 5, 4, 3, 2, 1};
@@ -363,9 +363,13 @@ static void sound_step(void) {
   }
 }
 
-/* One frame: wait for its time, read the buttons, move the sound on a note */
+/* One frame: wait for its time, read the buttons, move the sound on a note. A frame that ran a little late (a move
+   and a fall together) keeps the schedule: the next frames, which have less to do, make the time up. Only a frame
+   that ran a whole frame late (rows cleared, a drop) starts the schedule again from now. */
 static void next_frame(void) {
-  frame_wait(&frame_at, FRAME_CYCLES);
+  if ((int)(cycles() - frame_at) > FRAME_CYCLES) frame_at = cycles();
+  wait_until(frame_at);
+  frame_at += FRAME_CYCLES;
   unsigned int k = read_input();
   pressed = k & ~keys;
   keys = k;
