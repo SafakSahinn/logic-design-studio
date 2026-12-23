@@ -274,19 +274,19 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
       </div>
 
       {/* Tier 2: Alt Sıra - Analiz & Mühendislik Suite (Yeni Eklenenler) */}
-      <div className={`h-9 border-b flex items-center justify-between px-3 text-xs ${
+      <div data-ribbon-tools className={`h-9 border-b flex items-center justify-between px-3 text-xs ${
         isDark ? 'bg-[#090E1A] border-slate-800' : 'bg-slate-50 border-slate-200'
       }`}>
         {/* Left: Analiz Suite Butonları */}
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 mr-1">
+        <div className="flex items-center gap-1 2xl:gap-1.5 min-w-0 overflow-hidden">
+          <span className="hidden 2xl:inline text-[10px] whitespace-nowrap uppercase font-bold tracking-wider text-slate-400 mr-1">
             {tc('toolbar.analysisSuite')}
           </span>
 
           {/* Doğruluk Tablosu */}
           <button
             onClick={() => actions.current.openTruthTable()}
-            className={`px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 cursor-pointer transition-colors shadow-2xs ${
+            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
               isDark
                 ? 'bg-indigo-950/60 hover:bg-indigo-900/80 text-indigo-300 border-indigo-800/60'
                 : 'bg-indigo-50/80 hover:bg-indigo-100 text-indigo-700 border-indigo-200/80'
@@ -300,7 +300,7 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
           {/* Boole Sentez */}
           <button
             onClick={() => actions.current.openSynthesizer()}
-            className={`px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 cursor-pointer transition-colors shadow-2xs ${
+            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
               isDark
                 ? 'bg-amber-950/60 hover:bg-amber-900/80 text-amber-300 border-amber-800/60'
                 : 'bg-amber-50/80 hover:bg-amber-100 text-amber-800 border-amber-200/80'
@@ -314,7 +314,7 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
           {/* Osiloskop */}
           <button
             onClick={() => actions.current.toggleWaveform()}
-            className={`px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 cursor-pointer transition-colors shadow-2xs ${
+            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
               showWaveform
                 ? 'bg-slate-900 text-cyan-300 border-slate-700'
                 : isDark
@@ -331,7 +331,7 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
           {/* FSM Tasarla */}
           <button
             onClick={() => actions.current.openFsm()}
-            className={`px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 cursor-pointer transition-colors shadow-2xs ${
+            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
               isDark
                 ? 'bg-pink-950/60 hover:bg-pink-900/80 text-pink-300 border-pink-800/60'
                 : 'bg-pink-50/80 hover:bg-pink-100 text-pink-700 border-pink-200/80'
@@ -345,7 +345,7 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
           {/* Testbench */}
           <button
             onClick={() => actions.current.openTestbench()}
-            className={`px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 cursor-pointer transition-colors shadow-2xs ${
+            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
               isDark
                 ? 'bg-violet-950/60 hover:bg-violet-900/80 text-violet-300 border-violet-800/60'
                 : 'bg-violet-50/80 hover:bg-violet-100 text-violet-700 border-violet-200/80'
@@ -359,7 +359,7 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
           {/* Hex Bellek */}
           <button
             onClick={() => actions.current.openHexEditor()}
-            className={`px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 cursor-pointer transition-colors shadow-2xs ${
+            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
               isDark
                 ? 'bg-sky-950/60 hover:bg-sky-900/80 text-sky-300 border-sky-800/60'
                 : 'bg-sky-50/80 hover:bg-sky-100 text-sky-800 border-sky-200/80'
@@ -373,7 +373,7 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
           {/* HDL & FPGA */}
           <button
             onClick={() => actions.current.openHdl()}
-            className={`px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 cursor-pointer transition-colors shadow-2xs ${
+            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
               isDark
                 ? 'bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 border-emerald-800/60'
                 : 'bg-emerald-50/80 hover:bg-emerald-100 text-emerald-800 border-emerald-200/80'
@@ -387,7 +387,7 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
           {/* İstatistik & CMOS */}
           <button
             onClick={() => actions.current.openStats()}
-            className={`px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 cursor-pointer transition-colors shadow-2xs ${
+            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
               isDark
                 ? 'bg-blue-950/60 hover:bg-blue-900/80 text-blue-300 border-blue-800/60'
                 : 'bg-blue-50/80 hover:bg-blue-100 text-blue-700 border-blue-200/80'
@@ -400,11 +400,11 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
         </div>
 
         {/* Right: Entegre Paketleme, Datasheets, K-Map & Sayı Dönüşümü */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1 2xl:gap-1.5 shrink-0 ml-1">
           {/* IC Paketle */}
           <button
             onClick={() => actions.current.openPack()}
-            className={`px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 cursor-pointer transition-colors shadow-2xs ${
+            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
               isDark
                 ? 'bg-blue-950/70 hover:bg-blue-900/90 text-blue-300 border-blue-800/60'
                 : 'bg-gradient-to-r from-blue-50 to-indigo-50 hover:from-blue-100 hover:to-indigo-100 text-blue-800 border-blue-200'
@@ -418,7 +418,7 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
           {/* Datasheets */}
           <button
             onClick={() => actions.current.openDatasheets()}
-            className={`px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 cursor-pointer transition-colors shadow-2xs ${
+            className={`px-1.5 2xl:px-2.5 py-1 rounded-xl text-xs font-semibold border flex items-center gap-1 shrink-0 whitespace-nowrap cursor-pointer transition-colors shadow-2xs ${
               isDark
                 ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
                 : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
@@ -434,7 +434,7 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
           {/* K-Map */}
           <button
             onClick={() => actions.current.openKMap()}
-            className={`px-2 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer border ${
+            className={`px-1.5 2xl:px-2 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap transition-colors cursor-pointer border ${
               isDark
                 ? 'bg-blue-950/70 hover:bg-blue-900 border-blue-800 text-blue-300'
                 : 'bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-700'
@@ -448,7 +448,7 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
           {/* Sayı Dönüşümü */}
           <button
             onClick={() => actions.current.openNumberConverter()}
-            className={`px-2 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer border ${
+            className={`px-1.5 2xl:px-2 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap transition-colors cursor-pointer border ${
               isDark
                 ? 'bg-emerald-950/70 hover:bg-emerald-900 border-emerald-800 text-emerald-300'
                 : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-700'

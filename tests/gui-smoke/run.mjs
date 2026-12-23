@@ -309,6 +309,10 @@ try {
           return r.width > 0 && r.left >= v.left - 1 && r.right <= v.right + 1 && r.top >= v.top - 1 && r.bottom <= v.bottom + 1; })`);
         if (!inView) fail('no chip screen in view after opening');
       }
+      // The ribbon's analysis row: every button on one line and whole (none wrapped or cut off)
+      const ribbon = await c.ev(`(()=>{const b=document.querySelector('[data-ribbon-tools] button'); if(!b) return 'no ribbon row'; const row=b.closest('[data-ribbon-tools]').getBoundingClientRect();
+        return [...document.querySelectorAll('[data-ribbon-tools] button')].filter((x)=>{const r=x.getBoundingClientRect(); return r.height>30||r.width===0||r.right>row.right+1||r.left<row.left-1||x.scrollWidth>x.clientWidth+1}).map((x)=>x.textContent.trim()).join(', ')})()`);
+      if (ribbon) fail(`ribbon buttons wrapped or cut: ${ribbon}`);
       if (toast) notes.push(`note "${toast.slice(0, 60)}"`);
       const lang = await c.ev('document.documentElement.lang');
       if (lang !== LANG) fail(`page language ${lang}`);
