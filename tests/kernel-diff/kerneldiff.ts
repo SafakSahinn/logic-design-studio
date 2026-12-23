@@ -57,8 +57,8 @@ type W = CircuitWire;
 setRtcClock(() => 1_700_000_000_000);
 // The engine's side is the engine itself: its fast mode would else run these circuits on the kernel
 setKernelRuns(false);
-// LDS_FLATTEN_ICS=1: the kernel side runs the ICs flattened into the outer circuit (experiment, src/kernel/flatten.ts)
-if (process.env.LDS_FLATTEN_ICS === '1') setKernelFlattenIcs(true);
+// LDS_FLATTEN_ICS=1 (or =stateful: every IC): the kernel side runs the ICs flattened into the outer circuit (experiment, src/kernel/flatten.ts)
+if (process.env.LDS_FLATTEN_ICS) setKernelFlattenIcs(process.env.LDS_FLATTEN_ICS === 'stateful' ? 'stateful' : process.env.LDS_FLATTEN_ICS === '1');
 const FAST = { timing: 'fast' } as const;
 const FUZZ = Number(process.env.KERNEL_DIFF_FUZZ ?? 3000);
 const list = process.argv.includes('--list');
@@ -77,12 +77,14 @@ function trace(comps: C[], wires: W[], ticks: number, kernel: boolean, hooked = 
   const sim = (c: C[], w: W[]) => (kernel ? kernelSimulate(c, w)! : simulateCircuit(c, w, undefined, FAST));
   const given = h([comps, strip(wires)]);
   const states: [C[], W[], boolean | undefined][] = [];
+  // (an oscillating run: the wires and ICs it names, as the canvas marks them)
+  const named = (r: ReturnType<typeof sim>) => (r.oscillating ? ` ${[...(r.oscillatingWireIds ?? [])].sort()}|${[...(r.oscillatingCompIds ?? [])].sort()}` : '');
   let s = sim(comps, wires);
-  out.push(line(s.components, s.wires, s.oscillating));
+  out.push(line(s.components, s.wires, s.oscillating) + named(s));
   states.push([s.components, s.wires, s.oscillating]);
   for (let t = 1; t <= ticks; t++) {
     s = sim(tickClocks(between ? between(t, s.components) : s.components), s.wires);
-    out.push(line(s.components, s.wires, s.oscillating));
+    out.push(line(s.components, s.wires, s.oscillating) + named(s));
     states.push([s.components, s.wires, s.oscillating]);
   }
   setKernelRuns(false);
@@ -90,7 +92,7 @@ function trace(comps: C[], wires: W[], ticks: number, kernel: boolean, hooked = 
   // a tick whose result hashes differently now is marked
   if (h([comps, strip(wires)]) !== given) out.push('input changed');
   states.forEach(([c, w, osc], t) => {
-    if (line(c, w, osc) !== out[t]) out[t] += ' changed later';
+    if (!out[t].startsWith(line(c, w, osc))) out[t] += ' changed later';
   });
   return out;
 }
@@ -159,7 +161,10 @@ function show(comps: C[], wires: W[]) {
   console.log(`  oscillating: engine ${!!e.oscillating} kernel ${!!k.oscillating}`);
 }
 
+/** KERNEL_DIFF_ONLY=<prefix>,...: only the circuits whose names start with one of them (a quick look at a few) */
+const ONLY = process.env.KERNEL_DIFF_ONLY?.split(',');
 function runCase(name: string, comps: C[], wires: W[], ticks: number, between?: Between) {
+  if (ONLY && !ONLY.some((o) => name.startsWith(o + ' '))) return;
   if (SHOW && name.startsWith(SHOW + ' ')) {
     console.log(name);
     show(comps, wires);

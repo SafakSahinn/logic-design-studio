@@ -16,8 +16,8 @@ import { setKernelFlattenIcs } from '../../src/kernel/flatten';
 import { isRv32iReset, rv32iImageFromElf, withRv32iImage } from '../../src/rv32iProgram/load';
 
 type C = CircuitComponentInstance;
-// LDS_FLATTEN_ICS=1: the kernel runs the ICs flattened into the outer circuit (experiment, src/kernel/flatten.ts)
-if (process.env.LDS_FLATTEN_ICS === '1') setKernelFlattenIcs(true);
+// LDS_FLATTEN_ICS=1 (or =stateful: every IC): the kernel runs the ICs flattened into the outer circuit (experiment, src/kernel/flatten.ts)
+if (process.env.LDS_FLATTEN_ICS) setKernelFlattenIcs(process.env.LDS_FLATTEN_ICS === 'stateful' ? 'stateful' : process.env.LDS_FLATTEN_ICS === '1');
 const FAST = { timing: 'fast' } as const;
 
 interface Compiler {
