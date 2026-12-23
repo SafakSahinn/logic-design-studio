@@ -1,0 +1,75 @@
+\chapter{Pencereyi tanıyalım}
+
+Programı ilk açtığınızda boş bir tuval ve çevresinde araç çubukları görürsünüz. Bu bölüm pencerenin her parçasını
+sırayla tanıtır. Şekil~\ref{fig:window-map} üzerindeki numaralar aşağıdaki listeyle eşleşir.
+
+\begin{figure}[H]
+\centering
+\ldsannotated{window-empty}{%
+  \ldscallout{1}{330}{14}
+  \ldscallout{2}{700}{46}
+  \ldscallout{3}{560}{82}
+  \ldscallout{4}{150}{200}
+  \ldscallout{5}{620}{125}
+  \ldscallout{6}{840}{360}
+  \ldscallout{7}{1362}{182}
+  \ldscallout{8}{358}{798}
+  \ldscallout{9}{1110}{793}
+  \ldscallout{10}{700}{846}}
+\caption{İlk açılışta ana pencere ve bölümleri.}
+\label{fig:window-map}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{Menü çubuğu:} \ui{Dosya}, \ui{Düzen}, \ui{Simülasyon}, \ui{Araçlar}, \ui{Görünüm}, \ui{Ayarlar} ve
+  \ui{Yardım} menüleri. Programın bütün komutlarına buradan ulaşılır.
+  \item \textbf{Şerit:} yeni devre, aç ve kaydet düğmeleri; \ui{Geri Al}, \ui{İleri Al} ve silme; benzetimi başlatıp
+  duraklatan \ui{Çalıştır}/\ui{Durdur} düğmesi; \ui{Tek Adım}; \ui{Saat} hızı seçimi ve daha yüksek hızlar için
+  \ui{Daha} listesi. Sağ uçta \ui{PNG} ve \ui{SVG} dışa aktarma düğmeleriyle tema düğmesi bulunur.
+  \item \textbf{Analiz Suiti:} \ui{Doğruluk Tablosu}, \ui{Boole Sentez}, \ui{Osiloskop}, \ui{FSM Tasarla},
+  \ui{Testbench}, \ui{Hex Bellek}, \ui{HDL \& FPGA}, \ui{İstatistik \& CMOS}, \ui{IC Paketle}, \ui{Datasheets},
+  \ui{K-Map} ve \ui{Taban} araçları. Bunlar Bölüm~\ref{ch:analysis} ve sonrasında anlatılır.
+  \item \textbf{Bileşen Kütüphanesi:} bütün parçalar gruplar halinde burada durur. En üstteki \ui{Hazır Örnek
+  Devreler} grubu örnek devreleri listeler. Arama kutusuna \code{AND} ya da \code{MUX} gibi bir ad yazarak parça
+  bulabilirsiniz.
+  \item \textbf{Sayfalar:} bir proje birden çok sayfadan oluşabilir. \ui{Ana Devre} ilk sayfadır; \ui{Yeni Sayfa}
+  düğmesi yeni bir sayfa açar.
+  \item \textbf{Tuval:} devrenin çizildiği alan. Boşken ortada \ui{Tuval Boş · Tasarıma Başlayın} yazısı görünür.
+  \item \textbf{Temizle:} tuvaldeki her şeyi siler. Yanlışlıkla basmaya karşı ikinci bir onay ister.
+  \item \textbf{Kısayollar:} bütün klavye kısayollarını gösteren rehberi açar (Bölüm~\ref{ch:settings}).
+  \item \textbf{Görünüm denetimleri:} \ui{Seçim Modu} ile \ui{Kaydır} (el aracı) arasında geçiş, uzaklaştırma ve
+  yakınlaştırma, yakınlaştırma oranı, \ui{Görünümü Sıfırla} ve tuval deseni (\ui{Nokta}, \ui{Kare}, \ui{Düz}).
+  \item \textbf{Durum çubuğu:} benzetimin durumu (\ui{ÇALIŞIYOR} ya da \ui{DURAKLATILDI}), saat hızı, zamanlama kipi,
+  etkin sayfa, bileşen ve bağlantı sayısı, adım sayacı ve farenin tuval koordinatları.
+\end{enumerate}
+
+\section{Bileşen kütüphanesi}
+
+Kütüphane parçaları yedi grupta toplar: \ui{Kablolama \& Giriş / Çıkış}, \ui{Temel Mantık Kapıları},
+\ui{Plexers \& Seçiciler}, \ui{Aritmetik Devreler}, \ui{Bellek \& Sıralı Devreler}, \ui{Göstergeler \& Çıkışlar} ve
+\ui{Ses \& Donanım}. Bir grubun başlığına tıklamak onu açar ya da kapatır. Bir parçayı tuvale eklemek için ona tıklayın
+ya da tuvale sürükleyip bırakın. Kendi paketlediğiniz yongalar \ui{Özel Entegrelerim} grubunda görünür.
+
+\shot[0.62\linewidth]{toolbox}{Bileşen kütüphanesi açıkken pencerenin sol tarafı.}{toolbox}
+
+Kütüphane yer kaplar. \kbd{Ctrl}+\kbd{B} kütüphaneyi bir simge şeridine daraltır ve yeniden genişletir.
+\menu{Görünüm}[Sol Bileşen Paleti] ise onu tamamen gizler; tuval böylece bütün genişliği kullanır. Bu kılavuzdaki
+ekran görüntülerinin çoğunda kütüphane bu yolla gizlenmiştir.
+
+\section{Menüler}
+
+\shotpair{menu-file}{menu-tools}{Solda \ui{Dosya}, sağda \ui{Araçlar} menüsü.}{menus}
+
+\ui{Dosya} menüsü projeyi açma, kaydetme ve resim olarak dışa aktarma komutlarını içerir; \ui{Hazır Devre
+Şablonları…} de buradadır. \ui{Araçlar} menüsü analiz araçlarının yanı sıra işlemci araçlarını toplar:
+\ui{C / C++ programı…}, \ui{Kendi işlemci programı…}, \ui{Ortamdan belleğe…}, \ui{Terminal penceresi},
+\ui{RV32I hata ayıklayıcı…} ve \ui{FPGA kart eşleme}. \ui{Simülasyon} menüsü Bölüm~\ref{ch:simulation}'te, \ui{Ayarlar}
+menüsü Bölüm~\ref{ch:settings}'te anlatılır.
+
+\section{Aydınlık ve karanlık tema}
+
+Şeridin sağ ucundaki ay simgeli düğme ya da \menu{Görünüm}[CAD Teması] pencerenin tamamını karanlık temaya geçirir.
+Karanlık temada mantık 1 taşıyan teller parlak yeşil, seçili teller açık mavi çizilir. Tema tercihi saklanır ve
+program yeniden açıldığında geri gelir.
+
+\shot{window-dark}{Karanlık temada tam toplayıcı devresi.}{window-dark}

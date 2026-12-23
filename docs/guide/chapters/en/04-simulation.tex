@@ -1,0 +1,72 @@
+\chapter{Running the simulation}
+\label{ch:simulation}
+
+The simulation is the engine that makes a circuit behave like real hardware. This chapter shows how to start and
+pause it, set the clock and choose one of the three timing modes.
+
+\section{Run, stop, step}
+
+\begin{itemize}
+  \item The \ui{Run} / \ui{Stop} button (or a short press of \kbd{Space}) starts and pauses the simulation. While it is
+  paused the status bar reads \ui{PAUSED}.
+  \item The \ui{Step} button (or \kbd{F10}) advances the signals by one step, one clock pulse in clocked circuits. The
+  \ui{Steps} counter of the status bar goes up by one.
+\end{itemize}
+
+Stepping is the best way to follow what a counter or a processor does on each clock pulse.
+
+\section{Clock and clock rate}
+
+Clocked circuits are driven by the \ui{Clock} part. The \ui{Clock} buttons of the ribbon pick rates from 0.5~Hz to
+8~Hz, the \ui{More} list next to them higher rates up to 1~MHz. The same list is under \ui{Clock Frequency} in the
+\menu{Simulation} menu.
+
+\shotpair{menu-simulation}{counter}{The \ui{Simulation} menu on the left; on the right a 4-bit synchronous counter
+counting at 1~Hz (\preset{counter\_hex\_demo}).}{simulation}
+
+At high rates your computer may not keep up with the rate you set. The status bar then adds an
+\ui{(actual ≈ …)} note with the rate the clock really runs at.
+
+\begin{note}
+Above 32~Hz, sound parts that change with the clock go silent. The menu says so as well.
+\end{note}
+
+\section{Timing modes}
+
+\menu{Simulation}[Timing] has three modes. The chosen mode is saved with the project.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{3.2cm}L@{}}
+\toprule
+\ldshead{Mode} & \ldshead{What it does, when to use it}\\
+\midrule
+\ui{Unit delay} & Every part is evaluated in one step; part delays are ignored. The plainest mode for learning
+logic.\\
+\ui{Part delays} & Every part's output changes after its own delay, so glitches and races become visible.
+\ui{Add noise to delays} adds small random deviations to the delays.\\
+\ui{Fast} & Combinational parts settle at once: the quickest run. The circuit runs on the compiled simulation kernel.
+Choose this mode for processors and games.\\
+\bottomrule
+\end{tabularx}
+\caption*{Timing modes.}
+\end{table}
+
+In fast mode the status bar notes two cases:
+
+\begin{itemize}
+  \item \ui{(loop: unit delay)}: the circuit has a combinational feedback loop; fast mode runs it in unit delay.
+  \item \ui{(engine: not compiled)}: the circuit has a part the compiled kernel does not support yet; it runs on the
+  slower general engine.
+\end{itemize}
+
+\section{Oscillation}
+
+Some circuits never settle. A NOT gate whose output is wired to its own input, for example, flips between 0 and 1
+forever. The program detects this, shows \ui{Oscillation detected: the circuit does not settle, simulation stopped.}
+and stops the simulation. Oscillating wires are marked with a red halo.
+
+\begin{tryit}
+Open \preset{counter\_hex\_demo}, pause the simulation with \kbd{Space} and step with \kbd{F10}. Watch the counter's
+outputs and the hex display change on each pulse. Then raise the clock to 8~Hz.
+\end{tryit}

@@ -1,0 +1,12 @@
+*.aux
+*.log
+*.toc
+*.out
+*.lof
+*.lot
+*.synctex.gz
+guide.*.pdf
+
+# built PDFs are not committed (npm run guide:pdf makes them)
+LDS-Kullanim-Kilavuzu.pdf
+LDS-User-Guide.pdf

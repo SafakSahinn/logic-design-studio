@@ -1,0 +1,71 @@
+\chapter{Build your own processor}
+\label{ch:own-cpu}
+
+The last step of the guide is to build your own processor instead of using the ready one. The program offers two
+roads: implement the RV32I instruction set with your own datapath, or define an instruction set of your own.
+
+\section{RV32I: Build Your Own CPU}
+
+\ui{RV32I: Build Your Own CPU} (\preset{rv32i\_skeleton}) keeps the template's ROM, RAM, I/O, clock and reset and puts
+an empty CPU chip in the middle. Double-click the chip to enter it and build the datapath. Its pins are:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+\ldshead{Pin} & \ldshead{Direction} & \ldshead{Role}\\
+\midrule
+\code{clk}, \code{rst} & in & clock and reset\\
+\code{iData} & in & the instruction read from the instruction memory\\
+\code{dRead} & in & the word read from the data memory\\
+\code{iAddr} & out & instruction address (PC)\\
+\code{dAddr}, \code{dWrite} & out & data address and the word to write\\
+\code{we}, \code{byteMask} & out & write enable and the bytes to write\\
+\code{halt} & out & tells that the processor has stopped\\
+\bottomrule
+\end{tabularx}
+\caption*{The pins of the empty CPU chip.}
+\end{table}
+
+\shotpair{skeleton}{skeleton-detail}{The skeleton: memories, I/O and the empty CPU chip in the middle on the left; the CPU chip close up on the right.}{skeleton}
+
+Start small, as Chapter~\ref{ch:subcircuits} showed: first an adder, then the ALU, then the register file. Test and
+package each unit on its own sheet, then put them together inside the CPU chip. The C / C++ program window and the
+debugger work with this circuit as with the template; your processor should run every program the template runs.
+
+\subsection{Telling the debugger about your parts}
+
+The debugger also works on a processor you build. There are two ways:
+
+\begin{itemize}
+  \item label your parts \code{PC}, \code{x1} … \code{x31} (or ABI names such as \code{ra}, \code{sp}), \code{IMEM}
+  and \code{DMEM};
+  \item or right-click a part and choose its role under \ui{Debugger}: \ui{This is the PC}, \ui{This is the
+  instruction memory (IMEM)}, \ui{This is the data memory (DMEM)} or \ui{This is register…}.
+\end{itemize}
+
+\section{Your own instruction set}
+
+The processor does not have to be RISC-V. \menu{Tools}[Own processor program…] (\ui{Own processor: ISA, assembly and C})
+describes an instruction set of your own and builds programs for it. It works in the web edition as well. Its tabs:
+
+\begin{description}[leftmargin=1.2em,font=\bfseries\color{ldsbluedark}]
+  \item[\ui{ISA}] formats, instructions and pseudo-instructions as JSON; byte- or word-addressed.
+  \item[\ui{C mapping}] how the C compiler's operations are written in your instructions.
+  \item[\ui{Assembly} and \ui{C}] the program sources. The C is a subset: \code{int}, \code{unsigned}, \code{char},
+  pointers, arrays and functions. The compiler adds runtime routines for what the mapping leaves out.
+\end{description}
+
+\ui{Build} shows the listing and the generated assembly. \ui{Load into circuit} puts the program into the memories
+labelled as targets (\ui{Code memory}, \ui{Data memory}) and presses the processor's \ui{Reset button}.
+
+\shot{own-isa}{The LDS-16 sample: the instruction set, the built listing and the target memories.}{own-isa}
+
+\ui{LDS-16 Processor (own instruction set)} (\preset{own\_isa\_cpu}) is a worked example: a single-cycle 16-bit
+processor with 8 registers, a 4K-word instruction ROM and a 32K-word data RAM. The window's \ui{Load sample} fills in
+its instruction set, mapping and programs. The project is saved with the circuit.
+
+\begin{tryit}
+Add a new instruction to the LDS-16 set (for example a \code{max} that picks the larger of two registers), implement
+its decoding in the circuit and use it in an assembly program.
+\end{tryit}

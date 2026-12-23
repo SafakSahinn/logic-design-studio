@@ -1,0 +1,119 @@
+\chapter{RV32I işlemci ve C programları}
+\label{ch:rv32i}
+
+Bu bölümde, bütünüyle programın kendi parçalarıyla çizilmiş tek çevrimli bir RISC-V işlemciyi açacak, ona C ile bir
+program yazacak ve programı hata ayıklayıcıda adım adım izleyeceksiniz.
+
+\section{RV32I şablonu}
+
+\ui{Hazır Devre Şablonları} penceresinin \ui{İşlemci} kategorisindeki \ui{RV32I İşlemci (tek çevrimli)} devresi
+(\preset{rv32i\_template}) eksiksiz bir işlemcidir. Birimleri şunlardır:
+
+\begin{itemize}
+  \item program sayacı birimi (PC), komut çözücü ve anlık değer üreteci;
+  \item 31 adet 32 bitlik yazmaçtan oluşan yazmaç dosyası;
+  \item aritmetik mantık birimi (ALU) ve dallanma birimi;
+  \item yükleme ve saklama hizalayıcısı;
+  \item 64~KB komut belleği (\code{IMEM}, ROM) ve 64~KB veri belleği (\code{DMEM}, RAM);
+  \item bellek eşlemeli giriş çıkış (G/Ç) birimi.
+\end{itemize}
+
+Her birim içine girilip incelenebilen ve sizin tasarımınızla değiştirilebilen bir entegredir
+(Bölüm~\ref{ch:subcircuits}). İşlemci her saat çevriminde bir komut yürütür. \ui{Hızlı} zamanlama kipinde derlenmiş
+benzetim çekirdeğinde çalışır.
+
+\shotpair{rv32i}{rv32i-detail}{RV32I işlemci şablonu: solda tamamı, sağda komut çözücünün (\ui{RV-DEC}) çevresi yakından.}{rv32i}
+
+\subsection{Bellek haritası}
+
+Program bellek eşlemeli adresler üzerinden dış dünyayla konuşur:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Adres} & \ldshead{Ne}\\
+\midrule
+\code{0x0000\_0000} & ROM, 64~KB: programın kodu\\
+\code{0x1000\_0000} & RAM, 64~KB: veri, yığın (heap) ve yığıt (stack)\\
+\code{0xF000\_0000} & \code{OUT}: 8 onaltılık hane\\
+\code{0xF000\_0004} & \code{TTY}: terminale bir karakter yazar\\
+\code{0xF000\_0008} & \code{SWITCHES}: 8 anahtarı okur\\
+\code{0xF000\_000C} & \code{CYCLES}: sıfırlamadan bu yana geçen saat çevrimi\\
+\code{0xF000\_0010} & \code{EXIT}: çıkış kodunu yazar; işlemci durur\\
+\bottomrule
+\end{tabularx}
+\caption*{RV32I şablonunun bellek haritası.}
+\end{table}
+
+\section{C / C++ programı penceresi}
+
+\menu{Araçlar}[C / C++ programı…] penceresi devrenin kendi kaynak dosyalarını düzenler. Dosyalar devreyle birlikte
+kaydedilir. Pencerede şunlar bulunur:
+
+\begin{itemize}
+  \item solda dosya listesi: \ui{Yeni} ile kaynak ya da başlık dosyası eklenir, \ui{Aç…} ile diskten dosya alınır;
+  \item ortada sözdizimi renklendirmeli düzenleyici;
+  \item \ui{Örnekler…} listesi: \code{hello}, \code{fibonacci}, \code{switches} gibi hazır programlar;
+  \item \ui{Eniyileme} düzeyi (\code{-O0} ile \code{-Os} arası) ve \ui{Derle} düğmesi (\kbd{Ctrl}+\kbd{Enter});
+  \item \ui{Devreye yükle}, \ui{Derleyince yükle} ve \ui{ELF yükle…} seçenekleri;
+  \item \ui{Harici editör}: dosyaları VS Code ile bir çalışma klasörüne bağlar; \ui{Kaydedince derle} seçiliyse
+  editörde her kaydedişte program yeniden derlenir.
+\end{itemize}
+
+\shot{program}{\code{hello} örneği C / C++ programı penceresinde.}{program}
+
+\code{\#include "lds.h"} satırı programa şu işlevleri verir: \code{putchar}, \code{puts}, \code{print\_int},
+\code{print\_hex}, \code{out}, \code{switches}, \code{cycles} ve \code{exit}. En küçük program şöyledir:
+
+\begin{lstlisting}[language={[ANSI]C}]
+#include "lds.h"
+
+int main(void) {
+    puts("Merhaba, işlemci!\n");
+    out(0x1234);          /* onaltılık göstergeye yaz */
+    return 0;
+}
+\end{lstlisting}
+
+\ui{Derle}, programı clang ile (\code{-march=rv32i}) derler ve ROM ile RAM'e yükler. Derleme hataları alttaki listede
+görünür; bir hataya tıklamak dosyayı o satırda açar. Yükleme bittiğinde işlemci sıfırlanır ve program baştan başlar.
+
+\shot{program-compiled}{Derleme sonrası: alt satırda ELF boyutları ve devreye yükleme bilgisi.}{program-compiled}
+
+\begin{tip}
+İşlemci programları milyonlarca saat çevrimi sürebilir. Derleme sonrasında pencere, devre henüz hızlı kipte değilse
+\ui{Hızlı} kipe ve 1~MHz saate geçmeyi önerir. Bu öneriyi kabul edin.
+\end{tip}
+
+\begin{note}
+Masaüstü kurulumu küçültülmüş bir LLVM (clang ve ld.lld) içerir. Bilgisayarda \code{PATH} üzerinde ya da ayarlarda
+belirtilmiş başka bir LLVM varsa o kullanılır.
+\end{note}
+
+\section{Hata ayıklayıcı}
+
+\menu{Araçlar}[RV32I hata ayıklayıcı…] çalışan devrenin yanında bir pencere açar:
+
+\begin{itemize}
+  \item \ui{Devam} (\kbd{F5}), \ui{Duraklat}, \ui{Adım} (bir komut) ve \ui{Sıfırla} düğmeleri;
+  \item PC ve \ui{Çevrim} sayacı;
+  \item PC'nin çevresindeki komutların makine kodundan geri çevrilmiş (disassembly) listesi, programın sembolleriyle
+  birlikte;
+  \item durak noktaları: listede bir satıra tıklayın ya da \code{main} gibi bir sembol yazıp \ui{Ekle} düğmesine basın.
+  İşlemci, PC o adrese ulaştığı saat kenarında, komut çalışmadan önce durur;
+  \item ABI adlarıyla 32 yazmaç; son adımda değişenler işaretlenir;
+  \item adres ya da sembolle bellek görünümü ve \ui{TTY çıktısı}.
+\end{itemize}
+
+\shot{debugger}{Hata ayıklayıcı: \code{fibonacci} örneği birkaç komut adım adım yürütülmüş.}{debugger}
+
+Durak noktaları projeyle birlikte kaydedilir. PC'yi izlemek benzetimi yavaşlatmaz.
+
+\section{Terminal penceresi}
+
+Bir devrede metin terminali ya da UART varsa \menu{Araçlar}[Terminal penceresi] o parçanın gönderdiklerini gösteren ve
+yazdıklarınızı ona gönderen bir pencere açar. Satır sonu biçimi (\ui{Yeni satır (LF)}, \ui{Satır başı (CR)} ya da
+\ui{İkisi (CR LF)}) seçilebilir. Ayrıntılar için depodaki \file{docs/terminal.md} belgesine bakın.
+
+\shot{uart}{Bir UART'ın terminale ``Hello'' göndermesi (\preset{terminal\_uart\_hello}).}{uart}

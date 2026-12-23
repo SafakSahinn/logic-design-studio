@@ -1,0 +1,84 @@
+\chapter{Analiz araçları}
+\label{ch:analysis}
+
+Şeridin ikinci satırındaki \ui{Analiz Suiti}, bir devreyi incelemek, doğrulamak ve otomatik olarak üretmek için
+gereken araçları toplar. Bu bölüm her aracı bir örnek üzerinde tanıtır.
+
+\section{Doğruluk tablosu ve devre analizörü}
+
+\ui{Doğruluk Tablosu} düğmesi \ui{Devre Analizörü (Circuit Analyzer)} penceresini açar. Pencere, tuvaldeki giriş
+anahtarlarının bütün birleşimlerini dener ve her çıkışın değerini tabloya yazar. Üst bölümde devreden çıkarılan Boole
+ifadeleri görünür. Bir satırın \ui{Dene →} düğmesi o giriş birleşimini tuvaldeki anahtarlara uygular; anahtarların
+şu anki durumuna karşılık gelen satır yeşil işaretlenir. \ui{CSV İndir} tabloyu bir çizelge dosyası olarak kaydeder.
+
+\shot[0.72\linewidth]{truth-table}{Tam toplayıcının (\preset{full\_adder}) doğruluk tablosu ve çıkarılan ifadeler.}{truth-table}
+
+Analiz için tuvalde en az bir giriş anahtarı (anahtar ya da buton) ve bir çıkış parçası (LED, prob gibi) bulunmalıdır.
+Pencerenin \ui{Karnaugh Haritası (K-Map)} sekmesi en fazla dört girişli devreler için haritayı ve Quine–McCluskey
+yöntemiyle bulunan en sade ifadeyi gösterir.
+
+\section{Karnaugh haritası çözücü}
+
+\ui{K-Map} düğmesi devreden bağımsız çalışan \ui{Karnaugh Haritası (K-Map) Çözücü}yü açar. İki, üç ya da dört
+değişken seçip hücrelere tıklayarak (0, 1 ve önemsiz \code{X} arasında döner), minterm listesi girerek ya da bir Boole
+ifadesi yazarak haritayı doldurabilirsiniz. Çözücü en küçük çarpımlar toplamı (SOP) ifadesini bulur.
+
+\shot[0.62\linewidth]{kmap}{Dört değişkenli Karnaugh haritası çözücü.}{kmap}
+
+\section{Boole ifadesinden devre sentezi}
+
+\ui{Boole Sentez} düğmesi \ui{Kombinasyonel Devre Analizi \& Sentezleyicisi}'ni açar. \ui{Boole Mantık Fonksiyonu}
+alanına \code{A * B + C'} gibi bir ifade yazın. Desteklenen işleçler pencerede listelenir: VE için \code{*}, \code{\&}
+ya da yan yana yazım, VEYA için \code{+} ya da \code{|}, DEĞİL için \code{'}, \code{!} ya da \code{\textasciitilde},
+özel VEYA için \code{\textasciicircum}. Ardından kapı ailesini (\ui{Standart (AND-OR)}, \ui{Evrensel NAND} ya da
+\ui{Evrensel NOR}) ve yerleşim şeklini seçip \ui{Devreyi Tuvale Sentezle} düğmesine basın. Program kapıları ve telleri
+kendisi çizer. İkinci sekme aynı işi bir doğruluk tablosundan yapar.
+
+\shot[0.72\linewidth]{synth}{Boole ifadesinden devre sentezi.}{synth}
+
+\section{Osiloskop ve zamanlama diyagramı}
+
+\ui{Osiloskop} düğmesi tuvalin altında \ui{Zamanlama Diyagramı (Chronogram)} panelini açıp kapatır. Panel devre her
+değiştiğinde sinyallerin değerini kaydeder. Zaman ekseni bir saatin kenarlarına ya da her değişikliğe bağlanabilir.
+\ui{Sinyaller} düğmesi izlenecek sinyalleri seçer ve sıralar; alt devrelerin içindeki sinyaller de seçilebilir. Çok bitli
+bir sinyalin sütununa sağ tıklayarak gösterim tabanını (ikilik, onluk, onaltılık) değiştirebilirsiniz. Kayıt, GTKWave ya
+da ModelSim ile açılabilen bir VCD dosyası olarak indirilebilir.
+
+\shot{scope}{4 bitlik sayacın sinyalleri zamanlama diyagramında.}{scope}
+
+\section{Sonlu durum makinesi tasarımcısı}
+
+\ui{FSM Tasarla} düğmesi \ui{Sonlu Durum Makinesi (FSM) Tasarımcısı \& Sentezleyicisi}'ni açar. Durumları ve
+geçişleri bir tablo olarak girersiniz: her satır mevcut durumu, X girişini, sonraki durumu ve Z çıkışını verir. Hazır
+şablonlardan biri (örneğin trafik ışığı) ile başlamak da mümkündür. Program D flip-flop ve çıkış denklemlerini
+kendiliğinden çözer; \ui{FSM Devresini Tuvale Çiz} düğmesi flip-flopları, saati, giriş anahtarını ve kapıları tuvale
+yerleştirir.
+
+\shot[0.72\linewidth]{fsm}{Sonlu durum makinesi tasarımcısı.}{fsm}
+
+\section{Testbench ve test vektörleri}
+
+\ui{Testbench} düğmesi \ui{Otomatik Test Vektörü / Testbench Koşturucu}'yu açar. Test vektörü, ilk satırı sütun adları
+olan düz bir metindir; giriş sütunları sürülür, çıkış sütunları beklenen değerle karşılaştırılır.
+\ui{Tüm Girişlerden Vektör Üret} düğmesi, beklenen değerleri benzetimin şu anki sonuçlarından alarak tam bir vektör
+yazar. \ui{Testleri Koştur} her satırı dener ve \ui{GEÇTİ} ya da \ui{HATA} olarak işaretler. Aynı vektör, HDL
+penceresinde Verilog ya da VHDL testbench dosyası üretmek için de kullanılır.
+
+\shot[0.72\linewidth]{testbench}{Tam toplayıcı için test vektörü penceresi.}{testbench}
+
+\section{Devre istatistikleri}
+
+\ui{İstatistik \& CMOS} düğmesi \ui{Devre İstatistikleri \& CMOS Transistör Analizi} raporunu açar: toplam kapı ve
+bağlantı sayısı, giriş ve çıkış sayısı, kritik yolun kaç kapı derinliğinde olduğu ve devrenin standart CMOS
+eşdeğerinde kaç transistör tutacağı. \ui{Raporu Panoya Kopyala} raporu metin olarak kopyalar.
+
+\shot[0.72\linewidth]{stats}{Tam toplayıcının istatistik raporu.}{stats}
+
+\section{Sayı tabanı dönüştürücü ve entegre kartları}
+
+\ui{Taban} düğmesi \ui{Sayı Sistemleri \& Taban Dönüştürücü}'yü açar: bir sayıyı ikilik, sekizlik, onluk ve onaltılık
+tabanlar arasında çevirir. \ui{Datasheets} düğmesi 74xx serisi entegrelerin bilgi kartlarını açar. Her kartta bacak
+şeması, bacakların işlevleri, doğruluk tablosu ve \ui{Bu Entegreyi Tuvale Ekle} düğmesi bulunur. Programda gerçek
+bacak düzenleri ve yayılım gecikmeleriyle 85 TTL entegresi vardır.
+
+\shotpair{base}{datasheet}{Solda taban dönüştürücü, sağda bir 74xx entegre kartı.}{base-datasheet}

@@ -1,0 +1,79 @@
+\chapter{Ayarlar, dosyalar ve kısayollar}
+\label{ch:settings}
+
+\section{Tercihler penceresi}
+
+\menu{Ayarlar}[Tercihler…] programın görünüşünü ayarlar. \ui{Görüntü} bölümünde şu seçenekler vardır:
+
+\begin{itemize}
+  \item \ui{Araç kutusu simgeleri}: sol bileşen paletindeki grup simgelerinin çizgi (\ui{Çizgi}) ya da renkli
+  (\ui{Parlak}) çizimi;
+  \item \ui{Tema}: \ui{Açık} ya da \ui{Koyu};
+  \item \ui{Dil}: menülerin, pencerelerin ve parça metinlerinin dili, \ui{English} ya da \ui{Türkçe};
+  \item \ui{Tuval deseni}: çizim alanının arka planı, \ui{Nokta}, \ui{Izgara} ya da \ui{Düz};
+  \item \ui{Parça paleti}: sol kütüphanenin tam (\ui{Görünür}), simge şeridi (\ui{Yalnız simgeler}) ya da
+  gizli (\ui{Gizli}) olması.
+\end{itemize}
+
+\shot[0.8\linewidth]{preferences}{Tercihler penceresi.}{preferences}
+
+\section{Dosyalar}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{3.6cm}L@{}}
+\toprule
+\ldshead{Dosya} & \ldshead{Ne içerir, nasıl oluşur}\\
+\midrule
+Proje (\file{.json}) & Bütün sayfalar, özel entegreler, benzetim ayarları, C kaynakları ve durak noktaları.
+\menu{Dosya}[Projeyi Kaydet] (\kbd{Ctrl}+\kbd{S}) ve \menu{Dosya}[Proje Aç…] (\kbd{Ctrl}+\kbd{O}).\\
+Otomatik kayıt & Program çalışmanızı kendiliğinden saklar ve bir sonraki açılışta geri getirir. Yine de
+çalışmanızı dosyaya kaydedin: büyük resimler otomatik kayda sığmayabilir.\\
+Resim (\file{.png}, \file{.svg}) & Şemanın resmi: \menu{Dosya}[Resim Olarak Kaydet] ya da \menu{Dosya}[Vektör
+Kaydet], ya da şeritteki \ui{PNG} ve \ui{SVG} düğmeleri.\\
+Entegre paketi (\file{.json}) & Paketleyiciden indirilen tek bir özel entegre.\\
+Bellek (\file{v2.0 raw}) & Onaltılı düzenleyicinin okuyup yazdığı bellek içeriği.\\
+Doğruluk tablosu (\file{.csv}) & Devre analizöründen indirilen tablo.\\
+Dalga biçimi (\file{.vcd}) & Zamanlama diyagramından indirilen, GTKWave ile açılabilen kayıt.\\
+HDL (\file{.v}, \file{.vhd}) & HDL penceresinden indirilen tasarım ve testbench.\\
+\bottomrule
+\end{tabularx}
+\caption*{Programın kullandığı dosyalar.}
+\end{table}
+
+\begin{caution}
+Logisim \file{.circ} dosyaları açılmaz. Yalnız bu programın proje ve devre dosyaları (\file{.json}) açılabilir.
+\end{caution}
+
+\section{Klavye kısayolları}
+
+Tuvalin sol altındaki \ui{Kısayollar} düğmesi bütün kısayolları gösteren rehberi açar.
+
+\shot[0.8\linewidth]{shortcuts}{Klavye kısayolları rehberi.}{shortcuts}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{5.2cm}L@{}}
+\toprule
+\ldshead{Tuş} & \ldshead{İş}\\
+\midrule
+\kbd{Boşluk} (kısa bas) & Benzetimi başlat ya da duraklat\\
+\kbd{F10} & Bir adım ilerlet\\
+\kbd{Delete} & Seçili parçayı ya da teli sil\\
+\kbd{Ctrl}+\kbd{Z} / \kbd{Ctrl}+\kbd{Y} & Geri al / ileri al\\
+\kbd{Ctrl}+\kbd{D} & Seçili parçaları çoğalt\\
+\kbd{R} & Seçili parçayı 90° döndür\\
+\kbd{Ctrl}+\kbd{C} / \kbd{X} / \kbd{V} & Kopyala, kes, yapıştır (sayfalar arasında da)\\
+\kbd{Shift}+tıklama & Birden çok parça seç\\
+Sol tuşla sürükleme & Dikdörtgen içine alarak seç\\
+Sağ tuşla sürükleme, \kbd{Boşluk} (basılı) & Tuvali kaydır\\
+\kbd{Ctrl}+tekerlek & Yakınlaştır, uzaklaştır\\
+\kbd{Esc} & Seçimleri temizle, pencereleri kapat\\
+Çift tıklama & Parçayı yeniden adlandır; entegrenin içine gir\\
+\kbd{/} ya da \kbd{Ctrl}+\kbd{K} & Hızlı ekleme penceresi\\
+\kbd{Ctrl}+\kbd{B} & Bileşen kütüphanesini daralt ya da genişlet\\
+\kbd{F5} & Hata ayıklayıcıda devam et ya da duraklat\\
+\bottomrule
+\end{tabularx}
+\caption*{Sık kullanılan kısayollar.}
+\end{table}

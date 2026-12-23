@@ -1,0 +1,118 @@
+\chapter{The RV32I processor and C programs}
+\label{ch:rv32i}
+
+In this chapter you open a single-cycle RISC-V processor drawn entirely with the program's own parts, write a C
+program for it and follow the program step by step in the debugger.
+
+\section{The RV32I template}
+
+\ui{RV32I Processor (single cycle)} in the \ui{Processor} category of the template gallery (\preset{rv32i\_template})
+is a complete processor. Its units are:
+
+\begin{itemize}
+  \item the program counter unit (PC), the instruction decoder and the immediate generator;
+  \item a register file of 31 registers of 32 bits;
+  \item the arithmetic logic unit (ALU) and the branch unit;
+  \item load and store alignment;
+  \item a 64~KB instruction memory (\code{IMEM}, ROM) and a 64~KB data memory (\code{DMEM}, RAM);
+  \item memory-mapped input and output (I/O).
+\end{itemize}
+
+Every unit is a chip you can open, study and replace with your own design (Chapter~\ref{ch:subcircuits}). The
+processor runs one instruction per clock cycle; in the \ui{Fast} timing mode it runs on the compiled simulation
+kernel.
+
+\shotpair{rv32i}{rv32i-detail}{The RV32I processor template: the whole circuit on the left, the area around the decoder (\ui{RV-DEC}) close up on the right.}{rv32i}
+
+\subsection{Memory map}
+
+The program talks to the outside world through memory-mapped addresses:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Address} & \ldshead{What}\\
+\midrule
+\code{0x0000\_0000} & ROM, 64~KB: the program's code\\
+\code{0x1000\_0000} & RAM, 64~KB: data, heap and stack\\
+\code{0xF000\_0000} & \code{OUT}: 8 hex digits\\
+\code{0xF000\_0004} & \code{TTY}: write a character to the terminal\\
+\code{0xF000\_0008} & \code{SWITCHES}: read the 8 switches\\
+\code{0xF000\_000C} & \code{CYCLES}: clock cycles since reset\\
+\code{0xF000\_0010} & \code{EXIT}: write the exit code; the processor halts\\
+\bottomrule
+\end{tabularx}
+\caption*{The memory map of the RV32I template.}
+\end{table}
+
+\section{The C / C++ program window}
+
+\menu{Tools}[C / C++ program…] edits the circuit's own source files, which are saved with the circuit. The window has:
+
+\begin{itemize}
+  \item the file list on the left: \ui{New} adds a source or header file, \ui{Open…} takes files from the disk;
+  \item an editor with syntax highlighting;
+  \item the \ui{Samples…} list: ready programs such as \code{hello}, \code{fibonacci} and \code{switches};
+  \item the \ui{Optimization} level (\code{-O0} to \code{-Os}) and the \ui{Compile} button (\kbd{Ctrl}+\kbd{Enter});
+  \item \ui{Load into circuit}, \ui{Load after compiling} and \ui{Load ELF…};
+  \item \ui{External editor}: links the files to VS Code through a working folder; with \ui{Compile on save} each
+  save in the editor compiles the program again.
+\end{itemize}
+
+\shot{program}{The \code{hello} sample in the C / C++ program window.}{program}
+
+\code{\#include "lds.h"} gives the program \code{putchar}, \code{puts}, \code{print\_int}, \code{print\_hex},
+\code{out}, \code{switches}, \code{cycles} and \code{exit}. The smallest program:
+
+\begin{lstlisting}[language={[ANSI]C}]
+#include "lds.h"
+
+int main(void) {
+    puts("Hello, processor!\n");
+    out(0x1234);          /* write to the hex display */
+    return 0;
+}
+\end{lstlisting}
+
+\ui{Compile} builds the program with clang (\code{-march=rv32i}) and loads it into the ROM and RAM. Errors appear in
+the list below; clicking one opens the file at the line. After loading, the processor is reset and the program starts
+from the beginning.
+
+\shot{program-compiled}{After compiling: the ELF sizes and the load into the circuit on the bottom line.}{program-compiled}
+
+\begin{tip}
+Processor programs can take millions of clock cycles. After a compile, if the circuit is not in fast mode yet, the
+window offers to switch to \ui{Fast} mode and a 1~MHz clock. Accept the offer.
+\end{tip}
+
+\begin{note}
+The desktop installer ships a trimmed LLVM (clang and ld.lld). Another LLVM on \code{PATH} or set in the settings is
+used instead when present.
+\end{note}
+
+\section{The debugger}
+
+\menu{Tools}[RV32I debugger…] opens a window beside the running circuit:
+
+\begin{itemize}
+  \item \ui{Continue} (\kbd{F5}), \ui{Pause}, \ui{Step} (one instruction) and \ui{Reset};
+  \item the PC and the \ui{Cycles} counter;
+  \item the disassembly around the PC, with the program's symbols;
+  \item breakpoints: click a line of the listing, or type a symbol such as \code{main} and press \ui{Add}. The run
+  stops at the clock edge where the PC reaches the address, before that instruction runs;
+  \item the 32 registers by ABI name, with the ones the last step changed marked;
+  \item a memory view by address or symbol, and the \ui{TTY output}.
+\end{itemize}
+
+\shot{debugger}{The debugger: the \code{fibonacci} sample after a few single steps.}{debugger}
+
+Breakpoints are saved with the project. Watching the PC does not slow the run down.
+
+\section{The terminal window}
+
+When a circuit has a text terminal or a UART, \menu{Tools}[Terminal window] opens a window that shows what the part
+sends and sends it what you type. The line ending (\ui{Newline (LF)}, \ui{Carriage return (CR)} or \ui{Both (CR LF)})
+can be chosen. See \file{docs/terminal.md} in the repository for details.
+
+\shot{uart}{A UART sending ``Hello'' to the terminal (\preset{terminal\_uart\_hello}).}{uart}

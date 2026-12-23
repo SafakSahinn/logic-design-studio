@@ -1,0 +1,75 @@
+\chapter{Kendi işlemcinizi kurun}
+\label{ch:own-cpu}
+
+Kılavuzun son basamağı, hazır işlemciyi kullanmak yerine kendi işlemcinizi kurmaktır. Program bunun için iki yol sunar:
+RV32I komut setini kendi veri yolunuzla gerçeklemek ya da bütünüyle kendi komut setinizi tanımlamak.
+
+\section{RV32I: Kendi İşlemcini Kur}
+
+\ui{RV32I: Kendi İşlemcini Kur} devresi (\preset{rv32i\_skeleton}), şablonun ROM'unu, RAM'ini, G/Ç birimini, saatini ve
+sıfırlama düğmesini korur, ortaya ise boş bir işlemci entegresi koyar. Entegreye çift tıklayıp içine girin ve veri
+yolunu kurun. Entegrenin bacakları şunlardır:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+\ldshead{Bacak} & \ldshead{Yön} & \ldshead{Görev}\\
+\midrule
+\code{clk}, \code{rst} & giriş & saat ve sıfırlama\\
+\code{iData} & giriş & komut belleğinden okunan komut\\
+\code{dRead} & giriş & veri belleğinden okunan sözcük\\
+\code{iAddr} & çıkış & komut adresi (PC)\\
+\code{dAddr}, \code{dWrite} & çıkış & veri adresi ve yazılacak sözcük\\
+\code{we}, \code{byteMask} & çıkış & yazma izni ve yazılacak baytlar\\
+\code{halt} & çıkış & işlemcinin durduğunu bildirir\\
+\bottomrule
+\end{tabularx}
+\caption*{Boş işlemci entegresinin bacakları.}
+\end{table}
+
+\shotpair{skeleton}{skeleton-detail}{İskelet devre: solda bellekler, G/Ç ve ortada içi boş işlemci entegresi; sağda işlemci entegresi yakından.}{skeleton}
+
+Kurmaya Bölüm~\ref{ch:subcircuits}'te öğrendiğiniz gibi küçük entegrelerle başlayın: önce bir toplayıcı, sonra ALU,
+sonra yazmaç dosyası. Her birimi kendi sayfasında test edip paketleyin, ardından işlemci entegresinin içinde birleştirin.
+C / C++ programı penceresi ve hata ayıklayıcı bu devreyle de hazır şablondaki gibi çalışır; kendi işlemciniz hazır
+şablonun çalıştırdığı her programı çalıştırmalıdır.
+
+\subsection{Hata ayıklayıcıya parçalarınızı tanıtmak}
+
+Hata ayıklayıcı kendi kurduğunuz bir işlemcide de çalışır. Bunun için iki yol vardır:
+
+\begin{itemize}
+  \item parçalarınıza şu etiketleri verin: \code{PC}, \code{x1} … \code{x31} (ya da \code{ra}, \code{sp} gibi ABI
+  adları), \code{IMEM} ve \code{DMEM};
+  \item ya da bir parçaya sağ tıklayıp \ui{Hata ayıklayıcı} başlığı altında görevini seçin: \ui{Bu parça PC},
+  \ui{Bu parça komut belleği (IMEM)}, \ui{Bu parça veri belleği (DMEM)} ya da \ui{Bu parça yazmaç…}.
+\end{itemize}
+
+\section{Kendi komut setiniz}
+
+İşlemcinin RISC-V olması gerekmez. \menu{Araçlar}[Kendi işlemci programı…] penceresi (\ui{Kendi işlemcin: komut seti,
+assembly ve C}) kendi tasarladığınız bir komut setini tanımlar ve o komut seti için program üretir. Bu pencere web
+sürümünde de çalışır. Sekmeleri şunlardır:
+
+\begin{description}[leftmargin=1.2em,font=\bfseries\color{ldsbluedark}]
+  \item[\ui{Komut seti}] komut biçimleri, komutlar ve sözde komutlar, JSON olarak; bayt ya da sözcük adresli.
+  \item[\ui{C eşlemesi}] C derleyicisinin işlemlerinin sizin komutlarınızla nasıl yazılacağı.
+  \item[\ui{Assembly} ve \ui{C}] program kaynakları. C desteği bir alt kümedir: \code{int}, \code{unsigned},
+  \code{char}, göstericiler, diziler ve işlevler. Eşlemenin karşılamadığı işlemler için derleyici çalışma zamanı
+  yordamları ekler.
+\end{description}
+
+\ui{Derle} düğmesi dökümü ve üretilen assembly kodunu gösterir. \ui{Devreye yükle} programı hedef olarak etiketlenen
+belleklere (\ui{Kod belleği}, \ui{Veri belleği}) yazar ve işlemcinin \ui{Sıfırlama düğmesi}'ne basar.
+
+\shot{own-isa}{LDS-16 örneği: komut seti, derlenmiş döküm ve hedef bellekler.}{own-isa}
+
+\ui{LDS-16 İşlemci (kendi komut seti)} devresi (\preset{own\_isa\_cpu}) çalışılmış bir örnektir: 8 yazmaçlı, 4K
+sözcüklük komut ROM'u ve 32K sözcüklük veri RAM'i olan tek çevrimli 16 bitlik bir işlemci. Penceredeki \ui{Örneği
+yükle} düğmesi bu işlemcinin komut setini, eşlemesini ve programlarını doldurur. Proje devreyle birlikte kaydedilir.
+
+\begin{tryit}
+LDS-16 komut setine yeni bir komut ekleyin (örneğin iki yazmacın büyüğünü seçen bir \code{max}), çözücüsünü devrede
+gerçekleyin ve bir assembly programında kullanın.
+\end{tryit}

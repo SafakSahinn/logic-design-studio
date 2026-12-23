@@ -1,0 +1,74 @@
+\chapter{Benzetimi çalıştırmak}
+\label{ch:simulation}
+
+Benzetim (simülasyon), devrenin gerçek bir donanım gibi davranmasını sağlayan motordur. Bu bölüm benzetimi başlatıp
+durdurmayı, saati ayarlamayı ve üç zamanlama kipini anlatır.
+
+\section{Çalıştır, durdur, tek adım}
+
+\begin{itemize}
+  \item \ui{Çalıştır} / \ui{Durdur} düğmesi (ya da \kbd{Boşluk} tuşuna kısa basmak) benzetimi başlatır ve duraklatır.
+  Duraklatıldığında durum çubuğunda \ui{DURAKLATILDI} yazar.
+  \item \ui{Tek Adım} düğmesi (ya da \kbd{F10}) sinyali bir adım, saatli devrelerde bir saat darbesi ilerletir. Durum
+  çubuğundaki \ui{Adım} sayacı her adımda bir artar.
+\end{itemize}
+
+Tek adım, bir sayacın ya da bir işlemcinin her saat darbesinde ne yaptığını izlemenin en iyi yoludur.
+
+\section{Saat ve saat hızı}
+
+Saatli devreler \ui{Saat Darbesi (Clock)} parçasıyla sürülür. Şeritteki \ui{Saat} düğmeleri 0,5~Hz ile 8~Hz arasındaki
+hızları, yanındaki \ui{Daha} listesi 1~MHz'e kadar daha yüksek hızları seçer. Aynı liste \menu{Simülasyon} menüsünün
+\ui{Saat Frekansı} başlığı altında da bulunur.
+
+\shotpair{menu-simulation}{counter}{Solda \ui{Simülasyon} menüsü, sağda 1~Hz saatle sayan 4 bitlik senkron sayaç
+(\preset{counter\_hex\_demo}).}{simulation}
+
+Yüksek hızlarda bilgisayarınız ayarlanan hıza yetişemeyebilir. Bu durumda durum çubuğundaki saat bilgisinin yanında
+\ui{(gerçek ≈ …)} notu belirir ve saatin gerçekte hangi hızda çalıştığını söyler.
+
+\begin{note}
+32~Hz'in üstündeki saat hızlarında, saatle değişen ses parçaları susar. Bu sınır menüde de yazılıdır.
+\end{note}
+
+\section{Zamanlama kipleri}
+
+\menu{Simülasyon}[Zamanlama] başlığı altında üç kip vardır. Seçilen kip projeyle birlikte kaydedilir.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{3.2cm}L@{}}
+\toprule
+\ldshead{Kip} & \ldshead{Ne yapar, ne zaman kullanılır}\\
+\midrule
+\ui{Birim gecikme} & Her parça bir adımda değerlendirilir; parça gecikmeleri yok sayılır. Mantığı öğrenirken en sade
+kiptir.\\
+\ui{Parça gecikmeleri} & Her parçanın çıkışı kendi gecikmesi kadar sonra değişir. Kısa süreli yanlış darbeler
+(glitch) ve yarış durumları görünür hale gelir. \ui{Gecikmelere gürültü ekle} seçeneği gecikmelere küçük rastgele
+sapmalar katar.\\
+\ui{Hızlı} & Birleşimsel parçalar beklemeden yerleşir; en hızlı koşudur. Devre derlenmiş benzetim çekirdeğinde
+çalışır. İşlemci ve oyun devreleri için bu kip seçilmelidir.\\
+\bottomrule
+\end{tabularx}
+\caption*{Zamanlama kipleri.}
+\end{table}
+
+Hızlı kipte durum çubuğu iki durumu ayrıca not eder:
+
+\begin{itemize}
+  \item \ui{(döngü: birim gecikme)}: devrede birleşimsel bir geri besleme döngüsü vardır; hızlı kip bu devreyi birim
+  gecikmeyle çalıştırır.
+  \item \ui{(motor: derlenmedi)}: devrede derlenmiş çekirdeğin henüz desteklemediği bir parça vardır; devre daha yavaş
+  olan genel motorla çalışır.
+\end{itemize}
+
+\section{Salınım}
+
+Bazı devreler hiçbir zaman kararlı bir duruma oturmaz. Örneğin çıkışı kendi girişine bağlanmış bir DEĞİL kapısı sürekli
+0 ile 1 arasında gidip gelir. Program bu durumu algılar, \ui{Salınım tespit edildi: devre oturmuyor, simülasyon durduruldu.} uyarısını
+gösterir ve benzetimi durdurur. Salınan teller kırmızı bir hale ile işaretlenir.
+
+\begin{tryit}
+\preset{counter\_hex\_demo} devresini açın, benzetimi \kbd{Boşluk} ile durdurun ve \kbd{F10} ile tek tek adım atın.
+Sayacın çıkışlarının ve onaltılık göstergenin her darbede nasıl değiştiğini izleyin. Sonra saat hızını 8~Hz'e çıkarın.
+\end{tryit}

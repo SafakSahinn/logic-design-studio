@@ -1,0 +1,63 @@
+\chapter{Çok bitli sinyaller, bellek ve göstergeler}
+\label{ch:bits}
+
+Gerçek tasarımlarda sinyaller çoğunlukla tek tek bitler değil, 4, 8 ya da 32 bitlik sözcüklerdir. Bu bölüm veri
+yollarıyla çalışmayı, belleği doldurmayı ve sonuçları göstergelerde görmeyi anlatır.
+
+\section{Veri yolları}
+
+Bir parçanın bit genişliği \ui{Özellikler} panelinden ayarlanır. Çok bitli teller kalın çizilir ve üzerinde
+taşıdıkları değer görünür. Uçları farklı genişlikte olan iki parça bağlandığında tel turuncu olur ve
+\ui{Uyumsuz genişlik} uyarısı belirir.
+
+\begin{itemize}
+  \item \ui{Splitter (Ayırıcı)} bir yolu bitlerine ya da daha küçük yollara böler; ters yönde kullanıldığında bitleri
+  bir yolda birleştirir.
+  \item \ui{Bit Genişletici (Bit Extender)} bir sayıyı işaretli ya da işaretsiz olarak daha geniş bir yola taşır.
+  \item Bit seçici bir yoldan seçilen biti ya da bit grubunu çıkarır.
+  \item Üç durumlu (tri-state) tamponlar birden çok kaynağın aynı yolu sırayla sürmesini sağlar. Sürülmeyen yol
+  \code{Z} değerini taşır ve mor çizilir.
+\end{itemize}
+
+\shot{bus}{8 bitlik bir yolu bölmek ve yeniden birleştirmek (\preset{bus\_split\_join}).}{bus}
+
+Bir tünel parçası aynı etiketi taşıyan noktaları tel çekmeden birbirine bağlar. Büyük devrelerde tünel kullanmak tel
+karmaşasını büyük ölçüde azaltır.
+
+\section{Bellek: RAM ve ROM}
+
+\ui{Bellek \& Sıralı Devreler} grubu flip-flopları, yazmaçları, sayaçları, kaydırmalı yazmaçları, RAM, çift portlu RAM
+ve ROM parçalarını içerir. Bir belleğin adres ve veri genişliği \ui{Özellikler} panelinden seçilir.
+
+\shot{ram}{16×4 bitlik RAM ve onaltılık gösterge (\preset{ram\_memory\_demo}).}{ram}
+
+\subsection{Onaltılı bellek düzenleyici}
+
+\ui{Hex Bellek} düğmesi tuvaldeki RAM ve ROM'ların içeriğini onaltılı bir tabloda açar. Bir sözcüğe tıklayıp onaltılı
+haneleri yazın; haneler sağdan kayarak girer. Ok tuşları, \kbd{Page Up} / \kbd{Page Down} ve \kbd{Home} / \kbd{End}
+ile gezinebilir, \ui{Adrese git} ile doğrudan bir adrese atlayabilirsiniz. \ui{Dosyadan aç} ve \ui{Dosyaya kaydet}
+içeriği ``v2.0 raw'' biçiminde okur ve yazar. Benzetim çalışırken devrenin o anda eriştiği adres vurgulanır.
+
+\shot[0.8\linewidth]{hex-editor}{RAM içeriği onaltılı düzenleyicide.}{hex-editor}
+
+\subsection{Resim ve sesi belleğe dönüştürmek}
+
+\menu{Araçlar}[Ortamdan belleğe…] penceresi bir resmi (PNG, JPG, GIF, BMP) ya da bir sesi (WAV, MP3, OGG) bir
+belleğe yüklenebilecek sözcüklere çevirir. Resim için genişlik, yükseklik ve renk biçimi; ses için örnekleme hızı ve bit
+derinliği seçilir. Sonuç doğrudan tuvaldeki bir ROM'a yazılabilir ya da dosya olarak kaydedilebilir.
+
+\shot[0.8\linewidth]{media}{\ui{Ortamdan belleğe: resim ve ses dönüştürücü} penceresi.}{media}
+
+\section{Göstergeler ve çıkışlar}
+
+\ui{Göstergeler \& Çıkışlar} grubu LED'leri, 7 parçalı ve onaltılık göstergeleri, LED çubuğunu, nokta matrisi, RGB
+LED'i, RGB video ekranını, VGA monitörünü ve metin terminalini içerir. \ui{Ses \& Donanım} grubunda sesli uyarıcı (buzzer), ton
+üreteci, klavye, oyun kolu ve gerçek zaman saati bulunur.
+
+\shotpair{tilesprite}{graphics3d}{Solda karo ve hareketli nesne grafik işlemcisi (\preset{tilesprite\_seaside\_demo}),
+sağda 3B grafik yongası (\preset{graphics3d\_shapes\_demo}).}{video}
+
+\begin{tip}
+Video ve oyun devreleri yüksek saat hızı ister. Bu devreler için \ui{Simülasyon} menüsünün \ui{Zamanlama} başlığından
+\ui{Hızlı} kipini seçin. Şablonların çoğu zaten doğru kip ve saat hızıyla açılır.
+\end{tip}

@@ -1,0 +1,86 @@
+\chapter{Oyunlar ve cihazlar}
+\label{ch:games}
+
+İşlemci çalışınca sıra onu bir cihaza dönüştürmeye gelir. Bu bölüm oyun konsolunu, altı adımda kurulan tuğla oyununu
+ve işlemciye bağlanabilen görüntü ve iletişim birimlerini tanıtır.
+
+\section{RV32I oyun konsolu}
+
+\ui{RV32I Oyun Konsolu} devresi (\preset{rv32i\_game}), RV32I şablonuna oyun için giriş ve çıkış birimleri ekler:
+16 renkli 32×32 piksellik bir ekran, bir oyun kolu, altı düğme (sol, sağ, yukarı, aşağı, A, B) ve bir sesli uyarıcı (buzzer).
+\code{lds.h} bu devre için şu işlevleri de sağlar: \code{draw\_pixel}, \code{fill\_rect}, \code{clear\_screen},
+\code{read\_input}, \code{play\_tone}, \code{stop\_tone} ve \code{frame\_wait}.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Adres} & \ldshead{Ne}\\
+\midrule
+\code{0xF000\_0014} & \code{VIDEO}: bir piksel yazar, \code{renk << 16 | y << 8 | x}\\
+\code{0xF000\_0018} & okuma: \code{INPUT}, düğmeler ve oyun kolu; yazma: \code{TONE}, bit 4 açık, bit 3:0 nota\\
+\code{0xF000\_001C} & \code{CLEAR}: yazıldığında ekranı siler\\
+\bottomrule
+\end{tabularx}
+\caption*{Oyun konsolunun ek adresleri.}
+\end{table}
+
+Bir oyunu çalıştırmak için:
+
+\begin{enumerate}
+  \item \preset{rv32i\_game} devresini açın.
+  \item \menu{Araçlar}[C / C++ programı…] penceresinde \ui{Örnekler…} listesinden \code{snake} (Yılan) ya da
+  \code{blocks} (Düşen Bloklar) örneğini seçin.
+  \item \ui{Derle} düğmesine basın ve hızlı kipe geçme önerisini kabul edin.
+  \item Pencereyi kapatın. Oyun kolu ve düğmelerle oynayın.
+\end{enumerate}
+
+\shotpair{game}{game-detail}{Yılan oyunu RV32I oyun konsolunda, hızlı kipte 1~MHz saatle: solda konsolun tamamı, sağda oyun ekranı yakından.}{game}
+
+\section{Altı adımda tuğla oyunu}
+
+Tuğla oyunu, klasik tek renkli el tipi oyun cihazını RV32I işlemcinin çevresinde, grafik yongası kullanmadan kurar:
+10×20 noktalı bir oyun alanı, sonraki parçayı gösteren küçük bir matris, skor haneleri, düğmeler ve sesli uyarıcı. Her
+nokta ve hane, bellek eşlemeli G/Ç üzerinden işlemcinin kendisi tarafından yazılır.
+
+Yapım altı adımdan oluşur. Her adımın bir hazır devresi (\ui{Tuğla Oyunu 1/6} … \ui{Tuğla Oyunu 6/6},
+\preset{rv32i\_brick\_1} … \preset{rv32i\_brick\_6}) ve onun üzerinde çalışan bir C örneği vardır:
+
+\begin{enumerate}
+  \item işlemci ve bellek;
+  \item oyun alanı;
+  \item düğmeler ve zaman;
+  \item skor haneleri;
+  \item ses;
+  \item tam cihaz.
+\end{enumerate}
+
+Bir adımı kendiniz kurmak için önceki adımın devresini açın ve o adımda sayılan parçaları ekleyin. Sonucu adımın hazır
+devresiyle karşılaştırın. Ayrıntılı yapım kılavuzu depodaki \file{docs/brick-game.tr.md} belgesindedir.
+
+\shotpair{brick}{brick-detail}{Tuğla oyununun tamamlanmış hali (\preset{rv32i\_brick\_6}): solda devrenin tamamı, sağda oyun alanı
+yakından. Altıncı adımın ROM'u derlenmiş oyunu hazır içerir.}{brick}
+
+\section{Görüntü ve iletişim birimleri}
+
+İşlemciye bağlanabilen diğer birimler de standart parçalardan kurulmuş ve adım adım belgelenmiştir:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{4.4cm}L@{}}
+\toprule
+\ldshead{Konu} & \ldshead{Hazır devreler ve belge}\\
+\midrule
+Kapılarla VGA & \preset{vga\_timing\_gates}, \preset{vga\_text\_gates}, \preset{rv32i\_vga\_text};
+\file{docs/vga-from-gates.tr.md}\\
+Kapılarla UART & \preset{uart\_gates\_tx}, \preset{uart\_gates\_rx}, \preset{uart\_gates\_echo}, \preset{rv32i\_uart};
+\file{docs/uart-from-gates.tr.md}\\
+Karo ve hareketli nesne & \preset{tilesprite\_ref\_step1}, \preset{tilesprite\_ref\_step2}, \preset{rv32i\_tilesprite};
+\file{docs/tile-sprite-reference.tr.md}\\
+Genişleme yolu & \preset{rv32i\_expansion}; \file{docs/expansion-bus.tr.md}\\
+\bottomrule
+\end{tabularx}
+\caption*{İşlemciye bağlanan birimler.}
+\end{table}
+
+\shot{vga}{Bir sıralayıcının yazdığı VGA metin ekranı (\preset{vga\_text\_demo}).}{vga}

@@ -38,6 +38,8 @@
     "test:perf": "node tests/perf/run.mjs",
     "test:sim-worker": "node tests/sim-worker/run.mjs",
     "test:media-convert": "node tests/media-convert/run.mjs",
+    "guide:shots": "node docs/guide/tools/shots.mjs",
+    "guide:pdf": "node docs/guide/tools/build.mjs",
     "fetch:web-clang": "node scripts/fetch-web-clang.mjs",
     "electron:dev": "electron .",
     "bundle:llvm": "node scripts/bundle-llvm.mjs",

@@ -1,0 +1,100 @@
+\chapter{Getting started}
+
+Logic Design Studio is free and open-source software for designing and simulating digital logic circuits. Work that
+starts with a single AND gate can grow, step by step and in the same program, into a processor with its own
+registers, arithmetic unit and memory, and then into a C game running on that processor. This guide takes someone who
+has never opened the program to the end of that road.
+
+\section{Who is this guide for?}
+
+Logic Design Studio is an education platform. The guide was written with these readers in mind:
+
+\begin{itemize}
+  \item students of digital design or computer organisation;
+  \item teachers who build their lab sheets around the example circuits;
+  \item anyone curious to see with their own eyes what happens inside a computer.
+\end{itemize}
+
+The reader only needs to know binary numbers. The guide does not teach digital logic theory. It shows how each task
+is done in the program and points at the example circuit that shows the topic best.
+
+\section{The central idea: built-in chips are examples}
+
+The big circuits of the program, such as the RV32I processor, the game console or the brick game, are not black
+boxes. They are all built from the standard parts of the toolbox. You can open every unit, study how it works and
+then replace it with your own design. The learning path has four steps, as Figure~\ref{fig:path} shows.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  stp/.style={draw=ldsblue,fill=ldsbluebg,rounded corners=6pt,minimum width=3.3cm,minimum height=1.55cm,align=center,font=\small},
+  arr/.style={-{Stealth[length=7pt]},line width=1.2pt,ldsblue}]
+  \node[stp] (g) {\textbf{\color{ldsbluedark}Gate}\\[-1pt]\footnotesize AND, OR, NOT\\[-2pt]\footnotesize switches and LEDs};
+  \node[stp,right=0.8cm of g] (b) {\textbf{\color{ldsbluedark}Block}\\[-1pt]\footnotesize adder, counter\\[-2pt]\footnotesize register, memory};
+  \node[stp,right=0.8cm of b] (i) {\textbf{\color{ldsbluedark}Your own chip}\\[-1pt]\footnotesize subcircuit (IC)\\[-2pt]\footnotesize or HDL};
+  \node[stp,right=0.8cm of i,fill=ldsnavy,text=white,draw=ldsnavy] (c) {\textbf{Processor}\\[-1pt]\footnotesize RV32I or\\[-2pt]\footnotesize your own ISA};
+  \draw[arr] (g) -- (b); \draw[arr] (b) -- (i); \draw[arr] (i) -- (c);
+  \node[below=0.35cm of c,font=\footnotesize\color{ldsmuted},align=center] {programs and games\\written in C};
+\end{tikzpicture}
+\caption{The learning path this guide follows.}
+\label{fig:path}
+\end{figure}
+
+\begin{tip}
+Each chapter names the example circuit that shows its topic. The most effective way to study is to open that example
+first, study it, and then try to build the same circuit on an empty sheet.
+\end{tip}
+
+\section{Desktop and web editions}
+
+The program comes in two forms.
+
+\begin{description}[style=nextline,leftmargin=1.2em,font=\bfseries\color{ldsbluedark}]
+  \item[Desktop (Windows)] Download \file{Logic.Design.Studio-Kurulum-2.0.0.exe} from the Releases page and run it.
+  The installer also ships a trimmed LLVM toolchain (clang and ld.lld) for compiling C and C++ programs, so no
+  separate compiler is needed. All screenshots in this guide were taken from the desktop edition.
+  \item[Web] Open \file{safaksahinn.github.io/logic-design-web} in a current Chrome, Edge or Firefox. Nothing has to be
+  installed. The C compiler runs in the browser only where the site offers its WebAssembly compiler; otherwise load
+  an ELF file built elsewhere or write assembly. The desktop edition is recommended for heavy work (large FPGA flows,
+  C compilation). Links that open an example circuit directly look like
+  \par\smallskip{\footnotesize\file{safaksahinn.github.io/logic-design-web/?tab=circuit-simulator\&preset=half\_adder}}
+\end{description}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Edition} & \ldshead{Needs}\\
+\midrule
+Desktop & Windows 10 or 11, 64-bit. Installed with an NSIS setup file.\\
+Web & A current Chrome, Edge or Firefox. The in-browser FPGA tools are downloaded on first use (Yosys about 80~MB,
+nextpnr-ecp5 about 170~MB).\\
+FPGA vendor flows & Optional: Vivado, Quartus or ISE installed on the same machine (desktop only).\\
+\bottomrule
+\end{tabularx}
+\caption*{Requirements.}
+\end{table}
+
+\section{How to read this guide}
+
+The chapters are ordered to be read from start to end, but each one also stands on its own.
+
+\begin{itemize}
+  \item Names of the interface are written \ui{in bold blue}, as they read on screen.
+  \item Menu paths are shown as chips: \menu{Tools}[C / C++ program…] means open the \ui{Tools} menu, then click
+  \ui{C / C++ program…}.
+  \item Keys are drawn as key caps: \kbd{Ctrl}+\kbd{Z}.
+  \item Example circuit ids are set in monospace, like \preset{half\_adder}. The same ids are used in web links.
+\end{itemize}
+
+The boxes mean:
+
+\begin{tryit}
+A short exercise to do with your own hands.
+\end{tryit}
+\begin{caution}
+A common mistake, or something that can lose work.
+\end{caution}
+\begin{note}
+Extra information that goes deeper.
+\end{note}

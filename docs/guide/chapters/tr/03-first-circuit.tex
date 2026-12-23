@@ -1,0 +1,109 @@
+\chapter{İlk devreniz}
+\label{ch:first}
+
+Bu bölümde iki anahtar, bir VE kapısı ve bir LED ile en küçük devreyi kuracak, sonra onu bir yarım toplayıcıya
+dönüştüreceksiniz. Yol boyunca parça yerleştirmeyi, tel çekmeyi ve parçaların özelliklerini değiştirmeyi
+öğreneceksiniz.
+
+\section{Parça yerleştirmek}
+
+Tuvale parça eklemenin üç yolu vardır:
+
+\begin{enumerate}
+  \item \ui{Bileşen Kütüphanesi}'nde parçanın adına tıklayın. Parça tuvalin görünen bölümüne yerleşir.
+  \item Parçayı kütüphaneden tutup tuvalde istediğiniz yere sürükleyip bırakın.
+  \item \kbd{/} ya da \kbd{Ctrl}+\kbd{K} tuşuna basın. Açılan arama penceresine parçanın adını yazın, ok tuşlarıyla
+  seçin ve \kbd{Enter} ile ekleyin. Bu pencere kapıları, entegreleri, alt devreleri ve sayfaları birlikte arar.
+\end{enumerate}
+
+\shot[0.8\linewidth]{palette}{Hızlı ekleme penceresinde \code{xor} araması.}{palette}
+
+İlk devre için kütüphanenin \ui{Kablolama \& Giriş / Çıkış} grubundan iki giriş anahtarı ve bir LED, \ui{Temel
+Mantık Kapıları} grubundan bir \ui{AND} kapısı ekleyin. Parçaları sürükleyerek yerleştirin: anahtarlar solda, kapı
+ortada, LED sağda olsun.
+
+\section{Tel çekmek}
+
+Her parçanın giriş ve çıkış uçları (pinleri) küçük yuvarlaklarla gösterilir. İki ucu birleştirmek için:
+
+\begin{enumerate}
+  \item Birinci anahtarın çıkış ucuna tıklayın. Ekranın üstünde \ui{Kablolama Aktif: Hedef pine tıklayın} uyarısı
+  belirir.
+  \item İsterseniz telin köşe yapmasını istediğiniz noktalarda tuvale tıklayın. Teller her zaman yatay ve dikey
+  parçalardan oluşur.
+  \item VE kapısının üst giriş ucuna tıklayın. Tel tamamlanır.
+\end{enumerate}
+
+Tel çekerken vazgeçmek için sağ tıklayın ya da \kbd{Esc} tuşuna basın. Var olan bir telin herhangi bir noktasından yeni
+bir dal başlatabilirsiniz; dallanma noktası koyu bir nokta ile gösterilir. Aynı yolla ikinci anahtarı kapının alt
+girişine, kapının çıkışını da LED'e bağlayın.
+
+\subsection{Tel renkleri}
+
+Benzetim çalışırken tellerin rengi taşıdıkları değeri gösterir. Bu renkler devrenin nerede doğru, nerede hatalı
+çalıştığını bir bakışta anlamanızı sağlar.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \foreach \c/\w/\t/\y in {
+    ldsmuted/2.5/{Mantık 0 (alçak)}/0,
+    ldsgreen/3/{Mantık 1 (yüksek)}/-0.65,
+    ldsindigo/2.5/{Sürülmüyor ya da tanımsız (Z, x)}/-1.3,
+    ldsred/3.5/{Çakışma: iki çıkış aynı tele farklı değer sürüyor}/-1.95,
+    ldsblue/3.5/{Seçili tel}/-2.6,
+    ldsink/4.5/{Çok bitli veri yolu (kalın çizgi)}/-3.25,
+    ldsorange/4.5/{Genişlik uyuşmazlığı: uçların bit sayıları farklı}/-3.9} {
+    \draw[\c,line width=\w*0.55pt,line cap=round] (0,\y) -- (2.2,\y);
+    \fill[\c] (2.2,\y) circle (2.2pt);
+    \node[anchor=west,font=\small] at (2.6,\y) {\t};
+  }
+\end{tikzpicture}
+\caption{Aydınlık temada tel renkleri.}
+\label{fig:wire-colours}
+\end{figure}
+
+\section{Anahtarları denemek}
+
+Benzetim program açıldığında kendiliğinden çalışır; durum çubuğunda \ui{ÇALIŞIYOR} yazar. Bir giriş anahtarına
+tıklamak onu 0 ile 1 arasında değiştirir. İki anahtarı da 1 yaptığınızda VE kapısının çıkışı 1 olur, tel yeşile döner
+ve LED yanar.
+
+\begin{tryit}
+Kapıyı seçip \kbd{Delete} ile silin, yerine bir \ui{OR} kapısı koyun ve telleri yeniden bağlayın. Bu kez LED'in tek bir
+anahtarla da yandığını görün.
+\end{tryit}
+
+\section{Yarım toplayıcı}
+
+İki biti toplayan yarım toplayıcı, aynı iki girişi bir XOR ve bir VE kapısına birlikte verir: XOR toplamı (S), VE ise
+eldeyi (C) üretir. Kendi devrenizi bu biçime getirebilir ya da hazır sürümünü açabilirsiniz:
+\menu{Dosya}[Hazır Devre Şablonları…] penceresinde \ui{1-Bit Yarım Toplayıcı (Half Adder)} devresini seçin
+(\preset{half\_adder}).
+
+\shot{half-adder-on}{Yarım toplayıcı: iki giriş de 1 iken toplam 0, elde 1. Mantık 1 taşıyan teller yeşil.}{half-adder}
+
+Tuvalin sağ altındaki \ui{FORMÜL} şeridi devrenin Boole ifadesini canlı olarak gösterir:
+$S = A \oplus B$ ve $C = A \cdot B$. Şeridin ucundaki \ui{Tablo →} bağlantısı doğruluk tablosunu açar
+(Bölüm~\ref{ch:analysis}).
+
+\section{Seçmek, taşımak ve değiştirmek}
+
+\begin{itemize}
+  \item Bir parçaya tıklamak onu seçer. \kbd{Shift} ile tıklayarak birden çok parça seçebilir, boş bir alanda sol tuşla
+  sürükleyerek dikdörtgen içine aldığınız her şeyi seçebilirsiniz.
+  \item Seçili parçanın üstünde küçük bir araç şeridi belirir: \ui{Yeniden Adlandır / Etiket Değiştir},
+  \ui{90° Döndür (R)}, \ui{Çoğalt (Ctrl+D / Ctrl+C)} ve \ui{Sil (Delete)}.
+  \item Bir parçaya çift tıklamak etiketini değiştirmenizi sağlar. Etiketler doğruluk tablolarında, formüllerde ve
+  üretilen HDL kodunda da kullanılır.
+  \item Seçili parçanın ayarları sağdaki \ui{Özellikler} panelinde görünür: \ui{Etiket}, \ui{Gecikme}, giriş sayısı,
+  bit genişliği ve parçaya özgü diğer ayarlar.
+\end{itemize}
+
+\shot{attributes}{Seçili XOR kapısı: üstte araç şeridi, sağda \ui{Özellikler} paneli.}{attributes}
+
+\begin{caution}
+\kbd{Ctrl}+\kbd{Z} son işlemi, \kbd{Ctrl}+\kbd{Y} geri alınanı yeniden yapar. Hazır bir devre yüklemek ya da tuvali
+temizlemek de geri alınabilir; yine de önemli bir çalışmayı \menu{Dosya}[Projeyi Kaydet] ile kaydetmeyi alışkanlık
+edinin.
+\end{caution}
