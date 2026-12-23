@@ -1004,7 +1004,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Preset Shelf Filter & Collapsible State
   const [isPresetsExpanded, setIsPresetsExpanded] = useState<boolean>(false);
   const [presetSearchQuery, setPresetSearchQuery] = useState<string>('');
-  const [presetFilter, setPresetFilter] = useState<'all' | 'arithmetic' | 'basic' | 'sequential' | 'bus' | 'music_graphics' | 'processor'>('all');
+  const [presetFilter, setPresetFilter] = useState<'all' | 'arithmetic' | 'basic' | 'sequential' | 'bus' | 'music_graphics' | 'processor' | 'gate_level'>('all');
 
   // Grid Snap State (10px grid snapping toggle)
   const [snapToGrid, setSnapToGrid] = useState<boolean>(true);
@@ -6901,6 +6901,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       { id: 'bus', label: tc('gallery.catBus'), icon: '🚌' },
                       { id: 'music_graphics', label: tc('gallery.catMedia'), icon: '🎮' },
                       { id: 'processor', label: tc('gallery.catProcessor'), icon: '🖥️' },
+                      { id: 'gate_level', label: tc('gallery.catGateLevel'), icon: '🔬' },
                     ].map((cat) => {
                       const isActive = presetFilterCat === cat.id;
                       const count = cat.id === 'all'
@@ -6993,6 +6994,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                                 ? 'bg-indigo-500/15 text-indigo-500'
                                 : preset.category === 'processor'
                                 ? 'bg-orange-500/15 text-orange-500'
+                                : preset.category === 'gate_level'
+                                ? 'bg-teal-500/15 text-teal-500'
                                 : 'bg-emerald-500/15 text-emerald-500'
                             }`}>
                               {preset.category}
@@ -7237,6 +7240,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     { id: 'sequential' as const, label: tc('web.filterSequential') },
                     { id: 'bus' as const, label: tc('web.filterBus') },
                     { id: 'processor' as const, label: tc('web.filterProcessor') },
+                    { id: 'gate_level' as const, label: tc('web.filterGateLevel') },
                   ].map((f) => (
                     <button
                       key={f.id}

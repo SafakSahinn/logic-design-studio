@@ -4,9 +4,10 @@
 // times the template, units.entry.ts / lockstep.entry.ts run tests/rv32i's tests on it.
 // usage:
 //   node tests/v3-gate-level/run.mjs                 speed of rtl, alu, regs, alu+regs (median of 3 runs each)
-//   node tests/v3-gate-level/run.mjs --check         also the gate library test (library.ts), then the unit IC test
-//                                                    and the lockstep test on each gate variant
-//   node tests/v3-gate-level/run.mjs --library       the gate library test only (npm run test:v3-gates)
+//   node tests/v3-gate-level/run.mjs --check         also the gate library test (library.ts) and the gate template
+//                                                    preset against the RTL template (template.ts), then the unit
+//                                                    IC test and the lockstep test on each gate variant
+//   node tests/v3-gate-level/run.mjs --library       library.ts and template.ts only (npm run test:v3-gates)
 //   node tests/v3-gate-level/run.mjs --cycles=8000 --reps=5
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -29,9 +30,11 @@ try {
     return file;
   };
   if ('check' in opt || 'library' in opt) {
-    console.log('--- gate library');
-    const r = spawnSync(process.execPath, [await bundle('library')], { stdio: 'inherit' });
-    if ((r.status ?? 1) !== 0) status = 1;
+    for (const job of ['library', 'template']) {
+      console.log(`--- gate ${job}`);
+      const r = spawnSync(process.execPath, [await bundle(job)], { stdio: 'inherit' });
+      if ((r.status ?? 1) !== 0) status = 1;
+    }
   }
   // (--library: that test only)
   if (!('library' in opt)) {

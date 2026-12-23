@@ -352,7 +352,8 @@
     "filterSequential": "Ardışıl & Bellek (RAM)",
     "filterBus": "Veri Yolu & Gösterge",
     "presetSearch": "Şablon ara... (Örn: RAM, toplayıcı, sayaç)",
-    "filterProcessor": "İşlemciler"
+    "filterProcessor": "İşlemciler",
+    "filterGateLevel": "v3 kapı düzeyi (önizleme)"
   },
   "webbar": {
     "tableShort": "Tablo",
@@ -591,7 +592,8 @@
     "wires": "{{wires}} tel",
     "load": "Tuvale Yükle",
     "footer": "Bir şablon yüklendiğinde mevcut çalışma geçmişe kaydedilir (Ctrl+Z ile geri alınabilir).",
-    "catProcessor": "İşlemci"
+    "catProcessor": "İşlemci",
+    "catGateLevel": "v3 (kapı düzeyi, önizleme)"
   },
   "kmap": {
     "title": "Karnaugh Haritası (K-Map) Çözücü",

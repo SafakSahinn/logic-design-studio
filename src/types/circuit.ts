@@ -635,7 +635,7 @@ export interface CircuitWire {
 export interface CircuitPreset {
   id: string;
   name: string;
-  category?: 'basic' | 'arithmetic' | 'sequential' | 'bus' | 'music_graphics' | 'processor';
+  category?: 'basic' | 'arithmetic' | 'sequential' | 'bus' | 'music_graphics' | 'processor' | 'gate_level';
   description: string;
   components: CircuitComponentInstance[];
   wires: CircuitWire[];
