@@ -238,7 +238,7 @@ gate-level CPU running slow programs), then P4 with a go / no-go on the measured
 ## 10. Phase 2: the gate library (done)
 
 `src/presets/rv32i/gates/` (one module per kind) builds nested ICs of 1-bit gates, D flip-flops and splitters only;
-each sheet holds at most 52 parts. `npm run test:v3-gates` runs tests/v3-gate-level/library.ts and template.ts.
+each sheet holds at most 52 parts. `npm run test:v3-gates` runs tests/v3-gate-level/library.ts, template.ts and memory.ts.
 
 | Kind | ICs (gates / flip-flops with every level opened) |
 | --- | --- |
@@ -271,9 +271,15 @@ must not take one net on two input ports (`joinsHold` then refuses to flatten th
 - template.ts: the `rv32i_gate_template` preset against the RTL template, 2 500 cycles: PC, x1..x31, OUT and the TTY
   equal after every cycle, flat, no run on the engine.
 - `run.mjs --check` with ALU, REGS and both swapped in: tests/rv32i lockstep passes all seven programs against
-  Rv32imCore each time; tests/rv32i units passes with 60 vectors for the ALU variant and 12 vectors for the variants
-  with the gate-level register file. With 60 vectors those ran out of the default 4 GB heap (the test compiles the
-  bench again for every vector, kernel and fast mode); not looked into further.
+  Rv32imCore each time; tests/rv32i units passes with 60 vectors for every variant.
+- memory.ts (in `npm run test:v3-gates`): the units test with the gate-level register file used to run out of a 4 GB
+  heap at 60 vectors. A product leak: a flat circuit's hand-out gives each IC a lazy inner state (flatten.ts
+  lazyInner) whose builder held the whole flat circuit, whose parts are the hand-out it was compiled from, so a circuit
+  compiled again from each hand-out kept every earlier flat circuit (~45 MB per compile of the register file bench;
+  ~1.3 MB per joystick change on the RV32I Game Console in the app, since an input change compiles again from the last
+  hand-out). The builder is now dropped once built. memory.ts checks both cases stay within a bound (before: +372 MB
+  over 9 compiles and +58 MB over 50 batches; after: +0.2 MB each); Snake on the console over 51 000 cycles without
+  input changes stays flat (36.4 MB).
 
 **Speed, headless** (tests/v3-gate-level/run.mjs, one session, median of 3 runs of 3 000 cycles; the prototype row a
 single run in the same session):
