@@ -3842,9 +3842,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   };
 
   // Switch Active Circuit Sheet
-  const handleSwitchSheet = (targetSheetId: string) => {
+  // `added`: a sheet added in this same event (not in `sheets` yet: an IC opened for the first time)
+  const handleSwitchSheet = (targetSheetId: string, added?: CircuitSheet) => {
     if (targetSheetId === activeSheetId) return;
-    const target = sheets.find((s) => s.id === targetSheetId);
+    const target = added?.id === targetSheetId ? added : sheets.find((s) => s.id === targetSheetId);
     if (!target) return;
 
     // Persist current active sheet before switching
@@ -4642,7 +4643,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             wires: dropped > 0 ? repairWires(subDef.wires, parts) : subDef.wires,
           };
           setSheets((prev) => [...prev, newSheet]);
-          handleSwitchSheet(newSheet.id);
+          handleSwitchSheet(newSheet.id, newSheet);
           showToast(tc('toast.enteredIc', { name: subDef.name, code: subDef.chipCode || 'IC' }) + (dropped > 0 ? tc('toast.enteredIcDropped', { dropped }) : ''));
           return;
         }
@@ -8215,6 +8216,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <div
                   key={sheet.id}
                   data-sheet-tab={sheet.id}
+                  data-sheet-active={isActive}
                   onClick={() => !isEditing && handleSwitchSheet(sheet.id)}
                   className={`group flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all border ${
                     isActive
