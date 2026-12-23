@@ -25,6 +25,7 @@ import {
 } from './model';
 import { t } from './text';
 import { newSocBusId } from '../../soc';
+import { edgeByKey } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -79,6 +80,7 @@ registerPart({
   draw: drawSocBus,
   // Talks to the other parts of its system through a run-time object shared with them
   volatile: true,
+  edge: edgeByKey({ reset: 'async' }),
   simulate(comp, ctx) {
     // Reset high clears the trace
     if (ctx.raw[0] === 1) peekSocBus(busIdOf(comp))?.trace.clear();

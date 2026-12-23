@@ -16,6 +16,7 @@ import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { applyEditorCommand, defaultPins, partState, powerOn, readInterface, type TclPartState } from './model';
 import { interfaceErrorText, scriptErrorText, t } from './text';
+import { EDGE_ALL_LEVEL } from '../shared/edgeRoles';
 
 // The interface is read by the VHDL Entity's reader, so its error texts are shared
 registerNamespace(partNamespace(PART_ID), { en: { ...en, hdlErrors: vhdlEn.hdlErrors }, tr: { ...tr, hdlErrors: vhdlTr.hdlErrors } });
@@ -60,6 +61,7 @@ registerPart({
   ],
   // The script runs in an interpreter kept outside the part state
   volatile: true,
+  edge: EDGE_ALL_LEVEL,
   simulate: simulateTcl,
   resetState(comp) {
     // a simulation reset starts the script again (a new epoch gets a new interpreter)

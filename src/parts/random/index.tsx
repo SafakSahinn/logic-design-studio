@@ -17,6 +17,7 @@ import { XOSHIRO_HDL_DEFAULT_SEED, xoshiroBumpSeed, xoshiroInitialState, xoshiro
 import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
+import { edgeByKey } from '../shared/edgeRoles';
 
 registerMemoryTexts(PART_ID, { en, tr });
 
@@ -241,6 +242,7 @@ registerPart({
   // 4 time units
   delay: () => 4,
   kernel: { compile: (comp, k, io) => compileRandom(comp, k, io, stepRandom) },
+  edge: edgeByKey({ ck: 'clock', nxt: 'sampled', rst: 'async' }),
   simulate: (comp, ctx) => {
     stepRandom(comp, comp.inputs.map((p, i) => ctx.readBits(i, p.width ?? 1))).forEach((bits, i) => ctx.setBitsOut(i, bits));
   },

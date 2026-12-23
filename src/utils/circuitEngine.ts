@@ -70,6 +70,9 @@ import { PERIPH_IMAGES } from '../presets/rv32i/periphImages';
 import { withProgramImage } from '../presets/rv32i/programImage';
 import { rv32iBrick } from '../presets/rv32i/brick';
 import { BRICK_IMAGES } from '../presets/rv32i/brickImages';
+import { rv32iColorBlocks } from '../presets/rv32i/colorBlocks';
+import { COLOR_BLOCKS_PRESET_ID } from '../presets/rv32i/memoryMap';
+import { COLOR_BLOCKS_IMAGE } from '../presets/rv32i/colorBlocksImage';
 import { BRICK_STEPS, brickPresetId } from '../presets/rv32i/brickMap';
 import { lds16Preset } from '../ownIsa/sample/preset';
 import { handCopies } from './handedCopies';
@@ -2632,6 +2635,8 @@ export function createClockRunner(): ClockRunner {
   let handed: { components: CircuitComponentInstance[]; wires: CircuitWire[]; options: SimulationOptions | undefined } | null = null;
   // The last hand-out (kept past a run or another base): its copies are handed again where nothing changed
   let last: { components: CircuitComponentInstance[]; wires: CircuitWire[] } | null = null;
+  // The kernel ran with a new IC kept nested (KernelEngine.compilesAgain): the next resume compiles again
+  let again = false;
   // Part index by id, for outputWord (rebuilt when the engine's list changes)
   let indexOf: { list: CircuitComponentInstance[]; at: Map<string, number> } | null = null;
   const current = (): EngineNode => {
@@ -2640,8 +2645,9 @@ export function createClockRunner(): ClockRunner {
   };
   return {
     resume(components, wires, opts) {
-      if ((engine || kernel) && handed && handed.components === components && handed.wires === wires && handed.options === opts) return;
+      if ((engine || kernel) && !again && handed && handed.components === components && handed.wires === wires && handed.options === opts) return;
       handed = null;
+      again = false;
       options = opts;
       limit = runLimitOf(components, opts);
       touched.clear();
@@ -2686,6 +2692,7 @@ export function createClockRunner(): ClockRunner {
         // The kernel writes its parts, pins and wires when they are read (here, or at hand()): the canvas loop reads
         // only the flags of a run
         const { components: _c, wires: _w, ...flags } = k.run(limit, true);
+        if (k.compilesAgain()) again = true;
         return Object.defineProperties(flags, {
           components: { enumerable: true, get: () => k.view().components },
           wires: { enumerable: true, get: () => k.view().wires },
@@ -3769,6 +3776,8 @@ const rawCircuitPresets = (): RawPreset[] => [
   { id: 'rv32i_all_chips', category: 'processor', timing: 'fast', ...withProgramImage(rv32iAllChipsConsole(), PERIPH_IMAGES.allChips) },
   // The Brick Game device, built in six steps (a classic monochrome handheld: 10 x 20 dot field, digits, buttons)
   ...Array.from({ length: BRICK_STEPS }, (_, i) => ({ id: brickPresetId(i + 1), category: 'processor' as const, timing: 'fast' as const, ...rv32iBrick(i + 1, undefined, undefined, BRICK_IMAGES[i]) })),
+  // A colour falling-blocks game on the tile and sprite chip of the game console, at its own 5 kHz clock
+  { id: COLOR_BLOCKS_PRESET_ID, category: 'processor', timing: 'fast', ...rv32iColorBlocks(COLOR_BLOCKS_IMAGE) },
   // The own-ISA sample processor (v2.0 step B): LDS-16, a 16-bit CPU that is not RISC-V
   { id: 'own_isa_cpu', category: 'processor', ...lds16Preset() },
   chiptuneMusicBoxPreset(),

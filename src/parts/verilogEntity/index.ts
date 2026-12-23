@@ -16,6 +16,7 @@ import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { errorText, t } from './text';
 import { applyEditorCommand, defaultPins, netlistEntry, newPartState, partState, setParameters, synthStatus, type VerilogPartState } from './model';
+import { EDGE_ALL_LEVEL } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -68,6 +69,7 @@ registerPart({
       get: statusText,
     },
   ],
+  edge: EDGE_ALL_LEVEL,
   simulate(comp, ctx) {
     const state = partState(comp);
     const entry = state.netlist && netlistEntry(state.netlist);

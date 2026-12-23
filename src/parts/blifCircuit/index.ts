@@ -25,6 +25,7 @@ import {
   pinsMatch,
   type BlifPartState,
 } from './model';
+import { EDGE_ALL_LEVEL } from '../shared/edgeRoles';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
 
@@ -94,6 +95,7 @@ registerPart({
       },
     },
   ],
+  edge: EDGE_ALL_LEVEL,
   simulate(comp, ctx) {
     const state = partState(comp);
     const entry = blifEntry(state.blif);
