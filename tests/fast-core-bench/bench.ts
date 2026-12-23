@@ -3,6 +3,9 @@
 //   flat - a minimal bus of the bench (flat ROM / RAM arrays, an EXIT / TTY register): the core's own cost;
 //   soc  - the app's SoC path: a SocManager, a SocBus (routing, its trace) and SocMemory slaves, as a circuit
 //          with the RV32IM part uses them (only the clock edges and the circuit itself are left out).
+// Then the RV32IM part in a circuit (clock, SoC bus, ROM and RAM memories) through the clock runner of the canvas
+// loop (createClockRunner, as the canvas drives it): one instruction per clock cycle, so this is the circuit's
+// cycle rate, the most a circuit with the part can reach whatever the core could do.
 // The C samples of tests/rv32i-c are compiled with clang at -O2 when one is found (else skipped).
 // Not part of the app build; run.mjs bundles it with rolldown.
 import { spawnSync } from 'node:child_process';
@@ -21,6 +24,13 @@ import { Nios2Core } from '../../src/soc/nios2/cpu';
 import { programFromElf, type ProgramImage } from '../../src/soc/program';
 import { rv32imAssembler } from '../../src/soc/rv32im/assembler';
 import { Rv32imCore } from '../../src/soc/rv32im/cpu';
+import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
+import { createClockRunner, createComponentInstance, type SimulationOptions } from '../../src/utils/circuitEngine';
+import { peekCpu } from '../../src/parts/rv32im/runtime';
+import { withCpuState } from '../../src/parts/rv32im/model';
+import { withBusState } from '../../src/parts/socBus/model';
+import { withMemoryState } from '../../src/parts/socMemory/model';
+import { peekSocMemory } from '../../src/parts/shared/socRuntime';
 
 const args = process.argv.slice(2);
 const root = resolve(args.find((a) => !a.startsWith('--')) ?? '.');
@@ -380,4 +390,58 @@ for (const p of programs) {
   rows.push({ program: p.name, isa: p.isa, flat: Math.round(flat.mips * 100) / 100, soc: Math.round(soc.mips * 100) / 100 });
   if (!json) console.log(`${p.name.padEnd(20)} ${p.isa.padEnd(7)} flat ${flat.mips.toFixed(2).padStart(7)} MIPS   soc ${soc.mips.toFixed(2).padStart(7)} MIPS`);
 }
-if (json) console.log(JSON.stringify(rows));
+// ---------------- the part in a circuit ----------------
+
+const CYCLES = Number(args.find((a) => a.startsWith('--cycles='))?.slice(9) ?? 20000);
+
+/** Clock cycles a second of a clock, SoC bus, ROM, RAM and RV32IM circuit running `p` (best of reps) */
+function circuit(p: Program, timing: SimulationOptions | undefined): number {
+  const busId = '0x0000000000000001abc';
+  const mk = (type: string, x: number) => createComponentInstance(type as never, x, 0);
+  const clock = mk('clock', 0);
+  const bus = withBusState(mk('socBus', 1000), { busId });
+  const rom = withMemoryState(mk('socMemory', 2000), { busId, startAddress: 0, sizeBits: 16 });
+  const ram = withMemoryState(mk('socMemory', 3000), { busId, startAddress: RAM_BASE, sizeBits: 16 });
+  const cpu = withCpuState(mk('rv32im', 4000), { busId });
+  const comps: CircuitComponentInstance[] = [clock, bus, rom, ram, cpu];
+  const pin = (c: CircuitComponentInstance, name: string) => [...c.inputs, ...c.outputs].find((q) => q.name === name)!.id;
+  const wires = [{ id: 'w0', fromCompId: clock.id, fromPinId: pin(clock, 'CLK'), toCompId: cpu.id, toPinId: pin(cpu, 'Clock'), value: 0 } as CircuitWire];
+  let best = 0;
+  for (let r = 0; r < reps; r++) {
+    const runner = createClockRunner();
+    runner.resume(comps, wires, timing);
+    runner.run();
+    for (const ch of p.image.chunks) {
+      const mem = peekSocMemory(ch.address >>> 28 === RAM_BASE >>> 28 ? ram.id : rom.id)!;
+      for (let i = 0; i < ch.data.length; i++) mem.write(ch.address + i, ch.data[i], 1);
+    }
+    const core = peekCpu(cpu.id)!.core;
+    core.reset(p.image.entry);
+    core.toggleRun();
+    const before = core.csr.instret;
+    const t0 = performance.now();
+    // the canvas loop: a batch of ticks, a run after each level change, the lists handed out after the batch
+    const BATCH = 1000;
+    for (let done = 0; done < 2 * CYCLES; done += BATCH) {
+      for (let k = 0; k < BATCH; k++) if (runner.tick().levelChanged) runner.run();
+      const h = runner.hand();
+      runner.resume(h.components, h.wires, timing);
+    }
+    const ms = performance.now() - t0;
+    const n = core.csr.instret - before;
+    if (n < CYCLES * 0.99) throw new Error(`${p.name} in a circuit: ${n} instructions in ${CYCLES} cycles (${core.runState})`);
+    best = Math.max(best, CYCLES / ms * 1000);
+  }
+  return best;
+}
+
+const circuitRows: { program: string; timing: string; cyclesPerSecond: number }[] = [];
+for (const p of programs.slice(0, 3)) {
+  for (const [name, timing] of [['unit', undefined], ['fast', { timing: 'fast' }]] as const) {
+    const hz = circuit(p, timing as SimulationOptions | undefined);
+    circuitRows.push({ program: p.name, timing: name, cyclesPerSecond: Math.round(hz) });
+    if (!json) console.log(`circuit ${p.name.padEnd(16)} ${name.padEnd(5)} ${Math.round(hz).toLocaleString('en').padStart(9)} cycles/s (= instructions/s)`);
+  }
+}
+
+if (json) console.log(JSON.stringify({ cores: rows, circuit: circuitRows }));
