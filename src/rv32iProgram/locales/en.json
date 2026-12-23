@@ -176,6 +176,7 @@
     "uartMark": "UART",
     "vgaTextMark": "VGA text",
     "tileSpriteMark": "tile & sprite",
+    "allChipsMark": "all chips",
     "confirm": "Replace your files with \"{{name}}\"? Your changes to them are lost (save them to disk first to keep them).",
     "replace": "Replace",
     "loaded": "Loaded the sample \"{{name}}\": compile it and load it into the circuit",
@@ -184,6 +185,7 @@
     "loadedUart": "Loaded the sample \"{{name}}\": it needs the RV32I + UART Terminal circuit (Presets, Processor)",
     "loadedVgaText": "Loaded the sample \"{{name}}\": it needs the RV32I + VGA Text circuit (Presets, Processor)",
     "loadedTileSprite": "Loaded the sample \"{{name}}\": it needs the RV32I + Tile & Sprite circuit (Presets, Processor)",
+    "loadedAllChips": "Loaded the sample \"{{name}}\": it needs the RV32I Console + All Chips circuit (Presets, Processor)",
     "loadedBrick": "Loaded the sample \"{{name}}\": it needs the circuit \"Brick Game {{step}}/6\" (Presets, Processor)",
     "brickMark": "Brick Game",
     "hello": {
@@ -233,6 +235,10 @@
     "tileSprite": {
       "name": "Tile & Sprite",
       "description": "A scrolling landscape of tiles and a plane sprite you fly with the joystick or the buttons"
+    },
+    "allChips": {
+      "name": "All Chips",
+      "description": "The UART, the VGA text controller and the tile and sprite chip together: a greeting on the Terminal, typing echoed onto the VGA screen, a bouncing ball sprite"
     },
     "brick1": {
       "name": "Brick 1: LED Row",

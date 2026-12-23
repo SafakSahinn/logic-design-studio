@@ -176,6 +176,7 @@
     "uartMark": "UART",
     "vgaTextMark": "VGA metin",
     "tileSpriteMark": "karo ve sprite",
+    "allChipsMark": "tüm çipler",
     "confirm": "Dosyaların \"{{name}}\" ile değiştirilsin mi? Onlardaki değişikliklerin kaybolur (saklamak için önce diske kaydet).",
     "replace": "Değiştir",
     "loaded": "\"{{name}}\" örneği yüklendi: derleyip devreye yükle",
@@ -184,6 +185,7 @@
     "loadedUart": "\"{{name}}\" örneği yüklendi: RV32I + UART Terminal devresini ister (Hazır Devreler, İşlemci)",
     "loadedVgaText": "\"{{name}}\" örneği yüklendi: RV32I + VGA Metin devresini ister (Hazır Devreler, İşlemci)",
     "loadedTileSprite": "\"{{name}}\" örneği yüklendi: RV32I + Karo ve Sprite devresini ister (Hazır Devreler, İşlemci)",
+    "loadedAllChips": "\"{{name}}\" örneği yüklendi: RV32I Konsol + Tüm Çipler devresini ister (Hazır Devreler, İşlemci)",
     "loadedBrick": "\"{{name}}\" örneği yüklendi: \"Tuğla Oyunu {{step}}/6\" devresi gerekir (Hazır Devreler, İşlemci)",
     "brickMark": "Tuğla Oyunu",
     "hello": {
@@ -233,6 +235,10 @@
     "tileSprite": {
       "name": "Karo ve Sprite",
       "description": "Kayan karolardan bir manzara ve joystick ya da düğmelerle uçurduğun bir uçak sprite'ı"
+    },
+    "allChips": {
+      "name": "Tüm Çipler",
+      "description": "UART, VGA metin denetleyicisi ve karo ve sprite çipi birlikte: Terminal'de bir selam, yazdıkların VGA ekranında da görünür, seken bir top sprite'ı"
     },
     "brick1": {
       "name": "Tuğla 1: LED Satırı",

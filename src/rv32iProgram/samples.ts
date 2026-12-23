@@ -1,6 +1,6 @@
 // The sample programs of the C / C++ program window (v2.0 step D): small ones for the RV32I template, games for the
 // RV32I Game Console (Bricks in C++), two programs of the 3D graphics chip, one of the expansion bus example and one
-// for each built-in chip attached through the expansion bus (UART, VGA text, tile and sprite). A sample replaces the program's files
+// for each built-in chip attached through the expansion bus (UART, VGA text, tile and sprite) and one for all three. A sample replaces the program's files
 // (ProgramDialog asks first); `preset` is the circuit it needs (the game console has all of the template's I/O too,
 // so every sample runs there).
 import type { Rv32iProgram } from './model';
@@ -13,12 +13,13 @@ import { EXPANSION_C } from './samples/expansion';
 import { SERIAL_C } from './samples/serial';
 import { VGA_TEXT_C } from './samples/vgaText';
 import { TILE_SPRITE_C } from './samples/tileSprite';
+import { ALL_CHIPS_C } from './samples/allChips';
 import { BRICK6_C } from './samples/brick';
 import { BRICK_H } from './samples/brickHeader';
 import { BRICK1_C, BRICK2_C, BRICK3_C, BRICK4_C, BRICK5_C } from './samples/brickSteps';
 import { FIBONACCI_C, HELLO_C, SWITCHES_C } from './samples/small';
 
-export type Rv32iSamplePreset = 'rv32i_template' | 'rv32i_game' | 'rv32i_expansion' | 'rv32i_uart' | 'rv32i_vga_text' | 'rv32i_tilesprite' | `rv32i_brick_${number}`;
+export type Rv32iSamplePreset = 'rv32i_template' | 'rv32i_game' | 'rv32i_expansion' | 'rv32i_uart' | 'rv32i_vga_text' | 'rv32i_tilesprite' | 'rv32i_all_chips' | `rv32i_brick_${number}`;
 
 export interface Rv32iSample {
   id: string;
@@ -55,6 +56,7 @@ export function samplePresetKeys(s: Rv32iSample): { loaded: string; mark: string
   if (s.preset === 'rv32i_uart') return { loaded: 'samples.loadedUart', mark: 'samples.uartMark' };
   if (s.preset === 'rv32i_vga_text') return { loaded: 'samples.loadedVgaText', mark: 'samples.vgaTextMark' };
   if (s.preset === 'rv32i_tilesprite') return { loaded: 'samples.loadedTileSprite', mark: 'samples.tileSpriteMark' };
+  if (s.preset === 'rv32i_all_chips') return { loaded: 'samples.loadedAllChips', mark: 'samples.allChipsMark' };
   if (s.preset.startsWith('rv32i_brick_')) return { loaded: 'samples.loadedBrick', mark: 'samples.brickMark' };
   return { loaded: 'samples.loaded', mark: '' };
 }
@@ -72,6 +74,7 @@ export const RV32I_SAMPLES: readonly Rv32iSample[] = [
   sample('serial', 'rv32i_uart', SERIAL_C),
   sample('vgaText', 'rv32i_vga_text', VGA_TEXT_C),
   sample('tileSprite', 'rv32i_tilesprite', TILE_SPRITE_C),
+  sample('allChips', 'rv32i_all_chips', ALL_CHIPS_C),
   // The Brick Game build: a program for each step's preset, with the device's header
   ...[BRICK1_C, BRICK2_C, BRICK3_C, BRICK4_C, BRICK5_C, BRICK6_C].map((text, i) => brickSample(i + 1, text)),
 ];

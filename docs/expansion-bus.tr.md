@@ -211,13 +211,15 @@ olarak. Üçü de derlenmiş çekirdekte aynı sonucu verir, motor da hazır dev
 Yerleşik UART, VGA metin denetleyicisi ve karo ve sprite grafik işlemcisi de kendi çevre birimin gibi bağlanır:
 konnektörün adlarını taşıyan tüneller, üst sayfada birkaç kapı, ayırıcı ve genişletici; gizli hiçbir şey yok. Her
 birinin, C örneği ROM'da derlenmiş olarak açılan bir hazır devresi (İşlemci kategorisi) ve `toolchain/rv32i` içinde bir
-başlık dosyası var. Üçü farklı yuvaları kullanır; hepsi aynı işlemciyi paylaşabilir.
+başlık dosyası var. Üçü farklı yuvaları kullanır; hepsi aynı işlemciyi paylaşabilir: **RV32I Konsol + Tüm Çipler**
+hazır devresinde üçü birden oyun konsolundadır, her biri kendi hazır devresindeki gibi bağlanmıştır.
 
 | Hazır devre | Taban | Yuvalar | Başlık | Örnek |
 | --- | --- | --- | --- | --- |
 | **RV32I + UART Terminal** (şablon) | `0xF000_1000` | 0 | `uart.h` | Seri Terminal |
 | **RV32I + Karo ve Sprite** (oyun konsolu) | `0xF000_1400` | 2 | `tilesprite.h` | Karo ve Sprite |
 | **RV32I + VGA Metin** (oyun konsolu) | `0xF000_1800` | 4-7 | `vga_text.h` | VGA Metin |
+| **RV32I Konsol + Tüm Çipler** (oyun konsolu) | üçü de | 0, 2, 4-7 | üçü de | Tüm Çipler |
 
 ### UART + Terminal (yuva 0)
 

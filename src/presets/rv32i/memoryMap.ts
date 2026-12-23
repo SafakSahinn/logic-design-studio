@@ -24,7 +24,7 @@ export const RV32I_EXPANSION = { base: 0xf000_1000, slots: 8, slotBytes: 0x200, 
 export const RV32I_EXPANSION_DEMO = { slot: 0, LEDS: 0x0, TIMER: 0x4, label: 'EXP DEMO', ledsLabel: 'EXP LEDS' } as const;
 /**
  * The built-in chips attached through the expansion bus (uartConsole.ts, vgaTextConsole.ts, tileSpriteConsole.ts),
- * each on slots of its own so all three could share one CPU:
+ * each on slots of its own so all three can share one CPU (allChipsConsole.ts has them together):
  *   UART          slot 0 (0xF000_1000): +0 DATA (read: pop a received byte, write: send one), +4 STATUS; a Terminal
  *                 on its TX / RX; `div` clock cycles a bit on both
  *   TILE / SPRITE slot 2 (0xF000_1400): the chip's word addresses 0x00-0x7F (its registers 0x00-0x0F), so the

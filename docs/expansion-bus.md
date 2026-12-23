@@ -209,13 +209,15 @@ same result on the compiled kernel, and the engine gives the kernel's result for
 The built-in UART, VGA text controller and tile and sprite graphics processor are attached the same way as your own
 peripheral: tunnels with the connector's names, a few gates, splitters and extenders on the top sheet, and nothing
 hidden. Each has an example circuit (category Processor) that opens with its C sample already compiled in the ROM,
-and a header in `toolchain/rv32i`. The three use different slots, so all of them could share one CPU.
+and a header in `toolchain/rv32i`. The three use different slots, so all of them can share one CPU: the **RV32I
+Console + All Chips** preset has the three on the game console at once, each wired as in its own preset.
 
 | Preset | Base | Slots | Header | Sample |
 | --- | --- | --- | --- | --- |
 | **RV32I + UART Terminal** (the template) | `0xF000_1000` | 0 | `uart.h` | Serial Terminal |
 | **RV32I + Tile & Sprite** (the game console) | `0xF000_1400` | 2 | `tilesprite.h` | Tile & Sprite |
 | **RV32I + VGA Text** (the game console) | `0xF000_1800` | 4-7 | `vga_text.h` | VGA Text |
+| **RV32I Console + All Chips** (the game console) | all three | 0, 2, 4-7 | all three | All Chips |
 
 ### UART + Terminal (slot 0)
 

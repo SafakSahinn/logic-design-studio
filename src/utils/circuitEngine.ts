@@ -65,6 +65,7 @@ import { rv32iExpansionDemo } from '../presets/rv32i/expansionDemo';
 import { rv32iUartConsole } from '../presets/rv32i/uartConsole';
 import { rv32iVgaTextConsole } from '../presets/rv32i/vgaTextConsole';
 import { rv32iTileSpriteConsole } from '../presets/rv32i/tileSpriteConsole';
+import { rv32iAllChipsConsole } from '../presets/rv32i/allChipsConsole';
 import { PERIPH_IMAGES } from '../presets/rv32i/periphImages';
 import { withProgramImage } from '../presets/rv32i/programImage';
 import { rv32iBrick } from '../presets/rv32i/brick';
@@ -3708,6 +3709,8 @@ const RAW_CIRCUIT_PRESETS: RawPreset[] = [
   { id: 'rv32i_uart', category: 'processor', timing: 'fast', ...withProgramImage(rv32iUartConsole(), PERIPH_IMAGES.serial) },
   { id: 'rv32i_vga_text', category: 'processor', timing: 'fast', ...withProgramImage(rv32iVgaTextConsole(), PERIPH_IMAGES.vgaText) },
   { id: 'rv32i_tilesprite', category: 'processor', timing: 'fast', ...withProgramImage(rv32iTileSpriteConsole(), PERIPH_IMAGES.tileSprite) },
+  // All three on the game console at once (their slots are apart)
+  { id: 'rv32i_all_chips', category: 'processor', timing: 'fast', ...withProgramImage(rv32iAllChipsConsole(), PERIPH_IMAGES.allChips) },
   // The Brick Game device, built in six steps (a classic monochrome handheld: 10 x 20 dot field, digits, buttons)
   ...Array.from({ length: BRICK_STEPS }, (_, i) => ({ id: brickPresetId(i + 1), category: 'processor' as const, timing: 'fast' as const, ...rv32iBrick(i + 1, undefined, undefined, BRICK_IMAGES[i]) })),
   // The own-ISA sample processor (v2.0 step B): LDS-16, a 16-bit CPU that is not RISC-V
