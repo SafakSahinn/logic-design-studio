@@ -19,6 +19,8 @@ all.unshift('bricks', 'bricks-engine');
 // the Brick Game jobs (brick.ts): the steps' engine runs take longest
 all.unshift('brickImages', 'brickSteps', 'brick');
 all.push('brickPace');
+// the built-in chips on the expansion bus (periph.ts)
+all.push('periphTiles', 'periphVga', 'periphUart', 'periphImages');
 const only = process.env.RV32I_GAMES_ONLY ? process.env.RV32I_GAMES_ONLY.split(',') : all;
 const jobs = all.filter((j) => only.includes(j));
 
