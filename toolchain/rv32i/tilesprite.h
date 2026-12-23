@@ -142,7 +142,8 @@ static inline unsigned int ts_wait_frame(void) {
   return g;
 }
 
-/* Waits until the beam is in the vertical blank */
+/* Waits until the beam is in the vertical blank (24 of the 264 lines: at a line a clock that is only 24 clocks, so a
+   program that steps once a frame waits with ts_wait_frame instead) */
 static inline void ts_wait_vblank(void) {
   while (!(TS_STATUS & TS_STATUS_VBLANK)) {
   }
