@@ -43,6 +43,7 @@ import {
   type KernelValues,
 } from './types';
 import { compileIc, IC_TYPE } from './ic';
+import { genFlatEvaluator, genNetResolver, kernelCodegen, type CodegenTarget, type FlatEvaluator, type NetResolver } from './codegen';
 import { handCopies } from '../utils/handedCopies';
 
 type C = CircuitComponentInstance;
@@ -181,6 +182,11 @@ export class KernelEngine {
   private readonly fStAt: Int32Array;
   private fArgs = new Int32Array(0);
   private fSt = new Int32Array(0);
+  // Generated code (codegen.ts, with kernelCodegen on when the engine was built): the net resolver, and the flat
+  // parts' evaluator (made again whenever the flat parts move)
+  private readonly codegen: boolean;
+  private cgNet: NetResolver | undefined;
+  private cgFlat: FlatEvaluator | undefined;
   // Marks: the parts to evaluate. A pure part waits in a heap of its places in the pure order (the current pass's, or
   // the next pass's when its place is already behind), a part that is not pure in a list
   private readonly marked: Uint8Array;
@@ -248,6 +254,7 @@ export class KernelEngine {
   private constructor(components: C[], wires: W[], topology: ReturnType<typeof topologyOf>, options: KernelCompileOptions) {
     this.unit = !!options.unit;
     this.stack = options.stack ?? [];
+    this.codegen = kernelCodegen();
     this.components = components.map((c) => ({ ...c, inputs: c.inputs.map((p) => ({ ...p })), outputs: c.outputs.map((p) => ({ ...p })), state: { ...c.state } }));
     this.wires = wires.map((w) => ({ ...w }));
     this.oscMarks = this.wires.reduce((n, w) => (w.oscillating ? n + 1 : n), 0);
@@ -433,6 +440,8 @@ export class KernelEngine {
     this.fOp = new Uint8Array(count);
     this.fArgAt = new Int32Array(count);
     this.fStAt = new Int32Array(count);
+    if (this.codegen)
+      this.cgNet = genNetResolver(this as unknown as CodegenTarget, this.nKind, this.nMask, this.drvStart, this.drvSlot, { sd: this.sd, sv: this.sv, sz: this.sz, se: this.se, sVal: this.sVal }, resolve);
     this.kparts = this.compileParts();
     this.flatten();
     this.listOscCandidates();
@@ -510,6 +519,7 @@ export class KernelEngine {
     }
     this.fArgs = args;
     this.fSt = st;
+    if (this.codegen) this.cgFlat = genFlatEvaluator(this as unknown as CodegenTarget, this.fOp, this.fArgAt, args, { nd: this.nd, nv: this.nv, ne: this.ne }, this.sWidth);
   }
 
   /** A full start, as a new engine's: the outputs drive what their pins hold, every net dirty, every part to evaluate */
@@ -635,6 +645,10 @@ export class KernelEngine {
 
   /** A flat part's evaluation; true when its state changed */
   private evalFlat(ci: number, op: number): boolean {
+    if (this.cgFlat !== undefined) {
+      const r = this.cgFlat(ci);
+      if (r !== 2) return r === 1;
+    }
     return op === FLAT_GATE ? this.evalGate(this.fArgAt[ci]) : this.evalFlipFlop(this.fArgAt[ci], this.fStAt[ci]);
   }
 
@@ -950,9 +964,11 @@ export class KernelEngine {
     // (assigning a net marks no net: nothing joins the list while it is read)
     this.dirtyN = 0;
     let assignN = 0;
+    const cg = this.cgNet;
     for (let i = 0; i < n; i++) {
       const ni = this.dirty[i];
       this.netDirty[ni] = 0;
+      if (cg !== undefined && cg(ni)) continue;
       const kind = this.nKind[ni];
       if (kind === 0) {
         let seen = 0;
