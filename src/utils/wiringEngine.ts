@@ -1050,12 +1050,16 @@ const repairWiresNow = (
     if (cleanPts.length < 2) return true;
 
     // Check corners against existing segments/pins of other nets
-    for (const pt of cleanPts) {
+    for (let i = 0; i < cleanPts.length; i++) {
+      const pt = cleanPts[i];
       const k = `${pt.x},${pt.y}`;
       const pinNet = pinNetAtLoc.get(k);
       if (pinNet && pinNet !== netId) return false;
       const cornerNet = netCorners.get(k);
       if (cornerNet && cornerNet !== netId) return false;
+      // An end at this net's own pin that lies inside another net's wire (a part moved onto it): the pin does not
+      // split that wire (Step 3), so the path may start there as long as it leaves across the wire, not along it
+      if ((i === 0 || i === cleanPts.length - 1) && pinNet === netId) continue;
       for (const s of vSegsAtX.get(pt.x) ?? []) {
         if (s.netId !== netId && isPointOnRoutedSeg(pt.x, pt.y, s)) return false;
       }
@@ -1513,15 +1517,19 @@ const repairWiresNow = (
   if (rawSegs.length === 0) return [];
 
   // Step 1: Collect all split points from actual wire segment endpoints in rawSegs.
-  // A component pin only splits a passing wire if at least one wire segment actually
-  // terminated at that pin (preventing a wire passing over pin A on its way to pin B from shorting pin A).
-  const rawWireEndpoints = new Set<string>();
+  // A pin lying inside a wire's span joins it only through a segment of that span that ends at the pin (the wire was
+  // drawn to the pin): a wire that only crosses a pin, or a wire that ends at the pin across the span (a part moved so
+  // that its pin, with its own wire, lands on the middle of another net's wire), joins nothing. (Logisim-evolution
+  // splits a wire at any part end inside it; that joins nets the user never connected when a part is dragged.)
+  const rawVertEnds = new Set<string>();
+  const rawHorzEnds = new Set<string>();
   const allSplitPoints = new Map<string, WirePoint>();
   for (const s of rawSegs) {
     const k0 = `${s.x0},${s.y0}`;
     const k1 = `${s.x1},${s.y1}`;
-    rawWireEndpoints.add(k0);
-    rawWireEndpoints.add(k1);
+    const ends = s.isVertical ? rawVertEnds : rawHorzEnds;
+    ends.add(k0);
+    ends.add(k1);
     allSplitPoints.set(k0, { x: s.x0, y: s.y0 });
     allSplitPoints.set(k1, { x: s.x1, y: s.y1 });
   }
@@ -1583,11 +1591,9 @@ const repairWiresNow = (
 
   // Step 3: `doSplits` (doMergeSet & doSplits)
   // A vertical maximal span at x is split at y (y0 < y < y1) IF AND ONLY IF:
-  // - A component pin is at (x, y), OR
-  // - A horizontal segment has an endpoint at (x, y), OR
-  // - A horizontal segment passes through (x, y) AND (x, y) was an explicit endpoint in rawSegs!
-  // Wait: That last condition handles 4-way connected junctions! If (x, y) was an endpoint of a segment
-  // AND both a horizontal and vertical span pass through/touch (x, y), then (x, y) is a connected junction!
+  // - a component pin is at (x, y) and a vertical segment of the span ends there (Step 1), OR
+  // - no pin is there, (x, y) was an endpoint in rawSegs and a horizontal span passes through or ends at (x, y)
+  //   (a T-junction or a 4-way junction the user drew). Horizontal spans likewise.
   const horzTouchAt = (x: number, y: number): boolean => {
     const hList = mergedHorz.filter((h) => h.y0 === y && x >= h.x0 && x <= h.x1);
     return hList.length > 0;
@@ -1603,8 +1609,8 @@ const repairWiresNow = (
     const splitYs = new Set<number>([v.y0, v.y1]);
     for (let y = v.y0 + GRID_SIZE; y < v.y1; y += GRID_SIZE) {
       const key = `${v.x0},${y}`;
-      if (pinAtLoc.has(key) && rawWireEndpoints.has(key)) {
-        splitYs.add(y);
+      if (pinAtLoc.has(key)) {
+        if (rawVertEnds.has(key)) splitYs.add(y);
       } else if (allSplitPoints.has(key) && horzTouchAt(v.x0, y)) {
         splitYs.add(y);
       }
@@ -1624,8 +1630,8 @@ const repairWiresNow = (
     const splitXs = new Set<number>([h.x0, h.x1]);
     for (let x = h.x0 + GRID_SIZE; x < h.x1; x += GRID_SIZE) {
       const key = `${x},${h.y0}`;
-      if (pinAtLoc.has(key) && rawWireEndpoints.has(key)) {
-        splitXs.add(x);
+      if (pinAtLoc.has(key)) {
+        if (rawHorzEnds.has(key)) splitXs.add(x);
       } else if (allSplitPoints.has(key) && vertTouchAt(x, h.y0)) {
         splitXs.add(x);
       }
