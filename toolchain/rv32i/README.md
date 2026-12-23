@@ -42,12 +42,14 @@ gives undefined bits.
 
 It also has a 3D graphics chip (the "3D GPU" part, 128 x 128, 16-bit RGB 5-6-5 colours) on the write side of `+C`,
 the cycle counter's register: a load there still reads `cycles()`, and a store gives the chip one command on the
-clock edge, the command in bits 19:16 and its argument in bits 15:0 (`g3d.h`). The MMIO register number is address
-bits 4:2, so `+C` was the one register a store left unused (`+20` would reach OUT again). On the plain template the
-store does nothing.
+clock edge, the command in bits 19:16 and its argument in bits 15:0 (`g3d.h`). The MMIO register number was address
+bits 4:2 then, so `+C` was the one register a store left unused; it stays there, so programs built for it run
+unchanged. On the plain template the store does nothing.
 
-Address bits 27:13 of the MMIO region are not decoded: the built-in registers repeat every 32 bytes while bit 12 is
-0, and the expansion window repeats every 4 KB while it is 1. Use the addresses above.
+The MMIO register number is now address bits 6:2: 32 registers, `+00` to `+7C`. `+20` to `+7C` (registers 8 to 31)
+are free for registers of your own on the top sheet: a write there does nothing and a read gives undefined bits until
+something is wired to them. Address bits 27:13 of the MMIO region are not decoded: the built-in registers repeat every
+128 bytes while bit 12 is 0, and the expansion window repeats every 4 KB while it is 1. Use the addresses above.
 
 One instruction takes one clock cycle, and the circuit runs a few thousand of them a second. A game should draw only
 the cells that change and take its pace from `cycles()`.

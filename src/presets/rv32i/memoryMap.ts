@@ -7,6 +7,14 @@ export const RV32I_MMIO_BASE = 0xf000_0000;
 export const RV32I_MEM_ADDR_BITS = 14;
 export const RV32I_MMIO = { OUT: 0x0, TTY: 0x4, SWITCHES: 0x8, CYCLES: 0xc, EXIT: 0x10 } as const;
 /**
+ * The built-in MMIO register number is address bits 6:2 (BUS's MMIOREG): 32 word registers at 0xF000_0000 + 4 * n,
+ * +00 to +7C. The template uses 0-4 and the game console 5-7 (and the write side of 3); 8-31 are free (a write
+ * selects a register nothing listens to, a read gives undefined bits). Before the BUS IC's v2 it was bits 4:2, so
+ * every address repeated every 32 bytes; the documented addresses are the same in both.
+ */
+export const RV32I_MMIO_REG_BITS = 5;
+export const RV32I_MMIO_REGS = 1 << RV32I_MMIO_REG_BITS;
+/**
  * The expansion bus (expansion.ts): MMIO addresses with bit 12 set go to user peripherals instead of the registers
  * above. Slot n (chip select CSn) is at base + n * slotBytes; a peripheral sees the word register number, address
  * bits 8:2 (regBits). Bits 27:13 are not decoded.
@@ -39,7 +47,8 @@ export const RV32I_LABELS = { rom: 'IMEM', ram: 'DMEM', pcu: 'PCU', regs: 'REGS'
  *       TONE   write: bit 4 sounds the buzzer, bits 3:0 the note (0 C4 ... 14 C6)
  *   +1C CLEAR  write: blanks the screen
  * and a 3D graphics chip (src/parts/graphics3d) on the write of the read-only cycle counter register (3), the one
- * register a store leaves free (the MMIO register number is address bits 4:2, so a +20 would be OUT again):
+ * register a store left free while the MMIO register number was address bits 4:2 (it stays there, so programs built
+ * then run unchanged; registers 8-31 are free since the decoder was widened to bits 6:2):
  *   +0C G3D    write (cmd << 16) | data: one command of the chip (cmd bits 19:16, data bits 15:0); read: CYCLES
  */
 export const RV32I_GAME_MMIO = { VIDEO: 0x14, INPUT: 0x18, TONE: 0x18, CLEAR: 0x1c, G3D: 0x0c } as const;

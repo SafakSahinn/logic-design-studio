@@ -702,6 +702,11 @@
       "description": "Address decoder: RAM at 0x1000_0000, MMIO at 0xF000_0000 (register = address bits 4:2), with a write enable for each.",
       "labels": {}
     },
+    "sub_rv32i_bus_v2": {
+      "name": "RV32I Bus Decoder",
+      "description": "Address decoder: RAM at 0x1000_0000, MMIO at 0xF000_0000 (register = address bits 6:2, 32 registers), with a write enable for each.",
+      "labels": {}
+    },
     "sub_rv32i_expdemo_v1": {
       "name": "Expansion Demo: LEDs + Timer",
       "description": "A peripheral for the RV32I expansion bus: +0 LEDS (write bits 7:0, read back), +4 TIMER (an 8-bit counter of clock cycles; write loads it). Wire CS to EXP_CSn and Q to EXP_Qn.",

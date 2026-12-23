@@ -702,6 +702,11 @@
       "description": "Adres çözücü: RAM 0x1000_0000'da, MMIO 0xF000_0000'da (yazmaç = adres bitleri 4:2); her biri için yazma izni.",
       "labels": {}
     },
+    "sub_rv32i_bus_v2": {
+      "name": "RV32I Adres Çözücü",
+      "description": "Adres çözücü: RAM 0x1000_0000'da, MMIO 0xF000_0000'da (yazmaç = adres bitleri 6:2, 32 yazmaç); her biri için yazma izni.",
+      "labels": {}
+    },
     "sub_rv32i_expdemo_v1": {
       "name": "Genişleme Örneği: LED + Sayaç",
       "description": "RV32I genişleme yolu için bir çevre birimi: +0 LEDS (bit 7:0 yazılır, geri okunur), +4 TIMER (saat çevrimlerini sayan 8 bitlik sayaç; yazmak yükler). CS'yi EXP_CSn'ye, Q'yu EXP_Qn'ye bağla.",

@@ -262,7 +262,7 @@ check('BUS', units.bus, (b, f) => {
       RAMWE: memw & (region === 1 ? 1 : 0),
       MMIOWE: memw & (region === 15 ? 1 : 0),
       MMIOSEL: region === 15 ? 1 : 0,
-      MMIOREG: (addr >>> 2) & 7,
+      MMIOREG: (addr >>> 2) & 31,
     });
   }
 });
