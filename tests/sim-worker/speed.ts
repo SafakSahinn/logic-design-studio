@@ -1,8 +1,10 @@
 // The simulation worker's own time split in Node (speed.mjs bundles and runs this): its run loop on real time on an
 // RV32I game at 1 MHz, the page acking each snapshot at once, and where the worker's time goes: the kernel's ticks
 // and runs, the hand-out of the parts and the delta of a snapshot, and the structured clone postMessage makes of it.
-// usage (by speed.mjs): node speed.mjs <repo root> <game> [seconds]
+// usage (by speed.mjs): node speed.mjs <repo root> <game> [seconds]; V3_GATES=alu,regs: the CPU's units at gate level
+// (tests/v3-gate-level/swap.ts)
 import '../fast-diff/det';
+import '../v3-gate-level/swap';
 import { rv32iGame } from '../../src/presets/rv32i/game';
 import { rv32iSample } from '../../src/rv32iProgram/samples';
 import { getPart } from '../../src/parts';
