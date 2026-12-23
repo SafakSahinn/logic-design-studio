@@ -77,7 +77,7 @@ export function WireCanvas({ wires, junctions, dark, pan, zoom }: WireCanvasProp
   const ph = Math.max(1, Math.round(size.h * dpr));
   useLayoutEffect(() => {
     const cv = ref.current;
-    const g = cv?.getContext('2d');
+    const g = cv?.getContext('2d', { willReadFrequently: true });
     if (!cv || !g) return;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, cv.width, cv.height);
