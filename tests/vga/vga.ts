@@ -195,6 +195,15 @@ for (const id of ['640x480', '320x240', '160x120', '80x60', '40x30', '320x200'])
   check('font: every printable character but space has pixels', Array.from({ length: 94 }, (_, i) => 0x21 + i).every((c) => [0, 1, 2, 3, 4, 5, 6, 7].some((r) => fontRow(c, r) !== 0)));
   check('font: full block', [0, 1, 2, 3, 4, 5, 6, 7].every((r) => fontRow(0x7f, r) === 0xff));
   check('font: mosaic 0x89 (top left + bottom right)', fontRow(0x89, 0) === 0xf0 && fontRow(0x89, 7) === 0x0f);
+  // ISO-8859-9: every code from 0xA1 has pixels, 0xA0 is blank; the Turkish letters
+  const glyph = (c: number) => [0, 1, 2, 3, 4, 5, 6, 7].map((r) => fontRow(c, r));
+  check('font: 0xA0 (no-break space) is blank', glyph(0xa0).every((b) => b === 0));
+  check('font: every code 0xA1-0xFF has pixels', Array.from({ length: 95 }, (_, i) => 0xa1 + i).every((c) => glyph(c).some((b) => b !== 0)));
+  check('font: dotless ı (0xFD) is i without its dot', glyph(0xfd).join() === [0, 0, ...glyph(0x69).slice(2)].join() && fontRow(0x69, 0) !== 0);
+  check('font: İ (0xDD) has a dot over the I', fontRow(0xdd, 0) !== 0 && fontRow(0xdd, 1) === 0 && fontRow(0xdd, 2) !== 0);
+  check('font: ç ş Ç Ş (0xE7 0xFE 0xC7 0xDE) have a cedilla in row 7', [0xe7, 0xfe, 0xc7, 0xde].every((c) => fontRow(c, 7) !== 0));
+  check('font: ç ö ü (0xE7 0xF6 0xFC) are c o u below row 1', [[0xe7, 0x63], [0xf6, 0x6f], [0xfc, 0x75]].every(([a, l]) => glyph(a).slice(2, 7).join() === glyph(l).slice(2, 7).join()));
+  check('font: ğ (0xF0) is g under an accent', glyph(0xf0).slice(2).join() === glyph(0x67).slice(2).join() && fontRow(0xf0, 0) !== 0);
 
   const l = TEXT_LAYOUTS.find((x) => x.id === '20x15')!;
   const cells = new Map<number, number>();

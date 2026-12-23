@@ -5721,7 +5721,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       },
       types: [
         'adder', 'subtractor', 'multiplier', 'divider', 'negator', 'absolute', 'comparator', 'minMax', 'shifter',
-        'squareRoot', 'exponentiator', 'bitAdder', 'bitFinder', 'alu', 'halfAdder', 'fullAdder', 'halfSubtractor', 'fullSubtractor',
+        'squareRoot', 'exponentiator', 'bitAdder', 'bitFinder', 'alu', 'rangeCheck', 'halfAdder', 'fullAdder', 'halfSubtractor', 'fullSubtractor',
       ] as ComponentType[],
     },
     {

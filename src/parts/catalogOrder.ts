@@ -14,7 +14,7 @@ export const CATALOG_ORDER: readonly string[] = [
   'sevenSegment', 'srLatch', 'halfAdder', 'fullAdder', 'halfSubtractor', 'fullSubtractor', 'bcdTo7Seg', 'splitter4',
   'splitter', 'bitExtender', 'bitSelector', 'multiplexer', 'demultiplexer', 'decoder', 'priorityEncoder', 'adder',
   'subtractor', 'multiplier', 'divider', 'negator', 'absolute', 'comparator', 'minMax', 'shifter', 'squareRoot',
-  'exponentiator', 'bitAdder', 'bitFinder', 'alu', 'flipFlopD', 'flipFlopT', 'flipFlopJK', 'flipFlopSR', 'register',
+  'exponentiator', 'bitAdder', 'bitFinder', 'alu', 'rangeCheck', 'flipFlopD', 'flipFlopT', 'flipFlopJK', 'flipFlopSR', 'register',
   'counter', 'ram', 'rom', 'dualRam', 'random', 'shiftRegister', 'subcircuit', 'ttl7400', 'ttl7402', 'ttl7404',
   'ttl7405', 'ttl7408', 'ttl7410', 'ttl7411', 'ttl7413', 'ttl7414', 'ttl7418', 'ttl7419', 'ttl7420', 'ttl7421',
   'ttl7424', 'ttl7427', 'ttl7430', 'ttl7432', 'ttl7434', 'ttl7436', 'ttl7438', 'ttl7442', 'ttl7443', 'ttl7444',

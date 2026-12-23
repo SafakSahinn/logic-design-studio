@@ -207,6 +207,9 @@ export interface CircuitComponentInstance {
     shiftType?: 'll' | 'lr' | 'ar' | 'rl' | 'rr';
     /** Bit finder: which bit it looks for ('type'); unset = low1 */
     findType?: 'low1' | 'high1' | 'low0' | 'high0';
+    /** Range check: the bounds lo and hi (lo <= A <= hi gives 1), read at the data width in the number type; unset = 0 */
+    rangeLo?: number;
+    rangeHi?: number;
     /** Flip-flops / register: when the clock acts ('trigger'): edges or levels (D, S-R, register); T, J-K, counter and shift register edges only; unset = rising */
     trigger?: 'rising' | 'falling' | 'high' | 'low';
     /** Counter: largest value ('max'), unsigned; unset = all bits 1 */

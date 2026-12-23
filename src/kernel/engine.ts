@@ -144,6 +144,12 @@ export class KernelEngine {
   private readonly tE: Int32Array;
   private readonly tX: Int32Array;
   private readonly tDirty: Int32Array;
+  // Pulls (pull resistors, pins with a built-in pull): per net the level a bit nothing drives to a level reads (-1:
+  // none, 0, 1, BIT_E for differing pulls or an unknown one), per thread the same on planes (pulled, its level 1, E)
+  private readonly nPull: Int8Array;
+  private readonly tpAny: Int32Array;
+  private readonly tpV: Int32Array;
+  private readonly tpE: Int32Array;
   // Output slots: planes (a bit past the bits a pin has reads its value), value code, bit count, has bits, its pin,
   // its net, what the kernel set (1: value, 2: bits too), the pin's width
   private readonly sd: Int32Array;
@@ -349,6 +355,32 @@ export class KernelEngine {
     this.tE = new Int32Array(words);
     this.tX = new Int32Array(words);
     this.tDirty = new Int32Array(words);
+    // The pulls on each net, as the engine's netPulls gathers them (a set of levels: bit 0 for 0, 1 for 1, 2 for E)
+    const pullSet = nets.map((n) => {
+      let set = 0;
+      for (const k of n.pulls) {
+        const ci = topology.pinComp[k];
+        const pn = this.defs[ci]?.net;
+        const own = pn?.pull?.(comps[ci]);
+        const pin = pn?.pinPull ? pn.pinPull(comps[ci], pinAt[k]) : undefined;
+        for (const l of [own, pin]) if (l !== undefined && l !== null) set |= l === 0 ? 1 : l === 1 ? 2 : 4;
+      }
+      return set;
+    });
+    const pullCode = (set: number): number => (set === 0 ? -1 : set === 1 ? 0 : set === 2 ? 1 : BIT_E);
+    this.nPull = Int8Array.from(pullSet, pullCode);
+    this.tpAny = new Int32Array(words);
+    this.tpV = new Int32Array(words);
+    this.tpE = new Int32Array(words);
+    members.forEach((mem, t) => {
+      let set = 0;
+      for (const [nj] of mem) set |= pullSet[nj];
+      const c = pullCode(set);
+      if (c < 0) return;
+      this.tpAny[t >> 5] |= 1 << (t & 31);
+      if (c === 1) this.tpV[t >> 5] |= 1 << (t & 31);
+      if (c === BIT_E) this.tpE[t >> 5] |= 1 << (t & 31);
+    });
     const ns = this.slotPin.length;
     this.sd = new Int32Array(ns);
     this.sv = new Int32Array(ns);
@@ -959,7 +991,9 @@ export class KernelEngine {
         const to = this.drvStart[ni + 1];
         for (let k = this.drvStart[ni]; k < to; k++) seen |= 1 << this.sVal[this.drvSlot[k]];
         const r = resolve(seen);
-        const c = r & 7;
+        let c = r & 7;
+        // A pull holds a net nothing drives to a level (Z or x)
+        if ((c === BIT_Z || c === BIT_X) && this.nPull[ni] >= 0) c = this.nPull[ni];
         this.assign(ni, c === 0 || c === 1 ? 1 : 0, c === 1 ? 1 : 0, c === BIT_Z ? 1 : 0, c === BIT_E ? 1 : 0, r >> 3);
       } else if (kind === 1) {
         // Every bit its own thread: all bits at once (a bit per plane)
@@ -980,7 +1014,22 @@ export class KernelEngine {
         }
         const conflict = (a0 & a1) | (a0 & aE) | (a1 & aE);
         const driven = a0 | a1 | aE;
-        this.assign(ni, (a0 | a1) & ~conflict, a1 & ~conflict, ~driven & ~aX, aE | conflict, conflict & this.nMask[ni] ? 1 : 0);
+        let d = (a0 | a1) & ~conflict;
+        let v = a1 & ~conflict;
+        let z = ~driven & ~aX;
+        let e = aE | conflict;
+        const pull = this.nPull[ni];
+        if (pull >= 0) {
+          // The bits nothing drives to a level (Z or x) read the pull
+          const p = ~d & ~e;
+          z &= ~p;
+          if (pull === BIT_E) e |= p;
+          else {
+            d |= p;
+            if (pull === 1) v |= p;
+          }
+        }
+        this.assign(ni, d, v, z, e, conflict & this.nMask[ni] ? 1 : 0);
       } else if (kind === 3) {
         this.assign(ni, 0, 0, 0, 0, 0);
       } else {
@@ -1043,10 +1092,24 @@ export class KernelEngine {
             const conflict = (a0 & a1) | (a0 & aE) | (a1 & aE);
             const driven = a0 | a1 | aE;
             const keep = ~m;
-            this.td[w] = (this.td[w] & keep) | ((a0 | a1) & ~conflict & m);
-            this.tv[w] = (this.tv[w] & keep) | (a1 & ~conflict & m);
-            this.tz[w] = (this.tz[w] & keep) | (~driven & ~this.tX[w] & m);
-            this.te[w] = (this.te[w] & keep) | ((aE | conflict) & m);
+            let d = (a0 | a1) & ~conflict;
+            let v = a1 & ~conflict;
+            let z = ~driven & ~this.tX[w];
+            let e = aE | conflict;
+            const pa = this.tpAny[w];
+            if (pa !== 0) {
+              // The pulled threads nothing drives to a level (Z or x) read their pull
+              const p = pa & ~d & ~e;
+              const pe = p & this.tpE[w];
+              z &= ~p;
+              e |= pe;
+              d |= p & ~pe;
+              v |= p & this.tpV[w] & ~pe;
+            }
+            this.td[w] = (this.td[w] & keep) | (d & m);
+            this.tv[w] = (this.tv[w] & keep) | (v & m);
+            this.tz[w] = (this.tz[w] & keep) | (z & m);
+            this.te[w] = (this.te[w] & keep) | (e & m);
             this.tConf[w] = (this.tConf[w] & keep) | (conflict & m);
             this.tDirty[w] = 0;
           }
@@ -1656,8 +1719,8 @@ function supported(def: PartDefinition, type: string): boolean {
   if (type === IC_TYPE) return true;
   if (def.inner || def.pureOf) return false;
   const hook = def.kernel;
-  // A released driver (a floating tri-state buffer) drives Z on the kernel, the same on a net without pulls
-  if (def.net?.pull || def.net?.pinPull || (def.net?.released && !(hook && 'compile' in hook))) return false;
+  // A released driver (a floating tri-state buffer) drives Z on the kernel (the nets' pulls then hold it)
+  if (def.net?.released && !(hook && 'compile' in hook)) return false;
   if (def.drive && !(hook && 'source' in hook)) return false;
   // (a volatile part with an evaluator is evaluated in every wave, as on the engine)
   if (def.simulate && !(hook && 'compile' in hook)) return false;

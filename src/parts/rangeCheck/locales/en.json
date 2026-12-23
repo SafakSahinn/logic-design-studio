@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Range Check",
+    "toolbox": "Range Check",
+    "badge": "∈",
+    "description": "1 when lo ≤ A ≤ hi, two constants set in the panel (lo = hi: A equals a constant). Unsigned (default) or signed, data 1-32 bits"
+  },
+  "attributes": {
+    "rangeLo": {
+      "label": "Lowest (lo)",
+      "title": "Smallest value of A that gives 1, read in the number type (only its low data bits count: in 8 unsigned bits -1 is 255)"
+    },
+    "rangeHi": {
+      "label": "Highest (hi)",
+      "title": "Largest value of A that gives 1, read in the number type (only its low data bits count). A lo above hi gives 0 for every A"
+    }
+  },
+  "analysis": {
+    "groupDetail": "{{type}} ({{width}} bits, {{lo}}..{{hi}})"
+  }
+}

@@ -36,11 +36,21 @@ import { configureIo5Pins, io5PinKey } from '../../src/parts/shared/io5';
 import { configureIo5cPins, io5cPinKey } from '../../src/parts/shared/io5c';
 import { togglePortPin } from '../../src/parts/portIo/model';
 import { telnetReceive } from '../../src/parts/telnet/model';
+import { configureOscPins } from '../../src/parts/digitalOscilloscope/model';
 // Slider, matrix keypad, pass and two-way switch (xin*)
 import { configureExtraSwitch, configureSlider, setKeypadKey, setSliderPosition, sliderPosition } from '../../src/parts';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { setIcWarmStarts } from '../../src/kernel/ic';
-import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit, subcircuitIsPure } from '../../src/utils/subcircuitManager';
+import {
+  buildSubcircuitFromSelection,
+  createSubcircuitInstance,
+  evaluateSubcircuitStateful,
+  getSubcircuitDefinition,
+  registerSubcircuit,
+  subcircuitIsPure,
+  subcircuitPortWidth,
+  subcircuitPureDeps,
+} from '../../src/utils/subcircuitManager';
 import type { CustomSubcircuit } from '../../src/types/circuit';
 import { widthMask } from '../../src/kernel/types';
 import { generateVerilog, generateVHDL } from '../../src/utils/hdlGenerator';
@@ -496,6 +506,39 @@ const A1C_GROUPS: {
     width: (_k, rnd) => 2 + rnd(4),
     sameWidth: true,
     extra: ['clock', 'register', 'adder', 'comparator'],
+  },
+  {
+    // The digital oscilloscope through its own simulate: 1 to 5 inputs, 4 to 12 cycles, now and then a diagram already
+    // drawn (a saved project); open pins read NIL
+    name: 'osc',
+    types: ['digitalOscilloscope'],
+    setup: (c, _width, rnd) => {
+      c = updatePinPositions(configureOscPins(c, { inputs: 1 + rnd(5), states: 4 + rnd(9), showClock: rnd(2) === 1 }));
+      if (rnd(4) === 0) {
+        const len = 2 * (c.state.oscStates ?? 10);
+        const rows = Array.from({ length: c.inputs.length - 2 }, () => Array.from({ length: len }, () => '01-'[rnd(3)]).join(''));
+        c = { ...c, state: { ...c.state, oscRows: rows, oscUsed: rnd(len), oscLastClk: [0, 1][rnd(2)] as never } };
+      }
+      return c;
+    },
+    width: () => 1,
+    extra: ['clock', 'clock', 'flipFlopT', 'counter'],
+  },
+  {
+    // The range check: random bounds (now and then lo = hi, lo > hi, or past the width), signed or unsigned; a fifth of
+    // the circuits 32 bits wide
+    name: 'range',
+    types: ['rangeCheck'],
+    setup: (c, width, rnd) => {
+      c = updatePinPositions(configureArithPins(c, { width }));
+      const any = () => (rnd(8) === 0 ? rnd(2 ** 31) - 2 ** 30 : rnd(2 ** Math.min(width, 30)) - (rnd(2) ? 2 ** Math.min(width - 1, 29) : 0));
+      const lo = any();
+      const hi = rnd(5) === 0 ? lo : any();
+      return { ...c, state: { ...c.state, arithMode: rnd(2) ? 'signed' : 'unsigned', rangeLo: lo, rangeHi: hi } };
+    },
+    width: (k, rnd) => (k % 5 === 0 ? 32 : 1 + rnd(8)),
+    sameWidth: true,
+    extra: ['clock', 'counter', 'counter', 'adder'],
   },
 ];
 const A1C_BASE = ['switch', 'switch', 'constant', 'and', 'xor', 'not', 'flipFlopD', 'flipFlopT', 'probe', 'led', 'splitter'];
@@ -1228,6 +1271,103 @@ const steadyCases: string[] = [];
 }
 
 /**
+ * Pulled buses wired by hand: tri-state buses as in tb*, with one or two pull resistors (0, 1 or X each) on the bus, so
+ * the bus floats to its pull, to E (differing pulls) or is driven over it; on a 4-bit bus now and then a splitter, a
+ * pull on one of its fans (the pulled bits joined across the splitter), a probe on each fan; TTL chips with a pin of
+ * their own pulled up (the pull of a part's pin).
+ */
+const pullCases: string[] = [];
+{
+  let n = 0;
+  for (const width of [1, 4])
+    for (let k = 0; k < 32; k++) {
+      resetDet(276000 + n);
+      const rnd = (m: number) => Math.floor(Math.random() * m);
+      const p = `pu${n++}`;
+      let i = 0;
+      const at = (type: string) => createComponentInstance(type as never, 800 + 400 * i, 400 * (1 + (i++ % 3)), undefined, `${p}_${type}${i}`);
+      const wide = (c: C) => (width > 1 ? setBitWidth(c, width) : c);
+      const pull = () => ({ ...at('pullResistor'), state: { pullValue: [0, 1, 'X'][rnd(3)] } }) as C;
+      const clk = at('clock');
+      const vcc = at('vcc');
+      const t1 = at('flipFlopT');
+      const comps: C[] = [clk, vcc, t1];
+      const wires: W[] = [];
+      const link = (from: C, o: number, to: C, ii: number) =>
+        wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[ii].id, value: 0 } as W);
+      link(vcc, 0, t1, 0);
+      link(clk, 0, t1, 1);
+      const enables: [C, number][] = [[clk, 0], [t1, 0], [t1, 1]];
+      const reader = wide(at(['probe', 'led', 'and'][rnd(3)]));
+      comps.push(reader);
+      // 0 to 3 drivers (none: the bus only floats to its pull)
+      const bufs = rnd(4);
+      let bus: C | undefined;
+      for (let b = 0; b < bufs; b++) {
+        const buf = wide(at(rnd(3) === 0 ? 'controlledInverter' : 'triState'));
+        const data = wide({ ...at(rnd(4) === 0 ? 'constant' : 'switch'), state: { on: rnd(2) === 1, inputValue: rnd(2 ** width), constValue: rnd(2 ** width) } } as C);
+        comps.push(buf, data);
+        link(data, 0, buf, 0);
+        const pick = rnd(4);
+        if (pick < 3) link(enables[pick][0], enables[pick][1], buf, 1);
+        link(buf, 0, reader, 0);
+        bus ??= buf;
+      }
+      const pulls = 1 + rnd(2);
+      for (let q = 0; q < pulls; q++) {
+        const r = pull();
+        comps.push(r);
+        // A pull resistor's pin joins the bus through the reader's input net (a wire from the bus driver, or a wire
+        // from the reader's pin when nothing drives it)
+        if (bus) link(bus, 0, r, 0);
+        else wires.push({ id: `${p}_w${wires.length}`, fromCompId: reader.id, fromPinId: reader.inputs[0].id, toCompId: r.id, toPinId: r.inputs[0].id, value: 0 } as W);
+      }
+      if (width === 1) {
+        const latch = at('flipFlopD');
+        comps.push(latch);
+        if (bus) link(bus, 0, latch, 0);
+        link(clk, 0, latch, 1);
+      } else if (bus && k % 2 === 0) {
+        // A splitter on the bus, a pull on one fan, a probe on each fan
+        const split = updatePinPositions(configureSplitter(at('splitter'), { incoming: 4, fanout: 2 }));
+        comps.push(split);
+        link(bus, 0, split, 0);
+        const r = pull();
+        comps.push(r);
+        link(split, rnd(2), r, 0);
+        for (let o = 0; o < 2; o++) {
+          const pr = at('probe');
+          comps.push(pr);
+          link(split, o, pr, 0);
+        }
+      }
+      const name = `${p} w${width} [${comps.map((c) => c.type).join(',')}]`;
+      pullCases.push(name);
+      runCase(name, comps, wires, 24);
+    }
+  // TTL chips with a pulled-up pin, open or driven: the 7447's BI'/RBO' and the like
+  for (const chip of Object.values(TTL_CHIPS).filter((c) => !c.expire && c.pullUp))
+    for (let k = 0; k < 4; k++) {
+      resetDet(277000 + n);
+      const rnd = (m: number) => Math.floor(Math.random() * m);
+      const p = `pu${n++}`;
+      const comps: C[] = [createComponentInstance('clock' as never, 0, 0, 'clk', `${p}_clk`)];
+      const pool = ['switch', 'switch', 'flipFlopT', 'vcc', 'gnd', 'probe', 'led'];
+      for (let q = 0; q < 6; q++) {
+        let c = createComponentInstance(pool[rnd(pool.length)] as never, 1200 + 400 * q, 800, undefined, `${p}_c${q}`);
+        if (c.type === 'switch') c = { ...c, state: { ...c.state, on: rnd(2) === 1 } };
+        comps.push(c);
+      }
+      // (last: its inputs read the parts above)
+      comps.push(placeTtlPins(createComponentInstance(`ttl${chip.id}` as never, 800, 400, undefined, `${p}_chip`)));
+      // (inputs left open now and then: a pulled-up pin then reads 1)
+      const name = `${p} [ttl${chip.id}]`;
+      pullCases.push(name);
+      runCase(name, comps, wireRandomly(p, comps, true), 24);
+    }
+}
+
+/**
  * RGB videos wired by hand (A-1c-5b), so pixels get painted and reset (random wiring rarely gives defined coordinates and
  * WE at a clock edge): a counter steps X on every rising clock edge, another steps Y at half the rate (a T flip-flop
  * halves the clock), a third counts the data; WE held at 1 or toggling, RST off or toggling at a quarter of the rate,
@@ -1775,6 +1915,8 @@ const uartCases: string[] = [];
 const IC_DEFS = Number(process.env.KERNEL_DIFF_IC_DEFS ?? 60);
 const IC_FUZZ = Number(process.env.KERNEL_DIFF_IC ?? 400);
 const IC_PURE_DEFS = Number(process.env.KERNEL_DIFF_IC_PURE ?? 40);
+const icPureFails: string[] = [];
+let icPureChecks = 0;
 const IC_FLIPS = Number(process.env.KERNEL_DIFF_IC_FLIPS ?? 60);
 {
   const g = globalThis as { localStorage?: unknown };
@@ -1890,6 +2032,39 @@ const IC_FLIPS = Number(process.env.KERNEL_DIFF_IC_FLIPS ?? 60);
     registerSubcircuit(def);
     pureDefs.push(def);
     defs.push(def);
+  }
+  // The pure ICs depend on their input ports alone: an evaluation that goes on from the inner state of the evaluations
+  // before gives what a fresh one gives; an output port keeps its bits when an input port it does not list in its
+  // pureDeps changes (the fast order and the kernel trust both)
+  resetDet(335000);
+  for (const def of pureDefs) {
+    const rnd = (n: number) => Math.floor(Math.random() * n);
+    const inPorts = def.ports.filter((p) => p.type === 'input');
+    const widths = inPorts.map((p) => subcircuitPortWidth(def, p));
+    const deps = subcircuitPureDeps(def);
+    if (!deps) {
+      icPureFails.push(`${def.name}: pure but no pureDeps`);
+      continue;
+    }
+    const value = (): SignalValue => (rnd(10) === 0 ? (['X', 'Z', 'E'] as const)[rnd(3)] : (rnd(2) as 0 | 1));
+    const vector = () => widths.map((w) => Array.from({ length: w }, value));
+    let previous: ReturnType<typeof evaluateSubcircuitStateful>['internal'] | undefined;
+    for (let t = 0; t < 24; t++) {
+      icPureChecks++;
+      const v = vector();
+      const warm = evaluateSubcircuitStateful(def, v, previous);
+      previous = warm.internal;
+      const fresh = evaluateSubcircuitStateful(def, v);
+      if (JSON.stringify(warm.outputs) !== JSON.stringify(fresh.outputs)) icPureFails.push(`${def.name}: after earlier inputs ${JSON.stringify(warm.outputs)}, fresh ${JSON.stringify(fresh.outputs)} (inputs ${JSON.stringify(v)})`);
+      const i = rnd(Math.max(1, inPorts.length));
+      if (inPorts.length === 0) continue;
+      const u = v.map((bits, j) => (j === i ? bits.map(() => value()) : bits));
+      const changed = evaluateSubcircuitStateful(def, u);
+      deps.forEach((d, o) => {
+        if (!d.includes(i) && JSON.stringify(changed.outputs[o]) !== JSON.stringify(fresh.outputs[o]))
+          icPureFails.push(`${def.name}: output ${o} changes with input ${i}, which its pureDeps ${JSON.stringify(d)} leave out`);
+      });
+    }
   }
   for (let k = 0; k < IC_FUZZ; k++) {
     resetDet(320000 + k);
@@ -2375,6 +2550,41 @@ const fastPathHits = new Map<string, number>();
     }
 }
 
+// The range check's compute on every A of 1 to 6 bits against the bounds as numbers (two's complement in signed mode,
+// the bounds read at the width), each undefined or E bit giving x or E
+const rangeFails: string[] = [];
+{
+  resetDet(279000);
+  const rnd = (m: number) => Math.floor(Math.random() * m);
+  const def = getPart('rangeCheck')!;
+  for (let w = 1; w <= 6; w++)
+    for (const mode of ['signed', 'unsigned'] as const)
+      for (let t = 0; t < 40; t++) {
+        const lo = rnd(200) - 100;
+        const hi = t % 7 === 0 ? lo : rnd(200) - 100;
+        const comp = { ...configureArithPins(createComponentInstance('rangeCheck' as never, 0, 0), { width: w }), state: { arithMode: mode, rangeLo: lo, rangeHi: hi } } as C;
+        const m = 2 ** w;
+        const at = (n: number) => {
+          const p = ((n % m) + m) % m;
+          return mode === 'signed' && p >= m / 2 ? p - m : p;
+        };
+        for (let a = 0; a < m; a++) {
+          const bits: SignalValue[] = Array.from({ length: w }, (_, i) => ((a >> i) & 1) as 0 | 1);
+          const want = at(lo) <= at(a) && at(a) <= at(hi) ? 1 : 0;
+          const out: SignalValue[] = [];
+          def.simulate!(comp, { readBits: () => bits, setBitsOut: (_i: number, b: SignalValue[]) => out.push(...b) } as never);
+          if (out[0] !== want) rangeFails.push(`w${w} ${mode} [${lo}, ${hi}] A=${a}: ${out[0]}, want ${want}`);
+        }
+        for (const bad of ['X', 'Z', 'E'] as const) {
+          const bits: SignalValue[] = Array.from({ length: w }, () => rnd(2) as 0 | 1);
+          bits[rnd(w)] = bad;
+          const out: SignalValue[] = [];
+          def.simulate!(comp, { readBits: () => bits, setBitsOut: (_i: number, b: SignalValue[]) => out.push(...b) } as never);
+          if (out[0] !== (bad === 'E' ? 'E' : 'X')) rangeFails.push(`w${w} ${mode} an ${bad} bit: ${out[0]}`);
+        }
+      }
+}
+
 const ran = total - unsupported.length - loops;
 console.log(
   `${total} circuits: ${ran} on the kernel, ${loops} with a loop of pure parts (fast mode runs unit delay), ${unsupported.length} not supported; ` +
@@ -2405,6 +2615,14 @@ for (const [group, cases] of [['dip', dipCases], ['steady sources', steadyCases]
   const n = unsupported.filter((u) => xinCases.includes(u)).length;
   if (n > 0) {
     console.log(`  xin: ${n} of ${xinCases.length} circuits not supported`);
+    process.exitCode = 1;
+  }
+}
+// Pull resistors and pulled pins run on the kernel: their circuits must all reach it
+{
+  const n = unsupported.filter((u) => pullCases.includes(u)).length;
+  if (n > 0) {
+    console.log(`  pull: ${n} of ${pullCases.length} circuits not supported`);
     process.exitCode = 1;
   }
 }
@@ -2461,6 +2679,16 @@ for (const [group, cases] of [['dip', dipCases], ['steady sources', steadyCases]
   console.log(`  HDL (Verilog, VHDL): ${compactHdl} circuits, ${compactHdlMismatch.length} differ from the full-size parts`);
   for (const m of compactHdlMismatch.slice(0, 10)) console.log(`  COMPACT HDL DIFF ${m}`);
   if (n > 0 || compactMismatch.length > 0 || compactHdlMismatch.length > 0) process.exitCode = 1;
+}
+{
+  console.log(`pure ICs: ${icPureChecks} evaluations, ${icPureFails.length} depend on more than their inputs or their pureDeps`);
+  for (const f of icPureFails.slice(0, 10)) console.log(`  IC PURE ${f}`);
+  if (icPureFails.length > 0 || icPureChecks === 0) process.exitCode = 1;
+}
+{
+  console.log(`range check: ${rangeFails.length} wrong outputs`);
+  for (const f of rangeFails.slice(0, 10)) console.log(`  RANGE ${f}`);
+  if (rangeFails.length > 0) process.exitCode = 1;
 }
 // The arithmetic fast paths: every width takes defined operands and gives what compute gives
 {
