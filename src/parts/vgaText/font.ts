@@ -8,6 +8,11 @@
 //   0x90-0x9A   single box-drawing lines: ─ │ ┌ ┐ └ ┘ ├ ┤ ┬ ┴ ┼
 //   0x9B-0x9D   shades: light, medium, dark
 //   0x9E        bullet (a 3 x 3 dot)
+//   0xA0-0xFF   ISO-8859-9 (Latin-5, Turkish): Latin-1 but for six codes that hold the Turkish letters Latin-1 lacks
+//               (0xD0 Ğ, 0xDD İ, 0xDE Ş, 0xF0 ğ, 0xFD ı, 0xFE ş in place of Ð, Ý, Þ, ð, ý, þ); ç Ç ö Ö ü Ü are where
+//               Latin-1 has them (0xE7 0xC7 0xF6 0xD6 0xFC 0xDC). 0xA0 (no-break space) is blank. An accented
+//               capital is drawn 5 rows high (rows 2-6) under its accent (rows 0-1), as a lower-case letter is; a
+//               cedilla takes row 7.
 // Every other code is blank. The 8 x 16 font is this one with every row shown twice (as VGA doubled the 8-line
 // font in its 200-line modes).
 
@@ -110,6 +115,102 @@ const GLYPHS: string[] = [
   '..... ..... .#... #.#.# ...#.',
 ];
 
+// ISO-8859-9 (0xA1-0xFF), rows 0-7 as GLYPHS has them. Accented letters are an accent (rows 0-1) over a base letter
+// (rows 2-6, or 2-7 with a descender)
+const ACCENT: Record<string, string> = {
+  grave: '.#... ..#..',
+  acute: '...#. ..#..',
+  circ: '..#.. .#.#.',
+  tilde: '.##.# #.##.',
+  diaer: '.#.#. .....',
+  ring: '.###. .#.#.',
+  breve: '.#.#. ..#..',
+  dot: '..#.. .....',
+};
+const BASE: Record<string, string> = {
+  A: '.###. #...# ##### #...# #...#',
+  E: '##### #.... ####. #.... #####',
+  I: '.###. ..#.. ..#.. ..#.. .###.',
+  N: '#...# ##..# #.#.# #..## #...#',
+  O: '.###. #...# #...# #...# .###.',
+  U: '#...# #...# #...# #...# .###.',
+  G: '.###. #.... #.### #...# .###.',
+  a: '.###. ....# .#### #...# .####',
+  e: '.###. #...# ##### #.... .###.',
+  i: '.##.. ..#.. ..#.. ..#.. .###.',
+  g: '.#### #...# #...# .#### ....# .###.',
+  n: '#.##. ##..# #...# #...# #...#',
+  o: '.###. #...# #...# #...# .###.',
+  u: '#...# #...# #...# #..## .##.#',
+  y: '#...# #...# #...# .#### ....# .###.',
+};
+const CEDILLA = '..#..';
+const LATIN5: Record<number, string> = {
+  0xa1: '..#.. ..... ..#.. ..#.. ..#.. ..#.. ..#..',
+  0xa2: '..#.. .###. #.#.. #.#.. #.#.. .###. ..#..',
+  0xa3: '..##. .#..# .#... ###.. .#... .#..# #.##.',
+  0xa4: '..... #...# .###. .#.#. .###. #...#',
+  0xa5: '#...# .#.#. ..#.. ##### ..#.. ##### ..#..',
+  0xa6: '..#.. ..#.. ..#.. ..... ..#.. ..#.. ..#..',
+  0xa7: '.###. #.... .##.. .#.#. ..##. ....# .###.',
+  0xa8: '.#.#.',
+  0xa9: '.###. #...# #.#.# ##..# #.#.# #...# .###.',
+  0xaa: '.###. ....# .#### #...# .#### ..... #####',
+  0xab: '..... ..#.# .#.#. #.#.. .#.#. ..#.#',
+  0xac: '..... ..... ##### ....# ....#',
+  0xad: '..... ..... ..... .###.',
+  0xae: '.###. #...# ###.# ##..# ###.# #...# .###.',
+  0xaf: '#####',
+  0xb0: '.##.. #..#. .##..',
+  0xb1: '..#.. ..#.. ##### ..#.. ..#.. ..... #####',
+  0xb2: '.##.. ...#. ..#.. .#... .###.',
+  0xb3: '###.. ...#. .##.. ...#. ###..',
+  0xb4: '...#. ..#..',
+  0xb5: '..... ..... #...# #...# #...# ##..# #.##. #....',
+  0xb6: '.#### ##.#. ##.#. .##.# ..#.# ..#.# ..#.#',
+  0xb7: '..... ..... ..... ..#..',
+  0xb8: '..... ..... ..... ..... ..... ..... ..#.. .##..',
+  0xb9: '.#... ##... .#... .#... ###..',
+  0xba: '.###. #...# #...# #...# .###. ..... #####',
+  0xbb: '..... #.#.. .#.#. ..#.# .#.#. #.#..',
+  0xbc: '#.... #.... #..#. ..#.. .#.#. #.### ...#.',
+  0xbd: '#.... #.... #..#. ..#.. .##.. #..#. ..##.',
+  0xbe: '##... .#... ##.#. ..#.. .#.#. #.### ...#.',
+  0xbf: '..#.. ..... ..#.. .#... #.... #...# .###.',
+  0xc6: '.#### #.#.. #.#.. ##### #.#.. #.#.. #.###',
+  0xc7: `.###. #...# #.... #.... #.... #...# .###. ${CEDILLA}`,
+  0xd7: '..... #...# .#.#. ..#.. .#.#. #...#',
+  0xd8: '.###. #..## #.#.# #.#.# #.#.# ##..# .###.',
+  0xde: `.#### #.... #.... .###. ....# ....# ####. ${CEDILLA}`,
+  0xdf: '.###. #...# #..#. #.#.. #..#. #...# #.##.',
+  0xe6: '..... ..... ##.#. ..#.# ##### #.#.. .#.##',
+  0xe7: `..... ..... .###. #.... #.... #...# .###. ${CEDILLA}`,
+  0xf7: '..... ..#.. ..... ##### ..... ..#..',
+  0xf8: '..... ..... .###. #..## #.#.# ##..# .###.',
+  0xfd: `..... ..... ${BASE.i}`,
+  0xfe: `..... ..... .###. #.... .###. ....# ####. ${CEDILLA}`,
+};
+// The accented letters: [first code, base, accents in code order]
+const ACCENTED: [number, string, string[]][] = [
+  [0xc0, 'A', ['grave', 'acute', 'circ', 'tilde', 'diaer', 'ring']],
+  [0xc8, 'E', ['grave', 'acute', 'circ', 'diaer']],
+  [0xcc, 'I', ['grave', 'acute', 'circ', 'diaer']],
+  [0xd0, 'G', ['breve']],
+  [0xd1, 'N', ['tilde']],
+  [0xd2, 'O', ['grave', 'acute', 'circ', 'tilde', 'diaer']],
+  [0xd9, 'U', ['grave', 'acute', 'circ', 'diaer']],
+  [0xdd, 'I', ['dot']],
+  [0xe0, 'a', ['grave', 'acute', 'circ', 'tilde', 'diaer', 'ring']],
+  [0xe8, 'e', ['grave', 'acute', 'circ', 'diaer']],
+  [0xec, 'i', ['grave', 'acute', 'circ', 'diaer']],
+  [0xf0, 'g', ['breve']],
+  [0xf1, 'n', ['tilde']],
+  [0xf2, 'o', ['grave', 'acute', 'circ', 'tilde', 'diaer']],
+  [0xf9, 'u', ['grave', 'acute', 'circ', 'diaer']],
+  [0xff, 'y', ['diaer']],
+];
+for (const [first, base, accents] of ACCENTED) accents.forEach((a, i) => (LATIN5[first + i] = `${ACCENT[a]} ${BASE[base]}`));
+
 /** The font: 8 bytes per character code */
 export const FONT_8X8: Uint8Array = (() => {
   const f = new Uint8Array(256 * 8);
@@ -122,6 +223,14 @@ export const FONT_8X8: Uint8Array = (() => {
         f[(0x20 + i) * 8 + y] = b;
       });
   });
+  for (const [code, g] of Object.entries(LATIN5))
+    g.split(' ')
+      .filter((r) => r.length === 5)
+      .forEach((row, y) => {
+        let b = 0;
+        for (let c = 0; c < 5; c++) if (row[c] === '#') b |= 1 << (6 - c);
+        f[Number(code) * 8 + y] = b;
+      });
   const set = (ch: number, rows: (y: number) => number) => {
     for (let y = 0; y < 8; y++) f[ch * 8 + y] = rows(y) & 255;
   };
