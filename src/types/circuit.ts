@@ -401,6 +401,13 @@ export interface CircuitComponentInstance {
     videoCustom?: boolean;
     /** RGB video: the image, 0xRRGGBB per pixel (index y * width + x) in pages of 1024; unset page / pixel = black */
     videoPages?: Record<string, number[]>;
+    /** RGB video: frame latch on (an FR input; unset = off, the screen shows the painted image as it is drawn) */
+    videoFrameLatch?: boolean;
+    /** RGB video with the frame latch, set by the simulator: the image copied at the last rising FR edge (it shares
+     * the pages of videoPages, which are copy on write; null = black). Not saved: unset shows videoPages */
+    videoShown?: Record<string, number[]> | null;
+    /** RGB video with the frame latch: last level seen on FR (only a 0 -> 1 change is an edge) */
+    lastFr?: SignalValue;
     /** RGB video, set by the simulator: the X, Y and data values last read (-1 = undefined), for the cursor */
     videoX?: number;
     videoY?: number;

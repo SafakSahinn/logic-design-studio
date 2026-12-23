@@ -144,6 +144,8 @@ export interface VideoConfig {
   width: number;
   height: number;
   scale: number;
+  /** Frame latch: an FR input whose rising edge copies the painted image to the shown one (off by default) */
+  frame: boolean;
 }
 
 export function getVideoConfig(comp: CircuitComponentInstance): VideoConfig {
@@ -155,6 +157,7 @@ export function getVideoConfig(comp: CircuitComponentInstance): VideoConfig {
     width: clampRange(st.videoWidth ?? 128, VIDEO_SIZE_MIN, VIDEO_SIZE_MAX),
     height: clampRange(st.videoHeight ?? 128, VIDEO_SIZE_MIN, VIDEO_SIZE_MAX),
     scale: clampRange(st.videoScale ?? 2, 1, VIDEO_SCALE_MAX),
+    frame: st.videoFrameLatch === true,
   };
 }
 
@@ -171,12 +174,14 @@ function videoPinWidth(key: string, cfg: VideoConfig): number {
 }
 
 const VIDEO_PIN_KEYS = ['rst', 'clk', 'we', 'x', 'y', 'data'];
-const VIDEO_PIN_LABELS: Record<string, string> = { rst: 'RST', clk: 'CLK', we: 'WE', x: 'X', y: 'Y', data: 'DATA' };
+const VIDEO_PIN_LABELS: Record<string, string> = { rst: 'RST', clk: 'CLK', we: 'WE', x: 'X', y: 'Y', data: 'DATA', fr: 'FR' };
+/** The pin keys of a configuration: FR comes last (after DATA) so the other pins keep their indices */
+const videoPinKeys = (cfg: VideoConfig): string[] => (cfg.frame ? [...VIDEO_PIN_KEYS, 'fr'] : VIDEO_PIN_KEYS);
 
 /**
  * Body size and pin points (unrotated, from the top-left corner). Bounds (-30, -bh, bw, bh) with
  * bw = max(scale * width + 14, 100), bh = max(scale * height + 14, 20), pins on the bottom edge at x = 0, 10, 20,
- * 40, 50, 60. Ours is twice that, rounded up to twice the grid like the terminal (corners stay on the grid when
+ * 40, 50, 60, and the frame latch's FR (ours) in the free slot at 30. Ours is twice that, rounded up to twice the grid like the terminal (corners stay on the grid when
  * rotated); the screen sits 14 from the top-left corner.
  */
 export function videoGeometry(cfg: VideoConfig): { width: number; height: number; pins: Record<string, { x: number; y: number }> } {
@@ -185,7 +190,7 @@ export function videoGeometry(cfg: VideoConfig): { width: number; height: number
   const width = Math.ceil((2 * bw) / 20) * 20;
   const height = Math.ceil((2 * bh) / 20) * 20;
   const at = (x: number) => ({ x: 60 + 2 * x, y: height });
-  return { width, height, pins: { rst: at(0), clk: at(10), we: at(20), x: at(40), y: at(50), data: at(60) } };
+  return { width, height, pins: { rst: at(0), clk: at(10), we: at(20), x: at(40), y: at(50), data: at(60), fr: at(30) } };
 }
 
 type DefaultPin = { id: string; name: string; type: 'input'; relX: number; relY: number; width?: number };
@@ -232,10 +237,22 @@ export function videoWrite(comp: CircuitComponentInstance, i: number, rgb: numbe
 }
 
 /**
+ * The image the screen shows: with the frame latch on, the copy taken at the last rising FR edge (null = a black
+ * one); before the first edge (a new part, a loaded file: the shown image is not saved) the painted image itself
+ */
+export function videoShownPages(comp: CircuitComponentInstance): Record<string, number[]> | undefined {
+  const shown = comp.state.videoShown;
+  if (comp.state.videoFrameLatch !== true || shown === undefined) return comp.state.videoPages;
+  return shown ?? undefined;
+}
+
+/**
  * New RGB video settings; pins keep their ids, X / Y / DATA take the new widths. A new size starts a new image the
  * way a resize does (black, the old image drawn at the top-left corner, so pixels inside both sizes
  * stay) and forgets the previous clock level (the new State's lastClock is null: its next run counts as an edge).
- * Colour, reset, cursor and scale leave the image alone (pixels are stored as colours). The pins are not placed: the
+ * Colour, reset, cursor and scale leave the image alone (pixels are stored as colours). Turning the frame latch on
+ * adds the FR pin, turning it off takes it away; either way the shown image and the last FR level are forgotten (the
+ * screen shows the painted image until the next rising FR edge). The pins are not placed: the
  * caller places them (updatePinPositions, or the attribute panel after an edit).
  */
 export function configureVideoPins(comp: CircuitComponentInstance, patch: Partial<VideoConfig>): CircuitComponentInstance {
@@ -253,7 +270,11 @@ export function configureVideoPins(comp: CircuitComponentInstance, patch: Partia
     videoHeight: cfg.height,
     videoScale: cfg.scale,
   };
+  // the key only when the latch is or was ever on: files without it keep exactly the state they had
+  if (cfg.frame || 'videoFrameLatch' in comp.state) state.videoFrameLatch = cfg.frame ? true : undefined;
+  if (cfg.frame !== old.frame) state = { ...state, videoShown: undefined, lastFr: undefined };
   if (cfg.width !== old.width || cfg.height !== old.height) {
+    if (cfg.frame) state = { ...state, videoShown: undefined };
     const pages: Record<string, number[]> = {};
     for (const [k, page] of Object.entries(comp.state.videoPages ?? {})) {
       page.forEach((rgb, j) => {
@@ -271,7 +292,7 @@ export function configureVideoPins(comp: CircuitComponentInstance, patch: Partia
   }
   const oldPins = new Map<string, CircuitPin>();
   for (const p of comp.inputs) oldPins.set(videoPinKey(comp, p), p);
-  const inputs = VIDEO_PIN_KEYS.map((key) => {
+  const inputs = videoPinKeys(cfg).map((key) => {
     const prev = oldPins.get(key);
     const base = prev ?? newPin(comp, key, VIDEO_PIN_LABELS[key], 'input');
     return { ...pinWithWidth(base, videoPinWidth(key, cfg)), name: VIDEO_PIN_LABELS[key] };

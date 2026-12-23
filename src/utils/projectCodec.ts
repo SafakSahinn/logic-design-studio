@@ -77,8 +77,12 @@ export function decodeVideoPage(text: string): number[] | undefined {
 
 const isPageMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** JSON.stringify replacer for project data: RGB Video pages are written as page strings */
+/**
+ * JSON.stringify replacer for project data: RGB Video pages are written as page strings; the frame latch's shown
+ * image is left out (a run state: a loaded screen shows its painted image until the next FR edge)
+ */
 export function projectReplacer(key: string, value: unknown): unknown {
+  if (key === 'videoShown') return undefined;
   if (key !== 'videoPages' || !isPageMap(value)) return value;
   const out: Record<string, unknown> = {};
   for (const [k, page] of Object.entries(value)) out[k] = Array.isArray(page) ? encodeVideoPage(page as number[]) : page;

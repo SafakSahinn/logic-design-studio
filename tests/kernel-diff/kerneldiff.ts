@@ -429,6 +429,7 @@ const A1C_GROUPS: {
         color: models.length > 0 && rnd(3) !== 0 ? pick(models).id : pick(VIDEO_COLOR_MODELS).id,
         reset: pick(['async', 'sync'] as const),
         cursor: rnd(2) === 0,
+        frame: rnd(2) === 0,
       });
       const st = { ...c.state };
       // Now and then a painted screen, a reset one (undefined pages), stored coordinates, data and a clock level
@@ -440,6 +441,11 @@ const A1C_GROUPS: {
         st.videoData = rnd(9) - 1;
       }
       if (rnd(4) === 0) st.lastClk = pick([0, 1, 'X', 'E'] as SignalValue[]);
+      // With the frame latch, now and then a stored FR level and a shown image (the painted one, a black one, another)
+      if (st.videoFrameLatch) {
+        if (rnd(3) === 0) st.lastFr = pick([0, 1, 'X', 'Z'] as SignalValue[]);
+        if (rnd(3) === 0) st.videoShown = pick([st.videoPages ?? null, null, { 0: Array.from({ length: VIDEO_PAGE_SIZE }, () => rnd(2 ** 24)) }]);
+      }
       return updatePinPositions({ ...c, state: st });
     },
     // 1 to 5 bits (the coordinates), 7 and 8 (the palettes), 3 and 4 (the small colour models), 12 to 24 now and then
@@ -1437,6 +1443,55 @@ const pullCases: string[] = [];
             link(cr, q(cr), dots, 1);
             runCase(`${p} ${sw}x${sh} ${reset}${resets ? ' rst' : ''}${toggles ? ' we-toggles' : ''} ${color} [rgbVideo]`, comps, wires, 32);
           }
+}
+
+/**
+ * The RGB video's frame latch wired by hand (vf*): the same 4x4 painter, with FR on the clock, on the slower T flip-flop
+ * (a frame every few pixels), on the slowest one, or unwired (never an edge); RST open or toggling, both reset kinds.
+ */
+{
+  let n = 0;
+  for (const reset of ['async', 'sync'] as const)
+    for (const resets of [false, true])
+      for (const fr of ['clk', 't1', 't2', 'open'] as const) {
+        resetDet(275500 + n);
+        const p = `vf${n++}`;
+        const at = (type: string, i: number) => createComponentInstance(type as never, 800 + 400 * i, 400, undefined, `${p}_${type}${i}`);
+        const clk = at('clock', 0);
+        const vcc = at('vcc', 1);
+        const gnd = at('gnd', 2);
+        const t1 = at('flipFlopT', 3);
+        const t2 = at('flipFlopT', 4);
+        const cx = configureMemPins(at('counter', 5), { width: 2 });
+        const cy = configureMemPins(at('counter', 6), { width: 2 });
+        const cd = configureMemPins(at('counter', 7), { width: 24 });
+        const video = updatePinPositions(configureVideoPins(at('rgbVideo', 8), { width: 4, height: 4, reset, frame: true }));
+        const comps = [clk, vcc, gnd, t1, t2, cx, cy, cd, video];
+        const wires: W[] = [];
+        const link = (from: C, o: number, to: C, i: number) =>
+          wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 } as W);
+        const q = (c: C) => c.outputs.findIndex((o) => (o.width ?? 1) === Math.max(...c.outputs.map((x) => x.width ?? 1)));
+        link(vcc, 0, t1, 0);
+        link(clk, 0, t1, 1);
+        link(vcc, 0, t2, 0);
+        link(t1, 0, t2, 1);
+        for (const [c, ck] of [[cx, clk], [cy, t1], [cd, clk]] as const) {
+          link(ck, 0, c, 1);
+          link(gnd, 0, c, 2);
+          link(gnd, 0, c, 3);
+          link(vcc, 0, c, 4);
+          link(vcc, 0, c, 5);
+        }
+        const vin = (key: string) => video.inputs.findIndex((x) => videoPinKey(video, x) === key);
+        link(resets ? t2 : gnd, 0, video, vin('rst'));
+        link(clk, 0, video, vin('clk'));
+        link(vcc, 0, video, vin('we'));
+        link(cx, q(cx), video, vin('x'));
+        link(cy, q(cy), video, vin('y'));
+        link(cd, q(cd), video, vin('data'));
+        if (fr !== 'open') link(fr === 'clk' ? clk : fr === 't1' ? t1 : t2, 0, video, vin('fr'));
+        runCase(`${p} ${reset}${resets ? ' rst' : ''} fr=${fr} [rgbVideo frame]`, comps, wires, 48);
+      }
 }
 
 /**
