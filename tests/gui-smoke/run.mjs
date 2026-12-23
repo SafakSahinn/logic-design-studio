@@ -205,8 +205,10 @@ try {
     await c.send('Page.bringToFront');
     await c.send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await waiter(c.ev)(`document.querySelectorAll('svg [data-comp-id]').length > 0`, 20000);
+    const toast = await c.ev(`document.querySelector('[data-toast]')?.textContent ?? ''`);
     await sleep(1200);
     await c.ev(HELPERS);
+    return toast;
   };
   const hash = () => c.ev('window.__smokeHash()');
   const running = () => c.ev('window.__smokeRun()');
@@ -293,7 +295,11 @@ try {
     let logs = [];
     c.logs.length = 0;
     try {
-      await open(p.id, false);
+      const toast = await open(p.id, false);
+      // The load note names what the example is: a music kit only where something plays
+      const music = p.id.includes('chiptune') || p.types.includes('buzzer');
+      if (!music && /Music kit|Müzik Kiti/.test(toast)) fail(`load note calls it a music kit: ${toast}`);
+      if (toast) notes.push(`note "${toast.slice(0, 60)}"`);
       const lang = await c.ev('document.documentElement.lang');
       if (lang !== LANG) fail(`page language ${lang}`);
       const parts = await c.ev(`document.querySelectorAll('svg [data-comp-id]').length`);
