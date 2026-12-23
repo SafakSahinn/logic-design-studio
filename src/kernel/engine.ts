@@ -579,6 +579,8 @@ export class KernelEngine {
     for (let ni = 0; ni < this.nets.length; ni++) {
       for (let k = this.rdAllStart[ni]; k < this.rdAllStart[ni + 1]; k++) {
         let ci = this.rdAllPart[k];
+        // (a part that is not pure and has no evaluator is never marked: a flat IC's port shells, LEDs)
+        if (!this.kparts[ci] && this.occStart[ci] === this.occStart[ci + 1]) continue;
         if (this.kparts[ci]?.quiet?.includes(this.rdAllInput[k])) continue;
         if (banks) {
           ci = banks.leader[ci];
@@ -2293,7 +2295,7 @@ export class KernelEngine {
       this.kparts[ci] = hook.compile(this.components[ci], this.values, this.ios[ci]);
       this.writersOf = undefined;
       if (was?.flat || this.kparts[ci]?.flat) this.flatten();
-      if (was?.quiet || this.kparts[ci]?.quiet || (this.gateFast && (was?.flat || this.kparts[ci]?.flat))) this.listReaders();
+      if (was?.quiet || this.kparts[ci]?.quiet || !was !== !this.kparts[ci] || (this.gateFast && (was?.flat || this.kparts[ci]?.flat))) this.listReaders();
     }
     const candidate = !!(this.kparts[ci]?.oscillating || this.components[ci].state.oscillating);
     if (candidate !== this.oscCandidates.includes(ci)) this.listOscCandidates();
