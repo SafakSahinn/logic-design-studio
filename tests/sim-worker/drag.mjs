@@ -318,11 +318,23 @@ async function runMode(worker, port) {
     await click(await at('dg_ak', 70, 6));
     await sleep(300);
     const sk = await stats();
-    for (const ch of 'Hello') await timed('asciiKeyboard', 'rak', ch.charCodeAt(0), () => typeChar(ch));
+    // (40 ms apart at least: keys closer than a frame are one in the page's own run loop, which takes a frame's
+    // inputs before its clock ticks, so the second one finds the strobe still set)
+    for (const ch of 'Hello') {
+      await timed('asciiKeyboard', 'rak', ch.charCodeAt(0), () => typeChar(ch));
+      await sleep(40);
+    }
     out.asciiKey = await pv('rak');
     expect('asciiKeyboard', out.asciiKey === String('o'.charCodeAt(0)), out.asciiKey);
     expect('asciiKeyCount', (await untilPv('cak', 5, 2000)) >= 0, await pv('cak'));
     expect('asciiKeyIc', (await untilPv('nkic', 5, 2000)) >= 0 && (await untilPv('kic', 'o'.charCodeAt(0), 2000)) >= 0, [await pv('nkic'), await pv('kic')]);
+    // keys 40 ms apart (a frame or two: the page has not shown the strobe cleared yet when the worker runs), the same
+    // key twice among them: each one a strobe pulse
+    for (const ch of 'abbacddc') {
+      await typeChar(ch);
+      await sleep(40);
+    }
+    expect('asciiKeyFast', (await untilPv('cak', 13, 2000)) >= 0 && (await untilPv('nkic', 13, 2000)) >= 0, [await pv('cak'), await pv('nkic')]);
     out.asciiCount = [await pv('cak'), await pv('nkic'), await pv('kic')];
     const ske = await stats();
     out.asciiEdits = ske && sk ? { input: ske.inputEdits - sk.inputEdits, full: ske.fullEdits - sk.fullEdits, why: ske.fullWhy } : null;
@@ -348,7 +360,8 @@ async function runMode(worker, port) {
     await c.ev(`window.__armText('kbd_tty', ${JSON.stringify(burst)})`);
     for (const ch of burst) await typeChar(ch);
     noteLat('keyboardBurst', JSON.parse(await c.ev(`window.__wait(15000)`)));
-    out.kbdBurst = (await c.ev(`document.querySelector('[data-comp-id="kbd_tty"]')?.textContent ?? ''`)).replace(/\s+/g, ' ');
+    const ttyBurst = (await c.ev(`document.querySelector('[data-comp-id="kbd_tty"]')?.textContent ?? ''`)).replace(/\s+/g, ' ');
+    out.kbdBurst = ttyBurst.match(/Hello!.*?0123456789/)?.[0] ?? ttyBurst;
     expect('kbdBurst', out.kbdBurst.includes(burst), out.kbdBurst);
     // a key held: the first press and nine auto-repeats, then its release
     await c.ev(`window.__armText('kbd_tty', 'zzzzzzzzzz')`);
