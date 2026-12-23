@@ -281,7 +281,7 @@ import { MEDIA_CONVERT_NAMESPACE } from '../mediaConvert';
 import { TerminalWindows, openTerminalFor, openTerminalWindow as openSerialTerminalWindow, TERMINAL_NAMESPACE } from '../terminal';
 import { MediaConvertDialog } from '../mediaConvert/ui/MediaConvertDialog';
 import { PREFERENCES_NAMESPACE, usePreference } from '../preferences';
-import { SimWorkerSession, noteInputRun, simWorkerAvailable } from '../simWorker/client';
+import { SimWorkerSession, noteInputRun, savedLists, simWorkerAvailable } from '../simWorker/client';
 import { PreferencesDialog } from '../preferences/ui/PreferencesDialog';
 import type { IsaModel } from '../isa';
 import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iImageResult } from '../rv32iProgram/load';
@@ -946,7 +946,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // into its running circuit as an input (simWorker/client.ts noteInputRun)
   const runInputSim = (prev: CircuitComponentInstance[], comps: CircuitComponentInstance[], ws: CircuitWire[]) => {
     const sim = runSim(comps, ws);
-    noteInputRun({ components: prev, wires: ws }, { components: sim.components, wires: sim.wires });
+    noteInputRun({ components: prev, wires: ws }, comps, { components: sim.components, wires: sim.wires });
     return sim;
   };
   const runSimRecorded = (comps: CircuitComponentInstance[], ws: CircuitWire[]) => {
@@ -1866,7 +1866,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       }
       // the board mappings of the sheets that still exist (FPGA map dialog, .circ boardmap)
       const fpga = readSheetMappings(snap.fpgaMappings, snap.sheets.map((s) => s.id));
-      const data = { ...snap, fpgaMappings: fpga, timestamp: Date.now() };
+      // (while the worker runs the clock: the last snapshot whose ICs' insides are of its time)
+      const data = { ...snap, ...savedLists({ components: snap.components, wires: snap.wires }), fpgaMappings: fpga, timestamp: Date.now() };
       const quota = (err: unknown) =>
         err instanceof DOMException && (err.name === 'QuotaExceededError' || err.name === 'NS_ERROR_DOM_QUOTA_REACHED');
       try {
@@ -3319,8 +3320,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   };
 
   const handleExportJSON = () => {
+    // (while the worker runs the clock: the last snapshot whose ICs' insides are of its time)
+    const saved = savedLists({ components, wires });
     const updatedSheets = sheets.map((s) =>
-      s.id === activeSheetId ? { ...s, components, wires, annotations } : s
+      s.id === activeSheetId ? { ...s, components: saved.components, wires: saved.wires, annotations } : s
     );
     const data = {
       version: '2.0',
@@ -3328,8 +3331,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       exportedAt: new Date().toISOString(),
       activeSheetId,
       sheets: updatedSheets,
-      components,
-      wires,
+      components: saved.components,
+      wires: saved.wires,
       annotations,
       // FPGA board mapping of each sheet (by sheet id)
       fpgaMappings: readSheetMappings(fpgaMappings, updatedSheets.map((s) => s.id)),
@@ -5815,6 +5818,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // running clock (new component objects every tick) reuses the last result
   const hudExpressionsCacheRef = useRef<{ key: string; value: { [outputName: string]: string } }>({ key: '', value: {} });
   const hudExpressions = useMemo(() => {
+    // (no input variable: no expression, and no key of the whole circuit built a frame)
+    const cache = hudExpressionsCacheRef.current;
+    if (!components.some(isInputVariable)) {
+      if (cache.key !== '') cache.value = {};
+      cache.key = '';
+      return cache.value;
+    }
     const pinKey = (p: { id: string; x: number; y: number }) => `${p.id}@${Math.round(p.x)},${Math.round(p.y)}`;
     const key = [
       ...components.map((c) => `${c.id}|${c.type}|${c.label}|${c.inputs.map(pinKey).join(',')}|${c.outputs.map(pinKey).join(',')}`),
@@ -5825,12 +5835,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           }`
       ),
     ].join(';');
-    const cache = hudExpressionsCacheRef.current;
     if (cache.key !== key) {
       cache.key = key;
-      cache.value = components.some(isInputVariable)
-        ? generateBooleanExpressions(components, wires)
-        : {};
+      cache.value = generateBooleanExpressions(components, wires);
     }
     return cache.value;
   }, [components, wires]);

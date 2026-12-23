@@ -60,7 +60,14 @@ node tests/gui-perf/run.mjs --cpu-load=8       # 8 busy-loop processes during th
 node tests/gui-perf/run.mjs --port=9371 --warmup=3000 --measure=8000 --keep-profile
 node tests/gui-perf/run.mjs --electron-args="--js-flags=--max-semi-space-size=32"   # extra Electron / Chromium switches
 node tests/gui-perf/run.mjs --sim-worker            # the clock in the simulation worker (Preferences > Performance); no stuck check
+node tests/gui-perf/run.mjs --trace --trace-categories=devtools.timeline,disabled-by-default-devtools.timeline,blink,v8
 ```
+
+With `--sim-worker` the worker's exact clock rate is reported too (`worker … kHz exact`: the clock steps its snapshots
+carry), next to the status bar's rounded note. `--trace` lists the main thread's time by top-level event, by named
+step inside them and by each event's self time; `--trace-categories` widens the timeline (with `blink` the self time
+shows, for example, the wire layer's `CanvasRenderingContext2D::FinalizeFrame`). The worker's own time split (kernel,
+hand-out, delta, structured clone per snapshot) is measured without the GUI by `node tests/sim-worker/speed.mjs`.
 
 Each game also reports the renderer's CPU time a second (`Performance.getMetrics`): its main thread, the whole
 process, and the script, style and layout parts. A main thread near 1000 ms/s means the page, not the machine, sets

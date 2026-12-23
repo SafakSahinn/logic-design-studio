@@ -94,6 +94,7 @@ const hr = () => Number(process.hrtime.bigint()) / 1e6;
   let page = structuredClone(start);
   let mirror = { lists: page, seq: 0, steps: 0 };
   let snapshots = 0;
+  let lean = 0;
   const runUntil = (t: number) => {
     while (now < t) {
       now = Math.min(t, now + 16);
@@ -110,6 +111,8 @@ const hr = () => Number(process.hrtime.bigint()) / 1e6;
         page = applyLists(page, m.delta);
         mirror = { lists: page, seq: m.seq, steps: m.steps };
         snapshots++;
+        // (a snapshot with no IC's inside: the CPU's ICs are quiet, innerSync.ts)
+        if (m.seq > 1 && !m.delta.parts.some((d) => d.ic)) lean++;
         send({ type: 'ack', epoch, seq: m.seq });
       }
     }
@@ -148,6 +151,7 @@ const hr = () => Number(process.hrtime.bigint()) / 1e6;
   );
   check(loop.steps >= 2 * HZ * 0.15 - 2, `loop: ${loop.steps} steps in 150 ms of virtual time at 1 MHz`);
   check(snapshots > 5, `loop: ${snapshots} snapshots`);
+  check(lean > 0, `loop: ${lean} snapshots without the quiet ICs' insides`);
   check(loop.inputEdits === 4 && loop.fullEdits === 0, `loop: the button presses went in as inputs (${loop.inputEdits} inputs, ${loop.fullEdits} full)`);
 
   // The reference: the clock runner stepped straight, the same presses at the same steps, each run at once
@@ -165,18 +169,33 @@ const hr = () => Number(process.hrtime.bigint()) / 1e6;
     runner.resume(ref.components, ref.wires, { timing: 'fast' });
     runner.run();
   }
-  stepTo(mirror.steps);
-  check(canon(page) === canon(ref), `loop: the page copy at step ${mirror.steps} equals the reference run`);
+  // The page's quiet ICs (simWorker/innerSync.ts) keep the inside of the last full snapshot: the run's final snapshot,
+  // on the list the page shows, gives every inside as the kernel has it now
+  const finalOf = (): { lists: CircuitLists; steps: number } => {
+    send({ type: 'final', epoch, seq: mirror.seq });
+    const f = fromWorker.splice(0).find((m) => m.type === 'final');
+    if (!f || f.type !== 'final') throw new Error('worker: no final snapshot');
+    return { lists: applyLists(mirror.lists, f.delta), steps: f.steps };
+  };
+  const quietInside = start.components.filter((c) => c.type === 'subcircuit').length;
+  let fin = finalOf();
+  stepTo(fin.steps);
+  check(canon(fin.lists) === canon(ref), `loop: the final snapshot at step ${fin.steps} equals the reference run (${quietInside} ICs)`);
 
-  // An edit that is not an input (a label): the kernel compiles afresh from the page's lists, back at their base
+  // An edit that is not an input (a label) on a base whose quiet insides lag: the kernel goes on from where it is, the
+  // label on top (no inside goes back to an older time than its IC's outside)
   const full0 = loop.fullEdits;
-  const at = mirror.steps;
+  const at = loop.lineSteps;
   editOn({ components: page.components.map((c) => (c.id === 'rv_btn_a' ? { ...c, label: 'A2' } : c)), wires: page.wires });
   mirror = { lists: page, seq: 0, steps: at };
-  check(loop.fullEdits === full0 + 1 && loop.lineSteps === at, `loop: a label edit compiles afresh at its base (${loop.fullEdits - full0} full, step ${loop.lineSteps} / ${at})`);
+  check(loop.fullEdits === full0 + 1 && loop.lineSteps === at, `loop: a label edit goes on from the kernel's step (${loop.fullEdits - full0} full, step ${loop.lineSteps} / ${at})`);
   runUntil(170);
   check(page.components.find((c) => c.id === 'rv_btn_a')?.label === 'A2', 'loop: the label stays after the next snapshots');
   check(mirror.steps > at, `loop: the run goes on after the label edit (${mirror.steps} > ${at})`);
+  fin = finalOf();
+  stepTo(fin.steps);
+  ref = { components: ref.components.map((c) => (c.id === 'rv_btn_a' ? { ...c, label: 'A2' } : c)), wires: ref.wires };
+  check(canon(fin.lists) === canon(ref), `loop: after the label edit, the final snapshot at step ${fin.steps} equals the reference run`);
 }
 
 // ---- 3. a user-defined IC: its definition reaches the worker only in the start message -------------------------------
@@ -249,7 +268,14 @@ const hr = () => Number(process.hrtime.bigint()) / 1e6;
     }
   }
   check(loop.runs > 0 && !posted.some((m) => m.type !== 'snapshot'), `user IC: the worker ran it (${loop.runs} runs)`);
-  // The reference: the clock runner stepped straight to the same step
+  // The reference: the clock runner stepped straight to the step of the run's final snapshot (every IC's inside)
+  handleToWorker(loop, { type: 'final', epoch: 1, seq });
+  const fin = posted.splice(0).find((m) => m.type === 'final');
+  check(fin?.type === 'final', 'user IC: a final snapshot');
+  if (fin?.type === 'final') {
+    page = applyLists(page, fin.delta);
+    steps = fin.steps;
+  }
   const runner = createClockRunner();
   runner.resume(comps, wires, { timing: 'fast' });
   for (let n = 0; n < steps; n++) if (runner.tick().levelChanged) runner.run();
