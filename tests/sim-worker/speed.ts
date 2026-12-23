@@ -14,7 +14,6 @@ import { handleToWorker } from '../../src/simWorker/host';
 import type { FromWorker } from '../../src/simWorker/protocol';
 
 const [rootArg, game, secs = '5'] = process.argv.slice(2);
-if (process.env.NO_IC) (globalThis as { __noIc?: boolean }).__noIc = true;
 const root = repoRoot(rootArg);
 const sample = rv32iSample(game);
 if (!sample) throw new Error(`no sample ${game}`);
@@ -61,7 +60,8 @@ while (now() < end) {
     const c = structuredClone(x);
     t.clone += now() - s;
     bytes += JSON.stringify(x.delta).length;
-    if (process.env.DUMP && snaps === 50) {
+    // SPEED_DUMP=1: what one snapshot's delta holds, part by part
+    if (process.env.SPEED_DUMP && snaps === 50) {
       const d = x.delta;
       const sz = (v: unknown) => JSON.stringify(v ?? null).length;
       console.log(`parts ${d.parts.length} (${sz(d.parts)} B), wires ${d.wires.length} (${sz(d.wires)} B)`);
@@ -81,8 +81,3 @@ const diff = t.post - t.hand;
 console.log(`${game}: ${(loop.steps / 2 / wall).toFixed(1)} kHz, ${snaps} snapshots (${((snaps / wall) * 1000).toFixed(0)}/s), ${(bytes / Math.max(1, snaps) / 1024).toFixed(1)} KiB a delta (JSON)`);
 console.log(`  ms a second: tick ${per(t.tick)}, run ${per(t.run)}, hand ${per(t.hand)}, delta ${per(diff)}, clone ${per(t.clone)}; page apply ${per(t.apply)}`);
 console.log(`  ms a snapshot: hand ${(t.hand / snaps).toFixed(2)}, delta ${(diff / snaps).toFixed(2)}, clone ${(t.clone / snaps).toFixed(2)}`);
-// (scratch) the last delta's composition
-{
-  const last = (globalThis as { __lastDelta?: import('../../src/simWorker/delta').ListDelta }).__lastDelta;
-  void last;
-}
