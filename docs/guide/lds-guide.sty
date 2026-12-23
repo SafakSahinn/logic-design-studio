@@ -63,6 +63,7 @@
 \linespread{1.12}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{0.55em}
+\setlength{\emergencystretch}{3em}
 
 % ---- colours (app palette) -----------------------------------------------------------------------------------------
 \definecolor{ldsblue}{HTML}{2563EB}       % blue-600: selection, active menu, primary buttons
@@ -144,7 +145,7 @@
 \newcommand{\file}[1]{\texttt{\color{ldsslate}#1}}
 
 % ---- boxes in the style of the app's cards -------------------------------------------------------------------------
-\newtcolorbox{ldsbox}[3]{enhanced,breakable,colback=#1!6!white,colframe=#1!55!white,boxrule=0.6pt,arc=6pt,
+\newtcolorbox{ldsbox}[3]{enhanced,colback=#1!6!white,colframe=#1!55!white,boxrule=0.6pt,arc=6pt,
   left=10pt,right=10pt,top=6pt,bottom=6pt,borderline west={3pt}{0pt}{#1},
   fonttitle=\bfseries\small,coltitle=#1!80!black,colbacktitle=#1!6!white,title={#2\enspace #3},
   attach title to upper={\par\smallskip},before skip=0.8em,after skip=0.8em}
@@ -157,16 +158,22 @@
 \captionsetup{font={small,color=ldsmuted},labelfont={bf,color=ldsblue},labelsep=period,skip=6pt}
 \captionsetup[figure]{name=\ldsfigname}
 \newcommand{\ldsimgdir}{img/\ldslang/}
+\newlength{\ldsimgw}
 \newcommand{\ldsframe}[2][\linewidth]{%
+  \setlength{\ldsimgw}{#1}%
   \tcbox[enhanced,colback=white,colframe=ldsrule,boxrule=0.8pt,arc=5pt,boxsep=0pt,left=0pt,right=0pt,top=0pt,bottom=0pt,
-    drop fuzzy shadow=ldsmuted!45,clip upper]{\IfFileExists{#2.png}{\includegraphics[width=#1]{#2}}%
-    {\parbox[c][0.3\linewidth][c]{#1}{\centering\color{ldsred}\ttfamily missing: \detokenize{#2}}}}}
+    drop fuzzy shadow=ldsmuted!45,clip upper]{\IfFileExists{#2.png}{\includegraphics[width=\ldsimgw]{#2}}%
+    {\parbox[c][0.3\ldsimgw][c]{\ldsimgw}{\centering\color{ldsred}\ttfamily missing: \detokenize{#2}}}}}
 % \shot[width]{file}{caption}{label}: a screenshot of the language edition
 \NewDocumentCommand{\shot}{O{\linewidth} m m m}{%
   \begin{figure}[H]\centering\ldsframe[#1]{\ldsimgdir#2}\caption{#3}\label{fig:#4}\end{figure}}
-% \shotpair{file1}{file2}{caption}{label}: two screenshots side by side
+% \shotpair{file1}{file2}{caption}{label}: two screenshots side by side, top-aligned
+\newlength{\ldspairw}
 \NewDocumentCommand{\shotpair}{m m m m}{%
-  \begin{figure}[H]\centering\ldsframe[0.475\linewidth]{\ldsimgdir#1}\hfill\ldsframe[0.475\linewidth]{\ldsimgdir#2}\caption{#3}\label{fig:#4}\end{figure}}
+  \begin{figure}[H]\centering\setlength{\ldspairw}{0.47\linewidth}%
+  \begin{minipage}[t]{\ldspairw}\centering\ldsframe[\dimexpr\ldspairw-2pt\relax]{\ldsimgdir#1}\end{minipage}\hfill
+  \begin{minipage}[t]{\ldspairw}\centering\ldsframe[\dimexpr\ldspairw-2pt\relax]{\ldsimgdir#2}\end{minipage}%
+  \caption{#3}\label{fig:#4}\end{figure}}
 
 % ---- code listings ---------------------------------------------------------------------------------------------------
 \lstset{basicstyle=\ttfamily\small\color{ldsink},backgroundcolor=\color{ldspage},frame=single,rulecolor=\color{ldsrule},

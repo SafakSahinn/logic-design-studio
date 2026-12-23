@@ -120,6 +120,7 @@ export const RECIPES = [
       await h.open('half_adder');
       const a = (await h.parts()).filter((p) => /OFF|ON/.test(p.text));
       for (const s of a) await h.mouse(s.x, s.y);
+      await h.key('Escape', 'Escape', 0, 27);
       await h.sleep(1200);
       await h.shot('half-adder-on');
     },
@@ -131,7 +132,7 @@ export const RECIPES = [
       const x = await part(h, /^XOR/);
       await h.mouse(x.x, x.y);
       await h.sleep(800);
-      await h.shot('attributes', { x: 560, y: 170, width: 880, height: 440 });
+      await h.shot('attributes', { x: 600, y: 170, width: 840, height: 360 });
     },
   },
   {
@@ -172,6 +173,10 @@ export const RECIPES = [
       await h.mouse(alu.x, alu.y, { clickCount: 1 });
       await h.mouse(alu.x, alu.y, { clickCount: 2 });
       await h.sleep(1500);
+      // the chip opens on a sheet of its own: switch to that tab when the view stayed on the main circuit
+      await h.ev(`(()=>{const b=[...document.querySelectorAll('button,div[role=tab],span')].filter(e=>e.offsetParent!==null&&/ALU/.test(e.textContent||'')&&e.getBoundingClientRect().y<140&&e.getBoundingClientRect().y>100).pop();b?.click();return !!b})()`);
+      await h.sleep(1500);
+      await h.key('Escape', 'Escape', 0, 27);
       await h.fit(0.9);
       await h.shot('ic-inside');
     },
@@ -202,7 +207,8 @@ export const RECIPES = [
       await h.ev(`document.querySelector('[data-rv32i-program="fast-switch"]')?.click()`);
       await h.sleep(400);
       await h.clickSel('[data-rv32i-program="close"]');
-      await h.sleep(12000);
+      await h.fit(0.55, 30, 'largest');
+      await h.sleep(10000);
       await h.shot('game');
     },
   },

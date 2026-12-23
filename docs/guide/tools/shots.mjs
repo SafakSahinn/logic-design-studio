@@ -168,10 +168,12 @@ function helpers(session, lang) {
     },
     /** The box around every part on the canvas and the canvas box itself (CSS pixels) */
     async boxes() {
-      return ev(`(()=>{const svg=document.querySelector('svg.cursor-crosshair');const k=svg.getBoundingClientRect();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const g of svg.querySelectorAll('g.cursor-grab')){const r=g.getBoundingClientRect();if(!r.width)continue;x0=Math.min(x0,r.x);y0=Math.min(y0,r.y);x1=Math.max(x1,r.right);y1=Math.max(y1,r.bottom)}return {k:{x:k.x,y:k.y,w:k.width,h:k.height},b:{x:x0,y:y0,w:x1-x0,h:y1-y0}}})()`);
+      const pick = h.fitPick ?? 'all';
+      return ev(`(()=>{const svg=document.querySelector('svg.cursor-crosshair');const k=svg.getBoundingClientRect();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;let gs=[...svg.querySelectorAll('g.cursor-grab')];if(${JSON.stringify(pick)}==='largest'){const a=(g)=>{const r=g.getBoundingClientRect();return r.width*r.height};gs=[gs.sort((p,q)=>a(q)-a(p))[0]]}for(const g of gs){const r=g.getBoundingClientRect();if(!r.width)continue;x0=Math.min(x0,r.x);y0=Math.min(y0,r.y);x1=Math.max(x1,r.right);y1=Math.max(y1,r.bottom)}return {k:{x:k.x,y:k.y,w:k.width,h:k.height},b:{x:x0,y:y0,w:x1-x0,h:y1-y0}}})()`);
     },
     /** Pans (right-button drag on the canvas) and zooms (Ctrl + wheel) until the circuit fills `fill` of the canvas */
-    async fit(fill = 0.8, maxSteps = 30) {
+    async fit(fill = 0.8, maxSteps = 30, pick = 'all') {
+      h.fitPick = pick;
       const drag = async (dx, dy) => {
         const { k } = await h.boxes();
         const x = k.x + 12, y = k.y + k.h - 70;
@@ -196,6 +198,7 @@ function helpers(session, lang) {
       }
       await sleep(700);
       await centre();
+      h.fitPick = 'all';
       await session.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
       await sleep(400);
     },
@@ -208,12 +211,17 @@ function helpers(session, lang) {
     },
     /** Saves the page (or a clip of it, CSS pixels) as img/<lang>/<name>.png */
     async shot(name, clip) {
-      const params = { format: 'png', captureBeyondViewport: false };
-      if (clip) params.clip = { ...clip, scale: 1 };
-      const r = await session.c.send('Page.captureScreenshot', params);
+      // the whole window first: a clip given to the protocol resizes the page for the capture, and the canvas reframes
+      const r = await session.c.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+      let data = r.result.data;
+      if (clip) {
+        // cropped in the page itself (device pixels: the CSS box times the scale factor)
+        data = await ev(`(async()=>{const b=await (await fetch('data:image/png;base64,${data}')).blob();const im=await createImageBitmap(b);const f=im.width/innerWidth;const c=new OffscreenCanvas(Math.round(${clip.width}*f),Math.round(${clip.height}*f));c.getContext('2d').drawImage(im,Math.round(${clip.x}*f),Math.round(${clip.y}*f),c.width,c.height,0,0,c.width,c.height);const o=await c.convertToBlob({type:'image/png'});const u=new Uint8Array(await o.arrayBuffer());let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode(...u.subarray(i,i+0x8000));return btoa(s)})()`);
+        if (typeof data !== 'string' || data.startsWith('EXCEPTION')) throw new Error(`crop failed: ${String(data).slice(0, 200)}`);
+      }
       const dir = join(IMG, lang);
       mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, `${name}.png`), Buffer.from(r.result.data, 'base64'));
+      writeFileSync(join(dir, `${name}.png`), Buffer.from(data, 'base64'));
       console.log(`  ${lang}/${name}.png`);
     },
   };
