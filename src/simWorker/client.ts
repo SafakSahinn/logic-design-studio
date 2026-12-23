@@ -52,11 +52,12 @@ const sameLists = (a: CircuitLists, b: CircuitLists) => a.components === b.compo
  * the other parts' state changes are the page's run (on insides that may lag, innerSync.ts), which the worker's makes again
  */
 export function noteInputRun(from: CircuitLists, acted: readonly CircuitComponentInstance[], to: CircuitLists): void {
-  const ids = inputRun && sameLists(inputRun.to, from) ? inputRun.acted : new Set<string>();
+  const chained = inputRun && inputRun.to.components === from.components ? inputRun : null;
+  const ids = chained ? chained.acted : new Set<string>();
   acted.forEach((c, i) => {
     if (c !== from.components[i]) ids.add(c.id);
   });
-  inputRun = { from: inputRun && sameLists(inputRun.to, from) ? inputRun.from : from, to, acted: ids };
+  inputRun = { from: chained ? chained.from : from, to, acted: ids };
 }
 
 /** The session of the run going on */
@@ -205,14 +206,20 @@ export class SimWorkerSession {
   frame(shown: CircuitLists, now: number, show = true): void {
     if (this.ended) return;
     const w = this.waiting;
+    // (the lists an input may have acted on: those shown before, or the snapshot handed to React)
+    const handed = w?.made;
     if (w) {
       const rendered = shown.components !== w.shownBefore.components || shown.wires !== w.shownBefore.wires;
       if (!rendered && now - w.since < STUCK_MS) return;
       this.waiting = null;
       // On the snapshot (also when a change of the user's came on top of it): the worker may post the next one
-      if (w.applied || (shown.components === w.made.components && shown.wires === w.made.wires)) {
+      // (an input on the list shown before, set over the snapshot in the same render: the input goes on that list)
+      const overridden = !!inputRun && inputRun.from.components === this.mirror.lists.components && shown.components === inputRun.to.components;
+      if ((w.applied && !overridden) || (shown.components === w.made.components && shown.wires === w.made.wires)) {
         this.mirror = { lists: w.made, seq: w.snap.seq };
         if (w.snap.full) this.whole = w.made;
+        this.post({ type: 'ack', epoch: this.epoch, seq: w.snap.seq });
+      } else if (overridden) {
         this.post({ type: 'ack', epoch: this.epoch, seq: w.snap.seq });
       } else if (shown.components === this.mirror.lists.components && shown.wires === this.mirror.lists.wires) {
         // Not shown and nothing else came: shown again
@@ -224,13 +231,13 @@ export class SimWorkerSession {
     if (shown.components !== base.components || shown.wires !== base.wires) {
       const delta = diffLists(base, shown);
       const on = { epoch: this.epoch, seq: this.mirror.seq };
-      // (the run's wires may come a render after its parts: an edit of the parts alone is that input too, and the wires'
-      // values then follow as an edit of their own)
+      // (the run's wires may come a render after its parts, and the input may act on parts with wires a render older or
+      // newer: the parts decide, as the wires' values are the page's run which the kernel's makes again; a wire changed in
+      // any other way makes the edit a full one in the worker all the same)
       const input =
         !!inputRun &&
-        sameLists(inputRun.from, base) &&
-        shown.components === inputRun.to.components &&
-        (shown.wires === inputRun.to.wires || shown.wires === inputRun.from.wires);
+        (inputRun.from.components === base.components || inputRun.from.components === handed?.components) &&
+        shown.components === inputRun.to.components;
       const acted = input ? [...inputRun!.acted] : undefined;
       inputRun = null;
       this.epoch = ++epochs;
