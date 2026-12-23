@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "name": "Aralık Denetleyici (Range Check)",
+    "toolbox": "Aralık Denetleyici",
+    "badge": "∈",
+    "description": "lo ≤ A ≤ hi ise 1; iki sabit panelden girilir (lo = hi: A bir sabite eşit mi). İşaretsiz (varsayılan) ya da işaretli, veri 1-32 bit"
+  },
+  "attributes": {
+    "rangeLo": {
+      "label": "En küçük (lo)",
+      "title": "A’nın 1 veren en küçük değeri, sayı türüne göre okunur (yalnız alttaki veri bitleri sayılır: 8 bit işaretsizde -1, 255 olur)"
+    },
+    "rangeHi": {
+      "label": "En büyük (hi)",
+      "title": "A’nın 1 veren en büyük değeri, sayı türüne göre okunur (yalnız alttaki veri bitleri sayılır). lo, hi’den büyükse her A için 0"
+    }
+  },
+  "analysis": {
+    "groupDetail": "{{type}} ({{width}} bit, {{lo}}..{{hi}})"
+  }
+}

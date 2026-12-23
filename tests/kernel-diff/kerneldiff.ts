@@ -515,6 +515,22 @@ const A1C_GROUPS: {
     width: () => 1,
     extra: ['clock', 'clock', 'flipFlopT', 'counter'],
   },
+  {
+    // The range check: random bounds (now and then lo = hi, lo > hi, or past the width), signed or unsigned; a fifth of
+    // the circuits 32 bits wide
+    name: 'range',
+    types: ['rangeCheck'],
+    setup: (c, width, rnd) => {
+      c = updatePinPositions(configureArithPins(c, { width }));
+      const any = () => (rnd(8) === 0 ? rnd(2 ** 31) - 2 ** 30 : rnd(2 ** Math.min(width, 30)) - (rnd(2) ? 2 ** Math.min(width - 1, 29) : 0));
+      const lo = any();
+      const hi = rnd(5) === 0 ? lo : any();
+      return { ...c, state: { ...c.state, arithMode: rnd(2) ? 'signed' : 'unsigned', rangeLo: lo, rangeHi: hi } };
+    },
+    width: (k, rnd) => (k % 5 === 0 ? 32 : 1 + rnd(8)),
+    sameWidth: true,
+    extra: ['clock', 'counter', 'counter', 'adder'],
+  },
 ];
 const A1C_BASE = ['switch', 'switch', 'constant', 'and', 'xor', 'not', 'flipFlopD', 'flipFlopT', 'probe', 'led', 'splitter'];
 A1C_GROUPS.forEach((g, gi) => {
@@ -2490,6 +2506,41 @@ const fastPathHits = new Map<string, number>();
     }
 }
 
+// The range check's compute on every A of 1 to 6 bits against the bounds as numbers (two's complement in signed mode,
+// the bounds read at the width), each undefined or E bit giving x or E
+const rangeFails: string[] = [];
+{
+  resetDet(279000);
+  const rnd = (m: number) => Math.floor(Math.random() * m);
+  const def = getPart('rangeCheck')!;
+  for (let w = 1; w <= 6; w++)
+    for (const mode of ['signed', 'unsigned'] as const)
+      for (let t = 0; t < 40; t++) {
+        const lo = rnd(200) - 100;
+        const hi = t % 7 === 0 ? lo : rnd(200) - 100;
+        const comp = { ...configureArithPins(createComponentInstance('rangeCheck' as never, 0, 0), { width: w }), state: { arithMode: mode, rangeLo: lo, rangeHi: hi } } as C;
+        const m = 2 ** w;
+        const at = (n: number) => {
+          const p = ((n % m) + m) % m;
+          return mode === 'signed' && p >= m / 2 ? p - m : p;
+        };
+        for (let a = 0; a < m; a++) {
+          const bits: SignalValue[] = Array.from({ length: w }, (_, i) => ((a >> i) & 1) as 0 | 1);
+          const want = at(lo) <= at(a) && at(a) <= at(hi) ? 1 : 0;
+          const out: SignalValue[] = [];
+          def.simulate!(comp, { readBits: () => bits, setBitsOut: (_i: number, b: SignalValue[]) => out.push(...b) } as never);
+          if (out[0] !== want) rangeFails.push(`w${w} ${mode} [${lo}, ${hi}] A=${a}: ${out[0]}, want ${want}`);
+        }
+        for (const bad of ['X', 'Z', 'E'] as const) {
+          const bits: SignalValue[] = Array.from({ length: w }, () => rnd(2) as 0 | 1);
+          bits[rnd(w)] = bad;
+          const out: SignalValue[] = [];
+          def.simulate!(comp, { readBits: () => bits, setBitsOut: (_i: number, b: SignalValue[]) => out.push(...b) } as never);
+          if (out[0] !== (bad === 'E' ? 'E' : 'X')) rangeFails.push(`w${w} ${mode} an ${bad} bit: ${out[0]}`);
+        }
+      }
+}
+
 const ran = total - unsupported.length - loops;
 console.log(
   `${total} circuits: ${ran} on the kernel, ${loops} with a loop of pure parts (fast mode runs unit delay), ${unsupported.length} not supported; ` +
@@ -2584,6 +2635,11 @@ for (const [group, cases] of [['dip', dipCases], ['steady sources', steadyCases]
   console.log(`  HDL (Verilog, VHDL): ${compactHdl} circuits, ${compactHdlMismatch.length} differ from the full-size parts`);
   for (const m of compactHdlMismatch.slice(0, 10)) console.log(`  COMPACT HDL DIFF ${m}`);
   if (n > 0 || compactMismatch.length > 0 || compactHdlMismatch.length > 0) process.exitCode = 1;
+}
+{
+  console.log(`range check: ${rangeFails.length} wrong outputs`);
+  for (const f of rangeFails.slice(0, 10)) console.log(`  RANGE ${f}`);
+  if (rangeFails.length > 0) process.exitCode = 1;
 }
 // The arithmetic fast paths: every width takes defined operands and gives what compute gives
 {

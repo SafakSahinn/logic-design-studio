@@ -23,11 +23,12 @@ export type ArithType =
   | 'exponentiator'
   | 'bitAdder'
   | 'bitFinder'
-  | 'alu';
+  | 'alu'
+  | 'rangeCheck';
 
 export const ARITH_TYPES: ReadonlySet<string> = new Set<ArithType>([
   'adder', 'subtractor', 'multiplier', 'divider', 'negator', 'absolute', 'comparator', 'minMax', 'shifter',
-  'squareRoot', 'exponentiator', 'bitAdder', 'bitFinder', 'alu',
+  'squareRoot', 'exponentiator', 'bitAdder', 'bitFinder', 'alu', 'rangeCheck',
 ]);
 export const BIT_ADDER_MAX_INPUTS = 32;
 /** ALU operation select width */
@@ -59,7 +60,7 @@ export function bitFinderOutBits(w: number): number {
 /** Width of an arithmetic part's pin for data width w (bit adder: n inputs). */
 export function arithPinWidth(type: string, key: string, w: number, n: number): number {
   if (type === 'alu') return key === 'a' || key === 'b' || key === 'out' ? w : key === 'op' ? ALU_OP_BITS : 1;
-  if (key === 'gt' || key === 'eq' || key === 'lt' || key === 'ovf' || key === 'present') return 1;
+  if (key === 'gt' || key === 'eq' || key === 'lt' || key === 'ovf' || key === 'present' || key === 'hit') return 1;
   if (key === 'cin' || key === 'cout' || key === 'bin' || key === 'bout') return type === 'multiplier' ? w : 1;
   if (key === 'dist') return shifterDistBits(w);
   if (key === 'out' && type === 'bitAdder') return bitAdderOutBits(w, n);
@@ -138,6 +139,7 @@ export function arithGeometry(type: string, n: number): {
     lt: { x: 40, y: 30 },
     min: { x: 40, y: 10 },
     max: { x: 40, y: 30 },
+    hit: { x: 40, y: 20 },
   };
   return { width: 40, height: 40, pins, anchor: { x: 40, y: 20 } };
 }
@@ -161,6 +163,7 @@ export const ARITH_PIN_SPEC: Record<ArithType, { inputs: [key: string, name: str
   exponentiator: { inputs: [['a', 'A'], ['b', 'B']], outputs: [['out', '~lower'], ['upper', '~upper']] },
   bitAdder: { inputs: [['in0', '']], outputs: [['out', '#']] },
   bitFinder: { inputs: [['in', 'X']], outputs: [['out', 'i'], ['present', '?']] },
+  rangeCheck: { inputs: [['in', 'A']], outputs: [['hit', '∈']] },
   alu: {
     inputs: [['a', 'A'], ['b', 'B'], ['op', 'OP'], ['cin', 'Cin']],
     outputs: [['out', 'Y'], ['z', 'Z'], ['n', 'N'], ['c', 'C'], ['v', 'V']],

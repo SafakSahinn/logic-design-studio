@@ -76,6 +76,7 @@ import './exponentiator';
 import './shifter';
 import './bitAdder';
 import './bitFinder';
+import './rangeCheck';
 import './alu';
 import './halfAdder';
 import './fullAdder';
