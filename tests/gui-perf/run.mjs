@@ -4,7 +4,7 @@
 // the screen updates a second, and (from a CPU profile) the clock batches a second with their simulation / show
 // split. It fails when the screen or the game falls below the thresholds, or when the clock loop is stuck.
 //
-//   node tests/gui-perf/run.mjs [snake|blocks|brick ...] [--json] [--min-screen=30] [--min-frame=30] [--port=9371]
+//   node tests/gui-perf/run.mjs [snake|blocks|brick|brickPreset|frameLatchTearing|frameLatchVsync ...] [--json] [--min-screen=30] [--min-frame=30] [--port=9371]
 //                               [--with-session] [--cpu-load=N] [--warmup=3000] [--measure=8000] [--keep-profile] [--trace]
 //                               [--electron-args="--js-flags=--max-semi-space-size=32 ..."]
 //                               [--sim-worker]
@@ -27,6 +27,10 @@ const GAMES = {
   brick: { file: 'brick.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_brick_6', sample: 'brick6', hz: 5000, videoAttrs: ['fill'], press: 'START', hold: 'DOWN' },
   // the same game straight from the preset: its ROM already holds the compiled game, no program window
   brickPreset: { file: 'brick.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_brick_6', sample: null, hz: 5000, videoAttrs: ['fill'], press: 'START', hold: 'DOWN' },
+  // the frame latch examples (presets/frameLatch) at their own 4096 Hz: a 32 x 32 picture of 1024 clocks a frame. Only
+  // when named (not in the default run): node tests/gui-perf/run.mjs frameLatchTearing frameLatchVsync
+  frameLatchTearing: { cycles: 1024, constant: 'pixels a frame', gated: false, preset: 'frame_latch_tearing', sample: null, hz: 4096, optIn: true },
+  frameLatchVsync: { cycles: 1024, constant: 'pixels a frame', gated: false, preset: 'frame_latch_vsync', sample: null, hz: 4096, optIn: true },
 };
 const TARGET_HZ = 1e6;
 const STUCK_BATCHES = 5;
@@ -59,7 +63,7 @@ const ELECTRON_ARGS = String(opt('electron-args', '') || '').split(/\s+/).filter
 // not on the page's thread, so the stuck check is left out
 const SIM_WORKER = !!opt('sim-worker', false);
 const picked = [...args.filter((a) => !a.startsWith('--')), ...(process.env.GUI_PERF_GAMES ?? '').split(',').filter(Boolean)];
-const games = picked.length ? picked : Object.keys(GAMES);
+const games = picked.length ? picked : Object.keys(GAMES).filter((g) => !GAMES[g].optIn);
 for (const g of games) if (!GAMES[g]) throw new Error(`unknown game "${g}" (${Object.keys(GAMES).join(', ')})`);
 
 const log = (...a) => {
@@ -157,7 +161,7 @@ function killTree(child) {
 async function measureGame(game) {
   const { file, constant, gated, preset = 'rv32i_game', sample = game, hz, videoAttrs = ['href', 'xlink:href', 'data-frame'], press, hold } = GAMES[game];
   const targetHz = hz ?? TARGET_HZ;
-  const cycles = sampleConstant(file, constant);
+  const cycles = GAMES[game].cycles ?? sampleConstant(file, constant);
   const profileDir = mkdtempSync(join(tmpdir(), 'lds-gui-perf-'));
   const electronExe = createRequire(import.meta.url)('electron');
   const env = { ...process.env };
@@ -419,7 +423,7 @@ for (const game of games) {
     continue;
   }
   const b = r.batches;
-  const unit = GAMES[game].gated ? 'frames/s' : 'steps/s';
+  const unit = GAMES[game].gated || GAMES[game].cycles ? 'frames/s' : 'steps/s';
   log(
     `${game}: real ${fmtHz(r.rateHz)}${r.rateNoted ? '' : ' (no lag note)'} | screen ${r.screenPerSecond.toFixed(1)} updates/s (rAF ${r.rafPerSecond.toFixed(1)}, video ${r.videoPerSecond.toFixed(1)}) | ` +
       `batches ${b.perSecond.toFixed(1)}/s (sim ${b.simMs?.toFixed(1) ?? '-'} ms, show ${b.showMs?.toFixed(1) ?? '-'} ms, gap p90 ${b.gapP90Ms?.toFixed(1) ?? '-'} ms, sim ${(100 * b.simShare).toFixed(0)}%) | ` +

@@ -338,6 +338,29 @@
         "vtt_mon": "VGA monitor"
       }
     },
+    "frame_latch_tearing": {
+      "name": "Frame Latch 1: Tearing on the RGB Video",
+      "description": "A white bar on black, painted one pixel per clock by a scan of two counters (X counts the pixels of a row, Y counts once per row on X's carry) at 4096 Hz, so a 32 x 32 frame takes a quarter of a second. Counter P counts once per frame (X's carry AND Y's carry: the last pixel) and the bar is where X[4:2] = NOT P, so it starts at the right edge and jumps 4 pixels left every frame. The frame latch of the screen is off: the screen shows the image while it is being painted, and above the row being drawn the bar is already at its new place, below it still at the old one. That break is tearing. Part 2 fixes it; docs/frame-latch.md explains every step.",
+      "labels": {
+        "flt_clk": "Pixel clock (4096 Hz)",
+        "flt_cnt_x": "X counter (0-31)",
+        "flt_cnt_y": "Y counter (0-31)",
+        "flt_cnt_p": "P: frame counter (0-7)",
+        "flt_scr": "RGB Video 32 x 32, frame latch off"
+      }
+    },
+    "frame_latch_vsync": {
+      "name": "Frame Latch 2: No Tearing with FR (vsync)",
+      "description": "The circuit of part 1 with the screen's Frame latch attribute on, which adds the FR input: pixels are still painted with CLK and WE, but the screen shows the image copied on FR's last rising edge. FR is an end-of-frame signal built from standard parts: the \"last pixel\" AND of part 1 (X's carry AND Y's carry) goes through a D flip-flop on the pixel clock, so FR rises on the clock edge that paints the frame's last pixel (the screen copies after that write) and stays 1 for one clock, like a vsync pulse. So the screen only ever shows whole frames and the bar never breaks. docs/frame-latch.md explains every step.",
+      "labels": {
+        "flv_clk": "Pixel clock (4096 Hz)",
+        "flv_cnt_x": "X counter (0-31)",
+        "flv_cnt_y": "Y counter (0-31)",
+        "flv_cnt_p": "P: frame counter (0-7)",
+        "flv_vsync": "FR: vsync (D flip-flop)",
+        "flv_scr": "RGB Video 32 x 32, frame latch on"
+      }
+    },
     "terminal_uart_hello": {
       "name": "Terminal: a UART Sends \"Hello\" (Serial Monitor)",
       "description": "An 8-bit counter steps a ROM that holds a message, one character a word (bit 8 marks a character, 0 ends it). While the word is a character and the UART's TX FIFO has room (TXRDY), the AND gate gives WR: the UART takes the byte on DIN and the counter moves on. The UART sends each byte as an 8N1 frame on TX, 4 clock cycles a bit; the Terminal's own UART receives it on RX and writes it on the screen. The message carries ANSI escape sequences (ESC[1;32m for bold green, ESC[0m to reset), so part of it is coloured. The button clears the counter, the UART and the screen and the message goes again. Click the terminal's screen and type: what you type goes back to the UART's RX FIFO (RXAV lights).",
