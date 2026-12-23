@@ -17,7 +17,7 @@ const STUCK_MS = 1000;
 
 let worker: Worker | null = null;
 /** Counts over every session, for the speed test (tests/gui-perf reads window.__ldsSimWorker) */
-const stats = { shown: 0, edits: 0, refused: 0 };
+const stats = { shown: 0, edits: 0, refused: 0, inputEdits: 0, fullEdits: 0 };
 (globalThis as { __ldsSimWorker?: typeof stats }).__ldsSimWorker = stats;
 let epochs = 0;
 const listeners = new Set<(m: FromWorker) => void>();
@@ -64,6 +64,9 @@ export class SimWorkerSession {
   private readonly onMessage: (m: FromWorker) => void;
   private readonly onVisibility: () => void;
   private ended = false;
+  /** This run's first epoch; the worker's edit counts of this run as last posted */
+  private readonly firstEpoch: number;
+  private workerEdits: [number, number] = [0, 0];
   /** Snapshots shown and edits posted (tests, measurements) */
   shown = 0;
   edits = 0;
@@ -71,6 +74,7 @@ export class SimWorkerSession {
   constructor(start: SimWorkerStart, cb: SimWorkerCallbacks) {
     this.cb = cb;
     this.epoch = ++epochs;
+    this.firstEpoch = this.epoch;
     this.mirror = { lists: start.lists, seq: 0 };
     this.onMessage = (m) => this.receive(m);
     listeners.add(this.onMessage);
@@ -99,6 +103,16 @@ export class SimWorkerSession {
   private receive(m: FromWorker): void {
     if (this.ended) return;
     if (m.type === 'snapshot') {
+      // (a message of an earlier run, posted before its stop)
+      if (m.epoch < this.firstEpoch) return;
+      // The notes are the worker's, not the snapshot's: they count also when its snapshot is not shown (an edit came)
+      if (m.lag !== undefined) this.cb.noteLag(m.lag);
+      if (m.fastFallback !== undefined) this.cb.noteFastFallback(m.fastFallback);
+      if (m.edits) {
+        stats.inputEdits += m.edits[0] - this.workerEdits[0];
+        stats.fullEdits += m.edits[1] - this.workerEdits[1];
+        this.workerEdits = m.edits;
+      }
       if (m.epoch === this.epoch) this.pending.push(m);
       return;
     }
@@ -146,8 +160,6 @@ export class SimWorkerSession {
     const snap = this.pending[0];
     if (!snap || snap.seq !== this.mirror.seq + 1) return;
     this.pending.shift();
-    if (snap.lag !== undefined) this.cb.noteLag(snap.lag);
-    if (snap.fastFallback !== undefined) this.cb.noteFastFallback(snap.fastFallback);
     const next = applyLists(base, snap.delta);
     if (next.components === base.components && next.wires === base.wires) {
       this.mirror = { lists: base, seq: snap.seq };

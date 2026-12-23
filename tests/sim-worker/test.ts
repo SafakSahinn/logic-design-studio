@@ -8,7 +8,7 @@ import { rv32iSample } from '../../src/rv32iProgram/samples';
 import { getPart } from '../../src/parts';
 import { getAllSubcircuits } from '../../src/utils/subcircuitManager';
 import { Machine, compile, repoRoot } from '../rv32i-games/harness';
-import { createClockRunner } from '../../src/utils/circuitEngine';
+import { createClockRunner, simulateCircuit } from '../../src/utils/circuitEngine';
 import { applyLists, diffLists, type CircuitLists } from '../../src/simWorker/delta';
 import { SimRunLoop } from '../../src/simWorker/runLoop';
 import type { FromWorker, ToWorker } from '../../src/simWorker/protocol';
@@ -110,29 +110,43 @@ const hr = () => Number(process.hrtime.bigint()) / 1e6;
       }
     }
   };
-  // A button pressed on the page: an edit on the base it shows
-  const edits: { steps: number; id: string; on: boolean }[] = [];
-  const press = (id: string, on: boolean) => {
-    const edited = { components: page.components.map((c) => (c.id === id ? { ...c, state: { ...c.state, on } } : c)), wires: page.wires };
-    const d = diffLists(mirror.lists, edited)!;
-    check(d.parts.length === 1, `edit: one part changed (${d.parts.length})`);
+  // A button pressed on the page: an edit on the base it shows, run there first (as the app's input handlers do); the
+  // worker's running kernel takes it as an input (no fresh compile) at the step it is at
+  const edits: { steps: number; id: string; on: boolean; full: boolean }[] = [];
+  const editOn = (edited: CircuitLists) => {
+    const d = diffLists(mirror.lists, edited);
     const on2 = { epoch, seq: mirror.seq };
     epoch++;
-    send({ type: 'edit', epoch, on: on2, delta: d });
-    edits.push({ steps: mirror.steps, id, on });
+    send(d ? { type: 'edit', epoch, on: on2, delta: d } : { type: 'edit', epoch, full: edited });
     page = edited;
-    mirror = { lists: page, seq: 0, steps: mirror.steps };
+  };
+  const press = (id: string, on: boolean) => {
+    const toggled = page.components.map((c) => (c.id === id ? { ...c, state: { ...c.state, on } } : c));
+    const sim = simulateCircuit(toggled, page.wires, undefined, { timing: 'fast' });
+    const full0 = loop.fullEdits;
+    editOn({ components: sim.components, wires: sim.wires });
+    // The step the edit took effect at: where the kernel was (an input), or the base it was made on (a full edit)
+    const full = loop.fullEdits > full0;
+    edits.push({ steps: loop.lineSteps, id, on, full });
+    mirror = { lists: page, seq: 0, steps: loop.lineSteps };
   };
   runUntil(50);
   press('rv_btn_right', true);
   runUntil(90);
   press('rv_btn_right', false);
+  runUntil(120);
+  press('rv_btn_a', true);
+  // (at once, on the base of the last press: no snapshot shown in between)
+  press('rv_btn_a', false);
   runUntil(150);
-  console.log(`loop: ${loop.steps} steps (${loop.runs} runs), ${snapshots} snapshots shown, page at step ${mirror.steps}; edits at steps ${edits.map((e) => e.steps).join(', ')}`);
+  console.log(
+    `loop: ${loop.steps} steps (${loop.runs} runs), ${snapshots} snapshots shown, page at step ${mirror.steps}; edits at steps ${edits.map((e) => e.steps).join(', ')}; ${loop.inputEdits} as inputs, ${loop.fullEdits} full`
+  );
   check(loop.steps >= 2 * HZ * 0.15 - 2, `loop: ${loop.steps} steps in 150 ms of virtual time at 1 MHz`);
   check(snapshots > 5, `loop: ${snapshots} snapshots`);
+  check(loop.inputEdits === 4 && loop.fullEdits === 0, `loop: the button presses went in as inputs (${loop.inputEdits} inputs, ${loop.fullEdits} full)`);
 
-  // The reference: the clock runner stepped straight, the same presses at the same steps
+  // The reference: the clock runner stepped straight, the same presses at the same steps, each run at once
   const runner = createClockRunner();
   let ref: CircuitLists = start;
   runner.resume(ref.components, ref.wires, { timing: 'fast' });
@@ -145,9 +159,20 @@ const hr = () => Number(process.hrtime.bigint()) / 1e6;
     stepTo(e.steps);
     ref = { components: ref.components.map((c) => (c.id === e.id ? { ...c, state: { ...c.state, on: e.on } } : c)), wires: ref.wires };
     runner.resume(ref.components, ref.wires, { timing: 'fast' });
+    runner.run();
   }
   stepTo(mirror.steps);
   check(canon(page) === canon(ref), `loop: the page copy at step ${mirror.steps} equals the reference run`);
+
+  // An edit that is not an input (a label): the kernel compiles afresh from the page's lists, back at their base
+  const full0 = loop.fullEdits;
+  const at = mirror.steps;
+  editOn({ components: page.components.map((c) => (c.id === 'rv_btn_a' ? { ...c, label: 'A2' } : c)), wires: page.wires });
+  mirror = { lists: page, seq: 0, steps: at };
+  check(loop.fullEdits === full0 + 1 && loop.lineSteps === at, `loop: a label edit compiles afresh at its base (${loop.fullEdits - full0} full, step ${loop.lineSteps} / ${at})`);
+  runUntil(170);
+  check(page.components.find((c) => c.id === 'rv_btn_a')?.label === 'A2', 'loop: the label stays after the next snapshots');
+  check(mirror.steps > at, `loop: the run goes on after the label edit (${mirror.steps} > ${at})`);
 }
 console.log(failed ? 'FAILED' : 'ok');
 process.exit(failed ? 1 : 0);

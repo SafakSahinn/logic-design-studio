@@ -51,6 +51,8 @@ export type FromWorker =
       lag?: ClockLagEntry[] | null;
       /** Fast mode ran in unit delay (a loop of pure parts), when that changed */
       fastFallback?: boolean;
+      /** Edits of this run so far: taken by the running kernel as inputs, and compiled afresh (tests, measurements) */
+      edits?: [number, number];
     }
   /** The worker does not run this circuit (not on the compiled kernel): the page runs it itself */
   | { type: 'refused'; epoch: number; reason: string }

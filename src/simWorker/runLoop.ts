@@ -7,9 +7,9 @@
 // TICK_EPS_MS make one step; a step whose ticks change no clock level runs nothing. The simulated time may fall at
 // most MAX_BEHIND_MS behind real time (a slow machine): past it the clocks all slow down alike, which the real-speed
 // note reports. A paused loop (the page hidden) does not catch the pause up.
-import { createClockRunner, type ClockRunner, type SimulationOptions } from '../utils/circuitEngine';
+import { createClockRunner, sameValue, type ClockRunner, type SimulationOptions, type StateChange } from '../utils/circuitEngine';
 import { roughHz } from '../parts/clock/model';
-import { applyLists, diffLists, type CircuitLists } from './delta';
+import { applyLists, diffLists, type CircuitLists, type ListDelta } from './delta';
 import { LAG_HIDE, LAG_MIN_TICKS, LAG_SHOW, LAG_WINDOW_MS, type ClockLagEntry, type FromWorker, type ToWorker } from './protocol';
 
 /** The longest a slice runs before the loop looks at its messages (ms) */
@@ -45,6 +45,19 @@ interface Rate {
 
 const keyOf = (epoch: number, seq: number) => `${epoch}:${seq}`;
 
+/** The fields of a pin and of a wire that a run sets (an input edit may change only them) */
+const PIN_VALUES: Record<string, true> = { value: true, bits: true };
+const WIRE_VALUES: Record<string, true> = { value: true, bits: true, hasConflict: true, oscillating: true };
+
+/** Whether two objects hold the same content but for the `but` keys */
+function sameBut(a: object | undefined, b: object | undefined, but: Record<string, true>): boolean {
+  if (!a || !b) return a === b;
+  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
+  for (const k in x) if (!but[k] && !sameValue(x[k], y[k])) return false;
+  for (const k in y) if (!but[k] && !(k in x) && y[k] !== undefined) return false;
+  return true;
+}
+
 export class SimRunLoop {
   private runner: ClockRunner | null = null;
   private options: SimulationOptions | undefined;
@@ -73,6 +86,9 @@ export class SimRunLoop {
   /** Steps since the start along the line of bases the circuit now goes on from (an edit on an older base goes back) */
   lineSteps = 0;
   runs = 0;
+  /** Edits the running kernel took as inputs, and edits that compiled it afresh */
+  inputEdits = 0;
+  fullEdits = 0;
 
   private readonly host: RunLoopHost;
 
@@ -94,24 +110,35 @@ export class SimRunLoop {
         this.lagKey = '';
         this.fastFallback = undefined;
         this.lineSteps = 0;
+        this.inputEdits = 0;
+        this.fullEdits = 0;
         this.newBase(m.epoch, m.lists);
         this.wake();
         return;
       }
       case 'edit': {
         let lists = m.full;
-        if (!lists && m.on && m.delta) {
-          const on = this.bases.get(keyOf(m.on.epoch, m.on.seq));
-          if (on) {
-            lists = applyLists(on.lists, m.delta);
-            this.lineSteps = on.steps;
-          }
-        }
+        const on = !lists && m.on && m.delta ? this.bases.get(keyOf(m.on.epoch, m.on.seq)) : undefined;
+        if (on) lists = applyLists(on.lists, m.delta!);
         if (!lists) {
           this.host.post({ type: 'error', epoch: m.epoch, message: `no base ${m.on ? keyOf(m.on.epoch, m.on.seq) : '-'}` });
           return;
         }
-        this.newBase(m.epoch, lists);
+        // An input the user set (part states only): the running kernel takes it and goes on from where it is; any
+        // other edit goes back to its base, the kernel compiled afresh from the edited lists
+        if (on && this.setInputs(on.lists, lists, m.delta!)) {
+          this.inputEdits++;
+          this.epoch = m.epoch;
+          this.seq = 0;
+          this.keepBase(lists);
+          this.base = lists;
+          this.acked = 0;
+          this.dirty = true;
+        } else {
+          this.fullEdits++;
+          if (on) this.lineSteps = on.steps;
+          this.newBase(m.epoch, lists);
+        }
         this.wake();
         return;
       }
@@ -140,6 +167,34 @@ export class SimRunLoop {
         this.base = null;
         return;
     }
+  }
+
+  /**
+   * An edit that only sets part states (an input clicked, a key pressed) on the running kernel, then a run: true when
+   * the kernel took it. The pins' and wires' values the edit changed are the page's run of the input on its base, which
+   * the kernel's run makes again from where it is; a state key the kernel changed since the base (a key buffer the
+   * circuit read), an IC's inner circuit, a part's own fields or the circuit's shape make it a full edit
+   */
+  private setInputs(base: CircuitLists, edited: CircuitLists, delta: ListDelta): boolean {
+    const runner = this.runner;
+    if (!runner) return false;
+    for (const [i] of delta.wires) if (!sameBut(base.wires[i], edited.wires[i], WIRE_VALUES)) return false;
+    const changes: StateChange[] = [];
+    for (const d of delta.parts) {
+      if (d.own || d.ic) return false;
+      const a = base.components[d.i], b = edited.components[d.i];
+      for (const [k] of d.ins ?? []) if (!sameBut(a.inputs[k], b.inputs[k], PIN_VALUES)) return false;
+      for (const [k] of d.outs ?? []) if (!sameBut(a.outputs[k], b.outputs[k], PIN_VALUES)) return false;
+      const keys = [...Object.keys(d.state?.set ?? {}), ...(d.state?.del ?? []), ...Object.keys(d.stateObj ?? {})];
+      if (keys.includes('subcircuitInternal')) return false;
+      const was = a.state as Record<string, unknown>, to = b.state as Record<string, unknown>;
+      if (keys.length) changes.push({ id: b.id, keys: keys.map((key) => ({ key, was: was[key], to: to[key] })) });
+    }
+    if (!runner.setStates(changes)) return false;
+    const res = runner.run();
+    this.runs++;
+    this.fastFallback = !!res.fastFallback;
+    return true;
   }
 
   /** A new base the page holds as well: the runner goes on from it (a new kernel copy) */
@@ -266,7 +321,15 @@ export class SimRunLoop {
     this.keepBase(next);
     this.base = next;
     this.postedAt = this.host.now();
-    const m: FromWorker = { type: 'snapshot', epoch: this.epoch, seq: this.seq, steps: this.lineSteps, delta, fastFallback: this.fastFallback };
+    const m: FromWorker = {
+      type: 'snapshot',
+      epoch: this.epoch,
+      seq: this.seq,
+      steps: this.lineSteps,
+      delta,
+      fastFallback: this.fastFallback,
+      edits: [this.inputEdits, this.fullEdits],
+    };
     if (this.lagToSend !== undefined) m.lag = this.lagToSend;
     this.lagToSend = undefined;
     this.host.post(m);
