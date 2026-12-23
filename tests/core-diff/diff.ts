@@ -3,15 +3,18 @@
 // interrupts, breakpoints, run / stop / step / reset, run side by side on identical buses. After every action the two
 // must agree on the whole visible state: pc, registers (and which are valid), the last written register, run state,
 // halt message, CSRs / control registers, the bus transactions (type, address, data, width, master, result) and, read
-// at random moments (the trace is made lazily now), the execution trace.
+// at random moments (the trace is made lazily now), the execution trace. The SoC memory (paged now) likewise against
+// its old copy, with the same random values for words never written.
 // Exits with code 1 on the first difference. usage: npm run test:core-diff [-- --steps=200000 --seed=1]
-import { SocBusError, WRITE_TRANSACTION, type SocTransaction } from '../../src/soc/bus/transaction';
+import { READ_TRANSACTION, SocBusError, SocTransaction, WRITE_TRANSACTION, type SocAccess } from '../../src/soc/bus/transaction';
+import { SocMemory } from '../../src/soc/memory/memory';
 import { Nios2Core } from '../../src/soc/nios2/cpu';
 import { OP, OPX, R_TYPE } from '../../src/soc/nios2/isa';
 import { IMPLEMENTED_CSRS } from '../../src/soc/rv32im/csr';
 import { Rv32imCore } from '../../src/soc/rv32im/cpu';
 import { OPC } from '../../src/soc/rv32im/isa';
 import { Nios2Core as RefNios2Core } from './ref/nios2Cpu';
+import { SocMemory as RefSocMemory } from './ref/memory';
 import { Rv32imCore as RefRv32imCore } from './ref/rv32imCpu';
 
 const arg = (name: string, d: number) => Number(process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? d);
@@ -330,6 +333,54 @@ function directedNios(): string | null {
   return directed('Nios II', new RefNios2Core(ports(busA)) as AnyNios, new Nios2Core(ports(busB)), busA, busB, words, niosState);
 }
 
+// ---------------- SoC memory: random transactions, peeks, clears and new ranges ----------------
+
+function diffMemory(seed: number): string | null {
+  const r = rng(seed + 2000);
+  const ra = rng(seed + 3000);
+  const rb = rng(seed + 3000);
+  const config = { startAddress: 0x1000, sizeBits: 16 };
+  const a = new RefSocMemory('m', config, () => 'M', ra);
+  const b = new SocMemory('m', config, () => 'M', rb);
+  for (let i = 0; i < STEPS; i++) {
+    const x = r();
+    // addresses cluster (pages, the last-page cache) but also jump over the whole range and outside it
+    const address = (r() < 0.8 ? 0x1000 + int(r, 0x3000) : int(r, 0x20000) + (r() < 0.1 ? 0xfffe0000 : 0)) >>> 0;
+    const access = (1 + int(r, 3)) as SocAccess;
+    let what: string;
+    let ya: unknown;
+    let yb: unknown;
+    if (x < 0.85) {
+      const type = r() < 0.5 ? READ_TRANSACTION : WRITE_TRANSACTION;
+      const data = (r() * 0x100000000) >>> 0;
+      const ta = new SocTransaction(type, address, data, access, 'cpu');
+      const tb = new SocTransaction(type, address, data, access, 'cpu');
+      a.handle(ta);
+      b.handle(tb);
+      what = `handle ${type} ${address} ${access}`;
+      ya = [ta.readData, ta.responder, ta.error];
+      yb = [tb.readData, tb.responder, tb.error];
+    } else if (x < 0.97) {
+      what = `peek ${address}`;
+      ya = a.peekWord(address);
+      yb = b.peekWord(address);
+    } else if (x < 0.99) {
+      const c = { startAddress: int(r, 0x4000), sizeBits: 10 + int(r, 8) };
+      what = `configure ${JSON.stringify(c)}`;
+      a.configure(c);
+      b.configure(c);
+    } else {
+      what = 'clear';
+      a.clear();
+      b.clear();
+    }
+    const sa = JSON.stringify([ya, a.writtenWords, a.startAddress(), a.sizeInBytes(), a.canHandle(new SocTransaction(READ_TRANSACTION, address, 0, 3, 'x'))]);
+    const sb = JSON.stringify([yb, b.writtenWords, b.startAddress(), b.sizeInBytes(), b.canHandle(new SocTransaction(READ_TRANSACTION, address, 0, 3, 'x'))]);
+    if (sa !== sb) return `SoC memory seed ${seed} step ${i} (${what}): ref ${sa} fast ${sb}`;
+  }
+  return null;
+}
+
 let executed = 0;
 let failed = 0;
 for (const [name, run] of [['RV32IM', directedRv], ['Nios II', directedNios]] as const) {
@@ -341,11 +392,11 @@ for (const [name, run] of [['RV32IM', directedRv], ['Nios II', directedNios]] as
   }
 }
 for (let s = FIRST_SEED; s < FIRST_SEED + SEEDS; s++) {
-  for (const [name, run] of [['RV32IM', diffRv], ['Nios II', diffNios]] as const) {
+  for (const [name, run] of [['RV32IM', diffRv], ['Nios II', diffNios], ['memory', diffMemory]] as const) {
     const t0 = performance.now();
     executed = 0;
     const err = run(s);
-    console.log(`${err ? 'FAIL' : 'ok  '} ${name.padEnd(8)} seed ${s}: ${STEPS} actions (${executed} instructions ticked) in ${Math.round(performance.now() - t0)} ms`);
+    console.log(`${err ? 'FAIL' : 'ok  '} ${name.padEnd(8)} seed ${s}: ${STEPS} actions${executed ? ` (${executed} instructions ticked)` : ''} in ${Math.round(performance.now() - t0)} ms`);
     if (err) {
       console.log('     ' + err);
       failed++;

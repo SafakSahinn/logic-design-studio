@@ -1,7 +1,19 @@
 // SoC memory slave (Aşama 6e): a sparse little-endian word store.
 // Words never written read as random values (as real RAM after power-up).
+// The words live in pages of PAGE_WORDS typed-array words, made on the first write into them (the memory may span
+// 64 MB), each with a written flag per word; the page of the last access is kept, as accesses cluster.
 import type { SocSlave } from '../bus/bus';
 import { HALF_WORD_ACCESS, WORD_ACCESS, type SocTransaction } from '../bus/transaction';
+
+const PAGE_BITS = 10;
+const PAGE_WORDS = 1 << PAGE_BITS;
+const PAGE_MASK = PAGE_WORDS - 1;
+
+interface Page {
+  values: Uint32Array;
+  /** 1 where the word was written */
+  written: Uint8Array;
+}
 
 /** Allowed address widths: the memory holds 2^n bytes (MemSize 10..26) */
 export const MEM_SIZE_MIN_BITS = 10;
@@ -30,7 +42,12 @@ export class SocMemory implements SocSlave {
   readonly key: string;
   private start = 0;
   private bytes = 2 ** MEM_SIZE_DEFAULT_BITS;
-  private words = new Map<number, number>();
+  /** Pages by word index >> PAGE_BITS (word index = address >> 2) */
+  private pages = new Map<number, Page>();
+  private written = 0;
+  /** The page of the last lookup (lastPage = -1: none) */
+  private lastPage = -1;
+  private last: Page | undefined;
   private label: () => string;
   private random: () => number;
 
@@ -59,12 +76,15 @@ export class SocMemory implements SocSlave {
 
   /** Forgets all contents (simulation reset) */
   clear(): void {
-    this.words.clear();
+    this.pages.clear();
+    this.written = 0;
+    this.lastPage = -1;
+    this.last = undefined;
   }
 
   /** Number of words written so far */
   get writtenWords(): number {
-    return this.words.size;
+    return this.written;
   }
 
   canHandle(t: SocTransaction): boolean {
@@ -80,13 +100,39 @@ export class SocMemory implements SocSlave {
 
   /** Whole word at an aligned address, or undefined when never written */
   peekWord(address: number): number | undefined {
-    return this.words.get((address >>> 2) >>> 0);
+    const index = address >>> 2;
+    const p = this.page(index >>> PAGE_BITS, false);
+    return p && p.written[index & PAGE_MASK] === 1 ? p.values[index & PAGE_MASK] : undefined;
+  }
+
+  /** The page of a page number; created when `create` */
+  private page(n: number, create: boolean): Page | undefined {
+    if (n === this.lastPage) return this.last;
+    let p = this.pages.get(n);
+    if (!p) {
+      if (!create) return undefined;
+      p = { values: new Uint32Array(PAGE_WORDS), written: new Uint8Array(PAGE_WORDS) };
+      this.pages.set(n, p);
+    }
+    this.lastPage = n;
+    this.last = p;
+    return p;
   }
 
   private word(address: number): number {
-    const index = (address >>> 2) >>> 0;
-    const v = this.words.get(index);
-    return v === undefined ? Math.floor(this.random() * 0x100000000) >>> 0 : v;
+    const index = address >>> 2;
+    const p = this.page(index >>> PAGE_BITS, false);
+    return p && p.written[index & PAGE_MASK] === 1 ? p.values[index & PAGE_MASK] : Math.floor(this.random() * 0x100000000) >>> 0;
+  }
+
+  private store(index: number, value: number): void {
+    const p = this.page(index >>> PAGE_BITS, true)!;
+    const i = index & PAGE_MASK;
+    if (p.written[i] === 0) {
+      p.written[i] = 1;
+      this.written++;
+    }
+    p.values[i] = value;
   }
 
   /** Byte lanes: half word by address bit 1, byte by address bits 1..0 (no alignment check here) */
@@ -98,9 +144,9 @@ export class SocMemory implements SocSlave {
   }
 
   write(address: number, data: number, access: number): void {
-    const index = (address >>> 2) >>> 0;
+    const index = address >>> 2;
     if (access === WORD_ACCESS) {
-      this.words.set(index, data >>> 0);
+      this.store(index, data >>> 0);
       return;
     }
     const old = this.word(address);
@@ -111,6 +157,6 @@ export class SocMemory implements SocSlave {
       const shift = (address & 3) * 8;
       next = (old & ~(0xff << shift)) | ((data & 0xff) << shift);
     }
-    this.words.set(index, next >>> 0);
+    this.store(index, next >>> 0);
   }
 }
