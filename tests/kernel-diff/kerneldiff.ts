@@ -41,7 +41,16 @@ import { configureOscPins } from '../../src/parts/digitalOscilloscope/model';
 import { configureExtraSwitch, configureSlider, setKeypadKey, setSliderPosition, sliderPosition } from '../../src/parts';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { setIcWarmStarts } from '../../src/kernel/ic';
-import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit, subcircuitIsPure } from '../../src/utils/subcircuitManager';
+import {
+  buildSubcircuitFromSelection,
+  createSubcircuitInstance,
+  evaluateSubcircuitStateful,
+  getSubcircuitDefinition,
+  registerSubcircuit,
+  subcircuitIsPure,
+  subcircuitPortWidth,
+  subcircuitPureDeps,
+} from '../../src/utils/subcircuitManager';
 import type { CustomSubcircuit } from '../../src/types/circuit';
 import { widthMask } from '../../src/kernel/types';
 import { generateVerilog, generateVHDL } from '../../src/utils/hdlGenerator';
@@ -1906,6 +1915,8 @@ const uartCases: string[] = [];
 const IC_DEFS = Number(process.env.KERNEL_DIFF_IC_DEFS ?? 60);
 const IC_FUZZ = Number(process.env.KERNEL_DIFF_IC ?? 400);
 const IC_PURE_DEFS = Number(process.env.KERNEL_DIFF_IC_PURE ?? 40);
+const icPureFails: string[] = [];
+let icPureChecks = 0;
 const IC_FLIPS = Number(process.env.KERNEL_DIFF_IC_FLIPS ?? 60);
 {
   const g = globalThis as { localStorage?: unknown };
@@ -2021,6 +2032,39 @@ const IC_FLIPS = Number(process.env.KERNEL_DIFF_IC_FLIPS ?? 60);
     registerSubcircuit(def);
     pureDefs.push(def);
     defs.push(def);
+  }
+  // The pure ICs depend on their input ports alone: an evaluation that goes on from the inner state of the evaluations
+  // before gives what a fresh one gives; an output port keeps its bits when an input port it does not list in its
+  // pureDeps changes (the fast order and the kernel trust both)
+  resetDet(335000);
+  for (const def of pureDefs) {
+    const rnd = (n: number) => Math.floor(Math.random() * n);
+    const inPorts = def.ports.filter((p) => p.type === 'input');
+    const widths = inPorts.map((p) => subcircuitPortWidth(def, p));
+    const deps = subcircuitPureDeps(def);
+    if (!deps) {
+      icPureFails.push(`${def.name}: pure but no pureDeps`);
+      continue;
+    }
+    const value = (): SignalValue => (rnd(10) === 0 ? (['X', 'Z', 'E'] as const)[rnd(3)] : (rnd(2) as 0 | 1));
+    const vector = () => widths.map((w) => Array.from({ length: w }, value));
+    let previous: ReturnType<typeof evaluateSubcircuitStateful>['internal'] | undefined;
+    for (let t = 0; t < 24; t++) {
+      icPureChecks++;
+      const v = vector();
+      const warm = evaluateSubcircuitStateful(def, v, previous);
+      previous = warm.internal;
+      const fresh = evaluateSubcircuitStateful(def, v);
+      if (JSON.stringify(warm.outputs) !== JSON.stringify(fresh.outputs)) icPureFails.push(`${def.name}: after earlier inputs ${JSON.stringify(warm.outputs)}, fresh ${JSON.stringify(fresh.outputs)} (inputs ${JSON.stringify(v)})`);
+      const i = rnd(Math.max(1, inPorts.length));
+      if (inPorts.length === 0) continue;
+      const u = v.map((bits, j) => (j === i ? bits.map(() => value()) : bits));
+      const changed = evaluateSubcircuitStateful(def, u);
+      deps.forEach((d, o) => {
+        if (!d.includes(i) && JSON.stringify(changed.outputs[o]) !== JSON.stringify(fresh.outputs[o]))
+          icPureFails.push(`${def.name}: output ${o} changes with input ${i}, which its pureDeps ${JSON.stringify(d)} leave out`);
+      });
+    }
   }
   for (let k = 0; k < IC_FUZZ; k++) {
     resetDet(320000 + k);
@@ -2635,6 +2679,11 @@ for (const [group, cases] of [['dip', dipCases], ['steady sources', steadyCases]
   console.log(`  HDL (Verilog, VHDL): ${compactHdl} circuits, ${compactHdlMismatch.length} differ from the full-size parts`);
   for (const m of compactHdlMismatch.slice(0, 10)) console.log(`  COMPACT HDL DIFF ${m}`);
   if (n > 0 || compactMismatch.length > 0 || compactHdlMismatch.length > 0) process.exitCode = 1;
+}
+{
+  console.log(`pure ICs: ${icPureChecks} evaluations, ${icPureFails.length} depend on more than their inputs or their pureDeps`);
+  for (const f of icPureFails.slice(0, 10)) console.log(`  IC PURE ${f}`);
+  if (icPureFails.length > 0 || icPureChecks === 0) process.exitCode = 1;
 }
 {
   console.log(`range check: ${rangeFails.length} wrong outputs`);
