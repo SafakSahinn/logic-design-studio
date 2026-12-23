@@ -43,6 +43,7 @@ import {
   type KernelValues,
 } from './types';
 import { compileIc, IC_TYPE } from './ic';
+import { flattenIcs, flatView, kernelFlattenIcs, type FlatCircuit } from './flatten';
 import { handCopies } from '../utils/handedCopies';
 
 type C = CircuitComponentInstance;
@@ -223,6 +224,23 @@ export class KernelEngine {
 
   /** The circuit compiled for the kernel, or undefined when it has a part or a net the kernel does not run */
   static compile(components: C[], wires: W[], options: KernelCompileOptions = {}): KernelEngine | undefined {
+    // Flattened ICs (experiment, flatten.ts): fast mode at the top level, else (or when the flat circuit does not
+    // compile, e.g. a loop of pure parts through an IC) as usual
+    if (kernelFlattenIcs() && !options.unit && !options.stack?.length) {
+      const flat = flattenIcs(components, wires);
+      const engine = flat && KernelEngine.build(flat.components, flat.wires, options);
+      if (engine) {
+        engine.flat = flat;
+        return engine;
+      }
+    }
+    return KernelEngine.build(components, wires, options);
+  }
+
+  /** The flat circuit this kernel runs (flatten.ts), whose view() is the app's circuit */
+  private flat: FlatCircuit | undefined;
+
+  private static build(components: C[], wires: W[], options: KernelCompileOptions): KernelEngine | undefined {
     const topology = topologyOf(components, wires);
     if (topology.fastLoop && !options.unit) return undefined;
     const ids = new Set<string>();
@@ -1250,7 +1268,7 @@ export class KernelEngine {
       for (const ci of this.oscCandidates) if (this.oscillatingPart(ci)) (oscComps ??= new Set<string>()).add(this.components[ci].id);
     }
     let wires = this.wires;
-    if (inPlace) {
+    if (inPlace || this.flat) {
       if (osc || this.oscMarks > 0) {
         let marks = 0;
         for (const w of wires) {
@@ -1272,14 +1290,26 @@ export class KernelEngine {
         });
       }
     }
-    if (settled && !oscComps) return { components: this.components, wires };
-    return { components: this.components, wires, oscillating: true, oscillatingWireIds: osc ? [...osc] : [], oscillatingCompIds: oscComps ? [...oscComps] : [] };
+    let components = this.components;
+    if (!inPlace && this.flat) ({ components, wires } = this.view());
+    if (settled && !oscComps) return { components, wires };
+    return { components, wires, oscillating: true, oscillatingWireIds: osc ? [...osc] : [], oscillatingCompIds: oscComps ? [...oscComps] : [] };
   }
 
   /** The part's state says it oscillates (an IC's from its last evaluation) */
   private oscillatingPart(ci: number): boolean {
     const kp = this.kparts[ci];
     return kp?.oscillating ? kp.oscillating() : !!this.components[ci].state.oscillating;
+  }
+
+  /**
+   * The parts and wires as the app sees them, written back: the kernel's own lists, or for a flat circuit the top
+   * level built back from them (each IC with its pins and inner state)
+   */
+  view(): { components: C[]; wires: W[] } {
+    this.writeBack();
+    if (!this.flat) return { components: this.components, wires: this.wires };
+    return flatView(this.flat, this.components, this.wires);
   }
 
   /** A full start from the objects as they stand (the engine's restart) */
@@ -1575,6 +1605,11 @@ export class KernelEngine {
     if (candidate !== this.oscCandidates.includes(ci)) this.listOscCandidates();
   }
 
+  /** The kernel runs a flat circuit (flatten.ts): its own lists are not the app's (view()) */
+  isFlat(): boolean {
+    return !!this.flat;
+  }
+
   /** A full start from the objects as they stand (they are written first; the parts keep their evaluators) */
   fullStart(): void {
     this.load();
@@ -1718,13 +1753,20 @@ export function createKernelRunner(): KernelRunner {
       if (e.warmRestart(touched)) warm++;
       else e.restart();
       touched.clear();
-      return e.run(limit, true);
+      const r = e.run(limit, true);
+      // (a flat circuit: the app's lists, built when read)
+      if (!e.isFlat()) return r;
+      const { components: _c, wires: _w, ...flags } = r;
+      return Object.defineProperties(flags, {
+        components: { enumerable: true, get: () => e.view().components },
+        wires: { enumerable: true, get: () => e.view().wires },
+      }) as KernelRunResult;
     },
     hand() {
       const e = current();
-      e.writeBack();
+      const v = e.view();
       // A part or wire that did not change is the last hand-out's copy again
-      const { components, wires } = handCopies(e.components, e.wires, last);
+      const { components, wires } = handCopies(v.components, v.wires, last);
       handed = { components, wires };
       last = handed;
       return { components, wires };

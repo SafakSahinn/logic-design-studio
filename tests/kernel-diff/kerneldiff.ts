@@ -40,6 +40,7 @@ import { telnetReceive } from '../../src/parts/telnet/model';
 import { configureExtraSwitch, configureSlider, setKeypadKey, setSliderPosition, sliderPosition } from '../../src/parts';
 import { createKernelRunner, KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { setIcWarmStarts } from '../../src/kernel/ic';
+import { setKernelFlattenIcs } from '../../src/kernel/flatten';
 import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition, registerSubcircuit, subcircuitIsPure } from '../../src/utils/subcircuitManager';
 import type { CustomSubcircuit } from '../../src/types/circuit';
 import { widthMask } from '../../src/kernel/types';
@@ -56,6 +57,8 @@ type W = CircuitWire;
 setRtcClock(() => 1_700_000_000_000);
 // The engine's side is the engine itself: its fast mode would else run these circuits on the kernel
 setKernelRuns(false);
+// LDS_FLATTEN_ICS=1: the kernel side runs the ICs flattened into the outer circuit (experiment, src/kernel/flatten.ts)
+if (process.env.LDS_FLATTEN_ICS === '1') setKernelFlattenIcs(true);
 const FAST = { timing: 'fast' } as const;
 const FUZZ = Number(process.env.KERNEL_DIFF_FUZZ ?? 3000);
 const list = process.argv.includes('--list');

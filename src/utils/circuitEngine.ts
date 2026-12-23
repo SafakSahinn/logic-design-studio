@@ -2651,8 +2651,8 @@ export function createClockRunner(): ClockRunner {
         // only the flags of a run
         const { components: _c, wires: _w, ...flags } = k.run(limit, true);
         return Object.defineProperties(flags, {
-          components: { enumerable: true, get: () => (k.writeBack(), k.components) },
-          wires: { enumerable: true, get: () => (k.writeBack(), k.wires) },
+          components: { enumerable: true, get: () => k.view().components },
+          wires: { enumerable: true, get: () => k.view().wires },
         }) as RunResult;
       }
       const e = current();
@@ -2667,8 +2667,7 @@ export function createClockRunner(): ClockRunner {
       });
     },
     hand() {
-      if (kernel) kernel.writeBack();
-      const e = kernel ?? current();
+      const e = kernel ? kernel.view() : current();
       // The copies share the engine's memory pages: the next run starts a new page owner (restart), so the engine
       // copies a page again before it writes it. A part or wire that did not change is the last hand-out's copy again
       const { components, wires } = handCopies(e.components, e.wires, last);

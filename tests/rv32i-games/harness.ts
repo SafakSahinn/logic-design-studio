@@ -12,9 +12,12 @@ import { videoRgb, VIDEO_PAGE_SIZE } from '../../src/parts/rgbVideo/model';
 import type { Rv32iTemplate } from '../../src/presets/rv32i/template';
 import { RV32I_GAME_SCREEN } from '../../src/presets/rv32i/memoryMap';
 import { rv32iHaltOf, type Rv32iHalt } from '../../src/rv32iProgram/halt';
+import { setKernelFlattenIcs } from '../../src/kernel/flatten';
 import { isRv32iReset, rv32iImageFromElf, withRv32iImage } from '../../src/rv32iProgram/load';
 
 type C = CircuitComponentInstance;
+// LDS_FLATTEN_ICS=1: the kernel runs the ICs flattened into the outer circuit (experiment, src/kernel/flatten.ts)
+if (process.env.LDS_FLATTEN_ICS === '1') setKernelFlattenIcs(true);
 const FAST = { timing: 'fast' } as const;
 
 interface Compiler {
