@@ -43,6 +43,37 @@ export interface WireCanvasProps {
   zoom: number;
 }
 
+const sameStroke = (a: WireStroke | undefined, b: WireStroke | undefined): boolean =>
+  a === b || (!!a && !!b && a.color === b.color && a.width === b.width && a.opacity === b.opacity && a.dash?.[0] === b.dash?.[0] && a.dash?.[1] === b.dash?.[1]);
+
+/** The same strokes, in the same order, as the picture last drawn */
+function sameWires(a: readonly WireToDraw[], b: readonly WireToDraw[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i], y = b[i];
+    if (x.d !== y.d || !sameStroke(x.look.stroke, y.look.stroke) || !sameStroke(x.look.glow, y.look.glow) || !sameStroke(x.look.halo, y.look.halo)) return false;
+  }
+  return true;
+}
+
+function sameJunctions(a: readonly JunctionDot[], b: readonly JunctionDot[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i], y = b[i];
+    if (x.x !== y.x || x.y !== y.y || x.width !== y.width || x.widthError !== y.widthError || x.hasConflict !== y.hasConflict || x.value !== y.value || x.unknown !== y.unknown) return false;
+  }
+  return true;
+}
+
+/** What the canvas shows: a render that would draw the same picture leaves it as it is */
+interface Drawn {
+  canvas: HTMLCanvasElement;
+  key: string;
+  wires: readonly WireToDraw[];
+  junctions: readonly JunctionDot[];
+}
+
 /** Size of the <svg> the layer sits in, in CSS pixels */
 const svgSize = (el: Element | null): { w: number; h: number } => {
   const svg = el?.closest('svg');
@@ -60,6 +91,7 @@ export function WireCanvas({ wires, junctions, dark, pan, zoom }: WireCanvasProp
   // Path2D of each path string, parsed once (wire paths change only when a wire moves)
   const paths = useRef(new Map<string, Path2D>());
   const frames = useRef(0);
+  const drawn = useRef<Drawn | null>(null);
   useLayoutEffect(() => {
     const svg = ref.current?.closest('svg');
     if (!svg) return;
@@ -79,6 +111,12 @@ export function WireCanvas({ wires, junctions, dark, pan, zoom }: WireCanvasProp
     const cv = ref.current;
     const g = cv?.getContext('2d', { willReadFrequently: true });
     if (!cv || !g) return;
+    // The same picture (a running clock that changed no wire's look, a render for something else): the canvas keeps
+    // it, so neither the strokes nor the canvas's copy to the screen are made again
+    const key = `${cv.width}x${cv.height}|${dpr}|${zoom}|${pan.x},${pan.y}|${dark}`;
+    const last = drawn.current;
+    if (last && last.canvas === cv && last.key === key && sameWires(last.wires, wires) && sameJunctions(last.junctions, junctions)) return;
+    drawn.current = { canvas: cv, key, wires, junctions };
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, cv.width, cv.height);
     g.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * pan.x, dpr * pan.y);
