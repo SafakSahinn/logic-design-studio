@@ -3,7 +3,7 @@
 // mouse as a user does: a splitter one grid step down, which puts its output pin on the middle of another net's wire
 // (before the fix the two nets joined), and a constant onto a crossing of two wires, which no route leaves without a
 // short (the part stays where it was and a note says why). The circuit each drag leaves (the autosave) is compared
-// with the one before by nets.mjs. Prints what it saw as JSON; screenshots go to OUT_DIR (default:
+// with the example as loaded by nets.mjs. Prints what it saw as JSON; screenshots go to OUT_DIR (default:
 // %TEMP%/lds-move-nets-gui).
 //   node tests/move-nets/gui.mjs [--port=9541]
 import { spawn, spawnSync } from 'node:child_process';
@@ -84,8 +84,6 @@ try {
   };
   const toast = () => ev(`[...document.querySelectorAll('div')].map(d=>d.textContent).find(t=>/was not moved there/.test(t) && t.length < 200) ?? null`);
 
-  const start = await saved();
-  writeFileSync(join(OUT, 'start.json'), JSON.stringify(start));
   out.step = (await where('o16_splitter2'))?.step;
   // 1. A splitter one step down: its output lands inside another net's wire (it used to join the two nets)
   out.splitter = await drag('o16_splitter2', 0, 1);

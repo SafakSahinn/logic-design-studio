@@ -1,10 +1,13 @@
-// The nets of the circuits gui.mjs saved (OUT_DIR/start.json and the one after each drag), compared by pins: prints the
-// nets each drag joined or split. Bundled and run by nets.mjs.
+// The nets of the circuits gui.mjs saved after each drag (OUT_DIR), compared by pins with the example as the canvas
+// loads it (a preset opened from the address is not autosaved before an edit): prints the nets each drag joined or split. Bundled and run by nets.mjs.
 //   node tests/move-nets/nets.mjs [OUT_DIR]
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { getLogicalConnections } from '../../src/utils/wiringEngine';
+import '../fast-diff/det';
+import { CIRCUIT_PRESETS, updatePinPositions } from '../../src/utils/circuitEngine';
+import { getLogicalConnections, repairWires, snapTo10 } from '../../src/utils/wiringEngine';
+import { installPresetSubcircuits } from '../../src/utils/subcircuitManager';
 import type { CircuitComponentInstance as C, CircuitWire as W } from '../../src/types/circuit';
 
 const dir = process.argv[2] ?? process.env.OUT_DIR ?? join(tmpdir(), 'lds-move-nets-gui');
@@ -21,7 +24,10 @@ function nets({ components, wires }: { components: C[]; wires: W[] }): Map<strin
   return new Map([...parent.keys()].map((k) => [k, find(k)]));
 }
 let bad = 0;
-const start = nets(load('start.json'));
+const preset = CIRCUIT_PRESETS.find((p) => p.id === 'own_isa_cpu')!;
+installPresetSubcircuits(preset.subcircuits);
+const comps = preset.components.map((c) => updatePinPositions({ ...c, x: snapTo10(c.x), y: snapTo10(c.y) }));
+const start = nets({ components: comps, wires: repairWires(preset.wires, comps) });
 for (const name of ['splitter.json', 'constant.json']) {
   const after = nets(load(name));
   const joined = new Map<string, Set<string>>();
