@@ -89,6 +89,22 @@ try {
   out.afterSwitch = switched;
   expect('switched', switched.lang === 'tr' && switched.theme === 'dark' && switched.checked.includes('grid:dots'));
   await shot('dialog-switched-tr-dark.png');
+  // Performance: the simulation worker, off by default, on and off again (kept in lds.preferences)
+  await click('[data-preferences-section="performance"]');
+  await sleep(200);
+  const perf = await state();
+  expect('simWorkerOffByDefault', perf.checked.includes('simWorker:false'));
+  await click('[data-preferences-option="simWorker:true"]');
+  await sleep(200);
+  const perfOn = await state();
+  expect('simWorkerOn', perfOn.checked.includes('simWorker:true') && JSON.parse(perfOn.prefs ?? '{}').simWorker === true);
+  out.simWorkerText = await ev(`document.querySelector('[data-preferences="simWorker"]')?.textContent ?? null`);
+  await shot('dialog-performance-tr-dark.png');
+  await click('[data-preferences-option="simWorker:false"]');
+  await sleep(200);
+  expect('simWorkerOffAgain', JSON.parse((await state()).prefs ?? '{}').simWorker === false);
+  await click('[data-preferences-section="display"]');
+  await sleep(200);
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await sleep(300);
