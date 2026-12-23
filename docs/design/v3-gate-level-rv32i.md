@@ -196,7 +196,7 @@ Effort in focused working days of one developer / agent track; measurements re-r
 | --- | --- | ---: | --- |
 | P0 | This roadmap and the prototype measurement | done | numbers above |
 | P1 | K1 lazy / incremental IC views and worker snapshots | 3 - 5 d | prototype ALU + REGS in the GUI main thread ≥ 2 kHz; existing suites unchanged |
-| P2 | Gate library module, gate-level ALU and REGS as nested ICs with layout and routed wires, unit tests | 5 - 7 d | `test:rv32i` units on gate ICs; opening every level shows gates |
+| P2 | Gate library module, gate-level ALU and REGS as nested ICs with layout and routed wires, unit tests (done, section 10; wires are left to the canvas's own drawing, no generated routes) | 5 - 7 d | `test:rv32i` units on gate ICs; opening every level shows gates |
 | P3 | PCU, DEC, IMM, BRU, LSU, BUS (and optional top glue) at gate level; the gate-level template as its own preset (en + tr texts) | 5 - 7 d | lockstep of all programs; games run (slowly) |
 | P4 | K2 flip-flop banks, K4 1-bit nets, K3 compiled gate islands | 10 - 15 d | ≥ 10 kHz headless, ≥ 5 kHz GUI (worker) for the whole core; kernel-diff / fast-diff clean |
 | P5 | K5 router, guide chapter (en + tr) "the CPU down to gates", gui-perf entry and thresholds for the gate template | 4 - 6 d | gui-perf blocks ≥ 30 frames/s with the gate template, or a documented lower floor |
@@ -229,3 +229,75 @@ whole core projects to ~3 kHz headless, ~1 kHz in the GUI with the simulation wo
 thread, against the 5 - 10 kHz the games need. The view path (K1) is the first fix and is worth doing regardless;
 playable games at gate level depend on compiled gate islands (K3). Plan v3 as P1 -> P3 first (a correct, viewable
 gate-level CPU running slow programs), then P4 with a go / no-go on the measured K3 speed-up.
+
+## 10. Phase 2: the gate library (done)
+
+`src/presets/rv32i/gates/` (one module per kind) builds nested ICs of 1-bit gates, D flip-flops and splitters only;
+each sheet holds at most 52 parts. `npm run test:v3-gates` runs tests/v3-gate-level/library.ts and template.ts.
+
+| Kind | ICs (gates / flip-flops with every level opened) |
+| --- | --- |
+| adders | HA (2), FA (5), ADD8 (8 FA: 40), INV32 controlled inverter (32), ADD32 (INV32 + 4 ADD8: 192) |
+| multiplexers | MUX2 cell (3; the select's inverse is shared by a word), MUX4 cell (5), MUX2x32 (97) |
+| word gates | AND32, OR32, XOR32, OR4x32 (32 each) |
+| shifter | SHR1 / 2 / 4 / 8 / 16 stages and REV32 (97 each), SHIFT32 (REV, five stages, REV: 680) |
+| selectors | AO6 / AO8 AND-OR cells (7 / 9), SEL6x32 (224), SEL8x32 (288) |
+| decoders | DEC2, DEC2 with enable (6), DEC3 (11), DEC5, DEC5 with enable (DEC3 + DEC2 + 32 AND2: 49) |
+| registers | REG8 (8 FF), REG32 (32 FF), READ32 read port (DEC5, 4 x SEL8x32, OR4x32: 1 233) |
+| comparators | LT (less-than from A - B, signed or unsigned: 10), EQ32 (33) |
+| units | ALUCTL (11); RV32I ALU (gates) `sub_rv32i_alu_gate_v1`: 1 214 gates; RV32I register file (gates) `sub_rv32i_regs_gate_v1`: 2 516 gates, 992 FF |
+
+The two units have the RTL units' ports; `buildRv32iTemplate(..., { units })` takes them. Presets in the category
+"v3 (gate level, preview)": `rv32i_gate_template` (the template with both, its demo in a loop, fast mode),
+`gate_alu_bench`, `gate_library`. Names and descriptions of every library IC and preset are in presetLocales (en +
+tr).
+
+**Kernel change.** Exact flattening kept an IC with state nested when it held another IC with state (the register
+file holds 31 registers). `edgePlan` (flatten.ts) now gives such an inner IC per-pin roles from its own inside (clock,
+sampled, gate), and an IC with state inside another one takes no port delays of its own (the nested kernel settles
+both in one evaluation of the outer one). kernel-diff: 0 differ. A generator rule found on the way: an IC instance
+must not take one net on two input ports (`joinsHold` then refuses to flatten the whole circuit), so ADD32's carry in
+(= SUB) and its inverter are separate ICs.
+
+**Correctness.**
+- library.ts: all 36 ICs compile and run flat on the kernel; exhaustive vectors for the small blocks, 300 random and
+  edge vectors for the word blocks, clocked sequences against a model for the registers, 900 ALU and 600 register
+  file vectors against the RTL units' references.
+- template.ts: the `rv32i_gate_template` preset against the RTL template, 2 500 cycles: PC, x1..x31, OUT and the TTY
+  equal after every cycle, flat, no run on the engine.
+- `run.mjs --check` with ALU, REGS and both swapped in: tests/rv32i lockstep passes all seven programs against
+  Rv32imCore each time; tests/rv32i units passes with 60 vectors for the ALU variant and 12 vectors for the variants
+  with the gate-level register file. With 60 vectors those ran out of the default 4 GB heap (the test compiles the
+  bench again for every vector, kernel and fast mode); not looked into further.
+
+**Speed, headless** (tests/v3-gate-level/run.mjs, one session, median of 3 runs of 3 000 cycles; the prototype row a
+single run in the same session):
+
+| Variant | Kernel parts | Kernel nets | Cycles/s |
+| --- | ---: | ---: | ---: |
+| RTL | 315 | 408 | 23 697 |
+| library ALU | 3 660 | 2 343 | 6 446 |
+| library REGS | 8 979 | 9 299 | 4 281 |
+| library ALU + REGS | 12 324 | 11 234 | 2 986 |
+| phase-0 flat prototype, ALU + REGS | 4 568 | 6 710 | 4 413 |
+
+The hierarchy costs about 1.5x against the flat prototype: every nested IC brings port parts (input shells, an output
+LED) and every bus between two ICs is joined and split again. In a CPU profile of an earlier (busier) run, net
+resolution (`resolveNets` + `assign`) was about 56 % of the timed loop, against 28 % in the prototype's profile. That
+is why REG32 is 32 flip-flops on one sheet rather than four REG8 (it took ALU + REGS from 944 to 1 251 cycles/s in a
+busy session). A P4 item: fold port parts and join / split splitter pairs into plain nets when flattening.
+
+**Speed, GUI** (production build, `node tests/gui-perf/run.mjs gateTemplate --min-screen=0 --min-frame=0`, a machine
+shared with other jobs, two sessions): main thread 225 Hz and 1.1 kHz (29.5 / 33.4 batches a second; 4.6 / 11.8 ms
+simulation and 27.5 / 17.3 ms show a batch); with `--sim-worker` 410 Hz and 260 Hz. The worker was slower than the main
+thread in both sessions; why was not looked into (a guess: its snapshots, which phase 1 did not make lazy).
+
+**Router** (`V3_ROUTE=1` with library.ts, today's `repairWires` on each sheet): up to ~40 wires under 50 ms; the
+32-bit word sheets (98 - 165 wires) 0.4 - 13.4 s; OR4x32 22 s, SEL6x32 29 s, SEL8x32 77 s. Opening a sheet does not
+route; an edit inside the big selectors would stall the UI until K5.
+
+Wires: the generator emits plain pin-to-pin wires (no waypoints) and keeps the sheets small; it emits no routes.
+
+**Left for P3:** PCU, DEC, IMM, BRU, LSU and BUS (and the optional top-level glue) at gate level from the library
+(EQ32, LT, ADD8, HA, MUX2x32 and MUX4 are there for them), the whole-core lockstep and a gate template with every
+unit at gate level.

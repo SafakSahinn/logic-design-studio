@@ -61,3 +61,14 @@ Toplam yaklaşık 27 - 40 iş günü.
 
 Kapı düzeyinde RV32I şablonu bugünkü üreteçlerle yapılabilir ve doğru çalışıyor, ama bugün oynanabilir değil. Önce
 P1 - P3 (doğru, içi açılabilen, yavaş bir CPU), sonra P4'ün ölçülen hızlanmasına göre devam ya da dur kararı.
+
+## P2 bitti: kapı kütüphanesi
+
+`src/presets/rv32i/gates/`: yalnızca kapı, D flip-flop ve ayırıcıdan iç içe 36 entegre (toplayıcılar, çoklayıcı
+hücreleri, namlu kaydırıcı, seçiciler, kod çözücüler, yazmaçlar, okuma kapısı, karşılaştırıcılar) ve RTL birimleriyle
+aynı uçlu kapı düzeyinde ALU (1 214 kapı) ile yazmaç dosyası (2 516 kapı, 992 FF). "v3 (kapı düzeyi, önizleme)"
+kategorisinde üç ön ayar. Çekirdek: durumlu bir entegre, durumlu başka bir entegre tutarken de düzleşiyor
+(kernel-diff 0 fark). Testler: kütüphane testi, RTL şablonla çevrim çevrim karşılaştırma ve RV32I lockstep geçiyor.
+Başsız hız: ALU + yazmaçlar 2,99 kHz (düz prototip 4,41 kHz, RTL 23,7 kHz). Ayrıntılar ve ölçüm koşulları İngilizce
+belgenin 10. bölümünde.
+

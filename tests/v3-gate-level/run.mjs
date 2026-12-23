@@ -9,7 +9,7 @@
 //                                                    IC test and the lockstep test on each gate variant
 //                                                    (units: 60 vectors, 12 with the gate-level register file:
 //                                                    tests/rv32i/units.ts compiles the bench again per vector and
-//                                                    runs out of the default 4 GB heap after about 40 of them)
+//                                                    ran out of the default 4 GB heap with 60 of them)
 //   node tests/v3-gate-level/run.mjs --library       library.ts and template.ts only (npm run test:v3-gates)
 //   node tests/v3-gate-level/run.mjs --cycles=8000 --reps=5
 import { spawnSync } from 'node:child_process';
