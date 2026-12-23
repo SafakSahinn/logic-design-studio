@@ -28,9 +28,11 @@ replace.
 - Screenshots are taken from the real app in each UI language: `img/tr/` and `img/en/` (same file names), plus
   language-free images in `img/common/`.
 - `tools/shots.mjs` drives the production desktop build (Electron on `dist/`, fresh profile, debugging port 9401,
-  muted) over the Chrome DevTools protocol and writes every screenshot. `tools/build.mjs` runs xelatex twice for each
-  edition. `npm run guide:shots` and `npm run guide:pdf` call them.
-- The built PDFs are committed: `docs/guide/LDS-Kullanim-Kilavuzu.pdf` and `docs/guide/LDS-User-Guide.pdf`.
+  muted) over the Chrome DevTools protocol and writes every screenshot; `tools/compress.py` (Python 3 with Pillow)
+  then scales them to 1440 px and a 64-colour palette. `tools/build.mjs` runs xelatex for each edition until the
+  references settle. `npm run guide:shots` and `npm run guide:pdf` call them.
+- The built PDFs (`docs/guide/LDS-Kullanim-Kilavuzu.pdf`, `docs/guide/LDS-User-Guide.pdf`) are not committed: the
+  build script makes them.
 
 ## Chapter outline
 

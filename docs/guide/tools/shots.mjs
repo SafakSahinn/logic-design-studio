@@ -15,6 +15,7 @@ import { RECIPES } from './recipes.mjs';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const IMG = fileURLToPath(new URL('../img', import.meta.url));
+const HERE = fileURLToPath(new URL('.', import.meta.url));
 const args = process.argv.slice(2);
 const opt = (name, def) => {
   const a = args.find((x) => x === `--${name}` || x.startsWith(`--${name}=`));
@@ -169,15 +170,53 @@ function helpers(session, lang) {
     /** The box around every part on the canvas and the canvas box itself (CSS pixels) */
     async boxes() {
       const pick = h.fitPick ?? 'all';
-      return ev(`(()=>{const svg=document.querySelector('svg.cursor-crosshair');const k=svg.getBoundingClientRect();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;let gs=[...svg.querySelectorAll('g.cursor-grab')];if(${JSON.stringify(pick)}==='largest'){const a=(g)=>{const r=g.getBoundingClientRect();return r.width*r.height};gs=[gs.sort((p,q)=>a(q)-a(p))[0]]}for(const g of gs){const r=g.getBoundingClientRect();if(!r.width)continue;x0=Math.min(x0,r.x);y0=Math.min(y0,r.y);x1=Math.max(x1,r.right);y1=Math.max(y1,r.bottom)}return {k:{x:k.x,y:k.y,w:k.width,h:k.height},b:{x:x0,y:y0,w:x1-x0,h:y1-y0}}})()`);
+      return ev(`(()=>{const svg=document.querySelector('svg.cursor-crosshair');const k=svg.getBoundingClientRect();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;let gs=[...svg.querySelectorAll('g.cursor-grab')];const pick=${JSON.stringify(pick)};if(pick==='largest'){const a=(g)=>{const r=g.getBoundingClientRect();return r.width*r.height};gs=[gs.sort((p,q)=>a(q)-a(p))[0]]}else if(pick!=='all'){const m=gs.filter(g=>new RegExp(pick).test(g.textContent||''));if(m.length)gs=m}for(const g of gs){const r=g.getBoundingClientRect();if(!r.width)continue;x0=Math.min(x0,r.x);y0=Math.min(y0,r.y);x1=Math.max(x1,r.right);y1=Math.max(y1,r.bottom)}return {n:gs.length,k:{x:k.x,y:k.y,w:k.width,h:k.height},b:{x:x0,y:y0,w:x1-x0,h:y1-y0}}})()`);
+    },
+    /** The canvas box (CSS pixels): a clip that leaves out the menus, the ribbon and the status bar */
+    async canvasClip() {
+      const { k } = await h.boxes();
+      return { x: k.x, y: k.y, width: k.w, height: k.h };
+    },
+    /**
+     * A clip around the circuit on the canvas with a margin, never flatter than `minRatio` (height / width): a wide,
+     * low circuit otherwise prints as a thin strip
+     */
+    async circuitClip(margin = 36, minRatio = 0.42) {
+      const { k, b } = await h.boxes();
+      let x0 = Math.max(k.x, b.x - margin), x1 = Math.min(k.x + k.w, b.x + b.w + margin);
+      let y0 = Math.max(k.y, b.y - margin), y1 = Math.min(k.y + k.h, b.y + b.h + margin);
+      const want = (x1 - x0) * minRatio;
+      if (y1 - y0 < want) {
+        const grow = (want - (y1 - y0)) / 2;
+        y0 = Math.max(k.y, y0 - grow);
+        y1 = Math.min(k.y + k.h, y0 + want);
+      }
+      return { x: Math.round(x0), y: Math.round(y0), width: Math.round(x1 - x0), height: Math.round(y1 - y0) };
+    },
+    /**
+     * Waits until the screen part whose text matches `re` shows something besides black and grey (a running game
+     * draws in colour), for at most `ms`; throws when it stays dark
+     */
+    async waitColour(re, ms = 30000) {
+      for (let t = 0; t < ms; t += 500) {
+        const n = await ev(`(()=>{let n=0;for(const g of document.querySelectorAll('svg g.cursor-grab')){if(!new RegExp(${JSON.stringify(re)}).test(g.textContent||''))continue;for(const c of g.querySelectorAll('canvas')){const d=c.getContext('2d')?.getImageData(0,0,c.width,c.height).data;if(!d)continue;for(let i=0;i<d.length;i+=4)if(Math.max(d[i],d[i+1],d[i+2])-Math.min(d[i],d[i+1],d[i+2])>60)n++}}return n})()`);
+        if (n > 0) return n;
+        await sleep(500);
+      }
+      throw new Error(`waitColour: ${re} stayed dark`);
     },
     /** Pans (right-button drag on the canvas) and zooms (Ctrl + wheel) until the circuit fills `fill` of the canvas */
+    /** pick: 'all' parts, the 'largest' one, or a regular expression the parts' text has to match */
     async fit(fill = 0.8, maxSteps = 30, pick = 'all') {
       h.fitPick = pick;
       const drag = async (dx, dy) => {
         const { k } = await h.boxes();
-        // a spot near the top right, under the Clear button: clear of the corner panels and rarely on a part
-        const x = k.x + k.w - 80, y = k.y + 90;
+        // start at the side the view moves away from (under the Clear button or above the view controls), so the
+        // whole drag stays inside the window
+        const x = dx > 0 ? k.x + 80 : k.x + k.w - 80;
+        const y = dy > 0 ? k.y + 90 : k.y + k.h - 140;
+        dx = Math.max(-(k.w - 160), Math.min(k.w - 160, dx));
+        dy = Math.max(-(k.h - 230), Math.min(k.h - 230, dy));
         await session.c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'right', buttons: 2, clickCount: 1 });
         for (let i = 1; i <= 8; i++)
           await session.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + (dx * i) / 8, y: y + (dy * i) / 8, button: 'right', buttons: 2 });
@@ -185,21 +224,29 @@ function helpers(session, lang) {
         await sleep(250);
       };
       const centre = async () => {
-        const { k, b } = await h.boxes();
-        await drag(k.x + k.w / 2 - (b.x + b.w / 2), k.y + k.h / 2 - (b.y + b.h / 2));
+        for (let i = 0; i < 4; i++) {
+          const { k, b } = await h.boxes();
+          const dx = k.x + k.w / 2 - (b.x + b.w / 2), dy = k.y + k.h / 2 - (b.y + b.h / 2);
+          if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+          await drag(dx, dy);
+        }
       };
       await centre();
-      // the app zooms by 1.08 per Ctrl + wheel notch (between 40 % and 250 %): the notches the wanted size needs
+      // the app zooms by 1.08 per Ctrl + wheel notch (between 40 % and 250 %) around the pointer: the notches the
+      // wanted size needs, with the pointer on the circuit so it stays in view
       const { k, b } = await h.boxes();
       const s = Math.max(b.w / k.w, b.h / k.h);
       const notches = Math.min(maxSteps, Math.round(Math.abs(Math.log(fill / s) / Math.log(1.08))));
-      if (process.env.GUIDE_DEBUG) console.log('fit', JSON.stringify({ k, b, s, notches }));
+      if (process.env.GUIDE_DEBUG) console.log('fit', pick, JSON.stringify({ k, b, s, notches }));
+      const wx = Math.max(k.x + 10, Math.min(k.x + k.w - 10, b.x + b.w / 2));
+      const wy = Math.max(k.y + 10, Math.min(k.y + k.h - 10, b.y + b.h / 2));
       for (let i = 0; i < notches; i++) {
-        await session.c.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: k.x + k.w / 2, y: k.y + k.h / 2, deltaX: 0, deltaY: s < fill ? -100 : 100, modifiers: 2 });
+        await session.c.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: wx, y: wy, deltaX: 0, deltaY: s < fill ? -100 : 100, modifiers: 2 });
         await sleep(40);
       }
       await sleep(700);
       await centre();
+      if (process.env.GUIDE_DEBUG) console.log('fitted', JSON.stringify(await h.boxes()));
       h.fitPick = 'all';
       await session.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
       await sleep(400);
@@ -253,3 +300,7 @@ for (const lang of LANGS) {
     await sleep(3000);
   }
 }
+
+// smaller files for the repository and the PDFs (Python 3 with Pillow)
+const py = spawnSync(process.platform === 'win32' ? 'python' : 'python3', [join(HERE, 'compress.py'), ...LANGS.map((l) => join(IMG, l))], { stdio: 'inherit' });
+if (py.status !== 0) console.warn('compress.py did not run: the pictures stay full size');

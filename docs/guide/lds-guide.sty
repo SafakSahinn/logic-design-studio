@@ -155,22 +155,32 @@
 \newenvironment{note}{\begin{ldsbox}{ldsmuted}{\tikz\node[circle,fill=ldsmuted,text=white,inner sep=1.4pt,font=\scriptsize\bfseries]{✎};}{\ldsnotename}}{\end{ldsbox}}
 
 % ---- screenshots: a rounded frame with a soft shadow, like a window --------------------------------------------------
+% floats: let a figure share its page with text rather than leave half a page empty
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\bottomfraction}{0.6}
+\renewcommand{\textfraction}{0.12}
+\renewcommand{\floatpagefraction}{0.75}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+\setlength{\textfloatsep}{14pt plus 4pt minus 4pt}
+\setlength{\floatsep}{12pt plus 3pt minus 3pt}
 \captionsetup{font={small,color=ldsmuted},labelfont={bf,color=ldsblue},labelsep=period,skip=6pt}
 \captionsetup[figure]{name=\ldsfigname}
 \newcommand{\ldsimgdir}{img/\ldslang/}
 \newlength{\ldsimgw}
 \newcommand{\ldsframe}[2][\linewidth]{%
-  \setlength{\ldsimgw}{#1}%
+  \setlength{\ldsimgw}{\dimexpr#1-1.6pt\relax}%
   \tcbox[enhanced,colback=white,colframe=ldsrule,boxrule=0.8pt,arc=5pt,boxsep=0pt,left=0pt,right=0pt,top=0pt,bottom=0pt,
     drop fuzzy shadow=ldsmuted!45,clip upper]{\IfFileExists{#2.png}{\includegraphics[width=\ldsimgw]{#2}}%
     {\parbox[c][0.3\ldsimgw][c]{\ldsimgw}{\centering\color{ldsred}\ttfamily missing: \detokenize{#2}}}}}
 % \shot[width]{file}{caption}{label}: a screenshot of the language edition
 \NewDocumentCommand{\shot}{O{\linewidth} m m m}{%
-  \begin{figure}[H]\centering\ldsframe[#1]{\ldsimgdir#2}\caption{#3}\label{fig:#4}\end{figure}}
+  \begin{figure}[htbp]\centering\ldsframe[#1]{\ldsimgdir#2}\caption{#3}\label{fig:#4}\end{figure}}
 % \shotpair{file1}{file2}{caption}{label}: two screenshots side by side, top-aligned
 \newlength{\ldspairw}
 \NewDocumentCommand{\shotpair}{m m m m}{%
-  \begin{figure}[H]\centering\setlength{\ldspairw}{0.47\linewidth}%
+  \begin{figure}[htbp]\centering\setlength{\ldspairw}{0.47\linewidth}%
   \begin{minipage}[t]{\ldspairw}\centering\ldsframe[\dimexpr\ldspairw-2pt\relax]{\ldsimgdir#1}\end{minipage}\hfill
   \begin{minipage}[t]{\ldspairw}\centering\ldsframe[\dimexpr\ldspairw-2pt\relax]{\ldsimgdir#2}\end{minipage}%
   \caption{#3}\label{fig:#4}\end{figure}}
@@ -223,7 +233,7 @@
 % \ldsannotated{file}{\ldscallout{1}{x}{y} ...}
 \newlength{\ldsannw}
 \newcommand{\ldsannotated}[2]{%
-  \setlength{\ldsannw}{\linewidth}%
+  \setlength{\ldsannw}{\dimexpr\linewidth-1.6pt\relax}%
   \tcbox[enhanced,colback=white,colframe=ldsrule,boxrule=0.8pt,arc=5pt,boxsep=0pt,left=0pt,right=0pt,top=0pt,bottom=0pt,
     drop fuzzy shadow=ldsmuted!45]{%
   \begin{tikzpicture}[x=\ldsannw/1440,y=-\ldsannw/1440]

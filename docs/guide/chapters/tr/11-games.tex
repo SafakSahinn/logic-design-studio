@@ -7,7 +7,7 @@ ve işlemciye bağlanabilen görüntü ve iletişim birimlerini tanıtır.
 \section{RV32I oyun konsolu}
 
 \ui{RV32I Oyun Konsolu} devresi (\preset{rv32i\_game}), RV32I şablonuna oyun için giriş ve çıkış birimleri ekler:
-16 renkli 32×32 piksellik bir ekran, bir oyun kolu, altı düğme (sol, sağ, yukarı, aşağı, A, B) ve bir buzzer.
+16 renkli 32×32 piksellik bir ekran, bir oyun kolu, altı düğme (sol, sağ, yukarı, aşağı, A, B) ve bir sesli uyarıcı (buzzer).
 \code{lds.h} bu devre için şu işlevleri de sağlar: \code{draw\_pixel}, \code{fill\_rect}, \code{clear\_screen},
 \code{read\_input}, \code{play\_tone}, \code{stop\_tone} ve \code{frame\_wait}.
 
@@ -35,12 +35,12 @@ Bir oyunu çalıştırmak için:
   \item Pencereyi kapatın. Oyun kolu ve düğmelerle oynayın.
 \end{enumerate}
 
-\shot{game}{Yılan oyunu RV32I oyun konsolunda, hızlı kipte 1~MHz saatle.}{game}
+\shotpair{game}{game-detail}{Yılan oyunu RV32I oyun konsolunda, hızlı kipte 1~MHz saatle: solda konsolun tamamı, sağda oyun ekranı yakından.}{game}
 
 \section{Altı adımda tuğla oyunu}
 
 Tuğla oyunu, klasik tek renkli el tipi oyun cihazını RV32I işlemcinin çevresinde, grafik yongası kullanmadan kurar:
-10×20 noktalı bir oyun alanı, sonraki parçayı gösteren küçük bir matris, skor haneleri, düğmeler ve buzzer. Her
+10×20 noktalı bir oyun alanı, sonraki parçayı gösteren küçük bir matris, skor haneleri, düğmeler ve sesli uyarıcı. Her
 nokta ve hane, bellek eşlemeli G/Ç üzerinden işlemcinin kendisi tarafından yazılır.
 
 Yapım altı adımdan oluşur. Her adımın bir hazır devresi (\ui{Tuğla Oyunu 1/6} … \ui{Tuğla Oyunu 6/6},
@@ -58,8 +58,8 @@ Yapım altı adımdan oluşur. Her adımın bir hazır devresi (\ui{Tuğla Oyunu
 Bir adımı kendiniz kurmak için önceki adımın devresini açın ve o adımda sayılan parçaları ekleyin. Sonucu adımın hazır
 devresiyle karşılaştırın. Ayrıntılı yapım kılavuzu depodaki \file{docs/brick-game.tr.md} belgesindedir.
 
-\shot[0.85\linewidth]{brick}{Tuğla oyununun tamamlanmış hali (\preset{rv32i\_brick\_6}). Altıncı adımın ROM'u
-derlenmiş oyunu hazır içerir.}{brick}
+\shotpair{brick}{brick-detail}{Tuğla oyununun tamamlanmış hali (\preset{rv32i\_brick\_6}): solda devrenin tamamı, sağda oyun alanı
+yakından. Altıncı adımın ROM'u derlenmiş oyunu hazır içerir.}{brick}
 
 \section{Görüntü ve iletişim birimleri}
 

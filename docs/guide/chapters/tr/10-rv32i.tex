@@ -22,7 +22,7 @@ Her birim içine girilip incelenebilen ve sizin tasarımınızla değiştirilebi
 (Bölüm~\ref{ch:subcircuits}). İşlemci her saat çevriminde bir komut yürütür. \ui{Hızlı} zamanlama kipinde derlenmiş
 benzetim çekirdeğinde çalışır.
 
-\shot{rv32i}{RV32I işlemci şablonu.}{rv32i}
+\shotpair{rv32i}{rv32i-detail}{RV32I işlemci şablonu: solda tamamı, sağda komut çözücünün (\ui{RV-DEC}) çevresi yakından.}{rv32i}
 
 \subsection{Bellek haritası}
 
@@ -98,7 +98,8 @@ belirtilmiş başka bir LLVM varsa o kullanılır.
 \begin{itemize}
   \item \ui{Devam} (\kbd{F5}), \ui{Duraklat}, \ui{Adım} (bir komut) ve \ui{Sıfırla} düğmeleri;
   \item PC ve \ui{Çevrim} sayacı;
-  \item PC'nin çevresindeki komutların çevrilmiş (disassembly) listesi, programın sembolleriyle;
+  \item PC'nin çevresindeki komutların makine kodundan geri çevrilmiş (disassembly) listesi, programın sembolleriyle
+  birlikte;
   \item durak noktaları: listede bir satıra tıklayın ya da \code{main} gibi bir sembol yazıp \ui{Ekle} düğmesine basın.
   İşlemci, PC o adrese ulaştığı saat kenarında, komut çalışmadan önce durur;
   \item ABI adlarıyla 32 yazmaç; son adımda değişenler işaretlenir;

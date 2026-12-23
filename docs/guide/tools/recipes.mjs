@@ -38,12 +38,25 @@ const part = async (h, re) => {
   return p;
 };
 
-const preset = (name, id, wait = 1500, fill) => ({
+/** A preset after `wait` ms, cut to the circuit (crop: false keeps the whole window) */
+const preset = (name, id, wait = 1500, fill, { crop = true } = {}) => ({
   name,
   async run(h) {
     await h.open(id, fill ? { fit: fill } : {});
     await h.sleep(wait);
+    await h.shot(name, crop ? await h.circuitClip() : undefined);
+  },
+});
+
+/** A big circuit whole (the window) and a close-up of the canvas around the part matching `re` */
+const bigCircuit = (name, id, re, fill = 0.3, wait = 1500) => ({
+  name,
+  async run(h) {
+    await h.open(id, { fit: 0.95 });
+    await h.sleep(wait);
     await h.shot(name);
+    await h.fit(fill, 30, re);
+    await h.shot(`${name}-detail`, await h.canvasClip());
   },
 });
 
@@ -197,21 +210,25 @@ export const RECIPES = [
       await h.shot('appearance');
     },
   },
-  preset('rv32i', 'rv32i_template', 1500, 0.95),
-  preset('skeleton', 'rv32i_skeleton', 1500, 0.95),
+  bigCircuit('rv32i', 'rv32i_template', 'RV-DEC', 0.55),
+  bigCircuit('skeleton', 'rv32i_skeleton', '^RV-CPU', 0.4),
   dialog('program', 'rv32i_template', (h) => programSample(h, 'hello', false)),
   dialog('program-compiled', 'rv32i_template', (h) => programSample(h, 'hello', true)),
   {
     name: 'game',
     async run(h) {
-      await h.open('rv32i_game', { fit: false });
+      await h.open('rv32i_game');
       await programSample(h, 'snake', true);
       await h.ev(`document.querySelector('[data-rv32i-program="fast-switch"]')?.click()`);
       await h.sleep(400);
       await h.clickSel('[data-rv32i-program="close"]');
-      await h.fit(0.55, 30, 'largest');
-      await h.sleep(10000);
+      // the game draws the walls in grey first, then the snake and the food in colour
+      await h.waitColour('32 × 32');
+      await h.sleep(4000);
       await h.shot('game');
+      await h.fit(0.55, 30, '32 × 32');
+      await h.waitColour('32 × 32');
+      await h.shot('game-detail', await h.canvasClip());
     },
   },
   {
@@ -239,9 +256,11 @@ export const RECIPES = [
   {
     name: 'brick',
     async run(h) {
-      await h.open('rv32i_brick_6', { fit: false });
+      await h.open('rv32i_brick_6', { fit: 0.95 });
       await h.sleep(3000);
       await h.shot('brick');
+      await h.fit(0.6, 30, '^FIELD');
+      await h.shot('brick-detail', await h.canvasClip());
     },
   },
   preset('vga', 'vga_text_demo', 5000),
