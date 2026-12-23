@@ -261,6 +261,7 @@ const TIMING_KEYS: Record<SimulationSettings['timing'], { menu: string; menuTip:
 import { buildExportSvg } from '../utils/canvasExport';
 import { WireCanvas, WireLookPaths, type WireToDraw } from './wireCanvas';
 import { junctionLook, wireLook } from './wireLook';
+import { partOffView, useElementSize, type CanvasView } from './partCulling';
 import { FpgaDialog } from '../fpga/ui/FpgaDialog';
 import { HdlFpgaTab } from '../fpga/ui/HdlFpgaTab';
 import type { BoardMapping } from '../fpga';
@@ -1062,6 +1063,15 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   const svgRef = useRef<SVGSVGElement | null>(null);
   const canvasContainerRef = useRef<HTMLDivElement | null>(null);
+  // The canvas size (partCulling.ts) rides on the container's ref
+  const { size: canvasSize, observe: observeCanvasSize } = useElementSize();
+  const canvasContainerRefCb = useCallback(
+    (el: HTMLDivElement | null) => {
+      canvasContainerRef.current = el;
+      observeCanvasSize(el);
+    },
+    [observeCanvasSize]
+  );
 
   // Subcircuit appearance editor and the IC right-click menu
   const [appearanceEditDefId, setAppearanceEditDefId] = useState<string | null>(null);
@@ -5261,6 +5271,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     comp.type === 'telnet' || comp.type === 'rv32im' || comp.type === 'nios2' || comp.type.startsWith('soc')
       ? null
       : `${isSelected ? 1 : 0}|${wiringFrom ? wiringFrom.pinId : ''}|${cadTheme}|${i18n.language}|${pinTipFormats.input}|${pinTipFormats.output}|${isClockPart(comp.type) ? clockHz : ''}`;
+  // The visible canvas: a kept drawing of a part off view stays as it is (partCulling.ts)
+  const partView: CanvasView = { panX: panOffset.x, panY: panOffset.y, zoom, width: canvasSize.width, height: canvasSize.height };
   const renderPart = (comp: CircuitComponentInstance, isSelected: boolean) => {
 
               const { width: compW, height: compH } = getComponentSize(comp);
@@ -8077,7 +8089,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
         {/* Interactive SVG Canvas */}
         <div
-          ref={canvasContainerRef}
+          ref={canvasContainerRefCb}
           onDragOver={(e) => e.preventDefault()}
           onDrop={handleCanvasDrop}
           className={`relative flex-1 w-full h-full min-h-0 overflow-hidden select-none transition-colors ${
@@ -8872,7 +8884,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               // hands React the unchanged parts as they were, and drawing every part each frame cost most of the frame
               const drawKey = partDrawKeyOf(comp, isSelected);
               const kept = drawKey === null ? undefined : partDrawCacheRef.current.get(comp.id);
-              if (kept && kept.comp === comp && kept.key === drawKey) return kept.el;
+              if (kept && kept.key === drawKey) {
+                if (kept.comp === comp) return kept.el;
+                // Off view the part keeps its last drawing (partCulling.ts): where the part is and where that drawing
+                // sits (a part moved, or one of another sheet with the same id) are both off view; the picture export
+                // draws everything
+                if (!wiresAsSvg && partOffView(comp, partView) && partOffView(kept.comp, partView)) return kept.el;
+              }
               const el = renderPart(comp, isSelected);
               if (drawKey !== null) partDrawCacheRef.current.set(comp.id, { comp, key: drawKey, el });
               return el;
