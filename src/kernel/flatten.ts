@@ -19,7 +19,14 @@
 //
 // Not flattened (the IC is compiled as before): an IC whose definition is not known or that holds itself, an IC with a
 // part that ticks (a clock) or joins by name (a tunnel) inside, a port whose widths do not match (outer pin, port,
-// inner pin) or an output port with no inner pin. The whole circuit then compiles the usual way.
+// inner pin) or an output port with no inner pin, or a join that would not give what the port gave (joinsHold). The
+// whole circuit then compiles the usual way, as it does when the flat circuit has a loop of pure parts.
+//
+// What still differs from the nested kernel (tests/kernel-diff with LDS_FLATTEN_ICS=1): an IC that is not pure takes
+// a wave to pass its inputs to its outputs, its inner parts here none, so a path of pure parts through such an IC that
+// races a clock edge (data made from the clock itself) settles to other values; an outer conflict on an input port's
+// net marks the inner wires too (hasConflict; the values are the same); an oscillating circuit stops in another state
+// and marks the inner wires as oscillating.
 import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import { getPart } from '../parts';
