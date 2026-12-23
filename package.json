@@ -27,6 +27,7 @@
     "test:rv32i-c": "node tests/rv32i-c/run.mjs",
     "test:rv32i-c-template": "node tests/rv32i-c/template.mjs",
     "test:rv32i-games": "node tests/rv32i-games/run.mjs",
+    "test:v3-gates": "node tests/v3-gate-level/run.mjs --library",
     "test:rv32i-cc": "node tests/rv32i-cc/run.mjs",
     "test:rv32i-program": "node tests/rv32i-program/run.mjs",
     "test:rv32i-sources": "node tests/rv32i-sources/run.mjs",

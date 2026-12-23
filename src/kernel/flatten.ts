@@ -421,10 +421,11 @@ function edgeRoles(c: C): ('clock' | 'async' | 'sampled')[] | undefined {
  * at the edge the parts' outputs are the ones the last evaluation left, as the flat run's are before the wave's edge.
  * An output port reads nothing straight on a straight port's net (that would pass at once). Undefined: keep it nested
  */
-function edgePlan(inner: C[], wires: W[], portPins: (CircuitPin | undefined)[], portParts: Set<number>, outPins: CircuitPin[], stack: readonly string[]): Set<number> | undefined {
+function edgePlan(inner: C[], wires: W[], portPins: (CircuitPin | undefined)[], portParts: Set<number>, outPins: CircuitPin[], stack: readonly string[]): EdgePlan | undefined {
   const topology = topologyOf(inner, wires);
   const role: ('gate' | 'edge' | 'quiet')[] = [];
-  const pinRoles = new Map<number, ('clock' | 'async' | 'sampled')[]>();
+  /** The roles of each edge part's input pins, and of an IC's with state inside (edgeIcRoles) */
+  const pinRoles = new Map<number, PinRole[]>();
   for (let ci = 0; ci < inner.length; ci++) {
     const c = inner[ci];
     if (portParts.has(ci)) {
@@ -434,8 +435,13 @@ function edgePlan(inner: C[], wires: W[], portPins: (CircuitPin | undefined)[], 
     if (c.type === IC_TYPE) {
       const id = c.state.subcircuitId as string | undefined;
       const def = id && !stack.includes(id) ? getSubcircuitDefinition(id) : undefined;
-      if (!def || kindOf(def, [...stack, id!]) === 'stateful') return undefined;
-      role.push('gate');
+      if (!def) return undefined;
+      if (kindOf(def, [...stack, id!]) === 'stateful') {
+        const roles = edgeIcRoles(c, def, [...stack, id!]);
+        if (!roles) return undefined;
+        pinRoles.set(ci, roles);
+        role.push('edge');
+      } else role.push('gate');
     } else if (getPart(c.type)?.edge) {
       const roles = edgeRoles(c);
       if (!roles) return undefined;
@@ -444,10 +450,20 @@ function edgePlan(inner: C[], wires: W[], portPins: (CircuitPin | undefined)[], 
     } else if (stateFree(c)) role.push(c.outputs.length === 0 ? 'quiet' : 'gate');
     else return undefined;
   }
-  const pinOwner = new Map<string, number>();
-  inner.forEach((c, ci) => [...c.inputs, ...c.outputs].forEach((p) => pinOwner.set(p.id, ci)));
+  /** Each input pin's part and its index among the part's inputs */
+  const pinAt = new Map<string, readonly [number, number]>();
+  inner.forEach((c, ci) => c.inputs.forEach((p, k) => pinAt.set(p.id, [ci, k])));
+  /** What a reader pin on a port's net is: an edge part's (or an IC's edge pin: clocked, or sampled), or a gate's */
+  const readerRole = (pinId: string): PinRole | 'quiet' | undefined => {
+    const at = pinAt.get(pinId);
+    if (!at) return undefined;
+    const [ci, k] = at;
+    if (role[ci] !== 'edge') return role[ci];
+    return pinRoles.get(ci)![k];
+  };
   const straight = new Set<number>();
   const delayed = new Set<number>();
+  const roles: PinRole[] = portPins.map(() => 'gate');
   const seen = new Set<number>();
   for (let idx = 0; idx < portPins.length; idx++) {
     const pin = portPins[idx];
@@ -457,39 +473,78 @@ function edgePlan(inner: C[], wires: W[], portPins: (CircuitPin | undefined)[], 
     seen.add(ni);
     const net = topology.nets[ni];
     let edge = false;
+    let clocked = false;
     let gate = false;
-    for (const ci of net.readerOwners) {
-      if (role[ci] === 'edge') edge = true;
-      else if (role[ci] === 'gate') gate = true;
+    for (const ci of net.readerOwners) if (role[ci] === 'gate') gate = true;
+    for (const pinId of net.pinIds) {
+      const r = readerRole(pinId);
+      if (r === 'gate') gate = true;
+      else if (r === 'sampled') edge = true;
+      else if (r === 'clock' || r === 'async') edge = clocked = true;
     }
     if (outPins.some((p) => topology.netOfPin.get(p.id) === ni)) gate = true;
     if (edge && gate) return undefined;
-    if (edge) straight.add(ni);
-    else delayed.add(idx);
+    if (edge) {
+      straight.add(ni);
+      roles[idx] = clocked ? 'clock' : 'sampled';
+    } else delayed.add(idx);
   }
   for (let ci = 0; ci < inner.length; ci++) {
-    const roles = pinRoles.get(ci);
-    if (!roles) continue;
+    const r = pinRoles.get(ci);
+    if (!r) continue;
     for (const [k, p] of inner[ci].inputs.entries()) {
-      if (roles[k] === 'sampled') continue;
+      if (r[k] === 'sampled' || r[k] === 'gate') continue;
       const ni = topology.netOfPin.get(p.id);
       // (an open clock never acts)
       if (ni === undefined || topology.nets[ni].drivers.length === 0) continue;
       if (!straight.has(ni)) return undefined;
     }
   }
-  return delayed;
+  return { delayed, roles };
 }
 
 /**
- * An IC (at prefix, moved by off) into the flat lists: its shell, its inner circuit and the wires of its ports. A
- * stateless IC outside any IC that is not pure has a delay on each output port: the nested kernel evaluates it with
- * the parts that are not pure, its outputs a wave after its inputs. An IC with state inside: as edgePlan says (a delay
- * on some input ports), or 'nested' when it cannot be flattened (unless every IC is: setKernelFlattenIcs('stateful'))
+ * The roles of the input pins of IC c (of `def`, with state inside) that sits inside an IC with state, or undefined
+ * when it does not flatten there. The nested kernel evaluates it within the outer IC's evaluation, in the slice its
+ * pins change, and runs its own inside in unit delay: so it gives what its inner parts give in the outer IC's place
+ * when it would flatten by itself (edgePlan on its inside) and the outer IC sees each pin as what the pin's port net
+ * inside reaches: a clock (an edge part's clock, clear or preset straight on it: the pin must sit straight on a
+ * straight port's net of the outer IC too), a sampled pin (only edge parts sample it straight) or a gate (a delayed
+ * port: it reaches the inside through gates). A new instance (no inner state) stays nested, as flatIc keeps it.
  */
-function flatIc(c: C, prefix: string, off: number, stack: readonly string[], out: Out, def: CustomSubcircuit, kind: IcKind, inside: boolean, owner: number): Item | 'nested' | undefined {
-  const id = c.state.subcircuitId as string;
-  const delayed = kind === 'stateless' && !inside;
+function edgeIcRoles(c: C, def: CustomSubcircuit, stack: readonly string[]): PinRole[] | undefined {
+  if (!c.state.subcircuitInternal) return undefined;
+  const ic = openedIc(c, def);
+  if (!ic) return undefined;
+  const { opened, targets, outs } = ic;
+  return edgePlan(opened.components, opened.wires, targets.map((t) => t?.pin), new Set(opened.inputs.filter((d) => d >= 0)), outs.map((t) => t.pin), stack)?.roles;
+}
+
+/** What an edge part does with an input pin (edgeRoles), and what an IC with state inside does (edgeIcRoles) */
+type PinRole = 'clock' | 'async' | 'sampled' | 'gate';
+
+/**
+ * Which input ports of an IC with state inside take a delay, and the role each input port plays for the circuit
+ * around the IC (edgeIcRoles)
+ */
+interface EdgePlan {
+  delayed: Set<number>;
+  roles: PinRole[];
+}
+
+/** An IC instance's inner circuit as opened for flattening, with the inner pin of each port (openedIc) */
+interface OpenedIc {
+  inPorts: CustomSubcircuit['ports'];
+  widths: number[];
+  opened: ReturnType<typeof openSubcircuitTimed>;
+  /** Per input port, the inner pin it drives and that part; none for a port with no part inside (nothing reads it) */
+  targets: ({ comp: C; pin: CircuitPin } | undefined)[];
+  /** Per output port, the inner pin it reads and that part */
+  outs: { comp: C; pin: CircuitPin }[];
+}
+
+/** IC instance c of `def` opened (from its stored inner state), or undefined when a port's widths do not match */
+function openedIc(c: C, def: CustomSubcircuit): OpenedIc | undefined {
   const inPorts = def.ports.filter((p) => p.type === 'input');
   const widths = inPorts.map((p) => subcircuitPortWidth(def, p));
   const opened = openSubcircuitTimed(
@@ -498,8 +553,7 @@ function flatIc(c: C, prefix: string, off: number, stack: readonly string[], out
     c.state.subcircuitInternal as { components: C[]; wires: W[] } | undefined,
   );
   const inner = opened.components;
-  // Per input port, the inner pin it drives (a bare pin's own: its hidden driver sits on it; else the input part's
-  // output) and that part; none for a port with no part inside (nothing reads it)
+  // (a bare pin's own: its hidden driver sits on it; else the input part's output)
   const targets: ({ comp: C; pin: CircuitPin } | undefined)[] = [];
   for (let idx = 0; idx < inPorts.length; idx++) {
     const w = widths[idx];
@@ -524,6 +578,22 @@ function flatIc(c: C, prefix: string, off: number, stack: readonly string[], out
     if (!pin || (pin.width ?? 1) !== r.width) return undefined;
     outs.push({ comp: part, pin });
   }
+  return { inPorts, widths, opened, targets, outs };
+}
+
+/**
+ * An IC (at prefix, moved by off) into the flat lists: its shell, its inner circuit and the wires of its ports. A
+ * stateless IC outside any IC that is not pure has a delay on each output port: the nested kernel evaluates it with
+ * the parts that are not pure, its outputs a wave after its inputs. An IC with state inside: as edgePlan says (a delay
+ * on some input ports), or 'nested' when it cannot be flattened (unless every IC is: setKernelFlattenIcs('stateful'))
+ */
+function flatIc(c: C, prefix: string, off: number, stack: readonly string[], out: Out, def: CustomSubcircuit, kind: IcKind, inside: boolean, owner: number): Item | 'nested' | undefined {
+  const id = c.state.subcircuitId as string;
+  const delayed = kind === 'stateless' && !inside;
+  const ic = openedIc(c, def);
+  if (!ic) return undefined;
+  const { inPorts, widths, opened, targets, outs } = ic;
+  const inner = opened.components;
   let delayedIn = new Set<number>();
   const stateful = kind === 'stateful' && flattenMode !== 'stateful';
   if (stateful) {
@@ -536,7 +606,9 @@ function flatIc(c: C, prefix: string, off: number, stack: readonly string[], out
       out.fresh = true;
       return 'nested';
     }
-    delayedIn = plan;
+    // (inside an IC with state, the IC that holds it checked its pins, edgeIcRoles: the nested kernel settles both in
+    // one evaluation of the outer one, so its ports take no delay of their own)
+    if (!inside) delayedIn = plan.delayed;
   }
   const innerPrefix = `${prefix}${c.id}/`;
   const innerOff = ++out.placed * SPAN;

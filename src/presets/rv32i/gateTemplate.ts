@@ -1,0 +1,70 @@
+// The v3 gate-level presets (preview, docs/design/v3-gate-level-rv32i.md phase 2): the RV32I template with its ALU
+// and register file at gate level (gates/: the same ports as the RTL units, so the top level is the template's own),
+// the gate-level ALU on a bench of switches and hex digits, and a sheet with every IC of the gate library to open.
+import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../types/circuit';
+import { configureIo } from '../../utils/circuitEngine';
+import { Sheet } from './sheet';
+import { buildRv32iTemplate, type Rv32iTemplate } from './template';
+import { RV32I_DEMO_WORDS } from './demo';
+import { allGateIcs, RV32I_GATE_IC_IDS, rv32iGateUnits } from './gates';
+
+export const RV32I_GATE_TEMPLATE_PRESET_ID = 'rv32i_gate_template';
+
+/** The demo's EXIT store (sw zero, 16(s0)): the core halts */
+const DEMO_EXIT = 0x00042823;
+/** JAL x0 (a jump) by `offset` bytes */
+const jump = (offset: number): number => {
+  const i = offset & 0x1fffff;
+  return ((((i >> 20) & 1) << 31) | (((i >> 1) & 0x3ff) << 21) | (((i >> 11) & 1) << 20) | (((i >> 12) & 0xff) << 12) | 0x6f) >>> 0;
+};
+/** The template's demo in a loop (its EXIT store becomes j _start), so the slow gate-level preview keeps running */
+export const RV32I_GATE_DEMO_WORDS: readonly number[] = RV32I_DEMO_WORDS.map((w, i) => (w === DEMO_EXIT ? jump(-4 * i) : w));
+
+/** The RV32I template with the gate-level ALU and register file */
+export function rv32iGateTemplate(program: readonly number[] = RV32I_GATE_DEMO_WORDS, data: readonly number[] = []): Rv32iTemplate {
+  return buildRv32iTemplate(program, data, undefined, { units: { defs: rv32iGateUnits(), library: allGateIcs() } });
+}
+
+interface Preset {
+  components: CircuitComponentInstance[];
+  wires: CircuitWire[];
+  subcircuits: CustomSubcircuit[];
+}
+
+/** The gate-level ALU with switches on A, B and ALUOP, its result Y on eight hex digits */
+export function gateAluBench(): Preset {
+  const { alu } = rv32iGateUnits();
+  const s = new Sheet('galu');
+  s.col(0);
+  const a = s.add('switch', { label: 'A', id: 'a', width: 32, state: { inputValue: 0x12345678 } });
+  const b = s.add('switch', { label: 'B', id: 'b', width: 32, state: { inputValue: 5 } });
+  const op = s.add('switch', { label: 'ALUOP', id: 'op', width: 4 });
+  s.col(1);
+  const ic = s.ic(alu, 'ALU', 'alu');
+  s.link([a, 'out'], ic.in('A'));
+  s.link([b, 'out'], ic.in('B'));
+  s.link([op, 'out'], ic.in('ALUOP'));
+  s.col(2);
+  const nibbles = s.slice(ic.out('Y'), 32, Array.from({ length: 8 }, (_, i) => [4 * i, 4 * i + 3] as const), 'Y digits');
+  s.col(3);
+  for (let i = 7; i >= 0; i--) {
+    const d = s.add('hexDigit', { label: `Y[${4 * i + 3}:${4 * i}]`, id: `hex${i}`, configure: (c) => configureIo(c, { dp: false }) });
+    s.link(nibbles[i], [d, 'in']);
+  }
+  s.finish();
+  return { components: s.comps, wires: s.wires, subcircuits: allGateIcs() };
+}
+
+/** Every block of the gate library (the units aside) on one sheet, a column per kind, to open and look into */
+export function gateLibraryCatalog(): Preset {
+  const defs = allGateIcs();
+  const units = new Set<string>(Object.values(RV32I_GATE_IC_IDS));
+  const s = new Sheet('glib');
+  const kinds = [...new Set(defs.map((d) => d.color))];
+  defs.filter((d) => !units.has(d.id)).forEach((def) => {
+    s.col(kinds.indexOf(def.color));
+    s.ic(def, def.chipCode ?? def.name, def.id.replace(/^sub_/, ''));
+  });
+  s.finish();
+  return { components: s.comps, wires: s.wires, subcircuits: defs };
+}

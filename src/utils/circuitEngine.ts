@@ -71,6 +71,7 @@ import { withProgramImage } from '../presets/rv32i/programImage';
 import { rv32iBrick } from '../presets/rv32i/brick';
 import { BRICK_IMAGES } from '../presets/rv32i/brickImages';
 import { rv32iColorBlocks } from '../presets/rv32i/colorBlocks';
+import { gateAluBench, gateLibraryCatalog, RV32I_GATE_TEMPLATE_PRESET_ID, rv32iGateTemplate } from '../presets/rv32i/gateTemplate';
 import { COLOR_BLOCKS_PRESET_ID } from '../presets/rv32i/memoryMap';
 import { COLOR_BLOCKS_IMAGE } from '../presets/rv32i/colorBlocksImage';
 import { BRICK_STEPS, brickPresetId } from '../presets/rv32i/brickMap';
@@ -3778,6 +3779,10 @@ const rawCircuitPresets = (): RawPreset[] => [
   ...Array.from({ length: BRICK_STEPS }, (_, i) => ({ id: brickPresetId(i + 1), category: 'processor' as const, timing: 'fast' as const, ...rv32iBrick(i + 1, undefined, undefined, BRICK_IMAGES[i]) })),
   // A colour falling-blocks game on the tile and sprite chip of the game console, at its own 5 kHz clock
   { id: COLOR_BLOCKS_PRESET_ID, category: 'processor', timing: 'fast', ...rv32iColorBlocks(COLOR_BLOCKS_IMAGE) },
+  // v3 preview: the template with its ALU and register file at gate level, the gate-level ALU alone, the gate library
+  { id: RV32I_GATE_TEMPLATE_PRESET_ID, category: 'gate_level', timing: 'fast', ...rv32iGateTemplate() },
+  { id: 'gate_alu_bench', category: 'gate_level', timing: 'fast', ...gateAluBench() },
+  { id: 'gate_library', category: 'gate_level', ...gateLibraryCatalog() },
   // The own-ISA sample processor (v2.0 step B): LDS-16, a 16-bit CPU that is not RISC-V
   { id: 'own_isa_cpu', category: 'processor', ...lds16Preset() },
   chiptuneMusicBoxPreset(),

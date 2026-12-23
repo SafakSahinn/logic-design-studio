@@ -4,7 +4,7 @@
 // the screen updates a second, and (from a CPU profile) the clock batches a second with their simulation / show
 // split. It fails when the screen or the game falls below the thresholds, or when the clock loop is stuck.
 //
-//   node tests/gui-perf/run.mjs [snake|blocks|brick|brickPreset|frameLatchTearing|frameLatchVsync ...] [--json] [--min-screen=30] [--min-frame=30] [--port=9371]
+//   node tests/gui-perf/run.mjs [snake|blocks|brick|brickPreset|frameLatchTearing|frameLatchVsync|gateTemplate ...] [--json] [--min-screen=30] [--min-frame=30] [--port=9371]
 //                               [--with-session] [--cpu-load=N] [--warmup=3000] [--measure=8000] [--keep-profile] [--trace]
 //                               [--electron-args="--js-flags=--max-semi-space-size=32 ..."]
 //                               [--sim-worker] [--web=http://127.0.0.1:4173/]
@@ -35,6 +35,9 @@ const GAMES = {
   frameLatchVsync: { cycles: 1024, constant: 'pixels a frame', gated: false, preset: 'frame_latch_vsync', sample: null, hz: 4096, optIn: true },
   // Color Blocks on the tile and sprite chip, straight from its preset (the ROM holds the game) at its own 4.2 kHz: A
   // begins a game and DOWN is held, so a piece falls a row every frame; the chip's pictures count by data-frame
+  // v3 preview: the RV32I template with the gate-level ALU and register file, running its demo straight from the
+  // preset (fast mode) at 1 MHz; only the real clock rate matters (no screen). Only when named: node tests/gui-perf/run.mjs gateTemplate --min-screen=0
+  gateTemplate: { cycles: 1000, constant: 'cycles a step', gated: false, preset: 'rv32i_gate_template', sample: null, optIn: true },
   colorBlocks: { file: 'colorBlocks.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_color_blocks', sample: null, hz: 4200, videoAttrs: ['data-frame'], press: 'A', hold: 'DOWN' },
 };
 const TARGET_HZ = 1e6;

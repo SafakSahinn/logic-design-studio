@@ -52,7 +52,14 @@ export interface Rv32iTemplateOptions {
   expansionDriven?: readonly number[];
   /** The CPU clock's own rate in Hz (default: the toolbar's clock rate) */
   clockHz?: number;
+  /**
+   * Unit ICs in place of the RTL ones (the same ports: the gate-level ALU and register file, gates/), and the ICs they
+   * hold (the gate library), which the preset brings along
+   */
+  units?: { defs: Partial<Rv32iUnits>; library: readonly CustomSubcircuit[] };
 }
+
+type Rv32iUnits = ReturnType<typeof rv32iUnits>;
 
 export interface Rv32iTemplate {
   components: CircuitComponentInstance[];
@@ -75,7 +82,7 @@ export function buildRv32iTemplate(
   extend?: (s: Sheet, io: Rv32iTemplateIo) => void,
   options: Rv32iTemplateOptions = {},
 ): Rv32iTemplate {
-  const u = rv32iUnits();
+  const u: Rv32iUnits = { ...rv32iUnits(), ...options.units?.defs };
   const s = new Sheet('rv');
 
   // ---- clock, reset, halt ----
@@ -205,7 +212,7 @@ export function buildRv32iTemplate(
 
   if (extend) extend(s, { clk, rst, wdata, sel, mmioRead: mmioRead[0] });
   s.finish();
-  return { components: s.comps, wires: s.wires, subcircuits: Object.values(u) };
+  return { components: s.comps, wires: s.wires, subcircuits: [...(options.units?.library ?? []).filter((d) => !Object.values(u).includes(d)), ...Object.values(u)] };
 }
 
 /** The template's MMIO wiring (the "build it yourself" preset has the same) */

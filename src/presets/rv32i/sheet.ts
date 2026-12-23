@@ -144,9 +144,9 @@ export class Sheet {
     return [sw, 'out'];
   }
 
-  /** An output port: an LED inside the IC, driven by `src` */
-  output(name: string, src: Pin, width = 1): void {
-    const led = this.add('led', { col: 9, label: name, width, id: `out_${name}` });
+  /** An output port: an LED inside the IC, driven by `src`, in column `col` (default 9) */
+  output(name: string, src: Pin, width = 1, col = 9): void {
+    const led = this.add('led', { col, label: name, width, id: `out_${name}` });
     this.link(src, [led, 'in']);
     this.ports.push({ id: `p_out_${name}`, name, type: 'output', targetCompId: led.id, targetPinId: this.pin(led, 'in').id, ...(width > 1 ? { width } : {}) });
   }
