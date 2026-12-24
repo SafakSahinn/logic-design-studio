@@ -257,6 +257,9 @@ const HEX_EDITABLE_TYPES = new Set<ComponentType>(['ram', 'rom', 'dualRam']);
 /** What a user looks at and presses: a preset too big to show whole opens framed on these (frameCircuit) */
 const FRAMED_PART_TYPES = new Set<string>(['dotMatrix', 'rgbVideo', 'vgaMonitor', 'vgaText', 'graphics3d', 'tileSprite', 'terminal', 'tty', 'hexDigit', 'sevenSegment', 'sevenSegmentSmall', 'ledBar', 'led', 'ledSmall', 'rgbLed', 'pushbutton', 'pushbuttonSmall', 'joystick', 'buzzer', 'keyboard', 'asciiKeyboard']);
 const FRAMED_SCREEN_TYPES = new Set<string>(['dotMatrix', 'rgbVideo', 'vgaMonitor', 'vgaText', 'graphics3d', 'tileSprite', 'terminal']);
+/** Screens a chip on the RV32I console's expansion bus draws on: framed before the console's own (larger) screens, which
+ *  stay dark while a program works such a chip */
+const FRAMED_FIRST_SCREEN_TYPES = new Set<string>(['vgaMonitor', 'tileSprite', 'terminal']);
 
 // Dictionary keys of the timing modes (Aşama 7g-3, fast mode 7g-5d): menu item, its tooltip, status bar word
 const TIMING_KEYS: Record<SimulationSettings['timing'], { menu: string; menuTip: string; status: string }> = {
@@ -690,6 +693,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Zoom & Pan Viewport State (Canvas Navigation)
   const [zoom, setZoom] = useState<number>(1);
   const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  /** Each sheet's zoom and pan while another one is shown (this session only: not saved with the project) */
+  const sheetViewsRef = useRef(new Map<string, { zoom: number; pan: { x: number; y: number } }>());
   const [isPanning, setIsPanning] = useState<boolean>(false);
   const [canvasMode, setCanvasMode] = useState<'select' | 'pan'>('select');
   const panStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -3149,7 +3154,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   };
 
   // Frame a freshly opened circuit: all of it when it fits at a readable zoom, otherwise the parts a user looks at
-  // and presses (screens, digits, LEDs, buttons, joystick), so a game device opens on its screen and keys
+  // and presses (screens, digits, LEDs, buttons, joystick), so a game device opens on its screen and keys (and a console
+  // with a chip on its bus on that chip's screen)
   const frameCircuit = (comps: readonly CircuitComponentInstance[]) => {
     const el = canvasContainerRef.current;
     if (!el || comps.length === 0) return;
@@ -3172,7 +3178,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     if (zoomFor(box) < 0.6) {
       const facing = comps.filter((c) => FRAMED_PART_TYPES.has(c.type));
       const area = (c: CircuitComponentInstance) => { const { width, height } = getComponentSize(c); return width * height; };
-      const screen = facing.filter((c) => FRAMED_SCREEN_TYPES.has(c.type)).sort((a, b) => area(b) - area(a))[0];
+      const rank = (c: CircuitComponentInstance) => (FRAMED_FIRST_SCREEN_TYPES.has(c.type) ? 0 : 1);
+      const screen = facing.filter((c) => FRAMED_SCREEN_TYPES.has(c.type)).sort((a, b) => rank(a) - rank(b) || area(b) - area(a))[0];
       if (screen) {
         const s = boxOf([screen]);
         const reach = Math.max(500, 1.5 * Math.max(s.x1 - s.x0, s.y1 - s.y0));
@@ -3734,6 +3741,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             return { ...up, components: up.components.map(updatePinPositions) };
           });
           setSheets(loadedSheets);
+          sheetViewsRef.current.clear();
           setFpgaMappings(readSheetMappings(json.fpgaMappings, loadedSheets.map((s) => s.id)));
           applySimSettings(readSimulationSettings(json.simulation));
           setClockHz(readClockHz(json.clockHz));
@@ -3767,6 +3775,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             wires: sim.wires,
           };
           setSheets([defaultSheet]);
+          sheetViewsRef.current.clear();
           setFpgaMappings({});
           setActiveSheetId('sheet_1');
           setComponents(sim.components);
@@ -3862,6 +3871,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     if (targetSheetId === activeSheetId) return;
     const target = added?.id === targetSheetId ? added : sheets.find((s) => s.id === targetSheetId);
     if (!target) return;
+    // The view goes with its sheet: the one left keeps its zoom and pan, the one opened gets back its own or, opened
+    // for the first time (an IC's sheet), is framed on its parts as a circuit is on open
+    sheetViewsRef.current.set(activeSheetId, { zoom, pan: panOffset });
+    const view = sheetViewsRef.current.get(targetSheetId);
 
     // Persist current active sheet before switching
     setSheets((prev) =>
@@ -3873,6 +3886,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const sim = runSim(refreshedComps, target.wires);
     setComponents(sim.components);
     setWires(sim.wires);
+    if (view) {
+      setZoom(view.zoom);
+      setPanOffset(view.pan);
+    } else requestAnimationFrame(() => frameCircuit(sim.components));
     // Notes belong to their sheet (otherwise the sync effect would copy this sheet's notes onto the target)
     setAnnotations(target.annotations || []);
     setSelectedAnnotationId(null);
@@ -5265,6 +5282,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const sim = runSim(refreshedComps, repaired);
     setComponents(sim.components);
     setWires(sim.wires);
+    // (views kept for other sheets belonged to the circuit before)
+    sheetViewsRef.current.clear();
     requestAnimationFrame(() => frameCircuit(sim.components));
     // The old circuit's notes would float over the preset (undo brings them back with the old circuit)
     setAnnotations([]);
@@ -5287,7 +5306,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               ? 'toast.vgaLoaded'
               : presetId.includes('chiptune') || preset.components.some((c) => c.type === 'buzzer')
               ? 'toast.musicLoaded'
-              : 'toast.exampleRunning';
+              : clkComp
+              ? 'toast.exampleRunning'
+              : 'toast.exampleLoaded'; // no clock (the dot matrix): no clock rate to name
       showToast(tc(toastKey, { targetHz }));
     }
   };
@@ -8375,6 +8396,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         {/* Interactive SVG Canvas */}
         <div
           ref={canvasContainerRefCb}
+          data-canvas-container
           onDragOver={(e) => e.preventDefault()}
           onDrop={handleCanvasDrop}
           className={`relative flex-1 w-full h-full min-h-0 overflow-hidden select-none transition-colors ${

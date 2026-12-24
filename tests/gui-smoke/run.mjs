@@ -6,8 +6,8 @@
 //     nothing changed it flips an input switch while running and looks again. The UART / keyboard terminals must show
 //     their text. Stops the clock and checks the run button says so.
 //   - a preset with no clock: flips its switches (presses its buttons) one at a time until a shown part changes.
-//   - a preset with ICs: double-clicks the first IC on the canvas (the IC's own sheet opens with its parts) and goes
-//     back to the preset's sheet.
+//   - a preset with ICs: double-clicks the first IC on the canvas (the IC's own sheet opens with its parts, framed on
+//     them) and goes back to the preset's sheet (in the view it had).
 //   - exports a PNG and an SVG (caught at the download link: a decodable PNG, an SVG that parses, both non-empty).
 //   - a clocked preset again with Preferences > Performance > simulation worker on, in fast mode: the worker must show
 //     snapshots, refuse nothing, and the shown parts must change.
@@ -299,6 +299,20 @@ try {
       // The load note names what the example is: a music kit only where something plays
       const music = p.id.includes('chiptune') || p.types.includes('buzzer');
       if (!music && /Music kit|Müzik Kiti/.test(toast)) fail(`load note calls it a music kit: ${toast}`);
+      // ... and names a clock rate only where there is a clock
+      if (!p.clock && /\bHz\b/.test(toast)) fail(`load note names a clock the example does not have: ${toast}`);
+      // A chip's screen (VGA monitor, tile & sprite, terminal) opens in view, not the console's own dark one
+      const chipScreens = ['vgaMonitor', 'tileSprite', 'terminal'];
+      if (p.types.some((t) => chipScreens.includes(t))) {
+        const inView = await c.ev(`[...document.querySelectorAll('svg [data-comp-id]')].filter((g) => ${JSON.stringify(chipScreens)}.includes(g.dataset.compType)).some((g) => {
+          const r = g.getBoundingClientRect(), v = document.querySelector('[data-canvas-container]')?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+          return r.width > 0 && r.left >= v.left - 1 && r.right <= v.right + 1 && r.top >= v.top - 1 && r.bottom <= v.bottom + 1; })`);
+        if (!inView) fail('no chip screen in view after opening');
+      }
+      // The ribbon's analysis row: every button on one line and whole (none wrapped or cut off)
+      const ribbon = await c.ev(`(()=>{const b=document.querySelector('[data-ribbon-tools] button'); if(!b) return 'no ribbon row'; const row=b.closest('[data-ribbon-tools]').getBoundingClientRect();
+        return [...document.querySelectorAll('[data-ribbon-tools] button')].filter((x)=>{const r=x.getBoundingClientRect(); return r.height>30||r.width===0||r.right>row.right+1||r.left<row.left-1||x.scrollWidth>x.clientWidth+1}).map((x)=>x.textContent.trim()).join(', ')})()`);
+      if (ribbon) fail(`ribbon buttons wrapped or cut: ${ribbon}`);
       if (toast) notes.push(`note "${toast.slice(0, 60)}"`);
       const lang = await c.ev('document.documentElement.lang');
       if (lang !== LANG) fail(`page language ${lang}`);
@@ -339,6 +353,8 @@ try {
       if (p.ics.length) {
         const tabs0 = await c.ev(`document.querySelectorAll('[data-sheet-tab]').length`);
         const home = await c.ev(`document.querySelector('[data-sheet-tab]')?.dataset.sheetTab ?? null`);
+        // Where the preset sheet's parts sit on screen: going back to it gives back its view
+        const homeAt = await c.ev(`(()=>{const g=document.querySelector('svg [data-comp-id="${p.ics[0]}"]'); if(!g) return null; const r=g.getBoundingClientRect(); return Math.round(r.x)+','+Math.round(r.y)})()`);
         const icId = await c.ev(`(()=>{const g=[...document.querySelectorAll('svg [data-comp-type="subcircuit"]')].find(g=>!g.parentElement.closest('[data-comp-id]')); if(!g) return null; g.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,button:0})); return g.dataset.compId})()`);
         if (!icId) fail('no IC drawn to open');
         else {
@@ -348,10 +364,18 @@ try {
           const active = await c.ev(`document.querySelector('[data-sheet-tab][data-sheet-active="true"]')?.dataset.sheetTab ?? null`);
           if (!(tabs1 > tabs0) || !(inner > 0) || active === home) fail(`IC ${icId} did not open (sheets ${tabs0}->${tabs1}, active ${active}, parts ${inner})`);
           else await shot(`${LANG}-${p.id}-ic.jpg`);
+          // The IC's sheet opens framed on its parts: the middle of the canvas falls inside the box of the parts shown
+          const framed = await c.ev(`(()=>{const v=document.querySelector('[data-canvas-container]').getBoundingClientRect(); let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,n=0;
+            for (const g of document.querySelectorAll('svg [data-comp-id]')) { if (g.parentElement.closest('[data-comp-id]')) continue; const r=g.getBoundingClientRect(); if (!(r.width>0)) continue;
+              if (r.right<v.left||r.left>v.right||r.bottom<v.top||r.top>v.bottom) continue; n++; x0=Math.min(x0,r.left); y0=Math.min(y0,r.top); x1=Math.max(x1,r.right); y1=Math.max(y1,r.bottom); }
+            const cx=(v.left+v.right)/2, cy=(v.top+v.bottom)/2; return n>0 && cx>x0-40 && cx<x1+40 && cy>y0-40 && cy<y1+40})()`);
+          if (!framed) fail(`IC ${icId} sheet not framed on its parts`);
           await c.ev(`(()=>{document.querySelector('[data-sheet-tab="${home}"]')?.click(); return 1})()`);
           await sleep(1000);
           const back = await c.ev(`document.querySelectorAll('svg [data-comp-id]').length`);
           if (!(back > 0)) fail('preset sheet empty after the IC');
+          const backAt = await c.ev(`(()=>{const g=document.querySelector('svg [data-comp-id="${p.ics[0]}"]'); if(!g) return null; const r=g.getBoundingClientRect(); return Math.round(r.x)+','+Math.round(r.y)})()`);
+          if (homeAt && backAt !== homeAt) fail(`preset sheet's view not given back after the IC (${homeAt} -> ${backAt})`);
         }
       }
       for (const kind of ['png', 'svg']) {

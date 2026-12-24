@@ -111,6 +111,7 @@
     "vgaLoaded": "VGA devresi hızlı modda yüklendi: {{targetHz}} Hz piksel saati; monitör iki kareden sonra kilitlenir 🖥️",
     "musicLoaded": "Müzik Kiti Yüklendi! Tempo: {{targetHz}} Hz (Çalıyor 🎵)",
     "exampleRunning": "Örnek yüklendi ve çalışıyor: {{targetHz}} Hz saat",
+    "exampleLoaded": "Örnek yüklendi: anahtarlarını kullanın",
     "oscillation": "Salınım tespit edildi: devre oturmuyor, simülasyon durduruldu."
   },
   "subcircuit": {
