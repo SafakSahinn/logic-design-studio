@@ -234,6 +234,14 @@ export class KernelEngine {
    * net and none negated (the inversion and the output mode still apply)
    */
   private gateShape = new Uint8Array(0);
+  /**
+   * Per net: a net a splitter joins that no part evaluation reads (every reader pin a shell's, a splitter's or a part's
+   * with no evaluator), whose assignment threadNow leaves to flushViewNets; the nets it left, as a list with a flag each
+   */
+  private viewOnly = new Uint8Array(0);
+  private viewDeferred = new Uint8Array(0);
+  private viewNets = new Int32Array(0);
+  private viewNetN = 0;
   private settling = false;
   private curPos = -1;
   private np: Int32Array;
@@ -593,6 +601,7 @@ export class KernelEngine {
     }
     this.rdStart = start;
     this.rdPart = Int32Array.from(parts);
+    if (this.gateFast) this.listViewNets();
   }
 
   /**
@@ -657,6 +666,23 @@ export class KernelEngine {
   }
 
   /**
+   * (kernelGateFast) viewOnly: the nets a splitter joins that mark no part (rdPart, listReaders) and have no reader pin
+   * on a part with an evaluator (such a pin may be quiet and still read the net)
+   */
+  private listViewNets(): void {
+    const nn = this.nets.length;
+    this.viewOnly = new Uint8Array(nn);
+    this.viewDeferred = new Uint8Array(nn);
+    this.viewNets = new Int32Array(nn);
+    for (let ni = 0; ni < nn; ni++) {
+      if (this.nKind[ni] !== 2 || this.rdStart[ni + 1] !== this.rdStart[ni]) continue;
+      let read = false;
+      for (let k = this.rdAllStart[ni]; k < this.rdAllStart[ni + 1] && !read; k++) if (this.kparts[this.rdAllPart[k]]) read = true;
+      if (!read) this.viewOnly[ni] = 1;
+    }
+  }
+
+  /**
    * (kernelGateFast) A thread a fast gate alone drives (listFastGates: 2) takes what its slot j drives (bit 0 of the
    * slot's planes, as resolveNets reads a driver on threads), and the nets on it are assigned from their threads
    */
@@ -671,26 +697,63 @@ export class KernelEngine {
     this.tz[w] = (this.tz[w] & keep) | (z << sh);
     this.te[w] = (this.te[w] & keep) | ((~d & ~z & this.se[j] & 1) << sh);
     this.tConf[w] &= keep;
+    // (a 1-bit net on the thread is the thread: its planes are the thread's bit, no conflict)
+    const bd = d;
+    const bv = d & this.sv[j];
+    const be = ~d & ~z & this.se[j] & 1;
     const to = this.thStart[t + 1];
     for (let k = this.thStart[t]; k < to; k++) {
       const nj = this.thNet[k];
-      let d = 0;
-      let v = 0;
-      let z = 0;
-      let e = 0;
-      let conf = 0;
-      const sTo = this.segStart[nj + 1];
-      for (let q = this.segStart[nj]; q < sTo; q += 3) {
-        const b = this.segs[q];
-        const len = this.segs[q + 1];
-        const tt = this.segs[q + 2];
-        d |= gather(this.td, len, tt) << b;
-        v |= gather(this.tv, len, tt) << b;
-        z |= gather(this.tz, len, tt) << b;
-        e |= gather(this.te, len, tt) << b;
-        conf |= gather(this.tConf, len, tt);
+      if (this.nMask[nj] === 1) {
+        this.assign(nj, bd, bv, z, be, 0);
+        continue;
       }
-      this.assign(nj, d, v, z, e, conf !== 0 ? 1 : 0);
+      if (this.viewOnly[nj] && this.nSynced[nj]) {
+        // (no part evaluation reads it: assigned once when the pure parts have settled, flushViewNets)
+        if (!this.viewDeferred[nj]) {
+          this.viewDeferred[nj] = 1;
+          this.viewNets[this.viewNetN++] = nj;
+        }
+        continue;
+      }
+      this.assignThreads(nj);
+    }
+  }
+
+  /** A net a splitter joins takes the planes of its threads */
+  private assignThreads(nj: number): void {
+    let d = 0;
+    let v = 0;
+    let z = 0;
+    let e = 0;
+    let conf = 0;
+    const sTo = this.segStart[nj + 1];
+    for (let q = this.segStart[nj]; q < sTo; q += 3) {
+      const b = this.segs[q];
+      const len = this.segs[q + 1];
+      const tt = this.segs[q + 2];
+      d |= gather(this.td, len, tt) << b;
+      v |= gather(this.tv, len, tt) << b;
+      z |= gather(this.tz, len, tt) << b;
+      e |= gather(this.te, len, tt) << b;
+      conf |= gather(this.tConf, len, tt);
+    }
+    this.assign(nj, d, v, z, e, conf !== 0 ? 1 : 0);
+  }
+
+  /**
+   * (kernelGateFast) The nets threadNow left for later, each assigned once from its threads. Such a net marks no part
+   * (viewOnly), so assigning it after the other parts of the settle gives the same marks, values and changes; only its
+   * wires and pins are written later within the wave
+   */
+  private flushViewNets(): void {
+    const n = this.viewNetN;
+    if (n === 0) return;
+    this.viewNetN = 0;
+    for (let i = 0; i < n; i++) {
+      const nj = this.viewNets[i];
+      this.viewDeferred[nj] = 0;
+      this.assignThreads(nj);
     }
   }
 
@@ -1699,6 +1762,7 @@ export class KernelEngine {
       this.pendNext = set;
       this.nextHeapN = 0;
     }
+    this.flushViewNets();
   }
 
   /** One wave; whether any output, pin or wire changed */
