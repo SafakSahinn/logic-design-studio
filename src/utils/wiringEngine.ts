@@ -1129,10 +1129,15 @@ const repairWiresNow = (
     const v = netNo(netId) + 1;
 
     // Corners: not on a pin, corner or segment of another net (a point past the grid holds nothing)
-    for (const pt of cleanPts) {
+    for (let n = 0; n < cleanPts.length; n++) {
+      const pt = cleanPts[n];
       const i = grid.at(pt.x, pt.y);
       if (i < 0) continue;
-      if (grid.blocked(i, v) || foreign(grid.hSeg(i), v) || foreign(grid.vSeg(i), v)) return false;
+      if (grid.blocked(i, v)) return false;
+      // An end at this net's own pin that lies inside another net's wire (a part moved onto it): the pin does not
+      // split that wire (Step 3), so the path may start there as long as it leaves across the wire, not along it
+      if ((n === 0 || n === cleanPts.length - 1) && pinNetAtLoc.get(`${pt.x},${pt.y}`) === netId) continue;
+      if (foreign(grid.hSeg(i), v) || foreign(grid.vSeg(i), v)) return false;
     }
 
     for (let i = 0; i < cleanPts.length - 1; i++) {
@@ -1176,7 +1181,7 @@ const repairWiresNow = (
   // A big circuit (an imported RAM of hundreds of parts) takes seconds per pass: see BIG below
   let gridAstar = false;
   const gridRoute = (sPt: WirePoint, ePt: WirePoint, netId: string, avoidBodies = false): WirePoint[] | null => {
-    const MARGIN = 300;
+    const MARGIN = gridAstar ? 500 : 300;
     const minX = Math.min(sPt.x, ePt.x) - MARGIN;
     const minY = Math.min(sPt.y, ePt.y) - MARGIN;
     const W = (Math.max(sPt.x, ePt.x) + MARGIN - minX) / GRID_SIZE + 1;
@@ -1701,8 +1706,78 @@ const repairWiresNow = (
   }
 
   const pieceMemo = new Map<number, boolean>();
+  // A route from a to b for a connection of net netId: the candidate paths, then the grid search (null: none free)
+  const routeBetween = (w: CircuitWire, a: WirePoint, b: WirePoint, netId: string, avoidBodies: boolean): WirePoint[] | null => {
+    pieceMemo.clear();
+    const v = netNo(netId) + 1;
+    const free = (ax: number, ay: number, bx: number, by: number): boolean => {
+      const i = grid.at(bx, by);
+      if (i >= 0 && (grid.blocked(i, v) || foreign(grid.hSeg(i), v) || foreign(grid.vSeg(i), v))) return false;
+      if (ax === bx && ay === by) return true;
+      return isPieceFree(Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by), v, avoidBodies, pieceMemo);
+    };
+    for (const cand of candidatesOf(w, a, b, netId, free)) {
+      if (isCandidatePathValid(cand, netId, avoidBodies, pieceMemo)) return cand;
+    }
+    const routed = gridRoute(a, b, netId, avoidBodies);
+    return routed && isCandidatePathValid(routed, netId, avoidBodies) ? routed : null;
+  };
+
+  // Net taps (big circuits only): a connection may start on a wire already routed for its net instead of at its far
+  // pin, at the point of that wire nearest to its other end, so a fan-out of hundreds (a clock, a register bit to its
+  // read gates) grows as a tree instead of a star of long wires from one pin. A tap is taken only on wires joined to
+  // the connection's own end (tapComp: the routed pieces' groups, by their ends), so every pin stays connected.
+  const tapSegs = new Map<string, { s: RoutedNetSeg; key: string }[]>();
+  const tapParent = new Map<string, string>();
+  const tapFind = (k: string): string => {
+    let r = k;
+    for (let n = tapParent.get(r); n !== undefined && n !== r; n = tapParent.get(r)) r = n;
+    for (let c = k; c !== r; ) {
+      const n = tapParent.get(c)!;
+      tapParent.set(c, r);
+      c = n;
+    }
+    return r;
+  };
+  const tapJoin = (a: string, b: string) => {
+    const ra = tapFind(a);
+    const rb = tapFind(b);
+    if (ra !== rb) tapParent.set(ra, rb);
+  };
+  const ptKey = (p: WirePoint) => `${p.x},${p.y}`;
+  // The point nearest to `to` on the routed wires of net netId joined to `from` (none: null), free of other nets
+  const nearestTap = (netId: string, from: WirePoint, to: WirePoint): { pt: WirePoint; d: number } | null => {
+    const list = tapSegs.get(netId);
+    if (!list) return null;
+    const root = tapFind(ptKey(from));
+    const v = netNo(netId) + 1;
+    let best: { pt: WirePoint; d: number } | null = null;
+    for (const { s: g, key } of list) {
+      const x = Math.min(Math.max(to.x, g.x0), g.x1);
+      const y = Math.min(Math.max(to.y, g.y0), g.y1);
+      const d = Math.abs(x - to.x) + Math.abs(y - to.y);
+      // (a wire over the end itself does not join it: a pin joins only the wires that end on it)
+      if (d === 0 || (best && d >= best.d)) continue;
+      if (tapFind(key) !== root) continue;
+      const i = grid.at(x, y);
+      if (i >= 0 && (grid.blocked(i, v) || foreign(grid.hSeg(i), v) || foreign(grid.vSeg(i), v))) continue;
+      best = { pt: { x, y }, d };
+    }
+    return best;
+  };
+
+  // the segment recordSeg placed last, as a tap of its net in the group of point key `key`
+  const addTapSeg = (netId: string, key: string) => {
+    const seg = placedNetSegs[placedNetSegs.length - 1];
+    const l = tapSegs.get(netId);
+    if (l) l.push({ s: seg, key });
+    else tapSegs.set(netId, [{ s: seg, key }]);
+  };
+
   const routePending = (order: typeof pendingItems): typeof pendingItems => {
   const unsafe: typeof pendingItems = [];
+  tapSegs.clear();
+  tapParent.clear();
   for (const item of order) {
     const { wire: w, sPt, ePt } = item;
     const netId = ufFind(item.netKey);
@@ -1712,30 +1787,30 @@ const repairWiresNow = (
     if (w.waypoints && w.waypoints.length > 0) {
       chosenPts = [sPt, ...w.waypoints.map(snapPt10), ePt];
     } else {
+      // A tap on the net's routed wires nearer than the connection's other end (big circuits)
+      let tap: { a: WirePoint; b: WirePoint } | null = null;
+      if (gridAstar) {
+        const direct = Math.abs(sPt.x - ePt.x) + Math.abs(sPt.y - ePt.y);
+        const toE = nearestTap(netId, sPt, ePt);
+        const toS = nearestTap(netId, ePt, sPt);
+        const t = toE && (!toS || toE.d <= toS.d) ? { a: toE.pt, b: ePt, d: toE.d } : toS ? { a: toS.pt, b: sPt, d: toS.d } : null;
+        if (t && t.d < direct) tap = t;
+      }
       // 8. Guaranteed fallback: bend-penalised grid search (Dijkstra) around every foreign pin,
       // foreign wire endpoint/corner and collinear foreign segment, so a re-routed connection never
       // short-circuits another net even in dense circuits. Component bodies are avoided first; only
       // when that is impossible (overlapping parts) may a wire cross a body.
       for (const avoidBodies of bodyRects.length > 0 ? [true, false] : [false]) {
-        pieceMemo.clear();
-        const v = netNo(netId) + 1;
-        const free = (ax: number, ay: number, bx: number, by: number): boolean => {
-          const i = grid.at(bx, by);
-          if (i >= 0 && (grid.blocked(i, v) || foreign(grid.hSeg(i), v) || foreign(grid.vSeg(i), v))) return false;
-          if (ax === bx && ay === by) return true;
-          return isPieceFree(Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by), v, avoidBodies, pieceMemo);
-        };
-        for (const cand of candidatesOf(w, sPt, ePt, netId, free)) {
-          if (isCandidatePathValid(cand, netId, avoidBodies, pieceMemo)) {
-            chosenPts = cand;
-            break;
-          }
-        }
-        if (!chosenPts) {
-          const routed = gridRoute(sPt, ePt, netId, avoidBodies);
-          if (routed && isCandidatePathValid(routed, netId, avoidBodies)) chosenPts = routed;
-        }
+        if (tap) chosenPts = routeBetween(w, tap.a, tap.b, netId, avoidBodies);
+        if (!chosenPts) chosenPts = routeBetween(w, sPt, ePt, netId, avoidBodies);
         if (chosenPts) break;
+      }
+    }
+    if (gridAstar) {
+      tapJoin(ptKey(sPt), ptKey(ePt));
+      if (chosenPts) {
+        tapJoin(ptKey(chosenPts[0]), ptKey(sPt));
+        tapJoin(ptKey(chosenPts[chosenPts.length - 1]), ptKey(sPt));
       }
     }
 
@@ -1757,6 +1832,7 @@ const repairWiresNow = (
         if (cSeg) {
           rawSegs.push(cSeg);
           recordSeg(cSeg, netId);
+          if (gridAstar) addTapSeg(netId, ptKey(sPt));
         }
       });
     } else {
@@ -1775,6 +1851,7 @@ const repairWiresNow = (
       for (const cSeg of segsForWire) {
         rawSegs.push(cSeg);
         recordSeg(cSeg, netId);
+        if (gridAstar) addTapSeg(netId, ptKey(sPt));
       }
     }
   }
@@ -1824,15 +1901,19 @@ const repairWiresNow = (
   if (rawSegs.length === 0) return [];
 
   // Step 1: Collect all split points from actual wire segment endpoints in rawSegs.
-  // A component pin only splits a passing wire if at least one wire segment actually
-  // terminated at that pin (preventing a wire passing over pin A on its way to pin B from shorting pin A).
-  const rawWireEndpoints = new Set<string>();
+  // A pin lying inside a wire's span joins it only through a segment of that span that ends at the pin (the wire was
+  // drawn to the pin): a wire that only crosses a pin, or a wire that ends at the pin across the span (a part moved so
+  // that its pin, with its own wire, lands on the middle of another net's wire), joins nothing. (Logisim-evolution
+  // splits a wire at any part end inside it; that joins nets the user never connected when a part is dragged.)
+  const rawVertEnds = new Set<string>();
+  const rawHorzEnds = new Set<string>();
   const allSplitPoints = new Map<string, WirePoint>();
   for (const s of rawSegs) {
     const k0 = `${s.x0},${s.y0}`;
     const k1 = `${s.x1},${s.y1}`;
-    rawWireEndpoints.add(k0);
-    rawWireEndpoints.add(k1);
+    const ends = s.isVertical ? rawVertEnds : rawHorzEnds;
+    ends.add(k0);
+    ends.add(k1);
     allSplitPoints.set(k0, { x: s.x0, y: s.y0 });
     allSplitPoints.set(k1, { x: s.x1, y: s.y1 });
   }
@@ -1894,11 +1975,9 @@ const repairWiresNow = (
 
   // Step 3: `doSplits` (doMergeSet & doSplits)
   // A vertical maximal span at x is split at y (y0 < y < y1) IF AND ONLY IF:
-  // - A component pin is at (x, y), OR
-  // - A horizontal segment has an endpoint at (x, y), OR
-  // - A horizontal segment passes through (x, y) AND (x, y) was an explicit endpoint in rawSegs!
-  // Wait: That last condition handles 4-way connected junctions! If (x, y) was an endpoint of a segment
-  // AND both a horizontal and vertical span pass through/touch (x, y), then (x, y) is a connected junction!
+  // - a component pin is at (x, y) and a vertical segment of the span ends there (Step 1), OR
+  // - no pin is there, (x, y) was an endpoint in rawSegs and a horizontal span passes through or ends at (x, y)
+  //   (a T-junction or a 4-way junction the user drew). Horizontal spans likewise.
   // the merged spans by line (a point meets only the spans on its own line)
   const horzAtY = new Map<number, CanonicalSeg[]>();
   for (const h of mergedHorz) {
@@ -1921,8 +2000,8 @@ const repairWiresNow = (
     const splitYs = new Set<number>([v.y0, v.y1]);
     for (let y = v.y0 + GRID_SIZE; y < v.y1; y += GRID_SIZE) {
       const key = `${v.x0},${y}`;
-      if (pinAtLoc.has(key) && rawWireEndpoints.has(key)) {
-        splitYs.add(y);
+      if (pinAtLoc.has(key)) {
+        if (rawVertEnds.has(key)) splitYs.add(y);
       } else if (allSplitPoints.has(key) && horzTouchAt(v.x0, y)) {
         splitYs.add(y);
       }
@@ -1942,8 +2021,8 @@ const repairWiresNow = (
     const splitXs = new Set<number>([h.x0, h.x1]);
     for (let x = h.x0 + GRID_SIZE; x < h.x1; x += GRID_SIZE) {
       const key = `${x},${h.y0}`;
-      if (pinAtLoc.has(key) && rawWireEndpoints.has(key)) {
-        splitXs.add(x);
+      if (pinAtLoc.has(key)) {
+        if (rawHorzEnds.has(key)) splitXs.add(x);
       } else if (allSplitPoints.has(key) && vertTouchAt(x, h.y0)) {
         splitXs.add(x);
       }

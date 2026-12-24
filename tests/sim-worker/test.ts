@@ -15,7 +15,7 @@ import { handleToWorker } from '../../src/simWorker/host';
 import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDefinition } from '../../src/utils/subcircuitManager';
 import { createComponentInstance, updatePinPositions } from '../../src/utils/circuitEngine';
 import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../../src/types/circuit';
-import type { FromWorker, ToWorker } from '../../src/simWorker/protocol';
+import { phasesAfter, type FromWorker, type ToWorker } from '../../src/simWorker/protocol';
 
 const [rootArg, game] = process.argv.slice(2);
 const root = repoRoot(rootArg);
@@ -284,6 +284,54 @@ const hr = () => Number(process.hrtime.bigint()) / 1e6;
   check(new Set(levels).size > 1, `user IC: its output changes (${[...new Set(levels)].join(' ')})`);
   console.log(`user IC ports: ${def.ports.map((p) => `${p.type}:${p.name}`).join(" ")}`);
   console.log(`user IC: ${steps} steps, ${loop.runs} runs, ${levels.length} snapshots, outputs seen ${[...new Set(levels)].join(' ')}`);
+}
+// ---- 4. the clock phases come back with each snapshot, so a run started again goes on from them ----------------------
+{
+  // A clock at 100 Hz (a tick every 5 ms) on an LED, started 2 ms after its last tick: its ticks fall at 3, 8, 13 ms...
+  const HZ = 100, HALF = 500 / HZ;
+  const clk = createComponentInstance('clock', 0, 0, 'CLK', 'p_clk');
+  const led = createComponentInstance('led', 200, 0, 'L', 'p_led');
+  const wires: CircuitWire[] = [{ id: 'p_w', fromCompId: clk.id, fromPinId: clk.outputs[0].id, toCompId: led.id, toPinId: led.inputs[0].id, value: 0 }];
+  let now = 0;
+  const queue: { at: number; fn: () => void }[] = [];
+  const posted: FromWorker[] = [];
+  const loop = new SimRunLoop({ post: (m) => posted.push(structuredClone(m)), now: () => now, schedule: (fn, d) => queue.push({ at: now + d, fn }) });
+  const run = (epoch: number, phase: number, until: number) => {
+    const from = now;
+    handleToWorker(loop, structuredClone({ type: 'start', epoch, lists: { components: [clk, led], wires }, options: { timing: 'fast' }, subcircuits: [], rates: [[HZ, [clk.id]]], phases: { [HZ]: phase }, inbox: [] } satisfies ToWorker));
+    let last: Extract<FromWorker, { type: 'snapshot' }> | undefined;
+    let lastAt = now;
+    let bad = 0, snaps = 0;
+    while (now < until) {
+      now += 0.5;
+      for (;;) {
+        const i = queue.findIndex((q) => q.at <= now);
+        if (i < 0) break;
+        queue.splice(i, 1)[0].fn();
+      }
+      for (const m of posted.splice(0)) {
+        if (m.type !== 'snapshot' || m.epoch !== epoch) continue;
+        snaps++;
+        // The time since the start's last tick is the ticks run so far and the phase after the last of them
+        if (Math.abs(phase + (now - from) - (m.steps * HALF + m.phases[HZ])) > 1e-9 || !(m.phases[HZ] >= 0 && m.phases[HZ] < HALF)) bad++;
+        last = m;
+        lastAt = now;
+        handleToWorker(loop, { type: 'ack', epoch, seq: m.seq });
+      }
+    }
+    handleToWorker(loop, { type: 'stop' });
+    queue.length = 0;
+    // What the page keeps at the stop: the shown snapshot's phases and the time since it came
+    return { last, bad, snaps, kept: last ? phasesAfter(last.phases, now - lastAt)[HZ] : undefined };
+  };
+  const a = run(1, 2, 20.5);
+  check(a.snaps >= 3 && a.bad === 0, `phases: each snapshot's phase matches its ticks (${a.snaps} snapshots, ${a.bad} off)`);
+  check(a.last?.steps === 4 && a.last.phases[HZ] === 0 && a.kept === 2.5, `phases: stopped at 20.5 ms, 4 ticks, the last at 18 ms (${a.last?.steps}, ${a.last?.phases[HZ]}, kept ${a.kept})`);
+  check(phasesAfter({ [HZ]: 1 }, 30)[HZ] === HALF && phasesAfter({ [HZ]: 1 }, -1)[HZ] === 1, 'phases: kept time ends at the half period');
+  // Started again a while later from the phases the page kept: the next tick comes half a period after the last one
+  now = 100;
+  const b = run(2, a.kept!, 103);
+  check(b.last?.steps === 1 && b.last.phases[HZ] === 0 && b.kept === 0.5, `phases: the run started again ticks at 102.5 ms (${b.last?.steps}, kept ${b.kept} at 103 ms)`);
 }
 console.log(failed ? 'FAILED' : 'ok');
 process.exit(failed ? 1 : 0);

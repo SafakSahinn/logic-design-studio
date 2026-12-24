@@ -2584,7 +2584,8 @@ export interface ClockRunner {
    * part, the state keys it changes, each with the value it had where the change was made (`was`) and the one it takes
    * (`to`, undefined: the key goes). All or nothing: false (nothing set) when the runner is not on the kernel, a part is
    * not at its top level or a key no longer holds its `was` (the run changed it since); the caller then starts afresh
-   * from its lists. A run should follow, so the rest of the circuit takes the new states
+   * from its lists. A key marked `force` takes its value whatever the run made of it (an input sets it each time it acts).
+   * A run should follow, so the rest of the circuit takes the new states
    */
   setStates(changes: StateChange[]): boolean;
 }
@@ -2592,7 +2593,7 @@ export interface ClockRunner {
 /** A part's state keys set from outside (ClockRunner.setStates) */
 export interface StateChange {
   id: string;
-  keys: { key: string; was: unknown; to: unknown }[];
+  keys: { key: string; was: unknown; to: unknown; force?: boolean }[];
 }
 
 const isPlainValue = (v: unknown): v is Record<string, unknown> =>
@@ -2737,7 +2738,7 @@ export function createClockRunner(): ClockRunner {
         const ci = k.partIndex(ch.id);
         if (ci < 0) return false;
         const now = k.partState(ci) as Record<string, unknown>;
-        for (const { key, was } of ch.keys) if (!sameValue(now[key], was)) return false;
+        for (const { key, was, force } of ch.keys) if (!force && !sameValue(now[key], was)) return false;
         at.push(ci);
       }
       changes.forEach((ch, n) => {

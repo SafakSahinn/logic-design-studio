@@ -1,6 +1,6 @@
 // Wire router benchmark: bundles bench.ts with rolldown and runs each group in a process of its own, with a time cap.
 // Compares every case's routing (hash) with golden.json: a change of routing is listed, not hidden.
-// usage: npm run bench:router [-- --groups=presets,rtl,alu,regs] [-- --timeout=600] [-- --reps=3] [-- --only=<name part>] [-- --write-golden]
+// usage: npm run bench:router [-- --groups=presets,rtl,gates,alu,regs] [-- --timeout=600] [-- --reps=3] [-- --only=<name part>] [-- --write-golden]
 //   --write-golden  record this run's hashes and metrics as golden.json (after a deliberate routing change)
 //   exit code 1 when a group fails or times out, or a case's routing differs from golden.json
 import { spawnSync } from 'node:child_process';
@@ -12,7 +12,7 @@ import { build } from 'rolldown';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const opt = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
-const groups = (opt.groups ?? 'presets,rtl,alu,regs').split(',');
+const groups = (opt.groups ?? 'presets,rtl,gates,alu,regs').split(',');
 const timeout = Number(opt.timeout ?? 600) * 1000;
 const goldenFile = join(here, 'golden.json');
 const golden = existsSync(goldenFile) ? JSON.parse(readFileSync(goldenFile, 'utf8')) : {};

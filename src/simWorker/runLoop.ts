@@ -166,7 +166,7 @@ export class SimRunLoop {
         }
         // An input the user set (part states only): the running kernel takes it and goes on from where it is; any
         // other edit goes back to its base, the kernel compiled afresh from the edited lists
-        if (on && m.delta && this.setInputs(on.lists, lists, m.delta, !!m.input, m.acted)) {
+        if (on && m.delta && this.setInputs(on.lists, lists, m.delta, !!m.input, m.acted, m.inputSet)) {
           this.inputEdits++;
           this.epoch = m.epoch;
           this.seq = 0;
@@ -235,9 +235,10 @@ export class SimRunLoop {
    * the kernel took it. The pins' and wires' values the edit changed are the page's run of the input on its base, which
    * the kernel's run makes again from where it is, and so are an IC's inner changes when the page marked the edit as an
    * input (else they make it a full edit); a state key the kernel changed since the base (a key buffer the circuit
-   * read), a part's own fields or the circuit's shape make it a full edit
+   * read), a part's own fields or the circuit's shape make it a full edit. `inputSet`: the acted parts' inputKeys as the
+   * input left them, set whatever the kernel holds (an ASCII keyboard's strobe again, which its CLR cleared since)
    */
-  private setInputs(base: CircuitLists, edited: CircuitLists, delta: ListDelta, input: boolean, acted?: string[]): boolean {
+  private setInputs(base: CircuitLists, edited: CircuitLists, delta: ListDelta, input: boolean, acted?: string[], inputSet?: Record<string, Record<string, unknown>>): boolean {
     const own = acted && new Set(acted);
     const runner = this.runner;
     if (!runner) return false;
@@ -262,6 +263,17 @@ export class SimRunLoop {
       const was = a.state as Record<string, unknown>, to = b.state as Record<string, unknown>;
       if (keys.length) changes.push({ id: b.id, keys: keys.map((key) => ({ key, was: was[key], to: to[key] })) });
     }
+    if (input && inputSet)
+      for (const [id, keys] of Object.entries(inputSet)) {
+        let ch = changes.find((x) => x.id === id);
+        if (!ch) changes.push((ch = { id, keys: [] }));
+        for (const [key, to] of Object.entries(keys)) {
+          const at = ch.keys.findIndex((k) => k.key === key);
+          const set = { key, was: undefined, to, force: true };
+          if (at >= 0) ch.keys[at] = set;
+          else ch.keys.push(set);
+        }
+      }
     if (!runner.setStates(changes)) return why(`state ${changes.map((ch) => `${ch.id}.${ch.keys.map((k) => k.key).join('+')}`).join(' ')}`);
     const res = runner.run();
     this.runs++;
@@ -389,6 +401,13 @@ export class SimRunLoop {
     for (const r of this.rates) r.ticks = 0;
   }
 
+  /** Each rate's time since its last tick at real time `now` (ms), at most its half period (a tick owed is let go) */
+  private phasesAt(now: number): Record<string, number> {
+    const phases: Record<string, number> = {};
+    for (const r of this.rates) phases[r.hz] = Math.min(r.half, Math.max(0, now - (r.due - r.half)));
+    return phases;
+  }
+
   private maybePost(): void {
     if (!this.runner || !this.base) return;
     // One snapshot in flight goes at once; a second (taken while the page shows the first) only a frame apart
@@ -417,6 +436,7 @@ export class SimRunLoop {
       steps: this.lineSteps,
       ran: this.steps - this.stepsAtStart,
       delta,
+      phases: this.phasesAt(this.postedAt),
       fastFallback: this.fastFallback,
       edits: [this.inputEdits, this.fullEdits],
       fullWhy: this.fullWhy,

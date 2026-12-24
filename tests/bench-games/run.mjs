@@ -5,6 +5,8 @@
 //   npm run bench:games -- --save=<file>     (bundle the tree as it is now into <file>, run nothing)
 //   npm run bench:games -- --ab=<file>       (A: the saved bundle, B: the tree as it is now; A, B, then B, A)
 // B/A: the median of the reps' ratios of B to A (each pair runs back to back, so it shares the load of the moment).
+//   npm run bench:games -- --env-ab=NAME=VALUE  (A and B: the tree as it is now, B with the environment variable set,
+//                                               e.g. --env-ab=LDS_KERNEL_GATE_FAST=0)
 // --cpu: compare the cycles a second of the process's own CPU time (less noisy on a loaded machine) instead of the
 // wall clock's.
 // Other options: --reps=5 --games=snake,blocks --warm=1700 --batches=60 --batch=170
@@ -38,14 +40,21 @@ if (!probe.available || (clang && probe.clang !== clang)) {
       copyFileSync(out, resolve(opt.save));
       console.log(`saved ${resolve(opt.save)}`);
     } else {
-      const builds = opt.ab ? [['A', resolve(opt.ab)], ['B', out]] : [['', out]];
+      const envB = opt['env-ab'] && process.argv.find((a) => a.startsWith('--env-ab='))?.slice('--env-ab='.length);
+      const ab = !!(opt.ab || envB);
+      const builds = opt.ab ? [['A', resolve(opt.ab)], ['B', out]] : envB ? [['A', out], ['B', out]] : [['', out]];
+      const envOf = (name) => {
+        if (!envB || name !== 'B') return process.env;
+        const at = envB.indexOf('=');
+        return { ...process.env, [envB.slice(0, at)]: envB.slice(at + 1) };
+      };
       const rates = new Map();
       const states = new Map();
       for (let r = 0; r < reps; r++)
         for (const game of games)
           // (A first in even reps, B first in odd ones)
           for (const [name, file] of r % 2 ? [...builds].reverse() : builds) {
-            const p = spawnSync(process.execPath, [...(opt.prof ? ['--cpu-prof', `--cpu-prof-dir=${resolve(opt.prof)}`] : []), file, root, game, ...args], { encoding: 'utf8', windowsHide: true });
+            const p = spawnSync(process.execPath, [...(opt.prof ? ['--cpu-prof', `--cpu-prof-dir=${resolve(opt.prof)}`] : []), file, root, game, ...args], { encoding: 'utf8', windowsHide: true, env: envOf(name) });
             if (p.status !== 0) throw new Error(`${name} ${game} failed:\n${p.stdout}${p.stderr}`);
             const res = JSON.parse(p.stdout.trim().split('\n').pop());
             const key = `${game}${name && ' ' + name}`;
@@ -61,8 +70,8 @@ if (!probe.available || (clang && probe.clang !== clang)) {
         const line = builds.map(([name]) => `${name || 'rate'} ${median(rates.get(`${game}${name && ' ' + name}`)).toFixed(0)}`).join('  ');
         // Each rep's B over its A (run one after the other, they share the machine's load): the median of those ratios
         const a = rates.get(`${game} A`);
-        const ratios = opt.ab ? rates.get(`${game} B`).map((b, i) => b / a[i]) : [];
-        const gain = opt.ab ? `  B/A ${((median(ratios) - 1) * 100).toFixed(1)}% (median of the reps' ratios; ratio of medians ${((median(rates.get(`${game} B`)) / median(a) - 1) * 100).toFixed(1)}%)` : '';
+        const ratios = ab ? rates.get(`${game} B`).map((b, i) => b / a[i]) : [];
+        const gain = ab ? `  B/A ${((median(ratios) - 1) * 100).toFixed(1)}% (median of the reps' ratios; ratio of medians ${((median(rates.get(`${game} B`)) / median(a) - 1) * 100).toFixed(1)}%)` : '';
         console.log(`  ${game}: ${line} cycles/s${gain}`);
       }
     }

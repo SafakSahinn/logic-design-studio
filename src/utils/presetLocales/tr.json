@@ -665,7 +665,7 @@
     },
     "rv32i_color_blocks": {
       "name": "Renkli Bloklar (RV32I + Karo ve Sprite)",
-      "description": "RV32I Oyun Konsolunda renkli bir düşen bloklar oyunu: karo ve sprite grafik işlemcisi genişleme yoluna \"RV32I + Karo ve Sprite\" hazır devresindeki gibi bağlıdır (yuva 2, 0xF000_1400; ADDR = 13 bite genişletilmiş EXP_A, WE = CS2 VE EXP_WR, genişletilmiş DOUT EXP_Q2'ye). Kuyu, çerçevesi ve yazılar çipin haritasındaki karolardır, düşen parça 4 sprite'tır, her parçanın kendi rengi vardır. Saat kendi 4,2 kHz hızında çalışır: oyun saniyede 30 kare çalışır (kare başına 140 çevrim), çipin taraması her saatte 2 satır çizer, her 132 çevrimde yeni bir görüntü. ROM, \"Renkli Bloklar\" örneğinin derlenmiş halini zaten taşıyor, oyun hemen oynanır: LEFT / RIGHT başlangıç seviyesini seçer, A başlatır ve döndürür, B bırakır, DOWN hızlı düşürür, UP duraklatır. Rehber: docs/color-blocks.tr.md.",
+      "description": "RV32I Oyun Konsolunda renkli bir düşen bloklar oyunu: karo ve sprite grafik işlemcisi genişleme yoluna \"RV32I + Karo ve Sprite\" hazır devresindeki gibi bağlıdır (yuva 2, 0xF000_1400; ADDR = 13 bite genişletilmiş EXP_A, WE = CS2 VE EXP_WR, genişletilmiş DOUT EXP_Q2'ye). Kuyu, çerçevesi ve yazılar çipin haritasındaki karolardır, düşen parça 4 sprite'tır, her parçanın kendi rengi vardır. Saat kendi 4,2 kHz hızında çalışır: oyun saniyede 40 kare çalışır (kare başına 105 çevrim), çipin taraması her saatte 4 satır çizer, her 66 çevrimde yeni bir görüntü. ROM, \"Renkli Bloklar\" örneğinin derlenmiş halini zaten taşıyor, oyun hemen oynanır: LEFT / RIGHT başlangıç seviyesini seçer, A başlatır ve döndürür, B bırakır, DOWN hızlı düşürür, UP duraklatır. Rehber: docs/color-blocks.tr.md.",
       "labels": {}
     },
     "own_isa_cpu": {

@@ -60,14 +60,14 @@ tam listesi [tile-sprite-registers.md](tile-sprite-registers.md) dosyasındadır
 RV32I + Karo ve Sprite hazır devresinden iki ayar farklıdır. İkisi de kendin değiştirebileceğin özniteliklerdir:
 
 1. **Saat (CLK)** araç çubuğunu izlemez, kendi **4,2 kHz** hızında çalışır. Oyun hızını çevrim sayacıyla ayarlar: bir
-   kare 140 çevrimdir, 4,2 kHz'te bu saniyede 30 kare eder. Saat araç çubuğunun 1 MHz'ini izleseydi oyun bilgisayarın
+   kare 105 çevrimdir, 4,2 kHz'te bu saniyede 40 kare eder. Saat araç çubuğunun 1 MHz'ini izleseydi oyun bilgisayarın
    yetişebildiği kadar hızlı çalışır, hızı da bilgisayarın yüküyle değişirdi.
-2. **Çipin ışın hızı** "Saatte 2 satır"dır (timing -1). Işının bir karesi böylece 264 / 2 = 132 saat sürer ve çip
-   4,2 kHz'te saniyede yaklaşık 32 yeni görüntü verir. Bu, oyunun saniyedeki 30 karesinden sıktır; her değişiklik bir
+2. **Çipin ışın hızı** "Saatte 4 satır"dır (timing -2). Işının bir karesi böylece 264 / 4 = 66 saat sürer ve çip
+   4,2 kHz'te saniyede yaklaşık 64 yeni görüntü verir. Bu, oyunun saniyedeki 40 karesinden sıktır; her değişiklik bir
    sonraki kare başlamadan ekrandadır.
 
 Devreyi kendin kurmak için **RV32I + Karo ve Sprite** hazır devresini aç, TILE/SPRITE çipini seç ve *Işın hızı*nı
-"Saatte 2 satır" yap. Sonra örneği yükle, derle ve çalıştır. Araç çubuğunun saatiyle de oyun oynanır ama hızı
+"Saatte 4 satır" yap. Sonra örneği yükle, derle ve çalıştır. Araç çubuğunun saatiyle de oyun oynanır ama hızı
 bilgisayarına bağlıdır. Hazır devrenin kendi 4,2 kHz saati hızı sabit tutar.
 
 ## Program, adım adım
@@ -128,18 +128,24 @@ yeniden çizmek için bunlara ihtiyaç duyar.
 
 ### 5. Bir kare
 
-`next_frame` çevrim sayacında karenin zamanını bekler (140 çevrim), düğmeleri okur (`keys` basılı
-olanlar, `pressed` bu karede yeni basılanlar) ve çalan sesin bir notasını çalar. `play_game` içindeki oyun döngüsü
+`next_frame` çevrim sayacında karenin zamanını bekler (105 çevrim), düğmeleri okur (`keys` basılı
+olanlar, `pressed` bu karede yeni basılanlar) ve çalan sesi ilerletir. `play_game` içindeki oyun döngüsü
 her karede şunları yapar:
 
 1. UP oyunu duraklatır;
-2. LEFT / RIGHT parçayı kaydırır (basılı tutulunca 8 kare sonra, ardından her 3 karede bir tekrarlar);
+2. LEFT / RIGHT parçayı kaydırır (basılı tutulunca 11 kare sonra, ardından her 4 karede bir tekrarlar);
 3. A parçayı döndürür; bulunduğu yerde sığmazsa yan sütunları dener;
 4. B parçayı bir anda bırakır;
 5. bir sonraki düşüşe kadar geri sayar (`FALL_FRAMES[level]`, DOWN basılıyken her kare) ve parçayı bir satır
-   indirir; inemiyorsa yerleştirir.
+   indirir; inemiyorsa yerleştirir;
+6. çipe bir kez yazar: parça kaydıysa ya da döndüyse 4 hareketli nesnenin tamamını, yalnızca düştüyse yalnız
+   satırlarını.
 
-Sıradan bir kare birkaç düzine komut ve çipe bir düzine kadar yazmadır; 140 çevrimin içinde kalır. Kaydırmayla
+Düğmeye basılmayan bir kare, düğme denetimlerini tek bir sınamayla atlar. Sıradan bir kare birkaç düzine komut ve
+çipe birkaç yazmadır; 105 çevrimin içinde kalır: parçanın bir satır düştüğü bir kare bile (DOWN basılıyken) 90 çevrim
+kadar sürer. Bunu üç şey sağlar. Düğmeler, `main`'in başta hazırladığı bir tablodan okunur (`joystick_keys`,
+`read_input`'un joystick kuralları), yalnızca düşüş olan bir kare hareketli nesnelerin yalnız satırlarını yazar
+(`show_piece_row`) ve DOWN'un puanları `soft_points`'te sayılıp skora bir kez, parça yerleşirken eklenir. Kaydırmayla
 düşüşün aynı kareye denk geldiği bir kare biraz gecikebilir. Yine de zaman çizelgesi korunur; yapacak işi daha az
 olan sonraki kareler aradaki zamanı kapatır. Satır silmek gibi bütün bir kare kadar gecikmiş bir kare ise zaman
 çizelgesini o andan yeniden başlatır. Hiçbir şey atlanmaz ve oyun sonradan arayı kapatmak için acele etmez.
@@ -148,7 +154,7 @@ olan sonraki kareler aradaki zamanı kapatır. Satır silmek gibi bütün bir ka
 
 Yalnızca az önce yerleşen parçanın satırları dolmuş olabilir; `land` bu 4 satıra bakar. Dolan her satır:
 
-* yanıp söner: satır beyaz karoyla, sonra yeniden kendi renkleriyle yazılır, 3 kez, her biri 3 kare;
+* yanıp söner: satır beyaz karoyla, sonra yeniden kendi renkleriyle yazılır, 3 kez, her biri 4 kare;
 * çıkar: üstündeki alan sözcükleri ve renk satırı işaretçileri bir aşağı kayar. Boşalan renk satırı en üste geçer;
   yalnızca işaretçiler yer değiştirir, renk baytları kopyalanmaz;
 * yeniden çizilir: yalnızca blok bulunan en üst satırdan silinen en alt satıra kadar.
@@ -158,20 +164,23 @@ Ardından skor, LINES ve her 10 satırda bir seviye artar.
 ### 7. Bölmesiz sayılar
 
 SCORE, HIGH ve LINES BCD olarak tutulur, 4 bitte bir ondalık hane. Toplama `bcd_add` ile yapılır, bölme olmadan
-birkaç komut; bir haneyi çizmek de `'0' + hane` kadar kolaydır. Skor, konsolun onaltılık hanelerinde (OUT) de görünür;
+birkaç komut; bir haneyi çizmek de `'0' + hane` kadar kolaydır. Bırakma puanları (100'ün altında) onlar hanesi
+`(puan * 205) >> 11` kaydırmalarla hesaplanarak BCD'ye çevrilir: 10 çıkaran bir döngüyü derleyici yavaş kitaplık
+bölmesine çağrıya çevirirdi, çünkü RV32I'da bölme komutu yoktur. Skor, konsolun onaltılık hanelerinde (OUT) de görünür;
 orada BCD ondalık sayı olarak okunur.
 
 ### 8. Ses
 
-Bir ses, 0 ile biten bir nota listesidir; her kare bir nota (`0x10 | nota`, TONE yazmacının beklediği gibi).
-`play()` yalnızca listeyi seçer. Sıradaki notayı `next_frame` çalar, böylece ses oyunu hiç bekletmez. Kaydırma,
+Bir ses, 0 ile biten bir nota listesidir; saniyede 30 nota (`0x10 | nota`, TONE yazmacının beklediği gibi).
+`play()` yalnızca listeyi seçer. Sıradaki notayı `next_frame` her 4 karenin 3'ünde çalar (`sound_phase`); böylece
+sesler saniyede 40 karede de uzunluklarını korur ve oyunu hiç bekletmez. Kaydırma,
 döndürme, yerleşme, satır silme, dört satır, yeni seviye, başlangıç, duraklatma ve oyun sonu için ayrı sesler vardır.
 
 ### 9. Başlık ve oyun sonu
 
 Başlık ekranı kuyuya küçük bir renkli blok yığını çizer, PRESS A yazar ve LEFT / RIGHT ile başlangıç seviyesini
 seçtirir. A'ya basıldığında çevrim sayacı rastgele sayı tohumuna katılır, böylece her oyunda farklı parçalar gelir.
-GAME OVER'da kuyu aşağıdan yukarı, satır başına 2 karede griyle dolar; skor daha iyiyse HIGH'a geçer ve A'ya
+GAME OVER'da kuyu aşağıdan yukarı, satır başına 3 karede griyle dolar; skor daha iyiyse HIGH'a geçer ve A'ya
 basılana kadar GAME OVER yazısı görünür.
 
 ## Testler
@@ -182,4 +191,4 @@ duraklatır, GAME OVER'a ulaşır ve yeni bir oyun başlatır. Sesleri ve motoru
 koruduğunu da denetler. `colorBlocksImage` işi, hazır devrenin ROM'unun örneğin şu anki derlenmiş hali olduğunu
 denetler (`COLOR_BLOCKS_IMAGE_UPDATE=1`, `src/presets/rv32i/colorBlocksImage.ts` dosyasını yeniden yazar). Ardından
 hazır devreyi kendi ROM'undan oynatır ve hızı denetler: 4,2 kHz'te, düğmelere basılırken bile, 1. seviyede her
-30 x 140 = 4200 çevrimde bir satır düşer. `npm run test:gui-perf colorBlocks` oyunu masaüstü uygulamasında ölçer.
+40 x 105 = 4200 çevrimde bir satır düşer. `npm run test:gui-perf colorBlocks` oyunu masaüstü uygulamasında ölçer.

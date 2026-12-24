@@ -57,6 +57,7 @@
   },
   "toast": {
     "statsCopied": "Devre istatistik raporu panoya kopyalandı",
+    "moveWouldJoinNets": "Parça oraya taşınmadı: bir bacağı başka bir hatla kısa devre yapacaktı (teli çevresinden dolaştırılamadı)",
     "restoredDropped": "Önceki çalışma oturumunuz geri yüklendi ({{droppedParts}} tanınmayan bileşen atlandı: eski sürümün sabit 4 bitlik parçaları ve 16x16 RGB matrisi artık yok, yerine ayarlanabilir parçaları ve RGB Video'yu kullanın{{memSuffix}}).",
     "restoredNote": "Önceki çalışma oturumunuz geri yüklendi ({{memNote}}).",
     "restored": "Önceki çalışma oturumunuz otomatik olarak geri yüklendi.",

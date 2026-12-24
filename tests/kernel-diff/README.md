@@ -14,6 +14,7 @@ KERNEL_DIFF_SHOW=fuzz12 npm run test:kernel-diff  # print every field that diffe
 KERNEL_DIFF_IC=50 npm run test:kernel-diff        # fewer random IC circuits (default 400)
 KERNEL_DIFF_IC_FLIPS=10 npm run test:kernel-diff  # fewer IC circuits clicked between runs (default 60)
 KERNEL_DIFF_FAST_PATH=50 npm run test:kernel-diff # fewer operand sets per arithmetic fast path and width (default 300)
+LDS_KERNEL_GATE_FAST=0 npm run test:kernel-diff   # the kernel's gate-level paths off (src/kernel/gateFast.ts, on by default)
 ```
 
 Each circuit is compared on two paths: `simulateCircuit` per clock tick (the run loop) and the clock runner
