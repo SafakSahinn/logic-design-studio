@@ -61,6 +61,9 @@ replace.
 10. **The RV32I processor.** The template and its units, the memory map, the C / C++ program window (samples,
     compile and load, diagnostics, external editor), the debugger (breakpoints, steps, registers, memory), the
     terminal window.
+10a. **The processor down to gates.** The v3 gate-level preview: its four presets (the gate-level template, the game
+    console, the ALU bench, the gate library), opening a unit level by level down to gates, speed (fast mode, the
+    simulation worker), replacing a unit with your own.
 11. **Games and devices.** The RV32I game console (Snake, Falling Blocks), the brick game in six steps, VGA, UART,
     tile & sprite video, the expansion bus (pointers to the docs/*.md guides).
 12. **Build your own CPU.** The "Build Your Own CPU" skeleton and its pins, debugger roles for your own parts, your
@@ -96,6 +99,7 @@ theme unless noted, in both UI languages, with the component library hidden unle
 | `program.png`, `program-compiled.png` | C / C++ program window with the `hello` sample, before and after compiling |
 | `debugger.png` | RV32I debugger stopped at a breakpoint |
 | `game.png` | `rv32i_game` running Snake |
+| `gate-game.png`, `gate-inside.png` | `rv32i_gate_game` running Snake; the ALU of `rv32i_gate_template` opened |
 | `brick.png`, `vga.png`, `uart.png` | `rv32i_brick_6`, `vga_text_demo`, `terminal_uart_hello` |
 | `tilesprite.png`, `graphics3d.png`, `media.png`, `toolbox.png` | `tilesprite_seaside_demo`, `graphics3d_shapes_demo`, Media to memory, the open component library |
 | `skeleton.png`, `own-isa.png` | `rv32i_skeleton`, Own processor program window on `own_isa_cpu` |

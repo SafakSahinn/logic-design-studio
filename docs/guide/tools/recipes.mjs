@@ -32,6 +32,25 @@ async function programSample(h, sample, compile) {
   await h.sleep(800);
 }
 
+/** The ALU of a processor preset opened on its own sheet, the whole sheet in view */
+async function aluInside(h, id, name) {
+  await h.open(id, { fit: 0.95 });
+  const ps = await h.parts();
+  const alu = ps.filter((p) => /ALU/.test(p.text)).sort((a, b) => a.w * a.h - b.w * b.h).pop();
+  if (!alu) throw new Error('no ALU part: ' + ps.map((p) => p.text).join(' / '));
+  await h.mouse(alu.x, alu.y, { clickCount: 1 });
+  await h.mouse(alu.x, alu.y, { clickCount: 2 });
+  await h.sleep(1500);
+  // the chip opens on a sheet of its own: switch to that tab when the view stayed on the main circuit
+  await h.ev(`(()=>{const b=[...document.querySelectorAll('button,div[role=tab],span')].filter(e=>e.offsetParent!==null&&/ALU/.test(e.textContent||'')&&e.getBoundingClientRect().y<140&&e.getBoundingClientRect().y>100).pop();b?.click();return !!b})()`);
+  await h.sleep(1500);
+  await h.key('Escape', 'Escape', 0, 27);
+  await h.clickTitle(h.T('canvas', 'controls.resetView'));
+  await h.sleep(800);
+  await h.fit(0.9);
+  await h.shot(name);
+}
+
 const part = async (h, re) => {
   const p = (await h.parts()).find((q) => re.test(q.text));
   if (!p) throw new Error(`no part ${re}`);
@@ -176,24 +195,23 @@ export const RECIPES = [
   dialog('packager', 'full_adder', (h) => h.click(h.T('canvas', 'toolbar.pack'))),
   dialog('hdl', 'full_adder', (h) => h.click('HDL & FPGA')),
   dialog('fpga', 'counter_hex_demo', (h) => toolsItem(h, 'data-fpga-open-menu'), 2500),
+  { name: 'ic-inside', run: (h) => aluInside(h, 'rv32i_template', 'ic-inside') },
+  // the gate-level preview (chapter 10a): the ALU of the gate-level template opened, and Snake on the gate console
+  { name: 'gate-inside', run: (h) => aluInside(h, 'rv32i_gate_template', 'gate-inside') },
   {
-    name: 'ic-inside',
+    name: 'gate-game',
     async run(h) {
-      await h.open('rv32i_template', { fit: 0.95 });
-      const ps = await h.parts();
-      const alu = ps.filter((p) => /ALU/.test(p.text)).sort((a, b) => a.w * a.h - b.w * b.h).pop();
-      if (!alu) throw new Error('no ALU part: ' + ps.map((p) => p.text).join(' / '));
-      await h.mouse(alu.x, alu.y, { clickCount: 1 });
-      await h.mouse(alu.x, alu.y, { clickCount: 2 });
-      await h.sleep(1500);
-      // the chip opens on a sheet of its own: switch to that tab when the view stayed on the main circuit
-      await h.ev(`(()=>{const b=[...document.querySelectorAll('button,div[role=tab],span')].filter(e=>e.offsetParent!==null&&/ALU/.test(e.textContent||'')&&e.getBoundingClientRect().y<140&&e.getBoundingClientRect().y>100).pop();b?.click();return !!b})()`);
-      await h.sleep(1500);
+      await h.open('rv32i_gate_game', { fit: 0.95 });
+      // the preset starts Snake on its own, in fast mode; at 1 MHz on the toolbar the gate-level core runs as fast as
+      // it can and draws its first picture within a few seconds
+      await setValue(h, '[data-toolbar-clock-more]', '1000000');
+      // the whole window (the status bar notes the real clock rate), with the menu and the selection a right-drag of
+      // the framing may leave closed; shot at the first picture: no one steers, so the snake soon hits a wall
       await h.key('Escape', 'Escape', 0, 27);
-      await h.clickTitle(h.T('canvas', 'controls.resetView'));
-      await h.sleep(800);
-      await h.fit(0.9);
-      await h.shot('ic-inside');
+      await h.mouse(1000, 45); // an empty spot of the ribbon: closes the menu
+      await h.waitColour('32 × 32', 60000);
+      await h.sleep(1500);
+      await h.shot('gate-game');
     },
   },
   {

@@ -1,0 +1,82 @@
+\chapter{The processor down to gates}
+\label{ch:gate-level}
+
+The RV32I template of Chapter~\ref{ch:rv32i} draws each of its units as a chip with a register-transfer inside: an
+adder part, a register part, a multiplexer part. In this chapter you open a second edition of the same processor in
+which every unit is built from logic gates and D flip-flops only, and you follow one instruction from the top sheet
+down to a single gate.
+
+\section{The gate-level presets}
+
+The \ui{v3 (gate level, preview)} category of the template gallery holds four presets:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Preset} & \ldshead{What it shows}\\
+\midrule
+\ui{RV32I Processor at Gate Level} (\preset{rv32i\_gate\_template}) & the RV32I template with all eight units at gate
+level; it runs the template's demo (Fibonacci numbers on the display and the TTY) in a loop\\
+\ui{RV32I Game Console at Gate Level} (\preset{rv32i\_gate\_game}) & the game console on the same processor; it opens
+with Snake in its ROM and starts on its own\\
+\ui{Gate-Level ALU} (\preset{gate\_alu\_bench}) & the ALU alone on a bench: switches for A, B and ALUOP, the result on
+eight hex digits\\
+\ui{Gate Library} (\preset{gate\_library}) & every building block of the gate library on one sheet, a column per kind\\
+\bottomrule
+\end{tabularx}
+\caption*{The presets of the gate-level preview.}
+\end{table}
+
+The top sheet is the RV32I template's own: the memories, the I/O and the multiplexers there stay standard parts. Only
+the eight unit chips change, and they keep their pins and encodings, so every program of Chapter~\ref{ch:rv32i} and
+every game of Chapter~\ref{ch:games} runs on them unchanged.
+
+\shot{gate-game}{The RV32I game console at gate level playing Snake (\preset{rv32i\_gate\_game}).}{gate-game}
+
+\section{Going down level by level}
+
+Double-click a unit chip to open it on a sheet of its own (Chapter~\ref{ch:subcircuits}). Each sheet holds a few tens
+of parts; the chips on it open in turn, until only gates, flip-flops and splitters are left. Some paths down:
+
+\begin{itemize}
+  \item ALU $\rightarrow$ 32-bit adder / subtractor $\rightarrow$ 8-bit slice $\rightarrow$ full adder $\rightarrow$
+  two XOR, two AND and an OR gate;
+  \item register file $\rightarrow$ 32-bit register $\rightarrow$ 32 D flip-flops; its read port $\rightarrow$ a
+  5-to-32 decoder and the 8:1 selectors that pick a register's bit;
+  \item program counter $\rightarrow$ the PC + 4 incrementer $\rightarrow$ half adders;
+  \item ALU $\rightarrow$ barrel shifter $\rightarrow$ one of its five stages $\rightarrow$ 2:1 multiplexer cells.
+\end{itemize}
+
+\shot{gate-inside}{The gate-level ALU opened: its adder / subtractor, shifter, logic words and result selector are each
+a chip of gates.}{gate-inside}
+
+The library chips are the classic textbook blocks: the half and full adder, a ripple 8-bit slice, a controlled
+inverter for subtraction, multiplexer and AND-OR cells (one shared inverter for the select of a whole word), word gates,
+shift stages, decoders, registers and comparators. Every block is checked against the standard part it stands for, so
+a gate-level unit gives the very same results as the template's unit.
+
+\begin{tip}
+The \ui{Gate Library} preset is the quickest way to study one block: open the block you want, change its inputs with
+the switches around it and follow the signals inside.
+\end{tip}
+
+\section{Speed}
+
+A gate-level processor switches thousands of gates each clock cycle (the whole core is about 15\,000 parts when the
+simulation kernel flattens it), so it runs several times slower than the template. Run it in the \ui{Fast} timing mode
+(Chapter~\ref{ch:simulation}); with \ui{Simulation in a background thread} on (\ui{Performance} in the Preferences,
+Chapter~\ref{ch:settings}) the gate-level console reaches about 8~kHz, enough for Snake at about 30 steps a second (without it, about 3~kHz). The
+template runs at about 45~kHz on the same computer.
+
+\begin{note}
+The first edit on a big generated sheet (moving a gate, adding a wire) routes all of its wires once, which can take
+up to a second; later edits on the same sheet are quick.
+\end{note}
+
+\section{Your own units}
+
+The gate-level units are ordinary chips. Replace one with your own design (Chapter~\ref{ch:subcircuits}): give it the
+same pins as the unit it replaces and the processor runs on it. A good order of work is the one the library follows:
+build and test the small blocks first (a full adder, a 2:1 multiplexer cell), then the word blocks from them, and the
+unit last.

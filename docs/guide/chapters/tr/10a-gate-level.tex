@@ -1,0 +1,84 @@
+\chapter{Kapılara kadar işlemci}
+\label{ch:gate-level}
+
+Bölüm~\ref{ch:rv32i}'daki RV32I şablonu her birimini içi yazmaç aktarım düzeyinde bir yonga olarak çizer: içinde bir
+toplayıcı parçası, bir yazmaç parçası, bir çoklayıcı parçası bulunur. Bu bölümde aynı işlemcinin, her birimi yalnızca
+mantık kapıları ve D flip-floplardan kurulmuş ikinci bir sürümünü açacak ve bir komutu üst sayfadan tek bir kapıya kadar
+izleyeceksiniz.
+
+\section{Kapı düzeyindeki hazır devreler}
+
+Hazır devre galerisinin \ui{v3 (kapı düzeyi, önizleme)} kategorisinde dört hazır devre var:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Hazır devre} & \ldshead{Ne gösterir}\\
+\midrule
+\ui{Kapı Düzeyinde RV32I İşlemci} (\preset{rv32i\_gate\_template}) & sekiz biriminin hepsi kapı düzeyinde RV32I şablonu;
+şablonun tanıtım programını (göstergede ve TTY'de Fibonacci sayıları) döngü içinde çalıştırır\\
+\ui{Kapı Düzeyinde RV32I Oyun Konsolu} (\preset{rv32i\_gate\_game}) & aynı işlemci üzerinde oyun konsolu; ROM'unda Yılan
+ile açılır ve kendiliğinden başlar\\
+\ui{Kapı Düzeyinde ALU} (\preset{gate\_alu\_bench}) & ALU tek başına bir deney tezgâhında: A, B ve ALUOP için anahtarlar,
+sonuç sekiz onaltılık hanede\\
+\ui{Kapı Kütüphanesi} (\preset{gate\_library}) & kapı kütüphanesinin bütün yapı taşları tek sayfada, her tür bir sütunda\\
+\bottomrule
+\end{tabularx}
+\caption*{Kapı düzeyi önizlemesinin hazır devreleri.}
+\end{table}
+
+Üst sayfa RV32I şablonunun kendi sayfasıdır: oradaki bellekler, G/Ç ve çoklayıcılar standart parça olarak kalır.
+Yalnızca sekiz birim yongası değişir; uçları ve kodlamaları aynı kaldığı için Bölüm~\ref{ch:rv32i}'daki her program ve
+Bölüm~\ref{ch:games}'deki her oyun bu birimlerde değiştirilmeden çalışır.
+
+\shot{gate-game}{Kapı düzeyinde RV32I oyun konsolu Yılan oynuyor (\preset{rv32i\_gate\_game}).}{gate-game}
+
+\section{Düzey düzey inmek}
+
+Bir birim yongasına çift tıklayınca kendi sayfasında açılır (Bölüm~\ref{ch:subcircuits}). Her sayfada birkaç on parça
+vardır; sayfadaki yongalar da sırayla açılır ve sonunda yalnızca kapılar, flip-floplar ve ayırıcılar kalır. Aşağı inen
+birkaç yol:
+
+\begin{itemize}
+  \item ALU $\rightarrow$ 32 bitlik toplayıcı / çıkarıcı $\rightarrow$ 8 bitlik dilim $\rightarrow$ tam toplayıcı
+  $\rightarrow$ iki XOR, iki AND ve bir OR kapısı;
+  \item yazmaç dosyası $\rightarrow$ 32 bitlik yazmaç $\rightarrow$ 32 D flip-flop; okuma kapısı $\rightarrow$ 5'ten
+  32'ye kod çözücü ve bir yazmacın bitini seçen 8:1 seçiciler;
+  \item program sayacı $\rightarrow$ PC + 4 artırıcı $\rightarrow$ yarım toplayıcılar;
+  \item ALU $\rightarrow$ namlu kaydırıcı $\rightarrow$ beş aşamasından biri $\rightarrow$ 2:1 çoklayıcı hücreleri.
+\end{itemize}
+
+\shot{gate-inside}{Kapı düzeyindeki ALU açılmış hâlde: toplayıcı / çıkarıcısı, kaydırıcısı, mantık sözcükleri ve sonuç
+seçicisi, her biri kapılardan bir yonga.}{gate-inside}
+
+Kütüphane yongaları ders kitaplarının klasik bloklarıdır: yarım ve tam toplayıcı, dalgalı taşımalı 8 bitlik dilim,
+çıkarma için denetimli evirici, çoklayıcı ve VE-VEYA hücreleri (bütün bir sözcüğün seçme ucu için tek bir ortak
+evirici), sözcük kapıları, kaydırma aşamaları, kod çözücüler, yazmaçlar ve karşılaştırıcılar. Her blok yerini tuttuğu
+standart parçayla karşılaştırılarak sınanır; bu yüzden kapı düzeyindeki bir birim şablonun birimiyle tam olarak aynı
+sonuçları verir.
+
+\begin{tip}
+Tek bir bloğu incelemenin en hızlı yolu \ui{Kapı Kütüphanesi} hazır devresidir: istediğiniz bloğu açın, girişlerini
+çevresindeki anahtarlarla değiştirin ve içindeki sinyalleri izleyin.
+\end{tip}
+
+\section{Hız}
+
+Kapı düzeyindeki bir işlemci her saat çevriminde binlerce kapı anahtarlar (simülasyon çekirdeği düzleştirdiğinde
+bütün çekirdek yaklaşık 15\,000 parça), bu yüzden şablondan birkaç kat yavaş çalışır. \ui{Hızlı} zamanlama kipinde
+çalıştırın (Bölüm~\ref{ch:simulation}); \ui{Simülasyon arka plan iş parçacığında} seçeneği açıkken (Tercihler'de
+\ui{Performans}, Bölüm~\ref{ch:settings}) kapı düzeyindeki konsol yaklaşık 8~kHz'e çıkar (kapalıyken yaklaşık 3~kHz); bu, Yılan'ın saniyede
+yaklaşık 30 adım ilerlemesine yeter. Şablon aynı bilgisayarda yaklaşık 45~kHz'de çalışır.
+
+\begin{note}
+Büyük, üretilmiş bir sayfadaki ilk düzenleme (bir kapıyı taşımak, bir kablo eklemek) sayfanın bütün kablolarını bir
+kez yönlendirir; bu bir saniyeye kadar sürebilir. Aynı sayfadaki sonraki düzenlemeler hızlıdır.
+\end{note}
+
+\section{Kendi birimleriniz}
+
+Kapı düzeyindeki birimler sıradan yongalardır. Birini kendi tasarımınızla değiştirin (Bölüm~\ref{ch:subcircuits}):
+yerini aldığı birimle aynı uçları verin, işlemci onun üzerinde çalışır. İyi bir çalışma sırası kütüphanenin izlediği
+sıradır: önce küçük blokları kurup sınayın (bir tam toplayıcı, bir 2:1 çoklayıcı hücresi), sonra onlardan sözcük
+bloklarını, en son da birimi.
