@@ -10,13 +10,13 @@ export const TOOLBOX_ICON_STYLES: readonly ToolboxIconStyle[] = ['line', 'glossy
 export interface Preferences {
   /** Icons of the desktop toolbox groups: outline drawings in the text colour, or the coloured emoji-style set */
   toolboxIconStyle: ToolboxIconStyle;
-  /** Run the clock at speed in a worker thread, off the page's thread (experimental) */
+  /** Run the clock at speed in a worker thread, off the page's thread (on by default: about twice the clock rate) */
   simWorker: boolean;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
   toolboxIconStyle: 'glossy',
-  simWorker: false,
+  simWorker: true,
 };
 
 const STORAGE_KEY = 'lds.preferences';

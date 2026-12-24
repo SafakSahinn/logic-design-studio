@@ -39,7 +39,7 @@
     }
   },
   "performance": {
-    "simWorker": "Simulation in a background thread (experimental)",
+    "simWorker": "Simulation in a background thread",
     "simWorkerHint": "While the clock runs in fast mode, the circuit is simulated in a worker thread of its own, so simulating and drawing the screen run side by side. Editing, single steps, the chronogram and breakpoints stay on the main thread.",
     "on": "On",
     "off": "Off"
