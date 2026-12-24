@@ -74,7 +74,7 @@ belgenin 10. bölümünde.
 
 ## P4 araştırması (ölçüldü, bayrak arkasında)
 
-Çekirdekte, varsayılanı kapalı bir bayrağın (`LDS_KERNEL_GATE_FAST=1`, `src/kernel/gateFast.ts`) arkasında dört
+Çekirdekte, varsayılanı (kernel-speed-3'ten beri) açık bir bayrağın (`LDS_KERNEL_GATE_FAST=1`, `src/kernel/gateFast.ts`) arkasında dört
 yol denendi: saf parçaların sırası yığın yerine bit kümesinde; kenar tetiklemeli flip-flopun veri ve etkin girişi
 "sessiz"; saat, temizleme, ön ayar ve etkin ağları ortak flip-floplar tek banka olarak bir kez işaretleniyor ve
 yüklemeyen üyeler atlanıyor; tek başına bir 1 bitlik ağı (ya da ayırıcı ipliğini) süren kapı değerini doğrudan ağa

@@ -132,11 +132,15 @@ export class KernelEngine {
   private readonly rdAllInput: Int32Array;
   // A net that a splitter joins (kind 2) is resolved on planes of its threads: a bit per thread, the threads
   // numbered as the topology numbers them. Per such net: its runs of bits on consecutive threads (flat, 3 numbers a
-  // run: its first bit, its length, its first thread), and the nets that share a thread with it (itself first)
+  // run: its first bit, its length, its first thread), and the nets with drivers that share a thread with it
   private readonly segStart: Int32Array;
   private readonly segs: Int32Array;
   private readonly nbStart: Int32Array;
   private readonly nbList: Int32Array;
+  // Per thread, the nets on it (flat, from start indices); in a resolution, the joined nets that are dirty
+  private readonly thStart: Int32Array;
+  private readonly thNet: Int32Array;
+  private readonly joinedDirty: Int32Array;
   // The threads' resolved planes and conflict (kept from run to run), and in a resolution: what their drivers drive
   // (some 0, 1, e, x) and which threads are dirty
   private readonly td: Int32Array;
@@ -149,6 +153,9 @@ export class KernelEngine {
   private readonly tE: Int32Array;
   private readonly tX: Int32Array;
   private readonly tDirty: Int32Array;
+  // In a resolution: the threads whose resolved planes or conflict changed, and the words that hold any of them
+  private readonly tChg: Int32Array;
+  private readonly chgWords: Int32Array;
   // Pulls (pull resistors, pins with a built-in pull): per net the level a bit nothing drives to a level reads (-1:
   // none, 0, 1, BIT_E for differing pulls or an unknown one), per thread the same on planes (pulled, its level 1, E)
   private readonly nPull: Int8Array;
@@ -419,12 +426,14 @@ export class KernelEngine {
     [this.nbStart, this.nbList] = flat(
       nets.map((n, ni) => {
         if (!joined(ni)) return [];
-        // In the order the threads' members meet them (the order the nets are assigned in)
+        // (a net with no driver adds nothing to its threads: a splitter's side, the usual case)
         const seen = new Set<number>();
-        for (const t of n.threads!) for (const [nj] of members[t]) seen.add(nj);
+        for (const t of n.threads!) for (const [nj] of members[t]) if (nets[nj].driverSlots.length > 0) seen.add(nj);
         return [...seen];
       }),
     );
+    [this.thStart, this.thNet] = flat(members.map((ms) => ms.map(([nj]) => nj)));
+    this.joinedDirty = new Int32Array(nn);
     const words = ((members.length + 31) >> 5) + 1;
     this.td = new Int32Array(words);
     this.tv = new Int32Array(words);
@@ -436,6 +445,8 @@ export class KernelEngine {
     this.tE = new Int32Array(words);
     this.tX = new Int32Array(words);
     this.tDirty = new Int32Array(words);
+    this.tChg = new Int32Array(words);
+    this.chgWords = new Int32Array(words);
     // The pulls on each net, as the engine's netPulls gathers them (a set of levels: bit 0 for 0, 1 for 1, 2 for E)
     const pullSet = nets.map((n) => {
       let set = 0;
@@ -568,6 +579,8 @@ export class KernelEngine {
     for (let ni = 0; ni < this.nets.length; ni++) {
       for (let k = this.rdAllStart[ni]; k < this.rdAllStart[ni + 1]; k++) {
         let ci = this.rdAllPart[k];
+        // (a part that is not pure and has no evaluator is never marked: a flat IC's port shells, LEDs)
+        if (!this.kparts[ci] && this.occStart[ci] === this.occStart[ci + 1]) continue;
         if (this.kparts[ci]?.quiet?.includes(this.rdAllInput[k])) continue;
         if (banks) {
           ci = banks.leader[ci];
@@ -616,7 +629,6 @@ export class KernelEngine {
     this.fastGate = new Uint8Array(this.count);
     this.gateThread = new Int32Array(this.count);
     this.gateShape = new Uint8Array(this.count);
-    const undriven = (nj: number) => this.drvStart[nj] === this.drvStart[nj + 1];
     for (let ci = 0; ci < this.count; ci++) {
       if (this.fOp[ci] !== FLAT_GATE) continue;
       const a = this.fArgAt[ci];
@@ -635,8 +647,9 @@ export class KernelEngine {
       if (this.nKind[ni] !== 2 || this.nets[ni].width !== 1 || this.segStart[ni + 1] - this.segStart[ni] !== 3) continue;
       const t = this.segs[this.segStart[ni] + 2];
       if (this.tpAny[t >> 5] & (1 << (t & 31))) continue;
+      // (nbList holds the driven nets that share a thread with it)
       let alone = true;
-      for (let k = this.nbStart[ni]; k < this.nbStart[ni + 1]; k++) if (this.nbList[k] !== ni && !undriven(this.nbList[k])) alone = false;
+      for (let k = this.nbStart[ni]; k < this.nbStart[ni + 1]; k++) if (this.nbList[k] !== ni) alone = false;
       if (!alone) continue;
       this.fastGate[ci] = 2;
       this.gateThread[ci] = t;
@@ -647,7 +660,7 @@ export class KernelEngine {
    * (kernelGateFast) A thread a fast gate alone drives (listFastGates: 2) takes what its slot j drives (bit 0 of the
    * slot's planes, as resolveNets reads a driver on threads), and the nets on it are assigned from their threads
    */
-  private threadNow(ni: number, t: number, j: number): void {
+  private threadNow(t: number, j: number): void {
     const w = t >> 5;
     const sh = t & 31;
     const keep = ~(1 << sh);
@@ -658,9 +671,9 @@ export class KernelEngine {
     this.tz[w] = (this.tz[w] & keep) | (z << sh);
     this.te[w] = (this.te[w] & keep) | ((~d & ~z & this.se[j] & 1) << sh);
     this.tConf[w] &= keep;
-    const to = this.nbStart[ni + 1];
-    for (let k = this.nbStart[ni]; k < to; k++) {
-      const nj = this.nbList[k];
+    const to = this.thStart[t + 1];
+    for (let k = this.thStart[t]; k < to; k++) {
+      const nj = this.thNet[k];
       let d = 0;
       let v = 0;
       let z = 0;
@@ -1061,7 +1074,7 @@ export class KernelEngine {
     this.staleSlot(j);
     this.fillSlot(j, c, this.sHasBits[j] ? widthMask(this.sLen[j]) : 0);
     this.changed = true;
-    if (this.fastGate[ci] === 2) this.threadNow(this.slotNet[j], this.gateThread[ci], j);
+    if (this.fastGate[ci] === 2) this.threadNow(this.gateThread[ci], j);
     else this.assign(this.slotNet[j], c === 0 || c === 1 ? 1 : 0, c === 1 ? 1 : 0, c === BIT_Z ? 1 : 0, c === BIT_E ? 1 : 0, 0);
   }
 
@@ -1403,7 +1416,8 @@ export class KernelEngine {
     if (n === 0) return;
     // (assigning a net marks no net: nothing joins the list while it is read)
     this.dirtyN = 0;
-    let assignN = 0;
+    let joinedN = 0;
+    let driveN = 0;
     for (let i = 0; i < n; i++) {
       const ni = this.dirty[i];
       this.netDirty[ni] = 0;
@@ -1455,32 +1469,32 @@ export class KernelEngine {
       } else if (kind === 3) {
         this.assign(ni, 0, 0, 0, 0, 0);
       } else {
-        // Joined by a splitter: its threads are dirty, the nets on them are assigned after the rest
+        // Joined by a splitter: its threads are dirty, resolved after the rest from the drivers of the nets on them
         const to = this.segStart[ni + 1];
         for (let k = this.segStart[ni]; k < to; k += 3) scatter(this.tDirty, -1, this.segs[k], this.segs[k + 1], this.segs[k + 2]);
+        this.joinedDirty[joinedN++] = ni;
         const nTo = this.nbStart[ni + 1];
         for (let k = this.nbStart[ni]; k < nTo; k++) {
           const nj = this.nbList[k];
           if (!this.netSeen[nj]) {
             this.netSeen[nj] = 1;
-            this.toAssign[assignN++] = nj;
+            this.toAssign[driveN++] = nj;
           }
         }
       }
     }
-    if (assignN === 0) return;
-    // What the drivers of those nets drive, on their threads (every member of a dirty thread is among the nets)
-    for (let i = 0; i < assignN; i++) {
+    if (joinedN === 0) return;
+    // What the driven nets among those sharing a dirty thread drive, on their threads (every driver of a dirty thread
+    // is on one of them)
+    for (let i = 0; i < driveN; i++) {
       const ni = this.toAssign[i];
-      const from = this.drvStart[ni];
-      const to = this.drvStart[ni + 1];
-      // (a net nothing drives adds nothing to its threads: a splitter's side, the usual case)
-      if (from === to) continue;
+      this.netSeen[ni] = 0;
       let a0 = 0;
       let a1 = 0;
       let aE = 0;
       let aX = 0;
-      for (let k = from; k < to; k++) {
+      const to = this.drvStart[ni + 1];
+      for (let k = this.drvStart[ni]; k < to; k++) {
         const j = this.drvSlot[k];
         const d = this.sd[j];
         const v = this.sv[j];
@@ -1501,48 +1515,96 @@ export class KernelEngine {
         scatter(this.tX, aX, b, len, t);
       }
     }
-    // The dirty threads resolved (as on a net resolved on planes), the scratch words cleared
-    for (let i = 0; i < assignN; i++) {
-      const ni = this.toAssign[i];
+    // The dirty threads resolved (as on a net resolved on planes), noting the ones that changed
+    let chgN = 0;
+    for (let i = 0; i < joinedN; i++) {
+      const ni = this.joinedDirty[i];
       const sTo = this.segStart[ni + 1];
       for (let k = this.segStart[ni]; k < sTo; k += 3) {
         const t = this.segs[k + 2];
         const last = (t + this.segs[k + 1] - 1) >> 5;
         for (let w = t >> 5; w <= last; w++) {
           const m = this.tDirty[w];
-          if (m !== 0) {
-            const a0 = this.t0[w];
-            const a1 = this.t1[w];
-            const aE = this.tE[w];
-            const conflict = (a0 & a1) | (a0 & aE) | (a1 & aE);
-            const driven = a0 | a1 | aE;
-            const keep = ~m;
-            let d = (a0 | a1) & ~conflict;
-            let v = a1 & ~conflict;
-            let z = ~driven & ~this.tX[w];
-            let e = aE | conflict;
-            const pa = this.tpAny[w];
-            if (pa !== 0) {
-              // The pulled threads nothing drives to a level (Z or x) read their pull
-              const p = pa & ~d & ~e;
-              const pe = p & this.tpE[w];
-              z &= ~p;
-              e |= pe;
-              d |= p & ~pe;
-              v |= p & this.tpV[w] & ~pe;
-            }
-            this.td[w] = (this.td[w] & keep) | (d & m);
-            this.tv[w] = (this.tv[w] & keep) | (v & m);
-            this.tz[w] = (this.tz[w] & keep) | (z & m);
-            this.te[w] = (this.te[w] & keep) | (e & m);
-            this.tConf[w] = (this.tConf[w] & keep) | (conflict & m);
-            this.tDirty[w] = 0;
+          if (m === 0) continue;
+          this.tDirty[w] = 0;
+          const a0 = this.t0[w];
+          const a1 = this.t1[w];
+          const aE = this.tE[w];
+          const conflict = (a0 & a1) | (a0 & aE) | (a1 & aE);
+          const driven = a0 | a1 | aE;
+          let d = (a0 | a1) & ~conflict;
+          let v = a1 & ~conflict;
+          let z = ~driven & ~this.tX[w];
+          let e = aE | conflict;
+          const pa = this.tpAny[w];
+          if (pa !== 0) {
+            // The pulled threads nothing drives to a level (Z or x) read their pull
+            const p = pa & ~d & ~e;
+            const pe = p & this.tpE[w];
+            z &= ~p;
+            e |= pe;
+            d |= p & ~pe;
+            v |= p & this.tpV[w] & ~pe;
           }
+          const od = this.td[w];
+          const ov = this.tv[w];
+          const oz = this.tz[w];
+          const oe = this.te[w];
+          const oc = this.tConf[w];
+          const chg = ((od ^ d) | (ov ^ v) | (oz ^ z) | (oe ^ e) | (oc ^ conflict)) & m;
+          if (chg !== 0) {
+            this.td[w] = od ^ ((od ^ d) & m);
+            this.tv[w] = ov ^ ((ov ^ v) & m);
+            this.tz[w] = oz ^ ((oz ^ z) & m);
+            this.te[w] = oe ^ ((oe ^ e) & m);
+            this.tConf[w] = oc ^ ((oc ^ conflict) & m);
+            if (this.tChg[w] === 0) this.chgWords[chgN++] = w;
+            this.tChg[w] |= chg;
+          }
+        }
+      }
+    }
+    // The scratch words cleared (the driven nets wrote only on their own threads)
+    for (let i = 0; i < driveN; i++) {
+      const ni = this.toAssign[i];
+      const sTo = this.segStart[ni + 1];
+      for (let k = this.segStart[ni]; k < sTo; k += 3) {
+        const t = this.segs[k + 2];
+        const last = (t + this.segs[k + 1] - 1) >> 5;
+        for (let w = t >> 5; w <= last; w++) {
           this.t0[w] = 0;
           this.t1[w] = 0;
           this.tE[w] = 0;
           this.tX[w] = 0;
         }
+      }
+    }
+    // The nets on a changed thread take their threads' values (one none of whose threads changed keeps the value it
+    // was assigned from them), and a dirty net never assigned yet
+    let assignN = 0;
+    for (let i = 0; i < chgN; i++) {
+      const w = this.chgWords[i];
+      let bits = this.tChg[w];
+      this.tChg[w] = 0;
+      while (bits !== 0) {
+        const low = bits & -bits;
+        bits ^= low;
+        const t = (w << 5) | (31 - Math.clz32(low));
+        const mTo = this.thStart[t + 1];
+        for (let k = this.thStart[t]; k < mTo; k++) {
+          const nj = this.thNet[k];
+          if (!this.netSeen[nj]) {
+            this.netSeen[nj] = 1;
+            this.toAssign[assignN++] = nj;
+          }
+        }
+      }
+    }
+    for (let i = 0; i < joinedN; i++) {
+      const ni = this.joinedDirty[i];
+      if (!this.nSynced[ni] && !this.netSeen[ni]) {
+        this.netSeen[ni] = 1;
+        this.toAssign[assignN++] = ni;
       }
     }
     for (let i = 0; i < assignN; i++) {
@@ -2233,7 +2295,7 @@ export class KernelEngine {
       this.kparts[ci] = hook.compile(this.components[ci], this.values, this.ios[ci]);
       this.writersOf = undefined;
       if (was?.flat || this.kparts[ci]?.flat) this.flatten();
-      if (was?.quiet || this.kparts[ci]?.quiet || (this.gateFast && (was?.flat || this.kparts[ci]?.flat))) this.listReaders();
+      if (was?.quiet || this.kparts[ci]?.quiet || !was !== !this.kparts[ci] || (this.gateFast && (was?.flat || this.kparts[ci]?.flat))) this.listReaders();
     }
     const candidate = !!(this.kparts[ci]?.oscillating || this.components[ci].state.oscillating);
     if (candidate !== this.oscCandidates.includes(ci)) this.listOscCandidates();

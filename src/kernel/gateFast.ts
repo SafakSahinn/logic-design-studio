@@ -1,13 +1,13 @@
-// Phase 4 research (docs/design/v3-gate-level-rv32i.md, section 11): kernel paths for gate-level circuits, behind a
-// flag that is off by default. With it on the kernel gives the very same results (kernel-diff 0 differ), only faster
+// Phase 4 (docs/design/v3-gate-level-rv32i.md, section 11): kernel paths for gate-level circuits, behind a flag that
+// is on by default. With it on the kernel gives the very same results (kernel-diff 0 differ), only faster
 // on circuits of thousands of 1-bit gates and flip-flops:
 //   - the marked pure parts wait in bit sets of their places in the level order instead of a heap (the same order);
 //   - an edge-triggered flip-flop's data and enable inputs are quiet (a change of them alone changes nothing);
 //   - flip-flops that share their clock, clear, preset, enable and trigger form a bank: a change of a shared net marks
 //     the bank once, and its evaluation reads the shared nets once and passes over the members that do not load.
-// The flag is read when a kernel is compiled. Tests switch it with LDS_KERNEL_GATE_FAST=1.
+// The flag is read when a kernel is compiled. Tests switch it off with LDS_KERNEL_GATE_FAST=0.
 
-let gateFast = ((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.LDS_KERNEL_GATE_FAST ?? '') === '1';
+let gateFast = ((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.LDS_KERNEL_GATE_FAST ?? '') !== '0';
 
 export function setKernelGateFast(on: boolean): void {
   gateFast = on;

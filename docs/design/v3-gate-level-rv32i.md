@@ -1,6 +1,6 @@
 # v3 roadmap: a gate-level RV32I template
 
-Status: roadmap and measurements; Phase 4 research paths in the kernel behind a flag, off by default (section 11). Decision recorded earlier (KARAR 1): the v2 RV32I template
+Status: roadmap and measurements; Phase 4 research paths in the kernel behind a flag, on by default since kernel-speed-3 (section 11). Decision recorded earlier (KARAR 1): the v2 RV32I template
 stays at RTL level; v3 adds a template where every unit IC is opened down to logic gates and flip-flops, built from
 visible standard parts. Turkish summary: [v3-gate-level-rv32i.tr.md](v3-gate-level-rv32i.tr.md).
 
