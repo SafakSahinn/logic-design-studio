@@ -70,8 +70,9 @@ Chapter~\ref{ch:settings}) the gate-level console reaches about 8~kHz, enough fo
 template runs at about 45~kHz on the same computer.
 
 \begin{note}
-The first edit on a big generated sheet (moving a gate, adding a wire) routes all of its wires once, which can take
-up to a second; later edits on the same sheet are quick.
+The wires of a generated sheet run straight from pin to pin, and they stay that way while you edit it: a moved gate
+takes its wires along, and only a wire you draw, a wire another one branches from and the wires of a rotated part are
+routed. Moving parts takes a few hundredths of a second even on the biggest sheets.
 \end{note}
 
 \section{Your own units}

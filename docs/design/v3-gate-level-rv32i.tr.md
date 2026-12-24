@@ -122,3 +122,24 @@ Hız (boş makine, sırayla 9 ölçümün ortancası): bütün kapı çekirdeği
 **10 248**, dilimler açıkken 10 667 çevrim/s; RTL değişmedi. Yani P4'ün başsız **≥ 10 kHz** hedefi karşılandı; arayüz
 hedefi (işçiyle ≥ 5 kHz) P3'te zaten aşılmıştı (6,8 kHz). gui-perf'te `gateSnake` ve `gateTemplate` için kendi alt
 sınırları var (2 kHz saat; `gateSnake` için saniyede 15 ekran güncellemesi). Ayrıntılar İngilizce belgenin 13. bölümünde.
+
+## P5: üretilmiş sayfaları düzenlemek (K5) ve kılavuz bölümü
+
+Bir IC sayfası üreticinin pinden pine kablolarıyla açılıyor; tuval onları pinlerinden düz ya da Z olarak çiziyor.
+Önceden sayfadaki ilk düzenleme (bir parçayı taşımak, yerine bırakmak bile) bütün sayfanın kablolarını yönlendiriyordu:
+kapı düzeyindeki `MUX2x32` sayfasında üretim derlemesinde **2 075 ms** sürüyor, sonra 164 kablo 496 yönlendirilmiş
+kabloya dönüp bütün sayfanın çevresini dolaşıyordu. Artık `repairWires(..., { keepPinWires })` pinden pine kabloları
+olduğu gibi bırakıyor (taşınan parçayla kendiliğinden gidiyorlar ve ağlarına pin kimlikleriyle bağlılar); yalnızca
+çizili yolunun üstünde başka bir kablonun başladığı, bittiği ya da dal aldığı kablo eskisi gibi yönlendiriliyor.
+Uygulamanın düzenlemeleri (sürükleme, bırakma, kablo çizme, silme, döndürme, öznitelik, parça ekleme, oturumu geri
+yükleme) bu seçeneği kullanıyor; seçeneksiz çağrılar değişmedi, hazır devrelerin yönlendirmesi aynı.
+
+Ölçüm: ilk bırakma 2 075 ms'den **22 ms**'ye indi, sayfa 164 kablosunu ve görünüşünü koruyor. `tests/v3-gate-level/
+editing.ts` (`npm run test:v3-gates` içinde) bütün kütüphane sayfalarında kabloların ve ağların korunduğunu, dal alınan
+kablonun yönlendirildiğini ve sürelerin sınırda kaldığını sınıyor (en yavaş düzenleme 16 ms, en yavaş döndürme
+329 ms). Üreticiler hâlâ yönlendirilmiş kablo üretmiyor: kelime bloklarında farklı ağların kabloları üst üste
+çizilebiliyor; veri yoluna duyarlı bir yerleşim ayrı bir iş, düzenleme artık ona bağlı değil.
+
+Kılavuza "Kapılara kadar işlemci" bölümü eklendi (en + tr, `docs/guide/chapters/*/10a-gate-level.tex`; ekran
+görüntüleri `gate-game`, `gate-inside`). gui-perf (işçiyle): `gateSnake` 7,8 kHz, saniyede 31 oyun adımı;
+`gateTemplate` 7,1 kHz. Ayrıntılar İngilizce belgenin 14. bölümünde.

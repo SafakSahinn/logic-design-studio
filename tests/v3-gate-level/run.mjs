@@ -7,7 +7,7 @@
 //   node tests/v3-gate-level/run.mjs --check         also the gate library test (library.ts) and the gate template
 //                                                    preset against the RTL template (template.ts), then the unit
 //                                                    IC test (60 vectors) and the lockstep test on each gate variant
-//   node tests/v3-gate-level/run.mjs --library       library.ts, template.ts and memory.ts only (npm run test:v3-gates)
+//   node tests/v3-gate-level/run.mjs --library       library.ts, editing.ts, template.ts and memory.ts only (npm run test:v3-gates)
 //   node tests/v3-gate-level/run.mjs --cycles=8000 --reps=5
 //   node tests/v3-gate-level/run.mjs --ab            each variant with the kernel's gate paths off and on
 //                                                    (LDS_KERNEL_GATE_FAST, src/kernel/gateFast.ts), runs alternating
@@ -33,7 +33,7 @@ try {
   };
   if ('check' in opt || 'library' in opt) {
     // (the template once more with the kernel's word slices on: src/kernel/slices.ts, off by default)
-    for (const job of ['library', 'template', 'template+slices', 'memory']) {
+    for (const job of ['library', 'editing', 'template', 'template+slices', 'memory']) {
       console.log(`--- gate ${job}`);
       const file = job.replace('+slices', '');
       const env = job.endsWith('+slices') ? { ...process.env, LDS_KERNEL_SLICES: '1' } : process.env;

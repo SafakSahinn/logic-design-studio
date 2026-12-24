@@ -19,6 +19,8 @@ import {
   type WirePoint,
   type WireDirection,
 } from '../utils/wiringEngine';
+// Edits leave an IC sheet's pin-to-pin wires as they are unless the edit is about them (wiringEngine keepPinWires)
+const KEEP_PIN_WIRES = { keepPinWires: true } as const;
 import { addLegacyReports, emptyLegacyReport, legacyMemoryNote, upgradeLegacyCircuit } from '../utils/legacyMemory';
 import { hasVideoImages, projectReplacer, projectReplacerWithoutImages, projectReviver } from '../utils/projectCodec';
 import {
@@ -1168,9 +1170,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   );
 
   // Put a circuit on the canvas the way every edit does: wire repair + simulation.
-  // Synthesised, imported or pasted wires are pin-to-pin connections that still need routing.
+  // Synthesised, imported or pasted wires are pin-to-pin connections that still need routing; the sheet's own ones
+  // (an IC sheet's generated wires) stay as they are.
   const commitCircuit = (nextComps: CircuitComponentInstance[], nextWires: CircuitWire[]) => {
-    const repaired = repairWires(nextWires, nextComps);
+    const own = new Set(wires);
+    const repaired = repairWires(nextWires, nextComps, { keepPinWires: (w) => own.has(w) });
     const sim = runSim(nextComps, repaired);
     setComponents(sim.components);
     setWires(sim.wires);
@@ -1770,7 +1774,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           const refreshedComps = known(data.components).map((c: CircuitComponentInstance) =>
             updatePinPositions({ ...c, x: snapTo10(c.x), y: snapTo10(c.y) })
           );
-          const repaired = repairWires(data.wires || [], refreshedComps);
+          // (an IC sheet saved with its generated pin-to-pin wires comes back as it was saved)
+          const repaired = repairWires(data.wires || [], refreshedComps, KEEP_PIN_WIRES);
           applySimSettings(readSimulationSettings(data.simulation));
           setClockHz(readClockHz(data.clockHz));
           setRv32iProgram(parseRv32iProgram(data.rv32iProgram));
@@ -2005,11 +2010,15 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Attribute panel: one attribute value for the given parts (all of one type) in one undo step. Wires on
   // pins that moved follow them (a removed pin leaves an open wire end); a state-only change keeps the wires.
   const handleApplyAttribute = (def: AttrDef, value: AttrValue, targetIds: string[]) => {
-    const base = def.canonicalWires ? repairWires(wires, components) : wires;
+    // (wires of the parts edited made canonical when the attribute reads them; the sheet's other pin-to-pin wires stay)
+    const targetPins = new Set(components.filter((c) => targetIds.includes(c.id)).flatMap((c) => [...c.inputs, ...c.outputs].map((p) => p.id)));
+    const base = def.canonicalWires
+      ? repairWires(wires, components, { keepPinWires: (w) => !targetPins.has(w.fromPinId) && !targetPins.has(w.toPinId) })
+      : wires;
     const res = applyAttribute(def, value, components, targetIds, base);
     if (!res) return;
     recordHistory();
-    const nextWires = res.rewire ? rerouteWiresToRemappedPins(base, components, res.comps, res.remap) : base;
+    const nextWires = res.rewire ? rerouteWiresToRemappedPins(base, components, res.comps, res.remap, KEEP_PIN_WIRES) : base;
     const sim = runSim(res.comps, nextWires);
     setComponents(sim.components);
     setWires(sim.wires);
@@ -2926,7 +2935,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               initialWires,
               initialComps,
               movedCompDeltas,
-              new Set(selectedWireIds)
+              new Set(selectedWireIds),
+              KEEP_PIN_WIRES
             );
             setWires(translatedWires);
           }
@@ -2989,7 +2999,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         // History must hold the state from before the drag (the live state is already moved)
         if (segStart) recordHistory(segStart.components, segStart.wires);
         else recordHistory();
-        const repaired = repairWires(finalWires, components);
+        const repaired = repairWires(finalWires, components, KEEP_PIN_WIRES);
         const sim = runSim(components, repaired);
         setComponents(sim.components);
         setWires(sim.wires);
@@ -3020,10 +3030,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
         const translatedWires =
           initialWires.length > 0 && movedCompDeltas.size > 0
-            ? translateWiresForMovedComponents(initialWires, initialComps, movedCompDeltas, new Set(selectedWireIds))
+            ? translateWiresForMovedComponents(initialWires, initialComps, movedCompDeltas, new Set(selectedWireIds), KEEP_PIN_WIRES)
             : initialWires;
 
-        const repaired = repairWires(translatedWires, finalComps);
+        const repaired = repairWires(translatedWires, finalComps, KEEP_PIN_WIRES);
         if (moveJoinsNets({ components: initialComps, wires: initialWires }, { components: finalComps, wires: repaired }, new Set(movedCompDeltas.keys()))) {
           // No route keeps the moved pins off the nets they landed on: the parts stay where they were
           setComponents(initialComps);
@@ -3037,7 +3047,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         }
       } else {
         setWires((prev) => {
-          const repaired = repairWires(prev, components);
+          const repaired = repairWires(prev, components, KEEP_PIN_WIRES);
           const sim = runSim(components, repaired);
           setComponents(sim.components);
           return sim.wires;
@@ -4297,7 +4307,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         candidateWires = [...prev, ...addedWires];
       }
 
-      const repaired = repairWires(candidateWires, components);
+      const repaired = repairWires(candidateWires, components, KEEP_PIN_WIRES);
       const sim = runSim(components, repaired);
       setComponents(sim.components);
       return sim.wires;
@@ -4454,7 +4464,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       const remainingComps = components.filter((c) => !compIdsToDelete.has(c.id));
       const remainingWires = wires.filter((w) => !wireIdsToDelete.has(w.id));
 
-      const repaired = repairWires(remainingWires, remainingComps);
+      const repaired = repairWires(remainingWires, remainingComps, KEEP_PIN_WIRES);
       const sim = runSim(remainingComps, repaired);
       setComponents(sim.components);
       setWires(sim.wires);
@@ -4486,7 +4496,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       }
     }
 
-    const rerouted = rerouteWiresToRemappedPins(wires, components, rotatedComps, pinRemap);
+    const rerouted = rerouteWiresToRemappedPins(wires, components, rotatedComps, pinRemap, KEEP_PIN_WIRES);
     const sim = runSim(rotatedComps, rerouted);
     setComponents(sim.components);
     setWires(sim.wires);

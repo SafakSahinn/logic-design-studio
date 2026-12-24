@@ -217,7 +217,8 @@ but slow gate-level CPU; P4 decides whether it is playable.
 - **Memory and compile time**: ~9 000 nets and the flat view; the preset build plus kernel compile must stay under
   about 1 s when the preset opens (not measured yet: the GUI runs above opened the prototype preset and ran it, but
   its load time was not timed).
-- **Editing generated sheets**: until K5, an edit inside a gate-level IC can hang the UI on wire repair.
+- **Editing generated sheets**: until K5, an edit inside a gate-level IC can hang the UI on wire repair (done in
+  phase 5: section 14).
 - **Flattening rules**: a generator that gates a clock or a clear (e.g. a clock enable built as AND) makes the IC
   fall out of exact flattening and run nested, much slower. Generators must keep CLK / RST straight on ports; a test
   should assert `flat: true` for the gate template.
@@ -305,7 +306,7 @@ thread in both sessions; why was not looked into (a guess: its snapshots, which 
 
 **Router** (`V3_ROUTE=1` with library.ts, today's `repairWires` on each sheet): up to ~40 wires under 50 ms; the
 32-bit word sheets (98 - 165 wires) 0.4 - 13.4 s; OR4x32 22 s, SEL6x32 29 s, SEL8x32 77 s. Opening a sheet does not
-route; an edit inside the big selectors would stall the UI until K5.
+route; an edit inside the big selectors would stall the UI until K5 (section 14).
 
 Wires: the generator emits plain pin-to-pin wires (no waypoints) and keeps the sheets small; it emits no routes.
 
@@ -547,3 +548,53 @@ nor the nets on them are written bit by bit; that is a rewrite of the net model,
 **gui-perf.** `gateSnake` and `gateTemplate` now have floors of their own (`tests/gui-perf/run.mjs` GAMES minScreen /
 minHz, unless `--min-screen` is given): a 2 kHz real clock for both, 15 screen updates a second for `gateSnake`, none for
 `gateTemplate` (it has no screen).
+
+## 14. Phase 5: editing the generated sheets (K5), the guide chapter (done)
+
+**What an edit did.** An IC's sheet opens with the generator's wires as they are: plain pin-to-pin wires (no points of
+their own), which the canvas draws from their pins as a straight line or a Z. The first edit on the sheet (moving a
+part, even dropping it where it was, drawing a wire, deleting) ran `repairWires` on the whole sheet, and the live
+preview of a drag ran it too (`translateWiresForMovedComponents` normalised every wire first). On the gate-level
+`MUX2x32` sheet (40 parts, 164 wires) in the production build: **2 075 ms** for the first drop, after which the sheet held
+496 routed wires that ran in channels around the whole sheet, a much busier picture than the one it opened with
+(the 32 Z-paths into the stacked cells share their middle x, so the router spreads them apart). Restoring a saved
+session with such a sheet active routed it again. In Node the first repair of the library sheets took up to 1 s
+(`MUX2x32` 1.0 s, the word gates and `EQ32` ~0.5 s, `SEL8x32` 0.3 s), a second one of the routed result at most 36 ms.
+
+**The change** (`src/utils/wiringEngine.ts`): `repairWires(wires, comps, { keepPinWires })`. A plain pin-to-pin wire
+(both pins found, no start, end, branch or waypoints) is left as it is, since it follows a moved part by itself and
+joins its net by its pin ids, not by where it is drawn. The one exception is a pin wire on whose drawn path (between its
+pins) another wire starts, ends, branches or bends: that one is routed as before, so a wire drawn onto it still becomes
+a junction. `keepPinWires` may be a function that says which pin wires may stay. `translateWiresForMovedComponents` and
+`rerouteWiresToRemappedPins` take the same option (the latter re-attaches the pin wires of the parts whose pins changed
+and keeps the others). Without the option nothing changes, so the presets' routing and the router golden file stay the
+same.
+
+The app's edits pass it (`CircuitSimulator.tsx` `KEEP_PIN_WIRES`): drag preview and drop, a click on a part, a
+segment drag, drawing a wire, delete, rotate, an attribute change (the edited parts' own wires are made canonical when
+the attribute reads them, as a gate's input count does), adding a part (`commitCircuit` keeps the sheet's own pin wires
+and still routes the pin-to-pin wires a synthesised, imported or pasted block brings) and the session restore. Copy
+and packaging still work on the routed wires.
+
+**Measured.** Production build, `MUX2x32` sheet on a fresh profile: first drop 2 075 ms -> **22 ms**, a real move of a cell
+20 ms, the sheet keeps its 164 wires and its look (the moved cell's wires follow it as Z-paths); restoring the session
+keeps the sheet as saved. `tests/v3-gate-level/editing.ts` (in `npm run test:v3-gates`) checks every library IC sheet
+and the eight units: the pin wires and the nets stay through a repair, a move and a rotation; a wire drawn onto a pin
+wire's path routes exactly the pin wires whose path passes that point; the slowest repair, move or junction is 16 ms
+(limit 150 ms), the slowest rotation 329 ms (`SEL8x32`, whose AO8 cell's nine wires are routed again from its new pin
+sides; limit 1 s).
+
+**Not done.** The generators still emit no routed wires: the opened sheets show the canvas's straight / Z drawing, in
+which wires of different nets can lie on top of each other (the stacked cells of the word blocks). A bus-aware layout
+that gives every wire a lane of its own is a layout task of its own; the editing no longer depends on it.
+
+**Guide.** Chapter "The processor down to gates" (`docs/guide/chapters/*/10a-gate-level.tex`, en + tr): the four
+presets, going down level by level, speed (fast mode, the simulation worker: the gate console ~8 kHz, Snake ~30 steps a
+second; ~3 kHz on the main thread), editing, replacing a unit. Screenshots `gate-game` and `gate-inside`
+(`docs/guide/tools/recipes.mjs`).
+
+**gui-perf** (production build, 2026-12-24): with the worker `gateSnake` 7.8 kHz, 39 screen updates and 31 game steps a
+second, `gateTemplate` 7.1 kHz and 29 updates a second; on the main thread 2.8 and 3.4 kHz. The floors of section 13
+hold. The roadmap's P5 check ("≥ 30 frames/s with the gate template, or a documented lower floor") is met by
+`gateSnake` (39 with the worker); `gateTemplate` (29: it has no screen, its updates are the hex digits and the TTY)
+keeps the documented floor of section 13, a 2 kHz clock.
