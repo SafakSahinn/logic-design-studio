@@ -377,6 +377,7 @@ async function runMode(worker, port) {
     expect('kbdHeld', /0123456789\s*z{10}(?!z)/.test(tty), out.kbdHeld);
     const kb1 = await stats();
     out.kbdEdits = kb1 && kb0 ? { input: kb1.inputEdits - kb0.inputEdits, full: kb1.fullEdits - kb0.fullEdits, why: kb1.fullWhy } : null;
+    expect('kbdAsInputs', !worker || out.kbdEdits.full === 0, out.kbdEdits);
     expect('kbdNeverRefused', !worker || (await stats()).refused === 0);
 
     // ---- the RV32I game console: its joystick dragged while the processor runs ------------------------------------

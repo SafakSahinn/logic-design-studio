@@ -864,6 +864,13 @@ export interface PartDefinition {
    */
   inputKeys?: readonly string[];
   /**
+   * An input's change of the part's state (`was` -> `to`, on the page's copy) made again on the state the running
+   * kernel holds `now`, which the part's own run changed since (a keyboard buffer the circuit read from): the state keys
+   * to set, or null when the change cannot go on that state (the caller then starts afresh from its lists). Without it,
+   * such an input makes the simulation worker recompile the circuit (ClockRunner.setStates)
+   */
+  rebaseInput?(was: Record<string, unknown>, to: Record<string, unknown>, now: Record<string, unknown>): Record<string, unknown> | null;
+  /**
    * Puts the part's run state back to power-on when the circuit is reset (test vectors). `comp` is already a
    * copy of the part with its own state object: assign to comp.state fields.
    */

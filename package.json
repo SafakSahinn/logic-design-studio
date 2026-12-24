@@ -53,7 +53,8 @@
     "electron:dev": "electron .",
     "bundle:llvm": "node scripts/bundle-llvm.mjs",
     "electron:build": "node scripts/bundle-llvm.mjs && tsc -b && vite build && electron-builder --win",
-    "test:ic-contents": "node tests/ic-contents/unit.mjs"
+    "test:ic-contents": "node tests/ic-contents/unit.mjs",
+    "test:keyboard-rebase": "node tests/keyboard-rebase/run.mjs"
   },
   "build": {
     "appId": "com.logicdesign.studio",

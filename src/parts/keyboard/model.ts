@@ -37,6 +37,23 @@ export function keyboardKey(comp: CircuitComponentInstance, key: 'delete' | 'lef
   return { ...comp, state: { ...comp.state, kbdBuf: next.buf, kbdCursor: next.pos } };
 }
 
+/**
+ * A typing edit (`was` -> `to`, the page's copy) made again on the buffer the running kernel holds `now`
+ * (PartDefinition.rebaseInput). The kernel's own run only takes characters from the front (the cursor moving back with
+ * them) or empties the buffer (CLR): `now` is then `was` without its first k characters. The edit goes on when it left
+ * those k characters as they were (it was behind them); otherwise null, and the caller starts afresh.
+ */
+export function keyboardRebase(was: Record<string, unknown>, to: Record<string, unknown>, now: Record<string, unknown>): Record<string, unknown> | null {
+  const str = (v: unknown) => (typeof v === 'string' ? v : '');
+  const num = (v: unknown) => (typeof v === 'number' ? v : 0);
+  const w = str(was.kbdBuf), t = str(to.kbdBuf), n = str(now.kbdBuf);
+  const k = w.length - n.length;
+  if (k < 0 || w.slice(k) !== n) return null;
+  if (num(now.kbdCursor) !== Math.max(0, Math.min(num(was.kbdCursor), w.length) - k)) return null;
+  if (t.slice(0, k) !== w.slice(0, k)) return null;
+  return { kbdBuf: t.slice(k), kbdCursor: Math.max(0, Math.min(num(to.kbdCursor), t.length) - k) };
+}
+
 /** Keyboard buffer as shown: control characters as spaces, and the cursor */
 export function keyboardText(comp: CircuitComponentInstance): { text: string; cursor: number; specials: { at: number; code: number }[] } {
   const buf = comp.state.kbdBuf ?? '';

@@ -2594,6 +2594,11 @@ export interface ClockRunner {
 export interface StateChange {
   id: string;
   keys: { key: string; was: unknown; to: unknown; force?: boolean }[];
+  /**
+   * When a key no longer holds its `was`: the change made again on the part's state as the run left it
+   * (PartDefinition.rebaseInput), the keys to set; null (or no rebase) sets nothing
+   */
+  rebase?: (now: Record<string, unknown>) => Record<string, unknown> | null;
 }
 
 const isPlainValue = (v: unknown): v is Record<string, unknown> =>
@@ -2734,16 +2739,24 @@ export function createClockRunner(): ClockRunner {
       const k = kernel;
       if (!k) return false;
       const at: number[] = [];
+      const keysOf: StateChange['keys'][] = [];
       for (const ch of changes) {
         const ci = k.partIndex(ch.id);
         if (ci < 0) return false;
         const now = k.partState(ci) as Record<string, unknown>;
-        for (const { key, was, force } of ch.keys) if (!force && !sameValue(now[key], was)) return false;
+        let keys = ch.keys;
+        if (keys.some(({ key, was, force }) => !force && !sameValue(now[key], was))) {
+          // The run changed a key since: the part makes the change again on what the kernel holds, else nothing is set
+          const re = ch.rebase?.(now);
+          if (!re) return false;
+          keys = [...keys.filter((x) => x.force && !(x.key in re)), ...Object.entries(re).map(([key, to]) => ({ key, was: now[key], to }))];
+        }
+        keysOf.push(keys);
         at.push(ci);
       }
-      changes.forEach((ch, n) => {
+      changes.forEach((_ch, n) => {
         const state = { ...(k.components[at[n]].state as Record<string, unknown>) };
-        for (const { key, to } of ch.keys) {
+        for (const { key, to } of keysOf[n]) {
           if (to === undefined) delete state[key];
           else state[key] = to;
         }

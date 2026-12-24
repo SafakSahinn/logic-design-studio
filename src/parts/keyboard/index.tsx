@@ -10,7 +10,7 @@ import { KEYBOARD_BUFFER_MAX, configureIo5cPins, defaultIo5c, getIo5cConfig, io5
 import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
-import { keyboardText, keyboardView } from './model';
+import { keyboardRebase, keyboardText, keyboardView } from './model';
 import { t } from './text';
 import { edgeByKey } from '../shared/edgeRoles';
 
@@ -38,6 +38,7 @@ registerPart({
   pinPoints: io5cPinPoints,
   // Typing goes into the selected keyboard: a double-click does not open the rename box
   clickControl: true,
+  rebaseInput: keyboardRebase,
   // Body (x2): box, clock triangle, the buffer in a monospaced font with glyphs for
   // backspace / newline / form feed (drawSpecials) and dots where it is cut off; the cursor only while the part is
   // selected (drawn while typing goes to the part), "Keyboard (n)" when empty

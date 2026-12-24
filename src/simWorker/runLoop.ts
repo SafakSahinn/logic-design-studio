@@ -9,6 +9,7 @@
 // note reports. A paused loop (the page hidden) does not catch the pause up.
 import { createClockRunner, sameValue, type ClockRunner, type SimulationOptions, type StateChange } from '../utils/circuitEngine';
 import { roughHz } from '../parts/clock/model';
+import { getPart } from '../parts';
 import { applyLists, diffLists, type CircuitLists, type ListDelta } from './delta';
 import { mergeEdit, quietIcs, withPageInsides } from './innerSync';
 import { LAG_HIDE, LAG_MIN_TICKS, LAG_SHOW, LAG_WINDOW_MS, type ClockLagEntry, type FromWorker, type ToWorker } from './protocol';
@@ -261,7 +262,10 @@ export class SimRunLoop {
       // (a part the input did not change itself: its state is the page's run of the input, which the kernel's run makes again)
       if (input && own && !own.has(b.id)) continue;
       const was = a.state as Record<string, unknown>, to = b.state as Record<string, unknown>;
-      if (keys.length) changes.push({ id: b.id, keys: keys.map((key) => ({ key, was: was[key], to: to[key] })) });
+      if (!keys.length) continue;
+      // (an input on a part whose own run changes these keys too: the part makes the input again on the kernel's state)
+      const rebase = input ? getPart(b.type)?.rebaseInput : undefined;
+      changes.push({ id: b.id, keys: keys.map((key) => ({ key, was: was[key], to: to[key] })), ...(rebase ? { rebase: (now: Record<string, unknown>) => rebase(was, to, now) } : {}) });
     }
     if (input && inputSet)
       for (const [id, keys] of Object.entries(inputSet)) {
