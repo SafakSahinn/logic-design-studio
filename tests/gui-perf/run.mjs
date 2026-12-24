@@ -37,10 +37,13 @@ const GAMES = {
   // begins a game and DOWN is held, so a piece falls a row every frame; the chip's pictures count by data-frame
   // v3 preview: the RV32I template with every unit IC at gate level, running its demo straight from the preset (fast
   // mode) at 1 MHz; only the real clock rate matters (no screen). Only when named: node tests/gui-perf/run.mjs
-  // gateTemplate --min-screen=0
-  gateTemplate: { cycles: 1000, constant: 'cycles a step', gated: false, preset: 'rv32i_gate_template', sample: null, optIn: true },
-  // and Snake on the gate-level game console, straight from its preset (the ROM holds the game). Only when named
-  gateSnake: { file: 'snake.ts', constant: 'STEP_CYCLES', gated: false, preset: 'rv32i_gate_game', sample: null, optIn: true },
+  // gateTemplate. Floors of its own (a gate-level core runs a few kHz): no screen, a real clock of at least 2 kHz
+  // (measured 2026-12-24: 3.8 kHz on the main thread, 7.0 kHz with the worker)
+  gateTemplate: { cycles: 1000, constant: 'cycles a step', gated: false, preset: 'rv32i_gate_template', sample: null, optIn: true, minScreen: 0, minHz: 2000 },
+  // and Snake on the gate-level game console, straight from its preset (the ROM holds the game). Only when named.
+  // Floors: 15 screen updates a second, a 2 kHz clock (measured 2026-12-24: 4.0 kHz, 16 steps a second on the main
+  // thread; 6.8 kHz, 27 steps and 36.9 snapshots a second with the worker)
+  gateSnake: { file: 'snake.ts', constant: 'STEP_CYCLES', gated: false, preset: 'rv32i_gate_game', sample: null, optIn: true, minScreen: 15, minHz: 2000 },
   colorBlocks: { file: 'colorBlocks.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_color_blocks', sample: null, hz: 4200, videoAttrs: ['data-frame'], press: 'A', hold: 'DOWN' },
 };
 const TARGET_HZ = 1e6;
@@ -54,7 +57,9 @@ const opt = (name, def) => {
   return a.includes('=') ? a.slice(a.indexOf('=') + 1) : true;
 };
 const JSON_OUT = !!opt('json', false);
-const MIN_SCREEN = Number(opt('min-screen', 30));
+// (a game's own floors, GAMES minScreen / minHz, unless the command line names one)
+const MIN_SCREEN_ARG = opt('min-screen', undefined);
+const MIN_SCREEN = Number(MIN_SCREEN_ARG ?? 30);
 const MIN_FRAME = Number(opt('min-frame', 30));
 const PORT = Number(opt('port', 9371));
 const WITH_SESSION = !!opt('with-session', false);
@@ -373,7 +378,10 @@ async function measureGame(game) {
     };
     const failures = [];
     if (res.stuck) failures.push(`STUCK clock loop: ${batches.perSecond.toFixed(1)} batches/s (< ${STUCK_BATCHES}), max gap ${batches.gapMaxMs?.toFixed(0)} ms`);
-    if (res.screenPerSecond < MIN_SCREEN) failures.push(`screen ${res.screenPerSecond.toFixed(1)}/s < ${MIN_SCREEN}`);
+    const minScreen = MIN_SCREEN_ARG === undefined ? (GAMES[game].minScreen ?? MIN_SCREEN) : MIN_SCREEN;
+    if (res.screenPerSecond < minScreen) failures.push(`screen ${res.screenPerSecond.toFixed(1)}/s < ${minScreen}`);
+    const minHz = GAMES[game].minHz;
+    if (minHz !== undefined && rateHz < minHz) failures.push(`clock ${Math.round(rateHz)} Hz < ${minHz} Hz`);
     if (gated && res.gameRate < MIN_FRAME) failures.push(`game ${res.gameRate.toFixed(1)} frames/s < ${MIN_FRAME}`);
     if (!res.isolated) failures.push(`the app did not use the test profile ${profileDir}`);
     if (sheetState && !sheetState.ok) failures.push(`active sheet ${sheetState.active} is not among the sheets [${sheetState.sheets.join(', ')}]`);

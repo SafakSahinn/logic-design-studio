@@ -32,9 +32,12 @@ try {
     return file;
   };
   if ('check' in opt || 'library' in opt) {
-    for (const job of ['library', 'template', 'memory']) {
+    // (the template once more with the kernel's word slices on: src/kernel/slices.ts, off by default)
+    for (const job of ['library', 'template', 'template+slices', 'memory']) {
       console.log(`--- gate ${job}`);
-      const r = spawnSync(process.execPath, [...(job === 'memory' ? ['--expose-gc'] : []), await bundle(job)], { stdio: 'inherit' });
+      const file = job.replace('+slices', '');
+      const env = job.endsWith('+slices') ? { ...process.env, LDS_KERNEL_SLICES: '1' } : process.env;
+      const r = spawnSync(process.execPath, [...(job === 'memory' ? ['--expose-gc'] : []), await bundle(file)], { stdio: 'inherit', env });
       if ((r.status ?? 1) !== 0) status = 1;
     }
   }

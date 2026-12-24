@@ -488,3 +488,62 @@ frames/s at that clock and brick's 5 kHz device clock is within reach; they were
 **Left for P4 / P5:** the top-level glue at gate level (optional), the bus-aware layout of section 11.5 measured on
 these units, K5 (editing inside the big generated sheets still runs the full router), a guide chapter, and gui-perf
 thresholds for the gate presets.
+
+## 13. Phase 4: the whole core measured, threads, word slices (done)
+
+**Where the time goes.** A CPU profile of the timed loop of `tests/v3-gate-level/speed.ts` on the whole gate-level
+core (12 000 cycles, gate paths on): settle loop 18.7 %, `threadNow` 17.5 %, `assign` 17.4 %, `gateCode` 12.9 %,
+`resolveNets` 10.6 %, `mark` 8.4 %; flip-flops (banks) under 3 %. Counted per cycle: ~1 460 fast gate evaluations, 58 %
+of them leave their output as it was (the event path's usual share); 610 output changes, 257 of them on a net inside
+one cell (read only by gates of the same cell instance); 284 thread updates (`threadNow`), each assigning ~3.3 nets.
+By where the evaluations sit: ~70 % in 32-lane cells (the register file's SEL8x32 133, the ALU result SEL6x32 114,
+shifter stages and REV32 ~330, the load / store shifters ~145, MUX2x32 71, word gates 63), ~19 % in ripple adders.
+
+**Ports and splitter pairs (section 10's P4 item).** Folding them into plain nets when flattening buys little: ports are
+already joins (wires) and the splitters already merge the bits of a bus into one thread each, so a bus that goes
+split -> port -> join -> port -> split is one thread per bit. What is left is the nets on a thread being assigned one by
+one. Measured ceiling: never assigning the wide nets no part evaluation reads (view-only) gives 5 - 10 %. Done instead,
+in `threadNow` (exact, kept on): a 1-bit net on the thread takes the thread's bit directly (no gather), and a wider
+view-only net is assigned once when the pure parts have settled (`flushViewNets`) instead of after each of its bits.
+That is +7 - 9 % (commit 99717a0).
+
+**Word slices (K3, `src/kernel/slices.ts`, behind `LDS_KERNEL_SLICES=1` / `setKernelSlices(true)`, off by default).**
+Groups of like fast 1-bit gates, one per lane, proposed from the flattened ids (the lane is the number at the end of the
+innermost IC instance or of the gate) and taken only on structure: inputs broadcast, per lane, or the same lane of
+another group; an output internal when only gates of the slice at the same lane read its plain nets. A slice is the
+groups joined by internal outputs, evaluated as words at the place of its last member (its leader; every member's
+mark goes there); external lanes that change are written as their gates write them, internal ones once when the pure
+parts have settled. Exact by placement: every pure driver of an external input sits before the leader (a driving slice
+has its leader before), every pure reader of an external output after it (a reading slice has its leader after); a
+slice failing that is dropped (fixed point). The ripple adders fail it (their carry), everything else of the core is
+taken: 20 slices, 3 512 gates.
+
+Exactness with the flag on: kernel-diff 0 differ, fast-diff, engine, part-edge, v3-gates (with the gate template
+against the RTL one every cycle), rv32i, rv32i-games (gateSnake equal to the RTL console), sim-worker, and `run.mjs
+--check --variants=all` (units and the seven lockstep programs on the whole gate-level core) all pass.
+
+Speed is the disappointment: the slices take most gate evaluations away, but what remains is the per-lane writing of
+external outputs (slots, threads, the nets on them and their marks) and the resolution of the top level's wide buses.
+Writing the internal nets lazily (only for the view) would add ~2 % (measured by not writing them at all).
+
+**Speed, headless** (`speed.ts` bundles run alternating, 9 runs of 4 000 cycles each, median; an idle machine):
+
+| Kernel | Whole gate-level core | vs b16c704 |
+| --- | ---: | ---: |
+| b16c704 (phase 3) | 9 160 | 1.00 |
+| 99717a0 (threads) | 10 395 | 1.13 |
+| now, slices off (the default) | 10 248 | 1.12 |
+| now, slices on | **10 667** | 1.17 |
+
+RTL template (11 runs of 8 000 cycles): b16c704 48 041, now 47 750 cycles/s (0.99, noise). So the exit check's **10 kHz
+headless is met** on an idle machine with the default kernel (phase 3's 8.3 kHz was measured on a busier one), and the
+GUI check (≥ 5 kHz with the worker) was already met in phase 3 (6.8 kHz).
+
+**Decision.** The slices stay behind their flag, off: +4 % over the default does not pay for a second evaluation path
+in every kernel. The next real lever would be a different layout of gate-level buses in the kernel (a word per bus
+whose lanes are the bits, read and written as words by slices and by the wide parts alike), so that neither the threads
+nor the nets on them are written bit by bit; that is a rewrite of the net model, not a P4 item.
+
+**gui-perf.** `gateSnake` and `gateTemplate` now have floors of their own (`tests/gui-perf/run.mjs` GAMES minScreen /
+minHz, unless `--min-screen` is given): a 2 kHz real clock for both, 15 screen updates a second for `gateSnake`, none for
+`gateTemplate` (it has no screen).

@@ -38,7 +38,9 @@ The user's own Local Storage and saved session are never touched: the app honour
 
 The run exits 1 when, for any game:
 
-- screen updates fall below `--min-screen` (default 30);
+- screen updates fall below `--min-screen` (default 30; the gate-level presets, only run when named, have floors of
+  their own unless the option is given: `gateSnake` 15 a second, `gateTemplate` none);
+- the real clock of a gate-level preset (`gateSnake`, `gateTemplate`) falls below 2 kHz;
 - blocks' frame rate falls below `--min-frame` (default 30). Snake's step rate is its gameplay speed: it is reported,
   not checked;
 - the clock loop is **stuck**: fewer than 5 batches a second. The loop waits for React to show a batch before it
@@ -53,6 +55,7 @@ The run exits 1 when, for any game:
 node tests/gui-perf/run.mjs                    # both games
 node tests/gui-perf/run.mjs blocks             # one game (or GUI_PERF_GAMES=blocks)
 node tests/gui-perf/run.mjs frameLatchTearing frameLatchVsync   # the frame latch examples (4096 Hz, only when named)
+node tests/gui-perf/run.mjs gateSnake gateTemplate --sim-worker   # the gate-level presets (only when named)
 node tests/gui-perf/run.mjs --json             # results as JSON
 node tests/gui-perf/run.mjs --min-screen=25 --min-frame=20
 node tests/gui-perf/run.mjs --with-session     # a saved session first: the preset opens on a new sheet next to it

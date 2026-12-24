@@ -17,6 +17,18 @@ export function kernelGateFast(): boolean {
   return gateFast;
 }
 
+// Word slices (slices.ts, experimental, off by default): with the gate paths on, groups of like 1-bit gates evaluated
+// as one word operation. LDS_KERNEL_SLICES=1 or setKernelSlices(true); read when a kernel is compiled.
+let slices = ((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.LDS_KERNEL_SLICES ?? '') === '1';
+
+export function setKernelSlices(on: boolean): void {
+  slices = on;
+}
+
+export function kernelSlices(): boolean {
+  return slices && gateFast;
+}
+
 /** A bit set of n places, as 32-bit words */
 export const bitSet = (n: number): Int32Array<ArrayBuffer> => new Int32Array((n >> 5) + 1);
 

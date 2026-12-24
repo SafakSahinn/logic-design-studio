@@ -48,7 +48,8 @@ import {
 import { compileIc, IC_TYPE } from './ic';
 import { DELAY_TYPE, flattenIcs, flatView, kernelFlattenIcs, shellOutputPin, type FlatCircuit } from './flatten';
 import { handCopies } from '../utils/handedCopies';
-import { bitSet, flipFlopBanks, kernelGateFast, setPlace, type FlipFlopBanks } from './gateFast';
+import { bitSet, flipFlopBanks, kernelGateFast, kernelSlices, setPlace, type FlipFlopBanks } from './gateFast';
+import { findSlices, type Slices } from './slices';
 
 type C = CircuitComponentInstance;
 type W = CircuitWire;
@@ -242,6 +243,25 @@ export class KernelEngine {
   private viewDeferred = new Uint8Array(0);
   private viewNets = new Int32Array(0);
   private viewNetN = 0;
+  /**
+   * (kernelSlices, slices.ts) Word slices: on once the kernel is compiled (compile); per part its slice's leader (-1:
+   * none) and the slice it leads (-1: none); per group its last word (planes d, v) and the lanes of an internal output
+   * not yet written (flushSlices); per slice, whether its words hold its gates' codes; the leader being evaluated or
+   * written (its own members' marks are dropped)
+   */
+  private readonly slicesOn: boolean;
+  private slicesReady = false;
+  private slices: Slices | undefined;
+  private sliceLead: Int32Array;
+  private sliceOfLead: Int32Array;
+  private sliceD = new Int32Array(0);
+  private sliceV = new Int32Array(0);
+  private sliceDirty = new Int32Array(0);
+  private sliceGroupLead = new Int32Array(0);
+  private sliceSynced = new Uint8Array(0);
+  private sliceFlush = new Int32Array(0);
+  private sliceFlushN = 0;
+  private evalLead = -1;
   private settling = false;
   private curPos = -1;
   private np: Int32Array;
@@ -285,10 +305,20 @@ export class KernelEngine {
         engine.slotOwner = new Int32Array(engine.slotPin.length);
         for (let ci = 0; ci < engine.count; ci++) engine.slotOwner.fill(ci, engine.outBase[ci], engine.outBase[ci + 1]);
         engine.stateOwners = Int32Array.from(engine.kparts.flatMap((kp, ci) => (kp?.writeState && flat.partOwner[ci] >= 0 ? [flat.partOwner[ci]] : [])));
+        engine.readySlices();
         return engine;
       }
     }
-    return KernelEngine.build(components, wires, options);
+    const engine = KernelEngine.build(components, wires, options);
+    engine?.readySlices();
+    return engine;
+  }
+
+  /** (kernelSlices) The slices, once the flat circuit is known (its input ports' nets are written early) */
+  private readySlices(): void {
+    if (!this.slicesOn) return;
+    this.slicesReady = true;
+    this.buildSlices();
   }
 
   /** The flat circuit this kernel runs (flatten.ts), whose view() is the app's circuit */
@@ -566,6 +596,9 @@ export class KernelEngine {
         return this.components;
       },
     }));
+    this.slicesOn = kernelSlices() && !this.unit;
+    this.sliceLead = new Int32Array(count).fill(-1);
+    this.sliceOfLead = new Int32Array(count).fill(-1);
     this.fOp = new Uint8Array(count);
     this.fArgAt = new Int32Array(count);
     this.fStAt = new Int32Array(count);
@@ -602,6 +635,57 @@ export class KernelEngine {
     this.rdStart = start;
     this.rdPart = Int32Array.from(parts);
     if (this.gateFast) this.listViewNets();
+    if (this.slicesReady) this.buildSlices();
+  }
+
+  /** (kernelSlices) Finds the slices (slices.ts) and starts them unwritten: their first evaluation writes every lane */
+  private buildSlices(): void {
+    const count = this.count;
+    const slotPart = new Int32Array(this.slotPin.length);
+    for (let ci = 0; ci < count; ci++) slotPart.fill(ci, this.outBase[ci], this.outBase[ci + 1]);
+    const inNets = new Set(this.flat?.inNets ?? []);
+    // (a joined net: the nets on its threads)
+    const onThreads = (ni: number): number[] => {
+      if (this.nKind[ni] !== 2) return [ni];
+      const all = new Set<number>();
+      for (let q = this.segStart[ni]; q < this.segStart[ni + 1]; q += 3) {
+        for (let t = this.segs[q + 2]; t < this.segs[q + 2] + this.segs[q + 1]; t++) for (let k = this.thStart[t]; k < this.thStart[t + 1]; k++) all.add(this.thNet[k]);
+      }
+      return [...all];
+    };
+    const found = findSlices({
+      count,
+      id: (ci) => this.components[ci].id,
+      fastGate: this.fastGate,
+      args: this.fArgs,
+      argAt: this.fArgAt,
+      occStart: this.occStart,
+      occPos: this.occPos,
+      slotNet: this.slotNet,
+      drivers: (ni) => {
+        const ps: number[] = [];
+        for (const nj of onThreads(ni)) for (let k = this.drvStart[nj]; k < this.drvStart[nj + 1]; k++) ps.push(slotPart[this.drvSlot[k]]);
+        return ps;
+      },
+      readers: (ni) => {
+        const ps: number[] = [];
+        for (const nj of onThreads(ni)) for (let k = this.rdAllStart[nj]; k < this.rdAllStart[nj + 1]; k++) if (this.kparts[this.rdAllPart[k]] || this.occStart[this.rdAllPart[k] + 1] > this.occStart[this.rdAllPart[k]]) ps.push(this.rdAllPart[k]);
+        return ps;
+      },
+      plain: (ni) => this.nKind[ni] === 0 && this.drvStart[ni + 1] - this.drvStart[ni] === 1 && this.nPull[ni] < 0 && !inNets.has(ni),
+    });
+    this.slices = found;
+    this.sliceLead = found?.lead ?? new Int32Array(count).fill(-1);
+    this.sliceOfLead = found?.sliceOf ?? new Int32Array(count).fill(-1);
+    const ng = found ? found.gLanes.length : 0;
+    this.sliceD = new Int32Array(ng);
+    this.sliceV = new Int32Array(ng);
+    this.sliceDirty = new Int32Array(ng);
+    this.sliceFlush = new Int32Array(ng);
+    this.sliceFlushN = 0;
+    this.sliceGroupLead = new Int32Array(ng);
+    if (found) for (let s = 0; s < found.count; s++) for (let q = found.sStart[s]; q < found.sStart[s + 1]; q++) this.sliceGroupLead[found.sGroups[q]] = found.sLeader[s];
+    this.sliceSynced = new Uint8Array(found?.count ?? 0);
   }
 
   /**
@@ -866,6 +950,9 @@ export class KernelEngine {
     this.pend.fill(0);
     this.pendNext.fill(0);
     this.bankClean.fill(0);
+    this.sliceSynced.fill(0);
+    this.sliceDirty.fill(0);
+    this.sliceFlushN = 0;
     this.npN = 0;
     this.npSorted = true;
     this.settling = false;
@@ -926,6 +1013,14 @@ export class KernelEngine {
    * settle, a place after the one being evaluated is taken in this pass, else the part waits for the next pass
    */
   private mark(ci: number): void {
+    // (kernelSlices) a member of a slice is evaluated with it, at its leader's place
+    if (this.slices !== undefined) {
+      const lead = this.sliceLead[ci];
+      if (lead >= 0) {
+        if (lead === this.evalLead) return;
+        ci = lead;
+      }
+    }
     if (this.marked[ci]) return;
     const from = this.occStart[ci];
     const to = this.occStart[ci + 1];
@@ -1132,6 +1227,11 @@ export class KernelEngine {
     const c = this.gateCode(a, this.gateShape[ci]);
     const j = this.fArgs[a + 4];
     if (this.sVal[j] === c) return;
+    this.gateWrite(ci, j, c);
+  }
+
+  /** A fast gate's new code c on its slot j: the slot set as setOne sets it, its net (or thread) assigned */
+  private gateWrite(ci: number, j: number, c: number): void {
     this.sVal[j] = c;
     this.sSet[j] |= 1;
     this.staleSlot(j);
@@ -1748,6 +1848,15 @@ export class KernelEngine {
         this.curPos = p;
         this.marked[ci] = 0;
         // (no net is dirty here: each evaluation's are resolved after it)
+        if (this.slices !== undefined) {
+          const lead = this.sliceLead[ci];
+          if (lead >= 0) {
+            // (a member is never marked but through its leader, which comes last in the order)
+            if (lead === ci) this.evalSlice(this.sliceOfLead[ci]);
+            else this.mark(lead);
+            continue;
+          }
+        }
         if (this.fastGate[ci]) {
           this.gateNow(ci);
           continue;
@@ -1762,7 +1871,128 @@ export class KernelEngine {
       this.pendNext = set;
       this.nextHeapN = 0;
     }
+    if (this.sliceFlushN > 0) this.flushSlices();
     this.flushViewNets();
+  }
+
+  /**
+   * (kernelSlices) Slice s evaluated (slices.ts): each group, in order, as a word of its lanes from its input words; the
+   * lanes of an external output that changed written as their gates write them, those of an internal output noted for
+   * flushSlices
+   */
+  private evalSlice(s: number): void {
+    const S = this.slices!;
+    const nd = this.nd;
+    const nv = this.nv;
+    const synced = this.sliceSynced[s];
+    this.evalLead = S.sLeader[s];
+    for (let q = S.sStart[s]; q < S.sStart[s + 1]; q++) {
+      const g = S.sGroups[q];
+      const lanes = S.gLanes[g];
+      const m = widthMask(lanes);
+      let any0 = 0;
+      let any1 = 0;
+      let allD = m;
+      let all1 = m;
+      let all0 = m;
+      let par = 0;
+      let twice = 0;
+      for (let i = S.gInStart[g]; i < S.gInStart[g + 1]; i++) {
+        const type = S.inType[i];
+        const val = S.inVal[i];
+        let d = 0;
+        let v = 0;
+        if (type === 0) {
+          if (val >= 0) {
+            const bd = nd[val] & 1;
+            d = -bd & m;
+            v = -(nv[val] & bd) & m;
+          }
+        } else if (type === 1) {
+          d = this.sliceD[val];
+          v = this.sliceV[val];
+        } else {
+          const ln = S.laneNets;
+          for (let k = 0; k < lanes; k++) {
+            const ni = ln[val + k];
+            if (ni < 0) continue;
+            const bd = nd[ni] & 1;
+            d |= bd << k;
+            v |= (nv[ni] & bd) << k;
+          }
+        }
+        if (S.inNeg[i]) v = ~v & d;
+        const lo = d & ~v;
+        twice |= any1 & v;
+        any0 |= lo;
+        any1 |= v;
+        allD &= d;
+        all1 &= v;
+        all0 &= lo;
+        par ^= v;
+      }
+      const kind = S.gKind[g];
+      let d: number;
+      let v: number;
+      if (kind === FLAT_AND) {
+        d = any0 | all1;
+        v = all1;
+      } else if (kind === FLAT_OR) {
+        d = any1 | all0;
+        v = any1;
+      } else {
+        d = allD;
+        v = (kind === FLAT_ONE ? any1 & ~twice : par) & allD;
+      }
+      if (S.gInv[g]) v = ~v & d;
+      d &= m;
+      v &= d;
+      const chg = synced ? ((d ^ this.sliceD[g]) | (v ^ this.sliceV[g])) & m : m;
+      this.sliceD[g] = d;
+      this.sliceV[g] = v;
+      if (chg === 0) continue;
+      if (S.gExt[g]) this.writeLanes(g, chg);
+      else {
+        if (this.sliceDirty[g] === 0) this.sliceFlush[this.sliceFlushN++] = g;
+        this.sliceDirty[g] |= chg;
+      }
+    }
+    this.sliceSynced[s] = 1;
+    this.evalLead = -1;
+  }
+
+  /** (kernelSlices) Group g's lanes in `lanes` written from its word as each gate would write its code */
+  private writeLanes(g: number, lanes: number): void {
+    const S = this.slices!;
+    const at = S.gMemStart[g];
+    const d = this.sliceD[g];
+    const v = this.sliceV[g];
+    while (lanes !== 0) {
+      const low = lanes & -lanes;
+      lanes ^= low;
+      const k = 31 - Math.clz32(low);
+      const ci = S.gMem[at + k];
+      const c = (d >>> k) & 1 ? (v >>> k) & 1 : BIT_E;
+      const j = this.fArgs[this.fArgAt[ci] + 4];
+      if (this.sVal[j] !== c) this.gateWrite(ci, j, c);
+    }
+  }
+
+  /**
+   * (kernelSlices) The internal outputs' lanes the slices changed, written when the pure parts have settled: only their
+   * slice's members read them, whose marks are dropped
+   */
+  private flushSlices(): void {
+    const n = this.sliceFlushN;
+    this.sliceFlushN = 0;
+    for (let i = 0; i < n; i++) {
+      const g = this.sliceFlush[i];
+      const lanes = this.sliceDirty[g];
+      this.sliceDirty[g] = 0;
+      this.evalLead = this.sliceGroupLead[g];
+      this.writeLanes(g, lanes);
+    }
+    this.evalLead = -1;
   }
 
   /** One wave; whether any output, pin or wire changed */

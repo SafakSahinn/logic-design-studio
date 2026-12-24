@@ -103,3 +103,22 @@ tahmin: sessiz makinede başsız **~6 - 8 kHz** (önce ~3 kHz), simülasyon iş�
 istediği 4,5 - 7,5 kHz'e giriyor, 10 kHz hedefine değil. Derlenmiş kapı adaları denenmedi: bir çevrimde 3 302 kapının
 ~925'i hesaplanıyor, tek parça bir hesaplayıcı 14 kat fazla kapı hesaplardı. Sonraki kaldıraç, kapı düzeyindeki veri
 yollarının biçimi (32 eş bit dilimini kelime olarak hesaplamak). Ayrıntılar İngilizce belgenin 11. bölümünde.
+
+## P4 bitti: bütün çekirdeğin ölçümü, iplikler, kelime dilimleri
+
+Bütün kapı çekirdeğinin profili: zamanın yaklaşık yarısı ağ ve iplik atamasında (`threadNow`, `assign`,
+`resolveNets`). Bir çevrimde ~1 460 kapı hesaplanıyor; bunların ~%70'i 32 bitlik tekrarlı hücrelerde (seçiciler,
+çoklayıcılar, kaydırıcılar), ~%19'u dalgalı taşımalı toplayıcılarda. Portları ve ayırıcı çiftlerini düz ağa katlamak az
+kazandırıyor (tavan %5 - 10): çekirdek bir veri yolunun bitlerini zaten tek iplikte birleştiriyor. Bunun yerine iplikteki
+1 bitlik ağlar doğrudan, yalnızca görünüm için tutulan geniş ağlar settle sonunda bir kez yazılıyor: +%7 - 9 (99717a0).
+
+Kelime dilimleri (K3, `src/kernel/slices.ts`, `LDS_KERNEL_SLICES=1` bayrağının arkasında, varsayılan kapalı): eş
+1 bitlik kapılar şerit şerit gruplanıp tek kelime işlemi olarak hesaplanıyor; toplayıcılar (taşıma zinciri) dışında
+çekirdeğin 3 512 kapısı 20 dilime giriyor. Bayrak açıkken bütün testler (kernel-diff 0 fark, v3 lockstep, oyunlar)
+geçiyor, ama kazanç yalnızca ~%4: kalan maliyet dış çıkışların bit bit yazılması ve üst düzeyin geniş veri yolları.
+Bu yüzden bayrak kapalı kaldı; sonraki gerçek kaldıraç çekirdekteki ağ modelinin değişmesi (veri yolu başına bir kelime).
+
+Hız (boş makine, sırayla 9 ölçümün ortancası): bütün kapı çekirdeği b16c704'te 9 160, şimdi varsayılan çekirdekle
+**10 248**, dilimler açıkken 10 667 çevrim/s; RTL değişmedi. Yani P4'ün başsız **≥ 10 kHz** hedefi karşılandı; arayüz
+hedefi (işçiyle ≥ 5 kHz) P3'te zaten aşılmıştı (6,8 kHz). gui-perf'te `gateSnake` ve `gateTemplate` için kendi alt
+sınırları var (2 kHz saat; `gateSnake` için saniyede 15 ekran güncellemesi). Ayrıntılar İngilizce belgenin 13. bölümünde.
