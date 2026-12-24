@@ -5,7 +5,7 @@
 //                      LINES, the flash, the sounds), pause, GAME OVER with the grey fill and HIGH, a new game; the
 //                      engine keeping the kernel's chip state
 //   colorBlocksImage   src/presets/rv32i/colorBlocksImage.ts is the sample compiled now (COLOR_BLOCKS_IMAGE_UPDATE=1
-//                      writes it); the preset plays from its own ROM, 30 frames a second at 4.2 kHz while buttons move
+//                      writes it); the preset plays from its own ROM, 40 frames a second at 4.2 kHz while buttons move
 //                      the piece
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -40,6 +40,8 @@ const T_GREY = T_BLOCK + 7;
 const T_FLASH = 11;
 const FULL = 0x3ff;
 const FRAME = COLOR_BLOCKS.frameCycles;
+// A second of the preset's clock: at level 1 a row falls every second (40 frames)
+const SECOND = COLOR_BLOCKS.clockHz;
 
 const tsOf = (m: Machine): TsRun => tsRunOf(m.part('rv_tilesprite')) ?? TS_POWER_ON;
 const entry = (r: TsRun, col: number, row: number) => tsWord(r.mem, 0x400 + 32 * row + col);
@@ -172,7 +174,7 @@ export async function colorBlocks({ root, check, notes, timed }: BrickContext): 
     check([0, 1].every((dx) => [0, 1].every((dy) => entry(r0, NEXT.col + dx, NEXT.row + dy) === (T_BLOCK + 1) | 0x100)), 'color blocks: NEXT does not show the square');
     check([0, 1, 2, 3].every((k) => sprite(m, k)[3] === 0x80) && sprite(m, 4)[3] === 0, 'color blocks: the piece is not 4 sprites');
 
-    // ---- the fall rate: cycles a row at level 1 (30 frames) ----
+    // ---- the fall rate: cycles a row at level 1 (40 frames, a second) ----
     const fallRate = () => {
       const y0 = pieceRow(m);
       until(() => pieceRow(m) === y0 + 1, 20_000);
@@ -181,7 +183,7 @@ export async function colorBlocks({ root, check, notes, timed }: BrickContext): 
       return m.cycles - c0;
     };
     const level1 = fallRate();
-    check(Math.abs(level1 - 30 * FRAME) <= 20, `color blocks: a row falls in ${level1} cycles at level 1, want 30 frames of ${FRAME}`);
+    check(Math.abs(level1 - SECOND) <= 20, `color blocks: a row falls in ${level1} cycles at level 1, want ${SECOND} (40 frames of ${FRAME})`);
 
     // ---- the scripted pieces: a model of the well, the score with the drop points ----
     const stack: number[] = new Array(WELL.h).fill(0);
@@ -240,11 +242,11 @@ export async function colorBlocks({ root, check, notes, timed }: BrickContext): 
     tap('up');
     check(textAt(m, NEXT.col, 13, 5) === 'PAUSE', `color blocks: pause: ${textAt(m, NEXT.col, 13, 5)}`);
     const still = JSON.stringify([0, 1, 2, 3].map((k) => sprite(m, k)));
-    run(2 * 30 * FRAME);
+    run(2 * SECOND);
     check(JSON.stringify([0, 1, 2, 3].map((k) => sprite(m, k))) === still, 'color blocks: the piece moved while paused');
     tap('up');
     check(textAt(m, NEXT.col, 13, 5) === '     ', 'color blocks: PAUSE stays after UP');
-    check(until(() => JSON.stringify([0, 1, 2, 3].map((k) => sprite(m, k))) !== still, 2 * 30 * FRAME), 'color blocks: the piece does not fall after the pause');
+    check(until(() => JSON.stringify([0, 1, 2, 3].map((k) => sprite(m, k))) !== still, 2 * SECOND), 'color blocks: the piece does not fall after the pause');
 
     // ---- GAME OVER: drop every piece; the well fills with grey, HIGH keeps the score ----
     const over = sounds.length;
@@ -263,12 +265,12 @@ export async function colorBlocks({ root, check, notes, timed }: BrickContext): 
     const final = textAt(m, PANEL, 7, 6);
     check(Number(final) >= want && textAt(m, PANEL, 11, 6) === final && score() === bcdOf(Number(final)), `color blocks: GAME OVER: HIGH ${textAt(m, PANEL, 11, 6)}, SCORE ${final}`);
     check(sprite(m, 0)[3] === 0, 'color blocks: the piece shows after GAME OVER');
-    run(30 * FRAME);
+    run(SECOND);
     check([0x1b, 0x19, 0x17, 0x15, 0x14, 0x12, 0x10].every((n) => sounds.slice(over).includes(n)) && m.word('rv_tone') === 0, `color blocks: GAME OVER sound ${sounds.slice(over).map(hex)}`);
     // ---- A: the title, A: a new game; HIGH stays ----
     tap('a');
     check(until(() => textAt(m, WELL.col + 1, WELL.row + 6, 7) === 'PRESS A', 20_000), 'color blocks: A after GAME OVER: no title');
-    run(10 * FRAME); // the title is still being drawn
+    run(SECOND / 3); // the title is still being drawn
     tap('a');
     check(until(() => (sprite(m, 0)[3] & 0x80) !== 0 && score() === 0 && textAt(m, PANEL, 7, 6) === '000000', 20_000), `color blocks: no new game: sprite 0 ${sprite(m, 0)}, OUT ${hex(score())}, SCORE ${textAt(m, PANEL, 7, 6)}, well\n${wellOf(m).join('\n')}`);
     check(textAt(m, PANEL, 11, 6) === final, 'color blocks: HIGH lost in a new game');
@@ -294,8 +296,8 @@ export async function colorBlocks({ root, check, notes, timed }: BrickContext): 
 // ---------------------------------------------------------------------------------------------------------------
 /**
  * The program the preset opens with (colorBlocksImage.ts) is the sample compiled now; COLOR_BLOCKS_IMAGE_UPDATE=1
- * writes the file anew. The preset then plays from its own ROM at the real pacing: frames of 140 cycles, a row every
- * 30 frames at level 1 = 4200 cycles, also while the buttons move the piece.
+ * writes the file anew. The preset then plays from its own ROM at the real pacing: frames of 105 cycles, a row every
+ * 40 frames at level 1 = 4200 cycles (a second), also while the buttons move the piece.
  */
 export async function colorBlocksImage({ root, check, notes, timed }: BrickContext): Promise<void> {
   const loaded = rv32iImageFromElf(await compile(root, files()));
@@ -343,10 +345,10 @@ export async function colorBlocksImage({ root, check, notes, timed }: BrickConte
       y = t;
     }
     const steady = falls.slice(1);
-    const wantRow = 30 * FRAME;
+    const wantRow = SECOND;
     const mean = steady.reduce((x, c) => x + c, 0) / Math.max(1, steady.length);
-    check(steady.length >= 4 && steady.every((c) => c - wantRow <= FRAME) && Math.abs(mean - wantRow) <= wantRow * 0.02, `colorBlocksImage: a row fell every ${falls.join(', ')} cycles, want ${wantRow} (30 frames of ${FRAME})`);
-    notes.push(`with buttons pressed a row falls every ${steady.join(' / ')} cycles (30 x ${FRAME} = ${wantRow}): ${(COLOR_BLOCKS.clockHz / FRAME).toFixed(1)} frames/s at ${COLOR_BLOCKS.clockHz} Hz`);
+    check(steady.length >= 4 && steady.every((c) => c - wantRow <= FRAME) && Math.abs(mean - wantRow) <= wantRow * 0.02, `colorBlocksImage: a row fell every ${falls.join(', ')} cycles, want ${wantRow} (40 frames of ${FRAME})`);
+    notes.push(`with buttons pressed a row falls every ${steady.join(' / ')} cycles (40 x ${FRAME} = ${wantRow}): ${(COLOR_BLOCKS.clockHz / FRAME).toFixed(1)} frames/s at ${COLOR_BLOCKS.clockHz} Hz`);
   });
   check(m.engineRuns === 0, `colorBlocksImage: ${m.engineRuns} runs on the engine`);
   notes.push(`${Object.values(image.rom).reduce((n, pg) => n + pg.length, 0)} ROM cells`);

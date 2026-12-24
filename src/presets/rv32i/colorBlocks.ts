@@ -1,9 +1,9 @@
 // "Color Blocks": the RV32I Game Console with the tile and sprite chip on slot 2 of its expansion bus, attached as in
 // the "RV32I + Tile & Sprite" preset (tileSpriteConsole.ts), set up for the colour falling-blocks game
 // (src/rv32iProgram/samples/colorBlocks.ts, guide docs/color-blocks.md):
-//   - the clock runs at its own COLOR_BLOCKS.clockHz (4.2 kHz), so the game keeps its speed: 140 cycles a frame is 30
+//   - the clock runs at its own COLOR_BLOCKS.clockHz (4.2 kHz), so the game keeps its speed: 105 cycles a frame is 40
 //     frames a second, whatever the toolbar's clock list offers;
-//   - the chip's beam draws 2 lines a clock (timing -1: 132 clocks a frame), so it shows a new picture about 32 times
+//   - the chip's beam draws 4 lines a clock (timing -2: 66 clocks a frame), so it shows a new picture about 64 times
 //     a second, more often than the game's frames;
 //   - the chip's block stands in columns 11-13 under the console's buttons and screens, its screen at twice the
 //     size: the largest screen of the sheet, so the preset opens framed on it with the buttons beside it.

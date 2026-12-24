@@ -23,21 +23,25 @@ export const COLOR_BLOCKS_C = String.raw`// Color Blocks: a colour falling-block
 //   through two ports: VADDR (an address in the chip's video memory) and VDATA (a word there; VADDR then steps on).
 //
 // Timing
-//   The game runs in frames of FRAME_CYCLES clock cycles: 140 cycles at the preset's 4.2 kHz clock is 30 frames a
-//   second. Each frame reads the buttons, moves the piece, plays one note of a sound and writes the chip only where
-//   something changed. The chip shows a new picture every 132 clock cycles (its beam draws 2 lines a clock), so
-//   each frame's changes are on the screen before the next frame starts.
+//   The game runs in frames of FRAME_CYCLES clock cycles: 105 cycles at the preset's 4.2 kHz clock is 40 frames a
+//   second. Each frame reads the buttons, moves the piece, moves its sound on and writes the chip only where
+//   something changed, once at the end of the frame. The chip shows a new picture every 66 clock cycles (its beam
+//   draws 4 lines a clock), so each frame's changes are on the screen before the next frame starts.
+//   A frame that only lets the piece fall a row (DOWN held) takes about 90 cycles: the buttons are read through a
+//   table, the fall writes only the 4 sprites' rows, and DOWN's points wait for the landing.
 #include "tilesprite.h"
 
-#define FRAME_CYCLES 140 /* 4.2 kHz / 30: 30 frames a second (the tests too: they check the pacing) */
+#define FRAME_CYCLES 105 /* 4.2 kHz / 40: 40 frames a second (the tests too: they check the pacing) */
 
-/* Frames a row falls, by level 1-15 (30 frames = 1 second) */
-static const unsigned char FALL_FRAMES[16] = {0, 30, 26, 22, 19, 16, 13, 11, 9, 7, 6, 5, 4, 3, 2, 1};
+/* Frames a row falls, by level 1-15 (40 frames = 1 second) */
+static const unsigned char FALL_FRAMES[16] = {0, 40, 35, 29, 25, 21, 17, 15, 12, 9, 8, 7, 5, 4, 3, 1};
 #define MAX_LEVEL 15
 #define START_LEVELS 10
-#define REPEAT_DELAY 8  /* LEFT / RIGHT held this many frames after a press start to repeat ... */
-#define REPEAT_FRAMES 3 /* ... every 3 frames */
-#define FLASH_FRAMES 3  /* a full row flashes white 3 times, 3 frames on and 3 off */
+#define REPEAT_DELAY 11 /* LEFT / RIGHT held this many frames after a press start to repeat ... */
+#define REPEAT_FRAMES 4 /* ... every 4 frames (10 moves a second) */
+#define FLASHES 3       /* a full row flashes white 3 times ... */
+#define FLASH_FRAMES 4  /* ... 4 frames on and 4 off */
+#define OVER_FRAMES 3   /* GAME OVER: frames a grey row takes */
 
 /* ---- the screen: 32 x 30 tiles of 8 x 8 pixels ------------------------------------------------------------ */
 
@@ -265,6 +269,8 @@ static unsigned int score, high, lines, level, start_level = 1; /* score, high a
 static int lines_to_level;
 static unsigned int seed = 0x6b8b4567u;
 static unsigned int keys, pressed; /* the buttons held this frame, and those newly pressed */
+static unsigned char joystick_keys[256]; /* the buttons the joystick's X and Y (INPUT bits 15:8) stand for */
+static unsigned int soft_points;   /* DOWN's points for the falling piece (1 a row), added to the score as it lands */
 static unsigned int frame_at;      /* the cycle the next frame starts at */
 #ifdef LDS_TEST
 static unsigned int dealt;
@@ -290,6 +296,16 @@ static void show_piece(void) {
   for (int k = 0; k < 4; k++) {
     TS_VADDR = TS_SPRITE_ADDR(k);
     TS_VDATA = (unsigned int)(bx + cx[k]);
+    TS_VDATA = (unsigned int)(by + cy[k]);
+  }
+}
+
+/* Moves the piece's 4 sprites to its row only, when only py changed (2 stores a sprite: VADDR, Y) */
+static void show_piece_row(void) {
+  int by = 8 * (WELL_ROW + py);
+  const unsigned char *cy = cell_y[piece][turn];
+  for (int k = 0; k < 4; k++) {
+    TS_VADDR = TS_SPRITE_ADDR(k) + 1u;
     TS_VDATA = (unsigned int)(by + cy[k]);
   }
 }
@@ -336,7 +352,7 @@ static void show_level(unsigned int l) { digits(PANEL_COL, 15, l < 10 ? l : 0x10
 static void show_lines(void) { digits(PANEL_COL, 19, lines, 4); }
 static void show_high(void) { digits(PANEL_COL, 11, high, 6); }
 
-/* ---- sound: a note a frame -------------------------------------------------------------------------------- */
+/* ---- sound: 30 notes a second, a note on 3 frames of every 4 ---------------------------------------------- */
 
 #define N(note) (0x10 | (note))
 static const unsigned char MOVE_SOUND[] = {N(10), 0};
@@ -350,11 +366,15 @@ static const unsigned char PAUSE_SOUND[] = {N(11), N(11), N(7), N(7), 0};
 static const unsigned char OVER_SOUND[] = {N(11), N(11), N(11), N(9), N(9), N(9), N(7), N(7), N(7), N(5), N(5), N(5),
                                            N(4), N(4), N(4), N(2), N(2), N(2), N(0), N(0), N(0), N(0), N(0), N(0), 0};
 static const unsigned char *sound; /* the next note of the sound playing; 0 = quiet */
+static unsigned int sound_phase;   /* counts 3 a frame: a note goes on each time it passes 4 */
 
 static void play(const unsigned char *s) { sound = s; }
 
 static void sound_step(void) {
   if (!sound) return;
+  sound_phase += 3;
+  if (sound_phase < 4) return;
+  sound_phase -= 4;
   if (*sound) {
     LDS_TONE = *sound++;
   } else {
@@ -370,7 +390,8 @@ static void next_frame(void) {
   if ((int)(cycles() - frame_at) > FRAME_CYCLES) frame_at = cycles();
   wait_until(frame_at);
   frame_at += FRAME_CYCLES;
-  unsigned int k = read_input();
+  unsigned int raw = LDS_INPUT; /* read_input() of lds.h, its joystick rules in a table */
+  unsigned int k = (raw & 0x3fu) | joystick_keys[(raw >> 8) & 0xffu];
   pressed = k & ~keys;
   keys = k;
   sound_step();
@@ -437,6 +458,13 @@ static void add_score(unsigned int bcd_points) {
   if (score > 0x999999u) score = 0x999999u;
 }
 
+/* Adds a few points (below 100, binary) to the score. The tens are points / 10 as (points * 205) >> 11 (exact below
+   1029), the multiplication by its shifts: a loop or a division would call the library's slow division (no M). */
+static void add_points(unsigned int points) {
+  unsigned int tens = ((points << 7) + (points << 6) + (points << 3) + (points << 2) + points) >> 11;
+  add_score((tens << 4) + points - ((tens << 3) + (tens << 1)));
+}
+
 /* The piece settles into the map: full rows flash and clear, the score, LINES and the level go up */
 static void land(void) {
   unsigned int e = block_entry(piece);
@@ -463,7 +491,7 @@ static void land(void) {
   }
   hide_piece();
   play(n == 4 ? FOUR_SOUND : LINE_SOUND);
-  for (int f = 0; f < 2 * FLASH_FRAMES; f++) { /* white, colours, white ... */
+  for (int f = 0; f < 2 * FLASHES; f++) { /* white, colours, white ... */
     for (int r = 0; r < 4; r++)
       if (full & (1u << r)) {
         if (f & 1) draw_rows(py + r, py + r);
@@ -570,7 +598,7 @@ static void game_over(void) {
   hide_piece();
   for (int y = WELL_H - 1; y >= 0; y--) {
     ts_fill(TS_MAP_ADDR(WELL_COL, WELL_ROW + y), block_entry(GREY), WELL_W);
-    wait_frames(2);
+    wait_frames(OVER_FRAMES);
   }
   if (score > high) {
     high = score;
@@ -598,55 +626,66 @@ static void play_game(void) {
   int repeat_in = 0; /* frames to the next repeated move while LEFT / RIGHT are held */
   while (spawn()) {
     int fall = 0;
+    soft_points = 0;
     for (;;) {
+      int redraw = 0; /* what this frame changed: 1 the piece's row, 2 its column or turn too */
       next_frame();
-      if (pressed & BTN_UP) pause_game();
-      /* LEFT / RIGHT: a press moves at once, holding repeats */
-      int dx = 0;
-      if (pressed & (BTN_LEFT | BTN_RIGHT)) {
-        dx = (pressed & BTN_LEFT) ? -1 : 1;
-        repeat_in = REPEAT_DELAY;
-      } else if ((keys & (BTN_LEFT | BTN_RIGHT)) && --repeat_in == 0) {
-        dx = (keys & BTN_LEFT) ? -1 : 1;
-        repeat_in = REPEAT_FRAMES;
+      /* the buttons (a frame without a press, and without LEFT / RIGHT held, skips them all) */
+      if (pressed | (keys & (BTN_LEFT | BTN_RIGHT))) {
+        if (pressed & BTN_UP) pause_game();
+        /* LEFT / RIGHT: a press moves at once, holding repeats */
+        int dx = 0;
+        if (pressed & (BTN_LEFT | BTN_RIGHT)) {
+          dx = (pressed & BTN_LEFT) ? -1 : 1;
+          repeat_in = REPEAT_DELAY;
+        } else if ((keys & (BTN_LEFT | BTN_RIGHT)) && --repeat_in == 0) {
+          dx = (keys & BTN_LEFT) ? -1 : 1;
+          repeat_in = REPEAT_FRAMES;
+        }
+        unsigned int moved[4];
+        if (dx && piece_at(turn, px + dx, moved) && fits(moved, py)) {
+          for (int r = 0; r < 4; r++) piece_rows[r] = moved[r];
+          px += dx;
+          play(MOVE_SOUND);
+          redraw = 2;
+        }
+        if (pressed & BTN_A) {
+          /* a turn where it is, else one column left or right (the long piece two as well) */
+          static const signed char KICK[5] = {0, -1, 1, -2, 2};
+          int t = (turn + 1) & 3, tries = piece == PIECE_LONG ? 5 : 3;
+          for (int i = 0; i < tries; i++)
+            if (piece_at(t, px + KICK[i], moved) && fits(moved, py)) {
+              for (int r = 0; r < 4; r++) piece_rows[r] = moved[r];
+              px += KICK[i];
+              turn = t;
+              play(TURN_SOUND);
+              redraw = 2;
+              break;
+            }
+        }
+        if (pressed & BTN_B) {
+          int from = py;
+          while (fits(piece_rows, py + 1)) py++;
+          add_points(2u * (unsigned int)(py - from)); /* 2 points a row */
+          show_piece();
+          break;
+        }
       }
-      unsigned int moved[4];
-      if (dx && piece_at(turn, px + dx, moved) && fits(moved, py)) {
-        for (int r = 0; r < 4; r++) piece_rows[r] = moved[r];
-        px += dx;
-        play(MOVE_SOUND);
-        show_piece();
+      if (++fall >= ((keys & BTN_DOWN) ? 1 : FALL_FRAMES[level])) {
+        fall = 0;
+        if (!fits(piece_rows, py + 1)) {
+          if (redraw) show_piece();
+          break;
+        }
+        py++;
+        if (keys & BTN_DOWN) soft_points++;
+        if (!redraw) redraw = 1;
       }
-      if (pressed & BTN_A) {
-        /* a turn where it is, else one column left or right (the long piece two as well) */
-        static const signed char KICK[5] = {0, -1, 1, -2, 2};
-        int t = (turn + 1) & 3, tries = piece == PIECE_LONG ? 5 : 3;
-        for (int i = 0; i < tries; i++)
-          if (piece_at(t, px + KICK[i], moved) && fits(moved, py)) {
-            for (int r = 0; r < 4; r++) piece_rows[r] = moved[r];
-            px += KICK[i];
-            turn = t;
-            play(TURN_SOUND);
-            show_piece();
-            break;
-          }
-      }
-      if (pressed & BTN_B) {
-        int from = py;
-        while (fits(piece_rows, py + 1)) py++;
-        unsigned int points = 2u * (unsigned int)(py - from), bcd = 0; /* 2 points a row, in BCD */
-        for (; points >= 10; points -= 10) bcd += 0x10;
-        add_score(bcd + points);
-        show_piece();
-        break;
-      }
-      if (++fall < ((keys & BTN_DOWN) ? 1 : FALL_FRAMES[level])) continue;
-      fall = 0;
-      if (!fits(piece_rows, py + 1)) break;
-      py++;
-      if (keys & BTN_DOWN) add_score(1);
-      show_piece();
+      /* the chip, once a frame: only the sprites' rows for a fall alone */
+      if (redraw == 2) show_piece();
+      else if (redraw) show_piece_row();
     }
+    add_points(soft_points);
     land();
     show_score();
   }
@@ -654,6 +693,14 @@ static void play_game(void) {
 
 int main(void) {
   make_turns();
+  for (unsigned int v = 0; v < 256; v++) { /* X in bits 3:0, Y in 7:4; 0 = no joystick, else pushed past half way */
+    unsigned int jx = v & 15u, jy = v >> 4, k = 0;
+    if (jx != 0 && jx <= 5) k |= BTN_LEFT;
+    if (jx >= 11) k |= BTN_RIGHT;
+    if (jy != 0 && jy <= 5) k |= BTN_UP;
+    if (jy >= 11) k |= BTN_DOWN;
+    joystick_keys[v] = (unsigned char)k;
+  }
   for (int y = WELL_H; y < WELL_H + 4; y++) field[y] = 0x3ffu; /* the floor */
   stop_tone();
   setup_chip();

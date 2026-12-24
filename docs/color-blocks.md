@@ -60,15 +60,15 @@ VADDR on by 1, or by 32 when CTRL has INC32 set, which walks down a column of th
 Two settings differ from the RV32I + Tile & Sprite preset. Both are attributes you can change yourself:
 
 1. **The clock (CLK)** runs at its own rate of **4.2 kHz** instead of following the toolbar. The game paces itself
-   with the cycle counter: a frame is 140 cycles, so 4.2 kHz gives 30 frames a second. If the clock followed the
+   with the cycle counter: a frame is 105 cycles, so 4.2 kHz gives 40 frames a second. If the clock followed the
    toolbar's 1 MHz instead, the game would run as fast as your computer manages, and its speed would change with the
    computer's load.
-2. **The chip's beam speed** is "2 lines a clock" (timing -1). A frame of the beam then takes 264 / 2 = 132 clocks, so
-   the chip shows a new picture about 32 times a second at 4.2 kHz. That is more often than the game's 30 frames, so
+2. **The chip's beam speed** is "4 lines a clock" (timing -2). A frame of the beam then takes 264 / 4 = 66 clocks, so
+   the chip shows a new picture about 64 times a second at 4.2 kHz. That is more often than the game's 40 frames, so
    every change is on the screen before the next frame starts.
 
 To build it yourself, open **RV32I + Tile & Sprite**, select the TILE/SPRITE chip and set its *Beam speed* to
-"2 lines a clock". Then load the sample, compile it and run it. With the toolbar's clock the game is playable, but its speed
+"4 lines a clock". Then load the sample, compile it and run it. With the toolbar's clock the game is playable, but its speed
 depends on your computer. The preset's own 4.2 kHz clock keeps it steady.
 
 ## The program, step by step
@@ -130,18 +130,24 @@ draw the rows that came down.
 
 ### 5. A frame
 
-`next_frame` waits for the frame's time on the cycle counter (140 cycles), reads the buttons (`keys`
-held, `pressed` new this frame) and plays one note of the current sound. The game loop in `play_game` then does
+`next_frame` waits for the frame's time on the cycle counter (105 cycles), reads the buttons (`keys`
+held, `pressed` new this frame) and moves the current sound on. The game loop in `play_game` then does
 this each frame:
 
 1. UP pauses the game;
-2. LEFT / RIGHT move the piece (held, they repeat after 8 frames, then every 3);
+2. LEFT / RIGHT move the piece (held, they repeat after 11 frames, then every 4);
 3. A turns it, trying the kick columns if it does not fit where it is;
 4. B drops it at once;
 5. it counts down to the next fall (`FALL_FRAMES[level]`, or every frame while DOWN is held) and moves the piece a
-   row, or lands it when it cannot go on.
+   row, or lands it when it cannot go on;
+6. it writes the chip once: all 4 sprites when the piece moved or turned, only their rows when it just fell.
 
-A common frame is a few dozen instructions plus a dozen stores to the chip, inside the 140 cycles. A frame where a
+A frame without a button skips the button checks with one test. A common frame is a few dozen instructions plus a
+handful of stores to the chip, inside the 105 cycles: even a frame where the piece falls a row (DOWN held) takes
+about 90. Three things keep it that short. The buttons are read through a table that `main` makes at the start
+(`joystick_keys`, the joystick's rules of `read_input`), a fall alone writes only the sprites' rows
+(`show_piece_row`), and DOWN's points are counted in `soft_points` and added to the score once, when the piece
+lands. A frame where a
 move and a fall come together can run a little late. It keeps the schedule anyway, and the next frames, which have
 less to do, make up the time. A frame that runs a whole frame late, like one that clears rows, starts the schedule
 again from now. Nothing is skipped and the game does not rush afterwards to catch up.
@@ -150,7 +156,7 @@ again from now. Nothing is skipped and the game does not rush afterwards to catc
 
 Only the rows of the piece that just landed can be full. `land` checks those 4 rows. Each full row:
 
-* flashes: the row is written with the white flash tile, then with its colours again, 3 times, 3 frames each;
+* flashes: the row is written with the white flash tile, then with its colours again, 3 times, 4 frames each;
 * comes out: the field words and the colour row pointers above it move down one. The emptied colour row goes to the
   top, so only pointers move and no colour bytes are copied;
 * is drawn again: only from the highest row that holds a block down to the lowest cleared row.
@@ -160,20 +166,23 @@ Then the score, LINES and, every 10 rows, the level go up.
 ### 7. Numbers without division
 
 SCORE, HIGH and LINES are kept in BCD, one decimal digit in 4 bits. Adding is `bcd_add`, a few instructions with no
-division, and drawing a digit is `'0' + digit`. The score is also on the console's hex digits (OUT), where BCD shows
+division, and drawing a digit is `'0' + digit`. The drop points (below 100) become BCD with the tens worked out as
+`(points * 205) >> 11` in shifts: a loop that subtracts 10 would be turned into a call of the slow library
+division by the compiler, as RV32I has no divide instruction. The score is also on the console's hex digits (OUT), where BCD shows
 as decimal.
 
 ### 8. Sound
 
-A sound is a list of notes, one note a frame (`0x10 | note`, as the TONE register takes it), ending with 0.
-`play()` only picks the list. `next_frame` plays the next note, so a sound never holds the game up. There are sounds
+A sound is a list of notes, 30 notes a second (`0x10 | note`, as the TONE register takes it), ending with 0.
+`play()` only picks the list. `next_frame` plays the next note on 3 frames of every 4 (`sound_phase`), so the
+sounds keep their length at 40 frames a second and never hold the game up. There are sounds
 for move, turn, land, rows, four rows, a new level, the start, the pause and the game over.
 
 ### 9. Title and game over
 
 The title draws a small stack of coloured blocks in the well, shows PRESS A and lets LEFT / RIGHT pick the starting
 level. When A is pressed, the cycle counter is mixed into the random seed, so every game deals different pieces.
-At GAME OVER the well fills with grey from the bottom up, 2 frames a row, HIGH takes the score if it is better, and
+At GAME OVER the well fills with grey from the bottom up, 3 frames a row, HIGH takes the score if it is better, and
 GAME OVER shows until A is pressed.
 
 ## Tests
@@ -183,5 +192,5 @@ checks the fall rate, clears 2 and then 4 rows with the score worked out from wh
 reaches GAME OVER and starts a new game. It also checks the sounds and that the engine keeps the kernel's chip
 state. The job `colorBlocksImage` checks that the preset's ROM is the sample compiled now
 (`COLOR_BLOCKS_IMAGE_UPDATE=1` rewrites `src/presets/rv32i/colorBlocksImage.ts`). It then plays the preset from its
-own ROM and checks the pacing: at 4.2 kHz a row falls every 30 x 140 = 4200 cycles at level 1, even while buttons are
+own ROM and checks the pacing: at 4.2 kHz a row falls every 40 x 105 = 4200 cycles at level 1, even while buttons are
 being pressed. `npm run test:gui-perf colorBlocks` measures the game in the desktop app.
