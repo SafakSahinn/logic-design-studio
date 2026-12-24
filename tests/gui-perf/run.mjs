@@ -35,9 +35,12 @@ const GAMES = {
   frameLatchVsync: { cycles: 1024, constant: 'pixels a frame', gated: false, preset: 'frame_latch_vsync', sample: null, hz: 4096, optIn: true },
   // Color Blocks on the tile and sprite chip, straight from its preset (the ROM holds the game) at its own 4.2 kHz: A
   // begins a game and DOWN is held, so a piece falls a row every frame; the chip's pictures count by data-frame
-  // v3 preview: the RV32I template with the gate-level ALU and register file, running its demo straight from the
-  // preset (fast mode) at 1 MHz; only the real clock rate matters (no screen). Only when named: node tests/gui-perf/run.mjs gateTemplate --min-screen=0
+  // v3 preview: the RV32I template with every unit IC at gate level, running its demo straight from the preset (fast
+  // mode) at 1 MHz; only the real clock rate matters (no screen). Only when named: node tests/gui-perf/run.mjs
+  // gateTemplate --min-screen=0
   gateTemplate: { cycles: 1000, constant: 'cycles a step', gated: false, preset: 'rv32i_gate_template', sample: null, optIn: true },
+  // and Snake on the gate-level game console, straight from its preset (the ROM holds the game). Only when named
+  gateSnake: { file: 'snake.ts', constant: 'STEP_CYCLES', gated: false, preset: 'rv32i_gate_game', sample: null, optIn: true },
   colorBlocks: { file: 'colorBlocks.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_color_blocks', sample: null, hz: 4200, videoAttrs: ['data-frame'], press: 'A', hold: 'DOWN' },
 };
 const TARGET_HZ = 1e6;

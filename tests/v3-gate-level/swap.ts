@@ -1,7 +1,7 @@
 import '../fast-diff/det';
-// v3 gate level (docs/design/v3-gate-level-rv32i.md): swaps the unit ICs named in V3_GATES (alu, regs; comma
-// separated, empty = all RTL) for gate-level ones in rv32iUnits(), so whatever is imported after this module builds
-// the template with them. By default the library's nested ICs (src/presets/rv32i/gates; every library IC is made
+// v3 gate level (docs/design/v3-gate-level-rv32i.md): swaps the unit ICs named in V3_GATES (pcu, dec, imm, regs,
+// alu, bru, lsu, bus or all; comma separated, empty = all RTL) for gate-level ones in rv32iUnits(), so whatever is
+// imported after this module builds the template with them. By default the library's nested ICs (src/presets/rv32i/gates; every library IC is made
 // known to the IC library here); V3_PROTO=1 takes the flat phase-0 prototype of gateUnits.ts instead (V3_MIRRORS=1
 // gives its register file the mirror buffers lockstep.ts used to read).
 // The engine first: it loads the presets, which need the sheet module whole (an import cycle)
@@ -28,6 +28,5 @@ if (proto) {
 } else if (gates.length) {
   for (const def of allGateIcs()) registerSubcircuit(def);
   const g = rv32iGateUnits();
-  if (gates.includes('alu')) u.alu = g.alu;
-  if (gates.includes('regs')) u.regs = g.regs;
+  for (const name of Object.keys(g) as (keyof typeof g)[]) if (gates.includes(name) || gates.includes('all')) u[name] = g[name];
 }

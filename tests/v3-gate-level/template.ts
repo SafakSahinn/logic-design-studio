@@ -1,9 +1,10 @@
 import '../fast-diff/det';
-// The v3 gate-level template preset (src/presets/rv32i/gateTemplate.ts) against the RTL template, in lockstep: both
-// run the preset's program (the demo in a loop) through the clock runner as the canvas drives it (fast mode, compiled
-// kernel), and after every clock cycle the PC, x1..x31, OUT and the TTY must match. The gate-level circuit must
-// compile flat (no IC kept nested) and never fall back to the engine. Also: the looping demo is the demo source with
-// its EXIT store replaced by `j _start`, assembled. Exits with code 1 on any difference.
+// The v3 gate-level template preset (src/presets/rv32i/gateTemplate.ts: all eight unit ICs at gate level) against the
+// RTL template, in lockstep: both run the preset's program (the demo in a loop) through the clock runner as the canvas
+// drives it (fast mode, compiled kernel), and after every clock cycle the PC, x1..x31, OUT and the TTY must match. The
+// gate-level circuit must hold no RTL unit, compile flat (no IC kept nested) and never fall back to the engine. Also:
+// the looping demo is the demo source with its EXIT store replaced by `j _start`, assembled. Exits with code 1 on any
+// difference.
 // usage (bundled by run.mjs): node template.js [cycles]
 import type { CircuitComponentInstance } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
@@ -91,7 +92,10 @@ setKernelRuns(true);
 const gate = rv32iGateTemplate();
 const rtl = rv32iTemplate(RV32I_GATE_DEMO_WORDS, []);
 const ids = gate.components.filter((c) => c.type === 'subcircuit').map((c) => c.state.subcircuitId);
-if (!ids.includes(RV32I_GATE_IC_IDS.alu) || !ids.includes(RV32I_GATE_IC_IDS.regs)) errors.push('the gate template does not hold the gate-level ALU and register file');
+const missing = Object.entries(RV32I_GATE_IC_IDS).filter(([, id]) => !ids.includes(id)).map(([unit]) => unit);
+if (missing.length) errors.push(`the gate template does not hold the gate-level ${missing.join(', ')}`);
+const rtlLeft = ids.filter((id) => /^sub_rv32i_[a-z]+_v\d+$/.test(String(id)));
+if (rtlLeft.length) errors.push(`the gate template still holds RTL units: ${rtlLeft.join(', ')}`);
 // The gate-level kernel: flat once the ICs have their inner state (the runner compiles again after the first run)
 const g = runner(gate, 'gate');
 const a = runner(rtl, 'rtl');

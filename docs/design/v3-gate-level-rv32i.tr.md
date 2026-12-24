@@ -72,6 +72,22 @@ kategorisinde üç ön ayar. Çekirdek: durumlu bir entegre, durumlu başka bir 
 Başsız hız: ALU + yazmaçlar 2,99 kHz (düz prototip 4,41 kHz, RTL 23,7 kHz). Ayrıntılar ve ölçüm koşulları İngilizce
 belgenin 10. bölümünde.
 
+## P3 bitti: bütün çekirdek kapı düzeyinde
+
+Sekiz birim yongasının hepsinin artık RTL birimleriyle aynı uçlu kapı düzeyinde sürümü var
+(`src/presets/rv32i/gates/`, birim başına bir modül): program sayacı (PC için 32 D flip-flop, PC + 4 artırıcı, PC + imm
+toplayıcı, iki 32 bitlik 2:1 çoklayıcı), komut çözücü (opcode'un 5'ten 32'ye kod çözücüsü ve OR kapıları), sabit
+üreteci (bit başına bir AND-OR hücresi), dal birimi (eşitlik, çıkarıcı ve küçüktür), yükleme / saklama birimi (sıfır
+dolgulu bayt kaydırma aşamaları, bayt izinleri, yükleme genişletici) ve adres çözücü. Kütüphanede 8 yeni blok, toplam
+50 entegre (en + tr metinleriyle). Üst sayfadaki bellekler, G/Ç ve çoklayıcılar standart parça olarak kaldı.
+
+Ön ayarlar: `rv32i_gate_template` artık sekiz birimin hepsini kapı düzeyinde tutuyor; yeni `rv32i_gate_game` ise
+ROM'unda Yılan ile açılan kapı düzeyinde RV32I Oyun Konsolu. Testler: altı yeni birimin her biri RTL birimiyle aynı
+girdilerde yan yana karşılaştırılıyor; şablon RTL şablonla 2 500 çevrim boyunca eşit; tests/rv32i'nin `units` ve
+`lockstep` (yedi program, Rv32imCore'a karşı) testleri bütün kapı çekirdeğinde geçiyor; Yılan aynı girdilerle RTL
+konsolla 8 000 çevrim boyunca eşit. Başsız hız: bütün kapı çekirdeği **8 304 çevrim/s** (15 479 çekirdek parçası, düz),
+RTL 36 416; yani yaklaşık 4,4 kat yavaş. Ayrıntılar İngilizce belgenin 12. bölümünde.
+
 ## P4 araştırması (ölçüldü, bayrak arkasında)
 
 Çekirdekte, varsayılanı (kernel-speed-3'ten beri) açık bir bayrağın (`LDS_KERNEL_GATE_FAST=1`, `src/kernel/gateFast.ts`) arkasında dört

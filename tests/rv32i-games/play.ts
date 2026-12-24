@@ -28,6 +28,7 @@ import { RV32I_GAME_G3D } from '../../src/presets/rv32i/memoryMap';
 import { brick, brickImages, brickPace, brickSteps } from './brick';
 import { periphAllChips, periphImages, periphTiles, periphUart, periphVga } from './periph';
 import { colorBlocks, colorBlocksImage } from './colorBlocks';
+import { gateGameImage, gateSnake } from './gateGame';
 import { rv32iUartConsole } from '../../src/presets/rv32i/uartConsole';
 import { rv32iVgaTextConsole } from '../../src/presets/rv32i/vgaTextConsole';
 import { rv32iTileSpriteConsole } from '../../src/presets/rv32i/tileSpriteConsole';
@@ -949,6 +950,9 @@ jobs.periphAllChips = () => periphAllChips(brickContext);
 // Color Blocks on the tile and sprite chip (colorBlocks.ts)
 jobs.colorBlocks = () => colorBlocks(brickContext);
 jobs.colorBlocksImage = () => colorBlocksImage(brickContext);
+// the v3 gate-level game console (gateGame.ts)
+jobs.gateGameImage = () => gateGameImage(brickContext);
+jobs.gateSnake = () => gateSnake(brickContext);
 try {
   if (!jobs[job]) throw new Error(`no job ${job}`);
   await jobs[job]();

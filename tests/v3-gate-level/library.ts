@@ -12,7 +12,8 @@ import type { SignalValue } from '../../src/types/logic';
 import { createComponentInstance, setBitWidth, setKernelRuns, updatePinPositions } from '../../src/utils/circuitEngine';
 import { createSubcircuitInstance, registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { KernelEngine, kernelSimulate } from '../../src/kernel/engine';
-import { allGateIcs, gateIcId, RV32I_GATE_IC_IDS } from '../../src/presets/rv32i/gates';
+import { allGateIcs, gateIcId, RV32I_GATE_IC_IDS, type Rv32iUnitName } from '../../src/presets/rv32i/gates';
+import { OPC, rv32iUnits } from '../../src/presets/rv32i/units';
 import { repairWires } from '../../src/utils/wiringEngine';
 
 type C = CircuitComponentInstance;
@@ -379,6 +380,82 @@ check(byId.get(RV32I_GATE_IC_IDS.regs)!, (b, f) => {
     if (we && rd !== 0) model[rd] = wd >>> 0;
     f(`${k} after the edge rd ${rd} we ${we}`, b.set({ CLK: 1 }), { R1: model[rs1], R2: model[rs2] });
   });
+});
+
+// ---- phase 3 blocks ----
+
+check(lib('inc4'), (b, f) => repeat(VECTORS, (k) => {
+  const x = word();
+  f(`${k} ${x}`, b.set({ A: x }), { Y: (x + 4) >>> 0 });
+}));
+for (const n of [2, 3]) {
+  check(lib(`ao${n}`), (b, f) =>
+    all(2 * n).forEach((v) => {
+      const ins: Record<string, number> = {};
+      let y = 0;
+      for (let i = 0; i < n; i++) {
+        ins[`D${i}`] = bit(v, i);
+        ins[`S${i}`] = bit(v, n + i);
+        y |= bit(v, i) & bit(v, n + i);
+      }
+      // (any select pattern: the cell is an OR of ANDs, one-hot or not)
+      f(`${v}`, b.set(ins), { Y: y });
+    }),
+  );
+}
+for (const [left, d] of [[true, 8], [true, 16], [false, 8], [false, 16]] as const) {
+  check(lib(left ? `shl${d}` : `shrz${d}`), (b, f) =>
+    repeat(VECTORS, (k) => {
+      const [x, s] = [word(), rnd(2)];
+      f(`${k}`, b.set({ IN: x, S: s }), { OUT: s ? (left ? (x << d) >>> 0 : x >>> d) : x });
+    }),
+  );
+}
+const sx = (v: number, w: number) => (v << (32 - w)) >> (32 - w);
+check(lib('ldext'), (b, f) =>
+  repeat(VECTORS, (k) => {
+    const [x, f3] = [word(), [0, 1, 2, 4, 5][rnd(5)]];
+    const want = [sx(x & 0xff, 8), sx(x & 0xffff, 16), x, 0, x & 0xff, x & 0xffff][f3] >>> 0;
+    f(`${k} f3 ${f3}`, b.set({ D: x, F3: f3 }), { Y: want });
+  }),
+);
+
+// ---- the other gate-level units against the RTL units (units.ts), side by side on the same inputs ----
+
+const rtl = rv32iUnits();
+Object.values(rtl).forEach(registerSubcircuit);
+/** The gate-level unit `unit` and the RTL one on the same input steps: every output equal after every step */
+function twin(unit: Exclude<Rv32iUnitName, 'alu' | 'regs'>, steps: () => Record<string, number>[]) {
+  check(byId.get(RV32I_GATE_IC_IDS[unit])!, (b, f) => {
+    const ref = new Bench(rtl[unit]);
+    steps().forEach((ins, k) => {
+      const want = ref.set(ins);
+      for (const [name, v] of Object.entries(want)) if (Number.isNaN(v)) throw new Error(`${unit} ${k}: the RTL unit gives no value on ${name}`);
+      f(`${k} ${JSON.stringify(ins)}`, b.set(ins), want);
+    });
+  });
+}
+const OPCODES = Object.values(OPC);
+const many = <T,>(n: number, make: (k: number) => T): T[] => Array.from({ length: n }, (_, k) => make(k));
+twin('dec', () => many(VECTORS * 2, () => {
+  const r = rnd32();
+  return { INSTR: rnd(8) === 0 ? r : ((r & ~0x7f) | (OPCODES[rnd(OPCODES.length)] << 2) | 3) >>> 0 };
+}));
+twin('imm', () => many(VECTORS * 2, () => ({ INSTR: rnd32(), IMMT: rnd(8) })));
+twin('bru', () => many(VECTORS * 2, () => {
+  const a = word();
+  return { A: a, B: rnd(4) === 0 ? a : rnd(4) === 0 ? (a ^ 0x80000000) >>> 0 : word(), F3: [0, 1, 4, 5, 6, 7][rnd(6)], BRANCH: rnd(4) === 0 ? 0 : 1 };
+}));
+twin('lsu', () => many(VECTORS * 2, () => ({ ADDR: rnd32(), F3: [0, 1, 2, 4, 5][rnd(5)], RS2: rnd32(), RDATA: rnd32() })));
+twin('bus', () => many(VECTORS * 2, () => ({ ADDR: ((rnd(16) << 28) | (rnd32() & 0x0fffffff)) >>> 0, MEMW: rnd(2) })));
+twin('pcu', () => {
+  const steps: Record<string, number>[] = [{ CLK: 0, RST: 1, RUN: 1, TAKEN: 0, JAL: 0, JALR: 0, IMM: 0, ALUY: 0 }, { RST: 0 }];
+  for (let k = 0; k < VECTORS; k++) {
+    const kind = rnd(4);
+    const ins = { CLK: 0, RST: rnd(40) === 0 ? 1 : 0, RUN: rnd(6) === 0 ? 0 : 1, TAKEN: kind === 1 ? 1 : 0, JAL: kind === 2 ? 1 : 0, JALR: kind === 3 ? 1 : 0, IMM: sx(rnd32() & 0x1ffe, 13) >>> 0, ALUY: rnd32() };
+    steps.push(ins, { CLK: 1 });
+  }
+  return steps;
 });
 
 // ---- every IC tested, every sheet small and of gate-level parts only ----

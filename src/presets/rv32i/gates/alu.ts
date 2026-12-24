@@ -14,8 +14,14 @@ import { shifter32 } from './shifter';
 export const RV32I_GATE_IC_VERSION = 1;
 /** Ids of the gate-level unit ICs, next to the RTL ones (sub_rv32i_<unit>_v1) */
 export const RV32I_GATE_IC_IDS = {
-  alu: `sub_rv32i_alu_gate_v${RV32I_GATE_IC_VERSION}`,
+  pcu: `sub_rv32i_pcu_gate_v${RV32I_GATE_IC_VERSION}`,
+  dec: `sub_rv32i_dec_gate_v${RV32I_GATE_IC_VERSION}`,
+  imm: `sub_rv32i_imm_gate_v${RV32I_GATE_IC_VERSION}`,
   regs: `sub_rv32i_regs_gate_v${RV32I_GATE_IC_VERSION}`,
+  alu: `sub_rv32i_alu_gate_v${RV32I_GATE_IC_VERSION}`,
+  bru: `sub_rv32i_bru_gate_v${RV32I_GATE_IC_VERSION}`,
+  lsu: `sub_rv32i_lsu_gate_v${RV32I_GATE_IC_VERSION}`,
+  bus: `sub_rv32i_bus_gate_v${RV32I_GATE_IC_VERSION}`,
 } as const;
 
 /** The order of the result select lines (SEL bits) */

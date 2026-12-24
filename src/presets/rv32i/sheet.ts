@@ -43,6 +43,8 @@ const allPinsWide = (c: C, w: number): C => {
   return { ...c, inputs: c.inputs.map(wide), outputs: c.outputs.map(wide) };
 };
 const ROW_GAP = 30;
+/** The body height of an IC instance with `rows` pins on its longer side (the chip look draws at least two rows) */
+const icHeight = (rows: number) => 20 * (Math.max(rows, 2) + 1);
 
 export class Sheet {
   readonly comps: C[] = [];
@@ -290,8 +292,9 @@ export class Sheet {
       state: { subcircuitId: def.id, subcircuitName: def.name, subcircuitCode: def.chipCode ?? 'IC-CUSTOM' },
     };
     this.put(c, col);
-    this.icSize.set(id, { width: 120, height: 20 * (Math.max(c.inputs.length, c.outputs.length) + 1) });
-    this.colY[col] = Math.ceil((y + 20 * (Math.max(c.inputs.length, c.outputs.length) + 1) + this.rowGap) / 10) * 10;
+    const height = icHeight(Math.max(c.inputs.length, c.outputs.length));
+    this.icSize.set(id, { width: 120, height });
+    this.colY[col] = Math.ceil((y + height + this.rowGap) / 10) * 10;
     return {
       comp: c,
       in: (name: string): Pin => [c, `p_in_${name}`],
@@ -307,7 +310,7 @@ export class Sheet {
     const col = this.column;
     const y = this.colY[col] ?? 40;
     const c = make(40 + col * COL_W, y);
-    const height = 20 * (Math.max(c.inputs.length, c.outputs.length) + 1);
+    const height = icHeight(Math.max(c.inputs.length, c.outputs.length));
     this.put(c, col);
     this.icSize.set(c.id, { width: 120, height });
     this.colY[col] = Math.ceil((y + height + this.rowGap) / 10) * 10;

@@ -674,8 +674,13 @@
       "labels": {}
     },
     "rv32i_gate_template": {
-      "name": "RV32I Processor, Gate-Level ALU and Registers (v3 preview)",
-      "description": "The RV32I processor template with its ALU and register file built from logic gates and D flip-flops only (the v3 gate-level preview): the same top level, pins and programs as the template. Open the ALU or the register file and go down level by level: ALU -> adder / subtractor -> 8-bit slice -> full adder -> gates; register file -> 32-bit register -> 8-bit register -> D flip-flops, and the read ports' decoders and selectors. It runs the template's demo in a loop (Fibonacci numbers on the display and the TTY, over and over), slower than the RTL template: thousands of gates switch each clock cycle.",
+      "name": "RV32I Processor at Gate Level (v3 preview)",
+      "description": "The RV32I processor template with all eight of its unit chips built from logic gates and D flip-flops only (the v3 gate-level preview): program counter, decoder, immediate generator, register file, ALU, branch unit, load / store unit and bus decoder, with the same top level, pins and programs as the template. Open any unit and go down level by level, e.g. ALU -> adder / subtractor -> 8-bit slice -> full adder -> gates, register file -> 32-bit register -> D flip-flops, PCU -> PC + 4 incrementer -> half adders. The memories, the I/O and the multiplexers on the top sheet stay standard parts. It runs the template's demo in a loop (Fibonacci numbers on the display and the TTY, over and over), slower than the RTL template: thousands of gates switch each clock cycle.",
+      "labels": {}
+    },
+    "rv32i_gate_game": {
+      "name": "RV32I Game Console at Gate Level (v3 preview)",
+      "description": "The RV32I Game Console with all eight unit chips of its processor built from logic gates and D flip-flops only, the same as the gate-level processor preset: screen, joystick, buttons and buzzer as on the console. It opens with Snake in its ROM: it starts on its own; steer with the buttons or the joystick, and after GAME OVER press A for a new game. Other games load from the C / C++ program window as on the console. Thousands of gates switch each clock cycle, so it runs several times slower than the RTL console; Snake still plays well.",
       "labels": {}
     },
     "gate_alu_bench": {
@@ -938,6 +943,76 @@
     "sub_gate_eq32_v1": {
       "name": "32-bit Equality Comparator",
       "description": "EQ = 1 when the 32-bit words A and B are equal: an XOR per bit gives the differing bits, a NOR of all 32 is 1 when none differs.",
+      "labels": {}
+    },
+    "sub_gate_inc4_v1": {
+      "name": "Add-4 Incrementer",
+      "description": "Y = A + 4 (PC + 4): bits 1 and 0 pass unchanged, bit 2 is inverted (that is adding 1 there, with A[2] as the carry out), and a chain of 29 half adders carries into bits 3 to 31.",
+      "labels": {}
+    },
+    "sub_gate_shl8_v1": {
+      "name": "Left Shift Stage, Zero Fill (8)",
+      "description": "Shift stage: OUT = IN shifted left by 8 bits when S = 1, zeros coming in at the bottom, else IN. The 8 emptied bits are AND gates of IN and S inverted, the other 24 are multiplexer cells.",
+      "labels": {}
+    },
+    "sub_gate_shl16_v1": {
+      "name": "Left Shift Stage, Zero Fill (16)",
+      "description": "Shift stage: OUT = IN shifted left by 16 bits when S = 1, zeros coming in at the bottom, else IN. The 16 emptied bits are AND gates of IN and S inverted, the other 16 are multiplexer cells.",
+      "labels": {}
+    },
+    "sub_gate_shrz8_v1": {
+      "name": "Right Shift Stage, Zero Fill (8)",
+      "description": "Shift stage: OUT = IN shifted right by 8 bits when S = 1, zeros coming in at the top, else IN. The 8 emptied bits are AND gates of IN and S inverted, the other 24 are multiplexer cells.",
+      "labels": {}
+    },
+    "sub_gate_shrz16_v1": {
+      "name": "Right Shift Stage, Zero Fill (16)",
+      "description": "Shift stage: OUT = IN shifted right by 16 bits when S = 1, zeros coming in at the top, else IN. The 16 emptied bits are AND gates of IN and S inverted, the other 16 are multiplexer cells.",
+      "labels": {}
+    },
+    "sub_gate_ao2_v1": {
+      "name": "AND-OR Select Cell (2)",
+      "description": "One-hot select of one bit out of 2: Y = S0·D0 + S1·D1 + ...; 2 AND gates and an OR of 2 inputs.",
+      "labels": {}
+    },
+    "sub_gate_ao3_v1": {
+      "name": "AND-OR Select Cell (3)",
+      "description": "One-hot select of one bit out of 3: Y = S0·D0 + S1·D1 + ...; 3 AND gates and an OR of 3 inputs.",
+      "labels": {}
+    },
+    "sub_gate_ldext_v1": {
+      "name": "Load Extender",
+      "description": "Extends a loaded byte, half word or word to 32 bits as funct3 says: LB / LH copy the sign bit (bit 7 / 15) into the bits above, LBU / LHU put zeros there, LW passes the word. Bits 7:0 pass; above them an AND-OR cell per bit picks D itself (a wide enough load), the byte's sign or the half word's sign (signed loads); none of them gives 0.",
+      "labels": {}
+    },
+    "sub_rv32i_pcu_gate_v1": {
+      "name": "RV32I PCU (gates)",
+      "description": "Gate-level program counter, the same pins as the RTL PCU: the PC is a 32-bit register of D flip-flops (RUN = 0 holds it, RST clears it), PC + 4 a chain of half adders, PC + imm a 32-bit ripple-carry adder, and two 32-bit 2:1 multiplexers pick the next PC: PC + 4, PC + imm for a taken branch or JAL, or the ALU result with bit 0 cleared for JALR.",
+      "labels": {}
+    },
+    "sub_rv32i_dec_gate_v1": {
+      "name": "RV32I Decoder (gates)",
+      "description": "Gate-level instruction decoder, the same pins as the RTL decoder: a 5-to-32 decoder of opcode[6:2] gives one line per instruction group (LOAD, OP-IMM, AUIPC, STORE, OP, LUI, BRANCH, JALR, JAL, SYSTEM), OR gates join them into the write enables, the operand and write-back selects and the immediate type, and AND gates make the ALU operation (funct3 for OP / OP-IMM, else ADD; bit 30 for SUB / SRA). The register fields are wiring; ECALL / EBREAK raise HALT, FENCE does nothing.",
+      "labels": {}
+    },
+    "sub_rv32i_imm_gate_v1": {
+      "name": "RV32I Immediate (gates)",
+      "description": "Gate-level immediate generator, the same pins as the RTL one: a 3-to-8 decoder turns IMMT into one line per format (I, S, B, U, J), OR gates join the formats that take a bit from the same place, and an AND-OR cell per bit picks it from the instruction. Bits that every format takes from INSTR[31] are its sign; U clears bits 11:0, B and J bit 0.",
+      "labels": {}
+    },
+    "sub_rv32i_bru_gate_v1": {
+      "name": "RV32I Branch Unit (gates)",
+      "description": "Gate-level branch unit, the same pins as the RTL one: an equality comparator of rs1 and rs2, a 32-bit subtractor rs1 - rs2 and the less-than of its difference (unsigned when funct3[1] = 1: BLTU / BGEU). funct3[2] picks less-than or equality, funct3[0] inverts the answer (BNE, BGE, BGEU), and TAKEN = BRANCH and the condition. The subtractor's SUB is BRANCH: it subtracts whenever its answer counts.",
+      "labels": {}
+    },
+    "sub_rv32i_lsu_gate_v1": {
+      "name": "RV32I Load / Store Unit (gates)",
+      "description": "Gate-level load / store unit, the same pins as the RTL one: two left shift stages (by 8 and 16 bits, as ADDR[0] and ADDR[1] say) move the store data to the byte lane of the address, gates on a 2-to-4 decoder of the lane make the byte enables (SB: one, SH: two, SW: four), two right shift stages move the loaded word back and the load extender sign- or zero-extends it (LB / LH / LW / LBU / LHU).",
+      "labels": {}
+    },
+    "sub_rv32i_bus_gate_v1": {
+      "name": "RV32I Bus Decoder (gates)",
+      "description": "Gate-level address decoder, the same pins as the RTL one: RAM is selected when ADDR[31:28] = 0001 (0x1000_0000), MMIO when it is 1111 (0xF000_0000), an AND gate of the four region bits or their inverses each; RAMWE and MMIOWE add MEMW. MMIOREG is address bits 6:2 (32 registers).",
       "labels": {}
     }
   }

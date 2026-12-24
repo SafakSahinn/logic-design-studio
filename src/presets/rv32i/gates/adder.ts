@@ -1,6 +1,6 @@
 // Adders of the gate library: the half and the full adder of gates, an 8-bit ripple-carry slice of eight full adders,
-// a controlled inverter (XOR of each bit with one control) and the 32-bit adder / subtractor of the inverter on B and
-// four slices (carry in = SUB, so A - B = A + ~B + 1).
+// a controlled inverter (XOR of each bit with one control), the 32-bit adder / subtractor of the inverter on B and
+// four slices (carry in = SUB, so A - B = A + ~B + 1), and the PC + 4 incrementer (an inverter and half adders).
 import type { CustomSubcircuit } from '../../../types/circuit';
 import type { Pin } from '../sheet';
 import { bitsOf, busOf, fieldsOf, GATE_COLORS, gateIc, joinFields, place } from './lib';
@@ -72,6 +72,38 @@ export function adder8(): CustomSubcircuit {
       s.col(3);
       s.output('S', busOf(s, sum, 'S'), 8, 4);
       s.output('CO', c, 1, 4);
+    },
+  );
+}
+
+/**
+ * INC4: Y = A + 4 (the program counter's PC + 4): bits 1:0 pass, bit 2 is inverted (adding 1 there; its carry out is
+ * A[2]) and a chain of half adders carries into bits 3..31. No constant inside: the 1 added is the inverter.
+ */
+export function increment4(): CustomSubcircuit {
+  const ha = halfAdder();
+  return gateIc(
+    {
+      name: 'inc4',
+      title: 'Add-4 Incrementer',
+      chipCode: 'INC4',
+      description: 'Y = A + 4 (PC + 4): bits 1 and 0 pass unchanged, bit 2 is inverted (that is adding 1 there, with A[2] as the carry out), and a chain of 29 half adders carries into bits 3 to 31.',
+      color: GATE_COLORS.arith,
+    },
+    (s) => {
+      const A = s.input('A', 32);
+      s.col(1);
+      const a = bitsOf(s, A, 32, 'A bits');
+      s.col(2);
+      const y: Pin[] = [a[0], a[1], s.not(a[2])];
+      let c = a[2];
+      for (let i = 3; i < 32; i++) {
+        const out = place(s, ha, `HA${i}`, `ha${i}`, { A: a[i], B: c });
+        y.push(out('S'));
+        c = out('C');
+      }
+      s.col(3);
+      s.output('Y', busOf(s, y, 'Y'), 32, 4);
     },
   );
 }

@@ -674,8 +674,13 @@
       "labels": {}
     },
     "rv32i_gate_template": {
-      "name": "RV32I İşlemci, Kapı Düzeyinde ALU ve Yazmaçlar (v3 önizleme)",
-      "description": "ALU'su ve yazmaç dosyası yalnızca mantık kapıları ve D flip-floplardan kurulmuş RV32I işlemci şablonu (v3 kapı düzeyi önizlemesi): şablonla aynı üst düzey, uçlar ve programlar. ALU'yu ya da yazmaç dosyasını açıp düzey düzey inin: ALU -> toplayıcı / çıkarıcı -> 8 bitlik dilim -> tam toplayıcı -> kapılar; yazmaç dosyası -> 32 bitlik yazmaç -> 8 bitlik yazmaç -> D flip-floplar ve okuma kapılarının kod çözücüleri ile seçicileri. Şablonun tanıtım programını döngü içinde çalıştırır (göstergede ve TTY'de Fibonacci sayıları, tekrar tekrar); RTL şablondan yavaştır: her saat çevriminde binlerce kapı anahtarlanır.",
+      "name": "Kapı Düzeyinde RV32I İşlemci (v3 önizleme)",
+      "description": "Sekiz birim yongasının hepsi yalnızca mantık kapıları ve D flip-floplardan kurulmuş RV32I işlemci şablonu (v3 kapı düzeyi önizlemesi): program sayacı, komut çözücü, sabit üreteci, yazmaç dosyası, ALU, dal birimi, yükleme / saklama birimi ve adres çözücü; şablonla aynı üst düzey, uçlar ve programlar. Herhangi bir birimi açıp düzey düzey inin; örneğin ALU -> toplayıcı / çıkarıcı -> 8 bitlik dilim -> tam toplayıcı -> kapılar, yazmaç dosyası -> 32 bitlik yazmaç -> D flip-floplar, program sayacı -> PC + 4 artırıcı -> yarım toplayıcılar. Bellekler, G/Ç ve üst sayfadaki çoklayıcılar standart parça olarak kalır. Şablonun tanıtım programını döngü içinde çalıştırır (göstergede ve TTY'de Fibonacci sayıları, tekrar tekrar); RTL şablondan yavaştır: her saat çevriminde binlerce kapı anahtarlanır.",
+      "labels": {}
+    },
+    "rv32i_gate_game": {
+      "name": "Kapı Düzeyinde RV32I Oyun Konsolu (v3 önizleme)",
+      "description": "İşlemcisinin sekiz birim yongasının hepsi yalnızca mantık kapıları ve D flip-floplardan kurulmuş RV32I Oyun Konsolu; kapı düzeyindeki işlemci hazır devresiyle aynı. Ekran, joystick, düğmeler ve buzzer konsoldaki gibi. ROM'unda Yılan ile açılır: kendiliğinden başlar; düğmelerle ya da joystick ile yönlendirin, GAME OVER'dan sonra yeni oyun için A'ya basın. Diğer oyunlar konsoldaki gibi C / C++ program penceresinden yüklenir. Her saat çevriminde binlerce kapı anahtarlandığı için RTL konsoldan birkaç kat yavaş çalışır; Yılan yine rahat oynanır.",
       "labels": {}
     },
     "gate_alu_bench": {
@@ -938,6 +943,76 @@
     "sub_gate_eq32_v1": {
       "name": "32 Bitlik Eşitlik Karşılaştırıcı",
       "description": "32 bitlik A ve B sözcükleri eşitken EQ = 1: her bit için bir XOR farklı bitleri verir, 32'sinin NOR'u hiçbiri farklı değilken 1'dir.",
+      "labels": {}
+    },
+    "sub_gate_inc4_v1": {
+      "name": "4 Ekleyen Artırıcı",
+      "description": "Y = A + 4 (PC + 4): 1. ve 0. bitler değişmeden geçer, 2. bit terslenir (orada 1 eklemek budur; çıkış eldesi A[2]'dir) ve 29 yarım toplayıcıdan bir zincir eldeyi 3. bitten 31. bite taşır.",
+      "labels": {}
+    },
+    "sub_gate_shl8_v1": {
+      "name": "Sola Kaydırma Aşaması, Sıfır Dolgulu (8)",
+      "description": "Kaydırma aşaması: S = 1 iken OUT = IN'in 8 bit sola kaydırılmışı (alttan sıfır girer), değilse IN. Boşalan 8 bit IN ile terslenmiş S'nin AND kapılarıdır, diğer 24'ü çoklayıcı hücresidir.",
+      "labels": {}
+    },
+    "sub_gate_shl16_v1": {
+      "name": "Sola Kaydırma Aşaması, Sıfır Dolgulu (16)",
+      "description": "Kaydırma aşaması: S = 1 iken OUT = IN'in 16 bit sola kaydırılmışı (alttan sıfır girer), değilse IN. Boşalan 16 bit IN ile terslenmiş S'nin AND kapılarıdır, diğer 16'sı çoklayıcı hücresidir.",
+      "labels": {}
+    },
+    "sub_gate_shrz8_v1": {
+      "name": "Sağa Kaydırma Aşaması, Sıfır Dolgulu (8)",
+      "description": "Kaydırma aşaması: S = 1 iken OUT = IN'in 8 bit sağa kaydırılmışı (üstten sıfır girer), değilse IN. Boşalan 8 bit IN ile terslenmiş S'nin AND kapılarıdır, diğer 24'ü çoklayıcı hücresidir.",
+      "labels": {}
+    },
+    "sub_gate_shrz16_v1": {
+      "name": "Sağa Kaydırma Aşaması, Sıfır Dolgulu (16)",
+      "description": "Kaydırma aşaması: S = 1 iken OUT = IN'in 16 bit sağa kaydırılmışı (üstten sıfır girer), değilse IN. Boşalan 16 bit IN ile terslenmiş S'nin AND kapılarıdır, diğer 16'sı çoklayıcı hücresidir.",
+      "labels": {}
+    },
+    "sub_gate_ao2_v1": {
+      "name": "AND-OR Seçim Hücresi (2)",
+      "description": "2 bitten birinin tek-sıcak seçimi: Y = S0·D0 + S1·D1 + ...; 2 AND kapısı ve 2 girişli bir OR.",
+      "labels": {}
+    },
+    "sub_gate_ao3_v1": {
+      "name": "AND-OR Seçim Hücresi (3)",
+      "description": "3 bitten birinin tek-sıcak seçimi: Y = S0·D0 + S1·D1 + ...; 3 AND kapısı ve 3 girişli bir OR.",
+      "labels": {}
+    },
+    "sub_gate_ldext_v1": {
+      "name": "Yükleme Genişletici",
+      "description": "Okunan baytı, yarım sözcüğü ya da sözcüğü funct3'e göre 32 bite genişletir: LB / LH işaret bitini (7. / 15. bit) üstteki bitlere kopyalar, LBU / LHU oraya sıfır koyar, LW sözcüğü olduğu gibi geçirir. 7:0 bitleri geçer; üstlerinde her bit için bir AND-OR hücresi D'nin kendisini (yeterince geniş bir yükleme), baytın işaretini ya da yarım sözcüğün işaretini (işaretli yüklemeler) seçer; hiçbiri seçilmezse 0.",
+      "labels": {}
+    },
+    "sub_rv32i_pcu_gate_v1": {
+      "name": "RV32I Program Sayacı (kapılar)",
+      "description": "Kapı düzeyinde program sayacı, RTL olanla aynı uçlar: PC, D flip-floplardan 32 bitlik bir yazmaçtır (RUN = 0 onu tutar, RST siler); PC + 4 bir yarım toplayıcı zinciri, PC + imm 32 bitlik dalgalı elde toplayıcıdır; iki adet 32 bitlik 2:1 çoklayıcı sonraki PC'yi seçer: PC + 4; alınan dal ya da JAL için PC + imm; JALR için 0. biti silinmiş ALU sonucu.",
+      "labels": {}
+    },
+    "sub_rv32i_dec_gate_v1": {
+      "name": "RV32I Komut Çözücü (kapılar)",
+      "description": "Kapı düzeyinde komut çözücü, RTL olanla aynı uçlar: opcode[6:2]'nin 5'ten 32'ye kod çözücüsü her komut grubu için bir hat verir (LOAD, OP-IMM, AUIPC, STORE, OP, LUI, BRANCH, JALR, JAL, SYSTEM); OR kapıları bunları yazma izinlerine, işlenen ve geri yazma seçimlerine ve sabit türüne birleştirir; AND kapıları ALU işlemini kurar (OP / OP-IMM için funct3, değilse ADD; SUB / SRA için 30. bit). Yazmaç alanları yalnızca kablolamadır; ECALL / EBREAK HALT'ı kurar, FENCE hiçbir şey yapmaz.",
+      "labels": {}
+    },
+    "sub_rv32i_imm_gate_v1": {
+      "name": "RV32I Sabit Üreteci (kapılar)",
+      "description": "Kapı düzeyinde sabit üreteci, RTL olanla aynı uçlar: 3'ten 8'e kod çözücü IMMT'yi her biçim için bir hatta çevirir (I, S, B, U, J), OR kapıları bir biti aynı yerden alan biçimleri birleştirir ve her bit için bir AND-OR hücresi o biti komuttan seçer. Her biçimin INSTR[31]'den aldığı bitler işarettir; U 11:0 bitlerini, B ve J 0. biti siler.",
+      "labels": {}
+    },
+    "sub_rv32i_bru_gate_v1": {
+      "name": "RV32I Dal Birimi (kapılar)",
+      "description": "Kapı düzeyinde dal birimi, RTL olanla aynı uçlar: rs1 ile rs2'nin eşitlik karşılaştırıcısı, 32 bitlik bir rs1 - rs2 çıkarıcısı ve farkından küçüktür (funct3[1] = 1 iken işaretsiz: BLTU / BGEU). funct3[2] küçüktür ile eşitlik arasında seçer, funct3[0] cevabı tersler (BNE, BGE, BGEU); TAKEN = BRANCH ve koşul. Çıkarıcının SUB girişi BRANCH'tir: cevabı önemli olduğunda hep çıkarır.",
+      "labels": {}
+    },
+    "sub_rv32i_lsu_gate_v1": {
+      "name": "RV32I Yükleme / Saklama Birimi (kapılar)",
+      "description": "Kapı düzeyinde yükleme / saklama birimi, RTL olanla aynı uçlar: iki sola kaydırma aşaması (ADDR[0] ve ADDR[1]'e göre 8 ve 16 bit) saklanacak veriyi adresin bayt şeridine taşır; şeridin 2'den 4'e kod çözücüsü üzerindeki kapılar bayt izinlerini kurar (SB: bir, SH: iki, SW: dört); iki sağa kaydırma aşaması okunan sözcüğü geri taşır ve yükleme genişletici onu işaretli ya da işaretsiz genişletir (LB / LH / LW / LBU / LHU).",
+      "labels": {}
+    },
+    "sub_rv32i_bus_gate_v1": {
+      "name": "RV32I Adres Çözücü (kapılar)",
+      "description": "Kapı düzeyinde adres çözücü, RTL olanla aynı uçlar: ADDR[31:28] = 0001 iken RAM (0x1000_0000), 1111 iken MMIO (0xF000_0000) seçilir; her biri dört bölge bitinin ya da terslerinin bir AND kapısıdır; RAMWE ile MMIOWE'ye MEMW eklenir. MMIOREG adres bitleri 6:2'dir (32 yazmaç).",
       "labels": {}
     }
   }

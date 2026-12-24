@@ -17,13 +17,16 @@ import { configureVideoPins } from '../../parts/rgbVideo/model';
 import { configureG3d } from '../../parts/graphics3d/model';
 import { configureIo5Pins } from '../../parts/shared/io5';
 import type { Pin, Sheet } from './sheet';
-import { buildRv32iTemplate, type Rv32iTemplate, type Rv32iTemplateIo } from './template';
+import { buildRv32iTemplate, type Rv32iTemplate, type Rv32iTemplateIo, type Rv32iTemplateOptions } from './template';
 import { RV32I_GAME_G3D, RV32I_GAME_JOY_BITS, RV32I_GAME_LABELS, RV32I_GAME_MMIO, RV32I_GAME_SCREEN } from './memoryMap';
 import { RV32I_DEMO_WORDS } from './demo';
 
-/** The game circuit with `program` in the ROM and `data` in the RAM (default: the template's demo) */
-export function rv32iGame(program: readonly number[] = RV32I_DEMO_WORDS, data: readonly number[] = []): Rv32iTemplate {
-  return buildRv32iTemplate(program, data, addGameIo);
+/**
+ * The game circuit with `program` in the ROM and `data` in the RAM (default: the template's demo); `options` as the
+ * template takes them (the gate-level console: its unit ICs)
+ */
+export function rv32iGame(program: readonly number[] = RV32I_DEMO_WORDS, data: readonly number[] = [], options: Rv32iTemplateOptions = {}): Rv32iTemplate {
+  return buildRv32iTemplate(program, data, addGameIo, options);
 }
 
 /** The game console's own I/O on the template's sheet (a variant with more parts calls it from its own `extend`) */

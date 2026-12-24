@@ -1,10 +1,11 @@
 // The barrel shifter of the gate library: a stage shifts a word right by 2^k bits or not (32 multiplexer cells, the
 // bits shifted in are FILL), a reverser turns a word end for end or not, and the 32-bit shifter is five stages
-// between two reversers: a left shift is a right shift of the reversed word, reversed back.
+// between two reversers: a left shift is a right shift of the reversed word, reversed back. Zero-fill stages (left
+// and right, no FILL input) move bytes for the load / store unit.
 import type { CustomSubcircuit } from '../../../types/circuit';
 import type { Pin } from '../sheet';
 import { bitsOf, busOf, GATE_COLORS, gateIc, place } from './lib';
-import { mux2Cells } from './mux';
+import { mux2Cell, mux2Cells } from './mux';
 
 /** SHR stage k: OUT = S ? IN >> 2^k (FILL shifted in) : IN */
 export function shiftStage(k: number): CustomSubcircuit {
@@ -25,6 +26,40 @@ export function shiftStage(k: number): CustomSubcircuit {
       const v = bitsOf(s, IN, 32, 'IN bits');
       s.col(2);
       const y = mux2Cells(s, sel, v, v.map((_, i) => (i + d < 32 ? v[i + d] : fill)));
+      s.col(3);
+      s.output('OUT', busOf(s, y, 'OUT'), 32, 4);
+    },
+  );
+}
+
+/**
+ * SHL / SHRZ stage k: OUT = S ? IN shifted left (SHL) or right (SHRZ) by 2^k with zeros coming in : IN. The 2^k bits
+ * a shift empties are an AND of IN with S inverted (no constant 0 inside: the stage stays pure); the others are
+ * multiplexer cells. The load / store unit's byte lanes use them (8 and 16 bits).
+ */
+export function zeroShiftStage(k: number, left: boolean): CustomSubcircuit {
+  const d = 1 << k;
+  const cell = mux2Cell();
+  return gateIc(
+    {
+      name: left ? `shl${d}` : `shrz${d}`,
+      title: `${left ? 'Left' : 'Right'} Shift Stage, Zero Fill (${d})`,
+      chipCode: left ? `SHL${d}` : `SHRZ${d}`,
+      description: `Shift stage: OUT = IN shifted ${left ? 'left' : 'right'} by ${d} bit${d > 1 ? 's' : ''} when S = 1, zeros coming in at the ${left ? 'bottom' : 'top'}, else IN. The ${d} emptied bit${d > 1 ? 's are AND gates' : ' is an AND gate'} of IN and S inverted, the other ${32 - d} are multiplexer cells.`,
+      color: GATE_COLORS.shift,
+    },
+    (s) => {
+      const IN = s.input('IN', 32);
+      const sel = s.input('S');
+      s.col(1);
+      const v = bitsOf(s, IN, 32, 'IN bits');
+      s.col(2);
+      const nsel = s.not(sel);
+      const y = v.map((vi, i) => {
+        const from = left ? i - d : i + d;
+        if (from < 0 || from > 31) return s.gate('and', [nsel, vi], 1, [], `${i}`);
+        return place(s, cell, `Y${i}`, `y${i}`, { D0: vi, D1: v[from], S: sel, SN: nsel })('Y');
+      });
       s.col(3);
       s.output('OUT', busOf(s, y, 'OUT'), 32, 4);
     },

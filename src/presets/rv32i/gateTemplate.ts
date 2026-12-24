@@ -1,14 +1,19 @@
-// The v3 gate-level presets (preview, docs/design/v3-gate-level-rv32i.md phase 2): the RV32I template with its ALU
-// and register file at gate level (gates/: the same ports as the RTL units, so the top level is the template's own),
-// the gate-level ALU on a bench of switches and hex digits, and a sheet with every IC of the gate library to open.
+// The v3 gate-level presets (preview, docs/design/v3-gate-level-rv32i.md phases 2 and 3): the RV32I template with all
+// eight unit ICs at gate level (gates/: the same ports as the RTL units, so the top level is the template's own), the
+// game console with them (opening with Snake), the gate-level ALU on a bench of switches and hex digits, and a sheet
+// with every IC of the gate library to open.
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../types/circuit';
 import { configureIo } from '../../utils/circuitEngine';
 import { Sheet } from './sheet';
 import { buildRv32iTemplate, type Rv32iTemplate } from './template';
 import { RV32I_DEMO_WORDS } from './demo';
+import { rv32iGame } from './game';
+import { GATE_GAME_IMAGE } from './gateGameImage';
+import { withProgramImage } from './programImage';
 import { allGateIcs, RV32I_GATE_IC_IDS, rv32iGateUnits } from './gates';
 
 export const RV32I_GATE_TEMPLATE_PRESET_ID = 'rv32i_gate_template';
+export const RV32I_GATE_GAME_PRESET_ID = 'rv32i_gate_game';
 
 /** The demo's EXIT store (sw zero, 16(s0)): the core halts */
 const DEMO_EXIT = 0x00042823;
@@ -20,10 +25,24 @@ const jump = (offset: number): number => {
 /** The template's demo in a loop (its EXIT store becomes j _start), so the slow gate-level preview keeps running */
 export const RV32I_GATE_DEMO_WORDS: readonly number[] = RV32I_DEMO_WORDS.map((w, i) => (w === DEMO_EXIT ? jump(-4 * i) : w));
 
-/** The RV32I template with the gate-level ALU and register file */
+/** The unit ICs at gate level and the library they hold, as the template's options take them */
+const gateUnits = () => ({ units: { defs: rv32iGateUnits(), library: allGateIcs() } });
+
+/** The RV32I template with every unit IC at gate level */
 export function rv32iGateTemplate(program: readonly number[] = RV32I_GATE_DEMO_WORDS, data: readonly number[] = []): Rv32iTemplate {
-  return buildRv32iTemplate(program, data, undefined, { units: { defs: rv32iGateUnits(), library: allGateIcs() } });
+  return buildRv32iTemplate(program, data, undefined, gateUnits());
 }
+
+/**
+ * The RV32I Game Console with every unit IC at gate level: its games load from the C / C++ program window as on the
+ * console (the same top level and I/O), and run slower
+ */
+export function rv32iGateGame(program: readonly number[] = RV32I_DEMO_WORDS, data: readonly number[] = []): Rv32iTemplate {
+  return rv32iGame(program, data, gateUnits());
+}
+
+/** The gate-level game console as its preset opens: Snake in the ROM (gateGameImage.ts) */
+export const rv32iGateGamePreset = (): Rv32iTemplate => withProgramImage(rv32iGateGame(), GATE_GAME_IMAGE);
 
 interface Preset {
   components: CircuitComponentInstance[];

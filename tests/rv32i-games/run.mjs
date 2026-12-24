@@ -24,6 +24,9 @@ all.push('periphTiles', 'periphVga', 'periphUart', 'periphImages', 'periphAllChi
 // Color Blocks on the tile and sprite chip (colorBlocks.ts)
 all.unshift('colorBlocks');
 all.push('colorBlocksImage');
+// the v3 gate-level game console (gateGame.ts)
+all.unshift('gateSnake');
+all.push('gateGameImage');
 const only = process.env.RV32I_GAMES_ONLY ? process.env.RV32I_GAMES_ONLY.split(',') : all;
 const jobs = all.filter((j) => only.includes(j));
 
