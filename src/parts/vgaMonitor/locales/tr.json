@@ -3,7 +3,7 @@
     "name": "VGA Monitör",
     "toolbox": "VGA Monitör",
     "badge": "VGA",
-    "description": "VGA kablosunun ucundaki monitör: yalnız HS, VS ve R / G / B renklerini alır, her piksel saatinde (CLK) bir kez örnekler ve görüntüyü gerçek bir monitör gibi sinyallerden yeniden kurar. Eşzamanlama kutbunu kendisi bulur, satır başına saati (HS'den HS'ye) ve kare başına satırı (VS'den VS'ye) ölçer, iki kararlı kareden sonra kilitlenir ve tanıdığı kipi gösterir. Tanımadığı zamanlama \"aralık dışı\", kesilen sinyal \"sinyal yok\" olur; değişen zamanlama ise yeniden kilitlenene kadar görüntüyü kaydırır. Sinyal görünümü boşluklar ve darbeler dahil karenin tamamını gösterir, böylece görünen resmin nerede durduğunu görürsünüz."
+    "description": "VGA kablosunun ucundaki monitör: yalnız HS, VS ve R / G / B renklerini alır, her piksel saatinde (CLK) bir kez örnekler ve görüntüyü gerçek bir monitör gibi sinyallerden yeniden kurar. Eşzamanlama kutbunu kendisi bulur, satır başına saati (HS'den HS'ye) ve kare başına satırı (VS'den VS'ye) ölçer, tanıdığı bir kipe tek temiz karede (bilinmeyen zamanlamaya iki kararlı karede) kilitlenir ve o kipi gösterir; algılarken ölçtüğü kareyi soluk olarak çizmeye başlar. Tanımadığı zamanlama \"aralık dışı\", kesilen sinyal \"sinyal yok\" olur; değişen zamanlama ise yeniden kilitlenene kadar görüntüyü kaydırır. Sinyal görünümü boşluklar ve darbeler dahil karenin tamamını gösterir, böylece görünen resmin nerede durduğunu görürsünüz."
   },
   "attributes": {
     "vgaMonView": {

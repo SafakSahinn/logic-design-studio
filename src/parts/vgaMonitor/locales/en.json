@@ -3,7 +3,7 @@
     "name": "VGA Monitor",
     "toolbox": "VGA Monitor",
     "badge": "VGA",
-    "description": "A monitor on a VGA cable: it gets nothing but HS, VS and the colours R / G / B, sampled once per pixel clock (CLK), and rebuilds the picture from the signals as a real monitor does. It finds the sync polarity itself, measures the clocks per line (HS to HS) and the lines per frame (VS to VS), locks after two stable frames and shows the mode it recognised. A timing it does not know is \"out of range\", a signal that stops is \"no signal\", a timing that changes makes the picture roll until it locks again. The signal view shows the whole frame, porches and sync pulses too, so you can see where the visible picture sits."
+    "description": "A monitor on a VGA cable: it gets nothing but HS, VS and the colours R / G / B, sampled once per pixel clock (CLK), and rebuilds the picture from the signals as a real monitor does. It finds the sync polarity itself, measures the clocks per line (HS to HS) and the lines per frame (VS to VS), locks on a mode it knows after one clean frame (an unknown timing after two stable frames) and shows that mode; while it is still detecting it already draws the frame it measures, dimmed. A timing it does not know is \"out of range\", a signal that stops is \"no signal\", a timing that changes makes the picture roll until it locks again. The signal view shows the whole frame, porches and sync pulses too, so you can see where the visible picture sits."
   },
   "attributes": {
     "vgaMonView": {

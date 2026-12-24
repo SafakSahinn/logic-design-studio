@@ -6,13 +6,20 @@
 //     work, as on a real multisync monitor. The leading edge of a pulse (into the active level) is the sync event.
 //   - Measuring: clocks from one HS edge to the next is the line length, HS edges from one VS edge to the next the
 //     frame's line count. A frame whose lines were all as long as the last one and whose line count repeats is stable.
-//   - Locking: two stable measurements in a row (the frame after a change) lock the monitor on that timing. A timing of
-//     the mode table (vgaTiming/modes.ts) is shown as that mode; any other is "out of range" (its signal view still
-//     shows it). A line or a frame of another length unlocks it at once.
+//   - Polarity as soon as it is certain: the first run of a level is cut short by power on, so it is only a lower bound.
+//     When the first whole pulse ends shorter than that, it was the pulse: its leading edge (already passed) was the
+//     frame start, and the lines since then count from it. A frame is measured one frame after power on, not two.
+//   - Locking: a clean frame (every line as long as the one before) whose timing is in the mode table
+//     (vgaTiming/modes.ts) locks at once and is shown as that mode, as a monitor's mode table locks a standard mode
+//     quickly. Any other timing needs two stable measurements in a row and is then "out of range" (its signal view
+//     still shows it). A line or a frame of another length unlocks it at once.
+//   - Detecting: before the first lock the frame being measured is drawn already, with the line length measured and the
+//     lines counted from the frame start, so the picture builds up while the OSD still says it is detecting; locking
+//     on that timing keeps it.
 //   - The beam: locked, it follows the sync edges (a line starts at each HS edge, a frame at each VS edge). Unlocked
 //     after a lock, it runs on by itself with the old line length and line count, ignoring the sync edges, as a CRT's
 //     sweep oscillators do: a signal of another timing then rolls and tears across the screen until the monitor locks
-//     on it (after two stable frames).
+//     on it (after one clean frame of a known mode, two of an unknown one).
 //   - No signal: HS has not changed for NO_SIGNAL_CLOCKS clocks (or never did): the monitor forgets the timing and
 //     blanks the screen.
 // The raster is every sample of a frame, sync and porches included (stride = line length, from the HS edge), each a
@@ -21,7 +28,7 @@
 // whole raster with the pulses tinted.
 import type { CircuitComponentInstance, CircuitPin } from '../../types/circuit';
 import { pinWithWidth } from '../shared/widePin';
-import { VGA_H_TOTAL_MAX, VGA_V_TOTAL_MAX, vgaMode, vgaModeOfTotals } from '../vgaTiming/modes';
+import { VGA_H_TOTAL_MAX, VGA_MODES, VGA_V_TOTAL_MAX, hTotalOf, timingOfMode, vgaMode, vgaModeOfTotals, type VgaMode } from '../vgaTiming/modes';
 
 export const MON_NO_SIGNAL = 0;
 export const MON_SEARCHING = 1;
@@ -60,6 +67,10 @@ export interface MonRun {
   lastFrame: number;
   /** Stable frames in a row (see the top of this file) */
   frameOk: number;
+  /** HS edges since the last VS level change (for the frame start found after the pulse, see the top of this file) */
+  vEdgeLines: number;
+  /** Line length the picture is drawn with while detecting (0: none) */
+  pvL: number;
   /** MON_NO_SIGNAL .. MON_OUT_OF_RANGE */
   status: number;
   /** Timing locked on (also kept while unlocked: the beam runs on with it): line length, line count, mode id ('' none) */
@@ -89,6 +100,8 @@ export const MON_POWER_ON: MonRun = Object.freeze({
   lines: -1,
   lastFrame: 0,
   frameOk: 0,
+  vEdgeLines: 0,
+  pvL: 0,
   status: MON_NO_SIGNAL,
   lockL: 0,
   lockF: 0,
@@ -130,21 +143,30 @@ export function monSample(run: MonRun | undefined, hs: number, vs: number, rgb: 
   } else if (r.hRun < RUN_CAP) r.hRun++;
   // ---- VS: the same in clocks
   let vsEdge = false;
+  let vsChange = false;
+  /** The VS edge was found late (the pulse just ended): the lines since it, -1 none */
+  let vsLate = -1;
   if (r.vs < 0) {
     r.vs = vs;
     r.vRun = 1;
   } else if (vs !== r.vs) {
+    const known = r.vHi > 0 && r.vLo > 0;
+    const ended = r.vs;
     if (r.vs === 1) r.vHi = r.vRun;
     else r.vLo = r.vRun;
     r.vs = vs;
     r.vRun = 1;
-    vsEdge = vs === activeLevel(r.vHi, r.vLo);
+    vsChange = true;
+    const act = activeLevel(r.vHi, r.vLo);
+    vsEdge = vs === act;
+    // polarity just found, and the run that ended (whole, shorter than the cut first one) was the pulse
+    if (!known && act >= 0 && act === ended) vsLate = 0;
   } else if (r.vRun < RUN_CAP) r.vRun++;
 
   // ---- No signal: HS stands still
   if (r.hRun > NO_SIGNAL_CLOCKS) {
     if (r.status !== MON_NO_SIGNAL || r.lastLine !== 0 || r.lineLen !== -1) {
-      Object.assign(r, { lineLen: -1, lastLine: 0, lineVar: false, lines: -1, lastFrame: 0, frameOk: 0, status: MON_NO_SIGNAL, lockL: 0, lockF: 0, mode: '', bx: 0, by: 0 });
+      Object.assign(r, { lineLen: -1, lastLine: 0, lineVar: false, lines: -1, lastFrame: 0, frameOk: 0, pvL: 0, status: MON_NO_SIGNAL, lockL: 0, lockF: 0, mode: '', bx: 0, by: 0 });
       raster.clear();
     }
     r.hRun = NO_SIGNAL_CLOCKS + 1;
@@ -164,6 +186,7 @@ export function monSample(run: MonRun | undefined, hs: number, vs: number, rgb: 
     }
     r.lineLen = 0;
     if (r.lines >= 0) r.lines++;
+    if (r.vEdgeLines < RUN_CAP) r.vEdgeLines++;
     if (r.lines > V_LOST_LINES) {
       r.lines = -1;
       r.lastFrame = 0;
@@ -172,28 +195,37 @@ export function monSample(run: MonRun | undefined, hs: number, vs: number, rgb: 
     }
   }
   // ---- Frame measurement and locking on the VS edge
+  if (vsLate >= 0) {
+    vsLate = r.vEdgeLines;
+    vsEdge = true;
+  }
+  if (vsChange) r.vEdgeLines = 0;
   let lockedNow = false;
   if (vsEdge) {
+    const late = Math.max(0, vsLate);
     if (r.lines >= 0) {
-      const good = !r.lineVar && r.lastLine > 0 && r.lines === r.lastFrame;
+      const measured = r.lines - late;
+      const clean = !r.lineVar && r.lastLine > 0;
+      const good = clean && measured === r.lastFrame;
       r.frameOk = good ? r.frameOk + 1 : 0;
-      r.lastFrame = r.lines;
+      r.lastFrame = measured;
       const wasSynced = r.status === MON_LOCKED || r.status === MON_OUT_OF_RANGE;
-      if (r.frameOk >= 1) {
-        if (!wasSynced) {
-          const L = r.lastLine;
-          const F = r.lastFrame;
-          const hPol = Math.max(0, activeLevel(r.hHi, r.hLo));
-          const vPol = Math.max(0, activeLevel(r.vHi, r.vLo));
-          const m = vgaModeOfTotals(L, F, hPol, vPol);
-          if (L !== r.lockL || F !== r.lockF) raster.clear();
-          Object.assign(r, { status: m ? MON_LOCKED : MON_OUT_OF_RANGE, lockL: L, lockF: F, mode: m?.id ?? '', hPol, vPol });
-          lockedNow = true;
-        }
-      } else if (wasSynced && r.lines !== r.lockF) r.status = MON_SEARCHING;
+      const hPol = Math.max(0, activeLevel(r.hHi, r.hLo));
+      const vPol = Math.max(0, activeLevel(r.vHi, r.vLo));
+      const m = clean ? vgaModeOfTotals(r.lastLine, measured, hPol, vPol) : undefined;
+      if (wasSynced) {
+        if (measured !== r.lockF) r.status = MON_SEARCHING;
+      } else if (r.frameOk >= 1 || m) {
+        const L = r.lastLine;
+        const F = measured;
+        // the picture drawn while detecting is already this timing's
+        if ((L !== r.lockL || F !== r.lockF) && !(r.lockL === 0 && r.pvL === L)) raster.clear();
+        Object.assign(r, { status: m ? MON_LOCKED : MON_OUT_OF_RANGE, lockL: L, lockF: F, mode: m?.id ?? '', hPol, vPol, pvL: 0 });
+        lockedNow = true;
+      }
     }
     r.lineVar = false;
-    r.lines = 0;
+    r.lines = late;
   }
 
   // ---- The beam
@@ -227,9 +259,15 @@ export function monSample(run: MonRun | undefined, hs: number, vs: number, rgb: 
     }
     if (r.by >= F) r.by = 0;
   }
-  if (L > 0 && r.status !== MON_NO_SIGNAL && L <= VGA_H_TOTAL_MAX && r.bx < L && r.by < F) {
-    const flags = (hs === activeLevel(r.hHi, r.hLo) ? HS_FLAG : 0) | (vs === activeLevel(r.vHi, r.vLo) ? VS_FLAG : 0);
-    raster.write(r.by * L + r.bx, (rgb & 0xffffff) | flags);
+  const flags = () => (hs === activeLevel(r.hHi, r.hLo) ? HS_FLAG : 0) | (vs === activeLevel(r.vHi, r.vLo) ? VS_FLAG : 0);
+  if (L > 0 && r.status !== MON_NO_SIGNAL && L <= VGA_H_TOTAL_MAX && r.bx < L && r.by < F) raster.write(r.by * L + r.bx, (rgb & 0xffffff) | flags());
+  else if (L === 0 && r.status === MON_SEARCHING && r.lines >= 0 && r.lastLine > 0 && r.lastLine <= VGA_H_TOTAL_MAX) {
+    // detecting: the frame being measured, with the line length measured, from the frame start on
+    if (r.pvL !== r.lastLine) {
+      raster.clear();
+      r.pvL = r.lastLine;
+    }
+    if (r.lineLen >= 0 && r.lineLen < r.pvL && r.lines < VGA_V_TOTAL_MAX) raster.write(r.lines * r.pvL + r.lineLen, (rgb & 0xffffff) | flags());
   }
   return same(prev, r);
 }
@@ -282,11 +320,26 @@ export function monPartState(cfg: MonConfig, run: MonRun | undefined): MonPartSt
   return s;
 }
 
-/** The visible window of the locked mode in the raster: from sync + back porch on */
+/** The visible window of a mode in the raster: from sync + back porch on */
+export const modeWindow = (m: VgaMode): { x: number; y: number; width: number; height: number } => ({ x: m.h[1] + m.h[2], y: m.v[1] + m.v[2], width: m.width, height: m.height });
+
+/** The visible window of the locked mode in the raster */
 export function monWindow(run: MonRun | undefined): { x: number; y: number; width: number; height: number } | null {
   const m = run?.mode ? vgaMode(run.mode) : undefined;
-  if (!m) return null;
-  return { x: m.h[1] + m.h[2], y: m.v[1] + m.v[2], width: m.width, height: m.height };
+  return m ? modeWindow(m) : null;
+}
+
+/**
+ * While detecting (drawing with pvL): the mode the measurements so far point to. The line length and the polarities
+ * seen, and the line count once a frame was measured; none for a timing outside the table.
+ */
+export function monGuess(run: MonRun | undefined): VgaMode | undefined {
+  if (!run || run.pvL <= 0) return undefined;
+  const hPol = Math.max(0, activeLevel(run.hHi, run.hLo));
+  const vPol = Math.max(0, activeLevel(run.vHi, run.vLo));
+  if (run.lastFrame > 0) return vgaModeOfTotals(run.pvL, run.lastFrame, hPol, vPol);
+  const same = VGA_MODES.filter((m) => hTotalOf(timingOfMode(m)) === run.pvL);
+  return same.find((m) => m.hPol === hPol && m.vPol === vPol) ?? same[0];
 }
 
 // ---- Pins and layout

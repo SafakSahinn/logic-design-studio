@@ -108,7 +108,7 @@
     "gpuLoaded": "RGB Video Ekranı Yüklendi! Hız: {{targetHz}} Hz (Çiziyor 🎨)",
     "tileSpriteLoaded": "Karo ve Nesne Grafik İşlemcisi Yüklendi! Hız: {{targetHz}} Hz (kayan bir deniz kıyısı)",
     "graphics3dLoaded": "3D Grafik Çipi Yüklendi! Hız: {{targetHz}} Hz (Şekiller dönüyor 🧊)",
-    "vgaLoaded": "VGA devresi hızlı modda yüklendi: {{targetHz}} Hz piksel saati; monitör iki kareden sonra kilitlenir 🖥️",
+    "vgaLoaded": "VGA devresi hızlı modda yüklendi: {{targetHz}} Hz piksel saati; resim ilk kareden itibaren belirir, monitör ikinci karede kilitlenir 🖥️",
     "musicLoaded": "Müzik Kiti Yüklendi! Tempo: {{targetHz}} Hz (Çalıyor 🎵)",
     "exampleRunning": "Örnek yüklendi ve çalışıyor: {{targetHz}} Hz saat",
     "exampleLoaded": "Örnek yüklendi: anahtarlarını kullanın",

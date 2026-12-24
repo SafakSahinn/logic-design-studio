@@ -19,6 +19,7 @@ import {
   MON_SEARCHING,
   NO_SIGNAL_CLOCKS,
   configureMon,
+  monGuess,
   monSample,
   monWindow,
   type MonRun,
@@ -109,9 +110,8 @@ function mapRaster() {
   return { px, clears: () => clears, raster: { write: (i: number, v: number) => void px.set(i, v), clear: () => (px.clear(), clears++) } };
 }
 /** Feeds `frames` frames of a timing (colour of each visible pixel from `colour`) into the monitor */
-function feed(run: MonRun | undefined, t: VgaTiming, frames: number, raster = noRaster, colour = (x: number, y: number) => (x * 7 + y * 13) & 0xffffff): MonRun {
-  let x = 0;
-  let y = 0;
+function feed(run: MonRun | undefined, t: VgaTiming, frames: number, raster = noRaster, colour = (x: number, y: number) => (x * 7 + y * 13) & 0xffffff, from = { x: 0, y: 0 }): MonRun {
+  let { x, y } = from;
   let r = run;
   for (let i = 0; i < hTotalOf(t) * vTotalOf(t) * frames; i++) {
     const o = genOutputs(t, x, y);
@@ -129,8 +129,31 @@ for (const id of ['640x480', '320x240', '160x120', '80x60', '40x30', '320x200'])
 }
 {
   const t = timingOfMode(vgaMode('80x60')!);
-  const early = feed(undefined, t, 2);
-  check('monitor not locked after 2 frames', early.status === MON_SEARCHING, String(early.status));
+  // a known mode: the frame start is found when the first pulse ends, one clean frame then locks
+  const early = feed(undefined, t, 1);
+  check('monitor not locked after 1 frame', early.status === MON_SEARCHING, String(early.status));
+  const ras2 = mapRaster();
+  const two = feed(undefined, t, 2, ras2.raster);
+  check('known mode: locked after 2 frames', two.status === MON_LOCKED && two.mode === '80x60', `${two.status} ${two.mode}`);
+  {
+    // detecting: the frame being measured is drawn already (with the measured line length, rows from the frame start)
+    const ras = mapRaster();
+    const half = feed(undefined, t, 1.5, ras.raster);
+    const w = monWindow({ ...half, mode: '80x60' } as MonRun)!;
+    let drawn = 0;
+    for (let x = 0; x < 80; x++) if (((ras.px.get(w.y * 100 + w.x + x) ?? 0) & 0xffffff) === ((x * 7) & 0xffffff)) drawn++;
+    check('detecting: searching, drawn with the measured line length', half.status === MON_SEARCHING && half.lockL === 0 && half.pvL === 100, `${half.status} ${half.pvL}`);
+    check('detecting: the first visible row is drawn in its place', drawn === 80, String(drawn));
+    check('detecting: the picture already points to the mode', monGuess(half)?.id === '80x60');
+  }
+  {
+    // locking on the timing drawn while detecting keeps the picture: right after the lock every pixel is there
+    const w = monWindow(two)!;
+    let bad = 0;
+    for (let y = 0; y < 60; y++)
+      for (let x = 0; x < 80; x++) if (((ras2.px.get((w.y + y) * two.lockL + w.x + x) ?? 0) & 0xffffff) !== ((x * 7 + y * 13) & 0xffffff)) bad++;
+    check('lock keeps the picture drawn while detecting', bad === 0 && ras2.clears() === 1, `${bad} wrong, ${ras2.clears()} clears`);
+  }
   const ras = mapRaster();
   const r = feed(undefined, t, 6, ras.raster);
   const win = monWindow(r)!;
@@ -176,6 +199,33 @@ for (const id of ['640x480', '320x240', '160x120', '80x60', '40x30', '320x200'])
   const odd: VgaTiming = { width: 50, height: 30, hfp: 3, hs: 5, hbp: 4, vfp: 2, vs: 2, vbp: 3, hPol: 0, vPol: 0 };
   const o = feed(undefined, odd, 4);
   check('unknown timing: out of range', o.status === MON_OUT_OF_RANGE && o.lockL === 62 && o.lockF === 37);
+  // power on anywhere in the frame (in the VS pulse too), both polarities: a known mode locks within 2 frames + a
+  // line, and every visible pixel is in its place a frame later
+  {
+    let late = 0;
+    let wrong = 0;
+    for (const pol of [0, 1] as const)
+      for (let y0 = 0; y0 < vTotalOf(t); y0++) {
+        const tp = { ...t, hPol: pol, vPol: pol };
+        const ras = mapRaster();
+        const r2 = feed(undefined, tp, 2 + 1 / vTotalOf(t), ras.raster, undefined, { x: 37, y: y0 });
+        if (r2.status !== MON_LOCKED || r2.mode !== '80x60') late++;
+        const r3 = feed(r2, tp, 1, ras.raster, undefined, { x: 37, y: (y0 + 2 * vTotalOf(t) + 1) % vTotalOf(t) });
+        const w = monWindow(r3);
+        if (!w) {
+          wrong++;
+          continue;
+        }
+        for (let y = 0; y < 60; y++)
+          for (let x = 0; x < 80; x++) if (((ras.px.get((w.y + y) * r3.lockL + w.x + x) ?? 0) & 0xffffff) !== ((x * 7 + y * 13) & 0xffffff)) wrong++;
+      }
+    check('power on at any line, either polarity: locked within 2 frames', late === 0, `${late} late`);
+    check('power on at any line, either polarity: picture in place', wrong === 0, `${wrong} wrong`);
+  }
+  const o2 = feed(undefined, odd, 2);
+  check('unknown timing: two stable frames needed (not locked after 2)', o2.status === MON_SEARCHING && o2.lastFrame === 37, `${o2.status} ${o2.lastFrame}`);
+  const o3 = feed(undefined, odd, 3);
+  check('unknown timing: out of range after 3', o3.status === MON_OUT_OF_RANGE, String(o3.status));
   // no VS at all: never locks
   let nv: MonRun | undefined;
   x = 0;

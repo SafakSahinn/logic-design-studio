@@ -108,7 +108,7 @@
     "gpuLoaded": "RGB Video display loaded! Speed: {{targetHz}} Hz (drawing 🎨)",
     "tileSpriteLoaded": "Tile & sprite graphics processor loaded! Speed: {{targetHz}} Hz (a scrolling seaside)",
     "graphics3dLoaded": "3D graphics chip loaded! Speed: {{targetHz}} Hz (rotating shapes 🧊)",
-    "vgaLoaded": "VGA circuit loaded in fast mode: {{targetHz}} Hz pixel clock; the monitor locks after two frames 🖥️",
+    "vgaLoaded": "VGA circuit loaded in fast mode: {{targetHz}} Hz pixel clock; the picture builds up from the first frame on, the monitor locks in the second 🖥️",
     "musicLoaded": "Music kit loaded! Tempo: {{targetHz}} Hz (playing 🎵)",
     "exampleRunning": "Example loaded and running: {{targetHz}} Hz clock",
     "exampleLoaded": "Example loaded: work its switches",

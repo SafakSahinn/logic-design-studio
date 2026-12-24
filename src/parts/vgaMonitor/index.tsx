@@ -8,7 +8,7 @@ import { bitsToNumber, type SignalValue } from '../../types/logic';
 import { partNamespace, registerPart, type PartAttrEdit } from '../registry';
 import { writablePage } from '../shared/pages';
 import { VIDEO_PAGE_SIZE } from '../rgbVideo/model';
-import { vgaMode } from '../vgaTiming/modes';
+import { timingOfMode, vgaMode, vTotalOf } from '../vgaTiming/modes';
 import { PixelScreen } from '../pixelScreen';
 import { paintMonitor } from './draw';
 import { PART_ID } from './id';
@@ -29,6 +29,7 @@ import {
   defaultMon,
   getMonConfig,
   monGeometry,
+  monGuess,
   monPartState,
   monPinKey,
   monPinPoints,
@@ -36,6 +37,7 @@ import {
   monSample,
   monSize,
   monWindow,
+  modeWindow,
   type MonConfig,
   type MonRun,
 } from './model';
@@ -87,11 +89,14 @@ registerPart({
     const { width: W, height: H, panel: P, pins } = monGeometry(cfg);
     const run = monRunOf(comp);
     const status = run?.status ?? MON_NO_SIGNAL;
-    const L = run?.lockL ?? 0;
-    const F = run?.lockF ?? 0;
-    const win = monWindow(run);
     const signal = cfg.view === 'signal';
-    const showPicture = L > 0 && status !== MON_NO_SIGNAL && (signal || win !== null);
+    // detecting (never locked yet): the frame being measured, with the mode the measurements point to, dimmed
+    const detecting = status === MON_SEARCHING && (run?.lockL ?? 0) === 0 && (run?.pvL ?? 0) > 0;
+    const guess = detecting ? monGuess(run) : undefined;
+    const L = detecting ? run!.pvL : run?.lockL ?? 0;
+    const F = detecting ? run!.lastFrame || (guess ? vTotalOf(timingOfMode(guess)) : 0) : run?.lockF ?? 0;
+    const win = detecting ? (guess ? modeWindow(guess) : null) : monWindow(run);
+    const showPicture = L > 0 && F > 0 && status !== MON_NO_SIGNAL && (signal || win !== null);
     const pages = showPicture ? comp.state.videoPages : undefined;
     const box = signal || !win ? { x: 0, y: 0, width: L, height: F } : win;
     const label = (key: string, text: string) => (
@@ -119,9 +124,9 @@ registerPart({
     let message: ReactNode = null;
     if (status === MON_NO_SIGNAL) message = osd([t('osd.noSignal'), t('osd.noSignalHint')], '#e2e8f0');
     else if (status === MON_OUT_OF_RANGE && !signal) message = osd([t('osd.outOfRange'), t('osd.outOfRangeLine', { line: L, lines: F }), t('osd.outOfRangeHint')], '#fbbf24');
-    else if (status === MON_SEARCHING && L === 0) message = osd([t('osd.detecting'), t('osd.measured', { line: run?.lastLine || '?', lines: run?.lastFrame || '?' })], '#e2e8f0');
+    else if (status === MON_SEARCHING && (run?.lockL ?? 0) === 0) message = osd([t('osd.detecting'), t('osd.measured', { line: run?.lastLine || '?', lines: run?.lastFrame || '?' })], '#e2e8f0');
     else if (status === MON_SEARCHING && !win && !signal) message = osd([t('osd.notLocked')], '#fbbf24');
-    const notLockedBadge = status === MON_SEARCHING && L > 0 && (win || signal);
+    const notLockedBadge = !detecting && status === MON_SEARCHING && L > 0 && (win || signal);
     return (
       <g>
         <rect x={0} y={0} width={W} height={H} rx={8} fill={cadTheme === 'dark' ? '#1e293b' : '#e2e8f0'} stroke={isSelected ? '#3b82f6' : stroke} strokeWidth={isSelected ? 3 : 2.5} />
@@ -151,6 +156,7 @@ registerPart({
             strokeDasharray="3 2"
           />
         )}
+        {showPicture && detecting && <rect x={P.x} y={P.y} width={P.width} height={P.height} fill="#000000" opacity={0.5} />}
         {message}
         {notLockedBadge && (
           <text x={P.x + 6} y={P.y + 14} fill="#fbbf24" style={{ fontSize: 10, fontFamily: 'monospace', fontWeight: 'bold' }} className="select-none">
