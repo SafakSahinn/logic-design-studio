@@ -13,6 +13,7 @@ import type { SimulationOptions } from '../utils/circuitEngine';
 import type { CircuitComponentInstance, CustomSubcircuit } from '../types/circuit';
 import { inboxCopy, onInbox } from '../terminal/inbox';
 import { getAllSubcircuits, subcircuitDefinitionsVersion } from '../utils/subcircuitManager';
+import { getPart } from '../parts';
 
 /** A snapshot React has not shown after this long counts as shown (ms) */
 const STUCK_MS = 1000;
@@ -43,21 +44,29 @@ function workerOf(): Worker {
  * An edit from exactly those lists to exactly these goes to the worker marked as an input: an IC's inner circuit it
  * changed is then the page's run of the input (the worker's run makes it again), not a change of the user's
  */
-let inputRun: { from: CircuitLists; to: CircuitLists; acted: Set<string> } | null = null;
+let inputRun: { from: CircuitLists; to: CircuitLists; acted: Set<string>; set: Record<string, Record<string, unknown>> } | null = null;
 const sameLists = (a: CircuitLists, b: CircuitLists) => a.components === b.components && a.wires === b.wires;
 
 /**
  * An input's run on the page (CircuitSimulator.tsx runInputSim): `from` the lists it acted on, `acted` the parts as
  * the input left them before the run, `to` the lists the run made. The parts the input itself changed go with the edit:
- * the other parts' state changes are the page's run (on insides that may lag, innerSync.ts), which the worker's makes again
+ * the other parts' state changes are the page's run (on insides that may lag, innerSync.ts), which the worker's makes again.
+ * A part's inputKeys go as the input left them: the delta has only the keys whose value changed on the page's copy,
+ * which may still hold a value the worker's run has changed since (an ASCII keyboard's strobe its CLR cleared)
  */
 export function noteInputRun(from: CircuitLists, acted: readonly CircuitComponentInstance[], to: CircuitLists): void {
   const chained = inputRun && inputRun.to.components === from.components ? inputRun : null;
   const ids = chained ? chained.acted : new Set<string>();
+  const set = chained ? chained.set : {};
   acted.forEach((c, i) => {
-    if (c !== from.components[i]) ids.add(c.id);
+    if (c === from.components[i]) return;
+    ids.add(c.id);
+    const keys = getPart(c.type)?.inputKeys;
+    if (!keys) return;
+    const state = c.state as Record<string, unknown>;
+    set[c.id] = Object.fromEntries(keys.map((k) => [k, state[k]]));
   });
-  inputRun = { from: chained ? chained.from : from, to, acted: ids };
+  inputRun = { from: chained ? chained.from : from, to, acted: ids, set };
 }
 
 /**
@@ -250,13 +259,14 @@ export class SimWorkerSession {
         (inputRun.from.components === base.components || inputRun.from.components === handed?.components) &&
         shown.components === inputRun.to.components;
       const acted = input ? [...inputRun!.acted] : undefined;
+      const inputSet = input && Object.keys(inputRun!.set).length ? inputRun!.set : undefined;
       inputRun = null;
       this.epoch = ++epochs;
       // An IC made or edited since the last post: the worker's library takes the definitions again
       const library = subcircuitDefinitionsVersion() !== this.library ? getAllSubcircuits() : undefined;
       this.library = subcircuitDefinitionsVersion();
       const defs = library ? { subcircuits: library } : {};
-      this.post(delta ? { type: 'edit', epoch: this.epoch, on, delta, ...(input ? { input, acted } : {}), ...defs } : { type: 'edit', epoch: this.epoch, on, full: shown, ...defs });
+      this.post(delta ? { type: 'edit', epoch: this.epoch, on, delta, ...(input ? { input, acted, ...(inputSet ? { inputSet } : {}) } : {}), ...defs } : { type: 'edit', epoch: this.epoch, on, full: shown, ...defs });
       this.mirror = { lists: shown, seq: 0 };
       this.whole = null;
       this.pending = [];

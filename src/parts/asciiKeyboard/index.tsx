@@ -104,6 +104,8 @@ registerPart({
   simulate: simulateAsciiKeyboard,
   // A steady source (a typed key is an edit, which starts the kernel again) whose own simulate clears the strobe
   kernel: { compile: compileSimulate(simulateAsciiKeyboard, true), source: true, steady: true },
+  // A key typed sets the strobe again, even when the page's copy has not shown the circuit clearing it yet
+  inputKeys: ['strobe'],
   hdlIo: {
     role: 'input',
     // The data and the strobe come from outside: a 7-bit and a 1-bit input port
