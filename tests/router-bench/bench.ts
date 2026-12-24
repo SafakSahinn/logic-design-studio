@@ -2,7 +2,8 @@
 // Bundled and run by run.mjs (npm run bench:router), one process per group (a gate-level sheet can take minutes).
 // usage (by run.mjs): node bench.mjs <group> [--reps=N] [--only=<part of a case name>]
 //   groups: presets (every built-in example and the ICs it brings, as written), rtl (the RV32I template's unit
-//   ICs), alu / regs (the gate-level ALU / register file of tests/v3-gate-level), regs-part (its first 1500 wires)
+//   ICs), gates (every IC of the v3 gate library), alu / regs (the flat gate-level ALU / register file of
+//   tests/v3-gate-level), regs-part (its first 1500 wires)
 // Prints one JSON line a case: { name, parts, wires, ms, hash, segs, length, bends, crossings, shorts, opens }
 //   hash: of the routed wires (equal hashes = the same routing), shorts: routed nets that join pins of different
 //   nets of the input, opens: input nets the routing splits.
@@ -12,6 +13,7 @@ import { rawCircuitPresets } from '../../src/utils/circuitEngine';
 import { clearRepairWiresCache, repairWires } from '../../src/utils/wiringEngine';
 import { rv32iUnits } from '../../src/presets/rv32i/units';
 import { gateAlu, gateRegs } from '../v3-gate-level/gateUnits';
+import { allGateIcs } from '../../src/presets/rv32i/gates';
 import type { CircuitComponentInstance as C, CircuitWire as W } from '../../src/types/circuit';
 
 interface Case {
@@ -34,6 +36,7 @@ function cases(): Case[] {
     return out;
   }
   if (group === 'rtl') return Object.entries(rv32iUnits()).map(([k, d]) => ({ name: `rtl ${k}`, comps: d.components, wires: d.wires }));
+  if (group === 'gates') return allGateIcs().map((d) => ({ name: `gates ${d.id}`, comps: d.components, wires: d.wires }));
   if (group === 'alu') {
     const d = gateAlu();
     return [{ name: 'gate alu', comps: d.components, wires: d.wires }];

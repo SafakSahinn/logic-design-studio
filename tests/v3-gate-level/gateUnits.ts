@@ -5,6 +5,7 @@
 import type { CircuitComponentInstance, CircuitPin, CustomSubcircuit } from '../../src/types/circuit';
 import { Sheet, type Pin } from '../../src/presets/rv32i/sheet';
 import { RV32I_IC_IDS } from '../../src/presets/rv32i/units';
+import { changeGateInputCount } from '../../src/parts/shared/gateInputs';
 
 type C = CircuitComponentInstance;
 
@@ -100,6 +101,11 @@ export function gateAlu(): CustomSubcircuit {
   return s.toSubcircuit(RV32I_IC_IDS.alu, 'RV32I ALU (gates)', 'RV-ALU', 'Gate-level ALU (experimental measurement).', '#ef4444');
 }
 
+/** The wire channel between two bit slices of the register file (31 read terms' wires run down it) */
+const SLICE_GAP = 700;
+/** The space below each part of a bit slice (the flip-flop's enable and clear wires and its output run there) */
+const SLICE_ROWS = 60;
+
 const allPinsWide = (c: C, w: number): C => {
   const wide = (p: CircuitPin): CircuitPin => {
     const { bits: _bits, ...rest } = p;
@@ -112,6 +118,15 @@ const allPinsWide = (c: C, w: number): C => {
  * Register file at gate level: x1..x31 as 32 D flip-flops each (enable = the write select, clear = RST), a 5-to-32
  * write decoder of gates and two read ports, each a decoder of gates and an AND-OR of 31 terms a bit (x0 reads 0).
  * `mirrors`: a 32-bit buffer `x<i>` on each register's bits (a test reads the register there), else none.
+ *
+ * Laid out in bit slices, so the router finds a free route for every wire: column 1 the bit splitters and their
+ * inverses, column 2 the three decoders' lines of register r side by side (write select, read 1, read 2), down the
+ * column as register r's row runs down the slices; then a column per bit i holding bit i of x1..x31, each flip-flop
+ * followed by its two read terms, and the bit's two read ORs at the bottom: read port 1's facing left (its terms'
+ * wires come down the channel left of the slice), read port 2's turned to face right (down the channel right of it);
+ * the result buses below the last slice, and the outputs. (A single column of all 1984 read terms, as before, asked
+ * for about 2000 wires side by side between the flip-flops and it: the router could not fit them and left 1504
+ * shorts.)
  */
 export function gateRegs(mirrors = false): CustomSubcircuit {
   const s = new Sheet('regs');
@@ -124,50 +139,67 @@ export function gateRegs(mirrors = false): CustomSubcircuit {
   const RS2 = s.input('RS2', 5);
   s.col(1);
   const wd = bitsOf(s, WD, 32, 'WD bits');
-  /** The 31 one-hot lines of a 5-bit register number (index 1..31), `en` ANDed in when given */
-  const decode = (num: Pin, en?: Pin): Pin[] => {
+  /** The bits of a 5-bit register number and their inverses */
+  const literals = (num: Pin) => {
     const bits = bitsOf(s, num, 5);
-    const inv = bits.map((x) => s.not(x));
-    const lines: Pin[] = [];
-    for (let r = 1; r < 32; r++) {
-      const lits = bits.map((x, k) => ((r >> k) & 1 ? x : inv[k]));
-      lines[r] = s.gate('and', en ? [en, ...lits] : lits);
-    }
-    return lines;
+    return { bits, inv: bits.map((x) => s.not(x)) };
   };
-  const sel = decode(RD, we);
-  const q: Pin[][] = [];
+  const rd = literals(RD);
+  const rs1 = literals(RS1);
+  const rs2 = literals(RS2);
+  /** The literals of register number r (1..31): its one-hot line is their AND */
+  const lits = (n: ReturnType<typeof literals>, r: number) => n.bits.map((x, k) => ((r >> k) & 1 ? x : n.inv[k]));
+  s.col(2).channel(2, 400);
+  const sel: Pin[] = [];
+  const line1: Pin[] = [];
+  const line2: Pin[] = [];
   for (let r = 1; r < 32; r++) {
-    s.col(2 + Math.floor((r - 1) / 4));
-    q[r] = [];
-    for (let i = 0; i < 32; i++) {
+    sel[r] = s.gate('and', [we, ...lits(rd, r)]);
+    line1[r] = s.gate('and', lits(rs1, r));
+    line2[r] = s.gate('and', lits(rs2, r));
+  }
+  /** An OR turned around (inputs on its right, output on its left), for the terms' wires down the slice's right */
+  const orFacingRight = (ins: Pin[]): Pin => {
+    const g = s.add('or', { rotation: 180, configure: (c) => changeGateInputCount(c, [], ins.length)?.comp ?? c });
+    // (the first term on the top input: turned around, that is the last one)
+    ins.forEach((p, i) => s.link(p, [g, `in${ins.length - 1 - i}`]));
+    return [g, 'out'];
+  };
+  const SLICE = 3;
+  const q: Pin[][] = Array.from({ length: 32 }, () => []);
+  const r1: Pin[] = [];
+  const r2: Pin[] = [];
+  s.rows(SLICE_ROWS);
+  for (let i = 0; i < 32; i++) {
+    s.col(SLICE + i).channel(SLICE + i, SLICE_GAP);
+    const t1: Pin[] = [];
+    const t2: Pin[] = [];
+    for (let r = 1; r < 32; r++) {
       const ff = s.add('flipFlopD', { id: `x${r}_b${i}` });
       s.link(wd[i], [ff, 'd']);
       s.link(clk, [ff, 'clk']);
       s.link(rst, [ff, 'clr']);
       s.link(sel[r], [ff, 'en']);
       q[r][i] = [ff, 'q'];
+      t1.push(and(s, line1[r], q[r][i]));
+      t2.push(and(s, line2[r], q[r][i]));
     }
-    if (mirrors) {
+    r1.push(s.gate('or', t1));
+    r2.push(orFacingRight(t2));
+  }
+  // the result buses below the last slice, lower than every OR: the ORs' wires reach them along a free band
+  const R1 = busOf(s, r1, 'R1');
+  const R2 = busOf(s, r2, 'R2');
+  s.channel(SLICE + 32, 300);
+  s.output('R1', R1, 32, SLICE + 32);
+  s.output('R2', R2, 32, SLICE + 32);
+  if (mirrors) {
+    s.col(SLICE + 33);
+    for (let r = 1; r < 32; r++) {
       const word = busOf(s, q[r], `x${r}`);
       const buf = s.add('buffer', { id: `x${r}`, configure: (c) => allPinsWide(c, 32) });
       s.link(word, [buf, 'in']);
     }
   }
-  const port = (num: Pin, name: string) => {
-    s.col(10);
-    const line = decode(num);
-    s.col(11);
-    const bits: Pin[] = [];
-    for (let i = 0; i < 32; i++) {
-      const terms: Pin[] = [];
-      for (let r = 1; r < 32; r++) terms.push(and(s, line[r], q[r][i]));
-      bits.push(s.gate('or', terms));
-    }
-    s.col(12);
-    s.output(name, busOf(s, bits, name), 32);
-  };
-  port(RS1, 'R1');
-  port(RS2, 'R2');
   return s.toSubcircuit(RV32I_IC_IDS.regs, 'RV32I Register File (gates)', 'RV-REGS', 'Gate-level register file (experimental measurement).', '#10b981');
 }
