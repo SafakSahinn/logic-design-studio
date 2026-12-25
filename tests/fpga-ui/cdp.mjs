@@ -37,10 +37,20 @@ function wire(url) {
   return { ws, send, logs, listeners, opened: new Promise((r) => (ws.onopen = r)) };
 }
 
-/** Connects to the first page whose URL contains urlPart (any page when none does) */
+/**
+ * Connects to the first page whose URL contains urlPart (any page when none does). The desktop app's startup splash
+ * (electron/splash.html) is a page of its own that closes once the main window is up: it is never picked, and the
+ * main window is waited for (up to 30 s)
+ */
 export async function connect(urlPart = '') {
-  const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
-  const page = list.find((t) => t.type === 'page' && t.url.includes(urlPart)) ?? list.find((t) => t.type === 'page');
+  const app = (t) => t.type === 'page' && !t.url.includes('splash.html');
+  let list = [];
+  for (let i = 0; i < 60; i++) {
+    list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+    if (list.some(app)) break;
+    await sleep(500);
+  }
+  const page = list.find((t) => app(t) && t.url.includes(urlPart)) ?? list.find(app);
   if (!page) throw new Error(`no page on CDP port ${PORT}`);
   const { ws, send, logs, listeners, opened } = wire(page.webSocketDebuggerUrl);
   await opened;
