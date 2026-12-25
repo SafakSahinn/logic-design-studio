@@ -22,13 +22,16 @@ sample's source is written.
 | LEFT / RIGHT | choose the starting level (1-10) | move the piece (held: it repeats) |
 | A | start | turn the piece clockwise |
 | B | | drop the piece at once |
-| DOWN | | fall faster |
+| DOWN | | move the piece down one row (held: after a moment it falls a row every frame) |
 | UP | | pause, and go on |
 
 The joystick works too: pushed past half way it counts as the arrow buttons.
 
 * There are 7 pieces of 4 blocks, each in its own colour, dealt at random. The same piece never comes three times
   in a row. The next piece shows in the NEXT box.
+* A piece turns in its box (3 x 3 cells, 4 x 4 for the long piece) the way the usual rotation system turns it, so
+  the S, Z and long pieces seem to move a column sideways on some turns: their box stays put, their blocks do not
+  sit in its middle. The square does not turn.
 * A piece that cannot turn where it is tries one column to the left, then one to the right. The long piece also
   tries two columns.
 * A full row flashes white and clears. Points for the rows cleared at once: 1 row = 100, 2 = 300, 3 = 500,

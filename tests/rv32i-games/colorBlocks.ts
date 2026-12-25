@@ -237,6 +237,52 @@ export async function colorBlocks({ root, check, notes, timed }: BrickContext): 
     check(textAt(m, PANEL, 7, 6) === String(want).padStart(6, '0'), `color blocks: SCORE shows ${textAt(m, PANEL, 7, 6)}, want ${want}`);
     notes.push(`score ${want} after 6 rows`);
 
+    // ---- DOWN: a tap (a few frames) is one row; held, the piece falls a row every frame after a short wait ----
+    check(until(() => isPiece('square', false), 40_000), 'color blocks: DOWN: no square after the long pieces');
+    run(300);
+    const down0 = pieceRow(m);
+    tap('down');
+    check(pieceRow(m) === down0 + 1, `color blocks: a DOWN tap moved the piece ${pieceRow(m) - down0} rows, want 1`);
+    const down1 = pieceRow(m);
+    m.button('rv_btn_down', true);
+    run(5 * FRAME);
+    const early = pieceRow(m) - down1;
+    run(15 * FRAME);
+    const held = pieceRow(m) - down1;
+    m.button('rv_btn_down', false);
+    check(early === 1 && held >= 8 && held <= 16, `color blocks: DOWN held: ${early} rows after 5 frames (want 1), ${held} after 20 (want 8-16)`);
+    tap('b');
+
+    // ---- the turns: A turns each piece clockwise in its box (3 x 3, the long one 4 x 4), as the usual rotation
+    // system does, and four turns bring it back; the box stays at its column (no kick in an open well) ----
+    // the four states (spawn, then each clockwise turn) as cells (x, y) in the box
+    const TURNS: Record<string, [number, number][][]> = {
+      T: [[[1, 0], [0, 1], [1, 1], [2, 1]], [[1, 0], [1, 1], [2, 1], [1, 2]], [[0, 1], [1, 1], [2, 1], [1, 2]], [[1, 0], [0, 1], [1, 1], [1, 2]]],
+      S: [[[1, 0], [2, 0], [0, 1], [1, 1]], [[1, 0], [1, 1], [2, 1], [2, 2]], [[1, 1], [2, 1], [0, 2], [1, 2]], [[0, 0], [0, 1], [1, 1], [1, 2]]],
+      Z: [[[0, 0], [1, 0], [1, 1], [2, 1]], [[2, 0], [1, 1], [2, 1], [1, 2]], [[0, 1], [1, 1], [1, 2], [2, 2]], [[1, 0], [0, 1], [1, 1], [0, 2]]],
+      J: [[[0, 0], [0, 1], [1, 1], [2, 1]], [[1, 0], [2, 0], [1, 1], [1, 2]], [[0, 1], [1, 1], [2, 1], [2, 2]], [[1, 0], [1, 1], [0, 2], [1, 2]]],
+      L: [[[2, 0], [0, 1], [1, 1], [2, 1]], [[1, 0], [1, 1], [1, 2], [2, 2]], [[0, 1], [1, 1], [2, 1], [0, 2]], [[0, 0], [1, 0], [1, 1], [1, 2]]],
+      long: [[[0, 1], [1, 1], [2, 1], [3, 1]], [[2, 0], [2, 1], [2, 2], [2, 3]], [[0, 2], [1, 2], [2, 2], [3, 2]], [[1, 0], [1, 1], [1, 2], [1, 3]]],
+    };
+    const key = (cells: [number, number][]) => cells.map(([x, y]) => `${x},${y}`).sort().join(' ');
+    // the piece's cells in its box at column 3, and the box's row: the one row that puts every cell in the state
+    const cellsAt = (dy: number): [number, number][] => [0, 1, 2, 3].map((k) => [sprite(m, k)[0] / 8 - WELL.col - 3, sprite(m, k)[1] / 8 - WELL.row - dy]);
+    for (const name of ['T', 'S', 'Z', 'J', 'L', 'long']) {
+      check(until(() => (sprite(m, 0)[3] & 0x80) !== 0 && sprite(m, 0)[2] === T_BLOCK + ['long', 'square', 'T', 'S', 'Z', 'J', 'L'].indexOf(name), 40_000), `color blocks: turns: no ${name} piece`);
+      run(300);
+      let lastRow = -1;
+      for (let t = 0; t <= 4; t++) {
+        if (t) tap('a');
+        const want = TURNS[name][t & 3];
+        const row = [0, 1, 2, 3, 4, 5].find((dy) => dy >= lastRow && key(cellsAt(dy)) === key(want));
+        check(row !== undefined, `color blocks: ${name} after ${t} turns: cells ${key(cellsAt(Math.max(lastRow, 0)))}, want ${key(want)} (box column 3)`);
+        if (row === undefined) break;
+        lastRow = row;
+      }
+      tap('b');
+    }
+    notes.push('turns: T, S, Z, J, L and the long piece turn clockwise in their boxes as the usual rotation system');
+
     // ---- pause: UP stops the piece and shows PAUSE; UP again goes on ----
     check(until(() => (sprite(m, 0)[3] & 0x80) !== 0 && pieceRow(m) >= 0, 20_000), 'color blocks: no random piece after the scripted ones');
     tap('up');

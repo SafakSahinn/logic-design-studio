@@ -22,13 +22,16 @@ kurar.
 | LEFT / RIGHT | başlangıç seviyesini seçer (1-10) | parçayı kaydırır (basılı tutulursa tekrarlar) |
 | A | oyunu başlatır | parçayı saat yönünde döndürür |
 | B | | parçayı bir anda bırakır |
-| DOWN | | parçayı hızlı düşürür |
+| DOWN | | parçayı bir satır indirir (basılı tutulursa kısa bir an sonra her karede bir satır düşer) |
 | UP | | oyunu duraklatır, yeniden basınca sürdürür |
 
 Joystick de çalışır: yarıdan fazla itildiğinde ok düğmeleri gibi sayılır.
 
 * Her biri kendi renginde, 4 bloktan oluşan 7 parça vardır ve rastgele gelir. Aynı parça üç kez üst üste gelmez.
   Sıradaki parça NEXT kutusunda görünür.
+* Parça kendi kutusunda döner (3 x 3 hücre, uzun parça için 4 x 4), yaygın döndürme sistemindeki gibi. Bu yüzden S,
+  Z ve uzun parça bazı dönüşlerde bir sütun yana kaymış gibi görünür: kutu yerinde durur, bloklar kutunun tam
+  ortasında değildir. Kare dönmez.
 * Bulunduğu yerde dönemeyen bir parça önce bir sütun sola, sonra bir sütun sağa kayarak dönmeyi dener. Uzun parça
   iki sütun da dener.
 * Dolan bir satır beyaz yanıp söner ve silinir. Bir seferde silinen satırların puanı: 1 satır = 100, 2 = 300,

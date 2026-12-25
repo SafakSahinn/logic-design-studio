@@ -4,7 +4,7 @@
 export const COLOR_BLOCKS_C = String.raw`// Color Blocks: a colour falling-blocks game on the tile and sprite chip of the RV32I Game Console.
 //
 //   A            start (first LEFT / RIGHT choose the starting level 1-10), and turn the piece clockwise
-//   LEFT / RIGHT move (held: repeats)   DOWN fall faster   B drop at once   UP pause / go on
+//   LEFT / RIGHT move (held: repeats)   DOWN one row (held: falls fast)   B drop at once   UP pause / go on
 //
 // Rules
 //   7 pieces of 4 blocks, each in its own colour, dealt at random (never the same one three times running); the
@@ -27,7 +27,7 @@ export const COLOR_BLOCKS_C = String.raw`// Color Blocks: a colour falling-block
 //   second. Each frame reads the buttons, moves the piece, moves its sound on and writes the chip only where
 //   something changed, once at the end of the frame. The chip shows a new picture every 66 clock cycles (its beam
 //   draws 4 lines a clock), so each frame's changes are on the screen before the next frame starts.
-//   A frame that only lets the piece fall a row (DOWN held) takes about 90 cycles: the buttons are read through a
+//   A frame that only lets the piece fall a row (DOWN held) takes under FRAME_CYCLES: the buttons are read through a
 //   table, the fall writes only the 4 sprites' rows, and DOWN's points wait for the landing.
 #include "tilesprite.h"
 
@@ -39,6 +39,7 @@ static const unsigned char FALL_FRAMES[16] = {0, 40, 35, 29, 25, 21, 17, 15, 12,
 #define START_LEVELS 10
 #define REPEAT_DELAY 11 /* LEFT / RIGHT held this many frames after a press start to repeat ... */
 #define REPEAT_FRAMES 4 /* ... every 4 frames (10 moves a second) */
+#define DOWN_DELAY 8    /* DOWN: a press falls one row; held this many frames more, the piece falls a row every frame */
 #define FLASHES 3       /* a full row flashes white 3 times ... */
 #define FLASH_FRAMES 4  /* ... 4 frames on and 4 off */
 #define OVER_FRAMES 3   /* GAME OVER: frames a grey row takes */
@@ -411,8 +412,9 @@ static unsigned int random_bits(void) {
 }
 
 #ifdef LDS_TEST
-/* The tests' pieces: 5 squares (2 rows), 10 long ones (4 rows); then random ones */
-static const unsigned char TEST_PIECES[] = {1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+/* The tests' pieces: 5 squares (2 rows), 10 long ones (4 rows), then a square (DOWN) and the other 6 pieces once
+   each (their turns); then random ones */
+static const unsigned char TEST_PIECES[] = {1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 0};
 #endif
 
 static int deal(void) {
@@ -626,6 +628,7 @@ static void play_game(void) {
   int repeat_in = 0; /* frames to the next repeated move while LEFT / RIGHT are held */
   while (spawn()) {
     int fall = 0;
+    int down_in = DOWN_DELAY; /* frames DOWN is still to be held before the fast fall (a held DOWN waits for a new piece too) */
     soft_points = 0;
     for (;;) {
       int redraw = 0; /* what this frame changed: 1 the piece's row, 2 its column or turn too */
@@ -671,14 +674,21 @@ static void play_game(void) {
           break;
         }
       }
-      if (++fall >= ((keys & BTN_DOWN) ? 1 : FALL_FRAMES[level])) {
+      /* DOWN: a tap is one row (a tap lasts a few frames), the fast fall only once it is held */
+      int soft = 0;
+      if (pressed & BTN_DOWN) {
+        soft = 1;
+        down_in = DOWN_DELAY;
+      } else if ((keys & BTN_DOWN) && (down_in == 0 || --down_in == 0))
+        soft = 1;
+      if (soft || ++fall >= FALL_FRAMES[level]) {
         fall = 0;
         if (!fits(piece_rows, py + 1)) {
           if (redraw) show_piece();
           break;
         }
         py++;
-        if (keys & BTN_DOWN) soft_points++;
+        if (soft) soft_points++;
         if (!redraw) redraw = 1;
       }
       /* the chip, once a frame: only the sprites' rows for a fall alone */
