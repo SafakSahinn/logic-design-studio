@@ -184,6 +184,22 @@ export class KernelEngine {
   private readonly nStale: Uint8Array;
   private readonly staleNets: Int32Array;
   private staleNetN = 0;
+  // The planes the objects were last written with, per net and per slot (wOk / wsOk: 0 until written once after a
+  // load): a stale net or slot whose planes came back to them is not written again (its objects hold them already)
+  private readonly wd: Int32Array;
+  private readonly wv: Int32Array;
+  private readonly wz: Int32Array;
+  private readonly we: Int32Array;
+  private readonly wConf: Uint8Array;
+  private readonly wOk: Uint8Array;
+  private readonly wsd: Int32Array;
+  private readonly wsv: Int32Array;
+  private readonly wsz: Int32Array;
+  private readonly wse: Int32Array;
+  private readonly wsVal: Uint8Array;
+  private readonly wsLen: Int32Array;
+  private readonly wsSet: Uint8Array;
+  private readonly wsOk: Uint8Array;
   private readonly sources: Int32Array;
   // A steady source (KernelHook steady) drives once after a full start or a change of it: it is steady, it drove
   private readonly steadySrc: Uint8Array;
@@ -424,6 +440,12 @@ export class KernelEngine {
     this.toAssign = new Int32Array(nn);
     this.nStale = new Uint8Array(nn);
     this.staleNets = new Int32Array(nn);
+    this.wd = new Int32Array(nn);
+    this.wv = new Int32Array(nn);
+    this.wz = new Int32Array(nn);
+    this.we = new Int32Array(nn);
+    this.wConf = new Uint8Array(nn);
+    this.wOk = new Uint8Array(nn);
     const flat = (lists: readonly (readonly number[])[]): [Int32Array, Int32Array] => {
       const start = new Int32Array(lists.length + 1);
       lists.forEach((l, i) => (start[i + 1] = start[i] + l.length));
@@ -522,6 +544,14 @@ export class KernelEngine {
     this.sSet = new Uint8Array(ns);
     this.sStale = new Uint8Array(ns);
     this.staleSlots = new Int32Array(ns);
+    this.wsd = new Int32Array(ns);
+    this.wsv = new Int32Array(ns);
+    this.wsz = new Int32Array(ns);
+    this.wse = new Int32Array(ns);
+    this.wsVal = new Uint8Array(ns);
+    this.wsLen = new Int32Array(ns);
+    this.wsSet = new Uint8Array(ns);
+    this.wsOk = new Uint8Array(ns);
     this.sWidth = Int32Array.from(this.slotPin, (p) => p.width ?? 1);
     this.slotNet = Int32Array.from(this.slotPin, (p) => this.netOfPin.get(p.id) ?? -1);
     const sources: number[] = [];
@@ -941,6 +971,8 @@ export class KernelEngine {
     this.nStale.fill(0);
     this.staleNetN = 0;
     this.nSynced.fill(0);
+    this.wOk.fill(0);
+    this.wsOk.fill(0);
     this.netDirty.fill(1);
     for (let ni = 0; ni < this.nets.length; ni++) this.dirty[ni] = ni;
     this.dirtyN = this.nets.length;
@@ -1508,6 +1540,14 @@ export class KernelEngine {
     const v = this.nv[ni];
     const z = this.nz[ni];
     const e = this.ne[ni];
+    // (the objects hold these planes already)
+    if (this.wOk[ni] && this.wd[ni] === d && this.wv[ni] === v && this.wz[ni] === z && this.we[ni] === e && this.wConf[ni] === this.nConf[ni]) return;
+    this.wOk[ni] = 1;
+    this.wd[ni] = d;
+    this.wv[ni] = v;
+    this.wz[ni] = z;
+    this.we[ni] = e;
+    this.wConf[ni] = this.nConf[ni];
     let value: SignalValue;
     let bits: SignalValue[] | undefined;
     if (widthError) value = 'X';
@@ -2348,6 +2388,16 @@ export class KernelEngine {
     for (let i = 0; i < this.staleSlotN; i++) {
       const j = this.staleSlots[i];
       this.sStale[j] = 0;
+      // (the pin holds these planes already)
+      if (this.wsOk[j] && this.wsd[j] === this.sd[j] && this.wsv[j] === this.sv[j] && this.wsz[j] === this.sz[j] && this.wse[j] === this.se[j] && this.wsVal[j] === this.sVal[j] && this.wsLen[j] === this.sLen[j] && this.wsSet[j] === this.sSet[j]) continue;
+      this.wsOk[j] = 1;
+      this.wsd[j] = this.sd[j];
+      this.wsv[j] = this.sv[j];
+      this.wsz[j] = this.sz[j];
+      this.wse[j] = this.se[j];
+      this.wsVal[j] = this.sVal[j];
+      this.wsLen[j] = this.sLen[j];
+      this.wsSet[j] = this.sSet[j];
       const set = this.sSet[j];
       const p = this.slotPin[j];
       if (set & 2) {

@@ -675,3 +675,24 @@ with the glue, 6.4 without; `gateSnake` 6.9 / 7.0 kHz, 38 screen updates and 28 
 glue costs nothing measurable (the machine measured lower than section 15's 7.5 / 8.0 kHz on both builds). The guide
 says the top sheet's multiplexers are gate chips now; its picture `gate-game` was taken again.
 
+## 17. The worker's snapshot cost at gate level (done)
+
+Measured with `tests/sim-worker/speed.mjs` (`V3_GATES=all`, Snake, 8 s, idle machine): the worker spent 170 ms a second
+on its snapshots (hand-out 94, delta 66, structured clone 10), 17 % of its time, at 24 snapshots a second (6.8 ms each);
+the RTL core 6 %. A CPU profile put 46 % of the snapshot step in the kernel's `writeBack` / `writeNet`: every net and
+output slot that changed since the last write is written to its wire and pin objects again (bit arrays built, each wire
+compared), though at gate level most of them changed back to the value already written (a net toggles many times
+between two snapshots).
+
+The kernel (`engine.ts`) now keeps the planes each net and slot was last written with (`wd/wv/wz/we/wConf`,
+`wsd/wsv/wsz/wse/wsVal/wsLen/wsSet`, valid after the first write since a `load()`); a stale net or slot whose planes are
+those is skipped, its objects hold them already. The objects are written by the kernel only (the rule the stale lists
+already rely on), so the skip is exact; fewer ICs are marked dirty too, which makes the view and the delta smaller.
+
+Results: hand-out 3.84 -> 1.27 ms, delta 2.73 -> 1.66 ms, 6.8 -> 3.2 ms a snapshot. gui-perf with the worker (same
+machine, the build of section 16 before it): `gateTemplate` 6.5 -> 7.3 kHz with 32 -> 47 screen updates a second,
+`gateSnake` 6.9 -> 8.2 kHz, 38 -> 43 updates and 28 -> 33 game steps a second; RTL Snake / Blocks 45 / 46 kHz.
+`bench:games` A/B (hand-outs after each batch, as the app): Snake +5.7 %, Blocks +9.6 %, the same state hashes. All the
+headless suites (engine, kernel-diff, fast-diff, v3-gates, rv32i-games ...), `test:sim-worker` and gui-smoke of the
+gate, game, terminal and VGA presets pass.
+

@@ -176,3 +176,13 @@ kullanılmayan 4:1 bit hücresinden, `MUX4`, 32 tane; her seçim bitinde bir ter
 0 (DEC onu hiç seçmiyor). Üst sayfada 97 + 2 x 162 = 421 kapı daha; bellekler, G/Ç ve MMIO çoklayıcıları standart parça
 olarak kalıyor. Testler ve ölçümler İngilizce belgenin 16. bölümünde.
 
+## 17. Worker'ın kapı düzeyindeki anlık görüntü maliyeti (bitti)
+
+Ölçüm (`tests/sim-worker/speed.mjs`, `V3_GATES=all`, Yılan): worker zamanının %17'sini anlık görüntülere harcıyordu
+(görüntü başına 6,8 ms; RTL çekirdekte %6). Profile göre bunun %46'sı çekirdeğin `writeBack` / `writeNet` adımıydı: son
+yazmadan beri değişen her ağ ve çıkış yuvası kablo ve pin nesnelerine yeniden yazılıyordu, oysa kapı düzeyinde çoğu zaten
+yazılmış değere geri dönmüş oluyor. Çekirdek artık her ağın ve yuvanın en son yazıldığı düzlemleri tutuyor ve aynıysa
+yazmayı atlıyor (nesneleri yalnızca çekirdek yazdığı için kesin). Sonuç: görüntü başına 6,8 -> 3,2 ms; gui-perf worker
+ile `gateTemplate` 6,5 -> 7,3 kHz (ekran 32 -> 47/s), `gateSnake` 6,9 -> 8,2 kHz (oyun adımı 28 -> 33/s); RTL oyunlar
+`bench:games`'te %6-10 hızlı, durum özetleri aynı. Ayrıntılar İngilizce belgenin 17. bölümünde.
+
