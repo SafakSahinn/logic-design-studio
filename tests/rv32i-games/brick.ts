@@ -137,6 +137,29 @@ export async function brickSteps({ root, check, notes, timed }: BrickContext): P
     check(moved.some((v) => v === 0x060), `brick 3: LEFT did not move the block:\n${fieldText(moved)}`);
     tap('rv_key_drop');
     check(timed(m, () => m.until(() => rowsOf(m)[18] === 0x060 && rowsOf(m)[19] === 0x060, 20_000, 10)), `brick 3: DROP did not land the block; after LEFT:\n${fieldText(moved)}\nnow:\n${fieldText(rowsOf(m))}`);
+    // DOWN: a tap is one row; held, the block falls a row every frame after DOWN_DELAY (6) frames
+    const blockTop = () => rowsOf(m).findIndex((v) => (v & 0x030) === 0x030 && v !== 0x060);
+    check(timed(m, () => m.until(() => blockTop() === 0, 20_000, 10)), `brick 3: no new block at the top:\n${fieldText(rowsOf(m))}`);
+    // a frame's length here: the natural fall is a row every 15 frames
+    check(m.until(() => blockTop() === 1, 20_000, 10), 'brick 3: the new block does not fall');
+    const c0 = m.cycles;
+    check(m.until(() => blockTop() === 2, 20_000, 10), 'brick 3: the new block does not fall a second row');
+    const frame = (m.cycles - c0) / 15;
+    const down0 = blockTop();
+    m.button('rv_key_down', true);
+    m.run(Math.round(frame * 1.5));
+    m.button('rv_key_down', false);
+    m.run(Math.round(frame * 2));
+    check(blockTop() === down0 + 1, `brick 3: a DOWN tap moved the block ${blockTop() - down0} rows, want 1`);
+    const down1 = blockTop();
+    m.button('rv_key_down', true);
+    m.run(Math.round(frame * 5));
+    const early = blockTop() - down1;
+    m.run(Math.round(frame * 7));
+    const held = blockTop() - down1;
+    m.button('rv_key_down', false);
+    check(early === 1 && held >= 5 && held <= 9, `brick 3: DOWN held: ${early} rows after 5 frames (want 1), ${held} after 12 (want 5-9); a frame ${Math.round(frame)} cycles`);
+    notes.push(`brick 3: DOWN tap 1 row, held ${held} rows in 12 frames (a frame ${Math.round(frame)} cycles)`);
   }
   // 4: BCD counters
   {

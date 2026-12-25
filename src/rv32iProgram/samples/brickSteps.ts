@@ -100,7 +100,7 @@ int main(void) {
 export const BRICK3_C = String.raw`// Brick Game step 3: move a falling block with the buttons.
 // KEYS (slot 30) gives the buttons, TIMER (slot 31) the clock cycles since RESET. The program runs in frames of
 // FRAME_CYCLES cycles (30 a second at the device's 5 kHz): each frame reads the buttons, moves the block and
-// redraws only the rows that changed. LEFT / RIGHT move, DOWN drops faster, DROP drops at once.
+// redraws only the rows that changed. LEFT / RIGHT move, DROP drops at once. A DOWN tap drops one row; held, the block falls a row every frame after DOWN_DELAY frames.
 #include "brick.h"
 
 #ifdef LDS_TEST
@@ -109,6 +109,7 @@ export const BRICK3_C = String.raw`// Brick Game step 3: move a falling block wi
 #define FRAME_CYCLES (CLOCK_HZ / 30)
 #endif
 #define FALL_FRAMES 15 /* a row every half second */
+#define DOWN_DELAY 6   /* DOWN held this many frames more: a row every frame */
 
 static unsigned int stack[FIELD_H], shown[FIELD_H];
 static int bx, by; /* the 2 x 2 block's top-left dot */
@@ -132,7 +133,7 @@ static int fits(int x, int y) {
 
 int main(void) {
   unsigned int next = TIMER, held = 0;
-  int fall = 0;
+  int fall = 0, down_in = DOWN_DELAY;
   bx = 4;
   by = 0;
   for (;;) {
@@ -144,7 +145,14 @@ int main(void) {
     if ((pressed & KEY_RIGHT) && fits(bx + 1, by)) bx++;
     if (pressed & KEY_DROP)
       while (fits(bx, by + 1)) by++;
-    if (++fall >= ((keys & KEY_DOWN) ? 2 : FALL_FRAMES)) {
+    /* DOWN: a tap is one row (a tap lasts a few frames), the fast fall only once it is held */
+    int soft = 0;
+    if (pressed & KEY_DOWN) {
+      soft = 1;
+      down_in = DOWN_DELAY;
+    } else if ((keys & KEY_DOWN) && (down_in == 0 || --down_in == 0))
+      soft = 1;
+    if (soft || ++fall >= FALL_FRAMES) {
       fall = 0;
       if (fits(bx, by + 1)) {
         by++;
@@ -154,6 +162,7 @@ int main(void) {
         stack[by + 1] |= m;
         bx = 4;
         by = 0;
+        down_in = DOWN_DELAY;
         if (!fits(bx, by))
           for (int y = 0; y < FIELD_H; y++) stack[y] = 0;
       }
