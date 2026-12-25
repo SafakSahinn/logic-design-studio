@@ -383,8 +383,10 @@ function createWindow() {
   mainWindow.webContents.once('dom-ready', () => splashProgress(0.6));
   mainWindow.webContents.once('did-finish-load', () => splashProgress(0.85));
   // A failed load must not leave the splash up with no window behind it
-  mainWindow.webContents.once('did-fail-load', () => { closeSplash(); if (mainWindow) mainWindow.show(); });
+  mainWindow.webContents.once('did-fail-load', () => { closeSplash(); if (mainWindow) { mainWindow.maximize(); mainWindow.show(); } });
+  // Opens maximized (the user's wish, 2026-12-25); un-maximizing returns to the 1440x900 size above
   mainWindow.once('ready-to-show', () => {
+    mainWindow.maximize();
     mainWindow.show();
     closeSplash();
   });
