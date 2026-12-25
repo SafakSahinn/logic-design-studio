@@ -850,7 +850,7 @@ export const repairWires = (
   }
   // Routing a big circuit takes seconds, and a .circ import routes each circuit used as an IC twice (its
   // definition, then its sheet) with the same input: big inputs keep their result for the same input
-  if (wires.length <= REPAIR_CACHE_MIN) return repairWiresNow(wires, components);
+  if (wires.length <= REPAIR_CACHE_MIN || opts?.noCache) return repairWiresNow(wires, components);
   const key = JSON.stringify(wires) + '\u0000' + JSON.stringify(components);
   const hit = repairCache.get(key);
   if (hit) return structuredClone(hit);
@@ -870,6 +870,12 @@ export interface RepairWiresOptions {
    * together. A function says which pin-to-pin wires may stay (e.g. not the ones of a part whose pins changed).
    */
   keepPinWires?: boolean | ((w: CircuitWire) => boolean);
+  /**
+   * Skip the cache of big inputs: for an input that never comes again (a drag's every move), where its key (the whole
+   * circuit as JSON, memory contents included) and copies cost more than the routing (~80 ms a move against ~9 ms on
+   * the gate-level presets, 2026-12-25)
+   */
+  noCache?: boolean;
 }
 
 /**
@@ -2828,5 +2834,5 @@ export const translateWiresForMovedComponents = (
     const shift = (p: CircuitPin) => ({ ...p, x: p.x + d.dx, y: p.y + d.dy });
     return { ...c, x: c.x + d.dx, y: c.y + d.dy, inputs: c.inputs.map(shift), outputs: c.outputs.map(shift) };
   });
-  return repairWires([...keptWires, ...extraWires], movedComps);
+  return repairWires([...keptWires, ...extraWires], movedComps, { noCache: true });
 };
