@@ -5,6 +5,7 @@
  *   the hover/selection text colours;
  * - glossy: fixed colours in the emoji style (gradient body, top highlight, dark outline), readable on both themes.
  * The user picks the set in Settings > Preferences > Display (the toolboxIconStyle preference, glossy by default).
+ * The example circuits gallery uses the same sets for its category filters (examples, bus and gatelevel are its own).
  */
 import { useId, type ReactNode } from 'react';
 import { usePreference, type ToolboxIconStyle } from '../../preferences/store';
@@ -127,6 +128,32 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9Z" />
       <polyline points="4,7.5 12,12 20,7.5" />
       <line x1="12" y1="12" x2="12" y2="21" />
+    </>
+  ),
+  // Example circuits gallery, "all" filter: a grid of four tiles
+  examples: (
+    <>
+      <rect x="4" y="4" width="7" height="7" rx="1.5" />
+      <rect x="13" y="4" width="7" height="7" rx="1.5" />
+      <rect x="4" y="13" width="7" height="7" rx="1.5" />
+      <rect x="13" y="13" width="7" height="7" rx="1.5" />
+    </>
+  ),
+  // Example circuits gallery, bus filter: three parallel wires crossed by the bus-width slash
+  bus: (
+    <>
+      <line x1="2" y1="7" x2="22" y2="7" />
+      <line x1="2" y1="12" x2="22" y2="12" />
+      <line x1="2" y1="17" x2="22" y2="17" />
+      <line x1="9.5" y1="20.5" x2="14.5" y2="3.5" />
+    </>
+  ),
+  // Example circuits gallery, gate-level filter: a magnifier over an AND gate
+  gatelevel: (
+    <>
+      <circle cx="10" cy="10" r="7" />
+      <line x1="15" y1="15" x2="21" y2="21" />
+      <path d="M7 7.5h2.5a2.5 2.5 0 0 1 0 5H7Z" />
     </>
   ),
 };
@@ -492,6 +519,81 @@ const GLOSSY_ICONS: Record<string, (p: string) => ReactNode> = {
       <path d="M4.8 7.8L12 12l7.2-4.2M12 12v8.5" stroke="#FFFFFF" strokeOpacity="0.5" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" />
       <path d="M12 2.5L20.2 7.25v9.5L12 21.5l-8.2-4.75v-9.5Z" stroke="#2E1065" strokeWidth="1.2" strokeLinejoin="round" />
       <path d="M3.8 7.25L12 12l8.2-4.75M12 12v9.5" stroke="#2E1065" strokeOpacity="0.55" strokeWidth="0.9" strokeLinejoin="round" />
+    </>
+  ),
+  examples: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}tile`} x1="4" y1="4" x2="20" y2="20" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FDE68A" />
+          <stop offset="50%" stopColor="#F59E0B" />
+          <stop offset="100%" stopColor="#B45309" />
+        </linearGradient>
+      </defs>
+      <g fill={`url(#${p}tile)`} stroke="#78350F" strokeWidth="1.2">
+        <rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.8" />
+        <rect x="13" y="3.5" width="7.5" height="7.5" rx="1.8" />
+        <rect x="3.5" y="13" width="7.5" height="7.5" rx="1.8" />
+        <rect x="13" y="13" width="7.5" height="7.5" rx="1.8" />
+      </g>
+      <g fill="#FFFFFF" fillOpacity="0.5">
+        <rect x="4.6" y="4.5" width="5.3" height="1.4" rx="0.7" />
+        <rect x="14.1" y="4.5" width="5.3" height="1.4" rx="0.7" />
+        <rect x="4.6" y="14" width="5.3" height="1.4" rx="0.7" />
+        <rect x="14.1" y="14" width="5.3" height="1.4" rx="0.7" />
+      </g>
+    </>
+  ),
+  bus: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}wire`} x1="0" y1="5" x2="0" y2="19" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#A5B4FC" />
+          <stop offset="50%" stopColor="#6366F1" />
+          <stop offset="100%" stopColor="#4338CA" />
+        </linearGradient>
+        <linearGradient id={`${p}slash`} x1="14.5" y1="3.5" x2="9.5" y2="20.5" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FEF08A" />
+          <stop offset="100%" stopColor="#D97706" />
+        </linearGradient>
+      </defs>
+      <g stroke="#1E1B4B" strokeWidth="3.6" strokeLinecap="round">
+        <line x1="2.5" y1="7" x2="21.5" y2="7" />
+        <line x1="2.5" y1="12" x2="21.5" y2="12" />
+        <line x1="2.5" y1="17" x2="21.5" y2="17" />
+      </g>
+      <g stroke={`url(#${p}wire)`} strokeWidth="2" strokeLinecap="round">
+        <line x1="2.5" y1="7" x2="21.5" y2="7" />
+        <line x1="2.5" y1="12" x2="21.5" y2="12" />
+        <line x1="2.5" y1="17" x2="21.5" y2="17" />
+      </g>
+      <line x1="9.5" y1="20.5" x2="14.5" y2="3.5" stroke="#451A03" strokeWidth="3.8" strokeLinecap="round" />
+      <line x1="9.5" y1="20.5" x2="14.5" y2="3.5" stroke={`url(#${p}slash)`} strokeWidth="2.1" strokeLinecap="round" />
+    </>
+  ),
+  gatelevel: (p) => (
+    <>
+      <defs>
+        <radialGradient id={`${p}lens`} cx="35%" cy="30%" r="75%">
+          <stop offset="0%" stopColor="#F0FDFA" />
+          <stop offset="60%" stopColor="#99F6E4" />
+          <stop offset="100%" stopColor="#5EEAD4" />
+        </radialGradient>
+        <linearGradient id={`${p}rim`} x1="3" y1="3" x2="17" y2="17" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#5EEAD4" />
+          <stop offset="100%" stopColor="#0F766E" />
+        </linearGradient>
+        <linearGradient id={`${p}gate`} x1="7" y1="7.5" x2="12" y2="12.5" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#7DD3FC" />
+          <stop offset="100%" stopColor="#1D4ED8" />
+        </linearGradient>
+      </defs>
+      <line x1="15" y1="15" x2="21" y2="21" stroke="#134E4A" strokeWidth="4.6" strokeLinecap="round" />
+      <line x1="15" y1="15" x2="21" y2="21" stroke="#0D9488" strokeWidth="2.6" strokeLinecap="round" />
+      <circle cx="10" cy="10" r="7" fill={`url(#${p}lens)`} stroke="#134E4A" strokeWidth="3.4" />
+      <circle cx="10" cy="10" r="7" stroke={`url(#${p}rim)`} strokeWidth="1.8" />
+      <path d="M7 7.5h2.5a2.5 2.5 0 0 1 0 5H7Z" fill={`url(#${p}gate)`} stroke="#1E3A8A" strokeWidth="1" strokeLinejoin="round" />
+      <path d="M5.6 7.4a5 5 0 0 1 3-2.6" stroke="#FFFFFF" strokeOpacity="0.8" strokeWidth="1" strokeLinecap="round" />
     </>
   ),
 };

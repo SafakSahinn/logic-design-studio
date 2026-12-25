@@ -294,6 +294,7 @@ import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, withLoadedPagesRest
 import { RV32I_DEBUG_NAMESPACE, findPcProbe, hasRoleEntries, parseBreakpoints, probeWord, serializeBreakpoints, stepInstruction, watchPc, withDebugRole, type BreakWatch, type DebugRole } from '../rv32iDebug';
 import { DebuggerWindow as Rv32iDebuggerWindow } from '../rv32iDebug/ui/DebuggerWindow';
 import { DebugRoleBadge, DebugRoleItems, DebugRoleMenu } from '../rv32iDebug/ui/RoleMenu';
+import { ToolboxIcon } from './icons/toolboxIcons';
 import { DesktopLeftToolbox, type DesktopToolboxActions } from './DesktopLeftToolbox';
 import { DesktopRibbon, type DesktopRibbonActions } from './DesktopRibbon';
 import { AttrSelect } from './AttrSelect';
@@ -6947,14 +6948,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   {/* Category Pills */}
                   <div className="flex flex-wrap gap-1.5 w-full sm:w-auto">
                     {[
-                      { id: 'all', label: tc('web.filterAll'), icon: '🌟' },
-                      { id: 'arithmetic', label: tc('webcat.arithmetic'), icon: '🧮' },
-                      { id: 'sequential', label: tc('gallery.catSequential'), icon: '⚙️' },
-                      { id: 'basic', label: tc('gallery.catBasic'), icon: '🔌' },
-                      { id: 'bus', label: tc('gallery.catBus'), icon: '🚌' },
-                      { id: 'music_graphics', label: tc('gallery.catMedia'), icon: '🎮' },
-                      { id: 'processor', label: tc('gallery.catProcessor'), icon: '🖥️' },
-                      { id: 'gate_level', label: tc('gallery.catGateLevel'), icon: '🔬' },
+                      { id: 'all', label: tc('web.filterAll'), icon: 'examples' },
+                      { id: 'arithmetic', label: tc('webcat.arithmetic'), icon: 'arithmetic' },
+                      { id: 'sequential', label: tc('gallery.catSequential'), icon: 'memory' },
+                      { id: 'basic', label: tc('gallery.catBasic'), icon: 'gates' },
+                      { id: 'bus', label: tc('gallery.catBus'), icon: 'bus' },
+                      { id: 'music_graphics', label: tc('gallery.catMedia'), icon: 'displays' },
+                      { id: 'processor', label: tc('gallery.catProcessor'), icon: 'soc' },
+                      { id: 'gate_level', label: tc('gallery.catGateLevel'), icon: 'gatelevel' },
                     ].map((cat) => {
                       const isActive = presetFilterCat === cat.id;
                       const count = cat.id === 'all'
@@ -6972,7 +6973,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                               : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
                           }`}
                         >
-                          <span>{cat.icon}</span>
+                          <ToolboxIcon id={cat.icon} className="w-3.5 h-3.5 shrink-0" />
                           <span>{cat.label}</span>
                           <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
                             isActive ? 'bg-white/20 text-white' : isDark ? 'bg-slate-900 text-slate-400' : 'bg-slate-100 text-slate-600'
