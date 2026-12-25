@@ -7064,7 +7064,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                             <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
                               <span>{tc('gallery.parts', { parts: preset.components.length })}</span>
                               <span>·</span>
-                              <span>{tc('gallery.wires', { wires: preset.wires.length })}</span>
+                              <span>{tc('gallery.wires', { wires: preset.wireCount })}</span>
                             </div>
                           </div>
 

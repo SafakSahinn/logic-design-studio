@@ -375,14 +375,22 @@ export function registerSubcircuit(subDef: CustomSubcircuit): void {
  * the library is never overwritten.
  */
 export function installPresetSubcircuits(defs: readonly CustomSubcircuit[] | undefined): number {
-  let added = 0;
-  for (const def of defs ?? []) {
-    if (getSubcircuitDefinition(def.id)) continue;
-    const text = builtinIcText(def.id);
-    saveCustomSubcircuit(text ? { ...def, name: text.name, description: text.description } : def);
-    added++;
+  if (!defs?.length) return 0;
+  // the library is read from storage once and written once: per IC (a lookup of an unknown id reloads it, a save
+  // writes all of it) the gate-level presets' ~60 ICs took about 0.8 s to open (2026-12-25)
+  ensureLoaded(true);
+  let missing = defs.filter((def) => !runtimeSubcircuits.has(def.id));
+  if (missing.length) {
+    initSubcircuits(); // (another window may have saved some of them meanwhile)
+    loadStoredLater(true);
+    missing = missing.filter((def) => !runtimeSubcircuits.has(def.id));
   }
-  return added;
+  for (const def of missing) {
+    const text = builtinIcText(def.id);
+    putDefinition(def.id, text ? { ...def, name: text.name, description: text.description } : def);
+  }
+  if (missing.length) persistLibrary();
+  return missing.length;
 }
 
 /**
@@ -391,6 +399,11 @@ export function installPresetSubcircuits(defs: readonly CustomSubcircuit[] | und
 export function saveCustomSubcircuit(subDef: CustomSubcircuit): void {
   ensureLoaded(true);
   putDefinition(subDef.id, subDef);
+  persistLibrary();
+}
+
+/** Writes the whole library to storage */
+function persistLibrary(): void {
   try {
     // Only persist non-builtins or custom-saved ones
     const all = Array.from(runtimeSubcircuits.values());

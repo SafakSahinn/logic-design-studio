@@ -638,7 +638,10 @@ export interface CircuitPreset {
   category?: 'basic' | 'arithmetic' | 'sequential' | 'bus' | 'music_graphics' | 'processor' | 'gate_level';
   description: string;
   components: CircuitComponentInstance[];
+  /** The routed wires; made the first time they are read (routing every preset's took seconds at startup) */
   wires: CircuitWire[];
+  /** The wires as the preset gives them, before routing (the gallery's count: reading `wires` would route them) */
+  wireCount: number;
   /**
    * IC definitions the preset's subcircuit parts use (the RV32I template's unit ICs); loading the preset adds the
    * ones the library does not have yet, as opening a project file does

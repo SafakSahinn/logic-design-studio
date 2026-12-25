@@ -2786,7 +2786,7 @@ function wordOf(pin: CircuitPin | undefined): number | null {
  */
 type ExtenderPatch = Parameters<typeof configureBitExtender>[1];
 /** A preset as the code builds it: its name, description and most labels come from presetLocales (presetText.ts) */
-type RawPreset = Omit<CircuitPreset, 'name' | 'description'>;
+type RawPreset = Omit<CircuitPreset, 'name' | 'description' | 'wireCount'>;
 type BusPartOptions = {
   width?: number;
   state?: Partial<CircuitComponentInstance['state']>;
@@ -3838,6 +3838,9 @@ export const rawCircuitPresets = (): RawPreset[] => [
  */
 const buildCircuitPresets = (): CircuitPreset[] => rawCircuitPresets().map((raw) => {
   const parts = new Map<Language, CircuitComponentInstance[]>();
+  // routed when first read: all presets' routing took about 3 s of every start (2026-12-25), and a preset that opens
+  // is routed again with its parts snapped anyway
+  let routed: CircuitWire[] | undefined;
   return {
     id: raw.id,
     get name() {
@@ -3856,7 +3859,10 @@ const buildCircuitPresets = (): CircuitPreset[] => rawCircuitPresets().map((raw)
       }
       return localized;
     },
-    wires: repairWires(raw.wires, raw.components),
+    get wires() {
+      return (routed ??= repairWires(raw.wires, raw.components));
+    },
+    wireCount: raw.wires.length,
     ...(raw.subcircuits ? { subcircuits: raw.subcircuits } : {}),
     ...(raw.timing ? { timing: raw.timing } : {}),
   };
