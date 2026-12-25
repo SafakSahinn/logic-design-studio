@@ -3,7 +3,7 @@
 export const BRICK6_C = String.raw`// Brick Game: the falling-brick game of the old monochrome handhelds, for the complete Brick Game device.
 //
 //   START        begin (first LEFT / RIGHT choose the starting level 1-10), and pause / go on during a game
-//   LEFT / RIGHT move (held: repeats)   ROTATE turn clockwise   DOWN fall faster   DROP drop at once
+//   LEFT / RIGHT move (held: repeats)   ROTATE turn clockwise   DOWN one row (held: falls fast)   DROP drop at once
 //
 // Rules
 //   7 pieces, dealt at random; the next one shows on the NEXT matrix.
@@ -27,7 +27,7 @@ export const BRICK6_C = String.raw`// Brick Game: the falling-brick game of the 
 /* Frames a row falls, by level 1-15 (30 frames = 1 second) */
 static const unsigned char FALL_FRAMES[16] = {0, 27, 24, 21, 18, 15, 12, 10, 8, 6, 5, 4, 4, 3, 3, 2};
 #define MAX_LEVEL 15
-#define DOWN_FRAMES 1   /* DOWN held: a row every frame */
+#define DOWN_DELAY 6    /* DOWN: a press falls one row; held this many frames more, the piece falls a row every frame */
 #define REPEAT_DELAY 8  /* LEFT / RIGHT held this many frames after a press start to repeat ... */
 #define REPEAT_FRAMES 3 /* ... every 3 frames */
 #define FLASH_FRAMES 3  /* a cleared row flashes off and on 3 times, 3 frames each */
@@ -365,6 +365,7 @@ static void play_game(void) {
   int fall = 0, repeat_in = 0; /* frames to the next repeated move while LEFT / RIGHT are held */
   while (spawn()) {
     fall = 0;
+    int down_in = DOWN_DELAY; /* frames DOWN is still to be held before the fast fall (a held DOWN waits for a new piece too) */
     for (;;) {
       next_frame();
       if (pressed & KEY_START) pause_game();
@@ -392,7 +393,14 @@ static void play_game(void) {
         draw_rows(from, py + 3);
         break;
       }
-      if (++fall < ((keys & KEY_DOWN) ? DOWN_FRAMES : FALL_FRAMES[level])) continue;
+      /* DOWN: a tap is one row (a tap lasts a few frames), the fast fall only once it is held */
+      int soft = 0;
+      if (pressed & KEY_DOWN) {
+        soft = 1;
+        down_in = DOWN_DELAY;
+      } else if ((keys & KEY_DOWN) && (down_in == 0 || --down_in == 0))
+        soft = 1;
+      if (!soft && ++fall < FALL_FRAMES[level]) continue;
       fall = 0;
       if (!fits(piece_rows, py + 1)) break;
       py++;

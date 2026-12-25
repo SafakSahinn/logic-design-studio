@@ -343,6 +343,22 @@ export async function brick({ root, check, notes, timed }: BrickContext): Promis
     check(Math.abs(level1 - 27 * 166) <= 20 && Math.abs(level2 - 24 * 166) <= 20, `brick: a row falls in ${level1} cycles at level 1, ${level2} at level 2; want 27 and 24 frames of 166`);
     notes.push(`a row falls in ${level1} cycles at level 1, ${level2} at level 2`);
 
+    // ---- DOWN: a tap (a few frames) is one row; held, the piece falls a row every frame after a short wait ----
+    run(300);
+    const down0 = topOf();
+    tap('down');
+    check(topOf() === down0 + 1, `brick: a DOWN tap moved the piece ${topOf() - down0} rows, want 1`);
+    const down1 = topOf();
+    m.button('rv_key_down', true);
+    run(5 * 166);
+    const early = topOf() - down1;
+    run(7 * 166);
+    const held = topOf() - down1;
+    m.button('rv_key_down', false);
+    run(300);
+    check(early === 1 && held >= 5 && held <= 9, `brick: DOWN held: ${early} rows after 5 frames (want 1), ${held} after 12 (want 5-9)`);
+    notes.push(`DOWN: a tap 1 row, held ${held} rows in 12 frames`);
+
     // ---- pause: START stops the piece and shows P on NEXT; START again goes on ----
     const nextShown = nextOf(m).join();
     tap('start');
