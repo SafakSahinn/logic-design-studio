@@ -310,6 +310,43 @@ ipcMain.handle('lds-tool:vendor-clear', (e, kind) => {
   return true;
 });
 
+// Startup splash: a small frameless window in the logo blue (logo, app name, progress bar) shown
+// while the main window loads. The main process tells it the load stages.
+let splashWindow = null;
+function createSplash() {
+  splashWindow = new BrowserWindow({
+    width: 520,
+    height: 250,
+    frame: false,
+    resizable: false,
+    movable: true,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: false,
+    center: true,
+    show: false,
+    backgroundColor: '#2563eb',
+    icon: path.join(__dirname, 'icon.ico'),
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, javascript: true },
+  });
+  splashWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+  splashWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  splashWindow.once('ready-to-show', () => splashWindow && !splashWindow.isDestroyed() && splashWindow.show());
+  splashWindow.on('closed', () => { splashWindow = null; });
+  splashWindow.loadFile(path.join(__dirname, 'splash.html'), { query: { v: app.getVersion() } });
+}
+function splashProgress(p) {
+  if (!splashWindow || splashWindow.isDestroyed()) return;
+  splashWindow.webContents.executeJavaScript(`window.setProgress && window.setProgress(${Number(p)})`).catch(() => {});
+}
+function closeSplash() {
+  if (!splashWindow || splashWindow.isDestroyed()) return;
+  splashProgress(1);
+  const w = splashWindow;
+  setTimeout(() => { if (!w.isDestroyed()) w.close(); }, 180);
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -342,8 +379,14 @@ function createWindow() {
   Menu.setApplicationMenu(null);
 
   // Show window as soon as content is parsed
+  mainWindow.webContents.once('did-start-loading', () => splashProgress(0.3));
+  mainWindow.webContents.once('dom-ready', () => splashProgress(0.6));
+  mainWindow.webContents.once('did-finish-load', () => splashProgress(0.85));
+  // A failed load must not leave the splash up with no window behind it
+  mainWindow.webContents.once('did-fail-load', () => { closeSplash(); if (mainWindow) mainWindow.show(); });
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
+    closeSplash();
   });
 
   mainWindow.on('closed', () => {
@@ -363,6 +406,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   telnet.setLan(readSettings().telnetLan === true);
+  createSplash();
   createWindow();
 
   app.on('activate', () => {

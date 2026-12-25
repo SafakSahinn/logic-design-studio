@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Logic Design Studio</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; user-select: none; cursor: default; }
+  body {
+    background: #2563eb;
+    color: #fff;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0 44px;
+    box-sizing: border-box;
+  }
+  .row { display: flex; align-items: center; gap: 26px; }
+  svg { width: 92px; height: 92px; flex: none; }
+  .name { font-size: 30px; font-weight: 600; letter-spacing: 0.2px; line-height: 1.15; }
+  .version { font-size: 13px; opacity: 0.75; margin-top: 6px; }
+  .bar { margin-top: 34px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); overflow: hidden; }
+  .fill { height: 100%; width: 0; background: #fff; border-radius: 2px; transition: width 0.25s ease-out; }
+</style>
+</head>
+<body>
+  <div class="row">
+    <!-- The chip from electron/icon.png, white on the logo blue -->
+    <svg viewBox="192 192 640 640" fill="none" stroke="#fff" stroke-width="58" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="309" y="309" width="406" height="406" rx="28" />
+      <rect x="425" y="425" width="174" height="174" />
+      <path d="M367 221v88M512 221v88M657 221v88M367 715v88M512 715v88M657 715v88M221 367h88M221 512h88M221 657h88M715 367h88M715 512h88M715 657h88" />
+    </svg>
+    <div>
+      <div class="name">Logic Design Studio</div>
+      <div class="version" id="version"></div>
+    </div>
+  </div>
+  <div class="bar"><div class="fill" id="fill"></div></div>
+<script>
+  const params = new URLSearchParams(location.search);
+  const v = params.get('v');
+  if (v && /^[0-9A-Za-z.+-]{1,32}$/.test(v)) document.getElementById('version').textContent = 'v' + v;
+  // The main process reports load stages through setProgress; between them the bar creeps on
+  // towards the next stage so it never looks stuck.
+  const fill = document.getElementById('fill');
+  let shown = 0, target = 0.05, ceiling = 0.15;
+  window.setProgress = (p) => {
+    target = Math.max(target, Math.min(1, p));
+    ceiling = Math.min(0.97, target + 0.2);
+  };
+  setInterval(() => {
+    if (shown < target) shown = target;
+    else if (shown < ceiling) shown += (ceiling - shown) * 0.04;
+    fill.style.width = (shown * 100).toFixed(1) + '%';
+  }, 60);
+</script>
+</body>
+</html>
