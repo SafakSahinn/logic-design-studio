@@ -3167,7 +3167,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Frame a freshly opened circuit: all of it when it fits at a readable zoom, otherwise the parts a user looks at
   // and presses (screens, digits, LEDs, buttons, joystick), so a game device opens on its screen and keys (and a console
   // with a chip on its bus on that chip's screen)
-  const frameCircuit = (comps: readonly CircuitComponentInstance[]) => {
+  // (`wires`: their waypoints count as part of the circuit, so lanes a generator laid out above or below every part,
+  // as on the gate-level IC sheets, are not cut off at the edge)
+  const frameCircuit = (comps: readonly CircuitComponentInstance[], wires: readonly CircuitWire[] = []) => {
     const el = canvasContainerRef.current;
     if (!el || comps.length === 0) return;
     const vw = el.clientWidth;
@@ -3186,6 +3188,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     // Too big to show whole at 60 %: the largest screen and the parts a user faces around it (its digits, LEDs, keys;
     // a reset key next to the CPU far away stays out), or those parts anywhere when there is no screen
     let box = boxOf(comps);
+    for (const w of wires) {
+      for (const p of w.waypoints ?? []) {
+        box = { x0: Math.min(box.x0, p.x - 40), y0: Math.min(box.y0, p.y - 40), x1: Math.max(box.x1, p.x + 40), y1: Math.max(box.y1, p.y + 40) };
+      }
+    }
     if (zoomFor(box) < 0.6) {
       const facing = comps.filter((c) => FRAMED_PART_TYPES.has(c.type));
       const area = (c: CircuitComponentInstance) => { const { width, height } = getComponentSize(c); return width * height; };
@@ -3900,7 +3907,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     if (view) {
       setZoom(view.zoom);
       setPanOffset(view.pan);
-    } else requestAnimationFrame(() => frameCircuit(sim.components));
+    } else requestAnimationFrame(() => frameCircuit(sim.components, sim.wires));
     // Notes belong to their sheet (otherwise the sync effect would copy this sheet's notes onto the target)
     setAnnotations(target.annotations || []);
     setSelectedAnnotationId(null);

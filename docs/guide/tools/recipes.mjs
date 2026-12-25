@@ -33,7 +33,8 @@ async function programSample(h, sample, compile) {
 }
 
 /** The ALU of a processor preset opened on its own sheet, the whole sheet in view */
-async function aluInside(h, id, name) {
+// (appFrame: keep the view the app frames an opened IC sheet with, wires' lanes included, as on the gate-level sheets)
+async function aluInside(h, id, name, appFrame = false) {
   await h.open(id, { fit: 0.95 });
   const ps = await h.parts();
   const alu = ps.filter((p) => /ALU/.test(p.text)).sort((a, b) => a.w * a.h - b.w * b.h).pop();
@@ -45,9 +46,11 @@ async function aluInside(h, id, name) {
   await h.ev(`(()=>{const b=[...document.querySelectorAll('button,div[role=tab],span')].filter(e=>e.offsetParent!==null&&/ALU/.test(e.textContent||'')&&e.getBoundingClientRect().y<140&&e.getBoundingClientRect().y>100).pop();b?.click();return !!b})()`);
   await h.sleep(1500);
   await h.key('Escape', 'Escape', 0, 27);
-  await h.clickTitle(h.T('canvas', 'controls.resetView'));
-  await h.sleep(800);
-  await h.fit(0.9);
+  if (!appFrame) {
+    await h.clickTitle(h.T('canvas', 'controls.resetView'));
+    await h.sleep(800);
+    await h.fit(0.9);
+  }
   await h.shot(name);
 }
 
@@ -197,7 +200,7 @@ export const RECIPES = [
   dialog('fpga', 'counter_hex_demo', (h) => toolsItem(h, 'data-fpga-open-menu'), 2500),
   { name: 'ic-inside', run: (h) => aluInside(h, 'rv32i_template', 'ic-inside') },
   // the gate-level preview (chapter 10a): the ALU of the gate-level template opened, and Snake on the gate console
-  { name: 'gate-inside', run: (h) => aluInside(h, 'rv32i_gate_template', 'gate-inside') },
+  { name: 'gate-inside', run: (h) => aluInside(h, 'rv32i_gate_template', 'gate-inside', true) },
   {
     name: 'gate-game',
     async run(h) {
