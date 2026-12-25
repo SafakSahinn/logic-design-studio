@@ -40,7 +40,8 @@ The run exits 1 when, for any game:
 
 - screen updates fall below `--min-screen` (default 30; the gate-level presets, only run when named, have floors of
   their own unless the option is given: `gateSnake` 15 a second, `gateTemplate` none);
-- the real clock of a gate-level preset (`gateSnake`, `gateTemplate`) falls below 2 kHz;
+- the real clock of a gate-level preset (`gateSnake`, `gateTemplate`) falls below 1.6 kHz. Their clocks run at their
+  own 2 kHz (like *brick*, the toolbar's rate is left alone), so this checks that the core keeps up with that rate;
 - blocks' frame rate falls below `--min-frame` (default 30). Snake's step rate is its gameplay speed: it is reported,
   not checked;
 - the clock loop is **stuck**: fewer than 5 batches a second. The loop waits for React to show a batch before it

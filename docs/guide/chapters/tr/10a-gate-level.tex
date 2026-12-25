@@ -19,7 +19,7 @@ Hazır devre galerisinin \ui{v3 (kapı düzeyi, önizleme)} kategorisinde dört 
 \ui{Kapı Düzeyinde RV32I İşlemci} (\preset{rv32i\_gate\_template}) & sekiz biriminin hepsi kapı düzeyinde RV32I şablonu;
 şablonun tanıtım programını (göstergede ve TTY'de Fibonacci sayıları) döngü içinde çalıştırır\\
 \ui{Kapı Düzeyinde RV32I Oyun Konsolu} (\preset{rv32i\_gate\_game}) & aynı işlemci üzerinde oyun konsolu; ROM'unda Yılan
-ile açılır ve kendiliğinden başlar\\
+ile açılır ve kendiliğinden başlar (saati kendi 2~kHz hızında çalışır)\\
 \ui{Kapı Düzeyinde ALU} (\preset{gate\_alu\_bench}) & ALU tek başına bir deney tezgâhında: A, B ve ALUOP için anahtarlar,
 sonuç sekiz onaltılık hanede\\
 \ui{Kapı Kütüphanesi} (\preset{gate\_library}) & kapı kütüphanesinin bütün yapı taşları tek sayfada, her tür bir sütunda\\
@@ -71,6 +71,10 @@ bütün çekirdek yaklaşık 15\,000 parça), bu yüzden şablondan birkaç kat 
 çalıştırın (Bölüm~\ref{ch:simulation}); \ui{Simülasyon arka plan iş parçacığında} seçeneği açıkken (Tercihler'de
 \ui{Performans}, Bölüm~\ref{ch:settings}) kapı düzeyindeki konsol yaklaşık 8~kHz'e çıkar (kapalıyken yaklaşık 3~kHz); bu, Yılan'ın saniyede
 yaklaşık 30 adım ilerlemesine yeter. Şablon aynı bilgisayarda yaklaşık 45~kHz'de çalışır.
+
+Kapı düzeyindeki iki işlemci hazır devresi, \ui{CLK} saati kendi hızında, 2~kHz'de açılır; sayfa bu hıza arka plan
+iş parçacığı olmadan da yetişir ve Yılan saniyede 8 adım ilerler. Şeritteki \ui{Saat} hızı bunu değiştirmez; en yüksek
+hızı denemek için saatin \ui{Hız} özelliğini \ui{Genel} ya da daha yüksek bir hız yapın.
 
 \begin{note}
 Üretilmiş bir sayfanın kabloları pinden pine düz gider ve siz sayfayı düzenlerken de öyle kalır: taşınan bir kapı

@@ -19,7 +19,7 @@ The \ui{v3 (gate level, preview)} category of the template gallery holds four pr
 \ui{RV32I Processor at Gate Level} (\preset{rv32i\_gate\_template}) & the RV32I template with all eight units at gate
 level; it runs the template's demo (Fibonacci numbers on the display and the TTY) in a loop\\
 \ui{RV32I Game Console at Gate Level} (\preset{rv32i\_gate\_game}) & the game console on the same processor; it opens
-with Snake in its ROM and starts on its own\\
+with Snake in its ROM and starts on its own (its clock runs at its own 2~kHz)\\
 \ui{Gate-Level ALU} (\preset{gate\_alu\_bench}) & the ALU alone on a bench: switches for A, B and ALUOP, the result on
 eight hex digits\\
 \ui{Gate Library} (\preset{gate\_library}) & every building block of the gate library on one sheet, a column per kind\\
@@ -69,6 +69,10 @@ simulation kernel flattens it), so it runs several times slower than the templat
 (Chapter~\ref{ch:simulation}); with \ui{Simulation in a background thread} on (\ui{Performance} in the Preferences,
 Chapter~\ref{ch:settings}) the gate-level console reaches about 8~kHz, enough for Snake at about 30 steps a second (without it, about 3~kHz). The
 template runs at about 45~kHz on the same computer.
+
+The two gate-level processor presets open with their \ui{CLK} clock at a rate of its own, 2~kHz, which the page keeps
+up with also without the background thread: Snake then moves 8 steps a second. The ribbon's \ui{Clock} rate does not
+change it; to try the top speed, set the clock's \ui{Rate} attribute to \ui{Global} or to a higher rate.
 
 \begin{note}
 The wires of a generated sheet run straight from pin to pin, and they stay that way while you edit it: a moved gate

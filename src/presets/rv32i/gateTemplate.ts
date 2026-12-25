@@ -25,8 +25,15 @@ const jump = (offset: number): number => {
 /** The template's demo in a loop (its EXIT store becomes j _start), so the slow gate-level preview keeps running */
 export const RV32I_GATE_DEMO_WORDS: readonly number[] = RV32I_DEMO_WORDS.map((w, i) => (w === DEMO_EXIT ? jump(-4 * i) : w));
 
+/**
+ * The gate-level presets' clock runs at this rate of its own (the toolbar's 1 Hz would show nothing for minutes):
+ * Snake's 250-cycle steps make 8 a second. The page's clock loop keeps about 2 kHz at gate level within its frame
+ * budget (gui-perf gateSnake at 2.5 kHz: 1.9 kHz, 2026-12-25); a higher rate only runs behind
+ */
+export const RV32I_GATE_CLOCK_HZ = 2000;
+
 /** The unit ICs at gate level and the library they hold, and the top level's word multiplexers as gate ICs, as the template's options take them */
-const gateUnits = () => ({ units: { defs: rv32iGateUnits(), library: allGateIcs() }, glue: { mux2: mux2x32(), mux4: mux4x32() } });
+const gateUnits = () => ({ units: { defs: rv32iGateUnits(), library: allGateIcs() }, glue: { mux2: mux2x32(), mux4: mux4x32() }, clockHz: RV32I_GATE_CLOCK_HZ });
 
 /** The RV32I template with every unit IC at gate level */
 export function rv32iGateTemplate(program: readonly number[] = RV32I_GATE_DEMO_WORDS, data: readonly number[] = []): Rv32iTemplate {

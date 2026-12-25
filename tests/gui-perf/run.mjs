@@ -39,11 +39,13 @@ const GAMES = {
   // mode) at 1 MHz; only the real clock rate matters (no screen). Only when named: node tests/gui-perf/run.mjs
   // gateTemplate. Floors of its own (a gate-level core runs a few kHz): no screen, a real clock of at least 2 kHz
   // (measured 2026-12-24: 3.8 kHz on the main thread, 7.0 kHz with the worker)
-  gateTemplate: { cycles: 1000, constant: 'cycles a step', gated: false, preset: 'rv32i_gate_template', sample: null, optIn: true, minScreen: 0, minHz: 2000 },
+  // Since 2026-12-25 both presets' clocks run at their own 2 kHz (RV32I_GATE_CLOCK_HZ: the toolbar's 1 Hz showed
+  // nothing), so the toolbar's rate is left alone and the floor checks that the clock keeps up with it (80 %)
+  gateTemplate: { cycles: 1000, constant: 'cycles a step', gated: false, preset: 'rv32i_gate_template', sample: null, hz: 2000, optIn: true, minScreen: 0, minHz: 1600 },
   // and Snake on the gate-level game console, straight from its preset (the ROM holds the game). Only when named.
   // Floors: 15 screen updates a second, a 2 kHz clock (measured 2026-12-24: 4.0 kHz, 16 steps a second on the main
   // thread; 6.8 kHz, 27 steps and 36.9 snapshots a second with the worker)
-  gateSnake: { file: 'snake.ts', constant: 'STEP_CYCLES', gated: false, preset: 'rv32i_gate_game', sample: null, optIn: true, minScreen: 15, minHz: 2000 },
+  gateSnake: { file: 'snake.ts', constant: 'STEP_CYCLES', gated: false, preset: 'rv32i_gate_game', sample: null, hz: 2000, optIn: true, minScreen: 15, minHz: 1600 },
   colorBlocks: { file: 'colorBlocks.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_color_blocks', sample: null, hz: 4200, videoAttrs: ['data-frame'], press: 'A', hold: 'DOWN' },
 };
 const TARGET_HZ = 1e6;
