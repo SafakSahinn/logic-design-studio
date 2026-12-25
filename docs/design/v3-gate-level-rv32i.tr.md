@@ -165,3 +165,14 @@ hazır devrelerin yönlendirmesi golden dosyasıyla aynı. Düzenleme (K5): `kee
 koruyor; aynı pini paylaşan kabloların noktaları değme sayılmıyor; taşınan parçanın yol noktalı kabloları noktalarını
 bırakıp pinlerinden çiziliyor. En yavaş düzenleme 22 ms, en yavaş döndürme 536 ms. Sayfalar değiştiği için kimlikler
 `sub_gate_<ad>_v2` ve `sub_rv32i_<birim>_gate_v2` oldu. Ayrıntılar İngilizce belgenin 15. bölümünde.
+
+## 16. Üst düzey bağlantılar kapı düzeyinde (bitti)
+
+Bölüm 2'deki isteğe bağlı satır: şablonun üst sayfasındaki üç sözcük çoklayıcısı (ALU A 3:1, ALU B 2:1, geri yazma 3:1)
+kapı düzeyi hazır devrelerde artık çoklayıcı parçası değil, kapı kitaplığının IC'leri. `Rv32iTemplateOptions.glue`
+(`template.ts`) 32 bitlik bir 2:1 ve bir 4:1 IC alıyor; verilmezse şablon değişmiyor (RTL hazır devreleri, kimlikleri ve
+sırası aynı). Kapı hazır devreleri `MUX2x32`'yi ve yeni `MUX4x32`'yi veriyor (`gates/mux.ts`: kitaplığın şimdiye kadar
+kullanılmayan 4:1 bit hücresinden, `MUX4`, 32 tane; her seçim bitinde bir tersleyici). 3:1 çoklayıcının boş girişi sabit
+0 (DEC onu hiç seçmiyor). Üst sayfada 97 + 2 x 162 = 421 kapı daha; bellekler, G/Ç ve MMIO çoklayıcıları standart parça
+olarak kalıyor. Testler ve ölçümler İngilizce belgenin 16. bölümünde.
+

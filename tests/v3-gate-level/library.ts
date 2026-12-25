@@ -268,6 +268,11 @@ check(lib('mux2x32'), (b, f) => repeat(VECTORS, (k) => {
   const [x, y, s] = [word(), word(), rnd(2)];
   f(`${k}`, b.set({ D0: x, D1: y, S: s }), { Y: s ? y : x });
 }));
+check(lib('mux4x32'), (b, f) => repeat(VECTORS, (k) => {
+  const d = [word(), word(), word(), word()];
+  const s = rnd(4);
+  f(`${k}`, b.set({ D0: d[0], D1: d[1], D2: d[2], D3: d[3], S: s }), { Y: d[s] });
+}));
 check(lib('rev32'), (b, f) => repeat(VECTORS, (k) => {
   const [x, s] = [word(), rnd(2)];
   f(`${k}`, b.set({ IN: x, S: s }), { OUT: s ? rev(x) : x });

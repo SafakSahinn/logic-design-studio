@@ -12,7 +12,7 @@ import { equal32, lessThan } from './compare';
 import { decoder2, decoder3, decoder5 } from './decoder';
 import { gateLibrary } from './lib';
 import { bitwise32 } from './logic';
-import { mux2Cell, mux2x32, mux4Cell } from './mux';
+import { mux2Cell, mux2x32, mux4Cell, mux4x32 } from './mux';
 import { readPort32 } from './readPort';
 import { gateRegs } from './regs';
 import { register32, register8 } from './register';
@@ -22,6 +22,7 @@ import { reverse32, shiftStage, shifter32, zeroShiftStage } from './shifter';
 export { RV32I_GATE_IC_IDS } from './alu';
 export { gateIcId, gateLibrary } from './lib';
 export { gateAlu, gateBru, gateBus, gateDec, gateImm, gateLsu, gatePcu, gateRegs };
+export { mux2x32, mux4x32 };
 
 /** The names of the eight unit ICs */
 export type Rv32iUnitName = 'pcu' | 'dec' | 'imm' | 'regs' | 'alu' | 'bru' | 'lsu' | 'bus';
@@ -45,6 +46,7 @@ export function allGateIcs(): CustomSubcircuit[] {
   mux2Cell();
   mux4Cell();
   mux2x32();
+  mux4x32();
   bitwise32('and');
   bitwise32('or');
   bitwise32('xor');

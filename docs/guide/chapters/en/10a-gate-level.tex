@@ -28,9 +28,10 @@ eight hex digits\\
 \caption*{The presets of the gate-level preview.}
 \end{table}
 
-The top sheet is the RV32I template's own: the memories, the I/O and the multiplexers there stay standard parts. Only
-the eight unit chips change, and they keep their pins and encodings, so every program of Chapter~\ref{ch:rv32i} and
-every game of Chapter~\ref{ch:games} runs on them unchanged.
+The top sheet is the RV32I template's own: the memories and the I/O there stay standard parts. The eight unit chips
+change, and so do the three word multiplexers in front of the ALU and the register file (ALU A, ALU B and write back),
+which become the library's 32-bit 2:1 and 4:1 multiplexer chips. They keep their pins and encodings, so every program
+of Chapter~\ref{ch:rv32i} and every game of Chapter~\ref{ch:games} runs on them unchanged.
 
 \shot{gate-game}{The RV32I game console at gate level playing Snake (\preset{rv32i\_gate\_game}).}{gate-game}
 

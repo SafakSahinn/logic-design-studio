@@ -940,6 +940,11 @@
       "description": "32-bit 2:1 multiplexer: Y = D1 when S = 1, else D0; 32 bit cells sharing one inverter on S.",
       "labels": {}
     },
+    "sub_gate_mux4x32_v2": {
+      "name": "32-bit 4:1 Multiplexer",
+      "description": "32-bit 4:1 multiplexer: Y = D0, D1, D2 or D3 as S = 0, 1, 2, 3; 32 4:1 bit cells sharing one inverter on each select bit.",
+      "labels": {}
+    },
     "sub_gate_eq32_v2": {
       "name": "32-bit Equality Comparator",
       "description": "EQ = 1 when the 32-bit words A and B are equal: an XOR per bit gives the differing bits, a NOR of all 32 is 1 when none differs.",

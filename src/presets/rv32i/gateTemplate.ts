@@ -10,7 +10,7 @@ import { RV32I_DEMO_WORDS } from './demo';
 import { rv32iGame } from './game';
 import { GATE_GAME_IMAGE } from './gateGameImage';
 import { withProgramImage } from './programImage';
-import { allGateIcs, RV32I_GATE_IC_IDS, rv32iGateUnits } from './gates';
+import { allGateIcs, mux2x32, mux4x32, RV32I_GATE_IC_IDS, rv32iGateUnits } from './gates';
 
 export const RV32I_GATE_TEMPLATE_PRESET_ID = 'rv32i_gate_template';
 export const RV32I_GATE_GAME_PRESET_ID = 'rv32i_gate_game';
@@ -25,8 +25,8 @@ const jump = (offset: number): number => {
 /** The template's demo in a loop (its EXIT store becomes j _start), so the slow gate-level preview keeps running */
 export const RV32I_GATE_DEMO_WORDS: readonly number[] = RV32I_DEMO_WORDS.map((w, i) => (w === DEMO_EXIT ? jump(-4 * i) : w));
 
-/** The unit ICs at gate level and the library they hold, as the template's options take them */
-const gateUnits = () => ({ units: { defs: rv32iGateUnits(), library: allGateIcs() } });
+/** The unit ICs at gate level and the library they hold, and the top level's word multiplexers as gate ICs, as the template's options take them */
+const gateUnits = () => ({ units: { defs: rv32iGateUnits(), library: allGateIcs() }, glue: { mux2: mux2x32(), mux4: mux4x32() } });
 
 /** The RV32I template with every unit IC at gate level */
 export function rv32iGateTemplate(program: readonly number[] = RV32I_GATE_DEMO_WORDS, data: readonly number[] = []): Rv32iTemplate {

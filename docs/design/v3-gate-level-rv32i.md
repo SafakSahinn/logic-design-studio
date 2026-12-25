@@ -34,7 +34,7 @@ flip-flops (with the standard enable and clear pins) and splitters to break buse
 | IMM | 20 | the five formats are wiring; sign extension is fan-out of bit 31; 5:1 select of AND-OR terms a bit | ~180 | 0 | ~190 | estimate |
 | DEC | 35 | opcode[6:2] decode of the 11 groups (AND5 + NOT), funct3 decode, a few ORs, the funct3 / alt mux | ~60 | 0 | ~70 | estimate |
 | BUS | 10 | two AND4 on address[31:28] and the two write enables | ~10 | 0 | ~15 | estimate |
-| top-level glue (optional) | 97 | ALU A (3:1), ALU B (2:1) and write-back (3:1) multiplexers as gates; memories and I/O stay | ~500 | 1 | ~600 | estimate |
+| top-level glue (optional) | 97 | ALU A (3:1), ALU B (2:1) and write-back (3:1) multiplexers as gates; memories and I/O stay | ~500 | 1 | ~600 | 421 measured (section 16) |
 | **whole core** | **285** | | **~4 750** | **1 025** | **~5 900 inside, ~6 400 with glue** | |
 
 Nets grow faster than parts: the gate-level REGS alone has 5 524 kernel nets against 3 435 parts (every flip-flop
@@ -423,7 +423,7 @@ the games need for 30 frames/s, but not the 10 kHz aimed at, and the GUI worker 
 All eight unit ICs now have gate-level versions with the RTL units' ids scheme (`sub_rv32i_<unit>_gate_v1`), ports
 and encodings, in `src/presets/rv32i/gates/` (one module per unit); `rv32iGateUnits()` gives all eight. The top level
 stays the template's own: the memories, the MMIO devices and the top sheet's multiplexers (ALU A / B, write back, load
-source) are standard parts (the optional "top-level glue" of section 2 was not done).
+source) are standard parts (the optional "top-level glue" of section 2 was not done then; done since: section 16).
 
 | Unit | Construction | Gates (all levels) | FF | Sheet |
 | --- | --- | ---: | ---: | ---: |
@@ -656,3 +656,22 @@ guide picture `gate-inside` was taken again.
 **Ids.** The sheets changed, so the library ICs are `sub_gate_<name>_v2` and the units `sub_rv32i_<unit>_gate_v2`
 (`GATE_IC_VERSION`, `RV32I_GATE_IC_VERSION`; the presetLocales keys follow): a library that already holds a v1 copy keeps
 it, and the presets install the v2 ones next to it.
+
+## 16. The top-level glue at gate level (done)
+
+The optional row of section 2: the three word multiplexers of the template's top sheet (ALU A 3:1, ALU B 2:1, write
+back 3:1) are, in the gate-level presets, ICs of the gate library instead of multiplexer parts. `Rv32iTemplateOptions.glue`
+(`template.ts`) takes a 32-bit 2:1 and a 32-bit 4:1 IC; without it the template is unchanged (the RTL presets, their ids
+and order). The gate presets pass `MUX2x32` and the new `MUX4x32` (`gates/mux.ts`: 32 of the library's 4:1 bit cells,
+`MUX4`, until now unused, with one inverter on each select bit). An open input of a 3:1 multiplexer is a constant 0
+(DEC never selects it). That is 97 + 2 x 162 = 421 gates more on the top sheet; the memories, the I/O and the MMIO
+multiplexers stay standard parts.
+
+Tests: `library.ts` checks `MUX4x32` on random vectors; the gate template still matches the RTL template on every cycle
+(`template.ts`, with and without slices); layout 51 sheets 0 overlaps / touches; `bench:router` golden re-recorded (only
+the two gate presets' top sheets and the new IC changed, 446 cases); kernel-diff, fast-diff and gui-smoke of the four
+gate presets (en, tr) pass. Speed, gui-perf with the worker, A/B on the same machine and build: `gateTemplate` 6.5 kHz
+with the glue, 6.4 without; `gateSnake` 6.9 / 7.0 kHz, 38 screen updates and 28 game steps a second either way: the
+glue costs nothing measurable (the machine measured lower than section 15's 7.5 / 8.0 kHz on both builds). The guide
+says the top sheet's multiplexers are gate chips now; its picture `gate-game` was taken again.
+

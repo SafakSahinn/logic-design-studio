@@ -1,5 +1,5 @@
 // Multiplexers of the gate library: the 2:1 and 4:1 bit cells (AND-OR of the data with the select and its inverse,
-// which a word shares: one NOT for all the cells of a word) and a 32-bit 2:1 multiplexer of 32 cells.
+// which a word shares: one NOT for all the cells of a word) and the 32-bit 2:1 and 4:1 multiplexers of 32 cells.
 import type { CustomSubcircuit } from '../../../types/circuit';
 import type { Pin } from '../sheet';
 import { bitsOf, busOf, GATE_COLORS, gateIc, place } from './lib';
@@ -66,6 +66,35 @@ export function mux2x32(): CustomSubcircuit {
       const d1 = bitsOf(s, D1, 32, 'D1 bits');
       s.col(2);
       const y = mux2Cells(s, sel, d0, d1);
+      s.col(3);
+      s.output('Y', busOf(s, y, 'Y'), 32, 4);
+    },
+  );
+}
+
+/** MUX4x32: Y = D0, D1, D2 or D3 as S = 0 ... 3, on 32-bit words */
+export function mux4x32(): CustomSubcircuit {
+  return gateIc(
+    {
+      name: 'mux4x32',
+      title: '32-bit 4:1 Multiplexer',
+      chipCode: 'MUX4x32',
+      description: '32-bit 4:1 multiplexer: Y = D0, D1, D2 or D3 as S = 0, 1, 2, 3; 32 4:1 bit cells sharing one inverter on each select bit.',
+      color: GATE_COLORS.mux,
+    },
+    (s) => {
+      const D = [0, 1, 2, 3].map((i) => s.input(`D${i}`, 32));
+      const S = s.input('S', 2);
+      s.col(1);
+      const [s0, s1] = bitsOf(s, S, 2, 'S bits');
+      const d = D.map((w, i) => bitsOf(s, w, 32, `D${i} bits`));
+      const s0n = s.not(s0);
+      const s1n = s.not(s1);
+      s.col(2);
+      const cell = mux4Cell();
+      const y = d[0].map((_, i) =>
+        place(s, cell, `Y${i}`, `y${i}`, { D0: d[0][i], D1: d[1][i], D2: d[2][i], D3: d[3][i], S0: s0, S0N: s0n, S1: s1, S1N: s1n })('Y'),
+      );
       s.col(3);
       s.output('Y', busOf(s, y, 'Y'), 32, 4);
     },

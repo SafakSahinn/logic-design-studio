@@ -28,9 +28,10 @@ sonuç sekiz onaltılık hanede\\
 \caption*{Kapı düzeyi önizlemesinin hazır devreleri.}
 \end{table}
 
-Üst sayfa RV32I şablonunun kendi sayfasıdır: oradaki bellekler, G/Ç ve çoklayıcılar standart parça olarak kalır.
-Yalnızca sekiz birim yongası değişir; uçları ve kodlamaları aynı kaldığı için Bölüm~\ref{ch:rv32i}'daki her program ve
-Bölüm~\ref{ch:games}'deki her oyun bu birimlerde değiştirilmeden çalışır.
+Üst sayfa RV32I şablonunun kendi sayfasıdır: oradaki bellekler ve G/Ç standart parça olarak kalır. Sekiz birim yongası
+değişir; ALU'nun ve yazmaç dosyasının önündeki üç sözcük çoklayıcısı da (ALU A, ALU B ve geri yazma) kitaplığın 32
+bitlik 2:1 ve 4:1 çoklayıcı yongalarına dönüşür. Uçları ve kodlamaları aynı kaldığı için Bölüm~\ref{ch:rv32i}'daki
+her program ve Bölüm~\ref{ch:games}'deki her oyun bunlarda değiştirilmeden çalışır.
 
 \shot{gate-game}{Kapı düzeyinde RV32I oyun konsolu Yılan oynuyor (\preset{rv32i\_gate\_game}).}{gate-game}
 

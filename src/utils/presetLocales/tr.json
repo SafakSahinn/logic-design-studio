@@ -940,6 +940,11 @@
       "description": "32 bitlik 2:1 çoklayıcı: S = 1 iken Y = D1, değilse D0; S üzerindeki tek bir tersleyiciyi paylaşan 32 bit hücresi.",
       "labels": {}
     },
+    "sub_gate_mux4x32_v2": {
+      "name": "32 Bitlik 4:1 Çoklayıcı",
+      "description": "32 bitlik 4:1 çoklayıcı: S = 0, 1, 2, 3 iken Y = D0, D1, D2 ya da D3; her seçim bitindeki tek bir tersleyiciyi paylaşan 32 adet 4:1 bit hücresi.",
+      "labels": {}
+    },
     "sub_gate_eq32_v2": {
       "name": "32 Bitlik Eşitlik Karşılaştırıcı",
       "description": "32 bitlik A ve B sözcükleri eşitken EQ = 1: her bit için bir XOR farklı bitleri verir, 32'sinin NOR'u hiçbiri farklı değilken 1'dir.",
