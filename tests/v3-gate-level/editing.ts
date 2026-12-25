@@ -1,9 +1,10 @@
 import '../fast-diff/det';
-// Editing the generated sheets (K5, docs/design/v3-gate-level-rv32i.md section 14): an IC's sheet opens with the
-// generator's pin-to-pin wires, and the app's edits repair wires with keepPinWires (wiringEngine). For every gate
+// Editing the generated sheets (K5, docs/design/v3-gate-level-rv32i.md sections 14 and 15): an IC's sheet opens with the
+// generator's laid-out pin-to-pin wires, and the app's edits repair wires with keepPinWires (wiringEngine). For every gate
 // library IC sheet (and the eight gate-level units):
 //   - a repair with keepPinWires keeps every pin-to-pin wire (the same objects) and the nets;
-//   - moving a part (the live preview's translate, then the drop's repair) keeps every pin-to-pin wire and the nets;
+//   - moving a part (the live preview's translate, then the drop's repair) keeps every pin-to-pin wire and the nets
+//     (the moved part's wires with waypoints drop them and are drawn from their pins);
 //   - rotating a part (rerouteWiresToRemappedPins) re-attaches only that part's wires, the nets stay;
 //   - a wire drawn to a point on a pin wire's drawn path routes that pin wire only (the touch becomes a junction);
 //   - a repair, a move or a junction takes at most MAX_MS on the biggest sheet, a rotation (whose part's wires are
@@ -52,7 +53,8 @@ const sameNets = (a: Map<string, string>, b: Map<string, string>): boolean => {
   for (const [k, v] of a) if (b.get(k) !== v) return false;
   return true;
 };
-const isPin = (w: W) => !w.startPoint && !w.endPoint && !w.branchPoint && !w.waypoints?.length;
+// (a pin-to-pin wire: the generator's laid-out wires carry their bend at elbowX or as waypoints, section 15)
+const isPin = (w: W) => !w.startPoint && !w.endPoint && !w.branchPoint;
 // (a real clock: det.ts makes performance.now() deterministic)
 const timed = <T>(f: () => T): [T, number] => {
   const t = process.hrtime.bigint();
@@ -90,7 +92,14 @@ for (const def of defs) {
   const moved = comps.map((c) => (c.id === mover.id ? updatePinPositions({ ...c, x: c.x + 60, y: c.y + 60 }) : c));
   const [dropped, t2] = timed(() => repairWires(translateWiresForMovedComponents(kept, comps, deltas, undefined, KEEP), moved, KEEP));
   note(t2, `${name} move`);
-  if (pinWires.some((w) => !dropped.includes(w))) fail(`${name}: a move dropped pin wires`);
+  // (the moved part's wires with waypoints come back without them, drawn from their pins; every other one stays)
+  const moverPinIds = new Set([...mover.inputs, ...mover.outputs].map((p) => p.id));
+  const ofMover = (w: W) => moverPinIds.has(w.fromPinId) || moverPinIds.has(w.toPinId);
+  if (pinWires.some((w) => !(ofMover(w) && w.waypoints?.length) && !dropped.includes(w))) fail(`${name}: a move dropped pin wires`);
+  for (const w of pinWires.filter((x) => ofMover(x) && x.waypoints?.length)) {
+    const d = dropped.find((x) => x.id === w.id);
+    if (!d || d.waypoints || d.fromPinId !== w.fromPinId || d.toPinId !== w.toPinId) fail(`${name}: the moved part's wire ${w.id} did not come back as a plain pin wire`);
+  }
   if (!sameNets(before, nets(moved, dropped))) fail(`${name}: a move changed the nets`);
 
   // 3. rotating that part: its own wires are re-attached, the other pin wires stay

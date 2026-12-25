@@ -861,20 +861,24 @@ export const repairWires = (
 };
 export interface RepairWiresOptions {
   /**
-   * Leave plain pin-to-pin wires (no points of their own: the canvas draws them from their pins, so they follow a
-   * moved part by themselves) as they are, unless another wire starts, ends or branches on the path the canvas draws
-   * for one (that one is routed, so the touch becomes a junction as without the option). For edits: an IC's sheet
-   * opens with the generator's pin-to-pin wires, and routing hundreds of them on its first edit took seconds and
-   * redrew the whole sheet (docs/design/v3-gate-level-rv32i.md, K5). A function says which pin-to-pin wires may stay
-   * (e.g. not the ones of a part whose pins changed).
+   * Leave pin-to-pin wires (no start, end or branch point: the canvas draws them from their pins, at their elbowX or
+   * through their waypoints, so they follow a moved part by themselves) as they are, unless another wire starts, ends
+   * or branches on the path the canvas draws for one (that one is routed, so the touch becomes a junction as without
+   * the option). For edits: an IC's sheet opens with the generator's laid-out pin-to-pin wires, and routing hundreds of
+   * them on its first edit took seconds and redrew the whole sheet (docs/design/v3-gate-level-rv32i.md, K5 and section
+   * 15). A moved part's wires with waypoints drop them (translateWiresForMovedComponents), unless both ends moved
+   * together. A function says which pin-to-pin wires may stay (e.g. not the ones of a part whose pins changed).
    */
   keepPinWires?: boolean | ((w: CircuitWire) => boolean);
 }
 
-/** A plain pin-to-pin wire: both pins found, no points of its own */
+/**
+ * A pin-to-pin wire: both pins found, no start, end or branch point. It may carry bends of its own (elbowX, or the
+ * waypoints of a generator's laid-out wire, docs/design/v3-gate-level-rv32i.md section 15): it joins its net by its
+ * pin ids whatever its drawing, so keeping it never changes a net.
+ */
 const isPinWire = (w: CircuitWire, pinById: Map<string, CircuitPin>): boolean =>
-  !w.startPoint && !w.endPoint && !w.branchPoint && !(w.waypoints && w.waypoints.length) &&
-  pinById.has(w.fromPinId) && pinById.has(w.toPinId);
+  !w.startPoint && !w.endPoint && !w.branchPoint && pinById.has(w.fromPinId) && pinById.has(w.toPinId);
 
 /** The wires keepPinWires leaves as they are (`kept`), and the ones to repair (`rest`) */
 export function splitPinWires(
@@ -891,17 +895,26 @@ export function splitPinWires(
   const rest: CircuitWire[] = [];
   for (const w of wires) (isPinWire(w, pinById) && (may === true || (may !== false && may(w))) ? pin : rest).push(w);
   if (!pin.length) return { kept: [], rest };
-  // the points the other wires have on the grid: a pin wire whose drawn path passes one (between its pins) is routed
-  const touch = new Set<string>();
-  const add = (p?: WirePoint) => {
-    if (p) touch.add(`${snapTo10(p.x)},${snapTo10(p.y)}`);
-  };
+  // the points the other wires have on the grid: a pin wire whose drawn path passes one (between its pins) is routed;
+  // a point of a wire that shares a pin with it is left alone (both are on that pin's net already: the bends of a
+  // laid-out net's wires lie on each other's tracks)
+  const touch = new Map<string, (readonly [string, string] | null)[]>();
   for (const w of rest) {
+    const pins = pinById.has(w.fromPinId) && pinById.has(w.toPinId) ? ([w.fromPinId, w.toPinId] as const) : null;
+    const add = (p?: WirePoint) => {
+      if (!p) return;
+      const k = `${snapTo10(p.x)},${snapTo10(p.y)}`;
+      const at = touch.get(k);
+      if (at) at.push(pins);
+      else touch.set(k, [pins]);
+    };
     add(w.startPoint);
     add(w.endPoint);
     add(w.branchPoint);
     w.waypoints?.forEach(add);
   }
+  const foreign = (k: string, w: CircuitWire): boolean =>
+    touch.get(k)?.some((p) => !p || (p[0] !== w.fromPinId && p[0] !== w.toPinId && p[1] !== w.fromPinId && p[1] !== w.toPinId)) ?? false;
   const kept: CircuitWire[] = [];
   for (const w of pin) {
     let hit = false;
@@ -912,7 +925,7 @@ export function splitPinWires(
         const dx = Math.sign(s.x2 - s.x1) * GRID_SIZE;
         const dy = Math.sign(s.y2 - s.y1) * GRID_SIZE;
         for (let x = s.x1, y = s.y1; ; x += dx, y += dy) {
-          if (!((x === a.x && y === a.y) || (x === b.x && y === b.y)) && touch.has(`${x},${y}`)) hit = true;
+          if (!((x === a.x && y === a.y) || (x === b.x && y === b.y)) && foreign(`${x},${y}`, w)) hit = true;
           if (hit || (x === s.x2 && y === s.y2)) break;
         }
         if (hit) break;
@@ -921,6 +934,29 @@ export function splitPinWires(
     (hit ? rest : kept).push(w);
   }
   return { kept, rest };
+}
+
+/**
+ * Kept pin-to-pin wires after parts moved: a wire with waypoints between two parts that moved by the same delta moves
+ * with them; one with only one end moved drops its waypoints (its old bends would leave the moved pin on a slant) and is
+ * drawn from its pins again, as a plain pin wire is. The others stay the same objects.
+ */
+function followPins(
+  kept: CircuitWire[],
+  comps: CircuitComponentInstance[],
+  deltas: Map<string, { dx: number; dy: number }>
+): CircuitWire[] {
+  if (!kept.some((w) => w.waypoints?.length)) return kept;
+  const ownerOf = new Map<string, string>();
+  for (const c of comps) for (const p of [...c.inputs, ...c.outputs]) if (!ownerOf.has(p.id)) ownerOf.set(p.id, c.id);
+  return kept.map((w) => {
+    if (!w.waypoints?.length) return w;
+    const a = deltas.get(ownerOf.get(w.fromPinId) ?? ''), b = deltas.get(ownerOf.get(w.toPinId) ?? '');
+    if (!a && !b) return w;
+    if (a && b && a.dx === b.dx && a.dy === b.dy) return { ...w, waypoints: w.waypoints.map((p) => ({ x: p.x + a.dx, y: p.y + a.dy })) };
+    const { waypoints: _w, ...plain } = w;
+    return plain;
+  });
 }
 
 const REPAIR_CACHE_MIN = 300;
@@ -2497,7 +2533,7 @@ export const translateWiresForMovedComponents = (
   if (opts?.keepPinWires) {
     // pin-to-pin wires follow their pins by themselves: only the others move (and the final repair keeps them)
     const { kept, rest } = splitPinWires(rawInitialWires, initialComps, opts.keepPinWires);
-    if (kept.length) return [...translateWiresForMovedComponents(rest, initialComps, movedCompDeltas, selectedWireIds), ...kept];
+    if (kept.length) return [...translateWiresForMovedComponents(rest, initialComps, movedCompDeltas, selectedWireIds), ...followPins(kept, initialComps, movedCompDeltas)];
   }
 
   // Ensure all initial wires are normalized into straight segments with startPoint & endPoint

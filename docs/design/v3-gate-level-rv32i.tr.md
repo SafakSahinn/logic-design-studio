@@ -138,8 +138,30 @@ yükleme) bu seçeneği kullanıyor; seçeneksiz çağrılar değişmedi, hazır
 editing.ts` (`npm run test:v3-gates` içinde) bütün kütüphane sayfalarında kabloların ve ağların korunduğunu, dal alınan
 kablonun yönlendirildiğini ve sürelerin sınırda kaldığını sınıyor (en yavaş düzenleme 16 ms, en yavaş döndürme
 329 ms). Üreticiler hâlâ yönlendirilmiş kablo üretmiyor: kelime bloklarında farklı ağların kabloları üst üste
-çizilebiliyor; veri yoluna duyarlı bir yerleşim ayrı bir iş, düzenleme artık ona bağlı değil.
+çizilebiliyor; veri yoluna duyarlı bir yerleşim ayrı bir iş, düzenleme artık ona bağlı değil. (Sonradan yapıldı: aşağıdaki bölüm.)
 
 Kılavuza "Kapılara kadar işlemci" bölümü eklendi (en + tr, `docs/guide/chapters/*/10a-gate-level.tex`; ekran
 görüntüleri `gate-game`, `gate-inside`). gui-perf (işçiyle): `gateSnake` 7,8 kHz, saniyede 31 oyun adımı;
 `gateTemplate` 7,1 kHz. Ayrıntılar İngilizce belgenin 14. bölümünde.
+
+## Üretilmiş sayfalarda yerleştirilmiş kablolar
+
+Üreticiler eskiden düz pinden pine kablolar üretiyordu; tuval onları iki pinin ortasındaki x'te kırılan Z olarak
+çiziyordu. İki sütun arasındaki bütün kablolar aynı x'te kırıldığı için kelime bloklarında farklı ağların kabloları
+üst üste biniyordu. Kütüphanenin ve birimlerin 50 sayfasında (`tests/v3-gate-level/layout.ts`): **230 070** üst üste
+binme, **463 879** "değme" (bir kablonun ucu ya da kırılması başka ağın kablosunun üstünde, bağlantı noktası gibi
+görünüyor) ve parça gövdesinden geçen 7 132 kablo parçası vardı.
+
+Yeni yönlendirici (`src/presets/rv32i/sheetRoute.ts`, yalnız kapı sayfalarında `Sheet.finish()` içinde çalışıyor)
+belirlenimci ve sayfanın kendi yapısını kullanıyor: her ağa, kaynağının sütununun sağındaki kanalda ve beslediği her
+uzak sütunun solundaki kanalda kendine ait bir dikey şerit; bir sonraki sütundan öteye giden ağlara geçtiği bütün
+sütunlarda boş olan ve başka ağın kullanmadığı bir yatay kulvar. Bir kanalın şeritleri sol-kenar algoritmasıyla,
+kesişmeyi azaltan bir sırayla veriliyor; kanal genişliği şeritlerin gerektirdiği kadar. Bir sonraki sütuna giden kablo
+`elbowX`'li düz pin kablosu, ötekiler yol noktalı (waypoints); hepsi pin kimliklerini koruyor, ağlar aynı.
+
+Sonuç: 50 sayfada 0 binme, 0 değme, gövdeden geçen 0 parça (`layout.ts` `npm run test:v3-gates` içinde). Genel
+yönlendirici yol noktalarını koruduğu için `bench:router`'ın `gates` grubu dakikalar yerine 173 ms sürüyor; kapı dışı
+hazır devrelerin yönlendirmesi golden dosyasıyla aynı. Düzenleme (K5): `keepPinWires` artık kırılmalı pin kablolarını da
+koruyor; aynı pini paylaşan kabloların noktaları değme sayılmıyor; taşınan parçanın yol noktalı kabloları noktalarını
+bırakıp pinlerinden çiziliyor. En yavaş düzenleme 22 ms, en yavaş döndürme 536 ms. Sayfalar değiştiği için kimlikler
+`sub_gate_<ad>_v2` ve `sub_rv32i_<birim>_gate_v2` oldu. Ayrıntılar İngilizce belgenin 15. bölümünde.

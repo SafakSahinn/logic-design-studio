@@ -36,7 +36,7 @@ export function selectWords(n: number): CustomSubcircuit {
       s.col(1);
       const sel = bitsOf(s, S, n, 'S bits');
       const w = W.map((x, k) => bitsOf(s, x, 32, `W${k} bits`));
-      s.col(2).channel(2, 200 * n - 100);
+      s.col(2);
       const y: Pin[] = [];
       for (let i = 0; i < 32; i++) {
         const ins: Record<string, Pin> = {};
@@ -60,7 +60,7 @@ export function orWords(n: number): CustomSubcircuit {
       const W = Array.from({ length: n }, (_, k) => s.input(`W${k}`, 32));
       s.col(1);
       const w = W.map((x, k) => bitsOf(s, x, 32, `W${k} bits`));
-      s.col(2).channel(2, 300);
+      s.col(2);
       const y = Array.from({ length: 32 }, (_, i) => s.gate('or', w.map((wk) => wk[i]), 1, [], `${i}`));
       s.col(3);
       s.output('Y', busOf(s, y, 'Y'), 32, 4);

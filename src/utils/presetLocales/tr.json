@@ -765,252 +765,252 @@
       "description": "RV32I genişleme yolu için bir çevre birimi: +0 LEDS (bit 7:0 yazılır, geri okunur), +4 TIMER (saat çevrimlerini sayan 8 bitlik sayaç; yazmak yükler). CS'yi EXP_CSn'ye, Q'yu EXP_Qn'ye bağla.",
       "labels": {}
     },
-    "sub_gate_aluctl_v1": {
+    "sub_gate_aluctl_v2": {
       "name": "ALU Kontrolü",
       "description": "Kapılardan ALU kontrolü: ALUOP'tan SUB (çıkarma; SLT / SLTU için de), LEFT (sola kaydırma), ARITH (SRA), U (işaretsiz karşılaştırma) ve her sonuç için bir bitlik SEL'i üretir: ADD, SHIFT, SLT, XOR, OR, AND.",
       "labels": {}
     },
-    "sub_gate_fa_v1": {
+    "sub_gate_fa_v2": {
       "name": "Tam Toplayıcı",
       "description": "Beş kapılık tam toplayıcı: S = A xor B xor CI, CO = A·B + CI·(A xor B).",
       "labels": {}
     },
-    "sub_gate_add8_v1": {
+    "sub_gate_add8_v2": {
       "name": "8 Bitlik Toplayıcı Dilimi",
       "description": "8 bitlik dalgalı elde (ripple-carry) toplayıcı dilimi: sekiz tam toplayıcı, her birinin eldesi bir sonrakine; CI 0. bite giren elde, CO 7. bitten çıkan elde.",
       "labels": {}
     },
-    "sub_gate_inv32_v1": {
+    "sub_gate_inv32_v2": {
       "name": "32 Bitlik Denetimli Tersleyici",
       "description": "Denetimli tersleyici: INV = 0 iken OUT = IN, INV = 1 iken OUT = NOT IN; her bitin INV ile XOR'u.",
       "labels": {}
     },
-    "sub_gate_addsub32_v1": {
+    "sub_gate_addsub32_v2": {
       "name": "32 Bitlik Toplayıcı / Çıkarıcı",
       "description": "32 bitlik dalgalı elde toplayıcı / çıkarıcı: B üzerinde bir denetimli tersleyici ve dört 8 bitlik toplayıcı dilimi. S = A + B; SUB = 1 iken A - B (B terslenir ve giriş eldesi 1 olur: A + NOT B + 1). CO çıkış eldesidir: A - B için A >= B (işaretsiz) iken 1.",
       "labels": {}
     },
-    "sub_gate_lt_v1": {
+    "sub_gate_lt_v2": {
       "name": "Farktan Küçüktür",
       "description": "S = A - B çıkarmasından A < B: işaretsizde (U = 1) NOT CO (bir ödünç); işaretlide A ile B'nin işaretleri farklıysa A[31], değilse farkın işareti S[31].",
       "labels": {}
     },
-    "sub_gate_mux2_v1": {
+    "sub_gate_mux2_v2": {
       "name": "2:1 Çoklayıcı Bit Hücresi",
       "description": "2:1 çoklayıcı biti: Y = S·D1 + SN·D0. SN, S'nin tersidir; bir sözcüğün hücreleri tek bir tersleyiciyi paylaşır.",
       "labels": {}
     },
-    "sub_gate_rev32_v1": {
+    "sub_gate_rev32_v2": {
       "name": "Bit Ters Çevirici",
       "description": "S = 1 iken 32 bitlik sözcüğü uçtan uca ters çevirir (i. bit 31 - i. biti alır), değilse olduğu gibi geçirir; 32 çoklayıcı hücresi.",
       "labels": {}
     },
-    "sub_gate_shr1_v1": {
+    "sub_gate_shr1_v2": {
       "name": "Kaydırma Aşaması (1)",
       "description": "Namlu kaydırıcı aşaması: S = 1 iken OUT = IN'in 1 bit sağa kaydırılmışı (üstten FILL girer), değilse IN; 32 çoklayıcı hücresi.",
       "labels": {}
     },
-    "sub_gate_shr2_v1": {
+    "sub_gate_shr2_v2": {
       "name": "Kaydırma Aşaması (2)",
       "description": "Namlu kaydırıcı aşaması: S = 1 iken OUT = IN'in 2 bit sağa kaydırılmışı (üstten FILL girer), değilse IN; 32 çoklayıcı hücresi.",
       "labels": {}
     },
-    "sub_gate_shr4_v1": {
+    "sub_gate_shr4_v2": {
       "name": "Kaydırma Aşaması (4)",
       "description": "Namlu kaydırıcı aşaması: S = 1 iken OUT = IN'in 4 bit sağa kaydırılmışı (üstten FILL girer), değilse IN; 32 çoklayıcı hücresi.",
       "labels": {}
     },
-    "sub_gate_shr8_v1": {
+    "sub_gate_shr8_v2": {
       "name": "Kaydırma Aşaması (8)",
       "description": "Namlu kaydırıcı aşaması: S = 1 iken OUT = IN'in 8 bit sağa kaydırılmışı (üstten FILL girer), değilse IN; 32 çoklayıcı hücresi.",
       "labels": {}
     },
-    "sub_gate_shr16_v1": {
+    "sub_gate_shr16_v2": {
       "name": "Kaydırma Aşaması (16)",
       "description": "Namlu kaydırıcı aşaması: S = 1 iken OUT = IN'in 16 bit sağa kaydırılmışı (üstten FILL girer), değilse IN; 32 çoklayıcı hücresi.",
       "labels": {}
     },
-    "sub_gate_shift32_v1": {
+    "sub_gate_shift32_v2": {
       "name": "32 Bitlik Namlu Kaydırıcı",
       "description": "32 bitlik namlu (barrel) kaydırıcı: beş aşama, SH'nin bitlerine göre 1, 2, 4, 8 ve 16 bit sağa kaydırır. Sola kaydırmada (LEFT = 1) sözcük önce ve sonra ters çevrilir; ARITH = 1 içeri A[31]'in kopyalarını (SRA), değilse sıfır sokar.",
       "labels": {}
     },
-    "sub_gate_ao6_v1": {
+    "sub_gate_ao6_v2": {
       "name": "AND-OR Seçim Hücresi (6)",
       "description": "6 bitten birinin tek-sıcak seçimi: Y = S0·D0 + S1·D1 + ...; 6 AND kapısı ve 6 girişli bir OR.",
       "labels": {}
     },
-    "sub_gate_sel6x32_v1": {
+    "sub_gate_sel6x32_v2": {
       "name": "6 Sözcüklük Seçici",
       "description": "6 adet 32 bitlik W0..W5 sözcüğünden birini tek-sıcak S seçimiyle alır (k. bit Wk'yi seçer; hiçbir bit yoksa 0): her bit için bir AND-OR hücresi.",
       "labels": {}
     },
-    "sub_gate_xor32_v1": {
+    "sub_gate_xor32_v2": {
       "name": "32 Bitlik XOR",
       "description": "İki 32 bitlik sözcüğün bit bit XOR'u: her bit için bir tane olmak üzere 32 iki girişli XOR kapısı.",
       "labels": {}
     },
-    "sub_gate_or32_v1": {
+    "sub_gate_or32_v2": {
       "name": "32 Bitlik OR",
       "description": "İki 32 bitlik sözcüğün bit bit OR'u: her bit için bir tane olmak üzere 32 iki girişli OR kapısı.",
       "labels": {}
     },
-    "sub_gate_and32_v1": {
+    "sub_gate_and32_v2": {
       "name": "32 Bitlik AND",
       "description": "İki 32 bitlik sözcüğün bit bit AND'i: her bit için bir tane olmak üzere 32 iki girişli AND kapısı.",
       "labels": {}
     },
-    "sub_rv32i_alu_gate_v1": {
+    "sub_rv32i_alu_gate_v2": {
       "name": "RV32I ALU (kapılar)",
       "description": "Kapı düzeyinde ALU, RTL ALU ile aynı uçlar: 32 bitlik dalgalı elde toplayıcı / çıkarıcı, farkından küçüktür (SLT / SLTU), namlu kaydırıcı (SLL / SRL / SRA), bit bit XOR / OR / AND ve tek-sıcak (one-hot) sonuç seçici; hepsi kapılardan. ALUOP = funct3, SUB / SRA için artı 8.",
       "labels": {}
     },
-    "sub_gate_dec3_v1": {
+    "sub_gate_dec3_v2": {
       "name": "3'ten 8'e Kod Çözücü",
       "description": "3'ten 8'e kod çözücü: A = v iken Yv çıkışı 1; her çıkış için adres bitlerinin ya da terslerinin bir AND3'ü.",
       "labels": {}
     },
-    "sub_gate_dec2en_v1": {
+    "sub_gate_dec2en_v2": {
       "name": "İzinli 2'den 4'e Kod Çözücü",
       "description": "2'den 4'e kod çözücü: A = v ve EN = 1 iken Yv çıkışı 1; her çıkış için adres bitlerinin ya da terslerinin bir AND kapısı.",
       "labels": {}
     },
-    "sub_gate_dec5en_v1": {
+    "sub_gate_dec5en_v2": {
       "name": "İzinli 5'ten 32'ye Kod Çözücü",
       "description": "5'ten 32'ye kod çözücü ağacı: A[2:0] üzerinde bir 3'ten 8'e, A[4:3] üzerinde bir 2'den 4'e kod çözücü (EN izniyle) ve hatlarının 32 çiftinin her biri için bir AND2. Y tek-sıcaktır: A = v ve EN = 1 iken v. bit 1.",
       "labels": {}
     },
-    "sub_gate_reg8_v1": {
+    "sub_gate_reg8_v2": {
       "name": "8 Bitlik Yazmaç",
       "description": "8 bitlik yazmaç: EN = 1 iken CLK'nin yükselen kenarında D'yi alan, değilse bitini koruyan sekiz D flip-flop; RST = 1 onları sıfırlar.",
       "labels": {}
     },
-    "sub_gate_reg32_v1": {
+    "sub_gate_reg32_v2": {
       "name": "32 Bitlik Yazmaç",
       "description": "32 bitlik yazmaç: EN = 1 iken CLK'nin yükselen kenarında D'yi alan, değilse bitini koruyan 32 D flip-flop; RST = 1 onları sıfırlar.",
       "labels": {}
     },
-    "sub_gate_dec2_v1": {
+    "sub_gate_dec2_v2": {
       "name": "2'den 4'e Kod Çözücü",
       "description": "2'den 4'e kod çözücü: A = v iken Yv çıkışı 1; her çıkış için adres bitlerinin ya da terslerinin bir AND kapısı.",
       "labels": {}
     },
-    "sub_gate_dec5_v1": {
+    "sub_gate_dec5_v2": {
       "name": "5'ten 32'ye Kod Çözücü",
       "description": "5'ten 32'ye kod çözücü ağacı: A[2:0] üzerinde bir 3'ten 8'e, A[4:3] üzerinde bir 2'den 4'e kod çözücü ve hatlarının 32 çiftinin her biri için bir AND2. Y tek-sıcaktır: A = v iken v. bit 1.",
       "labels": {}
     },
-    "sub_gate_ao8_v1": {
+    "sub_gate_ao8_v2": {
       "name": "AND-OR Seçim Hücresi (8)",
       "description": "8 bitten birinin tek-sıcak seçimi: Y = S0·D0 + S1·D1 + ...; 8 AND kapısı ve 8 girişli bir OR.",
       "labels": {}
     },
-    "sub_gate_sel8x32_v1": {
+    "sub_gate_sel8x32_v2": {
       "name": "8 Sözcüklük Seçici",
       "description": "8 adet 32 bitlik W0..W7 sözcüğünden birini tek-sıcak S seçimiyle alır (k. bit Wk'yi seçer; hiçbir bit yoksa 0): her bit için bir AND-OR hücresi.",
       "labels": {}
     },
-    "sub_gate_or4x32_v1": {
+    "sub_gate_or4x32_v2": {
       "name": "4 Sözcüklük OR",
       "description": "4 adet 32 bitlik sözcüğün bit bit OR'u: her bit için 4 girişli bir OR kapısı.",
       "labels": {}
     },
-    "sub_gate_read32_v1": {
+    "sub_gate_read32_v2": {
       "name": "32 Yazmaçlık Okuma Kapısı",
       "description": "32 yazmacın okuma kapısı: R = X[RS]. Bir 5'ten 32'ye kod çözücü RS'den tek-sıcak hatlar üretir, sekiz yazmaçlık her grup için bir 8 sözcüklük seçici seçilen sözcüğü alır (öbür gruplar 0 verir) ve dört grubun OR'u R'yi verir.",
       "labels": {}
     },
-    "sub_rv32i_regs_gate_v1": {
+    "sub_rv32i_regs_gate_v2": {
       "name": "RV32I Yazmaç Dosyası (kapılar)",
       "description": "Kapı düzeyinde yazmaç dosyası, RTL olanla aynı uçlar: x1..x31, D flip-floplardan 32 bitlik yazmaçlardır; WE = 1 iken saatin yükselen kenarında yazılır (WE izinli, RD'nin 5'ten 32'ye kod çözücüsü yazmacı seçer); kod çözücü ve AND-OR seçicilerden iki okuma kapısı; x0 sabit 0.",
       "labels": {}
     },
-    "sub_gate_ha_v1": {
+    "sub_gate_ha_v2": {
       "name": "Yarım Toplayıcı",
       "description": "İki kapılık yarım toplayıcı: S = A xor B, C = A and B.",
       "labels": {}
     },
-    "sub_gate_mux4_v1": {
+    "sub_gate_mux4_v2": {
       "name": "4:1 Çoklayıcı Bit Hücresi",
       "description": "4:1 çoklayıcı biti: S1 S0 = 00, 01, 10, 11 iken Y = D0, D1, D2 ya da D3; seçimler üzerinde dört AND3 (S0N, S1N: tersleri, bir sözcükte paylaşılır) ve bir OR4.",
       "labels": {}
     },
-    "sub_gate_mux2x32_v1": {
+    "sub_gate_mux2x32_v2": {
       "name": "32 Bitlik 2:1 Çoklayıcı",
       "description": "32 bitlik 2:1 çoklayıcı: S = 1 iken Y = D1, değilse D0; S üzerindeki tek bir tersleyiciyi paylaşan 32 bit hücresi.",
       "labels": {}
     },
-    "sub_gate_eq32_v1": {
+    "sub_gate_eq32_v2": {
       "name": "32 Bitlik Eşitlik Karşılaştırıcı",
       "description": "32 bitlik A ve B sözcükleri eşitken EQ = 1: her bit için bir XOR farklı bitleri verir, 32'sinin NOR'u hiçbiri farklı değilken 1'dir.",
       "labels": {}
     },
-    "sub_gate_inc4_v1": {
+    "sub_gate_inc4_v2": {
       "name": "4 Ekleyen Artırıcı",
       "description": "Y = A + 4 (PC + 4): 1. ve 0. bitler değişmeden geçer, 2. bit terslenir (orada 1 eklemek budur; çıkış eldesi A[2]'dir) ve 29 yarım toplayıcıdan bir zincir eldeyi 3. bitten 31. bite taşır.",
       "labels": {}
     },
-    "sub_gate_shl8_v1": {
+    "sub_gate_shl8_v2": {
       "name": "Sola Kaydırma Aşaması, Sıfır Dolgulu (8)",
       "description": "Kaydırma aşaması: S = 1 iken OUT = IN'in 8 bit sola kaydırılmışı (alttan sıfır girer), değilse IN. Boşalan 8 bit IN ile terslenmiş S'nin AND kapılarıdır, diğer 24'ü çoklayıcı hücresidir.",
       "labels": {}
     },
-    "sub_gate_shl16_v1": {
+    "sub_gate_shl16_v2": {
       "name": "Sola Kaydırma Aşaması, Sıfır Dolgulu (16)",
       "description": "Kaydırma aşaması: S = 1 iken OUT = IN'in 16 bit sola kaydırılmışı (alttan sıfır girer), değilse IN. Boşalan 16 bit IN ile terslenmiş S'nin AND kapılarıdır, diğer 16'sı çoklayıcı hücresidir.",
       "labels": {}
     },
-    "sub_gate_shrz8_v1": {
+    "sub_gate_shrz8_v2": {
       "name": "Sağa Kaydırma Aşaması, Sıfır Dolgulu (8)",
       "description": "Kaydırma aşaması: S = 1 iken OUT = IN'in 8 bit sağa kaydırılmışı (üstten sıfır girer), değilse IN. Boşalan 8 bit IN ile terslenmiş S'nin AND kapılarıdır, diğer 24'ü çoklayıcı hücresidir.",
       "labels": {}
     },
-    "sub_gate_shrz16_v1": {
+    "sub_gate_shrz16_v2": {
       "name": "Sağa Kaydırma Aşaması, Sıfır Dolgulu (16)",
       "description": "Kaydırma aşaması: S = 1 iken OUT = IN'in 16 bit sağa kaydırılmışı (üstten sıfır girer), değilse IN. Boşalan 16 bit IN ile terslenmiş S'nin AND kapılarıdır, diğer 16'sı çoklayıcı hücresidir.",
       "labels": {}
     },
-    "sub_gate_ao2_v1": {
+    "sub_gate_ao2_v2": {
       "name": "AND-OR Seçim Hücresi (2)",
       "description": "2 bitten birinin tek-sıcak seçimi: Y = S0·D0 + S1·D1 + ...; 2 AND kapısı ve 2 girişli bir OR.",
       "labels": {}
     },
-    "sub_gate_ao3_v1": {
+    "sub_gate_ao3_v2": {
       "name": "AND-OR Seçim Hücresi (3)",
       "description": "3 bitten birinin tek-sıcak seçimi: Y = S0·D0 + S1·D1 + ...; 3 AND kapısı ve 3 girişli bir OR.",
       "labels": {}
     },
-    "sub_gate_ldext_v1": {
+    "sub_gate_ldext_v2": {
       "name": "Yükleme Genişletici",
       "description": "Okunan baytı, yarım sözcüğü ya da sözcüğü funct3'e göre 32 bite genişletir: LB / LH işaret bitini (7. / 15. bit) üstteki bitlere kopyalar, LBU / LHU oraya sıfır koyar, LW sözcüğü olduğu gibi geçirir. 7:0 bitleri geçer; üstlerinde her bit için bir AND-OR hücresi D'nin kendisini (yeterince geniş bir yükleme), baytın işaretini ya da yarım sözcüğün işaretini (işaretli yüklemeler) seçer; hiçbiri seçilmezse 0.",
       "labels": {}
     },
-    "sub_rv32i_pcu_gate_v1": {
+    "sub_rv32i_pcu_gate_v2": {
       "name": "RV32I Program Sayacı (kapılar)",
       "description": "Kapı düzeyinde program sayacı, RTL olanla aynı uçlar: PC, D flip-floplardan 32 bitlik bir yazmaçtır (RUN = 0 onu tutar, RST siler); PC + 4 bir yarım toplayıcı zinciri, PC + imm 32 bitlik dalgalı elde toplayıcıdır; iki adet 32 bitlik 2:1 çoklayıcı sonraki PC'yi seçer: PC + 4; alınan dal ya da JAL için PC + imm; JALR için 0. biti silinmiş ALU sonucu.",
       "labels": {}
     },
-    "sub_rv32i_dec_gate_v1": {
+    "sub_rv32i_dec_gate_v2": {
       "name": "RV32I Komut Çözücü (kapılar)",
       "description": "Kapı düzeyinde komut çözücü, RTL olanla aynı uçlar: opcode[6:2]'nin 5'ten 32'ye kod çözücüsü her komut grubu için bir hat verir (LOAD, OP-IMM, AUIPC, STORE, OP, LUI, BRANCH, JALR, JAL, SYSTEM); OR kapıları bunları yazma izinlerine, işlenen ve geri yazma seçimlerine ve sabit türüne birleştirir; AND kapıları ALU işlemini kurar (OP / OP-IMM için funct3, değilse ADD; SUB / SRA için 30. bit). Yazmaç alanları yalnızca kablolamadır; ECALL / EBREAK HALT'ı kurar, FENCE hiçbir şey yapmaz.",
       "labels": {}
     },
-    "sub_rv32i_imm_gate_v1": {
+    "sub_rv32i_imm_gate_v2": {
       "name": "RV32I Sabit Üreteci (kapılar)",
       "description": "Kapı düzeyinde sabit üreteci, RTL olanla aynı uçlar: 3'ten 8'e kod çözücü IMMT'yi her biçim için bir hatta çevirir (I, S, B, U, J), OR kapıları bir biti aynı yerden alan biçimleri birleştirir ve her bit için bir AND-OR hücresi o biti komuttan seçer. Her biçimin INSTR[31]'den aldığı bitler işarettir; U 11:0 bitlerini, B ve J 0. biti siler.",
       "labels": {}
     },
-    "sub_rv32i_bru_gate_v1": {
+    "sub_rv32i_bru_gate_v2": {
       "name": "RV32I Dal Birimi (kapılar)",
       "description": "Kapı düzeyinde dal birimi, RTL olanla aynı uçlar: rs1 ile rs2'nin eşitlik karşılaştırıcısı, 32 bitlik bir rs1 - rs2 çıkarıcısı ve farkından küçüktür (funct3[1] = 1 iken işaretsiz: BLTU / BGEU). funct3[2] küçüktür ile eşitlik arasında seçer, funct3[0] cevabı tersler (BNE, BGE, BGEU); TAKEN = BRANCH ve koşul. Çıkarıcının SUB girişi BRANCH'tir: cevabı önemli olduğunda hep çıkarır.",
       "labels": {}
     },
-    "sub_rv32i_lsu_gate_v1": {
+    "sub_rv32i_lsu_gate_v2": {
       "name": "RV32I Yükleme / Saklama Birimi (kapılar)",
       "description": "Kapı düzeyinde yükleme / saklama birimi, RTL olanla aynı uçlar: iki sola kaydırma aşaması (ADDR[0] ve ADDR[1]'e göre 8 ve 16 bit) saklanacak veriyi adresin bayt şeridine taşır; şeridin 2'den 4'e kod çözücüsü üzerindeki kapılar bayt izinlerini kurar (SB: bir, SH: iki, SW: dört); iki sağa kaydırma aşaması okunan sözcüğü geri taşır ve yükleme genişletici onu işaretli ya da işaretsiz genişletir (LB / LH / LW / LBU / LHU).",
       "labels": {}
     },
-    "sub_rv32i_bus_gate_v1": {
+    "sub_rv32i_bus_gate_v2": {
       "name": "RV32I Adres Çözücü (kapılar)",
       "description": "Kapı düzeyinde adres çözücü, RTL olanla aynı uçlar: ADDR[31:28] = 0001 iken RAM (0x1000_0000), 1111 iken MMIO (0xF000_0000) seçilir; her biri dört bölge bitinin ya da terslerinin bir AND kapısıdır; RAMWE ile MMIOWE'ye MEMW eklenir. MMIOREG adres bitleri 6:2'dir (32 yazmaç).",
       "labels": {}

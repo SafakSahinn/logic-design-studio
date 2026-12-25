@@ -12,7 +12,8 @@
 import type { CustomSubcircuit } from '../../../types/circuit';
 import { Sheet, type Pin } from '../sheet';
 
-export const GATE_IC_VERSION = 1;
+// (2: the sheets carry laid-out wires, docs/design/v3-gate-level-rv32i.md section 15)
+export const GATE_IC_VERSION = 2;
 /** The id of library IC `name` (a changed IC gets a new version, as the RV32I unit ICs do) */
 export const gateIcId = (name: string): string => `sub_gate_${name}_v${GATE_IC_VERSION}`;
 
@@ -26,7 +27,7 @@ export interface GateIcSpec {
   chipCode: string;
   description: string;
   color: string;
-  /** Its id when not gateIcId(name) (the gate-level unit ICs: sub_rv32i_<unit>_gate_v1) */
+  /** Its id when not gateIcId(name) (the gate-level unit ICs: sub_rv32i_<unit>_gate_v2) */
   id?: string;
   /** The prefix of its parts' ids when not the name (the units: the RTL unit's, so a part keeps its id: regs_x1) */
   prefix?: string;
@@ -36,7 +37,7 @@ export interface GateIcSpec {
 export function gateIc(spec: GateIcSpec, build: (s: Sheet) => void): CustomSubcircuit {
   const known = made.get(spec.name);
   if (known) return known;
-  const s = new Sheet(spec.prefix ?? spec.name);
+  const s = new Sheet(spec.prefix ?? spec.name, { route: true });
   build(s);
   const def = s.toSubcircuit(spec.id ?? gateIcId(spec.name), spec.title, spec.chipCode, spec.description, spec.color);
   // (the ICs it holds were made, and kept, while it was built: each comes before the ICs that hold it)

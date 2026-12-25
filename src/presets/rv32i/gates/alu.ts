@@ -11,7 +11,8 @@ import { bitwise32 } from './logic';
 import { selectWords } from './select';
 import { shifter32 } from './shifter';
 
-export const RV32I_GATE_IC_VERSION = 1;
+// (2: the sheets carry laid-out wires, docs/design/v3-gate-level-rv32i.md section 15)
+export const RV32I_GATE_IC_VERSION = 2;
 /** Ids of the gate-level unit ICs, next to the RTL ones (sub_rv32i_<unit>_v1) */
 export const RV32I_GATE_IC_IDS = {
   pcu: `sub_rv32i_pcu_gate_v${RV32I_GATE_IC_VERSION}`,

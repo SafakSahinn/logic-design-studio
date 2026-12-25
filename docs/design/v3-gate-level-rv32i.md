@@ -308,7 +308,7 @@ thread in both sessions; why was not looked into (a guess: its snapshots, which 
 32-bit word sheets (98 - 165 wires) 0.4 - 13.4 s; OR4x32 22 s, SEL6x32 29 s, SEL8x32 77 s. Opening a sheet does not
 route; an edit inside the big selectors would stall the UI until K5 (section 14).
 
-Wires: the generator emits plain pin-to-pin wires (no waypoints) and keeps the sheets small; it emits no routes.
+Wires: the generator emits plain pin-to-pin wires (no waypoints) and keeps the sheets small; it emits no routes. (Section 15 lays them out.)
 
 **Left for P3:** PCU, DEC, IMM, BRU, LSU and BUS (and the optional top-level glue) at gate level from the library
 (EQ32, LT, ADD8, HA, MUX2x32 and MUX4 are there for them), the whole-core lockstep and a gate template with every
@@ -586,7 +586,7 @@ sides; limit 1 s).
 
 **Not done.** The generators still emit no routed wires: the opened sheets show the canvas's straight / Z drawing, in
 which wires of different nets can lie on top of each other (the stacked cells of the word blocks). A bus-aware layout
-that gives every wire a lane of its own is a layout task of its own; the editing no longer depends on it.
+that gives every wire a lane of its own is a layout task of its own; the editing no longer depends on it. (Done since: section 15.)
 
 **Guide.** Chapter "The processor down to gates" (`docs/guide/chapters/*/10a-gate-level.tex`, en + tr): the four
 presets, going down level by level, speed (fast mode, the simulation worker: the gate console ~8 kHz, Snake ~30 steps a
@@ -598,3 +598,61 @@ second, `gateTemplate` 7.1 kHz and 29 updates a second; on the main thread 2.8 a
 hold. The roadmap's P5 check ("≥ 30 frames/s with the gate template, or a documented lower floor") is met by
 `gateSnake` (39 with the worker); `gateTemplate` (29: it has no screen, its updates are the hex digits and the TTY)
 keeps the documented floor of section 13, a 2 kHz clock.
+
+## 15. Laid-out wires on the generated sheets (done)
+
+**Before.** The generators emitted plain pin-to-pin wires, which the canvas drew as a straight line or a Z bent at the
+middle x between the two pins. Every wire between two columns therefore bent on the same x: in the word blocks the
+32 Z-paths into the stacked cells ran on one vertical line, and nets lay on top of each other. Counted on the 50 sheets
+of the library and the units as the canvas draws them (`tests/v3-gate-level/layout.ts`): **230 070** places where two
+nets' wires overlap for a length, **463 879** where a wire's end or bend lies on another net's wire (it reads as a
+junction), and 7 132 wire segments through a part's body (a wire that skips a column ran straight through it).
+
+**The router** (`src/presets/rv32i/sheetRoute.ts`, run by `Sheet.finish()` for sheets made with `{ route: true }`:
+`gateIc` in `gates/lib.ts`; the RTL units and the presets' top levels are unchanged). It is deterministic and works on
+the sheet's own structure, not on a grid search:
+- a part's output leaves to the right, an input is entered from the left; a flip-flop's clear and enable from below,
+  each on a row of its own under the part;
+- each net has one vertical track in the channel right of its source's column, and one in the channel left of every
+  further column it feeds;
+- a net that feeds a column other than the next one (or its own, or one before it) runs a horizontal lane from its first
+  track to its last, at a row that is free in every column it crosses (between parts, above or below them) and that no
+  other net uses over the same columns;
+- the tracks of one channel come from the left-edge algorithm with an order constraint (a net whose stub comes in from
+  the left on a row lies left of a net whose stub goes out to the right on that row) and an order that avoids crossings
+  (nets that run down first, the lowest leftmost, then the ones that run up, the highest leftmost);
+- the stacking of the columns fixes every y before the columns are placed, so routing is decided on y alone and
+  `finish()` then makes each channel as wide as its tracks need (the `channel()` widths the selectors asked for, room
+  for the general router, are gone).
+
+A wire to the next column stays a plain pin-to-pin wire with its bend at `elbowX`; any other wire carries its bends as
+waypoints. Both keep their pin ids, so the nets are exactly those of the plain wires (layout.ts checks it on every
+sheet). Building the whole library takes no measurable extra time.
+
+**Result.** 0 overlaps, 0 touches and 0 segments through parts on all 50 sheets; `layout.ts` (in `npm run test:v3-gates`)
+fails on any overlap or touch. The general router, given the laid-out sheets, keeps their waypoints: `bench:router`'s
+`gates` group (all 50 sheets) takes 173 ms in all, against minutes before (section 10: SEL8x32 77 s, SEL6x32 29 s, OR4x32
+22 s), with fewer crossings on most sheets. Every non-gate preset routes exactly as in `golden.json`; the gate entries
+were written again.
+
+**Editing (K5).** `keepPinWires` now keeps any pin-to-pin wire, with or without bends of its own (no start, end or branch
+point): it joins its net by its pin ids whatever its drawing. Two refinements in `wiringEngine.ts`:
+- a point of a wire that shares a pin with a kept wire no longer counts as a touch on it (both are on that pin's net
+  already: the bends of a laid-out net lie on each other's tracks), so a rotation re-attaches only the rotated part's
+  wires;
+- `translateWiresForMovedComponents` (`followPins`): a kept wire with waypoints between two parts that moved together
+  moves with them; one with only one end moved drops its waypoints and is drawn from its pins again, as a plain pin wire
+  is.
+
+`editing.ts` checks the same as before on the laid-out sheets, plus that a moved part's waypoint wires come back as
+plain pin wires: slowest repair, move or junction 22 ms (limit 150 ms), slowest rotation 536 ms (`SEL8x32`; limit 1 s).
+
+**In the app** (production build, 2026-12-25): opening the 42 ICs of `gate_library` one after the other (double-click to
+the sheet drawn) takes 2 391 ms in all, against 2 426 ms before the change (the slowest 196 / 210 ms, `SHR1`): the
+waypoints cost nothing to draw. The opened sheet keeps its wires as laid out. gui-perf with the worker: `gateTemplate`
+7.5 kHz, `gateSnake` 8.0 kHz with 38 screen updates and 32 game steps a second (section 14: 7.1 and 7.8 kHz). The
+guide picture `gate-inside` was taken again.
+
+**Ids.** The sheets changed, so the library ICs are `sub_gate_<name>_v2` and the units `sub_rv32i_<unit>_gate_v2`
+(`GATE_IC_VERSION`, `RV32I_GATE_IC_VERSION`; the presetLocales keys follow): a library that already holds a v1 copy keeps
+it, and the presets install the v2 ones next to it.

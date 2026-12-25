@@ -11,6 +11,7 @@ import { createComponentInstance, getComponentSize, pinKey, setBitWidth, updateP
 import { configurePlexer, configureSplitter } from '../../parts';
 import { configureBitExtender } from '../../parts/bitExtender/model';
 import { changeGateInputCount } from '../../parts/shared/gateInputs';
+import { planRoute } from './sheetRoute';
 
 type C = CircuitComponentInstance;
 /** A pin of a part on the sheet: the part and the pin's key ('out', 'in0', 'sel', ...) */
@@ -64,8 +65,12 @@ export class Sheet {
   /** The body size of each IC instance (by id): asking the engine would load the IC library while presets are made */
   private readonly icSize = new Map<string, { width: number; height: number }>();
 
-  constructor(prefix: string) {
+  /** Lay the wires out in finish() (sheetRoute.ts): tracks and lanes of their own per net, channels as wide as needed */
+  private readonly route: boolean;
+
+  constructor(prefix: string, opts: { route?: boolean } = {}) {
     this.prefix = prefix;
+    this.route = !!opts.route;
   }
 
   /** Parts added from now on go to column `col` */
@@ -135,18 +140,28 @@ export class Sheet {
       left.set(col, Math.min(left.get(col) ?? Infinity, c.x, ...[...c.inputs, ...c.outputs].map((p) => p.x)));
     }
     const cols = [...right.keys()].sort((a, b) => a - b);
+    const sizeOf = (c: C) => this.icSize.get(c.id) ?? getComponentSize(c);
+    const plan = this.route ? planRoute({ comps: this.comps, wires: this.wires, colOf: this.colOf, size: sizeOf }) : null;
+    const GRID = 10;
     const dx = new Map<number, number>();
     let edge = -Infinity;
-    for (const col of cols) {
+    cols.forEach((col, i) => {
       const base = 40 + col * COL_W;
-      const start = edge === -Infinity ? base : Math.ceil((edge + (this.gapOf.get(col) ?? COL_GAP) - (left.get(col)! - base)) / 10) * 10;
+      const gap = plan ? Math.max(COL_GAP, GRID * (plan.tracks[i - 1] + 1)) : (this.gapOf.get(col) ?? COL_GAP);
+      const start = edge === -Infinity ? base : Math.ceil((edge + gap - (left.get(col)! - base)) / 10) * 10;
       dx.set(col, start - base);
       edge = right.get(col)! + (start - base);
-    }
+    });
+    const wires = plan?.wires(
+      (k) => right.get(cols[k])! + dx.get(cols[k])!,
+      (k) => (k + 1 < cols.length ? left.get(cols[k + 1])! + dx.get(cols[k + 1])! - (right.get(cols[k])! + dx.get(cols[k])!) : GRID * (plan.tracks[k] + 1)),
+      (col) => dx.get(col) ?? 0,
+    );
     this.comps.forEach((c, i) => {
       const d = dx.get(this.colOf.get(c.id) ?? 0) ?? 0;
       if (d) this.comps[i] = { ...c, x: c.x + d, inputs: c.inputs.map((p) => ({ ...p, x: p.x + d })), outputs: c.outputs.map((p) => ({ ...p, x: p.x + d })) };
     });
+    if (wires) this.wires.splice(0, this.wires.length, ...wires);
     return this;
   }
 

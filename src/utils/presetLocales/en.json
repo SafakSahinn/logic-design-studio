@@ -765,252 +765,252 @@
       "description": "A peripheral for the RV32I expansion bus: +0 LEDS (write bits 7:0, read back), +4 TIMER (an 8-bit counter of clock cycles; write loads it). Wire CS to EXP_CSn and Q to EXP_Qn.",
       "labels": {}
     },
-    "sub_gate_aluctl_v1": {
+    "sub_gate_aluctl_v2": {
       "name": "ALU Control",
       "description": "ALU control of gates: from ALUOP it makes SUB (subtract, also for SLT / SLTU), LEFT (a left shift), ARITH (SRA), U (unsigned compare) and SEL, one bit per result: ADD, SHIFT, SLT, XOR, OR, AND.",
       "labels": {}
     },
-    "sub_gate_fa_v1": {
+    "sub_gate_fa_v2": {
       "name": "Full Adder",
       "description": "Full adder of five gates: S = A xor B xor CI, CO = A·B + CI·(A xor B).",
       "labels": {}
     },
-    "sub_gate_add8_v1": {
+    "sub_gate_add8_v2": {
       "name": "8-bit Adder Slice",
       "description": "8-bit ripple-carry adder slice: eight full adders, the carry of each into the next; CI is the carry into bit 0, CO the carry out of bit 7.",
       "labels": {}
     },
-    "sub_gate_inv32_v1": {
+    "sub_gate_inv32_v2": {
       "name": "32-bit Controlled Inverter",
       "description": "Controlled inverter: OUT = IN when INV = 0, NOT IN when INV = 1; an XOR of each bit with INV.",
       "labels": {}
     },
-    "sub_gate_addsub32_v1": {
+    "sub_gate_addsub32_v2": {
       "name": "32-bit Adder / Subtractor",
       "description": "32-bit ripple-carry adder / subtractor: a controlled inverter on B and four 8-bit adder slices. S = A + B, or A - B when SUB = 1 (B inverted and a carry in of 1: A + NOT B + 1). CO is the carry out: for A - B it is 1 when A >= B as unsigned numbers.",
       "labels": {}
     },
-    "sub_gate_lt_v1": {
+    "sub_gate_lt_v2": {
       "name": "Less-Than from the Difference",
       "description": "A < B from the subtraction S = A - B: unsigned (U = 1) it is NOT CO (a borrow); signed it is A[31] when the signs of A and B differ, else the sign S[31] of the difference.",
       "labels": {}
     },
-    "sub_gate_mux2_v1": {
+    "sub_gate_mux2_v2": {
       "name": "2:1 Multiplexer Bit Cell",
       "description": "2:1 multiplexer bit: Y = S·D1 + SN·D0. SN is S inverted; a word of cells shares one inverter.",
       "labels": {}
     },
-    "sub_gate_rev32_v1": {
+    "sub_gate_rev32_v2": {
       "name": "Bit Reverser",
       "description": "Reverses a 32-bit word end for end (bit i takes bit 31 - i) when S = 1, else passes it; 32 multiplexer cells.",
       "labels": {}
     },
-    "sub_gate_shr1_v1": {
+    "sub_gate_shr1_v2": {
       "name": "Shift Stage (1)",
       "description": "Barrel shifter stage: OUT = IN shifted right by 1 bit when S = 1 (FILL comes in at the top), else IN; 32 multiplexer cells.",
       "labels": {}
     },
-    "sub_gate_shr2_v1": {
+    "sub_gate_shr2_v2": {
       "name": "Shift Stage (2)",
       "description": "Barrel shifter stage: OUT = IN shifted right by 2 bits when S = 1 (FILL comes in at the top), else IN; 32 multiplexer cells.",
       "labels": {}
     },
-    "sub_gate_shr4_v1": {
+    "sub_gate_shr4_v2": {
       "name": "Shift Stage (4)",
       "description": "Barrel shifter stage: OUT = IN shifted right by 4 bits when S = 1 (FILL comes in at the top), else IN; 32 multiplexer cells.",
       "labels": {}
     },
-    "sub_gate_shr8_v1": {
+    "sub_gate_shr8_v2": {
       "name": "Shift Stage (8)",
       "description": "Barrel shifter stage: OUT = IN shifted right by 8 bits when S = 1 (FILL comes in at the top), else IN; 32 multiplexer cells.",
       "labels": {}
     },
-    "sub_gate_shr16_v1": {
+    "sub_gate_shr16_v2": {
       "name": "Shift Stage (16)",
       "description": "Barrel shifter stage: OUT = IN shifted right by 16 bits when S = 1 (FILL comes in at the top), else IN; 32 multiplexer cells.",
       "labels": {}
     },
-    "sub_gate_shift32_v1": {
+    "sub_gate_shift32_v2": {
       "name": "32-bit Barrel Shifter",
       "description": "32-bit barrel shifter: five stages shift right by 1, 2, 4, 8 and 16 bits as the bits of SH say. For a left shift (LEFT = 1) the word is reversed before and after; ARITH = 1 shifts copies of A[31] in (SRA), else zeros.",
       "labels": {}
     },
-    "sub_gate_ao6_v1": {
+    "sub_gate_ao6_v2": {
       "name": "AND-OR Select Cell (6)",
       "description": "One-hot select of one bit out of 6: Y = S0·D0 + S1·D1 + ...; 6 AND gates and an OR of 6 inputs.",
       "labels": {}
     },
-    "sub_gate_sel6x32_v1": {
+    "sub_gate_sel6x32_v2": {
       "name": "6-Word Selector",
       "description": "Picks one of 6 32-bit words W0..W5 by the one-hot select S (bit k picks Wk; no bit set gives 0): an AND-OR cell per bit.",
       "labels": {}
     },
-    "sub_gate_xor32_v1": {
+    "sub_gate_xor32_v2": {
       "name": "32-bit XOR",
       "description": "Bitwise XOR of two 32-bit words: 32 two-input XOR gates, one per bit.",
       "labels": {}
     },
-    "sub_gate_or32_v1": {
+    "sub_gate_or32_v2": {
       "name": "32-bit OR",
       "description": "Bitwise OR of two 32-bit words: 32 two-input OR gates, one per bit.",
       "labels": {}
     },
-    "sub_gate_and32_v1": {
+    "sub_gate_and32_v2": {
       "name": "32-bit AND",
       "description": "Bitwise AND of two 32-bit words: 32 two-input AND gates, one per bit.",
       "labels": {}
     },
-    "sub_rv32i_alu_gate_v1": {
+    "sub_rv32i_alu_gate_v2": {
       "name": "RV32I ALU (gates)",
       "description": "Gate-level ALU, the same pins as the RTL ALU: a 32-bit ripple-carry adder / subtractor, a less-than of its difference (SLT / SLTU), a barrel shifter (SLL / SRL / SRA), bitwise XOR / OR / AND and a one-hot result selector, all made of gates. ALUOP = funct3 + 8 for SUB / SRA.",
       "labels": {}
     },
-    "sub_gate_dec3_v1": {
+    "sub_gate_dec3_v2": {
       "name": "3-to-8 Decoder",
       "description": "3-to-8 decoder: output Yv is 1 when A = v; an AND3 of the address bits or their inverses per output.",
       "labels": {}
     },
-    "sub_gate_dec2en_v1": {
+    "sub_gate_dec2en_v2": {
       "name": "2-to-4 Decoder with Enable",
       "description": "2-to-4 decoder: output Yv is 1 when A = v and EN = 1; an AND gate of the address bits or their inverses per output.",
       "labels": {}
     },
-    "sub_gate_dec5en_v1": {
+    "sub_gate_dec5en_v2": {
       "name": "5-to-32 Decoder with Enable",
       "description": "5-to-32 decoder tree: a 3-to-8 decoder on A[2:0], a 2-to-4 decoder on A[4:3] (with the enable EN) and an AND2 for each of the 32 pairs of their lines. Y is one-hot: bit v is 1 when A = v and EN = 1.",
       "labels": {}
     },
-    "sub_gate_reg8_v1": {
+    "sub_gate_reg8_v2": {
       "name": "8-bit Register",
       "description": "8-bit register: eight D flip-flops that take D on the rising edge of CLK while EN = 1 and keep their bit otherwise; RST = 1 clears them.",
       "labels": {}
     },
-    "sub_gate_reg32_v1": {
+    "sub_gate_reg32_v2": {
       "name": "32-bit Register",
       "description": "32-bit register: 32 D flip-flops that take D on the rising edge of CLK while EN = 1 and keep their bit otherwise; RST = 1 clears them.",
       "labels": {}
     },
-    "sub_gate_dec2_v1": {
+    "sub_gate_dec2_v2": {
       "name": "2-to-4 Decoder",
       "description": "2-to-4 decoder: output Yv is 1 when A = v; an AND gate of the address bits or their inverses per output.",
       "labels": {}
     },
-    "sub_gate_dec5_v1": {
+    "sub_gate_dec5_v2": {
       "name": "5-to-32 Decoder",
       "description": "5-to-32 decoder tree: a 3-to-8 decoder on A[2:0], a 2-to-4 decoder on A[4:3] and an AND2 for each of the 32 pairs of their lines. Y is one-hot: bit v is 1 when A = v.",
       "labels": {}
     },
-    "sub_gate_ao8_v1": {
+    "sub_gate_ao8_v2": {
       "name": "AND-OR Select Cell (8)",
       "description": "One-hot select of one bit out of 8: Y = S0·D0 + S1·D1 + ...; 8 AND gates and an OR of 8 inputs.",
       "labels": {}
     },
-    "sub_gate_sel8x32_v1": {
+    "sub_gate_sel8x32_v2": {
       "name": "8-Word Selector",
       "description": "Picks one of 8 32-bit words W0..W7 by the one-hot select S (bit k picks Wk; no bit set gives 0): an AND-OR cell per bit.",
       "labels": {}
     },
-    "sub_gate_or4x32_v1": {
+    "sub_gate_or4x32_v2": {
       "name": "4-Word OR",
       "description": "OR of 4 32-bit words, bit by bit: an OR gate of 4 inputs per bit.",
       "labels": {}
     },
-    "sub_gate_read32_v1": {
+    "sub_gate_read32_v2": {
       "name": "32-Register Read Port",
       "description": "Read port of 32 registers: R = X[RS]. A 5-to-32 decoder makes one-hot lines of RS, an 8-word selector per group of eight registers picks the selected word (the other groups give 0), and an OR of the four groups gives R.",
       "labels": {}
     },
-    "sub_rv32i_regs_gate_v1": {
+    "sub_rv32i_regs_gate_v2": {
       "name": "RV32I Register File (gates)",
       "description": "Gate-level register file, the same pins as the RTL one: x1..x31 are 32-bit registers of D flip-flops, written on the rising clock edge when WE = 1 (a 5-to-32 decoder of RD, enabled by WE, picks the register); two read ports of decoders and AND-OR selectors; x0 is a constant 0.",
       "labels": {}
     },
-    "sub_gate_ha_v1": {
+    "sub_gate_ha_v2": {
       "name": "Half Adder",
       "description": "Half adder of two gates: S = A xor B, C = A and B.",
       "labels": {}
     },
-    "sub_gate_mux4_v1": {
+    "sub_gate_mux4_v2": {
       "name": "4:1 Multiplexer Bit Cell",
       "description": "4:1 multiplexer bit: Y = D0, D1, D2 or D3 as S1 S0 = 00, 01, 10, 11; four AND3 on the selects (S0N, S1N: inverted, shared by a word) and an OR4.",
       "labels": {}
     },
-    "sub_gate_mux2x32_v1": {
+    "sub_gate_mux2x32_v2": {
       "name": "32-bit 2:1 Multiplexer",
       "description": "32-bit 2:1 multiplexer: Y = D1 when S = 1, else D0; 32 bit cells sharing one inverter on S.",
       "labels": {}
     },
-    "sub_gate_eq32_v1": {
+    "sub_gate_eq32_v2": {
       "name": "32-bit Equality Comparator",
       "description": "EQ = 1 when the 32-bit words A and B are equal: an XOR per bit gives the differing bits, a NOR of all 32 is 1 when none differs.",
       "labels": {}
     },
-    "sub_gate_inc4_v1": {
+    "sub_gate_inc4_v2": {
       "name": "Add-4 Incrementer",
       "description": "Y = A + 4 (PC + 4): bits 1 and 0 pass unchanged, bit 2 is inverted (that is adding 1 there, with A[2] as the carry out), and a chain of 29 half adders carries into bits 3 to 31.",
       "labels": {}
     },
-    "sub_gate_shl8_v1": {
+    "sub_gate_shl8_v2": {
       "name": "Left Shift Stage, Zero Fill (8)",
       "description": "Shift stage: OUT = IN shifted left by 8 bits when S = 1, zeros coming in at the bottom, else IN. The 8 emptied bits are AND gates of IN and S inverted, the other 24 are multiplexer cells.",
       "labels": {}
     },
-    "sub_gate_shl16_v1": {
+    "sub_gate_shl16_v2": {
       "name": "Left Shift Stage, Zero Fill (16)",
       "description": "Shift stage: OUT = IN shifted left by 16 bits when S = 1, zeros coming in at the bottom, else IN. The 16 emptied bits are AND gates of IN and S inverted, the other 16 are multiplexer cells.",
       "labels": {}
     },
-    "sub_gate_shrz8_v1": {
+    "sub_gate_shrz8_v2": {
       "name": "Right Shift Stage, Zero Fill (8)",
       "description": "Shift stage: OUT = IN shifted right by 8 bits when S = 1, zeros coming in at the top, else IN. The 8 emptied bits are AND gates of IN and S inverted, the other 24 are multiplexer cells.",
       "labels": {}
     },
-    "sub_gate_shrz16_v1": {
+    "sub_gate_shrz16_v2": {
       "name": "Right Shift Stage, Zero Fill (16)",
       "description": "Shift stage: OUT = IN shifted right by 16 bits when S = 1, zeros coming in at the top, else IN. The 16 emptied bits are AND gates of IN and S inverted, the other 16 are multiplexer cells.",
       "labels": {}
     },
-    "sub_gate_ao2_v1": {
+    "sub_gate_ao2_v2": {
       "name": "AND-OR Select Cell (2)",
       "description": "One-hot select of one bit out of 2: Y = S0·D0 + S1·D1 + ...; 2 AND gates and an OR of 2 inputs.",
       "labels": {}
     },
-    "sub_gate_ao3_v1": {
+    "sub_gate_ao3_v2": {
       "name": "AND-OR Select Cell (3)",
       "description": "One-hot select of one bit out of 3: Y = S0·D0 + S1·D1 + ...; 3 AND gates and an OR of 3 inputs.",
       "labels": {}
     },
-    "sub_gate_ldext_v1": {
+    "sub_gate_ldext_v2": {
       "name": "Load Extender",
       "description": "Extends a loaded byte, half word or word to 32 bits as funct3 says: LB / LH copy the sign bit (bit 7 / 15) into the bits above, LBU / LHU put zeros there, LW passes the word. Bits 7:0 pass; above them an AND-OR cell per bit picks D itself (a wide enough load), the byte's sign or the half word's sign (signed loads); none of them gives 0.",
       "labels": {}
     },
-    "sub_rv32i_pcu_gate_v1": {
+    "sub_rv32i_pcu_gate_v2": {
       "name": "RV32I PCU (gates)",
       "description": "Gate-level program counter, the same pins as the RTL PCU: the PC is a 32-bit register of D flip-flops (RUN = 0 holds it, RST clears it), PC + 4 a chain of half adders, PC + imm a 32-bit ripple-carry adder, and two 32-bit 2:1 multiplexers pick the next PC: PC + 4, PC + imm for a taken branch or JAL, or the ALU result with bit 0 cleared for JALR.",
       "labels": {}
     },
-    "sub_rv32i_dec_gate_v1": {
+    "sub_rv32i_dec_gate_v2": {
       "name": "RV32I Decoder (gates)",
       "description": "Gate-level instruction decoder, the same pins as the RTL decoder: a 5-to-32 decoder of opcode[6:2] gives one line per instruction group (LOAD, OP-IMM, AUIPC, STORE, OP, LUI, BRANCH, JALR, JAL, SYSTEM), OR gates join them into the write enables, the operand and write-back selects and the immediate type, and AND gates make the ALU operation (funct3 for OP / OP-IMM, else ADD; bit 30 for SUB / SRA). The register fields are wiring; ECALL / EBREAK raise HALT, FENCE does nothing.",
       "labels": {}
     },
-    "sub_rv32i_imm_gate_v1": {
+    "sub_rv32i_imm_gate_v2": {
       "name": "RV32I Immediate (gates)",
       "description": "Gate-level immediate generator, the same pins as the RTL one: a 3-to-8 decoder turns IMMT into one line per format (I, S, B, U, J), OR gates join the formats that take a bit from the same place, and an AND-OR cell per bit picks it from the instruction. Bits that every format takes from INSTR[31] are its sign; U clears bits 11:0, B and J bit 0.",
       "labels": {}
     },
-    "sub_rv32i_bru_gate_v1": {
+    "sub_rv32i_bru_gate_v2": {
       "name": "RV32I Branch Unit (gates)",
       "description": "Gate-level branch unit, the same pins as the RTL one: an equality comparator of rs1 and rs2, a 32-bit subtractor rs1 - rs2 and the less-than of its difference (unsigned when funct3[1] = 1: BLTU / BGEU). funct3[2] picks less-than or equality, funct3[0] inverts the answer (BNE, BGE, BGEU), and TAKEN = BRANCH and the condition. The subtractor's SUB is BRANCH: it subtracts whenever its answer counts.",
       "labels": {}
     },
-    "sub_rv32i_lsu_gate_v1": {
+    "sub_rv32i_lsu_gate_v2": {
       "name": "RV32I Load / Store Unit (gates)",
       "description": "Gate-level load / store unit, the same pins as the RTL one: two left shift stages (by 8 and 16 bits, as ADDR[0] and ADDR[1] say) move the store data to the byte lane of the address, gates on a 2-to-4 decoder of the lane make the byte enables (SB: one, SH: two, SW: four), two right shift stages move the loaded word back and the load extender sign- or zero-extends it (LB / LH / LW / LBU / LHU).",
       "labels": {}
     },
-    "sub_rv32i_bus_gate_v1": {
+    "sub_rv32i_bus_gate_v2": {
       "name": "RV32I Bus Decoder (gates)",
       "description": "Gate-level address decoder, the same pins as the RTL one: RAM is selected when ADDR[31:28] = 0001 (0x1000_0000), MMIO when it is 1111 (0xF000_0000), an AND gate of the four region bits or their inverses each; RAMWE and MMIOWE add MEMW. MMIOREG is address bits 6:2 (32 registers).",
       "labels": {}
