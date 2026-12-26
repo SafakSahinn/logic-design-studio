@@ -145,7 +145,7 @@ check('unknown optimization: refused', reduce(p, { type: 'optimization', value: 
   const withTarget = reduce(p, { type: 'target', value: 't-freertos' });
   check('target', withTarget.target === 't-freertos' && withTarget.files === p.files && withTarget.optimization === p.optimization);
   check('target again: same object', reduce(withTarget, { type: 'target', value: 't-freertos' }) === withTarget);
-  check('unknown target: refused', reduce(withTarget, { type: 'target', value: 'v' as never }) === withTarget);
+  check('unknown target: refused', reduce(withTarget, { type: 'target', value: 'no-such-target' as never }) === withTarget);
   const cleared = reduce(withTarget, { type: 'target', value: undefined });
   check('target cleared: no field', !('target' in cleared) && reduce(p, { type: 'target', value: undefined }) === p);
 }
