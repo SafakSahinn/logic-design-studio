@@ -1,5 +1,5 @@
 {
-  "comment": "How a C / C++ program for the RV32I template is built: clang <common> <target flags> <cxx if any C++ source> <optimization> -I<this folder> -T <linkerScript> <runtime...> <sources...> -o <out.elf>. The target (targets, defaultTarget when a request names none) picks the -march; it may also name its own linkerScript and runtime. Read by the desktop app (electron/rv32iCompiler.cjs), by the web edition's WebAssembly clang (src/tools/rv32iClang/core.ts) and by tests/rv32i-c.",
+  "comment": "How a C / C++ program for the RV32I template is built: clang <common> <target flags> <cxx if any C++ source> <optimization> -I<this folder> -I<this folder>/<include...> -T <linkerScript> <runtime...> <sources...> -o <out.elf>. The target (targets, defaultTarget when a request names none) picks the -march; it may also name its own linkerScript, runtime and includes (folders of this one, searched after it). Read by the desktop app (electron/rv32iCompiler.cjs), by the web edition's WebAssembly clang (src/tools/rv32iClang/core.ts) and by tests/rv32i-c.",
   "common": [
     "--target=riscv32-unknown-elf",
     "-mabi=ilp32",
@@ -23,6 +23,18 @@
     "t-m": {
       "comment": "LDS-M profile T with the M extension: the fast core (RV32IM part) only",
       "flags": ["-march=rv32im_zicsr_zifencei"]
+    },
+    "t-freertos": {
+      "comment": "Profile T with FreeRTOS-Kernel V11.1.0 (toolchain/rv32i/freertos): the kernel, its RISC-V port, heap_4 and lds_freertos.c are built with the program, which includes FreeRTOS.h, task.h, queue.h, semphr.h, timers.h. Both layers",
+      "flags": ["-march=rv32i_zicsr_zifencei"],
+      "runtime": ["crt0.S", "lds-rt.c", "freertos/tasks.c", "freertos/queue.c", "freertos/list.c", "freertos/timers.c", "freertos/portable/MemMang/heap_4.c", "freertos/portable/GCC/RISC-V/port.c", "freertos/portable/GCC/RISC-V/portASM.S", "freertos/lds/lds_freertos.c"],
+      "includes": ["freertos/lds", "freertos/include", "freertos/portable/GCC/RISC-V", "freertos/portable/GCC/RISC-V/chip_specific_extensions/RISCV_MTIME_CLINT_no_extensions"]
+    },
+    "t-m-freertos": {
+      "comment": "t-freertos with the M extension: the fast core only",
+      "flags": ["-march=rv32im_zicsr_zifencei"],
+      "runtime": ["crt0.S", "lds-rt.c", "freertos/tasks.c", "freertos/queue.c", "freertos/list.c", "freertos/timers.c", "freertos/portable/MemMang/heap_4.c", "freertos/portable/GCC/RISC-V/port.c", "freertos/portable/GCC/RISC-V/portASM.S", "freertos/lds/lds_freertos.c"],
+      "includes": ["freertos/lds", "freertos/include", "freertos/portable/GCC/RISC-V", "freertos/portable/GCC/RISC-V/chip_specific_extensions/RISCV_MTIME_CLINT_no_extensions"]
     }
   },
   "defaultTarget": "rv32i",
@@ -30,5 +42,5 @@
   "optimization": "-O2",
   "linkerScript": "lds-rv32i.ld",
   "runtime": ["crt0.S", "lds-rt.c"],
-  "headers": ["lds.h", "string.h", "g3d.h", "uart.h", "vga_text.h", "tilesprite.h", "lds_task.h", "new", "initializer_list", "utility"]
+  "headers": ["lds.h", "string.h", "g3d.h", "uart.h", "vga_text.h", "tilesprite.h", "lds_task.h", "lds_preempt.h", "new", "initializer_list", "utility"]
 }

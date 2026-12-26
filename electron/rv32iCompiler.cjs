@@ -129,7 +129,7 @@ function findToolchainDir(options) {
   return toolchainDirCandidates(options).find((d) => isFile(path.join(d, 'build.json'))) || null;
 }
 
-/** Reads and checks build.json: { common, targets?, defaultTarget?, cxx, optimization, linkerScript, runtime, headers } */
+/** Reads and checks build.json: { common, targets? ({ flags, linkerScript?, runtime?, includes? }), defaultTarget?, cxx, optimization, linkerScript, runtime, headers } */
 function readBuild(toolchainDir) {
   const build = JSON.parse(fs.readFileSync(path.join(toolchainDir, 'build.json'), 'utf8'));
   const strings = (v) => Array.isArray(v) && v.every((s) => typeof s === 'string');
@@ -139,7 +139,8 @@ function readBuild(toolchainDir) {
   if (build.targets !== undefined) {
     const targets = build.targets && typeof build.targets === 'object' && !Array.isArray(build.targets) ? Object.values(build.targets) : null;
     const goodTarget = (t) =>
-      t && typeof t === 'object' && strings(t.flags) && (t.linkerScript === undefined || typeof t.linkerScript === 'string') && (t.runtime === undefined || strings(t.runtime));
+      t && typeof t === 'object' && strings(t.flags) && (t.linkerScript === undefined || typeof t.linkerScript === 'string') && (t.runtime === undefined || strings(t.runtime)) &&
+      (t.includes === undefined || strings(t.includes));
     if (!targets || targets.length === 0 || !targets.every(goodTarget) || typeof build.defaultTarget !== 'string' || !Object.hasOwn(build.targets, build.defaultTarget)) {
       throw new Error('toolchain/rv32i/build.json is malformed');
     }
@@ -154,20 +155,21 @@ function buildTargets(build) {
 }
 
 /**
- * The flags, linker script and runtime of a target (build.json "targets"); target undefined means defaultTarget.
- * null for an unknown target name.
+ * The flags, linker script, runtime and include folders of a target (build.json "targets"); target undefined means
+ * defaultTarget. null for an unknown target name.
  */
 function resolveTarget(build, target) {
-  if (!build.targets) return target === undefined ? { flags: [], linkerScript: build.linkerScript, runtime: build.runtime } : null;
+  if (!build.targets) return target === undefined ? { flags: [], linkerScript: build.linkerScript, runtime: build.runtime, includes: [] } : null;
   const name = target === undefined ? build.defaultTarget : target;
   if (typeof name !== 'string' || !Object.hasOwn(build.targets, name)) return null;
   const t = build.targets[name];
-  return { flags: t.flags, linkerScript: t.linkerScript ?? build.linkerScript, runtime: t.runtime ?? build.runtime };
+  return { flags: t.flags, linkerScript: t.linkerScript ?? build.linkerScript, runtime: t.runtime ?? build.runtime, includes: t.includes ?? [] };
 }
 
 /**
  * The clang command line, the only place it is built (the app and tests/rv32i-c both use it):
- *   <common> <target flags> <cxx if any C++ source> <optimization> -I<toolchain> -T <linker script> <runtime...> <sources...> -o <output>
+ *   <common> <target flags> <cxx if any C++ source> <optimization> -I<toolchain> -I<toolchain>/<include>... -T <linker script>
+ *   <runtime...> <sources...> -o <output>
  * sources: the files clang compiles (not headers), as paths clang can open from its working folder.
  * target: a name of build.json "targets" (default: defaultTarget); an unknown one throws.
  */
@@ -181,6 +183,7 @@ function buildArgs(build, { toolchainDir, sources, optimization, output, target 
     ...(cxx ? build.cxx : []),
     optimization || build.optimization,
     `-I${toolchainDir}`,
+    ...t.includes.map((d) => `-I${path.join(toolchainDir, d)}`),
     '-T',
     path.join(toolchainDir, t.linkerScript),
     ...t.runtime.map((f) => path.join(toolchainDir, f)),

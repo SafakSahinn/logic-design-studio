@@ -6,13 +6,13 @@
 //      both: the same success, the same loadable program (entry and every load segment byte for byte) and the
 //      same diagnostics (and, so far, byte-identical ELF files)
 // The desktop compiler runs with the bundled LLVM (build/llvm, npm run bundle:llvm) or LDS_CLANG.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readElf } from '../../src/soc/elf/reader';
 import { programFromElf } from '../../src/soc/program';
-import { bindModule, compileRv32iWithClang, type ClangTools, type EmscriptenFactory, type Rv32iToolchain } from '../../src/tools/rv32iClang/core';
+import { bindModule, compileRv32iWithClang, rv32iToolchainFileNames, rv32iToolchainIncludeDirs, rv32iToolchainWants, type ClangTools, type EmscriptenFactory, type Rv32iToolchain } from '../../src/tools/rv32iClang/core';
 import { parseDiagnostics as parseWeb } from '../../src/tools/rv32iClang/diagnostics';
 import type { Rv32iCompileResult, Rv32iDiagnostic } from '../../src/tools/rv32iCompile';
 
@@ -69,9 +69,11 @@ if (!existsSync(join(packDir, 'index.json'))) {
   };
   const tcDir = join(root, 'toolchain', 'rv32i');
   const build = JSON.parse(readFileSync(join(tcDir, 'build.json'), 'utf8')) as Rv32iToolchain['build'];
+  // What the web worker bundles (worker.ts): the files the build names and the headers of the targets' include folders
+  const included = rv32iToolchainIncludeDirs(build).flatMap((d) => readdirSync(join(tcDir, d)).map((f) => `${d}/${f}`));
   const toolchain: Rv32iToolchain = {
     build,
-    files: Object.fromEntries([...build.runtime, ...(build.headers ?? []), build.linkerScript].map((f) => [f, readFileSync(join(tcDir, f), 'utf8')])),
+    files: Object.fromEntries([...new Set([...rv32iToolchainFileNames(build), ...included.filter((f) => rv32iToolchainWants(build, f))])].map((f) => [f, readFileSync(join(tcDir, f), 'utf8')])),
   };
   const web = (req: { files: Record<string, string | Uint8Array>; optimization?: string; target?: string }) => compileRv32iWithClang(tools, toolchain, req);
 
@@ -119,6 +121,9 @@ if (!existsSync(join(packDir, 'index.json'))) {
       { name: 'snake', files: { 'main.c': sample('snake.ts') } },
       { name: 'falling blocks', files: { 'main.c': sample('blocks.ts') } },
       { name: 'mini rtos (lds_task.h)', files: { 'main.c': sample('miniRtos.ts') } },
+      { name: 'preemptive rtos (lds_preempt.h) target t', files: { 'main.c': sample('preemptiveRtos.ts') }, target: 't' },
+      { name: 'FreeRTOS demo target t-freertos', files: { 'main.c': sample('freertosDemo.ts') }, target: 't-freertos' },
+      { name: 'FreeRTOS demo target t-m-freertos -Os', files: { 'main.c': sample('freertosDemo.ts') }, target: 't-m-freertos', optimization: '-Os' },
       {
         name: 'C++ and C in folders',
         files: {

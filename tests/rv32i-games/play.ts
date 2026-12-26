@@ -30,6 +30,7 @@ import { periphAllChips, periphImages, periphTiles, periphUart, periphVga } from
 import { colorBlocks, colorBlocksImage } from './colorBlocks';
 import { gateGameImage, gateSnake } from './gateGame';
 import { miniRtos } from './miniRtos';
+import { freertos, preemptiveRtos } from './preemptiveRtos';
 import { rv32iUartConsole } from '../../src/presets/rv32i/uartConsole';
 import { rv32iVgaTextConsole } from '../../src/presets/rv32i/vgaTextConsole';
 import { rv32iTileSpriteConsole } from '../../src/presets/rv32i/tileSpriteConsole';
@@ -956,6 +957,9 @@ jobs.gateGameImage = () => gateGameImage(brickContext);
 jobs.gateSnake = () => gateSnake(brickContext);
 // the Mini RTOS sample on the UART preset (miniRtos.ts)
 jobs.miniRtos = () => miniRtos(brickContext);
+// the Preemptive RTOS and FreeRTOS samples on the privileged UART preset (preemptiveRtos.ts)
+jobs.preemptiveRtos = () => preemptiveRtos(brickContext);
+jobs.freertos = () => freertos(brickContext);
 try {
   if (!jobs[job]) throw new Error(`no job ${job}`);
   await jobs[job]();

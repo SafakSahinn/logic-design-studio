@@ -15,6 +15,8 @@ app, so the programs you build with them are yours.
 | `vga_text.h` | The VGA text controller on the expansion bus (the RV32I + VGA Text preset, slots 4-7): `vga_put`, `vga_print`, `vga_print_uint`, `vga_clear`, `vga_clear_row`, `vga_scroll`, `vga_cursor`, `vga_cursor_style`, the 16 colours. |
 | `tilesprite.h` | The tile and sprite graphics processor on the expansion bus (the RV32I + Tile & Sprite preset, slot 2): `ts_poke`, `ts_peek`, `ts_write`, `ts_fill`, `ts_color`, `ts_palette`, `ts_tile`, `ts_map`, `ts_sprite`, `ts_sprite_move`, `ts_scroll`, `ts_frame`, `ts_wait_frame`, `ts_wait_vblank`. |
 | `lds_task.h` | A cooperative scheduler (a tiny RTOS, pure RV32I): `task_create`, `task_yield`, `task_yield_after`, `task_sleep_cycles`, `task_sleep_ms`, `task_sleep_until`, `task_exit`, `task_kill`, `task_run`, `task_self`, `task_next`, `task_info`, `task_state_name`, `task_switches`, `task_uptime`. See [Tasks](#tasks-lds_taskh) below. |
+| `lds_preempt.h` | A preemptive scheduler for profile T (build target `t` / `t-m`): the machine timer's interrupt switches tasks. `rtos_create`, `rtos_start`, `rtos_yield`, `rtos_sleep`, `rtos_sleep_ms`, `rtos_mutex_lock` / `_trylock` / `_unlock`, `rtos_set_priority`, `rtos_exit`, `rtos_self`, `rtos_ticks`, `rtos_next`, `rtos_info`, `rtos_irq_save` / `_restore`. See [Preemptive tasks](#preemptive-tasks-lds_preempth) below. |
+| `freertos/` | FreeRTOS-Kernel V11.1.0 (MIT) and its LDS configuration, built with a program of target `t-freertos` / `t-m-freertos`. See [FreeRTOS](#freertos) below and `freertos/README.md`. |
 | `string.h` | Declarations of the memory and string functions in `lds-rt.c`. |
 | `new`, `initializer_list`, `utility` | The few C++ library headers a freestanding program needs: placement `new` (and `std::launder`), `std::initializer_list`, and `std::move`, `std::forward`, `std::swap`. |
 | `build.json` | The compiler flags. The app and the tests both read this file. |
@@ -170,9 +172,15 @@ How it works and its limits:
 | `rv32i` (default) | `rv32i` | the v3 template, the privileged template, the fast core |
 | `t` | `rv32i_zicsr_zifencei` | profile T on both layers: the privileged template and the fast core |
 | `t-m` | `rv32im_zicsr_zifencei` | the fast core only (the RV32IM part): `mul` / `div` instead of the `lds-rt.c` helpers |
+| `t-freertos` | `rv32i_zicsr_zifencei` | as `t`, with FreeRTOS-Kernel built into the program ([FreeRTOS](#freertos)) |
+| `t-m-freertos` | `rv32im_zicsr_zifencei` | as `t-m`, with FreeRTOS |
+
+A target may name its own `runtime` (the files built with every program) and `includes` (folders of this one, put on
+the include path after it); the FreeRTOS targets use both.
 
 The desktop compiler (`compile({ ..., target })`) and the web one (`compileRv32i({ ..., target })`) take the target
-name; `probe()` lists them. Code and data built for `t` are the same bytes as for `rv32i` (only the ELF attributes
+name; `probe()` lists them. In the C / C++ program window the target is the "Target" box beside the optimization
+level; it is saved with the program, and the samples that need one set it. Code and data built for `t` are the same bytes as for `rv32i` (only the ELF attributes
 and the names of the `$x` mapping symbols differ), until the program uses a CSR. By hand, put the `-march` of the
 target in place of `-march=rv32i` above.
 
@@ -223,3 +231,112 @@ interrupt handler does not switch stacks: it runs on the stack of the code it in
 
 The CSR helpers need Zicsr: built for the default `rv32i` target, using one stops the compile with "csr_read needs a
 target with Zicsr: build target t or t-m". The timer helpers are plain loads and stores and work on every target.
+
+## Preemptive tasks (`lds_preempt.h`)
+
+`lds_preempt.h` is the preemptive counterpart of `lds_task.h`, for LDS-M profile T (build target `t` or `t-m`: the
+privileged template, "RV32I + CSR / Interrupts", and the fast core). Every `LDS_PREEMPT_TICK` (2000) instruction
+cycles the machine timer interrupts the running task; the header's trap handler saves all its registers and `mepc`
+on its stack and the scheduler picks the next task, so a task that never yields still shares the processor. The
+"Preemptive RTOS" sample (C / C++ program window, for the RV32I + CSR / Interrupts + UART Terminal preset) shows it:
+two counting loops that never yield, a shell and a blinking task.
+
+```c
+#include "lds_preempt.h"
+
+static unsigned int spin_stack[128], blink_stack[128];
+static volatile unsigned int count;
+
+static void spin(void *arg) { for (;;) count++; }        /* never yields */
+
+static void blink(void *arg) {
+  for (unsigned int on = 1;; on ^= 1) {
+    out(on);
+    rtos_sleep_ms(500);                                     /* 5 ticks */
+  }
+}
+
+int main(void) {
+  rtos_create(spin, 0, spin_stack, sizeof spin_stack, 1, "spin");      /* priority 1 */
+  rtos_create(blink, 0, blink_stack, sizeof blink_stack, 2, "blink");  /* priority 2 */
+  rtos_start();                                             /* never returns: main is the idle task */
+}
+```
+
+| Function | What it does |
+| --- | --- |
+| `int rtos_create(fn, arg, stack, size, priority, name)` | Starts `fn(arg)` at `priority` (1 .. `LDS_PREEMPT_PRIORITIES` - 1 = 7) on `stack` (`size` bytes, at least 256). Returns the id (1 .. 7) or -1. Before `rtos_start()` or from a task (a higher priority than the caller's runs at once). |
+| `void rtos_start(void)` | Starts the timer and the scheduler; `main` becomes task 0, the idle task (priority 0, `wfi`). Never returns. |
+| `void rtos_yield(void)` | `ecall`: the next ready task of the same priority runs (a higher one would already be running). |
+| `void rtos_sleep(ticks)`, `rtos_sleep_ms(ms)` | Sleeps until that many ticks have passed (ms at `LDS_PREEMPT_HZ`, 20000: a tick is 100 ms). |
+| `rtos_mutex_lock(&m)`, `rtos_mutex_trylock(&m)`, `rtos_mutex_unlock(&m)` | A mutex (`struct rtos_mutex m = RTOS_MUTEX_INIT;`): a task that finds it taken is blocked, not spinning, until it is unlocked. The owner may lock it again. No priority inheritance. |
+| `int rtos_set_priority(id, priority)` | Changes a task's priority. |
+| `void rtos_exit(void)` | Ends the running task (returning from its function does the same). |
+| `rtos_self()`, `rtos_ticks()`, `rtos_next(id)`, `rtos_info(id, &info)`, `rtos_state_name(s)` | The running task, the ticks since the start, walking the tasks and reading one: name, priority, state, stack size and high-water mark, cycles run, runs. |
+| `rtos_switches()`, `rtos_preemptions()`, `rtos_yields()` | Task switches, of them the ones a tick forced, and the ecalls. |
+| `rtos_irq_save()`, `rtos_irq_restore(m)` | Interrupts off for a few lines, and back as they were. |
+
+How it works:
+
+- The trap entry (`lds_trap_handler`, which `crt0` puts in `mtvec`) pushes a 32-word frame: slot 0 `mepc`, slot 2
+  `mstatus`, slot n register xn. It calls the scheduler on the interrupt stack (`__lds_irq_stack_top`) with the
+  frame's address; the scheduler keeps that address as the stopped task and returns the frame of the task to run.
+  The entry loads its registers and runs `mret`. A new task's stack starts with such a frame: `mepc` = the function,
+  `a0` = its argument, `ra` = `rtos_exit`.
+- The highest priority ready task runs; among equals the one that waited longest (round robin). A turn lasts until
+  the first tick after the task has run half a tick or more. A task of a higher priority that never sleeps starves
+  the lower ones.
+- `mstatus` is saved per task, so a task may yield with interrupts off (sleep and the mutex do).
+- Stacks are filled with `LDS_PREEMPT_FILL`; a task switched out with one of its 4 lowest words changed ends the
+  program with exit code `LDS_PREEMPT_OVERFLOW_EXIT` (0x0BAD0000) + its id. An exception other than `ecall` ends it
+  with `LDS_PREEMPT_FAULT_EXIT` (0x0BAD1000) + `mcause`.
+- Define `LDS_PREEMPT_MAX` (slots, default 8), `LDS_PREEMPT_TICK`, `LDS_PREEMPT_HZ` or `LDS_PREEMPT_PRIORITIES`
+  before the include to change them. The program must not define `lds_trap_handler` itself.
+- On profile T MTIME counts instructions, so a tick is 2000 instructions on the template and on the fast core alike:
+  the fast core runs the same program, only sooner.
+
+## FreeRTOS
+
+`freertos/` holds [FreeRTOS-Kernel](https://github.com/FreeRTOS/FreeRTOS-Kernel) V11.1.0 (MIT): the kernel files, the
+GCC RISC-V port and `heap_4.c`, unchanged, and the LDS configuration `freertos/lds/FreeRTOSConfig.h`. Build a program
+with target `t-freertos` (or `t-m-freertos` for the fast core with M) and the kernel is compiled and linked with it:
+the target's `runtime` adds the kernel's sources, its `includes` the folders of `FreeRTOS.h` and the port. The
+"FreeRTOS" sample (for the RV32I + CSR / Interrupts + UART Terminal preset) has tasks, a queue, a mutex and a
+software timer.
+
+```c
+#include "uart.h"        /* printf on the UART */
+#include "lds.h"
+#include "FreeRTOS.h"
+#include "task.h"
+
+static void blink(void *arg) {
+  for (unsigned int on = 1;; on ^= 1) {
+    out(on);
+    vTaskDelay(pdMS_TO_TICKS(500));
+  }
+}
+
+int main(void) {
+  xTaskCreate(blink, "blink", 256, 0, 1, 0);   /* 256 words of stack, priority 1 */
+  vTaskStartScheduler();                       /* returns only when the heap is too small */
+  return 1;
+}
+```
+
+| Setting (`FreeRTOSConfig.h`) | Value | Why |
+| --- | --- | --- |
+| `configMTIME_BASE_ADDRESS`, `configMTIMECMP_BASE_ADDRESS` | 0xF000_0020, 0xF000_0028 | the profile-T timer ([LDS-M profile](../../docs/design/lds-m-profile.md) section 5) |
+| `configCPU_CLOCK_HZ` | 20000 | the MTIME rate is one per instruction: a FreeRTOS second is 20000 instructions, about a second of the privileged template in fast mode |
+| `configTICK_RATE_HZ` | 10 | a tick every 2000 instructions: the tick interrupt costs 150 - 300 of them. At 100 Hz (200 instructions) the tasks would get almost nothing on the template |
+| `configTOTAL_HEAP_SIZE` | 32 KB | room for 8 - 12 tasks with 1 KB stacks; about 26 KB of the RAM stay for the program's data |
+| `configMAX_PRIORITIES` | 5 | the timer task at 4 |
+| interrupt stack | `__freertos_irq_stack_top` | 2 KB under the top 4 KB of the RAM (`lds-rv32i.ld`); `main`'s stack is not used once the scheduler runs |
+
+- The kernel's own files compile with `-Wall` and no warning. `event_groups.c` and `stream_buffer.c` are not
+  included (their `configUSE_` settings are 0).
+- `lds_freertos.c` jumps from `lds_trap_handler` to the port's `freertos_risc_v_trap_handler`, and handles what
+  stops a program, printing it on the TTY and the UART: a failed `configASSERT` (exit code 0x0F2A0000 + the line), a
+  stack overflow (0x0F2B0000), an empty heap (0x0F2C0000), an exception other than `ecall` (0x0F2D0000 + `mcause`).
+- The settings are compiled into the kernel, so a program cannot change them; copy the folder to try others.
+- Sizes (the FreeRTOS sample at `-O2`): about 19 KB of code, 1.5 KB of read-only data, 34 KB of RAM with the heap.

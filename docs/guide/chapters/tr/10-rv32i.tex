@@ -202,6 +202,95 @@ gerçek bir saniyeden kısa ya da uzun olabilir. Basılan bir tuş yaklaşık 90
 
 \begin{note}
 Bu zamanlayıcı işlemcide hiçbir değişiklik istemez. Bir görevden işlemciyi bir zamanlayıcı kesmesiyle alan kesintili
-(preemptive) bir işletim sistemi ise şablonda henüz bulunmayan denetim ve durum yazmacı (CSR) ile tuzak donanımını
-gerektirir.
+(preemptive) bir zamanlayıcı ise ayrıcalıklı şablonun CSR'lerini ve tuzaklarını gerektirir:
+Bölüm~\ref{sec:preemptive-rtos}'e bakın.
 \end{note}
+
+\section{Kesintili bir işletim sistemi}
+\label{sec:preemptive-rtos}
+
+Kesintili bir işletim sisteminde görevin işlemciyi kendisinin bırakması gerekmez: işlemciyi bir zamanlayıcı kesmesi
+alır. Ayrıcalıklı şablonda, \ui{RV32I + CSR / Kesmeler}, bunun için gerekenler vardır: bir makine zamanlayıcısı
+(\code{0xF000\_0020}'deki \code{MTIME} ve \code{MTIMECMP}), tuzaklar ve \code{mret} komutu. Bu şablonun programları
+\code{t} hedefi için derlenir (C / C++ program penceresinde, iyileştirme düzeyinin yanındaki \ui{Hedef} kutusu);
+aşağıdaki örnekler bunu kendileri ayarlar. İkisi de \ui{RV32I + CSR / Kesmeler + UART Terminal} devresinde
+(\preset{rv32i\_priv\_uart}) çalışır.
+
+\subsection{İşlemciyi hiç bırakmayan görevler}
+
+\file{lds\_preempt.h} başlık dosyası, okunmak için yazılmış küçük bir kesintili zamanlayıcıdır. Görevleri
+\file{lds\_task.h}'dekilere benzer, bir de öncelikleri vardır:
+
+\begin{lstlisting}[language={[ANSI]C}]
+#include "lds_preempt.h"
+
+static unsigned int spin_stack[128], blink_stack[128];
+static volatile unsigned int count;
+
+static void spin(void *arg) { for (;;) count++; }    /* hiç bırakmaz */
+
+static void blink(void *arg) {
+    for (unsigned int on = 1;; on ^= 1) {
+        out(on);
+        rtos_sleep_ms(500);
+    }
+}
+
+int main(void) {
+    rtos_create(spin, 0, spin_stack, sizeof spin_stack, 1, "spin");
+    rtos_create(blink, 0, blink_stack, sizeof blink_stack, 2, "blink");
+    rtos_start();                  /* main boşta görevi olur */
+}
+\end{lstlisting}
+
+\begin{itemize}
+  \item Zamanlayıcı her 2000 komut çevriminde (bir tik, \code{LDS\_PREEMPT\_TICK}) çalışan görevi keser. Tuzak
+  işleyicisi görevin bütün yazmaçlarını, \code{mepc}'yi (durduğu yer) ve \code{mstatus}'u görevin kendi yığınına
+  saklar; zamanlayıcı sıradaki görevi seçer. İşleyici o görevin yazmaçlarını yükler ve \code{mret} ile ona döner.
+  \item Hazır olanlar arasında en yüksek öncelikli görev çalışır. Aynı öncelikteki görevler sırayla çalışır (döngüsel
+  sıra). Hiç uyumayan yüksek öncelikli bir görev, daha düşük öncelikli olanları hiç çalıştırmaz.
+  \item \code{rtos\_yield} sırayı bir \code{ecall} ile hemen bırakır. \code{rtos\_sleep} ve \code{rtos\_sleep\_ms}
+  belli sayıda tik bekler; \code{rtos\_set\_priority} bir önceliği değiştirir.
+  \item Bir \code{struct rtos\_mutex} görevlerin paylaştığı veriyi korur: onu kilitli bulan görev, sahibi kilidi
+  açana kadar işlemciyi kullanmadan bekler.
+\end{itemize}
+
+\subsection{Kesintili İşletim Sistemi örneği}
+
+\ui{Kesintili İşletim Sistemi} örneğini devreye yükleyin, derleyin ve Terminal penceresini açın. Beş görev çalışır:
+bir kabuk, işlemciyi hiç bırakmayan iki sayma döngüsü \code{spin1} ve \code{spin2}, \code{OUT} göstergesinin solunda
+yanıp sönen iki hane ve boşta görevi. İki döngü ayrıca, karşılıklı dışlamanın (mutex) eşit tuttuğu paylaşılan bir
+sayı çiftine ekleme yapar.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Komut} & \ldshead{Ne yapar}\\
+\midrule
+\code{ps} & görevler: numara, ad, öncelik, durum, yığın, son \code{ps}'ten beri işlemciden aldığı pay\\
+\code{count} & iki döngünün sayıları: ikisi de işlemciyi bırakmadığı halde ikisi de artar\\
+\code{pair}, \code{mutex on|off} & paylaşılan çift; mutex olmadan bir güncellemenin ortasındaki geçiş onu bozar\\
+\code{nice ID P} & yeni bir öncelik: \code{nice 2 2} \code{spin1}'i \code{spin2}'nin üstüne koyar, \code{spin2} durur\\
+\code{uptime}, \code{help} & tikler, görev geçişleri ve kesintiler; komut listesi\\
+\bottomrule
+\end{tabularx}
+\caption*{Kesintili İşletim Sistemi örneğinin kabuğu.}
+\end{table}
+
+\subsection{FreeRTOS}
+
+FreeRTOS yaygın kullanılan bir gerçek zamanlı işletim sistemidir. Çekirdeği (11.1.0 sürümü, MIT lisansı) araç
+zinciriyle birlikte, ayrıcalıklı şablon için ayarlanmış olarak gelir. \code{t-freertos} hedefi için derleyin; çekirdek
+programla birlikte derlenip bağlanır, \file{FreeRTOS.h}, \file{task.h}, \file{queue.h}, \file{semphr.h} ve
+\file{timers.h} eklenebilir. \ui{FreeRTOS} örneğinde bir üretici görev bir kuyruk üzerinden bir tüketiciye sayılar
+gönderir; yazdırmanın çevresinde bir mutex, \code{OUT} üzerinde saniye sayan bir yazılım zamanlayıcısı ve yalnızca
+sayan bir görev vardır. Tüketici her sekiz sayıda bir, her görevin işlemciden aldığı payla birlikte görev listesini
+yazar.
+
+\begin{tip}
+\code{MTIME} her komutta bir artar; bu yüzden iki zamanlayıcı da zamanı komutla ölçer: bir tik 2000 komuttur, çekirdek
+bir saniyeyi 20\,000 komut sayar. Hızlı kipte şablon saniyede yaklaşık 7\,000 ile 20\,000 komut çalıştırır; ekrandaki
+süreler gerçek olanlardan yavaştır. Hızlı işlemci (\code{t-m} ya da \code{t-m-freertos} hedefi) aynı programı daha
+çabuk çalıştırır.
+\end{tip}

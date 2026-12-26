@@ -1,10 +1,12 @@
 // The sample programs of the C / C++ program window (v2.0 step D): small ones for the RV32I template, games for the
 // RV32I Game Console (Bricks in C++), two programs of the 3D graphics chip, one of the expansion bus example and one
 // for each built-in chip attached through the expansion bus (UART, VGA text, tile and sprite) and one for all three,
-// and a cooperative mini RTOS on the UART. A sample replaces the program's files
+// a cooperative mini RTOS on the UART, and for the privileged template with the UART a preemptive scheduler and
+// FreeRTOS. A sample replaces the program's files
 // (ProgramDialog asks first); `preset` is the circuit it needs (the game console has all of the template's I/O too,
-// so every sample runs there).
+// so every plain-RV32I sample runs there), `target` the build target when it is not the default.
 import type { Rv32iProgram } from './model';
+import type { Rv32iTarget } from '../tools/rv32iCompile';
 import { RV32I_DEFAULT_OPTIMIZATION } from './model';
 import { BLOCKS_C } from './samples/blocks';
 import { CUBE3D_C, SHAPES3D_C } from './samples/graphics3d';
@@ -13,6 +15,8 @@ import { SNAKE_C } from './samples/snake';
 import { EXPANSION_C } from './samples/expansion';
 import { SERIAL_C } from './samples/serial';
 import { MINI_RTOS_C } from './samples/miniRtos';
+import { PREEMPTIVE_RTOS_C } from './samples/preemptiveRtos';
+import { FREERTOS_DEMO_C } from './samples/freertosDemo';
 import { VGA_TEXT_C } from './samples/vgaText';
 import { TILE_SPRITE_C } from './samples/tileSprite';
 import { ALL_CHIPS_C } from './samples/allChips';
@@ -22,7 +26,17 @@ import { BRICK_H } from './samples/brickHeader';
 import { BRICK1_C, BRICK2_C, BRICK3_C, BRICK4_C, BRICK5_C } from './samples/brickSteps';
 import { FIBONACCI_C, HELLO_C, SWITCHES_C } from './samples/small';
 
-export type Rv32iSamplePreset = 'rv32i_template' | 'rv32i_game' | 'rv32i_expansion' | 'rv32i_uart' | 'rv32i_vga_text' | 'rv32i_tilesprite' | 'rv32i_all_chips' | 'rv32i_color_blocks' | `rv32i_brick_${number}`;
+export type Rv32iSamplePreset =
+  | 'rv32i_template'
+  | 'rv32i_game'
+  | 'rv32i_expansion'
+  | 'rv32i_uart'
+  | 'rv32i_vga_text'
+  | 'rv32i_tilesprite'
+  | 'rv32i_all_chips'
+  | 'rv32i_color_blocks'
+  | 'rv32i_priv_uart'
+  | `rv32i_brick_${number}`;
 
 export interface Rv32iSample {
   id: string;
@@ -31,14 +45,17 @@ export interface Rv32iSample {
   descriptionKey: string;
   files: { name: string; text: string }[];
   preset: Rv32iSamplePreset;
+  /** The build target it needs (absent: the default, plain RV32I) */
+  target?: Rv32iTarget;
 }
 
-const sample = (id: string, preset: Rv32iSamplePreset, text: string, name = 'main.c'): Rv32iSample => ({
+const sample = (id: string, preset: Rv32iSamplePreset, text: string, name = 'main.c', target?: Rv32iTarget): Rv32iSample => ({
   id,
   nameKey: `samples.${id}.name`,
   descriptionKey: `samples.${id}.description`,
   files: [{ name, text }],
   preset,
+  ...(target ? { target } : {}),
 });
 
 /** A Brick Game step's sample: main.c and brick.h, for the step's preset (src/presets/rv32i/brick.ts) */
@@ -61,6 +78,7 @@ export function samplePresetKeys(s: Rv32iSample): { loaded: string; mark: string
   if (s.preset === 'rv32i_tilesprite') return { loaded: 'samples.loadedTileSprite', mark: 'samples.tileSpriteMark' };
   if (s.preset === 'rv32i_all_chips') return { loaded: 'samples.loadedAllChips', mark: 'samples.allChipsMark' };
   if (s.preset === 'rv32i_color_blocks') return { loaded: 'samples.loadedColorBlocks', mark: 'samples.colorBlocksMark' };
+  if (s.preset === 'rv32i_priv_uart') return { loaded: 'samples.loadedPrivUart', mark: 'samples.privUartMark' };
   if (s.preset.startsWith('rv32i_brick_')) return { loaded: 'samples.loadedBrick', mark: 'samples.brickMark' };
   return { loaded: 'samples.loaded', mark: '' };
 }
@@ -78,6 +96,9 @@ export const RV32I_SAMPLES: readonly Rv32iSample[] = [
   sample('serial', 'rv32i_uart', SERIAL_C),
   // a cooperative scheduler (toolchain/rv32i/lds_task.h): a shell on the UART beside other tasks
   sample('miniRtos', 'rv32i_uart', MINI_RTOS_C),
+  // the privileged template (profile T): a preemptive scheduler (toolchain/rv32i/lds_preempt.h) and FreeRTOS
+  sample('preemptiveRtos', 'rv32i_priv_uart', PREEMPTIVE_RTOS_C, 'main.c', 't'),
+  sample('freertos', 'rv32i_priv_uart', FREERTOS_DEMO_C, 'main.c', 't-freertos'),
   sample('vgaText', 'rv32i_vga_text', VGA_TEXT_C),
   sample('tileSprite', 'rv32i_tilesprite', TILE_SPRITE_C),
   sample('allChips', 'rv32i_all_chips', ALL_CHIPS_C),
@@ -89,11 +110,12 @@ export const RV32I_SAMPLES: readonly Rv32iSample[] = [
 
 export const rv32iSample = (id: string): Rv32iSample | undefined => RV32I_SAMPLES.find((s) => s.id === id);
 
-/** The program a sample makes: its files, the first one open, the default optimization */
+/** The program a sample makes: its files, the first one open, the default optimization, its target */
 export const sampleProgram = (s: Rv32iSample): Rv32iProgram => ({
   files: s.files.map((f) => ({ ...f })),
   active: s.files[0]?.name ?? null,
   optimization: RV32I_DEFAULT_OPTIMIZATION,
+  ...(s.target ? { target: s.target } : {}),
 });
 
 const sameFiles = (a: readonly { name: string; text: string }[], b: readonly { name: string; text: string }[]) =>
