@@ -39,6 +39,7 @@ A program passes only if all of these hold:
 | `ctor.cpp` | global constructors in order, a global with a destructor, virtual functions and a pure virtual base, a function-local static, a template |
 | `trap.c` | targets `t` and `t-m` only: `crt0` puts `lds_trap_handler` in `mtvec`; `csr_read` / `csr_write` / `csr_set` / `csr_clear` (register and immediate forms), `irq_enable` / `irq_disable`; `ecall`, `ebreak` and an illegal instruction each trap once with their `mcause`; the interrupt stack symbols. Built for `rv32i` it must fail with the "needs a target with Zicsr" message. |
 | `tasks.c` | `toolchain/rv32i/lds_task.h`: the round-robin order of `task_yield`, `task_sleep_cycles` / `task_sleep_until` on CYCLES (the bus starts CYCLES at `0xFFFF0000`, so one sleep crosses the 2^32 wrap), the order sleepers wake in, `task_kill` (another task, itself, refused ids), every slot taken, `task_next` / `task_info`, the stack high-water mark, `task_uptime` past the wrap, and the stack guard: the last task overflows its stack, which ends the program with EXIT `0x0BAD0001` |
+| `preempt.c` | targets `t` and `t-m` only: `toolchain/rv32i/lds_preempt.h`. Two spinners of priority 1 that never yield both count (the machine timer's tick preempts them) and get shares within a quarter of each other (round robin), two more priority-1 tasks update a two-word pair under a mutex that keeps it whole (`waits` > 0, never torn), a priority-2 task sleeping 3 ticks wakes exactly on time 19 times in 60 ticks, a task that returns from its function frees its slot, and a priority-3 judge ends the program |
 | `cxx.cpp` | the C++ subset of `toolchain/rv32i/README.md`: global constructors in `init_priority` order, virtual dispatch through base references (two levels, `final`, an object built by placement `new`), a class template at two types, a variadic fold, constexpr recursion, `std::initializer_list`, lambdas (as a function pointer, capturing by value and by reference, `mutable`, generic, passed to a template), `std::move` / `std::swap`, a namespace, a function-local static object |
 
 The reference bus of these runs (`taskBus.ts`) has a CYCLES register (the instructions run so far, from a start
@@ -49,6 +50,24 @@ at over that UART, a key every 500 cycles (`rtos.ts`): every command's answer (`
 stopping at `kill 2` and starting from 0 at `start count`, the blinking pair and the seconds keeping their pace
 through the session, no typed byte waiting past the 16 the RX FIFO holds. The line gives how soon the typed bytes were
 taken. `RV32I_C_ONLY=miniRtos` runs only this.
+
+Then the two samples of profile T (`preempt.ts`), on the same bus with its machine timer (MTIME counts the
+instructions):
+
+- the Preemptive RTOS sample (`samples/preemptiveRtos.ts`, `lds_preempt.h`), built for `t` and `t-m` at `-O2`, typed
+  at the same way: `help`; `count` twice, both spinners having gone on although neither ever yields, about evenly;
+  `ps` (every task, priority, state, stack within its size, both spinners at 25 % or more); `pair` whole with the
+  mutex, torn after `mutex off`, whole again and not tearing after `mutex on`; `nice 2 2` stops spin2 (0 % in `ps`)
+  and `nice 2 1` lets it go on; the refused `nice`s; `uptime` against the bus's cycle; the blinking pair every 5
+  ticks; every typed byte taken within two ticks. `RV32I_C_ONLY=preemptiveRtos`.
+- the FreeRTOS sample (`samples/freertosDemo.ts`), built for `t-freertos` and `t-m-freertos` (the kernel compiled with
+  it) at `-O2` and `-Os`, run to its second task list: the banner, every queued number in order with the consumer's
+  line right after the producer's (each line whole: the print mutex), both task lists (the five tasks with their
+  priorities and states, the spinner's share, stack left), the software timer's seconds, the spinner counting on
+  between the lists, the heap. `RV32I_C_ONLY=freertos`.
+
+The `-O0` / `-O1` runs of these two (`RV32I_C_OPTS`) are not part of the default and their timing checks are tuned to
+`-O2` / `-Os`.
 
 ## On the template circuit
 
