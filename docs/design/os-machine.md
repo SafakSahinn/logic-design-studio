@@ -178,6 +178,7 @@ the window, the registers and the GDB bytes over messages).
   reference bus, so the bus is no longer the limit. More needs the core: an optional memory interface on
   `Rv32imBusPort` (fetch / load / store of a flat region without a transaction), and the trace ring and the decode
   cache check off the hot path when nothing watches.
-- In the desktop app (`tests/os-machine/gui.mjs`) the window's readout showed 8 - 9 MIPS for a CPU-bound program with
-  slices of 12 ms at duty 0.7, against 21 - 22 headless: the rests and the page's own work take the rest. The defaults
-  are now 15 ms at duty 0.8; a dedicated worker per machine would give the full speed (section 5).
+- In the desktop app (`tests/os-machine/gui.mjs`) the window's readout showed 19.3 MIPS for a CPU-bound program
+  (speed.c) with slices of 15 ms at duty 0.8 on an otherwise idle computer, against 21 - 22 headless; with other test
+  suites running beside it, 8 - 9 MIPS. The rests are what keep the page responsive; a dedicated worker per machine
+  would give the full speed (section 5).

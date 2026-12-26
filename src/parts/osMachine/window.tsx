@@ -146,7 +146,7 @@ export function OsMachineWindow({ comp, dark, apply, close }: PartDialogProps): 
           {status.text}
         </span>
         <span className="flex-1" />
-        <button type="button" onClick={close} className={`p-1 rounded-md cursor-pointer ${dark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'}`} title={t('window.close')}>
+        <button type="button" data-os-machine="close" onClick={close} className={`p-1 rounded-md cursor-pointer ${dark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'}`} title={t('window.close')}>
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
