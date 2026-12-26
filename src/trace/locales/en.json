@@ -1,0 +1,92 @@
+{
+  "button": "Profile…",
+  "buttonTitle": "Trace and profile this processor: the hottest functions, the trap log, a long instruction trace and a task timeline",
+  "title": "Trace and profile: {{name}}",
+  "close": "Close",
+  "start": "Start recording",
+  "startTitle": "The processor's retired instructions and traps are recorded from now on (the core runs a little slower while recording)",
+  "stop": "Stop recording",
+  "stopTitle": "Stops recording; what was recorded stays until Clear",
+  "clear": "Clear",
+  "clearTitle": "Forgets everything recorded",
+  "recording": "Recording",
+  "stopped": "Not recording",
+  "summary": "{{instructions}} instructions, {{traps}} traps, {{events}} timeline events",
+  "tabs": {
+    "profile": "Profile",
+    "traps": "Traps",
+    "trace": "Trace"
+  },
+  "profile": {
+    "function": "Function",
+    "address": "Address",
+    "self": "Instructions (= cycles)",
+    "percent": "Share",
+    "mix": "Instruction mix",
+    "unknown": "(no symbol)",
+    "empty": "Nothing counted yet: start recording and run the processor",
+    "noSymbols": "The program has no symbols: load an ELF file to see function names",
+    "total": "Whole program"
+  },
+  "class": {
+    "alu": "arithmetic",
+    "muldiv": "mul / div",
+    "load": "load",
+    "store": "store",
+    "branch": "branch",
+    "jump": "jump",
+    "csr": "CSR",
+    "system": "system",
+    "fence": "fence",
+    "other": "other"
+  },
+  "traps": {
+    "index": "After instruction",
+    "cycle": "mcycle",
+    "cause": "Cause",
+    "where": "Where (epc)",
+    "tval": "mtval",
+    "empty": "No trap taken yet",
+    "dropped": "{{count}} later traps were counted but not kept",
+    "interrupt": "interrupt"
+  },
+  "trace": {
+    "empty": "No instruction recorded yet",
+    "shown": "The last {{shown}} of {{kept}} records kept ({{dropped}} older ones dropped); the export has every record kept"
+  },
+  "timeline": {
+    "register": "Task timeline: from the TRACE register ({{events}} events)",
+    "heuristic": "Task timeline: guessed from traps and MRET; a program that writes the TRACE register (0xF000_0034) gives real task ids"
+  },
+  "export": {
+    "trace": "Export trace",
+    "traceTitle": "The recorded instructions and traps as text (pc, word, disassembly, the register written)",
+    "profile": "Export profile",
+    "profileTitle": "The flat profile as text",
+    "chrome": "Export timeline",
+    "chromeTitle": "The task timeline as Chrome trace-event JSON: open it in chrome://tracing or ui.perfetto.dev"
+  },
+  "cause": {
+    "instructionMisaligned": "Instruction address misaligned",
+    "instructionAccessFault": "Instruction access fault",
+    "illegalInstruction": "Illegal instruction",
+    "breakpoint": "Breakpoint",
+    "loadMisaligned": "Load address misaligned",
+    "loadAccessFault": "Load access fault",
+    "storeMisaligned": "Store address misaligned",
+    "storeAccessFault": "Store access fault",
+    "ecallU": "Environment call from U-mode",
+    "ecallS": "Environment call from S-mode",
+    "ecallM": "Environment call from M-mode",
+    "instructionPageFault": "Instruction page fault",
+    "loadPageFault": "Load page fault",
+    "storePageFault": "Store page fault",
+    "supervisorSoftwareInterrupt": "Supervisor software interrupt",
+    "machineSoftwareInterrupt": "Machine software interrupt",
+    "supervisorTimerInterrupt": "Supervisor timer interrupt",
+    "machineTimerInterrupt": "Machine timer interrupt",
+    "supervisorExternalInterrupt": "Supervisor external interrupt",
+    "machineExternalInterrupt": "Machine external interrupt",
+    "unknown": "Unknown cause"
+  }
+}

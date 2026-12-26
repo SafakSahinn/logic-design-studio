@@ -8,13 +8,15 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Bug, Code2, FileUp, ListOrdered, Pause, Play, RotateCcw, StepForward, X } from 'lucide-react';
+import { Activity, Bug, Code2, FileUp, ListOrdered, Pause, Play, RotateCcw, StepForward, X } from 'lucide-react';
 import { MAX_ELF_FILE_BYTES, buildListing, type AsmDiagnostic } from '../../../soc';
 import type { CircuitComponentInstance } from '../../../types/circuit';
 import { requestSimulation, type PartEditorProps } from '../../registry';
 import { socHex as hex } from '../socRuntime';
 import { assembleAndLoad, diagnosticText, elfTooLarge, loadElf, peekBusByte, type LoadOutcome } from './program';
 import { MAX_ASM_SOURCE, type CpuEditorCommand, type CpuPartUi, type CpuRuntimeLike } from './types';
+import { TRACE_NAMESPACE } from '../../../trace';
+import { TraceDialog } from '../../../trace/ui/TraceDialog';
 
 const LINE_HEIGHT = 18;
 const REFRESH_MS = 250;
@@ -297,7 +299,8 @@ export function CpuEditorRow({ comp, apply, dark, ui }: PartEditorProps & { ui: 
   useTranslation(ui.ns);
   useTicker();
   const { t } = ui;
-  const [open, setOpen] = useState<'asm' | 'listing' | null>(null);
+  const { t: tt } = useTranslation(TRACE_NAMESPACE);
+  const [open, setOpen] = useState<'asm' | 'listing' | 'trace' | null>(null);
   const [outcome, setOutcome] = useState<LoadOutcome | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const rt = ui.runtimeOf(comp);
@@ -320,6 +323,11 @@ export function CpuEditorRow({ comp, apply, dark, ui }: PartEditorProps & { ui: 
         <button type="button" {...hook(ui, 'listing')} className={small} onClick={() => setOpen('listing')} title={t('editor.listingTitle')}>
           <ListOrdered size={10} /> {t('editor.listing')}
         </button>
+        {ui.traceSession && (
+          <button type="button" {...hook(ui, 'trace')} className={small} onClick={() => setOpen('trace')} title={tt('buttonTitle')}>
+            <Activity size={10} className={ui.traceSession(comp).running ? 'text-red-500' : undefined} /> {tt('button')}
+          </button>
+        )}
       </div>
       <input
         ref={fileRef}
@@ -346,6 +354,7 @@ export function CpuEditorRow({ comp, apply, dark, ui }: PartEditorProps & { ui: 
       <Notice ui={ui} outcome={outcome} dark={dark} />
       {open === 'asm' && createPortal(<AssemblerDialog ui={ui} comp={comp} rt={rt} dark={dark} onSave={(text) => command({ op: 'asm', text })} onClose={() => setOpen(null)} />, document.body)}
       {open === 'listing' && createPortal(<ProgramDialog ui={ui} comp={comp} rt={rt} dark={dark} onClose={() => setOpen(null)} />, document.body)}
+      {open === 'trace' && ui.traceSession && createPortal(<TraceDialog session={ui.traceSession(comp)} program={rt.program} name={ui.name(comp)} dark={dark} onClose={() => setOpen(null)} />, document.body)}
     </div>
   );
 }

@@ -162,3 +162,22 @@ T-fast may give larger ROM / RAM in the same places.
   CSRs outside §3 are skipped with a reason). Pass / fail through `tohost`.
 - Lockstep programs: CSR read / write rules, each exception, MRET, nested enable / disable, a timer interrupt at a
   fixed MTIME, MSIP, the IRQ pin against a scripted PLIC source.
+
+## 10. Optional (v1.1): the TRACE register
+
+Status: **optional** addition of 2026-12-26 (track C4). Nothing above changes; a program that never writes it, and a
+machine that does not have it, are both profile programs as before.
+
+| Address | Register | Access |
+| --- | --- | --- |
+| 0xF000_0034 | TRACE: an event word for the tracer | word write; programs never read it |
+
+- The word is `event << 24 | arg` (arg 24 bits): 1 task `arg` starts to run, 2 an interrupt handler starts (arg: its
+  cause code), 3 it ends, 4 a mark (arg: any value). Other event codes are reserved and ignored.
+- The write has no effect on the program (on the template it lands in a free MMIO register). The tracer (the
+  processor's Profile window, `src/trace`) sees the store itself, so no device answers it there; it turns the words
+  into a task timeline exported as Chrome trace-event JSON. Without TRACE writes the timeline is guessed from the
+  traps and MRET.
+- `lds.h`: `lds_trace(event, arg)`, `LDS_TRACE_TASK`, `LDS_TRACE_ISR_ENTER`, `LDS_TRACE_ISR_EXIT`, `LDS_TRACE_MARK`.
+  An RTOS port can call it from its trace hooks (FreeRTOS: `traceTASK_SWITCHED_IN()` with the task's number).
+- On a bus that does not map 0xF000_0034 (profile V, a custom SoC) the store would fault: write it on profile T only.
