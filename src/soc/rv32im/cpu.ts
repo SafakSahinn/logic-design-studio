@@ -140,6 +140,15 @@ export interface Rv32imObserver {
   trap(cause: number, epc: number, tval: number): void;
 }
 
+/**
+ * A machine-mode layer in the host instead of M-mode code (the OS machine's built-in SBI): asked for every trap that
+ * would enter M-mode from S or U (not delegated), before mepc / mcause are written. `cause` is the code without the
+ * interrupt bit; the core's pc is still the trapping instruction's (an exception) or the next one's (an interrupt).
+ * Returning true means the layer handled it: the core goes on at whatever pc, privilege and registers the layer left
+ * (it may call trapToSupervisor to pass the trap on); false lets the trap enter M-mode as usual.
+ */
+export type Rv32imMachineTrap = (cause: number, tval: number, interrupt: boolean) => boolean;
+
 export interface Rv32imBusPort {
   /** Routes a transaction (the CPU's bus via the SocManager) */
   transact(t: SocTransaction): void;
@@ -220,6 +229,8 @@ export class Rv32imCore {
   observer: Rv32imObserver | null = null;
   /** The last instruction was a WFI (a hint for a free-running machine; WFI itself is a no-op) */
   waitingForInterrupt = false;
+  /** The host's machine-mode layer (Rv32imMachineTrap), null when M-mode code handles M's traps */
+  machineTrap: Rv32imMachineTrap | null = null;
   private continueAfterBreak = false;
   private readonly bus: Rv32imBusPort;
   private readonly ring = new CpuTrace(TRACE_ENTRIES, formatWord);
@@ -268,6 +279,21 @@ export class Rv32imCore {
   /** The current privilege level (always 3, machine, without the supervisor option) */
   get privilege(): PrivilegeLevel {
     return this.privLevel;
+  }
+
+  /** Sets the privilege level (a host's firmware layer starting a payload in S-mode); a supervisor core only */
+  setPrivilege(level: PrivilegeLevel): void {
+    if (!this.supervisor) return;
+    this.privLevel = level;
+    this.updateModes();
+  }
+
+  /**
+   * Takes a trap into S-mode as if medeleg / mideleg delegated it (a host's firmware layer redirecting a trap it does
+   * not handle, as OpenSBI's sbi_trap_redirect): sepc = pc, scause, stval, SPP / SPIE / SIE, pc = stvec
+   */
+  trapToSupervisor(cause: number, tval: number, interrupt = false): void {
+    if (this.supervisor) this.enterSupervisorTrap(cause, tval, interrupt);
   }
 
   /**
@@ -406,19 +432,10 @@ export class Rv32imCore {
     const c = this.csr;
     const code = ((interrupt ? 0x80000000 : 0) | cause) >>> 0;
     if (this.delegated(cause, interrupt)) {
-      this.reservation = -1;
-      c.sepc = this.pc & ~3;
-      c.scause = code;
-      c.stval = tval >>> 0;
-      const sie = (c.mstatus & MSTATUS_SIE) !== 0;
-      c.mstatus = (c.mstatus & ~(MSTATUS_SIE | MSTATUS_SPIE | MSTATUS_SPP)) | (sie ? MSTATUS_SPIE : 0) | (this.privLevel === PRV_S ? MSTATUS_SPP : 0);
-      this.privLevel = PRV_S;
-      const base = c.stvec & ~3;
-      this.pc = (interrupt && (c.stvec & 1) === 1 ? base + 4 * cause : base) >>> 0;
-      this.updateModes();
-      if (this.observer !== null) this.observer.trap(code, c.sepc >>> 0, c.stval);
+      this.enterSupervisorTrap(cause, tval, interrupt);
       return true;
     }
+    if (this.machineTrap !== null && this.privLevel !== PRV_M && this.machineTrap(cause, tval, interrupt)) return true;
     if (!c.mtvecSet) return false;
     this.reservation = -1;
     c.write(CSR_NAMES.mepc, this.pc);
@@ -435,6 +452,22 @@ export class Rv32imCore {
     this.pc = (interrupt && (c.mtvec & 1) === 1 ? base + 4 * cause : base) >>> 0;
     if (this.observer !== null) this.observer.trap(code, c.mepc >>> 0, tval >>> 0);
     return true;
+  }
+
+  private enterSupervisorTrap(cause: number, tval: number, interrupt: boolean): void {
+    const c = this.csr;
+    const code = ((interrupt ? 0x80000000 : 0) | cause) >>> 0;
+    this.reservation = -1;
+    c.sepc = this.pc & ~3;
+    c.scause = code;
+    c.stval = tval >>> 0;
+    const sie = (c.mstatus & MSTATUS_SIE) !== 0;
+    c.mstatus = (c.mstatus & ~(MSTATUS_SIE | MSTATUS_SPIE | MSTATUS_SPP)) | (sie ? MSTATUS_SPIE : 0) | (this.privLevel === PRV_S ? MSTATUS_SPP : 0);
+    this.privLevel = PRV_S;
+    const base = c.stvec & ~3;
+    this.pc = (interrupt && (c.stvec & 1) === 1 ? base + 4 * cause : base) >>> 0;
+    this.updateModes();
+    if (this.observer !== null) this.observer.trap(code, c.sepc >>> 0, c.stval);
   }
 
   /** The interrupt to take for the pending and enabled set `p` (mip & mie), or -1: none can be taken now */
@@ -574,7 +607,7 @@ export class Rv32imCore {
       if (this.observer !== null) this.observer.instruction(pc, w, this.lastWritten);
     } catch (e) {
       if (!(e instanceof Trap)) throw e;
-      const noHandler = !c.mtvecSet && !this.delegated(e.cause, false);
+      const noHandler = !c.mtvecSet && !this.delegated(e.cause, false) && (this.machineTrap === null || this.privLevel === PRV_M);
       if (e.cause === Cause.breakpoint && noHandler) {
         // no handler: stop like a debugger breakpoint, after the instruction
         this.pc = (pc + 4) >>> 0;
