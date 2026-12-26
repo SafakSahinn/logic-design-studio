@@ -128,7 +128,10 @@ export class CsrFile {
   satp = 0;
   /** mip's software-writable bits (SSIP, STIP, SEIP) */
   mipSoftware = 0;
-  /** Pending S-mode external interrupt (an S context of an interrupt controller), or-ed into mip.SEIP */
+  /**
+   * Pending S-mode external interrupt (the PLIC's S context, Rv32imPlic.seip), or-ed into mip.SEIP; read-only to
+   * software like meip. A profile-T file ignores it
+   */
   seip = false;
   readonly pmp = new Pmp();
 
@@ -203,7 +206,8 @@ export class CsrFile {
   /** mip: MEIP from the PLIC, MSIP / MTIP from the timer; with `supervisor` also SSIP / STIP / SEIP */
   get mip(): number {
     const t = this.timer;
-    return (this.meip ? MIP_MEIP : 0) | (t !== null ? t.pending : 0) | this.mipSoftware | (this.seip ? MIP_SEIP : 0);
+    const m = (this.meip ? MIP_MEIP : 0) | (t !== null ? t.pending : 0);
+    return this.supervisor ? m | this.mipSoftware | (this.seip ? MIP_SEIP : 0) : m;
   }
 
   read(csr: number): number {

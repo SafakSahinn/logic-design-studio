@@ -684,6 +684,45 @@ sup:
   eq(fail, 'epc', l2[0]?.epc ?? 0, n.sym('sup'));
 });
 
+test('SEIP from the PLIC S context (csr.seip): an S external interrupt; a profile-T core ignores the line', (fail) => {
+  const m = machine(
+    'seip',
+    `
+  li t0, 0x200
+  csrw mideleg, t0
+  csrw mie, t0
+  csrr s2, mip
+  csrsi sstatus, 2
+  ${enter('S', 'sup')}
+sup:
+  nop
+  li a7, 93
+  ecall
+`,
+    RV32IMA_SU,
+    (mm) => (mm.core.csr.seip = true),
+  );
+  run(m);
+  exited(fail, m);
+  eq(fail, 'mip.SEIP', reg(m, 's2'), 0x200);
+  const log = trapLog(m);
+  eq(fail, 'traps', fmt(log), 'S:irq9 M:9');
+  eq(fail, 'epc', log[0]?.epc ?? 0, m.sym('sup'));
+
+  const t = machine(
+    'seip-t',
+    `
+  csrr s2, mip
+  j finish
+`,
+    {},
+    (mm) => (mm.core.csr.seip = true),
+  );
+  run(t);
+  exited(fail, t);
+  eq(fail, 'profile-T mip without SEIP', reg(t, 's2'), 0);
+});
+
 // ---- Sv32
 
 test('Sv32: megapages and pages, U / SUM, MXR, R / W / X, hardware A / D, page-fault causes and stval', (fail) => {
