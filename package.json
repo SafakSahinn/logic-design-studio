@@ -25,6 +25,7 @@
     "test:own-isa": "node tests/own-isa/run.mjs compiler && node tests/own-isa/run.mjs asm",
     "test:own-isa-circuit": "node tests/own-isa/run.mjs circuit",
     "test:rv32i": "node tests/rv32i/run.mjs",
+    "test:rv32i-priv": "node tests/rv32i-priv/run.mjs",
     "test:rv32i-c": "node tests/rv32i-c/run.mjs",
     "test:rv32i-c-template": "node tests/rv32i-c/template.mjs",
     "test:rv32i-games": "node tests/rv32i-games/run.mjs",
