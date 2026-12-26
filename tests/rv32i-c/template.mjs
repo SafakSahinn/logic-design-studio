@@ -1,7 +1,7 @@
 // The programs of programs/ on the RV32I template circuit against Rv32imCore (v2.0 step C-4d): bundles template.ts
 // with rolldown and runs it once per program and optimization level, several processes at a time.
 // Exits with code 1 on any failure; prints SKIP and exits with 0 when no clang is installed.
-// usage: npm run test:rv32i-c-template
+// usage: npm run test:rv32i-c-template   (RV32I_C_TEMPLATE=priv: on the privileged variant)
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';

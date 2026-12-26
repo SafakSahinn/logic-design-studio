@@ -5,6 +5,7 @@
 // after every character, so rows that scroll away are checked too; PC and registers also every CHECK_EVERY cycles.
 // A short program runs a second time after RESET, from the RAM the first run left.
 // usage (by template.mjs): node template.js <repo root> <program> <optimization> <small | full>
+// (RV32I_C_TEMPLATE=priv runs them on the privileged variant instead)
 import '../fast-diff/det';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -16,6 +17,7 @@ import { ttyAdd } from '../../src/parts/tty/model';
 import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
 import { RV32I_RAM_BASE } from '../../src/presets/rv32i/memoryMap';
 import { rv32iTemplate } from '../../src/presets/rv32i/template';
+import { rv32iPrivTemplate } from '../../src/presets/rv32i/privTemplate';
 import { rv32iHaltOf } from '../../src/rv32iProgram/halt';
 import { isRv32iReset, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iMemoryImage } from '../../src/rv32iProgram/load';
 import { Rv32imCore } from '../../src/soc/rv32im/cpu';
@@ -161,7 +163,8 @@ try {
 
   const loaded = rv32iImageFromElf(compiled.elf);
   if (!loaded.ok) throw new Error(`load: ${loaded.problem.code}`);
-  const t = rv32iTemplate();
+  // RV32I_C_TEMPLATE=priv: the privileged variant (privTemplate.ts), which must run the same programs the same way
+  const t = process.env.RV32I_C_TEMPLATE === 'priv' ? rv32iPrivTemplate() : rv32iTemplate();
   t.subcircuits.forEach(registerSubcircuit);
   const components = withRv32iImage(t.components, loaded.image);
   if (!Array.isArray(components)) throw new Error(`load: ${components.code}`);
