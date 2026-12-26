@@ -61,8 +61,8 @@ export class OsRunner {
   constructor(machine: OsMachine, host: OsRunnerHost, options: OsRunnerOptions = {}) {
     this.machine = machine;
     this.host = host;
-    this.sliceMs = Math.max(1, options.sliceMs ?? 12);
-    this.duty = Math.min(1, Math.max(0.05, options.duty ?? 0.7));
+    this.sliceMs = Math.max(1, options.sliceMs ?? 15);
+    this.duty = Math.min(1, Math.max(0.05, options.duty ?? 0.8));
   }
 
   /** Million instructions a second over the last second of running (0 when paused) */

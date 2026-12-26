@@ -163,6 +163,10 @@ async function cPrograms(): Promise<void> {
   {
     const { m, out } = machineWith(compile('hello.c'));
     runUntil(m, () => text(out).endsWith('name? '));
+    // the program polls the UART for a while: the speed of a loop of device loads
+    const t0 = hrNow();
+    const n = runUntil(m, () => false, 5_000_000);
+    console.log(`     hello.c polling the UART: ${(n / (hrNow() - t0) / 1000).toFixed(1)} MIPS`);
     m.type([...toBytes('Ada\r')]);
     runUntil(m, () => m.exitCode !== null);
     check('hello.c: the greeting, the line typed back, EXIT', text(out) === 'Hello from the OS machine!\nname? Ada\nhi Ada (3)\n' && m.exitCode === 3, JSON.stringify(text(out)) + ` exit ${m.exitCode}`);

@@ -78,6 +78,8 @@ export class OsMachine implements OsMachineContext {
   private inputHead = 0;
   private readonly inputLimit: number;
   private readonly irqLevels: boolean[];
+  /** The lines' levels at the last updateIrqs (bit n - 1 = source n) */
+  private irqMask = 0;
 
   constructor(options: OsMachineOptions = {}) {
     const profile = options.profile ?? PROFILE_T;
@@ -140,8 +142,11 @@ export class OsMachine implements OsMachineContext {
     const size = this.devSize;
     for (let i = 0; i < base.length; i++) {
       if (((a - base[i]) >>> 0) < size[i]) {
-        this.devices[i].handle(t);
-        this.updateIrqs();
+        const d = this.devices[i];
+        d.handle(t);
+        // the PLIC's own registers (claim, complete, enable) change MEIP; another device only through its line
+        if (d === this.plic) this.updateIrqs();
+        else this.sampleIrqs();
         return;
       }
     }
@@ -163,10 +168,24 @@ export class OsMachine implements OsMachineContext {
     const devs = this.irqDevices;
     if (devs.length !== 0) {
       const levels = this.irqLevels;
-      for (const d of devs) levels[d.irqSource! - 1] = d.irqLevel!();
+      let mask = 0;
+      for (const d of devs) {
+        const on = d.irqLevel!();
+        levels[d.irqSource! - 1] = on;
+        if (on) mask |= 1 << (d.irqSource! - 1);
+      }
+      this.irqMask = mask;
       this.plic.updateIrqs(levels);
     }
     this.core.csr.meip = this.plic.interruptPending;
+  }
+
+  /** updateIrqs() only when a line changed since the last time (a device polled in a loop costs no PLIC update) */
+  private sampleIrqs(): void {
+    const devs = this.irqDevices;
+    let mask = 0;
+    for (let i = 0; i < devs.length; i++) if (devs[i].irqLevel!()) mask |= 1 << (devs[i].irqSource! - 1);
+    if (mask !== this.irqMask) this.updateIrqs();
   }
 
   // ---- OsMachineContext (what the devices call)
