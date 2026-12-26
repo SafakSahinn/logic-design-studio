@@ -35,3 +35,5 @@ export * from './pio';
 export * from './jtaguart';
 export * from './vga';
 export * from './dma';
+export * from './uart16550';
+export * from './profileV';
