@@ -196,6 +196,42 @@ const hr = () => Number(process.hrtime.bigint()) / 1e6;
   stepTo(fin.steps);
   ref = { components: ref.components.map((c) => (c.id === 'rv_btn_a' ? { ...c, label: 'A2' } : c)), wires: ref.wires };
   check(canon(fin.lists) === canon(ref), `loop: after the label edit, the final snapshot at step ${fin.steps} equals the reference run`);
+
+  // A part dragged and a wire's bend moved while the clock runs (geometry.ts): the kernel goes on where it is, no fresh
+  // compile, and the snapshots keep the page's positions
+  const DX = 42, DY = 21;
+  const shift = (c: CircuitComponentInstance, dx: number, dy: number): CircuitComponentInstance => ({
+    ...c,
+    x: c.x + dx,
+    y: c.y + dy,
+    inputs: c.inputs.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })),
+    outputs: c.outputs.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })),
+  });
+  const bentId = page.wires.find((w) => w.fromCompId === 'rv_btn_a' || w.toCompId === 'rv_btn_a')?.id;
+  const place = (l: CircuitLists, f = 1): CircuitLists => ({
+    components: l.components.map((c) => (c.id === 'rv_btn_a' ? shift(c, DX * f, DY * f) : c)),
+    wires: l.wires.map((w) => (w.id === bentId ? { ...w, elbowX: 1000 + 100 * f } : w)),
+  });
+  const before = page.components.find((c) => c.id === 'rv_btn_a')!;
+  const geo0 = { full: loop.fullEdits, geo: loop.geometryEdits, at: loop.lineSteps };
+  // (three mouse moves, a third of the way each, every one on the base the last left)
+  for (let k = 0; k < 3; k++) {
+    editOn(place(page, 1 / 3));
+    mirror = { lists: page, seq: 0, steps: loop.lineSteps };
+    runUntil(170 + 5 * (k + 1));
+  }
+  console.log(`drag: ${loop.geometryEdits - geo0.geo} geometry edits, ${loop.fullEdits - geo0.full} full, kernel at step ${loop.lineSteps} (was ${geo0.at})`);
+  check(!!bentId, 'loop: the moved button has a wire');
+  check(loop.fullEdits === geo0.full && loop.geometryEdits === geo0.geo + 3, `loop: a drag is a geometry edit (${loop.fullEdits - geo0.full} full, ${loop.geometryEdits - geo0.geo} geometry)`);
+  runUntil(200);
+  const after = page.components.find((c) => c.id === 'rv_btn_a')!;
+  check(after.x === before.x + DX && after.y === before.y + DY && after.inputs.concat(after.outputs).every((p, i) => p.x === before.inputs.concat(before.outputs)[i].x + DX), 'loop: the dragged part stays where it was put after the next snapshots');
+  check(page.wires.find((w) => w.id === bentId)?.elbowX === 1000 + 100 / 3, 'loop: the moved bend stays after the next snapshots');
+  check(mirror.steps > geo0.at, `loop: the run goes on through the drag (${mirror.steps} > ${geo0.at})`);
+  fin = finalOf();
+  stepTo(fin.steps);
+  ref = { components: ref.components.map((c) => (c.id === 'rv_btn_a' ? { ...shift(c, DX, DY), label: 'A2' } : c)), wires: ref.wires.map((w) => (w.id === bentId ? { ...w, elbowX: 1000 + 100 / 3 } : w)) };
+  check(canon(fin.lists) === canon(ref), `loop: after the drag, the final snapshot at step ${fin.steps} equals the reference run, at the new place`);
 }
 
 // ---- 3. a user-defined IC: its definition reaches the worker only in the start message -------------------------------

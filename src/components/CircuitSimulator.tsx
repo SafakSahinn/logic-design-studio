@@ -299,6 +299,7 @@ import { TerminalWindows, openTerminalFor, openTerminalWindow as openSerialTermi
 import { MediaConvertDialog } from '../mediaConvert/ui/MediaConvertDialog';
 import { PREFERENCES_NAMESPACE, usePreference } from '../preferences';
 import { SimWorkerSession, noteInputRun, savedLists, simWorkerAvailable } from '../simWorker/client';
+import { layWireGeometry, placeMovedParts } from '../utils/dragPlacement';
 import { PreferencesDialog } from '../preferences/ui/PreferencesDialog';
 import type { IsaModel } from '../isa';
 import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iImageResult } from '../rv32iProgram/load';
@@ -1320,6 +1321,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const simWorkerPref = usePreference('simWorker');
   const [simWorkerRefused, setSimWorkerRefused] = useState(false);
   const simWorkerSessionRef = useRef<SimWorkerSession | null>(null);
+  // (the drag's hold on the worker ends with the drag, however it ends)
+  useEffect(() => {
+    if (!draggingCompId) simWorkerSessionRef.current?.hold(false);
+  }, [draggingCompId]);
   // A snapshot shown frees the worker's next one at once (not a frame later); the next is shown in the next frame
   useEffect(() => {
     simWorkerSessionRef.current?.frame({ components, wires }, performance.now(), false);
@@ -2750,11 +2755,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const handleComponentMouseDown = (e: React.MouseEvent, comp: CircuitComponentInstance) => {
     e.stopPropagation();
     const coords = getCanvasCoords(e);
-    dragStartSnapshotRef.current = {
-      components: JSON.parse(JSON.stringify(components)),
-      wires: JSON.parse(JSON.stringify(wires)),
-      didMove: false,
-    };
+    // (the lists themselves: values are never changed in place, so they stay the drag's start)
+    dragStartSnapshotRef.current = { components, wires, didMove: false };
+    // While the clock runs in the worker, a drag that re-routes wires is posted once, at the release
+    simWorkerSessionRef.current?.hold(true);
 
     let currentSelected = selectedCompIds;
     if (e.shiftKey) {
@@ -2927,20 +2931,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           const offsets = dragGroupOffsetsRef.current;
           const initialComps = dragStartSnapshotRef.current ? dragStartSnapshotRef.current.components : [];
           const initialWires = dragStartSnapshotRef.current ? dragStartSnapshotRef.current.wires : [];
-          const initialCompMap = new Map(initialComps.map((c) => [c.id, c]));
-
           const movedCompDeltas = computeGroupDragDeltas(offsets, initialComps, currentCoords, draggingCompId, snapToGrid);
 
-          const updatedComps = initialComps.map((c) => {
-            const delta = movedCompDeltas.get(c.id);
-            const c0 = initialCompMap.get(c.id);
-            if (delta && c0) {
-              return updatePinPositions({ ...c, x: c0.x + delta.dx, y: c0.y + delta.dy });
-            }
-            return c;
-          });
-
-          setComponents(updatedComps);
+          // (on the lists shown now: while the clock runs, the other parts' states go on under the drag, dragPlacement.ts)
+          setComponents((shown) => placeMovedParts(shown, initialComps, movedCompDeltas));
 
           if (initialWires.length > 0 && movedCompDeltas.size > 0) {
             const translatedWires = translateWiresForMovedComponents(
@@ -2950,7 +2944,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               new Set(selectedWireIds),
               KEEP_PIN_WIRES
             );
-            setWires(translatedWires);
+            if (isRunning) setWires((shown) => layWireGeometry(shown, translatedWires) ?? translatedWires);
+            else setWires(translatedWires);
           }
         });
       }
@@ -3028,17 +3023,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
         const finalCoords = pendingDragCoordsRef.current || getCanvasCoords(e);
         const offsets = dragGroupOffsetsRef.current;
-        const initialCompMap = new Map(initialComps.map((c) => [c.id, c]));
         const movedCompDeltas = computeGroupDragDeltas(offsets, initialComps, finalCoords, draggingCompId, snapToGrid);
 
-        const finalComps = initialComps.map((c) => {
-          const delta = movedCompDeltas.get(c.id);
-          const c0 = initialCompMap.get(c.id);
-          if (delta && c0) {
-            return updatePinPositions({ ...c, x: c0.x + delta.dx, y: c0.y + delta.dy });
-          }
-          return c;
-        });
+        // (the parts as shown now, the moved ones at their place: the run's states are kept, dragPlacement.ts)
+        const finalComps = placeMovedParts(components, initialComps, movedCompDeltas);
 
         const translatedWires =
           initialWires.length > 0 && movedCompDeltas.size > 0

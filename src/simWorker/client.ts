@@ -8,6 +8,7 @@
 //     change React has not shown yet (they leave a list that is not the base as it is).
 // One worker serves every run (its bundle and compiled code load once); a session is one run of the clock.
 import { diffLists, applyLists, type CircuitLists } from './delta';
+import { geometryOnly } from './geometry';
 import { phasesAfter, type ClockLagEntry, type FromWorker, type ToWorker } from './protocol';
 import type { SimulationOptions } from '../utils/circuitEngine';
 import type { CircuitComponentInstance, CustomSubcircuit } from '../types/circuit';
@@ -25,7 +26,7 @@ let finalPending = false;
 let worker: Worker | null = null;
 /** Counts over every session, for the speed test (tests/gui-perf reads window.__ldsSimWorker) */
 /** steps: clock steps of all runs as their snapshots came (the worker's exact clock rate: steps / 2 a cycle) */
-const stats = { shown: 0, edits: 0, refused: 0, inputEdits: 0, fullEdits: 0, fullWhy: '', steps: 0 };
+const stats = { shown: 0, edits: 0, refused: 0, inputEdits: 0, fullEdits: 0, fullWhy: '', steps: 0, heldFrames: 0 };
 (globalThis as { __ldsSimWorker?: typeof stats }).__ldsSimWorker = stats;
 let epochs = 0;
 const listeners = new Set<(m: FromWorker) => void>();
@@ -139,6 +140,14 @@ export class SimWorkerSession {
   /** Snapshots shown and edits posted (tests, measurements) */
   shown = 0;
   edits = 0;
+  /**
+   * A part is being dragged: a frame whose change is not geometry only (the drag re-routed wires, new wire ids) is not
+   * posted, so the worker does not compile its kernel afresh at every mouse move; the release posts the drag once
+   */
+  private holding = false;
+  hold(on: boolean): void {
+    this.holding = on;
+  }
 
   constructor(start: SimWorkerStart, cb: SimWorkerCallbacks) {
     this.cb = cb;
@@ -250,6 +259,10 @@ export class SimWorkerSession {
     const base = this.mirror.lists;
     if (shown.components !== base.components || shown.wires !== base.wires) {
       const delta = diffLists(base, shown);
+      if (this.holding && !(delta && geometryOnly(delta))) {
+        stats.heldFrames++;
+        return;
+      }
       const on = { epoch: this.epoch, seq: this.mirror.seq };
       // (the run's wires may come a render after its parts, and the input may act on parts with wires a render older or
       // newer: the parts decide, as the wires' values are the page's run which the kernel's makes again; a wire changed in

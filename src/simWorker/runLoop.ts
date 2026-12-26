@@ -12,6 +12,7 @@ import { roughHz } from '../parts/clock/model';
 import { getPart } from '../parts';
 import { applyLists, diffLists, type CircuitLists, type ListDelta } from './delta';
 import { mergeEdit, quietIcs, withPageInsides } from './innerSync';
+import { GeometryOverlay, geometryOnly } from './geometry';
 import { LAG_HIDE, LAG_MIN_TICKS, LAG_SHOW, LAG_WINDOW_MS, type ClockLagEntry, type FromWorker, type ToWorker } from './protocol';
 
 /** The longest a slice runs before the loop looks at its messages (ms) */
@@ -126,6 +127,9 @@ export class SimRunLoop {
   fullEdits = 0;
   /** Why the last edit was not taken as an input */
   fullWhy = '';
+  /** Edits that only moved things: the kernel went on, the page's positions laid over its hand-outs */
+  geometryEdits = 0;
+  private geometry = new GeometryOverlay();
 
   private readonly host: RunLoopHost;
 
@@ -167,7 +171,17 @@ export class SimRunLoop {
         }
         // An input the user set (part states only): the running kernel takes it and goes on from where it is; any
         // other edit goes back to its base, the kernel compiled afresh from the edited lists
-        if (on && m.delta && this.setInputs(on.lists, lists, m.delta, !!m.input, m.acted, m.inputSet)) {
+        if (on && m.delta && this.runner && geometryOnly(m.delta)) {
+          // (a part dragged, a bend moved: the run is the same, only where it is drawn changed)
+          this.geometryEdits++;
+          this.geometry.note(lists, m.delta);
+          this.epoch = m.epoch;
+          this.seq = 0;
+          this.keepBase(lists, on.complete);
+          this.base = lists;
+          this.acked = 0;
+          this.dirty = true;
+        } else if (on && m.delta && this.setInputs(on.lists, lists, m.delta, !!m.input, m.acted, m.inputSet)) {
           this.inputEdits++;
           this.epoch = m.epoch;
           this.seq = 0;
@@ -180,7 +194,7 @@ export class SimRunLoop {
           this.fullEdits++;
           if (on && !on.complete && this.runner) {
             // (insides of the base's time were never built: the kernel goes on from where it is, the edit on top)
-            this.newBase(m.epoch, lists, false, mergeEdit(lists, on.lists, this.runner.hand()));
+            this.newBase(m.epoch, lists, false, mergeEdit(lists, on.lists, this.hand()));
           } else {
             if (on && m.delta) this.lineSteps = on.steps;
             this.newBase(m.epoch, lists, !on || on.complete);
@@ -216,7 +230,7 @@ export class SimRunLoop {
           this.host.post({ type: 'final', epoch: m.epoch, seq: m.seq, steps: on.steps, delta: none });
           return;
         }
-        const now = this.runner.hand();
+        const now = this.hand();
         this.lastFinal = { page: on.lists, now };
         this.host.post({ type: 'final', epoch: m.epoch, seq: m.seq, steps: this.lineSteps, delta: diffLists(on.lists, now) ?? none });
         return;
@@ -227,6 +241,7 @@ export class SimRunLoop {
         this.runner = null;
         this.bases.clear();
         this.base = null;
+        this.geometry.clear();
         return;
     }
   }
@@ -289,7 +304,14 @@ export class SimRunLoop {
    * A new base the page holds as well (complete: its insides are of its time): the runner goes on from `run` (a new
    * kernel copy), the page's lists unless an edit went on from the kernel's own
    */
+  /** The kernel's parts and wires, at the positions the page gave them */
+  private hand(): CircuitLists {
+    return this.geometry.apply(this.runner!.hand());
+  }
+
   private newBase(epoch: number, lists: CircuitLists, complete: boolean, run: CircuitLists = lists): void {
+    // (the kernel is built from lists that hold every position: nothing to lay over it)
+    this.geometry.clear();
     this.epoch = epoch;
     this.seq = 0;
     this.keepBase(lists, complete);
@@ -421,7 +443,7 @@ export class SimRunLoop {
     if (!this.dirty && this.lagToSend === undefined) return;
     // (a clock behind real time: its snapshots spaced by their cost; the first after a start or an edit goes at once)
     if (this.behind && this.seq > 0 && this.lagToSend === undefined && t0 - this.postedAt < Math.min(MAX_POST_GAP_MS, Math.max(MIN_POST_GAP_MS, this.postCost / SNAPSHOT_SHARE))) return;
-    const handed = this.runner.hand();
+    const handed = this.hand();
     // Every IC's inside (a full snapshot): the first of a start or an edit, then every so often; else the quiet ICs
     // keep the inside the page holds
     const full = this.quiet.length === 0 || this.seq === 0 || t0 - this.fullAt >= Math.max(FULL_EVERY_MS, this.fullCost / FULL_SHARE);

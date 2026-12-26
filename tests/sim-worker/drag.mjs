@@ -412,6 +412,38 @@ async function runMode(worker, port) {
       expect('gameJoyMoves', new Set(out.gameJoy).size === 4, out.gameJoy);
       expect('gameJoyAsInputs', !worker || out.gameJoyEdits.full === 0, out.gameJoyEdits);
       expect('gameShows', !worker || (await showing()) > 0);
+      // A part dragged by its body while the processor runs (one that is not an input, so the press moves the part): only its place changes, so the worker's kernel goes on (geometry edits, simWorker/geometry.ts), or
+      // the drag is held back to its release when it re-routes wires: at most one edit compiles the kernel afresh
+      let did = null, m0 = null;
+      // (any part on screen that is not an input or a screen, hit at a spot of its own)
+      const cands = JSON.parse(await c.ev(`JSON.stringify([...document.querySelectorAll('[data-comp-type]')].filter((g)=>!/joystick|button|switch|slider|keypad|keyboard|clock|dip|video|matrix|display|tty|terminal|screen|vga/i.test(g.dataset.compType)).map((g)=>g.dataset.compId))`));
+      out.gameDragCands = cands.length;
+      for (const id of cands) {
+        const p = await at(id, 6, 6);
+        if (p.hit && p.x > 50 && p.x < 1100 && p.y > 120 && p.y < 700) {
+          did = id;
+          m0 = p;
+          break;
+        }
+      }
+      if (m0) {
+      const d0 = await stats();
+      await mouse('mouseMoved', m0.x, m0.y);
+      await mouse('mousePressed', m0.x, m0.y);
+      for (let k = 1; k <= 15; k++) {
+        await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: m0.x + k * 6, y: m0.y + k * 2, button: 'left', buttons: 1 });
+        await sleep(16);
+      }
+      await mouse('mouseReleased', m0.x + 90, m0.y + 30);
+      await sleep(400);
+      const m1 = await at(did, 6, 6);
+      const d1 = await stats();
+      out.gameDrag = { part: did, moved: [Math.round(m1.x - m0.x), Math.round(m1.y - m0.y)], full: d1 && d0 ? d1.fullEdits - d0.fullEdits : null, held: d1 && d0 ? d1.heldFrames - d0.heldFrames : null, why: d1?.fullWhy };
+      expect('gameDragMoves', m1.x - m0.x > 40, out.gameDrag);
+      // (a drag that re-routes wires goes to the worker once, at the release; one that only moves things not at all)
+      expect('gameDragOneFullEdit', !worker || out.gameDrag.full <= 1, out.gameDrag);
+      expect('gameShowsAfterDrag', !worker || (await showing()) > 0);
+      } else expect('gameDragPartOnScreen', false, 'no plain part on screen');
     }
     expect('gameNeverRefused', !worker || (await stats()).refused === 0);
 
