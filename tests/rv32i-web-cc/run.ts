@@ -91,7 +91,7 @@ if (!existsSync(join(packDir, 'index.json'))) {
   ];
   for (const [name, files] of BAD) check(`request: ${name}`, (await web({ files: files as Record<string, string> })).error?.kind === 'bad-request');
   check('request: unknown optimization', (await web({ files: { 'a.c': '' }, optimization: '-O3' })).error?.kind === 'bad-request');
-  check('request: unknown target', (await web({ files: { 'a.c': '' }, target: 'v' })).error?.kind === 'bad-request');
+  check('request: unknown target', (await web({ files: { 'a.c': '' }, target: 'no-such-target' })).error?.kind === 'bad-request');
   check('request: an inherited name as target', (await web({ files: { 'a.c': '' }, target: 'constructor' })).error?.kind === 'bad-request');
 
   // --- 3. web vs desktop ---

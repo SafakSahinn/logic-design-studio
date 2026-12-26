@@ -15,6 +15,7 @@ import { join, resolve } from 'node:path';
 import { OsMachine } from '../../src/soc/osMachine/machine';
 import { PROFILE_V } from '../../src/soc/osMachine/profileV';
 import { PROFILE_T } from '../../src/soc/osMachine/profileT';
+import { OsRunner, type OsRunnerHost } from '../../src/soc/osMachine/runner';
 import { LINUX_IMAGE_HEADER_BYTES, parseLinuxImage } from '../../src/soc/osMachine/linuxBoot';
 import { SBI_EXT } from '../../src/soc/osMachine/sbi';
 import { PRV_M, PRV_S } from '../../src/soc/rv32im/mmu';
@@ -214,6 +215,22 @@ function cKernels(): void {
     check('skernel: console through DBCN write / write_byte and the legacy putchar', said.startsWith('skernel: S-mode under the built-in SBI\ndbcn\nleg\n'), JSON.stringify(said.slice(0, 80)));
     check('skernel: every check ran, U-mode printed through its syscall, SRST exit code 0', lines.length === 23 && said.includes('entering U-mode\nU\n') && m.exitCode === 0, `${lines.length} lines, exit ${m.exitCode} after ${n} instructions, halt ${m.core.halt?.key}\n${said}`);
     check('skernel: the SBI emulated the misaligned accesses (S and U) and redirected nothing', m.sbi!.misalignedEmulated === 7 && m.sbi!.redirected === 0, `${m.sbi!.misalignedEmulated} ${m.sbi!.redirected}`);
+  }
+  {
+    // the same kernel under the runner (time slices, WFI sleeps that skip MTIME), as the part's window runs it
+    const { m, out } = linuxMachine(32 * MB);
+    m.setBoot({ bootargs: 'console=hvc0 skernel-test', initrd: new TextEncoder().encode('070701' + '0'.repeat(100)) });
+    m.loadKernel(compileS('skernel.c'));
+    let clock = 0;
+    const queue: (() => void)[] = [];
+    const host: OsRunnerHost = { now: () => (clock += 0.01), schedule: (fn) => (queue.push(fn), () => {}) };
+    const runner = new OsRunner(m, host);
+    m.type([...new TextEncoder().encode('hi!\r')]);
+    runner.start();
+    for (let i = 0; i < 100000 && queue.length && runner.status !== 'stopped'; i++) queue.shift()!();
+    const said = text(out);
+    check('skernel under the runner: SRST exit code 0', m.exitCode === 0 && said.includes('failures 0x00000000'), said.split('\n').filter((l) => l.startsWith('FAIL')).join('\n') + ` exit ${m.exitCode} ${runner.status}`);
+    runner.dispose();
   }
   // speed: Sv32 on, a stride over 1024 pages (TLB misses) and over 64 (TLB hits)
   for (const pages of [1024, 64]) {

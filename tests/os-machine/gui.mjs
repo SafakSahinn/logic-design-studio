@@ -10,7 +10,7 @@
 // (default: %TEMP%/lds-os-machine-gui).
 //   node tests/os-machine/gui.mjs [--port=9471]
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -59,6 +59,9 @@ if (ur.status !== 0) throw new Error(ur.stderr);
 const skElf = join(work, 'skernel.elf');
 const sk = spawnSync(clang, [...common, '-march=rv32ima_zicsr_zifencei', '-O2', '-T', join(ROOT, 'toolchain', 'rv32i', 'lds-v.ld'), join(ROOT, 'tests', 'sbi', 'programs', 'skernel_start.S'), join(ROOT, 'tests', 'sbi', 'programs', 'skernel.c'), '-o', skElf], { encoding: 'utf8' });
 if (sk.status !== 0) throw new Error(sk.stderr);
+// a stand-in initramfs (the kernel only finds its range in the device tree)
+const initrdFile = join(work, 'initrd.cpio');
+writeFileSync(initrdFile, '070701' + '0'.repeat(100));
 
 const profile = mkdtempSync(join(tmpdir(), 'lds-os-machine-profile-'));
 const env = { ...process.env };
@@ -185,7 +188,14 @@ try {
   expect('linuxRow', await wait(`!!document.querySelector('${W} [data-os-machine="kernel"]') && document.querySelector('${W} [data-os-machine="bootargs"]')?.value === 'console=ttyS0 earlycon=sbi'`, 5000));
   out.ramLinux = await ev(`document.querySelector('${W} [data-os-machine="ram"]')?.value`);
   expect('ramLinux', out.ramLinux === String(32 * 1024 * 1024));
+  // the bootargs the kernel looks for (Enter applies them) and the initramfs
+  await ev(`(()=>{const el=document.querySelector('${W} [data-os-machine="bootargs"]'); const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(el,'console=hvc0 skernel-test'); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));})()`);
+  expect('bootargs', await wait(`document.querySelector('${W} [data-os-machine="bootargs"]')?.value === 'console=hvc0 skernel-test'`, 3000));
   const doc3 = await send('DOM.getDocument', { depth: 1 });
+  const iin = await send('DOM.querySelector', { nodeId: doc3.result.root.nodeId, selector: `${W} [data-os-machine="initrd-input"]` });
+  await send('DOM.setFileInputFiles', { nodeId: iin.result.nodeId, files: [initrdFile] });
+  out.noticeInitrd = await wait(`document.querySelector('${W} [data-os-machine="notice"]')?.textContent?.startsWith('Initramfs') ? document.querySelector('${W} [data-os-machine="notice"]').textContent : null`, 5000);
+  expect('initrd', out.noticeInitrd === 'Initramfs initrd.cpio: 106 bytes');
   const kin = await send('DOM.querySelector', { nodeId: doc3.result.root.nodeId, selector: `${W} [data-os-machine="kernel-input"]` });
   await send('DOM.setFileInputFiles', { nodeId: kin.result.nodeId, files: [skElf] });
   out.noticeLinux = await wait(`document.querySelector('${W} [data-os-machine="notice"]')?.textContent?.startsWith('skernel.elf') ? document.querySelector('${W} [data-os-machine="notice"]').textContent : null`, 5000);

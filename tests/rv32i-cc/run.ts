@@ -194,7 +194,7 @@ const BAD: [string, unknown, string][] = [
   ['bad data', { runId: 'r', files: { 'a.c': 12 } }, 'bad-request'],
   ['unknown optimization', { runId: 'r', files: { 'a.c': '' }, optimization: '-O3' }, 'bad-request'],
   ['a flag as optimization', { runId: 'r', files: { 'a.c': '' }, optimization: '-fplugin=x.dll' }, 'bad-request'],
-  ['unknown target', { runId: 'r', files: { 'a.c': '' }, target: 'v' }, 'bad-request'],
+  ['unknown target', { runId: 'r', files: { 'a.c': '' }, target: 'no-such-target' }, 'bad-request'],
   ['a flag as target', { runId: 'r', files: { 'a.c': '' }, target: '-march=rv64gc' }, 'bad-request'],
   ['an inherited name as target', { runId: 'r', files: { 'a.c': '' }, target: 'constructor' }, 'bad-request'],
 ];
