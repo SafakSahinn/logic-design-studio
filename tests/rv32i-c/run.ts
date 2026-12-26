@@ -25,7 +25,7 @@ const programs = join(root, 'tests', 'rv32i-c', 'programs');
 // The app's own compiler module: the same clang lookup and the same command line (electron/rv32iCompiler.cjs)
 interface CompilerModule {
   readBuild(dir: string): { common: string[]; cxx: string[]; optimization: string; linkerScript: string; runtime: string[] };
-  buildArgs(build: unknown, o: { toolchainDir: string; sources: string[]; optimization?: string; output: string }): string[];
+  buildArgs(build: unknown, o: { toolchainDir: string; sources: string[]; optimization?: string; output: string; target?: string }): string[];
   findClang(o: { settings?: { toolPaths?: { clang?: string } } }): { exe: string | null; lldMissing?: string } | null;
 }
 const cc = createRequire(join(root, 'package.json'))(join(root, 'electron', 'rv32iCompiler.cjs')) as CompilerModule;
@@ -75,6 +75,8 @@ interface Sample {
   exit: number;
   tty: string;
   out?: number;
+  /** Only for these build targets (default: every target) */
+  targets?: string[];
   /** CYCLES at the start (default 0) */
   cyclesFrom?: number;
 }
@@ -86,6 +88,12 @@ const SAMPLES: Sample[] = [
   { file: 'muldiv.c', exit: 0, tty: muldivExpected() },
   { file: 'ctor.cpp', exit: 0, tty: 'rect=12 square=25 shape=21 \nctor ok\n' },
   { file: 'cxx.cpp', exit: 0, tty: 'order abcde\nwoof yip tweet \ntemplates 15 120\nlambdas 61 101\nmoves 4 21\ncxx ok\n' },
+  {
+    file: 'trap.c',
+    exit: 0,
+    tty: 'mtvec ok\nmscratch 92345604\nmie 80\nmstatus.MIE 1\nmstatus.MIE 0\ntraps 3: 11 3 2\nirq stack 1000e800 1000f000 1000f000\n',
+    targets: ['t', 't-m'],
+  },
   // lds_task.h: ends with the stack overflow of task 1 (LDS_TASK_OVERFLOW_EXIT + 1); CYCLES wraps past 2^32 on the way
   {
     file: 'tasks.c',
@@ -113,10 +121,10 @@ const SAMPLES: Sample[] = [
 
 // ---- compile, load, run ----
 
-function compile(clang: string, file: string, opt: string, outDir: string): { elf?: Uint8Array; log: string } {
-  const out = join(outDir, `${file.replace(/\W/g, '_')}${opt}.elf`);
+function compile(clang: string, file: string, opt: string, outDir: string, target: string): { elf?: Uint8Array; log: string } {
+  const out = join(outDir, `${file.replace(/\W/g, '_')}${opt}-${target}.elf`);
   const source = isAbsolute(file) ? file : join(programs, file);
-  const args = cc.buildArgs(build, { toolchainDir: toolchain, sources: [source], optimization: opt, output: out });
+  const args = cc.buildArgs(build, { toolchainDir: toolchain, sources: [source], optimization: opt, output: out, target });
   const r = spawnSync(clang, args, { encoding: 'utf8' });
   const log = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
   if (r.status !== 0) return { log: log || `clang exited with ${r.status}` };
@@ -147,6 +155,12 @@ function images(p: ProgramImage): { rom: Uint8Array; ram: Uint8Array; romBytes: 
 const MAX_INSTRUCTIONS = 20_000_000;
 const OPTS = (process.env.RV32I_C_OPTS ?? '-O0,-O2,-Os').split(',');
 const only = process.env.RV32I_C_ONLY;
+/**
+ * The build targets of build.json and their levels: the default target (rv32i) at every level of OPTS, the LDS-M
+ * profile-T targets at -O2 (RV32I_C_TARGETS=t,t-m picks some)
+ */
+const TARGETS = (process.env.RV32I_C_TARGETS ?? 'rv32i,t,t-m').split(',');
+const levelsOf = (target: string) => (target === 'rv32i' ? OPTS : OPTS.filter((o) => o === '-O2').length ? ['-O2'] : OPTS.slice(0, 1));
 
 const clang = findClang();
 if (!clang) {
@@ -157,12 +171,14 @@ if (!clang) {
   const dir = mkdtempSync(join(tmpdir(), 'lds-rv32i-c-'));
   let failed = 0;
   try {
+    for (const target of TARGETS)
     for (const s of SAMPLES) {
       if (only && !s.file.startsWith(only)) continue;
-      for (const opt of OPTS) {
+      if (s.targets && !s.targets.includes(target)) continue;
+      for (const opt of levelsOf(target)) {
         const errors: string[] = [];
         let note = '';
-        const c = compile(clang, s.file, opt, dir);
+        const c = compile(clang, s.file, opt, dir, target);
         if (!c.elf) errors.push(`compile failed:\n${c.log}`);
         else {
           if (c.log) errors.push(`compiler warnings:\n${c.log}`);
@@ -195,18 +211,25 @@ if (!clang) {
           }
         }
         if (errors.length) failed++;
-        console.log(`${errors.length ? 'FAIL' : 'ok  '} ${s.file.padEnd(10)} ${opt.padEnd(4)} ${note}`);
+        console.log(`${errors.length ? 'FAIL' : 'ok  '} ${target.padEnd(5)} ${s.file.padEnd(10)} ${opt.padEnd(4)} ${note}`);
         for (const e of errors) console.log('     ' + e.replace(/\n/g, '\n     '));
       }
     }
+    // The CSR helpers of lds.h on the default target: a clear compile error, not an assembler one
+    if (!only && TARGETS.includes('rv32i')) {
+      const c = compile(clang, 'trap.c', '-O2', dir, 'rv32i');
+      const ok = !c.elf && c.log.includes('csr_read needs a target with Zicsr: build target t or t-m');
+      if (!ok) failed++;
+      console.log(`${ok ? 'ok  ' : 'FAIL'} rv32i trap.c     the CSR helpers refuse the default target${ok ? '' : `:\n     ${c.log.replace(/\n/g, '\n     ')}`}`);
+    }
     // the Mini RTOS sample, typed at over the UART
-    if (!only || 'miniRtos'.startsWith(only)) {
+    if ((!only || 'miniRtos'.startsWith(only)) && TARGETS.includes('rv32i')) {
       const source = join(dir, 'main.c');
       writeFileSync(source, MINI_RTOS_C);
       for (const opt of OPTS) {
         const errors: string[] = [];
         let note = '';
-        const c = compile(clang, source, opt, dir);
+        const c = compile(clang, source, opt, dir, 'rv32i');
         if (!c.elf) errors.push(`compile failed:\n${c.log}`);
         else {
           if (c.log) errors.push(`compiler warnings:\n${c.log}`);
@@ -219,7 +242,7 @@ if (!clang) {
           }
         }
         if (errors.length) failed++;
-        console.log(`${errors.length ? 'FAIL' : 'ok  '} ${'miniRtos'.padEnd(10)} ${opt.padEnd(4)} ${note}`);
+        console.log(`${errors.length ? 'FAIL' : 'ok  '} ${'rv32i'.padEnd(5)} ${'miniRtos'.padEnd(10)} ${opt.padEnd(4)} ${note}`);
         for (const e of errors) console.log('     ' + e.replace(/\n/g, '\n     '));
       }
     }

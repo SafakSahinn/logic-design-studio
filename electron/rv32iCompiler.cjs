@@ -129,31 +129,61 @@ function findToolchainDir(options) {
   return toolchainDirCandidates(options).find((d) => isFile(path.join(d, 'build.json'))) || null;
 }
 
-/** Reads and checks build.json: { common, cxx, optimization, linkerScript, runtime, headers } */
+/** Reads and checks build.json: { common, targets?, defaultTarget?, cxx, optimization, linkerScript, runtime, headers } */
 function readBuild(toolchainDir) {
   const build = JSON.parse(fs.readFileSync(path.join(toolchainDir, 'build.json'), 'utf8'));
   const strings = (v) => Array.isArray(v) && v.every((s) => typeof s === 'string');
   if (!strings(build.common) || !strings(build.cxx) || !strings(build.runtime) || typeof build.linkerScript !== 'string' || typeof build.optimization !== 'string') {
     throw new Error('toolchain/rv32i/build.json is malformed');
   }
+  if (build.targets !== undefined) {
+    const targets = build.targets && typeof build.targets === 'object' && !Array.isArray(build.targets) ? Object.values(build.targets) : null;
+    const goodTarget = (t) =>
+      t && typeof t === 'object' && strings(t.flags) && (t.linkerScript === undefined || typeof t.linkerScript === 'string') && (t.runtime === undefined || strings(t.runtime));
+    if (!targets || targets.length === 0 || !targets.every(goodTarget) || typeof build.defaultTarget !== 'string' || !Object.hasOwn(build.targets, build.defaultTarget)) {
+      throw new Error('toolchain/rv32i/build.json is malformed');
+    }
+  }
   return build;
+}
+
+/** The target names of build.json, the default first ([] for a build.json without targets) */
+function buildTargets(build) {
+  if (!build.targets) return [];
+  return [build.defaultTarget, ...Object.keys(build.targets).filter((t) => t !== build.defaultTarget)];
+}
+
+/**
+ * The flags, linker script and runtime of a target (build.json "targets"); target undefined means defaultTarget.
+ * null for an unknown target name.
+ */
+function resolveTarget(build, target) {
+  if (!build.targets) return target === undefined ? { flags: [], linkerScript: build.linkerScript, runtime: build.runtime } : null;
+  const name = target === undefined ? build.defaultTarget : target;
+  if (typeof name !== 'string' || !Object.hasOwn(build.targets, name)) return null;
+  const t = build.targets[name];
+  return { flags: t.flags, linkerScript: t.linkerScript ?? build.linkerScript, runtime: t.runtime ?? build.runtime };
 }
 
 /**
  * The clang command line, the only place it is built (the app and tests/rv32i-c both use it):
- *   <common> <cxx if any C++ source> <optimization> -I<toolchain> -T <linker script> <runtime...> <sources...> -o <output>
+ *   <common> <target flags> <cxx if any C++ source> <optimization> -I<toolchain> -T <linker script> <runtime...> <sources...> -o <output>
  * sources: the files clang compiles (not headers), as paths clang can open from its working folder.
+ * target: a name of build.json "targets" (default: defaultTarget); an unknown one throws.
  */
-function buildArgs(build, { toolchainDir, sources, optimization, output }) {
+function buildArgs(build, { toolchainDir, sources, optimization, output, target }) {
+  const t = resolveTarget(build, target);
+  if (!t) throw new Error(`Unknown target: ${target}`);
   const cxx = sources.some((s) => CXX_RE.test(s));
   return [
     ...build.common,
+    ...t.flags,
     ...(cxx ? build.cxx : []),
     optimization || build.optimization,
     `-I${toolchainDir}`,
     '-T',
-    path.join(toolchainDir, build.linkerScript),
-    ...build.runtime.map((f) => path.join(toolchainDir, f)),
+    path.join(toolchainDir, t.linkerScript),
+    ...t.runtime.map((f) => path.join(toolchainDir, f)),
     ...sources,
     '-o',
     output,
@@ -238,7 +268,8 @@ function createRv32iCompiler({ readSettings, resourcesPath, packaged = false, li
   }
 
   /**
-   * Whether compiling works here: { available, clang?, version?, source?, toolchain?, optimizations, default, reason? }.
+   * Whether compiling works here: { available, clang?, version?, source?, toolchain?, optimizations, default, targets,
+   * defaultTarget, reason? }.
    * reason: 'no-clang', 'no-lld' (a clang without ld.lld) or 'no-toolchain'. Only a success is remembered.
    */
   async function probe() {
@@ -268,6 +299,8 @@ function createRv32iCompiler({ readSettings, resourcesPath, packaged = false, li
         toolchain: toolchainDir,
         optimizations: OPTIMIZATIONS,
         default: build.optimization,
+        targets: buildTargets(build),
+        defaultTarget: build.defaultTarget,
       };
       return probeCache;
     } finally {
@@ -281,7 +314,7 @@ function createRv32iCompiler({ readSettings, resourcesPath, packaged = false, li
   }
 
   /**
-   * compile({ runId, files: { name: text | Uint8Array }, optimization?, timeoutMs? })
+   * compile({ runId, files: { name: text | Uint8Array }, optimization?, target?, timeoutMs? })
    *   -> { ok: true, elf: Uint8Array, log, diagnostics, durationMs }
    *   -> { ok: false, log, diagnostics, error?: { kind, message } }
    * Without error, ok: false means the program did not compile or link: the log and diagnostics say why.
@@ -295,6 +328,8 @@ function createRv32iCompiler({ readSettings, resourcesPath, packaged = false, li
     if (running.has(runId)) return failure('bad-request', 'Run id already in use');
     const optimization = req.optimization === undefined ? undefined : req.optimization;
     if (optimization !== undefined && !OPTIMIZATIONS.includes(optimization)) return failure('bad-request', 'Unknown optimization level');
+    const target = req.target === undefined ? undefined : req.target;
+    if (target !== undefined && (typeof target !== 'string' || !/^[a-z0-9-]{1,32}$/.test(target))) return failure('bad-request', 'Unknown target');
     const entries = files && typeof files === 'object' && !Array.isArray(files) ? Object.entries(files) : [];
     if (entries.length === 0) return failure('bad-request', 'No source files');
     if (entries.length > LIMITS.files) return failure('bad-request', 'Too many files');
@@ -326,6 +361,7 @@ function createRv32iCompiler({ readSettings, resourcesPath, packaged = false, li
       const toolchainDir = findToolchainDir({ resourcesPath, packaged });
       if (!toolchainDir) return failure('no-toolchain', 'The RV32I toolchain folder (toolchain/rv32i) is missing');
       const build = readBuild(toolchainDir);
+      if (!resolveTarget(build, target)) return failure('bad-request', 'Unknown target');
       const found = findClang({ settings: settingsNow(), resourcesPath });
       if (!found || !found.exe) return failure('no-clang', found ? `ld.lld is missing next to ${found.lldMissing}` : 'clang was not found');
 
@@ -344,7 +380,7 @@ function createRv32iCompiler({ readSettings, resourcesPath, packaged = false, li
 
       const output = path.join(outDir, 'program.elf');
       // Relative source names from the source folder: clang's messages then name the user's own files
-      const args = buildArgs(build, { toolchainDir, sources, optimization, output });
+      const args = buildArgs(build, { toolchainDir, sources, optimization, output, target });
       const r = await execute(found.exe, args, srcDir, { timeoutMs, runId, tmpDir });
       // The log and the diagnostics name the user's files, not the run folder (ccDiagnostics.cjs)
       const raw = `${r.stdout}${r.stderr}`.replace(/\r\n/g, '\n').trim();
@@ -383,7 +419,9 @@ function createRv32iCompiler({ readSettings, resourcesPath, packaged = false, li
 module.exports = {
   createRv32iCompiler,
   buildArgs,
+  buildTargets,
   readBuild,
+  resolveTarget,
   findClang,
   clangCandidates,
   findToolchainDir,

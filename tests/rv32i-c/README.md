@@ -6,6 +6,7 @@ This test covers the toolchain files in `toolchain/rv32i` (v2.0 step C-3). It is
 npm run test:rv32i-c                      # exits with code 1 on any failure
 RV32I_C_ONLY=muldiv npm run test:rv32i-c  # only the programs whose file name starts with this
 RV32I_C_OPTS=-O2 npm run test:rv32i-c     # only these optimization levels (default -O0,-O2,-Os)
+RV32I_C_TARGETS=t,t-m npm run test:rv32i-c # only these build targets (default rv32i,t,t-m)
 LDS_CLANG=/path/to/clang npm run test:rv32i-c
 ```
 
@@ -14,7 +15,8 @@ The test builds the clang command line and finds clang with the app's own compil
 the usual LLVM install folders. A clang only counts when `ld.lld` sits in the same folder.
 With no clang found, it prints `SKIP` and exits with code 0.
 
-Each program in `programs/` goes through these steps at each optimization level:
+Each program in `programs/` goes through these steps for each build target of `build.json`: the default target
+`rv32i` at each optimization level, the LDS-M profile-T targets `t` and `t-m` at `-O2`:
 
 1. clang compiles it with the flags in `toolchain/rv32i/build.json`.
 2. The test reads the ELF (`readElf` + `programFromElf`) into a 64 KB ROM image and a 64 KB RAM image.
@@ -35,6 +37,7 @@ A program passes only if all of these hold:
 | `sort.c` | quicksort and insertion sort of 200 values, a `const` table, struct copies (`memcpy`), `memset`, `memcmp`, `strlen`, 64-bit sums |
 | `muldiv.c` | 32 and 64-bit multiply, divide and remainder over every pair of edge values, and 64-bit shifts. The expected lines are computed with `BigInt` by the RISC-V M rules (`x / 0 = -1`, `x % 0 = x`, `INT_MIN / -1 = INT_MIN`). |
 | `ctor.cpp` | global constructors in order, a global with a destructor, virtual functions and a pure virtual base, a function-local static, a template |
+| `trap.c` | targets `t` and `t-m` only: `crt0` puts `lds_trap_handler` in `mtvec`; `csr_read` / `csr_write` / `csr_set` / `csr_clear` (register and immediate forms), `irq_enable` / `irq_disable`; `ecall`, `ebreak` and an illegal instruction each trap once with their `mcause`; the interrupt stack symbols. Built for `rv32i` it must fail with the "needs a target with Zicsr" message. |
 | `tasks.c` | `toolchain/rv32i/lds_task.h`: the round-robin order of `task_yield`, `task_sleep_cycles` / `task_sleep_until` on CYCLES (the bus starts CYCLES at `0xFFFF0000`, so one sleep crosses the 2^32 wrap), the order sleepers wake in, `task_kill` (another task, itself, refused ids), every slot taken, `task_next` / `task_info`, the stack high-water mark, `task_uptime` past the wrap, and the stack guard: the last task overflows its stack, which ends the program with EXIT `0x0BAD0001` |
 | `cxx.cpp` | the C++ subset of `toolchain/rv32i/README.md`: global constructors in `init_priority` order, virtual dispatch through base references (two levels, `final`, an object built by placement `new`), a class template at two types, a variadic fold, constexpr recursion, `std::initializer_list`, lambdas (as a function pointer, capturing by value and by reference, `mutable`, generic, passed to a template), `std::move` / `std::swap`, a namespace, a function-local static object |
 

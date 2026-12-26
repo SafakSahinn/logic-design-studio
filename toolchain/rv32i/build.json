@@ -1,8 +1,7 @@
 {
-  "comment": "How a C / C++ program for the RV32I template is built: clang <common> <cxx if any C++ source> <optimization> -I<this folder> -T <linkerScript> <runtime...> <sources...> -o <out.elf>. Read by the desktop app (electron/rv32iCompiler.cjs), by the web edition's WebAssembly clang (src/tools/rv32iClang/core.ts) and by tests/rv32i-c.",
+  "comment": "How a C / C++ program for the RV32I template is built: clang <common> <target flags> <cxx if any C++ source> <optimization> -I<this folder> -T <linkerScript> <runtime...> <sources...> -o <out.elf>. The target (targets, defaultTarget when a request names none) picks the -march; it may also name its own linkerScript and runtime. Read by the desktop app (electron/rv32iCompiler.cjs), by the web edition's WebAssembly clang (src/tools/rv32iClang/core.ts) and by tests/rv32i-c.",
   "common": [
     "--target=riscv32-unknown-elf",
-    "-march=rv32i",
     "-mabi=ilp32",
     "-ffreestanding",
     "-nostdlib",
@@ -12,6 +11,21 @@
     "-Wl,--gc-sections",
     "-Wall"
   ],
+  "targets": {
+    "rv32i": {
+      "comment": "Plain RV32I, no CSR instructions: the v3 template and every sample (the default)",
+      "flags": ["-march=rv32i"]
+    },
+    "t": {
+      "comment": "LDS-M profile T (docs/design/lds-m-profile.md): RV32I + Zicsr + Zifencei, runs on the privileged template and on the fast core",
+      "flags": ["-march=rv32i_zicsr_zifencei"]
+    },
+    "t-m": {
+      "comment": "LDS-M profile T with the M extension: the fast core (RV32IM part) only",
+      "flags": ["-march=rv32im_zicsr_zifencei"]
+    }
+  },
+  "defaultTarget": "rv32i",
   "cxx": ["-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics"],
   "optimization": "-O2",
   "linkerScript": "lds-rv32i.ld",

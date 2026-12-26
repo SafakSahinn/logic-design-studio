@@ -12,6 +12,8 @@ export interface CompileMessage {
   cacheName: string | null;
   files: Record<string, string | Uint8Array>;
   optimization?: string;
+  /** A target of toolchain/rv32i/build.json (default: its defaultTarget) */
+  target?: string;
 }
 
 export type WorkerMessage =

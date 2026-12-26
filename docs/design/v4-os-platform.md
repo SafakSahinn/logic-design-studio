@@ -37,6 +37,15 @@ WFI that actually waits.
 
 ### 1.2 Speed
 
+**Update (2026-12-26, main at 3464329)**: since this inventory, `Rv32imCore` got a ring-buffer trace with lazy
+disassembly, a decoded-instruction cache and numeric dispatch, and `SocMemory` paged typed arrays. `npm run
+bench:cores` now gives **32 - 49 MIPS** on a flat bus and **16 - 21 MIPS** over the SoC bus (C programs at -O2
+included); the RV32IM part in a circuit runs at the clock runner's rate (about 136 k instructions/s). So phase B's
+engine target (30+ MIPS) is mostly met; what is left for the fast core is `run(n)` batching, the timer and the OS
+machine's own free-running loop. The template also has gate-level variants now (`gateTemplate.ts`,
+`src/presets/rv32i/gates`), which the privileged work leaves unchanged (see lds-m-profile.md §1). The figures
+below are the original measurement.
+
 Measured for this document on the same machine while two other agents were benchmarking (so numbers are on the low
 side and noisy): the loop of `tests/rv32i/lockstep.ts`'s speed run (ALU, SW, LW, branch, shift, add, jump), headless
 Node, `Rv32imCore.tick()` over `RefBus` (RAM write log disabled), 5 runs of 3 M instructions:
@@ -302,6 +311,11 @@ the template's CSR unit are independent tracks; the profile (§3.2) is decided f
 E concern only the fast core; the template stops at M-mode (B / C), which is what a student builds by hand.
 
 ## 5. Open decisions
+
+**Settled on 2026-12-26** in [lds-m-profile.md](lds-m-profile.md) §1: timer at +20..+2C and no ROM data port; a
+new OS machine part; a built-in SBI; no C extension; the template's privileged work as a new unit-level variant
+(gate level later). v4 covers phases A to E in full; lesson mode, the README and the docs come after v4. The list
+below is kept as it was asked:
 
 1. The template's timer addresses (+20..+2C proposed) and whether the template gets a ROM data port (needed for
    Zephyr on the template, not for FreeRTOS).

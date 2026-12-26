@@ -158,3 +158,68 @@ How it works and its limits:
 - In C++, write `int main()`. `lds.h` declares it `extern "C"`, so `crt0` can call it.
 - C++ has no exceptions, no RTTI and no heap (see above). `operator delete` is an empty stub. Destructors of globals never run, because the program ends at EXIT.
 - Division by zero and `INT_MIN / -1` give the RISC-V M extension results: `x / 0 = -1`, `x % 0 = x`.
+
+## Build targets and LDS-M profile T
+
+`build.json` has three targets. A request that names none (every sample, preset and the program window today) uses
+`defaultTarget`, `rv32i`, so those programs build exactly as before. The targets of [the LDS-M profile](../../docs/design/lds-m-profile.md)
+(sections 2 and 8) add the CSR instructions:
+
+| Target | `-march` | Runs on |
+| --- | --- | --- |
+| `rv32i` (default) | `rv32i` | the v3 template, the privileged template, the fast core |
+| `t` | `rv32i_zicsr_zifencei` | profile T on both layers: the privileged template and the fast core |
+| `t-m` | `rv32im_zicsr_zifencei` | the fast core only (the RV32IM part): `mul` / `div` instead of the `lds-rt.c` helpers |
+
+The desktop compiler (`compile({ ..., target })`) and the web one (`compileRv32i({ ..., target })`) take the target
+name; `probe()` lists them. Code and data built for `t` are the same bytes as for `rv32i` (only the ELF attributes
+and the names of the `$x` mapping symbols differ), until the program uses a CSR. By hand, put the `-march` of the
+target in place of `-march=rv32i` above.
+
+### Traps
+
+Built for `t` or `t-m`, `crt0` writes `lds_trap_handler` to `mtvec` (direct mode) before the constructors run, when
+the program defines that symbol (a weak reference: without it `mtvec` stays 0, and a trap halts the core as on the
+v3 template). The handler is the trap entry itself, so in C it needs the interrupt attribute, which saves the
+registers it uses and returns with `mret`:
+
+```c
+#include "lds.h"
+
+__attribute__((interrupt("machine"))) void lds_trap_handler(void) {
+  unsigned int cause = csr_read(mcause);
+  if (cause == (LDS_CAUSE_INTERRUPT | LDS_IRQ_TIMER)) timer_set(timer_now() + 1000);
+  else if (cause == LDS_CAUSE_ECALL_M) csr_write(mepc, csr_read(mepc) + 4); /* ecall does not advance mepc */
+}
+
+int main(void) {
+  timer_set(timer_now() + 1000);
+  csr_set(mie, LDS_MIE_MTIE);
+  irq_enable();
+  for (;;) {
+  }
+}
+```
+
+### Interrupt stack
+
+The linker script defines `__lds_irq_stack_top` (and `__freertos_irq_stack_top`, the name FreeRTOS's RISC-V port
+reads, at the same address) for a program that names one of them: the 2 KB from `__lds_irq_stack_bottom` =
+`0x1000_E800` to `0x1000_F000`, under the top 4 KB of the RAM, which stay the main stack. The link fails when such a
+program's data reaches into it. A program that does not name them keeps the whole RAM as before. A plain C
+interrupt handler does not switch stacks: it runs on the stack of the code it interrupted.
+
+### `lds.h` additions
+
+| Name | What |
+| --- | --- |
+| `csr_read(csr)`, `csr_write(csr, v)`, `csr_set(csr, bits)`, `csr_clear(csr, bits)` | CSR access, the CSR as a literal name or number (`csr_read(mcause)`, `csr_write(0x340, v)`); a constant 0..31 uses the immediate form |
+| `irq_enable()`, `irq_disable()` | set / clear `mstatus.MIE` |
+| `timer_now()` | the 64-bit `MTIME`, read high / low / high |
+| `timer_set(t)` | `MTIMECMP = t` in the FreeRTOS order (low word all ones, high word, low word) |
+| `msip_set(on)` | the software interrupt (`mip.MSIP`) |
+| `LDS_MTIME_ADDR`, `LDS_MTIMECMP_ADDR`, `LDS_MSIP_ADDR`, `LDS_MTIME`, `LDS_MTIMEH`, `LDS_MTIMECMP`, `LDS_MTIMECMPH`, `LDS_MSIP` | the timer registers, `0xF000_0020` ... `0xF000_0030` (the privileged template and the fast core; free registers on the plain template) |
+| `LDS_CAUSE_*`, `LDS_IRQ_SOFTWARE` / `_TIMER` / `_EXTERNAL`, `LDS_MSTATUS_MIE` / `_MPIE`, `LDS_MIE_MSIE` / `_MTIE` / `_MEIE` | `mcause` codes and the `mstatus`, `mie` / `mip` bits |
+
+The CSR helpers need Zicsr: built for the default `rv32i` target, using one stops the compile with "csr_read needs a
+target with Zicsr: build target t or t-m". The timer helpers are plain loads and stores and work on every target.

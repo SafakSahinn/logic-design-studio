@@ -4,7 +4,7 @@
 //
 // The desktop app runs the clang driver once and lets it start ld.lld. A WebAssembly clang cannot start another
 // program, so this file runs the steps the driver would run, each in a fresh tool instance:
-//   1. every source: clang <common> <cxx if any C++ source> <optimization> -I<toolchain> -c <file> -o <obj>
+//   1. every source: clang <common> <target flags> <cxx if any C++ source> <optimization> -I<toolchain> -c <file> -o <obj>
 //      (.S files in two steps, -E and then -x assembler: the driver would start its second job as a process)
 //   2. ld.lld -Bstatic -m elf32lriscv -X -T <linker script> <-Wl, flags of common> <objects> -o program.elf
 //      (the command line clang 23.1.7 gives ld.lld for --target=riscv32-unknown-elf -nostdlib, see clang -###)
@@ -15,14 +15,45 @@ import { isSafeRelativePath } from '../registry';
 import type { Rv32iCompileResult } from '../rv32iCompile';
 import { cleanText, parseDiagnostics, type RunPaths } from './diagnostics';
 
+/** A build target of toolchain/rv32i/build.json: its clang flags (-march), and optionally its own linker script / runtime */
+export interface Rv32iBuildTarget {
+  flags: string[];
+  linkerScript?: string;
+  runtime?: string[];
+}
+
 /** toolchain/rv32i/build.json */
 export interface Rv32iBuildSpec {
   common: string[];
+  targets?: Record<string, Rv32iBuildTarget>;
+  defaultTarget?: string;
   cxx: string[];
   optimization: string;
   linkerScript: string;
   runtime: string[];
   headers?: string[];
+}
+
+/**
+ * The flags, linker script and runtime of a target (resolveTarget in electron/rv32iCompiler.cjs); target undefined
+ * means defaultTarget. null for an unknown target name.
+ */
+export function resolveRv32iTarget(build: Rv32iBuildSpec, target: string | undefined): { flags: string[]; linkerScript: string; runtime: string[] } | null {
+  if (!build.targets) return target === undefined ? { flags: [], linkerScript: build.linkerScript, runtime: build.runtime } : null;
+  const name = target ?? build.defaultTarget;
+  if (name === undefined || !Object.hasOwn(build.targets, name)) return null;
+  const t = build.targets[name];
+  return { flags: t.flags, linkerScript: t.linkerScript ?? build.linkerScript, runtime: t.runtime ?? build.runtime };
+}
+
+/** Every toolchain/rv32i file the build names, for all targets: runtime, headers, linker scripts */
+export function rv32iToolchainFileNames(build: Rv32iBuildSpec): string[] {
+  const names = new Set([...build.runtime, ...(build.headers ?? []), build.linkerScript]);
+  for (const t of Object.values(build.targets ?? {})) {
+    for (const f of t.runtime ?? []) names.add(f);
+    if (t.linkerScript) names.add(t.linkerScript);
+  }
+  return [...names];
 }
 
 /** The part of an emscripten module the steps use */
@@ -76,6 +107,8 @@ export interface Rv32iToolchain {
 export interface CompileRequest {
   files: Record<string, string | Uint8Array>;
   optimization?: string;
+  /** A target of build.json (default: its defaultTarget) */
+  target?: string;
 }
 
 export interface CompileHooks {
@@ -214,6 +247,8 @@ export async function compileRv32iWithClang(tools: ClangTools, toolchain: Rv32iT
   if (sources.length === 0) return failure('bad-request', 'No file to compile (only headers)');
 
   const { build } = toolchain;
+  const target = resolveRv32iTarget(build, req.target);
+  if (!target) return failure('bad-request', 'Unknown target');
   // --- the file system every step sees ---
   const inputs: Record<string, string | Uint8Array> = {};
   for (const [name, data] of entries) inputs[`${SRC}/${name.replace(/\\/g, '/')}`] = data;
@@ -222,10 +257,11 @@ export async function compileRv32iWithClang(tools: ClangTools, toolchain: Rv32iT
   for (const [p, d] of Object.entries(tools.resource)) clangInputs[`${RESOURCE}/include/${p}`] = d;
 
   // The desktop order: runtime first (as absolute toolchain paths), then the user's sources (relative to src)
-  const units = [...build.runtime.map((f) => ({ path: `${TOOLCHAIN}/${f}`, label: `${TOOLCHAIN}/${f}` })), ...sources.map((s) => ({ path: s, label: s }))];
+  const units = [...target.runtime.map((f) => ({ path: `${TOOLCHAIN}/${f}`, label: `${TOOLCHAIN}/${f}` })), ...sources.map((s) => ({ path: s, label: s }))];
   const cxx = sources.some((s) => CXX_RE.test(s));
   const flags = [
     ...compileFlags(build.common),
+    ...target.flags,
     ...(cxx ? build.cxx : []),
     optimization || build.optimization,
     // As clang prints when its output is not a terminal (the desktop app reads it through a pipe)
@@ -274,7 +310,7 @@ export async function compileRv32iWithClang(tools: ClangTools, toolchain: Rv32iT
   if (!failed) {
     hooks.onStep?.({ tool: 'ld.lld', file: 'program.elf', index: units.length, total });
     const output = `${ROOT}/out/program.elf`;
-    const args = ['-Bstatic', '-m', 'elf32lriscv', '-X', '-T', `${TOOLCHAIN}/${build.linkerScript}`, ...linkerFlags(build.common), ...Object.keys(objects), '-o', output];
+    const args = ['-Bstatic', '-m', 'elf32lriscv', '-X', '-T', `${TOOLCHAIN}/${target.linkerScript}`, ...linkerFlags(build.common), ...Object.keys(objects), '-o', output];
     const r = await runTool(tools.lld, 'ld.lld', args, { ...inputs, ...objects }, [output], SRC, logLimit);
     log += r.output;
     if (logLimit.left <= 0) return failure('output-limit', 'Too much compiler output', { log: cleanText(log, PATHS).trim(), durationMs: Date.now() - started });
