@@ -1,10 +1,10 @@
 // The OS machine's pluggable parts (v4 phase C, track C1; docs/design/os-machine.md): a device is a SoC bus slave
 // (src/soc/bus/bus.ts SocSlave: base, size, handle(transaction)) with an optional reset and an optional interrupt
-// line into the machine's PLIC; a profile says where the ROM and the RAM are and builds the devices of its memory
-// map from the machine's context. Profile T (profileT.ts) is the template-compatible map; profile V (QEMU virt-like)
-// plugs in the same way.
+// line into the machine's PLIC; a profile says where the ROM and the RAM are and builds the timer, the PLIC and the
+// devices of its memory map from the machine's context. Profile T (profileT.ts) is the template-compatible map,
+// profile V (profileV.ts) the QEMU virt-like one of src/soc/profileV.
 import type { SocSlave } from '../bus/bus';
-import type { Rv32imClint, TimerLayout } from '../rv32im/clint';
+import type { Rv32imClint, Timebase } from '../rv32im/clint';
 import type { Rv32imPlic } from '../rv32im/plic';
 
 /**
@@ -18,7 +18,11 @@ import type { Rv32imPlic } from '../rv32im/plic';
 export interface OsDevice extends SocSlave {
   /** Machine reset: back to the power-on state */
   reset?(): void;
-  /** PLIC source (1-based) this device's interrupt line drives; with irqLevel() */
+  /**
+   * PLIC source (1-based) this device's interrupt line drives; with irqLevel(), the machine samples the line after
+   * each access to a device and after input arrives. A device may instead drive its source itself
+   * (plic.setSource, as the profile-V 16550 does) and leave both out.
+   */
   readonly irqSource?: number;
   /** The level of the interrupt line now (asked after every access to a device and after input arrives) */
   irqLevel?(): boolean;
@@ -38,10 +42,6 @@ export interface OsRegion {
 
 /** What a profile's devices get from the machine */
 export interface OsMachineContext {
-  /** The machine timer (MTIME / MTIMECMP / MSIP), made in the profile's layout; the profile maps it */
-  readonly timer: Rv32imClint;
-  /** The interrupt controller (MEIP); the profile maps it */
-  readonly plic: Rv32imPlic;
   /** A byte the program sent to the console (the machine's terminal) */
   output(byte: number): void;
   /** Whether a typed byte waits */
@@ -54,27 +54,35 @@ export interface OsMachineContext {
   exit(code: number): void;
   /** A value the program showed (the OUT register of profile T) */
   setOut(value: number): void;
-  /** CYCLES as profile T reads it: the timer's MTIME (instruction cycles, or the real-time timebase's ticks) */
-  cycles(): number;
+  /** The program asked for a reboot (profile V's test finisher): the core stops after the instruction, the machine
+   *  resets and runs on */
+  reboot(): void;
 }
 
-/** What a profile builds: the device table in routing order, and the machine's reset vector without a program */
+/**
+ * What a profile builds: the timer and the PLIC (the machine attaches them to the core: MTIP / MSIP, MEIP), the
+ * device table in routing order (the timer and the PLIC are mapped through it too), the reset vector without a
+ * program, and an optional poll the machine calls after each run batch and after input arrives.
+ */
 export interface OsMemoryMap {
+  timer: Rv32imClint;
+  plic: Rv32imPlic;
   devices: OsDevice[];
   resetVector: number;
+  /** Gives the devices time: `executed` instructions ran since the last call (0 after input arrived) */
+  poll?(executed: number): void;
 }
 
-/** A memory map the machine can run (profile T now, profile V later) */
+/** A memory map the machine can run (profile T, profile V) */
 export interface OsProfile {
   /** Short id saved with the part ('T', 'V') */
   id: string;
   /** null: no ROM (profile V boots from RAM) */
   rom: OsRegion | null;
   ram: OsRegion;
-  /** The timer's register layout and its base address */
-  timer: { layout: TimerLayout; base: number };
-  /** The PLIC's base address and its sources */
-  plic: { base: number; sources: number };
-  /** Builds the device table; the ROM and the RAM are not in it (the machine routes them first) */
-  build(ctx: OsMachineContext): OsMemoryMap;
+  /**
+   * Builds the map for one machine; the ROM and the RAM are not in the table (the machine routes them first).
+   * `timebase` is the timer's to start with: 'instructions' or 'external' (the machine sets MTIME from real time).
+   */
+  build(ctx: OsMachineContext, timebase: Timebase): OsMemoryMap;
 }

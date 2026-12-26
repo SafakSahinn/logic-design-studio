@@ -18,6 +18,7 @@ import { EM_RISCV, readElf } from '../../src/soc/elf/reader';
 import { programFromElf, type ProgramImage } from '../../src/soc/program';
 import { Rv32imCore } from '../../src/soc/rv32im/cpu';
 import { OsMachine } from '../../src/soc/osMachine/machine';
+import { PROFILE_V } from '../../src/soc/osMachine/profileV';
 import { OsRunner, type OsRunnerHost } from '../../src/soc/osMachine/runner';
 import { osMachineGdbTarget } from '../../src/soc/osMachine/gdbTarget';
 import { GdbStub } from '../../src/gdb/stub';
@@ -156,6 +157,77 @@ function compile(file: string, extra: string[] = [], target = 't-m'): ProgramIma
   if (r.status !== 0) throw new Error(`compile ${file} failed:\n${log}`);
   if (log) throw new Error(`compile ${file}: warnings:\n${log}`);
   return programFromElf(readElf(new Uint8Array(readFileSync(out)), { machine: EM_RISCV, littleEndian: true }));
+}
+
+/** A program for profile V: tests/profile-v's crt0.S and lds-v.ld (RAM at 0x8000_0000, exit through the finisher) */
+function compileV(file: string, extra: string[] = []): ProgramImage {
+  const pv = join(root, 'tests', 'profile-v');
+  const out = join(dir, `${file.replace(/\W/g, '_')}-v.elf`);
+  const common = (build as { common: string[] }).common;
+  const args = [...common, '-march=rv32im_zicsr_zifencei', '-mno-relax', '-O2', ...extra, '-T', join(pv, 'lds-v.ld'), join(pv, 'crt0.S'), join(programs, file), '-o', out];
+  const r = spawnSync(clang!, args, { encoding: 'utf8' });
+  const log = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
+  if (r.status !== 0) throw new Error(`compile ${file} failed:\n${log}`);
+  if (log) throw new Error(`compile ${file}: warnings:\n${log}`);
+  return programFromElf(readElf(new Uint8Array(readFileSync(out)), { machine: EM_RISCV, littleEndian: true }));
+}
+
+function machineV(image: ProgramImage, timebaseHz = 0): { m: OsMachine; out: number[] } {
+  const m = new OsMachine({ profile: PROFILE_V, ramBytes: 1 << 20, timebaseHz });
+  const out: number[] = [];
+  m.onOutput = (b) => out.push(b);
+  const r = m.load(image);
+  if (!r.ok) throw new Error(`load failed at 0x${r.address.toString(16)} (${r.reason})`);
+  return { m, out };
+}
+
+async function profileV(): Promise<void> {
+  // tests/profile-v's own program: 16550 set-up, RX interrupts through the PLIC (source 10), the finisher
+  {
+    const pv = join(root, 'tests', 'profile-v');
+    const out = join(dir, 'uart-v.elf');
+    const common = (build as { common: string[] }).common;
+    const r = spawnSync(clang!, [...common, '-march=rv32im_zicsr_zifencei', '-mno-relax', '-O2', '-T', join(pv, 'lds-v.ld'), join(pv, 'crt0.S'), join(pv, 'uart.c'), '-o', out], { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(r.stderr);
+    const image = programFromElf(readElf(new Uint8Array(readFileSync(out)), { machine: EM_RISCV, littleEndian: true }));
+    const { m, out: said } = machineV(image);
+    check('profile V: no ROM, RAM at 0x8000_0000, the program starts at its entry', m.rom === null && m.ram.base === 0x80000000 && m.core.pc === image.entry);
+    runUntil(m, () => text(said).endsWith('ready\n'), 5_000_000);
+    check('profile V: tests/profile-v/uart.c greets through the 16550', text(said) === 'hello from profile V\nready\n', JSON.stringify(text(said)));
+    m.type([...toBytes('xyz')]);
+    runUntil(m, () => m.exitCode !== null, 5_000_000);
+    check('profile V: typed bytes reach it through the RX interrupt; the finisher ends it with code 0', text(said).endsWith('got: xyz\n') && m.exitCode === 0, `${JSON.stringify(text(said))} exit ${m.exitCode}`);
+  }
+  // the CLINT timer, both timebases
+  const timer = compileV('timer_v.c');
+  const want = 'tick 1\ntick 2\ntick 3\ntick 4\ntick 5\n';
+  {
+    const { m, out } = machineV(timer);
+    const n = runUntil(m, () => m.exitCode !== null, 5_000_000);
+    check('profile V: five CLINT timer interrupts (instruction timebase), WFI between them', text(out) === want && m.exitCode === 0 && n < 20_000, `${JSON.stringify(text(out))} exit ${m.exitCode} after ${n}`);
+  }
+  {
+    const { m, out } = machineV(timer, 10_000_000);
+    const host = new FakeHost(20);
+    const runner = new OsRunner(m, host);
+    host.runner = runner;
+    runner.start();
+    host.drain(() => runner.status === 'stopped');
+    // five periods of 1000 ticks at 10 MHz: 0.5 ms, most of it asleep
+    check('profile V: on a 10 MHz real-time timebase the runner sleeps through WFI and the timer wakes it', text(out) === want && m.exitCode === 0 && runner.status === 'stopped' && host.slept > 0.3, `${JSON.stringify(text(out))} exit ${m.exitCode} ${runner.status} slept ${host.slept} ms`);
+    runner.dispose();
+  }
+  // the finisher: reboot, then an exit code; input typed ahead waits in the machine
+  {
+    const { m, out } = machineV(compileV('reboot_v.c'));
+    runUntil(m, () => text(out) === 'boot\n', 1_000_000);
+    m.type([...toBytes('r')]);
+    runUntil(m, () => text(out) === 'boot\nboot\n', 1_000_000);
+    check('profile V: the finisher\'s reset reboots the machine and it runs on', text(out) === 'boot\nboot\n' && m.exitCode === null && m.core.runState === 'running', `${JSON.stringify(text(out))} ${m.core.runState}`);
+    m.type([...toBytes('A')]);
+    runUntil(m, () => m.exitCode !== null, 1_000_000);
+    check('profile V: the finisher\'s fail gives the exit code', m.exitCode === 65, `exit ${m.exitCode}`);
+  }
 }
 
 async function cPrograms(): Promise<void> {
@@ -306,12 +378,13 @@ async function cPrograms(): Promise<void> {
         return () => clearTimeout(id);
       },
     };
-    const runner = new OsRunner(m, real, { sliceMs: 12, duty: Number(process.env.OS_DUTY ?? 0.7) });
+    const duty = Number(process.env.OS_DUTY ?? 0.8);
+    const runner = new OsRunner(m, real, { sliceMs: 15, duty });
     runner.start();
     await sleep(1500);
     const mips = runner.mips;
     runner.pause();
-    console.log(`     runner (slices of 12 ms, duty 0.7): ${mips.toFixed(1)} MIPS shown`);
+    console.log(`     runner (slices of 15 ms, duty ${duty}): ${mips.toFixed(1)} MIPS shown`);
     check('runner: a speed readout while running, 0 when paused', mips > 1 && runner.mips === 0 && runner.status === 'paused', `${mips}`);
   }
 
@@ -381,7 +454,10 @@ async function cPrograms(): Promise<void> {
 
 try {
   if (!clang) console.log('SKIP the C programs: no clang found (install LLVM, put it on PATH, or set LDS_CLANG)');
-  else await cPrograms();
+  else {
+    await cPrograms();
+    await profileV();
+  }
 } catch (e) {
   failed++;
   console.log(`FAIL ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);

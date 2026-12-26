@@ -9,8 +9,8 @@
 // deterministic), otherwise a rate in Hz: the owner sets MTIME from real time (setRealTime) between batches.
 import { BYTE_ACCESS, HALF_WORD_ACCESS, READ_TRANSACTION, SocBusError, SocTransaction, WRITE_TRANSACTION } from '../bus/transaction';
 import { Rv32imCore, type RunResult } from '../rv32im/cpu';
-import { Rv32imClint } from '../rv32im/clint';
-import { Rv32imPlic } from '../rv32im/plic';
+import type { Rv32imClint } from '../rv32im/clint';
+import { MAX_IRQS, type Rv32imPlic } from '../rv32im/plic';
 import type { ProgramImage } from '../program';
 import type { OsDevice, OsMachineContext, OsProfile } from './device';
 import { PROFILE_T } from './profileT';
@@ -65,7 +65,10 @@ export class OsMachine implements OsMachineContext {
   private readonly devBase: Uint32Array;
   private readonly devSize: Uint32Array;
   private readonly resetVector: number;
+  private readonly poll: ((executed: number) => void) | null;
   private timebase: number;
+  /** The program asked for a reboot: reset at the end of the run batch */
+  private rebootPending = false;
   /** The loaded program (written again on every reset) */
   program: ProgramImage | null = null;
   /** The program's exit code once it wrote the exit register, else null */
@@ -88,11 +91,11 @@ export class OsMachine implements OsMachineContext {
     this.ram = new FlatMemory(profile.ram.base, clampSize(options.ramBytes, PAGE, profile.ram.maxBytes, profile.ram.defaultBytes), profile.ram.writable);
     this.timebase = Math.max(0, Math.trunc(options.timebaseHz ?? 0));
     this.inputLimit = Math.max(16, options.inputLimit ?? 65536);
-    this.timer = new Rv32imClint('os:timer', () => 'timer', { layout: profile.timer.layout, base: profile.timer.base, timebase: this.timebase === 0 ? 'instructions' : 'external' });
-    this.plic = new Rv32imPlic('os:plic', () => 'plic');
-    this.plic.configure(profile.plic.base, profile.plic.sources);
-    this.irqLevels = new Array(profile.plic.sources).fill(false);
-    const map = profile.build(this);
+    this.irqLevels = new Array(MAX_IRQS).fill(false);
+    const map = profile.build(this, this.timebase === 0 ? 'instructions' : 'external');
+    this.timer = map.timer;
+    this.plic = map.plic;
+    this.poll = map.poll ?? null;
     this.devices = map.devices;
     this.resetVector = map.resetVector >>> 0;
     this.irqDevices = map.devices.filter((d) => d.irqSource !== undefined && d.irqLevel);
@@ -101,6 +104,10 @@ export class OsMachine implements OsMachineContext {
     this.core = new Rv32imCore({ transact: (t) => this.transact(t), master: () => 'cpu' });
     this.core.attachTimer(this.timer);
     this.core.resetVector = this.resetVector;
+    // a device that drives its PLIC source itself (plic.setSource) reaches MEIP this way
+    this.plic.onOutputs = (meip) => {
+      this.core.csr.meip = meip;
+    };
     this.reset();
   }
 
@@ -216,8 +223,9 @@ export class OsMachine implements OsMachineContext {
   setOut(value: number): void {
     this.out = value >>> 0;
   }
-  cycles(): number {
-    return this.timer.mtimeLo;
+  reboot(): void {
+    this.rebootPending = true;
+    this.core.runState = 'stopped';
   }
 
   /** Bytes typed into the console (oldest dropped past the input limit) */
@@ -225,6 +233,7 @@ export class OsMachine implements OsMachineContext {
     for (const b of bytes) this.input.push(b & 0xff);
     const over = this.input.length - this.inputHead - this.inputLimit;
     if (over > 0) this.inputHead += over;
+    this.poll?.(0);
     this.updateIrqs();
   }
 
@@ -289,6 +298,7 @@ export class OsMachine implements OsMachineContext {
     this.plic.reset();
     for (const d of this.devices) d.reset?.();
     this.exitCode = null;
+    this.rebootPending = false;
     this.out = 0;
     this.input = [];
     this.inputHead = 0;
@@ -300,7 +310,19 @@ export class OsMachine implements OsMachineContext {
 
   /** Executes up to `n` instructions (the core must be running: core.toggleRun) */
   run(n: number): RunResult {
-    return this.core.run(n);
+    const r = this.core.run(n);
+    this.poll?.(r.executed);
+    if (this.rebootPending) {
+      // a reboot keeps the program and the typed input that has not been read yet, and runs on
+      const input = this.input.slice(this.inputHead);
+      this.reset();
+      this.input = input;
+      this.poll?.(0);
+      this.updateIrqs();
+      this.core.toggleRun();
+      return { executed: r.executed, reason: 'limit' };
+    }
+    return r;
   }
 
   /** Real-time timebase: MTIME becomes `ticks` (never backwards) */

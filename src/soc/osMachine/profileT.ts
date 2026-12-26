@@ -8,8 +8,8 @@
 // a real-time timebase it counts at that rate, so a program that paces itself by CYCLES (lds_task.h's LDS_TASK_HZ)
 // keeps time when the timebase matches.
 import type { SocTransaction } from '../bus/transaction';
-import { LDS_T_TIMER_BASE } from '../rv32im/clint';
-import { PLIC_DEFAULT_BASE } from '../rv32im/plic';
+import { LDS_T_TIMER_BASE, Rv32imClint } from '../rv32im/clint';
+import { PLIC_DEFAULT_BASE, Rv32imPlic } from '../rv32im/plic';
 import { RV32I_EXPANSION, RV32I_MMIO, RV32I_MMIO_BASE, RV32I_RAM_BASE, RV32I_ROM_BASE, RV32I_UART } from '../../presets/rv32i/memoryMap';
 import type { OsDevice, OsMachineContext, OsProfile } from './device';
 
@@ -22,6 +22,8 @@ export const UART_TXRDY = 0x02;
 
 /** PLIC source of the UART's receive line */
 export const PROFILE_T_UART_IRQ = 1;
+/** PLIC sources of profile T */
+export const PROFILE_T_PLIC_SOURCES = 8;
 
 /** The byte of `value` at `offset` (a sub-word load of a word register) */
 const lane = (value: number, offset: number, t: SocTransaction): number => {
@@ -65,11 +67,13 @@ abstract class RegisterDevice implements OsDevice {
 /** The template's MMIO registers (the timer at +20..+30 is a device of its own, earlier in the table) */
 class MmioRegisters extends RegisterDevice {
   private readonly ctx: OsMachineContext;
+  private readonly timer: Rv32imClint;
   out = 0;
   exitCode = 0;
-  constructor(ctx: OsMachineContext) {
+  constructor(ctx: OsMachineContext, timer: Rv32imClint) {
     super('mmio', RV32I_MMIO_BASE, RV32I_EXPANSION.base - RV32I_MMIO_BASE);
     this.ctx = ctx;
+    this.timer = timer;
   }
   reset(): void {
     this.out = 0;
@@ -80,7 +84,7 @@ class MmioRegisters extends RegisterDevice {
       case RV32I_MMIO.OUT:
         return this.out;
       case RV32I_MMIO.CYCLES:
-        return this.ctx.cycles() >>> 0;
+        return this.timer.mtimeLo >>> 0;
       case RV32I_MMIO.EXIT:
         return this.exitCode;
       default:
@@ -142,13 +146,14 @@ export const PROFILE_T: OsProfile = {
   id: 'T',
   rom: { base: RV32I_ROM_BASE, defaultBytes: 64 * KB, maxBytes: 1 * MB, writable: false },
   ram: { base: RV32I_RAM_BASE, defaultBytes: 64 * KB, maxBytes: 64 * MB, writable: true },
-  timer: { layout: 'lds-t', base: LDS_T_TIMER_BASE },
-  plic: { base: PLIC_DEFAULT_BASE, sources: 8 },
-  build(ctx) {
-    const mmio = new MmioRegisters(ctx);
+  build(ctx, timebase) {
+    const timer = new Rv32imClint('os:timer', () => 'timer', { layout: 'lds-t', base: LDS_T_TIMER_BASE, timebase });
+    const plic = new Rv32imPlic('os:plic', () => 'plic');
+    plic.configure(PLIC_DEFAULT_BASE, PROFILE_T_PLIC_SOURCES);
+    const mmio = new MmioRegisters(ctx, timer);
     const uart = new LdsUart(ctx, uartBase);
     const expansionEnd = RV32I_EXPANSION.base + RV32I_EXPANSION.slots * RV32I_EXPANSION.slotBytes;
     const empty = new EmptyBus('expansion', uartBase + RV32I_EXPANSION.slotBytes, expansionEnd - uartBase - RV32I_EXPANSION.slotBytes);
-    return { devices: [ctx.timer, mmio, uart, empty, ctx.plic], resetVector: RV32I_ROM_BASE };
+    return { timer, plic, devices: [timer, mmio, uart, empty, plic], resetVector: RV32I_ROM_BASE };
   },
 };
