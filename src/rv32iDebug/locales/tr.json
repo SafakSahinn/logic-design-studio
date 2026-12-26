@@ -75,5 +75,23 @@
     "reg": "Bu parça yazmaç…",
     "clear": "Hata ayıklayıcı rolünü kaldır",
     "badge": "Hata ayıklayıcı rolü: {{role}}"
+  },
+  "profile": {
+    "open": "Profil…",
+    "title": "Programın profili: her saat kenarından sonra okunan PC'den en sıcak fonksiyonlar ve komut karışımları (pencerede kaydı başlatın, sonra çalıştırın)",
+    "name": "RV32I (tuval)"
+  },
+  "gdb": {
+    "label": "GDB sunucusu",
+    "title": "Tuvaldeki işlemciyi gdb ya da lldb ile TCP üzerinden hata ayıklamaya açar (target remote :port): kesme noktaları, adımlar, yazmaçlar, bellek. Belleğe yazılabilir; yazmaçlara ve CSR'lere yazılamaz.",
+    "port": "port",
+    "portTitle": "TCP portu (3333 OpenOCD'ninki)",
+    "badPort": "Port 1 ile 65535 arası",
+    "starting": "{{port}} portunda başlıyor…",
+    "listening": "{{host}}:{{port}} dinleniyor",
+    "connected": "Bağlı: {{remote}}",
+    "running": "{{remote}}: çalışıyor",
+    "error": "Port {{port}}: {{error}}",
+    "noTarget": "Hata ayıklayıcının bulduğu bir işlemci gerekir (PC ve IMEM)"
   }
 }

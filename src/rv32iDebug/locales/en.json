@@ -75,5 +75,23 @@
     "reg": "This is register…",
     "clear": "Clear debugger role",
     "badge": "Debugger role: {{role}}"
+  },
+  "profile": {
+    "open": "Profile…",
+    "title": "Profile the program: the hottest functions and their instruction mix, from the PC sampled after every clock edge (start recording in the window, then run)",
+    "name": "RV32I (canvas)"
+  },
+  "gdb": {
+    "label": "GDB server",
+    "title": "Lets gdb or lldb debug the processor on the canvas over TCP (target remote :port): breakpoints, steps, registers, memory. Memory can be written; registers and CSRs cannot.",
+    "port": "port",
+    "portTitle": "TCP port (3333 is OpenOCD's)",
+    "badPort": "Port 1 to 65535",
+    "starting": "Starting on port {{port}}…",
+    "listening": "Listening on {{host}}:{{port}}",
+    "connected": "Connected: {{remote}}",
+    "running": "{{remote}}: running",
+    "error": "Port {{port}}: {{error}}",
+    "noTarget": "Needs a processor the debugger finds (a PC and an IMEM)"
   }
 }

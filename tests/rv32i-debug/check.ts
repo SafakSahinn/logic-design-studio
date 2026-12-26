@@ -26,6 +26,7 @@ import { memWord, probeWord, readSnapshot } from '../../src/rv32iDebug/read';
 import { SymbolTable, listing } from '../../src/rv32iDebug/symbols';
 import { stepInstruction, watchPc, type BreakWatch } from '../../src/rv32iDebug/run';
 import { MAX_SAVED_BREAKPOINTS, parseBreakpoints, serializeBreakpoints } from '../../src/rv32iDebug/saved';
+import { TemplateProfiler, imemProgram } from '../../src/rv32iDebug/profile';
 
 type C = CircuitComponentInstance;
 interface Compiler {
@@ -190,6 +191,33 @@ handler:
   const after = runner.hand();
   check('priv: step into the handler', st.pc === handler + 4 && core.pc >>> 0 === handler + 4 && readSnapshot(after.components, t).regs[11] === 1, `${hex(st.pc)} ${hex(core.pc)}`);
   compare('priv: after the step', after.components, t, core, bus, n + 1);
+
+  // the profiler: the PC sampled after every run, as the canvas loop feeds it; an instruction counts once it ran
+  const prof = new TemplateProfiler();
+  prof.setMemory(start.components.find((c) => c.id === t.imem));
+  prof.session.setProgram(imemProgram(asm.image.symbols));
+  check('profile: not recording, nothing fed', (prof.feed(0), prof.session.instructions === 0 && !prof.running));
+  prof.session.start();
+  const pr = createClockRunner();
+  pr.resume(start.components, start.wires, FAST);
+  prof.feed(probeWord(start.components, t.pc));
+  let levels = 0;
+  while (levels < 400) {
+    if (!pr.tick().levelChanged) continue;
+    pr.run();
+    levels++;
+    prof.feed(pr.outputWord(t.pc!.id, t.pc!.idx));
+  }
+  const cycles = pr.outputWord(at.components.find((c) => c.id === t.cycles)!.id, 0);
+  const rows = prof.session.flatProfile();
+  const self = (name: string) => rows.find((r) => r.name === name)?.self ?? 0;
+  check('profile: one count per instruction run (= CYCLES)', prof.session.instructions === cycles && prof.session.profile.total === cycles, `${prof.session.instructions} vs ${cycles}`);
+  check('profile: the handler ran its 4 instructions once', self('handler') === 4, JSON.stringify(rows.map((r) => [r.name, r.self])));
+  check('profile: loop is the hottest', rows[0]?.name === 'loop' && self('loop') > 100);
+  check('profile: the mret seen by the timeline', prof.session.timeline.events.some((e) => e.kind === 'mret'));
+  prof.session.stop();
+  prof.feed(0x40);
+  check('profile: stopped, nothing more', prof.session.instructions === cycles);
 }
 
 // ---- 2. symbols ----

@@ -303,7 +303,8 @@ import { layWireGeometry, placeMovedParts } from '../utils/dragPlacement';
 import { PreferencesDialog } from '../preferences/ui/PreferencesDialog';
 import type { IsaModel } from '../isa';
 import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iImageResult } from '../rv32iProgram/load';
-import { RV32I_DEBUG_NAMESPACE, findPcProbe, hasRoleEntries, parseBreakpoints, probeWord, serializeBreakpoints, stepInstruction, watchPc, withDebugRole, type BreakWatch, type DebugRole } from '../rv32iDebug';
+import { RV32I_DEBUG_NAMESPACE, findDebugTarget, findPcProbe, hasRoleEntries, imemProgram, parseBreakpoints, probeWord, serializeBreakpoints, stepInstruction, templateProfiler, watchPc, withDebugRole, type BreakWatch, type DebugRole } from '../rv32iDebug';
+import { TraceDialog } from '../trace/ui/TraceDialog';
 import { DebuggerWindow as Rv32iDebuggerWindow } from '../rv32iDebug/ui/DebuggerWindow';
 import { DebugRoleBadge, DebugRoleItems, DebugRoleMenu } from '../rv32iDebug/ui/RoleMenu';
 import { ToolboxIcon } from './icons/toolboxIcons';
@@ -861,11 +862,24 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [rv32iBreakpoints, setRv32iBreakpoints] = useState<ReadonlySet<number>>(() => new Set());
   const [rv32iDebugHit, setRv32iDebugHit] = useState<number | null>(null);
   const { t: tRv32iDebug } = useTranslation(RV32I_DEBUG_NAMESPACE);
-  // What the run loop watches: the PC and the breakpoints (null without breakpoints, so the loop reads nothing), the
-  // PC its last run left, and what a hit does
-  const rv32iPcProbe = useMemo(() => (rv32iBreakpoints.size ? findPcProbe(components) : null), [components, rv32iBreakpoints]);
+  // The profiler of the debugged processor (v4 F1): while it records, the run loop samples the PC after every run
+  const rv32iProfiler = templateProfiler();
+  const rv32iProfiling = rv32iProfiler.running;
+  const [showRv32iProfile, setShowRv32iProfile] = useState<boolean>(false);
+  const rv32iImem = useMemo(() => {
+    if (!rv32iProfiling && !showRv32iProfile) return undefined;
+    const id = findDebugTarget(components).imem;
+    return id ? components.find((c) => c.id === id) : undefined;
+  }, [components, rv32iProfiling, showRv32iProfile]);
+  rv32iProfiler.setMemory(rv32iImem);
+  // (one object per loaded program: the Profile window starts afresh on a new one)
+  const rv32iSymbols = rv32iImem?.state.programSymbols;
+  const rv32iProfileProgram = useMemo(() => imemProgram(rv32iSymbols), [rv32iSymbols]);
+  // What the run loop watches: the PC and the breakpoints (null without breakpoints or the profiler, so the loop reads
+  // nothing), the PC its last run left, and what a hit does
+  const rv32iPcProbe = useMemo(() => (rv32iBreakpoints.size || rv32iProfiling ? findPcProbe(components) : null), [components, rv32iBreakpoints, rv32iProfiling]);
   const rv32iWatchRef = useRef<BreakWatch | null>(null);
-  rv32iWatchRef.current = rv32iPcProbe ? { pc: rv32iPcProbe, breakpoints: rv32iBreakpoints } : null;
+  rv32iWatchRef.current = rv32iPcProbe ? { pc: rv32iPcProbe, breakpoints: rv32iBreakpoints, ...(rv32iProfiling ? { sample: (pc: number | null) => rv32iProfiler.feed(pc) } : {}) } : null;
   const rv32iLastPcRef = useRef<number | null | undefined>(undefined);
   const rv32iBreakRef = useRef<(pc: number) => void>(() => {});
   const { t: tRv32iProgram } = useTranslation(RV32I_PROGRAM_NAMESPACE);
@@ -1624,6 +1638,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             if (watch && !recorded) {
               const w = watchPc(runner, watch, lastPc);
               lastPc = w.pc;
+              watch.sample?.(w.pc);
               if (w.hit) {
                 batch.hit = w.pc!;
                 break;
@@ -2383,6 +2398,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       if (s.edges === 0) return prev;
       const handed = runner.hand();
       rv32iLastPcRef.current = s.pc;
+      rv32iProfiler.feed(s.pc);
       setWires(handed.wires);
       return handed.components;
     });
@@ -2391,6 +2407,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const handleRv32iReset = () => {
     setRv32iDebugHit(null);
     rv32iLastPcRef.current = undefined;
+    rv32iProfiler.restart();
     setComponents((prev) => {
       const reset = prev.find(isRv32iReset);
       if (!reset) return prev;
@@ -11861,7 +11878,20 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           onToggleBreakpoint={handleRv32iToggleBreakpoint}
           onClearBreakpoints={() => setRv32iBreakpoints(new Set())}
           onSetRole={handleRv32iSetRole}
+          profiling={rv32iProfiling}
+          onProfile={() => setShowRv32iProfile(true)}
           onClose={() => setShowRv32iDebug(false)}
+        />
+      )}
+
+      {showRv32iProfile && (
+        <TraceDialog
+          session={rv32iProfiler.session}
+          program={rv32iProfileProgram}
+          name={tRv32iDebug('profile.name')}
+          hz={clockHz}
+          dark={cadTheme === 'dark'}
+          onClose={() => setShowRv32iProfile(false)}
         />
       )}
 

@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { Bug, Pause, Play, RotateCcw, StepForward, Trash2, X } from 'lucide-react';
+import { BarChart3, Bug, Pause, Play, RotateCcw, StepForward, Trash2, X } from 'lucide-react';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { RV32I_RAM_BASE, RV32I_MEM_ADDR_BITS } from '../../presets/rv32i/memoryMap';
 import { RV32I_DEBUG_NAMESPACE } from '../index';
@@ -52,6 +52,12 @@ export interface DebuggerWindowProps {
   onClearBreakpoints(): void;
   /** Gives part `id` a role (null: none), so a processor of one's own binds */
   onSetRole(id: string, role: DebugRole | null): void;
+  /** The profiler records (the run loop samples the PC) */
+  profiling?: boolean;
+  /** Opens the Profile window */
+  onProfile?(): void;
+  /** Extra rows under the run controls (the GDB server on the desktop) */
+  extra?: ReactNode;
   onClose(): void;
 }
 
@@ -216,6 +222,12 @@ export function DebuggerWindow(props: DebuggerWindowProps): ReactNode {
         <button {...hook('reset')} className={btn} onClick={props.onReset} title={t('run.resetTitle')}>
           <RotateCcw className="w-3.5 h-3.5" /> {t('run.reset')}
         </button>
+        {props.onProfile && (
+          <button {...hook('profile')} className={btn} onClick={props.onProfile} title={t('profile.title')}>
+            <BarChart3 className="w-3.5 h-3.5" /> {t('profile.open')}
+            {props.profiling && <span {...hook('profiling')} className={c.err}>●</span>}
+          </button>
+        )}
         <span className="flex-1" />
         <span className="text-xs font-mono">
           {t('pc')} <strong {...hook('pc')}>{hex8(pc)}</strong>
@@ -225,6 +237,8 @@ export function DebuggerWindow(props: DebuggerWindowProps): ReactNode {
           {t('cycles')} <strong {...hook('cycles')}>{snap.cycles ?? '-'}</strong>
         </span>
       </div>
+
+      {props.extra && <div className={`px-3 py-1.5 border-b ${c.box}`}>{props.extra}</div>}
 
       <div className="flex-1 min-h-0 flex">
         {/* listing */}
