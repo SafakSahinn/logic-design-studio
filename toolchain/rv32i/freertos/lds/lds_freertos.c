@@ -66,13 +66,9 @@ __attribute__((noreturn)) static void lds_freertos_stop_(const char *what, const
 }
 
 void lds_freertos_assert(const char *file, int line) {
-  /* the file name without its folders */
-  const char *name = file;
-  for (const char *p = file; *p; p++)
-    if (*p == '/' || *p == '\\') name = p + 1;
   portDISABLE_INTERRUPTS();
   lds_freertos_print_("\nFreeRTOS: assert failed in ");
-  lds_freertos_print_(name);
+  lds_freertos_print_(file);
   lds_freertos_print_(" line ");
   char digits[8];
   int n = 0;

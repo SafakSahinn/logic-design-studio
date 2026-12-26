@@ -105,13 +105,15 @@
 #define INCLUDE_xTaskGetHandle 1
 #define INCLUDE_xTaskResumeFromISR 1
 
-/* ---- a failed configASSERT ends the program: lds_freertos.c prints where, then EXIT = 0x0F2A0000 + line ---- */
+/* ---- a failed configASSERT ends the program: lds_freertos.c prints where, then EXIT = 0x0F2A0000 + line ----
+ * __FILE_NAME__ (clang): the file's name without its folders, so the program holds no path of the computer that
+ * built it, and the desktop and the web compiler build the same bytes */
 #ifndef __ASSEMBLER__
 void lds_freertos_assert(const char *file, int line);
 #endif
 #define configASSERT(x)                                      \
   do {                                                       \
-    if (!(x)) lds_freertos_assert(__FILE__, __LINE__);       \
+    if (!(x)) lds_freertos_assert(__FILE_NAME__, __LINE__);  \
   } while (0)
 
 #endif
