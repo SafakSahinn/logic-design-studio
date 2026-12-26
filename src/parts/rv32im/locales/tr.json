@@ -111,5 +111,17 @@
     "toggleTitle": "Burada durak noktası koy veya kaldır",
     "follow": "pc'yi izle",
     "state": "pc = {{pc}} ({{state}})"
+  },
+  "gdb": {
+    "label": "GDB sunucusu",
+    "title": "Bir hata ayıklayıcının (gdb, lldb) bu işlemciye TCP üzerinden bağlanmasını sağlar: yazmaçlar, bellek, durak noktaları, izleme noktaları (bkz. docs/gdb.tr.md)",
+    "port": "Bağlantı noktası",
+    "portTitle": "GDB sunucusunun TCP bağlantı noktası (1 ile 65535 arası); 127.0.0.1 ya da 0.0.0.0 seçimini Telnet penceresindeki uygulama geneli ağ ayarı belirler",
+    "starting": "{{port}} bağlantı noktasında başlatılıyor…",
+    "listening": "{{host}}:{{port}} üzerinde gdb bekleniyor",
+    "connected": "gdb bağlı ({{remote}}): durdu",
+    "running": "gdb bağlı ({{remote}}): saatle çalışıyor",
+    "error": "{{port}} bağlantı noktası dinlenemiyor: {{error}}",
+    "badPort": "1 ile 65535 arasında bir bağlantı noktası girin"
   }
 }

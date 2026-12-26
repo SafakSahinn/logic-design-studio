@@ -31,6 +31,11 @@ export interface CpuRuntime {
   program: ProgramImage | null;
   /** Bumped whenever the program or the breakpoints change (the windows re-read) */
   version: number;
+  /**
+   * Asked before each instruction of the clocked run while set (a GDB continue, src/parts/rv32im/gdb.ts): true
+   * stops the core before the instruction
+   */
+  gate: (() => boolean) | null;
 }
 
 const cpus = new Map<string, CpuRuntime>();
@@ -46,7 +51,7 @@ export function cpuRuntime(e: CpuEntry): CpuRuntime {
   if (!rt) {
     const holder = {} as CpuRuntime;
     const core = new Rv32imCore({ transact: (t) => socManager.transact(holder.busId, t), master: () => holder.name });
-    Object.assign(holder, { core, plic: new Rv32imPlic(plicKey(e.key), () => holder.name), busId: e.busId, name: e.name, epoch: e.epoch, program: null, version: 0 });
+    Object.assign(holder, { core, plic: new Rv32imPlic(plicKey(e.key), () => holder.name), busId: e.busId, name: e.name, epoch: e.epoch, program: null, version: 0, gate: null });
     rt = holder;
     cpus.set(e.key, rt);
     trim(cpus, (k) => k === e.key || attached.has(k), CACHE_LIMIT);
