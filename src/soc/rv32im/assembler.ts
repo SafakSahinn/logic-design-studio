@@ -4,6 +4,7 @@
 import type { AsmEncodeError, AsmInstruction, AsmOperand, IsaAssembler } from '../asm/isa';
 import { disassembleWord } from './disasm';
 import {
+  AMO_FUNCT5,
   CSR_NAMES,
   FUNCT,
   OPC,
@@ -29,7 +30,17 @@ const BASE_OPS = [
   'mul', 'mulh', 'mulhsu', 'mulhu', 'div', 'divu', 'rem', 'remu',
   'fence', 'fence.tso', 'fence.i', 'ecall', 'ebreak', 'mret', 'wfi',
   'csrrw', 'csrrs', 'csrrc', 'csrrwi', 'csrrsi', 'csrrci',
+  'sret', 'sfence.vma',
 ];
+/** The A extension: each operation with its ordering suffixes (.aq, .rl, .aqrl) */
+const AMO_SUFFIX: Readonly<Record<string, number>> = { '': 0, '.rl': 1, '.aq': 2, '.aqrl': 3 };
+const AMO_OPS = Object.keys(AMO_FUNCT5).flatMap((op) => Object.keys(AMO_SUFFIX).map((s) => op + s));
+/** Operation and ordering bits of an AMO mnemonic, or undefined */
+function amoOf(mnemonic: string): { f5: number; order: number; lr: boolean } | undefined {
+  const m = /^((?:lr|sc|amo[a-z]+)\.w)((?:\.aq|\.rl|\.aqrl)?)$/.exec(mnemonic);
+  if (!m || AMO_FUNCT5[m[1]] === undefined) return undefined;
+  return { f5: AMO_FUNCT5[m[1]], order: AMO_SUFFIX[m[2]], lr: m[1] === 'lr.w' };
+}
 const PSEUDO_OPS = [
   'nop', 'li', 'la', 'lla', 'mv', 'not', 'neg', 'seqz', 'snez', 'sltz', 'sgtz', 'zext.b',
   'beqz', 'bnez', 'blez', 'bgez', 'bltz', 'bgtz', 'bgt', 'ble', 'bgtu', 'bleu',
@@ -175,6 +186,13 @@ function encode(instr: AsmInstruction): Result {
       return o.length ? bad('none') : words(0x30200073);
     case 'wfi':
       return o.length ? bad('none') : words(0x10500073);
+    case 'sret':
+      return o.length ? bad('none') : words(0x10200073);
+    case 'sfence.vma':
+      if (o.length === 0) return words(0x12000073);
+      if (shape(o, 'r')) return done(encR(OPC.SYSTEM, 0, 0, reg(o[0]), 0, 0x09));
+      if (shape(o, 'rr')) return done(encR(OPC.SYSTEM, 0, 0, reg(o[0]), reg(o[1]), 0x09));
+      return bad('sfence');
     case 'csrrw':
     case 'csrrs':
     case 'csrrc':
@@ -305,6 +323,14 @@ function encode(instr: AsmInstruction): Result {
     case 'unimp':
       return o.length ? bad('none') : words(0xc0001073);
     default: {
+      const amo = amoOf(op);
+      if (amo) {
+        // GNU as: lr.w rd, (rs1); sc.w / amo*.w rd, rs2, (rs1); the offset must be 0
+        if (amo.lr ? !shape(o, 'rm') : !shape(o, 'rrm')) return bad(amo.lr ? 'lr' : 'amo');
+        const m = o[o.length - 1] as { offset: number; base: string };
+        c.range(m.offset, 0, 0, o.length - 1);
+        return done(encR(OPC.AMO, reg(o[0]), 2, registerIndex(m.base), amo.lr ? 0 : reg(o[1]), (amo.f5 << 2) | amo.order));
+      }
       // register-register ops and the M extension
       if (f && f.opcode === OPC.OP) {
         if (!shape(o, 'rrr')) return bad('reg');
@@ -330,7 +356,7 @@ const CSR_OPERAND: ReadonlyMap<string, number> = new Map([
 
 export const rv32imAssembler: IsaAssembler = {
   name: 'RV32IM',
-  opcodes: [...BASE_OPS, ...PSEUDO_OPS],
+  opcodes: [...BASE_OPS, ...AMO_OPS, ...PSEUDO_OPS],
   registers: REGISTER_NAMES,
   brackets: 'round',
   littleEndian: true,
