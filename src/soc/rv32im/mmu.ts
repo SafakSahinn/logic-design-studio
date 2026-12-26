@@ -6,8 +6,9 @@
 // - A / D bits are set by the hardware: the walk writes the PTE back with A (and D for a store) set, through the bus
 //   and the PMP like any S-mode access, instead of raising a page fault. Linux works with either; the riscv-tests
 //   accept either (rv32si-p-dirty takes both paths).
-// - The TLB is direct-mapped, 256 entries by virtual page number, one entry per 4 KB page (a megapage fills one
-//   entry per 4 KB page it is used at). It keeps the PTE's flags and, per page, the PMP permissions when they are the
+// - The TLB is direct-mapped, 256 entries indexed by the virtual page number folded with its top bits (so a kernel
+//   at 0x8000_0000 or 0xC000_0000 and a program at 0x1000_0000 do not share slots), one entry per 4 KB page (a
+//   megapage fills one entry per 4 KB page it is used at). It keeps the PTE's flags and, per page, the PMP permissions when they are the
 //   same over the whole page. No ASIDs (satp.ASID reads 0): a satp write, a PMP change and SFENCE.VMA flush it
 //   (SFENCE.VMA with an address drops that page, or the whole TLB while any megapage entry is cached).
 // - An access whose cached PTE does not allow it walks again before it faults, so a stale entry never causes a
@@ -96,7 +97,7 @@ export class Sv32Mmu {
       return;
     }
     const vpn = va >>> 12;
-    const s = vpn & TLB_MASK;
+    const s = (vpn ^ (vpn >>> 12)) & TLB_MASK;
     if (this.tag[s] === vpn) this.tag[s] = -1;
   }
 
@@ -106,7 +107,7 @@ export class Sv32Mmu {
    */
   translate(va: number, acc: number, priv: number, sum: boolean, mxr: boolean): number {
     const vpn = va >>> 12;
-    const s = vpn & TLB_MASK;
+    const s = (vpn ^ (vpn >>> 12)) & TLB_MASK;
     if (this.tag[s] === vpn) {
       const f = this.flags[s];
       if (allowed(f, acc, priv, sum, mxr) && (acc < ACC_STORE || (f & PTE_D) !== 0)) {
@@ -154,7 +155,7 @@ export class Sv32Mmu {
     }
     const pageBase = level === 1 ? (ppn >>> 10) * 0x400000 + (va & 0x3ff000) : ppn * 4096;
     const vpn = va >>> 12;
-    const s = vpn & TLB_MASK;
+    const s = (vpn ^ (vpn >>> 12)) & TLB_MASK;
     this.tag[s] = vpn;
     this.base[s] = pageBase;
     this.flags[s] = pte & 0xff;
