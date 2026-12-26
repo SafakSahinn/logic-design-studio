@@ -157,6 +157,20 @@ export interface Rv32imBusPort {
   master(): string;
   /** A timer / MSIP device the bus carries (the profile-T reference bus): the core attaches it when it is made */
   readonly timer?: Rv32imClint | null;
+  /**
+   * A flat RAM on this bus with no side effects (the OS machine's): the core's accesses inside it read and write
+   * these views directly instead of a transaction through transact (same result, no allocation)
+   */
+  readonly ram?: Rv32imFlatRam | null;
+}
+
+/** A flat little-endian RAM: `size` bytes at `base`, as byte / half-word / word views of one buffer */
+export interface Rv32imFlatRam {
+  readonly base: number;
+  readonly size: number;
+  readonly u8: Uint8Array;
+  readonly u16: Uint16Array;
+  readonly u32: Uint32Array;
 }
 
 const hex8 = (n: number) => '0x' + (n >>> 0).toString(16).toUpperCase().padStart(8, '0');
@@ -208,7 +222,11 @@ const ILLEGAL = 255;
 
 /** Slots of the decoded-instruction cache (direct-mapped by pc / 4) */
 const DCACHE_SIZE = 4096;
-const DCACHE_MASK = DCACHE_SIZE - 1;
+/**
+ * A supervisor core's: an OS's code is spread wider (a Linux kernel's memset and memcpy kept evicting each other in
+ * 4096 slots: 26% misses on a boot, 4% with 65536)
+ */
+const DCACHE_SIZE_SUPERVISOR = 65536;
 
 export class Rv32imCore {
   /** x0..x31 (x0 always 0) */
@@ -241,15 +259,19 @@ export class Rv32imCore {
   /** The last execute() only entered an interrupt and stopped at a breakpoint on the handler (no instruction ran) */
   private stoppedAtEntry = false;
   private readonly bus: Rv32imBusPort;
+  private readonly ram: Rv32imFlatRam | null;
+  /** The result of an access to the flat RAM (no error; readData set by each read) */
+  private readonly ramResult = new SocTransaction(READ_TRANSACTION, 0, 0, WORD_ACCESS, 'cpu');
   private readonly ring = new CpuTrace(TRACE_ENTRIES, formatWord);
   // decoded-instruction cache: the word each slot holds and its fields
-  private readonly dWord = new Int32Array(DCACHE_SIZE);
-  private readonly dCode = new Uint8Array(DCACHE_SIZE);
-  private readonly dRd = new Uint8Array(DCACHE_SIZE);
-  private readonly dRs1 = new Uint8Array(DCACHE_SIZE);
-  private readonly dRs2 = new Uint8Array(DCACHE_SIZE);
-  private readonly dImm = new Int32Array(DCACHE_SIZE);
-  private readonly dCsr = new Uint16Array(DCACHE_SIZE);
+  private readonly dWord: Int32Array;
+  private readonly dCode: Uint8Array;
+  private readonly dRd: Uint8Array;
+  private readonly dRs1: Uint8Array;
+  private readonly dRs2: Uint8Array;
+  private readonly dImm: Int32Array;
+  private readonly dCsr: Uint16Array;
+  private readonly dMask: number;
   /** S / U modes, Sv32, PMP (Rv32imCoreOptions) */
   readonly supervisor: boolean;
   /** The A extension */
@@ -267,8 +289,18 @@ export class Rv32imCore {
 
   constructor(bus: Rv32imBusPort, options: Rv32imCoreOptions = {}) {
     this.bus = bus;
+    this.ram = bus.ram ?? null;
     this.supervisor = options.supervisor === true;
     this.atomics = options.atomics === true;
+    const slots = this.supervisor ? DCACHE_SIZE_SUPERVISOR : DCACHE_SIZE;
+    this.dMask = slots - 1;
+    this.dWord = new Int32Array(slots);
+    this.dCode = new Uint8Array(slots);
+    this.dRd = new Uint8Array(slots);
+    this.dRs1 = new Uint8Array(slots);
+    this.dRs2 = new Uint8Array(slots);
+    this.dImm = new Int32Array(slots);
+    this.dCsr = new Uint16Array(slots);
     this.csr = new CsrFile({ supervisor: this.supervisor, atomics: this.atomics });
     this.mmu = new Sv32Mmu(
       {
@@ -421,6 +453,20 @@ export class Rv32imCore {
   }
 
   private access(type: number, address: number, data: number, access: SocAccess): SocTransaction {
+    const ram = this.ram;
+    if (ram !== null) {
+      // the flat RAM's fast path: the callers read the result at once, so one transaction object serves them all
+      const o = (address - ram.base) >>> 0;
+      if (o < ram.size) {
+        const t = this.ramResult;
+        if ((type & WRITE_TRANSACTION) !== 0) {
+          if (access === BYTE_ACCESS) ram.u8[o] = data;
+          else if (access === HALF_WORD_ACCESS) ram.u16[o >>> 1] = data;
+          else ram.u32[o >>> 2] = data;
+        } else t.readData = access === BYTE_ACCESS ? ram.u8[o] : access === HALF_WORD_ACCESS ? ram.u16[o >>> 1] : ram.u32[o >>> 2];
+        return t;
+      }
+    }
     const t = new SocTransaction(type, address >>> 0, data, access, this.bus.master());
     this.bus.transact(t);
     return t;
@@ -533,13 +579,12 @@ export class Rv32imCore {
       pa = this.mmu.translate(va, acc, this.dataPriv, (st & MSTATUS_SUM) !== 0, (st & MSTATUS_MXR) !== 0);
       pageFault = pa === PAGE_FAULT;
     } else if (!this.csr.pmp.allows(va, acc === ACC_LOAD ? PMP_R : acc === ACC_STORE ? PMP_W : PMP_R | PMP_W, this.dataPriv === PRV_M)) pa = -1;
+    if (!pageFault && pa >= 0 && pa < TWO32) return pa;
+    // a fault: only now the halt message's text (formatting it on every access cost half the time of a Linux boot)
     const load = acc === ACC_LOAD;
     const args = { pc: hex8(pc), address: hex8(va) };
     if (pageFault) throw new Trap(load ? Cause.loadPageFault : Cause.storePageFault, va, { key: load ? 'halt.loadPageFault' : 'halt.storePageFault', args });
-    if (pa < 0 || pa >= TWO32) {
-      throw new Trap(load ? Cause.loadAccessFault : Cause.storeAccessFault, va, { key: load ? 'halt.loadError' : 'halt.storeError', args: { ...args, error: 'pmp' } });
-    }
-    return pa;
+    throw new Trap(load ? Cause.loadAccessFault : Cause.storeAccessFault, va, { key: load ? 'halt.loadError' : 'halt.storeError', args: { ...args, error: 'pmp' } });
   }
 
   /** Decodes `word` into cache slot `slot`; returns its operation code */
@@ -615,7 +660,7 @@ export class Rv32imCore {
       }
       const w = f.readData >>> 0;
       word = w;
-      const slot = (pc >>> 2) & DCACHE_MASK;
+      const slot = (pc >>> 2) & this.dMask;
       let code = this.dCode[slot];
       if (code === 0 || this.dWord[slot] !== (w | 0)) code = this.fill(slot, w | 0);
       if (code === ILLEGAL) throw new Trap(Cause.illegalInstruction, w, { key: 'halt.illegal', args: { pc: hex8(pc), word: hex8(w) } });

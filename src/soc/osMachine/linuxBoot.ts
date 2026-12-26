@@ -2,8 +2,10 @@
 // (Documentation/arch/riscv/boot-image-header.rst), the device tree a kernel gets (src/soc/profileV's tree with the
 // ISA extensions, the MMU type, the timebase, bootargs and the initramfs range of this machine) and where the kernel,
 // the initramfs and the device tree go in RAM:
-//   kernel Image   RAM base + text_offset (0x8040_0000 for an RV32 kernel: text_offset = 4 MB), image_size bytes
-//                  (its .bss included); a plain ELF payload goes where its program headers say
+//   kernel Image   the RAM base (0x8000_0000), image_size bytes (its .bss included); a plain ELF payload goes where
+//                  its program headers say. text_offset (4 MB on RV32) is the room a firmware in RAM (OpenSBI) keeps
+//                  below the kernel; the built-in SBI takes no RAM, and an RV32 kernel builds its linear map from its
+//                  own load address and ignores the RAM below it, so base + text_offset would lose 4 MB
 //   device tree    at the top of RAM, aligned down to 2 MB as QEMU virt does (to 4 KB when 2 MB would reach the payload)
 //   initramfs      right below the device tree, 4 KB aligned (a cpio archive, gzip-compressed or not: the kernel
 //                  unpacks it)
@@ -43,9 +45,12 @@ export function parseLinuxImage(bytes: Uint8Array): { ok: true; header: LinuxIma
   return { ok: true, header: { textOffset, imageSize, version: u32(bytes, 32) } };
 }
 
-/** The Image as a program at RAM base + text_offset, its entry at its first byte */
+/**
+ * The Image as a program at the RAM base (no firmware below it: text_offset is not added), its entry at its first
+ * byte; the base must be 4 MB aligned (an RV32 kernel's PMD size), as profile V's 0x8000_0000 is
+ */
 export function linuxImageProgram(bytes: Uint8Array, header: LinuxImageHeader, ramBase: number): ProgramImage {
-  const address = (ramBase + header.textOffset) >>> 0;
+  const address = ramBase >>> 0;
   return {
     entry: address,
     chunks: [{ address, data: bytes, zeroFill: header.imageSize - bytes.length }],

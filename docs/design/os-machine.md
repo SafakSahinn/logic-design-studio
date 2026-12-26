@@ -190,8 +190,9 @@ and U modes, Sv32 and the PMP (`RV32IMA_SU`), the PLIC's S context drives mip.SE
 (`src/soc/osMachine/sbi.ts`) is the M-mode layer: the core hands it every trap that would enter M-mode from S or U
 (`Rv32imCore.machineTrap`), so no guest M-mode code runs. Profile V's bare mode is unchanged (an M-mode RV32IM core).
 
-- **Boot** (every reset; `linuxBoot.ts`): a kernel Image goes to RAM base + its header's text_offset (0x8040_0000 on
-  RV32; either magic, "RISCV\0\0\0" or "RSC\x05", is accepted; image_size covers .bss), an ELF payload where its
+- **Boot** (every reset; `linuxBoot.ts`): a kernel Image goes to the RAM base, 0x8000_0000 (text_offset, 4 MB on RV32, is
+  the room a firmware in RAM keeps below the kernel; the built-in SBI takes none, and an RV32 kernel ignores the RAM
+  below its load address; track E3); either magic, "RISCV\0\0\0" or "RSC\x05", is accepted; image_size covers .bss), an ELF payload where its
   program headers say. The device tree (profile V's tree plus riscv,isa-base / riscv,isa-extensions
   i m a zicsr zifencei zicntr, mmu-type riscv,sv32, memory = the machine RAM, timebase-frequency = the timebase or a
   nominal 10 MHz on the instruction timebase, chosen bootargs, linux,initrd-start / end) goes at the top of RAM,
@@ -209,4 +210,5 @@ and U modes, Sv32 and the PMP (`RV32IMA_SU`), the PLIC's S context drives mip.SE
   button (src/trace's window on the machine's core), the privilege and the S CSRs in the registers view.
 - Tests: `test:sbi` (an S-mode mini kernel in C: tests/sbi/programs). Speed with Sv32 on, headless: 3 - 7 MIPS on a
   stride over 1024 pages (93% TLB misses) and about 5 MIPS when it hits the TLB, against 10 - 11 MIPS for the bare
-  machine on speed.c, measured with other suites running beside it.
+  machine on speed.c, measured with other suites running beside it (E1; about 17 / 19 MIPS after E3's core fixes).
+- The real Linux + BusyBox boots to a shell (track E3): `test:linux-boot`, docs/design/linux-boot.md.

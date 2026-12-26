@@ -129,7 +129,7 @@ export class OsMachine implements OsMachineContext {
     this.irqDevices = map.devices.filter((d) => d.irqSource !== undefined && d.irqLevel);
     this.devBase = Uint32Array.from(map.devices, (d) => d.startAddress() >>> 0);
     this.devSize = Uint32Array.from(map.devices, (d) => d.sizeInBytes() >>> 0);
-    this.core = new Rv32imCore({ transact: (t) => this.transact(t), master: () => 'cpu' }, options.linux ? RV32IMA_SU : {});
+    this.core = new Rv32imCore({ transact: (t) => this.transact(t), master: () => 'cpu', ram: this.ram }, options.linux ? RV32IMA_SU : {});
     this.core.attachTimer(this.timer);
     this.core.resetVector = this.resetVector;
     // a device that drives its PLIC source itself (plic.setSource) reaches MEIP / SEIP this way

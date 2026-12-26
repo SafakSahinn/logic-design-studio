@@ -118,7 +118,7 @@
   },
   "linux": {
     "kernel": "Çekirdek…",
-    "kernelTitle": "Bir RISC-V Linux çekirdek Image dosyası (RV32, C eklentisi olmadan rv32ima derlenmiş; RAM tabanı + text_offset adresine, 0x8040_0000'a yüklenir) ya da S kipinde çalışacak bir ELF yükleyip açın: S kipi, a0 = 0, a1 = RAM'in tepesindeki aygıt ağacı",
+    "kernelTitle": "Bir RISC-V Linux çekirdek Image dosyası (RV32, C eklentisi olmadan rv32ima derlenmiş; RAM tabanına, 0x8000_0000'a yüklenir) ya da S kipinde çalışacak bir ELF yükleyip açın: S kipi, a0 = 0, a1 = RAM'in tepesindeki aygıt ağacı",
     "initrd": "Initramfs…",
     "initrdTitle": "Çekirdek için bir initramfs (gzip ile sıkıştırılmış ya da sıkıştırılmamış newc cpio arşivi): aygıt ağacının altına konur, aralığını ağacın chosen düğümü verir",
     "initrdClear": "Initramfs olmadan aç",

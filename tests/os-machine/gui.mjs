@@ -6,7 +6,8 @@
 // registers show the end. Then speed.c runs for 4 s and the window's speed readout is reported. The page must log no
 // exception. Then the second part, a profile-V machine, runs tests/profile-v/uart.c: the 16550 greets, a typed line
 // reaches it through the RX interrupt and the finisher ends it with code 0. Then the same part in the Linux mode boots
-// tests/sbi's S-mode kernel, which ends through SBI SRST with code 0, and the Profile button opens the trace window. Prints what it saw as JSON; screenshots go to OUT_DIR
+// tests/sbi's S-mode kernel, which ends through SBI SRST with code 0, and the Profile button opens the trace window. Last, with E2's images in build/linux, the real Linux (Image +
+// rootfs.cpio.gz) boots to the BusyBox prompt in the window and answers `uname -a`. Prints what it saw as JSON; screenshots go to OUT_DIR
 // (default: %TEMP%/lds-os-machine-gui).
 //   node tests/os-machine/gui.mjs [--port=9471]
 import { spawn, spawnSync } from 'node:child_process';
@@ -27,6 +28,8 @@ if (!existsSync(join(ROOT, 'dist/index.html'))) {
   process.exit(2);
 }
 
+// E2's Linux images for the real-Linux step (skipped without them)
+const linuxDir = process.env.LDS_LINUX_DIR ?? join(ROOT, 'build', 'linux');
 const work = mkdtempSync(join(tmpdir(), 'lds-os-machine-gui-'));
 const req = createRequire(join(ROOT, 'package.json'));
 // the session's part, and hello.c's ELF
@@ -210,6 +213,36 @@ try {
   await ev(`document.querySelector('${W} [data-os-machine="profile"]').click()`);
   expect('profileOpens', await wait(`!!document.querySelector('[data-trace="export-trace"]')`, 5000));
   await shot('os-machine-linux.png');
+
+  // the real Linux (v4 E3; only with E2's images in build/linux or $LDS_LINUX_DIR): Image + rootfs.cpio.gz boot to
+  // the BusyBox prompt in the window, `uname -a` is answered
+  if (existsSync(join(linuxDir, 'Image')) && existsSync(join(linuxDir, 'rootfs.cpio.gz'))) {
+    // the trace window goes first (its close button: the one in its dialog's head)
+    await ev(`document.querySelector('[role="dialog"][aria-modal="true"] button[aria-label]')?.click()`);
+    expect('profileCloses', await wait(`!document.querySelector('[data-trace="export-trace"]')`, 3000));
+    await ev(`(()=>{const el=document.querySelector('${W} [data-os-machine="bootargs"]'); const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(el,'console=ttyS0 earlycon=sbi'); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));})()`);
+    const doc4 = await send('DOM.getDocument', { depth: 1 });
+    const iin4 = await send('DOM.querySelector', { nodeId: doc4.result.root.nodeId, selector: `${W} [data-os-machine="initrd-input"]` });
+    await send('DOM.setFileInputFiles', { nodeId: iin4.result.nodeId, files: [join(linuxDir, 'rootfs.cpio.gz')] });
+    await wait(`document.querySelector('${W} [data-os-machine="notice"]')?.textContent?.startsWith('Initramfs rootfs')`, 5000);
+    const kin4 = await send('DOM.querySelector', { nodeId: doc4.result.root.nodeId, selector: `${W} [data-os-machine="kernel-input"]` });
+    await send('DOM.setFileInputFiles', { nodeId: kin4.result.nodeId, files: [join(linuxDir, 'Image')] });
+    out.noticeImage = await wait(`document.querySelector('${W} [data-os-machine="notice"]')?.textContent?.startsWith('Image') ? document.querySelector('${W} [data-os-machine="notice"]').textContent : null`, 10000);
+    expect('imageLoaded', /^Image: booting in S-mode at 0x80000000/.test(out.noticeImage ?? ''));
+    const t0 = Date.now();
+    await ev(`document.querySelector('${W} [data-os-machine="toggle"]').click()`);
+    out.linuxPrompt = await wait(`(()=>{const s=${screenV}; return s.includes('LDS Linux') && /# ?$/.test(s.trimEnd()) ? s.slice(-300) : null})()`, 240000);
+    out.linuxBootSeconds = (Date.now() - t0) / 1000;
+    out.linuxSpeed = await ev(`document.querySelector('${W} [data-os-machine="speed"]')?.textContent`);
+    expect('linuxPrompt', !!out.linuxPrompt);
+    await ev(`document.querySelector('${W} [data-os-machine="input"]').focus()`);
+    await send('Input.insertText', { text: 'uname -a' });
+    await ev(`document.querySelector('${W} [data-os-machine="input"]').form.requestSubmit()`);
+    out.uname = await wait(`(()=>{const m=/Linux lds \\S+ #1 .* riscv32 GNU\\/Linux/.exec(${screenV}); return m ? m[0] : null})()`, 30000);
+    expect('linuxUname', !!out.uname);
+    await shot('os-machine-linux-shell.png');
+    await ev(`document.querySelector('${W} [data-os-machine="toggle"]').click()`);
+  } else out.linuxImages = `SKIP: no Linux images in ${linuxDir}`;
   out.logs = logs.filter((l) => l.startsWith('EXC') || l.startsWith('error'));
   expect('noErrors', out.logs.length === 0);
   c.close();
