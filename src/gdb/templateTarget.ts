@@ -1,8 +1,9 @@
 // GdbTarget over the RV32I debugger's run control (src/rv32iDebug): a processor built on the canvas (the template,
 // or a student's own circuit bound by labels or roles), clocked through the canvas's ClockRunner. Read side only, as
 // the debugger itself: the PC and x1..x31 from their probes, the instruction memory (IMEM, at 0) and the data memory
-// (DMEM, at 0x1000_0000) from their contents. Registers, memory and CSRs cannot be written (the debugger has no
-// path that changes a part's state while the clock runs), and the template has no CSRs yet.
+// (DMEM, at 0x1000_0000) from their contents. Memory is written into those parts' contents (the runner goes on from
+// the changed lists); registers and CSRs cannot be written (the debugger has no path into a register part's state),
+// and the template's CSRs are not read.
 //
 // A step is the debugger's instruction step (stepInstruction: clock levels until the PC changes). Watchpoints work by
 // decoding the instruction at the PC from IMEM and reading its base register, which hands the runner's lists out:
@@ -14,6 +15,7 @@ import { memWord, probeWord } from '../rv32iDebug/read';
 import { stepInstruction } from '../rv32iDebug/run';
 import type { DebugTarget } from '../rv32iDebug/target';
 import { decode } from '../soc/rv32im/isa';
+import { MEM_PAGE_SIZE } from '../parts/shared/ram';
 import { GDB_PC, type GdbAccess, type GdbTarget, type GdbTargetStop } from './target';
 
 const MEM_BYTES = 4 << RV32I_MEM_ADDR_BITS;
@@ -27,20 +29,34 @@ export interface TemplateTargetOptions {
   target: DebugTarget;
   /** The options the runner was resumed with */
   options?: SimulationOptions;
+  /**
+   * After every step: a stop the circuit raised by itself (the program ended), read from the runner's lists; null
+   * while it runs on. Without it a halted processor just keeps its PC
+   */
+  ended?: (components: () => readonly CircuitComponentInstance[]) => GdbTargetStop | null;
 }
 
 export class TemplateGdbTarget implements GdbTarget {
   readonly csrs: readonly number[] = [];
   private readonly runner: ClockRunner;
-  private readonly watched: DebugTarget;
-  private readonly options?: SimulationOptions;
+  private watched: DebugTarget;
+  private options?: SimulationOptions;
+  private readonly ended?: TemplateTargetOptions['ended'];
   /** The runner's lists as last handed out; null after a step */
-  private lists: CircuitComponentInstance[] | null = null;
+  private lists: { components: CircuitComponentInstance[]; wires: ReturnType<ClockRunner['hand']>['wires'] } | null = null;
 
   constructor(opts: TemplateTargetOptions) {
     this.runner = opts.runner;
     this.watched = opts.target;
     this.options = opts.options;
+    this.ended = opts.ended;
+  }
+
+  /** The runner was resumed on other lists (the canvas changed them): forget the ones handed out, bind `target` */
+  refresh(target: DebugTarget, options?: SimulationOptions): void {
+    this.watched = target;
+    this.options = options;
+    this.lists = null;
   }
 
   /** The runner's parts now (handed out once per stop; the runner goes on from them) */
@@ -48,14 +64,16 @@ export class TemplateGdbTarget implements GdbTarget {
     if (!this.lists) {
       const l = this.runner.hand();
       this.runner.resume(l.components, l.wires, this.options);
-      this.lists = l.components;
+      this.lists = l;
     }
-    return this.lists;
+    return this.lists.components;
   }
 
   private pc(): number | null {
     const p = this.watched.pc;
-    return p ? this.runner.outputWord(p.id, p.idx) : null;
+    if (!p) return null;
+    // a runner resumed afresh has no run to read yet: the lists have the value
+    return this.runner.outputWord(p.id, p.idx) ?? probeWord(this.components(), p);
   }
 
   readRegister(n: number): number | null {
@@ -97,8 +115,42 @@ export class TemplateGdbTarget implements GdbTarget {
     return out.length === 0 && length > 0 ? null : Uint8Array.from(out);
   }
 
-  writeMemory(): boolean {
-    return false;
+  /** Writes into IMEM / DMEM's contents (a copy of each page it changes); false when a byte lies outside both */
+  writeMemory(address: number, bytes: Uint8Array): boolean {
+    for (let i = 0; i < bytes.length; i++) if (!this.where(address + i)) return false;
+    if (bytes.length === 0) return true;
+    this.components();
+    const l = this.lists!;
+    const changed = new Map<string, Record<string, number[]>>();
+    const copied = new Set<string>();
+    for (let i = 0; i < bytes.length; i++) {
+      const w = this.where(address + i)!;
+      let pages = changed.get(w.id);
+      if (!pages) {
+        pages = { ...((l.components.find((c) => c.id === w.id)?.state.memPages as Record<string, number[]> | undefined) ?? {}) };
+        changed.set(w.id, pages);
+      }
+      const word = w.offset >>> 2;
+      const key = String(Math.floor(word / MEM_PAGE_SIZE));
+      const pageId = `${w.id}:${key}`;
+      let page = pages[key];
+      if (!copied.has(pageId)) {
+        page = page ? [...page] : new Array<number>(MEM_PAGE_SIZE).fill(0);
+        copied.add(pageId);
+      }
+      const shift = 8 * (w.offset & 3);
+      page[word % MEM_PAGE_SIZE] = ((page[word % MEM_PAGE_SIZE] & ~(0xff << shift)) | (bytes[i] << shift)) >>> 0;
+      pages[key] = page;
+    }
+    // on the compiled kernel the runner takes the new contents as it goes on; else it starts afresh from the lists
+    const states = [...changed].map(([id, pages]) => ({ id, keys: [{ key: 'memPages', was: l.components.find((c) => c.id === id)?.state.memPages, to: pages, force: true }] }));
+    if (this.runner.setStates(states)) this.runner.run();
+    else {
+      const components = l.components.map((c) => (changed.has(c.id) ? { ...c, state: { ...c.state, memPages: changed.get(c.id) } } : c));
+      this.runner.resume(components, l.wires, this.options);
+    }
+    this.lists = null;
+    return true;
   }
 
   nextAccess(): GdbAccess | null {
@@ -118,7 +170,7 @@ export class TemplateGdbTarget implements GdbTarget {
     if (!p) return { kind: 'signal', signal: 5 };
     stepInstruction(this.runner, p, this.pc());
     this.lists = null;
-    return null;
+    return this.ended?.(() => this.components()) ?? null;
   }
 
   halt(): void {}

@@ -13,6 +13,9 @@ import { registerSubcircuit } from '../../src/utils/subcircuitManager';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
 import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
 import { rv32iTemplate } from '../../src/presets/rv32i/template';
+import { rv32iPrivTemplate } from '../../src/presets/rv32i/privTemplate';
+import { assemble } from '../../src/soc/asm/assembler';
+import { rv32imAssembler } from '../../src/soc/rv32im/assembler';
 import { isRv32iReset, rv32iImageFromElf, withRv32iImage, type Rv32iMemoryImage } from '../../src/rv32iProgram/load';
 import { Rv32imCore } from '../../src/soc/rv32im/cpu';
 import { disassembleWord } from '../../src/soc/rv32im/disasm';
@@ -23,6 +26,7 @@ import { memWord, probeWord, readSnapshot } from '../../src/rv32iDebug/read';
 import { SymbolTable, listing } from '../../src/rv32iDebug/symbols';
 import { stepInstruction, watchPc, type BreakWatch } from '../../src/rv32iDebug/run';
 import { MAX_SAVED_BREAKPOINTS, parseBreakpoints, serializeBreakpoints } from '../../src/rv32iDebug/saved';
+import { TemplateProfiler, imemProgram } from '../../src/rv32iDebug/profile';
 
 type C = CircuitComponentInstance;
 interface Compiler {
@@ -132,6 +136,88 @@ setKernelRuns(true);
   const cpu = sk.components.find((c) => c.label === 'CPU' && c.type === 'subcircuit');
   check('skeleton: PC on the CPU IC iAddr', !!cpu && t.pc?.id === cpu.id && findPcProbe(sk.components)?.id === cpu.id, JSON.stringify(t.pc));
   check('skeleton: IMEM and DMEM', t.imem !== null && t.dmem !== null, `${t.imem} ${t.dmem}`);
+}
+
+// ---- 1c. the privileged template: the PC is PCU's fetch PC, so a breakpoint on an interrupt handler stops ----
+{
+  const src = `
+_start:
+  lui s0, 0xF0000
+  la t0, handler
+  csrw mtvec, t0
+  li t1, 60
+  sw t1, 40(s0)              # MTIMECMP = 60
+  sw zero, 44(s0)
+  li t1, 0x80
+  csrw mie, t1
+  csrsi mstatus, 8
+loop:
+  addi a0, a0, 1
+  j loop
+handler:
+  addi a1, a1, 1
+  li t1, -1
+  sw t1, 44(s0)              # no more timer interrupts
+  mret
+`;
+  const asm = assemble(src, rv32imAssembler);
+  if (!asm.ok || !asm.image) throw new Error('priv: assembly failed');
+  const rom = new Uint8Array(RV32I_ROM_BYTES);
+  for (const ch of asm.image.chunks) rom.set(ch.data, ch.address);
+  const romWords = Array.from({ length: 64 }, (_, i) => (rom[4 * i] | (rom[4 * i + 1] << 8) | (rom[4 * i + 2] << 16) | (rom[4 * i + 3] << 24)) >>> 0);
+  const handler = asm.image.symbols.find((x) => x.name === 'handler')!.address >>> 0;
+  const pt = rv32iPrivTemplate(romWords, []);
+  pt.subcircuits.forEach(registerSubcircuit);
+  const start = reset(pt.components, pt.wires);
+  const t = findDebugTarget(start.components);
+  const pcuDef = pt.subcircuits.find((d) => d.ports.some((p) => p.name === 'FPC' && p.type === 'output'));
+  const fpcIdx = pcuDef ? pcuDef.ports.filter((p) => p.type === 'output').findIndex((p) => p.name === 'FPC') : -1;
+  check('priv: PC on the PCU fetch PC', t.pc?.id === 'rv_pcu' && t.pc.idx === fpcIdx && fpcIdx > 0 && findPcProbe(start.components)?.idx === fpcIdx, JSON.stringify(t.pc));
+  const bus = new RefBus(rom, new Uint8Array(RV32I_RAM_BYTES));
+  const core = new Rv32imCore(bus);
+  core.breakpoints.add(handler);
+  const runner = createClockRunner();
+  runner.resume(start.components, start.wires, FAST);
+  const r = runToBreak(runner, { pc: t.pc!, breakpoints: new Set([handler]) }, probeWord(start.components, t.pc), 1000);
+  const n = coreToBreak(core, bus, 1000);
+  check('priv: the circuit stops on the handler entered by the timer', r.hit && r.last === handler, `${r.hit} ${hex(r.last ?? null)}`);
+  check('priv: the core stops there too, after the entry', core.runState === 'breakpoint' && core.pc >>> 0 === handler, `${core.runState} ${hex(core.pc)}`);
+  const at = runner.hand();
+  compare('priv: at the handler', at.components, t, core, bus, n);
+  // a step from there runs the handler's first instruction on both
+  runner.resume(at.components, at.wires, FAST);
+  const st = stepInstruction(runner, t.pc!, handler);
+  core.step();
+  const after = runner.hand();
+  check('priv: step into the handler', st.pc === handler + 4 && core.pc >>> 0 === handler + 4 && readSnapshot(after.components, t).regs[11] === 1, `${hex(st.pc)} ${hex(core.pc)}`);
+  compare('priv: after the step', after.components, t, core, bus, n + 1);
+
+  // the profiler: the PC sampled after every run, as the canvas loop feeds it; an instruction counts once it ran
+  const prof = new TemplateProfiler();
+  prof.setMemory(start.components.find((c) => c.id === t.imem));
+  prof.session.setProgram(imemProgram(asm.image.symbols));
+  check('profile: not recording, nothing fed', (prof.feed(0), prof.session.instructions === 0 && !prof.running));
+  prof.session.start();
+  const pr = createClockRunner();
+  pr.resume(start.components, start.wires, FAST);
+  prof.feed(probeWord(start.components, t.pc));
+  let levels = 0;
+  while (levels < 400) {
+    if (!pr.tick().levelChanged) continue;
+    pr.run();
+    levels++;
+    prof.feed(pr.outputWord(t.pc!.id, t.pc!.idx));
+  }
+  const cycles = pr.outputWord(at.components.find((c) => c.id === t.cycles)!.id, 0);
+  const rows = prof.session.flatProfile();
+  const self = (name: string) => rows.find((r) => r.name === name)?.self ?? 0;
+  check('profile: one count per instruction run (= CYCLES)', prof.session.instructions === cycles && prof.session.profile.total === cycles, `${prof.session.instructions} vs ${cycles}`);
+  check('profile: the handler ran its 4 instructions once', self('handler') === 4, JSON.stringify(rows.map((r) => [r.name, r.self])));
+  check('profile: loop is the hottest', rows[0]?.name === 'loop' && self('loop') > 100);
+  check('profile: the mret seen by the timeline', prof.session.timeline.events.some((e) => e.kind === 'mret'));
+  prof.session.stop();
+  prof.feed(0x40);
+  check('profile: stopped, nothing more', prof.session.instructions === cycles);
 }
 
 // ---- 2. symbols ----

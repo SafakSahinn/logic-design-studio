@@ -11,7 +11,7 @@
     "breakpoint": "{{pc}} adresindeki durak noktasına gelindi",
     "ebreak": "{{pc}} adresinde ebreak (tuzak işleyicisi yok: mtvec ayarlanmadı)",
     "ecall": "Program {{pc}} adresinde ecall çağırdı (a7 = {{a7}}; tuzak işleyicisi yok: mtvec ayarlanmadı)",
-    "interrupt": "Bir kesme geldi ama tuzak işleyicisi yok (mtvec ayarlanmadı)",
+    "interrupt": "{{pc}} öncesinde kesme {{code}} (mcause {{mcause}}) geldi ama tuzak işleyicisi yok (mtvec = 0)",
     "fetchError": "{{pc}} adresinden komut okunamadı",
     "loadError": "{{pc}} adresindeki komut {{address}} adresinden okuyamadı",
     "storeError": "{{pc}} adresindeki komut {{address}} adresine yazamadı",

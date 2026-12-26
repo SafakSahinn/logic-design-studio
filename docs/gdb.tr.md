@@ -68,6 +68,23 @@ Windows için LLVM kurulumu `lldb.exe` ile gelir (örneğin `C:\Program Files\LL
 - Bellek okuma ve yazmaları işlemcinin veri yolundan geçer ama veri yolu izinde görünmez. Salt okunur bir bellek bir
   yazmayı reddedebilir, örneğin gdb'nin `load` komutunu.
 
+## 4b. Tuvaldeki işlemci (RV32I şablonu)
+
+**RV32I hata ayıklayıcı** penceresinde (menüde "RV32I hata ayıklayıcı…") masaüstünde aynı **GDB sunucusu** satırı
+vardır. Hata ayıklayıcının tuvalde bulduğu işlemciye hizmet eder: RV32I şablonu, ayrıcalıklı türevi ya da parçaları
+pencerede etiketlenmiş veya bağlanmış kendi işlemciniz (en az bir PC ve bir IMEM).
+
+- gdb'den gelen bir paket tuvalin saatini duraklatır. Sunucu devrenin bir kopyasını çalıştırır ve her duruştan,
+  adımdan ya da bellek yazımından sonra, `continue` sırasında da saniyede birkaç kez tuvalde gösterir. gdb devam
+  ederken devreyi tuvalde çalıştırır ya da düzenlerseniz devam durur (gdb SIGINT bildirir) ve hata ayıklayıcı
+  tuvalden sürer.
+- Bellek: IMEM 0x0000_0000'da, DMEM 0x1000_0000'da. Yazımlar belleklerin içeriğine gider (gdb'nin `load` komutu
+  çalışır); yazmaçlara, pc'ye ve CSR'lere yazılamaz, CSR'ler okunmaz.
+- Programın sonu bildirilir: EXIT'e yazım çıkış kodu ile bir çıkış, işleyicisi olmayan bir tuzak (mtvec = 0) SIGTRAP
+  (ecall, ebreak, kesme) ya da SIGILL (geçersiz komut) olarak.
+- Ayrıcalıklı şablonda pc, PCU'nun getirme PC'sidir (FPC); bu yüzden bir kesme işleyicisindeki kesme noktası
+  işleyicinin ilk komutundan önce durur (RV32IM parçasının çekirdeği de orada durur).
+
 ## 5. Protokol desteği (araç yazanlar için)
 
 Sunucunun protokol tarafı `src/gdb/stub.ts` içindedir. Şunları destekler: `qSupported` (PacketSize=4000,

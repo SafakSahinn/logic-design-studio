@@ -2,7 +2,8 @@
 // Continue / Pause / Step / Reset, the PC and the cycle counter, the disassembly around the PC with the program's
 // symbols (a click on a line sets or clears a breakpoint), the registers by ABI name (the ones the last run or step
 // changed are marked), the breakpoints (added by symbol or address), a memory view, the TTY output and the bindings
-// of a processor of one's own (C-5d). F5 continues or pauses, F10 steps.
+// of a processor of one's own (C-5d), a Profile button and, on the desktop, the GDB server (v4 F1). F5 continues or
+// pauses, F10 steps.
 //
 // The window only reads the components the canvas hands it; every action goes to the caller (CircuitSimulator),
 // which owns the run loop and the breakpoints. While the simulation runs, the window reads the circuit a few times a
@@ -10,13 +11,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { Bug, Pause, Play, RotateCcw, StepForward, Trash2, X } from 'lucide-react';
+import { BarChart3, Bug, Pause, Play, RotateCcw, StepForward, Trash2, X } from 'lucide-react';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { RV32I_RAM_BASE, RV32I_MEM_ADDR_BITS } from '../../presets/rv32i/memoryMap';
 import { RV32I_DEBUG_NAMESPACE } from '../index';
 import { ABI_NAMES, debuggable, findDebugTarget, type DebugRole, type DebugTarget } from '../target';
 import { memWord, readSnapshot, type DebugSnapshot } from '../read';
 import { SymbolTable, listing } from '../symbols';
+import { getLdsGdb } from '../../gdb/net';
+import { CanvasGdbRow } from './GdbRow';
 
 type C = CircuitComponentInstance;
 
@@ -52,6 +55,10 @@ export interface DebuggerWindowProps {
   onClearBreakpoints(): void;
   /** Gives part `id` a role (null: none), so a processor of one's own binds */
   onSetRole(id: string, role: DebugRole | null): void;
+  /** The profiler records (the run loop samples the PC) */
+  profiling?: boolean;
+  /** Opens the Profile window */
+  onProfile?(): void;
   onClose(): void;
 }
 
@@ -216,6 +223,12 @@ export function DebuggerWindow(props: DebuggerWindowProps): ReactNode {
         <button {...hook('reset')} className={btn} onClick={props.onReset} title={t('run.resetTitle')}>
           <RotateCcw className="w-3.5 h-3.5" /> {t('run.reset')}
         </button>
+        {props.onProfile && (
+          <button {...hook('profile')} className={btn} onClick={props.onProfile} title={t('profile.title')}>
+            <BarChart3 className="w-3.5 h-3.5" /> {t('profile.open')}
+            {props.profiling && <span {...hook('profiling')} className={c.err}>●</span>}
+          </button>
+        )}
         <span className="flex-1" />
         <span className="text-xs font-mono">
           {t('pc')} <strong {...hook('pc')}>{hex8(pc)}</strong>
@@ -225,6 +238,12 @@ export function DebuggerWindow(props: DebuggerWindowProps): ReactNode {
           {t('cycles')} <strong {...hook('cycles')}>{snap.cycles ?? '-'}</strong>
         </span>
       </div>
+
+      {getLdsGdb() && (
+        <div className={`px-3 py-1.5 border-b ${c.box}`}>
+          <CanvasGdbRow dark={props.dark} />
+        </div>
+      )}
 
       <div className="flex-1 min-h-0 flex">
         {/* listing */}

@@ -184,6 +184,8 @@
     "exit": "Program bitti, çıkış kodu {{code}}",
     "ecall": "Program ECALL komutunda durdu",
     "ebreak": "Program EBREAK komutunda durdu",
+    "illegal": "Program durdu: {{pc}} adresinde geçersiz komut {{word}}, tuzak işleyicisi yok (mtvec = 0)",
+    "interrupt": "Program durdu: {{pc}} öncesinde kesme {{code}} (mcause {{mcause}}), tuzak işleyicisi yok (mtvec = 0)",
     "tip": "RV32I işlemcisi durdu; programı yeniden çalıştırmak için RESET'e basın"
   },
   "samples": {
@@ -196,6 +198,7 @@
     "tileSpriteMark": "karo ve sprite",
     "allChipsMark": "tüm çipler",
     "colorBlocksMark": "Renkli Bloklar",
+    "privMark": "CSR",
     "privUartMark": "CSR + UART",
     "confirm": "Dosyaların \"{{name}}\" ile değiştirilsin mi? Onlardaki değişikliklerin kaybolur (saklamak için önce diske kaydet).",
     "replace": "Değiştir",
@@ -207,6 +210,7 @@
     "loadedTileSprite": "\"{{name}}\" örneği yüklendi: RV32I + Karo ve Sprite devresini ister (Hazır Devreler, İşlemci)",
     "loadedAllChips": "\"{{name}}\" örneği yüklendi: RV32I Konsol + Tüm Çipler devresini ister (Hazır Devreler, İşlemci)",
     "loadedColorBlocks": "\"{{name}}\" örneği yüklendi: Renkli Bloklar devresini ister (Hazır Devreler, İşlemci)",
+    "loadedPriv": "\"{{name}}\" örneği derleme hedefiyle birlikte yüklendi: RV32I + CSR / Kesmeler devresini ister (Hazır Devreler, İşlemci)",
     "loadedPrivUart": "\"{{name}}\" örneği derleme hedefiyle birlikte yüklendi: RV32I + CSR / Kesmeler + UART Terminal devresini ister (Hazır Devreler, İşlemci)",
     "loadedBrick": "\"{{name}}\" örneği yüklendi: \"Tuğla Oyunu {{step}}/6\" devresi gerekir (Hazır Devreler, İşlemci)",
     "brickMark": "Tuğla Oyunu",
@@ -253,6 +257,14 @@
     "miniRtos": {
       "name": "Mini İşletim Sistemi",
       "description": "İşbirlikçi bir zamanlayıcı, UART üzerindeki bir kabuğu (görev listesi, bellek, görev sonlandırma ve başlatma, yankı, çalışma süresi) bir sayaç, yanıp sönen haneler, saniyeler ve asal sayı arayan bir görevle yan yana çalıştırır"
+    },
+    "timerIrq": {
+      "name": "Zamanlayıcı kesmesi",
+      "description": "Makine zamanlayıcısı programı her 2000 çevrimde bir keser; işleyici tıkları sayar, main çalışmayı sürdürür ve her tıkı yazar"
+    },
+    "traps": {
+      "name": "Tuzaklar",
+      "description": "Sistem çağrısı olarak ECALL, EBREAK ve geçersiz bir komut, mcause ile mepc'yi okuyup onları atlayan bir tuzak işleyicisinde yakalanır"
     },
     "preemptiveRtos": {
       "name": "Kesintili İşletim Sistemi",

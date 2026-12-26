@@ -8,10 +8,14 @@
 import type { ClockRunner } from '../utils/circuitEngine';
 import type { DebugProbe } from './target';
 
-/** What the run loop watches: the PC's probe (a top-level output) and the breakpoint addresses */
+/**
+ * What the run loop watches: the PC's probe (a top-level output) and the breakpoint addresses; `sample` gets the PC
+ * after every run while the profiler records (profile.ts)
+ */
 export interface BreakWatch {
   pc: DebugProbe;
   breakpoints: ReadonlySet<number>;
+  sample?: (pc: number | null) => void;
 }
 
 /**
