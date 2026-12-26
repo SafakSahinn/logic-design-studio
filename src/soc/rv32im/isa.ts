@@ -1,5 +1,5 @@
 // RV32IM instruction formats, decoder and register/CSR names (Aşama 6f). Follows the RISC-V unprivileged spec
-// (RV32I + M + Zicsr, FENCE) and the machine-mode part of the privileged spec (MRET, WFI). The
+// (RV32I + M + Zicsr, FENCE, Zifencei's FENCE.I) and the machine-mode part of the privileged spec (MRET, WFI). The
 // Rv32im covers the same set; where it is incomplete (all valid encodings, reserved fields) the spec decides.
 
 /** ABI register names, as objdump shows them */
@@ -69,7 +69,7 @@ export type Op =
   | 'addi' | 'slti' | 'sltiu' | 'xori' | 'ori' | 'andi' | 'slli' | 'srli' | 'srai'
   | 'add' | 'sub' | 'sll' | 'slt' | 'sltu' | 'xor' | 'srl' | 'sra' | 'or' | 'and'
   | 'mul' | 'mulh' | 'mulhsu' | 'mulhu' | 'div' | 'divu' | 'rem' | 'remu'
-  | 'fence' | 'fence.tso' | 'ecall' | 'ebreak' | 'mret' | 'wfi'
+  | 'fence' | 'fence.tso' | 'fence.i' | 'ecall' | 'ebreak' | 'mret' | 'wfi'
   | 'csrrw' | 'csrrs' | 'csrrc' | 'csrrwi' | 'csrrsi' | 'csrrci';
 
 export interface Decoded {
@@ -145,7 +145,9 @@ export function decode(word: number): Decoded | null {
       return null;
     }
     case OPC.MISC_MEM: {
-      if (f3 !== 0) return null; // FENCE.I (Zifencei) is not part of RV32IM
+      // FENCE.I (Zifencei, LDS-M profile §2): its imm, rs1 and rd are reserved and ignored, as the spec asks
+      if (f3 === 1) return d('fence.i');
+      if (f3 !== 0) return null;
       const fm = (w >>> 28) & 0xf;
       const pred = (w >>> 24) & 0xf;
       const succ = (w >>> 20) & 0xf;

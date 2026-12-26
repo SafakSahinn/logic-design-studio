@@ -83,6 +83,7 @@ export function formatDecoded(d: Decoded, pc: number): string {
       if (d.pred === 0xf && d.succ === 0xf) return 'fence';
       return line('fence', `${fenceSetText(d.pred)}, ${fenceSetText(d.succ)}`);
     case 'fence.tso':
+    case 'fence.i':
     case 'ecall':
     case 'ebreak':
     case 'mret':
@@ -123,5 +124,7 @@ export function disassembleWord(word: number, pc: number): string | null {
   if (d.op === 'fence' && (word >>> 0) !== ((((d.pred ?? 0) << 24) | ((d.succ ?? 0) << 20) | 0x0f) >>> 0)) {
     return `.word 0x${(word >>> 0).toString(16).padStart(8, '0')}`;
   }
+  // likewise a FENCE.I with its reserved fields set
+  if (d.op === 'fence.i' && (word >>> 0) !== 0x0000100f) return `.word 0x${(word >>> 0).toString(16).padStart(8, '0')}`;
   return formatDecoded(d, pc);
 }

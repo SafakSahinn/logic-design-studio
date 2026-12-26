@@ -101,6 +101,12 @@ const SAMPLES: Sample[] = [
     tty: 'order ABCABCABC\nsleep ok wrap 1 wake 123\nkill ok s\nstack ok deep ready ready run\nswitches many, 0 failed\n',
     cyclesFrom: 0xffff0000,
   },
+  {
+    file: 'timer.c',
+    exit: 0,
+    tty: 'ticks 3 soft 1 other 0\ntime ok, late ok\ntime csr ok\n',
+    targets: ['t', 't-m'],
+  },
 ];
 
 // sort.c: the same values its generator makes, sorted

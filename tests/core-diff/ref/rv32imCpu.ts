@@ -1,5 +1,7 @@
 // Reference copy for tests/core-diff: the core as it was before the speed work (commit 3cd940e), imports adjusted only.
-// Do not change it: the fast core in src/soc must keep behaving exactly like this.
+// Do not change it: the fast core in src/soc must keep behaving exactly like this. Changed since by the LDS-M
+// profile (v4) only: FENCE.I is a no-op (it decodes now); the halt rule "mtvec = 0" comes from the shared CsrFile;
+// mcycle counts at the end of the instruction (csr.endCycle()), so an instruction reads the cycles before it.
 // RV32IM processor core (Aşama 6f): one instruction per clock edge,
 // instruction fetch and data accesses as transactions on the SoC bus, a trace of the last instructions,
 // breakpoints and run / stop / breakpoint / error states.
@@ -188,8 +190,12 @@ export class Rv32imCore {
   }
 
   private execute(): void {
+    this.executeOne();
+    this.csr.endCycle();
+  }
+
+  private executeOne(): void {
     const c = this.csr;
-    c.cycles++;
     this.lastWritten = -1;
 
     // interrupts are taken before the fetch; mip.MEIP comes from the PLIC
@@ -408,6 +414,7 @@ export class Rv32imCore {
         break;
       case 'fence':
       case 'fence.tso':
+      case 'fence.i': // v4 (LDS-M profile): FENCE.I decodes now; the reference runs it as the no-op it is here
       case 'wfi':
         break; // one hart, no caches; wfi may be a no-op
       case 'ecall':
