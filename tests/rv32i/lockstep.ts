@@ -279,15 +279,27 @@ function build(name: string, source: string): Program {
 let failed = 0;
 const lines: string[] = [];
 
-function lockstep(name: string, source: string, maxCycles = 20000) {
+/**
+ * Hook for the privileged template variant (v4 phase B, LDS-M profile): `template` builds another template from the
+ * same images (default rv32iTemplate), `timer` attaches the reference bus's MTIME / MTIMECMP / MSIP device
+ * (refBus.ts, 0xF000_0020..30) to the reference core, so a program with timer interrupts runs on both sides with
+ * MTIME = the cycle count. Today's cases use neither.
+ */
+interface LockstepOptions {
+  template?: (romWords: number[], ramWords: number[]) => ReturnType<typeof rv32iTemplate>;
+  timer?: boolean;
+}
+
+function lockstep(name: string, source: string, maxCycles = 20000, options: LockstepOptions = {}) {
   const p = build(name, source);
-  const t = rv32iTemplate(p.romWords, p.ramWords);
+  const t = (options.template ?? rv32iTemplate)(p.romWords, p.ramWords);
   t.subcircuits.forEach(registerSubcircuit);
   const errors: string[] = [];
   if (!KernelEngine.compile(t.components, t.wires)) errors.push('not compiled for the kernel');
 
   const bus = new RefBus(p.rom, p.ram);
   const core = new Rv32imCore(bus);
+  if (options.timer) core.attachTimer(bus.timer);
   core.toggleRun();
 
   setKernelRuns(true);
