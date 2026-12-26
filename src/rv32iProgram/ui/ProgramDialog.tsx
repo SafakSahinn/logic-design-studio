@@ -67,6 +67,7 @@ import {
   type Rv32iSourcesShown,
 } from '../../tools/rv32iSources';
 import { useToolDownloadConsent } from '../../tools/useToolDownloadConsent';
+import { setLastCompiledElf } from '../lastElf';
 import {
   RV32I_DEFAULT_OPTIMIZATION,
   RV32I_PROGRAM_LIMITS,
@@ -318,6 +319,8 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
       if (runningRef.current !== controller) return;
       if (controller.signal.aborted && r.error?.kind !== 'cancelled') return;
       setResult(r);
+      // other parts can load it too (the OS machine's window)
+      if (r.ok && r.elf) setLastCompiledElf(r.elf, elfFileName(props.circuitName));
       setCompiled(Object.fromEntries(now.files.map((f) => [f.name, f.text])));
       const done = summary(r);
       const loaded = r.ok && r.elf && canLoad && loadAfterCompile ? loadElf(r.elf) : null;

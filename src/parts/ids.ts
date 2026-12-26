@@ -11,6 +11,8 @@ export const PART_IDS = ['blifCircuit', 'vhdlEntity', 'verilogEntity', 'tclGener
   // UART and Terminal (serial monitor)
   'uart',
   'terminal',
+  // The OS machine (v4 phase C)
+  'osMachine',
 ] as const;
 
 // Compact variants of the most used parts (src/parts/shared/compactVariant.ts), each listed after its base part

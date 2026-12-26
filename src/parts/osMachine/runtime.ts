@@ -1,0 +1,219 @@
+// Run-time side of the OS machine part: one machine (src/soc/osMachine) and its runner per component id, outside the
+// circuit, with the terminal screen its console writes to. The machine runs on the page's thread in time slices
+// (OsRunner: at most `sliceMs` at a time, about `duty` of the time), not on the circuit's clock: it is not wired to
+// the circuit, and its window, the GDB stub and the registers view read it synchronously (see
+// docs/design/os-machine.md for why not the simulation worker).
+//
+// A change of the ROM / RAM sizes builds a new machine (the program is loaded into it again); a change of the
+// timebase applies at once. A machine whose part left the circuit pauses (syncRun); it is dropped beyond CACHE_LIMIT.
+import { EM_RISCV, ElfError, SOC_NAMESPACE, programFromElf, readElf, type ProgramImage } from '../../soc';
+import { OsMachine, OsRunner, PROFILE_T, type OsRunnerHost } from '../../soc/osMachine';
+import i18n from '../../i18n';
+import { termBlank, termFeed, type TermOptions, type TermScreen } from '../../terminal/screen';
+import type { CircuitComponentInstance } from '../../types/circuit';
+import { trim } from '../shared/socRuntime';
+import { SCREEN_COLS, SCREEN_ROWS, machineState, type OsMachinePartState } from './model';
+import { hex, t } from './text';
+
+const CACHE_LIMIT = 16;
+/** The console's screen options: LF starts a new line (as the toolchain's '\n'), Backspace erases */
+const TERM_OPTIONS: TermOptions = { lineEnd: 'lf', bsErase: true, scrollback: 1000 };
+/** Console bytes kept for one screen update at most (more than the screen and its scrollback hold) */
+const PENDING_LIMIT = 128 * 1024;
+/** How often the windows and the body hear of console output and status changes */
+const NOTIFY_MS = 50;
+
+export interface MachineRuntime {
+  key: string;
+  machine: OsMachine;
+  runner: OsRunner;
+  /** The console's screen (the window and the body draw it) */
+  screen: TermScreen;
+  /** The loaded program and its file name */
+  image: ProgramImage | null;
+  programName: string | null;
+  /** Bumped on every change the windows show */
+  version: number;
+  config: string;
+  pending: number[];
+}
+
+const runtimes = new Map<string, MachineRuntime>();
+const listeners = new Set<() => void>();
+let version = 0;
+let notifyTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** The page's scheduler: a zero delay through a MessageChannel (setTimeout(0) is clamped to 4 ms when nested) */
+let channel: MessageChannel | null = null;
+const soon: (() => void)[] = [];
+const pageHost: OsRunnerHost = {
+  now: () => performance.now(),
+  schedule(fn, ms) {
+    if (ms <= 0 && typeof MessageChannel !== 'undefined') {
+      if (!channel) {
+        channel = new MessageChannel();
+        channel.port1.onmessage = () => soon.shift()?.();
+      }
+      let live = true;
+      soon.push(() => {
+        if (live) fn();
+      });
+      channel.port2.postMessage(0);
+      return () => {
+        live = false;
+      };
+    }
+    const id = setTimeout(fn, Math.max(0, ms));
+    return () => clearTimeout(id);
+  },
+};
+
+function flush(): void {
+  notifyTimer = null;
+  for (const rt of runtimes.values()) {
+    if (rt.pending.length === 0) continue;
+    rt.screen = termFeed(rt.screen, rt.pending, TERM_OPTIONS);
+    rt.pending = [];
+    rt.version++;
+  }
+  version++;
+  for (const l of listeners) l();
+}
+
+/** Tells the windows and bodies soon (at most every NOTIFY_MS) */
+export function notifyMachines(): void {
+  if (notifyTimer === null) notifyTimer = setTimeout(flush, NOTIFY_MS);
+}
+
+export function subscribeMachines(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+
+/** Changes whenever a machine changed (for useSyncExternalStore) */
+export const machinesVersion = (): number => version;
+
+const configOf = (s: OsMachinePartState) => `${s.profile}:${s.romBytes}:${s.ramBytes}`;
+
+function build(rt: Pick<MachineRuntime, 'pending'>, s: OsMachinePartState): OsMachine {
+  const m = new OsMachine({ profile: PROFILE_T, romBytes: s.romBytes, ramBytes: s.ramBytes, timebaseHz: s.timebaseHz });
+  m.onOutput = (b) => {
+    rt.pending.push(b);
+    if (rt.pending.length > PENDING_LIMIT) rt.pending.splice(0, rt.pending.length - PENDING_LIMIT / 2);
+    notifyMachines();
+  };
+  return m;
+}
+
+function newRunner(rt: MachineRuntime): OsRunner {
+  const r = new OsRunner(rt.machine, pageHost);
+  r.onChange = () => {
+    rt.version++;
+    notifyMachines();
+  };
+  return r;
+}
+
+/** The part's machine, made on first use, brought in line with the part's attributes */
+export function machineRuntime(comp: CircuitComponentInstance): MachineRuntime {
+  const s = machineState(comp);
+  let rt = runtimes.get(comp.id);
+  if (!rt) {
+    const holder = { key: comp.id, screen: termBlank(SCREEN_COLS, SCREEN_ROWS), image: null, programName: null, version: 0, config: configOf(s), pending: [] } as unknown as MachineRuntime;
+    holder.machine = build(holder, s);
+    holder.runner = newRunner(holder);
+    rt = holder;
+    runtimes.set(comp.id, rt);
+    const before = [...runtimes.values()];
+    trim(runtimes, (k) => k === comp.id, CACHE_LIMIT);
+    for (const r of before) if (runtimes.get(r.key) !== r) r.runner.dispose();
+    return rt;
+  }
+  configure(rt, s);
+  return rt;
+}
+
+/** The part's machine when one exists (drawing) */
+export function peekMachine(key: string): MachineRuntime | undefined {
+  return runtimes.get(key);
+}
+
+function configure(rt: MachineRuntime, s: OsMachinePartState): void {
+  const config = configOf(s);
+  if (config !== rt.config) {
+    rt.runner.dispose();
+    rt.config = config;
+    rt.machine = build(rt, s);
+    rt.runner = newRunner(rt);
+    if (rt.image && !rt.machine.load(rt.image).ok) {
+      rt.image = null;
+      rt.programName = null;
+    }
+    rt.version++;
+    notifyMachines();
+  }
+  if (rt.machine.timebaseHz !== s.timebaseHz) {
+    const running = rt.runner.status === 'running' || rt.runner.status === 'waiting';
+    if (running) rt.runner.pause();
+    rt.machine.setTimebase(s.timebaseHz);
+    if (running) rt.runner.start();
+    rt.version++;
+    notifyMachines();
+  }
+}
+
+/** Parts no longer in the circuit: their machines pause (they keep their state; Start goes on) */
+export function syncMachines(comps: readonly CircuitComponentInstance[]): void {
+  const here = new Set(comps.map((c) => c.id));
+  for (const c of comps) {
+    const rt = runtimes.get(c.id);
+    if (rt) configure(rt, machineState(c));
+  }
+  for (const [key, rt] of runtimes) if (!here.has(key) && (rt.runner.status === 'running' || rt.runner.status === 'waiting')) rt.runner.pause();
+}
+
+export type LoadOutcome = { ok: boolean; message: string };
+
+const socText = (key: string, args: Record<string, unknown> = {}) => i18n.t(`${SOC_NAMESPACE}:${key}`, args);
+
+/** Loads an RV32 ELF into the machine (paused at its entry point) */
+export function loadElf(rt: MachineRuntime, bytes: Uint8Array, name: string): LoadOutcome {
+  let image: ProgramImage;
+  try {
+    image = programFromElf(readElf(bytes, { machine: EM_RISCV, littleEndian: true }));
+  } catch (e) {
+    if (e instanceof ElfError) return { ok: false, message: socText(`elf.error.${e.code}`, e.args) };
+    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  }
+  rt.runner.pause();
+  const r = rt.machine.load(image);
+  if (!r.ok) return { ok: false, message: t(`load.${r.reason}`, { address: hex(r.address) }) };
+  rt.runner.reset();
+  rt.image = image;
+  rt.programName = name;
+  rt.version++;
+  notifyMachines();
+  return { ok: true, message: t('load.done', { name, bytes: r.bytes, entry: hex(image.entry) }) };
+}
+
+/** Bytes typed into the console */
+export function typeInto(rt: MachineRuntime, bytes: readonly number[]): void {
+  if (bytes.length === 0) return;
+  rt.runner.type(bytes);
+  rt.version++;
+  notifyMachines();
+}
+
+/** Clears the console's screen (not the program's state) */
+export function clearScreen(rt: MachineRuntime): void {
+  rt.pending = [];
+  rt.screen = termBlank(SCREEN_COLS, SCREEN_ROWS);
+  rt.version++;
+  notifyMachines();
+}
+
+/** Test hook */
+export function resetMachineRuntimeForTests(): void {
+  for (const rt of runtimes.values()) rt.runner.dispose();
+  runtimes.clear();
+}

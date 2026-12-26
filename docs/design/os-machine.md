@@ -1,0 +1,154 @@
+# The OS machine (v4 phase C, track C1)
+
+Status: implemented for profile T. Background: [v4-os-platform.md](v4-os-platform.md) §3.1, the profile:
+[lds-m-profile.md](lds-m-profile.md) (§1 decision 2: the fast-core platform is a new part; the RV32IM part stays the
+teaching part; wiring the machine to other parts comes later).
+
+## 1. What it is
+
+One part, **OS machine** (`src/parts/osMachine`), that holds a whole computer in one behavioural model
+(`src/soc/osMachine`): `Rv32imCore` (RV32IM + Zicsr + Zifencei, M mode), a flat ROM and RAM, the machine timer
+(`Rv32imClint`), the PLIC (`Rv32imPlic`) and a UART to a terminal of its own. It has no pins and does not run on the
+circuit's clock: its window starts it, and it runs as fast as the computer allows.
+
+| File | What |
+| --- | --- |
+| `src/soc/osMachine/device.ts` | the device interface (`OsDevice`), the machine context devices get (`OsMachineContext`), the memory map types (`OsRegion`, `OsMemoryMap`, `OsProfile`) |
+| `src/soc/osMachine/machine.ts` | `OsMachine`: the bus, program loading, reset, the console, the timebase, `run(n)` |
+| `src/soc/osMachine/profileT.ts` | `PROFILE_T`: the template-compatible map and its devices (MMIO registers, LDS UART, empty expansion slots) |
+| `src/soc/osMachine/runner.ts` | `OsRunner`: the free run in time slices, WFI sleep, real-time MTIME, the speed readout, a gate for the GDB stub |
+| `src/soc/osMachine/gdbTarget.ts` | the GDB stub's target on the machine (track C3's `Rv32imGdbTarget` plus a free run on the runner) |
+| `src/parts/osMachine/` | the part: state, run-time objects, body, window, attribute row, GDB server, locales (en, tr) |
+| `tests/os-machine/` | `npm run test:os-machine` |
+
+## 2. The bus
+
+`OsMachine.transact(t)` routes the core's transactions:
+
+1. **RAM**, then **ROM**: one `ArrayBuffer` each, with `Uint8Array` / `Uint16Array` / `Uint32Array` views; a hit is one
+   unsigned compare and one typed-array access, no lookup and no call into a device. The core traps misaligned
+   accesses before they reach the bus, so every access is naturally aligned. The program may not store to the ROM
+   (`readOnlyAccess`, a store access fault); hidden transactions (the loader, the debugger, gdb's `load`) may.
+2. The **device table**, in order: the first device whose `[startAddress(), startAddress() + sizeInBytes())` holds the
+   address handles it (earlier entries win where ranges overlap). After every device access the machine samples the
+   devices' interrupt lines into the PLIC and sets `mip.MEIP` from it.
+3. Nothing there: `noResponse`, which the core takes as an access fault (cause 1, 5 or 7).
+
+The core still makes one `SocTransaction` per fetch and access (its bus port is the only memory interface it has).
+Measured: pooling that object instead of allocating it changes nothing (22.4 / 23.1 against 22.9 / 18.7 MIPS, noise), so
+the per-instruction cost is in the core itself, not in the bus. A faster path needs a core change (§7).
+
+## 3. The device interface
+
+```ts
+interface OsDevice extends SocSlave {      // src/soc/bus/bus.ts: key, name(), startAddress(), sizeInBytes(), canHandle(t), handle(t)
+  reset?(): void;                          // machine reset
+  readonly irqSource?: number;             // PLIC source (1-based) its interrupt line drives
+  irqLevel?(): boolean;                    // the line's level now
+}
+```
+
+- `handle(t)` sets `t.readData` for a load or `t.error` (a `SocBusError`) to make the access fault; `t.access` is the
+  width (1 byte, 2 half word, 3 word), `t.isWrite` / `t.writeData` the store.
+- `t.hidden` marks the loader / a debugger: a device must not have side effects for it (a hidden load of a FIFO's data
+  register must not pop it; the LDS UART returns 0).
+- The existing slaves fit as they are: `Rv32imClint` and `Rv32imPlic` are in profile T's table unchanged. A 16550 UART
+  written as a `SocSlave` with `irqSource` / `irqLevel` plugs in the same way.
+
+What a profile's devices get from the machine (`OsMachineContext`): the timer and the PLIC (made by the machine in the
+profile's layout and base), the console (`output(byte)`, `inputReady()`, `takeInput()`, `inputPending()`), `exit(code)`
+(the core stops after the instruction; the window shows the code; gdb gets `W`), `setOut(value)` and `cycles()`.
+
+## 4. Memory maps
+
+```ts
+interface OsProfile {
+  id: string;                                    // saved with the part: 'T' (later 'V')
+  rom: OsRegion | null;                          // null: no ROM
+  ram: OsRegion;                                 // { base, defaultBytes, maxBytes, writable }
+  timer: { layout: TimerLayout; base: number };  // 'lds-t' (profile T) or 'clint' (profile V)
+  plic: { base: number; sources: number };
+  build(ctx: OsMachineContext): OsMemoryMap;     // { devices: OsDevice[] (routing order), resetVector }
+}
+```
+
+The machine sizes the ROM / RAM from the part (rounded up to 4 KB, clamped to `maxBytes`) and routes them before the
+table, so a profile lists only devices; it maps `ctx.timer` and `ctx.plic` where it wants them.
+
+**Profile T** (`PROFILE_T`, lds-m-profile.md §7): ROM at 0 (64 KB default, up to 1 MB), RAM at 0x1000_0000 (64 KB,
+up to 64 MB), then the table:
+
+| Range | Device |
+| --- | --- |
+| 0xF000_0020 - 0xF000_0033 | timer / MSIP (`Rv32imClint`, layout `lds-t`: MTIME +00, MTIMECMP +08, MSIP +10) |
+| 0xF000_0000 - 0xF000_0FFF | MMIO registers: +00 OUT, +04 TTY (to the console), +08 SWITCHES (0), +0C CYCLES, +10 EXIT; the rest read 0 |
+| 0xF000_1000 - 0xF000_11FF | LDS UART, expansion slot 0: +0 DATA, +4 STATUS (RXAV, TXRDY), as `RV32I_UART`; its receive line is PLIC source 1 |
+| 0xF000_1200 - 0xF000_1FFF | the empty expansion slots: loads read 0, stores are ignored |
+| 0x0C00_0000 + 4 MB | PLIC (8 sources) |
+
+Differences from the template, all invisible to profile programs: sending on the UART takes no time (TXRDY is always
+set, TXBUSY never), the RX FIFO is the console's input queue, the UART's receive line reaches the PLIC (the template has
+no interrupt controller), and addresses the template does not decode (0xF000_2000 and up, between the memories) fault
+instead of mirroring.
+
+**CYCLES** reads MTIME's low word: on the instruction timebase that is the instruction cycles, as on the template; on a
+real-time timebase it counts at that rate, so a program that paces itself by CYCLES (`lds_task.h`, `LDS_TASK_HZ` 10000)
+keeps real time with the 10 kHz timebase.
+
+**Profile V** (later, track D2): `rom: null`, RAM at 0x8000_0000, `timer: { layout: 'clint', base: 0x0200_0000 }`,
+the PLIC at 0x0C00_0000, a table of the test / power-off device at 0x0010_0000 and the 16550 at 0x1000_0000
+(`irqSource` 10 as on QEMU virt). The part saves `profile` in its state already (always 'T' now): a profile select in
+the attribute panel and `machineState` accepting 'V' are what the part needs.
+
+## 5. Running
+
+`OsRunner` (`runner.ts`) runs the machine in **time slices**: batches of `core.run(n)` (8192 instructions, 1024 on a
+real-time timebase) until `sliceMs` (12) have passed, then a rest so that the run takes about `duty` (0.7) of the
+time, then the next slice. Start / pause / step / reset, a speed readout (MIPS over the last second), and `type(bytes)`
+for the console.
+
+- **Timebase** (the part's attribute): 0 = instruction cycles (the core adds 1 to MTIME per instruction, every run is
+  the same, as on the template), or 10 kHz / 100 kHz / 1 MHz / 10 MHz of real time: before each batch the runner sets
+  MTIME from the clock (`anchorTicks + elapsed * hz`), so a timer interrupt comes within one batch of its time
+  (about 50 µs at 20 MIPS). Paused, time stands still. Software reads the rate as `LDS_TIMEBASE_HZ` /
+  `configCPU_CLOCK_HZ`, which the program must be built with (the machine has no register for it).
+- **WFI**: `core.run` returns `wfi-idle` when a WFI ran with no enabled interrupt pending. On the instruction timebase
+  the runner sets MTIME to the timer's deadline at once (the sleep costs no instructions); without a deadline it waits
+  for input. On a real-time timebase it sleeps until the deadline (at most 100 ms, then looks again). A typed byte
+  wakes it (the UART's receive line through the PLIC). The program cannot tell the sleep from a no-op WFI.
+- **Gate**: while `runner.gate` is set it is asked before every instruction; true stops the run there (the GDB stub's
+  breakpoints and watchpoints, so a continue runs at the machine's speed less the check).
+
+**Where it runs: the page's thread**, in those slices, not the simulation worker. Reasons: the simulation worker is
+optional (a preference, off by default) and runs a copy of the circuit only while the circuit's clock runs, posting the
+circuit's lists back; the OS machine is not wired to the circuit and must run whether the circuit runs or not. Its
+window, the registers view and the GDB stub (whose `GdbTarget` interface is synchronous) read and change the machine
+directly. Slices of 12 ms with rests keep the page at its frame rate. The model (`src/soc/osMachine`) has no DOM and
+takes its clock and scheduler from an `OsRunnerHost`, so a dedicated worker per machine is a later option (it would need
+the window, the registers and the GDB bytes over messages).
+
+## 6. The part
+
+- **Body** (420 x 300): the name, the map and sizes, the status line (running at n MIPS, asleep in WFI, paused, the
+  exit code, or why the core stopped) and an 80 x 24 copy of the console. The body follows the machine on its own
+  (a subscription), so the canvas does not simulate the circuit for it.
+- **Attributes**: ROM size, RAM size (a change builds a new machine and loads the program again), timebase (applies at
+  once), memory map (profile T), the machine row (open the window, start / pause, reset), status.
+- **Window** (double-click, or "Open window"): a floating window, the canvas stays usable. The terminal (keys typed on
+  the screen go to the UART at once; the input line sends a line and CR; paste; clear), Start / Pause, Step, Reset,
+  Load ELF (a file, or the program window's last compiled ELF: `src/rv32iProgram/lastElf.ts`), the timebase, the
+  speed, the registers (x0-x31 with ABI names, pc, mstatus, mie, mip, mtvec, mepc, mcause, mtval, mscratch, MTIME,
+  MTIMECMP, instret, OUT), and the GDB server row (desktop only, as the RV32IM part's).
+- A machine whose part left the circuit pauses (`syncRun`); copies are new machines.
+
+## 7. Notes for the core (not changed by this track)
+
+- A breakpoint on the **first instruction of a trap handler** never hits when the handler is entered by an interrupt:
+  the core enters the trap and runs the handler's first instruction in the same tick (lds-m-profile.md §5), so a check
+  "before the instruction at pc" (the GDB stub, the runner's gate, the core's own breakpoints) sees the interrupted pc,
+  then the handler's second instruction. The tests break on the second instruction. A fix would take the interrupt as
+  a step of its own when a debugger watches.
+- Speed: 20 - 23 MIPS headless on a C mix at -O2 (`test:os-machine`), against 18 - 20 for the same core on the
+  reference bus, so the bus is no longer the limit. More needs the core: an optional memory interface on
+  `Rv32imBusPort` (fetch / load / store of a flat region without a transaction), and the trace ring and the decode
+  cache check off the hot path when nothing watches.

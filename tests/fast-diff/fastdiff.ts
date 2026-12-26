@@ -160,8 +160,9 @@ for (const p of CIRCUIT_PRESETS) runCase(`preset:${p.id}`, p.components, p.wires
 // left out, so the cases stay those of the baseline; the kernel-diff test covers them (sss*, cv*). So are the VGA parts
 // (covered by kernel-diff vga* and test:vga), the UART and the Terminal (kernel-diff ut*) and the display chips such as
 // the tile and sprite graphics processor (kernel-diff ts*), all added after the baseline
-// The range check (kernel-diff range*) came later still
-const compact = new Set<string>(['switchSmall', ...COMPACT_PART_IDS, 'vgaTiming', 'vgaMonitor', 'vgaText', 'uart', 'terminal', ...DISPLAY_CHIP_IDS, 'rangeCheck']);
+// The range check (kernel-diff range*) came later still, and the OS machine (no pins, not on the circuit's clock;
+// test:os-machine) after it
+const compact = new Set<string>(['switchSmall', ...COMPACT_PART_IDS, 'vgaTiming', 'vgaMonitor', 'vgaText', 'uart', 'terminal', ...DISPLAY_CHIP_IDS, 'rangeCheck', 'osMachine']);
 const types = Object.keys(COMPONENT_CATALOG).filter((t) => t !== 'subcircuit' && !compact.has(t));
 for (let k = 0; k < FUZZ; k++) {
   resetDet(1000 + k);
