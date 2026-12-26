@@ -230,6 +230,10 @@
       "name": "Serial Terminal",
       "description": "Hello, an echo and a tiny command line (help, echo, add, hex, out, sw, cycles, quit) over the UART on the expansion bus, with printf"
     },
+    "miniRtos": {
+      "name": "Mini RTOS",
+      "description": "A cooperative scheduler (lds_task.h) runs a shell on the UART (ps, mem, kill, start, echo, uptime) beside a counter, blinking digits, the seconds and a prime search"
+    },
     "vgaText": {
       "name": "VGA Text",
       "description": "A 20 x 15 text screen on a VGA monitor: a title, a counter, the switches and a menu worked with the buttons"

@@ -1,6 +1,7 @@
 // The sample programs of the C / C++ program window (v2.0 step D): small ones for the RV32I template, games for the
 // RV32I Game Console (Bricks in C++), two programs of the 3D graphics chip, one of the expansion bus example and one
-// for each built-in chip attached through the expansion bus (UART, VGA text, tile and sprite) and one for all three. A sample replaces the program's files
+// for each built-in chip attached through the expansion bus (UART, VGA text, tile and sprite) and one for all three,
+// and a cooperative mini RTOS on the UART. A sample replaces the program's files
 // (ProgramDialog asks first); `preset` is the circuit it needs (the game console has all of the template's I/O too,
 // so every sample runs there).
 import type { Rv32iProgram } from './model';
@@ -11,6 +12,7 @@ import { BRICKS_CPP } from './samples/bricks';
 import { SNAKE_C } from './samples/snake';
 import { EXPANSION_C } from './samples/expansion';
 import { SERIAL_C } from './samples/serial';
+import { MINI_RTOS_C } from './samples/miniRtos';
 import { VGA_TEXT_C } from './samples/vgaText';
 import { TILE_SPRITE_C } from './samples/tileSprite';
 import { ALL_CHIPS_C } from './samples/allChips';
@@ -74,6 +76,8 @@ export const RV32I_SAMPLES: readonly Rv32iSample[] = [
   sample('bricks', 'rv32i_game', BRICKS_CPP, 'main.cpp'),
   sample('expansion', 'rv32i_expansion', EXPANSION_C),
   sample('serial', 'rv32i_uart', SERIAL_C),
+  // a cooperative scheduler (toolchain/rv32i/lds_task.h): a shell on the UART beside other tasks
+  sample('miniRtos', 'rv32i_uart', MINI_RTOS_C),
   sample('vgaText', 'rv32i_vga_text', VGA_TEXT_C),
   sample('tileSprite', 'rv32i_tilesprite', TILE_SPRITE_C),
   sample('allChips', 'rv32i_all_chips', ALL_CHIPS_C),
