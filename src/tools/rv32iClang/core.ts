@@ -15,11 +15,15 @@ import { isSafeRelativePath } from '../registry';
 import type { Rv32iCompileResult } from '../rv32iCompile';
 import { cleanText, parseDiagnostics, type RunPaths } from './diagnostics';
 
-/** A build target of toolchain/rv32i/build.json: its clang flags (-march), and optionally its own linker script / runtime */
+/**
+ * A build target of toolchain/rv32i/build.json: its clang flags (-march), and optionally its own linker script /
+ * runtime, and include folders (relative to toolchain/rv32i, searched after it: FreeRTOS's headers)
+ */
 export interface Rv32iBuildTarget {
   flags: string[];
   linkerScript?: string;
   runtime?: string[];
+  includes?: string[];
 }
 
 /** toolchain/rv32i/build.json */
@@ -35,15 +39,15 @@ export interface Rv32iBuildSpec {
 }
 
 /**
- * The flags, linker script and runtime of a target (resolveTarget in electron/rv32iCompiler.cjs); target undefined
- * means defaultTarget. null for an unknown target name.
+ * The flags, linker script, runtime and include folders of a target (resolveTarget in electron/rv32iCompiler.cjs);
+ * target undefined means defaultTarget. null for an unknown target name.
  */
-export function resolveRv32iTarget(build: Rv32iBuildSpec, target: string | undefined): { flags: string[]; linkerScript: string; runtime: string[] } | null {
-  if (!build.targets) return target === undefined ? { flags: [], linkerScript: build.linkerScript, runtime: build.runtime } : null;
+export function resolveRv32iTarget(build: Rv32iBuildSpec, target: string | undefined): { flags: string[]; linkerScript: string; runtime: string[]; includes: string[] } | null {
+  if (!build.targets) return target === undefined ? { flags: [], linkerScript: build.linkerScript, runtime: build.runtime, includes: [] } : null;
   const name = target ?? build.defaultTarget;
   if (name === undefined || !Object.hasOwn(build.targets, name)) return null;
   const t = build.targets[name];
-  return { flags: t.flags, linkerScript: t.linkerScript ?? build.linkerScript, runtime: t.runtime ?? build.runtime };
+  return { flags: t.flags, linkerScript: t.linkerScript ?? build.linkerScript, runtime: t.runtime ?? build.runtime, includes: t.includes ?? [] };
 }
 
 /** Every toolchain/rv32i file the build names, for all targets: runtime, headers, linker scripts */
@@ -54,6 +58,21 @@ export function rv32iToolchainFileNames(build: Rv32iBuildSpec): string[] {
     if (t.linkerScript) names.add(t.linkerScript);
   }
   return [...names];
+}
+
+/** The include folders of every target ("freertos/include", ...): every file in them is a header the build may use */
+export function rv32iToolchainIncludeDirs(build: Rv32iBuildSpec): string[] {
+  return [...new Set(Object.values(build.targets ?? {}).flatMap((t) => t.includes ?? []))];
+}
+
+/**
+ * Whether the toolchain file `name` (a path relative to toolchain/rv32i, "/" between folders) belongs in the
+ * compiler's file system: named by the build, or directly in an include folder of a target
+ */
+export function rv32iToolchainWants(build: Rv32iBuildSpec, name: string): boolean {
+  if (rv32iToolchainFileNames(build).includes(name)) return true;
+  const slash = name.lastIndexOf('/');
+  return slash > 0 && rv32iToolchainIncludeDirs(build).includes(name.slice(0, slash)) && /\.(h|hh|hpp|inc)$/i.test(name);
 }
 
 /** The part of an emscripten module the steps use */
@@ -100,7 +119,8 @@ export interface ClangTools {
 
 export interface Rv32iToolchain {
   build: Rv32iBuildSpec;
-  /** The files of toolchain/rv32i the build names (runtime, headers, linker script): name -> contents */
+  /** The files of toolchain/rv32i the build uses (rv32iToolchainWants: runtime, headers, linker script, the headers of
+   * the targets' include folders): path relative to toolchain/rv32i -> contents */
   files: Record<string, string | Uint8Array>;
 }
 
@@ -270,6 +290,7 @@ export async function compileRv32iWithClang(tools: ClangTools, toolchain: Rv32iT
     '-resource-dir',
     RESOURCE,
     `-I${TOOLCHAIN}`,
+    ...target.includes.map((d) => `-I${TOOLCHAIN}/${d}`),
   ];
   const logLimit = { left: RV32I_WEB_LIMITS.logBytes };
   let log = '';
