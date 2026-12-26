@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT
- * Profile V timer check (tests/os-machine): built with tests/profile-v's crt0.S and lds-v.ld. Takes five machine
+ * Profile V timer check (tests/os-machine): built with toolchain/rv32i's crt0-v.S and lds-v.ld. Takes five machine
  * timer interrupts from the CLINT (MTIMECMP at 0x0200_4000, MTIME at 0x0200_BFF8) PERIOD ticks apart, sleeping in
  * WFI between them, prints a line for each through the 16550 and ends at the finisher with the count (0 = pass). */
 #include <stdint.h>

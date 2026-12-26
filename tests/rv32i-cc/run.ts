@@ -246,7 +246,7 @@ if (!probe.available) {
   }
 
   // The build targets of build.json: the default first, and the profile-T ones build a program with a trap handler
-  check('probe: targets', JSON.stringify(probe.targets) === JSON.stringify(['rv32i', 't', 't-m', 't-freertos', 't-m-freertos']) && probe.defaultTarget === 'rv32i', probe);
+  check('probe: targets', JSON.stringify(probe.targets) === JSON.stringify(['rv32i', 't', 't-m', 't-freertos', 't-m-freertos', 'v']) && probe.defaultTarget === 'rv32i', probe);
   // A target with its own runtime and include folders: FreeRTOS-Kernel built with the program, no warning from it
   {
     const main = '#include "lds.h"\n#include "FreeRTOS.h"\n#include "task.h"\nstatic void t(void *p) { (void)p; exit(42); }\nint main(void) { xTaskCreate(t, "t", 256, 0, 1, 0); vTaskStartScheduler(); return 1; }\n';

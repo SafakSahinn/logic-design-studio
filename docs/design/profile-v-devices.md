@@ -86,6 +86,6 @@ ignored unless the source is enabled for that context (the PLIC specification).
 
 ## Test program
 
-`tests/profile-v/lds-v.ld` (RAM at 0x8000_0000, 1 MB), `crt0.S` (stack, mtvec, .bss, exit through the finisher) and
+`toolchain/rv32i/lds-v.ld` (RAM at 0x8000_0000, 1 MB), `crt0-v.S` (stack, mtvec, .bss, exit through the finisher) and
 `uart.c` (built with `-march=rv32im_zicsr_zifencei -mno-relax`) show the minimal profile-V C runtime; they are not
 yet a `build.json` target (`v` in `lds-m-profile.md` §8).

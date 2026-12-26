@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT
- * Profile V console and finisher check (tests/os-machine): built with tests/profile-v's crt0.S and lds-v.ld. Prints
+ * Profile V console and finisher check (tests/os-machine): built with toolchain/rv32i's crt0-v.S and lds-v.ld. Prints
  * "boot", then reads bytes from the 16550 by polling LSR.DR: 'r' asks the finisher for a reboot (0x7777), any other
  * byte ends the program with that byte as its code (the finisher's fail, code in bits 31:16). */
 #include <stdint.h>

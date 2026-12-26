@@ -16,12 +16,13 @@ export const RV32I_OPTIMIZATIONS: readonly Rv32iOptimization[] = ['-O0', '-O1', 
 /**
  * The build targets of toolchain/rv32i/build.json: rv32i (plain RV32I, the default: the v3 template and most
  * samples), t (LDS-M profile T: RV32I + Zicsr + Zifencei, both layers), t-m (profile T with M: the fast core only),
- * and t-freertos / t-m-freertos (t / t-m with FreeRTOS-Kernel built into the program, toolchain/rv32i/freertos).
+ * t-freertos / t-m-freertos (t / t-m with FreeRTOS-Kernel built into the program, toolchain/rv32i/freertos) and v
+ * (profile V, the OS machine: RV32IMA in RAM at 0x8000_0000).
  * See docs/design/lds-m-profile.md sections 2 and 8.
  */
-export type Rv32iTarget = 'rv32i' | 't' | 't-m' | 't-freertos' | 't-m-freertos';
+export type Rv32iTarget = 'rv32i' | 't' | 't-m' | 't-freertos' | 't-m-freertos' | 'v';
 
-export const RV32I_TARGETS: readonly Rv32iTarget[] = ['rv32i', 't', 't-m', 't-freertos', 't-m-freertos'];
+export const RV32I_TARGETS: readonly Rv32iTarget[] = ['rv32i', 't', 't-m', 't-freertos', 't-m-freertos', 'v'];
 
 /**
  * Why compiling is not available: no clang, a clang without ld.lld, or no toolchain/rv32i folder (desktop); the

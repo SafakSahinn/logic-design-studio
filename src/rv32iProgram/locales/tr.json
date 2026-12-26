@@ -56,14 +56,16 @@
       "t": "RV32I + CSR",
       "t-m": "RV32IM + CSR",
       "t-freertos": "RV32I + CSR + FreeRTOS",
-      "t-m-freertos": "RV32IM + CSR + FreeRTOS"
+      "t-m-freertos": "RV32IM + CSR + FreeRTOS",
+      "v": "Profil V (RV32IMA)"
     },
     "targetHint": {
       "rv32i": "Yalın RV32I: her RV32I şablonunda ve hızlı çekirdekte çalışır (varsayılan)",
       "t": "LDS-M profili T: kesmeler ve makine zamanlayıcısı için CSR komutlarıyla RV32I; ayrıcalıklı şablon ve hızlı çekirdek",
       "t-m": "M eklentili (donanımda çarpma ve bölme) profil T: yalnız hızlı çekirdek (RV32IM parçası)",
       "t-freertos": "FreeRTOS çekirdeği programla birlikte derlenen profil T (FreeRTOS.h, task.h, queue.h, semphr.h, timers.h); ayrıcalıklı şablon ve hızlı çekirdek",
-      "t-m-freertos": "M eklentili FreeRTOS: yalnız hızlı çekirdek"
+      "t-m-freertos": "M eklentili FreeRTOS: yalnız hızlı çekirdek",
+      "v": "OS makinesi için LDS profili V (QEMU virt benzeri): RV32IMA, 0x8000_0000'daki RAM'e bağlanır, 16550 UART 0x1000_0000'da, çıkış sınama bitiricisiyle"
     },
     "running": "Derleniyor…",
     "ok": "Derlendi: {{bytes}} bayt ELF, {{ms}} ms, {{warnings}} uyarı",

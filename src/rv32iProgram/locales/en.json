@@ -56,14 +56,16 @@
       "t": "RV32I + CSR",
       "t-m": "RV32IM + CSR",
       "t-freertos": "RV32I + CSR + FreeRTOS",
-      "t-m-freertos": "RV32IM + CSR + FreeRTOS"
+      "t-m-freertos": "RV32IM + CSR + FreeRTOS",
+      "v": "Profile V (RV32IMA)"
     },
     "targetHint": {
       "rv32i": "Plain RV32I: runs on every RV32I template and on the fast core (the default)",
       "t": "LDS-M profile T: RV32I with the CSR instructions, for interrupts and the machine timer; the privileged template and the fast core",
       "t-m": "Profile T with the M extension (hardware multiply and divide): the fast core (RV32IM part) only",
       "t-freertos": "Profile T with FreeRTOS-Kernel built into the program (FreeRTOS.h, task.h, queue.h, semphr.h, timers.h); the privileged template and the fast core",
-      "t-m-freertos": "FreeRTOS with the M extension: the fast core only"
+      "t-m-freertos": "FreeRTOS with the M extension: the fast core only",
+      "v": "LDS profile V (QEMU virt-like) for the OS machine: RV32IMA, linked in RAM at 0x8000_0000, 16550 UART at 0x1000_0000, exit through the test finisher"
     },
     "running": "Compiling…",
     "ok": "Compiled: {{bytes}} byte ELF in {{ms}} ms, {{warnings}} warning(s)",

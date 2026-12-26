@@ -121,7 +121,7 @@ input queue into its receiver while it has room (so typing ahead never overruns 
 are lost by a reboot, as on hardware) and advances its character timeout by the instructions run. The machine keeps
 its own console queue for both profiles (the window, the tests and the GDB target type into `OsMachine.type()`), so
 track D2's `UartTerminalSession`, which reads the app-wide terminal inbox, is not used here. Programs are linked at
-0x8000_0000: `tests/profile-v/lds-v.ld` and `crt0.S` (1 MB of RAM, the stack at its top) are the minimal runtime until
+0x8000_0000: `toolchain/rv32i/lds-v.ld` and `crt0-v.S` (build target `v`) (1 MB of RAM, the stack at its top) are the minimal runtime until
 the toolchain gets a `v` target (lds-m-profile.md §8). The machine is M-mode only: mip.SEIP (the PLIC's context 1)
 waits for track D1's CSR change, and no device tree is passed in a1 yet.
 

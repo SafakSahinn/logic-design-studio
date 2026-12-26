@@ -52,7 +52,7 @@ if (sr.status !== 0) throw new Error(sr.stderr);
 const pv = join(ROOT, 'tests', 'profile-v');
 const uartElf = join(work, 'uart-v.elf');
 const common = cc.readBuild(join(ROOT, 'toolchain', 'rv32i')).common;
-const ur = spawnSync(clang, [...common, '-march=rv32im_zicsr_zifencei', '-mno-relax', '-O2', '-T', join(pv, 'lds-v.ld'), join(pv, 'crt0.S'), join(pv, 'uart.c'), '-o', uartElf], { encoding: 'utf8' });
+const ur = spawnSync(clang, [...common, '-march=rv32im_zicsr_zifencei', '-mno-relax', '-O2', '-T', join(ROOT, 'toolchain', 'rv32i', 'lds-v.ld'), join(ROOT, 'toolchain', 'rv32i', 'crt0-v.S'), join(pv, 'uart.c'), '-o', uartElf], { encoding: 'utf8' });
 if (ur.status !== 0) throw new Error(ur.stderr);
 
 const profile = mkdtempSync(join(tmpdir(), 'lds-os-machine-profile-'));

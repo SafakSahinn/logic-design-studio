@@ -174,6 +174,7 @@ How it works and its limits:
 | `t-m` | `rv32im_zicsr_zifencei` | the fast core only (the RV32IM part): `mul` / `div` instead of the `lds-rt.c` helpers |
 | `t-freertos` | `rv32i_zicsr_zifencei` | as `t`, with FreeRTOS-Kernel built into the program ([FreeRTOS](#freertos)) |
 | `t-m-freertos` | `rv32im_zicsr_zifencei` | as `t-m`, with FreeRTOS |
+| `v` | `rv32ima_zicsr_zifencei` | the OS machine in profile V ([Profile V](#profile-v-target-v)): its own linker script and `crt0` |
 
 A target may name its own `runtime` (the files built with every program) and `includes` (folders of this one, put on
 the include path after it); the FreeRTOS targets use both.
@@ -340,3 +341,19 @@ int main(void) {
   stack overflow (0x0F2B0000), an empty heap (0x0F2C0000), an exception other than `ecall` (0x0F2D0000 + `mcause`).
 - The settings are compiled into the kernel, so a program cannot change them; copy the folder to try others.
 - Sizes (the FreeRTOS sample at `-O2`): about 19 KB of code, 1.5 KB of read-only data, 34 KB of RAM with the heap.
+
+## Profile V (target `v`)
+
+The target `v` builds for the OS machine's profile V (QEMU virt-like, [profile-v-devices.md](../../docs/design/profile-v-devices.md)):
+RV32IMA with the CSR instructions, linked by `lds-v.ld` wholly in RAM at 0x8000_0000 (1 MB: code, data, `.bss`, the
+stack at its top; any machine RAM of 1 MB or more runs it), started by `crt0-v.S` and `lds-rt.c` instead of `crt0.S`.
+
+`crt0-v.S` runs in M-mode: it sets the stack, writes its `trap_entry` to `mtvec` (it saves the caller-saved registers
+and calls `void trap_c(unsigned mcause)`, which the program defines when it takes traps), clears `.bss`, calls
+`main()` and ends at the test finisher (0x0010_0000): 0x5555 (pass) when `main` returns 0, else
+`(code << 16) | 0x3333`; `exit(code)` does the same. The devices are profile V's, not the ones `lds.h` names: the
+16550 UART at 0x1000_0000 (source 10 of the PLIC at 0x0C00_0000), the CLINT at 0x0200_0000 (`tests/profile-v/uart.c`
+is a complete example). Load the ELF into an OS machine with the memory map set to profile V ("Program window's ELF"
+in its window). A payload for the OS machine's Linux mode runs in S-mode under the built-in SBI instead, with its own
+start-up code (`tests/sbi/programs/skernel*`).
+
