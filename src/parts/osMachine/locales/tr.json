@@ -1,0 +1,110 @@
+{
+  "meta": {
+    "badge": "İS",
+    "name": "İşletim sistemi makinesi",
+    "description": "İşletim sistemi ve gerçek zamanlı işletim sistemi çalışmaları için tek parçada eksiksiz bir RISC-V bilgisayarı: makine zamanlayıcısı, PLIC ve kendi terminaline bağlı bir UART ile bir RV32IM çekirdeği, şablonun bellek haritasında (LDS-M profil T) ya da QEMU virt benzeri bir haritada (profil V). Devrenin saatine bağlı olmadan saniyede milyonlarca komutla kendi başına çalışır; penceresi program yükler, çalıştırır, yazmaçları gösterir ve bir GDB sunucusu barındırır"
+  },
+  "attributes": {
+    "romBytes": {
+      "label": "ROM",
+      "title": "0x0000_0000'daki ROM'un boyutu (programın kodu); değiştirmek yeni bir makine kurar ve programı yeniden yükler"
+    },
+    "ramBytes": {
+      "label": "RAM",
+      "title": "RAM'in boyutu (veriler ve yığınlar; profil T'de 0x1000_0000'da, profil V'de 0x8000_0000'da ve program da onun içinde); değiştirmek yeni bir makine kurar ve programı yeniden yükler"
+    },
+    "timebase": {
+      "label": "Zaman tabanı",
+      "title": "MTIME'ın (ve CYCLES'ın) neyi saydığı: komut çevrimleri (komut başına bir, şablondaki gibi her çalıştırmada aynı) ya da seçilen hızda gerçek zaman; programı bu hızda LDS_TIMEBASE_HZ (ya da configCPU_CLOCK_HZ) ile derleyin"
+    },
+    "profile": {
+      "label": "Bellek haritası",
+      "title": "Belleklerin ve aygıtların yerleri (docs/design/lds-m-profile.md bölüm 7); değiştirmek yeni bir makine kurar ve programı yeniden yükler",
+      "T": "Profil T: ROM 0x0, RAM 0x1000_0000, MMIO 0xF000_0000, zamanlayıcı +20, UART 0xF000_1000, PLIC 0x0C00_0000",
+      "V": "Profil V (QEMU virt benzeri): RAM 0x8000_0000, CLINT 0x0200_0000, PLIC 0x0C00_0000, 16550 UART 0x1000_0000, sınama bitirici 0x0010_0000"
+    },
+    "machine": {
+      "label": "Makine",
+      "title": "Makinenin penceresini açın (terminal, program yükleme, yazmaçlar, GDB sunucusu) ve çalıştırın"
+    },
+    "status": {
+      "label": "Durum",
+      "title": "Makinenin çalışıp çalışmadığı, hızı ve neden durduğu"
+    }
+  },
+  "status": {
+    "off": "Başlatılmadı: penceresini açıp bir program yükleyin",
+    "noProgram": "Program yok: pencerede bir ELF dosyası yükleyin",
+    "running": "Çalışıyor, {{mips}} MIPS, pc = {{pc}}",
+    "waiting": "WFI'da uyuyor (bir kesme bekliyor), pc = {{pc}}",
+    "paused": "Duraklatıldı, pc = {{pc}}",
+    "exited": "Program {{code}} çıkış koduyla bitti"
+  },
+  "body": {
+    "map": "profil {{profile}} · ROM {{rom}} · RAM {{ram}}",
+    "hint": "Makinenin penceresini açmak için çift tıklayın",
+    "mapNoRom": "profil {{profile}} · RAM {{ram}}"
+  },
+  "load": {
+    "file": "ELF yükle…",
+    "fileTitle": "Bir RV32 ELF çalıştırılabilir dosyasını (profil T'de t-m, t ya da rv32i hedefi için derlenmiş; profil V'de 0x8000_0000'a bağlanmış) belleklere yükle ve makineyi giriş noktasına sıfırla",
+    "compiled": "Program penceresinin ELF'i",
+    "compiledTitle": "Program penceresinin {{time}} saatinde derlediği {{name}} dosyasını yükle",
+    "compiledNone": "Önce C / C++ program penceresinde (Araçlar menüsü ya da C / C++ düğmesi) bir program derleyin; ELF'i sonra buradan yüklenebilir",
+    "done": "{{name}}: {{bytes}} bayt yüklendi, giriş noktası {{entry}}; çalıştırmak için Başlat'a basın",
+    "outside": "Program sığmıyor: {{address}} adresindeki bir bölümü makinenin belleklerinin dışında (onları büyütün ya da programın bu bellek haritası için derlendiğini denetleyin)",
+    "empty": "ELF dosyasında yüklenecek bir şey yok",
+    "tooLarge": "Dosya bir ELF çalıştırılabilir dosyası için fazla büyük"
+  },
+  "run": {
+    "start": "Başlat",
+    "startTitle": "Programı bilgisayarın izin verdiği hızda serbestçe çalıştır",
+    "pause": "Duraklat",
+    "pauseTitle": "Çalışmayı olduğu yerde durdur (Başlat devam ettirir)",
+    "step": "Adım",
+    "stepTitle": "Bir komut yürüt",
+    "reset": "Sıfırla",
+    "resetTitle": "Makineyi sıfırla: program yeniden yüklenir, işlemci, zamanlayıcı ve aygıtlar baştan başlar, duraklatılmış olarak"
+  },
+  "timebase": {
+    "label": "Zaman tabanı",
+    "title": "MTIME'ın ve CYCLES'ın neyi saydığı",
+    "instructions": "Komut çevrimleri",
+    "khz": "{{n}} kHz (gerçek zaman)",
+    "mhz": "{{n}} MHz (gerçek zaman)"
+  },
+  "window": {
+    "title": "{{name}} — işletim sistemi makinesi",
+    "close": "Kapat",
+    "csrs": "Makine CSR'leri ve zamanlayıcı",
+    "instretTitle": "Sıfırlamadan beri tamamlanan komutlar",
+    "speed": "{{mips}} MIPS",
+    "speedTitle": "Son bir saniyedeki saniye başına milyon komut (makine programın geri kalanının yanında zaman dilimleriyle çalışır)",
+    "clearTitle": "Terminali temizle (program devam eder)",
+    "registers": "Yazmaçlar",
+    "screenTip": "Buraya tıklayıp yazın: her tuş hemen makinenin UART'ına gider (ok tuşları ANSI dizisi olarak). Kopyalamak için metni seçin",
+    "inputPlaceholder": "Bir satır yazın, Enter CR ile gönderir",
+    "send": "Gönder",
+    "sendTip": "Satırı ve bir CR gönder (bir terminalin Enter tuşu)",
+    "machine": "Program: {{program}} · {{pending}} yazılmış bayt bekliyor",
+    "machineTitle": "Yüklü program ve programın henüz okumadığı yazılmış baytlar",
+    "noProgram": "yok",
+    "resize": "Boyutlandırmak için sürükleyin"
+  },
+  "editor": {
+    "open": "Pencereyi aç",
+    "openTitle": "Makinenin penceresi: terminal, program yükleme, çalıştırma denetimleri, yazmaçlar, GDB sunucusu"
+  },
+  "gdb": {
+    "label": "GDB sunucusu",
+    "title": "Bir hata ayıklayıcının (gdb, lldb) bu makineye TCP üzerinden bağlanmasını sağlar: yazmaçlar, bellek, durak noktaları, izleme noktaları (bkz. docs/gdb.tr.md)",
+    "port": "Bağlantı noktası",
+    "portTitle": "GDB sunucusunun TCP bağlantı noktası (1 ile 65535 arası); 127.0.0.1 ya da 0.0.0.0 seçimini Telnet penceresindeki uygulama geneli ağ ayarı belirler",
+    "starting": "{{port}} bağlantı noktasında başlatılıyor…",
+    "listening": "{{host}}:{{port}} üzerinde gdb bekleniyor",
+    "connected": "gdb bağlı ({{remote}}): durdu",
+    "running": "gdb bağlı ({{remote}}): çalışıyor",
+    "error": "{{port}} bağlantı noktası dinlenemiyor: {{error}}",
+    "badPort": "1 ile 65535 arasında bir bağlantı noktası girin"
+  }
+}

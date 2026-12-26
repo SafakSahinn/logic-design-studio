@@ -132,6 +132,8 @@ import './ttl';
 // UART and Terminal (serial monitor)
 import './uart';
 import './terminal';
+// The OS machine (v4 phase C): a free-running RV32IM computer with its own terminal
+import './osMachine';
 
 export {
   allParts,

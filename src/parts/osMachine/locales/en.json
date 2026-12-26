@@ -1,0 +1,110 @@
+{
+  "meta": {
+    "badge": "OS",
+    "name": "OS machine",
+    "description": "A whole RISC-V computer in one part for operating systems and RTOS work: an RV32IM core with the machine timer, a PLIC and a UART to its own terminal, in the template's memory map (LDS-M profile T) or a QEMU virt-like one (profile V). It runs freely at millions of instructions a second, not on the circuit's clock; its window loads programs, runs them, shows the registers and hosts a GDB server"
+  },
+  "attributes": {
+    "romBytes": {
+      "label": "ROM",
+      "title": "Size of the ROM at 0x0000_0000 (the program's code); a change builds a new machine and loads the program again"
+    },
+    "ramBytes": {
+      "label": "RAM",
+      "title": "Size of the RAM (data and stacks; at 0x1000_0000 in profile T, at 0x8000_0000 in profile V, where the program is in it too); a change builds a new machine and loads the program again"
+    },
+    "timebase": {
+      "label": "Timebase",
+      "title": "What MTIME (and CYCLES) count: instruction cycles (one per instruction, the same on every run, as on the template), or real time at the chosen rate; build the program with LDS_TIMEBASE_HZ (or configCPU_CLOCK_HZ) at that rate"
+    },
+    "profile": {
+      "label": "Memory map",
+      "title": "Where the memories and devices are (docs/design/lds-m-profile.md section 7); a change builds a new machine and loads the program again",
+      "T": "Profile T: ROM 0x0, RAM 0x1000_0000, MMIO 0xF000_0000, timer +20, UART 0xF000_1000, PLIC 0x0C00_0000",
+      "V": "Profile V (QEMU virt-like): RAM 0x8000_0000, CLINT 0x0200_0000, PLIC 0x0C00_0000, 16550 UART 0x1000_0000, test finisher 0x0010_0000"
+    },
+    "machine": {
+      "label": "Machine",
+      "title": "Open the machine's window (terminal, program loading, registers, GDB server) and run it"
+    },
+    "status": {
+      "label": "Status",
+      "title": "Whether the machine runs, its speed, and why it stopped"
+    }
+  },
+  "status": {
+    "off": "Not started: open its window and load a program",
+    "noProgram": "No program: load an ELF file in the window",
+    "running": "Running at {{mips}} MIPS, pc = {{pc}}",
+    "waiting": "Asleep in WFI (waiting for an interrupt), pc = {{pc}}",
+    "paused": "Paused, pc = {{pc}}",
+    "exited": "The program ended with exit code {{code}}"
+  },
+  "body": {
+    "map": "profile {{profile}} · ROM {{rom}} · RAM {{ram}}",
+    "hint": "Double-click to open the machine's window",
+    "mapNoRom": "profile {{profile}} · RAM {{ram}}"
+  },
+  "load": {
+    "file": "Load ELF…",
+    "fileTitle": "Load an RV32 ELF executable (built for target t-m, t or rv32i in profile T; linked at 0x8000_0000 in profile V) into the memories and reset the machine to its entry point",
+    "compiled": "Program window's ELF",
+    "compiledTitle": "Load {{name}}, compiled by the program window at {{time}}",
+    "compiledNone": "Compile a program in the C / C++ program window (Tools menu, or the C / C++ button) first; its ELF can then be loaded here",
+    "done": "{{name}}: {{bytes}} bytes loaded, entry point {{entry}}; press Start to run it",
+    "outside": "The program does not fit: a part of it at {{address}} is outside the machine's memories (make them larger, or check that the program was built for this memory map)",
+    "empty": "The ELF file has nothing to load",
+    "tooLarge": "The file is too large for an ELF executable"
+  },
+  "run": {
+    "start": "Start",
+    "startTitle": "Run the program freely, as fast as the computer allows",
+    "pause": "Pause",
+    "pauseTitle": "Stop the run where it is (Start goes on)",
+    "step": "Step",
+    "stepTitle": "Execute one instruction",
+    "reset": "Reset",
+    "resetTitle": "Reset the machine: the program is loaded again, the processor, the timer and the devices start over, paused"
+  },
+  "timebase": {
+    "label": "Timebase",
+    "title": "What MTIME and CYCLES count",
+    "instructions": "Instruction cycles",
+    "khz": "{{n}} kHz (real time)",
+    "mhz": "{{n}} MHz (real time)"
+  },
+  "window": {
+    "title": "{{name}} — OS machine",
+    "close": "Close",
+    "csrs": "Machine CSRs and timer",
+    "instretTitle": "Instructions retired since reset",
+    "speed": "{{mips}} MIPS",
+    "speedTitle": "Million instructions a second over the last second (the machine runs in time slices beside the rest of the program)",
+    "clearTitle": "Clear the terminal (the program goes on)",
+    "registers": "Registers",
+    "screenTip": "Click here and type: every key goes to the machine's UART at once (arrow keys as ANSI sequences). Select text to copy it",
+    "inputPlaceholder": "Type a line, Enter sends it with CR",
+    "send": "Send",
+    "sendTip": "Send the line and a CR (the Enter key of a terminal)",
+    "machine": "Program: {{program}} · {{pending}} typed bytes waiting",
+    "machineTitle": "The loaded program and the bytes typed that the program has not read yet",
+    "noProgram": "none",
+    "resize": "Drag to resize"
+  },
+  "editor": {
+    "open": "Open window",
+    "openTitle": "The machine's window: terminal, program loading, run controls, registers, GDB server"
+  },
+  "gdb": {
+    "label": "GDB server",
+    "title": "Let a debugger (gdb, lldb) connect to this machine over TCP: registers, memory, breakpoints, watchpoints (see docs/gdb.md)",
+    "port": "Port",
+    "portTitle": "TCP port of the GDB server (1 to 65535); the app-wide network setting in the Telnet window decides between 127.0.0.1 and 0.0.0.0",
+    "starting": "Starting on port {{port}}…",
+    "listening": "Waiting for gdb on {{host}}:{{port}}",
+    "connected": "gdb connected ({{remote}}): halted",
+    "running": "gdb connected ({{remote}}): running",
+    "error": "Cannot listen on port {{port}}: {{error}}",
+    "badPort": "Enter a port from 1 to 65535"
+  }
+}

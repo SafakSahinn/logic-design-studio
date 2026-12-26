@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: MIT
+ * Profile V console and finisher check (tests/os-machine): built with tests/profile-v's crt0.S and lds-v.ld. Prints
+ * "boot", then reads bytes from the 16550 by polling LSR.DR: 'r' asks the finisher for a reboot (0x7777), any other
+ * byte ends the program with that byte as its code (the finisher's fail, code in bits 31:16). */
+#include <stdint.h>
+
+#define UART ((volatile uint8_t *)0x10000000)
+#define FINISHER (*(volatile uint32_t *)0x00100000)
+
+void trap_c(uint32_t mcause) {
+  (void)mcause;
+}
+
+static void put_str(const char *s) {
+  while (*s) {
+    while (!(UART[5] & 0x20)) {
+    }
+    UART[0] = (uint8_t)*s++;
+  }
+}
+
+int main(void) {
+  put_str("boot\n");
+  for (;;) {
+    while (!(UART[5] & 1)) {
+    }
+    char c = (char)UART[0];
+    if (c == 'r') FINISHER = 0x7777;
+    else return (unsigned char)c;
+  }
+}

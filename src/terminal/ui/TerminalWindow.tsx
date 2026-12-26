@@ -3,7 +3,7 @@
 // the screen go at once, the input line sends a whole line with the chosen line ending, like a serial monitor.
 // Copy, paste, clear and save the log in the title bar; the link settings in the footer. Draggable by the title bar,
 // resizable from the bottom-right corner.
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ClipboardCopy, ClipboardPaste, Download, Eraser, SendHorizontal, SquareTerminal, X } from 'lucide-react';
 import type { CircuitComponentInstance } from '../../types/circuit';
@@ -13,7 +13,8 @@ import { getUartConfig, uartRunOf } from '../../parts/uart/model';
 import { TERM_THEMES, getTermConfig, termScreenOf } from '../../parts/terminal/model';
 import { TERM_CLEAR, inboxPending, inboxType, inboxVersion, onInbox } from '../inbox';
 import { keyToBytes, textToBytes } from '../keys';
-import { termBlank, termColors, termFeed, termRuns, termText, type TermLine, type TermScreen } from '../screen';
+import { termBlank, termFeed, termText, type TermScreen } from '../screen';
+import { LineHtml } from './LineHtml';
 import { tt } from '../text';
 import { closeTerminalWindow, moveTerminalWindow, raiseTerminalWindow, type TerminalWindowState } from './store';
 
@@ -41,33 +42,6 @@ function useUartScreen(comp: CircuitComponentInstance, clearedAt: number): TermS
     const n = Math.min(run.txHist.length, Math.max(0, run.txTotal - clearedAt));
     return termFeed(termBlank(UART_COLS, UART_ROWS), run.txHist.slice(run.txHist.length - n), { lineEnd: 'lf', bsErase: true, scrollback: UART_SCROLLBACK });
   }, [run.txHist, run.txTotal, clearedAt]);
-}
-
-function LineHtml({ line, fg, bg, cursorAt }: { line: TermLine; fg: string; bg: string; cursorAt: number }): ReactNode {
-  const runs = termRuns(line);
-  const out: ReactNode[] = [];
-  for (const r of runs) {
-    const c = termColors(r.attr, fg, bg);
-    const style = { color: c.fg, background: c.bg ?? undefined, fontWeight: c.bold ? 700 : 400, textDecoration: c.underline ? 'underline' : undefined };
-    if (cursorAt >= r.col && cursorAt < r.col + r.text.length) {
-      const i = cursorAt - r.col;
-      out.push(
-        <span key={r.col} style={style}>
-          {r.text.slice(0, i)}
-          <span className="lds-term-cursor" style={{ background: fg, color: bg }}>
-            {r.text[i]}
-          </span>
-          {r.text.slice(i + 1)}
-        </span>,
-      );
-    } else
-      out.push(
-        <span key={r.col} style={style}>
-          {r.text}
-        </span>,
-      );
-  }
-  return <div>{out}</div>;
 }
 
 export function TerminalWindow({ comp, win, dark, clockHz }: TerminalWindowProps) {
