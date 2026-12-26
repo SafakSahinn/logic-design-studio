@@ -1,0 +1,5 @@
+
+  LDS Linux
+  Logic Design Studio OS machine, RV32IMA with Sv32, BusyBox shell.
+  Try: uname -a, cat /proc/cpuinfo, free, ls /sys/firmware/devicetree/base, poweroff
+

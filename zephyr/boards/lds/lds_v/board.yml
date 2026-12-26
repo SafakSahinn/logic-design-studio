@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Logic Design Studio contributors
+# SPDX-License-Identifier: Apache-2.0
+
+board:
+  name: lds_v
+  full_name: Logic Design Studio OS machine, profile V
+  vendor: lds
+  socs:
+    - name: qemu_virt_riscv32

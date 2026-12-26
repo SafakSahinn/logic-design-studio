@@ -776,5 +776,57 @@ test('profile-V CLINT layout as a bus slave', (fail) => {
   eq(fail, 'reset', `${c.mtime} ${c.pending} ${hex(c.readRegister(CLINT_REGS.MTIMECMP_HI) ?? 0)}`, `0 0 ${hex(0xffffffff)}`);
 });
 
+test('a breakpoint on an interrupt handler stops after the entry, before its first instruction', (fail) => {
+  const CMP = 120;
+  const src = `${PRO()}
+  li t1, ${CMP}
+  sw t1, 0x28(tp)
+  sw zero, 0x2c(tp)
+  li t1, 0x80
+  csrw mie, t1
+  csrsi mstatus, 8
+block:
+${repeat('addi a0, a0, 1', 300)}
+${EXIT}${HANDLER}`;
+  const plain = machine('entry-plain', src);
+  runTicks(plain);
+  const want = trapLog(plain);
+  const m = machine('entry-break', src);
+  // mtvec is written by the third instruction: run up to it, then set the breakpoint
+  runTicks(m, { max: 4 });
+  const mtvec = m.core.csr.mtvec >>> 0;
+  eq(fail, 'mtvec set', mtvec !== 0, true);
+  m.core.breakpoints.add(mtvec);
+  runTicks(m);
+  eq(fail, 'stopped at the breakpoint', m.core.runState, 'breakpoint');
+  eq(fail, 'pc = the handler', m.core.pc >>> 0, mtvec);
+  eq(fail, 'mcause already set', m.core.csr.read(0x342) >>> 0, 0x80000007);
+  eq(fail, 'MTIME: the handler has not run a cycle yet', m.bus.timer.mtime, CMP);
+  m.core.breakpoints.clear();
+  m.core.toggleRun();
+  runTicks(m);
+  exited(fail, m);
+  eq(fail, 'the same trap log as without the breakpoint', JSON.stringify(trapLog(m)), JSON.stringify(want));
+  eq(fail, 'the same MTIME at the end', m.bus.timer.mtime, plain.bus.timer.mtime);
+  // the GDB continue's hook does the same; a hook that says no changes nothing
+  const g = machine('entry-hook', src);
+  let asked = 0;
+  g.core.entryBreak = (pc) => {
+    asked++;
+    return pc === mtvec;
+  };
+  runTicks(g);
+  eq(fail, 'hook: asked once', asked, 1);
+  eq(fail, 'hook: stopped at the handler', `${g.core.runState} ${hex(g.core.pc)}`, `breakpoint ${hex(mtvec)}`);
+  g.core.entryBreak = () => false;
+  g.core.toggleRun();
+  runTicks(g);
+  eq(fail, 'hook: the same trap log', JSON.stringify(trapLog(g)), JSON.stringify(want));
+  const n = machine('entry-no', src);
+  n.core.entryBreak = () => false;
+  runTicks(n);
+  eq(fail, 'a hook that says no: the same MTIME', n.bus.timer.mtime, plain.bus.timer.mtime);
+});
+
 console.log(failed ? `\n${failed} of ${failed + passed} checks failed` : `\nrv32im-priv: all ${passed} checks pass`);
 process.exitCode = failed ? 1 : 0;

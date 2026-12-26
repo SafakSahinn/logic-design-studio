@@ -1,5 +1,6 @@
 // The RV32I debugger (v2.0 step C-5): the watched parts (target.ts), reading them (read.ts), the program's symbols
-// and listing (symbols.ts), run control (run.ts) and the window (ui/DebuggerWindow.tsx). Its dictionaries here.
+// and listing (symbols.ts), run control (run.ts), the PC-sampling profiler (profile.ts) and the window
+// (ui/DebuggerWindow.tsx). Its dictionaries here.
 import { registerNamespace } from '../i18n';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
@@ -14,3 +15,4 @@ export * from './symbols';
 export * from './run';
 export * from './saved';
 export * from './roles';
+export * from './profile';

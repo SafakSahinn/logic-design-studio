@@ -68,6 +68,23 @@ The LLVM installer for Windows ships `lldb.exe` (for example in `C:\Program File
 - Memory reads and writes go over the processor's bus and do not show up in the bus trace. A read-only memory may
   refuse a write, for example gdb's `load`.
 
+## 4b. The processor on the canvas (the RV32I template)
+
+The **RV32I debugger** window ("RV32I debugger…" in the menu) has the same **GDB server** row on the desktop. It
+serves the processor the debugger finds on the canvas: the RV32I template, its privileged variant, or a processor of
+your own whose parts are labelled or bound in the window (a PC and an IMEM at least).
+
+- A packet from gdb pauses the canvas's clock. The server runs a copy of the circuit and shows it on the canvas after
+  every stop, step or memory write, and a few times a second during a `continue`. If you run or edit the circuit
+  on the canvas while gdb continues, the continue stops (gdb reports SIGINT) and the debugger goes on from the
+  canvas.
+- Memory is IMEM at 0x0000_0000 and DMEM at 0x1000_0000. Writes go into the memories' contents (gdb's `load` works);
+  registers, the pc and CSRs cannot be written, and CSRs are not read.
+- The program's end is reported: a write to EXIT as an exit with its code, a trap without a handler (mtvec = 0) as
+  SIGTRAP (ecall, ebreak, an interrupt) or SIGILL (an illegal instruction).
+- On the privileged template the pc is PCU's fetch PC, so a breakpoint on an interrupt handler stops before the
+  handler's first instruction (the RV32IM part's core stops there too).
+
 ## 5. Protocol support (for tool authors)
 
 The stub is `src/gdb/stub.ts`. It supports `qSupported` (PacketSize=4000, QStartNoAckMode, qXfer:features:read,

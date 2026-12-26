@@ -1,0 +1,43 @@
+# Buildroot defconfig for the LDS OS machine userland: RV32IMA (no C, no F/D), ilp32, musl,
+# static BusyBox, an uncompressed cpio initramfs. The kernel is built separately by build.sh.
+
+# Target: rv32ima_zicsr_zifencei (Buildroot appends _zicsr_zifencei for GCC >= 12), ABI ilp32
+BR2_riscv=y
+BR2_riscv_custom=y
+BR2_RISCV_ISA_RVM=y
+BR2_RISCV_ISA_RVA=y
+# BR2_RISCV_ISA_RVF is not set
+# BR2_RISCV_ISA_RVC is not set
+BR2_RISCV_32=y
+BR2_RISCV_USE_MMU=y
+BR2_RISCV_ABI_ILP32=y
+
+# Toolchain: Buildroot internal, musl, C only
+BR2_TOOLCHAIN_BUILDROOT_MUSL=y
+BR2_KERNEL_HEADERS_6_18=y
+# BR2_TOOLCHAIN_BUILDROOT_CXX is not set
+
+# Build options
+BR2_DOWNLOAD_FORCE_CHECK_HASHES=y
+BR2_REPRODUCIBLE=y
+BR2_OPTIMIZE_S=y
+BR2_STATIC_LIBS=y
+
+# System: BusyBox init with our own inittab (rootfs overlay), devtmpfs, no getty, no network
+BR2_TARGET_GENERIC_HOSTNAME="lds"
+BR2_TARGET_GENERIC_ISSUE="LDS Linux"
+BR2_INIT_BUSYBOX=y
+BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_DEVTMPFS=y
+# BR2_TARGET_GENERIC_GETTY is not set
+BR2_SYSTEM_DHCP=""
+BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_LDS_PATH)/rootfs-overlay"
+
+# Packages
+BR2_PACKAGE_BUSYBOX=y
+BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_LDS_PATH)/busybox.fragment"
+
+# Filesystem image: initramfs (cpio, newc). Uncompressed on purpose: unpacking gzip costs the
+# emulated machine millions of instructions; build.sh also writes a .gz copy.
+BR2_TARGET_ROOTFS_CPIO=y
+BR2_TARGET_ROOTFS_CPIO_NONE=y
+# BR2_TARGET_ROOTFS_TAR is not set

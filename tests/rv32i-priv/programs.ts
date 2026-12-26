@@ -22,6 +22,7 @@ import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
 import { RefBus, RV32I_RAM_BYTES as RAM_BYTES } from '../rv32i/refBus';
 import { rv32iTemplate, type Rv32iTemplate } from '../../src/presets/rv32i/template';
 import { rv32iPrivTemplate } from '../../src/presets/rv32i/privTemplate';
+import { rv32iHaltOf, type Rv32iHalt } from '../../src/rv32iProgram/halt';
 import { rv32iPrivUartConsole } from '../../src/presets/rv32i/privUartConsole';
 import { RV32I_PRIV_DEMO_SOURCE, RV32I_PRIV_DEMO_WORDS } from '../../src/presets/rv32i/privDemo';
 import { RV32I_RAM_BASE } from '../../src/presets/rv32i/memoryMap';
@@ -117,6 +118,8 @@ interface Result {
   tty: string;
   cycles: number;
   ram: (address: number) => number;
+  /** How the program window and the status bar report the end (rv32iProgram/halt.ts) */
+  halt: Rv32iHalt | null;
 }
 
 const R = Object.fromEntries(
@@ -154,7 +157,13 @@ const halts = (r: Result, pc: number): string[] => [
   ...(r.halted !== 1 ? [`HALTED ${r.halted}`] : []),
   ...(r.pc !== pc >>> 0 ? [`halted PC ${hex(r.pc)} want ${hex(pc)}`] : []),
 ];
-const exits = (r: Result, code: number): string[] => [...(r.halted !== 1 ? [`HALTED ${r.halted}`] : []), ...(r.exit !== code ? [`EXIT ${r.exit} want ${code}`] : [])];
+const exits = (r: Result, code: number): string[] => [
+  ...(r.halted !== 1 ? [`HALTED ${r.halted}`] : []),
+  ...(r.exit !== code ? [`EXIT ${r.exit} want ${code}`] : []),
+  ...haltIs(r, { cause: 'exit', code }),
+];
+/** The reported end */
+const haltIs = (r: Result, want: Rv32iHalt): string[] => (JSON.stringify(r.halt) === JSON.stringify(want) ? [] : [`halt ${JSON.stringify(r.halt)} want ${JSON.stringify(want)}`]);
 
 // Timer and MSIP registers (RV32I_TIMER_MMIO) as offsets from s0 = 0xF000_0000
 const T = 'lui s0, 0xF0000';
@@ -339,6 +348,30 @@ _start:
 bad:
   .word 0xffffffff           # mtvec = 0: the core halts on the instruction
   li s1, 6
+`;
+
+// An interrupt while mtvec = 0: the core halts before the instruction it would have run next
+const HALT_IRQ = `
+_start:
+  ${T}
+  li t1, 30
+  sw t1, 40(s0)              # MTIMECMP = 30
+  sw zero, 44(s0)
+  li t1, 0x80
+  csrw mie, t1
+  csrsi mstatus, 8
+spin:
+  addi s1, s1, 1
+  j spin
+`;
+
+// The EXIT write halts too, and the word after it may be no instruction: still an exit
+const EXIT_THEN_WORD = `
+_start:
+  ${T}
+  li s1, 3
+  sw s1, 16(s0)              # EXIT 3
+  .word 0xffffffff
 `;
 
 const HALT_MTVEC_ZERO = `
@@ -581,10 +614,21 @@ const cases: Case[] = [
   {
     name: 'mret',
     source: MRET,
-    expect: (r, p) => [...regsAre(r, { s1: 0, s2: 0x1888, s3: 7, s4: 0x1880 }), ...halts(r, p.sym('end'))],
+    expect: (r, p) => [...regsAre(r, { s1: 0, s2: 0x1888, s3: 7, s4: 0x1880 }), ...halts(r, p.sym('end')), ...haltIs(r, { cause: 'ecall' })],
   },
-  { name: 'halt-illegal', source: HALT_ILLEGAL, expect: (r, p) => [...regsAre(r, { s1: 5 }), ...halts(r, p.sym('bad'))] },
-  { name: 'halt-mtvec0', source: HALT_MTVEC_ZERO, needs: ['mtvec0'], expect: (r, p) => [...regsAre(r, { s2: 1, s3: 1 }), ...halts(r, p.sym('after'))] },
+  {
+    name: 'halt-illegal',
+    source: HALT_ILLEGAL,
+    expect: (r, p) => [...regsAre(r, { s1: 5 }), ...halts(r, p.sym('bad')), ...haltIs(r, { cause: 'illegal', pc: p.sym('bad'), word: 0xffffffff })],
+  },
+  { name: 'halt-mtvec0', source: HALT_MTVEC_ZERO, needs: ['mtvec0'], expect: (r, p) => [...regsAre(r, { s2: 1, s3: 1 }), ...halts(r, p.sym('after')), ...haltIs(r, { cause: 'ebreak' })] },
+  {
+    name: 'halt-irq',
+    source: HALT_IRQ,
+    needs: ['timer'],
+    expect: (r) => [...(r.halted !== 1 ? [`HALTED ${r.halted}`] : []), ...haltIs(r, { cause: 'interrupt', pc: r.pc, mcause: 0x80000007 }), ...(r.halt?.cause === 'interrupt' && r.regs[R.s1] === 0 ? ['the loop never ran'] : [])],
+  },
+  { name: 'exit-then-word', source: EXIT_THEN_WORD, expect: (r) => exits(r, 3) },
   {
     name: 'timer',
     source: TIMER,
@@ -750,6 +794,7 @@ function runCase(c: Case, template: (rom: number[], ram: number[]) => Rv32iTempl
     tty: ttyText(end),
     cycles,
     ram: (a) => ramWord(end, ((a - RV32I_RAM_BASE) >>> 2) % (RAM_BYTES / 4)),
+    halt: rv32iHaltOf(end),
   };
   errors.push(...c.expect(result, p));
   const note = lock ? 'lockstep with Rv32imCore' : `lockstep SKIP: ${missing.map((m) => NEEDS[m]).join('; ')}`;

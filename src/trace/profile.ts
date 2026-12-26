@@ -146,11 +146,12 @@ export function formatFlatProfile(rows: readonly FunctionProfile[], total: numbe
  * itself is therefore counted once per entry. `wordAt` reads the instruction memory for the mix (null: unknown).
  */
 export class PcSampler {
-  readonly profile: PcProfile;
+  /** Where the samples go: a PcProfile, or anything with its add (a TraceSession's instruction feed) */
+  readonly profile: Pick<PcProfile, 'add'>;
   private readonly wordAt: (pc: number) => number | null;
   private last: number | null = null;
 
-  constructor(profile: PcProfile, wordAt: (pc: number) => number | null = () => null) {
+  constructor(profile: Pick<PcProfile, 'add'>, wordAt: (pc: number) => number | null = () => null) {
     this.profile = profile;
     this.wordAt = wordAt;
   }

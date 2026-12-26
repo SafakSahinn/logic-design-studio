@@ -1,0 +1,293 @@
+// Zephyr on the OS machine in profile V (v4 phase D, track D3), headless. The ELFs in tests/zephyr/elf are Zephyr
+// samples built for the lds_v board (zephyr/boards/lds/lds_v, rebuilt by tests/zephyr/build.sh):
+//   hello_world       the boot banner and the greeting
+//   synchronization   two threads taking turns through semaphores, 500 ms sleeps on the machine timer
+//   philosophers      six threads of mixed priorities, mutexes and sleeps
+//   shell             the shell sample on the 16550 (interrupt driven, PLIC source 10): help, kernel version,
+//                     kernel uptime typed into the UART
+// plus the board's devicetree against src/soc/profileV's map and the ELFs' headers (RV32 without C, linked at
+// 0x8000_0000). Most runs use the instruction timebase (deterministic; WFI skips MTIME to the deadline as the runner
+// does); one runs on the 10 MHz real-time timebase through OsRunner. Prints the instructions to boot and the MIPS.
+import { readFileSync } from 'node:fs';
+import { BYTE_ACCESS, READ_TRANSACTION, SocTransaction, WORD_ACCESS } from '../../src/soc/bus/transaction';
+import { join, resolve } from 'node:path';
+import { EM_RISCV, readElf } from '../../src/soc/elf/reader';
+import { programFromElf, type ProgramImage } from '../../src/soc/program';
+import { OsMachine } from '../../src/soc/osMachine/machine';
+import { PROFILE_V } from '../../src/soc/osMachine/profileV';
+import { OsRunner, type OsRunnerHost } from '../../src/soc/osMachine/runner';
+import { buildProfileV, PROFILE_V_RAM_BASE, PROFILE_V_TIMEBASE_HZ, PROFILE_V_UART_IRQ } from '../../src/soc/profileV/devices';
+
+const root = resolve(process.argv[2] ?? '.');
+const here = join(root, 'tests', 'zephyr');
+const boardDir = join(root, 'zephyr', 'boards', 'lds', 'lds_v');
+
+let failed = 0;
+let passed = 0;
+function check(name: string, ok: boolean, detail = ''): void {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${!ok && detail ? `\n     ${detail.replace(/\n/g, '\n     ')}` : ''}`);
+}
+const bytes = (s: string) => Array.from(s, (c) => c.charCodeAt(0));
+const ESC = String.fromCharCode(27);
+const VT100 = new RegExp(`${ESC}\\[[0-9;?]*[A-Za-z]`, 'g');
+/** The shell's prompt at the end of the output (its colour reset after it) */
+const PROMPT_END = new RegExp(`uart:~\\$ (${ESC}\\[m)?$`);
+/** Console text without VT100 escapes and CRs */
+const plain = (s: string) => s.replace(VT100, '').replace(/\r/g, '');
+const zephyrVersion = readFileSync(join(here, 'elf', 'ZEPHYR_VERSION'), 'utf8').trim().replace(/^v/, '');
+const banner = `*** Booting Zephyr OS build v${zephyrVersion} ***`;
+
+/** Instructions and wall time of the runs (the MIPS readout) */
+let totalExecuted = 0;
+let totalMs = 0;
+
+function elf(name: string): { image: ProgramImage; flags: number; entry: number } {
+  const raw = new Uint8Array(readFileSync(join(here, 'elf', `${name}.elf`)));
+  const e = readElf(raw, { machine: EM_RISCV, littleEndian: true });
+  const flags = new DataView(raw.buffer, raw.byteOffset).getUint32(36, true);
+  return { image: programFromElf(e), flags, entry: e.entry };
+}
+
+interface Zephyr {
+  m: OsMachine;
+  /** Everything the program sent */
+  out: () => string;
+  /** Instructions executed */
+  executed: number;
+}
+
+function boot(name: string, timebaseHz = 0): Zephyr {
+  const m = new OsMachine({ profile: PROFILE_V, timebaseHz });
+  const chunks: number[] = [];
+  m.onOutput = (b) => chunks.push(b);
+  const r = m.load(elf(name).image);
+  if (!r.ok) throw new Error(`${name}: load failed at 0x${r.address.toString(16)} (${r.reason})`);
+  return { m, out: () => String.fromCharCode(...chunks), executed: 0 };
+}
+
+/**
+ * A deadline this far ahead (1e12 ticks, about 28 hours at 10 MHz) is an idle Zephyr: with nothing to wait for it
+ * programs its longest timeout (2^31 ticks of 1 ms, about 25 days). OsRunner on the instruction timebase skips even
+ * that; the test stops there, so that the shell's uptime stays readable.
+ */
+const IDLE_TICKS = 1e12;
+
+/**
+ * Runs on the instruction timebase until `until` holds, the core stops, the machine is idle with nothing to wait for,
+ * or `max` instructions. WFI skips MTIME to the timer's deadline, as OsRunner does. Returns why it ended.
+ */
+function drive(z: Zephyr, until: () => boolean, max = 200_000_000): 'until' | 'idle' | 'stopped' | 'limit' {
+  const m = z.m;
+  if (m.core.runState !== 'running') m.core.toggleRun();
+  const t0 = performance.now();
+  let n = 0;
+  try {
+    while (n < max) {
+      if (until()) return 'until';
+      const r = m.run(20000);
+      n += r.executed;
+      if (r.reason === 'wfi-idle') {
+        const d = m.timerDeadline;
+        if (d === null || d - m.timer.mtime > IDLE_TICKS) return until() ? 'until' : 'idle';
+        if (d > m.timer.mtime) m.timer.setTime(d);
+      } else if (r.reason !== 'limit') return 'stopped';
+    }
+    return 'limit';
+  } finally {
+    z.executed += n;
+    totalExecuted += n;
+    totalMs += performance.now() - t0;
+  }
+}
+
+/** Types `line` and a CR, runs until the shell's prompt is back after it; the text it printed (escapes removed) */
+function command(z: Zephyr, line: string): string {
+  const from = z.out().length;
+  z.m.type(bytes(`${line}\r`));
+  drive(z, () => PROMPT_END.test(z.out().slice(from)) && z.out().slice(from).includes('\n'), 50_000_000);
+  return plain(z.out().slice(from));
+}
+
+// ---------------------------------------------------------------- the board against the machine
+
+{
+  const dts = readFileSync(join(boardDir, 'lds_v.dts'), 'utf8');
+  const v = buildProfileV('check', { ram: false });
+  const regOf = (label: string) => {
+    const m = new RegExp(`${label}:[^{]*\\{[^}]*?reg = <(0x[0-9a-f]+) (0x[0-9a-f]+)`, 'i').exec(dts);
+    return m ? [Number(m[1]), Number(m[2])] : null;
+  };
+  const dev = (kind: string) => v.devices.find((d) => d.kind === kind)!;
+  for (const [label, kind] of [['test', 'finisher'], ['clint', 'clint'], ['plic', 'plic'], ['uart0', 'uart']] as const) {
+    const reg = regOf(label);
+    check(`board: ${label} at the profile-V ${kind}'s address`, reg !== null && reg[0] === dev(kind).base && reg[1] <= dev(kind).size, `dts ${reg?.map((x) => x.toString(16))} machine ${dev(kind).base.toString(16)} + ${dev(kind).size.toString(16)}`);
+  }
+  check('board: RAM at 0x8000_0000, the machine\'s 16 MB default', /memory@80000000[^}]*reg = <0x80000000 DT_SIZE_M\(16\)>/.test(dts) && PROFILE_V.ram.base === PROFILE_V_RAM_BASE && PROFILE_V.ram.defaultBytes === 16 << 20);
+  check('board: the UART on PLIC source 10, riscv,ndev = the PLIC\'s sources', new RegExp(`interrupts = <${PROFILE_V_UART_IRQ} 1>`).test(dts) && new RegExp(`riscv,ndev = <${v.config.plicSources}>`).test(dts));
+  check('board: timebase-frequency 10 MHz (PROFILE_V_TIMEBASE_HZ)', PROFILE_V_TIMEBASE_HZ === 10_000_000 && (dts.match(/timebase-frequency = <DT_FREQ_M\(10\)>/g) ?? []).length === 2);
+  check('board: MTIME at +0xBFF8, MTIMECMP at +0x4000', /reg = <0x200bff8 0x8 0x2004000 0x8>/.test(dts));
+  check('board: riscv,isa-extensions without a or c', /riscv,isa-extensions = "i", "m", "zicsr", "zifencei";/.test(dts));
+}
+
+// ---------------------------------------------------------------- the ELFs
+
+for (const name of ['hello_world', 'synchronization', 'philosophers', 'shell']) {
+  const { image, flags, entry } = elf(name);
+  const end = Math.max(...image.chunks.map((c) => c.address + c.data.length + c.zeroFill));
+  const EF_RISCV_RVC = 1;
+  check(`${name}.elf: RV32 without C, entry 0x8000_0000, fits in 16 MB of RAM`, (flags & EF_RISCV_RVC) === 0 && entry === PROFILE_V_RAM_BASE && end - PROFILE_V_RAM_BASE <= 16 << 20, `flags ${flags} entry ${entry.toString(16)} end ${end.toString(16)}`);
+}
+
+// ---------------------------------------------------------------- hello_world
+
+{
+  const z = boot('hello_world');
+  const t0 = performance.now();
+  const why = drive(z, () => z.out().includes('Hello World!'));
+  const ms = performance.now() - t0;
+  const n = z.executed;
+  check('hello_world: the boot banner and "Hello World! lds_v/qemu_virt_riscv32"', why === 'until' && z.out() === `${banner}\r\nHello World! lds_v/qemu_virt_riscv32\r\n`, JSON.stringify(z.out()));
+  console.log(`     boot to "Hello World!" (cold start): ${n} instructions, ${ms.toFixed(1)} ms (${(n / ms / 1000).toFixed(1)} MIPS)`);
+  const after = drive(z, () => false, 5_000_000);
+  check('hello_world: then the idle thread waits in WFI with no timeout', after === 'idle' && z.m.core.runState === 'running' && z.m.exitCode === null, `${after} ${z.m.core.runState}`);
+}
+
+// ---------------------------------------------------------------- synchronization
+
+{
+  const z = boot('synchronization');
+  const lines = () => plain(z.out()).split('\n').filter((l) => l.startsWith('thread_'));
+  const stamps: number[] = [];
+  let seen = 0;
+  drive(z, () => {
+    const l = lines().length;
+    while (seen < l) {
+      stamps.push(z.m.timer.mtime);
+      seen++;
+    }
+    return l >= 8;
+  });
+  const ls = lines();
+  const alternate = ls.slice(0, 8).every((l, i) => l === `thread_${i % 2 ? 'b' : 'a'}: Hello World from cpu 0 on lds_v!`);
+  check('synchronization: thread_a and thread_b take turns (8 lines)', z.out().startsWith(banner) && ls.length >= 8 && alternate, JSON.stringify(ls));
+  // a turn is k_busy_wait(100 ms), which polls MTIME, then k_msleep(500): 6_000_000 ticks at 10 MHz
+  const gaps = stamps.slice(1).map((s, i) => s - stamps[i]);
+  check('synchronization: MTIME advances ~600 ms (6 M ticks) between turns', gaps.length >= 7 && gaps.every((g) => g >= 5_990_000 && g <= 6_100_000), JSON.stringify(gaps));
+  // only the busy wait costs instructions (1 a tick); the sleeps skip to the timer's deadline
+  const share = z.executed / z.m.timer.mtime;
+  check('synchronization: only the busy waits cost instructions (~1/6 of MTIME), the sleeps none', share > 0.13 && share < 0.25, `${z.executed} instructions, MTIME ${z.m.timer.mtime}`);
+}
+
+// ---------------------------------------------------------------- synchronization on the 10 MHz real-time timebase
+
+{
+  /** A host clock: the runner's instructions at `mips` plus the time it slept (tests/os-machine's FakeHost) */
+  class FakeHost implements OsRunnerHost {
+    private t = 0;
+    private queue: { at: number; fn: () => void; dead: boolean }[] = [];
+    runner: OsRunner | null = null;
+    slept = 0;
+    constructor(readonly mips: number) {}
+    now = (): number => this.t + (this.runner?.executed ?? 0) / (this.mips * 1000);
+    schedule = (fn: () => void, ms: number): (() => void) => {
+      const e = { at: this.now() + ms, fn, dead: false };
+      this.queue.push(e);
+      return () => {
+        e.dead = true;
+      };
+    };
+    drain(until: () => boolean, steps = 500000): boolean {
+      for (let i = 0; i < steps; i++) {
+        if (until()) return true;
+        this.queue = this.queue.filter((e) => !e.dead);
+        if (this.queue.length === 0) return until();
+        this.queue.sort((a, b) => a.at - b.at);
+        const e = this.queue.shift()!;
+        const wait = e.at - this.now();
+        if (wait > 0) {
+          this.t += wait;
+          this.slept += wait;
+        }
+        e.fn();
+      }
+      return until();
+    }
+  }
+  const z = boot('synchronization', PROFILE_V_TIMEBASE_HZ);
+  const host = new FakeHost(20);
+  const runner = new OsRunner(z.m, host);
+  host.runner = runner;
+  runner.start();
+  const t0 = performance.now();
+  const lines = () => plain(z.out()).split('\n').filter((l) => l.startsWith('thread_')).length;
+  host.drain(() => lines() >= 6);
+  totalExecuted += runner.executed;
+  totalMs += performance.now() - t0;
+  // six lines: five turns of 100 ms busy and 500 ms asleep after the first one
+  check('synchronization, real time (10 MHz, OsRunner): six turns take ~3 s of the clock, 2.5 s of it asleep', lines() >= 6 && host.now() >= 2950 && host.now() <= 3150 && host.slept > 2400 && host.slept < 2600, `lines ${lines()} clock ${host.now().toFixed(0)} ms slept ${host.slept.toFixed(0)} ms executed ${runner.executed}`);
+  runner.dispose();
+}
+
+// ---------------------------------------------------------------- philosophers
+
+{
+  const z = boot('philosophers');
+  const eating = () => {
+    const s = plain(z.out());
+    return [0, 1, 2, 3, 4, 5].filter((i) => new RegExp(`Philosopher ${i} \\[[PC]:[ -]?\\d\\] +EATING`).test(s)).length;
+  };
+  const why = drive(z, () => eating() === 6);
+  check('philosophers: all six philosophers eat', why === 'until' && z.out().startsWith(banner), `${why} ${eating()} ${JSON.stringify(plain(z.out()).slice(-400))}`);
+  check('philosophers: the timer advanced (MTIME > 100 ms)', z.m.timer.mtime > 1_000_000, `mtime ${z.m.timer.mtime}`);
+}
+
+// ---------------------------------------------------------------- shell
+
+{
+  const z = boot('shell');
+  const t0 = performance.now();
+  drive(z, () => z.out().includes('uart:~$ '));
+  const ms = performance.now() - t0;
+  const bootN = z.executed;
+  check('shell: the prompt "uart:~$ "', plain(z.out()).endsWith('uart:~$ '), JSON.stringify(z.out()));
+  console.log(`     boot to the shell prompt: ${bootN} instructions, ${ms.toFixed(1)} ms (${(bootN / ms / 1000).toFixed(1)} MIPS)`);
+  // the shell's serial backend is interrupt driven: the 16550's RX interrupt, PLIC source 10 on context 0 (M)
+  const peek = (address: number) => {
+    const t = new SocTransaction(READ_TRANSACTION, address, 0, address >= 0x10000000 ? BYTE_ACCESS : WORD_ACCESS, 'test');
+    t.hidden = true;
+    z.m.transact(t);
+    return t.readData;
+  };
+  const ier = peek(0x10000001);
+  const priority = peek(0x0c000000 + 4 * PROFILE_V_UART_IRQ);
+  const enabled = (peek(0x0c002000) >>> PROFILE_V_UART_IRQ) & 1;
+  const threshold = peek(0x0c200000);
+  check('shell: the 16550 interrupts on RX (IER), source 10 enabled on the M context above the threshold, mie.MEIE', (ier & 1) === 1 && enabled === 1 && priority > threshold && (z.m.core.csr.read(0x304) & 0x800) !== 0, `ier ${ier} priority ${priority} enabled ${enabled} threshold ${threshold}`);
+  const help = command(z, 'help');
+  check('shell: help lists the commands (kernel, device, log)', help.startsWith('help\n') && help.includes('Available commands:') && /\n  kernel +:/.test(help) && /\n  device +:/.test(help) && /\n  log +:/.test(help), JSON.stringify(help));
+  const version = command(z, 'kernel version');
+  check(`shell: kernel version answers "Zephyr version ${zephyrVersion}"`, version.includes(`Zephyr version ${zephyrVersion}`), JSON.stringify(version));
+  const uptime = () => {
+    const m = /Uptime: (\d+) ms/.exec(command(z, 'kernel uptime'));
+    return m ? Number(m[1]) : -1;
+  };
+  const u1 = uptime();
+  // let the machine idle a while: the shell thread waits for input, the timer keeps the uptime
+  z.m.timer.setTime(z.m.timer.mtime + 30_000_000);
+  const u2 = uptime();
+  check('shell: kernel uptime counts, and 3 s of MTIME later it is ~3000 ms more', u1 >= 0 && u2 - u1 >= 3000 && u2 - u1 < 3100, `${u1} ${u2}`);
+  // typed ahead in one go: the machine feeds the FIFO while it has room
+  const from = z.out().length;
+  z.m.type(bytes('kernel version\rkernel uptime\r'));
+  drive(z, () => /Uptime: \d+ ms/.test(z.out().slice(from)) && PROMPT_END.test(z.out().slice(from)), 50_000_000);
+  const both = plain(z.out().slice(from));
+  check('shell: two commands typed ahead in one go both run', both.includes(`Zephyr version ${zephyrVersion}`) && /Uptime: \d+ ms/.test(both), JSON.stringify(both));
+  const threads = command(z, 'kernel thread list');
+  check('shell: kernel thread list shows the shell and idle threads', threads.includes('shell_uart') && threads.includes('idle'), JSON.stringify(threads.slice(0, 600)));
+}
+
+console.log(`\n${totalExecuted} instructions in ${totalMs.toFixed(0)} ms: ${(totalExecuted / totalMs / 1000).toFixed(1)} MIPS overall`);
+console.log(`${passed} passed, ${failed} failed`);
+process.exitCode = failed ? 1 : 0;

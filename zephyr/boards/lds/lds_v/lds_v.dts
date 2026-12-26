@@ -1,0 +1,106 @@
+/*
+ * Copyright (c) 2026 Logic Design Studio contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * The OS machine of Logic Design Studio in profile V (docs/design/profile-v-devices.md): one RV32IM hart in M-mode
+ * (Zicsr, Zifencei; no A, no C), RAM at 0x8000_0000, the CLINT at 0x0200_0000, the PLIC (32 sources, context 0 = M)
+ * at 0x0C00_0000, a 16550A UART at 0x1000_0000 on PLIC source 10 and the SiFive test finisher at 0x0010_0000.
+ *
+ * timebase-frequency is fixed at 10 MHz: with the machine's real-time timebase set to 10 MHz Zephyr keeps real time;
+ * on the instruction timebase (MTIME + 1 per instruction) one instruction counts as 100 ns.
+ */
+
+/dts-v1/;
+
+#include <freq.h>
+#include <mem.h>
+
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+	compatible = "lds,profile-v";
+	model = "Logic Design Studio OS machine, profile V";
+
+	chosen {
+		zephyr,console = &uart0;
+		zephyr,shell-uart = &uart0;
+		zephyr,sram = &ram0;
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		timebase-frequency = <DT_FREQ_M(10)>;
+
+		cpu0: cpu@0 {
+			device_type = "cpu";
+			reg = <0>;
+			status = "okay";
+			compatible = "riscv";
+			timebase-frequency = <DT_FREQ_M(10)>;
+			riscv,isa-base = "rv32i";
+			/* add "a" once the OS machine's core runs with the A extension */
+			riscv,isa-extensions = "i", "m", "zicsr", "zifencei";
+
+			hlic0: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				#address-cells = <0>;
+				#interrupt-cells = <1>;
+				interrupt-controller;
+			};
+		};
+	};
+
+	/* 16 MB, the machine's default; a larger RAM attribute works with the same image */
+	ram0: memory@80000000 {
+		device_type = "memory";
+		reg = <0x80000000 DT_SIZE_M(16)>;
+	};
+
+	soc {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		compatible = "simple-bus";
+		ranges;
+
+		test: test@100000 {
+			compatible = "sifive,test0", "sifive,test1", "syscon";
+			reg = <0x100000 0x1000>;
+		};
+
+		clint: clint@2000000 {
+			compatible = "sifive,clint0";
+			reg = <0x2000000 0x10000>;
+			interrupts-extended = <&hlic0 3 &hlic0 7>;
+		};
+
+		mtimer: timer@200bff8 {
+			compatible = "riscv,machine-timer";
+			interrupts-extended = <&hlic0 7>;
+			reg = <0x200bff8 0x8 0x2004000 0x8>;
+			reg-names = "mtime", "mtimecmp";
+		};
+
+		plic: interrupt-controller@c000000 {
+			compatible = "sifive,plic-1.0.0";
+			reg = <0x0c000000 0x00400000>;
+			riscv,max-priority = <7>;
+			riscv,ndev = <32>;
+			interrupts-extended = <&hlic0 11>;
+			interrupt-controller;
+			#address-cells = <0>;
+			#interrupt-cells = <2>;
+		};
+
+		uart0: serial@10000000 {
+			compatible = "ns16550";
+			reg = <0x10000000 0x100>;
+			reg-shift = <0>;
+			clock-frequency = <3686400>;
+			current-speed = <115200>;
+			interrupt-parent = <&plic>;
+			interrupts = <10 1>;
+			status = "okay";
+		};
+	};
+};

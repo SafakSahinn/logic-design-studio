@@ -198,10 +198,10 @@ export class Rv32imCore {
     const c = this.csr;
     this.lastWritten = -1;
 
-    // interrupts are taken before the fetch; mip.MEIP comes from the PLIC
+    // interrupts are taken before the fetch; mip.MEIP comes from the PLIC (the halt message names the cause as the core does since v4)
     if ((c.mstatus & MSTATUS_MIE) !== 0 && (c.mie & MIP_MEIP) !== 0 && c.meip) {
       if (!this.enterTrap(Cause.machineExternalInterrupt, 0, true)) {
-        this.stop('error', { key: 'halt.interrupt', args: { pc: hex8(this.pc) } });
+        this.stop('error', { key: 'halt.interrupt', args: { pc: hex8(this.pc), code: 11, mcause: hex8(0x8000000b) } });
         this.addTrace({ pc: this.pc, word: null, text: '', error: true });
         return;
       }

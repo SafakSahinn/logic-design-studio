@@ -63,10 +63,17 @@ function icOutput(c: C, name: string): number {
 
 /**
  * The PC output of an IC that is a processor: its "PC" output, or for one labelled CPU (the build-it-yourself
- * skeleton's empty CPU) its instruction address "iAddr"; -1 when it has none
+ * skeleton's empty CPU) its instruction address "iAddr"; -1 when it has none. The privileged template's PCU gives its
+ * fetch PC "FPC" instead: mtvec in the cycle an interrupt is taken (the entry and the handler's first instruction
+ * share that cycle, so its PC output never shows the handler's address), else the PC. A breakpoint on a handler then
+ * stops before the cycle that enters it, and a step into an interrupt shows the handler's address.
  */
 function icPcOutput(c: C, up: string): number {
   if (up !== RV32I_LABELS.pcu && up !== 'PC' && up !== 'CPU') return -1;
+  if (up === RV32I_LABELS.pcu) {
+    const f = icOutput(c, 'FPC');
+    if (f >= 0) return f;
+  }
   const k = icOutput(c, 'PC');
   return k >= 0 || up !== 'CPU' ? k : icOutput(c, 'IADDR');
 }
