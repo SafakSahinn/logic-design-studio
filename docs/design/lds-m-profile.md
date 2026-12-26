@@ -1,0 +1,160 @@
+# LDS-M profile, version 1 (fixed for v4 phases B and C)
+
+Status: **fixed**. Every v4 track (the template's privileged variant, the fast core, the toolchain, the tests) builds
+against this page. A change here is a decision of its own: update the version line and every track that follows it.
+Roadmap and background: [v4-os-platform.md](v4-os-platform.md) (§3.2 is the sketch this page settles). Turkish
+summary: [lds-m-profile.tr.md](lds-m-profile.tr.md).
+
+The profile is what one C program may rely on so that it runs, unchanged and with the same results, on:
+
+- **layer T-circuit**: the RV32I template's new privileged variant (a circuit of visible parts, one instruction a
+  clock cycle), and
+- **layer T-fast**: `Rv32imCore` (and later the OS machine) with the template-compatible memory map.
+
+The lockstep test (`tests/rv32i/lockstep.ts`) checks the two against each other, interrupts included.
+
+## 1. Decisions this page records (2026-12-26)
+
+1. Timer at the template's free MMIO registers +20..+2C (below), and **no ROM data port**: the template stays
+   Harvard; Zephyr runs on the fast core only. *Later, optional*: a ROM data port as a template option (for Zephyr
+   on the template).
+2. The fast-core platform is a **new "OS machine" part** (phase C). The RV32IM part stays the teaching part; both use
+   the same core. *Later, optional*: wiring the OS machine to other parts.
+3. A **built-in SBI** for phase E (no OpenSBI).
+4. **No C extension** for now; Linux and busybox are built `rv32ima` (phase E).
+5. The template's privileged hardware is built at **unit level** first, as a **new variant**: the existing RV32I
+   units (DEC, PCU, BUS, ...) and their gate-level twins in `src/presets/rv32i/gates` are not changed, so the v3
+   gate-level presets and their equivalence tests stay as they are. *Later*: a gate-level privileged variant (after
+   phase E, or earlier if a step would otherwise have to be redone).
+
+## 2. ISA
+
+| Item | T-circuit | T-fast |
+| --- | --- | --- |
+| RV32I | yes | yes |
+| Zicsr (CSRRW, CSRRS, CSRRC, CSRRWI, CSRRSI, CSRRCI) | yes | yes |
+| Zifencei (FENCE.I) | yes, a no-op | yes, a no-op that also drops the decode cache |
+| FENCE, FENCE.TSO | no-op | no-op |
+| M | **no** (the runtime's helpers do mul / div) | yes |
+| A, C, F, D | no | no (A comes in phase D, on the fast core only) |
+
+Compiler targets: `-march=rv32i_zicsr_zifencei` (runs on both), `-march=rv32im_zicsr_zifencei` (T-fast only).
+`-mabi=ilp32` for both.
+
+CSR instruction rules (both layers, from the spec): CSRRS / CSRRC with rs1 = x0 and CSRRSI / CSRRCI with uimm = 0
+do not write (no side effect, no illegal trap on a read-only CSR); CSRRW / CSRRWI with rd = x0 do not read. A write
+to a read-only CSR (address bits 11:10 = 3) or to an unimplemented CSR traps as an illegal instruction.
+
+## 3. Privilege and CSRs
+
+Machine mode only. The hart is always in M; `mstatus.MPP` reads 3 and ignores writes.
+
+| CSR | Number | Profile content | Reset |
+| --- | --- | --- | --- |
+| mstatus | 0x300 | MIE (bit 3), MPIE (bit 7) writable; MPP (12:11) reads 3; every other bit reads 0 | MIE = MPIE = 0 |
+| misa | 0x301 | read only in effect (writes ignored): T-circuit 0x4000_0100 (RV32I), T-fast 0x4000_1100 (RV32IM) | |
+| mie | 0x304 | MSIE (3), MTIE (7), MEIE (11) writable; other bits read 0 | 0 |
+| mtvec | 0x305 | BASE (31:2) writable; MODE (1:0): T-circuit reads 0 (direct only), T-fast 0 or 1 (vectored) | 0 |
+| mscratch | 0x340 | 32-bit storage | 0 |
+| mepc | 0x341 | bits 31:2 writable, bits 1:0 read 0 | 0 |
+| mcause | 0x342 | bit 31 interrupt, bits 30:0 the code | 0 |
+| mtval | 0x343 | **may read 0** (T-circuit always 0; T-fast writes the faulting address / instruction as the spec allows). Profile programs do not rely on its value | 0 |
+| mip | 0x344 | read only: MSIP (3) from the MSIP register, MTIP (7) from the timer, MEIP (11) from the IRQ input / PLIC | |
+| mcycle, mcycleh | 0xB00, 0xB80 | the cycle count (T-circuit: one cycle = one instruction) | 0 |
+| minstret, minstreth | 0xB02, 0xB82 | instructions retired | 0 |
+| cycle, time, instret (+h) | 0xC00-0xC02, 0xC80-0xC82 | read-only shadows; **time = mtime** (§5) | |
+| mvendorid, marchid, mimpid, mhartid | 0xF11-0xF14 | read 0 | |
+
+Profile programs **do not write** mcycle / minstret (T-circuit ignores such writes, T-fast performs them). Any other
+CSR number traps as illegal on T-circuit. T-fast keeps the extra CSRs it has today (mstatush, dcsr, dpc, tselect,
+tdata1, tdata2, tinfo) as storage; profile programs do not use them.
+
+## 4. Traps
+
+**Exceptions** (synchronous), with mcause:
+
+| Cause | Code | T-circuit | T-fast |
+| --- | ---: | --- | --- |
+| Illegal instruction (unknown opcode / funct, bad CSR access) | 2 | yes | yes |
+| Breakpoint (EBREAK) | 3 | yes | yes |
+| Environment call from M (ECALL) | 11 | yes | yes |
+| Misaligned / faulting fetch, load, store | 0, 1, 4-7 | **not checked**: profile programs must not cause them | yes |
+
+**Interrupts**, mcause bit 31 set: machine software 3 (MSIP), machine timer 7 (MTIP), machine external 11 (MEIP).
+
+**When**: an interrupt is taken at an instruction boundary, before the next instruction executes, when
+`mstatus.MIE = 1` and `(mip & mie) != 0`. With several pending, the order is MEI, then MSI, then MTI (the spec's
+order). Both layers take it at the same boundary given the same mtime; the lockstep test checks this.
+
+**Entry** (exception or interrupt): `mepc` = the PC of the instruction that trapped (exception) or of the next one to
+execute (interrupt); `mcause` set; `mtval` per §3; `MPIE = MIE`, `MIE = 0`; PC = `mtvec.BASE` (direct), or for an
+interrupt in vectored mode (T-fast only) `BASE + 4 * code`. ECALL and EBREAK do not advance mepc: the handler adds 4.
+
+**MRET**: PC = mepc, `MIE = MPIE`, `MPIE = 1`.
+
+**WFI**: a no-op on both (it retires as one instruction). The OS machine (phase C) may sleep until an interrupt is
+pending, which is invisible to the program.
+
+**No handler yet**: a trap taken while `mtvec = 0` (its reset value) **halts** the core, as today's template does on
+every SYSTEM opcode and as today's `Rv32imCore` does before mtvec is written (it changes from "mtvec never written"
+to "mtvec = 0", the same for any program that sets mtvec). So existing programs, which end through the EXIT
+register, behave as before.
+
+## 5. Timer and software interrupt (MMIO, profile T)
+
+In the template's MMIO register file, word registers 8-12 (free today):
+
+| Address | Register | Access |
+| --- | --- | --- |
+| 0xF000_0020 | MTIME low 32 bits | read only (writes ignored) |
+| 0xF000_0024 | MTIME high 32 bits | read only |
+| 0xF000_0028 | MTIMECMP low 32 bits | read / write |
+| 0xF000_002C | MTIMECMP high 32 bits | read / write |
+| 0xF000_0030 | MSIP: bit 0 drives mip.MSIP | read / write, other bits read 0 |
+
+- MTIME is a 64-bit counter, 0 at reset, **+1 every instruction cycle** on profile T (T-circuit: every clock cycle;
+  T-fast: every retired instruction, so the two agree in lockstep). The OS machine in free run uses its own
+  timebase (phase C), declared to software as `LDS_TIMEBASE_HZ`.
+- MTIMECMP resets to 0xFFFF_FFFF_FFFF_FFFF (no interrupt at reset).
+- MTIP = (MTIME >= MTIMECMP), unsigned 64-bit, level: it clears when MTIMECMP is rewritten above MTIME.
+- Read MTIME as hi / lo / hi (retry if hi changed); write MTIMECMP as: low = 0xFFFF_FFFF, high, low (the FreeRTOS
+  order). The CYCLES register (+0C) is unchanged.
+- FreeRTOS: `configMTIME_BASE_ADDRESS = 0xF0000020`, `configMTIMECMP_BASE_ADDRESS = 0xF0000028`.
+
+## 6. External interrupt
+
+- T-circuit: one **IRQ input pin** on the privileged template (level, high = MEIP). Devices drive it through gates;
+  there is no interrupt controller in the circuit.
+- T-fast: MEIP comes from the existing PLIC (`src/soc/rv32im/plic.ts`, 0x0C00_0000). In phase D it gains priority
+  registers and an S-mode context.
+
+## 7. Memory maps
+
+**Profile T** (both layers; `tests/rv32i/refBus.ts` models it): ROM 64 KB at 0x0000_0000 (fetch only on T-circuit),
+RAM 64 KB at 0x1000_0000, MMIO registers at 0xF000_0000 (+00 OUT, +04 TTY, +08 SWITCHES, +0C CYCLES, +10 EXIT, +14..+1C
+game console, +20..+30 timer / MSIP, +34..+7C free), expansion bus at 0xF000_1000 (8 slots of 512 B; UART slot 0).
+T-fast may give larger ROM / RAM in the same places.
+
+**Profile V** (fast core only, from phase C / D; QEMU `virt`-like): test / power-off device 0x0010_0000, CLINT
+0x0200_0000 (MSIP +0, MTIMECMP +0x4000, MTIME +0xBFF8), PLIC 0x0C00_0000, 16550 UART 0x1000_0000, RAM at 0x8000_0000
+(size per machine, up to 64 MB).
+
+## 8. Toolchain (phase B, track B3)
+
+- `toolchain/rv32i/build.json` targets: `t` (`-march=rv32i_zicsr_zifencei`, today's linker script), `t-m`
+  (`rv32im_zicsr_zifencei`, T-fast), later `v` (profile V linker script and crt0). Existing samples keep building
+  as now; the default target stays the one they use.
+- crt0: as today, plus a default `mtvec` only when the program links a trap handler (weak symbol
+  `lds_trap_handler`); an interrupt stack symbol `__lds_irq_stack_top` (and `__freertos_irq_stack_top` as an
+  alias) at the top of RAM below the main stack.
+- `lds.h`: `csr_read(csr)`, `csr_write(csr, v)`, `csr_set`, `csr_clear` (macros with the CSR as a literal),
+  `irq_enable()` / `irq_disable()` (mstatus.MIE), `timer_now()` (64-bit, hi / lo / hi), `timer_set(t)` (safe
+  order), `msip_set(on)`, the addresses of §5 and the cause codes of §4.
+
+## 9. Conformance
+
+- riscv-tests: `rv32ui-p-*` on both layers (T-circuit minus `fence_i` and tests that read .text as data),
+  `rv32um-p-*` on T-fast, `rv32mi-p-*` on both as far as the profile goes (misaligned tests on T-fast only; tests of
+  CSRs outside §3 are skipped with a reason). Pass / fail through `tohost`.
+- Lockstep programs: CSR read / write rules, each exception, MRET, nested enable / disable, a timer interrupt at a
+  fixed MTIME, MSIP, the IRQ pin against a scripted PLIC source.
