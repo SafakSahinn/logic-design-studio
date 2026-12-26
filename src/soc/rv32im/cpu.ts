@@ -525,13 +525,12 @@ export class Rv32imCore {
       pa = this.mmu.translate(va, acc, this.dataPriv, (st & MSTATUS_SUM) !== 0, (st & MSTATUS_MXR) !== 0);
       pageFault = pa === PAGE_FAULT;
     } else if (!this.csr.pmp.allows(va, acc === ACC_LOAD ? PMP_R : acc === ACC_STORE ? PMP_W : PMP_R | PMP_W, this.dataPriv === PRV_M)) pa = -1;
+    if (!pageFault && pa >= 0 && pa < TWO32) return pa;
+    // a fault: only now the halt message's text (formatting it on every access cost half the time of a Linux boot)
     const load = acc === ACC_LOAD;
     const args = { pc: hex8(pc), address: hex8(va) };
     if (pageFault) throw new Trap(load ? Cause.loadPageFault : Cause.storePageFault, va, { key: load ? 'halt.loadPageFault' : 'halt.storePageFault', args });
-    if (pa < 0 || pa >= TWO32) {
-      throw new Trap(load ? Cause.loadAccessFault : Cause.storeAccessFault, va, { key: load ? 'halt.loadError' : 'halt.storeError', args: { ...args, error: 'pmp' } });
-    }
-    return pa;
+    throw new Trap(load ? Cause.loadAccessFault : Cause.storeAccessFault, va, { key: load ? 'halt.loadError' : 'halt.storeError', args: { ...args, error: 'pmp' } });
   }
 
   /** Decodes `word` into cache slot `slot`; returns its operation code */
