@@ -45,6 +45,7 @@ import { formatHz } from '../../parts/clock/model';
 import { saveBinaryFile, saveTextFile } from '../../parts/shared/cExport';
 import {
   RV32I_OPTIMIZATIONS,
+  RV32I_TARGETS,
   compileRv32i,
   grantWebCompilerConsent,
   rv32iCompileSupported,
@@ -55,6 +56,7 @@ import {
   type Rv32iCompilerStatus,
   type Rv32iDiagnostic,
   type Rv32iOptimization,
+  type Rv32iTarget,
 } from '../../tools/rv32iCompile';
 import {
   onRv32iSourcesChanged,
@@ -314,7 +316,7 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
       setNotice({ tone: 'ok', text });
     };
     try {
-      const r = await compileRv32i({ files: compileFiles(now), optimization: now.optimization }, controller.signal, onProgress);
+      const r = await compileRv32i({ files: compileFiles(now), optimization: now.optimization, target: now.target }, controller.signal, onProgress);
       // A newer compile took over: its result is the one to show
       if (runningRef.current !== controller) return;
       if (controller.signal.aborted && r.error?.kind !== 'cancelled') return;
@@ -662,6 +664,10 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
 
   const busy = running !== null;
   const optimizationLabel = (o: Rv32iOptimization) => (status?.default === o ? t('compile.defaultLevel', { level: o }) : o);
+  // The build targets the compiler offers (build.json), the default first; a program without one uses the default
+  const targets: readonly Rv32iTarget[] = status?.targets?.length ? status.targets : RV32I_TARGETS;
+  const defaultTarget: Rv32iTarget = status?.defaultTarget ?? RV32I_TARGETS[0];
+  const shownTarget = program.target ?? defaultTarget;
 
   const statusLine = (): ReactNode => {
     if (!canCompile) return <span {...hook('status')} className={c.sub}>{t('status.web')}</span>;
@@ -712,6 +718,25 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
           {RV32I_OPTIMIZATIONS.map((o) => (
             <option key={o} value={o}>
               {optimizationLabel(o)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={`inline-flex items-center gap-1 text-xs ${c.sub}`} title={t('compile.targetTitle')}>
+        {t('compile.target')}
+        <select
+          {...hook('target')}
+          className={`rounded-md border px-1 py-0.5 text-xs ${c.field}`}
+          value={shownTarget}
+          disabled={busy}
+          onChange={(e) => {
+            const value = e.target.value as Rv32iTarget;
+            act({ type: 'target', value: value === defaultTarget ? undefined : value });
+          }}
+        >
+          {(targets.includes(shownTarget) ? targets : [...targets, shownTarget]).map((tg) => (
+            <option key={tg} value={tg} title={t(`compile.targetHint.${tg}`)}>
+              {t(`compile.targetName.${tg}`)}
             </option>
           ))}
         </select>

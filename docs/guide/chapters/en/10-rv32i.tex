@@ -199,6 +199,93 @@ every key answers within a tenth of a second.
 \end{tip}
 
 \begin{note}
-This scheduler needs no change to the processor. A preemptive RTOS, which takes the processor away from a task on a
-timer interrupt, needs the CSR and trap hardware that the template does not have yet.
+This scheduler needs no change to the processor. A preemptive one, which takes the processor away from a task on a
+timer interrupt, needs the CSRs and traps of the privileged template: see Section~\ref{sec:preemptive-rtos}.
 \end{note}
+
+\section{A preemptive RTOS}
+\label{sec:preemptive-rtos}
+
+In a preemptive RTOS a task does not have to give the processor up: a timer interrupt takes it away. The privileged
+template, \ui{RV32I + CSR / Interrupts}, has what this needs: a machine timer (\code{MTIME} and \code{MTIMECMP} at
+\code{0xF000\_0020}), traps and the \code{mret} instruction. Programs for it are built for target \code{t} (the
+\ui{Target} box of the C / C++ program window, beside the optimization level); the samples below set it themselves.
+Both run on the \ui{RV32I + CSR / Interrupts + UART Terminal} circuit (\preset{rv32i\_priv\_uart}).
+
+\subsection{Tasks that never yield}
+
+The header \file{lds\_preempt.h} is a small preemptive scheduler written to be read. Its tasks look like those of
+\file{lds\_task.h}, with a priority:
+
+\begin{lstlisting}[language={[ANSI]C}]
+#include "lds_preempt.h"
+
+static unsigned int spin_stack[128], blink_stack[128];
+static volatile unsigned int count;
+
+static void spin(void *arg) { for (;;) count++; }    /* never yields */
+
+static void blink(void *arg) {
+    for (unsigned int on = 1;; on ^= 1) {
+        out(on);
+        rtos_sleep_ms(500);
+    }
+}
+
+int main(void) {
+    rtos_create(spin, 0, spin_stack, sizeof spin_stack, 1, "spin");
+    rtos_create(blink, 0, blink_stack, sizeof blink_stack, 2, "blink");
+    rtos_start();                  /* main becomes the idle task */
+}
+\end{lstlisting}
+
+\begin{itemize}
+  \item Every 2000 instruction cycles (a tick, \code{LDS\_PREEMPT\_TICK}) the timer interrupts the running task. The
+  trap handler saves all its registers, \code{mepc} (where it stopped) and \code{mstatus} on its own stack, and the
+  scheduler picks the task to run next. The handler loads that task's registers and returns into it with
+  \code{mret}.
+  \item The highest priority that is ready runs. Tasks of the same priority take turns (round robin). A task of a
+  higher priority that never sleeps would starve the lower ones.
+  \item \code{rtos\_yield} gives the turn up at once with an \code{ecall}. \code{rtos\_sleep} and \code{rtos\_sleep\_ms}
+  wait for a number of ticks; \code{rtos\_set\_priority} changes a priority.
+  \item A \code{struct rtos\_mutex} protects data that tasks share: a task that finds it locked waits without using the
+  processor until the owner unlocks it.
+\end{itemize}
+
+\subsection{The Preemptive RTOS sample}
+
+Load the \ui{Preemptive RTOS} sample on the circuit, compile it and open the Terminal window. Five tasks run: a shell,
+two counting loops \code{spin1} and \code{spin2} that never yield, a pair of digits blinking on the left of
+\code{OUT}, and the idle task. The two loops also add to a shared pair of numbers that the mutex keeps equal.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Command} & \ldshead{What it does}\\
+\midrule
+\code{ps} & the tasks: id, name, priority, state, stack, share of the processor since the last \code{ps}\\
+\code{count} & the counts of the two loops: both grow, although neither yields\\
+\code{pair}, \code{mutex on|off} & the shared pair; without the mutex a switch in the middle of an update tears it\\
+\code{nice ID P} & a new priority: \code{nice 2 2} puts \code{spin1} above \code{spin2}, which stops\\
+\code{uptime}, \code{help} & ticks, task switches and preemptions; the list\\
+\bottomrule
+\end{tabularx}
+\caption*{The shell of the Preemptive RTOS sample.}
+\end{table}
+
+\subsection{FreeRTOS}
+
+FreeRTOS is a widely used RTOS. Its kernel (version 11.1.0, MIT license) comes with the toolchain, configured for the
+privileged template. Build for target \code{t-freertos} and the kernel is compiled and linked with the program; then
+\file{FreeRTOS.h}, \file{task.h}, \file{queue.h}, \file{semphr.h} and \file{timers.h} can be included. The
+\ui{FreeRTOS} sample has a producer task sending numbers through a queue to a consumer, a mutex around the printing, a
+software timer counting seconds on \code{OUT} and a task that only counts. Every eight numbers the consumer writes
+the task list with each task's share of the processor.
+
+\begin{tip}
+\code{MTIME} counts one per instruction, so both schedulers measure time in instructions: a tick is 2000 of them,
+and the kernel takes 20\,000 for a second. In fast mode the template runs about 7\,000 to 20\,000 instructions a
+second, so the times on the screen are slower than real ones. The fast processor (target \code{t-m} or
+\code{t-m-freertos}) runs the same program sooner.
+\end{tip}

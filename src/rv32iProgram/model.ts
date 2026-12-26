@@ -6,8 +6,8 @@
 // withFiles(), so the editor window, loading a project and the external-editor sync (C-3c-4) all obey the same rules.
 // The name rules and the limits are the ones electron/rv32iCompiler.cjs enforces, so a program that passes
 // programProblems() is never refused there as a bad request.
-import type { Rv32iOptimization } from '../tools/rv32iCompile';
-import { RV32I_OPTIMIZATIONS } from '../tools/rv32iCompile';
+import type { Rv32iOptimization, Rv32iTarget } from '../tools/rv32iCompile';
+import { RV32I_OPTIMIZATIONS, RV32I_TARGETS } from '../tools/rv32iCompile';
 import { isSafeRelativePath } from '../tools/registry';
 
 export interface Rv32iProgramFile {
@@ -21,6 +21,9 @@ export interface Rv32iProgram {
   /** The name of the open tab, or null when there is no file */
   active: string | null;
   optimization: Rv32iOptimization;
+  /** The build target (toolchain/rv32i/build.json); absent: its default, plain RV32I. A sample may set it (the
+   * preemptive and FreeRTOS samples need the CSR instructions of profile T). */
+  target?: Rv32iTarget;
 }
 
 /** Same as BASE_LIMITS in electron/rv32iCompiler.cjs */
@@ -40,7 +43,7 @@ const CXX_RE = /\.(cc|cpp|cxx)$/i;
 /** One folder or file name: letters, digits, _ . + - (no spaces, so every shell and editor handles it) */
 const SEGMENT_RE = /^[A-Za-z0-9_][A-Za-z0-9_.+-]*$/;
 /** The toolchain headers (toolchain/rv32i/build.json "headers"): a user file of the same name would hide them */
-const RESERVED = new Set(['lds.h', 'string.h', 'g3d.h', 'uart.h', 'vga_text.h', 'tilesprite.h', 'lds_task.h']);
+const RESERVED = new Set(['lds.h', 'string.h', 'g3d.h', 'uart.h', 'vga_text.h', 'tilesprite.h', 'lds_task.h', 'lds_preempt.h']);
 
 export const isCompiledName = (name: string): boolean => COMPILED_RE.test(name);
 export const isHeaderName = (name: string): boolean => HEADER_RE.test(name);
@@ -176,6 +179,8 @@ export type Rv32iProgramAction =
   | { type: 'edit'; name: string; text: string }
   | { type: 'select'; name: string }
   | { type: 'optimization'; value: Rv32iOptimization }
+  /** undefined: back to the default target */
+  | { type: 'target'; value: Rv32iTarget | undefined }
   /** Files changed outside the editor (C-3c-4): new texts and new files; `removed` names files deleted there */
   | { type: 'sync'; files: readonly Rv32iProgramFile[]; removed?: readonly string[] }
   | { type: 'replace'; program: Rv32iProgram };
@@ -219,6 +224,12 @@ export function rv32iProgramReducer(program: Rv32iProgram, action: Rv32iProgramA
       return !RV32I_OPTIMIZATIONS.includes(action.value) || program.optimization === action.value
         ? program
         : { ...program, optimization: action.value };
+    case 'target': {
+      if (action.value !== undefined && !RV32I_TARGETS.includes(action.value)) return program;
+      if (program.target === action.value) return program;
+      const next: Rv32iProgram = { files: program.files, active: program.active, optimization: program.optimization };
+      return action.value === undefined ? next : { ...next, target: action.value };
+    }
     case 'sync': {
       const removed = new Set((action.removed ?? []).map(nameKey));
       let files = program.files.filter((f) => !removed.has(nameKey(f.name)));
@@ -250,7 +261,7 @@ export function rv32iProgramReducer(program: Rv32iProgram, action: Rv32iProgramA
  */
 export function parseRv32iProgram(raw: unknown): Rv32iProgram | null {
   if (!raw || typeof raw !== 'object') return null;
-  const r = raw as { files?: unknown; active?: unknown; optimization?: unknown };
+  const r = raw as { files?: unknown; active?: unknown; optimization?: unknown; target?: unknown };
   if (!Array.isArray(r.files)) return null;
   let program: Rv32iProgram = { files: [], active: null, optimization: RV32I_DEFAULT_OPTIMIZATION };
   for (const f of r.files) {
@@ -262,14 +273,16 @@ export function parseRv32iProgram(raw: unknown): Rv32iProgram | null {
     program = withFiles(program, [...program.files, { name: n, text }]);
   }
   const optimization = RV32I_OPTIMIZATIONS.find((o) => o === r.optimization) ?? RV32I_DEFAULT_OPTIMIZATION;
-  return withFiles({ ...program, optimization }, program.files, typeof r.active === 'string' ? r.active : null);
+  const target = RV32I_TARGETS.find((t) => t === r.target);
+  return withFiles({ ...program, optimization, ...(target ? { target } : {}) }, program.files, typeof r.active === 'string' ? r.active : null);
 }
 
-/** What the project JSON stores: a plain copy */
+/** What the project JSON stores: a plain copy (the target only when one is set) */
 export const serializeRv32iProgram = (program: Rv32iProgram): Rv32iProgram => ({
   files: program.files.map((f) => ({ name: f.name, text: f.text })),
   active: program.active,
   optimization: program.optimization,
+  ...(program.target ? { target: program.target } : {}),
 });
 
 /** "RV32I Template" -> "rv32i_template.elf"; no circuit name -> "program.elf" */

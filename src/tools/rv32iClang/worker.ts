@@ -2,22 +2,25 @@
 // against the hashes of pack.json, keeps the compiled WebAssembly modules for the next compiles and runs core.ts.
 // web.ts stops it (terminate) to cancel a compile or end one that runs past its time limit.
 /// <reference lib="webworker" />
-import { bindModule, compileRv32iWithClang, rv32iToolchainFileNames, type ClangTools, type EmscriptenFactory, type Rv32iToolchain } from './core';
+import { bindModule, compileRv32iWithClang, rv32iToolchainFileNames, rv32iToolchainWants, type ClangTools, type EmscriptenFactory, type Rv32iToolchain } from './core';
 import type { CompileMessage, WorkerMessage } from './protocol';
 import buildSpec from '../../../toolchain/rv32i/build.json';
 
-// Only Vite bundles this file (the Node tests read toolchain/rv32i from disk), so import.meta.glob is fine here
-const toolchainTexts = import.meta.glob<string>('../../../toolchain/rv32i/*', { query: '?raw', import: 'default', eager: true });
+// Only Vite bundles this file (the Node tests read toolchain/rv32i from disk), so import.meta.glob is fine here.
+// The folders too: the FreeRTOS targets build toolchain/rv32i/freertos/... with the program.
+const TOOLCHAIN_PREFIX = '../../../toolchain/rv32i/';
+const toolchainTexts = import.meta.glob<string>(['../../../toolchain/rv32i/**/*', '!**/*.md', '!**/LICENSE*'], { query: '?raw', import: 'default', eager: true });
 
-/** The toolchain/rv32i files the build names, by name */
+/** The toolchain/rv32i files the build uses, by their path in toolchain/rv32i */
 function toolchain(): Rv32iToolchain {
   const build = buildSpec as Rv32iToolchain['build'];
-  const byName = Object.fromEntries(Object.entries(toolchainTexts).map(([p, text]) => [p.split('/').pop() as string, text]));
+  const byName = Object.fromEntries(Object.entries(toolchainTexts).map(([p, text]) => [p.slice(TOOLCHAIN_PREFIX.length), text]));
   const files: Record<string, string> = {};
   for (const name of rv32iToolchainFileNames(build)) {
     if (typeof byName[name] !== 'string') throw new Error(`toolchain/rv32i/${name} is missing from the bundle`);
     files[name] = byName[name];
   }
+  for (const [name, text] of Object.entries(byName)) if (rv32iToolchainWants(build, name)) files[name] = text;
   return { build, files };
 }
 

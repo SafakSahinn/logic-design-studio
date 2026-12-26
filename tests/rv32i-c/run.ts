@@ -14,9 +14,12 @@ import { programFromElf, type ProgramImage } from '../../src/soc/program';
 import { Rv32imCore } from '../../src/soc/rv32im/cpu';
 import { RV32I_RAM_BASE } from '../../src/presets/rv32i/memoryMap';
 import { MINI_RTOS_C } from '../../src/rv32iProgram/samples/miniRtos';
+import { PREEMPTIVE_RTOS_C } from '../../src/rv32iProgram/samples/preemptiveRtos';
+import { FREERTOS_DEMO_C } from '../../src/rv32iProgram/samples/freertosDemo';
 import { RV32I_RAM_BYTES, RV32I_ROM_BYTES } from '../rv32i/refBus';
 import { TaskBus } from './taskBus';
 import { rtosSession } from './rtos';
+import { freertosSession, preemptSession } from './preempt';
 
 const root = resolve(process.argv[2] ?? '.');
 const toolchain = join(root, 'toolchain', 'rv32i');
@@ -105,6 +108,13 @@ const SAMPLES: Sample[] = [
     file: 'timer.c',
     exit: 0,
     tty: 'ticks 3 soft 1 other 0\ntime ok, late ok\ntime csr ok\n',
+    targets: ['t', 't-m'],
+  },
+  // lds_preempt.h: preemption, round robin, sleep, the mutex, a task that ends
+  {
+    file: 'preempt.c',
+    exit: 0,
+    tty: 'spinners both ran, share even\nwakes 19 late 0\nmutex used torn 0\nended 1 free 1\npreempted yes\n',
     targets: ['t', 't-m'],
   },
 ];
@@ -250,6 +260,38 @@ if (!clang) {
         if (errors.length) failed++;
         console.log(`${errors.length ? 'FAIL' : 'ok  '} ${'rv32i'.padEnd(5)} ${'miniRtos'.padEnd(10)} ${opt.padEnd(4)} ${note}`);
         for (const e of errors) console.log('     ' + e.replace(/\n/g, '\n     '));
+      }
+    }
+    // The Preemptive RTOS sample (lds_preempt.h, target t / t-m) typed at, and the FreeRTOS sample (target t-freertos /
+    // t-m-freertos: the kernel built with it) run to its second task list; their levels as the profile-T targets'
+    const sessions: { name: string; text: string; targets: string[]; levels: string[]; session: typeof preemptSession }[] = [
+      { name: 'preemptiveRtos', text: PREEMPTIVE_RTOS_C, targets: ['t', 't-m'], levels: levelsOf('t'), session: preemptSession },
+      { name: 'freertos', text: FREERTOS_DEMO_C, targets: ['t-freertos', 't-m-freertos'], levels: OPTS.filter((o) => o === '-O2' || o === '-Os'), session: freertosSession },
+    ];
+    for (const ses of sessions) {
+      if (only && !ses.name.startsWith(only)) continue;
+      const source = join(dir, `${ses.name}.c`);
+      writeFileSync(source, ses.text);
+      for (const target of ses.targets.filter((t) => TARGETS.includes(t.replace('-freertos', '')))) {
+        for (const opt of ses.levels) {
+          const errors: string[] = [];
+          let note = '';
+          const c = compile(clang, source, opt, dir, target);
+          if (!c.elf) errors.push(`compile failed:\n${c.log}`);
+          else {
+            if (c.log) errors.push(`compiler warnings:\n${c.log}`);
+            try {
+              const p = programFromElf(readElf(c.elf, { machine: EM_RISCV, littleEndian: true }));
+              const img = images(p);
+              note = `${String(img.romBytes).padStart(5)} B ROM ${String(img.ramBytes).padStart(5)} B RAM ` + ses.session(img, p.entry, errors);
+            } catch (e) {
+              errors.push(String(e instanceof Error ? e.message : e));
+            }
+          }
+          if (errors.length) failed++;
+          console.log(`${errors.length ? 'FAIL' : 'ok  '} ${target.padEnd(5)} ${ses.name.padEnd(10)} ${opt.padEnd(4)} ${note}`);
+          for (const e of errors) console.log('     ' + e.replace(/\n/g, '\n     '));
+        }
       }
     }
   } finally {

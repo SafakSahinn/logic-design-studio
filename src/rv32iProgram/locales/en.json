@@ -49,6 +49,22 @@
     "level": "Optimization",
     "levelTitle": "The clang optimization level",
     "defaultLevel": "{{level}} (default)",
+    "target": "Target",
+    "targetTitle": "The build target: which instructions the program may use and what is built with it (toolchain/rv32i/build.json)",
+    "targetName": {
+      "rv32i": "RV32I",
+      "t": "RV32I + CSR",
+      "t-m": "RV32IM + CSR",
+      "t-freertos": "RV32I + CSR + FreeRTOS",
+      "t-m-freertos": "RV32IM + CSR + FreeRTOS"
+    },
+    "targetHint": {
+      "rv32i": "Plain RV32I: runs on every RV32I template and on the fast core (the default)",
+      "t": "LDS-M profile T: RV32I with the CSR instructions, for interrupts and the machine timer; the privileged template and the fast core",
+      "t-m": "Profile T with the M extension (hardware multiply and divide): the fast core (RV32IM part) only",
+      "t-freertos": "Profile T with FreeRTOS-Kernel built into the program (FreeRTOS.h, task.h, queue.h, semphr.h, timers.h); the privileged template and the fast core",
+      "t-m-freertos": "FreeRTOS with the M extension: the fast core only"
+    },
     "running": "Compiling…",
     "ok": "Compiled: {{bytes}} byte ELF in {{ms}} ms, {{warnings}} warning(s)",
     "errors": "Compile failed: {{errors}} error(s), {{warnings}} warning(s)",
@@ -178,6 +194,7 @@
     "tileSpriteMark": "tile & sprite",
     "allChipsMark": "all chips",
     "colorBlocksMark": "Color Blocks",
+    "privUartMark": "CSR + UART",
     "confirm": "Replace your files with \"{{name}}\"? Your changes to them are lost (save them to disk first to keep them).",
     "replace": "Replace",
     "loaded": "Loaded the sample \"{{name}}\": compile it and load it into the circuit",
@@ -188,6 +205,7 @@
     "loadedTileSprite": "Loaded the sample \"{{name}}\": it needs the RV32I + Tile & Sprite circuit (Presets, Processor)",
     "loadedAllChips": "Loaded the sample \"{{name}}\": it needs the RV32I Console + All Chips circuit (Presets, Processor)",
     "loadedColorBlocks": "Loaded the sample \"{{name}}\": it needs the Color Blocks circuit (Presets, Processor)",
+    "loadedPrivUart": "Loaded the sample \"{{name}}\" and its build target: it needs the RV32I + CSR / Interrupts + UART Terminal circuit (Presets, Processor)",
     "loadedBrick": "Loaded the sample \"{{name}}\": it needs the circuit \"Brick Game {{step}}/6\" (Presets, Processor)",
     "brickMark": "Brick Game",
     "hello": {
@@ -233,6 +251,14 @@
     "miniRtos": {
       "name": "Mini RTOS",
       "description": "A cooperative scheduler (lds_task.h) runs a shell on the UART (ps, mem, kill, start, echo, uptime) beside a counter, blinking digits, the seconds and a prime search"
+    },
+    "preemptiveRtos": {
+      "name": "Preemptive RTOS",
+      "description": "A preemptive scheduler (lds_preempt.h): the timer interrupt shares the processor between two loops that never yield, a shell on the UART (ps, count, pair, mutex, nice, uptime) and a blinking task; priorities, sleep and a mutex"
+    },
+    "freertos": {
+      "name": "FreeRTOS",
+      "description": "The real FreeRTOS kernel built with the program: a producer and a consumer task with a queue, a mutex for the UART, a software timer and a task that never yields, with the task list and CPU shares"
     },
     "vgaText": {
       "name": "VGA Text",
