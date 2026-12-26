@@ -416,6 +416,7 @@ export class Rv32imCore {
       const base = c.stvec & ~3;
       this.pc = (interrupt && (c.stvec & 1) === 1 ? base + 4 * cause : base) >>> 0;
       this.updateModes();
+      if (this.observer !== null) this.observer.trap(code, c.sepc >>> 0, c.stval);
       return true;
     }
     if (!c.mtvecSet) return false;
@@ -432,7 +433,7 @@ export class Rv32imCore {
     }
     const base = c.mtvec & ~3;
     this.pc = (interrupt && (c.mtvec & 1) === 1 ? base + 4 * cause : base) >>> 0;
-    if (this.observer !== null) this.observer.trap(((interrupt ? 0x80000000 : 0) | cause) >>> 0, c.mepc >>> 0, tval >>> 0);
+    if (this.observer !== null) this.observer.trap(code, c.mepc >>> 0, tval >>> 0);
     return true;
   }
 

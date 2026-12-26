@@ -702,9 +702,12 @@ sup:
     RV32IMA_SU,
     (mm) => (mm.core.csr.seip = true),
   );
+  const seen: string[] = [];
+  m.core.observer = { instruction: () => {}, trap: (cause, epc) => seen.push(`${hex(cause)}@${hex(epc)}`) };
   run(m);
   exited(fail, m);
   eq(fail, 'mip.SEIP', reg(m, 's2'), 0x200);
+  eq(fail, 'the observer sees the S trap (scause, sepc) first', seen[0] ?? '', `${hex(0x80000009)}@${hex(m.sym('sup'))}`);
   const log = trapLog(m);
   eq(fail, 'traps', fmt(log), 'S:irq9 M:9');
   eq(fail, 'epc', log[0]?.epc ?? 0, m.sym('sup'));
