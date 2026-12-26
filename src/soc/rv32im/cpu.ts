@@ -541,7 +541,9 @@ export class Rv32imCore {
     let word: number | null = null;
     try {
       if ((pc & 3) !== 0) throw new Trap(Cause.instructionMisaligned, pc, { key: 'halt.misalignedFetch', args: { pc: hex8(pc) } });
-      const f = this.access(READ_TRANSACTION, this.fetchMode === 0 ? pc : this.fetchAddress(pc), 0, WORD_ACCESS);
+      let fa = pc;
+      if (this.fetchMode !== 0) fa = this.fetchAddress(pc);
+      const f = this.access(READ_TRANSACTION, fa, 0, WORD_ACCESS);
       if (f.hasError) {
         throw new Trap(Cause.instructionAccessFault, pc, { key: 'halt.fetchError', args: { pc: hex8(pc), error: busErrorName(f.error) } });
       }
@@ -597,7 +599,8 @@ export class Rv32imCore {
   private load(code: number, rd: number, addr: number, pc: number): void {
     const size = code === C_LW ? 4 : code === C_LB || code === C_LBU ? 1 : 2;
     if (addr % size !== 0) throw new Trap(Cause.loadMisaligned, addr, { key: 'halt.misalignedLoad', args: { pc: hex8(pc), address: hex8(addr) } });
-    const pa = this.dataMode === 0 ? addr : this.dataAddress(addr, ACC_LOAD, pc);
+    let pa = addr;
+    if (this.dataMode !== 0) pa = this.dataAddress(addr, ACC_LOAD, pc);
     const t = this.access(READ_TRANSACTION, pa, 0, size === 4 ? WORD_ACCESS : size === 2 ? HALF_WORD_ACCESS : BYTE_ACCESS);
     if (t.hasError) {
       throw new Trap(Cause.loadAccessFault, addr, { key: 'halt.loadError', args: { pc: hex8(pc), address: hex8(addr), error: busErrorName(t.error) } });
@@ -610,7 +613,8 @@ export class Rv32imCore {
     const size = code === C_SW ? 4 : code === C_SB ? 1 : 2;
     if (addr % size !== 0) throw new Trap(Cause.storeMisaligned, addr, { key: 'halt.misalignedStore', args: { pc: hex8(pc), address: hex8(addr) } });
     const data = size === 4 ? b >>> 0 : size === 2 ? b & 0xffff : b & 0xff;
-    const pa = this.dataMode === 0 ? addr : this.dataAddress(addr, ACC_STORE, pc);
+    let pa = addr;
+    if (this.dataMode !== 0) pa = this.dataAddress(addr, ACC_STORE, pc);
     const t = this.access(WRITE_TRANSACTION, pa, data, size === 4 ? WORD_ACCESS : size === 2 ? HALF_WORD_ACCESS : BYTE_ACCESS);
     if (t.hasError) {
       throw new Trap(Cause.storeAccessFault, addr, { key: 'halt.storeError', args: { pc: hex8(pc), address: hex8(addr), error: busErrorName(t.error) } });
@@ -763,9 +767,10 @@ export class Rv32imCore {
         this.dCode.fill(0); // the decode cache checks each word anyway; FENCE.I drops it, as the profile says
         break;
       case C_WFI:
-        // below M-mode: illegal in U, and in S with mstatus.TW (it would wait for ever as far as S can tell)
-        if (this.privLevel !== PRV_M && (this.privLevel === PRV_U || (this.csr.mstatus & MSTATUS_TW) !== 0)) throw this.illegal(pc, word);
-        this.waitingForInterrupt = true; // a no-op (LDS-M profile §4); a hint to run()'s caller
+      case C_MRET:
+      case C_SRET:
+      case C_SFENCE_VMA:
+        next = this.system(code, pc, word, a >>> 0);
         break;
       case C_ECALL:
         throw new Trap(this.privLevel === PRV_M ? Cause.ecallM : this.privLevel === PRV_S ? Cause.ecallS : Cause.ecallU, 0, {
@@ -774,37 +779,6 @@ export class Rv32imCore {
         });
       case C_EBREAK:
         throw new Trap(Cause.breakpoint, pc, { key: 'halt.ebreak', args: { pc: hex8(pc) } });
-      case C_MRET: {
-        const c = this.csr;
-        const mpie = (c.mstatus & MSTATUS_MPIE) !== 0;
-        if (this.supervisor) {
-          if (this.privLevel !== PRV_M) throw this.illegal(pc, word);
-          // back to MPP; MPP becomes U, and MPRV is cleared when leaving M-mode
-          const mpp = ((c.mstatus >>> 11) & 3) as PrivilegeLevel;
-          c.mstatus = (c.mstatus & ~(MSTATUS_MIE | MSTATUS_MPP | (mpp !== PRV_M ? MSTATUS_MPRV : 0))) | (mpie ? MSTATUS_MIE : 0) | MSTATUS_MPIE;
-          this.privLevel = mpp;
-          this.updateModes();
-        } else c.mstatus = (c.mstatus & ~MSTATUS_MIE) | (mpie ? MSTATUS_MIE : 0) | MSTATUS_MPIE;
-        next = c.mepc >>> 0;
-        break;
-      }
-      case C_SRET: {
-        const c = this.csr;
-        if (this.privLevel === PRV_U || (this.privLevel === PRV_S && (c.mstatus & MSTATUS_TSR) !== 0)) throw this.illegal(pc, word);
-        const spie = (c.mstatus & MSTATUS_SPIE) !== 0;
-        const spp: PrivilegeLevel = (c.mstatus & MSTATUS_SPP) !== 0 ? PRV_S : PRV_U;
-        c.mstatus = (c.mstatus & ~(MSTATUS_SIE | MSTATUS_SPP | MSTATUS_MPRV)) | (spie ? MSTATUS_SIE : 0) | MSTATUS_SPIE;
-        this.privLevel = spp;
-        this.updateModes();
-        next = c.sepc >>> 0;
-        break;
-      }
-      case C_SFENCE_VMA:
-        if (this.privLevel === PRV_U || (this.privLevel === PRV_S && (this.csr.mstatus & MSTATUS_TVM) !== 0)) throw this.illegal(pc, word);
-        // the ASID (rs2) is not implemented: every translation of the address (or all) goes
-        if (rs1 === 0) this.mmu.flush();
-        else this.mmu.flushPage(a >>> 0);
-        break;
       case C_LR:
       case C_SC:
       case C_AMOSWAP:
@@ -843,6 +817,45 @@ export class Rv32imCore {
     this.pc = next;
     return wroteInstret;
   }
+  /** WFI, MRET, SRET, SFENCE.VMA (`addr`: rs1's value); returns the next pc */
+  private system(code: number, pc: number, word: number, addr: number): number {
+    const c = this.csr;
+    switch (code) {
+      case C_WFI:
+        // below M-mode: illegal in U, and in S with mstatus.TW (it would wait for ever as far as S can tell)
+        if (this.privLevel !== PRV_M && (this.privLevel === PRV_U || (c.mstatus & MSTATUS_TW) !== 0)) throw this.illegal(pc, word);
+        this.waitingForInterrupt = true; // a no-op (LDS-M profile §4); a hint to run()'s caller
+        return (pc + 4) >>> 0;
+      case C_MRET: {
+        const mpie = (c.mstatus & MSTATUS_MPIE) !== 0;
+        if (this.supervisor) {
+          if (this.privLevel !== PRV_M) throw this.illegal(pc, word);
+          // back to MPP; MPP becomes U, and MPRV is cleared when leaving M-mode
+          const mpp = ((c.mstatus >>> 11) & 3) as PrivilegeLevel;
+          c.mstatus = (c.mstatus & ~(MSTATUS_MIE | MSTATUS_MPP | (mpp !== PRV_M ? MSTATUS_MPRV : 0))) | (mpie ? MSTATUS_MIE : 0) | MSTATUS_MPIE;
+          this.privLevel = mpp;
+          this.updateModes();
+        } else c.mstatus = (c.mstatus & ~MSTATUS_MIE) | (mpie ? MSTATUS_MIE : 0) | MSTATUS_MPIE;
+        return c.mepc >>> 0;
+      }
+      case C_SRET: {
+        if (this.privLevel === PRV_U || (this.privLevel === PRV_S && (c.mstatus & MSTATUS_TSR) !== 0)) throw this.illegal(pc, word);
+        const spie = (c.mstatus & MSTATUS_SPIE) !== 0;
+        const spp: PrivilegeLevel = (c.mstatus & MSTATUS_SPP) !== 0 ? PRV_S : PRV_U;
+        c.mstatus = (c.mstatus & ~(MSTATUS_SIE | MSTATUS_SPP | MSTATUS_MPRV)) | (spie ? MSTATUS_SIE : 0) | MSTATUS_SPIE;
+        this.privLevel = spp;
+        this.updateModes();
+        return c.sepc >>> 0;
+      }
+      default:
+        // SFENCE.VMA: the ASID (rs2) is not implemented, so every translation of the address (or all) goes
+        if (this.privLevel === PRV_U || (this.privLevel === PRV_S && (c.mstatus & MSTATUS_TVM) !== 0)) throw this.illegal(pc, word);
+        if (((word >>> 15) & 31) === 0) this.mmu.flush(); // rs1 = x0
+        else this.mmu.flushPage(addr);
+        return (pc + 4) >>> 0;
+    }
+  }
+
   private illegal(pc: number, word: number): Trap {
     return new Trap(Cause.illegalInstruction, word, { key: 'halt.illegal', args: { pc: hex8(pc), word: hex8(word) } });
   }
