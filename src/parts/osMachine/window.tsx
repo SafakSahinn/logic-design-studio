@@ -2,16 +2,21 @@
 // floating window over the canvas, which stays usable. The console's terminal (keys typed on the screen go to the
 // machine at once; the input line sends a line with CR, as the Terminal part's Enter), the run controls, program
 // loading (an ELF file, or the last program the program window compiled), the timebase, the speed, the registers
-// and machine CSRs, and the GDB server. Draggable by the title bar, resizable from the bottom-right corner.
+// and machine CSRs, and the GDB server. Profile V adds a row for the mode and the RAM, and the Linux mode's boot
+// payload (linuxRow.tsx); the Profile button opens the trace / profile window (src/trace) on the machine's core. Draggable by the title bar, resizable from the bottom-right corner.
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Cpu, Eraser, FileCode2, FileUp, Pause, Play, RotateCcw, SendHorizontal, StepForward, X } from 'lucide-react';
+import { Activity, Cpu, Eraser, FileCode2, FileUp, Pause, Play, RotateCcw, SendHorizontal, StepForward, X } from 'lucide-react';
 import { ABI_NAMES, CSR_NAMES, MAX_ELF_FILE_BYTES } from '../../soc';
 import { keyToBytes, textToBytes } from '../../terminal/keys';
 import { LineHtml } from '../../terminal/ui/LineHtml';
 import { lastCompiledElf, onLastCompiledElf } from '../../rv32iProgram/lastElf';
 import type { PartDialogProps } from '../registry';
+import { rv32imTraceSource, traceSessionFor } from '../../trace/session';
+import { TraceDialog } from '../../trace/ui/TraceDialog';
 import { GdbServerRow } from './gdbRow';
+import { LinuxRow } from './linuxRow';
 import { TIMEBASES, machineName, machineState, type MachineCommand } from './model';
 import { clearScreen, loadElf, machineRuntime, machinesVersion, subscribeMachines, typeInto, type LoadOutcome, type MachineRuntime } from './runtime';
 import { NS, hex, statusLine, t, timebaseText } from './text';
@@ -19,6 +24,16 @@ import { NS, hex, statusLine, t, timebaseText } from './text';
 const FG = '#d1fae5';
 const BG = '#0b1220';
 const REFRESH_MS = 250;
+/** The S-mode CSRs the Linux mode shows too */
+const S_CSRS: [string, number][] = [
+  ['sstatus', CSR_NAMES.sstatus],
+  ['stvec', CSR_NAMES.stvec],
+  ['sepc', CSR_NAMES.sepc],
+  ['scause', CSR_NAMES.scause],
+  ['stval', CSR_NAMES.stval],
+  ['satp', CSR_NAMES.satp],
+];
+const PRIVILEGE = ['U', 'S', '?', 'M'];
 const CSRS: [string, number][] = [
   ['mstatus', CSR_NAMES.mstatus],
   ['mie', CSR_NAMES.mie],
@@ -52,6 +67,8 @@ function Registers({ rt, dark }: { rt: MachineRuntime; dark: boolean }): ReactNo
       {Array.from({ length: 32 }, (_, i) => row(`x${i} ${ABI_NAMES[i]}`, core.valid[i] ? hex(core.read(i)) : '??????????', `x${i}`, core.lastWritten === i))}
       <div className={`mt-1 px-1 font-sans font-bold ${sub}`}>{t('window.csrs')}</div>
       {CSRS.map(([name, n]) => row(name, hex(core.csr.read(n)), name))}
+      {core.supervisor && row(t('window.privilege'), PRIVILEGE[core.privilege], 'priv')}
+      {core.supervisor && S_CSRS.map(([name, n]) => row(name, hex(core.csr.read(n)), name))}
       {row('mtime', hex64(m.timer.mtime), 'mtime')}
       {row('mtimecmp', hex64(m.timer.mtimecmp), 'mtimecmp')}
       {row('instret', String(core.csr.instret), 'instret', false, t('window.instretTitle'))}
@@ -84,6 +101,7 @@ export function OsMachineWindow({ comp, dark, apply, close }: PartDialogProps): 
     places.set(comp.id, place);
   }, [comp.id, place]);
   const [showRegs, setShowRegs] = useState(true);
+  const [traceOpen, setTraceOpen] = useState(false);
   const [line, setLine] = useState('');
   const [outcome, setOutcome] = useState<LoadOutcome | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -213,6 +231,9 @@ export function OsMachineWindow({ comp, dark, apply, close }: PartDialogProps): 
         <span data-os-machine="speed" className={`font-mono ${sub}`} title={t('window.speedTitle')}>
           {t('window.speed', { mips: rt.runner.mips.toFixed(1) })}
         </span>
+        <button type="button" data-os-machine="profile" className={btn} onClick={() => setTraceOpen(true)} title={t('window.profileTitle')}>
+          <Activity size={13} className={traceSessionFor(comp.id, rv32imTraceSource(rt.machine.core)).running ? 'text-red-500' : undefined} /> {t('window.profile')}
+        </button>
         <button type="button" className={btn} onClick={() => clearScreen(rt)} title={t('window.clearTitle')}>
           <Eraser size={13} />
         </button>
@@ -220,6 +241,7 @@ export function OsMachineWindow({ comp, dark, apply, close }: PartDialogProps): 
           <input type="checkbox" checked={showRegs} onChange={(e) => setShowRegs(e.target.checked)} /> {t('window.registers')}
         </label>
       </div>
+      {s.profile === 'V' && <LinuxRow comp={comp} rt={rt} dark={dark} apply={apply} onOutcome={setOutcome} />}
       {outcome && (
         <div data-os-machine="notice" className={`px-3 pt-1 text-[11px] ${outcome.ok ? 'text-emerald-500' : 'text-red-500'}`}>
           {outcome.message}
@@ -293,6 +315,18 @@ export function OsMachineWindow({ comp, dark, apply, close }: PartDialogProps): 
         <span className="truncate" title={t('window.machineTitle')}>
           {t('window.machine', { program: rt.programName ?? t('window.noProgram'), pending: rt.machine.inputPending() })}
         </span>
+        {traceOpen &&
+          createPortal(
+            <TraceDialog
+              session={traceSessionFor(comp.id, rv32imTraceSource(rt.machine.core))}
+              program={rt.image}
+              name={name}
+              hz={s.timebaseHz || undefined}
+              dark={dark}
+              onClose={() => setTraceOpen(false)}
+            />,
+            document.body,
+          )}
         <span className="w-3 h-3 shrink-0 cursor-nwse-resize" onPointerDown={(e) => drag(e, true)} title={t('window.resize')}>
           <svg viewBox="0 0 10 10" className="w-3 h-3">
             <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth={1.2} />

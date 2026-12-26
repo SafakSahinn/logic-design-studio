@@ -161,7 +161,6 @@ function compile(file: string, extra: string[] = [], target = 't-m'): ProgramIma
 
 /** A program for profile V: toolchain/rv32i's crt0-v.S and lds-v.ld (RAM at 0x8000_0000, exit through the finisher) */
 function compileV(file: string, extra: string[] = []): ProgramImage {
-  const pv = join(root, 'tests', 'profile-v');
   const out = join(dir, `${file.replace(/\W/g, '_')}-v.elf`);
   const common = (build as { common: string[] }).common;
   const args = [...common, '-march=rv32im_zicsr_zifencei', '-mno-relax', '-O2', ...extra, '-T', join(toolchain, 'lds-v.ld'), join(toolchain, 'crt0-v.S'), join(programs, file), '-o', out];

@@ -10,7 +10,7 @@ import { drawOsMachine } from './draw';
 import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
-import { BODY_HEIGHT, BODY_WIDTH, PROFILES, defaultRam, RAM_SIZES, ROM_SIZES, TIMEBASES, machineState, newMachine, sizeText, withMachineState, type MachineCommand, type OsMachinePartState } from './model';
+import { BODY_HEIGHT, BODY_WIDTH, BOOTARGS_MAX, MODES, PROFILES, defaultRam, modePatch, RAM_SIZES, ROM_SIZES, TIMEBASES, machineState, newMachine, sizeText, withMachineState, type MachineCommand, type OsMachinePartState } from './model';
 import { peekMachine, syncMachines } from './runtime';
 import { statusLine, t, timebaseText } from './text';
 import { OsMachineWindow } from './window';
@@ -46,6 +46,18 @@ registerPart({
         // a RAM left at the old profile's default takes the new one's
         const s = machineState(comp);
         return edit(comp, s.ramBytes === defaultRam(s.profile) ? { profile, ramBytes: defaultRam(profile) } : { profile });
+      },
+    },
+    {
+      key: 'mode',
+      kind: 'select',
+      // profile V only
+      visible: (comp) => machineState(comp).profile === 'V',
+      options: () => MODES.map((m) => ({ value: m, label: t(`attributes.mode.${m}`) })),
+      get: (comp) => machineState(comp).mode,
+      set: (comp, value) => {
+        const p = modePatch(machineState(comp), String(value));
+        return p ? edit(comp, p) : null;
       },
     },
     {
@@ -85,6 +97,12 @@ registerPart({
           return null;
         }
         if (cmd?.op === 'timebase' && TIMEBASES.includes(cmd.hz)) return edit(comp, { timebaseHz: cmd.hz });
+        if (cmd?.op === 'ram' && RAM_SIZES.includes(cmd.bytes)) return edit(comp, { ramBytes: cmd.bytes });
+        if (cmd?.op === 'bootargs' && typeof cmd.text === 'string') return edit(comp, { bootargs: cmd.text.slice(0, BOOTARGS_MAX) });
+        if (cmd?.op === 'mode' && typeof cmd.mode === 'string') {
+          const p = modePatch(machineState(comp), cmd.mode);
+          return p ? edit(comp, p) : null;
+        }
         return null;
       },
     },

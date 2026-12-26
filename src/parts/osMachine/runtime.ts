@@ -6,13 +6,15 @@
 //
 // A change of the profile or the ROM / RAM sizes builds a new machine (the program is loaded into it again); a change of the
 // timebase applies at once. A machine whose part left the circuit pauses (syncRun); it is dropped beyond CACHE_LIMIT.
+// In the Linux mode the payload (a kernel Image or an ELF) boots in S-mode under the built-in SBI with the part's
+// bootargs and the initramfs chosen in the window (kept here, not in the circuit file, as the program is).
 import { EM_RISCV, ElfError, SOC_NAMESPACE, programFromElf, readElf, type ProgramImage } from '../../soc';
-import { OsMachine, OsRunner, PROFILE_T, PROFILE_V, type OsRunnerHost } from '../../soc/osMachine';
+import { OsMachine, OsRunner, PROFILE_T, PROFILE_V, isInitramfs, type OsRunnerHost } from '../../soc/osMachine';
 import i18n from '../../i18n';
 import { termBlank, termFeed, type TermOptions, type TermScreen } from '../../terminal/screen';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { trim } from '../shared/socRuntime';
-import { SCREEN_COLS, SCREEN_ROWS, machineState, type OsMachinePartState } from './model';
+import { SCREEN_COLS, SCREEN_ROWS, isLinux, machineState, type OsMachinePartState } from './model';
 import { hex, t } from './text';
 
 const CACHE_LIMIT = 16;
@@ -36,6 +38,9 @@ export interface MachineRuntime {
   version: number;
   config: string;
   pending: number[];
+  /** The Linux mode's initramfs and its file name */
+  initrd: Uint8Array | null;
+  initrdName: string | null;
 }
 
 const runtimes = new Map<string, MachineRuntime>();
@@ -93,10 +98,12 @@ export function subscribeMachines(cb: () => void): () => void {
 /** Changes whenever a machine changed (for useSyncExternalStore) */
 export const machinesVersion = (): number => version;
 
-const configOf = (s: OsMachinePartState) => `${s.profile}:${s.romBytes}:${s.ramBytes}`;
+const configOf = (s: OsMachinePartState) => `${s.profile}:${s.romBytes}:${s.ramBytes}:${isLinux(s) ? 'linux' : 'bare'}`;
 
-function build(rt: Pick<MachineRuntime, 'pending'>, s: OsMachinePartState): OsMachine {
-  const m = new OsMachine({ profile: s.profile === 'V' ? PROFILE_V : PROFILE_T, romBytes: s.romBytes, ramBytes: s.ramBytes, timebaseHz: s.timebaseHz });
+function build(rt: Pick<MachineRuntime, 'pending' | 'initrd'>, s: OsMachinePartState): OsMachine {
+  const linux = isLinux(s);
+  const m = new OsMachine({ profile: s.profile === 'V' ? PROFILE_V : PROFILE_T, romBytes: s.romBytes, ramBytes: s.ramBytes, timebaseHz: s.timebaseHz, linux });
+  if (linux) m.setBoot({ bootargs: s.bootargs, initrd: rt.initrd });
   m.onOutput = (b) => {
     rt.pending.push(b);
     if (rt.pending.length > PENDING_LIMIT) rt.pending.splice(0, rt.pending.length - PENDING_LIMIT / 2);
@@ -119,7 +126,7 @@ export function machineRuntime(comp: CircuitComponentInstance): MachineRuntime {
   const s = machineState(comp);
   let rt = runtimes.get(comp.id);
   if (!rt) {
-    const holder = { key: comp.id, screen: termBlank(SCREEN_COLS, SCREEN_ROWS), image: null, programName: null, version: 0, config: configOf(s), pending: [] } as unknown as MachineRuntime;
+    const holder = { key: comp.id, screen: termBlank(SCREEN_COLS, SCREEN_ROWS), image: null, programName: null, version: 0, config: configOf(s), pending: [], initrd: null, initrdName: null } as unknown as MachineRuntime;
     holder.machine = build(holder, s);
     holder.runner = newRunner(holder);
     rt = holder;
@@ -152,6 +159,7 @@ function configure(rt: MachineRuntime, s: OsMachinePartState): void {
     rt.version++;
     notifyMachines();
   }
+  if (rt.machine.sbi && rt.machine.boot.bootargs !== s.bootargs) applyBoot(rt, { bootargs: s.bootargs });
   if (rt.machine.timebaseHz !== s.timebaseHz) {
     const running = rt.runner.status === 'running' || rt.runner.status === 'waiting';
     if (running) rt.runner.pause();
@@ -194,6 +202,39 @@ export function loadElf(rt: MachineRuntime, bytes: Uint8Array, name: string): Lo
   rt.version++;
   notifyMachines();
   return { ok: true, message: t('load.done', { name, bytes: r.bytes, entry: hex(image.entry) }) };
+}
+
+/** Applies the Linux mode's boot configuration: a loaded payload boots again with it (paused); false: it does not fit */
+function applyBoot(rt: MachineRuntime, patch: Parameters<OsMachine['setBoot']>[0]): boolean {
+  if (rt.image) rt.runner.pause();
+  const ok = rt.machine.setBoot(patch);
+  if (ok && rt.image) rt.runner.reset();
+  rt.version++;
+  notifyMachines();
+  return ok;
+}
+
+/** Linux mode: loads a kernel Image (or an ELF payload) and boots it, paused at its entry in S-mode */
+export function loadKernel(rt: MachineRuntime, bytes: Uint8Array, name: string): LoadOutcome {
+  rt.runner.pause();
+  const r = rt.machine.loadKernel(bytes);
+  if (!r.ok) return { ok: false, message: 'error' in r ? t(`linux.error.${r.error}`) : t(`load.${r.reason}`, { address: hex(r.address) }) };
+  rt.runner.reset();
+  rt.image = rt.machine.program;
+  rt.programName = name;
+  rt.version++;
+  notifyMachines();
+  const b = rt.machine.bootLayout;
+  return { ok: true, message: t('linux.booted', { name, entry: hex(rt.machine.core.pc), dtb: b ? hex(b.dtbAddress) : '-' }) };
+}
+
+/** Linux mode: sets (or with null clears) the initramfs; a loaded payload boots again with it */
+export function setInitrd(rt: MachineRuntime, bytes: Uint8Array | null, name: string | null): LoadOutcome {
+  if (bytes && !isInitramfs(bytes)) return { ok: false, message: t('linux.notInitramfs') };
+  if (!applyBoot(rt, { initrd: bytes })) return { ok: false, message: t('linux.initrdTooLarge') };
+  rt.initrd = bytes;
+  rt.initrdName = bytes ? name : null;
+  return { ok: true, message: bytes ? t('linux.initrdSet', { name, bytes: bytes.length }) : t('linux.initrdCleared') };
 }
 
 /** Bytes typed into the console */
