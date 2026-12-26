@@ -207,7 +207,11 @@ const ILLEGAL = 255;
 
 /** Slots of the decoded-instruction cache (direct-mapped by pc / 4) */
 const DCACHE_SIZE = 4096;
-const DCACHE_MASK = DCACHE_SIZE - 1;
+/**
+ * A supervisor core's: an OS's code is spread wider (a Linux kernel's memset and memcpy kept evicting each other in
+ * 4096 slots: 26% misses on a boot, 4% with 65536)
+ */
+const DCACHE_SIZE_SUPERVISOR = 65536;
 
 export class Rv32imCore {
   /** x0..x31 (x0 always 0) */
@@ -235,13 +239,14 @@ export class Rv32imCore {
   private readonly bus: Rv32imBusPort;
   private readonly ring = new CpuTrace(TRACE_ENTRIES, formatWord);
   // decoded-instruction cache: the word each slot holds and its fields
-  private readonly dWord = new Int32Array(DCACHE_SIZE);
-  private readonly dCode = new Uint8Array(DCACHE_SIZE);
-  private readonly dRd = new Uint8Array(DCACHE_SIZE);
-  private readonly dRs1 = new Uint8Array(DCACHE_SIZE);
-  private readonly dRs2 = new Uint8Array(DCACHE_SIZE);
-  private readonly dImm = new Int32Array(DCACHE_SIZE);
-  private readonly dCsr = new Uint16Array(DCACHE_SIZE);
+  private readonly dWord: Int32Array;
+  private readonly dCode: Uint8Array;
+  private readonly dRd: Uint8Array;
+  private readonly dRs1: Uint8Array;
+  private readonly dRs2: Uint8Array;
+  private readonly dImm: Int32Array;
+  private readonly dCsr: Uint16Array;
+  private readonly dMask: number;
   /** S / U modes, Sv32, PMP (Rv32imCoreOptions) */
   readonly supervisor: boolean;
   /** The A extension */
@@ -261,6 +266,15 @@ export class Rv32imCore {
     this.bus = bus;
     this.supervisor = options.supervisor === true;
     this.atomics = options.atomics === true;
+    const slots = this.supervisor ? DCACHE_SIZE_SUPERVISOR : DCACHE_SIZE;
+    this.dMask = slots - 1;
+    this.dWord = new Int32Array(slots);
+    this.dCode = new Uint8Array(slots);
+    this.dRd = new Uint8Array(slots);
+    this.dRs1 = new Uint8Array(slots);
+    this.dRs2 = new Uint8Array(slots);
+    this.dImm = new Int32Array(slots);
+    this.dCsr = new Uint16Array(slots);
     this.csr = new CsrFile({ supervisor: this.supervisor, atomics: this.atomics });
     this.mmu = new Sv32Mmu(
       {
@@ -596,7 +610,7 @@ export class Rv32imCore {
       }
       const w = f.readData >>> 0;
       word = w;
-      const slot = (pc >>> 2) & DCACHE_MASK;
+      const slot = (pc >>> 2) & this.dMask;
       let code = this.dCode[slot];
       if (code === 0 || this.dWord[slot] !== (w | 0)) code = this.fill(slot, w | 0);
       if (code === ILLEGAL) throw new Trap(Cause.illegalInstruction, w, { key: 'halt.illegal', args: { pc: hex8(pc), word: hex8(w) } });
