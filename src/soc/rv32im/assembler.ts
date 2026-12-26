@@ -27,7 +27,7 @@ const BASE_OPS = [
   'addi', 'slti', 'sltiu', 'xori', 'ori', 'andi', 'slli', 'srli', 'srai',
   'add', 'sub', 'sll', 'slt', 'sltu', 'xor', 'srl', 'sra', 'or', 'and',
   'mul', 'mulh', 'mulhsu', 'mulhu', 'div', 'divu', 'rem', 'remu',
-  'fence', 'fence.tso', 'ecall', 'ebreak', 'mret', 'wfi',
+  'fence', 'fence.tso', 'fence.i', 'ecall', 'ebreak', 'mret', 'wfi',
   'csrrw', 'csrrs', 'csrrc', 'csrrwi', 'csrrsi', 'csrrci',
 ];
 const PSEUDO_OPS = [
@@ -165,6 +165,8 @@ function encode(instr: AsmInstruction): Result {
     }
     case 'fence.tso':
       return o.length ? bad('none') : words(0x8330000f);
+    case 'fence.i':
+      return o.length ? bad('none') : words(0x0000100f);
     case 'ecall':
       return o.length ? bad('none') : words(0x00000073);
     case 'ebreak':

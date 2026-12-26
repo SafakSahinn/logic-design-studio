@@ -408,6 +408,7 @@ export class Rv32imCore {
         break;
       case 'fence':
       case 'fence.tso':
+      case 'fence.i': // v4 (LDS-M profile): FENCE.I decodes now; the reference runs it as the no-op it is here
       case 'wfi':
         break; // one hart, no caches; wfi may be a no-op
       case 'ecall':

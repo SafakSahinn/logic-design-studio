@@ -1,13 +1,19 @@
 // Machine-mode CSR file of the RV32IM core (Aşama 6f): mvendorid .. tinfo plus the counters
 // (mcycle, minstret and their user read-only shadows), with the WARL masks of the privileged spec for a
-// machine-mode-only hart without a CLINT.
+// machine-mode-only hart. v4 (LDS-M profile §3): with a timer attached (clint.ts) mip.MSIP / mip.MTIP come from it and
+// time / timeh read its MTIME; without one, time counts the cycles as before.
 import { CSR_NAMES as N } from './isa';
+import type { Rv32imClint } from './clint';
 
 export const MSTATUS_MIE = 1 << 3;
 export const MSTATUS_MPIE = 1 << 7;
 /** MPP is hard-wired to machine mode (3) */
 export const MSTATUS_MPP = 3 << 11;
 export const MIP_MEIP = 1 << 11;
+export const MIP_MSIP = 1 << 3;
+export const MIP_MTIP = 1 << 7;
+/** mie's writable bits: MSIE, MTIE, MEIE */
+export const MIE_MASK = MIP_MSIP | MIP_MTIP | MIP_MEIP;
 /** RV32 (MXL=1), extensions I and M */
 export const MISA_VALUE = 0x40001100;
 
@@ -29,12 +35,20 @@ export class CsrFile {
   mie = 0;
   mtvec = 0;
   mepc = 0;
-  /** mtvec was written since reset (a trap handler exists) */
-  mtvecSet = false;
   cycles = 0;
   instret = 0;
   /** Pending external interrupt from the PLIC (mip.MEIP, read-only to software) */
   meip = false;
+  /** The machine timer / software interrupt device (null: none, time counts cycles) */
+  timer: Rv32imClint | null = null;
+
+  /**
+   * A trap handler exists: mtvec is not 0 (LDS-M profile §4: a trap taken while mtvec = 0 halts the core). Before v4
+   * this was "mtvec written since reset"; the two agree for every program that sets mtvec to a handler.
+   */
+  get mtvecSet(): boolean {
+    return this.mtvec !== 0;
+  }
 
   reset(): void {
     this.store.clear();
@@ -43,7 +57,6 @@ export class CsrFile {
     this.mie = 0;
     this.mtvec = 0;
     this.mepc = 0;
-    this.mtvecSet = false;
     this.cycles = 0;
     this.instret = 0;
   }
@@ -61,8 +74,10 @@ export class CsrFile {
     return ((csr >>> 10) & 3) === 3;
   }
 
+  /** mip: MEIP from the PLIC, MSIP / MTIP from the timer */
   get mip(): number {
-    return this.meip ? MIP_MEIP : 0;
+    const t = this.timer;
+    return (this.meip ? MIP_MEIP : 0) | (t !== null ? t.pending : 0);
   }
 
   read(csr: number): number {
@@ -79,14 +94,18 @@ export class CsrFile {
         return this.mepc >>> 0;
       case N.mip:
         return this.mip;
+      case N.time:
+        if (this.timer !== null) return this.timer.mtimeLo;
+        // no timer (no real-time clock): time counts the cycles, so rdtime works and only its rate differs
+        return this.cycles % 0x100000000 >>> 0;
+      case N.timeh:
+        if (this.timer !== null) return this.timer.mtimeHi;
+        return Math.floor(this.cycles / 0x100000000) >>> 0;
       case N.mcycle:
       case N.cycle:
-      // no CLINT (no real-time clock): time counts the cycles, so rdtime works and only its rate differs
-      case N.time:
         return this.cycles % 0x100000000 >>> 0;
       case N.mcycleh:
       case N.cycleh:
-      case N.timeh:
         return Math.floor(this.cycles / 0x100000000) >>> 0;
       case N.minstret:
       case N.instret:
@@ -114,12 +133,11 @@ export class CsrFile {
         this.mstatus = v & (MSTATUS_MIE | MSTATUS_MPIE);
         return;
       case N.mie:
-        this.mie = v & ((1 << 3) | (1 << 7) | (1 << 11));
+        this.mie = v & MIE_MASK;
         return;
       case N.mtvec:
         // modes 0 (direct) and 1 (vectored); mode values 2 and 3 are reserved
-        this.mtvec = (v & ~3) | (v & 1);
-        this.mtvecSet = true;
+        this.mtvec = ((v & ~3) | (v & 1)) >>> 0;
         return;
       case N.mepc:
         this.mepc = v & ~3;

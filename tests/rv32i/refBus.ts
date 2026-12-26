@@ -1,8 +1,12 @@
 // The reference bus for Rv32imCore with the memory map of the RV32I template (src/presets/rv32i/template.ts):
 // ROM from 0, RAM at 0x1000_0000 (64 KB, wraps), MMIO at 0xF000_0000 (OUT, TTY, EXIT; the rest read 0), the empty expansion bus at 0xF000_1000 (reads 0).
+// v4: the LDS-M profile's timer / MSIP (docs/design/lds-m-profile.md §5) at +20..+30, `timer`, a Rv32imClint in the
+// 'lds-t' layout. It counts only once a core is attached to it (core.attachTimer(bus.timer)); unattached, its
+// registers read MTIME 0, MTIMECMP all ones and MSIP 0, and the programs of today never read them.
 // Shared by the lockstep test (tests/rv32i/lockstep.ts) and the C toolchain test (tests/rv32i-c).
 import { WRITE_TRANSACTION, type SocTransaction } from '../../src/soc/bus/transaction';
-import { RV32I_MMIO, RV32I_MMIO_BASE, RV32I_RAM_BASE } from '../../src/presets/rv32i/memoryMap';
+import { RV32I_MMIO, RV32I_MMIO_BASE, RV32I_RAM_BASE, RV32I_TIMER_MMIO } from '../../src/presets/rv32i/memoryMap';
+import { Rv32imClint } from '../../src/soc/rv32im/clint';
 
 export const RV32I_RAM_BYTES = 64 * 1024;
 export const RV32I_ROM_BYTES = 64 * 1024;
@@ -17,6 +21,8 @@ export class RefBus {
   exit = 0;
   exited = false;
   tty: number[] = [];
+  /** MTIME / MTIMECMP / MSIP (profile T) */
+  readonly timer = new Rv32imClint('ref:timer', () => 'timer', { layout: 'lds-t' });
   /**
    * When set, the PC of the instruction being fetched: a ROM read at any other address is a data load from the
    * ROM, which the template cannot do (Harvard: its data bus reaches only the RAM and the MMIO), and throws
@@ -50,6 +56,11 @@ export class RefBus {
         return;
       }
       const reg = (a & 0x7c) >>> 0;
+      if (reg >= RV32I_TIMER_MMIO.MTIME_LO && reg <= RV32I_TIMER_MMIO.MSIP) {
+        if (write) this.timer.writeRegister(reg - RV32I_TIMER_MMIO.MTIME_LO, t.writeData);
+        else t.readData = this.timer.readRegister(reg - RV32I_TIMER_MMIO.MTIME_LO) ?? 0;
+        return;
+      }
       if (write) {
         if (reg === RV32I_MMIO.OUT) this.out = t.writeData >>> 0;
         if (reg === RV32I_MMIO.TTY) this.tty.push(t.writeData & 0x7f);

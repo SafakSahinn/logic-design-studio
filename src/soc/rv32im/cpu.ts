@@ -3,9 +3,15 @@
 // breakpoints and run / stop / breakpoint / error states.
 //
 // The RISC-V spec decides the details: synchronous exceptions (illegal instruction, misaligned or failing accesses,
-// ecall, ebreak) trap to mtvec like interrupts, with mepc / mcause / mtval set. While the program
-// has not written mtvec since reset there is no handler: the core halts with a message instead (ebreak and ecall
-// then stop after the instruction, so "run" continues the program).
+// ecall, ebreak) trap to mtvec like interrupts, with mepc / mcause / mtval set. While mtvec is 0 (its reset value)
+// there is no handler: the core halts with a message instead (ebreak and ecall then stop after the instruction, so
+// "run" continues the program).
+//
+// v4, the LDS-M profile (docs/design/lds-m-profile.md): interrupts MEI (PLIC), MSI and MTI (an attached timer,
+// clint.ts) are taken at an instruction boundary, before the next instruction, when mstatus.MIE is set and
+// mip & mie is not 0, in the order MEI, MSI, MTI; vectored mtvec for interrupts. A timer on the 'instructions'
+// timebase gets +1 after every executed instruction. FENCE.I is a no-op that drops the decode cache. run(n) executes a
+// batch of instructions for a free-running machine; tick() is unchanged.
 //
 // Speed: every fetch still goes over the bus (the bus trace, MMIO and memory edits see it as before), but the decoded
 // fields of each fetched word are kept in a direct-mapped cache by pc, checked against the word fetched, so no
@@ -16,7 +22,8 @@ import { CpuTrace, type CpuTraceEntry } from '../cpuTrace';
 import { mulhs32, mulhsu32, mulhu32 } from '../mulh';
 import { CSR_NAMES, decode, type Op } from './isa';
 import { formatDecoded } from './disasm';
-import { CsrFile, MIP_MEIP, MSTATUS_MIE, MSTATUS_MPIE } from './csr';
+import { CsrFile, MIP_MEIP, MIP_MSIP, MSTATUS_MIE, MSTATUS_MPIE } from './csr';
+import type { Rv32imClint } from './clint';
 
 /** Instructions kept in the trace */
 export const TRACE_ENTRIES = 21;
@@ -32,13 +39,29 @@ export const Cause = {
   storeMisaligned: 6,
   storeAccessFault: 7,
   ecallM: 11,
-  /** Interrupt code (with bit 31 set in mcause) */
+  /** Interrupt codes (with bit 31 set in mcause) */
+  machineSoftwareInterrupt: 3,
+  machineTimerInterrupt: 7,
   machineExternalInterrupt: 11,
 } as const;
 
 export type RunState = 'running' | 'stopped' | 'breakpoint' | 'error';
 
 export type TraceEntry = CpuTraceEntry;
+
+/**
+ * Why run(n) returned: 'halt' the core left the running state (an EXIT a device turned into a stop, ecall without a
+ * handler, an error, the stop button), 'breakpoint' a breakpoint or an ebreak without a handler, 'wfi-idle' a WFI
+ * executed while no enabled interrupt is pending (mip & mie = 0; the core keeps running, the caller may sleep or
+ * advance an external timebase), 'limit' the batch is done
+ */
+export type RunStopReason = 'halt' | 'breakpoint' | 'wfi-idle' | 'limit';
+
+export interface RunResult {
+  /** Instructions executed (clock edges that ran one, as tick() counts; trapping instructions included) */
+  executed: number;
+  reason: RunStopReason;
+}
 
 /** Why the core stopped: i18n key in the "rv32im" namespace ("halt.<name>") and its arguments */
 export interface HaltInfo {
@@ -81,6 +104,7 @@ const OPS: readonly Op[] = [
   'mul', 'mulh', 'mulhsu', 'mulhu', 'div', 'divu', 'rem', 'remu',
   'fence', 'fence.tso', 'wfi', 'ecall', 'ebreak', 'mret',
   'csrrw', 'csrrs', 'csrrc', 'csrrwi', 'csrrsi', 'csrrci',
+  'fence.i',
 ];
 const CODE = new Map<Op, number>(OPS.map((op, i) => [op, i + 1]));
 const C_LUI = 1, C_AUIPC = 2, C_JAL = 3, C_JALR = 4, C_BEQ = 5, C_BNE = 6, C_BLT = 7, C_BGE = 8, C_BLTU = 9, C_BGEU = 10;
@@ -91,6 +115,7 @@ const C_MUL = 38, C_MULH = 39, C_MULHSU = 40, C_MULHU = 41, C_DIV = 42, C_DIVU =
 const C_FENCE = 46, C_FENCE_TSO = 47, C_WFI = 48, C_ECALL = 49, C_EBREAK = 50, C_MRET = 51;
 const C_CSRRW = 52, C_CSRRS = 53, C_CSRRWI = 55, C_CSRRSI = 56, C_CSRRCI = 57;
 // 54: csrrc (the default of the csr switch)
+const C_FENCE_I = 58;
 const ILLEGAL = 255;
 
 /** Slots of the decoded-instruction cache (direct-mapped by pc / 4) */
@@ -113,6 +138,8 @@ export class Rv32imCore {
   /** Register written by the last instruction, -1 if none */
   lastWritten = -1;
   readonly breakpoints = new Set<number>();
+  /** The last instruction was a WFI (a hint for a free-running machine; WFI itself is a no-op) */
+  waitingForInterrupt = false;
   private continueAfterBreak = false;
   private readonly bus: Rv32imBusPort;
   private readonly ring = new CpuTrace(TRACE_ENTRIES, formatWord);
@@ -148,6 +175,20 @@ export class Rv32imCore {
     this.runState = 'stopped';
     this.halt = null;
     this.continueAfterBreak = false;
+    this.waitingForInterrupt = false;
+  }
+
+  /**
+   * Attaches the machine timer / software interrupt device (or detaches it with null): mip.MSIP / MTIP and
+   * time / timeh then come from it, and on the 'instructions' timebase the core advances its MTIME. Reset of the
+   * core does not reset the device (it is the bus's; reset it with the system).
+   */
+  attachTimer(timer: Rv32imClint | null): void {
+    this.csr.timer = timer;
+  }
+
+  get timer(): Rv32imClint | null {
+    return this.csr.timer;
   }
 
   /** Forgets the loaded program's entry point (the reset vector applies again) */
@@ -178,6 +219,22 @@ export class Rv32imCore {
     }
     this.execute();
     return true;
+  }
+
+  /**
+   * Executes up to `maxInstructions` instructions while running, as that many tick()s would (breakpoints, halts and
+   * traps the same), and returns how many ran and why it stopped (RunStopReason)
+   */
+  run(maxInstructions: number): RunResult {
+    let executed = 0;
+    while (executed < maxInstructions) {
+      if (!this.tick()) break;
+      executed++;
+      if (this.runState !== 'running') break;
+      if (this.waitingForInterrupt && (this.csr.mie & this.csr.mip) === 0) return { executed, reason: 'wfi-idle' };
+    }
+    const reason: RunStopReason = this.runState === 'running' ? 'limit' : this.runState === 'breakpoint' ? 'breakpoint' : 'halt';
+    return { executed, reason };
   }
 
   /** One instruction while halted (the debugger's step); does nothing while running */
@@ -238,17 +295,29 @@ export class Rv32imCore {
     return code;
   }
 
+  /** One instruction cycle; then MTIME + 1 on the 'instructions' timebase (the instruction read MTIME before it) */
   private execute(): void {
+    this.executeOne();
+    const t = this.csr.timer;
+    if (t !== null && t.countsInstructions) t.mtime++;
+  }
+
+  private executeOne(): void {
     const c = this.csr;
     c.cycles++;
     this.lastWritten = -1;
+    this.waitingForInterrupt = false;
 
-    // interrupts are taken before the fetch; mip.MEIP comes from the PLIC
-    if ((c.mstatus & MSTATUS_MIE) !== 0 && (c.mie & MIP_MEIP) !== 0 && c.meip) {
-      if (!this.enterTrap(Cause.machineExternalInterrupt, 0, true)) {
-        this.stop('error', { key: 'halt.interrupt', args: { pc: hex8(this.pc) } });
-        this.ring.add(this.pc, null, true, -1);
-        return;
+    // interrupts are taken before the fetch: mip.MEIP comes from the PLIC, MSIP / MTIP from the timer; MEI, MSI, MTI
+    if ((c.mstatus & MSTATUS_MIE) !== 0 && c.mie !== 0) {
+      const p = c.mie & c.mip;
+      if (p !== 0) {
+        const cause = (p & MIP_MEIP) !== 0 ? Cause.machineExternalInterrupt : (p & MIP_MSIP) !== 0 ? Cause.machineSoftwareInterrupt : Cause.machineTimerInterrupt;
+        if (!this.enterTrap(cause, 0, true)) {
+          this.stop('error', { key: 'halt.interrupt', args: { pc: hex8(this.pc) } });
+          this.ring.add(this.pc, null, true, -1);
+          return;
+        }
       }
     }
 
@@ -266,7 +335,7 @@ export class Rv32imCore {
       let code = this.dCode[slot];
       if (code === 0 || this.dWord[slot] !== (w | 0)) code = this.fill(slot, w | 0);
       if (code === ILLEGAL) throw new Trap(Cause.illegalInstruction, w, { key: 'halt.illegal', args: { pc: hex8(pc), word: hex8(w) } });
-      const wroteInstret = this.run(code, slot, pc, w);
+      const wroteInstret = this.exec(code, slot, pc, w);
       if (!wroteInstret) c.instret++;
       this.ring.add(pc, w, false, -1);
     } catch (e) {
@@ -330,7 +399,7 @@ export class Rv32imCore {
   }
 
   /** Executes the decoded instruction in cache slot `slot`; returns whether it wrote minstret (no increment then) */
-  private run(code: number, slot: number, pc: number, word: number): boolean {
+  private exec(code: number, slot: number, pc: number, word: number): boolean {
     const rd = this.dRd[slot];
     const rs1 = this.dRs1[slot];
     const imm = this.dImm[slot];
@@ -470,8 +539,13 @@ export class Rv32imCore {
         break;
       case C_FENCE:
       case C_FENCE_TSO:
+        break; // one hart, no caches
+      case C_FENCE_I:
+        this.dCode.fill(0); // the decode cache checks each word anyway; FENCE.I drops it, as the profile says
+        break;
       case C_WFI:
-        break; // one hart, no caches; wfi may be a no-op
+        this.waitingForInterrupt = true; // a no-op (LDS-M profile §4); a hint to run()'s caller
+        break;
       case C_ECALL:
         throw new Trap(Cause.ecallM, 0, { key: 'halt.ecall', args: { pc: hex8(pc), a7: this.read(17) } });
       case C_EBREAK:
