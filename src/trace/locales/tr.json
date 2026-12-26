@@ -1,0 +1,92 @@
+{
+  "button": "Profil…",
+  "buttonTitle": "Bu işlemcinin izini sür ve profilini çıkar: en sıcak fonksiyonlar, tuzak günlüğü, uzun bir komut izi ve görev zaman çizelgesi",
+  "title": "İz ve profil: {{name}}",
+  "close": "Kapat",
+  "start": "Kaydı başlat",
+  "startTitle": "İşlemcinin tamamladığı komutlar ve tuzaklar bundan sonra kaydedilir (kayıt sürerken çekirdek biraz yavaşlar)",
+  "stop": "Kaydı durdur",
+  "stopTitle": "Kaydı durdurur; kaydedilenler Temizle'ye kadar kalır",
+  "clear": "Temizle",
+  "clearTitle": "Kaydedilen her şeyi siler",
+  "recording": "Kaydediliyor",
+  "stopped": "Kayıt yok",
+  "summary": "{{instructions}} komut, {{traps}} tuzak, {{events}} zaman çizelgesi olayı",
+  "tabs": {
+    "profile": "Profil",
+    "traps": "Tuzaklar",
+    "trace": "İz"
+  },
+  "profile": {
+    "function": "Fonksiyon",
+    "address": "Adres",
+    "self": "Komut (= çevrim)",
+    "percent": "Pay",
+    "mix": "Komut karışımı",
+    "unknown": "(sembol yok)",
+    "empty": "Henüz bir şey sayılmadı: kaydı başlatıp işlemciyi çalıştırın",
+    "noSymbols": "Programda sembol yok: fonksiyon adlarını görmek için bir ELF dosyası yükleyin",
+    "total": "Tüm program"
+  },
+  "class": {
+    "alu": "aritmetik",
+    "muldiv": "çarpma / bölme",
+    "load": "yükleme",
+    "store": "saklama",
+    "branch": "dallanma",
+    "jump": "atlama",
+    "csr": "CSR",
+    "system": "sistem",
+    "fence": "çit",
+    "other": "diğer"
+  },
+  "traps": {
+    "index": "Şu komuttan sonra",
+    "cycle": "mcycle",
+    "cause": "Neden",
+    "where": "Yer (epc)",
+    "tval": "mtval",
+    "empty": "Henüz tuzağa girilmedi",
+    "dropped": "Sonraki {{count}} tuzak sayıldı ama saklanmadı",
+    "interrupt": "kesme"
+  },
+  "trace": {
+    "empty": "Henüz komut kaydedilmedi",
+    "shown": "Saklanan {{kept}} kaydın son {{shown}} tanesi ({{dropped}} eski kayıt atıldı); dışa aktarımda saklanan her kayıt var"
+  },
+  "timeline": {
+    "register": "Görev zaman çizelgesi: TRACE yazmacından ({{events}} olay)",
+    "heuristic": "Görev zaman çizelgesi: tuzaklardan ve MRET'ten tahmin edildi; TRACE yazmacına (0xF000_0034) yazan bir program gerçek görev numaralarını verir"
+  },
+  "export": {
+    "trace": "İzi dışa aktar",
+    "traceTitle": "Kaydedilen komutlar ve tuzaklar metin olarak (pc, sözcük, komutun metni, yazılan yazmaç)",
+    "profile": "Profili dışa aktar",
+    "profileTitle": "Düz profil metin olarak",
+    "chrome": "Zaman çizelgesini dışa aktar",
+    "chromeTitle": "Görev zaman çizelgesi Chrome iz olayı JSON'u olarak: chrome://tracing veya ui.perfetto.dev ile açın"
+  },
+  "cause": {
+    "instructionMisaligned": "Hizasız komut adresi",
+    "instructionAccessFault": "Komut erişim hatası",
+    "illegalInstruction": "Geçersiz komut",
+    "breakpoint": "Durak noktası",
+    "loadMisaligned": "Hizasız yükleme adresi",
+    "loadAccessFault": "Yükleme erişim hatası",
+    "storeMisaligned": "Hizasız saklama adresi",
+    "storeAccessFault": "Saklama erişim hatası",
+    "ecallU": "U kipinden ortam çağrısı",
+    "ecallS": "S kipinden ortam çağrısı",
+    "ecallM": "M kipinden ortam çağrısı",
+    "instructionPageFault": "Komut sayfa hatası",
+    "loadPageFault": "Yükleme sayfa hatası",
+    "storePageFault": "Saklama sayfa hatası",
+    "supervisorSoftwareInterrupt": "Gözetmen yazılım kesmesi",
+    "machineSoftwareInterrupt": "Makine yazılım kesmesi",
+    "supervisorTimerInterrupt": "Gözetmen zamanlayıcı kesmesi",
+    "machineTimerInterrupt": "Makine zamanlayıcı kesmesi",
+    "supervisorExternalInterrupt": "Gözetmen dış kesmesi",
+    "machineExternalInterrupt": "Makine dış kesmesi",
+    "unknown": "Bilinmeyen neden"
+  }
+}
