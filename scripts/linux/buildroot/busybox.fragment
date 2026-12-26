@@ -1,0 +1,3 @@
+# BusyBox additions on top of Buildroot's default busybox.config.
+# cttyhack gives the console shell a real controlling tty (job control, Ctrl-C) instead of /dev/console.
+CONFIG_CTTYHACK=y
