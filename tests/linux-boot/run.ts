@@ -1,7 +1,9 @@
 // Boots the real RV32 Linux + BusyBox on the OS machine headless (v4 phase E, track E3; docs/design/linux-boot.md):
-//   - Image + rootfs.cpio.gz as the initramfs (32 MB RAM) and Image-initramfs (64 MB RAM), the Linux mode on the
-//     instruction timebase (deterministic: MTIME counts instructions, a WFI skips to the timer's deadline)
-//   - streams the console (--quiet: only the summary), waits for the BusyBox shell prompt, types commands and checks
+//   - Image + rootfs.cpio.gz as the initramfs (32 MB RAM), Image-initramfs (64 MB RAM), and Image + rootfs.cpio.gz
+//     with the SBI console (console=hvc0: DBCN out, the SBI's getchar in), the Linux mode on the instruction
+//     timebase (deterministic: MTIME counts instructions, a WFI skips to the timer's deadline)
+//   - streams the console (--quiet: only the summary), waits for the BusyBox shell prompt, types commands (ending in
+//     CR, as the window's Enter does) and checks
 //     their output: uname -a, cat /proc/cpuinfo, ls /, echo $((6*7)), cat /proc/interrupts, poweroff
 //   - logs the instructions executed, the wall time and MIPS, and a progress trace (the kernel log's timestamps
 //     against the instructions); a stall (no output for long) prints where the core is, symbolised with System.map
@@ -78,6 +80,7 @@ interface BootSpec {
   image: string;
   initrd: string | null;
   ramMB: number;
+  bootargs?: string;
 }
 
 interface Milestone {
@@ -119,7 +122,7 @@ function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, 
     }
   };
   if (spec.initrd) m.setBoot({ initrd: new Uint8Array(readFileSync(join(dir, spec.initrd))) });
-  const bootargs = opt('bootargs');
+  const bootargs = opt('bootargs') ?? spec.bootargs;
   if (bootargs) m.setBoot({ bootargs });
   const r = m.loadKernel(new Uint8Array(readFileSync(join(dir, spec.image))));
   check(`${spec.label}: the kernel loads`, r.ok, JSON.stringify(r));
@@ -183,7 +186,7 @@ function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, 
   if (atShell) {
     for (const c of COMMANDS) {
       const from = console_.length;
-      m.type([...new TextEncoder().encode(`${c.cmd}\n`)]);
+      m.type([...new TextEncoder().encode(`${c.cmd}\r`)]);
       const got = runUntil(() => console_.length > from + c.cmd.length && prompt());
       const out = console_.slice(from);
       check(`${spec.label}: ${c.name}`, got && c.expect.test(out), out.slice(-600));
@@ -191,12 +194,12 @@ function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, 
     // --run "cmd;;cmd": more commands, their output shown (no check)
     for (const extra of (opt('run') ?? '').split(';;').filter((x) => x.trim())) {
       const from = console_.length;
-      m.type([...new TextEncoder().encode(`${extra}\n`)]);
+      m.type([...new TextEncoder().encode(`${extra}\r`)]);
       runUntil(() => console_.length > from + extra.length && prompt());
       if (quiet) console.log(console_.slice(from));
     }
     mark('commands');
-    m.type([...new TextEncoder().encode('poweroff\n')]);
+    m.type([...new TextEncoder().encode('poweroff\r')]);
     const off = runUntil(() => m.exitCode !== null);
     mark('poweroff');
     check(`${spec.label}: poweroff ends the machine through the SBI (exit code 0)`, off && m.exitCode === 0, `exit ${m.exitCode}; ${console_.slice(-300)}`);
@@ -236,6 +239,7 @@ if (ram || img) {
 } else {
   specs.push({ label: 'Image+cpio.gz-32MB', image: 'Image', initrd: 'rootfs.cpio.gz', ramMB: 32 });
   if (existsSync(join(dir, 'Image-initramfs'))) specs.push({ label: 'Image-initramfs-64MB', image: 'Image-initramfs', initrd: null, ramMB: 64 });
+  specs.push({ label: 'hvc0-32MB', image: 'Image', initrd: 'rootfs.cpio.gz', ramMB: 32, bootargs: 'console=hvc0 earlycon=sbi' });
 }
 for (const s of specs) {
   try {
