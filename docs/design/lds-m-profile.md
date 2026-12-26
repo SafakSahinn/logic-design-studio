@@ -112,8 +112,12 @@ In the template's MMIO register file, word registers 8-12 (free today):
 | 0xF000_002C | MTIMECMP high 32 bits | read / write |
 | 0xF000_0030 | MSIP: bit 0 drives mip.MSIP | read / write, other bits read 0 |
 
-- MTIME is a 64-bit counter, 0 at reset, **+1 every instruction cycle** on profile T (T-circuit: every clock cycle;
-  T-fast: every retired instruction, so the two agree in lockstep). The OS machine in free run uses its own
+- MTIME is a 64-bit counter, 0 at reset, **+1 every instruction cycle** on profile T (T-circuit: every running
+  clock cycle; T-fast: every executed tick, **including a tick whose instruction traps**, so the two agree in
+  lockstep). mcycle counts the same way. A read of MTIME, mcycle or time during the k-th tick (from 0) returns k,
+  the count before that instruction; minstret returns the instructions retired before it. An interrupt is entered
+  in the same tick as the handler's first instruction, whose CSR reads already see the entry's mstatus, mepc and
+  mcause (amended 2026-12-26 from track B2's circuit). The OS machine in free run uses its own
   timebase (phase C), declared to software as `LDS_TIMEBASE_HZ`.
 - MTIMECMP resets to 0xFFFF_FFFF_FFFF_FFFF (no interrupt at reset).
 - MTIP = (MTIME >= MTIMECMP), unsigned 64-bit, level: it clears when MTIMECMP is rewritten above MTIME.
