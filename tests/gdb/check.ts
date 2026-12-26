@@ -37,6 +37,7 @@ import type { LdsGdb } from '../../src/gdb/net';
 import { socManager } from '../../src/parts/shared/socRuntime';
 import { cpuRuntime } from '../../src/parts/rv32im/runtime';
 import { gdbSession, startGdbServer, stopGdbServer } from '../../src/parts/rv32im/gdb';
+import { CANVAS_GDB_ID, canvasGdbSession, setCanvasGdbHost, startCanvasGdbServer, stopCanvasGdbServer } from '../../src/rv32iDebug/gdb';
 
 const root = resolve(process.argv[2] ?? '.');
 const req = createRequire(join(root, 'package.json'));
@@ -481,6 +482,101 @@ const DONE = sym('done');
   check('part: stop closes the server', opened.at(-1) === 'close cpu-part' && gdbSession('cpu-part') === undefined);
 }
 
+// ---------------------------------------------------------------- 2c. the canvas's server (src/rv32iDebug/gdb.ts)
+// The template on a stand-in canvas: a packet pauses it, the server's runner goes on from its circuit, a continue
+// stops at a breakpoint and the canvas shows where, a memory write lands in DMEM, the program's EXIT ends the session
+// with W, a change on the canvas during a continue stops it.
+{
+  type Status = Parameters<Parameters<LdsGdb['onStatus']>[0]>[0];
+  let rxCb: ((id: string, b: Uint8Array) => void) | null = null;
+  let statusCb: ((s: Status) => void) | null = null;
+  let toGdb: Client | null = null;
+  const fake: LdsGdb = {
+    open: () => {},
+    close: () => {},
+    send: (_id, b) => toGdb?.bytes(b),
+    onRx: (cb) => ((rxCb = cb), () => {}),
+    onStatus: (cb) => ((statusCb = cb), () => {}),
+  };
+  (globalThis as unknown as { window: unknown }).window = { ldsGdb: fake };
+  const src = `
+_start:
+  li s0, 0x10000100
+  li a0, 0
+loop:
+  addi a0, a0, 1
+  sw a0, 0(s0)
+  li t1, 5
+  blt a0, t1, loop
+  lui t0, 0xF0000
+  sw a0, 16(t0)              # EXIT 5
+spin:
+  j spin
+`;
+  const asm2 = assemble(src, rv32imAssembler);
+  const words: number[] = [];
+  for (const ch of asm2.image!.chunks) for (let i = 0; i < ch.data.length; i += 4) words[(ch.address + i) >>> 2] = (ch.data[i] | (ch.data[i + 1] << 8) | (ch.data[i + 2] << 16) | (ch.data[i + 3] << 24)) >>> 0;
+  const loop = asm2.image!.symbols.find((x) => x.name === 'loop')!.address;
+  const tc = rv32iTemplate(Array.from(words, (w) => w ?? 0));
+  tc.subcircuits.forEach(registerSubcircuit);
+  const FAST = { timing: 'fast' } as const;
+  const press = (cs: readonly CircuitComponentInstance[], on: boolean) => cs.map((c) => (isRv32iReset(c) ? { ...c, state: { ...c.state, on } } : c));
+  const down = simulateCircuit(press(tc.components, true), tc.wires, undefined, FAST);
+  const up = simulateCircuit(press(down.components, false), down.wires, undefined, FAST);
+  const canvas = { components: up.components, wires: up.wires, running: true, pauses: 0, applied: 0 };
+  setCanvasGdbHost({
+    lists: () => ({ components: canvas.components, wires: canvas.wires, options: FAST }),
+    apply: (c, w) => {
+      canvas.components = c;
+      canvas.wires = w;
+      canvas.applied++;
+    },
+    pause: () => {
+      const was = canvas.running;
+      canvas.running = false;
+      canvas.pauses++;
+      return was;
+    },
+  });
+  check('canvas: start the server', startCanvasGdbServer(4444));
+  const c = new Client((b) => rxCb?.(CANVAS_GDB_ID, b));
+  toGdb = c;
+  statusCb?.({ id: CANVAS_GDB_ID, port: 4444, host: '127.0.0.1', listening: true, client: true, connection: 1, remote: '127.0.0.1:5001' });
+  check('canvas: attach pauses the canvas, the target is found', !canvas.running && canvasGdbSession()?.debuggable === true);
+  c.noAck = true;
+  await c.cmd('QStartNoAckMode');
+  const pc0 = await c.cmd('p20');
+  check('canvas: pc at the entry', le32OfHex(pc0) === 0, pc0);
+  check('canvas: Z0 on the store', (await c.cmd(`Z0,${(loop + 4).toString(16)},4`)) === 'OK');
+  const hit = await c.cmd('c', 20000);
+  const dmem = () => canvas.components.find((x) => x.label === 'DMEM');
+  check('canvas: continue stops on the breakpoint, a0 = 1', hit.includes('swbreak') && stopPc(hit) === loop + 4 && le32OfHex(await c.cmd('pa')) === 1, hit);
+  check('canvas: the canvas shows the stop', canvas.applied > 0 && findDebugTarget(canvas.components).pc !== null);
+  check('canvas: M into DMEM', (await c.cmd('M10000200,4:78563412')) === 'OK' && (await c.cmd('m10000200,4')) === '78563412');
+  const page = (dmem()?.state.memPages as Record<string, number[]> | undefined)?.['0'];
+  check('canvas: the write is in the canvas DMEM', page?.[0x80] === 0x12345678, String(page?.[0x80]));
+  await c.cmd(`z0,${(loop + 4).toString(16)},4`);
+  const end = await c.cmd('c', 20000);
+  check('canvas: the EXIT ends with W05', end === 'W05', end);
+  // RESET on the canvas: the server goes on from it; the EXIT patched into a jump back to loop (an IMEM write)
+  canvas.components = [...up.components];
+  canvas.wires = up.wires;
+  check('canvas: after RESET on the canvas, the pc is the entry again', le32OfHex(await c.cmd('p20')) === 0);
+  const jl = assemble('l:\n nop\n nop\n nop\n nop\n j l\n', rv32imAssembler).image!.chunks[0].data.slice(16, 20);
+  const jlHex = [...jl].map((b) => b.toString(16).padStart(2, '0')).join('');
+  check('canvas: M into IMEM', (await c.cmd(`M${(loop + 16).toString(16)},4:${jlHex}`)) === 'OK' && (await c.cmd(`m${(loop + 16).toString(16)},4`)) === jlHex);
+  // a change on the canvas while a continue runs: the continue stops (T02), the server goes on from the canvas
+  c.send('c');
+  await sleep(50);
+  canvas.components = [...canvas.components];
+  const intr = await c.packet(3000);
+  check('canvas: a change on the canvas stops the continue', intr.startsWith('T02'), intr);
+  check('canvas: D', (await c.cmd('D')) === 'OK');
+  stopCanvasGdbServer();
+  setCanvasGdbHost(null);
+  check('canvas: stopped', canvasGdbSession() === undefined);
+}
+
 // k and vKill end the session without a reply / with OK
 {
   const { target } = machine(image);
@@ -564,7 +660,10 @@ else {
   const cs = await core.client.cmd('s');
   check('template: step agrees with the core', stopPc(ts) === stopPc(cs) && stopPc(ts) === fib! + 4, `${ts} ${cs}`);
   check('template: register writes refused', (await tpl.client.cmd(`Pa=${hexLe32(1)}`)).startsWith('E'));
-  check('template: memory writes refused', (await tpl.client.cmd('M10000000,1:00')).startsWith('E'));
+  const was = await tpl.client.cmd('m10000000,4');
+  check('template: memory write into DMEM', (await tpl.client.cmd('M10000001,2:abcd')) === 'OK' && (await tpl.client.cmd('m10000000,4')) === was.slice(0, 2) + 'abcd' + was.slice(6), was);
+  check('template: memory write outside IMEM / DMEM refused', (await tpl.client.cmd('M20000000,1:00')).startsWith('E'));
+  await tpl.client.cmd(`M10000000,4:${was}`);
   // a write watchpoint on the stack slot the next store uses
   await core.client.cmd(`z0,${fib!.toString(16)},4`);
   await tpl.client.cmd(`z0,${fib!.toString(16)},4`);

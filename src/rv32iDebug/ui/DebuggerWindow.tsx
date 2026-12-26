@@ -2,7 +2,8 @@
 // Continue / Pause / Step / Reset, the PC and the cycle counter, the disassembly around the PC with the program's
 // symbols (a click on a line sets or clears a breakpoint), the registers by ABI name (the ones the last run or step
 // changed are marked), the breakpoints (added by symbol or address), a memory view, the TTY output and the bindings
-// of a processor of one's own (C-5d). F5 continues or pauses, F10 steps.
+// of a processor of one's own (C-5d), a Profile button and, on the desktop, the GDB server (v4 F1). F5 continues or
+// pauses, F10 steps.
 //
 // The window only reads the components the canvas hands it; every action goes to the caller (CircuitSimulator),
 // which owns the run loop and the breakpoints. While the simulation runs, the window reads the circuit a few times a
@@ -17,6 +18,8 @@ import { RV32I_DEBUG_NAMESPACE } from '../index';
 import { ABI_NAMES, debuggable, findDebugTarget, type DebugRole, type DebugTarget } from '../target';
 import { memWord, readSnapshot, type DebugSnapshot } from '../read';
 import { SymbolTable, listing } from '../symbols';
+import { getLdsGdb } from '../../gdb/net';
+import { CanvasGdbRow } from './GdbRow';
 
 type C = CircuitComponentInstance;
 
@@ -56,8 +59,6 @@ export interface DebuggerWindowProps {
   profiling?: boolean;
   /** Opens the Profile window */
   onProfile?(): void;
-  /** Extra rows under the run controls (the GDB server on the desktop) */
-  extra?: ReactNode;
   onClose(): void;
 }
 
@@ -238,7 +239,11 @@ export function DebuggerWindow(props: DebuggerWindowProps): ReactNode {
         </span>
       </div>
 
-      {props.extra && <div className={`px-3 py-1.5 border-b ${c.box}`}>{props.extra}</div>}
+      {getLdsGdb() && (
+        <div className={`px-3 py-1.5 border-b ${c.box}`}>
+          <CanvasGdbRow dark={props.dark} />
+        </div>
+      )}
 
       <div className="flex-1 min-h-0 flex">
         {/* listing */}

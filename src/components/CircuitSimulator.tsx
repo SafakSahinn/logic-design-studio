@@ -305,6 +305,7 @@ import type { IsaModel } from '../isa';
 import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iImageResult } from '../rv32iProgram/load';
 import { RV32I_DEBUG_NAMESPACE, findDebugTarget, findPcProbe, hasRoleEntries, imemProgram, parseBreakpoints, probeWord, serializeBreakpoints, stepInstruction, templateProfiler, watchPc, withDebugRole, type BreakWatch, type DebugRole } from '../rv32iDebug';
 import { TraceDialog } from '../trace/ui/TraceDialog';
+import { setCanvasGdbHost } from '../rv32iDebug/gdb';
 import { DebuggerWindow as Rv32iDebuggerWindow } from '../rv32iDebug/ui/DebuggerWindow';
 import { DebugRoleBadge, DebugRoleItems, DebugRoleMenu } from '../rv32iDebug/ui/RoleMenu';
 import { ToolboxIcon } from './icons/toolboxIcons';
@@ -1367,6 +1368,26 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const clockPendingSinceRef = useRef(0);
   const shownComponentsRef = useRef(components);
   shownComponentsRef.current = components;
+  // The canvas's GDB server (v4 F1, desktop): it pauses the clock, runs a runner of its own and shows what it ran to
+  const isRunningRef = useRef(isRunning);
+  isRunningRef.current = isRunning;
+  useEffect(() => {
+    setCanvasGdbHost({
+      lists: () => ({ components: shownComponentsRef.current, wires: wiresRef.current, options: simOptionsRef.current }),
+      apply: (next, nextWires) => {
+        rv32iLastPcRef.current = undefined;
+        setRv32iDebugHit(null);
+        setComponents(next);
+        setWires(nextWires);
+      },
+      pause: () => {
+        const was = isRunningRef.current;
+        if (was) setIsRunning(false);
+        return was;
+      },
+    });
+    return () => setCanvasGdbHost(null);
+  }, []);
   // When React committed the batch's parts (the frame budget counts the time up to it as the batch's)
   useLayoutEffect(() => {
     const batch = clockBatchRef.current;
