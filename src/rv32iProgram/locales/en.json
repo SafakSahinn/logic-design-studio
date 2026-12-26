@@ -196,6 +196,7 @@
     "tileSpriteMark": "tile & sprite",
     "allChipsMark": "all chips",
     "colorBlocksMark": "Color Blocks",
+    "privMark": "CSR",
     "privUartMark": "CSR + UART",
     "confirm": "Replace your files with \"{{name}}\"? Your changes to them are lost (save them to disk first to keep them).",
     "replace": "Replace",
@@ -207,6 +208,7 @@
     "loadedTileSprite": "Loaded the sample \"{{name}}\": it needs the RV32I + Tile & Sprite circuit (Presets, Processor)",
     "loadedAllChips": "Loaded the sample \"{{name}}\": it needs the RV32I Console + All Chips circuit (Presets, Processor)",
     "loadedColorBlocks": "Loaded the sample \"{{name}}\": it needs the Color Blocks circuit (Presets, Processor)",
+    "loadedPriv": "Loaded the sample \"{{name}}\" and its build target: it needs the RV32I + CSR / Interrupts circuit (Presets, Processor)",
     "loadedPrivUart": "Loaded the sample \"{{name}}\" and its build target: it needs the RV32I + CSR / Interrupts + UART Terminal circuit (Presets, Processor)",
     "loadedBrick": "Loaded the sample \"{{name}}\": it needs the circuit \"Brick Game {{step}}/6\" (Presets, Processor)",
     "brickMark": "Brick Game",
@@ -253,6 +255,14 @@
     "miniRtos": {
       "name": "Mini RTOS",
       "description": "A cooperative scheduler (lds_task.h) runs a shell on the UART (ps, mem, kill, start, echo, uptime) beside a counter, blinking digits, the seconds and a prime search"
+    },
+    "timerIrq": {
+      "name": "Timer interrupt",
+      "description": "The machine timer interrupts the program every 2000 cycles; the handler counts the ticks while main keeps working and prints each one"
+    },
+    "traps": {
+      "name": "Traps",
+      "description": "ECALL as a system call, EBREAK and an illegal instruction caught by a trap handler, which reads mcause and mepc and steps past them"
     },
     "preemptiveRtos": {
       "name": "Preemptive RTOS",

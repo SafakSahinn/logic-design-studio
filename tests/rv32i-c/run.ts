@@ -16,6 +16,7 @@ import { RV32I_RAM_BASE } from '../../src/presets/rv32i/memoryMap';
 import { MINI_RTOS_C } from '../../src/rv32iProgram/samples/miniRtos';
 import { PREEMPTIVE_RTOS_C } from '../../src/rv32iProgram/samples/preemptiveRtos';
 import { FREERTOS_DEMO_C } from '../../src/rv32iProgram/samples/freertosDemo';
+import { TIMER_IRQ_C, TRAPS_C } from '../../src/rv32iProgram/samples/priv';
 import { RV32I_RAM_BYTES, RV32I_ROM_BYTES } from '../rv32i/refBus';
 import { TaskBus } from './taskBus';
 import { rtosSession } from './rtos';
@@ -82,6 +83,10 @@ interface Sample {
   targets?: string[];
   /** CYCLES at the start (default 0) */
   cyclesFrom?: number;
+  /** The TTY output as a pattern instead of `tty` (addresses that depend on the build) */
+  ttyMatch?: RegExp;
+  /** The source, for a sample of the program window (written to the temp folder as `file`) */
+  text?: string;
 }
 
 const SAMPLES: Sample[] = [
@@ -115,6 +120,24 @@ const SAMPLES: Sample[] = [
     file: 'preempt.c',
     exit: 0,
     tty: 'spinners both ran, share even\nwakes 19 late 0\nmutex used torn 0\nended 1 free 1\npreempted yes\n',
+    targets: ['t', 't-m'],
+  },
+  // the program window's samples for the privileged template
+  {
+    file: 'timerIrq.c',
+    text: TIMER_IRQ_C,
+    exit: 0,
+    tty: Array.from({ length: 10 }, (_, i) => `tick ${i + 1}\n`).join('') + '10 ticks, main worked in between: yes\n',
+    out: 10,
+    targets: ['t', 't-m'],
+  },
+  {
+    file: 'traps.c',
+    text: TRAPS_C,
+    exit: 0,
+    tty: '',
+    ttyMatch: /^ecall at [0-9a-f]+: service 1, argument 42\nebreak at [0-9a-f]+\nillegal instruction at [0-9a-f]+\n3 traps handled\n$/,
+    out: 3,
     targets: ['t', 't-m'],
   },
 ];
@@ -194,7 +217,9 @@ if (!clang) {
       for (const opt of levelsOf(target)) {
         const errors: string[] = [];
         let note = '';
-        const c = compile(clang, s.file, opt, dir, target);
+        let file = s.file;
+        if (s.text) writeFileSync((file = join(dir, s.file)), s.text);
+        const c = compile(clang, file, opt, dir, target);
         if (!c.elf) errors.push(`compile failed:\n${c.log}`);
         else {
           if (c.log) errors.push(`compiler warnings:\n${c.log}`);
@@ -217,7 +242,7 @@ if (!clang) {
             if ((bus.exit | 0) !== s.exit) errors.push(`EXIT ${bus.exit | 0} want ${s.exit}`);
             if (s.out !== undefined && bus.out !== s.out) errors.push(`OUT 0x${bus.out.toString(16)} want 0x${s.out.toString(16)}`);
             const tty = String.fromCharCode(...bus.tty);
-            if (tty !== s.tty) {
+            if (s.ttyMatch ? !s.ttyMatch.test(tty) : tty !== s.tty) {
               const at = [...tty].findIndex((ch, i) => ch !== s.tty[i]);
               const from = Math.max(0, (at < 0 ? Math.min(tty.length, s.tty.length) : at) - 40);
               errors.push(`TTY differs at ${at < 0 ? 'the end' : at}:\n  got  ${JSON.stringify(tty.slice(from, from + 100))}\n  want ${JSON.stringify(s.tty.slice(from, from + 100))}`);
