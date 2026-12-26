@@ -49,6 +49,22 @@
     "level": "Eniyileme",
     "levelTitle": "clang eniyileme düzeyi",
     "defaultLevel": "{{level}} (varsayılan)",
+    "target": "Hedef",
+    "targetTitle": "Derleme hedefi: programın hangi komutları kullanabileceği ve onunla birlikte neyin derlendiği (toolchain/rv32i/build.json)",
+    "targetName": {
+      "rv32i": "RV32I",
+      "t": "RV32I + CSR",
+      "t-m": "RV32IM + CSR",
+      "t-freertos": "RV32I + CSR + FreeRTOS",
+      "t-m-freertos": "RV32IM + CSR + FreeRTOS"
+    },
+    "targetHint": {
+      "rv32i": "Yalın RV32I: her RV32I şablonunda ve hızlı çekirdekte çalışır (varsayılan)",
+      "t": "LDS-M profili T: kesmeler ve makine zamanlayıcısı için CSR komutlarıyla RV32I; ayrıcalıklı şablon ve hızlı çekirdek",
+      "t-m": "M eklentili (donanımda çarpma ve bölme) profil T: yalnız hızlı çekirdek (RV32IM parçası)",
+      "t-freertos": "FreeRTOS çekirdeği programla birlikte derlenen profil T (FreeRTOS.h, task.h, queue.h, semphr.h, timers.h); ayrıcalıklı şablon ve hızlı çekirdek",
+      "t-m-freertos": "M eklentili FreeRTOS: yalnız hızlı çekirdek"
+    },
     "running": "Derleniyor…",
     "ok": "Derlendi: {{bytes}} bayt ELF, {{ms}} ms, {{warnings}} uyarı",
     "errors": "Derleme başarısız: {{errors}} hata, {{warnings}} uyarı",
@@ -178,6 +194,7 @@
     "tileSpriteMark": "karo ve sprite",
     "allChipsMark": "tüm çipler",
     "colorBlocksMark": "Renkli Bloklar",
+    "privUartMark": "CSR + UART",
     "confirm": "Dosyaların \"{{name}}\" ile değiştirilsin mi? Onlardaki değişikliklerin kaybolur (saklamak için önce diske kaydet).",
     "replace": "Değiştir",
     "loaded": "\"{{name}}\" örneği yüklendi: derleyip devreye yükle",
@@ -188,6 +205,7 @@
     "loadedTileSprite": "\"{{name}}\" örneği yüklendi: RV32I + Karo ve Sprite devresini ister (Hazır Devreler, İşlemci)",
     "loadedAllChips": "\"{{name}}\" örneği yüklendi: RV32I Konsol + Tüm Çipler devresini ister (Hazır Devreler, İşlemci)",
     "loadedColorBlocks": "\"{{name}}\" örneği yüklendi: Renkli Bloklar devresini ister (Hazır Devreler, İşlemci)",
+    "loadedPrivUart": "\"{{name}}\" örneği derleme hedefiyle birlikte yüklendi: RV32I + CSR / Kesmeler + UART Terminal devresini ister (Hazır Devreler, İşlemci)",
     "loadedBrick": "\"{{name}}\" örneği yüklendi: \"Tuğla Oyunu {{step}}/6\" devresi gerekir (Hazır Devreler, İşlemci)",
     "brickMark": "Tuğla Oyunu",
     "hello": {
@@ -233,6 +251,14 @@
     "miniRtos": {
       "name": "Mini İşletim Sistemi",
       "description": "İşbirlikçi bir zamanlayıcı, UART üzerindeki bir kabuğu (görev listesi, bellek, görev sonlandırma ve başlatma, yankı, çalışma süresi) bir sayaç, yanıp sönen haneler, saniyeler ve asal sayı arayan bir görevle yan yana çalıştırır"
+    },
+    "preemptiveRtos": {
+      "name": "Kesintili İşletim Sistemi",
+      "description": "Kesintili (preemptive) bir zamanlayıcı: zamanlayıcı kesmesi işlemciyi hiç yol vermeyen iki döngü, UART üzerindeki bir kabuk (görev listesi, sayaçlar, ortak çift, kilit, öncelik, çalışma süresi) ve yanıp sönen bir görev arasında paylaştırır; öncelikler, uyuma ve bir kilit (mutex)"
+    },
+    "freertos": {
+      "name": "FreeRTOS",
+      "description": "Programla birlikte derlenen gerçek FreeRTOS çekirdeği: bir kuyrukla üretici ve tüketici görevleri, UART için bir kilit (mutex), bir yazılım zamanlayıcısı ve hiç yol vermeyen bir görev; görev listesi ve işlemci payları"
     },
     "vgaText": {
       "name": "VGA Metin",

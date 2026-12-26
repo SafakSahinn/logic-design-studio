@@ -24,7 +24,7 @@ if (process.env.LDS_FLATTEN_ICS) setKernelFlattenIcs(process.env.LDS_FLATTEN_ICS
 const FAST = { timing: 'fast' } as const;
 
 interface Compiler {
-  compile(req: { runId: string; files: Record<string, string>; optimization: string }): Promise<{ ok: boolean; elf?: Uint8Array; log: string; error?: { message: string } }>;
+  compile(req: { runId: string; files: Record<string, string>; optimization: string; target?: string }): Promise<{ ok: boolean; elf?: Uint8Array; log: string; error?: { message: string } }>;
   probe(): Promise<{ available: boolean; clang?: string; version?: string }>;
 }
 
@@ -36,12 +36,12 @@ export function compilerOf(root: string): Compiler {
   return createRv32iCompiler({ readSettings: () => (clang ? { toolPaths: { clang: resolve(clang) } } : {}) });
 }
 
-/** Compiles `files` (with `defines` put before each source's first line); throws on an error or a warning */
-export async function compile(root: string, files: { name: string; text: string }[], defines: string[] = [], optimization = '-O2'): Promise<Uint8Array> {
+/** Compiles `files` (with `defines` put before each source's first line) for `target` (default: build.json's); throws on an error or a warning */
+export async function compile(root: string, files: { name: string; text: string }[], defines: string[] = [], optimization = '-O2', target?: string): Promise<Uint8Array> {
   const pre = defines.map((d) => `#define ${d} 1\n`).join('');
   const req: Record<string, string> = {};
   for (const f of files) req[f.name] = pre && /\.(c|cc|cpp|cxx)$/.test(f.name) ? `${pre}#line 1\n${f.text}` : f.text;
-  const r = await compilerOf(root).compile({ runId: 'games', files: req, optimization });
+  const r = await compilerOf(root).compile({ runId: 'games', files: req, optimization, ...(target ? { target } : {}) });
   if (!r.ok || !r.elf) throw new Error(`compile failed: ${r.error?.message ?? ''}\n${r.log}`);
   if (r.log.trim()) throw new Error(`compiler warnings:\n${r.log}`);
   return r.elf;

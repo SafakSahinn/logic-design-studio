@@ -246,7 +246,18 @@ if (!probe.available) {
   }
 
   // The build targets of build.json: the default first, and the profile-T ones build a program with a trap handler
-  check('probe: targets', JSON.stringify(probe.targets) === JSON.stringify(['rv32i', 't', 't-m']) && probe.defaultTarget === 'rv32i', probe);
+  check('probe: targets', JSON.stringify(probe.targets) === JSON.stringify(['rv32i', 't', 't-m', 't-freertos', 't-m-freertos']) && probe.defaultTarget === 'rv32i', probe);
+  // A target with its own runtime and include folders: FreeRTOS-Kernel built with the program, no warning from it
+  {
+    const main = '#include "lds.h"\n#include "FreeRTOS.h"\n#include "task.h"\nstatic void t(void *p) { (void)p; exit(42); }\nint main(void) { xTaskCreate(t, "t", 256, 0, 1, 0); vTaskStartScheduler(); return 1; }\n';
+    for (const target of ['t-freertos', 't-m-freertos']) {
+      const r = await cc.compile({ runId: `freertos-${target}`, files: { 'main.c': main }, target });
+      check(`compile FreeRTOS for ${target}: ok`, r.ok && r.log === '', { error: r.error, log: r.log });
+      if (r.elf) check(`compile FreeRTOS for ${target}: runs to EXIT 42`, run(r.elf).exit === 42 && run(r.elf).exited, run(r.elf));
+    }
+    const r = await cc.compile({ runId: 'freertos-t', files: { 'main.c': main }, target: 't' });
+    check('compile FreeRTOS for t: FreeRTOS.h is not on its include path', !r.ok && r.diagnostics.some((d) => d.severity === 'error' && d.message.includes('FreeRTOS.h')), r.diagnostics);
+  }
   {
     const trap = readFileSync(join(root, 'tests', 'rv32i-c', 'programs', 'trap.c'), 'utf8');
     for (const target of ['t', 't-m']) {

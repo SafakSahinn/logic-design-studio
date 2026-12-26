@@ -140,6 +140,15 @@ check('edit with the same text: same object', reduce(p, { type: 'edit', name: 'm
 p = reduce(p, { type: 'optimization', value: '-Os' });
 check('optimization', p.optimization === '-Os');
 check('unknown optimization: refused', reduce(p, { type: 'optimization', value: '-O3' as never }) === p);
+{
+  // the build target: absent means the default; set, cleared, refused when unknown
+  const withTarget = reduce(p, { type: 'target', value: 't-freertos' });
+  check('target', withTarget.target === 't-freertos' && withTarget.files === p.files && withTarget.optimization === p.optimization);
+  check('target again: same object', reduce(withTarget, { type: 'target', value: 't-freertos' }) === withTarget);
+  check('unknown target: refused', reduce(withTarget, { type: 'target', value: 'v' as never }) === withTarget);
+  const cleared = reduce(withTarget, { type: 'target', value: undefined });
+  check('target cleared: no field', !('target' in cleared) && reduce(p, { type: 'target', value: undefined }) === p);
+}
 q = reduce(p, { type: 'sync', files: [{ name: 'MAIN.C', text: 'int main(void) { return 1; }\n' }, { name: 'new.c', text: '' }, { name: 'bad name.c', text: '' }], removed: ['inc/sum.hpp'] });
 check(
   'sync: text by name (case ignored), new valid files added, bad ones skipped, removed files go, tab moves',
@@ -174,6 +183,12 @@ const messy = parseRv32iProgram({
   optimization: '-O9',
 });
 check('load drops bad entries, keeps the first of a name, fixes tab and level', messy !== null && messy.files.map((f) => f.name + '=' + f.text).join() === 'a.c=1,lib/c.h=' && messy.active === 'a.c' && messy.optimization === '-O2', messy);
+{
+  const t = serializeRv32iProgram({ ...defaultProgram(), target: 't' });
+  const tBack = parseRv32iProgram(JSON.parse(JSON.stringify(t)));
+  check('save and load: the target', t.target === 't' && tBack?.target === 't' && !('target' in serializeRv32iProgram(defaultProgram())), { t, tBack });
+  check('load: an unknown target is dropped', parseRv32iProgram({ files: [{ name: 'a.c', text: '' }], target: 'x86' })?.target === undefined);
+}
 check('compileFiles', JSON.stringify(compileFiles(defaultProgram())) === JSON.stringify({ 'main.c': defaultProgram().files[0].text }));
 
 // ---- 4. dictionaries
@@ -295,6 +310,12 @@ const image = (chunks: ReturnType<typeof chunk>[], entry = 0): ProgramImage => (
     check(`samples box: ${s.id} edited shows the placeholder`, loadedSample(edited) === undefined && programIsUserWork(edited, def));
     check(`samples box: ${s.id} with a file more shows the placeholder`, loadedSample({ ...p, files: [...p.files, { name: 'x.c', text: '' }] }) === undefined);
   }
+  check(
+    'samples: the profile-T samples bring their target, the others none',
+    sampleProgram(RV32I_SAMPLES.find((s) => s.id === 'preemptiveRtos')!).target === 't' &&
+      sampleProgram(RV32I_SAMPLES.find((s) => s.id === 'freertos')!).target === 't-freertos' &&
+      RV32I_SAMPLES.filter((s) => s.preset !== 'rv32i_priv_uart').every((s) => !('target' in sampleProgram(s))),
+  );
   check('samples box: the default program and no files show the placeholder', loadedSample(def) === undefined && loadedSample(empty) === undefined);
   check('samples box: every sample has a name in both dictionaries', RV32I_SAMPLES.every((s) => {
     const [, id, key] = s.nameKey.split('.');

@@ -17,4 +17,4 @@ export { Sv32Mmu, PRV_M, PRV_S, PRV_U } from './mmu';
 export { Pmp, PMP_ENTRIES } from './pmp';
 export { Rv32imClint, LDS_T_TIMER_BASE, LDS_T_TIMER_SIZE, LDS_T_TIMER_REGS, CLINT_DEFAULT_BASE, CLINT_SIZE, CLINT_REGS } from './clint';
 export type { TimerLayout, Timebase, TimerOptions } from './clint';
-export { Rv32imPlic, PLIC_DEFAULT_BASE, PLIC_SIZE, MAX_IRQS } from './plic';
+export { Rv32imPlic, PLIC_DEFAULT_BASE, PLIC_SIZE, MAX_IRQS, PLIC_CONTEXTS, PLIC_MAX_PRIORITY, PLIC_DEFAULT_PRIORITY, PLIC_REGS } from './plic';
