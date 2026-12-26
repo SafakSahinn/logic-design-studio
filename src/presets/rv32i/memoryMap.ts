@@ -13,6 +13,13 @@ export const RV32I_MMIO = { OUT: 0x0, TTY: 0x4, SWITCHES: 0x8, CYCLES: 0xc, EXIT
  * every address repeated every 32 bytes; the documented addresses are the same in both.
  */
 export const RV32I_MMIO_REG_BITS = 5;
+/**
+ * The LDS-M profile's machine timer and software interrupt (docs/design/lds-m-profile.md section 5) in MMIO registers
+ * 8-12: MTIME (64 bits, read only, +1 every instruction cycle), MTIMECMP (64 bits, reset all ones; MTIP while
+ * MTIME >= MTIMECMP) and MSIP (bit 0 drives mip.MSIP). Only the privileged template variant and the fast core's
+ * profile-T bus decode them; on the plain template these registers are free as before.
+ */
+export const RV32I_TIMER_MMIO = { MTIME_LO: 0x20, MTIME_HI: 0x24, MTIMECMP_LO: 0x28, MTIMECMP_HI: 0x2c, MSIP: 0x30 } as const;
 export const RV32I_MMIO_REGS = 1 << RV32I_MMIO_REG_BITS;
 /**
  * The expansion bus (expansion.ts): MMIO addresses with bit 12 set go to user peripherals instead of the registers
