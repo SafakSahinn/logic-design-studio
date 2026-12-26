@@ -298,6 +298,11 @@ const image = (chunks: ReturnType<typeof chunk>[], entry = 0): ProgramImage => (
   check('halt: null without a template', rv32iHaltOf([]) === null && rv32iHaltOf(e0.comps.filter((c) => c.id !== 'rv_dmem')) === null);
   check('speed: slow outside fast mode or with a low clock', runsSlowly('timed', 1e6) && runsSlowly('fast', 1) && !runsSlowly('fast', FAST_CLOCK_HZ));
   check('halt: the messages carry the code', same(haltMessage({ cause: 'exit', code: 7 }), { key: 'halt.exit', params: { code: 7 } }) && haltMessage({ cause: 'ebreak' }).key === 'halt.ebreak');
+  check(
+    'halt: the privileged variant names the instruction or the interrupt',
+    same(haltMessage({ cause: 'illegal', pc: 0x14, word: 0xffffffff }), { key: 'halt.illegal', params: { pc: '0x00000014', word: '0xffffffff' } }) &&
+      same(haltMessage({ cause: 'interrupt', pc: 0x20, mcause: 0x80000007 }), { key: 'halt.interrupt', params: { pc: '0x00000020', mcause: '0x80000007', code: 7 } }),
+  );
 }
 
 // ---- 7. the samples box and the editor's highlighting

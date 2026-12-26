@@ -556,7 +556,7 @@ export class Rv32imCore {
       const cause = p !== 0 ? this.interruptCause(p) : -1;
       if (cause >= 0) {
         if (!this.enterTrap(cause, 0, true)) {
-          this.stop('error', { key: 'halt.interrupt', args: { pc: hex8(this.pc) } });
+          this.stop('error', { key: 'halt.interrupt', args: { pc: hex8(this.pc), code: cause, mcause: hex8((0x80000000 | cause) >>> 0) } });
           this.ring.add(this.pc, null, true, -1);
           return;
         }

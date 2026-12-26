@@ -182,6 +182,8 @@
     "exit": "Program ended, exit code {{code}}",
     "ecall": "Program stopped at ECALL",
     "ebreak": "Program stopped at EBREAK",
+    "illegal": "Program stopped: illegal instruction {{word}} at {{pc}}, and no trap handler (mtvec = 0)",
+    "interrupt": "Program stopped: interrupt {{code}} (mcause {{mcause}}) before {{pc}}, and no trap handler (mtvec = 0)",
     "tip": "The RV32I processor halted; press RESET to run the program again"
   },
   "samples": {

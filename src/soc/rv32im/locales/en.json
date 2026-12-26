@@ -11,7 +11,7 @@
     "breakpoint": "Breakpoint reached at {{pc}}",
     "ebreak": "ebreak at {{pc}} (no trap handler: mtvec was not set)",
     "ecall": "The program called ecall at {{pc}} (a7 = {{a7}}; no trap handler: mtvec was not set)",
-    "interrupt": "An interrupt arrived but there is no trap handler (mtvec was not set)",
+    "interrupt": "Interrupt {{code}} (mcause {{mcause}}) arrived before {{pc}} but there is no trap handler (mtvec = 0)",
     "fetchError": "Instruction fetch at {{pc}} failed",
     "loadError": "Load from {{address}} at {{pc}} failed",
     "storeError": "Store to {{address}} at {{pc}} failed",
