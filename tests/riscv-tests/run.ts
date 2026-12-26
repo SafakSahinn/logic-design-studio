@@ -4,24 +4,35 @@
 // failure at test case n. A test that never writes tohost (a halt, a bus error, too many instructions) fails too.
 //
 // Layers:
-//   fast      (default) Rv32imCore, layer T-fast: rv32ui, rv32um, rv32mi, minus the skip lists below
+//   fast      (default) Rv32imCore, layer T-fast: rv32ui, rv32um, rv32mi, minus the skip lists below; then the v4
+//             phase-D core (Rv32imCore with RV32IMA_SU: S / U modes, Sv32, PMP, A): rv32mi again, rv32si-p, rv32ua-p,
+//             rv32ui-v, rv32um-v, rv32ua-v (the "dram" builds run on one 1 MB RAM at 0x8000_0000)
 //   template  stub for layer T-circuit: the rv32ui tests the template can run (no fence_i, no data read from .text),
 //             for now still on Rv32imCore but with the template's Harvard check (a data load from the ROM fails).
 //             The run on the privileged template circuit comes with it (phase B, track B2).
-// usage (by run.mjs): node run.js <repo root> [--layer=fast|template] [--suite=rv32mi] [--only=csr] [--pending]
+// usage (by run.mjs): node run.js <repo root> [--layer=fast|template] [--suite=rv32mi] [--env=v] [--only=csr] [--pending]
 //   --pending also runs the tests marked "pending B1" (after the B1 core work is merged)
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { WRITE_TRANSACTION, type SocTransaction } from '../../src/soc/bus/transaction';
+import { SocBusError, WRITE_TRANSACTION, type SocTransaction } from '../../src/soc/bus/transaction';
 import { EM_RISCV, readElf } from '../../src/soc/elf/reader';
 import { programFromElf, type ProgramImage } from '../../src/soc/program';
-import { Rv32imCore } from '../../src/soc/rv32im/cpu';
+import { RV32IMA_SU, Rv32imCore, type Rv32imBusPort } from '../../src/soc/rv32im/cpu';
 import { RV32I_RAM_BASE } from '../../src/presets/rv32i/memoryMap';
 import { RefBus, RV32I_RAM_BYTES, RV32I_ROM_BYTES } from '../rv32i/refBus';
 import { TESTS } from './suites.mjs';
 
 type Suite = keyof typeof TESTS;
 type Layer = 'fast' | 'template';
+/** Which core runs a build: t the profile-T core, su the phase-D core (RV32IMA_SU) */
+type CoreKind = 't' | 'su';
+/** One suite run: its builds (env, layout as in suites.mjs BUILDS) on a core */
+interface Run {
+  suite: Suite;
+  env: 'p' | 'v';
+  layout: 't' | 'dram';
+  core: CoreKind;
+}
 
 /**
  * Why a test does not run on a layer. "pending B1": the profile asks for it, the core does not do it yet (track B1
@@ -59,16 +70,42 @@ const TEMPLATE_SKIP: Partial<Record<string, Skip>> = {
   'rv32mi-p-instret_overflow': { reason: 'writes minstret / minstreth, which the template ignores (section 3)' },
 };
 
-/** The suites of each layer (the template's rv32mi comes with the circuit run) */
-const LAYER_SUITES: Record<Layer, Suite[]> = { fast: ['rv32ui', 'rv32um', 'rv32mi'], template: ['rv32ui'] };
+/** The phase-D core (RV32IMA_SU), on top of FAST_SKIP's entries that are about the hardware (ma_data, breakpoint) */
+const SU_SKIP: Partial<Record<string, Skip>> = {
+  'rv32ui-p-ma_data': FAST_SKIP['rv32ui-p-ma_data'],
+  'rv32mi-p-breakpoint': FAST_SKIP['rv32mi-p-breakpoint'],
+  'rv32ui-v-ma_data': { reason: 'misaligned loads and stores trap (cause 4 / 6); the v environment has no handler that emulates them' },
+};
 
-const MAX_INSTRUCTIONS = 1_000_000;
+/** The runs of each layer (the template's rv32mi comes with the circuit run) */
+const LAYER_RUNS: Record<Layer, Run[]> = {
+  fast: [
+    { suite: 'rv32ui', env: 'p', layout: 't', core: 't' },
+    { suite: 'rv32um', env: 'p', layout: 't', core: 't' },
+    { suite: 'rv32mi', env: 'p', layout: 't', core: 't' },
+    { suite: 'rv32mi', env: 'p', layout: 't', core: 'su' },
+    { suite: 'rv32si', env: 'p', layout: 'dram', core: 'su' },
+    { suite: 'rv32ua', env: 'p', layout: 'dram', core: 'su' },
+    { suite: 'rv32ui', env: 'v', layout: 'dram', core: 'su' },
+    { suite: 'rv32um', env: 'v', layout: 'dram', core: 'su' },
+    { suite: 'rv32ua', env: 'v', layout: 'dram', core: 'su' },
+  ],
+  template: [{ suite: 'rv32ui', env: 'p', layout: 't', core: 't' }],
+};
+
+/** Instructions a test may take: the v environment pages the test in on demand (a 4 KB copy per page fault) */
+const MAX_INSTRUCTIONS = { p: 1_000_000, v: 20_000_000 };
+
+/** The "dram" layout: one RAM at 0x8000_0000 (vendor env/p/link.ld); anything else answers with a bus error */
+const DRAM_BASE = 0x80000000;
+const DRAM_BYTES = 1 << 20;
 
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const root = resolve(process.argv[2] ?? '.');
 const layer = (arg('layer') ?? 'fast') as Layer;
-if (!LAYER_SUITES[layer]) throw new Error(`unknown layer ${layer} (fast, template)`);
+if (!LAYER_RUNS[layer]) throw new Error(`unknown layer ${layer} (fast, template)`);
 const suiteArg = arg('suite');
+const envArg = arg('env');
 const only = arg('only');
 const runPending = process.argv.includes('--pending');
 const elfDir = join(root, 'tests', 'riscv-tests', 'elf');
@@ -90,14 +127,46 @@ function images(p: ProgramImage): { rom: Uint8Array; ram: Uint8Array } {
   return { rom, ram };
 }
 
-/** The reference bus, watching the stores to tohost */
+/** A flat RAM at DRAM_BASE: the "dram" layout */
+class DramBus {
+  readonly ram = new Uint8Array(DRAM_BYTES);
+  constructor(p: ProgramImage) {
+    for (const ch of p.chunks) {
+      const o = ch.address - DRAM_BASE;
+      if (o < 0 || o + ch.data.length + ch.zeroFill > DRAM_BYTES) throw new Error(`image outside the RAM at 0x${ch.address.toString(16)}`);
+      this.ram.set(ch.data, o);
+    }
+  }
+  transact(t: SocTransaction): void {
+    const size = t.access === 1 ? 1 : t.access === 2 ? 2 : 4;
+    const o = (t.address >>> 0) - DRAM_BASE;
+    if (o < 0 || o + size > DRAM_BYTES) {
+      t.error = SocBusError.noResponse;
+      return;
+    }
+    t.responder = 'dram';
+    if ((t.type & WRITE_TRANSACTION) !== 0) for (let i = 0; i < size; i++) this.ram[o + i] = (t.writeData >>> (8 * i)) & 0xff;
+    else {
+      let v = 0;
+      for (let i = 0; i < size; i++) v |= this.ram[o + i] << (8 * i);
+      t.readData = v >>> 0;
+    }
+  }
+  master(): string {
+    return 'dram';
+  }
+}
+
+/** A bus, watching the stores to tohost */
 class TohostBus {
-  readonly ref: RefBus;
+  readonly ref: Rv32imBusPort;
   readonly tohost: number;
+  readonly timer: Rv32imBusPort['timer'];
   value: number | null = null;
-  constructor(ref: RefBus, tohost: number) {
+  constructor(ref: Rv32imBusPort, tohost: number) {
     this.ref = ref;
     this.tohost = tohost >>> 0;
+    this.timer = ref.timer;
   }
   transact(t: SocTransaction): void {
     this.ref.transact(t);
@@ -114,22 +183,28 @@ interface Outcome {
   instructions: number;
 }
 
-function runTest(name: string): Outcome {
+function runTest(name: string, run: Run): Outcome {
   const elf = readElf(new Uint8Array(readFileSync(join(elfDir, `${name}.elf`))), { machine: EM_RISCV, littleEndian: true });
   const tohost = elf.symbols.find((s) => s.name === 'tohost');
   if (!tohost) return { pass: false, detail: 'no tohost symbol', instructions: 0 };
   const p = programFromElf(elf);
-  const img = images(p);
-  const ref = new RefBus(img.rom, img.ram);
-  const bus = new TohostBus(ref, tohost.value);
-  const core = new Rv32imCore(bus);
-  if (layer === 'template') ref.fetchPc = () => core.pc;
+  let ref: RefBus | null = null;
+  let mem: Rv32imBusPort;
+  if (run.layout === 't') {
+    const img = images(p);
+    ref = new RefBus(img.rom, img.ram);
+    mem = ref;
+  } else mem = new DramBus(p);
+  const bus = new TohostBus(mem, tohost.value);
+  const core = new Rv32imCore(bus, run.core === 'su' ? RV32IMA_SU : {});
+  if (layer === 'template' && ref) ref.fetchPc = () => core.pc;
   core.reset(p.entry);
   core.toggleRun();
   let n = 0;
   let error = '';
+  const max = MAX_INSTRUCTIONS[run.env];
   try {
-    while (bus.value === null && core.runState === 'running' && n < MAX_INSTRUCTIONS) {
+    while (bus.value === null && core.runState === 'running' && n < max) {
       core.tick();
       n++;
     }
@@ -146,30 +221,43 @@ function runTest(name: string): Outcome {
     return { pass: false, detail: `failed at ${what}`, instructions: n };
   }
   if (core.runState !== 'running') return { pass: false, detail: `the core stopped: ${core.halt ? `${core.halt.key} ${JSON.stringify(core.halt.args)}` : core.runState} (${at})`, instructions: n };
-  return { pass: false, detail: `no tohost write in ${MAX_INSTRUCTIONS} instructions (${at})`, instructions: n };
+  return { pass: false, detail: `no tohost write in ${max} instructions (${at})`, instructions: n };
 }
 
-const skipOf = (name: string): Skip | undefined => (layer === 'template' ? (TEMPLATE_SKIP[name] ?? FAST_SKIP[name]) : FAST_SKIP[name]);
+const skipOf = (name: string, run: Run): Skip | undefined =>
+  run.core === 'su' ? SU_SKIP[name] : layer === 'template' ? (TEMPLATE_SKIP[name] ?? FAST_SKIP[name]) : FAST_SKIP[name];
 
 console.log(`layer ${layer}${layer === 'template' ? ' (stub: Rv32imCore with the Harvard check, not the circuit yet)' : ''}`);
 const counts = { pass: 0, fail: 0, skip: 0, pending: 0 };
-for (const suite of LAYER_SUITES[layer]) {
-  if (suiteArg && suite !== suiteArg) continue;
-  for (const test of TESTS[suite]) {
+const summary: string[] = [];
+for (const run of LAYER_RUNS[layer]) {
+  if (suiteArg && run.suite !== suiteArg) continue;
+  if (envArg && run.env !== envArg) continue;
+  const label = `${run.suite}-${run.env}${run.core === 'su' ? ' (S/U core)' : ''}`;
+  console.log(`--- ${label}`);
+  const c = { pass: 0, fail: 0, skip: 0 };
+  for (const test of TESTS[run.suite]) {
     if (only && !test.startsWith(only)) continue;
-    const name = `${suite}-p-${test}`;
-    const skip = skipOf(name);
+    const name = `${run.suite}-${run.env}-${test}`;
+    const skip = skipOf(name, run);
     if (skip && !(skip.pending && runPending)) {
       if (skip.pending) counts.pending++;
-      else counts.skip++;
+      else {
+        counts.skip++;
+        c.skip++;
+      }
       console.log(`${skip.pending ? 'PEND' : 'skip'} ${name.padEnd(26)} ${skip.pending ? 'pending B1: ' : ''}${skip.reason}`);
       continue;
     }
-    const r = runTest(name);
+    const r = runTest(name, run);
     if (r.pass) counts.pass++;
     else counts.fail++;
-    console.log(`${r.pass ? 'ok  ' : 'FAIL'} ${name.padEnd(26)} ${String(r.instructions).padStart(7)} instructions${r.detail ? `  ${r.detail}` : ''}`);
+    if (r.pass) c.pass++;
+    else c.fail++;
+    console.log(`${r.pass ? 'ok  ' : 'FAIL'} ${name.padEnd(26)} ${String(r.instructions).padStart(8)} instructions${r.detail ? `  ${r.detail}` : ''}`);
   }
+  summary.push(`${label.padEnd(24)} ${c.pass} passed, ${c.fail} failed, ${c.skip} skipped`);
 }
+for (const line of summary) console.log(line);
 console.log(`${counts.pass} passed, ${counts.fail} failed, ${counts.skip} skipped (outside the profile), ${counts.pending} pending B1`);
 process.exitCode = counts.fail ? 1 : 0;

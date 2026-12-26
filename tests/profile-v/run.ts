@@ -558,9 +558,10 @@ function cProgram(): void {
         session.attach(p.uart);
         const core = new Rv32imCore({ transact: (t) => p.transact(t), master: () => 'cpu', timer: p.clint });
         let meipRises = 0;
-        p.plic.onOutputs = (meip) => {
+        p.plic.onOutputs = (meip, seip) => {
           if (meip && !core.csr.meip) meipRises++;
           core.csr.meip = meip;
+          core.csr.seip = seip;
         };
         let finished: FinisherEvent | null = null;
         p.finisher.onFinish = (e) => {

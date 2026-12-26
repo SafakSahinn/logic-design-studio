@@ -9,7 +9,7 @@ import type { SignalValue } from '../../src/types/logic';
 import { createComponentInstance, setBitWidth, setKernelRuns, simulateCircuit, updatePinPositions } from '../../src/utils/circuitEngine';
 import { createSubcircuitInstance, registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { KernelEngine, kernelSimulate } from '../../src/kernel/engine';
-import { decode } from '../../src/soc/rv32im/isa';
+import { AMO_FUNCT5, decode } from '../../src/soc/rv32im/isa';
 import { PRIV_CSR, PRIV_MISA, rv32iPrivUnits } from '../../src/presets/rv32i/privUnits';
 
 type C = CircuitComponentInstance;
@@ -108,11 +108,16 @@ const hex = (n: number) => '0x' + (n >>> 0).toString(16);
 
 // ---- references ----
 
-/** PDEC from the core's decoder: legal = RV32I + Zicsr + FENCE.I (the M extension is illegal on T-circuit) */
+/** What the core's decoder knows beyond T-circuit: the M extension, and (v4 phase D) A, SRET and SFENCE.VMA */
+const NOT_T_CIRCUIT = new Set([
+  'mul', 'mulh', 'mulhsu', 'mulhu', 'div', 'divu', 'rem', 'remu', 'sret', 'sfence.vma', ...Object.keys(AMO_FUNCT5),
+]);
+
+/** PDEC from the core's decoder: legal = RV32I + Zicsr + FENCE.I (M, A and the S-mode instructions are illegal on T-circuit) */
 function pdecRef(w: number): Record<string, number> {
   const d = decode(w);
   const fenceI = (w & 0x7f) === 0x0f && field(w, 12, 14) === 1;
-  const m = !!d && ['mul', 'mulh', 'mulhsu', 'mulhu', 'div', 'divu', 'rem', 'remu'].includes(d.op);
+  const m = !!d && NOT_T_CIRCUIT.has(d.op);
   const legal = (!!d && !m) || fenceI;
   const csr = !!d && d.op.startsWith('csr');
   const f3 = field(w, 12, 14);

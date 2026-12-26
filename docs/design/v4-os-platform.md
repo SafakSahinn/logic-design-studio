@@ -216,6 +216,17 @@ runs in the simulation worker, free-running at its own rate (time-sliced: N inst
 time or from instructions), and talks to the circuit only through optional pins / the expansion bus. This keeps the
 circuit clock from limiting it.
 
+**Phase D, track D1 (done):** `new Rv32imCore(bus, RV32IMA_SU)` (`src/soc/rv32im`) has the M, S and U modes
+(mstatus SIE / SPIE / SPP / MPP / MPRV / SUM / MXR / TVM / TW / TSR, sstatus, medeleg / mideleg, the S CSRs,
+mcounteren / scounteren, SRET, ECALL causes 8 / 9, delegation, interrupt enables per mode, WFI illegal in U and with
+TW), Sv32 (`mmu.ts`: hardware A / D update, a 256-entry direct-mapped TLB without ASIDs, flushed by SFENCE.VMA, satp
+and PMP writes; fetches through it, the decode cache stays keyed by virtual pc and checked against the fetched word),
+16 PMP entries (`pmp.ts`: OFF / TOR / NA4 / NAPOT, lock, G = 0) and the A extension (one reservation, cleared by a
+trap and by SC). misa reads 0x4014_1101. Without options the core is the profile-T core unchanged (the lockstep,
+core-diff and rv32mi still run on it); with them, software that stays in M-mode differs only in misa and in MPP,
+which MRET sets to U as the spec asks. `csr.seip` takes the PLIC's S context. riscv-tests rv32si-p, rv32ua-p,
+rv32ui-v, rv32um-v, rv32ua-v pass (tests/riscv-tests/README.md).
+
 ### 3.2 One C program on both layers: the LDS-M profile
 
 Both layers implement one documented profile, and the toolchain gets a matching target:

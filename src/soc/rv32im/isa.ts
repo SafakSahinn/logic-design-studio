@@ -1,6 +1,8 @@
 // RV32IM instruction formats, decoder and register/CSR names (Aşama 6f). Follows the RISC-V unprivileged spec
 // (RV32I + M + Zicsr, FENCE, Zifencei's FENCE.I) and the machine-mode part of the privileged spec (MRET, WFI). The
 // Rv32im covers the same set; where it is incomplete (all valid encodings, reserved fields) the spec decides.
+// v4 phase D: the A extension (LR.W, SC.W, AMO*.W) and the supervisor instructions (SRET, SFENCE.VMA) decode too;
+// the core accepts them only when it is made with those options (cpu.ts), so a profile-T core still traps on them.
 
 /** ABI register names, as objdump shows them */
 export const ABI_NAMES = [
@@ -36,6 +38,10 @@ export const CSR_NAMES: Readonly<Record<string, number>> = {
   mstatus: 0x300, misa: 0x301, medeleg: 0x302, mideleg: 0x303, mie: 0x304, mtvec: 0x305, mcounteren: 0x306,
   mstatush: 0x310, mcountinhibit: 0x320, mscratch: 0x340, mepc: 0x341, mcause: 0x342, mtval: 0x343, mip: 0x344,
   mcycle: 0xb00, minstret: 0xb02, mcycleh: 0xb80, minstreth: 0xb82,
+  sstatus: 0x100, sie: 0x104, stvec: 0x105, scounteren: 0x106, sscratch: 0x140, sepc: 0x141, scause: 0x142,
+  stval: 0x143, sip: 0x144, satp: 0x180,
+  pmpcfg0: 0x3a0, pmpcfg1: 0x3a1, pmpcfg2: 0x3a2, pmpcfg3: 0x3a3,
+  ...Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`pmpaddr${i}`, 0x3b0 + i])),
   tselect: 0x7a0, tdata1: 0x7a1, tdata2: 0x7a2, tdata3: 0x7a3, tinfo: 0x7a4,
   dcsr: 0x7b0, dpc: 0x7b1, dscratch0: 0x7b2, dscratch1: 0x7b3,
 };
@@ -60,6 +66,7 @@ export const OPC = {
   JALR: 0x67,
   JAL: 0x6f,
   SYSTEM: 0x73,
+  AMO: 0x2f,
 } as const;
 
 export type Op =
@@ -70,14 +77,27 @@ export type Op =
   | 'add' | 'sub' | 'sll' | 'slt' | 'sltu' | 'xor' | 'srl' | 'sra' | 'or' | 'and'
   | 'mul' | 'mulh' | 'mulhsu' | 'mulhu' | 'div' | 'divu' | 'rem' | 'remu'
   | 'fence' | 'fence.tso' | 'fence.i' | 'ecall' | 'ebreak' | 'mret' | 'wfi'
-  | 'csrrw' | 'csrrs' | 'csrrc' | 'csrrwi' | 'csrrsi' | 'csrrci';
+  | 'csrrw' | 'csrrs' | 'csrrc' | 'csrrwi' | 'csrrsi' | 'csrrci'
+  | 'sret' | 'sfence.vma'
+  | 'lr.w' | 'sc.w' | 'amoswap.w' | 'amoadd.w' | 'amoxor.w' | 'amoand.w' | 'amoor.w'
+  | 'amomin.w' | 'amomax.w' | 'amominu.w' | 'amomaxu.w';
+
+/** The A extension's operations by funct5 (bits 31:27), RV32: funct3 = 2 (.w) */
+export const AMO_FUNCT5: Readonly<Record<string, number>> = {
+  'lr.w': 0x02, 'sc.w': 0x03, 'amoswap.w': 0x01, 'amoadd.w': 0x00, 'amoxor.w': 0x04, 'amoand.w': 0x0c, 'amoor.w': 0x08,
+  'amomin.w': 0x10, 'amomax.w': 0x14, 'amominu.w': 0x18, 'amomaxu.w': 0x1c,
+};
+const AMO_BY_FUNCT5 = new Map(Object.entries(AMO_FUNCT5).map(([op, f5]) => [f5, op as Op]));
 
 export interface Decoded {
   op: Op;
   rd: number;
   rs1: number;
   rs2: number;
-  /** Sign-extended immediate (I/S/B/U/J; U is the value already shifted left by 12); shamt for shifts; zimm for csr*i */
+  /**
+   * Sign-extended immediate (I/S/B/U/J; U is the value already shifted left by 12); shamt for shifts; zimm for csr*i;
+   * the ordering bits of an AMO (aq = 2, rl = 1)
+   */
   imm: number;
   /** CSR number (csr* only) */
   csr: number;
@@ -161,11 +181,19 @@ export function decode(word: number): Decoded | null {
         if (w === 0x00100073) return d('ebreak');
         if (w === 0x30200073) return d('mret');
         if (w === 0x10500073) return d('wfi');
+        if (w === 0x10200073) return d('sret');
+        if ((w & 0xfe007fff) === 0x12000073) return d('sfence.vma');
         return null;
       }
       const op = CSR_OPS[f3];
       if (!op) return null;
       return d(op, f3 >= 5 ? rs1 : 0, { csr: (w >>> 20) & 0xfff });
+    }
+    case OPC.AMO: {
+      if (f3 !== 2) return null;
+      const op = AMO_BY_FUNCT5.get(f7 >>> 2);
+      if (!op || (op === 'lr.w' && rs2 !== 0)) return null;
+      return d(op, f7 & 3);
     }
     default:
       return null;

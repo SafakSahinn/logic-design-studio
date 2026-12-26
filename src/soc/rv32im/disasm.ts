@@ -7,6 +7,9 @@ const r = (i: number) => ABI_NAMES[i];
 const hex = (n: number) => '0x' + (n >>> 0).toString(16);
 const target = (pc: number, imm: number) => '0x' + ((pc + imm) >>> 0).toString(16).padStart(8, '0');
 
+/** Suffix of an AMO's ordering bits (aq = 2, rl = 1) */
+const AMO_ORDER = ['', '.rl', '.aq', '.aqrl'];
+
 function line(mnemonic: string, operands = ''): string {
   return operands ? `${mnemonic.padEnd(7)} ${operands}` : mnemonic;
 }
@@ -88,7 +91,25 @@ export function formatDecoded(d: Decoded, pc: number): string {
     case 'ebreak':
     case 'mret':
     case 'wfi':
+    case 'sret':
       return op;
+    case 'sfence.vma':
+      if (rs2 !== 0) return line(op, `${r(rs1)}, ${r(rs2)}`);
+      if (rs1 !== 0) return line(op, r(rs1));
+      return op;
+    case 'lr.w':
+      return line(op + AMO_ORDER[imm & 3], `${r(rd)}, (${r(rs1)})`);
+    case 'sc.w':
+    case 'amoswap.w':
+    case 'amoadd.w':
+    case 'amoxor.w':
+    case 'amoand.w':
+    case 'amoor.w':
+    case 'amomin.w':
+    case 'amomax.w':
+    case 'amominu.w':
+    case 'amomaxu.w':
+      return line(op + AMO_ORDER[imm & 3], `${r(rd)}, ${r(rs2)}, (${r(rs1)})`);
     case 'csrrw':
     case 'csrrs':
     case 'csrrc': {
