@@ -3,7 +3,6 @@
 // transactions, so the bus trace and the core's trace do not see the debugger). Used headless (tests, later the OS
 // machine) and by the RV32IM part, which adds a free run on the circuit's clock (src/parts/rv32im/gdb.ts).
 import { BYTE_ACCESS, READ_TRANSACTION, SocBusError, SocTransaction, WRITE_TRANSACTION } from '../soc/bus/transaction';
-import { CsrFile, IMPLEMENTED_CSRS } from '../soc/rv32im/csr';
 import type { Rv32imCore } from '../soc/rv32im/cpu';
 import { decode } from '../soc/rv32im/isa';
 import { GDB_PC, SIGBUS, SIGILL, SIGSEGV, SIGTRAP, type GdbAccess, type GdbFreeRun, type GdbTarget, type GdbTargetStop } from './target';
@@ -31,12 +30,14 @@ export function haltSignal(core: Pick<Rv32imCore, 'runState' | 'halt'>): number 
 
 export class Rv32imGdbTarget implements GdbTarget {
   readonly core: Rv32imCore;
-  readonly csrs: readonly number[] = IMPLEMENTED_CSRS;
+  /** The core's CSRs (a supervisor core has the S-mode and PMP ones too) */
+  readonly csrs: readonly number[];
   readonly freeRun?: GdbFreeRun;
   private readonly opts: Rv32imTargetOptions;
 
   constructor(core: Rv32imCore, opts: Rv32imTargetOptions) {
     this.core = core;
+    this.csrs = core.csr.implementedCsrs;
     this.opts = opts;
     this.freeRun = opts.freeRun;
   }
@@ -60,13 +61,11 @@ export class Rv32imGdbTarget implements GdbTarget {
   }
 
   readCsr(csr: number): number | null {
-    return CsrFile.implemented(csr) ? this.core.csr.read(csr) >>> 0 : null;
+    return this.core.csr.has(csr) ? this.core.csr.read(csr) >>> 0 : null;
   }
 
   writeCsr(csr: number, value: number): boolean {
-    if (!CsrFile.implemented(csr) || CsrFile.readOnly(csr)) return false;
-    this.core.csr.write(csr, value >>> 0);
-    return true;
+    return this.core.writeCsr(csr, value >>> 0);
   }
 
   private byte(address: number, write: boolean, data = 0): number | null {

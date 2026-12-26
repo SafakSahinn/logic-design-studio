@@ -20,6 +20,9 @@
     "misalignedFetch": "The program counter {{pc}} is not a multiple of 4",
     "misalignedJump": "Jump at {{pc}} to {{target}}, which is not a multiple of 4",
     "misalignedLoad": "Misaligned load from {{address}} at {{pc}}",
-    "misalignedStore": "Misaligned store to {{address}} at {{pc}}"
+    "misalignedStore": "Misaligned store to {{address}} at {{pc}}",
+    "fetchPageFault": "Page fault fetching the instruction at {{pc}} (no trap handler: mtvec was not set)",
+    "loadPageFault": "Page fault loading from {{address}} at {{pc}} (no trap handler: mtvec was not set)",
+    "storePageFault": "Page fault storing to {{address}} at {{pc}} (no trap handler: mtvec was not set)"
   }
 }

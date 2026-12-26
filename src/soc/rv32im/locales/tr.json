@@ -20,6 +20,9 @@
     "misalignedFetch": "Program sayacı {{pc}} 4'ün katı değil",
     "misalignedJump": "{{pc}} adresindeki atlama, 4'ün katı olmayan {{target}} adresine",
     "misalignedLoad": "{{pc}} adresinde {{address}} adresinden hizasız okuma",
-    "misalignedStore": "{{pc}} adresinde {{address}} adresine hizasız yazma"
+    "misalignedStore": "{{pc}} adresinde {{address}} adresine hizasız yazma",
+    "fetchPageFault": "{{pc}} adresindeki komut okunurken sayfa hatası (tuzak işleyicisi yok: mtvec ayarlanmadı)",
+    "loadPageFault": "{{pc}} adresindeki komut {{address}} adresinden okurken sayfa hatası (tuzak işleyicisi yok: mtvec ayarlanmadı)",
+    "storePageFault": "{{pc}} adresindeki komut {{address}} adresine yazarken sayfa hatası (tuzak işleyicisi yok: mtvec ayarlanmadı)"
   }
 }

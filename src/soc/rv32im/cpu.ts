@@ -17,13 +17,45 @@
 // fields of each fetched word are kept in a direct-mapped cache by pc, checked against the word fetched, so no
 // invalidation is needed when code memory changes. The trace records into a ring buffer and is disassembled only when
 // read (cpuTrace.ts). No allocation per instruction but the bus transactions.
+//
+// v4 phase D (fast core only; the template stays M-mode): a core made with `supervisor` has the M, S and U modes of
+// the privileged spec (trap delegation, SRET, ECALL from U / S, the S CSRs and interrupts, TW / TSR / TVM, WFI as an
+// illegal instruction in U), Sv32 virtual memory with a TLB (mmu.ts) and the PMP (pmp.ts); `atomics` adds the A
+// extension (LR.W / SC.W with one reservation, cleared by a trap and by SC; AMO*.W as a read and a write on the bus).
+// Without the options (the default) the core is the profile-T core it was: the new instructions trap as illegal,
+// the new CSRs do not exist, mstatus.MPP reads 3. With them, software that stays in M-mode sees the same except
+// misa (A, S, U set) and mstatus.MPP, which MRET sets to U as the spec asks.
+// Address translation and PMP checks are only done when they can matter (fetchMode / dataMode, recomputed when the
+// privilege, mstatus, satp or the PMP change), so M-mode code without MPRV pays one compare per access.
 import { BYTE_ACCESS, HALF_WORD_ACCESS, READ_TRANSACTION, SocTransaction, WORD_ACCESS, WRITE_TRANSACTION, busErrorName, type SocAccess } from '../bus/transaction';
 import { CpuTrace, type CpuTraceEntry } from '../cpuTrace';
 import { mulhs32, mulhsu32, mulhu32 } from '../mulh';
 import { CSR_NAMES, decode, type Op } from './isa';
 import { formatDecoded } from './disasm';
-import { CsrFile, MIP_MEIP, MIP_MSIP, MSTATUS_MIE, MSTATUS_MPIE } from './csr';
+import {
+  CsrFile,
+  MIP_MEIP,
+  MIP_MSIP,
+  MIP_MTIP,
+  MIP_SEIP,
+  MIP_SSIP,
+  MIP_STIP,
+  MSTATUS_MIE,
+  MSTATUS_MPIE,
+  MSTATUS_MPP,
+  MSTATUS_MPRV,
+  MSTATUS_MXR,
+  MSTATUS_SIE,
+  MSTATUS_SPIE,
+  MSTATUS_SPP,
+  MSTATUS_SUM,
+  MSTATUS_TSR,
+  MSTATUS_TVM,
+  MSTATUS_TW,
+} from './csr';
 import type { Rv32imClint } from './clint';
+import { ACC_AMO, ACC_FETCH, ACC_LOAD, ACC_STORE, PAGE_FAULT, PRV_M, PRV_S, PRV_U, Sv32Mmu } from './mmu';
+import { PMP_R, PMP_W, PMP_X } from './pmp';
 
 /** Instructions kept in the trace */
 export const TRACE_ENTRIES = 21;
@@ -38,12 +70,40 @@ export const Cause = {
   loadAccessFault: 5,
   storeMisaligned: 6,
   storeAccessFault: 7,
+  ecallU: 8,
+  ecallS: 9,
   ecallM: 11,
+  instructionPageFault: 12,
+  loadPageFault: 13,
+  storePageFault: 15,
   /** Interrupt codes (with bit 31 set in mcause) */
+  supervisorSoftwareInterrupt: 1,
   machineSoftwareInterrupt: 3,
+  supervisorTimerInterrupt: 5,
   machineTimerInterrupt: 7,
+  supervisorExternalInterrupt: 9,
   machineExternalInterrupt: 11,
 } as const;
+
+/** What a core implements beyond profile T (both off by default) */
+export interface Rv32imCoreOptions {
+  /** S and U modes, Sv32 virtual memory, PMP (docs/design/v4-os-platform.md section 2.5) */
+  supervisor?: boolean;
+  /** The A extension: LR.W, SC.W, AMO*.W */
+  atomics?: boolean;
+}
+
+/** The options of a Linux-class core: RV32IMA with M, S and U modes */
+export const RV32IMA_SU: Readonly<Rv32imCoreOptions> = { supervisor: true, atomics: true };
+
+/** A privilege level: 0 user, 1 supervisor, 3 machine */
+export type PrivilegeLevel = typeof PRV_U | typeof PRV_S | typeof PRV_M;
+
+const TWO32 = 0x100000000;
+/** Interrupt codes from the highest priority down: MEI, MSI, MTI, SEI, SSI, STI */
+const INTERRUPT_ORDER: readonly [number, number][] = [
+  [MIP_MEIP, 11], [MIP_MSIP, 3], [MIP_MTIP, 7], [MIP_SEIP, 9], [MIP_SSIP, 1], [MIP_STIP, 5],
+];
 
 export type RunState = 'running' | 'stopped' | 'breakpoint' | 'error';
 
@@ -107,6 +167,8 @@ const OPS: readonly Op[] = [
   'fence', 'fence.tso', 'wfi', 'ecall', 'ebreak', 'mret',
   'csrrw', 'csrrs', 'csrrc', 'csrrwi', 'csrrsi', 'csrrci',
   'fence.i',
+  'sret', 'sfence.vma',
+  'lr.w', 'sc.w', 'amoswap.w', 'amoadd.w', 'amoxor.w', 'amoand.w', 'amoor.w', 'amomin.w', 'amomax.w', 'amominu.w', 'amomaxu.w',
 ];
 const CODE = new Map<Op, number>(OPS.map((op, i) => [op, i + 1]));
 const C_LUI = 1, C_AUIPC = 2, C_JAL = 3, C_JALR = 4, C_BEQ = 5, C_BNE = 6, C_BLT = 7, C_BGE = 8, C_BLTU = 9, C_BGEU = 10;
@@ -118,6 +180,9 @@ const C_FENCE = 46, C_FENCE_TSO = 47, C_WFI = 48, C_ECALL = 49, C_EBREAK = 50, C
 const C_CSRRW = 52, C_CSRRS = 53, C_CSRRWI = 55, C_CSRRSI = 56, C_CSRRCI = 57;
 // 54: csrrc (the default of the csr switch)
 const C_FENCE_I = 58;
+const C_SRET = 59, C_SFENCE_VMA = 60;
+const C_LR = 61, C_SC = 62, C_AMOSWAP = 63, C_AMOADD = 64, C_AMOXOR = 65, C_AMOAND = 66, C_AMOOR = 67;
+const C_AMOMIN = 68, C_AMOMAX = 69, C_AMOMINU = 70, C_AMOMAXU = 71;
 const ILLEGAL = 255;
 
 /** Slots of the decoded-instruction cache (direct-mapped by pc / 4) */
@@ -130,7 +195,7 @@ export class Rv32imCore {
   /** Written since reset (the others are shown as "??????????") */
   readonly valid: boolean[] = new Array(32).fill(false);
   pc = 0;
-  readonly csr = new CsrFile();
+  readonly csr: CsrFile;
   /** Address the core starts at without a loaded program */
   resetVector = 0;
   /** Entry point of the loaded program (wins over the reset vector) */
@@ -153,11 +218,55 @@ export class Rv32imCore {
   private readonly dRs2 = new Uint8Array(DCACHE_SIZE);
   private readonly dImm = new Int32Array(DCACHE_SIZE);
   private readonly dCsr = new Uint16Array(DCACHE_SIZE);
+  /** S / U modes, Sv32, PMP (Rv32imCoreOptions) */
+  readonly supervisor: boolean;
+  /** The A extension */
+  readonly atomics: boolean;
+  /** The Sv32 MMU and its TLB (used by a supervisor core only) */
+  readonly mmu: Sv32Mmu;
+  private privLevel: PrivilegeLevel = PRV_M;
+  /** Physical address of the LR reservation, -1 when there is none */
+  private reservation = -1;
+  /** Instruction fetch: 0 as is, 1 PMP check, 2 translated (and PMP-checked) */
+  private fetchMode = 0;
+  /** Loads and stores: likewise, at dataPriv (MPRV applied) */
+  private dataMode = 0;
+  private dataPriv: PrivilegeLevel = PRV_M;
 
-  constructor(bus: Rv32imBusPort) {
+  constructor(bus: Rv32imBusPort, options: Rv32imCoreOptions = {}) {
     this.bus = bus;
+    this.supervisor = options.supervisor === true;
+    this.atomics = options.atomics === true;
+    this.csr = new CsrFile({ supervisor: this.supervisor, atomics: this.atomics });
+    this.mmu = new Sv32Mmu(
+      {
+        readWord: (pa) => {
+          const t = this.access(READ_TRANSACTION, pa, 0, WORD_ACCESS);
+          return t.hasError ? null : t.readData >>> 0;
+        },
+        writeWord: (pa, value) => !this.access(WRITE_TRANSACTION, pa, value, WORD_ACCESS).hasError,
+      },
+      this.csr.pmp,
+    );
     this.reset();
     if (bus.timer) this.attachTimer(bus.timer);
+  }
+
+  /** The current privilege level (always 3, machine, without the supervisor option) */
+  get privilege(): PrivilegeLevel {
+    return this.privLevel;
+  }
+
+  /**
+   * Writes a CSR with the side effects an instruction's write has (the TLB flush of satp / PMP writes, the
+   * translation modes), without the access checks: the debugger's write. Returns false for a CSR this core lacks or a
+   * read-only one.
+   */
+  writeCsr(csr: number, value: number): boolean {
+    if (!this.csr.has(csr) || CsrFile.readOnly(csr)) return false;
+    this.csr.write(csr, value >>> 0);
+    this.afterCsrWrite(csr);
+    return true;
   }
 
   /** The last instructions, newest first (disassembled when read) */
@@ -179,6 +288,10 @@ export class Rv32imCore {
     this.halt = null;
     this.continueAfterBreak = false;
     this.waitingForInterrupt = false;
+    this.privLevel = PRV_M;
+    this.reservation = -1;
+    this.mmu.flush();
+    this.updateModes();
   }
 
   /**
@@ -266,18 +379,111 @@ export class Rv32imCore {
     return t;
   }
 
-  /** Enters the trap handler; false when there is none (the caller halts) */
+  /** Whether a trap with this cause, taken now, goes to S-mode (delegated by medeleg / mideleg) */
+  private delegated(cause: number, interrupt: boolean): boolean {
+    if (this.privLevel === PRV_M || !this.supervisor) return false;
+    return (((interrupt ? this.csr.mideleg : this.csr.medeleg) >>> cause) & 1) !== 0;
+  }
+
+  /**
+   * Trap entry, the one place every exception and interrupt goes through: to S-mode when delegated, else to M-mode;
+   * false when it goes to M-mode and there is no handler (mtvec = 0; the caller halts)
+   */
   private enterTrap(cause: number, tval: number, interrupt: boolean): boolean {
     const c = this.csr;
+    const code = ((interrupt ? 0x80000000 : 0) | cause) >>> 0;
+    if (this.delegated(cause, interrupt)) {
+      this.reservation = -1;
+      c.sepc = this.pc & ~3;
+      c.scause = code;
+      c.stval = tval >>> 0;
+      const sie = (c.mstatus & MSTATUS_SIE) !== 0;
+      c.mstatus = (c.mstatus & ~(MSTATUS_SIE | MSTATUS_SPIE | MSTATUS_SPP)) | (sie ? MSTATUS_SPIE : 0) | (this.privLevel === PRV_S ? MSTATUS_SPP : 0);
+      this.privLevel = PRV_S;
+      const base = c.stvec & ~3;
+      this.pc = (interrupt && (c.stvec & 1) === 1 ? base + 4 * cause : base) >>> 0;
+      this.updateModes();
+      return true;
+    }
     if (!c.mtvecSet) return false;
+    this.reservation = -1;
     c.write(CSR_NAMES.mepc, this.pc);
-    c.write(CSR_NAMES.mcause, ((interrupt ? 0x80000000 : 0) | cause) >>> 0);
+    c.write(CSR_NAMES.mcause, code);
     c.write(CSR_NAMES.mtval, tval);
     const mie = (c.mstatus & MSTATUS_MIE) !== 0;
     c.mstatus = (c.mstatus & ~(MSTATUS_MIE | MSTATUS_MPIE)) | (mie ? MSTATUS_MPIE : 0);
+    if (this.supervisor) {
+      c.mstatus = (c.mstatus & ~MSTATUS_MPP) | (this.privLevel << 11);
+      this.privLevel = PRV_M;
+      this.updateModes();
+    }
     const base = c.mtvec & ~3;
     this.pc = (interrupt && (c.mtvec & 1) === 1 ? base + 4 * cause : base) >>> 0;
     return true;
+  }
+
+  /** The interrupt to take for the pending and enabled set `p` (mip & mie), or -1: none can be taken now */
+  private interruptCause(p: number): number {
+    const c = this.csr;
+    let take = p & ~c.mideleg;
+    if (take === 0 || (this.privLevel === PRV_M && (c.mstatus & MSTATUS_MIE) === 0)) {
+      take = p & c.mideleg;
+      if (take === 0 || this.privLevel === PRV_M || (this.privLevel === PRV_S && (c.mstatus & MSTATUS_SIE) === 0)) return -1;
+    }
+    for (const [bit, cause] of INTERRUPT_ORDER) if ((take & bit) !== 0) return cause;
+    return -1;
+  }
+
+  /** Recomputes the translation / PMP modes of fetches and data accesses (supervisor cores) */
+  private updateModes(): void {
+    if (!this.supervisor) return;
+    const c = this.csr;
+    const pmp = c.pmp;
+    const sv32 = c.satp >>> 31 !== 0;
+    this.mmu.rootPpn = c.satp & 0x3fffff;
+    const mode = (priv: number) => (priv !== PRV_M ? (sv32 ? 2 : pmp.allowsAll ? 0 : 1) : pmp.checksMachine && !pmp.allowsAll ? 1 : 0);
+    this.fetchMode = mode(this.privLevel);
+    const st = c.mstatus;
+    this.dataPriv = this.privLevel === PRV_M && (st & MSTATUS_MPRV) !== 0 ? (((st >>> 11) & 3) as PrivilegeLevel) : this.privLevel;
+    this.dataMode = mode(this.dataPriv);
+  }
+
+  /** After an instruction's (or the debugger's) CSR write: TLB flushes and the translation modes */
+  private afterCsrWrite(csr: number): void {
+    if (!this.supervisor) return;
+    if (csr === CSR_NAMES.satp || (csr >= CSR_NAMES.pmpcfg0 && csr <= CSR_NAMES.pmpaddr15)) this.mmu.flush();
+    this.updateModes();
+  }
+
+  /** Physical address of a fetch at `pc` (fetchMode != 0) */
+  private fetchAddress(pc: number): number {
+    let pa = pc;
+    let pageFault = false;
+    if (this.fetchMode === 2) {
+      pa = this.mmu.translate(pc, ACC_FETCH, this.privLevel, false, false);
+      pageFault = pa === PAGE_FAULT;
+    } else if (!this.csr.pmp.allows(pc, PMP_X, this.privLevel === PRV_M)) pa = -1;
+    if (pageFault) throw new Trap(Cause.instructionPageFault, pc, { key: 'halt.fetchPageFault', args: { pc: hex8(pc) } });
+    if (pa < 0 || pa >= TWO32) throw new Trap(Cause.instructionAccessFault, pc, { key: 'halt.fetchError', args: { pc: hex8(pc), error: 'pmp' } });
+    return pa;
+  }
+
+  /** Physical address of a data access at `va` (dataMode != 0); `acc` ACC_LOAD, ACC_STORE or ACC_AMO */
+  private dataAddress(va: number, acc: number, pc: number): number {
+    let pa = va;
+    let pageFault = false;
+    if (this.dataMode === 2) {
+      const st = this.csr.mstatus;
+      pa = this.mmu.translate(va, acc, this.dataPriv, (st & MSTATUS_SUM) !== 0, (st & MSTATUS_MXR) !== 0);
+      pageFault = pa === PAGE_FAULT;
+    } else if (!this.csr.pmp.allows(va, acc === ACC_LOAD ? PMP_R : acc === ACC_STORE ? PMP_W : PMP_R | PMP_W, this.dataPriv === PRV_M)) pa = -1;
+    const load = acc === ACC_LOAD;
+    const args = { pc: hex8(pc), address: hex8(va) };
+    if (pageFault) throw new Trap(load ? Cause.loadPageFault : Cause.storePageFault, va, { key: load ? 'halt.loadPageFault' : 'halt.storePageFault', args });
+    if (pa < 0 || pa >= TWO32) {
+      throw new Trap(load ? Cause.loadAccessFault : Cause.storeAccessFault, va, { key: load ? 'halt.loadError' : 'halt.storeError', args: { ...args, error: 'pmp' } });
+    }
+    return pa;
   }
 
   /** Decodes `word` into cache slot `slot`; returns its operation code */
@@ -288,8 +494,11 @@ export class Rv32imCore {
       this.dCode[slot] = ILLEGAL;
       return ILLEGAL;
     }
-    const code = CODE.get(d.op)!;
+    let code = CODE.get(d.op)!;
+    // the A extension and the supervisor instructions exist only with their options
+    if ((code >= C_LR && !this.atomics) || ((code === C_SRET || code === C_SFENCE_VMA) && !this.supervisor)) code = ILLEGAL;
     this.dCode[slot] = code;
+    if (code === ILLEGAL) return ILLEGAL;
     this.dRd[slot] = d.rd;
     this.dRs1[slot] = d.rs1;
     this.dRs2[slot] = d.rs2;
@@ -315,10 +524,11 @@ export class Rv32imCore {
     this.waitingForInterrupt = false;
 
     // interrupts are taken before the fetch: mip.MEIP comes from the PLIC, MSIP / MTIP from the timer; MEI, MSI, MTI
-    if ((c.mstatus & MSTATUS_MIE) !== 0 && c.mie !== 0) {
+    // (then SEI, SSI, STI); M's need MIE in M-mode, S's (delegated) are taken below M, in S only with SIE
+    if (c.mie !== 0 && ((c.mstatus & MSTATUS_MIE) !== 0 || this.privLevel !== PRV_M)) {
       const p = c.mie & c.mip;
-      if (p !== 0) {
-        const cause = (p & MIP_MEIP) !== 0 ? Cause.machineExternalInterrupt : (p & MIP_MSIP) !== 0 ? Cause.machineSoftwareInterrupt : Cause.machineTimerInterrupt;
+      const cause = p !== 0 ? this.interruptCause(p) : -1;
+      if (cause >= 0) {
         if (!this.enterTrap(cause, 0, true)) {
           this.stop('error', { key: 'halt.interrupt', args: { pc: hex8(this.pc) } });
           this.ring.add(this.pc, null, true, -1);
@@ -331,7 +541,7 @@ export class Rv32imCore {
     let word: number | null = null;
     try {
       if ((pc & 3) !== 0) throw new Trap(Cause.instructionMisaligned, pc, { key: 'halt.misalignedFetch', args: { pc: hex8(pc) } });
-      const f = this.access(READ_TRANSACTION, pc, 0, WORD_ACCESS);
+      const f = this.access(READ_TRANSACTION, this.fetchMode === 0 ? pc : this.fetchAddress(pc), 0, WORD_ACCESS);
       if (f.hasError) {
         throw new Trap(Cause.instructionAccessFault, pc, { key: 'halt.fetchError', args: { pc: hex8(pc), error: busErrorName(f.error) } });
       }
@@ -346,7 +556,8 @@ export class Rv32imCore {
       this.ring.add(pc, w, false, -1);
     } catch (e) {
       if (!(e instanceof Trap)) throw e;
-      if (e.cause === Cause.breakpoint && !c.mtvecSet) {
+      const noHandler = !c.mtvecSet && !this.delegated(e.cause, false);
+      if (e.cause === Cause.breakpoint && noHandler) {
         // no handler: stop like a debugger breakpoint, after the instruction
         this.pc = (pc + 4) >>> 0;
         c.instret++;
@@ -354,7 +565,7 @@ export class Rv32imCore {
         this.stop('breakpoint', e.halt);
         return;
       }
-      if (e.cause === Cause.ecallM && !c.mtvecSet) {
+      if ((e.cause === Cause.ecallM || e.cause === Cause.ecallS || e.cause === Cause.ecallU) && noHandler) {
         this.pc = (pc + 4) >>> 0;
         c.instret++;
         this.ring.add(pc, word, false, -1);
@@ -386,7 +597,8 @@ export class Rv32imCore {
   private load(code: number, rd: number, addr: number, pc: number): void {
     const size = code === C_LW ? 4 : code === C_LB || code === C_LBU ? 1 : 2;
     if (addr % size !== 0) throw new Trap(Cause.loadMisaligned, addr, { key: 'halt.misalignedLoad', args: { pc: hex8(pc), address: hex8(addr) } });
-    const t = this.access(READ_TRANSACTION, addr, 0, size === 4 ? WORD_ACCESS : size === 2 ? HALF_WORD_ACCESS : BYTE_ACCESS);
+    const pa = this.dataMode === 0 ? addr : this.dataAddress(addr, ACC_LOAD, pc);
+    const t = this.access(READ_TRANSACTION, pa, 0, size === 4 ? WORD_ACCESS : size === 2 ? HALF_WORD_ACCESS : BYTE_ACCESS);
     if (t.hasError) {
       throw new Trap(Cause.loadAccessFault, addr, { key: 'halt.loadError', args: { pc: hex8(pc), address: hex8(addr), error: busErrorName(t.error) } });
     }
@@ -398,7 +610,8 @@ export class Rv32imCore {
     const size = code === C_SW ? 4 : code === C_SB ? 1 : 2;
     if (addr % size !== 0) throw new Trap(Cause.storeMisaligned, addr, { key: 'halt.misalignedStore', args: { pc: hex8(pc), address: hex8(addr) } });
     const data = size === 4 ? b >>> 0 : size === 2 ? b & 0xffff : b & 0xff;
-    const t = this.access(WRITE_TRANSACTION, addr, data, size === 4 ? WORD_ACCESS : size === 2 ? HALF_WORD_ACCESS : BYTE_ACCESS);
+    const pa = this.dataMode === 0 ? addr : this.dataAddress(addr, ACC_STORE, pc);
+    const t = this.access(WRITE_TRANSACTION, pa, data, size === 4 ? WORD_ACCESS : size === 2 ? HALF_WORD_ACCESS : BYTE_ACCESS);
     if (t.hasError) {
       throw new Trap(Cause.storeAccessFault, addr, { key: 'halt.storeError', args: { pc: hex8(pc), address: hex8(addr), error: busErrorName(t.error) } });
     }
@@ -550,19 +763,61 @@ export class Rv32imCore {
         this.dCode.fill(0); // the decode cache checks each word anyway; FENCE.I drops it, as the profile says
         break;
       case C_WFI:
+        // below M-mode: illegal in U, and in S with mstatus.TW (it would wait for ever as far as S can tell)
+        if (this.privLevel !== PRV_M && (this.privLevel === PRV_U || (this.csr.mstatus & MSTATUS_TW) !== 0)) throw this.illegal(pc, word);
         this.waitingForInterrupt = true; // a no-op (LDS-M profile §4); a hint to run()'s caller
         break;
       case C_ECALL:
-        throw new Trap(Cause.ecallM, 0, { key: 'halt.ecall', args: { pc: hex8(pc), a7: this.read(17) } });
+        throw new Trap(this.privLevel === PRV_M ? Cause.ecallM : this.privLevel === PRV_S ? Cause.ecallS : Cause.ecallU, 0, {
+          key: 'halt.ecall',
+          args: { pc: hex8(pc), a7: this.read(17) },
+        });
       case C_EBREAK:
         throw new Trap(Cause.breakpoint, pc, { key: 'halt.ebreak', args: { pc: hex8(pc) } });
       case C_MRET: {
         const c = this.csr;
         const mpie = (c.mstatus & MSTATUS_MPIE) !== 0;
-        c.mstatus = (c.mstatus & ~MSTATUS_MIE) | (mpie ? MSTATUS_MIE : 0) | MSTATUS_MPIE;
+        if (this.supervisor) {
+          if (this.privLevel !== PRV_M) throw this.illegal(pc, word);
+          // back to MPP; MPP becomes U, and MPRV is cleared when leaving M-mode
+          const mpp = ((c.mstatus >>> 11) & 3) as PrivilegeLevel;
+          c.mstatus = (c.mstatus & ~(MSTATUS_MIE | MSTATUS_MPP | (mpp !== PRV_M ? MSTATUS_MPRV : 0))) | (mpie ? MSTATUS_MIE : 0) | MSTATUS_MPIE;
+          this.privLevel = mpp;
+          this.updateModes();
+        } else c.mstatus = (c.mstatus & ~MSTATUS_MIE) | (mpie ? MSTATUS_MIE : 0) | MSTATUS_MPIE;
         next = c.mepc >>> 0;
         break;
       }
+      case C_SRET: {
+        const c = this.csr;
+        if (this.privLevel === PRV_U || (this.privLevel === PRV_S && (c.mstatus & MSTATUS_TSR) !== 0)) throw this.illegal(pc, word);
+        const spie = (c.mstatus & MSTATUS_SPIE) !== 0;
+        const spp: PrivilegeLevel = (c.mstatus & MSTATUS_SPP) !== 0 ? PRV_S : PRV_U;
+        c.mstatus = (c.mstatus & ~(MSTATUS_SIE | MSTATUS_SPP | MSTATUS_MPRV)) | (spie ? MSTATUS_SIE : 0) | MSTATUS_SPIE;
+        this.privLevel = spp;
+        this.updateModes();
+        next = c.sepc >>> 0;
+        break;
+      }
+      case C_SFENCE_VMA:
+        if (this.privLevel === PRV_U || (this.privLevel === PRV_S && (this.csr.mstatus & MSTATUS_TVM) !== 0)) throw this.illegal(pc, word);
+        // the ASID (rs2) is not implemented: every translation of the address (or all) goes
+        if (rs1 === 0) this.mmu.flush();
+        else this.mmu.flushPage(a >>> 0);
+        break;
+      case C_LR:
+      case C_SC:
+      case C_AMOSWAP:
+      case C_AMOADD:
+      case C_AMOXOR:
+      case C_AMOAND:
+      case C_AMOOR:
+      case C_AMOMIN:
+      case C_AMOMAX:
+      case C_AMOMINU:
+      case C_AMOMAXU:
+        this.atomic(code, rd, a >>> 0, b, pc);
+        break;
       default: {
         // Zicsr (C_CSRRW .. C_CSRRCI)
         const csr = this.dCsr[slot];
@@ -572,18 +827,87 @@ export class Rv32imCore {
         const writes = isWrite || (immForm ? imm !== 0 : rs1 !== 0);
         const illegal = () =>
           new Trap(Cause.illegalInstruction, word, { key: 'halt.illegalCsr', args: { pc: hex8(pc), csr: '0x' + csr.toString(16).padStart(3, '0') } });
-        if (!CsrFile.implemented(csr)) throw illegal();
+        if (!this.csr.has(csr)) throw illegal();
         if (writes && CsrFile.readOnly(csr)) throw illegal();
+        if (this.privLevel !== PRV_M && !this.csrAllowed(csr)) throw illegal();
         const old = isWrite && rd === 0 ? 0 : this.csr.read(csr);
         if (writes) {
           const value = isWrite ? src : code === C_CSRRS || code === C_CSRRSI ? old | src : old & ~src;
           this.csr.write(csr, value);
           if (csr === CSR_NAMES.minstret || csr === CSR_NAMES.minstreth) wroteInstret = true;
+          this.afterCsrWrite(csr);
         }
         this.write(rd, old);
       }
     }
     this.pc = next;
     return wroteInstret;
+  }
+  private illegal(pc: number, word: number): Trap {
+    return new Trap(Cause.illegalInstruction, word, { key: 'halt.illegal', args: { pc: hex8(pc), word: hex8(word) } });
+  }
+
+  /** CSR access below M-mode: the CSR's privilege (bits 9:8), the counter enables, TVM for satp */
+  private csrAllowed(csr: number): boolean {
+    const priv = this.privLevel;
+    if (((csr >>> 8) & 3) > priv) return false;
+    if ((csr & 0xf60) === 0xc00) {
+      // cycle / time / instret (+ h): mcounteren for S and U, scounteren too for U
+      const bit = 1 << (csr & 0x1f);
+      if ((this.csr.mcounteren & bit) === 0) return false;
+      if (priv === PRV_U && (this.csr.scounteren & bit) === 0) return false;
+    }
+    if (csr === CSR_NAMES.satp && (this.csr.mstatus & MSTATUS_TVM) !== 0) return false;
+    return true;
+  }
+
+  /** LR.W, SC.W and the AMOs: the address in rs1 (`addr`), rs2's value `b` */
+  private atomic(code: number, rd: number, addr: number, b: number, pc: number): void {
+    const lr = code === C_LR;
+    if ((addr & 3) !== 0) {
+      throw lr
+        ? new Trap(Cause.loadMisaligned, addr, { key: 'halt.misalignedLoad', args: { pc: hex8(pc), address: hex8(addr) } })
+        : new Trap(Cause.storeMisaligned, addr, { key: 'halt.misalignedStore', args: { pc: hex8(pc), address: hex8(addr) } });
+    }
+    const pa = this.dataMode === 0 ? addr : this.dataAddress(addr, lr ? ACC_LOAD : ACC_AMO, pc);
+    const fault = (t: SocTransaction, load: boolean) =>
+      load
+        ? new Trap(Cause.loadAccessFault, addr, { key: 'halt.loadError', args: { pc: hex8(pc), address: hex8(addr), error: busErrorName(t.error) } })
+        : new Trap(Cause.storeAccessFault, addr, { key: 'halt.storeError', args: { pc: hex8(pc), address: hex8(addr), error: busErrorName(t.error) } });
+    if (lr) {
+      const t = this.access(READ_TRANSACTION, pa, 0, WORD_ACCESS);
+      if (t.hasError) throw fault(t, true);
+      this.reservation = pa;
+      this.write(rd, t.readData | 0);
+      return;
+    }
+    if (code === C_SC) {
+      const ok = this.reservation === pa;
+      this.reservation = -1;
+      if (ok) {
+        const t = this.access(WRITE_TRANSACTION, pa, b >>> 0, WORD_ACCESS);
+        if (t.hasError) throw fault(t, false);
+      }
+      this.write(rd, ok ? 0 : 1);
+      return;
+    }
+    const r = this.access(READ_TRANSACTION, pa, 0, WORD_ACCESS);
+    if (r.hasError) throw fault(r, false);
+    const old = r.readData | 0;
+    let v: number;
+    switch (code) {
+      case C_AMOSWAP: v = b; break;
+      case C_AMOADD: v = old + b; break;
+      case C_AMOXOR: v = old ^ b; break;
+      case C_AMOAND: v = old & b; break;
+      case C_AMOOR: v = old | b; break;
+      case C_AMOMIN: v = old < b ? old : b; break;
+      case C_AMOMAX: v = old > b ? old : b; break;
+      case C_AMOMINU: v = old >>> 0 < b >>> 0 ? old : b; break;
+      default: v = old >>> 0 > b >>> 0 ? old : b; // C_AMOMAXU
+    }
+    const w = this.access(WRITE_TRANSACTION, pa, v >>> 0, WORD_ACCESS);
+    if (w.hasError) throw fault(w, false);
+    this.write(rd, old);
   }
 }
