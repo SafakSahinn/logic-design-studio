@@ -7,7 +7,7 @@
 //     against the instructions); a stall (no output for long) prints where the core is, symbolised with System.map
 // The images come from E2's scripts/linux (build/linux/ or $LDS_LINUX_DIR); without them the suite prints SKIP.
 // Options: --ram <MB> --image <Image | Image-initramfs> (one boot instead of both), --max <M instructions>, --quiet,
-// --log <file> (the whole console).
+// --log <file> (the whole console), --bootargs <text>, --timebase <Hz> (real time), --run "cmd;;cmd" (more commands, output shown).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { OsMachine } from '../../src/soc/osMachine/machine';
@@ -23,6 +23,9 @@ const opt = (name: string): string | undefined => {
 const flag = (name: string) => args.includes(`--${name}`);
 const dir = resolve(process.env.LDS_LINUX_DIR ?? join(root, 'build', 'linux'));
 const quiet = flag('quiet');
+/** --timebase <Hz>: MTIME's rate in real time (0, the default: instruction cycles) */
+const timebaseHz = Number(opt('timebase') ?? 0);
+const sleeper = new Int32Array(new SharedArrayBuffer(4));
 const MB = 1024 * 1024;
 
 let failed = 0;
@@ -94,7 +97,8 @@ const COMMANDS: { cmd: string; expect: RegExp; name: string }[] = [
 
 function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, logFile: string | undefined): void {
   console.log(`\n=== ${spec.label}: ${spec.image}${spec.initrd ? ` + ${spec.initrd}` : ''}, ${spec.ramMB} MB RAM`);
-  const m = new OsMachine({ profile: PROFILE_V, ramBytes: spec.ramMB * MB, timebaseHz: 0, linux: true });
+  const m = new OsMachine({ profile: PROFILE_V, ramBytes: spec.ramMB * MB, timebaseHz, linux: true });
+  const realtime = timebaseHz !== 0;
   let console_ = '';
   let lineStart = 0;
   const milestones: Milestone[] = [];
@@ -115,6 +119,8 @@ function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, 
     }
   };
   if (spec.initrd) m.setBoot({ initrd: new Uint8Array(readFileSync(join(dir, spec.initrd))) });
+  const bootargs = opt('bootargs');
+  if (bootargs) m.setBoot({ bootargs });
   const r = m.loadKernel(new Uint8Array(readFileSync(join(dir, spec.image))));
   check(`${spec.label}: the kernel loads`, r.ok, JSON.stringify(r));
   if (!r.ok) return;
@@ -136,8 +142,10 @@ function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, 
         console.log(`\n[linux-boot] instruction limit ${maxInstructions} reached: ${where()}`);
         return false;
       }
+      // a real-time timebase: MTIME follows the wall clock, as the part's runner sets it
+      if (realtime) m.setRealTime(Math.floor(((hrNow() - t0) * timebaseHz) / 1000));
       m.updateIrqs();
-      const res = m.run(65536);
+      const res = m.run(realtime ? 1024 : 65536);
       executed += res.executed;
       if (res.reason === 'halt' || res.reason === 'breakpoint') {
         console.log(`\n[linux-boot] the core stopped (${res.reason}, ${m.core.runState}, ${m.core.halt?.key ?? ''}, exit ${m.exitCode}): ${where()}`);
@@ -145,7 +153,11 @@ function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, 
       }
       if (res.reason === 'wfi-idle') {
         const deadline = m.timerDeadline;
-        if (deadline !== null && deadline > m.timer.mtime) m.timer.setTime(deadline);
+        if (realtime && deadline !== null && deadline > m.timer.mtime) {
+          // asleep until the deadline (at most 100 ms), as the runner sleeps
+          const ms = Math.min(100, ((deadline - m.timer.mtime) * 1000) / timebaseHz);
+          Atomics.wait(sleeper, 0, 0, Math.max(1, ms));
+        } else if (deadline !== null && deadline > m.timer.mtime) m.timer.setTime(deadline);
         else if (!m.inputReady()) {
           console.log(`\n[linux-boot] idle in WFI with no timer and no input: ${where()}`);
           return false;
@@ -175,6 +187,13 @@ function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, 
       const got = runUntil(() => console_.length > from + c.cmd.length && prompt());
       const out = console_.slice(from);
       check(`${spec.label}: ${c.name}`, got && c.expect.test(out), out.slice(-600));
+    }
+    // --run "cmd;;cmd": more commands, their output shown (no check)
+    for (const extra of (opt('run') ?? '').split(';;').filter((x) => x.trim())) {
+      const from = console_.length;
+      m.type([...new TextEncoder().encode(`${extra}\n`)]);
+      runUntil(() => console_.length > from + extra.length && prompt());
+      if (quiet) console.log(console_.slice(from));
     }
     mark('commands');
     m.type([...new TextEncoder().encode('poweroff\n')]);
