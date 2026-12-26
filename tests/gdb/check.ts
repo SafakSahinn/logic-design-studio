@@ -435,6 +435,26 @@ const DONE = sym('done');
   await c.cmd('z2,10000100,4');
   const s = await c.cmd('s');
   check('part: step', stopPc(s) === LOOP + 8, s);
+  // a breakpoint on an interrupt handler: the entry and the handler's first instruction share a tick, the core asks
+  // the stub again after the entry
+  rt.core.writeCsr(0x305, DONE);
+  rt.core.writeCsr(0x304, 0x800);
+  rt.core.writeCsr(0x300, 0x8);
+  check('part: Z0 on the handler', (await c.cmd(`Z0,${DONE.toString(16)},4`)) === 'OK');
+  c.send('c');
+  await sleep(20);
+  clock(3);
+  rt.core.csr.meip = true;
+  clock(5);
+  const irq = await c.packet();
+  rt.core.csr.meip = false;
+  check(
+    'part: stops on the handler entered by an interrupt',
+    irq.includes('swbreak') && stopPc(irq) === DONE && rt.core.csr.read(0x342) >>> 0 === 0x8000000b && rt.core.entryBreak === null && rt.gate === null,
+    irq,
+  );
+  await c.cmd(`z0,${DONE.toString(16)},4`);
+  rt.core.writeCsr(0x304, 0);
   // Ctrl-C while the clock runs
   await c.cmd(`P20=${hexLe32(SPIN)}`);
   c.send('c');

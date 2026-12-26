@@ -1,8 +1,9 @@
 // The RV32IM part's GDB server (v4 C3), desktop only: the TCP server in the main process (electron/gdbServer.cjs)
 // passes bytes here, where a GdbStub (src/gdb) drives the part's core. Every connection gets a fresh stub. A continue
 // lets the core run on the circuit's clock (a free run): the runtime's gate asks the stub before each instruction,
-// so the stub's breakpoints and watchpoints stop the core before the instruction, as they do headless. A step runs one
-// instruction at once, as the panel's Step button does. On detach the core runs on; a kill leaves it stopped.
+// so the stub's breakpoints and watchpoints stop the core before the instruction, as they do headless (and after an
+// interrupt's entry, before the handler's first instruction). A step runs one instruction at once, as the panel's
+// Step button does. On detach the core runs on; a kill leaves it stopped.
 import { getLdsGdb, type LdsGdb, type LdsGdbStatus } from '../../gdb/net';
 import { Rv32imGdbTarget, haltSignal } from '../../gdb/rv32imTarget';
 import { GdbStub } from '../../gdb/stub';
@@ -47,6 +48,17 @@ function freeRun(id: string): GdbFreeRun {
         reason = r;
         core.runState = 'stopped';
         rt.gate = null;
+        core.entryBreak = null;
+        return true;
+      };
+      // an interrupt's entry and the handler's first instruction share a tick: the core asks again after the entry,
+      // so a breakpoint on the handler stops there
+      core.entryBreak = () => {
+        const r = check();
+        if (!r) return false;
+        reason = r;
+        rt.gate = null;
+        core.entryBreak = null;
         return true;
       };
       // toggleRun from the breakpoint state runs past a panel breakpoint at the pc, so the continue moves on
@@ -62,6 +74,7 @@ function freeRun(id: string): GdbFreeRun {
       if (reason) return reason;
       if (rt.core.runState === 'running') return null;
       rt.gate = null;
+      rt.core.entryBreak = null;
       // the panel's Pause gives no halt message: an interrupt for gdb
       return rt.core.halt ? { kind: 'signal', signal: haltSignal(rt.core) } : { kind: 'interrupt' };
     },
@@ -69,6 +82,7 @@ function freeRun(id: string): GdbFreeRun {
       const rt = peekCpu(id);
       if (!rt) return;
       rt.gate = null;
+      rt.core.entryBreak = null;
       if (rt.core.runState === 'running') rt.core.runState = 'stopped';
       requestSimulation();
     },
