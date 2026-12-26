@@ -210,4 +210,5 @@ and U modes, Sv32 and the PMP (`RV32IMA_SU`), the PLIC's S context drives mip.SE
   button (src/trace's window on the machine's core), the privilege and the S CSRs in the registers view.
 - Tests: `test:sbi` (an S-mode mini kernel in C: tests/sbi/programs). Speed with Sv32 on, headless: 3 - 7 MIPS on a
   stride over 1024 pages (93% TLB misses) and about 5 MIPS when it hits the TLB, against 10 - 11 MIPS for the bare
-  machine on speed.c, measured with other suites running beside it.
+  machine on speed.c, measured with other suites running beside it (E1; about 17 / 19 MIPS after E3's core fixes).
+- The real Linux + BusyBox boots to a shell (track E3): `test:linux-boot`, docs/design/linux-boot.md.
