@@ -3,6 +3,7 @@
 //  2. the stub against Rv32imCore running an assembled program: qSupported, target.xml, registers, CSRs, memory
 //     (m / M / X), breakpoints on a symbol, continue / step / vCont, watchpoints (write, read, access), Ctrl-C, the
 //     exit, detach and kill
+//  2b. the RV32IM part's server with a stand-in bridge: the free run on the clock through the run gate
 //  3. a C program (clang, when installed): a breakpoint on fib_rec, the core and the template circuit (through the
 //     RV32I debugger's run control) stop at the same instruction with the same registers
 //  4. electron/gdbServer.cjs over real TCP sockets
@@ -32,6 +33,10 @@ import { rv32iTemplate } from '../../src/presets/rv32i/template';
 import { isRv32iReset, rv32iImageFromElf, withRv32iImage } from '../../src/rv32iProgram/load';
 import { findDebugTarget } from '../../src/rv32iDebug/target';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
+import type { LdsGdb } from '../../src/gdb/net';
+import { socManager } from '../../src/parts/shared/socRuntime';
+import { cpuRuntime } from '../../src/parts/rv32im/runtime';
+import { gdbSession, startGdbServer, stopGdbServer } from '../../src/parts/rv32im/gdb';
 
 const root = resolve(process.argv[2] ?? '.');
 const req = createRequire(join(root, 'package.json'));
@@ -366,6 +371,94 @@ const DONE = sym('done');
   check('D: the session ended', ends.join() === 'detach');
   client.send('?');
   check('after D: no replies', await client.quiet(20));
+}
+
+// ---------------------------------------------------------------- 2b. the RV32IM part's server (src/parts/rv32im/gdb.ts)
+// The page side with a stand-in for the desktop bridge: a free run on the clock, the run gate stopping the core
+// before a breakpoint or a watched store, Ctrl-C, the panel's Pause, a new connection, detach (the core runs on).
+{
+  type Status = Parameters<Parameters<LdsGdb['onStatus']>[0]>[0];
+  let rxCb: ((id: string, b: Uint8Array) => void) | null = null;
+  let statusCb: ((s: Status) => void) | null = null;
+  const opened: string[] = [];
+  let toGdb: Client | null = null;
+  const fake: LdsGdb = {
+    open: (id, port) => opened.push(`${id}:${port}`),
+    close: (id) => opened.push(`close ${id}`),
+    send: (_id, b) => toGdb?.bytes(b),
+    onRx: (cb) => ((rxCb = cb), () => {}),
+    onStatus: (cb) => ((statusCb = cb), () => {}),
+  };
+  (globalThis as unknown as { window: unknown }).window = { ldsGdb: fake };
+  const bus = new TestBus();
+  bus.load(image);
+  socManager.registerBus('gdb-bus', 'test', 'bus');
+  socManager.attachSlave('gdb-bus', {
+    key: 'gdb-mem',
+    name: () => 'mem',
+    startAddress: () => 0,
+    sizeInBytes: () => 0x2000_0000,
+    canHandle: (t) => t.address < 0x2000_0000,
+    handle: (t) => bus.transact(t),
+  });
+  const rt = cpuRuntime({ key: 'cpu-part', busId: 'gdb-bus', name: 'RV32IM', resetVector: 0, plicBase: 0x0c00_0000, irqWidth: 0, epoch: 0 });
+  check('part: core running after its reset', rt.core.runState === 'running');
+  // the part's simulate() on rising clock edges
+  const clock = (edges: number) => {
+    for (let i = 0; i < edges; i++) if (!(rt.gate !== null && rt.core.runState === 'running' && rt.gate())) rt.core.tick();
+  };
+  check('part: start the server', startGdbServer('cpu-part', 3333) && opened.join() === 'cpu-part:3333');
+  const connectPart = (connection: number) => {
+    const c = new Client((b) => rxCb?.('cpu-part', b));
+    toGdb = c;
+    statusCb?.({ id: 'cpu-part', port: 3333, host: '127.0.0.1', listening: true, client: true, connection, remote: '127.0.0.1:5000' });
+    return c;
+  };
+  const c = connectPart(1);
+  check('part: attach halts the core', rt.core.runState === 'stopped');
+  c.noAck = true;
+  await c.cmd('QStartNoAckMode');
+  check('part: Z0 loop', (await c.cmd(`Z0,${LOOP.toString(16)},4`)) === 'OK');
+  c.send('c');
+  await sleep(20);
+  check('part: continue runs the core on the clock', rt.core.runState === 'running' && rt.gate !== null && gdbSession('cpu-part')?.running === true);
+  clock(100);
+  const hit = await c.packet();
+  check('part: the gate stops at the breakpoint', hit.includes('swbreak') && stopPc(hit) === LOOP && rt.core.pc === LOOP && rt.core.runState === 'stopped' && rt.gate === null, hit);
+  await c.cmd(`z0,${LOOP.toString(16)},4`);
+  check('part: Z2 on the watched word', (await c.cmd('Z2,10000100,4')) === 'OK');
+  c.send('c');
+  await sleep(20);
+  clock(100);
+  const w = await c.packet();
+  check('part: write watch before the sw', w.includes('watch:10000100;') && stopPc(w) === LOOP + 4, w);
+  await c.cmd('z2,10000100,4');
+  const s = await c.cmd('s');
+  check('part: step', stopPc(s) === LOOP + 8, s);
+  // Ctrl-C while the clock runs
+  await c.cmd(`P20=${hexLe32(SPIN)}`);
+  c.send('c');
+  await sleep(20);
+  clock(50);
+  c.raw('\x03');
+  const intr = await c.packet();
+  check('part: Ctrl-C', intr.startsWith('T02') && rt.core.runState === 'stopped' && rt.gate === null, intr);
+  // the panel's Pause while gdb waits: an interrupt stop
+  c.send('c');
+  await sleep(20);
+  clock(10);
+  rt.core.toggleRun();
+  const paused = await c.packet();
+  check('part: the panel Pause reports T02', paused.startsWith('T02'), paused);
+  // a new connection gets a new stub (ack mode again)
+  const c2 = connectPart(2);
+  c2.send('?');
+  await c2.packet();
+  check('part: new connection, fresh stub', c2.acks.includes('+'));
+  check('part: D', (await c2.cmd('D')) === 'OK');
+  check('part: detach lets the core run on', rt.core.runState === 'running');
+  stopGdbServer('cpu-part');
+  check('part: stop closes the server', opened.at(-1) === 'close cpu-part' && gdbSession('cpu-part') === undefined);
 }
 
 // k and vKill end the session without a reply / with OK
