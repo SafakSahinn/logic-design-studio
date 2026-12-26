@@ -254,6 +254,17 @@ static inline void timer_set(unsigned long long t) {
 /* Raises (on != 0) or clears the machine software interrupt (mip.MSIP) */
 static inline void msip_set(int on) { LDS_MSIP = on ? 1u : 0u; }
 
+/* ---- LDS-M v1.1, optional: the TRACE register (docs/design/lds-m-profile.md §10) ----
+ * A word store to MMIO register 13 tells the tracer (the processor's Profile window) an event: bits 31:24 the event,
+ * bits 23:0 its argument. It changes nothing for the program; never read it. */
+#define LDS_TRACE_ADDR 0xF0000034u
+#define LDS_TRACE LDS_REG(0x34)
+#define LDS_TRACE_TASK 1u      /* task `arg` starts to run */
+#define LDS_TRACE_ISR_ENTER 2u /* an interrupt handler starts (arg: its cause code) */
+#define LDS_TRACE_ISR_EXIT 3u  /* the handler ends */
+#define LDS_TRACE_MARK 4u      /* a point in time (arg: any value) */
+static inline void lds_trace(unsigned int event, unsigned int arg) { LDS_TRACE = (event << 24) | (arg & 0xFFFFFFu); }
+
 /* Shows `value` in decimal on the 8 hex digits (each digit 0-9: binary-coded decimal) */
 static inline void out_decimal(unsigned int value) {
   unsigned int bcd = 0;
