@@ -108,7 +108,7 @@ function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, 
   let executed = 0;
   const t0 = hrNow();
   let lastOutputAt = 0;
-  const kernelTimes: { t: number; instructions: number; ms: number }[] = [];
+  const kernelTimes: { t: number; instructions: number; ms: number; text: string }[] = [];
   m.onOutput = (b) => {
     const ch = String.fromCharCode(b);
     console_ += ch;
@@ -118,7 +118,7 @@ function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, 
       const line = console_.slice(lineStart);
       lineStart = console_.length;
       const ts = /^\[\s*(\d+\.\d+)\]/.exec(line);
-      if (ts) kernelTimes.push({ t: parseFloat(ts[1]), instructions: executed, ms: hrNow() - t0 });
+      if (ts) kernelTimes.push({ t: parseFloat(ts[1]), instructions: executed, ms: hrNow() - t0, text: line.slice(ts[0].length).trim() });
     }
   };
   if (spec.initrd) m.setBoot({ initrd: new Uint8Array(readFileSync(join(dir, spec.initrd))) });
@@ -208,14 +208,16 @@ function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, 
   if (logFile) writeFileSync(`${logFile}.${spec.label}.txt`, console_);
   console.log(`\n--- ${spec.label}: ${executed} instructions in ${(ms / 1000).toFixed(1)} s = ${(executed / ms / 1000).toFixed(2)} MIPS; MTIME ${m.timer.mtime}`);
   for (const s of milestones) console.log(`    ${s.label.padEnd(14)} ${(s.instructions / 1e6).toFixed(1).padStart(8)} M instructions ${(s.ms / 1000).toFixed(1).padStart(7)} s`);
-  // the progress trace: the kernel log's clock against the instructions, about 16 rows
+  // the progress trace: the kernel log's clock against the instructions; a row for the first line, the last, and
+  // each line that came 1 M instructions or more after the row before it (the message that ended the gap)
   if (kernelTimes.length) {
-    console.log('    progress (kernel time, instructions, wall time):');
-    const step = Math.max(1, Math.floor(kernelTimes.length / 16));
-    for (let i = 0; i < kernelTimes.length; i += step) {
-      const k = kernelTimes[i];
-      console.log(`      [${k.t.toFixed(6).padStart(12)}] ${(k.instructions / 1e6).toFixed(1).padStart(8)} M ${(k.ms / 1000).toFixed(1).padStart(7)} s`);
-    }
+    console.log('    progress (kernel time, instructions, wall time, the line):');
+    let shown = -Infinity;
+    kernelTimes.forEach((k, i) => {
+      if (i !== 0 && i !== kernelTimes.length - 1 && k.instructions - shown < 1e6) return;
+      shown = k.instructions;
+      console.log(`      [${k.t.toFixed(6).padStart(12)}] ${(k.instructions / 1e6).toFixed(1).padStart(6)} M ${(k.ms / 1000).toFixed(1).padStart(5)} s  ${k.text.slice(0, 70)}`);
+    });
   }
   const sbi = m.sbi!;
   console.log(`    SBI calls ${JSON.stringify(Object.fromEntries([...sbi.calls].map(([k, v]) => [`0x${k.toString(16)}`, v])))}, misaligned emulated ${sbi.misalignedEmulated}, redirected ${sbi.redirected}, page-table walks ${m.core.mmu.walks}`);
