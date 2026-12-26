@@ -141,6 +141,25 @@ function runUntil(m: OsMachine, until: () => boolean, max = 50_000_000): number 
   check('device tree: a 1 MHz timebase after a reset', fdtCells(fdtFind(t2.root, '/cpus')!.props.find((p) => p.name === 'timebase-frequency')!.value)[0] === 1_000_000);
 }
 {
+  // the core reads and writes the machine's RAM directly (Rv32imBusPort.ram): only device accesses reach transact
+  const { m, out } = linuxMachine(16 * MB);
+  let ramTx = 0;
+  let devTx = 0;
+  const inner = m.transact.bind(m);
+  m.transact = (t) => {
+    if (((t.address - m.ram.base) >>> 0) < m.ram.size) ramTx++;
+    else devTx++;
+    inner(t);
+  };
+  const T0 = 5, T1 = 6, T2 = 7, T3 = 28;
+  const sw = (rs2: number, rs1: number) => ((rs2 << 20) | (rs1 << 15) | (2 << 12) | 0x23) >>> 0;
+  const sb = (rs2: number, rs1: number) => ((rs2 << 20) | (rs1 << 15) | 0x23) >>> 0;
+  const lw = (rd: number, rs1: number) => ((rs1 << 15) | (2 << 12) | (rd << 7) | 0x03) >>> 0;
+  m.loadKernel(image([...enc.li(T0, 0x80100000), ...enc.li(T1, 0x5a), sw(T1, T0), lw(T2, T0), ...enc.li(T3, 0x10000000), sb(T2, T3), ...sbiCall(SBI_EXT.srst, 0, 0, 0), enc.loop]));
+  runUntil(m, () => m.exitCode !== null, 1000);
+  check('the core\'s RAM fast path: a store and a load in RAM skip transact, the UART store does not', text(out) === 'Z' && m.exitCode === 0 && ramTx === 0 && devTx >= 1 && m.ram.u32[0x100000 / 4] === 0x5a, `${JSON.stringify(text(out))} exit ${m.exitCode} ram ${ramTx} dev ${devTx}`);
+}
+{
   // SRST reboot: the machine boots the payload again
   const { m, out } = linuxMachine(16 * MB);
   m.loadKernel(image([...sbiCall(SBI_EXT.legacyPutchar, 0, 0x42), ...sbiCall(SBI_EXT.srst, 0, 1, 0), enc.loop]));

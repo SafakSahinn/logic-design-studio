@@ -156,6 +156,20 @@ export interface Rv32imBusPort {
   master(): string;
   /** A timer / MSIP device the bus carries (the profile-T reference bus): the core attaches it when it is made */
   readonly timer?: Rv32imClint | null;
+  /**
+   * A flat RAM on this bus with no side effects (the OS machine's): the core's accesses inside it read and write
+   * these views directly instead of a transaction through transact (same result, no allocation)
+   */
+  readonly ram?: Rv32imFlatRam | null;
+}
+
+/** A flat little-endian RAM: `size` bytes at `base`, as byte / half-word / word views of one buffer */
+export interface Rv32imFlatRam {
+  readonly base: number;
+  readonly size: number;
+  readonly u8: Uint8Array;
+  readonly u16: Uint16Array;
+  readonly u32: Uint32Array;
 }
 
 const hex8 = (n: number) => '0x' + (n >>> 0).toString(16).toUpperCase().padStart(8, '0');
@@ -237,6 +251,9 @@ export class Rv32imCore {
   machineTrap: Rv32imMachineTrap | null = null;
   private continueAfterBreak = false;
   private readonly bus: Rv32imBusPort;
+  private readonly ram: Rv32imFlatRam | null;
+  /** The result of an access to the flat RAM (no error; readData set by each read) */
+  private readonly ramResult = new SocTransaction(READ_TRANSACTION, 0, 0, WORD_ACCESS, 'cpu');
   private readonly ring = new CpuTrace(TRACE_ENTRIES, formatWord);
   // decoded-instruction cache: the word each slot holds and its fields
   private readonly dWord: Int32Array;
@@ -264,6 +281,7 @@ export class Rv32imCore {
 
   constructor(bus: Rv32imBusPort, options: Rv32imCoreOptions = {}) {
     this.bus = bus;
+    this.ram = bus.ram ?? null;
     this.supervisor = options.supervisor === true;
     this.atomics = options.atomics === true;
     const slots = this.supervisor ? DCACHE_SIZE_SUPERVISOR : DCACHE_SIZE;
@@ -427,6 +445,20 @@ export class Rv32imCore {
   }
 
   private access(type: number, address: number, data: number, access: SocAccess): SocTransaction {
+    const ram = this.ram;
+    if (ram !== null) {
+      // the flat RAM's fast path: the callers read the result at once, so one transaction object serves them all
+      const o = (address - ram.base) >>> 0;
+      if (o < ram.size) {
+        const t = this.ramResult;
+        if ((type & WRITE_TRANSACTION) !== 0) {
+          if (access === BYTE_ACCESS) ram.u8[o] = data;
+          else if (access === HALF_WORD_ACCESS) ram.u16[o >>> 1] = data;
+          else ram.u32[o >>> 2] = data;
+        } else t.readData = access === BYTE_ACCESS ? ram.u8[o] : access === HALF_WORD_ACCESS ? ram.u16[o >>> 1] : ram.u32[o >>> 2];
+        return t;
+      }
+    }
     const t = new SocTransaction(type, address >>> 0, data, access, this.bus.master());
     this.bus.transact(t);
     return t;
