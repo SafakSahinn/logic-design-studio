@@ -2,7 +2,7 @@
 // window.ldsCc (electron/preload.cjs -> electron/rv32iCompiler.cjs). The web edition (step C-7) runs the same
 // clang version built for WebAssembly in a Worker (src/tools/rv32iClang): it downloads once, with the user's
 // agreement (webCompilerNeedsConsent), and gives the same results and diagnostics.
-// The page sends only the sources and an optimization level; every clang flag comes from
+// The page sends only the sources, an optimization level and a target name; every clang flag comes from
 // toolchain/rv32i/build.json, in both editions.
 import { compileWithWebClang, grantWebClangConsent, webClangConsented, webClangStatus, webClangSupported, WEB_CLANG_DISPLAY_NAME, WEB_CLANG_DOWNLOAD_MB, type WebCompileProgress } from './rv32iClang/web';
 
@@ -12,6 +12,15 @@ export type { WebCompileProgress };
 export type Rv32iOptimization = '-O0' | '-O1' | '-O2' | '-Os';
 
 export const RV32I_OPTIMIZATIONS: readonly Rv32iOptimization[] = ['-O0', '-O1', '-O2', '-Os'];
+
+/**
+ * The build targets of toolchain/rv32i/build.json: rv32i (plain RV32I, the default: the v3 template and every
+ * sample), t (LDS-M profile T: RV32I + Zicsr + Zifencei, both layers), t-m (profile T with M: the fast core only).
+ * See docs/design/lds-m-profile.md sections 2 and 8.
+ */
+export type Rv32iTarget = 'rv32i' | 't' | 't-m';
+
+export const RV32I_TARGETS: readonly Rv32iTarget[] = ['rv32i', 't', 't-m'];
 
 /**
  * Why compiling is not available: no clang, a clang without ld.lld, or no toolchain/rv32i folder (desktop); the
@@ -30,6 +39,10 @@ export interface Rv32iCompilerStatus {
   optimizations: readonly Rv32iOptimization[];
   /** The level of toolchain/rv32i/build.json, used when a request names none */
   default?: Rv32iOptimization;
+  /** The targets of toolchain/rv32i/build.json, the default first */
+  targets?: readonly Rv32iTarget[];
+  /** The target used when a request names none */
+  defaultTarget?: Rv32iTarget;
 }
 
 export interface Rv32iDiagnostic {
@@ -54,6 +67,8 @@ export interface Rv32iCompileRequest {
   /** Source and header names (relative, with folders) to their text or bytes */
   files: Record<string, string | Uint8Array>;
   optimization?: Rv32iOptimization;
+  /** The build target (default: build.json defaultTarget) */
+  target?: Rv32iTarget;
   timeoutMs?: number;
 }
 
@@ -72,7 +87,7 @@ export interface Rv32iCompileResult {
 /** The bridge exposed by electron/preload.cjs */
 interface LdsCcBridge {
   probe(): Promise<Rv32iCompilerStatus>;
-  compile(req: { runId: string; files: Record<string, string | Uint8Array>; optimization?: string; timeoutMs?: number }): Promise<Rv32iCompileResult>;
+  compile(req: { runId: string; files: Record<string, string | Uint8Array>; optimization?: string; target?: string; timeoutMs?: number }): Promise<Rv32iCompileResult>;
   cancel(runId: string): Promise<boolean>;
 }
 
@@ -123,7 +138,7 @@ export async function compileRv32i(req: Rv32iCompileRequest, signal?: AbortSigna
   const onAbort = () => void b.cancel(runId);
   signal?.addEventListener('abort', onAbort, { once: true });
   try {
-    return await b.compile({ runId, files: req.files, optimization: req.optimization, timeoutMs: req.timeoutMs });
+    return await b.compile({ runId, files: req.files, optimization: req.optimization, target: req.target, timeoutMs: req.timeoutMs });
   } finally {
     signal?.removeEventListener('abort', onAbort);
   }
