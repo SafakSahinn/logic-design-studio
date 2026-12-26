@@ -148,7 +148,7 @@ function mixText(t: (k: string) => string, r: Pick<FunctionProfile, 'mix' | 'sel
     .join(', ');
 }
 
-function ProfileTable({ session, dark }: { session: TraceSession; dark: boolean }): ReactNode {
+export function ProfileTable({ session, dark }: { session: TraceSession; dark: boolean }): ReactNode {
   const { t } = useTranslation(TRACE_NAMESPACE);
   const c = colors(dark);
   const rows = session.flatProfile();
@@ -198,7 +198,7 @@ function ProfileTable({ session, dark }: { session: TraceSession; dark: boolean 
   );
 }
 
-function TrapTable({ session, dark }: { session: TraceSession; dark: boolean }): ReactNode {
+export function TrapTable({ session, dark }: { session: TraceSession; dark: boolean }): ReactNode {
   const { t } = useTranslation(TRACE_NAMESPACE);
   const c = colors(dark);
   const traps = session.traps;
@@ -236,7 +236,7 @@ function TrapTable({ session, dark }: { session: TraceSession; dark: boolean }):
   );
 }
 
-function TraceLines({ session, dark }: { session: TraceSession; dark: boolean }): ReactNode {
+export function TraceLines({ session, dark }: { session: TraceSession; dark: boolean }): ReactNode {
   const { t } = useTranslation(TRACE_NAMESPACE);
   const c = colors(dark);
   const tr = session.trace;
