@@ -4,6 +4,7 @@ import { EM_RISCV, rv32imAssembler, type ProgramImage } from '../../soc';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import * as shared from '../shared/cpu/program';
 import type { CpuPartUi } from '../shared/cpu/types';
+import { rv32imTraceSource, traceSessionFor } from '../../trace/session';
 import { cpuName, cpuState } from './model';
 import { cpuRuntime, peekCpu, type CpuRuntime } from './runtime';
 import { NS, haltText, t } from './text';
@@ -32,6 +33,7 @@ export const RV32IM_UI: CpuPartUi = {
   asmSource: (comp) => cpuState(comp).asm,
   assembler: rv32imAssembler,
   elfMachine: EM_RISCV,
+  traceSession: (comp) => traceSessionFor(comp.id, rv32imTraceSource(runtimeOf(comp).core)),
 };
 
 export const loadImage = (rt: CpuRuntime, image: ProgramImage) => shared.loadImage(RV32IM_UI, rt, image);

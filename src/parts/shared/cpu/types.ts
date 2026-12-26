@@ -2,6 +2,7 @@
 // processor part (RV32IM, Nios II). Each part fills a CpuPartUi once and hands it to the shared pieces.
 import type { IsaAssembler, ProgramImage } from '../../../soc';
 import type { CircuitComponentInstance } from '../../../types/circuit';
+import type { TraceSession } from '../../../trace/session';
 
 export type CpuRunState = 'running' | 'stopped' | 'breakpoint' | 'error';
 
@@ -64,6 +65,8 @@ export interface CpuPartUi {
   assembler: IsaAssembler;
   /** ELF e_machine accepted by "Load ELF…" (always little endian) */
   elfMachine: number;
+  /** The part's tracing / profiling session (the "Profile…" window, src/trace); none: no such window */
+  traceSession?(comp: CircuitComponentInstance): TraceSession;
 }
 
 /** Longest assembler source kept with a part (it is saved with the circuit) */

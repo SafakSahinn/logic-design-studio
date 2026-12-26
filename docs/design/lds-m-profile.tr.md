@@ -33,3 +33,5 @@ hızlı çekirdekte aynı sonuçla çalışır, adım adım karşılaştırma te
 - **Araç zinciri**: yeni derleme hedefleri, kesme yığını simgesi, `lds.h` içinde CSR / kesme / zamanlayıcı
   yardımcıları.
 - **Uygunluk**: riscv-tests rv32ui / um / mi ve lockstep programları.
+- **İsteğe bağlı (v1.1)**: 0xF000_0034 TRACE yazmacı; programın yazdığı olay sözcükleri (görev geçişi, kesme
+  işleyicisi giriş / çıkış, işaret) izleyicide görev zaman çizelgesine dönüşür (İngilizce sürümde §10).
