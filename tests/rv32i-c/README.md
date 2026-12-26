@@ -35,7 +35,17 @@ A program passes only if all of these hold:
 | `sort.c` | quicksort and insertion sort of 200 values, a `const` table, struct copies (`memcpy`), `memset`, `memcmp`, `strlen`, 64-bit sums |
 | `muldiv.c` | 32 and 64-bit multiply, divide and remainder over every pair of edge values, and 64-bit shifts. The expected lines are computed with `BigInt` by the RISC-V M rules (`x / 0 = -1`, `x % 0 = x`, `INT_MIN / -1 = INT_MIN`). |
 | `ctor.cpp` | global constructors in order, a global with a destructor, virtual functions and a pure virtual base, a function-local static, a template |
+| `tasks.c` | `toolchain/rv32i/lds_task.h`: the round-robin order of `task_yield`, `task_sleep_cycles` / `task_sleep_until` on CYCLES (the bus starts CYCLES at `0xFFFF0000`, so one sleep crosses the 2^32 wrap), the order sleepers wake in, `task_kill` (another task, itself, refused ids), every slot taken, `task_next` / `task_info`, the stack high-water mark, `task_uptime` past the wrap, and the stack guard: the last task overflows its stack, which ends the program with EXIT `0x0BAD0001` |
 | `cxx.cpp` | the C++ subset of `toolchain/rv32i/README.md`: global constructors in `init_priority` order, virtual dispatch through base references (two levels, `final`, an object built by placement `new`), a class template at two types, a variadic fold, constexpr recursion, `std::initializer_list`, lambdas (as a function pointer, capturing by value and by reference, `mutable`, generic, passed to a template), `std::move` / `std::swap`, a namespace, a function-local static object |
+
+The reference bus of these runs (`taskBus.ts`) has a CYCLES register (the instructions run so far, from a start
+value) and the UART of the RV32I + UART Terminal preset on slot 0 (a byte takes 40 cycles each way, 16-byte TX FIFO).
+After the programs, the Mini RTOS sample (`src/rv32iProgram/samples/miniRtos.ts`) is compiled at each level and typed
+at over that UART, a key every 500 cycles (`rtos.ts`): every command's answer (`help`, `echo`, `ps`, Backspace,
+`kill`, `start`, `uptime`, `mem`, `primes`, an unknown one, an empty line), the CPU shares in `ps`, the counter on OUT
+stopping at `kill 2` and starting from 0 at `start count`, the blinking pair and the seconds keeping their pace
+through the session, no typed byte waiting past the 16 the RX FIFO holds. The line gives how soon the typed bytes were
+taken. `RV32I_C_ONLY=miniRtos` runs only this.
 
 ## On the template circuit
 
