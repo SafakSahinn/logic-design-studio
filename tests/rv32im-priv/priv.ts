@@ -66,7 +66,8 @@ function machine(name: string, source: string, timer = true): Machine {
   const bus = new PrivBus(p.rom, p.ram);
   const core = new Rv32imCore(bus);
   bus.onExit = () => (core.runState = 'stopped');
-  if (timer) core.attachTimer(bus.timer);
+  if (!timer) core.attachTimer(null);
+  else if (core.timer !== bus.timer) throw new Error('the core did not attach the bus timer');
   core.toggleRun();
   return { core, bus };
 }
@@ -295,6 +296,32 @@ ${EXIT}${HANDLER}`);
   eq(fail, 'mhartid', m.core.read(27), 0);
 });
 
+test('instruction k reads mcycle = time = MTIME = k; a trapping instruction is a cycle', (fail) => {
+  const m = machine('cycle-index', `_start:
+  li tp, ${MMIO}
+  rdcycle a0
+  rdtime a1
+  lw a2, 0x20(tp)
+  rdinstret a3
+  la t0, h
+  csrw mtvec, t0
+  lw a4, 0x20(tp)
+  ecall
+h:
+  lw a5, 0x20(tp)
+  rdcycle a6
+  sw zero, 0x10(tp)
+`);
+  runTicks(m);
+  exited(fail, m);
+  eq(fail, 'rdcycle in cycle 1', m.core.read(10), 1);
+  eq(fail, 'rdtime in cycle 2', m.core.read(11), 2);
+  eq(fail, 'MTIME in cycle 3', m.core.read(12), 3);
+  eq(fail, 'rdinstret in cycle 4', m.core.read(13), 4);
+  eq(fail, 'the ecall cycle counts in MTIME', m.core.read(15) - m.core.read(14), 2);
+  eq(fail, 'and in mcycle', m.core.read(16), m.core.read(15) + 1);
+});
+
 test('64-bit counters: mcycle / minstret wrap at 2^64', (fail) => {
   const m = machine('counters', `${PRO()}
   li t1, -1
@@ -319,8 +346,9 @@ ${EXIT}${HANDLER}`);
   // minstret: 0xFFFFFFFF_FFFFFFFE, then csrw mcycleh, csrw mcycle, nop, nop retire: + 4 -> 2 (the read sees it before it retires)
   eq(fail, 'minstret wrapped', m.core.read(10), 2);
   eq(fail, 'minstreth wrapped to 0', m.core.read(11), 0);
-  // mcycle: 0xFFFFFFFF_FFFFFFFE after its write, then nop, nop, the minstret / minstreth reads and this one: + 5 -> 3
-  eq(fail, 'mcycle wrapped', m.core.read(12), 3);
+  // mcycle: 0xFFFFFFFF_FFFFFFFE after its write (its own cycle not counted), then nop, nop and the minstret /
+  // minstreth reads: + 4 -> 2
+  eq(fail, 'mcycle wrapped', m.core.read(12), 2);
   eq(fail, 'mcycleh wrapped to 0', m.core.read(13), 0);
   eq(fail, 'minstreth keeps 32 bits', m.core.read(14), 0x12345);
   eq(fail, 'instreth shadows it', m.core.read(15), 0x12345);
@@ -468,8 +496,9 @@ ${EXIT}${HANDLER}`);
   // without a timer, time counts the cycles as before
   const n = machine('no-timer', '_start:\n  nop\n  nop\n  rdtime a0\n  rdcycle a1\n  ebreak\n', false);
   runTicks(n);
-  eq(fail, 'no timer: time = cycles', n.core.read(10), 3);
-  eq(fail, 'no timer: cycle', n.core.read(11), 4);
+  eq(fail, 'no timer: time = the cycles before it', n.core.read(10), 2);
+  eq(fail, 'no timer: cycle', n.core.read(11), 3);
+  eq(fail, 'no timer: csr.mtime', String(n.core.csr.mtime), 'undefined');
 });
 
 test('MSIP: software interrupt at the next boundary', (fail) => {

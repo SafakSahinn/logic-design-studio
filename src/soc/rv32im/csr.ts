@@ -52,6 +52,8 @@ export class CsrFile {
   private cycleHi = 0;
   private instretLo = 0;
   private instretHi = 0;
+  /** The current instruction wrote mcycle / mcycleh: its own cycle is not counted (the write wins) */
+  private cycleWritten = false;
   /** Pending external interrupt from the PLIC (mip.MEIP, read-only to software) */
   meip = false;
   /** The machine timer / software interrupt device (null: none, time counts cycles) */
@@ -65,6 +67,25 @@ export class CsrFile {
     return this.mtvec !== 0;
   }
 
+  /** MTIME of the attached timer (undefined without one) */
+  get mtime(): number | undefined {
+    return this.timer?.mtime;
+  }
+
+  /** mip.MTIP of the attached timer (undefined without one) */
+  get mtip(): boolean | undefined {
+    return this.timer?.mtip;
+  }
+
+  /**
+   * The end of an instruction cycle (LDS-M profile §3 / §5): mcycle + 1, so an instruction reads mcycle / cycle as
+   * the count of the cycles before it, unless it wrote mcycle itself
+   */
+  endCycle(): void {
+    if (this.cycleWritten) this.cycleWritten = false;
+    else this.cycles++;
+  }
+
   reset(): void {
     this.store.clear();
     for (const c of STORAGE) this.store.set(c, 0);
@@ -75,6 +96,7 @@ export class CsrFile {
     this.cycles = 0;
     this.instret = 0;
     this.cycleLo = this.cycleHi = this.instretLo = this.instretHi = 0;
+    this.cycleWritten = false;
   }
 
   constructor() {
@@ -162,11 +184,13 @@ export class CsrFile {
         this.cycleHi = counterHi(this.cycleLo, this.cycleHi, this.cycles);
         this.cycleLo = v;
         this.cycles = 0;
+        this.cycleWritten = true;
         return;
       case N.mcycleh:
         this.cycleLo = counterLo(this.cycleLo, this.cycles);
         this.cycleHi = v;
         this.cycles = 0;
+        this.cycleWritten = true;
         return;
       case N.minstret:
         this.instretHi = counterHi(this.instretLo, this.instretHi, this.instret);

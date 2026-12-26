@@ -74,8 +74,6 @@ interface Sample {
   out?: number;
   /** Only for these build targets (default: every target) */
   targets?: string[];
-  /** Attach the reference bus's timer / MSIP device (0xF000_0020..30) to the core */
-  timer?: boolean;
 }
 
 const SAMPLES: Sample[] = [
@@ -96,7 +94,6 @@ const SAMPLES: Sample[] = [
     exit: 0,
     tty: 'ticks 3 soft 1 other 0\ntime ok, late ok\ntime csr ok\n',
     targets: ['t', 't-m'],
-    timer: true,
   },
 ];
 
@@ -183,7 +180,6 @@ if (!clang) {
             const img = images(p);
             const bus = new RefBus(img.rom, img.ram);
             const core = new Rv32imCore(bus);
-            if (s.timer) core.attachTimer(bus.timer);
             bus.fetchPc = () => core.pc;
             core.reset(p.entry);
             core.toggleRun();

@@ -74,6 +74,8 @@ export interface Rv32imBusPort {
   transact(t: SocTransaction): void;
   /** Master name shown in the bus trace */
   master(): string;
+  /** A timer / MSIP device the bus carries (the profile-T reference bus): the core attaches it when it is made */
+  readonly timer?: Rv32imClint | null;
 }
 
 const hex8 = (n: number) => '0x' + (n >>> 0).toString(16).toUpperCase().padStart(8, '0');
@@ -155,6 +157,7 @@ export class Rv32imCore {
   constructor(bus: Rv32imBusPort) {
     this.bus = bus;
     this.reset();
+    if (bus.timer) this.attachTimer(bus.timer);
   }
 
   /** The last instructions, newest first (disassembled when read) */
@@ -295,16 +298,19 @@ export class Rv32imCore {
     return code;
   }
 
-  /** One instruction cycle; then MTIME + 1 on the 'instructions' timebase (the instruction read MTIME before it) */
+  /**
+   * One instruction cycle (trapping ones included); then mcycle + 1 and MTIME + 1 on the 'instructions' timebase, so
+   * the instruction of cycle k reads both as k
+   */
   private execute(): void {
     this.executeOne();
+    this.csr.endCycle();
     const t = this.csr.timer;
     if (t !== null && t.countsInstructions) t.mtime++;
   }
 
   private executeOne(): void {
     const c = this.csr;
-    c.cycles++;
     this.lastWritten = -1;
     this.waitingForInterrupt = false;
 

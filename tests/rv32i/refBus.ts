@@ -1,8 +1,8 @@
 // The reference bus for Rv32imCore with the memory map of the RV32I template (src/presets/rv32i/template.ts):
 // ROM from 0, RAM at 0x1000_0000 (64 KB, wraps), MMIO at 0xF000_0000 (OUT, TTY, EXIT; the rest read 0), the empty expansion bus at 0xF000_1000 (reads 0).
 // v4: the LDS-M profile's timer / MSIP (docs/design/lds-m-profile.md §5) at +20..+30, `timer`, a Rv32imClint in the
-// 'lds-t' layout. It counts only once a core is attached to it (core.attachTimer(bus.timer)); unattached, its
-// registers read MTIME 0, MTIMECMP all ones and MSIP 0, and the programs of today never read them.
+// 'lds-t' layout. A Rv32imCore made on this bus attaches it (Rv32imBusPort.timer): time / timeh read MTIME, which
+// counts instruction cycles from 0; MTIMECMP resets to all ones, so nothing changes for programs that do not use it.
 // Shared by the lockstep test (tests/rv32i/lockstep.ts) and the C toolchain test (tests/rv32i-c).
 import { WRITE_TRANSACTION, type SocTransaction } from '../../src/soc/bus/transaction';
 import { RV32I_MMIO, RV32I_MMIO_BASE, RV32I_RAM_BASE, RV32I_TIMER_MMIO } from '../../src/presets/rv32i/memoryMap';
