@@ -8,7 +8,7 @@
 //   - logs the instructions executed, the wall time and MIPS, and a progress trace (the kernel log's timestamps
 //     against the instructions); a stall (no output for long) prints where the core is, symbolised with System.map
 // The images come from E2's scripts/linux (build/linux/ or $LDS_LINUX_DIR); without them the suite prints SKIP.
-// Options: --ram <MB> --image <Image | Image-initramfs> (one boot instead of both), --max <M instructions>, --quiet,
+// Options: --ram <MB> --image <Image | Image-initramfs> [--initrd <file>] (one boot instead of the three), --max <M instructions>, --quiet,
 // --log <file> (the whole console), --bootargs <text>, --timebase <Hz> (real time), --run "cmd;;cmd" (more commands, output shown).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -235,7 +235,7 @@ const ram = opt('ram');
 const img = opt('image');
 if (ram || img) {
   const image = img ?? 'Image';
-  specs.push({ label: `${image}-${ram ?? 32}MB`, image, initrd: image === 'Image' ? 'rootfs.cpio.gz' : null, ramMB: Number(ram ?? 32) });
+  specs.push({ label: `${image}-${ram ?? 32}MB`, image, initrd: opt('initrd') ?? (image === 'Image' ? 'rootfs.cpio.gz' : null), ramMB: Number(ram ?? 32) });
 } else {
   specs.push({ label: 'Image+cpio.gz-32MB', image: 'Image', initrd: 'rootfs.cpio.gz', ramMB: 32 });
   if (existsSync(join(dir, 'Image-initramfs'))) specs.push({ label: 'Image-initramfs-64MB', image: 'Image-initramfs', initrd: null, ramMB: 64 });
