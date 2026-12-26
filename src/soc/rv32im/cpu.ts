@@ -69,6 +69,17 @@ export interface HaltInfo {
   args: Record<string, string | number>;
 }
 
+/**
+ * An optional watcher of the core (tracing and profiling, src/trace): unset (null) it costs one test per instruction.
+ * It must not change the core's state.
+ */
+export interface Rv32imObserver {
+  /** After an instruction retired: its pc and word, and the register it wrote (-1: none; read its value from regs) */
+  instruction(pc: number, word: number, rd: number): void;
+  /** At trap entry, after mepc / mcause / mtval and the pc are set: mcause (bit 31: interrupt), mepc, mtval */
+  trap(cause: number, epc: number, tval: number): void;
+}
+
 export interface Rv32imBusPort {
   /** Routes a transaction (the CPU's bus via the SocManager) */
   transact(t: SocTransaction): void;
@@ -140,6 +151,8 @@ export class Rv32imCore {
   /** Register written by the last instruction, -1 if none */
   lastWritten = -1;
   readonly breakpoints = new Set<number>();
+  /** Tracing / profiling watcher (Rv32imObserver), null when none */
+  observer: Rv32imObserver | null = null;
   /** The last instruction was a WFI (a hint for a free-running machine; WFI itself is a no-op) */
   waitingForInterrupt = false;
   private continueAfterBreak = false;
@@ -277,6 +290,7 @@ export class Rv32imCore {
     c.mstatus = (c.mstatus & ~(MSTATUS_MIE | MSTATUS_MPIE)) | (mie ? MSTATUS_MPIE : 0);
     const base = c.mtvec & ~3;
     this.pc = (interrupt && (c.mtvec & 1) === 1 ? base + 4 * cause : base) >>> 0;
+    if (this.observer !== null) this.observer.trap(((interrupt ? 0x80000000 : 0) | cause) >>> 0, c.mepc >>> 0, tval >>> 0);
     return true;
   }
 
@@ -344,6 +358,7 @@ export class Rv32imCore {
       const wroteInstret = this.exec(code, slot, pc, w);
       if (!wroteInstret) c.instret++;
       this.ring.add(pc, w, false, -1);
+      if (this.observer !== null) this.observer.instruction(pc, w, this.lastWritten);
     } catch (e) {
       if (!(e instanceof Trap)) throw e;
       if (e.cause === Cause.breakpoint && !c.mtvecSet) {
