@@ -4,10 +4,10 @@
 // the circuit, and its window, the GDB stub and the registers view read it synchronously (see
 // docs/design/os-machine.md for why not the simulation worker).
 //
-// A change of the ROM / RAM sizes builds a new machine (the program is loaded into it again); a change of the
+// A change of the profile or the ROM / RAM sizes builds a new machine (the program is loaded into it again); a change of the
 // timebase applies at once. A machine whose part left the circuit pauses (syncRun); it is dropped beyond CACHE_LIMIT.
 import { EM_RISCV, ElfError, SOC_NAMESPACE, programFromElf, readElf, type ProgramImage } from '../../soc';
-import { OsMachine, OsRunner, PROFILE_T, type OsRunnerHost } from '../../soc/osMachine';
+import { OsMachine, OsRunner, PROFILE_T, PROFILE_V, type OsRunnerHost } from '../../soc/osMachine';
 import i18n from '../../i18n';
 import { termBlank, termFeed, type TermOptions, type TermScreen } from '../../terminal/screen';
 import type { CircuitComponentInstance } from '../../types/circuit';
@@ -96,7 +96,7 @@ export const machinesVersion = (): number => version;
 const configOf = (s: OsMachinePartState) => `${s.profile}:${s.romBytes}:${s.ramBytes}`;
 
 function build(rt: Pick<MachineRuntime, 'pending'>, s: OsMachinePartState): OsMachine {
-  const m = new OsMachine({ profile: PROFILE_T, romBytes: s.romBytes, ramBytes: s.ramBytes, timebaseHz: s.timebaseHz });
+  const m = new OsMachine({ profile: s.profile === 'V' ? PROFILE_V : PROFILE_T, romBytes: s.romBytes, ramBytes: s.ramBytes, timebaseHz: s.timebaseHz });
   m.onOutput = (b) => {
     rt.pending.push(b);
     if (rt.pending.length > PENDING_LIMIT) rt.pending.splice(0, rt.pending.length - PENDING_LIMIT / 2);

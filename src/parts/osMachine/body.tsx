@@ -38,7 +38,7 @@ export function OsMachineBody({ comp, ctx }: { comp: CircuitComponentInstance; c
         {fit(machineName(comp), 34)}
       </text>
       <text x={BODY_WIDTH - 8} y={15} textAnchor="end" fill="#e0e7ff" className="text-[9px] font-mono select-none">
-        {t('body.map', { profile: s.profile, rom: sizeText(s.romBytes), ram: sizeText(s.ramBytes) })}
+        {t(s.profile === 'V' ? 'body.mapNoRom' : 'body.map', { profile: s.profile, rom: sizeText(s.romBytes), ram: sizeText(s.ramBytes) })}
       </text>
       <text x={SCREEN_X} y={40} fill={statusInk} className="text-[10px] font-mono select-none" data-os-machine-body="status">
         {fit(status.text, 80)}

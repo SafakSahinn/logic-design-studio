@@ -1,6 +1,6 @@
 // The OS machine (v4 phase C, track C1): a whole RV32IM computer in one part, free-running at its own speed, not on
 // the circuit's clock: the core, a flat ROM and RAM, the machine timer, the PLIC and a UART to its own terminal, in
-// the LDS-M profile T memory map (src/soc/osMachine, docs/design/os-machine.md). Its window runs it, loads programs,
+// the LDS-M profile T or profile V memory map (src/soc/osMachine, docs/design/os-machine.md). Its window runs it, loads programs,
 // shows the console, the registers and the speed, and hosts the GDB server. It has no pins yet: wiring it to the
 // circuit comes later. The RV32IM part stays the teaching processor on the circuit's clock.
 import { registerNamespace } from '../../i18n';
@@ -10,7 +10,7 @@ import { drawOsMachine } from './draw';
 import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
-import { BODY_HEIGHT, BODY_WIDTH, RAM_SIZES, ROM_SIZES, TIMEBASES, machineState, newMachine, sizeText, withMachineState, type MachineCommand, type OsMachinePartState } from './model';
+import { BODY_HEIGHT, BODY_WIDTH, PROFILES, defaultRam, RAM_SIZES, ROM_SIZES, TIMEBASES, machineState, newMachine, sizeText, withMachineState, type MachineCommand, type OsMachinePartState } from './model';
 import { peekMachine, syncMachines } from './runtime';
 import { statusLine, t, timebaseText } from './text';
 import { OsMachineWindow } from './window';
@@ -36,8 +36,23 @@ registerPart({
   outputs: [],
   attributes: [
     {
+      key: 'profile',
+      kind: 'select',
+      options: () => PROFILES.map((p) => ({ value: p, label: t(`attributes.profile.${p}`) })),
+      get: (comp) => machineState(comp).profile,
+      set: (comp, value) => {
+        const profile = String(value);
+        if (!PROFILES.includes(profile)) return null;
+        // a RAM left at the old profile's default takes the new one's
+        const s = machineState(comp);
+        return edit(comp, s.ramBytes === defaultRam(s.profile) ? { profile, ramBytes: defaultRam(profile) } : { profile });
+      },
+    },
+    {
       key: 'romBytes',
       kind: 'select',
+      // profile V has no ROM
+      visible: (comp) => machineState(comp).profile === 'T',
       options: sizeOptions(ROM_SIZES),
       get: (comp) => machineState(comp).romBytes,
       set: (comp, value) => edit(comp, { romBytes: Number(value) }),
@@ -55,11 +70,6 @@ registerPart({
       options: () => TIMEBASES.map((hz) => ({ value: hz, label: timebaseText(hz) })),
       get: (comp) => machineState(comp).timebaseHz,
       set: (comp, value) => edit(comp, { timebaseHz: Number(value) }),
-    },
-    {
-      key: 'profile',
-      kind: 'info',
-      get: () => t('attributes.profile.T'),
     },
     {
       key: 'machine',

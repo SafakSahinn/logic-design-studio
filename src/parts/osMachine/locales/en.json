@@ -2,7 +2,7 @@
   "meta": {
     "badge": "OS",
     "name": "OS machine",
-    "description": "A whole RISC-V computer in one part for operating systems and RTOS work: an RV32IM core with the machine timer, a PLIC and a UART to its own terminal, in the template's memory map (LDS-M profile T). It runs freely at millions of instructions a second, not on the circuit's clock; its window loads programs, runs them, shows the registers and hosts a GDB server"
+    "description": "A whole RISC-V computer in one part for operating systems and RTOS work: an RV32IM core with the machine timer, a PLIC and a UART to its own terminal, in the template's memory map (LDS-M profile T) or a QEMU virt-like one (profile V). It runs freely at millions of instructions a second, not on the circuit's clock; its window loads programs, runs them, shows the registers and hosts a GDB server"
   },
   "attributes": {
     "romBytes": {
@@ -11,7 +11,7 @@
     },
     "ramBytes": {
       "label": "RAM",
-      "title": "Size of the RAM at 0x1000_0000 (data and stacks); a change builds a new machine and loads the program again"
+      "title": "Size of the RAM (data and stacks; at 0x1000_0000 in profile T, at 0x8000_0000 in profile V, where the program is in it too); a change builds a new machine and loads the program again"
     },
     "timebase": {
       "label": "Timebase",
@@ -19,8 +19,9 @@
     },
     "profile": {
       "label": "Memory map",
-      "title": "Where the memories and devices are (docs/design/lds-m-profile.md section 7)",
-      "T": "Profile T: ROM 0x0, RAM 0x1000_0000, MMIO 0xF000_0000, timer +20, UART 0xF000_1000, PLIC 0x0C00_0000"
+      "title": "Where the memories and devices are (docs/design/lds-m-profile.md section 7); a change builds a new machine and loads the program again",
+      "T": "Profile T: ROM 0x0, RAM 0x1000_0000, MMIO 0xF000_0000, timer +20, UART 0xF000_1000, PLIC 0x0C00_0000",
+      "V": "Profile V (QEMU virt-like): RAM 0x8000_0000, CLINT 0x0200_0000, PLIC 0x0C00_0000, 16550 UART 0x1000_0000, test finisher 0x0010_0000"
     },
     "machine": {
       "label": "Machine",
@@ -41,16 +42,17 @@
   },
   "body": {
     "map": "profile {{profile}} · ROM {{rom}} · RAM {{ram}}",
-    "hint": "Double-click to open the machine's window"
+    "hint": "Double-click to open the machine's window",
+    "mapNoRom": "profile {{profile}} · RAM {{ram}}"
   },
   "load": {
     "file": "Load ELF…",
-    "fileTitle": "Load an RV32 ELF executable (built for target t-m, t or rv32i) into the ROM and the RAM and reset the machine to its entry point",
+    "fileTitle": "Load an RV32 ELF executable (built for target t-m, t or rv32i in profile T; linked at 0x8000_0000 in profile V) into the memories and reset the machine to its entry point",
     "compiled": "Program window's ELF",
     "compiledTitle": "Load {{name}}, compiled by the program window at {{time}}",
     "compiledNone": "Compile a program in the C / C++ program window (Tools menu, or the C / C++ button) first; its ELF can then be loaded here",
     "done": "{{name}}: {{bytes}} bytes loaded, entry point {{entry}}; press Start to run it",
-    "outside": "The program does not fit: a part of it at {{address}} is outside the ROM and the RAM (make them larger, or check the target)",
+    "outside": "The program does not fit: a part of it at {{address}} is outside the machine's memories (make them larger, or check that the program was built for this memory map)",
     "empty": "The ELF file has nothing to load",
     "tooLarge": "The file is too large for an ELF executable"
   },

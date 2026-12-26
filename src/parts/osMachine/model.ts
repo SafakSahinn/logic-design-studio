@@ -20,6 +20,10 @@ const KB = 1024;
 const MB = 1024 * KB;
 export const ROM_SIZES: readonly number[] = [64 * KB, 128 * KB, 256 * KB, 512 * KB, 1 * MB];
 export const RAM_SIZES: readonly number[] = [64 * KB, 256 * KB, 1 * MB, 4 * MB, 16 * MB, 64 * MB];
+/** Memory map profiles: T (the template's map, ROM + RAM), V (QEMU virt-like, RAM only) */
+export const PROFILES: readonly string[] = ['T', 'V'];
+/** The RAM a profile starts with (profile V's programs are wholly in RAM, their stack at its top: lds-v.ld wants 1 MB) */
+export const defaultRam = (profile: string): number => (profile === 'V' ? 16 * MB : 64 * KB);
 /** MTIME's rate: 0 counts instructions, the others are real time */
 export const TIMEBASES: readonly number[] = [0, 10_000, 100_000, 1_000_000, 10_000_000];
 
@@ -27,7 +31,7 @@ export const TIMEBASES: readonly number[] = [0, 10_000, 100_000, 1_000_000, 10_0
 export type MachineCommand = { op: 'timebase'; hz: number };
 
 export interface OsMachinePartState {
-  /** Memory map profile ('T' now) */
+  /** Memory map profile ('T' or 'V') */
   profile: string;
   romBytes: number;
   ramBytes: number;
@@ -39,10 +43,11 @@ const pick = (v: unknown, list: readonly number[], fallback: number): number => 
 
 export function machineState(comp: CircuitComponentInstance): OsMachinePartState {
   const s = comp.state.part as Partial<OsMachinePartState> | undefined;
+  const profile = typeof s?.profile === 'string' && PROFILES.includes(s.profile) ? s.profile : 'T';
   return {
-    profile: 'T',
+    profile,
     romBytes: pick(s?.romBytes, ROM_SIZES, 64 * KB),
-    ramBytes: pick(s?.ramBytes, RAM_SIZES, 64 * KB),
+    ramBytes: pick(s?.ramBytes, RAM_SIZES, defaultRam(profile)),
     timebaseHz: pick(s?.timebaseHz, TIMEBASES, 0),
   };
 }

@@ -2,7 +2,7 @@
   "meta": {
     "badge": "İS",
     "name": "İşletim sistemi makinesi",
-    "description": "İşletim sistemi ve gerçek zamanlı işletim sistemi çalışmaları için tek parçada eksiksiz bir RISC-V bilgisayarı: makine zamanlayıcısı, PLIC ve kendi terminaline bağlı bir UART ile bir RV32IM çekirdeği, şablonun bellek haritasında (LDS-M profil T). Devrenin saatine bağlı olmadan saniyede milyonlarca komutla kendi başına çalışır; penceresi program yükler, çalıştırır, yazmaçları gösterir ve bir GDB sunucusu barındırır"
+    "description": "İşletim sistemi ve gerçek zamanlı işletim sistemi çalışmaları için tek parçada eksiksiz bir RISC-V bilgisayarı: makine zamanlayıcısı, PLIC ve kendi terminaline bağlı bir UART ile bir RV32IM çekirdeği, şablonun bellek haritasında (LDS-M profil T) ya da QEMU virt benzeri bir haritada (profil V). Devrenin saatine bağlı olmadan saniyede milyonlarca komutla kendi başına çalışır; penceresi program yükler, çalıştırır, yazmaçları gösterir ve bir GDB sunucusu barındırır"
   },
   "attributes": {
     "romBytes": {
@@ -11,7 +11,7 @@
     },
     "ramBytes": {
       "label": "RAM",
-      "title": "0x1000_0000'daki RAM'in boyutu (veriler ve yığınlar); değiştirmek yeni bir makine kurar ve programı yeniden yükler"
+      "title": "RAM'in boyutu (veriler ve yığınlar; profil T'de 0x1000_0000'da, profil V'de 0x8000_0000'da ve program da onun içinde); değiştirmek yeni bir makine kurar ve programı yeniden yükler"
     },
     "timebase": {
       "label": "Zaman tabanı",
@@ -19,8 +19,9 @@
     },
     "profile": {
       "label": "Bellek haritası",
-      "title": "Belleklerin ve aygıtların yerleri (docs/design/lds-m-profile.md bölüm 7)",
-      "T": "Profil T: ROM 0x0, RAM 0x1000_0000, MMIO 0xF000_0000, zamanlayıcı +20, UART 0xF000_1000, PLIC 0x0C00_0000"
+      "title": "Belleklerin ve aygıtların yerleri (docs/design/lds-m-profile.md bölüm 7); değiştirmek yeni bir makine kurar ve programı yeniden yükler",
+      "T": "Profil T: ROM 0x0, RAM 0x1000_0000, MMIO 0xF000_0000, zamanlayıcı +20, UART 0xF000_1000, PLIC 0x0C00_0000",
+      "V": "Profil V (QEMU virt benzeri): RAM 0x8000_0000, CLINT 0x0200_0000, PLIC 0x0C00_0000, 16550 UART 0x1000_0000, sınama bitirici 0x0010_0000"
     },
     "machine": {
       "label": "Makine",
@@ -41,16 +42,17 @@
   },
   "body": {
     "map": "profil {{profile}} · ROM {{rom}} · RAM {{ram}}",
-    "hint": "Makinenin penceresini açmak için çift tıklayın"
+    "hint": "Makinenin penceresini açmak için çift tıklayın",
+    "mapNoRom": "profil {{profile}} · RAM {{ram}}"
   },
   "load": {
     "file": "ELF yükle…",
-    "fileTitle": "Bir RV32 ELF çalıştırılabilir dosyasını (t-m, t ya da rv32i hedefi için derlenmiş) ROM'a ve RAM'e yükle ve makineyi giriş noktasına sıfırla",
+    "fileTitle": "Bir RV32 ELF çalıştırılabilir dosyasını (profil T'de t-m, t ya da rv32i hedefi için derlenmiş; profil V'de 0x8000_0000'a bağlanmış) belleklere yükle ve makineyi giriş noktasına sıfırla",
     "compiled": "Program penceresinin ELF'i",
     "compiledTitle": "Program penceresinin {{time}} saatinde derlediği {{name}} dosyasını yükle",
     "compiledNone": "Önce C / C++ program penceresinde (Araçlar menüsü ya da C / C++ düğmesi) bir program derleyin; ELF'i sonra buradan yüklenebilir",
     "done": "{{name}}: {{bytes}} bayt yüklendi, giriş noktası {{entry}}; çalıştırmak için Başlat'a basın",
-    "outside": "Program sığmıyor: {{address}} adresindeki bir bölümü ROM'un ve RAM'in dışında (onları büyütün ya da hedefi denetleyin)",
+    "outside": "Program sığmıyor: {{address}} adresindeki bir bölümü makinenin belleklerinin dışında (onları büyütün ya da programın bu bellek haritası için derlendiğini denetleyin)",
     "empty": "ELF dosyasında yüklenecek bir şey yok",
     "tooLarge": "Dosya bir ELF çalıştırılabilir dosyası için fazla büyük"
   },
