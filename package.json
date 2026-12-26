@@ -35,6 +35,7 @@
     "test:rv32i-debug": "node tests/rv32i-debug/run.mjs",
     "test:rv32im-priv": "node tests/rv32im-priv/run.mjs",
     "test:rv32i-web-cc": "node tests/rv32i-web-cc/run.mjs",
+    "test:riscv-tests": "node tests/riscv-tests/run.mjs",
     "test:preset-layout": "node tests/preset-layout/run.mjs",
     "test:graphics3d": "node tests/graphics3d/run.mjs",
     "test:vga": "node tests/vga/run.mjs",

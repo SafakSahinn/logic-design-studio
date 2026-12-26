@@ -2,7 +2,7 @@
 // against the hashes of pack.json, keeps the compiled WebAssembly modules for the next compiles and runs core.ts.
 // web.ts stops it (terminate) to cancel a compile or end one that runs past its time limit.
 /// <reference lib="webworker" />
-import { bindModule, compileRv32iWithClang, type ClangTools, type EmscriptenFactory, type Rv32iToolchain } from './core';
+import { bindModule, compileRv32iWithClang, rv32iToolchainFileNames, type ClangTools, type EmscriptenFactory, type Rv32iToolchain } from './core';
 import type { CompileMessage, WorkerMessage } from './protocol';
 import buildSpec from '../../../toolchain/rv32i/build.json';
 
@@ -14,7 +14,7 @@ function toolchain(): Rv32iToolchain {
   const build = buildSpec as Rv32iToolchain['build'];
   const byName = Object.fromEntries(Object.entries(toolchainTexts).map(([p, text]) => [p.split('/').pop() as string, text]));
   const files: Record<string, string> = {};
-  for (const name of [...build.runtime, ...(build.headers ?? []), build.linkerScript]) {
+  for (const name of rv32iToolchainFileNames(build)) {
     if (typeof byName[name] !== 'string') throw new Error(`toolchain/rv32i/${name} is missing from the bundle`);
     files[name] = byName[name];
   }
@@ -134,7 +134,7 @@ ctx.onmessage = async (e: MessageEvent<CompileMessage>) => {
       tools = null; // the next compile tries again
       throw err;
     }
-    const result = await compileRv32iWithClang(ready, toolchain(), { files: msg.files, optimization: msg.optimization }, {
+    const result = await compileRv32iWithClang(ready, toolchain(), { files: msg.files, optimization: msg.optimization, target: msg.target }, {
       onStep: (s) => post({ type: 'step', id: msg.id, ...s }),
     });
     post({ type: 'done', id: msg.id, result });

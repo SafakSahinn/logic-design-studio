@@ -1,0 +1,2 @@
+*.elf binary
+vendor/** -text

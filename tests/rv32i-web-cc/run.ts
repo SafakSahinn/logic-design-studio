@@ -73,7 +73,7 @@ if (!existsSync(join(packDir, 'index.json'))) {
     build,
     files: Object.fromEntries([...build.runtime, ...(build.headers ?? []), build.linkerScript].map((f) => [f, readFileSync(join(tcDir, f), 'utf8')])),
   };
-  const web = (req: { files: Record<string, string | Uint8Array>; optimization?: string }) => compileRv32iWithClang(tools, toolchain, req);
+  const web = (req: { files: Record<string, string | Uint8Array>; optimization?: string; target?: string }) => compileRv32iWithClang(tools, toolchain, req);
 
   // --- 2. request checks ---
   const BAD: [string, Record<string, unknown>][] = [
@@ -89,6 +89,8 @@ if (!existsSync(join(packDir, 'index.json'))) {
   ];
   for (const [name, files] of BAD) check(`request: ${name}`, (await web({ files: files as Record<string, string> })).error?.kind === 'bad-request');
   check('request: unknown optimization', (await web({ files: { 'a.c': '' }, optimization: '-O3' })).error?.kind === 'bad-request');
+  check('request: unknown target', (await web({ files: { 'a.c': '' }, target: 'v' })).error?.kind === 'bad-request');
+  check('request: an inherited name as target', (await web({ files: { 'a.c': '' }, target: 'constructor' })).error?.kind === 'bad-request');
 
   // --- 3. web vs desktop ---
   const clang = process.env.LDS_CLANG && resolve(process.env.LDS_CLANG);
@@ -107,10 +109,13 @@ if (!existsSync(join(packDir, 'index.json'))) {
     };
     const programs = join(root, 'tests', 'rv32i-c', 'programs');
     const sample = (file: string) => (readFileSync(join(root, 'src', 'rv32iProgram', 'samples', file), 'utf8').match(/String\.raw`([\s\S]*?)`;/) as RegExpMatchArray)[1];
-    const CASES: { name: string; files: Record<string, string | Uint8Array>; optimization?: string }[] = [
+    const CASES: { name: string; files: Record<string, string | Uint8Array>; optimization?: string; target?: string }[] = [
       ...['hello.c', 'fib.c', 'muldiv.c', 'sort.c', 'ctor.cpp'].map((f) => ({ name: f, files: { [`main.${f.split('.')[1]}`]: readFileSync(join(programs, f), 'utf8') } })),
       { name: 'hello.c -O0', files: { 'main.c': readFileSync(join(programs, 'hello.c'), 'utf8') }, optimization: '-O0' },
       { name: 'hello.c -Os', files: { 'main.c': readFileSync(join(programs, 'hello.c'), 'utf8') }, optimization: '-Os' },
+      { name: 'trap.c target t', files: { 'main.c': readFileSync(join(programs, 'trap.c'), 'utf8') }, target: 't' },
+      { name: 'muldiv.c target t-m', files: { 'main.c': readFileSync(join(programs, 'muldiv.c'), 'utf8') }, target: 't-m' },
+      { name: 'trap.c on the default target', files: { 'main.c': readFileSync(join(programs, 'trap.c'), 'utf8') } },
       { name: 'snake', files: { 'main.c': sample('snake.ts') } },
       { name: 'falling blocks', files: { 'main.c': sample('blocks.ts') } },
       {
@@ -137,7 +142,7 @@ if (!existsSync(join(packDir, 'index.json'))) {
       const t0 = Date.now();
       const w = await web(c);
       const ms = Date.now() - t0;
-      const d = await desktop.compile({ runId: `cmp-${c.name}`, files: c.files, optimization: c.optimization });
+      const d = await desktop.compile({ runId: `cmp-${c.name}`, files: c.files, optimization: c.optimization, target: c.target });
       check(`${c.name}: same result`, w.ok === d.ok && !w.error && !d.error, { web: { ok: w.ok, error: w.error, log: w.log }, desktop: { ok: d.ok, error: d.error, log: d.log } });
       check(`${c.name}: same diagnostics`, same(w.diagnostics, d.diagnostics), { web: w.diagnostics, desktop: d.diagnostics });
       if (w.elf && d.elf) {

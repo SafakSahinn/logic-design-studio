@@ -162,6 +162,98 @@ static inline void frame_wait(unsigned int *next, unsigned int period) {
   *next += period;
 }
 
+/* ---- LDS-M profile T: CSRs, interrupts, the machine timer (docs/design/lds-m-profile.md) ----
+ * The timer and the software interrupt are MMIO registers 8-12 of the privileged template and of the fast core's
+ * profile-T bus (on the plain template these registers are free and read undefined bits). MTIME counts one per
+ * instruction cycle from 0 at reset; MTIMECMP resets to all ones; mip.MTIP is set while MTIME >= MTIMECMP. */
+#define LDS_MTIME_ADDR 0xF0000020u    /* 64 bits, read only: +0 low word, +4 high word */
+#define LDS_MTIMECMP_ADDR 0xF0000028u /* 64 bits, read / write: +0 low word, +4 high word */
+#define LDS_MSIP_ADDR 0xF0000030u     /* bit 0 drives mip.MSIP */
+#define LDS_MTIME LDS_REG(0x20)
+#define LDS_MTIMEH LDS_REG(0x24)
+#define LDS_MTIMECMP LDS_REG(0x28)
+#define LDS_MTIMECMPH LDS_REG(0x2C)
+#define LDS_MSIP LDS_REG(0x30)
+
+/* mcause: bit 31 marks an interrupt, the rest is the code */
+#define LDS_CAUSE_INTERRUPT 0x80000000u
+#define LDS_CAUSE_MISALIGNED_FETCH 0u /* the fast core only: the template does not check alignment */
+#define LDS_CAUSE_FETCH_FAULT 1u
+#define LDS_CAUSE_ILLEGAL_INSTRUCTION 2u
+#define LDS_CAUSE_BREAKPOINT 3u
+#define LDS_CAUSE_MISALIGNED_LOAD 4u
+#define LDS_CAUSE_LOAD_FAULT 5u
+#define LDS_CAUSE_MISALIGNED_STORE 6u
+#define LDS_CAUSE_STORE_FAULT 7u
+#define LDS_CAUSE_ECALL_M 11u
+#define LDS_IRQ_SOFTWARE 3u /* mcause = LDS_CAUSE_INTERRUPT | code; also the bit number in mie / mip */
+#define LDS_IRQ_TIMER 7u
+#define LDS_IRQ_EXTERNAL 11u
+
+/* mstatus and mie / mip bits */
+#define LDS_MSTATUS_MIE (1u << 3)
+#define LDS_MSTATUS_MPIE (1u << 7)
+#define LDS_MIE_MSIE (1u << LDS_IRQ_SOFTWARE)
+#define LDS_MIE_MTIE (1u << LDS_IRQ_TIMER)
+#define LDS_MIE_MEIE (1u << LDS_IRQ_EXTERNAL)
+
+#define LDS_STR_(x) #x
+#define LDS_STR(x) LDS_STR_(x)
+
+#if defined(__riscv_zicsr)
+/*
+ * CSR access, the CSR named as a literal: csr_read(mcause), csr_write(mtvec, handler), csr_set(mie, LDS_MIE_MTIE),
+ * csr_clear(mstatus, LDS_MSTATUS_MIE), or a number: csr_read(0x342). csr_set / csr_clear use the immediate forms
+ * (csrsi / csrci) for a constant 0..31.
+ */
+#define csr_read(csr)                                         \
+  __extension__({                                             \
+    unsigned int lds_csr_v_;                                  \
+    __asm__ volatile("csrr %0, " LDS_STR(csr) : "=r"(lds_csr_v_)); \
+    lds_csr_v_;                                               \
+  })
+#define csr_write(csr, v) __asm__ volatile("csrw " LDS_STR(csr) ", %0" : : "rK"((unsigned int)(v)) : "memory")
+#define csr_set(csr, v) __asm__ volatile("csrs " LDS_STR(csr) ", %0" : : "rK"((unsigned int)(v)) : "memory")
+#define csr_clear(csr, v) __asm__ volatile("csrc " LDS_STR(csr) ", %0" : : "rK"((unsigned int)(v)) : "memory")
+
+/* Lets interrupts in (mstatus.MIE = 1): each still needs its mie bit (LDS_MIE_MTIE, ...) */
+static inline void irq_enable(void) { csr_set(mstatus, LDS_MSTATUS_MIE); }
+
+/* Holds interrupts off (mstatus.MIE = 0) */
+static inline void irq_disable(void) { csr_clear(mstatus, LDS_MSTATUS_MIE); }
+#else
+/* Built for plain rv32i (the default target): the CSR helpers need a target with Zicsr */
+#define LDS_NEEDS_ZICSR_(what) \
+  __extension__({ _Static_assert(0, what " needs a target with Zicsr: build target t or t-m (-march=rv32i_zicsr_zifencei)"); 0; })
+#define csr_read(csr) LDS_NEEDS_ZICSR_("csr_read")
+#define csr_write(csr, v) LDS_NEEDS_ZICSR_("csr_write")
+#define csr_set(csr, v) LDS_NEEDS_ZICSR_("csr_set")
+#define csr_clear(csr, v) LDS_NEEDS_ZICSR_("csr_clear")
+#define irq_enable() LDS_NEEDS_ZICSR_("irq_enable")
+#define irq_disable() LDS_NEEDS_ZICSR_("irq_disable")
+#endif
+
+/* MTIME, the 64-bit machine timer: high, low, high again (a carry between the two reads would tear the value) */
+static inline unsigned long long timer_now(void) {
+  unsigned int hi, lo;
+  do {
+    hi = LDS_MTIMEH;
+    lo = LDS_MTIME;
+  } while (hi != LDS_MTIMEH);
+  return ((unsigned long long)hi << 32) | lo;
+}
+
+/* Sets MTIMECMP: the timer interrupt is pending from MTIME = t on. The FreeRTOS order (low word all ones, the high
+ * word, then the low word), so MTIMECMP never passes through a value below both the old and the new one. */
+static inline void timer_set(unsigned long long t) {
+  LDS_MTIMECMP = 0xFFFFFFFFu;
+  LDS_MTIMECMPH = (unsigned int)(t >> 32);
+  LDS_MTIMECMP = (unsigned int)t;
+}
+
+/* Raises (on != 0) or clears the machine software interrupt (mip.MSIP) */
+static inline void msip_set(int on) { LDS_MSIP = on ? 1u : 0u; }
+
 /* Shows `value` in decimal on the 8 hex digits (each digit 0-9: binary-coded decimal) */
 static inline void out_decimal(unsigned int value) {
   unsigned int bcd = 0;
