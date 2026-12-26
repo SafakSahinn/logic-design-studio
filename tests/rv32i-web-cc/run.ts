@@ -113,6 +113,7 @@ if (!existsSync(join(packDir, 'index.json'))) {
       { name: 'hello.c -Os', files: { 'main.c': readFileSync(join(programs, 'hello.c'), 'utf8') }, optimization: '-Os' },
       { name: 'snake', files: { 'main.c': sample('snake.ts') } },
       { name: 'falling blocks', files: { 'main.c': sample('blocks.ts') } },
+      { name: 'mini rtos (lds_task.h)', files: { 'main.c': sample('miniRtos.ts') } },
       {
         name: 'C++ and C in folders',
         files: {
