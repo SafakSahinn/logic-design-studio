@@ -111,5 +111,17 @@
     "toggleTitle": "Set or clear a breakpoint here",
     "follow": "Follow pc",
     "state": "pc = {{pc}} ({{state}})"
+  },
+  "gdb": {
+    "label": "GDB server",
+    "title": "Lets a debugger (gdb, lldb) attach to this processor over TCP: registers, memory, breakpoints, watchpoints (see docs/gdb.md)",
+    "port": "Port",
+    "portTitle": "TCP port of the GDB server (1 to 65535); the app-wide network setting of the Telnet window decides 127.0.0.1 or 0.0.0.0",
+    "starting": "Starting on port {{port}}…",
+    "listening": "Waiting for gdb on {{host}}:{{port}}",
+    "connected": "gdb connected ({{remote}}): halted",
+    "running": "gdb connected ({{remote}}): running on the clock",
+    "error": "Cannot listen on port {{port}}: {{error}}",
+    "badPort": "Enter a port from 1 to 65535"
   }
 }

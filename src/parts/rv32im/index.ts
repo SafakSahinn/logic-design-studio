@@ -134,7 +134,8 @@ registerPart({
       for (let i = 0; i < s.irqWidth; i++) levels.push(ctx.raw[2 + i] === 1);
       rt.plic.updateIrqs(levels);
       rt.core.csr.meip = rt.plic.interruptPending;
-      if (prev === 0 && clk === 1) rt.core.tick();
+      // a GDB continue's gate may stop the core before the instruction (breakpoints and watchpoints of the stub)
+      if (prev === 0 && clk === 1 && !(rt.gate !== null && rt.core.runState === 'running' && rt.gate())) rt.core.tick();
     }
     if (s.lastClk !== clk) comp.state.part = { ...s, lastClk: clk } satisfies Rv32imPartState;
   },

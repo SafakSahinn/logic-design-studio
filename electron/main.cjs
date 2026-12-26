@@ -4,6 +4,7 @@ const { pathToFileURL } = require('url');
 
 const fs = require('fs');
 const { createTelnetHub } = require('./telnetServer.cjs');
+const { createGdbHub } = require('./gdbServer.cjs');
 const { createToolRunner } = require('./toolRunner.cjs');
 const { createRv32iCompiler } = require('./rv32iCompiler.cjs');
 const { createRv32iSources, findEditor, launchEditor } = require('./rv32iSources.cjs');
@@ -61,11 +62,17 @@ const telnet = createTelnetHub({
   onRx: (port, bytes) => toPage('lds-net:rx', { port, bytes: new Uint8Array(bytes) }),
   onStatus: (status) => toPage('lds-net:status', status),
 });
+// GDB server of a processor part (v4 C3): the TCP side here, the protocol in the page (src/gdb/stub.ts)
+const gdb = createGdbHub({
+  onRx: (id, bytes) => toPage('lds-gdb:rx', { id, bytes: new Uint8Array(bytes) }),
+  onStatus: (status) => toPage('lds-gdb:status', status),
+});
 const fromPage = (e) => mainWindow && e.sender === mainWindow.webContents;
 ipcMain.on('lds-net:hello', (e) => {
   // a (re)loaded page starts without parts: servers held by the previous page are released
   if (fromPage(e)) {
     telnet.closeAll();
+    gdb.closeAll();
     tools.cancelAll();
     compiler.cancelAll();
     sources.stop();
@@ -80,10 +87,20 @@ ipcMain.on('lds-net:close', (e, id) => {
 ipcMain.on('lds-net:send', (e, msg) => {
   if (fromPage(e) && msg) telnet.send(msg.id, msg.bytes);
 });
+ipcMain.on('lds-gdb:open', (e, msg) => {
+  if (fromPage(e) && msg) gdb.open(msg.id, msg.port);
+});
+ipcMain.on('lds-gdb:close', (e, id) => {
+  if (fromPage(e)) gdb.close(id);
+});
+ipcMain.on('lds-gdb:send', (e, msg) => {
+  if (fromPage(e) && msg) gdb.send(msg.id, msg.bytes);
+});
 ipcMain.handle('lds-net:get-lan', () => telnet.getLan());
 ipcMain.handle('lds-net:set-lan', (e, on) => {
   if (!fromPage(e)) return telnet.getLan();
   const lan = telnet.setLan(on === true);
+  gdb.setLan(lan);
   writeSettings({ telnetLan: lan });
   return lan;
 });
@@ -393,6 +410,7 @@ function createWindow() {
 
   mainWindow.on('closed', () => {
     telnet.closeAll();
+    gdb.closeAll();
     tools.cancelAll();
     compiler.cancelAll();
     sources.stop();
@@ -408,6 +426,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   telnet.setLan(readSettings().telnetLan === true);
+  gdb.setLan(telnet.getLan());
   createSplash();
   createWindow();
 
@@ -420,6 +439,7 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   telnet.closeAll();
+  gdb.closeAll();
   tools.cancelAll();
   compiler.cancelAll();
   sources.stop();

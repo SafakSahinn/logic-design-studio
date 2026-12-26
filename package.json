@@ -34,6 +34,7 @@
     "test:rv32i-program": "node tests/rv32i-program/run.mjs",
     "test:rv32i-sources": "node tests/rv32i-sources/run.mjs",
     "test:rv32i-debug": "node tests/rv32i-debug/run.mjs",
+    "test:gdb": "node tests/gdb/run.mjs",
     "test:rv32i-web-cc": "node tests/rv32i-web-cc/run.mjs",
     "test:riscv-tests": "node tests/riscv-tests/run.mjs",
     "test:preset-layout": "node tests/preset-layout/run.mjs",
