@@ -71,6 +71,8 @@ export interface OsMemoryMap {
   resetVector: number;
   /** Gives the devices time: `executed` instructions ran since the last call (0 after input arrived) */
   poll?(executed: number): void;
+  /** A byte the console device has received, taken from it (-1: none); the Linux mode's SBI console reads it */
+  consoleIn?(): number;
 }
 
 /** A memory map the machine can run (profile T, profile V) */
