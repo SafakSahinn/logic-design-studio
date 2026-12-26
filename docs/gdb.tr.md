@@ -1,0 +1,78 @@
+# RV32IM işlemcide gdb ya da lldb ile hata ayıklama
+
+[English](gdb.md)
+
+Masaüstü uygulamasında RV32IM parçasının bir **GDB sunucusu** var. Bir hata ayıklayıcı ona TCP üzerinden bağlanır ve
+işlemciyi yönetir: yazmaçlar, CSR'ler, bellek, durak noktaları, izleme noktaları, tek adım ve Ctrl-C. GDB uzak
+protokolünü konuşan her hata ayıklayıcı çalışır: `riscv64-unknown-elf-gdb`, `riscv32-unknown-elf-gdb`,
+`gdb-multiarch` ya da `lldb`. Web sürümünde soket olmadığı için bu denetim gösterilmez.
+
+## 1. Sunucuyu başlat
+
+1. RV32IM parçasını seç. Çalıştırma düğmelerinin altındaki **GDB sunucusu** kutusunu işaretle. Varsayılan bağlantı
+   noktası 3333'tür. Değiştirmek istersen kutuyu işaretlemeden önce değiştir.
+2. Durum satırında `127.0.0.1:3333 üzerinde gdb bekleniyor` yazar. Bir hata görürsen o bağlantı noktası kullanımdadır,
+   başka birini seç.
+3. Programı her zamanki gibi yükle ("ELF yükle…" ya da Assembler penceresi). ELF dosyasını sakla, çünkü hata
+   ayıklayıcı sembolleri ve satır numaralarını ondan okur. Kaynak düzeyinde hata ayıklamak için `-g` ile derle.
+
+Sunucu 127.0.0.1 üzerinde dinler, yani yalnız bu bilgisayar bağlanabilir. Uygulama geneli ağ ayarı (Telnet terminal
+penceresindeki ayar) onu 0.0.0.0'a taşır. O zaman ağdaki başka makineler de bağlanabilir. Aynı anda yalnız bir hata
+ayıklayıcı bağlı olabilir.
+
+## 2. gdb ile bağlan
+
+```
+riscv64-unknown-elf-gdb program.elf
+(gdb) target remote 127.0.0.1:3333
+(gdb) break main
+(gdb) continue
+(gdb) info registers
+(gdb) stepi
+(gdb) x/4wx $sp
+(gdb) watch counter        # onu yazan saklama komutundan önce durur
+(gdb) detach
+```
+
+`gdb-multiarch` de aynı biçimde çalışır. gdb hedef tanımını sunucudan okur. Böylece makinenin RV32 olduğunu ve hangi
+CSR'lerin bulunduğunu bilir (`info registers csr`, `p $mstatus`). `hbreak` donanım durak noktası koyar. `rwatch`
+okumada, `awatch` her erişimde durur. Ctrl-C çalışan programı durdurur.
+
+## 3. lldb ile bağlan
+
+```
+lldb program.elf
+(lldb) gdb-remote 127.0.0.1:3333
+(lldb) breakpoint set --name main
+(lldb) continue
+(lldb) register read
+(lldb) stepi
+(lldb) detach
+```
+
+Windows için LLVM kurulumu `lldb.exe` ile gelir (örneğin `C:\Program Files\LLVM\bin` içinde).
+
+## 4. Nasıl davranır
+
+- **Bağlanınca** işlemci durur. `detach` ile çalışmaya devam eder. `kill` onu durmuş bırakır.
+- **continue** çekirdeği devrenin saatiyle çalıştırır: her yükselen kenarda bir komut. Bu yüzden benzetimin çalışıyor
+  olması gerekir. Çevre birimleri programı hata ayıklayıcı yokken nasıl görüyorsa öyle görür. **stepi** bir komutu
+  hemen yürütür, tıpkı paneldeki Adım düğmesi gibi. Saat duraklatılmışken de çalışır.
+- **Durak ve izleme noktalarını** sunucu tutar, belleğe yazmaz. Bu yüzden ROM'da da çalışırlar. Bir izleme noktası,
+  yükleme ya da saklama komutu *çalışmadan önce* durdurur, RISC-V hata ayıklama tetikleyicilerinin yaptığı gibi.
+  Ardından gdb komutun üzerinden kendisi adım atar ve eski ile yeni değeri gösterir.
+- gdb bağlıyken panel de çalışmaya devam eder. Paneldeki Duraklat düğmesi bir continue'yu durdurur (gdb SIGINT
+  bildirir). Paneldeki durak noktaları da çekirdeği durdurur (gdb SIGTRAP bildirir).
+- Bir `ebreak` ya da tuzak işleyicisi olmayan bir `ecall` SIGTRAP ile durur. Geçersiz bir komut SIGILL ile durur.
+  Hizasız bir erişim SIGBUS, başarısız bir veri yolu erişimi SIGSEGV ile durur.
+- Bellek okuma ve yazmaları işlemcinin veri yolundan geçer ama veri yolu izinde görünmez. Salt okunur bir bellek bir
+  yazmayı reddedebilir, örneğin gdb'nin `load` komutunu.
+
+## 5. Protokol desteği (araç yazanlar için)
+
+Sunucunun protokol tarafı `src/gdb/stub.ts` içindedir. Şunları destekler: `qSupported` (PacketSize=4000,
+QStartNoAckMode, qXfer:features:read, swbreak, hwbreak, vContSupported), `?`, `g`/`G`, `p`/`P`, `m`/`M`/`X`,
+`c`/`C`, `s`/`S`, `vCont` (c, C, s, S, t), `Z0`-`Z4`/`z0`-`z4`, `k`, `vKill`, `D`, `qAttached`, `qC`,
+`qfThreadInfo`, `qHostInfo`, `qProcessInfo` ve Ctrl-C (0x03). Yazmaçlar gdb'nin riscv uyarlamasındaki gibi
+numaralanır: x0..x31 0..31, pc 32, CSR n ise 65 + n. Tek bir iş parçacığı vardır (kimlik 1) ve sunucu hepsi-dur
+(all-stop) kipinde çalışır. Diğer paketlere boş yanıt döner.
