@@ -23,6 +23,16 @@ contextBridge.exposeInMainWorld('ldsNet', {
   setLan: (on) => ipcRenderer.invoke('lds-net:set-lan', on === true),
 });
 
+// GDB server of a processor part (v4 C3): see src/gdb/net.ts (LdsGdb) and electron/gdbServer.cjs
+const byteCopy = (bytes) => Uint8Array.from(bytes ?? [], (b) => Number(b) & 0xff);
+contextBridge.exposeInMainWorld('ldsGdb', {
+  open: (id, port) => ipcRenderer.send('lds-gdb:open', { id: String(id), port: Number(port) }),
+  close: (id) => ipcRenderer.send('lds-gdb:close', String(id)),
+  send: (id, bytes) => ipcRenderer.send('lds-gdb:send', { id: String(id), bytes: byteCopy(bytes) }),
+  onRx: listen('lds-gdb:rx', (cb, p) => cb(String(p.id), byteCopy(p.bytes))),
+  onStatus: listen('lds-gdb:status', (cb, p) => cb(p)),
+});
+
 // Chronogram log file (logging step c): see src/components/useChronoLogFile.ts and electron/main.cjs
 contextBridge.exposeInMainWorld('ldsLog', {
   choose: (suggestedName) => ipcRenderer.invoke('lds-log:choose', String(suggestedName ?? '')),
