@@ -41,7 +41,7 @@ interface CompileResult {
   error?: { kind: string; message: string };
 }
 interface Compiler {
-  probe(): Promise<{ available: boolean; clang?: string; version?: string; reason?: string; default?: string }>;
+  probe(): Promise<{ available: boolean; clang?: string; version?: string; reason?: string; default?: string; targets?: string[]; defaultTarget?: string }>;
   compile(req: unknown): Promise<CompileResult>;
   cancel(runId: string): boolean;
 }
@@ -194,6 +194,9 @@ const BAD: [string, unknown, string][] = [
   ['bad data', { runId: 'r', files: { 'a.c': 12 } }, 'bad-request'],
   ['unknown optimization', { runId: 'r', files: { 'a.c': '' }, optimization: '-O3' }, 'bad-request'],
   ['a flag as optimization', { runId: 'r', files: { 'a.c': '' }, optimization: '-fplugin=x.dll' }, 'bad-request'],
+  ['unknown target', { runId: 'r', files: { 'a.c': '' }, target: 'v' }, 'bad-request'],
+  ['a flag as target', { runId: 'r', files: { 'a.c': '' }, target: '-march=rv64gc' }, 'bad-request'],
+  ['an inherited name as target', { runId: 'r', files: { 'a.c': '' }, target: 'constructor' }, 'bad-request'],
 ];
 for (const [name, req, kind] of BAD) {
   const r = await cc.compile(req);
@@ -240,6 +243,19 @@ if (!probe.available) {
       const out = run(r.elf);
       check(`${label}: runs to EXIT 42`, out.exited && out.exit === 42 && out.tty === 'Hello, RV32I!\n-2147483648 0 1234567 deadbeef\n', out);
     }
+  }
+
+  // The build targets of build.json: the default first, and the profile-T ones build a program with a trap handler
+  check('probe: targets', JSON.stringify(probe.targets) === JSON.stringify(['rv32i', 't', 't-m']) && probe.defaultTarget === 'rv32i', probe);
+  {
+    const trap = readFileSync(join(root, 'tests', 'rv32i-c', 'programs', 'trap.c'), 'utf8');
+    for (const target of ['t', 't-m']) {
+      const r = await cc.compile({ runId: `trap-${target}`, files: { 'main.c': trap }, target });
+      check(`compile trap.c for ${target}: ok`, r.ok && r.log === '', { error: r.error, log: r.log });
+      if (r.elf) check(`compile trap.c for ${target}: runs to EXIT 0`, run(r.elf).exit === 0 && run(r.elf).exited);
+    }
+    const r = await cc.compile({ runId: 'trap-rv32i', files: { 'main.c': trap } });
+    check('compile trap.c for the default target: the Zicsr message', !r.ok && !r.error && r.diagnostics.some((d) => d.severity === 'error' && d.message.includes('needs a target with Zicsr')), r.diagnostics);
   }
 
   // Several files in folders, a header next to them, C++ picked by the extension, bytes as well as text
