@@ -143,6 +143,17 @@ import {
 } from 'lucide-react';
 import { analyzeCircuit, type CircuitAnalysisReport } from '../utils/circuitAnalyzer';
 import { IC_DATASHEETS, localizedDatasheet } from '../utils/icDatasheets';
+
+// Locale keys for the gallery card category badge (the raw ids are internal).
+const PRESET_CATEGORY_LABEL_KEYS: Record<string, string> = {
+  arithmetic: 'webcat.arithmetic',
+  sequential: 'gallery.catSequential',
+  basic: 'gallery.catBasic',
+  bus: 'gallery.catBus',
+  music_graphics: 'gallery.catMedia',
+  processor: 'gallery.catProcessor',
+  gate_level: 'gallery.catGateLevel',
+};
 import { StandaloneKMapSolver } from './StandaloneKMapSolver';
 import { StandaloneNumberConverter } from './StandaloneNumberConverter';
 import {
@@ -7044,7 +7055,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       >
                         <div className="space-y-2">
                           <div className="flex items-center justify-between">
-                            <span className={`text-[10px] font-mono px-2 py-0.5 rounded-md uppercase font-bold tracking-wider ${
+                            <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold ${
                               preset.category === 'arithmetic'
                                 ? 'bg-blue-500/15 text-blue-500'
                                 : preset.category === 'sequential'
@@ -7059,7 +7070,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                                 ? 'bg-teal-500/15 text-teal-500'
                                 : 'bg-emerald-500/15 text-emerald-500'
                             }`}>
-                              {preset.category}
+                              {tc(PRESET_CATEGORY_LABEL_KEYS[preset.category || 'basic'] ?? 'gallery.catBasic')}
                             </span>
                             <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
                               <span>{tc('gallery.parts', { parts: preset.components.length })}</span>
@@ -7077,10 +7088,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                           </p>
                         </div>
 
-                        <div className="pt-4 mt-2 border-t border-dashed border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                          <span className="text-[11px] text-slate-400 font-mono">
-                            ID: {preset.id}
-                          </span>
+                        <div className="pt-4 mt-2 border-t border-dashed border-slate-200 dark:border-slate-800 flex items-center justify-end">
                           <button
                             onClick={() => {
                               handleLoadPreset(preset.id);
