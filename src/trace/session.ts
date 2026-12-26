@@ -75,11 +75,22 @@ export class TraceSession implements Rv32imObserver {
     this.timeline = new TaskTimeline(o.timelineCapacity);
   }
 
-  /** Uses a program's symbols for the function names (and its code range for the profile's arrays) */
-  setProgram(program: ProgramImage | null | undefined): void {
+  /** The program whose symbols are used, and its load count (syncProgram) */
+  program: ProgramImage | null = null;
+  programVersion = -1;
+
+  /** Uses a program's symbols for the function names (and its code range for the profile's arrays); clears */
+  setProgram(program: ProgramImage | null | undefined, version = 0): void {
+    this.program = program ?? null;
+    this.programVersion = version;
     this.functions = FunctionMap.of(program);
     this.profile.setRange(this.functions.codeRange() ?? DEFAULT_PROFILE_RANGE);
     this.clear();
+  }
+
+  /** setProgram when another program (or another load: `version`) is in the processor now */
+  syncProgram(program: ProgramImage | null, version: number): void {
+    if (program !== this.program || version !== this.programVersion) this.setProgram(program, version);
   }
 
   /** Recording: the session is the core's observer */

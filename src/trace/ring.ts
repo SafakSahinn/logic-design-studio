@@ -149,6 +149,13 @@ export function formatTrace(trace: InstructionTrace, functions: FunctionMap | nu
   if (title) lines.push(`# ${title}`);
   lines.push(`# records: ${records.length} (oldest first), dropped: ${trace.dropped}`);
   lines.push(`# ${'index'.padStart(10)}  ${'pc'.padEnd(10)}  ${'word'.padEnd(10)}  ${'instruction'.padEnd(36)}  result`);
+  lines.push(...formatRecords(records, functions));
+  return lines.join('\n') + '\n';
+}
+
+/** Records as lines, with a "<function>:" line wherever the pc enters another function */
+export function formatRecords(records: readonly TraceRecord[], functions: FunctionMap | null): string[] {
+  const lines: string[] = [];
   let fn: string | undefined | null = null;
   for (const r of records) {
     if (r.kind === 'instruction' && functions) {
@@ -160,5 +167,5 @@ export function formatTrace(trace: InstructionTrace, functions: FunctionMap | nu
     } else if (r.kind === 'trap') fn = null;
     lines.push(formatRecord(r));
   }
-  return lines.join('\n') + '\n';
+  return lines;
 }
