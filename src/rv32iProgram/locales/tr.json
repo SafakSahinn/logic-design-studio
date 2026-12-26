@@ -230,6 +230,10 @@
       "name": "Seri Terminal",
       "description": "Genişleme yolundaki UART üzerinden merhaba, yankı ve küçük bir komut satırı (help, echo, add, hex, out, sw, cycles, quit), printf ile"
     },
+    "miniRtos": {
+      "name": "Mini İşletim Sistemi",
+      "description": "İşbirlikçi bir zamanlayıcı, UART üzerindeki bir kabuğu (görev listesi, bellek, görev sonlandırma ve başlatma, yankı, çalışma süresi) bir sayaç, yanıp sönen haneler, saniyeler ve asal sayı arayan bir görevle yan yana çalıştırır"
+    },
     "vgaText": {
       "name": "VGA Metin",
       "description": "VGA monitörde 20 x 15 metin ekranı: başlık, sayaç, anahtarlar ve düğmelerle kullanılan bir menü"

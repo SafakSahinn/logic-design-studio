@@ -5,15 +5,18 @@
 // no data load from the ROM (the template is Harvard), and code / data within the 64 KB ROM / RAM.
 // template.mjs runs them on the template circuit itself (npm run test:rv32i-c-template).
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { EM_RISCV, readElf } from '../../src/soc/elf/reader';
 import { programFromElf, type ProgramImage } from '../../src/soc/program';
 import { Rv32imCore } from '../../src/soc/rv32im/cpu';
 import { RV32I_RAM_BASE } from '../../src/presets/rv32i/memoryMap';
-import { RefBus, RV32I_RAM_BYTES, RV32I_ROM_BYTES } from '../rv32i/refBus';
+import { MINI_RTOS_C } from '../../src/rv32iProgram/samples/miniRtos';
+import { RV32I_RAM_BYTES, RV32I_ROM_BYTES } from '../rv32i/refBus';
+import { TaskBus } from './taskBus';
+import { rtosSession } from './rtos';
 
 const root = resolve(process.argv[2] ?? '.');
 const toolchain = join(root, 'toolchain', 'rv32i');
@@ -74,6 +77,8 @@ interface Sample {
   out?: number;
   /** Only for these build targets (default: every target) */
   targets?: string[];
+  /** CYCLES at the start (default 0) */
+  cyclesFrom?: number;
 }
 
 const SAMPLES: Sample[] = [
@@ -88,6 +93,13 @@ const SAMPLES: Sample[] = [
     exit: 0,
     tty: 'mtvec ok\nmscratch 92345604\nmie 80\nmstatus.MIE 1\nmstatus.MIE 0\ntraps 3: 11 3 2\nirq stack 1000e800 1000f000 1000f000\n',
     targets: ['t', 't-m'],
+  },
+  // lds_task.h: ends with the stack overflow of task 1 (LDS_TASK_OVERFLOW_EXIT + 1); CYCLES wraps past 2^32 on the way
+  {
+    file: 'tasks.c',
+    exit: 0x0bad0001,
+    tty: 'order ABCABCABC\nsleep ok wrap 1 wake 123\nkill ok s\nstack ok deep ready ready run\nswitches many, 0 failed\n',
+    cyclesFrom: 0xffff0000,
   },
 ];
 
@@ -111,7 +123,8 @@ const SAMPLES: Sample[] = [
 
 function compile(clang: string, file: string, opt: string, outDir: string, target: string): { elf?: Uint8Array; log: string } {
   const out = join(outDir, `${file.replace(/\W/g, '_')}${opt}-${target}.elf`);
-  const args = cc.buildArgs(build, { toolchainDir: toolchain, sources: [join(programs, file)], optimization: opt, output: out, target });
+  const source = isAbsolute(file) ? file : join(programs, file);
+  const args = cc.buildArgs(build, { toolchainDir: toolchain, sources: [source], optimization: opt, output: out, target });
   const r = spawnSync(clang, args, { encoding: 'utf8' });
   const log = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
   if (r.status !== 0) return { log: log || `clang exited with ${r.status}` };
@@ -172,12 +185,16 @@ if (!clang) {
           try {
             const p = programFromElf(readElf(c.elf, { machine: EM_RISCV, littleEndian: true }));
             const img = images(p);
-            const bus = new RefBus(img.rom, img.ram);
+            const bus = new TaskBus(img.rom, img.ram);
+            bus.cyclesFrom = s.cyclesFrom ?? 0;
             const core = new Rv32imCore(bus);
             bus.fetchPc = () => core.pc;
             core.reset(p.entry);
             core.toggleRun();
-            while (!bus.exited && core.runState === 'running' && core.csr.instret < MAX_INSTRUCTIONS) core.tick();
+            while (!bus.exited && core.runState === 'running' && bus.cycle < MAX_INSTRUCTIONS) {
+              core.tick();
+              bus.cycle++;
+            }
             const n = Number(core.csr.instret);
             note = `${String(img.romBytes).padStart(5)} B ROM ${String(img.ramBytes).padStart(5)} B RAM ${String(n).padStart(8)} instructions`;
             if (!bus.exited) errors.push(`did not reach EXIT: ${core.runState} ${JSON.stringify(core.halt)} at pc 0x${(core.pc >>> 0).toString(16)}`);
@@ -204,6 +221,30 @@ if (!clang) {
       const ok = !c.elf && c.log.includes('csr_read needs a target with Zicsr: build target t or t-m');
       if (!ok) failed++;
       console.log(`${ok ? 'ok  ' : 'FAIL'} rv32i trap.c     the CSR helpers refuse the default target${ok ? '' : `:\n     ${c.log.replace(/\n/g, '\n     ')}`}`);
+    }
+    // the Mini RTOS sample, typed at over the UART
+    if ((!only || 'miniRtos'.startsWith(only)) && TARGETS.includes('rv32i')) {
+      const source = join(dir, 'main.c');
+      writeFileSync(source, MINI_RTOS_C);
+      for (const opt of OPTS) {
+        const errors: string[] = [];
+        let note = '';
+        const c = compile(clang, source, opt, dir, 'rv32i');
+        if (!c.elf) errors.push(`compile failed:\n${c.log}`);
+        else {
+          if (c.log) errors.push(`compiler warnings:\n${c.log}`);
+          try {
+            const p = programFromElf(readElf(c.elf, { machine: EM_RISCV, littleEndian: true }));
+            const img = images(p);
+            note = `${String(img.romBytes).padStart(5)} B ROM ${String(img.ramBytes).padStart(5)} B RAM ` + rtosSession(img, p.entry, errors);
+          } catch (e) {
+            errors.push(String(e instanceof Error ? e.message : e));
+          }
+        }
+        if (errors.length) failed++;
+        console.log(`${errors.length ? 'FAIL' : 'ok  '} ${'rv32i'.padEnd(5)} ${'miniRtos'.padEnd(10)} ${opt.padEnd(4)} ${note}`);
+        for (const e of errors) console.log('     ' + e.replace(/\n/g, '\n     '));
+      }
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

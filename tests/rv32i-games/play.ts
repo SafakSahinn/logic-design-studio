@@ -29,6 +29,7 @@ import { brick, brickImages, brickPace, brickSteps } from './brick';
 import { periphAllChips, periphImages, periphTiles, periphUart, periphVga } from './periph';
 import { colorBlocks, colorBlocksImage } from './colorBlocks';
 import { gateGameImage, gateSnake } from './gateGame';
+import { miniRtos } from './miniRtos';
 import { rv32iUartConsole } from '../../src/presets/rv32i/uartConsole';
 import { rv32iVgaTextConsole } from '../../src/presets/rv32i/vgaTextConsole';
 import { rv32iTileSpriteConsole } from '../../src/presets/rv32i/tileSpriteConsole';
@@ -953,6 +954,8 @@ jobs.colorBlocksImage = () => colorBlocksImage(brickContext);
 // the v3 gate-level game console (gateGame.ts)
 jobs.gateGameImage = () => gateGameImage(brickContext);
 jobs.gateSnake = () => gateSnake(brickContext);
+// the Mini RTOS sample on the UART preset (miniRtos.ts)
+jobs.miniRtos = () => miniRtos(brickContext);
 try {
   if (!jobs[job]) throw new Error(`no job ${job}`);
   await jobs[job]();

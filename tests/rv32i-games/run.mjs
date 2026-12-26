@@ -27,6 +27,8 @@ all.push('colorBlocksImage');
 // the v3 gate-level game console (gateGame.ts)
 all.unshift('gateSnake');
 all.push('gateGameImage');
+// the Mini RTOS sample (lds_task.h) on the UART preset (miniRtos.ts)
+all.push('miniRtos');
 const only = process.env.RV32I_GAMES_ONLY ? process.env.RV32I_GAMES_ONLY.split(',') : all;
 const jobs = all.filter((j) => only.includes(j));
 

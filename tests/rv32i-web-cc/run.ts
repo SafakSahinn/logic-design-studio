@@ -118,6 +118,7 @@ if (!existsSync(join(packDir, 'index.json'))) {
       { name: 'trap.c on the default target', files: { 'main.c': readFileSync(join(programs, 'trap.c'), 'utf8') } },
       { name: 'snake', files: { 'main.c': sample('snake.ts') } },
       { name: 'falling blocks', files: { 'main.c': sample('blocks.ts') } },
+      { name: 'mini rtos (lds_task.h)', files: { 'main.c': sample('miniRtos.ts') } },
       {
         name: 'C++ and C in folders',
         files: {

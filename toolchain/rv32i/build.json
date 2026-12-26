@@ -30,5 +30,5 @@
   "optimization": "-O2",
   "linkerScript": "lds-rv32i.ld",
   "runtime": ["crt0.S", "lds-rt.c"],
-  "headers": ["lds.h", "string.h", "g3d.h", "uart.h", "vga_text.h", "tilesprite.h", "new", "initializer_list", "utility"]
+  "headers": ["lds.h", "string.h", "g3d.h", "uart.h", "vga_text.h", "tilesprite.h", "lds_task.h", "new", "initializer_list", "utility"]
 }
