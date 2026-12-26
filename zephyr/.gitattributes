@@ -1,0 +1,2 @@
+# Zephyr reads these in WSL / Linux: keep LF
+* text=auto eol=lf

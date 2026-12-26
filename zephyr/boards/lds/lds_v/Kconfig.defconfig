@@ -1,0 +1,16 @@
+# Copyright (c) 2026 Logic Design Studio contributors
+# SPDX-License-Identifier: Apache-2.0
+
+if BOARD_LDS_V
+
+# The LDS PLIC has 32 sources (riscv,ndev), not QEMU's 1024: a smaller interrupt table
+config MAX_IRQ_PER_AGGREGATOR
+	default 32
+
+config NUM_IRQS
+	default 44
+
+config BUILD_OUTPUT_BIN
+	default n
+
+endif # BOARD_LDS_V
