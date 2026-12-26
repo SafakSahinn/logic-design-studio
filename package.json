@@ -39,6 +39,7 @@
     "test:os-machine": "node tests/os-machine/run.mjs",
     "test:sbi": "node tests/sbi/run.mjs",
     "test:profile-v": "node tests/profile-v/run.mjs",
+    "test:zephyr": "node tests/zephyr/run.mjs",
     "test:trace": "node tests/trace/run.mjs",
     "test:rv32i-web-cc": "node tests/rv32i-web-cc/run.mjs",
     "test:riscv-tests": "node tests/riscv-tests/run.mjs",

@@ -1,0 +1,13 @@
+# Copyright (c) 2026 Logic Design Studio contributors
+# SPDX-License-Identifier: Apache-2.0
+
+CONFIG_CONSOLE=y
+CONFIG_SERIAL=y
+CONFIG_UART_CONSOLE=y
+CONFIG_UART_INTERRUPT_DRIVEN=y
+CONFIG_STACK_SENTINEL=y
+# no ROM: the whole image is linked into the RAM at 0x8000_0000 and loaded there
+CONFIG_XIP=n
+# the OS machine is M-mode only, without a PMP
+CONFIG_RISCV_PMP=n
+CONFIG_SYS_CLOCK_TICKS_PER_SEC=1000

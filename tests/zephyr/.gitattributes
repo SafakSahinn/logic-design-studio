@@ -1,0 +1,3 @@
+# build.sh runs in WSL / Linux: keep LF; the ELFs are binary
+*.sh text eol=lf
+*.elf binary

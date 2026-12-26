@@ -1,0 +1,16 @@
+# Copyright (c) 2026 Logic Design Studio contributors
+# SPDX-License-Identifier: Apache-2.0
+
+identifier: lds_v
+name: Logic Design Studio OS machine, profile V
+type: mcu
+arch: riscv
+toolchain:
+  - zephyr
+ram: 16384
+supported:
+  - serial
+testing:
+  ignore_tags:
+    - net
+    - bluetooth

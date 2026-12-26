@@ -161,6 +161,11 @@ Exact requirements *(verify against the vendored version)*:
 
 ### 2.4 Zephyr, minimal *(verify)*
 
+**Status (track D3): runs on the OS machine in profile V.** Board `lds_v` in the out-of-tree board root `zephyr/`
+(`zephyr/boards/lds/lds_v/README.md`), Zephyr v4.5.1, SDK 1.0.1, RV32IM + Zicsr + Zifencei (no A, no C, no PMP),
+timebase-frequency 10 MHz; hello_world, synchronization, philosophers and the shell sample are in `tests/zephyr/elf`
+and boot in `npm run test:zephyr`. No device needed a change. The notes below were the plan.
+
 - ISA: RV32I + Zicsr + **Zifencei** (Zephyr's RISC-V arch always adds `_zicsr_zifencei`; FENCE.I must decode, as a
   no-op on a cacheless core). M, A, C optional (atomics fall back to C code with interrupt locking without A).
 - Privileged: M-mode, mstatus / mie / mip / mtvec / mepc / mcause / mtval, MRET, ECALL (Zephyr uses it for
