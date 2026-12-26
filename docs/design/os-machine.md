@@ -190,8 +190,9 @@ and U modes, Sv32 and the PMP (`RV32IMA_SU`), the PLIC's S context drives mip.SE
 (`src/soc/osMachine/sbi.ts`) is the M-mode layer: the core hands it every trap that would enter M-mode from S or U
 (`Rv32imCore.machineTrap`), so no guest M-mode code runs. Profile V's bare mode is unchanged (an M-mode RV32IM core).
 
-- **Boot** (every reset; `linuxBoot.ts`): a kernel Image goes to RAM base + its header's text_offset (0x8040_0000 on
-  RV32; either magic, "RISCV\0\0\0" or "RSC\x05", is accepted; image_size covers .bss), an ELF payload where its
+- **Boot** (every reset; `linuxBoot.ts`): a kernel Image goes to the RAM base, 0x8000_0000 (text_offset, 4 MB on RV32, is
+  the room a firmware in RAM keeps below the kernel; the built-in SBI takes none, and an RV32 kernel ignores the RAM
+  below its load address; track E3); either magic, "RISCV\0\0\0" or "RSC\x05", is accepted; image_size covers .bss), an ELF payload where its
   program headers say. The device tree (profile V's tree plus riscv,isa-base / riscv,isa-extensions
   i m a zicsr zifencei zicntr, mmu-type riscv,sv32, memory = the machine RAM, timebase-frequency = the timebase or a
   nominal 10 MHz on the instruction timebase, chosen bootargs, linux,initrd-start / end) goes at the top of RAM,

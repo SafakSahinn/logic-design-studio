@@ -118,7 +118,7 @@
   },
   "linux": {
     "kernel": "Kernel…",
-    "kernelTitle": "Load a RISC-V Linux kernel Image (RV32, built rv32ima without the C extension; it goes to RAM base + its text_offset, 0x8040_0000) or an S-mode ELF payload, and boot it: S-mode, a0 = 0, a1 = the device tree at the top of RAM",
+    "kernelTitle": "Load a RISC-V Linux kernel Image (RV32, built rv32ima without the C extension; it goes to the RAM base, 0x8000_0000) or an S-mode ELF payload, and boot it: S-mode, a0 = 0, a1 = the device tree at the top of RAM",
     "initrd": "Initramfs…",
     "initrdTitle": "An initramfs for the kernel (a newc cpio archive, gzip-compressed or not): it goes below the device tree, whose chosen node gives its range",
     "initrdClear": "Boot without the initramfs",

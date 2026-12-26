@@ -114,7 +114,7 @@ function runUntil(m: OsMachine, until: () => boolean, max = 50_000_000): number 
   const kernel = image([...sbiCall(SBI_EXT.dbcn, 2, 0x4b), ...sbiCall(SBI_EXT.srst, 0, 0, 0xf0000005), enc.loop]);
   const r = m.loadKernel(kernel);
   const b = m.bootLayout;
-  check('Linux mode: the core is RV32IMA with S / U, an Image loads at 0x8040_0000', m.core.supervisor && m.core.atomics && r.ok && m.core.pc === 0x80400000 && m.program?.entry === 0x80400000, JSON.stringify(r));
+  check('Linux mode: the core is RV32IMA with S / U, an Image loads at the RAM base (text_offset 4 MB is not added)', m.core.supervisor && m.core.atomics && r.ok && m.core.pc === 0x80000000 && m.program?.entry === 0x80000000, JSON.stringify(r));
   check('boot: S-mode, a0 = 0, a1 = the device tree, satp = 0', m.core.privilege === PRV_S && m.core.read(A0) === 0 && b !== null && m.core.read(A1) >>> 0 === b.dtbAddress && m.core.csr.satp === 0);
   check('boot: the device tree at the top of RAM, 2 MB aligned; the initramfs just below it', b !== null && b.dtbAddress === 0x80000000 + 30 * MB && b.initrd !== null && b.initrd.end <= b.dtbAddress && b.initrd.start % 4096 === 0 && b.initrd.end - b.initrd.start === initrd.length, JSON.stringify(b && { dtb: b.dtbAddress.toString(16), initrd: b.initrd }));
   const c = m.core.csr;
@@ -163,7 +163,7 @@ function runUntil(m: OsMachine, until: () => boolean, max = 50_000_000): number 
 {
   const { m } = linuxMachine(16 * MB);
   const r = m.loadKernel(new Uint8Array(100));
-  const big = m.loadKernel(image([enc.loop], { imageSize: 15 * MB }));
+  const big = m.loadKernel(image([enc.loop], { imageSize: 16 * MB - 1024 }));
   check('loadKernel: a file that is neither an Image nor an ELF; a kernel the device tree would overlap', !r.ok && 'error' in r && r.error === 'magic' && !big.ok && 'reason' in big && big.reason === 'outside', JSON.stringify([r, big]));
 }
 {
