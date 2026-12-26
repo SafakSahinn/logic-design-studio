@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MIT
  * Start-up code for the RV32I template: sets the stack, clears .bss, runs the global constructors (C++), calls
- * main(0, 0) and writes its return value to EXIT, which halts the core. */
+ * main(0, 0) and writes its return value to EXIT, which halts the core.
+ * Built for a target with Zicsr (build.json targets t and t-m, LDS-M profile T) it also points mtvec at the trap
+ * handler, when the program has one: see below. The default target (plain rv32i) assembles exactly as before. */
 
   .equ LDS_EXIT, 0xF0000010
 
@@ -8,6 +10,19 @@
   .globl _start
 _start:
   la sp, __stack_top
+
+#ifdef __riscv_zicsr
+  /* A program that defines lds_trap_handler (a 4-byte aligned function or label that ends with mret, for example
+   * void lds_trap_handler(void) __attribute__((interrupt("machine")))) gets it in mtvec, direct mode, before the
+   * constructors run. Without one the weak reference is 0 and mtvec keeps its reset value 0: a trap then halts the
+   * core (docs/design/lds-m-profile.md section 4). */
+  .weak lds_trap_handler
+  lui t0, %hi(lds_trap_handler)
+  addi t0, t0, %lo(lds_trap_handler)
+  beqz t0, 6f
+  csrw mtvec, t0
+6:
+#endif
 
   la t0, __bss_start
   la t1, __bss_end

@@ -4,7 +4,7 @@
 //
 // Downloading (about 34 MB) needs the user's agreement once, like the FPGA tools (ToolDownloadDialog). The
 // checked files are kept in Cache Storage, so later visits do not download them again.
-import type { Rv32iCompileResult, Rv32iCompilerStatus, Rv32iOptimization } from '../rv32iCompile';
+import type { Rv32iCompileResult, Rv32iCompilerStatus, Rv32iOptimization, Rv32iTarget } from '../rv32iCompile';
 import pack from './pack.json';
 import type { CompileMessage, WorkerMessage } from './protocol';
 import buildSpec from '../../../toolchain/rv32i/build.json';
@@ -44,7 +44,13 @@ export function grantWebClangConsent(): void {
 
 /** Whether the compiler is served here: reads rv32i-clang/index.json (a few hundred bytes, never the tools) */
 export async function webClangStatus(): Promise<Rv32iCompilerStatus> {
-  const base = { optimizations: ['-O0', '-O1', '-O2', '-Os'] as Rv32iOptimization[], default: buildSpec.optimization as Rv32iOptimization };
+  const targets = [buildSpec.defaultTarget, ...Object.keys(buildSpec.targets).filter((t) => t !== buildSpec.defaultTarget)] as Rv32iTarget[];
+  const base = {
+    optimizations: ['-O0', '-O1', '-O2', '-Os'] as Rv32iOptimization[],
+    default: buildSpec.optimization as Rv32iOptimization,
+    targets,
+    defaultTarget: buildSpec.defaultTarget as Rv32iTarget,
+  };
   if (!webClangSupported()) return { available: false, reason: 'no-desktop', ...base };
   try {
     const res = await fetch(new URL('index.json', baseUrl()), { cache: 'no-cache' });
@@ -79,7 +85,7 @@ function stopWorker(): void {
 
 /** Compiles in the Worker. Same result shape as the desktop app; cancel and the time limit stop the Worker. */
 export function compileWithWebClang(
-  req: { files: Record<string, string | Uint8Array>; optimization?: Rv32iOptimization; timeoutMs?: number },
+  req: { files: Record<string, string | Uint8Array>; optimization?: Rv32iOptimization; target?: Rv32iTarget; timeoutMs?: number },
   signal?: AbortSignal,
   onProgress?: (p: WebCompileProgress) => void,
 ): Promise<Rv32iCompileResult> {
@@ -135,6 +141,7 @@ export function compileWithWebClang(
       cacheName: CACHE_NAME,
       files: req.files,
       optimization: req.optimization,
+      target: req.target,
     };
     w.postMessage(msg);
   });
