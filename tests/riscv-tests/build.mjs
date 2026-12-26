@@ -1,0 +1,81 @@
+// Builds the riscv-tests ELFs of elf/ from the vendored sources (vendor/, see README.md) with clang + ld.lld: the
+// "p" environment, linked for LDS-M profile T by lds-t.ld. The ELFs are committed, so the runner (run.mjs) needs no
+// compiler; run this after changing vendor/, lds-t.ld or suites.mjs, and commit what changed.
+// clang: $LDS_CLANG, else the bundled build/llvm, else the app's lookup (electron/rv32iCompiler.cjs).
+// usage: node tests/riscv-tests/build.mjs [--check]   (--check: build to a temporary folder and compare with elf/)
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { MARCH, TESTS } from './suites.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = resolve(here, '..', '..');
+const vendor = join(here, 'vendor');
+const check = process.argv.includes('--check');
+
+function findClang() {
+  if (process.env.LDS_CLANG) return resolve(process.env.LDS_CLANG);
+  const bundled = join(root, 'build', 'llvm', 'bin', process.platform === 'win32' ? 'clang.exe' : 'clang');
+  if (existsSync(bundled)) return bundled;
+  const cc = createRequire(join(root, 'package.json'))(join(root, 'electron', 'rv32iCompiler.cjs'));
+  return cc.findClang({})?.exe ?? null;
+}
+
+const clang = findClang();
+if (!clang) {
+  console.error('no clang found (run npm run bundle:llvm, install LLVM or set LDS_CLANG)');
+  process.exit(1);
+}
+console.log(`clang: ${clang} (${spawnSync(clang, ['--version'], { encoding: 'utf8' }).stdout.split('\n')[0].trim()})`);
+
+const outDir = check ? mkdtempSync(join(tmpdir(), 'lds-riscv-tests-')) : join(here, 'elf');
+mkdirSync(outDir, { recursive: true });
+let failed = 0;
+let differ = 0;
+try {
+  for (const [suite, tests] of Object.entries(TESTS)) {
+    for (const test of tests) {
+      const name = `${suite}-p-${test}`;
+      const out = join(outDir, `${name}.elf`);
+      // Run from vendor/ with relative paths, so the ELF does not depend on where the repo is
+      const args = [
+        '--target=riscv32-unknown-elf',
+        `-march=${MARCH[suite]}`,
+        '-mabi=ilp32',
+        '-mno-relax',
+        '-nostdlib',
+        '-static',
+        '-fuse-ld=lld',
+        '-Wl,--build-id=none',
+        '-Ienv/p',
+        '-Ienv',
+        '-Iisa/macros/scalar',
+        '-T',
+        '../lds-t.ld',
+        `isa/${suite}/${test}.S`,
+        '-o',
+        out,
+      ];
+      const r = spawnSync(clang, args, { cwd: vendor, encoding: 'utf8' });
+      const log = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
+      if (r.status !== 0) {
+        failed++;
+        console.log(`FAIL ${name}\n     ${log.replace(/\n/g, '\n     ')}`);
+        continue;
+      }
+      if (check) {
+        const committed = join(here, 'elf', `${name}.elf`);
+        const same = existsSync(committed) && Buffer.compare(readFileSync(committed), readFileSync(out)) === 0;
+        if (!same) differ++;
+        console.log(`${same ? 'same' : 'DIFF'} ${name}`);
+      } else console.log(`ok   ${name}${log ? `\n     ${log.replace(/\n/g, '\n     ')}` : ''}`);
+    }
+  }
+} finally {
+  if (check) rmSync(outDir, { recursive: true, force: true });
+}
+console.log(failed ? `${failed} failed to build` : check ? (differ ? `${differ} differ from elf/` : 'elf/ is up to date') : 'all built');
+process.exitCode = failed || differ ? 1 : 0;
