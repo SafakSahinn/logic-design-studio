@@ -159,12 +159,11 @@ function compile(file: string, extra: string[] = [], target = 't-m'): ProgramIma
   return programFromElf(readElf(new Uint8Array(readFileSync(out)), { machine: EM_RISCV, littleEndian: true }));
 }
 
-/** A program for profile V: tests/profile-v's crt0.S and lds-v.ld (RAM at 0x8000_0000, exit through the finisher) */
+/** A program for profile V: toolchain/rv32i's crt0-v.S and lds-v.ld (RAM at 0x8000_0000, exit through the finisher) */
 function compileV(file: string, extra: string[] = []): ProgramImage {
-  const pv = join(root, 'tests', 'profile-v');
   const out = join(dir, `${file.replace(/\W/g, '_')}-v.elf`);
   const common = (build as { common: string[] }).common;
-  const args = [...common, '-march=rv32im_zicsr_zifencei', '-mno-relax', '-O2', ...extra, '-T', join(pv, 'lds-v.ld'), join(pv, 'crt0.S'), join(programs, file), '-o', out];
+  const args = [...common, '-march=rv32im_zicsr_zifencei', '-mno-relax', '-O2', ...extra, '-T', join(toolchain, 'lds-v.ld'), join(toolchain, 'crt0-v.S'), join(programs, file), '-o', out];
   const r = spawnSync(clang!, args, { encoding: 'utf8' });
   const log = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
   if (r.status !== 0) throw new Error(`compile ${file} failed:\n${log}`);
@@ -187,7 +186,7 @@ async function profileV(): Promise<void> {
     const pv = join(root, 'tests', 'profile-v');
     const out = join(dir, 'uart-v.elf');
     const common = (build as { common: string[] }).common;
-    const r = spawnSync(clang!, [...common, '-march=rv32im_zicsr_zifencei', '-mno-relax', '-O2', '-T', join(pv, 'lds-v.ld'), join(pv, 'crt0.S'), join(pv, 'uart.c'), '-o', out], { encoding: 'utf8' });
+    const r = spawnSync(clang!, [...common, '-march=rv32im_zicsr_zifencei', '-mno-relax', '-O2', '-T', join(toolchain, 'lds-v.ld'), join(toolchain, 'crt0-v.S'), join(pv, 'uart.c'), '-o', out], { encoding: 'utf8' });
     if (r.status !== 0) throw new Error(r.stderr);
     const image = programFromElf(readElf(new Uint8Array(readFileSync(out)), { machine: EM_RISCV, littleEndian: true }));
     const { m, out: said } = machineV(image);

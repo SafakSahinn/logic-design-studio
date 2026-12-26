@@ -30,6 +30,12 @@
     "status": {
       "label": "Durum",
       "title": "Makinenin çalışıp çalışmadığı, hızı ve neden durduğu"
+    },
+    "mode": {
+      "label": "Kip",
+      "title": "Yalnız profil V. Yalın: önceki gibi M kipinde bir RV32IM makinesi. Linux: S ve U kipli, Sv32 sanal bellekli bir RV32IMA çekirdeği ve M kipi katmanı olarak yerleşik SBI; yük (bir çekirdek Image dosyası ya da ELF) bu makine için üretilen aygıt ağacıyla S kipinde açılır (değiştirmek yeni bir makine kurar; Linux kipi en az 32 MB RAM alır)",
+      "bare": "Yalın (M kipi)",
+      "linux": "Linux (yerleşik SBI altında S kipi)"
     }
   },
   "status": {
@@ -89,7 +95,10 @@
     "machine": "Program: {{program}} · {{pending}} yazılmış bayt bekliyor",
     "machineTitle": "Yüklü program ve programın henüz okumadığı yazılmış baytlar",
     "noProgram": "yok",
-    "resize": "Boyutlandırmak için sürükleyin"
+    "resize": "Boyutlandırmak için sürükleyin",
+    "privilege": "ayrıcalık",
+    "profile": "Profil",
+    "profileTitle": "Makinenin izini ve profilini çıkarın: en sıcak işlevler, tuzak kaydı, son komutlar, dışa aktarmalar"
   },
   "editor": {
     "open": "Pencereyi aç",
@@ -106,5 +115,26 @@
     "running": "gdb bağlı ({{remote}}): çalışıyor",
     "error": "{{port}} bağlantı noktası dinlenemiyor: {{error}}",
     "badPort": "1 ile 65535 arasında bir bağlantı noktası girin"
+  },
+  "linux": {
+    "kernel": "Çekirdek…",
+    "kernelTitle": "Bir RISC-V Linux çekirdek Image dosyası (RV32, C eklentisi olmadan rv32ima derlenmiş; RAM tabanı + text_offset adresine, 0x8040_0000'a yüklenir) ya da S kipinde çalışacak bir ELF yükleyip açın: S kipi, a0 = 0, a1 = RAM'in tepesindeki aygıt ağacı",
+    "initrd": "Initramfs…",
+    "initrdTitle": "Çekirdek için bir initramfs (gzip ile sıkıştırılmış ya da sıkıştırılmamış newc cpio arşivi): aygıt ağacının altına konur, aralığını ağacın chosen düğümü verir",
+    "initrdClear": "Initramfs olmadan aç",
+    "bootargs": "bootargs",
+    "bootargsTitle": "Çekirdeğin komut satırı (aygıt ağacının chosen/bootargs özelliği); Enter uygular ve yükü yeniden açar",
+    "booted": "{{name}}: {{entry}} adresinde S kipinde açılıyor, aygıt ağacı {{dtb}} adresinde; Başlat'a basın",
+    "initrdSet": "Initramfs {{name}}: {{bytes}} bayt",
+    "initrdCleared": "Initramfs yok",
+    "notInitramfs": "Bir initramfs değil: newc cpio arşivi (070701) ya da gzip verisi bekleniyordu",
+    "initrdTooLarge": "Initramfs çekirdekle RAM'in tepesi arasına sığmıyor: daha büyük bir RAM seçin",
+    "tooLarge": "Dosya makinenin RAM'inin alabileceğinden büyük",
+    "error": {
+      "short": "Dosya bir çekirdek Image dosyası için çok kısa",
+      "magic": "Bir çekirdek Image dosyası değil (başlığında RISCV / RSC imzası yok) ve bir ELF dosyası da değil",
+      "size": "Image başlığındaki image_size dosyadan küçük",
+      "elf": "ELF dosyası bir RV32 yürütülebilir dosyası olarak okunamıyor"
+    }
   }
 }

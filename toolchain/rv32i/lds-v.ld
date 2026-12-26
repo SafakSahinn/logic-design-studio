@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT
  * Profile V (docs/design/profile-v-devices.md): everything in RAM at 0x8000_0000 (1 MB for the tests), the stack at
- * its top. Used by tests/profile-v with crt0.S. */
+ * its top. The build target `v` (build.json) with crt0-v.S; tests/profile-v and tests/os-machine use it too. */
 OUTPUT_ARCH(riscv)
 ENTRY(_start)
 

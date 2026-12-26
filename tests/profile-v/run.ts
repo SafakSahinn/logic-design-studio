@@ -1,7 +1,7 @@
 // Profile V devices (src/soc/profileV, src/soc/uart16550, the PLIC of src/soc/rv32im/plic.ts): the PLIC's
 // priorities, threshold, claim / complete and context routing (and its pre-phase-D behaviour), the 16550's
 // registers, FIFO, interrupts and terminal session, the test finisher, the device set, the DTS text and a DTB
-// round trip, and a C program built for profile V (lds-v.ld, crt0.S, uart.c) on Rv32imCore over the device set:
+// round trip, and a C program built for profile V (toolchain/rv32i's lds-v.ld and crt0-v.S, uart.c) on Rv32imCore over the device set:
 // it prints through the 16550, takes UART RX interrupts through the PLIC and exits through the finisher.
 // argv[2]: the repository root. Exits with code 1 on any failure; the C part prints SKIP when no clang is found.
 import { spawnSync } from 'node:child_process';
@@ -545,7 +545,7 @@ function cProgram(): void {
     ] as const) {
       check(`C program on profile V (${opt}, EXIT_CODE ${exitCode}): 16550 output, UART RX interrupt through the PLIC, finisher`, () => {
         const out = join(dir, `uart${opt}-${exitCode}.elf`);
-        const args = [...build.common, '-march=rv32im_zicsr_zifencei', '-mno-relax', opt, `-DEXIT_CODE=${exitCode}`, '-T', join(here, 'lds-v.ld'), join(here, 'crt0.S'), join(here, 'uart.c'), '-o', out];
+        const args = [...build.common, '-march=rv32im_zicsr_zifencei', '-mno-relax', opt, `-DEXIT_CODE=${exitCode}`, '-T', join(root, 'toolchain', 'rv32i', 'lds-v.ld'), join(root, 'toolchain', 'rv32i', 'crt0-v.S'), join(here, 'uart.c'), '-o', out];
         const r = spawnSync(clang, args, { encoding: 'utf8' });
         const log = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
         if (r.status !== 0) throw new Error(`compile failed:\n${log}`);

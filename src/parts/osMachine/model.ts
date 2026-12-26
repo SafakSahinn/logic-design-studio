@@ -1,5 +1,6 @@
-// The OS machine part's state (comp.state.part, JSON-safe): the memory map profile, the ROM and RAM sizes and the
-// timebase of MTIME. The machine itself (core, memories, devices, the loaded program, the terminal) lives in the
+// The OS machine part's state (comp.state.part, JSON-safe): the memory map profile, the ROM and RAM sizes, the
+// timebase of MTIME, and profile V's mode (bare M-mode, or Linux: S / U modes, Sv32 and the built-in SBI) with the
+// Linux mode's bootargs. The machine itself (core, memories, devices, the loaded program, the terminal) lives in the
 // run-time object of runtime.ts, keyed by the component id. Geometry of the body.
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { partName } from '../registry';
@@ -19,16 +20,27 @@ export const SCREEN_ROWS = 24;
 const KB = 1024;
 const MB = 1024 * KB;
 export const ROM_SIZES: readonly number[] = [64 * KB, 128 * KB, 256 * KB, 512 * KB, 1 * MB];
-export const RAM_SIZES: readonly number[] = [64 * KB, 256 * KB, 1 * MB, 4 * MB, 16 * MB, 64 * MB];
+export const RAM_SIZES: readonly number[] = [64 * KB, 256 * KB, 1 * MB, 4 * MB, 16 * MB, 32 * MB, 64 * MB];
 /** Memory map profiles: T (the template's map, ROM + RAM), V (QEMU virt-like, RAM only) */
 export const PROFILES: readonly string[] = ['T', 'V'];
 /** The RAM a profile starts with (profile V's programs are wholly in RAM, their stack at its top: lds-v.ld wants 1 MB) */
 export const defaultRam = (profile: string): number => (profile === 'V' ? 16 * MB : 64 * KB);
+/** Profile V's modes: bare (M-mode, as before) and linux (S / U modes, Sv32, the A extension, the built-in SBI) */
+export const MODES: readonly string[] = ['bare', 'linux'];
+/** The RAM the Linux mode wants at least (a kernel and a busybox initramfs) */
+export const LINUX_MIN_RAM = 32 * MB;
+export const DEFAULT_BOOTARGS = 'console=ttyS0 earlycon=sbi';
+/** The longest bootargs line kept */
+export const BOOTARGS_MAX = 1024;
 /** MTIME's rate: 0 counts instructions, the others are real time */
 export const TIMEBASES: readonly number[] = [0, 10_000, 100_000, 1_000_000, 10_000_000];
 
 /** The command the window applies through the part's "machine" row */
-export type MachineCommand = { op: 'timebase'; hz: number };
+export type MachineCommand =
+  | { op: 'timebase'; hz: number }
+  | { op: 'mode'; mode: string }
+  | { op: 'ram'; bytes: number }
+  | { op: 'bootargs'; text: string };
 
 export interface OsMachinePartState {
   /** Memory map profile ('T' or 'V') */
@@ -37,6 +49,10 @@ export interface OsMachinePartState {
   ramBytes: number;
   /** 0: instruction cycles; else Hz */
   timebaseHz: number;
+  /** Profile V's mode ('bare' or 'linux'; profile T is always bare) */
+  mode: string;
+  /** chosen/bootargs of the Linux mode's device tree */
+  bootargs: string;
 }
 
 const pick = (v: unknown, list: readonly number[], fallback: number): number => (typeof v === 'number' && list.includes(v) ? v : fallback);
@@ -49,7 +65,18 @@ export function machineState(comp: CircuitComponentInstance): OsMachinePartState
     romBytes: pick(s?.romBytes, ROM_SIZES, 64 * KB),
     ramBytes: pick(s?.ramBytes, RAM_SIZES, defaultRam(profile)),
     timebaseHz: pick(s?.timebaseHz, TIMEBASES, 0),
+    mode: profile === 'V' && s?.mode === 'linux' ? 'linux' : 'bare',
+    bootargs: typeof s?.bootargs === 'string' ? s.bootargs.slice(0, BOOTARGS_MAX) : DEFAULT_BOOTARGS,
   };
+}
+
+/** The machine runs in the Linux mode */
+export const isLinux = (s: OsMachinePartState): boolean => s.profile === 'V' && s.mode === 'linux';
+
+/** The state patch for a new mode: the Linux mode takes at least LINUX_MIN_RAM */
+export function modePatch(s: OsMachinePartState, mode: string): Partial<OsMachinePartState> | null {
+  if (!MODES.includes(mode) || s.profile !== 'V') return null;
+  return mode === 'linux' && s.ramBytes < LINUX_MIN_RAM ? { mode, ramBytes: LINUX_MIN_RAM } : { mode };
 }
 
 export function withMachineState(comp: CircuitComponentInstance, patch: Partial<OsMachinePartState>): CircuitComponentInstance {

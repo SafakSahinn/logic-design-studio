@@ -6,7 +6,7 @@
 // overruns it), and its character timeout counts instructions. The finisher ends the program (pass: code 0, fail:
 // its code) or reboots the machine.
 import { buildProfileV, PROFILE_V_MAX_RAM, PROFILE_V_RAM_BASE } from '../profileV';
-import type { Uart16550 } from '../uart16550/uart16550';
+import { UART_LCR_DLAB, UART_REG, type Uart16550 } from '../uart16550/uart16550';
 import type { OsMachineContext, OsProfile } from './device';
 
 const MB = 1024 * 1024;
@@ -24,7 +24,7 @@ export const PROFILE_V: OsProfile = {
   rom: null,
   ram: { base: PROFILE_V_RAM_BASE, defaultBytes: 16 * MB, maxBytes: PROFILE_V_MAX_RAM, writable: true },
   build(ctx, timebase) {
-    // bootargs and the MMU type only matter to a device tree; the machine is M-mode only for now
+    // bootargs, the ISA and the MMU type only matter to a device tree (the Linux mode makes its own: linuxBoot.ts)
     const v = buildProfileV('os', { ram: false, timebase, mmuType: '', isa: 'rv32im' });
     v.uart.host = { transmit: (byte) => ctx.output(byte) };
     v.finisher.onFinish = (e) => {
@@ -40,6 +40,13 @@ export const PROFILE_V: OsProfile = {
       poll(executed) {
         if (executed > 0) v.uart.advance(executed);
         feed(ctx, v.uart);
+      },
+      consoleIn() {
+        // the receiver's buffer, as OpenSBI's 8250 getc reads it (LSR.DR, then RBR), while the divisor latch is off
+        if (v.uart.rxCount === 0 || (v.uart.readRegister(UART_REG.LCR, true) & UART_LCR_DLAB) !== 0) return -1;
+        const b = v.uart.readRegister(UART_REG.RBR);
+        feed(ctx, v.uart);
+        return b;
       },
     };
   },

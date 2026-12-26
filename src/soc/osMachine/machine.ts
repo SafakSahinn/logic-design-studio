@@ -7,13 +7,22 @@
 //
 // Timebase: 0 = instruction cycles (MTIME + 1 per instruction, the core counts, as profile T on the template: a run is
 // deterministic), otherwise a rate in Hz: the owner sets MTIME from real time (setRealTime) between batches.
+//
+// Linux mode (v4 phase E, track E1; profile V only): the core is RV32IMA with M, S and U modes (RV32IMA_SU), the
+// PLIC's S context drives mip.SEIP, and the built-in SBI (sbi.ts) is the M-mode layer. Every reset boots the loaded
+// payload (a kernel Image or an ELF) in S-mode with a device tree made for this machine (linuxBoot.ts) at the top of
+// the RAM and the initramfs, if one is set, below it: a0 = 0 (the hart id), a1 = the device tree's address.
 import { BYTE_ACCESS, HALF_WORD_ACCESS, READ_TRANSACTION, SocBusError, SocTransaction, WRITE_TRANSACTION } from '../bus/transaction';
-import { Rv32imCore, type RunResult } from '../rv32im/cpu';
+import { Rv32imCore, RV32IMA_SU, type RunResult } from '../rv32im/cpu';
 import type { Rv32imClint } from '../rv32im/clint';
 import { MAX_IRQS, type Rv32imPlic } from '../rv32im/plic';
 import type { ProgramImage } from '../program';
 import type { OsDevice, OsMachineContext, OsProfile } from './device';
 import { PROFILE_T } from './profileT';
+import { BuiltinSbi } from './sbi';
+import { LINUX_DEFAULT_BOOTARGS, isElf, linuxBootLayout, linuxImageProgram, parseLinuxImage, type LinuxBootLayout, type LinuxImageError } from './linuxBoot';
+import { EM_RISCV, readElf } from '../elf/reader';
+import { programFromElf } from '../program';
 
 export interface OsMachineOptions {
   profile?: OsProfile;
@@ -24,9 +33,19 @@ export interface OsMachineOptions {
   timebaseHz?: number;
   /** Typed bytes kept at most (older ones are dropped) */
   inputLimit?: number;
+  /** Linux mode: S / U modes, Sv32, the A extension and the built-in SBI; the payload boots in S-mode (profile V) */
+  linux?: boolean;
 }
 
 export type OsLoadResult = { ok: true; bytes: number } | { ok: false; address: number; reason: 'outside' | 'empty' };
+
+/** What the Linux mode boots with besides the payload */
+export interface OsBootConfig {
+  /** chosen/bootargs */
+  bootargs: string;
+  /** An initramfs (cpio, gzip-compressed or not), null for none */
+  initrd: Uint8Array | null;
+}
 
 const PAGE = 4096;
 const roundUp = (n: number) => Math.ceil(n / PAGE) * PAGE;
@@ -60,6 +79,13 @@ export class OsMachine implements OsMachineContext {
   readonly rom: FlatMemory | null;
   readonly ram: FlatMemory;
   readonly devices: readonly OsDevice[];
+  /** The built-in SBI of the Linux mode, null otherwise */
+  readonly sbi: BuiltinSbi | null;
+  /** The Linux mode's boot configuration (applies at the next load / reset) */
+  boot: OsBootConfig = { bootargs: LINUX_DEFAULT_BOOTARGS, initrd: null };
+  /** Where the last boot put the device tree and the initramfs (Linux mode with a payload), else null */
+  bootLayout: LinuxBootLayout | null = null;
+  private readonly consoleIn: (() => number) | null;
   /** Devices with an interrupt line */
   private readonly irqDevices: readonly OsDevice[];
   private readonly devBase: Uint32Array;
@@ -86,6 +112,7 @@ export class OsMachine implements OsMachineContext {
 
   constructor(options: OsMachineOptions = {}) {
     const profile = options.profile ?? PROFILE_T;
+    if (options.linux && profile.id !== 'V') throw new RangeError('The Linux mode needs profile V');
     this.profile = profile;
     this.rom = profile.rom ? new FlatMemory(profile.rom.base, clampSize(options.romBytes, PAGE, profile.rom.maxBytes, profile.rom.defaultBytes), profile.rom.writable) : null;
     this.ram = new FlatMemory(profile.ram.base, clampSize(options.ramBytes, PAGE, profile.ram.maxBytes, profile.ram.defaultBytes), profile.ram.writable);
@@ -96,18 +123,31 @@ export class OsMachine implements OsMachineContext {
     this.timer = map.timer;
     this.plic = map.plic;
     this.poll = map.poll ?? null;
+    this.consoleIn = map.consoleIn ?? null;
     this.devices = map.devices;
     this.resetVector = map.resetVector >>> 0;
     this.irqDevices = map.devices.filter((d) => d.irqSource !== undefined && d.irqLevel);
     this.devBase = Uint32Array.from(map.devices, (d) => d.startAddress() >>> 0);
     this.devSize = Uint32Array.from(map.devices, (d) => d.sizeInBytes() >>> 0);
-    this.core = new Rv32imCore({ transact: (t) => this.transact(t), master: () => 'cpu' });
+    this.core = new Rv32imCore({ transact: (t) => this.transact(t), master: () => 'cpu' }, options.linux ? RV32IMA_SU : {});
     this.core.attachTimer(this.timer);
     this.core.resetVector = this.resetVector;
-    // a device that drives its PLIC source itself (plic.setSource) reaches MEIP this way
-    this.plic.onOutputs = (meip) => {
+    // a device that drives its PLIC source itself (plic.setSource) reaches MEIP / SEIP this way
+    this.plic.onOutputs = (meip, seip) => {
       this.core.csr.meip = meip;
+      this.core.csr.seip = seip;
     };
+    this.sbi = options.linux
+      ? new BuiltinSbi({
+          core: this.core,
+          timer: this.timer,
+          transact: (t) => this.transact(t),
+          output: (b) => this.output(b),
+          getc: () => this.consoleGetc(),
+          exit: (code) => this.exit(code),
+          reboot: () => this.reboot(),
+        })
+      : null;
     this.reset();
   }
 
@@ -185,6 +225,7 @@ export class OsMachine implements OsMachineContext {
       this.plic.updateIrqs(levels);
     }
     this.core.csr.meip = this.plic.interruptPending;
+    this.core.csr.seip = this.plic.seip;
   }
 
   /** updateIrqs() only when a line changed since the last time (a device polled in a loop costs no PLIC update) */
@@ -228,6 +269,16 @@ export class OsMachine implements OsMachineContext {
     this.core.runState = 'stopped';
   }
 
+  /** The SBI console's input: a byte the profile's console device has received (the oldest), else a typed one */
+  private consoleGetc(): number {
+    const d = this.consoleIn?.() ?? -1;
+    if (d >= 0) {
+      this.updateIrqs();
+      return d;
+    }
+    return this.takeInput();
+  }
+
   /** Bytes typed into the console (oldest dropped past the input limit) */
   type(bytes: readonly number[]): void {
     for (const b of bytes) this.input.push(b & 0xff);
@@ -258,6 +309,8 @@ export class OsMachine implements OsMachineContext {
       const end = ch.address + ch.data.length + ch.zeroFill;
       if (!this.regionOf(ch.address, end)) return { ok: false, address: ch.address >>> 0, reason: 'outside' };
     }
+    // the Linux mode: the device tree and the initramfs must fit above the payload
+    if (this.sbi && !this.layoutFor(image)) return { ok: false, address: (this.ram.base + this.ram.size) >>> 0, reason: 'outside' };
     this.program = image;
     this.core.breakpoints.clear();
     this.core.entryPoint = image.entry >>> 0;
@@ -265,6 +318,44 @@ export class OsMachine implements OsMachineContext {
     let bytes = 0;
     for (const ch of image.chunks) bytes += ch.data.length + ch.zeroFill;
     return { ok: true, bytes };
+  }
+
+  /**
+   * Linux mode: loads a kernel Image (its header says where) or an ELF payload; the error names what was wrong with
+   * the file ('elf' when it is not a RISC-V ELF either)
+   */
+  loadKernel(bytes: Uint8Array): OsLoadResult | { ok: false; error: LinuxImageError | 'elf' } {
+    if (isElf(bytes)) {
+      let image: ProgramImage;
+      try {
+        image = programFromElf(readElf(bytes, { machine: EM_RISCV, littleEndian: true }));
+      } catch {
+        return { ok: false, error: 'elf' };
+      }
+      return this.load(image);
+    }
+    const h = parseLinuxImage(bytes);
+    if (!h.ok) return { ok: false, error: h.error };
+    return this.load(linuxImageProgram(bytes, h.header, this.ram.base));
+  }
+
+  /** Sets the Linux mode's bootargs / initramfs; a loaded payload boots with them now (reset). False: they do not fit */
+  setBoot(config: Partial<OsBootConfig>): boolean {
+    const next = { ...this.boot, ...config };
+    const prev = this.boot;
+    this.boot = next;
+    if (this.program && this.sbi && !this.layoutFor(this.program)) {
+      this.boot = prev;
+      return false;
+    }
+    if (this.program) this.reset();
+    return true;
+  }
+
+  private layoutFor(image: ProgramImage): LinuxBootLayout | null {
+    let end = this.ram.base;
+    for (const ch of image.chunks) end = Math.max(end, ch.address + ch.data.length + ch.zeroFill);
+    return linuxBootLayout({ ramBase: this.ram.base, ramBytes: this.ram.size, payloadEnd: end, timebaseHz: this.timebase, bootargs: this.boot.bootargs, initrd: this.boot.initrd });
   }
 
   /** Forgets the program: the memories are cleared and the core starts at the reset vector */
@@ -289,10 +380,17 @@ export class OsMachine implements OsMachineContext {
       m.u8.set(ch.data, o);
       m.u8.fill(0, o + ch.data.length, o + ch.data.length + ch.zeroFill);
     }
+    const b = this.bootLayout;
+    if (b) {
+      this.ram.u8.set(b.dtb, b.dtbAddress - this.ram.base);
+      if (b.initrd && this.boot.initrd) this.ram.u8.set(this.boot.initrd, b.initrd.start - this.ram.base);
+    }
   }
 
   /** Power-on reset: memories hold the program again, the core, the timer, the PLIC and the devices start over */
   reset(): void {
+    // the Linux mode's device tree follows the machine as it is now (the timebase, the bootargs)
+    this.bootLayout = this.sbi && this.program ? this.layoutFor(this.program) : null;
     this.writeImage();
     this.timer.reset();
     this.plic.reset();
@@ -303,6 +401,7 @@ export class OsMachine implements OsMachineContext {
     this.input = [];
     this.inputHead = 0;
     this.core.reset();
+    if (this.sbi && this.bootLayout) this.sbi.boot(this.core.pc, this.bootLayout.dtbAddress);
     this.updateIrqs();
   }
 

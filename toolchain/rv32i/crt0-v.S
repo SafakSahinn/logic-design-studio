@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT
- * Start-up code for profile V (tests/profile-v): sets the stack and mtvec, clears .bss, calls main(), and ends at the
+ * Start-up code for profile V (build target `v`, with lds-v.ld; M-mode, the OS machine's profile V without the Linux mode): sets the stack and mtvec, clears .bss, calls main(), and ends at the
  * test finisher: 0x5555 (pass) for a return value of 0, else (value << 16) | 0x3333 (fail with that code).
  * Traps go to trap_entry, which saves the caller-saved registers and calls void trap_c(unsigned mcause). */
 
@@ -23,7 +23,9 @@ _start:
   call main
 
   .globl _exit
+  .globl exit
 _exit:
+exit:
   li t0, FINISHER
   li t1, 0x5555
   beqz a0, 3f

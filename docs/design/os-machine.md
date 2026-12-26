@@ -121,7 +121,7 @@ input queue into its receiver while it has room (so typing ahead never overruns 
 are lost by a reboot, as on hardware) and advances its character timeout by the instructions run. The machine keeps
 its own console queue for both profiles (the window, the tests and the GDB target type into `OsMachine.type()`), so
 track D2's `UartTerminalSession`, which reads the app-wide terminal inbox, is not used here. Programs are linked at
-0x8000_0000: `tests/profile-v/lds-v.ld` and `crt0.S` (1 MB of RAM, the stack at its top) are the minimal runtime until
+0x8000_0000: `toolchain/rv32i/lds-v.ld` and `crt0-v.S` (build target `v`) (1 MB of RAM, the stack at its top) are the minimal runtime until
 the toolchain gets a `v` target (lds-m-profile.md §8). The machine is M-mode only: mip.SEIP (the PLIC's context 1)
 waits for track D1's CSR change, and no device tree is passed in a1 yet.
 
@@ -182,3 +182,31 @@ the window, the registers and the GDB bytes over messages).
   (speed.c) with slices of 15 ms at duty 0.8 on an otherwise idle computer, against 21 - 22 headless; with other test
   suites running beside it, 8 - 9 MIPS. The rests are what keep the page responsive; a dedicated worker per machine
   would give the full speed (section 5).
+
+## 8. The Linux mode (v4 phase E, track E1)
+
+Profile V has a second mode (`OsMachineOptions.linux`, the part's **Mode** attribute): the core is RV32IMA with M, S
+and U modes, Sv32 and the PMP (`RV32IMA_SU`), the PLIC's S context drives mip.SEIP, and the built-in SBI
+(`src/soc/osMachine/sbi.ts`) is the M-mode layer: the core hands it every trap that would enter M-mode from S or U
+(`Rv32imCore.machineTrap`), so no guest M-mode code runs. Profile V's bare mode is unchanged (an M-mode RV32IM core).
+
+- **Boot** (every reset; `linuxBoot.ts`): a kernel Image goes to RAM base + its header's text_offset (0x8040_0000 on
+  RV32; either magic, "RISCV\0\0\0" or "RSC\x05", is accepted; image_size covers .bss), an ELF payload where its
+  program headers say. The device tree (profile V's tree plus riscv,isa-base / riscv,isa-extensions
+  i m a zicsr zifencei zicntr, mmu-type riscv,sv32, memory = the machine RAM, timebase-frequency = the timebase or a
+  nominal 10 MHz on the instruction timebase, chosen bootargs, linux,initrd-start / end) goes at the top of RAM,
+  aligned down to 2 MB (4 KB when that would reach the payload); the initramfs right below it, 4 KB aligned. The
+  hart starts in S-mode at the entry with a0 = 0, a1 = the device tree, satp = 0. Before that the firmware opens the
+  PMP (pmpaddr0 = all ones, pmpcfg0 = 0x1f), sets mcounteren = scounteren = 7, medeleg = 0xB109 (instruction
+  misaligned, breakpoint, U ecall, the page faults) and mideleg = 0x222, as OpenSBI does.
+- **SBI v2.0**: Base (impl id 0x4C4453 "LDS", version 1), TIME (M timer interrupt forwarded as STIP), IPI (SSIP), RFENCE
+  (TLB flush; no H fences), HSM (hart 0 only), SRST (shutdown: exit code 0, 1 for reason "system failure", n for
+  vendor reason 0xF000_0000 + n; cold / warm reboot), DBCN, the legacy extensions 0x00 - 0x08. Console output goes to
+  the machine's terminal, input comes from the 16550's receiver, then the typed bytes.
+- **M-mode emulation**: misaligned loads and stores from S / U, byte by byte through the trapping mode's translation;
+  any other trap is redirected to S as if delegated, unless stvec = 0 (the machine halts then).
+- **Window**: the profile V row (mode, RAM 32 / 64 MB), Kernel… (Image or ELF), Initramfs…, bootargs, and the Profile
+  button (src/trace's window on the machine's core), the privilege and the S CSRs in the registers view.
+- Tests: `test:sbi` (an S-mode mini kernel in C: tests/sbi/programs). Speed with Sv32 on, headless: 3 - 7 MIPS on a
+  stride over 1024 pages (93% TLB misses) and about 5 MIPS when it hits the TLB, against 10 - 11 MIPS for the bare
+  machine on speed.c, measured with other suites running beside it.

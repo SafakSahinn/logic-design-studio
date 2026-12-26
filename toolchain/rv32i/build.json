@@ -35,6 +35,12 @@
       "flags": ["-march=rv32im_zicsr_zifencei"],
       "runtime": ["crt0.S", "lds-rt.c", "freertos/tasks.c", "freertos/queue.c", "freertos/list.c", "freertos/timers.c", "freertos/portable/MemMang/heap_4.c", "freertos/portable/GCC/RISC-V/port.c", "freertos/portable/GCC/RISC-V/portASM.S", "freertos/lds/lds_freertos.c"],
       "includes": ["freertos/lds", "freertos/include", "freertos/portable/GCC/RISC-V", "freertos/portable/GCC/RISC-V/chip_specific_extensions/RISCV_MTIME_CLINT_no_extensions"]
+    },
+    "v": {
+      "comment": "Profile V (QEMU virt-like, the OS machine): RV32IMA + Zicsr + Zifencei, everything in RAM at 0x8000_0000 (lds-v.ld, 1 MB, the stack at its top), crt0-v.S (M-mode: mtvec, .bss, exit through the test finisher at 0x0010_0000). The devices are profile V's (16550 UART at 0x1000_0000), not lds.h's",
+      "flags": ["-march=rv32ima_zicsr_zifencei"],
+      "linkerScript": "lds-v.ld",
+      "runtime": ["crt0-v.S", "lds-rt.c"]
     }
   },
   "defaultTarget": "rv32i",

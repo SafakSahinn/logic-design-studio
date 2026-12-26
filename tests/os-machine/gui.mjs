@@ -5,11 +5,12 @@
 // and on the body's screen; a line typed into the input line is answered; the status line gives the exit code; the
 // registers show the end. Then speed.c runs for 4 s and the window's speed readout is reported. The page must log no
 // exception. Then the second part, a profile-V machine, runs tests/profile-v/uart.c: the 16550 greets, a typed line
-// reaches it through the RX interrupt and the finisher ends it with code 0. Prints what it saw as JSON; screenshots go to OUT_DIR
+// reaches it through the RX interrupt and the finisher ends it with code 0. Then the same part in the Linux mode boots
+// tests/sbi's S-mode kernel, which ends through SBI SRST with code 0, and the Profile button opens the trace window. Prints what it saw as JSON; screenshots go to OUT_DIR
 // (default: %TEMP%/lds-os-machine-gui).
 //   node tests/os-machine/gui.mjs [--port=9471]
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -52,8 +53,15 @@ if (sr.status !== 0) throw new Error(sr.stderr);
 const pv = join(ROOT, 'tests', 'profile-v');
 const uartElf = join(work, 'uart-v.elf');
 const common = cc.readBuild(join(ROOT, 'toolchain', 'rv32i')).common;
-const ur = spawnSync(clang, [...common, '-march=rv32im_zicsr_zifencei', '-mno-relax', '-O2', '-T', join(pv, 'lds-v.ld'), join(pv, 'crt0.S'), join(pv, 'uart.c'), '-o', uartElf], { encoding: 'utf8' });
+const ur = spawnSync(clang, [...common, '-march=rv32im_zicsr_zifencei', '-mno-relax', '-O2', '-T', join(ROOT, 'toolchain', 'rv32i', 'lds-v.ld'), join(ROOT, 'toolchain', 'rv32i', 'crt0-v.S'), join(pv, 'uart.c'), '-o', uartElf], { encoding: 'utf8' });
 if (ur.status !== 0) throw new Error(ur.stderr);
+// tests/sbi's S-mode mini kernel for the Linux mode
+const skElf = join(work, 'skernel.elf');
+const sk = spawnSync(clang, [...common, '-march=rv32ima_zicsr_zifencei', '-O2', '-T', join(ROOT, 'toolchain', 'rv32i', 'lds-v.ld'), join(ROOT, 'tests', 'sbi', 'programs', 'skernel_start.S'), join(ROOT, 'tests', 'sbi', 'programs', 'skernel.c'), '-o', skElf], { encoding: 'utf8' });
+if (sk.status !== 0) throw new Error(sk.stderr);
+// a stand-in initramfs (the kernel only finds its range in the device tree)
+const initrdFile = join(work, 'initrd.cpio');
+writeFileSync(initrdFile, '070701' + '0'.repeat(100));
 
 const profile = mkdtempSync(join(tmpdir(), 'lds-os-machine-profile-'));
 const env = { ...process.env };
@@ -173,6 +181,35 @@ try {
   out.statusV = await wait(`(()=>{const s=document.querySelector('${W} [data-os-machine="status"]')?.textContent; return s && s.startsWith('The program ended') ? s : null})()`, 5000);
   expect('exitV', out.statusV === 'The program ended with exit code 0');
   await shot('os-machine-profile-v.png');
+
+  // the Linux mode: the mode box, the kernel button, the bootargs field; tests/sbi's S-mode kernel boots under the
+  // built-in SBI and shuts down through SRST; the Profile button opens the trace window
+  await ev(`(()=>{const el=document.querySelector('${W} [data-os-machine="mode"]'); const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set; set.call(el,'linux'); el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  expect('linuxRow', await wait(`!!document.querySelector('${W} [data-os-machine="kernel"]') && document.querySelector('${W} [data-os-machine="bootargs"]')?.value === 'console=ttyS0 earlycon=sbi'`, 5000));
+  out.ramLinux = await ev(`document.querySelector('${W} [data-os-machine="ram"]')?.value`);
+  expect('ramLinux', out.ramLinux === String(32 * 1024 * 1024));
+  // the bootargs the kernel looks for (Enter applies them) and the initramfs
+  await ev(`(()=>{const el=document.querySelector('${W} [data-os-machine="bootargs"]'); const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(el,'console=hvc0 skernel-test'); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));})()`);
+  expect('bootargs', await wait(`document.querySelector('${W} [data-os-machine="bootargs"]')?.value === 'console=hvc0 skernel-test'`, 3000));
+  const doc3 = await send('DOM.getDocument', { depth: 1 });
+  const iin = await send('DOM.querySelector', { nodeId: doc3.result.root.nodeId, selector: `${W} [data-os-machine="initrd-input"]` });
+  await send('DOM.setFileInputFiles', { nodeId: iin.result.nodeId, files: [initrdFile] });
+  out.noticeInitrd = await wait(`document.querySelector('${W} [data-os-machine="notice"]')?.textContent?.startsWith('Initramfs') ? document.querySelector('${W} [data-os-machine="notice"]').textContent : null`, 5000);
+  expect('initrd', out.noticeInitrd === 'Initramfs initrd.cpio: 106 bytes');
+  const kin = await send('DOM.querySelector', { nodeId: doc3.result.root.nodeId, selector: `${W} [data-os-machine="kernel-input"]` });
+  await send('DOM.setFileInputFiles', { nodeId: kin.result.nodeId, files: [skElf] });
+  out.noticeLinux = await wait(`document.querySelector('${W} [data-os-machine="notice"]')?.textContent?.startsWith('skernel.elf') ? document.querySelector('${W} [data-os-machine="notice"]').textContent : null`, 5000);
+  expect('bootedLinux', /^skernel\.elf: booting in S-mode at 0x80000000, device tree at 0x81E00000; press Start$/.test(out.noticeLinux ?? ''));
+  await ev(`document.querySelector('${W} [data-os-machine="input"]').focus()`);
+  await send('Input.insertText', { text: 'hi!' });
+  await ev(`document.querySelector('${W} [data-os-machine="input"]').form.requestSubmit()`);
+  await ev(`document.querySelector('${W} [data-os-machine="toggle"]').click()`);
+  out.statusLinux = await wait(`(()=>{const s=document.querySelector('${W} [data-os-machine="status"]')?.textContent; return s && s.startsWith('The program ended') ? s : null})()`, 10000);
+  out.screenLinux = (await ev(screenV)).slice(-200);
+  expect('linuxKernel', out.statusLinux === 'The program ended with exit code 0' && out.screenLinux.includes('failures 0x00000000'));
+  await ev(`document.querySelector('${W} [data-os-machine="profile"]').click()`);
+  expect('profileOpens', await wait(`!!document.querySelector('[data-trace="export-trace"]')`, 5000));
+  await shot('os-machine-linux.png');
   out.logs = logs.filter((l) => l.startsWith('EXC') || l.startsWith('error'));
   expect('noErrors', out.logs.length === 0);
   c.close();

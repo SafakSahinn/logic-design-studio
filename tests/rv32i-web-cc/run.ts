@@ -91,7 +91,7 @@ if (!existsSync(join(packDir, 'index.json'))) {
   ];
   for (const [name, files] of BAD) check(`request: ${name}`, (await web({ files: files as Record<string, string> })).error?.kind === 'bad-request');
   check('request: unknown optimization', (await web({ files: { 'a.c': '' }, optimization: '-O3' })).error?.kind === 'bad-request');
-  check('request: unknown target', (await web({ files: { 'a.c': '' }, target: 'v' })).error?.kind === 'bad-request');
+  check('request: unknown target', (await web({ files: { 'a.c': '' }, target: 'no-such-target' })).error?.kind === 'bad-request');
   check('request: an inherited name as target', (await web({ files: { 'a.c': '' }, target: 'constructor' })).error?.kind === 'bad-request');
 
   // --- 3. web vs desktop ---
@@ -117,6 +117,7 @@ if (!existsSync(join(packDir, 'index.json'))) {
       { name: 'hello.c -Os', files: { 'main.c': readFileSync(join(programs, 'hello.c'), 'utf8') }, optimization: '-Os' },
       { name: 'trap.c target t', files: { 'main.c': readFileSync(join(programs, 'trap.c'), 'utf8') }, target: 't' },
       { name: 'muldiv.c target t-m', files: { 'main.c': readFileSync(join(programs, 'muldiv.c'), 'utf8') }, target: 't-m' },
+      { name: 'profile V uart.c target v', files: { 'main.c': readFileSync(join(root, 'tests', 'profile-v', 'uart.c'), 'utf8') }, target: 'v' },
       { name: 'trap.c on the default target', files: { 'main.c': readFileSync(join(programs, 'trap.c'), 'utf8') } },
       { name: 'snake', files: { 'main.c': sample('snake.ts') } },
       { name: 'falling blocks', files: { 'main.c': sample('blocks.ts') } },

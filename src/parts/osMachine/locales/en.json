@@ -30,6 +30,12 @@
     "status": {
       "label": "Status",
       "title": "Whether the machine runs, its speed, and why it stopped"
+    },
+    "mode": {
+      "label": "Mode",
+      "title": "Profile V only. Bare: an M-mode RV32IM machine, as before. Linux: an RV32IMA core with S and U modes, Sv32 virtual memory and the built-in SBI as its M-mode layer; the payload (a kernel Image or an ELF) boots in S-mode with a device tree made for this machine (a change builds a new machine; the Linux mode takes at least 32 MB of RAM)",
+      "bare": "Bare (M-mode)",
+      "linux": "Linux (S-mode under the built-in SBI)"
     }
   },
   "status": {
@@ -89,7 +95,10 @@
     "machine": "Program: {{program}} · {{pending}} typed bytes waiting",
     "machineTitle": "The loaded program and the bytes typed that the program has not read yet",
     "noProgram": "none",
-    "resize": "Drag to resize"
+    "resize": "Drag to resize",
+    "privilege": "privilege",
+    "profile": "Profile",
+    "profileTitle": "Trace and profile the machine: the hottest functions, the trap log, the last instructions, exports"
   },
   "editor": {
     "open": "Open window",
@@ -106,5 +115,26 @@
     "running": "gdb connected ({{remote}}): running",
     "error": "Cannot listen on port {{port}}: {{error}}",
     "badPort": "Enter a port from 1 to 65535"
+  },
+  "linux": {
+    "kernel": "Kernel…",
+    "kernelTitle": "Load a RISC-V Linux kernel Image (RV32, built rv32ima without the C extension; it goes to RAM base + its text_offset, 0x8040_0000) or an S-mode ELF payload, and boot it: S-mode, a0 = 0, a1 = the device tree at the top of RAM",
+    "initrd": "Initramfs…",
+    "initrdTitle": "An initramfs for the kernel (a newc cpio archive, gzip-compressed or not): it goes below the device tree, whose chosen node gives its range",
+    "initrdClear": "Boot without the initramfs",
+    "bootargs": "bootargs",
+    "bootargsTitle": "The kernel command line (chosen/bootargs of the device tree); Enter applies it and boots the payload again",
+    "booted": "{{name}}: booting in S-mode at {{entry}}, device tree at {{dtb}}; press Start",
+    "initrdSet": "Initramfs {{name}}: {{bytes}} bytes",
+    "initrdCleared": "No initramfs",
+    "notInitramfs": "Not an initramfs: expected a newc cpio archive (070701) or gzip data",
+    "initrdTooLarge": "The initramfs does not fit between the kernel and the top of RAM: choose a larger RAM",
+    "tooLarge": "The file is larger than the machine RAM can hold",
+    "error": {
+      "short": "The file is too short for a kernel Image",
+      "magic": "Not a kernel Image (no RISCV / RSC magic in its header) and not an ELF file",
+      "size": "The Image header gives an image_size smaller than the file",
+      "elf": "The ELF file cannot be read as an RV32 executable"
+    }
   }
 }
