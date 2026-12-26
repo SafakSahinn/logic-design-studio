@@ -116,3 +116,89 @@ sends and sends it what you type. The line ending (\ui{Newline (LF)}, \ui{Carria
 can be chosen. See \file{docs/terminal.md} in the repository for details.
 
 \shot{uart}{A UART sending ``Hello'' to the terminal (\preset{terminal\_uart\_hello}).}{uart}
+
+\section{A cooperative mini RTOS}
+\label{sec:mini-rtos}
+
+A real-time operating system (RTOS) runs several jobs, called tasks, side by side on one processor. The simplest
+kind needs nothing but RV32I: each task gives the processor up by itself, and a few lines of code hand it to the next
+one. The header \file{lds\_task.h} of the toolchain is such a cooperative scheduler, and the \ui{Mini RTOS} sample in
+the \ui{Samples…} list uses it on the \ui{RV32I + UART Terminal} circuit (\preset{rv32i\_uart}).
+
+\subsection{Tasks and the scheduler}
+
+A task is an ordinary C function with a stack of its own, a static array (there is no heap):
+
+\begin{lstlisting}[language={[ANSI]C}]
+#include "uart.h"
+#include "lds_task.h"
+
+static unsigned int blink_stack[96];
+
+static void blink(void *arg) {
+    unsigned int t = cycles();
+    for (unsigned int on = 1;; on ^= 1) {
+        out(on);
+        t += LDS_TASK_HZ / 2;      /* half a second */
+        task_sleep_until(t);       /* the other tasks run meanwhile */
+    }
+}
+
+int main(void) {
+    task_create(blink, 0, blink_stack, sizeof blink_stack, "blink");
+    task_run();                    /* main becomes the idle task */
+    return 0;
+}
+\end{lstlisting}
+
+\begin{itemize}
+  \item \code{task\_create} gives the task a slot in a fixed table (\code{LDS\_TASK\_MAX}, 8 by default) and fills
+  its stack with a known pattern.
+  \item \code{task\_yield} hands the processor to the next ready task, round robin. \code{task\_sleep\_cycles},
+  \code{task\_sleep\_ms} and \code{task\_sleep\_until} wait on the \code{CYCLES} register while the other tasks run;
+  \code{task\_exit} and \code{task\_kill} end a task.
+  \item \code{main} is task 0, the idle task: it runs only when no other task is ready.
+  \item The switch itself saves the return address \code{ra}, the stack pointer \code{sp} and the registers
+  \code{s0}--\code{s11} of the old task and loads those of the new one. The calling convention lets every other
+  register change across a call, so nothing more is needed.
+\end{itemize}
+
+Nothing interrupts a task. A loop that never yields keeps every other task waiting; that is the price of needing no
+interrupt hardware. A task waiting for a device should yield inside its waiting loop.
+
+\subsection{The Mini RTOS sample}
+
+Load the sample, compile it and open the Terminal window. Five tasks run: a shell on the UART, a counter on the
+right four digits of \code{OUT}, a pair of digits blinking on the left, the seconds in between, and a search for
+prime numbers that always has work. The shell understands:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Command} & \ldshead{What it does}\\
+\midrule
+\code{ps} & the tasks: id, name, state, stack used of its size, share of the processor since the last \code{ps}\\
+\code{mem} & the RAM: the program's data, the room between the data and the stack\\
+\code{kill ID} & ends a task: \code{kill 2} stops the counter while the digits go on blinking\\
+\code{start P} & starts \code{count}, \code{blink}, \code{seconds} or \code{primes} again\\
+\code{echo TEXT}, \code{uptime}, \code{primes}, \code{help} & writes the text; the time since reset; the primes found; the list\\
+\bottomrule
+\end{tabularx}
+\caption*{The shell of the Mini RTOS sample.}
+\end{table}
+
+The shell's input and output wait by yielding, and while it writes a long listing it lets the others run every
+50~ms, so the digits keep their pace while you type. Backspace takes back the last character.
+
+\begin{tip}
+The sample's times assume 10\,000 clock cycles a second (\code{LDS\_TASK\_HZ}). In fast mode the template runs as
+fast as the computer allows, typically 10\,000 to 25\,000 instructions a second, so a ``second'' on the digits can be
+shorter or longer than a real one. A key is echoed within about 900 cycles; at 9\,000 instructions a second or more,
+every key answers within a tenth of a second.
+\end{tip}
+
+\begin{note}
+This scheduler needs no change to the processor. A preemptive RTOS, which takes the processor away from a task on a
+timer interrupt, needs the CSR and trap hardware that the template does not have yet.
+\end{note}

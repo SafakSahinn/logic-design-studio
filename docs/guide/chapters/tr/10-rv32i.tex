@@ -117,3 +117,91 @@ yazdıklarınızı ona gönderen bir pencere açar. Satır sonu biçimi (\ui{Yen
 \ui{İkisi (CR LF)}) seçilebilir. Ayrıntılar için depodaki \file{docs/terminal.md} belgesine bakın.
 
 \shot{uart}{Bir UART'ın terminale ``Hello'' göndermesi (\preset{terminal\_uart\_hello}).}{uart}
+
+\section{İşbirlikçi bir küçük işletim sistemi}
+\label{sec:mini-rtos}
+
+Gerçek zamanlı işletim sistemi (RTOS), görev denen birkaç işi tek bir işlemcide yan yana çalıştırır. En basit türü
+RV32I'den başka bir şeye ihtiyaç duymaz: her görev işlemciyi kendisi bırakır, birkaç satırlık kod da onu sıradakine
+verir. Araç zincirindeki \file{lds\_task.h} başlık dosyası böyle işbirlikçi bir zamanlayıcıdır; \ui{Örnekler…}
+listesindeki \ui{Mini İşletim Sistemi} örneği onu \ui{RV32I + UART Terminal} devresinde (\preset{rv32i\_uart})
+kullanır.
+
+\subsection{Görevler ve zamanlayıcı}
+
+Görev, kendi yığını olan sıradan bir C işlevidir; yığın durağan bir dizidir (yığın belleği, yani heap yoktur):
+
+\begin{lstlisting}[language={[ANSI]C}]
+#include "uart.h"
+#include "lds_task.h"
+
+static unsigned int blink_stack[96];
+
+static void blink(void *arg) {
+    unsigned int t = cycles();
+    for (unsigned int on = 1;; on ^= 1) {
+        out(on);
+        t += LDS_TASK_HZ / 2;      /* yarım saniye */
+        task_sleep_until(t);       /* bu arada öbür görevler çalışır */
+    }
+}
+
+int main(void) {
+    task_create(blink, 0, blink_stack, sizeof blink_stack, "blink");
+    task_run();                    /* main boşta görevi olur */
+    return 0;
+}
+\end{lstlisting}
+
+\begin{itemize}
+  \item \code{task\_create} göreve sabit bir tabloda (\code{LDS\_TASK\_MAX}, varsayılan 8) bir yer verir ve
+  yığınını bilinen bir desenle doldurur.
+  \item \code{task\_yield} işlemciyi sıradaki hazır göreve verir (döngüsel sıra). \code{task\_sleep\_cycles},
+  \code{task\_sleep\_ms} ve \code{task\_sleep\_until} öbür görevler çalışırken \code{CYCLES} yazmacı üzerinden
+  bekler; \code{task\_exit} ve \code{task\_kill} bir görevi sonlandırır.
+  \item \code{main} 0 numaralı görevdir, yani boşta görevi: yalnızca hazır başka görev yokken çalışır.
+  \item Geçişin kendisi eski görevin dönüş adresini (\code{ra}), yığın göstergesini (\code{sp}) ve \code{s0}--\code{s11}
+  yazmaçlarını saklar, yeni görevinkileri yükler. Çağrı kuralı öbür bütün yazmaçların bir çağrıda değişmesine izin
+  verdiği için başka bir şey gerekmez.
+\end{itemize}
+
+Hiçbir şey bir görevi kesmez. İşlemciyi hiç bırakmayan bir döngü bütün öbür görevleri bekletir; kesme donanımına
+ihtiyaç duymamanın bedeli budur. Bir aygıtı bekleyen görev, bekleme döngüsünün içinde işlemciyi bırakmalıdır.
+
+\subsection{Mini İşletim Sistemi örneği}
+
+Örneği yükleyin, derleyin ve Terminal penceresini açın. Beş görev çalışır: UART üzerinde bir kabuk, \code{OUT}
+göstergesinin sağdaki dört hanesinde bir sayaç, solda yanıp sönen iki hane, aralarında saniyeler ve hep işi olan, asal
+sayı arayan bir görev. Kabuğun anladığı komutlar:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Komut} & \ldshead{Ne yapar}\\
+\midrule
+\code{ps} & görevler: numara, ad, durum, yığının kullanılan kısmı ve boyu, son \code{ps}'ten beri işlemciden aldığı pay\\
+\code{mem} & RAM: programın verisi, veriyle yığın arasındaki boş yer\\
+\code{kill ID} & bir görevi sonlandırır: \code{kill 2} sayacı durdurur, haneler yanıp sönmeyi sürdürür\\
+\code{start P} & \code{count}, \code{blink}, \code{seconds} ya da \code{primes} görevini yeniden başlatır\\
+\code{echo TEXT}, \code{uptime}, \code{primes}, \code{help} & metni yazar; sıfırlamadan beri geçen süre; bulunan asal sayılar; komut listesi\\
+\bottomrule
+\end{tabularx}
+\caption*{Mini İşletim Sistemi örneğinin kabuğu.}
+\end{table}
+
+Kabuğun girişi ve çıkışı işlemciyi bırakarak bekler; uzun bir liste yazarken de her 50~ms'de bir öbür görevlere sıra
+verir. Böylece siz yazarken haneler temposunu korur. Geri silme tuşu son karakteri geri alır.
+
+\begin{tip}
+Örneğin süreleri saniyede 10\,000 saat çevrimine göredir (\code{LDS\_TASK\_HZ}). Hızlı kipte şablon bilgisayarın
+izin verdiği kadar hızlı, genellikle saniyede 10\,000 ile 25\,000 komut çalışır; bu yüzden hanelerdeki bir ``saniye''
+gerçek bir saniyeden kısa ya da uzun olabilir. Basılan bir tuş yaklaşık 900 çevrim içinde ekrana yansır; saniyede
+9\,000 ya da daha çok komutla her tuş saniyenin onda biri içinde yanıtlanır.
+\end{tip}
+
+\begin{note}
+Bu zamanlayıcı işlemcide hiçbir değişiklik istemez. Bir görevden işlemciyi bir zamanlayıcı kesmesiyle alan kesintili
+(preemptive) bir işletim sistemi ise şablonda henüz bulunmayan denetim ve durum yazmacı (CSR) ile tuzak donanımını
+gerektirir.
+\end{note}
