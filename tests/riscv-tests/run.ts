@@ -25,23 +25,20 @@ type Layer = 'fast' | 'template';
 
 /**
  * Why a test does not run on a layer. "pending B1": the profile asks for it, the core does not do it yet (track B1
- * adds it; --pending runs them). Anything else: outside the profile, never run.
+ * adds it; --pending runs them; an entry is `{ reason, pending: true }`, none left since B1 merged). Anything else:
+ * outside the profile, never run.
  */
 interface Skip {
   reason: string;
   pending?: boolean;
 }
 
-const B1 = (reason: string): Skip => ({ reason, pending: true });
-
 /** Layer T-fast: Rv32imCore */
 const FAST_SKIP: Partial<Record<string, Skip>> = {
-  'rv32ui-p-fence_i': B1('FENCE.I traps as an illegal instruction on Rv32imCore today; the profile makes it a no-op that drops the decode cache (section 2)'),
   'rv32ui-p-ma_data': {
     reason: 'needs misaligned loads and stores done in hardware (or emulated by a handler the p environment lacks); on profile T they trap (cause 4 / 6, checked by rv32mi-p-*-misaligned and ma_addr)',
   },
   'rv32mi-p-breakpoint': { reason: 'debug triggers (tselect, tdata1, tdata2) are outside the profile: T-fast keeps them as plain storage, so the test sees a trigger that never fires' },
-  'rv32mi-p-instret_overflow': B1('minstret / minstreth hold only 53 bits on Rv32imCore (a write to minstreth keeps 21 bits), so after 0xFFFFFFFF_FFFFFFFF + 1 minstreth reads 0x200000, not 0'),
   'rv32mi-p-pmpaddr': { reason: 'PMP (pmpcfg0, pmpaddr0) is outside the profile; the test assumes it exists' },
 };
 

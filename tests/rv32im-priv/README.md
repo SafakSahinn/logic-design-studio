@@ -17,6 +17,7 @@ scripted IRQ line. A common trap handler logs mcause, mepc, mtval, mstatus, MTIM
 | memory map | `RV32I_TIMER_MMIO` and the timer device's 'lds-t' layout agree |
 | CSR instruction rules | CSRRS / CSRRC with x0 and CSRRSI / CSRRCI with 0 on read-only CSRs do not trap; CSRRW with rd = x0; writes to read-only CSRs and any access to unimplemented ones trap as illegal (mtval = the instruction) |
 | CSR fields | mstatus (MIE, MPIE, MPP = 3), mie, mepc bits 1:0, misa, mip, mtvec modes, the id CSRs |
+| 64-bit counters | mcycle / minstret written near 2^64 wrap to 0 in both words; a minstreth write keeps 32 bits |
 | exceptions | ECALL, EBREAK and illegal words: mcause, mepc, mtval, mstatus in the handler, MRET with MPIE 1 and 0 |
 | halt rule | a trap while mtvec = 0 halts (ecall: stopped, ebreak: breakpoint, illegal / interrupt: error), also after mtvec was set back to 0 |
 | timer interrupt | MTIMECMP = 200: the handler is entered at MTIME 200 exactly, mepc is the next instruction |

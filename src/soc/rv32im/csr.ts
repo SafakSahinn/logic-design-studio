@@ -29,14 +29,29 @@ const IMPLEMENTED = new Set(IMPLEMENTED_CSRS);
 /** Plain read/write storage (the debug/trigger CSRs are storage, too) */
 const STORAGE = [N.mscratch, N.mcause, N.mtval, N.dcsr, N.dpc, N.tselect, N.tdata1, N.tdata2];
 
+const TWO32 = 0x100000000;
+/** Low word of the 64-bit counter base (lo, hi) + n */
+const counterLo = (lo: number, n: number) => (lo + (n % TWO32)) % TWO32 >>> 0;
+/** High word of the 64-bit counter base (lo, hi) + n, wrapping at 2^64 */
+const counterHi = (lo: number, hi: number, n: number) => (hi + Math.floor(n / TWO32) + Math.floor((lo + (n % TWO32)) / TWO32)) % TWO32 >>> 0;
+
 export class CsrFile {
   private store = new Map<number, number>();
   mstatus = 0;
   mie = 0;
   mtvec = 0;
   mepc = 0;
+  /**
+   * Cycles / instructions counted since reset or since the program last wrote mcycle(h) / minstret(h): the hot path
+   * adds 1 to these plain numbers. The 64-bit CSR value is the base the last write left (two words) plus the count,
+   * so the counters wrap at 2^64 as the spec has them
+   */
   cycles = 0;
   instret = 0;
+  private cycleLo = 0;
+  private cycleHi = 0;
+  private instretLo = 0;
+  private instretHi = 0;
   /** Pending external interrupt from the PLIC (mip.MEIP, read-only to software) */
   meip = false;
   /** The machine timer / software interrupt device (null: none, time counts cycles) */
@@ -59,6 +74,7 @@ export class CsrFile {
     this.mepc = 0;
     this.cycles = 0;
     this.instret = 0;
+    this.cycleLo = this.cycleHi = this.instretLo = this.instretHi = 0;
   }
 
   constructor() {
@@ -97,22 +113,22 @@ export class CsrFile {
       case N.time:
         if (this.timer !== null) return this.timer.mtimeLo;
         // no timer (no real-time clock): time counts the cycles, so rdtime works and only its rate differs
-        return this.cycles % 0x100000000 >>> 0;
+        return counterLo(this.cycleLo, this.cycles);
       case N.timeh:
         if (this.timer !== null) return this.timer.mtimeHi;
-        return Math.floor(this.cycles / 0x100000000) >>> 0;
+        return counterHi(this.cycleLo, this.cycleHi, this.cycles);
       case N.mcycle:
       case N.cycle:
-        return this.cycles % 0x100000000 >>> 0;
+        return counterLo(this.cycleLo, this.cycles);
       case N.mcycleh:
       case N.cycleh:
-        return Math.floor(this.cycles / 0x100000000) >>> 0;
+        return counterHi(this.cycleLo, this.cycleHi, this.cycles);
       case N.minstret:
       case N.instret:
-        return this.instret % 0x100000000 >>> 0;
+        return counterLo(this.instretLo, this.instret);
       case N.minstreth:
       case N.instreth:
-        return Math.floor(this.instret / 0x100000000) >>> 0;
+        return counterHi(this.instretLo, this.instretHi, this.instret);
       case N.mvendorid:
       case N.marchid:
       case N.mimpid:
@@ -143,16 +159,24 @@ export class CsrFile {
         this.mepc = v & ~3;
         return;
       case N.mcycle:
-        this.cycles = Math.floor(this.cycles / 0x100000000) * 0x100000000 + v;
+        this.cycleHi = counterHi(this.cycleLo, this.cycleHi, this.cycles);
+        this.cycleLo = v;
+        this.cycles = 0;
         return;
       case N.mcycleh:
-        this.cycles = (v % 0x200000) * 0x100000000 + (this.cycles % 0x100000000);
+        this.cycleLo = counterLo(this.cycleLo, this.cycles);
+        this.cycleHi = v;
+        this.cycles = 0;
         return;
       case N.minstret:
-        this.instret = Math.floor(this.instret / 0x100000000) * 0x100000000 + v;
+        this.instretHi = counterHi(this.instretLo, this.instretHi, this.instret);
+        this.instretLo = v;
+        this.instret = 0;
         return;
       case N.minstreth:
-        this.instret = (v % 0x200000) * 0x100000000 + (this.instret % 0x100000000);
+        this.instretLo = counterLo(this.instretLo, this.instret);
+        this.instretHi = v;
+        this.instret = 0;
         return;
       case N.misa:
       case N.mip:

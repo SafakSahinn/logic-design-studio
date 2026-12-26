@@ -295,6 +295,37 @@ ${EXIT}${HANDLER}`);
   eq(fail, 'mhartid', m.core.read(27), 0);
 });
 
+test('64-bit counters: mcycle / minstret wrap at 2^64', (fail) => {
+  const m = machine('counters', `${PRO()}
+  li t1, -1
+  li t2, -2
+  csrw minstreth, t1
+  csrw minstret, t2
+  csrw mcycleh, t1
+  csrw mcycle, t2
+  nop
+  nop
+  csrr a0, minstret
+  csrr a1, minstreth
+  csrr a2, mcycle
+  csrr a3, mcycleh
+  li t1, 0x12345
+  csrw minstreth, t1
+  csrr a4, minstreth
+  csrr a5, instreth
+${EXIT}${HANDLER}`);
+  runTicks(m);
+  exited(fail, m);
+  // minstret: 0xFFFFFFFF_FFFFFFFE, then csrw mcycleh, csrw mcycle, nop, nop retire: + 4 -> 2 (the read sees it before it retires)
+  eq(fail, 'minstret wrapped', m.core.read(10), 2);
+  eq(fail, 'minstreth wrapped to 0', m.core.read(11), 0);
+  // mcycle: 0xFFFFFFFF_FFFFFFFE after its write, then nop, nop, the minstret / minstreth reads and this one: + 5 -> 3
+  eq(fail, 'mcycle wrapped', m.core.read(12), 3);
+  eq(fail, 'mcycleh wrapped to 0', m.core.read(13), 0);
+  eq(fail, 'minstreth keeps 32 bits', m.core.read(14), 0x12345);
+  eq(fail, 'instreth shadows it', m.core.read(15), 0x12345);
+});
+
 test('ECALL, EBREAK, illegal instructions: causes, mepc, mtval, MRET', (fail) => {
   const m = machine('exceptions', `${PRO()}
   csrsi mstatus, 8
