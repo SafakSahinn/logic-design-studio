@@ -12,6 +12,7 @@ export type { ProfileVConfig, ProfileVDevice, ProfileVDeviceKind, ProfileVPlatfo
 export { TestFinisher, FINISHER_DEFAULT_BASE, FINISHER_SIZE, FINISHER_PASS, FINISHER_FAIL, FINISHER_RESET } from './finisher';
 export type { FinisherEvent, FinisherKind } from './finisher';
 export { FlatRam } from './flatRam';
+export { GoldfishRtc, GOLDFISH_RTC_DEFAULT_BASE, GOLDFISH_RTC_SIZE, GOLDFISH_RTC_IRQ, GOLDFISH_RTC_REG } from './goldfishRtc';
 export { profileVTree, profileVDts, profileVDtb, dtsText, dtEmpty, dtCells, dtStrings, dtRef, dtProp } from './devicetree';
 export type { DtCell, DtValue, DtProperty, DtNode } from './devicetree';
 export { fdtWrite, fdtRead, fdtFind, fdtCells, fdtStrings, fdtPhandles, fdtValueBytes, FDT_MAGIC } from './fdt';
