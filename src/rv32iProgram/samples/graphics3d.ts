@@ -28,9 +28,10 @@ int main(void) {
   for (;;) {
     g3d_clear(G3D_NAVY);
 
-    /* triangle, top left: flips about Y and slowly turns about Z */
+    /* triangle, top left: flips about Y and slowly turns about Z, a quarter as fast. The Z angle is the frame
+       number, so it runs on past 255 and wraps round smoothly (a >> 2 would snap back after a quarter turn) */
     g3d_colour(G3D_YELLOW);
-    g3d_rot(0, a, a >> 2);
+    g3d_rot(0, a, frame);
     g3d_pos_x(-D);
     g3d_pos_y(D);
     g3d_draw(G3D_TRIANGLE, G3D_SHADED);

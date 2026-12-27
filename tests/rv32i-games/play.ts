@@ -666,15 +666,20 @@ int main(void) {
   check(g3dOf(m) === undefined, 'g3d: RESET leaves the chip state');
   m.press((c) => c.id === 'rv_reset', false);
 
-  // the 3D shapes sample: each frame clears, draws the four shapes turned 4 steps further and presents
+  // the 3D shapes sample: each frame clears, draws the four shapes turned 4 steps further and presents; frame f
+  // (from 1) turns them by a = 4(f - 1), the triangle about Z by f - 1: a quarter as fast, and with no jump back
+  // when a wraps round
   const shapesElf = await compile(root, sampleFiles('shapes3d'), ['LDS_TEST']);
-  const frameOf = (a: number): G3dEntry[] => [
-    [0, 0x0008],
-    [1, 0, 0, 0xffe0, 0, a & 255, (a >> 2) & 255, 168, -256, 256, 0],
-    [1, 1, 0, 0x07ff, a & 255, 0, 32, 168, 256, 256, 0],
-    [1, 2, 0, 0xfd20, 232, a & 255, 0, 168, -256, -256, 0],
-    [1, 3, 0, 0xf81f, a & 255, (2 * a) & 255, 0, 168, 256, -256, 0],
-  ];
+  const frameOf = (f: number): G3dEntry[] => {
+    const a = (4 * (f - 1)) & 255;
+    return [
+      [0, 0x0008],
+      [1, 0, 0, 0xffe0, 0, a, (f - 1) & 255, 168, -256, 256, 0],
+      [1, 1, 0, 0x07ff, a, 0, 32, 168, 256, 256, 0],
+      [1, 2, 0, 0xfd20, 232, a, 0, 168, -256, -256, 0],
+      [1, 3, 0, 0xf81f, a, (2 * a) & 255, 0, 168, 256, -256, 0],
+    ];
+  };
   const s = new Machine(rv32iGame(), shapesElf);
   const presents: number[] = [];
   timed(s, () => {
@@ -682,7 +687,10 @@ int main(void) {
       if (!s.until(() => g3dFrames(s) >= f, 5_000, 1)) break;
       presents.push(s.cycles);
       check(g3dFrames(s) === f, `shapes3d: ${g3dFrames(s)} frames, want ${f}`);
-      if (f === 1 || f === 2 || f === 64 || f === 65) check(same(g3dOf(s)?.front, frameOf((4 * (f - 1)) & 255)), `shapes3d: frame ${f}\n${JSON.stringify(g3dOf(s)?.front)}\nwant\n${JSON.stringify(frameOf((4 * (f - 1)) & 255))}`);
+      if (f === 1 || f === 2 || f === 64 || f === 65) check(same(g3dOf(s)?.front, frameOf(f)), `shapes3d: frame ${f}\n${JSON.stringify(g3dOf(s)?.front)}\nwant\n${JSON.stringify(frameOf(f))}`);
+      // every frame the triangle's Z angle one step on: it keeps turning past the wrap of a
+      const tri = g3dOf(s)?.front[1];
+      check(tri?.[6] === ((f - 1) & 255), `shapes3d: frame ${f} triangle about Z ${tri?.[6]}, want ${(f - 1) & 255}`);
     }
   });
   check(presents.length === 70, `shapes3d: ${presents.length} of 70 frames`);

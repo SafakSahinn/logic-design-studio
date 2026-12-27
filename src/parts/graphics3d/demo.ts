@@ -11,8 +11,9 @@ const word = (cmd: number, data: number) => cmd * 65536 + (data & 0xffff);
 
 /** The four shapes: shape id, colour (16-bit RGB 5-6-5), position (8.8) and rotation per frame step a (0..255) */
 const SHAPES: { shape: number; colour: number; x: number; y: number; rot: (a: number) => [number, number, number] }[] = [
-  // triangle, top left: turns about Y (a card flipping) and slowly about Z
-  { shape: 0, colour: 0xffe0, x: -256, y: 256, rot: (a) => [0, a, a >> 2] },
+  // triangle, top left: turns about Y (a card flipping) and about Z. Every angle must make whole turns over the 64
+  // frames, or the shape jumps back when the ROM starts over (a >> 2 turned it only a quarter turn about Z, then snapped)
+  { shape: 0, colour: 0xffe0, x: -256, y: 256, rot: (a) => [0, a, a] },
   // square, top right: turns about X, tilted 45 degrees
   { shape: 1, colour: 0x07ff, x: 256, y: 256, rot: (a) => [a, 0, 32] },
   // pyramid, bottom left: tipped back so its top shows, turning about Y
