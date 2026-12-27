@@ -7,7 +7,8 @@
 // exception. Then the second part, a profile-V machine, runs tests/profile-v/uart.c: the 16550 greets, a typed line
 // reaches it through the RX interrupt and the finisher ends it with code 0. Then the same part in the Linux mode boots
 // tests/sbi's S-mode kernel, which ends through SBI SRST with code 0, and the Profile button opens the trace window. Last, with E2's images in build/linux, the real Linux (Image +
-// rootfs.cpio.gz) boots to the BusyBox prompt in the window and answers `uname -a`. Prints what it saw as JSON; screenshots go to OUT_DIR
+// rootfs.cpio.gz) boots to the BusyBox prompt in the window and answers `uname -a`; then 64 MB from the RAM box, the
+// initramfs cleared and the single-file Image-initramfs boots to the prompt (MemTotal, the year from the RTC). Prints what it saw as JSON; screenshots go to OUT_DIR
 // (default: %TEMP%/lds-os-machine-gui).
 //   node tests/os-machine/gui.mjs [--port=9471]
 import { spawn, spawnSync } from 'node:child_process';
@@ -238,10 +239,37 @@ try {
     await ev(`document.querySelector('${W} [data-os-machine="input"]').focus()`);
     await send('Input.insertText', { text: 'uname -a' });
     await ev(`document.querySelector('${W} [data-os-machine="input"]').form.requestSubmit()`);
-    out.uname = await wait(`(()=>{const m=/Linux lds \\S+ #1 .* riscv32 GNU\\/Linux/.exec(${screenV}); return m ? m[0] : null})()`, 30000);
+    out.uname = await wait(`(()=>{const m=/Linux lds \\S+ #\\d+ .* riscv32 GNU\\/Linux/.exec(${screenV}); return m ? m[0] : null})()`, 30000);
     expect('linuxUname', !!out.uname);
     await shot('os-machine-linux-shell.png');
     await ev(`document.querySelector('${W} [data-os-machine="toggle"]').click()`);
+    // 64 MB from the window's RAM box, the initramfs cleared, the single-file Image-initramfs: Start boots it to the
+    // prompt; the date comes from the goldfish RTC
+    if (existsSync(join(linuxDir, 'Image-initramfs'))) {
+      await ev(`(()=>{const el=document.querySelector('${W} [data-os-machine="ram"]'); const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set; set.call(el,String(64*1024*1024)); el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+      expect('ram64', await wait(`document.querySelector('${W} [data-os-machine="ram"]')?.value === String(64 * 1024 * 1024) && ${bodies}[1]?.parentElement?.textContent.includes('RAM 64 MB')`, 5000));
+      await ev(`document.querySelector('${W} [data-os-machine="initrd-clear"]')?.click()`);
+      out.noticeCleared = await wait(`document.querySelector('${W} [data-os-machine="notice"]')?.textContent === 'No initramfs' ? 'No initramfs' : null`, 5000);
+      expect('initrdCleared', out.noticeCleared === 'No initramfs');
+      const doc5 = await send('DOM.getDocument', { depth: 1 });
+      const kin5 = await send('DOM.querySelector', { nodeId: doc5.result.root.nodeId, selector: `${W} [data-os-machine="kernel-input"]` });
+      await send('DOM.setFileInputFiles', { nodeId: kin5.result.nodeId, files: [join(linuxDir, 'Image-initramfs')] });
+      out.noticeImage64 = await wait(`document.querySelector('${W} [data-os-machine="notice"]')?.textContent?.startsWith('Image-initramfs') ? document.querySelector('${W} [data-os-machine="notice"]').textContent : null`, 10000);
+      expect('image64Loaded', /^Image-initramfs: booting in S-mode at 0x80000000, device tree at 0x83E00000/.test(out.noticeImage64 ?? ''));
+      const mark = String(await ev(screenV)).length;
+      const t1 = Date.now();
+      await ev(`document.querySelector('${W} [data-os-machine="toggle"]').click()`);
+      out.linux64Prompt = await wait(`(()=>{const s=${screenV}; const n=s.slice(${mark}); return n.includes('LDS Linux') && /# ?$/.test(s.trimEnd()) ? n.slice(-200) : null})()`, 240000);
+      out.linux64BootSeconds = (Date.now() - t1) / 1000;
+      expect('linux64Prompt', !!out.linux64Prompt);
+      await ev(`document.querySelector('${W} [data-os-machine="input"]').focus()`);
+      await send('Input.insertText', { text: 'grep MemTotal /proc/meminfo; date +%Y' });
+      await ev(`document.querySelector('${W} [data-os-machine="input"]').form.requestSubmit()`);
+      out.memDate = await wait(`(()=>{const m=/MemTotal:\\s+(\\d+) kB\\s+(\\d{4})/.exec(${screenV}.slice(${mark})); return m ? m[1] + ' kB, ' + m[2] : null})()`, 30000);
+      expect('linux64MemDate', !!out.memDate && Number(out.memDate.split(' ')[0]) > 56 * 1024 && out.memDate.endsWith(String(new Date().getUTCFullYear())));
+      await shot('os-machine-linux-64mb.png');
+      await ev(`document.querySelector('${W} [data-os-machine="toggle"]').click()`);
+    }
   } else out.linuxImages = `SKIP: no Linux images in ${linuxDir}`;
   out.logs = logs.filter((l) => l.startsWith('EXC') || l.startsWith('error'));
   expect('noErrors', out.logs.length === 0);

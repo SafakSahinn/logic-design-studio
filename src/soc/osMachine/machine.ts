@@ -7,6 +7,7 @@
 //
 // Timebase: 0 = instruction cycles (MTIME + 1 per instruction, the core counts, as profile T on the template: a run is
 // deterministic), otherwise a rate in Hz: the owner sets MTIME from real time (setRealTime) between batches.
+// The core: RV32IM on profile T; RV32IMA (M-mode with the A extension) on profile V's bare mode.
 //
 // Linux mode (v4 phase E, track E1; profile V only): the core is RV32IMA with M, S and U modes (RV32IMA_SU), the
 // PLIC's S context drives mip.SEIP, and the built-in SBI (sbi.ts) is the M-mode layer. Every reset boots the loaded
@@ -17,7 +18,7 @@
 // LDS_EXT_IRQ_BASE..). The owner sets their inputs between run batches (setGpioInputs, setIrqInputs) and hears of a
 // change of the port's outputs (onPinsChange).
 import { BYTE_ACCESS, HALF_WORD_ACCESS, READ_TRANSACTION, SocBusError, SocTransaction, WRITE_TRANSACTION } from '../bus/transaction';
-import { Rv32imCore, RV32IMA_SU, type RunResult } from '../rv32im/cpu';
+import { Rv32imCore, RV32IMA, RV32IMA_SU, type RunResult } from '../rv32im/cpu';
 import type { Rv32imClint } from '../rv32im/clint';
 import { MAX_IRQS, type Rv32imPlic } from '../rv32im/plic';
 import { LDS_EXT_IRQ_BASE, LDS_EXT_IRQS } from '../sifiveGpio/layout';
@@ -143,7 +144,7 @@ export class OsMachine implements OsMachineContext {
     this.irqDevices = map.devices.filter((d) => d.irqSource !== undefined && d.irqLevel);
     this.devBase = Uint32Array.from(map.devices, (d) => d.startAddress() >>> 0);
     this.devSize = Uint32Array.from(map.devices, (d) => d.sizeInBytes() >>> 0);
-    this.core = new Rv32imCore({ transact: (t) => this.transact(t), master: () => 'cpu', ram: this.ram }, options.linux ? RV32IMA_SU : {});
+    this.core = new Rv32imCore({ transact: (t) => this.transact(t), master: () => 'cpu', ram: this.ram }, options.linux ? RV32IMA_SU : profile.atomics ? RV32IMA : {});
     this.core.attachTimer(this.timer);
     this.core.resetVector = this.resetVector;
     // a device that drives its PLIC source itself (plic.setSource) reaches MEIP / SEIP this way

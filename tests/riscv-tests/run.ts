@@ -6,7 +6,8 @@
 // Layers:
 //   fast      (default) Rv32imCore, layer T-fast: rv32ui, rv32um, rv32mi, minus the skip lists below; then the v4
 //             phase-D core (Rv32imCore with RV32IMA_SU: S / U modes, Sv32, PMP, A): rv32mi again, rv32si-p, rv32ua-p,
-//             rv32ui-v, rv32um-v, rv32ua-v (the "dram" builds run on one 1 MB RAM at 0x8000_0000)
+//             rv32ui-v, rv32um-v, rv32ua-v (the "dram" builds run on one 1 MB RAM at 0x8000_0000); and rv32ua-p on
+//             the M-mode RV32IMA core of the OS machine's profile V (RV32IMA, no S / U)
 //   template  stub for layer T-circuit: the rv32ui tests the template can run (no fence_i, no data read from .text),
 //             for now still on Rv32imCore but with the template's Harvard check (a data load from the ROM fails).
 //             The run on the privileged template circuit comes with it (phase B, track B2).
@@ -17,15 +18,15 @@ import { join, resolve } from 'node:path';
 import { SocBusError, WRITE_TRANSACTION, type SocTransaction } from '../../src/soc/bus/transaction';
 import { EM_RISCV, readElf } from '../../src/soc/elf/reader';
 import { programFromElf, type ProgramImage } from '../../src/soc/program';
-import { RV32IMA_SU, Rv32imCore, type Rv32imBusPort } from '../../src/soc/rv32im/cpu';
+import { RV32IMA, RV32IMA_SU, Rv32imCore, type Rv32imBusPort } from '../../src/soc/rv32im/cpu';
 import { RV32I_RAM_BASE } from '../../src/presets/rv32i/memoryMap';
 import { RefBus, RV32I_RAM_BYTES, RV32I_ROM_BYTES } from '../rv32i/refBus';
 import { TESTS } from './suites.mjs';
 
 type Suite = keyof typeof TESTS;
 type Layer = 'fast' | 'template';
-/** Which core runs a build: t the profile-T core, su the phase-D core (RV32IMA_SU) */
-type CoreKind = 't' | 'su';
+/** Which core runs a build: t the profile-T core, su the phase-D core (RV32IMA_SU), ma profile V's M-mode core (RV32IMA) */
+type CoreKind = 't' | 'su' | 'ma';
 /** One suite run: its builds (env, layout as in suites.mjs BUILDS) on a core */
 interface Run {
   suite: Suite;
@@ -86,6 +87,7 @@ const LAYER_RUNS: Record<Layer, Run[]> = {
     { suite: 'rv32mi', env: 'p', layout: 't', core: 'su' },
     { suite: 'rv32si', env: 'p', layout: 'dram', core: 'su' },
     { suite: 'rv32ua', env: 'p', layout: 'dram', core: 'su' },
+    { suite: 'rv32ua', env: 'p', layout: 'dram', core: 'ma' },
     { suite: 'rv32ui', env: 'v', layout: 'dram', core: 'su' },
     { suite: 'rv32um', env: 'v', layout: 'dram', core: 'su' },
     { suite: 'rv32ua', env: 'v', layout: 'dram', core: 'su' },
@@ -196,7 +198,7 @@ function runTest(name: string, run: Run): Outcome {
     mem = ref;
   } else mem = new DramBus(p);
   const bus = new TohostBus(mem, tohost.value);
-  const core = new Rv32imCore(bus, run.core === 'su' ? RV32IMA_SU : {});
+  const core = new Rv32imCore(bus, run.core === 'su' ? RV32IMA_SU : run.core === 'ma' ? RV32IMA : {});
   if (layer === 'template' && ref) ref.fetchPc = () => core.pc;
   core.reset(p.entry);
   core.toggleRun();
@@ -225,7 +227,7 @@ function runTest(name: string, run: Run): Outcome {
 }
 
 const skipOf = (name: string, run: Run): Skip | undefined =>
-  run.core === 'su' ? SU_SKIP[name] : layer === 'template' ? (TEMPLATE_SKIP[name] ?? FAST_SKIP[name]) : FAST_SKIP[name];
+  run.core !== 't' ? SU_SKIP[name] : layer === 'template' ? (TEMPLATE_SKIP[name] ?? FAST_SKIP[name]) : FAST_SKIP[name];
 
 console.log(`layer ${layer}${layer === 'template' ? ' (stub: Rv32imCore with the Harvard check, not the circuit yet)' : ''}`);
 const counts = { pass: 0, fail: 0, skip: 0, pending: 0 };
@@ -233,7 +235,7 @@ const summary: string[] = [];
 for (const run of LAYER_RUNS[layer]) {
   if (suiteArg && run.suite !== suiteArg) continue;
   if (envArg && run.env !== envArg) continue;
-  const label = `${run.suite}-${run.env}${run.core === 'su' ? ' (S/U core)' : ''}`;
+  const label = `${run.suite}-${run.env}${run.core === 'su' ? ' (S/U core)' : run.core === 'ma' ? ' (M-mode A core)' : ''}`;
   console.log(`--- ${label}`);
   const c = { pass: 0, fail: 0, skip: 0 };
   for (const test of TESTS[run.suite]) {

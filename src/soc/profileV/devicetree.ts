@@ -4,9 +4,9 @@
 // The tree follows QEMU virt where it matters to Zephyr and Linux: one hart with an `riscv,cpu-intc`, the CLINT
 // (`sifive,clint0`) on MSI / MTI, the PLIC (`sifive,plic-1.0.0`, `riscv,plic0`) with context 0 on the M external
 // interrupt (11) and context 1 on the S external interrupt (9), the UART (`ns16550a`) on its PLIC source, the test
-// finisher (`sifive,test1`, `sifive,test0`, `syscon`) with syscon-poweroff (0x5555) and syscon-reboot (0x7777),
-// chosen/stdout-path and bootargs, and the GPIO port (`sifive,gpio0`, track O) with one PLIC source per pin. Addresses
-// and sizes are one cell each (a 32-bit machine).
+// finisher (`sifive,test1`, `sifive,test0`, `syscon`) with syscon-poweroff (0x5555) and syscon-reboot (0x7777), the
+// goldfish RTC (`google,goldfish-rtc`) on its PLIC source, chosen/stdout-path and bootargs, and the GPIO port
+// (`sifive,gpio0`, track O) with one PLIC source per pin. Addresses and sizes are one cell each (a 32-bit machine).
 import { PLIC_CONTEXTS, PLIC_MAX_PRIORITY } from '../rv32im/plic';
 import { FINISHER_PASS, FINISHER_RESET } from './finisher';
 import type { ProfileVDevice, ProfileVPlatform } from './devices';
@@ -43,6 +43,15 @@ export const dtProp = (name: string, value: DtValue): DtProperty => ({ name, val
 
 const hex = (n: number) => (n >>> 0).toString(16);
 const unitName = (d: ProfileVDevice) => `${d.node}@${hex(d.base)}`;
+
+/** The goldfish RTC's node (goldfishRtc.ts) */
+function rtcNode(d: ProfileVDevice): DtNode {
+  return {
+    name: unitName(d),
+    props: [dtProp('compatible', dtStrings('google,goldfish-rtc')), dtProp('reg', dtCells(d.base, d.size)), dtProp('interrupt-parent', dtCells(dtRef('plic'))), dtProp('interrupts', dtCells(d.irq!))],
+    children: [],
+  };
+}
 
 /** The device tree of a platform (labels: cpu0, cpu0_intc, plic, uart0, test) */
 export function profileVTree(p: ProfileVPlatform): DtNode {
@@ -124,6 +133,8 @@ export function profileVTree(p: ProfileVPlatform): DtNode {
       ...gpioNodes(p),
     ],
   };
+  // the RTC goes right after the test finisher (its address order)
+  soc.children.splice(3, 0, rtcNode(dev('rtc')));
   const stdout = `/soc/${unitName(uart)}`;
   const chosen: DtNode = { name: 'chosen', props: [dtProp('stdout-path', dtStrings(stdout))], children: [] };
   if (c.bootargs) chosen.props.push(dtProp('bootargs', dtStrings(c.bootargs)));
