@@ -1744,10 +1744,15 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     return () => clearTimeout(timer);
   }, [isRunning, components, wires]);
 
-  // Registry parts ask for a new run when their outputs change outside an edit (a Tcl runtime finished loading)
+  // Registry parts ask for a new run when their outputs change outside an edit (a Tcl runtime finished loading). Not
+  // while the simulation worker runs the circuit: it runs it on its own (a byte typed into a terminal reaches it
+  // through the inbox), and a run of the page's copy, whose quiet ICs' insides lag (simWorker/innerSync.ts), would
+  // go to the worker as an edit and put the page's older line levels and part states over its own (a UART frame cut
+  // in the middle: characters lost and garbage on a terminal)
   useEffect(
     () =>
       onSimulationRequest(() => {
+        if (SimWorkerSession.running) return;
         setComponents((prev) => {
           const sim = runSim(prev, wires);
           setWires(sim.wires);
