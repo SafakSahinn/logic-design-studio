@@ -8,39 +8,16 @@
 // compare with elf/)
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ARCH_TEST, BROKEN, CASE_ISA, GROUPS, testName } from './suites.mjs';
+import { findClang, suiteSource } from './tools.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..');
 const check = process.argv.includes('--check');
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
-
-function findClang() {
-  if (process.env.LDS_CLANG) return resolve(process.env.LDS_CLANG);
-  const bundled = join(root, 'build', 'llvm', 'bin', process.platform === 'win32' ? 'clang.exe' : 'clang');
-  if (existsSync(bundled)) return bundled;
-  const cc = createRequire(join(root, 'package.json'))(join(root, 'electron', 'rv32iCompiler.cjs'));
-  return cc.findClang({})?.exe ?? null;
-}
-
-/** The suite checkout at the pinned commit (cloned into the temporary folder when no other is given) */
-function suiteSource() {
-  const given = arg('src') ?? process.env.LDS_ARCH_TEST_SRC;
-  const src = resolve(given ?? join(tmpdir(), `lds-riscv-arch-test-${ARCH_TEST.tag}`));
-  if (!existsSync(src)) {
-    if (given) throw new Error(`no riscv-arch-test checkout at ${src}`);
-    console.log(`cloning riscv-arch-test ${ARCH_TEST.tag} into ${src}`);
-    const r = spawnSync('git', ['-c', 'advice.detachedHead=false', 'clone', '-q', '--depth', '1', '--branch', ARCH_TEST.tag, ARCH_TEST.repo, src], { stdio: 'inherit' });
-    if (r.status !== 0) throw new Error('git clone failed');
-  }
-  const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: src, encoding: 'utf8' }).stdout?.trim();
-  if (head !== ARCH_TEST.commit) throw new Error(`${src} is at ${head || '(not a git checkout)'}, not ${ARCH_TEST.tag} (${ARCH_TEST.commit})`);
-  return src;
-}
 
 /**
  * The defines of a test (riscof's selection): each RVTEST_CASE(n, "conditions", label) whose `check ISA:=regex(..)`
@@ -77,12 +54,12 @@ export function caseDefines(source) {
   return matched ? [...defines] : null;
 }
 
-const clang = findClang();
+const clang = findClang(root);
 if (!clang) {
   console.error('no clang found (run npm run bundle:llvm, install LLVM or set LDS_CLANG)');
   process.exit(1);
 }
-const src = suiteSource();
+const src = suiteSource(ARCH_TEST, arg('src') ?? process.env.LDS_ARCH_TEST_SRC);
 console.log(`clang: ${clang} (${spawnSync(clang, ['--version'], { encoding: 'utf8' }).stdout.split('\n')[0].trim()})`);
 console.log(`riscv-arch-test ${ARCH_TEST.tag}: ${src}`);
 
