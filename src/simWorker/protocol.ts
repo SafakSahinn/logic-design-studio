@@ -9,6 +9,7 @@ import type { SimulationOptions } from '../utils/circuitEngine';
 import type { CustomSubcircuit } from '../types/circuit';
 import type { CircuitLists, ListDelta } from './delta';
 import type { InboxLog } from '../terminal/inbox';
+import type { OsPinOuts } from '../parts/osMachine/pinLink';
 
 /** A clock rate below its target: the target and the measured rate */
 export type ClockLagEntry = { hz: number; actual: number };
@@ -32,11 +33,15 @@ export type ToWorker =
       phases: Record<string, number>;
       /** The bytes typed into terminals and UARTs (terminal/inbox.ts), which the parts read on their clock edges */
       inbox: InboxLog[];
+      /** GPIO out of the OS machines, which run on the page (parts/osMachine/pinLink.ts) */
+      osPins?: OsPinOuts;
       /** The last run's final snapshot had not reached the page: its ICs' insides may lag (innerSync.ts) */
       afterFinal?: boolean;
     }
   /** The inbox again, after a byte was typed */
   | { type: 'inbox'; logs: InboxLog[] }
+  /** GPIO out of the OS machines again, after a change of a port's outputs: the parts drive it from this copy */
+  | { type: 'osPins'; outs: OsPinOuts }
   /** The user's change: on a base (delta) or the whole circuit (full); it starts a new epoch */
   | {
       type: 'edit';

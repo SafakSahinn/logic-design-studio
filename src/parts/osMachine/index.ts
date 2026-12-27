@@ -13,7 +13,7 @@ import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { BODY_HEIGHT, BODY_WIDTH, BOOTARGS_MAX, MODES, PROFILES, defaultRam, modePatch, RAM_SIZES, ROM_SIZES, TIMEBASES, machineState, newMachine, sizeText, withMachineState, type MachineCommand, type OsMachinePartState } from './model';
-import { OS_MACHINE_INPUTS, OS_MACHINE_OUTPUTS, simulateOsMachine } from './pins';
+import { OS_MACHINE_INPUTS, OS_MACHINE_OUTPUTS, applyPinsShown, compileOsMachine, simulateOsMachine } from './pins';
 import { peekMachine, syncMachines } from './runtime';
 import { statusLine, t, timebaseText } from './text';
 import { OsMachineWindow } from './window';
@@ -38,6 +38,10 @@ registerPart({
   inputs: OS_MACHINE_INPUTS,
   outputs: OS_MACHINE_OUTPUTS,
   simulate: simulateOsMachine,
+  // fast mode on the compiled kernel, on the page and in the simulation worker (pinLink.ts)
+  kernel: { compile: compileOsMachine },
+  // a worker run: the machine on the page takes the levels on its inputs from each snapshot
+  fromWorker: applyPinsShown,
   // GPIO in and IRQ0-7 reach the free-running machine at any time
   edge: EDGE_ALL_LEVEL,
   // its outputs follow the machine, which runs outside the circuit

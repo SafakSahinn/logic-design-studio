@@ -926,6 +926,13 @@ export interface PartDefinition {
    * their slaves) bring them in line with the circuit here: register new parts, drop deleted ones.
    */
   syncRun?(comps: CircuitComponentInstance[]): void;
+  /**
+   * The simulation worker runs the circuit (simWorker/): the part as a snapshot shows it, its pins as the worker's run
+   * left them. For a part whose run-time object lives on the page and reads its input pins (the OS machine, whose
+   * machine takes GPIO in and the IRQ inputs): the page does not simulate while the worker runs. Called for the parts
+   * a snapshot changed, at the top level.
+   */
+  fromWorker?(comp: CircuitComponentInstance): void;
 }
 
 const parts = new Map<string, PartDefinition>();
@@ -999,6 +1006,15 @@ export function syncPartsForRun(components: readonly CircuitComponentInstance[])
       }
     }
     def.syncRun!(byType.get(def.id) ?? []);
+  }
+}
+
+/** The fromWorker() hooks of the parts at `indices` of a snapshot's list (simWorker/client.ts) */
+export function partsFromWorker(components: readonly CircuitComponentInstance[], indices: Iterable<number>): void {
+  for (const i of indices) {
+    const c = components[i];
+    const hook = c && parts.get(c.type)?.fromWorker;
+    if (hook) hook(c);
   }
 }
 

@@ -29,6 +29,7 @@ import { BRICK_H } from './samples/brickHeader';
 import { BRICK1_C, BRICK2_C, BRICK3_C, BRICK4_C, BRICK5_C } from './samples/brickSteps';
 import { FIBONACCI_C, HELLO_C, SWITCHES_C } from './samples/small';
 import { OS_GPIO_C } from './samples/osGpio';
+import { OS_GPIO_FREERTOS_C, OS_GPIO_MINI_RTOS_C } from './samples/osGpioRtos';
 
 export type Rv32iSamplePreset =
   | 'rv32i_template'
@@ -116,6 +117,9 @@ export const RV32I_SAMPLES: readonly Rv32iSample[] = [
   sample('romTables', 'rv32i_rom', ROM_TABLES_C, 'main.c', 't-rom'),
   // the OS machine's pins (profile T, its fast core): GPIO, the PLIC and an IRQ input, for its own preset
   sample('osGpio', 'os_machine_gpio', OS_GPIO_C, 'main.c', 't-m'),
+  // the same with FreeRTOS (tasks, a queue from the interrupt handler) and with the Mini RTOS (cooperative, no interrupts)
+  sample('osGpioFreertos', 'os_machine_gpio', OS_GPIO_FREERTOS_C, 'main.c', 't-m-freertos'),
+  sample('osGpioMiniRtos', 'os_machine_gpio', OS_GPIO_MINI_RTOS_C, 'main.c', 't-m'),
   sample('vgaText', 'rv32i_vga_text', VGA_TEXT_C),
   sample('tileSprite', 'rv32i_tilesprite', TILE_SPRITE_C),
   sample('allChips', 'rv32i_all_chips', ALL_CHIPS_C),

@@ -247,6 +247,29 @@ export class SimRunLoop {
   }
 
   /**
+   * Parts whose outputs follow something outside the circuit that changed (an OS machine's GPIO out, posted by the
+   * page): the kernel evaluates them again and the circuit runs, unless the loop is paused (then the next run does).
+   * A part the kernel cannot take so (inside an IC) is left to its next evaluation.
+   */
+  touchParts(ids: readonly string[]): void {
+    const runner = this.runner;
+    if (!runner || !this.running || ids.length === 0) return;
+    let any = false;
+    for (const id of ids) if (runner.setStates([{ id, keys: [] }])) any = true;
+    if (!any || this.paused) return;
+    const res = runner.run();
+    this.runs++;
+    if (res.onEngine) {
+      this.running = false;
+      this.host.post({ type: 'refused', epoch: this.epoch, reason: 'engine' });
+      return;
+    }
+    this.fastFallback = !!res.fastFallback;
+    this.dirty = true;
+    this.maybePost();
+  }
+
+  /**
    * An edit that only sets part states (an input clicked, a key pressed) on the running kernel, then a run: true when
    * the kernel took it. The pins' and wires' values the edit changed are the page's run of the input on its base, which
    * the kernel's run makes again from where it is, and so are an IC's inner changes when the page marked the edit as an

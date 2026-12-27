@@ -14,7 +14,8 @@ import type { SimulationOptions } from '../utils/circuitEngine';
 import type { CircuitComponentInstance, CustomSubcircuit } from '../types/circuit';
 import { inboxCopy, onInbox } from '../terminal/inbox';
 import { getAllSubcircuits, subcircuitDefinitionsVersion } from '../utils/subcircuitManager';
-import { getPart } from '../parts';
+import { getPart, partsFromWorker } from '../parts';
+import { linkOsPins, osPinOutsNow } from '../parts/osMachine/pinLink';
 
 /** A snapshot React has not shown after this long counts as shown (ms) */
 const STUCK_MS = 1000;
@@ -113,6 +114,7 @@ export class SimWorkerSession {
   private readonly onMessage: (m: FromWorker) => void;
   private readonly onVisibility: () => void;
   private readonly offInbox: () => void;
+  private readonly offOsPins: () => void;
   /** The session of the run going on (savedLists) */
   static running: SimWorkerSession | null = null;
   private ended = false;
@@ -172,8 +174,18 @@ export class SimWorkerSession {
         if (!this.ended) this.post({ type: 'inbox', logs: inboxCopy() });
       });
     });
+    // The OS machines run on the page: their GPIO out goes to the worker now and after every change (once a task)
+    let pinsQueued = false;
+    this.offOsPins = linkOsPins(() => {
+      if (pinsQueued) return;
+      pinsQueued = true;
+      queueMicrotask(() => {
+        pinsQueued = false;
+        if (!this.ended) this.post({ type: 'osPins', outs: osPinOutsNow() });
+      });
+    });
     try {
-      this.post({ type: 'start', epoch: this.epoch, ...start, inbox: inboxCopy(), ...(finalPending ? { afterFinal: true } : {}) });
+      this.post({ type: 'start', epoch: this.epoch, ...start, inbox: inboxCopy(), osPins: osPinOutsNow(), ...(finalPending ? { afterFinal: true } : {}) });
       if (document.hidden) this.post({ type: 'pause' });
     } catch (err) {
       // A value that cannot be posted (structured clone): the page's own loop
@@ -293,6 +305,8 @@ export class SimWorkerSession {
     if (!snap || snap.seq !== this.mirror.seq + 1) return;
     this.pending.shift();
     const next = applyLists(base, snap.delta);
+    // (parts whose run-time object on the page reads their input pins: the OS machine's GPIO in and IRQ inputs)
+    partsFromWorker(next.components, snap.delta.parts.map((p) => p.i));
     if (next.components === base.components && next.wires === base.wires) {
       this.mirror = { lists: base, seq: snap.seq };
       if (snap.full) this.whole = base;
@@ -363,6 +377,7 @@ export class SimWorkerSession {
     } else listeners.delete(this.onMessage);
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.offInbox();
+    this.offOsPins();
     this.post({ type: 'stop' });
   }
 }

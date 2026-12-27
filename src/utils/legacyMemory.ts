@@ -17,6 +17,7 @@ import { configureRam, createComponentInstance, pinKey, updatePinPositions, type
 import { repairWires, rerouteWiresToRemappedPins, snapPt10, snapTo10 } from './wiringEngine';
 import { upgradeJoystickPins } from './legacyJoystick';
 import { upgradeRtcPins } from './legacyRtc';
+import { upgradeOsMachinePins } from './legacyOsMachine';
 import { te } from './engineText';
 
 export type LegacyRamBus = 'combined' | 'asynch' | 'separate';
@@ -187,10 +188,12 @@ export function upgradeLegacyCircuit<T extends { components?: CircuitComponentIn
   const joy = upgradeJoystickPins(mem.components, mem.wires);
   // real-time clocks from before 7c-1 get their T[63:32] output
   const rtc = upgradeRtcPins(joy.components);
-  const { components } = rtc;
+  // OS machines from before track O get their pins (GPIO in, IRQ0-7, GPIO out)
+  const os = upgradeOsMachinePins(rtc.components);
+  const { components } = os;
   const { wires } = joy;
   const report = mem.report;
-  return report.converted || joy.moved || rtc.added
+  return report.converted || joy.moved || rtc.added || os.added
     ? { circuit: { ...circuit, components, wires }, report }
     : { circuit, report };
 }

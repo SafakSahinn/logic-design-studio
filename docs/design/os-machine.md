@@ -268,8 +268,9 @@ A pin's level is its external drive when driven, else output_val ^ out_xor when 
 again at once while the level holds. Pin n's interrupt line (PLIC source 32 + n) is the OR of rise, fall, high and
 low (ip & ie). The pins interrupt only with input_en set, as the hardware.
 
-**Sync with the circuit.** The part has a `simulate` hook and no kernel hook, so a circuit with an OS machine runs on
-the page (the simulation worker refuses it) and the machine and the circuit share one thread:
+**Sync with the circuit.** The part has a `simulate` hook and, for fast mode, a kernel hook that does the same on
+the compiled kernel's planes (`compileOsMachine`), so a circuit with an OS machine stays on the kernel: on the page and
+in the simulation worker. On the page the machine and the circuit share one thread:
 
 - inputs: each simulation of the part passes GPIO in and IRQ0-7 to the machine (`applyPins`: only on a change), which
   sets the port's drive and the PLIC sources at once; a change wakes a runner asleep in WFI (`OsRunner.wake`), so the
@@ -280,6 +281,34 @@ the page (the simulation worker refuses it) and the machine and the circuit shar
   pin the program toggles faster than the frame rate shows its latest value, not every edge.
 - with no pins connected nothing is added to the run loop (the port is only a slave on the bus): `speed.c` stays at
   the same MIPS (`test:os-machine`).
+
+**With the simulation worker** (Preferences > Performance, track Q; `src/parts/osMachine/pinLink.ts`). The machines
+stay on the page (section 5); the worker runs the circuit around them on its kernel copy, which has no machine. The two
+meet through the link:
+
+- page to worker: the start message carries GPIO out of every machine (`osPins`, `[value, enable]` by component id);
+  while a worker run holds the link, a change of a port's outputs posts them again (`{ type: 'osPins' }`, once a task)
+  instead of asking the canvas to simulate. The worker keeps the copy (`loadMirrored`), and the part drives GPIO out
+  from it where it has no machine (`gpioOutOf`); the run loop re-evaluates the parts whose outputs changed and runs
+  the circuit (`SimRunLoop.touchParts`, through `ClockRunner.setStates` with no keys);
+- worker to page: a snapshot carries the part's input pins as the worker's run left them; the client hands the
+  parts a snapshot changed to their `fromWorker` hook (`PartDefinition.fromWorker`, `partsFromWorker`), and the OS
+  machine's gives GPIO in and IRQ0-7 to its machine (`applyPinsShown`). An input clicked on the page is the page's own
+  run (its simulate on the page passes the levels at once) and an input edit for the worker, as for any part.
+
+The latency both ways is one snapshot (at most a frame), as on the page. Before track Q the part had no kernel hook:
+fast mode left the whole circuit on the engine and the worker refused it. Measured with
+`node tests/sim-worker/osMachine.mjs blocks` (the RV32I Game Console running Blocks next to an OS machine,
+2 s each, three rounds alternating before and after on a loaded machine, so read them as relative): at 63c039f the
+page's clock runner ran it at 0.03 kHz (on the engine) with the pins open or wired, and the worker refused it; after,
+17 kHz on the page and 16 kHz in the worker, open or wired, the same as the circuit without the machine (17 / 15.5
+kHz). The test checks the worker does not refuse and the runner stays on the kernel. `tests/os-gpio/gui.mjs` checks
+the same in the app (the Brick Game device with and without a machine beside it, the worker on).
+
+**Files saved before the pins.** A part saved before track O (main b267a9e and older) has no pins; its file opens
+through the old-file converter (`src/utils/legacyOsMachine.ts`, from `upgradeLegacyCircuit`: the page's file open,
+the autosave restore and the IC library), which gives it the pins with a new part's ids and places, and keeps its
+settings. Its body is 30 px taller than it was (the strip for the pins' names).
 
 The part never builds its machine from `simulate` (it only looks one up), so headless runs of a circuit stay
 deterministic; the body builds it on the page.
@@ -314,5 +343,16 @@ light on GPIO out 7:0 paced by the machine timer (1 MHz timebase), its speed fro
 interrupt on each change), a button on IRQ0 counting presses on two hex digits (GPIO out 15:8) and the terminal.
 Saved parts keep a built-in program as `elf` (base64), `elfName` and `autorun`.
 
+**RTOS samples** (`src/rv32iProgram/samples/osGpioRtos.ts`, track Q): the same program on the same preset with
+FreeRTOS ("OS machine pins with FreeRTOS", target t-m-freertos: a task steps the light, a higher-priority task waits on
+a queue that the interrupt handler `freertos_risc_v_application_interrupt_handler` fills with the PLIC sources it
+claims) and with the Mini RTOS ("OS machine pins with the Mini RTOS", `lds_task.h`, target t-m: cooperative tasks, no
+interrupts; the button's task watches the PLIC's pending bit of IRQ input 0). Load their ELF in the machine's window.
+FreeRTOSConfig.h counts 2000 MTIME counts a tick (made for the template); on the 1 MHz timebase a tick is 2 ms, so the
+FreeRTOS sample converts milliseconds itself (`MS()`, 500 ticks a second). The Mini RTOS sample sets `LDS_TASK_HZ` to
+the timebase (CYCLES reads MTIME on the OS machine).
+
 Tests: `npm run test:os-gpio` (the port's registers, the IRQ path on T and V, the device tree, a C program on both
-profiles, the WFI wake, the preset run through its circuit).
+profiles, the WFI wake, the preset run through its circuit, a machine saved before the pins opened and run, the two RTOS
+samples on the preset, and the preset with a clock run by the simulation worker in a worker thread while the machine
+runs on the main thread).
