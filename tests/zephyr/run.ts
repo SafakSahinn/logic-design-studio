@@ -26,6 +26,7 @@ import { programFromElf, type ProgramImage } from '../../src/soc/program';
 import { OsMachine } from '../../src/soc/osMachine/machine';
 import { PROFILE_V } from '../../src/soc/osMachine/profileV';
 import { PROFILE_T } from '../../src/soc/osMachine/profileT';
+import { RV32I_ROM_PORT_PRESET_ROM_KB } from '../../src/presets/rv32i/romPortPresets';
 import type { OsProfile } from '../../src/soc/osMachine/device';
 import { LDS_T_TIMER_BASE } from '../../src/soc/rv32im/clint';
 import { RV32I_EXPANSION, RV32I_RAM_BASE, RV32I_UART } from '../../src/presets/rv32i/memoryMap';
@@ -81,8 +82,8 @@ interface Zephyr {
   executed: number;
 }
 
-function boot(name: string, timebaseHz = 0, profile: OsProfile = PROFILE_V): Zephyr {
-  const m = new OsMachine({ profile, timebaseHz });
+function boot(name: string, timebaseHz = 0, profile: OsProfile = PROFILE_V, romBytes?: number): Zephyr {
+  const m = new OsMachine({ profile, timebaseHz, romBytes });
   const chunks: number[] = [];
   m.onOutput = (b) => chunks.push(b);
   const r = m.load(elf(name).image);
@@ -394,19 +395,25 @@ const tBoardDir = join(root, 'zephyr', 'boards', 'lds', 'lds_t');
   const uartBase = RV32I_EXPANSION.base + RV32I_EXPANSION.slotBytes * RV32I_UART.slot;
   check('lds_t board: the UART at the template\'s expansion slot 0', uartBase === 0xf0001000 && RV32I_EXPANSION.slotBytes === 0x200 && /serial@f0001000 \{[^}]*compatible = "lds,uart";[^}]*reg = <0xf0001000 0x200>/.test(dts) && t.devices.some((d) => d.startAddress() === uartBase));
   check('lds_t board: riscv,isa-extensions i, zicsr, zifencei (no m, a, c) and no PLIC node', /riscv,isa-extensions = "i", "zicsr", "zifencei";/.test(dts) && !/plic/i.test(dts));
+  // the variant lds_t/lds_t/rom128: lds_t with the template's 128 KB ROM option (the ROM data port presets have it)
+  const rom128 = readFileSync(join(tBoardDir, 'lds_t_lds_t_rom128.dts'), 'utf8');
+  const yml = readFileSync(join(tBoardDir, 'board.yml'), 'utf8');
+  check('lds_t/lds_t/rom128: lds_t.dts with a 128 KB ROM, the ROM data port presets\' (romKb) and profile T\'s ROM option', /#include "lds_t\.dts"/.test(rom128) && /&rom0 \{[^}]*reg = <0x0 DT_SIZE_K\(128\)>/.test(rom128) && /variants:\s+[^\n]*\n?\s*- name: rom128/.test(yml) && RV32I_ROM_PORT_PRESET_ROM_KB === 128 && new OsMachine({ profile: PROFILE_T, romBytes: 128 << 10 }).rom?.size === 128 << 10);
 }
 
 // ---------------------------------------------------------------- lds_t: the ELFs
 
 /** CSRs of the template's privileged variant (docs/design/lds-m-profile.md section 4) */
 const PROFILE_CSRS = new Set([0x300, 0x301, 0x304, 0x305, 0x340, 0x341, 0x342, 0x343, 0x344, 0xf11, 0xf12, 0xf13, 0xf14, 0xc00, 0xc01, 0xc02, 0xc80, 0xc81, 0xc82]);
-for (const name of ['hello_world', 'synchronization', 'philosophers']) {
+for (const name of ['hello_world', 'synchronization', 'philosophers', 'shell']) {
   const path = `lds_t/${name}`;
   const { image, flags, entry } = elf(path);
+  // (the shell is built for lds_t/lds_t/rom128)
+  const romKb = name === 'shell' ? 128 : 64;
   const romEnd = Math.max(...image.chunks.filter((c) => c.address < RV32I_RAM_BASE).map((c) => c.address + c.data.length + c.zeroFill));
   const ramEnd = Math.max(...image.chunks.filter((c) => c.address >= RV32I_RAM_BASE).map((c) => c.address + c.data.length + c.zeroFill), RV32I_RAM_BASE);
   const EF_RISCV_RVC = 1;
-  check(`${path}.elf: RV32 without C, entry 0, fits in the 64 KB ROM and the 64 KB RAM`, (flags & EF_RISCV_RVC) === 0 && entry === 0 && romEnd <= 64 << 10 && ramEnd - RV32I_RAM_BASE <= 64 << 10, `flags ${flags} entry ${entry.toString(16)} rom ${romEnd.toString(16)} ram ${ramEnd.toString(16)}`);
+  check(`${path}.elf: RV32 without C, entry 0, fits in the ${romKb} KB ROM and the 64 KB RAM (${(romEnd / 1024).toFixed(1)} KB, ${((ramEnd - RV32I_RAM_BASE) / 1024).toFixed(1)} KB)`, (flags & EF_RISCV_RVC) === 0 && entry === 0 && romEnd <= romKb << 10 && ramEnd - RV32I_RAM_BASE <= 64 << 10 && (name !== 'shell' || romEnd > 64 << 10), `flags ${flags} entry ${entry.toString(16)} rom ${romEnd.toString(16)} ram ${ramEnd.toString(16)}`);
   // every word of the executable sections: only RV32I, Zicsr, Zifencei and the profile's CSRs
   const raw = elfBytes(path);
   const SHF_EXECINSTR = 4;
@@ -473,6 +480,30 @@ const tBanner = banner;
   };
   const why = drive(z, () => eating() === 6);
   check('lds_t philosophers: all six philosophers eat', why === 'until' && z.out().startsWith(tBanner), `${why} ${eating()} ${JSON.stringify(plain(z.out()).slice(-400))}`);
+}
+
+// ---------------------------------------------------------------- lds_t: the shell on profile T, a 128 KB ROM
+
+{
+  const z = boot('lds_t/shell', 0, PROFILE_T, 128 << 10);
+  const t0 = performance.now();
+  drive(z, () => z.out().includes('uart:~$ '));
+  const ms = performance.now() - t0;
+  check('lds_t shell: the prompt "uart:~$ " on profile T with a 128 KB ROM', plain(z.out()).endsWith('uart:~$ '), JSON.stringify(z.out().slice(-300)));
+  console.log(`     lds_t boot to the shell prompt: ${z.executed} instructions, ${ms.toFixed(1)} ms`);
+  const help = command(z, 'help');
+  check('lds_t shell: help lists the commands (kernel, device)', help.startsWith('help\n') && help.includes('Available commands:') && /\n  kernel +:/.test(help) && /\n  device +:/.test(help), JSON.stringify(help));
+  const version = command(z, 'kernel version');
+  check(`lds_t shell: kernel version answers "Zephyr version ${zephyrVersion}"`, version.includes(`Zephyr version ${zephyrVersion}`), JSON.stringify(version));
+  const uptime = () => {
+    const m = /Uptime: (\d+) ms/.exec(command(z, 'kernel uptime'));
+    return m ? Number(m[1]) : -1;
+  };
+  const u1 = uptime();
+  // the timebase is 1 MHz on lds_t: 3 s of MTIME is 3 M ticks
+  z.m.timer.setTime(z.m.timer.mtime + 3_000_000);
+  const u2 = uptime();
+  check('lds_t shell: kernel uptime counts, and 3 s of MTIME later it is ~3000 ms more', u1 >= 0 && u2 - u1 >= 3000 && u2 - u1 < 3100, `${u1} ${u2}`);
 }
 
 console.log(`\n${totalExecuted} instructions in ${totalMs.toFixed(0)} ms: ${(totalExecuted / totalMs / 1000).toFixed(1)} MIPS overall`);

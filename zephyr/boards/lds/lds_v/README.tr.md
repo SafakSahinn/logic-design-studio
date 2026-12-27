@@ -11,7 +11,7 @@ Logic Design Studio'nun **OS makinesi** parçası için, **profil V**'de (`docs/
 | İşlemci | tek RV32IMA hart, Zicsr, Zifencei, M kipi (C ve PMP yok); Zephyr'in atomik işlemleri A uzantısının AMO ve LR / SC komutlarıdır |
 | RAM | 0x8000_0000, 16 MB (makinenin varsayılanı; daha büyük RAM özniteliği aynı görüntüyü çalıştırır) |
 | Zamanlayıcı | 0x0200_0000'da CLINT: MTIME +0xBFF8, MTIMECMP +0x4000 (`riscv,machine-timer`) |
-| Kesmeler | 0x0C00_0000'da PLIC (`sifive,plic-1.0.0`), 32 kaynak, bağlam 0 = M |
+| Kesmeler | 0x0C00_0000'da PLIC (`sifive,plic-1.0.0`), 63 kaynak (GPIO kapısı 32..63'te), bağlam 0 = M |
 | Konsol, kabuk | 0x1000_0000'da 16550A (`ns16550`), reg-shift 0, PLIC kaynağı 10, kesmeyle çalışır |
 | Kapatma / yeniden başlatma | 0x0010_0000'da SiFive test bitiricisi (yeniden kullanılan `qemu_virt_riscv32` SoC'si üzerinden) |
 | timebase-frequency | **10 MHz**, sabit |

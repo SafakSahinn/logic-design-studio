@@ -84,7 +84,7 @@
 			compatible = "sifive,plic-1.0.0";
 			reg = <0x0c000000 0x00400000>;
 			riscv,max-priority = <7>;
-			riscv,ndev = <32>;
+			riscv,ndev = <63>;
 			interrupts-extended = <&hlic0 11>;
 			interrupt-controller;
 			#address-cells = <0>;
