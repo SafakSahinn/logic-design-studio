@@ -49,7 +49,10 @@
   "body": {
     "map": "profile {{profile}} · ROM {{rom}} · RAM {{ram}}",
     "hint": "Double-click to open the machine's window",
-    "mapNoRom": "profile {{profile}} · RAM {{ram}}"
+    "mapNoRom": "profile {{profile}} · RAM {{ram}}",
+    "pinIrq": "IRQ",
+    "pinGpioIn": "GPIO in",
+    "pinGpioOut": "GPIO out"
   },
   "load": {
     "file": "Load ELF…",
