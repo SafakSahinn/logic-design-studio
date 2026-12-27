@@ -14,7 +14,7 @@ import '../fast-diff/det';
 import type { CircuitComponentInstance as C, CircuitWire as W } from '../../src/types/circuit';
 import { updatePinPositions } from '../../src/utils/circuitEngine';
 import { registerSubcircuit } from '../../src/utils/subcircuitManager';
-import { allGateIcs } from '../../src/presets/rv32i/gates';
+import { allGateIcs, allPrivGateIcs } from '../../src/presets/rv32i/gates';
 import {
   getLogicalConnections,
   getWireOrthogonalSegments,
@@ -62,7 +62,8 @@ const timed = <T>(f: () => T): [T, number] => {
   return [r, Number(process.hrtime.bigint() - t) / 1e6];
 };
 
-const defs = allGateIcs();
+// (V4_GATE_PRIV=1: with the privileged variant's units and blocks, tests/v4-gate-priv)
+const defs = process.env.V4_GATE_PRIV === '1' ? allPrivGateIcs() : allGateIcs();
 for (const d of defs) registerSubcircuit(d);
 let worst = { ms: 0, what: '' };
 let worstRotate = { ms: 0, what: '' };

@@ -4,6 +4,8 @@ import '../fast-diff/det';
 // the kernel (it must compile) and run on random vectors; the outputs must match the reference bit for bit, and the
 // engine's fast mode must agree with the kernel. PDEC and TRAP are combinational; CSR, PCU and TIMER run clocked
 // sequences against a model of their state. PDEC also runs every encoding class against Rv32imCore's decoder.
+// RV32I_PRIV_GATES=1: the same tests on their gate-level twins (src/presets/rv32i/gates, docs/design/v4-gate-priv.md;
+// tests/v4-gate-priv runs it so).
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
 import { createComponentInstance, setBitWidth, setKernelRuns, simulateCircuit, updatePinPositions } from '../../src/utils/circuitEngine';
@@ -11,6 +13,7 @@ import { createSubcircuitInstance, registerSubcircuit } from '../../src/utils/su
 import { KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { AMO_FUNCT5, decode } from '../../src/soc/rv32im/isa';
 import { PRIV_CSR, PRIV_MISA, rv32iPrivUnits } from '../../src/presets/rv32i/privUnits';
+import { allPrivGateIcs, rv32iPrivGateUnits } from '../../src/presets/rv32i/gates';
 
 type C = CircuitComponentInstance;
 setKernelRuns(false);
@@ -232,7 +235,9 @@ class CsrModel {
 
 // ---- runs ----
 
-const units = rv32iPrivUnits();
+const GATES = process.env.RV32I_PRIV_GATES === '1';
+if (GATES) allPrivGateIcs().forEach(registerSubcircuit);
+const units = GATES ? rv32iPrivGateUnits() : rv32iPrivUnits();
 const report: string[] = [];
 let failed = 0;
 
@@ -379,12 +384,25 @@ check('TIMER', units.timer, (b, f) => {
   run(b, { ...base, RST: 1 }, f, 'timer reset');
   expectEq(f, 'timer after reset', run(b, base, f, 'timer'), want());
   // the low word near its end: the high word must count when it wraps
-  const lo = b.comps[b.icIndex].state.subcircuitInternal?.components.find((c) => c.id === 'timer_mtime_lo');
-  if (!lo) f.push('no MTIME LO counter inside');
-  else {
-    const start = 0xffffffff - 40;
-    lo.state = { ...lo.state, seqBits: Array.from({ length: 32 }, (_, i) => ((start >>> i) & 1) as SignalValue) };
-    mtime = BigInt(start);
+  const start = 0xffffffff - 40;
+  const startBit = (i: number) => ((start >>> i) & 1) as SignalValue;
+  const inner = (c: C | undefined, id: string) => c?.state.subcircuitInternal?.components.find((x) => x.id === id);
+  if (GATES) {
+    // the gate-level MTIME: the low counter's register, a D flip-flop a bit (gates/counter.ts)
+    const reg = inner(inner(inner(b.comps[b.icIndex], 'timer_mtime'), 'cnt64_lo'), 'cnt32_q');
+    const ffs = Array.from({ length: 32 }, (_, i) => inner(reg, `reg32_b${i}`));
+    if (ffs.some((c) => !c)) f.push('no MTIME LO register inside');
+    else {
+      ffs.forEach((c, i) => (c!.state = { ...c!.state, q: startBit(i), qBar: startBit(i) ? 0 : 1 }));
+      mtime = BigInt(start);
+    }
+  } else {
+    const lo = inner(b.comps[b.icIndex], 'timer_mtime_lo');
+    if (!lo) f.push('no MTIME LO counter inside');
+    else {
+      lo.state = { ...lo.state, seqBits: Array.from({ length: 32 }, (_, i) => startBit(i)) };
+      mtime = BigInt(start);
+    }
   }
   for (let k = 0; k < VECTORS; k++) {
     const w = rnd(6);
@@ -417,5 +435,5 @@ check('TIMER', units.timer, (b, f) => {
 console.log(report.join('\n'));
 const parts = Object.entries(units).map(([k, d]) => `${k} ${d.components.length}`).join(', ');
 console.log(`\nparts per IC (with its port switches and LEDs): ${parts}`);
-console.log(failed ? `\n${failed} unit IC(s) differ` : '\nall privileged unit ICs match their references on the kernel and in fast mode');
+console.log(failed ? `\n${failed} unit IC(s) differ` : `\nall privileged unit ICs${GATES ? ' (gate level)' : ''} match their references on the kernel and in fast mode`);
 process.exitCode = failed ? 1 : 0;
