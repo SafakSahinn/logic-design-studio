@@ -142,22 +142,40 @@ try {
   expect('typedApplied', applied.status === TARGET_HZ && applied.input === null && applied.list?.custom === String(TARGET_HZ) && applied.list.shown === '10.24 kHz');
   await shot('custom-applied.png');
 
-  // The clock at the typed rate: the lag note (none while it keeps up) and the picture's frames a second
+  // The clock at the typed rate: the lag note (none while it keeps up) and the picture's frames a second (each sample
+  // with the page's visibility)
   await sleep(2000);
   const frames = `[...document.querySelectorAll('canvas[data-frame]')].reduce((m,c)=>Math.max(m, Number(c.dataset.frame)), 0)`;
   const note = `[...document.querySelectorAll('*')].filter(e=>e.children.length===0 && /≈/.test(e.textContent)).map(e=>e.textContent.trim())[0] ?? ''`;
-  const f0 = await ev(frames);
-  const t0 = Date.now();
-  const notes = [];
-  while (Date.now() - t0 < MEASURE_MS) {
-    await sleep(1000);
-    notes.push(await ev(note));
+  // A hidden window (another window over it, the screen locked) paints about once a second and the canvas leaves the
+  // lag note out meanwhile (CircuitSimulator.tsx): the window comes to the front first, and a measurement that saw it
+  // hidden is taken again once instead of failing
+  const measure = async () => {
+    await send('Page.bringToFront').catch(() => {});
+    await sleep(300);
+    const f0 = await ev(frames);
+    const t0 = Date.now();
+    const notes = [];
+    const visibility = [];
+    while (Date.now() - t0 < MEASURE_MS) {
+      await sleep(1000);
+      notes.push(await ev(note));
+      visibility.push(await ev('document.visibilityState'));
+    }
+    const f1 = await ev(frames);
+    const seconds = (Date.now() - t0) / 1000;
+    const noted = notes.map(parseRate).filter((r) => r !== null);
+    const realHz = noted.length * 2 >= notes.length && noted.length > 0 ? median(noted) : TARGET_HZ;
+    return { notes, visibility, noted, realHz, framesPerSecond: (f1 - f0) / seconds, expectedFramesPerSecond: TARGET_HZ / FRAME_CLOCKS };
+  };
+  let run = await measure();
+  if (run.visibility.some((v) => v !== 'visible')) {
+    out.hiddenRun = run;
+    run = await measure();
   }
-  const f1 = await ev(frames);
-  const seconds = (Date.now() - t0) / 1000;
-  const noted = notes.map(parseRate).filter((r) => r !== null);
-  const realHz = noted.length * 2 >= notes.length && noted.length > 0 ? median(noted) : TARGET_HZ;
-  out.run = { notes, realHz, framesPerSecond: (f1 - f0) / seconds, expectedFramesPerSecond: TARGET_HZ / FRAME_CLOCKS };
+  const { noted, realHz } = run;
+  out.run = run;
+  delete out.run.noted;
   expect('realNearTarget', realHz >= TARGET_HZ * 0.8);
   // Frames counted by the picture: only checked when the clock keeps up (a lagging run paints fewer; the tearing example paints every display frame)
   expect('framesNearTarget', noted.length > 0 || Math.abs(out.run.framesPerSecond - TARGET_HZ / FRAME_CLOCKS) <= 0.25 * (TARGET_HZ / FRAME_CLOCKS));
