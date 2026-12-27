@@ -14,7 +14,10 @@ let status = 0;
 try {
   const out = join(dir, 'run.mjs');
   await build({ input: join(here, 'run.ts'), platform: 'node', external: [/^node:/], output: { file: out, format: 'esm' }, logLevel: 'warn' });
-  const r = spawnSync(process.execPath, [out, resolve(here, '..', '..'), ...process.argv.slice(2)], { stdio: 'inherit' });
+  // the simulation worker's side of part 8, in a worker thread
+  const worker = join(dir, 'worker.mjs');
+  await build({ input: join(here, 'worker.ts'), platform: 'node', external: [/^node:/], output: { file: worker, format: 'esm' }, logLevel: 'warn' });
+  const r = spawnSync(process.execPath, [out, resolve(here, '..', '..'), ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, OS_GPIO_WORKER: worker } });
   status = r.status ?? 1;
 } finally {
   rmSync(dir, { recursive: true, force: true });

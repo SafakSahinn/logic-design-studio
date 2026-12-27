@@ -328,6 +328,14 @@
       "description": "For the OS machine (profile T): a running light on its GPIO pins paced by the machine timer, its speed from switches (GPIO interrupts through the PLIC) and a button on IRQ input 0 counting presses on two hex digits (lds_gpio.h)"
     },
     "loadedOsGpio": "Loaded the sample \"{{name}}\" and its build target: it needs the OS machine: LEDs, Switches and a Button circuit (Presets, Processor); load the compiled ELF in the OS machine's window",
+    "osGpioFreertos": {
+      "name": "OS machine pins with FreeRTOS",
+      "description": "The OS machine pins sample as FreeRTOS tasks (target t-m-freertos): a task steps the running light, a higher-priority task waits on a queue that the interrupt handler fills with the PLIC sources it claims (the button on IRQ input 0, the switches' GPIO interrupts)"
+    },
+    "osGpioMiniRtos": {
+      "name": "OS machine pins with the Mini RTOS",
+      "description": "The OS machine pins sample as cooperative tasks (lds_task.h, no interrupts): the running light, a task that watches IRQ input 0 through the PLIC's pending bit and counts the presses, a task that reads the switches"
+    },
     "osGpioMark": "OS machine"
   }
 }

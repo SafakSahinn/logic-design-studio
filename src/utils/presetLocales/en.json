@@ -655,7 +655,7 @@
     },
     "os_machine_gpio": {
       "name": "OS machine: LEDs, Switches and a Button",
-      "description": "The OS machine (profile T, timebase 1 MHz) wired to standard parts through its pins: GPIO out bits 7:0 drive 8 LEDs, bits 15:8 two hex digits, the 8 switches drive GPIO in bits 23:16 and the push button the IRQ0 input. Its built-in program, the sample \"OS machine pins\" (lds_gpio.h), starts by itself: a running light paced by the machine timer, its speed set by the switches (each change is a GPIO interrupt through the PLIC, sources 48-55), and a count of the button's presses (IRQ0 is PLIC source 24) on the digits and the machine's terminal. The machine runs on its own, not on the circuit's clock; double-click it for its window.",
+      "description": "The OS machine (profile T, timebase 1 MHz) wired to standard parts through its pins: GPIO out bits 7:0 drive 8 LEDs, bits 15:8 two hex digits, the 8 switches drive GPIO in bits 23:16 and the push button the IRQ0 input. Its built-in program, the sample \"OS machine pins\" (lds_gpio.h), starts by itself: a running light paced by the machine timer, its speed set by the switches (each change is a GPIO interrupt through the PLIC, sources 48-55), and a count of the button's presses (IRQ0 is PLIC source 24) on the digits and the machine's terminal. The same program with FreeRTOS and with the Mini RTOS (the samples \"OS machine pins with FreeRTOS\" and \"OS machine pins with the Mini RTOS\") runs on it too: build it and load the ELF in the machine's window. The machine runs on its own, not on the circuit's clock; double-click it for its window.",
       "labels": {
         "osg_sw": "Switches (speed)",
         "osg_btn": "Button (IRQ0)",

@@ -10,7 +10,13 @@
 //      LEDs and the digits, reads the switches (a GPIO interrupt) and counts the button (an IRQ input)
 //   7. an OS machine saved before it had pins (main b267a9e): opened, it has them where a new part has them, wires
 //      attach and the sample runs on the circuit
-// Parts 4 and 6 and the run of part 7 print SKIP without clang.
+//   8. the preset with a clock, run by the simulation worker (a worker thread, modules of its own: no machine there)
+//      while the machine runs on the page: the worker does not refuse it, GPIO out reaches the worker's circuit (the
+//      LEDs and the digits in its snapshots), the button pressed on the page reaches the machine through a snapshot
+//      (IRQ0), and the canvas is not asked to simulate meanwhile
+//   9. the samples "OS machine pins with FreeRTOS" (t-m-freertos) and "... with the Mini RTOS" (lds_task.h, t-m) on
+//      the preset's circuit: the same light, button and switches as the bare-metal sample
+// Parts 4, 6, 8, 9 and the run of part 7 print SKIP without clang.
 import '../fast-diff/det';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -28,7 +34,14 @@ import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../../sr
 import { loadElf, machineRuntime, resetMachineRuntimeForTests, type MachineRuntime } from '../../src/parts/osMachine/runtime';
 import { upgradeLegacyCircuit } from '../../src/utils/legacyMemory';
 import { projectReviver } from '../../src/utils/projectCodec';
+import { Worker } from 'node:worker_threads';
+import { applyLists, diffLists, type CircuitLists } from '../../src/simWorker/delta';
+import type { FromWorker, ToWorker } from '../../src/simWorker/protocol';
+import { onSimulationRequest, partsFromWorker } from '../../src/parts';
+import { linkOsPins, osPinOutsNow } from '../../src/parts/osMachine/pinLink';
+import { getAllSubcircuits } from '../../src/utils/subcircuitManager';
 import { OS_GPIO_C } from '../../src/rv32iProgram/samples/osGpio';
+import { rv32iSample } from '../../src/rv32iProgram/samples';
 import { OS_GPIO_ELF } from '../../src/presets/osMachine/gpioDemoElf';
 import { OS_MACHINE_GPIO_PRESET_ID, OS_GPIO_TIMEBASE_HZ } from '../../src/presets/osMachine/gpioDemo';
 import { compile, compilerOf } from '../rv32i-games/harness';
@@ -391,7 +404,7 @@ function checkGpioSample(tag: string, b: Bench, programName = 'os-gpio.elf'): vo
   // the switches: a GPIO edge interrupt, the light slower
   b.switches(3);
   b.run(10);
-  check(`${tag}: the switches at 3: a GPIO interrupt, a step every 100 ms`, text(b.said).includes('switches: 03, a step every 100 ms'), JSON.stringify(text(b.said)));
+  check(`${tag}: the switches at 3: the program sees them (bare metal and FreeRTOS: a GPIO interrupt), a step every 100 ms`, text(b.said).includes('switches: 03, a step every 100 ms'), JSON.stringify(text(b.said)));
   // 100 ms a step now: over 300 ms the light moves about 3 times, not 12
   const steps: number[] = [];
   for (let i = 0; i < 30; i++) {
@@ -474,6 +487,133 @@ function legacyFile(elf: string | null): void {
   resetMachineRuntimeForTests();
 }
 
+// ---------------------------------------------------------------- 9. the RTOS samples
+
+async function rtosSamples(): Promise<void> {
+  for (const [id, target, tag] of [['osGpioFreertos', 't-m-freertos', 'FreeRTOS'], ['osGpioMiniRtos', 't-m', 'Mini RTOS']] as const) {
+    const s = rv32iSample(id);
+    check(`${tag}: the sample is listed for the preset, target ${target}`, s?.preset === OS_MACHINE_GPIO_PRESET_ID && s.target === target);
+    if (!s) continue;
+    const elf = await compile(root, s.files, [], '-O2', target);
+    const circuit = presetCircuit(toBase64(elf), `${id}.elf`);
+    if (!circuit) return;
+    resetMachineRuntimeForTests();
+    const b = bench(circuit);
+    checkGpioSample(tag, b, `${id}.elf`);
+    check(`${tag}: it greets on the console, no stop (exit, assert, stack overflow)`, text(b.said).startsWith(`OS machine pins with ${tag === 'FreeRTOS' ? 'FreeRTOS' : 'the Mini RTOS'}`) && b.rt.machine.exitCode === null && !text(b.said).includes('FreeRTOS:'), `${JSON.stringify(text(b.said))} exit ${b.rt.machine.exitCode}`);
+    resetMachineRuntimeForTests();
+  }
+}
+
+// ---------------------------------------------------------------- 8. the simulation worker
+
+async function workerRun(elf: string): Promise<void> {
+  const file = process.env.OS_GPIO_WORKER;
+  if (!file) {
+    console.log('SKIP the worker run: no worker bundle (run through run.mjs)');
+    return;
+  }
+  const circuit = presetCircuit(elf);
+  if (!circuit) return;
+  // a clock beside the preset (not wired): the worker runs the circuit while a clock runs
+  const clock = updatePinPositions(createComponentInstance('clock', 0, -200, undefined, 'osg_clk'));
+  let page: CircuitLists = { components: [...circuit.comps, clock], wires: circuit.wires };
+  resetMachineRuntimeForTests();
+  const rt = machineRuntime(page.components.find((c) => c.id === 'osg_os')!);
+  rt.runner.pause();
+  const m = rt.machine;
+  const said: number[] = [];
+  m.onOutput = (b) => said.push(b);
+  let simRequests = 0;
+  const offSim = onSimulationRequest(() => simRequests++);
+  const worker = new Worker(file);
+  const inbox: FromWorker[] = [];
+  worker.on('message', (x: FromWorker) => inbox.push(x));
+  const post = (x: ToWorker) => worker.postMessage(x);
+  // the page's side as simWorker/client.ts does it: the outputs on every change, each snapshot applied and acked
+  let epoch = 1;
+  let seq = 0;
+  let snapshots = 0;
+  let refused = '';
+  const offPins = linkOsPins(() => queueMicrotask(() => post({ type: 'osPins', outs: osPinOutsNow() })));
+  post({ type: 'start', epoch, lists: page, options: { timing: 'fast' }, subcircuits: getAllSubcircuits(), rates: [[1000, [clock.id]]], phases: {}, inbox: [], osPins: osPinOutsNow() });
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const take = () => {
+    for (const x of inbox.splice(0)) {
+      if (x.type === 'refused' || x.type === 'error') refused = x.type === 'refused' ? x.reason : x.message;
+      if (x.type !== 'snapshot' || x.epoch !== epoch || x.seq !== seq + 1) continue;
+      page = applyLists(page, x.delta);
+      partsFromWorker(page.components, x.delta.parts.map((p) => p.i));
+      seq = x.seq;
+      snapshots++;
+      post({ type: 'ack', epoch, seq });
+    }
+  };
+  let us = 0;
+  /** The machine for `ms` of its time, then the messages both ways for a while */
+  const run = async (ms: number) => {
+    if (m.core.runState !== 'running') m.core.toggleRun();
+    const end = us + ms * 1000;
+    while (us < end) {
+      us += 100;
+      m.setRealTime(us);
+      m.updateIrqs();
+      m.run(2000);
+    }
+    for (let i = 0; i < 6; i++) {
+      await wait(5);
+      take();
+    }
+  };
+  const bitsOf = (id: string) => {
+    const c = page.components.find((x) => x.id === id)!;
+    return c.inputs[0].bits ?? [c.inputs[0].value];
+  };
+  const leds = () => bitsOf('osg_leds').reduce<number>((v, b, k) => (b === 1 ? v | (1 << k) : v), 0);
+  const digit = (id: string) => bitsOf(`osg_${id}`).reduce<number>((v, b, k) => (b === 1 ? v | (1 << k) : b === 0 ? v : NaN), 0);
+  // a press on the page: an input edit on the shown lists, as the client posts it
+  const press = async (on: boolean) => {
+    const edited = { components: page.components.map((c) => (c.id === 'osg_btn' ? { ...c, state: { ...c.state, on } } : c)), wires: page.wires };
+    const delta = diffLists(page, edited);
+    const on0 = { epoch, seq };
+    epoch++;
+    seq = 0;
+    post({ type: 'edit', epoch, on: on0, delta: delta!, input: true, acted: ['osg_btn'] });
+    page = edited;
+    await run(5);
+  };
+  try {
+    // (the worker thread loads its bundle first)
+    for (let i = 0; i < 500 && snapshots === 0 && !refused; i++) {
+      await wait(10);
+      take();
+    }
+    await run(5);
+    check('worker: the circuit with the OS machine runs in the worker (not refused)', refused === '' && snapshots > 0, `${refused} snapshots ${snapshots}`);
+    const seen = new Set<number>();
+    for (let i = 0; i < 10; i++) {
+      await run(25);
+      seen.add(leds());
+    }
+    check('worker: GPIO out reaches the worker\'s circuit: the running light moves on its LEDs', seen.size >= 5 && [...seen].every((v) => [1, 2, 4, 8, 16, 32, 64, 128].includes(v)), [...seen].map(hex).join(' '));
+    for (let i = 0; i < 2; i++) {
+      await press(true);
+      await run(10);
+      await press(false);
+      await run(30);
+    }
+    check('worker: the button on the page reaches the machine through the worker (IRQ0): the digits show 02', digit('hi') === 0 && digit('lo') === 2 && text(said).includes('button: 2'), `digits ${digit('hi')}${digit('lo')} ${JSON.stringify(text(said))}`);
+    check('worker: the canvas is not asked to simulate while the worker runs the circuit', simRequests === 0, `${simRequests}`);
+    check('worker: still not refused', refused === '', refused);
+  } finally {
+    offPins();
+    offSim();
+    post({ type: 'stop' });
+    await worker.terminate();
+    resetMachineRuntimeForTests();
+  }
+}
+
 const probe = await compilerOf(root).probe();
 try {
   if (!probe.available) {
@@ -485,6 +625,8 @@ try {
     await wakeFromWfi();
     const elf = await preset();
     legacyFile(elf);
+    await rtosSamples();
+    await workerRun(elf);
   }
 } catch (e) {
   failed++;

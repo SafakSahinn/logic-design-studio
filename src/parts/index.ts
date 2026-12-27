@@ -156,6 +156,7 @@ export {
   registerPart,
   requestSimulation,
   syncPartsForRun,
+  partsFromWorker,
   toolboxGroupTitle,
   variantsAfterBase,
   PART_TOOLBOX_GROUPS,

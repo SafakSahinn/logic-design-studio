@@ -324,10 +324,18 @@
       "description": "6. adım: klasik düşen tuğla oyunu: seviyeler, NEXT, skor, en yüksek skor, duraklatma, sesler; oynamak için START"
     },
     "osGpio": {
-      "name": "OS machine pins",
+      "name": "İS makinesi bacakları",
       "description": "İşletim sistemi makinesi (profil T) için: GPIO bacaklarında makine zamanlayıcısıyla ilerleyen bir yürüyen ışık, hızı anahtarlardan (PLIC üzerinden GPIO kesmeleri) ve IRQ 0 girişindeki bir düğmeye basma sayısı iki onaltılık hanede (lds_gpio.h)"
     },
     "loadedOsGpio": "\"{{name}}\" örneği derleme hedefiyle birlikte yüklendi: İşletim Sistemi Makinesi: LED'ler, Anahtarlar ve Bir Düğme devresini ister (Hazır Devreler, İşlemci); derlenen ELF'i makinenin penceresinde yükleyin",
+    "osGpioFreertos": {
+      "name": "FreeRTOS ile İS makinesi bacakları",
+      "description": "İS makinesi bacakları örneği FreeRTOS görevleri olarak (t-m-freertos hedefi): bir görev yürüyen ışığı ilerletir, daha yüksek öncelikli bir görev, kesme işleyicisinin üstlendiği PLIC kaynaklarıyla (IRQ 0 girişindeki düğme, anahtarların GPIO kesmeleri) doldurduğu bir kuyruğu bekler"
+    },
+    "osGpioMiniRtos": {
+      "name": "Mini İşletim Sistemi ile İS makinesi bacakları",
+      "description": "İS makinesi bacakları örneği işbirlikçi görevler olarak (lds_task.h, kesme yok): yürüyen ışık, IRQ 0 girişini PLIC'in bekleme bitinden izleyip basışları sayan bir görev ve anahtarları okuyan bir görev"
+    },
     "osGpioMark": "İS makinesi"
   }
 }

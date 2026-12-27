@@ -11,7 +11,8 @@
 //
 // Pins (track O, pins.ts): the part's simulate() hands the circuit's levels to the machine between its slices; a
 // change of the GPIO port's outputs asks the canvas to simulate again once the slice that made it has ended (so the
-// circuit sees the outputs as each slice left them). A part with a built-in program (a preset's ELF) loads it when
+// circuit sees the outputs as each slice left them); while the simulation worker runs the circuit, the change goes to
+// the worker instead (pinLink.ts). A part with a built-in program (a preset's ELF) loads it when
 // its machine is made, and starts it when the part says so.
 import { EM_RISCV, ElfError, SOC_NAMESPACE, programFromElf, readElf, type ProgramImage } from '../../soc';
 import { OsMachine, OsRunner, PROFILE_T, PROFILE_V, isInitramfs, type OsRunnerHost } from '../../soc/osMachine';
@@ -22,6 +23,7 @@ import { requestSimulation } from '../registry';
 import { trim } from '../shared/socRuntime';
 import { SCREEN_COLS, SCREEN_ROWS, isLinux, machineState, type OsMachinePartState } from './model';
 import { hex, t } from './text';
+import { osPinsChanged, setOsPinOutsProvider, type OsPinOuts } from './pinLink';
 
 const CACHE_LIMIT = 16;
 /** The console's screen options: LF starts a new line (as the toolchain's '\n'), Backspace erases */
@@ -121,16 +123,29 @@ function build(rt: Pick<MachineRuntime, 'pending' | 'initrd'>, s: OsMachinePartS
   return m;
 }
 
-/** The GPIO outputs changed: the canvas simulates again after the current slice (once, however often they changed) */
+/**
+ * The GPIO outputs changed: the canvas simulates again after the current slice (once, however often they changed), or
+ * the worker run takes them (pinLink.ts)
+ */
 let pinsQueued = false;
 function pinsChanged(): void {
   if (pinsQueued) return;
   pinsQueued = true;
   setTimeout(() => {
     pinsQueued = false;
-    requestSimulation();
+    if (!osPinsChanged()) requestSimulation();
   }, 0);
 }
+
+// GPIO out of every machine, for a worker run (pinLink.ts)
+setOsPinOutsProvider(() => {
+  const outs: OsPinOuts = {};
+  for (const [key, rt] of runtimes) {
+    const o = rt.machine.gpio?.outputs();
+    if (o) outs[key] = [o.value >>> 0, o.enable >>> 0];
+  }
+  return outs;
+});
 
 const fromBase64 = (text: string): Uint8Array => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
@@ -167,7 +182,12 @@ export function machineRuntime(comp: CircuitComponentInstance): MachineRuntime {
     runtimes.set(comp.id, rt);
     const before = [...runtimes.values()];
     trim(runtimes, (k) => k === comp.id, CACHE_LIMIT);
-    for (const r of before) if (runtimes.get(r.key) !== r) r.runner.dispose();
+    for (const r of before)
+      if (runtimes.get(r.key) !== r) {
+        r.runner.dispose();
+        // (its outputs are gone)
+        pinsChanged();
+      }
     loadBuiltIn(rt, s);
     return rt;
   }
@@ -188,6 +208,8 @@ function configure(rt: MachineRuntime, s: OsMachinePartState): void {
     rt.machine = build(rt, s);
     rt.runner = newRunner(rt);
     rt.pinsIn = '';
+    // (a new machine: its port drives nothing yet)
+    pinsChanged();
     if (rt.image && !rt.machine.load(rt.image).ok) {
       rt.image = null;
       rt.programName = null;
