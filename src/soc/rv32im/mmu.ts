@@ -11,6 +11,7 @@
 //   megapage fills one entry per 4 KB page it is used at). It keeps the PTE's flags and, per page, the PMP permissions when they are the
 //   same over the whole page. No ASIDs (satp.ASID reads 0): a satp write, a PMP change and SFENCE.VMA flush it
 //   (SFENCE.VMA with an address drops that page, or the whole TLB while any megapage entry is cached).
+// - A non-leaf PTE with D, A or U set (reserved bits) is a page fault, as the walk algorithm asks for any reserved bit.
 // - An access whose cached PTE does not allow it walks again before it faults, so a stale entry never causes a
 //   page fault the page table no longer asks for.
 // The instruction fetch goes through the same TLB; the core's decode cache is keyed by virtual pc and checked against
@@ -138,7 +139,8 @@ export class Sv32Mmu {
       pte = w >>> 0;
       if ((pte & PTE_V) === 0 || (pte & (PTE_R | PTE_W)) === PTE_W) return PAGE_FAULT;
       if ((pte & (PTE_R | PTE_X)) !== 0) break; // a leaf
-      if (level === 0) return PAGE_FAULT;
+      // a pointer to the next level: its D, A and U bits are reserved, and a set reserved bit is a page fault
+      if (level === 0 || (pte & (PTE_D | PTE_A | PTE_U)) !== 0) return PAGE_FAULT;
       level = 0;
       table = (pte >>> 10) * 4096;
     }
