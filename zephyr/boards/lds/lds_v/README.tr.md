@@ -8,7 +8,7 @@ Logic Design Studio'nun **OS makinesi** parçası için, **profil V**'de (`docs/
 
 | Öge | Değer |
 | --- | --- |
-| İşlemci | tek RV32IM hart, Zicsr, Zifencei, M kipi (A, C ve PMP yok); atomik işlemler Zephyr'in C gerçeklemesine düşer |
+| İşlemci | tek RV32IMA hart, Zicsr, Zifencei, M kipi (C ve PMP yok); Zephyr'in atomik işlemleri A uzantısının AMO ve LR / SC komutlarıdır |
 | RAM | 0x8000_0000, 16 MB (makinenin varsayılanı; daha büyük RAM özniteliği aynı görüntüyü çalıştırır) |
 | Zamanlayıcı | 0x0200_0000'da CLINT: MTIME +0xBFF8, MTIMECMP +0x4000 (`riscv,machine-timer`) |
 | Kesmeler | 0x0C00_0000'da PLIC (`sifive,plic-1.0.0`), 32 kaynak, bağlam 0 = M |
@@ -18,13 +18,14 @@ Logic Design Studio'nun **OS makinesi** parçası için, **profil V**'de (`docs/
 
 Kart Zephyr'in `qemu_virt_riscv32` SoC'sini yeniden kullanır: profil V, QEMU virt ile aynı adreslerdedir ve o SoC'nin
 yeniden başlatma ve kapatma işlevleri aynı test bitiricisini kullanır. Komut kümesi devicetree'den gelir
-(`riscv,isa-extensions`), bu yüzden derleme `-march=rv32im_zicsr_zifencei` ile yapılır. OS makinesinin çekirdeği A
-uzantısıyla çalıştığında oraya `"a"` eklenmelidir.
+(`riscv,isa-extensions`), bu yüzden derleme `CONFIG_RISCV_ISA_EXT_A` (ve `CONFIG_ATOMIC_OPERATIONS_BUILTIN`) ile
+`-march=rv32ima_zicsr_zifencei` kullanır: OS makinesinin yalın profil V çekirdeğinde A uzantısı vardır (misa.A).
 
-**Zaman tabanı.** Zephyr'in saati 10 MHz'lik CLINT'tir. Gerçek zamanı korumak için makinenin zaman tabanını **10 MHz**
-yapın. *Komut çevrimleri* zaman tabanında bir komut 100 ns sayılır ve WFI, MTIME'ı doğrudan bir sonraki zamanlayıcı
-süresine atlatır; işi olmayan boştaki bir Zephyr en uzun zaman aşımını kurar (1 ms'lik 2^31 tik, yaklaşık 25 gün), bu
-yüzden orada sistem her girdi beklediğinde çalışma süresi (uptime) bu kadar atlar.
+**Zaman tabanı.** Zephyr'in saati 10 MHz'lik CLINT'tir. Makinenin zaman tabanı **10 MHz** olduğunda gerçek zamanı
+tutar. *Komut çevrimleri* zaman tabanında (varsayılan) bir komut 100 ns sayılır ve WFI, en çok 1 s ötedeki bir
+zamanlayıcı süresine MTIME'ı doğrudan atlatır (`k_msleep(500)` hiç zaman almaz); işi olmayan boştaki bir Zephyr bundan
+çok daha uzak olan en uzun zaman aşımını kurar ve makine o zaman ana bilgisayarın saatiyle, MTIME 10 MHz'de ilerleyerek
+uyur, böylece kabuk girdi beklerken `kernel uptime` gerçek kalır.
 
 ## Derleme
 
@@ -46,14 +47,20 @@ west build -p always -b lds_v zephyr/samples/hello_world -- -DBOARD_ROOT=<LDS de
 ```
 
 ELF `build/zephyr/zephyr.elf` dosyasıdır. `tests/zephyr/build.sh` test ELF'lerini (`hello_world`, `synchronization`,
-`philosophers`, kabuk örneği) `tests/zephyr/elf` içine yeniden derler; Windows'tan WSL'de çalıştırın:
-`wsl -e bash tests/zephyr/build.sh`. `npm run test:zephyr` onları OS makinesinde arayüzsüz başlatır.
+`philosophers`, kabuk örneği ve bu deponun `zephyr/samples/atomics` örneği) `tests/zephyr/elf` içine yeniden derler;
+Windows'tan WSL'de çalıştırın: `wsl -e bash tests/zephyr/build.sh`. `npm run test:zephyr` onları OS makinesinde arayüzsüz başlatır.
 
 ## Çalıştırma
 
 Bir OS makinesi yerleştirin, bellek haritasını **profil V**, zaman tabanını **10 MHz** yapın, penceresini açın,
 `zephyr.elf` dosyasını yükleyip başlatın. Kabuk örneği `uart:~$` gösterir; `help`, `kernel version`, `kernel uptime`,
-`kernel thread list` deneyin.
+`kernel thread list` deneyin. Varsayılan komut zaman tabanında Zephyr makine ne hızda çalışıyorsa o hızda çalışır ve
+çalışma süresi yalnız boştayken saati izler.
+
+`zephyr/samples/atomics` (uygulama olarak `<LDS deposu>/zephyr/samples/atomics` verilerek yukarıdaki gibi derlenir)
+aynı öncelikte, her tikte zaman dilimiyle kesilen dört iş parçacığı çalıştırır; bunlar `atomic_inc` (AMOADD.W), bir
+`atomic_cas` döngüsü (LR.W / SC.W) ve bir `k_spinlock` ile sayar, sonra toplamları ve her sayı tam çıkarsa
+`atomics: PASS` yazar.
 
 ## Lisans
 
