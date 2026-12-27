@@ -693,6 +693,16 @@
       "description": "The RV32I Game Console with all eight unit chips of its processor built from logic gates and D flip-flops only, the same as the gate-level processor preset: screen, joystick, buttons and buzzer as on the console. It opens with Snake in its ROM and its clock running at its own 2 kHz, so the game starts on its own (8 steps a second; the clock's own toolbar changes the rate); steer with the buttons or the joystick, and after GAME OVER press A for a new game. Other games load from the C / C++ program window as on the console. Thousands of gates switch each clock cycle, so it runs several times slower than the RTL console; Snake still plays well.",
       "labels": {}
     },
+    "rv32i_gate_priv": {
+      "name": "RV32I + CSR / Interrupts at Gate Level (v4 preview)",
+      "description": "The privileged RV32I processor (RV32I + CSR / Interrupts: machine-mode CSRs, traps, interrupts, the machine timer and the IRQ switch) with all twelve of its unit chips built from logic gates and D flip-flops only: the seven it shares with the plain template (decoder, immediate generator, register file, ALU, branch unit, load / store unit, bus decoder), as in the gate-level processor preset, and its own five: the privileged decoder, the trap control, the CSR file, the program counter with traps and the machine timer. The same top level, pins and programs as RV32I + CSR / Interrupts; its word multiplexers are gate library ICs too. Open any unit and go down level by level, e.g. CSR -> CSR address decoder -> group decoder -> gates, TIMER -> 64-bit counter -> 32-bit counter -> incrementer -> half adders. Its clock runs at its own 2 kHz and it runs the demo: 16 timer interrupts count on the display and print a star each on the TTY, then an ECALL ends the program.",
+      "labels": {}
+    },
+    "rv32i_gate_priv_uart": {
+      "name": "RV32I + CSR / Interrupts + UART Terminal at Gate Level (v4 preview)",
+      "description": "The gate-level privileged processor (RV32I + CSR / Interrupts at Gate Level: every unit chip of gates and D flip-flops) with the built-in UART and a Terminal on slot 0 of its expansion bus (0xF000_1000, +0 DATA, +4 STATUS), attached as in RV32I + CSR / Interrupts + UART Terminal. The ROM holds the sample \"Serial Terminal\" compiled; load your own program with a trap handler from the C / C++ program window. Its clock runs at its own 2 kHz, so it runs several times slower than the RTL processor: thousands of gates switch each clock cycle.",
+      "labels": {}
+    },
     "gate_alu_bench": {
       "name": "Gate-Level ALU (v3 preview)",
       "description": "The RV32I ALU built from gates, on a bench: set A, B (32-bit switches) and ALUOP (0 ADD, 1 SLL, 2 SLT, 3 SLTU, 4 XOR, 5 SRL, 6 OR, 7 AND, 8 SUB, 13 SRA); the result Y shows on eight hex digits. Open the ALU to see its adder, shifter, logic and result selector, each an IC of gates.",
@@ -1053,6 +1063,106 @@
     "sub_rv32i_bus_gate_v2": {
       "name": "RV32I Bus Decoder (gates)",
       "description": "Gate-level address decoder, the same pins as the RTL one: RAM is selected when ADDR[31:28] = 0001 (0x1000_0000), MMIO when it is 1111 (0xF000_0000), an AND gate of the four region bits or their inverses each; RAMWE and MMIOWE add MEMW. MMIOREG is address bits 6:2 (32 registers).",
+      "labels": {}
+    },
+    "sub_gate_sysdec_v2": {
+      "name": "SYSTEM funct12 Decoder",
+      "description": "Finds the SYSTEM instructions in funct12 (instruction bits 31:20): ECALL is 0x000, EBREAK 0x001, MRET 0x302, WFI 0x105. The bits no one of them sets (3 to 7, 10, 11) must all be 0 (one NOR); then an AND per instruction of the five other bits or their inverses.",
+      "labels": {}
+    },
+    "sub_rv32i_pdec_gate_v1": {
+      "name": "RV32I Privileged Decoder (gates)",
+      "description": "Gate-level privileged decoder, the same pins as the RTL one: a 5-to-32 decoder of opcode[6:2] (a line per instruction group) and a 3-to-8 decoder of funct3; NOR gates test funct7, rs1 and rd for zero, AND / OR gates make \"a legal RV32I, Zicsr or FENCE / FENCE.I encoding\" (the M extension and every other encoding give ILL), and the SYSTEM decoder finds ECALL, EBREAK, MRET and WFI in funct12. CSR is one of the six CSR instructions, CSRW one that writes its CSR (CSRRW / CSRRWI always, the others when rs1 / uimm is not 0).",
+      "labels": {}
+    },
+    "sub_rv32i_trap_gate_v1": {
+      "name": "RV32I Trap Control (gates)",
+      "description": "Gate-level trap control, the same pins as the RTL one: a NOR of the 32 bits of mtvec says there is no handler; AND / OR gates take an interrupt (INTR: mstatus.MIE = 1 and a pending line of PEND) or an exception (EXC: ILL or BAD, ECALL, EBREAK), or HALT instead without a handler, KILL the instruction's writes and HOLD the PC. The causes are wiring of the lines (MEI before MSI before MTI; illegal 2, EBREAK 3, ECALL 11); their constant bits come from a tie cell (MIE OR NOT MIE is always 1), so the chip has no constant part and settles with its gates.",
+      "labels": {}
+    },
+    "sub_gate_csrgrp_v2": {
+      "name": "CSR Group Decoder",
+      "description": "One line per group of the CSRs the privileged variant has, from G = csr[11:4]: G30 (0x300 - 0x30F), G34 (0x340 - 0x34F), GB0, GB8, GC0, GC8 and GF1. Each nibble of G is decoded once (an AND of its bits or their inverses for each value the groups use: 0, 1, 4, 8 below, 3, B, C, F above), and an AND2 of a high and a low line gives each group.",
+      "labels": {}
+    },
+    "sub_gate_csraddr_v2": {
+      "name": "CSR Address Decoder",
+      "description": "Decodes the CSR number A (instruction bits 31:20): the group decoder of A[11:4] and two 2-to-4 decoders of A[3:0] give the CSRs the file has; BAD = 1 for a CSR instruction (CSR) on a CSR it has not, or a write (CSRW) to a read-only one (A[11:10] = 3). W has a line per writable CSR (mstatus, mie, mtvec, mscratch, mepc, mcause), gated by WE; RSEL is the one-hot select of the read multiplexer: mstatus, misa, mie, mtvec, mscratch, mepc, mcause, mip, then the low and high words of time (= mcycle, cycle) and of instret; the CSRs that read 0 select none.",
+      "labels": {}
+    },
+    "sub_gate_ao4_v2": {
+      "name": "AND-OR Select Cell (4)",
+      "description": "One-hot select of one bit out of 4: Y = S0·D0 + S1·D1 + ...; 4 AND gates and an OR of 4 inputs.",
+      "labels": {}
+    },
+    "sub_gate_sel4x32_v2": {
+      "name": "4-Word Selector",
+      "description": "Picks one of 4 32-bit words W0..W3 by the one-hot select S (bit k picks Wk; no bit set gives 0): an AND-OR cell per bit.",
+      "labels": {}
+    },
+    "sub_gate_or2x32_v2": {
+      "name": "2-Word OR",
+      "description": "OR of 2 32-bit words, bit by bit: an OR gate of 2 inputs per bit.",
+      "labels": {}
+    },
+    "sub_gate_sel3x32_v2": {
+      "name": "3-Word Selector",
+      "description": "Picks one of 3 32-bit words W0..W2 by the one-hot select S (bit k picks Wk; no bit set gives 0): an AND-OR cell per bit.",
+      "labels": {}
+    },
+    "sub_gate_csralu_v2": {
+      "name": "CSR ALU",
+      "description": "The value a CSR instruction writes: the source is RS1, or UIMM (5 bits) zero-extended for the immediate forms (F3[2] = 1); CSRRW (F3[1:0] = 1) writes the source, CSRRS (2) OLD OR source, CSRRC (3) OLD AND NOT source, made as OLD XOR (OLD AND source). A 2-to-4 decoder of F3[1:0] and a 3-word selector pick it (F3[1:0] = 0 gives 0).",
+      "labels": {}
+    },
+    "sub_gate_mstat_v2": {
+      "name": "mstatus MIE / MPIE Logic",
+      "description": "The interrupt enable bits of mstatus. MIE1 and MPIE1 are what the instruction of this cycle sees: in an interrupt entry (INTR) MIE is 0 and MPIE the old MIE. The next values: an exception (EXC) enters its trap (MIE 0, MPIE = MIE1); else a write of mstatus (WS) takes bits 3 and 7 of the new value (V3, V7); else MRET returns (MIE = MPIE1, MPIE 1); else they stay as seen. AND / OR gates and 2:1 selections of gates.",
+      "labels": {}
+    },
+    "sub_gate_trapreg_v2": {
+      "name": "Trap-Saved Register",
+      "description": "A 32-bit CSR that traps write (mepc, mcause): SEEN, what the instruction of this cycle reads, is IV in an interrupt entry (INTR = 1: the entry happens in this cycle), else the register. On the rising edge of CLK while EN = 1 the register takes EV on an exception (EXC), else WV when a CSR instruction writes it (W), else SEEN (so an interrupt entry is kept); RST clears it. A 32-bit register and three 32-bit 2:1 multiplexers.",
+      "labels": {}
+    },
+    "sub_gate_inc32_v2": {
+      "name": "32-bit Incrementer",
+      "description": "Y = A + CI, where CI is one bit: a chain of 32 half adders, CI into bit 0 and each carry into the next bit. CO, the carry out of bit 31, is 1 when A is all ones and CI = 1 (A + 1 wraps to 0).",
+      "labels": {}
+    },
+    "sub_gate_cnt32_v2": {
+      "name": "32-bit Counter",
+      "description": "32-bit counter: a 32-bit register whose D is its own Q + CI (the 32-bit incrementer) and whose enable is CT, so it counts one up on each rising edge of CLK while CT = 1 and CI = 1; RST clears it. CO is 1 when Q is all ones and CI = 1: the next count wraps to 0 (a carry into a next counter).",
+      "labels": {}
+    },
+    "sub_gate_cnt64_v2": {
+      "name": "64-bit Counter",
+      "description": "64-bit up counter of two 32-bit counters, both enabled by CT: LO adds 1 on each rising edge of CLK while CT = 1, HI adds LO's carry out (1 when LO is all ones), so HI:LO counts by one; RST clears both.",
+      "labels": {}
+    },
+    "sub_rv32i_csr_gate_v1": {
+      "name": "RV32I CSR File (gates)",
+      "description": "Gate-level CSR file, the same pins as the RTL one: the CSR address decoder gives BAD (an unknown CSR, a write to a read-only one), the write selects and the one-hot read select: an 8-word selector reads mstatus, misa, mie, mtvec, mscratch, mepc, mcause or mip, a 4-word one time (MTIME) or instret, and an OR joins them; the CSR ALU makes the value CSRRW / CSRRS / CSRRC write. mstatus.MIE / MPIE are two D flip-flops behind the mstatus logic (a trap saves MIE in MPIE, MRET restores it), mie three flip-flops, mepc and mcause trap-saved registers (an exception writes FPC and ECAUSE, an interrupt entry PC and ICAUSE), mtvec and mscratch 32-bit registers, minstret a 64-bit counter of the instructions that commit. misa, MPP and the zero bits are constants.",
+      "labels": {}
+    },
+    "sub_rv32i_ppcu_gate_v1": {
+      "name": "RV32I PCU with Traps (gates)",
+      "description": "Gate-level program counter with traps, the same pins as the RTL one: the PC is a 32-bit register of D flip-flops (it loads while RUN = 1 and HOLD = 0; RST clears it); a 32-bit 2:1 multiplexer gives FPC, the address fetched (mtvec in an interrupt entry, INTR); FPC + 4 is a chain of half adders, FPC + imm a 32-bit ripple-carry adder; a chain of four 32-bit 2:1 multiplexers picks the next PC: PC + 4, PC + imm for a taken branch or JAL, the ALU result with bit 0 cleared for JALR, mepc for MRET, mtvec for an exception (EXC).",
+      "labels": {}
+    },
+    "sub_gate_not32_v2": {
+      "name": "32-bit Inverter",
+      "description": "Bitwise NOT of a 32-bit word: 32 inverters, one per bit.",
+      "labels": {}
+    },
+    "sub_gate_reg32s_v2": {
+      "name": "32-bit Register, Reset to Ones",
+      "description": "32-bit register that starts and resets to all ones: a 32-bit register of D flip-flops that keeps the word inverted, a 32-bit inverter before its D and one after its Q. The flip-flops start at 0 and RST clears them, so Q reads all ones; it takes D on the rising edge of CLK while EN = 1.",
+      "labels": {}
+    },
+    "sub_rv32i_timer_gate_v1": {
+      "name": "RV32I Machine Timer (gates)",
+      "description": "Gate-level machine timer, the same pins as the RTL one: MTIME is a 64-bit counter of two 32-bit counters (a register and a 32-bit incrementer of half adders each) counting clock cycles while RUN = 1; MTIMECMP is two 32-bit registers written by WCMPL / WCMPH that start and RESET to all ones (they keep the word inverted); MSIP is a D flip-flop taking bit 0 of WD with WMSIP. MTIP = MTIME >= MTIMECMP: the high words compared by a subtraction (its carry out: >=) and an equality comparator, the low words by a subtraction when the high words are equal.",
       "labels": {}
     }
   }
