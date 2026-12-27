@@ -149,7 +149,16 @@ export class OsRunner {
   /** Bytes typed into the console: a machine asleep in WFI wakes */
   type(bytes: readonly number[]): void {
     this.machine.type(bytes);
+    this.wake();
+  }
+
+  /**
+   * Something outside changed what the machine sees (its pins): a machine asleep in WFI looks again at once (the
+   * interrupt the change raised, if any, is taken in the next slice)
+   */
+  wake(): void {
     if (this.status === 'waiting') {
+      this.machine.updateIrqs();
       this.setStatus('running');
       this.kick(0);
     }

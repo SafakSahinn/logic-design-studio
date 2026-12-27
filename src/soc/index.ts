@@ -37,3 +37,4 @@ export * from './vga';
 export * from './dma';
 export * from './uart16550';
 export * from './profileV';
+export * from './sifiveGpio';

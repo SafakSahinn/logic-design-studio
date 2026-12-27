@@ -1,12 +1,14 @@
 // The profile-V device set (docs/design/profile-v-devices.md, lds-m-profile.md §7; QEMU virt-like): test finisher
 // 0x0010_0000, CLINT 0x0200_0000 (Rv32imClint 'clint' layout), PLIC 0x0C00_0000 (contexts 0 = M, 1 = S of hart 0),
-// 16550 UART 0x1000_0000 on PLIC source 10, RAM at 0x8000_0000. buildProfileV() makes the devices, wires the UART's
-// interrupt to its PLIC source and lists them as descriptors (base, size, slave, DT data) that an OS machine routes
-// by address and that devicetree.ts turns into the device tree.
+// 16550 UART 0x1000_0000 on PLIC source 10, the SiFive GPIO0 port 0xF000_2000 on PLIC sources 32..63 (track O; the
+// OS machine's pins), RAM at 0x8000_0000. buildProfileV() makes the devices, wires the UART's and the GPIO's
+// interrupts to their PLIC sources and lists them as descriptors (base, size, slave, DT data) that an OS machine
+// routes by address and that devicetree.ts turns into the device tree.
 import type { SocSlave } from '../bus/bus';
 import { SocBusError, type SocTransaction } from '../bus/transaction';
 import { CLINT_DEFAULT_BASE, CLINT_SIZE, Rv32imClint, type Timebase } from '../rv32im/clint';
-import { MAX_IRQS, PLIC_DEFAULT_BASE, PLIC_SIZE, Rv32imPlic } from '../rv32im/plic';
+import { PLIC_DEFAULT_BASE, PLIC_MAX_SOURCES, PLIC_SIZE, Rv32imPlic } from '../rv32im/plic';
+import { LDS_GPIO_BASE, LDS_GPIO_IRQ_BASE, LDS_PLIC_SOURCES, SIFIVE_GPIO_PINS, SIFIVE_GPIO_SIZE, SifiveGpio } from '../sifiveGpio';
 import { UART16550_CLOCK_HZ, UART16550_DEFAULT_BASE, UART16550_SIZE, Uart16550 } from '../uart16550/uart16550';
 import { FINISHER_DEFAULT_BASE, FINISHER_SIZE, TestFinisher } from './finisher';
 import { FlatRam } from './flatRam';
@@ -25,8 +27,10 @@ export interface ProfileVConfig {
   timebase: Timebase;
   /** timebase-frequency in the device tree */
   timebaseHz: number;
-  /** PLIC sources (riscv,ndev) */
+  /** PLIC sources (riscv,ndev; the GPIO port needs 63) */
   plicSources: number;
+  /** The SiFive GPIO0 port at LDS_GPIO_BASE, its pin n on PLIC source LDS_GPIO_IRQ_BASE + n */
+  gpio: boolean;
   uartIrq: number;
   uartRegShift: 0 | 2;
   /** clock-frequency of the UART node (the divisor changes nothing in the emulation) */
@@ -47,7 +51,8 @@ export const PROFILE_V_DEFAULT_CONFIG: Readonly<ProfileVConfig> = {
   ramBytes: 16 * 1024 * 1024,
   timebase: 'external',
   timebaseHz: PROFILE_V_TIMEBASE_HZ,
-  plicSources: MAX_IRQS,
+  plicSources: LDS_PLIC_SOURCES,
+  gpio: true,
   uartIrq: PROFILE_V_UART_IRQ,
   uartRegShift: 0,
   uartClockHz: UART16550_CLOCK_HZ,
@@ -58,7 +63,7 @@ export const PROFILE_V_DEFAULT_CONFIG: Readonly<ProfileVConfig> = {
   ram: true,
 };
 
-export type ProfileVDeviceKind = 'ram' | 'clint' | 'plic' | 'uart' | 'finisher';
+export type ProfileVDeviceKind = 'ram' | 'clint' | 'plic' | 'uart' | 'finisher' | 'gpio';
 
 /** One device of the set: where it is on the bus, what answers there, and what the device tree says of it */
 export interface ProfileVDevice {
@@ -71,6 +76,8 @@ export interface ProfileVDevice {
   slave?: SocSlave;
   /** PLIC source of its interrupt (the UART) */
   irq?: number;
+  /** PLIC sources of its interrupts, one per line (the GPIO port: pin n = irqs[n]) */
+  irqs?: readonly number[];
 }
 
 export interface ProfileVPlatform {
@@ -81,6 +88,8 @@ export interface ProfileVPlatform {
   plic: Rv32imPlic;
   uart: Uart16550;
   finisher: TestFinisher;
+  /** The GPIO port (null when config.gpio is false) */
+  gpio: SifiveGpio | null;
   /** The RAM slave (null when config.ram is false) */
   ram: FlatRam | null;
   /** The device answering `address` (a sorted-table lookup), or undefined */
@@ -95,7 +104,7 @@ export interface ProfileVPlatform {
 export function buildProfileV(prefix: string, overrides: Partial<ProfileVConfig> = {}): ProfileVPlatform {
   const config: ProfileVConfig = { ...PROFILE_V_DEFAULT_CONFIG, ...overrides };
   config.ramBytes = Math.max(4096, Math.min(PROFILE_V_MAX_RAM, Math.trunc(config.ramBytes) & ~3));
-  config.plicSources = Math.max(1, Math.min(MAX_IRQS, Math.trunc(config.plicSources)));
+  config.plicSources = Math.max(1, Math.min(PLIC_MAX_SOURCES, Math.trunc(config.plicSources)));
   if (config.uartIrq < 1 || config.uartIrq > config.plicSources) throw new RangeError(`UART IRQ ${config.uartIrq} is not a PLIC source`);
   const label = (n: string) => () => `${prefix}:${n}`;
   const clint = new Rv32imClint(`${prefix}:clint`, label('clint'), { layout: 'clint', base: CLINT_DEFAULT_BASE, timebase: config.timebase });
@@ -112,6 +121,8 @@ export function buildProfileV(prefix: string, overrides: Partial<ProfileVConfig>
     { kind: 'uart', node: 'serial', base: UART16550_DEFAULT_BASE, size: UART16550_SIZE, slave: uart, irq: config.uartIrq },
     { kind: 'ram', node: 'memory', base: PROFILE_V_RAM_BASE, size: config.ramBytes, slave: ram ?? undefined },
   ];
+  const gpio = config.gpio ? gpioDevice(prefix, config, plic) : null;
+  if (gpio) devices.push(gpio.device);
   devices.sort((a, b) => a.base - b.base);
   const deviceAt = (address: number): ProfileVDevice | undefined => {
     const a = address >>> 0;
@@ -133,6 +144,7 @@ export function buildProfileV(prefix: string, overrides: Partial<ProfileVConfig>
     plic,
     uart,
     finisher,
+    gpio: gpio?.gpio ?? null,
     ram,
     deviceAt,
     transact(t: SocTransaction): void {
@@ -145,7 +157,18 @@ export function buildProfileV(prefix: string, overrides: Partial<ProfileVConfig>
       plic.reset();
       uart.reset();
       finisher.reset();
+      gpio?.gpio.reset();
       ram?.clear();
     },
   };
+}
+
+/** The GPIO port (track O): its pins' interrupt lines on their PLIC sources, and its descriptor */
+function gpioDevice(prefix: string, config: ProfileVConfig, plic: Rv32imPlic): { gpio: SifiveGpio; device: ProfileVDevice } {
+  const last = LDS_GPIO_IRQ_BASE + SIFIVE_GPIO_PINS - 1;
+  if (config.plicSources < last) throw new RangeError(`the GPIO port needs PLIC sources up to ${last}`);
+  const gpio = new SifiveGpio(`${prefix}:gpio`, () => `${prefix}:gpio`, LDS_GPIO_BASE);
+  gpio.onIrq = (pin, level) => plic.setSource(LDS_GPIO_IRQ_BASE + pin, level);
+  const irqs = Array.from({ length: SIFIVE_GPIO_PINS }, (_, n) => LDS_GPIO_IRQ_BASE + n);
+  return { gpio, device: { kind: 'gpio', node: 'gpio', base: LDS_GPIO_BASE, size: SIFIVE_GPIO_SIZE, slave: gpio, irqs } };
 }

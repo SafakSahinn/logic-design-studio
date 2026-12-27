@@ -6,6 +6,7 @@
 import type { SocSlave } from '../bus/bus';
 import type { Rv32imClint, Timebase } from '../rv32im/clint';
 import type { Rv32imPlic } from '../rv32im/plic';
+import type { SifiveGpio } from '../sifiveGpio/sifiveGpio';
 
 /**
  * A memory-mapped device. The machine routes a load or store to the first device of its table whose range
@@ -73,6 +74,11 @@ export interface OsMemoryMap {
   poll?(executed: number): void;
   /** A byte the console device has received, taken from it (-1: none); the Linux mode's SBI console reads it */
   consoleIn?(): number;
+  /**
+   * The GPIO port of the part's GPIO pins (track O), in the table too; its interrupt lines already drive their PLIC
+   * sources. The external IRQ inputs are PLIC sources LDS_EXT_IRQ_BASE.. in every profile with this set.
+   */
+  gpio?: SifiveGpio;
 }
 
 /** A memory map the machine can run (profile T, profile V) */

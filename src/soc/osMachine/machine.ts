@@ -12,10 +12,16 @@
 // PLIC's S context drives mip.SEIP, and the built-in SBI (sbi.ts) is the M-mode layer. Every reset boots the loaded
 // payload (a kernel Image or an ELF) in S-mode with a device tree made for this machine (linuxBoot.ts) at the top of
 // the RAM and the initramfs, if one is set, below it: a0 = 0 (the hart id), a1 = the device tree's address.
+//
+// Pins (track O, os-machine.md §9): the profile's GPIO port (gpio) and the external IRQ inputs (PLIC sources
+// LDS_EXT_IRQ_BASE..). The owner sets their inputs between run batches (setGpioInputs, setIrqInputs) and hears of a
+// change of the port's outputs (onPinsChange).
 import { BYTE_ACCESS, HALF_WORD_ACCESS, READ_TRANSACTION, SocBusError, SocTransaction, WRITE_TRANSACTION } from '../bus/transaction';
 import { Rv32imCore, RV32IMA_SU, type RunResult } from '../rv32im/cpu';
 import type { Rv32imClint } from '../rv32im/clint';
 import { MAX_IRQS, type Rv32imPlic } from '../rv32im/plic';
+import { LDS_EXT_IRQ_BASE, LDS_EXT_IRQS } from '../sifiveGpio/layout';
+import type { SifiveGpio } from '../sifiveGpio/sifiveGpio';
 import type { ProgramImage } from '../program';
 import type { OsDevice, OsMachineContext, OsProfile } from './device';
 import { PROFILE_T } from './profileT';
@@ -81,6 +87,12 @@ export class OsMachine implements OsMachineContext {
   readonly devices: readonly OsDevice[];
   /** The built-in SBI of the Linux mode, null otherwise */
   readonly sbi: BuiltinSbi | null;
+  /** The GPIO port of the part's pins (null: the profile has none) */
+  readonly gpio: SifiveGpio | null;
+  /** Called when the GPIO port's outputs change (gpio.outputs()) */
+  onPinsChange: (() => void) | null = null;
+  /** The external IRQ inputs' levels (bit i = IRQ i) */
+  private irqInputs = 0;
   /** The Linux mode's boot configuration (applies at the next load / reset) */
   boot: OsBootConfig = { bootargs: LINUX_DEFAULT_BOOTARGS, initrd: null };
   /** Where the last boot put the device tree and the initramfs (Linux mode with a payload), else null */
@@ -125,6 +137,8 @@ export class OsMachine implements OsMachineContext {
     this.poll = map.poll ?? null;
     this.consoleIn = map.consoleIn ?? null;
     this.devices = map.devices;
+    this.gpio = map.gpio ?? null;
+    if (this.gpio) this.gpio.onOutputs = () => this.onPinsChange?.();
     this.resetVector = map.resetVector >>> 0;
     this.irqDevices = map.devices.filter((d) => d.irqSource !== undefined && d.irqLevel);
     this.devBase = Uint32Array.from(map.devices, (d) => d.startAddress() >>> 0);
@@ -210,7 +224,10 @@ export class OsMachine implements OsMachineContext {
 
   // ---- interrupts
 
-  /** The PLIC follows the devices' interrupt lines; mip.MEIP follows the PLIC */
+  /**
+   * The PLIC follows the devices' interrupt lines; mip.MEIP follows the PLIC. Only the lines of the devices with
+   * irqLevel() are set here: the sources the other devices, the GPIO port and the IRQ inputs drive keep their levels.
+   */
   updateIrqs(): void {
     const devs = this.irqDevices;
     if (devs.length !== 0) {
@@ -218,11 +235,12 @@ export class OsMachine implements OsMachineContext {
       let mask = 0;
       for (const d of devs) {
         const on = d.irqLevel!();
-        levels[d.irqSource! - 1] = on;
-        if (on) mask |= 1 << (d.irqSource! - 1);
+        const s = d.irqSource!;
+        if (levels[s - 1] !== on) this.plic.setSource(s, on);
+        levels[s - 1] = on;
+        if (on) mask |= 1 << (s - 1);
       }
       this.irqMask = mask;
-      this.plic.updateIrqs(levels);
     }
     this.core.csr.meip = this.plic.interruptPending;
     this.core.csr.seip = this.plic.seip;
@@ -234,6 +252,27 @@ export class OsMachine implements OsMachineContext {
     let mask = 0;
     for (let i = 0; i < devs.length; i++) if (devs[i].irqLevel!()) mask |= 1 << (devs[i].irqSource! - 1);
     if (mask !== this.irqMask) this.updateIrqs();
+  }
+
+  // ---- pins (track O)
+
+  /** The GPIO pins' levels from the circuit: `value` where `driven` has a 1 (the others float) */
+  setGpioInputs(value: number, driven: number): void {
+    this.gpio?.setInputs(value, driven);
+  }
+
+  /** The external IRQ inputs' levels (bit i = IRQ i, level-high on PLIC source LDS_EXT_IRQ_BASE + i) */
+  setIrqInputs(levels: number): void {
+    const next = (levels & ((1 << LDS_EXT_IRQS) - 1)) >>> 0;
+    const changed = next ^ this.irqInputs;
+    if (changed === 0) return;
+    this.irqInputs = next;
+    for (let i = 0; i < LDS_EXT_IRQS; i++) if ((changed >>> i) & 1) this.plic.setSource(LDS_EXT_IRQ_BASE + i, ((next >>> i) & 1) === 1);
+  }
+
+  /** The external IRQ inputs' levels as last set */
+  get irqInputLevels(): number {
+    return this.irqInputs;
   }
 
   // ---- OsMachineContext (what the devices call)
@@ -402,6 +441,9 @@ export class OsMachine implements OsMachineContext {
     this.inputHead = 0;
     this.core.reset();
     if (this.sbi && this.bootLayout) this.sbi.boot(this.core.pc, this.bootLayout.dtbAddress);
+    // the PLIC's reset dropped the lines: the IRQ inputs are still where the circuit holds them
+    for (let i = 0; i < LDS_EXT_IRQS; i++) if ((this.irqInputs >>> i) & 1) this.plic.setSource(LDS_EXT_IRQ_BASE + i, true);
+    this.irqLevels.fill(false);
     this.updateIrqs();
   }
 

@@ -4,7 +4,7 @@
 // source 10, all made by src/soc/profileV's buildProfileV. The UART is the machine's console: what the program
 // transmits goes to the terminal, typed bytes move into its receiver while it has room (so typing ahead never
 // overruns it), and its character timeout counts instructions. The finisher ends the program (pass: code 0, fail:
-// its code) or reboots the machine.
+// its code) or reboots the machine. The GPIO port (0xF000_2000, PLIC sources 32..63) is the part's GPIO pins.
 import { buildProfileV, PROFILE_V_MAX_RAM, PROFILE_V_RAM_BASE } from '../profileV';
 import { UART_LCR_DLAB, UART_REG, type Uart16550 } from '../uart16550/uart16550';
 import type { OsMachineContext, OsProfile } from './device';
@@ -37,6 +37,7 @@ export const PROFILE_V: OsProfile = {
       // the RAM is the machine's: its descriptor (no slave) stays out of the table
       devices: v.devices.flatMap((d) => (d.slave && d.kind !== 'ram' ? [d.slave] : [])),
       resetVector: PROFILE_V_RAM_BASE,
+      gpio: v.gpio ?? undefined,
       poll(executed) {
         if (executed > 0) v.uart.advance(executed);
         feed(ctx, v.uart);

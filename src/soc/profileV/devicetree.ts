@@ -5,7 +5,8 @@
 // (`sifive,clint0`) on MSI / MTI, the PLIC (`sifive,plic-1.0.0`, `riscv,plic0`) with context 0 on the M external
 // interrupt (11) and context 1 on the S external interrupt (9), the UART (`ns16550a`) on its PLIC source, the test
 // finisher (`sifive,test1`, `sifive,test0`, `syscon`) with syscon-poweroff (0x5555) and syscon-reboot (0x7777),
-// chosen/stdout-path and bootargs. Addresses and sizes are one cell each (a 32-bit machine).
+// chosen/stdout-path and bootargs, and the GPIO port (`sifive,gpio0`, track O) with one PLIC source per pin. Addresses
+// and sizes are one cell each (a 32-bit machine).
 import { PLIC_CONTEXTS, PLIC_MAX_PRIORITY } from '../rv32im/plic';
 import { FINISHER_PASS, FINISHER_RESET } from './finisher';
 import type { ProfileVDevice, ProfileVPlatform } from './devices';
@@ -120,6 +121,7 @@ export function profileVTree(p: ProfileVPlatform): DtNode {
         children: [],
       },
       { name: unitName(uart), label: 'uart0', props: uartProps, children: [] },
+      ...gpioNodes(p),
     ],
   };
   const stdout = `/soc/${unitName(uart)}`;
@@ -136,6 +138,33 @@ export function profileVTree(p: ProfileVPlatform): DtNode {
       soc,
     ],
   };
+}
+
+/**
+ * The GPIO port's node (label gpio0), as the sifive,gpio0 binding and Linux's gpio-sifive driver want it: one
+ * interrupt per pin (the driver counts the pins by them), a GPIO controller and an interrupt controller of two cells
+ */
+function gpioNodes(p: ProfileVPlatform): DtNode[] {
+  const gpio = p.devices.find((d) => d.kind === 'gpio');
+  if (!gpio?.irqs) return [];
+  return [
+    {
+      name: unitName(gpio),
+      label: 'gpio0',
+      props: [
+        dtProp('compatible', dtStrings('sifive,gpio0')),
+        dtProp('reg', dtCells(gpio.base, gpio.size)),
+        dtProp('interrupt-parent', dtCells(dtRef('plic'))),
+        dtProp('interrupts', dtCells(...gpio.irqs)),
+        dtProp('gpio-controller', dtEmpty()),
+        dtProp('#gpio-cells', dtCells(2)),
+        dtProp('interrupt-controller', dtEmpty()),
+        dtProp('#interrupt-cells', dtCells(2)),
+        dtProp('ngpios', dtCells(gpio.irqs.length)),
+      ],
+      children: [],
+    },
+  ];
 }
 
 // ---- source text
