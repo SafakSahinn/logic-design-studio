@@ -37,6 +37,8 @@ A descriptor's `slave` is a plain `SocSlave`; a machine with its own fast path m
 
 ## Wiring into the core
 
+- Core: the OS machine builds `new Rv32imCore(bus, RV32IMA)` in its bare mode (M-mode with the A extension) and
+  `RV32IMA_SU` in the Linux mode, so the default `isa` (`"rv32ima"`) holds for both.
 - CLINT: `new Rv32imCore({ transact, master, timer: v.clint })` (or `core.attachTimer(v.clint)`); with an external
   timebase the machine calls `v.clint.advance(ticks)` / `setTime()`.
 - PLIC: `v.plic.onOutputs = (meip, seip) => { core.csr.meip = meip; core.csr.seip = seip; }` — called on every change
