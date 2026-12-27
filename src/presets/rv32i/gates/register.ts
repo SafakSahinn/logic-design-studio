@@ -3,13 +3,11 @@
 // kernel flattens the registers with the circuit around them.
 import type { CustomSubcircuit } from '../../../types/circuit';
 import type { Pin, Sheet } from '../sheet';
-import { bitsOf, busOf, GATE_COLORS, gateIc } from './lib';
+import { bitsOf, busOf, GATE_COLORS, gateIc, place } from './lib';
+import { not32 } from './logic';
 
-/**
- * The flip-flops of an n-bit register on a sheet: bit i takes D's bit i, shares CLK, RST and EN; Q joins them back.
- * RST clears them, or (`set`) presets them to 1.
- */
-function registerBits(s: Sheet, n: number, set = false): void {
+/** The flip-flops of an n-bit register on a sheet: bit i takes D's bit i, shares CLK, RST and EN; Q joins them back */
+function registerBits(s: Sheet, n: number): void {
   const D = s.input('D', n);
   const clk = s.input('CLK');
   const rst = s.input('RST');
@@ -21,7 +19,7 @@ function registerBits(s: Sheet, n: number, set = false): void {
     const ff = s.add('flipFlopD', { id: `b${i}`, label: `Q${i}` });
     s.link(di, [ff, 'd']);
     s.link(clk, [ff, 'clk']);
-    s.link(rst, [ff, set ? 'pre' : 'clr']);
+    s.link(rst, [ff, 'clr']);
     s.link(en, [ff, 'en']);
     return [ff, 'q'];
   });
@@ -60,16 +58,32 @@ export function register32(): CustomSubcircuit {
   );
 }
 
-/** REG32S: a 32-bit register that RST sets to all ones (the privileged variant's MTIMECMP) */
+/**
+ * REG32S: a 32-bit register that powers up and resets to all ones (the privileged variant's MTIMECMP): a 32-bit
+ * register that keeps the word inverted (NOT32 before D, after Q), so its cleared flip-flops read as ones
+ */
 export function register32Set(): CustomSubcircuit {
+  const reg = register32();
+  const inv = not32();
   return gateIc(
     {
       name: 'reg32s',
       title: '32-bit Register, Reset to Ones',
       chipCode: 'REG32S',
-      description: '32-bit register that resets to all ones: 32 D flip-flops that take D on the rising edge of CLK while EN = 1 and keep their bit otherwise; RST = 1 drives their preset, so every bit becomes 1.',
+      description: '32-bit register that starts and resets to all ones: a 32-bit register of D flip-flops that keeps the word inverted, a 32-bit inverter before its D and one after its Q. The flip-flops start at 0 and RST clears them, so Q reads all ones; it takes D on the rising edge of CLK while EN = 1.',
       color: GATE_COLORS.store,
     },
-    (s) => registerBits(s, 32, true),
+    (s) => {
+      const D = s.input('D', 32);
+      const clk = s.input('CLK');
+      const rst = s.input('RST');
+      const en = s.input('EN');
+      s.col(1);
+      const nd = place(s, inv, 'NOT D', 'nd', { A: D })('Y');
+      s.col(2);
+      const r = place(s, reg, 'NOT Q', 'q', { D: nd, CLK: clk, RST: rst, EN: en });
+      s.col(3);
+      s.output('Q', place(s, inv, 'Q', 'nq', { A: r('Q') })('Y'), 32, 4);
+    },
   );
 }

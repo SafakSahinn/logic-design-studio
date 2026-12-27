@@ -194,6 +194,7 @@ check(lib('inc32'), (b, f) =>
 );
 check(lib('reg32s'), (b, f) => {
   let q = 0xffffffff;
+  f('power-up', b.set({ CLK: 0, RST: 0, EN: 0, D: 0 }), { Q: q });
   f('reset', b.set({ CLK: 0, RST: 1, EN: 0, D: 0 }), { Q: q });
   repeat(VECTORS, (k) => {
     const rst = rnd(16) === 0 ? 1 : 0;
@@ -236,6 +237,10 @@ function counterSteps(b: Bench, f: Fail, wide: boolean, start: bigint) {
 check(lib('or2x32'), (b, f) => repeat(VECTORS, (k) => {
   const [x, y] = [word(), word()];
   f(`${k}`, b.set({ W0: x, W1: y }), { Y: (x | y) >>> 0 });
+}));
+check(lib('not32'), (b, f) => repeat(VECTORS, (k) => {
+  const x = word();
+  f(`${k}`, b.set({ A: x }), { Y: ~x >>> 0 });
 }));
 check(lib('cnt32'), (b, f) => counterSteps(b, f, false, 0xffffffffn - 20n));
 check(lib('cnt64'), (b, f) => counterSteps(b, f, true, 0x00000001ffffffffn - 20n));
@@ -391,7 +396,8 @@ twin('trap', () => {
 }, (_k, _ins, want) => Object.entries(want).find(([, v]) => Number.isNaN(v))?.[0] ?? null);
 
 twin('ppcu', () => {
-  const steps: Record<string, number>[] = [{ CLK: 0, RST: 1, RUN: 1, HOLD: 0, TAKEN: 0, JAL: 0, JALR: 0, IMM: 0, ALUY: 0, INTR: 0, EXC: 0, MRET: 0, TVEC: 0, EPC: 0 }, { RST: 0 }];
+  // (no reset first: the power-up state counts too)
+  const steps: Record<string, number>[] = [{ CLK: 0, RST: 0, RUN: 1, HOLD: 0, TAKEN: 0, JAL: 0, JALR: 0, IMM: 0, ALUY: 0, INTR: 0, EXC: 0, MRET: 0, TVEC: 0, EPC: 0 }, { RST: 0 }];
   repeat(VECTORS * 2, () => {
     const kind = rnd(7);
     steps.push(
@@ -418,7 +424,7 @@ twin('ppcu', () => {
 }, (_k, _ins, want) => Object.entries(want).find(([, v]) => Number.isNaN(v))?.[0] ?? null);
 
 twin('timer', () => {
-  const steps: Record<string, number>[] = [{ CLK: 0, RST: 1, RUN: 1, WD: 0, WCMPL: 0, WCMPH: 0, WMSIP: 0 }, { RST: 0 }];
+  const steps: Record<string, number>[] = [{ CLK: 0, RST: 0, RUN: 1, WD: 0, WCMPL: 0, WCMPH: 0, WMSIP: 0 }, { CLK: 1 }, { CLK: 0, RST: 1 }, { RST: 0 }];
   let t = 0;
   repeat(VECTORS * 2, () => {
     const w = rnd(6);
@@ -432,8 +438,8 @@ twin('timer', () => {
 }, (_k, _ins, want) => Object.entries(want).find(([, v]) => Number.isNaN(v))?.[0] ?? null);
 
 twin('csr', () => {
-  const base = { CLK: 0, RST: 1, RUN: 1, INSTR: 0, RS1: 0, CSR: 0, CSRW: 0, KILL: 0, MRET: 0, EXC: 0, ECAUSE: 0, INTR: 0, ICAUSE: 0, FPC: 0, PC: 0, MTIMEL: 0, MTIMEH: 0, MSIP: 0, MTIP: 0, MEIP: 0 };
-  const steps: Record<string, number>[] = [base, { RST: 0 }];
+  const base = { CLK: 0, RST: 0, RUN: 1, INSTR: 0, RS1: 0, CSR: 0, CSRW: 0, KILL: 0, MRET: 0, EXC: 0, ECAUSE: 0, INTR: 0, ICAUSE: 0, FPC: 0, PC: 0, MTIMEL: 0, MTIMEH: 0, MSIP: 0, MTIP: 0, MEIP: 0 };
+  const steps: Record<string, number>[] = [base, { CLK: 1 }, { CLK: 0, RST: 1 }, { RST: 0 }];
   repeat(VECTORS * 3, () => {
     const kind = rnd(10);
     const a = rnd(6) ? pick(KNOWN) : pick(CSR_OTHER);
