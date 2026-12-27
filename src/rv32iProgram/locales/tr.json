@@ -322,6 +322,12 @@
     "brick6": {
       "name": "Tuğla 6: Tuğla Oyunu",
       "description": "6. adım: klasik düşen tuğla oyunu: seviyeler, NEXT, skor, en yüksek skor, duraklatma, sesler; oynamak için START"
-    }
+    },
+    "osGpio": {
+      "name": "OS machine pins",
+      "description": "İşletim sistemi makinesi (profil T) için: GPIO bacaklarında makine zamanlayıcısıyla ilerleyen bir yürüyen ışık, hızı anahtarlardan (PLIC üzerinden GPIO kesmeleri) ve IRQ 0 girişindeki bir düğmeye basma sayısı iki onaltılık hanede (lds_gpio.h)"
+    },
+    "loadedOsGpio": "\"{{name}}\" örneği derleme hedefiyle birlikte yüklendi: İşletim Sistemi Makinesi: LED'ler, Anahtarlar ve Bir Düğme devresini ister (Hazır Devreler, İşlemci); derlenen ELF'i makinenin penceresinde yükleyin",
+    "osGpioMark": "İS makinesi"
   }
 }

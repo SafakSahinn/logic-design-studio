@@ -182,7 +182,9 @@ function command(z: Zephyr, line: string): string {
     check(`board: ${label} at the profile-V ${kind}'s address`, reg !== null && reg[0] === dev(kind).base && reg[1] <= dev(kind).size, `dts ${reg?.map((x) => x.toString(16))} machine ${dev(kind).base.toString(16)} + ${dev(kind).size.toString(16)}`);
   }
   check('board: RAM at 0x8000_0000, the machine\'s 16 MB default', /memory@80000000[^}]*reg = <0x80000000 DT_SIZE_M\(16\)>/.test(dts) && PROFILE_V.ram.base === PROFILE_V_RAM_BASE && PROFILE_V.ram.defaultBytes === 16 << 20);
-  check('board: the UART on PLIC source 10, riscv,ndev = the PLIC\'s sources', new RegExp(`interrupts = <${PROFILE_V_UART_IRQ} 1>`).test(dts) && new RegExp(`riscv,ndev = <${v.config.plicSources}>`).test(dts));
+  // the board describes sources up to its riscv,ndev (32): the machine's PLIC has more (the GPIO port's, track O)
+  const ndev = Number(/riscv,ndev = <(\d+)>/.exec(dts)?.[1] ?? NaN);
+  check('board: the UART on PLIC source 10, riscv,ndev within the PLIC\'s sources', new RegExp(`interrupts = <${PROFILE_V_UART_IRQ} 1>`).test(dts) && ndev >= PROFILE_V_UART_IRQ && ndev <= v.config.plicSources, `ndev ${ndev} sources ${v.config.plicSources}`);
   check('board: timebase-frequency 10 MHz (PROFILE_V_TIMEBASE_HZ)', PROFILE_V_TIMEBASE_HZ === 10_000_000 && (dts.match(/timebase-frequency = <DT_FREQ_M\(10\)>/g) ?? []).length === 2);
   check('board: MTIME at +0xBFF8, MTIMECMP at +0x4000', /reg = <0x200bff8 0x8 0x2004000 0x8>/.test(dts));
   check('board: riscv,isa-extensions i m a zicsr zifencei (no c)', /riscv,isa-extensions = "i", "m", "a", "zicsr", "zifencei";/.test(dts));

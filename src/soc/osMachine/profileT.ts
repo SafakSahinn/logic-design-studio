@@ -3,6 +3,8 @@
 // +14..+1C the game console and +34..+FFF read 0), the timer / MSIP at +20..+30 (Rv32imClint, layout 'lds-t'), the
 // expansion bus at 0xF000_1000 with the LDS UART in slot 0 (DATA / STATUS, as src/presets/rv32i/memoryMap.ts
 // RV32I_UART; the other slots read 0) and the PLIC at 0x0C00_0000, whose source 1 is the UART's "byte received" line.
+// The part's pins (track O): the SiFive GPIO0 port at 0xF000_2000 on PLIC sources 32..63 and the external IRQ inputs
+// on sources 24..31 (src/soc/sifiveGpio/layout.ts, the same as profile V's).
 //
 // CYCLES reads the timer's MTIME: on the instruction timebase that is the instruction cycles, as on the template; on
 // a real-time timebase it counts at that rate, so a program that paces itself by CYCLES (lds_task.h's LDS_TASK_HZ)
@@ -15,6 +17,7 @@ import type { SocTransaction } from '../bus/transaction';
 import { LDS_T_TIMER_BASE, Rv32imClint } from '../rv32im/clint';
 import { PLIC_DEFAULT_BASE, Rv32imPlic } from '../rv32im/plic';
 import { RV32I_EXPANSION, RV32I_MMIO, RV32I_MMIO_BASE, RV32I_RAM_BASE, RV32I_ROM_BASE, RV32I_UART } from '../../presets/rv32i/memoryMap';
+import { LDS_GPIO_BASE, LDS_GPIO_IRQ_BASE, LDS_PLIC_SOURCES, SifiveGpio } from '../sifiveGpio';
 import type { OsDevice, OsMachineContext, OsProfile } from './device';
 
 const KB = 1024;
@@ -26,8 +29,8 @@ export const UART_TXRDY = 0x02;
 
 /** PLIC source of the UART's receive line */
 export const PROFILE_T_UART_IRQ = 1;
-/** PLIC sources of profile T */
-export const PROFILE_T_PLIC_SOURCES = 8;
+/** PLIC sources of profile T (the GPIO port's pins are 32..63) */
+export const PROFILE_T_PLIC_SOURCES = LDS_PLIC_SOURCES;
 
 /** The byte of `value` at `offset` (a sub-word load of a word register) */
 const lane = (value: number, offset: number, t: SocTransaction): number => {
@@ -158,6 +161,8 @@ export const PROFILE_T: OsProfile = {
     const uart = new LdsUart(ctx, uartBase);
     const expansionEnd = RV32I_EXPANSION.base + RV32I_EXPANSION.slots * RV32I_EXPANSION.slotBytes;
     const empty = new EmptyBus('expansion', uartBase + RV32I_EXPANSION.slotBytes, expansionEnd - uartBase - RV32I_EXPANSION.slotBytes);
-    return { timer, plic, devices: [timer, mmio, uart, empty, plic], resetVector: RV32I_ROM_BASE };
+    const gpio = new SifiveGpio('gpio', () => 'gpio', LDS_GPIO_BASE);
+    gpio.onIrq = (pin, level) => plic.setSource(LDS_GPIO_IRQ_BASE + pin, level);
+    return { timer, plic, devices: [timer, mmio, uart, empty, gpio, plic], resetVector: RV32I_ROM_BASE, gpio };
   },
 };

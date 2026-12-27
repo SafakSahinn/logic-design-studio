@@ -38,6 +38,7 @@
     "test:gdb": "node tests/gdb/run.mjs",
     "test:rv32im-priv": "node tests/rv32im-priv/run.mjs",
     "test:os-machine": "node tests/os-machine/run.mjs",
+    "test:os-gpio": "node tests/os-gpio/run.mjs",
     "test:sbi": "node tests/sbi/run.mjs",
     "test:linux-boot": "node tests/linux-boot/run.mjs",
     "test:profile-v": "node tests/profile-v/run.mjs",

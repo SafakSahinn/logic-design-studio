@@ -1,7 +1,7 @@
 // PLIC of the RV32IM part and of profile V (v4 phase D, docs/design/lds-m-profile.md §6): a bus slave in the SiFive
 // PLIC 1.0.0 layout, as Zephyr's `sifive,plic-1.0.0` and Linux's `riscv,plic0` drivers use it. Sources 1..n
-// (n <= MAX_IRQS) are level-triggered lines: the RV32IM part's IRQ0..IRQn-1 pins (updateIrqs), or devices
-// (setSource). Two contexts on hart 0: context 0 = M-mode (mip.MEIP), context 1 = S-mode (mip.SEIP).
+// (n <= PLIC_MAX_SOURCES) are level-triggered lines: the RV32IM part's IRQ0..IRQn-1 pins (updateIrqs, n <= MAX_IRQS),
+// or devices (setSource; the OS machine's GPIO and external IRQ pins use sources up to 63). Two contexts on hart 0: context 0 = M-mode (mip.MEIP), context 1 = S-mode (mip.SEIP).
 // Registers (offsets from the base; word access only):
 //   0x000000 + 4 s           priority of source s (0..7; 0 = never interrupts; source 0 reads 0)
 //   0x001000 + 4 w           pending bits, sources 32 w .. 32 w + 31 (read only)
@@ -22,7 +22,10 @@ import { SocBusError, WORD_ACCESS, type SocTransaction } from '../bus/transactio
 
 export const PLIC_DEFAULT_BASE = 0x0c000000;
 export const PLIC_SIZE = 0x00400000;
+/** IRQ pins of the RV32IM part at most */
 export const MAX_IRQS = 32;
+/** Sources a PLIC may be configured with (the OS machine's profiles use 63: its GPIO pins are sources 32..63) */
+export const PLIC_MAX_SOURCES = 63;
 /** Contexts: 0 = hart 0 M-mode, 1 = hart 0 S-mode */
 export const PLIC_CONTEXTS = 2;
 /** Highest priority (3 priority bits, as QEMU virt: Zephyr's riscv,max-priority) */
@@ -50,12 +53,12 @@ export class Rv32imPlic implements SocSlave {
   private base = PLIC_DEFAULT_BASE;
   private sources = 0;
   // per source (index = source id; index 0 unused): line level, pending, in flight (claimed, not completed), priority
-  private level = new Uint8Array(MAX_IRQS + 1);
-  private pending = new Uint8Array(MAX_IRQS + 1);
-  private claimed = new Uint8Array(MAX_IRQS + 1);
-  private priority = new Uint8Array(MAX_IRQS + 1).fill(PLIC_DEFAULT_PRIORITY);
+  private level = new Uint8Array(PLIC_MAX_SOURCES + 1);
+  private pending = new Uint8Array(PLIC_MAX_SOURCES + 1);
+  private claimed = new Uint8Array(PLIC_MAX_SOURCES + 1);
+  private priority = new Uint8Array(PLIC_MAX_SOURCES + 1).fill(PLIC_DEFAULT_PRIORITY);
   /** Enable flags of each context, by source id */
-  private enable: Uint8Array[] = Array.from({ length: PLIC_CONTEXTS }, () => new Uint8Array(MAX_IRQS + 1));
+  private enable: Uint8Array[] = Array.from({ length: PLIC_CONTEXTS }, () => new Uint8Array(PLIC_MAX_SOURCES + 1));
   private threshold: number[] = new Array<number>(PLIC_CONTEXTS).fill(0);
   private label: () => string;
   private lastMeip = false;
@@ -74,8 +77,8 @@ export class Rv32imPlic implements SocSlave {
   /** Base address (word-aligned) and number of sources */
   configure(base: number, irqs: number): void {
     this.base = (base & ~3) >>> 0;
-    this.sources = Math.max(0, Math.min(MAX_IRQS, Math.trunc(irqs) || 0));
-    for (let s = this.sources + 1; s <= MAX_IRQS; s++) {
+    this.sources = Math.max(0, Math.min(PLIC_MAX_SOURCES, Math.trunc(irqs) || 0));
+    for (let s = this.sources + 1; s <= PLIC_MAX_SOURCES; s++) {
       this.level[s] = this.pending[s] = this.claimed[s] = 0;
       for (const e of this.enable) e[s] = 0;
     }

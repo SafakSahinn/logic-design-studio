@@ -1,15 +1,26 @@
 // The OS machine part's state (comp.state.part, JSON-safe): the memory map profile, the ROM and RAM sizes, the
 // timebase of MTIME, and profile V's mode (bare M-mode, or Linux: S / U modes, Sv32 and the built-in SBI) with the
-// Linux mode's bootargs. The machine itself (core, memories, devices, the loaded program, the terminal) lives in the
-// run-time object of runtime.ts, keyed by the component id. Geometry of the body.
+// Linux mode's bootargs, and a built-in program a preset brings (an ELF that loads, and may start, when the machine is
+// made). The machine itself (core, memories, devices, the loaded program, the terminal) lives in the run-time object
+// of runtime.ts, keyed by the component id. Geometry of the body and its pins (track O: the GPIO port and the IRQ
+// inputs, along the bottom edge).
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { partName } from '../registry';
 import { socPartName } from '../shared/socRuntime';
 import { PART_ID } from './id';
 
-/** Body: a title bar, the status line and the terminal's screen (80 x 24 cells of 5 x 10) */
+/** Body: a title bar, the status line, the terminal's screen (80 x 24 cells of 5 x 10) and a strip for the pins' names */
 export const BODY_WIDTH = 420;
-export const BODY_HEIGHT = 300;
+export const BODY_HEIGHT = 330;
+/** The pins, on the bottom edge: IRQ0..IRQ7, GPIO in (32 bits), GPIO out (32 bits) */
+export const IRQ_PINS = 8;
+export const IRQ_X0 = 20;
+export const IRQ_DX = 20;
+export const GPIO_IN_X = 250;
+export const GPIO_OUT_X = 370;
+/** Input pin indices: GPIO in, then IRQ0..IRQ7; the only output is GPIO out */
+export const GPIO_IN_PIN = 0;
+export const IRQ_PIN0 = 1;
 export const SCREEN_X = 10;
 export const SCREEN_Y = 50;
 export const CELL_W = 5;
@@ -53,6 +64,12 @@ export interface OsMachinePartState {
   mode: string;
   /** chosen/bootargs of the Linux mode's device tree */
   bootargs: string;
+  /** A built-in program (a preset's): an RV32 ELF, base64, loaded when the machine is made; undefined: none */
+  elf?: string;
+  /** Its file name in the window */
+  elfName?: string;
+  /** The built-in program starts by itself once loaded */
+  autorun?: boolean;
 }
 
 const pick = (v: unknown, list: readonly number[], fallback: number): number => (typeof v === 'number' && list.includes(v) ? v : fallback);
@@ -67,6 +84,7 @@ export function machineState(comp: CircuitComponentInstance): OsMachinePartState
     timebaseHz: pick(s?.timebaseHz, TIMEBASES, 0),
     mode: profile === 'V' && s?.mode === 'linux' ? 'linux' : 'bare',
     bootargs: typeof s?.bootargs === 'string' ? s.bootargs.slice(0, BOOTARGS_MAX) : DEFAULT_BOOTARGS,
+    ...(typeof s?.elf === 'string' && s.elf ? { elf: s.elf, elfName: typeof s.elfName === 'string' ? s.elfName : 'program.elf', autorun: s.autorun === true } : {}),
   };
 }
 
