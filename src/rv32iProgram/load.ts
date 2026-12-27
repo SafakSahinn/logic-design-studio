@@ -86,7 +86,8 @@ export function rv32iImageFromElf(bytes: Uint8Array): Rv32iImageResult {
 
 type C = CircuitComponentInstance;
 
-const isRom = (c: C) => c.type === 'rom' && c.label === RV32I_LABELS.rom;
+// IMEM is a ROM part, or with the ROM data port option (presets/rv32i/romPort.ts) a dual-port memory part
+const isRom = (c: C) => (c.type === 'rom' || c.type === 'dualRam') && c.label === RV32I_LABELS.rom;
 const isRam = (c: C) => c.type === 'ram' && c.label === RV32I_LABELS.ram;
 
 /** The template's RESET button: pressing it reloads a loaded program */

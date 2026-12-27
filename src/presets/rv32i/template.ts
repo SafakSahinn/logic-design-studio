@@ -9,6 +9,7 @@
 //                     address bits 6:2, so +14 ... +7C are 27 more registers a variant can use (game.ts uses +14 ... +1C)
 //   EXP  0xF000_1000  the expansion bus: eight chip-select slots of 512 bytes for the user's peripherals, on a
 //                     connector of tunnels (expansion.ts)
+// The option romDataPort (romPort.ts) gives IMEM a second read port: loads from the ROM region read it too.
 // ECALL / EBREAK halt the core too (after the PC moves past them, as Rv32imCore does). RESET clears the PC, the
 // registers, OUT, EXIT, the cycle counter and the halt.
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../types/circuit';
@@ -18,6 +19,7 @@ import { Sheet, type Pin } from './sheet';
 import { rv32iUnits } from './units';
 import { RV32I_DEMO_WORDS } from './demo';
 import { rv32iExpansion } from './expansion';
+import { addDualPortImem, rv32iRomPortUnits, RV32I_ROM_PORT_LABELS } from './romPort';
 
 import { RV32I_LABELS, RV32I_MEM_ADDR_BITS, RV32I_MMIO, RV32I_MMIO_REG_BITS } from './memoryMap';
 
@@ -62,6 +64,11 @@ export interface Rv32iTemplateOptions {
    * multiplexer parts: a 32-bit 2:1 (D0, D1, S) and a 32-bit 4:1 (D0 ... D3, S of 2 bits); an open input is a constant 0
    */
   glue?: { mux2: CustomSubcircuit; mux4: CustomSubcircuit };
+  /**
+   * The ROM data port (romPort.ts): IMEM gets a second read port and loads from 0x0xxx_xxxx read the ROM (ROMP);
+   * stores there are ignored, as without it. Default off: the template stays Harvard
+   */
+  romDataPort?: boolean;
 }
 
 type Rv32iUnits = ReturnType<typeof rv32iUnits>;
@@ -102,12 +109,14 @@ export function buildRv32iTemplate(
   const pcu = s.ic(u.pcu, RV32I_LABELS.pcu, 'pcu');
   const [pcWord] = s.slice(pcu.out('PC'), 32, [[2, 2 + RV32I_MEM_ADDR_BITS - 1]], 'PC[15:2]');
   s.col(2);
-  const rom = s.add('rom', {
-    label: RV32I_LABELS.rom,
-    id: 'imem',
-    configure: (c) => configureRam(c, { addrWidth: RV32I_MEM_ADDR_BITS, dataWidth: 32 }),
-    state: { memPages: memPagesOf(program) },
-  });
+  const rom = options.romDataPort
+    ? addDualPortImem(s, RV32I_LABELS.rom, 'imem', RV32I_MEM_ADDR_BITS, memPagesOf(program))
+    : s.add('rom', {
+        label: RV32I_LABELS.rom,
+        id: 'imem',
+        configure: (c) => configureRam(c, { addrWidth: RV32I_MEM_ADDR_BITS, dataWidth: 32 }),
+        state: { memPages: memPagesOf(program) },
+      });
   s.link(pcWord, [rom, 'a']);
   const instr: Pin = [rom, 'd'];
 
@@ -219,14 +228,24 @@ export function buildRv32iTemplate(
   // ---- write back ----
   s.col(8);
   const ioRead = s.mux(exp.window, 1, [mmioRead, exp.read], 32, 'MMIO / EXP');
-  const rdata = s.mux(bus.out('MMIOSEL'), 1, [[ram, 'd'], ioRead], 32, 'load source');
+  let rdata = s.mux(bus.out('MMIOSEL'), 1, [[ram, 'd'], ioRead], 32, 'load source');
+  if (options.romDataPort) {
+    // the ROM data port: a load from the ROM region reads IMEM's port 1 (a store there stays ignored: BUS gives it
+    // no write enable)
+    const romp = s.ic(rv32iRomPortUnits().romp, RV32I_ROM_PORT_LABELS.romp, 'romp');
+    s.link(aluY, romp.in('ADDR'));
+    s.link(dec.out('MEMW'), romp.in('MEMW'));
+    s.link(dWord, [rom, 'a1']);
+    rdata = s.mux(romp.out('ROMSEL'), 1, [rdata, [rom, 'd1']], 32, 'RAM / ROM');
+  }
   s.link(rdata, lsu.in('RDATA'));
   const wb = wordMux(dec.out('WBSEL'), 2, [aluY, lsu.out('LDATA'), pcu.out('PC4'), undefined], 'write back', 'wb');
   s.link(wb, regs.in('WD'));
 
   if (extend) extend(s, { clk, rst, wdata, sel, mmioRead: mmioRead[0] });
   s.finish();
-  return { components: s.comps, wires: s.wires, subcircuits: [...(options.units?.library ?? []).filter((d) => !Object.values(u).includes(d)), ...Object.values(u)] };
+  const romPortUnits = options.romDataPort ? [rv32iRomPortUnits().romp] : [];
+  return { components: s.comps, wires: s.wires, subcircuits: [...(options.units?.library ?? []).filter((d) => !Object.values(u).includes(d)), ...Object.values(u), ...romPortUnits] };
 }
 
 /** The template's MMIO wiring (the "build it yourself" preset has the same) */

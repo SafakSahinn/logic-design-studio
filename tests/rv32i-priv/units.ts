@@ -4,6 +4,7 @@ import '../fast-diff/det';
 // the kernel (it must compile) and run on random vectors; the outputs must match the reference bit for bit, and the
 // engine's fast mode must agree with the kernel. PDEC and TRAP are combinational; CSR, PCU and TIMER run clocked
 // sequences against a model of their state. PDEC also runs every encoding class against Rv32imCore's decoder.
+// Then the two ICs of the ROM data port option (src/presets/rv32i/romPort.ts), ROMP and AFAULT, both combinational.
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
 import { createComponentInstance, setBitWidth, setKernelRuns, simulateCircuit, updatePinPositions } from '../../src/utils/circuitEngine';
@@ -11,6 +12,7 @@ import { createSubcircuitInstance, registerSubcircuit } from '../../src/utils/su
 import { KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { AMO_FUNCT5, decode } from '../../src/soc/rv32im/isa';
 import { PRIV_CSR, PRIV_MISA, rv32iPrivUnits } from '../../src/presets/rv32i/privUnits';
+import { rv32iRomPortUnits, RV32I_STORE_ACCESS_FAULT } from '../../src/presets/rv32i/romPort';
 
 type C = CircuitComponentInstance;
 setKernelRuns(false);
@@ -412,6 +414,36 @@ check('TIMER', units.timer, (b, f) => {
   cmp = ALL;
   msip = 0;
   expectEq(f, 'timer after the second reset', run(b, base, f, 'timer'), want());
+});
+
+// ---- the ROM data port's ICs ----
+
+const romPort = rv32iRomPortUnits();
+
+check('ROMP', romPort.romp, (b, f) => {
+  for (let k = 0; k < VECTORS; k++) {
+    const addr = pick([rnd32(), rnd32() & 0x0fffffff, rnd(0x10000), 0x10000000 | rnd(0x10000), 0xf0000000 | rnd(0x2000), 0x0fffffff, 0x10000000]) >>> 0;
+    const ins = { ADDR: addr, MEMW: rnd(2) };
+    const rom = addr >>> 28 === 0 ? 1 : 0;
+    expectEq(f, `romp ${hex(addr)} memw ${ins.MEMW}`, run(b, ins, f, `romp ${k}`), { ROMSEL: rom, SFAULT: rom & ins.MEMW });
+  }
+});
+
+check('AFAULT', romPort.afault, (b, f) => {
+  for (let k = 0; k < VECTORS; k++) {
+    const ins = { EXC: rnd(3) === 0 ? 1 : 0, ECAUSE: pick([2, 3, 11]), KILL: rnd(3) === 0 ? 1 : 0, HALT: rnd(5) === 0 ? 1 : 0, HOLD: rnd(5) === 0 ? 1 : 0, SFAULT: rnd(2), MTVEC: rnd(3) === 0 ? 0 : rnd32() & ~3 };
+    const fault = ins.SFAULT && !ins.EXC && !ins.HALT ? 1 : 0;
+    const tvz = ins.MTVEC === 0 ? 1 : 0;
+    const want = {
+      EXC: ins.EXC | (fault & (1 - tvz)),
+      ECAUSE: fault ? RV32I_STORE_ACCESS_FAULT : ins.ECAUSE,
+      KILL: ins.KILL | fault,
+      HALT: ins.HALT | (fault & tvz),
+      HOLD: ins.HOLD | (fault & tvz),
+      FAULT: fault,
+    };
+    expectEq(f, `afault ${JSON.stringify(ins)}`, run(b, ins, f, `afault ${k}`), want);
+  }
 });
 
 console.log(report.join('\n'));

@@ -4,23 +4,27 @@
 // The privileged variant (privTemplate.ts) halts on a trap without a handler (mtvec = 0): ECALL / EBREAK step past
 // themselves as on the plain template, an illegal instruction or an interrupt leaves the PC on the instruction. Its
 // TRAP IC still shows the halt for the held instruction, and the CSR IC's MIE and PEND whether an interrupt did it.
+// With the ROM data port option (presets/rv32i/romPort.ts) a store to the ROM halts there too: AFAULT shows it.
 import type { CircuitComponentInstance, CircuitPin } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import { MEM_PAGE_SIZE } from '../parts/shared/ram';
 import { RV32I_LABELS, RV32I_MEM_ADDR_BITS, RV32I_MMIO, RV32I_MMIO_BASE, RV32I_SKELETON_LABELS } from '../presets/rv32i/memoryMap';
 import { RV32I_PRIV_LABELS } from '../presets/rv32i/privTemplate';
+import { RV32I_ROM_PORT_LABELS } from '../presets/rv32i/romPort';
 import { findRv32iTemplate } from './load';
 
 /**
  * 'exit': the program wrote `code` to EXIT (returning from main does); 'ecall' / 'ebreak': the instruction the core
  * stopped at; on the privileged variant without a trap handler, 'illegal': the instruction `word` at `pc`, and
- * 'interrupt': an interrupt with this mcause taken before the instruction at `pc`
+ * 'interrupt': an interrupt with this mcause taken before the instruction at `pc`; with the ROM data port,
+ * 'storeFault': the store at `pc` into the ROM (a store access fault, mcause 7)
  */
 export type Rv32iHalt =
   | { cause: 'exit'; code: number }
   | { cause: 'ecall' | 'ebreak' }
   | { cause: 'illegal'; pc: number; word: number }
-  | { cause: 'interrupt'; pc: number; mcause: number };
+  | { cause: 'interrupt'; pc: number; mcause: number }
+  | { cause: 'storeFault'; pc: number };
 
 type C = CircuitComponentInstance;
 
@@ -68,6 +72,8 @@ function storesToExit(components: readonly C[], word: number): boolean {
  * an enabled interrupt is pending; null when TRAP does not halt there
  */
 function privHalt(components: readonly C[], pc: number, word: number): Rv32iHalt | null {
+  const af = components.find((c) => c.type === 'subcircuit' && c.label === RV32I_ROM_PORT_LABELS.afault);
+  if (af && namedOutput(af, 'HALT') === 1 && namedOutput(af, 'FAULT') === 1) return { cause: 'storeFault', pc };
   const trap = components.find((c) => c.type === 'subcircuit' && c.label === RV32I_PRIV_LABELS.trap);
   if (!trap || namedOutput(trap, 'HALT') !== 1) return null;
   const csr = components.find((c) => c.type === 'subcircuit' && c.label === RV32I_PRIV_LABELS.csr);
@@ -115,6 +121,7 @@ const hex8 = (n: number) => '0x' + (n >>> 0).toString(16).padStart(8, '0');
 export function haltMessage(h: Rv32iHalt): { key: string; params: Record<string, number | string> } {
   if (h.cause === 'exit') return { key: 'halt.exit', params: { code: h.code } };
   if (h.cause === 'illegal') return { key: 'halt.illegal', params: { pc: hex8(h.pc), word: hex8(h.word) } };
+  if (h.cause === 'storeFault') return { key: 'halt.storeFault', params: { pc: hex8(h.pc) } };
   if (h.cause === 'interrupt') return { key: 'halt.interrupt', params: { pc: hex8(h.pc), mcause: hex8(h.mcause), code: h.mcause & 0x7fffffff } };
   return { key: `halt.${h.cause}`, params: {} };
 }

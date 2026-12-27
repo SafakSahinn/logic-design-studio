@@ -186,6 +186,7 @@
     "ebreak": "Program EBREAK komutunda durdu",
     "illegal": "Program durdu: {{pc}} adresinde geçersiz komut {{word}}, tuzak işleyicisi yok (mtvec = 0)",
     "interrupt": "Program durdu: {{pc}} öncesinde kesme {{code}} (mcause {{mcause}}), tuzak işleyicisi yok (mtvec = 0)",
+    "storeFault": "Program durdu: {{pc}} adresinde ROM'a yazma (yazma erişim hatası), tuzak işleyicisi yok (mtvec = 0)",
     "tip": "RV32I işlemcisi durdu; programı yeniden çalıştırmak için RESET'e basın"
   },
   "samples": {

@@ -16,12 +16,15 @@
 //   - MRET, WFI (a no-op), FENCE / FENCE.I (no-ops) and the six CSR instructions
 //   - MMIO +20 MTIME low, +24 MTIME high (read only), +28 / +2C MTIMECMP low / high, +30 MSIP (RV32I_TIMER_MMIO)
 //   - the IRQ switch: level, high = mip.MEIP; a device's interrupt line can be wired to its place
+// The option romDataPort (romPort.ts) adds the ROM data port: loads from the ROM region read IMEM's second port, a
+// store there is a store access fault (mcause 7).
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { configureMem, configureRam } from '../../utils/circuitEngine';
 import { Sheet, type Pin } from './sheet';
 import { rv32iUnits } from './units';
 import { rv32iPrivUnits } from './privUnits';
 import { rv32iExpansion } from './expansion';
+import { addDualPortImem, rv32iRomPortUnits, RV32I_ROM_PORT_LABELS } from './romPort';
 import { memPagesOf, rv32iMmio, type Rv32iTemplate, type Rv32iTemplateIo } from './template';
 import { RV32I_LABELS, RV32I_MEM_ADDR_BITS, RV32I_MMIO, RV32I_TIMER_MMIO } from './memoryMap';
 import { RV32I_PRIV_DEMO_WORDS } from './privDemo';
@@ -35,6 +38,11 @@ export interface Rv32iPrivTemplateOptions {
   expansionDriven?: readonly number[];
   /** The CPU clock's own rate in Hz (default: the toolbar's clock rate) */
   clockHz?: number;
+  /**
+   * The ROM data port (romPort.ts): loads from 0x0xxx_xxxx read the ROM through IMEM's second read port (ROMP); a
+   * store there is a store access fault, mcause 7 (AFAULT). Default off
+   */
+  romDataPort?: boolean;
 }
 
 /** The privileged template with `program` in the ROM and `data` in the RAM (default: its demo) */
@@ -51,6 +59,7 @@ export function buildRv32iPrivTemplate(
 ): Rv32iTemplate {
   const u = rv32iUnits();
   const p = rv32iPrivUnits();
+  const rp = rv32iRomPortUnits();
   const s = new Sheet('rv');
 
   // ---- clock, reset, halt ----
@@ -66,12 +75,14 @@ export function buildRv32iPrivTemplate(
   const fpc = pcu.out('FPC');
   const [pcWord] = s.slice(fpc, 32, [[2, 2 + RV32I_MEM_ADDR_BITS - 1]], 'FPC[15:2]');
   s.col(2);
-  const rom = s.add('rom', {
-    label: RV32I_LABELS.rom,
-    id: 'imem',
-    configure: (c) => configureRam(c, { addrWidth: RV32I_MEM_ADDR_BITS, dataWidth: 32 }),
-    state: { memPages: memPagesOf(program) },
-  });
+  const rom = options.romDataPort
+    ? addDualPortImem(s, RV32I_LABELS.rom, 'imem', RV32I_MEM_ADDR_BITS, memPagesOf(program))
+    : s.add('rom', {
+        label: RV32I_LABELS.rom,
+        id: 'imem',
+        configure: (c) => configureRam(c, { addrWidth: RV32I_MEM_ADDR_BITS, dataWidth: 32 }),
+        state: { memPages: memPagesOf(program) },
+      });
   s.link(pcWord, [rom, 'a']);
   const instr: Pin = [rom, 'd'];
 
@@ -94,7 +105,10 @@ export function buildRv32iPrivTemplate(
   // the trap control (its inputs are linked once the CSR file is placed)
   s.col(3);
   const trap = s.ic(p.trap, RV32I_PRIV_LABELS.trap, 'trap');
-  const kill = trap.out('KILL');
+  // with the ROM data port, AFAULT adds the store access fault to TRAP's outputs (its inputs are linked below)
+  const af = options.romDataPort ? s.ic(rp.afault, RV32I_ROM_PORT_LABELS.afault, 'afault') : null;
+  const trapOut = (name: 'EXC' | 'ECAUSE' | 'KILL' | 'HALT' | 'HOLD'): Pin => (af ? af.out(name) : trap.out(name));
+  const kill = trapOut('KILL');
 
   s.col(4);
   const regs = s.ic(u.regs, RV32I_LABELS.regs, 'regs');
@@ -187,8 +201,8 @@ export function buildRv32iPrivTemplate(
   s.link(pdec.out('CSRW'), csr.in('CSRW'));
   s.link(kill, csr.in('KILL'));
   s.link(pdec.out('MRET'), csr.in('MRET'));
-  s.link(trap.out('EXC'), csr.in('EXC'));
-  s.link(trap.out('ECAUSE'), csr.in('ECAUSE'));
+  s.link(trapOut('EXC'), csr.in('EXC'));
+  s.link(trapOut('ECAUSE'), csr.in('ECAUSE'));
   s.link(trap.out('INTR'), csr.in('INTR'));
   s.link(trap.out('ICAUSE'), csr.in('ICAUSE'));
   s.link(fpc, csr.in('FPC'));
@@ -211,14 +225,14 @@ export function buildRv32iPrivTemplate(
   s.link(clk, pcu.in('CLK'));
   s.link(rst, pcu.in('RST'));
   s.link(run, pcu.in('RUN'));
-  s.link(trap.out('HOLD'), pcu.in('HOLD'));
+  s.link(trapOut('HOLD'), pcu.in('HOLD'));
   s.link(bru.out('TAKEN'), pcu.in('TAKEN'));
   s.link(dec.out('JAL'), pcu.in('JAL'));
   s.link(dec.out('JALR'), pcu.in('JALR'));
   s.link(imm.out('IMM'), pcu.in('IMM'));
   s.link(aluY, pcu.in('ALUY'));
   s.link(trap.out('INTR'), pcu.in('INTR'));
-  s.link(trap.out('EXC'), pcu.in('EXC'));
+  s.link(trapOut('EXC'), pcu.in('EXC'));
   s.link(pdec.out('MRET'), pcu.in('MRET'));
   s.link(csr.out('MTVEC'), pcu.in('TVEC'));
   s.link(csr.out('MEPC'), pcu.in('EPC'));
@@ -228,17 +242,28 @@ export function buildRv32iPrivTemplate(
   s.link(s.constant(1, 1, '1'), [haltReg, 'd']);
   s.link(clk, [haltReg, 'clk']);
   s.link(rst, [haltReg, 'clr']);
-  s.link(s.gate('and', [s.gate('or', [trap.out('HALT'), sel[RV32I_MMIO.EXIT / 4]]), run]), [haltReg, 'en']);
+  s.link(s.gate('and', [s.gate('or', [trapOut('HALT'), sel[RV32I_MMIO.EXIT / 4]]), run]), [haltReg, 'en']);
 
   // ---- write back: the ALU, the load data, PC + 4, or the CSR's old value ----
   s.col(8);
   const ioRead = s.mux(exp.window, 1, [mmioRead, exp.read], 32, 'MMIO / EXP');
-  const rdata = s.mux(bus.out('MMIOSEL'), 1, [[ram, 'd'], ioRead], 32, 'load source');
+  let rdata = s.mux(bus.out('MMIOSEL'), 1, [[ram, 'd'], ioRead], 32, 'load source');
+  if (af) {
+    // the ROM data port: a load from the ROM region reads IMEM's port 1; a store there faults (AFAULT, mcause 7)
+    const romp = s.ic(rp.romp, RV32I_ROM_PORT_LABELS.romp, 'romp');
+    s.link(aluY, romp.in('ADDR'));
+    s.link(dec.out('MEMW'), romp.in('MEMW'));
+    s.link(dWord, [rom, 'a1']);
+    rdata = s.mux(romp.out('ROMSEL'), 1, [rdata, [rom, 'd1']], 32, 'RAM / ROM');
+    for (const name of ['EXC', 'ECAUSE', 'KILL', 'HALT', 'HOLD'] as const) s.link(trap.out(name), af.in(name));
+    s.link(romp.out('SFAULT'), af.in('SFAULT'));
+    s.link(csr.out('MTVEC'), af.in('MTVEC'));
+  }
   s.link(rdata, lsu.in('RDATA'));
   const wb = s.mux(dec.out('WBSEL'), 2, [aluY, lsu.out('LDATA'), pcu.out('PC4'), undefined], 32, 'write back');
   s.link(s.mux(pdec.out('CSR'), 1, [wb, csr.out('RDATA')], 32, 'write back / CSR'), regs.in('WD'));
 
   if (extend) extend(s, { clk, rst, wdata, sel, mmioRead: mmioRead[0] as CircuitComponentInstance });
   s.finish();
-  return { components: s.comps, wires: s.wires, subcircuits: [u.dec, u.imm, u.regs, u.alu, u.bru, u.lsu, u.bus, ...Object.values(p)] };
+  return { components: s.comps, wires: s.wires, subcircuits: [u.dec, u.imm, u.regs, u.alu, u.bru, u.lsu, u.bus, ...Object.values(p), ...(af ? Object.values(rp) : [])] };
 }
