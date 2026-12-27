@@ -9,3 +9,9 @@ export const RV32I_PRIV_GATE_IC_IDS = {
   ppcu: `sub_rv32i_ppcu_gate_v${RV32I_PRIV_GATE_IC_VERSION}`,
   timer: `sub_rv32i_timer_gate_v${RV32I_PRIV_GATE_IC_VERSION}`,
 } as const;
+
+/** Ids of the gate-level twins of the ROM data port's two ICs (romPort.ts: sub_rv32i_romp_v1, sub_rv32i_afault_v1) */
+export const RV32I_ROM_PORT_GATE_IC_IDS = {
+  romp: `sub_rv32i_romp_gate_v${RV32I_PRIV_GATE_IC_VERSION}`,
+  afault: `sub_rv32i_afault_gate_v${RV32I_PRIV_GATE_IC_VERSION}`,
+} as const;

@@ -114,7 +114,8 @@ export const RUNS = [
  * The privileged template circuit (src/presets/rv32i/privTemplate.ts, run-template.ts): the I group built again for its
  * memory map (env/link-t.ld: code in the 64 KB ROM at 0, data in the 64 KB RAM at 0x1000_0000) into elf/tc/, with
  * Sail's signatures for that map (core tc: t on that map, golden/tc/). tooBig: the tests whose code does not fit the
- * ROM (build.mjs checks that they still do not). Not the other groups: M and Zifencei are not in the template (it
+ * ROM, nor the template's 128 KB ROM option (160 KB to 1.7 MB of code; build.mjs checks that they
+ * still fit neither). Not the other groups: M and Zifencei are not in the template (it
  * fetches only from its ROM), and the trap handler of the privilege tests (arch_test.h) loads its dispatch table from
  * .text, which the template's data bus does not reach.
  */

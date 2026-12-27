@@ -4,8 +4,9 @@
 // 'lds-t' layout. A Rv32imCore made on this bus attaches it (Rv32imBusPort.timer): time / timeh read MTIME, which
 // counts instruction cycles from 0; MTIMECMP resets to all ones, so nothing changes for programs that do not use it.
 // The ROM data port option (src/presets/rv32i/romPort.ts, profile v1.1 section 7): `romDataPort` lets loads read
-// the ROM region (the 64 KB repeat over 0x0xxx_xxxx, as on the template); a store there is ignored ('ignore', the
+// the ROM region (the ROM repeats over 0x0xxx_xxxx, as on the template); a store there is ignored ('ignore', the
 // plain template) or a bus error, so the core takes a store access fault, mcause 7 ('fault', the privileged variant).
+// `romBytes`: the template's ROM size option (romKb: 64 KB, the default, or 128 KB), the size it repeats at.
 // Shared by the lockstep test (tests/rv32i/lockstep.ts) and the C toolchain test (tests/rv32i-c).
 import { SocBusError, WRITE_TRANSACTION, type SocTransaction } from '../../src/soc/bus/transaction';
 import { RV32I_MMIO, RV32I_MMIO_BASE, RV32I_RAM_BASE, RV32I_TIMER_MMIO } from '../../src/presets/rv32i/memoryMap';
@@ -35,7 +36,7 @@ export class RefBus {
    */
   fetchPc: (() => number) | null = null;
   readonly romDataPort: RefRomDataPort | null;
-  constructor(rom: Uint8Array, ram: Uint8Array, romDataPort: RefRomDataPort | null = null) {
+  constructor(rom: Uint8Array, ram: Uint8Array, romDataPort: RefRomDataPort | null = null, readonly romBytes = RV32I_ROM_BYTES) {
     this.rom = rom;
     this.ram.set(ram);
     this.romDataPort = romDataPort;
@@ -84,7 +85,7 @@ export class RefBus {
         if (this.romDataPort === 'fault') t.error = SocBusError.readOnlyAccess;
         return;
       }
-      const o = a % RV32I_ROM_BYTES;
+      const o = a % this.romBytes;
       let v = 0;
       for (let i = 0; i < size; i++) v |= (this.rom[o + i] ?? 0) << (8 * i);
       t.readData = v >>> 0;

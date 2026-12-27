@@ -137,7 +137,7 @@ word turns 1, and the signature is read out of the circuit's RAM. Rv32imCore run
 
 | Group | Result |
 | --- | --- |
-| I | 32 pass, 7 skipped: `beq`, `bge`, `bgeu`, `blt`, `bltu`, `bne` and `jal` (160 KB to 1.7 MB of code) do not fit the 64 KB ROM; `build.mjs` checks that they still do not |
+| I | 32 pass, 7 skipped: `beq`, `bge`, `bgeu`, `blt`, `bltu`, `bne` and `jal` (160 KB to 1.7 MB of code) do not fit the 64 KB ROM, nor the template's 128 KB ROM option; `build.mjs` checks that they still fit neither |
 
 The other groups do not run there: M and Zifencei are not in the template (Zifencei stores code to the RAM and runs
 it; the template fetches only from its ROM), and the trap handler of the privilege tests (`arch_test.h`) loads its

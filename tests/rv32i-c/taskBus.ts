@@ -26,9 +26,9 @@ export class TaskBus extends RefBus {
   private nextRx = 0;
   /** The cycles the bytes in the TX FIFO and the shifter finish at */
   private txDone: number[] = [];
-  /** `romDataPort`: the template's ROM data port option (refBus.ts), for target t-rom */
-  constructor(rom: Uint8Array, ram: Uint8Array, readonly div: number = RV32I_UART.div, readonly depth = 16, romDataPort: RefRomDataPort | null = null) {
-    super(rom, ram, romDataPort);
+  /** `romDataPort`: the template's ROM data port option (refBus.ts), for target t-rom; `romBytes` its ROM size */
+  constructor(rom: Uint8Array, ram: Uint8Array, readonly div: number = RV32I_UART.div, readonly depth = 16, romDataPort: RefRomDataPort | null = null, romBytes?: number) {
+    super(rom, ram, romDataPort, romBytes);
   }
 
   /** The cycles one byte takes on the line (start bit, 8 data bits, stop bit) */

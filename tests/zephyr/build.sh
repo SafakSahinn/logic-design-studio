@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Rebuilds tests/zephyr/elf/*.elf: Zephyr samples for the lds_v board (zephyr/boards/lds/lds_v), and
-# tests/zephyr/elf/lds_t/*.elf: samples for the lds_t board (zephyr/boards/lds/lds_t, with its SoC in zephyr/soc and
-# its UART binding in zephyr/dts). Runs on Linux or in WSL (from Windows: wsl -e bash tests/zephyr/build.sh). Needs a
+# tests/zephyr/elf/lds_t/*.elf: samples for the lds_t board and its variant lds_t/lds_t/rom128 (zephyr/boards/lds/lds_t,
+# with its SoC in zephyr/soc and its UART binding in zephyr/dts). Runs on Linux or in WSL (from Windows: wsl -e bash tests/zephyr/build.sh). Needs a
 # Zephyr workspace and the Zephyr SDK with the riscv64-zephyr-elf toolchain (zephyr/boards/lds/lds_v/README.md):
 #   ZEPHYR_WORKSPACE  the west workspace (default ~/zephyrproject; its .venv is activated when present)
 #   ZEPHYR_SDK_INSTALL_DIR  the SDK (default ~/zephyr-sdk-1.0.1)
@@ -43,18 +43,20 @@ for s in "${samples[@]}"; do
   "$strip" --strip-debug -o "$here/elf/$name.elf" "$out/$name/zephyr/zephyr.elf"
 done
 
-# lds_t: the RV32I template (64 KB ROM, 64 KB RAM; the shell sample does not fit in the ROM)
+# lds_t: the RV32I template (64 KB ROM, 64 KB RAM); the shell sample (about 100 KB of ROM) on its variant
+# lds_t/lds_t/rom128, the template's 128 KB ROM option (the ROM data port presets have it)
 samples_t=(
-  "hello_world|samples/hello_world|"
-  "synchronization|samples/synchronization|"
-  "philosophers|samples/philosophers|"
+  "hello_world|samples/hello_world|lds_t|"
+  "synchronization|samples/synchronization|lds_t|"
+  "philosophers|samples/philosophers|lds_t|"
+  "shell|samples/subsys/shell/shell_module|lds_t/lds_t/rom128|"
 )
 mkdir -p "$here/elf/lds_t"
 for s in "${samples_t[@]}"; do
-  IFS='|' read -r name dir extra <<< "$s"
-  echo "== lds_t $name ($dir)"
+  IFS='|' read -r name dir board extra <<< "$s"
+  echo "== $board $name ($dir)"
   # shellcheck disable=SC2086
-  west build -p always -b lds_t -d "$out/lds_t-$name" "zephyr/$dir" -- -DBOARD_ROOT="$repo/zephyr" -DSOC_ROOT="$repo/zephyr" -DDTS_ROOT="$repo/zephyr" $extra
+  west build -p always -b "$board" -d "$out/lds_t-$name" "zephyr/$dir" -- -DBOARD_ROOT="$repo/zephyr" -DSOC_ROOT="$repo/zephyr" -DDTS_ROOT="$repo/zephyr" $extra
   "$strip" --strip-debug -o "$here/elf/lds_t/$name.elf" "$out/lds_t-$name/zephyr/zephyr.elf"
 done
 git -C "$ws/zephyr" describe --tags > "$here/elf/ZEPHYR_VERSION" 2>/dev/null || true

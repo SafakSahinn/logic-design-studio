@@ -8,10 +8,10 @@
 import type { CircuitComponentInstance, CircuitPin } from '../types/circuit';
 import type { SignalValue } from '../types/logic';
 import { MEM_PAGE_SIZE } from '../parts/shared/ram';
-import { RV32I_LABELS, RV32I_MEM_ADDR_BITS, RV32I_MMIO, RV32I_MMIO_BASE, RV32I_SKELETON_LABELS } from '../presets/rv32i/memoryMap';
+import { RV32I_LABELS, RV32I_MMIO, RV32I_MMIO_BASE, RV32I_SKELETON_LABELS } from '../presets/rv32i/memoryMap';
 import { RV32I_PRIV_LABELS } from '../presets/rv32i/privTemplate';
 import { RV32I_ROM_PORT_LABELS } from '../presets/rv32i/romPort';
-import { findRv32iTemplate } from './load';
+import { findRv32iTemplate, rv32iMemBytesOf } from './load';
 
 /**
  * 'exit': the program wrote `code` to EXIT (returning from main does); 'ecall' / 'ebreak': the instruction the core
@@ -98,8 +98,10 @@ export function rv32iHaltOf(components: readonly C[]): Rv32iHalt | null {
   const pcPart = components.find((c) => c.type === 'subcircuit' && c.label === RV32I_LABELS.pcu) ?? components.find((c) => c.type === 'subcircuit' && c.label === RV32I_SKELETON_LABELS.cpu);
   const pc = outputOf(pcPart);
   if (pc !== null) {
+    // (the ROM's words: 2^14, or 2^15 with the 128 KB ROM option)
+    const romWords = rv32iMemBytesOf(found.rom) >>> 2;
     const romWord = (byte: number) => {
-      const i = (byte >>> 2) & ((1 << RV32I_MEM_ADDR_BITS) - 1);
+      const i = (byte >>> 2) & (romWords - 1);
       return (found.rom.state.memPages?.[String(Math.floor(i / MEM_PAGE_SIZE))]?.[i % MEM_PAGE_SIZE] ?? 0) >>> 0;
     };
     const instr = romWord(pc - 4);

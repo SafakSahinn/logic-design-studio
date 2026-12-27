@@ -13,7 +13,7 @@ import type { Rv32iTemplate } from '../../src/presets/rv32i/template';
 import { RV32I_GAME_SCREEN } from '../../src/presets/rv32i/memoryMap';
 import { rv32iHaltOf, type Rv32iHalt } from '../../src/rv32iProgram/halt';
 import { setKernelFlattenIcs } from '../../src/kernel/flatten';
-import { isRv32iReset, rv32iImageFromElf, withRv32iImage } from '../../src/rv32iProgram/load';
+import { isRv32iReset, rv32iImageFromElf, rv32iMemSizesOf, withRv32iImage } from '../../src/rv32iProgram/load';
 import { setRegisterEdgeOnce } from '../../src/parts/shared/memoryRegisterKernel';
 
 type C = CircuitComponentInstance;
@@ -73,7 +73,8 @@ export class Machine {
     circuit.subcircuits.forEach(registerSubcircuit);
     let comps = circuit.components;
     if (elf) {
-      const loaded = rv32iImageFromElf(elf);
+      // (the template's own sizes: a ROM data port preset's ROM is 128 KB)
+      const loaded = rv32iImageFromElf(elf, rv32iMemSizesOf(comps));
       if (!loaded.ok) throw new Error(`load: ${loaded.problem.code}`);
       const placed = withRv32iImage(comps, loaded.image);
       if (!Array.isArray(placed)) throw new Error(`load: ${placed.code}`);

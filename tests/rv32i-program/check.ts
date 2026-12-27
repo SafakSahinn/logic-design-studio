@@ -33,7 +33,8 @@ import { programFromElf } from '../../src/soc/program';
 import { Rv32imCore } from '../../src/soc/rv32im/cpu';
 import { RV32I_RAM_BASE } from '../../src/presets/rv32i/memoryMap';
 import { RefBus, RV32I_RAM_BYTES, RV32I_ROM_BYTES } from '../rv32i/refBus';
-import { findRv32iTemplate, rv32iImage, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iMemoryImage } from '../../src/rv32iProgram/load';
+import { findRv32iTemplate, rv32iImage, rv32iImageFromElf, rv32iMemSizesOf, withLoadedPagesRestored, withRv32iImage, type Rv32iMemoryImage } from '../../src/rv32iProgram/load';
+import { rv32iRomTemplate } from '../../src/presets/rv32i/romPortPresets';
 // a localStorage for the subcircuit library, and the engine before the template, which its preset list builds
 // (as tests/rv32i/lockstep.ts)
 import '../fast-diff/det';
@@ -240,6 +241,10 @@ const image = (chunks: ReturnType<typeof chunk>[], entry = 0): ProgramImage => (
   check('image: MMIO is outside', at([chunk(0, [1]), chunk(0xf000_0000, [1])]) === 'outside');
   check('image: no ROM code is empty', at([chunk(RV32I_RAM_BASE, [1])]) === 'empty');
   check('image: an entry other than 0 is refused', at([chunk(0, [1])], 4) === 'entry');
+  // the template's 128 KB ROM option (romKb): the ROM data port presets have it, the loader takes it from IMEM
+  const sizes = rv32iMemSizesOf(rv32iRomTemplate().components);
+  const big = rv32iImage(image([chunk(0x1fffc, [1, 2, 3, 4])]), sizes);
+  check('image: a 128 KB ROM (the ROM data port preset) takes code up to 0x1FFFF, not past it; the RAM stays 64 KB', sizes.rom === 128 << 10 && sizes.ram === 64 << 10 && rv32iMemSizesOf(rv32iTemplate().components).rom === 64 << 10 && big.ok && !rv32iImage(image([chunk(0x1fffc, [1, 2, 3, 4, 5])]), sizes).ok && at([chunk(0x1fffc, [1, 2, 3, 4])]) === 'outside', sizes);
   check('elf: not an ELF', (() => {
     const x = rv32iImageFromElf(Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52]));
     return !x.ok && x.problem.code === 'elf' && x.problem.elf.code === 'notElf';

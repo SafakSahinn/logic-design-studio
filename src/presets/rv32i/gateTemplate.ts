@@ -5,12 +5,12 @@
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../types/circuit';
 import { configureIo } from '../../utils/circuitEngine';
 import { Sheet } from './sheet';
-import { buildRv32iTemplate, type Rv32iTemplate } from './template';
+import { buildRv32iTemplate, type Rv32iTemplate, type Rv32iTemplateOptions } from './template';
 import { RV32I_DEMO_WORDS } from './demo';
 import { rv32iGame } from './game';
 import { GATE_GAME_IMAGE } from './gateGameImage';
 import { withProgramImage } from './programImage';
-import { allGateIcs, mux2x32, mux4x32, RV32I_GATE_IC_IDS, rv32iGateUnits } from './gates';
+import { allGateIcs, gateRomp, mux2x32, mux4x32, RV32I_GATE_IC_IDS, rv32iGateUnits } from './gates';
 
 export const RV32I_GATE_TEMPLATE_PRESET_ID = 'rv32i_gate_template';
 export const RV32I_GATE_GAME_PRESET_ID = 'rv32i_gate_game';
@@ -35,9 +35,15 @@ export const RV32I_GATE_CLOCK_HZ = 2000;
 /** The unit ICs at gate level and the library they hold, and the top level's word multiplexers as gate ICs, as the template's options take them */
 const gateUnits = () => ({ units: { defs: rv32iGateUnits(), library: allGateIcs() }, glue: { mux2: mux2x32(), mux4: mux4x32() }, clockHz: RV32I_GATE_CLOCK_HZ });
 
-/** The RV32I template with every unit IC at gate level */
-export function rv32iGateTemplate(program: readonly number[] = RV32I_GATE_DEMO_WORDS, data: readonly number[] = []): Rv32iTemplate {
-  return buildRv32iTemplate(program, data, undefined, gateUnits());
+/** The template's size and ROM data port options, which the gate-level templates take too */
+export type Rv32iGateTemplateOptions = Pick<Rv32iTemplateOptions, 'romDataPort' | 'romKb'>;
+
+/**
+ * The RV32I template with every unit IC at gate level; with the ROM data port option its ROMP is the gate-level twin
+ * (gates/romPort.ts)
+ */
+export function rv32iGateTemplate(program: readonly number[] = RV32I_GATE_DEMO_WORDS, data: readonly number[] = [], options: Rv32iGateTemplateOptions = {}): Rv32iTemplate {
+  return buildRv32iTemplate(program, data, undefined, { ...gateUnits(), ...options, ...(options.romDataPort ? { romPortUnits: { romp: gateRomp() } } : {}) });
 }
 
 /**

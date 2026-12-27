@@ -27,6 +27,16 @@ down to logic gates and D flip-flops, as the v3 gate-level template has the plai
 | PPCU (PC with traps) | `gates/ppcu.ts` | as `privUnits.ts` | 739 | 32 | 31 |
 | TIMER (machine timer) | `gates/timer.ts` | as `privUnits.ts` | 677 | 129 | 26 |
 
+  The ROM data port option (`romDataPort`, [lds-m-profile.md](lds-m-profile.md) §7) has gate-level twins of its two
+  ICs too (`gates/romPort.ts`, the same ports as `romPort.ts`), so the gate presets' builders take the option and
+  the 128 KB ROM option (`rv32iGatePrivTemplate(program, data, { romDataPort, romKb })`, and `rv32iGateTemplate` the
+  same for the plain gate template, which needs only ROMP):
+
+| Unit | Module | Ports | Gates | D flip-flops | Parts on its sheet |
+| --- | --- | --- | ---: | ---: | ---: |
+| ROMP (ROM data port select) | `gates/romPort.ts` | as `romPort.ts` | 2 | 0 | 7 |
+| AFAULT (store access fault) | `gates/romPort.ts` | as `romPort.ts` | 44 | 0 | 60 |
+
   Gates count every level opened (constants, splitters, ports excluded). The whole gate-level privileged core (twelve
   units and four glue multiplexers) is **8 243 gates and 1 350 flip-flops**, against 5 410 and 1 024 for the v3 gate
   template; on the kernel both run flat (one level of parts, no IC boundaries).
@@ -78,14 +88,18 @@ ever reached the register and saw MTIP set).
   SYSDEC, CSRGRP, MSTAT; all 4 096 CSR numbers for CSRADDR; random and edge words elsewhere, counter wrap by
   preloading the flip-flops) and the five units side by side with their RTL chips from `privUnits.ts` (random and
   edge vectors, from power-up without a reset; CSR RDATA is compared wherever the RTL chip drives it: PDEC 5 752,
-  TRAP 1 424, PPCU 1 602, TIMER 1 602, CSR 2 402 steps); the sheet rules and the gate counts above.
+  TRAP 1 424, PPCU 1 602, TIMER 1 602, CSR 2 402 steps), ROMP and AFAULT side by side with theirs from
+  `romPort.ts` (every region and every combination of AFAULT's 1-bit inputs, then random words: 432 and 656 steps);
+  the sheet rules and the gate counts above.
 - `refs`: `tests/rv32i-priv/units.ts` with `RV32I_PRIV_GATES=1`, the privileged units' reference tests run on the
-  gate twins (kernel and fast mode).
+  gate twins (kernel and fast mode), ROMP's and AFAULT's too.
 - `layout`, `editing`: `tests/v3-gate-level/layout.ts` / `editing.ts` over the privileged library
-  (`V4_GATE_PRIV=1`): 71 IC sheets, 0 overlaps, 0 touches, 0 segments through parts; slowest edit 35 ms, slowest
-  rotation 681 ms.
+  (`V4_GATE_PRIV=1`): 73 IC sheets (71 before ROMP and AFAULT), 0 overlaps, 0 touches, 0 segments through parts;
+  slowest edit 35 ms, slowest rotation 681 ms.
 - `programs`: `tests/rv32i-priv/programs.ts` with `RV32I_PRIV_GATES=1`: every privileged program (CSR rules,
-  exceptions, timer, MSIP, priority, IRQ, nesting, the demo, and the UART variants) on the gate presets, in
+  exceptions, timer, MSIP, priority, IRQ, nesting, the demo, and the UART variants; the ROM data port's cases,
+  rom-data, rom-store-halt and rom-128k-fault, and exceptions / IRQ, on the gate template with the option and the
+  128 KB ROM) on the gate presets, in
   lockstep with `Rv32imCore`, checked to run flat on the kernel and to hold no RTL unit IC. The one SKIP is the same
   as on the RTL preset (m-illegal: T-fast has the M extension).
 
@@ -105,4 +119,5 @@ v3 library (the closure of the plain blocks, `gateIcsUnder`), whatever else the 
 ## 6. Not done
 
 - The gate-level privileged template is not part of the OS machine or the fast core; T-fast stays `Rv32imCore`.
-- No gate-level variant of the ROM data port option (another track adds the port on the RTL template).
+- No gate-level preset with the ROM data port: the option is there on the builders (section 1), the presets stay
+  the two above.

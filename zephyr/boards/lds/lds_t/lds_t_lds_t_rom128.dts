@@ -1,0 +1,18 @@
+/*
+ * Copyright (c) 2026 Logic Design Studio contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * lds_t/lds_t/rom128: lds_t with the template's 128 KB ROM option (romKb = 128, docs/design/lds-m-profile.md
+ * section 7), as the presets with the ROM data port have it, and the OS machine in profile T with a 128 KB ROM. The
+ * RAM stays 64 KB. For the samples that do not fit in 64 KB (the shell).
+ */
+
+#include "lds_t.dts"
+
+/ {
+	model = "Logic Design Studio RV32I template, profile T, 128 KB ROM";
+};
+
+&rom0 {
+	reg = <0x0 DT_SIZE_K(128)>;
+};

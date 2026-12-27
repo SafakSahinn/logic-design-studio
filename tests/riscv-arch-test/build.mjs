@@ -8,7 +8,7 @@
 // usage: node tests/riscv-arch-test/build.mjs [--src=<dir>] [--check]   (--check: build to a temporary folder and
 // compare with elf/)
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -66,6 +66,11 @@ console.log(`riscv-arch-test ${ARCH_TEST.tag}: ${src}`);
 
 const outDir = check ? mkdtempSync(join(tmpdir(), 'lds-riscv-arch-test-')) : join(here, 'elf');
 mkdirSync(join(outDir, TEMPLATE.core), { recursive: true });
+// env/link-t.ld with the template's 128 KB ROM option: the tests too big for 64 KB must not fit there either
+const rom128Dir = mkdtempSync(join(tmpdir(), 'lds-riscv-arch-test-rom128-'));
+const rom128 = join(rom128Dir, 'link-t128.ld');
+writeFileSync(rom128, readFileSync(join(here, 'env', 'link-t.ld'), 'utf8').replace(/(ROM \(rx\)\s*: ORIGIN = 0x00000000, LENGTH = )64K/, '$1128K'));
+if (!readFileSync(rom128, 'utf8').includes('LENGTH = 128K')) throw new Error('env/link-t.ld: no 64K ROM line to widen');
 let failed = 0;
 let differ = 0;
 let skipped = 0;
@@ -105,8 +110,16 @@ try {
       const tooBig = dir && TEMPLATE.tooBig.includes(name);
       if (tooBig) {
         if (r.status !== 0 && /will not fit in region 'ROM'/.test(log)) {
-          skipped++;
-          console.log(`big  ${label} (does not fit the template's ROM)`);
+          // and not in the template's 128 KB ROM option either (romKb): else it could run there
+          const big = spawnSync(clang, args.map((a) => (a === join(here, 'env', layout) ? rom128 : a)), { cwd: src, encoding: 'utf8' });
+          const bigLog = `${big.stdout ?? ''}${big.stderr ?? ''}`.trim();
+          if (big.status !== 0 && /will not fit in region 'ROM'/.test(bigLog)) {
+            skipped++;
+            console.log(`big  ${label} (does not fit the template's ROM, 64 KB, nor its 128 KB option)`);
+          } else {
+            failed++;
+            console.log(`FAIL ${label}: listed in TEMPLATE.tooBig but it ${big.status === 0 ? 'fits the 128 KB ROM option: build and run it there' : `fails otherwise:\n     ${bigLog}`}`);
+          }
         } else {
           failed++;
           console.log(`FAIL ${label}: listed in TEMPLATE.tooBig but it ${r.status === 0 ? 'fits the ROM now' : `fails otherwise:\n     ${log}`}`);
@@ -128,6 +141,7 @@ try {
   }
 } finally {
   if (check) rmSync(outDir, { recursive: true, force: true });
+  rmSync(rom128Dir, { recursive: true, force: true });
 }
 console.log(
   `${failed ? `${failed} failed to build` : check ? (differ ? `${differ} differ from elf/` : 'elf/ is up to date') : 'all built'}${skipped ? `, ${skipped} not built` : ''}`,

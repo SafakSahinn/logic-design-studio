@@ -7,3 +7,6 @@ board:
   vendor: lds
   socs:
     - name: lds_t
+      variants:
+        # the template's 128 KB ROM option (romKb; the ROM data port presets have it): lds_t/lds_t/rom128
+        - name: rom128

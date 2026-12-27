@@ -1187,6 +1187,26 @@
       "name": "RV32I Makine Zamanlayıcısı (kapılar)",
       "description": "Kapı düzeyinde makine zamanlayıcısı, RTL olanla aynı uçlar: MTIME, RUN = 1 iken saat çevrimlerini sayan, iki 32 bitlik sayaçtan (her biri bir yazmaç ve yarım toplayıcılardan 32 bitlik bir artırıcı) 64 bitlik bir sayaçtır; MTIMECMP, WCMPL / WCMPH ile yazılan, açılışta ve RESET'te tüm bitleri 1 olan iki 32 bitlik yazmaçtır (sözcüğü ters çevrilmiş tutarlar); MSIP, WMSIP ile WD'nin 0. bitini alan bir D flip-floptur. MTIP = MTIME >= MTIMECMP: üst sözcükler bir çıkarmayla (çıkış eldesi: >=) ve bir eşitlik karşılaştırıcısıyla, üst sözcükler eşitken alt sözcükler bir çıkarmayla karşılaştırılır.",
       "labels": {}
+    },
+    "sub_rv32i_romp_v1": {
+      "name": "RV32I ROM Veri Kapısı Seçimi",
+      "description": "ROM veri kapısı seçimi (şablonun ROM veri kapısı seçeneği): adres ROM bölgesindeyken (bit 31:28 = 0) ROMSEL verir, böylece bir yükleme ROM'un ikinci (veri) kapısını okur; orada MEMW 1 ise SFAULT verir (ROM'a bir yazma).",
+      "labels": {}
+    },
+    "sub_rv32i_afault_v1": {
+      "name": "RV32I Saklama Erişim Hatası",
+      "description": "Saklama erişim hatası: TRAP'in EXC, ECAUSE, KILL, HALT ve HOLD çıkışları, komut başka bir şey için tuzağa düşmüyorsa ROM'a bir yazma (SFAULT) neden kodu 7 olan bir istisna olarak eklenmiş halde; yazma durdurulur, mtvec = 0 iken çekirdek onda durur. FAULT hatayı gösterir.",
+      "labels": {}
+    },
+    "sub_rv32i_romp_gate_v1": {
+      "name": "RV32I ROM Veri Kapısı Seçimi (kapılar)",
+      "description": "Kapı düzeyinde ROM veri kapısı seçimi, RTL olanla aynı uçlar: adres bitleri 31:28'in bir NOR'u ROMSEL'i verir (ROM bölgesi, 0x0xxx_xxxx), böylece bir yükleme ROM'un veri kapısını okur; onun ve MEMW'nin bir AND'i SFAULT'u verir (ROM'a bir yazma).",
+      "labels": {}
+    },
+    "sub_rv32i_afault_gate_v1": {
+      "name": "RV32I Saklama Erişim Hatası (kapılar)",
+      "description": "Kapı düzeyinde saklama erişim hatası, RTL olanla aynı uçlar: TRAP bir istisna almıyor ve durmuyorken (NOT EXC, NOT HALT ile AND) ROM'a bir yazma (SFAULT) hatadır; mtvec'in 32 bitinin bir NOR'u işleyici olmadığını söyler. OR kapıları onu EXC'ye (işleyici varken), KILL, HALT ve HOLD'a (yokken) ekler; hata sürerken neden sözcüğü bit 2:0'ı 1 (OR), diğerleri 0 (AND NOT) yapılmış ECAUSE'dur: neden 7. FAULT hatayı gösterir.",
+      "labels": {}
     }
   }
 }

@@ -11,7 +11,7 @@ linked into the RAM and loaded there by the machine (Load ELF in its window).
 | CPU | one RV32IMA hart, Zicsr, Zifencei, M-mode (no C, no PMP); Zephyr's atomics are the A extension's AMOs and LR / SC |
 | RAM | 0x8000_0000, 16 MB (the machine's default; a larger RAM attribute runs the same image) |
 | Timer | CLINT at 0x0200_0000: MTIME +0xBFF8, MTIMECMP +0x4000 (`riscv,machine-timer`) |
-| Interrupts | PLIC (`sifive,plic-1.0.0`) at 0x0C00_0000, 32 sources, context 0 = M |
+| Interrupts | PLIC (`sifive,plic-1.0.0`) at 0x0C00_0000, 63 sources (the GPIO port on 32..63), context 0 = M |
 | Console, shell | 16550A (`ns16550`) at 0x1000_0000, reg-shift 0, PLIC source 10, interrupt driven |
 | Power off / reboot | SiFive test finisher at 0x0010_0000 (through the reused `qemu_virt_riscv32` SoC) |
 | timebase-frequency | **10 MHz**, fixed |

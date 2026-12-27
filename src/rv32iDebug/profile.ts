@@ -20,10 +20,13 @@ type C = CircuitComponentInstance;
 
 const ROM_BYTES = 4 << RV32I_MEM_ADDR_BITS;
 
-/** The program for the profile's function names: the symbols kept in the instruction memory (state.programSymbols), its code at 0 */
-export function imemProgram(symbols: readonly ProgramSymbol[] | undefined): ProgramImage | null {
+/**
+ * The program for the profile's function names: the symbols kept in the instruction memory (state.programSymbols),
+ * its code at 0, in a ROM of `romBytes` (64 KB, or 128 KB with the template's romKb option)
+ */
+export function imemProgram(symbols: readonly ProgramSymbol[] | undefined, romBytes = ROM_BYTES): ProgramImage | null {
   if (!symbols || symbols.length === 0) return null;
-  return { entry: 0, chunks: [], sections: [{ name: '.text', start: 0, size: ROM_BYTES, executable: true }], symbols: [...symbols] };
+  return { entry: 0, chunks: [], sections: [{ name: '.text', start: 0, size: romBytes, executable: true }], symbols: [...symbols] };
 }
 
 export class TemplateProfiler implements TraceSource {

@@ -7,7 +7,9 @@ import '../fast-diff/det';
 // the TTY and OUT / EXIT. No run may fall back to the engine ("(engine: not compiled)"). Then the speed.
 // The ROM data port option (src/presets/rv32i/romPort.ts): loads of every width and lane from tables in the ROM
 // (hand-written and generated, with stores to the ROM in between, which it ignores) on the template built with it,
-// against the reference bus with the same option; and some of the programs above on it too.
+// against the reference bus with the same option; and some of the programs above on it too. These run on the ROM
+// data port preset's template, whose ROM is 128 KB (the romKb option): rom-128k runs code and reads tables above
+// 64 KB, where a 64 KB ROM would wrap, and reads them again through the repeat at 128 KB.
 import type { CircuitComponentInstance } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
 import { createClockRunner, setKernelRuns, simulateCircuit } from '../../src/utils/circuitEngine';
@@ -19,7 +21,8 @@ import { Rv32imCore } from '../../src/soc/rv32im/cpu';
 import { RefBus, RV32I_RAM_BYTES as RAM_BYTES } from './refBus';
 import { ttyAdd } from '../../src/parts/tty/model';
 import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
-import { buildRv32iTemplate, rv32iTemplate, RV32I_RAM_BASE } from '../../src/presets/rv32i/template';
+import { rv32iTemplate, RV32I_RAM_BASE } from '../../src/presets/rv32i/template';
+import { rv32iRomTemplate, RV32I_ROM_PORT_PRESET_ROM_KB } from '../../src/presets/rv32i/romPortPresets';
 import { RV32I_DEMO_SOURCE, RV32I_DEMO_WORDS } from '../../src/presets/rv32i/demo';
 
 type C = CircuitComponentInstance;
@@ -259,6 +262,42 @@ table:
   .word 0x89abcdef, 0x7f80ff01, 0x12345678, 0x80000000
 `;
 
+// The 128 KB ROM: a jump to code above 64 KB, which reads a table there (and the same words through the ROM's
+// repeat at 0x2_xxxx, and a word below 64 KB at its 64 KB alias, which a 64 KB ROM would read as the table), a call
+// back down and a return up
+const ROM_128K = `
+_start:
+  li s0, 0x18000
+  jr s0
+low:
+  li s11, 0x5a5a
+  ret
+lowword:
+  .word 0x0badf00d
+  .org 0x18000
+high:
+  la s1, table
+  lw a0, 0(s1)
+  lw a1, 4(s1)
+  lb a2, 3(s1)
+  lhu a3, 6(s1)
+  li t0, 0x20000
+  add t1, s1, t0
+  lw a4, 0(t1)
+  la t2, lowword
+  lw a5, 0(t2)
+  li t3, 0x10000
+  add t3, t2, t3
+  lw a6, 0(t3)
+  lui s2, 0x10000
+  sw a0, 0(s2)
+  sw a6, 4(s2)
+  jal low
+  ecall
+table:
+  .word 0x13579bdf, 0x8000ff7f
+`;
+
 function romRandom(n: number): string {
   const lines = ['_start:', '  la s0, table', '  lui s1, 0x10000'];
   const regs = ['t0', 't1', 't2', 'a0', 'a1', 'a2', 'a3', 'a4', 'a5', 's2', 's3', 's4'];
@@ -316,7 +355,7 @@ interface Program {
 function build(name: string, source: string): Program {
   const r = assemble(source, rv32imAssembler);
   if (!r.ok || !r.image) throw new Error(`${name}: ${JSON.stringify(r.diagnostics.slice(0, 3))}`);
-  const rom = new Uint8Array(64 * 1024);
+  const rom = new Uint8Array(128 * 1024);
   const ram = new Uint8Array(RAM_BYTES);
   for (const ch of r.image.chunks) {
     if (ch.address >>> 28 === RV32I_RAM_BASE >>> 28) ram.set(ch.data, ch.address - RV32I_RAM_BASE);
@@ -351,12 +390,12 @@ interface LockstepOptions {
 
 function lockstep(name: string, source: string, maxCycles = 20000, options: LockstepOptions = {}) {
   const p = build(name, source);
-  const t = (options.template ?? (options.romDataPort ? (rom: number[], ram: number[]) => buildRv32iTemplate(rom, ram, undefined, { romDataPort: true }) : rv32iTemplate))(p.romWords, p.ramWords);
+  const t = (options.template ?? (options.romDataPort ? rv32iRomTemplate : rv32iTemplate))(p.romWords, p.ramWords);
   t.subcircuits.forEach(registerSubcircuit);
   const errors: string[] = [];
   if (!KernelEngine.compile(t.components, t.wires)) errors.push('not compiled for the kernel');
 
-  const bus = new RefBus(p.rom, p.ram, options.romDataPort ? 'ignore' : null);
+  const bus = new RefBus(p.rom, p.ram, options.romDataPort ? 'ignore' : null, options.romDataPort ? RV32I_ROM_PORT_PRESET_ROM_KB << 10 : undefined);
   const core = new Rv32imCore(bus);
   core.toggleRun();
 
@@ -465,6 +504,7 @@ const romCases: [string, () => string][] = [
   ['rom-random', () => romRandom(500)],
   ['mem-random (ROM port)', () => memRandom(300)],
   ['demo (ROM port)', () => RV32I_DEMO_SOURCE],
+  ['rom-128k', () => ROM_128K],
 ];
 for (const [name, src] of romCases) if (!only || name.startsWith(only)) lockstep(name, src(), 20000, { romDataPort: true });
 

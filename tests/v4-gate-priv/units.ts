@@ -1,11 +1,12 @@
 import '../fast-diff/det';
-// The gate-level privileged variant's ICs (src/presets/rv32i/gates: PDEC, TRAP, CSR, PPCU, TIMER and the library
-// blocks they hold, docs/design/v4-gate-priv.md) on the compiled kernel, each on a bench (a switch on every input
-// port, compiled once, run by changing the switches: a warm start of the same engine):
+// The gate-level privileged variant's ICs (src/presets/rv32i/gates: PDEC, TRAP, CSR, PPCU, TIMER, the ROM data
+// port's ROMP and AFAULT, and the library blocks they hold, docs/design/v4-gate-priv.md) on the compiled kernel, each
+// on a bench (a switch on every input port, compiled once, run by changing the switches: a warm start of the same
+// engine):
 //   - every new library block against a reference function (exhaustive for the small ones, random and edge values
 //     for the words, clocked sequences against a model for the registers and counters);
-//   - each of the five gate-level units side by side with its RTL unit (privUnits.ts) on the same input steps:
-//     random and edge vectors, clocked sequences with resets for the units with state; every output equal after
+//   - each of the seven gate-level units side by side with its RTL unit (privUnits.ts, romPort.ts) on the same input
+//     steps: random and edge vectors, clocked sequences with resets for the units with state; every output equal after
 //     every step wherever the RTL unit gives a value (an RTL multiplexer with an open input gives none: a CSR number
 //     the file has not, which traps anyway);
 //   - every new IC flattens on the kernel, its sheet holds at most MAX_SHEET parts, of gate-level types only.
@@ -16,7 +17,8 @@ import type { SignalValue } from '../../src/types/logic';
 import { createComponentInstance, setBitWidth, setKernelRuns, updatePinPositions } from '../../src/utils/circuitEngine';
 import { createSubcircuitInstance, registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { KernelEngine, kernelSimulate } from '../../src/kernel/engine';
-import { allGateIcs, allPrivGateIcs, gateIcId, RV32I_PRIV_GATE_IC_IDS, rv32iPrivGateUnits, type Rv32iPrivUnitName } from '../../src/presets/rv32i/gates';
+import { allGateIcs, allPrivGateIcs, gateIcId, RV32I_PRIV_GATE_IC_IDS, RV32I_ROM_PORT_GATE_IC_IDS, rv32iPrivGateUnits, rv32iRomPortGateUnits, type Rv32iPrivUnitName } from '../../src/presets/rv32i/gates';
+import { rv32iRomPortUnits } from '../../src/presets/rv32i/romPort';
 import { CSR_READ_WORDS, CSR_WRITABLE } from '../../src/presets/rv32i/gates/csrDecode';
 import { PRIV_CSR, PRIV_MISA, rv32iPrivUnits } from '../../src/presets/rv32i/privUnits';
 
@@ -130,6 +132,10 @@ defs.forEach(registerSubcircuit);
 const rtl = rv32iPrivUnits();
 Object.values(rtl).forEach(registerSubcircuit);
 const gates = rv32iPrivGateUnits();
+const rtlRomPort = rv32iRomPortUnits();
+Object.values(rtlRomPort).forEach(registerSubcircuit);
+const gateRomPort = rv32iRomPortGateUnits();
+type Rv32iRomPortUnitName = keyof typeof gateRomPort;
 const byId = new Map(defs.map((d) => [d.id, d]));
 const lib = (name: string) => {
   const d = byId.get(gateIcId(name));
@@ -343,9 +349,9 @@ for (const n of [3, 4]) {
 // ---- the five units side by side with the RTL ones ----
 
 /** The gate-level unit and the RTL one on the same input steps: every output the RTL unit gives equal after every step */
-function twin(unit: Rv32iPrivUnitName, steps: () => Record<string, number>[], need: (k: number, ins: Record<string, number>, want: Record<string, number>) => string | null = () => null) {
-  const ref = new Bench(rtl[unit]);
-  check(gates[unit], (b, f, compared) => {
+function twin(unit: Rv32iPrivUnitName | Rv32iRomPortUnitName, steps: () => Record<string, number>[], need: (k: number, ins: Record<string, number>, want: Record<string, number>) => string | null = () => null) {
+  const ref = new Bench(unit === 'romp' || unit === 'afault' ? rtlRomPort[unit] : rtl[unit]);
+  check(unit === 'romp' || unit === 'afault' ? gateRomPort[unit] : gates[unit], (b, f, compared) => {
     const ins: Record<string, number> = {};
     steps().forEach((step, k) => {
       Object.assign(ins, step);
@@ -480,6 +486,23 @@ twin('csr', () => {
   return open?.[0] ?? null;
 });
 
+// the ROM data port's two ICs (romPort.ts) and their twins (gates/romPort.ts)
+twin('romp', () => {
+  const steps: Record<string, number>[] = [];
+  for (let r = 0; r < 16; r++) for (const memw of [0, 1]) steps.push({ ADDR: ((r << 28) | rnd(0x10000000)) >>> 0, MEMW: memw });
+  repeat(VECTORS, () => steps.push({ ADDR: pick([rnd32(), rnd32() & 0x0fffffff, rnd(0x20000), 0x10000000 | rnd(0x10000), 0xf0000000 | rnd(0x2000), 0x0fffffff, 0x10000000]) >>> 0, MEMW: rnd(2) }));
+  return steps;
+});
+
+twin('afault', () => {
+  const steps: Record<string, number>[] = [];
+  for (const mtvec of [0, 4, 0x80000000, 0x100]) {
+    for (let v = 0; v < 64; v++) steps.push({ EXC: bit(v, 0), KILL: bit(v, 1), HALT: bit(v, 2), HOLD: bit(v, 3), SFAULT: bit(v, 4), ECAUSE: bit(v, 5) ? 11 : 2, MTVEC: mtvec });
+  }
+  repeat(VECTORS, () => steps.push({ EXC: rnd(3) === 0 ? 1 : 0, ECAUSE: rnd(2) ? pick([2, 3, 11]) : word(), KILL: rnd(3) === 0 ? 1 : 0, HALT: rnd(5) === 0 ? 1 : 0, HOLD: rnd(5) === 0 ? 1 : 0, SFAULT: rnd(2), MTVEC: rnd(3) === 0 ? 0 : word() }));
+  return steps;
+});
+
 // ---- every new IC tested, flat (checked above), every sheet small and of gate-level parts only ----
 
 for (const def of fresh) {
@@ -495,15 +518,15 @@ for (const def of fresh) {
     report.push(`FAIL ${def.id}: ${big ? `${def.components.length} parts on its sheet ` : ''}${foreign.length ? `parts ${foreign.join(', ')} ` : ''}${unknownIc.length ? 'an IC not in the library' : ''}`);
   }
 }
-const ids = Object.values(RV32I_PRIV_GATE_IC_IDS);
+const ids = [...Object.values(RV32I_PRIV_GATE_IC_IDS), ...Object.values(RV32I_ROM_PORT_GATE_IC_IDS)];
 if (ids.some((id) => !byId.has(id))) {
   failed++;
   report.push('FAIL a gate-level unit is not in allPrivGateIcs()');
 }
 
 console.log(report.join('\n'));
-const units = (Object.keys(gates) as Rv32iPrivUnitName[]).map((u) => {
-  const deep = deepCount(gates[u]);
+const units = [...(Object.keys(gates) as Rv32iPrivUnitName[]).map((u) => [u, gates[u]] as const), ...Object.entries(gateRomPort)].map(([u, def]) => {
+  const deep = deepCount(def);
   return `${u} ${gatesOf(deep)} gates / ${deep.flipFlopD ?? 0} FF`;
 });
 console.log(`\nunits, every level opened: ${units.join(', ')}`);

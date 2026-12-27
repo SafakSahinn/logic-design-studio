@@ -24,9 +24,9 @@ import { Sheet, type Pin } from './sheet';
 import { rv32iUnits } from './units';
 import { rv32iPrivUnits } from './privUnits';
 import { rv32iExpansion } from './expansion';
-import { addDualPortImem, rv32iRomPortUnits, RV32I_ROM_PORT_LABELS } from './romPort';
+import { addDualPortImem, rv32iRomPortUnits, RV32I_ROM_PORT_LABELS, type Rv32iRomPortUnits } from './romPort';
 import { memPagesOf, rv32iMmio, type Rv32iTemplate, type Rv32iTemplateIo } from './template';
-import { RV32I_LABELS, RV32I_MEM_ADDR_BITS, RV32I_MMIO, RV32I_TIMER_MMIO } from './memoryMap';
+import { rv32iRomAddrBits, RV32I_LABELS, type Rv32iRomKb, RV32I_MEM_ADDR_BITS, RV32I_MMIO, RV32I_TIMER_MMIO } from './memoryMap';
 import { RV32I_PRIV_DEMO_WORDS } from './privDemo';
 
 /** Labels of the privileged variant's own parts */
@@ -43,6 +43,10 @@ export interface Rv32iPrivTemplateOptions {
    * store there is a store access fault, mcause 7 (AFAULT). Default off
    */
   romDataPort?: boolean;
+  /** The ROM data port's ICs in place of the RTL ones (the same ports: the gate-level twins, gates/romPort.ts) */
+  romPortUnits?: Partial<Rv32iRomPortUnits>;
+  /** The ROM's size in KB (memoryMap.ts Rv32iRomKb): 64, the default, or 128 */
+  romKb?: Rv32iRomKb;
   /**
    * Unit ICs in place of the RTL ones (the same ports: the gate-level twins, gates/), and the ICs they hold (the gate
    * library), which the preset brings along
@@ -75,7 +79,7 @@ export function buildRv32iPrivTemplate(
   const { pcu: _plainPcu, ...plain } = rv32iUnits();
   const u: Rv32iPrivTemplateUnits = { ...plain, ...rv32iPrivUnits(), ...options.units?.defs };
   const p = u;
-  const rp = rv32iRomPortUnits();
+  const rp: Rv32iRomPortUnits = { ...rv32iRomPortUnits(), ...options.romPortUnits };
   const s = new Sheet('rv');
 
   // ---- clock, reset, halt ----
@@ -89,14 +93,15 @@ export function buildRv32iPrivTemplate(
   s.col(1);
   const pcu = s.ic(p.ppcu, RV32I_LABELS.pcu, 'pcu');
   const fpc = pcu.out('FPC');
-  const [pcWord] = s.slice(fpc, 32, [[2, 2 + RV32I_MEM_ADDR_BITS - 1]], 'FPC[15:2]');
+  const romBits = rv32iRomAddrBits(options.romKb);
+  const [pcWord] = s.slice(fpc, 32, [[2, 2 + romBits - 1]], `FPC[${romBits + 1}:2]`);
   s.col(2);
   const rom = options.romDataPort
-    ? addDualPortImem(s, RV32I_LABELS.rom, 'imem', RV32I_MEM_ADDR_BITS, memPagesOf(program))
+    ? addDualPortImem(s, RV32I_LABELS.rom, 'imem', romBits, memPagesOf(program))
     : s.add('rom', {
         label: RV32I_LABELS.rom,
         id: 'imem',
-        configure: (c) => configureRam(c, { addrWidth: RV32I_MEM_ADDR_BITS, dataWidth: 32 }),
+        configure: (c) => configureRam(c, { addrWidth: romBits, dataWidth: 32 }),
         state: { memPages: memPagesOf(program) },
       });
   s.link(pcWord, [rom, 'a']);
@@ -278,7 +283,8 @@ export function buildRv32iPrivTemplate(
     const romp = s.ic(rp.romp, RV32I_ROM_PORT_LABELS.romp, 'romp');
     s.link(aluY, romp.in('ADDR'));
     s.link(dec.out('MEMW'), romp.in('MEMW'));
-    s.link(dWord, [rom, 'a1']);
+    // (a ROM larger than the RAM reads one more address bit)
+    s.link(romBits === RV32I_MEM_ADDR_BITS ? dWord : s.slice(aluY, 32, [[2, 2 + romBits - 1]], `addr[${romBits + 1}:2]`)[0], [rom, 'a1']);
     rdata = s.mux(romp.out('ROMSEL'), 1, [rdata, [rom, 'd1']], 32, 'RAM / ROM');
     for (const name of ['EXC', 'ECAUSE', 'KILL', 'HALT', 'HOLD'] as const) s.link(trap.out(name), af.in(name));
     s.link(romp.out('SFAULT'), af.in('SFAULT'));

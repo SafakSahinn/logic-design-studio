@@ -10,7 +10,7 @@ import { addUartTerminal } from './uartConsole';
 import { RV32I_PRIV_DEMO_WORDS } from './privDemo';
 import { RV32I_UART } from './memoryMap';
 import { RV32I_GATE_CLOCK_HZ } from './gateTemplate';
-import { gateIcsUnder, mux2x32, mux4x32, rv32iGateUnits, rv32iPrivGateUnits } from './gates';
+import { gateIcsUnder, mux2x32, mux4x32, rv32iGateUnits, rv32iPrivGateUnits, rv32iRomPortGateUnits } from './gates';
 
 export const RV32I_GATE_PRIV_PRESET_ID = 'rv32i_gate_priv';
 export const RV32I_GATE_PRIV_UART_PRESET_ID = 'rv32i_gate_priv_uart';
@@ -21,20 +21,32 @@ export const RV32I_GATE_PRIV_UART_PRESET_ID = 'rv32i_gate_priv_uart';
  */
 export const RV32I_GATE_PRIV_CLOCK_HZ = RV32I_GATE_CLOCK_HZ;
 
-/** The unit ICs at gate level and the library ICs they hold, and the top level's word multiplexers as gate ICs */
-function gateOptions(): Rv32iPrivTemplateOptions {
+/** The template's size and ROM data port options, which the gate-level privileged templates take too */
+export type Rv32iGatePrivTemplateOptions = Pick<Rv32iPrivTemplateOptions, 'romDataPort' | 'romKb'>;
+
+/**
+ * The unit ICs at gate level and the library ICs they hold, and the top level's word multiplexers as gate ICs; with
+ * the ROM data port option its ROMP and AFAULT are the gate-level twins (gates/romPort.ts)
+ */
+function gateOptions(options: Rv32iGatePrivTemplateOptions): Rv32iPrivTemplateOptions {
   const { pcu: _plainPcu, ...plain } = rv32iGateUnits();
   const defs = { ...plain, ...rv32iPrivGateUnits() };
   const glue = { mux2: mux2x32(), mux4: mux4x32() };
-  return { units: { defs, library: gateIcsUnder([...Object.values(defs), glue.mux2, glue.mux4]) }, glue, clockHz: RV32I_GATE_PRIV_CLOCK_HZ };
+  return {
+    units: { defs, library: gateIcsUnder([...Object.values(defs), glue.mux2, glue.mux4]) },
+    glue,
+    clockHz: RV32I_GATE_PRIV_CLOCK_HZ,
+    ...options,
+    ...(options.romDataPort ? { romPortUnits: rv32iRomPortGateUnits() } : {}),
+  };
 }
 
 /** The privileged template with every unit IC at gate level, `program` in the ROM and `data` in the RAM (default: its demo) */
-export function rv32iGatePrivTemplate(program: readonly number[] = RV32I_PRIV_DEMO_WORDS, data: readonly number[] = []): Rv32iTemplate {
-  return buildRv32iPrivTemplate(program, data, undefined, gateOptions());
+export function rv32iGatePrivTemplate(program: readonly number[] = RV32I_PRIV_DEMO_WORDS, data: readonly number[] = [], options: Rv32iGatePrivTemplateOptions = {}): Rv32iTemplate {
+  return buildRv32iPrivTemplate(program, data, undefined, gateOptions(options));
 }
 
 /** The gate-level privileged template with the UART on slot RV32I_UART.slot and a Terminal on it */
-export function rv32iGatePrivUartConsole(program: readonly number[] = RV32I_PRIV_DEMO_WORDS, data: readonly number[] = []): Rv32iTemplate {
-  return buildRv32iPrivTemplate(program, data, (s) => addUartTerminal(s, 18), { ...gateOptions(), expansionDriven: [RV32I_UART.slot] });
+export function rv32iGatePrivUartConsole(program: readonly number[] = RV32I_PRIV_DEMO_WORDS, data: readonly number[] = [], options: Rv32iGatePrivTemplateOptions = {}): Rv32iTemplate {
+  return buildRv32iPrivTemplate(program, data, (s) => addUartTerminal(s, 18), { ...gateOptions(options), expansionDriven: [RV32I_UART.slot] });
 }

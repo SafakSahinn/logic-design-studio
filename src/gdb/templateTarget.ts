@@ -10,7 +10,8 @@
 // slow, but correct.
 import type { CircuitComponentInstance } from '../types/circuit';
 import type { ClockRunner, SimulationOptions } from '../utils/circuitEngine';
-import { RV32I_MEM_ADDR_BITS, RV32I_RAM_BASE, RV32I_ROM_BASE } from '../presets/rv32i/memoryMap';
+import { RV32I_RAM_BASE, RV32I_ROM_BASE } from '../presets/rv32i/memoryMap';
+import { rv32iMemBytesOf } from '../rv32iProgram/load';
 import { memWord, probeWord } from '../rv32iDebug/read';
 import { stepInstruction } from '../rv32iDebug/run';
 import type { DebugTarget } from '../rv32iDebug/target';
@@ -18,7 +19,6 @@ import { decode } from '../soc/rv32im/isa';
 import { MEM_PAGE_SIZE } from '../parts/shared/ram';
 import { GDB_PC, type GdbAccess, type GdbTarget, type GdbTargetStop } from './target';
 
-const MEM_BYTES = 4 << RV32I_MEM_ADDR_BITS;
 const LOADS: Record<string, number> = { lb: 1, lbu: 1, lh: 2, lhu: 2, lw: 4 };
 const STORES: Record<string, number> = { sb: 1, sh: 2, sw: 4 };
 
@@ -44,6 +44,8 @@ export class TemplateGdbTarget implements GdbTarget {
   private readonly ended?: TemplateTargetOptions['ended'];
   /** The runner's lists as last handed out; null after a step */
   private lists: { components: CircuitComponentInstance[]; wires: ReturnType<ClockRunner['hand']>['wires'] } | null = null;
+  /** The bytes of IMEM and DMEM (their address widths: the ROM 64 or 128 KB), read once per binding */
+  private sizes: { imem: number; dmem: number } | null = null;
 
   constructor(opts: TemplateTargetOptions) {
     this.runner = opts.runner;
@@ -57,6 +59,7 @@ export class TemplateGdbTarget implements GdbTarget {
     this.watched = target;
     this.options = options;
     this.lists = null;
+    this.sizes = null;
   }
 
   /** The runner's parts now (handed out once per stop; the runner goes on from them) */
@@ -98,8 +101,13 @@ export class TemplateGdbTarget implements GdbTarget {
   /** The memory part and the byte offset in it of an address, or null outside IMEM / DMEM */
   private where(address: number): { id: string; offset: number } | null {
     const a = address >>> 0;
-    if (this.watched.imem && a >= RV32I_ROM_BASE && a < RV32I_ROM_BASE + MEM_BYTES) return { id: this.watched.imem, offset: a - RV32I_ROM_BASE };
-    if (this.watched.dmem && a >= RV32I_RAM_BASE && a < RV32I_RAM_BASE + MEM_BYTES) return { id: this.watched.dmem, offset: a - RV32I_RAM_BASE };
+    if (!this.sizes) {
+      const comps = this.components();
+      const bytes = (id: string | null | undefined) => rv32iMemBytesOf(id ? comps.find((c) => c.id === id) : undefined);
+      this.sizes = { imem: bytes(this.watched.imem), dmem: bytes(this.watched.dmem) };
+    }
+    if (this.watched.imem && a >= RV32I_ROM_BASE && a < RV32I_ROM_BASE + this.sizes.imem) return { id: this.watched.imem, offset: a - RV32I_ROM_BASE };
+    if (this.watched.dmem && a >= RV32I_RAM_BASE && a < RV32I_RAM_BASE + this.sizes.dmem) return { id: this.watched.dmem, offset: a - RV32I_RAM_BASE };
     return null;
   }
 

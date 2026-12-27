@@ -2,7 +2,7 @@
 // instruction ROM, a data RAM and memory-mapped I/O. One instruction per clock cycle (two ticks).
 //
 // Memory map (Harvard):
-//   ROM  0x0000_0000  64 KB of 32-bit words, read at PC[15:2]   ("IMEM")
+//   ROM  0x0000_0000  64 KB of 32-bit words, read at PC[15:2]   ("IMEM"; the option romKb: 128 KB, PC[16:2])
 //   RAM  0x1000_0000  64 KB, byte enables, asynchronous read     ("DMEM")
 //   MMIO 0xF000_0000  +0 OUT (8 hex digits, read back)  +4 TTY (write a character)  +8 the 8 switches
 //                     +C the cycle counter  +10 EXIT (write the exit code: the core halts); the register number is
@@ -19,9 +19,9 @@ import { Sheet, type Pin } from './sheet';
 import { rv32iUnits } from './units';
 import { RV32I_DEMO_WORDS } from './demo';
 import { rv32iExpansion } from './expansion';
-import { addDualPortImem, rv32iRomPortUnits, RV32I_ROM_PORT_LABELS } from './romPort';
+import { addDualPortImem, rv32iRomPortUnits, RV32I_ROM_PORT_LABELS, type Rv32iRomPortUnits } from './romPort';
 
-import { RV32I_LABELS, RV32I_MEM_ADDR_BITS, RV32I_MMIO, RV32I_MMIO_REG_BITS } from './memoryMap';
+import { rv32iRomAddrBits, RV32I_LABELS, type Rv32iRomKb, RV32I_MEM_ADDR_BITS, RV32I_MMIO, RV32I_MMIO_REG_BITS } from './memoryMap';
 
 export { RV32I_ROM_BASE, RV32I_RAM_BASE, RV32I_MMIO_BASE, RV32I_MEM_ADDR_BITS, RV32I_MMIO, RV32I_MMIO_REG_BITS, RV32I_MMIO_REGS, RV32I_LABELS } from './memoryMap';
 
@@ -69,6 +69,10 @@ export interface Rv32iTemplateOptions {
    * stores there are ignored, as without it. Default off: the template stays Harvard
    */
   romDataPort?: boolean;
+  /** The ROM data port's ICs in place of the RTL ones (the same ports: the gate-level twins, gates/romPort.ts) */
+  romPortUnits?: Partial<Rv32iRomPortUnits>;
+  /** The ROM's size in KB (memoryMap.ts Rv32iRomKb): 64, the default, or 128 */
+  romKb?: Rv32iRomKb;
 }
 
 type Rv32iUnits = ReturnType<typeof rv32iUnits>;
@@ -95,6 +99,7 @@ export function buildRv32iTemplate(
   options: Rv32iTemplateOptions = {},
 ): Rv32iTemplate {
   const u: Rv32iUnits = { ...rv32iUnits(), ...options.units?.defs };
+  const romPort: Rv32iRomPortUnits = { ...rv32iRomPortUnits(), ...options.romPortUnits };
   const s = new Sheet('rv');
 
   // ---- clock, reset, halt ----
@@ -107,14 +112,15 @@ export function buildRv32iTemplate(
   // ---- fetch ----
   s.col(1);
   const pcu = s.ic(u.pcu, RV32I_LABELS.pcu, 'pcu');
-  const [pcWord] = s.slice(pcu.out('PC'), 32, [[2, 2 + RV32I_MEM_ADDR_BITS - 1]], 'PC[15:2]');
+  const romBits = rv32iRomAddrBits(options.romKb);
+  const [pcWord] = s.slice(pcu.out('PC'), 32, [[2, 2 + romBits - 1]], `PC[${romBits + 1}:2]`);
   s.col(2);
   const rom = options.romDataPort
-    ? addDualPortImem(s, RV32I_LABELS.rom, 'imem', RV32I_MEM_ADDR_BITS, memPagesOf(program))
+    ? addDualPortImem(s, RV32I_LABELS.rom, 'imem', romBits, memPagesOf(program))
     : s.add('rom', {
         label: RV32I_LABELS.rom,
         id: 'imem',
-        configure: (c) => configureRam(c, { addrWidth: RV32I_MEM_ADDR_BITS, dataWidth: 32 }),
+        configure: (c) => configureRam(c, { addrWidth: romBits, dataWidth: 32 }),
         state: { memPages: memPagesOf(program) },
       });
   s.link(pcWord, [rom, 'a']);
@@ -232,10 +238,11 @@ export function buildRv32iTemplate(
   if (options.romDataPort) {
     // the ROM data port: a load from the ROM region reads IMEM's port 1 (a store there stays ignored: BUS gives it
     // no write enable)
-    const romp = s.ic(rv32iRomPortUnits().romp, RV32I_ROM_PORT_LABELS.romp, 'romp');
+    const romp = s.ic(romPort.romp, RV32I_ROM_PORT_LABELS.romp, 'romp');
     s.link(aluY, romp.in('ADDR'));
     s.link(dec.out('MEMW'), romp.in('MEMW'));
-    s.link(dWord, [rom, 'a1']);
+    // (a ROM larger than the RAM reads one more address bit)
+    s.link(romBits === RV32I_MEM_ADDR_BITS ? dWord : s.slice(aluY, 32, [[2, 2 + romBits - 1]], `addr[${romBits + 1}:2]`)[0], [rom, 'a1']);
     rdata = s.mux(romp.out('ROMSEL'), 1, [rdata, [rom, 'd1']], 32, 'RAM / ROM');
   }
   s.link(rdata, lsu.in('RDATA'));
@@ -244,7 +251,7 @@ export function buildRv32iTemplate(
 
   if (extend) extend(s, { clk, rst, wdata, sel, mmioRead: mmioRead[0] });
   s.finish();
-  const romPortUnits = options.romDataPort ? [rv32iRomPortUnits().romp] : [];
+  const romPortUnits = options.romDataPort ? [romPort.romp] : [];
   return { components: s.comps, wires: s.wires, subcircuits: [...(options.units?.library ?? []).filter((d) => !Object.values(u).includes(d)), ...Object.values(u), ...romPortUnits] };
 }
 
