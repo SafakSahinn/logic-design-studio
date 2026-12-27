@@ -168,3 +168,32 @@ export class Sv32Mmu {
     return ACCESS_FAULT;
   }
 }
+
+/**
+ * A debugger's view of Sv32 (the GDB stub): the physical address `va` maps to under `satp`, or null when it is not
+ * mapped. Unlike Sv32Mmu.translate it has no side effects (no TLB fill, no A / D update) and checks no permissions
+ * (R / W / X / U, SUM, the PMP): a debugger reads a kernel's and a user program's pages alike. satp.MODE = 0 (Bare)
+ * gives `va` itself. `readWord` reads a page-table entry (physical, word-aligned; null on a bus error).
+ */
+export function sv32DebugTranslate(va: number, satp: number, readWord: (pa: number) => number | null): number | null {
+  va >>>= 0;
+  if (satp >>> 31 === 0) return va;
+  let table = (satp & 0x3fffff) * 4096;
+  for (let level = 1; level >= 0; level--) {
+    const pteAddr = table + ((level === 1 ? va >>> 22 : (va >>> 12) & 0x3ff) << 2);
+    if (pteAddr >= TWO32) return null;
+    const w = readWord(pteAddr);
+    if (w === null) return null;
+    const pte = w >>> 0;
+    if ((pte & PTE_V) === 0 || (pte & (PTE_R | PTE_W)) === PTE_W) return null;
+    const ppn = pte >>> 10;
+    if ((pte & (PTE_R | PTE_X)) !== 0) {
+      if (level === 1 && (ppn & 0x3ff) !== 0) return null;
+      const pa = level === 1 ? (ppn >>> 10) * 0x400000 + (va & 0x3fffff) : ppn * 4096 + (va & 0xfff);
+      // a physical address past 4 GB (Sv32's 34 bits) is not on this machine's bus
+      return pa < TWO32 ? pa : null;
+    }
+    table = ppn * 4096;
+  }
+  return null;
+}
