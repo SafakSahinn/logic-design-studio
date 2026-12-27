@@ -321,7 +321,7 @@ for (const name of ['hello_world', 'synchronization', 'philosophers', 'shell', '
   const why = drive(z, () => /atomics: (PASS|FAIL)/.test(z.out()));
   const text = plain(z.out());
   const want = 4 * 20000;
-  const m = /atomic_inc (\\d+), atomic_cas (\\d+), spinlock (\\d+) \\(want (\\d+)\\), flags 0x([0-9a-f]+), ticks seen (\\d+)/.exec(text);
+  const m = /atomic_inc (\d+), atomic_cas (\d+), spinlock (\d+) \(want (\d+)\), flags 0x([0-9a-f]+), ticks seen (\d+)/.exec(text);
   check('atomics: four threads x 20000 rounds, atomic_inc / atomic_cas / spinlock counts exact, all done flags', why === 'until' && text.includes('atomics: PASS') && m !== null && [1, 2, 3, 4].every((i) => Number(m[i]) === want) && m[5] === 'f', JSON.stringify(text));
   // the workers were cut off mid-loop: the 1 ms time slices preempted them many times
   check('atomics: the workers were time-sliced (ticks seen while counting > 20)', m !== null && Number(m[6]) > 20, m?.[6] ?? '');
@@ -357,16 +357,16 @@ for (const name of ['hello_world', 'synchronization', 'philosophers', 'shell', '
   host.drain(() => z.out().includes('uart:~$ ') && runner.status === 'waiting');
   const uptime = () => {
     const from = z.out().length;
-    runner.type(bytes('kernel uptime\\r'));
-    host.drain(() => /Uptime: \\d+ ms/.test(z.out().slice(from)) && PROMPT_END.test(z.out().slice(from)) && runner.status === 'waiting');
-    const m = /Uptime: (\\d+) ms/.exec(plain(z.out().slice(from)));
+    runner.type(bytes('kernel uptime\r'));
+    host.drain(() => /Uptime: \d+ ms/.test(z.out().slice(from)) && PROMPT_END.test(z.out().slice(from)) && runner.status === 'waiting');
+    const m = /Uptime: (\d+) ms/.exec(plain(z.out().slice(from)));
     return { ms: m ? Number(m[1]) : -1, at: host.now() };
   };
   const u1 = uptime();
   host.drain(() => host.now() >= u1.at + 3000);
   const u2 = uptime();
   const clock = u2.at - u1.at;
-  check('idle, instruction timebase: the shell\\'s uptime follows the clock across 3 s at the prompt (no days-long jump)', u1.ms >= 0 && u2.ms - u1.ms >= clock - 50 && u2.ms - u1.ms <= clock + 50 && u2.ms < 60_000, `uptime ${u1.ms} -> ${u2.ms} ms over ${clock.toFixed(0)} ms of the clock; status ${runner.status}`);
+  check('idle, instruction timebase: the shell\'s uptime follows the clock across 3 s at the prompt (no days-long jump)', u1.ms >= 0 && u2.ms - u1.ms >= clock - 50 && u2.ms - u1.ms <= clock + 50 && u2.ms < 60_000, `uptime ${u1.ms} -> ${u2.ms} ms over ${clock.toFixed(0)} ms of the clock; status ${runner.status}`);
   runner.dispose();
 }
 
@@ -377,7 +377,7 @@ for (const name of ['hello_world', 'synchronization', 'philosophers', 'shell', '
   const runner = new OsRunner(z.m, host);
   host.runner = runner;
   runner.start();
-  const lines = () => plain(z.out()).split('\\n').filter((l) => l.startsWith('thread_')).length;
+  const lines = () => plain(z.out()).split('\n').filter((l) => l.startsWith('thread_')).length;
   host.drain(() => lines() >= 6);
   check('instruction timebase (OsRunner): 500 ms sleeps still skip to the deadline (3 s of MTIME in well under 1 s of the clock)', lines() >= 6 && z.m.timer.mtime >= 30_000_000 && host.now() < 1000, `lines ${lines()} clock ${host.now().toFixed(0)} ms mtime ${z.m.timer.mtime}`);
   runner.dispose();
@@ -389,10 +389,10 @@ const tBoardDir = join(root, 'zephyr', 'boards', 'lds', 'lds_t');
 {
   const dts = readFileSync(join(tBoardDir, 'lds_t.dts'), 'utf8');
   const t = new OsMachine({ profile: PROFILE_T });
-  check('lds_t board: ROM 64 KB at 0 and RAM 64 KB at 0x1000_0000, the template\\'s and profile T\\'s', /memory@0 \\{[^}]*reg = <0x0 DT_SIZE_K\\(64\\)>/.test(dts) && /memory@10000000 \\{[^}]*reg = <0x10000000 DT_SIZE_K\\(64\\)>/.test(dts) && PROFILE_T.rom?.base === 0 && PROFILE_T.rom?.defaultBytes === 64 << 10 && PROFILE_T.ram.base === RV32I_RAM_BASE && PROFILE_T.ram.base === 0x10000000 && PROFILE_T.ram.defaultBytes >= 64 << 10);
-  check('lds_t board: MTIME at 0xF000_0020, MTIMECMP at 0xF000_0028 (the template\\'s MMIO registers 8 and 10)', LDS_T_TIMER_BASE === 0xf0000020 && /reg = <0xf0000020 0x8 0xf0000028 0x8>/.test(dts));
+  check('lds_t board: ROM 64 KB at 0 and RAM 64 KB at 0x1000_0000, the template\'s and profile T\'s', /memory@0 \{[^}]*reg = <0x0 DT_SIZE_K\(64\)>/.test(dts) && /memory@10000000 \{[^}]*reg = <0x10000000 DT_SIZE_K\(64\)>/.test(dts) && PROFILE_T.rom?.base === 0 && PROFILE_T.rom?.defaultBytes === 64 << 10 && PROFILE_T.ram.base === RV32I_RAM_BASE && PROFILE_T.ram.base === 0x10000000 && PROFILE_T.ram.defaultBytes >= 64 << 10);
+  check('lds_t board: MTIME at 0xF000_0020, MTIMECMP at 0xF000_0028 (the template\'s MMIO registers 8 and 10)', LDS_T_TIMER_BASE === 0xf0000020 && /reg = <0xf0000020 0x8 0xf0000028 0x8>/.test(dts));
   const uartBase = RV32I_EXPANSION.base + RV32I_EXPANSION.slotBytes * RV32I_UART.slot;
-  check('lds_t board: the UART at the template\\'s expansion slot 0', uartBase === 0xf0001000 && RV32I_EXPANSION.slotBytes === 0x200 && /serial@f0001000 \\{[^}]*compatible = "lds,uart";[^}]*reg = <0xf0001000 0x200>/.test(dts) && t.devices.some((d) => d.startAddress() === uartBase));
+  check('lds_t board: the UART at the template\'s expansion slot 0', uartBase === 0xf0001000 && RV32I_EXPANSION.slotBytes === 0x200 && /serial@f0001000 \{[^}]*compatible = "lds,uart";[^}]*reg = <0xf0001000 0x200>/.test(dts) && t.devices.some((d) => d.startAddress() === uartBase));
   check('lds_t board: riscv,isa-extensions i, zicsr, zifencei (no m, a, c) and no PLIC node', /riscv,isa-extensions = "i", "zicsr", "zifencei";/.test(dts) && !/plic/i.test(dts));
 }
 
@@ -432,7 +432,7 @@ const tBanner = banner;
   const t0 = performance.now();
   const why = drive(z, () => z.out().includes('Hello World!'));
   const ms = performance.now() - t0;
-  check('lds_t hello_world: the boot banner and "Hello World! lds_t/lds_t" on profile T', why === 'until' && z.out() === `${tBanner}\\r\\nHello World! lds_t/lds_t\\r\\n`, JSON.stringify(z.out()));
+  check('lds_t hello_world: the boot banner and "Hello World! lds_t/lds_t" on profile T', why === 'until' && z.out() === `${tBanner}\r\nHello World! lds_t/lds_t\r\n`, JSON.stringify(z.out()));
   console.log(`     lds_t boot to "Hello World!": ${z.executed} instructions, ${ms.toFixed(1)} ms`);
   const after = drive(z, () => false, 5_000_000);
   check('lds_t hello_world: then the idle thread waits in WFI with no timeout', after === 'idle' && z.m.core.runState === 'running' && z.m.exitCode === null, `${after} ${z.m.core.runState}`);
@@ -442,7 +442,7 @@ const tBanner = banner;
 
 {
   const z = boot('lds_t/synchronization', 0, PROFILE_T);
-  const lines = () => plain(z.out()).split('\\n').filter((l) => l.startsWith('thread_'));
+  const lines = () => plain(z.out()).split('\n').filter((l) => l.startsWith('thread_'));
   const stamps: number[] = [];
   let seen = 0;
   drive(z, () => {
@@ -469,7 +469,7 @@ const tBanner = banner;
   const z = boot('lds_t/philosophers', 0, PROFILE_T);
   const eating = () => {
     const s = plain(z.out());
-    return [0, 1, 2, 3, 4, 5].filter((i) => new RegExp(`Philosopher ${i} \\\\[[PC]:[ -]?\\\\d\\\\] +EATING`).test(s)).length;
+    return [0, 1, 2, 3, 4, 5].filter((i) => new RegExp(`Philosopher ${i} \\[[PC]:[ -]?\\d\\] +EATING`).test(s)).length;
   };
   const why = drive(z, () => eating() === 6);
   check('lds_t philosophers: all six philosophers eat', why === 'until' && z.out().startsWith(tBanner), `${why} ${eating()} ${JSON.stringify(plain(z.out()).slice(-400))}`);
