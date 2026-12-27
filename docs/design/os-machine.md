@@ -8,8 +8,9 @@ teaching part; wiring the machine to other parts comes later).
 
 One part, **OS machine** (`src/parts/osMachine`), that holds a whole computer in one behavioural model
 (`src/soc/osMachine`): `Rv32imCore` (RV32IM + Zicsr + Zifencei, M mode; RV32IMA in profile V: `OsProfile.atomics`), a flat ROM and RAM, the machine timer
-(`Rv32imClint`), the PLIC (`Rv32imPlic`) and a UART to a terminal of its own. It has no pins and does not run on the
-circuit's clock: its window starts it, and it runs as fast as the computer allows.
+(`Rv32imClint`), the PLIC (`Rv32imPlic`) and a UART to a terminal of its own. It does not run on the circuit's clock: its window
+starts it, and it runs as fast as the computer allows. Its pins (GPIO in, GPIO out, IRQ0-7) connect it to the rest
+of the circuit through a SiFive GPIO0 port and the PLIC (§9).
 
 | File | What |
 | --- | --- |
@@ -94,12 +95,13 @@ up to 64 MB), then the table:
 | 0xF000_0000 - 0xF000_0FFF | MMIO registers: +00 OUT, +04 TTY (to the console), +08 SWITCHES (0), +0C CYCLES, +10 EXIT; the rest read 0 |
 | 0xF000_1000 - 0xF000_11FF | LDS UART, expansion slot 0: +0 DATA, +4 STATUS (RXAV, TXRDY), as `RV32I_UART`; its receive line is PLIC source 1 |
 | 0xF000_1200 - 0xF000_1FFF | the empty expansion slots: loads read 0, stores are ignored |
-| 0x0C00_0000 + 4 MB | PLIC (8 sources) |
+| 0xF000_2000 - 0xF000_2FFF | GPIO port (SiFive GPIO0, §9): the part's GPIO pins, PLIC sources 32..63 |
+| 0x0C00_0000 + 4 MB | PLIC (63 sources: 1 the UART, 24..31 the IRQ inputs, 32..63 the GPIO pins) |
 
 Differences from the template, all invisible to profile programs: sending on the UART takes no time (TXRDY is always
 set, TXBUSY never), the RX FIFO is the console's input queue, the UART's receive line reaches the PLIC (the template has
-no interrupt controller), and addresses the template does not decode (0xF000_2000 and up, between the memories) fault
-instead of mirroring.
+no interrupt controller), and addresses the template does not decode (0xF000_3000 and up, between the memories) fault
+instead of mirroring. The GPIO port at 0xF000_2000 is the OS machine's own (the template has no such device).
 
 **CYCLES** reads MTIME's low word: on the instruction timebase that is the instruction cycles, as on the template; on a
 real-time timebase it counts at that rate, so a program that paces itself by CYCLES (`lds_task.h`, `LDS_TASK_HZ` 10000)
@@ -113,8 +115,10 @@ track D2's device set from `buildProfileV`:
 | --- | --- |
 | 0x0010_0000 + 4 KB | test finisher (`sifive,test0`): 0x5555 ends the program with code 0, 0x3333 with the code in bits 31:16, 0x7777 reboots |
 | 0x0200_0000 + 64 KB | CLINT (`Rv32imClint`, layout `clint`: MSIP +0, MTIMECMP +0x4000, MTIME +0xBFF8) |
-| 0x0C00_0000 + 4 MB | PLIC (32 sources, contexts 0 = M, 1 = S) |
+| 0x0010_1000 + 4 KB | goldfish RTC on PLIC source 11 (track L) |
+| 0x0C00_0000 + 4 MB | PLIC (63 sources, contexts 0 = M, 1 = S) |
 | 0x1000_0000 + 256 B | 16550A UART on PLIC source 10: the machine's console |
+| 0xF000_2000 + 4 KB | GPIO port (`sifive,gpio0`, §9): the part's GPIO pins, PLIC sources 32..63 |
 
 The 16550 is the console: what the program transmits goes to the terminal; `poll` moves typed bytes from the machine's
 input queue into its receiver while it has room (so typing ahead never overruns the FIFO; bytes already in the FIFO
@@ -151,7 +155,8 @@ for the console.
 
 **Where it runs: the page's thread**, in those slices, not the simulation worker. Reasons: the simulation worker is
 optional (a preference, off by default) and runs a copy of the circuit only while the circuit's clock runs, posting the
-circuit's lists back; the OS machine is not wired to the circuit and must run whether the circuit runs or not. Its
+circuit's lists back; the OS machine must run whether the circuit runs or not (its pins, §9, keep the circuit on the
+page as well). Its
 window, the registers view and the GDB stub (whose `GdbTarget` interface is synchronous) read and change the machine
 directly. Slices of 15 ms with rests keep the page at its frame rate. The model (`src/soc/osMachine`) has no DOM and
 takes its clock and scheduler from an `OsRunnerHost`, so a dedicated worker per machine is a later option (it would need
@@ -159,8 +164,9 @@ the window, the registers and the GDB bytes over messages).
 
 ## 6. The part
 
-- **Body** (420 x 300): the name, the map and sizes, the status line (running at n MIPS, asleep in WFI, paused, the
-  exit code, or why the core stopped) and an 80 x 24 copy of the console. The body follows the machine on its own
+- **Body** (420 x 330): the name, the map and sizes, the status line (running at n MIPS, asleep in WFI, paused, the
+  exit code, or why the core stopped) and an 80 x 24 copy of the console; on the bottom edge IRQ0-7, GPIO in (32
+  bits) and GPIO out (32 bits), §9. The body follows the machine on its own
   (a subscription), so the canvas does not simulate the circuit for it.
 - **Attributes**: ROM size, RAM size (a change builds a new machine and loads the program again), timebase (applies at
   once), memory map (profile T or V; a change builds a new machine, and a RAM left at the old profile's default takes the
@@ -217,3 +223,96 @@ and U modes, Sv32 and the PMP (`RV32IMA_SU`), the PLIC's S context drives mip.SE
   stride over 1024 pages (93% TLB misses) and about 5 MIPS when it hits the TLB, against 10 - 11 MIPS for the bare
   machine on speed.c, measured with other suites running beside it (E1; about 17 / 19 MIPS after E3's core fixes).
 - The real Linux + BusyBox boots to a shell (track E3): `test:linux-boot`, docs/design/linux-boot.md.
+
+## 9. The pins: GPIO port and IRQ inputs (v4 leftovers, track O)
+
+The part has three kinds of pins on its bottom edge (`src/parts/osMachine/pins.ts`):
+
+| Pin | Width | Connects to |
+| --- | --- | --- |
+| IRQ0 - IRQ7 (inputs, x = 20 + 20 i) | 1 | PLIC source 24 + i, level-sensitive (high = asserted) |
+| GPIO in (input, x = 250) | 32 | the GPIO port's pins as driven from outside: bit n = pin n; a bit that is not 0 or 1 (Z, X, unconnected) is not driven |
+| GPIO out (output, x = 370) | 32 | the port's pins the program drives: bit n = output_val ^ out_xor where output_en is set, Z elsewhere |
+
+The same addresses and sources in profile T and V, so one header serves both (`toolchain/rv32i/lds_gpio.h`):
+
+| | Profile T | Profile V |
+| --- | --- | --- |
+| GPIO port | 0xF000_2000, 4 KB | 0xF000_2000, 4 KB |
+| GPIO pin n interrupt | PLIC source 32 + n | PLIC source 32 + n |
+| IRQ input i | PLIC source 24 + i | PLIC source 24 + i |
+| PLIC sources | 63 (UART 1) | 63 (UART 10, RTC 11) |
+
+**The port** (`src/soc/sifiveGpio/sifiveGpio.ts`, `SifiveGpio`) is register-compatible with SiFive's GPIO0
+(FE310 / FU540, QEMU `sifive_gpio`), so Linux's `gpio-sifive` driver runs it unchanged. 32-bit word access only
+(other sizes answer accessTypeNotSupported); hidden (debugger) stores change nothing.
+
+| Offset | Register | |
+| --- | --- | --- |
+| 0x00 | input_val | read only: the pin levels & input_en |
+| 0x04 | input_en | |
+| 0x08 | output_en | |
+| 0x0C | output_val | |
+| 0x10 | pue | pull-up: an undriven pin with output_en clear reads 1 |
+| 0x14 | ds | read back, no effect |
+| 0x18 / 0x1C | rise_ie / rise_ip | |
+| 0x20 / 0x24 | fall_ie / fall_ip | |
+| 0x28 / 0x2C | high_ie / high_ip | |
+| 0x30 / 0x34 | low_ie / low_ip | |
+| 0x38 / 0x3C | iof_en / iof_sel | read back, no effect (no I/O functions) |
+| 0x40 | out_xor | inverts the driven level |
+| 0x44 / 0x48 | passthru_high_ie / passthru_low_ie | read back, no effect |
+
+A pin's level is its external drive when driven, else output_val ^ out_xor when output_en is set, else its pull-up
+(pue), else 0. The `*_ip` registers are sticky and cleared by writing 1; a level pending bit (high_ip, low_ip) is set
+again at once while the level holds. Pin n's interrupt line (PLIC source 32 + n) is the OR of rise, fall, high and
+low (ip & ie). The pins interrupt only with input_en set, as the hardware.
+
+**Sync with the circuit.** The part has a `simulate` hook and no kernel hook, so a circuit with an OS machine runs on
+the page (the simulation worker refuses it) and the machine and the circuit share one thread:
+
+- inputs: each simulation of the part passes GPIO in and IRQ0-7 to the machine (`applyPins`: only on a change), which
+  sets the port's drive and the PLIC sources at once; a change wakes a runner asleep in WFI (`OsRunner.wake`), so the
+  interrupt is taken at the start of the next batch, well within one slice;
+- outputs: a store that changes the port's outputs (`SifiveGpio.onOutputs`) asks the canvas for one more simulation
+  (`requestSimulation`, at most one queued), which reads the outputs back; the part is `volatile`, so the canvas
+  simulates it every frame as well. The circuit sees the outputs of the last store before the simulation, so a
+  pin the program toggles faster than the frame rate shows its latest value, not every edge.
+- with no pins connected nothing is added to the run loop (the port is only a slave on the bus): `speed.c` stays at
+  the same MIPS (`test:os-machine`).
+
+The part never builds its machine from `simulate` (it only looks one up), so headless runs of a circuit stay
+deterministic; the body builds it on the page.
+
+**The device tree** (profile V, also in the Linux mode's tree; `devicetree.ts` `gpioNodes`):
+
+```dts
+gpio0: gpio@f0002000 {
+	compatible = "sifive,gpio0";
+	reg = <0xf0002000 0x1000>;
+	interrupt-parent = <&plic>;
+	interrupts = <32 33 34 ... 63>;   /* one PLIC source per pin, as gpio-sifive expects */
+	gpio-controller;
+	#gpio-cells = <2>;
+	interrupt-controller;
+	#interrupt-cells = <2>;
+	ngpios = <32>;
+};
+```
+
+The IRQ inputs have no node of their own (a program claims sources 24..31 directly). With the kernel's
+`CONFIG_GPIO_SIFIVE`, `GPIO_CDEV` and libgpiod (track L) the BusyBox shell sees `gpiochip0 [f0002000.gpio] (32
+lines)`; `test:linux-boot` drives it with gpioset / gpioget / gpiomon.
+
+**C**: `lds_gpio.h` (`gpio_output`, `gpio_input`, `gpio_write` / `set` / `clear` / `toggle` / `read`,
+`gpio_irq_rise` / `fall` / `high` / `low`, `gpio_irq_clear`, `plic_enable` / `disable` / `claim` / `complete` /
+`pending`, M context; `LDS_GPIO_IRQ(n)`, `LDS_EXT_IRQ(i)`). Complete a claimed source before disabling it: the PLIC
+ignores a completion for a disabled source. The sample "OS machine pins" (`src/rv32iProgram/samples/osGpio.ts`, build
+target t-m) and the preset **OS machine: LEDs, Switches and a Button** (`os_machine_gpio`, Processor; its built-in
+ELF in `src/presets/osMachine/gpioDemoElf.ts`, rebuilt by `OS_GPIO_ELF_UPDATE=1 npm run test:os-gpio`): a running
+light on GPIO out 7:0 paced by the machine timer (1 MHz timebase), its speed from 8 switches on GPIO in 23:16 (a GPIO
+interrupt on each change), a button on IRQ0 counting presses on two hex digits (GPIO out 15:8) and the terminal.
+Saved parts keep a built-in program as `elf` (base64), `elfName` and `autorun`.
+
+Tests: `npm run test:os-gpio` (the port's registers, the IRQ path on T and V, the device tree, a C program on both
+profiles, the WFI wake, the preset run through its circuit).
