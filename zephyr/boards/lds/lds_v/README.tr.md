@@ -11,7 +11,8 @@ Logic Design Studio'nun **OS makinesi** parçası için, **profil V**'de (`docs/
 | İşlemci | tek RV32IMA hart, Zicsr, Zifencei, M kipi (C ve PMP yok); Zephyr'in atomik işlemleri A uzantısının AMO ve LR / SC komutlarıdır |
 | RAM | 0x8000_0000, 16 MB (makinenin varsayılanı; daha büyük RAM özniteliği aynı görüntüyü çalıştırır) |
 | Zamanlayıcı | 0x0200_0000'da CLINT: MTIME +0xBFF8, MTIMECMP +0x4000 (`riscv,machine-timer`) |
-| Kesmeler | 0x0C00_0000'da PLIC (`sifive,plic-1.0.0`), 63 kaynak (GPIO kapısı 32..63'te), bağlam 0 = M |
+| Kesmeler | 0x0C00_0000'da PLIC (`sifive,plic-1.0.0`), 63 kaynak, bağlam 0 = M; Zephyr hepsini kullanır (`MAX_IRQ_PER_AGGREGATOR` 64, `NUM_IRQS` 76) |
+| GPIO | parçanın 32 pini: 0xF000_2000'de SiFive GPIO0 (`sifive,gpio0`, etiket `gpio0`), n. pin PLIC kaynağı 32 + n'de |
 | Konsol, kabuk | 0x1000_0000'da 16550A (`ns16550`), reg-shift 0, PLIC kaynağı 10, kesmeyle çalışır |
 | Kapatma / yeniden başlatma | 0x0010_0000'da SiFive test bitiricisi (yeniden kullanılan `qemu_virt_riscv32` SoC'si üzerinden) |
 | timebase-frequency | **10 MHz**, sabit |
@@ -47,7 +48,7 @@ west build -p always -b lds_v zephyr/samples/hello_world -- -DBOARD_ROOT=<LDS de
 ```
 
 ELF `build/zephyr/zephyr.elf` dosyasıdır. `tests/zephyr/build.sh` test ELF'lerini (`hello_world`, `synchronization`,
-`philosophers`, kabuk örneği ve bu deponun `zephyr/samples/atomics` örneği) `tests/zephyr/elf` içine yeniden derler;
+`philosophers`, kabuk örneği ve bu deponun `zephyr/samples/atomics` ve `zephyr/samples/gpio_irq` örnekleri) `tests/zephyr/elf` içine yeniden derler;
 Windows'tan WSL'de çalıştırın: `wsl -e bash tests/zephyr/build.sh`. `npm run test:zephyr` onları OS makinesinde arayüzsüz başlatır.
 
 ## Çalıştırma
@@ -61,6 +62,15 @@ Bir OS makinesi yerleştirin, bellek haritasını **profil V**, zaman tabanını
 aynı öncelikte, her tikte zaman dilimiyle kesilen dört iş parçacığı çalıştırır; bunlar `atomic_inc` (AMOADD.W), bir
 `atomic_cas` döngüsü (LR.W / SC.W) ve bir `k_spinlock` ile sayar, sonra toplamları ve her sayı tam çıkarsa
 `atomics: PASS` yazar.
+
+`zephyr/samples/gpio_irq` GPIO pin kesmelerini alır: pin 0 (PLIC kaynağı 32) yükselen kenarda, pin 31 (kaynak 63) iki
+kenarda da kesme üretir; pin 0'ın geri çağrısı çıkış olan pin 8'i ters çevirir. Önce `gpio_irq: ready`, sonra her
+kesme için bir satır yazar (`gpio_irq: pin 0 level 1 count 1`); parçanın 0 ve 31 numaralı pinlerini devreden sürün ve
+pin 8'i izleyin. Boşluk içermeyen bir yoldan derleyin: Zephyr'in Kconfig adımı boşluklu uygulama yolunu böler
+(`build.sh` deponun örneklerini önce dışarı kopyalar).
+
+Yeniden kullanılan SoC'de `sifive,gpio0` sürücüsünün include ettiği `soc.h` yok; kart bu yüzden boş bir tane ekler
+(`include/soc.h`, kartın `CMakeLists.txt` dosyasıyla).
 
 ## Lisans
 

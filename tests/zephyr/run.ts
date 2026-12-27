@@ -7,6 +7,9 @@
 //                     kernel uptime typed into the UART
 //   atomics           zephyr/samples/atomics: four time-sliced threads counting through atomic_inc (AMOADD.W), an
 //                     atomic_cas loop (LR.W / SC.W) and a k_spinlock; the board has the A extension
+//   gpio_irq          zephyr/samples/gpio_irq: the sifive,gpio0 driver on the part's pins, pin 0 (PLIC source 32) on a
+//                     rising edge and pin 31 (source 63) on both, pin 8 an output the pin-0 callback toggles; the
+//                     board's MAX_IRQ_PER_AGGREGATOR 64 / NUM_IRQS 76 make sources 32..63 usable
 // plus the board's devicetree against src/soc/profileV's map and the ELFs' headers (RV32 without C, linked at
 // 0x8000_0000, built with A). Most runs use the instruction timebase (deterministic; WFI skips MTIME to the deadline
 // as the runner does for a short sleep); one runs on the 10 MHz real-time timebase through OsRunner, and two through
@@ -31,6 +34,7 @@ import type { OsProfile } from '../../src/soc/osMachine/device';
 import { LDS_T_TIMER_BASE } from '../../src/soc/rv32im/clint';
 import { RV32I_EXPANSION, RV32I_RAM_BASE, RV32I_UART } from '../../src/presets/rv32i/memoryMap';
 import { IDLE_SKIP_MS, OsRunner, type OsRunnerHost } from '../../src/soc/osMachine/runner';
+import { LDS_GPIO_BASE, LDS_GPIO_IRQ_BASE, LDS_PLIC_SOURCES, SIFIVE_GPIO_PINS } from '../../src/soc/sifiveGpio';
 import { buildProfileV, PROFILE_V_RAM_BASE, PROFILE_V_TIMEBASE_HZ, PROFILE_V_UART_IRQ } from '../../src/soc/profileV/devices';
 
 const root = resolve(process.argv[2] ?? '.');
@@ -187,6 +191,15 @@ function command(z: Zephyr, line: string): string {
   check('board: the UART on PLIC source 10, riscv,ndev = the PLIC\'s sources', new RegExp(`interrupts = <${PROFILE_V_UART_IRQ} 1>`).test(dts) && ndev === v.config.plicSources, `ndev ${ndev} sources ${v.config.plicSources}`);
   check('board: timebase-frequency 10 MHz (PROFILE_V_TIMEBASE_HZ)', PROFILE_V_TIMEBASE_HZ === 10_000_000 && (dts.match(/timebase-frequency = <DT_FREQ_M\(10\)>/g) ?? []).length === 2);
   check('board: MTIME at +0xBFF8, MTIMECMP at +0x4000', /reg = <0x200bff8 0x8 0x2004000 0x8>/.test(dts));
+  const gpioReg = regOf('gpio0');
+  const gpioIrqs = [.../gpio0:[^{]*\{[^}]*?interrupts = ([^;]*);/.exec(dts)?.[1].matchAll(/<(\d+) 1>/g) ?? []].map((m) => Number(m[1]));
+  check('board: gpio0 (sifive,gpio0) at the profile-V GPIO port, pin n on PLIC source 32 + n for all 32 pins, ngpios 32', gpioReg !== null && gpioReg[0] === dev('gpio').base && gpioReg[0] === LDS_GPIO_BASE && gpioReg[1] === dev('gpio').size && /gpio0:[^{]*\{[^}]*compatible = "sifive,gpio0";[^}]*ngpios = <32>;/.test(dts) && gpioIrqs.length === SIFIVE_GPIO_PINS && gpioIrqs.every((s, n) => s === dev('gpio').irqs?.[n] && s === LDS_GPIO_IRQ_BASE + n), `reg ${gpioReg?.map((x) => x.toString(16))} irqs ${gpioIrqs.join(',')}`);
+  // Zephyr's PLIC driver takes local IRQs below MIN(riscv,ndev + 1, MAX_IRQ_PER_AGGREGATOR) (0 reserved); the SoC puts
+  // them at ISR table offset 12 (2ND_LVL_ISR_TBL_OFFSET), so NUM_IRQS = 12 + MAX_IRQ_PER_AGGREGATOR
+  const kconfig = readFileSync(join(boardDir, 'Kconfig.defconfig'), 'utf8');
+  const kdefault = (name: string) => Number(new RegExp(`config ${name}\\s+default (\\d+)`).exec(kconfig)?.[1] ?? NaN);
+  const maxIrq = kdefault('MAX_IRQ_PER_AGGREGATOR');
+  check('board: MAX_IRQ_PER_AGGREGATOR = riscv,ndev + 1 (64: every source, GPIO 32..63 too), NUM_IRQS = 12 + it (76)', maxIrq === LDS_PLIC_SOURCES + 1 && maxIrq === ndev + 1 && kdefault('NUM_IRQS') === 12 + maxIrq, `max ${maxIrq} num ${kdefault('NUM_IRQS')} ndev ${ndev}`);
   check('board: riscv,isa-extensions i m a zicsr zifencei (no c)', /riscv,isa-extensions = "i", "m", "a", "zicsr", "zifencei";/.test(dts));
   const misa = new OsMachine({ profile: PROFILE_V }).core.csr.read(0x301) >>> 0;
   check('board: the bare profile-V machine is RV32IMA (misa I, M, A; no S, U)', misa === 0x40001101, misa.toString(16));
@@ -194,7 +207,7 @@ function command(z: Zephyr, line: string): string {
 
 // ---------------------------------------------------------------- the ELFs
 
-for (const name of ['hello_world', 'synchronization', 'philosophers', 'shell', 'atomics']) {
+for (const name of ['hello_world', 'synchronization', 'philosophers', 'shell', 'atomics', 'gpio_irq']) {
   const { image, flags, entry, amos } = elf(name);
   const end = Math.max(...image.chunks.map((c) => c.address + c.data.length + c.zeroFill));
   const EF_RISCV_RVC = 1;
@@ -328,6 +341,40 @@ for (const name of ['hello_world', 'synchronization', 'philosophers', 'shell', '
   check('atomics: four threads x 20000 rounds, atomic_inc / atomic_cas / spinlock counts exact, all done flags', why === 'until' && text.includes('atomics: PASS') && m !== null && [1, 2, 3, 4].every((i) => Number(m[i]) === want) && m[5] === 'f', JSON.stringify(text));
   // the workers were cut off mid-loop: the 1 ms time slices preempted them many times
   check('atomics: the workers were time-sliced (ticks seen while counting > 20)', m !== null && Number(m[6]) > 20, m?.[6] ?? '');
+}
+
+// ---------------------------------------------------------------- gpio_irq (GPIO pin interrupts, PLIC sources 32..63)
+
+{
+  const z = boot('gpio_irq');
+  const gpio = z.m.gpio!;
+  const lines = () => plain(z.out()).split('\n').filter((l) => l.startsWith('gpio_irq: pin '));
+  const why = drive(z, () => /gpio_irq: (ready|FAIL)/.test(z.out()));
+  check('gpio_irq: the sifive,gpio0 driver comes up and both pin interrupts are configured ("ready")', why === 'until' && plain(z.out()).includes('gpio_irq: ready'), JSON.stringify(plain(z.out())));
+  const peek = (address: number) => {
+    const t = new SocTransaction(READ_TRANSACTION, address, 0, WORD_ACCESS, 'test');
+    t.hidden = true;
+    z.m.transact(t);
+    return t.readData >>> 0;
+  };
+  const en1 = peek(0x0c002004);
+  check('gpio_irq: PLIC sources 32 and 63 enabled on the M context (enable word 1, bits 0 and 31), at a priority above the threshold', en1 === 0x80000001 && peek(0x0c000000 + 4 * 32) > peek(0x0c200000) && peek(0x0c000000 + 4 * 63) > peek(0x0c200000), `enable ${en1.toString(16)} priorities ${peek(0x0c000080)} ${peek(0x0c0000fc)} threshold ${peek(0x0c200000)}`);
+  check('gpio_irq: pin 8 an output driven low, pins 0 and 31 inputs', (gpio.outputs().enable & 0x100) !== 0 && (gpio.outputs().value & 0x100) === 0 && ((gpio.register(0x04) & 0x80000001) >>> 0) === 0x80000001, JSON.stringify(gpio.outputs()));
+  // drives the pins (bit n = pin n; pins 0 and 31 driven) and runs until `n` callback lines in all, or idle
+  const pins = (value: number, n: number) => {
+    z.m.setGpioInputs(value, 0x80000001);
+    drive(z, () => lines().length >= n, 20_000_000);
+  };
+  // the sleeping main thread sleeps for ever: the lines below come only from the interrupts
+  pins(1, 1);
+  check('gpio_irq: a rising edge on pin 0 interrupts through source 32 ("pin 0 level 1 count 1") and the callback sets pin 8', lines().join('|') === 'gpio_irq: pin 0 level 1 count 1' && (gpio.outputs().value & 0x100) !== 0, JSON.stringify(lines()));
+  pins(0, 2);
+  check('gpio_irq: pin 0 falling raises nothing (rising edge only)', lines().length === 1, JSON.stringify(lines()));
+  pins(0x80000000, 2);
+  pins(0, 3);
+  check('gpio_irq: pin 31 interrupts through source 63, the PLIC\'s last, on both edges', lines().slice(1).join('|') === 'gpio_irq: pin 31 level 1 count 1|gpio_irq: pin 31 level 0 count 2', JSON.stringify(lines()));
+  pins(1, 4);
+  check('gpio_irq: pin 0 again: count 2, pin 8 toggled back low; no spurious interrupt, the machine still running', lines()[3] === 'gpio_irq: pin 0 level 1 count 2' && (gpio.outputs().value & 0x100) === 0 && !/FAIL|spurious|FATAL/i.test(z.out()) && z.m.exitCode === null, JSON.stringify(plain(z.out()).slice(-300)));
 }
 
 // ---------------------------------------------------------------- idle on the instruction timebase (OsRunner)

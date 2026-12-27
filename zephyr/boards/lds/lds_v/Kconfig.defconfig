@@ -3,13 +3,15 @@
 
 if BOARD_LDS_V
 
-# The LDS PLIC has 63 sources (riscv,ndev), not QEMU's 1024: a smaller interrupt table. Zephyr's table still
-# takes only sources 0..31 (the UART's 10 and the IRQ inputs 24..31, not GPIO's 32..63)
+# The LDS PLIC has 63 sources (riscv,ndev), not QEMU's 1024: a smaller interrupt table. The PLIC driver handles
+# local IRQs 0..MIN(riscv,ndev + 1, MAX_IRQ_PER_AGGREGATOR) - 1 (0 is reserved), so 64 takes every source: the
+# UART's 10, the IRQ inputs 24..31 and the GPIO pins 32..63. The SoC puts the PLIC's entries at offset 12 of the
+# ISR table (2ND_LVL_ISR_TBL_OFFSET, after the 12 hart-local causes), so the table needs 12 + 64 = 76 entries.
 config MAX_IRQ_PER_AGGREGATOR
-	default 32
+	default 64
 
 config NUM_IRQS
-	default 44
+	default 76
 
 config BUILD_OUTPUT_BIN
 	default n
