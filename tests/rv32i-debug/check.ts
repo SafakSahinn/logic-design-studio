@@ -220,6 +220,49 @@ handler:
   check('profile: stopped, nothing more', prof.session.instructions === cycles);
 }
 
+// ---- 1d. a fresh runner on handed-out lists: before its first run its PC is the lists' PC (on the compiled kernel
+// it read null, a flattened IC's output net being empty until a run), so a step from there runs a whole instruction
+// and N levels, a hand-out and M levels on a fresh runner end where N + M levels on one runner do ----
+{
+  const src = '_start:\n  li a0, 0\nloop:\n  addi a0, a0, 1\n  j loop\n';
+  const asm = assemble(src, rv32imAssembler).image!;
+  const words: number[] = [];
+  for (const ch of asm.chunks) for (let i = 0; i < ch.data.length; i += 4) words[(ch.address + i) >>> 2] = (ch.data[i] | (ch.data[i + 1] << 8) | (ch.data[i + 2] << 16) | (ch.data[i + 3] << 24)) >>> 0;
+  for (const [name, tc] of [['template', rv32iTemplate(Array.from(words, (w) => w ?? 0))], ['priv', rv32iPrivTemplate(Array.from(words, (w) => w ?? 0), [])]] as const) {
+    tc.subcircuits.forEach(registerSubcircuit);
+    const start = reset(tc.components, tc.wires);
+    const t = findDebugTarget(start.components);
+    const levels = (r: ClockRunner, n: number) => {
+      for (let k = 0; k < n; ) if (r.tick().levelChanged) (r.run(), k++);
+    };
+    const state = (cs: readonly C[]) => `pc ${hex(probeWord(cs, t.pc))} cycles ${probeWord(cs, { id: t.cycles!, idx: 0 })} a0 ${readSnapshot(cs, t).regs[10]}`;
+    // N odd: the hand-out is at the clock's high level, so the next level is the falling edge (the PC stays)
+    for (const n of [20, 21]) {
+      const one = createClockRunner();
+      one.resume(start.components, start.wires, FAST);
+      levels(one, n + 6);
+      const want = state(one.hand().components);
+      const a = createClockRunner();
+      a.resume(start.components, start.wires, FAST);
+      levels(a, n);
+      const h = a.hand();
+      const b = createClockRunner();
+      b.resume(h.components, h.wires, FAST);
+      const pc0 = b.outputWord(t.pc!.id, t.pc!.idx);
+      check(`fresh runner (${name}, ${n} levels): the PC before a run is the lists' PC`, pc0 !== null && pc0 === probeWord(h.components, t.pc), `${hex(pc0)} vs ${hex(probeWord(h.components, t.pc))}`);
+      const st = stepInstruction(b, t.pc!, pc0);
+      const same = createClockRunner();
+      same.resume(h.components, h.wires, FAST);
+      const ref = stepInstruction(same, t.pc!, probeWord(h.components, t.pc));
+      check(`fresh runner (${name}, ${n} levels): a step runs as from the lists' PC`, st.pc === ref.pc && st.edges === ref.edges && state(b.hand().components) === state(same.hand().components), `${JSON.stringify(st)} vs ${JSON.stringify(ref)}`);
+      const c = createClockRunner();
+      c.resume(h.components, h.wires, FAST);
+      levels(c, 6);
+      check(`fresh runner (${name}, ${n} levels): N + M levels across a hand-out`, state(c.hand().components) === want, `${state(c.hand().components)} vs ${want}`);
+    }
+  }
+}
+
 // ---- 2. symbols ----
 {
   const s = new SymbolTable([{ name: 'b', address: 0x20 }, { name: 'a', address: 0x10 }, { name: 'a2', address: 0x10 }]);
