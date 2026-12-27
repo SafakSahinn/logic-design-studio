@@ -193,7 +193,7 @@ for (const [group, test] of TEMPLATE.groups.flatMap((g) => GROUPS[g].tests.map((
   if (only && !name.startsWith(only)) continue;
   if (TEMPLATE.tooBig.includes(name)) {
     counts.skip++;
-    console.log(`skip ${name.padEnd(28)} its code does not fit the template's 64 KB ROM`);
+    console.log(`skip ${name.padEnd(28)} its code does not fit the template's 64 KB ROM, nor its 128 KB option (build.mjs checks both)`);
     continue;
   }
   if (!existsSync(join(here, 'elf', TEMPLATE.core, `${name}.elf`))) {
