@@ -85,6 +85,43 @@ pencerede etiketlenmiş veya bağlanmış kendi işlemciniz (en az bir PC ve bir
 - Ayrıcalıklı şablonda pc, PCU'nun getirme PC'sidir (FPC); bu yüzden bir kesme işleyicisindeki kesme noktası
   işleyicinin ilk komutundan önce durur (RV32IM parçasının çekirdeği de orada durur).
 
+## 4c. OS makinesi ve üzerindeki Linux çekirdeği
+
+OS makinesinin penceresinde de masaüstünde aynı **GDB sunucusu** satırı vardır. Bir `continue` makineyi kendi
+hızında, kendi çalıştırıcısı üzerinde (bir devre saatine bağlı olmadan) çalıştırır; sunucu her komuttan önce kesme
+ve izleme noktalarını denetler.
+
+**Linux kipinde** bellek, QEMU'nun gdb sunucusunda olduğu gibi o anki adres uzayıdır: hart S ya da U kipindeyken ve
+sayfalama açıkken bir adres hart'ın `satp` yazmacı üzerinden Sv32 ile çevrilir. Böylece hem çekirdek adresleri
+(0xC000_0000 ve üstü) hem de çalışan sürecin kullanıcı adresleri okunur; eşlenmemiş bir sayfa hata olarak döner.
+Çeviri yan etkisizdir (TLB'ye kayıt eklemez, A / D bitlerini kurmaz) ve sayfa izinlerine bakmaz; hata ayıklayıcı
+çekirdekteyken bir kullanıcı sayfasını da okuyabilir. Sayfalama kapalıyken (satp Bare, açılışın başı) adres
+fizikseldir.
+
+`scripts/linux` görüntüleriyle çekirdekte hata ayıklama (`vmlinux` sembolleri ve DWARF bilgisini taşır):
+
+```
+lldb vmlinux
+(lldb) gdb-remote 127.0.0.1:3333          # makine durur, genellikle arch_cpu_idle içinde
+(lldb) breakpoint set --name do_sys_openat2
+(lldb) continue                            # pencerede bir komut yazın, örneğin cat /proc/version
+(lldb) frame variable                      # filename="/proc/version": satp üzerinden okunan kullanıcı işaretçisi
+(lldb) memory read --format c --count 13 &linux_banner
+(lldb) breakpoint delete --force
+(lldb) detach                              # makine çalışmayı sürdürür
+```
+
+`riscv64-unknown-elf-gdb vmlinux` ile `target remote 127.0.0.1:3333` de aynı biçimde çalışır. Kesme noktası sanal
+adres olan pc ile karşılaştırılır; `vmlinux` içindeki çekirdek sembolleri doğru yerde durur. İzleme noktaları da
+sanal adres kullanır. Makine dururken onun için zaman geçmez: komut zaman tabanında konuk saati (MTIME) durur,
+gerçek zamanlı tabanda da ilerletilmez; uzun bir duruştan sonra çekirdek bir zamanlayıcı kesmesi yağmuruna
+uğramaz. Goldfish RTC ise ana bilgisayarın saatini izlemeyi sürdürür.
+
+Görüntüler varsa `npm run test:linux-boot` bunların hepsini başsız denetler (`tests/linux-boot/gdb.ts`): bağlanma,
+yazmaçlar ve satp, çekirdek adresindeki `linux_banner`, kabuk komutuyla tetiklenen `do_sys_openat2` kesme noktası
+ve kullanıcı alanındaki dosya adı bağımsız değişkeni, Ctrl-C, ayrılma; ayrıca aynısı TCP üzerinden lldb ve
+`vmlinux` ile.
+
 ## 5. Protokol desteği (araç yazanlar için)
 
 Sunucunun protokol tarafı `src/gdb/stub.ts` içindedir. Şunları destekler: `qSupported` (PacketSize=4000,
