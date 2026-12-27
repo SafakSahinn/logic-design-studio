@@ -298,7 +298,7 @@ import { MEDIA_CONVERT_NAMESPACE } from '../mediaConvert';
 import { TerminalWindows, openTerminalFor, openTerminalWindow as openSerialTerminalWindow, TERMINAL_NAMESPACE } from '../terminal';
 import { MediaConvertDialog } from '../mediaConvert/ui/MediaConvertDialog';
 import { PREFERENCES_NAMESPACE, usePreference } from '../preferences';
-import { SimWorkerSession, noteInputRun, savedLists, simWorkerAvailable } from '../simWorker/client';
+import { SimWorkerSession, noteInputRun, noteWholeEdit, savedLists, simWorkerAvailable } from '../simWorker/client';
 import { layWireGeometry, placeMovedParts } from '../utils/dragPlacement';
 import { PreferencesDialog } from '../preferences/ui/PreferencesDialog';
 import type { IsaModel } from '../isa';
@@ -2370,6 +2370,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     if (!r.ok) return r;
     if ('code' in found) return { ok: false, problem: found };
     recordHistory();
+    // (a running worker takes the page's processor as it is: the reset PC and registers, not its own)
+    noteWholeEdit();
     setComponents((prev) => {
       const loaded = withRv32iImage(prev, r.image);
       if (!Array.isArray(loaded)) return prev;
@@ -2389,6 +2391,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const out = ownLoad(components, project, asm, model);
     if (!out.ok) return out;
     recordHistory();
+    noteWholeEdit();
     const reset = out.components.find((c) => isOwnReset(c, project));
     const press = (comps: CircuitComponentInstance[], on: boolean) =>
       reset ? comps.map((c) => (c.id === reset.id ? { ...c, state: { ...c.state, on } } : c)) : comps;
@@ -2431,6 +2434,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     setRv32iDebugHit(null);
     rv32iLastPcRef.current = undefined;
     rv32iProfiler.restart();
+    noteWholeEdit();
     setComponents((prev) => {
       const reset = prev.find(isRv32iReset);
       if (!reset) return prev;
