@@ -16,6 +16,9 @@
 //      (IRQ0), and the canvas is not asked to simulate meanwhile
 //   9. the samples "OS machine pins with FreeRTOS" (t-m-freertos) and "... with the Mini RTOS" (lds_task.h, t-m) on
 //      the preset's circuit: the same light, button and switches as the bare-metal sample
+//  10. a machine made (its window opened) or built anew (a new profile) on a circuit that already holds its inputs:
+//      it takes the levels the part shows at once (the switches on GPIO 23:16, the button on IRQ0), on the page and
+//      during a worker run (where no snapshot would bring them again), without asking the canvas to simulate
 // Parts 4, 6, 8, 9 and the run of part 7 print SKIP without clang.
 import '../fast-diff/det';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -31,7 +34,8 @@ import { linuxTree } from '../../src/soc/osMachine/linuxBoot';
 import { buildProfileV, profileVDts, profileVDtb, fdtRead, fdtFind, fdtCells, fdtStrings } from '../../src/soc/profileV';
 import { CIRCUIT_PRESETS, createComponentInstance, simulateCircuit, updatePinPositions } from '../../src/utils/circuitEngine';
 import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../../src/types/circuit';
-import { loadElf, machineRuntime, resetMachineRuntimeForTests, type MachineRuntime } from '../../src/parts/osMachine/runtime';
+import { loadElf, machineRuntime, resetMachineRuntimeForTests, syncMachines, type MachineRuntime } from '../../src/parts/osMachine/runtime';
+import { withMachineState } from '../../src/parts/osMachine/model';
 import { upgradeLegacyCircuit } from '../../src/utils/legacyMemory';
 import { projectReviver } from '../../src/utils/projectCodec';
 import { Worker } from 'node:worker_threads';
@@ -613,6 +617,122 @@ async function workerRun(elf: string): Promise<void> {
     resetMachineRuntimeForTests();
   }
 }
+
+// ---------------------------------------------------------------- 10. a new machine takes the inputs the part shows
+
+/** The machine's view of its inputs: GPIO 23:16 as its port reads them, IRQ input 0 and PLIC source 24 */
+function inputsSeen(rt: MachineRuntime): { sw: number; irq: number; pending: boolean } {
+  const b = bus(rt.machine);
+  b.wr(LDS_GPIO_BASE + R.INPUT_EN, 0xffffffff);
+  const sw = (b.rd(LDS_GPIO_BASE + R.INPUT_VAL) >>> 16) & 0xff;
+  b.wr(LDS_GPIO_BASE + R.INPUT_EN, 0);
+  return { sw, irq: rt.machine.irqInputLevels, pending: rt.machine.plic.isPending(LDS_EXT_IRQ_BASE) };
+}
+const seenText = (v: { sw: number; irq: number; pending: boolean }) => `switches ${hex(v.sw)} irq ${v.irq} pending ${v.pending}`;
+const held = (v: { sw: number; irq: number; pending: boolean }) => v.sw === 0x5a && v.irq === 1 && v.pending;
+
+/** The preset without its built-in program, the switches at 0x5a and the button held */
+function heldCircuit(): { comps: CircuitComponentInstance[]; wires: CircuitWire[] } | null {
+  const circuit = presetCircuit('');
+  if (!circuit) return null;
+  const comps = circuit.comps.map((c) => (c.id === 'osg_sw' ? { ...c, state: { ...c.state, inputValue: 0x5a } } : c.id === 'osg_btn' ? { ...c, state: { ...c.state, on: true } } : c));
+  return { comps, wires: circuit.wires };
+}
+
+function newMachineOnPage(): void {
+  const circuit = heldCircuit();
+  if (!circuit) return;
+  resetMachineRuntimeForTests();
+  try {
+    // the circuit simulated before the machine exists (nothing to hand the levels to then)
+    const comps = simulateCircuit(circuit.comps, circuit.wires).components;
+    const os = comps.find((c) => c.id === 'osg_os')!;
+    const rt = machineRuntime(os);
+    const made = inputsSeen(rt);
+    check('new machine (page): made after the circuit ran, it sees the switches at 0x5a and IRQ0 held (source 24 pending)', held(made), seenText(made));
+    // a new profile builds a new machine
+    const first = rt.machine;
+    const v = withMachineState(os, { profile: 'V', ramBytes: 1 << 20 });
+    const rebuilt = machineRuntime(v);
+    const vSeen = inputsSeen(rebuilt);
+    check('new machine (page): a new profile builds it anew and the new machine sees the inputs too', rebuilt.machine !== first && rebuilt.config.startsWith('V:') && held(vSeen), `${rebuilt.config} ${seenText(vSeen)}`);
+    // and back through syncMachines (the canvas's path)
+    syncMachines(comps.map((c) => (c.id === os.id ? withMachineState(os, { profile: 'T' }) : c)));
+    const tSeen = inputsSeen(rebuilt);
+    check('new machine (page): built anew by syncMachines, it sees them as well', rebuilt.config.startsWith('T:') && held(tSeen), `${rebuilt.config} ${seenText(tSeen)}`);
+  } finally {
+    resetMachineRuntimeForTests();
+  }
+}
+
+async function newMachineInWorkerRun(): Promise<void> {
+  const file = process.env.OS_GPIO_WORKER;
+  if (!file) {
+    console.log('SKIP the new machine in a worker run: no worker bundle (run through run.mjs)');
+    return;
+  }
+  const circuit = heldCircuit();
+  if (!circuit) return;
+  resetMachineRuntimeForTests();
+  const clock = updatePinPositions(createComponentInstance('clock', 0, -200, undefined, 'osg_clk'));
+  let page: CircuitLists = { components: [...circuit.comps, clock], wires: circuit.wires };
+  let simRequests = 0;
+  const offSim = onSimulationRequest(() => simRequests++);
+  const worker = new Worker(file);
+  const inbox: FromWorker[] = [];
+  worker.on('message', (x: FromWorker) => inbox.push(x));
+  const post = (x: ToWorker) => worker.postMessage(x);
+  const offPins = linkOsPins(() => queueMicrotask(() => post({ type: 'osPins', outs: osPinOutsNow() })));
+  const epoch = 1;
+  let seq = 0;
+  let refused = '';
+  let fromWorkerHooks = 0;
+  post({ type: 'start', epoch, lists: page, options: { timing: 'fast' }, subcircuits: getAllSubcircuits(), rates: [[1000, [clock.id]]], phases: {}, inbox: [], osPins: osPinOutsNow() });
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const take = () => {
+    for (const x of inbox.splice(0)) {
+      if (x.type === 'refused' || x.type === 'error') refused = x.type === 'refused' ? x.reason : x.message;
+      if (x.type !== 'snapshot' || x.epoch !== epoch || x.seq !== seq + 1) continue;
+      page = applyLists(page, x.delta);
+      const osAt = page.components.findIndex((c) => c.id === 'osg_os');
+      if (x.delta.parts.some((p) => p.i === osAt)) fromWorkerHooks++;
+      partsFromWorker(page.components, x.delta.parts.map((p) => p.i));
+      seq = x.seq;
+      post({ type: 'ack', epoch, seq });
+    }
+  };
+  try {
+    // the worker's run settles the circuit: the part's input pins show the switches and the button
+    const shows = () => {
+      const os = page.components.find((c) => c.id === 'osg_os')!;
+      return os.inputs[1]?.value === 1 && (os.inputs[0]?.bits ?? []).slice(16, 24).every((b, k) => b === ((0x5a >>> k) & 1));
+    };
+    for (let i = 0; i < 500 && !shows() && !refused; i++) {
+      await wait(10);
+      take();
+    }
+    check('new machine (worker): the worker\'s snapshots show the switches and the button on the part\'s input pins', shows() && refused === '', refused);
+    // the window opens now: the machine is made on the shown part, while the inputs no longer change
+    const hooksBefore = fromWorkerHooks;
+    const rt = machineRuntime(page.components.find((c) => c.id === 'osg_os')!);
+    for (let i = 0; i < 10; i++) {
+      await wait(5);
+      take();
+    }
+    const seen = inputsSeen(rt);
+    check('new machine (worker): made during the run, it sees the switches at 0x5a and IRQ0 held, with no snapshot bringing them', held(seen) && fromWorkerHooks === hooksBefore, `${seenText(seen)} snapshots for the part ${fromWorkerHooks - hooksBefore}`);
+    check('new machine (worker): the canvas is not asked to simulate', simRequests === 0, `${simRequests}`);
+  } finally {
+    offPins();
+    offSim();
+    post({ type: 'stop' });
+    await worker.terminate();
+    resetMachineRuntimeForTests();
+  }
+}
+
+newMachineOnPage();
+await newMachineInWorkerRun();
 
 const probe = await compilerOf(root).probe();
 try {

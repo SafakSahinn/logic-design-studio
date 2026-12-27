@@ -3,7 +3,8 @@
 
 if BOARD_LDS_V
 
-# The LDS PLIC has 32 sources (riscv,ndev), not QEMU's 1024: a smaller interrupt table
+# The LDS PLIC has 63 sources (riscv,ndev), not QEMU's 1024: a smaller interrupt table. Zephyr's table still
+# takes only sources 0..31 (the UART's 10 and the IRQ inputs 24..31, not GPIO's 32..63)
 config MAX_IRQ_PER_AGGREGATOR
 	default 32
 

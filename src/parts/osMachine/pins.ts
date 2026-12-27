@@ -14,10 +14,9 @@ import type { SignalValue } from '../../types/logic';
 import { readBit, type KernelIo, type KernelPart, type KernelValues } from '../../kernel/types';
 import type { SimContext } from '../registry';
 import { BODY_HEIGHT, GPIO_IN_PIN, GPIO_IN_X, GPIO_OUT_X, IRQ_DX, IRQ_PIN0, IRQ_PINS, IRQ_X0 } from './model';
+import { GPIO_BITS, applyPins, applyPinsOf, gpioInputs } from './inputs';
 import { mirroredOut } from './pinLink';
 import { peekMachine, type MachineRuntime } from './runtime';
-
-const GPIO_BITS = 32;
 
 /** The pins of a new part: GPIO in, IRQ0..IRQ7 (inputs, in that order), GPIO out */
 export const OS_MACHINE_INPUTS: PinDefinition[] = [
@@ -25,20 +24,6 @@ export const OS_MACHINE_INPUTS: PinDefinition[] = [
   ...Array.from({ length: IRQ_PINS }, (_, i): PinDefinition => ({ id: `irq${i}`, name: `IRQ${i}`, type: 'input', relX: IRQ_X0 + IRQ_DX * i, relY: BODY_HEIGHT })),
 ];
 export const OS_MACHINE_OUTPUTS: PinDefinition[] = [{ id: 'gpioOut', name: 'GPIO out', type: 'output', relX: GPIO_OUT_X, relY: BODY_HEIGHT, width: GPIO_BITS }];
-
-/** The circuit's levels on GPIO in as the port takes them: the levels, and which bits are driven (0 or 1) */
-export function gpioInputs(bits: readonly SignalValue[]): { value: number; driven: number } {
-  let value = 0;
-  let driven = 0;
-  for (let i = 0; i < GPIO_BITS; i++) {
-    const b = bits[i];
-    if (b === 0 || b === 1) {
-      driven |= 1 << i;
-      if (b === 1) value |= 1 << i;
-    }
-  }
-  return { value: value >>> 0, driven: driven >>> 0 };
-}
 
 /**
  * GPIO out of part `id`: its machine's port (on the page), else what the page last posted for it (in the simulation
@@ -60,24 +45,7 @@ export function gpioOutBits(out: { value: number; enable: number } | undefined):
 /** The levels on IRQ0..7 and GPIO in, as the simulation worker's snapshot shows the part's input pins (index.ts fromWorker) */
 export function applyPinsShown(comp: CircuitComponentInstance): void {
   const rt = peekMachine(comp.id);
-  if (!rt || comp.inputs.length <= GPIO_IN_PIN) return;
-  const pinBits = (i: number, w: number): SignalValue[] => {
-    const p = comp.inputs[i];
-    return p?.bits && p.bits.length === w ? p.bits : w === 1 && p ? [p.value] : [];
-  };
-  let irq = 0;
-  for (let i = 0; i < IRQ_PINS && IRQ_PIN0 + i < comp.inputs.length; i++) if (pinBits(IRQ_PIN0 + i, 1)[0] === 1) irq |= 1 << i;
-  applyPins(rt, gpioInputs(pinBits(GPIO_IN_PIN, GPIO_BITS)), irq);
-}
-
-/** Hands the circuit's levels to the machine; a change wakes a machine asleep in WFI */
-export function applyPins(rt: MachineRuntime, gpio: { value: number; driven: number }, irq: number): void {
-  const key = `${gpio.value}:${gpio.driven}:${irq}`;
-  if (key === rt.pinsIn) return;
-  rt.pinsIn = key;
-  rt.machine.setGpioInputs(gpio.value, gpio.driven);
-  rt.machine.setIrqInputs(irq);
-  rt.runner.wake();
+  if (rt) applyPinsOf(rt, comp);
 }
 
 /** One evaluation (see the comment at the top) */
