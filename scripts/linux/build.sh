@@ -107,6 +107,22 @@ check_fragment() { # fragment .config: every option of the fragment must have it
   return $bad
 }
 
+apply_fragment() { # fragment .config: sets each option of the fragment in .config (olddefconfig follows)
+  local frag=$1 cfg=$2 name val
+  while IFS= read -r line; do
+    if [[ $line =~ ^CONFIG_([A-Za-z0-9_]+)=y$ ]]; then
+      "$LINUX_SRC/scripts/config" --file "$cfg" --enable "${BASH_REMATCH[1]}"
+    elif [[ $line =~ ^CONFIG_([A-Za-z0-9_]+)=\"(.*)\"$ ]]; then
+      "$LINUX_SRC/scripts/config" --file "$cfg" --set-str "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+    elif [[ $line =~ ^CONFIG_([A-Za-z0-9_]+)=(.*)$ ]]; then
+      name=${BASH_REMATCH[1]} val=${BASH_REMATCH[2]}
+      "$LINUX_SRC/scripts/config" --file "$cfg" --set-val "$name" "$val"
+    elif [[ $line =~ ^#\ CONFIG_([A-Za-z0-9_]+)\ is\ not\ set$ ]]; then
+      "$LINUX_SRC/scripts/config" --file "$cfg" --disable "${BASH_REMATCH[1]}"
+    fi
+  done < "$frag"
+}
+
 stage_kernel() {
   sync_config
   fetch "$LINUX_URL" "$LINUX_SHA256"
@@ -117,9 +133,14 @@ stage_kernel() {
   log "linux $LINUX_VERSION: config (allnoconfig + lds-rv32.config)"
   mkdir -p "$K_OUT"
   "${kmake[@]}" O="$K_OUT" KCONFIG_ALLCONFIG="$CONF/kernel/lds-rv32.config" allnoconfig
-  if ! check_fragment "$CONF/kernel/lds-rv32.config" "$K_OUT/.config"; then
-    echo "kernel config does not match the fragment (see above)" >&2; exit 1
-  fi
+  # the EXPERT-only options go in after allnoconfig, so EXPERT cannot turn the core options off
+  apply_fragment "$CONF/kernel/lds-rv32-expert.config" "$K_OUT/.config"
+  "${kmake[@]}" O="$K_OUT" olddefconfig
+  for frag in lds-rv32.config lds-rv32-expert.config; do
+    if ! check_fragment "$CONF/kernel/$frag" "$K_OUT/.config"; then
+      echo "kernel config does not match the fragment $frag (see above)" >&2; exit 1
+    fi
+  done
   log "linux $LINUX_VERSION: Image, vmlinux"
   "${kmake[@]}" O="$K_OUT" Image vmlinux
 
