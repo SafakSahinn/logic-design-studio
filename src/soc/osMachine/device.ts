@@ -85,6 +85,12 @@ export interface OsProfile {
   /** The core has the A extension (profile V; profile T stays RV32IM, lds-m-profile.md) */
   atomics?: boolean;
   /**
+   * The rate the profile's software counts MTIME at (its device tree's timebase-frequency). On the instruction
+   * timebase a WFI whose timer deadline is far away (or absent) then sleeps on the host's clock with MTIME at this
+   * rate, instead of skipping to the deadline (OsRunner); unset: it always skips.
+   */
+  idleHz?: number;
+  /**
    * Builds the map for one machine; the ROM and the RAM are not in the table (the machine routes them first).
    * `timebase` is the timer's to start with: 'instructions' or 'external' (the machine sets MTIME from real time).
    */

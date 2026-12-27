@@ -5,7 +5,10 @@
 // MTIME: on the instruction timebase the core counts it; on a real-time timebase (Hz) the runner sets it from the
 // host's clock before each batch, while the machine runs or waits (paused, time stands still). WFI with no enabled
 // interrupt pending ends the slice: the machine sleeps until the timer's deadline or until a byte is typed (on the
-// instruction timebase it skips straight to the deadline). A gate (the GDB stub's breakpoint check) is asked before
+// instruction timebase it skips straight to the deadline when that is at most IDLE_SKIP_MS of the profile's idleHz
+// away; a deadline further off, or none, means the program waits for something else, as an idle Zephyr whose kernel
+// arms its longest timeout: then the sleep follows the host's clock, MTIME at idleHz, as QEMU's icount with sleep on,
+// so the program's uptime stays real instead of jumping days ahead). A gate (the GDB stub's breakpoint check) is asked before
 // every instruction while it is set.
 import type { OsMachine } from './machine';
 
@@ -35,6 +38,8 @@ const BATCH_INSTRUCTIONS = 8192;
 const BATCH_REALTIME = 1024;
 /** Longest sleep before the runner looks again (a deadline far away, a rewritten timer) */
 const MAX_SLEEP_MS = 100;
+/** Instruction timebase: a WFI sleep this long or shorter (at the profile's idleHz) skips MTIME to its deadline */
+export const IDLE_SKIP_MS = 1000;
 /** The speed readout's window */
 const SPEED_WINDOW_MS = 1000;
 
@@ -56,6 +61,8 @@ export class OsRunner {
   private cancel: (() => void) | null = null;
   private anchorMs = 0;
   private anchorTicks = 0;
+  /** Instruction timebase, asleep in WFI: MTIME follows the clock at the profile's idleHz from the anchor */
+  private idleClock = false;
   private samples: { at: number; executed: number }[] = [];
 
   constructor(machine: OsMachine, host: OsRunnerHost, options: OsRunnerOptions = {}) {
@@ -94,11 +101,20 @@ export class OsRunner {
     this.anchorTicks = this.machine.timer.mtime;
   }
 
-  /** Real-time timebase: MTIME from the clock */
+  /** Real-time timebase: MTIME from the clock; the instruction timebase's sleep on the clock ends here */
   private syncTime(): void {
     const hz = this.machine.timebaseHz;
-    if (hz === 0) return;
+    if (hz === 0) return this.endIdleClock();
     this.machine.setRealTime(Math.floor(this.anchorTicks + ((this.host.now() - this.anchorMs) * hz) / 1000));
+  }
+
+  /** Instruction timebase: MTIME for the time slept on the clock (at idleHz), then the core counts again */
+  private endIdleClock(): void {
+    if (!this.idleClock) return;
+    this.idleClock = false;
+    const hz = this.machine.profile.idleHz ?? 0;
+    const ticks = Math.floor(this.anchorTicks + ((this.host.now() - this.anchorMs) * hz) / 1000);
+    if (ticks > this.machine.timer.mtime) this.machine.timer.setTime(ticks);
   }
 
   private kick(ms: number): void {
@@ -113,6 +129,7 @@ export class OsRunner {
   start(): void {
     const core = this.machine.core;
     if (core.runState !== 'running') core.toggleRun();
+    this.endIdleClock();
     this.anchor();
     this.samples = [];
     this.sample();
@@ -123,6 +140,7 @@ export class OsRunner {
   pause(): void {
     this.cancel?.();
     this.cancel = null;
+    this.endIdleClock();
     const core = this.machine.core;
     if (core.runState === 'running') core.runState = 'stopped';
     this.setStatus('paused');
@@ -141,6 +159,7 @@ export class OsRunner {
   /** Machine reset: paused at the program's entry point */
   reset(): void {
     this.pause();
+    this.idleClock = false;
     this.machine.reset();
     this.executed = 0;
     this.onChange?.();
@@ -220,12 +239,20 @@ export class OsRunner {
     const deadline = m.timerDeadline;
     const now = m.timer.mtime;
     if (m.timebaseHz === 0) {
-      if (deadline !== null && deadline > now) {
+      const idleHz = m.profile.idleHz ?? 0;
+      if (deadline !== null && deadline > now && (idleHz === 0 || deadline - now <= (idleHz * IDLE_SKIP_MS) / 1000)) {
         // the instruction timebase: the sleep takes no instructions, MTIME skips to the deadline
         m.timer.setTime(deadline);
         return this.kick(0);
       }
-      return this.setStatus('waiting');
+      this.setStatus('waiting');
+      if (idleHz === 0) return;
+      // a long sleep (or one for input only) on the host's clock at idleHz, until the deadline or a typed byte
+      this.anchor();
+      this.idleClock = true;
+      if (deadline !== null && deadline > now) this.kick(Math.min(MAX_SLEEP_MS, ((deadline - now) * 1000) / idleHz));
+      else this.kick(MAX_SLEEP_MS);
+      return;
     }
     this.setStatus('waiting');
     if (deadline !== null && deadline > now) this.kick(Math.min(MAX_SLEEP_MS, ((deadline - now) * 1000) / m.timebaseHz));
