@@ -50,6 +50,25 @@ export function gateLibrary(): CustomSubcircuit[] {
   return [...made.values()];
 }
 
+/**
+ * The library ICs `roots` are and hold, at every level, each after the ICs it holds (in the order they were made): a
+ * preset's or a test's own set, the same whatever other ICs the process made before
+ */
+export function gateIcsUnder(roots: readonly CustomSubcircuit[]): CustomSubcircuit[] {
+  const byId = new Map([...made.values()].map((d) => [d.id, d]));
+  const reached = new Set<string>();
+  const visit = (def: CustomSubcircuit) => {
+    if (reached.has(def.id)) return;
+    reached.add(def.id);
+    for (const c of def.components) {
+      const inner = c.type === 'subcircuit' ? byId.get(c.state.subcircuitId as string) : undefined;
+      if (inner) visit(inner);
+    }
+  };
+  roots.forEach(visit);
+  return [...made.values()].filter((d) => reached.has(d.id));
+}
+
 /** IC colours by kind */
 export const GATE_COLORS = {
   arith: '#ef4444',

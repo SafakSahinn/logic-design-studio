@@ -5,8 +5,11 @@ import type { CustomSubcircuit } from '../../../types/circuit';
 import type { Pin, Sheet } from '../sheet';
 import { bitsOf, busOf, GATE_COLORS, gateIc } from './lib';
 
-/** The flip-flops of an n-bit register on a sheet: bit i takes D's bit i, shares CLK, RST and EN; Q joins them back */
-function registerBits(s: Sheet, n: number): void {
+/**
+ * The flip-flops of an n-bit register on a sheet: bit i takes D's bit i, shares CLK, RST and EN; Q joins them back.
+ * RST clears them, or (`set`) presets them to 1.
+ */
+function registerBits(s: Sheet, n: number, set = false): void {
   const D = s.input('D', n);
   const clk = s.input('CLK');
   const rst = s.input('RST');
@@ -18,7 +21,7 @@ function registerBits(s: Sheet, n: number): void {
     const ff = s.add('flipFlopD', { id: `b${i}`, label: `Q${i}` });
     s.link(di, [ff, 'd']);
     s.link(clk, [ff, 'clk']);
-    s.link(rst, [ff, 'clr']);
+    s.link(rst, [ff, set ? 'pre' : 'clr']);
     s.link(en, [ff, 'en']);
     return [ff, 'q'];
   });
@@ -54,5 +57,19 @@ export function register32(): CustomSubcircuit {
       color: GATE_COLORS.store,
     },
     (s) => registerBits(s, 32),
+  );
+}
+
+/** REG32S: a 32-bit register that RST sets to all ones (the privileged variant's MTIMECMP) */
+export function register32Set(): CustomSubcircuit {
+  return gateIc(
+    {
+      name: 'reg32s',
+      title: '32-bit Register, Reset to Ones',
+      chipCode: 'REG32S',
+      description: '32-bit register that resets to all ones: 32 D flip-flops that take D on the rising edge of CLK while EN = 1 and keep their bit otherwise; RST = 1 drives their preset, so every bit becomes 1.',
+      color: GATE_COLORS.store,
+    },
+    (s) => registerBits(s, 32, true),
   );
 }
