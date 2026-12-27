@@ -2,7 +2,7 @@
   "meta": {
     "badge": "İS",
     "name": "İşletim sistemi makinesi",
-    "description": "İşletim sistemi ve gerçek zamanlı işletim sistemi çalışmaları için tek parçada eksiksiz bir RISC-V bilgisayarı: makine zamanlayıcısı, PLIC ve kendi terminaline bağlı bir UART ile bir RV32IM çekirdeği (profil V'de RV32IMA), şablonun bellek haritasında (LDS-M profil T) ya da QEMU virt benzeri bir haritada (profil V). Devrenin saatine bağlı olmadan saniyede milyonlarca komutla kendi başına çalışır; penceresi program yükler, çalıştırır, yazmaçları gösterir ve bir GDB sunucusu barındırır"
+    "description": "İşletim sistemi ve gerçek zamanlı işletim sistemi çalışmaları için tek parçada eksiksiz bir RISC-V bilgisayarı: makine zamanlayıcısı, PLIC ve kendi terminaline bağlı bir UART ile bir RV32IM çekirdeği (profil V'de RV32IMA), şablonun bellek haritasında (LDS-M profil T) ya da QEMU virt benzeri bir haritada (profil V). Devrenin saatine bağlı olmadan saniyede milyonlarca komutla kendi başına çalışır; penceresi program yükler, çalıştırır, yazmaçları gösterir ve bir GDB sunucusu barındırır; bacakları onu devreye bağlar: 32 bitlik bir GPIO kapısı (0xF000_2000'de SiFive GPIO0, GPIO giriş / GPIO çıkış) ve PLIC'e giden sekiz kesme girişi IRQ0-7"
   },
   "attributes": {
     "romBytes": {
@@ -49,7 +49,10 @@
   "body": {
     "map": "profil {{profile}} · ROM {{rom}} · RAM {{ram}}",
     "hint": "Makinenin penceresini açmak için çift tıklayın",
-    "mapNoRom": "profil {{profile}} · RAM {{ram}}"
+    "mapNoRom": "profil {{profile}} · RAM {{ram}}",
+    "pinIrq": "IRQ",
+    "pinGpioIn": "GPIO giriş",
+    "pinGpioOut": "GPIO çıkış"
   },
   "load": {
     "file": "ELF yükle…",

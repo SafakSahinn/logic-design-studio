@@ -1,14 +1,15 @@
 // The OS machine's body (drawn by draw.tsx): a title bar (the part's name, its profile and memories), the status line (running at how
 // many MIPS, asleep, paused, ended, or why it stopped) and a small copy of the console's screen. The body is a
 // component of its own that follows the machine (subscribeMachines), so the canvas does not draw the circuit again
-// while the machine runs.
+// while the machine runs. Below the screen, the names of the pins on the bottom edge. A part with a built-in program
+// (a preset's) makes its machine as soon as it is shown, so the program loads (and starts, if the part says so).
 import { useEffect, useReducer, useSyncExternalStore, type ReactNode } from 'react';
 import { ScreenSvg } from '../../terminal/ScreenSvg';
 import type { CircuitComponentInstance } from '../../types/circuit';
-import type { DrawContext } from '../registry';
+import { requestSimulation, type DrawContext } from '../registry';
 import { fit } from '../shared/cpu/palette';
-import { BODY_HEIGHT, BODY_WIDTH, CELL_H, CELL_W, SCREEN_X, SCREEN_Y, machineName, machineState, sizeText } from './model';
-import { machinesVersion, peekMachine, subscribeMachines } from './runtime';
+import { BODY_HEIGHT, BODY_WIDTH, CELL_H, CELL_W, GPIO_IN_X, GPIO_OUT_X, IRQ_DX, IRQ_PINS, IRQ_X0, SCREEN_X, SCREEN_Y, machineName, machineState, sizeText } from './model';
+import { machineRuntime, machinesVersion, peekMachine, subscribeMachines } from './runtime';
 import { statusLine, t } from './text';
 
 const REFRESH_MS = 500;
@@ -18,6 +19,12 @@ export function OsMachineBody({ comp, ctx }: { comp: CircuitComponentInstance; c
   const [, tick] = useReducer((n: number) => n + 1, 0);
   const rt = peekMachine(comp.id);
   const running = rt?.runner.status === 'running';
+  const builtIn = !rt && machineState(comp).elf !== undefined;
+  useEffect(() => {
+    if (!builtIn) return;
+    machineRuntime(comp);
+    requestSimulation();
+  }, [builtIn, comp]);
   // the speed in the status line while it runs
   useEffect(() => {
     if (!running) return;
@@ -53,6 +60,31 @@ export function OsMachineBody({ comp, ctx }: { comp: CircuitComponentInstance; c
           </text>
         </g>
       )}
+      <PinNames ink={ink} />
+    </g>
+  );
+}
+
+/** The pins' names, above them on the bottom edge */
+function PinNames({ ink }: { ink: string }): ReactNode {
+  const y = BODY_HEIGHT - 6;
+  const cls = 'text-[8px] font-mono select-none';
+  return (
+    <g fill={ink} opacity={0.8}>
+      <text x={IRQ_X0 + (IRQ_DX * (IRQ_PINS - 1)) / 2} y={BODY_HEIGHT - 20} textAnchor="middle" className={cls}>
+        {t('body.pinIrq')}
+      </text>
+      {Array.from({ length: IRQ_PINS }, (_, i) => (
+        <text key={i} x={IRQ_X0 + IRQ_DX * i} y={y} textAnchor="middle" className={cls}>
+          {i}
+        </text>
+      ))}
+      <text x={GPIO_IN_X} y={y} textAnchor="middle" className={cls}>
+        {t('body.pinGpioIn')}
+      </text>
+      <text x={GPIO_OUT_X} y={y} textAnchor="middle" className={cls}>
+        {t('body.pinGpioOut')}
+      </text>
     </g>
   );
 }

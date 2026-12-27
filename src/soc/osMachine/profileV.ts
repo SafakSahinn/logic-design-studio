@@ -6,7 +6,8 @@
 // move into its receiver while it has room (so typing ahead never overruns it), and its character timeout counts
 // instructions. The finisher ends the program (pass: code 0, fail: its code) or reboots the machine. The core is
 // RV32IMA in both modes (bare: M-mode with the A extension; Linux: S and U modes too). On the instruction timebase a
-// long WFI sleep follows the host's clock at the board's 10 MHz (idleHz).
+// long WFI sleep follows the host's clock at the board's 10 MHz (idleHz). The GPIO port (0xF000_2000, PLIC sources
+// 32..63) is the part's GPIO pins.
 import { buildProfileV, PROFILE_V_MAX_RAM, PROFILE_V_RAM_BASE, PROFILE_V_TIMEBASE_HZ } from '../profileV';
 import { UART_LCR_DLAB, UART_REG, type Uart16550 } from '../uart16550/uart16550';
 import type { OsMachineContext, OsProfile } from './device';
@@ -41,6 +42,7 @@ export const PROFILE_V: OsProfile = {
       // the RAM is the machine's: its descriptor (no slave) stays out of the table
       devices: v.devices.flatMap((d) => (d.slave && d.kind !== 'ram' ? [d.slave] : [])),
       resetVector: PROFILE_V_RAM_BASE,
+      gpio: v.gpio ?? undefined,
       poll(executed) {
         if (executed > 0) v.uart.advance(executed);
         // an armed RTC alarm whose time has come

@@ -1,9 +1,11 @@
 // The OS machine (v4 phase C, track C1): a whole RV32IM computer in one part, free-running at its own speed, not on
 // the circuit's clock: the core, a flat ROM and RAM, the machine timer, the PLIC and a UART to its own terminal, in
 // the LDS-M profile T or profile V memory map (src/soc/osMachine, docs/design/os-machine.md). Its window runs it, loads programs,
-// shows the console, the registers and the speed, and hosts the GDB server. It has no pins yet: wiring it to the
-// circuit comes later. The RV32IM part stays the teaching processor on the circuit's clock.
+// shows the console, the registers and the speed, and hosts the GDB server. Its pins (pins.ts, track O): a 32-bit GPIO
+// port (GPIO in, GPIO out) and eight external interrupt inputs, which meet the circuit between the machine's slices.
+// The RV32IM part stays the teaching processor on the circuit's clock.
 import { registerNamespace } from '../../i18n';
+import { EDGE_ALL_LEVEL } from '../shared/edgeRoles';
 import { partNamespace, registerPart, type PartAttrEdit } from '../registry';
 import { OsMachineEditorRow } from './editor';
 import { drawOsMachine } from './draw';
@@ -11,6 +13,7 @@ import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { BODY_HEIGHT, BODY_WIDTH, BOOTARGS_MAX, MODES, PROFILES, defaultRam, modePatch, RAM_SIZES, ROM_SIZES, TIMEBASES, machineState, newMachine, sizeText, withMachineState, type MachineCommand, type OsMachinePartState } from './model';
+import { OS_MACHINE_INPUTS, OS_MACHINE_OUTPUTS, simulateOsMachine } from './pins';
 import { peekMachine, syncMachines } from './runtime';
 import { statusLine, t, timebaseText } from './text';
 import { OsMachineWindow } from './window';
@@ -32,8 +35,13 @@ registerPart({
   group: 'soc',
   width: BODY_WIDTH,
   height: BODY_HEIGHT,
-  inputs: [],
-  outputs: [],
+  inputs: OS_MACHINE_INPUTS,
+  outputs: OS_MACHINE_OUTPUTS,
+  simulate: simulateOsMachine,
+  // GPIO in and IRQ0-7 reach the free-running machine at any time
+  edge: EDGE_ALL_LEVEL,
+  // its outputs follow the machine, which runs outside the circuit
+  volatile: true,
   attributes: [
     {
       key: 'profile',

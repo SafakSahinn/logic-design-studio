@@ -28,6 +28,7 @@ import { BRICK6_C } from './samples/brick';
 import { BRICK_H } from './samples/brickHeader';
 import { BRICK1_C, BRICK2_C, BRICK3_C, BRICK4_C, BRICK5_C } from './samples/brickSteps';
 import { FIBONACCI_C, HELLO_C, SWITCHES_C } from './samples/small';
+import { OS_GPIO_C } from './samples/osGpio';
 
 export type Rv32iSamplePreset =
   | 'rv32i_template'
@@ -41,6 +42,7 @@ export type Rv32iSamplePreset =
   | 'rv32i_priv'
   | 'rv32i_priv_uart'
   | 'rv32i_rom'
+  | 'os_machine_gpio'
   | `rv32i_brick_${number}`;
 
 export interface Rv32iSample {
@@ -86,6 +88,7 @@ export function samplePresetKeys(s: Rv32iSample): { loaded: string; mark: string
   if (s.preset === 'rv32i_priv') return { loaded: 'samples.loadedPriv', mark: 'samples.privMark' };
   if (s.preset === 'rv32i_priv_uart') return { loaded: 'samples.loadedPrivUart', mark: 'samples.privUartMark' };
   if (s.preset === 'rv32i_rom') return { loaded: 'samples.loadedRom', mark: 'samples.romMark' };
+  if (s.preset === 'os_machine_gpio') return { loaded: 'samples.loadedOsGpio', mark: 'samples.osGpioMark' };
   if (s.preset.startsWith('rv32i_brick_')) return { loaded: 'samples.loadedBrick', mark: 'samples.brickMark' };
   return { loaded: 'samples.loaded', mark: '' };
 }
@@ -111,6 +114,8 @@ export const RV32I_SAMPLES: readonly Rv32iSample[] = [
   sample('freertos', 'rv32i_priv_uart', FREERTOS_DEMO_C, 'main.c', 't-freertos'),
   // the template with the ROM data port: constant tables kept in the ROM
   sample('romTables', 'rv32i_rom', ROM_TABLES_C, 'main.c', 't-rom'),
+  // the OS machine's pins (profile T, its fast core): GPIO, the PLIC and an IRQ input, for its own preset
+  sample('osGpio', 'os_machine_gpio', OS_GPIO_C, 'main.c', 't-m'),
   sample('vgaText', 'rv32i_vga_text', VGA_TEXT_C),
   sample('tileSprite', 'rv32i_tilesprite', TILE_SPRITE_C),
   sample('allChips', 'rv32i_all_chips', ALL_CHIPS_C),

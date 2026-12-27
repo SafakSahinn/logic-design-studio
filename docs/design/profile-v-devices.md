@@ -12,6 +12,8 @@ The device set of the fast core's profile V (`lds-m-profile.md` §7, QEMU `virt`
 | CLINT (`sifive,clint0`) | `0x0200_0000` | `0x1_0000` | `Rv32imClint`, layout `'clint'` | MSIP, MTIP |
 | PLIC (`sifive,plic-1.0.0`) | `0x0C00_0000` | `0x40_0000` | `Rv32imPlic` | context 0 MEIP, context 1 SEIP |
 | 16550A UART (`ns16550a`) | `0x1000_0000` | `0x100` | `Uart16550` | PLIC source 10 |
+| GPIO port (`sifive,gpio0`) | `0xF000_2000` | `0x1000` | `SifiveGpio` (`src/soc/sifiveGpio`) | PLIC sources 32..63 (pin n = 32 + n) |
+| IRQ inputs (the OS machine's IRQ0-7) | - | - | `OsMachine.setIrqInputs` | PLIC sources 24..31 |
 | RAM | `0x8000_0000` | config, at most 64 MB | `FlatRam` (optional) | - |
 
 ## Building the set
@@ -27,7 +29,8 @@ v.reset();
 ```
 
 `ProfileVConfig` (all optional in the overrides): `ramBytes` (16 MB), `timebase` (`'external'`: the machine advances
-MTIME, `'instructions'`: the core counts), `timebaseHz` (10 MHz, the DT's timebase-frequency), `plicSources` (32),
+MTIME, `'instructions'`: the core counts), `timebaseHz` (10 MHz, the DT's timebase-frequency), `plicSources` (63, at
+most 63; at least 63 with `gpio`), `gpio` (true: the GPIO port; `v.gpio`, null without it),
 `uartIrq` (10), `uartRegShift` (0, or 2 for word-spaced registers), `uartClockHz`, `uartRxTimeout` (0), `isa`
 (`"rv32ima"`), `mmuType` (`"riscv,sv32"`, `''` to leave it out), `bootargs`, `ram` (true; false when the machine
 brings its own flat RAM, then the RAM descriptor has no `slave` and `v.ram` is null).
@@ -51,6 +54,15 @@ A descriptor's `slave` is a plain `SocSlave`; a machine with its own fast path m
 - Finisher: `v.finisher.onFinish = ({ kind, code }) => ...` with kind `'pass'` (0x5555), `'fail'` (0x3333, code =
   bits 31:16) or `'reset'` (0x7777); `v.finisher.last` keeps the last one.
 
+## GPIO and the IRQ inputs
+
+`buildProfileV` adds the GPIO port in its own function (`gpioDevice`): a `SifiveGpio` at `LDS_GPIO_BASE`
+(0xF000_2000) whose pin n line drives PLIC source `LDS_GPIO_IRQ_BASE + n` (32 + n); its descriptor has `irqs` (32..63)
+instead of `irq`. The OS machine drives the pins from outside with `setGpioInputs(value, driven)` and reads
+`gpio.outputs()`. The machine's IRQ inputs, `setIrqInputs(levels)`, raise sources `LDS_EXT_IRQ_BASE + i` (24 + i,
+`LDS_EXT_IRQS` = 8) level-sensitively; they are the machine's, not a device of the set, and have no DT node. The same
+addresses and sources hold in profile T. Registers, semantics and the sync with the circuit: os-machine.md §9.
+
 ## UART and the terminal
 
 `Uart16550` is a byte-register 16550A: RBR/THR/IER/IIR/FCR/LCR/MCR/LSR/MSR/SCR, DLAB with DLL/DLM, 16-byte FIFOs
@@ -73,8 +85,23 @@ into the receiver while it has room, so typing ahead never overruns it. `TERM_CL
 `profileVTree(v)` builds a `DtNode` tree from the set (memory, cpus with `riscv,isa`, `mmu-type`,
 `timebase-frequency` and a `riscv,cpu-intc`, the CLINT on MSI / MTI, the PLIC with `interrupts-extended =
 <&cpu0_intc 11 &cpu0_intc 9>` for the M and S contexts, `riscv,ndev`, `riscv,max-priority`, the UART with
-`interrupt-parent = <&plic>`, the finisher with syscon-poweroff / syscon-reboot, chosen `stdout-path` and
-`bootargs`). `profileVDts(v)` is its source text; `profileVDtb(v)` the flattened blob (version 17, phandles for the
+`interrupt-parent = <&plic>`, the finisher with syscon-poweroff / syscon-reboot, the GPIO port, chosen `stdout-path`
+and `bootargs`). The GPIO node, as Linux's `gpio-sifive` expects it (one parent interrupt per pin):
+
+```dts
+gpio0: gpio@f0002000 {
+	compatible = "sifive,gpio0";
+	reg = <0xf0002000 0x1000>;
+	interrupt-parent = <&plic>;
+	interrupts = <32 33 34 ... 63>;
+	gpio-controller;
+	#gpio-cells = <2>;
+	interrupt-controller;
+	#interrupt-cells = <2>;
+	ngpios = <32>;
+};
+```
+ `profileVDts(v)` is its source text; `profileVDtb(v)` the flattened blob (version 17, phandles for the
 referenced labels) for a kernel or OpenSBI (a1 at boot). `fdtRead` / `fdtFind` / `fdtCells` / `fdtStrings` decode a
 blob. The DTS is checked by a syntax test only; no dtc run and no kernel boot yet (phase E).
 

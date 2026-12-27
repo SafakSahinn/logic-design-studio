@@ -8,11 +8,17 @@
 // timebase applies at once. A machine whose part left the circuit pauses (syncRun); it is dropped beyond CACHE_LIMIT.
 // In the Linux mode the payload (a kernel Image or an ELF) boots in S-mode under the built-in SBI with the part's
 // bootargs and the initramfs chosen in the window (kept here, not in the circuit file, as the program is).
+//
+// Pins (track O, pins.ts): the part's simulate() hands the circuit's levels to the machine between its slices; a
+// change of the GPIO port's outputs asks the canvas to simulate again once the slice that made it has ended (so the
+// circuit sees the outputs as each slice left them). A part with a built-in program (a preset's ELF) loads it when
+// its machine is made, and starts it when the part says so.
 import { EM_RISCV, ElfError, SOC_NAMESPACE, programFromElf, readElf, type ProgramImage } from '../../soc';
 import { OsMachine, OsRunner, PROFILE_T, PROFILE_V, isInitramfs, type OsRunnerHost } from '../../soc/osMachine';
 import i18n from '../../i18n';
 import { termBlank, termFeed, type TermOptions, type TermScreen } from '../../terminal/screen';
 import type { CircuitComponentInstance } from '../../types/circuit';
+import { requestSimulation } from '../registry';
 import { trim } from '../shared/socRuntime';
 import { SCREEN_COLS, SCREEN_ROWS, isLinux, machineState, type OsMachinePartState } from './model';
 import { hex, t } from './text';
@@ -41,6 +47,8 @@ export interface MachineRuntime {
   /** The Linux mode's initramfs and its file name */
   initrd: Uint8Array | null;
   initrdName: string | null;
+  /** The pins' inputs as last handed to the machine (pins.ts), '' before the first */
+  pinsIn: string;
 }
 
 const runtimes = new Map<string, MachineRuntime>();
@@ -109,7 +117,33 @@ function build(rt: Pick<MachineRuntime, 'pending' | 'initrd'>, s: OsMachinePartS
     if (rt.pending.length > PENDING_LIMIT) rt.pending.splice(0, rt.pending.length - PENDING_LIMIT / 2);
     notifyMachines();
   };
+  m.onPinsChange = pinsChanged;
   return m;
+}
+
+/** The GPIO outputs changed: the canvas simulates again after the current slice (once, however often they changed) */
+let pinsQueued = false;
+function pinsChanged(): void {
+  if (pinsQueued) return;
+  pinsQueued = true;
+  setTimeout(() => {
+    pinsQueued = false;
+    requestSimulation();
+  }, 0);
+}
+
+const fromBase64 = (text: string): Uint8Array => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+/** A part's built-in program (a preset's ELF): loaded into its new machine, started when the part says so */
+function loadBuiltIn(rt: MachineRuntime, s: OsMachinePartState): void {
+  if (!s.elf) return;
+  let bytes: Uint8Array;
+  try {
+    bytes = fromBase64(s.elf);
+  } catch {
+    return;
+  }
+  if (loadElf(rt, bytes, s.elfName ?? 'program.elf').ok && s.autorun) rt.runner.start();
 }
 
 function newRunner(rt: MachineRuntime): OsRunner {
@@ -126,7 +160,7 @@ export function machineRuntime(comp: CircuitComponentInstance): MachineRuntime {
   const s = machineState(comp);
   let rt = runtimes.get(comp.id);
   if (!rt) {
-    const holder = { key: comp.id, screen: termBlank(SCREEN_COLS, SCREEN_ROWS), image: null, programName: null, version: 0, config: configOf(s), pending: [], initrd: null, initrdName: null } as unknown as MachineRuntime;
+    const holder = { key: comp.id, screen: termBlank(SCREEN_COLS, SCREEN_ROWS), image: null, programName: null, version: 0, config: configOf(s), pending: [], initrd: null, initrdName: null, pinsIn: '' } as unknown as MachineRuntime;
     holder.machine = build(holder, s);
     holder.runner = newRunner(holder);
     rt = holder;
@@ -134,6 +168,7 @@ export function machineRuntime(comp: CircuitComponentInstance): MachineRuntime {
     const before = [...runtimes.values()];
     trim(runtimes, (k) => k === comp.id, CACHE_LIMIT);
     for (const r of before) if (runtimes.get(r.key) !== r) r.runner.dispose();
+    loadBuiltIn(rt, s);
     return rt;
   }
   configure(rt, s);
@@ -152,6 +187,7 @@ function configure(rt: MachineRuntime, s: OsMachinePartState): void {
     rt.config = config;
     rt.machine = build(rt, s);
     rt.runner = newRunner(rt);
+    rt.pinsIn = '';
     if (rt.image && !rt.machine.load(rt.image).ok) {
       rt.image = null;
       rt.programName = null;

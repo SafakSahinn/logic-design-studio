@@ -322,6 +322,12 @@
     "brick6": {
       "name": "Brick 6: Brick Game",
       "description": "Step 6: the classic falling-brick game: levels, NEXT, score, hi-score, pause, sounds; START to play"
-    }
+    },
+    "osGpio": {
+      "name": "OS machine pins",
+      "description": "For the OS machine (profile T): a running light on its GPIO pins paced by the machine timer, its speed from switches (GPIO interrupts through the PLIC) and a button on IRQ input 0 counting presses on two hex digits (lds_gpio.h)"
+    },
+    "loadedOsGpio": "Loaded the sample \"{{name}}\" and its build target: it needs the OS machine: LEDs, Switches and a Button circuit (Presets, Processor); load the compiled ELF in the OS machine's window",
+    "osGpioMark": "OS machine"
   }
 }
