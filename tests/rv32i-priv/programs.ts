@@ -12,6 +12,9 @@ import '../fast-diff/det';
 //
 // The ROM data port option (src/presets/rv32i/romPort.ts): its cases run on the variant built with it, against the
 // reference bus with the same option (stores to the ROM fault: mcause 7), and some of the other cases run there too.
+// RV32I_PRIV_GATES=1: the same on the gate-level presets (gatePrivTemplate.ts, docs/design/v4-gate-priv.md: no RTL
+// unit left, flat on the kernel), against the v3 gate template for the speed; tests/v4-gate-priv runs it so. The ROM data port's
+// ICs have no gate-level twins, so its cases run only on the RTL variant.
 import type { CircuitComponentInstance } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
 import { createClockRunner, setKernelRuns, simulateCircuit } from '../../src/utils/circuitEngine';
@@ -29,6 +32,13 @@ import { rv32iHaltOf, type Rv32iHalt } from '../../src/rv32iProgram/halt';
 import { rv32iPrivUartConsole } from '../../src/presets/rv32i/privUartConsole';
 import { RV32I_PRIV_DEMO_SOURCE, RV32I_PRIV_DEMO_WORDS } from '../../src/presets/rv32i/privDemo';
 import { RV32I_RAM_BASE } from '../../src/presets/rv32i/memoryMap';
+import { rv32iGatePrivTemplate, rv32iGatePrivUartConsole } from '../../src/presets/rv32i/gatePrivTemplate';
+import { rv32iGateTemplate } from '../../src/presets/rv32i/gateTemplate';
+
+const GATES = process.env.RV32I_PRIV_GATES === '1';
+const privTemplate = GATES ? rv32iGatePrivTemplate : rv32iPrivTemplate;
+const privUartConsole = GATES ? rv32iGatePrivUartConsole : rv32iPrivUartConsole;
+const plainTemplate = GATES ? rv32iGateTemplate : rv32iTemplate;
 
 type C = CircuitComponentInstance;
 
@@ -798,6 +808,10 @@ function runCase(c: Case, template: (rom: number[], ram: number[]) => Rv32iTempl
   t.subcircuits.forEach(registerSubcircuit);
   const errors: string[] = [];
   if (!KernelEngine.compile(t.components, t.wires)) errors.push('not compiled for the kernel');
+  if (GATES) {
+    const rtlLeft = t.components.filter((x) => x.type === 'subcircuit' && /^sub_rv32i_[a-z]+_v\d+$/.test(String(x.state.subcircuitId)));
+    if (rtlLeft.length) errors.push(`RTL units left: ${rtlLeft.map((x) => x.label).join(', ')}`);
+  }
   const missing = (c.needs ?? []).filter((n) => !coreHas[n]);
   const lock = forceLockstep || missing.length === 0;
   const ignore = new Set((c.lockIgnore ?? []).map((n) => R[n]));
@@ -807,6 +821,8 @@ function runCase(c: Case, template: (rom: number[], ram: number[]) => Rv32iTempl
 
   setKernelRuns(true);
   const first = simulateCircuit(t.components, t.wires, undefined, FAST);
+  // (flat once the ICs have their inner state, as the runner compiles them again after the first run)
+  if (GATES && !KernelEngine.compile(first.components, first.wires)?.isFlat()) errors.push('does not run flat on the kernel');
   const rn = createClockRunner();
   rn.resume(first.components, first.wires, FAST);
   let comps: readonly C[] = first.components;
@@ -897,13 +913,13 @@ const only = process.env.RV32I_PRIV_ONLY;
 const withRomPort = (rom: number[], ram: number[]) => buildRv32iPrivTemplate(rom, ram, undefined, { romDataPort: true });
 for (const c of cases) {
   if (only && !c.name.startsWith(only)) continue;
-  if (c.romDataPort) runCase(c, withRomPort, c.name, true);
-  else runCase(c, (rom, ram) => rv32iPrivTemplate(rom, ram));
+  if (c.romDataPort) { if (!GATES) runCase(c, withRomPort, c.name, true); }
+  else runCase(c, (rom, ram) => privTemplate(rom, ram));
 }
 // the variant with the ROM data port runs the other programs as before: some of them on it
-if (!only) for (const c of cases.filter((x) => ['exceptions', 'timer', 'irq', 'nested', 'demo'].includes(x.name))) runCase(c, withRomPort, `${c.name} (ROM port)`, true);
+if (!only && !GATES) for (const c of cases.filter((x) => ['exceptions', 'timer', 'irq', 'nested', 'demo'].includes(x.name))) runCase(c, withRomPort, `${c.name} (ROM port)`, true);
 // the UART variant runs the same CPU: two of the programs on it
-if (!only) for (const c of cases.filter((x) => x.name === 'irq' || x.name === 'exceptions')) runCase(c, (rom, ram) => rv32iPrivUartConsole(rom, ram), `${c.name} (UART)`);
+if (!only) for (const c of cases.filter((x) => x.name === 'irq' || x.name === 'exceptions')) runCase(c, (rom, ram) => privUartConsole(rom, ram), `${c.name} (UART)`);
 
 // ---- speed: the canvas loop's work only, the plain template against the variant, on the kernel and the engine ----
 
@@ -944,11 +960,12 @@ function speed(name: string, template: (rom: number[], ram: number[]) => Rv32iTe
 }
 if (!only || only === 'speed') {
   const n = Number(process.env.RV32I_SPEED_CYCLES ?? 4000);
-  for (const kernel of [true, false]) {
-    speed('plain', (rom, ram) => rv32iTemplate(rom, ram), kernel, kernel ? n : Math.ceil(n / 16));
-    speed('priv', (rom, ram) => rv32iPrivTemplate(rom, ram), kernel, kernel ? n : Math.ceil(n / 16));
+  // (gate level: the kernel only, the engine would take minutes)
+  for (const kernel of GATES ? [true] : [true, false]) {
+    speed('plain', (rom, ram) => plainTemplate(rom, ram), kernel, kernel ? n : Math.ceil(n / 16));
+    speed('priv', (rom, ram) => privTemplate(rom, ram), kernel, kernel ? n : Math.ceil(n / 16));
   }
 }
 
-console.log(failed ? `\n${failed} case(s) failed` : `\nevery program gives its expected results on the privileged template${skipped ? ` (${skipped} without the lockstep, see SKIP)` : ', in lockstep with Rv32imCore'}`);
+console.log(failed ? `\n${failed} case(s) failed` : `\nevery program gives its expected results on the privileged template${GATES ? ' at gate level' : ''}${skipped ? ` (${skipped} without the lockstep, see SKIP)` : ', in lockstep with Rv32imCore'}`);
 process.exitCode = failed ? 1 : 0;

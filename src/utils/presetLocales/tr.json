@@ -703,6 +703,16 @@
       "description": "İşlemcisinin sekiz birim yongasının hepsi yalnızca mantık kapıları ve D flip-floplardan kurulmuş RV32I Oyun Konsolu; kapı düzeyindeki işlemci hazır devresiyle aynı. Ekran, joystick, düğmeler ve buzzer konsoldaki gibi. ROM'unda Yılan ile ve saati kendi 2 kHz hızında çalışarak açılır, oyun kendiliğinden başlar (saniyede 8 adım; hızı saatin kendi araç çubuğundan değişir); düğmelerle ya da joystick ile yönlendirin, GAME OVER'dan sonra yeni oyun için A'ya basın. Diğer oyunlar konsoldaki gibi C / C++ program penceresinden yüklenir. Her saat çevriminde binlerce kapı anahtarlandığı için RTL konsoldan birkaç kat yavaş çalışır; Yılan yine rahat oynanır.",
       "labels": {}
     },
+    "rv32i_gate_priv": {
+      "name": "Kapı Düzeyinde RV32I + CSR / Kesmeler (v4 önizleme)",
+      "description": "On iki birim yongasının hepsi yalnızca mantık kapıları ve D flip-floplardan kurulmuş ayrıcalıklı RV32I işlemci (RV32I + CSR / Kesmeler: makine kipi CSR'leri, tuzaklar, kesmeler, makine zamanlayıcısı ve IRQ anahtarı): sade şablonla paylaştığı yedisi (komut çözücü, sabit üreteci, yazmaç dosyası, ALU, dal birimi, yükleme / saklama birimi, adres çözücü) kapı düzeyindeki işlemci önayarındaki gibi, kendi beşi de: ayrıcalıklı komut çözücü, tuzak denetimi, CSR dosyası, tuzaklı program sayacı ve makine zamanlayıcısı. RV32I + CSR / Kesmeler ile aynı üst düzey, uçlar ve programlar; sözcük çoklayıcıları da kapı kitaplığının IC'leridir. Herhangi bir birimi açıp düzey düzey inin; örneğin CSR -> CSR adres çözücüsü -> grup çözücüsü -> kapılar, TIMER -> 64 bitlik sayaç -> 32 bitlik sayaç -> artırıcı -> yarım toplayıcılar. Saati kendi 2 kHz'inde çalışır ve tanıtım programını yürütür: 16 zamanlayıcı kesmesi göstergede sayılır ve her biri TTY'ye bir yıldız yazar, sonra bir ECALL programı bitirir.",
+      "labels": {}
+    },
+    "rv32i_gate_priv_uart": {
+      "name": "Kapı Düzeyinde RV32I + CSR / Kesmeler + UART Terminal (v4 önizleme)",
+      "description": "Genişleme yolunun 0. yuvasında (0xF000_1000, +0 DATA, +4 STATUS) yerleşik UART ve bir Terminal olan kapı düzeyindeki ayrıcalıklı işlemci (Kapı Düzeyinde RV32I + CSR / Kesmeler: her birim yongası kapılar ve D flip-floplardan), RV32I + CSR / Kesmeler + UART Terminal'deki gibi bağlanmış. ROM'da \"Seri Terminal\" örneği derlenmiş olarak durur; tuzak işleyicili kendi programını C / C++ program penceresinden yükle. Saati kendi 2 kHz'inde çalışır, bu yüzden RTL işlemciden birkaç kat yavaştır: her saat çevriminde binlerce kapı anahtarlanır.",
+      "labels": {}
+    },
     "gate_alu_bench": {
       "name": "Kapı Düzeyinde ALU (v3 önizleme)",
       "description": "Kapılardan kurulmuş RV32I ALU'su bir deney tezgâhında: A, B (32 bitlik anahtarlar) ve ALUOP'u (0 ADD, 1 SLL, 2 SLT, 3 SLTU, 4 XOR, 5 SRL, 6 OR, 7 AND, 8 SUB, 13 SRA) ayarlayın; Y sonucu sekiz onaltılık hanede görünür. Toplayıcısını, kaydırıcısını, mantık birimini ve sonuç seçicisini görmek için ALU'yu açın; her biri kapılardan bir entegre.",
@@ -1063,6 +1073,106 @@
     "sub_rv32i_bus_gate_v2": {
       "name": "RV32I Adres Çözücü (kapılar)",
       "description": "Kapı düzeyinde adres çözücü, RTL olanla aynı uçlar: ADDR[31:28] = 0001 iken RAM (0x1000_0000), 1111 iken MMIO (0xF000_0000) seçilir; her biri dört bölge bitinin ya da terslerinin bir AND kapısıdır; RAMWE ile MMIOWE'ye MEMW eklenir. MMIOREG adres bitleri 6:2'dir (32 yazmaç).",
+      "labels": {}
+    },
+    "sub_gate_sysdec_v2": {
+      "name": "SYSTEM funct12 Çözücüsü",
+      "description": "SYSTEM komutlarını funct12'de (komutun 31:20 bitleri) bulur: ECALL 0x000, EBREAK 0x001, MRET 0x302, WFI 0x105'tir. Hiçbirinin 1 yapmadığı bitlerin (3 - 7, 10, 11) hepsi 0 olmalıdır (bir NOR); sonra her komut için öteki beş bitin ya da terslerinin bir AND'i.",
+      "labels": {}
+    },
+    "sub_rv32i_pdec_gate_v1": {
+      "name": "RV32I Ayrıcalıklı Komut Çözücü (kapılar)",
+      "description": "Kapı düzeyinde ayrıcalıklı komut çözücü, RTL olanla aynı uçlar: opcode[6:2] için 5'ten 32'ye bir kod çözücü (komut grubu başına bir hat) ve funct3 için 3'ten 8'e bir kod çözücü; NOR kapıları funct7, rs1 ve rd'nin sıfır olup olmadığına bakar, AND / OR kapıları \"geçerli bir RV32I, Zicsr ya da FENCE / FENCE.I kodlaması\"nı kurar (M eklentisi ve öteki her kodlama ILL verir), SYSTEM çözücüsü de funct12'de ECALL, EBREAK, MRET ve WFI'yi bulur. CSR altı CSR komutundan biridir, CSRW de CSR'sini yazan bir komut (CSRRW / CSRRWI her zaman, ötekiler rs1 / uimm 0 değilken).",
+      "labels": {}
+    },
+    "sub_rv32i_trap_gate_v1": {
+      "name": "RV32I Tuzak Denetimi (kapılar)",
+      "description": "Kapı düzeyinde tuzak denetimi, RTL olanla aynı uçlar: mtvec'in 32 bitinin bir NOR'u işleyici olmadığını söyler; AND / OR kapıları bir kesme (INTR: mstatus.MIE = 1 ve PEND'in bekleyen bir hattı) ya da bir istisna (EXC: ILL ya da BAD, ECALL, EBREAK) alır, işleyici yoksa bunun yerine HALT verir, komutun yazmalarını KILL ile durdurur, PC'yi HOLD ile tutar. Nedenler hatların kablolamasıdır (MEI, MSI'dan; MSI, MTI'dan önce; geçersiz 2, EBREAK 3, ECALL 11); sabit bitleri bir bağlama hücresinden gelir (MIE OR NOT MIE her zaman 1'dir), böylece yongada sabit parça yoktur ve kapılarıyla birlikte oturur.",
+      "labels": {}
+    },
+    "sub_gate_csrgrp_v2": {
+      "name": "CSR Grup Çözücüsü",
+      "description": "Ayrıcalıklı türdeki CSR'lerin her grubu için bir hat, G = csr[11:4]'ten: G30 (0x300 - 0x30F), G34 (0x340 - 0x34F), GB0, GB8, GC0, GC8 ve GF1. G'nin her yarım baytı bir kez çözülür (grupların kullandığı her değer için bitlerinin ya da terslerinin bir AND'i: altta 0, 1, 4, 8, üstte 3, B, C, F), her grubu da bir üst ve bir alt hattın AND2'si verir.",
+      "labels": {}
+    },
+    "sub_gate_csraddr_v2": {
+      "name": "CSR Adres Çözücüsü",
+      "description": "CSR numarası A'yı (komutun 31:20 bitleri) çözer: A[11:4]'ün grup çözücüsü ve A[3:0]'ın iki adet 2'den 4'e kod çözücüsü dosyadaki CSR'leri verir; dosyada olmayan bir CSR'ye CSR komutu (CSR) ya da salt okunur birine yazma (CSRW; A[11:10] = 3) için BAD = 1. W'de yazılabilir her CSR için bir hat vardır (mstatus, mie, mtvec, mscratch, mepc, mcause), WE ile geçitlenir; RSEL okuma çoklayıcısının tek-sıcak seçimidir: mstatus, misa, mie, mtvec, mscratch, mepc, mcause, mip, sonra time'ın (= mcycle, cycle) ve instret'in alt ve üst sözcükleri; 0 okunan CSR'ler hiçbirini seçmez.",
+      "labels": {}
+    },
+    "sub_gate_ao4_v2": {
+      "name": "AND-OR Seçim Hücresi (4)",
+      "description": "4 bitten birinin tek-sıcak seçimi: Y = S0·D0 + S1·D1 + ...; 4 AND kapısı ve 4 girişli bir OR.",
+      "labels": {}
+    },
+    "sub_gate_sel4x32_v2": {
+      "name": "4 Sözcüklük Seçici",
+      "description": "4 adet 32 bitlik W0..W3 sözcüğünden birini tek-sıcak S seçimiyle alır (k. bit Wk'yi seçer; hiçbir bit yoksa 0): her bit için bir AND-OR hücresi.",
+      "labels": {}
+    },
+    "sub_gate_or2x32_v2": {
+      "name": "2 Sözcüklük OR",
+      "description": "2 adet 32 bitlik sözcüğün bit bit OR'u: her bit için 2 girişli bir OR kapısı.",
+      "labels": {}
+    },
+    "sub_gate_sel3x32_v2": {
+      "name": "3 Sözcüklük Seçici",
+      "description": "3 adet 32 bitlik W0..W2 sözcüğünden birini tek-sıcak S seçimiyle alır (k. bit Wk'yi seçer; hiçbir bit yoksa 0): her bit için bir AND-OR hücresi.",
+      "labels": {}
+    },
+    "sub_gate_csralu_v2": {
+      "name": "CSR ALU'su",
+      "description": "Bir CSR komutunun yazdığı değer: kaynak RS1'dir ya da anlık değerli biçimlerde (F3[2] = 1) sıfırla genişletilmiş UIMM (5 bit); CSRRW (F3[1:0] = 1) kaynağı yazar, CSRRS (2) OLD OR kaynak, CSRRC (3) OLD AND NOT kaynak; bu sonuncusu OLD XOR (OLD AND kaynak) olarak kurulur. F3[1:0]'ın 2'den 4'e bir kod çözücüsü ve 3 sözcüklük bir seçici onu seçer (F3[1:0] = 0 0 verir).",
+      "labels": {}
+    },
+    "sub_gate_mstat_v2": {
+      "name": "mstatus MIE / MPIE Mantığı",
+      "description": "mstatus'un kesme izin bitleri. MIE1 ve MPIE1 bu çevrimin komutunun gördükleridir: bir kesme girişinde (INTR) MIE 0, MPIE eski MIE'dir. Sonraki değerler: bir istisna (EXC) tuzağına girer (MIE 0, MPIE = MIE1); değilse mstatus'a yazma (WS) yeni değerin 3. ve 7. bitlerini (V3, V7) alır; değilse MRET geri döner (MIE = MPIE1, MPIE 1); değilse görüldükleri gibi kalırlar. AND / OR kapıları ve kapılardan 2:1 seçimler.",
+      "labels": {}
+    },
+    "sub_gate_trapreg_v2": {
+      "name": "Tuzakta Kaydedilen Yazmaç",
+      "description": "Tuzakların yazdığı 32 bitlik bir CSR (mepc, mcause): bu çevrimin komutunun okuduğu SEEN, bir kesme girişinde IV'dir (INTR = 1: giriş bu çevrimde olur), değilse yazmaç. EN = 1 iken CLK'nin yükselen kenarında yazmaç bir istisnada (EXC) EV'yi, değilse bir CSR komutu onu yazarken (W) WV'yi, değilse SEEN'i alır (böylece bir kesme girişi saklanır); RST onu siler. 32 bitlik bir yazmaç ve üç adet 32 bitlik 2:1 çoklayıcı.",
+      "labels": {}
+    },
+    "sub_gate_inc32_v2": {
+      "name": "32 Bitlik Artırıcı",
+      "description": "Y = A + CI, CI bir bittir: 32 yarım toplayıcıdan bir zincir; CI 0. bite, her elde bir sonraki bite girer. 31. bitin çıkış eldesi CO, A'nın tüm bitleri 1 ve CI = 1 iken 1'dir (A + 1 0'a döner).",
+      "labels": {}
+    },
+    "sub_gate_cnt32_v2": {
+      "name": "32 Bitlik Sayaç",
+      "description": "32 bitlik sayaç: D'si kendi Q + CI'sı (32 bitlik artırıcı), izni CT olan 32 bitlik bir yazmaç; böylece CT = 1 ve CI = 1 iken CLK'nin her yükselen kenarında bir artar; RST onu siler. Q'nun tüm bitleri 1 ve CI = 1 iken CO 1'dir: sonraki sayım 0'a döner (bir sonraki sayaca elde).",
+      "labels": {}
+    },
+    "sub_gate_cnt64_v2": {
+      "name": "64 Bitlik Sayaç",
+      "description": "İkisi de CT ile izinli iki 32 bitlik sayaçtan 64 bitlik yukarı sayaç: CT = 1 iken CLK'nin her yükselen kenarında LO'ya 1, HI'ya LO'nun çıkış eldesi (LO'nun tüm bitleri 1 iken 1) eklenir, böylece HI:LO birer birer sayar; RST ikisini de siler.",
+      "labels": {}
+    },
+    "sub_rv32i_csr_gate_v1": {
+      "name": "RV32I CSR Dosyası (kapılar)",
+      "description": "Kapı düzeyinde CSR dosyası, RTL olanla aynı uçlar: CSR adres çözücüsü BAD'i (bilinmeyen bir CSR, salt okunur birine yazma), yazma seçimlerini ve tek-sıcak okuma seçimini verir: 8 sözcüklük bir seçici mstatus, misa, mie, mtvec, mscratch, mepc, mcause ya da mip'i, 4 sözcüklük biri time'ı (MTIME) ya da instret'i okur, bir OR da ikisini birleştirir; CSR ALU'su CSRRW / CSRRS / CSRRC'nin yazdığı değeri kurar. mstatus.MIE / MPIE, mstatus mantığının arkasındaki iki D flip-floptur (bir tuzak MIE'yi MPIE'ye kaydeder, MRET geri yükler), mie üç flip-flop, mepc ve mcause tuzakta kaydedilen yazmaçlar (bir istisna FPC ile ECAUSE'u, bir kesme girişi PC ile ICAUSE'u yazar), mtvec ve mscratch 32 bitlik yazmaçlar, minstret tamamlanan komutların 64 bitlik sayacı. misa, MPP ve sıfır bitleri sabittir.",
+      "labels": {}
+    },
+    "sub_rv32i_ppcu_gate_v1": {
+      "name": "RV32I Tuzaklı Program Sayacı (kapılar)",
+      "description": "Kapı düzeyinde tuzaklı program sayacı, RTL olanla aynı uçlar: PC, D flip-floplardan 32 bitlik bir yazmaçtır (RUN = 1 ve HOLD = 0 iken yüklenir; RST siler); 32 bitlik bir 2:1 çoklayıcı getirilen adres FPC'yi verir (bir kesme girişinde, INTR, mtvec); FPC + 4 bir yarım toplayıcı zinciri, FPC + imm 32 bitlik dalgalı elde toplayıcıdır; dört adet 32 bitlik 2:1 çoklayıcıdan bir zincir sonraki PC'yi seçer: PC + 4; alınan dal ya da JAL için PC + imm; JALR için 0. biti silinmiş ALU sonucu; MRET için mepc; istisna (EXC) için mtvec.",
+      "labels": {}
+    },
+    "sub_gate_not32_v2": {
+      "name": "32 Bitlik Tersleyici",
+      "description": "32 bitlik bir sözcüğün bit bit NOT'u: her bit için bir tane olmak üzere 32 tersleyici.",
+      "labels": {}
+    },
+    "sub_gate_reg32s_v2": {
+      "name": "32 Bitlik Yazmaç, Birlere Sıfırlanır",
+      "description": "Açılışta ve sıfırlamada tüm bitleri 1 olan 32 bitlik yazmaç: sözcüğü ters çevrilmiş olarak tutan, D flip-floplardan 32 bitlik bir yazmaç; D'sinden önce ve Q'sundan sonra birer 32 bitlik tersleyici. Flip-floplar 0'dan başlar ve RST onları siler, böylece Q tüm bitleri 1 okunur; EN = 1 iken CLK'nin yükselen kenarında D'yi alır.",
+      "labels": {}
+    },
+    "sub_rv32i_timer_gate_v1": {
+      "name": "RV32I Makine Zamanlayıcısı (kapılar)",
+      "description": "Kapı düzeyinde makine zamanlayıcısı, RTL olanla aynı uçlar: MTIME, RUN = 1 iken saat çevrimlerini sayan, iki 32 bitlik sayaçtan (her biri bir yazmaç ve yarım toplayıcılardan 32 bitlik bir artırıcı) 64 bitlik bir sayaçtır; MTIMECMP, WCMPL / WCMPH ile yazılan, açılışta ve RESET'te tüm bitleri 1 olan iki 32 bitlik yazmaçtır (sözcüğü ters çevrilmiş tutarlar); MSIP, WMSIP ile WD'nin 0. bitini alan bir D flip-floptur. MTIP = MTIME >= MTIMECMP: üst sözcükler bir çıkarmayla (çıkış eldesi: >=) ve bir eşitlik karşılaştırıcısıyla, üst sözcükler eşitken alt sözcükler bir çıkarmayla karşılaştırılır.",
       "labels": {}
     }
   }

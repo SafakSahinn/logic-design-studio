@@ -18,7 +18,7 @@
 //   - the IRQ switch: level, high = mip.MEIP; a device's interrupt line can be wired to its place
 // The option romDataPort (romPort.ts) adds the ROM data port: loads from the ROM region read IMEM's second port, a
 // store there is a store access fault (mcause 7).
-import type { CircuitComponentInstance } from '../../types/circuit';
+import type { CircuitComponentInstance, CustomSubcircuit } from '../../types/circuit';
 import { configureMem, configureRam } from '../../utils/circuitEngine';
 import { Sheet, type Pin } from './sheet';
 import { rv32iUnits } from './units';
@@ -43,7 +43,21 @@ export interface Rv32iPrivTemplateOptions {
    * store there is a store access fault, mcause 7 (AFAULT). Default off
    */
   romDataPort?: boolean;
+  /**
+   * Unit ICs in place of the RTL ones (the same ports: the gate-level twins, gates/), and the ICs they hold (the gate
+   * library), which the preset brings along
+   */
+  units?: { defs: Partial<Rv32iPrivTemplateUnits>; library: readonly CustomSubcircuit[] };
+  /**
+   * The top level's word multiplexers (ALU A, ALU B, write back, write back / CSR) as these ICs of the gate library in
+   * place of multiplexer parts: a 32-bit 2:1 (D0, D1, S) and a 32-bit 4:1 (D0 ... D3, S of 2 bits); an open input is
+   * a constant 0
+   */
+  glue?: { mux2: CustomSubcircuit; mux4: CustomSubcircuit };
 }
+
+/** The unit ICs of the privileged variant: the plain template's it keeps and its own five */
+export type Rv32iPrivTemplateUnits = Omit<ReturnType<typeof rv32iUnits>, 'pcu'> & ReturnType<typeof rv32iPrivUnits>;
 
 /** The privileged template with `program` in the ROM and `data` in the RAM (default: its demo) */
 export function rv32iPrivTemplate(program: readonly number[] = RV32I_PRIV_DEMO_WORDS, data: readonly number[] = []): Rv32iTemplate {
@@ -57,8 +71,10 @@ export function buildRv32iPrivTemplate(
   extend?: (s: Sheet, io: Rv32iTemplateIo) => void,
   options: Rv32iPrivTemplateOptions = {},
 ): Rv32iTemplate {
-  const u = rv32iUnits();
-  const p = rv32iPrivUnits();
+  // (the plain PCU is not used: the variant's own has the trap paths)
+  const { pcu: _plainPcu, ...plain } = rv32iUnits();
+  const u: Rv32iPrivTemplateUnits = { ...plain, ...rv32iPrivUnits(), ...options.units?.defs };
+  const p = u;
   const rp = rv32iRomPortUnits();
   const s = new Sheet('rv');
 
@@ -123,8 +139,17 @@ export function buildRv32iPrivTemplate(
 
   // ---- execute ----
   s.col(5);
-  const aOp = s.mux(dec.out('ASEL'), 2, [r1, fpc, s.constant(0, 32), undefined], 32, 'ALU A');
-  const bOp = s.mux(dec.out('BSEL'), 1, [r2, imm.out('IMM')], 32, 'ALU B');
+  // a word multiplexer: a multiplexer part, or the gate library's IC (options.glue)
+  const wordMux = (sel: Pin, selBits: 1 | 2, ins: readonly (Pin | undefined)[], label: string, id: string): Pin => {
+    const glue = options.glue;
+    if (!glue) return s.mux(sel, selBits, ins, 32, label);
+    const ic = s.ic(selBits === 1 ? glue.mux2 : glue.mux4, label, id);
+    s.link(sel, ic.in('S'));
+    ins.forEach((pin, i) => s.link(pin ?? s.constant(0, 32), ic.in(`D${i}`)));
+    return ic.out('Y');
+  };
+  const aOp = wordMux(dec.out('ASEL'), 2, [r1, fpc, s.constant(0, 32), undefined], 'ALU A', 'alua');
+  const bOp = wordMux(dec.out('BSEL'), 1, [r2, imm.out('IMM')], 'ALU B', 'alub');
   s.col(6);
   const alu = s.ic(u.alu, 'ALU', 'alu');
   s.link(aOp, alu.in('A'));
@@ -260,10 +285,11 @@ export function buildRv32iPrivTemplate(
     s.link(csr.out('MTVEC'), af.in('MTVEC'));
   }
   s.link(rdata, lsu.in('RDATA'));
-  const wb = s.mux(dec.out('WBSEL'), 2, [aluY, lsu.out('LDATA'), pcu.out('PC4'), undefined], 32, 'write back');
-  s.link(s.mux(pdec.out('CSR'), 1, [wb, csr.out('RDATA')], 32, 'write back / CSR'), regs.in('WD'));
+  const wb = wordMux(dec.out('WBSEL'), 2, [aluY, lsu.out('LDATA'), pcu.out('PC4'), undefined], 'write back', 'wb');
+  s.link(wordMux(pdec.out('CSR'), 1, [wb, csr.out('RDATA')], 'write back / CSR', 'wbcsr'), regs.in('WD'));
 
   if (extend) extend(s, { clk, rst, wdata, sel, mmioRead: mmioRead[0] as CircuitComponentInstance });
   s.finish();
-  return { components: s.comps, wires: s.wires, subcircuits: [u.dec, u.imm, u.regs, u.alu, u.bru, u.lsu, u.bus, ...Object.values(p), ...(af ? Object.values(rp) : [])] };
+  const used = [u.dec, u.imm, u.regs, u.alu, u.bru, u.lsu, u.bus, p.pdec, p.trap, p.csr, p.ppcu, p.timer];
+  return { components: s.comps, wires: s.wires, subcircuits: [...(options.units?.library ?? []).filter((d) => !used.includes(d)), ...used, ...(af ? Object.values(rp) : [])] };
 }

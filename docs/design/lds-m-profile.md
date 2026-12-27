@@ -26,6 +26,7 @@ The lockstep test (`tests/rv32i/lockstep.ts`) checks the two against each other,
    units (DEC, PCU, BUS, ...) and their gate-level twins in `src/presets/rv32i/gates` are not changed, so the v3
    gate-level presets and their equivalence tests stay as they are. *Later*: a gate-level privileged variant (after
    phase E, or earlier if a step would otherwise have to be redone).
+   Gate-level variant: done (2026-12-27, [v4-gate-priv.md](v4-gate-priv.md)).
 
 ## 2. ISA
 

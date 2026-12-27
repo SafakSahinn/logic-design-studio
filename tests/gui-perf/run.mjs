@@ -4,7 +4,7 @@
 // the screen updates a second, and (from a CPU profile) the clock batches a second with their simulation / show
 // split. It fails when the screen or the game falls below the thresholds, or when the clock loop is stuck.
 //
-//   node tests/gui-perf/run.mjs [snake|blocks|brick|brickPreset|frameLatchTearing|frameLatchVsync|gateTemplate ...] [--json] [--min-screen=30] [--min-frame=30] [--port=9371]
+//   node tests/gui-perf/run.mjs [snake|blocks|brick|brickPreset|frameLatchTearing|frameLatchVsync|gateTemplate|gatePriv ...] [--json] [--min-screen=30] [--min-frame=30] [--port=9371]
 //                               [--with-session] [--cpu-load=N] [--warmup=3000] [--measure=8000] [--keep-profile] [--trace]
 //                               [--electron-args="--js-flags=--max-semi-space-size=32 ..."]
 //                               [--sim-worker] [--web=http://127.0.0.1:4173/]
@@ -42,6 +42,9 @@ const GAMES = {
   // Since 2026-12-25 both presets' clocks run at their own 2 kHz (RV32I_GATE_CLOCK_HZ: the toolbar's 1 Hz showed
   // nothing), so the toolbar's rate is left alone and the floor checks that the clock keeps up with it (80 %)
   gateTemplate: { cycles: 1000, constant: 'cycles a step', gated: false, preset: 'rv32i_gate_template', sample: null, hz: 2000, optIn: true, minScreen: 0, minHz: 1600 },
+  // v4 preview: the privileged template at gate level (gatePrivTemplate.ts), its demo straight from the preset at its
+  // own 2 kHz (RV32I_GATE_PRIV_CLOCK_HZ). Only when named; the same floor as gateTemplate (the clock keeps up, 80 %)
+  gatePriv: { cycles: 1000, constant: 'cycles a step', gated: false, preset: 'rv32i_gate_priv', sample: null, hz: 2000, optIn: true, minScreen: 0, minHz: 1600 },
   // and Snake on the gate-level game console, straight from its preset (the ROM holds the game). Only when named.
   // Floors: 15 screen updates a second, a 2 kHz clock (measured 2026-12-24: 4.0 kHz, 16 steps a second on the main
   // thread; 6.8 kHz, 27 steps and 36.9 snapshots a second with the worker)
