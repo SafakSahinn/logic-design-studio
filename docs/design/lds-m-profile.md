@@ -1,4 +1,4 @@
-# LDS-M profile, version 1.1 (version 1 fixed for v4 phases B and C; 1.1 adds two options: the TRACE register, §10, and the ROM data port, §7)
+# LDS-M profile, version 1.1 (version 1 fixed for v4 phases B and C; 1.1 adds options: the TRACE register, §10, the ROM data port and the 128 KB ROM, §7)
 
 Status: **fixed**. Every v4 track (the template's privileged variant, the fast core, the toolchain, the tests) builds
 against this page. A change here is a decision of its own: update the version line and every track that follows it.
@@ -141,6 +141,17 @@ RAM 64 KB at 0x1000_0000, MMIO registers at 0xF000_0000 (+00 OUT, +04 TTY, +08 S
 game console, +20..+30 timer / MSIP, +34..+7C free), expansion bus at 0xF000_1000 (8 slots of 512 B; UART slot 0).
 T-fast may give larger ROM / RAM in the same places.
 
+**ROM size** (option, v1.1, 2026-12-27; template option `romKb`, plain and privileged, RTL and gate level): 64 KB
+(the default: every preset without the ROM data port, every image and test as in version 1) or **128 KB**, a word
+address of 15 bits (PC[16:2]; the data port reads bits 16:2 too). The ROM repeats over its region at its own size.
+The two ROM data port presets have 128 KB (code and constant data share the ROM there); target `t-rom` (§8) links
+for it, and the Zephyr board variant `lds_t/lds_t/rom128` (128 KB ROM in its devicetree) is the one for the shell
+sample (about 100 KB of ROM, 13 KB of RAM). The RAM stays 64 KB: nothing needs more yet. T-fast: the OS machine's
+ROM size setting (64 KB to 1 MB; 128 KB for these programs); `tests/rv32i/refBus.ts` takes the ROM size, and the
+lockstep tests run the 128 KB ROM with code and tables above 64 KB. The program loader takes the sizes from the
+template's IMEM / DMEM, so a program past 64 KB loads only into a 128 KB ROM. The riscv-arch-test I group's branch
+and JAL tests stay too large for the template (160 KB to 1.7 MB of code).
+
 **ROM data port** (optional, v1.1, 2026-12-27; template option `romDataPort`, off by default; presets *RV32I + ROM
 Data Port* and *RV32I + CSR / Interrupts + UART Terminal + ROM Data Port*): the ROM gets a second read port (IMEM
 becomes a two-port memory, its write ports tied off), and loads from the ROM region (address bits 31..28 = 0) read
@@ -164,7 +175,7 @@ same with it on or off.
 - `toolchain/rv32i/build.json` targets: `t` (`-march=rv32i_zicsr_zifencei`, today's linker script), `t-m`
   (`rv32im_zicsr_zifencei`, T-fast), later `v` (profile V linker script and crt0). Existing samples keep building
   as now; the default target stays the one they use. *1.1*: `t-rom` (`rv32i_zicsr_zifencei`, `lds-rom.ld`:
-  `.rodata` and the constructor table stay in the ROM) for the ROM data port (§7).
+  `.rodata` and the constructor table stay in the ROM, a 128 KB ROM) for the ROM data port (§7).
 - crt0: as today, plus a default `mtvec` only when the program links a trap handler (weak symbol
   `lds_trap_handler`); an interrupt stack symbol `__lds_irq_stack_top` (and `__freertos_irq_stack_top` as an
   alias) at the top of RAM below the main stack.

@@ -25,6 +25,11 @@ var; v3'teki kapı düzeyi şablonun sade şablon için yaptığının aynısı.
 | PPCU (tuzaklı program sayacı) | 739 | 32 | 31 |
 | TIMER (makine zamanlayıcısı) | 677 | 129 | 26 |
 
+  ROM veri kapısı seçeneğinin (`romDataPort`, [lds-m-profile.tr.md](lds-m-profile.tr.md)) iki yongasının da kapı
+  düzeyinde ikizleri var (`gates/romPort.ts`, `romPort.ts` ile aynı uçlar): ROMP (2 kapı, sayfasında 7 parça) ve
+  AFAULT (44 kapı, 60 parça). Böylece kapı önayarlarının kurucuları bu seçeneği ve 128 KB ROM seçeneğini alır
+  (`rv32iGatePrivTemplate(program, data, { romDataPort, romKb })`; düz kapı şablonu için `rv32iGateTemplate` de
+  aynı, ona yalnız ROMP gerekir).
   Bütün çekirdek **8 243 kapı ve 1 350 flip-flop** (v3 kapı şablonu: 5 410 ve 1 024); çekirdek motorunda ikisi de
   düz çalışır.
 - Yeni kitaplık blokları: INC32, CNT32, CNT64, NOT32, REG32S (açılışta ve sıfırlamada tüm bitleri 1; MTIMECMP),
@@ -33,10 +38,11 @@ var; v3'teki kapı düzeyi şablonun sade şablon için yaptığının aynısı.
 ## Testler
 
 `npm run test:v4-gate-priv`: yeni blokların başvuru işlevlerine karşı sınanması (küçük olanlar eksiksiz, CSRADDR
-4 096 CSR numarasının hepsiyle), beş ikizin `privUnits.ts`'teki RTL yongalarla yan yana karşılaştırılması, ayrıcalıklı
+4 096 CSR numarasının hepsiyle), beş ikizin `privUnits.ts`'teki, ROMP ile AFAULT'un `romPort.ts`'teki RTL yongalarla yan yana karşılaştırılması, ayrıcalıklı
 birim testlerinin (`tests/rv32i-priv/units.ts`) ikizler üzerinde çalışması, yerleşim ve düzenleme testleri (71 IC
 sayfası, 0 çakışma) ve bütün ayrıcalıklı programların kapı önayarlarında `Rv32imCore` ile adım adım (lockstep)
-çalışması. `test:v3-gates` ve `test:rv32i-priv` değişmedi, geçiyor.
+çalışması; ROM veri kapısı programları (rom-data, rom-store-halt, rom-128k-fault, ROM kapısında exceptions ve irq)
+de kapı düzeyinde, seçenekli ve 128 KB ROM'lu şablonda lockstep ile çalışır. `test:v3-gates` ve `test:rv32i-priv` değişmedi, geçiyor.
 
 ## Hız
 

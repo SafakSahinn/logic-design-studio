@@ -1,6 +1,7 @@
 # LDS-M profili, sürüm 1.1: Türkçe özet
 
-Sürüm 1, v4'ün B ve C aşamaları için sabitlendi; 1.1 iki seçenek ekler: TRACE yazmacı (§10) ve ROM veri kapısı (§7).
+Sürüm 1, v4'ün B ve C aşamaları için sabitlendi; 1.1 seçenekler ekler: TRACE yazmacı (§10), ROM veri kapısı ve 128 KB
+ROM (§7).
 
 Ayrıntılı ve bağlayıcı metin: [lds-m-profile.md](lds-m-profile.md). Bu sayfa v4'ün B ve C aşamalarındaki her işin
 uyduğu ortak kuralları özetler: aynı C programı hem RV32I şablonunun yeni ayrıcalıklı sürümünde (devre katmanı) hem
@@ -45,9 +46,18 @@ hızlı çekirdekte aynı sonuçla çalışır, adım adım karşılaştırma te
   modelliyor: profil T'de OS makinesinin ROM'u veri olarak okunur, ROM'a yazma erişim hatasıdır; lockstep testleri
   seçenek açıkken de çalışır. ROM'dan okuyan bir program (`t-rom` hedefi) seçeneği ister; başka her program
   seçenek açık da kapalı da aynı çalışır.
+- **İsteğe bağlı (v1.1): ROM boyutu** (şablon seçeneği `romKb`, düz ve ayrıcalıklı, RTL ve kapı düzeyi): 64 KB
+  (varsayılan: ROM veri kapısı olmayan her hazır devre, her görüntü ve test sürüm 1'deki gibi) ya da **128 KB**, 15
+  bitlik sözcük adresi (PC[16:2]; veri kapısı da 16:2 bitlerini okur). ROM bölgesinde kendi boyutunda tekrarlanır. İki
+  ROM veri kapılı hazır devrenin ROM'u 128 KB'tır (orada kod ve sabit veri ROM'u paylaşır); `t-rom` hedefi buna göre
+  bağlar, Zephyr'in `lds_t/lds_t/rom128` kart çeşidi (aygıt ağacında 128 KB ROM) kabuk örneği içindir (yaklaşık
+  100 KB ROM, 13 KB RAM). RAM 64 KB kalır: henüz daha fazlasına gerek yok. Hızlı katmanda OS makinesinin ROM boyutu
+  ayarı (64 KB ile 1 MB arası; bu programlar için 128 KB). Program yükleyici boyutları şablonun IMEM / DMEM'inden
+  alır: 64 KB'ı aşan bir program yalnız 128 KB'lık ROM'a yüklenir. riscv-arch-test I grubunun dallanma ve JAL
+  testleri şablon için hâlâ büyük (160 KB ile 1,7 MB arası kod).
 - **Araç zinciri**: yeni derleme hedefleri, kesme yığını simgesi, `lds.h` içinde CSR / kesme / zamanlayıcı
-  yardımcıları. *1.1*: `t-rom` hedefi (`lds-rom.ld`: `.rodata` ve kurucu tablosu ROM'da kalır), ROM veri kapısı
-  için.
+  yardımcıları. *1.1*: `t-rom` hedefi (`lds-rom.ld`: `.rodata` ve kurucu tablosu ROM'da kalır, 128 KB ROM), ROM veri
+  kapısı için.
 - **Uygunluk**: riscv-tests rv32ui / um / mi ve lockstep programları.
 - **İsteğe bağlı (v1.1)**: 0xF000_0034 TRACE yazmacı; programın yazdığı olay sözcükleri (görev geçişi, kesme
   işleyicisi giriş / çıkış, işaret) izleyicide görev zaman çizelgesine dönüşür (İngilizce sürümde §10).
