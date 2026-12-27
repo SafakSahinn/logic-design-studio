@@ -643,6 +643,19 @@
       "description": "Yerleşik UART'ın ve bir Terminal'in, RV32I + UART Terminal'deki gibi genişleme yolu üzerinden bağlandığı ayrıcalıklı RV32I şablonu (RV32I + CSR / Kesmeler: CSR'ler, tuzaklar, kesmeler, 0xF000_0020'deki makine zamanlayıcısı ve IRQ anahtarı): yuva 0 (0xF000_1000), +0 DATA, +4 STATUS. ROM'da \"Seri Terminal\" örneği derlenmiş olarak durur; ayrıcalıklı işlemcide değişmeden çalışır. Tuzak işleyicili kendi programını C / C++ program penceresinden yükle ya da bir alma kesmesi için IRQ anahtarının yerine UART'ın RXAV çıkışından bir tel çek (DATA'yı okumak onu siler).",
       "labels": {}
     },
+    "os_machine_gpio": {
+      "name": "İşletim Sistemi Makinesi: LED'ler, Anahtarlar ve Bir Düğme",
+      "description": "Bacakları üzerinden standart parçalara bağlı işletim sistemi makinesi (profil T, zaman tabanı 1 MHz): GPIO çıkışının 7:0 bitleri 8 LED'i, 15:8 bitleri iki onaltılık haneyi sürer; 8 anahtar GPIO girişinin 23:16 bitlerini, basmalı düğme IRQ0 girişini sürer. Yerleşik programı, \"OS machine pins\" örneği (lds_gpio.h), kendiliğinden başlar: makine zamanlayıcısıyla ilerleyen bir yürüyen ışık, hızı anahtarlardan (her değişiklik PLIC üzerinden bir GPIO kesmesidir, kaynaklar 48-55) ve düğmeye basma sayısı (IRQ0, PLIC kaynağı 24) hanelerde ve makinenin terminalinde. Makine devrenin saatine bağlı değil, kendi başına çalışır; penceresi için çift tıklayın.",
+      "labels": {
+        "osg_sw": "Anahtarlar (hız)",
+        "osg_btn": "Düğme (IRQ0)",
+        "osg_in": "GPIO girişi 23:16",
+        "osg_os": "İS makinesi",
+        "osg_leds": "LED'ler (GPIO 7:0)",
+        "osg_hi": "Basma (onlar)",
+        "osg_lo": "Basma (birler)"
+      }
+    },
     "rv32i_brick_1": {
       "name": "Tuğla Oyunu 1/6: İşlemci ve Bellek",
       "description": "Klasik el tipi tuğla oyununu sıfırdan kurmanın 1. adımı. RV32I işlemci IC'si, 64 KB program ROM'u (IMEM) ve 64 KB veri RAM'i (DMEM, 0x1000_0000). Adres bitleri 31:28 üzerindeki 4'ten 16'ya kod çözücü bölgeyi seçer: çıkış 1 RAM, çıkış 15 G/Ç (0xF000_0000). G/Ç bölgesine yapılan her yazma, 10 noktalık bir satırda görünen tek bir 10 bitlik yazmacı yazar. Cihaz saati kendi 5 kHz hızında çalışır. ROM, \"Tuğla 1: LED Satırı\" örneğinin derlenmiş halini zaten taşıyor; okumak ya da değiştirmek için C / C++ program penceresinde açın. Kılavuz: docs/brick-game.tr.md.",

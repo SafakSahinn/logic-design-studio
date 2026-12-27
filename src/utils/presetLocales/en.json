@@ -643,6 +643,19 @@
       "description": "The privileged RV32I template (RV32I + CSR / Interrupts: CSRs, traps, interrupts, the machine timer at 0xF000_0020 and the IRQ switch) with the built-in UART and a Terminal attached through its expansion bus as in RV32I + UART Terminal: slot 0 (0xF000_1000), +0 DATA, +4 STATUS. The ROM holds the sample \"Serial Terminal\" compiled; it runs unchanged on the privileged processor. Load your own program with a trap handler from the C / C++ program window, or, for a receive interrupt, replace the IRQ switch with a wire from the UART's RXAV (reading DATA clears it).",
       "labels": {}
     },
+    "os_machine_gpio": {
+      "name": "OS machine: LEDs, Switches and a Button",
+      "description": "The OS machine (profile T, timebase 1 MHz) wired to standard parts through its pins: GPIO out bits 7:0 drive 8 LEDs, bits 15:8 two hex digits, the 8 switches drive GPIO in bits 23:16 and the push button the IRQ0 input. Its built-in program, the sample \"OS machine pins\" (lds_gpio.h), starts by itself: a running light paced by the machine timer, its speed set by the switches (each change is a GPIO interrupt through the PLIC, sources 48-55), and a count of the button's presses (IRQ0 is PLIC source 24) on the digits and the machine's terminal. The machine runs on its own, not on the circuit's clock; double-click it for its window.",
+      "labels": {
+        "osg_sw": "Switches (speed)",
+        "osg_btn": "Button (IRQ0)",
+        "osg_in": "GPIO in 23:16",
+        "osg_os": "OS machine",
+        "osg_leds": "LEDs (GPIO 7:0)",
+        "osg_hi": "Presses (tens)",
+        "osg_lo": "Presses (ones)"
+      }
+    },
     "rv32i_brick_1": {
       "name": "Brick Game 1/6: Processor and Memory",
       "description": "Step 1 of building a classic handheld brick game from scratch. The RV32I CPU IC with a 64 KB program ROM (IMEM) and a 64 KB data RAM (DMEM, 0x1000_0000). A 4-to-16 decoder on address bits 31:28 picks the region: output 1 the RAM, output 15 the I/O (0xF000_0000). Every store to the I/O region writes one 10-bit register shown on a row of 10 dots. The device clock runs at its own 5 kHz. The ROM already holds the sample \"Brick 1: LED Row\" compiled; open it in the C / C++ program window to read or change it. Guide: docs/brick-game.md.",

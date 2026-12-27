@@ -82,6 +82,7 @@ import { handCopies } from './handedCopies';
 import { configureG3d } from '../parts/graphics3d/model';
 import { g3dDemoProgram } from '../parts/graphics3d/demo';
 import { vgaTestPatternPreset, vgaTextDemoPreset, vgaTextGatesPreset, vgaTimingGatesPreset } from '../presets/vga';
+import { OS_MACHINE_GPIO_PRESET_ID, osMachineGpioPreset } from '../presets/osMachine/gpioDemo';
 import { frameLatchPreset } from '../presets/frameLatch';
 import { terminalEchoPreset, terminalHelloPreset, uartGatesEchoPreset, uartGatesRxPreset, uartGatesTxPreset } from '../parts/terminal/demo';
 import { configureTs } from '../parts/tileSprite/model';
@@ -3796,6 +3797,9 @@ export const rawCircuitPresets = (): RawPreset[] => [
   // and an IRQ input; alone with its demo, and with the UART Terminal running the serial sample
   { id: 'rv32i_priv', category: 'processor', ...rv32iPrivTemplate() },
   { id: 'rv32i_priv_uart', category: 'processor', timing: 'fast', ...withProgramImage(rv32iPrivUartConsole(), PERIPH_IMAGES.serial) },
+  // v4 track O: the OS machine wired to LEDs, switches, a button and two hex digits through its pins, running its
+  // built-in sample (it runs on its own; the circuit has no clock)
+  { id: OS_MACHINE_GPIO_PRESET_ID, category: 'processor', ...osMachineGpioPreset() },
   // The Brick Game device, built in six steps (a classic monochrome handheld: 10 x 20 dot field, digits, buttons)
   ...Array.from({ length: BRICK_STEPS }, (_, i) => ({ id: brickPresetId(i + 1), category: 'processor' as const, timing: 'fast' as const, ...rv32iBrick(i + 1, undefined, undefined, BRICK_IMAGES[i]) })),
   // A colour falling-blocks game on the tile and sprite chip of the game console, at its own 5 kHz clock
