@@ -102,7 +102,7 @@ const bits64 = (value) => ({ len: 64, value });
  * Sail's configuration for an LDS core (suites.mjs CORES): the default RV32 one with only the extensions the core
  * has (t: I, M, Zicsr, Zifencei, Zicntr; su adds A, S, U, Sv32), misa read-only, no F / V state (mstatus.FS / VS read
  * 0), misaligned accesses and AMOs trapping with the misaligned exception, the core's WARL masks (medeleg, mideleg,
- * counteren), no HPM counters, no mcountinhibit, the PMP (none on t; 16 entries, grain 4 bytes, on su), 32-bit
+ * counteren), no ASIDs, no HPM counters, no mcountinhibit, the PMP (none on t; 16 entries, grain 4 bytes, on su), 32-bit
  * physical addresses on t (no Sv32).
  */
 export function sailConfig(defaults, core) {
@@ -131,6 +131,8 @@ export function sailConfig(defaults, core) {
   for (const k of ['load_store', 'amo', 'lrsc']) m.misaligned.exceptions[k] = { Some: 'AlignmentException' };
   m.pmp = { ...m.pmp, grain: 0, count: su ? 16 : 0, usable_count: su ? 16 : 0 };
   if (!su) m.physaddr_bits = 32;
+  // no ASIDs: satp.ASID reads 0 on the core (mmu.ts)
+  m.asidlen = 0;
   return c;
 }
 

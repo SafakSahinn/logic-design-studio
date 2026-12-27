@@ -109,3 +109,46 @@ export const RUNS = [
   { group: 'A', core: 'su' },
   { group: 'pmp32', core: 'su' },
 ];
+
+/**
+ * riscv-arch-test 4.x (ACT4, act4.mjs): the pinned release, the test folders it takes tests from (every group under
+ * them; a test is built for a core when the core has its REQUIRED_EXTENSIONS and its params match), and for each
+ * core the UDB description the tests are selected and configured by: the implemented extensions with their versions
+ * and the parameters, from which act4.mjs writes act4/<core>/rvtest_config.h in the udb-gen cfg-c-header form.
+ */
+export const ACT4 = {
+  repo: 'https://github.com/riscv-non-isa/riscv-arch-test',
+  tag: '4.1.0',
+  commit: '6e8a45123f14cebfb3df151a0e7b849b4389b33b',
+  folders: ['tests/rv32i', 'tests/priv'],
+};
+
+const T_EXTENSIONS = { I: '2.1', M: '2.0', Zmmul: '1.0.0', Zicsr: '2.0', Zicntr: '2.0.0', Zifencei: '2.0', Sm: '1.12.0' };
+const T_PARAMS = {
+  MXLEN: 32,
+  PHYS_ADDR_WIDTH: 32,
+  MISALIGNED_LDST: false,
+  NUM_PMP_ENTRIES: 0,
+  PMP_GRANULARITY: 2,
+  MTVEC_MODES: [0, 1],
+  MTVEC_BASE_ALIGNMENT_DIRECT: 4,
+  MTVEC_BASE_ALIGNMENT_VECTORED: 4,
+};
+
+export const ACT4_CORES = {
+  t: { extensions: T_EXTENSIONS, params: T_PARAMS },
+  su: {
+    extensions: { ...T_EXTENSIONS, A: '2.1.0', Zaamo: '1.0.0', Zalrsc: '1.0.0', S: '1.12.0', U: '1.0.0', Sv32: '1.11.0' },
+    params: {
+      ...T_PARAMS,
+      PHYS_ADDR_WIDTH: 34,
+      NUM_PMP_ENTRIES: 16,
+      NUM_USABLE_PMP_ENTRIES: 16,
+      PMP_TOR_SUPPORTED: true,
+      PMP_NAPOT_SUPPORTED: true,
+      PMP_NA4_SUPPORTED: true,
+      STVEC_MODES: [0, 1],
+      STVEC_BASE_ALIGNMENT_VECTORED: 4,
+    },
+  },
+};
