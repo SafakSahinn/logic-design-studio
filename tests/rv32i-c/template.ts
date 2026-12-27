@@ -5,7 +5,8 @@
 // after every character, so rows that scroll away are checked too; PC and registers also every CHECK_EVERY cycles.
 // A short program runs a second time after RESET, from the RAM the first run left.
 // usage (by template.mjs): node template.js <repo root> <program> <optimization> <small | full>
-// (RV32I_C_TEMPLATE=priv runs them on the privileged variant instead)
+// (RV32I_C_TEMPLATE=priv runs them on the privileged variant instead; rom / priv-rom on the plain / privileged
+// template with the ROM data port, built for target t-rom (.rodata in the ROM), with the ROM tables sample too)
 import '../fast-diff/det';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -17,7 +18,9 @@ import { ttyAdd } from '../../src/parts/tty/model';
 import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
 import { RV32I_RAM_BASE } from '../../src/presets/rv32i/memoryMap';
 import { rv32iTemplate } from '../../src/presets/rv32i/template';
-import { rv32iPrivTemplate } from '../../src/presets/rv32i/privTemplate';
+import { rv32iPrivTemplate, buildRv32iPrivTemplate } from '../../src/presets/rv32i/privTemplate';
+import { rv32iRomTemplate } from '../../src/presets/rv32i/romPortPresets';
+import { ROM_TABLES_C } from '../../src/rv32iProgram/samples/romTables';
 import { rv32iHaltOf } from '../../src/rv32iProgram/halt';
 import { isRv32iReset, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iMemoryImage } from '../../src/rv32iProgram/load';
 import { Rv32imCore } from '../../src/soc/rv32im/cpu';
@@ -25,7 +28,7 @@ import { RefBus, RV32I_RAM_BYTES, RV32I_ROM_BYTES } from '../rv32i/refBus';
 
 type C = CircuitComponentInstance;
 interface Compiler {
-  compile(req: { runId: string; files: Record<string, string>; optimization: string }): Promise<{ ok: boolean; elf?: Uint8Array; log: string; error?: { message: string } }>;
+  compile(req: { runId: string; files: Record<string, string>; optimization: string; target?: string }): Promise<{ ok: boolean; elf?: Uint8Array; log: string; error?: { message: string } }>;
 }
 
 const FAST = { timing: 'fast' } as const;
@@ -33,11 +36,13 @@ const CHECK_EVERY = 1000;
 const RERUN_BELOW = 10_000;
 const MAX_INSTRUCTIONS = 20_000_000;
 /** The exit code of each program: [small, full] */
-const EXITS: Record<string, [number, number]> = { 'hello.c': [42, 42], 'fib.c': [55, 6765], 'sort.c': [0, 0], 'muldiv.c': [0, 0], 'ctor.cpp': [0, 0], 'cxx.cpp': [0, 0] };
+const EXITS: Record<string, [number, number]> = { 'romTables.c': [121, 121], 'hello.c': [42, 42], 'fib.c': [55, 6765], 'sort.c': [0, 0], 'muldiv.c': [0, 0], 'ctor.cpp': [0, 0], 'cxx.cpp': [0, 0] };
 
 const [rootArg, file, opt, size] = process.argv.slice(2);
 const root = resolve(rootArg);
 const small = size !== 'full';
+const variant = process.env.RV32I_C_TEMPLATE ?? '';
+const romPort = variant === 'rom' || variant === 'priv-rom';
 const hex = (n: number) => '0x' + (n >>> 0).toString(16).padStart(8, '0');
 
 // ---- reading the circuit ----
@@ -74,9 +79,10 @@ function reset(components: readonly C[], wires: CircuitWire[]) {
 }
 
 function run(start: { components: C[]; wires: CircuitWire[] }, image: Rv32iMemoryImage, errors: string[]) {
-  const bus = new RefBus(bytesOf(image.rom, RV32I_ROM_BYTES), bytesOf(image.ram, RV32I_RAM_BYTES));
+  const bus = new RefBus(bytesOf(image.rom, RV32I_ROM_BYTES), bytesOf(image.ram, RV32I_RAM_BYTES), romPort ? (variant === 'rom' ? 'ignore' : 'fault') : null);
   const core = new Rv32imCore(bus);
-  bus.fetchPc = () => core.pc;
+  // Harvard: no data load from the ROM (with the ROM data port they are what the target is for)
+  if (!romPort) bus.fetchPc = () => core.pc;
   core.reset(image.entry);
   core.toggleRun();
 
@@ -155,16 +161,20 @@ try {
   };
   const clang = process.env.LDS_CLANG;
   const compiler = createRv32iCompiler({ readSettings: () => (clang ? { toolPaths: { clang: resolve(clang) } } : {}) });
-  const source = readFileSync(join(root, 'tests', 'rv32i-c', 'programs', file), 'utf8');
+  const source = file === 'romTables.c' ? ROM_TABLES_C : readFileSync(join(root, 'tests', 'rv32i-c', 'programs', file), 'utf8');
   const text = small ? `#define LDS_SMALL 1\n#line 1\n${source}` : source;
-  const compiled = await compiler.compile({ runId: 'template', files: { [file]: text }, optimization: opt });
+  const compiled = await compiler.compile({ runId: 'template', files: { [file]: text }, optimization: opt, ...(romPort ? { target: 't-rom' } : {}) });
   if (!compiled.ok || !compiled.elf) throw new Error(`compile failed: ${compiled.error?.message ?? ''}\n${compiled.log}`);
   if (compiled.log) errors.push(`compiler warnings:\n${compiled.log}`);
 
   const loaded = rv32iImageFromElf(compiled.elf);
   if (!loaded.ok) throw new Error(`load: ${loaded.problem.code}`);
   // RV32I_C_TEMPLATE=priv: the privileged variant (privTemplate.ts), which must run the same programs the same way
-  const t = process.env.RV32I_C_TEMPLATE === 'priv' ? rv32iPrivTemplate() : rv32iTemplate();
+  const t =
+    variant === 'priv' ? rv32iPrivTemplate()
+    : variant === 'rom' ? rv32iRomTemplate()
+    : variant === 'priv-rom' ? buildRv32iPrivTemplate([], [], undefined, { romDataPort: true })
+    : rv32iTemplate();
   t.subcircuits.forEach(registerSubcircuit);
   const components = withRv32iImage(t.components, loaded.image);
   if (!Array.isArray(components)) throw new Error(`load: ${components.code}`);

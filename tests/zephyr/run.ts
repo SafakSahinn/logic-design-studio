@@ -12,6 +12,12 @@
 // as the runner does for a short sleep); one runs on the 10 MHz real-time timebase through OsRunner, and two through
 // OsRunner on the instruction timebase, where an idle Zephyr (its longest timeout armed) sleeps on the host's clock
 // at 10 MHz instead of jumping days ahead. Prints the instructions to boot and the MIPS.
+//
+// Then the lds_t board (zephyr/boards/lds/lds_t, the RV32I template's profile-T map; ELFs in tests/zephyr/elf/lds_t):
+// its devicetree against src/soc/osMachine/profileT and the template's memory map, the ELFs' headers (RV32I without
+// M, A or C, linked at 0 in the ROM) and the CSRs they use, and hello_world, synchronization and philosophers on the
+// OS machine in profile T (the fast core, whose ROM reads as data as the template's ROM data port does). The
+// template circuit itself runs hello_world in template.ts (run.mjs runs both).
 import { readFileSync } from 'node:fs';
 import { BYTE_ACCESS, READ_TRANSACTION, SocTransaction, WORD_ACCESS } from '../../src/soc/bus/transaction';
 import { join, resolve } from 'node:path';
@@ -19,6 +25,10 @@ import { EM_RISCV, readElf } from '../../src/soc/elf/reader';
 import { programFromElf, type ProgramImage } from '../../src/soc/program';
 import { OsMachine } from '../../src/soc/osMachine/machine';
 import { PROFILE_V } from '../../src/soc/osMachine/profileV';
+import { PROFILE_T } from '../../src/soc/osMachine/profileT';
+import type { OsProfile } from '../../src/soc/osMachine/device';
+import { LDS_T_TIMER_BASE } from '../../src/soc/rv32im/clint';
+import { RV32I_EXPANSION, RV32I_RAM_BASE, RV32I_UART } from '../../src/presets/rv32i/memoryMap';
 import { IDLE_SKIP_MS, OsRunner, type OsRunnerHost } from '../../src/soc/osMachine/runner';
 import { buildProfileV, PROFILE_V_RAM_BASE, PROFILE_V_TIMEBASE_HZ, PROFILE_V_UART_IRQ } from '../../src/soc/profileV/devices';
 
@@ -48,7 +58,7 @@ let totalExecuted = 0;
 let totalMs = 0;
 
 function elf(name: string): { image: ProgramImage; flags: number; entry: number; amos: number } {
-  const raw = new Uint8Array(readFileSync(join(here, 'elf', `${name}.elf`)));
+  const raw = elfBytes(name);
   const e = readElf(raw, { machine: EM_RISCV, littleEndian: true });
   const flags = new DataView(raw.buffer, raw.byteOffset).getUint32(36, true);
   const image = programFromElf(e);
@@ -61,6 +71,8 @@ function elf(name: string): { image: ProgramImage; flags: number; entry: number;
   return { image, flags, entry: e.entry, amos };
 }
 
+const elfBytes = (name: string) => new Uint8Array(readFileSync(join(here, 'elf', `${name}.elf`)));
+
 interface Zephyr {
   m: OsMachine;
   /** Everything the program sent */
@@ -69,8 +81,8 @@ interface Zephyr {
   executed: number;
 }
 
-function boot(name: string, timebaseHz = 0): Zephyr {
-  const m = new OsMachine({ profile: PROFILE_V, timebaseHz });
+function boot(name: string, timebaseHz = 0, profile: OsProfile = PROFILE_V): Zephyr {
+  const m = new OsMachine({ profile, timebaseHz });
   const chunks: number[] = [];
   m.onOutput = (b) => chunks.push(b);
   const r = m.load(elf(name).image);
@@ -371,6 +383,98 @@ for (const name of ['hello_world', 'synchronization', 'philosophers', 'shell', '
   host.drain(() => lines() >= 6);
   check('instruction timebase (OsRunner): 500 ms sleeps still skip to the deadline (3 s of MTIME in well under 1 s of the clock)', lines() >= 6 && z.m.timer.mtime >= 30_000_000 && host.now() < 1000, `lines ${lines()} clock ${host.now().toFixed(0)} ms mtime ${z.m.timer.mtime}`);
   runner.dispose();
+}
+
+// ---------------------------------------------------------------- lds_t: the board against profile T
+
+const tBoardDir = join(root, 'zephyr', 'boards', 'lds', 'lds_t');
+{
+  const dts = readFileSync(join(tBoardDir, 'lds_t.dts'), 'utf8');
+  const t = new OsMachine({ profile: PROFILE_T });
+  check('lds_t board: ROM 64 KB at 0 and RAM 64 KB at 0x1000_0000, the template\'s and profile T\'s', /memory@0 \{[^}]*reg = <0x0 DT_SIZE_K\(64\)>/.test(dts) && /memory@10000000 \{[^}]*reg = <0x10000000 DT_SIZE_K\(64\)>/.test(dts) && PROFILE_T.rom?.base === 0 && PROFILE_T.rom?.defaultBytes === 64 << 10 && PROFILE_T.ram.base === RV32I_RAM_BASE && PROFILE_T.ram.base === 0x10000000 && PROFILE_T.ram.defaultBytes >= 64 << 10);
+  check('lds_t board: MTIME at 0xF000_0020, MTIMECMP at 0xF000_0028 (the template\'s MMIO registers 8 and 10)', LDS_T_TIMER_BASE === 0xf0000020 && /reg = <0xf0000020 0x8 0xf0000028 0x8>/.test(dts));
+  const uartBase = RV32I_EXPANSION.base + RV32I_EXPANSION.slotBytes * RV32I_UART.slot;
+  check('lds_t board: the UART at the template\'s expansion slot 0', uartBase === 0xf0001000 && RV32I_EXPANSION.slotBytes === 0x200 && /serial@f0001000 \{[^}]*compatible = "lds,uart";[^}]*reg = <0xf0001000 0x200>/.test(dts) && t.devices.some((d) => d.startAddress() === uartBase));
+  check('lds_t board: riscv,isa-extensions i, zicsr, zifencei (no m, a, c) and no PLIC node', /riscv,isa-extensions = "i", "zicsr", "zifencei";/.test(dts) && !/plic/i.test(dts));
+}
+
+// ---------------------------------------------------------------- lds_t: the ELFs
+
+/** CSRs of the template's privileged variant (docs/design/lds-m-profile.md section 4) */
+const PROFILE_CSRS = new Set([0x300, 0x301, 0x304, 0x305, 0x340, 0x341, 0x342, 0x343, 0x344, 0xf11, 0xf12, 0xf13, 0xf14, 0xc00, 0xc01, 0xc02, 0xc80, 0xc81, 0xc82]);
+for (const name of ['hello_world', 'synchronization', 'philosophers']) {
+  const path = `lds_t/${name}`;
+  const { image, flags, entry } = elf(path);
+  const romEnd = Math.max(...image.chunks.filter((c) => c.address < RV32I_RAM_BASE).map((c) => c.address + c.data.length + c.zeroFill));
+  const ramEnd = Math.max(...image.chunks.filter((c) => c.address >= RV32I_RAM_BASE).map((c) => c.address + c.data.length + c.zeroFill), RV32I_RAM_BASE);
+  const EF_RISCV_RVC = 1;
+  check(`${path}.elf: RV32 without C, entry 0, fits in the 64 KB ROM and the 64 KB RAM`, (flags & EF_RISCV_RVC) === 0 && entry === 0 && romEnd <= 64 << 10 && ramEnd - RV32I_RAM_BASE <= 64 << 10, `flags ${flags} entry ${entry.toString(16)} rom ${romEnd.toString(16)} ram ${ramEnd.toString(16)}`);
+  // every word of the executable sections: only RV32I, Zicsr, Zifencei and the profile's CSRs
+  const raw = elfBytes(path);
+  const SHF_EXECINSTR = 4;
+  const code = readElf(raw, { machine: EM_RISCV, littleEndian: true }).sections.filter((s) => (s.flags & SHF_EXECINSTR) !== 0 && s.type === 1);
+  const bad = new Set<string>();
+  const csrs = new Set<number>();
+  for (const s of code)
+    for (let i = s.offset; i + 4 <= s.offset + s.size; i += 4) {
+      const w = (raw[i] | (raw[i + 1] << 8) | (raw[i + 2] << 16) | (raw[i + 3] << 24)) >>> 0;
+      if ((w & 0x7f) === 0x33 && w >>> 25 === 1) bad.add(`M ${w.toString(16)}`);
+      if ((w & 0x7f) === 0x2f) bad.add(`A ${w.toString(16)}`);
+      if ((w & 0x7f) === 0x73 && ((w >>> 12) & 3) !== 0) csrs.add(w >>> 20);
+    }
+  const outside = [...csrs].filter((n) => !PROFILE_CSRS.has(n));
+  check(`${path}.elf: no M or A instruction, CSRs only the profile's`, code.length > 0 && csrs.size > 0 && bad.size === 0 && outside.length === 0, `${[...bad].slice(0, 5).join(', ')} csrs ${outside.map((n) => n.toString(16)).join(', ')}`);
+}
+
+// ---------------------------------------------------------------- lds_t: hello_world on profile T
+
+const tBanner = banner;
+{
+  const z = boot('lds_t/hello_world', 0, PROFILE_T);
+  const t0 = performance.now();
+  const why = drive(z, () => z.out().includes('Hello World!'));
+  const ms = performance.now() - t0;
+  check('lds_t hello_world: the boot banner and "Hello World! lds_t/lds_t" on profile T', why === 'until' && z.out() === `${tBanner}\r\nHello World! lds_t/lds_t\r\n`, JSON.stringify(z.out()));
+  console.log(`     lds_t boot to "Hello World!": ${z.executed} instructions, ${ms.toFixed(1)} ms`);
+  const after = drive(z, () => false, 5_000_000);
+  check('lds_t hello_world: then the idle thread waits in WFI with no timeout', after === 'idle' && z.m.core.runState === 'running' && z.m.exitCode === null, `${after} ${z.m.core.runState}`);
+}
+
+// ---------------------------------------------------------------- lds_t: synchronization (threads, the machine timer)
+
+{
+  const z = boot('lds_t/synchronization', 0, PROFILE_T);
+  const lines = () => plain(z.out()).split('\n').filter((l) => l.startsWith('thread_'));
+  const stamps: number[] = [];
+  let seen = 0;
+  drive(z, () => {
+    const l = lines().length;
+    while (seen < l) {
+      stamps.push(z.m.timer.mtime);
+      seen++;
+    }
+    return l >= 8;
+  });
+  const ls = lines();
+  const alternate = ls.slice(0, 8).every((l, i) => l === `thread_${i % 2 ? 'b' : 'a'}: Hello World from cpu 0 on lds_t!`);
+  check('lds_t synchronization: thread_a and thread_b take turns (8 lines)', z.out().startsWith(tBanner) && ls.length >= 8 && alternate, JSON.stringify(ls));
+  // a turn is k_busy_wait(100 ms) then k_msleep(500): 600_000 ticks at the board's 1 MHz, plus up to two system
+  // ticks (10 ms each at CONFIG_SYS_CLOCK_TICKS_PER_SEC=100) of rounding
+  const gaps = stamps.slice(1).map((s, i) => s - stamps[i]);
+  check('lds_t synchronization: MTIME advances ~600 ms (600 k ticks at 1 MHz) between turns', gaps.length >= 7 && gaps.every((g) => g >= 599_000 && g <= 621_000), JSON.stringify(gaps));
+  console.log(`     lds_t synchronization, 8 turns: ${z.executed} instructions`);
+}
+
+// ---------------------------------------------------------------- lds_t: philosophers
+
+{
+  const z = boot('lds_t/philosophers', 0, PROFILE_T);
+  const eating = () => {
+    const s = plain(z.out());
+    return [0, 1, 2, 3, 4, 5].filter((i) => new RegExp(`Philosopher ${i} \\[[PC]:[ -]?\\d\\] +EATING`).test(s)).length;
+  };
+  const why = drive(z, () => eating() === 6);
+  check('lds_t philosophers: all six philosophers eat', why === 'until' && z.out().startsWith(tBanner), `${why} ${eating()} ${JSON.stringify(plain(z.out()).slice(-400))}`);
 }
 
 console.log(`\n${totalExecuted} instructions in ${totalMs.toFixed(0)} ms: ${(totalExecuted / totalMs / 1000).toFixed(1)} MIPS overall`);

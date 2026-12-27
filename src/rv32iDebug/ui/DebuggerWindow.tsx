@@ -424,7 +424,7 @@ function Bindings(props: {
   };
   const regs = target.regs.slice(1).filter(Boolean).length;
   const candidates = props.components.filter((p) =>
-    role === 'imem' ? p.type === 'rom' || p.type === 'ram' : role === 'dmem' ? p.type === 'ram' : p.outputs.length > 0,
+    role === 'imem' ? p.type === 'rom' || p.type === 'ram' || p.type === 'dualRam' : role === 'dmem' ? p.type === 'ram' : p.outputs.length > 0,
   );
   return (
     <div {...{ 'data-rv32i-debug': 'bind' }} className="flex-[2] min-w-0 text-[11px] overflow-auto">

@@ -1,4 +1,4 @@
-# LDS-M profile, version 1 (fixed for v4 phases B and C)
+# LDS-M profile, version 1.1 (version 1 fixed for v4 phases B and C; 1.1 adds two options: the TRACE register, §10, and the ROM data port, §7)
 
 Status: **fixed**. Every v4 track (the template's privileged variant, the fast core, the toolchain, the tests) builds
 against this page. A change here is a decision of its own: update the version line and every track that follows it.
@@ -15,9 +15,9 @@ The lockstep test (`tests/rv32i/lockstep.ts`) checks the two against each other,
 
 ## 1. Decisions this page records (2026-12-26)
 
-1. Timer at the template's free MMIO registers +20..+2C (below), and **no ROM data port**: the template stays
-   Harvard; Zephyr runs on the fast core only. *Later, optional*: a ROM data port as a template option (for Zephyr
-   on the template).
+1. Timer at the template's free MMIO registers +20..+2C (below), and **no ROM data port** by default: the template
+   stays Harvard. *Since 1.1*: the ROM data port is a template option (§7, off by default), and with it Zephyr runs on
+   the template too (the `lds_t` board).
 2. The fast-core platform is a **new "OS machine" part** (phase C). The RV32IM part stays the teaching part; both use
    the same core. *Later, optional*: wiring the OS machine to other parts.
 3. A **built-in SBI** for phase E (no OpenSBI).
@@ -26,6 +26,7 @@ The lockstep test (`tests/rv32i/lockstep.ts`) checks the two against each other,
    units (DEC, PCU, BUS, ...) and their gate-level twins in `src/presets/rv32i/gates` are not changed, so the v3
    gate-level presets and their equivalence tests stay as they are. *Later*: a gate-level privileged variant (after
    phase E, or earlier if a step would otherwise have to be redone).
+   Gate-level variant: done (2026-12-27, [v4-gate-priv.md](v4-gate-priv.md)).
 
 ## 2. ISA
 
@@ -134,10 +135,25 @@ In the template's MMIO register file, word registers 8-12 (free today):
 
 ## 7. Memory maps
 
-**Profile T** (both layers; `tests/rv32i/refBus.ts` models it): ROM 64 KB at 0x0000_0000 (fetch only on T-circuit),
+**Profile T** (both layers; `tests/rv32i/refBus.ts` models it): ROM 64 KB at 0x0000_0000 (fetch only on T-circuit
+unless the ROM data port below is on),
 RAM 64 KB at 0x1000_0000, MMIO registers at 0xF000_0000 (+00 OUT, +04 TTY, +08 SWITCHES, +0C CYCLES, +10 EXIT, +14..+1C
 game console, +20..+30 timer / MSIP, +34..+7C free), expansion bus at 0xF000_1000 (8 slots of 512 B; UART slot 0).
 T-fast may give larger ROM / RAM in the same places.
+
+**ROM data port** (optional, v1.1, 2026-12-27; template option `romDataPort`, off by default; presets *RV32I + ROM
+Data Port* and *RV32I + CSR / Interrupts + UART Terminal + ROM Data Port*): the ROM gets a second read port (IMEM
+becomes a two-port memory, its write ports tied off), and loads from the ROM region (address bits 31..28 = 0) read
+the ROM through it. Stores to the ROM change nothing: the plain template ignores them (as without the option); the
+privileged variant raises a **store access fault** (mcause 7; mtval reads 0 on the template, as for its other
+traps) and, with mtvec = 0, halts on the store.
+Two new unit ICs and top-level wiring do it, the existing units are unchanged: ROMP (the ROM select of the data
+address and the store-to-ROM line) and, on the privileged variant, AFAULT (merges that fault into TRAP's EXC /
+ECAUSE / KILL / HALT / HOLD; TRAP's own exceptions win). Without the option the circuits are as in version 1.
+T-fast models the privileged choice already: in profile T the OS machine's ROM reads as data and a store there is a
+store access fault; `tests/rv32i/refBus.ts` models both (`'ignore'` / `'fault'`), and the lockstep tests run with
+the option on. A program that loads from the ROM (target `t-rom`, §8) needs the option; any other program runs the
+same with it on or off.
 
 **Profile V** (fast core only, from phase C / D; QEMU `virt`-like): test / power-off device 0x0010_0000, CLINT
 0x0200_0000 (MSIP +0, MTIMECMP +0x4000, MTIME +0xBFF8), PLIC 0x0C00_0000, 16550 UART 0x1000_0000, RAM at 0x8000_0000
@@ -147,7 +163,8 @@ T-fast may give larger ROM / RAM in the same places.
 
 - `toolchain/rv32i/build.json` targets: `t` (`-march=rv32i_zicsr_zifencei`, today's linker script), `t-m`
   (`rv32im_zicsr_zifencei`, T-fast), later `v` (profile V linker script and crt0). Existing samples keep building
-  as now; the default target stays the one they use.
+  as now; the default target stays the one they use. *1.1*: `t-rom` (`rv32i_zicsr_zifencei`, `lds-rom.ld`:
+  `.rodata` and the constructor table stay in the ROM) for the ROM data port (§7).
 - crt0: as today, plus a default `mtvec` only when the program links a trap handler (weak symbol
   `lds_trap_handler`); an interrupt stack symbol `__lds_irq_stack_top` (and `__freertos_irq_stack_top` as an
   alias) at the top of RAM below the main stack.

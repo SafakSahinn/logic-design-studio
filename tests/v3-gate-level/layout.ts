@@ -11,7 +11,7 @@ import '../fast-diff/det';
 import type { CircuitComponentInstance as C, CircuitWire as W } from '../../src/types/circuit';
 import { getComponentSize, updatePinPositions } from '../../src/utils/circuitEngine';
 import { registerSubcircuit } from '../../src/utils/subcircuitManager';
-import { allGateIcs } from '../../src/presets/rv32i/gates';
+import { allGateIcs, allPrivGateIcs } from '../../src/presets/rv32i/gates';
 import { getLogicalConnections, getWireOrthogonalSegments, snapPt10 } from '../../src/utils/wiringEngine';
 
 const report = process.argv.includes('--report');
@@ -122,7 +122,8 @@ function countLayout(comps: C[], wires: W[]): LayoutCount {
   return { overlaps, touches, through, wires: wires.length, example };
 }
 
-const defs = allGateIcs();
+// (V4_GATE_PRIV=1: with the privileged variant's units and blocks, tests/v4-gate-priv)
+const defs = process.env.V4_GATE_PRIV === '1' ? allPrivGateIcs() : allGateIcs();
 for (const d of defs) registerSubcircuit(d);
 const total = { overlaps: 0, touches: 0, through: 0 };
 for (const def of defs) {

@@ -5,7 +5,7 @@
 // 10 * div cycles on the line both ways, the TX FIFO holds `depth` bytes, as the preset's UART does.
 import { WRITE_TRANSACTION, type SocTransaction } from '../../src/soc/bus/transaction';
 import { RV32I_EXPANSION, RV32I_MMIO, RV32I_MMIO_BASE, RV32I_UART } from '../../src/presets/rv32i/memoryMap';
-import { RefBus } from '../rv32i/refBus';
+import { RefBus, type RefRomDataPort } from '../rv32i/refBus';
 
 const UART_RXAV = 1;
 const UART_TXRDY = 2;
@@ -26,8 +26,9 @@ export class TaskBus extends RefBus {
   private nextRx = 0;
   /** The cycles the bytes in the TX FIFO and the shifter finish at */
   private txDone: number[] = [];
-  constructor(rom: Uint8Array, ram: Uint8Array, readonly div: number = RV32I_UART.div, readonly depth = 16) {
-    super(rom, ram);
+  /** `romDataPort`: the template's ROM data port option (refBus.ts), for target t-rom */
+  constructor(rom: Uint8Array, ram: Uint8Array, readonly div: number = RV32I_UART.div, readonly depth = 16, romDataPort: RefRomDataPort | null = null) {
+    super(rom, ram, romDataPort);
   }
 
   /** The cycles one byte takes on the line (start bit, 8 data bits, stop bit) */

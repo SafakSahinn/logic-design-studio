@@ -9,6 +9,10 @@
 // CYCLES reads the timer's MTIME: on the instruction timebase that is the instruction cycles, as on the template; on
 // a real-time timebase it counts at that rate, so a program that paces itself by CYCLES (lds_task.h's LDS_TASK_HZ)
 // keeps time when the timebase matches.
+//
+// The ROM reads as data and is not writable: a store there is a store access fault (mcause 7). That is the template's
+// privileged variant with its ROM data port option (src/presets/rv32i/romPort.ts, the profile's v1.1 section 7), so
+// the lds_t Zephyr board and target t-rom programs run the same here and on that circuit.
 import type { SocTransaction } from '../bus/transaction';
 import { LDS_T_TIMER_BASE, Rv32imClint } from '../rv32im/clint';
 import { PLIC_DEFAULT_BASE, Rv32imPlic } from '../rv32im/plic';

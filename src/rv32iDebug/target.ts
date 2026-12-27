@@ -105,7 +105,7 @@ export function findDebugTarget(components: readonly C[]): DebugTarget {
         if (k >= 0) t.pc = { id: c.id, idx: k };
       } else if (up === 'PC' && hasOutput(c)) t.pc = { id: c.id, idx: 0 };
     }
-    if (!t.imem && up === RV32I_LABELS.rom && (c.type === 'rom' || c.type === 'ram')) t.imem = c.id;
+    if (!t.imem && up === RV32I_LABELS.rom && (c.type === 'rom' || c.type === 'ram' || c.type === 'dualRam')) t.imem = c.id;
     if (!t.dmem && up === RV32I_LABELS.ram && c.type === 'ram') t.dmem = c.id;
     if (!t.tty && up === RV32I_LABELS.tty && c.type === 'tty') t.tty = c.id;
     if (!t.cycles && up === RV32I_LABELS.cycles && hasOutput(c)) t.cycles = c.id;

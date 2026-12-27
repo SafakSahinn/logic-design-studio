@@ -320,8 +320,9 @@ const image = (chunks: ReturnType<typeof chunk>[], entry = 0): ProgramImage => (
     sampleProgram(RV32I_SAMPLES.find((s) => s.id === 'preemptiveRtos')!).target === 't' &&
       sampleProgram(RV32I_SAMPLES.find((s) => s.id === 'freertos')!).target === 't-freertos' &&
       RV32I_SAMPLES.filter((s) => s.preset === 'rv32i_priv').every((s) => sampleProgram(s).target === 't') &&
+      RV32I_SAMPLES.filter((s) => s.preset === 'rv32i_rom').every((s) => sampleProgram(s).target === 't-rom') &&
       sampleProgram(RV32I_SAMPLES.find((s) => s.id === 'osGpio')!).target === 't-m' &&
-      RV32I_SAMPLES.filter((s) => s.preset !== 'rv32i_priv_uart' && s.preset !== 'rv32i_priv' && s.preset !== 'os_machine_gpio').every((s) => !('target' in sampleProgram(s))),
+      RV32I_SAMPLES.filter((s) => s.preset !== 'rv32i_priv_uart' && s.preset !== 'rv32i_priv' && s.preset !== 'rv32i_rom' && s.preset !== 'os_machine_gpio').every((s) => !('target' in sampleProgram(s))),
   );
   check('samples box: the default program and no files show the placeholder', loadedSample(def) === undefined && loadedSample(empty) === undefined);
   check('samples box: every sample has a name in both dictionaries', RV32I_SAMPLES.every((s) => {

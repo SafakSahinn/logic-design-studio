@@ -68,12 +68,14 @@ import { rv32iTileSpriteConsole } from '../presets/rv32i/tileSpriteConsole';
 import { rv32iAllChipsConsole } from '../presets/rv32i/allChipsConsole';
 import { rv32iPrivTemplate } from '../presets/rv32i/privTemplate';
 import { rv32iPrivUartConsole } from '../presets/rv32i/privUartConsole';
+import { rv32iPrivUartRomConsole, rv32iRomTemplate } from '../presets/rv32i/romPortPresets';
 import { PERIPH_IMAGES } from '../presets/rv32i/periphImages';
 import { withProgramImage } from '../presets/rv32i/programImage';
 import { rv32iBrick } from '../presets/rv32i/brick';
 import { BRICK_IMAGES } from '../presets/rv32i/brickImages';
 import { rv32iColorBlocks } from '../presets/rv32i/colorBlocks';
 import { gateAluBench, gateLibraryCatalog, RV32I_GATE_GAME_PRESET_ID, RV32I_GATE_TEMPLATE_PRESET_ID, rv32iGateGamePreset, rv32iGateTemplate } from '../presets/rv32i/gateTemplate';
+import { RV32I_GATE_PRIV_PRESET_ID, RV32I_GATE_PRIV_UART_PRESET_ID, rv32iGatePrivTemplate, rv32iGatePrivUartConsole } from '../presets/rv32i/gatePrivTemplate';
 import { COLOR_BLOCKS_PRESET_ID } from '../presets/rv32i/memoryMap';
 import { COLOR_BLOCKS_IMAGE } from '../presets/rv32i/colorBlocksImage';
 import { BRICK_STEPS, brickPresetId } from '../presets/rv32i/brickMap';
@@ -2647,6 +2649,9 @@ export function createClockRunner(): ClockRunner {
   let last: { components: CircuitComponentInstance[]; wires: CircuitWire[] } | null = null;
   // The kernel ran with a new IC kept nested (KernelEngine.compilesAgain): the next resume compiles again
   let again = false;
+  // The lists the kernel was compiled from, until its first run: its nets hold nothing before that (a flattened IC's
+  // output reads null), so outputWord reads these, which hold the values the circuit settled to
+  let unrun: CircuitComponentInstance[] | null = null;
   // Part index by id, for outputWord (rebuilt when the engine's list changes)
   let indexOf: { list: CircuitComponentInstance[]; at: Map<string, number> } | null = null;
   const current = (): EngineNode => {
@@ -2663,6 +2668,7 @@ export function createClockRunner(): ClockRunner {
       touched.clear();
       kernelTried = kernelRuns && opts?.timing === 'fast';
       kernel = kernelTried ? KernelEngine.compile(components, wires) : undefined;
+      unrun = kernel ? components : null;
       engine = kernel ? null : createSliceEngine(components, wires, opts?.timing === 'timed', undefined, opts);
     },
     tick(ids) {
@@ -2702,6 +2708,7 @@ export function createClockRunner(): ClockRunner {
         // The kernel writes its parts, pins and wires when they are read (here, or at hand()): the canvas loop reads
         // only the flags of a run
         const { components: _c, wires: _w, ...flags } = k.run(limit, true);
+        unrun = null;
         if (k.compilesAgain()) again = true;
         return Object.defineProperties(flags, {
           components: { enumerable: true, get: () => k.view().components },
@@ -2730,12 +2737,12 @@ export function createClockRunner(): ClockRunner {
     },
     warmStarts: () => warm,
     outputWord(compId, idx = 0) {
-      const comps = kernel ? kernel.components : engine?.components;
+      const comps = unrun ?? (kernel ? kernel.components : engine?.components);
       if (!comps) return null;
       if (indexOf === null || indexOf.list !== comps) indexOf = { list: comps, at: new Map(comps.map((c, i) => [c.id, i])) };
       const ci = indexOf.at.get(compId);
       if (ci === undefined) return null;
-      if (kernel) return kernel.outputWord(ci, idx);
+      if (kernel && !unrun) return kernel.outputWord(ci, idx);
       return wordOf(comps[ci].outputs[idx]);
     },
     setStates(changes) {
@@ -3797,6 +3804,10 @@ export const rawCircuitPresets = (): RawPreset[] => [
   // and an IRQ input; alone with its demo, and with the UART Terminal running the serial sample
   { id: 'rv32i_priv', category: 'processor', ...rv32iPrivTemplate() },
   { id: 'rv32i_priv_uart', category: 'processor', timing: 'fast', ...withProgramImage(rv32iPrivUartConsole(), PERIPH_IMAGES.serial) },
+  // the ROM data port option (loads read the ROM too): the plain template with it, and the privileged one with the
+  // UART Terminal (Zephyr's lds_t board)
+  { id: 'rv32i_rom', category: 'processor', ...rv32iRomTemplate() },
+  { id: 'rv32i_priv_uart_rom', category: 'processor', timing: 'fast', ...withProgramImage(rv32iPrivUartRomConsole(), PERIPH_IMAGES.serial) },
   // v4 track O: the OS machine wired to LEDs, switches, a button and two hex digits through its pins, running its
   // built-in sample (it runs on its own; the circuit has no clock)
   { id: OS_MACHINE_GPIO_PRESET_ID, category: 'processor', ...osMachineGpioPreset() },
@@ -3808,6 +3819,10 @@ export const rawCircuitPresets = (): RawPreset[] => [
   // library
   { id: RV32I_GATE_TEMPLATE_PRESET_ID, category: 'gate_level', timing: 'fast', ...rv32iGateTemplate() },
   { id: RV32I_GATE_GAME_PRESET_ID, category: 'gate_level', timing: 'fast', ...rv32iGateGamePreset() },
+  // v4 preview: the privileged variant (CSRs, traps, interrupts, the timer) with every unit IC at gate level, alone with
+  // its demo and with the UART Terminal running the serial sample
+  { id: RV32I_GATE_PRIV_PRESET_ID, category: 'gate_level', timing: 'fast', ...rv32iGatePrivTemplate() },
+  { id: RV32I_GATE_PRIV_UART_PRESET_ID, category: 'gate_level', timing: 'fast', ...withProgramImage(rv32iGatePrivUartConsole(), PERIPH_IMAGES.serial) },
   { id: 'gate_alu_bench', category: 'gate_level', timing: 'fast', ...gateAluBench() },
   { id: 'gate_library', category: 'gate_level', ...gateLibraryCatalog() },
   // The own-ISA sample processor (v2.0 step B): LDS-16, a 16-bit CPU that is not RISC-V

@@ -8,10 +8,10 @@ type C = CircuitComponentInstance;
 /** The role part `c` was given, if any */
 export const roleOf = (c: C): DebugRole | undefined => c.state.debugRole as DebugRole | undefined;
 
-/** The roles part `c` can take: the PC and registers need an output, IMEM a ROM or RAM, DMEM a RAM */
+/** The roles part `c` can take: the PC and registers need an output, IMEM a ROM or RAM (or the dual-port IMEM of the ROM data port), DMEM a RAM */
 export function rolesFor(c: C): { pc: boolean; reg: boolean; imem: boolean; dmem: boolean } {
   const out = c.outputs.length > 0;
-  return { pc: out, reg: out, imem: c.type === 'rom' || c.type === 'ram', dmem: c.type === 'ram' };
+  return { pc: out, reg: out, imem: c.type === 'rom' || c.type === 'ram' || c.type === 'dualRam', dmem: c.type === 'ram' };
 }
 
 /** Part `c` has a debugger entry to show: a role it can take, or one to clear */
