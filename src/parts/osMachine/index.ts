@@ -5,6 +5,7 @@
 // port (GPIO in, GPIO out) and eight external interrupt inputs, which meet the circuit between the machine's slices.
 // The RV32IM part stays the teaching processor on the circuit's clock.
 import { registerNamespace } from '../../i18n';
+import { EDGE_ALL_LEVEL } from '../shared/edgeRoles';
 import { partNamespace, registerPart, type PartAttrEdit } from '../registry';
 import { OsMachineEditorRow } from './editor';
 import { drawOsMachine } from './draw';
@@ -37,6 +38,8 @@ registerPart({
   inputs: OS_MACHINE_INPUTS,
   outputs: OS_MACHINE_OUTPUTS,
   simulate: simulateOsMachine,
+  // GPIO in and IRQ0-7 reach the free-running machine at any time
+  edge: EDGE_ALL_LEVEL,
   // its outputs follow the machine, which runs outside the circuit
   volatile: true,
   attributes: [
