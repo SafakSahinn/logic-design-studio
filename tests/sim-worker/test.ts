@@ -16,6 +16,7 @@ import { buildSubcircuitFromSelection, createSubcircuitInstance, getSubcircuitDe
 import { createComponentInstance, updatePinPositions } from '../../src/utils/circuitEngine';
 import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../../src/types/circuit';
 import { phasesAfter, type FromWorker, type ToWorker } from '../../src/simWorker/protocol';
+import { isRv32iReset, rv32iImageFromElf, rv32iMemSizesOf, withRv32iImage } from '../../src/rv32iProgram/load';
 
 const [rootArg, game] = process.argv.slice(2);
 const root = repoRoot(rootArg);
@@ -120,11 +121,12 @@ const hr = () => Number(process.hrtime.bigint()) / 1e6;
   // A button pressed on the page: an edit on the base it shows, run there first (as the app's input handlers do); the
   // worker's running kernel takes it as an input (no fresh compile) at the step it is at
   const edits: { steps: number; id: string; on: boolean; full: boolean }[] = [];
-  const editOn = (edited: CircuitLists, input = false) => {
+  const editOn = (edited: CircuitLists, input = false, whole = false) => {
     const d = diffLists(mirror.lists, edited);
     const on2 = { epoch, seq: mirror.seq };
     epoch++;
-    send(d ? { type: 'edit', epoch, on: on2, delta: d, input } : { type: 'edit', epoch, full: edited });
+    const marks = whole ? { whole } : { input };
+    send(d ? { type: 'edit', epoch, on: on2, delta: d, ...marks } : { type: 'edit', epoch, full: edited, ...marks });
     page = edited;
   };
   const press = (id: string, on: boolean) => {
@@ -232,6 +234,39 @@ const hr = () => Number(process.hrtime.bigint()) / 1e6;
   stepTo(fin.steps);
   ref = { components: ref.components.map((c) => (c.id === 'rv_btn_a' ? { ...shift(c, DX, DY), label: 'A2' } : c)), wires: ref.wires.map((w) => (w.id === bentId ? { ...w, elbowX: 1000 + 100 / 3 } : w)) };
   check(canon(fin.lists) === canon(ref), `loop: after the drag, the final snapshot at step ${fin.steps} equals the reference run, at the new place`);
+
+  // A program loaded while the clock runs (CircuitSimulator handleLoadRv32iElf): the image into the ROM and RAM, RESET
+  // pressed and released on the page. The ROM is a part of its own but the PC and the registers are inside ICs, which a
+  // plain edit takes from the kernel (mergeEdit): the old program's PC would go on in the new ROM. Marked whole, the
+  // kernel starts from the page's lists, so the run equals one started straight from them.
+  const image = rv32iImageFromElf(elf, rv32iMemSizesOf(page.components));
+  if (!image.ok) throw new Error('load: the ELF does not fit');
+  const reload = (l: CircuitLists): CircuitLists => {
+    const loaded = withRv32iImage(l.components, image.image);
+    if (!Array.isArray(loaded)) throw new Error('load: no template');
+    const pressReset = (comps: CircuitComponentInstance[], on: boolean) => comps.map((c) => (isRv32iReset(c) ? { ...c, state: { ...c.state, on } } : c));
+    const down = simulateCircuit(pressReset(loaded, true), l.wires, undefined, { timing: 'fast' });
+    const up = simulateCircuit(pressReset(down.components, false), down.wires, undefined, { timing: 'fast' });
+    return { components: up.components, wires: up.wires };
+  };
+  const loadAndRun = (whole: boolean, until: number) => {
+    const loaded = reload(page);
+    editOn(loaded, false, whole);
+    const from = loop.lineSteps;
+    mirror = { lists: page, seq: 0, steps: from };
+    runUntil(until);
+    const f = finalOf();
+    // the reference: the clock runner from the page's loaded lists, as many steps as the worker made since
+    const r = createClockRunner();
+    r.resume(loaded.components, loaded.wires, { timing: 'fast' });
+    for (let k = from; k < f.steps; k++) if (r.tick().levelChanged) r.run();
+    return { same: canon(f.lists) === canon(r.hand()), steps: f.steps - from };
+  };
+  const plain = loadAndRun(false, 215);
+  check(!plain.same, `loop: (without the whole mark a program loaded while running goes on from the kernel's old insides, ${plain.steps} steps)`);
+  page = fin.lists;
+  const marked = loadAndRun(true, 230);
+  check(marked.same && marked.steps > 0, `loop: a program loaded while running (whole edit) runs as one started from the page's loaded lists (${marked.steps} steps)`);
 }
 
 // ---- 3. a user-defined IC: its definition reaches the worker only in the start message -------------------------------

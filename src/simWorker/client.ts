@@ -47,6 +47,17 @@ function workerOf(): Worker {
  * changed is then the page's run of the input (the worker's run makes it again), not a change of the user's
  */
 let inputRun: { from: CircuitLists; to: CircuitLists; acted: Set<string>; set: Record<string, Record<string, unknown>> } | null = null;
+/** The next edit is a whole one (noteWholeEdit) */
+let wholeNext = false;
+
+/**
+ * The page's next change replaces the running circuit, ICs' insides too: a program loaded into a processor and its
+ * RESET pressed and released on the page (the worker would otherwise keep its own insides, the old program's PC and
+ * registers, under the new memory). Nothing to do while no worker runs.
+ */
+export function noteWholeEdit(): void {
+  if (SimWorkerSession.running) wholeNext = true;
+}
 const sameLists = (a: CircuitLists, b: CircuitLists) => a.components === b.components && a.wires === b.wires;
 
 /**
@@ -293,12 +304,15 @@ export class SimWorkerSession {
       const acted = input ? [...inputRun!.acted] : undefined;
       const inputSet = input && Object.keys(inputRun!.set).length ? inputRun!.set : undefined;
       inputRun = null;
+      const whole = wholeNext;
+      wholeNext = false;
       this.epoch = ++epochs;
       // An IC made or edited since the last post: the worker's library takes the definitions again
       const library = subcircuitDefinitionsVersion() !== this.library ? getAllSubcircuits() : undefined;
       this.library = subcircuitDefinitionsVersion();
       const defs = library ? { subcircuits: library } : {};
-      this.post(delta ? { type: 'edit', epoch: this.epoch, on, delta, ...(input ? { input, acted, ...(inputSet ? { inputSet } : {}) } : {}), ...defs } : { type: 'edit', epoch: this.epoch, on, full: shown, ...defs });
+      const marks = whole ? { whole } : input ? { input, acted, ...(inputSet ? { inputSet } : {}) } : {};
+      this.post(delta ? { type: 'edit', epoch: this.epoch, on, delta, ...marks, ...defs } : { type: 'edit', epoch: this.epoch, on, full: shown, ...(whole ? { whole } : {}), ...defs });
       this.mirror = { lists: shown, seq: 0 };
       this.whole = null;
       this.pending = [];

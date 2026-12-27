@@ -169,6 +169,15 @@ export class SimRunLoop {
           this.host.post({ type: 'error', epoch: m.epoch, message: `no base ${m.on ? keyOf(m.on.epoch, m.on.seq) : '-'}` });
           return;
         }
+        // The page's lists as they are, insides too (a program loaded, the processor reset): the kernel starts from them
+        if (m.whole) {
+          this.fullEdits++;
+          this.fullWhy = 'whole';
+          if (on && m.delta) this.lineSteps = on.steps;
+          this.newBase(m.epoch, lists, true);
+          this.wake();
+          return;
+        }
         // An input the user set (part states only): the running kernel takes it and goes on from where it is; any
         // other edit goes back to its base, the kernel compiled afresh from the edited lists
         if (on && m.delta && this.runner && geometryOnly(m.delta)) {
