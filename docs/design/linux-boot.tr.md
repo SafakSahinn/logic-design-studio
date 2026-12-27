@@ -20,5 +20,19 @@ Ayrıntılar İngilizce belgede: [linux-boot.md](linux-boot.md).
   kod çözme önbelleği, her erişimde yeni bir veriyolu işlemi). İsteme kadar 32 MB + rootfs.cpio.gz:
   11,5 s / 5,4 MIPS → 3,5 s / 18 MIPS; pencerede 5,7 s. WASM motoru gerekmiyor.
 - **Çekirdek yapılandırması**: değişiklik gerekmedi.
-- **Eksikler**: RTC yok (tarih 1970), `stty -a` pencere boyutu uyarısı, kabuktan `reboot` ve çekirdeğe GDB
-  denenmedi.
+- **v4 artıkları (L işi)**:
+  - Kabuktan `reboot` SBI SRST ile makineyi sıfırlar, Linux yeniden kabuğa açılır. `poweroff` ise syscon-poweroff
+    (test bitiricisi) üzerinden çıkış kodu 0 ile durur. Düzeltme gerekmedi.
+  - Profile V'de goldfish RTC var (`google,goldfish-rtc`, 0x0010_1000, PLIC kaynağı 11, ana bilgisayarın saati).
+    Çekirdekte `RTC_DRV_GOLDFISH` ve `RTC_HCTOSYS` açık: `date` artık 1970 değil gerçek tarihi gösterir.
+  - O işi için GPIOLIB, GPIO_SIFIVE, GPIO_CDEV, GPIO_SYSFS ve initramfs'te libgpiod 2 araçları. GPIO_SYSFS
+    EXPERT ister; EXPERT ikinci bir parça dosyasıyla (`kernel/lds-rv32-expert.config`) `olddefconfig` üzerinden
+    eklenir, hiçbir çekirdek seçeneği kapanmaz.
+  - GDB: Linux kipinde bellek sanal adreslerle okunur (satp üzerinden Sv32, yan etkisiz). Çekirdek sembolleri ve
+    kullanıcı işaretçileri okunur; `do_sys_openat2` kesme noktası, Ctrl-C, ayrılma ve `vmlinux` ile lldb
+    `tests/linux-boot/gdb.ts` içinde denetlenir.
+  - Pencerenin 64 MB ve tek dosyalık `Image-initramfs` yolları başsız (`tests/linux-boot/window.ts`) ve Electron
+    penceresinde (`gui.mjs`) denendi, düzeltme gerekmedi.
+  - Maliyet: libgpiod araçları initramfs'i büyüttü; `rootfs.cpio.gz` ile isteme kadar 63,8 M → 78,9 M komut,
+    `Image-initramfs` ile 42,7 M → 44,6 M.
+- **Eksikler**: `stty -a` pencere boyutu uyarısı; O işinin GPIO aygıtı gelene kadar `gpiodetect` boş.

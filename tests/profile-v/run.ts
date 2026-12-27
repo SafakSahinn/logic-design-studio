@@ -1,6 +1,6 @@
 // Profile V devices (src/soc/profileV, src/soc/uart16550, the PLIC of src/soc/rv32im/plic.ts): the PLIC's
 // priorities, threshold, claim / complete and context routing (and its pre-phase-D behaviour), the 16550's
-// registers, FIFO, interrupts and terminal session, the test finisher, the device set, the DTS text and a DTB
+// registers, FIFO, interrupts and terminal session, the test finisher, the goldfish RTC, the device set, the DTS text and a DTB
 // round trip, and a C program built for profile V (toolchain/rv32i's lds-v.ld and crt0-v.S, uart.c) on Rv32imCore over the device set:
 // it prints through the 16550, takes UART RX interrupts through the PLIC and exits through the finisher.
 // argv[2]: the repository root. Exits with code 1 on any failure; the C part prints SKIP when no clang is found.
@@ -17,6 +17,7 @@ import { PLIC_DEFAULT_PRIORITY, PLIC_REGS, Rv32imPlic } from '../../src/soc/rv32
 import { UART_IER, UART_IIR, UART_LSR, UART_MCR, UART_MSR, Uart16550 } from '../../src/soc/uart16550/uart16550';
 import { UartTerminalSession } from '../../src/soc/uart16550/terminal';
 import { TestFinisher, type FinisherEvent } from '../../src/soc/profileV/finisher';
+import { GOLDFISH_RTC_REG, GoldfishRtc } from '../../src/soc/profileV/goldfishRtc';
 import { buildProfileV, PROFILE_V_RAM_BASE } from '../../src/soc/profileV/devices';
 import { profileVDtb, profileVDts, profileVTree, type DtNode } from '../../src/soc/profileV/devicetree';
 import { fdtCells, fdtFind, fdtPhandles, fdtRead, fdtStrings, fdtValueBytes, fdtWrite, type FdtNode } from '../../src/soc/profileV/fdt';
@@ -356,6 +357,80 @@ check('finisher: pass, fail with code, reset, other values', () => {
   eq(access(f, WRITE_TRANSACTION, 0x100000, 0x5555, BYTE_ACCESS).error, SocBusError.accessTypeNotSupported, 'byte write');
 });
 
+// ---- goldfish RTC
+
+check('goldfish RTC: the host clock in ns, the high word latched, time writes, the alarm interrupt', () => {
+  const B = 0x101000;
+  const R = GOLDFISH_RTC_REG;
+  const rtc = new GoldfishRtc('rtc', () => 'rtc', B);
+  let host = Date.UTC(2026, 11, 27, 12, 0, 0);
+  rtc.now = () => host;
+  const lines: boolean[] = [];
+  rtc.onIrq = (l) => lines.push(l);
+  const time = () => {
+    const lo = rd(rtc, B + R.TIME_LOW);
+    return BigInt(rd(rtc, B + R.TIME_HIGH)) * 2n ** 32n + BigInt(lo);
+  };
+  eq(String(time()), String(BigInt(host) * 1000000n), 'TIME = the host clock in ns');
+  // TIME_HIGH is the value latched by the TIME_LOW read, not the time now; a hidden read latches nothing
+  rd(rtc, B + R.TIME_LOW);
+  const hi = rd(rtc, B + R.TIME_HIGH);
+  host += 8590; // more than 2^32 ns: the high word moves on
+  eq(rd(rtc, B + R.TIME_HIGH), hi, 'latched high word');
+  access(rtc, READ_TRANSACTION, B + R.TIME_LOW, 0, WORD_ACCESS, true);
+  eq(rd(rtc, B + R.TIME_HIGH), hi, 'a hidden read does not latch');
+  eq(access(rtc, READ_TRANSACTION, B, 0, BYTE_ACCESS).error, SocBusError.accessTypeNotSupported, 'byte read');
+  // a time write (HIGH, then LOW, as rtc-goldfish does) keeps an offset that the host clock moves on from
+  const set = 1_000_000_000n * 86400n * 365n; // 1971
+  wr(rtc, B + R.TIME_HIGH, Number(set >> 32n));
+  wr(rtc, B + R.TIME_LOW, Number(set & 0xffffffffn));
+  eq(String(time()), String(set), 'time written');
+  host += 1000;
+  eq(String(time()), String(set + 1_000_000_000n), 'and it runs on');
+  rtc.reset();
+  eq(String(time()), String(BigInt(host) * 1000000n), 'reset: back to the host clock');
+  // the alarm: armed by ALARM_LOW, fires at its time (poll), its interrupt reaches the line when enabled
+  const at = BigInt(host) * 1000000n + 5_000_000_000n;
+  wr(rtc, B + R.ALARM_HIGH, Number(at >> 32n));
+  wr(rtc, B + R.ALARM_LOW, Number(at & 0xffffffffn));
+  wr(rtc, B + R.IRQ_ENABLED, 1);
+  eq([rd(rtc, B + R.ALARM_STATUS), rtc.irqLevel], [1, false], 'armed, not yet');
+  host += 4000;
+  rtc.poll();
+  eq(rtc.irqLevel, false, '1 s before');
+  host += 1000;
+  rtc.poll();
+  eq([rd(rtc, B + R.ALARM_STATUS), rtc.irqLevel, lines], [0, true, [true]], 'fired: disarmed, the line up');
+  wr(rtc, B + R.CLEAR_INTERRUPT, 1);
+  eq([rtc.irqLevel, lines], [false, [true, false]], 'CLEAR_INTERRUPT drops the line');
+  // an alarm in the past fires at once; disabled, it stays pending until IRQ_ENABLED; CLEAR_ALARM disarms
+  wr(rtc, B + R.IRQ_ENABLED, 0);
+  wr(rtc, B + R.ALARM_LOW, 0);
+  eq([rd(rtc, B + R.ALARM_STATUS), rtc.irqLevel], [0, false], 'past alarm fired, interrupt masked');
+  wr(rtc, B + R.IRQ_ENABLED, 1);
+  eq(rtc.irqLevel, true, 'enabled: the pending interrupt shows');
+  wr(rtc, B + R.CLEAR_INTERRUPT, 1);
+  wr(rtc, B + R.ALARM_HIGH, 0xffffffff);
+  wr(rtc, B + R.ALARM_LOW, 0);
+  wr(rtc, B + R.CLEAR_ALARM, 1);
+  eq(rd(rtc, B + R.ALARM_STATUS), 0, 'CLEAR_ALARM disarms');
+});
+
+check('goldfish RTC in the device set: its alarm on PLIC source 11', () => {
+  const v = buildProfileV('v', { ramBytes: 1 << 20 });
+  const p = Object.assign(v, { handle: (t: SocTransaction) => v.transact(t) });
+  v.rtc.now = () => 1000;
+  wr(p, enable(0), 1 << 11);
+  wr(p, 0x0c000000 + 4 * 11, 1);
+  wr(p, 0x101000 + GOLDFISH_RTC_REG.IRQ_ENABLED, 1);
+  wr(p, 0x101000 + GOLDFISH_RTC_REG.ALARM_LOW, 0);
+  eq(p.plic.meip, true, 'the alarm raises MEIP');
+  eq(rd(p, claimReg(0)), 11, 'claimed source 11');
+  wr(p, 0x101000 + GOLDFISH_RTC_REG.CLEAR_INTERRUPT, 1);
+  wr(p, claimReg(0), 11);
+  eq(p.plic.meip, false, 'quiet after CLEAR_INTERRUPT and complete');
+});
+
 // ---- device set, DTS, DTB
 
 check('device set: addresses, routing, UART irq to PLIC source 10', () => {
@@ -365,6 +440,7 @@ check('device set: addresses, routing, UART irq to PLIC source 10', () => {
     p.devices.map((d) => [d.kind, hex(d.base), hex(d.size)]),
     [
       ['finisher', '0x100000', '0x1000'],
+      ['rtc', '0x101000', '0x1000'],
       ['clint', '0x2000000', '0x10000'],
       ['plic', '0xc000000', '0x400000'],
       ['uart', '0x10000000', '0x100'],
@@ -456,6 +532,9 @@ check('DTS: generated text is syntactically plausible and has the profile-V node
     'reg-shift = <2>;',
     'compatible = "sifive,test1", "sifive,test0", "syscon";',
     'compatible = "syscon-poweroff";',
+    'rtc@101000 {',
+    'compatible = "google,goldfish-rtc";',
+    'interrupts = <0xb>;',
     'value = <0x5555>;',
     'stdout-path = "/soc/serial@10000000";',
     'bootargs = "console=ttyS0 earlycon=sbi";',

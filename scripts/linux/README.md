@@ -5,10 +5,11 @@ This folder builds the Linux kernel and the BusyBox initramfs that the LDS OS ma
 
 | What | Version | Notes |
 | --- | --- | --- |
-| Linux | 6.18.71 (longterm) | `allnoconfig` + [kernel/lds-rv32.config](kernel/lds-rv32.config) |
+| Linux | 6.18.71 (longterm) | `allnoconfig` + [kernel/lds-rv32.config](kernel/lds-rv32.config), then [kernel/lds-rv32-expert.config](kernel/lds-rv32-expert.config) |
 | Buildroot | 2026.02.3 (LTS) | [buildroot/configs/lds_rv32ima_defconfig](buildroot/configs/lds_rv32ima_defconfig) |
 | GCC / binutils / musl | from Buildroot 2026.02.3 | target `rv32ima_zicsr_zifencei`, ABI `ilp32` |
 | BusyBox | from Buildroot 2026.02.3 | static, `cttyhack` added ([buildroot/busybox.fragment](buildroot/busybox.fragment)) |
+| libgpiod | 2.2.4, from Buildroot 2026.02.3 | static, its tools: `gpiodetect`, `gpioinfo`, `gpioget`, `gpioset`, `gpiomon`, `gpionotify` |
 
 Exact URLs and SHA-256 sums are in [versions.env](versions.env); `build.sh` refuses a download that
 does not match. Every output folder also gets `versions.txt` with the versions actually used.
@@ -30,6 +31,23 @@ disk, not under `/mnt/c`. A first build downloads about 300 MB, uses about 8 GB 
 about 17 minutes on 20 cores (Buildroot 15, most of it the cross toolchain; the two kernels 2).
 `--stage kernel`, `--stage collect`, `--stage verify` redo only those steps. In WSL `git` cannot
 read a Windows worktree, so set `LDS_REPO_COMMIT` to record the commit in `versions.txt`.
+
+### Kernel configuration
+
+`build.sh` runs `allnoconfig` with `kernel/lds-rv32.config`, so every option the fragment does not name is off,
+then applies `kernel/lds-rv32-expert.config` (`scripts/config`, then `olddefconfig`) and checks that every option of
+both fragments came out as written. The second fragment holds what is visible only with `CONFIG_EXPERT`
+(`GPIO_SYSFS`, `/sys/class/gpio`). EXPERT cannot go into the first one: under `allnoconfig` it would make the
+default-on core options (PRINTK, MULTIUSER, FUTEX, EPOLL, SHMEM, TMPFS, ... about 60 of them) visible and turn them
+off. `olddefconfig` keeps every value `.config` already has, so after the second step the only changes are EXPERT
+and GPIO_SYSFS (and GPIO_SYSFS_LEGACY, which it selects).
+
+What the kernel has besides the platform (PLIC, SBI timer, 16550, SBI console, syscon poweroff / reboot):
+- **RTC**: the goldfish RTC driver (`google,goldfish-rtc`, profile V's `src/soc/profileV/goldfishRtc.ts`, which
+  reads the host's clock), `RTC_HCTOSYS` from `rtc0`, `/dev/rtc0`, sysfs and procfs: `date` shows the real date,
+  `hwclock` reads and writes the RTC.
+- **GPIO**: GPIOLIB, the SiFive GPIO0 driver (`sifive,gpio0`, with its IRQ chip), the character device
+  (`/dev/gpiochipN`, used by the libgpiod tools) and the sysfs interface (`/sys/class/gpio`).
 
 ## Outputs
 
@@ -69,7 +87,8 @@ read a Windows worktree, so set `LDS_REPO_COMMIT` to record the commit in `versi
 - Device tree: `riscv,isa = "rv32ima"` (or `riscv,isa-base` + `riscv,isa-extensions` with i, m, a,
   zicsr, zifencei), `mmu-type = "riscv,sv32"`, a timebase, the CLINT (the kernel uses the SBI timer,
   not the CLINT directly), the PLIC (`sifive,plic-1.0.0`, S-mode context), the `ns16550a` UART and
-  `syscon-poweroff`, as `src/soc/profileV/devicetree.ts` generates. With an initrd also
+  `syscon-poweroff` / `syscon-reboot`, the goldfish RTC (`google,goldfish-rtc`, with its PLIC interrupt: the driver
+  does not probe without one), as `src/soc/profileV/devicetree.ts` generates. With an initrd also
   `/chosen/linux,initrd-start` and `linux,initrd-end`; not needed with `Image-initramfs`.
 - `bootargs`: `console=ttyS0 earlycon=sbi` (or `earlycon` alone to use the UART from `stdout-path`).
   When the tree has no `bootargs`, the kernel falls back to exactly that line (`CONFIG_CMDLINE`).
@@ -84,13 +103,20 @@ read a Windows worktree, so set `LDS_REPO_COMMIT` to record the commit in `versi
 The initramfs runs Buildroot's `/init` (mounts devtmpfs, `exec /sbin/init`), then BusyBox init
 with [buildroot/rootfs-overlay/etc/inittab](buildroot/rootfs-overlay/etc/inittab): mounts proc,
 sysfs, devpts, tmpfs, prints the "LDS Linux" banner and keeps a login shell on the console.
-`poweroff` and `reboot` go through SBI SRST or the syscon poweroff device.
+On the OS machine `poweroff` goes through the syscon poweroff device (the test finisher, exit code 0) and `reboot`
+through SBI SRST (the kernel registers the SBI's restart handler first; syscon-reboot is the fallback). The machine
+then boots the same kernel and initramfs again.
 
 ## Verification
 
 `verify.sh <out dir>` (run by `build.sh` at the end) checks the ELF headers, the Image header, that
 no 16-bit instruction exists in `vmlinux` or in any ELF file of the initramfs, and that the
-initramfs has `/init`, `/sbin/init`, `/bin/sh`. Last result (2026-12-26): all checks passed;
+initramfs has `/init`, `/sbin/init`, `/bin/sh` and the libgpiod tools. Last result (2026-12-27, with the RTC, GPIO
+and libgpiod): all checks passed; `vmlinux` 567,288 instructions after the Image header, `/bin/busybox` 218,316 and
+the six libgpiod tools 22,103 - 23,928 each, 0 compressed everywhere; `Image` 3,319,916 bytes (`image_size`
+3,515,208), `Image-initramfs` 5,146,732, `rootfs.cpio` 1,827,840, `rootfs.cpio.gz` 944,745, `vmlinux` 48 MB. A
+rebuild after a config change takes about 2 minutes (Buildroot adds a package incrementally; the kernels 1.5).
+Before (2026-12-26):
 `vmlinux` 550,468 instructions after the 64-byte Image header and `/bin/busybox` (static, the only
 ELF file of the initramfs) 218,316 instructions, 0 compressed in both; `Image` 3,236,840 bytes
 (`image_size` 3,433,240 with .bss), `Image-initramfs` 4,391,912, `rootfs.cpio` 1,152,512,

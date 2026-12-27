@@ -85,6 +85,41 @@ your own whose parts are labelled or bound in the window (a PC and an IMEM at le
 - On the privileged template the pc is PCU's fetch PC, so a breakpoint on an interrupt handler stops before the
   handler's first instruction (the RV32IM part's core stops there too).
 
+## 4c. The OS machine, and the Linux kernel on it
+
+The OS machine's window has the same **GDB server** row on the desktop. A continue runs the machine at its own speed
+on its runner (not on a circuit clock), with the server's breakpoint and watchpoint check before every instruction.
+
+In the **Linux mode** memory is the current address space, as QEMU's gdb stub shows it: while the hart is in S- or
+U-mode with paging on, an address goes through Sv32 with the hart's `satp`. So kernel addresses (0xC000_0000 and
+up) and the running process's user addresses both work; a page that is not mapped reads as an error. The walk has
+no side effects (it fills no TLB entry and sets no A / D bit) and ignores the page permissions, so a debugger can
+read a user page from the kernel and kernel text from anywhere. With paging off (satp Bare, early boot) the address
+is physical.
+
+Debugging the kernel with the images of `scripts/linux` (`vmlinux` has the symbols and DWARF):
+
+```
+lldb vmlinux
+(lldb) gdb-remote 127.0.0.1:3333          # the machine halts, usually in arch_cpu_idle
+(lldb) breakpoint set --name do_sys_openat2
+(lldb) continue                            # type a command in the window, e.g. cat /proc/version
+(lldb) frame variable                      # filename="/proc/version": a user pointer, read through satp
+(lldb) memory read --format c --count 13 &linux_banner
+(lldb) breakpoint delete --force
+(lldb) detach                              # the machine runs on
+```
+
+`riscv64-unknown-elf-gdb vmlinux` with `target remote 127.0.0.1:3333` works the same way. A breakpoint is checked
+against the pc, which is a virtual address, so kernel symbols from `vmlinux` stop where they should. Watchpoints use
+virtual addresses too. While the machine is halted no time passes for it: the guest's clock (MTIME) stands still on
+the instruction timebase and is not advanced on a real-time one, so a long halt does not flood the kernel with timer
+interrupts when it continues. The goldfish RTC keeps following the host's clock.
+
+`npm run test:linux-boot` checks all of this headless when the images are there (`tests/linux-boot/gdb.ts`):
+attach, registers and satp, `linux_banner` at its kernel address, a breakpoint on `do_sys_openat2` hit by a shell
+command and its user-space file name argument, Ctrl-C, detach, and the same with lldb and `vmlinux` over TCP.
+
 ## 5. Protocol support (for tool authors)
 
 The stub is `src/gdb/stub.ts`. It supports `qSupported` (PacketSize=4000, QStartNoAckMode, qXfer:features:read,

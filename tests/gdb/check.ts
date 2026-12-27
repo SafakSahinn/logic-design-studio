@@ -3,6 +3,7 @@
 //  2. the stub against Rv32imCore running an assembled program: qSupported, target.xml, registers, CSRs, memory
 //     (m / M / X), breakpoints on a symbol, continue / step / vCont, watchpoints (write, read, access), Ctrl-C, the
 //     exit, detach and kill
+//  2a. virtual memory: sv32DebugTranslate and the target's translate option (the OS machine's Linux mode)
 //  2b. the RV32IM part's server with a stand-in bridge: the free run on the clock through the run gate
 //  3. a C program (clang, when installed): a breakpoint on fib_rec, the core and the template circuit (through the
 //     RV32I debugger's run control) stop at the same instruction with the same registers
@@ -27,6 +28,7 @@ import { GdbStub } from '../../src/gdb/stub';
 import { Rv32imGdbTarget } from '../../src/gdb/rv32imTarget';
 import { TemplateGdbTarget } from '../../src/gdb/templateTarget';
 import { GDB_FIRST_CSR } from '../../src/gdb/target';
+import { sv32DebugTranslate } from '../../src/soc/rv32im/mmu';
 import { createClockRunner, setKernelRuns, simulateCircuit } from '../../src/utils/circuitEngine';
 import { registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { rv32iTemplate } from '../../src/presets/rv32i/template';
@@ -372,6 +374,42 @@ const DONE = sym('done');
   check('D: the session ended', ends.join() === 'detach');
   client.send('?');
   check('after D: no replies', await client.quiet(20));
+}
+
+// ---------------------------------------------------------------- 2a. virtual memory: Sv32 through satp (the OS machine's Linux mode)
+{
+  const bus = new TestBus();
+  const core = new Rv32imCore(bus);
+  const w32 = (a: number, v: number) => {
+    const o = a - RAM_BASE;
+    bus.ram.set([v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, v >>> 24], o);
+  };
+  const r32 = (a: number) => {
+    const o = a - RAM_BASE;
+    return (bus.ram[o] | (bus.ram[o + 1] << 8) | (bus.ram[o + 2] << 16) | (bus.ram[o + 3] << 24)) >>> 0;
+  };
+  const readWord = (pa: number): number | null => (pa >= RAM_BASE && pa + 4 <= RAM_BASE + bus.ram.length ? r32(pa) : null);
+  // root table at RAM + 0, a second-level table at RAM + 0x1000; 0x4000_1000 -> RAM + 0x2000 (a 4 KB page without
+  // its A bit), 0xC000_0000 -> 0x0000_0000 (a 4 MB megapage, the ROM), 0x8000_0000: an invalid entry
+  const root = RAM_BASE;
+  const l2 = RAM_BASE + 0x1000;
+  const pte = (pa: number, flags: number) => (((pa >>> 12) << 10) | flags) >>> 0;
+  w32(root + (0x40001000 >>> 22) * 4, pte(l2, 1));
+  w32(l2 + ((0x40001000 >>> 12) & 0x3ff) * 4, pte(RAM_BASE + 0x2000, 1 | 2 | 4 | 16));
+  w32(root + (0xc0000000 >>> 22) * 4, pte(0, 1 | 2 | 8));
+  w32(root + (0x80000000 >>> 22) * 4, 0);
+  const satp = (0x80000000 | (root >>> 12)) >>> 0;
+  check('sv32DebugTranslate: a 4 KB user page', sv32DebugTranslate(0x40001234, satp, readWord) === RAM_BASE + 0x2234);
+  check('sv32DebugTranslate: a megapage', sv32DebugTranslate(0xc0123456, satp, readWord) === 0x123456);
+  check('sv32DebugTranslate: invalid / missing entries are unmapped', sv32DebugTranslate(0x80000000, satp, readWord) === null && sv32DebugTranslate(0x40002000, satp, readWord) === null);
+  check('sv32DebugTranslate: Bare mode is the address itself', sv32DebugTranslate(0x40001234, 0, readWord) === 0x40001234);
+  check('sv32DebugTranslate: no A / D update', (r32(l2 + 4) & 0xc0) === 0);
+  bus.ram.set(toBytes('user!'), 0x2000);
+  bus.rom.set(toBytes('kernel'), 0x10);
+  const vt = new Rv32imGdbTarget(core, { transact: (t) => bus.transact(t), translate: (va) => sv32DebugTranslate(va, satp, readWord) });
+  check('the target reads through translate: user and kernel addresses', fromBytes(vt.readMemory(0x40001000, 5) ?? []) === 'user!' && fromBytes(vt.readMemory(0xc0000010, 6) ?? []) === 'kernel');
+  check('the target: a write through translate, an unmapped address fails', vt.writeMemory(0x40001004, toBytes('?')) && bus.ram[0x2004] === 0x3f && vt.readMemory(0x80000000, 4) === null);
+  check('the target: a read stops short at an unmapped page', vt.readMemory(0x40001ffe, 4)?.length === 2);
 }
 
 // ---------------------------------------------------------------- 2b. the RV32IM part's server (src/parts/rv32im/gdb.ts)

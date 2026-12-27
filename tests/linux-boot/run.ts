@@ -4,7 +4,8 @@
 //     timebase (deterministic: MTIME counts instructions, a WFI skips to the timer's deadline)
 //   - streams the console (--quiet: only the summary), waits for the BusyBox shell prompt, types commands (ending in
 //     CR, as the window's Enter does) and checks
-//     their output: uname -a, cat /proc/cpuinfo, ls /, echo $((6*7)), cat /proc/interrupts, poweroff
+//     their output: uname -a, cat /proc/cpuinfo, ls /, echo $((6*7)), cat /proc/interrupts, the date from the
+//     goldfish RTC (date, hwclock), /sys/class/gpio; then reboot (Linux boots again to the shell) and poweroff
 //   - logs the instructions executed, the wall time and MIPS, and a progress trace (the kernel log's timestamps
 //     against the instructions); a stall (no output for long) prints where the core is, symbolised with System.map
 // The images come from E2's scripts/linux (build/linux/ or $LDS_LINUX_DIR); without them the suite prints SKIP.
@@ -15,6 +16,7 @@ import { join, resolve } from 'node:path';
 import { OsMachine } from '../../src/soc/osMachine/machine';
 import { PROFILE_V } from '../../src/soc/osMachine/profileV';
 import { PRV_S, PRV_U } from '../../src/soc/rv32im/mmu';
+import { SBI_EXT } from '../../src/soc/osMachine/sbi';
 
 const root = resolve(process.argv[2] ?? '.');
 const args = process.argv.slice(3);
@@ -96,6 +98,12 @@ const COMMANDS: { cmd: string; expect: RegExp; name: string }[] = [
   { cmd: 'ls /', expect: /bin[\s\S]*proc[\s\S]*sys/, name: 'ls / lists bin, proc, sys' },
   { cmd: 'echo $((6*7))', expect: /^42\r?$/m, name: 'the shell computes $((6*7)) = 42' },
   { cmd: 'cat /proc/interrupts', expect: /riscv-timer|RISC-V INTC/, name: '/proc/interrupts lists the timer' },
+  // the goldfish RTC: the system time comes from the host's clock (RTC_HCTOSYS), not 1970
+  { cmd: 'date +%Y', expect: new RegExp(`^${new Date().getUTCFullYear()}\\r?$`, 'm'), name: `date: the year is the host's (${new Date().getUTCFullYear()}), from the goldfish RTC` },
+  { cmd: 'cat /sys/class/rtc/rtc0/name', expect: /goldfish/, name: 'rtc0 is the goldfish RTC' },
+  { cmd: 'hwclock -r', expect: new RegExp(`${new Date().getUTCFullYear()}`), name: 'hwclock reads the RTC' },
+  // the GPIO interfaces the SiFive GPIO controller shows up in (the controller itself is track O's)
+  { cmd: 'ls /sys/class/gpio', expect: /export/, name: '/sys/class/gpio is there (GPIO_SYSFS)' },
 ];
 
 function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, logFile: string | undefined): void {
@@ -199,10 +207,35 @@ function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, 
       if (quiet) console.log(console_.slice(from));
     }
     mark('commands');
+    // reboot: the kernel's restart handler (the finisher's syscon-reboot, else SBI SRST) resets the machine, which
+    // boots the same kernel and initramfs again to the shell
+    let rebootVia = '';
+    const machineReboot = m.reboot.bind(m);
+    m.reboot = () => {
+      rebootVia = (m.sbi!.calls.get(SBI_EXT.srst) ?? 0) > 0 ? 'SBI SRST' : 'the finisher (syscon-reboot)';
+      machineReboot();
+    };
+    const fromReboot = console_.length;
+    m.type([...new TextEncoder().encode('reboot\r')]);
+    const rebooted = runUntil(() => rebootVia !== '' && /Linux version/.test(console_.slice(fromReboot)) && prompt());
+    mark('reboot');
+    check(`${spec.label}: reboot boots Linux again to the shell (through ${rebootVia || 'nothing'})`, rebooted && m.exitCode === null, console_.slice(-400));
+    if (rebooted) {
+      const from = console_.length;
+      m.type([...new TextEncoder().encode('echo again $((6*7))\r')]);
+      const got = runUntil(() => console_.length > from + 18 && prompt());
+      check(`${spec.label}: the shell answers after the reboot`, got && /^again 42\r?$/m.test(console_.slice(from)), console_.slice(from).slice(-300));
+    }
+    let offVia = '';
+    const machineExit = m.exit.bind(m);
+    m.exit = (code: number) => {
+      offVia = (m.sbi!.calls.get(SBI_EXT.srst) ?? 0) > 0 ? 'SBI SRST' : 'the finisher (syscon-poweroff)';
+      machineExit(code);
+    };
     m.type([...new TextEncoder().encode('poweroff\r')]);
     const off = runUntil(() => m.exitCode !== null);
     mark('poweroff');
-    check(`${spec.label}: poweroff ends the machine through the SBI (exit code 0)`, off && m.exitCode === 0, `exit ${m.exitCode}; ${console_.slice(-300)}`);
+    check(`${spec.label}: poweroff stops the machine with exit code 0 (through ${offVia || 'nothing'})`, off && m.exitCode === 0 && m.core.runState === 'stopped', `exit ${m.exitCode}; ${console_.slice(-300)}`);
   }
   const ms = hrNow() - t0;
   if (logFile) writeFileSync(`${logFile}.${spec.label}.txt`, console_);

@@ -3,7 +3,7 @@
 #   - vmlinux is ELF32 RISC-V, soft-float, without the RVC flag; its arch attribute,
 #   - the Image header (code, text_offset, image_size, magic "RISCV" / "RSC\x05"),
 #   - no 16-bit (C) instruction anywhere in the kernel or in any ELF file of the initramfs,
-#   - the initramfs holds /init, /sbin/init, /bin/sh, /bin/busybox, /etc/inittab,
+#   - the initramfs holds /init, /sbin/init, /bin/sh, /bin/busybox, /etc/inittab and the libgpiod tools,
 #   - sizes.
 # Usage: CROSS_PREFIX=<path>/riscv32-buildroot-linux-musl- verify.sh <out dir>
 set -euo pipefail
@@ -76,7 +76,7 @@ echo "initramfs"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 list=$(cpio -t --quiet < "$OUT/rootfs.cpio")
-for p in init sbin/init bin/sh bin/busybox etc/inittab etc/lds-banner dev/console; do
+for p in init sbin/init bin/sh bin/busybox etc/inittab etc/lds-banner dev/console usr/bin/gpiodetect usr/bin/gpioget usr/bin/gpioset; do
   grep -qxF "$p" <<<"$list" && ok "rootfs.cpio has /$p" || bad "rootfs.cpio lacks /$p"
 done
 (cd "$tmp" && cpio -i -d --quiet --no-absolute-filenames < "$OUT/rootfs.cpio" 2>/dev/null) || true

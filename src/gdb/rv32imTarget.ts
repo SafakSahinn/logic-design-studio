@@ -14,6 +14,11 @@ export interface Rv32imTargetOptions {
   exited?: () => number | null;
   /** A free run on the target's own clock (the part in a circuit) */
   freeRun?: GdbFreeRun;
+  /**
+   * Maps a debugger address to a bus address (null: not mapped). Without it memory is the bus itself; the OS
+   * machine's Linux mode gives the current address space's (Sv32 through satp) translation
+   */
+  translate?: (address: number) => number | null;
 }
 
 const LOADS: Record<string, number> = { lb: 1, lbu: 1, lh: 2, lhu: 2, lw: 4 };
@@ -69,7 +74,9 @@ export class Rv32imGdbTarget implements GdbTarget {
   }
 
   private byte(address: number, write: boolean, data = 0): number | null {
-    const t = new SocTransaction(write ? WRITE_TRANSACTION : READ_TRANSACTION, address >>> 0, data & 0xff, BYTE_ACCESS, 'gdb');
+    const pa = this.opts.translate ? this.opts.translate(address >>> 0) : address >>> 0;
+    if (pa === null) return null;
+    const t = new SocTransaction(write ? WRITE_TRANSACTION : READ_TRANSACTION, pa >>> 0, data & 0xff, BYTE_ACCESS, 'gdb');
     t.hidden = true;
     try {
       this.opts.transact(t);
