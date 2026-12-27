@@ -233,7 +233,11 @@ handler:
     const start = reset(tc.components, tc.wires);
     const t = findDebugTarget(start.components);
     const levels = (r: ClockRunner, n: number) => {
-      for (let k = 0; k < n; ) if (r.tick().levelChanged) (r.run(), k++);
+      for (let k = 0; k < n; ) {
+        if (!r.tick().levelChanged) continue;
+        r.run();
+        k++;
+      }
     };
     const state = (cs: readonly C[]) => `pc ${hex(probeWord(cs, t.pc))} cycles ${probeWord(cs, { id: t.cycles!, idx: 0 })} a0 ${readSnapshot(cs, t).regs[10]}`;
     // N odd: the hand-out is at the clock's high level, so the next level is the falling edge (the PC stays)

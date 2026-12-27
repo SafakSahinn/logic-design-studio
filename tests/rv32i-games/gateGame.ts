@@ -11,7 +11,6 @@ import { rv32iSample } from '../../src/rv32iProgram/samples';
 import { rv32iGame } from '../../src/presets/rv32i/game';
 import { RV32I_GATE_GAME_PRESET_ID, rv32iGateGame } from '../../src/presets/rv32i/gateTemplate';
 import { withProgramImage } from '../../src/presets/rv32i/programImage';
-import { GATE_GAME_IMAGE } from '../../src/presets/rv32i/gateGameImage';
 import type { PeriphImage } from '../../src/presets/rv32i/periphImages';
 import { RV32I_GATE_IC_IDS } from '../../src/presets/rv32i/gates';
 import type { BrickContext } from './brick';

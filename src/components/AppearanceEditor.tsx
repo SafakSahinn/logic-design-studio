@@ -705,10 +705,10 @@ export default function AppearanceEditor({ def, dark, onSave, onClose }: Appeara
           <span className={`w-px h-5 mx-1 ${dark ? 'bg-slate-700' : 'bg-slate-200'}`} />
           {(
             [
-              ['top', tp('appearance.order.top'), <ChevronsUp className="w-4 h-4" />],
-              ['up', tp('appearance.order.up'), <ArrowUp className="w-4 h-4" />],
-              ['down', tp('appearance.order.down'), <ArrowDown className="w-4 h-4" />],
-              ['bottom', tp('appearance.order.bottom'), <ChevronsDown className="w-4 h-4" />],
+              ['top', tp('appearance.order.top'), <ChevronsUp key="top" className="w-4 h-4" />],
+              ['up', tp('appearance.order.up'), <ArrowUp key="up" className="w-4 h-4" />],
+              ['down', tp('appearance.order.down'), <ArrowDown key="down" className="w-4 h-4" />],
+              ['bottom', tp('appearance.order.bottom'), <ChevronsDown key="bottom" className="w-4 h-4" />],
             ] as const
           ).map(([how, title, icon]) => (
             <button

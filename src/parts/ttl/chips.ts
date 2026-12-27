@@ -920,7 +920,7 @@ const CHIPS: TtlChip[] = [
     const p = pal(l2, [0xf]);
     const gg = pal(l2, [0x80, 0x48, 0x2c, 0x1e]);
     const co = !pal(l2, [0x20f]) || !gg;
-    const f = [0, 1, 2, 3].map((i) => x[i] !== y[i] !== z[i]);
+    const f = [0, 1, 2, 3].map((i) => (x[i] !== y[i]) !== z[i]);
     s(15, lvlOf(p));
     s(17, lvlOf(gg));
     s(16, lvlOf(co));
