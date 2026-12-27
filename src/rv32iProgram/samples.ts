@@ -2,7 +2,8 @@
 // RV32I Game Console (Bricks in C++), two programs of the 3D graphics chip, one of the expansion bus example and one
 // for each built-in chip attached through the expansion bus (UART, VGA text, tile and sprite) and one for all three,
 // a cooperative mini RTOS on the UART, for the privileged template a timer interrupt and the traps, and for it with
-// the UART a preemptive scheduler and FreeRTOS. A sample replaces the program's files
+// the UART a preemptive scheduler and FreeRTOS, and for the template with the ROM data port constant tables in the
+// ROM. A sample replaces the program's files
 // (ProgramDialog asks first); `preset` is the circuit it needs (the game console has all of the template's I/O too,
 // so every plain-RV32I sample runs there), `target` the build target when it is not the default.
 import type { Rv32iProgram } from './model';
@@ -18,6 +19,7 @@ import { MINI_RTOS_C } from './samples/miniRtos';
 import { PREEMPTIVE_RTOS_C } from './samples/preemptiveRtos';
 import { FREERTOS_DEMO_C } from './samples/freertosDemo';
 import { TIMER_IRQ_C, TRAPS_C } from './samples/priv';
+import { ROM_TABLES_C } from './samples/romTables';
 import { VGA_TEXT_C } from './samples/vgaText';
 import { TILE_SPRITE_C } from './samples/tileSprite';
 import { ALL_CHIPS_C } from './samples/allChips';
@@ -38,6 +40,7 @@ export type Rv32iSamplePreset =
   | 'rv32i_color_blocks'
   | 'rv32i_priv'
   | 'rv32i_priv_uart'
+  | 'rv32i_rom'
   | `rv32i_brick_${number}`;
 
 export interface Rv32iSample {
@@ -82,6 +85,7 @@ export function samplePresetKeys(s: Rv32iSample): { loaded: string; mark: string
   if (s.preset === 'rv32i_color_blocks') return { loaded: 'samples.loadedColorBlocks', mark: 'samples.colorBlocksMark' };
   if (s.preset === 'rv32i_priv') return { loaded: 'samples.loadedPriv', mark: 'samples.privMark' };
   if (s.preset === 'rv32i_priv_uart') return { loaded: 'samples.loadedPrivUart', mark: 'samples.privUartMark' };
+  if (s.preset === 'rv32i_rom') return { loaded: 'samples.loadedRom', mark: 'samples.romMark' };
   if (s.preset.startsWith('rv32i_brick_')) return { loaded: 'samples.loadedBrick', mark: 'samples.brickMark' };
   return { loaded: 'samples.loaded', mark: '' };
 }
@@ -105,6 +109,8 @@ export const RV32I_SAMPLES: readonly Rv32iSample[] = [
   // with the UART: a preemptive scheduler (toolchain/rv32i/lds_preempt.h) and FreeRTOS
   sample('preemptiveRtos', 'rv32i_priv_uart', PREEMPTIVE_RTOS_C, 'main.c', 't'),
   sample('freertos', 'rv32i_priv_uart', FREERTOS_DEMO_C, 'main.c', 't-freertos'),
+  // the template with the ROM data port: constant tables kept in the ROM
+  sample('romTables', 'rv32i_rom', ROM_TABLES_C, 'main.c', 't-rom'),
   sample('vgaText', 'rv32i_vga_text', VGA_TEXT_C),
   sample('tileSprite', 'rv32i_tilesprite', TILE_SPRITE_C),
   sample('allChips', 'rv32i_all_chips', ALL_CHIPS_C),

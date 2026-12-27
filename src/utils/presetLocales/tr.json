@@ -643,6 +643,16 @@
       "description": "Yerleşik UART'ın ve bir Terminal'in, RV32I + UART Terminal'deki gibi genişleme yolu üzerinden bağlandığı ayrıcalıklı RV32I şablonu (RV32I + CSR / Kesmeler: CSR'ler, tuzaklar, kesmeler, 0xF000_0020'deki makine zamanlayıcısı ve IRQ anahtarı): yuva 0 (0xF000_1000), +0 DATA, +4 STATUS. ROM'da \"Seri Terminal\" örneği derlenmiş olarak durur; ayrıcalıklı işlemcide değişmeden çalışır. Tuzak işleyicili kendi programını C / C++ program penceresinden yükle ya da bir alma kesmesi için IRQ anahtarının yerine UART'ın RXAV çıkışından bir tel çek (DATA'yı okumak onu siler).",
       "labels": {}
     },
+    "rv32i_rom": {
+      "name": "RV32I + ROM Veri Kapısı",
+      "description": "ROM veri kapısı seçenekli RV32I işlemci şablonu (docs/design/lds-m-profile.md bölüm 7): IMEM iki okuma kapılı bir bellektir (iki yazma izni de 0'a bağlı), kapı 0 komutu getirir, kapı 1'i veri yolu okur. Bir IC daha, ROMP, 0x0xxx_xxxx'ten yapılan bir yüklemeyi (LB, LH, LW, LBU, LHU) ROM'a yönlendirir; böylece sabit tablolar ve metinler ROM'da kalabilir, RAM'i yalnız değişkenler kullanır; oraya yazma yok sayılır. Derleme hedefi t-rom .rodata'yı ROM'a bağlar; \"ROM tabloları\" örneğini dene. Program yüklenmemişken şablonun tanıtım programını çalıştırır.",
+      "labels": {}
+    },
+    "rv32i_priv_uart_rom": {
+      "name": "RV32I + CSR / Kesmeler + UART Terminal + ROM Veri Kapısı",
+      "description": "ROM veri kapısı seçenekli RV32I + CSR / Kesmeler + UART Terminal: ROM bölgesinden yüklemeler IMEM'in ikinci kapısını okur (ROMP), oraya yazma bir yazma erişim hatasıdır, mcause 7 (TRAP ile geri kalanın arasındaki AFAULT; mtvec = 0 iken işlemci yazma komutunda durur). Açılışta verisini ROM'dan kopyalayan bir görüntü burada çalışır: Zephyr'in lds_t kartı (zephyr/boards/lds/lds_t) bu devredir. ROM'da \"Seri Terminal\" örneği derlenmiş olarak durur.",
+      "labels": {}
+    },
     "rv32i_brick_1": {
       "name": "Tuğla Oyunu 1/6: İşlemci ve Bellek",
       "description": "Klasik el tipi tuğla oyununu sıfırdan kurmanın 1. adımı. RV32I işlemci IC'si, 64 KB program ROM'u (IMEM) ve 64 KB veri RAM'i (DMEM, 0x1000_0000). Adres bitleri 31:28 üzerindeki 4'ten 16'ya kod çözücü bölgeyi seçer: çıkış 1 RAM, çıkış 15 G/Ç (0xF000_0000). G/Ç bölgesine yapılan her yazma, 10 noktalık bir satırda görünen tek bir 10 bitlik yazmacı yazar. Cihaz saati kendi 5 kHz hızında çalışır. ROM, \"Tuğla 1: LED Satırı\" örneğinin derlenmiş halini zaten taşıyor; okumak ya da değiştirmek için C / C++ program penceresinde açın. Kılavuz: docs/brick-game.tr.md.",

@@ -36,6 +36,11 @@
       "runtime": ["crt0.S", "lds-rt.c", "freertos/tasks.c", "freertos/queue.c", "freertos/list.c", "freertos/timers.c", "freertos/portable/MemMang/heap_4.c", "freertos/portable/GCC/RISC-V/port.c", "freertos/portable/GCC/RISC-V/portASM.S", "freertos/lds/lds_freertos.c"],
       "includes": ["freertos/lds", "freertos/include", "freertos/portable/GCC/RISC-V", "freertos/portable/GCC/RISC-V/chip_specific_extensions/RISCV_MTIME_CLINT_no_extensions"]
     },
+    "t-rom": {
+      "comment": "Profile T with the template's ROM data port option (docs/design/lds-m-profile.md section 7): RV32I + Zicsr + Zifencei, .rodata and the constructor list in the ROM (lds-rom.ld), so constant tables do not take RAM. The template with the option (RV32I + ROM Data Port, plain or privileged) and the fast core (profile T); not the template without it",
+      "flags": ["-march=rv32i_zicsr_zifencei"],
+      "linkerScript": "lds-rom.ld"
+    },
     "v": {
       "comment": "Profile V (QEMU virt-like, the OS machine): RV32IMA + Zicsr + Zifencei, everything in RAM at 0x8000_0000 (lds-v.ld, 1 MB, the stack at its top), crt0-v.S (M-mode: mtvec, .bss, exit through the test finisher at 0x0010_0000). The devices are profile V's (16550 UART at 0x1000_0000), not lds.h's",
       "flags": ["-march=rv32ima_zicsr_zifencei"],

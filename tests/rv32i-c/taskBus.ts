@@ -5,7 +5,7 @@
 // 10 * div cycles on the line both ways, the TX FIFO holds `depth` bytes, as the preset's UART does.
 import { WRITE_TRANSACTION, type SocTransaction } from '../../src/soc/bus/transaction';
 import { RV32I_EXPANSION, RV32I_MMIO, RV32I_MMIO_BASE, RV32I_UART } from '../../src/presets/rv32i/memoryMap';
-import { RefBus } from '../rv32i/refBus';
+import { RefBus, type RefRomDataPort } from '../rv32i/refBus';
 
 const UART_RXAV = 1;
 const UART_TXRDY = 2;

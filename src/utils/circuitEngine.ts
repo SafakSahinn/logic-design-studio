@@ -68,6 +68,7 @@ import { rv32iTileSpriteConsole } from '../presets/rv32i/tileSpriteConsole';
 import { rv32iAllChipsConsole } from '../presets/rv32i/allChipsConsole';
 import { rv32iPrivTemplate } from '../presets/rv32i/privTemplate';
 import { rv32iPrivUartConsole } from '../presets/rv32i/privUartConsole';
+import { rv32iPrivUartRomConsole, rv32iRomTemplate } from '../presets/rv32i/romPortPresets';
 import { PERIPH_IMAGES } from '../presets/rv32i/periphImages';
 import { withProgramImage } from '../presets/rv32i/programImage';
 import { rv32iBrick } from '../presets/rv32i/brick';
@@ -3796,6 +3797,10 @@ export const rawCircuitPresets = (): RawPreset[] => [
   // and an IRQ input; alone with its demo, and with the UART Terminal running the serial sample
   { id: 'rv32i_priv', category: 'processor', ...rv32iPrivTemplate() },
   { id: 'rv32i_priv_uart', category: 'processor', timing: 'fast', ...withProgramImage(rv32iPrivUartConsole(), PERIPH_IMAGES.serial) },
+  // the ROM data port option (loads read the ROM too): the plain template with it, and the privileged one with the
+  // UART Terminal (Zephyr's lds_t board)
+  { id: 'rv32i_rom', category: 'processor', ...rv32iRomTemplate() },
+  { id: 'rv32i_priv_uart_rom', category: 'processor', timing: 'fast', ...withProgramImage(rv32iPrivUartRomConsole(), PERIPH_IMAGES.serial) },
   // The Brick Game device, built in six steps (a classic monochrome handheld: 10 x 20 dot field, digits, buttons)
   ...Array.from({ length: BRICK_STEPS }, (_, i) => ({ id: brickPresetId(i + 1), category: 'processor' as const, timing: 'fast' as const, ...rv32iBrick(i + 1, undefined, undefined, BRICK_IMAGES[i]) })),
   // A colour falling-blocks game on the tile and sprite chip of the game console, at its own 5 kHz clock
