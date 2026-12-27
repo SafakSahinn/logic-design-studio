@@ -302,7 +302,7 @@ import { SimWorkerSession, noteInputRun, savedLists, simWorkerAvailable } from '
 import { layWireGeometry, placeMovedParts } from '../utils/dragPlacement';
 import { PreferencesDialog } from '../preferences/ui/PreferencesDialog';
 import type { IsaModel } from '../isa';
-import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iImageResult } from '../rv32iProgram/load';
+import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, rv32iMemBytesOf, rv32iMemSizesOf, withLoadedPagesRestored, withRv32iImage, type Rv32iImageResult } from '../rv32iProgram/load';
 import { RV32I_DEBUG_NAMESPACE, findDebugTarget, findPcProbe, hasRoleEntries, imemProgram, parseBreakpoints, probeWord, serializeBreakpoints, stepInstruction, templateProfiler, watchPc, withDebugRole, type BreakWatch, type DebugRole } from '../rv32iDebug';
 import { TraceDialog } from '../trace/ui/TraceDialog';
 import { setCanvasGdbHost } from '../rv32iDebug/gdb';
@@ -875,7 +875,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   rv32iProfiler.setMemory(rv32iImem);
   // (one object per loaded program: the Profile window starts afresh on a new one)
   const rv32iSymbols = rv32iImem?.state.programSymbols;
-  const rv32iProfileProgram = useMemo(() => imemProgram(rv32iSymbols), [rv32iSymbols]);
+  const rv32iImemBytes = rv32iImem ? rv32iMemBytesOf(rv32iImem) : undefined;
+  const rv32iProfileProgram = useMemo(() => imemProgram(rv32iSymbols, rv32iImemBytes), [rv32iSymbols, rv32iImemBytes]);
   // What the run loop watches: the PC and the breakpoints (null without breakpoints or the profiler, so the loop reads
   // nothing), the PC its last run left, and what a hit does
   const rv32iPcProbe = useMemo(() => (rv32iBreakpoints.size || rv32iProfiling ? findPcProbe(components) : null), [components, rv32iBreakpoints, rv32iProfiling]);
@@ -2363,9 +2364,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Loads an ELF into the canvas's RV32I template (C-4b): the program goes into its ROM and RAM, then RESET is
   // pressed and released, which also puts the processor, its registers, the TTY and the counters back
   const handleLoadRv32iElf = (elf: Uint8Array): Rv32iImageResult => {
-    const r = rv32iImageFromElf(elf);
-    if (!r.ok) return r;
     const found = findRv32iTemplate(components);
+    // (a program for a template of another size says so: outside its ROM / RAM)
+    const r = rv32iImageFromElf(elf, 'code' in found ? undefined : rv32iMemSizesOf(components));
+    if (!r.ok) return r;
     if ('code' in found) return { ok: false, problem: found };
     recordHistory();
     setComponents((prev) => {

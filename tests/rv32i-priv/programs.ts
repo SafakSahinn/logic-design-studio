@@ -13,8 +13,10 @@ import '../fast-diff/det';
 // The ROM data port option (src/presets/rv32i/romPort.ts): its cases run on the variant built with it, against the
 // reference bus with the same option (stores to the ROM fault: mcause 7), and some of the other cases run there too.
 // RV32I_PRIV_GATES=1: the same on the gate-level presets (gatePrivTemplate.ts, docs/design/v4-gate-priv.md: no RTL
-// unit left, flat on the kernel), against the v3 gate template for the speed; tests/v4-gate-priv runs it so. The ROM data port's
-// ICs have no gate-level twins, so its cases run only on the RTL variant.
+// unit left, flat on the kernel), against the v3 gate template for the speed; tests/v4-gate-priv runs it so. The ROM
+// data port's cases run there too, on the gate-level variant with the option (ROMP and AFAULT's twins, gates/romPort.ts).
+// The variant with the ROM data port is built as its preset has it, with the 128 KB ROM (romKb; rom-128k-fault: code,
+// a table and a faulting store above 64 KB).
 import type { CircuitComponentInstance } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
 import { createClockRunner, setKernelRuns, simulateCircuit } from '../../src/utils/circuitEngine';
@@ -34,6 +36,7 @@ import { RV32I_PRIV_DEMO_SOURCE, RV32I_PRIV_DEMO_WORDS } from '../../src/presets
 import { RV32I_RAM_BASE } from '../../src/presets/rv32i/memoryMap';
 import { rv32iGatePrivTemplate, rv32iGatePrivUartConsole } from '../../src/presets/rv32i/gatePrivTemplate';
 import { rv32iGateTemplate } from '../../src/presets/rv32i/gateTemplate';
+import { RV32I_ROM_PORT_PRESET_ROM_KB } from '../../src/presets/rv32i/romPortPresets';
 
 const GATES = process.env.RV32I_PRIV_GATES === '1';
 const privTemplate = GATES ? rv32iGatePrivTemplate : rv32iPrivTemplate;
@@ -96,7 +99,7 @@ interface Program {
 function build(name: string, source: string): Program {
   const r = assemble(source, rv32imAssembler);
   if (!r.ok || !r.image) throw new Error(`${name}: ${JSON.stringify(r.diagnostics.slice(0, 3))}`);
-  const rom = new Uint8Array(64 * 1024);
+  const rom = new Uint8Array(128 * 1024);
   const ram = new Uint8Array(RAM_BYTES);
   for (const ch of r.image.chunks) {
     if (ch.address >>> 28 === RV32I_RAM_BASE >>> 28) ram.set(ch.data, ch.address - RV32I_RAM_BASE);
@@ -657,7 +660,31 @@ table:
   .word 0x11223344, 0x55667788
 `;
 
+// The 128 KB ROM: code above 64 KB reads its table there (a 64 KB ROM would read the code at the alias), then a store
+// to the ROM there while mtvec = 0 halts with the PC on the store
+const ROM_128K_FAULT = `
+_start:
+  li t0, 0x18000
+  jr t0
+  .org 0x18000
+high:
+  la s1, table
+  lw s2, 0(s1)
+  lhu s4, 6(s1)
+bad:
+  sw s2, 8(s1)
+  li s3, 1
+table:
+  .word 0x2468ace0, 0x13579bdf
+`;
+
 const cases: Case[] = [
+  {
+    name: 'rom-128k-fault',
+    source: ROM_128K_FAULT,
+    romDataPort: true,
+    expect: (r, p) => [...regsAre(r, { s2: 0x2468ace0, s4: 0x1357, s3: 0 }), ...halts(r, p.sym('bad')), ...haltIs(r, { cause: 'storeFault', pc: p.sym('bad') })],
+  },
   {
     name: 'rom-data',
     source: ROM_DATA,
@@ -815,7 +842,7 @@ function runCase(c: Case, template: (rom: number[], ram: number[]) => Rv32iTempl
   const missing = (c.needs ?? []).filter((n) => !coreHas[n]);
   const lock = forceLockstep || missing.length === 0;
   const ignore = new Set((c.lockIgnore ?? []).map((n) => R[n]));
-  const bus = new RefBus(p.rom, p.ram, romPort ? 'fault' : null);
+  const bus = new RefBus(p.rom, p.ram, romPort ? 'fault' : null, romPort ? RV32I_ROM_PORT_PRESET_ROM_KB << 10 : undefined);
   const core = new Rv32imCore(bus);
   core.toggleRun();
 
@@ -910,14 +937,15 @@ if (JSON.stringify(demo.romWords) !== JSON.stringify([...RV32I_PRIV_DEMO_WORDS])
 }
 
 const only = process.env.RV32I_PRIV_ONLY;
-const withRomPort = (rom: number[], ram: number[]) => buildRv32iPrivTemplate(rom, ram, undefined, { romDataPort: true });
+const romPortOptions = { romDataPort: true, romKb: RV32I_ROM_PORT_PRESET_ROM_KB } as const;
+const withRomPort = (rom: number[], ram: number[]) => (GATES ? rv32iGatePrivTemplate(rom, ram, romPortOptions) : buildRv32iPrivTemplate(rom, ram, undefined, romPortOptions));
 for (const c of cases) {
   if (only && !c.name.startsWith(only)) continue;
-  if (c.romDataPort) { if (!GATES) runCase(c, withRomPort, c.name, true); }
+  if (c.romDataPort) runCase(c, withRomPort, c.name, true);
   else runCase(c, (rom, ram) => privTemplate(rom, ram));
 }
 // the variant with the ROM data port runs the other programs as before: some of them on it
-if (!only && !GATES) for (const c of cases.filter((x) => ['exceptions', 'timer', 'irq', 'nested', 'demo'].includes(x.name))) runCase(c, withRomPort, `${c.name} (ROM port)`, true);
+if (!only) for (const c of cases.filter((x) => (GATES ? ['exceptions', 'irq'] : ['exceptions', 'timer', 'irq', 'nested', 'demo']).includes(x.name))) runCase(c, withRomPort, `${c.name} (ROM port)`, true);
 // the UART variant runs the same CPU: two of the programs on it
 if (!only) for (const c of cases.filter((x) => x.name === 'irq' || x.name === 'exceptions')) runCase(c, (rom, ram) => privUartConsole(rom, ram), `${c.name} (UART)`);
 

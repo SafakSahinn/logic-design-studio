@@ -22,13 +22,15 @@ import { gatePdec } from './pdec';
 import { gatePpcu } from './ppcu';
 import { gateTimer } from './timer';
 import { gateTrap } from './trap';
+import { gateAfault, gateRomp } from './romPort';
+import type { Rv32iRomPortUnits } from '../romPort';
 import { reverse32, shiftStage, shifter32, zeroShiftStage } from './shifter';
 
 export { RV32I_GATE_IC_IDS } from './alu';
-export { RV32I_PRIV_GATE_IC_IDS } from './privIds';
+export { RV32I_PRIV_GATE_IC_IDS, RV32I_ROM_PORT_GATE_IC_IDS } from './privIds';
 export { gateIcId, gateIcsUnder, gateLibrary } from './lib';
 export { gateAlu, gateBru, gateBus, gateDec, gateImm, gateLsu, gatePcu, gateRegs };
-export { gateCsr, gatePdec, gatePpcu, gateTimer, gateTrap };
+export { gateCsr, gatePdec, gatePpcu, gateTimer, gateTrap, gateAfault, gateRomp };
 export { mux2x32, mux4x32 };
 
 /** The names of the eight unit ICs */
@@ -93,7 +95,15 @@ export function rv32iPrivGateUnits(): Record<Rv32iPrivUnitName, CustomSubcircuit
   return { pdec: gatePdec(), trap: gateTrap(), csr: gateCsr(), ppcu: gatePpcu(), timer: gateTimer() };
 }
 
-/** The gate library with the privileged variant's units and blocks (docs/design/v4-gate-priv.md); each IC after the ICs it holds */
+/** The gate-level twins of the ROM data port's ICs (romPort.ts: the same ports): ROMP and AFAULT */
+export function rv32iRomPortGateUnits(): Rv32iRomPortUnits {
+  return { romp: gateRomp(), afault: gateAfault() };
+}
+
+/**
+ * The gate library with the privileged variant's units and blocks and the ROM data port's twins
+ * (docs/design/v4-gate-priv.md); each IC after the ICs it holds
+ */
 export function allPrivGateIcs(): CustomSubcircuit[] {
-  return gateIcsUnder([...allGateIcs(), ...Object.values(rv32iPrivGateUnits())]);
+  return gateIcsUnder([...allGateIcs(), ...Object.values(rv32iPrivGateUnits()), ...Object.values(rv32iRomPortGateUnits())]);
 }

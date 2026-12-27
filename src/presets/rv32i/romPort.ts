@@ -5,15 +5,16 @@
 //
 // What the option changes on the template (template.ts, privTemplate.ts):
 //   - IMEM becomes a dual-port memory part (the dual-port RAM) whose write enables are tied to 0, so it is a ROM with
-//     two read ports: port 0 fetches at PC[15:2] as before, port 1 reads the data word at address bits 15:2;
-//   - ROMP, a new unit IC, selects the ROM for a load from 0x0xxx_xxxx (address bits 31:28 = 0; the 64 KB repeat
-//     over the region as the RAM's do over theirs), so LB / LH / LW / LBU / LHU read the ROM through the LSU as they
-//     read the RAM;
+//     two read ports: port 0 fetches at PC[15:2] as before, port 1 reads the data word at address bits 15:2 (with
+//     the 128 KB ROM option, romKb, both read bits 16:2);
+//   - ROMP, a new unit IC, selects the ROM for a load from 0x0xxx_xxxx (address bits 31:28 = 0; the ROM repeats
+//     over the region as the RAM's 64 KB do over theirs), so LB / LH / LW / LBU / LHU read the ROM through the LSU as
+//     they read the RAM;
 //   - a store to the ROM region: on the plain template it is ignored (BUS gives it no write enable, as before); on the
 //     privileged variant it is a store access fault, mcause 7, through AFAULT, a new unit IC between TRAP and the
 //     rest (TRAP's own ports and behaviour are unchanged): the store writes nothing, the trap goes to mtvec, or with
 //     mtvec = 0 the core halts with the PC on the store. mtval reads 0, as for every T-circuit trap.
-// The existing unit ICs keep their ports and their behaviour.
+// The existing unit ICs keep their ports and their behaviour. Their gate-level twins are in gates/romPort.ts.
 import type { CircuitComponentInstance, CustomSubcircuit } from '../../types/circuit';
 import { configureArith, configureRam } from '../../utils/circuitEngine';
 import { Sheet, type Pin } from './sheet';
@@ -93,10 +94,13 @@ function afault(): CustomSubcircuit {
   );
 }
 
-let built: Record<keyof typeof RV32I_ROM_PORT_IC_IDS, CustomSubcircuit> | null = null;
+/** The option's two unit ICs by name */
+export type Rv32iRomPortUnits = Record<keyof typeof RV32I_ROM_PORT_IC_IDS, CustomSubcircuit>;
+
+let built: Rv32iRomPortUnits | null = null;
 
 /** The option's two unit ICs (built once) */
-export function rv32iRomPortUnits(): Record<keyof typeof RV32I_ROM_PORT_IC_IDS, CustomSubcircuit> {
+export function rv32iRomPortUnits(): Rv32iRomPortUnits {
   built ??= { romp: romp(), afault: afault() };
   return built;
 }

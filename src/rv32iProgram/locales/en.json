@@ -66,7 +66,7 @@
       "t-m": "Profile T with the M extension (hardware multiply and divide): the fast core (RV32IM part) only",
       "t-freertos": "Profile T with FreeRTOS-Kernel built into the program (FreeRTOS.h, task.h, queue.h, semphr.h, timers.h); the privileged template and the fast core",
       "t-m-freertos": "FreeRTOS with the M extension: the fast core only",
-      "t-rom": "Profile T with the constant data (.rodata: const tables, string literals) in the ROM instead of the RAM; needs the template with the ROM data port (RV32I + ROM Data Port) or the fast core",
+      "t-rom": "Profile T with the constant data (.rodata: const tables, string literals) in the ROM instead of the RAM; links for a 128 KB ROM; needs the template with the ROM data port (RV32I + ROM Data Port, whose ROM is 128 KB) or the fast core (a 128 KB ROM for a program past 64 KB)",
       "v": "LDS profile V (QEMU virt-like) for the OS machine: RV32IMA, linked in RAM at 0x8000_0000, 16550 UART at 0x1000_0000, exit through the test finisher"
     },
     "running": "Compiling…",

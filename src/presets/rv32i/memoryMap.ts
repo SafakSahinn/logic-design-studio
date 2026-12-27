@@ -5,6 +5,16 @@ export const RV32I_RAM_BASE = 0x1000_0000;
 export const RV32I_MMIO_BASE = 0xf000_0000;
 /** Word address bits of the ROM and the RAM: 2^14 words = 64 KB each */
 export const RV32I_MEM_ADDR_BITS = 14;
+/**
+ * The template's ROM size option (template.ts, privTemplate.ts: romKb): 64 KB, the default (RV32I_MEM_ADDR_BITS), or
+ * 128 KB, a word address of 15 bits (PC[16:2]); the RAM stays 64 KB. The ROM data port presets (romPortPresets.ts)
+ * have 128 KB, so build target t-rom (toolchain/rv32i/lds-rom.ld) and Zephyr's lds_t/lds_t/rom128 board link for it.
+ * The ROM repeats over its region at its own size (the data port reads it so too).
+ */
+export type Rv32iRomKb = 64 | 128;
+export const RV32I_ROM_KB_OPTIONS: readonly Rv32iRomKb[] = [64, 128];
+/** Word address bits of a ROM of `kb` KB: 14 for 64 KB, 15 for 128 KB */
+export const rv32iRomAddrBits = (kb: Rv32iRomKb = 64): number => Math.log2(kb * 256);
 export const RV32I_MMIO = { OUT: 0x0, TTY: 0x4, SWITCHES: 0x8, CYCLES: 0xc, EXIT: 0x10 } as const;
 /**
  * The built-in MMIO register number is address bits 6:2 (BUS's MMIOREG): 32 word registers at 0xF000_0000 + 4 * n,

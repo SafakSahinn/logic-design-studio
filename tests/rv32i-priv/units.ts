@@ -15,7 +15,7 @@ import { KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { AMO_FUNCT5, decode } from '../../src/soc/rv32im/isa';
 import { PRIV_CSR, PRIV_MISA, rv32iPrivUnits } from '../../src/presets/rv32i/privUnits';
 import { rv32iRomPortUnits, RV32I_STORE_ACCESS_FAULT } from '../../src/presets/rv32i/romPort';
-import { allPrivGateIcs, rv32iPrivGateUnits } from '../../src/presets/rv32i/gates';
+import { allPrivGateIcs, rv32iPrivGateUnits, rv32iRomPortGateUnits } from '../../src/presets/rv32i/gates';
 
 type C = CircuitComponentInstance;
 setKernelRuns(false);
@@ -436,7 +436,8 @@ check('TIMER', units.timer, (b, f) => {
 
 // ---- the ROM data port's ICs ----
 
-const romPort = rv32iRomPortUnits();
+// (RV32I_PRIV_GATES=1: their gate-level twins, gates/romPort.ts)
+const romPort = GATES ? rv32iRomPortGateUnits() : rv32iRomPortUnits();
 
 check('ROMP', romPort.romp, (b, f) => {
   for (let k = 0; k < VECTORS; k++) {

@@ -7,15 +7,23 @@
 // beside the live ones (state.loadedPages), and the template's RESET button puts them back, so a run that changed
 // the RAM starts again from the program as it was loaded.
 import type { CircuitComponentInstance } from '../types/circuit';
-import { MEM_PAGE_SIZE } from '../parts/shared/ram';
+import { getRamConfig, MEM_PAGE_SIZE } from '../parts/shared/ram';
 import { EM_RISCV, ElfError, readElf } from '../soc/elf/reader';
 import { programFromElf, type ProgramImage, type ProgramSymbol } from '../soc/program';
 import { RV32I_LABELS, RV32I_MEM_ADDR_BITS, RV32I_RAM_BASE, RV32I_ROM_BASE } from '../presets/rv32i/memoryMap';
 
 type Pages = Record<string, number[]>;
 
-/** Bytes of the ROM and of the RAM */
+/** Bytes of the ROM and of the RAM (the template's default; its romKb option makes the ROM 128 KB) */
 export const RV32I_MEM_BYTES = 4 << RV32I_MEM_ADDR_BITS;
+
+/** Bytes of the template's ROM and RAM a program may fill */
+export interface Rv32iMemSizes {
+  rom: number;
+  ram: number;
+}
+
+const DEFAULT_SIZES: Rv32iMemSizes = { rom: RV32I_MEM_BYTES, ram: RV32I_MEM_BYTES };
 
 export interface Rv32iMemoryImage {
   rom: Pages;
@@ -41,8 +49,11 @@ export type Rv32iImageResult = { ok: true; image: Rv32iMemoryImage } | { ok: fal
 
 export const hex32 = (v: number): string => `0x${(v >>> 0).toString(16).padStart(8, '0')}`;
 
-/** The ROM and RAM contents of a program; every byte must fall in one of the two and the entry must be the reset PC */
-export function rv32iImage(program: ProgramImage): Rv32iImageResult {
+/**
+ * The ROM and RAM contents of a program; every byte must fall in one of the two (of `sizes`, the template's on the
+ * canvas: rv32iMemSizesOf) and the entry must be the reset PC
+ */
+export function rv32iImage(program: ProgramImage, sizes: Rv32iMemSizes = DEFAULT_SIZES): Rv32iImageResult {
   const rom: Pages = {};
   const ram: Pages = {};
   let romBytes = 0;
@@ -60,8 +71,8 @@ export function rv32iImage(program: ProgramImage): Rv32iImageResult {
     if (total === 0) continue;
     const start = c.address >>> 0;
     const end = start + total - 1;
-    const inRom = start >= RV32I_ROM_BASE && end < RV32I_ROM_BASE + RV32I_MEM_BYTES;
-    const inRam = start >= RV32I_RAM_BASE && end < RV32I_RAM_BASE + RV32I_MEM_BYTES;
+    const inRom = start >= RV32I_ROM_BASE && end < RV32I_ROM_BASE + sizes.rom;
+    const inRam = start >= RV32I_RAM_BASE && end < RV32I_RAM_BASE + sizes.ram;
     if (!inRom && !inRam) return { ok: false, problem: { code: 'outside', params: { start: hex32(start), end: hex32(end) } } };
     const pages = inRom ? rom : ram;
     const base = inRom ? RV32I_ROM_BASE : RV32I_RAM_BASE;
@@ -75,9 +86,9 @@ export function rv32iImage(program: ProgramImage): Rv32iImageResult {
 }
 
 /** The ROM and RAM contents of an RV32I ELF executable */
-export function rv32iImageFromElf(bytes: Uint8Array): Rv32iImageResult {
+export function rv32iImageFromElf(bytes: Uint8Array, sizes: Rv32iMemSizes = DEFAULT_SIZES): Rv32iImageResult {
   try {
-    return rv32iImage(programFromElf(readElf(bytes, { machine: EM_RISCV, littleEndian: true })));
+    return rv32iImage(programFromElf(readElf(bytes, { machine: EM_RISCV, littleEndian: true })), sizes);
   } catch (e) {
     if (e instanceof ElfError) return { ok: false, problem: { code: 'elf', elf: e } };
     throw e;
@@ -100,6 +111,15 @@ export function findRv32iTemplate(components: readonly C[]): { rom: C; ram: C; r
   if (roms.length === 0 || rams.length === 0) return { code: 'noTemplate' };
   if (roms.length > 1 || rams.length > 1) return { code: 'manyTemplates' };
   return { rom: roms[0], ram: rams[0], reset: components.find(isRv32iReset) ?? null };
+}
+
+/** Bytes of a memory part of the template, by its address width (the ROM 64 or 128 KB, the RAM 64 KB) */
+export const rv32iMemBytesOf = (c: C | undefined): number => (c ? 4 << getRamConfig(c).addrWidth : RV32I_MEM_BYTES);
+
+/** The sizes of the ROM and the RAM of the template on the canvas (the defaults without exactly one) */
+export function rv32iMemSizesOf(components: readonly C[]): Rv32iMemSizes {
+  const found = findRv32iTemplate(components);
+  return 'code' in found ? DEFAULT_SIZES : { rom: rv32iMemBytesOf(found.rom), ram: rv32iMemBytesOf(found.ram) };
 }
 
 /**

@@ -1174,6 +1174,26 @@
       "name": "RV32I Machine Timer (gates)",
       "description": "Gate-level machine timer, the same pins as the RTL one: MTIME is a 64-bit counter of two 32-bit counters (a register and a 32-bit incrementer of half adders each) counting clock cycles while RUN = 1; MTIMECMP is two 32-bit registers written by WCMPL / WCMPH that start and RESET to all ones (they keep the word inverted); MSIP is a D flip-flop taking bit 0 of WD with WMSIP. MTIP = MTIME >= MTIMECMP: the high words compared by a subtraction (its carry out: >=) and an equality comparator, the low words by a subtraction when the high words are equal.",
       "labels": {}
+    },
+    "sub_rv32i_romp_v1": {
+      "name": "RV32I ROM Data Port Select",
+      "description": "ROM data port select (the template's ROM data port option): ROMSEL when the address is in the ROM region (bits 31:28 = 0), so a load reads the ROM's second (data) port; SFAULT when MEMW is set there (a store to the ROM).",
+      "labels": {}
+    },
+    "sub_rv32i_afault_v1": {
+      "name": "RV32I Store Access Fault",
+      "description": "Store access fault: TRAP's EXC, ECAUSE, KILL, HALT and HOLD, with a store to the ROM (SFAULT) added as an exception of cause 7 when the instruction traps for nothing else; the store is killed, and with mtvec = 0 the core halts on it. FAULT shows the fault.",
+      "labels": {}
+    },
+    "sub_rv32i_romp_gate_v1": {
+      "name": "RV32I ROM Data Port Select (gates)",
+      "description": "Gate-level ROM data port select, the same pins as the RTL one: a NOR of address bits 31:28 gives ROMSEL (the ROM region, 0x0xxx_xxxx), so a load reads the ROM's data port; an AND of it and MEMW gives SFAULT (a store to the ROM).",
+      "labels": {}
+    },
+    "sub_rv32i_afault_gate_v1": {
+      "name": "RV32I Store Access Fault (gates)",
+      "description": "Gate-level store access fault, the same pins as the RTL one: a store to the ROM (SFAULT) while TRAP takes no exception and does not halt (AND with NOT EXC, NOT HALT) is the fault; a NOR of the 32 bits of mtvec says there is no handler. OR gates add it to EXC (with a handler), KILL, HALT and HOLD (without one); the cause word is ECAUSE with bits 2:0 set (OR) and the others cleared (AND NOT) while it faults: cause 7. FAULT shows the fault.",
+      "labels": {}
     }
   }
 }

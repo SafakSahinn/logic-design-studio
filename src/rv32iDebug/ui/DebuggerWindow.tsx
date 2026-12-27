@@ -13,7 +13,8 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { BarChart3, Bug, Pause, Play, RotateCcw, StepForward, Trash2, X } from 'lucide-react';
 import type { CircuitComponentInstance } from '../../types/circuit';
-import { RV32I_RAM_BASE, RV32I_MEM_ADDR_BITS } from '../../presets/rv32i/memoryMap';
+import { RV32I_RAM_BASE } from '../../presets/rv32i/memoryMap';
+import { rv32iMemBytesOf } from '../../rv32iProgram/load';
 import { RV32I_DEBUG_NAMESPACE } from '../index';
 import { ABI_NAMES, debuggable, findDebugTarget, type DebugRole, type DebugTarget } from '../target';
 import { memWord, readSnapshot, type DebugSnapshot } from '../read';
@@ -27,7 +28,6 @@ type C = CircuitComponentInstance;
 const RUNNING_REFRESH_MS = 250;
 const LISTING_ROWS = 40;
 const MEM_ROWS = 16;
-const MEM_BYTES = 4 << RV32I_MEM_ADDR_BITS;
 
 const hex8 = (v: number | null | undefined) => (v === null || v === undefined ? '--------' : (v >>> 0).toString(16).padStart(8, '0'));
 
@@ -126,7 +126,8 @@ export function DebuggerWindow(props: DebuggerWindowProps): ReactNode {
 
   const [memText, setMemText] = useState('');
   const [memFrom, setMemFrom] = useState<number>(RV32I_RAM_BASE);
-  const memPart = memFrom >= RV32I_RAM_BASE && memFrom < RV32I_RAM_BASE + MEM_BYTES ? dmem : memFrom < MEM_BYTES ? imem : undefined;
+  // (each memory by its own size: the ROM is 64 or 128 KB)
+  const memPart = memFrom >= RV32I_RAM_BASE && memFrom < RV32I_RAM_BASE + rv32iMemBytesOf(dmem) ? dmem : memFrom < rv32iMemBytesOf(imem) ? imem : undefined;
   const memBase = memPart === dmem ? RV32I_RAM_BASE : 0;
 
   // F5: continue / pause, F10: step (not while typing in a field)

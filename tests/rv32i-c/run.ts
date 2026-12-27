@@ -4,7 +4,7 @@
 // template's memory map (tests/rv32i/refBus.ts). Each must end at EXIT with the expected code and TTY output, with
 // no data load from the ROM (the template is Harvard), and code / data within the 64 KB ROM / RAM. Target t-rom (the
 // template's ROM data port option: .rodata in the ROM) runs over the reference bus with the same option, where loads
-// from the ROM are allowed and a store there faults.
+// from the ROM are allowed and a store there faults, with its 128 KB ROM.
 // template.mjs runs them on the template circuit itself (npm run test:rv32i-c-template).
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -183,8 +183,9 @@ function compile(clang: string, file: string, opt: string, outDir: string, targe
   return { elf: new Uint8Array(readFileSync(out)), log };
 }
 
-function images(p: ProgramImage): { rom: Uint8Array; ram: Uint8Array; romBytes: number; ramBytes: number } {
-  const rom = new Uint8Array(RV32I_ROM_BYTES);
+/** The ROM and RAM images of a program, its ROM of `romSize` bytes (target t-rom: 128 KB, as the ROM data port presets) */
+function images(p: ProgramImage, romSize = RV32I_ROM_BYTES): { rom: Uint8Array; ram: Uint8Array; romBytes: number; ramBytes: number } {
+  const rom = new Uint8Array(romSize);
   const ram = new Uint8Array(RV32I_RAM_BYTES);
   let romBytes = 0;
   let ramBytes = 0;
@@ -196,7 +197,7 @@ function images(p: ProgramImage): { rom: Uint8Array; ram: Uint8Array; romBytes: 
       ram.set(ch.data, o);
       ramBytes = Math.max(ramBytes, o + end);
     } else {
-      if (ch.address + end > RV32I_ROM_BYTES) throw new Error(`ROM image past 64 KB (${ch.address + end} bytes)`);
+      if (ch.address + end > romSize) throw new Error(`ROM image past ${romSize >> 10} KB (${ch.address + end} bytes)`);
       rom.set(ch.data, ch.address);
       romBytes = Math.max(romBytes, ch.address + end);
     }
@@ -205,6 +206,8 @@ function images(p: ProgramImage): { rom: Uint8Array; ram: Uint8Array; romBytes: 
 }
 
 const MAX_INSTRUCTIONS = 20_000_000;
+/** Target t-rom's ROM (toolchain/rv32i/lds-rom.ld): 128 KB */
+const T_ROM_BYTES = 128 * 1024;
 const OPTS = (process.env.RV32I_C_OPTS ?? '-O0,-O2,-Os').split(',');
 const only = process.env.RV32I_C_ONLY;
 /**
@@ -238,8 +241,8 @@ if (!clang) {
           if (c.log) errors.push(`compiler warnings:\n${c.log}`);
           try {
             const p = programFromElf(readElf(c.elf, { machine: EM_RISCV, littleEndian: true }));
-            const img = images(p);
-            const bus = new TaskBus(img.rom, img.ram, undefined, undefined, target === 't-rom' ? 'fault' : null);
+            const img = images(p, target === 't-rom' ? T_ROM_BYTES : RV32I_ROM_BYTES);
+            const bus = new TaskBus(img.rom, img.ram, undefined, undefined, target === 't-rom' ? 'fault' : null, target === 't-rom' ? T_ROM_BYTES : undefined);
             bus.cyclesFrom = s.cyclesFrom ?? 0;
             const core = new Rv32imCore(bus);
             if (target !== 't-rom') bus.fetchPc = () => core.pc;

@@ -19,10 +19,10 @@ import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
 import { RV32I_RAM_BASE } from '../../src/presets/rv32i/memoryMap';
 import { rv32iTemplate } from '../../src/presets/rv32i/template';
 import { rv32iPrivTemplate, buildRv32iPrivTemplate } from '../../src/presets/rv32i/privTemplate';
-import { rv32iRomTemplate } from '../../src/presets/rv32i/romPortPresets';
+import { rv32iRomTemplate, RV32I_ROM_PORT_PRESET_ROM_KB } from '../../src/presets/rv32i/romPortPresets';
 import { ROM_TABLES_C } from '../../src/rv32iProgram/samples/romTables';
 import { rv32iHaltOf } from '../../src/rv32iProgram/halt';
-import { isRv32iReset, rv32iImageFromElf, withLoadedPagesRestored, withRv32iImage, type Rv32iMemoryImage } from '../../src/rv32iProgram/load';
+import { isRv32iReset, rv32iImageFromElf, rv32iMemSizesOf, withLoadedPagesRestored, withRv32iImage, type Rv32iMemoryImage } from '../../src/rv32iProgram/load';
 import { Rv32imCore } from '../../src/soc/rv32im/cpu';
 import { RefBus, RV32I_RAM_BYTES, RV32I_ROM_BYTES } from '../rv32i/refBus';
 
@@ -79,7 +79,9 @@ function reset(components: readonly C[], wires: CircuitWire[]) {
 }
 
 function run(start: { components: C[]; wires: CircuitWire[] }, image: Rv32iMemoryImage, errors: string[]) {
-  const bus = new RefBus(bytesOf(image.rom, RV32I_ROM_BYTES), bytesOf(image.ram, RV32I_RAM_BYTES), romPort ? (variant === 'rom' ? 'ignore' : 'fault') : null);
+  // (the ROM data port presets have the 128 KB ROM, romKb)
+  const romBytes = romPort ? RV32I_ROM_PORT_PRESET_ROM_KB << 10 : RV32I_ROM_BYTES;
+  const bus = new RefBus(bytesOf(image.rom, romBytes), bytesOf(image.ram, RV32I_RAM_BYTES), romPort ? (variant === 'rom' ? 'ignore' : 'fault') : null, romBytes);
   const core = new Rv32imCore(bus);
   // Harvard: no data load from the ROM (with the ROM data port they are what the target is for)
   if (!romPort) bus.fetchPc = () => core.pc;
@@ -167,14 +169,14 @@ try {
   if (!compiled.ok || !compiled.elf) throw new Error(`compile failed: ${compiled.error?.message ?? ''}\n${compiled.log}`);
   if (compiled.log) errors.push(`compiler warnings:\n${compiled.log}`);
 
-  const loaded = rv32iImageFromElf(compiled.elf);
-  if (!loaded.ok) throw new Error(`load: ${loaded.problem.code}`);
   // RV32I_C_TEMPLATE=priv: the privileged variant (privTemplate.ts), which must run the same programs the same way
   const t =
     variant === 'priv' ? rv32iPrivTemplate()
     : variant === 'rom' ? rv32iRomTemplate()
-    : variant === 'priv-rom' ? buildRv32iPrivTemplate([], [], undefined, { romDataPort: true })
+    : variant === 'priv-rom' ? buildRv32iPrivTemplate([], [], undefined, { romDataPort: true, romKb: RV32I_ROM_PORT_PRESET_ROM_KB })
     : rv32iTemplate();
+  const loaded = rv32iImageFromElf(compiled.elf, rv32iMemSizesOf(t.components));
+  if (!loaded.ok) throw new Error(`load: ${loaded.problem.code}`);
   t.subcircuits.forEach(registerSubcircuit);
   const components = withRv32iImage(t.components, loaded.image);
   if (!Array.isArray(components)) throw new Error(`load: ${components.code}`);
