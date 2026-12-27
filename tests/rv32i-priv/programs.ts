@@ -9,6 +9,9 @@ import '../fast-diff/det';
 // when the core has what the case needs. Today's core has no machine timer / MSIP (track B1 adds them) and decodes
 // FENCE.I as illegal; those cases say SKIP with the reason until it does (RV32I_PRIV_LOCKSTEP=all forces them).
 // No run may fall back to the engine. Then the speed of the variant against the plain template.
+//
+// The ROM data port option (src/presets/rv32i/romPort.ts): its cases run on the variant built with it, against the
+// reference bus with the same option (stores to the ROM fault: mcause 7), and some of the other cases run there too.
 import type { CircuitComponentInstance } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
 import { createClockRunner, setKernelRuns, simulateCircuit } from '../../src/utils/circuitEngine';
@@ -21,7 +24,7 @@ import { Rv32imCore } from '../../src/soc/rv32im/cpu';
 import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
 import { RefBus, RV32I_RAM_BYTES as RAM_BYTES } from '../rv32i/refBus';
 import { rv32iTemplate, type Rv32iTemplate } from '../../src/presets/rv32i/template';
-import { rv32iPrivTemplate } from '../../src/presets/rv32i/privTemplate';
+import { buildRv32iPrivTemplate, rv32iPrivTemplate } from '../../src/presets/rv32i/privTemplate';
 import { rv32iHaltOf, type Rv32iHalt } from '../../src/rv32iProgram/halt';
 import { rv32iPrivUartConsole } from '../../src/presets/rv32i/privUartConsole';
 import { RV32I_PRIV_DEMO_SOURCE, RV32I_PRIV_DEMO_WORDS } from '../../src/presets/rv32i/privDemo';
@@ -136,6 +139,8 @@ interface Case {
   needs?: ('timer' | 'fencei' | 'mtvec0' | 'noM')[];
   /** Registers the lockstep does not compare (misa, mtval and mtvec.MODE differ by layer, profile section 3) */
   lockIgnore?: string[];
+  /** Runs on the variant with the ROM data port (and the reference bus with it) only */
+  romDataPort?: boolean;
   expect: (r: Result, p: Program) => string[];
 }
 
@@ -586,7 +591,82 @@ out:
   mret
 `;
 
+// The ROM data port: loads of every width from a table in the ROM, a copy of it into the RAM (as an XIP image's
+// .data copy), the instruction word at 0, and two stores to the ROM, each a store access fault (mcause 7) the handler
+// steps past; the ROM is unchanged after them
+const ROM_DATA = `
+_start:
+  ${T}
+  la t0, handler
+  csrw mtvec, t0
+  la s1, table
+  lw a0, 0(s1)
+  lh a1, 2(s1)
+  lhu a2, 2(s1)
+  lb a3, 3(s1)
+  lbu a4, 3(s1)
+  lb a5, 6(s1)
+  lw a6, 4(s1)
+  lui s2, 0x10000
+  li t1, 4
+copy:
+  lw t2, 0(s1)
+  sw t2, 0(s2)
+  addi s1, s1, 4
+  addi s2, s2, 4
+  addi t1, t1, -1
+  bnez t1, copy
+  la s1, table
+store:
+  sw a0, 0(s1)               # a store to the ROM: a store access fault
+  sb a0, 6(s1)               # and another
+  lw s3, 0(s1)               # the ROM is unchanged
+  lw s4, 4(s1)
+  lw s5, 0(zero)             # the first instruction word
+  sw zero, 16(s0)            # EXIT 0
+handler:
+  csrr t3, mcause
+  csrr t4, mepc
+  addi s6, s6, 1
+  addi t5, t4, 4             # step past the store
+  csrw mepc, t5
+  mret
+table:
+  .word 0x89abcdef, 0x7f80ff01, 0x12345678, 0xdeadbeef
+`;
+
+// A store to the ROM while mtvec = 0: the core halts with the PC on the store
+const ROM_STORE_HALT = `
+_start:
+  la s1, table
+  lw s2, 0(s1)
+bad:
+  sw s2, 4(s1)
+  li s3, 1
+table:
+  .word 0x11223344, 0x55667788
+`;
+
 const cases: Case[] = [
+  {
+    name: 'rom-data',
+    source: ROM_DATA,
+    romDataPort: true,
+    expect: (r, p) => [
+      ...exits(r, 0),
+      ...regsAre(r, {
+        a0: 0x89abcdef, a1: 0xffff89ab, a2: 0x89ab, a3: 0xffffff89, a4: 0x89, a5: 0xffffff80, a6: 0x7f80ff01,
+        s3: 0x89abcdef, s4: 0x7f80ff01, s5: p.romWords[0], s6: 2, t3: 7, t4: p.sym('store') + 4,
+      }),
+      ...words(r, 0x10000000, [0x89abcdef, 0x7f80ff01, 0x12345678, 0xdeadbeef]),
+    ],
+  },
+  {
+    name: 'rom-store-halt',
+    source: ROM_STORE_HALT,
+    romDataPort: true,
+    expect: (r, p) => [...regsAre(r, { s2: 0x11223344, s3: 0 }), ...halts(r, p.sym('bad')), ...haltIs(r, { cause: 'storeFault', pc: p.sym('bad') })],
+  },
   {
     name: 'csr-rules',
     source: CSR_RULES,
@@ -712,7 +792,7 @@ const forceLockstep = process.env.RV32I_PRIV_LOCKSTEP === 'all';
 let failed = 0;
 let skipped = 0;
 
-function runCase(c: Case, template: (rom: number[], ram: number[]) => Rv32iTemplate, label = c.name) {
+function runCase(c: Case, template: (rom: number[], ram: number[]) => Rv32iTemplate, label = c.name, romPort = false) {
   const p = build(c.name, c.source);
   const t = template(p.romWords, p.ramWords);
   t.subcircuits.forEach(registerSubcircuit);
@@ -721,7 +801,7 @@ function runCase(c: Case, template: (rom: number[], ram: number[]) => Rv32iTempl
   const missing = (c.needs ?? []).filter((n) => !coreHas[n]);
   const lock = forceLockstep || missing.length === 0;
   const ignore = new Set((c.lockIgnore ?? []).map((n) => R[n]));
-  const bus = new RefBus(p.rom, p.ram);
+  const bus = new RefBus(p.rom, p.ram, romPort ? 'fault' : null);
   const core = new Rv32imCore(bus);
   core.toggleRun();
 
@@ -814,7 +894,14 @@ if (JSON.stringify(demo.romWords) !== JSON.stringify([...RV32I_PRIV_DEMO_WORDS])
 }
 
 const only = process.env.RV32I_PRIV_ONLY;
-for (const c of cases) if (!only || c.name.startsWith(only)) runCase(c, (rom, ram) => rv32iPrivTemplate(rom, ram));
+const withRomPort = (rom: number[], ram: number[]) => buildRv32iPrivTemplate(rom, ram, undefined, { romDataPort: true });
+for (const c of cases) {
+  if (only && !c.name.startsWith(only)) continue;
+  if (c.romDataPort) runCase(c, withRomPort, c.name, true);
+  else runCase(c, (rom, ram) => rv32iPrivTemplate(rom, ram));
+}
+// the variant with the ROM data port runs the other programs as before: some of them on it
+if (!only) for (const c of cases.filter((x) => ['exceptions', 'timer', 'irq', 'nested', 'demo'].includes(x.name))) runCase(c, withRomPort, `${c.name} (ROM port)`, true);
 // the UART variant runs the same CPU: two of the programs on it
 if (!only) for (const c of cases.filter((x) => x.name === 'irq' || x.name === 'exceptions')) runCase(c, (rom, ram) => rv32iPrivUartConsole(rom, ram), `${c.name} (UART)`);
 

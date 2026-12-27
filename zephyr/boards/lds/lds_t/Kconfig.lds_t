@@ -1,0 +1,6 @@
+# Copyright (c) 2026 Logic Design Studio contributors
+# SPDX-License-Identifier: Apache-2.0
+
+# The RV32I template's profile-T map (docs/design/lds-m-profile.md section 7); the SoC is zephyr/soc/lds/lds_t.
+config BOARD_LDS_T
+	select SOC_LDS_T

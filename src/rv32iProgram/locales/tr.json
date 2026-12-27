@@ -57,6 +57,7 @@
       "t-m": "RV32IM + CSR",
       "t-freertos": "RV32I + CSR + FreeRTOS",
       "t-m-freertos": "RV32IM + CSR + FreeRTOS",
+      "t-rom": "RV32I + CSR, sabitler ROM'da",
       "v": "Profil V (RV32IMA)"
     },
     "targetHint": {
@@ -65,6 +66,7 @@
       "t-m": "M eklentili (donanımda çarpma ve bölme) profil T: yalnız hızlı çekirdek (RV32IM parçası)",
       "t-freertos": "FreeRTOS çekirdeği programla birlikte derlenen profil T (FreeRTOS.h, task.h, queue.h, semphr.h, timers.h); ayrıcalıklı şablon ve hızlı çekirdek",
       "t-m-freertos": "M eklentili FreeRTOS: yalnız hızlı çekirdek",
+      "t-rom": "Sabit verileri (.rodata: const tablolar, metin sabitleri) RAM yerine ROM'da tutan profil T; ROM veri kapılı şablonu (RV32I + ROM Veri Kapısı) ya da hızlı çekirdeği ister",
       "v": "OS makinesi için LDS profili V (QEMU virt benzeri): RV32IMA, 0x8000_0000'daki RAM'e bağlanır, 16550 UART 0x1000_0000'da, çıkış sınama bitiricisiyle"
     },
     "running": "Derleniyor…",
@@ -186,6 +188,7 @@
     "ebreak": "Program EBREAK komutunda durdu",
     "illegal": "Program durdu: {{pc}} adresinde geçersiz komut {{word}}, tuzak işleyicisi yok (mtvec = 0)",
     "interrupt": "Program durdu: {{pc}} öncesinde kesme {{code}} (mcause {{mcause}}), tuzak işleyicisi yok (mtvec = 0)",
+    "storeFault": "Program durdu: {{pc}} adresinde ROM'a yazma (yazma erişim hatası), tuzak işleyicisi yok (mtvec = 0)",
     "tip": "RV32I işlemcisi durdu; programı yeniden çalıştırmak için RESET'e basın"
   },
   "samples": {
@@ -200,6 +203,7 @@
     "colorBlocksMark": "Renkli Bloklar",
     "privMark": "CSR",
     "privUartMark": "CSR + UART",
+    "romMark": "ROM veri kapısı",
     "confirm": "Dosyaların \"{{name}}\" ile değiştirilsin mi? Onlardaki değişikliklerin kaybolur (saklamak için önce diske kaydet).",
     "replace": "Değiştir",
     "loaded": "\"{{name}}\" örneği yüklendi: derleyip devreye yükle",
@@ -212,6 +216,7 @@
     "loadedColorBlocks": "\"{{name}}\" örneği yüklendi: Renkli Bloklar devresini ister (Hazır Devreler, İşlemci)",
     "loadedPriv": "\"{{name}}\" örneği derleme hedefiyle birlikte yüklendi: RV32I + CSR / Kesmeler devresini ister (Hazır Devreler, İşlemci)",
     "loadedPrivUart": "\"{{name}}\" örneği derleme hedefiyle birlikte yüklendi: RV32I + CSR / Kesmeler + UART Terminal devresini ister (Hazır Devreler, İşlemci)",
+    "loadedRom": "\"{{name}}\" örneği derleme hedefiyle birlikte yüklendi: RV32I + ROM Veri Kapısı devresini ister (Hazır Devreler, İşlemci)",
     "loadedBrick": "\"{{name}}\" örneği yüklendi: \"Tuğla Oyunu {{step}}/6\" devresi gerekir (Hazır Devreler, İşlemci)",
     "brickMark": "Tuğla Oyunu",
     "hello": {
@@ -257,6 +262,10 @@
     "miniRtos": {
       "name": "Mini İşletim Sistemi",
       "description": "İşbirlikçi bir zamanlayıcı, UART üzerindeki bir kabuğu (görev listesi, bellek, görev sonlandırma ve başlatma, yankı, çalışma süresi) bir sayaç, yanıp sönen haneler, saniyeler ve asal sayı arayan bir görevle yan yana çalıştırır"
+    },
+    "romTables": {
+      "name": "ROM tabloları",
+      "description": "Sabit tablolar ve metinler ROM'da kalır (derleme hedefi t-rom) ve ROM veri kapısından okunur: bir tablodan çizilen sinüs dalgası ve bir sözcük tablosuyla okunan bir sayı"
     },
     "timerIrq": {
       "name": "Zamanlayıcı kesmesi",

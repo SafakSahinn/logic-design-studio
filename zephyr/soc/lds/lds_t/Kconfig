@@ -1,0 +1,21 @@
+# Copyright (c) 2026 Logic Design Studio contributors
+# SPDX-License-Identifier: Apache-2.0
+
+config SOC_LDS_T
+	select RISCV
+	select RISCV_PRIVILEGED
+	select INCLUDE_RESET_VECTOR
+	imply XIP
+
+if SOC_LDS_T
+
+config UART_LDS
+	bool "LDS UART (expansion slot 0 of the RV32I template)"
+	default y
+	depends on DT_HAS_LDS_UART_ENABLED
+	select SERIAL_HAS_DRIVER
+	help
+	  The UART of the RV32I template's expansion bus (src/presets/rv32i/memoryMap.ts RV32I_UART): +0 DATA, +4 STATUS
+	  (bit 0 RXAV, bit 1 TXRDY). Polling only: the template has no interrupt controller.
+
+endif # SOC_LDS_T

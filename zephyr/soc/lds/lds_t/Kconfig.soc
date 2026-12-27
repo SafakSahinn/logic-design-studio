@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Logic Design Studio contributors
+# SPDX-License-Identifier: Apache-2.0
+
+config SOC_LDS_T
+	bool
+	help
+	  The RV32I template of Logic Design Studio in LDS-M profile T (docs/design/lds-m-profile.md): its privileged
+	  variant with the ROM data port option (one RV32I hart, Zicsr, Zifencei, M-mode only), and the OS machine's
+	  profile T, which has the same memory map.
+
+config SOC
+	default "lds_t" if SOC_LDS_T

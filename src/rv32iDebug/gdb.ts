@@ -13,7 +13,7 @@ import type { CircuitComponentInstance, CircuitWire } from '../types/circuit';
 import { createClockRunner, type ClockRunner, type SimulationOptions } from '../utils/circuitEngine';
 import { getLdsGdb, type LdsGdb, type LdsGdbStatus } from '../gdb/net';
 import { GdbStub } from '../gdb/stub';
-import { SIGILL, SIGTRAP, type GdbTargetStop } from '../gdb/target';
+import { SIGILL, SIGSEGV, SIGTRAP, type GdbTargetStop } from '../gdb/target';
 import { TemplateGdbTarget } from '../gdb/templateTarget';
 import { RV32I_LABELS } from '../presets/rv32i/memoryMap';
 import { rv32iHaltOf } from '../rv32iProgram/halt';
@@ -100,7 +100,7 @@ function endOf(s: Session, components: () => readonly C[]): GdbTargetStop | null
   const h = rv32iHaltOf(components());
   if (!h) return null;
   if (h.cause === 'exit') return { kind: 'exited', code: h.code };
-  return { kind: 'signal', signal: h.cause === 'illegal' ? SIGILL : SIGTRAP };
+  return { kind: 'signal', signal: h.cause === 'illegal' ? SIGILL : h.cause === 'storeFault' ? SIGSEGV : SIGTRAP };
 }
 
 /** The runner goes on from the canvas's circuit when the canvas changed it */

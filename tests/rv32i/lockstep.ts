@@ -5,6 +5,9 @@ import '../fast-diff/det';
 // compiled kernel, through the clock runner as the canvas drives it, and on the reference core. After every rising
 // clock edge the PC, x1..x31 and the RAM words the reference wrote must match; at the end the whole RAM, the halt,
 // the TTY and OUT / EXIT. No run may fall back to the engine ("(engine: not compiled)"). Then the speed.
+// The ROM data port option (src/presets/rv32i/romPort.ts): loads of every width and lane from tables in the ROM
+// (hand-written and generated, with stores to the ROM in between, which it ignores) on the template built with it,
+// against the reference bus with the same option; and some of the programs above on it too.
 import type { CircuitComponentInstance } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
 import { createClockRunner, setKernelRuns, simulateCircuit } from '../../src/utils/circuitEngine';
@@ -16,7 +19,7 @@ import { Rv32imCore } from '../../src/soc/rv32im/cpu';
 import { RefBus, RV32I_RAM_BYTES as RAM_BYTES } from './refBus';
 import { ttyAdd } from '../../src/parts/tty/model';
 import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
-import { rv32iTemplate, RV32I_RAM_BASE } from '../../src/presets/rv32i/template';
+import { buildRv32iTemplate, rv32iTemplate, RV32I_RAM_BASE } from '../../src/presets/rv32i/template';
 import { RV32I_DEMO_SOURCE, RV32I_DEMO_WORDS } from '../../src/presets/rv32i/demo';
 
 type C = CircuitComponentInstance;
@@ -218,6 +221,62 @@ arr:
   .word 9, -3, 17, 0, 0x7fffffff, -0x80000000, 42, 5, 5, -1, 100, 8, 3, 2, 1, 77
 `;
 
+// The ROM data port: loads from a table in the ROM, a copy of it into the RAM, the first instruction word, stores to
+// the ROM (ignored) and loads after them
+const ROM_HAND = `
+_start:
+  la s0, table
+  lw a0, 0(s0)
+  lw a1, 4(s0)
+  lb a2, 0(s0)
+  lb a3, 1(s0)
+  lb a4, 2(s0)
+  lb a5, 3(s0)
+  lbu a6, 1(s0)
+  lbu a7, 3(s0)
+  lh s1, 0(s0)
+  lh s2, 2(s0)
+  lhu s3, 2(s0)
+  lhu s4, 6(s0)
+  lw s5, 0(zero)
+  sw a0, 4(s0)
+  sh a0, 8(s0)
+  sb a0, 13(s0)
+  lw s6, 4(s0)
+  lw s7, 8(s0)
+  lw s8, 12(s0)
+  lui s9, 0x10000
+  li t0, 4
+copy:
+  lw t1, 0(s0)
+  sw t1, 0(s9)
+  addi s0, s0, 4
+  addi s9, s9, 4
+  addi t0, t0, -1
+  bnez t0, copy
+  ecall
+table:
+  .word 0x89abcdef, 0x7f80ff01, 0x12345678, 0x80000000
+`;
+
+function romRandom(n: number): string {
+  const lines = ['_start:', '  la s0, table', '  lui s1, 0x10000'];
+  const regs = ['t0', 't1', 't2', 'a0', 'a1', 'a2', 'a3', 'a4', 'a5', 's2', 's3', 's4'];
+  for (const r of regs) lines.push(`  li ${r}, ${rnd32() | 0}`);
+  for (let k = 0; k < n; k++) {
+    const size = rnd(3);
+    const off = (rnd(64) << 2) + (size === 2 ? 0 : size === 1 ? 2 * rnd(2) : rnd(4));
+    const r = rnd(8);
+    if (r === 0) lines.push(`  ${['sb', 'sh', 'sw'][size]} ${pick(regs)}, ${off}(s0)`);
+    else if (r === 1) lines.push(`  ${['sb', 'sh', 'sw'][size]} ${pick(regs)}, ${off}(s1)`);
+    else lines.push(`  ${pick([['lb', 'lbu'], ['lh', 'lhu'], ['lw']][size])} ${pick(regs)}, ${off}(${r === 2 ? 's1' : 's0'})`);
+    if (rnd(4) === 0) lines.push(`  ${pick(R_OPS)} ${pick(regs)}, ${pick(regs)}, ${pick(regs)}`);
+  }
+  lines.push('  ecall', 'table:');
+  for (let i = 0; i < 65; i++) lines.push(`  .word ${rnd32()}`);
+  return lines.join('\n');
+}
+
 // ---- reading the circuit ----
 
 const num = (bits: SignalValue[] | undefined, value?: SignalValue): number => {
@@ -286,16 +345,18 @@ const lines: string[] = [];
  */
 interface LockstepOptions {
   template?: (romWords: number[], ramWords: number[]) => ReturnType<typeof rv32iTemplate>;
+  /** The template with the ROM data port, and the reference bus with it (stores to the ROM ignored) */
+  romDataPort?: boolean;
 }
 
 function lockstep(name: string, source: string, maxCycles = 20000, options: LockstepOptions = {}) {
   const p = build(name, source);
-  const t = (options.template ?? rv32iTemplate)(p.romWords, p.ramWords);
+  const t = (options.template ?? (options.romDataPort ? (rom: number[], ram: number[]) => buildRv32iTemplate(rom, ram, undefined, { romDataPort: true }) : rv32iTemplate))(p.romWords, p.ramWords);
   t.subcircuits.forEach(registerSubcircuit);
   const errors: string[] = [];
   if (!KernelEngine.compile(t.components, t.wires)) errors.push('not compiled for the kernel');
 
-  const bus = new RefBus(p.rom, p.ram);
+  const bus = new RefBus(p.rom, p.ram, options.romDataPort ? 'ignore' : null);
   const core = new Rv32imCore(bus);
   core.toggleRun();
 
@@ -398,6 +459,14 @@ const cases: [string, () => string][] = [
   ['demo', () => RV32I_DEMO_SOURCE],
 ];
 for (const [name, src] of cases) if (!only || name.startsWith(only)) lockstep(name, src());
+// the ROM data port: its programs, and some of the others on the template built with it
+const romCases: [string, () => string][] = [
+  ['rom-hand', () => ROM_HAND],
+  ['rom-random', () => romRandom(500)],
+  ['mem-random (ROM port)', () => memRandom(300)],
+  ['demo (ROM port)', () => RV32I_DEMO_SOURCE],
+];
+for (const [name, src] of romCases) if (!only || name.startsWith(only)) lockstep(name, src(), 20000, { romDataPort: true });
 
 // ---- speed: the canvas loop's work only (tick, run), no reads between cycles ----
 

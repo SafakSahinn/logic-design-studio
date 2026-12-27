@@ -2,7 +2,9 @@
 // are compiled with clang (the flags of toolchain/rv32i/build.json) at -O0, -O2 and -Os, loaded from the ELF
 // (readElf + programFromElf) into a ROM and a RAM image, and run on Rv32imCore over the reference bus with the
 // template's memory map (tests/rv32i/refBus.ts). Each must end at EXIT with the expected code and TTY output, with
-// no data load from the ROM (the template is Harvard), and code / data within the 64 KB ROM / RAM.
+// no data load from the ROM (the template is Harvard), and code / data within the 64 KB ROM / RAM. Target t-rom (the
+// template's ROM data port option: .rodata in the ROM) runs over the reference bus with the same option, where loads
+// from the ROM are allowed and a store there faults.
 // template.mjs runs them on the template circuit itself (npm run test:rv32i-c-template).
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,6 +19,7 @@ import { MINI_RTOS_C } from '../../src/rv32iProgram/samples/miniRtos';
 import { PREEMPTIVE_RTOS_C } from '../../src/rv32iProgram/samples/preemptiveRtos';
 import { FREERTOS_DEMO_C } from '../../src/rv32iProgram/samples/freertosDemo';
 import { TIMER_IRQ_C, TRAPS_C } from '../../src/rv32iProgram/samples/priv';
+import { ROM_TABLES_C } from '../../src/rv32iProgram/samples/romTables';
 import { RV32I_RAM_BYTES, RV32I_ROM_BYTES } from '../rv32i/refBus';
 import { TaskBus } from './taskBus';
 import { rtosSession } from './rtos';
@@ -140,6 +143,16 @@ const SAMPLES: Sample[] = [
     out: 3,
     targets: ['t', 't-m'],
   },
+  // the ROM data port's sample: its tables must be in the ROM, its variable in the RAM
+  {
+    file: 'romTables.c',
+    text: ROM_TABLES_C,
+    exit: 121,
+    tty: '',
+    ttyMatch: new RegExp(`^SINE in ROM 0000[0-9a-f]{4}\nsum  in RAM 1000[0-9a-f]{4}\n${[8, 10, 13, 14, 15, 14, 13, 10, 8, 5, 2, 1, 0, 1, 2, 5].map((n) => '#'.repeat(n) + '\\n').join('')}two zero two six\n$`),
+    out: 121,
+    targets: ['t-rom'],
+  },
 ];
 
 // sort.c: the same values its generator makes, sorted
@@ -198,7 +211,7 @@ const only = process.env.RV32I_C_ONLY;
  * The build targets of build.json and their levels: the default target (rv32i) at every level of OPTS, the LDS-M
  * profile-T targets at -O2 (RV32I_C_TARGETS=t,t-m picks some)
  */
-const TARGETS = (process.env.RV32I_C_TARGETS ?? 'rv32i,t,t-m').split(',');
+const TARGETS = (process.env.RV32I_C_TARGETS ?? 'rv32i,t,t-m,t-rom').split(',');
 const levelsOf = (target: string) => (target === 'rv32i' ? OPTS : OPTS.filter((o) => o === '-O2').length ? ['-O2'] : OPTS.slice(0, 1));
 
 const clang = findClang();
@@ -226,10 +239,10 @@ if (!clang) {
           try {
             const p = programFromElf(readElf(c.elf, { machine: EM_RISCV, littleEndian: true }));
             const img = images(p);
-            const bus = new TaskBus(img.rom, img.ram);
+            const bus = new TaskBus(img.rom, img.ram, undefined, undefined, target === 't-rom' ? 'fault' : null);
             bus.cyclesFrom = s.cyclesFrom ?? 0;
             const core = new Rv32imCore(bus);
-            bus.fetchPc = () => core.pc;
+            if (target !== 't-rom') bus.fetchPc = () => core.pc;
             core.reset(p.entry);
             core.toggleRun();
             while (!bus.exited && core.runState === 'running' && bus.cycle < MAX_INSTRUCTIONS) {
