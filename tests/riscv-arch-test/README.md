@@ -40,8 +40,8 @@ release once into `~/.cache/lds-sail-riscv-0.17.1` (in WSL) with curl and tar. T
 the temporary folder (`lds-riscv-arch-test-<tag>`) unless `--src=` (or `$LDS_ARCH_TEST_SRC`, `$LDS_ACT4_SRC`) names one.
 
 ```sh
-node tests/riscv-arch-test/build.mjs     # 3.10.0: elf/ (--check: build into a temporary folder and compare)
-node tests/riscv-arch-test/golden.mjs    # 3.10.0: golden/ from Sail (--check: compare)
+node tests/riscv-arch-test/build.mjs     # 3.10.0: elf/ and elf/tc/ (--check: build into a temporary folder and compare)
+node tests/riscv-arch-test/golden.mjs    # 3.10.0: golden/ (t, su, tc) from Sail (--check: compare)
 node tests/riscv-arch-test/act4.mjs      # 4.1.0: act4/elf, act4/golden, act4/<core>.tests (--check: compare)
 ```
 
@@ -67,8 +67,9 @@ All three are reproducible: `--check` gives the committed files byte for byte (s
 | `act4/` | 4.1.0: `rvmodel_macros.h` (the DUT macros: HTIF halt and console, access-fault address 0, no interrupt hooks), `link.ld`, `<core>/rvtest_config.h`, `<core>.tests`, `elf/`, `golden/` |
 | `act4.mjs` | 4.1.0: the build pipeline (signature build, Sail, self-checking build, Sail runs that one too and must pass it) |
 | `run.ts`, `run.mjs` | The runner (`run.mjs` bundles `run.ts` with rolldown) |
+| `env/link-t.ld`, `elf/tc/`, `golden/tc/`, `run-template.ts`, `run-template.mjs` | The I group on the privileged template circuit (below) |
 
-Sizes: `elf/` 5.8 MB on disk (180 KB gzipped), `golden/` 1 MB of text; the 4.1.0 files are kept gzipped (`act4/elf`
+Sizes: `elf/` 5.8 MB on disk (180 KB gzipped) and `elf/tc/` 0.8 MB, `golden/` 1.1 MB of text; the 4.1.0 files are kept gzipped (`act4/elf`
 3.9 MB, `act4/golden` 0.7 MB), as their self-checking ELFs carry a 15 000-word trap signature area each.
 
 ## How a test runs
@@ -121,10 +122,26 @@ reported as stale and the run fails).
 
 ## The privileged template circuit
 
-Not run here. The arch tests are linked for one RAM at 0x8000_0000 with code and data together; the template is
-Harvard (code only from its 64 KB ROM at 0, data in its 64 KB RAM at 0x1000_0000), so each test would need its own
-layout and its own Sail signatures (the `auipc`, `jal` and trap results depend on the addresses). The template also
-leaves out what the 3.10.0 privilege group and most of the 4.1.0 tests check (misaligned traps, `mtval`, which may
-read 0 there, minstret writes; profile §3, §4), and the 4.1.0 setup code touches CSRs the template does not have.
-What is left (3.10.0 I, M-less) is already run on the template's logic by the lockstep tests
-(`tests/rv32i-priv`, `tests/riscv-tests --layer=template`).
+```sh
+npm run test:riscv-arch-test:template                 # the I group on the circuit (about 12 s)
+npm run test:riscv-arch-test:template -- --only=I-add
+```
+
+`run-template.ts` runs the 3.10.0 I group on the privileged template circuit (`src/presets/rv32i/privTemplate.ts`,
+layer T-circuit), compiled for the kernel and driven by the clock runner cycle by cycle as the canvas drives it. The
+tests are built a second time for the template's memory map (`env/link-t.ld`: code in the 64 KB ROM at 0, the data
+and the signature in the 64 KB RAM at 0x1000_0000) into `elf/tc/`, and Sail runs them on that map (core `tc`, the
+profile-T configuration with the template's two memory regions; `golden/tc/`). The run ends when the RAM's `tohost`
+word turns 1, and the signature is read out of the circuit's RAM. Rv32imCore runs alongside on the template's map
+(`tests/rv32i/refBus.ts`), and a failure names the first cycle at which the two PCs part.
+
+| Group | Result |
+| --- | --- |
+| I | 32 pass, 7 skipped: `beq`, `bge`, `bgeu`, `blt`, `bltu`, `bne` and `jal` (160 KB to 1.7 MB of code) do not fit the 64 KB ROM; `build.mjs` checks that they still do not |
+
+The other groups do not run there: M and Zifencei are not in the template (Zifencei stores code to the RAM and runs
+it; the template fetches only from its ROM), and the trap handler of the privilege tests (`arch_test.h`) loads its
+dispatch table from `.text` with `auipc` + `lw`, which the template's data bus (RAM and MMIO only) does not reach;
+those tests also check misaligned traps and `mtval`, which the T-circuit leaves out (profile §3, §4). The 4.1.0
+tests are linked for one RAM too and their setup code uses CSRs outside the T-circuit's list. Speed is not the limit:
+the circuit runs about 4 000 instructions a second here (47 808 cycles in 12 s, with the core alongside).

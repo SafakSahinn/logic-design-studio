@@ -111,6 +111,20 @@ export const RUNS = [
 ];
 
 /**
+ * The privileged template circuit (src/presets/rv32i/privTemplate.ts, run-template.ts): the I group built again for its
+ * memory map (env/link-t.ld: code in the 64 KB ROM at 0, data in the 64 KB RAM at 0x1000_0000) into elf/tc/, with
+ * Sail's signatures for that map (core tc: t on that map, golden/tc/). tooBig: the tests whose code does not fit the
+ * ROM (build.mjs checks that they still do not). Not the other groups: M and Zifencei are not in the template (it
+ * fetches only from its ROM), and the trap handler of the privilege tests (arch_test.h) loads its dispatch table from
+ * .text, which the template's data bus does not reach.
+ */
+export const TEMPLATE = {
+  core: 'tc',
+  groups: ['I'],
+  tooBig: ['I-beq-01', 'I-bge-01', 'I-bgeu-01', 'I-blt-01', 'I-bltu-01', 'I-bne-01', 'I-jal-01'],
+};
+
+/**
  * riscv-arch-test 4.x (ACT4, act4.mjs): the pinned release, the test folders it takes tests from (every group under
  * them; a test is built for a core when the core has its REQUIRED_EXTENSIONS and its params match), and for each
  * core the UDB description the tests are selected and configured by: the implemented extensions with their versions

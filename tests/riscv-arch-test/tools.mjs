@@ -103,11 +103,12 @@ const bits64 = (value) => ({ len: 64, value });
  * has (t: I, M, Zicsr, Zifencei, Zicntr; su adds A, S, U, Sv32), misa read-only, no F / V state (mstatus.FS / VS read
  * 0), misaligned accesses and AMOs trapping with the misaligned exception, the core's WARL masks (medeleg, mideleg,
  * counteren), no ASIDs, no HPM counters, no mcountinhibit, the PMP (none on t; 16 entries, grain 4 bytes, on su), 32-bit
- * physical addresses on t (no Sv32).
+ * physical addresses on t (no Sv32). tc: t on the profile-T memory map (ROM 0, RAM 0x1000_0000) of the template circuit.
  */
 export function sailConfig(defaults, core) {
   const c = structuredClone(defaults);
   const su = core === 'su';
+  const tc = core === 'tc';
   const keep = new Set(['M', 'Zicsr', 'Zifencei', 'Zicntr', ...(su ? ['A', 'Zaamo', 'Zalrsc', 'S', 'U', 'Svbare', 'Sv32'] : [])]);
   for (const [name, ext] of Object.entries(c.extensions)) {
     if (typeof ext !== 'object' || ext === null) continue;
@@ -131,6 +132,19 @@ export function sailConfig(defaults, core) {
   for (const k of ['load_store', 'amo', 'lrsc']) m.misaligned.exceptions[k] = { Some: 'AlignmentException' };
   m.pmp = { ...m.pmp, grain: 0, count: su ? 16 : 0, usable_count: su ? 16 : 0 };
   if (!su) m.physaddr_bits = 32;
+  if (tc) {
+    // the profile-T memory map: a 64 KB ROM at 0 (code), a 64 KB RAM at 0x1000_0000 (in address order); the CLINT and the interrupt
+    // generator Sail needs keep small IO regions of their own
+    const main = m.regions.find((r) => r.attributes.mem_type === 'MainMemory');
+    const io = m.regions.find((r) => r.attributes.mem_type === 'IOMemory' && r.attributes.writable);
+    const region = (base, size, attributes, tree) => ({ base: bits64(base), size: bits64(size), attributes, include_in_device_tree: tree });
+    m.regions = [
+      region('0x0', '0x10000', main.attributes, true), // Sail's main memory must be writable; the tests store only to the RAM
+      region('0x2000000', '0x10000', io.attributes, false),
+      region('0xc000000', '0x1000', io.attributes, false),
+      region('0x10000000', '0x10000', { ...main.attributes, executable: false }, true),
+    ];
+  }
   // no ASIDs: satp.ASID reads 0 on the core (mmu.ts)
   m.asidlen = 0;
   return c;
