@@ -5,7 +5,9 @@
 //   - streams the console (--quiet: only the summary), waits for the BusyBox shell prompt, types commands (ending in
 //     CR, as the window's Enter does) and checks
 //     their output: uname -a, cat /proc/cpuinfo, ls /, echo $((6*7)), cat /proc/interrupts, the date from the
-//     goldfish RTC (date, hwclock), /sys/class/gpio; then reboot (Linux boots again to the shell) and poweroff
+//     goldfish RTC (date, hwclock), /sys/class/gpio, the GPIO port with libgpiod's tools (gpiodetect; gpioset drives
+//     a pin the machine sees; gpioget reads a pin the test drives; gpiomon takes a rising edge as an interrupt
+//     through the PLIC); then reboot (Linux boots again to the shell) and poweroff
 //   - logs the instructions executed, the wall time and MIPS, and a progress trace (the kernel log's timestamps
 //     against the instructions); a stall (no output for long) prints where the core is, symbolised with System.map
 // The images come from E2's scripts/linux (build/linux/ or $LDS_LINUX_DIR); without them the suite prints SKIP.
@@ -92,7 +94,18 @@ interface Milestone {
 }
 
 const PROMPT = /[#$] $/;
-const COMMANDS: { cmd: string; expect: RegExp; name: string }[] = [
+interface Command {
+  cmd: string;
+  expect: RegExp;
+  name: string;
+  /** Sets the machine's pins before the command is typed */
+  before?: (m: OsMachine) => void;
+  /** Done once the command has run for a while (a pin change it waits for) */
+  during?: (m: OsMachine) => void;
+  /** What the machine must show after it (null: fine, else what is wrong) */
+  verify?: (m: OsMachine) => string | null;
+}
+const COMMANDS: Command[] = [
   { cmd: 'uname -a', expect: /Linux \S+ 6\.\d+\.\d+.* riscv32/, name: 'uname -a names a riscv32 Linux 6.x' },
   { cmd: 'cat /proc/cpuinfo', expect: /isa\s*: rv32ima/, name: '/proc/cpuinfo: isa rv32ima' },
   { cmd: 'ls /', expect: /bin[\s\S]*proc[\s\S]*sys/, name: 'ls / lists bin, proc, sys' },
@@ -104,6 +117,26 @@ const COMMANDS: { cmd: string; expect: RegExp; name: string }[] = [
   { cmd: 'hwclock -r', expect: new RegExp(`${new Date().getUTCFullYear()}`), name: 'hwclock reads the RTC' },
   // the GPIO interfaces the SiFive GPIO controller shows up in (the controller itself is track O's)
   { cmd: 'ls /sys/class/gpio', expect: /export/, name: '/sys/class/gpio is there (GPIO_SYSFS)' },
+  // track O's SiFive GPIO0 port (gpio-sifive) with libgpiod 2's tools
+  { cmd: 'gpiodetect', expect: /gpiochip0 \[f0002000\.gpio\] \(32 lines\)/, name: 'gpiodetect: gpiochip0 at f0002000, 32 lines' },
+  {
+    cmd: 'gpioset -t0 -c gpiochip0 3=1',
+    expect: /#/,
+    name: 'gpioset drives GPIO 3 high: the port\'s output',
+    verify: (m) => {
+      const o = m.gpio!.outputs();
+      return (o.enable >>> 3) & 1 && (o.value >>> 3) & 1 ? null : `outputs value 0x${o.value.toString(16)} enable 0x${o.enable.toString(16)}`;
+    },
+  },
+  { cmd: 'gpioget -c gpiochip0 5', expect: /"5"=active/, name: 'gpioget reads GPIO 5 driven high from outside', before: (m) => m.setGpioInputs(1 << 5, 1 << 5) },
+  { cmd: 'gpioget -c gpiochip0 6', expect: /"6"=inactive/, name: 'gpioget reads GPIO 6 driven low', before: (m) => m.setGpioInputs(1 << 5, (1 << 5) | (1 << 6)) },
+  {
+    cmd: 'gpiomon -c gpiochip0 -e rising -n 1 6',
+    expect: /rising/,
+    name: 'gpiomon: a rising edge on GPIO 6 is an interrupt (PLIC source 38, the S context)',
+    during: (m) => m.setGpioInputs((1 << 5) | (1 << 6), (1 << 5) | (1 << 6)),
+  },
+  { cmd: 'grep sifive-gpio /proc/interrupts', expect: /sifive-gpio/, name: '/proc/interrupts counts the GPIO interrupt' },
 ];
 
 function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, logFile: string | undefined): void {
@@ -194,11 +227,20 @@ function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, 
   if (atShell) {
     for (const c of COMMANDS) {
       const from = console_.length;
+      c.before?.(m);
       m.type([...new TextEncoder().encode(`${c.cmd}\r`)]);
+      if (c.during) {
+        // the command has started and waits (20 M instructions, about a second of guest time)
+        const start = executed;
+        runUntil(() => executed - start > 20_000_000);
+        c.during(m);
+      }
       const got = runUntil(() => console_.length > from + c.cmd.length && prompt());
       const out = console_.slice(from);
-      check(`${spec.label}: ${c.name}`, got && c.expect.test(out), out.slice(-600));
+      const wrong = got ? (c.verify?.(m) ?? null) : null;
+      check(`${spec.label}: ${c.name}`, got && c.expect.test(out) && wrong === null, `${wrong ?? ''}\n${out.slice(-600)}`);
     }
+    m.setGpioInputs(0, 0);
     // --run "cmd;;cmd": more commands, their output shown (no check)
     for (const extra of (opt('run') ?? '').split(';;').filter((x) => x.trim())) {
       const from = console_.length;
