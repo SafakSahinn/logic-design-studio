@@ -39,7 +39,7 @@ var; v3'teki kapı düzeyi şablonun sade şablon için yaptığının aynısı.
 
 `npm run test:v4-gate-priv`: yeni blokların başvuru işlevlerine karşı sınanması (küçük olanlar eksiksiz, CSRADDR
 4 096 CSR numarasının hepsiyle), beş ikizin `privUnits.ts`'teki, ROMP ile AFAULT'un `romPort.ts`'teki RTL yongalarla yan yana karşılaştırılması, ayrıcalıklı
-birim testlerinin (`tests/rv32i-priv/units.ts`) ikizler üzerinde çalışması, yerleşim ve düzenleme testleri (71 IC
+birim testlerinin (`tests/rv32i-priv/units.ts`) ikizler üzerinde çalışması, yerleşim ve düzenleme testleri (73 IC
 sayfası, 0 çakışma) ve bütün ayrıcalıklı programların kapı önayarlarında `Rv32imCore` ile adım adım (lockstep)
 çalışması; ROM veri kapısı programları (rom-data, rom-store-halt, rom-128k-fault, ROM kapısında exceptions ve irq)
 de kapı düzeyinde, seçenekli ve 128 KB ROM'lu şablonda lockstep ile çalışır. `test:v3-gates` ve `test:rv32i-priv` değişmedi, geçiyor.

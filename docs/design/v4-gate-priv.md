@@ -94,8 +94,8 @@ ever reached the register and saw MTIP set).
 - `refs`: `tests/rv32i-priv/units.ts` with `RV32I_PRIV_GATES=1`, the privileged units' reference tests run on the
   gate twins (kernel and fast mode), ROMP's and AFAULT's too.
 - `layout`, `editing`: `tests/v3-gate-level/layout.ts` / `editing.ts` over the privileged library
-  (`V4_GATE_PRIV=1`): 71 IC sheets, 0 overlaps, 0 touches, 0 segments through parts; slowest edit 35 ms, slowest
-  rotation 681 ms.
+  (`V4_GATE_PRIV=1`): 73 IC sheets (71 before ROMP and AFAULT), 0 overlaps, 0 touches, 0 segments through parts;
+  slowest edit 35 ms, slowest rotation 681 ms.
 - `programs`: `tests/rv32i-priv/programs.ts` with `RV32I_PRIV_GATES=1`: every privileged program (CSR rules,
   exceptions, timer, MSIP, priority, IRQ, nesting, the demo, and the UART variants; the ROM data port's cases,
   rom-data, rom-store-halt and rom-128k-fault, and exceptions / IRQ, on the gate template with the option and the
