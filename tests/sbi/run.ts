@@ -187,7 +187,7 @@ function runUntil(m: OsMachine, until: () => boolean, max = 50_000_000): number 
 }
 {
   const v = new OsMachine({ profile: PROFILE_V });
-  check('profile V without the Linux mode: an M-mode RV32IM core as before, no SBI', !v.core.supervisor && !v.core.atomics && v.sbi === null && v.core.privilege === PRV_M);
+  check('profile V without the Linux mode: an M-mode RV32IMA core (the A extension, no S / U), no SBI', !v.core.supervisor && v.core.atomics && v.sbi === null && v.core.privilege === PRV_M);
   let threw = false;
   try {
     new OsMachine({ profile: PROFILE_T, linux: true });

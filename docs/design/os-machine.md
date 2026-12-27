@@ -7,7 +7,7 @@ teaching part; wiring the machine to other parts comes later).
 ## 1. What it is
 
 One part, **OS machine** (`src/parts/osMachine`), that holds a whole computer in one behavioural model
-(`src/soc/osMachine`): `Rv32imCore` (RV32IM + Zicsr + Zifencei, M mode), a flat ROM and RAM, the machine timer
+(`src/soc/osMachine`): `Rv32imCore` (RV32IM + Zicsr + Zifencei, M mode; RV32IMA in profile V: `OsProfile.atomics`), a flat ROM and RAM, the machine timer
 (`Rv32imClint`), the PLIC (`Rv32imPlic`) and a UART to a terminal of its own. It has no pins and does not run on the
 circuit's clock: its window starts it, and it runs as fast as the computer allows.
 
@@ -123,7 +123,9 @@ its own console queue for both profiles (the window, the tests and the GDB targe
 track D2's `UartTerminalSession`, which reads the app-wide terminal inbox, is not used here. Programs are linked at
 0x8000_0000: `toolchain/rv32i/lds-v.ld` and `crt0-v.S` (build target `v`) (1 MB of RAM, the stack at its top) are the minimal runtime until
 the toolchain gets a `v` target (lds-m-profile.md §8). The machine is M-mode only: mip.SEIP (the PLIC's context 1)
-waits for track D1's CSR change, and no device tree is passed in a1 yet.
+waits for track D1's CSR change, and no device tree is passed in a1 yet. The bare mode's core has the A extension
+(`RV32IMA`: LR.W / SC.W and the AMOs, misa.A; rv32ua-p passes on it), so Zephyr's `lds_v` board builds with
+`CONFIG_RISCV_ISA_EXT_A`; profile T stays RV32IM.
 
 ## 5. Running
 
@@ -139,7 +141,10 @@ for the console.
   `configCPU_CLOCK_HZ`, which the program must be built with (the machine has no register for it).
 - **WFI**: `core.run` returns `wfi-idle` when a WFI ran with no enabled interrupt pending. On the instruction timebase
   the runner sets MTIME to the timer's deadline at once (the sleep costs no instructions); without a deadline it waits
-  for input. On a real-time timebase it sleeps until the deadline (at most 100 ms, then looks again). A typed byte
+  for input. A profile with `idleHz` (profile V: 10 MHz, its device tree's timebase-frequency) skips only a deadline
+  at most `IDLE_SKIP_MS` (1 s) of that rate away; a later one, or none, is a program waiting for something else (an
+  idle Zephyr arms its longest timeout): the runner then sleeps on the host's clock and MTIME follows it at `idleHz`
+  (as QEMU's icount with sleep on), so an idle shell's uptime stays real instead of jumping days ahead. On a real-time timebase it sleeps until the deadline (at most 100 ms, then looks again). A typed byte
   wakes it (the UART's receive line through the PLIC). The program cannot tell the sleep from a no-op WFI.
 - **Gate**: while `runner.gate` is set it is asked before every instruction; true stops the run there (the GDB stub's
   breakpoints and watchpoints, so a continue runs at the machine's speed less the check).
@@ -188,7 +193,7 @@ the window, the registers and the GDB bytes over messages).
 Profile V has a second mode (`OsMachineOptions.linux`, the part's **Mode** attribute): the core is RV32IMA with M, S
 and U modes, Sv32 and the PMP (`RV32IMA_SU`), the PLIC's S context drives mip.SEIP, and the built-in SBI
 (`src/soc/osMachine/sbi.ts`) is the M-mode layer: the core hands it every trap that would enter M-mode from S or U
-(`Rv32imCore.machineTrap`), so no guest M-mode code runs. Profile V's bare mode is unchanged (an M-mode RV32IM core).
+(`Rv32imCore.machineTrap`), so no guest M-mode code runs. Profile V's bare mode is an M-mode RV32IMA core (`RV32IMA`: the A extension without S and U).
 
 - **Boot** (every reset; `linuxBoot.ts`): a kernel Image goes to the RAM base, 0x8000_0000 (text_offset, 4 MB on RV32, is
   the room a firmware in RAM keeps below the kernel; the built-in SBI takes none, and an RV32 kernel ignores the RAM

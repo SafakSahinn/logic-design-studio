@@ -10,7 +10,7 @@ export { RV32IM_NAMESPACE, rv32imAssembler } from './assembler';
 export { ABI_NAMES, REGISTER_NAMES, CSR_NAMES, csrName, registerIndex, decode } from './isa';
 export type { Decoded, Op } from './isa';
 export { disassembleWord, formatDecoded } from './disasm';
-export { Rv32imCore, TRACE_ENTRIES, Cause, RV32IMA_SU } from './cpu';
+export { Rv32imCore, TRACE_ENTRIES, Cause, RV32IMA, RV32IMA_SU } from './cpu';
 export type { RunState, TraceEntry, HaltInfo, Rv32imBusPort, RunResult, RunStopReason, Rv32imCoreOptions, PrivilegeLevel } from './cpu';
 export { CsrFile, IMPLEMENTED_CSRS, SUPERVISOR_CSRS, MISA_VALUE, MIP_MEIP, MIP_MSIP, MIP_MTIP, MIP_SEIP, MIP_SSIP, MIP_STIP } from './csr';
 export { Sv32Mmu, PRV_M, PRV_S, PRV_U } from './mmu';

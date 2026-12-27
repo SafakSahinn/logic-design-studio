@@ -97,6 +97,9 @@ export interface Rv32imCoreOptions {
 /** The options of a Linux-class core: RV32IMA with M, S and U modes */
 export const RV32IMA_SU: Readonly<Rv32imCoreOptions> = { supervisor: true, atomics: true };
 
+/** The options of an M-mode RV32IMA core (the OS machine's profile V in its bare mode) */
+export const RV32IMA: Readonly<Rv32imCoreOptions> = { atomics: true };
+
 /** A privilege level: 0 user, 1 supervisor, 3 machine */
 export type PrivilegeLevel = typeof PRV_U | typeof PRV_S | typeof PRV_M;
 

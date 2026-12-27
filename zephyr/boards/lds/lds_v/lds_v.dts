@@ -2,8 +2,8 @@
  * Copyright (c) 2026 Logic Design Studio contributors
  * SPDX-License-Identifier: Apache-2.0
  *
- * The OS machine of Logic Design Studio in profile V (docs/design/profile-v-devices.md): one RV32IM hart in M-mode
- * (Zicsr, Zifencei; no A, no C), RAM at 0x8000_0000, the CLINT at 0x0200_0000, the PLIC (32 sources, context 0 = M)
+ * The OS machine of Logic Design Studio in profile V (docs/design/profile-v-devices.md): one RV32IMA hart in M-mode
+ * (Zicsr, Zifencei; no C), RAM at 0x8000_0000, the CLINT at 0x0200_0000, the PLIC (32 sources, context 0 = M)
  * at 0x0C00_0000, a 16550A UART at 0x1000_0000 on PLIC source 10 and the SiFive test finisher at 0x0010_0000.
  *
  * timebase-frequency is fixed at 10 MHz: with the machine's real-time timebase set to 10 MHz Zephyr keeps real time;
@@ -39,8 +39,7 @@
 			compatible = "riscv";
 			timebase-frequency = <DT_FREQ_M(10)>;
 			riscv,isa-base = "rv32i";
-			/* add "a" once the OS machine's core runs with the A extension */
-			riscv,isa-extensions = "i", "m", "zicsr", "zifencei";
+			riscv,isa-extensions = "i", "m", "a", "zicsr", "zifencei";
 
 			hlic0: interrupt-controller {
 				compatible = "riscv,cpu-intc";

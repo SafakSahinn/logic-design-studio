@@ -20,19 +20,24 @@ export ZEPHYR_SDK_INSTALL_DIR="${ZEPHYR_SDK_INSTALL_DIR:-$HOME/zephyr-sdk-1.0.1}
 strip="$ZEPHYR_SDK_INSTALL_DIR/gnu/riscv64-zephyr-elf/bin/riscv64-zephyr-elf-strip"
 cd "$ws"
 
-# name  sample directory (relative to the Zephyr base)  extra CMake arguments
+# name  sample directory (relative to the Zephyr base; lds/... relative to this repo's zephyr/)  extra CMake arguments
 samples=(
   "hello_world|samples/hello_world|"
   "synchronization|samples/synchronization|"
   "philosophers|samples/philosophers|"
   "shell|samples/subsys/shell/shell_module|"
+  "atomics|lds/samples/atomics|"
 )
 
 for s in "${samples[@]}"; do
   IFS='|' read -r name dir extra <<< "$s"
   echo "== $name ($dir)"
   # shellcheck disable=SC2086
-  west build -p always -b lds_v -d "$out/$name" "zephyr/$dir" -- -DBOARD_ROOT="$repo/zephyr" $extra
+  case "$dir" in
+    lds/*) src="$repo/zephyr/${dir#lds/}" ;;
+    *) src="zephyr/$dir" ;;
+  esac
+  west build -p always -b lds_v -d "$out/$name" "$src" -- -DBOARD_ROOT="$repo/zephyr" $extra
   # debug sections off: the symbols stay (for gdb and listings), the build paths go
   "$strip" --strip-debug -o "$here/elf/$name.elf" "$out/$name/zephyr/zephyr.elf"
 done
