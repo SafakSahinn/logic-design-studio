@@ -14,6 +14,7 @@ hızlı çekirdekte aynı sonuçla çalışır, adım adım karşılaştırma te
 4. Şimdilik **C uzantısı yok**: Linux ve busybox `rv32ima` olarak derlenecek.
 5. Şablonun ayrıcalıklı donanımı önce **birim düzeyinde** ve **yeni bir sürüm** olarak yapılır; mevcut birimler ve
    kapı düzeyi ikizleri değişmez. *Sonra*: kapı düzeyi ayrıcalıklı sürüm (E'den sonra ya da gerekirse daha önce).
+   Kapı düzeyi sürüm: bitti (2026-12-27, [v4-gate-priv.tr.md](v4-gate-priv.tr.md)).
 
 ## Kısaca kurallar
 
