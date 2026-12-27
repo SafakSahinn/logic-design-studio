@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT
  * Linker script of build target t-rom: the RV32I template with the ROM data port option (LDS-M profile v1.1 section 7,
- * src/presets/rv32i/romPort.ts), whose data bus reads the ROM too.
- *   ROM 0x0000_0000 64 KB: code, read-only data (const tables, string literals) and the constructor list
+ * src/presets/rv32i/romPort.ts), whose data bus reads the ROM too, and the 128 KB ROM its presets have (romKb).
+ *   ROM 0x0000_0000 128 KB: code, read-only data (const tables, string literals) and the constructor list
  *   RAM 0x1000_0000 64 KB: data, .bss and the stack (from the top, downwards)
  * As with lds-rv32i.ld the loader writes the RAM image straight into the RAM (and again on reset): no copy loop. A
  * store into the ROM is ignored on the plain template and a store access fault (mcause 7) on the privileged one. */
@@ -10,7 +10,7 @@ ENTRY(_start)
 
 MEMORY
 {
-  ROM (rx)  : ORIGIN = 0x00000000, LENGTH = 64K
+  ROM (rx)  : ORIGIN = 0x00000000, LENGTH = 128K
   RAM (rwx) : ORIGIN = 0x10000000, LENGTH = 64K
 }
 

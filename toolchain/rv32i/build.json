@@ -37,7 +37,7 @@
       "includes": ["freertos/lds", "freertos/include", "freertos/portable/GCC/RISC-V", "freertos/portable/GCC/RISC-V/chip_specific_extensions/RISCV_MTIME_CLINT_no_extensions"]
     },
     "t-rom": {
-      "comment": "Profile T with the template's ROM data port option (docs/design/lds-m-profile.md section 7): RV32I + Zicsr + Zifencei, .rodata and the constructor list in the ROM (lds-rom.ld), so constant tables do not take RAM. The template with the option (RV32I + ROM Data Port, plain or privileged) and the fast core (profile T); not the template without it",
+      "comment": "Profile T with the template's ROM data port option (docs/design/lds-m-profile.md section 7): RV32I + Zicsr + Zifencei, .rodata and the constructor list in the ROM of 128 KB (lds-rom.ld), so constant tables do not take RAM. The template with the option and the 128 KB ROM (RV32I + ROM Data Port, plain or privileged) and the fast core (profile T, a 128 KB ROM for a program past 64 KB); not the template without it",
       "flags": ["-march=rv32i_zicsr_zifencei"],
       "linkerScript": "lds-rom.ld"
     },
