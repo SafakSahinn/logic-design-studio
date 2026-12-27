@@ -1,0 +1,84 @@
+/*
+ * Copyright (c) 2026 Logic Design Studio contributors
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * The RV32I template of Logic Design Studio in LDS-M profile T (docs/design/lds-m-profile.md): its privileged variant
+ * with the ROM data port option (preset "RV32I + CSR / Interrupts + UART Terminal + ROM Data Port"), and the OS
+ * machine in profile T. One RV32I hart (Zicsr, Zifencei; no M, A or C), M-mode only; ROM 64 KB at 0 (instructions,
+ * and data through the ROM data port), RAM 64 KB at 0x1000_0000, the machine timer in the MMIO registers +20 (MTIME)
+ * and +28 (MTIMECMP), the UART in expansion slot 0 (0xF000_1000). No interrupt controller: the IRQ input is MEIP.
+ *
+ * timebase-frequency is 1 MHz: MTIME counts instruction cycles, so one instruction counts as 1 us.
+ */
+
+/dts-v1/;
+
+#include <mem.h>
+
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+	compatible = "lds,profile-t";
+	model = "Logic Design Studio RV32I template, profile T";
+
+	chosen {
+		zephyr,console = &uart0;
+		zephyr,shell-uart = &uart0;
+		zephyr,sram = &ram0;
+		zephyr,flash = &rom0;
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		timebase-frequency = <1000000>;
+
+		cpu0: cpu@0 {
+			device_type = "cpu";
+			reg = <0>;
+			status = "okay";
+			compatible = "riscv";
+			timebase-frequency = <1000000>;
+			riscv,isa-base = "rv32i";
+			riscv,isa-extensions = "i", "zicsr", "zifencei";
+
+			hlic0: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				#address-cells = <0>;
+				#interrupt-cells = <1>;
+				interrupt-controller;
+			};
+		};
+	};
+
+	soc {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		compatible = "simple-bus";
+		ranges;
+
+		rom0: memory@0 {
+			compatible = "soc-nv-flash", "mmio-sram";
+			reg = <0x0 DT_SIZE_K(64)>;
+		};
+
+		ram0: memory@10000000 {
+			compatible = "mmio-sram";
+			reg = <0x10000000 DT_SIZE_K(64)>;
+		};
+
+		mtimer: timer@f0000020 {
+			compatible = "riscv,machine-timer";
+			interrupts-extended = <&hlic0 7>;
+			reg = <0xf0000020 0x8 0xf0000028 0x8>;
+			reg-names = "mtime", "mtimecmp";
+		};
+
+		uart0: serial@f0001000 {
+			compatible = "lds,uart";
+			reg = <0xf0001000 0x200>;
+			current-speed = <115200>;
+			status = "okay";
+		};
+	};
+};

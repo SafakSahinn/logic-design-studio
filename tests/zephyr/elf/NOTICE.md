@@ -2,7 +2,8 @@
 
 These ELF files are Zephyr RTOS sample applications (`samples/hello_world`, `samples/synchronization`,
 `samples/philosophers`, `samples/subsys/shell/shell_module`) built for the `lds_v` board
-(`zephyr/boards/lds/lds_v`) with `tests/zephyr/build.sh`, Zephyr at the tag in `ZEPHYR_VERSION`, the Zephyr SDK
+(`zephyr/boards/lds/lds_v`) with `tests/zephyr/build.sh`, and the first three of them in `lds_t/` for the `lds_t` board
+(`zephyr/boards/lds/lds_t`), Zephyr at the tag in `ZEPHYR_VERSION`, the Zephyr SDK
 1.0.1 GCC (riscv64-zephyr-elf) and its picolibc, debug sections stripped.
 
 Zephyr is Copyright (c) the Zephyr Project contributors and licensed under the Apache License, Version 2.0

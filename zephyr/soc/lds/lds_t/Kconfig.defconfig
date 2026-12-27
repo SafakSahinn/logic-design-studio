@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Logic Design Studio contributors
+# SPDX-License-Identifier: Apache-2.0
+
+if SOC_LDS_T
+
+# no PLIC: the interrupts are the hart's own (mcause codes 3 MSI, 7 MTI, 11 MEI)
+config NUM_IRQS
+	default 12
+
+endif # SOC_LDS_T

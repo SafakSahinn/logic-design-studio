@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Logic Design Studio contributors
+# SPDX-License-Identifier: Apache-2.0
+
+if BOARD_LDS_T
+
+config BUILD_OUTPUT_BIN
+	default n
+
+endif # BOARD_LDS_T

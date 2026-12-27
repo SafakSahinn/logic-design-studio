@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Logic Design Studio contributors
+# SPDX-License-Identifier: Apache-2.0
+
+identifier: lds_t
+name: Logic Design Studio RV32I template, profile T
+type: mcu
+arch: riscv
+toolchain:
+  - zephyr
+ram: 64
+flash: 64
+supported:
+  - serial
+testing:
+  ignore_tags:
+    - net
+    - bluetooth
