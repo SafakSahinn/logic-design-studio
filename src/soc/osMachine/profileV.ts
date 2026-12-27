@@ -4,7 +4,8 @@
 // source 10, all made by src/soc/profileV's buildProfileV. The UART is the machine's console: what the program
 // transmits goes to the terminal, typed bytes move into its receiver while it has room (so typing ahead never
 // overruns it), and its character timeout counts instructions. The finisher ends the program (pass: code 0, fail:
-// its code) or reboots the machine.
+// its code) or reboots the machine. The core is RV32IMA in both modes (bare: M-mode with the A extension; Linux: S and
+// U modes too).
 import { buildProfileV, PROFILE_V_MAX_RAM, PROFILE_V_RAM_BASE } from '../profileV';
 import { UART_LCR_DLAB, UART_REG, type Uart16550 } from '../uart16550/uart16550';
 import type { OsMachineContext, OsProfile } from './device';
@@ -23,9 +24,10 @@ export const PROFILE_V: OsProfile = {
   id: 'V',
   rom: null,
   ram: { base: PROFILE_V_RAM_BASE, defaultBytes: 16 * MB, maxBytes: PROFILE_V_MAX_RAM, writable: true },
+  atomics: true,
   build(ctx, timebase) {
     // bootargs, the ISA and the MMU type only matter to a device tree (the Linux mode makes its own: linuxBoot.ts)
-    const v = buildProfileV('os', { ram: false, timebase, mmuType: '', isa: 'rv32im' });
+    const v = buildProfileV('os', { ram: false, timebase, mmuType: '', isa: 'rv32ima' });
     v.uart.host = { transmit: (byte) => ctx.output(byte) };
     v.finisher.onFinish = (e) => {
       if (e.kind === 'reset') ctx.reboot();

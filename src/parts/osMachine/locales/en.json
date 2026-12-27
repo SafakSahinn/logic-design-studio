@@ -2,7 +2,7 @@
   "meta": {
     "badge": "OS",
     "name": "OS machine",
-    "description": "A whole RISC-V computer in one part for operating systems and RTOS work: an RV32IM core with the machine timer, a PLIC and a UART to its own terminal, in the template's memory map (LDS-M profile T) or a QEMU virt-like one (profile V). It runs freely at millions of instructions a second, not on the circuit's clock; its window loads programs, runs them, shows the registers and hosts a GDB server"
+    "description": "A whole RISC-V computer in one part for operating systems and RTOS work: an RV32IM core (RV32IMA in profile V) with the machine timer, a PLIC and a UART to its own terminal, in the template's memory map (LDS-M profile T) or a QEMU virt-like one (profile V). It runs freely at millions of instructions a second, not on the circuit's clock; its window loads programs, runs them, shows the registers and hosts a GDB server"
   },
   "attributes": {
     "romBytes": {
@@ -33,7 +33,7 @@
     },
     "mode": {
       "label": "Mode",
-      "title": "Profile V only. Bare: an M-mode RV32IM machine, as before. Linux: an RV32IMA core with S and U modes, Sv32 virtual memory and the built-in SBI as its M-mode layer; the payload (a kernel Image or an ELF) boots in S-mode with a device tree made for this machine (a change builds a new machine; the Linux mode takes at least 32 MB of RAM)",
+      "title": "Profile V only. Bare: an M-mode RV32IMA machine (the A extension: LR / SC and the AMOs). Linux: an RV32IMA core with S and U modes, Sv32 virtual memory and the built-in SBI as its M-mode layer; the payload (a kernel Image or an ELF) boots in S-mode with a device tree made for this machine (a change builds a new machine; the Linux mode takes at least 32 MB of RAM)",
       "bare": "Bare (M-mode)",
       "linux": "Linux (S-mode under the built-in SBI)"
     }

@@ -82,6 +82,8 @@ export interface OsProfile {
   /** null: no ROM (profile V boots from RAM) */
   rom: OsRegion | null;
   ram: OsRegion;
+  /** The core has the A extension (profile V; profile T stays RV32IM, lds-m-profile.md) */
+  atomics?: boolean;
   /**
    * Builds the map for one machine; the ROM and the RAM are not in the table (the machine routes them first).
    * `timebase` is the timer's to start with: 'instructions' or 'external' (the machine sets MTIME from real time).
