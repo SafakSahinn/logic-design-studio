@@ -2646,6 +2646,9 @@ export function createClockRunner(): ClockRunner {
   let last: { components: CircuitComponentInstance[]; wires: CircuitWire[] } | null = null;
   // The kernel ran with a new IC kept nested (KernelEngine.compilesAgain): the next resume compiles again
   let again = false;
+  // The lists the kernel was compiled from, until its first run: its nets hold nothing before that (a flattened IC's
+  // output reads null), so outputWord reads these, which hold the values the circuit settled to
+  let unrun: CircuitComponentInstance[] | null = null;
   // Part index by id, for outputWord (rebuilt when the engine's list changes)
   let indexOf: { list: CircuitComponentInstance[]; at: Map<string, number> } | null = null;
   const current = (): EngineNode => {
@@ -2662,6 +2665,7 @@ export function createClockRunner(): ClockRunner {
       touched.clear();
       kernelTried = kernelRuns && opts?.timing === 'fast';
       kernel = kernelTried ? KernelEngine.compile(components, wires) : undefined;
+      unrun = kernel ? components : null;
       engine = kernel ? null : createSliceEngine(components, wires, opts?.timing === 'timed', undefined, opts);
     },
     tick(ids) {
@@ -2701,6 +2705,7 @@ export function createClockRunner(): ClockRunner {
         // The kernel writes its parts, pins and wires when they are read (here, or at hand()): the canvas loop reads
         // only the flags of a run
         const { components: _c, wires: _w, ...flags } = k.run(limit, true);
+        unrun = null;
         if (k.compilesAgain()) again = true;
         return Object.defineProperties(flags, {
           components: { enumerable: true, get: () => k.view().components },
@@ -2729,12 +2734,12 @@ export function createClockRunner(): ClockRunner {
     },
     warmStarts: () => warm,
     outputWord(compId, idx = 0) {
-      const comps = kernel ? kernel.components : engine?.components;
+      const comps = unrun ?? (kernel ? kernel.components : engine?.components);
       if (!comps) return null;
       if (indexOf === null || indexOf.list !== comps) indexOf = { list: comps, at: new Map(comps.map((c, i) => [c.id, i])) };
       const ci = indexOf.at.get(compId);
       if (ci === undefined) return null;
-      if (kernel) return kernel.outputWord(ci, idx);
+      if (kernel && !unrun) return kernel.outputWord(ci, idx);
       return wordOf(comps[ci].outputs[idx]);
     },
     setStates(changes) {
