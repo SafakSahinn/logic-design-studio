@@ -28,6 +28,7 @@ samples=(
   "philosophers|samples/philosophers|"
   "shell|samples/subsys/shell/shell_module|"
   "atomics|lds/samples/atomics|"
+  "gpio_irq|lds/samples/gpio_irq|"
 )
 
 for s in "${samples[@]}"; do
@@ -35,7 +36,8 @@ for s in "${samples[@]}"; do
   echo "== $name ($dir)"
   # shellcheck disable=SC2086
   case "$dir" in
-    lds/*) src="$repo/zephyr/${dir#lds/}" ;;
+    # a copy outside the repo: Zephyr's Kconfig step splits an application path with spaces ("Logic Design Studio")
+    lds/*) src="$out/src/$name"; rm -rf "$src"; mkdir -p "$out/src"; cp -r "$repo/zephyr/${dir#lds/}" "$src" ;;
     *) src="zephyr/$dir" ;;
   esac
   west build -p always -b lds_v -d "$out/$name" "$src" -- -DBOARD_ROOT="$repo/zephyr" $extra

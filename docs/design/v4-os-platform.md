@@ -164,7 +164,8 @@ Exact requirements *(verify against the vendored version)*:
 **Status (track D3): runs on the OS machine in profile V.** Board `lds_v` in the out-of-tree board root `zephyr/`
 (`zephyr/boards/lds/lds_v/README.md`), Zephyr v4.5.1, SDK 1.0.1, RV32IMA + Zicsr + Zifencei (no C, no PMP; A since
 the v4 leftovers, when the bare profile-V core got it), timebase-frequency 10 MHz; hello_world, synchronization,
-philosophers, the shell sample and `zephyr/samples/atomics` are in `tests/zephyr/elf` and boot in
+philosophers, the shell sample, `zephyr/samples/atomics` and `zephyr/samples/gpio_irq` (GPIO pin interrupts on PLIC
+sources 32..63 through `sifive,gpio0`; the board's `MAX_IRQ_PER_AGGREGATOR` is 64) are in `tests/zephyr/elf` and boot in
 `npm run test:zephyr`. No device needed a change. The notes below were the plan.
 
 - ISA: RV32I + Zicsr + **Zifencei** (Zephyr's RISC-V arch always adds `_zicsr_zifencei`; FENCE.I must decode, as a

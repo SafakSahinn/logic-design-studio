@@ -11,7 +11,8 @@ linked into the RAM and loaded there by the machine (Load ELF in its window).
 | CPU | one RV32IMA hart, Zicsr, Zifencei, M-mode (no C, no PMP); Zephyr's atomics are the A extension's AMOs and LR / SC |
 | RAM | 0x8000_0000, 16 MB (the machine's default; a larger RAM attribute runs the same image) |
 | Timer | CLINT at 0x0200_0000: MTIME +0xBFF8, MTIMECMP +0x4000 (`riscv,machine-timer`) |
-| Interrupts | PLIC (`sifive,plic-1.0.0`) at 0x0C00_0000, 63 sources (the GPIO port on 32..63), context 0 = M |
+| Interrupts | PLIC (`sifive,plic-1.0.0`) at 0x0C00_0000, 63 sources, context 0 = M; Zephyr takes all of them (`MAX_IRQ_PER_AGGREGATOR` 64, `NUM_IRQS` 76) |
+| GPIO | the part's 32 pins: SiFive GPIO0 (`sifive,gpio0`, label `gpio0`) at 0xF000_2000, pin n on PLIC source 32 + n |
 | Console, shell | 16550A (`ns16550`) at 0x1000_0000, reg-shift 0, PLIC source 10, interrupt driven |
 | Power off / reboot | SiFive test finisher at 0x0010_0000 (through the reused `qemu_virt_riscv32` SoC) |
 | timebase-frequency | **10 MHz**, fixed |
@@ -47,7 +48,7 @@ west build -p always -b lds_v zephyr/samples/hello_world -- -DBOARD_ROOT=<LDS re
 ```
 
 The ELF is `build/zephyr/zephyr.elf`. `tests/zephyr/build.sh` rebuilds the test ELFs (`hello_world`,
-`synchronization`, `philosophers`, the shell sample and this repo's `zephyr/samples/atomics`) into
+`synchronization`, `philosophers`, the shell sample and this repo's `zephyr/samples/atomics` and `zephyr/samples/gpio_irq`) into
 `tests/zephyr/elf`; from Windows run it in WSL: `wsl -e bash tests/zephyr/build.sh`. `npm run test:zephyr` boots them headless on the OS machine.
 
 ## Running
@@ -60,6 +61,15 @@ follows the clock only while it is idle.
 `zephyr/samples/atomics` (build it as above, with `<LDS repo>/zephyr/samples/atomics` as the application) runs four
 threads of one priority, time-sliced every tick, that count through `atomic_inc` (AMOADD.W), an `atomic_cas` loop
 (LR.W / SC.W) and a `k_spinlock`, then prints the totals and `atomics: PASS` when every count is exact.
+
+`zephyr/samples/gpio_irq` takes GPIO pin interrupts: pin 0 (PLIC source 32) on a rising edge, pin 31 (source 63) on
+both edges, and the pin-0 callback toggles pin 8, an output. It prints `gpio_irq: ready`, then a line per interrupt
+(`gpio_irq: pin 0 level 1 count 1`); drive the part's pins 0 and 31 from the circuit and watch pin 8. Build it from a
+path without spaces: Zephyr's Kconfig step splits an application path that has them (`build.sh` copies the repo's
+samples out first).
+
+The reused SoC has no `soc.h`, which the `sifive,gpio0` driver includes, so the board adds an empty one
+(`include/soc.h`, through the board's `CMakeLists.txt`).
 
 ## License
 
