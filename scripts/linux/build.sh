@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Builds the LDS OS machine Linux images (RV32IMA, no C, no FPU) in WSL or any Linux host:
 #   1. host tools Buildroot needs and the host may lack (GNU cpio into ~/.local),
-#   2. Buildroot: cross toolchain (GCC + musl, rv32ima_zicsr_zifencei / ilp32), static BusyBox,
-#      rootfs.cpio (initramfs),
-#   3. Linux: allnoconfig + kernel/lds-rv32.config, Image and vmlinux, plus Image-initramfs with the
+#   2. Buildroot: cross toolchain (GCC + musl, rv32ima_zicsr_zifencei / ilp32), static BusyBox and
+#      libgpiod tools, rootfs.cpio (initramfs),
+#   3. Linux: allnoconfig + kernel/lds-rv32.config, then kernel/lds-rv32-expert.config (the options
+#      that need EXPERT) through olddefconfig; Image and vmlinux, plus Image-initramfs with the
 #      rootfs built in,
 #   4. collects the outputs into the stable folder ($LDS_LINUX_WORK/out) and the repo's build/linux/,
 #      then runs verify.sh on them.
@@ -48,7 +49,7 @@ K_OUT_INITRAMFS=$WORK/kernel-initramfs-out
 OUT=$WORK/out
 CROSS=riscv32-buildroot-linux-musl-
 # Fixed build identity so two builds of the same sources give the same kernel banner
-export KBUILD_BUILD_USER=lds KBUILD_BUILD_HOST=lds KBUILD_BUILD_TIMESTAMP="2026-01-01 00:00:00 UTC"
+export KBUILD_BUILD_USER=lds KBUILD_BUILD_HOST=lds KBUILD_BUILD_TIMESTAMP="2026-01-01 00:00:00 UTC" KBUILD_BUILD_VERSION=1
 
 log() { printf '\n=== %s\n' "$*"; }
 
