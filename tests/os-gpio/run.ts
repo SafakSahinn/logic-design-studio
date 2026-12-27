@@ -8,7 +8,9 @@
 //   6. the preset "OS machine: LEDs, switches and a button": its built-in ELF is the sample compiled now
 //      (OS_GPIO_ELF_UPDATE=1 rewrites src/presets/osMachine/gpioDemoElf.ts), and on its circuit the program drives the
 //      LEDs and the digits, reads the switches (a GPIO interrupt) and counts the button (an IRQ input)
-// Parts 4 and 6 print SKIP without clang.
+//   7. an OS machine saved before it had pins (main b267a9e): opened, it has them where a new part has them, wires
+//      attach and the sample runs on the circuit
+// Parts 4 and 6 and the run of part 7 print SKIP without clang.
 import '../fast-diff/det';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -21,9 +23,11 @@ import { PROFILE_V } from '../../src/soc/osMachine/profileV';
 import { OsRunner, type OsRunnerHost } from '../../src/soc/osMachine/runner';
 import { linuxTree } from '../../src/soc/osMachine/linuxBoot';
 import { buildProfileV, profileVDts, profileVDtb, fdtRead, fdtFind, fdtCells, fdtStrings } from '../../src/soc/profileV';
-import { CIRCUIT_PRESETS, simulateCircuit } from '../../src/utils/circuitEngine';
-import type { CircuitComponentInstance } from '../../src/types/circuit';
-import { machineRuntime, resetMachineRuntimeForTests } from '../../src/parts/osMachine/runtime';
+import { CIRCUIT_PRESETS, createComponentInstance, simulateCircuit, updatePinPositions } from '../../src/utils/circuitEngine';
+import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../../src/types/circuit';
+import { loadElf, machineRuntime, resetMachineRuntimeForTests, type MachineRuntime } from '../../src/parts/osMachine/runtime';
+import { upgradeLegacyCircuit } from '../../src/utils/legacyMemory';
+import { projectReviver } from '../../src/utils/projectCodec';
 import { OS_GPIO_C } from '../../src/rv32iProgram/samples/osGpio';
 import { OS_GPIO_ELF } from '../../src/presets/osMachine/gpioDemoElf';
 import { OS_MACHINE_GPIO_PRESET_ID, OS_GPIO_TIMEBASE_HZ } from '../../src/presets/osMachine/gpioDemo';
@@ -296,7 +300,108 @@ async function wakeFromWfi(): Promise<void> {
 
 const toBase64 = (b: Uint8Array) => Buffer.from(b).toString('base64');
 
-async function preset(): Promise<void> {
+/** The preset's circuit with the machine's built-in program set to `elf` (base64; '' takes it away) */
+function presetCircuit(elf: string, elfName = 'os-gpio.elf'): { comps: CircuitComponentInstance[]; wires: CircuitWire[] } | null {
+  const p = CIRCUIT_PRESETS.find((x) => x.id === OS_MACHINE_GPIO_PRESET_ID);
+  if (!p) return null;
+  const comps = p.components.map((c) => {
+    if (c.type !== 'osMachine') return c;
+    const { elf: _e, elfName: _n, autorun: _a, ...part } = c.state.part as Record<string, unknown>;
+    return { ...c, state: { ...c.state, part: elf ? { ...part, elf, elfName, autorun: true } : part } };
+  });
+  return { comps, wires: p.wires };
+}
+
+/** The preset's circuit run headless: the machine on 1 MHz real time advanced by hand, the circuit simulated after each step */
+interface Bench {
+  rt: MachineRuntime;
+  said: number[];
+  run(ms: number): void;
+  leds(): number;
+  digit(id: 'hi' | 'lo'): number;
+  press(on: boolean): void;
+  switches(v: number): void;
+}
+
+/** A bench on the circuit; the machine as its body makes it (a built-in program loads and starts), paused: the bench runs it */
+function bench(start: { comps: CircuitComponentInstance[]; wires: CircuitWire[] }, osId = 'osg_os'): Bench {
+  let comps = start.comps;
+  const { wires } = start;
+  const sim = () => {
+    comps = simulateCircuit(comps, wires).components;
+  };
+  sim();
+  const rt = machineRuntime(comps.find((c) => c.id === osId)!);
+  rt.runner.pause();
+  const m = rt.machine;
+  const said: number[] = [];
+  m.onOutput = (b) => said.push(b);
+  let us = 0;
+  const bits = (id: string) => {
+    const c = comps.find((x) => x.id === id)!;
+    return c.inputs[0].bits ?? [c.inputs[0].value];
+  };
+  const word = (b: readonly unknown[]) => b.reduce<number>((v, x, k) => (x === 1 ? v | (1 << k) : x === 0 ? v : NaN), 0);
+  const setState = (id: string, patch: Record<string, unknown>) => {
+    comps = comps.map((c) => (c.id === id ? { ...c, state: { ...c.state, ...patch } } : c));
+    sim();
+  };
+  return {
+    rt,
+    said,
+    run(ms) {
+      if (m.core.runState !== 'running') m.core.toggleRun();
+      const end = us + ms * 1000;
+      while (us < end) {
+        us += 100;
+        m.setRealTime(us);
+        m.updateIrqs();
+        m.run(2000);
+      }
+      sim();
+    },
+    leds: () => (bits('osg_leds') as unknown[]).reduce<number>((v, b, k) => (b === 1 ? v | (1 << k) : v), 0),
+    digit: (id) => word(bits(`osg_${id}`)),
+    press: (on) => setState('osg_btn', { on }),
+    switches: (v) => setState('osg_sw', { inputValue: v }),
+  };
+}
+
+/** The preset's sample on a bench: the running light, the button on the digits, the switches */
+function checkGpioSample(tag: string, b: Bench, programName = 'os-gpio.elf'): void {
+  const { rt } = b;
+  check(`${tag}: the program is loaded, the timebase 1 MHz`, rt.programName === programName && rt.machine.timebaseHz === OS_GPIO_TIMEBASE_HZ, `${rt.programName} ${rt.machine.timebaseHz}`);
+  b.run(5);
+  const first = b.leds();
+  check(`${tag}: the LEDs show one lit LED, the digits 00`, [1, 2, 4, 8, 16, 32, 64, 128].includes(first) && b.digit('hi') === 0 && b.digit('lo') === 0, `leds ${hex(first)} digits ${b.digit('hi')}${b.digit('lo')}`);
+  const seen = new Set<number>();
+  for (let i = 0; i < 12; i++) {
+    b.run(25);
+    seen.add(b.leds());
+  }
+  check(`${tag}: the running light moves (a step every 25 ms with the switches at 0)`, seen.size >= 6, [...seen].map(hex).join(' '));
+  // the button: IRQ0 -> source 24
+  for (let i = 0; i < 2; i++) {
+    b.press(true);
+    b.run(5);
+    b.press(false);
+    b.run(30);
+  }
+  check(`${tag}: two presses of the button count 02 on the digits`, b.digit('hi') === 0 && b.digit('lo') === 2 && text(b.said).includes('button: 2'), `digits ${b.digit('hi')}${b.digit('lo')} ${JSON.stringify(text(b.said))}`);
+  // the switches: a GPIO edge interrupt, the light slower
+  b.switches(3);
+  b.run(10);
+  check(`${tag}: the switches at 3: a GPIO interrupt, a step every 100 ms`, text(b.said).includes('switches: 03, a step every 100 ms'), JSON.stringify(text(b.said)));
+  // 100 ms a step now: over 300 ms the light moves about 3 times, not 12
+  const steps: number[] = [];
+  for (let i = 0; i < 30; i++) {
+    b.run(10);
+    if (steps[steps.length - 1] !== b.leds()) steps.push(b.leds());
+  }
+  check(`${tag}: slower: 2 to 4 steps in 300 ms`, steps.length >= 3 && steps.length <= 5, steps.map(hex).join(' '));
+}
+
+async function preset(): Promise<string> {
   // the built-in ELF is the sample compiled now
   const elf = await compile(root, [{ name: 'main.c', text: OS_GPIO_C }], [], '-O2', 't-m');
   const fresh = toBase64(elf);
@@ -309,95 +414,77 @@ async function preset(): Promise<void> {
 
   const p = CIRCUIT_PRESETS.find((x) => x.id === OS_MACHINE_GPIO_PRESET_ID);
   check('preset: listed, in the processor group', p?.category === 'processor');
-  if (!p) return;
-  let comps: CircuitComponentInstance[] = p.components.map((c) => (c.type === 'osMachine' ? { ...c, state: { ...c.state, part: { ...(c.state.part as object), elf: fresh } } } : c));
-  const wires = p.wires;
-  const byId = (suffix: string) => comps.find((c) => c.id === `osg_${suffix}`)!;
-  const os = byId('os');
+  const circuit = presetCircuit(fresh);
+  if (!circuit) return fresh;
+  const { comps, wires } = circuit;
+  const os = comps.find((c) => c.id === 'osg_os')!;
   const wired = (pin: string) => wires.some((w) => w.fromPinId === pin || w.toPinId === pin);
   check('preset: the machine\'s pins are wired (GPIO in, IRQ0, GPIO out)', os.inputs.length === 9 && os.outputs.length === 1 && wired(os.inputs[0].id) && wired(os.inputs[1].id) && wired(os.outputs[0].id), `${os.inputs.map((p) => p.id)} ${wires.map((w) => `${w.fromPinId}>${w.toPinId}`).join(' ')}`);
   resetMachineRuntimeForTests();
-  const sim = () => {
-    comps = simulateCircuit(comps, wires).components;
-  };
-  sim();
-  check('preset: no machine yet, GPIO out floats', (comps.find((c) => c.id === os.id)!.outputs[0].bits ?? []).every((b) => b === 'Z'));
-  // the machine as its body makes it: the built-in program loads and starts (paused here: the test runs it)
-  const rt = machineRuntime(os);
-  const started = rt.runner.status === 'running';
-  rt.runner.pause();
-  const m = rt.machine;
-  const said: number[] = [];
-  m.onOutput = (b) => said.push(b);
-  check('preset: the built-in program loads and starts by itself', started && rt.programName === 'os-gpio.elf' && m.timebaseHz === OS_GPIO_TIMEBASE_HZ);
-  // the machine's time: 1 MHz real time, advanced by hand
-  let us = 0;
-  const run = (ms: number) => {
-    if (m.core.runState !== 'running') m.core.toggleRun();
-    const end = us + ms * 1000;
-    while (us < end) {
-      us += 100;
-      m.setRealTime(us);
-      m.updateIrqs();
-      m.run(2000);
-    }
-    sim();
-  };
-  const ledsOf = () => {
-    const led = comps.find((c) => c.id === 'osg_leds')!;
-    return (led.inputs[0].bits ?? []).reduce<number>((v, b, k) => (b === 1 ? v | (1 << k) : v), 0);
-  };
-  const digit = (id: string) => {
-    const d = comps.find((c) => c.id === `osg_${id}`)!;
-    return (d.inputs[0].bits ?? [d.inputs[0].value]).reduce<number>((v, b, k) => (b === 1 ? v | (1 << k) : b === 0 ? v : NaN), 0);
-  };
-  run(5);
-  const first = ledsOf();
-  check('preset: the LEDs show one lit LED, the digits 00', [1, 2, 4, 8, 16, 32, 64, 128].includes(first) && digit('hi') === 0 && digit('lo') === 0, `leds ${hex(first)} digits ${digit('hi')}${digit('lo')}`);
-  const seen = new Set<number>();
-  for (let i = 0; i < 12; i++) {
-    run(25);
-    seen.add(ledsOf());
-  }
-  check('preset: the running light moves (a step every 25 ms with the switches at 0)', seen.size >= 6, [...seen].map(hex).join(' '));
-  // the button: IRQ0 -> source 24
-  const press = (on: boolean) => {
-    comps = comps.map((c) => (c.id === 'osg_btn' ? { ...c, state: { ...c.state, on } } : c));
-    sim();
-  };
-  press(true);
-  run(5);
-  press(false);
-  run(30);
-  press(true);
-  run(5);
-  press(false);
-  run(30);
-  check('preset: two presses of the button count 02 on the digits', digit('hi') === 0 && digit('lo') === 2 && text(said).includes('button: 2'), `digits ${digit('hi')}${digit('lo')} ${JSON.stringify(text(said))}`);
-  // the switches: a GPIO edge interrupt, the light slower
-  comps = comps.map((c) => (c.id === 'osg_sw' ? { ...c, state: { ...c.state, inputValue: 3 } } : c));
-  sim();
-  run(10);
-  check('preset: the switches at 3: a GPIO interrupt, a step every 100 ms', text(said).includes('switches: 03, a step every 100 ms'), JSON.stringify(text(said)));
-  // 100 ms a step now: over 300 ms the light moves about 3 times, not 12
-  const steps: number[] = [];
-  for (let i = 0; i < 30; i++) {
-    run(10);
-    if (steps[steps.length - 1] !== ledsOf()) steps.push(ledsOf());
-  }
-  check('preset: slower: 2 to 4 steps in 300 ms', steps.length >= 3 && steps.length <= 5, steps.map(hex).join(' '));
-  check('preset: the console greets', text(said).length > 0 || rt.pending.length > 0);
+  const before = simulateCircuit(comps, wires).components;
+  check('preset: no machine yet, GPIO out floats', (before.find((c) => c.id === os.id)!.outputs[0].bits ?? []).every((b) => b === 'Z'));
+  const b = bench(circuit);
+  check('preset: the built-in program loads and starts by itself', b.rt.programName === 'os-gpio.elf');
+  checkGpioSample('preset', b);
+  check('preset: the console greets', text(b.said).length > 0 || b.rt.pending.length > 0);
+  resetMachineRuntimeForTests();
+  return fresh;
+}
+
+// ---------------------------------------------------------------- 7. an OS machine saved before it had pins
+
+/**
+ * The part as main b267a9e saved it (before track O): no pins, the settings in state.part, no built-in program. A
+ * project file holding it opens through the old-file converter (legacyMemory.ts upgradeLegacyCircuit, as the
+ * page's open and its autosave restore do): the pins come, with a new part's ids and spots.
+ */
+function oldMachine(now: CircuitComponentInstance): CircuitComponentInstance {
+  const { elf: _e, elfName: _n, autorun: _a, ...part } = now.state.part as Record<string, unknown>;
+  return { id: now.id, type: 'osMachine', label: '', x: now.x, y: now.y, inputs: [], outputs: [], state: { on: false, frequencyHz: 1, q: 0, qBar: 1, part } } as CircuitComponentInstance;
+}
+
+function legacyFile(elf: string | null): void {
+  const circuit = presetCircuit('');
+  if (!circuit) return;
+  const now = circuit.comps.find((c) => c.type === 'osMachine')!;
+  // an old project file: the machine and the parts around it, no wires (the old part had no pins to wire)
+  const file = JSON.stringify({ version: 1, components: circuit.comps.map((c) => (c === now ? oldMachine(c) : c)), wires: [] });
+  const data = JSON.parse(file, projectReviver) as { components: CircuitComponentInstance[]; wires: CircuitWire[] };
+  check('old file: the machine has no pins as saved', data.components.find((c) => c.id === now.id)!.inputs.length === 0);
+  const { circuit: up } = upgradeLegacyCircuit(data);
+  const opened = up.components.map((c) => updatePinPositions(c));
+  const os = opened.find((c) => c.id === now.id)!;
+  const fresh = updatePinPositions(createComponentInstance('osMachine', now.x, now.y, undefined, now.id));
+  const sameAs = (a: CircuitPin[], b: CircuitPin[]) => a.length === b.length && a.every((p, i) => p.id === b[i].id && p.x === b[i].x && p.y === b[i].y && (p.width ?? 1) === (b[i].width ?? 1));
+  check('old file: opened, the machine has GPIO in, IRQ0-7 and GPIO out, where a new part has them', os.inputs.length === 9 && os.outputs.length === 1 && sameAs(os.inputs, fresh.inputs) && sameAs(os.outputs, fresh.outputs), `${os.inputs.map((p) => `${p.id}@${p.x},${p.y}`).join(' ')}`);
+  check('old file: its settings are kept', JSON.stringify(os.state.part) === JSON.stringify(oldMachine(now).state.part));
+  const again = upgradeLegacyCircuit({ components: opened, wires: [] });
+  check('old file: a machine that has its pins is left alone', again.circuit.components === opened);
+  // wires drawn to the new pins: the preset's own, by pin id (an end named loc_x_y is a bend or a junction)
+  const pinIds = new Set(opened.flatMap((c) => [...c.inputs, ...c.outputs].map((p) => p.id)));
+  const loose = circuit.wires.flatMap((w) => [w.fromPinId, w.toPinId]).filter((id) => !id.startsWith('loc_') && !pinIds.has(id));
+  const onMachine = circuit.wires.flatMap((w) => [w.fromPinId, w.toPinId]).filter((id) => id.startsWith(`${now.id}_`));
+  check('old file: the preset\'s wires attach to the opened machine\'s pins', loose.length === 0 && onMachine.length === 3, `${loose} / ${onMachine}`);
+  if (!elf) return;
+  resetMachineRuntimeForTests();
+  const b = bench({ comps: opened, wires: circuit.wires });
+  check('old file: no built-in program', b.rt.programName === null);
+  check('old file: the sample loads in the machine (as the window loads an ELF)', loadElf(b.rt, Uint8Array.from(Buffer.from(elf, 'base64')), 'os-gpio.elf').ok);
+  checkGpioSample('old file', b);
   resetMachineRuntimeForTests();
 }
 
 const probe = await compilerOf(root).probe();
 try {
-  if (!probe.available) console.log('SKIP the C programs and the preset: no clang found (install LLVM, put it on PATH, or set LDS_CLANG)');
-  else {
+  if (!probe.available) {
+    console.log('SKIP the C programs and the preset: no clang found (install LLVM, put it on PATH, or set LDS_CLANG)');
+    legacyFile(null);
+  } else {
     await gpioProgram('T');
     await gpioProgram('V');
     await wakeFromWfi();
-    await preset();
+    const elf = await preset();
+    legacyFile(elf);
   }
 } catch (e) {
   failed++;
