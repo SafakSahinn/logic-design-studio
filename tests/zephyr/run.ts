@@ -182,9 +182,9 @@ function command(z: Zephyr, line: string): string {
     check(`board: ${label} at the profile-V ${kind}'s address`, reg !== null && reg[0] === dev(kind).base && reg[1] <= dev(kind).size, `dts ${reg?.map((x) => x.toString(16))} machine ${dev(kind).base.toString(16)} + ${dev(kind).size.toString(16)}`);
   }
   check('board: RAM at 0x8000_0000, the machine\'s 16 MB default', /memory@80000000[^}]*reg = <0x80000000 DT_SIZE_M\(16\)>/.test(dts) && PROFILE_V.ram.base === PROFILE_V_RAM_BASE && PROFILE_V.ram.defaultBytes === 16 << 20);
-  // the board describes sources up to its riscv,ndev (32): the machine's PLIC has more (the GPIO port's, track O)
+  // riscv,ndev: every source of the machine's PLIC (63: the GPIO port's pins are 32..63)
   const ndev = Number(/riscv,ndev = <(\d+)>/.exec(dts)?.[1] ?? NaN);
-  check('board: the UART on PLIC source 10, riscv,ndev within the PLIC\'s sources', new RegExp(`interrupts = <${PROFILE_V_UART_IRQ} 1>`).test(dts) && ndev >= PROFILE_V_UART_IRQ && ndev <= v.config.plicSources, `ndev ${ndev} sources ${v.config.plicSources}`);
+  check('board: the UART on PLIC source 10, riscv,ndev = the PLIC\'s sources', new RegExp(`interrupts = <${PROFILE_V_UART_IRQ} 1>`).test(dts) && ndev === v.config.plicSources, `ndev ${ndev} sources ${v.config.plicSources}`);
   check('board: timebase-frequency 10 MHz (PROFILE_V_TIMEBASE_HZ)', PROFILE_V_TIMEBASE_HZ === 10_000_000 && (dts.match(/timebase-frequency = <DT_FREQ_M\(10\)>/g) ?? []).length === 2);
   check('board: MTIME at +0xBFF8, MTIMECMP at +0x4000', /reg = <0x200bff8 0x8 0x2004000 0x8>/.test(dts));
   check('board: riscv,isa-extensions i m a zicsr zifencei (no c)', /riscv,isa-extensions = "i", "m", "a", "zicsr", "zifencei";/.test(dts));
@@ -501,11 +501,16 @@ const tBanner = banner;
     const m = /Uptime: (\d+) ms/.exec(command(z, 'kernel uptime'));
     return m ? Number(m[1]) : -1;
   };
+  // the timebase is 1 MHz on lds_t: 3 s of MTIME is 3 M ticks. A command costs MTIME too there (one tick an
+  // instruction, and the polled UART's 10 ms periods while the line comes in), so the two uptimes lie at least 3 s
+  // apart and at most the MTIME from the first command's start to the second one's end
+  const m1 = z.m.timer.mtime;
   const u1 = uptime();
-  // the timebase is 1 MHz on lds_t: 3 s of MTIME is 3 M ticks
   z.m.timer.setTime(z.m.timer.mtime + 3_000_000);
   const u2 = uptime();
-  check('lds_t shell: kernel uptime counts, and 3 s of MTIME later it is ~3000 ms more', u1 >= 0 && u2 - u1 >= 3000 && u2 - u1 < 3100, `${u1} ${u2}`);
+  const elapsed = (z.m.timer.mtime - m1) / 1000;
+  check('lds_t shell: kernel uptime counts, and 3 s of MTIME later it is 3000 ms more and at most the MTIME the commands took', u1 >= 0 && u2 - u1 >= 3000 && u2 - u1 <= elapsed, `${u1} ${u2}, MTIME ${elapsed} ms`);
+  console.log(`     lds_t shell: uptime ${u1} -> ${u2} ms, ${elapsed} ms of MTIME across the two commands`);
 }
 
 console.log(`\n${totalExecuted} instructions in ${totalMs.toFixed(0)} ms: ${(totalExecuted / totalMs / 1000).toFixed(1)} MIPS overall`);
