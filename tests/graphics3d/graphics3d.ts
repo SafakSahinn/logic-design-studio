@@ -247,5 +247,49 @@ const describe = (a: Set<string>, b: Set<string>) =>
   }
 }
 
+// ---- The example circuit's loop: every shape turns smoothly through whole turns, the triangle shown all the way
+// (the triangle once turned about Z by a >> 2: a quarter turn over the 64 frames, then a jump back when the ROM
+// started over)
+
+{
+  const words = g3dDemoProgram();
+  const frames: G3dEntry[][] = [];
+  let run: G3dRun | undefined;
+  for (const w of words) {
+    run = g3dCommand(run, w >>> 16, w & 0xffff);
+    if (w >>> 16 === G3D_CMD.PRESENT) frames.push(run!.front as G3dEntry[]);
+  }
+  check('demo loop: 64 frames', frames.length === G3D_DEMO_FRAMES);
+  // the angles of shape s in frame f: rx, ry, rz (entries 4..6)
+  const angles = (f: number, s: number) => (frames[f][1 + s] as number[]).slice(4, 7);
+  for (let s = 0; s < 4; s++) {
+    for (let axis = 0; axis < 3; axis++) {
+      const step = (angles(1, s)[axis] - angles(0, s)[axis]) & 255;
+      // the same step every frame, also from the last frame back to the first: no jump when the ROM starts over
+      const even = frames.every((_, f) => ((angles((f + 1) % G3D_DEMO_FRAMES, s)[axis] - angles(f, s)[axis]) & 255) === step);
+      check(`demo loop: shape ${s} axis ${'XYZ'[axis]} turns evenly over the loop`, even, `step ${step}`);
+    }
+  }
+  // the triangle: Y and Z both make a full turn, one step on (4 of 256) every frame
+  const triY = frames.map((_, f) => angles(f, 0)[1]);
+  const triZ = frames.map((_, f) => angles(f, 0)[2]);
+  check('demo loop: triangle Y a full turn', triY.every((y, f) => y === ((4 * f) & 255)));
+  check('demo loop: triangle Z a full turn', triZ.every((z, f) => z === ((4 * f) & 255)), triZ.join(','));
+  // and drawn: lit pixels in its quarter in every frame but the few where it is edge-on
+  const triPixels = frames.map((front) => {
+    const px = g3dRender(front, 128, 128, 'rgb565');
+    let n = 0;
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) if (px[y * 128 + x] !== px[0]) n++;
+    return n;
+  });
+  const shown = triPixels.filter((n) => n > 20).length;
+  check('demo loop: triangle shown through the turn', shown >= G3D_DEMO_FRAMES - 4, `${shown} frames: ${triPixels.join(',')}`);
+  // shown in every frame but those within 3 steps (12 of 256) of edge-on (Y 64 and 192), the back half of the Y turn
+  // included: a single triangle is two-sided, its back is drawn too
+  const away = (y: number) => Math.min(Math.abs(y - 64), Math.abs(y - 192)) > 12;
+  const hidden = triPixels.map((n, f) => (away(triY[f]) && n <= 20 ? f : -1)).filter((f) => f >= 0);
+  check('demo loop: triangle shown front and back', hidden.length === 0, `hidden in frames ${hidden.join(',')}`);
+}
+
 console.log(`graphics3d: ${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;
