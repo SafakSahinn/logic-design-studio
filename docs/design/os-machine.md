@@ -295,6 +295,13 @@ meet through the link:
   parts a snapshot changed to their `fromWorker` hook (`PartDefinition.fromWorker`, `partsFromWorker`), and the OS
   machine's gives GPIO in and IRQ0-7 to its machine (`applyPinsShown`). An input clicked on the page is the page's own
   run (its simulate on the page passes the levels at once) and an input edit for the worker, as for any part.
+- a machine made (its window, its attribute row) or built anew (a new profile or memory size) takes the levels its
+  part already shows at once (`applyPinsOf`, `inputs.ts`), on the page and during a worker run: neither a
+  simulation nor a snapshot would bring inputs that do not change;
+- when a run during which a port's outputs changed ends (its final snapshot applied, the wait for it over, or a
+  refusal), the client asks the canvas to simulate once (`settleOsPins`), unless a new run has begun: the last change
+  may have reached the worker after the last snapshot the page showed (a final on a base whose insides were of their
+  time carries no parts).
 
 The latency both ways is one snapshot (at most a frame), as on the page. Before track Q the part had no kernel hook:
 fast mode left the whole circuit on the engine and the worker refused it. Measured with

@@ -14,7 +14,7 @@ import type { SimulationOptions } from '../utils/circuitEngine';
 import type { CircuitComponentInstance, CustomSubcircuit } from '../types/circuit';
 import { inboxCopy, onInbox } from '../terminal/inbox';
 import { getAllSubcircuits, subcircuitDefinitionsVersion } from '../utils/subcircuitManager';
-import { getPart, partsFromWorker } from '../parts';
+import { getPart, partsFromWorker, requestSimulation } from '../parts';
 import { linkOsPins, osPinOutsNow } from '../parts/osMachine/pinLink';
 
 /** A snapshot React has not shown after this long counts as shown (ms) */
@@ -115,6 +115,12 @@ export class SimWorkerSession {
   private readonly onVisibility: () => void;
   private readonly offInbox: () => void;
   private readonly offOsPins: () => void;
+  /**
+   * An OS machine's GPIO out changed during the run: the canvas simulates once after the run's end (the final
+   * snapshot, its wait, a refusal), since the change may not have reached the page (a snapshot after it that came too
+   * late, a final on a base whose insides were of their time, a post the end dropped)
+   */
+  private osPinsMoved = false;
   /** The session of the run going on (savedLists) */
   static running: SimWorkerSession | null = null;
   private ended = false;
@@ -177,6 +183,7 @@ export class SimWorkerSession {
     // The OS machines run on the page: their GPIO out goes to the worker now and after every change (once a task)
     let pinsQueued = false;
     this.offOsPins = linkOsPins(() => {
+      this.osPinsMoved = true;
       if (pinsQueued) return;
       pinsQueued = true;
       queueMicrotask(() => {
@@ -343,6 +350,17 @@ export class SimWorkerSession {
     listeners.delete(this.onMessage);
     finalPending = false;
     this.cb.apply(applyLists(f.lists, m.delta), f.lists, () => {});
+    this.settleOsPins();
+  }
+
+  /**
+   * After the run (its final snapshot applied, or none to come): GPIO out as the OS machines drive it now (not when
+   * a new run has begun: its start carried the outputs)
+   */
+  private settleOsPins(): void {
+    if (!this.osPinsMoved) return;
+    this.osPinsMoved = false;
+    if (!SimWorkerSession.running) requestSimulation();
   }
 
   /** savedLists: the shown lists when they are whole or a change of the user's came since the last whole ones */
@@ -372,9 +390,13 @@ export class SimWorkerSession {
           this.final = null;
           listeners.delete(this.onMessage);
           finalPending = false;
+          this.settleOsPins();
         }, FINAL_WAIT_MS);
       });
-    } else listeners.delete(this.onMessage);
+    } else {
+      listeners.delete(this.onMessage);
+      queueMicrotask(() => this.settleOsPins());
+    }
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.offInbox();
     this.offOsPins();

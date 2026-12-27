@@ -12,7 +12,9 @@
 // Pins (track O, pins.ts): the part's simulate() hands the circuit's levels to the machine between its slices; a
 // change of the GPIO port's outputs asks the canvas to simulate again once the slice that made it has ended (so the
 // circuit sees the outputs as each slice left them); while the simulation worker runs the circuit, the change goes to
-// the worker instead (pinLink.ts). A part with a built-in program (a preset's ELF) loads it when
+// the worker instead (pinLink.ts). A machine made or built anew takes the levels the part's input pins already show
+// (inputs.ts): nothing else would hand them over until the circuit is simulated again or a worker snapshot changes
+// them. A part with a built-in program (a preset's ELF) loads it when
 // its machine is made, and starts it when the part says so.
 import { EM_RISCV, ElfError, SOC_NAMESPACE, programFromElf, readElf, type ProgramImage } from '../../soc';
 import { OsMachine, OsRunner, PROFILE_T, PROFILE_V, isInitramfs, type OsRunnerHost } from '../../soc/osMachine';
@@ -24,6 +26,7 @@ import { trim } from '../shared/socRuntime';
 import { SCREEN_COLS, SCREEN_ROWS, isLinux, machineState, type OsMachinePartState } from './model';
 import { hex, t } from './text';
 import { osPinsChanged, setOsPinOutsProvider, type OsPinOuts } from './pinLink';
+import { applyPinsOf } from './inputs';
 
 const CACHE_LIMIT = 16;
 /** The console's screen options: LF starts a new line (as the toolchain's '\n'), Backspace erases */
@@ -180,6 +183,7 @@ export function machineRuntime(comp: CircuitComponentInstance): MachineRuntime {
     holder.runner = newRunner(holder);
     rt = holder;
     runtimes.set(comp.id, rt);
+    applyPinsOf(rt, comp);
     const before = [...runtimes.values()];
     trim(runtimes, (k) => k === comp.id, CACHE_LIMIT);
     for (const r of before)
@@ -191,7 +195,7 @@ export function machineRuntime(comp: CircuitComponentInstance): MachineRuntime {
     loadBuiltIn(rt, s);
     return rt;
   }
-  configure(rt, s);
+  configure(rt, comp, s);
   return rt;
 }
 
@@ -200,7 +204,7 @@ export function peekMachine(key: string): MachineRuntime | undefined {
   return runtimes.get(key);
 }
 
-function configure(rt: MachineRuntime, s: OsMachinePartState): void {
+function configure(rt: MachineRuntime, comp: CircuitComponentInstance, s: OsMachinePartState = machineState(comp)): void {
   const config = configOf(s);
   if (config !== rt.config) {
     rt.runner.dispose();
@@ -208,6 +212,7 @@ function configure(rt: MachineRuntime, s: OsMachinePartState): void {
     rt.machine = build(rt, s);
     rt.runner = newRunner(rt);
     rt.pinsIn = '';
+    applyPinsOf(rt, comp);
     // (a new machine: its port drives nothing yet)
     pinsChanged();
     if (rt.image && !rt.machine.load(rt.image).ok) {
@@ -233,7 +238,7 @@ export function syncMachines(comps: readonly CircuitComponentInstance[]): void {
   const here = new Set(comps.map((c) => c.id));
   for (const c of comps) {
     const rt = runtimes.get(c.id);
-    if (rt) configure(rt, machineState(c));
+    if (rt) configure(rt, c);
   }
   for (const [key, rt] of runtimes) if (!here.has(key) && (rt.runner.status === 'running' || rt.runner.status === 'waiting')) rt.runner.pause();
 }
