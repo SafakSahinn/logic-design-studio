@@ -12,7 +12,6 @@ export const RV32I_MEM_ADDR_BITS = 14;
  * The ROM repeats over its region at its own size (the data port reads it so too).
  */
 export type Rv32iRomKb = 64 | 128;
-export const RV32I_ROM_KB_OPTIONS: readonly Rv32iRomKb[] = [64, 128];
 /** Word address bits of a ROM of `kb` KB: 14 for 64 KB, 15 for 128 KB */
 export const rv32iRomAddrBits = (kb: Rv32iRomKb = 64): number => Math.log2(kb * 256);
 export const RV32I_MMIO = { OUT: 0x0, TTY: 0x4, SWITCHES: 0x8, CYCLES: 0xc, EXIT: 0x10 } as const;
