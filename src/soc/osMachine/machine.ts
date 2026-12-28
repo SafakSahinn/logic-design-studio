@@ -30,6 +30,7 @@ import type { Rv32imClint } from '../rv32im/clint';
 import { MAX_IRQS, type Rv32imPlic } from '../rv32im/plic';
 import { LDS_EXT_IRQ_BASE, LDS_EXT_IRQS } from '../sifiveGpio/layout';
 import type { SifiveGpio } from '../sifiveGpio/sifiveGpio';
+import { Uart16550 } from '../uart16550/uart16550';
 import type { ProgramImage } from '../program';
 import type { OsDevice, OsMachineContext, OsProfile } from './device';
 import { PROFILE_T } from './profileT';
@@ -399,6 +400,8 @@ export class OsMachine implements OsMachineContext {
   setTimebase(hz: number): void {
     this.timebase = Math.max(0, Math.trunc(hz) || 0);
     this.timer.setTimebase(this.timebase === 0 ? 'instructions' : 'external');
+    // a 16550's host line follows: on a real-time timebase MTIME runs on between the slices (Uart16550Options.hostPacedBySync)
+    for (const d of this.devices) if (d instanceof Uart16550) d.hostPacedBySync = this.timebase !== 0;
   }
 
   // ---- program and reset

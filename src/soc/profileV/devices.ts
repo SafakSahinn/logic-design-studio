@@ -124,6 +124,8 @@ export function buildProfileV(prefix: string, overrides: Partial<ProfileVConfig>
     clockHz: config.uartClockHz,
     baud: config.uartBaud,
     now: () => clint.mtime / config.timebaseHz,
+    // a real-time timebase's MTIME runs on between the host's slices
+    hostPacedBySync: config.timebase === 'external',
   });
   uart.onIrq = (level) => plic.setSource(config.uartIrq, level);
   const finisher = new TestFinisher(`${prefix}:test`, label('test'), FINISHER_DEFAULT_BASE);

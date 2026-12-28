@@ -81,6 +81,13 @@ export interface Uart16550Options {
   baud?: number;
   /** The machine's time in seconds; absent: time passes only through advance() */
   now?: () => number;
+  /**
+   * A clock that runs on while the machine does not (a real-time timebase: the host's slices, a busy page): the host
+   * line brings at most one byte per sync, so a gap the core did not run in does not pour a typed line into the
+   * receiver at once (on the hardware the core runs all the time; QEMU's chardev waits for room the same way). A
+   * program that does not read in time still overruns
+   */
+  hostPacedBySync?: boolean;
 }
 
 export class Uart16550 implements SocSlave {
@@ -135,6 +142,7 @@ export class Uart16550 implements SocSlave {
     this.regShift = options.regShift ?? 0;
     this.clockHz = options.clockHz && options.clockHz > 0 ? options.clockHz : UART16550_CLOCK_HZ;
     this.clock = options.now ?? null;
+    this.hostPacedBySync = options.hostPacedBySync === true;
     this.powerOnDivisor = divisorFor(this.clockHz, options.baud ?? UART16550_DEFAULT_BAUD);
     this.reset();
   }
@@ -167,6 +175,9 @@ export class Uart16550 implements SocSlave {
   }
 
   /** Gives the UART its time source (seconds of the machine's clock); reset() then starts it at that clock's time */
+  /** See Uart16550Options.hostPacedBySync */
+  hostPacedBySync: boolean;
+
   setClock(now: (() => number) | null): void {
     this.clock = now;
   }
@@ -318,7 +329,8 @@ export class Uart16550 implements SocSlave {
     this.lineByte = -1;
     // in loopback the receiver is cut off from the line: the byte is lost
     if (!(this.mcr & UART_MCR.LOOP)) this.push(b);
-    this.startLine(this.lineEnd);
+    // (paced by sync: the next byte starts at the end of this catch-up, at the owner's time)
+    if (!this.hostPacedBySync) this.startLine(this.lineEnd);
   }
 
   /** A byte the host has waiting starts on the idle line at `at` */
