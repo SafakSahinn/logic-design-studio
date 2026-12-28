@@ -112,6 +112,16 @@ export type FromWorker =
   | { type: 'refused'; epoch: number; reason: string }
   | { type: 'error'; epoch: number; message: string };
 
+/**
+ * v5 compiled gate islands (islandWasm.ts): the worker cannot reach the desktop's IPC, so an island's wasm build goes
+ * through the page. Not part of ToWorker / FromWorker: the run loop and the session never see these.
+ *   page -> worker  islandWasmHost  once, when the page can build (desktop): the worker registers its builder then
+ *   worker -> page  islandWasm      a build request
+ *   page -> worker  islandWasm      its answer: the wasm bytes (transferred), or null when none was built
+ */
+export type IslandWasmToWorker = { type: 'islandWasmHost' } | { type: 'islandWasm'; id: number; bytes: ArrayBuffer | null };
+export type IslandWasmFromWorker = { type: 'islandWasm'; id: number; key: string; source: string };
+
 /** The real-speed note's window and thresholds (as the page's run loop in CircuitSimulator.tsx) */
 export const LAG_WINDOW_MS = 1000;
 export const LAG_SHOW = 0.8;

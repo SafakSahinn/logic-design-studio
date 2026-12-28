@@ -6,7 +6,8 @@
 // have (the IC library first meets a preset that looks it up while it loads)
 import { SimRunLoop } from './runLoop';
 import { handleToWorker } from './host';
-import type { FromWorker, ToWorker } from './protocol';
+import { islandWasmInWorker } from './islandWasm';
+import type { FromWorker, IslandWasmToWorker, ToWorker } from './protocol';
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -34,8 +35,10 @@ const loop = new SimRunLoop({
   },
 });
 
-ctx.onmessage = (e: MessageEvent<ToWorker>) => {
+ctx.onmessage = (e: MessageEvent<ToWorker | IslandWasmToWorker>) => {
   const m = e.data;
+  // (an island's wasm build: islandWasm.ts)
+  if (islandWasmInWorker(m, (x) => ctx.postMessage(x))) return;
   try {
     handleToWorker(loop, m);
   } catch (err) {
