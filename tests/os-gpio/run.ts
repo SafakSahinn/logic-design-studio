@@ -22,6 +22,8 @@
 //  11. the latency of the pins (latency.ts, hand-assembled: no clang needed): with GPIO out wired back to GPIO in, the
 //      circuit sees every edge the program makes, and the circuit's answer reaches input_val within 2 loads, in
 //      normal and fast mode on the page and through the simulation worker; GPIO out not wired: the run does not wait
+//      and a 5 kHz clock on IRQ0 and GPIO in 0 run by the worker reaches the machine edge by edge, latching rise_ip
+//      and the PLIC's pending bit
 // Parts 4, 6, 8, 9 and the run of part 7 print SKIP without clang; the worker runs of parts 8, 10 and 11 without the
 // worker bundle.
 import '../fast-diff/det';

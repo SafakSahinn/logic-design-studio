@@ -10,19 +10,23 @@
 // in normal mode and fast mode (the compiled kernel) on the page, with GPIO out not wired (no wait: the run is not
 // slowed), and with the circuit run by the simulation worker (a worker thread as part 8; the client's side emulated:
 // the outputs posted with their count, each snapshot applied and handed to the parts and the machines)
+//   c. pulses through the worker: a 5 kHz clock on IRQ0 and GPIO in 0, the worker's input levels replayed into the
+//      machine from its snapshots: every rise reaches it and latches (before: at most one a snapshot)
 import { assemble } from '../../src/soc/asm/assembler';
 import { rv32imAssembler } from '../../src/soc/rv32im/assembler';
 import { createComponentInstance, simulateCircuit, updatePinPositions } from '../../src/utils/circuitEngine';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
 import { machineRuntime, resetMachineRuntimeForTests } from '../../src/parts/osMachine/runtime';
 import { onSimulationRequest, partsFromWorker } from '../../src/parts';
-import { linkOsPins, osPinOutsNow, osPinsSeq, osSnapshotShown } from '../../src/parts/osMachine/pinLink';
+import { linkOsPins, osEdgesShown, osPinOutsNow, osPinsSeq, osSnapshotShown } from '../../src/parts/osMachine/pinLink';
 import { applyLists, type CircuitLists } from '../../src/simWorker/delta';
 import type { FromWorker, ToWorker } from '../../src/simWorker/protocol';
 import { getAllSubcircuits } from '../../src/utils/subcircuitManager';
 import { Worker } from 'node:worker_threads';
-import { SocTransaction, WORD_ACCESS, WRITE_TRANSACTION } from '../../src/soc/bus/transaction';
-import { LDS_GPIO_BASE, SIFIVE_GPIO_REG } from '../../src/soc/sifiveGpio';
+import { READ_TRANSACTION, SocTransaction, WORD_ACCESS, WRITE_TRANSACTION } from '../../src/soc/bus/transaction';
+import { Sheet } from '../../src/presets/rv32i/sheet';
+import { configureSplitter } from '../../src/parts';
+import { LDS_EXT_IRQ_BASE, LDS_GPIO_BASE, SIFIVE_GPIO_REG } from '../../src/soc/sifiveGpio';
 
 type Check = (name: string, ok: boolean, detail?: string) => void;
 
@@ -164,7 +168,17 @@ async function runLoopback(source: string, mode: LatencyMode, id: string): Promi
     const b = comps[0].outputs[0].bits?.[0];
     saw(b === 0 || b === 1 ? b : -1);
   });
-  const worker = mode === 'worker' ? workerRun(comps, wires, id, saw) : null;
+  const worker =
+    mode === 'worker'
+      ? workerRun(comps, wires, {
+          clock: `${id}_clk`,
+          hz: 1000,
+          snapshot: (_, page) => {
+            const b = page.components.find((c) => c.id === id)!.outputs[0].bits?.[0];
+            saw(b === 0 || b === 1 ? b : -1);
+          },
+        })
+      : null;
   const t0 = performance.now();
   try {
     if (worker) await worker.started;
@@ -183,9 +197,19 @@ async function runLoopback(source: string, mode: LatencyMode, id: string): Promi
 
 /**
  * The circuit run by the simulation worker (tests/os-gpio/worker.ts in a worker thread) while the machine runs here, the
- * client's side as simWorker/client.ts does it; `shows` hears GPIO out 0 as each snapshot shows it
+ * client's side as simWorker/client.ts does it (the snapshots' input levels replayed, the post counts named)
  */
-function workerRun(comps: CircuitComponentInstance[], wires: CircuitWire[], id: string, shows: (level: number) => void): { started: Promise<void>; stop(): Promise<void> } {
+interface WorkerOptions {
+  /** The clock the worker runs (its id) and its rate */
+  clock: string;
+  hz: number;
+  /** The snapshots' input levels replayed into the machines (false: the client before it did: the levels only) */
+  replay?: boolean;
+  /** Every snapshot applied, with the lists the page shows now */
+  snapshot?: (x: Extract<FromWorker, { type: 'snapshot' }>, page: CircuitLists) => void;
+}
+
+function workerRun(comps: CircuitComponentInstance[], wires: CircuitWire[], opt: WorkerOptions): { started: Promise<void>; stop(): Promise<void> } {
   const file = process.env.OS_GPIO_WORKER;
   if (!file) throw new Error('no worker bundle (run through run.mjs)');
   let page: CircuitLists = { components: comps, wires };
@@ -203,11 +227,11 @@ function workerRun(comps: CircuitComponentInstance[], wires: CircuitWire[], id: 
     if (x.type === 'refused' || x.type === 'error') fail(new Error(x.type === 'refused' ? x.reason : x.message));
     if (x.type !== 'snapshot' || x.epoch !== epoch || x.seq !== seq + 1) return;
     page = applyLists(page, x.delta);
+    if (x.osEdges && opt.replay !== false) osEdgesShown(x.osEdges);
     partsFromWorker(page.components, x.delta.parts.map((p) => p.i));
     if (x.osSeq !== undefined) osSnapshotShown(x.osSeq);
     seq = x.seq;
-    const b = page.components.find((c) => c.id === id)!.outputs[0].bits?.[0];
-    shows(b === 0 || b === 1 ? b : -1);
+    opt.snapshot?.(x, page);
     post({ type: 'ack', epoch, seq });
     begin();
   });
@@ -220,7 +244,7 @@ function workerRun(comps: CircuitComponentInstance[], wires: CircuitWire[], id: 
       post({ type: 'osPins', outs: osPinOutsNow(), seq: osPinsSeq() });
     });
   });
-  post({ type: 'start', epoch, lists: page, options: { timing: 'fast' }, subcircuits: getAllSubcircuits(), rates: [[1000, [`${id}_clk`]]], phases: {}, inbox: [], osPins: osPinOutsNow() });
+  post({ type: 'start', epoch, lists: page, options: { timing: 'fast' }, subcircuits: getAllSubcircuits(), rates: [[opt.hz, [opt.clock]]], phases: {}, inbox: [], osPins: osPinOutsNow() });
   return {
     started,
     async stop() {
@@ -258,7 +282,126 @@ export async function gpioLatency(check: Check): Promise<void> {
   console.log(`     worker: ${runText(edges)}`);
   check(`latency (worker): the worker's circuit shows every edge (${EDGES}) in its snapshots`, edges.made === EDGES && edges.seen === EDGES, runText(edges));
   check('latency (worker): the canvas is not asked to simulate', edges.simulations === 0, `${edges.simulations}`);
+  await pulsesThroughWorker(check);
   const trip = await runOnPage(ROUND_TRIP, 'worker');
   console.log(`     worker: ${tripText(trip)}`);
   check(`latency (worker): the loopback's answer through the worker reaches input_val within 2 loads (${TRIPS} trips)`, trip.out >= TRIPS && trip.out <= 2 * TRIPS, tripText(trip));
+}
+
+// ---- pulses through the worker
+
+const PULSE_HZ = 5000;
+
+/** A clock on IRQ0 and on GPIO in 0 (through a splitter), run by the worker at PULSE_HZ; the machine paused */
+function pulseCircuit(): { comps: CircuitComponentInstance[]; wires: CircuitWire[] } {
+  const sh = new Sheet('lp');
+  const clk = sh.add('clock', { col: 0, id: 'clk' });
+  const join = sh.add('splitter', { col: 1, id: 'in', rotation: 180, configure: (c) => configureSplitter(c, { incoming: 32, fanout: 2, bitEnd: Array.from({ length: 32 }, (_, b) => (b === 0 ? 1 : 2)) }) });
+  sh.link([clk, 'out'], [join, 'out0']);
+  const m = sh.add('osMachine', { col: 2, id: 'os' });
+  sh.link([join, 'in0'], [m, 'gpioIn']);
+  sh.link([clk, 'out'], [m, 'irq0']);
+  sh.finish();
+  return { comps: sh.comps, wires: sh.wires };
+}
+
+interface PulseRun {
+  snapshots: number;
+  /** Rising edges of IRQ0 and GPIO in 0 the machine took */
+  irqRises: number;
+  gpioRises: number;
+  /** Clock steps the worker ran */
+  steps: number;
+  /** After a falling edge with rise_ip and the PLIC's source 24 cleared, then a pulse: both latched again */
+  latched: boolean;
+}
+
+async function pulseRun(replay: boolean): Promise<PulseRun> {
+  resetMachineRuntimeForTests();
+  const { comps, wires } = pulseCircuit();
+  const shown = simulateCircuit(comps, wires).components;
+  const osComp = shown.find((c) => c.id === 'lp_os')!;
+  const rt = machineRuntime(osComp);
+  rt.runner.pause();
+  const m = rt.machine;
+  const wr = (a: number, v: number) => m.transact(new SocTransaction(WRITE_TRANSACTION, a >>> 0, v >>> 0, WORD_ACCESS, 'test'));
+  const rd = (a: number) => {
+    const t = new SocTransaction(READ_TRANSACTION, a >>> 0, 0, WORD_ACCESS, 'test');
+    m.transact(t);
+    return t.readData >>> 0;
+  };
+  wr(LDS_GPIO_BASE + SIFIVE_GPIO_REG.INPUT_EN, 1);
+  let irqRises = 0;
+  let gpioRises = 0;
+  let irqWas = m.irqInputLevels & 1;
+  let gpioWas = rd(LDS_GPIO_BASE + SIFIVE_GPIO_REG.INPUT_VAL) & 1;
+  const setIrq = m.setIrqInputs.bind(m);
+  m.setIrqInputs = (levels) => {
+    if (levels & 1 && !irqWas) irqRises++;
+    irqWas = levels & 1;
+    setIrq(levels);
+  };
+  const setGpio = m.setGpioInputs.bind(m);
+  m.setGpioInputs = (value, driven) => {
+    const now = value & driven & 1;
+    if (now && !gpioWas) gpioRises++;
+    gpioWas = now;
+    setGpio(value, driven);
+  };
+  let snapshots = 0;
+  let steps = 0;
+  const w = workerRun(shown, wires, {
+    clock: 'lp_clk',
+    hz: PULSE_HZ,
+    replay,
+    snapshot: (x) => {
+      snapshots++;
+      steps = x.steps;
+    },
+  });
+  try {
+    await w.started;
+    await new Promise((r) => setTimeout(r, 400));
+    // latching: clear the pending bits while the clock runs on; a pulse between two snapshots sets them again
+    const PLIC_PENDING = 0x0c001000;
+    const src = LDS_EXT_IRQ_BASE;
+    wr(LDS_GPIO_BASE + SIFIVE_GPIO_REG.RISE_IP, 1);
+    // (claim and complete source 24 in context 0 so the gateway may latch it again)
+    wr(0x0c002000, 1 << src);
+    const claimed = rd(0x0c200004);
+    wr(0x0c200004, claimed);
+    const before = irqRises;
+    for (let i = 0; i < 200 && irqRises === before; i++) await new Promise((r) => setTimeout(r, 5));
+    await new Promise((r) => setTimeout(r, 20));
+    const latched = (rd(LDS_GPIO_BASE + SIFIVE_GPIO_REG.RISE_IP) & 1) === 1 && ((rd(PLIC_PENDING) >>> src) & 1) === 1;
+    return { snapshots, irqRises, gpioRises, steps, latched };
+  } finally {
+    await w.stop();
+    resetMachineRuntimeForTests();
+  }
+}
+
+const pulseText = (r: PulseRun) => `${r.steps} clock steps, ${r.snapshots} snapshots, IRQ0 rises ${r.irqRises}, GPIO in 0 rises ${r.gpioRises}`;
+
+async function pulsesThroughWorker(check: Check): Promise<void> {
+  const g = globalThis as unknown as { performance: { now(): number } };
+  const frozen = g.performance;
+  g.performance = { ...frozen, now: hostNow };
+  try {
+    const old = await pulseRun(false);
+    console.log(`     worker pulses, the levels only (as before): ${pulseText(old)}`);
+    const r = await pulseRun(true);
+    console.log(`     worker pulses, the levels replayed: ${pulseText(r)}`);
+    // the clock rises once every 2 steps; a few edges may still be in flight at the end
+    const expected = Math.floor(r.steps / 2);
+    check(
+      `latency (worker): a ${PULSE_HZ / 1000} kHz clock on IRQ0 and GPIO in 0 reaches the machine edge by edge (rises well beyond one a snapshot)`,
+      r.irqRises > 2 * r.snapshots && r.gpioRises === r.irqRises && r.irqRises >= expected - 4,
+      pulseText(r)
+    );
+    check('latency (worker): a pulse between two snapshots latches rise_ip and the PLIC\'s pending bit of IRQ0', r.latched, pulseText(r));
+    check('latency (worker): without the replay the machine got at most one rise a snapshot (the gap this closes)', old.irqRises <= old.snapshots, pulseText(old));
+  } finally {
+    g.performance = frozen;
+  }
 }

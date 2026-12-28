@@ -293,7 +293,13 @@ meet through the link:
   the circuit (`SimRunLoop.touchParts`, through `ClockRunner.setStates` with no keys);
 - worker to page: a snapshot carries the part's input pins as the worker's run left them; the client hands the
   parts a snapshot changed to their `fromWorker` hook (`PartDefinition.fromWorker`, `partsFromWorker`), and the OS
-  machine's gives GPIO in and IRQ0-7 to its machine (`applyPinsShown`). An input clicked on the page is the page's own
+  machine's gives GPIO in and IRQ0-7 to its machine (`applyPinsShown`). Every level in between goes too: the kernel
+  hook in the worker (no machine there) logs each change of the inputs its evaluations read (`logOsInputs`, at most
+  `OS_EDGES_MAX` = 4096 a part between two snapshots, the oldest dropped past that), the next snapshot carries the log
+  (`osEdges`; a snapshot goes for it even when the lists did not change) and the client replays it into the machine
+  in order before the snapshot's own levels (`osEdgesShown`), so every edge latches (`*_ip`, the PLIC's gateway) as
+  on the page. During a worker run a simulation of the page's copy does not hand the machine its inputs (they would
+  arrive twice, out of order). An input clicked on the page is the page's own
   run (its simulate on the page passes the levels at once) and an input edit for the worker, as for any part.
 - a machine made (its window, its attribute row) or built anew (a new profile or memory size) takes the levels its
   part already shows at once (`applyPinsOf`, `inputs.ts`), on the page and during a worker run: neither a
@@ -351,10 +357,12 @@ What is still not as on the hardware:
   host, not on the program; a circuit that must see an exact number of instructions between edges needs the
   instruction timebase and its own clock driven from GPIO out;
 - `input_val` takes a new level at once, not two cycles later (within the 2-load bound the test checks);
-- through the simulation worker the page sees the circuit's levels only in snapshots: a pulse on GPIO in or IRQ0-7
-  that rises and falls between two snapshots (shorter than about a frame) never reaches the machine, where on the page
-  every evaluation of the part latches its edge (`*_ip`, the PLIC's gateway). Carrying the worker's input edges in its
-  snapshots is the fix this leaves open.
+- through the simulation worker the machine gets the circuit's input levels one snapshot late (at most about a
+  frame), all of them in order (above), but not at their time: a program that measures a pulse's width by polling
+  `input_val` sees the levels of one snapshot in a burst. Edges and the PLIC's latch are as on the hardware.
+  Measured (`test:os-gpio` part 11: a 5 kHz clock on IRQ0 and GPIO in 0, run by the worker, the machine paused):
+  before, 17 rises of IRQ0 reached the machine in 80 snapshots over 4284 clock steps; after, 2157 in 76 snapshots
+  over 4313 steps, every rise.
 
 **Files saved before the pins.** A part saved before track O (main b267a9e and older) has no pins; its file opens
 through the old-file converter (`src/utils/legacyOsMachine.ts`, from `upgradeLegacyCircuit`: the page's file open,
