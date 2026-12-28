@@ -18,6 +18,7 @@ const PORT = Number(process.argv.find((a) => a.startsWith('--port='))?.slice(7) 
 process.env.CDP_PORT = String(PORT);
 process.env.OUT_DIR ??= join(tmpdir(), 'lds-rv32i-debug-gui');
 const { connect, sleep, waiter } = await import(new URL('../fpga-ui/cdp.mjs', import.meta.url).href);
+const { rsp } = await import(new URL('../gdb/rspClient.mjs', import.meta.url).href);
 if (!existsSync(join(ROOT, 'dist/index.html'))) {
   console.error('no production build: run `npm run build` first');
   process.exit(2);
@@ -104,6 +105,23 @@ try {
   await wait(`!!document.querySelector('[data-trace="summary"]')`, 3000);
   const second = await count();
   expect('resetByHandCounts', second === first, `${second} vs ${first}`);
+  // the debugger's GDB server row: listens at its port, answers the protocol, off again
+  await c.ev(`(()=>{document.querySelector('[data-trace="state"]').closest('[role=dialog]').querySelector('button[aria-label]').click(); return 1})()`);
+  await sleep(300);
+  const GDB_PORT = 3392;
+  await c.ev(`(()=>{const el=document.querySelector('[data-rv32i-debug="gdb-port"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'${GDB_PORT}'); el.dispatchEvent(new Event('input',{bubbles:true})); return 1})()`);
+  await c.ev(`(()=>{document.querySelector('[data-rv32i-debug="gdb-toggle"]').click(); return 1})()`);
+  expect('gdbListens', await wait(`/listening/i.test(document.querySelector('[data-rv32i-debug="gdb-status"]')?.textContent ?? '') && document.querySelector('[data-rv32i-debug="gdb-status"]').textContent.includes('${GDB_PORT}')`, 5000));
+  try {
+    const [stop, regs] = await rsp(GDB_PORT, ['?', 'g', 'D']);
+    seen.gdbStop = stop;
+    expect('gdbStopReply', /^[ST][0-9a-f]{2}/.test(stop), stop);
+    expect('gdbRegisters', /^[0-9a-fx]+$/.test(regs) && regs.length === 33 * 8, `${regs.length} chars`);
+  } catch (e) {
+    expect('gdbStopReply', false, String(e));
+  }
+  await c.ev(`(()=>{document.querySelector('[data-rv32i-debug="gdb-toggle"]').click(); return 1})()`);
+  expect('gdbOff', await wait(`!document.querySelector('[data-rv32i-debug="gdb-status"]')`, 3000));
   expect('noException', !c.logs.some((l) => l.startsWith('EXC')), c.logs.join(' / '));
   seen.instructions = first;
 } catch (e) {
