@@ -115,6 +115,9 @@ export class SimRunLoop {
   private lagShown = false;
   private lagKey = '';
   private lagToSend: ClockLagEntry[] | null | undefined;
+  /** The last osPins post taken (its seq) and the last one a snapshot named */
+  private osSeq = 0;
+  private osSeqSent = 0;
   private fastFallback: boolean | undefined;
   /** Steps and runs so far (tests) */
   steps = 0;
@@ -260,21 +263,25 @@ export class SimRunLoop {
    * page): the kernel evaluates them again and the circuit runs, unless the loop is paused (then the next run does).
    * A part the kernel cannot take so (inside an IC) is left to its next evaluation.
    */
-  touchParts(ids: readonly string[]): void {
+  touchParts(ids: readonly string[], osSeq?: number): void {
+    // (the page's machines wait for a snapshot that names the post: one goes even when nothing changed)
+    if (osSeq !== undefined && osSeq > this.osSeq) this.osSeq = osSeq;
     const runner = this.runner;
-    if (!runner || !this.running || ids.length === 0) return;
+    if (!runner || !this.running) return;
     let any = false;
     for (const id of ids) if (runner.setStates([{ id, keys: [] }])) any = true;
-    if (!any || this.paused) return;
-    const res = runner.run();
-    this.runs++;
-    if (res.onEngine) {
-      this.running = false;
-      this.host.post({ type: 'refused', epoch: this.epoch, reason: 'engine' });
-      return;
+    if (this.paused) return;
+    if (any) {
+      const res = runner.run();
+      this.runs++;
+      if (res.onEngine) {
+        this.running = false;
+        this.host.post({ type: 'refused', epoch: this.epoch, reason: 'engine' });
+        return;
+      }
+      this.fastFallback = !!res.fastFallback;
+      this.dirty = true;
     }
-    this.fastFallback = !!res.fastFallback;
-    this.dirty = true;
     this.maybePost();
   }
 
@@ -472,7 +479,8 @@ export class SimRunLoop {
     const inFlight = this.seq - this.acked;
     const t0 = this.host.now();
     if (inFlight >= MAX_IN_FLIGHT || (inFlight > 0 && t0 - this.postedAt < SECOND_POST_MS)) return;
-    if (!this.dirty && this.lagToSend === undefined) return;
+    const osSeqNew = this.osSeq !== this.osSeqSent;
+    if (!this.dirty && this.lagToSend === undefined && !osSeqNew) return;
     // (a clock behind real time: its snapshots spaced by their cost; the first after a start or an edit goes at once)
     if (this.behind && this.seq > 0 && this.lagToSend === undefined && t0 - this.postedAt < Math.min(MAX_POST_GAP_MS, Math.max(MIN_POST_GAP_MS, this.postCost / SNAPSHOT_SHARE))) return;
     const handed = this.hand();
@@ -482,7 +490,7 @@ export class SimRunLoop {
     const next: CircuitLists = full ? { components: handed.components, wires: handed.wires } : withPageInsides(handed, this.base, this.quiet);
     const delta = diffLists(this.base, next) ?? { parts: [], wires: [] };
     this.dirty = false;
-    if (!delta.parts.length && !delta.wires.length && this.lagToSend === undefined) return;
+    if (!delta.parts.length && !delta.wires.length && this.lagToSend === undefined && !osSeqNew) return;
     this.seq++;
     this.keepBase(next, full);
     this.base = next;
@@ -502,6 +510,10 @@ export class SimRunLoop {
     };
     if (this.lagToSend !== undefined) m.lag = this.lagToSend;
     this.lagToSend = undefined;
+    if (osSeqNew) {
+      m.osSeq = this.osSeq;
+      this.osSeqSent = this.osSeq;
+    }
     this.host.post(m);
     // (the post's structured clone included)
     const cost = this.host.now() - t0;
