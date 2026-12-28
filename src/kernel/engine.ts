@@ -457,7 +457,7 @@ export class KernelEngine {
     const { rStart, rChunk } = island.readers();
     const source = islandC(island.plan, rStart, rChunk);
     const key = sourceKey(source);
-    const use = (mod: WebAssembly.Module): void => {
+    const swapIn = (mod: WebAssembly.Module): void => {
       try {
         island.useWasm(new WebAssembly.Instance(mod).exports as unknown as IslandWasmExports);
       } catch (e) {
@@ -467,7 +467,7 @@ export class KernelEngine {
     // (a kernel compiled again builds the same island: its module at once)
     const known = islandModules.get(key);
     if (known) {
-      use(known);
+      swapIn(known);
       return;
     }
     builder({ key, source }).then(
@@ -482,7 +482,7 @@ export class KernelEngine {
         }
         islandModules.set(key, mod);
         if (islandModules.size > 4) islandModules.delete(islandModules.keys().next().value!);
-        if (this.island === island) use(mod);
+        if (this.island === island) swapIn(mod);
       },
       () => undefined,
     );
