@@ -413,7 +413,12 @@ lines)`; `test:linux-boot` drives it with gpioset / gpioget / gpiomon.
 **C**: `lds_gpio.h` (`gpio_output`, `gpio_input`, `gpio_write` / `set` / `clear` / `toggle` / `read`,
 `gpio_irq_rise` / `fall` / `high` / `low`, `gpio_irq_clear`, `plic_enable` / `disable` / `claim` / `complete` /
 `pending`, M context; `LDS_GPIO_IRQ(n)`, `LDS_EXT_IRQ(i)`). Complete a claimed source before disabling it: the PLIC
-ignores a completion for a disabled source. The sample "OS machine pins" (`src/rv32iProgram/samples/osGpio.ts`, build
+ignores a completion for a disabled source. The PLIC's gateways follow the RISC-V PLIC specification, not QEMU: a
+level-triggered source's pending bit is set while its line is high and the source is not in flight, and only a claim
+clears it (a line that drops before the claim leaves it set; QEMU's sifive_plic clears it). So the pending bit is no
+level reading: a program that needs the line's level (the button's release) completes the claimed source and reads
+the pending bit right after: set means the line is still high. The samples hold the button's source in flight while
+it is held and look for the release that way. The sample "OS machine pins" (`src/rv32iProgram/samples/osGpio.ts`, build
 target t-m) and the preset **OS machine: LEDs, Switches and a Button** (`os_machine_gpio`, Processor; its built-in
 ELF in `src/presets/osMachine/gpioDemoElf.ts`, rebuilt by `OS_GPIO_ELF_UPDATE=1 npm run test:os-gpio`): a running
 light on GPIO out 7:0 paced by the machine timer (1 MHz timebase), its speed from 8 switches on GPIO in 23:16 (a GPIO
@@ -424,7 +429,8 @@ Saved parts keep a built-in program as `elf` (base64), `elfName` and `autorun`.
 FreeRTOS ("OS machine pins with FreeRTOS", target t-m-freertos: a task steps the light, a higher-priority task waits on
 a queue that the interrupt handler `freertos_risc_v_application_interrupt_handler` fills with the PLIC sources it
 claims) and with the Mini RTOS ("OS machine pins with the Mini RTOS", `lds_task.h`, target t-m: cooperative tasks, no
-interrupts; the button's task watches the PLIC's pending bit of IRQ input 0). Load their ELF in the machine's window.
+interrupts; the button's task polls the PLIC for IRQ input 0: pending bit, claim, and complete-then-pending for the
+release, with the source enabled and mie.MEIE off). Load their ELF in the machine's window.
 FreeRTOSConfig.h counts 2000 MTIME counts a tick (made for the template); on the 1 MHz timebase a tick is 2 ms, so the
 FreeRTOS sample converts milliseconds itself (`MS()`, 500 ticks a second). The Mini RTOS sample sets `LDS_TASK_HZ` to
 the timebase (CYCLES reads MTIME on the OS machine).

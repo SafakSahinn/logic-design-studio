@@ -132,6 +132,12 @@ In the template's MMIO register file, word registers 8-12 (free today):
   there is no interrupt controller in the circuit.
 - T-fast: MEIP comes from the existing PLIC (`src/soc/rv32im/plic.ts`, 0x0C00_0000). In phase D it gains priority
   registers and an S-mode context.
+- Gateways (2026-12-28, before 4.0.0): level-triggered as the RISC-V PLIC specification (1.0.0) has them. A line high
+  on a source not in flight sets its pending bit; a claim clears it and puts the source in flight; a completion takes
+  it out of flight and, with the line still high, sets the pending bit again. A line that drops before the claim
+  leaves the pending bit set (the request was forwarded): QEMU's sifive_plic clears it there, LDS does not. Linux,
+  Zephyr, OpenSBI and the riscv-tests do not depend on the difference; the OS machine samples (osGpio.ts,
+  osGpioRtos.ts) were written for it: they read the button's release as complete-then-pending.
 
 ## 7. Memory maps
 
