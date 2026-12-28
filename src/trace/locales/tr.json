@@ -11,6 +11,11 @@
   "clearTitle": "Kaydedilen her şeyi siler",
   "recording": "Kaydediliyor",
   "stopped": "Kayıt yok",
+  "halted": {
+    "text": "Program bitti: işlemci artık komut çalıştırmıyor, bu yüzden kayıt program yeniden çalışana kadar bir şey saymaz.",
+    "restart": "Sıfırla ve kaydet",
+    "restartTitle": "Kaydı temizler, başlatır ve RESET'e basar: program girişinden yeniden çalışır ve her komutu kaydedilir"
+  },
   "summary": "{{instructions}} komut, {{traps}} tuzak, {{events}} zaman çizelgesi olayı",
   "tabs": {
     "profile": "Profil",

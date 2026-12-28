@@ -11,6 +11,11 @@
   "clearTitle": "Forgets everything recorded",
   "recording": "Recording",
   "stopped": "Not recording",
+  "halted": {
+    "text": "The program has ended: the processor no longer runs instructions, so a recording counts nothing until it runs again.",
+    "restart": "Reset and record",
+    "restartTitle": "Clears the recording, starts it and presses RESET: the program runs again from its entry and every instruction is recorded"
+  },
   "summary": "{{instructions}} instructions, {{traps}} traps, {{events}} timeline events",
   "tabs": {
     "profile": "Profile",
