@@ -15,7 +15,7 @@
     },
     "timebase": {
       "label": "Timebase",
-      "title": "What MTIME (and CYCLES) count: instruction cycles (one per instruction, the same on every run, as on the template), or real time at the chosen rate; build the program with LDS_TIMEBASE_HZ (or configCPU_CLOCK_HZ) at that rate"
+      "title": "What MTIME (and CYCLES) count: instruction cycles (one per instruction, the same on every run, as on the template), or real time at the chosen rate, as a board's timer clock; build the program with LDS_TIMEBASE_HZ (or configCPU_CLOCK_HZ) at that rate. A new profile V machine starts at 10 MHz real time (its board's timer clock), profile T counts instructions as the template does"
     },
     "profile": {
       "label": "Memory map",
@@ -78,7 +78,7 @@
   "timebase": {
     "label": "Timebase",
     "title": "What MTIME and CYCLES count",
-    "instructions": "Instruction cycles",
+    "instructions": "Instruction cycles (deterministic)",
     "khz": "{{n}} kHz (real time)",
     "mhz": "{{n}} MHz (real time)"
   },

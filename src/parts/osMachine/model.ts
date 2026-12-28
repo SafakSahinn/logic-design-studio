@@ -36,6 +36,12 @@ export const RAM_SIZES: readonly number[] = [64 * KB, 256 * KB, 1 * MB, 4 * MB, 
 export const PROFILES: readonly string[] = ['T', 'V'];
 /** The RAM a profile starts with (profile V's programs are wholly in RAM, their stack at its top: lds-v.ld wants 1 MB) */
 export const defaultRam = (profile: string): number => (profile === 'V' ? 16 * MB : 64 * KB);
+/**
+ * A new machine's timebase: profile V's board has a timer clock of its own (10 MHz, its device tree's
+ * timebase-frequency), so MTIME counts real time as on the board; profile T's timer counts the core's cycles, as on
+ * the template. The instruction timebase stays as a deterministic choice (as QEMU's icount)
+ */
+export const defaultTimebase = (profile: string): number => (profile === 'V' ? 10_000_000 : 0);
 /** Profile V's modes: bare (M-mode, as before) and linux (S / U modes, Sv32, the A extension, the built-in SBI) */
 export const MODES: readonly string[] = ['bare', 'linux'];
 /** The RAM the Linux mode wants at least (a kernel and a busybox initramfs) */
@@ -83,7 +89,7 @@ export function machineState(comp: CircuitComponentInstance): OsMachinePartState
     profile,
     romBytes: pick(s?.romBytes, ROM_SIZES, 64 * KB),
     ramBytes: pick(s?.ramBytes, RAM_SIZES, defaultRam(profile)),
-    timebaseHz: pick(s?.timebaseHz, TIMEBASES, 0),
+    timebaseHz: pick(s?.timebaseHz, TIMEBASES, defaultTimebase(profile)),
     mode: profile === 'V' && s?.mode === 'linux' ? 'linux' : 'bare',
     bootargs: typeof s?.bootargs === 'string' ? s.bootargs.slice(0, BOOTARGS_MAX) : DEFAULT_BOOTARGS,
     ...(typeof s?.elf === 'string' && s.elf ? { elf: s.elf, elfName: typeof s.elfName === 'string' ? s.elfName : 'program.elf', autorun: s.autorun === true } : {}),

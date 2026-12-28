@@ -15,7 +15,7 @@
     },
     "timebase": {
       "label": "Zaman tabanı",
-      "title": "MTIME'ın (ve CYCLES'ın) neyi saydığı: komut çevrimleri (komut başına bir, şablondaki gibi her çalıştırmada aynı) ya da seçilen hızda gerçek zaman; programı bu hızda LDS_TIMEBASE_HZ (ya da configCPU_CLOCK_HZ) ile derleyin"
+      "title": "MTIME'ın (ve CYCLES'ın) neyi saydığı: komut çevrimleri (komut başına bir, şablondaki gibi her çalıştırmada aynı) ya da bir kartın zamanlayıcı saati gibi seçilen hızda gerçek zaman; programı bu hızda LDS_TIMEBASE_HZ (ya da configCPU_CLOCK_HZ) ile derleyin. Yeni bir profil V makinesi 10 MHz gerçek zamanla başlar (kartının zamanlayıcı saati), profil T şablondaki gibi komut sayar"
     },
     "profile": {
       "label": "Bellek haritası",
@@ -78,7 +78,7 @@
   "timebase": {
     "label": "Zaman tabanı",
     "title": "MTIME'ın ve CYCLES'ın neyi saydığı",
-    "instructions": "Komut çevrimleri",
+    "instructions": "Komut çevrimleri (belirlenimci)",
     "khz": "{{n}} kHz (gerçek zaman)",
     "mhz": "{{n}} MHz (gerçek zaman)"
   },
