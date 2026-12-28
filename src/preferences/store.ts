@@ -12,11 +12,14 @@ export interface Preferences {
   toolboxIconStyle: ToolboxIconStyle;
   /** Run the clock at speed in a worker thread, off the page's thread (on by default: about twice the clock rate) */
   simWorker: boolean;
+  /** (experimental, v5) Run a large gate-level circuit's gates and D flip-flops as one compiled island (kernel/island) */
+  kernelIsland: boolean;
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
   toolboxIconStyle: 'glossy',
   simWorker: true,
+  kernelIsland: false,
 };
 
 const STORAGE_KEY = 'lds.preferences';
@@ -32,6 +35,8 @@ function load(): Preferences {
       if (TOOLBOX_ICON_STYLES.includes(style as ToolboxIconStyle)) prefs.toolboxIconStyle = style as ToolboxIconStyle;
       const simWorker = (stored as Record<string, unknown>).simWorker;
       if (typeof simWorker === 'boolean') prefs.simWorker = simWorker;
+      const kernelIsland = (stored as Record<string, unknown>).kernelIsland;
+      if (typeof kernelIsland === 'boolean') prefs.kernelIsland = kernelIsland;
     }
   } catch {
     // Storage unavailable or a broken value: the defaults

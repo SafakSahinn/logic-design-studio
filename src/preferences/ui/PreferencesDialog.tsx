@@ -216,29 +216,34 @@ function PerformanceSection({ dark }: { dark: boolean }) {
   const { t } = useTranslation(PREFERENCES_NAMESPACE);
   const c = colors(dark);
   const simWorker = usePreference('simWorker');
+  const kernelIsland = usePreference('kernelIsland');
+  const row = (key: 'simWorker' | 'kernelIsland', value: boolean) => (
+    <div {...hook(key)} className={`py-3 flex flex-col gap-2 ${c.divider}`}>
+      <div>
+        <div className="text-xs font-semibold">{t(`performance.${key}`)}</div>
+        <div className={`text-[11px] ${c.sub}`}>{t(`performance.${key}Hint`)}</div>
+      </div>
+      <div role="radiogroup" className={`inline-flex self-start rounded-lg border overflow-hidden text-xs font-semibold ${c.seg}`}>
+        {[false, true].map((on) => (
+          <button
+            key={String(on)}
+            type="button"
+            role="radio"
+            aria-checked={on === value}
+            data-preferences-option={`${key}:${String(on)}`}
+            className={`px-3 py-1 cursor-pointer transition-colors ${on === value ? c.segOn : c.segOff}`}
+            onClick={() => setPreference(key, on)}
+          >
+            {t(on ? 'performance.on' : 'performance.off')}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
   return (
     <div>
-      <div {...hook('simWorker')} className={`py-3 flex flex-col gap-2 ${c.divider}`}>
-        <div>
-          <div className="text-xs font-semibold">{t('performance.simWorker')}</div>
-          <div className={`text-[11px] ${c.sub}`}>{t('performance.simWorkerHint')}</div>
-        </div>
-        <div role="radiogroup" className={`inline-flex self-start rounded-lg border overflow-hidden text-xs font-semibold ${c.seg}`}>
-          {[false, true].map((on) => (
-            <button
-              key={String(on)}
-              type="button"
-              role="radio"
-              aria-checked={on === simWorker}
-              data-preferences-option={`simWorker:${String(on)}`}
-              className={`px-3 py-1 cursor-pointer transition-colors ${on === simWorker ? c.segOn : c.segOff}`}
-              onClick={() => setPreference('simWorker', on)}
-            >
-              {t(on ? 'performance.on' : 'performance.off')}
-            </button>
-          ))}
-        </div>
-      </div>
+      {row('simWorker', simWorker)}
+      {row('kernelIsland', kernelIsland)}
     </div>
   );
 }

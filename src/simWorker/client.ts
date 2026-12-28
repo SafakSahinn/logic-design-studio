@@ -9,8 +9,9 @@
 // One worker serves every run (its bundle and compiled code load once); a session is one run of the clock.
 import { diffLists, applyLists, type CircuitLists } from './delta';
 import { geometryOnly } from './geometry';
-import { phasesAfter, type ClockLagEntry, type FromWorker, type IslandWasmFromWorker, type ToWorker } from './protocol';
+import { phasesAfter, type ClockLagEntry, type FromWorker, type IslandWasmFromWorker, type IslandWasmToWorker, type ToWorker } from './protocol';
 import { islandWasmOnPage, offerIslandWasm } from './islandWasm';
+import { islandPreference, onIslandPreference } from '../preferences/kernelIsland';
 import type { SimulationOptions } from '../utils/circuitEngine';
 import type { CircuitComponentInstance, CustomSubcircuit } from '../types/circuit';
 import { inboxCopy, onInbox } from '../terminal/inbox';
@@ -44,6 +45,10 @@ function workerOf(): Worker {
     };
     worker.onerror = (e) => listeners.forEach((l) => l({ type: 'error', epoch: -1, message: e.message || 'worker failed to load' }));
     offerIslandWasm(w);
+    // (the app's island switch, now and on every change)
+    const island = (on: boolean) => w.postMessage({ type: 'islandKernel', on } satisfies IslandWasmToWorker);
+    island(islandPreference());
+    onIslandPreference(island);
   }
   return worker;
 }

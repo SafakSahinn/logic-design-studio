@@ -4,6 +4,7 @@
 // transferred. The page first says that it can build (islandWasmHost); without that (the web) the worker registers no
 // builder and the islands stay on their JS backend.
 import { setIslandWasmBuilder, type IslandWasmRequest } from '../kernel/island/builder';
+import { setKernelIsland } from '../kernel/island/flag';
 import type { FromWorker, IslandWasmFromWorker, IslandWasmToWorker, ToWorker } from './protocol';
 
 /** A request the page has not answered after this long resolves to no wasm (ms) */
@@ -32,6 +33,10 @@ export function islandWasmInWorker(m: ToWorker | IslandWasmToWorker, post: (m: I
           post({ type: 'islandWasm', id, key, source });
         }),
     );
+    return true;
+  }
+  if (m.type === 'islandKernel') {
+    setKernelIsland(m.on);
     return true;
   }
   if (m.type === 'islandWasm') {

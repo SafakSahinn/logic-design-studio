@@ -36,6 +36,8 @@ export interface IslandStats {
   edgePasses: number;
   xReads: number;
   writes: number;
+  /** Of the writes, the ones flush made (slots only views read) */
+  flushWrites: number;
   loops: number;
   backend: string;
 }
@@ -135,7 +137,7 @@ export class Island {
   private readonly outSeen: Int32Array;
   /** Nothing driven yet (a full start): every input is loaded and every output slot driven at the next evaluation */
   private fresh = true;
-  readonly stats: IslandStats = { evals: 0, skips: 0, chunks: 0, edgePasses: 0, xReads: 0, writes: 0, loops: 0, backend: 'js' };
+  readonly stats: IslandStats = { evals: 0, skips: 0, chunks: 0, edgePasses: 0, xReads: 0, writes: 0, flushWrites: 0, loops: 0, backend: 'js' };
 
   /** steady(ni): net ni has no driver and no splitter joins it, so it keeps its value (loaded at a full start only) */
   constructor(plan: IslandPlan, steady: (ni: number) => boolean = () => false, gates: IslandGates = jsGates(plan)) {
@@ -263,6 +265,7 @@ export class Island {
       this.pendOn[k] = 0;
       this.driveSlot(h, k);
     }
+    this.stats.flushWrites += n;
   }
 
   /** A full start: the flip-flops' outputs come from their state words again and every output slot is driven */

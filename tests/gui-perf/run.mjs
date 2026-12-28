@@ -7,7 +7,7 @@
 //   node tests/gui-perf/run.mjs [snake|blocks|brick|brickPreset|frameLatchTearing|frameLatchVsync|gateTemplate|gatePriv ...] [--json] [--min-screen=30] [--min-frame=30] [--port=9371]
 //                               [--with-session] [--cpu-load=N] [--warmup=3000] [--measure=8000] [--keep-profile] [--trace]
 //                               [--electron-args="--js-flags=--max-semi-space-size=32 ..."]
-//                               [--sim-worker] [--web=http://127.0.0.1:4173/]
+//                               [--sim-worker] [--island] [--web=http://127.0.0.1:4173/]
 // --web: the plain browser build at that address (vite preview of dist/) in Chrome (CHROME, else its usual place)
 // instead of Electron; the program dialog compiles with the web compiler there
 //
@@ -85,6 +85,8 @@ const ELECTRON_ARGS = String(opt('electron-args', '') || '').split(/\s+/).filter
 // --sim-worker: the clock runs in the simulation worker (Preferences > Performance); the clock loop's batches are then
 // not on the page's thread, so the stuck check is left out
 const SIM_WORKER = !!opt('sim-worker', false);
+// --island: Preferences > Performance > Compiled gate island (v5, src/kernel/island) on
+const ISLAND = !!opt('island', false);
 const WEB = opt('web', '');
 const picked = [...args.filter((a) => !a.startsWith('--')), ...(process.env.GUI_PERF_GAMES ?? '').split(',').filter(Boolean)];
 const games = picked.length ? picked : Object.keys(GAMES).filter((g) => !GAMES[g].optIn);
@@ -224,7 +226,7 @@ async function measureGame(game) {
     c = await connect('');
     await waiter(c.ev)(ready, 30000);
     const navigate = async () => {
-      await c.ev(`(()=>{const p=JSON.parse(localStorage.getItem('lds.preferences')||'{}'); p.simWorker=${SIM_WORKER}; localStorage.setItem('lds.preferences', JSON.stringify(p)); return 1})()`);
+      await c.ev(`(()=>{const p=JSON.parse(localStorage.getItem('lds.preferences')||'{}'); p.simWorker=${SIM_WORKER}; p.kernelIsland=${ISLAND}; localStorage.setItem('lds.preferences', JSON.stringify(p)); return 1})()`);
       await c.ev(`(()=>{location.href = location.href.split('?')[0] + '?preset=${preset}'; return 1})()`);
       c.close();
       await sleep(2000);

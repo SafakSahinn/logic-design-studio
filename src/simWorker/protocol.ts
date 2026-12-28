@@ -119,7 +119,11 @@ export type FromWorker =
  *   worker -> page  islandWasm      a build request
  *   page -> worker  islandWasm      its answer: the wasm bytes (transferred), or null when none was built
  */
-export type IslandWasmToWorker = { type: 'islandWasmHost' } | { type: 'islandWasm'; id: number; bytes: ArrayBuffer | null };
+export type IslandWasmToWorker =
+  | { type: 'islandWasmHost' }
+  | { type: 'islandWasm'; id: number; bytes: ArrayBuffer | null }
+  /** The kernel's compiled gate island on or off (kernel/island/preference.ts), for the kernels compiled from now on */
+  | { type: 'islandKernel'; on: boolean };
 export type IslandWasmFromWorker = { type: 'islandWasm'; id: number; key: string; source: string };
 
 /** The real-speed note's window and thresholds (as the page's run loop in CircuitSimulator.tsx) */

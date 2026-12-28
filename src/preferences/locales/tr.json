@@ -41,6 +41,8 @@
   "performance": {
     "simWorker": "Simülasyon arka plan iş parçacığında",
     "simWorkerHint": "Saat hızlı kipte çalışırken devre kendi iş parçacığında simüle edilir; böylece simülasyon ile ekranın çizimi yan yana yürür. Düzenleme, tek adım, kronogram ve kesme noktaları ana iş parçacığında kalır.",
+    "kernelIsland": "Derlenmiş kapı adası (deneysel)",
+    "kernelIslandHint": "Yalnız hızlı kipte: büyük bir kapı düzeyi devrenin kapıları ve D flip-flop'ları tek bir derlenmiş blok olarak çalışır (masaüstünde arka planda derlenen WebAssembly ile). Sonuçlar her saat tikinin sonunda aynıdır, tik içinde değil. Simülasyon yeniden başlayınca etkili olur.",
     "on": "Açık",
     "off": "Kapalı"
   }
