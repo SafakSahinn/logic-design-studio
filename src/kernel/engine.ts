@@ -298,6 +298,8 @@ export class KernelEngine {
   private islandWhy = '';
   private islandCensus: IslandCensus | undefined;
   private islandHost: IslandHost | undefined;
+  /** (kernelIsland) Per net its island input group, or -1 (assign reports a change of an input to the active island) */
+  private islandNetGroup: Int32Array | undefined;
   /**
    * The island runs its members; else it is suspended (an input it reads was undefined, island/runtime.ts) and the
    * members run as kernel parts on the reader lists without it (rdPlain) until a settled run finds the inputs defined
@@ -372,6 +374,7 @@ export class KernelEngine {
     this.syncIsland();
     const was = this.island;
     this.island = undefined;
+    this.islandNetGroup = undefined;
     this.islandLead = -1;
     this.islandMember = new Uint8Array(this.count);
     const found = buildIsland({
@@ -406,6 +409,7 @@ export class KernelEngine {
     const same = was !== undefined && samePlan(was.plan, found.plan);
     this.island = same ? was : new Island(found.plan, (ni) => this.drvStart[ni] === this.drvStart[ni + 1] && this.nKind[ni] !== 2);
     this.island.restart();
+    this.islandNetGroup = this.island.netGroups(this.nets.length);
     for (const ci of found.plan.members) this.islandMember[ci] = 1;
     this.islandLead = lead;
     this.island.setExternal(Uint8Array.from(found.plan.oSlot, (j) => (this.islandSlotExternal(j) ? 1 : 0)));
@@ -1740,6 +1744,10 @@ export class KernelEngine {
     this.nz[ni] = z;
     this.ne[ni] = e;
     this.nConf[ni] = conf;
+    if (valueChanged && this.islandActive) {
+      const g = this.islandNetGroup![ni];
+      if (g >= 0) this.island!.noteInput(g);
+    }
     if (!this.nStale[ni]) {
       this.nStale[ni] = 1;
       this.staleNets[this.staleNetN++] = ni;

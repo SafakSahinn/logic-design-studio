@@ -1,6 +1,7 @@
 // v5 compiled gate islands: the island at run time. One evaluation, as the kernel evaluates the island's lead with the
 // parts that are not pure (the nets settled for this wave):
-//   1. the input variables are loaded from the kernel's nets (nothing changed and nothing to write: done);
+//   1. the input variables are loaded from the kernel's nets, the ones it reported changed (noteInput; nothing changed
+//      and nothing to write: done);
 //   2. the gates, in level order; then the flip-flops, all at once on what the gates left (as the kernel evaluates
 //      flip-flops on settled nets), and the gates again, while a flip-flop changes (a clock made by the island itself);
 //   3. each output slot whose bits changed is driven, as the members would drive it: the kernel resolves its net. A slot
@@ -104,6 +105,13 @@ export class Island {
   undefinedInput = false;
   private readonly gD: Int32Array;
   private readonly gV: Int32Array;
+  /**
+   * The input nets (groups) the kernel reported changed since the last evaluation (noteInput: a list with a flag each);
+   * an evaluation that is not fresh loads only these
+   */
+  private readonly inChg: Int32Array;
+  private readonly inOn: Uint8Array;
+  private inN = 0;
   // Chunks: per variable the chunks that read it (flat from rStart; a gate's own chunk not), the dirty ones, the first
   private readonly chunks: number;
   private readonly rStart: Int32Array;
@@ -123,6 +131,21 @@ export class Island {
   private readonly ctlWas: Uint8Array;
   private readonly cStart: Int32Array;
   private readonly cFf: Int32Array;
+  /**
+   * Per control, its flip-flops (in cFf) as runs of neighbours with the same clock, clear, preset and enable (a
+   * register's bits): a run none of whose flip-flops can act is passed over at once (flat from kRun; runAt the run's
+   * start in cFf, one past the last run at its end)
+   */
+  private readonly kRun: Int32Array;
+  private readonly runAt: Int32Array;
+  /**
+   * Per run its clear and preset variable (-1: still ones, each flip-flop its own) and whether a still clear or preset
+   * of its flip-flops is 1 (set at a fresh evaluation); the variables that keep their values (steady inputs, xVar)
+   */
+  private readonly rClr: Int32Array;
+  private readonly rPre: Int32Array;
+  private readonly rHot: Uint8Array;
+  private readonly still: Uint8Array;
   private readonly ffClkCtl: Int32Array;
   private readonly moved: Int32Array;
   private movedN = 0;
@@ -177,6 +200,8 @@ export class Island {
     for (let k = 0; k < groups.length; k++) for (let q = this.gStart[k]; q < this.gStart[k + 1]; q++) if (this.gSens[q]) this.gSensMask[k] |= 1 << this.gBit[q];
     this.gD = new Int32Array(groups.length);
     this.gV = new Int32Array(groups.length);
+    this.inChg = new Int32Array(groups.length);
+    this.inOn = new Uint8Array(groups.length);
     // Readers by chunk
     const n = plan.gOut.length;
     this.chunks = Math.ceil(n / CHUNK);
@@ -219,6 +244,24 @@ export class Island {
     this.cFf = Int32Array.from(cFf);
     const ctlIndex = new Map([...ctlOf.keys()].map((x, k) => [x, k]));
     this.ffClkCtl = Int32Array.from(plan.ffClk, (x) => ctlIndex.get(x) ?? -1);
+    // Runs: a clear or preset that keeps its value (still: each flip-flop's own unconnected pin, say) is no part of the
+    // run's key; whether one of the run's is 1 is found at each fresh evaluation (rHot), when the still ones load
+    this.still = still;
+    this.kRun = new Int32Array(this.ctl.length + 1);
+    const runAt: number[] = [];
+    const key = (x: number): number => (still[x] ? -1 : x);
+    const sameControls = (i: number, j: number): boolean =>
+      key(plan.ffClr[i]) === key(plan.ffClr[j]) && key(plan.ffPre[i]) === key(plan.ffPre[j]) && plan.ffEn[i] === plan.ffEn[j] && this.ffClkCtl[i] === this.ffClkCtl[j];
+    for (let k = 0; k < this.ctl.length; k++) {
+      for (let q = this.cStart[k]; q < this.cStart[k + 1]; q++) if (q === this.cStart[k] || !sameControls(this.cFf[q - 1], this.cFf[q])) runAt.push(q);
+      this.kRun[k + 1] = runAt.length;
+    }
+    runAt.push(this.cFf.length);
+    this.runAt = Int32Array.from(runAt);
+    const runs = runAt.length - 1;
+    this.rClr = Int32Array.from({ length: runs }, (_, r) => key(plan.ffClr[this.cFf[runAt[r]]]));
+    this.rPre = Int32Array.from({ length: runs }, (_, r) => key(plan.ffPre[this.cFf[runAt[r]]]));
+    this.rHot = new Uint8Array(runs);
     this.moved = new Int32Array(this.ctl.length);
     this.rose = new Uint8Array(this.ctl.length);
     this.ffList = new Int32Array(plan.ffCi.length);
@@ -260,6 +303,27 @@ export class Island {
     this.external.set(external);
   }
 
+  /** Per net (of nets) its input group, or -1: the index noteInput takes */
+  netGroups(nets: number): Int32Array {
+    const g = new Int32Array(nets).fill(-1);
+    for (let k = 0; k < this.gNet.length; k++) g[this.gNet[k]] = k;
+    return g;
+  }
+
+  /** The kernel changed the value of input group g's net (the next evaluation loads it) */
+  noteInput(g: number): void {
+    // (a steady net loads at a fresh evaluation only)
+    if (this.inOn[g] || g >= this.gLive) return;
+    this.inOn[g] = 1;
+    this.inChg[this.inN++] = g;
+  }
+
+  /** The reported input changes dropped (all are loaded at a fresh evaluation) */
+  private clearInputs(): void {
+    for (let i = 0; i < this.inN; i++) this.inOn[this.inChg[i]] = 0;
+    this.inN = 0;
+  }
+
   /** Output slots wait for flush */
   pending(): boolean {
     return this.pendN > 0;
@@ -281,6 +345,7 @@ export class Island {
   restart(): void {
     this.fresh = true;
     this.undefinedInput = false;
+    this.clearInputs();
   }
 
   /** One evaluation (see the top of the file); false: the island's own state words report no change to re-mark it */
@@ -291,15 +356,19 @@ export class Island {
     const nv = h.nv;
     const fresh = this.fresh;
     let changed = fresh;
-    // (a net whose planes are the ones last loaded holds the same bits)
-    const groups = fresh ? this.gNet.length : this.gLive;
-    for (let k = 0; k < groups; k++) {
+    // (fresh: every input net; else the ones the kernel reported changed. A net whose planes are the ones last loaded
+    // holds the same bits)
+    const n = fresh ? this.gNet.length : this.inN;
+    const inChg = this.inChg;
+    for (let i = 0; i < n; i++) {
+      const k = fresh ? i : inChg[i];
       const ni = this.gNet[k];
       if (!fresh && nd[ni] === this.gD[k] && nv[ni] === this.gV[k]) continue;
       if (~nd[ni] & this.gSensMask[k]) return this.suspend();
     }
     if (fresh && !this.statesDefined(h.fSt(), h.fStAt)) return this.suspend();
-    for (let k = 0; k < groups; k++) {
+    for (let i = 0; i < n; i++) {
+      const k = fresh ? i : inChg[i];
       const ni = this.gNet[k];
       const d = nd[ni];
       const v = nv[ni];
@@ -317,6 +386,7 @@ export class Island {
         }
       }
     }
+    this.clearInputs();
     if (!changed) {
       this.stats.skips++;
       return false;
@@ -329,6 +399,7 @@ export class Island {
       // (every chunk runs; the outputs as the state words hold them, as the members' first evaluation would drive them)
       this.dirty.fill(1);
       this.firstDirty = 0;
+      this.hotRuns();
       for (let i = 0; i < p.ffCi.length; i++) {
         const q = st[at[p.ffCi[i]]] === 1 ? 1 : 0;
         if (p.ffQ[i] >= 0) b[p.ffQ[i]] = q;
@@ -380,6 +451,21 @@ export class Island {
   inputsDefined(h: IslandHost): boolean {
     for (let k = 0; k < this.gNet.length; k++) if (~h.nd[this.gNet[k]] & this.gSensMask[k]) return false;
     return this.statesDefined(h.fSt(), h.fStAt);
+  }
+
+  /** Per run whether a still clear or preset of its flip-flops is 1 (the still variables as a fresh evaluation loaded them) */
+  private hotRuns(): void {
+    const p = this.plan;
+    const b = this.b;
+    const still = this.still;
+    for (let r = 0; r < this.rHot.length; r++) {
+      let hot = 0;
+      for (let q = this.runAt[r]; q < this.runAt[r + 1]; q++) {
+        const i = this.cFf[q];
+        if ((still[p.ffClr[i]] && b[p.ffClr[i]] === 1) || (still[p.ffPre[i]] && b[p.ffPre[i]] === 1)) hot = 1;
+      }
+      this.rHot[r] = hot;
+    }
   }
 
   /** The chunks that read variable x are dirty */
@@ -477,31 +563,46 @@ export class Island {
     const ffCi = p.ffCi;
     const clkCtl = this.ffClkCtl;
     const rose = this.rose;
-    const cStart = this.cStart;
+    const kRun = this.kRun;
+    const runAt = this.runAt;
+    const rClr = this.rClr;
+    const rPre = this.rPre;
+    const rHot = this.rHot;
     const cFf = this.cFf;
     const stamp = ++this.pass;
     let n = 0;
     for (let m = 0; m < this.movedN; m++) {
       const k = this.moved[m];
-      for (let q = cStart[k]; q < cStart[k + 1]; q++) {
-        const i = cFf[q];
-        if (seen[i] === stamp) continue;
-        seen[i] = stamp;
-        let next: number;
-        if (b[ffClr[i]] === 1) next = 0;
-        else if (b[ffPre[i]] === 1) next = 1;
-        else {
-          const ck = clkCtl[i];
-          // (no rise, or not enabled: it keeps its state)
-          if (ck < 0 || rose[ck] !== 1 || b[ffEn[i]] === 0) continue;
-          const d = b[ffD[i]];
-          if (d !== 0 && d !== 1) continue;
-          next = d;
+      for (let r = kRun[k]; r < kRun[k + 1]; r++) {
+        const q0 = runAt[r];
+        // (the run's flip-flops share their controls: none cleared or preset, and no rise or not enabled, all keep)
+        const clr = rClr[r];
+        const pre = rPre[r];
+        if (rHot[r] === 0 && (clr < 0 || b[clr] !== 1) && (pre < 0 || b[pre] !== 1)) {
+          const i0 = cFf[q0];
+          const ck = clkCtl[i0];
+          if (ck < 0 || rose[ck] !== 1 || b[ffEn[i0]] === 0) continue;
         }
-        const s = at[ffCi[i]];
-        if (st[s] === next && st[s + 1] === 1 - next) continue;
-        nx[i] = next;
-        list[n++] = i;
+        for (let q = q0; q < runAt[r + 1]; q++) {
+          const i = cFf[q];
+          if (seen[i] === stamp) continue;
+          seen[i] = stamp;
+          let next: number;
+          if (b[ffClr[i]] === 1) next = 0;
+          else if (b[ffPre[i]] === 1) next = 1;
+          else {
+            const ck = clkCtl[i];
+            // (no rise, or not enabled: it keeps its state)
+            if (ck < 0 || rose[ck] !== 1 || b[ffEn[i]] === 0) continue;
+            const d = b[ffD[i]];
+            if (d !== 0 && d !== 1) continue;
+            next = d;
+          }
+          const s = at[ffCi[i]];
+          if (st[s] === next && st[s + 1] === 1 - next) continue;
+          nx[i] = next;
+          list[n++] = i;
+        }
       }
     }
     for (let j = 0; j < n; j++) this.commit(st, at, list[j], nx[list[j]]);
