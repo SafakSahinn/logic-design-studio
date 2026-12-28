@@ -10,6 +10,12 @@
 // arms its longest timeout: then the sleep follows the host's clock, MTIME at idleHz, as QEMU's icount with sleep on,
 // so the program's uptime stays real instead of jumping days ahead). A gate (the GDB stub's breakpoint check) is asked before
 // every instruction while it is set.
+//
+// Pin sync (os-machine.md §9 "Latency"): while `pinSync` says the circuit watches GPIO out, a change of the port's
+// outputs ends the slice right after the store that made it, and the run goes on only once the owner says the circuit
+// has taken the new levels (pinsTaken: it simulated them, and its answer on GPIO in / IRQ0-7 reached the machine), or
+// after PIN_WAIT_MS when nothing does. So the circuit sees every edge the program makes, and a program that waits for
+// the circuit's answer sees it within an instruction or two, as on a SoC's GPIO, instead of a slice later.
 import type { OsMachine } from './machine';
 
 export interface OsRunnerHost {
@@ -40,6 +46,8 @@ const BATCH_REALTIME = 1024;
 const MAX_SLEEP_MS = 100;
 /** Instruction timebase: a WFI sleep this long or shorter (at the profile's idleHz) skips MTIME to its deadline */
 export const IDLE_SKIP_MS = 1000;
+/** Pin sync: the longest wait for the circuit to take a change of the outputs */
+export const PIN_WAIT_MS = 50;
 /** The speed readout's window */
 const SPEED_WINDOW_MS = 1000;
 
@@ -54,6 +62,8 @@ export class OsRunner {
    * 'paused'. The GDB stub's free run sets it.
    */
   gate: (() => boolean) | null = null;
+  /** Asked when the outputs change: true when the circuit watches GPIO out (the run waits for it, see pinsTaken) */
+  pinSync: (() => boolean) | null = null;
   /** Instructions executed since the last reset */
   executed = 0;
   /** Called when the status changes */
@@ -64,6 +74,8 @@ export class OsRunner {
   /** Instruction timebase, asleep in WFI: MTIME follows the clock at the profile's idleHz from the anchor */
   private idleClock = false;
   private samples: { at: number; executed: number }[] = [];
+  /** Pin sync: the slice ended for a change of the outputs, the run waits for pinsTaken */
+  private pinHold = false;
 
   constructor(machine: OsMachine, host: OsRunnerHost, options: OsRunnerOptions = {}) {
     this.machine = machine;
@@ -130,6 +142,8 @@ export class OsRunner {
     const core = this.machine.core;
     if (core.runState !== 'running') core.toggleRun();
     this.endIdleClock();
+    this.pinHold = false;
+    this.machine.yieldOnPins = this.pinSync !== null;
     this.anchor();
     this.samples = [];
     this.sample();
@@ -140,6 +154,8 @@ export class OsRunner {
   pause(): void {
     this.cancel?.();
     this.cancel = null;
+    this.pinHold = false;
+    this.machine.yieldOnPins = false;
     this.endIdleClock();
     const core = this.machine.core;
     if (core.runState === 'running') core.runState = 'stopped';
@@ -183,6 +199,18 @@ export class OsRunner {
     }
   }
 
+  /** Whether the run waits for the circuit to take a change of the outputs (pin sync) */
+  get holding(): boolean {
+    return this.pinHold;
+  }
+
+  /** Pin sync: the circuit has taken the outputs as they are now; a run waiting for it goes on */
+  pinsTaken(): void {
+    if (!this.pinHold) return;
+    this.pinHold = false;
+    this.kick(0);
+  }
+
   /** Stops the run for good (the part left the circuit) */
   dispose(): void {
     this.cancel?.();
@@ -191,6 +219,8 @@ export class OsRunner {
   }
 
   private slice(): void {
+    // (a wait for the circuit ends here too: taken, or PIN_WAIT_MS passed)
+    this.pinHold = false;
     if (this.status !== 'running' && this.status !== 'waiting') return;
     const m = this.machine;
     const core = m.core;
@@ -215,6 +245,11 @@ export class OsRunner {
             return this.setStatus('paused');
           }
           const r = m.run(1);
+          if (m.pinsYieldPending) {
+            // (a change of the outputs: checked after the batch)
+            n += r.executed;
+            break;
+          }
           if (r.reason !== 'limit') {
             n += r.executed;
             reason = r.reason;
@@ -235,11 +270,21 @@ export class OsRunner {
         this.sample();
         return this.sleep();
       }
+      if (m.pinsYielded() && this.pinSync?.()) {
+        this.sample();
+        return this.holdForPins();
+      }
       if (this.host.now() >= until) break;
     }
     this.sample();
     const spent = this.host.now() - start;
     this.kick(this.duty >= 1 ? 0 : (spent * (1 - this.duty)) / this.duty);
+  }
+
+  /** Pin sync: the circuit takes the new outputs before the program goes on (pinsTaken), at most PIN_WAIT_MS */
+  private holdForPins(): void {
+    this.pinHold = true;
+    this.kick(PIN_WAIT_MS);
   }
 
   /** WFI with nothing enabled pending: until the timer's deadline or input */
