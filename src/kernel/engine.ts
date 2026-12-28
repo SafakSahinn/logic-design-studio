@@ -268,6 +268,15 @@ export class KernelEngine {
   private viewNets = new Int32Array(0);
   private viewNetN = 0;
   /**
+   * (kernelIsland) Per net: a net a splitter joins that no input group of the island is (islandNetGroup -1) and whose
+   * readers with an evaluator are all the island's members, so only views read it while the island runs; resolveNets
+   * leaves its assignment to flushIsland then. The nets it left, as a list with a flag each
+   */
+  private islandView = new Uint8Array(0);
+  private islandViewDeferred = new Uint8Array(0);
+  private islandViewNets = new Int32Array(0);
+  private islandViewN = 0;
+  /**
    * (kernelSlices, slices.ts) Word slices: on once the kernel is compiled (compile); per part its slice's leader (-1:
    * none) and the slice it leads (-1: none); per group its last word (planes d, v) and the lanes of an internal output
    * not yet written (flushSlices); per slice, whether its words hold its gates' codes; the leader being evaluated or
@@ -452,9 +461,83 @@ export class KernelEngine {
 
   /** (kernelIsland) The island's output slots that only views read, driven and resolved before the kernel is read */
   private flushIsland(): void {
-    if (!this.islandActive || !this.island!.pending()) return;
-    this.island!.flush(this.islandHost!);
-    this.resolveNets();
+    if (!this.islandActive) return;
+    if (this.island!.pending()) {
+      this.island!.flush(this.islandHost!);
+      this.resolveNets();
+    }
+    if (this.islandViewN > 0) this.flushIslandViews();
+  }
+
+  /**
+   * (kernelIsland) islandView: the joined nets no input group of the island is and whose readers with an evaluator (a
+   * quiet pin's part too) are all members; none while there is no island
+   */
+  private listIslandViews(): void {
+    const nn = this.island !== undefined ? this.nets.length : 0;
+    this.islandView = new Uint8Array(nn);
+    this.islandViewDeferred = new Uint8Array(nn);
+    this.islandViewNets = new Int32Array(nn);
+    this.islandViewN = 0;
+    for (let ni = 0; ni < nn; ni++) {
+      // (a width error's value never changes: resolveNets could not count its change)
+      if (this.nKind[ni] !== 2 || this.islandNetGroup![ni] >= 0 || this.nMask[ni] === 0) continue;
+      let read = false;
+      for (let k = this.rdAllStart[ni]; k < this.rdAllStart[ni + 1] && !read; k++) {
+        const ci = this.rdAllPart[k];
+        if (!this.islandMember[ci] && (this.kparts[ci] || this.occStart[ci] !== this.occStart[ci + 1])) read = true;
+      }
+      if (!read) this.islandView[ni] = 1;
+    }
+  }
+
+  /**
+   * (kernelIsland) The nets resolveNets left for later, each assigned once from its threads. Such a net marks only the
+   * island's lead, whose evaluation loads no net but its input groups' (a spare evaluation does nothing), so assigning
+   * it later gives the same values to every evaluation; resolveNets counted its change for the wave already
+   */
+  private flushIslandViews(): void {
+    const n = this.islandViewN;
+    this.islandViewN = 0;
+    for (let i = 0; i < n; i++) {
+      const nj = this.islandViewNets[i];
+      this.islandViewDeferred[nj] = 0;
+      let d = 0;
+      let v = 0;
+      let z = 0;
+      let e = 0;
+      let conf = 0;
+      const sTo = this.segStart[nj + 1];
+      for (let q = this.segStart[nj]; q < sTo; q += 3) {
+        const b = this.segs[q];
+        const len = this.segs[q + 1];
+        const tt = this.segs[q + 2];
+        d |= gather(this.td, len, tt) << b;
+        v |= gather(this.tv, len, tt) << b;
+        z |= gather(this.tz, len, tt) << b;
+        e |= gather(this.te, len, tt) << b;
+        conf |= gather(this.tConf, len, tt);
+      }
+      // (as assign, but its readers are not marked: they are the island's members, which read no such net)
+      const m = this.nMask[nj];
+      d &= m;
+      v &= d;
+      z &= m & ~d;
+      e &= m & ~d & ~z;
+      const c = conf !== 0 ? 1 : 0;
+      const valueChanged = this.nd[nj] !== d || this.nv[nj] !== v || this.nz[nj] !== z || this.ne[nj] !== e;
+      if (!valueChanged && this.nConf[nj] === c) continue;
+      this.nd[nj] = d;
+      this.nv[nj] = v;
+      this.nz[nj] = z;
+      this.ne[nj] = e;
+      this.nConf[nj] = c;
+      if (!this.nStale[nj]) {
+        this.nStale[nj] = 1;
+        this.staleNets[this.staleNetN++] = nj;
+      }
+      if (valueChanged && this.logging && this.nHasWires[nj]) this.netLogged[nj] = 1;
+    }
   }
 
   /**
@@ -507,6 +590,8 @@ export class KernelEngine {
     const island = this.island!;
     island.syncState(this.fSt, this.fStAt);
     island.flush(this.islandHost!);
+    // (the members read their nets as kernel parts from now on)
+    if (this.islandViewN > 0) this.flushIslandViews();
     this.islandActive = false;
     [this.rdStart, this.rdPart] = this.rdPlain!;
     for (const ci of island.plan.members) this.mark(ci);
@@ -845,6 +930,8 @@ export class KernelEngine {
 
   /** The parts a change of each net marks: its readers but the pins their parts call quiet (KernelPart.quiet) */
   private listReaders(): void {
+    // (kernelIsland) the nets left for later take their values on the lists they were left on
+    if (this.islandViewN > 0) this.flushIslandViews();
     if (this.islandReady) this.buildIslandNow();
     // (kernelGateFast) a flip-flop in a bank is marked through its bank's leader, once per net
     const banks = this.gateFast ? this.listBanks() : undefined;
@@ -882,6 +969,7 @@ export class KernelEngine {
     this.rdIsland = this.island !== undefined ? [this.rdStart, this.rdPart] : undefined;
     this.rdPlain = this.island !== undefined ? lists(false) : undefined;
     this.islandActive = this.island !== undefined;
+    this.listIslandViews();
     if (this.gateFast) this.listViewNets();
     if (this.slicesReady) this.buildSlices();
   }
@@ -1189,6 +1277,9 @@ export class KernelEngine {
     this.nStale.fill(0);
     this.staleNetN = 0;
     this.nSynced.fill(0);
+    // (kernelIsland) every net is assigned afresh
+    for (let i = 0; i < this.islandViewN; i++) this.islandViewDeferred[this.islandViewNets[i]] = 0;
+    this.islandViewN = 0;
     this.wOk.fill(0);
     this.wsOk.fill(0);
     this.netDirty.fill(1);
@@ -2041,9 +2132,21 @@ export class KernelEngine {
         this.toAssign[assignN++] = ni;
       }
     }
+    // (kernelIsland) while the island runs, a net only views read waits for flushIsland (one assigned once already: a
+    // thread of it changed, so its value or conflict did, which counts as the wave's change when it has wires); not
+    // while the wave logs changes (oscillation marks)
+    const defer = this.islandActive && !this.logging;
     for (let i = 0; i < assignN; i++) {
       const ni = this.toAssign[i];
       this.netSeen[ni] = 0;
+      if (defer && this.islandView[ni] && this.nSynced[ni]) {
+        if (this.nHasWires[ni]) this.changed = true;
+        if (!this.islandViewDeferred[ni]) {
+          this.islandViewDeferred[ni] = 1;
+          this.islandViewNets[this.islandViewN++] = ni;
+        }
+        continue;
+      }
       let d = 0;
       let v = 0;
       let z = 0;
@@ -2491,6 +2594,7 @@ export class KernelEngine {
   }
 
   private noteLag(): void {
+    this.flushIsland();
     const nets = this.flat!.inNets;
     const p = this.lagPlanes!;
     for (let k = 0; k < nets.length; k++) {
@@ -2773,6 +2877,8 @@ export class KernelEngine {
     into[2] = 0;
     into[3] = 0;
     if (src >= 0) {
+      // (a delay part reads it within a wave: no net it reads waits, so only a net left for later is flushed)
+      if (this.islandViewDeferred[src]) this.flushIsland();
       const nw = this.nets[src].width;
       // (a width error reads x)
       if (nw <= 0 || (w !== 1 && nw !== w)) return;
