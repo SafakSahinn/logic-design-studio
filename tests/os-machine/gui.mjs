@@ -216,6 +216,9 @@ try {
   expect('linuxRow', await wait(`!!document.querySelector('${W} [data-os-machine="kernel"]') && document.querySelector('${W} [data-os-machine="bootargs"]')?.value === 'console=ttyS0 earlycon=sbi'`, 5000));
   out.ramLinux = await ev(`document.querySelector('${W} [data-os-machine="ram"]')?.value`);
   expect('ramLinux', out.ramLinux === String(32 * 1024 * 1024));
+  // the Linux mode moves the instruction timebase to real time at 10 MHz
+  out.timebaseLinux = await ev(`document.querySelector('${W} [data-os-machine="timebase"]')?.value`);
+  expect('timebaseLinux', out.timebaseLinux === '10000000');
   // the bootargs the kernel looks for (Enter applies them) and the initramfs
   await ev(`(()=>{const el=document.querySelector('${W} [data-os-machine="bootargs"]'); const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(el,'console=hvc0 skernel-test'); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));})()`);
   expect('bootargs', await wait(`document.querySelector('${W} [data-os-machine="bootargs"]')?.value === 'console=hvc0 skernel-test'`, 3000));
@@ -291,6 +294,15 @@ try {
       await ev(`document.querySelector('${W} [data-os-machine="input"]').form.requestSubmit()`);
       out.memDate = await wait(`(()=>{const m=/MemTotal:\\s+(\\d+) kB\\s+(\\d{4})/.exec(${screenV}.slice(${mark})); return m ? m[1] + ' kB, ' + m[2] : null})()`, 30000);
       expect('linux64MemDate', !!out.memDate && Number(out.memDate.split(' ')[0]) > 56 * 1024 && out.memDate.endsWith(String(new Date().getUTCFullYear())));
+      // on the real-time timebase the kernel's uptime is the wall clock since the boot (not instruction time): wait
+      // 3 s, then it is at least the boot plus those seconds and not far past the time the machine ran
+      await sleep(3000);
+      const ran = (Date.now() - t1) / 1000;
+      await send('Input.insertText', { text: 'echo UP $(cut -d. -f1 /proc/uptime)' });
+      await ev(`document.querySelector('${W} [data-os-machine="input"]').form.requestSubmit()`);
+      out.uptime = await wait(`(()=>{const m=/UP (\\d+)\\s/.exec(${screenV}.slice(${mark})); return m ? Number(m[1]) : null})()`, 30000);
+      out.uptimeRan = Math.round(ran);
+      expect('linux64Uptime', typeof out.uptime === 'number' && out.uptime >= 3 && out.uptime <= ran + 5);
       await shot('os-machine-linux-64mb.png');
       await ev(`document.querySelector('${W} [data-os-machine="toggle"]').click()`);
     }

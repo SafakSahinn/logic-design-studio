@@ -45,6 +45,8 @@ export const DEFAULT_BOOTARGS = 'console=ttyS0 earlycon=sbi';
 export const BOOTARGS_MAX = 1024;
 /** MTIME's rate: 0 counts instructions, the others are real time */
 export const TIMEBASES: readonly number[] = [0, 10_000, 100_000, 1_000_000, 10_000_000];
+/** The timebase the Linux mode switches to (from the instruction timebase): 10 MHz, as QEMU's virt machine */
+export const LINUX_TIMEBASE_HZ = 10_000_000;
 
 /** The command the window applies through the part's "machine" row */
 export type MachineCommand =
@@ -94,7 +96,13 @@ export const isLinux = (s: OsMachinePartState): boolean => s.profile === 'V' && 
 /** The state patch for a new mode: the Linux mode takes at least LINUX_MIN_RAM */
 export function modePatch(s: OsMachinePartState, mode: string): Partial<OsMachinePartState> | null {
   if (!MODES.includes(mode) || s.profile !== 'V') return null;
-  return mode === 'linux' && s.ramBytes < LINUX_MIN_RAM ? { mode, ramBytes: LINUX_MIN_RAM } : { mode };
+  if (mode !== 'linux') return { mode };
+  return {
+    mode,
+    ...(s.ramBytes < LINUX_MIN_RAM ? { ramBytes: LINUX_MIN_RAM } : {}),
+    // Linux keeps time by its timer (uptime, sleep, timestamps): a real-time timebase, unless one was chosen already
+    ...(s.timebaseHz === 0 ? { timebaseHz: LINUX_TIMEBASE_HZ } : {}),
+  };
 }
 
 export function withMachineState(comp: CircuitComponentInstance, patch: Partial<OsMachinePartState>): CircuitComponentInstance {

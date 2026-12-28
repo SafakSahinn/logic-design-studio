@@ -13,7 +13,6 @@ import {
   configureIo5cPins,
   defaultIo5c,
   getIo5cConfig,
-  io5cGeometry,
   io5cPinKey,
   io5cPinPoints,
   io5cSize,
@@ -24,7 +23,8 @@ import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
 import { compileTty } from './kernel';
-import { ttyPins, ttyScreen, ttyStep } from './model';
+import { ttyPins, ttyStep } from './model';
+import { TtyBody } from './body';
 import { t } from './text';
 import { edgeByKey } from '../shared/edgeRoles';
 
@@ -69,38 +69,7 @@ registerPart({
   // monospaced font of the text colour and the cursor line. The canvas under the translucent default
   // background is white, so a white layer goes first and the colours look the same on the dark canvas.
   draw(comp, { cadTheme, isSelected }) {
-    const io5Stroke = cadTheme === 'dark' ? '#94a3b8' : '#1e293b';
-    const cfg = getIo5cConfig(comp);
-    const scr = ttyScreen(comp);
-    const { width: W, height: H } = io5cGeometry('tty', cfg);
-    const color = comp.state.ttyColor ?? TTY_DEFAULT_COLOR;
-    const bg = comp.state.ttyBg ?? TTY_DEFAULT_BG;
-    const B = 12;
-    const RH = 30;
-    const CW = 14;
-    return (
-      <g>
-        <rect x={0} y={0} width={W} height={H} rx={12} fill="#ffffff" />
-        <rect x={0} y={0} width={W} height={H} rx={12} fill={bg} stroke={isSelected ? '#3b82f6' : io5Stroke} strokeWidth={isSelected ? 3 : 2.5} />
-        <path d={`M0 ${H - 28}L16 ${H - 20}L0 ${H - 12}`} fill="none" stroke={io5Stroke} strokeWidth={2} />
-        {scr.rows.map((row, i) => (
-          <text
-            key={i}
-            x={B}
-            y={B + i * RH + 22}
-            fill={color}
-            textLength={row.length > 0 ? row.length * CW : undefined}
-            lengthAdjust="spacingAndGlyphs"
-            style={{ fontSize: 22, fontFamily: 'monospace', whiteSpace: 'pre' }}
-            className="select-none"
-          >
-            {row.replace(/ /g, ' ')}
-          </text>
-        ))}
-        <line x1={B + scr.cursorCol * CW} y1={B + scr.cursorRow * RH + 5} x2={B + scr.cursorCol * CW} y2={B + scr.cursorRow * RH + 25} stroke={color} strokeWidth={2} />
-        <title>{t('body.title', { rows: cfg.ttyRows, cols: cfg.ttyCols, row: scr.cursorRow + 1, col: scr.cursorCol + 1 })}</title>
-      </g>
-    );
+    return <TtyBody comp={comp} dark={cadTheme === 'dark'} isSelected={isSelected} />;
   },
   attributes: [
     {

@@ -33,7 +33,7 @@
     },
     "mode": {
       "label": "Kip",
-      "title": "Yalnız profil V. Yalın: M kipinde bir RV32IMA makinesi (A uzantısı: LR / SC ve AMO komutları). Linux: S ve U kipli, Sv32 sanal bellekli bir RV32IMA çekirdeği ve M kipi katmanı olarak yerleşik SBI; yük (bir çekirdek Image dosyası ya da ELF) bu makine için üretilen aygıt ağacıyla S kipinde açılır (değiştirmek yeni bir makine kurar; Linux kipi en az 32 MB RAM alır)",
+      "title": "Yalnız profil V. Yalın: M kipinde bir RV32IMA makinesi (A uzantısı: LR / SC ve AMO komutları). Linux: S ve U kipli, Sv32 sanal bellekli bir RV32IMA çekirdeği ve M kipi katmanı olarak yerleşik SBI; yük (bir çekirdek Image dosyası ya da ELF) bu makine için üretilen aygıt ağacıyla S kipinde açılır (değiştirmek yeni bir makine kurar; Linux kipi en az 32 MB RAM alır, komut sayan zaman tabanındaysa 10 MHz gerçek zamanlı zaman tabanına geçer)",
       "bare": "Yalın (M kipi)",
       "linux": "Linux (yerleşik SBI altında S kipi)"
     }

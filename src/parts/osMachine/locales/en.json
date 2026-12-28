@@ -33,7 +33,7 @@
     },
     "mode": {
       "label": "Mode",
-      "title": "Profile V only. Bare: an M-mode RV32IMA machine (the A extension: LR / SC and the AMOs). Linux: an RV32IMA core with S and U modes, Sv32 virtual memory and the built-in SBI as its M-mode layer; the payload (a kernel Image or an ELF) boots in S-mode with a device tree made for this machine (a change builds a new machine; the Linux mode takes at least 32 MB of RAM)",
+      "title": "Profile V only. Bare: an M-mode RV32IMA machine (the A extension: LR / SC and the AMOs). Linux: an RV32IMA core with S and U modes, Sv32 virtual memory and the built-in SBI as its M-mode layer; the payload (a kernel Image or an ELF) boots in S-mode with a device tree made for this machine (a change builds a new machine; the Linux mode takes at least 32 MB of RAM and, from the instruction timebase, a 10 MHz real-time timebase)",
       "bare": "Bare (M-mode)",
       "linux": "Linux (S-mode under the built-in SBI)"
     }

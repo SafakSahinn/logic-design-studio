@@ -48,7 +48,9 @@
     }
   },
   "body": {
-    "title": "{{rows}} satır x {{cols}} sütun; imleç satır {{row}}, sütun {{col}}"
+    "title": "{{rows}} satır x {{cols}} sütun; imleç satır {{row}}, sütun {{col}}",
+    "scrollHint": "Ekranın üzerinde fare tekerleği: üstten çıkan {{total}} satıra geri kaydırın",
+    "scrolledBack": "{{rows}} satır geride ({{total}} satırdan); çıktıyı yeniden izlemek için en alta kaydırın"
   },
   "hdl": {
     "rising": "yükselen",

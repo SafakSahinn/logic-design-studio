@@ -13,20 +13,55 @@ import { sameStateValue } from '../shared/simKernel';
  * there (its commit() copies a negative length); ours scrolls the single row away instead.
  */
 export function ttyAdd(t: TtyContents, cols: number, code: number): TtyContents {
+  return ttyAddScrolling(t, cols, code).contents;
+}
+
+/** ttyAdd, and the row that left the top of the screen when it scrolled (the scrollback keeps it) */
+export function ttyAddScrolling(t: TtyContents, cols: number, code: number): { contents: TtyContents; scrolled?: string } {
+  let scrolled: string | undefined;
   const commit = (s: TtyContents): TtyContents => {
     const n = s.ttyLines.length;
-    if (s.ttyRow >= n) return { ttyLines: n === 0 ? s.ttyLines : [...s.ttyLines.slice(1), s.ttyLast], ttyRow: s.ttyRow, ttyLast: '' };
+    if (s.ttyRow >= n) {
+      scrolled = n === 0 ? s.ttyLast : s.ttyLines[0];
+      return { ttyLines: n === 0 ? s.ttyLines : [...s.ttyLines.slice(1), s.ttyLast], ttyRow: s.ttyRow, ttyLast: '' };
+    }
     const lines = [...s.ttyLines];
     lines[s.ttyRow] = s.ttyLast;
     return { ttyLines: lines, ttyRow: s.ttyRow + 1, ttyLast: '' };
   };
-  if (code === 12) return { ttyLines: t.ttyLines.map(() => ''), ttyRow: 0, ttyLast: '' };
-  if (code === 8) return t.ttyLast.length > 0 ? { ...t, ttyLast: t.ttyLast.slice(0, -1) } : t;
-  if (code === 10 || code === 13) return commit(t);
-  const control = code <= 0x1f || (code >= 0x7f && code <= 0x9f);
-  if (control) return t;
-  const s = t.ttyLast.length === cols ? commit(t) : t;
-  return { ...s, ttyLast: s.ttyLast + String.fromCharCode(code) };
+  const next = ((): TtyContents => {
+    if (code === 12) return { ttyLines: t.ttyLines.map(() => ''), ttyRow: 0, ttyLast: '' };
+    if (code === 8) return t.ttyLast.length > 0 ? { ...t, ttyLast: t.ttyLast.slice(0, -1) } : t;
+    if (code === 10 || code === 13) return commit(t);
+    const control = code <= 0x1f || (code >= 0x7f && code <= 0x9f);
+    if (control) return t;
+    const s = t.ttyLast.length === cols ? commit(t) : t;
+    return { ...s, ttyLast: s.ttyLast + String.fromCharCode(code) };
+  })();
+  return scrolled === undefined ? { contents: next } : { contents: next, scrolled };
+}
+
+/** Rows kept in a terminal's scrollback (the oldest go first) */
+export const TTY_HISTORY_MAX = 500;
+
+/** The scrollback with one more row that left the screen, at most TTY_HISTORY_MAX rows (a new array) */
+export function withScrolled(history: readonly string[] | undefined, row: string): string[] {
+  const h = history ?? [];
+  return h.length >= TTY_HISTORY_MAX ? [...h.slice(h.length - TTY_HISTORY_MAX + 1), row] : [...h, row];
+}
+
+/**
+ * The rows shown `back` rows up in the scrollback (0: the screen itself); `back` is clamped to the scrollback.
+ * cursor: the screen's cursor when it is in view (back 0), else null
+ */
+export function ttyView(comp: CircuitComponentInstance, back: number): { rows: string[]; back: number; total: number; cursor: { row: number; col: number } | null } {
+  const scr = ttyScreen(comp);
+  const history = comp.state.ttyHistory ?? [];
+  const b = Math.max(0, Math.min(Math.floor(back), history.length));
+  if (b === 0) return { rows: scr.rows, back: 0, total: history.length + scr.rows.length, cursor: { row: scr.cursorRow, col: scr.cursorCol } };
+  const all = [...history, ...scr.rows];
+  const end = all.length - b;
+  return { rows: all.slice(end - scr.rows.length, end), back: b, total: all.length, cursor: null };
 }
 
 /** Rows of a terminal as drawn and the cursor */
@@ -58,7 +93,7 @@ export function ttyPins(comp: CircuitComponentInstance): TtyPins {
 export function ttyStep(comp: CircuitComponentInstance, ctx: SimContext, pins: TtyPins): boolean {
   const state = comp.state;
   let changed = false;
-  const put = <K extends 'ttyLines' | 'ttyRow' | 'ttyLast'>(key: K, value: CircuitComponentInstance['state'][K]) => {
+  const put = <K extends 'ttyLines' | 'ttyRow' | 'ttyLast' | 'ttyHistory'>(key: K, value: CircuitComponentInstance['state'][K]) => {
     if (!(key in state) || !sameStateValue(state[key], value)) changed = true;
     state[key] = value;
   };
@@ -73,15 +108,17 @@ export function ttyStep(comp: CircuitComponentInstance, ctx: SimContext, pins: T
       put('ttyRow', 0);
       put('ttyLast', '');
     }
+    if (state.ttyHistory?.length) put('ttyHistory', []);
   } else if (ctx.readBits(pins.we, 1)[0] !== 0) {
     const go = state.trigger === 'falling' ? prev === 1 && clk === 0 : prev === 0 && clk === 1;
     if (go) {
       const cfg = getIo5cConfig(comp);
       const code = bitsToNumber(ctx.readBits(pins.in, 7)) ?? 63;
-      const st = ttyAdd(ttyStateOf(state, cfg), cfg.ttyCols, code);
+      const { contents: st, scrolled } = ttyAddScrolling(ttyStateOf(state, cfg), cfg.ttyCols, code);
       put('ttyLines', st.ttyLines);
       put('ttyRow', st.ttyRow);
       put('ttyLast', st.ttyLast);
+      if (scrolled !== undefined) put('ttyHistory', withScrolled(state.ttyHistory, scrolled));
     }
   }
   return changed;
