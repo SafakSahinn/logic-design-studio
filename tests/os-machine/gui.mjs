@@ -1,4 +1,4 @@
-// Click check of the OS machine part in the production desktop build (needs `npm run build`), on a fresh profile of
+﻿// Click check of the OS machine part in the production desktop build (needs `npm run build`), on a fresh profile of
 // its own and its own debugging port: a session with one OS machine is put into the autosave before the page loads again;
 // the body shows its status line; a double-click opens the machine's window; Load ELF… takes tests/os-machine's
 // hello.c (built for target t-m with the bundled clang); Start runs it; the greeting appears on the window's terminal
@@ -12,7 +12,7 @@
 // (default: %TEMP%/lds-os-machine-gui).
 //   node tests/os-machine/gui.mjs [--port=9471]
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -24,6 +24,7 @@ const PORT = Number(process.argv.find((a) => a.startsWith('--port='))?.slice(7) 
 process.env.CDP_PORT = String(PORT);
 process.env.OUT_DIR ??= join(tmpdir(), 'lds-os-machine-gui');
 const { connect, sleep, waiter } = await import(new URL('../fpga-ui/cdp.mjs', import.meta.url).href);
+const { rsp } = await import(new URL('../gdb/rspClient.mjs', import.meta.url).href);
 if (!existsSync(join(ROOT, 'dist/index.html'))) {
   console.error('no production build: run `npm run build` first');
   process.exit(2);
@@ -38,7 +39,9 @@ const { build } = await import('rolldown');
 await build({ input: join(HERE, 'guiPart.ts'), platform: 'node', external: [/^node:/], output: { file: join(work, 'part.mjs'), format: 'esm' }, logLevel: 'warn' });
 const partRun = spawnSync(process.execPath, [join(work, 'part.mjs')], { encoding: 'utf8' });
 if (partRun.status !== 0) throw new Error(partRun.stderr);
-const session = partRun.stdout;
+// LDS_OSM_SESSION=<file>: a session saved by an older build instead (the same two parts, ids osm_gui and osm_gui_v),
+// to check that a save from before the machine's pins opens and runs, the parts with their pins
+const session = process.env.LDS_OSM_SESSION ? readFileSync(process.env.LDS_OSM_SESSION, 'utf8') : partRun.stdout;
 const cc = req('./electron/rv32iCompiler.cjs');
 const clang = cc.findClang({ settings: process.env.LDS_CLANG ? { toolPaths: { clang: process.env.LDS_CLANG } } : {} })?.exe;
 if (!clang) {
@@ -112,6 +115,9 @@ try {
     out.saved = String(await ev(`(localStorage.getItem('logic_workspace_autosave') ?? '').slice(0, 300)`));
     throw new Error('no OS machine body');
   }
+  // the pins (an older save's part has none: they come with the part as it is now)
+  out.pinLabels = await ev(`(()=>{const g=document.querySelector('[data-comp-id="osm_gui"]'); const s=g?.textContent ?? ''; return ['IRQ','GPIO in','GPIO out'].filter(k=>s.includes(k)).join(', ')})()`);
+  expect('pins', out.pinLabels === 'IRQ, GPIO in, GPIO out');
   // double-click the body
   const rect = JSON.parse(await ev(`JSON.stringify(document.querySelector('[data-os-machine-body="status"]').getBoundingClientRect())`));
   const x = rect.x + rect.width / 2;
@@ -149,6 +155,24 @@ try {
   out.a0 = await ev(`[...document.querySelectorAll('[data-os-machine="registers"] div')].find(d=>d.textContent.startsWith('x10 a0'))?.textContent`);
   expect('registers', out.a0 === 'x10 a00x00000003');
   await shot('os-machine-ended.png');
+  // the window's GDB server row: on at a port of its own, it listens and answers the protocol (stop reason, the 33
+  // registers, detach), then off
+  const GDB_PORT = 3391;
+  await ev(`(()=>{const el=document.querySelector('[data-os-machine="gdb-port"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'${GDB_PORT}'); el.dispatchEvent(new Event('input',{bubbles:true})); return 1})()`);
+  await ev(`document.querySelector('[data-os-machine="gdb-toggle"]').click()`);
+  out.gdbListening = await wait(`(()=>{const s=document.querySelector('[data-os-machine="gdb-status"]')?.textContent; return s && s.includes('${GDB_PORT}') && /Waiting for gdb/.test(s) ? s : null})()`, 5000);
+  expect('gdbListens', !!out.gdbListening);
+  try {
+    const [stop, regs] = await rsp(GDB_PORT, ['?', 'g', 'D']);
+    out.gdbStop = stop;
+    expect('gdbStopReply', /^[ST][0-9a-f]{2}/.test(stop));
+    expect('gdbRegisters', /^[0-9a-fx]+$/.test(regs) && regs.length === 33 * 8);
+  } catch (e) {
+    out.gdbError = String(e);
+    expect('gdbStopReply', false);
+  }
+  await ev(`document.querySelector('[data-os-machine="gdb-toggle"]').click()`);
+  expect('gdbOff', await wait(`!document.querySelector('[data-os-machine="gdb-status"]')`, 3000));
   // the speed of a CPU-bound program in the window (reported, not checked: it depends on the computer)
   await send('DOM.setFileInputFiles', { nodeId: input.result.nodeId, files: [speedElf] });
   await wait(`document.querySelector('[data-os-machine="notice"]')?.textContent.startsWith('speed.elf')`, 5000);
