@@ -85,6 +85,12 @@ interface BootSpec {
   initrd: string | null;
   ramMB: number;
   bootargs?: string;
+  /**
+   * Type each character after the echo of the one before, as a person does: the SBI console (hvc0) polls the 16550
+   * through DBCN read every 10 ms or more, and a whole line typed at once would overrun its 16-byte FIFO (as with
+   * OpenSBI on hardware)
+   */
+  echoPaced?: boolean;
 }
 
 interface Milestone {
@@ -221,6 +227,17 @@ function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, 
   const mark = (label: string) => milestones.push({ label, instructions: executed, ms: hrNow() - t0 });
 
   const prompt = () => PROMPT.test(console_);
+  /** Types `text` and a CR (a character at a time after its echo with echoPaced) */
+  const typeLine = (text: string) => {
+    if (spec.echoPaced)
+      for (const b of new TextEncoder().encode(text)) {
+        const from = console_.length;
+        m.type([b]);
+        runUntil(() => console_.length > from);
+      }
+    else m.type([...new TextEncoder().encode(text)]);
+    m.type([13]);
+  };
   const atShell = runUntil(prompt);
   mark('shell prompt');
   check(`${spec.label}: boots to the BusyBox shell prompt`, atShell, console_.slice(-400));
@@ -228,7 +245,7 @@ function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, 
     for (const c of COMMANDS) {
       const from = console_.length;
       c.before?.(m);
-      m.type([...new TextEncoder().encode(`${c.cmd}\r`)]);
+      typeLine(c.cmd);
       if (c.during) {
         // the command has started and waits (20 M instructions, about a second of guest time)
         const start = executed;
@@ -244,7 +261,7 @@ function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, 
     // --run "cmd;;cmd": more commands, their output shown (no check)
     for (const extra of (opt('run') ?? '').split(';;').filter((x) => x.trim())) {
       const from = console_.length;
-      m.type([...new TextEncoder().encode(`${extra}\r`)]);
+      typeLine(extra);
       runUntil(() => console_.length > from + extra.length && prompt());
       if (quiet) console.log(console_.slice(from));
     }
@@ -258,13 +275,13 @@ function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, 
       machineReboot();
     };
     const fromReboot = console_.length;
-    m.type([...new TextEncoder().encode('reboot\r')]);
+    typeLine('reboot');
     const rebooted = runUntil(() => rebootVia !== '' && /Linux version/.test(console_.slice(fromReboot)) && prompt());
     mark('reboot');
     check(`${spec.label}: reboot boots Linux again to the shell (through ${rebootVia || 'nothing'})`, rebooted && m.exitCode === null, console_.slice(-400));
     if (rebooted) {
       const from = console_.length;
-      m.type([...new TextEncoder().encode('echo again $((6*7))\r')]);
+      typeLine('echo again $((6*7))');
       const got = runUntil(() => console_.length > from + 18 && prompt());
       check(`${spec.label}: the shell answers after the reboot`, got && /^again 42\r?$/m.test(console_.slice(from)), console_.slice(from).slice(-300));
     }
@@ -274,7 +291,7 @@ function boot(spec: BootSpec, symbols: Symbols | null, maxInstructions: number, 
       offVia = (m.sbi!.calls.get(SBI_EXT.srst) ?? 0) > 0 ? 'SBI SRST' : 'the finisher (syscon-poweroff)';
       machineExit(code);
     };
-    m.type([...new TextEncoder().encode('poweroff\r')]);
+    typeLine('poweroff');
     const off = runUntil(() => m.exitCode !== null);
     mark('poweroff');
     check(`${spec.label}: poweroff stops the machine with exit code 0 (through ${offVia || 'nothing'})`, off && m.exitCode === 0 && m.core.runState === 'stopped', `exit ${m.exitCode}; ${console_.slice(-300)}`);
@@ -316,7 +333,7 @@ if (ram || img) {
 } else {
   specs.push({ label: 'Image+cpio.gz-32MB', image: 'Image', initrd: 'rootfs.cpio.gz', ramMB: 32 });
   if (existsSync(join(dir, 'Image-initramfs'))) specs.push({ label: 'Image-initramfs-64MB', image: 'Image-initramfs', initrd: null, ramMB: 64 });
-  specs.push({ label: 'hvc0-32MB', image: 'Image', initrd: 'rootfs.cpio.gz', ramMB: 32, bootargs: 'console=hvc0 earlycon=sbi' });
+  specs.push({ label: 'hvc0-32MB', image: 'Image', initrd: 'rootfs.cpio.gz', ramMB: 32, bootargs: 'console=hvc0 earlycon=sbi', echoPaced: true });
 }
 for (const s of specs) {
   try {

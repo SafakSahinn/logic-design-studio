@@ -7,7 +7,7 @@ Ayrıntılar İngilizce belgede: [linux-boot.md](linux-boot.md).
   `build/linux/` klasörü (gitignore'da). Testler `build/linux/` ya da `$LDS_LINUX_DIR` klasörünü okur: `Image`,
   `rootfs.cpio.gz`, `rootfs.cpio`, `Image-initramfs`, `System.map`. GPL ikilileri depoya girmez.
 - **Pencerede**: Kip = Linux, RAM 32 ya da 64 MB, Çekirdek… = `Image`, Initramfs… = `rootfs.cpio.gz`, bootargs
-  `console=ttyS0 earlycon=sbi` (varsayılan), Başlat. "LDS Linux" başlığı ve `#` istemi yaklaşık 6 saniyede gelir.
+  `console=ttyS0,115200 earlycon=sbi` (varsayılan; `,115200` olmadan Linux 16550'yi gerçek donanımdaki gibi 9600 baud'a kurar, konsol 12 kat yavaş yazar), Başlat. "LDS Linux" başlığı ve `#` istemi yaklaşık 6 saniyede gelir.
 - **Başsız**: `npm run test:linux-boot` üç kez açar (32 MB'ta Image + rootfs.cpio.gz, 64 MB'ta Image-initramfs,
   SBI konsolunda `console=hvc0`), istemi bekler, `uname -a`, `cat /proc/cpuinfo`, `ls /`, `echo $((6*7))`,
   `cat /proc/interrupts`, `poweroff` yazıp çıktıları denetler; komut sayısını, süreyi, MIPS'i ve çekirdek

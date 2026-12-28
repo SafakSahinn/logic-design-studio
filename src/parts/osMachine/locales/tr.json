@@ -21,7 +21,7 @@
       "label": "Bellek haritası",
       "title": "Belleklerin ve aygıtların yerleri (docs/design/lds-m-profile.md bölüm 7); değiştirmek yeni bir makine kurar ve programı yeniden yükler",
       "T": "Profil T: ROM 0x0, RAM 0x1000_0000, MMIO 0xF000_0000, zamanlayıcı +20, UART 0xF000_1000, PLIC 0x0C00_0000",
-      "V": "Profil V (QEMU virt benzeri): RAM 0x8000_0000, CLINT 0x0200_0000, PLIC 0x0C00_0000, 16550 UART 0x1000_0000, sınama bitirici 0x0010_0000"
+      "V": "Profil V (QEMU virt benzeri): RAM 0x8000_0000, CLINT 0x0200_0000, PLIC 0x0C00_0000, 16550 UART 0x1000_0000 (3,6864 MHz saat, 115200 baud; sıfırlamadan sonra LCR 5 bitlik karakter seçer, önce 8N1 kurun), sınama bitirici 0x0010_0000"
     },
     "machine": {
       "label": "Makine",

@@ -14,11 +14,11 @@ import { EM_RISCV, readElf } from '../../src/soc/elf/reader';
 import { programFromElf } from '../../src/soc/program';
 import { Rv32imCore } from '../../src/soc/rv32im/cpu';
 import { PLIC_DEFAULT_PRIORITY, PLIC_REGS, Rv32imPlic } from '../../src/soc/rv32im/plic';
-import { UART_IER, UART_IIR, UART_LSR, UART_MCR, UART_MSR, Uart16550 } from '../../src/soc/uart16550/uart16550';
+import { divisorFor, UART16550_CLOCK_HZ, UART16550_DEFAULT_BAUD, UART_IER, UART_IIR, UART_LSR, UART_MCR, UART_MSR, Uart16550 } from '../../src/soc/uart16550/uart16550';
 import { UartTerminalSession } from '../../src/soc/uart16550/terminal';
 import { TestFinisher, type FinisherEvent } from '../../src/soc/profileV/finisher';
 import { GOLDFISH_RTC_REG, GoldfishRtc } from '../../src/soc/profileV/goldfishRtc';
-import { buildProfileV, PROFILE_V_RAM_BASE } from '../../src/soc/profileV/devices';
+import { buildProfileV, PROFILE_V_RAM_BASE, PROFILE_V_TIMEBASE_HZ } from '../../src/soc/profileV/devices';
 import { profileVDtb, profileVDts, profileVTree, type DtNode } from '../../src/soc/profileV/devicetree';
 import { fdtCells, fdtFind, fdtPhandles, fdtRead, fdtStrings, fdtValueBytes, fdtWrite, type FdtNode } from '../../src/soc/profileV/fdt';
 import { inboxType, resetInboxForTests, TERM_CLEAR } from '../../src/terminal/inbox';
@@ -189,22 +189,36 @@ check('PLIC: a pre-phase-D program (context 0, no priorities) behaves as before'
 // ---- 16550
 
 const UB = 0x10000000;
-function uart(regShift: 0 | 2 = 0, rxTimeout = 0): { u: Uart16550; out: number[]; irqs: boolean[] } {
-  const u = new Uart16550('uart', () => 'uart', { base: UB, regShift, rxTimeout });
+/** A UART on its own clock (advance()), its host keeping what arrives and sending `send` one byte at a time */
+function uart(regShift: 0 | 2 = 0, send: number[] = []): { u: Uart16550; out: number[]; irqs: boolean[]; send: number[] } {
+  const u = new Uart16550('uart', () => 'uart', { base: UB, regShift });
   const out: number[] = [];
   const irqs: boolean[] = [];
-  u.host = { transmit: (b) => out.push(b) };
+  u.host = { transmit: (b) => out.push(b), rxReady: () => send.length > 0, rxTake: () => send.shift() ?? -1 };
   u.onIrq = (l) => irqs.push(l);
-  return { u, out, irqs };
+  return { u, out, irqs, send };
 }
 const ur = (u: Uart16550, reg: number, shift = 0) => rd(u, UB + (reg << shift), BYTE_ACCESS);
 const uw = (u: Uart16550, reg: number, v: number, shift = 0) => wr(u, UB + (reg << shift), v, BYTE_ACCESS);
+/** 8N1 at the divisor `d` (2: 115200 baud from 3.6864 MHz) */
+function line(u: Uart16550, d = 2, lcr = 0x03): void {
+  uw(u, 3, 0x80 | lcr);
+  uw(u, 0, d & 0xff);
+  uw(u, 1, d >> 8);
+  uw(u, 3, lcr);
+}
+const near = (got: number, want: number, what: string) => {
+  if (Math.abs(got - want) > 1e-9 * Math.max(1, Math.abs(want))) throw new Error(`${what}: got ${got}, want ${want}`);
+};
 
 check('16550: reset values, DLAB and divisor latches, scratch, LCR / MCR', () => {
   const { u } = uart();
   eq(ur(u, 2), UART_IIR.NONE, 'IIR at reset');
   eq(ur(u, 5), UART_LSR.THRE | UART_LSR.TEMT, 'LSR at reset');
   eq(ur(u, 6), UART_MSR.CTS | UART_MSR.DSR | UART_MSR.DCD, 'MSR at reset');
+  eq(ur(u, 3), 0, 'LCR at reset: 5 data bits, 1 stop bit, no parity (the data sheet)');
+  eq(u.divisor, divisorFor(UART16550_CLOCK_HZ, UART16550_DEFAULT_BAUD), 'divisor after power-on: the current-speed');
+  eq(u.divisor, 2, '3.6864 MHz / (16 * 115200) = 2');
   uw(u, 3, 0x83);
   uw(u, 0, 0x0c);
   uw(u, 1, 0x01);
@@ -221,25 +235,126 @@ check('16550: reset values, DLAB and divisor latches, scratch, LCR / MCR', () =>
   eq(access(u, READ_TRANSACTION, UB + 8, 0, BYTE_ACCESS).error, SocBusError.registerDoesNotExist, 'offset 8');
 });
 
-check('16550: polling-mode transmit and receive without FIFOs, overrun', () => {
-  const { u, out } = uart();
-  for (const c of 'Hi') {
-    if (!(ur(u, 5) & UART_LSR.THRE)) throw new Error('THRE not set');
-    uw(u, 0, c.charCodeAt(0));
+check('16550: the frame and the baud rate set the character time (LCR, divisor latch, clock)', () => {
+  const { u } = uart();
+  for (const [lcr, bits] of [
+    [0x00, 7], // 5N1
+    [0x03, 10], // 8N1
+    [0x07, 11], // 8N2
+    [0x0b, 11], // 8E1 (parity)
+    [0x04, 7.5], // 5 data bits, 1.5 stop bits
+    [0x1e, 11], // 7 data bits, even parity, 2 stop bits
+  ] as const) {
+    uw(u, 3, lcr);
+    eq(u.frameBits, bits, `LCR ${hex(lcr)}: bits per character`);
   }
-  eq(String.fromCharCode(...out), 'Hi', 'transmitted');
-  eq(u.receive(0x41), true, 'first byte');
-  eq(ur(u, 5) & UART_LSR.DR, UART_LSR.DR, 'DR');
-  eq(u.receive(0x42), false, 'second byte overruns the holding register');
-  eq(ur(u, 5) & UART_LSR.OE, UART_LSR.OE, 'OE');
-  eq(ur(u, 5) & UART_LSR.OE, 0, 'OE cleared by the LSR read');
-  eq(access(u, READ_TRANSACTION, UB, 0, BYTE_ACCESS, true).readData, 0x41, 'hidden RBR peek');
-  eq(ur(u, 0), 0x41, 'RBR');
-  eq(ur(u, 5) & UART_LSR.DR, 0, 'DR clear');
+  line(u, 2);
+  near(u.baud, 115200, 'divisor 2: 115200 baud');
+  near(u.characterTime, 10 / 115200, '8N1 at 115200: 86.8 us');
+  line(u, 24);
+  near(u.baud, 9600, 'divisor 24: 9600 baud');
+  line(u, 0);
+  near(u.baud, UART16550_CLOCK_HZ / 16 / 65536, 'divisor 0 counts 65536');
+  const slow = new Uart16550('u2', () => 'u2', { clockHz: 1843200 });
+  eq(slow.divisor, 1, '1.8432 MHz: divisor 1 for 115200');
 });
 
-check('16550: FIFO of 16, trigger levels, clear, character timeout', () => {
-  const { u, irqs } = uart(0, 100);
+check('16550: transmit takes character time (THR -> shift register -> line), THRE / TEMT, holding register overwrite', () => {
+  const { u, out } = uart();
+  line(u);
+  const ct = u.characterTime;
+  uw(u, 0, 0x48); // H: straight into the idle shift register
+  eq(ur(u, 5) & (UART_LSR.THRE | UART_LSR.TEMT), UART_LSR.THRE, 'H shifting: THR empty, transmitter not');
+  uw(u, 0, 0x69); // i: waits in THR
+  eq(ur(u, 5) & (UART_LSR.THRE | UART_LSR.TEMT), 0, 'i in THR: THRE clear');
+  eq(u.txPending, 2, 'two bytes held');
+  u.advance(ct * 0.99);
+  eq(out, [], 'nothing out before the stop bit');
+  u.advance(ct * 0.02);
+  eq(String.fromCharCode(...out), 'H', 'H out after one character time');
+  eq(ur(u, 5) & (UART_LSR.THRE | UART_LSR.TEMT), UART_LSR.THRE, 'i moved to the shift register');
+  u.advance(ct);
+  eq(String.fromCharCode(...out), 'Hi', 'i out one character later');
+  eq(ur(u, 5) & (UART_LSR.THRE | UART_LSR.TEMT), UART_LSR.THRE | UART_LSR.TEMT, 'TEMT: all sent');
+  // without FIFOs a write into a full THR overwrites the waiting byte
+  uw(u, 0, 0x31);
+  uw(u, 0, 0x32);
+  uw(u, 0, 0x33);
+  u.advance(3 * ct);
+  eq(String.fromCharCode(...out.slice(2)), '13', 'THR overwritten: 2 lost');
+  eq(u.transmitted, 4, 'bytes on the line');
+});
+
+check('16550: a polled print takes its bytes x character time of the machine\'s clock', () => {
+  let now = 0;
+  const u = new Uart16550('uart', () => 'uart', { base: UB, now: () => now });
+  const out: number[] = [];
+  u.host = { transmit: (b) => out.push(b) };
+  line(u);
+  const msg = [...'hello, world\n'].map((c) => c.charCodeAt(0));
+  const step = 1e-6; // a poll every microsecond
+  for (const b of msg) {
+    while (!(ur(u, 5) & UART_LSR.THRE)) now += step;
+    uw(u, 0, b);
+  }
+  while (!(ur(u, 5) & UART_LSR.TEMT)) now += step;
+  eq(String.fromCharCode(...out), 'hello, world\n', 'text');
+  const want = msg.length * u.characterTime;
+  if (now < want - 1e-9 || now > want + 2 * step) throw new Error(`took ${now} s, want ${want} s`);
+});
+
+check('16550: transmit FIFO of 16 (FCR), a full FIFO drops the write, FCR clears it', () => {
+  const { u, out } = uart();
+  line(u);
+  uw(u, 2, 0x01);
+  const ct = u.characterTime;
+  for (let i = 0; i < 20; i++) uw(u, 0, 0x40 + i);
+  eq(u.txPending, 17, 'one shifting, 16 in the FIFO, 3 dropped');
+  u.advance(17 * ct + 1e-9);
+  eq(out, [...Array(17).keys()].map((i) => 0x40 + i), 'the first 17 bytes, in order');
+  for (let i = 0; i < 5; i++) uw(u, 0, 0x61 + i);
+  uw(u, 2, 0x05); // clear the TX FIFO: the shift register's byte still goes out
+  u.advance(5 * ct);
+  eq(String.fromCharCode(...out.slice(17)), 'a', 'only the byte already shifting');
+});
+
+check('16550: 7 data bits keep the low 7 bits both ways', () => {
+  const { u, out, send } = uart();
+  line(u, 2, 0x02);
+  eq(u.frameBits, 9, '7N1: 9 bits');
+  uw(u, 0, 0xff);
+  u.advance(u.characterTime);
+  eq(out, [0x7f], 'sent 0x7f');
+  send.push(0xe1);
+  u.sync();
+  u.advance(u.characterTime);
+  eq(ur(u, 0), 0x61, 'received 0x61');
+});
+
+check('16550: typed bytes arrive one character time each; without FIFOs a slow reader overruns RBR', () => {
+  const { u, send } = uart(0, [0x61, 0x62, 0x63]);
+  line(u);
+  const ct = u.characterTime;
+  u.sync();
+  eq(ur(u, 5) & UART_LSR.DR, 0, 'nothing yet: a is on the line');
+  u.advance(ct);
+  eq(ur(u, 5) & UART_LSR.DR, UART_LSR.DR, 'a in after one character time');
+  eq(access(u, READ_TRANSACTION, UB, 0, BYTE_ACCESS, true).readData, 0x61, 'hidden RBR peek');
+  eq(ur(u, 0), 0x61, 'RBR a');
+  u.advance(2 * ct); // b and c come in; nobody read b
+  const lsr = ur(u, 5);
+  eq(lsr & (UART_LSR.DR | UART_LSR.OE), UART_LSR.DR | UART_LSR.OE, 'OE: c overran b');
+  eq(ur(u, 5) & UART_LSR.OE, 0, 'OE cleared by the LSR read');
+  eq(ur(u, 0), 0x63, 'RBR holds c (it overwrote b)');
+  eq(send.length, 0, 'the host sent everything');
+  eq(u.receive(0x41), true, 'receive(): a byte complete now');
+  eq(u.receive(0x42), false, 'a second one overruns');
+});
+
+check('16550: receive FIFO of 16, trigger levels, overrun keeps the FIFO, character timeout of 4 characters', () => {
+  const { u, irqs } = uart();
+  line(u);
+  const ct = u.characterTime;
   uw(u, 2, 0x81); // FIFO on, trigger 8
   eq(ur(u, 2) & 0xc0, 0xc0, 'IIR FIFO bits');
   uw(u, 1, UART_IER.RDI | UART_IER.RLSI);
@@ -250,18 +365,21 @@ check('16550: FIFO of 16, trigger levels, clear, character timeout', () => {
   eq(ur(u, 2) & 0x0f, UART_IIR.RDI, 'RX data at trigger');
   const got: number[] = [];
   while (ur(u, 5) & UART_LSR.DR) got.push(ur(u, 0));
-  eq(got, [...Array(16).keys()], 'FIFO order');
+  eq(got, [...Array(16).keys()], 'FIFO order, the 17th lost');
   eq(ur(u, 2) & 0x0f, UART_IIR.NONE, 'quiet when empty');
-  // below the trigger: only after the timeout
+  // below the trigger: only after 4 character times without a byte in or out
   u.receive(1);
   u.receive(2);
   eq(ur(u, 2) & 0x0f, UART_IIR.NONE, 'below trigger, no timeout yet');
-  u.advance(60);
-  eq(u.irq, false, '60 ticks');
-  u.advance(60);
+  near(u.nextEvent()!, u.time + 4 * ct, 'nextEvent: the timeout');
+  u.advance(3.9 * ct);
+  eq(u.irq, false, '3.9 character times');
+  u.advance(0.2 * ct);
   eq(ur(u, 2) & 0x0f, UART_IIR.TIMEOUT, 'character timeout');
   ur(u, 0);
   eq(u.irq, false, 'an RBR read restarts the timeout');
+  u.advance(4 * ct);
+  eq(ur(u, 2) & 0x0f, UART_IIR.TIMEOUT, 'and it comes again for the byte left');
   uw(u, 2, 0x83); // clear RX
   eq(ur(u, 5) & UART_LSR.DR, 0, 'FCR clears the RX FIFO');
   eq(irqs.length > 0 && irqs[irqs.length - 1] === false, true, 'irq line low at the end');
@@ -273,17 +391,35 @@ check('16550: FIFO of 16, trigger levels, clear, character timeout', () => {
   eq(u.irq, true, '14 reaches trigger 14');
 });
 
-check('16550: THRE interrupt set on enable and after transmit, cleared by IIR read / THR write', () => {
+check('16550: THRE interrupt on enable, when the holding register empties, cleared by IIR read / THR write', () => {
   const { u, out, irqs } = uart();
+  line(u);
+  const ct = u.characterTime;
   uw(u, 1, UART_IER.THRI);
   eq(ur(u, 2) & 0x0f, UART_IIR.THRI, 'THRE on enable');
   eq(ur(u, 2) & 0x0f, UART_IIR.NONE, 'cleared by the IIR read');
   uw(u, 0, 0x55);
+  eq(u.irq, true, 'THRE again: the byte moved to the idle shift register at once');
+  uw(u, 0, 0x56);
+  eq(u.irq, false, 'cleared by the THR write; THR full');
+  near(u.nextEvent()!, u.time + ct, 'nextEvent: THR empties when 0x55 is out');
+  u.advance(ct);
   eq(out, [0x55], 'sent');
-  eq(u.irq, true, 'THRE again after the transmitter emptied');
+  eq(u.irq, true, 'THRE when 0x56 went to the shift register');
   uw(u, 1, 0);
   eq(u.irq, false, 'disabled');
-  eq(irqs, [true, false, true, false], 'irq edges');
+  eq(irqs, [true, false, true, false, true, false], 'irq edges');
+  // with FIFOs: the interrupt when the FIFO empties (the last byte into the shift register)
+  uw(u, 2, 0x01);
+  u.advance(ct);
+  for (let i = 0; i < 5; i++) uw(u, 0, 0x30 + i);
+  uw(u, 1, UART_IER.THRI);
+  eq(u.irq, false, 'FIFO not empty');
+  near(u.nextEvent()!, u.time + 4 * ct, 'nextEvent: the FIFO empties after 4 characters');
+  u.advance(4 * ct - 1e-9);
+  eq(u.irq, false, 'not yet');
+  u.advance(2e-9);
+  eq(u.irq, true, 'FIFO empty');
   // RX data outranks THRE
   uw(u, 1, UART_IER.THRI | UART_IER.RDI);
   u.receive(7);
@@ -292,8 +428,9 @@ check('16550: THRE interrupt set on enable and after transmit, cleared by IIR re
   eq(ur(u, 2) & 0x0f, UART_IIR.THRI, 'then THRE');
 });
 
-check('16550: loopback and modem status interrupt', () => {
-  const { u, out } = uart();
+check('16550: loopback (TX into RX after a character time, the line cut off) and modem status interrupt', () => {
+  const { u, out, send } = uart();
+  line(u);
   uw(u, 1, UART_IER.MSI);
   uw(u, 4, UART_MCR.LOOP);
   eq(u.irq, true, 'modem status change on entering loopback');
@@ -304,9 +441,28 @@ check('16550: loopback and modem status interrupt', () => {
   uw(u, 4, UART_MCR.LOOP | UART_MCR.RTS | UART_MCR.OUT2);
   eq(ur(u, 6) & 0xf0, UART_MSR.CTS | UART_MSR.DCD, 'RTS -> CTS, OUT2 -> DCD');
   uw(u, 0, 0x5a);
+  eq(ur(u, 5) & UART_LSR.DR, 0, 'not back yet');
+  send.push(0x41);
+  u.advance(u.characterTime);
   eq(out, [], 'loopback sends nothing out');
-  eq(ur(u, 0), 0x5a, 'loopback receives it');
+  eq(ur(u, 0), 0x5a, 'loopback receives it after one character time');
+  eq(ur(u, 5) & UART_LSR.DR, 0, 'the host\'s byte did not reach the receiver');
   eq(u.receive(1), false, 'the line is disconnected in loopback');
+});
+
+check('16550: a clock that goes back keeps the line\'s pace', () => {
+  let now = 5;
+  const u = new Uart16550('uart', () => 'uart', { base: UB, now: () => now });
+  const out: number[] = [];
+  u.host = { transmit: (b) => out.push(b) };
+  line(u);
+  uw(u, 0, 0x41);
+  now = 0; // a program wrote MTIME
+  u.sync();
+  eq(out, [], 'still shifting');
+  now = u.characterTime;
+  u.sync();
+  eq(out, [0x41], 'out one character after the write');
 });
 
 check('16550: reg-shift 2 with word accesses', () => {
@@ -318,27 +474,35 @@ check('16550: reg-shift 2 with word accesses', () => {
   eq(access(u, READ_TRANSACTION, UB + 1, 0, BYTE_ACCESS).error, SocBusError.misalignedAddress, 'between registers');
 });
 
-check('16550: terminal session (inbox to RX paced by the FIFO, TX to the screen, clear)', () => {
+check('16550: terminal session (inbox on the RX line at the baud rate, TX to the screen, clear)', () => {
   resetInboxForTests();
   const { u } = uart();
   const s = new UartTerminalSession('uart-test', { cols: 20, rows: 4 });
   s.attach(u);
+  line(u);
   uw(u, 2, 0x01);
+  const ct = u.characterTime;
   for (const c of 'ok\n') uw(u, 0, c.charCodeAt(0));
+  eq(s.text(false).trim(), '', 'nothing on the screen before the characters are out');
+  u.advance(3 * ct);
   eq(s.text(false).split('\n')[0].trimEnd(), 'ok', 'screen');
   inboxType('uart-test', [...Array(20).keys()].map((i) => 0x61 + i));
-  eq(s.pump(), 16, 'pump fills the FIFO');
+  u.sync();
+  u.advance(5 * ct);
+  eq(u.rxCount, 5, 'five characters in after five character times');
+  u.advance(15 * ct);
   eq(u.rxCount, 16, 'FIFO full');
-  eq(ur(u, 5) & UART_LSR.OE, 0, 'no overrun from typing ahead');
-  for (let i = 0; i < 16; i++) ur(u, 0);
-  eq(s.pump(), 4, 'the rest');
+  eq(ur(u, 5) & UART_LSR.OE, UART_LSR.OE, 'typing ahead of a program that does not read overruns the FIFO');
+  const got: number[] = [];
+  while (ur(u, 5) & UART_LSR.DR) got.push(ur(u, 0));
+  eq(got, [...Array(16).keys()].map((i) => 0x61 + i), 'the first 16 bytes; the last 4 were lost');
   inboxType('uart-test', [TERM_CLEAR]);
-  s.pump();
+  u.sync();
   eq(s.text(true).trim(), '', 'cleared screen');
   const st = s.state;
   const t = new UartTerminalSession('uart-test');
   t.restore(st);
-  eq(t.pump(), 0, 'a restored cursor does not take old bytes again');
+  eq(t.rxReady(), false, 'a restored cursor does not take old bytes again');
 });
 
 // ---- finisher
@@ -535,6 +699,7 @@ check('DTS: generated text is syntactically plausible and has the profile-V node
     'uart0: serial@10000000 {',
     'compatible = "ns16550a";',
     'interrupts = <0xa>;',
+    'current-speed = <0x1c200>;',
     'reg-shift = <2>;',
     'compatible = "sifive,test1", "sifive,test0", "syscon";',
     'compatible = "syscon-poweroff";',
@@ -543,7 +708,7 @@ check('DTS: generated text is syntactically plausible and has the profile-V node
     'interrupts = <0xb>;',
     'value = <0x5555>;',
     'stdout-path = "/soc/serial@10000000";',
-    'bootargs = "console=ttyS0 earlycon=sbi";',
+    'bootargs = "console=ttyS0,115200 earlycon=sbi";',
   ])
     if (!dts.includes(want)) throw new Error(`missing ${JSON.stringify(want)}\n${dts}`);
   if (dtsProblems('/dts-v1/;\n\n/ {\n\tfoo = <1>\n};\n').length === 0) throw new Error('the checker accepts a missing ;');
@@ -576,6 +741,7 @@ check('DTB: header, round trip through the reader, phandles, typed values', () =
   const get = (n: FdtNode, name: string) => n.props.find((x) => x.name === name)!.value;
   eq(fdtStrings(get(uart, 'compatible')), ['ns16550a'], 'uart compatible');
   eq(fdtCells(get(uart, 'reg')), [0x10000000, 0x100], 'uart reg');
+  eq(fdtCells(get(uart, 'current-speed')), [115200], 'uart current-speed');
   const plicNode = fdtFind(r.root, '/soc/interrupt-controller@c000000')!;
   const intc = fdtFind(r.root, '/cpus/cpu@0/interrupt-controller')!;
   const intcPh = fdtCells(get(intc, 'phandle'))[0];
@@ -660,8 +826,10 @@ function cProgram(): void {
         let steps = 0;
         while (core.runState === 'running' && steps++ < 20000) {
           const res = core.run(500);
-          session.pump();
-          p.uart.advance(res.executed);
+          // a WFI sleeps until the UART's next event (MTIME at the device tree's 10 MHz)
+          const next = p.uart.nextEvent();
+          if (res.reason === 'wfi-idle' && next !== null) p.clint.setTime(Math.ceil(next * PROFILE_V_TIMEBASE_HZ));
+          p.uart.sync();
           // type one byte a batch once the program is ready: three separate RX interrupts
           if (typed < 3 && session.text().includes('ready')) {
             if (typed === 0) interruptsBefore = Number(core.csr.instret);
@@ -669,6 +837,10 @@ function cProgram(): void {
             typed++;
           }
         }
+        // the core stopped; the UART still sends what it holds (OsMachine.settle)
+        const done = p.uart.txDoneAt;
+        if (done !== null) p.clint.setTime(Math.ceil(done * PROFILE_V_TIMEBASE_HZ));
+        p.uart.sync();
         const fin = finished as FinisherEvent | null;
         const text = session.text();
         eq(text.split('\n').map((l) => l.trimEnd()).filter(Boolean), ['hello from profile V', 'ready', 'got: xyz'], 'terminal output');

@@ -46,7 +46,9 @@ export const defaultTimebase = (profile: string): number => (profile === 'V' ? 1
 export const MODES: readonly string[] = ['bare', 'linux'];
 /** The RAM the Linux mode wants at least (a kernel and a busybox initramfs) */
 export const LINUX_MIN_RAM = 32 * MB;
-export const DEFAULT_BOOTARGS = 'console=ttyS0 earlycon=sbi';
+export const DEFAULT_BOOTARGS = 'console=ttyS0,115200 earlycon=sbi';
+/** The default before the UART was timed: Linux takes 9600 baud from it, so a machine saved with it takes the new one */
+const OLD_DEFAULT_BOOTARGS = 'console=ttyS0 earlycon=sbi';
 /** The longest bootargs line kept */
 export const BOOTARGS_MAX = 1024;
 /** MTIME's rate: 0 counts instructions, the others are real time */
@@ -91,7 +93,7 @@ export function machineState(comp: CircuitComponentInstance): OsMachinePartState
     ramBytes: pick(s?.ramBytes, RAM_SIZES, defaultRam(profile)),
     timebaseHz: pick(s?.timebaseHz, TIMEBASES, defaultTimebase(profile)),
     mode: profile === 'V' && s?.mode === 'linux' ? 'linux' : 'bare',
-    bootargs: typeof s?.bootargs === 'string' ? s.bootargs.slice(0, BOOTARGS_MAX) : DEFAULT_BOOTARGS,
+    bootargs: typeof s?.bootargs === 'string' && s.bootargs !== OLD_DEFAULT_BOOTARGS ? s.bootargs.slice(0, BOOTARGS_MAX) : DEFAULT_BOOTARGS,
     ...(typeof s?.elf === 'string' && s.elf ? { elf: s.elf, elfName: typeof s.elfName === 'string' ? s.elfName : 'program.elf', autorun: s.autorun === true } : {}),
   };
 }

@@ -90,6 +90,7 @@ export function profileVTree(p: ProfileVPlatform): DtNode {
     dtProp('compatible', dtStrings('ns16550a')),
     reg(uart),
     dtProp('clock-frequency', dtCells(c.uartClockHz)),
+    dtProp('current-speed', dtCells(c.uartBaud)),
     dtProp('interrupt-parent', dtCells(dtRef('plic'))),
     dtProp('interrupts', dtCells(uart.irq ?? c.uartIrq)),
   ];

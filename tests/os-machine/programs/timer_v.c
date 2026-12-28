@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: MIT
  * Profile V timer check (tests/os-machine): built with toolchain/rv32i's crt0-v.S and lds-v.ld. Takes five machine
- * timer interrupts from the CLINT (MTIMECMP at 0x0200_4000, MTIME at 0x0200_BFF8) PERIOD ticks apart, sleeping in
+ * timer interrupts from the CLINT (MTIMECMP at 0x0200_4000, MTIME at 0x0200_BFF8) PERIOD ticks apart (1 ms at 10 MHz: longer than a line takes at 115200 baud), sleeping in
  * WFI between them, prints a line for each through the 16550 and ends at the finisher with the count (0 = pass). */
 #include <stdint.h>
 
 #ifndef PERIOD
-#define PERIOD 1000
+#define PERIOD 10000
 #endif
 
 #define UART ((volatile uint8_t *)0x10000000)
@@ -20,6 +20,14 @@ static void put_char(char c) {
   while (!(UART[5] & 0x20)) {
   }
   UART[0] = (uint8_t)c;
+}
+
+/* the 16550 after reset sends 5-bit characters: 115200 baud (divisor 2 of 3.6864 MHz), 8N1 */
+static void uart_init(void) {
+  UART[3] = 0x80;
+  UART[0] = 2;
+  UART[1] = 0;
+  UART[3] = 0x03;
 }
 
 static void put_str(const char *s) {
@@ -43,6 +51,7 @@ void trap_c(uint32_t mcause) {
 }
 
 int main(void) {
+  uart_init();
   next();
   __asm__ volatile("csrs mie, %0" ::"r"(1u << 7));
   __asm__ volatile("csrsi mstatus, 8");

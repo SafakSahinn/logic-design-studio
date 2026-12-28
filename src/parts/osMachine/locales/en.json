@@ -21,7 +21,7 @@
       "label": "Memory map",
       "title": "Where the memories and devices are (docs/design/lds-m-profile.md section 7); a change builds a new machine and loads the program again",
       "T": "Profile T: ROM 0x0, RAM 0x1000_0000, MMIO 0xF000_0000, timer +20, UART 0xF000_1000, PLIC 0x0C00_0000",
-      "V": "Profile V (QEMU virt-like): RAM 0x8000_0000, CLINT 0x0200_0000, PLIC 0x0C00_0000, 16550 UART 0x1000_0000, test finisher 0x0010_0000"
+      "V": "Profile V (QEMU virt-like): RAM 0x8000_0000, CLINT 0x0200_0000, PLIC 0x0C00_0000, 16550 UART 0x1000_0000 (3.6864 MHz clock, 115200 baud; after reset LCR selects 5-bit characters, so set 8N1 first), test finisher 0x0010_0000"
     },
     "machine": {
       "label": "Machine",
