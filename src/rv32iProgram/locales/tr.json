@@ -67,7 +67,7 @@
       "t-freertos": "FreeRTOS çekirdeği programla birlikte derlenen profil T (FreeRTOS.h, task.h, queue.h, semphr.h, timers.h); ayrıcalıklı şablon ve hızlı çekirdek",
       "t-m-freertos": "M eklentili FreeRTOS: yalnız hızlı çekirdek",
       "t-rom": "Sabit verileri (.rodata: const tablolar, metin sabitleri) RAM yerine ROM'da tutan profil T; 128 KB'lık bir ROM için bağlanır; ROM veri kapılı şablonu (RV32I + ROM Veri Kapısı, ROM'u 128 KB) ya da hızlı çekirdeği (64 KB'ı aşan bir program için 128 KB ROM) ister",
-      "v": "OS makinesi için LDS profili V (QEMU virt benzeri): RV32IMA, 0x8000_0000'daki RAM'e bağlanır, 16550 UART 0x1000_0000'da, çıkış sınama bitiricisiyle"
+      "v": "OS makinesi için LDS profili V (QEMU virt benzeri): RV32IMA, 0x8000_0000'daki RAM'e bağlanır, 16550 UART 0x1000_0000'da (115200 baud; yazmadan önce LCR'yi 8N1 yapın), çıkış sınama bitiricisiyle"
     },
     "running": "Derleniyor…",
     "ok": "Derlendi: {{bytes}} bayt ELF, {{ms}} ms, {{warnings}} uyarı",

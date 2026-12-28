@@ -27,7 +27,7 @@ The images are GPL binaries and are never committed.
 ## 2. Booting
 
 - **Window**: Mode = Linux, RAM 32 or 64 MB, Kernel… = `Image`, Initramfs… = `rootfs.cpio.gz` (or no initramfs with
-  `Image-initramfs`), bootargs `console=ttyS0 earlycon=sbi` (the default), Start. The banner "LDS Linux" and the
+  `Image-initramfs`), bootargs `console=ttyS0,115200 earlycon=sbi` (the default; without `,115200` Linux sets the 16550 to 9600 baud, as on hardware, and the console prints 12 times slower), Start. The banner "LDS Linux" and the
   `#` prompt follow in about 6 s; the input line's Enter sends CR (the tty's icrnl makes it a newline).
 - **Headless**: `npm run test:linux-boot` boots three times (Image + rootfs.cpio.gz on 32 MB, Image-initramfs on
   64 MB, Image + rootfs.cpio.gz on the SBI console `console=hvc0`), waits for the prompt, types `uname -a`,
@@ -93,7 +93,7 @@ one-entry fetch-page cache in front of the TLB would cut it).
 None needed. Observations only:
 - `ASID allocator disabled (0 bits)`: satp.ASID is read-only 0 on this core; the kernel then flushes the TLB on
   every context switch, which is cheap here (the TLB refills by walks).
-- `CONFIG_CMDLINE_FALLBACK` with `earlycon=sbi console=ttyS0` matches the machine's default bootargs.
+- `CONFIG_CMDLINE_FALLBACK` with `earlycon=sbi console=ttyS0` is the machine's default bootargs without the baud rate (9600 then).
 - The 4 MB `text_offset` costs nothing now that the machine loads the Image at the RAM base.
 
 ## 6. Known gaps

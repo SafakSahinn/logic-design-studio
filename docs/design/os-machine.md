@@ -79,7 +79,12 @@ interface OsMemoryMap {
   plic: Rv32imPlic;                              // its onOutputs drives mip.MEIP
   devices: OsDevice[];                           // routing order; the timer and the PLIC are in it where mapped
   resetVector: number;
-  poll?(executed: number): void;                 // after each run batch, and with 0 after input arrived
+  poll?(executed: number): void;                 // before and after each run batch, and after input arrived
+  nextEvent?(): number | null;                   // seconds: when a device's interrupt line may next change by itself
+  settleTime?(): number | null;                  // seconds: when the devices are done (the console's last stop bit)
+  consoleIn?(): number;                          // the Linux mode's SBI console: a received byte, -1 for none
+  consoleOut?(byte: number): boolean;            // the SBI console: a byte into the transmitter, false while full
+  consoleInit?(): void;                          // the SBI's set-up of the console device at boot
 }
 ```
 
@@ -120,9 +125,18 @@ track D2's device set from `buildProfileV`:
 | 0x1000_0000 + 256 B | 16550A UART on PLIC source 10: the machine's console |
 | 0xF000_2000 + 4 KB | GPIO port (`sifive,gpio0`, §9): the part's GPIO pins, PLIC sources 32..63 |
 
-The 16550 is the console: what the program transmits goes to the terminal; `poll` moves typed bytes from the machine's
-input queue into its receiver while it has room (so typing ahead never overruns the FIFO; bytes already in the FIFO
-are lost by a reboot, as on hardware) and advances its character timeout by the instructions run. The machine keeps
+The 16550 is the console, timed as the chip (profile-v-devices.md, "UART and the terminal") on the machine's clock:
+`ctx.now()` = MTIME over its rate (the real-time timebase's Hz, or idleHz = 10 MHz on the instruction timebase). A
+byte the program transmits reaches the terminal when its stop bit is out (115200 baud 8N1: 86.8 µs, 868 instructions
+on the instruction timebase); the machine's input queue is the terminal's send buffer: its bytes travel the receive
+line one character time each, with no flow control, so a program that does not read in time overruns the receiver
+(LSR.OE, bytes lost), as on hardware; bytes in the FIFOs are lost by a reboot. After reset LCR selects 5-bit
+characters (the data sheet): a bare program sets 8N1 first (`tests/profile-v/uart.c`); the divisor latch starts at
+115200 baud (the device tree's `current-speed`). The machine runs the devices on time: `run(n)` polls them first (an
+interrupt that came due during a sleep is raised before the core runs), ends an instruction-timebase batch at the
+UART's next interrupt event (`nextEvent`), and `timerDeadline` (where a WFI sleep ends) is the earliest of MTIMECMP,
+that event and the console's last stop bit (`settleTime`). When the core stops (exit, error, breakpoint) the board
+runs on: MTIME moves to `settleTime`, so a program's last line reaches the terminal after it ends. The machine keeps
 its own console queue for both profiles (the window, the tests and the GDB target type into `OsMachine.type()`), so
 track D2's `UartTerminalSession`, which reads the app-wide terminal inbox, is not used here. Programs are linked at
 0x8000_0000: `toolchain/rv32i/lds-v.ld` and `crt0-v.S` (build target `v`) (1 MB of RAM, the stack at its top) are the minimal runtime until
@@ -213,8 +227,11 @@ and U modes, Sv32 and the PMP (`RV32IMA_SU`), the PLIC's S context drives mip.SE
   misaligned, breakpoint, U ecall, the page faults) and mideleg = 0x222, as OpenSBI does.
 - **SBI v2.0**: Base (impl id 0x4C4453 "LDS", version 1), TIME (M timer interrupt forwarded as STIP), IPI (SSIP), RFENCE
   (TLB flush; no H fences), HSM (hart 0 only), SRST (shutdown: exit code 0, 1 for reason "system failure", n for
-  vendor reason 0xF000_0000 + n; cold / warm reboot), DBCN, the legacy extensions 0x00 - 0x08. Console output goes to
-  the machine's terminal, input comes from the 16550's receiver, then the typed bytes.
+  vendor reason 0xF000_0000 + n; cold / warm reboot), DBCN, the legacy extensions 0x00 - 0x08. The console is the 16550, as
+  OpenSBI's uart8250 drives it: at boot the SBI sets it up (IER 0, divisor for 115200 from the device tree's
+  `current-speed`, 8N1, FIFOs on); output goes into its transmitter (DBCN write is non-blocking and takes what the
+  FIFO has room for, the payload calls again; write_byte and the legacy putchar block: the ECALL runs again until
+  there is room), input is its receiver (LSR.DR, RBR).
 - **M-mode emulation**: misaligned loads and stores from S / U, byte by byte through the trapping mode's translation;
   any other trap is redirected to S as if delegated, unless stvec = 0 (the machine halts then).
 - **Window**: the profile V row (mode, RAM 32 / 64 MB), Kernel… (Image or ELF), Initramfs…, bootargs, and the Profile
