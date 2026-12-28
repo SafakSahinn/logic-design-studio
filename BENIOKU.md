@@ -211,7 +211,7 @@ ve programlarını doldurur. Proje devreyle birlikte kaydedilir.
 
 [Releases](https://github.com/SafakSahinn/logic-design-studio/releases) sayfasından
 `Logic.Design.Studio-Kurulum-4.0.0.exe` dosyasını indirip kurulumu çalıştır.
-Kurulum dosyası C / C++ program penceresi için kırpılmış bir LLVM araç zinciri de (clang + ld.lld, yaklaşık 162 MB) getirir; ayrıca derleyici kurmak gerekmez. Önceki sürümler taşınabilir bir `.exe` ile geliyordu; 2.0.0 ile birlikte yalnız kurulum dosyası var.
+Kurulum dosyası C / C++ program penceresi için kırpılmış bir LLVM araç zinciri de (clang + ld.lld, yaklaşık 192 MB) getirir; ayrıca derleyici kurmak gerekmez. Önceki sürümler taşınabilir bir `.exe` ile geliyordu; 2.0.0 ile birlikte yalnız kurulum dosyası var.
 
 ### Web sürümü
 
