@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { createClockRunner, setKernelRuns, simulateCircuit, type ClockRunner } from '../../src/utils/circuitEngine';
-import { registerSubcircuit } from '../../src/utils/subcircuitManager';
+import { deleteCustomSubcircuit, getSubcircuitDefinition, installMissingPresetSubcircuits, registerSubcircuit } from '../../src/utils/subcircuitManager';
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
 import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
 import { rv32iTemplate } from '../../src/presets/rv32i/template';
@@ -105,8 +105,46 @@ const clang = process.env.LDS_CLANG;
 const compiler = createRv32iCompiler({ readSettings: () => (clang ? { toolPaths: { clang: resolve(clang) } } : {}) });
 
 const t0 = rv32iTemplate();
-t0.subcircuits.forEach(registerSubcircuit);
 setKernelRuns(true);
+
+// ---- 0. no library: the stored IC library lost (its localStorage key gone), the template's chips still on the
+// canvas. The PC is found from the PCU part's own output pins; the presets give the ICs back, and the circuit then
+// steps and profiles as with the library ----
+{
+  t0.subcircuits.forEach((d) => deleteCustomSubcircuit(d.id));
+  check('no library: the template ICs are unknown', t0.subcircuits.every((d) => !getSubcircuitDefinition(d.id)));
+  const pcuPart = t0.components.find((c) => c.id === 'rv_pcu');
+  const pcIdx = pcuPart ? pcuPart.outputs.findIndex((p) => p.name === 'PC') : -1;
+  const t = findDebugTarget(t0.components);
+  check('no library: PC found on PCU from its pins', pcIdx >= 0 && t.pc?.id === 'rv_pcu' && t.pc.idx === pcIdx, JSON.stringify(t.pc));
+  check('no library: findPcProbe agrees', findPcProbe(t0.components)?.id === 'rv_pcu' && findPcProbe(t0.components)?.idx === pcIdx);
+  check('no library: debuggable', debuggable(t));
+  const added = installMissingPresetSubcircuits([t0.components], [{}, { subcircuits: t0.subcircuits }]);
+  check('no library: the presets give the ICs back', added === t0.subcircuits.length && t0.subcircuits.every((d) => !!getSubcircuitDefinition(d.id)), `${added} of ${t0.subcircuits.length}`);
+  check('no library: nothing more to add', installMissingPresetSubcircuits([t0.components], [{ subcircuits: t0.subcircuits }]) === 0);
+  const start = reset(t0.components, t0.wires);
+  const runner = createClockRunner();
+  runner.resume(start.components, start.wires, FAST);
+  // (without a PC found the rest still runs, on the PCU's first output, so the checks above report it)
+  const pcProbe = t.pc ?? { id: 'rv_pcu', idx: 0 };
+  const pc0 = probeWord(start.components, pcProbe);
+  const st = stepInstruction(runner, pcProbe, pc0);
+  check('no library: a step runs one instruction', pc0 === 0 && st.pc === 4, `${hex(pc0)} -> ${hex(st.pc)}`);
+  const prof = new TemplateProfiler();
+  prof.setMemory(start.components.find((c) => c.id === t.imem));
+  prof.session.start();
+  prof.feed(st.pc);
+  for (let levels = 0; levels < 20; ) {
+    if (!runner.tick().levelChanged) continue;
+    runner.run();
+    levels++;
+    prof.feed(runner.outputWord(pcProbe.id, pcProbe.idx));
+  }
+  const cycles = runner.outputWord(t.cycles!, 0);
+  check('no library: the profile counts the instructions run', cycles !== null && cycles > 1 && prof.session.instructions === cycles - 1, `${prof.session.instructions} vs CYCLES ${cycles}`);
+  prof.session.stop();
+}
+t0.subcircuits.forEach(registerSubcircuit);
 
 // ---- 1. the target by labels ----
 {
