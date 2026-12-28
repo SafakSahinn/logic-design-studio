@@ -16,7 +16,9 @@
 //
 // Pins (track O, os-machine.md §9): the profile's GPIO port (gpio) and the external IRQ inputs (PLIC sources
 // LDS_EXT_IRQ_BASE..). The owner sets their inputs between run batches (setGpioInputs, setIrqInputs) and hears of a
-// change of the port's outputs (onPinsChange).
+// change of the port's outputs (onPinsChange). With yieldOnPins set (OsRunner's pin sync, os-machine.md §9 "Latency")
+// such a change also ends the run batch right after the instruction that made it (run() returns, pinsYielded() says
+// why), so the owner can let the circuit see every output level before the program goes on.
 import { BYTE_ACCESS, HALF_WORD_ACCESS, READ_TRANSACTION, SocBusError, SocTransaction, WRITE_TRANSACTION } from '../bus/transaction';
 import { Rv32imCore, RV32IMA, RV32IMA_SU, type RunResult } from '../rv32im/cpu';
 import type { Rv32imClint } from '../rv32im/clint';
@@ -92,6 +94,10 @@ export class OsMachine implements OsMachineContext {
   readonly gpio: SifiveGpio | null;
   /** Called when the GPIO port's outputs change (gpio.outputs()) */
   onPinsChange: (() => void) | null = null;
+  /** A change of the GPIO port's outputs by the program ends the run batch after its instruction */
+  yieldOnPins = false;
+  /** The last run batch ended for a change of the outputs (taken by pinsYielded) */
+  private pinsYield = false;
   /** The external IRQ inputs' levels (bit i = IRQ i) */
   private irqInputs = 0;
   /** The Linux mode's boot configuration (applies at the next load / reset) */
@@ -139,7 +145,15 @@ export class OsMachine implements OsMachineContext {
     this.consoleIn = map.consoleIn ?? null;
     this.devices = map.devices;
     this.gpio = map.gpio ?? null;
-    if (this.gpio) this.gpio.onOutputs = () => this.onPinsChange?.();
+    if (this.gpio)
+      this.gpio.onOutputs = () => {
+        // (the core stops after this instruction, as exit() does; run() makes it run on)
+        if (this.yieldOnPins && this.core.runState === 'running') {
+          this.pinsYield = true;
+          this.core.runState = 'stopped';
+        }
+        this.onPinsChange?.();
+      };
     this.resetVector = map.resetVector >>> 0;
     this.irqDevices = map.devices.filter((d) => d.irqSource !== undefined && d.irqLevel);
     this.devBase = Uint32Array.from(map.devices, (d) => d.startAddress() >>> 0);
@@ -452,7 +466,11 @@ export class OsMachine implements OsMachineContext {
 
   /** Executes up to `n` instructions (the core must be running: core.toggleRun) */
   run(n: number): RunResult {
-    const r = this.core.run(n);
+    let r = this.core.run(n);
+    if (this.pinsYield && this.core.runState === 'stopped' && this.exitCode === null && !this.rebootPending) {
+      this.core.runState = 'running';
+      r = { executed: r.executed, reason: 'limit' };
+    } else this.pinsYield = false;
     this.poll?.(r.executed);
     if (this.rebootPending) {
       // a reboot keeps the program and the typed input that has not been read yet, and runs on
@@ -465,6 +483,18 @@ export class OsMachine implements OsMachineContext {
       return { executed: r.executed, reason: 'limit' };
     }
     return r;
+  }
+
+  /** Whether the last run batch ended for a change of the GPIO outputs (yieldOnPins), not yet taken */
+  get pinsYieldPending(): boolean {
+    return this.pinsYield;
+  }
+
+  /** Whether the last run batch ended for a change of the GPIO outputs (yieldOnPins); clears it */
+  pinsYielded(): boolean {
+    const y = this.pinsYield;
+    this.pinsYield = false;
+    return y;
   }
 
   /** Real-time timebase: MTIME becomes `ticks` (never backwards) */

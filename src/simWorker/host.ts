@@ -15,7 +15,7 @@ export function handleToWorker(loop: SimRunLoop, m: ToWorker): void {
     return;
   }
   if (m.type === 'osPins') {
-    loop.touchParts(loadMirrored(m.outs));
+    loop.touchParts(loadMirrored(m.outs), m.seq);
     return;
   }
   if ((m.type === 'start' || m.type === 'edit') && m.subcircuits) for (const def of m.subcircuits) registerSubcircuit(def);

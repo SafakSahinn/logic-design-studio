@@ -38,6 +38,8 @@ export interface KernelIo {
   readonly inNet: readonly number[];
   /** Each input is wired (its net has a wire or another pin: SimContext.isConnected) */
   readonly connected: readonly boolean[];
+  /** Each output is wired (its net has a wire or another pin) */
+  readonly outConnected: readonly boolean[];
   /** The output slot of each output */
   readonly outSlot: readonly number[];
   /**
