@@ -2446,6 +2446,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       const press = (comps: CircuitComponentInstance[], on: boolean) => comps.map((c) => (c.id === reset.id ? { ...c, state: { ...c.state, on } } : c));
       let sim = runSim(press([...withLoadedPagesRestored(prev)], true), wires);
       sim = runSim(press(sim.components, false), sim.wires);
+      // The entry is the first instruction: the profiler sees it now, as the run loop's first read may come after
+      // the first rising edge (the PC already past it). The sampler starts afresh here, not only in the handler: a
+      // run of the ended program queued before this update would otherwise leave its held PC pending as an instruction.
+      const probe = findPcProbe(sim.components);
+      if (probe) {
+        rv32iProfiler.restart();
+        rv32iProfiler.feed(probeWord(sim.components, probe));
+      }
       setWires(sim.wires);
       return sim.components;
     });
@@ -11923,6 +11931,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           name={tRv32iDebug('profile.name')}
           hz={clockHz}
           dark={cadTheme === 'dark'}
+          halted={!!rv32iHalt}
+          onRestart={() => {
+            handleRv32iReset();
+            setIsRunning(true);
+          }}
           onClose={() => setShowRv32iProfile(false)}
         />
       )}

@@ -4,7 +4,7 @@
 // RV32IM part, the OS machine) can show it; the part passes the session and its loaded program.
 import { useEffect, useReducer, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Download, Eraser, Play, Square, X } from 'lucide-react';
+import { Download, Eraser, Play, RotateCcw, Square, X } from 'lucide-react';
 import type { ProgramImage } from '../../soc/program';
 import { INSTRUCTION_CLASSES, causeId, isInterrupt } from '../classify';
 import { totalMix, type FunctionProfile } from '../profile';
@@ -48,6 +48,13 @@ export interface TraceDialogProps {
   /** Cycles per second for the timeline's time axis (default: one cycle = 1 µs) */
   hz?: number;
   dark: boolean;
+  /**
+   * The processor has stopped (the program ended): its PC no longer moves, so a recording counts nothing until it runs
+   * again. With onRestart the window says so and offers to clear, record and restart it in one click.
+   */
+  halted?: boolean;
+  /** Restarts the program from its entry (RESET), the clock running */
+  onRestart?(): void;
   onClose(): void;
 }
 
@@ -129,6 +136,24 @@ export function TraceDialog(props: TraceDialogProps): ReactNode {
             </button>
           ))}
         </div>
+        {props.halted && props.onRestart && (
+          <div {...tag('halted')} className={`px-4 py-2 border-b flex flex-wrap items-center gap-2 text-xs ${dark ? 'border-amber-800 bg-amber-950/40 text-amber-200' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+            <span className="flex-1 min-w-0">{t('halted.text')}</span>
+            <button
+              type="button"
+              {...tag('restart')}
+              className={btn}
+              title={t('halted.restartTitle')}
+              onClick={act(() => {
+                session.clear();
+                session.start();
+                props.onRestart!();
+              })}
+            >
+              <RotateCcw size={13} /> {t('halted.restart')}
+            </button>
+          </div>
+        )}
         <div className="flex-1 min-h-0 overflow-auto text-xs">
           {tab === 'profile' && <ProfileTable session={session} dark={dark} />}
           {tab === 'traps' && <TrapTable session={session} dark={dark} />}

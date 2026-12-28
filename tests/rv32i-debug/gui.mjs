@@ -1,0 +1,127 @@
+// Click check of the RV32I debugger's Profile window in the production desktop build (needs `npm run build`), on a
+// fresh profile of its own and its own debugging port. Opens the single-cycle RV32I template, runs it fast at 1 MHz
+// until its demo ends (EXIT), then opens Tools > RV32I debugger… > Profile…: a recording started now counts nothing
+// (the PC no longer moves), so the window must say the program has ended and offer "Reset and record". That button
+// clears, starts the recording and presses RESET: the whole demo runs again and is counted (about 1 890
+// instructions), the Profile tab lists it. Then the same without the button: start, close the window, the debugger's
+// Reset, reopen: counted too. The page must log no exception. Prints what it saw as JSON.
+//   node tests/rv32i-debug/gui.mjs [--port=9541]
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const PORT = Number(process.argv.find((a) => a.startsWith('--port='))?.slice(7) ?? 9541);
+process.env.CDP_PORT = String(PORT);
+process.env.OUT_DIR ??= join(tmpdir(), 'lds-rv32i-debug-gui');
+const { connect, sleep, waiter } = await import(new URL('../fpga-ui/cdp.mjs', import.meta.url).href);
+if (!existsSync(join(ROOT, 'dist/index.html'))) {
+  console.error('no production build: run `npm run build` first');
+  process.exit(2);
+}
+
+const profile = mkdtempSync(join(tmpdir(), 'lds-rv32i-debug-gui-'));
+const env = { ...process.env };
+delete env.NODE_ENV;
+delete env.ELECTRON_RUN_AS_NODE;
+const app = spawn(createRequire(join(ROOT, 'package.json'))('electron'), [ROOT, `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--mute-audio', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'], { cwd: ROOT, env, stdio: 'ignore' });
+
+const seen = {};
+const fails = [];
+const expect = (name, ok, detail = '') => {
+  seen[name] = ok ? true : detail || false;
+  if (!ok) fails.push(`${name}${detail ? ': ' + detail : ''}`);
+};
+let c;
+try {
+  for (let i = 0; i < 60; i++) {
+    try {
+      if ((await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()).some((t) => t.type === 'page')) break;
+    } catch {
+      // not up yet
+    }
+    await sleep(500);
+  }
+  c = await connect('');
+  const wait = (expr, ms) => waiter(c.ev)(expr, ms).then(() => true, () => false);
+  const ready = `document.readyState==='complete' && !!document.querySelector('[data-toolbar-clock-more]')`;
+  await waiter(c.ev)(ready, 60000);
+  await c.ev(`(()=>{localStorage.setItem('lds.language','en'); localStorage.setItem('i18nextLng','en'); localStorage.removeItem('logic_workspace_autosave'); return 1})()`);
+  const url = (await c.ev('location.href')).split('?')[0];
+  await c.send('Page.navigate', { url: `${url}?preset=rv32i_template` });
+  await sleep(1500);
+  await waiter(c.ev)(ready, 60000);
+  await waiter(c.ev)(`document.querySelectorAll('svg [data-comp-id]').length > 0`, 30000);
+  await sleep(1000);
+
+  // fast mode, the fastest toolbar rate: the demo ends at once
+  await c.ev(`(()=>{document.querySelector('[data-desktop-menu="sim"]')?.click(); return 1})()`);
+  await sleep(300);
+  await c.ev(`(()=>{document.querySelector('[data-sim-timing="fast"]')?.click(); return 1})()`);
+  await sleep(500);
+  await c.ev(`(()=>{const s=document.querySelector('select[data-toolbar-clock-more]'); const v=[...s.options].map(o=>o.value).filter(v=>/^\\d/.test(v)).sort((a,b)=>b-a)[0];
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,v); s.dispatchEvent(new Event('change',{bubbles:true})); return v})()`);
+  expect('programEnds', await wait(`!!document.querySelector('[data-status-rv32i-halt]')`, 20000));
+
+  // Tools > RV32I debugger… > Profile…
+  await c.ev(`(()=>{[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Tools')?.click(); return 1})()`);
+  await sleep(300);
+  await c.ev(`(()=>{document.querySelector('[data-rv32i-debug-open-menu]')?.click(); return 1})()`);
+  expect('debuggerOpens', await wait(`!!document.querySelector('[data-rv32i-debug="profile"]')`, 5000));
+  await c.ev(`(()=>{document.querySelector('[data-rv32i-debug="profile"]').click(); return 1})()`);
+  expect('profileOpens', await wait(`!!document.querySelector('[data-trace="state"]')`, 5000));
+  expect('haltedNotice', await wait(`!!document.querySelector('[data-trace="halted"] [data-trace="restart"]')`, 3000));
+  const count = () => c.ev(`Number((document.querySelector('[data-trace="summary"]')?.textContent.match(/^[\\d,]+/)||['0'])[0].replace(/,/g,''))`);
+
+  // a recording started on the ended program counts nothing
+  await c.ev(`(()=>{document.querySelector('[data-trace="start"]').click(); return 1})()`);
+  await sleep(1500);
+  expect('endedCountsNothing', (await count()) === 0, String(await count()));
+
+  // Reset and record: the demo runs again, every instruction counted
+  await c.ev(`(()=>{document.querySelector('[data-trace="restart"]').click(); return 1})()`);
+  expect('restartCounts', await wait(`Number((document.querySelector('[data-trace="summary"]')?.textContent.match(/^[\\d,]+/)||['0'])[0].replace(/,/g,'')) > 1000`, 10000), String(await count()));
+  await wait(`!!document.querySelector('[data-status-rv32i-halt]')`, 10000);
+  await sleep(800);
+  const first = await count();
+  // one instruction a cycle on the template: the count is the debugger's cycle readout (the CYCLES counter)
+  const cycles = await c.ev(`Number((document.body.innerText.match(/Cycles\\s+(\\d+)/)||[])[1] ?? -1)`);
+  expect('countIsCycles', first === cycles, `${first} vs ${cycles}`);
+  expect('recording', (await c.ev(`document.querySelector('[data-trace="stop"]') !== null`)) === true);
+  expect('profileRows', (await c.ev(`document.querySelector('[data-trace="state"]').closest('[role=dialog]').querySelectorAll('tr').length`)) > 1);
+
+  // the same by hand: clear, start, close the window, the debugger's Reset, reopen
+  await c.ev(`(()=>{document.querySelector('[data-trace="clear"]').click(); return 1})()`);
+  await sleep(300);
+  await c.ev(`(()=>{document.querySelector('[data-trace="state"]').closest('[role=dialog]').querySelector('button[aria-label]').click(); return 1})()`);
+  await sleep(500);
+  await c.ev(`(()=>{[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Reset')?.click(); return 1})()`);
+  await sleep(2000);
+  await c.ev(`(()=>{document.querySelector('[data-rv32i-debug="profile"]').click(); return 1})()`);
+  await wait(`!!document.querySelector('[data-trace="summary"]')`, 3000);
+  const second = await count();
+  expect('resetByHandCounts', second === first, `${second} vs ${first}`);
+  expect('noException', !c.logs.some((l) => l.startsWith('EXC')), c.logs.join(' / '));
+  seen.instructions = first;
+} catch (e) {
+  fails.push(String(e?.stack ?? e));
+} finally {
+  app.kill();
+  await sleep(500);
+  spawnSync('taskkill', ['/F', '/T', '/PID', String(app.pid)]);
+  try {
+    rmSync(profile, { recursive: true, force: true });
+  } catch {
+    // still locked
+  }
+}
+console.log(JSON.stringify(seen, null, 1));
+if (fails.length) {
+  console.log('FAIL\n  ' + fails.join('\n  '));
+  process.exit(1);
+}
+console.log('rv32i-debug gui: all passed');
+process.exit(0);
