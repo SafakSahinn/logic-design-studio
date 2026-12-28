@@ -9,7 +9,8 @@
 // deterministic), otherwise a rate in Hz: the owner sets MTIME from real time (setRealTime) between batches.
 // Devices with time of their own (profile V's 16550) run on now() = MTIME over its rate (the profile's idleHz on the
 // instruction timebase): run(n) polls them before and after the batch and, on the instruction timebase, ends the
-// batch at their next interrupt event; a WFI sleep ends there too (timerDeadline); when the core stops the board runs
+// batch at their next interrupt event (one a register access sets up within the batch stops the core after that
+// instruction, and run(n) goes on from there); a WFI sleep ends there too (timerDeadline); when the core stops the board runs
 // on until they are done (settle: the console's last character reaches the terminal).
 // The core: RV32IM on profile T; RV32IMA (M-mode with the A extension) on profile V's bare mode.
 //
@@ -109,6 +110,10 @@ export class OsMachine implements OsMachineContext {
   private readonly consoleInit: (() => void) | null;
   private readonly nextEvent: (() => number | null) | null;
   private readonly settleTime: (() => number | null) | null;
+  /** The MTIME the current run batch ends at (the instruction timebase with timed devices), else null */
+  private batchEnd: number | null = null;
+  /** sampleDeadline stopped the core for a device event within the batch */
+  private yielded = false;
   /** Devices with an interrupt line */
   private readonly irqDevices: readonly OsDevice[];
   private readonly devBase: Uint32Array;
@@ -223,6 +228,7 @@ export class OsMachine implements OsMachineContext {
         // the PLIC's own registers (claim, complete, enable) change MEIP; another device only through its line
         if (d === this.plic) this.updateIrqs();
         else this.sampleIrqs();
+        if (this.batchEnd !== null) this.sampleDeadline();
         return;
       }
     }
@@ -496,27 +502,62 @@ export class OsMachine implements OsMachineContext {
 
   /** Executes up to `n` instructions (the core must be running: core.toggleRun) */
   run(n: number): RunResult {
-    // the devices catch up first: an interrupt that came due while the machine slept is raised before the core runs
-    this.poll?.(0);
-    if (this.timebase === 0 && this.nextEvent) {
-      // the instruction timebase: the batch ends at the devices' next event, so its interrupt comes on time
-      const d = this.deviceDeadline;
-      if (d !== null) n = Math.max(1, Math.min(n, d - this.timer.mtime));
-    }
-    const r = this.core.run(n);
-    this.poll?.(r.executed);
-    if (!this.rebootPending && this.core.runState === 'stopped') this.settle();
-    if (this.rebootPending) {
-      // a reboot keeps the program and the typed input that has not been read yet, and runs on
-      const input = this.input.slice(this.inputHead);
-      this.reset();
-      this.input = input;
+    const timed = this.timebase === 0 && this.nextEvent !== null;
+    let left = n;
+    let executed = 0;
+    for (;;) {
+      // the devices catch up first: an interrupt that came due while the machine slept is raised before the core runs
       this.poll?.(0);
-      this.updateIrqs();
-      this.core.toggleRun();
-      return { executed: r.executed, reason: 'limit' };
+      let k = left;
+      if (timed) {
+        // the instruction timebase: the batch ends at the devices' next event, so its interrupt comes on time
+        const d = this.deviceDeadline;
+        if (d !== null) k = Math.max(1, Math.min(k, d - this.timer.mtime));
+        this.batchEnd = this.timer.mtime + k;
+      }
+      const r = this.core.run(k);
+      this.batchEnd = null;
+      executed += r.executed;
+      left -= r.executed;
+      this.poll?.(r.executed);
+      if (this.yielded) {
+        // a device access set up an event before the batch's end (sampleDeadline): run on from there
+        this.yielded = false;
+        if (this.core.runState === 'stopped' && this.exitCode === null && !this.rebootPending) {
+          this.core.runState = 'running';
+          if (left > 0) continue;
+          return { executed, reason: 'limit' };
+        }
+      }
+      if (!this.rebootPending && this.core.runState === 'stopped') this.settle();
+      if (this.rebootPending) {
+        // a reboot keeps the program and the typed input that has not been read yet, and runs on
+        const input = this.input.slice(this.inputHead);
+        this.reset();
+        this.input = input;
+        this.poll?.(0);
+        this.updateIrqs();
+        this.core.toggleRun();
+        return { executed, reason: 'limit' };
+      }
+      // an interrupt the devices raised after the core went to sleep (a real-time timebase's batch) wakes it
+      if (r.reason === 'wfi-idle' && (this.core.csr.mie & this.core.csr.mip) !== 0) return { executed, reason: 'limit' };
+      if (r.reason === 'limit' && left > 0) continue;
+      return { executed, reason: r.reason };
     }
-    return r;
+  }
+
+  /**
+   * After a device access within a run batch (the instruction timebase): when the devices now have an event before
+   * the batch's end (a THR write started a character), the core stops after this instruction and run() goes on from
+   * there, so that the event's interrupt is not late
+   */
+  private sampleDeadline(): void {
+    if (this.batchEnd === null) return;
+    const d = this.deviceDeadline;
+    if (d === null || d >= this.batchEnd || this.core.runState !== 'running') return;
+    this.yielded = true;
+    this.core.runState = 'stopped';
   }
 
   /**

@@ -53,6 +53,8 @@ const ESC = String.fromCharCode(27);
 const VT100 = new RegExp(`${ESC}\\[[0-9;?]*[A-Za-z]`, 'g');
 /** The shell's prompt at the end of the output (its colour reset after it) */
 const PROMPT_END = new RegExp(`uart:~\\$ (${ESC}\\[m)?$`);
+// The 16550 of profile V sends at its baud rate (86.8 us a character at 115200): the checks wait for whole lines
+// (the text up to the last newline) and for the prompt's colour reset, not for the first bytes of what they look for.
 /** Console text without VT100 escapes and CRs */
 const plain = (s: string) => s.replace(VT100, '').replace(/\r/g, '');
 const zephyrVersion = readFileSync(join(here, 'elf', 'ZEPHYR_VERSION'), 'utf8').trim().replace(/^v/, '');
@@ -219,7 +221,7 @@ for (const name of ['hello_world', 'synchronization', 'philosophers', 'shell', '
 {
   const z = boot('hello_world');
   const t0 = performance.now();
-  const why = drive(z, () => z.out().includes('Hello World!'));
+  const why = drive(z, () => z.out().includes('Hello World! lds_v/qemu_virt_riscv32\r\n'));
   const ms = performance.now() - t0;
   const n = z.executed;
   check('hello_world: the boot banner and "Hello World! lds_v/qemu_virt_riscv32"', why === 'until' && z.out() === `${banner}\r\nHello World! lds_v/qemu_virt_riscv32\r\n`, JSON.stringify(z.out()));
@@ -232,7 +234,7 @@ for (const name of ['hello_world', 'synchronization', 'philosophers', 'shell', '
 
 {
   const z = boot('synchronization');
-  const lines = () => plain(z.out()).split('\n').filter((l) => l.startsWith('thread_'));
+  const lines = () => plain(z.out()).split('\n').slice(0, -1).filter((l) => l.startsWith('thread_'));
   const stamps: number[] = [];
   let seen = 0;
   drive(z, () => {
@@ -263,7 +265,7 @@ for (const name of ['hello_world', 'synchronization', 'philosophers', 'shell', '
   host.runner = runner;
   runner.start();
   const t0 = performance.now();
-  const lines = () => plain(z.out()).split('\n').filter((l) => l.startsWith('thread_')).length;
+  const lines = () => plain(z.out()).split('\n').slice(0, -1).filter((l) => l.startsWith('thread_')).length;
   host.drain(() => lines() >= 6);
   totalExecuted += runner.executed;
   totalMs += performance.now() - t0;
@@ -290,7 +292,7 @@ for (const name of ['hello_world', 'synchronization', 'philosophers', 'shell', '
 {
   const z = boot('shell');
   const t0 = performance.now();
-  drive(z, () => z.out().includes('uart:~$ '));
+  drive(z, () => PROMPT_END.test(z.out()));
   const ms = performance.now() - t0;
   const bootN = z.executed;
   check('shell: the prompt "uart:~$ "', plain(z.out()).endsWith('uart:~$ '), JSON.stringify(z.out()));
@@ -348,7 +350,7 @@ for (const name of ['hello_world', 'synchronization', 'philosophers', 'shell', '
 {
   const z = boot('gpio_irq');
   const gpio = z.m.gpio!;
-  const lines = () => plain(z.out()).split('\n').filter((l) => l.startsWith('gpio_irq: pin '));
+  const lines = () => plain(z.out()).split('\n').slice(0, -1).filter((l) => l.startsWith('gpio_irq: pin '));
   const why = drive(z, () => /gpio_irq: (ready|FAIL)/.test(z.out()));
   check('gpio_irq: the sifive,gpio0 driver comes up and both pin interrupts are configured ("ready")', why === 'until' && plain(z.out()).includes('gpio_irq: ready'), JSON.stringify(plain(z.out())));
   const peek = (address: number) => {
@@ -386,7 +388,7 @@ for (const name of ['hello_world', 'synchronization', 'philosophers', 'shell', '
   const runner = new OsRunner(z.m, host);
   host.runner = runner;
   runner.start();
-  host.drain(() => z.out().includes('Hello World!') && runner.status === 'waiting');
+  host.drain(() => z.out().includes('Hello World! lds_v/qemu_virt_riscv32\r\n') && runner.status === 'waiting');
   const t0 = host.now();
   const m0 = z.m.timer.mtime;
   const d0 = z.m.timerDeadline;
@@ -404,7 +406,7 @@ for (const name of ['hello_world', 'synchronization', 'philosophers', 'shell', '
   const runner = new OsRunner(z.m, host);
   host.runner = runner;
   runner.start();
-  host.drain(() => z.out().includes('uart:~$ ') && runner.status === 'waiting');
+  host.drain(() => PROMPT_END.test(z.out()) && runner.status === 'waiting');
   const uptime = () => {
     const from = z.out().length;
     runner.type(bytes('kernel uptime\r'));
@@ -427,7 +429,7 @@ for (const name of ['hello_world', 'synchronization', 'philosophers', 'shell', '
   const runner = new OsRunner(z.m, host);
   host.runner = runner;
   runner.start();
-  const lines = () => plain(z.out()).split('\n').filter((l) => l.startsWith('thread_')).length;
+  const lines = () => plain(z.out()).split('\n').slice(0, -1).filter((l) => l.startsWith('thread_')).length;
   host.drain(() => lines() >= 6);
   check('instruction timebase (OsRunner): 500 ms sleeps still skip to the deadline (3 s of MTIME in well under 1 s of the clock)', lines() >= 6 && z.m.timer.mtime >= 30_000_000 && host.now() < 1000, `lines ${lines()} clock ${host.now().toFixed(0)} ms mtime ${z.m.timer.mtime}`);
   runner.dispose();
@@ -498,7 +500,7 @@ const tBanner = banner;
 
 {
   const z = boot('lds_t/synchronization', 0, PROFILE_T);
-  const lines = () => plain(z.out()).split('\n').filter((l) => l.startsWith('thread_'));
+  const lines = () => plain(z.out()).split('\n').slice(0, -1).filter((l) => l.startsWith('thread_'));
   const stamps: number[] = [];
   let seen = 0;
   drive(z, () => {

@@ -134,7 +134,8 @@ line one character time each, with no flow control, so a program that does not r
 characters (the data sheet): a bare program sets 8N1 first (`tests/profile-v/uart.c`); the divisor latch starts at
 115200 baud (the device tree's `current-speed`). The machine runs the devices on time: `run(n)` polls them first (an
 interrupt that came due during a sleep is raised before the core runs), ends an instruction-timebase batch at the
-UART's next interrupt event (`nextEvent`), and `timerDeadline` (where a WFI sleep ends) is the earliest of MTIMECMP,
+UART's next interrupt event (`nextEvent`; an event a register access sets up within the batch stops the core after
+that instruction and the batch goes on from there), and `timerDeadline` (where a WFI sleep ends) is the earliest of MTIMECMP,
 that event and the console's last stop bit (`settleTime`). When the core stops (exit, error, breakpoint) the board
 runs on: MTIME moves to `settleTime`, so a program's last line reaches the terminal after it ends. The machine keeps
 its own console queue for both profiles (the window, the tests and the GDB target type into `OsMachine.type()`), so
