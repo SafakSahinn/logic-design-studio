@@ -9,7 +9,9 @@
 // variable reads runs, and the variables it drives that changed mark the chunks that read them (all later ones).
 // The flip-flops' state stays in the kernel's state words (engine fSt, types.ts FLAT_FLIPFLOP), so the parts' views,
 // write-back and the kernel's own evaluation read it as they always do.
-// The island is 2-state: an input that reads x, z or e where a gate, a d or a clock reads it counts as 0 (xReads).
+// The island is 2-state. An evaluation that finds x, z or e where a gate, a d or a clock reads it (or a flip-flop's state
+// x) does nothing and sets undefinedInput: the kernel then runs the members as its own parts (4-state) until the
+// inputs are defined again (inputsDefined), and starts the island afresh from there.
 import { FLAT_AND, FLAT_ODD, FLAT_ONE, FLAT_OR, type IslandPlan } from './build';
 import type { IslandWasmExports } from './c';
 
@@ -34,7 +36,8 @@ export interface IslandStats {
   skips: number;
   chunks: number;
   edgePasses: number;
-  xReads: number;
+  /** Evaluations that found an undefined input (the kernel suspended the island) */
+  suspends: number;
   writes: number;
   /** Of the writes, the ones flush made (slots only views read) */
   flushWrites: number;
@@ -95,6 +98,10 @@ export class Island {
   private readonly gVar: Int32Array;
   private readonly gBit: Int32Array;
   private readonly gSens: Uint8Array;
+  /** Per input net, its bits that are sensitive */
+  private readonly gSensMask: Int32Array;
+  /** The last evaluation found an undefined input and did nothing (see the top of the file) */
+  undefinedInput = false;
   private readonly gD: Int32Array;
   private readonly gV: Int32Array;
   // Chunks: per variable the chunks that read it (flat from rStart; a gate's own chunk not), the dirty ones, the first
@@ -137,7 +144,7 @@ export class Island {
   private readonly outSeen: Int32Array;
   /** Nothing driven yet (a full start): every input is loaded and every output slot driven at the next evaluation */
   private fresh = true;
-  readonly stats: IslandStats = { evals: 0, skips: 0, chunks: 0, edgePasses: 0, xReads: 0, writes: 0, flushWrites: 0, loops: 0, backend: 'js' };
+  readonly stats: IslandStats = { evals: 0, skips: 0, chunks: 0, edgePasses: 0, suspends: 0, writes: 0, flushWrites: 0, loops: 0, backend: 'js' };
 
   /** steady(ni): net ni has no driver and no splitter joins it, so it keeps its value (loaded at a full start only) */
   constructor(plan: IslandPlan, steady: (ni: number) => boolean = () => false, gates: IslandGates = jsGates(plan)) {
@@ -166,6 +173,8 @@ export class Island {
     this.gVar = Int32Array.from(order, (i) => plan.inVar[i]);
     this.gBit = Int32Array.from(order, (i) => plan.varBit[plan.inVar[i]]);
     this.gSens = Uint8Array.from(order, (i) => plan.inSensitive[i]);
+    this.gSensMask = new Int32Array(groups.length);
+    for (let k = 0; k < groups.length; k++) for (let q = this.gStart[k]; q < this.gStart[k + 1]; q++) if (this.gSens[q]) this.gSensMask[k] |= 1 << this.gBit[q];
     this.gD = new Int32Array(groups.length);
     this.gV = new Int32Array(groups.length);
     // Readers by chunk
@@ -271,6 +280,7 @@ export class Island {
   /** A full start: the flip-flops' outputs come from their state words again and every output slot is driven */
   restart(): void {
     this.fresh = true;
+    this.undefinedInput = false;
   }
 
   /** One evaluation (see the top of the file); false: the island's own state words report no change to re-mark it */
@@ -285,6 +295,12 @@ export class Island {
     const groups = fresh ? this.gNet.length : this.gLive;
     for (let k = 0; k < groups; k++) {
       const ni = this.gNet[k];
+      if (!fresh && nd[ni] === this.gD[k] && nv[ni] === this.gV[k]) continue;
+      if (~nd[ni] & this.gSensMask[k]) return this.suspend();
+    }
+    if (fresh && !this.statesDefined(h.fSt(), h.fStAt)) return this.suspend();
+    for (let k = 0; k < groups; k++) {
+      const ni = this.gNet[k];
       const d = nd[ni];
       const v = nv[ni];
       if (!fresh && d === this.gD[k] && v === this.gV[k]) continue;
@@ -292,11 +308,7 @@ export class Island {
       this.gV[k] = v;
       for (let q = this.gStart[k]; q < this.gStart[k + 1]; q++) {
         const bit = this.gBit[q];
-        let c = (d >>> bit) & 1 ? (v >>> bit) & 1 : 2;
-        if (c === 2 && this.gSens[q]) {
-          this.stats.xReads++;
-          c = 0;
-        }
+        const c = (d >>> bit) & 1 ? (v >>> bit) & 1 : 2;
         const x = this.gVar[q];
         if (b[x] !== c) {
           b[x] = c;
@@ -349,6 +361,25 @@ export class Island {
     }
     for (let i = 0; i < this.outN; i++) this.driveSlot(h, this.outList[i]);
     return false;
+  }
+
+  /** An evaluation that found an undefined input: nothing done (the next one, after a restart, starts afresh) */
+  private suspend(): boolean {
+    this.undefinedInput = true;
+    this.stats.suspends++;
+    return false;
+  }
+
+  /** Every flip-flop's state is 0 or 1 */
+  private statesDefined(st: Int32Array, at: Int32Array): boolean {
+    for (const ci of this.plan.ffCi) if (st[at[ci]] !== 0 && st[at[ci]] !== 1) return false;
+    return true;
+  }
+
+  /** Whether an evaluation now would find every input it is sensitive to and every flip-flop's state defined */
+  inputsDefined(h: IslandHost): boolean {
+    for (let k = 0; k < this.gNet.length; k++) if (~h.nd[this.gNet[k]] & this.gSensMask[k]) return false;
+    return this.statesDefined(h.fSt(), h.fStAt);
   }
 
   /** The chunks that read variable x are dirty */
@@ -506,6 +537,8 @@ export class Island {
    * the kernel reads or moves the state words
    */
   syncState(st: Int32Array, at: Int32Array): void {
+    // (none since a start: the state words hold them as the kernel left them)
+    if (this.fresh) return;
     const p = this.plan;
     for (let i = 0; i < p.ffCi.length; i++) st[at[p.ffCi[i]] + 2] = this.b[p.ffClk[i]];
   }

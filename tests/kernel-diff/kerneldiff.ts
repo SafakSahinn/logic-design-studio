@@ -78,7 +78,8 @@ const FUZZ = Number(process.env.KERNEL_DIFF_FUZZ ?? 3000);
 const list = process.argv.includes('--list');
 const h = (o: unknown) => createHash('sha1').update(JSON.stringify(o)).digest('hex').slice(0, 16);
 const strip = (w: W[]) => w.map(({ oscillating: _o, ...r }) => r);
-const line = (comps: C[], wires: W[], osc: boolean | undefined) => h([comps, strip(wires)]) + (osc ? '!' : '');
+// (KERNEL_DIFF_DETAIL=1: the lines are the JSON itself, so a difference can be shown field by field)
+const line = (comps: C[], wires: W[], osc: boolean | undefined) => (process.env.KERNEL_DIFF_DETAIL ? JSON.stringify([comps, strip(wires)]) + '\u0001' : h([comps, strip(wires)])) + (osc ? '!' : '');
 
 /** A change made between two runs, as a click on the canvas makes it (tick t, the parts as the last run left them) */
 type Between = (t: number, comps: C[]) => C[];
@@ -220,6 +221,25 @@ function runCase(name: string, comps: C[], wires: W[], ticks: number, between?: 
     const at = e.findIndex((x, i) => x !== k[i]);
     if (at >= 0) {
       differing.push(`${name} ${path} t${at}${/!/.test(e[at] + k[at]) ? ' (oscillating)' : ''}`);
+      // KERNEL_DIFF_DETAIL=1: the fields that differ (the first 20)
+      if (process.env.KERNEL_DIFF_DETAIL) {
+        const parse = (x: string | undefined) => (x ? JSON.parse(x.slice(0, x.indexOf('\u0001'))) : null);
+        const found: string[] = [];
+        const walk = (p: string, x: unknown, y: unknown) => {
+          if (found.length >= 20 || JSON.stringify(x) === JSON.stringify(y)) return;
+          if (x && y && typeof x === 'object' && typeof y === 'object') {
+            const keys = new Set([...Object.keys(x), ...Object.keys(y as object)]);
+            for (const key of keys) walk(`${p}.${key}`, (x as Record<string, unknown>)[key], (y as Record<string, unknown>)[key]);
+            return;
+          }
+          found.push(`  ${p}: engine ${JSON.stringify(x)?.slice(0, 120)} kernel ${JSON.stringify(y)?.slice(0, 120)}`);
+        };
+        const ea = parse(e[at]);
+        const ka = parse(k[at]);
+        walk('', ea, ka);
+        // (the part a path names)
+        console.log(`${name} ${path} t${at}:\n${found.map((f) => { const m = /^ {2}\.0\.(\d+)/.exec(f); return m ? `${f}  [${ea?.[0]?.[Number(m[1])]?.type} ${ea?.[0]?.[Number(m[1])]?.id}]` : f; }).join('\n')}`);
+      }
       return;
     }
   }
