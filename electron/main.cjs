@@ -7,6 +7,7 @@ const { createTelnetHub } = require('./telnetServer.cjs');
 const { createGdbHub } = require('./gdbServer.cjs');
 const { createToolRunner } = require('./toolRunner.cjs');
 const { createRv32iCompiler } = require('./rv32iCompiler.cjs');
+const { createIslandWasmBuilder } = require('./islandWasm.cjs');
 const { createRv32iSources, findEditor, launchEditor } = require('./rv32iSources.cjs');
 const distHtml = path.join(__dirname, '../dist/index.html');
 const isDev = process.env.NODE_ENV === 'development' || (!app.isPackaged && !fs.existsSync(distHtml));
@@ -263,6 +264,19 @@ ipcMain.handle('lds-cc:compile', (e, req) =>
   fromAppFrame(e) ? compiler.compile(req) : { ok: false, error: { kind: 'bad-request', message: 'Not from the app page' }, log: '', diagnostics: [] },
 );
 ipcMain.handle('lds-cc:cancel', (e, runId) => (fromAppFrame(e) ? compiler.cancel(String(runId)) : false));
+
+// v5 compiled gate islands: an island's generated C built to WebAssembly (electron/islandWasm.cjs). The page sends a
+// hex key and the C text only; the same clang as above, ld.lld -flavor wasm, a cache in userData/island-wasm. In
+// development the repo's build/llvm/bin is searched first.
+const islandWasm = createIslandWasmBuilder({
+  cacheDir: path.join(app.getPath('userData'), 'island-wasm'),
+  readSettings,
+  resourcesPath: app.isPackaged ? process.resourcesPath : undefined,
+  searchDirs: app.isPackaged ? [] : [path.resolve(__dirname, '..', 'build', 'llvm', 'bin')],
+});
+ipcMain.handle('lds-island:build-wasm', (e, req) =>
+  fromAppFrame(e) ? islandWasm.build(req) : { ok: false, error: { kind: 'bad-request', message: 'Not from the app page' } },
+);
 
 // "Open in external editor" for the RV32I program (v2.0 step C-3c-4): see electron/rv32iSources.cjs. The page sends
 // file names and texts only; the working folder is this app's own, and the editor comes from the settings or the

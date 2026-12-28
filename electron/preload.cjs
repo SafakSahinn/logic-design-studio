@@ -87,6 +87,12 @@ contextBridge.exposeInMainWorld('ldsCc', {
   cancel: (runId) => ipcRenderer.invoke('lds-cc:cancel', String(runId)),
 });
 
+// v5 compiled gate islands: an island's C built to WebAssembly (src/simWorker/islandWasm.ts ->
+// electron/islandWasm.cjs). Only a key and the C text cross; every flag is the main process's.
+contextBridge.exposeInMainWorld('ldsIsland', {
+  buildWasm: (req) => ipcRenderer.invoke('lds-island:build-wasm', { key: String(req && req.key), source: String(req && req.source) }),
+});
+
 // "Open in external editor" for the RV32I program (v2.0 step C-3c-4): see src/tools/rv32iSources.ts and
 // electron/rv32iSources.cjs. Only file names and texts cross; the main process owns the working folder.
 const textFiles = (files) =>
