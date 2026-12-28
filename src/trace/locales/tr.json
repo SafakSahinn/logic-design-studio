@@ -17,6 +17,7 @@
     "restartTitle": "Kaydı temizler, başlatır ve RESET'e basar: program girişinden yeniden çalışır ve her komutu kaydedilir"
   },
   "summary": "{{instructions}} komut, {{traps}} tuzak, {{events}} zaman çizelgesi olayı",
+  "summaryNoTraps": "{{instructions}} komut, tuzak: bu işlemcide yok (tuzak birimi yok), {{events}} zaman çizelgesi olayı",
   "tabs": {
     "profile": "Profil",
     "traps": "Tuzaklar",
@@ -53,7 +54,8 @@
     "tval": "mtval",
     "empty": "Henüz tuzağa girilmedi",
     "dropped": "Sonraki {{count}} tuzak sayıldı ama saklanmadı",
-    "interrupt": "kesme"
+    "interrupt": "kesme",
+    "noUnit": "Bu işlemcide tuzak yok: tuzak birimi bulunmuyor. ECALL ve EBREAK onu durdurur, CSR'leri de yok (mtvec, mepc, mcause yok), bu yüzden hiçbir zaman tuzağa girmez; kayıtta eksik bir şey yok. RV32I + CSR / Kesmeler şablonunda tuzak birimi var, onun tuzakları burada listelenir."
   },
   "trace": {
     "empty": "Henüz komut kaydedilmedi",

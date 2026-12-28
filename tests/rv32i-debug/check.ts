@@ -13,7 +13,8 @@ import { deleteCustomSubcircuit, getSubcircuitDefinition, installMissingPresetSu
 import type { CircuitComponentInstance, CircuitWire } from '../../src/types/circuit';
 import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
 import { rv32iTemplate } from '../../src/presets/rv32i/template';
-import { rv32iPrivTemplate } from '../../src/presets/rv32i/privTemplate';
+import { RV32I_PRIV_LABELS, buildRv32iPrivTemplate, rv32iPrivTemplate } from '../../src/presets/rv32i/privTemplate';
+import { rv32iGatePrivTemplate } from '../../src/presets/rv32i/gatePrivTemplate';
 import { assemble } from '../../src/soc/asm/assembler';
 import { rv32imAssembler } from '../../src/soc/rv32im/assembler';
 import { isRv32iReset, rv32iImageFromElf, withRv32iImage, type Rv32iMemoryImage } from '../../src/rv32iProgram/load';
@@ -27,6 +28,7 @@ import { SymbolTable, listing } from '../../src/rv32iDebug/symbols';
 import { stepInstruction, watchPc, type BreakWatch } from '../../src/rv32iDebug/run';
 import { MAX_SAVED_BREAKPOINTS, parseBreakpoints, serializeBreakpoints } from '../../src/rv32iDebug/saved';
 import { TemplateProfiler, imemProgram } from '../../src/rv32iDebug/profile';
+import { findTrapProbes, listReader } from '../../src/rv32iDebug/traps';
 
 type C = CircuitComponentInstance;
 interface Compiler {
@@ -233,18 +235,19 @@ handler:
   // the profiler: the PC sampled after every run, as the canvas loop feeds it; an instruction counts once it ran
   const prof = new TemplateProfiler();
   prof.setMemory(start.components.find((c) => c.id === t.imem));
+  prof.setTrapUnit(findTrapProbes(start.components));
   prof.session.setProgram(imemProgram(asm.image.symbols));
   check('profile: not recording, nothing fed', (prof.feed(0), prof.session.instructions === 0 && !prof.running));
   prof.session.start();
   const pr = createClockRunner();
   pr.resume(start.components, start.wires, FAST);
-  prof.feed(probeWord(start.components, t.pc));
+  prof.feed(probeWord(start.components, t.pc), listReader(start.components));
   let levels = 0;
   while (levels < 400) {
     if (!pr.tick().levelChanged) continue;
     pr.run();
     levels++;
-    prof.feed(pr.outputWord(t.pc!.id, t.pc!.idx));
+    prof.feed(pr.outputWord(t.pc!.id, t.pc!.idx), pr);
   }
   const cycles = pr.outputWord(at.components.find((c) => c.id === t.cycles)!.id, 0);
   const rows = prof.session.flatProfile();
@@ -253,9 +256,178 @@ handler:
   check('profile: the handler ran its 4 instructions once', self('handler') === 4, JSON.stringify(rows.map((r) => [r.name, r.self])));
   check('profile: loop is the hottest', rows[0]?.name === 'loop' && self('loop') > 100);
   check('profile: the mret seen by the timeline', prof.session.timeline.events.some((e) => e.kind === 'mret'));
+  check('profile: the timer interrupt logged once, before the handler', prof.session.traps.length === 1 && prof.session.traps[0].cause === 0x80000007 && prof.session.trace.records(1000).find((x) => x.kind === 'trap')?.index === prof.session.traps[0].index, JSON.stringify(prof.session.traps));
   prof.session.stop();
   prof.feed(0x40);
   check('profile: stopped, nothing more', prof.session.instructions === cycles);
+}
+
+// ---- 1c2. traps in the profile: the privileged template's trap unit (TRAP; AFAULT with the ROM data port) gives the
+// profiler each exception and interrupt with the shape Rv32imCore reports them in; the plain template has none ----
+{
+  const words = (src: string) => {
+    const asm = assemble(src, rv32imAssembler);
+    if (!asm.ok || !asm.image) throw new Error('traps: assembly failed');
+    const rom = new Uint8Array(RV32I_ROM_BYTES);
+    for (const ch of asm.image.chunks) rom.set(ch.data, ch.address);
+    const n = asm.image.chunks.reduce((m, ch) => Math.max(m, ch.address + ch.data.length), 0) >>> 2;
+    return { image: asm.image, rom, words: Array.from({ length: n + 1 }, (_, i) => (rom[4 * i] | (rom[4 * i + 1] << 8) | (rom[4 * i + 2] << 16) | (rom[4 * i + 3] << 24)) >>> 0) };
+  };
+  const sym = (image: { symbols: { name: string; address: number }[] }, name: string) => image.symbols.find((x) => x.name === name)!.address >>> 0;
+  /** Profiles `levels` clock levels as the canvas loop does; `between(level)` may change the circuit before a level */
+  const profileRun = (
+    components: C[],
+    wires: CircuitWire[],
+    symbols: Parameters<typeof imemProgram>[0],
+    levels: number,
+    between?: (level: number, r: ClockRunner) => void,
+    made?: (prof: TemplateProfiler, pc: { id: string; idx: number }) => void,
+  ) => {
+    const start = reset(components, wires);
+    const t = findDebugTarget(start.components);
+    const prof = new TemplateProfiler();
+    prof.setMemory(start.components.find((c) => c.id === t.imem));
+    prof.setTrapUnit(findTrapProbes(start.components));
+    prof.session.setProgram(imemProgram(symbols));
+    prof.session.start();
+    made?.(prof, t.pc!);
+    const r = createClockRunner();
+    r.resume(start.components, start.wires, FAST);
+    prof.feed(probeWord(start.components, t.pc), listReader(start.components));
+    for (let n = 0; n < levels; ) {
+      between?.(n, r);
+      if (!r.tick().levelChanged) continue;
+      r.run();
+      n++;
+      prof.feed(r.outputWord(t.pc!.id, t.pc!.idx), r);
+    }
+    return { prof, cycles: r.outputWord(t.cycles!, 0)!, t };
+  };
+
+  // the plain template cannot trap: no trap unit
+  const plainStart = reset(t0.components, t0.wires).components;
+  const plainProf = new TemplateProfiler();
+  plainProf.setTrapUnit(findTrapProbes(plainStart));
+  check('traps: the plain template has no trap unit', findTrapProbes(plainStart) === null && !plainProf.trapUnit);
+
+  // exceptions with a handler: ECALL (11), EBREAK (3), an illegal word (2); the handler steps past them (mepc + 4)
+  const exc = words(`
+_start:
+  la t0, handler
+  csrw mtvec, t0
+e1:
+  ecall
+e2:
+  ebreak
+e3:
+  .word 0
+  li a0, 0
+loop:
+  addi a0, a0, 1
+  j loop
+handler:
+  csrr t1, mepc
+  addi t1, t1, 4
+  csrw mepc, t1
+  mret
+`);
+  const want = [
+    [11, sym(exc.image, 'e1')],
+    [3, sym(exc.image, 'e2')],
+    [2, sym(exc.image, 'e3')],
+  ];
+  // the core's own report: the traps and the instructions retired before each
+  const bus = new RefBus(exc.rom, new Uint8Array(RV32I_RAM_BYTES));
+  const core = new Rv32imCore(bus);
+  const coreTraps: { cause: number; epc: number; index: number }[] = [];
+  let coreN = 0;
+  core.observer = { instruction: () => void coreN++, trap: (cause, epc) => void coreTraps.push({ cause, epc, index: coreN }) };
+  core.toggleRun();
+  for (let i = 0; i < 60; i++) core.tick();
+  for (const [name, tc] of [
+    ['priv', rv32iPrivTemplate(exc.words, [])],
+    ['gate priv', rv32iGatePrivTemplate(exc.words, [])],
+  ] as const) {
+    tc.subcircuits.forEach(registerSubcircuit);
+    const { prof, cycles } = profileRun(tc.components, tc.wires, exc.image.symbols, 120);
+    const s = prof.session;
+    const got = s.traps.map((x) => [x.cause, x.epc]);
+    check(`traps (${name}): the trap unit is found`, prof.trapUnit);
+    check(`traps (${name}): ECALL, EBREAK and the illegal word logged with cause and epc`, JSON.stringify(got) === JSON.stringify(want), `${JSON.stringify(got)} want ${JSON.stringify(want)}`);
+    check(`traps (${name}): as the core reports them (cause, epc, instructions before)`, JSON.stringify(s.traps.map((x) => ({ cause: x.cause, epc: x.epc, index: x.index }))) === JSON.stringify(coreTraps), `${JSON.stringify(s.traps)} vs core ${JSON.stringify(coreTraps)}`);
+    check(`traps (${name}): mtval reads 0`, s.traps.every((x) => x.tval === 0));
+    check(`traps (${name}): a trapping instruction is not counted, its cycle is (instructions + traps = CYCLES)`, s.instructions + s.traps.length === cycles && s.profile.countAt(sym(exc.image, 'e1')) === 0, `${s.instructions} + ${s.traps.length} vs ${cycles}`);
+    check(`traps (${name}): the handler ran once per trap`, s.profile.countAt(sym(exc.image, 'handler')) === 3);
+    check(`traps (${name}): the trace and the timeline have them`, s.trace.records(1000).filter((x) => x.kind === 'trap').length === 3 && s.timeline.events.filter((e) => e.kind === 'trap').length === 3);
+  }
+
+  // the ROM data port: a store into the ROM is a store access fault (7), from AFAULT
+  const sf = words(`
+_start:
+  la t0, handler
+  csrw mtvec, t0
+s1:
+  sw zero, 0(zero)
+loop:
+  j loop
+handler:
+  csrr t1, mepc
+  addi t1, t1, 4
+  csrw mepc, t1
+  mret
+`);
+  const romPort = buildRv32iPrivTemplate(sf.words, [], undefined, { romDataPort: true });
+  romPort.subcircuits.forEach(registerSubcircuit);
+  {
+    const { prof } = profileRun(romPort.components, romPort.wires, sf.image.symbols, 40);
+    const got = prof.session.traps.map((x) => [x.cause, x.epc]);
+    check('traps (ROM data port): the store into the ROM logged as a store access fault', JSON.stringify(got) === JSON.stringify([[7, sym(sf.image, 's1')]]), JSON.stringify(got));
+  }
+
+  // an external interrupt (the IRQ switch) entered at a rising edge and between the edges (the switch flipped while
+  // the clock is high): logged once with its cause and the interrupted instruction, which runs once (after MRET)
+  const irq = words(`
+_start:
+  la t0, handler
+  csrw mtvec, t0
+  li t1, 0x800
+  csrw mie, t1
+  csrsi mstatus, 8
+loop:
+  addi a0, a0, 1
+  j loop
+handler:
+  addi a1, a1, 1
+  csrw mie, zero
+  mret
+`);
+  const pt = rv32iPrivTemplate(irq.words, []);
+  pt.subcircuits.forEach(registerSubcircuit);
+  // (the canvas loop samples the list each batch goes on from: `sampled`; else only the falling edge's run shows a
+  // flip made while the clock is high)
+  for (const [at, sampled] of [[40, true], [41, true], [41, false]] as const) {
+    let prof: TemplateProfiler | null = null;
+    let pcProbe: { id: string; idx: number } | null = null;
+    const flip = (n: number, r: ClockRunner) => {
+      if (n !== at) return;
+      const sw = r.hand().components.find((c) => c.label === RV32I_PRIV_LABELS.irq)!;
+      if (sw.state.on) return;
+      r.setStates([{ id: sw.id, keys: [{ key: 'on', was: sw.state.on, to: true, force: true }] }]);
+      r.run();
+      if (sampled && prof && pcProbe) prof.feed(r.outputWord(pcProbe.id, pcProbe.idx), r);
+    };
+    const res = profileRun(pt.components, pt.wires, irq.image.symbols, 120, flip, (p, pc) => {
+      prof = p;
+      pcProbe = pc;
+    });
+    const { cycles } = res;
+    const s = res.prof.session;
+    const loop = sym(irq.image, 'loop');
+    const level = `${at % 2 ? 'while the clock is high' : 'while the clock is low'}${sampled ? ', the list sampled' : ''}`;
+    check(`traps (IRQ ${level}): one machine external interrupt, epc in the loop`, s.traps.length === 1 && s.traps[0].cause === 0x8000000b && (s.traps[0].epc === loop || s.traps[0].epc === loop + 4), JSON.stringify(s.traps));
+    check(`traps (IRQ ${level}): interrupts take no cycle of their own (instructions = CYCLES)`, s.instructions === cycles, `${s.instructions} vs ${cycles}`);
+    check(`traps (IRQ ${level}): the handler ran its 3 instructions once`, s.profile.countAt(sym(irq.image, 'handler')) === 1 && s.profile.countAt(sym(irq.image, 'handler') + 8) === 1);
+  }
 }
 
 // ---- 1d. a fresh runner on handed-out lists: before its first run its PC is the lists' PC (on the compiled kernel

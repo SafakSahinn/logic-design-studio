@@ -59,7 +59,7 @@ const roleOf = (c: C): string | undefined => c.state.debugRole as string | undef
  * library lost from storage, an IC not installed yet) the part's own output pins do, which carry the port names in
  * the same order
  */
-function icOutput(c: C, name: string): number {
+export function icOutput(c: C, name: string): number {
   if (c.type !== 'subcircuit') return -1;
   const def = getSubcircuitDefinition(c.state.subcircuitId as string);
   if (def) return def.ports.filter((p) => p.type === 'output').findIndex((p) => p.name.toUpperCase() === name);
