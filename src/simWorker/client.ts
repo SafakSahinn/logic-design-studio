@@ -9,7 +9,8 @@
 // One worker serves every run (its bundle and compiled code load once); a session is one run of the clock.
 import { diffLists, applyLists, type CircuitLists } from './delta';
 import { geometryOnly } from './geometry';
-import { phasesAfter, type ClockLagEntry, type FromWorker, type ToWorker } from './protocol';
+import { phasesAfter, type ClockLagEntry, type FromWorker, type IslandWasmFromWorker, type ToWorker } from './protocol';
+import { islandWasmOnPage, offerIslandWasm } from './islandWasm';
 import type { SimulationOptions } from '../utils/circuitEngine';
 import type { CircuitComponentInstance, CustomSubcircuit } from '../types/circuit';
 import { inboxCopy, onInbox } from '../terminal/inbox';
@@ -35,8 +36,14 @@ const listeners = new Set<(m: FromWorker) => void>();
 function workerOf(): Worker {
   if (!worker) {
     worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'lds-sim' });
-    worker.onmessage = (e: MessageEvent<FromWorker>) => listeners.forEach((l) => l(e.data));
+    const w = worker;
+    w.onmessage = (e: MessageEvent<FromWorker | IslandWasmFromWorker>) => {
+      const m = e.data;
+      if (islandWasmOnPage(w, m)) return;
+      listeners.forEach((l) => l(m));
+    };
     worker.onerror = (e) => listeners.forEach((l) => l({ type: 'error', epoch: -1, message: e.message || 'worker failed to load' }));
+    offerIslandWasm(w);
   }
   return worker;
 }
