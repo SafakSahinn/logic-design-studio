@@ -276,11 +276,11 @@ in the simulation worker. On the page the machine and the circuit share one thre
   sets the port's drive and the PLIC sources at once; a change wakes a runner asleep in WFI (`OsRunner.wake`), so the
   interrupt is taken at the start of the next batch, well within one slice;
 - outputs: a store that changes the port's outputs (`SifiveGpio.onOutputs`) asks the canvas for one more simulation
-  (`requestSimulation`, at most one queued), which reads the outputs back; the part is `volatile`, so the canvas
-  simulates it every frame as well. The circuit sees the outputs of the last store before the simulation, so a
-  pin the program toggles faster than the frame rate shows its latest value, not every edge.
+  (`requestSimulation`, at most one queued, on the page's zero delay), which reads the outputs back; the part is
+  `volatile`, so the canvas simulates it every frame as well. While GPIO out is wired the machine waits for that
+  simulation before it runs on (pin sync, below), so the circuit sees every level the program drives.
 - with no pins connected nothing is added to the run loop (the port is only a slave on the bus): `speed.c` stays at
-  the same MIPS (`test:os-machine`).
+  the same MIPS (`test:os-machine`); with GPIO in / IRQ wired but GPIO out open the run does not wait either.
 
 **With the simulation worker** (Preferences > Performance, track Q; `src/parts/osMachine/pinLink.ts`). The machines
 stay on the page (section 5); the worker runs the circuit around them on its kernel copy, which has no machine. The two
@@ -303,7 +303,10 @@ meet through the link:
   may have reached the worker after the last snapshot the page showed (a final on a base whose insides were of their
   time carries no parts).
 
-The latency both ways is one snapshot (at most a frame), as on the page. Before track Q the part had no kernel hook:
+With pin sync (below) a machine waits after a change of its outputs until a snapshot names the post that carried them
+(`osSeq`): the client counts its `osPins` posts (`osPinsSeq`), the worker keeps the last one it took and names it in
+its next snapshot, which goes even when the circuit did not change. Inputs reach the machine one snapshot late (at most
+a frame). Before track Q the part had no kernel hook:
 fast mode left the whole circuit on the engine and the worker refused it. Measured with
 `node tests/sim-worker/osMachine.mjs blocks` (the RV32I Game Console running Blocks next to an OS machine,
 2 s each, three rounds alternating before and after on a loaded machine, so read them as relative): at 63c039f the
@@ -311,6 +314,47 @@ page's clock runner ran it at 0.03 kHz (on the engine) with the pins open or wir
 17 kHz on the page and 16 kHz in the worker, open or wired, the same as the circuit without the machine (17 / 15.5
 kHz). The test checks the worker does not refuse and the runner stays on the kernel. `tests/os-gpio/gui.mjs` checks
 the same in the app (the Brick Game device with and without a machine beside it, the worker on).
+
+**Latency (pin sync).** On a real SoC a store to the GPIO block reaches the pad within a few core cycles, and a pin's
+new level shows in `input_val` after the input synchroniser's two flip-flops (SiFive GPIO0 on the FE310); the PLIC
+latches a level-high source in its gateway at once. So a program sees the circuit's answer to its own output within a
+load or two, and the circuit sees every edge the program makes. The machine here runs free, in slices of up to 15 ms
+(section 5), and until this change met the circuit only between slices:
+
+| Measured headless (`test:os-gpio` part 11, `tests/os-gpio/latency.ts`; GPIO out 0 wired back to GPIO in 0, instruction timebase) | before | after |
+| --- | --- | --- |
+| 400 toggles of GPIO out 0 as fast as the program can: edges the circuit sees (normal, fast, worker) | 0 (one slice made them all; the circuit saw the last level) | 400 |
+| store to the simulation that shows it | up to a slice (about 300 000 instructions at 20 MIPS) | 1 instruction |
+| toggle, then poll `input_val` until the loopback follows: loads a trip (normal, fast, worker) | about 90 000 (one trip a slice) | 1.0 |
+
+How (`OsRunner.pinSync`, `OsMachine.yieldOnPins`): while the part's GPIO out is wired (as the last simulation of the
+part on the page found it: `SimContext.isConnected`, `KernelIo.outConnected` on the kernel), a change of the port's
+outputs stops the core right after the store (as the exit register does; the batch returns and `pinsYielded()` says
+why), the slice ends and the run holds until the runtime says the circuit has taken the new levels
+(`OsRunner.pinsTaken`): on the page the part's next simulation, on the engine or the kernel (`pinsTakenOnPage`), whose
+settled answer on GPIO in and IRQ0-7 the machine then has; during a worker run the first snapshot that names the post
+(above). Nothing calls it (no canvas, a hidden page whose worker paused): the run goes on after `PIN_WAIT_MS` (50 ms).
+The program cannot tell: on the instruction timebase the wait takes no instructions and no MTIME; on a real-time
+timebase MTIME follows the host's clock through it, as real time passes for the circuit too.
+
+The cost is one simulation of the circuit (on the page) or one snapshot round (worker) per change of the outputs:
+headless with a one-part circuit about 0.1 ms on the page and 1 ms through the worker thread (which acks at once); in
+the app a page simulation includes the canvas's render, and the worker's snapshots go at most a frame apart while one
+is in flight, so a program that bit-bangs GPIO out runs at a few hundred to a few thousand edges a second instead of
+millions. That is the price of showing every edge; a program that changes its outputs on a timer (the preset's
+running light, Linux's gpioset) does not notice it. `speed.c` (no pins) stays at the same MIPS.
+
+What is still not as on the hardware:
+
+- the machine and the circuit share no time axis: the circuit's clock (the clock runner's rate) and the machine's
+  instructions or MTIME run side by side, so how many circuit clock ticks pass between two stores depends on the
+  host, not on the program; a circuit that must see an exact number of instructions between edges needs the
+  instruction timebase and its own clock driven from GPIO out;
+- `input_val` takes a new level at once, not two cycles later (within the 2-load bound the test checks);
+- through the simulation worker the page sees the circuit's levels only in snapshots: a pulse on GPIO in or IRQ0-7
+  that rises and falls between two snapshots (shorter than about a frame) never reaches the machine, where on the page
+  every evaluation of the part latches its edge (`*_ip`, the PLIC's gateway). Carrying the worker's input edges in its
+  snapshots is the fix this leaves open.
 
 **Files saved before the pins.** A part saved before track O (main b267a9e and older) has no pins; its file opens
 through the old-file converter (`src/utils/legacyOsMachine.ts`, from `upgradeLegacyCircuit`: the page's file open,
@@ -361,5 +405,5 @@ the timebase (CYCLES reads MTIME on the OS machine).
 
 Tests: `npm run test:os-gpio` (the port's registers, the IRQ path on T and V, the device tree, a C program on both
 profiles, the WFI wake, the preset run through its circuit, a machine saved before the pins opened and run, the two RTOS
-samples on the preset, and the preset with a clock run by the simulation worker in a worker thread while the machine
-runs on the main thread).
+samples on the preset, the preset with a clock run by the simulation worker in a worker thread while the machine
+runs on the main thread, and the latency bounds above).
