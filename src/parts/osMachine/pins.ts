@@ -9,6 +9,8 @@
 // Fast mode runs the part on the compiled kernel (compileOsMachine: the same as simulate), so a circuit with it stays
 // on the kernel, on the page and in the simulation worker. The worker has no machine: it drives GPIO out from the
 // copy the page posts, and the page gives the machine the inputs each snapshot shows (pinLink.ts).
+// Each simulation of the part on the page also tells the runtime the circuit has taken GPIO out as it is (pin sync,
+// runtime.ts pinsTakenOnPage): a machine waiting for that after a change of its outputs goes on.
 import type { CircuitComponentInstance, PinDefinition } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
 import { readBit, type KernelIo, type KernelPart, type KernelValues } from '../../kernel/types';
@@ -16,7 +18,7 @@ import type { SimContext } from '../registry';
 import { BODY_HEIGHT, GPIO_IN_PIN, GPIO_IN_X, GPIO_OUT_X, IRQ_DX, IRQ_PIN0, IRQ_PINS, IRQ_X0 } from './model';
 import { GPIO_BITS, applyPins, applyPinsOf, gpioInputs } from './inputs';
 import { mirroredOut } from './pinLink';
-import { peekMachine, type MachineRuntime } from './runtime';
+import { peekMachine, pinsTakenOnPage, type MachineRuntime } from './runtime';
 
 /** The pins of a new part: GPIO in, IRQ0..IRQ7 (inputs, in that order), GPIO out */
 export const OS_MACHINE_INPUTS: PinDefinition[] = [
@@ -60,6 +62,7 @@ export function simulateOsMachine(comp: CircuitComponentInstance, ctx: SimContex
     applyPins(rt, gpio, irq);
   }
   if (comp.outputs.length > 0) ctx.setBitsOut(0, gpioOutBits(gpioOutOf(rt, comp.id)));
+  if (rt) pinsTakenOnPage(rt, comp.outputs.length > 0 && ctx.isConnected(comp.outputs[0].id));
 }
 
 /**
@@ -78,6 +81,7 @@ export function compileOsMachine(comp: CircuitComponentInstance, k: KernelValues
     irqNets.push(net);
   }
   const slot = comp.outputs.length > 0 ? io.outSlot[0] : -1;
+  const wired = slot >= 0 && io.outConnected[0];
   return {
     eval() {
       const rt = peekMachine(id);
@@ -94,6 +98,7 @@ export function compileOsMachine(comp: CircuitComponentInstance, k: KernelValues
         const enable = out ? out.enable | 0 : 0;
         k.out(slot, enable, (out ? out.value | 0 : 0) & enable, ~enable, 0);
       }
+      if (rt) pinsTakenOnPage(rt, wired);
       return false;
     },
   };
