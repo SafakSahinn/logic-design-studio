@@ -53,6 +53,13 @@ for (const lng of ['en', 'tr'] as const) {
   check(html[2].includes(cause) && html[2].includes('0x80000007'), `${lng}: trap tab shows the cause`, cause);
   check(html[3].includes('&lt;work&gt;:') && /li\s+a0, 10/.test(html[3]), `${lng}: trace tab shows the instructions`);
   check(html[0].includes('data-trace="stop"') && html[0].includes(i18n.getFixedT(lng, TRACE_NAMESPACE)('stop')), `${lng}: dialog shows the recording state`);
+  // a processor without a trap unit (the plain RV32I template): the window says it cannot trap, it counts no "0 traps"
+  const tt = i18n.getFixedT(lng, TRACE_NAMESPACE);
+  const none = [wrap(<TraceDialog session={session} program={program} name="CPU" dark={false} trapUnit={false} onClose={() => {}} />), wrap(<TrapTable session={session} dark={false} trapUnit={false} />)];
+  const noUnitSummary = tt('summaryNoTraps', { instructions: '2', events: 1 });
+  check(none[0].includes(noUnitSummary) && !none[0].includes(tt('summary', { instructions: '2', traps: 1, events: 1 })), `${lng}: no trap unit: the summary says traps are not available`, noUnitSummary);
+  check(none[1].includes('data-trace="no-trap-unit"') && none[1].includes(tt('traps.noUnit').slice(0, 30)) && !none[1].includes('data-trace="traps"'), `${lng}: no trap unit: the trap tab explains why`);
+  check(html[0].includes(tt('summary', { instructions: '2', traps: 1, events: 1 })), `${lng}: with a trap unit the summary counts the traps`);
 }
 session.stop();
 check(observer === null && !session.running, 'stop clears the observer');

@@ -55,6 +55,11 @@ export interface TraceDialogProps {
   halted?: boolean;
   /** Restarts the program from its entry (RESET), the clock running */
   onRestart?(): void;
+  /**
+   * The processor has a trap unit (default true). A processor without one (the plain RV32I template: ECALL / EBREAK
+   * halt it) cannot take a trap: the window says so instead of counting none.
+   */
+  trapUnit?: boolean;
   onClose(): void;
 }
 
@@ -77,6 +82,7 @@ export function TraceDialog(props: TraceDialogProps): ReactNode {
   };
   const btn = `inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${c.btn}`;
   const running = session.running;
+  const trapUnit = props.trapUnit ?? true;
   const events = session.timeline.events.length;
 
   const footer = (
@@ -127,7 +133,9 @@ export function TraceDialog(props: TraceDialogProps): ReactNode {
             {running ? `● ${t('recording')}` : t('stopped')}
           </span>
           <span {...tag('summary')} className={`text-[11px] ${c.sub}`}>
-            {t('summary', { instructions: session.instructions.toLocaleString(), traps: session.traps.length + session.trapsDropped, events })}
+            {trapUnit
+              ? t('summary', { instructions: session.instructions.toLocaleString(), traps: session.traps.length + session.trapsDropped, events })
+              : t('summaryNoTraps', { instructions: session.instructions.toLocaleString(), events })}
           </span>
           <div className="flex-1" />
           {(['profile', 'traps', 'trace'] as const).map((k) => (
@@ -156,7 +164,7 @@ export function TraceDialog(props: TraceDialogProps): ReactNode {
         )}
         <div className="flex-1 min-h-0 overflow-auto text-xs">
           {tab === 'profile' && <ProfileTable session={session} dark={dark} />}
-          {tab === 'traps' && <TrapTable session={session} dark={dark} />}
+          {tab === 'traps' && <TrapTable session={session} dark={dark} trapUnit={trapUnit} />}
           {tab === 'trace' && <TraceLines session={session} dark={dark} />}
         </div>
         <div className={`px-4 py-2 border-t flex flex-wrap items-center gap-2 ${c.head}`}>{footer}</div>
@@ -223,9 +231,16 @@ export function ProfileTable({ session, dark }: { session: TraceSession; dark: b
   );
 }
 
-export function TrapTable({ session, dark }: { session: TraceSession; dark: boolean }): ReactNode {
+export function TrapTable({ session, dark, trapUnit = true }: { session: TraceSession; dark: boolean; trapUnit?: boolean }): ReactNode {
   const { t } = useTranslation(TRACE_NAMESPACE);
   const c = colors(dark);
+  if (!trapUnit) {
+    return (
+      <div {...tag('no-trap-unit')} className={`p-4 ${c.sub}`}>
+        {t('traps.noUnit')}
+      </div>
+    );
+  }
   const traps = session.traps;
   if (traps.length === 0) return <div className={`p-4 ${c.sub}`}>{t('traps.empty')}</div>;
   return (

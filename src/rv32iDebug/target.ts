@@ -55,7 +55,7 @@ export function registerOf(name: string | undefined): number {
 const roleOf = (c: C): string | undefined => c.state.debugRole as string | undefined;
 
 /** Index of the output port named `name` of an IC, else -1 */
-function icOutput(c: C, name: string): number {
+export function icOutput(c: C, name: string): number {
   const def = c.type === 'subcircuit' ? getSubcircuitDefinition(c.state.subcircuitId as string) : undefined;
   if (!def) return -1;
   return def.ports.filter((p) => p.type === 'output').findIndex((p) => p.name.toUpperCase() === name);
