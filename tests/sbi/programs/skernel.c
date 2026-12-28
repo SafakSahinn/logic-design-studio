@@ -53,8 +53,15 @@ static void putc_(char c) { sbi(EXT_DBCN, 2, (unsigned char)c, 0, 0); }
 static void puts_(const char *s) {
   unsigned long n = 0;
   while (s[n]) n++;
-  /* the kernel runs at physical addresses (identity mapped once paging is on): DBCN takes them as they are */
-  sbi(EXT_DBCN, 0, n, (unsigned long)s, 0);
+  /* the kernel runs at physical addresses (identity mapped once paging is on): DBCN takes them as they are. A write
+   * may take fewer bytes than asked (the console's transmitter is full): call again for the rest, as Linux does */
+  while (n) {
+    struct sbiret r = sbi(EXT_DBCN, 0, n, (unsigned long)s, 0);
+    long done = r.error ? -1 : r.value;
+    if (done < 0) break;
+    s += done;
+    n -= (unsigned long)done;
+  }
 }
 
 static void puthex(uint32_t v) {

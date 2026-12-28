@@ -7,6 +7,10 @@
 //
 // Timebase: 0 = instruction cycles (MTIME + 1 per instruction, the core counts, as profile T on the template: a run is
 // deterministic), otherwise a rate in Hz: the owner sets MTIME from real time (setRealTime) between batches.
+// Devices with time of their own (profile V's 16550) run on now() = MTIME over its rate (the profile's idleHz on the
+// instruction timebase): run(n) polls them before and after the batch and, on the instruction timebase, ends the
+// batch at their next interrupt event; a WFI sleep ends there too (timerDeadline); when the core stops the board runs
+// on until they are done (settle: the console's last character reaches the terminal).
 // The core: RV32IM on profile T; RV32IMA (M-mode with the A extension) on profile V's bare mode.
 //
 // Linux mode (v4 phase E, track E1; profile V only): the core is RV32IMA with M, S and U modes (RV32IMA_SU), the
@@ -55,6 +59,8 @@ export interface OsBootConfig {
 }
 
 const PAGE = 4096;
+/** MTIME's nominal rate on the instruction timebase for a profile without idleHz (profile T): QEMU virt's 10 MHz */
+const INSTRUCTION_TIMEBASE_HZ = 10_000_000;
 const roundUp = (n: number) => Math.ceil(n / PAGE) * PAGE;
 const clampSize = (n: number | undefined, min: number, max: number, fallback: number) =>
   roundUp(Math.min(max, Math.max(min, Number.isFinite(n) ? Math.trunc(n as number) : fallback)));
@@ -99,6 +105,10 @@ export class OsMachine implements OsMachineContext {
   /** Where the last boot put the device tree and the initramfs (Linux mode with a payload), else null */
   bootLayout: LinuxBootLayout | null = null;
   private readonly consoleIn: (() => number) | null;
+  private readonly consoleOut: ((byte: number) => boolean) | null;
+  private readonly consoleInit: (() => void) | null;
+  private readonly nextEvent: (() => number | null) | null;
+  private readonly settleTime: (() => number | null) | null;
   /** Devices with an interrupt line */
   private readonly irqDevices: readonly OsDevice[];
   private readonly devBase: Uint32Array;
@@ -137,6 +147,10 @@ export class OsMachine implements OsMachineContext {
     this.plic = map.plic;
     this.poll = map.poll ?? null;
     this.consoleIn = map.consoleIn ?? null;
+    this.consoleOut = map.consoleOut ?? null;
+    this.consoleInit = map.consoleInit ?? null;
+    this.nextEvent = map.nextEvent ?? null;
+    this.settleTime = map.settleTime ?? null;
     this.devices = map.devices;
     this.gpio = map.gpio ?? null;
     if (this.gpio) this.gpio.onOutputs = () => this.onPinsChange?.();
@@ -157,7 +171,7 @@ export class OsMachine implements OsMachineContext {
           core: this.core,
           timer: this.timer,
           transact: (t) => this.transact(t),
-          output: (b) => this.output(b),
+          putc: (b) => this.consolePutc(b),
           getc: () => this.consoleGetc(),
           exit: (code) => this.exit(code),
           reboot: () => this.reboot(),
@@ -309,14 +323,41 @@ export class OsMachine implements OsMachineContext {
     this.core.runState = 'stopped';
   }
 
-  /** The SBI console's input: a byte the profile's console device has received (the oldest), else a typed one */
+  now(): number {
+    return this.timer.mtime / this.tickHz;
+  }
+
+  /** MTIME's rate: the real-time timebase, else the profile's nominal rate for instruction cycles */
+  get tickHz(): number {
+    return this.timebase || this.profile.idleHz || INSTRUCTION_TIMEBASE_HZ;
+  }
+
+  /**
+   * The SBI console's input: a byte the profile's console device has received (the oldest; typed bytes reach it over
+   * its line), else, without such a device, a typed one
+   */
   private consoleGetc(): number {
-    const d = this.consoleIn?.() ?? -1;
-    if (d >= 0) {
-      this.updateIrqs();
-      return d;
+    if (!this.consoleIn) return this.takeInput();
+    const d = this.consoleIn();
+    if (d >= 0) this.updateIrqs();
+    return d;
+  }
+
+  /** The SBI console's output: into the console device's transmitter (false: no room yet), else to the terminal */
+  private consolePutc(byte: number): boolean {
+    if (!this.consoleOut) {
+      this.output(byte);
+      return true;
     }
-    return this.takeInput();
+    const ok = this.consoleOut(byte);
+    this.updateIrqs();
+    return ok;
+  }
+
+  /** MTIME of the devices' next event (nextEvent), null for none */
+  private get deviceDeadline(): number | null {
+    const at = this.nextEvent?.() ?? null;
+    return at === null ? null : Math.ceil(at * this.tickHz);
   }
 
   /** Bytes typed into the console (oldest dropped past the input limit) */
@@ -441,7 +482,10 @@ export class OsMachine implements OsMachineContext {
     this.input = [];
     this.inputHead = 0;
     this.core.reset();
-    if (this.sbi && this.bootLayout) this.sbi.boot(this.core.pc, this.bootLayout.dtbAddress);
+    if (this.sbi && this.bootLayout) {
+      this.consoleInit?.();
+      this.sbi.boot(this.core.pc, this.bootLayout.dtbAddress);
+    }
     // the PLIC's reset dropped the lines: the IRQ inputs are still where the circuit holds them
     for (let i = 0; i < LDS_EXT_IRQS; i++) if ((this.irqInputs >>> i) & 1) this.plic.setSource(LDS_EXT_IRQ_BASE + i, true);
     this.irqLevels.fill(false);
@@ -452,8 +496,16 @@ export class OsMachine implements OsMachineContext {
 
   /** Executes up to `n` instructions (the core must be running: core.toggleRun) */
   run(n: number): RunResult {
+    // the devices catch up first: an interrupt that came due while the machine slept is raised before the core runs
+    this.poll?.(0);
+    if (this.timebase === 0 && this.nextEvent) {
+      // the instruction timebase: the batch ends at the devices' next event, so its interrupt comes on time
+      const d = this.deviceDeadline;
+      if (d !== null) n = Math.max(1, Math.min(n, d - this.timer.mtime));
+    }
     const r = this.core.run(n);
     this.poll?.(r.executed);
+    if (!this.rebootPending && this.core.runState === 'stopped') this.settle();
     if (this.rebootPending) {
       // a reboot keeps the program and the typed input that has not been read yet, and runs on
       const input = this.input.slice(this.inputHead);
@@ -467,15 +519,36 @@ export class OsMachine implements OsMachineContext {
     return r;
   }
 
+  /**
+   * The core stopped, the board did not: MTIME runs on until the devices are done (the console UART sends what its
+   * transmitter still holds, so a program's last line reaches the terminal after it ends)
+   */
+  private settle(): void {
+    const at = this.settleTime?.() ?? null;
+    if (at === null) return;
+    const ticks = Math.ceil(at * this.tickHz);
+    if (ticks > this.timer.mtime) this.timer.setTime(ticks);
+    this.poll?.(0);
+  }
+
   /** Real-time timebase: MTIME becomes `ticks` (never backwards) */
   setRealTime(ticks: number): void {
     if (ticks > this.timer.mtime) this.timer.setTime(ticks);
   }
 
-  /** MTIMECMP when one is set (below all ones), else null */
+  /**
+   * The MTIME a WFI sleep ends at, null for none: the earliest of MTIMECMP (when set below all ones), a device's next
+   * interrupt event and the moment the devices are done (the console's last character out, so it reaches the screen)
+   */
   get timerDeadline(): number | null {
     const cmp = this.timer.mtimecmp;
-    if (cmp >= 2 ** 64 - 1) return null;
-    return cmp;
+    let d = cmp >= 2 ** 64 - 1 ? Infinity : cmp;
+    const next = this.deviceDeadline;
+    if (next !== null) d = Math.min(d, next);
+    const settle = this.settleTime?.() ?? null;
+    if (settle !== null) d = Math.min(d, Math.ceil(settle * this.tickHz));
+    if (d === Infinity) return null;
+    // a device deadline is in the future (poll caught up); a tick ahead at least, so a sleep always moves on
+    return d === cmp ? d : Math.max(d, this.timer.mtime + 1);
   }
 }

@@ -2,24 +2,33 @@
 // no ROM, RAM at 0x8000_0000 (the machine's own flat RAM, so buildProfileV runs with `ram: false`), the test finisher
 // at 0x0010_0000, the goldfish RTC at 0x0010_1000 on PLIC source 11 (the host's clock), the CLINT at 0x0200_0000, the
 // PLIC at 0x0C00_0000 and the 16550A UART at 0x1000_0000 on PLIC source 10, all made by src/soc/profileV's
-// buildProfileV. The UART is the machine's console: what the program transmits goes to the terminal, typed bytes
-// move into its receiver while it has room (so typing ahead never overruns it), and its character timeout counts
-// instructions. The finisher ends the program (pass: code 0, fail: its code) or reboots the machine. The core is
+// buildProfileV. The UART is the machine's console, timed on the machine's clock (MTIME over its rate): what the
+// program transmits reaches the terminal when the character is out on the line, and typed bytes travel the line one
+// character time each, with no flow control (a program that does not read in time overruns the receiver). In the
+// Linux mode the SBI sets the UART up at boot as OpenSBI does (115200 8N1, the device tree's current-speed, FIFOs on)
+// and writes its console through it. The finisher ends the program (pass: code 0, fail: its code) or reboots the machine. The core is
 // RV32IMA in both modes (bare: M-mode with the A extension; Linux: S and U modes too). On the instruction timebase a
 // long WFI sleep follows the host's clock at the board's 10 MHz (idleHz). The GPIO port (0xF000_2000, PLIC sources
 // 32..63) is the part's GPIO pins.
-import { buildProfileV, PROFILE_V_MAX_RAM, PROFILE_V_RAM_BASE, PROFILE_V_TIMEBASE_HZ } from '../profileV';
-import { UART_LCR_DLAB, UART_REG, type Uart16550 } from '../uart16550/uart16550';
-import type { OsMachineContext, OsProfile } from './device';
+import { buildProfileV, PROFILE_V_DEFAULT_CONFIG, PROFILE_V_MAX_RAM, PROFILE_V_RAM_BASE, PROFILE_V_TIMEBASE_HZ } from '../profileV';
+import { divisorFor, UART_LCR_DLAB, UART_LSR, UART_REG, type Uart16550 } from '../uart16550/uart16550';
+import type { OsProfile } from './device';
 
 const MB = 1024 * 1024;
 
-/** Moves typed bytes into the UART's receiver while it has room */
-function feed(ctx: OsMachineContext, uart: Uart16550): void {
-  while (uart.rxSpace > 0 && ctx.inputReady()) {
-    const b = ctx.takeInput();
-    if (b < 0 || !uart.receive(b)) break;
-  }
+/** OpenSBI's uart8250_init: interrupts off, the divisor for `baud`, 8N1, FIFOs on, no modem control, LSR / RBR read */
+function firmwareInit(uart: Uart16550, baud: number): void {
+  const d = divisorFor(uart.clockHz, baud);
+  uart.writeRegister(UART_REG.IER, 0);
+  uart.writeRegister(UART_REG.LCR, UART_LCR_DLAB);
+  uart.writeRegister(UART_REG.DLL, d & 0xff);
+  uart.writeRegister(UART_REG.DLM, (d >>> 8) & 0xff);
+  uart.writeRegister(UART_REG.LCR, 0x03);
+  uart.writeRegister(UART_REG.FCR, 0x01);
+  uart.writeRegister(UART_REG.MCR, 0);
+  uart.readRegister(UART_REG.LSR);
+  uart.readRegister(UART_REG.RBR);
+  uart.writeRegister(UART_REG.SCR, 0);
 }
 
 export const PROFILE_V: OsProfile = {
@@ -31,7 +40,10 @@ export const PROFILE_V: OsProfile = {
   build(ctx, timebase) {
     // bootargs, the ISA and the MMU type only matter to a device tree (the Linux mode makes its own: linuxBoot.ts)
     const v = buildProfileV('os', { ram: false, timebase, mmuType: '', isa: 'rv32ima' });
-    v.uart.host = { transmit: (byte) => ctx.output(byte) };
+    const uart = v.uart;
+    // the terminal at the line's far end: it shows what arrives and sends what is typed
+    uart.host = { transmit: (byte) => ctx.output(byte), rxReady: () => ctx.inputReady(), rxTake: () => ctx.takeInput() };
+    uart.setClock(() => ctx.now());
     v.finisher.onFinish = (e) => {
       if (e.kind === 'reset') ctx.reboot();
       else ctx.exit(e.code);
@@ -43,19 +55,25 @@ export const PROFILE_V: OsProfile = {
       devices: v.devices.flatMap((d) => (d.slave && d.kind !== 'ram' ? [d.slave] : [])),
       resetVector: PROFILE_V_RAM_BASE,
       gpio: v.gpio ?? undefined,
-      poll(executed) {
-        if (executed > 0) v.uart.advance(executed);
+      poll() {
+        uart.sync();
         // an armed RTC alarm whose time has come
         if (v.rtc.alarmPending) v.rtc.poll();
-        feed(ctx, v.uart);
       },
+      nextEvent: () => uart.nextEvent(),
+      settleTime: () => uart.txDoneAt,
       consoleIn() {
-        // the receiver's buffer, as OpenSBI's 8250 getc reads it (LSR.DR, then RBR), while the divisor latch is off
-        if (v.uart.rxCount === 0 || (v.uart.readRegister(UART_REG.LCR, true) & UART_LCR_DLAB) !== 0) return -1;
-        const b = v.uart.readRegister(UART_REG.RBR);
-        feed(ctx, v.uart);
-        return b;
+        // as OpenSBI's uart8250_getc: LSR.DR, then RBR (while the divisor latch is off)
+        if ((uart.readRegister(UART_REG.LCR, true) & UART_LCR_DLAB) !== 0 || !(uart.readRegister(UART_REG.LSR, true) & UART_LSR.DR)) return -1;
+        return uart.readRegister(UART_REG.RBR);
       },
+      consoleOut(byte) {
+        // as OpenSBI's uart8250_putc: wait for LSR.THRE, then THR
+        if ((uart.readRegister(UART_REG.LCR, true) & UART_LCR_DLAB) !== 0 || !(uart.readRegister(UART_REG.LSR, true) & UART_LSR.THRE)) return false;
+        uart.writeRegister(UART_REG.THR, byte);
+        return true;
+      },
+      consoleInit: () => firmwareInit(uart, PROFILE_V_DEFAULT_CONFIG.uartBaud),
     };
   },
 };

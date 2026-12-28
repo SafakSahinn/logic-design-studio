@@ -167,6 +167,9 @@ export class OsRunner {
 
   /** Bytes typed into the console: a machine asleep in WFI wakes */
   type(bytes: readonly number[]): void {
+    // they are typed now: a running or sleeping machine's clock catches up first, so the console UART starts them on
+    // its line at this moment (not at the start of the sleep, which would deliver them all at once)
+    if (this.status === 'running' || this.status === 'waiting') this.syncTime();
     this.machine.type(bytes);
     this.wake();
   }

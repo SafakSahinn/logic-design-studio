@@ -40,7 +40,7 @@ export const defaultRam = (profile: string): number => (profile === 'V' ? 16 * M
 export const MODES: readonly string[] = ['bare', 'linux'];
 /** The RAM the Linux mode wants at least (a kernel and a busybox initramfs) */
 export const LINUX_MIN_RAM = 32 * MB;
-export const DEFAULT_BOOTARGS = 'console=ttyS0 earlycon=sbi';
+export const DEFAULT_BOOTARGS = 'console=ttyS0,115200 earlycon=sbi';
 /** The longest bootargs line kept */
 export const BOOTARGS_MAX = 1024;
 /** MTIME's rate: 0 counts instructions, the others are real time */

@@ -11,10 +11,18 @@ static void put_char(char c) {
   }
   UART[0] = (unsigned char)c;
 }
+/* the 16550 after reset sends 5-bit characters: 115200 baud (divisor 2 of 3.6864 MHz), 8N1 */
+static void uart_init(void) {
+  UART[3] = 0x80;
+  UART[0] = 2;
+  UART[1] = 0;
+  UART[3] = 0x03;
+}
 #define CSR_SET(csr, v) __asm__ volatile("csrs " #csr ", %0" : : "r"((unsigned int)(v)) : "memory")
 #else
 #include "uart.h"
 static void put_char(char c) { putchar(c); }
+static void uart_init(void) {}
 #define CSR_SET(csr, v) csr_set(csr, v)
 #endif
 
@@ -58,6 +66,7 @@ __attribute__((interrupt("machine"))) void lds_trap_handler(void) {
 #endif
 
 int main(void) {
+  uart_init();
   gpio_output(0xffu);
   gpio_input(0xff00u, 0);
   gpio_write(0xffu, 0x5au);

@@ -213,7 +213,7 @@ try {
   // the Linux mode: the mode box, the kernel button, the bootargs field; tests/sbi's S-mode kernel boots under the
   // built-in SBI and shuts down through SRST; the Profile button opens the trace window
   await ev(`(()=>{const el=document.querySelector('${W} [data-os-machine="mode"]'); const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set; set.call(el,'linux'); el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  expect('linuxRow', await wait(`!!document.querySelector('${W} [data-os-machine="kernel"]') && document.querySelector('${W} [data-os-machine="bootargs"]')?.value === 'console=ttyS0 earlycon=sbi'`, 5000));
+  expect('linuxRow', await wait(`!!document.querySelector('${W} [data-os-machine="kernel"]') && document.querySelector('${W} [data-os-machine="bootargs"]')?.value === 'console=ttyS0,115200 earlycon=sbi'`, 5000));
   out.ramLinux = await ev(`document.querySelector('${W} [data-os-machine="ram"]')?.value`);
   expect('ramLinux', out.ramLinux === String(32 * 1024 * 1024));
   // the bootargs the kernel looks for (Enter applies them) and the initramfs

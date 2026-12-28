@@ -17,6 +17,10 @@
 // Extensions: Base (0x10), TIME, IPI (one hart: SSIP), RFENCE (the TLB), HSM (hart 0 only), SRST (shutdown / reboot
 // through the machine's exit and reboot), DBCN (console write / read / write_byte), and the legacy console putchar /
 // getchar, set_timer, IPI, fences and shutdown (extensions 0x00 .. 0x08).
+// The console is the machine's 16550, as OpenSBI's uart8250 drives it: bytes go into its transmitter and leave at its
+// baud rate. DBCN write is non-blocking (the specification lets it write fewer bytes: the ones the transmitter has
+// room for, maybe none; the payload calls again); write_byte and the legacy putchar block: while the transmitter is
+// full the ECALL is not completed and runs again (the hart spins, as OpenSBI's putc waits for LSR.THRE).
 import { BYTE_ACCESS, READ_TRANSACTION, SocBusError, SocTransaction, WRITE_TRANSACTION } from '../bus/transaction';
 import { Cause, type Rv32imCore } from '../rv32im/cpu';
 import { CSR_NAMES } from '../rv32im/isa';
@@ -82,8 +86,8 @@ export interface SbiHost {
   readonly timer: Rv32imClint;
   /** The machine's bus (physical addresses) */
   transact(t: SocTransaction): void;
-  /** A console byte out (the machine's terminal) */
-  output(byte: number): void;
+  /** A console byte out (into the console UART's transmitter); false: no room now, the caller waits */
+  putc(byte: number): boolean;
   /** A console byte in, -1 when none waits */
   getc(): number;
   /** The payload shut the machine down with this code */
@@ -150,8 +154,8 @@ export class BuiltinSbi {
       return true;
     }
     if (cause === Cause.ecallS) {
-      this.call();
-      core.pc = (core.pc + 4) >>> 0;
+      // a blocking console call that has to wait leaves the pc on the ECALL: it runs again
+      if (this.call()) core.pc = (core.pc + 4) >>> 0;
       return true;
     }
     if ((cause === Cause.loadMisaligned || cause === Cause.storeMisaligned) && this.misaligned(cause, tval)) return true;
@@ -262,16 +266,19 @@ export class BuiltinSbi {
 
   // ---- the SBI calls
 
-  private call(): void {
+  /** The SBI call in a7 / a6; false when a blocking console call must wait (a0 / a1 untouched, the call not counted) */
+  private call(): boolean {
     const core = this.host.core;
     const r = core.regs;
     const ext = r[17] >>> 0;
     const fid = r[16] >>> 0;
+    // the blocking console writes: wait while the transmitter is full
+    if ((ext === SBI_EXT.legacyPutchar || (ext === SBI_EXT.dbcn && fid === 2)) && !this.host.putc(r[10] & 0xff)) return false;
     this.calls.set(ext, (this.calls.get(ext) ?? 0) + 1);
     if (ext <= SBI_EXT.legacyShutdown) {
       // legacy extensions: the result in a0 only
       this.set(0, this.legacy(ext));
-      return;
+      return true;
     }
     let error = SBI_SUCCESS;
     let value = 0;
@@ -358,8 +365,7 @@ export class BuiltinSbi {
             answer(done < 0 ? SBI_ERR_INVALID_PARAM : SBI_SUCCESS, Math.max(0, done));
             break;
           }
-          case 2:
-            this.host.output(r[10] & 0xff);
+          case 2: // write_byte: written above
             break;
           default:
             answer(SBI_ERR_NOT_SUPPORTED);
@@ -370,6 +376,7 @@ export class BuiltinSbi {
     }
     this.set(0, error);
     this.set(1, value);
+    return true;
   }
 
   /** a0 / a1 */
@@ -389,8 +396,7 @@ export class BuiltinSbi {
       case SBI_EXT.legacySetTimer:
         this.setTimer(r[10] >>> 0, r[11] >>> 0);
         return 0;
-      case SBI_EXT.legacyPutchar:
-        this.host.output(r[10] & 0xff);
+      case SBI_EXT.legacyPutchar: // written in call()
         return 0;
       case SBI_EXT.legacyGetchar:
         return this.host.getc();
@@ -472,12 +478,15 @@ export class BuiltinSbi {
     return SBI_ERR_INVALID_PARAM;
   }
 
-  /** DBCN write: `n` bytes from physical `base` to the console; the bytes written, -1 for a bad address */
+  /**
+   * DBCN write: up to `n` bytes from physical `base` into the console's transmitter, as many as it has room for; the
+   * bytes written (0 when it is full), -1 for a bad address
+   */
   private consoleWrite(base: number, n: number): number {
     for (let i = 0; i < n; i++) {
       const b = this.readPhys(base + i);
       if (b < 0) return i === 0 ? -1 : i;
-      this.host.output(b);
+      if (!this.host.putc(b)) return i;
     }
     return n;
   }
