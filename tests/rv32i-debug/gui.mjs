@@ -4,7 +4,9 @@
 // (the PC no longer moves), so the window must say the program has ended and offer "Reset and record". That button
 // clears, starts the recording and presses RESET: the whole demo runs again and is counted (about 1 890
 // instructions), the Profile tab lists it. Then the same without the button: start, close the window, the debugger's
-// Reset, reopen: counted too. The page must log no exception. Prints what it saw as JSON.
+// Reset, reopen: counted too. Then the stored IC library is removed and the saved session reloaded: the template's
+// ICs must come back from the presets, the debugger find the PC, and Reset + Step go from 0 to 4. The page must log
+// no exception. Prints what it saw as JSON.
 //   node tests/rv32i-debug/gui.mjs [--port=9541]
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
@@ -122,6 +124,36 @@ try {
   }
   await c.ev(`(()=>{document.querySelector('[data-rv32i-debug="gdb-toggle"]').click(); return 1})()`);
   expect('gdbOff', await wait(`!document.querySelector('[data-rv32i-debug="gdb-status"]')`, 3000));
+
+  // the stored IC library lost (its key gone), the saved session reopened: the template's ICs come back from the
+  // presets, the debugger finds the PC and steps
+  const LIB = 'logicdesign_custom_subcircuits_v1';
+  expect('sessionSaved', await wait(`!!localStorage.getItem('logic_workspace_autosave')`, 5000));
+  await c.ev(`(()=>{localStorage.removeItem('${LIB}'); return 1})()`);
+  await c.send('Page.reload', {});
+  await sleep(1500);
+  await waiter(c.ev)(ready, 60000);
+  await waiter(c.ev)(`document.querySelectorAll('svg [data-comp-id]').length > 0`, 30000);
+  await sleep(1000);
+  expect('libraryBack', (await c.ev(`(()=>{try{return JSON.parse(localStorage.getItem('${LIB}')||'[]').length}catch{return -1}})()`)) > 3);
+  await c.ev(`(()=>{[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Tools')?.click(); return 1})()`);
+  await sleep(300);
+  await c.ev(`(()=>{document.querySelector('[data-rv32i-debug-open-menu]')?.click(); return 1})()`);
+  expect('noLibraryDebuggerOpens', await wait(`!!document.querySelector('[data-rv32i-debug="window"]')`, 5000));
+  const status = await c.ev(`document.querySelector('[data-rv32i-debug="status"]')?.textContent ?? ''`);
+  expect('noLibraryTargetFound', !/No processor/.test(status), status);
+  // paused first: the running clock would take a reset program to its end before the step
+  await c.ev(`(()=>{document.querySelector('[data-rv32i-debug="pause"]')?.click(); return 1})()`);
+  await sleep(500);
+  await c.ev(`(()=>{document.querySelector('[data-rv32i-debug="reset"]').click(); return 1})()`);
+  await sleep(1500);
+  const pcText = () => c.ev(`document.querySelector('[data-rv32i-debug="pc"]')?.textContent ?? ''`);
+  const pcReset = await pcText();
+  await c.ev(`(()=>{document.querySelector('[data-rv32i-debug="step"]').click(); return 1})()`);
+  await sleep(1500);
+  const pcStep = await pcText();
+  seen.noLibraryPc = `${pcReset} -> ${pcStep}`;
+  expect('noLibraryStep', /^0+$/.test(pcReset) && /^0+4$/.test(pcStep), `${pcReset} -> ${pcStep}`);
   expect('noException', !c.logs.some((l) => l.startsWith('EXC')), c.logs.join(' / '));
   seen.instructions = first;
 } catch (e) {

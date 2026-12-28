@@ -394,6 +394,41 @@ export function installPresetSubcircuits(defs: readonly CustomSubcircuit[] | und
 }
 
 /**
+ * The ICs `circuits` use (nested ones too) that the library does not have, taken back from the presets that ship them
+ * (the RV32I templates' unit ICs): a saved session or a file without its ICs, after the stored library was lost, runs
+ * again instead of holding dead chips. Returns how many were added; an IC no preset ships stays missing.
+ */
+export function installMissingPresetSubcircuits(
+  circuits: readonly (readonly CircuitComponentInstance[] | undefined)[],
+  presets: readonly { subcircuits?: readonly CustomSubcircuit[] }[]
+): number {
+  ensureLoaded(true);
+  let shipped: Map<string, CustomSubcircuit> | undefined;
+  const found = new Map<string, CustomSubcircuit>();
+  const seen = new Set<string>();
+  const walk = (list: readonly CircuitComponentInstance[]) => {
+    for (const c of list) {
+      const id = c.type === 'subcircuit' ? (c.state.subcircuitId as string | undefined) : undefined;
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      let def = runtimeSubcircuits.get(id);
+      if (!def) {
+        if (!shipped) {
+          shipped = new Map();
+          for (const p of presets) for (const d of p.subcircuits ?? []) if (!shipped.has(d.id)) shipped.set(d.id, d);
+        }
+        def = shipped.get(id);
+        if (!def) continue;
+        found.set(id, def);
+      }
+      if (Array.isArray(def.components)) walk(def.components);
+    }
+  };
+  for (const list of circuits) if (list) walk(list);
+  return found.size ? installPresetSubcircuits([...found.values()]) : 0;
+}
+
+/**
  * Save / persist a new or updated custom subcircuit
  */
 export function saveCustomSubcircuit(subDef: CustomSubcircuit): void {

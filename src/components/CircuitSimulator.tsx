@@ -196,6 +196,7 @@ import {
   peekSubcircuitDefinition,
   withPortWidths,
   installPresetSubcircuits,
+  installMissingPresetSubcircuits,
 } from '../utils/subcircuitManager';
 import type { CustomSubcircuit, SubcircuitAppearance, SubcircuitAppearanceStyle, SubcircuitPortDefinition } from '../types/circuit';
 import { bitsToNumber, bitsToString, type LogicValue, type SignalValue } from '../types/logic';
@@ -1830,6 +1831,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             droppedParts += list.length - kept.length;
             return kept;
           };
+          // The session does not carry its ICs: the presets' ones the library lost are taken back from the presets
+          const sessionSheets: CircuitSheet[] = Array.isArray(data.sheets) ? data.sheets : [];
+          if (installMissingPresetSubcircuits([data.components, ...sessionSheets.map((sh) => sh.components)], CIRCUIT_PRESETS) > 0) {
+            setCustomSubcircuits(getAllSubcircuits());
+          }
           const refreshedComps = known(data.components).map((c: CircuitComponentInstance) =>
             updatePinPositions({ ...c, x: snapTo10(c.x), y: snapTo10(c.y) })
           );
@@ -3790,8 +3796,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               addedIcs++;
             }
           }
-          if (addedIcs > 0) setCustomSubcircuits(getAllSubcircuits());
         }
+        // ICs the file does not ship and the library lost: the presets' ones are taken back from the presets
+        const fileSheets: CircuitSheet[] = Array.isArray(json.sheets) ? json.sheets : [];
+        addedIcs += installMissingPresetSubcircuits([json.components, ...fileSheets.map((s) => s.components)], CIRCUIT_PRESETS);
+        if (addedIcs > 0) setCustomSubcircuits(getAllSubcircuits());
         // Parts of an unknown type (newer version, hand-edited file) would crash the renderer
         let droppedParts = 0;
         const knownParts = (list: CircuitComponentInstance[] = []) =>
