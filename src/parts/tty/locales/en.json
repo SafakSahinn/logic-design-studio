@@ -48,7 +48,9 @@
     }
   },
   "body": {
-    "title": "{{rows}} rows x {{cols}} columns; cursor at row {{row}}, column {{col}}"
+    "title": "{{rows}} rows x {{cols}} columns; cursor at row {{row}}, column {{col}}",
+    "scrollHint": "Mouse wheel over the screen: scroll back through the {{total}} rows that left the top",
+    "scrolledBack": "Looking {{rows}} rows back (of {{total}}); scroll down to the bottom to follow the output again"
   },
   "hdl": {
     "rising": "rising",

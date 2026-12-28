@@ -365,6 +365,8 @@ export interface CircuitComponentInstance {
     ttyLines?: string[];
     ttyRow?: number;
     ttyLast?: string;
+    /** Terminal scrollback: the rows that scrolled off the top, oldest first, at most TTY_HISTORY_MAX (CLR empties it) */
+    ttyHistory?: string[];
     /** Terminal text colour '#rrggbb' and background '#rrggbbaa' ('color', 'bg'); unset = black on translucent black */
     ttyColor?: string;
     ttyBg?: string;
