@@ -4,8 +4,9 @@
 // 15:8), the same lines on the console. Load the ELF in the OS machine's window (it replaces the built-in program):
 //   - FreeRTOS (target t-m-freertos): a task for the light and a task for the inputs; the interrupt handler puts each
 //     PLIC source it claims into a queue the input task waits on
-//   - Mini RTOS (lds_task.h, target t-m): cooperative tasks and no interrupts at all; the button's task watches the
-//     PLIC's pending bit of IRQ input 0, the switches' task reads the pins, both giving the processor up meanwhile
+//   - Mini RTOS (lds_task.h, target t-m): cooperative tasks and no interrupts at all; the button's task polls the
+//     PLIC (pending bit, claim and complete of IRQ input 0), the switches' task reads the pins, both giving the
+//     processor up meanwhile
 // tests/os-gpio runs both on the preset's circuit.
 
 export const OS_GPIO_FREERTOS_C = String.raw`// OS machine pins with FreeRTOS: the "OS machine pins" sample as FreeRTOS tasks. A running light on 8 LEDs, its
@@ -17,7 +18,8 @@ export const OS_GPIO_FREERTOS_C = String.raw`// OS machine pins with FreeRTOS: t
 //   input   priority 3  waits on a queue for the interrupts' sources: the button counts, the switches set the speed
 //   the interrupt handler (FreeRTOS's RISC-V port calls it for every interrupt but its tick) claims each PLIC source,
 //   clears it at the GPIO port and sends it to the queue (xQueueSendFromISR); the input task, waiting with the higher
-//   priority, runs as soon as the handler returns (portYIELD_FROM_ISR)
+//   priority, runs as soon as the handler returns (portYIELD_FROM_ISR). The button's source stays claimed while it is
+//   held: the input task completes it, every 4 ms, until the PLIC shows the line low
 //
 // The tick: FreeRTOS counts configCPU_CLOCK_HZ / configTICK_RATE_HZ = 2000 MTIME counts a tick (FreeRTOSConfig.h,
 // made for the RV32I template). On the OS machine MTIME runs at its timebase, 1 MHz here: a tick is 2 ms of real time,
@@ -37,6 +39,7 @@ export const OS_GPIO_FREERTOS_C = String.raw`// OS machine pins with FreeRTOS: t
 
 static QueueHandle_t events; /* PLIC source ids, from the interrupt handler to the input task */
 static volatile unsigned int step_ms;
+static volatile int button_held; /* the button's source is in flight (claimed, not completed) until it is released */
 
 static unsigned int switch_value(void) { return (gpio_read() & SWITCHES) >> 16; }
 
@@ -59,10 +62,17 @@ void freertos_risc_v_application_interrupt_handler(unsigned int cause) {
   BaseType_t woken = pdFALSE;
   unsigned int id;
   while ((id = plic_claim()) != 0) {
+    if (id == LDS_EXT_IRQ(0)) {
+      // the button's line is level-triggered and stays high while it is held: its source is left in flight (not
+      // completed) until the input task has seen it released; a claim taken while it is still held is no new press
+      if (!button_held) {
+        button_held = 1;
+        xQueueSendFromISR(events, &id, &woken);
+      }
+      continue;
+    }
     if (id >= LDS_GPIO_IRQ(16) && id <= LDS_GPIO_IRQ(23)) gpio_irq_clear(1u << (id - LDS_GPIO_IRQ(0)));
     plic_complete(id);
-    // the button's line is level-triggered: its source stays off until the input task has seen it released
-    if (id == LDS_EXT_IRQ(0)) plic_disable(id);
     xQueueSendFromISR(events, &id, &woken);
   }
   portYIELD_FROM_ISR(woken);
@@ -88,9 +98,17 @@ static void input(void *arg) {
       presses++;
       show_presses(presses);
       printf("button: %u\n", presses);
-      // released: the button's source on again
-      while (plic_pending(LDS_EXT_IRQ(0))) vTaskDelay(MS(4));
-      plic_enable(LDS_EXT_IRQ(0));
+      // wait for the release: the completion lets the gateway forward a request again, so pending right after it
+      // means the line is still high (the handler takes that claim); with the interrupts off in between, the
+      // handler cannot claim it before the pending bit is read
+      for (int released = 0; !released;) {
+        vTaskDelay(MS(4));
+        taskENTER_CRITICAL();
+        plic_complete(LDS_EXT_IRQ(0));
+        released = !plic_pending(LDS_EXT_IRQ(0));
+        if (released) button_held = 0;
+        taskEXIT_CRITICAL();
+      }
     } else {
       step_ms = (switch_value() + 1u) * 25u;
       printf("switches: %02x, a step every %u ms\n", switch_value(), step_ms);
@@ -128,8 +146,11 @@ export const OS_GPIO_MINI_RTOS_C = String.raw`// OS machine pins with the Mini R
 //   button    waits for a press, counts it on the digits, waits for the release
 //   switches  looks at the switches every 5 ms and sets the speed
 // A cooperative scheduler takes no interrupts: a task waits by giving the processor up (task_yield, task_sleep_*).
-// The button's task watches IRQ input 0 through the PLIC's pending bit of its source (LDS_EXT_IRQ(0)): the bit
-// follows the line while nobody claims the source, so no interrupt needs to be on.
+// The button's task watches IRQ input 0 through the PLIC, with its source (LDS_EXT_IRQ(0)) enabled and mie.MEIE off,
+// so no interrupt is taken. The PLIC's gateway sets the pending bit when the line goes high and only a claim clears
+// it (the RISC-V PLIC specification: the bit does not follow the line back down). So the task claims the press, and
+// while the button is held it completes the source and looks at the pending bit right after: set again means the
+// line is still high (claimed again), clear means the button was released.
 //
 // Time: lds_task.h counts CYCLES, which on the OS machine is MTIME at the timebase, so LDS_TASK_HZ is 1 MHz here.
 #define LDS_TASK_HZ 1000000u
@@ -160,11 +181,18 @@ static void blink_task(void *arg) {
 
 static void button_task(void *arg) {
   (void)arg;
+  plic_enable(LDS_EXT_IRQ(0)); /* only so that its claim works: mie.MEIE stays off */
   for (unsigned int presses = 1;; presses++) {
     while (!plic_pending(LDS_EXT_IRQ(0))) task_yield();
+    plic_claim(); /* the only enabled source: LDS_EXT_IRQ(0); it is in flight now */
     gpio_write(DIGITS, (((presses % 100u) / 10u) << 12) | ((presses % 10u) << 8));
     printf("button: %u\n", presses);
-    while (plic_pending(LDS_EXT_IRQ(0))) task_yield();
+    for (;;) {
+      task_yield();
+      plic_complete(LDS_EXT_IRQ(0));
+      if (!plic_pending(LDS_EXT_IRQ(0))) break; /* released */
+      plic_claim(); /* still held: in flight again */
+    }
   }
 }
 

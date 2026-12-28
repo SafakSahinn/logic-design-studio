@@ -50,8 +50,10 @@ A descriptor's `slave` is a plain `SocSlave`; a machine with its own fast path m
 - PLIC: `v.plic.onOutputs = (meip, seip) => { core.csr.meip = meip; core.csr.seip = seip; }` — called on every change
   of either line, so `run(n)` batches need no polling. Also readable as `v.plic.meip`, `v.plic.seip`
   (`interruptPending` = `meip`, the RV32IM part's name). `csr.seip` is or-ed into mip.SEIP (bit 9).
-- Devices raise PLIC sources with `plic.setSource(id, level)` (level-triggered, as QEMU: pending follows the line
-  while the source is not in flight; a completion re-arms it if the line is still high). `buildProfileV` connects
+- Devices raise PLIC sources with `plic.setSource(id, level)` (level-triggered, as the RISC-V PLIC specification:
+  the gateway sets pending while the line is high and the source is not in flight, and only a claim clears it, so a
+  line that drops first leaves it set, unlike QEMU, which clears it; a completion re-arms it if the line is still
+  high). `buildProfileV` connects
   the UART: `uart.onIrq = (level) => plic.setSource(uartIrq, level)`.
 - Finisher: `v.finisher.onFinish = ({ kind, code }) => ...` with kind `'pass'` (0x5555), `'fail'` (0x3333, code =
   bits 31:16) or `'reset'` (0x7777); `v.finisher.last` keeps the last one.
