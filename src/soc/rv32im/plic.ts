@@ -99,9 +99,15 @@ export class Rv32imPlic implements SocSlave {
     return this.sources;
   }
 
-  /** The gateway: a level-triggered source is pending while its line is high and it is not in flight */
+  /**
+   * The gateway of a level-triggered source, as the RISC-V PLIC specification (1.0.0, §5) has it: while the line is
+   * high and the source is not in flight, the gateway forwards a request and the pending bit is set. Once set, the
+   * pending bit stays set until a claim clears it, even if the line drops before then (a request already forwarded
+   * is not withdrawn); after the completion, a line still high forwards a new request. QEMU's sifive_plic clears the
+   * pending bit when the line drops; LDS follows the specification instead.
+   */
   private gate(s: number): void {
-    this.pending[s] = this.level[s] && !this.claimed[s] ? 1 : 0;
+    if (this.level[s] && !this.claimed[s]) this.pending[s] = 1;
   }
 
   /** Samples the IRQ pin levels (index 0 = IRQ0 = source 1) */

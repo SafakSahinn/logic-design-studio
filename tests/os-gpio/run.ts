@@ -178,8 +178,12 @@ for (const profile of ['T', 'V'] as const) {
   check(`${profile}: the claim returns source 27`, b.rd(PLIC + 0x200004) === 27 && !m.core.csr.meip);
   b.wr(PLIC + 0x200004, 27);
   check(`${profile}: completed with the line still high: pending again (level-triggered)`, m.plic.isPending(27) && m.core.csr.meip);
+  // the RISC-V PLIC specification: a request the gateway forwarded stays pending until a claim, even if the line drops
   m.setIrqInputs(0);
-  check(`${profile}: the line low: not pending, MEIP low`, !m.plic.isPending(27) && !m.core.csr.meip);
+  check(`${profile}: the line low before the claim: still pending, MEIP still high (the spec, not QEMU)`, m.plic.isPending(27) && m.core.csr.meip);
+  check(`${profile}: the claim still returns source 27`, b.rd(PLIC + 0x200004) === 27 && !m.plic.isPending(27) && !m.core.csr.meip);
+  b.wr(PLIC + 0x200004, 27);
+  check(`${profile}: completed with the line low: not pending, MEIP low`, !m.plic.isPending(27) && !m.core.csr.meip);
   // a GPIO pin's interrupt
   b.wr(LDS_GPIO_BASE + R.INPUT_EN, 1 << 20);
   b.wr(LDS_GPIO_BASE + R.RISE_IE, 1 << 20);
@@ -188,7 +192,10 @@ for (const profile of ['T', 'V'] as const) {
   m.setGpioInputs(1 << 20, 1 << 20);
   check(`${profile}: a rising edge on GPIO 20 is source 52 (the second pending word)`, m.plic.isPending(52) && b.rd(PLIC + 0x1004) === 1 << 20 && m.core.csr.meip, hex(b.rd(PLIC + 0x1004)));
   b.wr(LDS_GPIO_BASE + R.RISE_IP, 1 << 20);
-  check(`${profile}: clearing rise_ip lowers source 52`, !m.plic.isPending(52) && !m.core.csr.meip);
+  check(`${profile}: clearing rise_ip before the claim lowers the line, source 52 stays pending`, m.gpio!.irqLines === 0 && m.plic.isPending(52) && m.core.csr.meip);
+  check(`${profile}: the claim returns source 52`, b.rd(PLIC + 0x200004) === 52 && !m.core.csr.meip);
+  b.wr(PLIC + 0x200004, 52);
+  check(`${profile}: completed with rise_ip clear: source 52 not pending, MEIP low`, !m.plic.isPending(52) && !m.core.csr.meip);
   if (profile === 'T') {
     // the UART's line (source 1, sampled by the machine) next to an IRQ input
     m.setIrqInputs(1);
@@ -196,7 +203,12 @@ for (const profile of ['T', 'V'] as const) {
     check('T: the UART\'s source 1 and IRQ input 0 (source 24) are pending side by side', m.plic.isPending(1) && m.plic.isPending(24));
     b.rd(0xf0001000);
     m.updateIrqs();
-    check('T: the UART read empties it: source 1 falls, source 24 stays', !m.plic.isPending(1) && m.plic.isPending(24));
+    check('T: the UART read empties it: its line falls, source 1 stays pending until claimed, source 24 stays', m.plic.isPending(1) && m.plic.isPending(24));
+    b.wr(PLIC + 4 * 1, 1);
+    b.wr(PLIC + 0x2000, 1 << 1);
+    check('T: the claim (source 1 enabled alone) returns source 1, source 24 stays', b.rd(PLIC + 0x200004) === 1 && !m.plic.isPending(1) && m.plic.isPending(24));
+    b.wr(PLIC + 0x200004, 1);
+    check('T: completed with the UART empty: source 1 not pending', !m.plic.isPending(1) && m.plic.isPending(24));
   }
   m.setIrqInputs(1 << 5);
   m.reset();

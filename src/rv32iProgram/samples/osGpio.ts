@@ -19,7 +19,7 @@ export const OS_GPIO_C = String.raw`// OS machine pins: a running light on 8 LED
 #define SWITCHES 0x00ff0000u
 
 static volatile unsigned int presses, step_ticks, changed;
-static volatile int button_off; /* the button's source is off until it is released (its line is level-triggered) */
+static volatile int button_held; /* the button's source is in flight (claimed, not completed) until it is released */
 static unsigned long long next;
 static unsigned int light = 1;
 
@@ -39,19 +39,22 @@ static void external(void) {
   unsigned int id;
   while ((id = plic_claim()) != 0) {
     if (id == LDS_EXT_IRQ(0)) {
-      presses++;
-      show_presses(presses);
-    } else if (id >= LDS_GPIO_IRQ(16) && id <= LDS_GPIO_IRQ(23)) {
+      // the button's line is level-triggered and stays high while it is held: its source is left in flight (not
+      // completed), so the PLIC forwards no new request; the timer looks for the release (a claim taken while it
+      // is still held is not a new press)
+      if (!button_held) {
+        button_held = 1;
+        presses++;
+        show_presses(presses);
+      }
+      continue;
+    }
+    if (id >= LDS_GPIO_IRQ(16) && id <= LDS_GPIO_IRQ(23)) {
       gpio_irq_clear(1u << (id - LDS_GPIO_IRQ(0)));
       read_switches();
       changed = 1;
     }
     plic_complete(id);
-    // the PLIC completes only an enabled source: the button's goes off after its completion, until it is released
-    if (id == LDS_EXT_IRQ(0)) {
-      plic_disable(id);
-      button_off = 1;
-    }
   }
 }
 
@@ -61,10 +64,11 @@ __attribute__((interrupt("machine"))) void lds_trap_handler(void) {
   else if (cause == (LDS_CAUSE_INTERRUPT | LDS_IRQ_TIMER)) {
     light = light == 0x80u ? 1u : light << 1;
     gpio_write(LEDS, light);
-    // the button is released: its source on again
-    if (button_off && !plic_pending(LDS_EXT_IRQ(0))) {
-      button_off = 0;
-      plic_enable(LDS_EXT_IRQ(0));
+    // still held? The completion lets the gateway forward a request again: pending right after it means the line
+    // is still high (the next claim takes it, as a held button); not pending means the button was released
+    if (button_held) {
+      plic_complete(LDS_EXT_IRQ(0));
+      if (!plic_pending(LDS_EXT_IRQ(0))) button_held = 0;
     }
     next += step_ticks;
     timer_set(next);
