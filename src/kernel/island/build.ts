@@ -372,3 +372,19 @@ export function buildIsland(s: IslandSource): { plan: IslandPlan; census: Island
   };
   return { plan, census: census(inVar.length) };
 }
+
+/** Two plans of the same island (every table equal): an island built for one runs the other */
+export function samePlan(a: IslandPlan, b: IslandPlan): boolean {
+  for (const k of Object.keys(a) as (keyof IslandPlan)[]) {
+    const x = a[k];
+    const y = b[k];
+    if (typeof x === 'number') {
+      if (x !== y) return false;
+      continue;
+    }
+    const u = y as typeof x;
+    if (x.length !== u.length) return false;
+    for (let i = 0; i < x.length; i++) if (x[i] !== u[i]) return false;
+  }
+  return true;
+}

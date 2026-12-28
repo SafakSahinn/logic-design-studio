@@ -9,6 +9,11 @@ import { rv32iSample } from '../../src/rv32iProgram/samples';
 import { Machine, compile, repoRoot, screenText } from '../rv32i-games/harness';
 import { KernelEngine } from '../../src/kernel/engine';
 import { setKernelIsland } from '../../src/kernel/island/flag';
+import { setIslandWasmBuilder } from '../../src/kernel/island/builder';
+import { createRequire } from 'node:module';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const [rootArg, game, cyclesArg = '4000', stepArg = '200'] = process.argv.slice(2);
 const root = repoRoot(rootArg);
@@ -18,6 +23,20 @@ const CYCLES = Number(cyclesArg);
 const STEP = Number(stepArg);
 const hr = () => Number(process.hrtime.bigint()) / 1e6;
 const elf = await compile(root, sample.files);
+// ISLAND_WASM=1: the island's chunks built to wasm by the desktop's builder (electron/islandWasm.cjs, build/llvm)
+const WASM = !!process.env.ISLAND_WASM;
+if (WASM) {
+  const { createIslandWasmBuilder } = createRequire(join(root, 'package.json'))('./electron/islandWasm.cjs') as {
+    createIslandWasmBuilder(o: { cacheDir: string; searchDirs: string[] }): { build(r: { key: string; source: string }): Promise<{ ok: boolean; wasm?: Uint8Array; error?: unknown }> };
+  };
+  const builder = createIslandWasmBuilder({ cacheDir: mkdtempSync(join(tmpdir(), 'lds-island-wasm-')), searchDirs: [join(root, 'build', 'llvm', 'bin')] });
+  setIslandWasmBuilder(async (req) => {
+    const t = hr();
+    const r = await builder.build(req);
+    console.log(JSON.stringify({ wasmBuild: r.ok ? 'ok' : r.error, ms: Math.round(hr() - t), source: req.source.length }));
+    return r.ok ? r.wasm : undefined;
+  });
+}
 
 // The biggest kernel each machine compiles (the flat gate-level CPU)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -53,6 +72,15 @@ function machine(island: boolean): Side {
 
 const off = machine(false);
 const on = machine(true);
+if (WASM) {
+  // (the build runs in the background: both machines step on, equally, until the island runs on wasm)
+  for (let i = 0; i < 600 && on.kernel?.islandInfo().stats?.backend !== 'wasm'; i++) {
+    run(off, 10);
+    run(on, 10);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  console.log(JSON.stringify({ backend: on.kernel?.islandInfo().stats?.backend }));
+}
 const info = on.kernel?.islandInfo();
 console.log(JSON.stringify({ island: info?.why || 'on', census: info?.census }));
 if (info?.why) {

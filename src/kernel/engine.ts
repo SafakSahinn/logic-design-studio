@@ -51,11 +51,16 @@ import { handCopies } from '../utils/handedCopies';
 import { bitSet, flipFlopBanks, kernelGateFast, kernelSlices, setPlace, type FlipFlopBanks } from './gateFast';
 import { findSlices, type Slices } from './slices';
 import { kernelIsland } from './island/flag';
-import { buildIsland, type IslandCensus } from './island/build';
+import { buildIsland, samePlan, type IslandCensus } from './island/build';
 import { Island, type IslandHost, type IslandStats } from './island/runtime';
+import { islandC, type IslandWasmExports } from './island/c';
+import { islandWasmBuilder, sourceKey } from './island/builder';
 
 type C = CircuitComponentInstance;
 type W = CircuitWire;
+
+/** (kernelIsland) The islands' wasm modules by source key (the newest few), for a kernel that builds one again */
+const islandModules = new Map<string, WebAssembly.Module>();
 
 const codeOf = (s: SignalValue | undefined): number => (s === 0 ? 0 : s === 1 ? 1 : s === 'Z' ? BIT_Z : s === 'E' ? BIT_E : BIT_X);
 const valueOf = (c: number): SignalValue => (c === 0 ? 0 : c === 1 ? 1 : c === BIT_Z ? 'Z' : c === BIT_E ? 'E' : 'X');
@@ -358,6 +363,7 @@ export class KernelEngine {
   /** (kernelIsland) The island of the flat parts as they stand (listReaders), or none */
   private buildIslandNow(): void {
     this.syncIsland();
+    const was = this.island;
     this.island = undefined;
     this.islandLead = -1;
     this.islandMember = new Uint8Array(this.count);
@@ -388,11 +394,15 @@ export class KernelEngine {
       return;
     }
     this.islandWhy = '';
-    // (a net with no driver that no splitter joins keeps its value)
-    this.island = new Island(found.plan, (ni) => this.drvStart[ni] === this.drvStart[ni + 1] && this.nKind[ni] !== 2);
+    // (the same island again, e.g. after a restart: it keeps its code, a full start follows; a net with no driver that
+    // no splitter joins keeps its value)
+    const same = was !== undefined && samePlan(was.plan, found.plan);
+    this.island = same ? was : new Island(found.plan, (ni) => this.drvStart[ni] === this.drvStart[ni + 1] && this.nKind[ni] !== 2);
+    this.island.restart();
     for (const ci of found.plan.members) this.islandMember[ci] = 1;
     this.islandLead = lead;
     this.island.setExternal(Uint8Array.from(found.plan.oSlot, (j) => (this.islandSlotExternal(j) ? 1 : 0)));
+    if (!same) this.requestIslandWasm();
     this.islandHost = {
       nd: this.nd,
       nv: this.nv,
@@ -434,6 +444,48 @@ export class KernelEngine {
     if (this.island === undefined || !this.island.pending()) return;
     this.island.flush(this.islandHost!);
     this.resolveNets();
+  }
+
+  /**
+   * (kernelIsland) When the host builds wasm (builder.ts: the desktop's sim worker), the island's chunk loop as C is
+   * built in the background and runs the chunks once it is ready, if the island is still this one; else it stays JS
+   */
+  private requestIslandWasm(): void {
+    const builder = islandWasmBuilder();
+    const island = this.island;
+    if (!builder || !island) return;
+    const { rStart, rChunk } = island.readers();
+    const source = islandC(island.plan, rStart, rChunk);
+    const key = sourceKey(source);
+    const use = (mod: WebAssembly.Module): void => {
+      try {
+        island.useWasm(new WebAssembly.Instance(mod).exports as unknown as IslandWasmExports);
+      } catch (e) {
+        console.warn('island wasm not used:', e);
+      }
+    };
+    // (a kernel compiled again builds the same island: its module at once)
+    const known = islandModules.get(key);
+    if (known) {
+      use(known);
+      return;
+    }
+    builder({ key, source }).then(
+      (bytes) => {
+        if (!bytes) return;
+        let mod: WebAssembly.Module;
+        try {
+          mod = new WebAssembly.Module(bytes as Uint8Array<ArrayBuffer>);
+        } catch (e) {
+          console.warn('island wasm not used:', e);
+          return;
+        }
+        islandModules.set(key, mod);
+        if (islandModules.size > 4) islandModules.delete(islandModules.keys().next().value!);
+        if (this.island === island) use(mod);
+      },
+      () => undefined,
+    );
   }
 
   /** (kernelIsland) The island's census and counters, or why there is none (tests, measurements) */

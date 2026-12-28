@@ -11,6 +11,7 @@
 // write-back and the kernel's own evaluation read it as they always do.
 // The island is 2-state: an input that reads x, z or e where a gate, a d or a clock reads it counts as 0 (xReads).
 import { FLAT_AND, FLAT_ODD, FLAT_ONE, FLAT_OR, type IslandPlan } from './build';
+import type { IslandWasmExports } from './c';
 
 /** The kernel's side of an evaluation */
 export interface IslandHost {
@@ -78,9 +79,12 @@ const MAX_PASSES = 64;
 export class Island {
   readonly plan: IslandPlan;
   private gates: IslandGates;
-  /** The variables (0 / 1; the plan's xVar holds 2), and the gates' outputs as their last chunk run left them */
-  readonly b: Uint8Array;
-  private readonly prev: Uint8Array;
+  /**
+   * The variables (0 / 1; the plan's xVar holds 2), and the gates' outputs as their last chunk run left them (in the
+   * wasm module's memory once it runs the chunks, useWasm)
+   */
+  b: Uint8Array;
+  private prev: Uint8Array;
   // The inputs by net: the nets (the first gLive may change), per net its variables, bits and sensitivity (flat from
   // gStart), the planes last loaded
   private readonly gNet: Int32Array;
@@ -95,8 +99,11 @@ export class Island {
   private readonly chunks: number;
   private readonly rStart: Int32Array;
   private readonly rChunk: Int32Array;
-  private readonly dirty: Uint8Array;
+  private dirty: Uint8Array;
   private firstDirty: number;
+  /** (useWasm) The module that runs the chunks, and its list of the variables a run changed */
+  private wasm: IslandWasmExports | undefined;
+  private chg = new Int32Array(0);
   private readonly nx: Int32Array;
   /**
    * The clock, clear and preset variables that can change (steady inputs and xVar keep their values), their values at
@@ -212,10 +219,29 @@ export class Island {
     this.outSeen = new Int32Array(plan.oSlot.length).fill(-1);
   }
 
-  /** Another gate backend (the same plan), from the next evaluation */
-  useGates(gates: IslandGates, name: string): void {
-    this.gates = gates;
-    this.stats.backend = name;
+  /** Per variable the chunks that read it (flat from rStart): the tables of the C chunk loop (c.ts islandC) */
+  readers(): { rStart: Int32Array; rChunk: Int32Array } {
+    return { rStart: this.rStart, rChunk: this.rChunk };
+  }
+
+  /**
+   * The module built from islandC(plan, readers()) runs the chunks from the next evaluation: the variables, their copy
+   * and the dirty chunks move into its memory (between evaluations)
+   */
+  useWasm(x: IslandWasmExports): void {
+    const buf = x.memory.buffer;
+    const b = new Uint8Array(buf, x.vars_ptr(), this.plan.vars);
+    const prev = new Uint8Array(buf, x.prev_ptr(), this.plan.vars);
+    const dirty = new Uint8Array(buf, x.dirty_ptr(), this.chunks + 1);
+    b.set(this.b);
+    prev.set(this.prev);
+    dirty.set(this.dirty);
+    this.b = b;
+    this.prev = prev;
+    this.dirty = dirty;
+    this.chg = new Int32Array(buf, x.chg_ptr(), this.plan.vars);
+    this.wasm = x;
+    this.stats.backend = 'wasm';
   }
 
   /** Per output slot (plan oSlot order) whether a part outside the island evaluates its net (1: it is driven at once) */
@@ -348,6 +374,13 @@ export class Island {
 
   /** The dirty chunks in order; what changed marks the chunks after */
   private runDirty(): void {
+    if (this.wasm !== undefined) {
+      const n = this.wasm.run(this.firstDirty);
+      this.firstDirty = this.chunks;
+      const chg = this.chg;
+      for (let i = 0; i < n; i++) this.outChanged(chg[i]);
+      return;
+    }
     const p = this.plan;
     const b = this.b;
     const prev = this.prev;
