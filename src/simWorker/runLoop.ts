@@ -14,6 +14,7 @@ import { applyLists, diffLists, type CircuitLists, type ListDelta } from './delt
 import { mergeEdit, quietIcs, withPageInsides } from './innerSync';
 import { GeometryOverlay, geometryOnly } from './geometry';
 import { LAG_HIDE, LAG_MIN_TICKS, LAG_SHOW, LAG_WINDOW_MS, type ClockLagEntry, type FromWorker, type ToWorker } from './protocol';
+import { osEdgesPending, takeOsEdges } from '../parts/osMachine/pinLink';
 
 /** The longest a slice runs before the loop looks at its messages (ms) */
 const SLICE_MS = 4;
@@ -479,8 +480,10 @@ export class SimRunLoop {
     const inFlight = this.seq - this.acked;
     const t0 = this.host.now();
     if (inFlight >= MAX_IN_FLIGHT || (inFlight > 0 && t0 - this.postedAt < SECOND_POST_MS)) return;
-    const osSeqNew = this.osSeq !== this.osSeqSent;
-    if (!this.dirty && this.lagToSend === undefined && !osSeqNew) return;
+    // (a post count to name or input levels of the OS machine parts to carry: a snapshot goes even with no change)
+    // (a post count to name or OS machine input levels to carry: a snapshot goes even when nothing changed)
+    const osNews = this.osSeq !== this.osSeqSent || osEdgesPending();
+    if (!this.dirty && this.lagToSend === undefined && !osNews) return;
     // (a clock behind real time: its snapshots spaced by their cost; the first after a start or an edit goes at once)
     if (this.behind && this.seq > 0 && this.lagToSend === undefined && t0 - this.postedAt < Math.min(MAX_POST_GAP_MS, Math.max(MIN_POST_GAP_MS, this.postCost / SNAPSHOT_SHARE))) return;
     const handed = this.hand();
@@ -490,7 +493,7 @@ export class SimRunLoop {
     const next: CircuitLists = full ? { components: handed.components, wires: handed.wires } : withPageInsides(handed, this.base, this.quiet);
     const delta = diffLists(this.base, next) ?? { parts: [], wires: [] };
     this.dirty = false;
-    if (!delta.parts.length && !delta.wires.length && this.lagToSend === undefined && !osSeqNew) return;
+    if (!delta.parts.length && !delta.wires.length && this.lagToSend === undefined && !osNews) return;
     this.seq++;
     this.keepBase(next, full);
     this.base = next;
@@ -510,10 +513,12 @@ export class SimRunLoop {
     };
     if (this.lagToSend !== undefined) m.lag = this.lagToSend;
     this.lagToSend = undefined;
-    if (osSeqNew) {
+    if (this.osSeq !== this.osSeqSent) {
       m.osSeq = this.osSeq;
       this.osSeqSent = this.osSeq;
     }
+    const edges = takeOsEdges();
+    if (edges) m.osEdges = edges;
     this.host.post(m);
     // (the post's structured clone included)
     const cost = this.host.now() - t0;

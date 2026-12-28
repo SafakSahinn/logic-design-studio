@@ -30,8 +30,8 @@ import { requestSimulation } from '../registry';
 import { trim } from '../shared/socRuntime';
 import { SCREEN_COLS, SCREEN_ROWS, isLinux, machineState, type OsMachinePartState } from './model';
 import { hex, t } from './text';
-import { osPinsChanged, osPinsLinked, osPinsSeq, setOsPinOutsProvider, setOsSnapshotHandler, type OsPinOuts } from './pinLink';
-import { applyPinsOf } from './inputs';
+import { osPinsChanged, osPinsLinked, osPinsSeq, setOsEdgesHandler, setOsPinOutsProvider, setOsSnapshotHandler, type OsPinOuts } from './pinLink';
+import { applyPins, applyPinsOf } from './inputs';
 
 const CACHE_LIMIT = 16;
 /** The console's screen options: LF starts a new line (as the toolchain's '\n'), Backspace erases */
@@ -159,6 +159,16 @@ setOsSnapshotHandler((taken) => {
       rt.pinsWait = 0;
       rt.runner.pinsTaken();
     }
+});
+
+// The input levels the worker's circuit gave a part between two snapshots, in order: each edge latches in the
+// machine (the port's pending bits, the PLIC's gateway) as on the page
+setOsEdgesHandler((edges) => {
+  for (const id of Object.keys(edges)) {
+    const rt = runtimes.get(id);
+    const log = edges[id];
+    if (rt) for (let i = 0; i + 2 < log.length; i += 3) applyPins(rt, { value: log[i], driven: log[i + 1] }, log[i + 2]);
+  }
 });
 
 /** The part was simulated on the page with GPIO out as its machine drives it now: a machine waiting for that goes on */

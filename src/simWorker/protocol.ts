@@ -9,7 +9,7 @@ import type { SimulationOptions } from '../utils/circuitEngine';
 import type { CustomSubcircuit } from '../types/circuit';
 import type { CircuitLists, ListDelta } from './delta';
 import type { InboxLog } from '../terminal/inbox';
-import type { OsPinOuts } from '../parts/osMachine/pinLink';
+import type { OsPinEdges, OsPinOuts } from '../parts/osMachine/pinLink';
 
 /** A clock rate below its target: the target and the measured rate */
 export type ClockLagEntry = { hz: number; actual: number };
@@ -103,6 +103,8 @@ export type FromWorker =
       full?: boolean;
       /** The last osPins post the snapshot's circuit took (its seq), when that changed since the last snapshot */
       osSeq?: number;
+      /** The OS machine parts' input levels since the last snapshot, in order (pinLink.ts): the page replays them */
+      osEdges?: OsPinEdges;
     }
   /** The kernel's lists as they are when the run stops, every IC's inside with them, from the base the page named */
   | { type: 'final'; epoch: number; seq: number; steps: number; delta: ListDelta }
