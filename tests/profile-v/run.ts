@@ -465,6 +465,32 @@ check('16550: a clock that goes back keeps the line\'s pace', () => {
   eq(out, [0x41], 'out one character after the write');
 });
 
+check('16550: a real-time clock that ran on without the core brings one typed byte per sync, not the whole gap', () => {
+  const ct = 10 / 115200;
+  const typed = () => Array.from('grep MemTotal /proc/meminfo\r', (ch) => ch.charCodeAt(0));
+  // unpaced (the instruction timebase: the core ran all that time): a 30-character gap fills the FIFO and overruns
+  const a = uart(0, typed());
+  line(a.u);
+  uw(a.u, 2, 0x01);
+  a.u.advance(30 * ct);
+  eq(ur(a.u, 5) & UART_LSR.OE, UART_LSR.OE, 'unpaced: the gap overruns');
+  // paced by sync: the same gap brings one byte; then each sync a character time apart brings the next, none lost
+  const b = uart(0, typed());
+  b.u.hostPacedBySync = true;
+  line(b.u);
+  uw(b.u, 2, 0x01);
+  b.u.advance(ct * 1.01);
+  b.u.advance(30 * ct);
+  eq(ur(b.u, 5) & (UART_LSR.OE | UART_LSR.DR), UART_LSR.DR, 'paced: no overrun, a byte ready');
+  let got = '';
+  while (ur(b.u, 5) & UART_LSR.DR) got += String.fromCharCode(ur(b.u, 0));
+  for (let i = 0; i < 40; i++) {
+    b.u.advance(ct * 1.01);
+    while (ur(b.u, 5) & UART_LSR.DR) got += String.fromCharCode(ur(b.u, 0));
+  }
+  eq(got, 'grep MemTotal /proc/meminfo\r', 'paced: the whole line, in order');
+});
+
 check('16550: reg-shift 2 with word accesses', () => {
   const { u } = uart(2);
   wr(u, UB + (7 << 2), 0x1234ab, WORD_ACCESS);

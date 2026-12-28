@@ -312,8 +312,9 @@ interface PulseRun {
   gpioRises: number;
   /** Clock steps the worker ran */
   steps: number;
-  /** After a falling edge with rise_ip and the PLIC's source 24 cleared, then a pulse: both latched again */
+  /** After rise_ip and the PLIC's source 24 cleared, a pulse: rise_ip latched again */
   latched: boolean;
+  latchText: string;
 }
 
 async function pulseRun(replay: boolean): Promise<PulseRun> {
@@ -373,8 +374,12 @@ async function pulseRun(replay: boolean): Promise<PulseRun> {
     const before = irqRises;
     for (let i = 0; i < 200 && irqRises === before; i++) await new Promise((r) => setTimeout(r, 5));
     await new Promise((r) => setTimeout(r, 20));
-    const latched = (rd(LDS_GPIO_BASE + SIFIVE_GPIO_REG.RISE_IP) & 1) === 1 && ((rd(PLIC_PENDING) >>> src) & 1) === 1;
-    return { snapshots, irqRises, gpioRises, steps, latched };
+    const riseIp = rd(LDS_GPIO_BASE + SIFIVE_GPIO_REG.RISE_IP) & 1;
+    const pending = (rd(PLIC_PENDING) >>> src) & 1;
+    // the PLIC's level-triggered gateway pends while the line is high (as QEMU's): only rise_ip is a latch that keeps
+    // the pulse, so it is what shows the edge arrived; the PLIC's bit is reported for the detail
+    const latched = riseIp === 1;
+    return { snapshots, irqRises, gpioRises, steps, latched, latchText: `rise_ip ${riseIp}, pending ${pending}, claimed ${claimed}, rises after the clear ${irqRises - before}` };
   } finally {
     await w.stop();
     resetMachineRuntimeForTests();
@@ -399,7 +404,7 @@ async function pulsesThroughWorker(check: Check): Promise<void> {
       r.irqRises > 2 * r.snapshots && r.gpioRises === r.irqRises && r.irqRises >= expected - 4,
       pulseText(r)
     );
-    check('latency (worker): a pulse between two snapshots latches rise_ip and the PLIC\'s pending bit of IRQ0', r.latched, pulseText(r));
+    check('latency (worker): a pulse between two snapshots latches rise_ip', r.latched, `${pulseText(r)}; ${r.latchText}`);
     check('latency (worker): without the replay the machine got at most one rise a snapshot (the gap this closes)', old.irqRises <= old.snapshots, pulseText(old));
   } finally {
     g.performance = frozen;
