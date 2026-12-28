@@ -16,6 +16,11 @@
 // (inputs.ts): nothing else would hand them over until the circuit is simulated again or a worker snapshot changes
 // them. A part with a built-in program (a preset's ELF) loads it when
 // its machine is made, and starts it when the part says so.
+//
+// Pin sync (OsRunner.pinSync; os-machine.md §9 "Latency"): while the part's GPIO out is wired (as the last
+// simulation on the page found it), a change of the outputs ends the machine's slice and the machine waits until the
+// circuit has taken them: on the page, the next simulation of the part (pinsTakenOnPage); during a worker run, the
+// first snapshot whose circuit took the post that carried them (pinLink.ts); at most PIN_WAIT_MS.
 import { EM_RISCV, ElfError, SOC_NAMESPACE, programFromElf, readElf, type ProgramImage } from '../../soc';
 import { OsMachine, OsRunner, PROFILE_T, PROFILE_V, isInitramfs, type OsRunnerHost } from '../../soc/osMachine';
 import i18n from '../../i18n';
@@ -25,8 +30,8 @@ import { requestSimulation } from '../registry';
 import { trim } from '../shared/socRuntime';
 import { SCREEN_COLS, SCREEN_ROWS, isLinux, machineState, type OsMachinePartState } from './model';
 import { hex, t } from './text';
-import { osPinsChanged, setOsPinOutsProvider, type OsPinOuts } from './pinLink';
-import { applyPinsOf } from './inputs';
+import { osPinsChanged, osPinsLinked, osPinsSeq, setOsEdgesHandler, setOsPinOutsProvider, setOsSnapshotHandler, type OsPinOuts } from './pinLink';
+import { applyPins, applyPinsOf } from './inputs';
 
 const CACHE_LIMIT = 16;
 /** The console's screen options: LF starts a new line (as the toolchain's '\n'), Backspace erases */
@@ -54,6 +59,10 @@ export interface MachineRuntime {
   initrdName: string | null;
   /** The pins' inputs as last handed to the machine (pins.ts), '' before the first */
   pinsIn: string;
+  /** GPIO out is wired, as the last simulation of the part on the page found it (pin sync) */
+  outWired: boolean;
+  /** During a worker run: the post (osPinsSeq) of the outputs the machine waits for, 0 none */
+  pinsWait: number;
 }
 
 const runtimes = new Map<string, MachineRuntime>();
@@ -134,10 +143,38 @@ let pinsQueued = false;
 function pinsChanged(): void {
   if (pinsQueued) return;
   pinsQueued = true;
-  setTimeout(() => {
+  // (the page's zero delay: a machine waiting for the circuit must not wait for a clamped timer)
+  pageHost.schedule(() => {
     pinsQueued = false;
-    if (!osPinsChanged()) requestSimulation();
+    if (!osPinsChanged()) return requestSimulation();
+    // (a worker run: the machines waiting for these outputs go on at the snapshot that names this post)
+    const posted = osPinsSeq();
+    for (const rt of runtimes.values()) if (rt.runner.holding && rt.pinsWait === 0) rt.pinsWait = posted;
   }, 0);
+}
+
+setOsSnapshotHandler((taken) => {
+  for (const rt of runtimes.values())
+    if (rt.pinsWait !== 0 && rt.pinsWait <= taken) {
+      rt.pinsWait = 0;
+      rt.runner.pinsTaken();
+    }
+});
+
+// The input levels the worker's circuit gave a part between two snapshots, in order: each edge latches in the
+// machine (the port's pending bits, the PLIC's gateway) as on the page
+setOsEdgesHandler((edges) => {
+  for (const id of Object.keys(edges)) {
+    const rt = runtimes.get(id);
+    const log = edges[id];
+    if (rt) for (let i = 0; i + 2 < log.length; i += 3) applyPins(rt, { value: log[i], driven: log[i + 1] }, log[i + 2]);
+  }
+});
+
+/** The part was simulated on the page with GPIO out as its machine drives it now: a machine waiting for that goes on */
+export function pinsTakenOnPage(rt: MachineRuntime, wired: boolean): void {
+  rt.outWired = wired;
+  if (!osPinsLinked()) rt.runner.pinsTaken();
 }
 
 // GPIO out of every machine, for a worker run (pinLink.ts)
@@ -166,6 +203,8 @@ function loadBuiltIn(rt: MachineRuntime, s: OsMachinePartState): void {
 
 function newRunner(rt: MachineRuntime): OsRunner {
   const r = new OsRunner(rt.machine, pageHost);
+  r.pinSync = () => rt.outWired;
+  rt.pinsWait = 0;
   r.onChange = () => {
     rt.version++;
     notifyMachines();
@@ -178,7 +217,7 @@ export function machineRuntime(comp: CircuitComponentInstance): MachineRuntime {
   const s = machineState(comp);
   let rt = runtimes.get(comp.id);
   if (!rt) {
-    const holder = { key: comp.id, screen: termBlank(SCREEN_COLS, SCREEN_ROWS), image: null, programName: null, version: 0, config: configOf(s), pending: [], initrd: null, initrdName: null, pinsIn: '' } as unknown as MachineRuntime;
+    const holder = { key: comp.id, screen: termBlank(SCREEN_COLS, SCREEN_ROWS), image: null, programName: null, version: 0, config: configOf(s), pending: [], initrd: null, initrdName: null, pinsIn: '', outWired: false, pinsWait: 0 } as unknown as MachineRuntime;
     holder.machine = build(holder, s);
     holder.runner = newRunner(holder);
     rt = holder;

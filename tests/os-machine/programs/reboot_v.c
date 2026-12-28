@@ -11,6 +11,14 @@ void trap_c(uint32_t mcause) {
   (void)mcause;
 }
 
+/* the 16550 after reset sends 5-bit characters: 115200 baud (divisor 2 of 3.6864 MHz), 8N1 */
+static void uart_init(void) {
+  UART[3] = 0x80;
+  UART[0] = 2;
+  UART[1] = 0;
+  UART[3] = 0x03;
+}
+
 static void put_str(const char *s) {
   while (*s) {
     while (!(UART[5] & 0x20)) {
@@ -20,6 +28,7 @@ static void put_str(const char *s) {
 }
 
 int main(void) {
+  uart_init();
   put_str("boot\n");
   for (;;) {
     while (!(UART[5] & 1)) {

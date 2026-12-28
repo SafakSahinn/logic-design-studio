@@ -9,14 +9,18 @@
 // Fast mode runs the part on the compiled kernel (compileOsMachine: the same as simulate), so a circuit with it stays
 // on the kernel, on the page and in the simulation worker. The worker has no machine: it drives GPIO out from the
 // copy the page posts, and the page gives the machine the inputs each snapshot shows (pinLink.ts).
+// In the worker the kernel hook logs every change of the inputs (logOsInputs), which the next snapshot carries to the
+// page's machine (pinLink.ts), so a pulse between two snapshots still reaches it.
+// Each simulation of the part on the page also tells the runtime the circuit has taken GPIO out as it is (pin sync,
+// runtime.ts pinsTakenOnPage): a machine waiting for that after a change of its outputs goes on.
 import type { CircuitComponentInstance, PinDefinition } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
 import { readBit, type KernelIo, type KernelPart, type KernelValues } from '../../kernel/types';
 import type { SimContext } from '../registry';
 import { BODY_HEIGHT, GPIO_IN_PIN, GPIO_IN_X, GPIO_OUT_X, IRQ_DX, IRQ_PIN0, IRQ_PINS, IRQ_X0 } from './model';
 import { GPIO_BITS, applyPins, applyPinsOf, gpioInputs } from './inputs';
-import { mirroredOut } from './pinLink';
-import { peekMachine, type MachineRuntime } from './runtime';
+import { logOsInputs, mirroredOut, osPinsLinked } from './pinLink';
+import { peekMachine, pinsTakenOnPage, type MachineRuntime } from './runtime';
 
 /** The pins of a new part: GPIO in, IRQ0..IRQ7 (inputs, in that order), GPIO out */
 export const OS_MACHINE_INPUTS: PinDefinition[] = [
@@ -53,13 +57,16 @@ export function simulateOsMachine(comp: CircuitComponentInstance, ctx: SimContex
   if (comp.outputs.length === 0 && comp.inputs.length === 0) return;
   // the machine is made by its window, its body (a built-in program) or a test, never by a simulation
   const rt = peekMachine(comp.id);
-  if (rt && comp.inputs.length > GPIO_IN_PIN) {
+  // (during a worker run the worker's circuit gives the machine its inputs, every change in order: a run of the page's
+  // copy would hand it the same edges twice, out of order)
+  if (rt && comp.inputs.length > GPIO_IN_PIN && !osPinsLinked()) {
     const gpio = gpioInputs(ctx.readBits(GPIO_IN_PIN, GPIO_BITS));
     let irq = 0;
     for (let i = 0; i < IRQ_PINS && IRQ_PIN0 + i < comp.inputs.length; i++) if (ctx.readBits(IRQ_PIN0 + i, 1)[0] === 1) irq |= 1 << i;
     applyPins(rt, gpio, irq);
   }
   if (comp.outputs.length > 0) ctx.setBitsOut(0, gpioOutBits(gpioOutOf(rt, comp.id)));
+  if (rt) pinsTakenOnPage(rt, comp.outputs.length > 0 && ctx.isConnected(comp.outputs[0].id));
 }
 
 /**
@@ -78,22 +85,28 @@ export function compileOsMachine(comp: CircuitComponentInstance, k: KernelValues
     irqNets.push(net);
   }
   const slot = comp.outputs.length > 0 ? io.outSlot[0] : -1;
+  const wired = slot >= 0 && io.outConnected[0];
   return {
     eval() {
       const rt = peekMachine(id);
-      if (rt && hasGpioIn) {
+      if (hasGpioIn) {
         // a bit is driven where it is 0 or 1 (the d plane), as gpioInputs reads it
         const driven = gpioNet < 0 ? 0 : k.d[gpioNet];
         const value = gpioNet < 0 ? 0 : k.v[gpioNet] & driven;
         let irq = 0;
         for (let i = 0; i < irqNets.length; i++) if (readBit(k, irqNets[i]) === 1) irq |= 1 << i;
-        applyPins(rt, { value: value >>> 0, driven: driven >>> 0 }, irq);
+        // (no machine: the simulation worker, whose log the next snapshot takes to the page's machine; a worker run
+        // gives the page's machine its inputs so, not a run of the page's copy)
+        if (rt) {
+          if (!osPinsLinked()) applyPins(rt, { value: value >>> 0, driven: driven >>> 0 }, irq);
+        } else logOsInputs(id, value >>> 0, driven >>> 0, irq);
       }
       if (slot >= 0) {
         const out = gpioOutOf(rt, id);
         const enable = out ? out.enable | 0 : 0;
         k.out(slot, enable, (out ? out.value | 0 : 0) & enable, ~enable, 0);
       }
+      if (rt) pinsTakenOnPage(rt, wired);
       return false;
     },
   };

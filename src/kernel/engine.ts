@@ -605,6 +605,10 @@ export class KernelEngine {
         const ni = this.netOfPin.get(p.id);
         return ni !== undefined && (nets[ni].wires.length > 0 || nets[ni].pinIds.length > 1);
       }),
+      outConnected: c.outputs.map((p) => {
+        const ni = this.netOfPin.get(p.id);
+        return ni !== undefined && (nets[ni].wires.length > 0 || nets[ni].pinIds.length > 1);
+      }),
       outSlot: c.outputs.map((_, i) => this.outBase[ci] + i),
       readAt: (i: number, w: number) => {
         const ni = this.netOfPin.get(c.inputs[i]?.id ?? '');

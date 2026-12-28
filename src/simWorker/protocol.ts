@@ -9,7 +9,7 @@ import type { SimulationOptions } from '../utils/circuitEngine';
 import type { CustomSubcircuit } from '../types/circuit';
 import type { CircuitLists, ListDelta } from './delta';
 import type { InboxLog } from '../terminal/inbox';
-import type { OsPinOuts } from '../parts/osMachine/pinLink';
+import type { OsPinEdges, OsPinOuts } from '../parts/osMachine/pinLink';
 
 /** A clock rate below its target: the target and the measured rate */
 export type ClockLagEntry = { hz: number; actual: number };
@@ -40,8 +40,11 @@ export type ToWorker =
     }
   /** The inbox again, after a byte was typed */
   | { type: 'inbox'; logs: InboxLog[] }
-  /** GPIO out of the OS machines again, after a change of a port's outputs: the parts drive it from this copy */
-  | { type: 'osPins'; outs: OsPinOuts }
+  /**
+   * GPIO out of the OS machines again, after a change of a port's outputs: the parts drive it from this copy. `seq`
+   * counts the posts (pinLink.ts osPinsSeq); snapshots name the last one their circuit took (osSeq)
+   */
+  | { type: 'osPins'; outs: OsPinOuts; seq?: number }
   /** The user's change: on a base (delta) or the whole circuit (full); it starts a new epoch */
   | {
       type: 'edit';
@@ -98,6 +101,10 @@ export type FromWorker =
       fullWhy?: string;
       /** Every IC's inside is of the snapshot's time (innerSync.ts): its lists are whole */
       full?: boolean;
+      /** The last osPins post the snapshot's circuit took (its seq), when that changed since the last snapshot */
+      osSeq?: number;
+      /** The OS machine parts' input levels since the last snapshot, in order (pinLink.ts): the page replays them */
+      osEdges?: OsPinEdges;
     }
   /** The kernel's lists as they are when the run stops, every IC's inside with them, from the base the page named */
   | { type: 'final'; epoch: number; seq: number; steps: number; delta: ListDelta }

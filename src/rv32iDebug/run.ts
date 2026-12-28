@@ -7,15 +7,16 @@
 // not change (the falling edge, a halted core) never stops the run, so a run resumed on a breakpoint goes on.
 import type { ClockRunner } from '../utils/circuitEngine';
 import type { DebugProbe } from './target';
+import type { OutputReader } from './traps';
 
 /**
  * What the run loop watches: the PC's probe (a top-level output) and the breakpoint addresses; `sample` gets the PC
- * after every run while the profiler records (profile.ts)
+ * after every run while the profiler records (profile.ts), with the runner that ran it to read the trap unit
  */
 export interface BreakWatch {
   pc: DebugProbe;
   breakpoints: ReadonlySet<number>;
-  sample?: (pc: number | null) => void;
+  sample?: (pc: number | null, outputs: OutputReader) => void;
 }
 
 /**

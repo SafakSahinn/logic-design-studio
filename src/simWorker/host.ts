@@ -6,7 +6,7 @@ import type { SimRunLoop } from './runLoop';
 import { registerSubcircuit } from '../utils/subcircuitManager';
 import { setTtlRunning } from '../parts/ttl/chips';
 import { inboxLoad } from '../terminal/inbox';
-import { loadMirrored } from '../parts/osMachine/pinLink';
+import { loadMirrored, setOsEdgeLog } from '../parts/osMachine/pinLink';
 import type { ToWorker } from './protocol';
 
 export function handleToWorker(loop: SimRunLoop, m: ToWorker): void {
@@ -15,15 +15,19 @@ export function handleToWorker(loop: SimRunLoop, m: ToWorker): void {
     return;
   }
   if (m.type === 'osPins') {
-    loop.touchParts(loadMirrored(m.outs));
+    loop.touchParts(loadMirrored(m.outs), m.seq);
     return;
   }
   if ((m.type === 'start' || m.type === 'edit') && m.subcircuits) for (const def of m.subcircuits) registerSubcircuit(def);
   if (m.type === 'start') {
     inboxLoad(m.inbox);
     loadMirrored(m.osPins ?? {});
+    setOsEdgeLog(true);
     setTtlRunning(true);
   }
-  if (m.type === 'stop') setTtlRunning(false);
+  if (m.type === 'stop') {
+    setTtlRunning(false);
+    setOsEdgeLog(false);
+  }
   loop.handle(m);
 }

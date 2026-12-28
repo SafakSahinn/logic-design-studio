@@ -19,7 +19,13 @@
 //  10. a machine made (its window opened) or built anew (a new profile) on a circuit that already holds its inputs:
 //      it takes the levels the part shows at once (the switches on GPIO 23:16, the button on IRQ0), on the page and
 //      during a worker run (where no snapshot would bring them again), without asking the canvas to simulate
-// Parts 4, 6, 8, 9 and the run of part 7 print SKIP without clang.
+//  11. the latency of the pins (latency.ts, hand-assembled: no clang needed): with GPIO out wired back to GPIO in, the
+//      circuit sees every edge the program makes, and the circuit's answer reaches input_val within 2 loads, in
+//      normal and fast mode on the page and through the simulation worker; GPIO out not wired: the run does not wait
+//      and a 5 kHz clock on IRQ0 and GPIO in 0 run by the worker reaches the machine edge by edge, latching rise_ip
+//      and the PLIC's pending bit
+// Parts 4, 6, 8, 9 and the run of part 7 print SKIP without clang; the worker runs of parts 8, 10 and 11 without the
+// worker bundle.
 import '../fast-diff/det';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -49,6 +55,7 @@ import { rv32iSample } from '../../src/rv32iProgram/samples';
 import { OS_GPIO_ELF } from '../../src/presets/osMachine/gpioDemoElf';
 import { OS_MACHINE_GPIO_PRESET_ID, OS_GPIO_TIMEBASE_HZ } from '../../src/presets/osMachine/gpioDemo';
 import { compile, compilerOf } from '../rv32i-games/harness';
+import { gpioLatency } from './latency';
 
 const root = resolve(process.argv[2] ?? '.');
 let failed = 0;
@@ -733,6 +740,7 @@ async function newMachineInWorkerRun(): Promise<void> {
 
 newMachineOnPage();
 await newMachineInWorkerRun();
+await gpioLatency(check);
 
 const probe = await compilerOf(root).probe();
 try {

@@ -2,7 +2,7 @@
   "meta": {
     "badge": "İS",
     "name": "İşletim sistemi makinesi",
-    "description": "İşletim sistemi ve gerçek zamanlı işletim sistemi çalışmaları için tek parçada eksiksiz bir RISC-V bilgisayarı: makine zamanlayıcısı, PLIC ve kendi terminaline bağlı bir UART ile bir RV32IM çekirdeği (profil V'de RV32IMA), şablonun bellek haritasında (LDS-M profil T) ya da QEMU virt benzeri bir haritada (profil V). Devrenin saatine bağlı olmadan saniyede milyonlarca komutla kendi başına çalışır; penceresi program yükler, çalıştırır, yazmaçları gösterir ve bir GDB sunucusu barındırır; bacakları onu devreye bağlar: 32 bitlik bir GPIO kapısı (0xF000_2000'de SiFive GPIO0, GPIO giriş / GPIO çıkış) ve PLIC'e giden sekiz kesme girişi IRQ0-7"
+    "description": "İşletim sistemi ve gerçek zamanlı işletim sistemi çalışmaları için tek parçada eksiksiz bir RISC-V bilgisayarı: makine zamanlayıcısı, PLIC ve kendi terminaline bağlı bir UART ile bir RV32IM çekirdeği (profil V'de RV32IMA), şablonun bellek haritasında (LDS-M profil T) ya da QEMU virt benzeri bir haritada (profil V). Devrenin saatine bağlı olmadan saniyede milyonlarca komutla kendi başına çalışır; penceresi program yükler, çalıştırır, yazmaçları gösterir ve bir GDB sunucusu barındırır; bacakları onu devreye bağlar: 32 bitlik bir GPIO kapısı (0xF000_2000'de SiFive GPIO0, GPIO giriş / GPIO çıkış) ve PLIC'e giden sekiz kesme girişi IRQ0-7. GPIO çıkış bağlıyken makine, çıkışlarındaki her değişiklikten sonra devre onu alana kadar bekler: devre her kenarı görür, program da devrenin GPIO girişindeki yanıtını bir sonraki okumasında görür; bedeli her değişiklik için bir benzetimdir. Benzetim işçisiyle girişler onun anlık görüntüleriyle, en çok yaklaşık bir kare gecikmeyle ve her kenar sırasıyla gelir (kısa bir darbe de kesmesini kilitler)"
   },
   "attributes": {
     "romBytes": {
@@ -15,13 +15,13 @@
     },
     "timebase": {
       "label": "Zaman tabanı",
-      "title": "MTIME'ın (ve CYCLES'ın) neyi saydığı: komut çevrimleri (komut başına bir, şablondaki gibi her çalıştırmada aynı) ya da seçilen hızda gerçek zaman; programı bu hızda LDS_TIMEBASE_HZ (ya da configCPU_CLOCK_HZ) ile derleyin"
+      "title": "MTIME'ın (ve CYCLES'ın) neyi saydığı: komut çevrimleri (komut başına bir, şablondaki gibi her çalıştırmada aynı) ya da bir kartın zamanlayıcı saati gibi seçilen hızda gerçek zaman; programı bu hızda LDS_TIMEBASE_HZ (ya da configCPU_CLOCK_HZ) ile derleyin. Yeni bir profil V makinesi 10 MHz gerçek zamanla başlar (kartının zamanlayıcı saati), profil T şablondaki gibi komut sayar"
     },
     "profile": {
       "label": "Bellek haritası",
       "title": "Belleklerin ve aygıtların yerleri (docs/design/lds-m-profile.md bölüm 7); değiştirmek yeni bir makine kurar ve programı yeniden yükler",
       "T": "Profil T: ROM 0x0, RAM 0x1000_0000, MMIO 0xF000_0000, zamanlayıcı +20, UART 0xF000_1000, PLIC 0x0C00_0000",
-      "V": "Profil V (QEMU virt benzeri): RAM 0x8000_0000, CLINT 0x0200_0000, PLIC 0x0C00_0000, 16550 UART 0x1000_0000, sınama bitirici 0x0010_0000"
+      "V": "Profil V (QEMU virt benzeri): RAM 0x8000_0000, CLINT 0x0200_0000, PLIC 0x0C00_0000, 16550 UART 0x1000_0000 (3,6864 MHz saat, 115200 baud; sıfırlamadan sonra LCR 5 bitlik karakter seçer, önce 8N1 kurun), sınama bitirici 0x0010_0000"
     },
     "machine": {
       "label": "Makine",
@@ -78,7 +78,7 @@
   "timebase": {
     "label": "Zaman tabanı",
     "title": "MTIME'ın ve CYCLES'ın neyi saydığı",
-    "instructions": "Komut çevrimleri",
+    "instructions": "Komut çevrimleri (belirlenimci)",
     "khz": "{{n}} kHz (gerçek zaman)",
     "mhz": "{{n}} MHz (gerçek zaman)"
   },

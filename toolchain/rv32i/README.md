@@ -353,7 +353,9 @@ and calls `void trap_c(unsigned mcause)`, which the program defines when it take
 `main()` and ends at the test finisher (0x0010_0000): 0x5555 (pass) when `main` returns 0, else
 `(code << 16) | 0x3333`; `exit(code)` does the same. The devices are profile V's, not the ones `lds.h` names: the
 16550 UART at 0x1000_0000 (source 10 of the PLIC at 0x0C00_0000), the CLINT at 0x0200_0000 (`tests/profile-v/uart.c`
-is a complete example). Load the ELF into an OS machine with the memory map set to profile V ("Program window's ELF"
+is a complete example). The 16550 is timed as the chip: after reset LCR selects 5-bit characters, so set it up before
+printing (DLAB, DLL = 2 / DLM = 0 for 115200 baud from its 3.6864 MHz clock, LCR = 0x03 for 8N1), wait for LSR.THRE
+before each THR write, and read RBR in time (typed bytes arrive at the baud rate and overrun a full receiver). Load the ELF into an OS machine with the memory map set to profile V ("Program window's ELF"
 in its window). A payload for the OS machine's Linux mode runs in S-mode under the built-in SBI instead, with its own
 start-up code (`tests/sbi/programs/skernel*`).
 

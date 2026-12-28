@@ -65,7 +65,7 @@ export const isInitramfs = (bytes: Uint8Array): boolean =>
 
 /** ISA extensions the device tree names (riscv,isa-extensions; riscv,isa-base is "rv32i") */
 export const LINUX_ISA_EXTENSIONS: readonly string[] = ['i', 'm', 'a', 'zicsr', 'zifencei', 'zicntr'];
-export const LINUX_DEFAULT_BOOTARGS = 'console=ttyS0 earlycon=sbi';
+export const LINUX_DEFAULT_BOOTARGS = 'console=ttyS0,115200 earlycon=sbi';
 
 export interface LinuxTreeOptions {
   ramBytes: number;

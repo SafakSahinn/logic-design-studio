@@ -15,7 +15,7 @@ import type { CircuitComponentInstance, CustomSubcircuit } from '../types/circui
 import { inboxCopy, onInbox } from '../terminal/inbox';
 import { getAllSubcircuits, subcircuitDefinitionsVersion } from '../utils/subcircuitManager';
 import { getPart, partsFromWorker, requestSimulation } from '../parts';
-import { linkOsPins, osPinOutsNow } from '../parts/osMachine/pinLink';
+import { linkOsPins, osEdgesShown, osPinOutsNow, osPinsSeq, osSnapshotShown } from '../parts/osMachine/pinLink';
 
 /** A snapshot React has not shown after this long counts as shown (ms) */
 const STUCK_MS = 1000;
@@ -199,7 +199,7 @@ export class SimWorkerSession {
       pinsQueued = true;
       queueMicrotask(() => {
         pinsQueued = false;
-        if (!this.ended) this.post({ type: 'osPins', outs: osPinOutsNow() });
+        if (!this.ended) this.post({ type: 'osPins', outs: osPinOutsNow(), seq: osPinsSeq() });
       });
     });
     try {
@@ -326,8 +326,11 @@ export class SimWorkerSession {
     if (!snap || snap.seq !== this.mirror.seq + 1) return;
     this.pending.shift();
     const next = applyLists(base, snap.delta);
-    // (parts whose run-time object on the page reads their input pins: the OS machine's GPIO in and IRQ inputs)
+    // (parts whose run-time object on the page reads their input pins: the OS machine's GPIO in and IRQ inputs; the
+    // levels its inputs went through since the last snapshot first)
+    if (snap.osEdges) osEdgesShown(snap.osEdges);
     partsFromWorker(next.components, snap.delta.parts.map((p) => p.i));
+    if (snap.osSeq !== undefined) osSnapshotShown(snap.osSeq);
     if (next.components === base.components && next.wires === base.wires) {
       this.mirror = { lists: base, seq: snap.seq };
       if (snap.full) this.whole = base;

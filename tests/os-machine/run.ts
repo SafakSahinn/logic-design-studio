@@ -203,7 +203,7 @@ async function profileV(): Promise<void> {
   {
     const { m, out } = machineV(timer);
     const n = runUntil(m, () => m.exitCode !== null, 5_000_000);
-    check('profile V: five CLINT timer interrupts (instruction timebase), WFI between them', text(out) === want && m.exitCode === 0 && n < 20_000, `${JSON.stringify(text(out))} exit ${m.exitCode} after ${n}`);
+    check('profile V: five CLINT timer interrupts (instruction timebase), WFI between them', text(out) === want && m.exitCode === 0 && n < 60_000, `${JSON.stringify(text(out))} exit ${m.exitCode} after ${n}`);
   }
   {
     const { m, out } = machineV(timer, 10_000_000);
@@ -212,7 +212,7 @@ async function profileV(): Promise<void> {
     host.runner = runner;
     runner.start();
     host.drain(() => runner.status === 'stopped');
-    // five periods of 1000 ticks at 10 MHz: 0.5 ms, most of it asleep
+    // five periods of 10000 ticks at 10 MHz: 5 ms, most of it asleep (a line at 115200 baud takes 0.6 ms)
     check('profile V: on a 10 MHz real-time timebase the runner sleeps through WFI and the timer wakes it', text(out) === want && m.exitCode === 0 && runner.status === 'stopped' && host.slept > 0.3, `${JSON.stringify(text(out))} exit ${m.exitCode} ${runner.status} slept ${host.slept} ms`);
     runner.dispose();
   }

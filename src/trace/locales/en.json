@@ -17,6 +17,7 @@
     "restartTitle": "Clears the recording, starts it and presses RESET: the program runs again from its entry and every instruction is recorded"
   },
   "summary": "{{instructions}} instructions, {{traps}} traps, {{events}} timeline events",
+  "summaryNoTraps": "{{instructions}} instructions, traps: not available on this CPU (it has no trap unit), {{events}} timeline events",
   "tabs": {
     "profile": "Profile",
     "traps": "Traps",
@@ -53,7 +54,8 @@
     "tval": "mtval",
     "empty": "No trap taken yet",
     "dropped": "{{count}} later traps were counted but not kept",
-    "interrupt": "interrupt"
+    "interrupt": "interrupt",
+    "noUnit": "Traps are not available on this processor: it has no trap unit. ECALL and EBREAK halt it, and it has no CSRs (no mtvec, mepc, mcause), so it never takes a trap; nothing is missing from the recording. The RV32I + CSR / Interrupts template has a trap unit, and its traps are logged here."
   },
   "trace": {
     "empty": "No instruction recorded yet",

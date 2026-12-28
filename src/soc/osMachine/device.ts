@@ -58,6 +58,8 @@ export interface OsMachineContext {
   /** The program asked for a reboot (profile V's test finisher): the core stops after the instruction, the machine
    *  resets and runs on */
   reboot(): void;
+  /** The machine's time in seconds: MTIME over its rate (the instruction timebase counts at the profile's idleHz) */
+  now(): number;
 }
 
 /**
@@ -70,10 +72,31 @@ export interface OsMemoryMap {
   plic: Rv32imPlic;
   devices: OsDevice[];
   resetVector: number;
-  /** Gives the devices time: `executed` instructions ran since the last call (0 after input arrived) */
+  /**
+   * Gives the devices time: they catch up to the machine's time (now()); `executed` instructions ran since the last
+   * call (0 before a run batch and after input arrived)
+   */
   poll?(executed: number): void;
+  /**
+   * When a device's interrupt line may next change by itself, in seconds of the machine's time (a character
+   * finishing on the console UART), null for none: the instruction timebase ends a run batch there, and a WFI sleep
+   * wakes there
+   */
+  nextEvent?(): number | null;
+  /**
+   * The core stopped (an exit, an error, a breakpoint) but the board runs on: when the devices will have finished
+   * what they were doing (the console UART's last stop bit), in seconds of the machine's time; null: nothing left
+   */
+  settleTime?(): number | null;
   /** A byte the console device has received, taken from it (-1: none); the Linux mode's SBI console reads it */
   consoleIn?(): number;
+  /**
+   * The Linux mode's SBI console: a byte into the console device's transmitter, false when it has no room (the
+   * firmware waits); absent: the byte goes to the terminal at once
+   */
+  consoleOut?(byte: number): boolean;
+  /** The firmware's set-up of the console device at boot (the Linux mode's SBI, as OpenSBI's uart8250_init) */
+  consoleInit?(): void;
   /**
    * The GPIO port of the part's GPIO pins (track O), in the table too; its interrupt lines already drive their PLIC
    * sources. The external IRQ inputs are PLIC sources LDS_EXT_IRQ_BASE.. in every profile with this set.

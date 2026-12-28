@@ -2,7 +2,7 @@
   "meta": {
     "badge": "OS",
     "name": "OS machine",
-    "description": "A whole RISC-V computer in one part for operating systems and RTOS work: an RV32IM core (RV32IMA in profile V) with the machine timer, a PLIC and a UART to its own terminal, in the template's memory map (LDS-M profile T) or a QEMU virt-like one (profile V). It runs freely at millions of instructions a second, not on the circuit's clock; its window loads programs, runs them, shows the registers and hosts a GDB server; its pins wire it to the circuit: a 32-bit GPIO port (SiFive GPIO0 at 0xF000_2000, GPIO in / GPIO out) and eight interrupt inputs IRQ0-7 to the PLIC"
+    "description": "A whole RISC-V computer in one part for operating systems and RTOS work: an RV32IM core (RV32IMA in profile V) with the machine timer, a PLIC and a UART to its own terminal, in the template's memory map (LDS-M profile T) or a QEMU virt-like one (profile V). It runs freely at millions of instructions a second, not on the circuit's clock; its window loads programs, runs them, shows the registers and hosts a GDB server; its pins wire it to the circuit: a 32-bit GPIO port (SiFive GPIO0 at 0xF000_2000, GPIO in / GPIO out) and eight interrupt inputs IRQ0-7 to the PLIC. While GPIO out is wired, the machine waits after each change of its outputs until the circuit has taken it: the circuit sees every edge, and the program sees the circuit's answer on GPIO in at its next load, at the cost of one simulation per change. With the simulation worker the inputs arrive with its snapshots, up to about a frame late, every edge in order (a short pulse still latches its interrupt)"
   },
   "attributes": {
     "romBytes": {
@@ -15,13 +15,13 @@
     },
     "timebase": {
       "label": "Timebase",
-      "title": "What MTIME (and CYCLES) count: instruction cycles (one per instruction, the same on every run, as on the template), or real time at the chosen rate; build the program with LDS_TIMEBASE_HZ (or configCPU_CLOCK_HZ) at that rate"
+      "title": "What MTIME (and CYCLES) count: instruction cycles (one per instruction, the same on every run, as on the template), or real time at the chosen rate, as a board's timer clock; build the program with LDS_TIMEBASE_HZ (or configCPU_CLOCK_HZ) at that rate. A new profile V machine starts at 10 MHz real time (its board's timer clock), profile T counts instructions as the template does"
     },
     "profile": {
       "label": "Memory map",
       "title": "Where the memories and devices are (docs/design/lds-m-profile.md section 7); a change builds a new machine and loads the program again",
       "T": "Profile T: ROM 0x0, RAM 0x1000_0000, MMIO 0xF000_0000, timer +20, UART 0xF000_1000, PLIC 0x0C00_0000",
-      "V": "Profile V (QEMU virt-like): RAM 0x8000_0000, CLINT 0x0200_0000, PLIC 0x0C00_0000, 16550 UART 0x1000_0000, test finisher 0x0010_0000"
+      "V": "Profile V (QEMU virt-like): RAM 0x8000_0000, CLINT 0x0200_0000, PLIC 0x0C00_0000, 16550 UART 0x1000_0000 (3.6864 MHz clock, 115200 baud; after reset LCR selects 5-bit characters, so set 8N1 first), test finisher 0x0010_0000"
     },
     "machine": {
       "label": "Machine",
@@ -78,7 +78,7 @@
   "timebase": {
     "label": "Timebase",
     "title": "What MTIME and CYCLES count",
-    "instructions": "Instruction cycles",
+    "instructions": "Instruction cycles (deterministic)",
     "khz": "{{n}} kHz (real time)",
     "mhz": "{{n}} MHz (real time)"
   },

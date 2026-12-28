@@ -54,11 +54,16 @@ export function registerOf(name: string | undefined): number {
 
 const roleOf = (c: C): string | undefined => c.state.debugRole as string | undefined;
 
-/** Index of the output port named `name` of an IC, else -1 */
-function icOutput(c: C, name: string): number {
-  const def = c.type === 'subcircuit' ? getSubcircuitDefinition(c.state.subcircuitId as string) : undefined;
-  if (!def) return -1;
-  return def.ports.filter((p) => p.type === 'output').findIndex((p) => p.name.toUpperCase() === name);
+/**
+ * Index of the output port named `name` of an IC, else -1. The library's definition names the ports; without it (a
+ * library lost from storage, an IC not installed yet) the part's own output pins do, which carry the port names in
+ * the same order
+ */
+export function icOutput(c: C, name: string): number {
+  if (c.type !== 'subcircuit') return -1;
+  const def = getSubcircuitDefinition(c.state.subcircuitId as string);
+  if (def) return def.ports.filter((p) => p.type === 'output').findIndex((p) => p.name.toUpperCase() === name);
+  return c.outputs.findIndex((p) => (p.name ?? '').toUpperCase() === name);
 }
 
 /**

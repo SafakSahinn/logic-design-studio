@@ -40,6 +40,29 @@ async function until(cond: () => boolean, ms: number): Promise<boolean> {
   return true;
 }
 
+// ---- the timebase a machine starts at (no images needed): profile T counts instructions as the template does,
+// profile V's board timer is 10 MHz real time; a choice of the user's survives a profile or a mode change
+{
+  const attr = (c: CircuitComponentInstance, key: string, value: unknown) => getPart('osMachine')!.attributes!.find((x) => x.key === key)!.set!(c, value as never)!.comp;
+  const t = createPart(createComponentInstance('osMachine' as never, 0, 0, undefined, 'osm_timebase'));
+  check('timebase: a new machine (profile T) counts instructions', machineState(t).timebaseHz === 0);
+  const v = attr(t, 'profile', 'V');
+  check('timebase: profile V takes its board timer, 10 MHz real time', machineState(v).timebaseHz === 10_000_000);
+  check('timebase: back to profile T, instructions again', machineState(attr(v, 'profile', 'T')).timebaseHz === 0);
+  const chosen = attr(v, 'timebase', 1_000_000);
+  check('timebase: a chosen rate survives a profile change', machineState(attr(attr(chosen, 'profile', 'T'), 'profile', 'V')).timebaseHz === 1_000_000);
+  const det = attr(v, 'timebase', 0);
+  check('timebase: the deterministic choice on profile V stays in the bare mode', machineState(det).timebaseHz === 0);
+  check('timebase: the Linux mode leaves the instruction timebase for 10 MHz', machineState(attr(det, 'mode', 'linux')).timebaseHz === 10_000_000);
+  check('timebase: the Linux mode keeps a chosen rate', machineState(attr(chosen, 'mode', 'linux')).timebaseHz === 1_000_000);
+  const old = { ...v, state: { ...v.state, part: { ...(v.state.part as object), timebaseHz: 0 } } } as CircuitComponentInstance;
+  check('timebase: a saved machine keeps its saved timebase', machineState(old).timebaseHz === 0);
+  // bootargs: the default from before the timed UART (Linux would take 9600 baud from it) becomes the new one
+  const withArgs = (args: string) => ({ ...v, state: { ...v.state, part: { ...(v.state.part as object), bootargs: args } } }) as CircuitComponentInstance;
+  check('bootargs: an old default becomes console=ttyS0,115200', machineState(withArgs('console=ttyS0 earlycon=sbi')).bootargs === 'console=ttyS0,115200 earlycon=sbi');
+  check('bootargs: a line of the user\'s own is kept', machineState(withArgs('console=ttyS0 quiet')).bootargs === 'console=ttyS0 quiet');
+}
+
 if (!['Image', 'Image-initramfs', 'rootfs.cpio.gz'].every((f) => existsSync(join(dir, f)))) {
   console.log(`SKIP: no Linux images in ${dir} (Image, Image-initramfs and rootfs.cpio.gz from scripts/linux, or set LDS_LINUX_DIR)`);
   process.exit(0);

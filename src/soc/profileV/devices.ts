@@ -10,7 +10,7 @@ import { SocBusError, type SocTransaction } from '../bus/transaction';
 import { CLINT_DEFAULT_BASE, CLINT_SIZE, Rv32imClint, type Timebase } from '../rv32im/clint';
 import { PLIC_DEFAULT_BASE, PLIC_MAX_SOURCES, PLIC_SIZE, Rv32imPlic } from '../rv32im/plic';
 import { LDS_GPIO_BASE, LDS_GPIO_IRQ_BASE, LDS_PLIC_SOURCES, SIFIVE_GPIO_PINS, SIFIVE_GPIO_SIZE, SifiveGpio } from '../sifiveGpio';
-import { UART16550_CLOCK_HZ, UART16550_DEFAULT_BASE, UART16550_SIZE, Uart16550 } from '../uart16550/uart16550';
+import { UART16550_CLOCK_HZ, UART16550_DEFAULT_BASE, UART16550_DEFAULT_BAUD, UART16550_SIZE, Uart16550 } from '../uart16550/uart16550';
 import { FINISHER_DEFAULT_BASE, FINISHER_SIZE, TestFinisher } from './finisher';
 import { GOLDFISH_RTC_DEFAULT_BASE, GOLDFISH_RTC_IRQ, GOLDFISH_RTC_SIZE, GoldfishRtc } from './goldfishRtc';
 import { FlatRam } from './flatRam';
@@ -37,10 +37,10 @@ export interface ProfileVConfig {
   /** PLIC source of the goldfish RTC's alarm interrupt */
   rtcIrq: number;
   uartRegShift: 0 | 2;
-  /** clock-frequency of the UART node (the divisor changes nothing in the emulation) */
+  /** clock-frequency of the UART node: with the divisor latch it sets the line's baud rate */
   uartClockHz: number;
-  /** Character timeout of the UART in advance() ticks */
-  uartRxTimeout: number;
+  /** current-speed of the UART node: the baud rate firmware programs and the divisor latch holds after power-on */
+  uartBaud: number;
   /** riscv,isa of the CPU node */
   isa: string;
   /** mmu-type of the CPU node; '' leaves it out (an M-mode only machine) */
@@ -61,10 +61,10 @@ export const PROFILE_V_DEFAULT_CONFIG: Readonly<ProfileVConfig> = {
   rtcIrq: GOLDFISH_RTC_IRQ,
   uartRegShift: 0,
   uartClockHz: UART16550_CLOCK_HZ,
-  uartRxTimeout: 0,
+  uartBaud: UART16550_DEFAULT_BAUD,
   isa: 'rv32ima',
   mmuType: 'riscv,sv32',
-  bootargs: 'console=ttyS0 earlycon=sbi',
+  bootargs: 'console=ttyS0,115200 earlycon=sbi',
   ram: true,
 };
 
@@ -117,7 +117,16 @@ export function buildProfileV(prefix: string, overrides: Partial<ProfileVConfig>
   const clint = new Rv32imClint(`${prefix}:clint`, label('clint'), { layout: 'clint', base: CLINT_DEFAULT_BASE, timebase: config.timebase });
   const plic = new Rv32imPlic(`${prefix}:plic`, label('plic'));
   plic.configure(PLIC_DEFAULT_BASE, config.plicSources);
-  const uart = new Uart16550(`${prefix}:uart`, label('uart'), { base: UART16550_DEFAULT_BASE, regShift: config.uartRegShift, rxTimeout: config.uartRxTimeout });
+  // the UART's time is MTIME at the device tree's timebase-frequency (an OS machine on a real-time timebase sets its own)
+  const uart = new Uart16550(`${prefix}:uart`, label('uart'), {
+    base: UART16550_DEFAULT_BASE,
+    regShift: config.uartRegShift,
+    clockHz: config.uartClockHz,
+    baud: config.uartBaud,
+    now: () => clint.mtime / config.timebaseHz,
+    // a real-time timebase's MTIME runs on between the host's slices
+    hostPacedBySync: config.timebase === 'external',
+  });
   uart.onIrq = (level) => plic.setSource(config.uartIrq, level);
   const finisher = new TestFinisher(`${prefix}:test`, label('test'), FINISHER_DEFAULT_BASE);
   // the goldfish RTC (goldfishRtc.ts): the host's clock, its alarm on its own PLIC source

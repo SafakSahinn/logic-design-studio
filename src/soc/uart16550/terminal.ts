@@ -1,10 +1,11 @@
 // A 16550 UART's line to a terminal session (src/terminal): what the program transmits is fed to a terminal screen
-// (screen.ts), and what is typed for the session's inbox id (inbox.ts: the terminal window, a focused part) is
-// received, paced by the room in the UART's receiver so typing ahead never overruns it.
+// (screen.ts), and what is typed for the session's inbox id (inbox.ts: the terminal window, a focused part) is sent
+// on the UART's receive line: the UART takes one byte per character time while it has any (rxReady / rxTake), with
+// no flow control, so a program that does not read in time overruns its receiver as on hardware.
 //
-// A machine that hosts the UART (the OS machine) makes one session per UART, attaches it, calls pump() whenever it
-// gives the UART time (each run(n) batch) and shows `screen`. The inbox cursor and the screen are plain values, so
-// the machine may keep them in its state and restore them with restore().
+// A machine that hosts the UART makes one session per UART, attaches it, gives the UART its time (uart.sync() after
+// each run(n) batch) and shows `screen`. The inbox cursor and the screen are plain values, so the machine may keep
+// them in its state and restore them with restore().
 import { TERM_CLEAR, inboxNext, type InboxCursor } from '../../terminal/inbox';
 import { TERM_DEFAULT_OPTIONS, termBlank, termFeed, termText, type TermOptions, type TermScreen } from '../../terminal/screen';
 import type { Uart16550, Uart16550Host } from './uart16550';
@@ -49,25 +50,25 @@ export class UartTerminalSession implements Uart16550Host {
     if (this.out.length === 1) for (const l of this.listeners) l();
   }
 
-  /** Moves typed bytes into the attached UART while its receiver has room; returns the number moved */
-  pump(): number {
-    const uart = this.uart;
-    if (!uart) return 0;
-    let moved = 0;
-    while (uart.rxSpace > 0) {
+  /** Whether a typed byte waits to go on the line (a clear request on the way is carried out here) */
+  rxReady(): boolean {
+    for (;;) {
       const next = inboxNext(this.inboxId, this.cursor);
-      if (!next) break;
+      if (!next) return false;
+      if (next.byte !== TERM_CLEAR) return true;
       this.cursor = next.next;
-      if (next.byte === TERM_CLEAR) {
-        this.flush();
-        this.shown = termBlank(this.shown.cols, this.shown.rows);
-        for (const l of this.listeners) l();
-        continue;
-      }
-      if (!uart.receive(next.byte)) break;
-      moved++;
+      this.flush();
+      this.shown = termBlank(this.shown.cols, this.shown.rows);
+      for (const l of this.listeners) l();
     }
-    return moved;
+  }
+
+  /** The next typed byte, now on its way to the UART (-1: none) */
+  rxTake(): number {
+    if (!this.rxReady()) return -1;
+    const next = inboxNext(this.inboxId, this.cursor)!;
+    this.cursor = next.next;
+    return next.byte;
   }
 
   private flush(): void {

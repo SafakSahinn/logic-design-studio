@@ -79,7 +79,12 @@ interface OsMemoryMap {
   plic: Rv32imPlic;                              // its onOutputs drives mip.MEIP
   devices: OsDevice[];                           // routing order; the timer and the PLIC are in it where mapped
   resetVector: number;
-  poll?(executed: number): void;                 // after each run batch, and with 0 after input arrived
+  poll?(executed: number): void;                 // before and after each run batch, and after input arrived
+  nextEvent?(): number | null;                   // seconds: when a device's interrupt line may next change by itself
+  settleTime?(): number | null;                  // seconds: when the devices are done (the console's last stop bit)
+  consoleIn?(): number;                          // the Linux mode's SBI console: a received byte, -1 for none
+  consoleOut?(byte: number): boolean;            // the SBI console: a byte into the transmitter, false while full
+  consoleInit?(): void;                          // the SBI's set-up of the console device at boot
 }
 ```
 
@@ -120,9 +125,19 @@ track D2's device set from `buildProfileV`:
 | 0x1000_0000 + 256 B | 16550A UART on PLIC source 10: the machine's console |
 | 0xF000_2000 + 4 KB | GPIO port (`sifive,gpio0`, §9): the part's GPIO pins, PLIC sources 32..63 |
 
-The 16550 is the console: what the program transmits goes to the terminal; `poll` moves typed bytes from the machine's
-input queue into its receiver while it has room (so typing ahead never overruns the FIFO; bytes already in the FIFO
-are lost by a reboot, as on hardware) and advances its character timeout by the instructions run. The machine keeps
+The 16550 is the console, timed as the chip (profile-v-devices.md, "UART and the terminal") on the machine's clock:
+`ctx.now()` = MTIME over its rate (the real-time timebase's Hz, or idleHz = 10 MHz on the instruction timebase). A
+byte the program transmits reaches the terminal when its stop bit is out (115200 baud 8N1: 86.8 µs, 868 instructions
+on the instruction timebase); the machine's input queue is the terminal's send buffer: its bytes travel the receive
+line one character time each, with no flow control, so a program that does not read in time overruns the receiver
+(LSR.OE, bytes lost), as on hardware; bytes in the FIFOs are lost by a reboot. After reset LCR selects 5-bit
+characters (the data sheet): a bare program sets 8N1 first (`tests/profile-v/uart.c`); the divisor latch starts at
+115200 baud (the device tree's `current-speed`). The machine runs the devices on time: `run(n)` polls them first (an
+interrupt that came due during a sleep is raised before the core runs), ends an instruction-timebase batch at the
+UART's next interrupt event (`nextEvent`; an event a register access sets up within the batch stops the core after
+that instruction and the batch goes on from there), and `timerDeadline` (where a WFI sleep ends) is the earliest of MTIMECMP,
+that event and the console's last stop bit (`settleTime`). When the core stops (exit, error, breakpoint) the board
+runs on: MTIME moves to `settleTime`, so a program's last line reaches the terminal after it ends. The machine keeps
 its own console queue for both profiles (the window, the tests and the GDB target type into `OsMachine.type()`), so
 track D2's `UartTerminalSession`, which reads the app-wide terminal inbox, is not used here. Programs are linked at
 0x8000_0000: `toolchain/rv32i/lds-v.ld` and `crt0-v.S` (build target `v`) (1 MB of RAM, the stack at its top) are the minimal runtime until
@@ -213,8 +228,11 @@ and U modes, Sv32 and the PMP (`RV32IMA_SU`), the PLIC's S context drives mip.SE
   misaligned, breakpoint, U ecall, the page faults) and mideleg = 0x222, as OpenSBI does.
 - **SBI v2.0**: Base (impl id 0x4C4453 "LDS", version 1), TIME (M timer interrupt forwarded as STIP), IPI (SSIP), RFENCE
   (TLB flush; no H fences), HSM (hart 0 only), SRST (shutdown: exit code 0, 1 for reason "system failure", n for
-  vendor reason 0xF000_0000 + n; cold / warm reboot), DBCN, the legacy extensions 0x00 - 0x08. Console output goes to
-  the machine's terminal, input comes from the 16550's receiver, then the typed bytes.
+  vendor reason 0xF000_0000 + n; cold / warm reboot), DBCN, the legacy extensions 0x00 - 0x08. The console is the 16550, as
+  OpenSBI's uart8250 drives it: at boot the SBI sets it up (IER 0, divisor for 115200 from the device tree's
+  `current-speed`, 8N1, FIFOs on); output goes into its transmitter (DBCN write is non-blocking and takes what the
+  FIFO has room for, the payload calls again; write_byte and the legacy putchar block: the ECALL runs again until
+  there is room), input is its receiver (LSR.DR, RBR).
 - **M-mode emulation**: misaligned loads and stores from S / U, byte by byte through the trapping mode's translation;
   any other trap is redirected to S as if delegated, unless stvec = 0 (the machine halts then).
 - **Window**: the profile V row (mode, RAM 32 / 64 MB), Kernel… (Image or ELF), Initramfs…, bootargs, and the Profile
@@ -276,11 +294,11 @@ in the simulation worker. On the page the machine and the circuit share one thre
   sets the port's drive and the PLIC sources at once; a change wakes a runner asleep in WFI (`OsRunner.wake`), so the
   interrupt is taken at the start of the next batch, well within one slice;
 - outputs: a store that changes the port's outputs (`SifiveGpio.onOutputs`) asks the canvas for one more simulation
-  (`requestSimulation`, at most one queued), which reads the outputs back; the part is `volatile`, so the canvas
-  simulates it every frame as well. The circuit sees the outputs of the last store before the simulation, so a
-  pin the program toggles faster than the frame rate shows its latest value, not every edge.
+  (`requestSimulation`, at most one queued, on the page's zero delay), which reads the outputs back; the part is
+  `volatile`, so the canvas simulates it every frame as well. While GPIO out is wired the machine waits for that
+  simulation before it runs on (pin sync, below), so the circuit sees every level the program drives.
 - with no pins connected nothing is added to the run loop (the port is only a slave on the bus): `speed.c` stays at
-  the same MIPS (`test:os-machine`).
+  the same MIPS (`test:os-machine`); with GPIO in / IRQ wired but GPIO out open the run does not wait either.
 
 **With the simulation worker** (Preferences > Performance, track Q; `src/parts/osMachine/pinLink.ts`). The machines
 stay on the page (section 5); the worker runs the circuit around them on its kernel copy, which has no machine. The two
@@ -293,7 +311,13 @@ meet through the link:
   the circuit (`SimRunLoop.touchParts`, through `ClockRunner.setStates` with no keys);
 - worker to page: a snapshot carries the part's input pins as the worker's run left them; the client hands the
   parts a snapshot changed to their `fromWorker` hook (`PartDefinition.fromWorker`, `partsFromWorker`), and the OS
-  machine's gives GPIO in and IRQ0-7 to its machine (`applyPinsShown`). An input clicked on the page is the page's own
+  machine's gives GPIO in and IRQ0-7 to its machine (`applyPinsShown`). Every level in between goes too: the kernel
+  hook in the worker (no machine there) logs each change of the inputs its evaluations read (`logOsInputs`, at most
+  `OS_EDGES_MAX` = 4096 a part between two snapshots, the oldest dropped past that), the next snapshot carries the log
+  (`osEdges`; a snapshot goes for it even when the lists did not change) and the client replays it into the machine
+  in order before the snapshot's own levels (`osEdgesShown`), so every edge latches (`*_ip`, the PLIC's gateway) as
+  on the page. During a worker run a simulation of the page's copy does not hand the machine its inputs (they would
+  arrive twice, out of order). An input clicked on the page is the page's own
   run (its simulate on the page passes the levels at once) and an input edit for the worker, as for any part.
 - a machine made (its window, its attribute row) or built anew (a new profile or memory size) takes the levels its
   part already shows at once (`applyPinsOf`, `inputs.ts`), on the page and during a worker run: neither a
@@ -303,7 +327,10 @@ meet through the link:
   may have reached the worker after the last snapshot the page showed (a final on a base whose insides were of their
   time carries no parts).
 
-The latency both ways is one snapshot (at most a frame), as on the page. Before track Q the part had no kernel hook:
+With pin sync (below) a machine waits after a change of its outputs until a snapshot names the post that carried them
+(`osSeq`): the client counts its `osPins` posts (`osPinsSeq`), the worker keeps the last one it took and names it in
+its next snapshot, which goes even when the circuit did not change. Inputs reach the machine one snapshot late (at most
+a frame). Before track Q the part had no kernel hook:
 fast mode left the whole circuit on the engine and the worker refused it. Measured with
 `node tests/sim-worker/osMachine.mjs blocks` (the RV32I Game Console running Blocks next to an OS machine,
 2 s each, three rounds alternating before and after on a loaded machine, so read them as relative): at 63c039f the
@@ -311,6 +338,49 @@ page's clock runner ran it at 0.03 kHz (on the engine) with the pins open or wir
 17 kHz on the page and 16 kHz in the worker, open or wired, the same as the circuit without the machine (17 / 15.5
 kHz). The test checks the worker does not refuse and the runner stays on the kernel. `tests/os-gpio/gui.mjs` checks
 the same in the app (the Brick Game device with and without a machine beside it, the worker on).
+
+**Latency (pin sync).** On a real SoC a store to the GPIO block reaches the pad within a few core cycles, and a pin's
+new level shows in `input_val` after the input synchroniser's two flip-flops (SiFive GPIO0 on the FE310); the PLIC
+latches a level-high source in its gateway at once. So a program sees the circuit's answer to its own output within a
+load or two, and the circuit sees every edge the program makes. The machine here runs free, in slices of up to 15 ms
+(section 5), and until this change met the circuit only between slices:
+
+| Measured headless (`test:os-gpio` part 11, `tests/os-gpio/latency.ts`; GPIO out 0 wired back to GPIO in 0, instruction timebase) | before | after |
+| --- | --- | --- |
+| 400 toggles of GPIO out 0 as fast as the program can: edges the circuit sees (normal, fast, worker) | 0 (one slice made them all; the circuit saw the last level) | 400 |
+| store to the simulation that shows it | up to a slice (about 300 000 instructions at 20 MIPS) | 1 instruction |
+| toggle, then poll `input_val` until the loopback follows: loads a trip (normal, fast, worker) | about 90 000 (one trip a slice) | 1.0 |
+
+How (`OsRunner.pinSync`, `OsMachine.yieldOnPins`): while the part's GPIO out is wired (as the last simulation of the
+part on the page found it: `SimContext.isConnected`, `KernelIo.outConnected` on the kernel), a change of the port's
+outputs stops the core right after the store (as the exit register does; the batch returns and `pinsYielded()` says
+why), the slice ends and the run holds until the runtime says the circuit has taken the new levels
+(`OsRunner.pinsTaken`): on the page the part's next simulation, on the engine or the kernel (`pinsTakenOnPage`), whose
+settled answer on GPIO in and IRQ0-7 the machine then has; during a worker run the first snapshot that names the post
+(above). Nothing calls it (no canvas, a hidden page whose worker paused): the run goes on after `PIN_WAIT_MS` (50 ms).
+The program cannot tell: on the instruction timebase the wait takes no instructions and no MTIME; on a real-time
+timebase MTIME follows the host's clock through it, as real time passes for the circuit too.
+
+The cost is one simulation of the circuit (on the page) or one snapshot round (worker) per change of the outputs:
+headless with a one-part circuit about 0.1 ms on the page and 1 ms through the worker thread (which acks at once); in
+the app a page simulation includes the canvas's render, and the worker's snapshots go at most a frame apart while one
+is in flight, so a program that bit-bangs GPIO out runs at a few hundred to a few thousand edges a second instead of
+millions. That is the price of showing every edge; a program that changes its outputs on a timer (the preset's
+running light, Linux's gpioset) does not notice it. `speed.c` (no pins) stays at the same MIPS.
+
+What is still not as on the hardware:
+
+- the machine and the circuit share no time axis: the circuit's clock (the clock runner's rate) and the machine's
+  instructions or MTIME run side by side, so how many circuit clock ticks pass between two stores depends on the
+  host, not on the program; a circuit that must see an exact number of instructions between edges needs the
+  instruction timebase and its own clock driven from GPIO out;
+- `input_val` takes a new level at once, not two cycles later (within the 2-load bound the test checks);
+- through the simulation worker the machine gets the circuit's input levels one snapshot late (at most about a
+  frame), all of them in order (above), but not at their time: a program that measures a pulse's width by polling
+  `input_val` sees the levels of one snapshot in a burst. Edges and the PLIC's latch are as on the hardware.
+  Measured (`test:os-gpio` part 11: a 5 kHz clock on IRQ0 and GPIO in 0, run by the worker, the machine paused):
+  before, 17 rises of IRQ0 reached the machine in 80 snapshots over 4284 clock steps; after, 2157 in 76 snapshots
+  over 4313 steps, every rise.
 
 **Files saved before the pins.** A part saved before track O (main b267a9e and older) has no pins; its file opens
 through the old-file converter (`src/utils/legacyOsMachine.ts`, from `upgradeLegacyCircuit`: the page's file open,
@@ -361,5 +431,5 @@ the timebase (CYCLES reads MTIME on the OS machine).
 
 Tests: `npm run test:os-gpio` (the port's registers, the IRQ path on T and V, the device tree, a C program on both
 profiles, the WFI wake, the preset run through its circuit, a machine saved before the pins opened and run, the two RTOS
-samples on the preset, and the preset with a clock run by the simulation worker in a worker thread while the machine
-runs on the main thread).
+samples on the preset, the preset with a clock run by the simulation worker in a worker thread while the machine
+runs on the main thread, and the latency bounds above).

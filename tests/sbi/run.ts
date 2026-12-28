@@ -162,8 +162,11 @@ function runUntil(m: OsMachine, until: () => boolean, max = 50_000_000): number 
 {
   // SRST reboot: the machine boots the payload again
   const { m, out } = linuxMachine(16 * MB);
-  m.loadKernel(image([...sbiCall(SBI_EXT.legacyPutchar, 0, 0x42), ...sbiCall(SBI_EXT.srst, 0, 1, 0), enc.loop]));
-  runUntil(m, () => out.length >= 3, 2000);
+  // a delay before the reboot: the 16550 needs a character time (868 instructions at 115200 baud) to send the B, and
+  // the reset would cut it off (t0 = 1000, then addi t0, t0, -1 / bne t0, x0, -4)
+  const delay = [...enc.li(5, 1000), 0xfff28293, 0xfe029ee3];
+  m.loadKernel(image([...sbiCall(SBI_EXT.legacyPutchar, 0, 0x42), ...delay, ...sbiCall(SBI_EXT.srst, 0, 1, 0), enc.loop]));
+  runUntil(m, () => out.length >= 3, 20000);
   check('SRST cold reboot: the payload boots again (S-mode, a1 = the device tree)', text(out) === 'BBB' && m.exitCode === null && m.core.privilege === PRV_S, `${JSON.stringify(text(out))} ${m.exitCode}`);
 }
 {

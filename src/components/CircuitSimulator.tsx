@@ -196,6 +196,7 @@ import {
   peekSubcircuitDefinition,
   withPortWidths,
   installPresetSubcircuits,
+  installMissingPresetSubcircuits,
 } from '../utils/subcircuitManager';
 import type { CustomSubcircuit, SubcircuitAppearance, SubcircuitAppearanceStyle, SubcircuitPortDefinition } from '../types/circuit';
 import { bitsToNumber, bitsToString, type LogicValue, type SignalValue } from '../types/logic';
@@ -303,7 +304,7 @@ import { layWireGeometry, placeMovedParts } from '../utils/dragPlacement';
 import { PreferencesDialog } from '../preferences/ui/PreferencesDialog';
 import type { IsaModel } from '../isa';
 import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, rv32iMemBytesOf, rv32iMemSizesOf, withLoadedPagesRestored, withRv32iImage, type Rv32iImageResult } from '../rv32iProgram/load';
-import { RV32I_DEBUG_NAMESPACE, findDebugTarget, findPcProbe, hasRoleEntries, imemProgram, parseBreakpoints, probeWord, serializeBreakpoints, stepInstruction, templateProfiler, watchPc, withDebugRole, type BreakWatch, type DebugRole } from '../rv32iDebug';
+import { RV32I_DEBUG_NAMESPACE, findDebugTarget, findPcProbe, findTrapProbes, hasRoleEntries, imemProgram, listReader, parseBreakpoints, probeWord, serializeBreakpoints, stepInstruction, templateProfiler, watchPc, withDebugRole, type BreakWatch, type DebugRole, type OutputReader } from '../rv32iDebug';
 import { TraceDialog } from '../trace/ui/TraceDialog';
 import { setCanvasGdbHost } from '../rv32iDebug/gdb';
 import { DebuggerWindow as Rv32iDebuggerWindow } from '../rv32iDebug/ui/DebuggerWindow';
@@ -873,6 +874,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     return id ? components.find((c) => c.id === id) : undefined;
   }, [components, rv32iProfiling, showRv32iProfile]);
   rv32iProfiler.setMemory(rv32iImem);
+  // its trap unit (none on the plain template: the window then says it cannot take traps)
+  const rv32iTrapProbes = useMemo(() => (rv32iProfiling || showRv32iProfile ? findTrapProbes(components) : null), [components, rv32iProfiling, showRv32iProfile]);
+  rv32iProfiler.setTrapUnit(rv32iTrapProbes);
   // (one object per loaded program: the Profile window starts afresh on a new one)
   const rv32iSymbols = rv32iImem?.state.programSymbols;
   const rv32iImemBytes = rv32iImem ? rv32iMemBytesOf(rv32iImem) : undefined;
@@ -881,7 +885,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // nothing), the PC its last run left, and what a hit does
   const rv32iPcProbe = useMemo(() => (rv32iBreakpoints.size || rv32iProfiling ? findPcProbe(components) : null), [components, rv32iBreakpoints, rv32iProfiling]);
   const rv32iWatchRef = useRef<BreakWatch | null>(null);
-  rv32iWatchRef.current = rv32iPcProbe ? { pc: rv32iPcProbe, breakpoints: rv32iBreakpoints, ...(rv32iProfiling ? { sample: (pc: number | null) => rv32iProfiler.feed(pc) } : {}) } : null;
+  rv32iWatchRef.current = rv32iPcProbe ? { pc: rv32iPcProbe, breakpoints: rv32iBreakpoints, ...(rv32iProfiling ? { sample: (pc: number | null, outputs: OutputReader) => rv32iProfiler.feed(pc, outputs) } : {}) } : null;
   const rv32iLastPcRef = useRef<number | null | undefined>(undefined);
   const rv32iBreakRef = useRef<(pc: number) => void>(() => {});
   const { t: tRv32iProgram } = useTranslation(RV32I_PROGRAM_NAMESPACE);
@@ -1630,6 +1634,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           // The engine's start afresh (after an edit, a click, a batch that only ticked) is a one-off cost: it is not
           // measured, so it does not slow the next frames down
           if (!recorded) runner.resume(prev, ws, options);
+          // The profiler also samples the list it goes on from: a click between batches (the IRQ switch) can enter an
+          // interrupt in the cycle it is in, which commits at the next rising edge before any run's sample shows it
+          if (watch?.sample && !recorded) watch.sample(runner.outputWord(watch.pc.id, watch.pc.idx), runner);
           const began = performance.now();
           for (const step of steps) {
             done++;
@@ -1660,7 +1667,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             if (watch && !recorded) {
               const w = watchPc(runner, watch, lastPc);
               lastPc = w.pc;
-              watch.sample?.(w.pc);
+              watch.sample?.(w.pc, runner);
               if (w.hit) {
                 batch.hit = w.pc!;
                 break;
@@ -1830,6 +1837,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             droppedParts += list.length - kept.length;
             return kept;
           };
+          // The session does not carry its ICs: the presets' ones the library lost are taken back from the presets
+          const sessionSheets: CircuitSheet[] = Array.isArray(data.sheets) ? data.sheets : [];
+          if (installMissingPresetSubcircuits([data.components, ...sessionSheets.map((sh) => sh.components)], CIRCUIT_PRESETS) > 0) {
+            setCustomSubcircuits(getAllSubcircuits());
+          }
           const refreshedComps = known(data.components).map((c: CircuitComponentInstance) =>
             updatePinPositions({ ...c, x: snapTo10(c.x), y: snapTo10(c.y) })
           );
@@ -2429,7 +2441,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       if (s.edges === 0) return prev;
       const handed = runner.hand();
       rv32iLastPcRef.current = s.pc;
-      rv32iProfiler.feed(s.pc);
+      rv32iProfiler.feed(s.pc, runner);
       setWires(handed.wires);
       return handed.components;
     });
@@ -2452,7 +2464,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       const probe = findPcProbe(sim.components);
       if (probe) {
         rv32iProfiler.restart();
-        rv32iProfiler.feed(probeWord(sim.components, probe));
+        rv32iProfiler.feed(probeWord(sim.components, probe), listReader(sim.components));
       }
       setWires(sim.wires);
       return sim.components;
@@ -3790,8 +3802,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               addedIcs++;
             }
           }
-          if (addedIcs > 0) setCustomSubcircuits(getAllSubcircuits());
         }
+        // ICs the file does not ship and the library lost: the presets' ones are taken back from the presets
+        const fileSheets: CircuitSheet[] = Array.isArray(json.sheets) ? json.sheets : [];
+        addedIcs += installMissingPresetSubcircuits([json.components, ...fileSheets.map((s) => s.components)], CIRCUIT_PRESETS);
+        if (addedIcs > 0) setCustomSubcircuits(getAllSubcircuits());
         // Parts of an unknown type (newer version, hand-edited file) would crash the renderer
         let droppedParts = 0;
         const knownParts = (list: CircuitComponentInstance[] = []) =>
@@ -11932,6 +11947,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           hz={clockHz}
           dark={cadTheme === 'dark'}
           halted={!!rv32iHalt}
+          trapUnit={rv32iProfiler.trapUnit}
           onRestart={() => {
             handleRv32iReset();
             setIsRunning(true);

@@ -12,7 +12,7 @@ import { drawOsMachine } from './draw';
 import { PART_ID } from './id';
 import en from './locales/en.json';
 import tr from './locales/tr.json';
-import { BODY_HEIGHT, BODY_WIDTH, BOOTARGS_MAX, MODES, PROFILES, defaultRam, modePatch, RAM_SIZES, ROM_SIZES, TIMEBASES, machineState, newMachine, sizeText, withMachineState, type MachineCommand, type OsMachinePartState } from './model';
+import { BODY_HEIGHT, BODY_WIDTH, BOOTARGS_MAX, MODES, PROFILES, defaultRam, defaultTimebase, modePatch, RAM_SIZES, ROM_SIZES, TIMEBASES, machineState, newMachine, sizeText, withMachineState, type MachineCommand, type OsMachinePartState } from './model';
 import { OS_MACHINE_INPUTS, OS_MACHINE_OUTPUTS, applyPinsShown, compileOsMachine, simulateOsMachine } from './pins';
 import { peekMachine, syncMachines } from './runtime';
 import { statusLine, t, timebaseText } from './text';
@@ -55,9 +55,13 @@ registerPart({
       set: (comp, value) => {
         const profile = String(value);
         if (!PROFILES.includes(profile)) return null;
-        // a RAM left at the old profile's default takes the new one's
+        // a RAM or a timebase left at the old profile's default takes the new one's
         const s = machineState(comp);
-        return edit(comp, s.ramBytes === defaultRam(s.profile) ? { profile, ramBytes: defaultRam(profile) } : { profile });
+        return edit(comp, {
+          profile,
+          ...(s.ramBytes === defaultRam(s.profile) ? { ramBytes: defaultRam(profile) } : {}),
+          ...(s.timebaseHz === defaultTimebase(s.profile) ? { timebaseHz: defaultTimebase(profile) } : {}),
+        });
       },
     },
     {

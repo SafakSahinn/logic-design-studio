@@ -1,4 +1,4 @@
-﻿// Click check of the OS machine part in the production desktop build (needs `npm run build`), on a fresh profile of
+// Click check of the OS machine part in the production desktop build (needs `npm run build`), on a fresh profile of
 // its own and its own debugging port: a session with one OS machine is put into the autosave before the page loads again;
 // the body shows its status line; a double-click opens the machine's window; Load ELF… takes tests/os-machine's
 // hello.c (built for target t-m with the bundled clang); Start runs it; the greeting appears on the window's terminal
@@ -213,7 +213,7 @@ try {
   // the Linux mode: the mode box, the kernel button, the bootargs field; tests/sbi's S-mode kernel boots under the
   // built-in SBI and shuts down through SRST; the Profile button opens the trace window
   await ev(`(()=>{const el=document.querySelector('${W} [data-os-machine="mode"]'); const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set; set.call(el,'linux'); el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  expect('linuxRow', await wait(`!!document.querySelector('${W} [data-os-machine="kernel"]') && document.querySelector('${W} [data-os-machine="bootargs"]')?.value === 'console=ttyS0 earlycon=sbi'`, 5000));
+  expect('linuxRow', await wait(`!!document.querySelector('${W} [data-os-machine="kernel"]') && document.querySelector('${W} [data-os-machine="bootargs"]')?.value === 'console=ttyS0,115200 earlycon=sbi'`, 5000));
   out.ramLinux = await ev(`document.querySelector('${W} [data-os-machine="ram"]')?.value`);
   expect('ramLinux', out.ramLinux === String(32 * 1024 * 1024));
   // the Linux mode moves the instruction timebase to real time at 10 MHz
@@ -248,7 +248,7 @@ try {
     // the trace window goes first (its close button: the one in its dialog's head)
     await ev(`document.querySelector('[role="dialog"][aria-modal="true"] button[aria-label]')?.click()`);
     expect('profileCloses', await wait(`!document.querySelector('[data-trace="export-trace"]')`, 3000));
-    await ev(`(()=>{const el=document.querySelector('${W} [data-os-machine="bootargs"]'); const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(el,'console=ttyS0 earlycon=sbi'); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));})()`);
+    await ev(`(()=>{const el=document.querySelector('${W} [data-os-machine="bootargs"]'); const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; set.call(el,'console=ttyS0,115200 earlycon=sbi'); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));})()`);
     const doc4 = await send('DOM.getDocument', { depth: 1 });
     const iin4 = await send('DOM.querySelector', { nodeId: doc4.result.root.nodeId, selector: `${W} [data-os-machine="initrd-input"]` });
     await send('DOM.setFileInputFiles', { nodeId: iin4.result.nodeId, files: [join(linuxDir, 'rootfs.cpio.gz')] });
