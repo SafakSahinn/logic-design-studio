@@ -12,7 +12,7 @@ import { synthesizeVerilog } from '../../src/hdl/verilog/synth';
 import { storedToGates } from '../../src/gatesynth';
 import { applyEditorCommand, synthKey } from '../../src/parts/verilogEntity/model';
 import '../../src/parts';
-import { contentHash, editedICs, libraryUpdate, unedited } from '../../src/hdlGates/origin';
+import { contentHash, editedICs, generatedFrom, libraryUpdate, samePins, unedited } from '../../src/hdlGates/origin';
 import { placeGates } from '../../src/hdlGates/placement';
 import { generateGates } from '../../src/hdlGates/run';
 import { run } from '../v6-gates/bench';
@@ -82,6 +82,15 @@ const copy = copies.find((d) => d.id === `${top.id}_edited`);
 check(!!copy && !copy.origin && copy.name === `${top.name} (edited)` && copies.length === r.defs.filter((d) => d.origin || !lookup(d.id)).length + 1, 'keepCopies adds a renamed copy');
 check(libraryUpdate(r.defs, r.base, edited, 'overwrite', lookup, (n) => n).every((d) => !d.id.endsWith('_edited')), 'overwrite adds no copy');
 lib.set(top.id, top);
+
+// regeneration that only updates the library (placement "library"): offered when this source made ICs before, and
+// allowed while the top IC keeps its pins
+check(generatedFrom(sourceKey, [...lib.values()]) && !generatedFrom('part:other', [...lib.values()]), 'generatedFrom finds the source\'s earlier ICs');
+const againTop = again.ok ? again.defs.find((d) => d.id === again.base) : undefined;
+check(!!againTop && samePins(top, againTop), 'the same text keeps the top IC\'s pins');
+const wider = await generateGates({ language: 'verilog', source: SOURCE.replace('output [3:0] x);', 'output [3:0] x, output y);\n  assign y = en;'), settings: '', sourceKey }, run, storedToGates);
+const widerTop = wider.ok ? wider.defs.find((d) => d.id === wider.base) : undefined;
+check(!!widerTop && widerTop.id === top.id && !samePins(top, widerTop), 'a new port changes the pins (the library cannot be updated alone)');
 
 // ---- the canvas: switches -> Verilog Entity part ----
 const plain = await synthesizeVerilog(run, SOURCE, {});

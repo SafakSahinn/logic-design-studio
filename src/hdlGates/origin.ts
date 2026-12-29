@@ -63,6 +63,20 @@ export function editedICs(defs: readonly CustomSubcircuit[], base: string, sourc
   return out;
 }
 
+/** The library holds ICs this source generated before (a part's earlier "Expand to gates", a sample's shipped core) */
+export function generatedFrom(source: string, library: readonly CustomSubcircuit[]): boolean {
+  return library.some((d) => d.origin?.generator === 6 && d.origin.source === source);
+}
+
+/**
+ * The instances of `lib` show `next` as they are: the same pins in the same order (id, name, direction, width) and the
+ * same body size. A regeneration that keeps them can update the library alone (placement "library")
+ */
+export function samePins(lib: CustomSubcircuit, next: CustomSubcircuit): boolean {
+  const pins = (d: CustomSubcircuit) => JSON.stringify([d.width ?? null, d.height ?? null, d.ports.map((p) => [p.id, p.name, p.type, p.width ?? 1])]);
+  return pins(lib) === pins(next);
+}
+
 /** What to do with edited ICs: replace them, or keep each as a renamed copy beside the fresh ones */
 export type EditedChoice = 'overwrite' | 'keepCopies';
 

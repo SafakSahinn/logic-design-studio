@@ -8,9 +8,9 @@ import type { HdlDiagnostic } from '../hdl/types';
 import type { HdlGatesPhase } from '../gatesynth/pipeline';
 import { ToolError, describeToolStatus, prepareTool, runTool, useToolDownloadConsent } from '../tools';
 import type { CustomSubcircuit } from '../types/circuit';
-import { peekSubcircuitDefinition } from '../utils/subcircuitManager';
+import { getAllSubcircuits, peekSubcircuitDefinition } from '../utils/subcircuitManager';
 import { buildInWorker } from './client';
-import { editedICs, libraryUpdate, type EditedChoice } from './origin';
+import { editedICs, generatedFrom, libraryUpdate, samePins, type EditedChoice } from './origin';
 import type { GatesPlacementMode } from './placement';
 import { generateGates, type GatesOutcome } from './run';
 import { NS, gateErrorText } from './text';
@@ -57,7 +57,9 @@ export function GatesDialog({ request, dark, onPlace, onClose }: GatesDialogProp
   const { t } = useTranslation(NS);
   const { confirmDownload, downloadDialog } = useToolDownloadConsent(dark);
   const [view, setView] = useState<View>({ step: 'setup' });
-  const [mode, setMode] = useState<GatesPlacementMode>(request.kind === 'part' ? 'replace' : 'free');
+  // (a part generated before, or a sample's core: updating the library alone is offered, and chosen first)
+  const [regenerating] = useState(() => request.kind === 'part' && generatedFrom(`part:${request.compId}`, getAllSubcircuits()));
+  const [mode, setMode] = useState<GatesPlacementMode>(request.kind === 'part' ? (regenerating ? 'library' : 'replace') : 'free');
   const [files, setFiles] = useState<{ name: string; text: string }[]>([]);
   const [fileError, setFileError] = useState(false);
   const [language, setLanguage] = useState<'verilog' | 'vhdl'>(request.kind === 'part' ? request.language : 'verilog');
@@ -121,6 +123,13 @@ export function GatesDialog({ request, dark, onPlace, onClose }: GatesDialogProp
   const cancel = () => {
     abortRef.current?.abort();
     setView({ step: 'setup' });
+  };
+
+  /** "library" keeps the circuit's instances as they are: the library's top IC must have the new one's pins */
+  const libraryOk = (done: Done) => {
+    const lib = peekSubcircuitDefinition(done.base);
+    const top = done.defs.find((d) => d.id === done.base);
+    return !!lib && !!top && samePins(lib, top);
   };
 
   const place = (done: Done, choice: EditedChoice) => {
@@ -230,7 +239,7 @@ export function GatesDialog({ request, dark, onPlace, onClose }: GatesDialogProp
           {request.kind === 'part' && (
             <fieldset className="flex flex-col gap-1" disabled={busy}>
               <legend className="font-semibold mb-1">{t('placement')}</legend>
-              {(['replace', 'beside'] as const).map((m) => (
+              {(regenerating ? (['library', 'replace', 'beside'] as const) : (['replace', 'beside'] as const)).map((m) => (
                 <label key={m} className="flex items-center gap-2 cursor-pointer">
                   <input type="radio" name="gates-placement" checked={mode === m} onChange={() => setMode(m)} />
                   {t(`placements.${m}`)}
@@ -259,6 +268,10 @@ export function GatesDialog({ request, dark, onPlace, onClose }: GatesDialogProp
           )}
 
           {view.step === 'done' && <Summary done={view.done} warnings={warnings} box={c.box} sub={c.sub} warnCls={warnCls} />}
+
+          {view.step === 'done' && mode === 'library' && !libraryOk(view.done) && (
+            <div className={warnCls}>{t('libraryUnavailable')}</div>
+          )}
 
           {view.step === 'done' && view.done.edited.length > 0 && (
             <div className={`rounded-lg border p-3 flex flex-col gap-1 ${dark ? 'border-amber-700 bg-amber-950/40' : 'border-amber-300 bg-amber-50'}`}>
@@ -290,16 +303,16 @@ export function GatesDialog({ request, dark, onPlace, onClose }: GatesDialogProp
                   <button type="button" className={btn} onClick={onClose}>
                     {t('edited.cancel')}
                   </button>
-                  <button type="button" className={btn} onClick={() => place(view.done, 'keepCopies')}>
+                  <button type="button" className={btn} disabled={mode === 'library' && !libraryOk(view.done)} onClick={() => place(view.done, 'keepCopies')}>
                     {t('edited.keepCopies')}
                   </button>
-                  <button type="button" className={primary} onClick={() => place(view.done, 'overwrite')}>
+                  <button type="button" className={primary} disabled={mode === 'library' && !libraryOk(view.done)} onClick={() => place(view.done, 'overwrite')}>
                     {t('edited.overwrite')}
                   </button>
                 </>
               ) : (
-                <button type="button" className={primary} onClick={() => place(view.done, 'overwrite')}>
-                  {t('place')}
+                <button type="button" className={primary} disabled={mode === 'library' && !libraryOk(view.done)} onClick={() => place(view.done, 'overwrite')}>
+                  {t(mode === 'library' ? 'update' : 'place')}
                 </button>
               )}
             </>

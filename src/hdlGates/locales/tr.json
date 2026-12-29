@@ -26,6 +26,7 @@
   "settingsInvalid": "{{settings}}: {{message}}",
   "placement": "Yerleşim",
   "placements": {
+    "library": "Yalnız kitaplıktaki IC'leri güncelle: devredeki bu parçadan üretilmiş IC'ler yenilerini gösterir (bir şey yerleştirilmez)",
     "replace": "Parçanın yerine üretilen IC'yi koy",
     "beside": "IC'yi parçanın yanına, aynı girişlere bağlı koy (ikisini canlı karşılaştır)"
   },
@@ -73,6 +74,9 @@
   },
   "place": "Devreye koy",
   "copyName": "{{name}} (düzenlenmiş)",
+  "updated": "{{name}}: kitaplıkta {{ics}} IC güncellendi; devre onları gösteriyor",
+  "libraryUnavailable": "Kitaplıkta bu parçadan üretilmiş, bu uçlara sahip bir IC yok (portlar değişti): parçanın yerine koyun ya da IC'yi yanına yerleştirin.",
+  "update": "Güncelle",
   "placed": "{{name}}: {{ics}} IC devreye kondu",
   "placedCopies": "{{name}}: {{ics}} IC devreye kondu; düzenlenmiş {{copies}} IC kopya olarak saklandı",
   "expandRow": {

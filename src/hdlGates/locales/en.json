@@ -26,6 +26,7 @@
   "settingsInvalid": "{{settings}}: {{message}}",
   "placement": "Placement",
   "placements": {
+    "library": "Only update the ICs in the library: the circuit's ICs made from this part show the new ones (nothing is placed)",
     "replace": "Replace the part with the generated IC",
     "beside": "Place the IC beside the part, on the same inputs (compare both live)"
   },
@@ -73,6 +74,9 @@
   },
   "place": "Put in the circuit",
   "copyName": "{{name}} (edited)",
+  "updated": "{{name}}: {{ics}} ICs updated in the library; the circuit shows them",
+  "libraryUnavailable": "The library has no IC from this part with these pins (the ports changed): replace the part or place the IC beside it.",
+  "update": "Update",
   "placed": "{{name}}: {{ics}} ICs put in the circuit",
   "placedCopies": "{{name}}: {{ics}} ICs put in the circuit; {{copies}} edited ICs kept as copies",
   "expandRow": {

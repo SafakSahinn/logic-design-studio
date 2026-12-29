@@ -4929,6 +4929,13 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const handlePlaceGates = (p: GatesPlaceRequest) => {
     saveCustomSubcircuits(p.save);
     setCustomSubcircuits(getAllSubcircuits());
+    if (p.mode === 'library') {
+      // nothing placed: the circuit runs again with the new definitions under the old ids
+      commitCircuit(components, wires);
+      setGatesRequest(null);
+      showToast(hdlGatesText('updated', { name: p.top.name, ics: p.ics }), 5000);
+      return;
+    }
     const part = p.compId ? components.find((c) => c.id === p.compId) : undefined;
     // (the HDL part gone meanwhile, e.g. deleted or another sheet open: the IC goes on a free spot)
     const mode = part ? p.mode : 'free';
