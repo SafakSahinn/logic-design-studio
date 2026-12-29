@@ -92,9 +92,8 @@ export const RV32I_GPU2D = {
  * OFF when eye.z < `near` (0.25) or X or Y is not on the screen (xform3d/model.ts xform3dExact).
  * A load from any register reads RESULT: bits 4:0 X, 9:5 Y (as the 2D GPU's X0, Y0), 29:10 Z (eye.z bits 19:0, in
  * units of 2^-14: exact whenever eye.z is not NEAR, |eye| < 2^20), bit 30 OFF, bit 31 BUSY. While BUSY the other bits
- * read 0. A transform takes `cycles` clock cycles after the store's. (One word read from flip-flops alone: a read
- * that went through an address multiplexer would make a path from the CPU's address back to its load data within a
- * cycle, which the compiled gate island must settle every cycle.)
+ * read 0. A transform takes `cycles` clock cycles after the store's. (One word, read from flip-flops alone: a read
+ * through an address multiplexer would be a path from the CPU's address back to its load data within a cycle.)
  */
 export const RV32I_XFORM3D = {
   slot: 2,
