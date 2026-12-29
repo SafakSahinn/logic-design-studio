@@ -22,16 +22,16 @@ import type { CustomSubcircuit } from '../../../types/circuit';
 import type { Pin, Sheet } from '../sheet';
 import { RV32I_GPU2D } from '../memoryMap';
 import { adder8, fullAdder } from './adder';
-import { equal5, mux2xN, mux4xN, registerN, sub5 } from './gpu2dParts';
+import { equal5, GPU_COLOR, mux2xN, mux4xN, registerN, sub5 } from './gpu2dParts';
+import { gpuTri, TRI_WORD } from './gpu2dTri';
 import { bitsOf, busOf, GATE_COLORS, gateIc, place } from './lib';
 import { register8 } from './register';
 
 const B = RV32I_GPU2D.bits;
-/** The bits of a command word the queue keeps (up to ROW) */
+/** The bits of a command word the sprite blocks read (up to ROW; the queue keeps them up to TRI: TRI_WORD) */
 const WORD = B.row + 1;
 /** The bits of a command word the drawer reads (up to LINE) */
 const DRAW_WORD = B.line + 1;
-const GPU_COLOR = '#db2777';
 
 /** GPU-AXIS: D = |P1 - P0|, NEG = P1 < P0, MIN and MAX of P0 and P1 (ONE: a 1 for the subtractors) */
 function gpuAxis(): CustomSubcircuit {
@@ -246,22 +246,22 @@ function pointer3(): CustomSubcircuit {
 
 /** GPU-QUEUE: four command words; PUSH queues D unless FULL, POP lets go of HEAD */
 function gpuQueue(): CustomSubcircuit {
-  const reg = registerN(WORD);
+  const reg = registerN(TRI_WORD);
   const ptr = pointer3();
-  const head = mux4xN(WORD);
+  const head = mux4xN(TRI_WORD);
   return gateIc(
     {
-      // (stage 2's queue keeps 27 bits: a new name, so a library holding stage 1's 25-bit queue keeps both)
-      name: 'gpu_queue27',
+      // (stage 3a's queue keeps 28 bits: a new name, so a library holding an earlier queue keeps both)
+      name: 'gpu_queue28',
       title: 'GPU Command Queue',
       chipCode: 'GPU-QUEUE',
-      description: `The GPU's queue of four ${WORD}-bit command words: a store (PUSH) writes D into the entry the write pointer names and moves the pointer on, unless the queue is FULL; POP moves the read pointer on. HEAD is the entry the read pointer names (a 4:1 multiplexer). The pointers count to 8: EMPTY when they are equal, FULL when they differ in bit 2 only (four words apart).`,
+      description: `The GPU's queue of four ${TRI_WORD}-bit command words: a store (PUSH) writes D into the entry the write pointer names and moves the pointer on, unless the queue is FULL; POP moves the read pointer on. HEAD is the entry the read pointer names (a 4:1 multiplexer). The pointers count to 8: EMPTY when they are equal, FULL when they differ in bit 2 only (four words apart).`,
       color: GPU_COLOR,
     },
     (s) => {
       const clk = s.input('CLK');
       const rst = s.input('RST');
-      const D = s.input('D', WORD);
+      const D = s.input('D', TRI_WORD);
       const push = s.input('PUSH');
       const pop = s.input('POP');
       s.col(1);
@@ -289,7 +289,7 @@ function gpuQueue(): CustomSubcircuit {
       s.col(5);
       const sel = busOf(s, [r[0], r[1]], 'R[1:0]');
       const h = place(s, head, 'HEAD', 'head', { D0: entries[0], D1: entries[1], D2: entries[2], D3: entries[3], S: sel })('Y');
-      s.output('HEAD', h, WORD, 6);
+      s.output('HEAD', h, TRI_WORD, 6);
       s.output('EMPTY', empty, 1, 6);
       s.output('FULL', full, 1, 6);
     },
@@ -488,13 +488,14 @@ function gpuSprites(): CustomSubcircuit {
   );
 }
 
-/** (v2: stage 2's sprites; a changed IC gets a new id, so a library's copy of stage 1's chip is never overwritten) */
-export const GPU2D_IC_ID = 'sub_rv32i_gpu2d_gate_v2';
+/** (v3: stage 3a's triangles; a changed IC gets a new id, so a library's copy of an earlier chip is never overwritten) */
+export const GPU2D_IC_ID = 'sub_rv32i_gpu2d_gate_v3';
 
 /** The gate-level 2D GPU chip (its ports in this module's header) */
 export function gateGpu2d(): CustomSubcircuit {
   const queue = gpuQueue();
   const sprCmd = gpuSpriteCommand();
+  const tri = gpuTri();
   const draw = gpuDraw();
   const sprites = gpuSprites();
   const reg5 = registerN(5);
@@ -506,7 +507,7 @@ export function gateGpu2d(): CustomSubcircuit {
       title: '2D GPU (gates)',
       chipCode: 'GPU2D',
       description:
-        'A 2D GPU of gates for a 32 x 32 screen: a store to its slot queues a command word in a queue of four: a filled rectangle or a Bresenham line (X0, Y0, X1, Y1, colour, LINE), one of four 8 x 8 sprites at (X0, Y0) (SPRITE: only its 1 bits are drawn) or a row of a sprite (ROW). It draws one pixel a clock cycle (PWE, PX, PY, PC) after a setup cycle per command. A load reads the status: bit 0 BUSY, bit 1 FULL. STALL = 1 (the CPU writes the screen this cycle) holds the drawing.',
+        'A 2D GPU of gates for a 32 x 32 screen: a store to its slot queues a command word in a queue of four: a filled rectangle or a Bresenham line (X0, Y0, X1, Y1, colour, LINE), one of four 8 x 8 sprites at (X0, Y0) (SPRITE: only its 1 bits are drawn), a row of a sprite (ROW) or one of the two words of a filled triangle (TRI). It draws one pixel a clock cycle (PWE, PX, PY, PC) after a setup cycle per command (five for a triangle). A load reads the status: bit 0 BUSY, bit 1 FULL. STALL = 1 (the CPU writes the screen this cycle) holds the drawing.',
       color: GPU_COLOR,
     },
     (s: Sheet) => {
@@ -519,7 +520,7 @@ export function gateGpu2d(): CustomSubcircuit {
       s.col(1);
       const one = s.constant(1, 1, '1');
       const zero = s.constant(0, 1, '0');
-      const [word] = s.slice(wd, 32, [[0, WORD - 1]], 'command word');
+      const [word] = s.slice(wd, 32, [[0, TRI_WORD - 1]], 'command word');
       const push = s.gate('and', [cs, wr], 1, [], 'store');
       s.col(2);
       const q = s.ic(queue, 'QUEUE', 'queue');
@@ -536,19 +537,24 @@ export function gateGpu2d(): CustomSubcircuit {
       const y = s.ic(reg5, 'Y', 'y');
       const err = s.ic(reg8, 'ERR', 'err');
       s.col(4);
-      const [isSprite, isRow] = s.slice(head, WORD, [[B.sprite, B.sprite], [B.row, B.row]], 'SPRITE / ROW');
-      const load = s.gate('and', [act, empty], 1, [0, 1], 'setup');
-      const rowLoad = s.gate('and', [load, isRow], 1, [], 'row setup');
-      const drawLoad = s.gate('and', [load, isRow], 1, [1], 'draw setup');
-      const cmd = place(s, sprCmd, 'SPRCMD', 'sprcmd', { HEAD: head, ONE: one, ZERO: zero })('CMD');
-      const d = place(s, draw, 'DRAW', 'draw', { HEAD: cmd, X: x.out('Q'), Y: y.out('Q'), ERR: err.out('Q'), LOAD: load, ONE: one, ZERO: zero });
-      s.col(5);
+      const [head27, isTri] = s.slice(head, TRI_WORD, [[0, WORD - 1], [B.tri, B.tri]], 'bits 26:0 / TRI');
+      const [second, isSprite, isRow] = s.slice(head, TRI_WORD, [[B.triSecond, B.triSecond], [B.sprite, B.sprite], [B.row, B.row]], 'second / SPRITE / ROW');
       const adv = s.not(stall);
-      const pop = s.gate('and', [adv, s.gate('or', [s.gate('and', [act, d('DONE')]), rowLoad])], 1, [], 'pop');
+      const load = s.gate('and', [act, empty], 1, [0, 1], 'setup');
+      // TRI comes before ROW: a ROW command is ROW and not TRI; a triangle's first word is TRI and not second
+      const rowLoad = s.gate('and', [load, isRow, isTri], 1, [2], 'row setup');
+      const firstLoad = s.gate('and', [load, isTri, second], 1, [2], 'first word setup');
+      const sprCmdOut = place(s, sprCmd, 'SPRCMD', 'sprcmd', { HEAD: head27, ONE: one, ZERO: zero })('CMD');
+      const t = place(s, tri, 'TRI', 'tri', { HEAD: head, X: x.out('Q'), CMDIN: sprCmdOut, LOAD: load, ACTIVE: act, ADV: adv, CLK: clk, RST: rst, ONE: one, ZERO: zero });
+      // a drawing's setup: not a row, not a first word, not a second word still setting up (HOLD)
+      const drawLoad = s.gate('and', [load, rowLoad, firstLoad, t('HOLD')], 1, [1, 2, 3], 'draw setup');
+      const d = place(s, draw, 'DRAW', 'draw', { HEAD: t('CMD'), X: x.out('Q'), Y: y.out('Q'), ERR: err.out('Q'), LOAD: load, ONE: one, ZERO: zero });
+      s.col(5);
+      const pop = s.gate('and', [adv, s.gate('or', [s.gate('and', [act, d('DONE')]), rowLoad, firstLoad])], 1, [], 'pop');
       const regEn = s.gate('and', [adv, s.gate('or', [drawLoad, act])], 1, [], 'step');
       const actNext = s.gate('or', [drawLoad, s.gate('and', [act, d('DONE')], 1, [1])], 1, [], 'ACTIVE next');
       const spr = place(s, sprites, 'SPRITES', 'sprites', {
-        HEAD: head,
+        HEAD: head27,
         X: x.out('Q'),
         Y: y.out('Q'),
         WE: s.gate('and', [adv, rowLoad], 1, [], 'row write'),
@@ -569,11 +575,12 @@ export function gateGpu2d(): CustomSubcircuit {
       s.link(adv, [active, 'en']);
       s.col(6);
       const busy = s.gate('or', [act, empty], 1, [1], 'BUSY');
-      const [colour] = s.slice(head, WORD, [[B.colour, B.colour + 3]], 'colour');
+      const [colour] = s.slice(head, TRI_WORD, [[B.colour, B.colour + 3]], 'colour');
       const status = s.concat([[busy, 1], [q.out('FULL'), 1], [s.constant(0, 30, '0'), 30]], 'status');
       s.output('Q', status, 32, 7);
-      // a sprite's pixel is written where its bit is 1
-      const shown = s.gate('or', [isSprite, spr('MASK')], 1, [0], 'shown');
+      // a sprite's pixel is written where its bit is 1, a triangle's where it is inside
+      const spriteShown = s.gate('or', [isSprite, spr('MASK')], 1, [0], 'sprite shown');
+      const shown = s.gate('or', [s.gate('and', [isTri, t('INSIDE')]), s.gate('and', [isTri, spriteShown], 1, [0])], 1, [], 'shown');
       s.output('PWE', s.gate('and', [act, adv, shown], 1, [], 'PWE'), 1, 7);
       s.output('PX', x.out('Q'), 5, 7);
       s.output('PY', y.out('Q'), 5, 7);

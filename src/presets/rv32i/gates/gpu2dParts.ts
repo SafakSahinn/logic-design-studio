@@ -6,6 +6,9 @@ import { fullAdder } from './adder';
 import { bitsOf, busOf, GATE_COLORS, gateIc, place } from './lib';
 import { mux2Cells, mux4Cell } from './mux';
 
+/** The colour of the GPU's own blocks */
+export const GPU_COLOR = '#db2777';
+
 /** The flip-flops of an n-bit register on sheet `s` (D, CLK, RST, EN in; Q out), as the library's REG8 */
 export function registerN(n: number): CustomSubcircuit {
   return gateIc(

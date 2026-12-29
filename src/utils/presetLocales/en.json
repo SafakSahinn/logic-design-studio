@@ -1218,9 +1218,9 @@
       "description": "5-bit register: 5 D flip-flops that take D on the rising edge of CLK while EN = 1 and keep their bit otherwise; RST = 1 clears them.",
       "labels": {}
     },
-    "sub_gate_reg27_v2": {
-      "name": "27-bit Register",
-      "description": "27-bit register: 27 D flip-flops that take D on the rising edge of CLK while EN = 1 and keep their bit otherwise; RST = 1 clears them.",
+    "sub_gate_reg28_v2": {
+      "name": "28-bit Register",
+      "description": "28-bit register: 28 D flip-flops that take D on the rising edge of CLK while EN = 1 and keep their bit otherwise; RST = 1 clears them.",
       "labels": {}
     },
     "sub_gate_mux2x5_v2": {
@@ -1228,9 +1228,9 @@
       "description": "5-bit 2:1 multiplexer: Y = D1 when S = 1, else D0; 5 bit cells sharing one inverter on S.",
       "labels": {}
     },
-    "sub_gate_mux4x27_v2": {
-      "name": "27-bit 4:1 Multiplexer",
-      "description": "27-bit 4:1 multiplexer: Y = D0, D1, D2 or D3 as S = 0, 1, 2, 3; 27 4:1 bit cells sharing one inverter on each select bit.",
+    "sub_gate_mux4x28_v2": {
+      "name": "28-bit 4:1 Multiplexer",
+      "description": "28-bit 4:1 multiplexer: Y = D0, D1, D2 or D3 as S = 0, 1, 2, 3; 28 4:1 bit cells sharing one inverter on each select bit.",
       "labels": {}
     },
     "sub_gate_sub5_v2": {
@@ -1268,9 +1268,9 @@
       "description": "A 3-bit counter of three D flip-flops: on the rising edge of CLK while EN = 1 it counts one up (bit 0 flips, bit 1 flips when bit 0 is 1, bit 2 when bits 1 and 0 are 1), wrapping from 7 to 0; RST clears it.",
       "labels": {}
     },
-    "sub_gate_gpu_queue27_v2": {
+    "sub_gate_gpu_queue28_v2": {
       "name": "GPU Command Queue",
-      "description": "The GPU's queue of four 27-bit command words: a store (PUSH) writes D into the entry the write pointer names and moves the pointer on, unless the queue is FULL; POP moves the read pointer on. HEAD is the entry the read pointer names (a 4:1 multiplexer). The pointers count to 8: EMPTY when they are equal, FULL when they differ in bit 2 only (four words apart).",
+      "description": "The GPU's queue of four 28-bit command words: a store (PUSH) writes D into the entry the write pointer names and moves the pointer on, unless the queue is FULL; POP moves the read pointer on. HEAD is the entry the read pointer names (a 4:1 multiplexer). The pointers count to 8: EMPTY when they are equal, FULL when they differ in bit 2 only (four words apart).",
       "labels": {}
     },
     "sub_gate_gpu_end_v2": {
@@ -1308,9 +1308,79 @@
       "description": "The GPU's four 8 x 8 sprites (GPU-SPR8, 256 D flip-flops). A ROW command (WE = 1 on its setup cycle) writes its bits 7:0 into row R (bits 10:8) of sprite N (bits 12:11): an AND per sprite decodes N. While a SPRITE command draws, the pixel (X, Y) is column X - X0 and row Y - Y0 of sprite N (bits 11:10; the low three bits are enough, SUB3); a 4:1 multiplexer picks the sprite's row and an AND-OR the bit, bit 7 for the leftmost column: MASK.",
       "labels": {}
     },
-    "sub_rv32i_gpu2d_gate_v2": {
+    "sub_gate_reg20_v2": {
+      "name": "20-bit Register",
+      "description": "20-bit register: 20 D flip-flops that take D on the rising edge of CLK while EN = 1 and keep their bit otherwise; RST = 1 clears them.",
+      "labels": {}
+    },
+    "sub_gate_ge5_v2": {
+      "name": "5-bit Comparator",
+      "description": "GE = 1 when A >= B (5 bits, unsigned): the carry chain of A + (not B) + 1 without its sums. The carry into bit 0 is 1, so bit 0 carries when A0 = 1 or B0 = 0; each bit after carries when A = 1 and B = 0, or when a carry comes in and A = 1 or B = 0.",
+      "labels": {}
+    },
+    "sub_gate_gpu_minmax3_v2": {
+      "name": "GPU Min and Max of Three",
+      "description": "The least and the greatest of three 5-bit coordinates (a triangle's bounding box on one axis): GE5 compares A and B, multiplexers give their min m and max M, two more GE5 compare m and M with C: MIN = C when m >= C, else m; MAX = M when M >= C, else C.",
+      "labels": {}
+    },
+    "sub_gate_gpu_phase_v2": {
+      "name": "GPU Triangle Phase",
+      "description": "The five setup cycles of a triangle: four D flip-flops P1 to P4 in a row, one-hot. Phase 0 is none of them (FIRST, a NOR of the four), and on the rising edge of CLK while EN = 1 the 1 moves on: P1 takes FIRST, P2 takes P1 and so on; after P4 (LAST) all are 0 again. PH is the phase one-hot, bit 0 FIRST. RST clears them.",
+      "labels": {}
+    },
+    "sub_gate_ao5_v2": {
+      "name": "AND-OR Select Cell (5)",
+      "description": "One-hot select of one bit out of 5: Y = S0·D0 + S1·D1 + ...; 5 AND gates and an OR of 5 inputs.",
+      "labels": {}
+    },
+    "sub_gate_gpu_bsel_v2": {
+      "name": "GPU Phase Bit Select",
+      "description": "The bit of each coordinate a setup phase works on, the highest first: in phase k (PH one-hot) K bit i is bit 4 - k of coordinate i (X0, X1, X2, XMIN, Y0, Y1, Y2, YMIN). An AND-OR cell of five a coordinate.",
+      "labels": {}
+    },
+    "sub_gate_gpu_evec_v2": {
+      "name": "GPU Edge Vector",
+      "description": "The vector of a triangle edge from corner P to corner Q: two 5-bit subtractors give QX - PX and QY - PY; the sign bit is the inverse of the carry out (1 when Q < P), so DX and DY are 6 bits, signed. OWNS = 1 when the edge owns the pixel centres on it (the top-left rule): it goes up (DY < 0), or it is level (DY = 0, a NOR of the bits) and goes right (DX > 0: no sign, not 0).",
+      "labels": {}
+    },
+    "sub_gate_gpu_term_v2": {
+      "name": "GPU Edge Term",
+      "description": "An addend of an edge function: C times the 6-bit signed D, for C = 1, -1 or 0. M = 1 when C is not 0, N = 1 when C = -1. Y = (D xor N) AND M on each bit, its sign bit copied up to 12 bits, and CI = M AND N: with the carry in, -D = (not D) + 1.",
+      "labels": {}
+    },
+    "sub_gate_gpu_esel_v2": {
+      "name": "GPU Edge Select",
+      "description": "The first addend of an edge's step, 12 bits: E when SE = 1 (the next pixel of the row), EROW when SR = 1 (the first pixel of the next row), 2 EROW when S2 = 1 (a setup cycle: a shift by one bit, ZERO coming in), 0 when none is 1. An AND-OR cell a bit.",
+      "labels": {}
+    },
+    "sub_gate_add12_v2": {
+      "name": "12-bit Adder",
+      "description": "12-bit ripple-carry adder: twelve full adders, the carry of each into the next; CI is the carry into bit 0 (the carry out of bit 11 is dropped).",
+      "labels": {}
+    },
+    "sub_gate_reg12_v2": {
+      "name": "12-bit Register",
+      "description": "12-bit register: 12 D flip-flops that take D on the rising edge of CLK while EN = 1 and keep their bit otherwise; RST = 1 clears them.",
+      "labels": {}
+    },
+    "sub_gate_gpu_edge_v2": {
+      "name": "GPU Triangle Edge",
+      "description": "One edge of a triangle, from corner P to corner Q, as its edge function E = DX (y - PY) - DY (x - PX) at the pixel drawn, 12 bits, signed, in two registers: E and EROW (E at the first pixel of the row). Two adders add to the first addend (GPU-ESEL) a term of DY and a term of DX (GPU-TERM). A setup cycle (H = 1) shifts: E and EROW take 2 EROW + (PXK - XMINK) DY + (YMINK - PYK) DX, the coordinates' bits of this phase, so five cycles give E at the box's corner. While drawing, an X step (SE) takes E - DY and a row step (SR) EROW + DX into both. T = 1 when E > 0, or E = 0 and the edge owns its pixels (OWNS, the top-left rule).",
+      "labels": {}
+    },
+    "sub_gate_mux2x20_v2": {
+      "name": "20-bit 2:1 Multiplexer",
+      "description": "20-bit 2:1 multiplexer: Y = D1 when S = 1, else D0; 20 bit cells sharing one inverter on S.",
+      "labels": {}
+    },
+    "sub_gate_gpu_tri_v2": {
+      "name": "GPU Triangle Unit",
+      "description": "The GPU's filled triangles, two command words each (TRI, bit 27). The first word (bit 24 = 0) writes corners 0 and 1 (bits 19:0) into VERT on its setup cycle. The second (bit 24 = 1) brings corner 2 (bits 9:0) and the colour; its five setup cycles (GPU-PHASE, HOLD = 1 in the first four) set up its three edges (GPU-EDGE) by shift and add, and the fifth is its drawing's setup. The drawer walks the bounding box (GPU-MINMAX3: CMD replaces CMDIN's corners with it); each X step and row step steps the edges too, and INSIDE = 1 when the pixel is on the side of all three edges or of none (the other winding).",
+      "labels": {}
+    },
+    "sub_rv32i_gpu2d_gate_v3": {
       "name": "2D GPU (gates)",
-      "description": "A 2D GPU of gates for a 32 x 32 screen: a store to its slot queues a command word in a queue of four: a filled rectangle or a Bresenham line (X0, Y0, X1, Y1, colour, LINE), one of four 8 x 8 sprites at (X0, Y0) (SPRITE: only its 1 bits are drawn) or a row of a sprite (ROW). It draws one pixel a clock cycle (PWE, PX, PY, PC) after a setup cycle per command. A load reads the status: bit 0 BUSY, bit 1 FULL. STALL = 1 (the CPU writes the screen this cycle) holds the drawing.",
+      "description": "A 2D GPU of gates for a 32 x 32 screen: a store to its slot queues a command word in a queue of four: a filled rectangle or a Bresenham line (X0, Y0, X1, Y1, colour, LINE), one of four 8 x 8 sprites at (X0, Y0) (SPRITE: only its 1 bits are drawn), a row of a sprite (ROW) or one of the two words of a filled triangle (TRI). It draws one pixel a clock cycle (PWE, PX, PY, PC) after a setup cycle per command (five for a triangle). A load reads the status: bit 0 BUSY, bit 1 FULL. STALL = 1 (the CPU writes the screen this cycle) holds the drawing.",
       "labels": {}
     }
   }
