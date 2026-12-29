@@ -9,8 +9,8 @@
  *   +00 ROW0, +04 ROW1, +08 ROW2  the rotation matrix, row by row, signed 2.8: XFORM3D_ONE (256) is 1.0
  *   +0C T                         the translation (TX, TY, TZ), signed 4.6: XFORM3D_UNIT (64) is 1.0
  *   +10 VERTEX                    the vertex (X, Y, Z), signed 4.6; this store starts the transform
- *   a load from +00 reads RESULT: bits 4:0 X, 9:5 Y (the 2D GPU's X0, Y0 fields: XFORM3D_XY), bit 30 OFF, bit 31 BUSY
- *   a load from +04 reads DEPTH: eye z, signed, 16384 = 1.0 (for sorting faces far to near)
+ *   a load from the slot reads RESULT: bits 4:0 X, 9:5 Y (the 2D GPU's X0, Y0 fields: XFORM3D_XY), 29:10 the eye's
+ *   z (16384 = 1.0, for sorting faces far to near: xform_depth), bit 30 OFF, bit 31 BUSY (the others read 0 then)
  * The eye is at the origin looking along +Z, X to the right and Y up; the focal length is 32 pixels, so a vertex at
  * x = 1.0 seen at depth 4.0 is 8 pixels right of the centre: X = 16 + floor(32 x / z), Y = 15 - floor(32 y / z).
  * OFF: z is nearer than 0.25 or the point is off the screen. Write the matrix and T while BUSY = 0 (they are read
@@ -35,7 +35,6 @@
 #define XFORM3D_T 3
 #define XFORM3D_VERTEX 4
 #define XFORM3D_RESULT 0
-#define XFORM3D_DEPTH 1
 
 #define XFORM3D_BUSY (1u << 31)
 #define XFORM3D_OFF (1u << 30)
@@ -101,7 +100,7 @@ static inline void xform_rotate(unsigned int ax, unsigned int ay, unsigned int a
   xform_matrix(m);
 }
 
-/* Waits until the transform is done and gives the result word (XFORM3D_OFF, X in bits 4:0, Y in bits 9:5) */
+/* Waits until the transform is done and gives the result word (XFORM3D_OFF, X in bits 4:0, Y in 9:5, z in 29:10) */
 static inline unsigned int xform_result(void) {
   unsigned int r;
   while ((r = XFORM3D_REG(XFORM3D_RESULT)) & XFORM3D_BUSY) {
@@ -109,8 +108,8 @@ static inline unsigned int xform_result(void) {
   return r;
 }
 
-/* The last vertex's eye z (16384 = 1.0); call it after xform_result */
-static inline int xform_depth(void) { return (int)XFORM3D_REG(XFORM3D_DEPTH); }
+/* The eye's z in result word r, 16384 = 1.0 (exact while z is not nearer than 0.25: 4096 ... 1,048,575) */
+static inline int xform_depth(unsigned int r) { return (int)((r >> 10) & 0xfffffu); }
 
 /* Starts the transform of vertex (x, y, z), signed 4.6, and goes on at once (xform_result waits for it) */
 static inline void xform_start(int x, int y, int z) { XFORM3D_REG(XFORM3D_VERTEX) = xform_pack(x, y, z); }

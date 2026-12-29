@@ -1365,12 +1365,17 @@
     },
     "sub_gate_xf_out_v2": {
       "name": "Dönüşüm Sonucu",
-      "description": "Dönüşümün sonucu: RES, her DIV adımında bir bölüm biti içeri kaydıran on D flip-flop, en anlamlısı önce (önce Y satırı, böylece Y 9:5., X 4:0. bitlerde biter); S, bölünenin işareti (ACCS, ilk adımda saklanır); OFF. İlk adımda s = ACCS, sonra S ve k = s xor ISY ile ilk adım k'nin tersini (4. bit: 16 + q), diğerleri CO xor k'yi içeri kaydırır: X = 16 + floor(32 x / z), Y = 15 - floor(32 y / z). SIN = DIV'de s (iki katına çıkarmanın içeri kaydırdığı bit), FLIP = ilk adımda s (negatif bir bölünenin birler tümleyeni). OFF: START onu temizler, ilk adımın CO'su 1 iken (ekranın dışı) ya da EZ NEAR iken yazıldığında kurulur. EN: START ya da BUSY.",
+      "description": "Dönüşümün sonucu: RES, her DIV adımında bir bölüm biti içeri kaydıran on D flip-flop, en anlamlısı önce (önce Y satırı, böylece Y 9:5., X 4:0. bitlerde biter); S, bölünenin işareti (ACCS, ilk adımda saklanır); OFF. İlk adımda s = ACCS, sonra S ve k = s xor ISY ile ilk adım k'nin tersini (4. bit: 16 + q), diğerleri CO xor k'yi içeri kaydırır: X = 16 + floor(32 x / z), Y = 15 - floor(32 y / z). SIN = DIV'de s (iki katına çıkarmanın içeri kaydırdığı bit), FLIP = ilk adımda s (negatif bir bölünenin birler tümleyeni). OFF: START onu temizler, ilk adımın CO'su 1 iken (ekranın dışı) ya da EZ NEAR iken yazıldığında kurulur. EN: START ya da BUSY (OFF'un etkinleştirmesi).",
       "labels": {}
     },
     "sub_rv32i_xform3d_gate_v1": {
       "name": "3B Dönüşüm (kapılar)",
-      "description": "32 x 32 ekran için kapılardan bir 3B köşe noktası dönüşümü: yuvasına yazmalar döndürme matrisini (ROW0, ROW1, ROW2: her biri üç işaretli 2.8 öğe), ötelemeyi (T) ve köşe noktasını (işaretli 4.6) yazar; VERTEX yazması onu başlatır. eye = M v + T'yi tek bir 24 bitlik toplayıcıda (kaydır-topla çarpma, köşe bitleri üzerinde Horner) ve perspektif bölmesini aynı toplayıcıda (onarmalı) hesaplar: X = 16 + floor(32 x / z), Y = 15 - floor(32 y / z); z < 0,25 ya da nokta ekranın dışındayken OFF; 103 saat vuruşu. Bir okuma RESULT'ı (4:0. bitlerde X, 9:5'te Y, 30. bit OFF, 31. bit BUSY) ya da A'nın 0. biti 1 iken DEPTH'i (göz z'si) verir.",
+      "description": "32 x 32 ekran için kapılardan bir 3B köşe noktası dönüşümü: yuvasına yazmalar döndürme matrisini (ROW0, ROW1, ROW2: her biri üç işaretli 2.8 öğe), ötelemeyi (T) ve köşe noktasını (işaretli 4.6) yazar; VERTEX yazması onu başlatır. eye = M v + T'yi tek bir 24 bitlik toplayıcıda (kaydır-topla çarpma, köşe bitleri üzerinde Horner) ve perspektif bölmesini aynı toplayıcıda (onarmalı) hesaplar: X = 16 + floor(32 x / z), Y = 15 - floor(32 y / z); z < 0,25 ya da nokta ekranın dışındayken OFF; 103 saat vuruşu. Bir okuma RESULT'ı verir: 4:0. bitlerde X, 9:5'te Y, 29:10'da göz z'si, 30. bit OFF, 31. bit BUSY (BUSY 1 iken yalnız o).",
+      "labels": {}
+    },
+    "sub_gate_xf_read_v2": {
+      "name": "Dönüşüm Okuma Sözcüğü",
+      "description": "Dönüşümden bir okumanın aldığı sözcük (RESULT): 31. bitte BUSY; BUSY = 0 iken 30. bitte OFF, 29:10. bitlerde EZ'nin 19:0. bitleri (göz z'si, çok yakın olmadıkça tam) ve 9:0'da RES (4:0'da X, 9:5'te Y), her biri BUSY değil ile bir VE'den geçer, böylece dönüşüm sürerken 0 okunur. Onu yalnız flip-floplar sürer: adrese bağlı bir okuma çoklayıcısı, bir vuruş içinde işlemcinin adresinden yükleme verisine geri dönen bir yol olurdu.",
       "labels": {}
     }
   }

@@ -90,14 +90,16 @@ export const RV32I_GPU2D = {
  * eye at the origin looking along +Z, X right, Y up and a focal length of `focal` pixels:
  *   X = 16 + floor(32 eye.x / eye.z), Y = 15 - floor(32 eye.y / eye.z)
  * OFF when eye.z < `near` (0.25) or X or Y is not on the screen (xform3d/model.ts xform3dExact).
- * A load reads RESULT (address bit 2 = 0): bits 4:0 X, 9:5 Y (as the 2D GPU's X0, Y0), bit 30 OFF, bit 31 BUSY; or
- * DEPTH (address bit 2 = 1): eye.z, signed, in units of 2^-14 (16384 = 1.0). A transform takes `cycles` clock cycles
- * after the store's; RESULT and DEPTH are valid while BUSY = 0.
+ * A load from any register reads RESULT: bits 4:0 X, 9:5 Y (as the 2D GPU's X0, Y0), 29:10 Z (eye.z bits 19:0, in
+ * units of 2^-14: exact whenever eye.z is not NEAR, |eye| < 2^20), bit 30 OFF, bit 31 BUSY. While BUSY the other bits
+ * read 0. A transform takes `cycles` clock cycles after the store's. (One word read from flip-flops alone: a read
+ * that went through an address multiplexer would make a path from the CPU's address back to its load data within a
+ * cycle, which the compiled gate island must settle every cycle.)
  */
 export const RV32I_XFORM3D = {
   slot: 2,
   label: 'XFORM 3D',
-  regs: { ROW0: 0x0, ROW1: 0x4, ROW2: 0x8, T: 0xc, VERTEX: 0x10, RESULT: 0x0, DEPTH: 0x4 },
+  regs: { ROW0: 0x0, ROW1: 0x4, ROW2: 0x8, T: 0xc, VERTEX: 0x10, RESULT: 0x0 },
   /** Bits of a field and where the three fields start */
   field: 10,
   fields: [0, 10, 20],
@@ -107,7 +109,9 @@ export const RV32I_XFORM3D = {
   focal: 32,
   /** The nearest eye.z on the screen, in units of 2^-14 (0.25) */
   near: 4096,
-  bits: { x: 0, y: 5, off: 30, busy: 31 },
+  bits: { x: 0, y: 5, z: 10, off: 30, busy: 31 },
+  /** Bits of Z in RESULT */
+  zBits: 20,
   cycles: 103,
 } as const;
 /** Labels the tests, the program load (C-4b) and the debugger (C-5) find the template's parts by */

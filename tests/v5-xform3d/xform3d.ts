@@ -3,9 +3,9 @@ import '../fast-diff/det';
 // reference (src/presets/rv32i/xform3d/model.ts), and the reference against the exact arithmetic (xform3dExact):
 //   1. the reference: random rotation matrices (xform3dRotation, as xform3d.h makes them), random full-range matrices,
 //      the identity with small vertices (the divide's edges: a point exactly on a pixel border, the screen's edges),
-//      depths near 0.25, 0 and negative; the result word (X, Y, OFF), DEPTH and the 103 cycles against xform3dExact;
+//      depths near 0.25, 0 and negative; the result word (X, Y, the eye z, OFF) and the 103 cycles against xform3dExact;
 //   2. the chip on a bench (a switch on every input), compiled for the kernel (it must flatten), clocked through random
-//      register stores (a VERTEX store starts a transform; stores while BUSY too), loads of RESULT and DEPTH, other
+//      register stores (a VERTEX store starts a transform; stores while BUSY too), loads of RESULT, other
 //      bits set at random, and resets, its outputs against the reference's every cycle;
 //   3. every sheet of the chip: no more than MAX_SHEET parts, gate-level part types only, gates one bit wide, an en and
 //      a tr dictionary entry (the English one the IC's own name and description); the gate and flip-flop count.
@@ -16,6 +16,7 @@ import type { SignalValue } from '../../src/types/logic';
 import { createComponentInstance, setBitWidth, setKernelRuns, updatePinPositions } from '../../src/utils/circuitEngine';
 import { createSubcircuitInstance, registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { KernelEngine, kernelSimulate } from '../../src/kernel/engine';
+import { flattenIcs } from '../../src/kernel/flatten';
 import { gateIcsUnder } from '../../src/presets/rv32i/gates';
 import { gateXform3d } from '../../src/presets/rv32i/gates/xform3d';
 import { RV32I_XFORM3D } from '../../src/presets/rv32i/memoryMap';
@@ -28,7 +29,7 @@ type Dict = { builtinIcs: Record<string, { name: string; description: string } |
 type C = CircuitComponentInstance;
 setKernelRuns(false);
 
-const CYCLES = Number(process.argv[2] ?? process.env.XFORM3D_CYCLES ?? 12000);
+const CYCLES = Number(process.argv[2] ?? process.env.XFORM3D_CYCLES ?? 60000);
 const CASES = Number(process.env.XFORM3D_CASES ?? 200000);
 const MAX_SHEET = 70;
 const GATE_TYPES = new Set(['and', 'or', 'xor', 'not', 'nand', 'nor', 'xnor', 'flipFlopD', 'splitter', 'switch', 'led', 'subcircuit', 'constant']);
@@ -96,10 +97,9 @@ function randomCase(): Case {
       busy !== 0 ||
       got.cycles !== RV32I_XFORM3D.cycles ||
       off !== want.off ||
-      (got.depth | 0) !== want.eye[2] ||
-      (got.result & 0x3fffffff & ~(1 << B.off) & ~0x3ff) !== 0 ||
+      ((got.result >>> B.z) & 0xfffff) !== (want.eye[2] & 0xfffff) ||
       (!want.off && (x !== want.x || y !== want.y));
-    if (bad) fail(`${label} ${JSON.stringify(c)}: got ${got.result.toString(16)} depth ${got.depth | 0} in ${got.cycles} cycles, want ${JSON.stringify(want)}`);
+    if (bad) fail(`${label} ${JSON.stringify(c)}: got ${got.result.toString(16)} in ${got.cycles} cycles, want ${JSON.stringify(want)}`);
     if (want.near) seen.near++;
     else if (want.off) seen.off++;
     else seen.on++;
@@ -137,6 +137,8 @@ const num = (pin: { value: SignalValue; bits?: SignalValue[]; width?: number }):
 class Bench {
   readonly engine: KernelEngine;
   readonly flat: boolean;
+  /** The bench after its first run (the ICs hold an inner state) */
+  readonly first: { components: C[]; wires: CircuitWire[] };
   private readonly ins = new Map<string, number>();
   private readonly icIndex: number;
 
@@ -158,6 +160,7 @@ class Bench {
     this.icIndex = comps.length - 1;
     const first = kernelSimulate(comps, wires);
     if (!first) throw new Error(`${def.id}: not compiled for the kernel`);
+    this.first = first;
     const engine = KernelEngine.compile(first.components, first.wires);
     if (!engine) throw new Error(`${def.id}: not compiled for the kernel`);
     this.engine = engine;
@@ -191,6 +194,12 @@ defs.forEach(registerSubcircuit);
   const before = failed;
   const b = new Bench(chip);
   if (!b.flat) fail('the kernel does not flatten the chip');
+  // every flip-flop a flat part (an IC the kernel keeps nested stays one part: the compiled gate island leaves it out,
+  // and it runs a kernel of its own at each evaluation)
+  const flat = flattenIcs(b.first.components, b.first.wires);
+  const kept = flat?.components.filter((c) => c.type === 'subcircuit').map((c) => c.label) ?? ['the chip'];
+  const flatFlipFlops = flat?.components.filter((c) => c.type === 'flipFlopD').length ?? 0;
+  if (kept.length || flatFlipFlops !== 240) fail(`flattened: ${flatFlipFlops} flip-flops, not 240; kept nested: ${kept.join(', ')}`);
   const m = new Xform3dModel();
   b.set({ CLK: 0, RST: 1, CS: 0, WR: 0, A: 0, WD: 0 });
   b.set({ RST: 0 });
@@ -225,9 +234,9 @@ defs.forEach(registerSubcircuit);
     const wr = write ? 1 : cs ? 0 : rnd(2);
     const got = b.set({ CLK: 0, CS: cs, WR: wr, A: a, WD: wd });
     const want = m.outputs();
-    const q = cs && a & 1 ? want.depth : want.result;
+    const q = want.result;
     if (got.BUSY !== want.busy) fail(`cycle ${k}: BUSY got ${got.BUSY} want ${want.busy}`);
-    if (got.Q !== q) fail(`cycle ${k}: Q (${cs && a & 1 ? 'DEPTH' : 'RESULT'}) got ${got.Q?.toString(16)} want ${q.toString(16)}`);
+    if (got.Q !== q) fail(`cycle ${k}: Q got ${got.Q?.toString(16)} want ${q.toString(16)}`);
     const wasBusy = m.busy;
     b.set({ CLK: 1 });
     m.edge(write, a, wd);

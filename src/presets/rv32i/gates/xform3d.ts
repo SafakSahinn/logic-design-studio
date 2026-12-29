@@ -4,8 +4,8 @@
 // divider on the same adder: 103 clock cycles a vertex. Built from the gate library's rules (1-bit gates, D
 // flip-flops, splitters, library ICs; CLK and RST straight from the ports to every flip-flop).
 //
-//   XFORM3D   the chip: CLK, RST, CS, WR, A (the slot's word register), WD -> Q (the word a load reads: RESULT or
-//             DEPTH by A bit 0), BUSY
+//   XFORM3D   the chip: CLK, RST, CS, WR, A (the slot's word register), WD -> Q (the word a load reads: RESULT),
+//             BUSY
 //   XF-SEQ    the sequencer: BUSY, the phase (MUL, T, DIV), the row (Z, Y, X), the column ring (C0 C1 C2) and the bit
 //             ring (XF-RING: B9 ... B0, one-hot)
 //   XF-RING   ten flip-flops, one of them 1: the vertex bit of the multiply, the step of the divide
@@ -18,13 +18,14 @@
 //   XF-AOP8   8 bits of the adder's A operand: ACC (or 0, or its one's complement), doubled or not
 //   XF-ALU    the 24-bit adder (three ADD8) and ACC's next value (the divide keeps A when the subtraction fails); NEAR
 //   XF-OUT    the result: RES (ten flip-flops shifting in the quotient bits as X and Y), S (the dividend's sign), OFF
+//   XF-READ   the word a load reads: BUSY, and while it is 0 OFF, the eye's z and RES (ANDs with not BUSY)
 // Combinational blocks hold no constant (the library's rule): the chip passes them a ZERO port.
 import type { CustomSubcircuit } from '../../../types/circuit';
 import type { Pin, Sheet } from '../sheet';
 import { RV32I_EXPANSION, RV32I_XFORM3D } from '../memoryMap';
 import { adder8 } from './adder';
 import { bitsOf, busOf, GATE_COLORS, gateIc, place } from './lib';
-import { mux2Cells, mux2x32 } from './mux';
+import { mux2Cells } from './mux';
 import { register32 } from './register';
 
 const XF_COLOR = '#0891b2';
@@ -421,13 +422,12 @@ function xfAlu(): CustomSubcircuit {
  * START, set by the first step's CO (the quotient is 16 or more) and by NEAR when EZ is written (EZW)
  */
 function xfOut(): CustomSubcircuit {
-  const cell = mux2Cells;
   return gateIc(
     {
       name: 'xf_out',
       title: 'Transform Result',
       chipCode: 'XF-OUT',
-      description: 'The transform\'s result: RES, ten D flip-flops that shift in a quotient bit in every DIV step, the most significant first (row Y first, so Y ends in bits 9:5 and X in 4:0); S, the dividend\'s sign (ACCS, kept on the first step); OFF. With s = ACCS on the first step and S after it, and k = s xor ISY, the first step shifts in not k (bit 4: 16 + q) and the others CO xor k: X = 16 + floor(32 x / z), Y = 15 - floor(32 y / z). SIN = s in DIV (the bit a doubling shifts in), FLIP = s on the first step (the one\'s complement of a negative dividend). OFF: cleared by START, set when the first step\'s CO is 1 (off the screen) or EZ is written while NEAR. EN: START or BUSY.',
+      description: 'The transform\'s result: RES, ten D flip-flops that shift in a quotient bit in every DIV step, the most significant first (row Y first, so Y ends in bits 9:5 and X in 4:0); S, the dividend\'s sign (ACCS, kept on the first step); OFF. With s = ACCS on the first step and S after it, and k = s xor ISY, the first step shifts in not k (bit 4: 16 + q) and the others CO xor k: X = 16 + floor(32 x / z), Y = 15 - floor(32 y / z). SIN = s in DIV (the bit a doubling shifts in), FLIP = s on the first step (the one\'s complement of a negative dividend). OFF: cleared by START, set when the first step\'s CO is 1 (off the screen) or EZ is written while NEAR. EN: START or BUSY (OFF\'s enable).',
       color: XF_COLOR,
     },
     (s) => {
@@ -448,16 +448,20 @@ function xfOut(): CustomSubcircuit {
       const offFf = s.add('flipFlopD', { id: 'off', label: 'OFF' });
       const off: Pin = [offFf, 'q'];
       s.col(2);
-      const [sEff] = cell(s, first, [sq], [accs], 'S');
+      const sEff = s.gate('or', [s.gate('and', [first, accs]), s.gate('and', [first, sq], 1, [0])], 1, [], 's');
       const k = s.gate('xor', [sEff, isY], 1, [], 'k');
       const bitIn = s.gate('xor', [k, s.gate('or', [first, co])], 1, [], 'bit in');
+      // (the flip-flops' enables come from gates: a port that reached flip-flops and gates both, or two ports on one
+      // net, would keep the kernel from flattening the IC; FIRST is 1 only in DIV, so these are DIV and FIRST)
+      const shift = s.gate('or', [div, first], 1, [], 'shift');
       s.col(3);
       const res: Pin[] = [];
-      for (let i = 0; i < 10; i++) res.push(flipFlop(s, `res${i}`, `RES${i}`, i === 0 ? bitIn : res[i - 1], clk, rst, div));
-      s.link(accs, [sFf, 'd']);
+      for (let i = 0; i < 10; i++) res.push(flipFlop(s, `res${i}`, `RES${i}`, i === 0 ? bitIn : res[i - 1], clk, rst, shift));
+      // (S takes s, which is ACCS on the first step)
+      s.link(sEff, [sFf, 'd']);
       s.link(clk, [sFf, 'clk']);
       s.link(rst, [sFf, 'clr']);
-      s.link(first, [sFf, 'en']);
+      s.link(s.gate('and', [first, div], 1, [], 'S EN'), [sFf, 'en']);
       const set = s.gate('or', [off, s.gate('and', [first, co]), s.gate('and', [ezw, near])], 1, [], 'OFF set');
       s.link(s.gate('and', [set, start], 1, [1], 'OFF next'), [offFf, 'd']);
       s.link(clk, [offFf, 'clk']);
@@ -468,6 +472,33 @@ function xfOut(): CustomSubcircuit {
       s.output('OFF', off, 1, 5);
       s.output('SIN', s.gate('and', [sEff, div], 1, [], 'SIN'), 1, 5);
       s.output('FLIP', s.gate('and', [accs, first], 1, [], 'FLIP'), 1, 5);
+    },
+  );
+}
+
+/** XF-READ: Q = BUSY in bit 31; while BUSY = 0, OFF in bit 30, EZ bits 19:0 in 29:10 and RES in 9:0 (else 0) */
+function xfRead(): CustomSubcircuit {
+  const Z = RV32I_XFORM3D.zBits;
+  return gateIc(
+    {
+      name: 'xf_read',
+      title: 'Transform Read Word',
+      chipCode: 'XF-READ',
+      description: `The word a load from the transform reads (RESULT): BUSY in bit 31; while BUSY = 0, OFF in bit 30, EZ's bits ${Z - 1}:0 (the eye's z, exact whenever it is not too near) in bits 29:10 and RES (X in 4:0, Y in 9:5) in 9:0, each through an AND with not BUSY, so they read 0 while the transform runs. Only flip-flops drive it: a read multiplexer on the address would be a path from the CPU's address back to its load data within a cycle.`,
+      color: XF_COLOR,
+    },
+    (s) => {
+      const RES = s.input('RES', 10);
+      const EZ = s.input('EZ', W);
+      const off = s.input('OFF');
+      const busy = s.input('BUSY');
+      s.col(1);
+      const res = bitsOf(s, RES, 10, 'RES bits');
+      const ez = s.slice(EZ, W, Array.from({ length: Z }, (_, i) => [i, i] as const), `EZ[${Z - 1}:0]`);
+      s.col(2);
+      const shown = [...res, ...ez, off].map((b) => s.gate('and', [b, busy], 1, [1]));
+      s.col(3);
+      s.output('Q', busOf(s, [...shown, busy], 'Q'), 32, 4);
     },
   );
 }
@@ -486,7 +517,7 @@ export function gateXform3d(): CustomSubcircuit {
   const aop = xfAop8();
   const alu = xfAlu();
   const out = xfOut();
-  const rmux = mux2x32();
+  const read = xfRead();
   return gateIc(
     {
       name: 'xform3d',
@@ -494,7 +525,7 @@ export function gateXform3d(): CustomSubcircuit {
       title: '3D Transform (gates)',
       chipCode: 'XFORM3D',
       description:
-        'A 3D vertex transform of gates for a 32 x 32 screen: stores to its slot write the rotation matrix (ROW0, ROW1, ROW2: three signed 2.8 entries each), the translation T and the vertex (signed 4.6); the VERTEX store starts it. It computes eye = M v + T on one 24-bit adder (a shift-add multiply, Horner over the vertex bits) and the perspective divide on the same adder (restoring): X = 16 + floor(32 x / z), Y = 15 - floor(32 y / z), OFF when z < 0.25 or the point is off the screen; 103 clock cycles. A load reads RESULT (X in bits 4:0, Y in 9:5, OFF bit 30, BUSY bit 31) or, with A bit 0, DEPTH (eye z).',
+        'A 3D vertex transform of gates for a 32 x 32 screen: stores to its slot write the rotation matrix (ROW0, ROW1, ROW2: three signed 2.8 entries each), the translation T and the vertex (signed 4.6); the VERTEX store starts it. It computes eye = M v + T on one 24-bit adder (a shift-add multiply, Horner over the vertex bits) and the perspective divide on the same adder (restoring): X = 16 + floor(32 x / z), Y = 15 - floor(32 y / z), OFF when z < 0.25 or the point is off the screen; 103 clock cycles. A load reads RESULT: X in bits 4:0, Y in 9:5, eye z in 29:10, OFF bit 30, BUSY bit 31 (only BUSY while it is 1).',
       color: XF_COLOR,
     },
     (s: Sheet) => {
@@ -560,13 +591,7 @@ export function gateXform3d(): CustomSubcircuit {
       };
       for (const [name, pin] of Object.entries(outIns)) s.link(pin, o.in(name));
       s.col(7);
-      const ezq = ez.out('Q');
-      const ezs = s.bit(ezq, W, W - 1);
-      const depth = s.concat([[ezq, W], ...Array.from({ length: 32 - W }, () => [ezs, 1] as const)], 'DEPTH');
-      const zeros = s.constant(0, 20, '0');
-      const result = s.concat([[o.out('RES'), 10], [zeros, 20], [o.out('OFF'), 1], [sq('BUSY'), 1]], 'RESULT');
-      // (the select only moves in an access to the slot: the address changes every cycle)
-      const q = place(s, rmux, 'read', 'read', { D0: result, D1: depth, S: s.gate('and', [cs, a[0]], 1, [], 'DEPTH read') })('Y');
+      const q = place(s, read, 'RESULT', 'result', { RES: o.out('RES'), EZ: ez.out('Q'), OFF: o.out('OFF'), BUSY: sq('BUSY') })('Q');
       s.col(8);
       s.output('Q', q, 32, 9);
       s.output('BUSY', sq('BUSY'), 1, 9);

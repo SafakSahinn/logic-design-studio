@@ -2,7 +2,7 @@
 // stage 3b):
 //   xform3dPoints  a program made here from a list of steps runs on the circuit: rotations (xform_rotate, the matrix
 //                  made in C from xform3d.h's sine table), matrices of its own (xform_matrix, off-screen and too-near
-//                  points among them), translations and vertices (xform_vertex). Every result word and depth is
+//                  points among them), translations and vertices (xform_vertex). Every result word (the depth in it, read with xform_depth too) is
 //                  checked in C against the reference's (xform3d/model.ts, the walk the tests check against the exact
 //                  arithmetic); the exit code is the number of differences. The points on the screen are drawn with
 //                  draw_pixel, then a cube's edges are sent to the 2D GPU as lines (gpu_line) from the transform's
@@ -10,7 +10,7 @@
 import { gpu2dPixels } from '../../src/presets/rv32i/gpu2d/model';
 import { rv32iGateGpu2dConsole } from '../../src/presets/rv32i/gpu2dConsole';
 import { RV32I_XFORM3D } from '../../src/presets/rv32i/memoryMap';
-import { xform3dRotation, xform3dRun } from '../../src/presets/rv32i/xform3d/model';
+import { xform3dExact, xform3dRotation, xform3dRun } from '../../src/presets/rv32i/xform3d/model';
 import type { BrickContext } from './brick';
 import { Machine, compile, screenText } from './harness';
 
@@ -52,17 +52,18 @@ function steps(): Step[] {
 }
 
 /** The reference's result word and depth of every vertex step, in order */
-function expected(list: Step[]): { result: number; depth: number }[] {
+function expected(list: Step[]): { result: number; depth: number; near: boolean }[] {
   let m = xform3dRotation(0, 0, 0);
   let t: number[] = [0, 0, 0];
-  const out: { result: number; depth: number }[] = [];
+  const out: { result: number; depth: number; near: boolean }[] = [];
   for (const st of list) {
     if ('rotate' in st) m = xform3dRotation(...st.rotate);
     else if ('matrix' in st) m = [st.matrix.slice(0, 3), st.matrix.slice(3, 6), st.matrix.slice(6, 9)];
     else if ('translate' in st) t = st.translate;
     else {
       const r = xform3dRun(m, t, st.vertex);
-      out.push({ result: r.result, depth: r.depth | 0 });
+      const e = xform3dExact(m, t, st.vertex);
+      out.push({ result: r.result, depth: e.eye[2] & 0xfffff, near: e.near });
     }
   }
   return out;
@@ -70,7 +71,7 @@ function expected(list: Step[]): { result: number; depth: number }[] {
 
 const hex = (n: number) => `0x${(n >>> 0).toString(16)}u`;
 
-function programOf(list: Step[], want: { result: number; depth: number }[], cube: [number, number, number][], colour: number): string {
+function programOf(list: Step[], want: { result: number; depth: number; near: boolean }[], cube: [number, number, number][], colour: number): string {
   let k = 0;
   const body = list.map((st) => {
     if ('rotate' in st) return `  xform_rotate(${st.rotate.join(', ')});`;
@@ -87,7 +88,8 @@ function programOf(list: Step[], want: { result: number; depth: number }[], cube
     'static void check(int x, int y, int z, unsigned int want, int depth, unsigned int colour) {',
     '  unsigned int sx, sy;',
     '  int on = xform_vertex(x, y, z, &sx, &sy);',
-    '  if (xform_result() != want || xform_depth() != depth) bad++;',
+    '  unsigned int r = xform_result();',
+    '  if (r != want || xform_depth(r) != depth) bad++;',
     '  if (on) draw_pixel(sx, sy, colour);',
     '}',
     `static const int CUBE[8][3] = {${cube.map((v) => `{${v.join(', ')}}`).join(', ')}};`,
@@ -112,7 +114,7 @@ function programOf(list: Step[], want: { result: number; depth: number }[], cube
 }
 
 /** The picture: the on-screen points in order, then the cube's edges as the 2D GPU draws them */
-function pictureOf(list: Step[], want: { result: number; depth: number }[], cubeWords: number[], colour: number): number[][] {
+function pictureOf(list: Step[], want: { result: number; depth: number; near: boolean }[], cubeWords: number[], colour: number): number[][] {
   const s = Array.from({ length: 32 }, () => new Array<number>(32).fill(0));
   let k = 0;
   for (const st of list) {
@@ -143,7 +145,7 @@ export async function xform3dPoints({ root, check, notes, timed }: BrickContext)
   check(JSON.stringify(m.screen()) === JSON.stringify(picture), `xform3dPoints: the screen is not the reference's picture:\n${screenText(m.screen())}\n--- want\n${screenText(picture)}`);
   check(m.engineRuns === 0, `xform3dPoints: ${m.engineRuns} runs on the engine`);
   const on = want.filter((w) => !((w.result >>> B.off) & 1)).length;
-  const near = want.filter((w) => w.depth < RV32I_XFORM3D.near).length;
+  const near = want.filter((w) => w.near).length;
   const cubeOn = cubeWords.filter((w) => !((w >>> B.off) & 1)).length;
   check(cubeOn === 8, `xform3dPoints: the cube has ${cubeOn} of 8 corners on the screen`);
   notes.push(

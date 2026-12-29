@@ -25,6 +25,7 @@
 //     The first q is the overflow (A >= 16 D: off the screen), the next four the quotient's bits 3:0.
 //     The result bits shift into RES, most significant first: bit 4 = not k, then q XOR k (k = s XOR row is Y), so
 //     X = {not s, q XOR s} = 16 + qx and Y = {s, q XOR not s} = 15 - qy; Y comes first, so RES = Y << 5 | X.
+// RESULT (what a load reads): BUSY in bit 31; while it is 0, OFF in bit 30, EZ's bits 19:0 in 29:10 and RES in 9:0.
 import { RV32I_XFORM3D } from '../memoryMap';
 
 const X = RV32I_XFORM3D;
@@ -103,9 +104,8 @@ export function xform3dRotation(ax: number, ay: number, az: number): number[][] 
 /** What the chip gives during a cycle (before its edge) */
 export interface Xform3dOutputs {
   busy: number;
-  /** The words a load reads: RESULT (address bit 2 = 0), DEPTH (1) */
+  /** The word a load reads (RESULT) */
   result: number;
-  depth: number;
 }
 
 const PH_MUL = 0;
@@ -139,8 +139,9 @@ export class Xform3dModel {
   }
 
   outputs(): Xform3dOutputs {
-    const result = ((this.busy ? 1 << X.bits.busy : 0) | (this.off ? 1 << X.bits.off : 0) | this.res) >>> 0;
-    return { busy: this.busy ? 1 : 0, result, depth: sext24(this.ez) >>> 0 };
+    // (while BUSY only BUSY: the bits below it read 0)
+    const result = this.busy ? (1 << X.bits.busy) >>> 0 : ((this.off ? 1 << X.bits.off : 0) | ((this.ez & ((1 << X.zBits) - 1)) << X.bits.z) | this.res) >>> 0;
+    return { busy: this.busy ? 1 : 0, result };
   }
 
   /** The rising clock edge: `write` (a store to the slot) writes `wd` into register `reg` (address bits 4:2) */
@@ -209,8 +210,8 @@ export class Xform3dModel {
   }
 }
 
-/** The result word of a transform on a fresh model (the walk without a bus): RESULT, DEPTH and the cycles it took */
-export function xform3dRun(m: readonly (readonly number[])[], t: readonly number[], v: readonly number[]): { result: number; depth: number; cycles: number } {
+/** The result word of a transform on a fresh model (the walk without a bus) and the cycles it took */
+export function xform3dRun(m: readonly (readonly number[])[], t: readonly number[], v: readonly number[]): { result: number; cycles: number } {
   const x = new Xform3dModel();
   x.edge(true, XFORM3D_REG.ROW0, xform3dWord(m[0][0], m[0][1], m[0][2]));
   x.edge(true, XFORM3D_REG.ROW1, xform3dWord(m[1][0], m[1][1], m[1][2]));
@@ -223,5 +224,5 @@ export function xform3dRun(m: readonly (readonly number[])[], t: readonly number
     cycles++;
   }
   const o = x.outputs();
-  return { result: o.result, depth: o.depth, cycles };
+  return { result: o.result, cycles };
 }
