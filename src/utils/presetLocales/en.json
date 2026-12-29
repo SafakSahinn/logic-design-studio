@@ -1312,6 +1312,66 @@
       "name": "2D GPU (gates)",
       "description": "A 2D GPU of gates for a 32 x 32 screen: a store to its slot queues a command word in a queue of four: a filled rectangle or a Bresenham line (X0, Y0, X1, Y1, colour, LINE), one of four 8 x 8 sprites at (X0, Y0) (SPRITE: only its 1 bits are drawn) or a row of a sprite (ROW). It draws one pixel a clock cycle (PWE, PX, PY, PC) after a setup cycle per command. A load reads the status: bit 0 BUSY, bit 1 FULL. STALL = 1 (the CPU writes the screen this cycle) holds the drawing.",
       "labels": {}
+    },
+    "sub_gate_reg24_v2": {
+      "name": "24-bit Register",
+      "description": "24-bit register: 24 D flip-flops that take D on the rising edge of CLK while EN = 1 and keep their bit otherwise; RST = 1 clears them.",
+      "labels": {}
+    },
+    "sub_gate_xf_ring_v2": {
+      "name": "Transform Bit Ring",
+      "description": "Ten D flip-flops B9 ... B0 holding one 1 (one-hot): the vertex bit the multiply takes, or the step of the divide. On the rising edge of CLK, LOAD = 1 makes it B9; else STEP = 1 moves the 1 one place down, from B0 back to B9. RST clears it.",
+      "labels": {}
+    },
+    "sub_gate_xf_seq_v2": {
+      "name": "Transform Sequencer",
+      "description": "The transform's sequencer: flip-flops BUSY, the phase (MUL, T, DIV), the row (Z, Y, X: computed in that order) and a column ring C0 C1 C2, and the bit ring (XF-RING). START begins a transform (MUL, row Z, C0, B9, BUSY). In MUL the column ring turns every cycle and the bit ring every third; after B0 C2 comes one T cycle; then row Z goes on to row Y's MUL, rows Y and X to five DIV cycles (B9 to B5). The end of row X's divide clears BUSY: 103 cycles. Everything holds while BUSY = 0.",
+      "labels": {}
+    },
+    "sub_gate_xf_vbit_v2": {
+      "name": "Transform Vertex Bit",
+      "description": "The vertex bits the multiply takes this cycle: for each field X, Y, Z of the vertex word V (bits 9:0, 19:10, 29:20), the AND of its bit k with B_k (B is one-hot) for k = 0 ... 9, OR-ed: VB bit c is field c's bit under the ring.",
+      "labels": {}
+    },
+    "sub_gate_xf_dec_v2": {
+      "name": "Transform Control",
+      "description": "The datapath's controls from the sequencer's state. SELM (9 bits, bit 3r + c) picks matrix entry (r, c) in MUL on row r and column c when the vertex bit VB_c is 1; SELT (3 bits) picks field r of T in the T cycle. CLR = MUL B9 C0 (a row's first cycle takes ACC as 0), DBL = MUL C0 or DIV (ACC doubled), INV = DIV or (MUL B9 and the bit is 1: the sign bit weighs -2^9, so its entry is subtracted), FIRST = DIV B9, EZW = T and row Z (EZ takes the sum).",
+      "labels": {}
+    },
+    "sub_gate_xf_sel3_v2": {
+      "name": "Transform Field Select",
+      "description": "One of the three 10-bit fields of a register word W (bits 9:0, 19:10, 29:20): Y = field k where S_k = 1, or 0 when no S is 1 (one-hot selects: an AND per bit and select, an OR of three per bit).",
+      "labels": {}
+    },
+    "sub_gate_xf_mix8_v2": {
+      "name": "Transform Operand Byte",
+      "description": "Eight bits of the adder's B operand: Y = (A or B or (D and E)) xor INV. A and B are a matrix entry and a translation (at most one of them not 0), D the divisor taken when E = 1; INV = 1 inverts the byte for a subtraction.",
+      "labels": {}
+    },
+    "sub_gate_xf_bop_v2": {
+      "name": "Transform B Operand",
+      "description": "The adder's B operand of 24 bits. The matrix entry M = MR0 or MR1 or MR2 (the field each row's XF-SEL3 picked, at most one not 0), signed 2.8, is sign-extended; the translation T, signed 4.6, is moved up eight bits (to the product's units of 2^-14) and sign-extended; the divisor D comes in when E = 1. Three XF-MIX8 OR them byte by byte and invert them when INV = 1. ZERO is the 0 under T.",
+      "labels": {}
+    },
+    "sub_gate_xf_aop8_v2": {
+      "name": "Transform A Operand Byte",
+      "description": "Eight bits of the adder's A operand. X = (ACC and not CLR) xor FLIP: CLR takes ACC as 0 (a row's first cycle), FLIP inverts it (a negative dividend's one's complement). Y = X, or with DBL = 1 doubled: every bit moves up one place and bit 0 takes LOW, the bit below this byte (X's bit 7 of the byte below, TOP, or the sign shifted in). Eight 2:1 multiplexer cells.",
+      "labels": {}
+    },
+    "sub_gate_xf_alu_v2": {
+      "name": "Transform Adder",
+      "description": "The transform's one adder: SUM = A + B + CI over 24 bits (three ADD8 slices, the carry rippling), CO the carry out; with B inverted and CI = 1 that is A - D, and CO = 1 when A >= D. ACCN, ACC's next value, is SUM, or A in a DIV step whose subtraction did not go (DIV and not CO): a restoring divider. NEAR = 1 when SUM is below 4096 (0.25 in units of 2^-14), negative included: the sign bit OR the NOR of bits 22 to 12.",
+      "labels": {}
+    },
+    "sub_gate_xf_out_v2": {
+      "name": "Transform Result",
+      "description": "The transform's result: RES, ten D flip-flops that shift in a quotient bit in every DIV step, the most significant first (row Y first, so Y ends in bits 9:5 and X in 4:0); S, the dividend's sign (ACCS, kept on the first step); OFF. With s = ACCS on the first step and S after it, and k = s xor ISY, the first step shifts in not k (bit 4: 16 + q) and the others CO xor k: X = 16 + floor(32 x / z), Y = 15 - floor(32 y / z). SIN = s in DIV (the bit a doubling shifts in), FLIP = s on the first step (the one's complement of a negative dividend). OFF: cleared by START, set when the first step's CO is 1 (off the screen) or EZ is written while NEAR. EN: START or BUSY.",
+      "labels": {}
+    },
+    "sub_rv32i_xform3d_gate_v1": {
+      "name": "3D Transform (gates)",
+      "description": "A 3D vertex transform of gates for a 32 x 32 screen: stores to its slot write the rotation matrix (ROW0, ROW1, ROW2: three signed 2.8 entries each), the translation T and the vertex (signed 4.6); the VERTEX store starts it. It computes eye = M v + T on one 24-bit adder (a shift-add multiply, Horner over the vertex bits) and the perspective divide on the same adder (restoring): X = 16 + floor(32 x / z), Y = 15 - floor(32 y / z), OFF when z < 0.25 or the point is off the screen; 103 clock cycles. A load reads RESULT (X in bits 4:0, Y in 9:5, OFF bit 30, BUSY bit 31) or, with A bit 0, DEPTH (eye z).",
+      "labels": {}
     }
   }
 }

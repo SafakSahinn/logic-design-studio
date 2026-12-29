@@ -78,6 +78,38 @@ export const RV32I_GPU2D = {
   label: 'GPU 2D',
   bits: { x0: 0, y0: 5, x1: 10, y1: 15, colour: 20, line: 24, sprite: 25, row: 26, index: 10, rowData: 0, rowNo: 8, rowSprite: 11 },
 } as const;
+/**
+ * The gate-level 3D vertex transform (v5 GPU stage 3b, xform3d/): slot 2 (0xF000_1400) of the gate-level 2D GPU console.
+ * Every register is three signed 10-bit fields, bits 9:0, 19:10 and 29:20 (bits 31:30 are not read):
+ *   +00 ROW0, +04 ROW1, +08 ROW2  the rotation matrix, row r = (M[r][0], M[r][1], M[r][2]), signed 2.8 (256 = 1.0)
+ *   +0C T                         the translation (TX, TY, TZ), signed 4.6 (64 = 1.0)
+ *   +10 VERTEX                    the vertex (X, Y, Z), signed 4.6; the store starts the transform (a store while
+ *                                 BUSY starts it again with the new vertex)
+ * The register is address bits 4:2 (the slot's word register, EXP_A, bits 2:0); 5-7 take nothing.
+ * The chip computes eye = M v + T (exactly, in units of 2^-14), then the screen point of a 32 x 32 screen with the
+ * eye at the origin looking along +Z, X right, Y up and a focal length of `focal` pixels:
+ *   X = 16 + floor(32 eye.x / eye.z), Y = 15 - floor(32 eye.y / eye.z)
+ * OFF when eye.z < `near` (0.25) or X or Y is not on the screen (xform3d/model.ts xform3dExact).
+ * A load reads RESULT (address bit 2 = 0): bits 4:0 X, 9:5 Y (as the 2D GPU's X0, Y0), bit 30 OFF, bit 31 BUSY; or
+ * DEPTH (address bit 2 = 1): eye.z, signed, in units of 2^-14 (16384 = 1.0). A transform takes `cycles` clock cycles
+ * after the store's; RESULT and DEPTH are valid while BUSY = 0.
+ */
+export const RV32I_XFORM3D = {
+  slot: 2,
+  label: 'XFORM 3D',
+  regs: { ROW0: 0x0, ROW1: 0x4, ROW2: 0x8, T: 0xc, VERTEX: 0x10, RESULT: 0x0, DEPTH: 0x4 },
+  /** Bits of a field and where the three fields start */
+  field: 10,
+  fields: [0, 10, 20],
+  /** Fraction bits: the matrix (2.8) and the translation and vertex (4.6) */
+  matrixFrac: 8,
+  vertexFrac: 6,
+  focal: 32,
+  /** The nearest eye.z on the screen, in units of 2^-14 (0.25) */
+  near: 4096,
+  bits: { x: 0, y: 5, off: 30, busy: 31 },
+  cycles: 103,
+} as const;
 /** Labels the tests, the program load (C-4b) and the debugger (C-5) find the template's parts by */
 export const RV32I_LABELS = { rom: 'IMEM', ram: 'DMEM', pcu: 'PCU', regs: 'REGS', halt: 'HALTED', out: 'OUT', exit: 'EXIT', tty: 'TTY', cycles: 'CYCLES', reset: 'RESET' } as const;
 
