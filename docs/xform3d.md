@@ -9,6 +9,9 @@ it and divides by its depth, in 103 clock cycles, with one adder used again and 
 reads the point and draws it, or sends it on to the 2D GPU as the end of a line. The chip is built only from the gate
 library's parts (717 gates and 240 flip-flops); double-click it to open each block down to its gates.
 
+The program window's **Gate Cube** sample uses both chips: it spins a cube, sends its corners through `XFORM3D`, leaves
+out the faces turned away from the eye and fills the others with the 2D GPU's triangles.
+
 ## 1. Programming it
 
 Include `xform3d.h`:

@@ -9,6 +9,9 @@ genişleme yolunda ([expansion-bus.tr.md](expansion-bus.tr.md)) 2B GPU'nun ([gpu
 program noktayı okur ve çizer ya da bir çizginin ucu olarak 2B GPU'ya iletir. Çip yalnız kapı kütüphanesinin
 parçalarından kurulmuştur (717 kapı ve 240 flip-flop); her bloğu kapılarına kadar açmak için üzerine çift tıklayın.
 
+Program penceresindeki **Kapı Küpü** örneği iki yongayı birlikte kullanır: bir küp döndürür, köşelerini `XFORM3D`'den
+geçirir, göze dönük olmayan yüzleri atlar, ötekileri 2B GPU'nun üçgenleriyle doldurur.
+
 ## 1. Programlama
 
 `xform3d.h` dosyasını ekleyin:

@@ -24,7 +24,7 @@ Her ana sürümün getirdikleri, sırada ne olduğu ve tasarım notlarının ner
 | GPU aşama 1: dikdörtgenler ve çizgiler | bitti | [v5-gpu-2d.tr.md](v5-gpu-2d.tr.md), [gpu2d.tr.md](../gpu2d.tr.md) |
 | GPU aşama 2: 8 x 8 bir bitlik sprite'lar (A1 tasarımı) | bitti | aynı |
 | GPU aşama 3a: dolu üçgenler | bitti | aynı |
-| XFORM3D: 2. yuvada 3B dönüşüm yongası (döndürme matrisi CPU'dan, sıralı çarpıcı ve bölücü) | sürüyor <!-- xform3d: fill in (status: bitti, link to ../xform3d.tr.md) --> | |
+| XFORM3D: 2. yuvada 3B dönüşüm yongası (döndürme matrisi CPU'dan, sıralı çarpıcı ve bölücü) | bitti ([xform3d.tr.md](../xform3d.tr.md)) | |
 | Blitter (RAM'den ekrana) | planlanmadı; veri RAM'inde bir DMA okuma kapısı ister | [v5-gpu-2d.md](v5-gpu-2d.md) §5 |
 
 ### Adım adım ada hızı

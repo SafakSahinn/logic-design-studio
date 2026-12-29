@@ -181,13 +181,13 @@ ve 489 D flip-flop'tur. 32 × 32 ekranda kendi başına dikdörtgen doldurur, Br
 sprite çizer ve üçgen doldurur. Her saat çevriminde bir piksel üretir, CPU da bu sırada çalışmayı sürdürür. Bir şekil
 tek bir yazmayla gönderilir (üçgen iki yazma ister); bu yüzden ekranı silmek CPU'ya 1.024 yerine tek bir yazmaya mal
 olur. `#include "gpu2d.h"` ile `gpu_rect`, `gpu_line`, `gpu_fill`, `gpu_sprite_load`, `gpu_sprite`, `gpu_triangle` ve
-`gpu_wait` gelir; program penceresindeki *2B GPU* örneği bunları kullanır. Ada açıkken konsol uygulamada yaklaşık
-15 kHz'de çalışır. Nasıl programlandığı ve blok blok nasıl kurulduğu: [docs/gpu2d.tr.md](docs/gpu2d.tr.md).
+`gpu_wait` gelir; program penceresindeki *2B GPU* örneği bunları kullanır. Ada açıkken iki yongalı konsol uygulamada yaklaşık
+16 kHz'de çalışır. Nasıl programlandığı ve blok blok nasıl kurulduğu: [docs/gpu2d.tr.md](docs/gpu2d.tr.md).
 
 **Kapılardan yapılmış bir 3B dönüşüm yongası.** `XFORM3D` aynı konsolun 2. yuvasında durur. CPU ona bir döndürme
 matrisi gönderir; yonga noktaları sıralı bir kaydır-topla çarpıcı ve sıralı bir bölücüyle döndürüp izdüşürür, üçgenleri
 de 2B GPU doldurur.
-<!-- xform3d: fill in (preset name and id, gate and flip-flop counts, speed, header and sample, link to docs/xform3d.tr.md) -->
+Yonga 717 kapı ve 240 D flip-flop'tur. Bir köşe noktası 103 saat çevrimi sürer: paylaşılan tek bir toplayıcıyla eye = M v + T, ardından 32 × 32 ekrana perspektif bölmesi; fazla yakın ya da ekran dışı noktalar için bir OFF bayrağı vardır. `#include "xform3d.h"` ile `xform_rotate` (üç açıdan matris, C'de bir sinüs tablosu), `xform_translate`, `xform_vertex` ve `xform_depth` gelir; program penceresindeki *Kapı Küpü* örneği iki yongayla bir küp döndürür. Nasıl programlandığı ve blok blok nasıl kurulduğu: [docs/xform3d.tr.md](docs/xform3d.tr.md).
 
 ### Kendi komut setin
 

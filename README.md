@@ -176,13 +176,13 @@ and 489 D flip-flops. It fills rectangles, draws Bresenham lines, draws 8 × 8 o
 the 32 × 32 screen by itself, one pixel a clock cycle, while the CPU runs on. One store sends a shape (a triangle
 takes two), so clearing the screen costs the CPU one store instead of 1,024. `#include "gpu2d.h"` gives `gpu_rect`,
 `gpu_line`, `gpu_fill`, `gpu_sprite_load`, `gpu_sprite`, `gpu_triangle` and `gpu_wait`; the program window's
-*2D GPU* sample uses them. The console runs at about 15 kHz in the app with the island on. How to program it and how
+*2D GPU* sample uses them. The console, with both chips, runs at about 16 kHz in the app with the island on. How to program it and how
 it is built, block by block: [docs/gpu2d.md](docs/gpu2d.md).
 
 **A 3D transform chip made of gates.** `XFORM3D` sits on slot 2 of the same console. The CPU sends it a rotation
 matrix; the chip rotates and projects the points with a sequential shift-and-add multiplier and a sequential divider,
 and the 2D GPU fills the triangles.
-<!-- xform3d: fill in (preset name and id, gate and flip-flop counts, speed, header and sample, link to docs/xform3d.md) -->
+The chip is 717 gates and 240 D flip-flops. One vertex takes 103 clock cycles: eye = M v + T on one shared adder, then the perspective divide onto the 32 × 32 screen, with an OFF flag for points too near or off the screen. `#include "xform3d.h"` gives `xform_rotate` (the matrix from three angles, a sine table in C), `xform_translate`, `xform_vertex` and `xform_depth`; the program window's *Gate Cube* sample spins a cube with both chips. How to program it and how it is built: [docs/xform3d.md](docs/xform3d.md).
 
 ### Your own instruction set
 

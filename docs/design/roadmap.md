@@ -24,7 +24,7 @@ What each major version brought, what is planned next, and where the design note
 | GPU stage 1: rectangles and lines | done | [v5-gpu-2d.md](v5-gpu-2d.md), [gpu2d.md](../gpu2d.md) |
 | GPU stage 2: 8 x 8 one-bit sprites (design A1) | done | same |
 | GPU stage 3a: filled triangles | done | same |
-| XFORM3D: 3D transform chip on slot 2 (rotation matrix from the CPU, sequential multiplier and divider) | in progress <!-- xform3d: fill in (status: done, link to ../xform3d.md) --> | |
+| XFORM3D: 3D transform chip on slot 2 (rotation matrix from the CPU, sequential multiplier and divider) | done ([xform3d.md](../xform3d.md)) | |
 | A blitter (RAM to screen) | not planned; needs a DMA read port on the data RAM | [v5-gpu-2d.md](v5-gpu-2d.md) §5 |
 
 ### Island speed, step by step
