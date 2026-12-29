@@ -7,14 +7,20 @@
 // ordered by the mean place of their sources (a barycentre pass), which keeps most wires short and straight.
 //
 // Flip-flops (M2) sit next to the input splitters, their clock, clear and preset straight on 1-bit input ports (the
-// rules are checked here, with errors that name the register and the fix). Partitioning into ICs of at most 70 parts
-// (milestone M4) is not here yet.
-import type { CustomSubcircuit } from '../types/circuit';
+// rules are checked here, with errors that name the register and the fix). Memories (M3, section 6.3) are library
+// parts, one per read port (the gate script leaves every read asynchronous): a ROM when nothing writes the memory, a
+// RAM with an asynchronous read when the read and the write share the address, else a dual-port RAM written on port 0
+// and read on port 1; copies of one memory are written alike. A memory is placed in the column after its read
+// address, like a gate; its write pins are wired last, like a flip-flop's D. Its pins other than the clock are read
+// at any time (the kernel treats them as a gate's inputs, PartEdge.levelAsGate), so none sits on an input port's net:
+// a 1-bit one gets a buffer there. Partitioning into ICs of at most 70 parts (milestone M4) is not here yet.
+import type { CircuitComponentInstance as C, CustomSubcircuit } from '../types/circuit';
 import { NET_FALSE, NET_TRUE, NET_UNDEF } from '../netlist';
+import { configureRamPins, MEM_PAGE_SIZE, RAM_ADDR_MIN } from '../parts/shared/ram';
 import { Sheet, type Pin } from '../presets/rv32i/sheet';
 import { bitsOf, busOf, place } from '../presets/rv32i/gates/lib';
 import { mux2Cell } from '../presets/rv32i/gates/mux';
-import { GateSynthError, type GateCell, type GateGraph } from './graph';
+import { GateSynthError, type GateCell, type GateGraph, type GateMemory } from './graph';
 import { netLabel } from './label';
 
 export { netLabel };
@@ -36,6 +42,8 @@ export interface GateBuildStats {
   /** ANDs of a bit with itself in front of an output port (see the outputs below) */
   buffers: number;
   flipFlops: number;
+  /** Memory parts: ROMs, RAMs and dual-port RAMs (a memory read on several ports is one part per port) */
+  memories: number;
   /** Parts on the sheet, ports and splitters included */
   parts: number;
   /** Logic levels (the deepest gate's) */
@@ -62,7 +70,40 @@ export interface GateBuild {
 /** The generated ICs' default colour */
 export const GATESYNTH_COLOR = '#0d9488';
 
+/** A memory's words as contents pages (state.memPages) */
+function pagesOf(words: readonly number[]): Record<string, number[]> {
+  const pages: Record<string, number[]> = {};
+  words.forEach((w, i) => {
+    if (!w) return;
+    const page = String(Math.floor(i / MEM_PAGE_SIZE));
+    pages[page] ??= new Array<number>(MEM_PAGE_SIZE).fill(0);
+    pages[page][i % MEM_PAGE_SIZE] = w >>> 0;
+  });
+  return pages;
+}
 
+/** One read port of a memory, a part of its own: a node of the logic like a gate (its address in, its word out) */
+interface MemRead {
+  mem: GateMemory;
+  port: number;
+  ins: string[];
+  outs: string[];
+}
+
+/** How a memory's write enables (one per data bit) map to a RAM's WE and byte enables, or why they do not */
+function writeEnables(m: GateMemory, name: string): { we: string } | { bytes: string[] } {
+  const en = m.writes[0].enable;
+  if (en.every((e) => e === en[0])) return { we: en[0] };
+  const bytes: string[] = [];
+  for (let b = 0; b < m.width; b += 8) {
+    const group = en.slice(b, b + 8);
+    if (m.width <= 8 || group.some((e) => e !== group[0])) {
+      throw new GateSynthError('memoryShape', `the memory ${name} has write enables that are neither per word nor per byte`, { memory: name, why: 'enables' });
+    }
+    bytes.push(group[0]);
+  }
+  return { bytes };
+}
 
 /** A port name not taken by the design's own ports */
 function freeName(base: string, taken: Set<string>): string {
@@ -100,14 +141,20 @@ function withSelectInverses(cells: GateCell[]): GateCell[] {
 
 export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): GateBuild {
   const cells = withSelectInverses(graph.cells);
+  const reads: MemRead[] = graph.memories.flatMap((mem) => mem.reads.map((r, port) => ({ mem, port, ins: r.addr, outs: r.data })));
+  /** The logic's nodes: the cells, then the memories' read ports */
+  const nodes: { ins: string[]; outs: string[] }[] = [...cells.map((c) => ({ ins: c.ins, outs: [c.out] })), ...reads];
+  const memName = (m: GateMemory) => m.name || 'a memory';
 
   // ---- drivers and logic levels ----
-  const driver = new Map<string, number>(); // net -> cell index
+  const driver = new Map<string, number>(); // net -> node index
   const inputNets = new Set<string>();
   for (const p of graph.inputs) for (const b of p.bits) if (b) inputNets.add(b);
-  cells.forEach((c, i) => {
-    if (driver.has(c.out) || inputNets.has(c.out)) throw new GateSynthError('multipleDrivers', `net ${c.out} has more than one driver`, { net: c.out });
-    driver.set(c.out, i);
+  nodes.forEach((c, i) => {
+    for (const out of c.outs) {
+      if (driver.has(out) || inputNets.has(out)) throw new GateSynthError('multipleDrivers', `net ${out} has more than one driver`, { net: out });
+      driver.set(out, i);
+    }
   });
   const ffNets = new Set<string>();
   for (const f of graph.flipFlops) {
@@ -117,22 +164,22 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
   /** Nets no gate drives: the input ports' bits and the flip-flops' outputs (level 0 for the logic) */
   const sourceNets = new Set([...inputNets, ...ffNets]);
   const isConst = (net: string) => net === NET_TRUE || net === NET_FALSE || net === NET_UNDEF;
-  const level = new Array<number>(cells.length).fill(-1);
+  const level = new Array<number>(nodes.length).fill(-1);
   const levelOfNet = (net: string): number => {
     const d = driver.get(net);
     return d === undefined ? 0 : level[d];
   };
   {
     // iterative depth-first walk (designs of thousands of gates would overflow a recursive one)
-    const state = new Uint8Array(cells.length); // 0 new, 1 on the stack, 2 done
-    for (let root = 0; root < cells.length; root++) {
+    const state = new Uint8Array(nodes.length); // 0 new, 1 on the stack, 2 done
+    for (let root = 0; root < nodes.length; root++) {
       if (state[root]) continue;
       const stack: number[] = [root];
       while (stack.length) {
         const i = stack[stack.length - 1];
         if (state[i] === 0) {
           state[i] = 1;
-          for (const net of cells[i].ins) {
+          for (const net of nodes[i].ins) {
             const d = driver.get(net);
             if (d === undefined) {
               if (!isConst(net) && !sourceNets.has(net)) throw new GateSynthError('undrivenNet', `net ${net} has no driver`, { net });
@@ -146,7 +193,7 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
           if (state[i] === 2) continue;
           state[i] = 2;
           let l = 0;
-          for (const net of cells[i].ins) l = Math.max(l, levelOfNet(net));
+          for (const net of nodes[i].ins) l = Math.max(l, levelOfNet(net));
           level[i] = l + 1;
         }
       }
@@ -186,11 +233,21 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
     if (f.clear) checkControl(f.clear, 'clear', f.q);
     if (f.preset) checkControl(f.preset, 'preset', f.q);
   }
+  for (const m of graph.memories) for (const w of m.writes) checkControl(w.clock, 'clock', memName(m));
+  // the write data, address and enables of every memory are sampled, its read addresses read at once
+  for (const m of graph.memories) {
+    for (const w of m.writes) for (const n of [...w.addr, ...w.data, ...w.enable]) if (!isConst(n) && !driver.has(n) && !sourceNets.has(n)) throw new GateSynthError('undrivenNet', `net ${n} has no driver`, { net: n });
+  }
+  const enables = new Map(graph.memories.filter((m) => m.writes.length).map((m) => [m, writeEnables(m, memName(m))] as const));
   // a control net also read as data: a clock never; a clear or preset through a second input port the outer circuit
   // drives from the same signal (dataPorts), so the port on the flip-flops stays straight
   const dataUse = new Set<string>();
   for (const c of cells) for (const n of c.ins) if (control.has(n)) dataUse.add(n);
   for (const f of graph.flipFlops) if (control.has(f.d)) dataUse.add(f.d);
+  for (const m of graph.memories) {
+    for (const r of m.reads) for (const n of r.addr) if (control.has(n)) dataUse.add(n);
+    for (const w of m.writes) for (const n of [...w.addr, ...w.data, ...w.enable]) if (control.has(n)) dataUse.add(n);
+  }
   for (const p of graph.outputs) for (const b of p.bits) if (control.has(b)) dataUse.add(b);
   for (const n of dataUse) {
     if (control.get(n) === 'clock') throw new GateSynthError('clockAsData', `the clock ${bitPort.get(n)} is also read as data; registers only may use the clock`, { signal: bitPort.get(n)! });
@@ -207,6 +264,8 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
   /** The input port's pin on a control net, for the flip-flops (pinOf: the pin the logic reads, a data port's) */
   const controlPin = new Map<string, Pin>();
   const dataPorts: Record<string, string> = {};
+  /** The pins of the 1-bit input ports (a memory's pin must not sit on one: levelPin below) */
+  const portPins = new Set<Pin>();
   for (const p of graph.inputs) {
     const width = p.bits.length;
     const pin = s.input(p.name, width);
@@ -214,12 +273,15 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
       const net = p.bits[0];
       if (net) {
         pinOf.set(net, pin);
+        portPins.add(pin);
         rank.set(net, order);
         if (control.has(net)) controlPin.set(net, pin);
         if (dataUse.has(net)) {
           const data = freeName(`${p.name}_data`, taken);
           dataPorts[data] = p.name;
-          pinOf.set(net, s.input(data));
+          const dataPin = s.input(data);
+          pinOf.set(net, dataPin);
+          portPins.add(dataPin);
         }
       }
       order++;
@@ -227,15 +289,27 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
   }
   let undefinedBits = 0;
   const usesConst = (net: string) => isConst(net);
-  const needOne = cells.some((c) => c.ins.some((n) => n === NET_TRUE)) || graph.outputs.some((p) => p.bits.includes(NET_TRUE)) || graph.flipFlops.some((f) => f.d === NET_TRUE);
+  /** The nets the memories read: their constant bits come in on ONE / ZERO too */
+  const memNets = graph.memories.flatMap((m) => [...m.reads.flatMap((r) => r.addr), ...m.writes.flatMap((w) => [...w.addr, ...w.data, ...w.enable])]);
+  // (a RAM's output enable is at 1; a dual-port RAM's read port never writes; a short address is padded with 0s)
+  const needOne =
+    cells.some((c) => c.ins.some((n) => n === NET_TRUE)) ||
+    graph.outputs.some((p) => p.bits.includes(NET_TRUE)) ||
+    graph.flipFlops.some((f) => f.d === NET_TRUE) ||
+    graph.memories.some((m) => m.writes.length > 0) ||
+    memNets.includes(NET_TRUE);
   const needZero =
     cells.some((c) => c.ins.some((n) => n === NET_FALSE || n === NET_UNDEF)) ||
     graph.outputs.some((p) => p.bits.some((b) => !b || b === NET_FALSE || b === NET_UNDEF)) ||
-    graph.flipFlops.some((f) => f.d === NET_FALSE || f.d === NET_UNDEF);
+    graph.flipFlops.some((f) => f.d === NET_FALSE || f.d === NET_UNDEF) ||
+    graph.memories.some((m) => m.abits < RAM_ADDR_MIN || (m.writes.length > 0 && m.reads.some((r) => r.addr.some((n, i) => n !== m.writes[0].addr[i])))) ||
+    memNets.some((n) => n === NET_FALSE || n === NET_UNDEF);
   const onePort = needOne ? freeName('ONE', taken) : undefined;
   const zeroPort = needZero ? freeName('ZERO', taken) : undefined;
   const one = onePort ? s.input(onePort) : undefined;
   const zero = zeroPort ? s.input(zeroPort) : undefined;
+  if (one) portPins.add(one);
+  if (zero) portPins.add(zero);
   s.col(1);
   for (const b of inBuses) {
     const bits = bitsOf(s, b.pin, b.width);
@@ -264,10 +338,44 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
     if (!pin) throw new GateSynthError('undrivenNet', `net ${net} has no driver`, { net });
     return pin;
   };
-  const rankOf = (c: GateCell): number => {
+  const rankOf = (c: { ins: string[] }): number => {
     const rs = c.ins.filter((n) => !usesConst(n)).map((n) => rank.get(n) ?? 0);
     return rs.length ? rs.reduce((a, b) => a + b, 0) / rs.length : 0;
   };
+  // A memory's pins (but the clock) act at any time, as a gate's inputs: the kernel flattens the IC only when none
+  // sits on an input port's net (PartEdge.levelAsGate), so a 1-bit one from a port (a constant too) gets a buffer
+  // (in column 1, beside the input splitters)
+  const buffered = new Map<string, Pin>();
+  let buffers = 0;
+  /** The column parts go to now (Sheet.col) */
+  let column = 1;
+  const toColumn = (col: number) => {
+    column = col;
+    s.col(col);
+  };
+  const levelPin = (net: string): Pin => {
+    const pin = source(net);
+    if (!portPins.has(pin)) return pin;
+    const key = isConst(net) ? (net === NET_TRUE ? NET_TRUE : NET_FALSE) : net;
+    let b = buffered.get(key);
+    if (!b) {
+      s.col(1);
+      b = s.gate('and', [pin, pin], 1, [], netLabel(net));
+      s.col(column);
+      buffers++;
+      buffered.set(key, b);
+    }
+    return b;
+  };
+  /** A memory's address bus, padded with 0s up to the library's shortest address */
+  const addrBus = (nets: string[]): Pin => {
+    const bits = nets.map(source);
+    while (bits.length < RAM_ADDR_MIN) bits.push(zero!);
+    return busOf(s, bits);
+  };
+  /** A memory's data bus (one bit: the pin itself) */
+  const dataBus = (nets: string[]): Pin => (nets.length === 1 ? levelPin(nets[0]) : busOf(s, nets.map(source)));
+  const memParts: { part: C; type: 'rom' | 'ram' | 'dualRam'; mem: GateMemory }[] = [];
 
   const byLevel: number[][] = Array.from({ length: depth + 1 }, () => []);
   level.forEach((l, i) => byLevel[l].push(i));
@@ -276,9 +384,49 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
   let muxes = 0;
   let muxDef: CustomSubcircuit | undefined;
   for (let l = 1; l <= depth; l++) {
-    s.col(1 + l);
-    const here = byLevel[l].map((i) => ({ i, r: rankOf(cells[i]) })).sort((a, b) => a.r - b.r || a.i - b.i);
+    toColumn(1 + l);
+    const here = byLevel[l].map((i) => ({ i, r: rankOf(nodes[i]) })).sort((a, b) => a.r - b.r || a.i - b.i);
     here.forEach(({ i, r }) => {
+      if (i >= cells.length) {
+        // a memory's read port: a ROM, a RAM reading at its write address, or a dual-port RAM reading on port 1
+        const rd = reads[i - cells.length];
+        const m = rd.mem;
+        const w = m.writes[0];
+        const type = !w ? 'rom' : rd.ins.every((n, k) => n === w.addr[k]) ? 'ram' : 'dualRam';
+        const en = enables.get(m);
+        // rows for the wires of the controls entered from above (port 0 of a dual-port RAM, byte enables) and below
+        const nBE = en && 'bytes' in en ? en.bytes.length : 0;
+        const above = type === 'rom' ? 0 : type === 'ram' ? nBE : 3 + nBE;
+        const below = type === 'rom' ? 0 : type === 'ram' ? 3 : 2;
+        if (above) s.space(10 * (above + 1));
+        const part = s.add(type, {
+          label: m.name,
+          id: `mem${i - cells.length}`,
+          configure: (c) =>
+            configureRamPins(c, {
+              addrWidth: Math.max(RAM_ADDR_MIN, m.abits),
+              dataWidth: m.width,
+              ...(type === 'rom' ? {} : { dataBus: 'separate', trigger: 'rising', byteEnables: nBE > 0, clearPin: false }),
+            }),
+          state: { ...(type === 'rom' ? {} : { ramAsyncRead: true }), ...(m.init ? { memPages: pagesOf(m.init) } : {}) },
+        });
+        if (below) s.space(10 * below);
+        const port = type === 'dualRam' ? '1' : '';
+        s.link(addrBus(rd.ins), [part, `a${port}`]);
+        if (type !== 'rom') s.link(levelPin(NET_TRUE), [part, `oe${port}`]);
+        if (type === 'dualRam') {
+          s.link(levelPin(NET_TRUE), [part, 'oe']);
+          s.link(levelPin(NET_FALSE), [part, 'we1']);
+        }
+        const data: Pin = [part, `d${port}`];
+        const bits = m.width === 1 ? [data] : bitsOf(s, data, m.width, m.name);
+        rd.outs.forEach((net, k) => {
+          pinOf.set(net, bits[k]);
+          rank.set(net, r);
+        });
+        memParts.push({ part, type, mem: m });
+        return;
+      }
       const c = cells[i];
       const label = netLabel(c.out);
       let out: Pin;
@@ -314,6 +462,21 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
     if (f.preset) s.link(controlPin.get(f.preset)!, [ff, 'pre']);
   });
 
+  // ---- the memories' write ports (each copy of a memory written alike) ----
+  for (const { part, type, mem } of memParts) {
+    if (type === 'rom') continue;
+    const w = mem.writes[0];
+    const en = enables.get(mem)!;
+    if (type === 'dualRam') s.link(addrBus(w.addr), [part, 'a']);
+    s.link(dataBus(w.data), [part, 'din']);
+    s.link(controlPin.get(w.clock)!, [part, 'clk']);
+    if ('we' in en) s.link(levelPin(en.we), [part, 'we']);
+    else {
+      s.link(levelPin(NET_TRUE), [part, 'we']);
+      en.bytes.forEach((b, k) => s.link(levelPin(b), [part, `be${k}`]));
+    }
+  }
+
   // ---- outputs ----
   // The kernel joins a port's inner net to the outer one (kernel/flatten.ts joinsHold): a net may carry one port only.
   // A 1-bit output straight on an input port's net (y = a, a constant) or on a net another output already carries
@@ -321,7 +484,6 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
   const joinCol = 2 + depth;
   const portNet = new Set<string>();
   for (const p of graph.inputs) if (p.bits.length === 1 && p.bits[0]) portNet.add(`${p.bits[0]}`);
-  let buffers = 0;
   const outOnce = (net: string, pin: Pin): Pin => {
     if (net && !isConst(net) && !portNet.has(net)) {
       portNet.add(net);
@@ -354,6 +516,6 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
     dataPorts,
     ...(onePort ? { onePort } : {}),
     ...(zeroPort ? { zeroPort } : {}),
-    stats: { gates, nots, muxes, buffers, flipFlops: graph.flipFlops.length, parts: top.components.length, depth, undefinedBits },
+    stats: { gates, nots, muxes, buffers, flipFlops: graph.flipFlops.length, memories: memParts.length, parts: top.components.length, depth, undefinedBits },
   };
 }

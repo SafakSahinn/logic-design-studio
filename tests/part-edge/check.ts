@@ -76,10 +76,16 @@ export function edgeDeclarationFailures(): { failures: string[]; types: number; 
       }
       if (p.edge.flattens?.(c)) {
         flattening.add(p.id);
-        // An edge part: a clock, and nothing read at any time but its async pins
-        if (!roles.includes('clock')) failures.push(`${p.id}: flattens as an edge part with no clock`);
+        // An edge part: a clock, and nothing read at any time but its async pins; or one whose level pins act as a
+        // gate's inputs (levelAsGate: a memory; a ROM has no clock), which then has no pin it reads only at an edge
         const level = c.inputs.filter((_, i) => roles[i] === 'level').map((q) => edgePinKey(c, q));
-        if (level.length) failures.push(`${p.id}: flattens as an edge part with level inputs ${level.join(', ')}`);
+        if (p.edge.levelAsGate) {
+          if (!level.length) failures.push(`${p.id}: levelAsGate on an edge part with no level inputs`);
+          if (!roles.includes('clock') && roles.some((r) => r !== 'level')) failures.push(`${p.id}: flattens with no clock but inputs that wait for one`);
+        } else {
+          if (!roles.includes('clock')) failures.push(`${p.id}: flattens as an edge part with no clock`);
+          if (level.length) failures.push(`${p.id}: flattens as an edge part with level inputs ${level.join(', ')}`);
+        }
       }
     }
   }

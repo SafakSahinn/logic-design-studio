@@ -766,11 +766,19 @@ function drawRam(comp: CircuitComponentInstance, ctx: DrawContext): React.ReactN
 /**
  * The roles of a memory's inputs (stepRam): the clocks, the clear acting at any time; the address, data, enables
  * and byte enables reach the outputs or the words at any time on some setting (an asynchronous read or write), so
- * they count as level. No memory flattens as an edge part
+ * they count as level. A ROM, and a RAM or dual-port RAM with an edge trigger and no bidirectional bus, flattens with
+ * its level pins as a gate's inputs (PartEdge.levelAsGate): they reach the outputs at once (the read, the output
+ * enable) and the words only at a clock's edge (v6, docs/design/v6-hdl-to-gates.md section 6.3)
  */
 const RAM_EDGE = edgeByKey(
   { clk: 'clock', clk1: 'clock', clr: 'async' },
   (k) => (['a', 'a1', 'din', 'din1', 'dio', 'dio1', 'oe', 'oe1', 'we', 'we1'].includes(k) || family(k, 'be') ? 'level' : undefined),
+  (c) => {
+    if (c.type === 'rom') return true;
+    const cfg = getRamConfig(c);
+    return (cfg.trigger === 'rising' || cfg.trigger === 'falling') && cfg.dataBus !== 'bidir';
+  },
+  true,
 );
 
 export function ramPartOf(id: PartId & RamType): PartDefinition {

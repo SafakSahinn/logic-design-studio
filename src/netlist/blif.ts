@@ -188,8 +188,8 @@ function topModel(models: Model[]): Model {
 
 const GLOBAL_NETS = new Set([NET_FALSE, NET_TRUE, NET_UNDEF]);
 
-/** Flattens `top` and the models it instantiates into netlist cells */
-function flatten(models: Model[], top: Model): NetlistCell[] {
+/** Flattens `top` and the models it instantiates into netlist cells (cells of an `opaque` type left out) */
+function flatten(models: Model[], top: Model, opaque: ReadonlySet<string>): NetlistCell[] {
   const byName = new Map<string, Model>();
   for (const m of models) if (!byName.has(m.name)) byName.set(m.name, m);
   const cells: NetlistCell[] = [];
@@ -222,6 +222,7 @@ function flatten(models: Model[], top: Model): NetlistCell[] {
             expand(sub, (net) => (GLOBAL_NETS.has(net) ? net : (actual.get(net) ?? prefix + net)), [...stack, sub.name]);
             break;
           }
+          if (opaque.has(it.type)) break;
           const lib = libraryCell(it.type, new Map([...it.pins].map(([pin, net]) => [pin, map(net)])));
           if (!lib) fail('unknownCell', `unknown cell type ${it.type}`, it.line, { cell: it.type });
           if ('issue' in lib)
@@ -295,7 +296,15 @@ function groupPorts(names: string[], line: number): NetlistPort[] {
 }
 
 /** Parses BLIF text; throws NetlistError on anything it cannot represent */
-export function parseBlif(text: string): Netlist {
+export interface ParseBlifOptions {
+  /**
+   * Library cell types left out of the cells, for a caller that reads them itself (the v6 gate reader: $mem_v2); the
+   * netlist is then only good for its ports
+   */
+  opaque?: ReadonlySet<string>;
+}
+
+export function parseBlif(text: string, options: ParseBlifOptions = {}): Netlist {
   const models = parseModels(text);
   if (models.length === 0) throw new NetlistError('empty', 'no model in the file');
   const top = topModel(models);
@@ -307,6 +316,6 @@ export function parseBlif(text: string): Netlist {
       top.line,
     ),
     outputs: groupPorts(top.outputs, top.line),
-    cells: flatten(models, top),
+    cells: flatten(models, top, options.opaque ?? new Set()),
   };
 }

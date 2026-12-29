@@ -1,6 +1,6 @@
 // StoredNetlist <-> Netlist: the stored BLIF is parsed by the 6a BLIF front end, then its ports are put back
 // into the HDL's declaration order (parseBlif sorts them the way the BLIF Circuit part does).
-import { parseBlif, type Netlist, type NetlistPort } from '../netlist';
+import { parseBlif, type Netlist, type NetlistPort, type ParseBlifOptions } from '../netlist';
 import { HdlError, type StoredNetlist, type StoredPort } from './types';
 import type { VerilogModuleHeader } from './verilogHeader';
 
@@ -25,9 +25,12 @@ function order(parsed: NetlistPort[], wanted: StoredPort[], kind: 'input' | 'out
   });
 }
 
-/** Parses a stored netlist into the engine's form; throws NetlistError (BLIF) or HdlError (ports) */
-export function netlistFromStored(stored: StoredNetlist): Netlist {
-  const parsed = parseBlif(stored.blif);
+/**
+ * Parses a stored netlist into the engine's form; throws NetlistError (BLIF) or HdlError (ports). With `opaque` cell
+ * types (a v6 gate netlist's memories) the result is only good for its ports.
+ */
+export function netlistFromStored(stored: StoredNetlist, options: ParseBlifOptions = {}): Netlist {
+  const parsed = parseBlif(stored.blif, options);
   return {
     ...parsed,
     name: stored.top,
@@ -37,7 +40,7 @@ export function netlistFromStored(stored: StoredNetlist): Netlist {
 }
 
 /** Builds the stored form from yosys' BLIF and the top module's Verilog header */
-export function storeNetlist(blif: string, header: VerilogModuleHeader): StoredNetlist {
+export function storeNetlist(blif: string, header: VerilogModuleHeader, options: ParseBlifOptions = {}): StoredNetlist {
   const stored: StoredNetlist = {
     blif,
     top: header.name,
@@ -46,7 +49,7 @@ export function storeNetlist(blif: string, header: VerilogModuleHeader): StoredN
       .filter((p) => p.direction !== 'input')
       .map((p) => ({ name: p.name, width: p.width, ...(p.direction === 'inout' ? { inout: true } : {}) })),
   };
-  netlistFromStored(stored); // checks that the BLIF has every declared port
+  netlistFromStored(stored, options); // checks that the BLIF has every declared port
   return stored;
 }
 

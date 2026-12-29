@@ -5,7 +5,7 @@
 import { storeNetlist } from '../stored';
 import { HdlError, type HdlDiagnostic, type HdlToolRun, type StoredNetlist } from '../types';
 import { parseVerilogHeaders } from '../verilogHeader';
-import { verilogToBlif } from '../yosysBlif';
+import { GATE_NETLIST_OPAQUE, verilogToBlif, type GateMemories } from '../yosysBlif';
 import type { GenericSetting } from './generics';
 import { vhdlToVerilog } from './ghdl';
 
@@ -17,6 +17,8 @@ export interface VhdlSynthOptions {
   generics?: GenericSetting[];
   /** Map to the gate library's cells (v6), see yosysGateScript */
   gates?: boolean;
+  /** With gates: how memories are mapped (default: library RAM / ROM) */
+  gateMemories?: GateMemories;
   signal?: AbortSignal;
 }
 
@@ -52,12 +54,12 @@ export async function synthesizeVhdl(run: HdlToolRun, source: string, options: V
   // ghdl writes the modules a design instantiates before the design itself
   const header = (topNote && headers.find((h) => h.name.toLowerCase() === topNote.toLowerCase())) || headers[headers.length - 1];
 
-  const yosys = await verilogToBlif(run, ghdl.verilog, header.name, { gates: options.gates, signal: options.signal });
+  const yosys = await verilogToBlif(run, ghdl.verilog, header.name, { gates: options.gates, gateMemories: options.gateMemories, signal: options.signal });
   diagnostics.push(...yosys.diagnostics);
   if (!yosys.ok) return { ok: false, stage: 'yosys', diagnostics };
 
   try {
-    return { ok: true, netlist: storeNetlist(yosys.blif, header), diagnostics };
+    return { ok: true, netlist: storeNetlist(yosys.blif, header, options.gates ? { opaque: GATE_NETLIST_OPAQUE } : {}), diagnostics };
   } catch (e) {
     const message = e instanceof HdlError || e instanceof Error ? e.message : String(e);
     return fail('netlist', diagnostics, message);

@@ -11,6 +11,10 @@ export interface Design {
   clock?: string;
   /** The generator must refuse the design with this GateSynthError code */
   error?: string;
+  /** Memory parts the circuit must hold (milestone M3) */
+  memories?: number;
+  /** The generator must give this note (a memory built as flip-flops) */
+  note?: string;
 }
 
 export const DESIGNS: Design[] = [
@@ -403,6 +407,192 @@ endmodule`,
 module preset2(input clk, input set, input clr, input [1:0] d, output reg [1:0] q);
   always @(posedge clk or posedge set) if (set) q[0] <= 1'b1; else q[0] <= d[0];
   always @(posedge clk or posedge clr) if (clr) q[1] <= 1'b0; else q[1] <= d[1];
+endmodule`,
+  },
+
+  // ---- memories (milestone M3) ----
+  {
+    // a register file: one write port, two asynchronous reads (two dual-port RAMs written alike)
+    circuit: 'regfile',
+    style: 'behavioural',
+    clock: 'clk',
+    memories: 2,
+    source: `
+module regfile(input clk, input we, input [2:0] wa, input [3:0] wd, input [2:0] ra, input [2:0] rb, output [3:0] qa, output [3:0] qb);
+  reg [3:0] regs [0:7];
+  always @(posedge clk) if (we) regs[wa] <= wd;
+  assign qa = regs[ra];
+  assign qb = regs[rb];
+endmodule`,
+  },
+  {
+    circuit: 'regfile',
+    style: 'vhdl',
+    clock: 'clk',
+    memories: 2,
+    source: `
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+entity regfile is
+  port (clk, we : in std_logic; wa : in std_logic_vector(2 downto 0); wd : in std_logic_vector(3 downto 0);
+        ra, rb : in std_logic_vector(2 downto 0); qa, qb : out std_logic_vector(3 downto 0));
+end entity;
+architecture rtl of regfile is
+  type mem_t is array (0 to 7) of std_logic_vector(3 downto 0);
+  signal regs : mem_t;
+begin
+  process (clk) begin
+    if rising_edge(clk) then
+      if we = '1' then regs(to_integer(unsigned(wa))) <= wd; end if;
+    end if;
+  end process;
+  qa <= regs(to_integer(unsigned(ra)));
+  qb <= regs(to_integer(unsigned(rb)));
+end architecture;`,
+  },
+  {
+    // read and write at one address: a RAM with an asynchronous read; the read word also goes through logic
+    circuit: 'ram16',
+    style: 'behavioural',
+    clock: 'clk',
+    memories: 1,
+    source: `
+module ram16(input clk, input we, input [3:0] a, input [7:0] wd, output [7:0] q, output [7:0] q1);
+  reg [7:0] m [0:15];
+  always @(posedge clk) if (we) m[a] <= wd;
+  assign q = m[a];
+  assign q1 = m[a] + 8'd1;
+endmodule`,
+  },
+  {
+    // a clocked read (read before write): the register comes out of the memory as flip-flops
+    circuit: 'syncram',
+    style: 'behavioural',
+    clock: 'clk',
+    memories: 1,
+    source: `
+module syncram(input clk, input we, input [3:0] a, input [7:0] wd, output reg [7:0] q);
+  reg [7:0] m [0:15];
+  always @(posedge clk) begin
+    if (we) m[a] <= wd;
+    q <= m[a];
+  end
+endmodule`,
+  },
+  {
+    // a clocked read that sees the word written at the same edge (write first), with a read enable
+    circuit: 'wfram',
+    style: 'behavioural',
+    clock: 'clk',
+    memories: 1,
+    source: `
+module wfram(input clk, input we, input re, input [2:0] wa, input [2:0] ra, input [3:0] wd, output [3:0] q);
+  reg [3:0] m [0:7];
+  reg [2:0] ra_q;
+  always @(posedge clk) begin
+    if (we) m[wa] <= wd;
+    if (re) ra_q <= ra;
+  end
+  assign q = m[ra_q];
+endmodule`,
+  },
+  {
+    // byte enables: two bytes of a 16-bit word written apart
+    circuit: 'byteram',
+    style: 'behavioural',
+    clock: 'clk',
+    memories: 1,
+    source: `
+module byteram(input clk, input [1:0] we, input [3:0] a, input [15:0] wd, output [15:0] q);
+  reg [15:0] m [0:15];
+  always @(posedge clk) begin
+    if (we[0]) m[a][7:0] <= wd[7:0];
+    if (we[1]) m[a][15:8] <= wd[15:8];
+  end
+  assign q = m[a];
+endmodule`,
+  },
+  {
+    // one bit wide, one address bit (the library's shortest address is two: padded with 0)
+    circuit: 'tinyram',
+    style: 'behavioural',
+    clock: 'clk',
+    memories: 1,
+    source: `
+module tinyram(input clk, input we, input a, input d, output q);
+  reg m [0:1];
+  always @(posedge clk) if (we) m[a] <= d;
+  assign q = m[a];
+endmodule`,
+  },
+  {
+    // a ROM from initial contents, read asynchronously on two ports (one ROM each)
+    circuit: 'rom8',
+    style: 'behavioural',
+    memories: 2,
+    source: `
+module rom8(input [2:0] a, input [2:0] b, output [7:0] d, output [7:0] e);
+  reg [7:0] m [0:7];
+  initial begin
+    m[0] = 8'h11; m[1] = 8'h2f; m[2] = 8'h30; m[3] = 8'h4c;
+    m[4] = 8'h5a; m[5] = 8'h6e; m[6] = 8'h77; m[7] = 8'h8d;
+  end
+  assign d = m[a];
+  assign e = m[b];
+endmodule`,
+  },
+  {
+    // a ROM read on the clock
+    circuit: 'syncrom',
+    style: 'behavioural',
+    clock: 'clk',
+    source: `
+module syncrom(input clk, input [3:0] a, output reg [7:0] d);
+  reg [7:0] m [0:15];
+  integer i;
+  initial for (i = 0; i < 16; i = i + 1) m[i] = i * 37 + 5;
+  always @(posedge clk) d <= m[a];
+endmodule`,
+  },
+  {
+    // two write ports: no library part takes it, so it is built as flip-flops with a note
+    circuit: 'dualwrite',
+    style: 'behavioural',
+    clock: 'clk',
+    note: 'memoryFlipFlops',
+    memories: 0,
+    source: `
+module dualwrite(input clk, input we0, input we1, input [1:0] a0, input [1:0] a1, input [1:0] d0, input [1:0] d1, input [1:0] ra, output [1:0] q);
+  reg [1:0] m [0:3];
+  always @(posedge clk) begin
+    if (we0) m[a0] <= d0;
+    if (we1) m[a1] <= d1;
+  end
+  assign q = m[ra];
+endmodule`,
+  },
+  {
+    circuit: 'negram',
+    style: 'behavioural',
+    error: 'fallingEdgeClock',
+    source: `
+module negram(input clk, input we, input [2:0] a, input [3:0] d, output [3:0] q);
+  reg [3:0] m [0:7];
+  always @(negedge clk) if (we) m[a] <= d;
+  assign q = m[a];
+endmodule`,
+  },
+  {
+    circuit: 'gatedram',
+    style: 'behavioural',
+    error: 'clockFromLogic',
+    source: `
+module gatedram(input clk, input en, input we, input [2:0] a, input [3:0] d, output [3:0] q);
+  wire g = clk & en;
+  reg [3:0] m [0:7];
+  always @(posedge g) if (we) m[a] <= d;
+  assign q = m[a];
 endmodule`,
   },
 

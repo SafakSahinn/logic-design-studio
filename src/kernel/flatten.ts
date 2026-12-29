@@ -394,14 +394,15 @@ function flatLevel(comps: C[], wires: W[], prefix: string, off: number, stack: r
 /**
  * The roles of an edge part's inputs (PartDefinition.edge: the part type declares them), or undefined when the part
  * is no edge part here (it does not flatten as one, a trigger on a level, a pin the declaration does not know or one
- * read at any time)
+ * read at any time). A level pin is kept only when the part declares that its level pins act as a gate's inputs
+ * (PartEdge.levelAsGate: a memory's address on an asynchronous read)
  */
-function edgeRoles(c: C): ('clock' | 'async' | 'sampled')[] | undefined {
+function edgeRoles(c: C): ('clock' | 'async' | 'sampled' | 'level')[] | undefined {
   const edge = getPart(c.type)?.edge;
   if (!edge?.flattens?.(c)) return undefined;
   const roles = edge.roles(c);
-  if (roles.length !== c.inputs.length || roles.some((r) => r === undefined || r === 'level')) return undefined;
-  return roles as ('clock' | 'async' | 'sampled')[];
+  if (roles.length !== c.inputs.length || roles.some((r) => r === undefined || (r === 'level' && !edge.levelAsGate))) return undefined;
+  return roles as ('clock' | 'async' | 'sampled' | 'level')[];
 }
 
 /**
@@ -419,6 +420,8 @@ function edgeRoles(c: C): ('clock' | 'async' | 'sampled')[] | undefined {
  * preset sit straight on a straight port's net (no gated, derived or rippled clock: then every edge comes from the ports,
  * all in the first slice). A pin an edge part samples may read anything (ports, the parts' own outputs, through gates):
  * at the edge the parts' outputs are the ones the last evaluation left, as the flat run's are before the wave's edge.
+ * A level pin of an edge part that declares them gate-like (PartEdge.levelAsGate) is a gate's input that the part also
+ * samples at its edge: never straight on a port's net (it would be new at the edge there), else as a sampled pin.
  * An output port reads nothing straight on a straight port's net (that would pass at once). Undefined: keep it nested
  */
 function edgePlan(inner: C[], wires: W[], portPins: (CircuitPin | undefined)[], portParts: Set<number>, outPins: CircuitPin[], stack: readonly string[]): EdgePlan | undefined {
@@ -479,6 +482,9 @@ function edgePlan(inner: C[], wires: W[], portPins: (CircuitPin | undefined)[], 
     for (const pinId of net.pinIds) {
       const r = readerRole(pinId);
       if (r === 'gate') gate = true;
+      // (a level pin straight on a port's net would take the new bits with the clock's edge in the nested run, and
+      // pass them on at once: neither a straight nor a delayed port gives that)
+      else if (r === 'level') return undefined;
       else if (r === 'sampled') edge = true;
       else if (r === 'clock' || r === 'async') edge = clocked = true;
     }
@@ -493,7 +499,7 @@ function edgePlan(inner: C[], wires: W[], portPins: (CircuitPin | undefined)[], 
     const r = pinRoles.get(ci);
     if (!r) continue;
     for (const [k, p] of inner[ci].inputs.entries()) {
-      if (r[k] === 'sampled' || r[k] === 'gate') continue;
+      if (r[k] === 'sampled' || r[k] === 'gate' || r[k] === 'level') continue;
       const ni = topology.netOfPin.get(p.id);
       // (an open clock never acts)
       if (ni === undefined || topology.nets[ni].drivers.length === 0) continue;
@@ -520,8 +526,11 @@ function edgeIcRoles(c: C, def: CustomSubcircuit, stack: readonly string[]): Pin
   return edgePlan(opened.components, opened.wires, targets.map((t) => t?.pin), new Set(opened.inputs.filter((d) => d >= 0)), outs.map((t) => t.pin), stack)?.roles;
 }
 
-/** What an edge part does with an input pin (edgeRoles), and what an IC with state inside does (edgeIcRoles) */
-type PinRole = 'clock' | 'async' | 'sampled' | 'gate';
+/**
+ * What an edge part does with an input pin (edgeRoles), and what an IC with state inside does (edgeIcRoles); level:
+ * a pin of an edge part that acts on its outputs as a gate's input does and on its state only when a clock acts
+ */
+type PinRole = 'clock' | 'async' | 'sampled' | 'gate' | 'level';
 
 /**
  * Which input ports of an IC with state inside take a delay, and the role each input port plays for the circuit

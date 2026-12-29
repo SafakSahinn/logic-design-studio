@@ -15,6 +15,7 @@ export function edgeByKey(
   table: Readonly<Record<string, EdgePinRole>>,
   rest?: (key: string) => EdgePinRole | undefined,
   flattens?: (comp: CircuitComponentInstance) => boolean,
+  levelAsGate?: boolean,
 ): PartEdge {
   return {
     roles: (comp) => comp.inputs.map((p) => {
@@ -22,6 +23,7 @@ export function edgeByKey(
       return Object.hasOwn(table, key) ? table[key] : rest?.(key);
     }),
     ...(flattens ? { flattens } : {}),
+    ...(levelAsGate ? { levelAsGate } : {}),
   };
 }
 

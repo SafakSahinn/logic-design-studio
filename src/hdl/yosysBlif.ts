@@ -16,18 +16,28 @@ export interface YosysBlifOptions {
   userSource?: boolean;
   /** Map to the gate library's cells (v6, docs/design/v6-hdl-to-gates.md section 4) instead of yosys' generic ones */
   gates?: boolean;
+  /** With gates: memories as library RAM / ROM cells ($mem_v2, the default) or as flip-flops and multiplexers */
+  gateMemories?: GateMemories;
   signal?: AbortSignal;
 }
 
+/** Cells of a gate netlist the netlist front end leaves to the v6 gate reader (parseBlif opaque): the memories */
+export const GATE_NETLIST_OPAQUE: ReadonlySet<string> = new Set(['$mem_v2']);
+
+/** How the gate script maps memories (v6, docs/design/v6-hdl-to-gates.md section 6.3) */
+export type GateMemories = 'parts' | 'flipFlops';
+
 /**
- * The v6 mapping after reading (docs/design/v6-hdl-to-gates.md section 4): memories kept as $mem cells, flip-flops
- * legalised to a plain rising-edge D flip-flop with at most an asynchronous clear or preset (enables and synchronous
- * resets become gates), logic as 2-input gates, NOT and 2:1 multiplexers only
+ * The v6 mapping after reading (docs/design/v6-hdl-to-gates.md section 4): memories kept as $mem cells with every read
+ * port asynchronous (a clocked read's register taken out of the memory as flip-flops, memory_nordff), or with
+ * `memories` 'flipFlops' mapped to flip-flops and multiplexers; flip-flops legalised to a plain rising-edge D
+ * flip-flop with at most an asynchronous clear or preset (enables and synchronous resets become gates), logic as
+ * 2-input gates, NOT and 2:1 multiplexers only
  */
-export function yosysGateScript(top: string): string {
+export function yosysGateScript(top: string, memories: GateMemories = 'parts'): string {
   return [
     `synth -flatten -top ${top} -run begin:fine`,
-    'memory -nomap',
+    ...(memories === 'parts' ? ['memory -nomap', 'memory_nordff'] : ['memory']),
     'opt -full',
     'techmap',
     'opt -fast',
@@ -39,11 +49,12 @@ export function yosysGateScript(top: string): string {
 }
 
 /** The yosys script; `top` must be a plain identifier (it is checked by the caller) */
-export function yosysScript(top: string, options: Pick<YosysBlifOptions, 'sv' | 'prepare' | 'gates'> = {}): string {
+export function yosysScript(top: string, options: Pick<YosysBlifOptions, 'sv' | 'prepare' | 'gates' | 'gateMemories'> = {}): string {
   const read = `read_verilog${options.sv ? ' -sv' : ''} ${YOSYS_VERILOG_FILE}`;
   const prepare = options.prepare ? ` ${options.prepare};` : '';
-  const synth = options.gates ? yosysGateScript(top) : `synth -flatten -top ${top}`;
-  return `${read};${prepare} ${synth}; write_blif -icells ${YOSYS_BLIF_FILE}`;
+  const synth = options.gates ? yosysGateScript(top, options.gateMemories) : `synth -flatten -top ${top}`;
+  // (-param: a memory cell's shape and contents are in its parameters)
+  return `${read};${prepare} ${synth}; write_blif -icells${options.gates ? ' -param' : ''} ${YOSYS_BLIF_FILE}`;
 }
 
 /** A name yosys can take as a bare script token */

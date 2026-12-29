@@ -39,7 +39,11 @@ benzetim hızı değil, bölme ve yerleştirmedir. PicoRV32 tek büyük bir mod�
   saat ve kapıdan üretilen asenkron sıfırlama, HDL satırıyla birlikte hata verir; hata mesajı saat yetkilendirme
   (clock enable) kullanmayı önerir.
 - Mandal (latch) çıkarımı hatadır.
-- Bellekler uygun şekildeyse kitaplık RAM'ine, çift portlu RAM'e ya da ROM'a eşlenir, değilse flip-flop'lara çevrilir.
+- Bellekler uygun şekildeyse kitaplık RAM'ine, çift portlu RAM'e ya da ROM'a eşlenir, değilse flip-flop'lara çevrilir
+  ve sonuçta bir not gösterilir. Saatli okumanın yazmacı bellekten çıkarılıp flip-flop olur, böylece her okuma portu
+  asenkrondur. Her okuma portu ayrı bir parçadır: yazma adresinden okuyan RAM, başka adresten okuyan çift portlu RAM
+  (yazmaç dosyası), yazma portu yoksa ROM. Bellek saati de flip-flop kuralına uyar. Çekirdek (kernel), içinde bellek
+  olan IC'yi, belleğin adres, veri ve yetki pinleri bir giriş portuna doğrudan bağlı olmadıkça düzleştirir.
 
 **Bölme:** Önce kullanıcının kendi hiyerarşisi kullanılır. Ardından yazmaçlar HDL adlarıyla ayrı IC'lere toplanır.
 Kombinasyonel kapılar, hesapladıkları adlı sinyalin girdi konisine göre gruplanır. 70 parçayı aşan grup en az kablo

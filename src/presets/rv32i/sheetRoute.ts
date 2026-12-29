@@ -4,7 +4,8 @@
 // fixes every y) and placing them (which fixes x), so each channel is made as wide as its tracks need.
 //
 // The picture it draws:
-//   - a part's output leaves to the right, an input is entered from the left (a flip-flop's clear from below);
+//   - a part's output leaves to the right, an input is entered from the left (a flip-flop's clear from below, a
+//     memory's controls from below or above);
 //   - each net has one vertical TRACK in the channel right of its source's column, and one in the channel left of
 //     every column it feeds further on; the tracks of one channel are given by the left-edge algorithm, with the
 //     order constraint that keeps two nets' stubs on one row apart (the one entering from the left lies left of the
@@ -33,7 +34,7 @@ interface Sink {
   pin: CircuitPin;
   /** Index of the sink's column among the sheet's columns */
   col: number;
-  /** Entered from below (the pin is on the bottom of its part): the row it is approached on */
+  /** Entered from below or above (the pin is on the bottom or the top of its part): the row it is approached on */
   under?: number;
 }
 
@@ -109,7 +110,11 @@ export function planRoute(input: RouteInput): RoutePlan {
       // (a row of its own per wired pin under the part, the pin further right lower: no two rows cross)
       const under = wires.map((x) => pinById.get(x.toPinId)).filter((p): p is CircuitPin => !!p && pinOwner.get(p.id) === dc && p.x > dc.x && p.y >= body.bottom);
       sink.under = dst.y + GRID * (1 + [...new Set(under.map((p) => p.x))].sort((a, b) => a - b).indexOf(dst.x));
-    } else if (dst.x > dc.x) throw new Error(`route: wire ${w.id} enters ${dc.id} other than from the left or below`);
+    } else if (dst.x > dc.x && dst.y <= body.top) {
+      // (the same above the part: the pin further right higher; the column leaves room for the rows, Sheet.space)
+      const over = wires.map((x) => pinById.get(x.toPinId)).filter((p): p is CircuitPin => !!p && pinOwner.get(p.id) === dc && p.x > dc.x && p.y <= body.top);
+      sink.under = dst.y - GRID * (1 + [...new Set(over.map((p) => p.x))].sort((a, b) => a - b).indexOf(dst.x));
+    } else if (dst.x > dc.x) throw new Error(`route: wire ${w.id} enters ${dc.id} other than from the left, below or above`);
     net.sinks.push(sink);
     net.channels.add(sink.col - 1);
     if (sink.col < 1) throw new Error(`route: wire ${w.id} feeds the first column`);

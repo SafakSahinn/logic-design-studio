@@ -56,11 +56,11 @@ stall). The whole run is cancellable.
 ```
 read_verilog -sv <files>; hierarchy -top <top>
 synth -top <top> [-flatten] -run begin:fine
-memory -nomap                       # keep memories as $mem cells for library RAM / ROM
+memory -nomap; memory_nordff       # keep memories as $mem cells for library RAM / ROM, every read asynchronous
 opt -full; techmap; opt -fast
 dfflegalize -cell $_DFF_P_ 01 -cell $_DFF_PP0_ 01 -cell $_DFF_PP1_ 01
 abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX
-opt_clean; write_blif -icells
+opt_clean; write_blif -icells -param
 ```
 
 `dfflegalize` turns enables and synchronous resets into gates in front of a plain rising-edge flip-flop, and leaves
@@ -124,20 +124,35 @@ IC with flip-flops is a separate "state" IC (6.2), so purity is never broken by 
 
 ### 6.3 Memories
 
-A `$mem_v2` cell maps to library parts when it fits their shape; otherwise yosys maps it to flip-flops
-(`memory_map`) and the result shows a note.
+A `$mem_v2` cell maps to library parts when it fits their shape; otherwise the design is synthesized again with
+`memory` instead of `memory -nomap` (every memory as flip-flops and multiplexers) and the result carries a note
+(`hdlToGates`, note `memoryFlipFlops`).
+
+`memory_nordff` takes the register of every clocked read port out of the memory: it becomes flip-flops (and, for a
+read that sees the word written at the same edge, the bypass logic yosys builds), so every read port left is
+asynchronous and the read enable, reset and transparency are ordinary gates. Each read port is one part:
 
 | Memory shape | Mapping |
 | --- | --- |
-| 1 write port on the clock, 1 asynchronous read | RAM, `ramAsyncRead` on |
-| 1 write port, 1 synchronous read on the same clock | RAM, rising edge, synchronous read |
-| 1 write port, 2 read ports (a register file, PicoRV32's `cpuregs`) | two dual-port RAMs written alike, one read port each (or one dual-port RAM per pair of ports) |
-| no write port, `initial` / `$readmemh` contents | ROM with the contents |
-| byte enables (`wstrb`) | RAM byte enables |
-| anything else (several clocks, more write ports) | flip-flops, with a note |
+| no write port, `initial` contents | one ROM per read port, with the contents |
+| 1 write port, a read at the write address | RAM, rising edge, `ramAsyncRead` on |
+| 1 write port, a read at another address (a register file: PicoRV32's `cpuregs`) | dual-port RAM, written on port 0, read on port 1; one per read port, all written alike |
+| write enables per byte (`wstrb`, words over 8 bits) | RAM byte enables, WE at 1 |
+| a clocked read | the above, its register as flip-flops in front of the output |
+| several write ports, enables per bit, an asynchronous write, an address offset, wide ports | flip-flops, with a note |
 
-A memory with init contents keeps them in the part. The memory parts are library parts, as the v3 core's RAM and the
-rule set allow.
+The write clock follows the flip-flops' rule (a 1-bit input port, rising edge: a falling-edge memory clock gives
+`fallingEdgeClock`, a gated one `clockFromLogic`). A memory with init contents keeps them in the part; an address of
+one bit is padded with a 0 to the library's two. The memory parts are library parts, as the v3 core's RAM and the rule
+set allow.
+
+**Flattening.** A memory's address, data and enable pins act at any time (the read) and on the words only at the
+clock's edge. The kernel takes an IC holding a ROM, or a RAM / dual-port RAM with an edge trigger and a separate data
+bus, with those pins as a gate's inputs (`PartEdge.levelAsGate`, `kernel/flatten.ts edgePlan`), as long as none of
+them sits straight on an input port's net (there the nested kernel would see the new bits at the edge itself). The
+generator therefore buffers a 1-bit memory pin that would sit on a port (an AND of the bit with itself); buses reach
+the memory through a splitter. `test:kernel-diff` (`icm*`) checks such ICs against fast mode, both with the pins
+behind gates (flattened) and straight on the ports (kept nested).
 
 ## 7. Partitioning
 

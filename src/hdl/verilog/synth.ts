@@ -7,7 +7,7 @@
 import { storeNetlist } from '../stored';
 import { HdlError, type HdlDiagnostic, type HdlToolRun, type StoredNetlist } from '../types';
 import type { VerilogModuleHeader } from '../verilogHeader';
-import { isPlainModuleName, verilogToBlif } from '../yosysBlif';
+import { GATE_NETLIST_OPAQUE, isPlainModuleName, verilogToBlif, type GateMemories } from '../yosysBlif';
 import { topVerilogModule, type VerilogModule } from './module';
 import { checkParamSettings, chparamCommand, paramValues, type ParamSetting } from './params';
 
@@ -19,6 +19,8 @@ export interface VerilogSynthOptions {
   parameters?: ParamSetting[];
   /** Map to the gate library's cells (v6), see yosysGateScript */
   gates?: boolean;
+  /** With gates: how memories are mapped (default: library RAM / ROM) */
+  gateMemories?: GateMemories;
   signal?: AbortSignal;
 }
 
@@ -47,13 +49,14 @@ export async function synthesizeVerilog(run: HdlToolRun, source: string, options
     prepare: chparamCommand(parameters, top.name),
     userSource: true,
     gates: options.gates,
+    gateMemories: options.gateMemories,
     signal: options.signal,
   });
   const diagnostics = [...yosys.diagnostics];
   if (!yosys.ok) return { ok: false, stage: 'yosys', diagnostics };
 
   try {
-    return { ok: true, netlist: storeNetlist(yosys.blif, moduleHeader(top)), diagnostics };
+    return { ok: true, netlist: storeNetlist(yosys.blif, moduleHeader(top), options.gates ? { opaque: GATE_NETLIST_OPAQUE } : {}), diagnostics };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     return { ok: false, stage: 'netlist', diagnostics: [...diagnostics, lds(message)], error: e instanceof HdlError ? e : undefined };

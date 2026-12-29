@@ -88,6 +88,12 @@ export class Sheet {
     return this;
   }
 
+  /** Leaves `px` free in the current column before the next part: room for the rows of pins entered from above */
+  space(px: number): this {
+    this.colY[this.column] = Math.ceil(((this.colY[this.column] ?? 40) + px) / 10) * 10;
+    return this;
+  }
+
   /** Leaves `px` below each part added from now on (default ROW_GAP): room for wires that run between parts */
   rows(px: number): this {
     this.rowGap = px;

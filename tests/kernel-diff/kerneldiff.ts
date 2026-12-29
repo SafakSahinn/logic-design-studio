@@ -2437,6 +2437,121 @@ let icSfStats: { circuits: number; ics: number; flat: number; oscCircuits: numbe
     runCase(`${p} [edge race IC ${def.ports.length} ports]`, comps, wires, 24, between);
   }
 
+  // ICs holding a memory (v6: src/kernel/flatten.ts edgePlan with PartEdge.levelAsGate): a RAM, dual-port RAM or ROM
+  // inside, each trigger and read, 4 and 16 bits (byte enables), its address, data and write enable behind gates (it
+  // flattens) or straight on the ports (it stays nested). Outside, counters and a T flip-flop on the clock drive the
+  // address, data and enable ports, so a clock edge and the words behind it change in one evaluation; the switch on
+  // WE is clicked between runs. On the flat kernel, a memory IC with its pins behind gates must be taken
+  const memIcCases: { type: 'ram' | 'dualRam' | 'rom'; trigger: string; read: string; width: number; gated: boolean }[] = [];
+  for (const type of ['ram', 'dualRam'] as const)
+    for (const trigger of ['rising', 'falling', 'high'])
+      for (const read of ['raw', 'war', 'async'])
+        for (const width of [4, 16]) for (const gated of [true, false]) memIcCases.push({ type, trigger, read, width, gated });
+  for (const width of [4, 16]) for (const gated of [true, false]) memIcCases.push({ type: 'rom', trigger: 'rising', read: 'async', width, gated });
+  let memIcFlat = 0;
+  let memIcWanted = 0;
+  memIcCases.forEach((cs, k) => {
+    resetDet(349500 + k);
+    const rnd = (n: number) => Math.floor(Math.random() * n);
+    const p = `icm${k}`;
+    const mk = (type: string, i: number, label?: string, width = 1) => {
+      // (one below the other: the ports keep this order, CLK, A, D, WE and Q0, Q1)
+      let c = createComponentInstance(type as never, 800 + 400 * i, 400 * (1 + i), label, `${p}_in_${type}${i}`);
+      if (width > 1) c = type === 'not' || type === 'buffer' ? setGateWidth(c, width) : setBitWidth(c, width);
+      return updatePinPositions(c);
+    };
+    const clkIn = mk('switch', 0, 'CLK');
+    const aIn = mk('switch', 1, 'A', 3);
+    const dIn = mk('switch', 2, 'D', cs.width);
+    const weIn = mk('switch', 3, 'WE');
+    const cfg = { addrWidth: 3, dataWidth: cs.width, dataBus: 'separate' as const, trigger: cs.trigger as never, byteEnables: cs.width > 8, clearPin: false };
+    let mem = configureRamPins(mk(cs.type, 4), cfg);
+    const st = { ...mem.state, ramAsyncRead: cs.read === 'async', ramReadBehavior: (cs.read === 'war' ? 'war' : 'raw') as never };
+    if (cs.type === 'rom' || rnd(2) === 0) st.memPages = { 0: Array.from({ length: 256 }, () => rnd(2 ** cs.width)) };
+    mem = updatePinPositions({ ...mem, state: st });
+    const aNot = mk('not', 5, undefined, 3);
+    const dBuf = mk('buffer', 6, undefined, cs.width);
+    const weNot = mk('not', 7);
+    const vcc = mk('vcc', 8);
+    const q0 = mk('led', 9, 'Q0', cs.width);
+    const q1 = mk('led', 10, 'Q1', cs.width);
+    const inner = [clkIn, aIn, dIn, weIn, mem, aNot, dBuf, weNot, vcc, q0, ...(cs.type === 'dualRam' ? [q1] : [])];
+    const innerWires: W[] = [];
+    const iw = (a: C, ao: number, b: C, bi: number) =>
+      void innerWires.push({ id: `${p}_iw${innerWires.length}`, fromCompId: a.id, fromPinId: a.outputs[ao].id, toCompId: b.id, toPinId: b.inputs[bi].id, value: 0 } as W);
+    const keys = ramPinKeys(cs.type, cfg).inputs;
+    const pin = (key: string, from: C) => {
+      const i = keys.indexOf(key);
+      if (i >= 0) iw(from, 0, mem, i);
+    };
+    iw(aIn, 0, aNot, 0);
+    iw(dIn, 0, dBuf, 0);
+    iw(weIn, 0, weNot, 0);
+    const a = cs.gated ? aNot : aIn;
+    pin('a', a);
+    pin('a1', a);
+    pin('din', cs.gated ? dBuf : dIn);
+    pin('din1', cs.gated ? dBuf : dIn);
+    pin('we', cs.gated ? weNot : weIn);
+    pin('oe', vcc);
+    pin('oe1', vcc);
+    pin('clk', clkIn);
+    pin('clk1', clkIn);
+    for (let i = 0; i < 4; i++) pin(`be${i}`, i % 2 === 0 ? vcc : cs.gated ? weNot : weIn);
+    iw(mem, 0, q0, 0);
+    if (cs.type === 'dualRam') iw(mem, 1, q1, 0);
+    const def = buildSubcircuitFromSelection(`ICM${k}`, `ICM${k}`, '', inner, geo(inner, innerWires), inner);
+    registerSubcircuit(def);
+    const at = (type: string, i: number) => createComponentInstance(type as never, 800 + 400 * i, 400, undefined, `${p}_${type}${i}`);
+    const clk = at('clock', 0);
+    const vccO = at('vcc', 1);
+    const gnd = at('gnd', 2);
+    let ca = configureMemPins(at('counter', 3), { width: 3 });
+    ca = updatePinPositions({ ...ca, state: { ...ca.state, trigger: (rnd(2) ? 'falling' : 'rising') as never } });
+    const cd = updatePinPositions(configureMemPins(at('counter', 4), { width: cs.width }));
+    const t = at('flipFlopT', 5);
+    const sw = at('switch', 6);
+    const x = at('xor', 7);
+    const ic = createSubcircuitInstance(def, 800 + 400 * 8, 400);
+    const probes = [at('led', 9), at('led', 10)].map((c) => updatePinPositions(setBitWidth(c, cs.width)));
+    const comps = [clk, vccO, gnd, ca, cd, t, sw, x, ic, ...probes.slice(0, ic.outputs.length)];
+    const wires: W[] = [];
+    const link = (from: C, o: number, to: C, i: number) =>
+      void wires.push({ id: `${p}_w${wires.length}`, fromCompId: from.id, fromPinId: from.outputs[o].id, toCompId: to.id, toPinId: to.inputs[i].id, value: 0 } as W);
+    // counters: d, clk, clr, ld, ct, ud
+    for (const c of [ca, cd]) {
+      link(clk, 0, c, 1);
+      link(gnd, 0, c, 2);
+      link(gnd, 0, c, 3);
+      link(vccO, 0, c, 4);
+      link(vccO, 0, c, 5);
+    }
+    link(vccO, 0, t, 0);
+    link(clk, 0, t, 1);
+    link(t, 0, x, 0);
+    link(sw, 0, x, 1);
+    // ports in order: CLK, A, D, WE
+    link(clk, 0, ic, 0);
+    link(ca, 0, ic, 1);
+    link(cd, 0, ic, 2);
+    link(x, 0, ic, 3);
+    ic.outputs.forEach((_, o) => link(ic, o, probes[o], 0));
+    const between: Between = (tick, cs2) => (tick % 3 !== 0 ? cs2 : cs2.map((c) => (c.id === sw.id ? getPart(c.type)!.poke!(c) : c)));
+    runCase(`${p} [memory IC ${cs.type} w${cs.width} ${cs.trigger} ${cs.read}${cs.gated ? ' gated' : ' straight'}]`, comps, wires, 32, between);
+    // (a level trigger, or a pin straight on a port, keeps it nested)
+    if (cs.gated && (cs.type === 'rom' || cs.trigger !== 'high') && kernelFlattenIcs()) {
+      memIcWanted++;
+      resetDet(7);
+      const ran = kernelSimulate(comps, wires);
+      const flat = ran && flattenIcs(ran.components, ran.wires);
+      if (flat && flat.level.items.some((it) => it.kind === 'ic')) memIcFlat++;
+    }
+  });
+  if (memIcFlat < memIcWanted) {
+    console.log(`  memory ICs: only ${memIcFlat} of ${memIcWanted} with their pins behind gates flattened`);
+    process.exitCode = 1;
+  } else console.log(`memory ICs: ${memIcFlat} of ${memIcWanted} with their pins behind gates flattened`);
+
   // ---- ICs on the flat kernel's stateful path (src/kernel/flatten.ts edgePlan): definitions built so that edgePlan
   // takes most of them, in random circuits beside ICs that stay nested
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)];

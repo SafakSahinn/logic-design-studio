@@ -614,10 +614,17 @@ export interface PartEdge {
   roles(comp: CircuitComponentInstance): (EdgePinRole | undefined)[];
   /**
    * IC flattening may run this instance as an edge part: its outputs and state change only when a clock pin acts on
-   * an edge (not a level) or an async pin changes, from its sampled pins and its own state; no pin is level. Unset:
+   * an edge (not a level) or an async pin changes, from its sampled pins and its own state; no pin is level (but see
+   * levelAsGate). Unset:
    * never (the IC around the part stays nested)
    */
   flattens?(comp: CircuitComponentInstance): boolean;
+  /**
+   * With flattens: the level pins act on the outputs at once, as a gate's inputs do, and on the state only when a
+   * clock pin acts on an edge (a memory with an edge trigger: its address, data, enables). IC flattening then treats
+   * them as a gate's inputs that the part also samples, kept off the port nets
+   */
+  levelAsGate?: boolean;
 }
 
 /** The part in the FPGA mapping suggestion */
