@@ -101,7 +101,9 @@ Hız (yoğun makine, açık/kapalı sırayla, 5 ölçümün ortancası): ALU + R
 (**2,8 kat**), yalnız REGS 3,25 kat, yalnız ALU 1,53 kat; RTL oyunları da %12 - 16 hızlandı. Bütün çekirdek için yeni
 tahmin: sessiz makinede başsız **~6 - 8 kHz** (önce ~3 kHz), simülasyon işçisiyle arayüzde ~2 - 2,7 kHz. Oyunların
 istediği 4,5 - 7,5 kHz'e giriyor, 10 kHz hedefine değil. Derlenmiş kapı adaları denenmedi: bir çevrimde 3 302 kapının
-~925'i hesaplanıyor, tek parça bir hesaplayıcı 14 kat fazla kapı hesaplardı. Sonraki kaldıraç, kapı düzeyindeki veri
+~925'i hesaplanıyor, tek parça bir hesaplayıcı 14 kat fazla kapı hesaplardı. (5. sürüm adaları, yalnız
+girişi değişen kapı öbeklerini hesaplayan bir WebAssembly adası olarak kurdu: [roadmap.tr.md](roadmap.tr.md).)
+Sonraki kaldıraç, kapı düzeyindeki veri
 yollarının biçimi (32 eş bit dilimini kelime olarak hesaplamak). Ayrıntılar İngilizce belgenin 11. bölümünde.
 
 ## P4 bitti: bütün çekirdeğin ölçümü, iplikler, kelime dilimleri

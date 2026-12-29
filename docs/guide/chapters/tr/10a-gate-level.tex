@@ -72,6 +72,13 @@ bütün çekirdek yaklaşık 15\,000 parça), bu yüzden şablondan birkaç kat 
 \ui{Performans}, Bölüm~\ref{ch:settings}) kapı düzeyindeki konsol yaklaşık 8~kHz'e çıkar (kapalıyken yaklaşık 3~kHz); bu, Yılan'ın saniyede
 yaklaşık 30 adım ilerlemesine yeter. Şablon aynı bilgisayarda yaklaşık 45~kHz'de çalışır.
 
+5.0 sürümü \ui{Derlenmiş kapı adası (deneysel)} seçeneğini ekler; bu da Tercihler'de \ui{Performans} altındadır ve
+varsayılan olarak kapalıdır. \ui{Hızlı} kipte devrenin düz kapılarını ve D flip-flop'larını tek bir derlenmiş blok
+olarak çalıştırır. Masaüstünde kurulumla gelen clang bu bloğu arka planda WebAssembly'ye derler; bu yüzden ilk
+başlangıç, derleme bitene kadar birkaç saniye daha yavaş çalışır. Arka plan iş parçacığı ve ada açıkken kapı
+düzeyindeki konsol Yılan'ı yaklaşık 25~kHz'de çalıştırır. Sonuçlar her saat tikinin sonunda aynıdır. Seçenek,
+simülasyon yeniden başlayınca etkili olur.
+
 Kapı düzeyindeki iki işlemci hazır devresi, \ui{CLK} saati kendi hızında, 2~kHz'de açılır; sayfa bu hıza arka plan
 iş parçacığı olmadan da yetişir ve Yılan saniyede 8 adım ilerler. Şeritteki \ui{Saat} hızı bunu değiştirmez; en yüksek
 hızı denemek için saatin \ui{Hız} özelliğini \ui{Genel} ya da daha yüksek bir hız yapın.

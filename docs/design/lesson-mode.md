@@ -2,8 +2,9 @@
 
 [Türkçe özet](lesson-mode.tr.md)
 
-Status: design only. No application code exists yet. This document fixes the data format, the checking model,
-the UI and the implementation plan of an in-app, step-by-step lesson mode, so the work can be split into tracks.
+Status: design only, planned for 5.1 (not in 5.0). No application code exists yet. This document fixes the data
+format, the checking model, the UI and the implementation plan of an in-app, step-by-step lesson mode, so the work
+can be split into tracks.
 
 ## 1. Goals and audience
 

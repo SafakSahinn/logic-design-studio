@@ -2,8 +2,8 @@
 
 [English](lesson-mode.md)
 
-Bu belge, ayrıntılı İngilizce tasarımın (`lesson-mode.md`) kısa Türkçe özetidir. Henüz uygulama kodu yok; burada
-yalnız neyin, nasıl yapılacağı kararlaştırılıyor.
+Bu belge, ayrıntılı İngilizce tasarımın (`lesson-mode.md`) kısa Türkçe özetidir. Durum: yalnız tasarım, 5.1 için
+planlandı (5.0'da yok). Henüz uygulama kodu yok; burada yalnız neyin, nasıl yapılacağı kararlaştırılıyor.
 
 ## Ne istiyoruz?
 
