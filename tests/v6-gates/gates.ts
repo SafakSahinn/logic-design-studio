@@ -17,6 +17,11 @@ import { createComponentInstance, setBitWidth, setKernelRuns, updatePinPositions
 import { createSubcircuitInstance, registerSubcircuit } from '../../src/utils/subcircuitManager';
 import { KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { synthesizeVerilog } from '../../src/hdl/verilog/synth';
+import { synthesizeVhdl } from '../../src/hdl/vhdl/synth';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { netlistFromStored } from '../../src/hdl/stored';
 import { compileNetlist, newNetlistState, readNetlistOutputs, stepNetlist, type CompiledNetlist, type NetlistState } from '../../src/netlist';
 import { storedToGates, type GateBuild } from '../../src/gatesynth';
@@ -36,8 +41,28 @@ const fail = (what: string) => {
   if (failed <= 20) console.log(`  FAIL ${what}`);
 };
 
-// ---- yosys (WebAssembly) as the app's HdlToolRun ----
+// ---- ghdl (native, when installed) and yosys (WebAssembly) as the app's HdlToolRun ----
+const ghdlFound = spawnSync('ghdl', ['--version'], { encoding: 'utf8' }).status === 0;
+function runGhdl(req: Parameters<HdlToolRun>[0]): ToolRunResult {
+  const dir = mkdtempSync(join(tmpdir(), 'lds-v6-ghdl-'));
+  try {
+    for (const [name, data] of Object.entries(req.files ?? {})) writeFileSync(join(dir, name), data as string | Uint8Array);
+    const r = spawnSync('ghdl', req.args, { cwd: dir, encoding: 'utf8' });
+    const files: Record<string, Uint8Array> = {};
+    for (const name of req.outputs ?? []) {
+      try {
+        files[name] = readFileSync(join(dir, name));
+      } catch {
+        // a missing output is simply absent
+      }
+    }
+    return { exitCode: r.status ?? 1, stdout: r.stdout ?? '', stderr: r.stderr ?? '', files, backend: 'native', durationMs: 0 };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 const run: HdlToolRun = async (req): Promise<ToolRunResult> => {
+  if (req.tool === 'ghdl') return runGhdl(req);
   const { runYosys } = (await import('@yowasp/yosys')) as unknown as {
     runYosys: (args: string[], files: Record<string, unknown>, opts: Record<string, unknown>) => Promise<Record<string, unknown>>;
   };
@@ -192,7 +217,11 @@ for (const d of DESIGNS) {
   if (FILTER && !tag.includes(FILTER)) continue;
   const before = failed;
   const t0 = process.hrtime.bigint();
-  const synth = await synthesizeVerilog(run, d.source, { gates: true });
+  if (d.style === 'vhdl' && !ghdlFound) {
+    console.log(`skip ${tag}: ghdl is not installed`);
+    continue;
+  }
+  const synth = d.style === 'vhdl' ? await synthesizeVhdl(run, d.source, { gates: true }) : await synthesizeVerilog(run, d.source, { gates: true });
   if (!synth.ok) {
     fail(`${tag}: synthesis failed at ${synth.stage}: ${synth.diagnostics.map((x) => x.message).join(' | ')}`);
     continue;

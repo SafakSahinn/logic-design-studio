@@ -1,11 +1,11 @@
 // v6 test designs (docs/design/v6-hdl-to-gates.md section 10, "style suite"): the same circuits written in the three
-// Verilog styles, behavioural (always blocks), dataflow (assign) and structural (module and gate instances). Every
-// style of one circuit must give the same outputs.
+// Verilog styles, behavioural (always blocks), dataflow (assign) and structural (module and gate instances), and some
+// in VHDL (through ghdl, skipped when ghdl is not installed). Every style of one circuit must give the same outputs.
 
 export interface Design {
   /** Circuit name; the styles of one circuit share it */
   circuit: string;
-  style: 'behavioural' | 'dataflow' | 'structural' | 'mixed';
+  style: 'behavioural' | 'dataflow' | 'structural' | 'mixed' | 'vhdl';
   source: string;
 }
 
@@ -219,5 +219,67 @@ module cmp8(input [7:0] a, input [7:0] b, output lt, output eq, output gt, outpu
   assign gt = a > b;
   assign mx = gt ? a : b;
 endmodule`,
+  },
+  // ---- the same circuits in VHDL ----
+  {
+    circuit: 'add4',
+    style: 'vhdl',
+    source: `
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+entity add4 is
+  port (a, b : in std_logic_vector(3 downto 0); cin : in std_logic;
+        s : out std_logic_vector(3 downto 0); cout : out std_logic);
+end entity;
+architecture rtl of add4 is
+  signal t : unsigned(4 downto 0);
+begin
+  t <= ('0' & unsigned(a)) + ('0' & unsigned(b)) + ("0000" & cin);
+  s <= std_logic_vector(t(3 downto 0));
+  cout <= t(4);
+end architecture;`,
+  },
+  {
+    circuit: 'mux4',
+    style: 'vhdl',
+    source: `
+library ieee;
+use ieee.std_logic_1164.all;
+entity mux4 is
+  port (d0, d1, d2, d3 : in std_logic_vector(2 downto 0); sel : in std_logic_vector(1 downto 0);
+        y : out std_logic_vector(2 downto 0));
+end entity;
+architecture rtl of mux4 is
+begin
+  with sel select y <= d0 when "00", d1 when "01", d2 when "10", d3 when others;
+end architecture;`,
+  },
+  {
+    circuit: 'alu4',
+    style: 'vhdl',
+    source: `
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+entity alu4 is
+  port (a, b : in std_logic_vector(3 downto 0); op : in std_logic_vector(1 downto 0);
+        y : out std_logic_vector(3 downto 0); zero : out std_logic);
+end entity;
+architecture rtl of alu4 is
+  signal r : std_logic_vector(3 downto 0);
+begin
+  process (a, b, op)
+  begin
+    case op is
+      when "00" => r <= a and b;
+      when "01" => r <= a or b;
+      when "10" => r <= a xor b;
+      when others => r <= std_logic_vector(unsigned(a) + unsigned(b));
+    end case;
+  end process;
+  y <= r;
+  zero <= '1' when r = "0000" else '0';
+end architecture;`,
   },
 ];

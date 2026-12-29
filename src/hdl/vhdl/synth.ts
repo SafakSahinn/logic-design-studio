@@ -15,6 +15,8 @@ export type VhdlSynthResult =
 
 export interface VhdlSynthOptions {
   generics?: GenericSetting[];
+  /** Map to the gate library's cells (v6), see yosysGateScript */
+  gates?: boolean;
   signal?: AbortSignal;
 }
 
@@ -50,7 +52,7 @@ export async function synthesizeVhdl(run: HdlToolRun, source: string, options: V
   // ghdl writes the modules a design instantiates before the design itself
   const header = (topNote && headers.find((h) => h.name.toLowerCase() === topNote.toLowerCase())) || headers[headers.length - 1];
 
-  const yosys = await verilogToBlif(run, ghdl.verilog, header.name, { signal: options.signal });
+  const yosys = await verilogToBlif(run, ghdl.verilog, header.name, { gates: options.gates, signal: options.signal });
   diagnostics.push(...yosys.diagnostics);
   if (!yosys.ok) return { ok: false, stage: 'yosys', diagnostics };
 
