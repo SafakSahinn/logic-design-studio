@@ -42,6 +42,31 @@ export function g3dSin(a: number): number {
 }
 export const g3dCos = (a: number): number => g3dSin(a + 64);
 
+/**
+ * The pixels of a Bresenham line from (x, y) to (x1, y1), in pixels, in the order drawn (the first and the last pixel
+ * included), each given to `plot`. The wireframes use it, and so does the 2D GPU's reference (presets/rv32i/gpu2d)
+ */
+export function g3dLinePixels(x: number, y: number, x1: number, y1: number, plot: (x: number, y: number) => void): void {
+  const dx = Math.abs(x1 - x);
+  const dy = -Math.abs(y1 - y);
+  const stepX = x < x1 ? 1 : -1;
+  const stepY = y < y1 ? 1 : -1;
+  let err = dx + dy;
+  for (;;) {
+    plot(x, y);
+    if (x === x1 && y === y1) return;
+    const e2 = 2 * err;
+    if (e2 >= dy) {
+      err += dy;
+      x += stepX;
+    }
+    if (e2 <= dx) {
+      err += dx;
+      y += stepY;
+    }
+  }
+}
+
 /** Distance of the origin from the eye (4.0) and the nearest depth a face may have (0.25) */
 const EYE = 1024;
 const NEAR = 64;
@@ -198,28 +223,9 @@ class Frame {
 
   /** A Bresenham line between two screen points (1/16 pixels), without depth */
   line(a: number[], b: number[], rgb: number): void {
-    let x = Math.floor(a[0] / 16);
-    let y = Math.floor(a[1] / 16);
-    const x1 = Math.floor(b[0] / 16);
-    const y1 = Math.floor(b[1] / 16);
-    const dx = Math.abs(x1 - x);
-    const dy = -Math.abs(y1 - y);
-    const stepX = x < x1 ? 1 : -1;
-    const stepY = y < y1 ? 1 : -1;
-    let err = dx + dy;
-    for (;;) {
+    g3dLinePixels(Math.floor(a[0] / 16), Math.floor(a[1] / 16), Math.floor(b[0] / 16), Math.floor(b[1] / 16), (x, y) => {
       if (x >= 0 && x < this.w && y >= 0 && y < this.h) this.pixels[y * this.w + x] = rgb;
-      if (x === x1 && y === y1) return;
-      const e2 = 2 * err;
-      if (e2 >= dy) {
-        err += dy;
-        x += stepX;
-      }
-      if (e2 <= dx) {
-        err += dx;
-        y += stepY;
-      }
-    }
+    });
   }
 
   /** Draws faces (indices into eye-space vertices) in a mode */

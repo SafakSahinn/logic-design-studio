@@ -1207,6 +1207,71 @@
       "name": "RV32I Store Access Fault (gates)",
       "description": "Gate-level store access fault, the same pins as the RTL one: a store to the ROM (SFAULT) while TRAP takes no exception and does not halt (AND with NOT EXC, NOT HALT) is the fault; a NOR of the 32 bits of mtvec says there is no handler. OR gates add it to EXC (with a handler), KILL, HALT and HOLD (without one); the cause word is ECAUSE with bits 2:0 set (OR) and the others cleared (AND NOT) while it faults: cause 7. FAULT shows the fault.",
       "labels": {}
+    },
+    "sub_gate_reg5_v2": {
+      "name": "5-bit Register",
+      "description": "5-bit register: 5 D flip-flops that take D on the rising edge of CLK while EN = 1 and keep their bit otherwise; RST = 1 clears them.",
+      "labels": {}
+    },
+    "sub_gate_reg25_v2": {
+      "name": "25-bit Register",
+      "description": "25-bit register: 25 D flip-flops that take D on the rising edge of CLK while EN = 1 and keep their bit otherwise; RST = 1 clears them.",
+      "labels": {}
+    },
+    "sub_gate_mux2x5_v2": {
+      "name": "5-bit 2:1 Multiplexer",
+      "description": "5-bit 2:1 multiplexer: Y = D1 when S = 1, else D0; 5 bit cells sharing one inverter on S.",
+      "labels": {}
+    },
+    "sub_gate_mux4x25_v2": {
+      "name": "25-bit 4:1 Multiplexer",
+      "description": "25-bit 4:1 multiplexer: Y = D0, D1, D2 or D3 as S = 0, 1, 2, 3; 25 4:1 bit cells sharing one inverter on each select bit.",
+      "labels": {}
+    },
+    "sub_gate_sub5_v2": {
+      "name": "5-bit Subtractor",
+      "description": "5-bit subtractor: S = A + (not B) + CI, five inverters and five full adders; with CI = 1 that is A - B (two's complement), and the carry out CO is 1 when A >= B (unsigned).",
+      "labels": {}
+    },
+    "sub_gate_gpu_axis_v2": {
+      "name": "GPU Axis",
+      "description": "One axis of a GPU command: two 5-bit subtractors give P1 - P0 and P0 - P1, the first one's carry out says P1 >= P0 (NEG = P1 < P0 is its inverse); multiplexers pick the difference that is not negative (D = |P1 - P0|), MIN and MAX.",
+      "labels": {}
+    },
+    "sub_gate_gpu_step5_v2": {
+      "name": "GPU Step",
+      "description": "One step of a coordinate: Y = A + 1, or A - 1 when NEG = 1 (adding 11111, which is -1 in five bits); five full adders whose B is 1 in bit 0 and NEG in bits 1 to 4. ONE and ZERO are the constants it adds.",
+      "labels": {}
+    },
+    "sub_gate_eq5_v2": {
+      "name": "5-bit Equality Comparator",
+      "description": "EQ = 1 when the 5-bit words A and B are equal: an XOR per bit gives the differing bits, a NOR of the five is 1 when none differs.",
+      "labels": {}
+    },
+    "sub_gate_gpu_err_v2": {
+      "name": "GPU Line Error",
+      "description": "The Bresenham step of a line: with e2 = 2 ERR (ERR is 8 bits, signed; doubling is a shift), C1 = e2 + DY >= 0 (X moves) and C2 = DX - e2 >= 0 (Y moves) come from the sign bits of two 8-bit additions, and NEXT = ERR - DY (when C1) + DX (when C2) from two more. LOAD = 1 takes ERR as 0 and sets C1 and C2: NEXT is then the first error DX - DY.",
+      "labels": {}
+    },
+    "sub_gate_gpu_draw_v2": {
+      "name": "GPU Drawer",
+      "description": "The next pixel of a GPU command. A rectangle walks X from MIN to MAX on each row and the rows from MIN to MAX (X steps up, Y steps when X reaches its end); a line follows Bresenham: X steps toward X1 when C1, Y toward Y1 when C2 (GPU-ERR). DONE is 1 at the last pixel (X and Y at their ends). LOAD = 1 gives the first pixel instead: (X0, Y0) for a line, (MIN, MIN) for a rectangle.",
+      "labels": {}
+    },
+    "sub_gate_ptr3_v2": {
+      "name": "3-bit Pointer",
+      "description": "A 3-bit counter of three D flip-flops: on the rising edge of CLK while EN = 1 it counts one up (bit 0 flips, bit 1 flips when bit 0 is 1, bit 2 when bits 1 and 0 are 1), wrapping from 7 to 0; RST clears it.",
+      "labels": {}
+    },
+    "sub_gate_gpu_queue_v2": {
+      "name": "GPU Command Queue",
+      "description": "The GPU's queue of four 25-bit command words: a store (PUSH) writes D into the entry the write pointer names and moves the pointer on, unless the queue is FULL; POP moves the read pointer on. HEAD is the entry the read pointer names (a 4:1 multiplexer). The pointers count to 8: EMPTY when they are equal, FULL when they differ in bit 2 only (four words apart).",
+      "labels": {}
+    },
+    "sub_rv32i_gpu2d_gate_v1": {
+      "name": "2D GPU (gates)",
+      "description": "A 2D GPU of gates for a 32 x 32 screen: a store to its slot queues a command word (X0, Y0, X1, Y1, colour, LINE: a filled rectangle or a Bresenham line) in a queue of four; it draws one pixel a clock cycle (PWE, PX, PY, PC) after a setup cycle per command. A load reads the status: bit 0 BUSY, bit 1 FULL. STALL = 1 (the CPU writes the screen this cycle) holds the drawing.",
+      "labels": {}
     }
   }
 }

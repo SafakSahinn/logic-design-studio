@@ -1207,6 +1207,71 @@
       "name": "RV32I Saklama Erişim Hatası (kapılar)",
       "description": "Kapı düzeyinde saklama erişim hatası, RTL olanla aynı uçlar: TRAP bir istisna almıyor ve durmuyorken (NOT EXC, NOT HALT ile AND) ROM'a bir yazma (SFAULT) hatadır; mtvec'in 32 bitinin bir NOR'u işleyici olmadığını söyler. OR kapıları onu EXC'ye (işleyici varken), KILL, HALT ve HOLD'a (yokken) ekler; hata sürerken neden sözcüğü bit 2:0'ı 1 (OR), diğerleri 0 (AND NOT) yapılmış ECAUSE'dur: neden 7. FAULT hatayı gösterir.",
       "labels": {}
+    },
+    "sub_gate_reg5_v2": {
+      "name": "5 Bitlik Yazmaç",
+      "description": "5 bitlik yazmaç: EN = 1 iken CLK'nin yükselen kenarında D'yi alan, aksi halde bitini tutan 5 D flip-flop; RST = 1 onları temizler.",
+      "labels": {}
+    },
+    "sub_gate_reg25_v2": {
+      "name": "25 Bitlik Yazmaç",
+      "description": "25 bitlik yazmaç: EN = 1 iken CLK'nin yükselen kenarında D'yi alan, aksi halde bitini tutan 25 D flip-flop; RST = 1 onları temizler.",
+      "labels": {}
+    },
+    "sub_gate_mux2x5_v2": {
+      "name": "5 Bitlik 2:1 Çoklayıcı",
+      "description": "5 bitlik 2:1 çoklayıcı: S = 1 iken Y = D1, aksi halde D0; S üzerindeki tek bir tersleyiciyi paylaşan 5 bit hücresi.",
+      "labels": {}
+    },
+    "sub_gate_mux4x25_v2": {
+      "name": "25 Bitlik 4:1 Çoklayıcı",
+      "description": "25 bitlik 4:1 çoklayıcı: S = 0, 1, 2, 3 iken Y = D0, D1, D2 ya da D3; her seçim bitindeki tek bir tersleyiciyi paylaşan 25 adet 4:1 bit hücresi.",
+      "labels": {}
+    },
+    "sub_gate_sub5_v2": {
+      "name": "5 Bitlik Çıkarıcı",
+      "description": "5 bitlik çıkarıcı: S = A + (B'nin tersi) + CI, beş tersleyici ve beş tam toplayıcı; CI = 1 iken bu A - B'dir (ikiye tümleyen) ve çıkış eldesi CO, A >= B iken (işaretsiz) 1'dir.",
+      "labels": {}
+    },
+    "sub_gate_gpu_axis_v2": {
+      "name": "GPU Ekseni",
+      "description": "Bir GPU komutunun bir ekseni: iki 5 bitlik çıkarıcı P1 - P0 ve P0 - P1'i verir, ilkinin çıkış eldesi P1 >= P0 olduğunu söyler (NEG = P1 < P0 bunun tersidir); çoklayıcılar negatif olmayan farkı (D = |P1 - P0|), MIN'i ve MAX'ı seçer.",
+      "labels": {}
+    },
+    "sub_gate_gpu_step5_v2": {
+      "name": "GPU Adımı",
+      "description": "Bir koordinatın bir adımı: Y = A + 1, NEG = 1 iken A - 1 (beş bitte -1 olan 11111 eklenir); B'si 0. bitte 1, 1-4. bitlerde NEG olan beş tam toplayıcı. ONE ve ZERO eklediği sabitlerdir.",
+      "labels": {}
+    },
+    "sub_gate_eq5_v2": {
+      "name": "5 Bitlik Eşitlik Karşılaştırıcı",
+      "description": "5 bitlik A ve B sözcükleri eşitken EQ = 1: her bit için bir XOR farklı bitleri verir, beşinin NOR'u hiçbiri farklı değilken 1'dir.",
+      "labels": {}
+    },
+    "sub_gate_gpu_err_v2": {
+      "name": "GPU Çizgi Hatası",
+      "description": "Bir çizginin Bresenham adımı: e2 = 2 ERR ile (ERR 8 bit, işaretli; ikiyle çarpmak bir kaydırmadır) C1 = e2 + DY >= 0 (X ilerler) ve C2 = DX - e2 >= 0 (Y ilerler) iki 8 bitlik toplamanın işaret bitlerinden, NEXT = ERR - DY (C1 iken) + DX (C2 iken) iki toplamadan daha gelir. LOAD = 1, ERR'yi 0 alır ve C1 ile C2'yi kurar: NEXT o zaman ilk hata DX - DY olur.",
+      "labels": {}
+    },
+    "sub_gate_gpu_draw_v2": {
+      "name": "GPU Çizici",
+      "description": "Bir GPU komutunun sonraki pikseli. Dikdörtgen her satırda X'i MIN'den MAX'a, satırları MIN'den MAX'a yürütür (X artar, X sonuna varınca Y ilerler); çizgi Bresenham'ı izler: C1 iken X, X1'e doğru, C2 iken Y, Y1'e doğru ilerler (GPU-ERR). DONE son pikselde 1'dir (X ve Y sonlarında). LOAD = 1 bunun yerine ilk pikseli verir: çizgi için (X0, Y0), dikdörtgen için (MIN, MIN).",
+      "labels": {}
+    },
+    "sub_gate_ptr3_v2": {
+      "name": "3 Bitlik İşaretçi",
+      "description": "Üç D flip-floptan 3 bitlik sayaç: EN = 1 iken CLK'nin yükselen kenarında bir artar (0. bit döner, 0. bit 1 iken 1. bit, 1. ve 0. bitler 1 iken 2. bit döner), 7'den 0'a sarar; RST onu temizler.",
+      "labels": {}
+    },
+    "sub_gate_gpu_queue_v2": {
+      "name": "GPU Komut Kuyruğu",
+      "description": "GPU'nun dört 25 bitlik komut sözcüğünden kuyruğu: bir yazma (PUSH), kuyruk DOLU (FULL) değilse D'yi yazma işaretçisinin gösterdiği girişe yazar ve işaretçiyi ilerletir; POP okuma işaretçisini ilerletir. HEAD okuma işaretçisinin gösterdiği giriştir (bir 4:1 çoklayıcı). İşaretçiler 8'e kadar sayar: eşitken BOŞ (EMPTY), yalnız 2. bitte farklıyken (dört sözcük ara) DOLU.",
+      "labels": {}
+    },
+    "sub_rv32i_gpu2d_gate_v1": {
+      "name": "2B GPU (kapılar)",
+      "description": "32 x 32 ekran için kapılardan bir 2B GPU: yuvasına bir yazma, bir komut sözcüğünü (X0, Y0, X1, Y1, renk, LINE: dolu bir dikdörtgen ya da bir Bresenham çizgisi) dört komutluk kuyruğa koyar; komut başına bir hazırlık vuruşundan sonra her saat vuruşunda bir piksel çizer (PWE, PX, PY, PC). Bir okuma durumu verir: 0. bit MEŞGUL (BUSY), 1. bit DOLU (FULL). STALL = 1 (işlemci bu vuruşta ekrana yazıyor) çizimi bekletir.",
+      "labels": {}
     }
   }
 }
