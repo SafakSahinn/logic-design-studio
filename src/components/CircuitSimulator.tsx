@@ -21,8 +21,13 @@ import {
 } from '../utils/wiringEngine';
 // Edits leave an IC sheet's pin-to-pin wires as they are unless the edit is about them (wiringEngine keepPinWires)
 const KEEP_PIN_WIRES = { keepPinWires: true } as const;
+/**
+ * Characters above which the autosave leaves out the ICs' inner state (projectReplacerWithoutIcState): far below the
+ * storage's room (about 50 M characters on the desktop, shared with the IC library), above the gate-level presets'
+ */
+const AUTOSAVE_IC_STATE_LIMIT = 20_000_000;
 import { addLegacyReports, emptyLegacyReport, legacyMemoryNote, upgradeLegacyCircuit } from '../utils/legacyMemory';
-import { hasVideoImages, projectReplacer, projectReplacerWithoutImages, projectReviver } from '../utils/projectCodec';
+import { hasVideoImages, projectReplacer, projectReplacerWithoutIcState, projectReplacerWithoutImages, projectReviver } from '../utils/projectCodec';
 import {
   DEFAULT_CLOCK_HZ,
   DEFAULT_SIMULATION_SETTINGS,
@@ -1940,6 +1945,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const lastAutosaveRef = useRef(Date.now());
   const autosaveFullRef = useRef(false);
   const autosaveNoImagesRef = useRef(false);
+  // When the last full autosave was too big (AUTOSAVE_IC_STATE_LIMIT) and went without the ICs' inner state; a full one
+  // is tried again a minute later (stringifying the full session took 160 ms, 2026-12-29), and the toast is shown once
+  const autosaveNoIcStateAtRef = useRef(0);
+  const autosaveNoIcStateToldRef = useRef(false);
   const showToastRef = useRef(showToast);
   showToastRef.current = showToast;
   const writeAutosave = useCallback(() => {
@@ -1957,16 +1966,37 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       // the board mappings of the sheets that still exist (FPGA map dialog, .circ boardmap)
       const fpga = readSheetMappings(snap.fpgaMappings, snap.sheets.map((s) => s.id));
       // (while the worker runs the clock: the last snapshot whose ICs' insides are of its time)
-      const data = { ...snap, ...savedLists({ components: snap.components, wires: snap.wires }), fpgaMappings: fpga, timestamp: Date.now() };
+      // (the active sheet's entry in `sheets` is left empty: the restore gives it the canvas, components and wires; kept,
+      // it doubled the session)
+      const sheets = snap.sheets.map((sh) => (sh.id === snap.activeSheetId ? { ...sh, components: [], wires: [] } : sh));
+      const data = { ...snap, sheets, ...savedLists({ components: snap.components, wires: snap.wires }), fpgaMappings: fpga, timestamp: Date.now() };
       const quota = (err: unknown) =>
         err instanceof DOMException && (err.name === 'QuotaExceededError' || err.name === 'NS_ERROR_DOM_QUOTA_REACHED');
+      // A session holding a large IC tree (the v6 samples' cores: 34 MB with their ICs' inner state, 0.4 MB without)
+      // is saved without that state, so it fits and leaves the storage to the IC library
+      let noIcState = Date.now() - autosaveNoIcStateAtRef.current < 60_000;
+      let text = noIcState ? '' : JSON.stringify(data, projectReplacer);
+      if (noIcState || text.length > AUTOSAVE_IC_STATE_LIMIT) {
+        if (!noIcState) autosaveNoIcStateAtRef.current = Date.now();
+        noIcState = true;
+        text = JSON.stringify(data, projectReplacerWithoutIcState());
+        if (!autosaveNoIcStateToldRef.current) {
+          autosaveNoIcStateToldRef.current = true;
+          showToastRef.current(tc('toast.autosaveNoIcState'), 8000);
+        }
+      } else {
+        autosaveNoIcStateAtRef.current = 0;
+        autosaveNoIcStateToldRef.current = false;
+      }
+      // (for the GUI tests: the size of the last save and whether it kept the ICs' inner state)
+      (window as unknown as { __ldsAutosave?: unknown }).__ldsAutosave = { chars: text.length, icState: !noIcState };
       try {
-        localStorage.setItem('logic_workspace_autosave', JSON.stringify(data, projectReplacer));
+        localStorage.setItem('logic_workspace_autosave', text);
         autosaveNoImagesRef.current = false;
       } catch (err) {
         // Too big with the RGB Video images: keep the circuit (and the other part states), drop only the images
         if (!quota(err) || !hasVideoImages(data)) throw err;
-        localStorage.setItem('logic_workspace_autosave', JSON.stringify(data, projectReplacerWithoutImages));
+        localStorage.setItem('logic_workspace_autosave', JSON.stringify(data, noIcState ? projectReplacerWithoutIcState(false) : projectReplacerWithoutImages));
         if (!autosaveNoImagesRef.current) {
           autosaveNoImagesRef.current = true;
           showToastRef.current(

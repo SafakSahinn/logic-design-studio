@@ -63,6 +63,7 @@
     "restored": "Your previous session was restored automatically.",
     "presetNewSheet": "\"{{name}}\" opened in a new sheet; your previous work is still on the other sheets.",
     "autosaveNoImages": "The RGB Video picture did not fit in the autosave; the circuit was saved but the picture will not come back on reopening. Save the circuit to a file to keep the picture.",
+    "autosaveNoIcState": "The session is large (the inner state of its ICs, e.g. a generated CPU's): the autosave keeps the circuit without that state, so its ICs start from power-on when it opens again. Save the circuit to a file to keep it all.",
     "autosaveFull": "The autosave did not fit in the browser storage (large pictures?); recent changes may not come back on reopening. Save the circuit to a file.",
     "pinsShorted": "The new pin positions touched a nearby wire and made a short circuit; undo with Ctrl+Z or fix the wires.",
     "imageUnreadable": "This file could not be read as a PNG, JPEG, GIF or BMP picture.",

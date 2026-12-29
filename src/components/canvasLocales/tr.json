@@ -63,6 +63,7 @@
     "restored": "Önceki çalışma oturumunuz otomatik olarak geri yüklendi.",
     "presetNewSheet": "\"{{name}}\" yeni bir sayfada açıldı; önceki çalışmanız diğer sayfalarda duruyor.",
     "autosaveNoImages": "RGB Video ekranındaki resim otomatik kayda sığmadı; devre kaydedildi ama resim yeniden açılışta gelmez. Resmi korumak için devreyi dosyaya kaydedin.",
+    "autosaveNoIcState": "Oturum büyük (IC'lerinin iç durumu, örneğin üretilmiş bir işlemcininki): otomatik kayıt devreyi bu durum olmadan saklar, yeniden açılışta IC'leri güç açılışı durumundan başlar. Hepsini korumak için devreyi dosyaya kaydedin.",
     "autosaveFull": "Otomatik kayıt tarayıcı belleğine sığmadı (büyük resimler?); son değişiklikler yeniden açılışta gelmeyebilir. Devreyi dosyaya kaydedin.",
     "pinsShorted": "Yeni pin konumları çevredeki bir tele değdi ve kısa devre oluştu; Ctrl+Z ile geri alabilir ya da telleri düzeltebilirsiniz.",
     "imageUnreadable": "Bu dosya PNG, JPEG, GIF ya da BMP resmi olarak okunamadı.",

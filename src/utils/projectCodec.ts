@@ -94,6 +94,17 @@ export function projectReplacerWithoutImages(key: string, value: unknown): unkno
   return key === 'videoPages' ? undefined : projectReplacer(key, value);
 }
 
+/**
+ * Same as projectReplacer, but without the ICs' inner run state (subcircuitInternal: every inner part's pins and state,
+ * nested ICs' too). An autosave too large to keep it (a generated CPU's tree made it tens of MB, and the storage the IC
+ * library shares) is saved without it: the ICs start from power-on when the session opens again. `images` false drops
+ * the RGB Video images as well
+ */
+export function projectReplacerWithoutIcState(images = true) {
+  const inner = images ? projectReplacer : projectReplacerWithoutImages;
+  return (key: string, value: unknown): unknown => (key === 'subcircuitInternal' ? undefined : inner(key, value));
+}
+
 /** JSON.parse reviver for project data: page strings become number pages again (number pages are kept) */
 export function projectReviver(key: string, value: unknown): unknown {
   // ids renamed in 1.1.0 (7h): files saved before keep opening with the current ones
