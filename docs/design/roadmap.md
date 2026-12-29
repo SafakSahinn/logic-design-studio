@@ -10,7 +10,7 @@ What each major version brought, what is planned next, and where the design note
 | 3 | The RV32I processor at gate level | done | [v3-gate-level-rv32i.md](v3-gate-level-rv32i.md) |
 | 4 | An OS / RTOS platform: privileged RV32I, the OS machine, Linux, FreeRTOS, Zephyr | done (4.0.0) | [v4-os-platform.md](v4-os-platform.md), [lds-m-profile.md](lds-m-profile.md), [v4-gate-priv.md](v4-gate-priv.md) |
 | 5 | Graphics chips from gates and a faster gate-level simulation | done (5.0.0) | [v5-gpu-2d.md](v5-gpu-2d.md), this page |
-| 6 | Verilog / VHDL turned into gate circuits automatically (goal: a whole CPU; desktop only, the web stays at 5) | next | not written yet |
+| 6 | Verilog / VHDL turned into gate circuits automatically (goal: a whole CPU; desktop only, the web stays at 5) | next | [v6-hdl-to-gates.md](v6-hdl-to-gates.md) (design) |
 | 6.x | Lesson mode | planned, after version 6 | [lesson-mode.md](lesson-mode.md) (design only) |
 
 ## Version 5

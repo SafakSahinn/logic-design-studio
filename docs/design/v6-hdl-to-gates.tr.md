@@ -1,0 +1,63 @@
+# 6. sürüm: Verilog / VHDL'den kapı devresi (özet)
+
+Durum: tasarım, 2026-12-29. Henüz uygulama kodu yok. Ayrıntılar İngilizce belgede:
+[v6-hdl-to-gates.md](v6-hdl-to-gates.md).
+
+- **Ne:** Öğrenci tasarımını Verilog'la (ya da VHDL'le) yazar, tek düğmeye basar ve elle kurulmuş kapı düzeyi bir
+  yongada kullanılan parçalarla aynı parçalardan bir devre alır. Bu parçalar 1 bitlik kapılar, D flip-flop'lar,
+  ayırıcılar ve kitaplık IC'leridir. Devre her sayfada en çok 70 parça olan iç içe IC'lerden oluşur, her IC kapılara
+  kadar açılabilir. Devre kablolanmış ve okunur biçimde yerleştirilmiş olarak gelir ve HDL ile birebir aynı benzetilir.
+- **Hedef boyut: bütün bir CPU.** Kabul tasarımları SERV (bit seri RV32I) ve PicoRV32'dir (RV32I). İkisi de ISC
+  lisanslıdır ve RV32I konsolunda program çalıştırırlar.
+- **Verilog'un üç yazım biçimi de desteklenir:** davranışsal (`always`, `case`, `if`), veri akışı (`assign`) ve yapısal
+  (modül ve kapı örnekleri). Üçünü de yosys okur. Hiçbir sentez aracının kabul etmediği yapılar (`#` gecikmeleri,
+  `$display`, sınırsız döngüler) satır numarasıyla birlikte hata verir.
+- **VHDL** mevcut ghdl ön ucundan geçer. Bunun için ghdl'in kurulu olması gerekir.
+- **Yalnız masaüstü.** Web 5. sürümde kalır (kullanıcı kararı).
+- **Üretilen devre elle düzenlenebilir** (kullanıcı kararı). HDL değişip devre yeniden üretilirken elle değiştirilmiş
+  IC'ler listelenir. Kullanıcı üç seçenekten birini seçer: üzerine yazmak, düzenlenmiş IC'yi kopya olarak saklayıp
+  yenisini üretmek ya da vazgeçmek.
+
+**Zaten var olanlar:** HDL'den netliste giden zincir (`src/hdl`); masaüstünde yerel yosys, o yoksa WebAssembly yosys;
+netlist benzeticisi (`src/netlist`); kodla devre kuran `Sheet` oluşturucusu; kapı kitaplığı kuralları; derlenmiş ada.
+v6'nın asıl işi yeni bir modüldür: `src/gatesynth`.
+
+**Ölçüm (2026-12-29, yosys 0.70, yalnız 2 girişli kapılar ve 2:1 MUX):**
+
+| Tasarım | Bellek | Kapı | Flip-flop | Toplam |
+| --- | --- | ---: | ---: | ---: |
+| SERV | kitaplık RAM'inde | 844 | 182 | 1 040 |
+| PicoRV32 | kitaplık RAM'inde | 4 645 | 563 | 5 209 |
+| PicoRV32 | flip-flop'larla | 9 785 | 1 597 | 11 382 |
+
+v3'ün elle kurulan kapı düzeyi RV32I'si yaklaşık 6 000 parçadır, yani PicoRV32 aynı boyut sınıfındadır. Asıl iş
+benzetim hızı değil, bölme ve yerleştirmedir. PicoRV32 tek büyük bir modül olduğundan otomatik bölme zorunludur.
+
+**Kurallar:**
+- Kombinasyonel IC'ler saftır: içlerinde sabit yoktur, sabitler ONE / ZERO portlarından gelir.
+- Her flip-flop'un CLK ve CLR / PRE girişi doğrudan bir giriş portundan gelir. Kapıdan ya da flip-flop'tan üretilen
+  saat ve kapıdan üretilen asenkron sıfırlama, HDL satırıyla birlikte hata verir; hata mesajı saat yetkilendirme
+  (clock enable) kullanmayı önerir.
+- Mandal (latch) çıkarımı hatadır.
+- Bellekler uygun şekildeyse kitaplık RAM'ine, çift portlu RAM'e ya da ROM'a eşlenir, değilse flip-flop'lara çevrilir.
+
+**Bölme:** Önce kullanıcının kendi hiyerarşisi kullanılır. Ardından yazmaçlar HDL adlarıyla ayrı IC'lere toplanır.
+Kombinasyonel kapılar, hesapladıkları adlı sinyalin girdi konisine göre gruplanır. 70 parçayı aşan grup en az kablo
+kesen yerden ikiye bölünür (Fiduccia-Mattheyses). Bir düzeyde 70'ten fazla IC varsa bir üst düzey kurulur. Sonuç
+belirlenimcidir: aynı HDL hep aynı devreyi verir.
+
+**Yerleştirme:** Girişler solda, çıkışlar sağda durur. Kapılar mantık düzeylerine göre sütunlara dizilir. Sütun içi
+sıra kesişmeleri azaltacak biçimde seçilir ve kablolar `sheetRoute` ile çekilir.
+
+**Doğrulama:** Her tasarımda netlist benzetimiyle üretilen devrenin çıktıları her saat çevriminde karşılaştırılır.
+Aynı küçük tasarımlar üç Verilog biçimiyle ve VHDL ile yazılıp hepsi denenir. SERV ve PicoRV32 için ISA
+benzeticisiyle kilit adım (lockstep) testi yapılır.
+
+**Kilometre taşları:**
+- M1: kombinasyonel tasarımlar ve üç yazım biçimi.
+- M2: ardışık devreler ve saat kuralları.
+- M3: bellekler.
+- M4: bölme ve yerleştirme (en büyük ve en riskli adım).
+- M5: SERV ve PicoRV32 konsolda.
+- M6: arayüz ve yeniden üretme.
+- M7: belgeler, örnekler ve 6.0.0 sürümü.
