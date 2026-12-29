@@ -18,7 +18,7 @@
 // the whole cycle. The ECALL / EBREAK fetch completes like any other: PicoRV32 fetches the next instruction before it
 // makes a load's or store's data access, so a core stopped at that fetch would never finish the load before it.
 // Memory map as the template's: ROM 0x0000_0000 (stores ignored, loads read it), RAM 0x1000_0000,
-// MMIO 0xF000_0000 (OUT, TTY, switches, cycles, EXIT; the expansion bus is not wired here).
+// MMIO 0xF000_0000 (OUT, TTY, switches, cycles, EXIT; the expansion bus at 0xF000_1000 is not wired here).
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../types/circuit';
 import { configureMem, configureRam } from '../../utils/circuitEngine';
 import { createSubcircuitInstance } from '../../utils/subcircuitManager';
@@ -147,7 +147,7 @@ export function rv32iHdlConsole(core: GateBuild, program: readonly number[], dat
 
   // the region: address bits 31 and 28 (0x0 ROM, 0x1 RAM, 0xF MMIO; the template decodes the same bits)
   s.col(2);
-  const [a28, a31] = s.slice(adr, 32, [[28, 28], [31, 31]], 'region');
+  const [a12, a28, a31] = s.slice(adr, 32, [[12, 12], [28, 28], [31, 31]], 'region');
   const [word] = s.slice(adr, 32, [[2, 2 + RV32I_MEM_ADDR_BITS - 1]], 'adr[15:2]');
   const [mmioReg] = s.slice(adr, 32, [[2, 6]], 'adr[6:2]');
   const isRam = s.gate('and', [a28, a31], 1, [1], 'RAM');
@@ -172,8 +172,9 @@ export function rv32iHdlConsole(core: GateBuild, program: readonly number[], dat
   s.link(clk, [ram, 'clk']);
   s.slice(ic.pin('be'), 4, [[0, 0], [1, 1], [2, 2], [3, 3]], 'BE').forEach((p, i) => s.link(p, [ram, `be${i}`]));
 
-  // MMIO: the template's registers (writes while not halted)
-  const { sel, mmioRead } = rv32iMmio(s, { clk, rst, run, wdata: wdat, mmioWe: s.gate('and', [we, a31]), mmioReg }, 4);
+  // MMIO: the template's registers (writes while not halted; a store to the expansion window, address bit 12, writes
+  // none, as on the template without peripherals; a load there reads the registers: not decoded)
+  const { sel, mmioRead } = rv32iMmio(s, { clk, rst, run, wdata: wdat, mmioWe: s.gate('and', [we, a31, a12], 1, [2], 'MMIO write'), mmioReg }, 4);
   // halt: the adapter's ECALL / EBREAK, or a write to EXIT
   s.col(0);
   s.link(s.constant(1, 1, '1'), [haltReg, 'd']);
