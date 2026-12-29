@@ -1,13 +1,14 @@
-// The gate-level 2D GPU (v5 GPU stages 1 and 2, RV32I_GPU2D in memoryMap.ts; its clock-by-clock reference is
-// presets/rv32i/gpu2d/model.ts): a command queue and a drawer that fills rectangles, draws Bresenham lines and draws
-// 8 x 8 sprites on a 32 x 32 screen, one pixel a clock cycle, built from the gate library's rules (1-bit gates, D
+// The gate-level 2D GPU (v5 GPU stages 1, 2 and 3a, RV32I_GPU2D in memoryMap.ts; its clock-by-clock reference is
+// presets/rv32i/gpu2d/model.ts): a command queue and a drawer that fills rectangles, draws Bresenham lines, draws
+// 8 x 8 sprites and fills triangles on a 32 x 32 screen, one pixel a clock cycle, built from the gate library's rules (1-bit gates, D
 // flip-flops, splitters, library ICs; CLK and RST straight from the ports to every flip-flop).
 //
 //   GPU2D        the chip: CLK, RST, CS, WR, WD (a store to its slot queues WD), STALL (the screen is the CPU's this
 //                cycle: everything waits but the queue's write side) -> Q (the status a load reads: bit 0 BUSY, bit 1
 //                FULL), PWE, PX, PY, PC (the pixel written this cycle), BUSY
-//   GPU-QUEUE    four command words in 27-bit registers, a write and a read pointer of three bits (empty: equal;
+//   GPU-QUEUE    four command words in 28-bit registers, a write and a read pointer of three bits (empty: equal;
 //                full: they differ in bit 2 only), the head word through a 4:1 multiplexer
+//   GPU-TRI      the triangles (gpu2dTri.ts): two words each, the bounding box as the drawer's rectangle, INSIDE
 //   GPU-SPRCMD   a sprite command as the rectangle it covers: X1 = min(X0 + 7, 31), Y1 = min(Y0 + 7, 31), LINE = 0
 //   GPU-END      min(P + 7, 31) (five full adders, the carry out saturating the sum)
 //   GPU-DRAW     the next pixel and line error from the head command and the current X, Y, ERR (combinational)

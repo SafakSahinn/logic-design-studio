@@ -291,7 +291,7 @@
     },
     "gpu2d": {
       "name": "2D GPU",
-      "description": "Rectangles, lines and sprites drawn by a GPU of logic gates, one store each: a starburst, then a sweeping radar line, a flapping invader and a bouncing box"
+      "description": "Rectangles, lines, sprites and triangles drawn by a GPU of logic gates, one store each (a triangle two): a starburst, then a spinning square of two triangles, a sweeping radar line, a flapping invader and a bouncing box"
     },
     "tileSprite": {
       "name": "Tile & Sprite",
