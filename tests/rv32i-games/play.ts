@@ -30,6 +30,8 @@ import { periphAllChips, periphImages, periphTiles, periphUart, periphVga } from
 import { colorBlocks, colorBlocksImage } from './colorBlocks';
 import { gateGameImage, gateSnake } from './gateGame';
 import { gpu2dDraw, gpu2dImage, gpu2dSample } from './gpu2d';
+import { xform3dPoints } from './xform3d';
+import { rv32iGateGpu2dConsole } from '../../src/presets/rv32i/gpu2dConsole';
 import { miniRtos } from './miniRtos';
 import { freertos, preemptiveRtos } from './preemptiveRtos';
 import { rv32iUartConsole } from '../../src/presets/rv32i/uartConsole';
@@ -912,6 +914,7 @@ async function layout() {
     ['tile & sprite', rv32iTileSpriteConsole()],
     ['all chips', rv32iAllChipsConsole()],
     ['color blocks', rv32iColorBlocksConsole()],
+    ['gate 2D GPU + 3D transform', rv32iGateGpu2dConsole()],
   ];
   for (const [name, t] of circuits) {
     t.subcircuits.forEach(registerSubcircuit);
@@ -970,6 +973,8 @@ jobs.gateSnake = () => gateSnake(brickContext);
 jobs.gpu2dDraw = () => gpu2dDraw(brickContext);
 jobs.gpu2dSample = () => gpu2dSample(brickContext);
 jobs.gpu2dImage = () => gpu2dImage(brickContext);
+// the v5 gate-level 3D vertex transform on the same console (xform3d.ts)
+jobs.xform3dPoints = () => xform3dPoints(brickContext);
 // the Mini RTOS sample on the UART preset (miniRtos.ts)
 jobs.miniRtos = () => miniRtos(brickContext);
 // the Preemptive RTOS and FreeRTOS samples on the privileged UART preset (preemptiveRtos.ts)

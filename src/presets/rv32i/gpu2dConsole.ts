@@ -5,13 +5,17 @@
 // GPU's STALL is that cycle (it waits, so no pixel of either is lost).
 //   GPU2D: CLK = EXP_CLK, RST = EXP_RST, CS = EXP_CS1, WR = EXP_WR, WD = EXP_WD, STALL = the CPU's screen write;
 //          Q -> EXP_Q1 (a load from the slot reads the status); PWE, PX, PY, PC -> the screen
+// and the gate-level 3D vertex transform (gates/xform3d.ts, v5 GPU stage 3b) on slot RV32I_XFORM3D.slot, which only
+// computes: the CPU reads its screen points and sends them on to the GPU.
+//   XFORM3D: CLK = EXP_CLK, RST = EXP_RST, CS = EXP_CS2, WR = EXP_WR, A = EXP_A, WD = EXP_WD; Q -> EXP_Q2
 import type { CustomSubcircuit } from '../../types/circuit';
 import { EXP_TUNNEL, expDrive, expTap } from './expansion';
 import { addGameIo, type GamePixelSource } from './game';
 import { gateUnits } from './gateTemplate';
 import { gateIcsUnder } from './gates';
 import { gateGpu2d } from './gates/gpu2d';
-import { RV32I_GPU2D } from './memoryMap';
+import { gateXform3d } from './gates/xform3d';
+import { RV32I_GPU2D, RV32I_XFORM3D } from './memoryMap';
 import type { Pin, Sheet } from './sheet';
 import { buildRv32iTemplate, type Rv32iTemplate } from './template';
 import { RV32I_DEMO_WORDS } from './demo';
@@ -40,15 +44,45 @@ export function addGpu2d(s: Sheet, col: number, stall: Pin, gpu: CustomSubcircui
   return { we: ic.out('PWE'), x: ic.out('PX'), y: ic.out('PY'), colour: ic.out('PC') };
 }
 
-/** The gate-level game console with the gate-level 2D GPU on its expansion bus */
+/** The 3D vertex transform and its connector tunnels from column `col` */
+export function addXform3d(s: Sheet, col: number, chip: CustomSubcircuit = gateXform3d()): void {
+  const n = RV32I_XFORM3D.slot;
+  s.col(col);
+  const ins: Record<string, Pin> = {
+    CLK: expTap(s, EXP_TUNNEL.clk, 'xf_clk'),
+    RST: expTap(s, EXP_TUNNEL.rst, 'xf_rst'),
+    CS: expTap(s, EXP_TUNNEL.cs(n), `xf_cs${n}`),
+    WR: expTap(s, EXP_TUNNEL.wr, 'xf_wr'),
+    A: expTap(s, EXP_TUNNEL.a, 'xf_a'),
+    WD: expTap(s, EXP_TUNNEL.wd, 'xf_wd'),
+  };
+  s.col(col + 1);
+  const ic = s.ic(chip, RV32I_XFORM3D.label, 'xform3d');
+  for (const [name, pin] of Object.entries(ins)) s.link(pin, ic.in(name));
+  s.col(col + 2);
+  expDrive(s, n, ic.out('Q'), `xf_q${n}`);
+}
+
+/** The gate-level game console with the gate-level 2D GPU and the 3D vertex transform on its expansion bus */
 export function rv32iGateGpu2dConsole(program: readonly number[] = RV32I_DEMO_WORDS, data: readonly number[] = []): Rv32iTemplate {
   const gpu = gateGpu2d();
-  const t = buildRv32iTemplate(program, data, (s, io) => addGameIo(s, io, (stall) => addGpu2d(s, 18, stall, gpu)), {
-    ...gateUnits(),
-    expansionDriven: [RV32I_GPU2D.slot],
-  });
+  const xform = gateXform3d();
+  const t = buildRv32iTemplate(
+    program,
+    data,
+    (s, io) =>
+      addGameIo(s, io, (stall) => {
+        const pixels = addGpu2d(s, 18, stall, gpu);
+        addXform3d(s, 18, xform);
+        return pixels;
+      }),
+    {
+      ...gateUnits(),
+      expansionDriven: [RV32I_GPU2D.slot, RV32I_XFORM3D.slot],
+    },
+  );
   const known = new Set(t.subcircuits.map((d) => d.id));
-  return { ...t, subcircuits: [...t.subcircuits, ...gateIcsUnder([gpu]).filter((d) => !known.has(d.id))] };
+  return { ...t, subcircuits: [...t.subcircuits, ...gateIcsUnder([gpu, xform]).filter((d) => !known.has(d.id))] };
 }
 
 /** The preset: the console with the sample "2D GPU" in its ROM (gpu2dImage.ts) */

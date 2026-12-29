@@ -718,7 +718,7 @@
     },
     "rv32i_gate_gpu2d": {
       "name": "Kapı Düzeyinde RV32I Oyun Konsolu + 2B GPU (v5 önizleme)",
-      "description": "Genişleme yolunda (yuva 1, 0xF000_1200) mantık kapılarından bir 2B GPU bulunan kapı düzeyindeki RV32I Oyun Konsolu: işlemci programını sürdürürken konsolun kendi ekranında dikdörtgen dolduran, çizgi ve 8 x 8 sprite çizen, üçgen dolduran, her saat vuruşunda bir piksel işleyen 2.627 kapı ve 489 D flip-flop. Yuvaya bir yazma, bir komut sözcüğünü (iki köşe, bir renk, dikdörtgen ya da çizgi; bir sprite ve yeri; bir sprite'ın bir satırı; bir üçgen iki sözcük alır) dört komutluk kuyruğa koyar; bir okuma MEŞGUL ve DOLU bitlerini verir (gpu2d.h). GPU piksel başına bir bitlik dört sprite'ı kendi flip-floplarında tutar. Ekran, işlemcinin yazdığı vuruşta işlemcinin pikselini, diğer vuruşlarda GPU'nunkini alır (GPU o vuruşu bekler). Sayfaları kapılara kadar açılır: kuyruk, çizici, Bresenham çizgi hatası, sprite belleği, üçgenin kenar fonksiyonları. ROM'unda \"2B GPU\" örneğiyle ve saati kendi 2 kHz'inde açılır: bir ışın demeti, ardından iki üçgenden dönen bir kare, dönen bir radar çizgisi, kollarını sallayan bir istilacı ve seken bir kutu.",
+      "description": "Genişleme yolunda (yuva 1, 0xF000_1200) mantık kapılarından bir 2B GPU bulunan kapı düzeyindeki RV32I Oyun Konsolu: işlemci programını sürdürürken konsolun kendi ekranında dikdörtgen dolduran, çizgi ve 8 x 8 sprite çizen, üçgen dolduran, her saat vuruşunda bir piksel işleyen 2.627 kapı ve 489 D flip-flop. Yuvaya bir yazma, bir komut sözcüğünü (iki köşe, bir renk, dikdörtgen ya da çizgi; bir sprite ve yeri; bir sprite'ın bir satırı; bir üçgen iki sözcük alır) dört komutluk kuyruğa koyar; bir okuma MEŞGUL ve DOLU bitlerini verir (gpu2d.h). GPU piksel başına bir bitlik dört sprite'ı kendi flip-floplarında tutar. Ekran, işlemcinin yazdığı vuruşta işlemcinin pikselini, diğer vuruşlarda GPU'nunkini alır (GPU o vuruşu bekler). Sayfaları kapılara kadar açılır: kuyruk, çizici, Bresenham çizgi hatası, sprite belleği, üçgenin kenar fonksiyonları. Yuva 2'de (0xF000_1400) 717 kapı ve 240 D flip-floptan bir 3B köşe noktası dönüşümü bulunur: paylaşılan tek bir toplayıcıyla (kaydır-topla çarpıcı ve onarmalı bölücü) bir köşe noktasını 103 saat vuruşunda döndürür, öteler ve ekrana izdüşürür; program noktaları GPU'ya iletir (xform3d.h). ROM'unda \"2B GPU\" örneğiyle ve saati kendi 2 kHz'inde açılır: bir ışın demeti, ardından iki üçgenden dönen bir kare, dönen bir radar çizgisi, kollarını sallayan bir istilacı ve seken bir kutu.",
       "labels": {}
     },
     "rv32i_gate_priv": {
@@ -1381,6 +1381,71 @@
     "sub_rv32i_gpu2d_gate_v3": {
       "name": "2B GPU (kapılar)",
       "description": "32 x 32 ekran için kapılardan bir 2B GPU: yuvasına bir yazma, bir komut sözcüğünü dört komutluk kuyruğa koyar: dolu bir dikdörtgen ya da bir Bresenham çizgisi (X0, Y0, X1, Y1, renk, LINE), (X0, Y0)'da dört 8 x 8 sprite'tan biri (SPRITE: yalnız 1 bitleri çizilir), bir sprite'ın bir satırı (ROW) ya da dolu bir üçgenin iki sözcüğünden biri (TRI). Komut başına bir hazırlık vuruşundan (üçgende beş) sonra her saat vuruşunda bir piksel çizer (PWE, PX, PY, PC). Bir okuma durumu verir: 0. bit MEŞGUL (BUSY), 1. bit DOLU (FULL). STALL = 1 (işlemci bu vuruşta ekrana yazıyor) çizimi bekletir.",
+      "labels": {}
+    },
+    "sub_gate_reg24_v2": {
+      "name": "24 Bitlik Yazmaç",
+      "description": "24 bitlik yazmaç: EN = 1 iken CLK'nin yükselen kenarında D'yi alan, değilse bitini koruyan 24 D flip-flop; RST = 1 onları sıfırlar.",
+      "labels": {}
+    },
+    "sub_gate_xf_ring_v2": {
+      "name": "Dönüşüm Bit Halkası",
+      "description": "Birini 1 tutan (tek-sıcak) on D flip-flop, B9 ... B0: çarpmanın aldığı köşe noktası biti ya da bölmenin adımı. CLK'nin yükselen kenarında LOAD = 1 onu B9 yapar; değilse STEP = 1, 1'i bir basamak aşağı kaydırır, B0'dan yeniden B9'a. RST onu temizler.",
+      "labels": {}
+    },
+    "sub_gate_xf_seq_v2": {
+      "name": "Dönüşüm Sıralayıcısı",
+      "description": "Dönüşümün sıralayıcısı: MEŞGUL (BUSY), evre (MUL, T, DIV), satır (Z, Y, X: bu sırayla hesaplanır) flip-flopları, C0 C1 C2 sütun halkası ve bit halkası (XF-RING). START bir dönüşümü başlatır (MUL, Z satırı, C0, B9, BUSY). MUL'da sütun halkası her vuruşta, bit halkası her üç vuruşta bir döner; B0 C2'den sonra bir T vuruşu gelir; ardından Z satırı Y satırının MUL'una, Y ve X satırları beş DIV vuruşuna (B9'dan B5'e) geçer. X satırının bölmesinin sonu BUSY'yi temizler: 103 vuruş. BUSY = 0 iken her şey durur.",
+      "labels": {}
+    },
+    "sub_gate_xf_vbit_v2": {
+      "name": "Dönüşüm Köşe Biti",
+      "description": "Çarpmanın bu vuruşta aldığı köşe noktası bitleri: V köşe sözcüğünün X, Y, Z alanlarının (9:0, 19:10, 29:20. bitler) her biri için k = 0 ... 9 boyunca k. bitinin B_k ile VE'si (B tek-sıcak), VEYA'lanmış: VB'nin c. biti, c. alanın halkanın altındaki bitidir.",
+      "labels": {}
+    },
+    "sub_gate_xf_dec_v2": {
+      "name": "Dönüşüm Denetimi",
+      "description": "Sıralayıcının durumundan veri yolunun denetim sinyalleri. SELM (9 bit, 3r + c. bit), MUL'da r satırı ve c sütununda köşe biti VB_c 1 iken matris öğesi (r, c)'yi seçer; SELT (3 bit) T vuruşunda T'nin r. alanını seçer. CLR = MUL B9 C0 (bir satırın ilk vuruşu ACC'yi 0 alır), DBL = MUL C0 ya da DIV (ACC ikiyle çarpılır), INV = DIV ya da (MUL B9 ve bit 1: işaret bitinin ağırlığı -2^9'dur, bu yüzden öğesi çıkarılır), FIRST = DIV B9, EZW = T ve Z satırı (EZ toplamı alır).",
+      "labels": {}
+    },
+    "sub_gate_xf_sel3_v2": {
+      "name": "Dönüşüm Alan Seçici",
+      "description": "Bir yazmaç sözcüğü W'nin üç 10 bitlik alanından biri (9:0, 19:10, 29:20. bitler): S_k = 1 olan k. alan Y'ye çıkar, hiçbir S 1 değilse Y = 0 (tek-sıcak seçiciler: her bit ve seçici için bir VE, her bit için üçlü bir VEYA).",
+      "labels": {}
+    },
+    "sub_gate_xf_mix8_v2": {
+      "name": "Dönüşüm İşlenen Baytı",
+      "description": "Toplayıcının B işleneninin sekiz biti: Y = (A veya B veya (D ve E)) xor INV. A ve B bir matris öğesi ile bir ötelemedir (en çok biri 0'dan farklı), D, E = 1 iken alınan bölendir; INV = 1 çıkarma için baytı tersler.",
+      "labels": {}
+    },
+    "sub_gate_xf_bop_v2": {
+      "name": "Dönüşüm B İşleneni",
+      "description": "Toplayıcının 24 bitlik B işleneni. Matris öğesi M = MR0 veya MR1 veya MR2 (her satırın XF-SEL3'ünün seçtiği alan, en çok biri 0'dan farklı), işaretli 2.8, işaretiyle genişletilir; öteleme T, işaretli 4.6, sekiz bit yukarı taşınır (çarpımın 2^-14 birimine) ve işaretiyle genişletilir; bölen D, E = 1 iken girer. Üç XF-MIX8 bunları bayt bayt VEYA'lar ve INV = 1 iken tersler. ZERO, T'nin altındaki 0'dır.",
+      "labels": {}
+    },
+    "sub_gate_xf_aop8_v2": {
+      "name": "Dönüşüm A İşleneni Baytı",
+      "description": "Toplayıcının A işleneninin sekiz biti. X = (ACC ve CLR değil) xor FLIP: CLR, ACC'yi 0 alır (bir satırın ilk vuruşu), FLIP onu tersler (negatif bir bölünenin birler tümleyeni). Y = X, ya da DBL = 1 iken iki katı: her bit bir basamak yukarı kayar ve 0. bit, bu baytın altındaki biti LOW'u alır (alttaki baytın X'inin 7. biti, TOP, ya da içeri kaydırılan işaret). Sekiz 2:1 çoklayıcı hücresi.",
+      "labels": {}
+    },
+    "sub_gate_xf_alu_v2": {
+      "name": "Dönüşüm Toplayıcısı",
+      "description": "Dönüşümün tek toplayıcısı: SUM = A + B + CI, 24 bit üzerinde (üç ADD8 dilimi, elde dalgalanarak), CO çıkan elde; B terslenmiş ve CI = 1 iken bu A - D'dir ve A >= D iken CO = 1 olur. ACC'nin sonraki değeri ACCN, SUM'dır; çıkarmanın tutmadığı bir DIV adımında (DIV ve CO değil) ise A: bir onarmalı (restoring) bölücü. NEAR = 1, SUM 4096'nın (2^-14 biriminde 0,25) altındayken, negatifler dahil: işaret biti VEYA 22 ile 12. bitlerin VEYA-DEĞİL'i.",
+      "labels": {}
+    },
+    "sub_gate_xf_out_v2": {
+      "name": "Dönüşüm Sonucu",
+      "description": "Dönüşümün sonucu: RES, her DIV adımında bir bölüm biti içeri kaydıran on D flip-flop, en anlamlısı önce (önce Y satırı, böylece Y 9:5., X 4:0. bitlerde biter); S, bölünenin işareti (ACCS, ilk adımda saklanır); OFF. İlk adımda s = ACCS, sonra S ve k = s xor ISY ile ilk adım k'nin tersini (4. bit: 16 + q), diğerleri CO xor k'yi içeri kaydırır: X = 16 + floor(32 x / z), Y = 15 - floor(32 y / z). SIN = DIV'de s (iki katına çıkarmanın içeri kaydırdığı bit), FLIP = ilk adımda s (negatif bir bölünenin birler tümleyeni). OFF: START onu temizler, ilk adımın CO'su 1 iken (ekranın dışı) ya da EZ NEAR iken yazıldığında kurulur. EN: START ya da BUSY (OFF'un etkinleştirmesi).",
+      "labels": {}
+    },
+    "sub_rv32i_xform3d_gate_v1": {
+      "name": "3B Dönüşüm (kapılar)",
+      "description": "32 x 32 ekran için kapılardan bir 3B köşe noktası dönüşümü: yuvasına yazmalar döndürme matrisini (ROW0, ROW1, ROW2: her biri üç işaretli 2.8 öğe), ötelemeyi (T) ve köşe noktasını (işaretli 4.6) yazar; VERTEX yazması onu başlatır. eye = M v + T'yi tek bir 24 bitlik toplayıcıda (kaydır-topla çarpma, köşe bitleri üzerinde Horner) ve perspektif bölmesini aynı toplayıcıda (onarmalı) hesaplar: X = 16 + floor(32 x / z), Y = 15 - floor(32 y / z); z < 0,25 ya da nokta ekranın dışındayken OFF; 103 saat vuruşu. Bir okuma RESULT'ı verir: 4:0. bitlerde X, 9:5'te Y, 29:10'da göz z'si, 30. bit OFF, 31. bit BUSY (BUSY 1 iken yalnız o).",
+      "labels": {}
+    },
+    "sub_gate_xf_read_v2": {
+      "name": "Dönüşüm Okuma Sözcüğü",
+      "description": "Dönüşümden bir okumanın aldığı sözcük (RESULT): 31. bitte BUSY; BUSY = 0 iken 30. bitte OFF, 29:10. bitlerde EZ'nin 19:0. bitleri (göz z'si, çok yakın olmadıkça tam) ve 9:0'da RES (4:0'da X, 9:5'te Y), her biri BUSY değil ile bir VE'den geçer, böylece dönüşüm sürerken 0 okunur. Onu yalnız flip-floplar sürer: adrese bağlı bir okuma çoklayıcısı, bir vuruş içinde işlemcinin adresinden yükleme verisine geri dönen bir yol olurdu.",
       "labels": {}
     }
   }
