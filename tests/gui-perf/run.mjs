@@ -4,7 +4,7 @@
 // the screen updates a second, and (from a CPU profile) the clock batches a second with their simulation / show
 // split. It fails when the screen or the game falls below the thresholds, or when the clock loop is stuck.
 //
-//   node tests/gui-perf/run.mjs [snake|blocks|brick|brickPreset|frameLatchTearing|frameLatchVsync|gateTemplate|gatePriv ...] [--json] [--min-screen=30] [--min-frame=30] [--port=9371]
+//   node tests/gui-perf/run.mjs [snake|blocks|brick|brickPreset|frameLatchTearing|frameLatchVsync|gateTemplate|gatePriv|gateSnake|gateGpu2d ...] [--json] [--min-screen=30] [--min-frame=30] [--port=9371]
 //                               [--with-session] [--cpu-load=N] [--warmup=3000] [--measure=8000] [--keep-profile] [--trace]
 //                               [--electron-args="--js-flags=--max-semi-space-size=32 ..."]
 //                               [--sim-worker] [--island] [--free-clock] [--web=http://127.0.0.1:4173/]
@@ -49,6 +49,9 @@ const GAMES = {
   // Floors: 15 screen updates a second, a 2 kHz clock (measured 2026-12-24: 4.0 kHz, 16 steps a second on the main
   // thread; 6.8 kHz, 27 steps and 36.9 snapshots a second with the worker)
   gateSnake: { file: 'snake.ts', constant: 'STEP_CYCLES', gated: false, preset: 'rv32i_gate_game', sample: null, hz: 2000, optIn: true, minScreen: 15, minHz: 1600 },
+  // v5: the gate-level console with the gate-level 2D GPU (gpu2dConsole.ts), its sample straight from the preset at its
+  // own 2 kHz. Only when named; the clock keeps up with its rate (80 %)
+  gateGpu2d: { file: 'gpu2d.ts', constant: 'FRAME_CYCLES', gated: false, preset: 'rv32i_gate_gpu2d', sample: null, hz: 2000, optIn: true, minScreen: 5, minHz: 1600 },
   colorBlocks: { file: 'colorBlocks.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_color_blocks', sample: null, hz: 4200, videoAttrs: ['data-frame'], press: 'A', hold: 'DOWN' },
 };
 const TARGET_HZ = 1e6;

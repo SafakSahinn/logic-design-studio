@@ -1,10 +1,12 @@
 // v5 step 2: the compiled gate island in the kernel (src/kernel/island). Runs an RV32I game with every CPU unit at gate
 // level (V3_GATES=all) twice, the island off and on, with the same scripted joystick: the screen, the PC (OUT) and the
 // halt state must be equal after every step. Prints the island's census and counters and both speeds.
-// usage (by island.mjs): node island.mjs <repo root> <game> [cycles] [step]
+// usage (by island.mjs): node island.mjs <repo root> <game> [cycles] [step]; ISLAND_GPU2D=1: the console with the
+// gate-level 2D GPU (gpu2dConsole.ts) instead, for its sample gpu2d
 import '../fast-diff/det';
 import '../v3-gate-level/swap';
 import { rv32iGame } from '../../src/presets/rv32i/game';
+import { rv32iGateGpu2dConsole } from '../../src/presets/rv32i/gpu2dConsole';
 import { rv32iSample } from '../../src/rv32iProgram/samples';
 import { Machine, compile, repoRoot, screenText } from '../rv32i-games/harness';
 import { KernelEngine } from '../../src/kernel/engine';
@@ -64,7 +66,7 @@ function run(side: Side, n: number): void {
 }
 function machine(island: boolean): Side {
   setKernelIsland(island);
-  const side: Side = { m: new Machine(rv32iGame(), elf), island };
+  const side: Side = { m: new Machine((process.env.ISLAND_GPU2D ? rv32iGateGpu2dConsole() : rv32iGame()), elf), island };
   setKernelIsland(false);
   run(side, 1);
   return side;

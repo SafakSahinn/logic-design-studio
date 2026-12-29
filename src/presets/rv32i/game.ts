@@ -29,8 +29,21 @@ export function rv32iGame(program: readonly number[] = RV32I_DEMO_WORDS, data: r
   return buildRv32iTemplate(program, data, addGameIo, options);
 }
 
-/** The game console's own I/O on the template's sheet (a variant with more parts calls it from its own `extend`) */
-export function addGameIo(s: Sheet, { clk, rst, wdata, sel, mmioRead }: Rv32iTemplateIo): void {
+/** A second writer of the screen (the 2D GPU, gpu2dConsole.ts): its pixel this cycle */
+export interface GamePixelSource {
+  /** It writes a pixel this cycle (never while STALL, the CPU's write, is 1) */
+  we: Pin;
+  x: Pin;
+  y: Pin;
+  colour: Pin;
+}
+
+/**
+ * The game console's own I/O on the template's sheet (a variant with more parts calls it from its own `extend`).
+ * `pixels`, when given, places a second writer of the screen: it gets STALL (the CPU writes the screen this cycle,
+ * which the CPU then has) and gives its pixel, which the screen takes in the other cycles
+ */
+export function addGameIo(s: Sheet, { clk, rst, wdata, sel, mmioRead }: Rv32iTemplateIo, pixels?: (stall: Pin) => GamePixelSource): void {
   const L = RV32I_GAME_LABELS;
   const link = (from: Pin, key: string) => s.link(from, [mmioRead, key]);
 
@@ -68,7 +81,17 @@ export function addGameIo(s: Sheet, { clk, rst, wdata, sel, mmioRead }: Rv32iTem
   const [px, py, pc] = s.slice(wdata, 32, [[0, 4], [8, 12], [16, 19]], 'x / y / colour');
   const clear = sel[RV32I_GAME_MMIO.CLEAR / 4];
   const blank = s.gate('or', [rst, clear], 1, [], 'blank');
-  const we = s.gate('or', [sel[RV32I_GAME_MMIO.VIDEO / 4], blank], 1, [], 'pixel / blank');
+  const cpuWe = s.gate('or', [sel[RV32I_GAME_MMIO.VIDEO / 4], blank], 1, [], 'pixel / blank');
+  let we = cpuWe;
+  let [vx, vy, vc] = [px, py, pc];
+  if (pixels) {
+    const gpu = pixels(cpuWe);
+    s.col(12);
+    we = s.gate('or', [cpuWe, gpu.we], 1, [], 'CPU or GPU pixel');
+    vx = s.mux(cpuWe, 1, [gpu.x, px], 5, 'X: CPU first');
+    vy = s.mux(cpuWe, 1, [gpu.y, py], 5, 'Y: CPU first');
+    vc = s.mux(cpuWe, 1, [gpu.colour, pc], 4, 'colour: CPU first');
+  }
   s.col(13);
   const video = s.add('rgbVideo', {
     label: L.video,
@@ -78,9 +101,9 @@ export function addGameIo(s: Sheet, { clk, rst, wdata, sel, mmioRead }: Rv32iTem
   s.link(blank, [video, 'rst']);
   s.link(clk, [video, 'clk']);
   s.link(we, [video, 'we']);
-  s.link(px, [video, 'x']);
-  s.link(py, [video, 'y']);
-  s.link(pc, [video, 'data']);
+  s.link(vx, [video, 'x']);
+  s.link(vy, [video, 'y']);
+  s.link(vc, [video, 'data']);
 
   // ---- 3D graphics chip ----
   s.col(12);

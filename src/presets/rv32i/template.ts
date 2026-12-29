@@ -250,9 +250,30 @@ export function buildRv32iTemplate(
   s.link(wb, regs.in('WD'));
 
   if (extend) extend(s, { clk, rst, wdata, sel, mmioRead: mmioRead[0] });
+  closeMmioRead(s, mmioRead[0]);
   s.finish();
   const romPortUnits = options.romDataPort ? [romPort.romp] : [];
   return { components: s.comps, wires: s.wires, subcircuits: [...(options.units?.library ?? []).filter((d) => !Object.values(u).includes(d)), ...Object.values(u), ...romPortUnits] };
+}
+
+/**
+ * Every input of the MMIO read multiplexer that nothing drives (a free register, after the variant's `extend` linked
+ * its own) gets one constant 0: a load from a free register reads 0. An open input would read z, and while the address
+ * settles after a clock edge the multiplexer passes through such inputs: the z reached the CPU's load path and stopped a
+ * compiled gate island each time (kernel/island: its 2-state evaluation suspends on an undefined input)
+ */
+export function closeMmioRead(s: Sheet, mmioRead: CircuitComponentInstance): void {
+  const open = Array.from({ length: 1 << RV32I_MMIO_REG_BITS }, (_, k) => k).filter((k) => {
+    const id = s.pin(mmioRead, `in${k}`).id;
+    return !s.wires.some((w) => w.toCompId === mmioRead.id && w.toPinId === id);
+  });
+  if (open.length === 0) return;
+  // (ids of their own, not the sheet's counters: the parts and wires made before keep their ids in every variant)
+  const zero = s.add('constant', { col: 9, id: 'mmio_free', width: 32, label: 'free: 0', state: { constValue: 0 } });
+  for (const k of open) {
+    s.link([zero, 'out'], [mmioRead, `in${k}`]);
+    s.wires[s.wires.length - 1].id = `${zero.id}_in${k}`;
+  }
 }
 
 /** The template's MMIO wiring (the "build it yourself" preset has the same) */

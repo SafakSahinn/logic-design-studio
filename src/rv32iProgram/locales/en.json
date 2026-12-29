@@ -201,6 +201,7 @@
     "tileSpriteMark": "tile & sprite",
     "allChipsMark": "all chips",
     "colorBlocksMark": "Color Blocks",
+    "gpu2dMark": "2D GPU",
     "privMark": "CSR",
     "privUartMark": "CSR + UART",
     "romMark": "ROM data port",
@@ -214,6 +215,7 @@
     "loadedTileSprite": "Loaded the sample \"{{name}}\": it needs the RV32I + Tile & Sprite circuit (Presets, Processor)",
     "loadedAllChips": "Loaded the sample \"{{name}}\": it needs the RV32I Console + All Chips circuit (Presets, Processor)",
     "loadedColorBlocks": "Loaded the sample \"{{name}}\": it needs the Color Blocks circuit (Presets, Processor)",
+    "loadedGpu2d": "Loaded the sample \"{{name}}\": it needs the RV32I Game Console + 2D GPU at Gate Level circuit (Presets, v3 gate level)",
     "loadedPriv": "Loaded the sample \"{{name}}\" and its build target: it needs the RV32I + CSR / Interrupts circuit (Presets, Processor)",
     "loadedPrivUart": "Loaded the sample \"{{name}}\" and its build target: it needs the RV32I + CSR / Interrupts + UART Terminal circuit (Presets, Processor)",
     "loadedRom": "Loaded the sample \"{{name}}\" and its build target: it needs the RV32I + ROM Data Port circuit (Presets, Processor)",
@@ -286,6 +288,10 @@
     "vgaText": {
       "name": "VGA Text",
       "description": "A 20 x 15 text screen on a VGA monitor: a title, a counter, the switches and a menu worked with the buttons"
+    },
+    "gpu2d": {
+      "name": "2D GPU",
+      "description": "Rectangles and lines drawn by a GPU of logic gates, one store each: a starburst, then a sweeping radar line and a bouncing box"
     },
     "tileSprite": {
       "name": "Tile & Sprite",

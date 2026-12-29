@@ -33,7 +33,7 @@ export const RV32I_GATE_DEMO_WORDS: readonly number[] = RV32I_DEMO_WORDS.map((w,
 export const RV32I_GATE_CLOCK_HZ = 2000;
 
 /** The unit ICs at gate level and the library they hold, and the top level's word multiplexers as gate ICs, as the template's options take them */
-const gateUnits = () => ({ units: { defs: rv32iGateUnits(), library: allGateIcs() }, glue: { mux2: mux2x32(), mux4: mux4x32() }, clockHz: RV32I_GATE_CLOCK_HZ });
+export const gateUnits = () => ({ units: { defs: rv32iGateUnits(), library: allGateIcs() }, glue: { mux2: mux2x32(), mux4: mux4x32() }, clockHz: RV32I_GATE_CLOCK_HZ });
 
 /** The template's size and ROM data port options, which the gate-level templates take too */
 export type Rv32iGateTemplateOptions = Pick<Rv32iTemplateOptions, 'romDataPort' | 'romKb'>;

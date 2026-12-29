@@ -201,6 +201,7 @@
     "tileSpriteMark": "karo ve sprite",
     "allChipsMark": "tüm çipler",
     "colorBlocksMark": "Renkli Bloklar",
+    "gpu2dMark": "2B GPU",
     "privMark": "CSR",
     "privUartMark": "CSR + UART",
     "romMark": "ROM veri kapısı",
@@ -214,6 +215,7 @@
     "loadedTileSprite": "\"{{name}}\" örneği yüklendi: RV32I + Karo ve Sprite devresini ister (Hazır Devreler, İşlemci)",
     "loadedAllChips": "\"{{name}}\" örneği yüklendi: RV32I Konsol + Tüm Çipler devresini ister (Hazır Devreler, İşlemci)",
     "loadedColorBlocks": "\"{{name}}\" örneği yüklendi: Renkli Bloklar devresini ister (Hazır Devreler, İşlemci)",
+    "loadedGpu2d": "\"{{name}}\" örneği yüklendi: Kapı Düzeyinde RV32I Oyun Konsolu + 2B GPU devresini ister (Hazır Devreler, v3 kapı düzeyi)",
     "loadedPriv": "\"{{name}}\" örneği derleme hedefiyle birlikte yüklendi: RV32I + CSR / Kesmeler devresini ister (Hazır Devreler, İşlemci)",
     "loadedPrivUart": "\"{{name}}\" örneği derleme hedefiyle birlikte yüklendi: RV32I + CSR / Kesmeler + UART Terminal devresini ister (Hazır Devreler, İşlemci)",
     "loadedRom": "\"{{name}}\" örneği derleme hedefiyle birlikte yüklendi: RV32I + ROM Veri Kapısı devresini ister (Hazır Devreler, İşlemci)",
@@ -286,6 +288,10 @@
     "vgaText": {
       "name": "VGA Metin",
       "description": "VGA monitörde 20 x 15 metin ekranı: başlık, sayaç, anahtarlar ve düğmelerle kullanılan bir menü"
+    },
+    "gpu2d": {
+      "name": "2B GPU",
+      "description": "Mantık kapılarından bir GPU'nun her biri tek yazmayla çizdiği dikdörtgenler ve çizgiler: bir ışın demeti, ardından dönen bir radar çizgisi ve seken bir kutu"
     },
     "tileSprite": {
       "name": "Karo ve Sprite",

@@ -25,7 +25,7 @@ import { rv32iUnits } from './units';
 import { rv32iPrivUnits } from './privUnits';
 import { rv32iExpansion } from './expansion';
 import { addDualPortImem, rv32iRomPortUnits, RV32I_ROM_PORT_LABELS, type Rv32iRomPortUnits } from './romPort';
-import { memPagesOf, rv32iMmio, type Rv32iTemplate, type Rv32iTemplateIo } from './template';
+import { closeMmioRead, memPagesOf, rv32iMmio, type Rv32iTemplate, type Rv32iTemplateIo } from './template';
 import { rv32iRomAddrBits, RV32I_LABELS, type Rv32iRomKb, RV32I_MEM_ADDR_BITS, RV32I_MMIO, RV32I_TIMER_MMIO } from './memoryMap';
 import { RV32I_PRIV_DEMO_WORDS } from './privDemo';
 
@@ -295,6 +295,7 @@ export function buildRv32iPrivTemplate(
   s.link(wordMux(pdec.out('CSR'), 1, [wb, csr.out('RDATA')], 'write back / CSR', 'wbcsr'), regs.in('WD'));
 
   if (extend) extend(s, { clk, rst, wdata, sel, mmioRead: mmioRead[0] as CircuitComponentInstance });
+  closeMmioRead(s, mmioRead[0] as CircuitComponentInstance);
   s.finish();
   const used = [u.dec, u.imm, u.regs, u.alu, u.bru, u.lsu, u.bus, p.pdec, p.trap, p.csr, p.ppcu, p.timer];
   return { components: s.comps, wires: s.wires, subcircuits: [...(options.units?.library ?? []).filter((d) => !used.includes(d)), ...used, ...(af ? Object.values(rp) : [])] };

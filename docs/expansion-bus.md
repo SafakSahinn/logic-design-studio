@@ -28,8 +28,10 @@ Address bits 27:13 are not decoded, so the window repeats there. Use the address
 The built-in registers are 32 words, `0xF000_0000` + 4 n for n = 0 to 31 (`+0x00` to `+0x7C`): BUS's `MMIOREG` output
 is address bits 6:2, a 5-to-32 decoder (`MMIO write`) gives each register its write strobe and a 32-input multiplexer
 (`MMIO read`) its load. The template uses registers 0 to 4 and the game console 5 to 7; 8 to 31 are free for a
-register of your own on the top sheet (wire it to output n of `MMIO write` and input n of `MMIO read`). The
-built-in registers repeat every 128 bytes up to `0xF000_0FFF`.
+register of your own on the top sheet (wire it to output n of `MMIO write` and input n of `MMIO read`). Every input
+of `MMIO read` that nothing else drives is wired to one constant 0 (`free: 0`), so a load from a free register reads
+0: delete that wire from input n before you wire your register to it. The built-in registers repeat every 128 bytes
+up to `0xF000_0FFF`.
 
 ## 2. The decoder on the circuit
 

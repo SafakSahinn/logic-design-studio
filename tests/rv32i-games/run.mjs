@@ -27,6 +27,9 @@ all.push('colorBlocksImage');
 // the v3 gate-level game console (gateGame.ts)
 all.unshift('gateSnake');
 all.push('gateGameImage');
+// the v5 gate-level 2D GPU (gpu2d.ts)
+all.unshift('gpu2dSample', 'gpu2dDraw');
+all.push('gpu2dImage');
 // the Mini RTOS sample (lds_task.h) on the UART preset (miniRtos.ts)
 all.push('miniRtos');
 // the Preemptive RTOS and FreeRTOS samples on the privileged UART preset (preemptiveRtos.ts)

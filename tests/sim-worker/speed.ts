@@ -2,10 +2,11 @@
 // RV32I game at 1 MHz, the page acking each snapshot at once, and where the worker's time goes: the kernel's ticks
 // and runs, the hand-out of the parts and the delta of a snapshot, and the structured clone postMessage makes of it.
 // usage (by speed.mjs): node speed.mjs <repo root> <game> [seconds]; V3_GATES=alu,regs: the CPU's units at gate level
-// (tests/v3-gate-level/swap.ts)
+// (tests/v3-gate-level/swap.ts); SPEED_GPU2D=1: the console with the gate-level 2D GPU (run its sample, gpu2d)
 import "../fast-diff/det";
 import "../v3-gate-level/swap";
 import { rv32iGame } from "../../src/presets/rv32i/game";
+import { rv32iGateGpu2dConsole } from "../../src/presets/rv32i/gpu2dConsole";
 import { rv32iSample } from "../../src/rv32iProgram/samples";
 import { getPart } from "../../src/parts";
 import { getAllSubcircuits } from "../../src/utils/subcircuitManager";
@@ -49,7 +50,8 @@ if (process.env.SPEED_ISLAND_WASM) {
     return p;
   });
 }
-const m = new Machine(rv32iGame(), elf);
+// SPEED_GPU2D=1: the gate-level console with the gate-level 2D GPU (gpu2dConsole.ts; its units are at gate level already)
+const m = new Machine(process.env.SPEED_GPU2D ? rv32iGateGpu2dConsole() : rv32iGame(), elf);
 const start = { components: m.sync(), wires: m.wires };
 const tickIds = start.components
   .filter((c) => getPart(c.type)?.tick)

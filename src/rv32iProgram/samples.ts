@@ -1,6 +1,7 @@
 // The sample programs of the C / C++ program window (v2.0 step D): small ones for the RV32I template, games for the
 // RV32I Game Console (Bricks in C++), two programs of the 3D graphics chip, one of the expansion bus example and one
 // for each built-in chip attached through the expansion bus (UART, VGA text, tile and sprite) and one for all three,
+// one for the gate-level 2D GPU,
 // a cooperative mini RTOS on the UART, for the privileged template a timer interrupt and the traps, and for it with
 // the UART a preemptive scheduler and FreeRTOS, and for the template with the ROM data port constant tables in the
 // ROM. A sample replaces the program's files
@@ -24,6 +25,7 @@ import { VGA_TEXT_C } from './samples/vgaText';
 import { TILE_SPRITE_C } from './samples/tileSprite';
 import { ALL_CHIPS_C } from './samples/allChips';
 import { COLOR_BLOCKS_C } from './samples/colorBlocks';
+import { GPU2D_C } from './samples/gpu2d';
 import { BRICK6_C } from './samples/brick';
 import { BRICK_H } from './samples/brickHeader';
 import { BRICK1_C, BRICK2_C, BRICK3_C, BRICK4_C, BRICK5_C } from './samples/brickSteps';
@@ -40,6 +42,7 @@ export type Rv32iSamplePreset =
   | 'rv32i_tilesprite'
   | 'rv32i_all_chips'
   | 'rv32i_color_blocks'
+  | 'rv32i_gate_gpu2d'
   | 'rv32i_priv'
   | 'rv32i_priv_uart'
   | 'rv32i_rom'
@@ -86,6 +89,7 @@ export function samplePresetKeys(s: Rv32iSample): { loaded: string; mark: string
   if (s.preset === 'rv32i_tilesprite') return { loaded: 'samples.loadedTileSprite', mark: 'samples.tileSpriteMark' };
   if (s.preset === 'rv32i_all_chips') return { loaded: 'samples.loadedAllChips', mark: 'samples.allChipsMark' };
   if (s.preset === 'rv32i_color_blocks') return { loaded: 'samples.loadedColorBlocks', mark: 'samples.colorBlocksMark' };
+  if (s.preset === 'rv32i_gate_gpu2d') return { loaded: 'samples.loadedGpu2d', mark: 'samples.gpu2dMark' };
   if (s.preset === 'rv32i_priv') return { loaded: 'samples.loadedPriv', mark: 'samples.privMark' };
   if (s.preset === 'rv32i_priv_uart') return { loaded: 'samples.loadedPrivUart', mark: 'samples.privUartMark' };
   if (s.preset === 'rv32i_rom') return { loaded: 'samples.loadedRom', mark: 'samples.romMark' };
@@ -125,6 +129,8 @@ export const RV32I_SAMPLES: readonly Rv32iSample[] = [
   sample('allChips', 'rv32i_all_chips', ALL_CHIPS_C),
   // A colour falling-blocks game on the tile and sprite chip, for its own preset
   sample('colorBlocks', 'rv32i_color_blocks', COLOR_BLOCKS_C),
+  // v5: the gate-level 2D GPU on the gate-level game console, for its own preset
+  sample('gpu2d', 'rv32i_gate_gpu2d', GPU2D_C),
   // The Brick Game build: a program for each step's preset, with the device's header
   ...[BRICK1_C, BRICK2_C, BRICK3_C, BRICK4_C, BRICK5_C, BRICK6_C].map((text, i) => brickSample(i + 1, text)),
 ];

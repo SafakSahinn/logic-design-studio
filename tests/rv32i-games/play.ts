@@ -29,6 +29,7 @@ import { brick, brickImages, brickPace, brickSteps } from './brick';
 import { periphAllChips, periphImages, periphTiles, periphUart, periphVga } from './periph';
 import { colorBlocks, colorBlocksImage } from './colorBlocks';
 import { gateGameImage, gateSnake } from './gateGame';
+import { gpu2dDraw, gpu2dImage, gpu2dSample } from './gpu2d';
 import { miniRtos } from './miniRtos';
 import { freertos, preemptiveRtos } from './preemptiveRtos';
 import { rv32iUartConsole } from '../../src/presets/rv32i/uartConsole';
@@ -924,6 +925,8 @@ async function layout() {
     check(!!g && g.type === c.type && g.label === c.label, `game: the template's ${c.id} (${c.label}) is not the same there`);
   }
   for (const w of tpl.wires) {
+    // (the constant 0 on the free inputs of MMIO read: the game's own registers take some of them)
+    if (/_mmio_free_in\d+$/.test(w.id) && game.wires.some((x) => x.toCompId === w.toCompId && x.toPinId === w.toPinId && !/_mmio_free_in\d+$/.test(x.id))) continue;
     const g = game.wires.find((x) => x.id === w.id);
     check(!!g && JSON.stringify(g) === JSON.stringify(w), `game: the template's wire ${w.id} is not the same there`);
   }
@@ -963,6 +966,10 @@ jobs.colorBlocksImage = () => colorBlocksImage(brickContext);
 // the v3 gate-level game console (gateGame.ts)
 jobs.gateGameImage = () => gateGameImage(brickContext);
 jobs.gateSnake = () => gateSnake(brickContext);
+// the v5 gate-level 2D GPU on the gate-level game console (gpu2d.ts)
+jobs.gpu2dDraw = () => gpu2dDraw(brickContext);
+jobs.gpu2dSample = () => gpu2dSample(brickContext);
+jobs.gpu2dImage = () => gpu2dImage(brickContext);
 // the Mini RTOS sample on the UART preset (miniRtos.ts)
 jobs.miniRtos = () => miniRtos(brickContext);
 // the Preemptive RTOS and FreeRTOS samples on the privileged UART preset (preemptiveRtos.ts)

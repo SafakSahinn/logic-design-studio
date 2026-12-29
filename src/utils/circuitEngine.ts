@@ -75,6 +75,7 @@ import { rv32iBrick } from '../presets/rv32i/brick';
 import { BRICK_IMAGES } from '../presets/rv32i/brickImages';
 import { rv32iColorBlocks } from '../presets/rv32i/colorBlocks';
 import { gateAluBench, gateLibraryCatalog, RV32I_GATE_GAME_PRESET_ID, RV32I_GATE_TEMPLATE_PRESET_ID, rv32iGateGamePreset, rv32iGateTemplate } from '../presets/rv32i/gateTemplate';
+import { RV32I_GATE_GPU2D_PRESET_ID, rv32iGateGpu2dPreset } from '../presets/rv32i/gpu2dConsole';
 import { RV32I_GATE_PRIV_PRESET_ID, RV32I_GATE_PRIV_UART_PRESET_ID, rv32iGatePrivTemplate, rv32iGatePrivUartConsole } from '../presets/rv32i/gatePrivTemplate';
 import { COLOR_BLOCKS_PRESET_ID } from '../presets/rv32i/memoryMap';
 import { COLOR_BLOCKS_IMAGE } from '../presets/rv32i/colorBlocksImage';
@@ -3819,6 +3820,8 @@ export const rawCircuitPresets = (): RawPreset[] => [
   // library
   { id: RV32I_GATE_TEMPLATE_PRESET_ID, category: 'gate_level', timing: 'fast', ...rv32iGateTemplate() },
   { id: RV32I_GATE_GAME_PRESET_ID, category: 'gate_level', timing: 'fast', ...rv32iGateGamePreset() },
+  // v5 GPU stage 1: the gate-level game console with the gate-level 2D GPU on its expansion bus, running its sample
+  { id: RV32I_GATE_GPU2D_PRESET_ID, category: 'gate_level', timing: 'fast', ...rv32iGateGpu2dPreset() },
   // v4 preview: the privileged variant (CSRs, traps, interrupts, the timer) with every unit IC at gate level, alone with
   // its demo and with the UART Terminal running the serial sample
   { id: RV32I_GATE_PRIV_PRESET_ID, category: 'gate_level', timing: 'fast', ...rv32iGatePrivTemplate() },
