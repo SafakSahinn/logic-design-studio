@@ -1,6 +1,6 @@
 # 6. sürüm: Verilog / VHDL'den kapı devresi (özet)
 
-Durum: M1 - M5 uygulandı (`src/gatesynth`, `src/presets/rv32i/hdlCore.ts`, 2026-12-29), M6 - M7 açık. Ayrıntılar İngilizce belgede:
+Durum: M1 - M6 uygulandı (`src/gatesynth`, `src/presets/rv32i/hdlCore.ts`, `src/hdlGates`, 2026-12-29), M7 açık. Ayrıntılar İngilizce belgede:
 [v6-hdl-to-gates.md](v6-hdl-to-gates.md).
 
 - **Ne:** Öğrenci tasarımını Verilog'la (ya da VHDL'le) yazar, tek düğmeye basar ve elle kurulmuş kapı düzeyi bir
@@ -95,5 +95,10 @@ Saat hızı hedef aralıktadır, ama komut başına çok çevrim yüzünden komu
 - M3: bellekler.
 - M4: bölme ve yerleştirme (en büyük ve en riskli adım). Bitti.
 - M5: SERV ve PicoRV32 konsolda. Bitti.
-- M6: arayüz ve yeniden üretme.
+- M6: arayüz ve yeniden üretme. Bitti: Verilog / VHDL Entity parçalarında "Kapılara genişlet…" satırı, Dosya ->
+  "HDL'yi kapı olarak içe aktar…", aşama ve süre gösteren pencere, özet, ayrı worker'da IC kurulumu, iptal. Üretilen
+  IC kimlikleri kaynağa (parça ya da dosya) bağlıdır; aynı kaynaktan yeniden üretmek elle düzenlenmemiş IC'leri sessizce
+  yeniler, düzenlenmişler için "üzerine yaz / yeni adlı kopyalarını sakla / iptal" sorulur. Yerleşim: parçanın yerine
+  (kablolar aynı adlı pinlere taşınır), yanına (aynı girişlere bağlı, canlı karşılaştırma) ya da içe aktarmada boş bir
+  yere; ONE / ZERO sabitleri ve veri portları kendiliğinden bağlanır. Test: `npm run test:v6-ui`.
 - M7: belgeler, örnekler ve 6.0.0 sürümü.

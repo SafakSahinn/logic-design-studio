@@ -1,0 +1,96 @@
+{
+  "title": {
+    "part": "Kapılara genişlet: {{name}}",
+    "file": "HDL'yi kapı olarak içe aktar"
+  },
+  "intro": {
+    "part": "Parçanın {{language}} metnini kapılardan, flip-floplardan ve kütüphane IC'lerinden oluşan, sayfa başına en çok 70 parçalık iç içe IC'lere yerleştirilmiş bir devreye dönüştürür. Üretilen her IC açılıp düzenlenebilir.",
+    "file": "Bir Verilog ya da VHDL tasarımını kapılardan, flip-floplardan ve kütüphane IC'lerinden oluşan, sayfa başına en çok 70 parçalık iç içe IC'lere yerleştirilmiş bir devreye dönüştürür ve en üst IC'sini bu sayfaya koyar."
+  },
+  "files": "Dosyalar",
+  "chooseFiles": "Dosya seç…",
+  "chooseFilesTitle": "Bir tasarımın bir ya da daha çok .v / .sv / .vhd dosyası (tek metin olarak okunur)",
+  "noFiles": "Dosya seçilmedi.",
+  "readFailed": "Dosya okunamadı.",
+  "language": "Dil",
+  "languages": {
+    "verilog": "Verilog",
+    "vhdl": "VHDL"
+  },
+  "settings": {
+    "verilog": "Parametreler",
+    "vhdl": "Genericler"
+  },
+  "settingsPlaceholder": "örn. W=8, N=2 (boş = metindeki varsayılanlar)",
+  "settingsNone": "yok",
+  "settingsInvalid": "{{settings}}: {{message}}",
+  "placement": "Yerleşim",
+  "placements": {
+    "replace": "Parçanın yerine üretilen IC'yi koy",
+    "beside": "IC'yi parçanın yanına, aynı girişlere bağlı koy (ikisini canlı karşılaştır)"
+  },
+  "generate": "Üret",
+  "regenerate": "Yeniden üret",
+  "cancel": "İptal",
+  "close": "Kapat",
+  "phase": {
+    "tool": "Sentez araçları hazırlanıyor…",
+    "synth": "Kapılara sentezleniyor…",
+    "build": "IC'ler kuruluyor ve sayfalar yerleştiriliyor…",
+    "synthFlipFlops": "Bellekler flip-flop olarak yeniden sentezleniyor…",
+    "buildFlipFlops": "Bellekler flip-flop olarak IC'ler yeniden kuruluyor…"
+  },
+  "elapsed": "{{seconds}} sn",
+  "downloadDeclined": "Sentez için Yosys gerekiyor (bir kerelik yaklaşık {{size}} MB indirme).",
+  "toolMissing": "{{message}}",
+  "synthFailed": "Sentez başarısız oldu ({{count}} hata).",
+  "failed": "Devre üretilemedi: {{message}}",
+  "summary": {
+    "title": "Üretildi: {{top}}",
+    "parts": "Kapılar",
+    "partsValue": "{{gates}} kapı, {{nots}} DEĞİL, {{muxes}} MUX2",
+    "flipFlops": "Flip-floplar",
+    "memories": "Bellekler",
+    "ics": "IC'ler",
+    "icsValue": "{{levels}} düzeyde {{ics}} IC, sayfa başına en çok {{maxParts}} parça",
+    "depth": "Mantık düzeyi",
+    "time": "Süre",
+    "timeValue": "{{seconds}} sn",
+    "undefinedBits": "Yosys'in tanımsız bıraktığı {{count}} sabit bit 0 olarak kuruldu.",
+    "warnings": "Uyarılar ({{count}})",
+    "moreWarnings": "… ve {{count}} uyarı daha"
+  },
+  "notes": {
+    "memoryFlipFlops": "{{memory}} belleği hiçbir kütüphane RAM'ine ya da ROM'una uymuyor ({{why}}): bütün bellekler flip-flop ve çoklayıcılarla kuruldu."
+  },
+  "edited": {
+    "title": "Üretilen {{count}} IC elle düzenlenmiş",
+    "text": "Yeniden üretmek şu IC'lerin yerine yenilerini koyar:",
+    "overwrite": "Üzerine yaz",
+    "keepCopies": "Yeni adlı kopyalarını sakla",
+    "cancel": "İptal",
+    "notOurs": "(bu HDL'den üretilmedi)"
+  },
+  "place": "Devreye koy",
+  "copyName": "{{name}} (düzenlenmiş)",
+  "placed": "{{name}}: {{ics}} IC devreye kondu",
+  "placedCopies": "{{name}}: {{ics}} IC devreye kondu; düzenlenmiş {{copies}} IC kopya olarak saklandı",
+  "expandRow": {
+    "button": "Kapılara genişlet…",
+    "title": "Tasarımın kapı devresini üret (v6): kapılardan, flip-floplardan ve kütüphane parçalarından IC'ler"
+  },
+  "errors": {
+    "memoryShape": "{{memory}} belleği kurulamıyor ({{why}})",
+    "combinationalLoop": "{{net}} üzerinden bir birleşik döngü geçiyor",
+    "clockAsReset": "{{signal}} hem saat hem eşzamansız sıfırlama",
+    "fallingEdgeClock": "{{register}}, {{signal}} sinyalinin düşen kenarıyla saatleniyor; yükselen kenarı (posedge) kullanın",
+    "activeLowReset": "{{register}}, {{signal}} üzerinde etkin-düşük bir eşzamansız {{role}} kullanıyor; etkin-yüksek olanını kullanın",
+    "controlInBus": "{{register}} yazmacının {{role}} girişi bir veri yolu portunun biti; ona kendine ait 1 bitlik bir giriş portu verin",
+    "clockFromLogic": "{{register}} yazmacının saati mantıkla ya da bir flip-flopla üretiliyor (kapılı ya da bölünmüş saat); her yazmacı tek bir giriş portundan saatleyin ve saat etkinleştirme kullanın",
+    "resetFromLogic": "{{register}} yazmacının eşzamansız {{role}} girişi mantıkla üretiliyor; bir giriş portundan alın ya da eşzamanlı yapın",
+    "clockAsData": "{{signal}} saati veri olarak da okunuyor; saati yalnız yazmaçlar kullanabilir",
+    "latch": "{{signal}} üzerinde bir mandal (latch) çıkarılıyor: birleşik bir always bloğu onu bazı yollarda atamasız bırakıyor (else'siz if, default'suz case)",
+    "setAndReset": "{{signal}} hem eşzamansız kurma hem sıfırlama (ya da eşzamansız yükleme) içeriyor; birini bırakın",
+    "sheetTooBig": "{{ic}}, en çok 70 parçalık sayfalara bölünemiyor"
+  }
+}

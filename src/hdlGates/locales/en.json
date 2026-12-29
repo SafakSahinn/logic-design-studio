@@ -1,0 +1,96 @@
+{
+  "title": {
+    "part": "Expand to gates: {{name}}",
+    "file": "Import HDL as gates"
+  },
+  "intro": {
+    "part": "Turns the part's {{language}} into a circuit of gates, flip-flops and library ICs, nested in ICs of at most 70 parts a sheet. Every generated IC can be opened and edited.",
+    "file": "Turns a Verilog or VHDL design into a circuit of gates, flip-flops and library ICs, nested in ICs of at most 70 parts a sheet, and puts its top IC on this sheet."
+  },
+  "files": "Files",
+  "chooseFiles": "Choose files…",
+  "chooseFilesTitle": "One or more .v / .sv / .vhd files of one design (they are read as one text)",
+  "noFiles": "No file chosen.",
+  "readFailed": "The file could not be read.",
+  "language": "Language",
+  "languages": {
+    "verilog": "Verilog",
+    "vhdl": "VHDL"
+  },
+  "settings": {
+    "verilog": "Parameters",
+    "vhdl": "Generics"
+  },
+  "settingsPlaceholder": "e.g. W=8, N=2 (empty = the defaults in the text)",
+  "settingsNone": "none",
+  "settingsInvalid": "{{settings}}: {{message}}",
+  "placement": "Placement",
+  "placements": {
+    "replace": "Replace the part with the generated IC",
+    "beside": "Place the IC beside the part, on the same inputs (compare both live)"
+  },
+  "generate": "Generate",
+  "regenerate": "Generate again",
+  "cancel": "Cancel",
+  "close": "Close",
+  "phase": {
+    "tool": "Preparing the synthesis tools…",
+    "synth": "Synthesizing to gates…",
+    "build": "Building the ICs and laying out the sheets…",
+    "synthFlipFlops": "Synthesizing again, the memories as flip-flops…",
+    "buildFlipFlops": "Building the ICs again, the memories as flip-flops…"
+  },
+  "elapsed": "{{seconds}} s",
+  "downloadDeclined": "Synthesis needs Yosys (a one-time download of about {{size}} MB).",
+  "toolMissing": "{{message}}",
+  "synthFailed": "The synthesis failed ({{count}} errors).",
+  "failed": "The circuit could not be generated: {{message}}",
+  "summary": {
+    "title": "Generated: {{top}}",
+    "parts": "Gates",
+    "partsValue": "{{gates}} gates, {{nots}} NOT, {{muxes}} MUX2",
+    "flipFlops": "Flip-flops",
+    "memories": "Memories",
+    "ics": "ICs",
+    "icsValue": "{{ics}} in {{levels}} levels, at most {{maxParts}} parts a sheet",
+    "depth": "Logic levels",
+    "time": "Time",
+    "timeValue": "{{seconds}} s",
+    "undefinedBits": "{{count}} constant bits Yosys left undefined are built as 0.",
+    "warnings": "Warnings ({{count}})",
+    "moreWarnings": "… and {{count}} more"
+  },
+  "notes": {
+    "memoryFlipFlops": "The memory {{memory}} fits no library RAM or ROM ({{why}}): every memory is built as flip-flops and multiplexers."
+  },
+  "edited": {
+    "title": "{{count}} generated ICs were edited by hand",
+    "text": "Generating again replaces these ICs:",
+    "overwrite": "Overwrite them",
+    "keepCopies": "Keep them as renamed copies",
+    "cancel": "Cancel",
+    "notOurs": "(not generated from this HDL)"
+  },
+  "place": "Put in the circuit",
+  "copyName": "{{name}} (edited)",
+  "placed": "{{name}}: {{ics}} ICs put in the circuit",
+  "placedCopies": "{{name}}: {{ics}} ICs put in the circuit; {{copies}} edited ICs kept as copies",
+  "expandRow": {
+    "button": "Expand to gates…",
+    "title": "Generate a gate circuit of the design (v6): ICs of gates, flip-flops and library parts"
+  },
+  "errors": {
+    "memoryShape": "the memory {{memory}} cannot be built ({{why}})",
+    "combinationalLoop": "a combinational loop runs through {{net}}",
+    "clockAsReset": "{{signal}} is both a clock and an asynchronous reset",
+    "fallingEdgeClock": "{{register}} is clocked on the falling edge of {{signal}}; use the rising edge (posedge)",
+    "activeLowReset": "{{register}} has an active-low asynchronous {{role}} on {{signal}}; use an active-high one",
+    "controlInBus": "the {{role}} of {{register}} is a bit of a bus port; give it a 1-bit input port of its own",
+    "clockFromLogic": "the clock of {{register}} is made by logic or a flip-flop (a gated or divided clock); clock every register from one input port and use a clock enable",
+    "resetFromLogic": "the asynchronous {{role}} of {{register}} is made by logic; take it from an input port, or make it synchronous",
+    "clockAsData": "the clock {{signal}} is also read as data; only registers may use the clock",
+    "latch": "a latch is inferred on {{signal}}: a combinational always block leaves it unassigned on some path (an if without else, a case without default)",
+    "setAndReset": "{{signal}} has both an asynchronous set and reset (or an asynchronous load); keep one of them",
+    "sheetTooBig": "{{ic}} cannot be cut into sheets of at most 70 parts"
+  }
+}

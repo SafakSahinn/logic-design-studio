@@ -198,6 +198,7 @@
     "openProject": "Open Project...",
     "saveProject": "Save Project",
     "presets": "Circuit Templates...",
+    "importHdlGates": "Import HDL as Gates...",
     "saveImage": "Save as Image",
     "saveVector": "Save as Vector",
     "edit": "Edit",

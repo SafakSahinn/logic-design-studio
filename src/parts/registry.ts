@@ -319,6 +319,16 @@ export interface PartEditorProps {
   notify(text: string): void;
   /** Opens the part's own window (PartDefinition.dialog); set only in the row that window applies through */
   openDialog?(): void;
+  /** Opens the v6 "Expand to gates" window for the part's HDL (set by the canvas, src/hdlGates; unset = not offered) */
+  expandToGates?(request: HdlGatesRequest): void;
+}
+
+/** An HDL part's design as the "Expand to gates" window takes it (PartEditorProps.expandToGates) */
+export interface HdlGatesRequest {
+  language: 'verilog' | 'vhdl';
+  source: string;
+  /** The parameters (Verilog) or generics (VHDL) as written, e.g. "W=8, N=2" */
+  settings: string;
 }
 
 /** What a part's own window gets (PartDefinition.dialog): apply() goes through the window's attribute row */

@@ -2,7 +2,7 @@
 
 [Türkçe özet](v6-hdl-to-gates.tr.md)
 
-Status: milestones M1 - M5 implemented (`src/gatesynth`, `src/presets/rv32i/hdlCore.ts`, 2026-12-29); M6 - M7 open. This document fixes the pipeline,
+Status: milestones M1 - M6 implemented (`src/gatesynth`, `src/presets/rv32i/hdlCore.ts`, `src/hdlGates`, 2026-12-29); M7 open. This document fixes the pipeline,
 the rules the generated circuits keep, the partitioning and layout, the editing model and the milestones of version 6.
 
 ## 1. Goal and scope
@@ -240,6 +240,38 @@ whose word comes from several buses).
   by hand, a dialog lists them and offers: overwrite them, keep the edited ones as renamed copies and generate fresh
   ones, or cancel. Nothing edited is lost without a choice.
 
+How M6 does it (`src/hdlGates`, test `npm run test:v6-ui`):
+
+- **Entry points.** The Verilog and VHDL Entity parts have a "Gates" row with an "Expand to gates…" button
+  (`src/parts/shared/gatesRow.tsx`); it asks the canvas through `PartEditorProps.expandToGates`, so the parts import
+  nothing of the generator. File -> Import HDL as gates… opens the same window on one or more `.v` / `.sv` / `.vhd`
+  files, read as one text, with a parameters / generics field.
+- **The run.** The synthesis goes through the tool runner as the parts' own synthesis does (yosys native, or its
+  WebAssembly build after the download question; ghdl for VHDL). The IC build runs in a worker of its own
+  (`worker.ts`, `client.ts`) through `hdlToGatesWith` (`src/gatesynth/pipeline.ts`, the pipeline with the builder passed
+  in; `hdlToGates` is it with the builder in place). Cancel aborts the synthesis and terminates the worker. A worker
+  that does not start (Vite's dev server puts React Refresh, which needs `window`, into a worker that imports `.tsx`
+  parts) makes the builds run on the page; the production build runs them in the worker. The window shows the phase
+  and the time, then the summary: gates, flip-flops, memories, ICs and levels, the fullest sheet, logic levels, the
+  time, undefined constant bits, the memory note and the synthesis warnings. Generator errors are translated by their
+  code (`errors.*` of the `hdlGates` dictionary).
+- **Ids and origin.** A generation's ids start with `gs_<top>_<6 characters of the source's fingerprint>`, the source
+  being `part:<component id>` or `file:<file names>`: the same part or file regenerates the same ids, another source
+  never touches them. `contentHash` covers the IC's name, ports, parts (id, type, label, place, rotation, pins, constant
+  values, nested IC ids, ROM words) and wires; simulation state is left out, so running an IC does not make it edited.
+  The shared MUX2 cell carries no origin and is only added when the library lacks it.
+- **Regeneration.** ICs whose content still matches their `contentHash` are replaced without a question. The others
+  (edited, or holding that id without coming from this source) are listed; "Keep them as renamed copies" saves each
+  as `<id>_edited` named "<name> (edited)", without origin, and puts the fresh ones under the old ids, which every
+  existing instance then shows. ICs a regeneration no longer makes stay in the library.
+- **Placement** (`placement.ts`). Replace: the top IC takes the part's place and each wire on a part pin moves to the IC
+  pin of the same name and direction. Beside: the IC goes right of the part, each of its inputs wired pin to pin to the
+  part's input of the same name, so both run on the same signals. Import: on a free spot. A constant 1 / 0 drives ONE /
+  ZERO, and each data port is wired pin to pin to its design port on the IC (nets are made of pin ids). One undo step.
+- **Checked** in the desktop app over CDP: a counter part expanded beside and then in place, an edited IC kept as a
+  copy, a file import with ONE and a data port, a 24-bit multiplier (36 ICs, 3 levels, 1.1 s) imported in the
+  production build with the build in the worker.
+
 ## 10. Verification
 
 - **Per design (`test:v6`)**: the netlist IR simulation (`src/netlist`) and the generated circuit on the kernel, fed
@@ -311,10 +343,10 @@ slower in instructions than the hand-built single-cycle core. Generation: SERV 1
 | M3 | Memories: RAM / dual-port RAM / ROM mapping, register file split | a register file and a ROM-based design pass |
 | M4 | Partitioner and layout: hierarchy, register grouping, cones, FM bisection, upper levels, barycentre ordering, layout guard | SERV generates within the rules, every sheet <= 70 parts |
 | M5 | Whole CPU: SERV then PicoRV32 in the RV32I console (bus adapter samples), lockstep tests, speed measured | both run the test programs, lockstep equal |
-| M6 | UI: "Expand to gates", import command, progress and summary, regenerate with the edited-IC dialog, beside-HDL compare | user flow works in the app |
+| M6 | UI: "Expand to gates", import command, progress and summary, regenerate with the edited-IC dialog, beside-HDL compare | user flow works in the app (done) |
 | M7 | Docs (en + tr), samples ("SERV from Verilog", "PicoRV32 from Verilog"), release 6.0.0 | |
 
-M1 - M3 are small (days each); M4 is the largest and the riskiest; M5 depends on M4. M1 - M5 are done (2026-12-29).
+M1 - M3 are small (days each); M4 is the largest and the riskiest; M5 depends on M4. M1 - M6 are done (2026-12-29).
 
 ## 13. Risks and open points
 

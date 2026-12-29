@@ -17,8 +17,15 @@ import tr from './locales/tr.json';
 import { errorText, t } from './text';
 import { applyEditorCommand, defaultPins, netlistEntry, newPartState, partState, setParameters, synthStatus, type VerilogPartState } from './model';
 import { EDGE_ALL_LEVEL } from '../shared/edgeRoles';
+import { gatesRow } from '../shared/gatesRow';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
+
+/** "Expand to gates…" (v6): the part's text and its parameters as written */
+const GatesRow = gatesRow(partNamespace(PART_ID), (comp) => {
+  const s = partState(comp);
+  return { language: 'verilog', source: s.verilog, settings: s.parameters };
+});
 
 /** The netlist row: what simulates now */
 function statusText(comp: CircuitComponentInstance): string {
@@ -62,6 +69,13 @@ registerPart({
       maxLength: 400,
       get: (comp) => partState(comp).parameters,
       set: (comp, value) => setParameters(comp, value),
+    },
+    {
+      key: 'gates',
+      kind: 'editor',
+      singleOnly: true,
+      editor: GatesRow,
+      get: () => '',
     },
     {
       key: 'status',

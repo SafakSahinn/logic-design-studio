@@ -13,6 +13,10 @@
       "label": "Generics",
       "title": "Values for the entity's generics, e.g. W=8, N=2 (integers, true/false or enumeration names); empty = the defaults in the text"
     },
+    "gates": {
+      "label": "Gates",
+      "title": "Turn the design into a circuit of gates, flip-flops and library ICs (v6)"
+    },
     "status": {
       "label": "Netlist",
       "title": "What simulates: the netlist of the last synthesis"
@@ -78,5 +82,9 @@
     "portMissing": "the netlist has no port {{port}}",
     "portWidth": "port {{port}} is {{width}} bits in the netlist, {{declared}} declared",
     "verilogHeader": "cannot read the port {{port}} written by GHDL"
+  },
+  "gates": {
+    "button": "Expand to gates…",
+    "title": "Generate the gate circuit of the design: ICs of at most 70 parts a sheet, each openable down to gates"
   }
 }

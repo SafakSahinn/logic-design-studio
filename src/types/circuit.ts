@@ -478,6 +478,24 @@ export interface CustomSubcircuit {
   createdAt: number;
   /** How the IC body is drawn (the circuit appearance); unset = our own chip look */
   appearance?: SubcircuitAppearance;
+  /** Set on an IC generated from HDL (v6 "Expand to gates"): what it came from, for regeneration */
+  origin?: SubcircuitOrigin;
+}
+
+/**
+ * Where a generated IC came from (docs/design/v6-hdl-to-gates.md section 9). `contentHash` is the IC's own content
+ * as generated (src/hdlGates/origin.ts contentHash): an IC whose content no longer matches it was edited by hand
+ */
+export interface SubcircuitOrigin {
+  generator: 6;
+  /** What the HDL text belongs to: 'part:<component id>' or 'file:<file name>'; a later run from it regenerates */
+  source: string;
+  /** The design's top module / entity */
+  top: string;
+  /** Fingerprint of the HDL text and its parameter / generic settings */
+  hdlHash: string;
+  options: { language: 'verilog' | 'vhdl'; parameters: string };
+  contentHash: string;
 }
 
 /**

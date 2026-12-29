@@ -197,7 +197,9 @@ import {
   withPortWidths,
   installPresetSubcircuits,
   installMissingPresetSubcircuits,
+  saveCustomSubcircuits,
 } from '../utils/subcircuitManager';
+import { GatesDialog, besidePoint, hdlGatesText, placeGates, probeInstance, type GatesDialogRequest, type GatesPlaceRequest } from '../hdlGates';
 import type { CustomSubcircuit, SubcircuitAppearance, SubcircuitAppearanceStyle, SubcircuitPortDefinition } from '../types/circuit';
 import { bitsToNumber, bitsToString, type LogicValue, type SignalValue } from '../types/logic';
 import { joinKMapVarNames, solveKMap } from '../utils/kmapSolver';
@@ -1018,6 +1020,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [memEditorCompId, setMemEditorCompId] = useState<string | null>(null);
   // A registry part's own window (PartDefinition.dialog), opened by double-click or its attribute row
   const [partDialogCompId, setPartDialogCompId] = useState<string | null>(null);
+  // v6 "Expand to gates" of an HDL part, or File -> Import HDL as gates (src/hdlGates)
+  const [gatesRequest, setGatesRequest] = useState<GatesDialogRequest | null>(null);
 
   // Automated Test Vector / Testbench Runner state
   const [showTestbenchModal, setShowTestbenchModal] = useState<boolean>(false);
@@ -4891,6 +4895,27 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     showToast(tc('toast.icAdded', { name: subDef.name, code: subDef.chipCode || 'IC' }));
   };
 
+  // v6: the generated ICs into the library, the top IC onto the sheet (in place of the HDL part, beside it, or free)
+  const handlePlaceGates = (p: GatesPlaceRequest) => {
+    saveCustomSubcircuits(p.save);
+    setCustomSubcircuits(getAllSubcircuits());
+    const part = p.compId ? components.find((c) => c.id === p.compId) : undefined;
+    // (the HDL part gone meanwhile, e.g. deleted or another sheet open: the IC goes on a free spot)
+    const mode = part ? p.mode : 'free';
+    const probe = probeInstance(p.top);
+    const at = mode === 'replace' ? undefined : findFreeSpot(probe, mode === 'beside' && part ? besidePoint(part) : undefined);
+    const r = placeGates({ components, wires, top: p.top, onePort: p.onePort, zeroPort: p.zeroPort, dataPorts: p.dataPorts, mode, partId: part?.id, at });
+    recordHistory();
+    commitCircuit(r.components, r.wires);
+    setSelectedCompIds([]);
+    setSelectedWireIds([]);
+    setSelectedCompId(r.icId);
+    setSelectedWireId(null);
+    setWiringFrom(null);
+    setGatesRequest(null);
+    showToast(p.copies ? hdlGatesText('placedCopies', { name: p.top.name, ics: p.ics, copies: p.copies }) : hdlGatesText('placed', { name: p.top.name, ics: p.ics }), 5000);
+  };
+
   // Delete custom subcircuit from library
   const handleDeleteSubcircuit = (subId: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -6222,6 +6247,18 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 >
                   <span className="flex items-center gap-2"><Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" /> {tc('menu.presets')}</span>
                   <span className="text-[10px] text-amber-500 font-bold px-1.5 py-0.2 bg-amber-500/10 rounded-full">{CIRCUIT_PRESETS.length}</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setGatesRequest({ kind: 'file' });
+                    setActiveDesktopMenu(null);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center justify-between cursor-pointer transition-colors ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
+                  }`}
+                >
+                  <span className="flex items-center gap-2"><Cpu className="w-3.5 h-3.5 text-teal-500" /> {tc('menu.importHdlGates')}</span>
+                  <span className="text-[10px] text-slate-400 font-mono">.v .vhd</span>
                 </button>
                 <div className={`h-[1px] my-1 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`} />
                 <button
@@ -9607,6 +9644,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       apply={(v) => applyAttrRef.current(def, v, ids)}
                       notify={(text) => showToast(text)}
                       openDialog={opens ? () => setPartDialogCompId(first.id) : undefined}
+                      expandToGates={
+                        desktopMode
+                          ? (req) => setGatesRequest({ kind: 'part', compId: first.id, partName: first.label || (first.state.part as { netlist?: { top?: string } } | undefined)?.netlist?.top || req.language, ...req })
+                          : undefined
+                      }
                     />
                   ) : null;
                 }
@@ -12005,6 +12047,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             />
           );
         })()}
+
+      {gatesRequest && (
+        <GatesDialog request={gatesRequest} dark={cadTheme === 'dark'} onPlace={handlePlaceGates} onClose={() => setGatesRequest(null)} />
+      )}
 
       {/* Automated Test Vector / Testbench Runner Modal */}
       {showTestbenchModal && (

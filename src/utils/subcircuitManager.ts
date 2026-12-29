@@ -437,6 +437,14 @@ export function saveCustomSubcircuit(subDef: CustomSubcircuit): void {
   persistLibrary();
 }
 
+/** Saves several definitions (new or replacing ones with their ids) and writes the library once */
+export function saveCustomSubcircuits(defs: readonly CustomSubcircuit[]): void {
+  if (!defs.length) return;
+  ensureLoaded(true);
+  for (const def of defs) putDefinition(def.id, def);
+  persistLibrary();
+}
+
 /** Writes the whole library to storage */
 function persistLibrary(): void {
   try {

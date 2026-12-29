@@ -17,8 +17,15 @@ import tr from './locales/tr.json';
 import { errorText, t } from './text';
 import { applyEditorCommand, defaultPins, netlistEntry, newPartState, partState, setGenerics, synthStatus, type VhdlPartState } from './model';
 import { EDGE_ALL_LEVEL } from '../shared/edgeRoles';
+import { gatesRow } from '../shared/gatesRow';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
+
+/** "Expand to gates…" (v6): the part's text and its generics as written */
+const GatesRow = gatesRow(partNamespace(PART_ID), (comp) => {
+  const s = partState(comp);
+  return { language: 'vhdl', source: s.vhdl, settings: s.generics };
+});
 
 /** The netlist row: what simulates now */
 function statusText(comp: CircuitComponentInstance): string {
@@ -62,6 +69,13 @@ registerPart({
       maxLength: 400,
       get: (comp) => partState(comp).generics,
       set: (comp, value) => setGenerics(comp, value),
+    },
+    {
+      key: 'gates',
+      kind: 'editor',
+      singleOnly: true,
+      editor: GatesRow,
+      get: () => '',
     },
     {
       key: 'status',

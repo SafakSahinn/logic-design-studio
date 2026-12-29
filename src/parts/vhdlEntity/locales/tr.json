@@ -13,6 +13,10 @@
       "label": "Generic'ler",
       "title": "Entity'nin generic değerleri, örneğin W=8, N=2 (tam sayı, true/false ya da sıralama adı); boş = metindeki varsayılanlar"
     },
+    "gates": {
+      "label": "Kapılar",
+      "title": "Tasarımı kapılardan, flip-floplardan ve kütüphane IC'lerinden bir devreye dönüştür (v6)"
+    },
     "status": {
       "label": "Netlist",
       "title": "Benzetimi yapılan devre: son sentezin netlist'i"
@@ -78,5 +82,9 @@
     "portMissing": "netlist'te {{port}} portu yok",
     "portWidth": "{{port}} portu netlist'te {{width}} bit, bildirimde {{declared}}",
     "verilogHeader": "GHDL'in yazdığı {{port}} portu okunamıyor"
+  },
+  "gates": {
+    "button": "Kapılara genişlet…",
+    "title": "Tasarımın kapı devresini üret: sayfa başına en çok 70 parçalık, her biri kapılara kadar açılabilen IC'ler"
   }
 }
