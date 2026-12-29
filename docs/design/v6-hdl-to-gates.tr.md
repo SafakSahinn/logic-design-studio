@@ -1,6 +1,6 @@
 # 6. sürüm: Verilog / VHDL'den kapı devresi (özet)
 
-Durum: M1 - M6 uygulandı (`src/gatesynth`, `src/presets/rv32i/hdlCore.ts`, `src/hdlGates`, 2026-12-29); M7'nin örnekleri bitti (`src/presets/rv32i/hdlSamples`), belgeler ve sürüm açık. Ayrıntılar İngilizce belgede:
+Durum: M1 - M6 uygulandı (`src/gatesynth`, `src/presets/rv32i/hdlCore.ts`, `src/hdlGates`, 2026-12-29); M7'nin örnekleri bitti (`src/presets/rv32i/hdlSamples`) ve 6.0.0'da yayınlandı; kullanım rehberi açık. Ayrıntılar İngilizce belgede:
 [v6-hdl-to-gates.md](v6-hdl-to-gates.md).
 
 - **Ne:** Öğrenci tasarımını Verilog'la (ya da VHDL'le) yazar, tek düğmeye basar ve elle kurulmuş kapı düzeyi bir
