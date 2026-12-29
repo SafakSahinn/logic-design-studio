@@ -7,7 +7,8 @@
 import { registerNamespace } from '../../i18n';
 import { levelOf, readNetlistOutputs, signalOf, stepNetlist } from '../../netlist';
 import type { CircuitComponentInstance } from '../../types/circuit';
-import { partNamespace, registerPart } from '../registry';
+import { partNamespace, registerPart, type SimContext } from '../registry';
+import { compileSimulate } from '../shared/simKernel';
 import { BODY_WIDTH, bodyHeight, bodySize, decodeRun, encodeRun, pinPoints, pinsMatch } from '../shared/netlistPart';
 import { drawVerilogEntity } from './draw';
 import { VerilogEditorRow } from './editor';
@@ -20,6 +21,26 @@ import { EDGE_ALL_LEVEL } from '../shared/edgeRoles';
 import { gatesRow } from '../shared/gatesRow';
 
 registerNamespace(partNamespace(PART_ID), { en, tr });
+
+/** The part steps its netlist on each evaluation; with none (or one whose pins no longer match) its outputs are x */
+function simulateVerilog(comp: CircuitComponentInstance, ctx: SimContext): void {
+  const state = partState(comp);
+  const entry = state.netlist && netlistEntry(state.netlist);
+  if (!entry || !entry.ok || !pinsMatch(comp, entry.compiled)) {
+    comp.outputs.forEach((p, i) => ctx.setBitsOut(i, Array.from({ length: p.width ?? 1 }, () => 'X' as const)));
+    return;
+  }
+  const c = entry.compiled;
+  const run = decodeRun(c, state.run);
+  const inputs = comp.inputs.map((p, i) => {
+    const bits = (p.width ?? 1) > 1 ? (p.bits ?? []) : [ctx.raw[i]];
+    return Array.from({ length: p.width ?? 1 }, (_, b) => levelOf(bits[b] ?? 'Z'));
+  });
+  stepNetlist(c, run, inputs);
+  readNetlistOutputs(c, run).forEach((levels, i) => ctx.setBitsOut(i, levels.map(signalOf)));
+  const encoded = encodeRun(run);
+  if (encoded !== state.run) comp.state.part = { ...(comp.state.part as VerilogPartState | undefined ?? newPartState()), run: encoded } satisfies VerilogPartState;
+}
 
 /** "Expand to gates…" (v6): the part's text and its parameters as written */
 const GatesRow = gatesRow(partNamespace(PART_ID), (comp) => {
@@ -84,24 +105,11 @@ registerPart({
     },
   ],
   edge: EDGE_ALL_LEVEL,
-  simulate(comp, ctx) {
-    const state = partState(comp);
-    const entry = state.netlist && netlistEntry(state.netlist);
-    if (!entry || !entry.ok || !pinsMatch(comp, entry.compiled)) {
-      comp.outputs.forEach((p, i) => ctx.setBitsOut(i, Array.from({ length: p.width ?? 1 }, () => 'X' as const)));
-      return;
-    }
-    const c = entry.compiled;
-    const run = decodeRun(c, state.run);
-    const inputs = comp.inputs.map((p, i) => {
-      const bits = (p.width ?? 1) > 1 ? (p.bits ?? []) : [ctx.raw[i]];
-      return Array.from({ length: p.width ?? 1 }, (_, b) => levelOf(bits[b] ?? 'Z'));
-    });
-    stepNetlist(c, run, inputs);
-    readNetlistOutputs(c, run).forEach((levels, i) => ctx.setBitsOut(i, levels.map(signalOf)));
-    const encoded = encodeRun(run);
-    if (encoded !== state.run) comp.state.part = { ...(comp.state.part as VerilogPartState | undefined ?? newPartState()), run: encoded } satisfies VerilogPartState;
-  },
+  simulate: simulateVerilog,
+  // Only a part with no netlist yet runs on the compiled kernel: its outputs are x and it keeps no state (the v6
+  // samples hold their core's Verilog in one beside the generated ICs). One with a netlist keeps its circuit on the
+  // engine, as before (its simulate reads wide inputs from the pins)
+  kernel: { compile: (comp, k, io) => (partState(comp).netlist ? undefined : compileSimulate(simulateVerilog)(comp, k, io)) },
   resetState(comp) {
     const state = comp.state.part as VerilogPartState | undefined;
     if (state?.run !== undefined) {
