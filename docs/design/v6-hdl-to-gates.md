@@ -2,8 +2,8 @@
 
 [Türkçe özet](v6-hdl-to-gates.tr.md)
 
-Status: design, 2026-12-29. No application code yet. This document fixes the pipeline, the rules the generated
-circuits keep, the partitioning and layout, the editing model and the milestones of version 6.
+Status: milestones M1 - M4 implemented (`src/gatesynth`, 2026-12-29); M5 - M7 open. This document fixes the pipeline,
+the rules the generated circuits keep, the partitioning and layout, the editing model and the milestones of version 6.
 
 ## 1. Goal and scope
 
@@ -156,38 +156,77 @@ behind gates (flattened) and straight on the ports (kept nested).
 
 ## 7. Partitioning
 
-Input: the legal gate graph, by module (when the user's hierarchy is kept) or flat. Output: a tree of ICs.
+Input: the legal gate graph, flat (the gate script synthesizes with `-flatten`). Output: a tree of ICs. A design that
+fits one sheet (at most 70 parts) stays one sheet (`build.ts buildSheet`); a bigger one goes through `partition.ts`
+(groups) and `tree.ts` (the tree).
 
-1. **Hierarchy first.** Without `-flatten`, each module (per parameter set) becomes an IC definition and its
-   instances IC instances, so the user's own structure is what they open. With `-flatten` (default for designs whose
-   modules are already small), the partitioner builds the structure.
-2. **State apart from logic.** Flip-flops are grouped into register ICs by their HDL name (`pc[31:0]`,
-   `mem_addr[31:0]`, `state[2:0]`): one IC per register (split per 32 bits when needed), with D in, Q out, CLK, RST.
-3. **Logic cones.** The combinational gates are grouped by the named signal they compute: the transitive fan-in cone
-   of each register's D input and each output port, cut at registers, ports and other named signals. Cones that share
-   most of their gates are merged; a gate shared by many cones goes to the cone with most of its readers.
-4. **Size bound.** A group over 70 parts (gates, NOTs, ICs, splitters, ports included) is split by recursive
-   bisection with a min-cut refinement (Fiduccia-Mattheyses), cutting where the fewest nets cross, preferring cuts
-   between logic levels. Groups under about 10 parts are merged into a neighbour.
-5. **Upper levels.** If a level holds more than 70 instances, sibling ICs are grouped again by connectivity, so the
-   tree grows a level. PicoRV32 (about 5 200 cells) gives on the order of 100 leaf ICs in 2 - 3 levels.
-6. **Names.** Each IC is named after the signals it computes (`alu_out`, `decoder: instr_*`), with a chip code, in
-   English; the dictionary is not used for generated names.
+1. **Hierarchy.** Not used in M4: the partitioner builds the structure for every design, the user's module boundaries
+   are not kept (open point: keeping them, without `-flatten`, would give the user's own structure where its modules
+   are small enough).
+2. **State apart from logic.** Flip-flops are grouped into register groups by their HDL name (`pc[31:0]` -> `pc`), 32
+   at most a group; each memory (all its read ports) is a group of its own.
+3. **Logic cones.** The sinks are each register's D inputs (`pc_next`), each memory's pins (`m_in`) and each output
+   port (`y_logic`). Walking the gates from the outputs back (reverse logic order), a gate joins the group most of its
+   readers are in, so a gate shared by several cones goes to the one with most of its readers.
+4. **Size bound.** A group over a weight of 40 (a gate 1, a multiplexer 2 with its select's NOT, a memory by its read
+   ports) is cut in two by a min-cut bisection (Fiduccia-Mattheyses over the group's nets, starting from a cut between
+   logic levels, balance within 5 %), again until every piece fits; pieces are numbered after their group
+   (`y_logic_1`, `y_logic_2`). Groups under 10 elements join the group they share most nets with when both fit. Each
+   group is then built as a leaf sheet; a sheet over 70 parts is cut again (its ports and splitters only show then).
+5. **Buses between ICs (classes).** Each input port of the design is one bus; each group gives the others one bus of
+   the nets they read from it, and one per output port it drives bits of, 32 bits at most a bus. A register's next
+   value comes in the order of its flip-flops, a memory's word and address in the order of their bits. Every group
+   that reads a bit of a bus takes the whole bus (its splitter leaves the other bits open), so on every sheet each bus
+   is one wire from the IC that makes it to every IC that reads it, and an IC that holds others needs no splitter for
+   its inputs. (Keying a bus by its readers as well was tried first: it cut the buses of a 32-bit ALU into 1- and
+   2-bit pieces, 26 of them on one input port.)
+6. **Upper levels.** When the top sheet would hold more than 70 parts or more than 12 ICs, the ICs are grouped again
+   by a min-cut bisection over the buses between them, until each group's sheet holds at most 12 ICs and 70 parts:
+   the tree grows a level. An IC that holds others gives out its children's buses that leave it, joined into buses of
+   at most 32 bits; each child takes, whole, the buses of its parent's sheet that carry what it reads, its input ports
+   in the order their sources have on that sheet.
+7. **Names.** A leaf is named after its group (`pc`, `pc_next`, `mem_in`, `y_logic_3`), an IC holding others after
+   its members (`y_logic_part`, `pc_next+4`); chip codes from the name. The dictionary is not used for generated
+   names.
 
-The result is deterministic: the same HDL and options give the same tree and the same part ids.
+The rules of section 6 hold across IC boundaries by construction: each IC with state gets the control ports
+(clock, clear, preset) it needs and every parent passes them straight down; ONE / ZERO are ports at every level; a
+data port reaches the inside of a leaf through gates only (a bus port's splitter; a flip-flop's D or a 1-bit memory
+pin on a port gets a buffer, `buildSheet` with `leaf`), so no port net of an IC with state is read both by an edge part
+and by gates (`kernel/flatten.ts edgePlan`); every net carries one port at most (a design output bit that is an input
+bit, a constant or another output's bit gets a buffer first); a clear or preset read as data comes in on its data
+port. The kernel flattens every generated tree (`test:v6-gates` checks `engine.isFlat()`).
+
+The result is deterministic: the same HDL and options give the same tree and the same part ids (the test builds each
+tree twice and compares).
+
+Measured on 2026-12-29 (`npm run test:v6-gates -- --cpu ...`, yosys 0.70 WebAssembly, random inputs against the netlist
+simulator; PicoRV32 through a small wrapper that leaves out the 36-bit trace port):
+
+| Design | ICs | Levels | Fullest sheet | Generated in (yosys included) | Kernel | Cycles equal |
+| --- | ---: | ---: | ---: | ---: | --- | ---: |
+| SERV (`serv_rf_top`) | 51 | 3 | 65 parts | 1.2 s | flat | 3 000 |
+| PicoRV32 (default) | 238 | 4 | 65 parts | 2.9 s | flat | 1 000 |
 
 ## 8. Layout and wiring
 
-Each IC sheet is built with the `Sheet` builder:
+Each sheet is built with the `Sheet` builder and its wires routed with `sheetRoute`:
 
-- input ports in column 0 (bit-split by one splitter per bus), output ports in the last column (joined by one
-  splitter);
-- every gate in the column of its logic level (longest path from the inputs);
-- inside a column, parts ordered by the barycentre of their sources (two passes down and up), to cut crossings;
-- wires routed with `sheetRoute`; labels on ports and on public nets.
+- leaf: input ports in column 0, a splitter per bus port that is read bit by bit in column 1, every gate in the column
+  of its logic level, the output joins and ports after the deepest level; flip-flops next to the input splitters (a
+  register alone: in a column of their own); inside a column the gates are ordered by barycentre sweeps down, up and
+  down again (a gate's place the mean place of its sources, then of its readers);
+- buses: a joining splitter faces west, so its ends run bottom to top; bit b goes to end n-1-b, which keeps bit 0 at
+  the top as a splitting one has it (else every wire of a split-and-join pair crosses all the others). A memory pin
+  whose bits are one input bus in order takes it through a splitter of one end, a wide output that is one memory word
+  takes the memory's pin: neither is taken apart and joined again;
+- an IC holding others: its children in columns by the flow of buses between them (a loop through registers cut where
+  the fewest buses go back), inside a column by the mean place of their sources.
 
-A layout quality test checks no overlaps, no pin left open that should be connected, and a crossing count below a
-bound per sheet (the preset layout guard already checks the first two).
+The layout test (`tests/v6-gates/layout.ts`, run on every generated sheet) checks no overlaps (bodies with pins), no
+input pin left open that should be wired, and at most 100 wire crossings per part on a sheet. Measured: the median
+sheet has about 10 crossings a part, the worst about 90 (a top sheet whose input buses feed every IC on it, a memory
+whose word comes from several buses).
 
 ## 9. Output, editing and regeneration
 
@@ -231,7 +270,7 @@ measured in milestone 5.
 | M6 | UI: "Expand to gates", import command, progress and summary, regenerate with the edited-IC dialog, beside-HDL compare | user flow works in the app |
 | M7 | Docs (en + tr), samples ("SERV from Verilog", "PicoRV32 from Verilog"), release 6.0.0 | |
 
-M1 - M3 are small (days each); M4 is the largest and the riskiest; M5 depends on M4.
+M1 - M3 are small (days each); M4 is the largest and the riskiest; M5 depends on M4. M1 - M4 are done (2026-12-29).
 
 ## 13. Risks and open points
 

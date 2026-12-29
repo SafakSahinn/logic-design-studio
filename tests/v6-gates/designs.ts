@@ -15,6 +15,8 @@ export interface Design {
   memories?: number;
   /** The generator must give this note (a memory built as flip-flops) */
   note?: string;
+  /** Too big for one sheet: it must come out as a tree of ICs (milestone M4) */
+  tree?: boolean;
 }
 
 export const DESIGNS: Design[] = [
@@ -653,6 +655,102 @@ endmodule`,
 module clkdata(input clk, input a, output y, output reg q);
   assign y = clk & a;
   always @(posedge clk) q <= a;
+endmodule`,
+  },
+  // ---- milestone M4: designs too big for one sheet, cut into a tree of ICs ----
+  {
+    circuit: 'alu32',
+    style: 'behavioural',
+    tree: true,
+    source: `
+module alu32(input [31:0] a, input [31:0] b, input [2:0] op, output reg [31:0] y, output zero);
+  always @* begin
+    case (op)
+      3'd0: y = a + b;
+      3'd1: y = a - b;
+      3'd2: y = a & b;
+      3'd3: y = a | b;
+      3'd4: y = a ^ b;
+      3'd5: y = {31'b0, $signed(a) < $signed(b)};
+      3'd6: y = a << b[4:0];
+      default: y = a >> b[4:0];
+    endcase
+  end
+  assign zero = (y == 32'd0);
+endmodule`,
+  },
+  {
+    // an 8-bit accumulator machine: 4 registers, an ALU, a program counter with jumps; the reset is also read as data
+    // (a data port), one output is an input bit straight through, another a constant
+    circuit: 'cpu8',
+    style: 'behavioural',
+    clock: 'clk',
+    tree: true,
+    source: `
+module cpu8(input clk, input rst, input [15:0] instr, input [7:0] din,
+            output [7:0] pc, output [7:0] acc, output reg [7:0] dout, output zero, output alive, output echo, output one);
+  reg [7:0] pc_r, acc_r, r0, r1, r2, r3;
+  wire [3:0] op = instr[15:12];
+  wire [1:0] rd = instr[11:10];
+  wire [1:0] rs = instr[9:8];
+  wire [7:0] imm = instr[7:0];
+  reg [7:0] a, b, res;
+  always @* begin
+    case (rd) 2'd0: a = r0; 2'd1: a = r1; 2'd2: a = r2; default: a = r3; endcase
+    case (rs) 2'd0: b = r0; 2'd1: b = r1; 2'd2: b = r2; default: b = r3; endcase
+    case (op)
+      4'd1: res = imm;
+      4'd2: res = a + b;
+      4'd3: res = a - b;
+      4'd4: res = a & b;
+      4'd5: res = a | b;
+      4'd6: res = a ^ b;
+      4'd7: res = a << 1;
+      4'd8: res = a >> 1;
+      4'd11: res = din;
+      4'd13: res = a + imm;
+      4'd14: res = a * b;
+      default: res = a;
+    endcase
+  end
+  wire writes = (op >= 4'd1 && op <= 4'd8) || op == 4'd11 || op == 4'd13 || op == 4'd14;
+  always @(posedge clk or posedge rst) begin
+    if (rst) begin
+      pc_r <= 8'd0; acc_r <= 8'd0; r0 <= 8'd0; r1 <= 8'd0; r2 <= 8'd0; r3 <= 8'd0; dout <= 8'd0;
+    end else begin
+      if (op == 4'd9 || (op == 4'd10 && a == 8'd0)) pc_r <= imm;
+      else pc_r <= pc_r + 8'd1;
+      if (writes) begin
+        case (rd) 2'd0: r0 <= res; 2'd1: r1 <= res; 2'd2: r2 <= res; default: r3 <= res; endcase
+      end
+      if (op == 4'd12) dout <= a;
+      if (op == 4'd15) acc_r <= acc_r + a;
+    end
+  end
+  assign pc = pc_r;
+  assign acc = acc_r;
+  assign zero = (acc_r == 8'd0);
+  assign alive = ~rst & instr[0];
+  assign echo = din[3];
+  assign one = 1'b1;
+endmodule`,
+  },
+  {
+    // a register file in a dual-port RAM (two read ports) feeding a 32-bit ALU
+    circuit: 'rfalu',
+    style: 'behavioural',
+    clock: 'clk',
+    tree: true,
+    memories: 2,
+    source: `
+module rfalu(input clk, input we, input [3:0] wa, input [3:0] ra, input [3:0] rb, input [1:0] op, input [31:0] wd,
+             output [31:0] y, output neg);
+  reg [31:0] rf [0:15];
+  always @(posedge clk) if (we) rf[wa] <= wd;
+  wire [31:0] x = rf[ra];
+  wire [31:0] z = rf[rb];
+  assign y = op == 2'd0 ? x + z : op == 2'd1 ? x - z : op == 2'd2 ? x & z : x ^ z;
+  assign neg = y[31];
 endmodule`,
   },
 ];

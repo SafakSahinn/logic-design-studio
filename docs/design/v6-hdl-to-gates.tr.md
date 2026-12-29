@@ -1,6 +1,6 @@
 # 6. sürüm: Verilog / VHDL'den kapı devresi (özet)
 
-Durum: tasarım, 2026-12-29. Henüz uygulama kodu yok. Ayrıntılar İngilizce belgede:
+Durum: M1 - M4 uygulandı (`src/gatesynth`, 2026-12-29), M5 - M7 açık. Ayrıntılar İngilizce belgede:
 [v6-hdl-to-gates.md](v6-hdl-to-gates.md).
 
 - **Ne:** Öğrenci tasarımını Verilog'la (ya da VHDL'le) yazar, tek düğmeye basar ve elle kurulmuş kapı düzeyi bir
@@ -45,13 +45,24 @@ benzetim hızı değil, bölme ve yerleştirmedir. PicoRV32 tek büyük bir mod�
   (yazmaç dosyası), yazma portu yoksa ROM. Bellek saati de flip-flop kuralına uyar. Çekirdek (kernel), içinde bellek
   olan IC'yi, belleğin adres, veri ve yetki pinleri bir giriş portuna doğrudan bağlı olmadıkça düzleştirir.
 
-**Bölme:** Önce kullanıcının kendi hiyerarşisi kullanılır. Ardından yazmaçlar HDL adlarıyla ayrı IC'lere toplanır.
-Kombinasyonel kapılar, hesapladıkları adlı sinyalin girdi konisine göre gruplanır. 70 parçayı aşan grup en az kablo
-kesen yerden ikiye bölünür (Fiduccia-Mattheyses). Bir düzeyde 70'ten fazla IC varsa bir üst düzey kurulur. Sonuç
-belirlenimcidir: aynı HDL hep aynı devreyi verir.
+**Bölme (M4, uygulandı):** Tek sayfaya (70 parça) sığan tasarım tek sayfa kalır. Daha büyüğünde yazmaçlar HDL
+adlarıyla gruplara toplanır (en çok 32 flip-flop), her bellek ayrı bir gruptur. Kombinasyonel kapılar, hesapladıkları
+sinyalin konisine göre gruplanır: çıkışlardan geriye doğru yürürken her kapı, okuyucularının çoğunun bulunduğu gruba
+katılır. Fazla büyük grup en az kablo kesen yerden ikiye bölünür (Fiduccia-Mattheyses), çok küçük gruplar komşusuna
+katılır. IC'ler arasındaki teller veri yollarıdır: her grup diğerlerine okudukları bitlerden bir veri yolu verir (en
+çok 32 bit), okuyan her IC veri yolunu bütün olarak alır. Böylece üst sayfalarda ayırıcı gerekmez. Bir sayfada 12'den
+fazla IC ya da 70'ten fazla parça olacaksa IC'ler yeniden gruplanır ve ağaç bir düzey büyür. Kullanıcının kendi modül
+sınırları şimdilik korunmuyor (açık nokta). Sonuç belirlenimcidir: aynı HDL hep aynı devreyi verir.
+
+| Tasarım | IC | Düzey | En dolu sayfa | Üretim süresi | Kernel |
+| --- | ---: | ---: | ---: | ---: | --- |
+| SERV | 51 | 3 | 65 parça | 1,2 sn | tamamen düzleşir |
+| PicoRV32 | 238 | 4 | 65 parça | 2,9 sn | tamamen düzleşir |
 
 **Yerleştirme:** Girişler solda, çıkışlar sağda durur. Kapılar mantık düzeylerine göre sütunlara dizilir. Sütun içi
-sıra kesişmeleri azaltacak biçimde seçilir ve kablolar `sheetRoute` ile çekilir.
+sıra, aşağı-yukarı-aşağı barycentre taramalarıyla kesişmeleri azaltacak biçimde seçilir ve kablolar `sheetRoute` ile
+çekilir. Yerleşim testi her üretilen sayfada çakışma, açık pin ve parça başına en çok 100 tel kesişmesi denetler
+(ortanca sayfa yaklaşık 10).
 
 **Doğrulama:** Her tasarımda netlist benzetimiyle üretilen devrenin çıktıları her saat çevriminde karşılaştırılır.
 Aynı küçük tasarımlar üç Verilog biçimiyle ve VHDL ile yazılıp hepsi denenir. SERV ve PicoRV32 için ISA
@@ -61,7 +72,7 @@ benzeticisiyle kilit adım (lockstep) testi yapılır.
 - M1: kombinasyonel tasarımlar ve üç yazım biçimi.
 - M2: ardışık devreler ve saat kuralları.
 - M3: bellekler.
-- M4: bölme ve yerleştirme (en büyük ve en riskli adım).
+- M4: bölme ve yerleştirme (en büyük ve en riskli adım). Bitti.
 - M5: SERV ve PicoRV32 konsolda.
 - M6: arayüz ve yeniden üretme.
 - M7: belgeler, örnekler ve 6.0.0 sürümü.

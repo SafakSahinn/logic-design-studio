@@ -1,4 +1,4 @@
-// v6 milestones M1 - M2: a gate graph -> one IC sheet of the gate library (docs/design/v6-hdl-to-gates.md sections 5 - 8).
+// v6 milestones M1 - M3: a gate graph -> one IC sheet of the gate library (docs/design/v6-hdl-to-gates.md sections 5 - 8).
 //
 // The sheet keeps the gate library rules (presets/rv32i/gates/lib.ts): only 1-bit gates, NOTs, splitters and library
 // ICs (the MUX2 bit cell) inside, no constant part (constants come in on the ONE / ZERO input ports), so the IC is
@@ -13,12 +13,14 @@
 // and read on port 1; copies of one memory are written alike. A memory is placed in the column after its read
 // address, like a gate; its write pins are wired last, like a flip-flop's D. Its pins other than the clock are read
 // at any time (the kernel treats them as a gate's inputs, PartEdge.levelAsGate), so none sits on an input port's net:
-// a 1-bit one gets a buffer there. Partitioning into ICs of at most 70 parts (milestone M4) is not here yet.
+// a 1-bit one gets a buffer there. A design too big for one sheet is cut into a tree of such sheets (tree.ts, M4):
+// each leaf IC of the tree is one sheet built here (buildSheet with leaf set).
 import type { CircuitComponentInstance as C, CustomSubcircuit } from '../types/circuit';
 import { NET_FALSE, NET_TRUE, NET_UNDEF } from '../netlist';
+import { configureSplitter } from '../parts';
 import { configureRamPins, MEM_PAGE_SIZE, RAM_ADDR_MIN } from '../parts/shared/ram';
 import { Sheet, type Pin } from '../presets/rv32i/sheet';
-import { bitsOf, busOf, place } from '../presets/rv32i/gates/lib';
+import { bitsOf, place } from '../presets/rv32i/gates/lib';
 import { mux2Cell } from '../presets/rv32i/gates/mux';
 import { GateSynthError, type GateCell, type GateGraph, type GateMemory } from './graph';
 import { netLabel } from './label';
@@ -46,8 +48,14 @@ export interface GateBuildStats {
   memories: number;
   /** Parts on the sheet, ports and splitters included */
   parts: number;
-  /** Logic levels (the deepest gate's) */
+  /** Logic levels (the deepest gate's; of a tree, the deepest leaf IC's) */
   depth: number;
+  /** IC definitions generated (the shared MUX2 cell not counted): 1 for one sheet */
+  ics: number;
+  /** Parts on the fullest sheet of the tree (parts on one sheet) */
+  maxParts: number;
+  /** Levels of the IC tree: 1 for one sheet, 2 for a top IC holding leaf ICs, ... */
+  levels: number;
   /** Constant bits yosys left undefined, built as 0 */
   undefinedBits: number;
 }
@@ -69,6 +77,18 @@ export interface GateBuild {
 
 /** The generated ICs' default colour */
 export const GATESYNTH_COLOR = '#0d9488';
+
+/**
+ * A bus joined from 1-bit pins, LSB first, by a splitter turned to face west. Turned, its ends run bottom to top, so
+ * bit b goes to end n-1-b: bit 0 at the top, in the order a splitter facing east (bitsOf) gives the bits, and wires
+ * from one to the other run side by side instead of each crossing all the others
+ */
+export function joinBits(s: Sheet, bits: readonly Pin[], label = ''): Pin {
+  const n = bits.length;
+  const sp = s.add('splitter', { label, rotation: 180, configure: (c) => configureSplitter(c, { incoming: n, fanout: n, bitEnd: bits.map((_, b) => n - b) }) });
+  bits.forEach((p, b) => s.link(p, [sp, `out${n - 1 - b}`]));
+  return [sp, 'in0'];
+}
 
 /** A memory's words as contents pages (state.memPages) */
 function pagesOf(words: readonly number[]): Record<string, number[]> {
@@ -139,7 +159,15 @@ function withSelectInverses(cells: GateCell[]): GateCell[] {
   return [...out, ...added];
 }
 
-export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): GateBuild {
+/**
+ * One sheet of the gate library from a gate graph. `leaf`: the sheet is a leaf IC of a tree (tree.ts), which an IC with
+ * state around it holds: a flip-flop's D never sits straight on an input port's net (it gets a buffer, as a memory's
+ * level pins do), so every data port reaches the inside through gates only and the kernel flattens the IC there
+ * (kernel/flatten.ts edgePlan: a port net read both by an edge part and by gates keeps the IC nested). `route`: lay the
+ * wires out (sheetRoute); without, the sheet is only good for its checks and its part count (a design too big for one
+ * sheet has thousands of parts, which take the router long)
+ */
+export function buildSheet(graph: GateGraph, options: GateBuildOptions, leaf = false, route = true): GateBuild {
   const cells = withSelectInverses(graph.cells);
   const reads: MemRead[] = graph.memories.flatMap((mem) => mem.reads.map((r, port) => ({ mem, port, ins: r.addr, outs: r.data })));
   /** The logic's nodes: the cells, then the memories' read ports */
@@ -254,7 +282,7 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
   }
 
   // ---- the sheet ----
-  const s = new Sheet(options.id, { route: true });
+  const s = new Sheet(options.id, { route });
   const taken = new Set([...graph.inputs, ...graph.outputs].map((p) => p.name));
   const pinOf = new Map<string, Pin>();
   /** Mean place of a net's source, for the barycentre order */
@@ -310,19 +338,67 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
   const zero = zeroPort ? s.input(zeroPort) : undefined;
   if (one) portPins.add(one);
   if (zero) portPins.add(zero);
+  // ---- whole buses ----
+  // A memory's bus pin whose bits are one input bus in order takes the bus through a splitter of one end (the pin must
+  // not sit on the port's net), and a wide output that is one memory word in order takes the memory's pin: neither is
+  // taken apart into bits and joined again. A bus is taken apart only when something reads its bits one by one.
+  const keyOf = (nets: readonly string[]) => nets.join('\u0001');
+  const busIndex = new Map<string, number>();
+  inBuses.forEach((b, i) => {
+    if (b.bits.every(Boolean)) busIndex.set(keyOf(b.bits), i);
+  });
+  const wholeIn = (nets: readonly string[]) => (nets.length >= 2 ? busIndex.get(keyOf(nets)) : undefined);
+  /** The nets read bit by bit (a gate's input, a flip-flop's D, a bit of an output or of a memory pin not whole) */
+  const bitReads = new Set<string>();
+  const readBits = (nets: readonly string[]) => nets.forEach((n) => bitReads.add(n));
+  for (const c of cells) readBits(c.ins);
+  for (const f of graph.flipFlops) bitReads.add(f.d);
+  /** Wide outputs that take a memory's word whole (by the word's nets), the first of each */
+  const wordOut = new Map<string, string>();
+  const words = new Set(graph.memories.flatMap((m) => (m.width >= 2 ? m.reads.map((r) => keyOf(r.data)) : [])));
+  for (const p of graph.outputs) {
+    const key = keyOf(p.bits);
+    if (p.bits.length >= 2 && words.has(key) && !wordOut.has(key)) wordOut.set(key, p.name);
+    else readBits(p.bits);
+  }
+  for (const m of graph.memories) {
+    const bus = (nets: string[], minWidth: number) => {
+      if (nets.length < minWidth || wholeIn(nets) === undefined) readBits(nets);
+    };
+    for (const r of m.reads) bus(r.addr, RAM_ADDR_MIN);
+    for (const w of m.writes) {
+      bus(w.addr, RAM_ADDR_MIN);
+      bus(w.data, 2);
+      readBits(w.enable);
+    }
+  }
   s.col(1);
   for (const b of inBuses) {
-    const bits = bitsOf(s, b.pin, b.width);
+    const bits = b.bits.some((n) => n && bitReads.has(n)) ? bitsOf(s, b.pin, b.width) : undefined;
     b.bits.forEach((net, i) => {
       if (!net) return;
-      pinOf.set(net, bits[i]);
+      if (bits) pinOf.set(net, bits[i]);
       rank.set(net, order + i);
     });
     order += b.width;
   }
-  // the flip-flops next to the input splitters: their outputs feed the logic to the right, which feeds back their D
+  /** One splitter of one end per input bus a memory takes whole */
+  const wholeBus = new Map<number, Pin>();
+  const throughSplitter = (i: number): Pin => {
+    let pin = wholeBus.get(i);
+    if (!pin) {
+      const n = inBuses[i].width;
+      const sp = s.add('splitter', { label: inBuses[i].pin[0].label, configure: (c) => configureSplitter(c, { incoming: n, fanout: 1, bitEnd: new Array<number>(n).fill(1), appear: 'right' }) });
+      s.link(inBuses[i].pin, [sp, 'in0']);
+      wholeBus.set(i, (pin = [sp, 'out0']));
+    }
+    return pin;
+  };
+  // the flip-flops next to the input splitters: their outputs feed the logic to the right, which feeds back their D (a
+  // sheet of flip-flops alone, a register, has them in a column of their own: D from the left, Q to the right)
+  const ffCol = cells.length === 0 && reads.length === 0 && graph.flipFlops.length > 0 ? 2 : 1;
   const ffParts = graph.flipFlops.map((f, k) => {
-    const ff = s.add('flipFlopD', { id: `ff${k}`, label: netLabel(f.q) });
+    const ff = s.add('flipFlopD', { id: `ff${k}`, label: netLabel(f.q), col: ffCol });
     pinOf.set(f.q, [ff, 'q']);
     rank.set(f.q, order++);
     return ff;
@@ -337,10 +413,6 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
     const pin = pinOf.get(net);
     if (!pin) throw new GateSynthError('undrivenNet', `net ${net} has no driver`, { net });
     return pin;
-  };
-  const rankOf = (c: { ins: string[] }): number => {
-    const rs = c.ins.filter((n) => !usesConst(n)).map((n) => rank.get(n) ?? 0);
-    return rs.length ? rs.reduce((a, b) => a + b, 0) / rs.length : 0;
   };
   // A memory's pins (but the clock) act at any time, as a gate's inputs: the kernel flattens the IC only when none
   // sits on an input port's net (PartEdge.levelAsGate), so a 1-bit one from a port (a constant too) gets a buffer
@@ -369,23 +441,68 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
   };
   /** A memory's address bus, padded with 0s up to the library's shortest address */
   const addrBus = (nets: string[]): Pin => {
+    const whole = nets.length >= RAM_ADDR_MIN ? wholeIn(nets) : undefined;
+    if (whole !== undefined) return throughSplitter(whole);
     const bits = nets.map(source);
     while (bits.length < RAM_ADDR_MIN) bits.push(zero!);
-    return busOf(s, bits);
+    return joinBits(s, bits);
   };
   /** A memory's data bus (one bit: the pin itself) */
-  const dataBus = (nets: string[]): Pin => (nets.length === 1 ? levelPin(nets[0]) : busOf(s, nets.map(source)));
+  const dataBus = (nets: string[]): Pin => {
+    if (nets.length === 1) return levelPin(nets[0]);
+    const whole = wholeIn(nets);
+    return whole !== undefined ? throughSplitter(whole) : joinBits(s, nets.map(source));
+  };
+  /** The memory pin each whole word goes out on (wordOut) */
+  const wordPin = new Map<string, Pin>();
   const memParts: { part: C; type: 'rom' | 'ram' | 'dualRam'; mem: GateMemory }[] = [];
 
   const byLevel: number[][] = Array.from({ length: depth + 1 }, () => []);
   level.forEach((l, i) => byLevel[l].push(i));
+  // ---- the order inside each column: barycentre sweeps down, up and down again ----
+  // Every place is a fraction of its column (0 top, 1 bottom): the sources' (input bits, flip-flops) and the sinks'
+  // (output bits, flip-flops' D) are fixed, a node's is the mean of its sources' (down) or of its readers' (up).
+  const sources = Math.max(1, order);
+  const pos = new Float64Array(nodes.length);
+  {
+    const readers = new Map<string, number[]>();
+    nodes.forEach((c, i) => {
+      for (const n of new Set(c.ins)) if (!usesConst(n)) (readers.get(n) ?? readers.set(n, []).get(n)!).push(i);
+    });
+    const sinks = new Map<string, number[]>();
+    const sink = (net: string, at: number) => {
+      if (net && !usesConst(net)) (sinks.get(net) ?? sinks.set(net, []).get(net)!).push(at);
+    };
+    const outBits = Math.max(1, graph.outputs.reduce((a, p) => a + p.bits.length, 0));
+    let k = 0;
+    for (const p of graph.outputs) for (const b of p.bits) sink(b, k++ / outBits);
+    graph.flipFlops.forEach((f) => sink(f.d, (rank.get(f.q) ?? 0) / sources));
+    const netPos = (net: string) => {
+      const d = driver.get(net);
+      return d === undefined ? (rank.get(net) ?? 0) / sources : pos[d];
+    };
+    const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined);
+    const place = (l: number, key: (i: number) => number | undefined) => {
+      const keyed = byLevel[l].map((i) => ({ i, k: key(i) ?? pos[i] })).sort((a, b) => a.k - b.k || a.i - b.i);
+      keyed.forEach(({ i }, j) => (pos[i] = (j + 0.5) / keyed.length));
+      byLevel[l] = keyed.map(({ i }) => i);
+    };
+    const down = () => {
+      for (let l = 1; l <= depth; l++) place(l, (i) => mean(nodes[i].ins.filter((n) => !usesConst(n)).map(netPos)) ?? 0);
+    };
+    down();
+    for (let l = depth; l >= 1; l--) {
+      place(l, (i) => mean(nodes[i].outs.flatMap((n) => [...(readers.get(n) ?? []).map((r) => pos[r]), ...(sinks.get(n) ?? [])])));
+    }
+    down();
+  }
   let gates = 0;
   let nots = 0;
   let muxes = 0;
   let muxDef: CustomSubcircuit | undefined;
   for (let l = 1; l <= depth; l++) {
     toColumn(1 + l);
-    const here = byLevel[l].map((i) => ({ i, r: rankOf(nodes[i]) })).sort((a, b) => a.r - b.r || a.i - b.i);
+    const here = byLevel[l].map((i) => ({ i, r: pos[i] }));
     here.forEach(({ i, r }) => {
       if (i >= cells.length) {
         // a memory's read port: a ROM, a RAM reading at its write address, or a dual-port RAM reading on port 1
@@ -419,9 +536,10 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
           s.link(levelPin(NET_FALSE), [part, 'we1']);
         }
         const data: Pin = [part, `d${port}`];
-        const bits = m.width === 1 ? [data] : bitsOf(s, data, m.width, m.name);
+        if (m.width >= 2) wordPin.set(keyOf(rd.outs), data);
+        const bits = m.width === 1 ? [data] : rd.outs.some((n) => bitReads.has(n)) ? bitsOf(s, data, m.width, m.name) : undefined;
         rd.outs.forEach((net, k) => {
-          pinOf.set(net, bits[k]);
+          if (bits) pinOf.set(net, bits[k]);
           rank.set(net, r);
         });
         memParts.push({ part, type, mem: m });
@@ -456,7 +574,7 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
   // ---- the flip-flops' inputs ----
   graph.flipFlops.forEach((f, k) => {
     const ff = ffParts[k];
-    s.link(source(f.d), [ff, 'd']);
+    s.link(leaf ? levelPin(f.d) : source(f.d), [ff, 'd']);
     s.link(controlPin.get(f.clock)!, [ff, 'clk']);
     if (f.clear) s.link(controlPin.get(f.clear)!, [ff, 'clr']);
     if (f.preset) s.link(controlPin.get(f.preset)!, [ff, 'pre']);
@@ -481,7 +599,7 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
   // The kernel joins a port's inner net to the outer one (kernel/flatten.ts joinsHold): a net may carry one port only.
   // A 1-bit output straight on an input port's net (y = a, a constant) or on a net another output already carries
   // (two outputs of one signal) gets a buffer, an AND of the bit with itself.
-  const joinCol = 2 + depth;
+  const joinCol = 2 + depth + (ffCol === 2 ? 1 : 0);
   const portNet = new Set<string>();
   for (const p of graph.inputs) if (p.bits.length === 1 && p.bits[0]) portNet.add(`${p.bits[0]}`);
   const outOnce = (net: string, pin: Pin): Pin => {
@@ -495,11 +613,15 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
   };
   for (const p of graph.outputs) {
     const width = p.bits.length;
+    if (wordOut.get(keyOf(p.bits)) === p.name) {
+      s.output(p.name, wordPin.get(keyOf(p.bits))!, width, joinCol + 1);
+      continue;
+    }
     const bits = p.bits.map((b) => (b ? source(b) : zero!));
     if (width === 1) s.output(p.name, outOnce(p.bits[0], bits[0]), 1, joinCol + 1);
     else {
       s.col(joinCol);
-      s.output(p.name, busOf(s, bits), width, joinCol + 1);
+      s.output(p.name, joinBits(s, bits), width, joinCol + 1);
     }
   }
 
@@ -516,6 +638,19 @@ export function buildGateCircuit(graph: GateGraph, options: GateBuildOptions): G
     dataPorts,
     ...(onePort ? { onePort } : {}),
     ...(zeroPort ? { zeroPort } : {}),
-    stats: { gates, nots, muxes, buffers, flipFlops: graph.flipFlops.length, memories: memParts.length, parts: top.components.length, depth, undefinedBits },
+    stats: {
+      gates,
+      nots,
+      muxes,
+      buffers,
+      flipFlops: graph.flipFlops.length,
+      memories: memParts.length,
+      parts: top.components.length,
+      depth,
+      undefinedBits,
+      ics: 1,
+      maxParts: top.components.length,
+      levels: 1,
+    },
   };
 }

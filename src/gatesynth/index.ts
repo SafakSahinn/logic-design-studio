@@ -5,10 +5,12 @@ import { netlistFromStored } from '../hdl/stored';
 import { GATE_NETLIST_OPAQUE } from '../hdl/yosysBlif';
 import { synthesizeVerilog, type VerilogSynthOptions } from '../hdl/verilog/synth';
 import { synthesizeVhdl, type VhdlSynthOptions } from '../hdl/vhdl/synth';
-import { buildGateCircuit, type GateBuild, type GateBuildOptions } from './build';
+import type { GateBuild, GateBuildOptions } from './build';
+import { buildGateCircuit } from './tree';
 import { GateSynthError, readGateGraph, type GateGraph } from './graph';
 
-export { buildGateCircuit, GATESYNTH_COLOR, netLabel, type GateBuild, type GateBuildOptions, type GateBuildStats } from './build';
+export { buildSheet, GATESYNTH_COLOR, netLabel, type GateBuild, type GateBuildOptions, type GateBuildStats } from './build';
+export { buildGateCircuit, SHEET_LIMIT } from './tree';
 export {
   CONST_NETS,
   GateSynthError,
