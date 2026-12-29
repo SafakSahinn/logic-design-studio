@@ -718,7 +718,7 @@
     },
     "rv32i_gate_gpu2d": {
       "name": "RV32I Game Console + 2D GPU at Gate Level (v5 preview)",
-      "description": "The gate-level RV32I Game Console with a 2D GPU of logic gates on its expansion bus (slot 1, 0xF000_1200): 776 gates and 125 D flip-flops that fill rectangles and draw lines on the console's own screen, one pixel a clock cycle, while the processor goes on with its program. A store to the slot queues a command word (two corners, a colour, rectangle or line) in a queue of four; a load reads BUSY and FULL (gpu2d.h). The screen takes the CPU's pixel in a cycle the CPU writes it and the GPU's in the others (the GPU waits that cycle). Its sheets open down to the gates: the queue, the drawer, the Bresenham line error. It opens with the sample \"2D GPU\" in its ROM and its clock at its own 2 kHz: a starburst of lines, then a sweeping radar line and a bouncing box.",
+      "description": "The gate-level RV32I Game Console with a 2D GPU of logic gates on its expansion bus (slot 1, 0xF000_1200): 1,444 gates and 389 D flip-flops that fill rectangles, draw lines and draw 8 x 8 sprites on the console's own screen, one pixel a clock cycle, while the processor goes on with its program. A store to the slot queues a command word (two corners, a colour, rectangle or line; a sprite and its place; a row of a sprite) in a queue of four; a load reads BUSY and FULL (gpu2d.h). The GPU keeps four sprites of one bit a pixel in its own flip-flops. The screen takes the CPU's pixel in a cycle the CPU writes it and the GPU's in the others (the GPU waits that cycle). Its sheets open down to the gates: the queue, the drawer, the Bresenham line error, the sprite memory. It opens with the sample \"2D GPU\" in its ROM and its clock at its own 2 kHz: a starburst of lines, then a sweeping radar line, a flapping invader and a bouncing box.",
       "labels": {}
     },
     "rv32i_gate_priv": {
@@ -1218,9 +1218,9 @@
       "description": "5-bit register: 5 D flip-flops that take D on the rising edge of CLK while EN = 1 and keep their bit otherwise; RST = 1 clears them.",
       "labels": {}
     },
-    "sub_gate_reg25_v2": {
-      "name": "25-bit Register",
-      "description": "25-bit register: 25 D flip-flops that take D on the rising edge of CLK while EN = 1 and keep their bit otherwise; RST = 1 clears them.",
+    "sub_gate_reg27_v2": {
+      "name": "27-bit Register",
+      "description": "27-bit register: 27 D flip-flops that take D on the rising edge of CLK while EN = 1 and keep their bit otherwise; RST = 1 clears them.",
       "labels": {}
     },
     "sub_gate_mux2x5_v2": {
@@ -1228,9 +1228,9 @@
       "description": "5-bit 2:1 multiplexer: Y = D1 when S = 1, else D0; 5 bit cells sharing one inverter on S.",
       "labels": {}
     },
-    "sub_gate_mux4x25_v2": {
-      "name": "25-bit 4:1 Multiplexer",
-      "description": "25-bit 4:1 multiplexer: Y = D0, D1, D2 or D3 as S = 0, 1, 2, 3; 25 4:1 bit cells sharing one inverter on each select bit.",
+    "sub_gate_mux4x27_v2": {
+      "name": "27-bit 4:1 Multiplexer",
+      "description": "27-bit 4:1 multiplexer: Y = D0, D1, D2 or D3 as S = 0, 1, 2, 3; 27 4:1 bit cells sharing one inverter on each select bit.",
       "labels": {}
     },
     "sub_gate_sub5_v2": {
@@ -1268,14 +1268,49 @@
       "description": "A 3-bit counter of three D flip-flops: on the rising edge of CLK while EN = 1 it counts one up (bit 0 flips, bit 1 flips when bit 0 is 1, bit 2 when bits 1 and 0 are 1), wrapping from 7 to 0; RST clears it.",
       "labels": {}
     },
-    "sub_gate_gpu_queue_v2": {
+    "sub_gate_gpu_queue27_v2": {
       "name": "GPU Command Queue",
-      "description": "The GPU's queue of four 25-bit command words: a store (PUSH) writes D into the entry the write pointer names and moves the pointer on, unless the queue is FULL; POP moves the read pointer on. HEAD is the entry the read pointer names (a 4:1 multiplexer). The pointers count to 8: EMPTY when they are equal, FULL when they differ in bit 2 only (four words apart).",
+      "description": "The GPU's queue of four 27-bit command words: a store (PUSH) writes D into the entry the write pointer names and moves the pointer on, unless the queue is FULL; POP moves the read pointer on. HEAD is the entry the read pointer names (a 4:1 multiplexer). The pointers count to 8: EMPTY when they are equal, FULL when they differ in bit 2 only (four words apart).",
       "labels": {}
     },
-    "sub_rv32i_gpu2d_gate_v1": {
+    "sub_gate_gpu_end_v2": {
+      "name": "GPU Sprite End",
+      "description": "The last column or row of a sprite: Y = A + 7, or 31 when that is past the screen. Five full adders add 00111 (ONE in bits 0 to 2, ZERO in bits 3 and 4); a carry out of bit 4 means the sum passed 31, and an OR of it into every bit gives 31.",
+      "labels": {}
+    },
+    "sub_gate_gpu_sprcmd_v2": {
+      "name": "GPU Sprite Command",
+      "description": "The command word the drawer walks (25 bits): with SPRITE = 0 the head command as it is; with SPRITE = 1 the rectangle the sprite covers, X1 = min(X0 + 7, 31) and Y1 = min(Y0 + 7, 31) (GPU-END), and LINE = 0. The bits of X1 that name the sprite are not the drawer's then.",
+      "labels": {}
+    },
+    "sub_gate_sub3_v2": {
+      "name": "3-bit Subtractor",
+      "description": "D = A - B over three bits, wrapping: three inverters and three full adders add A, not B and a carry in of 1 (ONE); the carry out is dropped.",
+      "labels": {}
+    },
+    "sub_gate_mux4x8_v2": {
+      "name": "8-bit 4:1 Multiplexer",
+      "description": "8-bit 4:1 multiplexer: Y = D0, D1, D2 or D3 as S = 0, 1, 2, 3; 8 4:1 bit cells sharing one inverter on each select bit.",
+      "labels": {}
+    },
+    "sub_gate_mux2x8_v2": {
+      "name": "8-bit 2:1 Multiplexer",
+      "description": "8-bit 2:1 multiplexer: Y = D1 when S = 1, else D0; 8 bit cells sharing one inverter on S.",
+      "labels": {}
+    },
+    "sub_gate_gpu_spr8_v2": {
+      "name": "GPU Sprite",
+      "description": "One 8 x 8 sprite of the GPU: eight 8-bit rows (REG8, 64 D flip-flops). On the rising edge of CLK while WE = 1 the row WROW takes D (an AND per row decodes WROW); Q is the row RROW, through two 4:1 multiplexers of rows and a 2:1 one. RST clears the sprite.",
+      "labels": {}
+    },
+    "sub_gate_gpu_sprites_v2": {
+      "name": "GPU Sprite Memory",
+      "description": "The GPU's four 8 x 8 sprites (GPU-SPR8, 256 D flip-flops). A ROW command (WE = 1 on its setup cycle) writes its bits 7:0 into row R (bits 10:8) of sprite N (bits 12:11): an AND per sprite decodes N. While a SPRITE command draws, the pixel (X, Y) is column X - X0 and row Y - Y0 of sprite N (bits 11:10; the low three bits are enough, SUB3); a 4:1 multiplexer picks the sprite's row and an AND-OR the bit, bit 7 for the leftmost column: MASK.",
+      "labels": {}
+    },
+    "sub_rv32i_gpu2d_gate_v2": {
       "name": "2D GPU (gates)",
-      "description": "A 2D GPU of gates for a 32 x 32 screen: a store to its slot queues a command word (X0, Y0, X1, Y1, colour, LINE: a filled rectangle or a Bresenham line) in a queue of four; it draws one pixel a clock cycle (PWE, PX, PY, PC) after a setup cycle per command. A load reads the status: bit 0 BUSY, bit 1 FULL. STALL = 1 (the CPU writes the screen this cycle) holds the drawing.",
+      "description": "A 2D GPU of gates for a 32 x 32 screen: a store to its slot queues a command word in a queue of four: a filled rectangle or a Bresenham line (X0, Y0, X1, Y1, colour, LINE), one of four 8 x 8 sprites at (X0, Y0) (SPRITE: only its 1 bits are drawn) or a row of a sprite (ROW). It draws one pixel a clock cycle (PWE, PX, PY, PC) after a setup cycle per command. A load reads the status: bit 0 BUSY, bit 1 FULL. STALL = 1 (the CPU writes the screen this cycle) holds the drawing.",
       "labels": {}
     }
   }

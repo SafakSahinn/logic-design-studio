@@ -1,18 +1,25 @@
 /* SPDX-License-Identifier: MIT
  * gpu2d.h: the gate-level 2D GPU on the expansion bus (the "RV32I Game Console + 2D GPU at Gate Level" preset). It
- * fills rectangles and draws lines on the console's 32 x 32 screen by itself, one pixel a clock cycle, while the CPU
- * goes on with its program: a 32 x 32 fill is one store for the CPU instead of 1,024.
+ * fills rectangles, draws lines and draws 8 x 8 sprites on the console's 32 x 32 screen by itself, one pixel a clock
+ * cycle, while the CPU goes on with its program: a 32 x 32 fill is one store for the CPU instead of 1,024.
  *
  * Slot GPU2D_SLOT (1 unless you define it before including this file), at EXP_CS(GPU2D_SLOT) = 0xF000_1200:
  *   a store to any register of the slot queues one command word:
  *     bits 4:0 X0, 9:5 Y0, 14:10 X1, 19:15 Y1, 23:20 colour (LDS_BLACK ... LDS_WHITE), 24 LINE
  *     LINE = 0: fill the rectangle of corners (X0, Y0) and (X1, Y1), both included, in either order
  *     LINE = 1: a line from (X0, Y0) to (X1, Y1), both ends included (Bresenham: one pixel a column or a row)
+ *     bit 25 SPRITE: draw sprite N (bits 11:10, 0 ... 3) with its top left corner at (X0, Y0) in the colour; the
+ *       sprite's 1 bits are drawn, its 0 bits leave the screen as it is (so drawing it again in the background colour
+ *       takes it away), and the part past the right or bottom edge is cut
+ *     bit 26 ROW: write row R (bits 10:8, 0 ... 7) of sprite N (bits 12:11) with bits 7:0, bit 7 the leftmost pixel
  *   a load from the slot reads the status: bit 0 BUSY (a command is drawing or waiting), bit 1 FULL
- * The queue holds four commands; a store while it is FULL is dropped, so gpu_rect and gpu_line wait for room first.
- * The GPU takes one setup cycle a command, then a pixel a cycle. A pixel store of the CPU (draw_pixel, clear_screen)
- * has the screen in its cycle and the GPU waits that cycle, so both can draw at any time. To draw over the GPU's
- * picture with draw_pixel, gpu_wait() first: the GPU paints its commands in order, after the stores made before.
+ * The GPU keeps four sprites of 8 x 8 pixels, one bit a pixel (all 0 after a reset). A ROW command goes through the
+ * queue like a drawing, so a sprite queued before it is drawn with its old row: change a sprite whenever you like.
+ * The queue holds four commands; a store while it is FULL is dropped, so every function here waits for room first.
+ * The GPU takes one setup cycle a command, then a pixel a cycle (a sprite: 64 cycles, fewer when cut; a ROW: just
+ * the setup cycle). A pixel store of the CPU (draw_pixel, clear_screen) has the screen in its cycle and the GPU waits
+ * that cycle, so both can draw at any time. To draw over the GPU's picture with draw_pixel, gpu_wait() first: the GPU
+ * paints its commands in order, after the stores made before.
  */
 #ifndef LDS_GPU2D_H
 #define LDS_GPU2D_H
@@ -29,6 +36,10 @@
 #define GPU2D_BUSY 0x01u
 #define GPU2D_FULL 0x02u
 #define GPU2D_LINE (1u << 24)
+#define GPU2D_SPRITE (1u << 25)
+#define GPU2D_ROW (1u << 26)
+#define GPU2D_SPRITES 4u
+#define GPU2D_SPRITE_SIZE 8u
 
 #ifdef __cplusplus
 extern "C" {
@@ -61,6 +72,21 @@ static inline void gpu_line(unsigned int x0, unsigned int y0, unsigned int x1, u
 
 /* Fills the whole screen with one colour (a rectangle of 1,024 pixels: the GPU takes about that many cycles) */
 static inline void gpu_fill(unsigned int colour) { gpu_rect(0, 0, LDS_SCREEN_W - 1, LDS_SCREEN_H - 1, colour); }
+
+/* Writes row `row` (0 ... 7) of sprite `n` (0 ... 3): bit 7 of `bits` is its leftmost pixel, a 1 bit is drawn */
+static inline void gpu_sprite_row(unsigned int n, unsigned int row, unsigned int bits) {
+  gpu_send(GPU2D_ROW | ((n & 3u) << 11) | ((row & 7u) << 8) | (bits & 0xffu));
+}
+
+/* Writes all eight rows of sprite `n`, the top row first (eight ROW commands) */
+static inline void gpu_sprite_load(unsigned int n, const unsigned char rows[8]) {
+  for (unsigned int r = 0; r < GPU2D_SPRITE_SIZE; r++) gpu_sprite_row(n, r, rows[r]);
+}
+
+/* Draws sprite `n` with its top left corner at (x, y) in `colour`: its 1 bits only, cut at the right and bottom edges */
+static inline void gpu_sprite(unsigned int n, unsigned int x, unsigned int y, unsigned int colour) {
+  gpu_send(GPU2D_SPRITE | ((n & 3u) << 10) | (x & 31u) | ((y & 31u) << 5) | ((colour & 15u) << 20));
+}
 
 /* Waits until every command queued is drawn */
 static inline void gpu_wait(void) {

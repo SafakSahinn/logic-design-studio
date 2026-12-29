@@ -718,7 +718,7 @@
     },
     "rv32i_gate_gpu2d": {
       "name": "Kapı Düzeyinde RV32I Oyun Konsolu + 2B GPU (v5 önizleme)",
-      "description": "Genişleme yolunda (yuva 1, 0xF000_1200) mantık kapılarından bir 2B GPU bulunan kapı düzeyindeki RV32I Oyun Konsolu: işlemci programını sürdürürken konsolun kendi ekranında dikdörtgen dolduran ve çizgi çizen, her saat vuruşunda bir piksel işleyen 776 kapı ve 125 D flip-flop. Yuvaya bir yazma, bir komut sözcüğünü (iki köşe, bir renk, dikdörtgen ya da çizgi) dört komutluk kuyruğa koyar; bir okuma MEŞGUL ve DOLU bitlerini verir (gpu2d.h). Ekran, işlemcinin yazdığı vuruşta işlemcinin pikselini, diğer vuruşlarda GPU'nunkini alır (GPU o vuruşu bekler). Sayfaları kapılara kadar açılır: kuyruk, çizici, Bresenham çizgi hatası. ROM'unda \"2B GPU\" örneğiyle ve saati kendi 2 kHz'inde açılır: bir ışın demeti, ardından dönen bir radar çizgisi ve seken bir kutu.",
+      "description": "Genişleme yolunda (yuva 1, 0xF000_1200) mantık kapılarından bir 2B GPU bulunan kapı düzeyindeki RV32I Oyun Konsolu: işlemci programını sürdürürken konsolun kendi ekranında dikdörtgen dolduran, çizgi ve 8 x 8 sprite çizen, her saat vuruşunda bir piksel işleyen 1.444 kapı ve 389 D flip-flop. Yuvaya bir yazma, bir komut sözcüğünü (iki köşe, bir renk, dikdörtgen ya da çizgi; bir sprite ve yeri; bir sprite'ın bir satırı) dört komutluk kuyruğa koyar; bir okuma MEŞGUL ve DOLU bitlerini verir (gpu2d.h). GPU piksel başına bir bitlik dört sprite'ı kendi flip-floplarında tutar. Ekran, işlemcinin yazdığı vuruşta işlemcinin pikselini, diğer vuruşlarda GPU'nunkini alır (GPU o vuruşu bekler). Sayfaları kapılara kadar açılır: kuyruk, çizici, Bresenham çizgi hatası, sprite belleği. ROM'unda \"2B GPU\" örneğiyle ve saati kendi 2 kHz'inde açılır: bir ışın demeti, ardından dönen bir radar çizgisi, kollarını sallayan bir istilacı ve seken bir kutu.",
       "labels": {}
     },
     "rv32i_gate_priv": {
@@ -1218,9 +1218,9 @@
       "description": "5 bitlik yazmaç: EN = 1 iken CLK'nin yükselen kenarında D'yi alan, aksi halde bitini tutan 5 D flip-flop; RST = 1 onları temizler.",
       "labels": {}
     },
-    "sub_gate_reg25_v2": {
-      "name": "25 Bitlik Yazmaç",
-      "description": "25 bitlik yazmaç: EN = 1 iken CLK'nin yükselen kenarında D'yi alan, aksi halde bitini tutan 25 D flip-flop; RST = 1 onları temizler.",
+    "sub_gate_reg27_v2": {
+      "name": "27 Bitlik Yazmaç",
+      "description": "27 bitlik yazmaç: EN = 1 iken CLK'nin yükselen kenarında D'yi alan, aksi halde bitini tutan 27 D flip-flop; RST = 1 onları temizler.",
       "labels": {}
     },
     "sub_gate_mux2x5_v2": {
@@ -1228,9 +1228,9 @@
       "description": "5 bitlik 2:1 çoklayıcı: S = 1 iken Y = D1, aksi halde D0; S üzerindeki tek bir tersleyiciyi paylaşan 5 bit hücresi.",
       "labels": {}
     },
-    "sub_gate_mux4x25_v2": {
-      "name": "25 Bitlik 4:1 Çoklayıcı",
-      "description": "25 bitlik 4:1 çoklayıcı: S = 0, 1, 2, 3 iken Y = D0, D1, D2 ya da D3; her seçim bitindeki tek bir tersleyiciyi paylaşan 25 adet 4:1 bit hücresi.",
+    "sub_gate_mux4x27_v2": {
+      "name": "27 Bitlik 4:1 Çoklayıcı",
+      "description": "27 bitlik 4:1 çoklayıcı: S = 0, 1, 2, 3 iken Y = D0, D1, D2 ya da D3; her seçim bitindeki tek bir tersleyiciyi paylaşan 27 adet 4:1 bit hücresi.",
       "labels": {}
     },
     "sub_gate_sub5_v2": {
@@ -1268,14 +1268,49 @@
       "description": "Üç D flip-floptan 3 bitlik sayaç: EN = 1 iken CLK'nin yükselen kenarında bir artar (0. bit döner, 0. bit 1 iken 1. bit, 1. ve 0. bitler 1 iken 2. bit döner), 7'den 0'a sarar; RST onu temizler.",
       "labels": {}
     },
-    "sub_gate_gpu_queue_v2": {
+    "sub_gate_gpu_queue27_v2": {
       "name": "GPU Komut Kuyruğu",
-      "description": "GPU'nun dört 25 bitlik komut sözcüğünden kuyruğu: bir yazma (PUSH), kuyruk DOLU (FULL) değilse D'yi yazma işaretçisinin gösterdiği girişe yazar ve işaretçiyi ilerletir; POP okuma işaretçisini ilerletir. HEAD okuma işaretçisinin gösterdiği giriştir (bir 4:1 çoklayıcı). İşaretçiler 8'e kadar sayar: eşitken BOŞ (EMPTY), yalnız 2. bitte farklıyken (dört sözcük ara) DOLU.",
+      "description": "GPU'nun dört 27 bitlik komut sözcüğünden kuyruğu: bir yazma (PUSH), kuyruk DOLU (FULL) değilse D'yi yazma işaretçisinin gösterdiği girişe yazar ve işaretçiyi ilerletir; POP okuma işaretçisini ilerletir. HEAD okuma işaretçisinin gösterdiği giriştir (bir 4:1 çoklayıcı). İşaretçiler 8'e kadar sayar: eşitken BOŞ (EMPTY), yalnız 2. bitte farklıyken (dört sözcük ara) DOLU.",
       "labels": {}
     },
-    "sub_rv32i_gpu2d_gate_v1": {
+    "sub_gate_gpu_end_v2": {
+      "name": "GPU Sprite Sonu",
+      "description": "Bir sprite'ın son sütunu ya da satırı: Y = A + 7, bu ekranı aşıyorsa 31. Beş tam toplayıcı 00111 ekler (0-2. bitlerde ONE, 3. ve 4. bitlerde ZERO); 4. bitten çıkan elde toplamın 31'i aştığını söyler ve onun her bite OR'lanması 31'i verir.",
+      "labels": {}
+    },
+    "sub_gate_gpu_sprcmd_v2": {
+      "name": "GPU Sprite Komutu",
+      "description": "Çizicinin yürüdüğü komut sözcüğü (25 bit): SPRITE = 0 iken baştaki komutun kendisi; SPRITE = 1 iken sprite'ın kapladığı dikdörtgen, X1 = min(X0 + 7, 31) ve Y1 = min(Y0 + 7, 31) (GPU-END), ve LINE = 0. X1'in sprite'ı adlandıran bitleri o zaman çizicinin değildir.",
+      "labels": {}
+    },
+    "sub_gate_sub3_v2": {
+      "name": "3 Bitlik Çıkarıcı",
+      "description": "Üç bitte sararak D = A - B: üç tersleyici ve üç tam toplayıcı A'yı, B'nin tersini ve 1 giriş eldesini (ONE) toplar; çıkış eldesi atılır.",
+      "labels": {}
+    },
+    "sub_gate_mux4x8_v2": {
+      "name": "8 Bitlik 4:1 Çoklayıcı",
+      "description": "8 bitlik 4:1 çoklayıcı: S = 0, 1, 2, 3 iken Y = D0, D1, D2 ya da D3; her seçim bitindeki tek bir tersleyiciyi paylaşan 8 adet 4:1 bit hücresi.",
+      "labels": {}
+    },
+    "sub_gate_mux2x8_v2": {
+      "name": "8 Bitlik 2:1 Çoklayıcı",
+      "description": "8 bitlik 2:1 çoklayıcı: S = 1 iken Y = D1, aksi halde D0; S üzerindeki tek bir tersleyiciyi paylaşan 8 bit hücresi.",
+      "labels": {}
+    },
+    "sub_gate_gpu_spr8_v2": {
+      "name": "GPU Sprite'ı",
+      "description": "GPU'nun bir 8 x 8 sprite'ı: sekiz 8 bitlik satır (REG8, 64 D flip-flop). WE = 1 iken CLK'nin yükselen kenarında WROW satırı D'yi alır (satır başına bir AND, WROW'u çözer); Q, iki 4:1 satır çoklayıcısı ve bir 2:1 çoklayıcıdan geçen RROW satırıdır. RST sprite'ı temizler.",
+      "labels": {}
+    },
+    "sub_gate_gpu_sprites_v2": {
+      "name": "GPU Sprite Belleği",
+      "description": "GPU'nun dört 8 x 8 sprite'ı (GPU-SPR8, 256 D flip-flop). Bir ROW komutu (hazırlık vuruşunda WE = 1) 7:0 bitlerini N sprite'ının (12:11. bitler) R satırına (10:8. bitler) yazar: sprite başına bir AND, N'yi çözer. Bir SPRITE komutu çizerken (X, Y) pikseli N sprite'ının (11:10. bitler) X - X0 sütunu ve Y - Y0 satırıdır (alt üç bit yeter, SUB3); bir 4:1 çoklayıcı sprite'ın satırını, bir AND-OR da biti seçer, en soldaki sütun için 7. bit: MASK.",
+      "labels": {}
+    },
+    "sub_rv32i_gpu2d_gate_v2": {
       "name": "2B GPU (kapılar)",
-      "description": "32 x 32 ekran için kapılardan bir 2B GPU: yuvasına bir yazma, bir komut sözcüğünü (X0, Y0, X1, Y1, renk, LINE: dolu bir dikdörtgen ya da bir Bresenham çizgisi) dört komutluk kuyruğa koyar; komut başına bir hazırlık vuruşundan sonra her saat vuruşunda bir piksel çizer (PWE, PX, PY, PC). Bir okuma durumu verir: 0. bit MEŞGUL (BUSY), 1. bit DOLU (FULL). STALL = 1 (işlemci bu vuruşta ekrana yazıyor) çizimi bekletir.",
+      "description": "32 x 32 ekran için kapılardan bir 2B GPU: yuvasına bir yazma, bir komut sözcüğünü dört komutluk kuyruğa koyar: dolu bir dikdörtgen ya da bir Bresenham çizgisi (X0, Y0, X1, Y1, renk, LINE), (X0, Y0)'da dört 8 x 8 sprite'tan biri (SPRITE: yalnız 1 bitleri çizilir) ya da bir sprite'ın bir satırı (ROW). Komut başına bir hazırlık vuruşundan sonra her saat vuruşunda bir piksel çizer (PWE, PX, PY, PC). Bir okuma durumu verir: 0. bit MEŞGUL (BUSY), 1. bit DOLU (FULL). STALL = 1 (işlemci bu vuruşta ekrana yazıyor) çizimi bekletir.",
       "labels": {}
     }
   }

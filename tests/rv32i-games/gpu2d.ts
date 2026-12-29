@@ -1,10 +1,12 @@
-// The gate-level 2D GPU on the gate-level game console (src/presets/rv32i/gpu2dConsole.ts, v5 GPU stage 1):
-//   gpu2dDraw    a program made here from a list of drawing steps (gpu_rect / gpu_line through gpu2d.h, CPU pixel
-//                stores while the GPU draws, gpu_wait) runs on the circuit; its screen against the picture the GPU's
-//                reference (gpu2d/model.ts gpu2dPixels) paints from the same list. More commands than the queue holds
-//                in a row, so gpu_send waits on FULL; the CPU's pixels go to a column the GPU's commands leave alone
-//                while they may still be drawing (else the order on the screen would depend on the timing)
-//   gpu2dSample  the sample "2D GPU" (LDS_TEST: 24 frames, then exit 0): the border, the box and the radar line on screen
+// The gate-level 2D GPU on the gate-level game console (src/presets/rv32i/gpu2dConsole.ts, v5 GPU stages 1 and 2):
+//   gpu2dDraw    a program made here from a list of drawing steps (gpu_sprite_row, gpu_rect / gpu_line / gpu_sprite
+//                through gpu2d.h, rows changed between sprites, CPU pixel stores while the GPU draws, gpu_wait) runs
+//                on the circuit; its screen against the picture the GPU's reference (gpu2d/model.ts) paints from the
+//                same list. More commands than the queue holds in a row, so gpu_send waits on FULL; the CPU's pixels
+//                go to a column the GPU's commands leave alone while they may still be drawing (else the order on the
+//                screen would depend on the timing)
+//   gpu2dSample  the sample "2D GPU" (LDS_TEST: 24 frames, then exit 0): the border, the box, the radar line and the
+//                invader (one of its two sprites, whole where the box leaves it) on screen
 //   gpu2dImage   src/presets/rv32i/gpu2dImage.ts is the sample compiled now (GPU2D_IMAGE_UPDATE=1 writes it) and the
 //                preset opens with it in its ROM, the GPU on its sheet
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -14,7 +16,7 @@ import { rv32iImageFromElf } from '../../src/rv32iProgram/load';
 import { rv32iSample } from '../../src/rv32iProgram/samples';
 import { RV32I_GATE_GPU2D_PRESET_ID, rv32iGateGpu2dConsole } from '../../src/presets/rv32i/gpu2dConsole';
 import { GPU2D_IC_ID } from '../../src/presets/rv32i/gates/gpu2d';
-import { gpu2dPixels, type Gpu2dCommand } from '../../src/presets/rv32i/gpu2d/model';
+import { gpu2dPixels, gpu2dSpriteWord, gpu2dWordPixels, type Gpu2dCommand } from '../../src/presets/rv32i/gpu2d/model';
 import type { PeriphImage } from '../../src/presets/rv32i/periphImages';
 import type { BrickContext } from './brick';
 import { Machine, cellsOf, compile, screenText } from './harness';
@@ -23,7 +25,14 @@ const WHITE = 15;
 const RED = 9;
 const YELLOW = 11;
 
-type Step = { gpu: Gpu2dCommand } | { pixel: [number, number, number] } | { wait: true };
+const LIME = 10;
+
+type Step =
+  | { gpu: Gpu2dCommand }
+  | { sprite: [n: number, x: number, y: number, colour: number] }
+  | { row: [n: number, row: number, bits: number] }
+  | { pixel: [number, number, number] }
+  | { wait: true };
 
 let seed = 7;
 const rnd = (n: number) => {
@@ -33,10 +42,17 @@ const rnd = (n: number) => {
   return (seed >>> 0) % n;
 };
 
-/** The drawing steps: GPU commands on columns 0..30, CPU pixels on column 31 between them, waits now and then */
+/**
+ * The drawing steps: every sprite row written, then GPU commands on columns 0..30 (sprites now and then, cut at the
+ * bottom edge, and rows changed between them), CPU pixels on column 31 between them, waits now and then
+ */
 function steps(): Step[] {
-  const out: Step[] = [{ gpu: { x0: 0, y0: 0, x1: 30, y1: 31, colour: 4, line: false } }];
+  const out: Step[] = [];
+  for (let n = 0; n < 4; n++) for (let r = 0; r < 8; r++) out.push({ row: [n, r, rnd(256)] });
+  out.push({ gpu: { x0: 0, y0: 0, x1: 30, y1: 31, colour: 4, line: false } });
   for (let k = 0; k < 40; k++) {
+    if (rnd(3) === 0) out.push({ sprite: [rnd(4), rnd(24), rnd(32), 1 + rnd(15)] });
+    if (rnd(4) === 0) out.push({ row: [rnd(4), rnd(8), rnd(256)] });
     const line = rnd(2) === 0;
     const c: Gpu2dCommand = { x0: rnd(31), y0: rnd(32), x1: rnd(31), y1: rnd(32), colour: 1 + rnd(15), line };
     if (!line && rnd(3)) {
@@ -61,9 +77,13 @@ const programOf = (list: Step[]): string =>
     ...list.map((s) =>
       'gpu' in s
         ? `  gpu_${s.gpu.line ? 'line' : 'rect'}(${s.gpu.x0}, ${s.gpu.y0}, ${s.gpu.x1}, ${s.gpu.y1}, ${s.gpu.colour});`
-        : 'pixel' in s
-          ? `  draw_pixel(${s.pixel.join(', ')});`
-          : '  gpu_wait();',
+        : 'sprite' in s
+          ? `  gpu_sprite(${s.sprite.join(', ')});`
+          : 'row' in s
+            ? `  gpu_sprite_row(${s.row.join(', ')});`
+            : 'pixel' in s
+              ? `  draw_pixel(${s.pixel.join(', ')});`
+              : '  gpu_wait();',
     ),
     '  gpu_wait();',
     '  return 0;',
@@ -71,14 +91,30 @@ const programOf = (list: Step[]): string =>
     '',
   ].join('\n');
 
-/** The picture the list paints: the GPU's commands and the CPU's pixels in list order */
+/** The picture the list paints: the GPU's commands and the CPU's pixels in list order (the sprite rows as they stand) */
 function pictureOf(list: Step[]): number[][] {
   const s = Array.from({ length: 32 }, () => new Array<number>(32).fill(0));
+  const rows = [0, 1, 2, 3].map(() => new Array<number>(8).fill(0));
   for (const st of list) {
     if ('gpu' in st) for (const [x, y] of gpu2dPixels(st.gpu)) s[y][x] = st.gpu.colour;
+    else if ('sprite' in st) {
+      const [n, x0, y0, colour] = st.sprite;
+      for (const [x, y] of gpu2dWordPixels(gpu2dSpriteWord(n, x0, y0, colour), rows)) s[y][x] = colour;
+    } else if ('row' in st) rows[st.row[0]][st.row[1]] = st.row[2];
     else if ('pixel' in st) s[st.pixel[1]][st.pixel[0]] = st.pixel[2];
   }
   return s;
+}
+
+/** The pixels sprite steps draw, the sprite rows as they stand */
+function spritePixels(list: Step[]): number {
+  const rows = [0, 1, 2, 3].map(() => new Array<number>(8).fill(0));
+  let n = 0;
+  for (const st of list) {
+    if ('row' in st) rows[st.row[0]][st.row[1]] = st.row[2];
+    else if ('sprite' in st) n += gpu2dWordPixels(gpu2dSpriteWord(...st.sprite), rows).length;
+  }
+  return n;
 }
 
 export async function gpu2dDraw({ root, check, notes, timed }: BrickContext): Promise<void> {
@@ -92,8 +128,11 @@ export async function gpu2dDraw({ root, check, notes, timed }: BrickContext): Pr
   const want = pictureOf(list);
   check(JSON.stringify(m.screen()) === JSON.stringify(want), `gpu2dDraw: the screen is not the reference's picture:\n${screenText(m.screen())}\n--- want\n${screenText(want)}`);
   check(m.engineRuns === 0, `gpu2dDraw: ${m.engineRuns} runs on the engine`);
-  const pixels = list.reduce((n, s) => n + ('gpu' in s ? gpu2dPixels(s.gpu).length : 0), 0);
-  notes.push(`gpu2dDraw: ${list.filter((s) => 'gpu' in s).length} GPU commands (${pixels} pixels) and ${list.filter((s) => 'pixel' in s).length} CPU pixels in ${m.cycles} cycles, the screen equal to the reference; ${Math.round((m.cycles / ms) * 1000)} cycles/s`);
+  const pixels = list.reduce((n, s) => n + ('gpu' in s ? gpu2dPixels(s.gpu).length : 0), 0) + spritePixels(list);
+  const count = (k: string) => list.filter((s) => k in s).length;
+  notes.push(
+    `gpu2dDraw: ${count('gpu')} shapes, ${count('sprite')} sprites and ${count('row')} sprite rows (${pixels} pixels) and ${count('pixel')} CPU pixels in ${m.cycles} cycles, the screen equal to the reference; ${Math.round((m.cycles / ms) * 1000)} cycles/s`,
+  );
 }
 
 export async function gpu2dSample({ root, check, notes, timed }: BrickContext): Promise<void> {
@@ -106,6 +145,22 @@ export async function gpu2dSample({ root, check, notes, timed }: BrickContext): 
   check(border.length === 124, `gpu2dSample: ${border.length} border cells, not 124:\n${screenText(s)}`);
   check(cellsOf(s, RED).length === 25, `gpu2dSample: the box is ${cellsOf(s, RED).length} cells, not 25:\n${screenText(s)}`);
   check(cellsOf(s, YELLOW).length >= 8, `gpu2dSample: no radar line:\n${screenText(s)}`);
+  // the invader: one of its two pictures (the sample's INVADER_A / INVADER_B) at row 3, where the box leaves it
+  const lime = cellsOf(s, LIME).map(([x, y]) => `${x},${y}`).sort().join(' ');
+  const pictures = [
+    [0x18, 0x3c, 0x7e, 0xdb, 0xff, 0x24, 0x5a, 0xa5],
+    [0x18, 0x3c, 0x7e, 0xdb, 0xff, 0x5a, 0x81, 0x42],
+  ];
+  const invader = pictures.some((rows) =>
+    Array.from({ length: 23 }, (_, i) => i + 1).some((ix) => {
+      const want: string[] = [];
+      rows.forEach((bits, r) => {
+        for (let c = 0; c < 8; c++) if ((bits >> (7 - c)) & 1 && s[3 + r][ix + c] !== RED) want.push(`${ix + c},${3 + r}`);
+      });
+      return want.length > 0 && want.sort().join(' ') === lime;
+    }),
+  );
+  check(invader, `gpu2dSample: no invader on the screen:\n${screenText(s)}`);
   check(m.out() === 24, `gpu2dSample: OUT ${m.out()}, not 24 frames`);
   notes.push(`gpu2dSample: 24 frames in ${m.cycles} cycles`);
 }

@@ -291,7 +291,7 @@
     },
     "gpu2d": {
       "name": "2B GPU",
-      "description": "Mantık kapılarından bir GPU'nun her biri tek yazmayla çizdiği dikdörtgenler ve çizgiler: bir ışın demeti, ardından dönen bir radar çizgisi ve seken bir kutu"
+      "description": "Mantık kapılarından bir GPU'nun her biri tek yazmayla çizdiği dikdörtgenler, çizgiler ve sprite'lar: bir ışın demeti, ardından dönen bir radar çizgisi, kollarını sallayan bir istilacı ve seken bir kutu"
     },
     "tileSprite": {
       "name": "Karo ve Sprite",

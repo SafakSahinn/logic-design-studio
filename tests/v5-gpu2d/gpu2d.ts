@@ -1,11 +1,13 @@
 import '../fast-diff/det';
-// The gate-level 2D GPU (v5 GPU stage 1, src/presets/rv32i/gates/gpu2d.ts) against its clock-by-clock reference
-// (src/presets/rv32i/gpu2d/model.ts), and the reference against the 3D chip's Bresenham:
+// The gate-level 2D GPU (v5 GPU stages 1 and 2, src/presets/rv32i/gates/gpu2d.ts) against its clock-by-clock
+// reference (src/presets/rv32i/gpu2d/model.ts), and the reference against the 3D chip's Bresenham:
 //   1. lines: every line of the 32 x 32 screen, the reference's pixels against g3dLinePixels (render.ts), in order;
-//      rectangles: random ones (corners in any order) against the pixels of their area, row by row;
+//      rectangles: random ones (corners in any order) against the pixels of their area, row by row; sprites: one at
+//      every corner of the screen, random rows, against their 1 bits (cut at the edges);
 //   2. the chip on a bench (a switch on every input), compiled for the kernel (it must flatten), clocked through random
 //      stores, stalls and resets, its outputs against the reference's every cycle;
-//   3. every sheet of the chip: no more than MAX_SHEET parts, gate-level part types only; the gate and flip-flop count.
+//   3. every sheet of the chip: no more than MAX_SHEET parts, gate-level part types only, an en and a tr dictionary
+//      entry (the English one the IC's own name and description); the gate and flip-flop count.
 // Exits with code 1 on any difference.
 // usage (bundled by run.mjs): node gpu2d.js [cycles]
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../src/types/circuit';
@@ -15,8 +17,12 @@ import { createSubcircuitInstance, registerSubcircuit } from '../../src/utils/su
 import { KernelEngine, kernelSimulate } from '../../src/kernel/engine';
 import { gateIcsUnder } from '../../src/presets/rv32i/gates';
 import { gateGpu2d } from '../../src/presets/rv32i/gates/gpu2d';
-import { Gpu2dModel, gpu2dPixels, gpu2dWord, type Gpu2dCommand } from '../../src/presets/rv32i/gpu2d/model';
+import { GPU2D_WORD_MASK, Gpu2dModel, gpu2dPixels, gpu2dRowWord, gpu2dSpriteWord, gpu2dWord, gpu2dWordPixels, type Gpu2dCommand } from '../../src/presets/rv32i/gpu2d/model';
 import { g3dLinePixels } from '../../src/parts/graphics3d/render';
+import en from '../../src/utils/presetLocales/en.json';
+import tr from '../../src/utils/presetLocales/tr.json';
+
+type Dict = { builtinIcs: Record<string, { name: string; description: string } | undefined> };
 
 type C = CircuitComponentInstance;
 setKernelRuns(false);
@@ -63,7 +69,22 @@ const fail = (what: string) => {
     if (got.join() !== want.join()) fail(`rect ${JSON.stringify(c)}`);
     rects++;
   }
-  console.log(`reference: ${lines} lines against g3dLinePixels, ${rects} rectangles: ${failed ? 'FAIL' : 'ok'} (${Number(process.hrtime.bigint() - t0) / 1e6 | 0} ms)`);
+  // sprites: every corner of the screen with random rows, against the 1 bits of the rows (bit 7 leftmost), cut at
+  // the right and bottom edges; a ROW command draws nothing
+  let sprites = 0;
+  for (let y0 = 0; y0 < 32; y0++)
+    for (let x0 = 0; x0 < 32; x0++) {
+      const n = rnd(4);
+      const rows = [0, 1, 2, 3].map(() => [0, 1, 2, 3, 4, 5, 6, 7].map(() => rnd32() & 0xff));
+      const want: number[] = [];
+      for (let r = 0; r < 8; r++)
+        for (let c = 0; c < 8; c++) if (x0 + c < 32 && y0 + r < 32 && (rows[n][r] >> (7 - c)) & 1) want.push(x0 + c, y0 + r);
+      const got = gpu2dWordPixels(gpu2dSpriteWord(n, x0, y0, rnd(16)) | (rnd(2) << 24), rows).flat();
+      if (got.join() !== want.join()) fail(`sprite ${n} at ${x0},${y0}`);
+      if (gpu2dWordPixels(gpu2dRowWord(n, rnd(8), rnd32()) | (rnd(4) << 24), rows).length) fail('a ROW command drew');
+      sprites++;
+    }
+  console.log(`reference: ${lines} lines against g3dLinePixels, ${rects} rectangles, ${sprites} sprites: ${failed ? 'FAIL' : 'ok'} (${Number(process.hrtime.bigint() - t0) / 1e6 | 0} ms)`);
 }
 
 // ---- 2. the chip against the reference ----
@@ -141,6 +162,10 @@ defs.forEach(registerSubcircuit);
   b.set({ RST: 0 });
   m.reset();
   const command = (): number => {
+    // sprite rows (often, so the sprites fill up) and sprites, ROW and SPRITE with any other bits set
+    const kind = rnd(8);
+    if (kind < 2) return (gpu2dRowWord(rnd(4), rnd(8), rnd32()) | (rnd32() & 0x3ffe000) | (rnd(2) ? rnd32() & ~GPU2D_WORD_MASK : 0)) >>> 0;
+    if (kind < 4) return (gpu2dSpriteWord(rnd(4), rnd(32), rnd(32), rnd(16)) | (rnd32() & 0x10ff000) | (rnd(2) ? rnd32() & ~GPU2D_WORD_MASK : 0)) >>> 0;
     const big = rnd(4) === 0;
     const c: Gpu2dCommand = { x0: rnd(32), y0: rnd(32), x1: rnd(32), y1: rnd(32), colour: rnd(16), line: rnd(2) === 0 };
     if (!big) {
@@ -148,8 +173,8 @@ defs.forEach(registerSubcircuit);
       c.x1 = Math.max(0, Math.min(31, c.x0 + rnd(9) - 4));
       c.y1 = Math.max(0, Math.min(31, c.y0 + rnd(9) - 4));
     }
-    // bits above LINE: the queue drops them
-    return (gpu2dWord(c) | (rnd(2) ? rnd32() & ~0x1ffffff : 0)) >>> 0;
+    // bits above ROW: the queue drops them
+    return (gpu2dWord(c) | (rnd(2) ? rnd32() & ~GPU2D_WORD_MASK : 0)) >>> 0;
   };
   let pixels = 0;
   let pushes = 0;
@@ -195,6 +220,10 @@ defs.forEach(registerSubcircuit);
     if (bad.length) fail(`${d.chipCode}: part types ${[...new Set(bad)].join(', ')}`);
     const wide = d.components.filter((c) => ['and', 'or', 'xor', 'not', 'nand', 'nor', 'xnor'].includes(c.type) && c.outputs.some((p) => (p.width ?? 1) > 1));
     if (wide.length) fail(`${d.chipCode}: ${wide.length} gates wider than one bit`);
+    // the dictionaries (utils/presetLocales builtinIcs): both languages, the English text the chip's own
+    const text = { en: (en as Dict).builtinIcs[d.id], tr: (tr as Dict).builtinIcs[d.id] };
+    if (!text.en || !text.tr) fail(`${d.id}: no builtinIcs entry in ${!text.en ? 'en' : 'tr'}.json`);
+    else if (text.en.name !== d.name || text.en.description !== d.description) fail(`${d.id}: en.json's name or description is not the IC's`);
   }
   const n = deep(gpu);
   const gates = ['and', 'or', 'xor', 'not', 'nand', 'nor', 'xnor'].reduce((s, t) => s + (n[t] ?? 0), 0);

@@ -1,4 +1,4 @@
-// "RV32I Game Console + 2D GPU at gate level" (v5 GPU stage 1): the gate-level game console (gateTemplate.ts) with the
+// "RV32I Game Console + 2D GPU at gate level" (v5 GPU stages 1 and 2): the gate-level game console (gateTemplate.ts) with the
 // gate-level 2D GPU (gates/gpu2d.ts) on slot RV32I_GPU2D.slot of its expansion bus, attached the way a user attaches
 // a chip: tunnels with the connector's names. The GPU draws on the console's own screen; the screen's inputs come
 // from the CPU in a cycle the CPU writes it (a pixel store, CLEAR or RESET) and from the GPU in the others, and the

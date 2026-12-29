@@ -1,17 +1,22 @@
-// The gate-level 2D GPU (v5 GPU stage 1, RV32I_GPU2D in memoryMap.ts; its clock-by-clock reference is
-// presets/rv32i/gpu2d/model.ts): a command queue and a drawer that fills rectangles and draws Bresenham lines on a
-// 32 x 32 screen, one pixel a clock cycle, built from the gate library's rules (1-bit gates, D flip-flops, splitters,
-// library ICs; CLK and RST straight from the ports to every flip-flop).
+// The gate-level 2D GPU (v5 GPU stages 1 and 2, RV32I_GPU2D in memoryMap.ts; its clock-by-clock reference is
+// presets/rv32i/gpu2d/model.ts): a command queue and a drawer that fills rectangles, draws Bresenham lines and draws
+// 8 x 8 sprites on a 32 x 32 screen, one pixel a clock cycle, built from the gate library's rules (1-bit gates, D
+// flip-flops, splitters, library ICs; CLK and RST straight from the ports to every flip-flop).
 //
-//   GPU2D      the chip: CLK, RST, CS, WR, WD (a store to its slot queues WD), STALL (the screen is the CPU's this
-//              cycle: everything waits but the queue's write side) -> Q (the status a load reads: bit 0 BUSY, bit 1
-//              FULL), PWE, PX, PY, PC (the pixel written this cycle), BUSY
-//   GPU-QUEUE  four command words in 25-bit registers, a write and a read pointer of three bits (empty: equal; full:
-//              they differ in bit 2 only), the head word through a 4:1 multiplexer
-//   GPU-DRAW   the next pixel and line error from the head command and the current X, Y, ERR (combinational)
-//   GPU-AXIS   one axis of a command: |P1 - P0|, P1 < P0, min and max (two 5-bit subtractors and multiplexers)
-//   GPU-ERR    the line's step: e2 = 2 ERR >= dy and e2 <= dx (two 8-bit additions) and ERR's next value (two more)
-//   GPU-STEP5  P + 1 or P - 1 (five full adders)
+//   GPU2D        the chip: CLK, RST, CS, WR, WD (a store to its slot queues WD), STALL (the screen is the CPU's this
+//                cycle: everything waits but the queue's write side) -> Q (the status a load reads: bit 0 BUSY, bit 1
+//                FULL), PWE, PX, PY, PC (the pixel written this cycle), BUSY
+//   GPU-QUEUE    four command words in 27-bit registers, a write and a read pointer of three bits (empty: equal;
+//                full: they differ in bit 2 only), the head word through a 4:1 multiplexer
+//   GPU-SPRCMD   a sprite command as the rectangle it covers: X1 = min(X0 + 7, 31), Y1 = min(Y0 + 7, 31), LINE = 0
+//   GPU-END      min(P + 7, 31) (five full adders, the carry out saturating the sum)
+//   GPU-DRAW     the next pixel and line error from the head command and the current X, Y, ERR (combinational)
+//   GPU-AXIS     one axis of a command: |P1 - P0|, P1 < P0, min and max (two 5-bit subtractors and multiplexers)
+//   GPU-ERR      the line's step: e2 = 2 ERR >= dy and e2 <= dx (two 8-bit additions) and ERR's next value (two more)
+//   GPU-STEP5    P + 1 or P - 1 (five full adders)
+//   GPU-SPRITES  the sprite memory: four GPU-SPR8, a ROW command's write, the bit under the pixel (MASK)
+//   GPU-SPR8     one sprite: eight 8-bit rows (REG8), a row written by WE, a row read through multiplexers
+//   SUB3         A - B over three bits (the pixel's column and row inside its sprite)
 // Combinational blocks hold no constant (the library's rule): the chip passes them ONE and ZERO ports.
 import type { CustomSubcircuit } from '../../../types/circuit';
 import type { Pin, Sheet } from '../sheet';
@@ -22,8 +27,10 @@ import { mux2Cells, mux4Cell } from './mux';
 import { register8 } from './register';
 
 const B = RV32I_GPU2D.bits;
-/** The bits of a command word the queue keeps (up to LINE) */
-const WORD = B.line + 1;
+/** The bits of a command word the queue keeps (up to ROW) */
+const WORD = B.row + 1;
+/** The bits of a command word the drawer reads (up to LINE) */
+const DRAW_WORD = B.line + 1;
 const GPU_COLOR = '#db2777';
 
 /** The flip-flops of an n-bit register on sheet `s` (D, CLK, RST, EN in; Q out), as the library's REG8 */
@@ -294,7 +301,7 @@ function gpuDraw(): CustomSubcircuit {
       color: GPU_COLOR,
     },
     (s) => {
-      const HEAD = s.input('HEAD', WORD);
+      const HEAD = s.input('HEAD', DRAW_WORD);
       const X = s.input('X', 5);
       const Y = s.input('Y', 5);
       const ERR = s.input('ERR', 8);
@@ -302,7 +309,7 @@ function gpuDraw(): CustomSubcircuit {
       const one = s.input('ONE');
       const zero = s.input('ZERO');
       s.col(1);
-      const [x0, y0, x1, y1, , line] = s.slice(HEAD, WORD, [[B.x0, B.x0 + 4], [B.y0, B.y0 + 4], [B.x1, B.x1 + 4], [B.y1, B.y1 + 4], [B.colour, B.colour + 3], [B.line, B.line]], 'X0 / Y0 / X1 / Y1 / colour / LINE');
+      const [x0, y0, x1, y1, , line] = s.slice(HEAD, DRAW_WORD,[[B.x0, B.x0 + 4], [B.y0, B.y0 + 4], [B.x1, B.x1 + 4], [B.y1, B.y1 + 4], [B.colour, B.colour + 3], [B.line, B.line]], 'X0 / Y0 / X1 / Y1 / colour / LINE');
       s.col(2);
       const ax = place(s, axis, 'X axis', 'ax', { P0: x0, P1: x1, ONE: one });
       const ay = place(s, axis, 'Y axis', 'ay', { P0: y0, P1: y1, ONE: one });
@@ -375,7 +382,8 @@ function gpuQueue(): CustomSubcircuit {
   const head = mux4xN(WORD);
   return gateIc(
     {
-      name: 'gpu_queue',
+      // (stage 2's queue keeps 27 bits: a new name, so a library holding stage 1's 25-bit queue keeps both)
+      name: 'gpu_queue27',
       title: 'GPU Command Queue',
       chipCode: 'GPU-QUEUE',
       description: `The GPU's queue of four ${WORD}-bit command words: a store (PUSH) writes D into the entry the write pointer names and moves the pointer on, unless the queue is FULL; POP moves the read pointer on. HEAD is the entry the read pointer names (a 4:1 multiplexer). The pointers count to 8: EMPTY when they are equal, FULL when they differ in bit 2 only (four words apart).`,
@@ -419,12 +427,207 @@ function gpuQueue(): CustomSubcircuit {
   );
 }
 
-export const GPU2D_IC_ID = 'sub_rv32i_gpu2d_gate_v1';
+/** GPU-END: Y = min(A + 7, 31) over 5 bits (ONE, ZERO: the constants it adds) */
+function gpuEnd(): CustomSubcircuit {
+  const fa = fullAdder();
+  return gateIc(
+    {
+      name: 'gpu_end',
+      title: 'GPU Sprite End',
+      chipCode: 'GPU-END',
+      description: 'The last column or row of a sprite: Y = A + 7, or 31 when that is past the screen. Five full adders add 00111 (ONE in bits 0 to 2, ZERO in bits 3 and 4); a carry out of bit 4 means the sum passed 31, and an OR of it into every bit gives 31.',
+      color: GPU_COLOR,
+    },
+    (s) => {
+      const A = s.input('A', 5);
+      const one = s.input('ONE');
+      const zero = s.input('ZERO');
+      s.col(1);
+      const a = bitsOf(s, A, 5, 'A bits');
+      s.col(2);
+      const sum: Pin[] = [];
+      let c = zero;
+      for (let i = 0; i < 5; i++) {
+        const out = place(s, fa, `FA${i}`, `fa${i}`, { A: a[i], B: i < 3 ? one : zero, CI: c });
+        sum.push(out('S'));
+        c = out('CO');
+      }
+      s.col(3);
+      const y = sum.map((b) => s.gate('or', [b, c]));
+      s.col(4);
+      s.output('Y', busOf(s, y, 'Y'), 5, 5);
+    },
+  );
+}
+
+/** GPU-SPRCMD: the drawer's command word: a shape as it is, a sprite as the rectangle it covers */
+function gpuSpriteCommand(): CustomSubcircuit {
+  const end = gpuEnd();
+  const mux = mux2xN(5);
+  return gateIc(
+    {
+      name: 'gpu_sprcmd',
+      title: 'GPU Sprite Command',
+      chipCode: 'GPU-SPRCMD',
+      description: `The command word the drawer walks (${DRAW_WORD} bits): with SPRITE = 0 the head command as it is; with SPRITE = 1 the rectangle the sprite covers, X1 = min(X0 + 7, 31) and Y1 = min(Y0 + 7, 31) (GPU-END), and LINE = 0. The bits of X1 that name the sprite are not the drawer's then.`,
+      color: GPU_COLOR,
+    },
+    (s) => {
+      const HEAD = s.input('HEAD', WORD);
+      const one = s.input('ONE');
+      const zero = s.input('ZERO');
+      s.col(1);
+      const [x0, y0, x1, y1, colour, line, sprite] = s.slice(
+        HEAD,
+        WORD,
+        [[B.x0, B.x0 + 4], [B.y0, B.y0 + 4], [B.x1, B.x1 + 4], [B.y1, B.y1 + 4], [B.colour, B.colour + 3], [B.line, B.line], [B.sprite, B.sprite]],
+        'fields',
+      );
+      s.col(2);
+      const xe = place(s, end, 'X0 + 7', 'xe', { A: x0, ONE: one, ZERO: zero })('Y');
+      const ye = place(s, end, 'Y0 + 7', 'ye', { A: y0, ONE: one, ZERO: zero })('Y');
+      s.col(3);
+      const x1n = place(s, mux, 'X1', 'x1', { D0: x1, D1: xe, S: sprite })('Y');
+      const y1n = place(s, mux, 'Y1', 'y1', { D0: y1, D1: ye, S: sprite })('Y');
+      const lineN = s.gate('and', [line, sprite], 1, [1], 'LINE');
+      s.col(4);
+      const cmd = s.concat([[x0, 5], [y0, 5], [x1n, 5], [y1n, 5], [colour, 4], [lineN, 1]], 'command');
+      s.output('CMD', cmd, DRAW_WORD, 5);
+    },
+  );
+}
+
+/** SUB3: D = A - B over three bits (the carry out dropped; ONE: the 1 a subtraction adds) */
+function sub3(): CustomSubcircuit {
+  const fa = fullAdder();
+  return gateIc(
+    {
+      name: 'sub3',
+      title: '3-bit Subtractor',
+      chipCode: 'SUB3',
+      description: 'D = A - B over three bits, wrapping: three inverters and three full adders add A, not B and a carry in of 1 (ONE); the carry out is dropped.',
+      color: GATE_COLORS.arith,
+    },
+    (s) => {
+      const A = s.input('A', 3);
+      const Bv = s.input('B', 3);
+      const one = s.input('ONE');
+      s.col(1);
+      const a = bitsOf(s, A, 3, 'A bits');
+      const b = bitsOf(s, Bv, 3, 'B bits');
+      s.col(2);
+      const nb = b.map((bi) => s.not(bi));
+      s.col(3);
+      const d: Pin[] = [];
+      let c = one;
+      for (let i = 0; i < 3; i++) {
+        const out = place(s, fa, `FA${i}`, `fa${i}`, { A: a[i], B: nb[i], CI: c });
+        d.push(out('S'));
+        c = out('CO');
+      }
+      s.col(4);
+      s.output('D', busOf(s, d, 'D'), 3, 5);
+    },
+  );
+}
+
+/** GPU-SPR8: one 8 x 8 sprite: WE writes D into row WROW on the clock edge; Q is row RROW */
+function gpuSprite8(): CustomSubcircuit {
+  const reg = register8();
+  const mux4 = mux4xN(8);
+  const mux2 = mux2xN(8);
+  return gateIc(
+    {
+      name: 'gpu_spr8',
+      title: 'GPU Sprite',
+      chipCode: 'GPU-SPR8',
+      description: 'One 8 x 8 sprite of the GPU: eight 8-bit rows (REG8, 64 D flip-flops). On the rising edge of CLK while WE = 1 the row WROW takes D (an AND per row decodes WROW); Q is the row RROW, through two 4:1 multiplexers of rows and a 2:1 one. RST clears the sprite.',
+      color: GPU_COLOR,
+    },
+    (s) => {
+      const D = s.input('D', 8);
+      const WROW = s.input('WROW', 3);
+      const we = s.input('WE');
+      const clk = s.input('CLK');
+      const rst = s.input('RST');
+      const RROW = s.input('RROW', 3);
+      s.col(1);
+      const w = bitsOf(s, WROW, 3, 'WROW bits');
+      const [rlo, rhi] = s.slice(RROW, 3, [[0, 1], [2, 2]], 'RROW[1:0] / RROW[2]');
+      s.col(2);
+      const rows = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => {
+        const en = s.gate('and', [we, w[2], w[1], w[0]], 1, [...(k & 4 ? [] : [1]), ...(k & 2 ? [] : [2]), ...(k & 1 ? [] : [3])], `write ${k}`);
+        return place(s, reg, `row ${k}`, `r${k}`, { D, CLK: clk, RST: rst, EN: en })('Q');
+      });
+      s.col(3);
+      const lo = place(s, mux4, 'rows 0-3', 'lo', { D0: rows[0], D1: rows[1], D2: rows[2], D3: rows[3], S: rlo })('Y');
+      const hi = place(s, mux4, 'rows 4-7', 'hi', { D0: rows[4], D1: rows[5], D2: rows[6], D3: rows[7], S: rlo })('Y');
+      s.col(4);
+      s.output('Q', place(s, mux2, 'row', 'row', { D0: lo, D1: hi, S: rhi })('Y'), 8, 5);
+    },
+  );
+}
+
+/**
+ * GPU-SPRITES: the sprite memory. WE writes the bits 7:0 of HEAD (a ROW command) into row 10:8 of sprite 12:11; MASK is
+ * the bit of sprite 11:10 (a SPRITE command) under the pixel (X, Y): row Y - Y0, bit 7 - (X - X0)
+ */
+function gpuSprites(): CustomSubcircuit {
+  const spr = gpuSprite8();
+  const sub = sub3();
+  const row = mux4xN(8);
+  return gateIc(
+    {
+      name: 'gpu_sprites',
+      title: 'GPU Sprite Memory',
+      chipCode: 'GPU-SPRITES',
+      description: 'The GPU\'s four 8 x 8 sprites (GPU-SPR8, 256 D flip-flops). A ROW command (WE = 1 on its setup cycle) writes its bits 7:0 into row R (bits 10:8) of sprite N (bits 12:11): an AND per sprite decodes N. While a SPRITE command draws, the pixel (X, Y) is column X - X0 and row Y - Y0 of sprite N (bits 11:10; the low three bits are enough, SUB3); a 4:1 multiplexer picks the sprite\'s row and an AND-OR the bit, bit 7 for the leftmost column: MASK.',
+      color: GPU_COLOR,
+    },
+    (s) => {
+      const HEAD = s.input('HEAD', WORD);
+      const X = s.input('X', 5);
+      const Y = s.input('Y', 5);
+      const we = s.input('WE');
+      const clk = s.input('CLK');
+      const rst = s.input('RST');
+      const one = s.input('ONE');
+      s.col(1);
+      // (the ROW and SPRITE fields share bits: two splitters)
+      const [data, rowNo, rowSpr] = s.slice(HEAD, WORD, [[B.rowData, B.rowData + 7], [B.rowNo, B.rowNo + 2], [B.rowSprite, B.rowSprite + 1]], 'ROW: bits / R / N');
+      const [x0, y0, index] = s.slice(HEAD, WORD, [[B.x0, B.x0 + 2], [B.y0, B.y0 + 2], [B.index, B.index + 1]], 'SPRITE: X0[2:0] / Y0[2:0] / N');
+      const [x] = s.slice(X, 5, [[0, 2]], 'X[2:0]');
+      const [y] = s.slice(Y, 5, [[0, 2]], 'Y[2:0]');
+      const n = bitsOf(s, rowSpr, 2, 'N bits');
+      s.col(2);
+      const col = place(s, sub, 'X - X0', 'col', { A: x, B: x0, ONE: one })('D');
+      const rr = place(s, sub, 'Y - Y0', 'rr', { A: y, B: y0, ONE: one })('D');
+      s.col(3);
+      const sprites = [0, 1, 2, 3].map((k) => {
+        const en = s.gate('and', [we, n[1], n[0]], 1, [...(k & 2 ? [] : [1]), ...(k & 1 ? [] : [2])], `write ${k}`);
+        return place(s, spr, `sprite ${k}`, `s${k}`, { D: data, WROW: rowNo, WE: en, CLK: clk, RST: rst, RROW: rr })('Q');
+      });
+      s.col(4);
+      const bits = bitsOf(s, place(s, row, 'row', 'row', { D0: sprites[0], D1: sprites[1], D2: sprites[2], D3: sprites[3], S: index })('Y'), 8, 'row bits');
+      const c = bitsOf(s, col, 3, 'column bits');
+      s.col(5);
+      // column k is bit 7 - k
+      const pick = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => s.gate('and', [bits[7 - k], c[2], c[1], c[0]], 1, [...(k & 4 ? [] : [1]), ...(k & 2 ? [] : [2]), ...(k & 1 ? [] : [3])]));
+      s.col(6);
+      s.output('MASK', s.gate('or', pick, 1, [], 'MASK'), 1, 7);
+    },
+  );
+}
+
+/** (v2: stage 2's sprites; a changed IC gets a new id, so a library's copy of stage 1's chip is never overwritten) */
+export const GPU2D_IC_ID = 'sub_rv32i_gpu2d_gate_v2';
 
 /** The gate-level 2D GPU chip (its ports in this module's header) */
 export function gateGpu2d(): CustomSubcircuit {
   const queue = gpuQueue();
+  const sprCmd = gpuSpriteCommand();
   const draw = gpuDraw();
+  const sprites = gpuSprites();
   const reg5 = registerN(5);
   const reg8 = register8();
   return gateIc(
@@ -434,7 +637,7 @@ export function gateGpu2d(): CustomSubcircuit {
       title: '2D GPU (gates)',
       chipCode: 'GPU2D',
       description:
-        'A 2D GPU of gates for a 32 x 32 screen: a store to its slot queues a command word (X0, Y0, X1, Y1, colour, LINE: a filled rectangle or a Bresenham line) in a queue of four; it draws one pixel a clock cycle (PWE, PX, PY, PC) after a setup cycle per command. A load reads the status: bit 0 BUSY, bit 1 FULL. STALL = 1 (the CPU writes the screen this cycle) holds the drawing.',
+        'A 2D GPU of gates for a 32 x 32 screen: a store to its slot queues a command word in a queue of four: a filled rectangle or a Bresenham line (X0, Y0, X1, Y1, colour, LINE), one of four 8 x 8 sprites at (X0, Y0) (SPRITE: only its 1 bits are drawn) or a row of a sprite (ROW). It draws one pixel a clock cycle (PWE, PX, PY, PC) after a setup cycle per command. A load reads the status: bit 0 BUSY, bit 1 FULL. STALL = 1 (the CPU writes the screen this cycle) holds the drawing.',
       color: GPU_COLOR,
     },
     (s: Sheet) => {
@@ -464,13 +667,26 @@ export function gateGpu2d(): CustomSubcircuit {
       const y = s.ic(reg5, 'Y', 'y');
       const err = s.ic(reg8, 'ERR', 'err');
       s.col(4);
+      const [isSprite, isRow] = s.slice(head, WORD, [[B.sprite, B.sprite], [B.row, B.row]], 'SPRITE / ROW');
       const load = s.gate('and', [act, empty], 1, [0, 1], 'setup');
-      const d = place(s, draw, 'DRAW', 'draw', { HEAD: head, X: x.out('Q'), Y: y.out('Q'), ERR: err.out('Q'), LOAD: load, ONE: one, ZERO: zero });
+      const rowLoad = s.gate('and', [load, isRow], 1, [], 'row setup');
+      const drawLoad = s.gate('and', [load, isRow], 1, [1], 'draw setup');
+      const cmd = place(s, sprCmd, 'SPRCMD', 'sprcmd', { HEAD: head, ONE: one, ZERO: zero })('CMD');
+      const d = place(s, draw, 'DRAW', 'draw', { HEAD: cmd, X: x.out('Q'), Y: y.out('Q'), ERR: err.out('Q'), LOAD: load, ONE: one, ZERO: zero });
       s.col(5);
       const adv = s.not(stall);
-      const pop = s.gate('and', [adv, act, d('DONE')], 1, [], 'pop');
-      const regEn = s.gate('and', [adv, s.gate('or', [load, act])], 1, [], 'step');
-      const actNext = s.gate('or', [load, s.gate('and', [act, d('DONE')], 1, [1])], 1, [], 'ACTIVE next');
+      const pop = s.gate('and', [adv, s.gate('or', [s.gate('and', [act, d('DONE')]), rowLoad])], 1, [], 'pop');
+      const regEn = s.gate('and', [adv, s.gate('or', [drawLoad, act])], 1, [], 'step');
+      const actNext = s.gate('or', [drawLoad, s.gate('and', [act, d('DONE')], 1, [1])], 1, [], 'ACTIVE next');
+      const spr = place(s, sprites, 'SPRITES', 'sprites', {
+        HEAD: head,
+        X: x.out('Q'),
+        Y: y.out('Q'),
+        WE: s.gate('and', [adv, rowLoad], 1, [], 'row write'),
+        CLK: clk,
+        RST: rst,
+        ONE: one,
+      });
       s.link(pop, q.in('POP'));
       for (const [r, dn] of [[x, d('XN')], [y, d('YN')], [err, d('ERRN')]] as const) {
         s.link(dn, r.in('D'));
@@ -487,7 +703,9 @@ export function gateGpu2d(): CustomSubcircuit {
       const [colour] = s.slice(head, WORD, [[B.colour, B.colour + 3]], 'colour');
       const status = s.concat([[busy, 1], [q.out('FULL'), 1], [s.constant(0, 30, '0'), 30]], 'status');
       s.output('Q', status, 32, 7);
-      s.output('PWE', s.gate('and', [act, adv], 1, [], 'PWE'), 1, 7);
+      // a sprite's pixel is written where its bit is 1
+      const shown = s.gate('or', [isSprite, spr('MASK')], 1, [0], 'shown');
+      s.output('PWE', s.gate('and', [act, adv, shown], 1, [], 'PWE'), 1, 7);
       s.output('PX', x.out('Q'), 5, 7);
       s.output('PY', y.out('Q'), 5, 7);
       s.output('PC', colour, 4, 7);

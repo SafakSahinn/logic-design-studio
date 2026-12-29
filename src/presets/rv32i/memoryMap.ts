@@ -57,15 +57,27 @@ export const COLOR_BLOCKS = { clockHz: 4200, timing: -2, frameCycles: 105, scale
 export const COLOR_BLOCKS_PRESET_ID = 'rv32i_color_blocks';
 export const RV32I_VGA_TEXT = { slot: 4, regSlot: 7, layout: '20x15', mode: '160x120', label: 'VGA TEXT', timingLabel: 'VGA TIMING', monitorLabel: 'VGA MONITOR' } as const;
 /**
- * The gate-level 2D GPU (v5 GPU stage 1, gpu2d/): slot 1 (0xF000_1200) of the gate-level game console. A store to any
+ * The gate-level 2D GPU (v5 GPU stages 1 and 2, gpu2d/): slot 1 (0xF000_1200) of the gate-level game console. A store to any
  * word of the slot queues one command word; a load from it reads the status. Command word (gpu2d/model.ts):
  *   bits 4:0 X0, 9:5 Y0, 14:10 X1, 19:15 Y1, 23:20 colour, 24 LINE (0: fill the rectangle of corners (X0, Y0) and
  *   (X1, Y1), in either order; 1: a Bresenham line from (X0, Y0) to (X1, Y1))
+ *   bit 25 SPRITE (v5 GPU stage 2): draw sprite N (bits 11:10) with its top left corner at (X0, Y0) in the colour;
+ *   its 1 bits are drawn, its 0 bits leave the screen as it is, the part past the screen's right or bottom edge is cut
+ *   bit 26 ROW: write row R (bits 10:8) of sprite N (bits 12:11) with the bits 7:0 (bit 7 the leftmost pixel); it
+ *   goes through the queue like a drawing, so a sprite drawn before the store still uses the row it had
+ * ROW comes before SPRITE, SPRITE before LINE. The chip keeps `sprites` sprites of `size` x `size` pixels.
  * Status: bit 0 BUSY (a command is drawing or queued), bit 1 FULL (the queue holds `queue` commands: a store now is
- * dropped). The GPU draws one pixel a clock cycle on the console's screen, after a setup cycle per command; a pixel
- * store of the CPU takes the screen that cycle and the GPU waits
+ * dropped). The GPU draws one pixel a clock cycle on the console's screen, after a setup cycle per command (a ROW
+ * store takes just that cycle); a pixel store of the CPU takes the screen that cycle and the GPU waits
  */
-export const RV32I_GPU2D = { slot: 1, queue: 4, label: 'GPU 2D', bits: { x0: 0, y0: 5, x1: 10, y1: 15, colour: 20, line: 24 } } as const;
+export const RV32I_GPU2D = {
+  slot: 1,
+  queue: 4,
+  sprites: 4,
+  size: 8,
+  label: 'GPU 2D',
+  bits: { x0: 0, y0: 5, x1: 10, y1: 15, colour: 20, line: 24, sprite: 25, row: 26, index: 10, rowData: 0, rowNo: 8, rowSprite: 11 },
+} as const;
 /** Labels the tests, the program load (C-4b) and the debugger (C-5) find the template's parts by */
 export const RV32I_LABELS = { rom: 'IMEM', ram: 'DMEM', pcu: 'PCU', regs: 'REGS', halt: 'HALTED', out: 'OUT', exit: 'EXIT', tty: 'TTY', cycles: 'CYCLES', reset: 'RESET' } as const;
 
