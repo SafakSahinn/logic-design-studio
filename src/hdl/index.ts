@@ -3,7 +3,7 @@
 export * from './types';
 export { isStoredNetlist, netlistFromStored, storeNetlist } from './stored';
 export { parseVerilogHeaders, type VerilogModuleHeader, type VerilogPort } from './verilogHeader';
-export { parseYosysMessages, verilogToBlif, yosysScript, type YosysBlifOptions } from './yosysBlif';
+export { parseYosysMessages, verilogToBlif, yosysGateScript, yosysScript, type YosysBlifOptions } from './yosysBlif';
 export {
   parseVhdlEntities,
   readVhdlEntities,

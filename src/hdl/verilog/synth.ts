@@ -17,6 +17,8 @@ export type VerilogSynthResult =
 
 export interface VerilogSynthOptions {
   parameters?: ParamSetting[];
+  /** Map to the gate library's cells (v6), see yosysGateScript */
+  gates?: boolean;
   signal?: AbortSignal;
 }
 
@@ -44,6 +46,7 @@ export async function synthesizeVerilog(run: HdlToolRun, source: string, options
     sv: true,
     prepare: chparamCommand(parameters, top.name),
     userSource: true,
+    gates: options.gates,
     signal: options.signal,
   });
   const diagnostics = [...yosys.diagnostics];

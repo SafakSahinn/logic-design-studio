@@ -1,0 +1,245 @@
+import '../fast-diff/det';
+// v6 milestone M1 (docs/design/v6-hdl-to-gates.md section 10): Verilog -> yosys gate script -> gate graph -> one IC
+// sheet of the gate library, for every design of designs.ts:
+//   1. the generated IC on a bench (a switch on every input, ONE / ZERO at 1 / 0), compiled for the kernel (it must
+//      flatten), against the netlist simulator (src/netlist) on the same BLIF: every input vector when the inputs have
+//      at most 12 bits, otherwise random ones;
+//   2. every style of one circuit gives the same outputs on the same vectors;
+//   3. the sheet holds gate-library part types only.
+// yosys is the pinned WebAssembly build (@yowasp/yosys), the one the app falls back to without a native yosys.
+// Exits with code 1 on any difference.
+// usage (bundled by run.mjs): node gates.js [design filter]
+import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../src/types/circuit';
+import type { SignalValue } from '../../src/types/logic';
+import type { HdlToolRun } from '../../src/hdl/types';
+import type { ToolRunResult } from '../../src/tools/types';
+import { createComponentInstance, setBitWidth, setKernelRuns, updatePinPositions } from '../../src/utils/circuitEngine';
+import { createSubcircuitInstance, registerSubcircuit } from '../../src/utils/subcircuitManager';
+import { KernelEngine, kernelSimulate } from '../../src/kernel/engine';
+import { synthesizeVerilog } from '../../src/hdl/verilog/synth';
+import { netlistFromStored } from '../../src/hdl/stored';
+import { compileNetlist, newNetlistState, readNetlistOutputs, stepNetlist, type CompiledNetlist, type NetlistState } from '../../src/netlist';
+import { storedToGates, type GateBuild } from '../../src/gatesynth';
+import { DESIGNS } from './designs';
+
+type C = CircuitComponentInstance;
+setKernelRuns(false);
+
+const FILTER = process.argv[2] ?? '';
+const EXHAUSTIVE_BITS = 12;
+const RANDOM_VECTORS = 3000;
+const GATE_TYPES = new Set(['and', 'or', 'xor', 'not', 'nand', 'nor', 'xnor', 'flipFlopD', 'splitter', 'switch', 'led', 'subcircuit']);
+
+let failed = 0;
+const fail = (what: string) => {
+  failed++;
+  if (failed <= 20) console.log(`  FAIL ${what}`);
+};
+
+// ---- yosys (WebAssembly) as the app's HdlToolRun ----
+const run: HdlToolRun = async (req): Promise<ToolRunResult> => {
+  const { runYosys } = (await import('@yowasp/yosys')) as unknown as {
+    runYosys: (args: string[], files: Record<string, unknown>, opts: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  };
+  const dec = new TextDecoder();
+  let stdout = '';
+  let stderr = '';
+  let exitCode = 0;
+  let out: Record<string, unknown> = {};
+  const t0 = Date.now();
+  try {
+    out = await runYosys(req.args, { ...(req.files ?? {}) }, {
+      stdout: (b: Uint8Array | null) => b && (stdout += dec.decode(b)),
+      stderr: (b: Uint8Array | null) => b && (stderr += dec.decode(b)),
+    });
+  } catch (e) {
+    const x = e as { code?: number; files?: Record<string, unknown> };
+    exitCode = x.code ?? 1;
+    out = x.files ?? {};
+  }
+  const files: Record<string, Uint8Array> = {};
+  for (const name of req.outputs ?? []) {
+    const v = out[name];
+    if (typeof v === 'string') files[name] = new TextEncoder().encode(v);
+    else if (v instanceof Uint8Array) files[name] = v;
+  }
+  return { exitCode, stdout, stderr, files, backend: 'wasm', durationMs: Date.now() - t0 };
+};
+
+// ---- the generated IC on a bench ----
+const num = (pin: { value: SignalValue; bits?: SignalValue[]; width?: number }): number => {
+  if ((pin.width ?? 1) === 1) return pin.value === 0 ? 0 : pin.value === 1 ? 1 : NaN;
+  let v = 0;
+  const bits = pin.bits ?? [];
+  for (let i = 0; i < bits.length; i++) {
+    if (bits[i] === 1) v += 2 ** i;
+    else if (bits[i] !== 0) return NaN;
+  }
+  return v;
+};
+
+class Bench {
+  readonly engine: KernelEngine;
+  readonly flat: boolean;
+  private readonly ins = new Map<string, number>();
+  private readonly icIndex: number;
+
+  constructor(readonly def: CustomSubcircuit) {
+    const ic = createSubcircuitInstance(def, 400, 40);
+    const comps: C[] = [];
+    const wires: CircuitWire[] = [];
+    def.ports
+      .filter((p) => p.type === 'input')
+      .forEach((port, i) => {
+        let sw = createComponentInstance('switch', 40, 40 + 60 * i, port.name, `sw_${i}`);
+        if ((port.width ?? 1) > 1) sw = setBitWidth(sw, port.width!);
+        sw = updatePinPositions(sw);
+        this.ins.set(port.name, comps.length);
+        comps.push(sw);
+        wires.push({ id: `w${i}`, fromCompId: sw.id, fromPinId: sw.outputs[0].id, toCompId: ic.id, toPinId: `${ic.id}_${port.id}`, value: 0 });
+      });
+    comps.push(ic);
+    this.icIndex = comps.length - 1;
+    const first = kernelSimulate(comps, wires);
+    if (!first) throw new Error(`${def.id}: not compiled for the kernel`);
+    const engine = KernelEngine.compile(first.components, first.wires);
+    if (!engine) throw new Error(`${def.id}: not compiled for the kernel`);
+    this.engine = engine;
+    this.flat = engine.isFlat();
+    engine.run(200, true);
+  }
+
+  set(values: Record<string, number>): Record<string, number> {
+    const touched = new Set<number>();
+    for (const [name, v] of Object.entries(values)) {
+      const ci = this.ins.get(name);
+      if (ci === undefined) throw new Error(`no input ${name}`);
+      const c = this.engine.components[ci];
+      const value = v >>> 0;
+      this.engine.setPartState(ci, { ...c.state, inputValue: value, on: value !== 0 }, touched);
+    }
+    if (!this.engine.warmRestart(touched)) this.engine.restart();
+    this.engine.run(200, true);
+    const ic = this.engine.view().components[this.icIndex];
+    const out: Record<string, number> = {};
+    this.def.ports.filter((p) => p.type === 'output').forEach((port, i) => (out[port.name] = num(ic.outputs[i])));
+    return out;
+  }
+}
+
+// ---- the netlist simulator on the same BLIF ----
+class Reference {
+  private readonly c: CompiledNetlist;
+  private readonly s: NetlistState;
+  constructor(private readonly ports: { name: string; width: number }[], private readonly outs: string[], c: CompiledNetlist) {
+    this.c = c;
+    this.s = newNetlistState(c);
+  }
+  set(values: Record<string, number>): Record<string, number> {
+    const inputs = this.ports.map((p) => Array.from({ length: p.width }, (_, i) => ((values[p.name] >>> i) & 1 ? 2 : 1)));
+    stepNetlist(this.c, this.s, inputs);
+    const levels = readNetlistOutputs(this.c, this.s);
+    const out: Record<string, number> = {};
+    this.outs.forEach((name, k) => {
+      let v = 0;
+      levels[k].forEach((l, i) => {
+        if (l === 2) v += 2 ** i;
+        else if (l !== 1) v = NaN;
+      });
+      out[name] = v;
+    });
+    return out;
+  }
+}
+
+let seed = 2026;
+const rnd32 = () => {
+  seed ^= seed << 13;
+  seed ^= seed >>> 17;
+  seed ^= seed << 5;
+  return seed >>> 0;
+};
+
+/** The input vectors of a circuit: all of them up to EXHAUSTIVE_BITS bits, else random (the same for every style) */
+function vectors(ports: { name: string; width: number }[], circuit: string): Record<string, number>[] {
+  const bits = ports.reduce((a, p) => a + p.width, 0);
+  const out: Record<string, number>[] = [];
+  if (bits <= EXHAUSTIVE_BITS) {
+    for (let k = 0; k < 2 ** bits; k++) {
+      const v: Record<string, number> = {};
+      let at = 0;
+      for (const p of ports) {
+        v[p.name] = (k >>> at) & (2 ** p.width - 1);
+        at += p.width;
+      }
+      out.push(v);
+    }
+    return out;
+  }
+  seed = [...circuit].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) || 1;
+  for (let k = 0; k < RANDOM_VECTORS; k++) {
+    const v: Record<string, number> = {};
+    for (const p of ports) v[p.name] = p.width >= 32 ? rnd32() : rnd32() % 2 ** p.width;
+    out.push(v);
+  }
+  return out;
+}
+
+const firstStyle = new Map<string, { style: string; results: string[] }>();
+
+for (const d of DESIGNS) {
+  const tag = `${d.circuit} (${d.style})`;
+  if (FILTER && !tag.includes(FILTER)) continue;
+  const before = failed;
+  const t0 = process.hrtime.bigint();
+  const synth = await synthesizeVerilog(run, d.source, { gates: true });
+  if (!synth.ok) {
+    fail(`${tag}: synthesis failed at ${synth.stage}: ${synth.diagnostics.map((x) => x.message).join(' | ')}`);
+    continue;
+  }
+  const tSynth = Number((process.hrtime.bigint() - t0) / 1_000_000n);
+  let build: GateBuild;
+  try {
+    build = storedToGates(synth.netlist, { id: `sub_v6test_${d.circuit}_${d.style}` });
+  } catch (e) {
+    fail(`${tag}: ${(e as Error).message}`);
+    continue;
+  }
+  build.defs.forEach(registerSubcircuit);
+  for (const def of build.defs) {
+    for (const c of def.components) if (!GATE_TYPES.has(c.type)) fail(`${tag}: ${def.id} holds a ${c.type}`);
+  }
+  const bench = new Bench(build.top);
+  if (!bench.flat) fail(`${tag}: the kernel does not flatten the IC`);
+  const fixed: Record<string, number> = {};
+  if (build.onePort) fixed[build.onePort] = 1;
+  if (build.zeroPort) fixed[build.zeroPort] = 0;
+
+  const ports = synth.netlist.inputs;
+  const outs = synth.netlist.outputs.map((p) => p.name);
+  const ref = new Reference(ports, outs, compileNetlist(netlistFromStored(synth.netlist)));
+  const vs = vectors(ports, d.circuit);
+  const results: string[] = [];
+  let shown = 0;
+  for (const v of vs) {
+    const got = bench.set({ ...v, ...fixed });
+    const want = ref.set(v);
+    const g = outs.map((n) => got[n]).join(',');
+    const w = outs.map((n) => want[n]).join(',');
+    results.push(w);
+    if (g !== w && shown++ < 3) fail(`${tag}: inputs ${JSON.stringify(v)}: circuit ${g}, netlist ${w}`);
+  }
+  const first = firstStyle.get(d.circuit);
+  if (!first) firstStyle.set(d.circuit, { style: d.style, results });
+  else {
+    const k = results.findIndex((r, i) => r !== first.results[i]);
+    if (k >= 0) fail(`${tag}: differs from the ${first.style} style at ${JSON.stringify(vs[k])}: ${results[k]} vs ${first.results[k]}`);
+  }
+  const st = build.stats;
+  console.log(
+    `${failed === before ? 'ok  ' : 'FAIL'} ${tag.padEnd(26)} ${String(vs.length).padStart(5)} vectors  ${String(st.gates).padStart(4)} gates ${String(st.nots).padStart(3)} NOT ${String(st.muxes).padStart(3)} MUX  ${String(st.parts).padStart(4)} parts  depth ${String(st.depth).padStart(2)}  yosys ${tSynth} ms`,
+  );
+}
+
+console.log(failed ? `\n${failed} failure(s)` : '\nall v6 gate designs match');
+process.exitCode = failed ? 1 : 0;

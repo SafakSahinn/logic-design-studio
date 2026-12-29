@@ -14,14 +14,35 @@ export interface YosysBlifOptions {
   prepare?: string;
   /** design.v is the user's own text, so its line numbers are kept in the messages */
   userSource?: boolean;
+  /** Map to the gate library's cells (v6, docs/design/v6-hdl-to-gates.md section 4) instead of yosys' generic ones */
+  gates?: boolean;
   signal?: AbortSignal;
 }
 
+/**
+ * The v6 mapping after reading (docs/design/v6-hdl-to-gates.md section 4): memories kept as $mem cells, flip-flops
+ * legalised to a plain rising-edge D flip-flop with at most an asynchronous clear or preset (enables and synchronous
+ * resets become gates), logic as 2-input gates, NOT and 2:1 multiplexers only
+ */
+export function yosysGateScript(top: string): string {
+  return [
+    `synth -flatten -top ${top} -run begin:fine`,
+    'memory -nomap',
+    'opt -full',
+    'techmap',
+    'opt -fast',
+    'dfflegalize -cell $_DFF_P_ 01 -cell $_DFF_PP0_ 01 -cell $_DFF_PP1_ 01',
+    'abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX',
+    'opt_clean',
+  ].join('; ');
+}
+
 /** The yosys script; `top` must be a plain identifier (it is checked by the caller) */
-export function yosysScript(top: string, options: Pick<YosysBlifOptions, 'sv' | 'prepare'> = {}): string {
+export function yosysScript(top: string, options: Pick<YosysBlifOptions, 'sv' | 'prepare' | 'gates'> = {}): string {
   const read = `read_verilog${options.sv ? ' -sv' : ''} ${YOSYS_VERILOG_FILE}`;
   const prepare = options.prepare ? ` ${options.prepare};` : '';
-  return `${read};${prepare} synth -flatten -top ${top}; write_blif -icells ${YOSYS_BLIF_FILE}`;
+  const synth = options.gates ? yosysGateScript(top) : `synth -flatten -top ${top}`;
+  return `${read};${prepare} ${synth}; write_blif -icells ${YOSYS_BLIF_FILE}`;
 }
 
 /** A name yosys can take as a bare script token */
