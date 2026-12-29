@@ -87,6 +87,8 @@ const ELECTRON_ARGS = String(opt('electron-args', '') || '').split(/\s+/).filter
 const SIM_WORKER = !!opt('sim-worker', false);
 // --island: Preferences > Performance > Compiled gate island (v5, src/kernel/island) on
 const ISLAND = !!opt('island', false);
+// (the longest the warm-up waits beyond --warmup for the island's rate to hold, ms)
+const ISLAND_SETTLE_MS = 60000;
 // --free-clock: a preset with a clock of its own (GAMES hz, e.g. the gate presets' 2 kHz) gets that clock's rate set
 // back to the global one in its attribute panel (as a user would), and the toolbar to 1 MHz: the real clock rate is
 // then the simulation's own limit, not the preset's rate. The game's minHz floor does not apply
@@ -307,6 +309,29 @@ async function measureGame(game) {
     // Frames, and frames in which the page changed
     await ev(`(()=>{window.__gpF=0; window.__gpU=0; window.__gpM=0; new MutationObserver(()=>{window.__gpM=1}).observe(document.body,{subtree:true,childList:true,attributes:true,characterData:true}); window.__gpV=0; window.__gpVU=0; new MutationObserver(()=>{window.__gpV=1}).observe(document.body,{subtree:true,attributes:true,attributeFilter:${JSON.stringify(videoAttrs)}}); const loop=()=>{window.__gpF++; if(window.__gpM){window.__gpU++; window.__gpM=0} if(window.__gpV){window.__gpVU++; window.__gpV=0} requestAnimationFrame(loop)}; requestAnimationFrame(loop); return 1})()`);
     await sleep(WARMUP_MS);
+    // With the island and the worker, the island's wasm is built on the first run (clang, a few seconds on the fresh
+    // profile's empty cache) and the clock runs on its slower JS backend meanwhile: the warm-up goes on until the
+    // worker's rate holds (two seconds in a row within 10 %), at most ISLAND_SETTLE_MS more, and says how long it took
+    let settleMs = null;
+    if (ISLAND && SIM_WORKER) {
+      const steps = async () => JSON.parse(await ev('JSON.stringify(window.__ldsSimWorker ?? null)'))?.steps ?? 0;
+      const from = Date.now();
+      let last = await steps();
+      let prevRate = null;
+      while (Date.now() - from < ISLAND_SETTLE_MS) {
+        const t = Date.now();
+        await sleep(1000);
+        const now = await steps();
+        const rate = (now - last) / ((Date.now() - t) / 1000);
+        last = now;
+        if (prevRate !== null && rate > 0 && Math.abs(rate - prevRate) <= 0.1 * prevRate) {
+          settleMs = WARMUP_MS + Date.now() - from;
+          break;
+        }
+        prevRate = rate;
+      }
+      log(`  [${game}] island: ${settleMs === null ? `rate did not hold within ${(WARMUP_MS + ISLAND_SETTLE_MS) / 1000} s` : `rate held after ${(settleMs / 1000).toFixed(1)} s`}`);
+    }
     if (press || hold) {
       // a canvas push button by its label: mouse down / up on its body (the 60 x 52 faceplate)
       await ev(`(()=>{window.__gpBtn=(label,down)=>{const t=[...document.querySelectorAll('text')].find(e=>e.textContent.trim()===label); let g=t; const body='rect[width="60"][height="52"]'; while(g&&!(g.querySelector&&g.querySelector(body))) g=g.parentElement; const r=g&&g.querySelector(body); if(!r) return false; const b=r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent(down?'mousedown':'mouseup',{bubbles:true,clientX:b.x+b.width/2,clientY:b.y+b.height/2,button:0})); return true}; return 1})()`);
@@ -365,6 +390,7 @@ async function measureGame(game) {
     const res = {
       game,
       fastOffer,
+      islandSettleMs: settleMs,
       rateHz,
       rateNoted: noted.length > 0,
       // Samples with a lag note, of all (a run that lags in some seconds only shows a mixed count)

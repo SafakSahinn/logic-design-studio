@@ -83,9 +83,13 @@ out. Measured 2026-12-29 (`gateSnake --free-clock`, worker's exact rate where th
 | --- | --- |
 | none (main thread) | 4.0 kHz (status bar) |
 | `--sim-worker` | 8.8 kHz |
-| `--sim-worker --island` | 18.3 kHz (status bar note 24.0 kHz) |
+| `--sim-worker --island` | 24.8 kHz (the status bar note agrees) |
 
-The status bar's note reads above the worker's exact count with the island on; take the exact rate.
+With `--sim-worker --island` the warm-up waits until the worker's rate holds (two seconds in a row within 10 %, at
+most 60 s beyond `--warmup`) and reports how long that took (`island: rate held after … s`, `islandSettleMs` in the
+JSON). The test profile is fresh, so the island's wasm cache is empty: the first run builds it with clang (about 8 s
+on 2026-12-29), and the clock runs on the island's slower JS backend meanwhile. A fixed 3 s warm-up measured that
+start too and gave an exact rate of 18.3 kHz against the steady 24.8 kHz.
 
 Each game also reports the renderer's CPU time a second (`Performance.getMetrics`): its main thread, the whole
 process, and the script, style and layout parts. A main thread near 1000 ms/s means the page, not the machine, sets
