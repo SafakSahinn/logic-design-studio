@@ -1,6 +1,6 @@
 # 6. sürüm: Verilog / VHDL'den kapı devresi (özet)
 
-Durum: M1 - M6 uygulandı (`src/gatesynth`, `src/presets/rv32i/hdlCore.ts`, `src/hdlGates`, 2026-12-29), M7 açık. Ayrıntılar İngilizce belgede:
+Durum: M1 - M6 uygulandı (`src/gatesynth`, `src/presets/rv32i/hdlCore.ts`, `src/hdlGates`, 2026-12-29); M7'nin örnekleri bitti (`src/presets/rv32i/hdlSamples`), belgeler ve sürüm açık. Ayrıntılar İngilizce belgede:
 [v6-hdl-to-gates.md](v6-hdl-to-gates.md).
 
 - **Ne:** Öğrenci tasarımını Verilog'la (ya da VHDL'le) yazar, tek düğmeye basar ve elle kurulmuş kapı düzeyi bir
@@ -101,4 +101,8 @@ Saat hızı hedef aralıktadır, ama komut başına çok çevrim yüzünden komu
   yeniler, düzenlenmişler için "üzerine yaz / yeni adlı kopyalarını sakla / iptal" sorulur. Yerleşim: parçanın yerine
   (kablolar aynı adlı pinlere taşınır), yanına (aynı girişlere bağlı, canlı karşılaştırma) ya da içe aktarmada boş bir
   yere; ONE / ZERO sabitleri ve veri portları kendiliğinden bağlanır. Test: `npm run test:v6-ui`.
-- M7: belgeler, örnekler ve 6.0.0 sürümü.
+- M7: belgeler, örnekler ve 6.0.0 sürümü. Örnekler bitti: "Verilog'dan SERV" ve "Verilog'dan PicoRV32", RV32I
+  konsolunda üretilmiş çekirdek IC'si ve yanında IC'lerin üretildiği metni tutan bir Verilog Entity parçası. IC'ler bir
+  kez üretilip uygulamayla gelir (`npm run gen:v6-samples`, denetimi `npm run test:v6-samples`) ve örnek açılırken
+  yüklenir; yosys gerekmez. Parçada "Kapılara genişlet…" artık üçüncü bir yerleşim sunar: yalnız kitaplıktaki IC'leri
+  güncellemek (uçlar aynı kaldıkça). Büyük oturumlar otomatik kayda IC iç durumu olmadan yazılır.

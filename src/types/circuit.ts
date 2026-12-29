@@ -668,6 +668,11 @@ export interface CircuitPreset {
    */
   subcircuits?: CustomSubcircuit[];
   /**
+   * IC definitions too large to come with the app (the v6 samples' generated cores, megabytes each): loaded when the
+   * preset opens, then added as `subcircuits` are
+   */
+  loadSubcircuits?: () => Promise<CustomSubcircuit[]>;
+  /**
    * The simulation timing the preset opens in. Video circuits (VGA) need fast mode on the compiled kernel to show
    * a picture at all; without it the preset keeps the user's current timing.
    */

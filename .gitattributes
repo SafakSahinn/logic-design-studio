@@ -1,0 +1,4 @@
+# Generated gate circuits of the v6 samples (npm run gen:v6-samples): megabytes of JSON on one line; LF always, as
+# test:v6-samples compares them byte for byte with a fresh generation
+src/presets/rv32i/hdlSamples/*.json -diff linguist-generated eol=lf
+src/presets/rv32i/hdlSamples/*.verilog.ts -diff linguist-generated eol=lf

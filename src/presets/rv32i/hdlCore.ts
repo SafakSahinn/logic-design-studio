@@ -23,6 +23,7 @@ import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '..
 import { configureMem, configureRam } from '../../utils/circuitEngine';
 import { createSubcircuitInstance } from '../../utils/subcircuitManager';
 import type { GateBuild } from '../../gatesynth';
+import { withState } from '../../parts/verilogEntity/model';
 import { Sheet, type Pin } from './sheet';
 import { closeMmioRead, memPagesOf, rv32iMmio } from './template';
 import { RV32I_LABELS, RV32I_MEM_ADDR_BITS, RV32I_MMIO } from './memoryMap';
@@ -122,10 +123,20 @@ export interface Rv32iHdlConsole {
  * module): `program` (words from address 0) in the ROM, `data` (words) in the RAM. Part ids as the template's
  * (rv_imem, rv_dmem, rv_halted, rv_tty, rv_out, rv_exit, ...); the core is rv_core
  */
-export function rv32iHdlConsole(core: GateBuild, program: readonly number[], data: readonly number[] = []): Rv32iHdlConsole {
+export interface Rv32iHdlConsoleOptions {
+  /** The clock's own rate (the samples': the toolbar's 1 Hz would show nothing for minutes) */
+  clockHz?: number;
+  /**
+   * A Verilog Entity part beside the core holding its Verilog (the samples': id rv_hdl, so "Expand to gates" on it
+   * regenerates the core's ICs); its inputs are left open, it takes no part in the run
+   */
+  verilog?: { text: string; label: string };
+}
+
+export function rv32iHdlConsole(core: GateBuild, program: readonly number[], data: readonly number[] = [], options: Rv32iHdlConsoleOptions = {}): Rv32iHdlConsole {
   const s = new Sheet('rv');
   s.col(0);
-  const clk: Pin = [s.add('clock', { label: 'CLK', id: 'clk' }), 'out'];
+  const clk: Pin = [s.add('clock', { label: 'CLK', id: 'clk', ...(options.clockHz ? { state: { clockRateHz: options.clockHz } } : {}) }), 'out'];
   const rst: Pin = [s.add('pushbutton', { label: RV32I_LABELS.reset, id: 'reset' }), 'out'];
   const haltReg = s.add('register', { label: RV32I_LABELS.halt, id: 'halted', configure: (c) => configureMem(c, { width: 1 }) });
   const run = s.not([haltReg, 'q']);
@@ -140,6 +151,10 @@ export function rv32iHdlConsole(core: GateBuild, program: readonly number[], dat
   for (const [extra, port] of Object.entries(core.dataPorts)) {
     if (!design[port]) throw new Error(`rv32iHdlConsole: data port ${extra} mirrors ${port}, which the console does not drive`);
     s.link(design[port], ic.pin(extra));
+  }
+  if (options.verilog) {
+    const { text, label } = options.verilog;
+    s.add('verilogEntity', { label, id: 'hdl', configure: (c) => withState(c, { verilog: text, parameters: '' }).comp });
   }
   const adr = ic.pin('adr');
   const wdat = ic.pin('wdat');

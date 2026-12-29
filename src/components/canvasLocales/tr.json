@@ -113,6 +113,9 @@
     "musicLoaded": "Müzik Kiti Yüklendi! Tempo: {{targetHz}} Hz (Çalıyor 🎵)",
     "exampleRunning": "Örnek yüklendi ve çalışıyor: {{targetHz}} Hz saat",
     "exampleLoaded": "Örnek yüklendi: anahtarlarını kullanın",
+    "presetIcsLoading": "Örneğin entegreleri yükleniyor…",
+    "presetIcsFailed": "Örneğin entegreleri yüklenemedi: {{message}}",
+    "presetIcsLoaded": "Örnek {{count}} entegresiyle yüklendi",
     "oscillation": "Salınım tespit edildi: devre oturmuyor, simülasyon durduruldu."
   },
   "subcircuit": {

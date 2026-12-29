@@ -77,6 +77,7 @@ import { rv32iColorBlocks } from '../presets/rv32i/colorBlocks';
 import { gateAluBench, gateLibraryCatalog, RV32I_GATE_GAME_PRESET_ID, RV32I_GATE_TEMPLATE_PRESET_ID, rv32iGateGamePreset, rv32iGateTemplate } from '../presets/rv32i/gateTemplate';
 import { RV32I_GATE_GPU2D_PRESET_ID, rv32iGateGpu2dPreset } from '../presets/rv32i/gpu2dConsole';
 import { RV32I_GATE_PRIV_PRESET_ID, RV32I_GATE_PRIV_UART_PRESET_ID, rv32iGatePrivTemplate, rv32iGatePrivUartConsole } from '../presets/rv32i/gatePrivTemplate';
+import { RV32I_HDL_SAMPLE_PRESET_IDS, rv32iHdlSample } from '../presets/rv32i/hdlSamples';
 import { COLOR_BLOCKS_PRESET_ID } from '../presets/rv32i/memoryMap';
 import { COLOR_BLOCKS_IMAGE } from '../presets/rv32i/colorBlocksImage';
 import { BRICK_STEPS, brickPresetId } from '../presets/rv32i/brickMap';
@@ -3826,6 +3827,10 @@ export const rawCircuitPresets = (): RawPreset[] => [
   // its demo and with the UART Terminal running the serial sample
   { id: RV32I_GATE_PRIV_PRESET_ID, category: 'gate_level', timing: 'fast', ...rv32iGatePrivTemplate() },
   { id: RV32I_GATE_PRIV_UART_PRESET_ID, category: 'gate_level', timing: 'fast', ...withProgramImage(rv32iGatePrivUartConsole(), PERIPH_IMAGES.serial) },
+  // v6: a CPU written in Verilog turned into gate-library ICs (SERV, PicoRV32) in the RV32I console, its Verilog beside
+  // it; the ICs load when the preset opens
+  { id: RV32I_HDL_SAMPLE_PRESET_IDS.serv, category: 'gate_level', timing: 'fast', ...rv32iHdlSample('serv') },
+  { id: RV32I_HDL_SAMPLE_PRESET_IDS.pico, category: 'gate_level', timing: 'fast', ...rv32iHdlSample('pico') },
   { id: 'gate_alu_bench', category: 'gate_level', timing: 'fast', ...gateAluBench() },
   { id: 'gate_library', category: 'gate_level', ...gateLibraryCatalog() },
   // The own-ISA sample processor (v2.0 step B): LDS-16, a 16-bit CPU that is not RISC-V
@@ -3892,6 +3897,7 @@ const buildCircuitPresets = (): CircuitPreset[] => rawCircuitPresets().map((raw)
     },
     wireCount: raw.wires.length,
     ...(raw.subcircuits ? { subcircuits: raw.subcircuits } : {}),
+    ...(raw.loadSubcircuits ? { loadSubcircuits: raw.loadSubcircuits } : {}),
     ...(raw.timing ? { timing: raw.timing } : {}),
   };
 });

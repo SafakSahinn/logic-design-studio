@@ -49,6 +49,7 @@ import type {
   CircuitAnnotation,
   TruthTableEntry,
   TruthTableData,
+  CircuitPreset,
 } from '../types/circuit';
 import {
   COMPONENT_CATALOG,
@@ -1925,10 +1926,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         setAnnotations([]);
         showToast(tc('toast.presetNewSheet', { name: urlPreset.name }));
       }
-      handleLoadPreset(urlPreset.id);
       // Nothing to undo on a freshly opened sheet
-      setHistoryStack([]);
-      setRedoStack([]);
+      handleLoadPreset(urlPreset.id, () => {
+        setHistoryStack([]);
+        setRedoStack([]);
+      });
       return;
     }
 
@@ -5408,10 +5410,34 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     };
   }, [wires]);
 
-  // Load Preset
-  const handleLoadPreset = (presetId: string) => {
+  // Load Preset. A preset whose ICs are too large to come with the app (the v6 samples) loads them first; a preset
+  // chosen meanwhile wins, the late ICs are dropped. `opened` runs once the preset is on the canvas
+  const presetLoadRef = useRef(0);
+  const handleLoadPreset = (presetId: string, opened?: () => void) => {
     const preset = CIRCUIT_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
+    const token = ++presetLoadRef.current;
+    if (!preset.loadSubcircuits) {
+      openPreset(preset);
+      opened?.();
+      return;
+    }
+    showToast(tc('toast.presetIcsLoading'), 10000);
+    preset.loadSubcircuits().then(
+      (defs) => {
+        if (token !== presetLoadRef.current) return;
+        if (installPresetSubcircuits(defs) > 0) setCustomSubcircuits(getAllSubcircuits());
+        openPreset(preset);
+        opened?.();
+        showToast(tc('toast.presetIcsLoaded', { count: defs.length }));
+      },
+      (err: unknown) => {
+        if (token === presetLoadRef.current) showToast(tc('toast.presetIcsFailed', { message: err instanceof Error ? err.message : String(err) }), 6000);
+      },
+    );
+  };
+  const openPreset = (preset: CircuitPreset) => {
+    const presetId = preset.id;
     recordHistory();
     setSelectedPresetId(presetId);
     setWiringFrom(null);

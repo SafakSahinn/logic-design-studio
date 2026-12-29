@@ -2,7 +2,7 @@
 
 [Türkçe özet](v6-hdl-to-gates.tr.md)
 
-Status: milestones M1 - M6 implemented (`src/gatesynth`, `src/presets/rv32i/hdlCore.ts`, `src/hdlGates`, 2026-12-29); M7 open. This document fixes the pipeline,
+Status: milestones M1 - M6 implemented (`src/gatesynth`, `src/presets/rv32i/hdlCore.ts`, `src/hdlGates`, 2026-12-29); M7: the samples done (`src/presets/rv32i/hdlSamples`), the docs and the release open. This document fixes the pipeline,
 the rules the generated circuits keep, the partitioning and layout, the editing model and the milestones of version 6.
 
 ## 1. Goal and scope
@@ -271,6 +271,34 @@ How M6 does it (`src/hdlGates`, test `npm run test:v6-ui`):
 - **Checked** in the desktop app over CDP: a counter part expanded beside and then in place, an edited IC kept as a
   copy, a file import with ONE and a data port, a 24-bit multiplier (36 ICs, 3 levels, 1.1 s) imported in the
   production build with the build in the worker.
+- **Library only** (M7). When the library already holds ICs this part generated (an earlier expansion, or a sample's
+  shipped core), the window offers a third placement and picks it: update the ICs in the library alone. Nothing is
+  placed; the circuit runs again and its instances show the new definitions under the old ids. It needs the top IC to
+  keep its pins (`samePins`: ids, names, directions, widths, body size); after a port change the window says so and the
+  other two placements remain.
+
+How M7's samples are made ("SERV from Verilog", "PicoRV32 from Verilog", `src/presets/rv32i/hdlSamples`):
+
+- **The circuit.** The M5 console (`rv32iHdlConsole`) around the core's top IC, the looped demo in its ROM, the clock at
+  its own rate (SERV 5 kHz, PicoRV32 2 kHz), and beside the IC a Verilog Entity part `rv_hdl` holding the text the ICs
+  were made from: the core's files with their ISC notice, then the bus adapter. Its inputs are left open and it has no
+  netlist, so it takes no part in the run; such a part (no netlist) now runs on the compiled kernel (its outputs are x),
+  where one with a netlist still keeps its circuit on the engine.
+- **Shipped, not generated on open.** The ICs are generated once, as "Expand to gates" on that part generates them
+  (`generateGates`, source `part:rv_hdl`), by `npm run gen:v6-samples` (`tests/v6-cpu/samples.ts`, the cores at the
+  pinned commits of `tests/v6-cpu/sources.mjs`), and committed: `<core>.verilog.ts` (the part's text, 120 / 88 KB),
+  `<core>.core.json` (the top IC and its ports, 40 KB) and `<core>.ics.json` (every IC, 2.8 / 14.8 MB). The generation is
+  deterministic (createdAt fixed); `npm run test:v6-samples` generates again and fails on any difference, then opens both
+  presets with the shipped ICs and checks the origin (every generated IC unedited from `part:rv_hdl`, so a regeneration
+  replaces them without a question), the gate rules, the part's text and pins, a flat kernel, and one round of the demo's
+  TTY against Rv32imCore.
+- **Loaded on open.** The `.ics.json` files are Vite chunks of their own; the preset's `loadSubcircuits` loads them when
+  it opens (CircuitPreset.loadSubcircuits; the canvas shows a toast meanwhile, and a preset chosen meanwhile wins), so
+  the app's start and main bundle carry only the text and the top IC (about 0.3 MB).
+- **Storage.** The two cores add 17.6 M characters to the IC library in the browser storage (about 50 M on the desktop,
+  shared with the autosave). A session of them with its ICs' inner state was 34 M characters (the active sheet was saved
+  twice); the autosave now leaves the active sheet's copy out, and a session over 20 M characters is saved without the
+  ICs' inner state (they start from power-on when it opens again), so the library always has room.
 
 ## 10. Verification
 
@@ -344,7 +372,7 @@ slower in instructions than the hand-built single-cycle core. Generation: SERV 1
 | M4 | Partitioner and layout: hierarchy, register grouping, cones, FM bisection, upper levels, barycentre ordering, layout guard | SERV generates within the rules, every sheet <= 70 parts |
 | M5 | Whole CPU: SERV then PicoRV32 in the RV32I console (bus adapter samples), lockstep tests, speed measured | both run the test programs, lockstep equal |
 | M6 | UI: "Expand to gates", import command, progress and summary, regenerate with the edited-IC dialog, beside-HDL compare | user flow works in the app (done) |
-| M7 | Docs (en + tr), samples ("SERV from Verilog", "PicoRV32 from Verilog"), release 6.0.0 | |
+| M7 | Docs (en + tr), samples ("SERV from Verilog", "PicoRV32 from Verilog"), release 6.0.0 | samples open and run in the app (done); docs; release |
 
 M1 - M3 are small (days each); M4 is the largest and the riskiest; M5 depends on M4. M1 - M6 are done (2026-12-29).
 

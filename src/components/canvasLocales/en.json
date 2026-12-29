@@ -113,6 +113,9 @@
     "musicLoaded": "Music kit loaded! Tempo: {{targetHz}} Hz (playing 🎵)",
     "exampleRunning": "Example loaded and running: {{targetHz}} Hz clock",
     "exampleLoaded": "Example loaded: work its switches",
+    "presetIcsLoading": "Loading the example's ICs…",
+    "presetIcsFailed": "Could not load the example's ICs: {{message}}",
+    "presetIcsLoaded": "Example loaded with its {{count}} ICs",
     "oscillation": "Oscillation detected: the circuit does not settle, simulation stopped."
   },
   "subcircuit": {
