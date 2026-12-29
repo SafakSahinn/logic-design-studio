@@ -717,7 +717,7 @@
       "labels": {}
     },
     "rv32i_gate_gpu2d": {
-      "name": "Kapı Düzeyinde RV32I Oyun Konsolu + 2B GPU (v5 önizleme)",
+      "name": "Kapı Düzeyinde RV32I Oyun Konsolu + 2B GPU",
       "description": "Genişleme yolunda (yuva 1, 0xF000_1200) mantık kapılarından bir 2B GPU bulunan kapı düzeyindeki RV32I Oyun Konsolu: işlemci programını sürdürürken konsolun kendi ekranında dikdörtgen dolduran, çizgi ve 8 x 8 sprite çizen, üçgen dolduran, her saat vuruşunda bir piksel işleyen 2.627 kapı ve 489 D flip-flop. Yuvaya bir yazma, bir komut sözcüğünü (iki köşe, bir renk, dikdörtgen ya da çizgi; bir sprite ve yeri; bir sprite'ın bir satırı; bir üçgen iki sözcük alır) dört komutluk kuyruğa koyar; bir okuma MEŞGUL ve DOLU bitlerini verir (gpu2d.h). GPU piksel başına bir bitlik dört sprite'ı kendi flip-floplarında tutar. Ekran, işlemcinin yazdığı vuruşta işlemcinin pikselini, diğer vuruşlarda GPU'nunkini alır (GPU o vuruşu bekler). Sayfaları kapılara kadar açılır: kuyruk, çizici, Bresenham çizgi hatası, sprite belleği, üçgenin kenar fonksiyonları. Yuva 2'de (0xF000_1400) 717 kapı ve 240 D flip-floptan bir 3B köşe noktası dönüşümü bulunur: paylaşılan tek bir toplayıcıyla (kaydır-topla çarpıcı ve onarmalı bölücü) bir köşe noktasını 103 saat vuruşunda döndürür, öteler ve ekrana izdüşürür; program noktaları GPU'ya iletir (xform3d.h). ROM'unda \"2B GPU\" örneğiyle ve saati kendi 2 kHz'inde açılır: bir ışın demeti, ardından iki üçgenden dönen bir kare, dönen bir radar çizgisi, kollarını sallayan bir istilacı ve seken bir kutu.",
       "labels": {}
     },

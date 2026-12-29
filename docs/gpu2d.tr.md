@@ -2,7 +2,7 @@
 
 [English](gpu2d.md)
 
-**Kapı Düzeyinde RV32I Oyun Konsolu + 2B GPU (v5 önizleme)** örnek devresi (Dosya > Örnekler, kapı düzeyi
+**Kapı Düzeyinde RV32I Oyun Konsolu + 2B GPU** örnek devresi (Dosya > Örnekler, kapı düzeyi
 kategorisi), genişleme yolunun 1. yuvasında küçük bir grafik yongası taşır ([expansion-bus.tr.md](expansion-bus.tr.md)).
 Yonga, konsolun 32 x 32 ekranında kendi başına dikdörtgen doldurur, çizgi çizer, 8 x 8 sprite çizer ve üçgen doldurur. Her saat
 çevriminde bir piksel üretir, CPU da bu sırada çalışmayı sürdürür. Ekranı silmek CPU'ya 1.024 yerine tek bir yazmaya

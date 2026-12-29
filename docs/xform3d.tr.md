@@ -2,7 +2,7 @@
 
 [English](xform3d.md)
 
-**Kapı Düzeyinde RV32I Oyun Konsolu + 2B GPU (v5 önizleme)** örnek devresinin (Dosya > Örnekler, kapı düzeyi kategorisi)
+**Kapı Düzeyinde RV32I Oyun Konsolu + 2B GPU** örnek devresinin (Dosya > Örnekler, kapı düzeyi kategorisi)
 genişleme yolunda ([expansion-bus.tr.md](expansion-bus.tr.md)) 2B GPU'nun ([gpu2d.tr.md](gpu2d.tr.md)) yanında, yuva
 2'de ikinci bir çip vardır. `XFORM3D` bir 3B modelin köşe noktasını 32 x 32 ekranın bir noktasına çevirir: onu döndürür,
 öteler ve derinliğine böler; 103 saat vuruşunda, yeniden yeniden kullanılan tek bir toplayıcıyla. Yalnızca hesaplar:

@@ -2,7 +2,7 @@
 
 [Türkçe](xform3d.tr.md)
 
-The example circuit **RV32I Game Console + 2D GPU at Gate Level (v5 preview)** (File > Examples, gate-level category)
+The example circuit **RV32I Game Console + 2D GPU at Gate Level** (File > Examples, gate-level category)
 has a second chip on its expansion bus ([expansion-bus.md](expansion-bus.md)), on slot 2 next to the 2D GPU
 ([gpu2d.md](gpu2d.md)). `XFORM3D` turns a vertex of a 3D model into a point of the 32 x 32 screen: it rotates it, moves
 it and divides by its depth, in 103 clock cycles, with one adder used again and again. It only computes: the program

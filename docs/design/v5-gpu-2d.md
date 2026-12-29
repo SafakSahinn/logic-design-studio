@@ -11,7 +11,7 @@ How to program and build it: [gpu2d.md](../gpu2d.md).
 - The chip `GPU2D` (`src/presets/rv32i/gates/gpu2d.ts`, the triangle unit in `gates/gpu2dTri.ts`, IC id
   `sub_rv32i_gpu2d_gate_v3`): 2,627 gates and 489 D flip-flops in 40 library ICs (stage 1: 776 gates, 125
   flip-flops; stage 2: 1,444 gates, 389 flip-flops). The largest sheet has 53 parts.
-- The preset `rv32i_gate_gpu2d`, "RV32I Game Console + 2D GPU at Gate Level (v5 preview)"
+- The preset `rv32i_gate_gpu2d`, "RV32I Game Console + 2D GPU at Gate Level"
   (`src/presets/rv32i/gpu2dConsole.ts`): the gate-level game console with the chip on slot 1 and the "2D GPU" sample
   in the ROM.
 - The header `toolchain/rv32i/gpu2d.h` (`gpu_rect`, `gpu_line`, `gpu_fill`, `gpu_sprite_row`, `gpu_sprite_load`,

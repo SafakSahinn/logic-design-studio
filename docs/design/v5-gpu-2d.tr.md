@@ -11,7 +11,7 @@ Durum: **aşama 1 bitti** (2026-12-29), **aşama 2 (sprite'lar) bitti** (2026-12
 - **Yonga:** `GPU2D` (`src/presets/rv32i/gates/gpu2d.ts`, üçgen birimi `gates/gpu2dTri.ts`'de, IC kimliği
   `sub_rv32i_gpu2d_gate_v3`) 40 kitaplık IC'sinden oluşur, 2.627 kapı ve 489 D flip-flop içerir (aşama 1: 776 kapı, 125
   flip-flop; aşama 2: 1.444 kapı, 389 flip-flop). En büyük sayfasında 53 parça var.
-- **Hazır devre:** `rv32i_gate_gpu2d`, "Kapı Düzeyinde RV32I Oyun Konsolu + 2B GPU (v5 önizleme)". ROM'unda "2B GPU"
+- **Hazır devre:** `rv32i_gate_gpu2d`, "Kapı Düzeyinde RV32I Oyun Konsolu + 2B GPU". ROM'unda "2B GPU"
   örneği yüklüdür. Aşama 2 örneğe iki resimli bir istilacı, aşama 3a iki üçgenden dönen bir kare ekledi.
 - **Komut:** Tek bir 32 bitlik yazma. X0, Y0, X1, Y1 alanları 5'er bit, renk 4 bit, LINE 24. bittir. Komutlar dört
   kelimelik bir kuyrukta bekler. Her komut bir kurulum çevrimi alır, sonra her çevrimde bir piksel çizer. Çizgiler 3B

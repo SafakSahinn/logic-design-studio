@@ -2,7 +2,7 @@
 
 [Türkçe](gpu2d.tr.md)
 
-The example circuit **RV32I Game Console + 2D GPU at Gate Level (v5 preview)** (File > Examples, gate-level
+The example circuit **RV32I Game Console + 2D GPU at Gate Level** (File > Examples, gate-level
 category) has a small graphics chip on slot 1 of its expansion bus ([expansion-bus.md](expansion-bus.md)). The chip
 fills rectangles, draws lines, draws 8 x 8 sprites and fills triangles on the console's 32 x 32 screen by itself, one
 pixel a clock cycle, while the CPU runs on. Clearing the screen takes the CPU one store instead of 1,024. The chip
