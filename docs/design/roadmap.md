@@ -10,8 +10,8 @@ What each major version brought, what is planned next, and where the design note
 | 3 | The RV32I processor at gate level | done | [v3-gate-level-rv32i.md](v3-gate-level-rv32i.md) |
 | 4 | An OS / RTOS platform: privileged RV32I, the OS machine, Linux, FreeRTOS, Zephyr | done (4.0.0) | [v4-os-platform.md](v4-os-platform.md), [lds-m-profile.md](lds-m-profile.md), [v4-gate-priv.md](v4-gate-priv.md) |
 | 5 | Graphics chips from gates and a faster gate-level simulation | done (5.0.0) | [v5-gpu-2d.md](v5-gpu-2d.md), this page |
-| 5.1 | Lesson mode | planned | [lesson-mode.md](lesson-mode.md) (design only) |
-| 6 | Verilog / VHDL turned into gate circuits automatically | next | not written yet |
+| 6 | Verilog / VHDL turned into gate circuits automatically (goal: a whole CPU; desktop only, the web stays at 5) | next | not written yet |
+| 6.x | Lesson mode | planned, after version 6 | [lesson-mode.md](lesson-mode.md) (design only) |
 
 ## Version 5
 
@@ -44,6 +44,16 @@ each commit compared its own before and after on the same day.
 In the desktop app (`tests/gui-perf/run.mjs gateSnake --free-clock --sim-worker --island`, after `npm run build`):
 main thread 4.0 kHz, simulation worker 8.8 kHz, worker and island 24.8 kHz (before the MMIO read fix). The 2D GPU
 console: 15.5 kHz in the app, 18.9 kHz headless ([v5-gpu-2d.md](v5-gpu-2d.md) §3).
+
+In the web edition (5.0.0, headless Chrome, `vite preview`, free clock; on the web the island runs on its JavaScript
+backend, there is no WebAssembly compiler):
+
+| Circuit | Main thread | Main thread and island | Simulation worker | Worker and island |
+| --- | ---: | ---: | ---: | ---: |
+| Gate-level Snake console | 4.4 kHz | 11.0 kHz | 8.0 kHz | 15.2 kHz |
+| 2D GPU console | 2.3 kHz | | 4.4 kHz | 11.3 kHz |
+
+The "2D GPU" and "Gate Cube" samples compiled with the in-browser clang without warnings and ran.
 
 The prototype's single island evaluation of the whole core: 12 µs in JavaScript, 3.5 µs in WebAssembly built by the
 bundled clang.

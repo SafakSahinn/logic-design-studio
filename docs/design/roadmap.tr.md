@@ -10,8 +10,8 @@ Her ana sürümün getirdikleri, sırada ne olduğu ve tasarım notlarının ner
 | 3 | Kapı düzeyinde RV32I işlemci | bitti | [v3-gate-level-rv32i.tr.md](v3-gate-level-rv32i.tr.md) |
 | 4 | İşletim sistemi / RTOS platformu: ayrıcalıklı RV32I, OS makinesi, Linux, FreeRTOS, Zephyr | bitti (4.0.0) | [v4-os-platform.tr.md](v4-os-platform.tr.md), [lds-m-profile.tr.md](lds-m-profile.tr.md), [v4-gate-priv.tr.md](v4-gate-priv.tr.md) |
 | 5 | Kapılardan grafik yongaları ve daha hızlı bir kapı düzeyi benzetimi | bitti (5.0.0) | [v5-gpu-2d.tr.md](v5-gpu-2d.tr.md), bu sayfa |
-| 5.1 | Ders modu | planlandı | [lesson-mode.tr.md](lesson-mode.tr.md) (yalnız tasarım) |
-| 6 | Verilog / VHDL'den otomatik olarak kapı devresi | sırada | henüz yazılmadı |
+| 6 | Verilog / VHDL'den otomatik olarak kapı devresi (hedef: bütün bir CPU; yalnız masaüstü, web 5'te kalır) | sırada | henüz yazılmadı |
+| 6.x | Ders modu | planlandı, 6. sürümden sonra | [lesson-mode.tr.md](lesson-mode.tr.md) (yalnız tasarım) |
 
 ## 5. sürüm
 
@@ -44,6 +44,16 @@ durumu farklı; her commit kendi öncesini ve sonrasını aynı gün karşılaş
 Masaüstü uygulamasında (`npm run build` sonrası `tests/gui-perf/run.mjs gateSnake --free-clock --sim-worker
 --island`): ana iş parçacığı 4,0 kHz, benzetim iş parçacığı 8,8 kHz, iş parçacığı ve ada 24,8 kHz (MMIO okuma
 düzeltmesinden önce). 2B GPU konsolu: uygulamada 15,5 kHz, başsız 18,9 kHz ([v5-gpu-2d.md](v5-gpu-2d.md) §3).
+
+Web sürümünde (5.0.0, başsız Chrome, `vite preview`, serbest saat; web'de ada JavaScript arka ucunda çalışır,
+WebAssembly derleyicisi yoktur):
+
+| Devre | Ana iş parçacığı | Ana iş parçacığı ve ada | Benzetim iş parçacığı | İş parçacığı ve ada |
+| --- | ---: | ---: | ---: | ---: |
+| Kapı düzeyi Yılan konsolu | 4,4 kHz | 11,0 kHz | 8,0 kHz | 15,2 kHz |
+| 2B GPU konsolu | 2,3 kHz | | 4,4 kHz | 11,3 kHz |
+
+"2D GPU" ve "Gate Cube" örnekleri tarayıcıdaki clang ile uyarısız derlenip çalıştı.
 
 Prototipte bütün çekirdeğin tek bir ada hesabı: JavaScript'te 12 µs, kurulumla gelen clang'ın derlediği
 WebAssembly'de 3,5 µs.
