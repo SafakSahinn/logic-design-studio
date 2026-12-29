@@ -64,6 +64,7 @@ node tests/gui-perf/run.mjs --cpu-load=8       # 8 busy-loop processes during th
 node tests/gui-perf/run.mjs --port=9371 --warmup=3000 --measure=8000 --keep-profile
 node tests/gui-perf/run.mjs --electron-args="--js-flags=--max-semi-space-size=32"   # extra Electron / Chromium switches
 node tests/gui-perf/run.mjs --sim-worker            # the clock in the simulation worker (Preferences > Performance); no stuck check
+node tests/gui-perf/run.mjs gateSnake --free-clock --sim-worker --island   # the gate preset's own 2 kHz clock set back to the global rate, the toolbar at 1 MHz
 node tests/gui-perf/run.mjs --trace --trace-categories=devtools.timeline,disabled-by-default-devtools.timeline,blink,v8
 ```
 
@@ -72,6 +73,19 @@ carry), next to the status bar's rounded note. `--trace` lists the main thread's
 step inside them and by each event's self time; `--trace-categories` widens the timeline (with `blink` the self time
 shows, for example, the wire layer's `CanvasRenderingContext2D::FinalizeFrame`). The worker's own time split (kernel,
 hand-out, delta, structured clone per snapshot) is measured without the GUI by `node tests/sim-worker/speed.mjs`.
+
+`--free-clock` measures how fast a preset with a clock rate of its own (the gate-level presets' 2 kHz, *brick*'s
+5 kHz) can run: it selects each clock part on the canvas, picks the global rate in its attribute panel (as a user
+would) and sets the toolbar to 1 MHz, so the real rate is the simulation's own limit. The `minHz` floor is then left
+out. Measured 2026-12-29 (`gateSnake --free-clock`, worker's exact rate where there is one):
+
+| switches | real clock |
+| --- | --- |
+| none (main thread) | 4.0 kHz (status bar) |
+| `--sim-worker` | 8.8 kHz |
+| `--sim-worker --island` | 18.3 kHz (status bar note 24.0 kHz) |
+
+The status bar's note reads above the worker's exact count with the island on; take the exact rate.
 
 Each game also reports the renderer's CPU time a second (`Performance.getMetrics`): its main thread, the whole
 process, and the script, style and layout parts. A main thread near 1000 ms/s means the page, not the machine, sets

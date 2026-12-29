@@ -7,7 +7,7 @@
 //   node tests/gui-perf/run.mjs [snake|blocks|brick|brickPreset|frameLatchTearing|frameLatchVsync|gateTemplate|gatePriv ...] [--json] [--min-screen=30] [--min-frame=30] [--port=9371]
 //                               [--with-session] [--cpu-load=N] [--warmup=3000] [--measure=8000] [--keep-profile] [--trace]
 //                               [--electron-args="--js-flags=--max-semi-space-size=32 ..."]
-//                               [--sim-worker] [--island] [--web=http://127.0.0.1:4173/]
+//                               [--sim-worker] [--island] [--free-clock] [--web=http://127.0.0.1:4173/]
 // --web: the plain browser build at that address (vite preview of dist/) in Chrome (CHROME, else its usual place)
 // instead of Electron; the program dialog compiles with the web compiler there
 //
@@ -87,6 +87,10 @@ const ELECTRON_ARGS = String(opt('electron-args', '') || '').split(/\s+/).filter
 const SIM_WORKER = !!opt('sim-worker', false);
 // --island: Preferences > Performance > Compiled gate island (v5, src/kernel/island) on
 const ISLAND = !!opt('island', false);
+// --free-clock: a preset with a clock of its own (GAMES hz, e.g. the gate presets' 2 kHz) gets that clock's rate set
+// back to the global one in its attribute panel (as a user would), and the toolbar to 1 MHz: the real clock rate is
+// then the simulation's own limit, not the preset's rate. The game's minHz floor does not apply
+const FREE_CLOCK = !!opt('free-clock', false);
 const WEB = opt('web', '');
 const picked = [...args.filter((a) => !a.startsWith('--')), ...(process.env.GUI_PERF_GAMES ?? '').split(',').filter(Boolean)];
 const games = picked.length ? picked : Object.keys(GAMES).filter((g) => !GAMES[g].optIn);
@@ -186,7 +190,8 @@ function killTree(child) {
 // ---- one game ------------------------------------------------------------------------------------------------------
 async function measureGame(game) {
   const { file, constant, gated, preset = 'rv32i_game', sample = game, hz, videoAttrs = ['href', 'xlink:href', 'data-frame'], press, hold } = GAMES[game];
-  const targetHz = hz ?? TARGET_HZ;
+  const ownClock = hz && !FREE_CLOCK;
+  const targetHz = ownClock ? hz : TARGET_HZ;
   const cycles = GAMES[game].cycles ?? sampleConstant(file, constant);
   const profileDir = mkdtempSync(join(tmpdir(), 'lds-gui-perf-'));
   const electronExe = createRequire(import.meta.url)('electron');
@@ -282,10 +287,22 @@ async function measureGame(game) {
     await ev(`${q('close')}?.click()`);
     await sleep(500);
     }
+    if (hz && FREE_CLOCK) {
+      // Select each clock part on the canvas and pick "global" in its rate row of the attribute panel
+      const clocks = JSON.parse(await ev(`JSON.stringify([...document.querySelectorAll('g[data-comp-type="clock"]')].map(g=>g.dataset.compId))`));
+      if (clocks.length === 0) throw new Error('--free-clock: no clock part on the canvas');
+      for (const id of clocks) {
+        await ev(`(()=>{const g=document.querySelector('g[data-comp-id="${id}"]'); const r=g.getBoundingClientRect(); const o={bubbles:true,clientX:r.x+r.width/2,clientY:r.y+r.height/2,button:0}; g.dispatchEvent(new MouseEvent('mousedown',o)); g.dispatchEvent(new MouseEvent('mouseup',o)); return 1})()`);
+        const set = await waiter(ev)(`(()=>{const s=[...document.querySelectorAll('select')].find(e=>e.querySelector('option[value="global"]')); if(!s) return ''; if(s.value!=='global'){Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'global'); s.dispatchEvent(new Event('change',{bubbles:true}))} return s.value})()`, 5000);
+        if (set !== 'global') throw new Error(`--free-clock: no rate row in the attribute panel of clock ${id}`);
+        await sleep(300);
+      }
+      log(`  [${game}] free clock: ${clocks.length} clock part(s) on the global rate`);
+    }
     // 1 MHz on the toolbar's clock list
-    if (!hz) await ev(`(()=>{const s=document.querySelector('[data-toolbar-clock-more], [data-web-clock-more]'); if(s.value!=='${TARGET_HZ}'){Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'${TARGET_HZ}'); s.dispatchEvent(new Event('change',{bubbles:true}))} return s.value})()`);
+    if (!ownClock) await ev(`(()=>{const s=document.querySelector('[data-toolbar-clock-more], [data-web-clock-more]'); if(s.value!=='${TARGET_HZ}'){Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(s,'${TARGET_HZ}'); s.dispatchEvent(new Event('change',{bubbles:true}))} return s.value})()`);
     const clockValue = await ev(`document.querySelector('[data-toolbar-clock-more], [data-web-clock-more]').value`);
-    if (!hz && Number(clockValue) !== TARGET_HZ) throw new Error(`clock is at ${clockValue}, not ${TARGET_HZ} Hz`);
+    if (!ownClock && Number(clockValue) !== TARGET_HZ) throw new Error(`clock is at ${clockValue}, not ${TARGET_HZ} Hz`);
 
     // Frames, and frames in which the page changed
     await ev(`(()=>{window.__gpF=0; window.__gpU=0; window.__gpM=0; new MutationObserver(()=>{window.__gpM=1}).observe(document.body,{subtree:true,childList:true,attributes:true,characterData:true}); window.__gpV=0; window.__gpVU=0; new MutationObserver(()=>{window.__gpV=1}).observe(document.body,{subtree:true,attributes:true,attributeFilter:${JSON.stringify(videoAttrs)}}); const loop=()=>{window.__gpF++; if(window.__gpM){window.__gpU++; window.__gpM=0} if(window.__gpV){window.__gpVU++; window.__gpV=0} requestAnimationFrame(loop)}; requestAnimationFrame(loop); return 1})()`);
@@ -387,7 +404,7 @@ async function measureGame(game) {
     if (res.stuck) failures.push(`STUCK clock loop: ${batches.perSecond.toFixed(1)} batches/s (< ${STUCK_BATCHES}), max gap ${batches.gapMaxMs?.toFixed(0)} ms`);
     const minScreen = MIN_SCREEN_ARG === undefined ? (GAMES[game].minScreen ?? MIN_SCREEN) : MIN_SCREEN;
     if (res.screenPerSecond < minScreen) failures.push(`screen ${res.screenPerSecond.toFixed(1)}/s < ${minScreen}`);
-    const minHz = GAMES[game].minHz;
+    const minHz = FREE_CLOCK ? undefined : GAMES[game].minHz;
     if (minHz !== undefined && rateHz < minHz) failures.push(`clock ${Math.round(rateHz)} Hz < ${minHz} Hz`);
     if (gated && res.gameRate < MIN_FRAME) failures.push(`game ${res.gameRate.toFixed(1)} frames/s < ${MIN_FRAME}`);
     if (!res.isolated) failures.push(`the app did not use the test profile ${profileDir}`);
