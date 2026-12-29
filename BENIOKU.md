@@ -51,6 +51,10 @@ benzetimini yapmak ve aynı tasarımı gerçek bir FPGA kartına aktarmak için 
   * *Hızlı:* kombinasyonel mantık anında oturur, en hızlı koşu budur.
 
   Salınım yapan devreler algılanır ve durdurulur.
+* **Derlenmiş kapı adası (deneysel, 5.0'da yeni):** *Hızlı* kipte büyük bir kapı düzeyi devrenin kapıları ve D
+  flip-flop'ları tek bir derlenmiş blok olarak çalışabilir; masaüstünde bu blok, kurulumla gelen clang ile arka planda
+  WebAssembly'ye derlenir. Kapı düzeyindeki RV32I konsolu Yılan'ı yaklaşık üç kat hızlı çalıştırır
+  ([ölçümler aşağıda](#kapılara-kadar-işlemci-ve-bir-2b-gpu)). *Ayarlar → Tercihler → Performans* altından açılır.
 * **Geniş parça kütüphanesi (193 parça):**
   * girişler: anahtarlar, butonlar, saat, DIP anahtar, tuş takımı, klavye, joystick, gerçek zamanlı saat;
   * kapılar, PLA, üç durumlu tamponlar, transistörler ve iletim kapıları;
@@ -72,7 +76,9 @@ benzetimini yapmak ve aynı tasarımı gerçek bir FPGA kartına aktarmak için 
   * parçaları VHDL, Verilog, BLIF ya da Tcl ile tanımlama.
 * **İçini açabildiğin, C / C++ ile programlanan bir işlemci:** düzenleyicinin kendi parçalarıyla kurulmuş tek
   çevrimli bir RV32I işlemci, onun için bir C / C++ derleyicisi ve durak noktaları, adım adım çalıştırma ve
-  yazmaçlar sunan bir hata ayıklayıcı ([ayrıntılar aşağıda](#kendi-işlemcin-c-ile-programlanır)).
+  yazmaçlar sunan bir hata ayıklayıcı ([ayrıntılar aşağıda](#kendi-işlemcin-c-ile-programlanır)). Aynı işlemcinin
+  yalnız mantık kapıları ve D flip-flop'larla kurulmuş bir sürümü de var; yanında bir oyun konsolu ve **kapılardan
+  yapılmış bir 2B GPU** (5.0'da yeni) bulunur.
 * **Yonga üstü sistem (SoC) parçaları:**
   * dahili çevirici (assembler) ve ELF yükleme desteğiyle RV32IM ve Nios II işlemciler;
   * veri yolu, bellek, DMA, PIO, VGA ve JTAG UART çevre birimleri.
@@ -147,6 +153,41 @@ Hata ayıklayıcı kendi kurduğun işlemcide de çalışır: parçalarını `PC
 reset'ini tutar, ortada boş bir CPU IC'si bırakır. IC'yi açıp veri yolunu kur; uçları giriş olarak `clk`, `rst`,
 `iData`, `dRead`, çıkış olarak `iAddr`, `dAddr`, `dWrite`, `we`, `byteMask`, `halt`. Program penceresi ve hata
 ayıklayıcı bununla da şablondaki gibi çalışır.
+
+### Kapılara kadar işlemci ve bir 2B GPU
+
+Kapı düzeyi hazır devreleri (*v3 (kapı düzeyi, önizleme)* kategorisi), şablonun sekiz birim yongasını yalnız 1 bitlik
+kapılar, D flip-flop'lar ve ayırıcılarla yeniden kurar: *Kapı Düzeyinde RV32I İşlemci*, *Kapı Düzeyinde RV32I Oyun
+Konsolu* ve CSR'li, kesmeli ayrıcalıklı sürümler. Herhangi bir birimi açıp kapılara kadar seviye seviye inebilirsin.
+Program penceresi ve örnekleri bunlarla da şablondaki gibi çalışır.
+
+**Hız.** 5.0 sürümü **derlenmiş kapı adasını** getirir (*Ayarlar → Tercihler → Performans → Derlenmiş kapı adası*,
+deneysel, varsayılan olarak kapalı). *Hızlı* kipte devrenin düz kapılarını ve D flip-flop'larını tek bir derlenmiş
+blok olarak çalıştırır; masaüstünde kurulumla gelen clang bu bloğu arka planda WebAssembly'ye derler. Sonuçlar her saat
+tikinin sonunda aynıdır. Yılan'ı çalıştıran kapı düzeyi oyun konsolunda ölçülen değerler:
+
+| Koşu | Saat hızı |
+| --- | ---: |
+| Başsız, düz çekirdek (4.0.0) | 9,3 kHz |
+| Başsız, WebAssembly'de ada | 26,8 kHz |
+| Masaüstü uygulaması, benzetim iş parçacığı + ada | 24,8 kHz |
+
+Konsolu kendi 2 kHz'inin üstünde çalıştırmak için saatini *Genel* yap. Değerler `tests/sim-worker/speed.mjs` ve
+`tests/gui-perf/run.mjs` ile tek bir bilgisayarda, farklı günlerde ölçüldü; senin bilgisayarında farklı olacaktır.
+
+**Kapılardan yapılmış bir 2B GPU.** *Kapı Düzeyinde RV32I Oyun Konsolu + 2B GPU* hazır devresi (`rv32i_gate_gpu2d`),
+konsolun [genişleme yolunun](docs/expansion-bus.tr.md) 1. yuvasına bir grafik yongası takar. `GPU2D` yongası 2.627 kapı
+ve 489 D flip-flop'tur. 32 × 32 ekranda kendi başına dikdörtgen doldurur, Bresenham çizgisi çizer, 8 × 8 bir bitlik
+sprite çizer ve üçgen doldurur. Her saat çevriminde bir piksel üretir, CPU da bu sırada çalışmayı sürdürür. Bir şekil
+tek bir yazmayla gönderilir (üçgen iki yazma ister); bu yüzden ekranı silmek CPU'ya 1.024 yerine tek bir yazmaya mal
+olur. `#include "gpu2d.h"` ile `gpu_rect`, `gpu_line`, `gpu_fill`, `gpu_sprite_load`, `gpu_sprite`, `gpu_triangle` ve
+`gpu_wait` gelir; program penceresindeki *2B GPU* örneği bunları kullanır. Ada açıkken konsol uygulamada yaklaşık
+15 kHz'de çalışır. Nasıl programlandığı ve blok blok nasıl kurulduğu: [docs/gpu2d.tr.md](docs/gpu2d.tr.md).
+
+**Kapılardan yapılmış bir 3B dönüşüm yongası.** `XFORM3D` aynı konsolun 2. yuvasında durur. CPU ona bir döndürme
+matrisi gönderir; yonga noktaları sıralı bir kaydır-topla çarpıcı ve sıralı bir bölücüyle döndürüp izdüşürür, üçgenleri
+de 2B GPU doldurur.
+<!-- xform3d: fill in (preset name and id, gate and flip-flop counts, speed, header and sample, link to docs/xform3d.tr.md) -->
 
 ### Kendi komut setin
 
@@ -247,6 +288,8 @@ npm run test:rv32i              # RV32I şablonunu Rv32imCore referansıyla çev
 npm run test:rv32i-c-template   # C test programlarını derleyip şablonda çalıştırır
 npm run test:rv32i-debug        # hata ayıklayıcının durak noktalarını ve adımlarını referansla karşılaştırır
 npm run test:rv32i-games        # oyun konsolu, oyunlar ve kendin-kur iskeleti
+npm run test:v5-gpu2d           # kapı düzeyi 2B GPU'yu çevrim çevrim modeliyle karşılaştırır
+npm run test:v5-island-wasm     # derlenmiş kapı adasının WebAssembly derlemesi (masaüstü, kurulumla gelen clang)
 npm run test:own-isa            # kendi komut seti assembler'ı ve C alt küme derleyicisi
 npm run test:own-isa-circuit    # LDS-16 örnek programları LDS-16 devresinde
 npm run test:preset-layout      # hazır devrelerde hiçbir parça ya da etiket üst üste binmez
@@ -265,13 +308,13 @@ npm run lint
 | `src/netlist` | HDL ve BLIF parçaları için netlist motoru |
 | `src/hdl` | Verilog / VHDL üretimi ve ayrıştırma |
 | `src/soc` | İşlemciler, çeviriciler, ELF yükleyici ve çevre birimleri |
-| `src/kernel` | Hızlı kipin derlenmiş benzetim çekirdeği |
+| `src/kernel` | Hızlı kipin derlenmiş benzetim çekirdeği; `src/kernel/island`: derlenmiş kapı adası |
 | `src/isa` | Komut seti tanım dosyaları ve tablo güdümlü çevirici / disassembler |
 | `src/presets/rv32i` | Kodla üretilen RV32I şablon, oyun konsolu ve iskelet devreleri |
 | `src/rv32iProgram` | C / C++ program penceresi ve şablona yükleme |
 | `src/rv32iDebug` | Hata ayıklayıcı |
 | `src/ownIsa` | Kendi işlemci araç zinciri (assembler, C alt küme derleyicisi, yükleyici) ve LDS-16 örneği |
-| `toolchain/rv32i` | Şablon için `crt0`, bağlayıcı betiği, `lds.h` ve çalışma zamanı |
+| `toolchain/rv32i` | Şablon için `crt0`, bağlayıcı betiği, `lds.h`, `gpu2d.h` ve çalışma zamanı |
 | `src/fpga` | Kartlar, bacak eşleme, tasarım kuralı denetimi, derleme akışları |
 | `src/tools` | Harici ve WebAssembly araç çalıştırıcıları |
 | `src/i18n` | Çeviriler (Türkçe, İngilizce) |

@@ -51,6 +51,10 @@ Project highlights:
   * *Fast*: combinational logic settles at once for the quickest runs.
 
   Oscillating circuits are detected and stopped.
+* **Compiled gate island (experimental, new in 5.0):** in the *Fast* mode a large gate-level circuit's gates and
+  D flip-flops can run as one compiled block, on the desktop as WebAssembly built in the background by the bundled
+  clang. The whole gate-level RV32I console runs Snake about three times faster
+  ([numbers below](#the-processor-down-to-gates-and-a-2d-gpu)). Turn it on in *Settings → Preferences → Performance*.
 * **Large part library (193 parts):**
   * inputs: switches, buttons, clock, DIP switch, keypad, keyboard, joystick, real-time clock;
   * gates, PLA, tri-state buffers, transistors and transmission gates;
@@ -72,7 +76,8 @@ Project highlights:
   * describe parts in VHDL, Verilog, BLIF or Tcl.
 * **A processor you can open up, programmed in C / C++:** a single-cycle RV32I processor built from the editor's own
   parts, a C / C++ compiler for it, and a debugger with breakpoints, steps and registers
-  ([more below](#your-own-processor-programmed-in-c)).
+  ([more below](#your-own-processor-programmed-in-c)). The same processor also comes built from logic gates and D
+  flip-flops only, with a game console and a **2D GPU made of gates** (new in 5.0).
 * **System-on-chip parts:**
   * RV32IM and Nios II processors with a built-in assembler and ELF loading;
   * bus, memory, DMA, PIO, VGA and JTAG UART peripherals.
@@ -143,6 +148,41 @@ menu has two games written for it, *Snake* and *Falling Blocks*.
 reset around an empty CPU IC. Open the IC and build the datapath; its pins are `clk`, `rst`, `iData`, `dRead` in and
 `iAddr`, `dAddr`, `dWrite`, `we`, `byteMask`, `halt` out. The program window and the debugger work with it as with
 the template.
+
+### The processor down to gates, and a 2D GPU
+
+The gate-level presets (category *v3 (gate level, preview)*) rebuild the template's eight unit chips from 1-bit gates, D
+flip-flops and splitters only: *RV32I Processor at Gate Level*, *RV32I Game Console at Gate Level* and the
+privileged variants with CSRs and interrupts. Open any unit and go down level by level to the gates. The program
+window and its samples work with them as with the template.
+
+**Speed.** Version 5.0 adds the **compiled gate island** (*Settings → Preferences → Performance → Compiled gate
+island*, experimental, off by default). In the *Fast* mode it runs the circuit's flat gates and D flip-flops as one
+compiled block; on the desktop the bundled clang builds it to WebAssembly in the background. The results are the same
+at the end of every clock tick. Measured on the gate-level game console running Snake:
+
+| Run | Clock rate |
+| --- | ---: |
+| Headless, plain kernel (4.0.0) | 9.3 kHz |
+| Headless, island on WebAssembly | 26.8 kHz |
+| Desktop app, simulation worker + island | 24.8 kHz |
+
+Set the console's clock to *Global* to run it past its own 2 kHz. The numbers come from
+`tests/sim-worker/speed.mjs` and `tests/gui-perf/run.mjs` on one machine, on different days; yours will differ.
+
+**A 2D GPU made of gates.** The *RV32I Game Console + 2D GPU at Gate Level* preset (`rv32i_gate_gpu2d`) puts a
+graphics chip on slot 1 of the console's [expansion bus](docs/expansion-bus.md). The chip, `GPU2D`, is 2,627 gates
+and 489 D flip-flops. It fills rectangles, draws Bresenham lines, draws 8 × 8 one-bit sprites and fills triangles on
+the 32 × 32 screen by itself, one pixel a clock cycle, while the CPU runs on. One store sends a shape (a triangle
+takes two), so clearing the screen costs the CPU one store instead of 1,024. `#include "gpu2d.h"` gives `gpu_rect`,
+`gpu_line`, `gpu_fill`, `gpu_sprite_load`, `gpu_sprite`, `gpu_triangle` and `gpu_wait`; the program window's
+*2D GPU* sample uses them. The console runs at about 15 kHz in the app with the island on. How to program it and how
+it is built, block by block: [docs/gpu2d.md](docs/gpu2d.md).
+
+**A 3D transform chip made of gates.** `XFORM3D` sits on slot 2 of the same console. The CPU sends it a rotation
+matrix; the chip rotates and projects the points with a sequential shift-and-add multiplier and a sequential divider,
+and the 2D GPU fills the triangles.
+<!-- xform3d: fill in (preset name and id, gate and flip-flop counts, speed, header and sample, link to docs/xform3d.md) -->
 
 ### Your own instruction set
 
@@ -243,6 +283,8 @@ npm run test:rv32i              # RV32I template against the Rv32imCore referenc
 npm run test:rv32i-c-template   # the C test programs compiled and run on the template
 npm run test:rv32i-debug        # debugger breakpoints and steps against the reference
 npm run test:rv32i-games        # the game console, the games and the build-it-yourself skeleton
+npm run test:v5-gpu2d           # the gate-level 2D GPU against its clock-by-clock model
+npm run test:v5-island-wasm     # the compiled gate island's WebAssembly build (desktop, bundled clang)
 npm run test:own-isa            # own-ISA assembler and C subset compiler
 npm run test:own-isa-circuit    # the LDS-16 sample programs on the LDS-16 circuit
 npm run test:preset-layout      # no two parts or labels of an example circuit overlap
@@ -261,13 +303,13 @@ npm run lint
 | `src/netlist` | Netlist engine for HDL and BLIF parts |
 | `src/hdl` | Verilog / VHDL generation and parsing |
 | `src/soc` | Processors, assemblers, ELF loader and peripherals |
-| `src/kernel` | Compiled fast-mode simulation kernel |
+| `src/kernel` | Compiled fast-mode simulation kernel; `src/kernel/island`: the compiled gate island |
 | `src/isa` | ISA description files and the table-driven assembler / disassembler |
 | `src/presets/rv32i` | The RV32I template, game console and skeleton circuits, generated in code |
 | `src/rv32iProgram` | C / C++ program window and loading into the template |
 | `src/rv32iDebug` | Debugger |
 | `src/ownIsa` | Own-processor toolchain (assembler, C subset compiler, loader) and the LDS-16 sample |
-| `toolchain/rv32i` | `crt0`, linker script, `lds.h` and runtime for the template |
+| `toolchain/rv32i` | `crt0`, linker script, `lds.h`, `gpu2d.h` and runtime for the template |
 | `src/fpga` | Boards, pin mapping, design-rule check, build flows |
 | `src/tools` | External and WebAssembly tool runners |
 | `src/i18n` | Translations (English, Turkish) |
