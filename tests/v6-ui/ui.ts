@@ -6,7 +6,8 @@ import '../fast-diff/det';
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../src/types/circuit';
 import type { SignalValue } from '../../src/types/logic';
 import { createComponentInstance, setBitWidth, simulateCircuit, updatePinPositions } from '../../src/utils/circuitEngine';
-import { registerSubcircuit } from '../../src/utils/subcircuitManager';
+import { peekSubcircuitDefinition, registerSubcircuit } from '../../src/utils/subcircuitManager';
+import { buildInWorker } from '../../src/hdlGates/client';
 import { synthesizeVerilog } from '../../src/hdl/verilog/synth';
 import { storedToGates } from '../../src/gatesynth';
 import { applyEditorCommand, synthKey } from '../../src/parts/verilogEntity/model';
@@ -168,6 +169,10 @@ if (tree.ok) {
   check(tree.build.stats.ics > 1 && stamped.length === tree.build.stats.ics && stamped.every((d) => d.id.startsWith(tree.base)), `tree: ${stamped.length} of ${tree.build.stats.ics} ICs stamped, ${tree.build.stats.levels} levels`);
   check(tree.defs.filter((d) => !d.origin).every((d) => !d.id.startsWith(tree.base)), 'tree: shared cells are not stamped');
 } else fail('tree: generation failed');
+
+// ---- the client's build on the page (Node has no Worker: its fallback path) leaves no IC in the library ----
+const onPage = await generateGates({ language: 'verilog', source: 'module mul2(input [11:0] a, input [11:0] b, output [23:0] p); assign p = a * b; endmodule', settings: '', sourceKey: 'file:mul2.v' }, run, (stored, options) => buildInWorker(stored, options));
+check(onPage.ok && onPage.build.stats.ics > 1 && editedICs(onPage.defs, onPage.base, 'file:mul2.v', peekSubcircuitDefinition).length === 0 && onPage.defs.every((d) => !d.id.startsWith(onPage.base) || !peekSubcircuitDefinition(d.id)), 'a build on the page leaves its ICs out of the library');
 
 console.log(failures ? `${failures} failures` : 'all passed');
 process.exitCode = failures ? 1 : 0;

@@ -11,8 +11,9 @@ import { build } from 'rolldown';
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = mkdtempSync(join(here, '.tmp-'));
 try {
+  // (a directory: the client's on-page build imports the builder dynamically, a chunk of its own)
   const out = join(dir, 'ui.mjs');
-  await build({ input: join(here, 'ui.ts'), platform: 'node', external: [/^node:/, /^@yowasp\//], output: { file: out, format: 'esm' }, logLevel: 'warn' });
+  await build({ input: join(here, 'ui.ts'), platform: 'node', external: [/^node:/, /^@yowasp\//], output: { dir, entryFileNames: 'ui.mjs', format: 'esm' }, logLevel: 'warn' });
   const r = spawnSync(process.execPath, [out, ...process.argv.slice(2)], { stdio: 'inherit' });
   process.exitCode = r.status ?? 1;
 } finally {
