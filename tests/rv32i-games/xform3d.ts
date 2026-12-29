@@ -7,7 +7,8 @@
 //                  arithmetic); the exit code is the number of differences. The points on the screen are drawn with
 //                  draw_pixel, then a cube's edges are sent to the 2D GPU as lines (gpu_line) from the transform's
 //                  points: the screen against the reference's picture.
-import { gpu2dPixels } from '../../src/presets/rv32i/gpu2d/model';
+import { gpu2dPixels, gpu2dTriPixels } from '../../src/presets/rv32i/gpu2d/model';
+import { rv32iSample } from '../../src/rv32iProgram/samples';
 import { rv32iGateGpu2dConsole } from '../../src/presets/rv32i/gpu2dConsole';
 import { RV32I_XFORM3D } from '../../src/presets/rv32i/memoryMap';
 import { xform3dExact, xform3dRotation, xform3dRun } from '../../src/presets/rv32i/xform3d/model';
@@ -128,6 +129,55 @@ function pictureOf(list: Step[], want: { result: number; depth: number; near: bo
     for (const [x, y] of gpu2dPixels({ x0: a & 31, y0: (a >>> 5) & 31, x1: b & 31, y1: (b >>> 5) & 31, colour, line: true })) s[y][x] = colour;
   }
   return s;
+}
+
+/**
+ * The screen the sample "Gate Cube" (samples/gateCube.ts) leaves after `frames` frames, from the two chips' references:
+ * the C loop step for step (the transform's result words, the back-face test on the screen, the 2D GPU's triangles)
+ */
+function cubePicture(frames: number): number[][] {
+  const NAVY = 4;
+  const FACE = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 2, 6, 4], [1, 5, 7, 3], [0, 4, 5, 1], [2, 3, 7, 6]];
+  const COLOUR = [9, 10, 12, 11, 13, 14];
+  const s = Array.from({ length: 32 }, () => new Array<number>(32).fill(0));
+  let [ex0, ey0, ex1, ey1] = [0, 0, 31, 31];
+  for (let f = 0; f < frames; f++) {
+    const m = xform3dRotation(3 * f, 2 * f, f);
+    const p = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+      const r = xform3dRun(m, [0, 0, 5 * 64], [i & 1 ? 64 : -64, i & 2 ? 64 : -64, i & 4 ? 64 : -64]).result;
+      return { x: r & 31, y: (r >>> 5) & 31, on: ((r >>> B.off) & 1) === 0 };
+    });
+    for (let y = ey0; y <= ey1; y++) for (let x = ex0; x <= ex1; x++) s[y][x] = NAVY;
+    FACE.forEach(([a, b, c, d], k) => {
+      if (![a, b, c, d].every((i) => p[i].on)) return;
+      const area = (p[b].x - p[a].x) * (p[c].y - p[a].y) - (p[b].y - p[a].y) * (p[c].x - p[a].x);
+      if (area >= 0) return;
+      for (const [x0, y0, x1, y1, x2, y2] of [
+        [p[a].x, p[a].y, p[b].x, p[b].y, p[c].x, p[c].y],
+        [p[a].x, p[a].y, p[c].x, p[c].y, p[d].x, p[d].y],
+      ])
+        for (const [x, y] of gpu2dTriPixels(x0, y0, x1, y1, x2, y2)) s[y][x] = COLOUR[k];
+    });
+    const on = p.filter((q) => q.on);
+    if (on.length) [ex0, ey0, ex1, ey1] = [Math.min(...on.map((q) => q.x)), Math.min(...on.map((q) => q.y)), Math.max(...on.map((q) => q.x)), Math.max(...on.map((q) => q.y))];
+  }
+  return s;
+}
+
+/** The sample "Gate Cube" (LDS_TEST: one frame, the cube seen straight on; with CUBE_LONG twelve) against cubePicture */
+export async function gateCubeSample({ root, check, notes, timed }: BrickContext): Promise<void> {
+  for (const [frames, defines] of [[1, ['LDS_TEST']], [12, ['LDS_TEST', 'CUBE_LONG']]] as const) {
+    const elf = await compile(root, rv32iSample('gateCube')!.files, [...defines]);
+    const m = new Machine(rv32iGateGpu2dConsole(), elf);
+    const ended = timed(m, () => m.until(() => m.halt() !== null, 600000, 500));
+    check(ended && JSON.stringify(m.halt()) === '{"cause":"exit","code":0}', `gateCubeSample ${frames}: ended ${JSON.stringify(m.halt())} after ${m.cycles} cycles`);
+    check(m.out() === frames, `gateCubeSample ${frames}: OUT ${m.out()}`);
+    const want = cubePicture(frames);
+    check(JSON.stringify(m.screen()) === JSON.stringify(want), `gateCubeSample ${frames}: the screen is not the references' picture:\n${screenText(m.screen())}\n--- want\n${screenText(want)}`);
+    const faces = new Set(want.flat().filter((c) => c !== 4 && c !== 0)).size;
+    check(frames > 1 ? faces >= 2 : faces === 1, `gateCubeSample ${frames}: ${faces} faces seen`);
+    notes.push(`gateCubeSample: ${frames} frame(s) in ${m.cycles} cycles, ${faces} face(s) seen, the screen equal to the references' picture`);
+  }
 }
 
 export async function xform3dPoints({ root, check, notes, timed }: BrickContext): Promise<void> {

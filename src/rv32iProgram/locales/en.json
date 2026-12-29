@@ -293,6 +293,10 @@
       "name": "2D GPU",
       "description": "Rectangles, lines, sprites and triangles drawn by a GPU of logic gates, one store each (a triangle two): a starburst, then a spinning square of two triangles, a sweeping radar line, a flapping invader and a bouncing box"
     },
+    "gateCube": {
+      "name": "Gate Cube",
+      "description": "A spinning cube drawn by two chips of logic gates: the 3D transform projects its corners, the 2D GPU fills its faces as triangles"
+    },
     "tileSprite": {
       "name": "Tile & Sprite",
       "description": "A scrolling landscape of tiles and a plane sprite you fly with the joystick or the buttons"

@@ -32,6 +32,7 @@ all.unshift('gpu2dSample', 'gpu2dDraw');
 all.push('gpu2dImage');
 // the v5 gate-level 3D vertex transform (xform3d.ts)
 all.unshift('xform3dPoints');
+all.push('gateCubeSample');
 // the Mini RTOS sample (lds_task.h) on the UART preset (miniRtos.ts)
 all.push('miniRtos');
 // the Preemptive RTOS and FreeRTOS samples on the privileged UART preset (preemptiveRtos.ts)

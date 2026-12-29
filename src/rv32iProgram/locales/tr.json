@@ -293,6 +293,10 @@
       "name": "2B GPU",
       "description": "Mantık kapılarından bir GPU'nun her biri tek yazmayla (üçgen iki yazmayla) çizdiği dikdörtgenler, çizgiler, sprite'lar ve üçgenler: bir ışın demeti, ardından iki üçgenden dönen bir kare, dönen bir radar çizgisi, kollarını sallayan bir istilacı ve seken bir kutu"
     },
+    "gateCube": {
+      "name": "Kapı Küpü",
+      "description": "Mantık kapılarından iki yonganın çizdiği dönen bir küp: 3B dönüşüm köşelerini izdüşürür, 2B GPU yüzlerini üçgen olarak doldurur"
+    },
     "tileSprite": {
       "name": "Karo ve Sprite",
       "description": "Kayan karolardan bir manzara ve joystick ya da düğmelerle uçurduğun bir uçak sprite'ı"

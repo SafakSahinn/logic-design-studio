@@ -30,7 +30,7 @@ import { periphAllChips, periphImages, periphTiles, periphUart, periphVga } from
 import { colorBlocks, colorBlocksImage } from './colorBlocks';
 import { gateGameImage, gateSnake } from './gateGame';
 import { gpu2dDraw, gpu2dImage, gpu2dSample } from './gpu2d';
-import { xform3dPoints } from './xform3d';
+import { gateCubeSample, xform3dPoints } from './xform3d';
 import { rv32iGateGpu2dConsole } from '../../src/presets/rv32i/gpu2dConsole';
 import { miniRtos } from './miniRtos';
 import { freertos, preemptiveRtos } from './preemptiveRtos';
@@ -975,6 +975,7 @@ jobs.gpu2dSample = () => gpu2dSample(brickContext);
 jobs.gpu2dImage = () => gpu2dImage(brickContext);
 // the v5 gate-level 3D vertex transform on the same console (xform3d.ts)
 jobs.xform3dPoints = () => xform3dPoints(brickContext);
+jobs.gateCubeSample = () => gateCubeSample(brickContext);
 // the Mini RTOS sample on the UART preset (miniRtos.ts)
 jobs.miniRtos = () => miniRtos(brickContext);
 // the Preemptive RTOS and FreeRTOS samples on the privileged UART preset (preemptiveRtos.ts)

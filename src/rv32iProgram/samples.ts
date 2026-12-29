@@ -26,6 +26,7 @@ import { TILE_SPRITE_C } from './samples/tileSprite';
 import { ALL_CHIPS_C } from './samples/allChips';
 import { COLOR_BLOCKS_C } from './samples/colorBlocks';
 import { GPU2D_C } from './samples/gpu2d';
+import { GATE_CUBE_C } from './samples/gateCube';
 import { BRICK6_C } from './samples/brick';
 import { BRICK_H } from './samples/brickHeader';
 import { BRICK1_C, BRICK2_C, BRICK3_C, BRICK4_C, BRICK5_C } from './samples/brickSteps';
@@ -131,6 +132,8 @@ export const RV32I_SAMPLES: readonly Rv32iSample[] = [
   sample('colorBlocks', 'rv32i_color_blocks', COLOR_BLOCKS_C),
   // v5: the gate-level 2D GPU on the gate-level game console, for its own preset
   sample('gpu2d', 'rv32i_gate_gpu2d', GPU2D_C),
+  // v5: the gate-level 3D transform and 2D GPU together: a spinning cube of filled triangles
+  sample('gateCube', 'rv32i_gate_gpu2d', GATE_CUBE_C),
   // The Brick Game build: a program for each step's preset, with the device's header
   ...[BRICK1_C, BRICK2_C, BRICK3_C, BRICK4_C, BRICK5_C, BRICK6_C].map((text, i) => brickSample(i + 1, text)),
 ];
