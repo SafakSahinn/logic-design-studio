@@ -31,7 +31,8 @@ export function yosysGateScript(top: string): string {
     'opt -full',
     'techmap',
     'opt -fast',
-    'dfflegalize -cell $_DFF_P_ 01 -cell $_DFF_PP0_ 01 -cell $_DFF_PP1_ 01',
+    // (a latch stays a latch cell, so the gate reader names it instead of yosys failing to legalise it)
+    'dfflegalize -cell $_DFF_P_ 01 -cell $_DFF_PP0_ 01 -cell $_DFF_PP1_ 01 -cell $_DLATCH_P_ x',
     'abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX',
     'opt_clean',
   ].join('; ');

@@ -185,6 +185,29 @@ const rnd32 = () => {
   return seed >>> 0;
 };
 
+const CYCLES = 600;
+/** Inputs that reset or set the design: on in the first cycle, then now and then */
+const isReset = (name: string) => /^(rst|reset|set|clr|clear)/i.test(name);
+
+/**
+ * A sequential circuit's steps: CYCLES clock cycles, each the other inputs changed with the clock at 0, then the clock
+ * at 1 (the same for every style)
+ */
+function cycles(ports: { name: string; width: number }[], circuit: string, clock: string): Record<string, number>[] {
+  seed = [...circuit].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) || 1;
+  const out: Record<string, number>[] = [];
+  for (let k = 0; k < CYCLES; k++) {
+    const v: Record<string, number> = { [clock]: 0 };
+    for (const p of ports) {
+      if (p.name === clock) continue;
+      if (isReset(p.name)) v[p.name] = k === 0 || rnd32() % 8 === 0 ? 1 : 0;
+      else v[p.name] = p.width >= 32 ? rnd32() : rnd32() % 2 ** p.width;
+    }
+    out.push(v, { ...v, [clock]: 1 });
+  }
+  return out;
+}
+
 /** The input vectors of a circuit: all of them up to EXHAUSTIVE_BITS bits, else random (the same for every style) */
 function vectors(ports: { name: string; width: number }[], circuit: string): Record<string, number>[] {
   const bits = ports.reduce((a, p) => a + p.width, 0);
@@ -231,7 +254,13 @@ for (const d of DESIGNS) {
   try {
     build = storedToGates(synth.netlist, { id: `sub_v6test_${d.circuit}_${d.style}` });
   } catch (e) {
-    fail(`${tag}: ${(e as Error).message}`);
+    const code = (e as { code?: string }).code;
+    if (d.error && code === d.error) console.log(`ok   ${tag.padEnd(26)} refused: ${(e as Error).message}`);
+    else fail(`${tag}: ${(e as Error).message}${d.error ? ` (wanted the error ${d.error})` : ''}`);
+    continue;
+  }
+  if (d.error) {
+    fail(`${tag}: built, but the error ${d.error} was wanted`);
     continue;
   }
   build.defs.forEach(registerSubcircuit);
@@ -243,15 +272,20 @@ for (const d of DESIGNS) {
   const fixed: Record<string, number> = {};
   if (build.onePort) fixed[build.onePort] = 1;
   if (build.zeroPort) fixed[build.zeroPort] = 0;
+  const mirror = (v: Record<string, number>) => {
+    const m: Record<string, number> = {};
+    for (const [data, port] of Object.entries(build.dataPorts)) m[data] = v[port];
+    return m;
+  };
 
   const ports = synth.netlist.inputs;
   const outs = synth.netlist.outputs.map((p) => p.name);
   const ref = new Reference(ports, outs, compileNetlist(netlistFromStored(synth.netlist)));
-  const vs = vectors(ports, d.circuit);
+  const vs = d.clock ? cycles(ports, d.circuit, d.clock) : vectors(ports, d.circuit);
   const results: string[] = [];
   let shown = 0;
   for (const v of vs) {
-    const got = bench.set({ ...v, ...fixed });
+    const got = bench.set({ ...v, ...mirror(v), ...fixed });
     const want = ref.set(v);
     const g = outs.map((n) => got[n]).join(',');
     const w = outs.map((n) => want[n]).join(',');
@@ -266,7 +300,7 @@ for (const d of DESIGNS) {
   }
   const st = build.stats;
   console.log(
-    `${failed === before ? 'ok  ' : 'FAIL'} ${tag.padEnd(26)} ${String(vs.length).padStart(5)} vectors  ${String(st.gates).padStart(4)} gates ${String(st.nots).padStart(3)} NOT ${String(st.muxes).padStart(3)} MUX  ${String(st.parts).padStart(4)} parts  depth ${String(st.depth).padStart(2)}  yosys ${tSynth} ms`,
+    `${failed === before ? 'ok  ' : 'FAIL'} ${tag.padEnd(26)} ${String(vs.length).padStart(5)}   ${String(st.flipFlops).padStart(3)} FF ${String(st.gates).padStart(4)} gates ${String(st.nots).padStart(3)} NOT ${String(st.muxes).padStart(3)} MUX  ${String(st.parts).padStart(4)} parts  depth ${String(st.depth).padStart(2)}  yosys ${tSynth} ms`,
   );
 }
 

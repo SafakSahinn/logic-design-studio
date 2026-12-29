@@ -11,6 +11,7 @@
 //
 // This folder must not import React or the app's UI; it runs in Node (tests) and in the simulation worker.
 import { NET_FALSE, NET_TRUE, NET_UNDEF, type NetlistPort } from '../netlist';
+import { netLabel } from './label';
 
 /** A combinational cell of the gate library */
 export type GateOp = 'and' | 'or' | 'xor' | 'nand' | 'nor' | 'xnor' | 'not' | 'mux';
@@ -171,12 +172,14 @@ export function readGateGraph(blif: string, top: string, inputs: NetlistPort[], 
           flipFlops.push(ff);
           break;
         }
-        if (type === '$mem_v2') throw new GateSynthError('memory', 'memories are not turned into parts yet', {}, no);
-        if (/^\$_(DLATCH|SR|DFFSR|ALDFF)/.test(type)) throw new GateSynthError('latch', `the design keeps a latch or a flip-flop with both set and reset (${type})`, { cell: type }, no);
-        throw new GateSynthError('unknownCell', `unknown cell ${type}`, { cell: type }, no);
+        // (no line for these: it would be the BLIF's, not the HDL's)
+        if (type === '$mem_v2') throw new GateSynthError('memory', 'memories are not turned into parts yet');
+        if (/^\$_DLATCH/.test(type)) throw new GateSynthError('latch', `a latch is inferred on ${netLabel(pins.get('Q') ?? '') || 'a signal'}: a combinational always block leaves it unassigned on some path (an if without else, a case without default)`, { signal: netLabel(pins.get('Q') ?? '') });
+        if (/^\$_(SR|DFFSR|ALDFF)/.test(type)) throw new GateSynthError('setAndReset', `${netLabel(pins.get('Q') ?? '') || 'a register'} has both an asynchronous set and reset (or an asynchronous load); keep one of them`, { signal: netLabel(pins.get('Q') ?? '') });
+        throw new GateSynthError('unknownCell', `unknown cell ${type}`, { cell: type });
       }
       case '.latch':
-        throw new GateSynthError('latch', 'the design keeps a latch', {}, no);
+        throw new GateSynthError('latch', 'the design keeps a latch');
       default:
         // timing and attribute directives carry nothing the circuit needs
         break;

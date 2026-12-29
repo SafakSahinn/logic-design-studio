@@ -7,6 +7,10 @@ export interface Design {
   circuit: string;
   style: 'behavioural' | 'dataflow' | 'structural' | 'mixed' | 'vhdl';
   source: string;
+  /** Sequential: the clock input, toggled 0 -> 1 every cycle (the other inputs change while it is 0) */
+  clock?: string;
+  /** The generator must refuse the design with this GateSynthError code */
+  error?: string;
 }
 
 export const DESIGNS: Design[] = [
@@ -281,5 +285,184 @@ begin
   y <= r;
   zero <= '1' when r = "0000" else '0';
 end architecture;`,
+  },
+  // ---- sequential (milestone M2) ----
+  {
+    circuit: 'count8',
+    style: 'behavioural',
+    clock: 'clk',
+    source: `
+module count8(input clk, input rst, input en, output reg [7:0] q, output wrap);
+  always @(posedge clk) begin
+    if (rst) q <= 8'd0;
+    else if (en) q <= q + 8'd1;
+  end
+  assign wrap = en & (q == 8'hff);
+endmodule`,
+  },
+  {
+    circuit: 'count8',
+    style: 'structural',
+    clock: 'clk',
+    source: `
+module dffe(input clk, input d, output reg q);
+  always @(posedge clk) q <= d;
+endmodule
+module count8(input clk, input rst, input en, output [7:0] q, output wrap);
+  wire [7:0] nx = rst ? 8'd0 : en ? q + 8'd1 : q;
+  genvar i;
+  generate for (i = 0; i < 8; i = i + 1) begin : g
+    dffe r(clk, nx[i], q[i]);
+  end endgenerate
+  assign wrap = en & (&q);
+endmodule`,
+  },
+  {
+    circuit: 'count8',
+    style: 'vhdl',
+    clock: 'clk',
+    source: `
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+entity count8 is
+  port (clk, rst, en : in std_logic; q : out std_logic_vector(7 downto 0); wrap : out std_logic);
+end entity;
+architecture rtl of count8 is
+  signal r : unsigned(7 downto 0) := (others => '0');
+begin
+  process (clk)
+  begin
+    if rising_edge(clk) then
+      if rst = '1' then r <= (others => '0');
+      elsif en = '1' then r <= r + 1;
+      end if;
+    end if;
+  end process;
+  q <= std_logic_vector(r);
+  wrap <= '1' when en = '1' and r = x"ff" else '0';
+end architecture;`,
+  },
+  {
+    circuit: 'acount4',
+    style: 'behavioural',
+    clock: 'clk',
+    source: `
+module acount4(input clk, input rst, input en, output reg [3:0] q, output busy);
+  always @(posedge clk or posedge rst) begin
+    if (rst) q <= 4'd0;
+    else if (en) q <= q + 4'd1;
+  end
+  assign busy = ~rst & en;
+endmodule`,
+  },
+  {
+    circuit: 'seq1011',
+    style: 'behavioural',
+    clock: 'clk',
+    source: `
+module seq1011(input clk, input rst, input x, output found, output [2:0] st);
+  localparam S0 = 3'd0, S1 = 3'd1, S10 = 3'd2, S101 = 3'd3, S1011 = 3'd4;
+  reg [2:0] s;
+  always @(posedge clk or posedge rst) begin
+    if (rst) s <= S0;
+    else case (s)
+      S0:    s <= x ? S1 : S0;
+      S1:    s <= x ? S1 : S10;
+      S10:   s <= x ? S101 : S0;
+      S101:  s <= x ? S1011 : S10;
+      S1011: s <= x ? S1 : S10;
+      default: s <= S0;
+    endcase
+  end
+  assign found = s == S1011;
+  assign st = s;
+endmodule`,
+  },
+  {
+    circuit: 'shift4',
+    style: 'structural',
+    clock: 'clk',
+    source: `
+module dff(input clk, input d, output reg q);
+  always @(posedge clk) q <= d;
+endmodule
+module shift4(input clk, input din, output [3:0] q, output dout);
+  dff a(clk, din, q[0]);
+  dff b(clk, q[0], q[1]);
+  dff c(clk, q[1], q[2]);
+  dff d(clk, q[2], q[3]);
+  assign dout = q[3];
+endmodule`,
+  },
+  {
+    circuit: 'preset2',
+    style: 'behavioural',
+    clock: 'clk',
+    source: `
+module preset2(input clk, input set, input clr, input [1:0] d, output reg [1:0] q);
+  always @(posedge clk or posedge set) if (set) q[0] <= 1'b1; else q[0] <= d[0];
+  always @(posedge clk or posedge clr) if (clr) q[1] <= 1'b0; else q[1] <= d[1];
+endmodule`,
+  },
+
+  // ---- designs the rules refuse ----
+  {
+    circuit: 'gatedclk',
+    style: 'behavioural',
+    error: 'clockFromLogic',
+    source: `
+module gatedclk(input clk, input en, input d, output reg q);
+  wire g = clk & en;
+  always @(posedge g) q <= d;
+endmodule`,
+  },
+  {
+    circuit: 'divclk',
+    style: 'behavioural',
+    error: 'clockFromLogic',
+    source: `
+module divclk(input clk, input d, output reg q);
+  reg c2 = 1'b0;
+  always @(posedge clk) c2 <= ~c2;
+  always @(posedge c2) q <= d;
+endmodule`,
+  },
+  {
+    circuit: 'negclk',
+    style: 'behavioural',
+    error: 'fallingEdgeClock',
+    source: `
+module negclk(input clk, input d, output reg q);
+  always @(negedge clk) q <= d;
+endmodule`,
+  },
+  {
+    circuit: 'lowreset',
+    style: 'behavioural',
+    error: 'activeLowReset',
+    source: `
+module lowreset(input clk, input rst_n, input d, output reg q);
+  always @(posedge clk or negedge rst_n) if (!rst_n) q <= 1'b0; else q <= d;
+endmodule`,
+  },
+  {
+    circuit: 'latch',
+    style: 'behavioural',
+    error: 'latch',
+    source: `
+module latch(input en, input d, output reg q);
+  always @* if (en) q = d;
+endmodule`,
+  },
+  {
+    circuit: 'clkdata',
+    style: 'behavioural',
+    error: 'clockAsData',
+    source: `
+module clkdata(input clk, input a, output y, output reg q);
+  assign y = clk & a;
+  always @(posedge clk) q <= a;
+endmodule`,
   },
 ];
