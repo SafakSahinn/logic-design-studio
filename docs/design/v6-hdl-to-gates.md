@@ -2,7 +2,7 @@
 
 [Türkçe özet](v6-hdl-to-gates.tr.md)
 
-Status: milestones M1 - M4 implemented (`src/gatesynth`, 2026-12-29); M5 - M7 open. This document fixes the pipeline,
+Status: milestones M1 - M5 implemented (`src/gatesynth`, `src/presets/rv32i/hdlCore.ts`, 2026-12-29); M6 - M7 open. This document fixes the pipeline,
 the rules the generated circuits keep, the partitioning and layout, the editing model and the milestones of version 6.
 
 ## 1. Goal and scope
@@ -249,6 +249,37 @@ whose word comes from several buses).
   structural Verilog, and in VHDL; all must pass and give circuits of similar size.
 - **CPU lockstep**: SERV and PicoRV32, generated, in the RV32I console with a small Verilog bus adapter, run the
   existing test programs; registers and memory are compared with the ISA simulator, as the v3 lockstep tests do.
+
+  Implemented in M5 (`npm run test:v6-cpu`, `tests/v6-cpu`; the cores cloned at pinned commits). The console
+  (`rv32iHdlConsole`, `src/presets/rv32i/hdlCore.ts`) is the template's ROM, RAM and MMIO around the generated core
+  in place of its single-cycle one. The bus adapters (`SERV_ADAPTER_V`, `PICO_ADAPTER_V`) are Verilog, generated with
+  the core, so they keep the gate rules too; both give the console one bus: `adr`, `wdat`, `be`, `we`, `rdat` (read
+  without a clock), `fetch` / `ack` (an access completes one cycle after it is asked for: a registered acknowledge),
+  `sys` (finished) and `hold` (the console halted). Each adapter has a power-on reset of its own (two cycles: the
+  flip-flops start at 0). Halting: SERV finishes once it asks for a fetch after fetching an ECALL / EBREAK (the trap
+  handler's); PicoRV32 by its `trap` output, and it is held in reset while the console is halted. Two PicoRV32 facts
+  set this: it fetches the next instruction before it makes a load's or store's data access (stopping at the ECALL
+  fetch lost the load before it), and it fetches the instruction after a taken branch and drops it (a dropped ECALL is
+  no halt). The cores take several cycles an instruction, so the test compares them on their bus, not cycle by cycle:
+  every fetch address against the ISA simulator's PC sequence (PicoRV32's dropped fetch after a branch, and one fetch
+  past the EXIT store, let through), every RAM store (word, byte lanes, the word after it), and at the end x1..x31 read
+  from the register file memory inside the tree, the whole RAM, the halt, TTY, OUT and EXIT. All nine programs of the
+  RV32I lockstep test (`tests/rv32i/programs.ts`) match on both cores, with the island off and on:
+
+  | Program | Instructions | SERV cycles | SERV cycles / instr | PicoRV32 cycles | PicoRV32 cycles / instr |
+  | --- | ---: | ---: | ---: | ---: | ---: |
+  | alu-hand | 37 | 1 990 | 51.1 | 301 | 5.4 |
+  | alu-random | 700 | 33 635 | 47.9 | 3 474 | 4.8 |
+  | mem-hand | 33 | 2 141 | 61.8 | 313 | 6.5 |
+  | mem-random | 641 | 42 013 | 65.4 | 4 185 | 6.4 |
+  | branches | 741 | 34 171 | 46.0 | 3 322 | 4.3 |
+  | sort | 919 | 54 031 | 58.7 | 5 357 | 5.7 |
+  | demo (TTY, EXIT) | 1 891 | 109 412 | 57.8 | 11 183 | 5.9 |
+  | rom-hand (loads from the ROM) | 48 | 2 877 | 57.9 | 388 | 6.0 |
+  | rom-random | 644 | 42 567 | 65.9 | 4 361 | 6.6 |
+
+  With the adapters the trees are SERV 48 ICs (3 levels, fullest sheet 67 parts), PicoRV32 232 ICs (4 levels, 64
+  parts); each passes the gate rule checks and the kernel flattens the whole console.
 - **Rules**: every generated tree passes the gate library checks (purity, clocks on ports, <= 70 parts a sheet) and
   flattens fully (`kernel-diff` exact).
 
@@ -257,6 +288,19 @@ whose word comes from several buses).
 Generation targets: under 10 s for PicoRV32 on the desktop, of which yosys is about 2 s; the partitioner must be
 near-linear (FM passes are). The simulation should run in the range of the v3 core (tens of kHz with the island);
 measured in milestone 5.
+
+Measured (M5, 2026-12-29, `tests/v6-cpu` speed run: the clock runner as the canvas drives it, no reads between cycles,
+20 000 cycles of a store / load loop after 200 to warm up; kernel flat; `LDS_KERNEL_ISLAND=1` for the island):
+
+| Console | Cycles / s, island off | Cycles / s, island on | Instructions / s, island on |
+| --- | ---: | ---: | ---: |
+| SERV (bit-serial, ~56 cycles an instruction here) | 32 000 | 55 500 | 1 000 |
+| PicoRV32 (~5 cycles an instruction) | 5 000 | 16 600 | 3 300 |
+| v3 gate-level RV32I (one instruction a cycle; v3 doc) | | 26 800 | 26 800 |
+
+So the clock rate is in the target range (tens of kHz with the island for SERV, about 17 kHz for PicoRV32, whose
+tree is five times larger), but the cores' many cycles an instruction make them 8 (PicoRV32) to 27 (SERV) times
+slower in instructions than the hand-built single-cycle core. Generation: SERV 1.3 s, PicoRV32 2.9 s with the adapters.
 
 ## 12. Milestones
 
@@ -270,7 +314,7 @@ measured in milestone 5.
 | M6 | UI: "Expand to gates", import command, progress and summary, regenerate with the edited-IC dialog, beside-HDL compare | user flow works in the app |
 | M7 | Docs (en + tr), samples ("SERV from Verilog", "PicoRV32 from Verilog"), release 6.0.0 | |
 
-M1 - M3 are small (days each); M4 is the largest and the riskiest; M5 depends on M4. M1 - M4 are done (2026-12-29).
+M1 - M3 are small (days each); M4 is the largest and the riskiest; M5 depends on M4. M1 - M5 are done (2026-12-29).
 
 ## 13. Risks and open points
 

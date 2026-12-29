@@ -1,6 +1,6 @@
 # 6. sürüm: Verilog / VHDL'den kapı devresi (özet)
 
-Durum: M1 - M4 uygulandı (`src/gatesynth`, 2026-12-29), M5 - M7 açık. Ayrıntılar İngilizce belgede:
+Durum: M1 - M5 uygulandı (`src/gatesynth`, `src/presets/rv32i/hdlCore.ts`, 2026-12-29), M6 - M7 açık. Ayrıntılar İngilizce belgede:
 [v6-hdl-to-gates.md](v6-hdl-to-gates.md).
 
 - **Ne:** Öğrenci tasarımını Verilog'la (ya da VHDL'le) yazar, tek düğmeye basar ve elle kurulmuş kapı düzeyi bir
@@ -68,11 +68,32 @@ sıra, aşağı-yukarı-aşağı barycentre taramalarıyla kesişmeleri azaltaca
 Aynı küçük tasarımlar üç Verilog biçimiyle ve VHDL ile yazılıp hepsi denenir. SERV ve PicoRV32 için ISA
 benzeticisiyle kilit adım (lockstep) testi yapılır.
 
+**CPU'lar konsolda (M5, uygulandı):** Konsol (`rv32iHdlConsole`), şablonun ROM, RAM ve bellek eşlemli G/Ç'sini tek
+çevrimli çekirdek yerine üretilen çekirdeğin çevresine koyar. Veri yolu bağdaştırıcıları Verilog'dur ve çekirdekle
+birlikte üretilir, yani onlar da kapı kurallarına uyar. İkisi de konsola aynı veri yolunu verir: erişim istendikten bir
+çevrim sonra tamamlanır (yazmaçlı onay), bellek saatsiz okunur. Her bağdaştırıcının kendi açılış sıfırlaması vardır
+(flip-flop'lar 0'dan başlar). SERV, ECALL / EBREAK'i getirdikten sonra ilk getirmeyi istediğinde (tuzak adresi), PicoRV32
+ise `trap` çıkışıyla durur. PicoRV32 iki şey yapar: yükleme ve saklamanın veri erişiminden önce sonraki komutu getirir
+ve alınan dallanmadan sonraki komutu getirip atar. Bu yüzden ECALL getirmesi durdurma sayılmaz. Çekirdekler komut
+başına birçok çevrim harcadığından test çevrim çevrim değil veri yolu üzerinden karşılaştırır: her getirme adresi ISA
+benzeticisinin PC dizisiyle, her RAM yazması (kelime, bayt şeritleri, sonraki değer) ve sonda x1..x31 (ağacın içindeki
+yazmaç dosyası belleğinden), bütün RAM, durma, TTY, OUT ve EXIT. RV32I kilit adım testinin dokuz programının hepsi iki
+çekirdekte de, ada kapalı ve açıkken eşleşir (`npm run test:v6-cpu`).
+
+| Konsol | Çevrim / komut | Çevrim / sn (ada yok) | Çevrim / sn (ada) | Komut / sn (ada) |
+| --- | ---: | ---: | ---: | ---: |
+| SERV (48 IC) | 46 - 66 | 32 000 | 55 500 | 1 000 |
+| PicoRV32 (232 IC) | 4,3 - 6,6 | 5 000 | 16 600 | 3 300 |
+| v3 kapı düzeyi RV32I (elle kurulmuş) | 1 | | 26 800 | 26 800 |
+
+Saat hızı hedef aralıktadır, ama komut başına çok çevrim yüzünden komut hızı elle kurulmuş tek çevrimli çekirdeğin
+8 (PicoRV32) ile 27 (SERV) kat altındadır.
+
 **Kilometre taşları:**
 - M1: kombinasyonel tasarımlar ve üç yazım biçimi.
 - M2: ardışık devreler ve saat kuralları.
 - M3: bellekler.
 - M4: bölme ve yerleştirme (en büyük ve en riskli adım). Bitti.
-- M5: SERV ve PicoRV32 konsolda.
+- M5: SERV ve PicoRV32 konsolda. Bitti.
 - M6: arayüz ve yeniden üretme.
 - M7: belgeler, örnekler ve 6.0.0 sürümü.
