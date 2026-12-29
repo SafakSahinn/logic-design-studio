@@ -352,7 +352,9 @@ construction:
    assigns the nets on it from their threads. Plain AND / OR of two or more inputs and two-input XOR are evaluated with
    only the plane terms they need.
 
-Not done: **compiled gate islands (K3)**. The counts above show why it does not pay at this activity: a cycle
+Not done in v3: **compiled gate islands (K3)**. (Version 5 built them as a WebAssembly island that evaluates only the
+chunks whose inputs changed: [roadmap.md](roadmap.md), version 5.) The counts above show why it does not pay at
+this activity: a cycle
 evaluates ~925 of the 3 302 gates, in 4 of its ~9 settles. One straight-line evaluator over all gates would evaluate
 ~13 000 gates a cycle (14x more) and would still have to write every changed net for the views and mark the readers
 outside the island; it would have to cost under ~6 ns a gate (writes included) to break even with the event path at

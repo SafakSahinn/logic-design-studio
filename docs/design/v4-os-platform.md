@@ -332,7 +332,8 @@ E concern only the fast core; the template stops at M-mode (B / C), which is wha
 
 **Settled on 2026-12-26** in [lds-m-profile.md](lds-m-profile.md) §1: timer at +20..+2C and no ROM data port; a
 new OS machine part; a built-in SBI; no C extension; the template's privileged work as a new unit-level variant
-(gate level later). v4 covers phases A to E in full; lesson mode, the README and the docs come after v4. The list
+(gate level later). v4 covers phases A to E in full; lesson mode, the README and the docs come after v4
+(lesson mode: planned for 5.1, [roadmap.md](roadmap.md)). The list
 below is kept as it was asked:
 
 1. The template's timer addresses (+20..+2C proposed) and whether the template gets a ROM data port (needed for

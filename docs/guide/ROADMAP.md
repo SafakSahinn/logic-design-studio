@@ -63,9 +63,9 @@ replace.
     terminal window.
 10a. **The processor down to gates.** The v3 gate-level preview: its four presets (the gate-level template, the game
     console, the ALU bench, the gate library), opening a unit level by level down to gates, speed (fast mode, the
-    simulation worker), replacing a unit with your own.
+    simulation worker, the v5 compiled gate island), replacing a unit with your own.
 11. **Games and devices.** The RV32I game console (Snake, Falling Blocks), the brick game in six steps, VGA, UART,
-    tile & sprite video, the expansion bus (pointers to the docs/*.md guides).
+    tile & sprite video, the expansion bus, the v5 2D GPU from gates (pointers to the docs/*.md guides).
 12. **Build your own CPU.** The "Build Your Own CPU" skeleton and its pins, debugger roles for your own parts, your
     own instruction set (the Own processor program window and the LDS-16 example).
 13. **Preferences, files and shortcuts.** The Preferences window (toolbox icons, theme, language, canvas pattern,

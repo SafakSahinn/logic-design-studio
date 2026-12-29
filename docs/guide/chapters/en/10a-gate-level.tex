@@ -70,6 +70,12 @@ simulation kernel flattens it), so it runs several times slower than the templat
 Chapter~\ref{ch:settings}) the gate-level console reaches about 8~kHz, enough for Snake at about 30 steps a second (without it, about 3~kHz). The
 template runs at about 45~kHz on the same computer.
 
+Version 5.0 adds \ui{Compiled gate island (experimental)}, also under \ui{Performance} in the Preferences and off by
+default. In the \ui{Fast} mode it runs the circuit's flat gates and D flip-flops as one compiled block; on the desktop
+the bundled clang builds it to WebAssembly in the background, so the first start runs a few seconds slower until the
+build is ready. With the background thread and the island on, the gate-level console runs Snake at about 25~kHz. The
+results are the same at the end of every clock tick. The switch takes effect when the simulation starts again.
+
 The two gate-level processor presets open with their \ui{CLK} clock at a rate of its own, 2~kHz, which the page keeps
 up with also without the background thread: Snake then moves 8 steps a second. The ribbon's \ui{Clock} rate does not
 change it; to try the top speed, set the clock's \ui{Rate} attribute to \ui{Global} or to a higher rate.
