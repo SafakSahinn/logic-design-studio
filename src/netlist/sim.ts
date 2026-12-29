@@ -202,9 +202,13 @@ function settle(c: CompiledNetlist, levels: Uint8Array, sc: Scratch, q: { head: 
 
 const isActive = (levels: Uint8Array, ctl: SeqCtl): boolean => ctl.net >= 0 && levels[ctl.net] === ctl.active;
 
-/** Updates every sequential element once from the settled levels */
+/**
+ * Updates every sequential element once from the settled levels. All of them sample first and change together after,
+ * as hardware does: a flip-flop whose D is another one's Q (a shift register) takes that Q from before the edge.
+ */
 function stepSequential(c: CompiledNetlist, s: NetlistState, sc: Scratch, q: { head: number; tail: number }): void {
   const levels = s.levels;
+  const loads: number[] = [];
   for (let i = 0; i < c.seqs.length; i++) {
     const e = c.seqs[i];
     let next = -1;
@@ -225,8 +229,9 @@ function stepSequential(c: CompiledNetlist, s: NetlistState, sc: Scratch, q: { h
       }
     }
     if (e.clock.net >= 0) s.prevClock[i] = levels[e.clock.net];
-    if (next >= 0) setNet(c, levels, e.q, next, sc, q);
+    if (next >= 0) loads.push(i, next);
   }
+  for (let k = 0; k < loads.length; k += 2) setNet(c, levels, c.seqs[loads[k]].q, loads[k + 1], sc, q);
 }
 
 /**
