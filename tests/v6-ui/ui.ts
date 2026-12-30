@@ -12,7 +12,7 @@ import { synthesizeVerilog } from '../../src/hdl/verilog/synth';
 import { storedToGates } from '../../src/gatesynth';
 import { applyEditorCommand, synthKey } from '../../src/parts/verilogEntity/model';
 import '../../src/parts';
-import { contentHash, editedICs, generatedFrom, libraryUpdate, samePins, unedited } from '../../src/hdlGates/origin';
+import { contentHash, editedICs, generatedFrom, libraryUpdate, samePins, staleICs, unedited } from '../../src/hdlGates/origin';
 import { placeGates } from '../../src/hdlGates/placement';
 import { generateGates } from '../../src/hdlGates/run';
 import { run } from '../v6-gates/bench';
@@ -91,6 +91,23 @@ check(!!againTop && samePins(top, againTop), 'the same text keeps the top IC\'s 
 const wider = await generateGates({ language: 'verilog', source: SOURCE.replace('output [3:0] x);', 'output [3:0] x, output y);\n  assign y = en;'), settings: '', sourceKey }, run, storedToGates);
 const widerTop = wider.ok ? wider.defs.find((d) => d.id === wider.base) : undefined;
 check(!!widerTop && widerTop.id === top.id && !samePins(top, widerTop), 'a new port changes the pins (the library cannot be updated alone)');
+
+// the ICs an earlier run left behind (staleICs): made by this source, not saved again, unedited and used nowhere
+const leftover = (id: string, holds?: string, source = sourceKey): CustomSubcircuit => {
+  const d: CustomSubcircuit = { ...top, id, components: holds ? [...top.components, { ...top.components[0], id: `${id}_ic`, type: 'subcircuit', state: { subcircuitId: holds } }] : top.components };
+  return { ...d, origin: { ...top.origin!, source, contentHash: contentHash(d) } };
+};
+const oldA = leftover('gs_old_a');
+const oldB = leftover('gs_old_b');
+const oldHeld = leftover('gs_old_held');
+const oldHolder = leftover('gs_old_holder', 'gs_old_held');
+const keeper: CustomSubcircuit = { ...leftover('gs_mine', 'gs_old_b'), origin: undefined };
+const oldEdited = { ...leftover('gs_old_edited'), name: 'renamed by hand' };
+const foreign = leftover('gs_foreign', undefined, 'part:other');
+const library = [...r.defs, oldA, oldB, oldHeld, oldHolder, keeper, oldEdited, foreign];
+const gone = staleICs(r.defs, sourceKey, library, new Set(['gs_old_a'])).sort();
+check(gone.join() === 'gs_old_held,gs_old_holder', `staleICs drops the unused left-overs only (${gone.join()})`);
+check(staleICs(r.defs, sourceKey, [...r.defs], new Set()).length === 0, 'staleICs keeps the ICs just saved');
 
 // ---- the canvas: switches -> Verilog Entity part ----
 const plain = await synthesizeVerilog(run, SOURCE, {});

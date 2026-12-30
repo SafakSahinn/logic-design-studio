@@ -269,7 +269,12 @@ How M6 does it (`src/hdlGates`, test `npm run test:v6-ui`):
 - **Regeneration.** ICs whose content still matches their `contentHash` are replaced without a question. The others
   (edited, or holding that id without coming from this source) are listed; "Keep them as renamed copies" saves each
   as `<id>_edited` named "<name> (edited)", without origin, and puts the fresh ones under the old ids, which every
-  existing instance then shows. ICs a regeneration no longer makes stay in the library.
+  existing instance then shows.
+- **Left-overs** (after 6.0.0). ICs an earlier run from the same source made that this one no longer makes (a tree cut
+  another way, or another top module's base) leave the library when the result is placed (`staleICs`): only unedited
+  ones, used nowhere (not on an open sheet, in a sheet tab, in an undo or redo step, or inside an IC the library keeps).
+  A saved project file holds its own copy of each IC it uses, so it does not depend on them. PicoRV32's ICs are 14.8 M
+  characters of the storage, so a left-over set is no small matter.
 - **Placement** (`placement.ts`). Replace: the top IC takes the part's place and each wire on a part pin moves to the IC
   pin of the same name and direction. Beside: the IC goes right of the part, each of its inputs wired pin to pin to the
   part's input of the same name, so both run on the same signals. Import: on a free spot. A constant 1 / 0 drives ONE /

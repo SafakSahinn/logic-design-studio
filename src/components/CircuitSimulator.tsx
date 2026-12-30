@@ -194,6 +194,7 @@ import { CLOCK_BUTTON_RATES, CLOCK_RATES, SOUND_MAX_HZ, formatHz, roughHz } from
 import {
   getAllSubcircuits,
   deleteCustomSubcircuit,
+  deleteCustomSubcircuits,
   createSubcircuitInstance,
   packageSelectionIntoSubcircuit,
   buildSubcircuitFromSelection,
@@ -205,7 +206,7 @@ import {
   installMissingPresetSubcircuits,
   saveCustomSubcircuits,
 } from '../utils/subcircuitManager';
-import { GatesDialog, besidePoint, hdlGatesText, placeGates, probeInstance, type GatesDialogRequest, type GatesPlaceRequest } from '../hdlGates';
+import { GatesDialog, besidePoint, hdlGatesText, placeGates, probeInstance, staleICs, type GatesDialogRequest, type GatesPlaceRequest } from '../hdlGates';
 import type { CustomSubcircuit, SubcircuitAppearance, SubcircuitAppearanceStyle, SubcircuitPortDefinition } from '../types/circuit';
 import { bitsToNumber, bitsToString, type LogicValue, type SignalValue } from '../types/logic';
 import { joinKMapVarNames, solveKMap } from '../utils/kmapSolver';
@@ -4930,8 +4931,27 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // v6: the generated ICs into the library, the top IC onto the sheet (in place of the HDL part, beside it, or free)
   const handlePlaceGates = (p: GatesPlaceRequest) => {
     saveCustomSubcircuits(p.save);
-    setCustomSubcircuits(getAllSubcircuits());
+    // The ICs an earlier run from this source left behind go (origin.ts staleICs): in use means on a sheet, on the
+    // active one as it is now and after the placement, or in an undo / redo step (undo then still finds the IC)
+    const dropStale = (placed: readonly CircuitComponentInstance[]) => {
+      const source = p.top.origin?.source;
+      if (!source) return;
+      const inUse = new Set<string>();
+      const scan = (list: readonly CircuitComponentInstance[]) => {
+        for (const c of list) if (c.state.subcircuitId) inUse.add(c.state.subcircuitId);
+      };
+      for (const sh of sheets) {
+        inUse.add(sh.id);
+        if (sh.id !== activeSheetId) scan(sh.components);
+      }
+      scan(components);
+      scan(placed);
+      for (const snap of [...historyStack, ...redoStack]) scan(snap.components);
+      deleteCustomSubcircuits(staleICs(p.save, source, getAllSubcircuits(), inUse));
+    };
     if (p.mode === 'library') {
+      dropStale(components);
+      setCustomSubcircuits(getAllSubcircuits());
       // nothing placed: the circuit runs again with the new definitions under the old ids
       commitCircuit(components, wires);
       setGatesRequest(null);
@@ -4944,6 +4964,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const probe = probeInstance(p.top);
     const at = mode === 'replace' ? undefined : findFreeSpot(probe, mode === 'beside' && part ? besidePoint(part) : undefined);
     const r = placeGates({ components, wires, top: p.top, onePort: p.onePort, zeroPort: p.zeroPort, dataPorts: p.dataPorts, mode, partId: part?.id, at });
+    dropStale(r.components);
+    setCustomSubcircuits(getAllSubcircuits());
     recordHistory();
     commitCircuit(r.components, r.wires);
     setSelectedCompIds([]);

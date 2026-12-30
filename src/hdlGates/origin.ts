@@ -77,6 +77,32 @@ export function samePins(lib: CustomSubcircuit, next: CustomSubcircuit): boolean
   return pins(lib) === pins(next);
 }
 
+/**
+ * The library ICs a generation leaves behind (polish after 6.0.0): made by this source before, no longer among the ICs
+ * just saved (an earlier top module's base, or a tree cut another way), unedited, and used nowhere: not on any open
+ * sheet (`inUse`: the IC ids the sheets' instances name, and the ids of IC sheets open as tabs) and not inside any IC
+ * the library keeps. An edited one stays (the user changed it); a saved project file holds its own copy of each IC it
+ * uses, so dropping one from the library does not break the file.
+ */
+export function staleICs(saved: readonly CustomSubcircuit[], source: string, library: readonly CustomSubcircuit[], inUse: ReadonlySet<string>): string[] {
+  const savedIds = new Set(saved.map((d) => d.id));
+  const stale = new Set(
+    library.filter((d) => !savedIds.has(d.id) && !inUse.has(d.id) && d.origin?.generator === 6 && d.origin.source === source && unedited(d, source)).map((d) => d.id),
+  );
+  // (an IC that a kept one holds is kept too, and what it holds in turn: until nothing changes)
+  const byId = new Map(library.map((d) => [d.id, d]));
+  for (const d of saved) byId.set(d.id, d);
+  const kept = [...byId.values()].filter((d) => !stale.has(d.id));
+  while (kept.length) {
+    const d = kept.pop()!;
+    for (const c of d.components) {
+      const id = c.state.subcircuitId;
+      if (id && stale.delete(id)) kept.push(byId.get(id)!);
+    }
+  }
+  return [...stale];
+}
+
 /** What to do with edited ICs: replace them, or keep each as a renamed copy beside the fresh ones */
 export type EditedChoice = 'overwrite' | 'keepCopies';
 

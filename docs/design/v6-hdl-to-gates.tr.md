@@ -108,3 +108,7 @@ Saat hızı hedef aralıktadır, ama komut başına çok çevrim yüzünden komu
   kez üretilip uygulamayla gelir (`npm run gen:v6-samples`, denetimi `npm run test:v6-samples`) ve örnek açılırken
   yüklenir; yosys gerekmez. Parçada "Kapılara genişlet…" artık üçüncü bir yerleşim sunar: yalnız kitaplıktaki IC'leri
   güncellemek (uçlar aynı kaldıkça). Büyük oturumlar otomatik kayda IC iç durumu olmadan yazılır.
+- 6.0.0 sonrası cila: aynı kaynaktan önceki bir üretimin artık üretilmeyen IC'leri, sonuç yerleştirilince kitaplıktan
+  çıkar (`staleICs`). Yalnız elle düzenlenmemiş ve hiçbir yerde (açık sayfa, sayfa sekmesi, geri al / yinele adımı,
+  kitaplıkta kalan bir IC'nin içi) kullanılmayanlar. Kaydedilmiş proje dosyası kullandığı IC'lerin kendi kopyasını
+  taşıdığı için etkilenmez.

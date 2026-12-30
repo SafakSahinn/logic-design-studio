@@ -471,6 +471,19 @@ export function deleteCustomSubcircuit(id: string): void {
   }
 }
 
+/** Deletes several custom subcircuit definitions, the library written once (a generation's left-over ICs) */
+export function deleteCustomSubcircuits(ids: readonly string[]): void {
+  if (!ids.length) return;
+  ensureLoaded(true);
+  for (const id of ids) dropDefinition(id);
+  try {
+    const all = Array.from(runtimeSubcircuits.values());
+    if (typeof localStorage !== 'undefined') localStorage.setItem(SUBCIRCUITS_STORAGE_KEY, JSON.stringify(all, projectReplacer));
+  } catch (e) {
+    console.error('Failed to delete subcircuits from localStorage', e);
+  }
+}
+
 // Ids carry a per-session counter next to the time: many instances are made in the same millisecond (a project
 // load, a pasted block), and a random suffix there could repeat and merge two chips into one in the simulation
 let subcircuitIdCounter = 1;
