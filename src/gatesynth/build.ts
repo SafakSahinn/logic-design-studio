@@ -282,7 +282,7 @@ export function buildSheet(graph: GateGraph, options: GateBuildOptions, leaf = f
   }
 
   // ---- the sheet ----
-  const s = new Sheet(options.id, { route });
+  const s = new Sheet(options.id, { route, labelRoom: true });
   const taken = new Set([...graph.inputs, ...graph.outputs].map((p) => p.name));
   const pinOf = new Map<string, Pin>();
   /** Mean place of a net's source, for the barycentre order */

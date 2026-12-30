@@ -592,7 +592,7 @@ function buildTree(original: GateGraph, options: GateBuildOptions, single: GateB
   /** A sheet holding `n`'s children: their instances in columns, each input bus wired from where it is on the sheet */
   const sheetOf = (n: TNode, top: boolean): CustomSubcircuit => {
     const members = n.children!;
-    const s = new Sheet(n.id, { route: true });
+    const s = new Sheet(n.id, { route: true, labelRoom: true });
     const busPin = new Map<Bus, Pin>();
     const controlPin = new Map<string, Pin>();
     let one: Pin | undefined;

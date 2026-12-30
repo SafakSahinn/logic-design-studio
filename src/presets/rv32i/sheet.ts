@@ -45,6 +45,8 @@ const allPinsWide = (c: C, w: number): C => {
   return { ...c, inputs: c.inputs.map(wide), outputs: c.outputs.map(wide) };
 };
 const ROW_GAP = 30;
+/** A label character's width (px) at the canvas's 10 px semibold label font, a little over the real one */
+const LABEL_CHAR_W = 6.5;
 /** The body height of an IC instance with `rows` pins on its longer side (the chip look draws at least two rows) */
 const icHeight = (rows: number) => 20 * (Math.max(rows, 2) + 1);
 
@@ -68,10 +70,17 @@ export class Sheet {
 
   /** Lay the wires out in finish() (sheetRoute.ts): tracks and lanes of their own per net, channels as wide as needed */
   private readonly route: boolean;
+  /**
+   * Count each part's label in its column's width in finish(): the label is drawn centred under the part and can be
+   * wider than it (a splitter labelled with a net name), so the wires of the next channel keep clear of it. Off for
+   * the hand-made presets, whose layout stays as it is.
+   */
+  private readonly labelRoom: boolean;
 
-  constructor(prefix: string, opts: { route?: boolean } = {}) {
+  constructor(prefix: string, opts: { route?: boolean; labelRoom?: boolean } = {}) {
     this.prefix = prefix;
     this.route = !!opts.route;
+    this.labelRoom = !!opts.labelRoom;
   }
 
   /** Parts added from now on go to column `col` */
@@ -142,9 +151,12 @@ export class Sheet {
     const left = new Map<number, number>();
     for (const c of this.comps) {
       const col = this.colOf.get(c.id) ?? 0;
-      const xs = [c.x + (this.icSize.get(c.id) ?? getComponentSize(c)).width, ...[...c.inputs, ...c.outputs].map((p) => p.x)];
+      const w = (this.icSize.get(c.id) ?? getComponentSize(c)).width;
+      // the label's half width beyond the part's middle (CircuitSimulator draws it 10 px, centred on the body)
+      const half = this.labelRoom && c.label && c.state.labelPos !== 'hidden' ? (c.label.length * LABEL_CHAR_W) / 2 : 0;
+      const xs = [c.x + w, c.x + w / 2 + half, ...[...c.inputs, ...c.outputs].map((p) => p.x)];
       right.set(col, Math.max(right.get(col) ?? -Infinity, ...xs));
-      left.set(col, Math.min(left.get(col) ?? Infinity, c.x, ...[...c.inputs, ...c.outputs].map((p) => p.x)));
+      left.set(col, Math.min(left.get(col) ?? Infinity, c.x, c.x + w / 2 - half, ...[...c.inputs, ...c.outputs].map((p) => p.x)));
     }
     const cols = [...right.keys()].sort((a, b) => a - b);
     const sizeOf = (c: C) => this.icSize.get(c.id) ?? getComponentSize(c);
