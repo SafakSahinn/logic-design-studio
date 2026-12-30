@@ -76,11 +76,14 @@ export class Sheet {
    * the hand-made presets, whose layout stays as it is.
    */
   private readonly labelRoom: boolean;
+  /** Parts added with no label keep none (not the catalogue name): the gate-level sheets, whose parts are many */
+  private readonly bareLabels: boolean;
 
-  constructor(prefix: string, opts: { route?: boolean; labelRoom?: boolean } = {}) {
+  constructor(prefix: string, opts: { route?: boolean; labelRoom?: boolean; bareLabels?: boolean } = {}) {
     this.prefix = prefix;
     this.route = !!opts.route;
     this.labelRoom = !!opts.labelRoom;
+    this.bareLabels = !!opts.bareLabels;
   }
 
   /** Parts added from now on go to column `col` */
@@ -115,6 +118,9 @@ export class Sheet {
     const y = this.colY[col] ?? 40;
     const id = `${this.prefix}_${opt.id ?? `${type}${++this.n}`}`;
     let c = createComponentInstance(type, 40 + col * COL_W, y, opt.label ?? '', id);
+    // a part given no label gets the catalogue name in the language of the moment: on a generated sheet that is
+    // thousands of "AND gate" captions, frozen in whatever language the sheet was made in, so it stays blank there
+    if (this.bareLabels && !opt.label) c = { ...c, label: '' };
     if (opt.rotation) c = { ...c, rotation: opt.rotation };
     if (opt.width && opt.width > 1) c = setBitWidth(c, opt.width);
     if (opt.configure) c = opt.configure(c);
