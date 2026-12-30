@@ -223,8 +223,8 @@ export function vectors(ports: { name: string; width: number }[], circuit: strin
 
 /**
  * The checks of a generated build: gate-library part types on every sheet, and on each sheet it generated (ids that
- * start with `prefix`) at most SHEET_LIMIT parts, no overlap, no open input pin, at most CROSSINGS_PER_PART crossings a
- * part. Each failure goes to `fail`; the most crossings on one sheet is returned
+ * start with `prefix`) at most SHEET_LIMIT parts, no overlap, no open input pin, no IC whose pin labels run into each
+ * other, at most CROSSINGS_PER_PART crossings a part. Each failure goes to `fail`; the most crossings on one sheet is returned
  */
 export function checkTree(build: GateBuild, prefix: string, tag: string, fail: (what: string) => void, show = false): number {
   for (const def of build.defs) {
@@ -240,6 +240,7 @@ export function checkTree(build: GateBuild, prefix: string, tag: string, fail: (
     if (process.env.V6_DUMP === def.name) writeFileSync(join(tmpdir(), 'v6dump.json'), JSON.stringify(def));
     if (lay.overlaps.length) fail(`${tag}: ${def.name}: parts overlap: ${lay.overlaps.slice(0, 3).join(', ')}`);
     if (lay.open.length) fail(`${tag}: ${def.name}: open input pins: ${lay.open.slice(0, 3).join(', ')}`);
+    if (lay.labels.length) fail(`${tag}: ${def.name}: pin labels run into each other: ${lay.labels.slice(0, 3).join(', ')}`);
     if (lay.crossings > CROSSINGS_PER_PART * n) fail(`${tag}: ${def.name}: ${lay.crossings} wire crossings on ${n} parts`);
     worst = Math.max(worst, lay.crossings);
     if (show) console.log(`    ${def.name.padEnd(24)} ${String(n).padStart(3)} parts ${String(lay.crossings).padStart(6)} crossings ${(lay.crossings / n).toFixed(1)}/part`);

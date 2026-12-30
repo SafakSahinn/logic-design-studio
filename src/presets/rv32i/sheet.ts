@@ -12,6 +12,7 @@ import { configurePlexer, configureSplitter } from '../../parts';
 import { configureBitExtender } from '../../parts/bitExtender/model';
 import { changeGateInputCount } from '../../parts/shared/gateInputs';
 import { planRoute } from './sheetRoute';
+import { chipWidthFitting, chipWidthOf } from '../../parts/subcircuit/chip';
 
 type C = CircuitComponentInstance;
 /** A pin of a part on the sheet: the part and the pin's key ('out', 'in0', 'sel', ...) */
@@ -281,10 +282,11 @@ export class Sheet {
 
   /**
    * An instance of an IC definition, made as createSubcircuitInstance makes one (our chip look: inputs on the left,
-   * outputs on the right, 20 px apart) but with a fixed id; its pins by port name
+   * outputs on the right, 20 px apart, the definition's chip width) but with a fixed id; its pins by port name
    */
   ic(def: CustomSubcircuit, label: string, idSuffix: string) {
     const col = this.column;
+    const width = chipWidthOf(def);
     const x = 40 + col * COL_W;
     const y = this.colY[col] ?? 40;
     const id = `${this.prefix}_${idSuffix}`;
@@ -297,7 +299,7 @@ export class Sheet {
             name: port.name,
             type,
             value: 0,
-            x: type === 'input' ? x : x + 120,
+            x: type === 'input' ? x : x + width,
             y: y + 20 * (i + 1),
             ...((port.width ?? 1) > 1 ? { width: port.width } : {}),
           })
@@ -314,7 +316,7 @@ export class Sheet {
     };
     this.put(c, col);
     const height = icHeight(Math.max(c.inputs.length, c.outputs.length));
-    this.icSize.set(id, { width: 120, height });
+    this.icSize.set(id, { width, height });
     this.colY[col] = Math.ceil((y + height + this.rowGap) / 10) * 10;
     return {
       comp: c,
@@ -343,11 +345,15 @@ export class Sheet {
     return { comp: c, pin };
   }
 
-  /** The sheet as an IC definition */
-  toSubcircuit(id: string, name: string, chipCode: string, description: string, color: string): CustomSubcircuit {
+  /**
+   * The sheet as an IC definition. fitChip: a chip look wide enough for the pin labels (chipWidthFitting, v6's
+   * generated ICs); else the plain 120 px
+   */
+  toSubcircuit(id: string, name: string, chipCode: string, description: string, color: string, opts: { fitChip?: boolean } = {}): CustomSubcircuit {
     this.finish();
     const ins = this.ports.filter((p) => p.type === 'input').length;
     const outs = this.ports.length - ins;
+    const chip = opts.fitChip ? chipWidthFitting(this.ports) : 120;
     return {
       id,
       name,
@@ -355,7 +361,8 @@ export class Sheet {
       description,
       category: 'custom',
       color,
-      width: 120,
+      width: chip,
+      ...(chip !== 120 ? { chipWidth: chip } : {}),
       height: 20 * (Math.max(ins, outs) + 1),
       ports: this.ports,
       components: this.comps,

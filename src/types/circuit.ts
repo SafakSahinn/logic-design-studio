@@ -478,6 +478,8 @@ export interface CustomSubcircuit {
   createdAt: number;
   /** How the IC body is drawn (the circuit appearance); unset = our own chip look */
   appearance?: SubcircuitAppearance;
+  /** Body width of the chip look (px, a multiple of 10); unset = 120. v6 sets it on generated ICs (parts/subcircuit/chip.ts) */
+  chipWidth?: number;
   /** Set on an IC generated from HDL (v6 "Expand to gates"): what it came from, for regeneration */
   origin?: SubcircuitOrigin;
 }

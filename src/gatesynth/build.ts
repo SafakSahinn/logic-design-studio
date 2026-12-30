@@ -631,6 +631,7 @@ export function buildSheet(graph: GateGraph, options: GateBuildOptions, leaf = f
     options.chipCode ?? graph.top.toUpperCase().slice(0, 12),
     options.description ?? `${graph.top}, generated from HDL as gates`,
     options.color ?? GATESYNTH_COLOR,
+    { fitChip: true },
   );
   return {
     top,

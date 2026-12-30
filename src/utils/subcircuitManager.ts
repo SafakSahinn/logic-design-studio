@@ -17,6 +17,7 @@ import {
 import { getInternalWires, snapTo10 } from './wiringEngine';
 import { getPart, type InnerCircuit, type InnerPortReader } from '../parts';
 import { upgradeLegacySubcircuit } from './legacyMemory';
+import { chipWidthOf } from '../parts/subcircuit/chip';
 import { projectReplacer, projectReviver } from './projectCodec';
 import { te } from './engineText';
 import { builtinIcText, FROM_DICT, localizeParts } from './presetText';
@@ -488,9 +489,9 @@ export function createSubcircuitInstance(
   const inPorts = subDef.ports.filter((p) => p.type === 'input');
   const outPorts = subDef.ports.filter((p) => p.type === 'output');
 
-  // Same body width as updatePinPositions/the renderer use for every subcircuit chip (subDef.width is
-  // only a library hint); otherwise the outputs would sit off the chip until the next pin update
-  const width = 120;
+  // Same body width as updatePinPositions/the renderer use for the chip look (chipWidth, 120 unless set; subDef.width
+  // is only a library hint); otherwise the outputs would sit off the chip until the next pin update
+  const width = chipWidthOf(subDef);
 
   // Position inputs along the left edge strictly locked to 20px multiples (10px grid)
   const withWidth = <T extends object>(pin: T, port: SubcircuitPortDefinition): T => {

@@ -1,9 +1,11 @@
 // v6 milestone M4 (docs/design/v6-hdl-to-gates.md section 8): the layout quality of a generated sheet. No two parts
 // overlap (their bodies with their pins: the preset layout guard's box, tests/preset-layout), no input pin is left
-// open, and the wires cross each other at most a bound per sheet (a crossing: a horizontal and a vertical segment of
-// two different nets that meet away from their ends).
+// open, the pin labels of an IC instance do not run into each other (its inputs' column on the left, its outputs' on
+// the right), and the wires cross each other at most a bound per sheet (a crossing: a horizontal and a vertical
+// segment of two different nets that meet away from their ends).
 import type { CircuitComponentInstance as C, CircuitWire as W, CustomSubcircuit } from '../../src/types/circuit';
 import { getComponentSize } from '../../src/utils/circuitEngine';
+import { CHIP_WIDTH, chipLabelColumn, chipPinLabel } from '../../src/parts/subcircuit/chip';
 
 interface Box {
   x0: number;
@@ -13,9 +15,12 @@ interface Box {
 }
 const hit = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
+/** An IC instance's chip width: where its outputs sit (the definition's chipWidth), 120 without outputs */
+const chipWidthAt = (c: C) => (c.outputs.length ? Math.max(...c.outputs.map((p) => p.x)) - c.x : CHIP_WIDTH);
+
 /** Body (rotated about its centre, as the canvas draws it) with its pins; an IC instance with the chip look's size */
 function bodyBox(c: C): Box {
-  const s = c.type === 'subcircuit' ? { width: 120, height: 20 * (Math.max(c.inputs.length, c.outputs.length, 2) + 1) } : getComponentSize(c);
+  const s = c.type === 'subcircuit' ? { width: chipWidthAt(c), height: 20 * (Math.max(c.inputs.length, c.outputs.length, 2) + 1) } : getComponentSize(c);
   const quarter = ((((c.rotation ?? 0) % 360) + 360) % 360) % 180 === 90;
   const [w, h] = quarter ? [s.height, s.width] : [s.width, s.height];
   const cx = c.x + s.width / 2;
@@ -35,6 +40,8 @@ const OPTIONAL: Record<string, string[]> = { flipFlopD: ['CLR', 'PRE', 'EN'], du
 export interface LayoutReport {
   overlaps: string[];
   open: string[];
+  /** IC instances whose input and output labels run into each other (the chip too narrow for them) */
+  labels: string[];
   crossings: number;
 }
 
@@ -91,6 +98,13 @@ export function checkLayout(def: CustomSubcircuit): LayoutReport {
     if (c.type === 'switch') continue;
     for (const p of c.inputs) if (!wired.has(p.id) && !(OPTIONAL[c.type] ?? []).includes(p.name ?? '')) open.push(`${c.id}.${p.name ?? p.id}`);
   }
+  const labels: string[] = [];
+  for (const c of comps) {
+    if (c.type !== 'subcircuit') continue;
+    const col = (pins: C['inputs']) => chipLabelColumn(pins.map((p) => chipPinLabel(p.name ?? '', p.width ?? 1)));
+    const need = col(c.inputs) + col(c.outputs);
+    if (need > chipWidthAt(c)) labels.push(`${c.id} (${Math.ceil(need)} px of labels on a ${chipWidthAt(c)} px chip)`);
+  }
   const segs = segmentsOf(def);
   const hs = segs.filter((s) => s.y0 === s.y1);
   const vs = segs.filter((s) => s.x0 === s.x1);
@@ -100,5 +114,5 @@ export function checkLayout(def: CustomSubcircuit): LayoutReport {
       if (h.net === v.net) continue;
       if (v.x0 > h.x0 && v.x0 < h.x1 && h.y0 > v.y0 && h.y0 < v.y1) crossings++;
     }
-  return { overlaps, open, crossings };
+  return { overlaps, open, labels, crossings };
 }

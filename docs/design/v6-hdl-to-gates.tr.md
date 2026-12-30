@@ -61,8 +61,10 @@ sınırları şimdilik korunmuyor (açık nokta). Sonuç belirlenimcidir: aynı 
 
 **Yerleştirme:** Girişler solda, çıkışlar sağda durur. Kapılar mantık düzeylerine göre sütunlara dizilir. Sütun içi
 sıra, aşağı-yukarı-aşağı barycentre taramalarıyla kesişmeleri azaltacak biçimde seçilir ve kablolar `sheetRoute` ile
-çekilir. Yerleşim testi her üretilen sayfada çakışma, açık pin ve parça başına en çok 100 tel kesişmesi denetler
-(ortanca sayfa yaklaşık 10).
+çekilir. Üretilen IC'nin çip görünümü pin etiketlerinin sığacağı kadar geniştir (tanımda `chipWidth`, en az 120 px):
+sabit 120 px, PicoRV32 sayfalarında uzun port adlarını üst üste bindiriyordu; elle yapılan IC'ler 120 px kalır.
+Yerleşim testi her üretilen sayfada çakışma, açık pin, giriş ve çıkış etiketleri birbirine giren IC ve parça başına en
+çok 100 tel kesişmesi denetler (ortanca sayfa yaklaşık 10).
 
 **Doğrulama:** Her tasarımda netlist benzetimiyle üretilen devrenin çıktıları her saat çevriminde karşılaştırılır.
 Aynı küçük tasarımlar üç Verilog biçimiyle ve VHDL ile yazılıp hepsi denenir. SERV ve PicoRV32 için ISA

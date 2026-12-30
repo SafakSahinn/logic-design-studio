@@ -20,6 +20,7 @@ import {
 } from './subcircuitAppearance';
 import { snapPt10, rerouteWiresToRemappedPins } from './wiringEngine';
 import { updatePinPositions } from './circuitEngine';
+import { chipWidthOf } from '../parts/subcircuit/chip';
 import { createDynamicShape, dynamicShapeValid, resolveDynamicTemplate } from './dynamicElements';
 import { te } from './engineText';
 
@@ -47,13 +48,14 @@ export const APPEARANCE_STYLE_OPTIONS: ReadonlyArray<{ readonly value: Subcircui
 
 const FACING_DEG: Record<Facing, number> = { east: 0, south: 90, west: 180, north: 270 };
 
-/** Body size of an instance: the drawn layout, or our chip look (120 wide, 20px pin pitch) */
+/** Body size of an instance: the drawn layout, or our chip look (chipWidthOf wide, 20px pin pitch) */
 function bodyOf(def: CustomSubcircuit | undefined, comp: CircuitComponentInstance): { w: number; h: number; anchor: Pt; facing: Facing } {
   const layout = def ? subcircuitLayout(def) : null;
   if (layout) return { w: layout.width, h: layout.height, anchor: { x: layout.anchor.x, y: layout.anchor.y }, facing: layout.anchor.facing };
   const h = Math.max(60, (Math.max(comp.inputs.length, comp.outputs.length) + 1) * 20);
   // The chip look has no anchor: its first pin stands in for one
-  return { w: 120, h, anchor: comp.inputs.length ? { x: 0, y: 20 } : { x: 120, y: 20 }, facing: 'east' };
+  const w = chipWidthOf(def);
+  return { w, h, anchor: comp.inputs.length ? { x: 0, y: 20 } : { x: w, y: 20 }, facing: 'east' };
 }
 
 /** A body point turned about the body centre, as updatePinPositions turns pins */

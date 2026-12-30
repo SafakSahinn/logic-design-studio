@@ -6,6 +6,7 @@ import type { CircuitComponentInstance, CircuitPin, CustomSubcircuit } from '../
 import type { SignalValue } from '../../types/logic';
 import { registerNamespace } from '../../i18n';
 import { partNamespace, registerPart } from '../registry';
+import { chipLabelColumn, chipPinLabel, chipWidthOf } from './chip';
 import { icHost } from './host';
 import { PART_ID } from './id';
 import en from './locales/en.json';
@@ -31,8 +32,8 @@ function inputBitsOf(comp: CircuitComponentInstance, subDef: CustomSubcircuit): 
   });
 }
 
-/** Width of the chip look; its height grows with the longer pin column */
-const CHIP_WIDTH = 120;
+/** The chip look's width (chip.ts); its height grows with the longer pin column */
+const chipWidth = (comp: CircuitComponentInstance) => chipWidthOf(definitionOf(comp));
 const chipHeight = (comp: CircuitComponentInstance) => Math.max(60, (Math.max(comp.inputs.length, comp.outputs.length) + 1) * 20);
 
 registerPart({
@@ -47,13 +48,13 @@ registerPart({
   outputs: [],
   size: (comp) => {
     const layout = icHost().layout(comp);
-    return layout ? { width: layout.width, height: layout.height } : { width: CHIP_WIDTH, height: chipHeight(comp) };
+    return layout ? { width: layout.width, height: layout.height } : { width: chipWidth(comp), height: chipHeight(comp) };
   },
   // A drawn appearance places each pin at its port (pins follow the definition's input / output port order); the
   // chip look puts inputs on the left and outputs on the right, 20px apart
   pinPoints: (comp) => {
     const layout = icHost().layout(comp);
-    const width = layout ? layout.width : CHIP_WIDTH;
+    const width = layout ? layout.width : chipWidth(comp);
     return {
       inputs: comp.inputs.map((_p, idx) => layout?.inputs[idx] ?? { x: 0, y: 20 * (idx + 1) }),
       outputs: comp.outputs.map((_p, idx) => layout?.outputs[idx] ?? { x: width, y: 20 * (idx + 1) }),
@@ -109,14 +110,13 @@ registerPart({
     // A drawn appearance (classic / name on top / custom) is drawn by the canvas
     const drawn = icHost().drawAppearance?.(comp, { isSelected, dark: cadTheme === 'dark' });
     if (drawn) return drawn;
-    const width = CHIP_WIDTH;
+    const width = chipWidth(comp);
     const height = chipHeight(comp);
     const code = comp.state.subcircuitCode || 'IC-CUSTOM';
     const name = (comp.state.subcircuitName || comp.label || t('body.name')).toUpperCase();
     // Pin labels sit inside the body on top of it; the code and name in the middle get the room left between the two
     // label columns (monospace widths: 9px label ~5.4px a char, 11px code ~7.2px, 8.5px name ~5.3px)
-    const labelText = (pin: CircuitPin) => pin.name + ((pin.width ?? 1) > 1 ? `[${pin.width}]` : '');
-    const colWidth = (pins: CircuitPin[]) => (pins.length ? 8 + Math.max(...pins.map((p) => labelText(p).length)) * 5.4 + 4 : 4);
+    const colWidth = (pins: CircuitPin[]) => chipLabelColumn(pins.map((p) => chipPinLabel(p.name, p.width ?? 1)));
     const leftCol = colWidth(comp.inputs);
     const rightCol = colWidth(comp.outputs);
     const room = Math.max(0, width - 2 * Math.max(leftCol, rightCol));

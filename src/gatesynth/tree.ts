@@ -687,6 +687,7 @@ function buildTree(original: GateGraph, options: GateBuildOptions, single: GateB
       top ? (options.chipCode ?? graph.top.toUpperCase().slice(0, 12)) : chipOf(n.name),
       top ? (options.description ?? `${graph.top}, generated from HDL as gates`) : describe(n.name),
       color,
+      { fitChip: true },
     );
     if (def.components.length > SHEET_LIMIT) throw tooBig(n.name, def.components.length);
     return def;

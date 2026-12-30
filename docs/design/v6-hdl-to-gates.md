@@ -223,8 +223,14 @@ Each sheet is built with the `Sheet` builder and its wires routed with `sheetRou
 - an IC holding others: its children in columns by the flow of buses between them (a loop through registers cut where
   the fewest buses go back), inside a column by the mean place of their sources.
 
+- the chip look of a generated IC is as wide as its pin labels need (`chipWidth` on the definition,
+  `chipWidthFitting` in `src/parts/subcircuit/chip.ts`: the input labels' column on the left, the outputs' on the
+  right, 120 px at least): the plain 120 px made long port names such as `decoder_trigger_next_part_out[18]` run into
+  each other on PicoRV32's sheets. Hand-made ICs keep 120 px.
+
 The layout test (`tests/v6-gates/layout.ts`, run on every generated sheet) checks no overlaps (bodies with pins), no
-input pin left open that should be wired, and at most 100 wire crossings per part on a sheet. Measured: the median
+input pin left open that should be wired, no IC instance whose input and output labels run into each other, and at
+most 100 wire crossings per part on a sheet. Measured: the median
 sheet has about 10 crossings a part, the worst about 90 (a top sheet whose input buses feed every IC on it, a memory
 whose word comes from several buses).
 
@@ -274,7 +280,8 @@ How M6 does it (`src/hdlGates`, test `npm run test:v6-ui`):
 - **Library only** (M7). When the library already holds ICs this part generated (an earlier expansion, or a sample's
   shipped core), the window offers a third placement and picks it: update the ICs in the library alone. Nothing is
   placed; the circuit runs again and its instances show the new definitions under the old ids. It needs the top IC to
-  keep its pins (`samePins`: ids, names, directions, widths, body size); after a port change the window says so and the
+  keep its pins (`samePins`: ids, names, directions, widths, body size, so a top IC generated before its chip got
+  wider needs Replace once); after a port change the window says so and the
   other two placements remain.
 
 How M7's samples are made ("SERV from Verilog", "PicoRV32 from Verilog", `src/presets/rv32i/hdlSamples`):
