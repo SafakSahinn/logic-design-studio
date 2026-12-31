@@ -2,8 +2,9 @@
 // the behavioural ones. A role that cannot be bound fails the checks that need it with the binder's finding, and no
 // behavioural check runs while a structural one fails.
 import type { Check, Lesson, RoleSpec, Step } from '../types';
-import { isBehavioural } from '../types';
+import { isBehavioural, stepRoles } from '../types';
 import { runTruth, runVectors, type RowRunResult } from './behaviour';
+import { runSequence } from './sequence';
 import { bindRoles, circuitCandidates, roleProblem, roleUsable, type Binding } from './binder';
 import { buildHarness, findIc, harnessRoles, icSpecOf } from './ics';
 import type { CheckResult, StepReport } from './report';
@@ -27,9 +28,9 @@ export interface RunOptions {
   overrides?: Record<string, string>;
 }
 
-/** The canvas binding of a lesson in a workspace */
-export function bindCanvas(lesson: Lesson, ws: LessonWorkspace, overrides?: Record<string, string>): Binding {
-  return bindRoles(lesson.roles, circuitCandidates(ws.components, ws.wires), overrides);
+/** The canvas binding of a lesson in a workspace (of a step's own signals, when it names them) */
+export function bindCanvas(lesson: Lesson, ws: LessonWorkspace, overrides?: Record<string, string>, step?: Step): Binding {
+  return bindRoles(step ? stepRoles(lesson, step) : lesson.roles, circuitCandidates(ws.components, ws.wires), overrides);
 }
 
 /** Roles of the canvas a check needs */
@@ -41,6 +42,8 @@ function rolesNeeded(check: Check): string[] {
       return [check.from, check.to].flatMap((p) => ('role' in p ? [p.role] : []));
     case 'truth':
       return check.on?.kind === 'ic' ? [] : [...check.inputs, ...check.outputs];
+    case 'sequence':
+      return check.on?.kind === 'ic' ? [] : [...check.inputs, ...(check.clock ? [check.clock] : []), ...check.outputs];
     case 'vectors':
       return check.on?.kind === 'ic' ? [] : (check.text.split(/\r?\n/).find((l) => l.replace(/#.*/, '').trim()) ?? '').trim().split(/\s+/).map((t) => t.replace(/\[\d+\]$/, ''));
     default:
@@ -59,7 +62,7 @@ function runStructural(check: Check, lesson: Lesson, step: Step, ws: LessonWorks
     case 'connected':
       return checkConnected(check, lesson, ws, binding);
     case 'noFloatingInputs':
-      return checkFloating(check, ws, binding, step.checks.flatMap((c) => (c.kind === 'truth' && c.on?.kind !== 'ic' ? c.outputs : [])));
+      return checkFloating(check, ws, binding, step.checks.flatMap((c) => ((c.kind === 'truth' || c.kind === 'sequence') && c.on?.kind !== 'ic' ? c.outputs : [])));
     case 'noConflicts':
       return checkConflicts(check, ws);
     case 'icDefined':
@@ -71,10 +74,10 @@ function runStructural(check: Check, lesson: Lesson, step: Step, ws: LessonWorks
   }
 }
 
-function runBehaviour(check: Extract<Check, { kind: 'truth' | 'vectors' }>, lesson: Lesson, ws: LessonWorkspace, binding: Binding): RowRunResult {
+function runBehaviour(check: Extract<Check, { kind: 'truth' | 'vectors' | 'sequence' }>, lesson: Lesson, step: Step, ws: LessonWorkspace, binding: Binding): RowRunResult {
   let components = ws.components;
   let wires = ws.wires;
-  let roles: readonly RoleSpec[] = lesson.roles;
+  let roles: readonly RoleSpec[] = stepRoles(lesson, step);
   let b = binding;
   if (check.on?.kind === 'ic') {
     const spec = icSpecOf(lesson, check.on.ic);
@@ -91,13 +94,14 @@ function runBehaviour(check: Extract<Check, { kind: 'truth' | 'vectors' }>, less
       return { result: { check, status: 'fail', kind: 'icPorts', findings: [p ? binderFinding(p, role) : { key: 'binder.missing', params: { role, roles: role, found: 0 } }] }, decided: {} };
     }
   }
+  if (check.kind === 'sequence') return runSequence(check, components, wires, roles, b);
   return check.kind === 'truth' ? runTruth(check, components, wires, roles, b) : runVectors(check, components, wires, roles, b);
 }
 
 /** Runs the checks of a step on the workspace */
 export function runStep(lesson: Lesson, step: Step, ws: LessonWorkspace, opts: RunOptions): StepReport {
   const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
-  const binding = bindCanvas(lesson, ws, opts.overrides);
+  const binding = bindCanvas(lesson, ws, opts.overrides, step);
   const results: CheckResult[] = [];
   const decided: Record<string, string[]> = {};
   // a needed role that is missing fails the check with the binder's finding
@@ -126,7 +130,7 @@ export function runStep(lesson: Lesson, step: Step, ws: LessonWorkspace, opts: R
       results.push({ check, status: 'pending', findings: [] });
       continue;
     }
-    const r = runBehaviour(check, lesson, ws, binding);
+    const r = runBehaviour(check, lesson, step, ws, binding);
     if (check.on?.kind !== 'ic') Object.assign(decided, r.decided);
     results.push(r.result);
   }

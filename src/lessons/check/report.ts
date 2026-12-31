@@ -28,6 +28,22 @@ export interface Counterexample {
   wrongParts: { role: string; compIds: string[] }[];
   /** The binding the row was run with (open roles decided) */
   binding: Record<string, string[]>;
+  /** A sequence check: the steps up to the wrong one (inputs in `inputs` are the wrong step's) */
+  trace?: SeqTraceStep[];
+}
+
+/** One step of a sequence counterexample */
+export interface SeqTraceStep {
+  /** 1-based step number */
+  step: number;
+  /** The inputs as they were at this step (the clock role left out) */
+  inputs: RowCell[];
+  /** A clock cycle ran at this step */
+  tick: boolean;
+  /** The clock's level at this step before any cycle (a step can hold it high) */
+  clock?: bigint;
+  /** The checked outputs: expected and read */
+  outputs: RowCell[];
 }
 
 export interface Finding {

@@ -384,7 +384,7 @@ function driveInput(comps: CircuitComponentInstance[], sig: TvSignal, cell: TvCe
 }
 
 // Current bits (LSB first) of a signal in a simulated circuit
-function readSignal(comps: CircuitComponentInstance[], sig: TvSignal): SignalValue[] {
+export function readSignal(comps: CircuitComponentInstance[], sig: TvSignal): SignalValue[] {
   const c = comps.find((x) => x.id === sig.compId);
   if (!c) return Array<SignalValue>(sig.width).fill('X');
   const pin = (id: string) => c.inputs.find((p) => p.id === id) ?? c.outputs.find((p) => p.id === id);

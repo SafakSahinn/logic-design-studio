@@ -5,9 +5,9 @@ import type { CircuitComponentInstance, CircuitWire } from '../../types/circuit'
 import type { SignalValue } from '../../types/logic';
 import { getPart } from '../../parts';
 import { evaluateTestRows, parseVectorValue, type TvCell, type TvRow, type TvSignal } from '../../utils/testVectorRunner';
-import type { Check, RoleSpec } from '../types';
+import type { Check, FailureKind, RoleSpec } from '../types';
 import type { Binding, Candidate } from './binder';
-import type { CheckResult, Counterexample, RowCell } from './report';
+import type { CheckResult, Counterexample, RowCell, SeqTraceStep } from './report';
 
 /** Up to this many input bits a truth check is exhaustive (4096 rows) */
 export const EXHAUSTIVE_BITS = 12;
@@ -32,7 +32,7 @@ function rng(seed: number) {
 /** The input rows of a truth check: every combination up to EXHAUSTIVE_BITS, else corners and seeded random rows */
 export function truthRows(inputs: readonly RoleSpec[], sample?: Extract<Check, { kind: 'truth' }>['sample']): Record<string, bigint>[] {
   const total = inputs.reduce((s, r) => s + r.width, 0);
-  if (total <= EXHAUSTIVE_BITS) {
+  if (total <= EXHAUSTIVE_BITS && !sample?.force) {
     const rows: Record<string, bigint>[] = [];
     for (let n = 0n; n < 1n << BigInt(total); n++) {
       const row: Record<string, bigint> = {};
@@ -107,6 +107,10 @@ export interface RowRun {
   outputs: string[];
   rows: Record<string, bigint>[];
   expected: (row: Record<string, bigint>, index: number) => Expected;
+  /** Runs the rows instead of evaluateTestRows (a sequence check drives its clock itself) */
+  evaluate?: (columns: TvSignal[], rows: TvRow[], ctx: { inputs: Candidate[]; cols: Map<Candidate, number> }) => ReturnType<typeof evaluateTestRows>;
+  /** A sequence check: its failure kind and finding key, and the steps up to the wrong one for the counterexample */
+  seq?: { kind: FailureKind; key: string; oscKey: string; trace: (at: number, read: (role: string, row: number) => SignalValue[] | undefined) => SeqTraceStep[] };
 }
 
 export interface RowRunResult {
@@ -163,7 +167,7 @@ export function runRows(run: RowRun): RowRunResult {
       });
       return { line: i + 1, set: 0, seq: 0, cells, errors: [] };
     });
-    const results = evaluateTestRows(run.components, run.wires, columns, tvRows, undefined, true);
+    const results = run.evaluate ? run.evaluate(columns, tvRows, { inputs: ins, cols }) : evaluateTestRows(run.components, run.wires, columns, tvRows, undefined, true);
     const exp = run.rows.map((row, i) => run.expected(row, i));
     // per candidate and output role: how many rows match, and the first that does not
     const score = (role: string, c: Candidate) => {
@@ -252,6 +256,12 @@ export function runRows(run: RowRun): RowRunResult {
     wrongParts: outputs.filter((o) => !o.ok).map((o) => ({ role: o.role, compIds: b.assign.get(o.role)?.compIds ?? [] })),
     binding: Object.fromEntries([...run.inputs.map((r) => [r, inputCand(r, b.order)?.compIds ?? []] as const), ...run.outputs.map((r) => [r, b.assign.get(r)?.compIds ?? []] as const)]),
   };
+  if (run.seq) {
+    cx.trace = run.seq.trace(i, (role, k) => {
+      const c = b.assign.get(role);
+      return c ? readFrom(b.results[k].actual, b.cols.get(c)!, c) : undefined;
+    });
+  }
   const missingOut = run.outputs.filter((r) => !b.assign.get(r));
   if (missingOut.length) {
     return { result: { check, status: 'fail', kind: 'roleMissing', findings: [{ key: 'binder.missing', params: { role: missingOut[0], roles: missingOut.join(', '), found: 0 } }] }, decided };
@@ -260,8 +270,8 @@ export function runRows(run: RowRun): RowRunResult {
     result: {
       check,
       status: 'fail',
-      kind: res.oscillating ? 'oscillation' : 'wrongOutput',
-      findings: [{ key: res.oscillating ? 'truth.oscillating' : 'truth.wrongRow', params: { row: i + 1, rows: run.rows.length }, row: cx, targets: cx.wrongParts.flatMap((w) => w.compIds) }],
+      kind: res.oscillating ? 'oscillation' : (run.seq?.kind ?? 'wrongOutput'),
+      findings: [{ key: res.oscillating ? (run.seq?.oscKey ?? 'truth.oscillating') : (run.seq?.key ?? 'truth.wrongRow'), params: { row: i + 1, rows: run.rows.length }, row: cx, targets: cx.wrongParts.flatMap((w) => w.compIds) }],
       rows: run.rows.length,
     },
     decided,

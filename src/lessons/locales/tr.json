@@ -180,6 +180,10 @@
     "wrongRow": "{{rows}} satırın {{row}}. satırında çıkış yanlış:",
     "oscillating": "{{rows}} satırın {{row}}. satırında devre salınıyor:"
   },
+  "sequence": {
+    "wrongStep": "{{rows}} adımın {{row}}. adımında çıkış yanlış:",
+    "oscillating": "{{rows}} adımın {{row}}. adımında devre salınıyor:"
+  },
   "ui": {
     "menu": "Dersler…",
     "galleryButton": "Dersler",
@@ -250,8 +254,14 @@
       "icDefined": "Entegren",
       "icUsed": "Tuvaldeki entegre",
       "truth": "Doğruluk tablosu",
-      "vectors": "Test vektörleri"
+      "vectors": "Test vektörleri",
+      "sequence": "Sıralı davranış"
     },
-    "rows": "{{rows}} satır"
+    "rows": "{{rows}} satır",
+    "traceStep": "Adım",
+    "traceClock": "Saat",
+    "traceTick": "Saat darbesi: önce 1 (çıkışlar burada okunur), sonra 0",
+    "notYet": "Henüz bitmedi: adımın istediğini kur, sonra Kontrol'e bas.",
+    "seqSteps": "{{rows}} adım"
   }
 }

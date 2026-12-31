@@ -74,6 +74,9 @@ function labelWords(s: string): string[] {
     .filter(Boolean);
 }
 
+/** A clock role takes a clock part, or an input (a switch or button) the student clocks by hand */
+const dirFits = (r: RoleSpec, c: Candidate): boolean => c.dir === r.dir || (r.dir === 'clock' && c.dir === 'in');
+
 const namesOf = (r: RoleSpec): string[] => [r.role, ...(r.aliases ?? [])].map(normaliseLabel);
 
 /** The candidates of a circuit: every signal a test can drive or read (getTestSignals), by its part's label */
@@ -143,7 +146,7 @@ export function bindRoles(roles: readonly RoleSpec[], candidates: Candidate[], o
   for (const r of roles) {
     const id = overrides[r.role];
     if (!id) continue;
-    const c = free().find((k) => k.compIds.length === 1 && k.compIds[0] === id && k.dir === r.dir && k.width === r.width);
+    const c = free().find((k) => k.compIds.length === 1 && k.compIds[0] === id && dirFits(r, k) && k.width === r.width);
     if (c) take(r, c, 'override');
   }
 
@@ -155,7 +158,7 @@ export function bindRoles(roles: readonly RoleSpec[], candidates: Candidate[], o
   ];
   for (const [how, fits] of rules) {
     for (const r of unbound()) {
-      const pool = free().filter((c) => c.dir === r.dir);
+      const pool = free().filter((c) => dirFits(r, c));
       const hits = pool.filter((c) => fits(r, c));
       const right = hits.filter((c) => c.width === r.width);
       if (right.length === 1) {
@@ -184,7 +187,9 @@ export function bindRoles(roles: readonly RoleSpec[], candidates: Candidate[], o
   for (const dir of ['in', 'clock', 'out'] as const) {
     const rs = unbound().filter((r) => r.dir === dir);
     if (rs.length === 0) continue;
-    const ks = free().filter((c) => c.dir === dir);
+    let ks = free().filter((c) => c.dir === dir);
+    // no clock part: the inputs left over stand for the clock
+    if (dir === 'clock' && ks.length < rs.length) ks = [...ks, ...free().filter((c) => c.dir === 'in')];
     const widths = [...new Set(rs.map((r) => r.width))];
     for (const w of widths) {
       const rw = rs.filter((r) => r.width === w);

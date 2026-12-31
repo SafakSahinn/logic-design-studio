@@ -180,6 +180,10 @@
     "wrongRow": "Wrong output in row {{row}} of {{rows}}:",
     "oscillating": "The circuit oscillates in row {{row}} of {{rows}}:"
   },
+  "sequence": {
+    "wrongStep": "Wrong output at step {{row}} of {{rows}}:",
+    "oscillating": "The circuit oscillates at step {{row}} of {{rows}}:"
+  },
   "ui": {
     "menu": "Lessons…",
     "galleryButton": "Lessons",
@@ -250,8 +254,14 @@
       "icDefined": "Your IC",
       "icUsed": "IC on the canvas",
       "truth": "Truth table",
-      "vectors": "Test vectors"
+      "vectors": "Test vectors",
+      "sequence": "Sequential behaviour"
     },
-    "rows": "{{rows}} rows"
+    "rows": "{{rows}} rows",
+    "traceStep": "Step",
+    "traceClock": "Clock",
+    "traceTick": "Clock pulse: high (outputs read), then low",
+    "notYet": "Not done yet: build what the step asks, then press Check.",
+    "seqSteps": "{{rows}} steps"
   }
 }

@@ -133,6 +133,11 @@ export interface Step {
   checks: Check[];
   /** Run every check on each edit (default: the structural ones only; behavioural on Check) */
   auto?: boolean;
+  /**
+   * The signals of this step when they are not the lesson's `roles`: a lesson that builds two circuits one after
+   * the other on its sheet (a 1-bit slice, then the 4-bit ALU made of it) names each one's signals
+   */
+  roles?: RoleSpec[];
 }
 
 export interface HintSpec {
@@ -191,7 +196,23 @@ export type Check =
    */
   | { kind: 'truth'; on?: Subject; expect: ExpectFn; inputs: string[]; outputs: string[]; sample?: SampleSpec; mask?: Record<string, bigint> }
   /** The standard test-vector format, column names = roles */
-  | { kind: 'vectors'; on?: Subject; text: string };
+  | { kind: 'vectors'; on?: Subject; text: string }
+  /**
+   * Clocked behaviour: the steps run in order from the circuit's reset state, in unit delay without noise. The
+   * first step's inputs are already set at power-up (a latch starts from a known state when it resets there).
+   * `clock` is the clock role (a clock part, or a switch / button standing for it) that `tick` pulses.
+   */
+  | { kind: 'sequence'; on?: Subject; inputs: string[]; outputs: string[]; clock?: string; steps: SeqStep[] };
+
+/** One step of a `sequence` check */
+export interface SeqStep {
+  /** Inputs (and the clock as a level) set at this step; the others keep their values (all start at 0) */
+  set?: Record<string, bigint>;
+  /** Then one clock cycle: the clock goes high (the outputs are read there) and back low */
+  tick?: boolean;
+  /** The outputs after the step (an output not listed is not compared) */
+  expect?: Record<string, bigint>;
+}
 
 export type Subject =
   /** The active sheet (default) */
@@ -205,6 +226,8 @@ export interface SampleSpec {
   seed: number;
   rows: number;
   corners?: Record<string, bigint[]>;
+  /** Sample even when the table would be exhaustive (a deep IC hierarchy whose 1024 rows take seconds) */
+  force?: boolean;
 }
 
 export type FailureKind =
@@ -219,10 +242,15 @@ export type FailureKind =
   | 'oscillation'
   /** A counterexample row */
   | 'wrongOutput'
+  /** A clocked step went wrong at step n (a sequence check) */
+  | 'wrongSequence'
   | 'icMissing'
   | 'icPorts'
   | 'icNotPure'
   | 'icNotUsed';
 
 export const STRUCTURAL_CHECKS: readonly Check['kind'][] = ['roles', 'partCount', 'forbid', 'connected', 'noFloatingInputs', 'noConflicts', 'icDefined', 'icUsed'];
-export const isBehavioural = (c: Check): c is Extract<Check, { kind: 'truth' | 'vectors' }> => c.kind === 'truth' || c.kind === 'vectors';
+export const isBehavioural = (c: Check): c is Extract<Check, { kind: 'truth' | 'vectors' | 'sequence' }> => c.kind === 'truth' || c.kind === 'vectors' || c.kind === 'sequence';
+
+/** The signals a step talks about: its own `roles`, else the lesson's */
+export const stepRoles = (lesson: Lesson, step: Step): RoleSpec[] => step.roles ?? lesson.roles;
