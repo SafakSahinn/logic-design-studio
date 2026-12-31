@@ -1,10 +1,12 @@
 // The registry of the lesson series: the built-in ones, then the lessons the student imported (src/lessons/imported).
 import './text';
+import { brickGameSeries } from './series/brickGame';
 import { gatesToCpuSeries } from './series/gatesToCpu';
 import { importedSeries } from './imported/store';
+import { uartGatesSeries } from './series/uartGates';
 import type { Lesson, LessonSeries } from './types';
 
-const SERIES: readonly LessonSeries[] = [gatesToCpuSeries];
+const SERIES: readonly LessonSeries[] = [gatesToCpuSeries, brickGameSeries, uartGatesSeries];
 
 export function allSeries(): readonly LessonSeries[] {
   const imported = importedSeries();

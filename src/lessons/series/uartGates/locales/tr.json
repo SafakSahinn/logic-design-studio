@@ -1,0 +1,72 @@
+{
+  "series": {
+    "title": "Kapılardan UART",
+    "summary": "Sayaçlar, kaydırmalı yazmaçlar, flip-flop'lar ve kapılardan bir seri verici, bir alıcı ve bir yankı; bir Terminal ile bit başına 4 saat çevriminde 8N1 konuşur."
+  },
+  "forbid": {
+    "uartPart": "Bu seri UART'ı kendisi kurar: UART parçası yerine sayaçlar, kaydırmalı yazmaçlar, flip-flop'lar ve kapılar kullan."
+  },
+  "tx": {
+    "title": "Verici",
+    "summary": "8 anahtardaki baytı bir düğmeye basınca tek bir 8N1 çerçevesi olarak gönder: başlangıç biti 0, veri bitleri 0'dan 7'ye, dur biti 1, her biri 4 saat çevrimi.",
+    "timing": {
+      "text": "Bir çerçeve 10 bittir, her biri **4 saat çevrimi** tutulur. Zamanlamayla başla. 2 bitlik bir [part:counter] (baud sayacı) 0'dan 3'e sayar; elde çıkışı C, 3'teyken 1'dir; böylece **TICK** = C VE BUSY her dört çevrimden birinde 1 olur. **BUSY** bir [part:flipFlopJK]'dir: J = WR, K = DONE (sonra). **START** = WR VE BUSY'nin Q' çıkışı, baud sayacını 0 ile yükler (LD = START, D = sabit 0). Şimdilik WR, **SEND** düğmesidir.",
+      "hint1": "Bir sayaç (2 bit) ve bir J-K flip-flop yerleştir: kontrol onları arar.",
+      "hint2": "Sayacın CT'si BUSY'dir: yalnız bir çerçeve giderken sayar."
+    },
+    "frame": {
+      "text": "Çerçeve yazmacı: 10 aşamalı, 1 bit genişliğinde, paralel yüklemesi açık bir [part:shiftRegister]. OUT'u aşama 9'dur; bu yüzden aşama 9'a başlangıç bitini (GND), aşama 8 ... 1'e veri bitleri 0 ... 7'yi (bir ayırıcı **DIN**'i açar), aşama 0'a dur bitini (VCC) yükle; IN = VCC, SH = TICK, LD = START. CT = TICK olan ve START'ın 0 ile yüklediği 4 bitlik bir **bit sayacı** bitleri sayar: 9'da (bit 3 ve bit 0'ın ikisi de 1) hatta dur biti vardır ve o TICK, BUSY'nin K'sı olan **DONE**'dır.",
+      "hint1": "Artık iki sayaç (baud ve bit) ve bir kaydırmalı yazmaç var.",
+      "hint2": "İlk çıkan aşama 9'dur: başlangıç biti oraya, d0 aşama 8'e gider."
+    },
+    "send": {
+      "text": "Hat: **TX** = OUT VEYA BUSY'nin Q' çıkışı; böylece açılışta da 1'de bekler. TX'i Terminal'in RX'ine, **READY** LED'ini BUSY'nin Q' çıkışına bağla. Kontrol'e bas: DIN'e dört bayt verilir ve her biri için SEND 2 çevrim basılır; hat her çerçeveyi bit bit taşımalı. Sonra bir bayt ayarla, SEND'e bas ve Terminal'i izle.",
+      "hint1": "İleti yanlış olan baytı ve biti söyler. Yanlış bir d biti: aşamalara giden ayırıcıyı denetle (d0 aşama 8'e). 3 ya da 5 çevrim süren bir bit: baud sayacı 2 bit olmalı ve yalnız BUSY iken saymalı.",
+      "hint2": "Başlangıç biti yok: START kaydırmalı yazmacı (LD) yüklüyor mu, WR BUSY'yi (J) kuruyor mu? Sonra 1'de beklemeyen hat: DONE, BUSY'yi sıfırlamalı.",
+      "hint3": "TX = OUT VEYA (BUSY değil): boştayken yazmacın 0'ı hatta ulaşmaz."
+    },
+    "onePress": {
+      "text": "Gerçek bir basış düğmeyi birçok saat çevrimi basılı tutar; WR de son çerçeve her bittiğinde yeni bir çerçeve başlatır. **Basış başına bir WR** yap: bir [part:flipFlopD] düğmenin önceki çevrimdeki düzeyini tutar, WR = düğme VE onun Q' çıkışı. Kontrol SEND'i bir çerçeveden uzun, 60 çevrim basılı tutar: tek bir çerçeve gitmeli, sonra hat beklemeli.",
+      "learned": "Seri verici, bir sayacın her bit süresinde bir kez kaydırdığı bir kaydırmalı yazmaçtır; bir flip-flop da çerçevenin sürdüğünü söyler.",
+      "hint1": "İlkinden sonra ikinci bir çerçeve, SEND basılıyken WR'nin 1 kaldığı demektir: WR = SEND VE DEĞİL (bir çevrim önceki SEND).",
+      "hint2": "D flip-flop'un D'sine düğme, saat girişine saat girer; Q' çıkışı VE kapısına gider."
+    }
+  },
+  "rx": {
+    "title": "Alıcı",
+    "summary": "Hattaki bir çerçeveyi duy, her biti ortasında örnekle ve baytı okunana dek bir RXAV bayrağıyla bir yazmaçta tut.",
+    "detect": {
+      "text": "Terminal'in TX'i, alıcına giren hattır. Bir [part:not] RX'in tersini verir. **BUSY** bir [part:flipFlopJK]'dir: J = RX değil, K = END (sonra). **START** = RX değil VE BUSY'nin Q' çıkışı: boştayken görülen ilk 0. START 2 bitlik bir baud sayacını **2** ile yükler (sabit 2): iki kenar sonra 3'tedir ve **SAMPLE** = C VE BUSY başlangıç bitinin ortasına, sonra her 4 çevrimde bir her bitin ortasına düşer.",
+      "hint1": "J-K flip-flop'u ve 2 bitlik sayacı yerleştir: kontrol onları arar."
+    },
+    "shift": {
+      "text": "9 aşamalı, 1 bit genişliğinde, paralel çıkışları açık bir [part:shiftRegister]: IN = RX, SH = SAMPLE. START'ın 0 ile yüklediği, CT = SAMPLE olan 4 bitlik bir sayaç örnekleri sayar: 0 başlangıç biti, 1-8 veri bitleri, 9 dur biti. **END** = SAMPLE VE (sayı = 9), BUSY'nin K'sı.",
+      "hint1": "Artık iki sayaç (baud ve örnek) ve bir kaydırmalı yazmaç var."
+    },
+    "byte": {
+      "text": "END kenarında dur biti henüz içeri kaymamıştır: aşama 0 d7'yi ... aşama 7 d0'ı tutar. Bir ayırıcı aşama 7 ... 0'ı 8 bitlik bir yolda birleştirir (bit i, aşama 7 - i'den) ve EN = END olan 8 bitlik bir [part:register]'a verir: Q'su **DOUT**'tur. **RXAV**, J = END olan bir J-K flip-flop'tur. Kontrol'e bas: hatta beş çerçeve sürülür; her birinden sonra DOUT baytı tutmalı, RXAV yanmalı.",
+      "hint1": "DOUT baytı bitleri ters tutuyorsa: yolun i. biti aşama 7 - i'den gelir.",
+      "hint2": "DOUT bir bit kaymışsa: SAMPLE her bitin ortasına düşsün diye baud sayacı 2 ile yüklenmeli, END de 9'da gelmeli.",
+      "hint3": "RXAV yanmıyorsa: J'si END, saati devrenin saatidir."
+    },
+    "rxav": {
+      "text": "**RD** düğmesini RXAV'nin K'sına bağla: baytı okumak bayrağı söndürür. Kontrol her bayttan sonra RD'ye bir darbe verir; RXAV sönmeli. Sonra Terminal'de yaz (yerel yankı açık) ve DOUT'u izle.",
+      "learned": "Alıcı çerçevenin başını ilk 0'ından bulur, sonra küçük saat farkları önemli olmasın diye her bit süresinin ortasında örnekler.",
+      "hint1": "RD'den sonra RXAV yanık kalıyorsa: RXAV flip-flop'unun K'sı RD'dir."
+    }
+  },
+  "echo": {
+    "title": "Yankı",
+    "summary": "Alıcını ve vericini tek bir VE kapısıyla birleştir; yazılan her bayt hemen geri gelsin.",
+    "loop": {
+      "text": "Sayfada seninkilere benzeyen bir alıcı ve bir verici var, henüz birleştirilmemiş. Alıcının **DOUT** yazmacını vericinin DIN ayırıcısına bağla. Bir [part:and] ekle: **ECHO** = RXAV VE READY (vericinin BUSY'sinin tersi); ECHO'yu alıcının RD'sine ve vericinin WR'sine bağla: alınan bayt, okunduğu kenarda geri gönderilir. Kontrol'e bas: hatta bir bayt sürülür ve geri gelmeli.",
+      "hint1": "Hiçbir şey geri gelmiyorsa: ECHO vericinin WR'sini (BUSY'nin J'si ve START), alıcının DOUT'u da DIN'ini sürmeli.",
+      "hint2": "Yanıt ancak bayt alındıktan sonra başlayabilir: RXAV dur bitinin örneğinden sonra yanar."
+    },
+    "text": {
+      "text": "Şimdi art arda birkaç bayt: \"Hi!\" ve bir satır sonu. Her biri, sonraki gelmeden geri dönmeli. Sonra Terminal'in ekranına tıkla ve yaz.",
+      "learned": "UART, yalnız saati paylaşan bir verici ve bir alıcıdır: her biri kendi çerçevesini yürütür, tek bir kapı onları yankıya çevirir.",
+      "hint1": "İleti yanlış dönen baytı söyler: ilki doğru, sonrakilerden biri yanlışsa bayt gönderilirken RXAV söndürülmeli (RD)."
+    }
+  }
+}
