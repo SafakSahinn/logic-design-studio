@@ -1,6 +1,7 @@
 // The nets of the circuits gui.mjs saved after each drag (OUT_DIR), compared by pins with the example as the canvas
 // loads it (a preset opened from the address is not autosaved before an edit): prints the nets each drag joined or split. Bundled and run by nets.mjs.
-//   node tests/move-nets/nets.mjs [OUT_DIR]
+// Also reads the saves of tests/router-bench/gui.mjs: --preset=<id> --files=move0.json,move1.json,move2.json
+//   node tests/move-nets/nets.mjs [OUT_DIR] [--preset=own_isa_cpu] [--files=splitter.json,constant.json]
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -10,7 +11,9 @@ import { getLogicalConnections, repairWires, snapTo10 } from '../../src/utils/wi
 import { installPresetSubcircuits } from '../../src/utils/subcircuitManager';
 import type { CircuitComponentInstance as C, CircuitWire as W } from '../../src/types/circuit';
 
-const dir = process.argv[2] ?? process.env.OUT_DIR ?? join(tmpdir(), 'lds-move-nets-gui');
+const args = process.argv.slice(2);
+const opt = (name: string, dflt: string) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? dflt;
+const dir = args.find((a) => !a.startsWith('--')) ?? process.env.OUT_DIR ?? join(tmpdir(), 'lds-move-nets-gui');
 const load = (name: string) => JSON.parse(readFileSync(join(dir, name), 'utf8')) as { components: C[]; wires: W[] };
 /** Each pin's net, named by its smallest pin id */
 function nets({ components, wires }: { components: C[]; wires: W[] }): Map<string, string> {
@@ -24,11 +27,13 @@ function nets({ components, wires }: { components: C[]; wires: W[] }): Map<strin
   return new Map([...parent.keys()].map((k) => [k, find(k)]));
 }
 let bad = 0;
-const preset = CIRCUIT_PRESETS.find((p) => p.id === 'own_isa_cpu')!;
+const presetId = opt('preset', 'own_isa_cpu');
+const preset = CIRCUIT_PRESETS.find((p) => p.id === presetId);
+if (!preset) throw new Error(`no preset ${presetId}`);
 installPresetSubcircuits(preset.subcircuits);
 const comps = preset.components.map((c) => updatePinPositions({ ...c, x: snapTo10(c.x), y: snapTo10(c.y) }));
 const start = nets({ components: comps, wires: repairWires(preset.wires, comps) });
-for (const name of ['splitter.json', 'constant.json']) {
+for (const name of opt('files', 'splitter.json,constant.json').split(',')) {
   const after = nets(load(name));
   const joined = new Map<string, Set<string>>();
   for (const [pin, net] of after) {

@@ -34,6 +34,51 @@ const app = spawn(
   [ROOT, `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--mute-audio', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-background-timer-throttling'],
   { cwd: ROOT, env, stdio: 'ignore' },
 );
+/**
+ * The grid steps (dx, dy) that put the part's output pin on a crossing of two wires of two other nets: a point inside
+ * a horizontal and a vertical wire, the end of no wire and no pin. The nearest within 8 steps, or null.
+ */
+function crossingNear(save, id) {
+  const part = save.components.find((c) => c.id === id);
+  const pin = part?.outputs[0];
+  if (!pin) return null;
+  const key = (x, y) => `${x},${y}`;
+  const taken = new Set();
+  for (const w of save.wires) taken.add(key(w.startPoint.x, w.startPoint.y)).add(key(w.endPoint.x, w.endPoint.y));
+  for (const c of save.components) for (const p of [...c.inputs, ...c.outputs]) taken.add(key(p.x, p.y));
+  // Nets by wire ends: the two wires must be of two nets, neither the part's own
+  const parent = new Map();
+  const find = (k) => {
+    while (parent.has(k) && parent.get(k) !== k) k = parent.get(k);
+    return k;
+  };
+  const end = (p) => key(p.x, p.y);
+  for (const w of save.wires) {
+    const a = find(end(w.startPoint));
+    const b = find(end(w.endPoint));
+    if (a !== b) parent.set(a, b);
+  }
+  const own = find(key(pin.x, pin.y));
+  const netOf = (w) => find(end(w.startPoint));
+  const within = (v, a, b) => v > Math.min(a, b) && v < Math.max(a, b);
+  const hs = save.wires.filter((w) => w.startPoint.y === w.endPoint.y && netOf(w) !== own);
+  const vs = save.wires.filter((w) => w.startPoint.x === w.endPoint.x && netOf(w) !== own);
+  const hops = [];
+  for (let dx = -8; dx <= 8; dx++)
+    for (let dy = -8; dy <= 8; dy++) hops.push({ dx, dy });
+  hops.sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
+  for (const { dx, dy } of hops) {
+    if (!dx && !dy) continue;
+    const x = pin.x + dx * 10;
+    const y = pin.y + dy * 10;
+    if (taken.has(key(x, y))) continue;
+    const h = hs.filter((w) => w.startPoint.y === y && within(x, w.startPoint.x, w.endPoint.x)).map(netOf);
+    const v = vs.filter((w) => w.startPoint.x === x && within(y, w.startPoint.y, w.endPoint.y)).map(netOf);
+    if (h.some((a) => v.some((b) => a !== b))) return { dx, dy, x, y };
+  }
+  return null;
+}
+
 const out = {};
 let failed = false;
 const expect = (name, ok) => {
@@ -93,8 +138,12 @@ try {
   writeFileSync(join(OUT, 'splitter.json'), JSON.stringify(afterSplitter));
   expect('splitterMoved', out.splitter.after !== out.splitter.before);
   expect('splitterNoNote', out.splitterToast === null);
-  // 2. A constant onto a crossing of two wires: refused, it stays
-  out.constant = await drag('o16_constant63', 1, -1);
+  // 2. A constant onto a crossing of two wires: refused, it stays. The crossing is looked up in the saved circuit
+  // (the nearest one to the constant's output pin), so a change of the example's wiring does not move it away.
+  const hop = crossingNear(afterSplitter, 'o16_constant63');
+  out.constantHop = hop;
+  if (!hop) throw new Error('no wire crossing near o16_constant63');
+  out.constant = await drag('o16_constant63', hop.dx, hop.dy);
   out.constantToast = await toast();
   await shot('constant.png');
   const afterConstant = await saved();

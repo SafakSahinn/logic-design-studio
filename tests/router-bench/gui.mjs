@@ -3,10 +3,13 @@
 // after each move: their count, the pin groups they join (sameNets: as after the move before; a part dropped with a
 // pin on a wire joins it, so a change is not always a fault) and hashes of both, to compare two builds (the router of
 // this branch and of main gave the same hashes on own_isa_cpu). Screenshots go to OUT_DIR
-// (default: %TEMP%/lds-router-gui). Prints what it saw as JSON; exit code 1 when the app or the autosave fails.
+// (default: %TEMP%/lds-router-gui), with the autosave after each move (move<n>.json). sameNets here is a rough
+// check by wire ends (no tunnels); compare by pins with the preset as loaded:
+//   node tests/move-nets/nets.mjs %TEMP%/lds-router-gui --preset=<id> --files=move0.json,move1.json,move2.json
+// Prints what it saw as JSON; exit code 1 when the app or the autosave fails.
 //   node tests/router-bench/gui.mjs [--port=9501] [--preset=half_adder]
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -117,6 +120,7 @@ try {
       failed = true;
       continue;
     }
+    writeFileSync(join(process.env.OUT_DIR, `move${i}.json`), JSON.stringify(s));
     const comp = s.components.find((x) => x.id === id);
     const n = nets(s);
     out[`move${i}`] = { id, at: comp ? [comp.x, comp.y] : null, wires: s.wires.length, nets: n.length, netsHash: hash(JSON.stringify(n)), wiresHash: hash(JSON.stringify(s.wires.map((w) => [w.startPoint, w.endPoint]))), sameNets: before ? JSON.stringify(n) === JSON.stringify(before) : null };
