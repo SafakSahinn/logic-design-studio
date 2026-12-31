@@ -206,7 +206,7 @@ export function LessonPanel({ host, lesson, dark, components, wires, activeSheet
           <div className="space-y-0.5">
             {roleRows.map((r) => (
               <div key={r.role} data-lesson-role={r.role} className="flex items-center gap-1.5">
-                <span className="font-mono font-bold w-10 shrink-0">{r.role}</span>
+                <span className="font-mono font-bold min-w-10 max-w-[50%] truncate shrink-0 pr-1" title={r.role}>{r.role}</span>
                 <span className={`flex-1 truncate ${r.found ? '' : dark ? 'text-amber-300' : 'text-amber-700'}`}>{report ? r.text : '…'}</span>
                 {r.ids.length > 0 && (
                   <button title={tl('ui.show')} onClick={() => flash(r.ids)} className={`p-0.5 rounded cursor-pointer ${dark ? 'hover:bg-slate-700' : 'hover:bg-slate-200'}`}>

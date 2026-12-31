@@ -19,6 +19,7 @@ import { exportProgress, mergeProgress, parseProgressFile, progressCsv, progress
 import type { ProgressFile } from '../../src/lessons/progress/store';
 import { lessonTitle as lessonTitleOf } from '../../src/lessons/ui/controller';
 import { halfAdderSolution } from '../../src/lessons/series/gatesToCpu/solutions';
+import { repairWires } from '../../src/utils/wiringEngine';
 import type { CircuitComponentInstance as C, CustomSubcircuit } from '../../src/types/circuit';
 
 type Ok = (cond: boolean, msg: string) => void;
@@ -45,7 +46,10 @@ function bookLinks(ok: Ok): void {
 function authorFile(ok: Ok): LessonFile {
   console.log('author tool');
   // the preset's labels ("Input A", "Sum (S)") are not plain names: the roles take the test-vector names
-  const raw = halfAdderSolution();
+  // with the wires routed as the canvas has them (segments between wire points have no part at their ends)
+  const pre = halfAdderSolution();
+  const raw = { ...pre, wires: repairWires(pre.wires, pre.components) };
+  ok(raw.wires.some((w) => !w.fromCompId), 'author: the routed half adder has wire segments');
   const plain = makeLessonFile(raw.components, raw.wires, { id: 'test.raw', title: 'x' });
   const rawParsed = plain.ok ? parseLessonFile(plain.file) : undefined;
   ok(!!rawParsed?.ok && runStep(rawParsed.lesson, rawParsed.lesson.steps[0], { ...rawParsed.solution!, library: [] }, { behaviour: true }).passed, 'author: a sheet with long labels makes a lesson its solution passes');

@@ -185,7 +185,7 @@ function ProgressTable({ files, dark, onClose }: { files: ProgressExport[]; dark
           <table className="w-full border-collapse text-xs">
             <thead>
               <tr className={dark ? 'text-slate-400' : 'text-slate-500'}>
-                {[0, 2, 3, 5, 6, 7].map((i) => (
+                {[0, 2, 4, 5, 6, 7].map((i) => (
                   <th key={i} className={`${cell} font-semibold`}>
                     {header[i]}
                   </th>

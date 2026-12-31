@@ -141,7 +141,8 @@ function readCircuit(v: unknown, path: string, p: Problems): FileCircuit | undef
   for (const c of v.components as { id: string }[]) ids.add(c.id);
   for (let i = 0; i < v.wires.length; i++) {
     const w = v.wires[i] as CircuitWire;
-    if (!ids.has(w.fromCompId) || !ids.has(w.toCompId)) {
+    // (a wire segment between two wire points has no part at its ends)
+    if ((w.fromCompId && !ids.has(w.fromCompId)) || (w.toCompId && !ids.has(w.toCompId))) {
       p.add('wireEnd', `${path}.wires[${i}]`);
       return undefined;
     }
