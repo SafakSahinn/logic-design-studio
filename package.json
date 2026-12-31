@@ -74,6 +74,7 @@
     "test:move-nets": "node tests/move-nets/run.mjs",
     "test:media-convert": "node tests/media-convert/run.mjs",
     "guide:shots": "node docs/guide/tools/shots.mjs",
+    "showcase:shots": "node docs/img/tools/showcase.mjs",
     "guide:pdf": "node docs/guide/tools/build.mjs",
     "fetch:web-clang": "node scripts/fetch-web-clang.mjs",
     "electron:dev": "electron .",
