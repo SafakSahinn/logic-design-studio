@@ -703,7 +703,7 @@
     },
     "own_isa_cpu": {
       "name": "LDS-16 Processor (own instruction set)",
-      "description": "A single-cycle 16-bit processor with its own instruction set (not RISC-V): 8 registers (r0 = 0), 4K-word instruction ROM (IMEM), 32K-word data RAM (DMEM), word-addressed. MMIO: 0xFF00 TTY, 0xFF01 hex display, 0xFF02 EXIT (halts), 0xFF03 switches. It runs a demo that greets on the TTY and counts on the display. Open Tools > Own processor program… to edit its ISA description and write assembly or C for it.",
+      "description": "A single-cycle 16-bit processor with its own instruction set (not RISC-V): 8 registers (r0 = 0), 4K-word instruction ROM (IMEM), 32K-word data RAM (DMEM), word-addressed. MMIO: 0xFF00 TTY, 0xFF01 hex display, 0xFF02 EXIT (halts), 0xFF03 switches, 0xFF04 - 0xFF06 the timer (period, count, control). Since 6.1 it has interrupts and traps (machine registers EPC, STATUS, CAUSE, IVEC; eret, ei, di, trap, mfc, mtc). It runs a demo that greets on the TTY and counts on the display. Open Tools > Own processor program… to edit its ISA description and write assembly or C for it, or to load the timer interrupt and the two multitasking kernel samples.",
       "labels": {}
     },
     "rv32i_gate_template": {
