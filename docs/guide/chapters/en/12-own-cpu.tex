@@ -1,4 +1,4 @@
-\chapter{Your own processor and an operating system on it}
+\chapter{Your own processor and its OS}
 \label{ch:own-cpu}
 
 The last step of the guide is to build your own processor instead of using the ready one, and then to give it an
@@ -357,13 +357,13 @@ task's frame and returns into it with \code{eret}. \code{yield()} and \code{slee
 
 \begin{center}
 \begin{tikzpicture}[x=1cm,y=1cm,font=\small]
-  \tikzset{st/.style={draw=ldsblue,rounded corners=3pt,fill=ldsbluebg,minimum height=0.9cm,align=center,text width=2.6cm}}
+  \tikzset{st/.style={draw=ldsblue,rounded corners=3pt,fill=ldsbluebg,minimum height=0.9cm,align=center,text width=2.4cm}}
   \node[st] (a) at (0,0) {task A\\runs};
-  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (e) at (3.6,0) {\code{kernel\_entry}\\save the frame};
-  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (s) at (7.2,0) {\code{schedule()}\\pick the next task};
-  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (r) at (10.8,0) {restore its frame\\\code{eret}};
-  \node[st] (b) at (10.8,-1.8) {task B\\runs};
-  \draw[-{Stealth},thick,ldsblue] (a) -- node[above,font=\footnotesize]{timer} (e);
+  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (e) at (4.2,0) {{\ttfamily kernel\_entry}\\save the frame};
+  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (s) at (8.4,0) {{\ttfamily schedule()}\\pick the next task};
+  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (r) at (12.6,0) {restore its frame\\{\ttfamily eret}};
+  \node[st] (b) at (12.6,-1.8) {task B\\runs};
+  \draw[-{Stealth},thick,ldsblue] (a) -- node[above=2pt,font=\scriptsize]{timer} (e);
   \draw[-{Stealth},thick,ldsblue] (e) -- (s);
   \draw[-{Stealth},thick,ldsblue] (s) -- (r);
   \draw[-{Stealth},thick,ldsblue] (r) -- (b);

@@ -1,4 +1,4 @@
-\chapter{Kendi işlemciniz ve üzerinde bir işletim sistemi}
+\chapter{İşlemciniz ve işletim sistemi}
 \label{ch:own-cpu}
 
 Kılavuzun son basamağı, hazır işlemciyi kullanmak yerine kendi işlemcinizi kurmak ve sonra ona bir işletim sistemi
@@ -362,13 +362,13 @@ geçer, görevin çerçevesini geri yükler ve \code{eret} ile göreve döner. \
 
 \begin{center}
 \begin{tikzpicture}[x=1cm,y=1cm,font=\small]
-  \tikzset{st/.style={draw=ldsblue,rounded corners=3pt,fill=ldsbluebg,minimum height=0.9cm,align=center,text width=2.6cm}}
+  \tikzset{st/.style={draw=ldsblue,rounded corners=3pt,fill=ldsbluebg,minimum height=0.9cm,align=center,text width=2.4cm}}
   \node[st] (a) at (0,0) {A görevi\\çalışıyor};
-  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (e) at (3.6,0) {\code{kernel\_entry}\\çerçeveyi sakla};
-  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (s) at (7.2,0) {\code{schedule()}\\sıradakini seç};
-  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (r) at (10.8,0) {çerçevesini yükle\\\code{eret}};
-  \node[st] (b) at (10.8,-1.8) {B görevi\\çalışıyor};
-  \draw[-{Stealth},thick,ldsblue] (a) -- node[above,font=\footnotesize]{zamanlayıcı} (e);
+  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (e) at (4.2,0) {{\ttfamily kernel\_entry}\\çerçeveyi sakla};
+  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (s) at (8.4,0) {{\ttfamily schedule()}\\sıradakini seç};
+  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (r) at (12.6,0) {çerçevesini yükle\\{\ttfamily eret}};
+  \node[st] (b) at (12.6,-1.8) {B görevi\\çalışıyor};
+  \draw[-{Stealth},thick,ldsblue] (a) -- node[above=2pt,font=\scriptsize]{zamanlayıcı} (e);
   \draw[-{Stealth},thick,ldsblue] (e) -- (s);
   \draw[-{Stealth},thick,ldsblue] (s) -- (r);
   \draw[-{Stealth},thick,ldsblue] (r) -- (b);
