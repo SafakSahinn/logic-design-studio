@@ -22,11 +22,29 @@
     "cAsmTitle": "C programı ve, onun üretilen kodundan sonra, Assembly sekmesi: etiketleri ortaktır (C'deki bir ad Assembly'de _ad olur)",
     "title": "Derle ve Yükle hangi programı kullansın"
   },
-  "sample": {
-    "load": "Örneği yükle",
-    "title": "Dört metni ve hedefleri LDS-16 örneğiyle değiştir (LDS-16 işlemcisini işlemci kategorisinden yerleştir)",
-    "confirm": "Değiştirmek için yeniden tıkla",
-    "done": "LDS-16 örneği yüklendi"
+  "samples": {
+    "pick": "Örnekler…",
+    "title": "Metinleri, program seçimini ve hedefleri bir LDS-16 örneğiyle değiştir (LDS-16 işlemcisini işlemci kategorisinden yerleştir)",
+    "confirm": "Metinleriniz \"{{name}}\" örneğiyle değiştirilsin mi? Onlarda yaptığınız değişiklikler kaybolur.",
+    "replace": "Değiştir",
+    "cancel": "Vazgeç",
+    "loaded": "\"{{name}}\" örneği yüklendi: derleyip devreye yükleyin",
+    "lds16": {
+      "name": "LDS-16: C ve Assembly",
+      "description": "C'de Fibonacci sayıları ve asal sayılar; Assembly sekmesi bir selam yazar ve OUT'ta sayar"
+    },
+    "timer": {
+      "name": "Zamanlayıcı kesmesi (Assembly)",
+      "description": "Ana program çalışmaya devam ederken bir zamanlayıcı kesmesi OUT'ta saniyeleri sayar"
+    },
+    "coopKernel": {
+      "name": "Çekirdek 1: iş birlikçi",
+      "description": "Üç görev yield() ve sleep() çağırarak sırayla çalışır: çekirdek C'de, bağlam değiştirme Assembly sekmesinde"
+    },
+    "preemptKernel": {
+      "name": "Çekirdek 2: kesintili (preemptive)",
+      "description": "Zamanlayıcı kesmesi üç görev arasında geçiş yapar, işlemciyi hiç bırakmayan birinden de: A OUT'un düşük basamaklarında sayar, B yüksek basamakları yakıp söndürür, C TTY'ye yazar"
+    }
   },
   "targets": {
     "code": "Kod belleği",

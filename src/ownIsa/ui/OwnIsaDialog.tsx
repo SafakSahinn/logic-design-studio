@@ -7,30 +7,38 @@
 // diagnostics below it name their text and open it at the line on a click. The right side shows the listing of the
 // last build (address, contents, source and its disassembly) or, for a C program, the generated assembly. The
 // program is the assembly tab, the C tab, or C + assembly (the tab assembled after the generated code, 6.x).
-// "Load sample" replaces the project with the LDS-16 sample (a second click confirms). "Load into circuit" builds
-// and hands the result to onLoad, which places it and resets the processor (see the props).
+// The sample box (../samples.ts) replaces the project with one of the LDS-16 samples (the C and the assembly
+// sample, the timer interrupt, the cooperative and the preemptive kernel), asking first when the texts are the
+// user's own work; it shows the sample the project is as it comes. "Load into circuit" builds and hands the result
+// to onLoad, which places it and resets the processor (see the props).
 //
 // The project belongs to the circuit and the caller keeps it; every change goes through ownIsaReducer. Typing is
 // held in a local draft and handed over after a short pause (and before any other action), as in the RV32I window.
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Cpu, Hammer, RotateCcw, Upload, X } from 'lucide-react';
+import { Cpu, Hammer, Upload, X } from 'lucide-react';
 import i18n from '../../i18n';
 import type { IsaModel } from '../../isa';
 import {
   OWN_ISA_NAMESPACE,
+  OWN_ISA_SAMPLES,
   OWN_ISA_SOURCES,
   OWN_ISA_TABS,
   buildOwnIsa,
+  loadedOwnIsaSample,
+  ownIsaIsUserWork,
   ownIsaProblemMessage,
   ownIsaProblems,
   ownIsaReducer,
+  ownIsaSample,
+  ownIsaSampleProject,
   sampleOwnIsaProject,
   type OwnAsmResult,
   type OwnBuildResult,
   type OwnDiagnosticPlace,
   type OwnIsaAction,
   type OwnIsaProject,
+  type OwnIsaSample,
   type OwnIsaTab,
   type OwnLoadOutcome,
   type OwnLoadProblem,
@@ -162,14 +170,22 @@ export function OwnIsaDialog(props: OwnIsaDialogProps): ReactNode {
     );
   };
 
-  const [armedSample, setArmedSample] = useState(false);
-  const loadSample = () => {
-    if (!armedSample) return setArmedSample(true);
-    setArmedSample(false);
-    flush();
-    act({ type: 'replace', project: { ...sampleOwnIsaProject(), tab: project.tab } });
+  // Samples: one replaces the project; asked first when the texts are the user's own work
+  const [sampleAsk, setSampleAsk] = useState<OwnIsaSample | null>(null);
+  const applySample = (s: OwnIsaSample) => {
+    setSampleAsk(null);
+    act({ type: 'replace', project: ownIsaSampleProject(s) });
     setResult(null);
-    setNotice({ tone: 'ok', text: t('sample.done') });
+    setBuilt(null);
+    setNotice({ tone: 'ok', text: t('samples.loaded', { name: t(`samples.${s.id}.name`) }) });
+  };
+  const shownSample = loadedOwnIsaSample(project)?.id ?? '';
+  const chooseSample = (id: string) => {
+    const s = ownIsaSample(id);
+    if (!s) return;
+    flush();
+    if (ownIsaIsUserWork(project)) setSampleAsk(s);
+    else applySample(s);
   };
 
   // ---- the editor
@@ -373,10 +389,34 @@ export function OwnIsaDialog(props: OwnIsaDialogProps): ReactNode {
               </label>
             ))}
           </span>
-          <button type="button" {...hook('sample')} className={`${btn} mb-1 ${armedSample ? c.err : ''}`} onClick={loadSample} onBlur={() => setArmedSample(false)} title={t('sample.title')}>
-            <RotateCcw size={12} /> {t(armedSample ? 'sample.confirm' : 'sample.load')}
-          </button>
+          <select
+            {...hook('samples')}
+            className={`mb-1 rounded-lg border px-1 py-1 text-xs font-semibold cursor-pointer ${c.btn}`}
+            value={shownSample}
+            title={t('samples.title')}
+            aria-label={t('samples.title')}
+            onChange={(e) => chooseSample(e.target.value)}
+          >
+            <option value="">{t('samples.pick')}</option>
+            {OWN_ISA_SAMPLES.map((s) => (
+              <option key={s.id} value={s.id} title={t(`samples.${s.id}.description`)}>
+                {t(`samples.${s.id}.name`)}
+              </option>
+            ))}
+          </select>
         </div>
+
+        {sampleAsk && (
+          <div {...hook('sample-confirm')} className={`px-3 py-1.5 border-b flex flex-wrap items-center gap-2 text-[11px] ${c.head}`}>
+            <span className={c.warn}>{t('samples.confirm', { name: t(`samples.${sampleAsk.id}.name`) })}</span>
+            <button type="button" {...hook('sample-replace')} className={btn} onClick={() => applySample(sampleAsk)}>
+              {t('samples.replace')}
+            </button>
+            <button type="button" {...hook('sample-cancel')} className={btn} onClick={() => setSampleAsk(null)}>
+              {t('samples.cancel')}
+            </button>
+          </div>
+        )}
 
         {targets}
 
