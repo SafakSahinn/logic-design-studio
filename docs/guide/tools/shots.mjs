@@ -220,8 +220,9 @@ function helpers(session, lang) {
         // menu instead of panning: the nearest free spot of the canvas on the same side
         const free = await ev(`(()=>{const ok=(x,y)=>{const e=document.elementFromPoint(x,y);return !!e&&!!e.closest('svg.cursor-crosshair')&&!e.closest('g.cursor-grab')&&!['path','line','polyline','circle','text'].includes(e.tagName)};for(let r=0;r<=240;r+=12)for(const [ox,oy] of [[0,0],[r,0],[0,r],[r,r],[-r,0],[0,-r]]){const px=${x}+(${dx > 0 ? 1 : -1})*ox,py=${y}+(${dy > 0 ? 1 : -1})*oy;if(ok(px,py))return [px,py]}return null})()`);
         if (Array.isArray(free)) [x, y] = free;
-        dx = Math.max(-(k.w - 160), Math.min(k.w - 160, dx));
-        dy = Math.max(-(k.h - 230), Math.min(k.h - 230, dy));
+        // the drag ends inside the canvas, measured from the start point the free-spot search chose
+        dx = Math.max(k.x + 80 - x, Math.min(k.x + k.w - 80 - x, dx));
+        dy = Math.max(k.y + 90 - y, Math.min(k.y + k.h - 140 - y, dy));
         await session.c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'right', buttons: 2, clickCount: 1 });
         for (let i = 1; i <= 8; i++)
           await session.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + (dx * i) / 8, y: y + (dy * i) / 8, button: 'right', buttons: 2 });
