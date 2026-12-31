@@ -5,7 +5,8 @@
 //
 // The editor has a line gutter that marks the lines with problems (Tab inserts 4 spaces, Ctrl+Enter builds); the
 // diagnostics below it name their text and open it at the line on a click. The right side shows the listing of the
-// last build (address, contents, source and its disassembly) or, for a C program, the generated assembly.
+// last build (address, contents, source and its disassembly) or, for a C program, the generated assembly. The
+// program is the assembly tab, the C tab, or C + assembly (the tab assembled after the generated code, 6.x).
 // "Load sample" replaces the project with the LDS-16 sample (a second click confirms). "Load into circuit" builds
 // and hands the result to onLoad, which places it and resets the processor (see the props).
 //
@@ -18,6 +19,7 @@ import i18n from '../../i18n';
 import type { IsaModel } from '../../isa';
 import {
   OWN_ISA_NAMESPACE,
+  OWN_ISA_SOURCES,
   OWN_ISA_TABS,
   buildOwnIsa,
   ownIsaProblemMessage,
@@ -364,8 +366,8 @@ export function OwnIsaDialog(props: OwnIsaDialogProps): ReactNode {
           <span className="flex-1" />
           <span className="inline-flex items-center gap-1 text-[11px] pb-1" title={t('source.title')}>
             {t('source.label')}
-            {(['asm', 'c'] as const).map((s) => (
-              <label key={s} className="inline-flex items-center gap-0.5 cursor-pointer">
+            {OWN_ISA_SOURCES.map((s) => (
+              <label key={s} className="inline-flex items-center gap-0.5 cursor-pointer" title={s === 'cAsm' ? t('source.cAsmTitle') : undefined}>
                 <input type="radio" name="own-isa-source" {...hook(`source-${s}`)} checked={project.source === s} onChange={() => act({ type: 'source', source: s })} />
                 {t(`source.${s}`)}
               </label>

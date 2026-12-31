@@ -7,8 +7,12 @@ import { LDS16_ASM_TEXT, LDS16_C_TEXT, LDS16_ISA_TEXT, LDS16_MAPPING_TEXT } from
 export type OwnIsaTab = 'isa' | 'mapping' | 'asm' | 'c';
 export const OWN_ISA_TABS: readonly OwnIsaTab[] = ['isa', 'mapping', 'asm', 'c'];
 
-/** Which program "build" and "load into circuit" use */
-export type OwnIsaSource = 'asm' | 'c';
+/**
+ * Which program "build" and "load into circuit" use: the assembly tab, the C tab, or both (6.x): the assembly tab
+ * is assembled after the code generated from C, the two sharing their labels (C names are `_name` there).
+ */
+export type OwnIsaSource = 'asm' | 'c' | 'cAsm';
+export const OWN_ISA_SOURCES: readonly OwnIsaSource[] = ['asm', 'c', 'cAsm'];
 
 export interface OwnIsaProject {
   isa: string;
@@ -93,7 +97,7 @@ export function ownIsaReducer(p: OwnIsaProject, a: OwnIsaAction): OwnIsaProject 
     case 'tab':
       return p.tab === a.tab || !OWN_ISA_TABS.includes(a.tab) ? p : { ...p, tab: a.tab };
     case 'source':
-      return p.source === a.source || (a.source !== 'asm' && a.source !== 'c') ? p : { ...p, source: a.source };
+      return p.source === a.source || !OWN_ISA_SOURCES.includes(a.source) ? p : { ...p, source: a.source };
     case 'targets': {
       const next = { ...p };
       let changed = false;
@@ -135,7 +139,7 @@ export function parseOwnIsaProject(raw: unknown): OwnIsaProject | null {
     mapping: text('mapping'),
     asm: text('asm'),
     c: text('c'),
-    source: r.source === 'asm' || r.source === 'c' ? r.source : d.source,
+    source: OWN_ISA_SOURCES.includes(r.source as OwnIsaSource) ? (r.source as OwnIsaSource) : d.source,
     tab: OWN_ISA_TABS.includes(r.tab as OwnIsaTab) ? (r.tab as OwnIsaTab) : d.tab,
     codeLabel: label('codeLabel'),
     dataLabel: label('dataLabel'),
