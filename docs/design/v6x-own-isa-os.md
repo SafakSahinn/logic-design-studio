@@ -2,7 +2,8 @@
 
 [Türkçe özet](v6x-own-isa-os.tr.md)
 
-Status: design, decisions in section 8 (2026-12-31). Nothing is implemented yet. This document fixes what the
+Status: steps S1 - S7 done (2026-12-31): model, circuit, assembler, C compiler, both kernels and the window's
+sample picker, all tested; S8 (guide, release notes) open. Sections 2 - 7 describe the starting point and the design. This document fixes what the
 own-ISA path (`src/ownIsa`) gains so that a small multitasking kernel runs on the LDS-16 sample processor:
 interrupts, a timer, traps, interrupt support in the C compiler and the kernel itself, in small steps.
 
@@ -28,7 +29,7 @@ expanding LDS-16 to gates.
 
 | Piece | Where | Note |
 | --- | --- | --- |
-| LDS-16 circuit, single-cycle, Harvard, word-addressed | `src/ownIsa/sample/circuit.ts` | opcodes 12 - 14 do nothing today |
+| LDS-16 circuit, single-cycle, Harvard, word-addressed | `src/ownIsa/sample/circuit.ts` | before 6.x opcodes 12 - 14 did nothing |
 | Instruction-level model | `src/ownIsa/sample/cpu.ts` | lockstep reference of the circuit |
 | Memory map | `sample/memoryMap.ts` | MMIO: any address with bit 15 set, bits 1:0 pick TTY / OUT / EXIT / SWITCHES |
 | ISA description + assembler | `src/isa`, `src/ownIsa/asm.ts`, `sample/texts.ts` | new instructions are new JSON rows |

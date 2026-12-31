@@ -24,6 +24,7 @@ import { Lds16Cpu } from '../../src/ownIsa/sample/cpu';
 import { LDS16_CREG, LDS16_DMEM_ADDR_BITS, LDS16_IMEM_ADDR_BITS, LDS16_MMIO } from '../../src/ownIsa/sample/memoryMap';
 import { PROGRAMS } from './programs';
 import { LDS16_TIMER_ASM_TEXT } from '../../src/ownIsa/sample/texts';
+import { ownIsaSample, ownIsaSampleProject } from '../../src/ownIsa/samples';
 import { E, R, illegalWords } from './lds16enc';
 
 type C = CircuitComponentInstance;
@@ -212,6 +213,10 @@ const cases: [string, OwnIsaProject, { cycles: number; minOut: number }?][] = [
   // 6.x: the timer interrupt sample (PERIOD 500), 300 000 cycles: about 600 ticks
   ['timer.s', { ...sample, source: 'asm', asm: LDS16_TIMER_ASM_TEXT }, { cycles: 300_000, minOut: 590 }],
   ['sample.c', sample],
+  // 6.x: the kernel samples of the window (C + assembly): the cooperative one halts by itself (about 91 000 cycles);
+  // the preemptive one never halts, 600 000 cycles are about 600 timer ticks and its whole TTY text
+  ['coop-kernel', ownIsaSampleProject(ownIsaSample('coopKernel')!)],
+  ['preempt-kernel', ownIsaSampleProject(ownIsaSample('preemptKernel')!), { cycles: 600_000, minOut: 1 }],
   ...Object.entries(PROGRAMS)
     .filter(([n]) => all || ['recursion.c', 'chars.c', 'mmio.c', 'pressure.c'].includes(n))
     .map(([n, c]): [string, OwnIsaProject] => [n, { ...sample, c }]),

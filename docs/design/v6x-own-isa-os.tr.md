@@ -1,6 +1,7 @@
 # 6.x sürümü: kendi işlemcinde işletim sistemi (LDS-16) (özet)
 
-Durum: tasarım; kararlar 8. bölümde (2026-12-31). Henüz hiçbir şey uygulanmadı. Ayrıntılar İngilizce belgede:
+Durum: S1 - S7 bitti (2026-12-31): model, devre, assembler, C derleyicisi, iki çekirdek ve penceredeki örnek
+seçici, hepsi testli; S8 (rehber, sürüm notları) açık. Ayrıntılar İngilizce belgede:
 [v6x-own-isa-os.md](v6x-own-isa-os.md).
 
 - **Ne:** Öğrenci LDS-16 hazır devresini açar, kendi komut mimarisi penceresinde "çekirdek" örneğini seçip derler ve
