@@ -1,0 +1,43 @@
+"""Fits the showcase table's GIFs into one frame size, so the cells of a README row line up.
+
+Each GIF is scaled down (never up) to fit 960 x 720 and centred on a canvas of that size, filled with the colour of
+its own top-left pixel (the light canvas grid), so nothing of the picture is cut. Run it after `npm run showcase:shots`;
+it needs ffmpeg on PATH and Python with Pillow. A GIF that already has the size is left alone.
+
+    python docs/img/tools/pad-gifs.py [name ...]     (default: the ten GIFs of the showcase table)
+"""
+import os
+import subprocess
+import sys
+
+from PIL import Image
+
+W, H = 960, 720
+HERE = os.path.dirname(os.path.abspath(__file__))
+IMG = os.path.dirname(HERE)
+TABLE = ['color-blocks', 'snake-gates', 'gate-cube', 'shapes3d', 'landscape', 'seaside', 'mandelbrot', 'gpu2d',
+         'bricks', 'ball']
+
+
+def pad(path):
+    with Image.open(path) as im:
+        w, h = im.size
+        r, g, b = im.convert('RGB').getpixel((0, 0))
+    if (w, h) == (W, H):
+        return False
+    k = min(W / w, H / h, 1.0)
+    sw, sh = round(w * k) // 2 * 2, round(h * k) // 2 * 2
+    out = path + '.tmp.gif'
+    vf = (f'scale={sw}:{sh}:flags=lanczos,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=0x{r:02x}{g:02x}{b:02x},'
+          'split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle')
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', path, '-vf', vf, '-loop', '0', out], check=True)
+    os.replace(out, path)
+    return True
+
+
+names = sys.argv[1:] or TABLE
+for lang in ('en', 'tr'):
+    for n in names:
+        p = os.path.join(IMG, lang, f'showcase-{n}.gif')
+        done = pad(p)
+        print(f'{lang}/showcase-{n}.gif {"padded" if done else "unchanged"} {os.path.getsize(p) / 1024 / 1024:.2f} MB')
