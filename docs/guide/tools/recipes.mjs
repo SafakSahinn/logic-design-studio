@@ -190,7 +190,7 @@ export const RECIPES = [
   dialog('fsm', 'half_adder', (h) => h.click(h.T('canvas', 'toolbar.fsm'))),
   dialog('testbench', 'full_adder', (h) => h.click('Testbench')),
   dialog('stats', 'full_adder', (h) => h.click(h.T('canvas', 'toolbar.stats'))),
-  dialog('base', 'half_adder', (h) => h.click(h.T('canvas', 'toolbar.base'))),
+  dialog('base', 'half_adder', (h) => toolsItem(h, 'data-number-converter-open-menu')),
   dialog('datasheet', 'half_adder', (h) => h.click('Datasheets')),
   preset('bus', 'bus_split_join'),
   preset('ram', 'ram_memory_demo'),

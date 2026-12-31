@@ -291,9 +291,7 @@
     "stats": "Statistics & CMOS",
     "packTip": "Package the circuit on the canvas as a custom IC (subcircuit)",
     "pack": "Package IC",
-    "datasheetsTip": "74xx series and IC pinouts",
-    "baseTip": "Number systems base converter",
-    "base": "Base"
+    "datasheetsTip": "74xx series and IC pinouts"
   },
   "side": {
     "library": "Component Library",

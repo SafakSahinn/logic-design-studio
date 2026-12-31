@@ -58,7 +58,6 @@ export interface DesktopRibbonActions {
   openPack: () => void;
   openDatasheets: () => void;
   openKMap: () => void;
-  openNumberConverter: () => void;
 }
 
 export interface DesktopRibbonProps {
@@ -443,20 +442,6 @@ export const DesktopRibbon = memo(function DesktopRibbon({ isDark, isRunning, cl
           >
             <Calculator className="w-3.5 h-3.5 text-blue-500" />
             <span>K-Map</span>
-          </button>
-
-          {/* Sayı Dönüşümü */}
-          <button
-            onClick={() => actions.current.openNumberConverter()}
-            className={`px-1.5 2xl:px-2 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 shrink-0 whitespace-nowrap transition-colors cursor-pointer border ${
-              isDark
-                ? 'bg-emerald-950/70 hover:bg-emerald-900 border-emerald-800 text-emerald-300'
-                : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-700'
-            }`}
-            title={tc('toolbar.baseTip')}
-          >
-            <Binary className="w-3.5 h-3.5 text-emerald-500" />
-            <span>{tc('toolbar.base')}</span>
           </button>
         </div>
       </div>

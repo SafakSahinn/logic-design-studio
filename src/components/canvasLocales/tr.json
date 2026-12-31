@@ -291,9 +291,7 @@
     "stats": "İstatistik & CMOS",
     "packTip": "Tuvaldeki Devreyi Özel Entegre (IC / Alt Devre) Olarak Paketle",
     "pack": "IC Paketle",
-    "datasheetsTip": "74xx Serisi ve Entegre Bacak Şemaları",
-    "baseTip": "Sayı Sistemleri Taban Dönüştürücü",
-    "base": "Taban"
+    "datasheetsTip": "74xx Serisi ve Entegre Bacak Şemaları"
   },
   "side": {
     "library": "Bileşen Kütüphanesi",
