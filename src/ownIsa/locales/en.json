@@ -18,6 +18,8 @@
     "label": "Program",
     "asm": "Assembly",
     "c": "C",
+    "cAsm": "C + assembly",
+    "cAsmTitle": "The C program and, after its generated code, the assembly tab: they share labels (a C name is _name in the assembly)",
     "title": "Which program Build and Load use"
   },
   "sample": {
@@ -126,7 +128,8 @@
       "template": "The template of \"{{name}}\" must be a string, a list of strings or {\"asm\": ..., \"imm\": [min, max]}",
       "immRange": "\"{{name}}\": \"imm\" must be [min, max] on an operation with {imm}",
       "placeholder": "\"{{name}}\" uses the unknown placeholder {{field}}; it takes {{fields}} and {uid}",
-      "missingOp": "The mapping needs the operation \"{{name}}\""
+      "missingOp": "The mapping needs the operation \"{{name}}\"",
+      "interrupt": "\"interrupt\" must be { \"enter\": [lines], \"leave\": [lines] }"
     }
   },
   "c": {
@@ -154,7 +157,7 @@
       "paramName": "Every parameter of a function body needs a name",
       "missingOp": "The C mapping has no \"{{name}}\" operation, and the program needs it",
       "unknownName": "\"{{name}}\" is not declared",
-      "functionAsValue": "\"{{name}}\" is a function: function pointers are not supported",
+      "functionAsValue": "\"{{name}}\" is a function: only its address can be used, it cannot be assigned or indexed",
       "redeclared": "\"{{name}}\" is declared twice",
       "voidValue": "A void value is used",
       "badCast": "Cannot cast to {{type}}",
@@ -184,6 +187,14 @@
       "reservedName": "Names starting with __ are reserved ({{name}})",
       "noMain": "The program has no main function",
       "undefinedFunction": "\"{{name}}\" is called but never defined",
+      "interruptNotFunction": "__interrupt marks a function definition or prototype, nothing else",
+      "interruptReturn": "The interrupt handler \"{{name}}\" must return void",
+      "interruptParams": "The interrupt handler \"{{name}}\" cannot take parameters",
+      "interruptCalled": "\"{{name}}\" is an interrupt handler: the processor enters it, a call cannot (it returns with iret)",
+      "missingInterrupt": "The C mapping has no \"interrupt\" section, and the program has an interrupt handler",
+      "interruptStack": "The handler \"{{name}}\" cannot save its registers: the mapping's load / store offsets are too narrow",
+      "machineRegister": "The first argument of {{name}} must be a constant machine register number 0 to 7",
+      "derefFunction": "A pointer to a function cannot be dereferenced (calls through pointers are not supported)",
       "internal": "Internal compiler error: {{detail}}"
     }
   }

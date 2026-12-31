@@ -53,6 +53,8 @@ export interface VarDecl extends Pos {
   name: string;
   t: CType;
   init?: Init;
+  /** Declared `extern` (a global): no storage when the assembly tab defines it (C + assembly build) */
+  extern?: boolean;
 }
 
 export type Stmt = Pos &
@@ -76,6 +78,8 @@ export interface FuncDecl extends Pos {
   params: { name: string; t: CType; line: number; col: number }[];
   /** null for a prototype */
   body: Stmt | null;
+  /** `__interrupt`: an interrupt handler, entered by the processor and left with the mapping's "iret" */
+  interrupt?: boolean;
 }
 
 export interface Program {

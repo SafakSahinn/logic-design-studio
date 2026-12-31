@@ -41,12 +41,17 @@ export function parseProgram(tokens: CToken[], target: Target): Program {
 
   const startsType = (k = 0) => {
     const t = peek(k);
-    return t.kind === 'keyword' && ['int', 'unsigned', 'signed', 'char', 'void', 'const', 'volatile', 'static', 'register', 'auto', 'extern'].includes(t.text);
+    return t.kind === 'keyword' && ['int', 'unsigned', 'signed', 'char', 'void', 'const', 'volatile', 'static', 'register', 'auto', 'extern', '__interrupt'].includes(t.text);
   };
 
-  /** Declaration specifiers: the base type */
-  function specifiers(): CType {
+  /** What the last specifiers() saw besides the type: `extern`, and the `__interrupt` token */
+  const spec: { extern: boolean; interrupt: CToken | null } = { extern: false, interrupt: null };
+
+  /** Declaration specifiers: the base type; `__interrupt` only where a function is declared (top level) */
+  function specifiers(allowInterrupt = false): CType {
     const first = peek();
+    spec.extern = false;
+    spec.interrupt = null;
     let unsigned = false;
     let signed = false;
     let base: 'int' | 'char' | 'void' | null = null;
@@ -54,6 +59,13 @@ export function parseProgram(tokens: CToken[], target: Target): Program {
       const t = peek();
       refuse(t);
       if (t.kind !== 'keyword') break;
+      if (t.text === '__interrupt') {
+        if (!allowInterrupt) throw new CError('interruptNotFunction', at(t));
+        spec.interrupt = t;
+        next();
+        continue;
+      }
+      if (t.text === 'extern') spec.extern = true;
       if (t.text === 'const' || t.text === 'volatile' || t.text === 'static' || t.text === 'register' || t.text === 'auto' || t.text === 'extern') {
         next();
         continue;
@@ -443,7 +455,8 @@ export function parseProgram(tokens: CToken[], target: Target): Program {
   while (peek().kind !== 'eof') {
     const start = peek();
     refuse(start);
-    const base = specifiers();
+    const base = specifiers(true);
+    const { extern, interrupt } = spec;
     // a function: pointers, a name and "("
     let k = 0;
     while (peek(k).kind === 'punct' && peek(k).text === '*') k++;
@@ -452,6 +465,11 @@ export function parseProgram(tokens: CToken[], target: Target): Program {
       const name = next();
       const ps = params();
       const fn: FuncDecl = { name: name.text, t: { k: 'func', ret, params: ps.map((q) => q.t) }, params: ps, body: null, ...at(name) };
+      if (interrupt) {
+        if (ret.k !== 'void') throw new CError('interruptReturn', at(name), { name: name.text });
+        if (ps.length) throw new CError('interruptParams', at(name), { name: name.text });
+        fn.interrupt = true;
+      }
       if (is('{')) {
         if (ps.some((q) => !q.name)) throw new CError('paramName', at(name));
         fn.body = block();
@@ -459,7 +477,8 @@ export function parseProgram(tokens: CToken[], target: Target): Program {
       program.funcs.push(fn);
       continue;
     }
-    do program.globals.push(varDeclarator(base));
+    if (interrupt) throw new CError('interruptNotFunction', at(interrupt));
+    do program.globals.push({ ...varDeclarator(base), ...(extern ? { extern: true } : {}) });
     while (accept(','));
     expect(';');
   }

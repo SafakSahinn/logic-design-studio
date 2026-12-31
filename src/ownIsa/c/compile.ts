@@ -1,6 +1,11 @@
 // The C subset compiler of the user's own processor (v2.0 step B): C source to assembly text of the processor,
 // through the C mapping's templates. The assembly then goes through the own-ISA assembler (../asm.ts) like a
 // hand-written program. Runtime routines (runtime.ts) are added for the operations the mapping leaves out.
+//
+// C + assembly (6.x): `externals` are the labels the assembly tab defines; its text is assembled after the
+// generated code (build.ts). A function declared but not defined in C may then be one of them (C calls `_name`),
+// and an `extern` global without an initializer that one of them defines gets no storage in C. The assembly sees
+// every C function and global under its label `_name` (cLabel).
 import type { IsaModel } from '../../isa';
 import type { OwnDiagnostic } from '../asm';
 import { OWN_ISA_NAMESPACE } from '../ns';
@@ -11,6 +16,7 @@ import { fillTemplate, type CMapping } from './mapping';
 import { parseProgram } from './parser';
 import { RUNTIME_ROUTINE, RUNTIME_SOURCE } from './runtime';
 
+export { cLabel } from './codegen';
 export { parseMapping, OP_NAMES, REQUIRED_OPS, OP_FIELDS, type CMapping, type MappingProblem, type OpName } from './mapping';
 
 export const MAX_C_BYTES = 1024 * 1024;
@@ -32,7 +38,13 @@ function parse(source: string, mapping: CMapping, target: Target): Program {
   return parseProgram(tokenize(source, { ...mapping.defines, __INT_BITS__: String(target.intBits) }), target);
 }
 
-export function compileC(source: string, mapping: CMapping, model: IsaModel): CCompileResult {
+export interface CCompileOptions {
+  /** Labels defined outside the C program (the assembly tab of a C + assembly build) */
+  externals?: ReadonlySet<string>;
+}
+
+export function compileC(source: string, mapping: CMapping, model: IsaModel, options: CCompileOptions = {}): CCompileResult {
+  const externals = options.externals ?? new Set<string>();
   const fail = (e: unknown): CCompileResult => {
     if (e instanceof CError) {
       return { ok: false, asm: '', diagnostics: [{ line: e.line, col: e.col, length: 1, ns: OWN_ISA_NAMESPACE, key: `c.error.${e.key}`, args: e.args }] };
@@ -45,13 +57,13 @@ export function compileC(source: string, mapping: CMapping, model: IsaModel): CC
   try {
     const program = parse(source, mapping, target);
     for (const d of [...program.globals, ...program.funcs]) if (d.name.startsWith('__')) throw new CError('reservedName', d, { name: d.name });
-    const gen = new CodeGen(mapping, target, source);
+    const gen = new CodeGen(mapping, target, source, externals);
     gen.program(program);
     const main = gen.funcs.get('main');
     if (!main || !main.defined) throw new CError('noMain', { line: 0, col: 0 });
     for (const [name, at] of gen.calls) {
       const f = gen.funcs.get(name);
-      if (f && !f.defined && !RUNTIME_NAMES.has(name)) throw new CError('undefinedFunction', at, { name });
+      if (f && !f.defined && !RUNTIME_NAMES.has(name) && !externals.has(f.label)) throw new CError('undefinedFunction', at, { name });
     }
 
     // the runtime routines the program needs, and the ones they call

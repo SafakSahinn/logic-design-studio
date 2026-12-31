@@ -36,6 +36,8 @@ export class CError extends Error {
 export const KEYWORDS = new Set([
   'int', 'unsigned', 'signed', 'char', 'void', 'const', 'volatile', 'if', 'else', 'while', 'for', 'do', 'break', 'continue',
   'return', 'sizeof', 'static', 'register', 'auto', 'extern',
+  // an interrupt handler (6.x): `__interrupt void f(void)`
+  '__interrupt',
   // known, refused with a clear message
   'struct', 'union', 'enum', 'typedef', 'switch', 'case', 'default', 'goto', 'float', 'double', 'long', 'short',
 ]);

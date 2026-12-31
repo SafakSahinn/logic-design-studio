@@ -18,6 +18,8 @@
     "label": "Program",
     "asm": "Assembly",
     "c": "C",
+    "cAsm": "C + Assembly",
+    "cAsmTitle": "C programı ve, onun üretilen kodundan sonra, Assembly sekmesi: etiketleri ortaktır (C'deki bir ad Assembly'de _ad olur)",
     "title": "Derle ve Yükle hangi programı kullansın"
   },
   "sample": {
@@ -126,7 +128,8 @@
       "template": "\"{{name}}\" şablonu bir metin, metin listesi ya da {\"asm\": ..., \"imm\": [en küçük, en büyük]} olmalı",
       "immRange": "\"{{name}}\": \"imm\", {imm} alan bir işlemde [en küçük, en büyük] olmalı",
       "placeholder": "\"{{name}}\" bilinmeyen {{field}} yer tutucusunu kullanıyor; alabildikleri {{fields}} ve {uid}",
-      "missingOp": "Eşlemede \"{{name}}\" işlemi olmalı"
+      "missingOp": "Eşlemede \"{{name}}\" işlemi olmalı",
+      "interrupt": "\"interrupt\" { \"enter\": [satırlar], \"leave\": [satırlar] } biçiminde olmalı"
     }
   },
   "c": {
@@ -154,7 +157,7 @@
       "paramName": "Gövdesi olan bir fonksiyonun her parametresinin adı olmalı",
       "missingOp": "C eşlemesinde \"{{name}}\" işlemi yok, program ise ona ihtiyaç duyuyor",
       "unknownName": "\"{{name}}\" bildirilmemiş",
-      "functionAsValue": "\"{{name}}\" bir fonksiyon: fonksiyon işaretçileri desteklenmiyor",
+      "functionAsValue": "\"{{name}}\" bir fonksiyon: yalnız adresi kullanılabilir, ona atama yapılamaz, indislenemez",
       "redeclared": "\"{{name}}\" iki kez bildirilmiş",
       "voidValue": "Bir void değer kullanılıyor",
       "badCast": "{{type}} türüne dönüştürülemez",
@@ -184,6 +187,14 @@
       "reservedName": "__ ile başlayan adlar ayrılmış ({{name}})",
       "noMain": "Programda main fonksiyonu yok",
       "undefinedFunction": "\"{{name}}\" çağrılıyor ama hiç tanımlanmamış",
+      "interruptNotFunction": "__interrupt yalnız bir fonksiyon tanımını ya da bildirimini işaretler",
+      "interruptReturn": "Kesme işleyicisi \"{{name}}\" void döndürmeli",
+      "interruptParams": "Kesme işleyicisi \"{{name}}\" parametre alamaz",
+      "interruptCalled": "\"{{name}}\" bir kesme işleyicisi: ona işlemci girer, çağrılamaz (iret ile döner)",
+      "missingInterrupt": "C eşlemesinde \"interrupt\" bölümü yok, programda ise bir kesme işleyicisi var",
+      "interruptStack": "\"{{name}}\" işleyicisi yazmaçlarını saklayamıyor: eşlemenin load / store uzaklık aralığı çok dar",
+      "machineRegister": "{{name}} için ilk argüman 0 ile 7 arasında sabit bir makine yazmacı numarası olmalı",
+      "derefFunction": "Bir fonksiyon işaretçisinin gösterdiği yere erişilemez (işaretçi üzerinden çağrı desteklenmiyor)",
       "internal": "Derleyicinin iç hatası: {{detail}}"
     }
   }

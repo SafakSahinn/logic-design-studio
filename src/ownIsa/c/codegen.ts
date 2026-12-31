@@ -10,6 +10,13 @@
 //   fp + 0                            the caller's fp
 //   fp - 1 ..                         locals and spill slots
 // The caller pops its arguments after the call; the return value is in the ret register.
+//
+// An interrupt handler (`__interrupt void f(void)`, 6.x) has its own frame: it stores every register the compiler
+// may use (savedRegisters: scratch, fp, the temps, ret) just below the interrupted program's sp, scratch nearest,
+// moves sp below them and sets fp = sp; its locals follow as usual. On the way out it reloads them (scratch last,
+// with sp still below them, so a nested interrupt cannot overwrite them) and ends with the mapping's "iret". A
+// function's name used as a value is its address (pointer to the function): `__mtc(3, handler)` puts a handler
+// into a machine register; calls through pointers stay unsupported.
 import { CError } from './lexer';
 import {
   CHAR, INT, UINT, decay, isInt, isPtr, isScalar, promote, sizeOf, typeName,
@@ -21,6 +28,9 @@ import { fillTemplate, type CMapping, type OpName } from './mapping';
 import { RUNTIME_ROUTINE } from './runtime';
 
 type Fields = Record<string, string | number>;
+
+/** The built-ins (6.x) and their argument counts; each is the mapping operation of its name without "__" */
+const BUILTINS: Record<string, number> = { __ei: 0, __di: 0, __trap: 0, __mfc: 1, __mtc: 2 };
 
 /** A value in a temp register (reg >= 0) or in a spill slot */
 interface Handle {
@@ -68,8 +78,12 @@ export class CodeGen {
   private readonly globals = new Map<string, Binding>();
   private readonly strings = new Map<string, string>();
   private sourceLines: string[];
-  /** Functions called, with the first call's place */
+  /** Functions called or whose address is taken, with the first use's place */
   readonly calls = new Map<string, Pos>();
+  /** Labels the assembly tab defines (C + assembly build): extern globals without storage */
+  private readonly externals: ReadonlySet<string>;
+  /** Names of the program's functions (global initializers may take their addresses) */
+  private programFuncs = new Set<string>();
 
   // per function
   private body: string[] = [];
@@ -86,8 +100,9 @@ export class CodeGen {
   private retType: CType = INT;
   private lastLine = -1;
 
-  constructor(mapping: CMapping, target: Target, source: string) {
+  constructor(mapping: CMapping, target: Target, source: string, externals: ReadonlySet<string> = new Set()) {
     this.m = mapping;
+    this.externals = externals;
     this.target = target;
     this.S = target.intBits / target.unitBits;
     this.bits = target.intBits;
@@ -353,8 +368,9 @@ export class CodeGen {
       case 'str':
         return { k: 'array', of: CHAR, n: e.codes.length + 1 };
       case 'name':
-        return this.lookup(e.name, e).t;
+        return this.isFunctionName(e.name) ? { k: 'ptr', to: this.funcs.get(e.name)!.decl.t } : this.lookup(e.name, e).t;
       case 'unary': {
+        if (e.op === '&' && e.a.k === 'name' && this.isFunctionName(e.a.name)) return this.typeOf(e.a);
         const a = this.typeOf(e.a);
         if (e.op === '*') {
           const p = decay(a);
@@ -421,6 +437,7 @@ export class CodeGen {
       }
       case 'name':
       case 'index': {
+        if (e.k === 'name' && this.isFunctionName(e.name)) return this.functionAddress(e.name, e);
         const lv = this.lvalue(e);
         if (lv.t.k === 'array') return this.address(lv);
         return this.loadLv(lv, e);
@@ -496,6 +513,7 @@ export class CodeGen {
       const p = this.value(e.a);
       if (p.t.k !== 'ptr') throw new CError('derefNonPointer', e, { type: typeName(p.t) });
       if (p.t.to.k === 'void') throw new CError('derefVoid', e);
+      if (p.t.to.k === 'func') throw new CError('derefFunction', e);
       return { kind: 'ptr', h: p.h, t: p.t.to };
     }
     if (e.k === 'index') {
@@ -563,6 +581,7 @@ export class CodeGen {
 
   private unary(e: Extract<Expr, { k: 'unary' }>): Val {
     if (e.op === '&') {
+      if (e.a.k === 'name' && this.isFunctionName(e.a.name)) return this.functionAddress(e.a.name, e.a);
       const lv = this.lvalue(e.a);
       if (lv.kind !== 'ptr' && lv.t.k === 'func') throw new CError('notLvalue', e);
       const v = this.address(lv);
@@ -688,12 +707,54 @@ export class CodeGen {
     return h;
   }
 
+  /** A name that means a function here (no variable hides it) */
+  private isFunctionName(name: string): boolean {
+    return this.funcs.has(name) && !this.globals.has(name) && !this.scopes.some((s) => s.has(name));
+  }
+
+  /** The address of a function as a pointer to it */
+  private functionAddress(name: string, at: Pos): Val {
+    const f = this.funcs.get(name)!;
+    if (!this.calls.has(name)) this.calls.set(name, { line: at.line, col: at.col });
+    const h = this.alloc();
+    this.la(this.temps[h.reg], f.label);
+    return { h, t: { k: 'ptr', to: f.decl.t } };
+  }
+
+  /** A built-in: __ei(), __di(), __trap(), __mfc(n), __mtc(n, v); null when the name is not one */
+  private builtin(e: Extract<Expr, { k: 'call' }>): { v: Val | null } | null {
+    const want = BUILTINS[e.name];
+    if (want === undefined) return null;
+    if (e.args.length !== want) throw new CError('argCount', e, { name: e.name, want, got: e.args.length });
+    const op = e.name.slice(2) as OpName;
+    if (!this.has(op)) throw new CError('missingOp', e, { name: op });
+    if (op === 'ei' || op === 'di' || op === 'trap') {
+      this.op(op, {});
+      return { v: null };
+    }
+    const n = this.constOf(e.args[0]);
+    if (!n || n.v < 0 || n.v > 7) throw new CError('machineRegister', e.args[0], { name: e.name });
+    if (op === 'mfc') {
+      const h = this.alloc();
+      this.op('mfc', { d: this.temps[h.reg], imm: n.v });
+      return { v: { h, t: UINT } };
+    }
+    const v = this.convertForAssign(this.value(e.args[1]), UINT, e.args[1]);
+    const [a] = this.use(v.h);
+    this.op('mtc', { imm: n.v, a });
+    this.free(v.h);
+    return { v: null };
+  }
+
   private call(e: Extract<Expr, { k: 'call' }>): Val | null {
+    const b = this.builtin(e);
+    if (b) return b.v;
     const f = this.funcs.get(e.name);
     if (!f) {
       if (this.globals.has(e.name) || this.scopes.some((s) => s.has(e.name))) throw new CError('notFunction', e, { name: e.name });
       throw new CError('unknownFunction', e, { name: e.name });
     }
+    if (f.decl.interrupt) throw new CError('interruptCalled', e, { name: e.name });
     if (!this.calls.has(e.name)) this.calls.set(e.name, { line: e.line, col: e.col });
     const ps = f.decl.t.params;
     if (ps.length !== e.args.length) throw new CError('argCount', e, { name: e.name, want: ps.length, got: e.args.length });
@@ -1078,7 +1139,7 @@ export class CodeGen {
     if (this.globals.has(f.name)) throw new CError('redeclared', f, { name: f.name });
     const old = this.funcs.get(f.name);
     if (old) {
-      if (JSON.stringify(old.decl.t) !== JSON.stringify(f.t)) throw new CError('conflictingTypes', f, { name: f.name });
+      if (JSON.stringify(old.decl.t) !== JSON.stringify(f.t) || !old.decl.interrupt !== !f.interrupt) throw new CError('conflictingTypes', f, { name: f.name });
       if (old.defined && f.body) throw new CError('redefined', f, { name: f.name });
       if (f.body) this.funcs.set(f.name, { decl: f, label: old.label, defined: true });
       return;
@@ -1108,6 +1169,7 @@ export class CodeGen {
     if (this.held.length) throw new Error('codegen: values left in registers');
     const body = this.body;
     const r = this.m.registers;
+    if (f.interrupt) return this.interruptFrame(f, body);
     this.body = [];
     this.label(cLabel(f.name));
     if (this.m.ops.enter) this.op('enter', {});
@@ -1125,10 +1187,55 @@ export class CodeGen {
     this.out.push(...prologue, ...body, ...this.body);
   }
 
+  /** Registers an interrupted program may have live that the compiler uses: scratch first, then fp, temps, ret */
+  savedRegisters(): string[] {
+    const r = this.m.registers;
+    const out: string[] = [];
+    for (const n of [r.scratch, r.fp, ...r.temps, r.ret]) if (!out.some((x) => x.toLowerCase() === n.toLowerCase())) out.push(n);
+    return out;
+  }
+
+  /** Prologue and epilogue of an interrupt handler around its compiled body (see the top of the file) */
+  private interruptFrame(f: FuncDecl, body: string[]) {
+    const r = this.m.registers;
+    const S = this.S;
+    if (!this.m.interrupt) throw new CError('missingInterrupt', f);
+    if (!this.has('iret')) throw new CError('missingOp', f, { name: 'iret' });
+    const saved = this.savedRegisters();
+    const n = saved.length;
+    // the stores before sp moves and the loads before it moves back must not need the scratch register
+    const direct = this.fits('addi', S * n);
+    if (!this.fits('store', -S * n) || !this.fits('load', direct ? S * (n - 1) : -S * n)) throw new CError('interruptStack', f, { name: f.name });
+    this.body = [];
+    this.label(cLabel(f.name));
+    this.emit(...fillTemplate({ lines: this.m.interrupt.enter }, {}, ++this.uid));
+    saved.forEach((reg, i) => this.op('store', { b: reg, a: r.sp, imm: -S * (i + 1) }));
+    this.addi(r.sp, r.sp, -S * n);
+    this.mov(r.fp, r.sp);
+    if (this.frame) this.addi(r.sp, r.sp, -this.frame);
+    const prologue = this.body;
+    this.body = [];
+    this.label(this.retLabel);
+    this.mov(r.sp, r.fp);
+    if (direct) {
+      for (let i = n - 1; i >= 0; i--) this.op('load', { d: saved[i], a: r.sp, imm: S * (n - 1 - i) });
+      this.addi(r.sp, r.sp, S * n);
+    } else {
+      // without an addi that fits, sp moves back through the scratch register first
+      this.addi(r.sp, r.sp, S * n);
+      for (let i = n - 1; i >= 0; i--) this.op('load', { d: saved[i], a: r.sp, imm: -S * (i + 1) });
+    }
+    this.emit(...fillTemplate({ lines: this.m.interrupt.leave }, {}, ++this.uid));
+    this.op('iret', {});
+    this.out.push(...prologue, ...body, ...this.body);
+  }
+
   global(d: VarDecl) {
     if (this.globals.has(d.name) || this.funcs.has(d.name)) throw new CError('redeclared', d, { name: d.name });
     const label = cLabel(d.name);
     this.globals.set(d.name, { kind: 'global', label, t: d.t });
+    // an extern the assembly tab defines: no storage here
+    if (d.extern && !d.init && this.externals.has(label)) return;
     const unit = this.target.unitBits;
     const elem = d.t.k === 'array' ? d.t.of : d.t;
     const n = d.t.k === 'array' ? d.t.n : 1;
@@ -1157,8 +1264,8 @@ export class CodeGen {
   private staticValue(e: Expr, t: CType, bits: number): number | string {
     const c = this.constOf(e);
     if (c) return wrap(c.v, bits, true);
-    if (isPtr(t)) {
-      if (e.k === 'cast' && (isPtr(e.t) || isInt(e.t))) return this.staticValue(e.a, t, bits);
+    if (isPtr(t) || (t.k === 'int' && bits === this.bits)) {
+      if (e.k === 'cast' && (isPtr(e.t) || e.t.k === 'int')) return this.staticValue(e.a, t, bits);
       const a = this.staticAddress(e);
       if (a) return a.offset ? `${a.label} + ${a.offset}` : a.label;
     }
@@ -1168,6 +1275,14 @@ export class CodeGen {
   private staticAddress(e: Expr): { label: string; offset: number } | null {
     if (e.k === 'str') return { label: this.stringLabel(e.codes), offset: 0 };
     if (e.k === 'cast' && isPtr(e.t)) return this.staticAddress(e.a);
+    if (e.k === 'name' || (e.k === 'unary' && e.op === '&' && e.a.k === 'name')) {
+      const name = e.k === 'name' ? e.name : (e.a as { name: string }).name;
+      // globals come before the functions are declared: any function of the program counts
+      if ((this.funcs.has(name) || this.programFuncs.has(name)) && !this.globals.has(name)) {
+        if (!this.calls.has(name)) this.calls.set(name, { line: e.line, col: e.col });
+        return { label: cLabel(name), offset: 0 };
+      }
+    }
     if (e.k === 'name') {
       const g = this.globals.get(e.name);
       return g && g.kind === 'global' && g.t.k === 'array' ? { label: g.label, offset: 0 } : null;
@@ -1199,6 +1314,7 @@ export class CodeGen {
 
   /** Compiles a whole program's functions (the caller adds the runtime) */
   program(p: Program, only?: Set<string>) {
+    this.programFuncs = new Set(p.funcs.map((f) => f.name));
     for (const g of p.globals) this.global(g);
     for (const f of p.funcs) this.declareFunction(f);
     for (const f of p.funcs) if (f.body && (!only || only.has(f.name))) this.function(f);

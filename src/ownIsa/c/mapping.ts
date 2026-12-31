@@ -26,11 +26,27 @@
 // compiler uses inside one operation (it may be the link register: "enter" saves that first). "returnSlots" is the
 // number of int-sized words "call" + "enter" leave on the stack (the return address). "startup" runs before main
 // (set sp there), "exit" after it returns (its value is in ret).
+//
+// Interrupts and machine registers (6.x, docs/design/v6x-own-isa-os.md section 7), all optional; a program that uses
+// one without the mapping having it gets a compile diagnostic:
+//
+//   "interrupt": { "enter": [...], "leave": [...] },
+//   "ops": { "iret": "eret", "ei": "ei", "di": "di", "trap": "trap", "mfc": "mfc {d}, c{imm}", "mtc": "mtc c{imm}, {a}" }
+//
+// An `__interrupt void f(void)` handler saves every register the compiler may use (the temps, ret, scratch and fp)
+// on the stack, scratch first, and restores them before "iret" (its return from interrupt). "interrupt.enter" runs
+// first in the handler and "interrupt.leave" last before "iret": they save and restore what else an interrupted
+// program may have live that the compiler does not know about (a link register that is not the scratch, flags);
+// on LDS-16, where the link register is the scratch, both are empty. The handler keeps sp balanced, so sp needs no
+// saving. "ei" / "di" enable / disable interrupts, "trap" is the software trap, "mfc" reads machine register {imm}
+// into {d} and "mtc" writes {a} into machine register {imm}: the built-ins __ei(), __di(), __trap(), __mfc(n),
+// __mtc(n, v).
 import type { IsaModel } from '../../isa';
 
 export const OP_NAMES = [
   'li', 'la', 'mov', 'add', 'sub', 'and', 'or', 'xor', 'not', 'neg', 'slt', 'sltu', 'shl', 'shr', 'sra', 'mul', 'div', 'divu',
   'rem', 'remu', 'addi', 'load', 'store', 'loadb', 'storeb', 'jmp', 'bz', 'bnz', 'call', 'enter', 'ret',
+  'iret', 'ei', 'di', 'trap', 'mfc', 'mtc',
 ] as const;
 export type OpName = (typeof OP_NAMES)[number];
 
@@ -70,6 +86,12 @@ export const OP_FIELDS: Record<OpName, readonly string[]> = {
   call: ['label'],
   enter: [],
   ret: [],
+  iret: [],
+  ei: [],
+  di: [],
+  trap: [],
+  mfc: ['d', 'imm'],
+  mtc: ['imm', 'a'],
 };
 
 export interface OpTemplate {
@@ -86,6 +108,8 @@ export interface CMapping {
   exit: string[];
   defines: Record<string, string>;
   ops: Partial<Record<OpName, OpTemplate>>;
+  /** Extra lines around an interrupt handler's register saves; null: the mapping has no "interrupt" section */
+  interrupt: { enter: string[]; leave: string[] } | null;
 }
 
 /** A problem in the mapping text: key "mapping.error.<key>" of the ownIsa namespace */
@@ -189,6 +213,20 @@ export function parseMapping(text: string, model: IsaModel): { mapping: CMapping
       }
   }
 
+  let interrupt: CMapping['interrupt'] = null;
+  if (raw.interrupt !== undefined) {
+    const iv = raw.interrupt as Record<string, unknown> | null;
+    const enter = iv && typeof iv === 'object' && !Array.isArray(iv) ? lines(iv.enter ?? []) : null;
+    const leave = iv && typeof iv === 'object' && !Array.isArray(iv) ? lines(iv.leave ?? []) : null;
+    if (!enter || !leave || enter.length > MAX_TEMPLATE_LINES || leave.length > MAX_TEMPLATE_LINES) bad('interrupt', {}, 'interrupt');
+    else {
+      const clean = (ls: string[]) => ls.map((l) => l.trim()).filter((l) => l !== '');
+      interrupt = { enter: clean(enter), leave: clean(leave) };
+      for (const l of [...interrupt.enter, ...interrupt.leave])
+        for (const m of l.matchAll(/\{([A-Za-z]+)\}/g)) if (m[1] !== 'uid') bad('placeholder', { name: 'interrupt', field: `{${m[1]}}`, fields: '—' }, 'interrupt');
+    }
+  }
+
   const ops: CMapping['ops'] = {};
   const rawOps = raw.ops;
   if (!rawOps || typeof rawOps !== 'object' || Array.isArray(rawOps)) bad('ops', {}, 'ops');
@@ -221,7 +259,7 @@ export function parseMapping(text: string, model: IsaModel): { mapping: CMapping
   }
   if (problems.length) return { mapping: null, problems };
   return {
-    mapping: { intBits: intBits as number, registers: { temps, ret, sp, fp, scratch }, returnSlots: returnSlots as number, startup: startup!, exit: exit!, defines, ops },
+    mapping: { intBits: intBits as number, registers: { temps, ret, sp, fp, scratch }, returnSlots: returnSlots as number, startup: startup!, exit: exit!, defines, ops, interrupt },
     problems,
   };
 }

@@ -63,7 +63,11 @@ export const LDS16_MAPPING_TEXT = `{
   "returnSlots": 1,
   "startup": ["li r7, 0x8000", "mov r5, r7"],
   "exit": ["li r2, 0xff02", "sw r1, 0(r2)", "halt"],
-  "defines": { "TTY": "0xFF00", "OUT": "0xFF01", "EXIT": "0xFF02", "SWITCHES": "0xFF03" },
+  "defines": {
+    "TTY": "0xFF00", "OUT": "0xFF01", "EXIT": "0xFF02", "SWITCHES": "0xFF03",
+    "TIMER_PERIOD": "0xFF04", "TIMER_COUNT": "0xFF05", "TIMER_CTRL": "0xFF06"
+  },
+  "interrupt": { "enter": [], "leave": [] },
   "ops": {
     "li": "li {d}, {imm}",
     "la": "la {d}, {label}",
@@ -84,7 +88,13 @@ export const LDS16_MAPPING_TEXT = `{
     "bnz": "bnz {a}, {label}",
     "call": "jal {label}",
     "enter": ["addi r7, r7, -1", "sw r6, 0(r7)"],
-    "ret": ["lw r6, 0(r7)", "addi r7, r7, 1", "jr r6"]
+    "ret": ["lw r6, 0(r7)", "addi r7, r7, 1", "jr r6"],
+    "iret": "eret",
+    "ei": "ei",
+    "di": "di",
+    "trap": "trap",
+    "mfc": "mfc {d}, c{imm}",
+    "mtc": "mtc c{imm}, {a}"
   }
 }
 `;
