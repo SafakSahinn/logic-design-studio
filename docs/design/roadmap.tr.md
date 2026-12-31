@@ -12,7 +12,7 @@ Her ana sürümün getirdikleri, sırada ne olduğu ve tasarım notlarının ner
 | 5 | Kapılardan grafik yongaları ve daha hızlı bir kapı düzeyi benzetimi | bitti (5.0.0) | [v5-gpu-2d.tr.md](v5-gpu-2d.tr.md), bu sayfa |
 | 6 | Verilog / VHDL'den otomatik olarak kapı devresi (örnek olarak SERV ve PicoRV32; yalnız masaüstü, web 5'te kalır) | bitti (6.0.0) | [v6-hdl-to-gates.tr.md](v6-hdl-to-gates.tr.md) |
 | 6.1 | Kendi işlemcinde işletim sistemi: kendi komut mimarisi yoluna (LDS-16) kesme, zamanlayıcı ve trap, C derleyicisine kesme işleyicileri ve C + assembly derlemesi, üzerinde iş birlikçi ve kesintili iki çok görevli çekirdek (kullanım kılavuzu, bölüm 12); RV32I'de Zephyr kapı düzeyinde, Linux OS makinesinde kalır | bitti (6.1.0) | [v6x-own-isa-os.tr.md](v6x-own-isa-os.tr.md) |
-| 6.2 | Ders modu | planlandı (6.2.0) | [lesson-mode.tr.md](lesson-mode.tr.md) (yalnız tasarım) |
+| 6.2 | Ders modu | tamamlandı (6.2.0): üç seride 21 ders, öğretmen ders dosyaları ve ilerleme dosyaları | [lesson-mode.tr.md](lesson-mode.tr.md), `src/lessons`, `npm run test:lessons` |
 
 ## 5. sürüm
 

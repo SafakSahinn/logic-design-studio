@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SafakSahinn/logic-design-studio/releases"><img src="https://img.shields.io/badge/version-6.1.0-2563EB" alt="Version 6.1.0"></a>
+  <a href="https://github.com/SafakSahinn/logic-design-studio/releases"><img src="https://img.shields.io/badge/version-6.2.0-2563EB" alt="Version 6.2.0"></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-1E40AF" alt="License: GPL-3.0-or-later"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Web-60A5FA" alt="Platform: Windows x64 and Web"></a>
   <a href="https://safaksahinn.github.io/logic-design-web/"><img src="https://img.shields.io/badge/web-live-2563EB" alt="Web version: live"></a>
@@ -27,6 +27,7 @@ from the editor's own parts, and on to a real FPGA board.
     * [The processor down to gates, and a 2D GPU](#the-processor-down-to-gates-and-a-2d-gpu)
     * [Verilog and VHDL turned into gates](#verilog-and-vhdl-turned-into-gates)
     * [Your own instruction set and a small OS on it](#your-own-instruction-set-and-a-small-os-on-it)
+  * [Lesson mode](#lesson-mode)
   * [More screenshots](#more-screenshots)
   * [Limits](#limits)
   * [Requirements](#requirements)
@@ -161,6 +162,8 @@ Project highlights:
   ([more below](#your-own-instruction-set-and-a-small-os-on-it)).
 * **OS machine:** an instruction-level RV32 machine part (profiles T and V) that runs bare programs, FreeRTOS and
   Zephyr samples and boots RV32 Linux to a shell, with a GDB stub.
+* **Lesson mode (new in 6.2):** 21 step-by-step lessons checked on your own circuit, from a half adder to your ALU
+  inside the RV32I processor, with hints, counterexamples and teacher tools ([more below](#lesson-mode)).
 * **Tools (Tools menu):** number base converter, memory hex editor, Telnet terminal.
 * **Interface in English and Turkish.**
 
@@ -309,6 +312,25 @@ instruction ROM and a 32K-word data RAM, drawn from standard parts. Version 6.x 
 The samples run on the circuit in lockstep with the instruction-level model (`npm run test:own-isa-circuit`), and the
 kernel tests check registers, PC and the interrupt enable at every switch. The project is saved with the circuit.
 
+## Lesson mode
+
+*Help → Lessons…* (and the *Lessons* button of the example gallery) opens step-by-step lessons in which you build the
+circuit yourself, in the normal editor. Each step is checked on **your** circuit, by what it does and, where the
+lesson is about how it is built, by what it is made of; where parts sit and what you call them does not matter.
+
+* **21 lessons in three series:** *From gates to RV32I* (12: half adder, full adder, 4-bit adder, adder-subtractor,
+  ALU slice, flags, latch to register, register file, shifter, the 32-bit ALU, your ALU inside the RV32I processor,
+  your own peripheral on the expansion bus), *Brick game* (6) and *UART from gates* (3). Each lesson ends with an IC
+  that a later one uses; a lesson you skipped is replaced by a reference IC.
+* **Checks:** truth tables (exhaustive or sampled), clocked sequences, programs run on your processor in lockstep with
+  the reference model, and serial 8N1 frames. A failure shows a counterexample: the truth-table row, the last clock
+  steps, the first instruction or register that differs, or the byte and bit of a serial frame, marked on the canvas.
+* **Hints** in levels on request, never the solution pasted in. The editor is never blocked.
+* **Progress** is kept between sessions and saved in the project file.
+* **For teachers:** turn a sheet into a `.ldslesson` file, import lessons others wrote, unlock all steps, and collect
+  students' `.ldsprogress` files into one table (CSV).
+* Lessons link to the user guide and to the sections of the book *Sıfırdan İşlemciye* (Turkish).
+
 ---
 
 ## More screenshots
@@ -372,7 +394,7 @@ What the program does not do, or does slowly. The speeds were measured on one ma
 
 ### Desktop (Windows)
 
-Download `Logic.Design.Studio-Kurulum-6.1.0.exe` from the
+Download `Logic.Design.Studio-Kurulum-6.2.0.exe` from the
 [Releases](https://github.com/SafakSahinn/logic-design-studio/releases) page and run the installer.
 The installer also ships a trimmed LLVM toolchain (clang + ld.lld, about 192 MB) for the C / C++ program window, so no separate compiler is needed. Earlier releases shipped a portable `.exe`; from 2.0.0 on there is only the installer.
 
@@ -421,6 +443,7 @@ npm run test:own-isa            # own-ISA assembler, C subset compiler, interrup
 npm run test:own-isa-circuit    # the LDS-16 sample programs on the LDS-16 circuit, in lockstep
 npm run test:own-isa-gui        # desktop build: the own-processor window and the preemptive kernel running (after npm run build)
 npm run test:linux-boot         # RV32 Linux boots to a shell on the OS machine (needs the images in build/linux)
+npm run test:lessons           # lesson mode: every lesson's solution passes, its starter and mutants fail, en + tr
 npm run test:preset-layout      # no two parts or labels of an example circuit overlap
 npm run test:gui-perf           # desktop build: the games keep 30 screen updates and frames a second (after npm run build)
 npm run bench           # simulation speed benchmark

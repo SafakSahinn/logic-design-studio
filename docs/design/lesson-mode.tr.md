@@ -2,8 +2,9 @@
 
 [English](lesson-mode.md)
 
-Bu belge, ayrıntılı İngilizce tasarımın (`lesson-mode.md`) kısa Türkçe özetidir. Durum: yalnız tasarım, 5.1 için
-planlandı (5.0'da yok). Henüz uygulama kodu yok; burada yalnız neyin, nasıl yapılacağı kararlaştırılıyor.
+Bu belge, ayrıntılı İngilizce tasarımın (`lesson-mode.md`) kısa Türkçe özetidir. Durum: 6.2.0'da uygulandı (11. bölümdeki
+1-6. fazlar), kod `src/lessons`'ta, testler `npm run test:lessons`. Bu belge işten önce neyin, nasıl yapılacağını
+kararlaştırdı; kodun ayrıldığı yerlerde (örneğin ek `program` ve `serial` denetimleri) başvuru kodun kendisidir.
 
 ## Ne istiyoruz?
 

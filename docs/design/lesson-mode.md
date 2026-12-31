@@ -2,9 +2,9 @@
 
 [Türkçe özet](lesson-mode.tr.md)
 
-Status: design only, planned for 5.1 (not in 5.0). No application code exists yet. This document fixes the data
-format, the checking model, the UI and the implementation plan of an in-app, step-by-step lesson mode, so the work
-can be split into tracks.
+Status: implemented in 6.2.0 (phases 1-6 of section 11), code in `src/lessons`, tests `npm run test:lessons`. This
+document fixed the data format, the checking model, the UI and the implementation plan before the work; where the
+code differs (for example the extra `program` and `serial` checks), the code and its comments are the reference.
 
 ## 1. Goals and audience
 

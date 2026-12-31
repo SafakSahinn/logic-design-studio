@@ -12,7 +12,7 @@ What each major version brought, what is planned next, and where the design note
 | 5 | Graphics chips from gates and a faster gate-level simulation | done (5.0.0) | [v5-gpu-2d.md](v5-gpu-2d.md), this page |
 | 6 | Verilog / VHDL turned into gate circuits automatically (SERV and PicoRV32 as samples; desktop only, the web stays at 5) | done (6.0.0) | [v6-hdl-to-gates.md](v6-hdl-to-gates.md) |
 | 6.1 | An OS on your own CPU: interrupts, a timer and traps for the own-ISA path (LDS-16), interrupt handlers and C + assembly builds in its C compiler, a cooperative and a preemptive multitasking kernel on it (user guide chapter 12); RV32I keeps Zephyr at gate level and Linux on the OS machine | done (6.1.0) | [v6x-own-isa-os.md](v6x-own-isa-os.md) |
-| 6.2 | Lesson mode | planned (6.2.0) | [lesson-mode.md](lesson-mode.md) (design only) |
+| 6.2 | Lesson mode | done (6.2.0): 21 lessons in three series, teacher lesson files and progress files | [lesson-mode.md](lesson-mode.md), `src/lessons`, `npm run test:lessons` |
 
 ## Version 5
 

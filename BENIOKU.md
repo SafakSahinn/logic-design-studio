@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SafakSahinn/logic-design-studio/releases"><img src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-6.1.0-2563EB" alt="Sürüm 6.1.0"></a>
+  <a href="https://github.com/SafakSahinn/logic-design-studio/releases"><img src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-6.2.0-2563EB" alt="Sürüm 6.2.0"></a>
   <a href="#lisans"><img src="https://img.shields.io/badge/lisans-GPL--3.0--or--later-1E40AF" alt="Lisans: GPL-3.0-or-later"></a>
   <a href="#gereksinimler"><img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Web-60A5FA" alt="Platform: Windows x64 ve Web"></a>
   <a href="https://safaksahinn.github.io/logic-design-web/"><img src="https://img.shields.io/badge/web-yay%C4%B1nda-2563EB" alt="Web sürümü yayında"></a>
@@ -27,6 +27,7 @@ sistemlerine, oradan da gerçek bir FPGA kartına uzanan bir sayısal mantık ta
     * [Kapılara kadar işlemci ve bir 2B GPU](#kapılara-kadar-işlemci-ve-bir-2b-gpu)
     * [Verilog ve VHDL'den kapılara](#verilog-ve-vhdlden-kapılara)
     * [Kendi komut setin ve üstünde küçük bir işletim sistemi](#kendi-komut-setin-ve-üstünde-küçük-bir-işletim-sistemi)
+  * [Ders modu](#ders-modu)
   * [Diğer ekran görüntüleri](#diğer-ekran-görüntüleri)
   * [Sınırlar](#sınırlar)
   * [Gereksinimler](#gereksinimler)
@@ -164,6 +165,8 @@ benzetimini yapmak ve aynı tasarımı gerçek bir FPGA kartına aktarmak için 
   ([ayrıntılar aşağıda](#kendi-komut-setin-ve-üstünde-küçük-bir-işletim-sistemi)).
 * **İşletim sistemi makinesi:** çıplak programları, FreeRTOS ve Zephyr örneklerini çalıştıran, RV32 Linux'u kabuğa
   kadar açan, GDB sunuculu, komut düzeyinde bir RV32 makine parçası (T ve V profilleri).
+* **Ders modu (6.2'de yeni):** senin devrende denetlenen 21 adım adım ders; yarım toplayıcıdan RV32I işlemcisinin
+  içindeki kendi ALU'na kadar, ipuçları, karşı örnekler ve öğretmen araçlarıyla ([aşağıda](#ders-modu)).
 * **Araçlar (Araçlar menüsü):** sayı tabanı dönüştürücü, bellek hex düzenleyici, Telnet terminali.
 * **Türkçe ve İngilizce arayüz.**
 
@@ -319,6 +322,25 @@ ve 32K sözcüklük veri RAM'i olan, tek çevrimli 16 bitlik bir işlemci. 6.x s
 Örnekler devrede komut düzeyindeki modelle eş adımlı çalışır (`npm run test:own-isa-circuit`); çekirdek testleri her
 geçişte yazmaçları, PC'yi ve kesme iznini denetler. Proje devreyle birlikte kaydedilir.
 
+## Ders modu
+
+*Yardım → Dersler…* (ve örnek galerisindeki *Dersler* düğmesi) devreyi her zamanki düzenleyicide kendin kurduğun adım
+adım dersleri açar. Her adım **senin** devrende denetlenir: ne yaptığına göre, ders yapıyla ilgiliyse neden
+yapıldığına göre de; parçaların yeri ve adları önemli değildir.
+
+* **Üç seride 21 ders:** *Kapılardan RV32I'ya* (12: yarım toplayıcı, tam toplayıcı, 4 bitlik toplayıcı,
+  toplayıcı-çıkarıcı, ALU dilimi, bayraklar, mandaldan yazmaca, yazmaç dosyası, kaydırıcı, 32 bitlik ALU, ALU'nun
+  RV32I işlemcisinde, genişleme yolunda kendi çevre birimin), *Tuğla oyunu* (6) ve *Kapılardan UART* (3). Her ders,
+  sonrakinin kullandığı bir entegreyle biter; atladığın dersin yerine referans entegre gelir.
+* **Denetimler:** doğruluk tabloları (tam ya da örneklemeli), saatli diziler, işlemcinde referans modelle adım adım
+  çalışan programlar ve 8N1 seri çerçeveler. Hata olunca bir karşı örnek görürsün: doğruluk tablosu satırı, son saat
+  adımları, farklılaşan ilk komut ya da yazmaç, ya da seri çerçevenin baytı ve biti; tuvalde de işaretlenir.
+* **İpuçları** istenince kademe kademe gelir, çözüm asla devreye yapıştırılmaz. Düzenleyici hiç kilitlenmez.
+* **İlerleme** oturumlar arasında saklanır ve proje dosyasına kaydedilir.
+* **Öğretmenler için:** bir sayfadan `.ldslesson` ders dosyası üret, başkalarının yazdığı dersleri içe aktar, bütün
+  adımları aç ve öğrencilerin `.ldsprogress` dosyalarını tek bir tabloda topla (CSV).
+* Dersler kullanım kılavuzuna ve *Sıfırdan İşlemciye* kitabının ilgili bölümlerine bağlanır.
+
 ---
 
 ## Diğer ekran görüntüleri
@@ -382,7 +404,7 @@ Programın yapmadıkları ya da yavaş yaptıkları. Hızlar tek bir bilgisayard
 ### Masaüstü (Windows)
 
 [Releases](https://github.com/SafakSahinn/logic-design-studio/releases) sayfasından
-`Logic.Design.Studio-Kurulum-6.1.0.exe` dosyasını indirip kurulumu çalıştır.
+`Logic.Design.Studio-Kurulum-6.2.0.exe` dosyasını indirip kurulumu çalıştır.
 Kurulum dosyası C / C++ program penceresi için kırpılmış bir LLVM araç zinciri de (clang + ld.lld, yaklaşık 192 MB) getirir; ayrıca derleyici kurmak gerekmez. Önceki sürümler taşınabilir bir `.exe` ile geliyordu; 2.0.0 ile birlikte yalnız kurulum dosyası var.
 
 ### Web sürümü
@@ -430,6 +452,7 @@ npm run test:own-isa            # kendi komut seti assembler'ı, C alt küme der
 npm run test:own-isa-circuit    # LDS-16 örnek programları LDS-16 devresinde, eş adımlı
 npm run test:own-isa-gui        # masaüstü derlemesi: kendi işlemci penceresi ve çalışan kesintili çekirdek (npm run build sonrası)
 npm run test:linux-boot         # RV32 Linux işletim sistemi makinesinde kabuğa kadar açılır (build/linux görüntüleri gerekir)
+npm run test:lessons           # ders modu: her dersin çözümü geçer, başlangıcı ve mutantları kalır, en + tr
 npm run test:preset-layout      # hazır devrelerde hiçbir parça ya da etiket üst üste binmez
 npm run test:gui-perf           # masaüstü derlemesi: oyunlar saniyede 30 ekran güncellemesi ve kare tutar (npm run build sonrası)
 npm run bench           # benzetim hızı ölçümü
