@@ -13,6 +13,7 @@ export { OWN_ISA_NAMESPACE } from './ns';
 export * from './model';
 export { assembleOwn, type OwnAsmResult, type OwnDiagnostic, type OwnListingRow } from './asm';
 export { buildOwnIsa, compileIsaText, type OwnBuildResult, type PlacedDiagnostic, type OwnDiagnosticPlace } from './build';
+export { OWN_ISA_SAMPLES, loadedOwnIsaSample, ownIsaIsUserWork, ownIsaSample, ownIsaSampleProject, type OwnIsaSample, type OwnIsaSampleId } from './samples';
 export { planOwnLoad, withOwnLoad, isOwnReset, ownLoad, type OwnLoadPlan, type OwnLoadProblem, type OwnLoadOutcome } from './load';
 
 /** The i18n key and values of a project problem: t(key, params) in the ownIsa namespace */

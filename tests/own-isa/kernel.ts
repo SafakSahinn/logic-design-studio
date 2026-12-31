@@ -14,11 +14,16 @@
 //      and its progress within a few percent of the others: preemption works), sleep latency exact bounds, the
 //      idle task, task slots (a fifth task_create fails, a finished slot is reused), a stack overflow and an
 //      illegal instruction stopping the machine with the kernel's exit code,
-//   5. mutants of the context switch and of the OUT lock are caught by the same checks.
+//   5. mutants of the context switch and of the OUT lock are caught by the same checks,
+//   6. the window's samples (src/ownIsa/samples.ts): each builds, is recognised after loading, is not the user's own
+//      work, a changed text is; names and descriptions in both locales.
 // usage (by run.mjs): node kernel.js
 import type { OwnAsmResult } from '../../src/ownIsa/asm';
 import { buildOwnIsa } from '../../src/ownIsa/build';
-import { sampleOwnIsaProject } from '../../src/ownIsa/model';
+import { ownIsaReducer, sampleOwnIsaProject } from '../../src/ownIsa/model';
+import { OWN_ISA_SAMPLES, loadedOwnIsaSample, ownIsaIsUserWork, ownIsaSample, ownIsaSampleProject } from '../../src/ownIsa/samples';
+import en from '../../src/ownIsa/locales/en.json';
+import tr from '../../src/ownIsa/locales/tr.json';
 import { Lds16Cpu } from '../../src/ownIsa/sample/cpu';
 import {
   LDS16_COOP_ASM_TEXT,
@@ -551,7 +556,7 @@ int main(void) {
     const s = runCoop(m, 30_000_000);
     const what = `cooperative kernel, period ${period}`;
     check(m.cpu.halted && s.problems.length === 0 && m.cpu.exit === m.word('switches'), `${what}: ${m.cpu.halted ? s.problems.join('; ') : 'did not finish'} exit ${m.cpu.exit}`);
-    eq3(m.words('work', 3), [2000, 2000, 2000], `${what}: every worker finished`);
+    same(m.words('work', 3), [2000, 2000, 2000], `${what}: every worker finished`);
     const slept = m.words('slept', 30);
     const asked = m.words('asked', 30);
     // never early; late by at most a round of the three workers' turns (each a yield and a few instructions)
@@ -560,7 +565,7 @@ int main(void) {
     check(s.cycles[IDLE] > 0, `${what}: the idle task ran after the workers finished`);
   }
 }
-function eq3(got: number[], want: number[], what: string) {
+function same(got: unknown, want: unknown, what: string) {
   check(JSON.stringify(got) === JSON.stringify(want), `${what}: ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
 }
 
@@ -596,8 +601,8 @@ int main(void) {
   const m = new Machine(b, { tick_period: 600 });
   const s = runPreempt(m, 5_000_000);
   check(m.cpu.halted && m.cpu.exit === 0x77 && s.problems.length === 0, `task slots: halted ${m.cpu.halted} exit ${m.cpu.exit} ${s.problems.join('; ')}`);
-  eq3(m.words('ids', 6).map(signed16), [0, 1, 2, 3, -1, 0], 'task slots: ids');
-  eq3(m.words('done', 5), [1, 2, 1, 1, 1], 'task slots: every task ran to its end');
+  same(m.words('ids', 6).map(signed16), [0, 1, 2, 3, -1, 0], 'task slots: ids');
+  same(m.words('done', 5), [1, 2, 1, 1, 1], 'task slots: every task ran to its end');
   check(m.word('live') === 0 && m.words('task_state', 4).every((x) => x === FREE), 'task slots: all free at the end');
   check(s.cycles[IDLE] > 0, 'task slots: idle ran');
 }
@@ -706,6 +711,31 @@ for (const [what, run] of MUTANTS) {
   if (verbose) console.log(`  mutant "${what}": ${p[0] ?? 'not caught'}`);
 }
 console.log(`mutants: ${caught} of ${MUTANTS.length} caught`);
+
+// ---------- 6. the window's samples
+{
+  same(OWN_ISA_SAMPLES.map((x) => x.id), ['lds16', 'timer', 'coopKernel', 'preemptKernel'], 'the samples');
+  for (const sample of OWN_ISA_SAMPLES) {
+    const p = ownIsaSampleProject(sample);
+    const b = buildOwnIsa(p);
+    check(b.ok && b.source === sample.source, `sample ${sample.id} builds as ${sample.source}: ${JSON.stringify(b.diagnostics.slice(0, 2))}`);
+    check(loadedOwnIsaSample(p)?.id === sample.id && !ownIsaIsUserWork(p) && ownIsaSample(sample.id) === sample, `sample ${sample.id} is recognised`);
+    check(loadedOwnIsaSample({ ...p, tab: 'isa', codeLabel: 'ROM' })?.id === sample.id, `sample ${sample.id}: the tab and the targets do not count`);
+    const edited = ownIsaReducer(p, { type: 'edit', tab: sample.tab, text: p[sample.tab] + '\n' });
+    check(loadedOwnIsaSample(edited) === undefined && ownIsaIsUserWork(edited), `sample ${sample.id} edited is the user's work`);
+    for (const [lang, l] of [['en', en], ['tr', tr]] as const) {
+      const names = (l as unknown as { samples: Record<string, { name?: string; description?: string }> }).samples[sample.id];
+      check(!!names?.name && !!names.description, `sample ${sample.id}: name and description in ${lang}`);
+    }
+  }
+  // another source on a sample's texts is no sample, but not the user's own work either
+  const other = { ...ownIsaSampleProject(OWN_ISA_SAMPLES[2]), source: 'c' as const };
+  check(loadedOwnIsaSample(other) === undefined && !ownIsaIsUserWork(other), 'a sample with another source');
+  check(loadedOwnIsaSample(sampleOwnIsaProject())?.id === 'lds16', 'the default project is the LDS-16 sample');
+  check(ownIsaSample('nosuch') === undefined, 'an unknown sample');
+  const keys = (o: unknown, at = ''): string[] => (o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => keys(v, `${at}${k}.`)) : [at]);
+  same(keys(en.samples).length, keys(tr.samples).length, 'samples: the same keys in en and tr');
+}
 
 console.log(`kernel: ${failures ? `${failures} FAILURE(S)` : 'ok'}, ${checks} checks in ${((Date.now() - started) / 1000).toFixed(1)} s`);
 process.exitCode = failures ? 1 : 0;

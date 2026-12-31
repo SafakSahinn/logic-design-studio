@@ -22,11 +22,29 @@
     "cAsmTitle": "The C program and, after its generated code, the assembly tab: they share labels (a C name is _name in the assembly)",
     "title": "Which program Build and Load use"
   },
-  "sample": {
-    "load": "Load sample",
-    "title": "Replace all four texts and the targets with the LDS-16 sample (place the LDS-16 processor from the processor category)",
-    "confirm": "Click again to replace",
-    "done": "The LDS-16 sample is loaded"
+  "samples": {
+    "pick": "Samples…",
+    "title": "Replace the texts, the program choice and the targets with an LDS-16 sample (place the LDS-16 processor from the processor category)",
+    "confirm": "Replace your texts with the sample \"{{name}}\"? Your changes to them are lost.",
+    "replace": "Replace",
+    "cancel": "Cancel",
+    "loaded": "Loaded the sample \"{{name}}\": build it and load it into the circuit",
+    "lds16": {
+      "name": "LDS-16: C and assembly",
+      "description": "Fibonacci numbers and primes in C; the assembly tab prints a greeting and counts on OUT"
+    },
+    "timer": {
+      "name": "Timer interrupt (assembly)",
+      "description": "A timer interrupt counts seconds on OUT while the main program keeps working"
+    },
+    "coopKernel": {
+      "name": "Kernel 1: cooperative",
+      "description": "Three tasks take turns by calling yield() and sleep(): the kernel in C, the context switch in the assembly tab"
+    },
+    "preemptKernel": {
+      "name": "Kernel 2: preemptive",
+      "description": "The timer interrupt switches three tasks, also one that never yields: A counts on OUT's low digits, B blinks the high digits, C prints on the TTY"
+    }
   },
   "targets": {
     "code": "Code memory",
