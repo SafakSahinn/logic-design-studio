@@ -185,4 +185,99 @@ int main(void) {
     return *out == 0x1234 ? 7 : 9;
 }
 `,
+  // Leaf functions (no calls) keep their most used locals and parameters in registers (codegen.ts registerPlan):
+  // in-place steps, x++ as a value, a narrow char, pointers, parameters written to, an address-taken local, deep
+  // expressions that spill with the two temps left, loops tested at the bottom, constant loop conditions
+  'regvars.c': `${PRINT}
+int arr[6];
+int steps(int n) {
+    int i, j = 0, k, total = 0;
+    for (i = 0; i < n; i++) { k = i++; total = total + k + i; j += 2; }
+    while (0) total = total + 1000;
+    for (; 0;) total = total + 2000;
+    do { total = total - 1; } while (0);
+    k = --j;
+    total = total + k + j-- + j;
+    return total;
+}
+int chars(void) {
+    char c = 250;
+    int old, sum = 0;
+    old = c++;
+    sum = sum + old + old + c;
+    c += 10;
+    sum = sum + c;
+    old = c--;
+    return sum + old + c;
+}
+int pointers(int n) {
+    int *p = arr, *q;
+    int sum = 0, z;
+    int *zp = &z;
+    while (p != arr + 6) { *p = n; n = n + 3; p++; }
+    p = arr;
+    p = p + 2;
+    p = p - 1;
+    q = p + 3;
+    while (q != p) { sum += *q; *q = sum; q--; }
+    *zp = sum;
+    return z + *p + arr[5] - (q - arr);
+}
+int params(int a, int b) {
+    int m;
+    while (a > 0) { b = b + a; a = a - 3; }
+    m = a > b ? a : b;
+    a = -a;
+    b = ~b;
+    return m + a + b + !a + !(b + 1);
+}
+int compares(int x, int y) {
+    int r = 0;
+    r = r + (x == 3); r = r + r;
+    r = r + (x != -5); r = r + r;
+    r = r + (x < y); r = r + r;
+    r = r + (x >= y); r = r + r;
+    r = r + (y <= x); r = r + r;
+    r = r + (y > 7); r = r + r;
+    if (x == 3 && y != 4) r = r + 1;
+    if (x == y || y == -1) r = r + 100;
+    return r;
+}
+int deep(int a, int b, int c, int d, int e, int f) {
+    int t, u, v;
+    t = (a + b) - (c - (d + (e - f)));
+    u = ((a - b) + (c + d)) - ((e + f) - (a - (b + c)));
+    v = t;
+    v += u;
+    v -= 3;
+    v &= 0x7FF;
+    v |= a;
+    v ^= 5;
+    v <<= 1;
+    return t + u + v;
+}
+int nested(int n) {
+    int i, j, s = 0, w = 1;
+    for (i = 0; i < n; i++)
+        for (j = i; j < n; j++) { s = s + j - i; w = w + 1; }
+    return s + w;
+}
+int main(void) {
+    int i;
+    print_int(steps(9)); putc(' ');
+    print_int(chars()); putc(' ');
+    print_int(pointers(4)); putc(' ');
+    for (i = 0; i < 6; i++) { print_int(arr[i]); putc(','); }
+    print_int(params(10, 2)); putc(' ');
+    print_int(params(-4, 6)); putc(' ');
+    print_int(compares(3, 9)); putc(' ');
+    print_int(compares(9, 3)); putc(' ');
+    print_int(compares(3, -1)); putc(' ');
+    print_int(deep(1, 2, 3, 4, 5, 6)); putc(' ');
+    print_int(deep(-7, 30, 11, -2, 9, 100)); putc(' ');
+    print_int(nested(7));
+    putc('\\n');
+    return steps(4) + chars();
+}
+`,
 };

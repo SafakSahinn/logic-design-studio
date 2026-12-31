@@ -4,6 +4,14 @@
 // it is used. Before a call and before a branch inside an expression every held value is spilled, so both sides of
 // a branch meet with the same registers.
 //
+// Register variables (6.x): a function that calls nothing (a leaf: no function, no runtime routine) keeps its most
+// used scalar locals and parameters whose address is never taken in the last temps, leaving the expressions two
+// (registerPlan: a counting pass first). Their values are read where they are (an alias handle); an operation that
+// writes its first operand writes a new temp instead, x++ / x += k / x = y + k write the register itself. Since
+// temps are the caller's to save anyway (and an interrupt handler saves them all), calls see no difference.
+// Constants: x + k, x - k, x == k, x != k take one addi (no temp for k). Loops test at the bottom when the mapping
+// has bnz (one jump a turn fewer). A slot stored and loaded again right away is read from the register.
+//
 // The frame (stack grows down, S = int size in units):
 //   fp + S * (1 + returnSlots + i)   argument i (the caller pushes them right to left)
 //   fp + S .. fp + S * returnSlots    what "call" + "enter" saved (the return address)
@@ -37,6 +45,11 @@ interface Handle {
   reg: number;
   slot: number;
   age: number;
+  /**
+   * A register variable's value, read where it is (reg and slot -1): an operation may read this register but never
+   * write it; use() copies it into a temp first (materialize), read() and binop() take it as it is
+   */
+  alias?: string;
 }
 
 /** A value with its C type */
@@ -45,13 +58,30 @@ interface Val {
   t: CType;
 }
 
+/** A local or parameter: the key of its use counts (its declaration) */
+type VarKey = object;
+
 /** Where an object is */
 type LValue =
-  | { kind: 'frame'; off: number; t: CType }
+  | { kind: 'frame'; off: number; t: CType; key?: VarKey }
+  | { kind: 'reg'; reg: string; t: CType }
   | { kind: 'global'; label: string; t: CType }
   | { kind: 'ptr'; h: Handle; t: CType };
 
-type Binding = { kind: 'frame'; off: number; t: CType } | { kind: 'global'; label: string; t: CType };
+type Binding =
+  | { kind: 'frame'; off: number; t: CType; key?: VarKey }
+  | { kind: 'reg'; reg: string; t: CType }
+  | { kind: 'global'; label: string; t: CType };
+
+/** What the counting pass of a function saw (see function()) */
+interface Census {
+  /** Uses of each scalar local and parameter, weighted by loop depth */
+  uses: Map<VarKey, number>;
+  /** Locals whose address is taken: they stay in the frame */
+  addressed: Set<VarKey>;
+  /** No call: no function, no runtime routine (the callee would change every temp) */
+  leaf: boolean;
+}
 
 export interface FunctionInfo {
   decl: FuncDecl;
@@ -99,6 +129,18 @@ export class CodeGen {
   private retLabel = '';
   private retType: CType = INT;
   private lastLine = -1;
+  /** The temps expressions may use: the mapping's, less the registers of register variables */
+  private exprTemps: string[];
+  /** The register variables of the function being generated: declaration -> register */
+  private regVars = new Map<VarKey, string>();
+  /** Set during the counting pass */
+  private census: Census | null = null;
+  /** Loop nesting at the code being generated (weights the census) */
+  private depth = 0;
+  /** Instructions and labels emitted (not line comments): tells whether anything came between two of them */
+  private emitted = 0;
+  /** The last store of a register into a frame slot, while nothing else has been emitted since */
+  private frameStore: { off: number; reg: string; at: number } | null = null;
 
   constructor(mapping: CMapping, target: Target, source: string, externals: ReadonlySet<string> = new Set()) {
     this.m = mapping;
@@ -107,6 +149,7 @@ export class CodeGen {
     this.S = target.intBits / target.unitBits;
     this.bits = target.intBits;
     this.sourceLines = source.split('\n');
+    this.exprTemps = mapping.registers.temps;
   }
 
   /** Line comments from now on quote this source (the runtime's) */
@@ -122,10 +165,12 @@ export class CodeGen {
 
   private emit(...lines: string[]) {
     for (const l of lines) this.body.push(l.endsWith(':') ? l : `    ${l}`);
+    this.emitted += lines.length;
   }
 
   private label(l: string) {
     this.body.push(`${l}:`);
+    this.emitted++;
   }
 
   newLabel(): string {
@@ -240,7 +285,7 @@ export class CodeGen {
   // ---------- registers
 
   private get temps() {
-    return this.m.registers.temps;
+    return this.exprTemps;
   }
 
   private slot(): number {
@@ -281,20 +326,78 @@ export class CodeGen {
     return h;
   }
 
-  /** The registers of the handles, reloading spilled ones */
+  /**
+   * The registers of the handles, reloading spilled ones and copying register variables' values into temps: the
+   * caller may write them
+   */
   private use(...hs: Handle[]): string[] {
+    return this.regsOf(hs, false);
+  }
+
+  /** The registers of the handles for reading only: a register variable's value is read where it is */
+  private read(...hs: Handle[]): string[] {
+    return this.regsOf(hs, true);
+  }
+
+  private regsOf(hs: Handle[], readOnly: boolean): string[] {
     for (const h of hs) this.pinned.add(h);
     for (const h of hs) {
-      if (h.reg >= 0) continue;
+      if (h.reg >= 0 || (readOnly && h.alias)) continue;
       const r = this.freeReg();
-      this.memOp('load', this.temps[r], this.m.registers.fp, this.slotOff[h.slot], { line: 0, col: 0 });
-      this.freeSlots.push(h.slot);
-      h.slot = -1;
+      if (h.alias) {
+        this.mov(this.temps[r], h.alias);
+        h.alias = undefined;
+      } else {
+        this.memOp('load', this.temps[r], this.m.registers.fp, this.slotOff[h.slot], { line: 0, col: 0 });
+        this.freeSlots.push(h.slot);
+        h.slot = -1;
+      }
       h.reg = r;
       this.regs[r] = h;
     }
     for (const h of hs) this.pinned.delete(h);
-    return hs.map((h) => this.temps[h.reg]);
+    return hs.map((h) => (h.alias ?? this.temps[h.reg]));
+  }
+
+  /** A held value that is register variable `reg` as it is now (an alias: no instruction) */
+  private aliasOf(reg: string): Handle {
+    const h: Handle = { reg: -1, slot: -1, age: ++this.age, alias: reg };
+    this.held.push(h);
+    return h;
+  }
+
+  /**
+   * a = a op b (b is freed; the result is a's handle), or into a new temp when a is a register variable's value,
+   * which is read, not written; b is read where it is
+   */
+  private binop(name: OpName, a: Handle, b: Handle): Handle {
+    if (a.alias) {
+      const n = this.alloc();
+      const [d, r] = this.read(n, b);
+      this.op(name, { d, a: a.alias, b: r });
+      this.free(a);
+      this.free(b);
+      return n;
+    }
+    // (a is no alias: read() gives its own temp, reloaded when it was spilled)
+    const [d, r] = this.read(a, b);
+    this.op(name, { d, a: d, b: r });
+    this.free(b);
+    return a;
+  }
+
+  /** a + imm, into a's register or (a register variable's value) a new temp */
+  private addImm(a: Handle, imm: number): Handle {
+    if (a.alias) {
+      const n = this.alloc();
+      const [d] = this.use(n);
+      this.addi(d, a.alias, imm);
+      this.free(a);
+      return n;
+    }
+    const [d] = this.use(a);
+    this.addi(d, d, imm);
+    return a;
   }
 
   private free(h: Handle) {
@@ -321,7 +424,10 @@ export class CodeGen {
   private lookup(name: string, at: Pos): Binding {
     for (let i = this.scopes.length - 1; i >= 0; i--) {
       const b = this.scopes[i].get(name);
-      if (b) return b;
+      if (b) {
+        if (this.census && b.kind === 'frame' && b.key) this.census.uses.set(b.key, (this.census.uses.get(b.key) ?? 0) + 8 ** Math.min(this.depth, 4));
+        return b;
+      }
     }
     const g = this.globals.get(name);
     if (g) return g;
@@ -332,9 +438,15 @@ export class CodeGen {
   private declareLocal(d: VarDecl) {
     const scope = this.scopes[this.scopes.length - 1];
     if (scope.has(d.name)) throw new CError('redeclared', d, { name: d.name });
+    const reg = this.regVars.get(d);
+    if (reg) {
+      const b: Binding = { kind: 'reg', reg, t: d.t };
+      scope.set(d.name, b);
+      return b;
+    }
     const size = Math.ceil(sizeOf(d.t, this.target) / this.S) * this.S;
     this.frame += size;
-    const b: Binding = { kind: 'frame', off: -this.frame, t: d.t };
+    const b: Binding = { kind: 'frame', off: -this.frame, t: d.t, ...(isScalar(d.t) ? { key: d } : {}) };
     scope.set(d.name, b);
     return b;
   }
@@ -534,6 +646,9 @@ export class CodeGen {
     const to = lv.t.k === 'array' ? lv.t.of : lv.t;
     const t: CType = { k: 'ptr', to };
     if (lv.kind === 'ptr') return { h: lv.h, t };
+    // (the census keeps a local whose address is taken out of the registers)
+    if (lv.kind === 'reg') throw new Error('codegen: address of a register variable');
+    if (this.census && lv.kind === 'frame' && lv.key) this.census.addressed.add(lv.key);
     const h = this.alloc();
     const d = this.temps[h.reg];
     if (lv.kind === 'frame') this.addi(d, this.m.registers.fp, lv.off);
@@ -544,13 +659,27 @@ export class CodeGen {
   private loadLv(lv: LValue, at: Pos): Val {
     const t = lv.t.k === 'char' ? promote(CHAR, this.target) : lv.t;
     if (lv.kind === 'ptr') {
+      if (lv.h.alias) {
+        // through a pointer in a register variable: loaded into a new temp
+        const h = this.alloc();
+        const [d] = this.use(h);
+        this.load(d, lv.h.alias, 0, lv.t, at);
+        this.free(lv.h);
+        return { h, t };
+      }
       const [a] = this.use(lv.h);
       this.load(a, a, 0, lv.t, at);
       return { h: lv.h, t };
     }
+    if (lv.kind === 'reg') return { h: this.aliasOf(lv.reg), t };
+    // a slot stored just before (x = ...; then x): its value is still in the register it was stored from (a spill
+    // in alloc() only stores, so that register keeps it)
+    const fs = this.frameStore;
+    const forward = lv.kind === 'frame' && fs && fs.at === this.emitted && fs.off === lv.off && !this.narrow(lv.t);
     const h = this.alloc();
     const d = this.temps[h.reg];
-    if (lv.kind === 'frame') this.load(d, this.m.registers.fp, lv.off, lv.t, at);
+    if (forward) this.mov(d, fs.reg);
+    else if (lv.kind === 'frame') this.load(d, this.m.registers.fp, lv.off, lv.t, at);
     else {
       this.la(d, lv.label);
       this.load(d, d, 0, lv.t, at);
@@ -562,18 +691,25 @@ export class CodeGen {
   private storeLv(lv: LValue, v: Val, at: Pos) {
     if (lv.t.k === 'array' || lv.t.k === 'func' || lv.t.k === 'void') throw new CError('notAssignable', at);
     if (lv.kind === 'ptr') {
-      const [a, r] = this.use(lv.h, v.h);
+      const [a, r] = this.read(lv.h, v.h);
       this.store(r, a, 0, lv.t, at);
       this.free(lv.h);
       return;
     }
     if (lv.kind === 'frame') {
-      const [r] = this.use(v.h);
+      const [r] = this.read(v.h);
       this.store(r, this.m.registers.fp, lv.off, lv.t, at);
+      this.frameStore = { off: lv.off, reg: r, at: this.emitted };
+      return;
+    }
+    if (lv.kind === 'reg') {
+      // v was converted to the variable's type (a narrow char is cut): the register holds it as it is
+      const [r] = this.read(v.h);
+      this.mov(lv.reg, r);
       return;
     }
     const a = this.alloc();
-    const [ar, r] = this.use(a, v.h);
+    const [ar, r] = this.read(a, v.h);
     this.la(ar, lv.label);
     this.store(r, ar, 0, lv.t, at);
     this.free(a);
@@ -621,25 +757,17 @@ export class CodeGen {
   private pointerAdd(a: Val, b: Val, op: '+' | '-', at: Pos): Val {
     if (isPtr(a.t) && isInt(b.t)) {
       this.scale(b.h, this.elemSize(a.t, at));
-      const [d, r] = this.use(a.h, b.h);
-      this.op(op === '+' ? 'add' : 'sub', { d, a: d, b: r });
-      this.free(b.h);
-      return { h: a.h, t: a.t };
+      return { h: this.binop(op === '+' ? 'add' : 'sub', a.h, b.h), t: a.t };
     }
     if (op === '+' && isInt(a.t) && isPtr(b.t)) return this.pointerAdd(b, a, '+', at);
     if (op === '-' && isPtr(a.t) && isPtr(b.t)) {
       const size = this.elemSize(a.t, at);
-      const [d, r] = this.use(a.h, b.h);
-      this.op('sub', { d, a: d, b: r });
-      this.free(b.h);
-      if (size > 1) return { h: this.shiftConst(a.h, Math.log2(size), 'sra', at), t: INT };
-      return { h: a.h, t: INT };
+      const h = this.binop('sub', a.h, b.h);
+      if (size > 1) return { h: this.shiftConst(h, Math.log2(size), 'sra', at), t: INT };
+      return { h, t: INT };
     }
     if (!isInt(a.t) || !isInt(b.t)) throw new CError('badOperands', at, { op, a: typeName(a.t), b: typeName(b.t) });
-    const [d, r] = this.use(a.h, b.h);
-    this.op(op === '+' ? 'add' : 'sub', { d, a: d, b: r });
-    this.free(b.h);
-    return { h: a.h, t: arithType(a.t, b.t, this.target) };
+    return { h: this.binop(op === '+' ? 'add' : 'sub', a.h, b.h), t: arithType(a.t, b.t, this.target) };
   }
 
   private elemSize(t: CType, at: Pos): number {
@@ -650,6 +778,7 @@ export class CodeGen {
 
   /** h *= n for a power of two n, by doubling */
   private scale(h: Handle, n: number) {
+    if (n <= 1) return;
     const [d] = this.use(h);
     for (let k = n; k > 1; k /= 2) this.op('add', { d, a: d, b: d });
   }
@@ -669,12 +798,7 @@ export class CodeGen {
 
   /** d = a op b for an operation that may come from the runtime */
   private arith(op: 'and' | 'or' | 'xor' | 'shl' | 'shr' | 'sra' | 'mul' | 'div' | 'divu' | 'rem' | 'remu', a: Handle, b: Handle, at: Pos): Handle {
-    if (this.has(op)) {
-      const [d, r] = this.use(a, b);
-      this.op(op, { d, a: d, b: r });
-      this.free(b);
-      return a;
-    }
+    if (this.has(op)) return this.binop(op, a, b);
     return this.runtime(op, [a, b], at);
   }
 
@@ -688,11 +812,13 @@ export class CodeGen {
 
   /** Pushes the argument handles (right to left), calls, pops; the result is a new handle */
   private callWith(label: string, args: Handle[]): Handle {
+    if (this.census) this.census.leaf = false;
+    else if (this.regVars.size) throw new Error('codegen: a call in a function with register variables');
     // values that are not arguments go to their slots: the callee uses every temp
     for (const h of this.held) if (h.reg >= 0 && !args.includes(h)) this.spill(h);
     const sp = this.m.registers.sp;
     for (let i = args.length - 1; i >= 0; i--) {
-      const [r] = this.use(args[i]);
+      const [r] = this.read(args[i]);
       this.addi(sp, sp, -this.S);
       this.store(r, sp, 0, INT, { line: 0, col: 0 });
       this.free(args[i]);
@@ -740,7 +866,7 @@ export class CodeGen {
       return { v: { h, t: UINT } };
     }
     const v = this.convertForAssign(this.value(e.args[1]), UINT, e.args[1]);
-    const [a] = this.use(v.h);
+    const [a] = this.read(v.h);
     this.op('mtc', { imm: n.v, a });
     this.free(v.h);
     return { v: null };
@@ -782,31 +908,33 @@ export class CodeGen {
   private compare(op: string, a: Val, b: Val): Handle {
     const common = isPtr(a.t) || isPtr(b.t) ? UINT : arithType(a.t, b.t, this.target);
     const unsigned = common.k === 'int' && common.unsigned;
-    const [x, y] = this.use(a.h, b.h);
+    const want: OpName = unsigned ? 'sltu' : 'slt';
+    /** p < q into one of their handles (the other is freed) */
+    const lt = (p: Handle, q: Handle): Handle => {
+      if (this.has(want)) return this.binop(want, p, q);
+      // less() changes both operands: both are temps of their own
+      const [x, y] = this.use(p, q);
+      this.less(x, x, y, unsigned);
+      this.free(q);
+      return p;
+    };
+    let h: Handle;
     switch (op) {
       case '==':
       case '!=':
-        this.op('sub', { d: x, a: x, b: y });
-        if (op === '==') this.toNot(x);
-        else this.toBool(x);
+        h = this.binop('sub', a.h, b.h);
         break;
       case '<':
-        this.less(x, x, y, unsigned);
-        break;
-      case '>':
-        this.less(x, y, x, unsigned);
-        break;
-      case '<=':
-        this.less(x, y, x, unsigned);
-        this.toNot(x);
-        break;
       case '>=':
-        this.less(x, x, y, unsigned);
-        this.toNot(x);
+        h = lt(a.h, b.h);
         break;
+      default:
+        h = lt(b.h, a.h);
     }
-    this.free(b.h);
-    return a.h;
+    const [x] = this.use(h);
+    if (op === '==' || op === '<=' || op === '>=') this.toNot(x);
+    else if (op === '!=') this.toBool(x);
+    return h;
   }
 
   private binary(e: Extract<Expr, { k: 'binary' }>): Val {
@@ -825,8 +953,37 @@ export class CodeGen {
       return { h, t: INT };
     }
     const a = this.value(e.a);
+    const kb = this.constOf(e.b);
+    const quick = kb && this.withConst(e.op, a, kb);
+    if (quick) return quick;
     const b = this.value(e.b);
-    return this.binaryVals(e.op, a, b, e, this.constOf(e.b));
+    return this.binaryVals(e.op, a, b, e, kb);
+  }
+
+  /**
+   * a op k for a constant k without building k in a temp: + and - (an int or a pointer, k scaled by the pointee) as
+   * one addi, == and != as a - k against zero; null for the other operations
+   */
+  private withConst(op: string, a: Val, k: NonNullable<ReturnType<typeof constValue>>): Val | null {
+    if (!isInt(k.t)) return null;
+    if (op === '+' || op === '-') {
+      const sign = op === '+' ? 1 : -1;
+      if (isPtr(a.t)) {
+        const to = (a.t as { to: CType }).to;
+        if (to.k === 'void' || to.k === 'func') return null;
+        return { h: this.addImm(a.h, sign * k.v * sizeOf(to, this.target)), t: a.t };
+      }
+      if (!isInt(a.t)) return null;
+      return { h: this.addImm(a.h, sign * k.v), t: arithType(a.t, k.t, this.target) };
+    }
+    if ((op === '==' || op === '!=') && isScalar(a.t)) {
+      const h = k.v === 0 ? a.h : this.addImm(a.h, -k.v);
+      const [x] = this.use(h);
+      if (op === '==') this.toNot(x);
+      else this.toBool(x);
+      return { h, t: INT };
+    }
+    return null;
   }
 
   /** a op b on held values; kb is b's value when it is a constant */
@@ -886,24 +1043,19 @@ export class CodeGen {
     }
     if (e.k === 'binary' && (e.op === '==' || e.op === '!=')) {
       const a = this.value(e.a);
-      const zero = this.constOf(e.b);
-      let r: string;
-      if (zero && zero.v === 0) {
-        [r] = this.use(a.h);
-      } else {
-        const b = this.value(e.b);
-        const [x, y] = this.use(a.h, b.h);
-        this.op('sub', { d: x, a: x, b: y });
-        this.free(b.h);
-        r = x;
-      }
-      this.free(a.h);
+      const k = this.constOf(e.b);
+      let h: Handle;
+      // a == k as a - k == 0: one addi (or li + add) instead of li + sub
+      if (k) h = k.v === 0 ? a.h : this.addImm(a.h, -k.v);
+      else h = this.binop('sub', a.h, this.value(e.b).h);
+      const [r] = this.read(h);
+      this.free(h);
       if ((e.op === '==') === when) this.bz(r, to);
       else this.bnz(r, to);
       return;
     }
     const v = this.value(e);
-    const [r] = this.use(v.h);
+    const [r] = this.read(v.h);
     this.free(v.h);
     if (when) this.bnz(r, to);
     else this.bz(r, to);
@@ -929,7 +1081,7 @@ export class CodeGen {
       this.label(end);
       return null;
     }
-    const [rb] = this.use(b.h);
+    const [rb] = this.read(b.h);
     this.free(b.h);
     this.mov(this.temps[reg], rb);
     this.label(end);
@@ -943,6 +1095,10 @@ export class CodeGen {
   private assign(e: Extract<Expr, { k: 'assign' }>): Val {
     const lv = this.lvalue(e.a);
     if (lv.t.k === 'array') throw new CError('notAssignable', e);
+    if (e.op === '=' && lv.kind === 'reg' && !this.narrow(lv.t)) {
+      const direct = this.assignReg(lv, e.b);
+      if (direct) return direct;
+    }
     if (e.op === '=') {
       const v = this.convertForAssign(this.value(e.b), lv.t, e);
       this.storeLv(lv, v, e);
@@ -960,16 +1116,57 @@ export class CodeGen {
       again = lv;
     }
     const old = this.loadLv(addr, e);
-    const b = this.value(e.b);
-    const r = this.binaryVals(op, old, b, e, this.constOf(e.b));
+    const kb = this.constOf(e.b);
+    const r = (kb && this.withConst(op, old, kb)) || this.binaryVals(op, old, this.value(e.b), e, kb);
     const v = this.convertForAssign(r, lv.t, e);
     this.storeLv(again, v, e);
     return v;
   }
 
-  private incdec(e: Extract<Expr, { k: 'incdec' }>): Val {
+  /**
+   * x = k and x = y +/- k for a register variable x, written straight into its register (no temp and mov); null
+   * for other values. Both are ints or pointers, so they need no conversion (x is not a narrow char).
+   */
+  private assignReg(lv: Extract<LValue, { kind: 'reg' }>, b: Expr): Val | null {
+    const t = lv.t.k === 'char' ? promote(CHAR, this.target) : lv.t;
+    const k = this.constOf(b);
+    if (k) {
+      if (!isInt(k.t)) return null;
+      this.li(lv.reg, k.v);
+      return { h: this.aliasOf(lv.reg), t };
+    }
+    if (b.k !== 'binary' || (b.op !== '+' && b.op !== '-')) return null;
+    const kb = this.constOf(b.b);
+    if (!kb || !isInt(kb.t)) return null;
+    const ta = decay(this.typeOf(b.a));
+    let step = kb.v;
+    if (isPtr(ta)) {
+      const to = (ta as { to: CType }).to;
+      if (to.k === 'void' || to.k === 'func') return null;
+      step *= sizeOf(to, this.target);
+    } else if (!isInt(ta)) return null;
+    const a = this.value(b.a);
+    const [r] = this.read(a.h);
+    this.addi(lv.reg, r, b.op === '+' ? step : -step);
+    this.free(a.h);
+    return { h: this.aliasOf(lv.reg), t };
+  }
+
+  private incdec(e: Extract<Expr, { k: 'incdec' }>, discard = false): Val {
     const lv = this.lvalue(e.a);
     if (!isScalar(lv.t)) throw new CError('badOperand', e, { op: e.op, type: typeName(lv.t) });
+    if (lv.kind === 'reg' && !this.narrow(lv.t)) {
+      // a register variable steps in place; x++ keeps the old value in a temp unless the result is not used
+      const t = lv.t.k === 'char' ? promote(CHAR, this.target) : lv.t;
+      const step = isPtr(lv.t) ? this.elemSize(lv.t, e) : 1;
+      let old: Handle | null = null;
+      if (e.post && !discard) {
+        old = this.alloc();
+        this.mov(this.temps[old.reg], lv.reg);
+      }
+      this.addi(lv.reg, lv.reg, e.op === '++' ? step : -step);
+      return { h: old ?? this.aliasOf(lv.reg), t };
+    }
     let addr: LValue = lv;
     if (lv.kind === 'ptr') {
       const copy = this.alloc();
@@ -978,9 +1175,11 @@ export class CodeGen {
       addr = { kind: 'ptr', h: copy, t: lv.t };
     }
     const old = this.loadLv(addr, e);
+    // (a narrow char register variable: x++ needs the old value as it was before the store)
+    if (old.h.alias && e.post && !discard) this.use(old.h);
     const step = isPtr(lv.t) ? this.elemSize(lv.t, e) : 1;
     const nv = this.alloc();
-    const [n, o] = this.use(nv, old.h);
+    const [n, o] = this.read(nv, old.h);
     this.addi(n, o, e.op === '++' ? step : -step);
     const v = this.convert({ h: nv, t: old.t }, lv.t, e);
     this.storeLv(lv, v, e);
@@ -994,6 +1193,12 @@ export class CodeGen {
 
   // ---------- statements
 
+  /** An expression for its effect only: its value is dropped (x++ of a register variable then needs no copy) */
+  private effect(e: Expr) {
+    const v = e.k === 'incdec' ? this.incdec(e, true) : this.gen(e);
+    if (v) this.free(v.h);
+  }
+
   private stmt(s: Stmt) {
     this.lineComment(s.line);
     switch (s.k) {
@@ -1005,11 +1210,9 @@ export class CodeGen {
       case 'decl':
         for (const d of s.vars) this.localDecl(d);
         return;
-      case 'expr': {
-        const v = this.gen(s.e);
-        if (v) this.free(v.h);
+      case 'expr':
+        this.effect(s.e);
         return;
-      }
       case 'if': {
         const no = this.newLabel();
         this.branch(s.c, no, false);
@@ -1026,12 +1229,28 @@ export class CodeGen {
       case 'while': {
         const top = this.newLabel();
         const end = this.newLabel();
-        this.label(top);
-        this.branch(s.c, end, false);
-        this.loops.push({ brk: end, cont: top });
-        this.stmt(s.body);
-        this.loops.pop();
-        this.jmp(top);
+        this.depth++;
+        if (this.has('bnz')) {
+          // the test at the bottom: one jump per turn fewer (the code enters at the test); without bnz a jump
+          // back when true costs a jump of its own, so the test stays on top
+          const test = this.newLabel();
+          // (a constant true condition enters the body at once; a constant false one goes to the test, which falls out)
+          if ((this.constOf(s.c)?.v ?? 0) === 0) this.jmp(test);
+          this.label(top);
+          this.loops.push({ brk: end, cont: test });
+          this.stmt(s.body);
+          this.loops.pop();
+          this.label(test);
+          this.branch(s.c, top, true);
+        } else {
+          this.label(top);
+          this.branch(s.c, end, false);
+          this.loops.push({ brk: end, cont: top });
+          this.stmt(s.body);
+          this.loops.pop();
+          this.jmp(top);
+        }
+        this.depth--;
         this.label(end);
         return;
       }
@@ -1039,12 +1258,14 @@ export class CodeGen {
         const top = this.newLabel();
         const cont = this.newLabel();
         const end = this.newLabel();
+        this.depth++;
         this.label(top);
         this.loops.push({ brk: end, cont });
         this.stmt(s.body);
         this.loops.pop();
         this.label(cont);
         this.branch(s.c, top, true);
+        this.depth--;
         this.label(end);
         return;
       }
@@ -1054,17 +1275,23 @@ export class CodeGen {
         const top = this.newLabel();
         const cont = this.newLabel();
         const end = this.newLabel();
+        this.depth++;
+        // the test at the bottom when the mapping has bnz, as in while
+        const bottom = !!s.c && this.has('bnz');
+        const test = this.newLabel();
+        if (bottom && (this.constOf(s.c!)?.v ?? 0) === 0) this.jmp(test);
         this.label(top);
-        if (s.c) this.branch(s.c, end, false);
+        if (s.c && !bottom) this.branch(s.c, end, false);
         this.loops.push({ brk: end, cont });
         this.stmt(s.body);
         this.loops.pop();
         this.label(cont);
-        if (s.step) {
-          const v = this.gen(s.step);
-          if (v) this.free(v.h);
-        }
-        this.jmp(top);
+        if (s.step) this.effect(s.step);
+        if (bottom) {
+          this.label(test);
+          this.branch(s.c!, top, true);
+        } else this.jmp(top);
+        this.depth--;
         this.label(end);
         this.scopes.pop();
         return;
@@ -1080,7 +1307,7 @@ export class CodeGen {
         if (s.e) {
           if (this.retType.k === 'void') throw new CError('returnValue', s);
           const v = this.convertForAssign(this.value(s.e), this.retType, s);
-          const [r] = this.use(v.h);
+          const [r] = this.read(v.h);
           this.mov(this.m.registers.ret, r);
           this.free(v.h);
         } else if (this.retType.k !== 'void') throw new CError('returnNoValue', s);
@@ -1148,6 +1375,46 @@ export class CodeGen {
   }
 
   function(f: FuncDecl) {
+    this.generate(f, this.registerPlan(f), false);
+  }
+
+  /**
+   * The register variables of a function: a leaf (it calls nothing, not even a runtime routine, so no callee
+   * changes the temps) keeps its most used scalar locals and parameters whose address is never taken in the last
+   * temps, leaving two to the expressions (they spill when they need more). The uses come from a counting pass: the
+   * body generated as without register variables, its code dropped. Weights: 8 per loop level (at most 4). A
+   * parameter is loaded once at the start, so it takes a register only when it is used twice or more.
+   */
+  private registerPlan(f: FuncDecl): Map<VarKey, string> {
+    const r = this.m.registers;
+    const room = r.temps.length - 2;
+    const plan = new Map<VarKey, string>();
+    if (room <= 0) return plan;
+    const census: Census = { uses: new Map(), addressed: new Set(), leaf: true };
+    this.census = census;
+    try {
+      this.generate(f, plan, true);
+    } finally {
+      this.census = null;
+    }
+    if (!census.leaf) return plan;
+    const params = new Set<VarKey>(f.params);
+    const picked = [...census.uses]
+      .filter(([k, w]) => !census.addressed.has(k) && w >= (params.has(k) ? 2 : 1))
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, room);
+    const regs = r.temps.filter((t) => t.toLowerCase() !== r.ret.toLowerCase()).reverse();
+    picked.forEach(([k], i) => {
+      if (regs[i]) plan.set(k, regs[i]);
+    });
+    return plan;
+  }
+
+  /** The function's code with the register variables of `plan`; a dry run (the counting pass) keeps no code */
+  private generate(f: FuncDecl, plan: Map<VarKey, string>, dry: boolean) {
+    this.regVars = plan;
+    const kept = new Set([...plan.values()].map((x) => x.toLowerCase()));
+    this.exprTemps = this.m.registers.temps.filter((t) => !kept.has(t.toLowerCase()));
     this.body = [];
     this.scopes = [new Map()];
     this.frame = 0;
@@ -1156,19 +1423,32 @@ export class CodeGen {
     this.regs = this.temps.map(() => null);
     this.held = [];
     this.loops = [];
+    this.depth = 0;
+    this.frameStore = null;
     this.lastLine = -1;
     this.retLabel = this.newLabel();
     this.retType = f.t.ret;
     const S = this.S;
+    const r = this.m.registers;
+    this.lineComment(f.line);
     f.params.forEach((p, i) => {
       if (this.scopes[0].has(p.name)) throw new CError('redeclared', p, { name: p.name });
-      this.scopes[0].set(p.name, { kind: 'frame', off: S * (1 + this.m.returnSlots + i), t: p.t });
+      const off = S * (1 + this.m.returnSlots + i);
+      const reg = plan.get(p);
+      if (reg) {
+        this.scopes[0].set(p.name, { kind: 'reg', reg, t: p.t });
+        this.load(reg, r.fp, off, p.t, p);
+      } else this.scopes[0].set(p.name, { kind: 'frame', off, t: p.t, ...(isScalar(p.t) ? { key: p } : {}) });
     });
-    this.lineComment(f.line);
-    this.stmt(f.body!);
+    try {
+      this.stmt(f.body!);
+    } finally {
+      this.regVars = new Map();
+      this.exprTemps = r.temps;
+    }
     if (this.held.length) throw new Error('codegen: values left in registers');
+    if (dry) return;
     const body = this.body;
-    const r = this.m.registers;
     if (f.interrupt) return this.interruptFrame(f, body);
     this.body = [];
     this.label(cLabel(f.name));

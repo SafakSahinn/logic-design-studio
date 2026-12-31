@@ -270,7 +270,7 @@ export const LDS16_PREEMPT_KERNEL_C = `// LDS-16 sample: a preemptive multitaski
 #define timer_ctrl   ((volatile unsigned *)TIMER_CTRL)
 #define exit_code    ((volatile unsigned *)EXIT)
 
-unsigned tick_period = 1000;        /* clock cycles per tick. A switch costs about 250 cycles (350 at most), taken
+unsigned tick_period = 1000;        /* clock cycles per tick. A switch costs about 190 cycles (260 at most), taken
                                        from the tick of the task that comes next; it must stay well below the period */
 volatile unsigned ticks;            /* ticks since kernel_start() */
 int task_state[MAX_TASKS + 1];
