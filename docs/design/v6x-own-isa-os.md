@@ -68,6 +68,26 @@ Opcode 12 becomes a system group (fn in bits 2:0, R format), opcode 13 moves to 
 
 Opcode 14 stays free. With decision D3 "no privilege levels" these instructions work everywhere.
 
+**Encoding (fixed in S2; the model `sample/cpu.ts` is the reference).** Both opcodes use the R layout
+`op:4 rd:3 rs:3 rt:3 fn:3`; fields an instruction does not use are written 0 and ignored by the hardware.
+
+| Word | Instruction | Effect |
+| --- | --- | --- |
+| op 12, fn 0 | `eret` | PC = EPC, IE = PIE (PIE unchanged) |
+| op 12, fn 1 / 2 | `ei` / `di` | IE = 1 / IE = 0, seen from the next cycle |
+| op 12, fn 3 | `trap` | EPC = PC + 1, PIE = IE, IE = 0, CAUSE = 2, PC = IVEC (whatever IE is) |
+| op 13, fn 0 | `mfc rd, cN` | rd = machine register N, N in the rt field (bits 5:3) |
+| op 13, fn 1 | `mtc cN, rs` | machine register N = rs (rs in bits 8:6) |
+| op 12 fn 4-7, op 13 fn 2-7, op 14 | illegal | IE = 1: EPC = PC, PIE = IE, IE = 0, CAUSE = 3, PC = IVEC; IE = 0: halt (PC + 1, as HALT) |
+
+Machine registers: c0 EPC, c1 STATUS (bit 0 IE, bit 1 PIE, other bits read 0), c2 CAUSE (read only: `mtc` ignores
+it), c3 IVEC; c4 - c7 read 0 and ignore writes. RESET clears all four and the timer.
+
+Taking the timer interrupt: a cycle that starts with IE = 1, the timer's interrupt enable = 1 and pending = 1
+executes no instruction (no register write, no store, no halt) and does EPC = PC, PIE = 1, IE = 0, CAUSE = 1,
+PC = IVEC. Pending stays set until the handler clears it, so a handler must clear it before `eret` (or keep IE = 0).
+Every register, the timer's included, changes at the clock edge from the values before the edge.
+
 ## 5. Timer and MMIO
 
 The MMIO decode widens from bits 1:0 to bits 2:0 (0xFF00 - 0xFF07); the four existing registers keep their addresses.
@@ -80,6 +100,17 @@ The MMIO decode widens from bits 1:0 to bits 2:0 (0xFF00 - 0xFF07); the four exi
 
 The counter counts clock cycles while the CPU runs and wraps at PERIOD, setting pending. Pending raises the
 interrupt (level, cleared by the handler). Decision D2 (MMIO vs machine registers).
+
+Exact rules (fixed in S2), per running clock cycle (halted: nothing changes):
+
+- wrap = PERIOD != 0 and COUNT + 1 = PERIOD (16 bits).
+- COUNT = 0 if PERIOD was written this cycle, PERIOD = 0, or wrap; else COUNT + 1. So with PERIOD = P a tick
+  comes every P cycles.
+- pending = 1 on wrap; else 0 if CTRL was written with bit 1 = 1; else unchanged (a wrap wins over a clear).
+- interrupt enable = bit 0 of a CTRL write; PERIOD = the written value.
+- Reads: 0xFF04 PERIOD, 0xFF05 COUNT, 0xFF06 `enable | pending << 1`, 0xFF07 reads 0; writes to 0xFF03, 0xFF05,
+  0xFF07 are ignored. Reads see the values before this cycle's edge.
+- The MMIO decode looks at bit 15 and bits 2:0 only, so 0xFF08 aliases 0xFF00 again.
 
 ## 6. Traps
 
