@@ -13,6 +13,11 @@
     "builtInAdder": "This lesson builds the adder itself: replace the built-in adder part by gates or your own ICs.",
     "flatLesson": "This lesson is built from gates on the canvas, without ICs: remove the IC."
   },
+  "book": {
+    "binaryAddition": "Binary addition",
+    "xorDefinition": "XOR and XNOR: definition and identities",
+    "oddFunction": "The odd function"
+  },
   "halfAdder": {
     "title": "Half adder from gates",
     "summary": "Add two bits with an XOR and an AND gate, check the truth table and package the circuit as your first chip.",

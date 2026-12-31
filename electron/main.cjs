@@ -307,6 +307,24 @@ ipcMain.handle('lds-src:stop', (e) => {
   return true;
 });
 
+// A link the page asks to open in the system browser (a lesson's book section): https only
+ipcMain.handle('lds-shell:open-external', async (e, url) => {
+  if (!fromAppFrame(e)) return notFromApp;
+  let target;
+  try {
+    target = new URL(String(url));
+  } catch {
+    return { ok: false, error: 'Not a URL' };
+  }
+  if (target.protocol !== 'https:') return { ok: false, error: 'Only https links open outside the app' };
+  try {
+    await shell.openExternal(target.toString());
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: String((err && err.message) || err) };
+  }
+});
+
 // Vendor FPGA tools (Aşama 6k-1): which installs were found, a version check, and the "where is it" setting. The
 // page never sends a path: it asks this process to open its own folder dialog, and only a folder that holds a
 // known vendor executable is stored (settings.vendorPaths).

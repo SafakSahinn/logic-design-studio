@@ -53,6 +53,7 @@ function lessonKeys(series: LessonSeries): Set<string> {
       if (s.learnedKey) keys.add(s.learnedKey);
       for (const h of s.hints) keys.add(h.key);
     }
+    for (const b of l.book ?? []) keys.add(b.titleKey);
   }
   return keys;
 }

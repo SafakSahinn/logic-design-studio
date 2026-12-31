@@ -108,3 +108,9 @@ contextBridge.exposeInMainWorld('ldsSrc', {
   stop: () => ipcRenderer.invoke('lds-src:stop'),
   onChanged: listen('lds-src:changed', (cb, p) => cb(p)),
 });
+
+// Links that leave the app (a lesson's book section): see src/lessons/ui/openLink.ts. Only the URL crosses; the main
+// process opens https links in the system browser and refuses anything else.
+contextBridge.exposeInMainWorld('ldsShell', {
+  openExternal: (url) => ipcRenderer.invoke('lds-shell:open-external', String(url)),
+});

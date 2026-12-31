@@ -23,6 +23,16 @@ export interface DocLink {
   anchor?: string;
 }
 
+/**
+ * A section of the book "Sıfırdan İşlemciye" (src/lessons/book.ts). `section` is the book's own number ('1.3.1'),
+ * `titleKey` a series locale key with the section's title, `url` where it opens (default: the book's PDF).
+ */
+export interface BookRef {
+  section: string;
+  titleKey: string;
+  url?: string;
+}
+
 export interface Lesson {
   /** Unique across series: 'gatesToCpu.halfAdder' */
   id: string;
@@ -36,6 +46,8 @@ export interface Lesson {
   /** Lesson ids that should be passed first (a soft lock: the list offers "Open anyway") */
   requires?: string[];
   docs?: DocLink[];
+  /** Sections of the book "Sıfırdan İşlemciye" the lesson goes with (shown in the panel footer, opened in the browser) */
+  book?: BookRef[];
   starter: Starter;
   /** Signals the steps talk about, on the canvas */
   roles: RoleSpec[];
@@ -68,6 +80,8 @@ export type Starter =
   /** A CIRCUIT_PRESETS id */
   | { kind: 'preset'; presetId: string }
   | { kind: 'build'; build: () => StarterCircuit }
+  /** A circuit stored with the lesson (an imported .ldslesson file), with the ICs it needs */
+  | { kind: 'project'; components: CircuitComponentInstance[]; wires: CircuitWire[]; subcircuits?: CustomSubcircuit[] }
   /**
    * The student's own result of an earlier lesson: the earlier lesson's packaged IC (found by its ports, the
    * lesson's last `icDefined` check), on a sheet `build` makes. When the library has no such IC, `fallback` gives

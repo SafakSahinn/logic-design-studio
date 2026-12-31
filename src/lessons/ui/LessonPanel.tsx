@@ -14,6 +14,8 @@ import { countHint, useLessonProgress } from '../progress/store';
 import type { LessonHost } from './host';
 import { checkStep, closeLesson, firstOpenStep, lessonTitle, nextLesson, orderedHints, restartLesson, showStep, startLesson } from './controller';
 import { renderMarkup } from './markup';
+import { bookUrl } from '../book';
+import { onExternalLinkClick } from './openLink';
 import { flashParts, updateLessonSession, useLessonSession } from './session';
 
 export interface LessonPanelProps {
@@ -307,11 +309,45 @@ export function LessonPanel({ host, lesson, dark, components, wires, activeSheet
         )}
       </div>
 
-      {lesson.docs?.length ? (
-        <div className={`px-3 py-2 border-t text-[11px] ${c.line} ${c.sub}`}>
-          {tl('ui.docs')} {lesson.docs.map((d) => (d.chapter ? tl('ui.docGuide', { chapter: d.chapter }) : d.doc)).join(', ')}
+      {lesson.docs?.length || lesson.book?.length ? (
+        <div className={`px-3 py-2 border-t text-[11px] space-y-0.5 ${c.line} ${c.sub}`}>
+          {lesson.docs?.length ? (
+            <div>
+              {tl('ui.docs')} {lesson.docs.map((d) => (d.chapter ? tl('ui.docGuide', { chapter: d.chapter }) : d.doc)).join(', ')}
+            </div>
+          ) : null}
+          <BookLinks refs={lesson.book} ns={ns} dark={dark} />
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** The book sections of a lesson, each a link opened in the system browser (src/lessons/book.ts) */
+function BookLinks({ refs, ns, dark }: { refs: Lesson['book']; ns: string; dark: boolean }) {
+  if (!refs?.length) return null;
+  return (
+    <div data-lesson-book>
+      {tl('book.label')}{' '}
+      {refs.map((r, i) => {
+        const url = bookUrl(r);
+        return (
+          <span key={`${r.section}-${i}`}>
+            {i > 0 && ', '}
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-lesson-book-link={r.section}
+              title={tl('book.tip')}
+              onClick={(e) => onExternalLinkClick(e, url)}
+              className={`underline underline-offset-2 cursor-pointer ${dark ? 'text-blue-300 hover:text-blue-200' : 'text-blue-700 hover:text-blue-600'}`}
+            >
+              {tl('book.section', { section: r.section, title: ts(ns, r.titleKey) })}
+            </a>
+          </span>
+        );
+      })}
     </div>
   );
 }

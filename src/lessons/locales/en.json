@@ -1,4 +1,9 @@
 {
+  "book": {
+    "label": "In the book \"Sıfırdan İşlemciye\" (in Turkish):",
+    "section": "{{section}} {{title}}",
+    "tip": "Opens the book's section in your browser"
+  },
   "binder": {
     "missing": "I cannot find {{role}}: place it, or label a part {{role}}.",
     "missingSome": "I find {{found}} matching parts for {{roles}}: place the missing ones, or label them.",

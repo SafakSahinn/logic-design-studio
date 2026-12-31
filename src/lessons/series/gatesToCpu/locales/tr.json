@@ -13,6 +13,11 @@
     "builtInAdder": "Bu derste toplayıcıyı kendin kuruyorsun: hazır toplayıcı parçasını kapılarla ya da kendi entegrelerinle değiştir.",
     "flatLesson": "Bu ders tuvalde kapılarla kurulur, entegre kullanılmaz: entegreyi kaldır."
   },
+  "book": {
+    "binaryAddition": "İkili Toplama",
+    "xorDefinition": "XOR ve XNOR: Tanım ve Özdeşlikler",
+    "oddFunction": "Tek Sayı Fonksiyonu"
+  },
   "halfAdder": {
     "title": "Kapılardan yarım toplayıcı",
     "summary": "İki biti bir XOR ve bir AND kapısıyla topla, doğruluk tablosunu denetle ve devreyi ilk entegren olarak paketle.",

@@ -29,6 +29,7 @@ export const adder4Lesson: Lesson = {
   minutes: 30,
   requires: ['gatesToCpu.fullAdder'],
   docs: [{ doc: 'guide', chapter: 7 }],
+  book: [{ section: '1.3.1', titleKey: 'book.binaryAddition' }],
   starter: {
     kind: 'continue',
     fromLesson: 'gatesToCpu.fullAdder',

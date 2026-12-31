@@ -22,6 +22,10 @@ export const halfAdderLesson: Lesson = {
   summaryKey: 'halfAdder.summary',
   minutes: 15,
   docs: [{ doc: 'guide', chapter: 3 }],
+  book: [
+    { section: '1.3.1', titleKey: 'book.binaryAddition' },
+    { section: '3.9.1', titleKey: 'book.xorDefinition' },
+  ],
   starter: { kind: 'empty' },
   roles: HALF_ADDER_PORTS,
   palette: {

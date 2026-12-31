@@ -33,6 +33,10 @@ export const fullAdderLesson: Lesson = {
   minutes: 20,
   requires: ['gatesToCpu.halfAdder'],
   docs: [{ doc: 'guide', chapter: 8 }],
+  book: [
+    { section: '1.3.1', titleKey: 'book.binaryAddition' },
+    { section: '3.9.4', titleKey: 'book.oddFunction' },
+  ],
   starter: {
     kind: 'continue',
     fromLesson: 'gatesToCpu.halfAdder',

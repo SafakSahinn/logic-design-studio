@@ -1,4 +1,9 @@
 {
+  "book": {
+    "label": "\"Sıfırdan İşlemciye\" kitabında:",
+    "section": "{{section}} {{title}}",
+    "tip": "Kitabın bu kısmını tarayıcıda açar"
+  },
   "binder": {
     "missing": "{{role}} bulunamadı: yerleştir ya da bir parçanın etiketini {{role}} yap.",
     "missingSome": "{{roles}} için {{found}} uygun parça var: eksikleri yerleştir ya da etiketle.",

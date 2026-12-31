@@ -31,6 +31,10 @@ export function prepareStarter(lesson: Lesson, ws: Pick<LessonWorkspace, 'librar
       const c = s.build();
       return { ...c, addIcs: [], usedFallback: false };
     }
+    case 'project': {
+      const have = new Set(libraryOf(ws).map((d) => d.id));
+      return { components: s.components, wires: s.wires, addIcs: (s.subcircuits ?? []).filter((d) => !have.has(d.id)), usedFallback: false };
+    }
     case 'continue': {
       const c = s.build();
       const earlier = getLesson(s.fromLesson);
