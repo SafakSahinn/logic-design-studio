@@ -1,0 +1,413 @@
+{
+  "version": "2.0",
+  "appName": "LogicDesign Studio",
+  "exportedAt": "2026-12-18T09:04:43.653Z",
+  "activeSheetId": "sheet_shot",
+  "sheets": [
+    {
+      "id": "sheet_shot",
+      "name": "RV32IM Mandelbrot",
+      "components": [
+        {
+          "id": "soc_cpu",
+          "type": "rv32im",
+          "label": "",
+          "x": 60,
+          "y": 40,
+          "inputs": [
+            {
+              "id": "soc_cpu_reset",
+              "name": "Reset",
+              "type": "input",
+              "value": "Z",
+              "x": 60,
+              "y": 650
+            },
+            {
+              "id": "soc_cpu_clock",
+              "name": "Clock",
+              "type": "input",
+              "value": 0,
+              "x": 60,
+              "y": 670
+            }
+          ],
+          "outputs": [],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1,
+            "part": {
+              "resetVector": 0,
+              "irqWidth": 0,
+              "plicBase": 201326592,
+              "stateVisible": true,
+              "busId": "0x000001A288655C245bae43cf",
+              "asm": "# Mandelbrot set on the 320 x 240 VGA screen.\n# Frame buffer at 0x10000: one 0xRRGGBB word per pixel, row by row.\n# Fixed point Q4.12 (4096 = 1.0); a pixel's colour is its escape time.\n        .equ FB, 0x10000\n        .equ WIDTH, 320\n        .equ HEIGHT, 240\n        .equ MAXIT, 20\n        .equ STEP, 45\n        .text\n        .org 0x0\n_start:\n        li   t0, FB              # clear the screen (memory starts with random contents)\n        li   t1, 76800\nclear:\n        sw   zero, 0(t0)\n        addi t0, t0, 4\n        addi t1, t1, -1\n        bnez t1, clear\n        li   s0, FB              # pixel pointer\n        la   s1, palette\n        li   s2, -5400           # c_im of the top row\n        li   s3, HEIGHT          # rows left\n        li   s6, MAXIT\n        li   s7, 16384           # 4.0: escape radius squared\nrow:\n        li   s4, -10240          # c_re = -2.5\n        li   s5, WIDTH           # columns left\npixel:\n        li   t0, 0               # z = x + iy = 0\n        li   t1, 0\n        li   t2, 0               # iteration count\niter:\n        mul  t3, t0, t0\n        srai t3, t3, 12          # x*x\n        mul  t4, t1, t1\n        srai t4, t4, 12          # y*y\n        add  t5, t3, t4\n        blt  s7, t5, done        # |z|^2 > 4: escaped\n        mul  t1, t0, t1\n        srai t1, t1, 11          # 2xy\n        add  t1, t1, s2          # y = 2xy + c_im\n        sub  t0, t3, t4\n        add  t0, t0, s4          # x = x*x - y*y + c_re\n        addi t2, t2, 1\n        blt  t2, s6, iter\ndone:\n        slli t2, t2, 2\n        add  t2, t2, s1\n        lw   t2, 0(t2)           # colour of the escape time\n        sw   t2, 0(s0)           # VGA shows it at once\n        addi s0, s0, 4\n        addi s4, s4, STEP\n        addi s5, s5, -1\n        bnez s5, pixel\n        addi s2, s2, STEP\n        addi s3, s3, -1\n        bnez s3, row\n        ebreak\n\npalette:\n        .word 0x000764, 0x071c7a, 0x0d318f, 0x1446a5, 0x1b5bbb\n        .word 0x2b73ce, 0x5692d9, 0x81b1e4, 0xacd0ef, 0xd7effa\n        .word 0xeff6e4, 0xf3e4ae, 0xf6d279, 0xfac043, 0xfeae0d\n        .word 0xdc8f00, 0xad6c00, 0x7e4900, 0x4f2500, 0x200200\n        .word 0x000000\n",
+              "lastClk": 0
+            }
+          }
+        },
+        {
+          "id": "soc_bus",
+          "type": "socBus",
+          "label": "SoC bus",
+          "x": 60,
+          "y": 520,
+          "inputs": [
+            {
+              "id": "soc_bus_reset",
+              "name": "Reset",
+              "type": "input",
+              "value": "Z",
+              "x": 60,
+              "y": 530
+            }
+          ],
+          "outputs": [],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1,
+            "part": {
+              "busId": "0x000001A288655C245bae43cf",
+              "traceSize": 5,
+              "traceVisible": true
+            }
+          }
+        },
+        {
+          "id": "soc_mem",
+          "type": "socMemory",
+          "label": "RAM 512 kB",
+          "x": 60,
+          "y": 620,
+          "inputs": [],
+          "outputs": [],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1,
+            "part": {
+              "startAddress": 0,
+              "sizeBits": 19,
+              "busId": "0x000001A288655C245bae43cf"
+            }
+          }
+        },
+        {
+          "id": "soc_vga",
+          "type": "socVga",
+          "label": "VGA",
+          "x": 760,
+          "y": 40,
+          "inputs": [],
+          "outputs": [],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1,
+            "part": {
+              "startAddress": 524288,
+              "bufferAddress": 65536,
+              "displayMode": 1,
+              "soft160x120": true,
+              "soft320x240": true,
+              "soft640x480": true,
+              "soft800x600": false,
+              "soft1024x768": false,
+              "busId": "0x000001A288655C245bae43cf"
+            }
+          }
+        },
+        {
+          "id": "soc_clk",
+          "type": "clock",
+          "label": "CPU clock",
+          "x": 760,
+          "y": 520,
+          "inputs": [],
+          "outputs": [
+            {
+              "id": "soc_clk_out",
+              "name": "CLK",
+              "type": "output",
+              "value": 0,
+              "x": 820,
+              "y": 550
+            }
+          ],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1,
+            "clockTick": 5362
+          }
+        }
+      ],
+      "wires": [
+        {
+          "id": "wire_820_550_820_700_0",
+          "fromCompId": "soc_clk",
+          "fromPinId": "soc_clk_out",
+          "toCompId": "",
+          "toPinId": "loc_820_700",
+          "startPoint": {
+            "x": 820,
+            "y": 550
+          },
+          "endPoint": {
+            "x": 820,
+            "y": 700
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_60_670_60_700_1",
+          "fromCompId": "soc_cpu",
+          "fromPinId": "soc_cpu_clock",
+          "toCompId": "",
+          "toPinId": "loc_60_700",
+          "startPoint": {
+            "x": 60,
+            "y": 670
+          },
+          "endPoint": {
+            "x": 60,
+            "y": 700
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_60_700_820_700_2",
+          "fromCompId": "",
+          "fromPinId": "loc_60_700",
+          "toCompId": "",
+          "toPinId": "loc_820_700",
+          "startPoint": {
+            "x": 60,
+            "y": 700
+          },
+          "endPoint": {
+            "x": 820,
+            "y": 700
+          },
+          "value": 0,
+          "hasConflict": false
+        }
+      ],
+      "annotations": []
+    }
+  ],
+  "components": [
+    {
+      "id": "soc_cpu",
+      "type": "rv32im",
+      "label": "",
+      "x": 60,
+      "y": 40,
+      "inputs": [
+        {
+          "id": "soc_cpu_reset",
+          "name": "Reset",
+          "type": "input",
+          "value": "Z",
+          "x": 60,
+          "y": 650
+        },
+        {
+          "id": "soc_cpu_clock",
+          "name": "Clock",
+          "type": "input",
+          "value": 0,
+          "x": 60,
+          "y": 670
+        }
+      ],
+      "outputs": [],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1,
+        "part": {
+          "resetVector": 0,
+          "irqWidth": 0,
+          "plicBase": 201326592,
+          "stateVisible": true,
+          "busId": "0x000001A288655C245bae43cf",
+          "asm": "# Mandelbrot set on the 320 x 240 VGA screen.\n# Frame buffer at 0x10000: one 0xRRGGBB word per pixel, row by row.\n# Fixed point Q4.12 (4096 = 1.0); a pixel's colour is its escape time.\n        .equ FB, 0x10000\n        .equ WIDTH, 320\n        .equ HEIGHT, 240\n        .equ MAXIT, 20\n        .equ STEP, 45\n        .text\n        .org 0x0\n_start:\n        li   t0, FB              # clear the screen (memory starts with random contents)\n        li   t1, 76800\nclear:\n        sw   zero, 0(t0)\n        addi t0, t0, 4\n        addi t1, t1, -1\n        bnez t1, clear\n        li   s0, FB              # pixel pointer\n        la   s1, palette\n        li   s2, -5400           # c_im of the top row\n        li   s3, HEIGHT          # rows left\n        li   s6, MAXIT\n        li   s7, 16384           # 4.0: escape radius squared\nrow:\n        li   s4, -10240          # c_re = -2.5\n        li   s5, WIDTH           # columns left\npixel:\n        li   t0, 0               # z = x + iy = 0\n        li   t1, 0\n        li   t2, 0               # iteration count\niter:\n        mul  t3, t0, t0\n        srai t3, t3, 12          # x*x\n        mul  t4, t1, t1\n        srai t4, t4, 12          # y*y\n        add  t5, t3, t4\n        blt  s7, t5, done        # |z|^2 > 4: escaped\n        mul  t1, t0, t1\n        srai t1, t1, 11          # 2xy\n        add  t1, t1, s2          # y = 2xy + c_im\n        sub  t0, t3, t4\n        add  t0, t0, s4          # x = x*x - y*y + c_re\n        addi t2, t2, 1\n        blt  t2, s6, iter\ndone:\n        slli t2, t2, 2\n        add  t2, t2, s1\n        lw   t2, 0(t2)           # colour of the escape time\n        sw   t2, 0(s0)           # VGA shows it at once\n        addi s0, s0, 4\n        addi s4, s4, STEP\n        addi s5, s5, -1\n        bnez s5, pixel\n        addi s2, s2, STEP\n        addi s3, s3, -1\n        bnez s3, row\n        ebreak\n\npalette:\n        .word 0x000764, 0x071c7a, 0x0d318f, 0x1446a5, 0x1b5bbb\n        .word 0x2b73ce, 0x5692d9, 0x81b1e4, 0xacd0ef, 0xd7effa\n        .word 0xeff6e4, 0xf3e4ae, 0xf6d279, 0xfac043, 0xfeae0d\n        .word 0xdc8f00, 0xad6c00, 0x7e4900, 0x4f2500, 0x200200\n        .word 0x000000\n",
+          "lastClk": 0
+        }
+      }
+    },
+    {
+      "id": "soc_bus",
+      "type": "socBus",
+      "label": "SoC bus",
+      "x": 60,
+      "y": 520,
+      "inputs": [
+        {
+          "id": "soc_bus_reset",
+          "name": "Reset",
+          "type": "input",
+          "value": "Z",
+          "x": 60,
+          "y": 530
+        }
+      ],
+      "outputs": [],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1,
+        "part": {
+          "busId": "0x000001A288655C245bae43cf",
+          "traceSize": 5,
+          "traceVisible": true
+        }
+      }
+    },
+    {
+      "id": "soc_mem",
+      "type": "socMemory",
+      "label": "RAM 512 kB",
+      "x": 60,
+      "y": 620,
+      "inputs": [],
+      "outputs": [],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1,
+        "part": {
+          "startAddress": 0,
+          "sizeBits": 19,
+          "busId": "0x000001A288655C245bae43cf"
+        }
+      }
+    },
+    {
+      "id": "soc_vga",
+      "type": "socVga",
+      "label": "VGA",
+      "x": 760,
+      "y": 40,
+      "inputs": [],
+      "outputs": [],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1,
+        "part": {
+          "startAddress": 524288,
+          "bufferAddress": 65536,
+          "displayMode": 1,
+          "soft160x120": true,
+          "soft320x240": true,
+          "soft640x480": true,
+          "soft800x600": false,
+          "soft1024x768": false,
+          "busId": "0x000001A288655C245bae43cf"
+        }
+      }
+    },
+    {
+      "id": "soc_clk",
+      "type": "clock",
+      "label": "CPU clock",
+      "x": 760,
+      "y": 520,
+      "inputs": [],
+      "outputs": [
+        {
+          "id": "soc_clk_out",
+          "name": "CLK",
+          "type": "output",
+          "value": 0,
+          "x": 820,
+          "y": 550
+        }
+      ],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1,
+        "clockTick": 5362
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "wire_820_550_820_700_0",
+      "fromCompId": "soc_clk",
+      "fromPinId": "soc_clk_out",
+      "toCompId": "",
+      "toPinId": "loc_820_700",
+      "startPoint": {
+        "x": 820,
+        "y": 550
+      },
+      "endPoint": {
+        "x": 820,
+        "y": 700
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_60_670_60_700_1",
+      "fromCompId": "soc_cpu",
+      "fromPinId": "soc_cpu_clock",
+      "toCompId": "",
+      "toPinId": "loc_60_700",
+      "startPoint": {
+        "x": 60,
+        "y": 670
+      },
+      "endPoint": {
+        "x": 60,
+        "y": 700
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_60_700_820_700_2",
+      "fromCompId": "",
+      "fromPinId": "loc_60_700",
+      "toCompId": "",
+      "toPinId": "loc_820_700",
+      "startPoint": {
+        "x": 60,
+        "y": 700
+      },
+      "endPoint": {
+        "x": 820,
+        "y": 700
+      },
+      "value": 0,
+      "hasConflict": false
+    }
+  ],
+  "annotations": [],
+  "fpgaMappings": {},
+  "simulation": {
+    "timing": "fast",
+    "noise": false
+  },
+  "clockHz": 100000,
+  "subcircuits": []
+}

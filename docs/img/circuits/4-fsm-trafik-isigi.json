@@ -1,0 +1,4310 @@
+{
+  "version": "2.0",
+  "appName": "LogicDesign Studio",
+  "exportedAt": "2026-12-18T09:04:53.952Z",
+  "activeSheetId": "sheet_1",
+  "sheets": [
+    {
+      "id": "sheet_1",
+      "name": "Main Circuit",
+      "components": [
+        {
+          "id": "fsm_mxsrih2i_5664_clk",
+          "type": "clock",
+          "label": "System Clock (CLK)",
+          "x": 80,
+          "y": 80,
+          "inputs": [],
+          "outputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_clk_out",
+              "name": "CLK",
+              "type": "output",
+              "value": 0,
+              "x": 140,
+              "y": 110
+            }
+          ],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1,
+            "clockTick": 2
+          }
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_x",
+          "type": "switch",
+          "label": "Input (X)",
+          "x": 80,
+          "y": 200,
+          "inputs": [],
+          "outputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_x_out",
+              "name": "Q",
+              "type": "output",
+              "value": 0,
+              "x": 150,
+              "y": 230
+            }
+          ],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1
+          }
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_xnot",
+          "type": "not",
+          "label": "X'",
+          "x": 200,
+          "y": 280,
+          "inputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_xnot_in",
+              "name": "A",
+              "type": "input",
+              "value": 0,
+              "x": 200,
+              "y": 310
+            }
+          ],
+          "outputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_xnot_out",
+              "name": "A'",
+              "type": "output",
+              "value": 1,
+              "x": 270,
+              "y": 310
+            }
+          ],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1
+          }
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_ff1",
+          "type": "flipFlopD",
+          "label": "State FF1 (Q1)",
+          "x": 700,
+          "y": 120,
+          "inputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_ff1_d",
+              "name": "D",
+              "type": "input",
+              "value": 0,
+              "x": 700,
+              "y": 150
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_ff1_clk",
+              "name": "CLK",
+              "type": "input",
+              "value": 0,
+              "x": 700,
+              "y": 130
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_ff1_clr",
+              "name": "CLR",
+              "type": "input",
+              "value": "Z",
+              "x": 730,
+              "y": 160
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_ff1_pre",
+              "name": "PRE",
+              "type": "input",
+              "value": "Z",
+              "x": 710,
+              "y": 160
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_ff1_en",
+              "name": "EN",
+              "type": "input",
+              "value": "Z",
+              "x": 720,
+              "y": 160
+            }
+          ],
+          "outputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_ff1_q",
+              "name": "Q",
+              "type": "output",
+              "value": 0,
+              "x": 740,
+              "y": 130
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_ff1_qn",
+              "name": "Q'",
+              "type": "output",
+              "value": 1,
+              "x": 740,
+              "y": 150
+            }
+          ],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1,
+            "lastClk": 0
+          }
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_ff0",
+          "type": "flipFlopD",
+          "label": "State FF0 (Q0)",
+          "x": 700,
+          "y": 300,
+          "inputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_ff0_d",
+              "name": "D",
+              "type": "input",
+              "value": 0,
+              "x": 700,
+              "y": 330
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_ff0_clk",
+              "name": "CLK",
+              "type": "input",
+              "value": 0,
+              "x": 700,
+              "y": 310
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_ff0_clr",
+              "name": "CLR",
+              "type": "input",
+              "value": "Z",
+              "x": 730,
+              "y": 340
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_ff0_pre",
+              "name": "PRE",
+              "type": "input",
+              "value": "Z",
+              "x": 710,
+              "y": 340
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_ff0_en",
+              "name": "EN",
+              "type": "input",
+              "value": "Z",
+              "x": 720,
+              "y": 340
+            }
+          ],
+          "outputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_ff0_q",
+              "name": "Q",
+              "type": "output",
+              "value": 0,
+              "x": 740,
+              "y": 310
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_ff0_qn",
+              "name": "Q'",
+              "type": "output",
+              "value": 1,
+              "x": 740,
+              "y": 330
+            }
+          ],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1,
+            "lastClk": 0
+          }
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_z",
+          "type": "led",
+          "label": "Output (Z)",
+          "x": 900,
+          "y": 220,
+          "inputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_z_in",
+              "name": "D",
+              "type": "input",
+              "value": 0,
+              "x": 900,
+              "y": 250
+            }
+          ],
+          "outputs": [],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1
+          }
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_D1_and0",
+          "type": "and",
+          "label": "D1: Q1'Q0X",
+          "x": 340,
+          "y": 80,
+          "inputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_D1_and0_in0",
+              "name": "A",
+              "type": "input",
+              "value": 1,
+              "x": 340,
+              "y": 90
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_D1_and0_in1",
+              "name": "B",
+              "type": "input",
+              "value": 0,
+              "x": 340,
+              "y": 110
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_D1_and0_in2",
+              "name": "C",
+              "type": "input",
+              "value": 0,
+              "x": 340,
+              "y": 130
+            }
+          ],
+          "outputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_D1_and0_out",
+              "name": "Y",
+              "type": "output",
+              "value": 0,
+              "x": 420,
+              "y": 110
+            }
+          ],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1,
+            "gateInputsCount": 3
+          }
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_D1_and1",
+          "type": "and",
+          "label": "D1: Q1Q0'X'",
+          "x": 340,
+          "y": 170,
+          "inputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_D1_and1_in0",
+              "name": "A",
+              "type": "input",
+              "value": 0,
+              "x": 340,
+              "y": 180
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_D1_and1_in1",
+              "name": "B",
+              "type": "input",
+              "value": 1,
+              "x": 340,
+              "y": 200
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_D1_and1_in2",
+              "name": "C",
+              "type": "input",
+              "value": 1,
+              "x": 340,
+              "y": 220
+            }
+          ],
+          "outputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_D1_and1_out",
+              "name": "Y",
+              "type": "output",
+              "value": 0,
+              "x": 420,
+              "y": 200
+            }
+          ],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1,
+            "gateInputsCount": 3
+          }
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_D1_or",
+          "type": "or",
+          "label": "D1 = Q1'Q0X + Q1Q0'X'",
+          "x": 520,
+          "y": 80,
+          "inputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_D1_or_in0",
+              "name": "A",
+              "type": "input",
+              "value": 0,
+              "x": 520,
+              "y": 100
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_D1_or_in1",
+              "name": "B",
+              "type": "input",
+              "value": 0,
+              "x": 520,
+              "y": 120
+            }
+          ],
+          "outputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_D1_or_out",
+              "name": "Y",
+              "type": "output",
+              "value": 0,
+              "x": 600,
+              "y": 110
+            }
+          ],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1
+          }
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_D0_and0",
+          "type": "and",
+          "label": "D0: Q1'Q0'X",
+          "x": 340,
+          "y": 260,
+          "inputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_D0_and0_in0",
+              "name": "A",
+              "type": "input",
+              "value": 1,
+              "x": 340,
+              "y": 270
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_D0_and0_in1",
+              "name": "B",
+              "type": "input",
+              "value": 1,
+              "x": 340,
+              "y": 290
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_D0_and0_in2",
+              "name": "C",
+              "type": "input",
+              "value": 0,
+              "x": 340,
+              "y": 310
+            }
+          ],
+          "outputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_D0_and0_out",
+              "name": "Y",
+              "type": "output",
+              "value": 0,
+              "x": 420,
+              "y": 290
+            }
+          ],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1,
+            "gateInputsCount": 3
+          }
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_D0_and1",
+          "type": "and",
+          "label": "D0: Q1'Q0X'",
+          "x": 340,
+          "y": 350,
+          "inputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_D0_and1_in0",
+              "name": "A",
+              "type": "input",
+              "value": 1,
+              "x": 340,
+              "y": 360
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_D0_and1_in1",
+              "name": "B",
+              "type": "input",
+              "value": 0,
+              "x": 340,
+              "y": 380
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_D0_and1_in2",
+              "name": "C",
+              "type": "input",
+              "value": 1,
+              "x": 340,
+              "y": 400
+            }
+          ],
+          "outputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_D0_and1_out",
+              "name": "Y",
+              "type": "output",
+              "value": 0,
+              "x": 420,
+              "y": 380
+            }
+          ],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1,
+            "gateInputsCount": 3
+          }
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_D0_or",
+          "type": "or",
+          "label": "D0 = Q1'Q0'X + Q1'Q0X'",
+          "x": 520,
+          "y": 260,
+          "inputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_D0_or_in0",
+              "name": "A",
+              "type": "input",
+              "value": 0,
+              "x": 520,
+              "y": 280
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_D0_or_in1",
+              "name": "B",
+              "type": "input",
+              "value": 0,
+              "x": 520,
+              "y": 300
+            }
+          ],
+          "outputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_D0_or_out",
+              "name": "Y",
+              "type": "output",
+              "value": 0,
+              "x": 600,
+              "y": 290
+            }
+          ],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1
+          }
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_Z_and0",
+          "type": "and",
+          "label": "Z: Q1Q0'",
+          "x": 340,
+          "y": 440,
+          "inputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_Z_and0_in0",
+              "name": "A",
+              "type": "input",
+              "value": 0,
+              "x": 340,
+              "y": 460
+            },
+            {
+              "id": "fsm_mxsrih2i_5664_Z_and0_in1",
+              "name": "B",
+              "type": "input",
+              "value": 1,
+              "x": 340,
+              "y": 480
+            }
+          ],
+          "outputs": [
+            {
+              "id": "fsm_mxsrih2i_5664_Z_and0_out",
+              "name": "Y",
+              "type": "output",
+              "value": 0,
+              "x": 420,
+              "y": 470
+            }
+          ],
+          "state": {
+            "on": false,
+            "frequencyHz": 1,
+            "q": 0,
+            "qBar": 1
+          }
+        }
+      ],
+      "wires": [
+        {
+          "id": "wire_180_130_180_230_0",
+          "fromCompId": "",
+          "fromPinId": "loc_180_130",
+          "toCompId": "",
+          "toPinId": "loc_180_230",
+          "startPoint": {
+            "x": 180,
+            "y": 130
+          },
+          "endPoint": {
+            "x": 180,
+            "y": 230
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_180_230_180_310_1",
+          "fromCompId": "",
+          "fromPinId": "loc_180_230",
+          "toCompId": "",
+          "toPinId": "loc_180_310",
+          "startPoint": {
+            "x": 180,
+            "y": 230
+          },
+          "endPoint": {
+            "x": 180,
+            "y": 310
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_140_110_140_140_2",
+          "fromCompId": "fsm_mxsrih2i_5664_clk",
+          "fromPinId": "fsm_mxsrih2i_5664_clk_out",
+          "toCompId": "",
+          "toPinId": "loc_140_140",
+          "startPoint": {
+            "x": 140,
+            "y": 110
+          },
+          "endPoint": {
+            "x": 140,
+            "y": 140
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_700_130_700_140_3",
+          "fromCompId": "fsm_mxsrih2i_5664_ff1",
+          "fromPinId": "fsm_mxsrih2i_5664_ff1_clk",
+          "toCompId": "",
+          "toPinId": "loc_700_140",
+          "startPoint": {
+            "x": 700,
+            "y": 130
+          },
+          "endPoint": {
+            "x": 700,
+            "y": 140
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_160_110_160_240_4",
+          "fromCompId": "",
+          "fromPinId": "loc_160_110",
+          "toCompId": "",
+          "toPinId": "loc_160_240",
+          "startPoint": {
+            "x": 160,
+            "y": 110
+          },
+          "endPoint": {
+            "x": 160,
+            "y": 240
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_690_240_690_310_5",
+          "fromCompId": "",
+          "fromPinId": "loc_690_240",
+          "toCompId": "",
+          "toPinId": "loc_690_310",
+          "startPoint": {
+            "x": 690,
+            "y": 240
+          },
+          "endPoint": {
+            "x": 690,
+            "y": 310
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_750_80_750_150_6",
+          "fromCompId": "",
+          "fromPinId": "loc_750_80",
+          "toCompId": "",
+          "toPinId": "loc_750_150",
+          "startPoint": {
+            "x": 750,
+            "y": 80
+          },
+          "endPoint": {
+            "x": 750,
+            "y": 150
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_750_230_750_310_7",
+          "fromCompId": "",
+          "fromPinId": "loc_750_230",
+          "toCompId": "",
+          "toPinId": "loc_750_310",
+          "startPoint": {
+            "x": 750,
+            "y": 230
+          },
+          "endPoint": {
+            "x": 750,
+            "y": 310
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_750_330_750_350_8",
+          "fromCompId": "",
+          "fromPinId": "loc_750_330",
+          "toCompId": "",
+          "toPinId": "loc_750_350",
+          "startPoint": {
+            "x": 750,
+            "y": 330
+          },
+          "endPoint": {
+            "x": 750,
+            "y": 350
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_750_350_750_420_9",
+          "fromCompId": "",
+          "fromPinId": "loc_750_350",
+          "toCompId": "",
+          "toPinId": "loc_750_420",
+          "startPoint": {
+            "x": 750,
+            "y": 350
+          },
+          "endPoint": {
+            "x": 750,
+            "y": 420
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_330_80_330_90_10",
+          "fromCompId": "",
+          "fromPinId": "loc_330_80",
+          "toCompId": "",
+          "toPinId": "loc_330_90",
+          "startPoint": {
+            "x": 330,
+            "y": 80
+          },
+          "endPoint": {
+            "x": 330,
+            "y": 90
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_330_110_330_230_11",
+          "fromCompId": "",
+          "fromPinId": "loc_330_110",
+          "toCompId": "",
+          "toPinId": "loc_330_230",
+          "startPoint": {
+            "x": 330,
+            "y": 110
+          },
+          "endPoint": {
+            "x": 330,
+            "y": 230
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_330_290_330_350_12",
+          "fromCompId": "",
+          "fromPinId": "loc_330_290",
+          "toCompId": "",
+          "toPinId": "loc_330_350",
+          "startPoint": {
+            "x": 330,
+            "y": 290
+          },
+          "endPoint": {
+            "x": 330,
+            "y": 350
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_330_360_330_410_13",
+          "fromCompId": "",
+          "fromPinId": "loc_330_360",
+          "toCompId": "",
+          "toPinId": "loc_330_410",
+          "startPoint": {
+            "x": 330,
+            "y": 360
+          },
+          "endPoint": {
+            "x": 330,
+            "y": 410
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_330_420_330_480_14",
+          "fromCompId": "",
+          "fromPinId": "loc_330_420",
+          "toCompId": "",
+          "toPinId": "loc_330_480",
+          "startPoint": {
+            "x": 330,
+            "y": 420
+          },
+          "endPoint": {
+            "x": 330,
+            "y": 480
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_760_130_760_170_15",
+          "fromCompId": "",
+          "fromPinId": "loc_760_130",
+          "toCompId": "",
+          "toPinId": "loc_760_170",
+          "startPoint": {
+            "x": 760,
+            "y": 130
+          },
+          "endPoint": {
+            "x": 760,
+            "y": 170
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_760_260_760_330_16",
+          "fromCompId": "",
+          "fromPinId": "loc_760_260",
+          "toCompId": "",
+          "toPinId": "loc_760_330",
+          "startPoint": {
+            "x": 760,
+            "y": 260
+          },
+          "endPoint": {
+            "x": 760,
+            "y": 330
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_320_170_320_180_17",
+          "fromCompId": "",
+          "fromPinId": "loc_320_170",
+          "toCompId": "",
+          "toPinId": "loc_320_180",
+          "startPoint": {
+            "x": 320,
+            "y": 170
+          },
+          "endPoint": {
+            "x": 320,
+            "y": 180
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_320_200_320_260_18",
+          "fromCompId": "",
+          "fromPinId": "loc_320_200",
+          "toCompId": "",
+          "toPinId": "loc_320_260",
+          "startPoint": {
+            "x": 320,
+            "y": 200
+          },
+          "endPoint": {
+            "x": 320,
+            "y": 260
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_320_270_320_310_19",
+          "fromCompId": "",
+          "fromPinId": "loc_320_270",
+          "toCompId": "",
+          "toPinId": "loc_320_310",
+          "startPoint": {
+            "x": 320,
+            "y": 270
+          },
+          "endPoint": {
+            "x": 320,
+            "y": 310
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_320_340_320_380_20",
+          "fromCompId": "",
+          "fromPinId": "loc_320_340",
+          "toCompId": "",
+          "toPinId": "loc_320_380",
+          "startPoint": {
+            "x": 320,
+            "y": 340
+          },
+          "endPoint": {
+            "x": 320,
+            "y": 380
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_310_220_310_310_21",
+          "fromCompId": "",
+          "fromPinId": "loc_310_220",
+          "toCompId": "",
+          "toPinId": "loc_310_310",
+          "startPoint": {
+            "x": 310,
+            "y": 220
+          },
+          "endPoint": {
+            "x": 310,
+            "y": 310
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_310_310_310_400_22",
+          "fromCompId": "",
+          "fromPinId": "loc_310_310",
+          "toCompId": "",
+          "toPinId": "loc_310_400",
+          "startPoint": {
+            "x": 310,
+            "y": 310
+          },
+          "endPoint": {
+            "x": 310,
+            "y": 400
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_470_100_470_110_23",
+          "fromCompId": "",
+          "fromPinId": "loc_470_100",
+          "toCompId": "",
+          "toPinId": "loc_470_110",
+          "startPoint": {
+            "x": 470,
+            "y": 100
+          },
+          "endPoint": {
+            "x": 470,
+            "y": 110
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_470_120_470_200_24",
+          "fromCompId": "",
+          "fromPinId": "loc_470_120",
+          "toCompId": "",
+          "toPinId": "loc_470_200",
+          "startPoint": {
+            "x": 470,
+            "y": 120
+          },
+          "endPoint": {
+            "x": 470,
+            "y": 200
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_470_280_470_290_25",
+          "fromCompId": "",
+          "fromPinId": "loc_470_280",
+          "toCompId": "",
+          "toPinId": "loc_470_290",
+          "startPoint": {
+            "x": 470,
+            "y": 280
+          },
+          "endPoint": {
+            "x": 470,
+            "y": 290
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_470_300_470_380_26",
+          "fromCompId": "",
+          "fromPinId": "loc_470_300",
+          "toCompId": "",
+          "toPinId": "loc_470_380",
+          "startPoint": {
+            "x": 470,
+            "y": 300
+          },
+          "endPoint": {
+            "x": 470,
+            "y": 380
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_650_110_650_150_27",
+          "fromCompId": "",
+          "fromPinId": "loc_650_110",
+          "toCompId": "",
+          "toPinId": "loc_650_150",
+          "startPoint": {
+            "x": 650,
+            "y": 110
+          },
+          "endPoint": {
+            "x": 650,
+            "y": 150
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_650_290_650_330_28",
+          "fromCompId": "",
+          "fromPinId": "loc_650_290",
+          "toCompId": "",
+          "toPinId": "loc_650_330",
+          "startPoint": {
+            "x": 650,
+            "y": 290
+          },
+          "endPoint": {
+            "x": 650,
+            "y": 330
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_740_120_740_130_29",
+          "fromCompId": "",
+          "fromPinId": "loc_740_120",
+          "toCompId": "fsm_mxsrih2i_5664_ff1",
+          "toPinId": "fsm_mxsrih2i_5664_ff1_q",
+          "startPoint": {
+            "x": 740,
+            "y": 120
+          },
+          "endPoint": {
+            "x": 740,
+            "y": 130
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_740_150_740_250_30",
+          "fromCompId": "fsm_mxsrih2i_5664_ff1",
+          "fromPinId": "fsm_mxsrih2i_5664_ff1_qn",
+          "toCompId": "",
+          "toPinId": "loc_740_250",
+          "startPoint": {
+            "x": 740,
+            "y": 150
+          },
+          "endPoint": {
+            "x": 740,
+            "y": 250
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_740_300_740_310_31",
+          "fromCompId": "",
+          "fromPinId": "loc_740_300",
+          "toCompId": "fsm_mxsrih2i_5664_ff0",
+          "toPinId": "fsm_mxsrih2i_5664_ff0_q",
+          "startPoint": {
+            "x": 740,
+            "y": 300
+          },
+          "endPoint": {
+            "x": 740,
+            "y": 310
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_340_250_340_270_32",
+          "fromCompId": "",
+          "fromPinId": "loc_340_250",
+          "toCompId": "fsm_mxsrih2i_5664_D0_and0",
+          "toPinId": "fsm_mxsrih2i_5664_D0_and0_in0",
+          "startPoint": {
+            "x": 340,
+            "y": 250
+          },
+          "endPoint": {
+            "x": 340,
+            "y": 270
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_340_440_340_460_33",
+          "fromCompId": "",
+          "fromPinId": "loc_340_440",
+          "toCompId": "fsm_mxsrih2i_5664_Z_and0",
+          "toPinId": "fsm_mxsrih2i_5664_Z_and0_in0",
+          "startPoint": {
+            "x": 340,
+            "y": 440
+          },
+          "endPoint": {
+            "x": 340,
+            "y": 460
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_170_230_170_270_34",
+          "fromCompId": "",
+          "fromPinId": "loc_170_230",
+          "toCompId": "",
+          "toPinId": "loc_170_270",
+          "startPoint": {
+            "x": 170,
+            "y": 230
+          },
+          "endPoint": {
+            "x": 170,
+            "y": 270
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_770_150_770_410_35",
+          "fromCompId": "",
+          "fromPinId": "loc_770_150",
+          "toCompId": "",
+          "toPinId": "loc_770_410",
+          "startPoint": {
+            "x": 770,
+            "y": 150
+          },
+          "endPoint": {
+            "x": 770,
+            "y": 410
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_600_300_600_340_36",
+          "fromCompId": "",
+          "fromPinId": "loc_600_300",
+          "toCompId": "",
+          "toPinId": "loc_600_340",
+          "startPoint": {
+            "x": 600,
+            "y": 300
+          },
+          "endPoint": {
+            "x": 600,
+            "y": 340
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_610_120_610_440_37",
+          "fromCompId": "",
+          "fromPinId": "loc_610_120",
+          "toCompId": "",
+          "toPinId": "loc_610_440",
+          "startPoint": {
+            "x": 610,
+            "y": 120
+          },
+          "endPoint": {
+            "x": 610,
+            "y": 440
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_780_250_780_470_38",
+          "fromCompId": "",
+          "fromPinId": "loc_780_250",
+          "toCompId": "",
+          "toPinId": "loc_780_470",
+          "startPoint": {
+            "x": 780,
+            "y": 250
+          },
+          "endPoint": {
+            "x": 780,
+            "y": 470
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_150_230_170_230_39",
+          "fromCompId": "fsm_mxsrih2i_5664_x",
+          "fromPinId": "fsm_mxsrih2i_5664_x_out",
+          "toCompId": "",
+          "toPinId": "loc_170_230",
+          "startPoint": {
+            "x": 150,
+            "y": 230
+          },
+          "endPoint": {
+            "x": 170,
+            "y": 230
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_170_230_180_230_40",
+          "fromCompId": "",
+          "fromPinId": "loc_170_230",
+          "toCompId": "",
+          "toPinId": "loc_180_230",
+          "startPoint": {
+            "x": 170,
+            "y": 230
+          },
+          "endPoint": {
+            "x": 180,
+            "y": 230
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_330_230_750_230_41",
+          "fromCompId": "",
+          "fromPinId": "loc_330_230",
+          "toCompId": "",
+          "toPinId": "loc_750_230",
+          "startPoint": {
+            "x": 330,
+            "y": 230
+          },
+          "endPoint": {
+            "x": 750,
+            "y": 230
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_180_310_200_310_42",
+          "fromCompId": "",
+          "fromPinId": "loc_180_310",
+          "toCompId": "fsm_mxsrih2i_5664_xnot",
+          "toPinId": "fsm_mxsrih2i_5664_xnot_in",
+          "startPoint": {
+            "x": 180,
+            "y": 310
+          },
+          "endPoint": {
+            "x": 200,
+            "y": 310
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_270_310_310_310_43",
+          "fromCompId": "fsm_mxsrih2i_5664_xnot",
+          "fromPinId": "fsm_mxsrih2i_5664_xnot_out",
+          "toCompId": "",
+          "toPinId": "loc_310_310",
+          "startPoint": {
+            "x": 270,
+            "y": 310
+          },
+          "endPoint": {
+            "x": 310,
+            "y": 310
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_320_310_340_310_44",
+          "fromCompId": "",
+          "fromPinId": "loc_320_310",
+          "toCompId": "fsm_mxsrih2i_5664_D0_and0",
+          "toPinId": "fsm_mxsrih2i_5664_D0_and0_in2",
+          "startPoint": {
+            "x": 320,
+            "y": 310
+          },
+          "endPoint": {
+            "x": 340,
+            "y": 310
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_690_310_700_310_45",
+          "fromCompId": "",
+          "fromPinId": "loc_690_310",
+          "toCompId": "fsm_mxsrih2i_5664_ff0",
+          "toPinId": "fsm_mxsrih2i_5664_ff0_clk",
+          "startPoint": {
+            "x": 690,
+            "y": 310
+          },
+          "endPoint": {
+            "x": 700,
+            "y": 310
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_740_310_750_310_46",
+          "fromCompId": "fsm_mxsrih2i_5664_ff0",
+          "fromPinId": "fsm_mxsrih2i_5664_ff0_q",
+          "toCompId": "",
+          "toPinId": "loc_750_310",
+          "startPoint": {
+            "x": 740,
+            "y": 310
+          },
+          "endPoint": {
+            "x": 750,
+            "y": 310
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_140_140_700_140_47",
+          "fromCompId": "",
+          "fromPinId": "loc_140_140",
+          "toCompId": "",
+          "toPinId": "loc_700_140",
+          "startPoint": {
+            "x": 140,
+            "y": 140
+          },
+          "endPoint": {
+            "x": 700,
+            "y": 140
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_140_110_160_110_48",
+          "fromCompId": "fsm_mxsrih2i_5664_clk",
+          "fromPinId": "fsm_mxsrih2i_5664_clk_out",
+          "toCompId": "",
+          "toPinId": "loc_160_110",
+          "startPoint": {
+            "x": 140,
+            "y": 110
+          },
+          "endPoint": {
+            "x": 160,
+            "y": 110
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_330_110_340_110_49",
+          "fromCompId": "",
+          "fromPinId": "loc_330_110",
+          "toCompId": "fsm_mxsrih2i_5664_D1_and0",
+          "toPinId": "fsm_mxsrih2i_5664_D1_and0_in1",
+          "startPoint": {
+            "x": 330,
+            "y": 110
+          },
+          "endPoint": {
+            "x": 340,
+            "y": 110
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_420_110_470_110_50",
+          "fromCompId": "fsm_mxsrih2i_5664_D1_and0",
+          "fromPinId": "fsm_mxsrih2i_5664_D1_and0_out",
+          "toCompId": "",
+          "toPinId": "loc_470_110",
+          "startPoint": {
+            "x": 420,
+            "y": 110
+          },
+          "endPoint": {
+            "x": 470,
+            "y": 110
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_600_110_650_110_51",
+          "fromCompId": "fsm_mxsrih2i_5664_D1_or",
+          "fromPinId": "fsm_mxsrih2i_5664_D1_or_out",
+          "toCompId": "",
+          "toPinId": "loc_650_110",
+          "startPoint": {
+            "x": 600,
+            "y": 110
+          },
+          "endPoint": {
+            "x": 650,
+            "y": 110
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_160_240_690_240_52",
+          "fromCompId": "",
+          "fromPinId": "loc_160_240",
+          "toCompId": "",
+          "toPinId": "loc_690_240",
+          "startPoint": {
+            "x": 160,
+            "y": 240
+          },
+          "endPoint": {
+            "x": 690,
+            "y": 240
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_650_150_700_150_53",
+          "fromCompId": "",
+          "fromPinId": "loc_650_150",
+          "toCompId": "fsm_mxsrih2i_5664_ff1",
+          "toPinId": "fsm_mxsrih2i_5664_ff1_d",
+          "startPoint": {
+            "x": 650,
+            "y": 150
+          },
+          "endPoint": {
+            "x": 700,
+            "y": 150
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_740_150_750_150_54",
+          "fromCompId": "fsm_mxsrih2i_5664_ff1",
+          "fromPinId": "fsm_mxsrih2i_5664_ff1_qn",
+          "toCompId": "",
+          "toPinId": "loc_750_150",
+          "startPoint": {
+            "x": 740,
+            "y": 150
+          },
+          "endPoint": {
+            "x": 750,
+            "y": 150
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_750_150_770_150_55",
+          "fromCompId": "",
+          "fromPinId": "loc_750_150",
+          "toCompId": "",
+          "toPinId": "loc_770_150",
+          "startPoint": {
+            "x": 750,
+            "y": 150
+          },
+          "endPoint": {
+            "x": 770,
+            "y": 150
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_330_80_750_80_56",
+          "fromCompId": "",
+          "fromPinId": "loc_330_80",
+          "toCompId": "",
+          "toPinId": "loc_750_80",
+          "startPoint": {
+            "x": 330,
+            "y": 80
+          },
+          "endPoint": {
+            "x": 750,
+            "y": 80
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_330_90_340_90_57",
+          "fromCompId": "",
+          "fromPinId": "loc_330_90",
+          "toCompId": "fsm_mxsrih2i_5664_D1_and0",
+          "toPinId": "fsm_mxsrih2i_5664_D1_and0_in0",
+          "startPoint": {
+            "x": 330,
+            "y": 90
+          },
+          "endPoint": {
+            "x": 340,
+            "y": 90
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_180_130_340_130_58",
+          "fromCompId": "",
+          "fromPinId": "loc_180_130",
+          "toCompId": "fsm_mxsrih2i_5664_D1_and0",
+          "toPinId": "fsm_mxsrih2i_5664_D1_and0_in2",
+          "startPoint": {
+            "x": 180,
+            "y": 130
+          },
+          "endPoint": {
+            "x": 340,
+            "y": 130
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_740_130_760_130_59",
+          "fromCompId": "fsm_mxsrih2i_5664_ff1",
+          "fromPinId": "fsm_mxsrih2i_5664_ff1_q",
+          "toCompId": "",
+          "toPinId": "loc_760_130",
+          "startPoint": {
+            "x": 740,
+            "y": 130
+          },
+          "endPoint": {
+            "x": 760,
+            "y": 130
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_320_170_760_170_60",
+          "fromCompId": "",
+          "fromPinId": "loc_320_170",
+          "toCompId": "",
+          "toPinId": "loc_760_170",
+          "startPoint": {
+            "x": 320,
+            "y": 170
+          },
+          "endPoint": {
+            "x": 760,
+            "y": 170
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_320_180_340_180_61",
+          "fromCompId": "",
+          "fromPinId": "loc_320_180",
+          "toCompId": "fsm_mxsrih2i_5664_D1_and1",
+          "toPinId": "fsm_mxsrih2i_5664_D1_and1_in0",
+          "startPoint": {
+            "x": 320,
+            "y": 180
+          },
+          "endPoint": {
+            "x": 340,
+            "y": 180
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_650_330_700_330_62",
+          "fromCompId": "",
+          "fromPinId": "loc_650_330",
+          "toCompId": "fsm_mxsrih2i_5664_ff0",
+          "toPinId": "fsm_mxsrih2i_5664_ff0_d",
+          "startPoint": {
+            "x": 650,
+            "y": 330
+          },
+          "endPoint": {
+            "x": 700,
+            "y": 330
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_740_330_750_330_63",
+          "fromCompId": "fsm_mxsrih2i_5664_ff0",
+          "fromPinId": "fsm_mxsrih2i_5664_ff0_qn",
+          "toCompId": "",
+          "toPinId": "loc_750_330",
+          "startPoint": {
+            "x": 740,
+            "y": 330
+          },
+          "endPoint": {
+            "x": 750,
+            "y": 330
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_750_330_760_330_64",
+          "fromCompId": "",
+          "fromPinId": "loc_750_330",
+          "toCompId": "",
+          "toPinId": "loc_760_330",
+          "startPoint": {
+            "x": 750,
+            "y": 330
+          },
+          "endPoint": {
+            "x": 760,
+            "y": 330
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_320_260_760_260_65",
+          "fromCompId": "",
+          "fromPinId": "loc_320_260",
+          "toCompId": "",
+          "toPinId": "loc_760_260",
+          "startPoint": {
+            "x": 320,
+            "y": 260
+          },
+          "endPoint": {
+            "x": 760,
+            "y": 260
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_320_200_340_200_66",
+          "fromCompId": "",
+          "fromPinId": "loc_320_200",
+          "toCompId": "fsm_mxsrih2i_5664_D1_and1",
+          "toPinId": "fsm_mxsrih2i_5664_D1_and1_in1",
+          "startPoint": {
+            "x": 320,
+            "y": 200
+          },
+          "endPoint": {
+            "x": 340,
+            "y": 200
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_420_200_470_200_67",
+          "fromCompId": "fsm_mxsrih2i_5664_D1_and1",
+          "fromPinId": "fsm_mxsrih2i_5664_D1_and1_out",
+          "toCompId": "",
+          "toPinId": "loc_470_200",
+          "startPoint": {
+            "x": 420,
+            "y": 200
+          },
+          "endPoint": {
+            "x": 470,
+            "y": 200
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_310_220_340_220_68",
+          "fromCompId": "",
+          "fromPinId": "loc_310_220",
+          "toCompId": "fsm_mxsrih2i_5664_D1_and1",
+          "toPinId": "fsm_mxsrih2i_5664_D1_and1_in2",
+          "startPoint": {
+            "x": 310,
+            "y": 220
+          },
+          "endPoint": {
+            "x": 340,
+            "y": 220
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_470_100_520_100_69",
+          "fromCompId": "",
+          "fromPinId": "loc_470_100",
+          "toCompId": "fsm_mxsrih2i_5664_D1_or",
+          "toPinId": "fsm_mxsrih2i_5664_D1_or_in0",
+          "startPoint": {
+            "x": 470,
+            "y": 100
+          },
+          "endPoint": {
+            "x": 520,
+            "y": 100
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_470_120_520_120_70",
+          "fromCompId": "",
+          "fromPinId": "loc_470_120",
+          "toCompId": "fsm_mxsrih2i_5664_D1_or",
+          "toPinId": "fsm_mxsrih2i_5664_D1_or_in1",
+          "startPoint": {
+            "x": 470,
+            "y": 120
+          },
+          "endPoint": {
+            "x": 520,
+            "y": 120
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_610_120_740_120_71",
+          "fromCompId": "",
+          "fromPinId": "loc_610_120",
+          "toCompId": "",
+          "toPinId": "loc_740_120",
+          "startPoint": {
+            "x": 610,
+            "y": 120
+          },
+          "endPoint": {
+            "x": 740,
+            "y": 120
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_340_250_740_250_72",
+          "fromCompId": "",
+          "fromPinId": "loc_340_250",
+          "toCompId": "",
+          "toPinId": "loc_740_250",
+          "startPoint": {
+            "x": 340,
+            "y": 250
+          },
+          "endPoint": {
+            "x": 740,
+            "y": 250
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_780_250_900_250_73",
+          "fromCompId": "",
+          "fromPinId": "loc_780_250",
+          "toCompId": "fsm_mxsrih2i_5664_z",
+          "toPinId": "fsm_mxsrih2i_5664_z_in",
+          "startPoint": {
+            "x": 780,
+            "y": 250
+          },
+          "endPoint": {
+            "x": 900,
+            "y": 250
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_330_350_750_350_74",
+          "fromCompId": "",
+          "fromPinId": "loc_330_350",
+          "toCompId": "",
+          "toPinId": "loc_750_350",
+          "startPoint": {
+            "x": 330,
+            "y": 350
+          },
+          "endPoint": {
+            "x": 750,
+            "y": 350
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_330_290_340_290_75",
+          "fromCompId": "",
+          "fromPinId": "loc_330_290",
+          "toCompId": "fsm_mxsrih2i_5664_D0_and0",
+          "toPinId": "fsm_mxsrih2i_5664_D0_and0_in1",
+          "startPoint": {
+            "x": 330,
+            "y": 290
+          },
+          "endPoint": {
+            "x": 340,
+            "y": 290
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_420_290_470_290_76",
+          "fromCompId": "fsm_mxsrih2i_5664_D0_and0",
+          "fromPinId": "fsm_mxsrih2i_5664_D0_and0_out",
+          "toCompId": "",
+          "toPinId": "loc_470_290",
+          "startPoint": {
+            "x": 420,
+            "y": 290
+          },
+          "endPoint": {
+            "x": 470,
+            "y": 290
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_600_290_650_290_77",
+          "fromCompId": "fsm_mxsrih2i_5664_D0_or",
+          "fromPinId": "fsm_mxsrih2i_5664_D0_or_out",
+          "toCompId": "",
+          "toPinId": "loc_650_290",
+          "startPoint": {
+            "x": 600,
+            "y": 290
+          },
+          "endPoint": {
+            "x": 650,
+            "y": 290
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_170_270_320_270_78",
+          "fromCompId": "",
+          "fromPinId": "loc_170_270",
+          "toCompId": "",
+          "toPinId": "loc_320_270",
+          "startPoint": {
+            "x": 170,
+            "y": 270
+          },
+          "endPoint": {
+            "x": 320,
+            "y": 270
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_330_410_770_410_79",
+          "fromCompId": "",
+          "fromPinId": "loc_330_410",
+          "toCompId": "",
+          "toPinId": "loc_770_410",
+          "startPoint": {
+            "x": 330,
+            "y": 410
+          },
+          "endPoint": {
+            "x": 770,
+            "y": 410
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_330_360_340_360_80",
+          "fromCompId": "",
+          "fromPinId": "loc_330_360",
+          "toCompId": "fsm_mxsrih2i_5664_D0_and1",
+          "toPinId": "fsm_mxsrih2i_5664_D0_and1_in0",
+          "startPoint": {
+            "x": 330,
+            "y": 360
+          },
+          "endPoint": {
+            "x": 340,
+            "y": 360
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_470_300_520_300_81",
+          "fromCompId": "",
+          "fromPinId": "loc_470_300",
+          "toCompId": "fsm_mxsrih2i_5664_D0_or",
+          "toPinId": "fsm_mxsrih2i_5664_D0_or_in1",
+          "startPoint": {
+            "x": 470,
+            "y": 300
+          },
+          "endPoint": {
+            "x": 520,
+            "y": 300
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_600_300_740_300_82",
+          "fromCompId": "",
+          "fromPinId": "loc_600_300",
+          "toCompId": "",
+          "toPinId": "loc_740_300",
+          "startPoint": {
+            "x": 600,
+            "y": 300
+          },
+          "endPoint": {
+            "x": 740,
+            "y": 300
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_320_340_600_340_83",
+          "fromCompId": "",
+          "fromPinId": "loc_320_340",
+          "toCompId": "",
+          "toPinId": "loc_600_340",
+          "startPoint": {
+            "x": 320,
+            "y": 340
+          },
+          "endPoint": {
+            "x": 600,
+            "y": 340
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_320_380_340_380_84",
+          "fromCompId": "",
+          "fromPinId": "loc_320_380",
+          "toCompId": "fsm_mxsrih2i_5664_D0_and1",
+          "toPinId": "fsm_mxsrih2i_5664_D0_and1_in1",
+          "startPoint": {
+            "x": 320,
+            "y": 380
+          },
+          "endPoint": {
+            "x": 340,
+            "y": 380
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_420_380_470_380_85",
+          "fromCompId": "fsm_mxsrih2i_5664_D0_and1",
+          "fromPinId": "fsm_mxsrih2i_5664_D0_and1_out",
+          "toCompId": "",
+          "toPinId": "loc_470_380",
+          "startPoint": {
+            "x": 420,
+            "y": 380
+          },
+          "endPoint": {
+            "x": 470,
+            "y": 380
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_310_400_340_400_86",
+          "fromCompId": "",
+          "fromPinId": "loc_310_400",
+          "toCompId": "fsm_mxsrih2i_5664_D0_and1",
+          "toPinId": "fsm_mxsrih2i_5664_D0_and1_in2",
+          "startPoint": {
+            "x": 310,
+            "y": 400
+          },
+          "endPoint": {
+            "x": 340,
+            "y": 400
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_470_280_520_280_87",
+          "fromCompId": "",
+          "fromPinId": "loc_470_280",
+          "toCompId": "fsm_mxsrih2i_5664_D0_or",
+          "toPinId": "fsm_mxsrih2i_5664_D0_or_in0",
+          "startPoint": {
+            "x": 470,
+            "y": 280
+          },
+          "endPoint": {
+            "x": 520,
+            "y": 280
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_340_440_610_440_88",
+          "fromCompId": "",
+          "fromPinId": "loc_340_440",
+          "toCompId": "",
+          "toPinId": "loc_610_440",
+          "startPoint": {
+            "x": 340,
+            "y": 440
+          },
+          "endPoint": {
+            "x": 610,
+            "y": 440
+          },
+          "value": 0,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_330_420_750_420_89",
+          "fromCompId": "",
+          "fromPinId": "loc_330_420",
+          "toCompId": "",
+          "toPinId": "loc_750_420",
+          "startPoint": {
+            "x": 330,
+            "y": 420
+          },
+          "endPoint": {
+            "x": 750,
+            "y": 420
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_330_480_340_480_90",
+          "fromCompId": "",
+          "fromPinId": "loc_330_480",
+          "toCompId": "fsm_mxsrih2i_5664_Z_and0",
+          "toPinId": "fsm_mxsrih2i_5664_Z_and0_in1",
+          "startPoint": {
+            "x": 330,
+            "y": 480
+          },
+          "endPoint": {
+            "x": 340,
+            "y": 480
+          },
+          "value": 1,
+          "hasConflict": false
+        },
+        {
+          "id": "wire_420_470_780_470_91",
+          "fromCompId": "fsm_mxsrih2i_5664_Z_and0",
+          "fromPinId": "fsm_mxsrih2i_5664_Z_and0_out",
+          "toCompId": "",
+          "toPinId": "loc_780_470",
+          "startPoint": {
+            "x": 420,
+            "y": 470
+          },
+          "endPoint": {
+            "x": 780,
+            "y": 470
+          },
+          "value": 0,
+          "hasConflict": false
+        }
+      ],
+      "annotations": []
+    }
+  ],
+  "components": [
+    {
+      "id": "fsm_mxsrih2i_5664_clk",
+      "type": "clock",
+      "label": "System Clock (CLK)",
+      "x": 80,
+      "y": 80,
+      "inputs": [],
+      "outputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_clk_out",
+          "name": "CLK",
+          "type": "output",
+          "value": 0,
+          "x": 140,
+          "y": 110
+        }
+      ],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1,
+        "clockTick": 2
+      }
+    },
+    {
+      "id": "fsm_mxsrih2i_5664_x",
+      "type": "switch",
+      "label": "Input (X)",
+      "x": 80,
+      "y": 200,
+      "inputs": [],
+      "outputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_x_out",
+          "name": "Q",
+          "type": "output",
+          "value": 0,
+          "x": 150,
+          "y": 230
+        }
+      ],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1
+      }
+    },
+    {
+      "id": "fsm_mxsrih2i_5664_xnot",
+      "type": "not",
+      "label": "X'",
+      "x": 200,
+      "y": 280,
+      "inputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_xnot_in",
+          "name": "A",
+          "type": "input",
+          "value": 0,
+          "x": 200,
+          "y": 310
+        }
+      ],
+      "outputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_xnot_out",
+          "name": "A'",
+          "type": "output",
+          "value": 1,
+          "x": 270,
+          "y": 310
+        }
+      ],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1
+      }
+    },
+    {
+      "id": "fsm_mxsrih2i_5664_ff1",
+      "type": "flipFlopD",
+      "label": "State FF1 (Q1)",
+      "x": 700,
+      "y": 120,
+      "inputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_ff1_d",
+          "name": "D",
+          "type": "input",
+          "value": 0,
+          "x": 700,
+          "y": 150
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_ff1_clk",
+          "name": "CLK",
+          "type": "input",
+          "value": 0,
+          "x": 700,
+          "y": 130
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_ff1_clr",
+          "name": "CLR",
+          "type": "input",
+          "value": "Z",
+          "x": 730,
+          "y": 160
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_ff1_pre",
+          "name": "PRE",
+          "type": "input",
+          "value": "Z",
+          "x": 710,
+          "y": 160
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_ff1_en",
+          "name": "EN",
+          "type": "input",
+          "value": "Z",
+          "x": 720,
+          "y": 160
+        }
+      ],
+      "outputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_ff1_q",
+          "name": "Q",
+          "type": "output",
+          "value": 0,
+          "x": 740,
+          "y": 130
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_ff1_qn",
+          "name": "Q'",
+          "type": "output",
+          "value": 1,
+          "x": 740,
+          "y": 150
+        }
+      ],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1,
+        "lastClk": 0
+      }
+    },
+    {
+      "id": "fsm_mxsrih2i_5664_ff0",
+      "type": "flipFlopD",
+      "label": "State FF0 (Q0)",
+      "x": 700,
+      "y": 300,
+      "inputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_ff0_d",
+          "name": "D",
+          "type": "input",
+          "value": 0,
+          "x": 700,
+          "y": 330
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_ff0_clk",
+          "name": "CLK",
+          "type": "input",
+          "value": 0,
+          "x": 700,
+          "y": 310
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_ff0_clr",
+          "name": "CLR",
+          "type": "input",
+          "value": "Z",
+          "x": 730,
+          "y": 340
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_ff0_pre",
+          "name": "PRE",
+          "type": "input",
+          "value": "Z",
+          "x": 710,
+          "y": 340
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_ff0_en",
+          "name": "EN",
+          "type": "input",
+          "value": "Z",
+          "x": 720,
+          "y": 340
+        }
+      ],
+      "outputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_ff0_q",
+          "name": "Q",
+          "type": "output",
+          "value": 0,
+          "x": 740,
+          "y": 310
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_ff0_qn",
+          "name": "Q'",
+          "type": "output",
+          "value": 1,
+          "x": 740,
+          "y": 330
+        }
+      ],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1,
+        "lastClk": 0
+      }
+    },
+    {
+      "id": "fsm_mxsrih2i_5664_z",
+      "type": "led",
+      "label": "Output (Z)",
+      "x": 900,
+      "y": 220,
+      "inputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_z_in",
+          "name": "D",
+          "type": "input",
+          "value": 0,
+          "x": 900,
+          "y": 250
+        }
+      ],
+      "outputs": [],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1
+      }
+    },
+    {
+      "id": "fsm_mxsrih2i_5664_D1_and0",
+      "type": "and",
+      "label": "D1: Q1'Q0X",
+      "x": 340,
+      "y": 80,
+      "inputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_D1_and0_in0",
+          "name": "A",
+          "type": "input",
+          "value": 1,
+          "x": 340,
+          "y": 90
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_D1_and0_in1",
+          "name": "B",
+          "type": "input",
+          "value": 0,
+          "x": 340,
+          "y": 110
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_D1_and0_in2",
+          "name": "C",
+          "type": "input",
+          "value": 0,
+          "x": 340,
+          "y": 130
+        }
+      ],
+      "outputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_D1_and0_out",
+          "name": "Y",
+          "type": "output",
+          "value": 0,
+          "x": 420,
+          "y": 110
+        }
+      ],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1,
+        "gateInputsCount": 3
+      }
+    },
+    {
+      "id": "fsm_mxsrih2i_5664_D1_and1",
+      "type": "and",
+      "label": "D1: Q1Q0'X'",
+      "x": 340,
+      "y": 170,
+      "inputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_D1_and1_in0",
+          "name": "A",
+          "type": "input",
+          "value": 0,
+          "x": 340,
+          "y": 180
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_D1_and1_in1",
+          "name": "B",
+          "type": "input",
+          "value": 1,
+          "x": 340,
+          "y": 200
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_D1_and1_in2",
+          "name": "C",
+          "type": "input",
+          "value": 1,
+          "x": 340,
+          "y": 220
+        }
+      ],
+      "outputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_D1_and1_out",
+          "name": "Y",
+          "type": "output",
+          "value": 0,
+          "x": 420,
+          "y": 200
+        }
+      ],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1,
+        "gateInputsCount": 3
+      }
+    },
+    {
+      "id": "fsm_mxsrih2i_5664_D1_or",
+      "type": "or",
+      "label": "D1 = Q1'Q0X + Q1Q0'X'",
+      "x": 520,
+      "y": 80,
+      "inputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_D1_or_in0",
+          "name": "A",
+          "type": "input",
+          "value": 0,
+          "x": 520,
+          "y": 100
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_D1_or_in1",
+          "name": "B",
+          "type": "input",
+          "value": 0,
+          "x": 520,
+          "y": 120
+        }
+      ],
+      "outputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_D1_or_out",
+          "name": "Y",
+          "type": "output",
+          "value": 0,
+          "x": 600,
+          "y": 110
+        }
+      ],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1
+      }
+    },
+    {
+      "id": "fsm_mxsrih2i_5664_D0_and0",
+      "type": "and",
+      "label": "D0: Q1'Q0'X",
+      "x": 340,
+      "y": 260,
+      "inputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_D0_and0_in0",
+          "name": "A",
+          "type": "input",
+          "value": 1,
+          "x": 340,
+          "y": 270
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_D0_and0_in1",
+          "name": "B",
+          "type": "input",
+          "value": 1,
+          "x": 340,
+          "y": 290
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_D0_and0_in2",
+          "name": "C",
+          "type": "input",
+          "value": 0,
+          "x": 340,
+          "y": 310
+        }
+      ],
+      "outputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_D0_and0_out",
+          "name": "Y",
+          "type": "output",
+          "value": 0,
+          "x": 420,
+          "y": 290
+        }
+      ],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1,
+        "gateInputsCount": 3
+      }
+    },
+    {
+      "id": "fsm_mxsrih2i_5664_D0_and1",
+      "type": "and",
+      "label": "D0: Q1'Q0X'",
+      "x": 340,
+      "y": 350,
+      "inputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_D0_and1_in0",
+          "name": "A",
+          "type": "input",
+          "value": 1,
+          "x": 340,
+          "y": 360
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_D0_and1_in1",
+          "name": "B",
+          "type": "input",
+          "value": 0,
+          "x": 340,
+          "y": 380
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_D0_and1_in2",
+          "name": "C",
+          "type": "input",
+          "value": 1,
+          "x": 340,
+          "y": 400
+        }
+      ],
+      "outputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_D0_and1_out",
+          "name": "Y",
+          "type": "output",
+          "value": 0,
+          "x": 420,
+          "y": 380
+        }
+      ],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1,
+        "gateInputsCount": 3
+      }
+    },
+    {
+      "id": "fsm_mxsrih2i_5664_D0_or",
+      "type": "or",
+      "label": "D0 = Q1'Q0'X + Q1'Q0X'",
+      "x": 520,
+      "y": 260,
+      "inputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_D0_or_in0",
+          "name": "A",
+          "type": "input",
+          "value": 0,
+          "x": 520,
+          "y": 280
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_D0_or_in1",
+          "name": "B",
+          "type": "input",
+          "value": 0,
+          "x": 520,
+          "y": 300
+        }
+      ],
+      "outputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_D0_or_out",
+          "name": "Y",
+          "type": "output",
+          "value": 0,
+          "x": 600,
+          "y": 290
+        }
+      ],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1
+      }
+    },
+    {
+      "id": "fsm_mxsrih2i_5664_Z_and0",
+      "type": "and",
+      "label": "Z: Q1Q0'",
+      "x": 340,
+      "y": 440,
+      "inputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_Z_and0_in0",
+          "name": "A",
+          "type": "input",
+          "value": 0,
+          "x": 340,
+          "y": 460
+        },
+        {
+          "id": "fsm_mxsrih2i_5664_Z_and0_in1",
+          "name": "B",
+          "type": "input",
+          "value": 1,
+          "x": 340,
+          "y": 480
+        }
+      ],
+      "outputs": [
+        {
+          "id": "fsm_mxsrih2i_5664_Z_and0_out",
+          "name": "Y",
+          "type": "output",
+          "value": 0,
+          "x": 420,
+          "y": 470
+        }
+      ],
+      "state": {
+        "on": false,
+        "frequencyHz": 1,
+        "q": 0,
+        "qBar": 1
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "wire_180_130_180_230_0",
+      "fromCompId": "",
+      "fromPinId": "loc_180_130",
+      "toCompId": "",
+      "toPinId": "loc_180_230",
+      "startPoint": {
+        "x": 180,
+        "y": 130
+      },
+      "endPoint": {
+        "x": 180,
+        "y": 230
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_180_230_180_310_1",
+      "fromCompId": "",
+      "fromPinId": "loc_180_230",
+      "toCompId": "",
+      "toPinId": "loc_180_310",
+      "startPoint": {
+        "x": 180,
+        "y": 230
+      },
+      "endPoint": {
+        "x": 180,
+        "y": 310
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_140_110_140_140_2",
+      "fromCompId": "fsm_mxsrih2i_5664_clk",
+      "fromPinId": "fsm_mxsrih2i_5664_clk_out",
+      "toCompId": "",
+      "toPinId": "loc_140_140",
+      "startPoint": {
+        "x": 140,
+        "y": 110
+      },
+      "endPoint": {
+        "x": 140,
+        "y": 140
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_700_130_700_140_3",
+      "fromCompId": "fsm_mxsrih2i_5664_ff1",
+      "fromPinId": "fsm_mxsrih2i_5664_ff1_clk",
+      "toCompId": "",
+      "toPinId": "loc_700_140",
+      "startPoint": {
+        "x": 700,
+        "y": 130
+      },
+      "endPoint": {
+        "x": 700,
+        "y": 140
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_160_110_160_240_4",
+      "fromCompId": "",
+      "fromPinId": "loc_160_110",
+      "toCompId": "",
+      "toPinId": "loc_160_240",
+      "startPoint": {
+        "x": 160,
+        "y": 110
+      },
+      "endPoint": {
+        "x": 160,
+        "y": 240
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_690_240_690_310_5",
+      "fromCompId": "",
+      "fromPinId": "loc_690_240",
+      "toCompId": "",
+      "toPinId": "loc_690_310",
+      "startPoint": {
+        "x": 690,
+        "y": 240
+      },
+      "endPoint": {
+        "x": 690,
+        "y": 310
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_750_80_750_150_6",
+      "fromCompId": "",
+      "fromPinId": "loc_750_80",
+      "toCompId": "",
+      "toPinId": "loc_750_150",
+      "startPoint": {
+        "x": 750,
+        "y": 80
+      },
+      "endPoint": {
+        "x": 750,
+        "y": 150
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_750_230_750_310_7",
+      "fromCompId": "",
+      "fromPinId": "loc_750_230",
+      "toCompId": "",
+      "toPinId": "loc_750_310",
+      "startPoint": {
+        "x": 750,
+        "y": 230
+      },
+      "endPoint": {
+        "x": 750,
+        "y": 310
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_750_330_750_350_8",
+      "fromCompId": "",
+      "fromPinId": "loc_750_330",
+      "toCompId": "",
+      "toPinId": "loc_750_350",
+      "startPoint": {
+        "x": 750,
+        "y": 330
+      },
+      "endPoint": {
+        "x": 750,
+        "y": 350
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_750_350_750_420_9",
+      "fromCompId": "",
+      "fromPinId": "loc_750_350",
+      "toCompId": "",
+      "toPinId": "loc_750_420",
+      "startPoint": {
+        "x": 750,
+        "y": 350
+      },
+      "endPoint": {
+        "x": 750,
+        "y": 420
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_330_80_330_90_10",
+      "fromCompId": "",
+      "fromPinId": "loc_330_80",
+      "toCompId": "",
+      "toPinId": "loc_330_90",
+      "startPoint": {
+        "x": 330,
+        "y": 80
+      },
+      "endPoint": {
+        "x": 330,
+        "y": 90
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_330_110_330_230_11",
+      "fromCompId": "",
+      "fromPinId": "loc_330_110",
+      "toCompId": "",
+      "toPinId": "loc_330_230",
+      "startPoint": {
+        "x": 330,
+        "y": 110
+      },
+      "endPoint": {
+        "x": 330,
+        "y": 230
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_330_290_330_350_12",
+      "fromCompId": "",
+      "fromPinId": "loc_330_290",
+      "toCompId": "",
+      "toPinId": "loc_330_350",
+      "startPoint": {
+        "x": 330,
+        "y": 290
+      },
+      "endPoint": {
+        "x": 330,
+        "y": 350
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_330_360_330_410_13",
+      "fromCompId": "",
+      "fromPinId": "loc_330_360",
+      "toCompId": "",
+      "toPinId": "loc_330_410",
+      "startPoint": {
+        "x": 330,
+        "y": 360
+      },
+      "endPoint": {
+        "x": 330,
+        "y": 410
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_330_420_330_480_14",
+      "fromCompId": "",
+      "fromPinId": "loc_330_420",
+      "toCompId": "",
+      "toPinId": "loc_330_480",
+      "startPoint": {
+        "x": 330,
+        "y": 420
+      },
+      "endPoint": {
+        "x": 330,
+        "y": 480
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_760_130_760_170_15",
+      "fromCompId": "",
+      "fromPinId": "loc_760_130",
+      "toCompId": "",
+      "toPinId": "loc_760_170",
+      "startPoint": {
+        "x": 760,
+        "y": 130
+      },
+      "endPoint": {
+        "x": 760,
+        "y": 170
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_760_260_760_330_16",
+      "fromCompId": "",
+      "fromPinId": "loc_760_260",
+      "toCompId": "",
+      "toPinId": "loc_760_330",
+      "startPoint": {
+        "x": 760,
+        "y": 260
+      },
+      "endPoint": {
+        "x": 760,
+        "y": 330
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_320_170_320_180_17",
+      "fromCompId": "",
+      "fromPinId": "loc_320_170",
+      "toCompId": "",
+      "toPinId": "loc_320_180",
+      "startPoint": {
+        "x": 320,
+        "y": 170
+      },
+      "endPoint": {
+        "x": 320,
+        "y": 180
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_320_200_320_260_18",
+      "fromCompId": "",
+      "fromPinId": "loc_320_200",
+      "toCompId": "",
+      "toPinId": "loc_320_260",
+      "startPoint": {
+        "x": 320,
+        "y": 200
+      },
+      "endPoint": {
+        "x": 320,
+        "y": 260
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_320_270_320_310_19",
+      "fromCompId": "",
+      "fromPinId": "loc_320_270",
+      "toCompId": "",
+      "toPinId": "loc_320_310",
+      "startPoint": {
+        "x": 320,
+        "y": 270
+      },
+      "endPoint": {
+        "x": 320,
+        "y": 310
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_320_340_320_380_20",
+      "fromCompId": "",
+      "fromPinId": "loc_320_340",
+      "toCompId": "",
+      "toPinId": "loc_320_380",
+      "startPoint": {
+        "x": 320,
+        "y": 340
+      },
+      "endPoint": {
+        "x": 320,
+        "y": 380
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_310_220_310_310_21",
+      "fromCompId": "",
+      "fromPinId": "loc_310_220",
+      "toCompId": "",
+      "toPinId": "loc_310_310",
+      "startPoint": {
+        "x": 310,
+        "y": 220
+      },
+      "endPoint": {
+        "x": 310,
+        "y": 310
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_310_310_310_400_22",
+      "fromCompId": "",
+      "fromPinId": "loc_310_310",
+      "toCompId": "",
+      "toPinId": "loc_310_400",
+      "startPoint": {
+        "x": 310,
+        "y": 310
+      },
+      "endPoint": {
+        "x": 310,
+        "y": 400
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_470_100_470_110_23",
+      "fromCompId": "",
+      "fromPinId": "loc_470_100",
+      "toCompId": "",
+      "toPinId": "loc_470_110",
+      "startPoint": {
+        "x": 470,
+        "y": 100
+      },
+      "endPoint": {
+        "x": 470,
+        "y": 110
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_470_120_470_200_24",
+      "fromCompId": "",
+      "fromPinId": "loc_470_120",
+      "toCompId": "",
+      "toPinId": "loc_470_200",
+      "startPoint": {
+        "x": 470,
+        "y": 120
+      },
+      "endPoint": {
+        "x": 470,
+        "y": 200
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_470_280_470_290_25",
+      "fromCompId": "",
+      "fromPinId": "loc_470_280",
+      "toCompId": "",
+      "toPinId": "loc_470_290",
+      "startPoint": {
+        "x": 470,
+        "y": 280
+      },
+      "endPoint": {
+        "x": 470,
+        "y": 290
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_470_300_470_380_26",
+      "fromCompId": "",
+      "fromPinId": "loc_470_300",
+      "toCompId": "",
+      "toPinId": "loc_470_380",
+      "startPoint": {
+        "x": 470,
+        "y": 300
+      },
+      "endPoint": {
+        "x": 470,
+        "y": 380
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_650_110_650_150_27",
+      "fromCompId": "",
+      "fromPinId": "loc_650_110",
+      "toCompId": "",
+      "toPinId": "loc_650_150",
+      "startPoint": {
+        "x": 650,
+        "y": 110
+      },
+      "endPoint": {
+        "x": 650,
+        "y": 150
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_650_290_650_330_28",
+      "fromCompId": "",
+      "fromPinId": "loc_650_290",
+      "toCompId": "",
+      "toPinId": "loc_650_330",
+      "startPoint": {
+        "x": 650,
+        "y": 290
+      },
+      "endPoint": {
+        "x": 650,
+        "y": 330
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_740_120_740_130_29",
+      "fromCompId": "",
+      "fromPinId": "loc_740_120",
+      "toCompId": "fsm_mxsrih2i_5664_ff1",
+      "toPinId": "fsm_mxsrih2i_5664_ff1_q",
+      "startPoint": {
+        "x": 740,
+        "y": 120
+      },
+      "endPoint": {
+        "x": 740,
+        "y": 130
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_740_150_740_250_30",
+      "fromCompId": "fsm_mxsrih2i_5664_ff1",
+      "fromPinId": "fsm_mxsrih2i_5664_ff1_qn",
+      "toCompId": "",
+      "toPinId": "loc_740_250",
+      "startPoint": {
+        "x": 740,
+        "y": 150
+      },
+      "endPoint": {
+        "x": 740,
+        "y": 250
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_740_300_740_310_31",
+      "fromCompId": "",
+      "fromPinId": "loc_740_300",
+      "toCompId": "fsm_mxsrih2i_5664_ff0",
+      "toPinId": "fsm_mxsrih2i_5664_ff0_q",
+      "startPoint": {
+        "x": 740,
+        "y": 300
+      },
+      "endPoint": {
+        "x": 740,
+        "y": 310
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_340_250_340_270_32",
+      "fromCompId": "",
+      "fromPinId": "loc_340_250",
+      "toCompId": "fsm_mxsrih2i_5664_D0_and0",
+      "toPinId": "fsm_mxsrih2i_5664_D0_and0_in0",
+      "startPoint": {
+        "x": 340,
+        "y": 250
+      },
+      "endPoint": {
+        "x": 340,
+        "y": 270
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_340_440_340_460_33",
+      "fromCompId": "",
+      "fromPinId": "loc_340_440",
+      "toCompId": "fsm_mxsrih2i_5664_Z_and0",
+      "toPinId": "fsm_mxsrih2i_5664_Z_and0_in0",
+      "startPoint": {
+        "x": 340,
+        "y": 440
+      },
+      "endPoint": {
+        "x": 340,
+        "y": 460
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_170_230_170_270_34",
+      "fromCompId": "",
+      "fromPinId": "loc_170_230",
+      "toCompId": "",
+      "toPinId": "loc_170_270",
+      "startPoint": {
+        "x": 170,
+        "y": 230
+      },
+      "endPoint": {
+        "x": 170,
+        "y": 270
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_770_150_770_410_35",
+      "fromCompId": "",
+      "fromPinId": "loc_770_150",
+      "toCompId": "",
+      "toPinId": "loc_770_410",
+      "startPoint": {
+        "x": 770,
+        "y": 150
+      },
+      "endPoint": {
+        "x": 770,
+        "y": 410
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_600_300_600_340_36",
+      "fromCompId": "",
+      "fromPinId": "loc_600_300",
+      "toCompId": "",
+      "toPinId": "loc_600_340",
+      "startPoint": {
+        "x": 600,
+        "y": 300
+      },
+      "endPoint": {
+        "x": 600,
+        "y": 340
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_610_120_610_440_37",
+      "fromCompId": "",
+      "fromPinId": "loc_610_120",
+      "toCompId": "",
+      "toPinId": "loc_610_440",
+      "startPoint": {
+        "x": 610,
+        "y": 120
+      },
+      "endPoint": {
+        "x": 610,
+        "y": 440
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_780_250_780_470_38",
+      "fromCompId": "",
+      "fromPinId": "loc_780_250",
+      "toCompId": "",
+      "toPinId": "loc_780_470",
+      "startPoint": {
+        "x": 780,
+        "y": 250
+      },
+      "endPoint": {
+        "x": 780,
+        "y": 470
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_150_230_170_230_39",
+      "fromCompId": "fsm_mxsrih2i_5664_x",
+      "fromPinId": "fsm_mxsrih2i_5664_x_out",
+      "toCompId": "",
+      "toPinId": "loc_170_230",
+      "startPoint": {
+        "x": 150,
+        "y": 230
+      },
+      "endPoint": {
+        "x": 170,
+        "y": 230
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_170_230_180_230_40",
+      "fromCompId": "",
+      "fromPinId": "loc_170_230",
+      "toCompId": "",
+      "toPinId": "loc_180_230",
+      "startPoint": {
+        "x": 170,
+        "y": 230
+      },
+      "endPoint": {
+        "x": 180,
+        "y": 230
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_330_230_750_230_41",
+      "fromCompId": "",
+      "fromPinId": "loc_330_230",
+      "toCompId": "",
+      "toPinId": "loc_750_230",
+      "startPoint": {
+        "x": 330,
+        "y": 230
+      },
+      "endPoint": {
+        "x": 750,
+        "y": 230
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_180_310_200_310_42",
+      "fromCompId": "",
+      "fromPinId": "loc_180_310",
+      "toCompId": "fsm_mxsrih2i_5664_xnot",
+      "toPinId": "fsm_mxsrih2i_5664_xnot_in",
+      "startPoint": {
+        "x": 180,
+        "y": 310
+      },
+      "endPoint": {
+        "x": 200,
+        "y": 310
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_270_310_310_310_43",
+      "fromCompId": "fsm_mxsrih2i_5664_xnot",
+      "fromPinId": "fsm_mxsrih2i_5664_xnot_out",
+      "toCompId": "",
+      "toPinId": "loc_310_310",
+      "startPoint": {
+        "x": 270,
+        "y": 310
+      },
+      "endPoint": {
+        "x": 310,
+        "y": 310
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_320_310_340_310_44",
+      "fromCompId": "",
+      "fromPinId": "loc_320_310",
+      "toCompId": "fsm_mxsrih2i_5664_D0_and0",
+      "toPinId": "fsm_mxsrih2i_5664_D0_and0_in2",
+      "startPoint": {
+        "x": 320,
+        "y": 310
+      },
+      "endPoint": {
+        "x": 340,
+        "y": 310
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_690_310_700_310_45",
+      "fromCompId": "",
+      "fromPinId": "loc_690_310",
+      "toCompId": "fsm_mxsrih2i_5664_ff0",
+      "toPinId": "fsm_mxsrih2i_5664_ff0_clk",
+      "startPoint": {
+        "x": 690,
+        "y": 310
+      },
+      "endPoint": {
+        "x": 700,
+        "y": 310
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_740_310_750_310_46",
+      "fromCompId": "fsm_mxsrih2i_5664_ff0",
+      "fromPinId": "fsm_mxsrih2i_5664_ff0_q",
+      "toCompId": "",
+      "toPinId": "loc_750_310",
+      "startPoint": {
+        "x": 740,
+        "y": 310
+      },
+      "endPoint": {
+        "x": 750,
+        "y": 310
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_140_140_700_140_47",
+      "fromCompId": "",
+      "fromPinId": "loc_140_140",
+      "toCompId": "",
+      "toPinId": "loc_700_140",
+      "startPoint": {
+        "x": 140,
+        "y": 140
+      },
+      "endPoint": {
+        "x": 700,
+        "y": 140
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_140_110_160_110_48",
+      "fromCompId": "fsm_mxsrih2i_5664_clk",
+      "fromPinId": "fsm_mxsrih2i_5664_clk_out",
+      "toCompId": "",
+      "toPinId": "loc_160_110",
+      "startPoint": {
+        "x": 140,
+        "y": 110
+      },
+      "endPoint": {
+        "x": 160,
+        "y": 110
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_330_110_340_110_49",
+      "fromCompId": "",
+      "fromPinId": "loc_330_110",
+      "toCompId": "fsm_mxsrih2i_5664_D1_and0",
+      "toPinId": "fsm_mxsrih2i_5664_D1_and0_in1",
+      "startPoint": {
+        "x": 330,
+        "y": 110
+      },
+      "endPoint": {
+        "x": 340,
+        "y": 110
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_420_110_470_110_50",
+      "fromCompId": "fsm_mxsrih2i_5664_D1_and0",
+      "fromPinId": "fsm_mxsrih2i_5664_D1_and0_out",
+      "toCompId": "",
+      "toPinId": "loc_470_110",
+      "startPoint": {
+        "x": 420,
+        "y": 110
+      },
+      "endPoint": {
+        "x": 470,
+        "y": 110
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_600_110_650_110_51",
+      "fromCompId": "fsm_mxsrih2i_5664_D1_or",
+      "fromPinId": "fsm_mxsrih2i_5664_D1_or_out",
+      "toCompId": "",
+      "toPinId": "loc_650_110",
+      "startPoint": {
+        "x": 600,
+        "y": 110
+      },
+      "endPoint": {
+        "x": 650,
+        "y": 110
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_160_240_690_240_52",
+      "fromCompId": "",
+      "fromPinId": "loc_160_240",
+      "toCompId": "",
+      "toPinId": "loc_690_240",
+      "startPoint": {
+        "x": 160,
+        "y": 240
+      },
+      "endPoint": {
+        "x": 690,
+        "y": 240
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_650_150_700_150_53",
+      "fromCompId": "",
+      "fromPinId": "loc_650_150",
+      "toCompId": "fsm_mxsrih2i_5664_ff1",
+      "toPinId": "fsm_mxsrih2i_5664_ff1_d",
+      "startPoint": {
+        "x": 650,
+        "y": 150
+      },
+      "endPoint": {
+        "x": 700,
+        "y": 150
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_740_150_750_150_54",
+      "fromCompId": "fsm_mxsrih2i_5664_ff1",
+      "fromPinId": "fsm_mxsrih2i_5664_ff1_qn",
+      "toCompId": "",
+      "toPinId": "loc_750_150",
+      "startPoint": {
+        "x": 740,
+        "y": 150
+      },
+      "endPoint": {
+        "x": 750,
+        "y": 150
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_750_150_770_150_55",
+      "fromCompId": "",
+      "fromPinId": "loc_750_150",
+      "toCompId": "",
+      "toPinId": "loc_770_150",
+      "startPoint": {
+        "x": 750,
+        "y": 150
+      },
+      "endPoint": {
+        "x": 770,
+        "y": 150
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_330_80_750_80_56",
+      "fromCompId": "",
+      "fromPinId": "loc_330_80",
+      "toCompId": "",
+      "toPinId": "loc_750_80",
+      "startPoint": {
+        "x": 330,
+        "y": 80
+      },
+      "endPoint": {
+        "x": 750,
+        "y": 80
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_330_90_340_90_57",
+      "fromCompId": "",
+      "fromPinId": "loc_330_90",
+      "toCompId": "fsm_mxsrih2i_5664_D1_and0",
+      "toPinId": "fsm_mxsrih2i_5664_D1_and0_in0",
+      "startPoint": {
+        "x": 330,
+        "y": 90
+      },
+      "endPoint": {
+        "x": 340,
+        "y": 90
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_180_130_340_130_58",
+      "fromCompId": "",
+      "fromPinId": "loc_180_130",
+      "toCompId": "fsm_mxsrih2i_5664_D1_and0",
+      "toPinId": "fsm_mxsrih2i_5664_D1_and0_in2",
+      "startPoint": {
+        "x": 180,
+        "y": 130
+      },
+      "endPoint": {
+        "x": 340,
+        "y": 130
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_740_130_760_130_59",
+      "fromCompId": "fsm_mxsrih2i_5664_ff1",
+      "fromPinId": "fsm_mxsrih2i_5664_ff1_q",
+      "toCompId": "",
+      "toPinId": "loc_760_130",
+      "startPoint": {
+        "x": 740,
+        "y": 130
+      },
+      "endPoint": {
+        "x": 760,
+        "y": 130
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_320_170_760_170_60",
+      "fromCompId": "",
+      "fromPinId": "loc_320_170",
+      "toCompId": "",
+      "toPinId": "loc_760_170",
+      "startPoint": {
+        "x": 320,
+        "y": 170
+      },
+      "endPoint": {
+        "x": 760,
+        "y": 170
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_320_180_340_180_61",
+      "fromCompId": "",
+      "fromPinId": "loc_320_180",
+      "toCompId": "fsm_mxsrih2i_5664_D1_and1",
+      "toPinId": "fsm_mxsrih2i_5664_D1_and1_in0",
+      "startPoint": {
+        "x": 320,
+        "y": 180
+      },
+      "endPoint": {
+        "x": 340,
+        "y": 180
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_650_330_700_330_62",
+      "fromCompId": "",
+      "fromPinId": "loc_650_330",
+      "toCompId": "fsm_mxsrih2i_5664_ff0",
+      "toPinId": "fsm_mxsrih2i_5664_ff0_d",
+      "startPoint": {
+        "x": 650,
+        "y": 330
+      },
+      "endPoint": {
+        "x": 700,
+        "y": 330
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_740_330_750_330_63",
+      "fromCompId": "fsm_mxsrih2i_5664_ff0",
+      "fromPinId": "fsm_mxsrih2i_5664_ff0_qn",
+      "toCompId": "",
+      "toPinId": "loc_750_330",
+      "startPoint": {
+        "x": 740,
+        "y": 330
+      },
+      "endPoint": {
+        "x": 750,
+        "y": 330
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_750_330_760_330_64",
+      "fromCompId": "",
+      "fromPinId": "loc_750_330",
+      "toCompId": "",
+      "toPinId": "loc_760_330",
+      "startPoint": {
+        "x": 750,
+        "y": 330
+      },
+      "endPoint": {
+        "x": 760,
+        "y": 330
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_320_260_760_260_65",
+      "fromCompId": "",
+      "fromPinId": "loc_320_260",
+      "toCompId": "",
+      "toPinId": "loc_760_260",
+      "startPoint": {
+        "x": 320,
+        "y": 260
+      },
+      "endPoint": {
+        "x": 760,
+        "y": 260
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_320_200_340_200_66",
+      "fromCompId": "",
+      "fromPinId": "loc_320_200",
+      "toCompId": "fsm_mxsrih2i_5664_D1_and1",
+      "toPinId": "fsm_mxsrih2i_5664_D1_and1_in1",
+      "startPoint": {
+        "x": 320,
+        "y": 200
+      },
+      "endPoint": {
+        "x": 340,
+        "y": 200
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_420_200_470_200_67",
+      "fromCompId": "fsm_mxsrih2i_5664_D1_and1",
+      "fromPinId": "fsm_mxsrih2i_5664_D1_and1_out",
+      "toCompId": "",
+      "toPinId": "loc_470_200",
+      "startPoint": {
+        "x": 420,
+        "y": 200
+      },
+      "endPoint": {
+        "x": 470,
+        "y": 200
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_310_220_340_220_68",
+      "fromCompId": "",
+      "fromPinId": "loc_310_220",
+      "toCompId": "fsm_mxsrih2i_5664_D1_and1",
+      "toPinId": "fsm_mxsrih2i_5664_D1_and1_in2",
+      "startPoint": {
+        "x": 310,
+        "y": 220
+      },
+      "endPoint": {
+        "x": 340,
+        "y": 220
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_470_100_520_100_69",
+      "fromCompId": "",
+      "fromPinId": "loc_470_100",
+      "toCompId": "fsm_mxsrih2i_5664_D1_or",
+      "toPinId": "fsm_mxsrih2i_5664_D1_or_in0",
+      "startPoint": {
+        "x": 470,
+        "y": 100
+      },
+      "endPoint": {
+        "x": 520,
+        "y": 100
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_470_120_520_120_70",
+      "fromCompId": "",
+      "fromPinId": "loc_470_120",
+      "toCompId": "fsm_mxsrih2i_5664_D1_or",
+      "toPinId": "fsm_mxsrih2i_5664_D1_or_in1",
+      "startPoint": {
+        "x": 470,
+        "y": 120
+      },
+      "endPoint": {
+        "x": 520,
+        "y": 120
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_610_120_740_120_71",
+      "fromCompId": "",
+      "fromPinId": "loc_610_120",
+      "toCompId": "",
+      "toPinId": "loc_740_120",
+      "startPoint": {
+        "x": 610,
+        "y": 120
+      },
+      "endPoint": {
+        "x": 740,
+        "y": 120
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_340_250_740_250_72",
+      "fromCompId": "",
+      "fromPinId": "loc_340_250",
+      "toCompId": "",
+      "toPinId": "loc_740_250",
+      "startPoint": {
+        "x": 340,
+        "y": 250
+      },
+      "endPoint": {
+        "x": 740,
+        "y": 250
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_780_250_900_250_73",
+      "fromCompId": "",
+      "fromPinId": "loc_780_250",
+      "toCompId": "fsm_mxsrih2i_5664_z",
+      "toPinId": "fsm_mxsrih2i_5664_z_in",
+      "startPoint": {
+        "x": 780,
+        "y": 250
+      },
+      "endPoint": {
+        "x": 900,
+        "y": 250
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_330_350_750_350_74",
+      "fromCompId": "",
+      "fromPinId": "loc_330_350",
+      "toCompId": "",
+      "toPinId": "loc_750_350",
+      "startPoint": {
+        "x": 330,
+        "y": 350
+      },
+      "endPoint": {
+        "x": 750,
+        "y": 350
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_330_290_340_290_75",
+      "fromCompId": "",
+      "fromPinId": "loc_330_290",
+      "toCompId": "fsm_mxsrih2i_5664_D0_and0",
+      "toPinId": "fsm_mxsrih2i_5664_D0_and0_in1",
+      "startPoint": {
+        "x": 330,
+        "y": 290
+      },
+      "endPoint": {
+        "x": 340,
+        "y": 290
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_420_290_470_290_76",
+      "fromCompId": "fsm_mxsrih2i_5664_D0_and0",
+      "fromPinId": "fsm_mxsrih2i_5664_D0_and0_out",
+      "toCompId": "",
+      "toPinId": "loc_470_290",
+      "startPoint": {
+        "x": 420,
+        "y": 290
+      },
+      "endPoint": {
+        "x": 470,
+        "y": 290
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_600_290_650_290_77",
+      "fromCompId": "fsm_mxsrih2i_5664_D0_or",
+      "fromPinId": "fsm_mxsrih2i_5664_D0_or_out",
+      "toCompId": "",
+      "toPinId": "loc_650_290",
+      "startPoint": {
+        "x": 600,
+        "y": 290
+      },
+      "endPoint": {
+        "x": 650,
+        "y": 290
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_170_270_320_270_78",
+      "fromCompId": "",
+      "fromPinId": "loc_170_270",
+      "toCompId": "",
+      "toPinId": "loc_320_270",
+      "startPoint": {
+        "x": 170,
+        "y": 270
+      },
+      "endPoint": {
+        "x": 320,
+        "y": 270
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_330_410_770_410_79",
+      "fromCompId": "",
+      "fromPinId": "loc_330_410",
+      "toCompId": "",
+      "toPinId": "loc_770_410",
+      "startPoint": {
+        "x": 330,
+        "y": 410
+      },
+      "endPoint": {
+        "x": 770,
+        "y": 410
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_330_360_340_360_80",
+      "fromCompId": "",
+      "fromPinId": "loc_330_360",
+      "toCompId": "fsm_mxsrih2i_5664_D0_and1",
+      "toPinId": "fsm_mxsrih2i_5664_D0_and1_in0",
+      "startPoint": {
+        "x": 330,
+        "y": 360
+      },
+      "endPoint": {
+        "x": 340,
+        "y": 360
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_470_300_520_300_81",
+      "fromCompId": "",
+      "fromPinId": "loc_470_300",
+      "toCompId": "fsm_mxsrih2i_5664_D0_or",
+      "toPinId": "fsm_mxsrih2i_5664_D0_or_in1",
+      "startPoint": {
+        "x": 470,
+        "y": 300
+      },
+      "endPoint": {
+        "x": 520,
+        "y": 300
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_600_300_740_300_82",
+      "fromCompId": "",
+      "fromPinId": "loc_600_300",
+      "toCompId": "",
+      "toPinId": "loc_740_300",
+      "startPoint": {
+        "x": 600,
+        "y": 300
+      },
+      "endPoint": {
+        "x": 740,
+        "y": 300
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_320_340_600_340_83",
+      "fromCompId": "",
+      "fromPinId": "loc_320_340",
+      "toCompId": "",
+      "toPinId": "loc_600_340",
+      "startPoint": {
+        "x": 320,
+        "y": 340
+      },
+      "endPoint": {
+        "x": 600,
+        "y": 340
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_320_380_340_380_84",
+      "fromCompId": "",
+      "fromPinId": "loc_320_380",
+      "toCompId": "fsm_mxsrih2i_5664_D0_and1",
+      "toPinId": "fsm_mxsrih2i_5664_D0_and1_in1",
+      "startPoint": {
+        "x": 320,
+        "y": 380
+      },
+      "endPoint": {
+        "x": 340,
+        "y": 380
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_420_380_470_380_85",
+      "fromCompId": "fsm_mxsrih2i_5664_D0_and1",
+      "fromPinId": "fsm_mxsrih2i_5664_D0_and1_out",
+      "toCompId": "",
+      "toPinId": "loc_470_380",
+      "startPoint": {
+        "x": 420,
+        "y": 380
+      },
+      "endPoint": {
+        "x": 470,
+        "y": 380
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_310_400_340_400_86",
+      "fromCompId": "",
+      "fromPinId": "loc_310_400",
+      "toCompId": "fsm_mxsrih2i_5664_D0_and1",
+      "toPinId": "fsm_mxsrih2i_5664_D0_and1_in2",
+      "startPoint": {
+        "x": 310,
+        "y": 400
+      },
+      "endPoint": {
+        "x": 340,
+        "y": 400
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_470_280_520_280_87",
+      "fromCompId": "",
+      "fromPinId": "loc_470_280",
+      "toCompId": "fsm_mxsrih2i_5664_D0_or",
+      "toPinId": "fsm_mxsrih2i_5664_D0_or_in0",
+      "startPoint": {
+        "x": 470,
+        "y": 280
+      },
+      "endPoint": {
+        "x": 520,
+        "y": 280
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_340_440_610_440_88",
+      "fromCompId": "",
+      "fromPinId": "loc_340_440",
+      "toCompId": "",
+      "toPinId": "loc_610_440",
+      "startPoint": {
+        "x": 340,
+        "y": 440
+      },
+      "endPoint": {
+        "x": 610,
+        "y": 440
+      },
+      "value": 0,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_330_420_750_420_89",
+      "fromCompId": "",
+      "fromPinId": "loc_330_420",
+      "toCompId": "",
+      "toPinId": "loc_750_420",
+      "startPoint": {
+        "x": 330,
+        "y": 420
+      },
+      "endPoint": {
+        "x": 750,
+        "y": 420
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_330_480_340_480_90",
+      "fromCompId": "",
+      "fromPinId": "loc_330_480",
+      "toCompId": "fsm_mxsrih2i_5664_Z_and0",
+      "toPinId": "fsm_mxsrih2i_5664_Z_and0_in1",
+      "startPoint": {
+        "x": 330,
+        "y": 480
+      },
+      "endPoint": {
+        "x": 340,
+        "y": 480
+      },
+      "value": 1,
+      "hasConflict": false
+    },
+    {
+      "id": "wire_420_470_780_470_91",
+      "fromCompId": "fsm_mxsrih2i_5664_Z_and0",
+      "fromPinId": "fsm_mxsrih2i_5664_Z_and0_out",
+      "toCompId": "",
+      "toPinId": "loc_780_470",
+      "startPoint": {
+        "x": 420,
+        "y": 470
+      },
+      "endPoint": {
+        "x": 780,
+        "y": 470
+      },
+      "value": 0,
+      "hasConflict": false
+    }
+  ],
+  "annotations": [],
+  "fpgaMappings": {},
+  "simulation": {
+    "timing": "timed",
+    "noise": false
+  },
+  "subcircuits": []
+}
