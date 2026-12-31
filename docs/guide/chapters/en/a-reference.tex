@@ -55,5 +55,32 @@ The \file{docs/} folder of the repository has these detailed guides:
   \item \file{vga-from-gates.md} and \file{uart-from-gates.md}: VGA and UART from gates;
   \item \file{tile-sprite-reference.md}: tile and sprite video from standard parts;
   \item \file{expansion-bus.md}: the RV32I expansion bus and adding your own peripherals;
-  \item \file{terminal.md}: the terminal window.
+  \item \file{terminal.md}: the terminal window;
+  \item \file{design/v6x-own-isa-os.md}: the design of LDS-16's interrupts, timer and kernel samples.
 \end{itemize}
+
+\section{Licences}
+\label{sec:licences}
+
+Logic Design Studio is free software under the GNU General Public License, version 3 or later (\file{LICENSE}). A few
+pieces that come with it are the work of others, or are under a licence of their own:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{5.2cm}p{2.9cm}L@{}}
+\toprule
+\ldshead{Piece} & \ldshead{Licence} & \ldshead{Where}\\
+\midrule
+the RV32I runtime files (\file{crt0.S}, the linker script, \file{lds-rt.c}, \file{lds.h}) & MIT & \file{toolchain/rv32i/LICENSE}: a program you build with them is yours to license\\
+FreeRTOS kernel V11.1.0 & MIT & \file{toolchain/rv32i/freertos/LICENSE.md}\\
+clang / LLVM, bundled with the desktop edition & Apache-2.0 with LLVM Exceptions & \file{licenses/LLVM-LICENSE.TXT}\\
+Yosys (its WebAssembly build, YoWASP) & ISC & the package's own licence\\
+SERV by Olof Kindgren, PicoRV32 by Claire Xenia Wolf (the v6 samples) & ISC & \file{licenses/}; the notice is also in each sample's Verilog text\\
+31 FPGA board files from Logisim-evolution v5.0.0 & GPL-3.0 & \file{src/fpga/boards/NOTICE.md}\\
+\bottomrule
+\end{tabularx}
+\caption*{Third-party pieces and their licences.}
+\end{table}
+
+Tools the program calls only when they are installed or downloads on first use (the FPGA vendor tools, GHDL,
+nextpnr, openFPGALoader) are not part of it and keep their own licences.

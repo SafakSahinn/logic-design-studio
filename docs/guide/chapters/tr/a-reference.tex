@@ -55,5 +55,32 @@ Depodaki \file{docs/} klasöründe şu ayrıntılı kılavuzlar bulunur:
   \item \file{vga-from-gates.tr.md} ve \file{uart-from-gates.tr.md}: kapılarla VGA ve UART;
   \item \file{tile-sprite-reference.tr.md}: standart parçalardan karo ve hareketli nesne görüntüsü;
   \item \file{expansion-bus.tr.md}: RV32I genişleme yolu ve kendi çevre birimlerinizi eklemek;
-  \item \file{terminal.md}: terminal penceresi.
+  \item \file{terminal.md}: terminal penceresi;
+  \item \file{design/v6x-own-isa-os.tr.md}: LDS-16 kesmelerinin, zamanlayıcısının ve çekirdek örneklerinin tasarımı.
 \end{itemize}
+
+\section{Lisanslar}
+\label{sec:licences}
+
+Logic Design Studio, GNU Genel Kamu Lisansı'nın 3. ya da daha sonraki bir sürümüyle dağıtılan özgür bir yazılımdır
+(\file{LICENSE}). Programla birlikte gelen birkaç parça başkalarının emeğidir ya da kendi lisansına sahiptir:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{5.2cm}p{2.9cm}L@{}}
+\toprule
+\ldshead{Parça} & \ldshead{Lisans} & \ldshead{Nerede}\\
+\midrule
+RV32I çalışma zamanı dosyaları (\file{crt0.S}, bağlayıcı betiği, \file{lds-rt.c}, \file{lds.h}) & MIT & \file{toolchain/rv32i/LICENSE}: bunlarla derlediğiniz programı dilediğiniz lisansla dağıtabilirsiniz\\
+FreeRTOS çekirdeği V11.1.0 & MIT & \file{toolchain/rv32i/freertos/LICENSE.md}\\
+masaüstü sürümüyle gelen clang / LLVM & Apache-2.0, LLVM istisnalarıyla & \file{licenses/LLVM-LICENSE.TXT}\\
+Yosys (WebAssembly yapısı, YoWASP) & ISC & paketin kendi lisansı\\
+Olof Kindgren'in SERV'i, Claire Xenia Wolf'un PicoRV32'si (v6 örnekleri) & ISC & \file{licenses/}; bildirim her örneğin Verilog metninde de bulunur\\
+Logisim-evolution v5.0.0'dan alınan 31 FPGA kart dosyası & GPL-3.0 & \file{src/fpga/boards/NOTICE.md}\\
+\bottomrule
+\end{tabularx}
+\caption*{Üçüncü taraf parçalar ve lisansları.}
+\end{table}
+
+Programın yalnızca kuruluysa çağırdığı ya da ilk kullanımda indirdiği araçlar (FPGA üreticilerinin araçları, GHDL,
+nextpnr, openFPGALoader) programın parçası değildir ve kendi lisanslarını korur.

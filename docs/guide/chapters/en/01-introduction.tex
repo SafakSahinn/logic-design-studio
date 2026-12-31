@@ -34,7 +34,7 @@ then replace it with your own design. The learning path has four steps, as Figur
   \node[stp,right=0.8cm of b] (i) {\textbf{\color{ldsbluedark}Your own chip}\\[-1pt]\footnotesize subcircuit (IC)\\[-2pt]\footnotesize or HDL};
   \node[stp,right=0.8cm of i,fill=ldsnavy,text=white,draw=ldsnavy] (c) {\textbf{Processor}\\[-1pt]\footnotesize RV32I or\\[-2pt]\footnotesize your own ISA};
   \draw[arr] (g) -- (b); \draw[arr] (b) -- (i); \draw[arr] (i) -- (c);
-  \node[below=0.35cm of c,font=\footnotesize\color{ldsmuted},align=center] {programs and games\\written in C};
+  \node[below=0.35cm of c,font=\footnotesize\color{ldsmuted},align=center] {programs, games and\\an operating system in C};
 \end{tikzpicture}
 \caption{The learning path this guide follows.}
 \label{fig:path}
@@ -50,13 +50,14 @@ first, study it, and then try to build the same circuit on an empty sheet.
 The program comes in two forms.
 
 \begin{description}[style=nextline,leftmargin=1.2em,font=\bfseries\color{ldsbluedark}]
-  \item[Desktop (Windows)] Download \file{Logic.Design.Studio-Kurulum-2.0.0.exe} from the Releases page and run it.
+  \item[Desktop (Windows)] Download \file{Logic.Design.Studio-Kurulum-6.1.0.exe} from the Releases page and run it.
   The installer also ships a trimmed LLVM toolchain (clang and ld.lld) for compiling C and C++ programs, so no
   separate compiler is needed. All screenshots in this guide were taken from the desktop edition.
   \item[Web] Open \file{safaksahinn.github.io/logic-design-web} in a current Chrome, Edge or Firefox. Nothing has to be
   installed. The C compiler runs in the browser only where the site offers its WebAssembly compiler; otherwise load
   an ELF file built elsewhere or write assembly. The desktop edition is recommended for heavy work (large FPGA flows,
-  C compilation). Links that open an example circuit directly look like
+  C compilation). The web edition stays at version 5.0: what versions 6.0 and 6.1 added (HDL to gates, the LDS-16
+  interrupts and kernels) comes with the desktop edition only. Links that open an example circuit directly look like
   \par\smallskip{\footnotesize\file{safaksahinn.github.io/logic-design-web/?tab=circuit-simulator\&preset=half\_adder}}
 \end{description}
 

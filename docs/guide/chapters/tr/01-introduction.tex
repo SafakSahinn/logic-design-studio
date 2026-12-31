@@ -34,7 +34,7 @@ kendi tasarımınızla değiştirebilirsiniz. Öğrenme yolu Şekil~\ref{fig:pat
   \node[stp,right=0.8cm of b] (i) {\textbf{\color{ldsbluedark}Kendi yonganız}\\[-1pt]\footnotesize alt devre (IC)\\[-2pt]\footnotesize ya da HDL};
   \node[stp,right=0.8cm of i,fill=ldsnavy,text=white,draw=ldsnavy] (c) {\textbf{İşlemci}\\[-1pt]\footnotesize RV32I ya da\\[-2pt]\footnotesize kendi komut setiniz};
   \draw[arr] (g) -- (b); \draw[arr] (b) -- (i); \draw[arr] (i) -- (c);
-  \node[below=0.35cm of c,font=\footnotesize\color{ldsmuted},align=center] {C ile yazılmış\\programlar ve oyunlar};
+  \node[below=0.35cm of c,font=\footnotesize\color{ldsmuted},align=center] {C ile yazılmış programlar,\\oyunlar ve işletim sistemi};
 \end{tikzpicture}
 \caption{Kılavuzun izlediği öğrenme yolu.}
 \label{fig:path}
@@ -50,14 +50,16 @@ devreyi açıp incelemek, sonra boş bir sayfada aynısını kurmaya çalışmak
 Program iki biçimde kullanılabilir.
 
 \begin{description}[style=nextline,leftmargin=1.2em,font=\bfseries\color{ldsbluedark}]
-  \item[Masaüstü (Windows)] Sürümler sayfasından \file{Logic.Design.Studio-Kurulum-2.0.0.exe} kurulum dosyasını
+  \item[Masaüstü (Windows)] Sürümler sayfasından \file{Logic.Design.Studio-Kurulum-6.1.0.exe} kurulum dosyasını
   indirip çalıştırın. Kurulum, C ve C++ programlarını derlemek için gereken küçültülmüş LLVM araç zincirini (clang ve
   ld.lld) da içerir; ayrıca bir derleyici kurmanız gerekmez. Bu kılavuzdaki bütün ekran görüntüleri masaüstü
   sürümünden alınmıştır.
   \item[Web] \file{safaksahinn.github.io/logic-design-web} adresini güncel bir Chrome, Edge ya da Firefox ile açın.
   Kurulum gerekmez. C derleyicisi tarayıcının içinde ancak sitenin WebAssembly derleyicisi sunduğu durumda çalışır;
   sunmadığında başka yerde derlenmiş bir ELF dosyası yüklenebilir ya da çevirici (assembly) dili kullanılabilir. Ağır
-  işler (büyük FPGA akışları, C derlemesi) için masaüstü sürümü önerilir. Bir hazır devreyi doğrudan açan bağlantılar şu biçimdedir:
+  işler (büyük FPGA akışları, C derlemesi) için masaüstü sürümü önerilir. Web sürümü 5.0'da kalır: 6.0 ve 6.1
+  sürümlerinin getirdikleri (HDL'den kapılara, LDS-16 kesmeleri ve çekirdekleri) yalnızca masaüstü sürümündedir. Bir
+  hazır devreyi doğrudan açan bağlantılar şu biçimdedir:
   \par\smallskip{\footnotesize\file{safaksahinn.github.io/logic-design-web/?tab=circuit-simulator\&preset=half\_adder}}
 \end{description}
 

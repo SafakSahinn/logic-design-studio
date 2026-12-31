@@ -26,6 +26,56 @@ diğer parçalar gibi durur, tuvale yerleştirilir ve benzetimde çalışır. K�
 basamağına (Şekil~\ref{fig:path}) bu yolla da çıkılabilir: bir öğrenci ALU'sunu Verilog ile yazıp işlemcinin içine
 takabilir.
 
+\section{HDL'den kapılara}
+\label{sec:hdl-gates}
+
+HDL ile tanımlanmış bir parça tek bir kara kutu olarak çalışır: bacaklarını görürsünüz, içini görmezsiniz. 6. sürümden
+beri masaüstü sürümü tasarımı bunun yerine gerçek bir devreye çevirebilir. Devre, elle kurulmuş kapı düzeyindeki bir
+yonganın kullandığı parçaların aynısından oluşur (1 bitlik kapılar, D flip-floplar, ayırıcılar ve kütüphane IC'leri) ve
+sayfa başına en çok 70 parçalık iç içe IC'lere yerleşir. Bölüm~\ref{ch:gate-level}'deki gibi her birini kapılara kadar
+açabilir, elle değiştirebilirsiniz.
+
+İki giriş yolu vardır:
+
+\begin{itemize}
+  \item bir Verilog ya da VHDL Entity parçasının özelliklerindeki \ui{Kapılar} satırında bulunan \ui{Kapılara
+  genişlet…} düğmesi o parçayla çalışır;
+  \item \menu{Dosya}[HDL'yi Kapı Olarak İçe Aktar...] tek bir tasarıma ait bir ya da daha çok \file{.v}, \file{.sv}
+  ya da \file{.vhd} dosyasını okur; isterseniz parametrelerini (Verilog) ya da jeneriklerini (VHDL) de yazabilirsiniz.
+  En üst IC geçerli sayfaya konur.
+\end{itemize}
+
+Pencere tasarımı Yosys ile sentezler (VHDL'yi kurulu olması gereken GHDL üzerinden), IC'leri arka planda kurar ve
+sayfalarını yerleştirir; bu sırada aşamayı ve geçen süreyi gösterir, \ui{İptal} işlemi durdurur. Özet kısmı kapıları,
+flip-flopları, bellekleri, IC'leri ve düzeylerini, en dolu sayfayı, mantık düzeylerini ve sentezin uyarılarını
+listeler. Ardından sonucun nereye gideceğini seçersiniz:
+
+\begin{description}[leftmargin=1.2em,font=\bfseries\color{ldsbluedark}]
+  \item[Yerine koy] üretilen IC parçanın yerini alır; her tel IC'nin aynı adlı bacağına taşınır;
+  \item[Yanına koy] IC parçanın yanına, aynı girişlere bağlı olarak konur; ikisi yan yana çalışır, canlı
+  karşılaştırabilirsiniz;
+  \item[Yalnız kütüphane] parça daha önce genişletildiyse sunulur: kütüphanedeki IC'ler güncellenir, devredeki bütün
+  örnekleri yenilerini gösterir; hiçbir şey yerleştirilmez.
+\end{description}
+
+HDL'yi değiştirip yeniden ürettiğinizde, kimsenin düzenlemediği IC'ler sessizce yenilenir. Bazılarını elle
+düzenlediyseniz pencere önce onları listeler ve üzerlerine yazmanıza, yeni adlı kopyalar olarak saklamanıza
+(\ui{(düzenlenmiş)}) ya da vazgeçmenize izin verir: değiştirdiğiniz hiçbir şey siz seçmeden kaybolmaz.
+
+Üreteç, benzetim çekirdeğinin sonucu düzleştirip hızlı çalıştırabilmesini sağlayan kurallara uyar: her flip-flop
+tasarımın bir giriş bacağının yükselen kenarıyla tetiklenir, eşzamansız sıfırlamalar doğrudan giriş bacaklarından gelir,
+bellekler biçimleri uyduğunda kütüphanenin RAM ve ROM parçalarına dönüşür (uymazsa bir notla flip-flop ve çoklayıcılara).
+Bir kuralı çiğneyen tasarım nedeniyle birlikte bir hata alır; örneğin birleşimsel bir blokta \code{else}'i olmayan bir
+\code{if}'ten doğan bir mandal (latch) ya da mantık devresiyle üretilmiş bir saat (bunun yerine saat izni kullanın).
+
+\begin{tip}
+\ui{v3 (kapı düzeyi, önizleme)} kategorisindeki iki örnek, üretecin bütün işlemcilerde çalışmasını gösterir: 48 IC'den
+oluşan bit seri bir RISC-V çekirdeği olan \ui{Verilog'dan SERV (v6)} ve 232 IC'de yaklaşık 4\,000 kapı ile 577
+flip-floptan oluşan bir RISC-V çekirdeği olan \ui{Verilog'dan PicoRV32 (v6)}. İkisi de şablonun konsolunda RV32I
+tanıtım programını çalıştırır; her çekirdeğin yanında, IC'lerinin üretildiği Verilog Entity parçası durur: onu
+değiştirip üzerinde \ui{Kapılara genişlet…} seçeneğini kullanarak IC'leri yerinde yeniden üretebilirsiniz.
+\end{tip}
+
 \section{FPGA kartına eşleme}
 
 \menu{Araçlar}[FPGA kart eşleme] (ya da HDL penceresindeki FPGA düğmesi) kart eşleme penceresini açar. Pencerenin sekmeleri \ui{Eşleme}, \ui{Tasarım denetimi}, \ui{Sentez ve yükleme} ve

@@ -26,6 +26,53 @@ like any other, are placed on the canvas and run in the simulation. The ``your o
 (Figure~\ref{fig:path}) can be climbed this way too: a student can write their ALU in Verilog and plug it into the
 processor.
 
+\section{From HDL to gates}
+\label{sec:hdl-gates}
+
+A part described in HDL runs as one black box: you see its pins, not its inside. Since version 6 the desktop edition
+can turn the design into a real circuit instead, made of the very parts a hand-built gate-level chip uses (1-bit gates,
+D flip-flops, splitters and library ICs), nested in ICs of at most 70 parts a sheet. You can open every one of them
+down to the gates, as in Chapter~\ref{ch:gate-level}, and change them by hand.
+
+There are two ways in:
+
+\begin{itemize}
+  \item \ui{Expand to gates…} in the \ui{Gates} row of a Verilog or VHDL Entity part's attributes works on that part;
+  \item \menu{File}[Import HDL as Gates...] reads one or more \file{.v}, \file{.sv} or \file{.vhd} files of one design,
+  with an optional field for its parameters (Verilog) or generics (VHDL), and puts the top IC on the current sheet.
+\end{itemize}
+
+The window synthesizes the design with Yosys (VHDL through GHDL, which must be installed), builds the ICs in the
+background and lays out their sheets, showing the phase and the time; \ui{Cancel} stops it. The summary lists the
+gates, flip-flops, memories, ICs and their levels, the fullest sheet, the logic levels and the warnings of the
+synthesis. Then choose where the result goes:
+
+\begin{description}[leftmargin=1.2em,font=\bfseries\color{ldsbluedark}]
+  \item[Replace] the generated IC takes the part's place, each wire moving to the IC pin of the same name;
+  \item[Beside] the IC goes next to the part, on the same inputs, so both run side by side and you can compare them
+  live;
+  \item[Library only] offered when the part was expanded before: the ICs in the library are updated and every instance
+  in the circuit shows the new ones; nothing is placed.
+\end{description}
+
+When you change the HDL and generate again, ICs nobody edited are replaced silently. If you edited some of them by
+hand, the window lists them first and lets you overwrite them, keep them as renamed copies (\ui{(edited)}) or cancel:
+nothing you changed is lost without a choice.
+
+The generator follows the rules that let the simulation kernel flatten the result and run it fast: every flip-flop is
+clocked on the rising edge of an input port of the design, asynchronous resets come straight from input ports, and
+memories become library RAM and ROM parts where their shape fits (otherwise flip-flops and multiplexers, with a note).
+A design that breaks a rule gets an error with the reason, for example a latch from an \code{if} without \code{else}
+in a combinational block, or a clock made by logic (use a clock enable instead).
+
+\begin{tip}
+Two samples in the \ui{v3 (gate level, preview)} category show the generator on whole processors: \ui{SERV from
+Verilog (v6)}, a bit-serial RISC-V core in 48 ICs, and \ui{PicoRV32 from Verilog (v6)}, a RISC-V core of about 4\,000
+gates and 577 flip-flops in 232 ICs. Both run the RV32I demo in the console of the template, and beside each core sits
+the Verilog Entity part its ICs were made from: change it and choose \ui{Expand to gates…} on it to generate them
+again in place.
+\end{tip}
+
 \section{Mapping to an FPGA board}
 
 \menu{Tools}[FPGA board map] (or the FPGA button of the HDL window) opens the board map window. Its tabs are \ui{Map},

@@ -92,3 +92,6 @@ The gate-level units are ordinary chips. Replace one with your own design (Chapt
 same pins as the unit it replaces and the processor runs on it. A good order of work is the one the library follows:
 build and test the small blocks first (a full adder, a 2:1 multiplexer cell), then the word blocks from them, and the
 unit last.
+
+A unit can also start as HDL: write it in Verilog, and \ui{Expand to gates…} (Section~\ref{sec:hdl-gates}) turns it
+into a chip of gates with the pins of your module, ready to take the place of the unit it replaces.
