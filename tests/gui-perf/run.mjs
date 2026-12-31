@@ -23,7 +23,11 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const GAMES = {
   // the constant that turns the clock rate into the game's frame (blocks) or step (snake) rate
   blocks: { file: 'blocks.ts', constant: 'FRAME_CYCLES', gated: true },
-  snake: { file: 'snake.ts', constant: 'STEP_CYCLES', gated: false },
+  // A pulses: the snake runs into a wall within seconds, and GAME OVER shows a still picture
+  snake: { file: 'snake.ts', constant: 'STEP_CYCLES', gated: false, pulse: 'A' },
+  // the C++ brick-breaking sample on the same console: its frame rate is reported, not checked. Only when named, as
+  // the baseline for the tile and sprite chip version
+  bricks: { file: 'bricks.ts', constant: 'FRAME_CYCLES', gated: false, optIn: true, pulse: 'A' },
   // the Brick Game device (step 6): its own preset and sample, its clock at its own 5 kHz (the toolbar's rate is
   // left alone), the dots counted by their fill; START begins a game and DOWN is held, so a piece falls every frame
   brick: { file: 'brick.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_brick_6', sample: 'brick6', hz: 5000, videoAttrs: ['fill'], press: 'START', hold: 'DOWN' },
@@ -47,8 +51,10 @@ const GAMES = {
   gatePriv: { cycles: 1000, constant: 'cycles a step', gated: false, preset: 'rv32i_gate_priv', sample: null, hz: 2000, optIn: true, minScreen: 0, minHz: 1600 },
   // and Snake on the gate-level game console, straight from its preset (the ROM holds the game). Only when named.
   // Floors: 15 screen updates a second, a 2 kHz clock (measured 2026-12-24: 4.0 kHz, 16 steps a second on the main
-  // thread; 6.8 kHz, 27 steps and 36.9 snapshots a second with the worker)
-  gateSnake: { file: 'snake.ts', constant: 'STEP_CYCLES', gated: false, preset: 'rv32i_gate_game', sample: null, hz: 2000, optIn: true, minScreen: 15, minHz: 1600 },
+  // thread; 6.8 kHz, 27 steps and 36.9 snapshots a second with the worker). Those runs measured the GAME OVER screen:
+  // with A pulsed, so the snake really moves, the main thread keeps 400-570 Hz and shows 1-4 pictures a second
+  // (2026-12-31), and the clock floor fails
+  gateSnake: { file: 'snake.ts', constant: 'STEP_CYCLES', gated: false, preset: 'rv32i_gate_game', sample: null, hz: 2000, optIn: true, minScreen: 15, minHz: 1600, pulse: 'A' },
   // v5: the gate-level console with the gate-level 2D GPU (gpu2dConsole.ts), its sample straight from the preset at its
   // own 2 kHz. Only when named; the clock keeps up with its rate (80 %)
   gateGpu2d: { file: 'gpu2d.ts', constant: 'FRAME_CYCLES', gated: false, preset: 'rv32i_gate_gpu2d', sample: null, hz: 2000, optIn: true, minScreen: 5, minHz: 1600 },
@@ -78,6 +84,8 @@ const PORT = Number(opt('port', 9371));
 const WITH_SESSION = !!opt('with-session', false);
 // --save-profile=<path prefix>: the CPU profile of each game's measured window, for a closer look
 const SAVE_PROFILE = opt('save-profile', '');
+// a screenshot in the middle of the measurement, <prefix>-<game>.png (shows whether the game was really playing)
+const SHOT = opt('shot', '');
 const CPU_LOAD = Number(opt('cpu-load', 0));
 const WARMUP_MS = Number(opt('warmup', 3000));
 const MEASURE_MS = Number(opt('measure', 8000));
@@ -199,7 +207,7 @@ function killTree(child) {
 
 // ---- one game ------------------------------------------------------------------------------------------------------
 async function measureGame(game) {
-  const { file, constant, gated, preset = 'rv32i_game', sample = game, hz, videoAttrs = ['href', 'xlink:href', 'data-frame'], press, hold } = GAMES[game];
+  const { file, constant, gated, preset = 'rv32i_game', sample = game, hz, videoAttrs = ['href', 'xlink:href', 'data-frame'], press, hold, pulse } = GAMES[game];
   const ownClock = hz && !FREE_CLOCK;
   const targetHz = ownClock ? hz : TARGET_HZ;
   const cycles = GAMES[game].cycles ?? sampleConstant(file, constant);
@@ -340,9 +348,10 @@ async function measureGame(game) {
       }
       log(`  [${game}] island: ${settleMs === null ? `rate did not hold within ${(WARMUP_MS + ISLAND_SETTLE_MS) / 1000} s` : `rate held after ${(settleMs / 1000).toFixed(1)} s`}`);
     }
-    if (press || hold) {
-      // a canvas push button by its label: mouse down / up on its body (the 60 x 52 faceplate)
-      await ev(`(()=>{window.__gpBtn=(label,down)=>{const t=[...document.querySelectorAll('text')].find(e=>e.textContent.trim()===label); let g=t; const body='rect[width="60"][height="52"]'; while(g&&!(g.querySelector&&g.querySelector(body))) g=g.parentElement; const r=g&&g.querySelector(body); if(!r) return false; const b=r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent(down?'mousedown':'mouseup',{bubbles:true,clientX:b.x+b.width/2,clientY:b.y+b.height/2,button:0})); return true}; return 1})()`);
+    if (press || hold || pulse) {
+      // a canvas push button by its label: mouse down / up on its body (the 60 x 52 faceplate). Only a label whose
+      // nearest group with a body holds that one body counts: a gate's pin "A" climbs to a group of many buttons
+      await ev(`(()=>{window.__gpBtn=(label,down)=>{const body='rect[width="60"][height="52"]'; let r=null; for(const t of document.querySelectorAll('text')){ if(t.textContent.trim()!==label) continue; let g=t; while(g&&!(g.querySelector&&g.querySelector(body))) g=g.parentElement; if(g&&g.querySelectorAll(body).length===1){ r=g.querySelector(body); break } } if(!r) return false; const b=r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent(down?'mousedown':'mouseup',{bubbles:true,clientX:b.x+b.width/2,clientY:b.y+b.height/2,button:0})); return true}; return 1})()`);
       if (press) {
         if (!(await ev(`window.__gpBtn('${press}',true)`))) throw new Error(`no ${press} button on the canvas`);
         await sleep(300);
@@ -370,9 +379,16 @@ async function measureGame(game) {
     const pic0 = JSON.parse(await ev(pictures));
     const notes = [];
     const note = `[...document.querySelectorAll('*')].filter(e=>e.children.length===0 && /≈/.test(e.textContent)).map(e=>e.textContent.trim())[0] ?? ''`;
-    while (Date.now() - t0 < MEASURE_MS) {
-      await sleep(1000);
+    // pulse: the button goes down and up every half second, so a game that ends (GAME OVER) starts again at once
+    for (let tick = 1; Date.now() - t0 < MEASURE_MS; tick++) {
+      await sleep(250);
+      if (pulse) await ev(`window.__gpBtn('${pulse}',${tick % 2 === 1})`);
+      if (tick % 4 !== 0) continue;
       notes.push(await ev(note));
+      if (SHOT && notes.length === Math.ceil(MEASURE_MS / 2000)) {
+        const shot = (await send('Page.captureScreenshot', { format: 'png' })).result?.data;
+        if (shot) writeFileSync(`${SHOT}-${game}.png`, Buffer.from(shot, 'base64'));
+      }
     }
     const f1 = await ev('window.__gpF');
     const u1 = await ev('window.__gpU');
@@ -394,6 +410,7 @@ async function measureGame(game) {
     const noted = rates.filter((r) => r !== null);
     const rateHz = noted.length * 2 >= rates.length && noted.length > 0 ? median(noted) : targetHz;
     if (hold) await ev(`window.__gpBtn('${hold}',false)`);
+    if (pulse) await ev(`window.__gpBtn('${pulse}',false)`);
     const batches = batchesOf(profile);
     const res = {
       game,

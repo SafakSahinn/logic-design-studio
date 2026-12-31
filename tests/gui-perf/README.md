@@ -26,6 +26,9 @@ For each game (`snake` and `blocks` by default) the script
    (the toolbar's rate is not set), the script presses START on the canvas after the warm-up and holds DOWN while
    it measures (a piece falls a row every frame), and the video changes are frames in which a dot's or a segment's
    `fill` changed.
+   For *snake*, *bricks* (the C++ sample, only when named) and *gateSnake* the script pulses A (down and up every
+   half second) while it measures: the game runs into a wall within seconds and GAME OVER is a still picture, so
+   without it the run measured an idle screen. A pulse starts the next game at once.
    For *colorBlocks* (`?preset=rv32i_color_blocks`, the game already in its ROM, no program window) the clock keeps
    its own 4.2 kHz too, the script presses A after the warm-up and holds DOWN, and the video changes are the tile and
    sprite chip's pictures (`data-frame`).
@@ -58,6 +61,7 @@ node tests/gui-perf/run.mjs blocks             # one game (or GUI_PERF_GAMES=blo
 node tests/gui-perf/run.mjs frameLatchTearing frameLatchVsync   # the frame latch examples (4096 Hz, only when named)
 node tests/gui-perf/run.mjs gateSnake gateTemplate --sim-worker   # the gate-level presets (only when named)
 node tests/gui-perf/run.mjs --json             # results as JSON
+node tests/gui-perf/run.mjs snake --shot=out/s    # a screenshot halfway through the measurement: out/s-snake.png
 node tests/gui-perf/run.mjs --min-screen=25 --min-frame=20
 node tests/gui-perf/run.mjs --with-session     # a saved session first: the preset opens on a new sheet next to it
 node tests/gui-perf/run.mjs --cpu-load=8       # 8 busy-loop processes during the run
