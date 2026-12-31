@@ -79,7 +79,8 @@ export type Starter =
   | { kind: 'empty' }
   /** A CIRCUIT_PRESETS id */
   | { kind: 'preset'; presetId: string }
-  | { kind: 'build'; build: () => StarterCircuit }
+  /** `ics`: library ICs the circuit uses (added when the library does not have them) */
+  | { kind: 'build'; build: () => StarterCircuit; ics?: () => CustomSubcircuit[] }
   /** A circuit stored with the lesson (an imported .ldslesson file), with the ICs it needs */
   | { kind: 'project'; components: CircuitComponentInstance[]; wires: CircuitWire[]; subcircuits?: CustomSubcircuit[] }
   /**
@@ -87,7 +88,7 @@ export type Starter =
    * lesson's last `icDefined` check), on a sheet `build` makes. When the library has no such IC, `fallback` gives
    * reference ICs to add (named "... (reference)"), and the progress notes that the student used them.
    */
-  | { kind: 'continue'; fromLesson: string; ic: string; build: () => StarterCircuit; fallback: () => CustomSubcircuit[] };
+  | { kind: 'continue'; fromLesson: string; ic: string; build: () => StarterCircuit; fallback: () => CustomSubcircuit[]; ics?: () => CustomSubcircuit[] };
 
 export interface RoleSpec {
   /** 'A' */
@@ -189,12 +190,13 @@ export type Check =
    */
   | ({ kind: 'icDefined' } & IcSpec)
   /** Instances of that IC on the canvas */
-  | { kind: 'icUsed'; ic: string; min?: number }
+  | { kind: 'icUsed'; ic: string; min?: number; deep?: boolean }
   // ---- behavioural: what the circuit does ----
   /**
-   * Exhaustive up to 12 input bits, sampled above. `mask`: compare only these bits of an output
+   * Exhaustive up to 12 input bits, sampled above. `mask`: compare only these bits of an output. `fast`: the rows run
+   * in fast mode on the compiled kernel instead of unit delay (large combinational circuits: a 32-bit ALU)
    */
-  | { kind: 'truth'; on?: Subject; expect: ExpectFn; inputs: string[]; outputs: string[]; sample?: SampleSpec; mask?: Record<string, bigint> }
+  | { kind: 'truth'; on?: Subject; expect: ExpectFn; inputs: string[]; outputs: string[]; sample?: SampleSpec; mask?: Record<string, bigint>; fast?: boolean }
   /** The standard test-vector format, column names = roles */
   | { kind: 'vectors'; on?: Subject; text: string }
   /**
@@ -202,7 +204,16 @@ export type Check =
    * first step's inputs are already set at power-up (a latch starts from a known state when it resets there).
    * `clock` is the clock role (a clock part, or a switch / button standing for it) that `tick` pulses.
    */
-  | { kind: 'sequence'; on?: Subject; inputs: string[]; outputs: string[]; clock?: string; steps: SeqStep[] };
+  | { kind: 'sequence'; on?: Subject; inputs: string[]; outputs: string[]; clock?: string; steps: SeqStep[] }
+  /**
+   * A test program run on the CPU circuit of the canvas (design section 4.6): loaded into IMEM / DMEM as the program
+   * window loads it, RESET pressed, then at most `cycles` clock cycles on the compiled kernel in fast mode until the
+   * CPU halts (`until: 'cycles'`: a program that never halts, a game, runs exactly `cycles`); `hold`: labels of
+   * buttons / switches held on during the run
+   */
+  | { kind: 'program'; program: ProgramRef; cycles: number; expect: ProgramExpect[]; hold?: string[]; until?: 'halt' | 'cycles' }
+  /** A serial line (8N1, `bitCycles` clock cycles a bit) checked against the UART frame model (check/serial.ts) */
+  | ({ kind: 'serial' } & SerialSpec);
 
 /** One step of a `sequence` check */
 export interface SeqStep {
@@ -212,6 +223,42 @@ export interface SeqStep {
   tick?: boolean;
   /** The outputs after the step (an output not listed is not compared) */
   expect?: Record<string, bigint>;
+}
+
+/** The program of a `program` check: assembly (assembled when the check runs) or ready words */
+export type ProgramRef = { asm: string } | { words: () => { rom: readonly number[]; ram?: readonly number[] } };
+
+/** What a `program` run must leave */
+export type ProgramExpect =
+  /**
+   * The part labelled `label` (else the only part of type `part`): its first output (a register, a counter), or an
+   * output part's first input (an LED); `pin`: that pin instead (its key: 'pitch0')
+   */
+  | { kind: 'register'; label: string; value: number; mask?: number; pin?: string; part?: PartId }
+  /** A dot matrix (labelled `label`, else the only one with these rows): the word on each row input, top first */
+  | { kind: 'matrix'; label: string; rows: readonly number[] }
+  /** The TTY's text, rows joined by newlines */
+  | { kind: 'tty'; text: string }
+  /** Every retired instruction matches the reference core (Rv32imCore): the PC and x1..x31 after each clock edge */
+  | { kind: 'lockstep' };
+
+/**
+ * A `serial` check (check/serial.ts): the circuit's UART from gates against the 8N1 frame model, `bitCycles` clock
+ * cycles a bit, with the circuit's Terminal as the far end of the line. `tx`: each byte is set on `data` and `send` is
+ * held for `hold` cycles (default 2); the line must carry its frame. `rx`: each frame is driven on the line; `dout`
+ * must hold the byte with `avail` on, and a pulse on `read` (when given) must clear `avail`. `echo`: frames driven
+ * on the line must come back
+ */
+export interface SerialSpec {
+  mode: 'tx' | 'rx' | 'echo';
+  bytes: readonly number[];
+  bitCycles: number;
+  data?: string;
+  send?: string;
+  hold?: number;
+  dout?: string;
+  avail?: string;
+  read?: string;
 }
 
 export type Subject =
@@ -228,6 +275,8 @@ export interface SampleSpec {
   corners?: Record<string, bigint[]>;
   /** Sample even when the table would be exhaustive (a deep IC hierarchy whose 1024 rows take seconds) */
   force?: boolean;
+  /** Random rows draw these roles from the list only (an ALU's operation codes), not from every value */
+  pick?: Record<string, bigint[]>;
 }
 
 export type FailureKind =
@@ -247,10 +296,21 @@ export type FailureKind =
   | 'icMissing'
   | 'icPorts'
   | 'icNotPure'
-  | 'icNotUsed';
+  | 'icNotUsed'
+  /** A program check could not run: no CPU circuit, the program does not load */
+  | 'programSetup'
+  /** The program did not halt within its cycles */
+  | 'programTimeout'
+  /** The program ended with a wrong value (a register, a display, the TTY) */
+  | 'programResult'
+  /** An instruction gave another result than the reference core */
+  | 'programDiverged'
+  /** A serial frame differs from the model (a bit, a byte, a missing frame) */
+  | 'serialFrame';
 
 export const STRUCTURAL_CHECKS: readonly Check['kind'][] = ['roles', 'partCount', 'forbid', 'connected', 'noFloatingInputs', 'noConflicts', 'icDefined', 'icUsed'];
-export const isBehavioural = (c: Check): c is Extract<Check, { kind: 'truth' | 'vectors' | 'sequence' }> => c.kind === 'truth' || c.kind === 'vectors' || c.kind === 'sequence';
 
 /** The signals a step talks about: its own `roles`, else the lesson's */
 export const stepRoles = (lesson: Lesson, step: Step): RoleSpec[] => step.roles ?? lesson.roles;
+export const isBehavioural = (c: Check): c is Extract<Check, { kind: 'truth' | 'vectors' | 'sequence' | 'program' | 'serial' }> =>
+  c.kind === 'truth' || c.kind === 'vectors' || c.kind === 'sequence' || c.kind === 'program' || c.kind === 'serial';

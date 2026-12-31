@@ -29,7 +29,8 @@ export function prepareStarter(lesson: Lesson, ws: Pick<LessonWorkspace, 'librar
     }
     case 'build': {
       const c = s.build();
-      return { ...c, addIcs: [], usedFallback: false };
+      const have = new Set(libraryOf(ws).map((d) => d.id));
+      return { ...c, addIcs: (s.ics?.() ?? []).filter((d) => !have.has(d.id)), usedFallback: false };
     }
     case 'project': {
       const have = new Set(libraryOf(ws).map((d) => d.id));
@@ -40,9 +41,10 @@ export function prepareStarter(lesson: Lesson, ws: Pick<LessonWorkspace, 'librar
       const earlier = getLesson(s.fromLesson);
       const spec = earlier ? icSpecOf(earlier, s.ic) : undefined;
       const own = spec ? findIc({ components: c.components, wires: c.wires, library: ws.library }, { ...spec, reference: false }).match : undefined;
-      if (own) return { ...c, addIcs: [], usedFallback: false };
       const have = new Set(libraryOf(ws).map((d) => d.id));
-      return { ...c, addIcs: s.fallback().filter((d) => !have.has(d.id)), usedFallback: true };
+      const always = (s.ics?.() ?? []).filter((d) => !have.has(d.id));
+      if (own) return { ...c, addIcs: always, usedFallback: false };
+      return { ...c, addIcs: [...s.fallback().filter((d) => !have.has(d.id)), ...always], usedFallback: true };
     }
   }
 }

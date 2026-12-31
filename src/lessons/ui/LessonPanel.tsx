@@ -321,7 +321,7 @@ export function LessonPanel({ host, lesson, dark, components, wires, activeSheet
         <div className={`px-3 py-2 border-t text-[11px] space-y-0.5 ${c.line} ${c.sub}`}>
           {lesson.docs?.length ? (
             <div>
-              {tl('ui.docs')} {lesson.docs.map((d) => (d.chapter ? tl('ui.docGuide', { chapter: d.chapter }) : d.doc)).join(', ')}
+              {tl('ui.docs')} {lesson.docs.map((d) => (d.chapter ? tl('ui.docGuide', { chapter: d.chapter }) : d.anchor ? tl('ui.docFileSection', { doc: d.doc, section: d.anchor }) : tl('ui.docFile', { doc: d.doc }))).join(', ')}
             </div>
           ) : null}
           <BookLinks refs={lesson.book} ns={ns} dark={dark} />

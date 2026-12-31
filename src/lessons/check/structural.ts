@@ -220,7 +220,10 @@ export function checkIcUsed(check: Extract<Check, { kind: 'icUsed' }>, lesson: L
   const match = spec ? findIc(ws, spec).match : undefined;
   const min = check.min ?? 1;
   if (!match) return fail(check, 'icMissing', [{ key: 'ic.missing', params: { ports: spec?.ports.map((r) => r.role).join(', ') ?? check.ic } }]);
-  const n = ws.components.filter((c) => icIdOf(c) === match.def.id).length;
+  let n = 0;
+  walkParts(ws, !!check.deep, (c) => {
+    if (icIdOf(c) === match.def.id) n++;
+  });
   if (n < min) return fail(check, 'icNotUsed', [{ key: 'ic.notUsed', params: { name: match.def.name, count: n, min }, ic: match.def.id }]);
   return pass(check);
 }

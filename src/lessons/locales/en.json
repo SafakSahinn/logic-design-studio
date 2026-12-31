@@ -188,6 +188,36 @@
     "wrongStep": "Wrong output at step {{row}} of {{rows}}:",
     "oscillating": "The circuit oscillates at step {{row}} of {{rows}}:"
   },
+  "program": {
+    "noCpu": "I cannot find the processor's memories: the circuit needs a ROM labelled IMEM and a RAM labelled DMEM.",
+    "manyCpus": "There are several ROMs labelled IMEM or RAMs labelled DMEM: keep the labels on one of each.",
+    "asm": "The lesson's test program does not assemble ({{error}}).",
+    "noHalt": "I cannot find the HALTED register: the test program stops the processor with EBREAK, and HALTED shows it.",
+    "noClock": "The circuit has no clock that runs the processor.",
+    "noPc": "I cannot find the program counter: label the PC register PC, or keep the CPU IC's iAddr output.",
+    "noRegs": "I cannot find all of the registers x1..x31 (labelled x1..x31, or by their ABI names, at any depth inside the CPU).",
+    "timeout": "The test program did not finish in {{cycles}} clock cycles (the PC is at {{pc}}). Is the processor stuck, or does HALTED never turn on?",
+    "diverged": "After `{{instr}}` at {{pc}} (clock cycle {{cycle}}), {{what}} = {{got}}; the reference processor has {{want}}.",
+    "register": "After the test program, {{label}} holds {{got}}; it should hold {{want}}.",
+    "matrixRow": "After the test program, row {{row}} of {{label}} shows {{got}}; it should show {{want}}.",
+    "tty": "After the test program the TTY differs at character {{at}}: \"{{got}}\" instead of \"{{want}}\" (it shows \"{{text}}\").",
+    "noPart": "I cannot find a part labelled {{label}}.",
+    "manyParts": "Several parts are labelled {{label}}: keep the label on one of them.",
+    "passed": "The test program ran correctly in {{cycles}} clock cycles."
+  },
+  "serial": {
+    "noTerminal": "Place a Terminal and wire it to the line: the check takes its place to talk to your UART.",
+    "manyTerminals": "Keep one Terminal on the sheet: the check takes its place.",
+    "notIdle": "Byte {{byte}} ({{value}}): before the send the line is {{got}}; an idle line rests at 1.",
+    "noStart": "Byte {{byte}} ({{value}}): no start bit came on the line.",
+    "wrongBit": "Byte {{byte}} ({{value}}): bit {{bit}} is {{got}} in its cycle {{cycle}} of {{cycles}}; it should be {{want}}.",
+    "extra": "Byte {{byte}} ({{value}}): the line did not rest at 1 after the stop bit (a second frame, or a stuck line).",
+    "early": "Byte {{byte}} ({{value}}): the transmitter started before the byte was received.",
+    "noAvail": "Byte {{byte}} ({{value}}): {{role}} did not turn on after the stop bit.",
+    "wrongByte": "Byte {{byte}} ({{value}}): {{role}} holds {{got}}.",
+    "availStays": "Byte {{byte}}: {{role}} stayed on after a pulse on {{read}}.",
+    "passed": "{{count}} byte(s) went over the line correctly."
+  },
   "ui": {
     "menu": "Lessons…",
     "galleryButton": "Lessons",
@@ -236,6 +266,8 @@
     "exit": "Close the lesson",
     "docs": "Read more:",
     "docGuide": "User guide, chapter {{chapter}}",
+    "docFile": "docs/{{doc}}.md",
+    "docFileSection": "docs/{{doc}}.md, section {{section}}",
     "pending": "Press Check to test what the circuit does.",
     "applyRow": "Apply this row",
     "applyRowTip": "Set your inputs to this row's values on the canvas (undoable), to see the wrong output yourself",
@@ -259,7 +291,9 @@
       "icUsed": "IC on the canvas",
       "truth": "Truth table",
       "vectors": "Test vectors",
-      "sequence": "Sequential behaviour"
+      "sequence": "Sequential behaviour",
+      "program": "Test program",
+      "serial": "Serial line"
     },
     "rows": "{{rows}} rows",
     "traceStep": "Step",

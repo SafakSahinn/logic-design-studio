@@ -188,6 +188,36 @@
     "wrongStep": "{{rows}} adımın {{row}}. adımında çıkış yanlış:",
     "oscillating": "{{rows}} adımın {{row}}. adımında devre salınıyor:"
   },
+  "program": {
+    "noCpu": "İşlemcinin belleklerini bulamıyorum: devrede IMEM etiketli bir ROM ve DMEM etiketli bir RAM olmalı.",
+    "manyCpus": "IMEM etiketli birden çok ROM ya da DMEM etiketli birden çok RAM var: her birinden yalnız birinde etiket kalsın.",
+    "asm": "Dersin test programı derlenemedi ({{error}}).",
+    "noHalt": "HALTED yazmacını bulamıyorum: test programı işlemciyi EBREAK ile durdurur, HALTED bunu gösterir.",
+    "noClock": "Devrede işlemciyi süren bir saat yok.",
+    "noPc": "Program sayacını bulamıyorum: PC yazmacının etiketini PC yap ya da CPU entegresinin iAddr çıkışını koru.",
+    "noRegs": "x1..x31 yazmaçlarının hepsini bulamıyorum (x1..x31 ya da ABI adlarıyla etiketli, CPU'nun içinde herhangi bir derinlikte).",
+    "timeout": "Test programı {{cycles}} saat çevriminde bitmedi (PC {{pc}} adresinde). İşlemci takıldı mı, yoksa HALTED hiç mi yanmıyor?",
+    "diverged": "{{pc}} adresindeki `{{instr}}` komutundan sonra ({{cycle}}. saat çevrimi) {{what}} = {{got}}; başvuru işlemcisinde {{want}}.",
+    "register": "Test programından sonra {{label}} {{got}} tutuyor; {{want}} tutmalı.",
+    "matrixRow": "Test programından sonra {{label}} ekranının {{row}}. satırı {{got}} gösteriyor; {{want}} göstermeli.",
+    "tty": "Test programından sonra TTY {{at}}. karakterde farklı: \"{{want}}\" yerine \"{{got}}\" (ekranda \"{{text}}\").",
+    "noPart": "{{label}} etiketli bir parça bulamıyorum.",
+    "manyParts": "Birden çok parça {{label}} etiketli: etiket yalnız birinde kalsın.",
+    "passed": "Test programı {{cycles}} saat çevriminde doğru çalıştı."
+  },
+  "serial": {
+    "noTerminal": "Bir Terminal yerleştir ve hatta bağla: kontrol, UART'ınla konuşmak için onun yerine geçer.",
+    "manyTerminals": "Sayfada tek bir Terminal kalsın: kontrol onun yerine geçer.",
+    "notIdle": "{{byte}}. bayt ({{value}}): gönderimden önce hat {{got}}; boştaki hat 1'de bekler.",
+    "noStart": "{{byte}}. bayt ({{value}}): hatta başlangıç biti gelmedi.",
+    "wrongBit": "{{byte}}. bayt ({{value}}): {{bit}} biti, {{cycles}} çevrimlik süresinin {{cycle}}. çevriminde {{got}}; {{want}} olmalı.",
+    "extra": "{{byte}}. bayt ({{value}}): dur bitinden sonra hat 1'de beklemedi (ikinci bir çerçeve ya da takılı kalmış bir hat).",
+    "early": "{{byte}}. bayt ({{value}}): verici, bayt alınmadan gönderime başladı.",
+    "noAvail": "{{byte}}. bayt ({{value}}): dur bitinden sonra {{role}} yanmadı.",
+    "wrongByte": "{{byte}}. bayt ({{value}}): {{role}} {{got}} tutuyor.",
+    "availStays": "{{byte}}. bayt: {{read}} üzerindeki bir darbeden sonra {{role}} yanık kaldı.",
+    "passed": "{{count}} bayt hatta doğru gitti."
+  },
   "ui": {
     "menu": "Dersler…",
     "galleryButton": "Dersler",
@@ -236,6 +266,8 @@
     "exit": "Dersi kapat",
     "docs": "Ayrıntı:",
     "docGuide": "Kullanım kılavuzu, bölüm {{chapter}}",
+    "docFile": "docs/{{doc}}.tr.md",
+    "docFileSection": "docs/{{doc}}.tr.md, bölüm {{section}}",
     "pending": "Devrenin ne yaptığını denemek için Kontrol'e bas.",
     "applyRow": "Bu satırı uygula",
     "applyRowTip": "Girişlerini tuvalde bu satırın değerlerine getir (geri alınabilir), yanlış çıkışı kendin gör",
@@ -259,7 +291,9 @@
       "icUsed": "Tuvaldeki entegre",
       "truth": "Doğruluk tablosu",
       "vectors": "Test vektörleri",
-      "sequence": "Sıralı davranış"
+      "sequence": "Sıralı davranış",
+      "program": "Test programı",
+      "serial": "Seri hat"
     },
     "rows": "{{rows}} satır",
     "traceStep": "Adım",

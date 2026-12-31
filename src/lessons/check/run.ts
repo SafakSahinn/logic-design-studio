@@ -7,6 +7,8 @@ import { runTruth, runVectors, type RowRunResult } from './behaviour';
 import { runSequence } from './sequence';
 import { bindRoles, circuitCandidates, roleProblem, roleUsable, type Binding } from './binder';
 import { buildHarness, findIc, harnessRoles, icSpecOf } from './ics';
+import { runProgram } from './program';
+import { runSerial, serialRoles } from './serial';
 import type { CheckResult, StepReport } from './report';
 import {
   binderFinding,
@@ -46,6 +48,8 @@ function rolesNeeded(check: Check): string[] {
       return check.on?.kind === 'ic' ? [] : [...check.inputs, ...(check.clock ? [check.clock] : []), ...check.outputs];
     case 'vectors':
       return check.on?.kind === 'ic' ? [] : (check.text.split(/\r?\n/).find((l) => l.replace(/#.*/, '').trim()) ?? '').trim().split(/\s+/).map((t) => t.replace(/\[\d+\]$/, ''));
+    case 'serial':
+      return serialRoles(check);
     default:
       return [];
   }
@@ -74,7 +78,9 @@ function runStructural(check: Check, lesson: Lesson, step: Step, ws: LessonWorks
   }
 }
 
-function runBehaviour(check: Extract<Check, { kind: 'truth' | 'vectors' | 'sequence' }>, lesson: Lesson, step: Step, ws: LessonWorkspace, binding: Binding): RowRunResult {
+function runBehaviour(check: Extract<Check, { kind: 'truth' | 'vectors' | 'sequence' | 'program' | 'serial' }>, lesson: Lesson, step: Step, ws: LessonWorkspace, binding: Binding): RowRunResult {
+  if (check.kind === 'program') return { result: runProgram(check, ws), decided: {} };
+  if (check.kind === 'serial') return { result: runSerial(check, ws, binding), decided: {} };
   let components = ws.components;
   let wires = ws.wires;
   let roles: readonly RoleSpec[] = stepRoles(lesson, step);
@@ -131,7 +137,7 @@ export function runStep(lesson: Lesson, step: Step, ws: LessonWorkspace, opts: R
       continue;
     }
     const r = runBehaviour(check, lesson, step, ws, binding);
-    if (check.on?.kind !== 'ic') Object.assign(decided, r.decided);
+    if (!('on' in check) || check.on?.kind !== 'ic') Object.assign(decided, r.decided);
     results.push(r.result);
   }
   // results in the step's check order

@@ -56,17 +56,24 @@ export function truthRows(inputs: readonly RoleSpec[], sample?: Extract<Check, {
   const corner = (r: RoleSpec): bigint[] => sample?.corners?.[r.role] ?? [0n, 1n, mask(r.width), 1n << BigInt(r.width - 1), mask(r.width - 1)];
   const rows: Record<string, bigint>[] = [];
   // corners: each input through its corner values, the others at 0 and at all ones
+  // (a role with a `pick` list takes its values in turn instead of 0 and all ones)
   for (const r of inputs)
     for (const v of corner(r))
       for (const rest of [0n, -1n]) {
         const row: Record<string, bigint> = {};
-        for (const o of inputs) row[o.role] = o === r ? v & mask(o.width) : rest & mask(o.width);
+        for (const o of inputs) {
+          const list = o === r ? undefined : sample?.pick?.[o.role];
+          row[o.role] = o === r ? v & mask(o.width) : list?.length ? list[rows.length % list.length] & mask(o.width) : rest & mask(o.width);
+        }
         rows.push(row);
       }
   const n = sample?.rows ?? DEFAULT_SAMPLE_ROWS;
   for (let i = 0; i < n; i++) {
     const row: Record<string, bigint> = {};
-    for (const r of inputs) row[r.role] = randomOf(r.width);
+    for (const r of inputs) {
+      const list = sample?.pick?.[r.role];
+      row[r.role] = list?.length ? list[Math.floor(rand() * list.length)] & mask(r.width) : randomOf(r.width);
+    }
     rows.push(row);
   }
   return rows;
@@ -111,6 +118,8 @@ export interface RowRun {
   evaluate?: (columns: TvSignal[], rows: TvRow[], ctx: { inputs: Candidate[]; cols: Map<Candidate, number> }) => ReturnType<typeof evaluateTestRows>;
   /** A sequence check: its failure kind and finding key, and the steps up to the wrong one for the counterexample */
   seq?: { kind: FailureKind; key: string; oscKey: string; trace: (at: number, read: (role: string, row: number) => SignalValue[] | undefined) => SeqTraceStep[] };
+  /** Fast mode (the compiled kernel) instead of unit delay: large combinational circuits */
+  fast?: boolean;
 }
 
 export interface RowRunResult {
@@ -167,7 +176,7 @@ export function runRows(run: RowRun): RowRunResult {
       });
       return { line: i + 1, set: 0, seq: 0, cells, errors: [] };
     });
-    const results = run.evaluate ? run.evaluate(columns, tvRows, { inputs: ins, cols }) : evaluateTestRows(run.components, run.wires, columns, tvRows, undefined, true);
+    const results = run.evaluate ? run.evaluate(columns, tvRows, { inputs: ins, cols }) : evaluateTestRows(run.components, run.wires, columns, tvRows, run.fast ? { timing: 'fast' } : undefined, true);
     const exp = run.rows.map((row, i) => run.expected(row, i));
     // per candidate and output role: how many rows match, and the first that does not
     const score = (role: string, c: Candidate) => {
@@ -298,6 +307,7 @@ export function runTruth(
     inputs: check.inputs,
     outputs: check.outputs,
     rows,
+    fast: check.fast,
     expected: (row) => {
       const out = check.expect(row);
       const e: Expected = {};
