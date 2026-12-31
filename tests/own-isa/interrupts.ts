@@ -200,7 +200,7 @@ const reference = (() => {
   const t = run(cpu);
   return { tty: tty(cpu), exit: cpu.exit, res: resOf(cpu), steps: cpu.steps, taken: t.taken };
 })();
-check(reference.taken === 0 && reference.tty === '34 ' + String((((((((((7 * 0 + -9) * 3 - 3) * 3 + 0) * 3 + 1) * 3 + 4) * 3 + 5) * 3 + 7) * 3 + 12) & 0xffff)) + '\n', `reference run: ${JSON.stringify(reference)}`);
+check(reference.taken === 0 && reference.tty === '34 ' + String(((((((((-9 * 3 - 3) * 3 + 0) * 3 + 1) * 3 + 4) * 3 + 5) * 3 + 7) * 3 + 12) & 0xffff)) + '\n', `reference run: ${JSON.stringify(reference)}`);
 
 /** What the handler adds to hsum for ticks k = 0 .. n - 1 (16-bit unsigned) */
 const handlerSum = (n: number) => {
