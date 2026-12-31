@@ -54,18 +54,6 @@ async function waitColour(h, id, ms = 60000) {
 /** The ids of the parts on the sheet in view */
 const allParts = (h) => h.ev(`[...document.querySelectorAll('[data-comp-id]')].map(e=>e.dataset.compId)`);
 
-/** Opens the IC part `id` on its own sheet (a double-click on its body), the whole sheet in view */
-async function openIc(h, id) {
-  await h.frame([id], 0.5);
-  const b = await h.box(id);
-  const x = b.x + b.w / 2, y = b.y + b.h / 2;
-  await h.mouse(x, y);
-  await h.mouse(x, y, { clickCount: 2 });
-  await h.sleep(2500);
-  await h.key('Escape', 'Escape', 27);
-  await h.frame(await allParts(h), 0.94);
-}
-
 export const SCENES = [
   {
     name: 'showcase-color-blocks',
