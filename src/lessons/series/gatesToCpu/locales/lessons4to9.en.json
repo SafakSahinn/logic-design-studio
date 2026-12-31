@@ -1,0 +1,221 @@
+{
+  "ref": {
+    "adder4": "4-bit adder (reference)",
+    "adder4Desc": "The lessons' reference 4-bit ripple-carry adder: four reference full adders.",
+    "aluSlice": "ALU slice (reference)",
+    "aluSliceDesc": "The lessons' reference ALU bit: AND, OR, ADD, SUB by a 2-bit OP around a full adder.",
+    "alu4": "4-bit ALU (reference)",
+    "alu4Desc": "The lessons' reference 4-bit ALU: four reference slices in a carry chain.",
+    "dff": "D flip-flop (reference)",
+    "dffDesc": "The lessons' reference rising-edge D flip-flop: two D latches made of NOR and AND gates.",
+    "reg4": "4-bit register (reference)",
+    "reg4Desc": "The lessons' reference 4-bit register with enable and synchronous reset: four reference flip-flops."
+  },
+  "forbid": {
+    "builtInAlu": "This lesson builds the ALU itself: replace the built-in ALU by your own slices.",
+    "builtInCompare": "This lesson builds the comparison from the ALU's flags: remove the built-in comparator.",
+    "builtInMemory": "This lesson builds memory from gates: replace the built-in latch, flip-flop or register by gates or your own ICs.",
+    "builtInShifter": "This lesson builds the shifter from multiplexers: remove the built-in shifter."
+  },
+  "addSub": {
+    "title": "Adder-subtractor",
+    "summary": "Turn your 4-bit adder into an adder-subtractor with XOR gates and the carry in, and add the overflow flag V.",
+    "add": {
+      "text": "Place your 4-bit adder chip (**My Custom ICs**). Wire A and B to it and its S and COUT to the LEDs. Connect **SUB** to its CIN: with SUB = 0 the circuit adds.",
+      "hint1": "If you skipped lesson 3, a reference 4-bit adder is in My Custom ICs instead.",
+      "hint2": "This step checks only the rows with SUB = 0: S must be A + B, COUT the carry out of bit 3."
+    },
+    "invert": {
+      "text": "Subtraction is addition: A - B = A + (not B) + 1 in two's complement. An [part:xor] gate with SUB on one input passes a bit when SUB = 0 and inverts it when SUB = 1. Put one on every bit of B before the adder; SUB already gives the + 1 through CIN.",
+      "hint1": "Split B into its 4 bits with a splitter, XOR each bit with SUB, and join the 4 results back into a bus for the adder's B.",
+      "hint2": "Try the row the check shows. With SUB = 1, every bit of B must arrive inverted, and CIN must be 1.",
+      "hint3": "A 4-bit wide XOR also works: widen SUB to 4 bits first (a bit extender with sign extension copies the bit)."
+    },
+    "overflow": {
+      "text": "For signed numbers the result can be wrong even when the bits are right: 0111 + 0001 = 1000 is 7 + 1 = -8. That is **overflow**, flag **V**: the two numbers added have the same sign and the result has the other one. Build V from bit 3 of A, of the inverted B and of S.",
+      "hint1": "V = (A3 XOR S3) AND (B'3 XOR S3), where B'3 is bit 3 after your XOR gate, the bit the adder really adds.",
+      "hint2": "V is 1 only when A3 = B'3 and S3 differs from them. Check the row: which of the three bits is wrong in your circuit?",
+      "hint3": "Take bit 3 of A and of S with splitters; take B'3 from the fourth XOR gate's output.",
+      "learned": "Subtraction is adding the two's complement: invert B, carry in 1. Overflow happens when the operands' sign is the same and the result's differs."
+    },
+    "package": {
+      "text": "Package the circuit as an IC with ports A[4], B[4], SUB, S[4], COUT and V. The ALU lessons build on the same idea.",
+      "hint1": "The packager is in the Analysis Suite row; the labels of the switches and LEDs become the pin names."
+    }
+  },
+  "alu": {
+    "title": "ALU slice",
+    "summary": "Build one ALU bit that does AND, OR, ADD and SUB by a 2-bit OP, then chain four slices into a 4-bit ALU.",
+    "logic": {
+      "text": "An ALU computes several operations at once and a [part:multiplexer] picks one by the operation code **OP**: 0 AND, 1 OR, 2 ADD, 3 SUB. Start with the logic: an [part:and] and an [part:or] gate of A and B into inputs 0 and 1 of a 4-input multiplexer selected by OP, its output to **Y**.",
+      "hint1": "Set the multiplexer's select bits to 2 in the attributes panel: it has inputs 0 to 3 and a 2-bit select.",
+      "hint2": "This step checks only OP = 0 and OP = 1. With OP = 0, Y must be A AND B; with OP = 1, A OR B."
+    },
+    "add": {
+      "text": "Place your full adder chip with A, B and CIN on its inputs. Its S is the result for ADD: wire it to multiplexer input 2. Its COUT is the slice's **COUT**.",
+      "hint1": "Your full adder is under My Custom ICs. If you skipped lesson 2, the reference one is there.",
+      "hint2": "This step checks OP = 0 to 2; COUT only for OP = 2."
+    },
+    "sub": {
+      "text": "SUB inverts B, as in the adder-subtractor: an [part:xor] of B and a signal that is 1 only when OP = 3, before the full adder's B. Its S is the result for SUB too: wire it to multiplexer input 3 as well.",
+      "hint1": "OP = 3 means both bits of OP are 1: split OP and AND its two bits.",
+      "hint2": "Look at the row: with OP = 3, is the B the full adder gets inverted? AND and OR must still use the original B.",
+      "hint3": "BINV = OP1 AND OP0; the full adder's B = B XOR BINV; multiplexer inputs: 0 A AND B, 1 A OR B, 2 S, 3 S."
+    },
+    "packageSlice": {
+      "text": "Package the slice as an IC with ports A, B, CIN, OP[2], Y and COUT.",
+      "hint1": "The packager is in the Analysis Suite row; it packages everything on the canvas."
+    },
+    "chain": {
+      "text": "Now four slices make a 4-bit ALU. Delete the slice's circuit (your chip keeps it) and place inputs **A** and **B** 4 bits wide, **OP** 2 bits wide, a 4-bit output **Y** and an LED **COUT**. Put four slice chips in a row: bit i of A and B into slice i, OP into every slice, each COUT into the next one's CIN.",
+      "hint1": "A, B and Y are 4 bits wide this time: set the width in the attributes panel and label them.",
+      "hint2": "Check the row: for SUB the first slice's CIN must be 1 (A + not B + 1), for ADD 0. Which signal is 1 only for OP = 3?",
+      "hint3": "CIN of slice 0 = OP1 AND OP0; slice i's COUT goes to slice i + 1's CIN; the last COUT is the ALU's COUT; Y joins the four slices' Y with a splitter."
+    },
+    "package": {
+      "text": "Package the 4-bit ALU with ports A[4], B[4], OP[2], Y[4] and COUT. The flags lesson uses it.",
+      "hint1": "Leave only the 4-bit ALU on the canvas before packaging: every switch and LED becomes a port.",
+      "learned": "An ALU computes every operation in parallel and a multiplexer picks one; subtraction is the adder with B inverted and a carry in of 1."
+    }
+  },
+  "flags": {
+    "title": "Flags and compare",
+    "summary": "Around your 4-bit ALU: the Zero and Negative flags, and the unsigned and signed less-than of RV32I's SLTU and SLT.",
+    "place": {
+      "text": "Place your 4-bit ALU chip and wire A, B, OP and its Y. The flags are small circuits that look at the ALU's result.",
+      "hint1": "If you skipped lesson 5, the reference 4-bit ALU is in My Custom ICs."
+    },
+    "zero": {
+      "text": "**Z** (zero) is 1 when every bit of Y is 0. A [part:nor] gate with 4 inputs does exactly that.",
+      "hint1": "Split Y into its bits and set the NOR gate's number of inputs to 4.",
+      "hint2": "Z must be 1 for Y = 0000 and 0 for every other result."
+    },
+    "negative": {
+      "text": "**N** (negative) is the sign bit in two's complement: bit 3 of Y. Wire it to the N LED.",
+      "hint1": "No gate needed: N is a wire from bit 3 of Y."
+    },
+    "unsigned": {
+      "text": "With OP = SUB the ALU computes A + not B + 1. Its COUT is 1 exactly when A ≥ B as unsigned numbers. So **LTU** (A < B unsigned, RV32I's `sltu`) is NOT COUT.",
+      "hint1": "Wire the ALU's COUT through a [part:not] gate to LTU.",
+      "hint2": "This step checks LTU only for OP = 3 (SUB). Try the row: is COUT of the subtraction 1 when A ≥ B?"
+    },
+    "signed": {
+      "text": "For signed numbers, A < B when A - B is negative, unless the subtraction overflowed, which flips the sign. So **LT** (RV32I's `slt`) = N XOR V, with the overflow of a subtraction V = (A3 XOR B3) AND (A3 XOR Y3).",
+      "hint1": "Bit 3 of A and of B: split them as you split Y.",
+      "hint2": "Try A = 1000 (-8), B = 0001: A - B = 0111 overflows, so N = 0 but LT must be 1.",
+      "hint3": "V = (A3 XOR B3) AND (A3 XOR Y3), then LT = N XOR V: three XOR gates and one AND.",
+      "learned": "Z and N come from the result; unsigned less-than is the subtraction's missing carry; signed less-than is N XOR V."
+    },
+    "package": {
+      "text": "Package it as an IC with ports A[4], B[4], OP[2], Y[4], Z, N, LTU and LT.",
+      "hint1": "Every switch and LED on the canvas becomes a port: leave only these eight."
+    }
+  },
+  "register": {
+    "title": "One-bit memory to a register",
+    "summary": "Store a bit with two NOR gates, turn the latch into a D flip-flop, and build a 4-bit register with enable and reset from four of them.",
+    "latch": {
+      "text": "Feedback makes memory. Place two [part:nor] gates and cross them: each gate's output goes to one input of the other. **R** goes to the free input of the first gate, whose output is **Q**; **S** to the free input of the second. S = 1 sets Q to 1, R = 1 resets it to 0, and with both at 0 the latch **holds** its value.",
+      "hint1": "Each NOR gate has two inputs: one from a switch, one from the other gate's output.",
+      "hint2": "The table shows the steps: after S goes back to 0, Q must stay 1. If Q follows S, the feedback wire is missing.",
+      "hint3": "Q = NOR(R, Q'), Q' = NOR(S, Q). Both switches at 1 is not allowed: the check never does it."
+    },
+    "dLatch": {
+      "text": "An SR latch needs two inputs that are never 1 together. A **D latch** makes S and R from one data input **D** and an enable **EN**: S = D AND EN, R = (NOT D) AND EN. Replace the S and R switches by switches D and EN and these gates. While EN = 1, Q follows D; while EN = 0, it holds.",
+      "hint1": "Delete the S and R switches; the [part:and] gates' outputs take their place at the NOR gates.",
+      "hint2": "Look at the step where EN went to 0 and D changed: Q must not change. Is EN on both AND gates?"
+    },
+    "flipFlop": {
+      "text": "A latch is open for as long as EN = 1. A **flip-flop** takes D only at the moment the clock rises. Build it from two D latches: the first (master) is open while **CLK** = 0, the second (slave) while CLK = 1, and the slave's D is the master's Q. Use a clock or a switch for CLK.",
+      "hint1": "The master's EN is NOT CLK, the slave's EN is CLK; D goes to the master, Q comes from the slave.",
+      "hint2": "The check changes D while the clock stays low and while it stays high: Q must change only at a rising edge. Which latch is open when it should be closed?",
+      "hint3": "Copy your D latch once more: two latches, one NOT gate for the master's enable, one wire from the master's Q to the slave's D.",
+      "learned": "A latch is transparent while enabled; a flip-flop of two latches takes its input only at the clock edge."
+    },
+    "packageFlipFlop": {
+      "text": "Package the flip-flop as an IC with ports D, CLK and Q. The register is made of four of them.",
+      "hint1": "The packager is in the Analysis Suite row; it packages everything on the canvas."
+    },
+    "bits": {
+      "text": "Clear the canvas (your flip-flop is a chip now). Place a 4-bit input **D**, a clock **CLK** and a 4-bit output **Q**. Put four flip-flop chips side by side: bit i of D into flip-flop i, every CLK from the one clock, their Q joined into Q.",
+      "hint1": "D and Q are 4 bits wide: set the width in the attributes panel; split D and join the Q bits with splitters.",
+      "hint2": "After every rising edge Q must equal D. Check the bit order on both splitters."
+    },
+    "enable": {
+      "text": "A register should load only when asked. Add an input **EN**: in front of every flip-flop a 2-input [part:multiplexer] selected by EN gives the flip-flop either its own Q (EN = 0, hold) or the new D bit (EN = 1, load).",
+      "hint1": "The multiplexer's input 0 is the flip-flop's own Q (a wire back from its output), input 1 is the D bit.",
+      "hint2": "Look at a step with EN = 0: after the clock edge Q must be the old value.",
+      "hint3": "Flip-flop i's D = MUX(EN: 0 → Q_i, 1 → D_i)."
+    },
+    "reset": {
+      "text": "Last, a reset: an input **RST** that clears the register to 0 at the next clock edge, whatever EN is. AND every flip-flop's next value with NOT RST.",
+      "hint1": "One [part:not] gate for RST, then one AND gate per bit between the multiplexer and the flip-flop.",
+      "hint2": "With RST = 1 the flip-flops must load 0 at the edge, also when EN = 0: is the AND after the multiplexer?"
+    },
+    "package": {
+      "text": "Package the register as an IC with ports D[4], EN, RST, CLK and Q[4]. The register file is made of these.",
+      "hint1": "Leave only the register on the canvas: every switch and LED becomes a port.",
+      "learned": "A register is flip-flops sharing one clock; a multiplexer in front of each one gives it an enable, an AND a synchronous reset."
+    }
+  },
+  "regFile": {
+    "title": "Register file",
+    "summary": "Four 4-bit registers with one write port and two read ports, x0 always 0: the storage of a processor, from your register chips.",
+    "registers": {
+      "text": "A processor keeps its working values in a **register file**. Ours has x0 to x3, each 4 bits; x0 is always 0, as in RV32I, so it needs no register. Place three of your register chips for x1, x2 and x3. Wire **WD** to every register's D, **CLK** to every CLK, and their RST to a constant 0.",
+      "hint1": "Your register is under My Custom ICs; if you skipped lesson 7 the reference one is there.",
+      "hint2": "One wire from the clock can go to all three registers' CLK; the same for WD to their D."
+    },
+    "write": {
+      "text": "Writing: only the register addressed by **WA** loads, and only when **WE** = 1. A 2-bit [part:decoder] of WA, enabled by WE, gives one EN per register. Reading: a 4-input [part:multiplexer] selected by **RA1** gives **RD1** (input 1 from x1, 2 from x2, 3 from x3).",
+      "hint1": "Set the decoder's select bits to 2 and give it an enable input: output i is 1 only when WA = i and WE = 1.",
+      "hint2": "Look at the table: after which write did RD1 read the wrong value? Check that each register's EN comes from its own decoder output.",
+      "hint3": "Decoder outputs 1, 2, 3 → EN of x1, x2, x3 (output 0 stays free); the multiplexer is 4 bits wide."
+    },
+    "zero": {
+      "text": "x0 is always 0: reading it gives 0 and writing it does nothing. Wire a 4-bit [part:constant] 0 to input 0 of the read multiplexer.",
+      "hint1": "Writing x0 already does nothing: decoder output 0 drives no register.",
+      "hint2": "With RA1 = 0, RD1 must be 0000 even right after a write to address 0."
+    },
+    "read2": {
+      "text": "An instruction like `add x3, x1, x2` reads two registers at once. Add the second read port: another multiplexer selected by **RA2**, same inputs, output **RD2**.",
+      "hint1": "Both multiplexers take the same four inputs: the constant 0 and the three registers' Q.",
+      "learned": "A register file is registers with a decoder on the write side and a multiplexer per read port; x0 is a constant."
+    },
+    "package": {
+      "text": "Package the register file as an IC with ports WA[2], WD[4], WE, CLK, RA1[2], RA2[2], RD1[4] and RD2[4].",
+      "hint1": "Every switch, clock and LED on the canvas becomes a port: leave only these eight."
+    }
+  },
+  "shifter": {
+    "title": "Barrel shifter",
+    "summary": "Shift left, logical right and arithmetic right by any amount with one multiplexer stage per shift bit, first 4 bits wide, then 32 like RV32I.",
+    "left": {
+      "text": "A **barrel shifter** shifts by any amount at once. Shifting by **SH** = 2·SH1 + SH0 is shifting by 1 when SH0 = 1, then by 2 when SH1 = 1. Each stage is a 2-input [part:multiplexer] (4 bits wide): input 0 the value as it is, input 1 the value shifted, wired with [part:splitter] parts and a 0 coming in. Build the left shift (RIGHT = 0) into **Y**.",
+      "hint1": "Shifting left by 1: bit i of the result is bit i - 1 of the input, and bit 0 is 0. Splitters let you wire bits to other places.",
+      "hint2": "This step checks RIGHT = 0 only. Look at the row: is the wrong bit in the SH0 stage or the SH1 stage?",
+      "hint3": "Stage 1: MUX(SH0: A, A << 1); stage 2: MUX(SH1: stage 1, stage 1 << 2). For << 1 join a 0 and bits 0-2; for << 2 two 0s and bits 0-1."
+    },
+    "right": {
+      "text": "Now the right shift: the same two stages shifting the other way, a 0 coming in at the top. A last multiplexer selected by **RIGHT** picks the left or the right result.",
+      "hint1": "Shifting right by 1: bit i of the result is bit i + 1, bit 3 is 0.",
+      "hint2": "This step checks RIGHT = 0 and RIGHT = 1 with ARITH = 0. Which direction does the row show?"
+    },
+    "arith": {
+      "text": "An **arithmetic** right shift keeps a negative number negative: what comes in at the top is the sign bit A3 instead of 0. With **ARITH** = 1 the fill bit is A3, with ARITH = 0 it is 0: fill = ARITH AND A3.",
+      "hint1": "Use the fill bit everywhere the right shift brought in a 0.",
+      "hint2": "Try 1000 >> 1 with ARITH = 1: the result is 1100 (-8 / 2 = -4).",
+      "learned": "A barrel shifter is one multiplexer stage per shift-amount bit; an arithmetic right shift fills with the sign bit."
+    },
+    "wide": {
+      "text": "RV32I shifts 32-bit values by 0 to 31. Build the same shifter 32 bits wide: inputs **A** 32 bits, **SH** 5 bits, **RIGHT**, **ARITH** and a 32-bit output **Y**: five stages of 1, 2, 4, 8 and 16 in each direction. The check tries corner values and a sample of random rows.",
+      "hint1": "A and Y are 32 bits wide and SH 5 bits wide this time: set the widths and label them.",
+      "hint2": "Look at the row's SH: its set bits tell you which stages shift. A shift by 16 joins sixteen fill bits and bits 0-15 (or 16-31).",
+      "hint3": "A [part:bitExtender] with sign extension from 1 to n bits copies the fill bit n times; a [part:constant] 0 of n bits fills a logical shift."
+    },
+    "package": {
+      "text": "Delete the 4-bit shifter and package the 32-bit one as an IC with ports A[32], SH[5], RIGHT, ARITH and Y[32]. The 32-bit ALU uses it for SLL, SRL and SRA.",
+      "hint1": "Every switch and LED on the canvas becomes a port: leave only these five."
+    }
+  }
+}

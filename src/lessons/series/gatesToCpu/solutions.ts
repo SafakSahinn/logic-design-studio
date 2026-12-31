@@ -27,7 +27,7 @@ export function halfAdderSolution(): SolutionCircuit {
 }
 
 /** An IC instance in the sheet's current column, its pins by the IC's port roles (the binder maps roles to ports) */
-function placeIc(s: Sheet, def: CustomSubcircuit, ports: RoleSpec[], label: string): (role: string) => Pin {
+export function placeIc(s: Sheet, def: CustomSubcircuit, ports: RoleSpec[], label: string): (role: string) => Pin {
   const b = bindRoles(ports, portCandidates(def));
   const { comp } = s.placeIc((x, y) => createSubcircuitInstance(def, x, y, label));
   return (role) => {

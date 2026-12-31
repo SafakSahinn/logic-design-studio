@@ -1,0 +1,221 @@
+{
+  "ref": {
+    "adder4": "4 bitlik toplayıcı (referans)",
+    "adder4Desc": "Derslerin referans 4 bitlik dalgalı elde toplayıcısı: dört referans tam toplayıcı.",
+    "aluSlice": "ALU dilimi (referans)",
+    "aluSliceDesc": "Derslerin referans ALU biti: tam toplayıcı çevresinde 2 bitlik OP ile AND, OR, ADD, SUB.",
+    "alu4": "4 bitlik ALU (referans)",
+    "alu4Desc": "Derslerin referans 4 bitlik ALU'su: elde zinciriyle bağlı dört referans dilim.",
+    "dff": "D flip-flop (referans)",
+    "dffDesc": "Derslerin referans yükselen kenar D flip-flop'u: NOR ve AND kapılarından iki D mandalı.",
+    "reg4": "4 bitlik yazmaç (referans)",
+    "reg4Desc": "Derslerin referans 4 bitlik yazmacı, etkinleştirme ve eşzamanlı sıfırlamayla: dört referans flip-flop."
+  },
+  "forbid": {
+    "builtInAlu": "Bu derste ALU'yu kendin kuruyorsun: hazır ALU'yu kendi dilimlerinle değiştir.",
+    "builtInCompare": "Bu derste karşılaştırmayı ALU'nun bayraklarından kuruyorsun: hazır karşılaştırıcıyı kaldır.",
+    "builtInMemory": "Bu derste belleği kapılardan kuruyorsun: hazır mandalı, flip-flop'u ya da yazmacı kapılarla veya kendi entegrelerinle değiştir.",
+    "builtInShifter": "Bu derste kaydırıcıyı çoğullayıcılardan kuruyorsun: hazır kaydırıcıyı kaldır."
+  },
+  "addSub": {
+    "title": "Toplayıcı-çıkarıcı",
+    "summary": "4 bitlik toplayıcını XOR kapıları ve elde girişiyle toplayıcı-çıkarıcıya çevir, taşma bayrağı V'yi ekle.",
+    "add": {
+      "text": "4 bitlik toplayıcı entegreni yerleştir (**Özel Entegrelerim**). A ve B'yi ona, S ve COUT'unu LED'lere bağla. **SUB**'u CIN'ine bağla: SUB = 0 iken devre toplar.",
+      "hint1": "3. dersi atladıysan Özel Entegrelerim'de onun yerine referans 4 bitlik toplayıcı var.",
+      "hint2": "Bu adım yalnız SUB = 0 olan satırlara bakar: S, A + B olmalı; COUT da 3. bitten çıkan elde."
+    },
+    "invert": {
+      "text": "Çıkarma da bir toplamadır: ikiye tümleyende A - B = A + (B'nin tersi) + 1. Bir girişinde SUB olan [part:xor] kapısı SUB = 0 iken biti olduğu gibi geçirir, SUB = 1 iken tersler. Toplayıcıdan önce B'nin her bitine bir tane koy; + 1'i SUB zaten CIN üzerinden veriyor.",
+      "hint1": "B'yi bir ayırıcıyla 4 bitine ayır, her biti SUB ile XOR'la, 4 sonucu toplayıcının B'si için yeniden tek yolda birleştir.",
+      "hint2": "Kontrolün gösterdiği satırı dene. SUB = 1 iken B'nin her biti terslenmiş gelmeli, CIN de 1 olmalı.",
+      "hint3": "4 bit genişliğinde tek bir XOR da olur: önce SUB'u 4 bite genişlet (işaret genişletmeli bit genişletici biti kopyalar)."
+    },
+    "overflow": {
+      "text": "İşaretli sayılarda bitler doğru olsa da sonuç yanlış olabilir: 0111 + 0001 = 1000, yani 7 + 1 = -8. Buna **taşma** denir, bayrağı **V**: toplanan iki sayının işareti aynı, sonucunki farklıdır. V'yi A'nın, terslenmiş B'nin ve S'nin 3. bitinden kur.",
+      "hint1": "V = (A3 XOR S3) AND (B'3 XOR S3); B'3, XOR kapından çıkan 3. bit, yani toplayıcının gerçekten topladığı bit.",
+      "hint2": "V yalnız A3 = B'3 iken ve S3 onlardan farklıyken 1 olur. Satıra bak: devrende üç bitten hangisi yanlış?",
+      "hint3": "A'nın ve S'nin 3. bitini ayırıcılarla al; B'3'ü dördüncü XOR kapısının çıkışından al.",
+      "learned": "Çıkarma, ikiye tümleyeni toplamaktır: B'yi tersle, elde girişine 1 ver. Taşma, işlenenlerin işareti aynı, sonucunki farklı olduğunda olur."
+    },
+    "package": {
+      "text": "Devreyi A[4], B[4], SUB, S[4], COUT ve V uçlarıyla entegre olarak paketle. ALU dersleri aynı fikirle devam ediyor.",
+      "hint1": "Paketleyici Analiz Takımı satırında; anahtarların ve LED'lerin etiketleri uç adları olur."
+    }
+  },
+  "alu": {
+    "title": "ALU dilimi",
+    "summary": "2 bitlik OP ile AND, OR, ADD ve SUB yapan tek bir ALU biti kur, sonra dört dilimi 4 bitlik ALU'ya zincirle.",
+    "logic": {
+      "text": "ALU birkaç işlemi aynı anda hesaplar, bir [part:multiplexer] da işlem kodu **OP**'a göre birini seçer: 0 AND, 1 OR, 2 ADD, 3 SUB. Mantık işlemleriyle başla: A ve B'nin [part:and] ve [part:or] kapılarını OP ile seçilen 4 girişli bir çoğullayıcının 0. ve 1. girişine, çıkışını **Y**'ye bağla.",
+      "hint1": "Özellikler panelinden çoğullayıcının seçme bitini 2 yap: 0-3 girişleri ve 2 bitlik bir seçme ucu olur.",
+      "hint2": "Bu adım yalnız OP = 0 ve OP = 1'e bakar. OP = 0 iken Y, A AND B; OP = 1 iken A OR B olmalı."
+    },
+    "add": {
+      "text": "Tam toplayıcı entegreni yerleştir; girişlerine A, B ve CIN gelsin. S'si ADD'nin sonucu: çoğullayıcının 2. girişine bağla. COUT'u dilimin **COUT**'u olur.",
+      "hint1": "Tam toplayıcın Özel Entegrelerim'de. 2. dersi atladıysan referansı orada.",
+      "hint2": "Bu adım OP = 0-2'ye bakar; COUT'a yalnız OP = 2 iken."
+    },
+    "sub": {
+      "text": "Toplayıcı-çıkarıcıdaki gibi SUB, B'yi tersler: tam toplayıcının B'sinden önce B ile yalnız OP = 3 iken 1 olan bir sinyalin [part:xor]'u. S'si SUB'ın da sonucu: onu çoğullayıcının 3. girişine de bağla.",
+      "hint1": "OP = 3, OP'un iki bitinin de 1 olması demek: OP'u ayır, iki bitini AND'le.",
+      "hint2": "Satıra bak: OP = 3 iken tam toplayıcıya giden B terslenmiş mi? AND ve OR yine özgün B'yi kullanmalı.",
+      "hint3": "BINV = OP1 AND OP0; tam toplayıcının B'si = B XOR BINV; çoğullayıcı girişleri: 0 A AND B, 1 A OR B, 2 S, 3 S."
+    },
+    "packageSlice": {
+      "text": "Dilimi A, B, CIN, OP[2], Y ve COUT uçlarıyla entegre olarak paketle.",
+      "hint1": "Paketleyici Analiz Takımı satırında; tuvaldeki her şeyi paketler."
+    },
+    "chain": {
+      "text": "Şimdi dört dilim 4 bitlik bir ALU yapar. Dilimin devresini sil (entegren onu saklıyor); 4 bit genişliğinde **A** ve **B**, 2 bitlik **OP** girişleri, 4 bitlik bir **Y** çıkışı ve bir **COUT** LED'i yerleştir. Dört dilim entegresini yan yana koy: A'nın ve B'nin i. biti i. dilime, OP her dilime, her COUT bir sonrakinin CIN'ine.",
+      "hint1": "Bu kez A, B ve Y 4 bit genişliğinde: genişliği özellikler panelinden ayarla ve etiketle.",
+      "hint2": "Satıra bak: SUB için ilk dilimin CIN'i 1 olmalı (A + B'nin tersi + 1), ADD için 0. Hangi sinyal yalnız OP = 3 iken 1?",
+      "hint3": "0. dilimin CIN'i = OP1 AND OP0; i. dilimin COUT'u i + 1. dilimin CIN'ine; sonuncunun COUT'u ALU'nun COUT'u; Y dört dilimin Y'sini bir ayırıcıyla birleştirir."
+    },
+    "package": {
+      "text": "4 bitlik ALU'yu A[4], B[4], OP[2], Y[4] ve COUT uçlarıyla paketle. Bayraklar dersi onu kullanacak.",
+      "hint1": "Paketlemeden önce tuvalde yalnız 4 bitlik ALU kalsın: her anahtar ve LED bir uç olur.",
+      "learned": "ALU her işlemi paralel hesaplar, bir çoğullayıcı birini seçer; çıkarma, B'si terslenmiş ve elde girişi 1 olan toplayıcıdır."
+    }
+  },
+  "flags": {
+    "title": "Bayraklar ve karşılaştırma",
+    "summary": "4 bitlik ALU'nun çevresinde Sıfır ve Negatif bayrakları, RV32I'nin SLTU ve SLT'si gibi işaretsiz ve işaretli küçüktür.",
+    "place": {
+      "text": "4 bitlik ALU entegreni yerleştir; A, B, OP'u ve Y'sini bağla. Bayraklar, ALU'nun sonucuna bakan küçük devrelerdir.",
+      "hint1": "5. dersi atladıysan referans 4 bitlik ALU Özel Entegrelerim'de."
+    },
+    "zero": {
+      "text": "**Z** (sıfır), Y'nin bütün bitleri 0 iken 1'dir. 4 girişli bir [part:nor] kapısı tam bunu yapar.",
+      "hint1": "Y'yi bitlerine ayır, NOR kapısının giriş sayısını 4 yap.",
+      "hint2": "Z, Y = 0000 iken 1, başka her sonuçta 0 olmalı."
+    },
+    "negative": {
+      "text": "**N** (negatif), ikiye tümleyende işaret bitidir: Y'nin 3. biti. Onu N LED'ine bağla.",
+      "hint1": "Kapı gerekmez: N, Y'nin 3. bitinden gelen bir teldir."
+    },
+    "unsigned": {
+      "text": "OP = SUB iken ALU A + B'nin tersi + 1'i hesaplar. COUT'u, işaretsiz sayılar olarak tam A ≥ B iken 1'dir. Öyleyse **LTU** (işaretsiz A < B, RV32I'nin `sltu`'su) COUT'un tersidir.",
+      "hint1": "ALU'nun COUT'unu bir [part:not] kapısından LTU'ya bağla.",
+      "hint2": "Bu adım LTU'ya yalnız OP = 3 (SUB) iken bakar. Satırı dene: A ≥ B iken çıkarmanın COUT'u 1 mi?"
+    },
+    "signed": {
+      "text": "İşaretli sayılarda A - B negatifse A < B'dir; ancak çıkarma taştıysa işaret ters döner. Öyleyse **LT** (RV32I'nin `slt`'si) = N XOR V; çıkarmanın taşması V = (A3 XOR B3) AND (A3 XOR Y3).",
+      "hint1": "A'nın ve B'nin 3. biti: onları da Y'yi ayırdığın gibi ayır.",
+      "hint2": "A = 1000 (-8), B = 0001 dene: A - B = 0111 taşar; N = 0 ama LT 1 olmalı.",
+      "hint3": "V = (A3 XOR B3) AND (A3 XOR Y3), sonra LT = N XOR V: üç XOR, bir AND kapısı.",
+      "learned": "Z ve N sonuçtan gelir; işaretsiz küçüktür çıkarmada eldenin olmamasıdır; işaretli küçüktür N XOR V'dir."
+    },
+    "package": {
+      "text": "Devreyi A[4], B[4], OP[2], Y[4], Z, N, LTU ve LT uçlarıyla entegre olarak paketle.",
+      "hint1": "Tuvaldeki her anahtar ve LED bir uç olur: yalnız bu sekizi kalsın."
+    }
+  },
+  "register": {
+    "title": "Bir bitlik bellekten yazmaca",
+    "summary": "İki NOR kapısıyla bir bit sakla, mandalı D flip-flop'a çevir, dördünden etkinleştirmeli ve sıfırlamalı 4 bitlik bir yazmaç kur.",
+    "latch": {
+      "text": "Geri besleme bellek yapar. İki [part:nor] kapısı yerleştir ve çaprazla: her kapının çıkışı ötekinin bir girişine gitsin. **R** birinci kapının boş girişine, onun çıkışı **Q**; **S** ikincinin boş girişine. S = 1, Q'yu 1 yapar (kurma), R = 1 0 yapar (sıfırlama), ikisi de 0 iken mandal değerini **tutar**.",
+      "hint1": "Her NOR kapısının iki girişi var: biri anahtardan, biri öteki kapının çıkışından.",
+      "hint2": "Tablo adımları gösteriyor: S yeniden 0 olunca Q 1'de kalmalı. Q, S'yi izliyorsa geri besleme teli eksik.",
+      "hint3": "Q = NOR(R, Q'), Q' = NOR(S, Q). İki anahtar birden 1 yasak: kontrol bunu hiç yapmaz."
+    },
+    "dLatch": {
+      "text": "SR mandalı, hiçbir zaman ikisi birden 1 olmayan iki giriş ister. **D mandalı**, S ve R'yi tek veri girişi **D** ile bir etkinleştirme **EN**'den üretir: S = D AND EN, R = (D'nin tersi) AND EN. S ve R anahtarlarının yerine D ve EN anahtarlarını ve bu kapıları koy. EN = 1 iken Q, D'yi izler; EN = 0 iken tutar.",
+      "hint1": "S ve R anahtarlarını sil; NOR kapılarında onların yerini [part:and] kapılarının çıkışları alır.",
+      "hint2": "EN'in 0 olduğu ve D'nin değiştiği adıma bak: Q değişmemeli. EN iki AND kapısına da gidiyor mu?"
+    },
+    "flipFlop": {
+      "text": "Mandal, EN = 1 olduğu sürece açıktır. **Flip-flop** ise D'yi yalnız saatin yükseldiği anda alır. Onu iki D mandalından kur: birincisi (ana) **CLK** = 0 iken, ikincisi (bağımlı) CLK = 1 iken açık; bağımlının D'si ananın Q'su. CLK için bir saat ya da bir anahtar kullan.",
+      "hint1": "Ananın EN'i CLK'nin tersi, bağımlınınki CLK; D anaya girer, Q bağımlıdan çıkar.",
+      "hint2": "Kontrol, saat 0'da ve 1'de dururken D'yi değiştiriyor: Q yalnız yükselen kenarda değişmeli. Hangi mandal kapalı olması gerekirken açık?",
+      "hint3": "D mandalını bir kez daha kopyala: iki mandal, ananın etkinleştirmesi için bir NOT kapısı, ananın Q'sundan bağımlının D'sine bir tel.",
+      "learned": "Mandal etkinken saydamdır; iki mandaldan yapılan flip-flop girişini yalnız saat kenarında alır."
+    },
+    "packageFlipFlop": {
+      "text": "Flip-flop'u D, CLK ve Q uçlarıyla entegre olarak paketle. Yazmaç bunların dördünden yapılacak.",
+      "hint1": "Paketleyici Analiz Takımı satırında; tuvaldeki her şeyi paketler."
+    },
+    "bits": {
+      "text": "Tuvali temizle (flip-flop'un artık bir entegre). 4 bitlik bir **D** girişi, bir **CLK** saati ve 4 bitlik bir **Q** çıkışı yerleştir. Dört flip-flop entegresini yan yana koy: D'nin i. biti i. flip-flop'a, bütün CLK'ler tek saatten, Q'ları birleşip Q'ya.",
+      "hint1": "D ve Q 4 bit genişliğinde: genişliği özellikler panelinden ayarla; D'yi ayırıcıyla böl, Q bitlerini ayırıcıyla birleştir.",
+      "hint2": "Her yükselen kenardan sonra Q, D'ye eşit olmalı. İki ayırıcıda da bit sırasını denetle."
+    },
+    "enable": {
+      "text": "Yazmaç yalnız istendiğinde yüklemeli. Bir **EN** girişi ekle: her flip-flop'un önünde EN ile seçilen 2 girişli bir [part:multiplexer], flip-flop'a ya kendi Q'sunu (EN = 0, tut) ya da yeni D bitini (EN = 1, yükle) versin.",
+      "hint1": "Çoğullayıcının 0. girişi flip-flop'un kendi Q'su (çıkışından geri gelen bir tel), 1. girişi D biti.",
+      "hint2": "EN = 0 olan bir adıma bak: saat kenarından sonra Q eski değer olmalı.",
+      "hint3": "i. flip-flop'un D'si = MUX(EN: 0 → Q_i, 1 → D_i)."
+    },
+    "reset": {
+      "text": "Son olarak sıfırlama: EN ne olursa olsun yazmacı bir sonraki saat kenarında 0'a çeken bir **RST** girişi. Her flip-flop'un bir sonraki değerini RST'nin tersiyle AND'le.",
+      "hint1": "RST için bir [part:not] kapısı, sonra çoğullayıcıyla flip-flop arasına her bit için bir AND kapısı.",
+      "hint2": "RST = 1 iken flip-flop'lar kenarda 0 yüklemeli, EN = 0 iken de: AND çoğullayıcıdan sonra mı?"
+    },
+    "package": {
+      "text": "Yazmacı D[4], EN, RST, CLK ve Q[4] uçlarıyla entegre olarak paketle. Yazmaç dosyası bunlardan yapılacak.",
+      "hint1": "Tuvalde yalnız yazmaç kalsın: her anahtar ve LED bir uç olur.",
+      "learned": "Yazmaç, tek saati paylaşan flip-flop'lardır; her birinin önündeki çoğullayıcı etkinleştirme, bir AND de eşzamanlı sıfırlama sağlar."
+    }
+  },
+  "regFile": {
+    "title": "Yazmaç dosyası",
+    "summary": "Bir yazma ve iki okuma portlu, x0'ı hep 0 olan dört 4 bitlik yazmaç: işlemcinin deposu, kendi yazmaç entegrelerinden.",
+    "registers": {
+      "text": "İşlemci çalışırken kullandığı değerleri bir **yazmaç dosyasında** tutar. Bizimkinde x0-x3 var, her biri 4 bit; RV32I'deki gibi x0 hep 0, bu yüzden yazmaç gerekmez. x1, x2 ve x3 için üç yazmaç entegresi yerleştir. **WD**'yi her yazmacın D'sine, **CLK**'yi her CLK'ye, RST'lerini de 0 sabitine bağla.",
+      "hint1": "Yazmacın Özel Entegrelerim'de; 7. dersi atladıysan referansı orada.",
+      "hint2": "Saatten tek tel üç yazmacın CLK'sine de gidebilir; WD'den D'lere de öyle."
+    },
+    "write": {
+      "text": "Yazma: yalnız **WA**'nın gösterdiği yazmaç yükler, o da yalnız **WE** = 1 iken. WE ile etkinleştirilen 2 bitlik bir [part:decoder] WA'dan her yazmaca bir EN verir. Okuma: **RA1** ile seçilen 4 girişli bir [part:multiplexer] **RD1**'i verir (1. giriş x1'den, 2. x2'den, 3. x3'ten).",
+      "hint1": "Kod çözücünün seçme bitini 2 yap ve ona bir etkinleştirme girişi ver: i. çıkış yalnız WA = i ve WE = 1 iken 1 olur.",
+      "hint2": "Tabloya bak: hangi yazmadan sonra RD1 yanlış değer okudu? Her yazmacın EN'inin kod çözücünün kendi çıkışından geldiğini denetle.",
+      "hint3": "Kod çözücünün 1, 2, 3. çıkışları → x1, x2, x3'ün EN'i (0. çıkış boş kalır); çoğullayıcı 4 bit genişliğinde."
+    },
+    "zero": {
+      "text": "x0 hep 0'dır: okununca 0 verir, yazmak bir şey değiştirmez. Okuma çoğullayıcısının 0. girişine 4 bitlik bir 0 [part:constant]'ı bağla.",
+      "hint1": "x0'a yazmak zaten bir şey yapmıyor: kod çözücünün 0. çıkışı hiçbir yazmacı sürmüyor.",
+      "hint2": "RA1 = 0 iken RD1, 0 adresine yazmanın hemen ardından da 0000 olmalı."
+    },
+    "read2": {
+      "text": "`add x3, x1, x2` gibi bir komut iki yazmacı birden okur. İkinci okuma portunu ekle: **RA2** ile seçilen, aynı girişli başka bir çoğullayıcı, çıkışı **RD2**.",
+      "hint1": "İki çoğullayıcı da aynı dört girişi alır: 0 sabiti ve üç yazmacın Q'su.",
+      "learned": "Yazmaç dosyası, yazma tarafında bir kod çözücü ve her okuma portu için bir çoğullayıcı olan yazmaçlardır; x0 bir sabittir."
+    },
+    "package": {
+      "text": "Yazmaç dosyasını WA[2], WD[4], WE, CLK, RA1[2], RA2[2], RD1[4] ve RD2[4] uçlarıyla entegre olarak paketle.",
+      "hint1": "Tuvaldeki her anahtar, saat ve LED bir uç olur: yalnız bu sekizi kalsın."
+    }
+  },
+  "shifter": {
+    "title": "Namlu kaydırıcı",
+    "summary": "Kaydırma miktarının her biti için bir çoğullayıcı katıyla sola, mantıksal sağa ve aritmetik sağa kaydır; önce 4 bit, sonra RV32I gibi 32 bit.",
+    "left": {
+      "text": "**Namlu kaydırıcı** (barrel shifter) istenen miktarda tek seferde kaydırır. **SH** = 2·SH1 + SH0 kadar kaydırmak, SH0 = 1 iken 1, sonra SH1 = 1 iken 2 kaydırmaktır. Her kat 2 girişli bir [part:multiplexer]'dır (4 bit genişliğinde): 0. giriş değerin kendisi, 1. giriş kaydırılmışı; kaydırılmışı [part:splitter] parçalarıyla ve içeri giren bir 0 ile kablola. Sola kaydırmayı (RIGHT = 0) **Y**'ye kur.",
+      "hint1": "1 sola kaydırma: sonucun i. biti girişin i - 1. biti, 0. biti de 0. Ayırıcılarla bitleri başka yerlere kablolayabilirsin.",
+      "hint2": "Bu adım yalnız RIGHT = 0'a bakar. Satıra bak: yanlış bit SH0 katında mı, SH1 katında mı?",
+      "hint3": "1. kat: MUX(SH0: A, A << 1); 2. kat: MUX(SH1: 1. kat, 1. kat << 2). << 1 için bir 0 ile 0-2. bitleri, << 2 için iki 0 ile 0-1. bitleri birleştir."
+    },
+    "right": {
+      "text": "Şimdi sağa kaydırma: aynı iki kat öbür yöne kaydırır, en üstten bir 0 girer. **RIGHT** ile seçilen son bir çoğullayıcı sol ya da sağ sonucu seçer.",
+      "hint1": "1 sağa kaydırma: sonucun i. biti girişin i + 1. biti, 3. biti 0.",
+      "hint2": "Bu adım RIGHT = 0'a ve ARITH = 0 iken RIGHT = 1'e bakar. Satır hangi yönü gösteriyor?"
+    },
+    "arith": {
+      "text": "**Aritmetik** sağa kaydırma negatif sayıyı negatif tutar: en üstten 0 yerine işaret biti A3 girer. **ARITH** = 1 iken doldurma biti A3, ARITH = 0 iken 0: doldurma = ARITH AND A3.",
+      "hint1": "Sağa kaydırmanın 0 soktuğu her yerde doldurma bitini kullan.",
+      "hint2": "ARITH = 1 iken 1000 >> 1'i dene: sonuç 1100 (-8 / 2 = -4).",
+      "learned": "Namlu kaydırıcı, kaydırma miktarının her biti için bir çoğullayıcı katıdır; aritmetik sağa kaydırma işaret bitiyle doldurur."
+    },
+    "wide": {
+      "text": "RV32I 32 bitlik değerleri 0-31 kaydırır. Aynı kaydırıcıyı 32 bit genişliğinde kur: 32 bitlik **A**, 5 bitlik **SH**, **RIGHT**, **ARITH** girişleri ve 32 bitlik bir **Y** çıkışı; her yönde 1, 2, 4, 8 ve 16'lık beş kat. Kontrol köşe değerlerini ve rastgele satırlardan bir örneklemi dener.",
+      "hint1": "Bu kez A ve Y 32 bit, SH 5 bit genişliğinde: genişlikleri ayarla ve etiketle.",
+      "hint2": "Satırdaki SH'ye bak: 1 olan bitleri hangi katların kaydırdığını söyler. 16'lık kaydırma on altı doldurma bitiyle 0-15. (ya da 16-31.) bitleri birleştirir.",
+      "hint3": "İşaret genişletmeli, 1 bitten n bite bir [part:bitExtender] doldurma bitini n kez kopyalar; mantıksal kaydırmayı n bitlik bir 0 [part:constant]'ı doldurur."
+    },
+    "package": {
+      "text": "4 bitlik kaydırıcıyı sil ve 32 bitliği A[32], SH[5], RIGHT, ARITH ve Y[32] uçlarıyla entegre olarak paketle. 32 bitlik ALU onu SLL, SRL ve SRA için kullanacak.",
+      "hint1": "Tuvaldeki her anahtar ve LED bir uç olur: yalnız bu beşi kalsın."
+    }
+  }
+}
