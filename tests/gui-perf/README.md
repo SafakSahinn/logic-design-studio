@@ -26,6 +26,8 @@ For each game (`snake` and `blocks` by default) the script
    (the toolbar's rate is not set), the script presses START on the canvas after the warm-up and holds DOWN while
    it measures (a piece falls a row every frame), and the video changes are frames in which a dot's or a segment's
    `fill` changed.
+   For *colorSnake* (`?preset=rv32i_color_snake`, the game in its ROM) the clock keeps its own 4.2 kHz, the script
+   presses A and pulses it, and the video changes are the chip's pictures (`data-frame`).
    For *snake*, *bricks* (the C++ sample, only when named) and *gateSnake* the script pulses A (down and up every
    half second) while it measures: the game runs into a wall within seconds and GAME OVER is a still picture, so
    without it the run measured an idle screen. A pulse starts the next game at once.
@@ -120,9 +122,9 @@ sample (see the program dialog's compiler status).
 ## Regression guard: `npm run test:perf`
 
 `tests/perf/run.mjs` runs `bench:games` (kernel cycles a second, snake and blocks) and this GUI test for all four
-games (`blocks`, `snake`, `brick`, `brickPreset`, `colorBlocks`), each 3 times, and checks the medians:
+games (`blocks`, `snake`, `brick`, `brickPreset`, `colorBlocks`, `colorSnake`), each 3 times, and checks the medians:
 
-- every game keeps `minFps` (30) frames a second: the game rate for blocks, brick and colorBlocks (never above their screen
+- every game keeps `minFps` (30) frames a second: the game rate for blocks, brick, colorBlocks and colorSnake (never above their screen
   updates), the screen updates for snake; a stuck clock loop or another structural failure in any run also fails;
 - the kernel's cycles a second do not drop more than `maxKernelDropPct` (15 %) below this machine's baseline.
 

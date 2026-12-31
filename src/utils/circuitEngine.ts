@@ -74,12 +74,14 @@ import { withProgramImage } from '../presets/rv32i/programImage';
 import { rv32iBrick } from '../presets/rv32i/brick';
 import { BRICK_IMAGES } from '../presets/rv32i/brickImages';
 import { rv32iColorBlocks } from '../presets/rv32i/colorBlocks';
+import { rv32iColorSnake } from '../presets/rv32i/colorSnake';
 import { gateAluBench, gateLibraryCatalog, RV32I_GATE_GAME_PRESET_ID, RV32I_GATE_TEMPLATE_PRESET_ID, rv32iGateGamePreset, rv32iGateTemplate } from '../presets/rv32i/gateTemplate';
 import { RV32I_GATE_GPU2D_PRESET_ID, rv32iGateGpu2dPreset } from '../presets/rv32i/gpu2dConsole';
 import { RV32I_GATE_PRIV_PRESET_ID, RV32I_GATE_PRIV_UART_PRESET_ID, rv32iGatePrivTemplate, rv32iGatePrivUartConsole } from '../presets/rv32i/gatePrivTemplate';
 import { RV32I_HDL_SAMPLE_PRESET_IDS, rv32iHdlSample } from '../presets/rv32i/hdlSamples';
-import { COLOR_BLOCKS_PRESET_ID } from '../presets/rv32i/memoryMap';
+import { COLOR_BLOCKS_PRESET_ID, COLOR_SNAKE_PRESET_ID } from '../presets/rv32i/memoryMap';
 import { COLOR_BLOCKS_IMAGE } from '../presets/rv32i/colorBlocksImage';
+import { COLOR_SNAKE_IMAGE } from '../presets/rv32i/colorSnakeImage';
 import { BRICK_STEPS, brickPresetId } from '../presets/rv32i/brickMap';
 import { lds16Preset } from '../ownIsa/sample/preset';
 import { handCopies } from './handedCopies';
@@ -3817,6 +3819,8 @@ export const rawCircuitPresets = (): RawPreset[] => [
   ...Array.from({ length: BRICK_STEPS }, (_, i) => ({ id: brickPresetId(i + 1), category: 'processor' as const, timing: 'fast' as const, ...rv32iBrick(i + 1, undefined, undefined, BRICK_IMAGES[i]) })),
   // A colour falling-blocks game on the tile and sprite chip of the game console, at its own 5 kHz clock
   { id: COLOR_BLOCKS_PRESET_ID, category: 'processor', timing: 'fast', ...rv32iColorBlocks(COLOR_BLOCKS_IMAGE) },
+  // A snake game in colour on the same console: the head and the tail are sprites that glide from cell to cell
+  { id: COLOR_SNAKE_PRESET_ID, category: 'processor', timing: 'fast', ...rv32iColorSnake(COLOR_SNAKE_IMAGE) },
   // v3 preview: the template and the game console with every unit IC at gate level, the gate-level ALU alone, the gate
   // library
   { id: RV32I_GATE_TEMPLATE_PRESET_ID, category: 'gate_level', timing: 'fast', ...rv32iGateTemplate() },

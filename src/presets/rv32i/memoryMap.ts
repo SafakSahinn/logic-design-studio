@@ -55,6 +55,8 @@ export const RV32I_TILESPRITE = { slot: 2, timing: 0, label: 'TILE/SPRITE' } as 
  * the game's frame in clock cycles (the sample's FRAME_CYCLES) and the chip's screen scale */
 export const COLOR_BLOCKS = { clockHz: 4200, timing: -2, frameCycles: 105, scale: 2 } as const;
 export const COLOR_BLOCKS_PRESET_ID = 'rv32i_color_blocks';
+/** The Color Snake preset (colorSnake.ts): the same console, clock and chip settings as Color Blocks */
+export const COLOR_SNAKE_PRESET_ID = 'rv32i_color_snake';
 export const RV32I_VGA_TEXT = { slot: 4, regSlot: 7, layout: '20x15', mode: '160x120', label: 'VGA TEXT', timingLabel: 'VGA TIMING', monitorLabel: 'VGA MONITOR' } as const;
 /**
  * The gate-level 2D GPU (v5 GPU stages 1, 2 and 3a, gpu2d/): slot 1 (0xF000_1200) of the gate-level game console. A store to any

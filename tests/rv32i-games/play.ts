@@ -28,6 +28,7 @@ import { RV32I_GAME_G3D } from '../../src/presets/rv32i/memoryMap';
 import { brick, brickImages, brickPace, brickSteps } from './brick';
 import { periphAllChips, periphImages, periphTiles, periphUart, periphVga } from './periph';
 import { colorBlocks, colorBlocksImage } from './colorBlocks';
+import { colorSnake, colorSnakeImage } from './colorSnake';
 import { gateGameImage, gateSnake } from './gateGame';
 import { gpu2dDraw, gpu2dImage, gpu2dSample } from './gpu2d';
 import { gateCubeSample, xform3dPoints } from './xform3d';
@@ -939,7 +940,7 @@ async function layout() {
   const names = [EXP_TUNNEL.clk, EXP_TUNNEL.rst, EXP_TUNNEL.a, EXP_TUNNEL.wd, EXP_TUNNEL.be, EXP_TUNNEL.wr, EXP_TUNNEL.rd, ...[0, 1, 2, 3, 4, 5, 6, 7].flatMap((n) => [EXP_TUNNEL.cs(n), EXP_TUNNEL.q(n)])];
   for (const [name, t] of [circuits[0], circuits[1]])
     for (const n of names) check(t.components.some((c) => c.type === 'tunnel' && c.label === n), `${name}: no connector tunnel ${n}`);
-  for (const id of ['rv32i_template', 'rv32i_game', 'rv32i_skeleton', 'rv32i_expansion', 'rv32i_uart', 'rv32i_vga_text', 'rv32i_tilesprite', 'rv32i_all_chips', 'rv32i_color_blocks']) {
+  for (const id of ['rv32i_template', 'rv32i_game', 'rv32i_skeleton', 'rv32i_expansion', 'rv32i_uart', 'rv32i_vga_text', 'rv32i_tilesprite', 'rv32i_all_chips', 'rv32i_color_blocks', 'rv32i_color_snake']) {
     const p = CIRCUIT_PRESETS.find((x) => x.id === id);
     check(!!p && p.category === 'processor' && !!p.name && p.name !== id, `preset ${id}: missing or without a name`);
   }
@@ -966,6 +967,9 @@ jobs.periphAllChips = () => periphAllChips(brickContext);
 // Color Blocks on the tile and sprite chip (colorBlocks.ts)
 jobs.colorBlocks = () => colorBlocks(brickContext);
 jobs.colorBlocksImage = () => colorBlocksImage(brickContext);
+// Color Snake on the same console (colorSnake.ts)
+jobs.colorSnake = () => colorSnake(brickContext);
+jobs.colorSnakeImage = () => colorSnakeImage(brickContext);
 // the v3 gate-level game console (gateGame.ts)
 jobs.gateGameImage = () => gateGameImage(brickContext);
 jobs.gateSnake = () => gateSnake(brickContext);

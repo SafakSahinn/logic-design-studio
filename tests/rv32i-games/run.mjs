@@ -24,6 +24,9 @@ all.push('periphTiles', 'periphVga', 'periphUart', 'periphImages', 'periphAllChi
 // Color Blocks on the tile and sprite chip (colorBlocks.ts)
 all.unshift('colorBlocks');
 all.push('colorBlocksImage');
+// Color Snake on the same console (colorSnake.ts)
+all.unshift('colorSnake');
+all.push('colorSnakeImage');
 // the v3 gate-level game console (gateGame.ts)
 all.unshift('gateSnake');
 all.push('gateGameImage');

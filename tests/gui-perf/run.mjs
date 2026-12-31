@@ -64,6 +64,9 @@ const GAMES = {
   hdlServ: { cycles: 1000, constant: 'cycles a step', gated: false, preset: 'rv32i_hdl_serv', sample: null, hz: 5000, optIn: true, minScreen: 0, minHz: 4000 },
   hdlPico: { cycles: 1000, constant: 'cycles a step', gated: false, preset: 'rv32i_hdl_pico', sample: null, hz: 2000, optIn: true, minScreen: 0, minHz: 1600 },
   colorBlocks: { file: 'colorBlocks.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_color_blocks', sample: null, hz: 4200, videoAttrs: ['data-frame'], press: 'A', hold: 'DOWN' },
+  // Color Snake on the same console, straight from its preset: A begins a game and is pulsed (the snake runs into a
+  // wall and GAME OVER waits for A); the head and the tail glide every frame, so the chip's pictures count by data-frame
+  colorSnake: { file: 'colorSnake.ts', constant: 'FRAME_CYCLES', gated: true, preset: 'rv32i_color_snake', sample: null, hz: 4200, videoAttrs: ['data-frame'], press: 'A', pulse: 'A' },
 };
 const TARGET_HZ = 1e6;
 const STUCK_BATCHES = 5;

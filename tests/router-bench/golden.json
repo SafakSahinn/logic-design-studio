@@ -8950,5 +8950,113 @@
   "crossings": 349,
   "shorts": 0,
   "opens": 0
+ },
+ "rv32i_color_snake": {
+  "name": "rv32i_color_snake",
+  "parts": 132,
+  "wires": 235,
+  "hash": "7b5d20f5",
+  "segs": 838,
+  "length": 172780,
+  "bends": 536,
+  "crossings": 1219,
+  "shorts": 0,
+  "opens": 0
+ },
+ "rv32i_color_snake / sub_rv32i_pcu_v1": {
+  "name": "rv32i_color_snake / sub_rv32i_pcu_v1",
+  "parts": 21,
+  "wires": 22,
+  "hash": "38c3a3a5",
+  "segs": 68,
+  "length": 7610,
+  "bends": 44,
+  "crossings": 32,
+  "shorts": 0,
+  "opens": 0
+ },
+ "rv32i_color_snake / sub_rv32i_dec_v1": {
+  "name": "rv32i_color_snake / sub_rv32i_dec_v1",
+  "parts": 35,
+  "wires": 55,
+  "hash": "3353cd9a",
+  "segs": 186,
+  "length": 28000,
+  "bends": 110,
+  "crossings": 257,
+  "shorts": 0,
+  "opens": 0
+ },
+ "rv32i_color_snake / sub_rv32i_imm_v1": {
+  "name": "rv32i_color_snake / sub_rv32i_imm_v1",
+  "parts": 20,
+  "wires": 33,
+  "hash": "e4981190",
+  "segs": 97,
+  "length": 6210,
+  "bends": 58,
+  "crossings": 37,
+  "shorts": 0,
+  "opens": 0
+ },
+ "rv32i_color_snake / sub_rv32i_regs_v1": {
+  "name": "rv32i_color_snake / sub_rv32i_regs_v1",
+  "parts": 44,
+  "wires": 194,
+  "hash": "3c94ca63",
+  "segs": 703,
+  "length": 86590,
+  "bends": 384,
+  "crossings": 1910,
+  "shorts": 0,
+  "opens": 0
+ },
+ "rv32i_color_snake / sub_rv32i_alu_v1": {
+  "name": "rv32i_color_snake / sub_rv32i_alu_v1",
+  "parts": 20,
+  "wires": 37,
+  "hash": "e39cf954",
+  "segs": 103,
+  "length": 11190,
+  "bends": 48,
+  "crossings": 86,
+  "shorts": 0,
+  "opens": 0
+ },
+ "rv32i_color_snake / sub_rv32i_bru_v1": {
+  "name": "rv32i_color_snake / sub_rv32i_bru_v1",
+  "parts": 12,
+  "wires": 17,
+  "hash": "1f5d9aef",
+  "segs": 53,
+  "length": 4880,
+  "bends": 31,
+  "crossings": 28,
+  "shorts": 0,
+  "opens": 0
+ },
+ "rv32i_color_snake / sub_rv32i_lsu_v1": {
+  "name": "rv32i_color_snake / sub_rv32i_lsu_v1",
+  "parts": 26,
+  "wires": 30,
+  "hash": "2fa5ef40",
+  "segs": 93,
+  "length": 9720,
+  "bends": 57,
+  "crossings": 39,
+  "shorts": 0,
+  "opens": 0
+ },
+ "rv32i_color_snake / sub_rv32i_bus_v2": {
+  "name": "rv32i_color_snake / sub_rv32i_bus_v2",
+  "parts": 10,
+  "wires": 10,
+  "hash": "5be85181",
+  "segs": 28,
+  "length": 2520,
+  "bends": 16,
+  "crossings": 5,
+  "shorts": 0,
+  "opens": 0
  }
 }

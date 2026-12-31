@@ -701,6 +701,11 @@
       "description": "RV32I Oyun Konsolunda renkli bir düşen bloklar oyunu: karo ve sprite grafik işlemcisi genişleme yoluna \"RV32I + Karo ve Sprite\" hazır devresindeki gibi bağlıdır (yuva 2, 0xF000_1400; ADDR = 13 bite genişletilmiş EXP_A, WE = CS2 VE EXP_WR, genişletilmiş DOUT EXP_Q2'ye). Kuyu, çerçevesi ve yazılar çipin haritasındaki karolardır, düşen parça 4 sprite'tır, her parçanın kendi rengi vardır. Saat kendi 4,2 kHz hızında çalışır: oyun saniyede 40 kare çalışır (kare başına 105 çevrim), çipin taraması her saatte 4 satır çizer, her 66 çevrimde yeni bir görüntü. ROM, \"Renkli Bloklar\" örneğinin derlenmiş halini zaten taşıyor, oyun hemen oynanır: LEFT / RIGHT başlangıç seviyesini seçer, A başlatır ve döndürür, B bırakır, DOWN bir satır indirir (basılı tutulursa hızlı düşürür), UP duraklatır. Rehber: docs/color-blocks.tr.md.",
       "labels": {}
     },
+    "rv32i_color_snake": {
+      "name": "Renkli Yılan (RV32I + Karo ve Sprite)",
+      "description": "RV32I Oyun Konsolunda renkli bir yılan oyunu, \"Renkli Bloklar\" ile aynı devrede: karo ve sprite grafik işlemcisi genişleme yolunun 2. yuvasında, saat kendi 4,2 kHz hızında, çipin taraması her saatte 4 satır. Çim, duvarlar, elmalar, yazılar ve yılanın gövdesi çipin haritasındaki karolardır; baş ve kuyruk her karede bir iki piksel kayan 2 sprite'tır, böylece CPU karede yalnız birkaç kelime yazarken yılan saniyede 40 karede (kare başına 105 çevrim) akıcı hareket eder. ROM, \"Renkli Yılan\" örneğinin derlenmiş halini taşıyor, oyun hemen oynanır: A başlatır, oklar yönlendirir, B duraklatır.",
+      "labels": {}
+    },
     "own_isa_cpu": {
       "name": "LDS-16 İşlemci (kendi komut seti)",
       "description": "Kendi komut seti olan (RISC-V değil) tek çevrimli 16 bitlik bir işlemci: 8 yazmaç (r0 = 0), 4K sözcüklük komut ROM'u (IMEM), 32K sözcüklük veri RAM'i (DMEM), sözcük adresli. MMIO: 0xFF00 TTY, 0xFF01 hex ekran, 0xFF02 EXIT (durdurur), 0xFF03 anahtarlar, 0xFF04 - 0xFF06 zamanlayıcı (periyot, sayaç, denetim). 6.1'den beri kesmeleri ve tuzakları vardır (makine yazmaçları EPC, STATUS, CAUSE, IVEC; eret, ei, di, trap, mfc, mtc). TTY'de selam veren ve ekranda sayan bir demo çalıştırır. Komut seti tanımını düzenlemek, assembly ya da C yazmak ya da zamanlayıcı kesmesi ve iki çok görevli çekirdek örneğini yüklemek için Araçlar > Kendi işlemci programı… penceresini aç.",
