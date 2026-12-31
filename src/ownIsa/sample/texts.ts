@@ -12,6 +12,9 @@ export const LDS16_ISA_TEXT = `{
     "names": ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7"],
     "aliases": { "zero": 0, "fp": 5, "lr": 6, "sp": 7 }
   },
+  "names": {
+    "creg": { "count": 8, "numberedPrefix": "c", "names": ["epc", "status", "cause", "ivec"] }
+  },
   "operands": { "rd": "reg", "rs": "reg", "rt": "reg" },
   "formats": {
     "R": { "layout": "op:4 rd:3 rs:3 rt:3 fn:3" },
@@ -40,6 +43,12 @@ export const LDS16_ISA_TEXT = `{
     { "name": "jmp",  "format": "J", "fixed": { "op": 9 }, "syntax": "addr" },
     { "name": "jal",  "format": "J", "fixed": { "op": 10 }, "syntax": "addr" },
     { "name": "jr",   "format": "R", "fixed": { "op": 11, "rd": 0, "rt": 0, "fn": 0 }, "syntax": "rs" },
+    { "name": "eret", "format": "R", "fixed": { "op": 12, "fn": 0 }, "syntax": "", "ignore": ["rd", "rs", "rt"] },
+    { "name": "ei",   "format": "R", "fixed": { "op": 12, "fn": 1 }, "syntax": "", "ignore": ["rd", "rs", "rt"] },
+    { "name": "di",   "format": "R", "fixed": { "op": 12, "fn": 2 }, "syntax": "", "ignore": ["rd", "rs", "rt"] },
+    { "name": "trap", "format": "R", "fixed": { "op": 12, "fn": 3 }, "syntax": "", "ignore": ["rd", "rs", "rt"] },
+    { "name": "mfc",  "format": "R", "fixed": { "op": 13, "fn": 0 }, "syntax": "rd, rt", "operands": { "rt": "name:creg" }, "ignore": ["rs"] },
+    { "name": "mtc",  "format": "R", "fixed": { "op": 13, "fn": 1 }, "syntax": "rt, rs", "operands": { "rt": "name:creg" }, "ignore": ["rd"] },
     { "name": "halt", "format": "J", "fixed": { "op": 15, "addr": 0 }, "syntax": "" }
   ],
   "pseudo": [
