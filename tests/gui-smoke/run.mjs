@@ -11,6 +11,9 @@
 //   - exports a PNG and an SVG (caught at the download link: a decodable PNG, an SVG that parses, both non-empty).
 //   - a clocked preset again with Preferences > Performance > simulation worker on, in fast mode: the worker must show
 //     snapshots, refuse nothing, and the shown parts must change.
+//   - on the half adder only: a sticky note added from the command palette and dragged with the mouse until its delete
+//     X lies on a part: the X must be the topmost thing there (it used to sit under the parts, so the click selected
+//     the part), and one click on it must delete the note.
 // The page must log no error or exception. A small screenshot per preset and language goes to OUT_DIR (default:
 // %TEMP%/lds-gui-smoke), with results-<lang>.json and summary.md (pass / fail per preset with the reason).
 //   node tests/gui-smoke/run.mjs [--lang=en,tr] [--port=9531] [--only=id,id] [--run=3500] [--worker=0]
@@ -121,6 +124,8 @@ const app = spawn(
   { cwd: ROOT, env, stdio: 'ignore' },
 );
 
+/** The preset the sticky note check runs on (once per language) */
+const NOTE_CHECK_PRESET = 'half_adder';
 /** Parts that are inputs or the clock: their own look changes when clicked or ticking, so they do not count */
 const INPUTS = ['switch', 'pushbutton', 'clock', 'clockSmall', 'dipSwitch', 'joystick', 'keyboard', 'asciiKeyboard', 'slider', 'matrixKeypad'];
 // In-page helpers, installed after every load: a hash of what the shown parts draw (their SVG and the canvases inside
@@ -282,6 +287,51 @@ try {
     }
     return list.length ? null : 'no inputs';
   };
+  /**
+   * Adds a sticky note (command palette), drags it by its header until its delete X lies on the middle of a part and
+   * clicks the X with the mouse; a text saying what went wrong, or null
+   */
+  const noteDeleteOverPart = async () => {
+    const mouse = (type, x, y) => c.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: '/', code: 'Slash', windowsVirtualKeyCode: 191 });
+    await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: '/', code: 'Slash', windowsVirtualKeyCode: 191 });
+    await sleep(300);
+    await c.send('Input.insertText', { text: 'note' });
+    await sleep(300);
+    if (!(await c.ev(`(()=>{const b=document.querySelector('[data-palette-item="ann_note_cmd"]'); b?.click(); return !!b})()`))) return 'no "add sticky note" in the command palette';
+    await sleep(600);
+    /** The delete X: its middle on the screen and whether it is the topmost element there */
+    const bubble = () =>
+      c.ev(`(()=>{const g=document.querySelector('[data-annotation-delete]'); if(!g) return null; const b=g.getBoundingClientRect(); const x=b.x+b.width/2, y=b.y+b.height/2;
+        return {x, y, top: g.contains(document.elementFromPoint(x, y))}})()`);
+    const b0 = await bubble();
+    if (!b0) return 'no note drawn';
+    // the target: the middle of the part nearest to the note that is not an input (a gate or a LED)
+    const to = await c.ev(`(()=>{let best=null; for (const g of document.querySelectorAll('svg [data-comp-id]')) { if (g.parentElement.closest('[data-comp-id]') || ['switch','pushbutton','clock'].includes(g.dataset.compType)) continue;
+      const r=g.getBoundingClientRect(); const x=r.x+r.width/2, y=r.y+r.height/2, d=Math.hypot(x-${b0.x}, y-${b0.y}); if (!best || d < best.d) best={x, y, d, id: g.dataset.compId}; } return best})()`);
+    if (!to) return 'no part to put the note on';
+    // grab the note's header left of the X and drag so the X ends on the part's middle
+    const sx = b0.x - 60, sy = b0.y;
+    await mouse('mouseMoved', sx, sy);
+    await mouse('mousePressed', sx, sy);
+    for (let k = 1; k <= 8; k++) {
+      await mouse('mouseMoved', sx + ((to.x - b0.x) * k) / 8, sy + ((to.y - b0.y) * k) / 8);
+      await sleep(40);
+    }
+    await mouse('mouseReleased', sx + to.x - b0.x, sy + to.y - b0.y);
+    await sleep(800);
+    const b1 = await bubble();
+    const under = await c.ev(`(()=>{const g=document.querySelector('[data-comp-id="${to.id}"]').getBoundingClientRect(); const b=document.querySelector('[data-annotation-delete]').getBoundingClientRect();
+      const x=b.x+b.width/2, y=b.y+b.height/2; return x>g.left && x<g.right && y>g.top && y<g.bottom})()`);
+    if (!under) return `the drag did not put the X on part ${to.id}`;
+    if (!b1.top) return `its delete X is covered by part ${to.id}`;
+    await mouse('mouseMoved', b1.x, b1.y);
+    await mouse('mousePressed', b1.x, b1.y);
+    await mouse('mouseReleased', b1.x, b1.y);
+    await sleep(600);
+    if (await c.ev(`!!document.querySelector('[data-annotation-delete]')`)) return 'a click on its X did not delete it';
+    return null;
+  };
   const shot = async (name) => {
     const r = await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 70, clip: { x: 0, y: 0, width: 1400, height: 860, scale: 0.5 } });
     if (r.result?.data) writeFileSync(join(OUT_DIR, name), Buffer.from(r.result.data, 'base64'));
@@ -392,6 +442,11 @@ try {
         const r = await c.ev(CHECK_DL(kind));
         if (!r?.ok) fail(`${kind} export bad: ${r?.why ?? r}`);
         else notes.push(`${kind} ${r.bytes} B`);
+      }
+      if (p.id === NOTE_CHECK_PRESET) {
+        const why = await noteDeleteOverPart();
+        if (why) fail(`sticky note: ${why}`);
+        else notes.push('note X over a part deletes it');
       }
       logs.push(...c.logs);
       c.logs.length = 0;
