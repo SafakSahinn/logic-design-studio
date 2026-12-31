@@ -7,6 +7,8 @@ import { buildSubcircuitFromSelection, deleteCustomSubcircuits, getAllSubcircuit
 import { repairWires } from '../../src/utils/wiringEngine';
 import { getLesson, prepareStarter, runStep, type Lesson, type StepReport } from '../../src/lessons';
 import { isReferenceIc } from '../../src/lessons/check/workspace';
+import { parseLessonFile } from '../../src/lessons/imported/format';
+import { PERIPH_LEDS } from '../../src/lessons/series/gatesToCpu/cpu/programs';
 import { ADD4_REFERENCE_ID } from '../../src/lessons/series/gatesToCpu/cpu/circuits';
 import { alu32Solution, attachAluSolution, peripheralSolution } from '../../src/lessons/series/gatesToCpu/cpu/solutions';
 import { echoSolution, rxSolution, txSolution } from '../../src/lessons/series/uartGates/circuits';
@@ -240,11 +242,43 @@ function uartCases(): ProgramCase[] {
   ];
 }
 
+/** A teacher's lesson file may use `program` and `serial` checks: they parse, and a bad one is refused */
+function lessonFileChecks(ok: Ok, describe: Describe): void {
+  const file = (checks: unknown[], roles: unknown[] = [{ role: 'X', dir: 'in', width: 1 }]) => ({
+    format: 'ldslesson',
+    v: 1,
+    lesson: { id: 'test.program', roles, steps: [{ id: 's', textKey: 's.text', hints: [], checks }] },
+    texts: { en: { title: 'T', summary: 'S', s: { text: 'x' } }, tr: { title: 'T', summary: 'S', s: { text: 'x' } } },
+  });
+  const program = { kind: 'program', program: { asm: PERIPH_LEDS }, cycles: 400, expect: [{ kind: 'register', label: 'LEDS', value: 0x5a }, { kind: 'register', label: 'OUT', value: 0x77 }, { kind: 'lockstep' }] };
+  const r = parseLessonFile(file([program]));
+  ok(r.ok, `lesson file: a program check is refused: ${r.ok ? '' : JSON.stringify(r.errors[0])}`);
+  if (r.ok) {
+    const res = runStep(r.lesson, r.lesson.steps[0], routed(peripheralSolution()), { behaviour: true });
+    ok(res.passed, `lesson file: its program check fails on the peripheral: ${describe(res)}`);
+  }
+  const serial = { kind: 'serial', mode: 'tx', bytes: [0x41], bitCycles: 4, data: 'DIN', send: 'SEND' };
+  const roles = [{ role: 'DIN', dir: 'in', width: 8 }, { role: 'SEND', dir: 'in', width: 1 }];
+  const sr = parseLessonFile(file([serial], roles));
+  ok(sr.ok, `lesson file: a serial check is refused: ${sr.ok ? '' : JSON.stringify(sr.errors[0])}`);
+  if (sr.ok) ok(runStep(sr.lesson, sr.lesson.steps[0], routed(txSolution()), { behaviour: true }).passed, 'lesson file: its serial check fails on the transmitter');
+  const bad = [
+    { ...program, cycles: 0 },
+    { ...program, program: { words: [1, 2] } },
+    { ...program, expect: [{ kind: 'register', label: 'OUT' }] },
+    { ...serial, mode: 'both' },
+    { ...serial, bytes: [256] },
+  ];
+  for (const b of bad) ok(!parseLessonFile(file([b], roles)).ok, `lesson file: a bad check is taken: ${JSON.stringify(b).slice(0, 80)}`);
+  ok(!parseLessonFile(file([{ ...serial, data: 'NOPE' }], roles)).ok, 'lesson file: a serial check naming no role is taken');
+}
+
 /** Runs every case; `mutants` in one language only (they do not depend on texts) */
 export function testProgramLessons(ok: Ok, describe: Describe, mutants: boolean): void {
   const t = msNow();
   // the student's ICs of other lessons out of the way; lesson 11 finds lesson 10's packaged ALU
   deleteCustomSubcircuits(getAllSubcircuits().filter((d) => isReferenceIc(d.id) || d.id.startsWith('lsn_') || d.id.startsWith('mine_')).map((d) => d.id));
   for (const c of [...cpuCases(), ...brickCases(), ...uartCases()]) runCase(c, ok, describe, mutants);
+  if (mutants) lessonFileChecks(ok, describe);
   console.log(`program lessons: ${msNow() - t} ms`);
 }

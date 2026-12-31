@@ -12,7 +12,7 @@ import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '..
 import { COMPONENT_CATALOG, CIRCUIT_PRESETS } from '../../utils/circuitEngine';
 import { parseVectorValue } from '../../utils/testVectorRunner';
 import type { PartId } from '../../parts';
-import type { BookRef, Check, DocLink, FailureKind, HintSpec, IcSpec, Lesson, Palette, PartForbid, RolePin, RoleSpec, SeqStep, Starter, Step, Target } from '../types';
+import type { BookRef, Check, DocLink, FailureKind, HintSpec, IcSpec, Lesson, Palette, PartForbid, ProgramExpect, RolePin, RoleSpec, SeqStep, Starter, Step, Target } from '../types';
 
 export const LESSON_FILE_FORMAT = 'ldslesson';
 export const LESSON_FILE_VERSION = 1;
@@ -50,12 +50,13 @@ export type ParsedLessonFile =
   | { ok: false; errors: FileProblem[] };
 
 /** Check kinds a lesson file may use: the plain-data ones (truth needs a function) */
-export const FILE_CHECK_KINDS: readonly string[] = ['roles', 'partCount', 'forbid', 'connected', 'noFloatingInputs', 'noConflicts', 'icDefined', 'icUsed', 'vectors', 'sequence'];
+export const FILE_CHECK_KINDS: readonly string[] = ['roles', 'partCount', 'forbid', 'connected', 'noFloatingInputs', 'noConflicts', 'icDefined', 'icUsed', 'vectors', 'sequence', 'program', 'serial'];
 
 /** Failure kinds a hint's `when` may name */
 export const FILE_FAILURE_KINDS: readonly FailureKind[] = [
   'roleMissing', 'roleAmbiguous', 'forbiddenPart', 'tooFewParts', 'tooManyParts', 'notConnected', 'floatingInput', 'conflict',
   'oscillation', 'wrongOutput', 'icMissing', 'icPorts', 'icNotPure', 'icNotUsed', 'wrongSequence',
+  'programSetup', 'programTimeout', 'programResult', 'programDiverged', 'serialFrame',
 ];
 
 const MAX_ERRORS = 20;
@@ -328,6 +329,10 @@ function readCheck(v: unknown, path: string, c: Ctx): Check | undefined {
     }
     case 'sequence':
       return readSequence(v, path, c);
+    case 'program':
+      return readProgram(v, path, c);
+    case 'serial':
+      return readSerial(v, path, c);
   }
   return undefined;
 }
@@ -396,6 +401,57 @@ function readSequence(v: Record<string, unknown>, path: string, c: Ctx): Check |
   });
   if (p.list.length > before) return undefined;
   return { kind: 'sequence', inputs, outputs, ...(clock ? { clock } : {}), steps, ...(on ? { on } : {}) };
+}
+
+const MAX_ASM = 65536;
+const MAX_CYCLES = 1_000_000;
+const isWord = (v: unknown): v is number => isInt(v, 0, 0xffffffff);
+const isLabel = (v: unknown): v is string => isStr(v) && v.length > 0 && v.length <= 80;
+
+/** A `program` check: assembly only (a file carries no code), what the run must leave */
+function readProgram(v: Record<string, unknown>, path: string, c: Ctx): Check | undefined {
+  const { p } = c;
+  if (!isObj(v.program) || !isStr(v.program.asm) || v.program.asm.length > MAX_ASM) return void p.add('check', `${path}.program`);
+  if (!isInt(v.cycles, 1, MAX_CYCLES)) return void p.add('check', `${path}.cycles`);
+  if (v.until !== undefined && v.until !== 'halt' && v.until !== 'cycles') return void p.add('check', `${path}.until`);
+  if (v.hold !== undefined && (!Array.isArray(v.hold) || !v.hold.every(isLabel))) return void p.add('check', `${path}.hold`);
+  if (!Array.isArray(v.expect)) return void p.add('check', `${path}.expect`);
+  const expect: ProgramExpect[] = [];
+  for (const [i, e] of v.expect.entries()) {
+    const at = `${path}.expect[${i}]`;
+    if (!isObj(e)) return void p.add('check', at);
+    if (e.kind === 'lockstep') expect.push({ kind: 'lockstep' });
+    else if (e.kind === 'tty' && isStr(e.text) && e.text.length <= 4096) expect.push({ kind: 'tty', text: e.text });
+    else if (e.kind === 'matrix' && isLabel(e.label) && Array.isArray(e.rows) && e.rows.length <= 256 && e.rows.every(isWord)) expect.push({ kind: 'matrix', label: e.label, rows: e.rows as number[] });
+    else if (e.kind === 'register' && isLabel(e.label) && isWord(e.value) && (e.mask === undefined || isWord(e.mask)) && (e.pin === undefined || isStr(e.pin)) && (e.part === undefined || isKnownPart(e.part)))
+      expect.push({ kind: 'register', label: e.label, value: e.value, ...(e.mask !== undefined ? { mask: e.mask as number } : {}), ...(isStr(e.pin) ? { pin: e.pin } : {}), ...(e.part !== undefined ? { part: e.part as PartId } : {}) });
+    else return void p.add('check', at);
+  }
+  return {
+    kind: 'program',
+    program: { asm: v.program.asm },
+    cycles: v.cycles,
+    expect,
+    ...(v.hold ? { hold: v.hold as string[] } : {}),
+    ...(v.until ? { until: v.until as 'halt' | 'cycles' } : {}),
+  };
+}
+
+/** A `serial` check: the line's mode, the bytes, the bit time and the roles it drives or reads */
+function readSerial(v: Record<string, unknown>, path: string, c: Ctx): Check | undefined {
+  const { p } = c;
+  if (v.mode !== 'tx' && v.mode !== 'rx' && v.mode !== 'echo') return void p.add('check', `${path}.mode`);
+  if (!Array.isArray(v.bytes) || !v.bytes.length || v.bytes.length > 256 || !v.bytes.every((b) => isInt(b, 0, 255))) return void p.add('check', `${path}.bytes`);
+  if (!isInt(v.bitCycles, 1, 1024)) return void p.add('check', `${path}.bitCycles`);
+  if (v.hold !== undefined && !isInt(v.hold, 1, 100_000)) return void p.add('check', `${path}.hold`);
+  const roles: Partial<Record<'data' | 'send' | 'dout' | 'avail' | 'read', string>> = {};
+  for (const k of ['data', 'send', 'dout', 'avail', 'read'] as const) {
+    const r = v[k];
+    if (r === undefined) continue;
+    if (!isStr(r) || !c.roles.some((x) => x.role === r)) return void p.add('unknownRole', `${path}.${k}`, { role: String(r) });
+    roles[k] = r;
+  }
+  return { kind: 'serial', mode: v.mode, bytes: v.bytes as number[], bitCycles: v.bitCycles, ...(v.hold !== undefined ? { hold: v.hold as number } : {}), ...roles };
 }
 
 function readTarget(v: unknown, path: string, c: Ctx): Target | undefined {

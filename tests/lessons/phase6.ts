@@ -191,8 +191,10 @@ function imported(ok: Ok, file: LessonFile): void {
   // the good file
   const r = installLessonFile(JSON.stringify(file));
   ok(r.ok && !r.replaced, `install: ${r.ok ? '' : r.errors.map((e) => e.key).join(', ')}`);
+  // (the Imported series comes after the built-in ones)
+  const builtInCount = allSeries().filter((x) => x.id !== IMPORTED_SERIES_ID).length;
   const series = allSeries();
-  ok(series.length === 2 && series[1].id === IMPORTED_SERIES_ID, `the Imported series is listed: ${series.map((s) => s.id).join(', ')}`);
+  ok(series.length === builtInCount + 1 && series[builtInCount].id === IMPORTED_SERIES_ID, `the Imported series is listed: ${series.map((s) => s.id).join(', ')}`);
   const l = getLesson('test.halfAdder') as Lesson;
   ok(!!l, 'getLesson finds the imported lesson');
   ok(!!localStorage.getItem('lds.lessons.imported')?.includes('test.halfAdder'), 'the imported lesson is kept in localStorage');
@@ -207,7 +209,7 @@ function imported(ok: Ok, file: LessonFile): void {
   const again = installLessonFile(JSON.stringify(file));
   ok(again.ok && again.replaced && importedSeries()!.lessons.length === 1, 'importing the same id again replaces the lesson');
   removeImportedLesson('test.halfAdder');
-  ok(!importedSeries() && allSeries().length === 1 && !getLesson('test.halfAdder'), 'removing the lesson takes the series away');
+  ok(!importedSeries() && allSeries().length === builtInCount && !getLesson('test.halfAdder'), 'removing the lesson takes the series away');
 }
 
 function progressFiles(ok: Ok): void {
