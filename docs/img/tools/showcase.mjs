@@ -38,7 +38,7 @@ const { connect, sleep, waiter } = await import(new URL('../../../tests/fpga-ui/
 const W = 1440;
 const H = 900;
 /** The app's locale strings: T('canvas', 'menu.tools') */
-const LOCALE_FILES = { canvas: 'src/components/canvasLocales' };
+const LOCALE_FILES = { canvas: 'src/components/canvasLocales', utils: 'src/utils/locales', rv32im: 'src/parts/rv32im/locales' };
 function localeOf(lang) {
   const all = {};
   for (const [ns, dir] of Object.entries(LOCALE_FILES)) all[ns] = JSON.parse(readFileSync(join(ROOT, dir, `${lang}.json`), 'utf8'));
@@ -87,11 +87,13 @@ async function launch(lang) {
   const c = await connect('');
   await waiter(c.ev)(READY, 30000);
   await c.ev(`localStorage.setItem('lds.language',${JSON.stringify(lang)}); localStorage.setItem('i18nextLng',${JSON.stringify(lang)}); localStorage.setItem('logic_cad_theme','light'); 1`);
-  const close = () => {
+  const close = async () => {
     session.c.close();
     killTree(app);
+    // (the app's last processes let go of the profile a moment after the kill)
+    await sleep(2000);
     try {
-      rmSync(profileDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+      rmSync(profileDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
     } catch {
       console.warn(`  (profile ${profileDir} left behind)`);
     }
@@ -150,6 +152,30 @@ function helpers(session, lang) {
       const shown = await ev(`!!document.querySelector('[data-toolbox-collapse]')`);
       if (shown) await ev(`document.querySelector('[data-toolbox-collapse]').click()`);
       await sleep(400);
+    },
+    /**
+     * Opens the app afresh (as open() does, on no preset) and loads the saved project docs/img/circuits/<file> the
+     * way File > Open Project does: the hidden .json file input of the canvas gets the file (no native dialog).
+     * `edit(project)` changes the parsed project first (a part moved for the picture); the file itself is kept
+     */
+    async openFile(file, { edit, ...opts } = {}) {
+      let path = join(IMG, 'circuits', file);
+      let tmp = null;
+      if (edit) {
+        const project = JSON.parse(readFileSync(path, 'utf8'));
+        edit(project);
+        tmp = mkdtempSync(join(tmpdir(), 'lds-showcase-project-'));
+        path = join(tmp, file);
+        writeFileSync(path, JSON.stringify(project));
+      }
+      await h.open(null, opts);
+      const doc = await send('DOM.getDocument', { depth: 1 });
+      const n = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: 'input.hidden[type="file"][accept=".json"]' });
+      if (!n.result?.nodeId) throw new Error('openFile: no project file input');
+      await send('DOM.setFileInputFiles', { nodeId: n.result.nodeId, files: [path] });
+      await h.wait(`document.querySelectorAll('[data-comp-id]').length > 0`, 30000);
+      await sleep(1500);
+      if (tmp) rmSync(tmp, { recursive: true, force: true });
     },
     async click(text, selector = 'button', nth = 0) {
       const r = await ev(`(()=>{const t=${JSON.stringify(text)};const els=[...document.querySelectorAll(${JSON.stringify(selector)})].filter(e=>e.offsetParent!==null && (e.textContent||'').replace(/\\s+/g,' ').trim()===t);const e=els[${nth}];if(!e)return 'none';e.click();return 'ok'})()`);
@@ -290,6 +316,13 @@ function helpers(session, lang) {
       await ev(`(()=>{const s=document.createElement('style');s.textContent='[data-canvas-container] > .absolute.top-4.z-30, [data-canvas-container] .absolute.top-16.right-4.z-30 { visibility: hidden !important; }';document.head.appendChild(s);return 1})()`);
     },
     /**
+     * Hides the canvas's floating view controls (zoom / pan box, Shortcuts button), which a clip near the canvas's
+     * bottom corners would show. Their buttons still work for pan() (a script click)
+     */
+    async hideOverlays() {
+      await ev(`(()=>{const tip=${JSON.stringify(T('canvas', 'controls.selectMode'))};for(const b of document.querySelectorAll('button')){if(b.title===tip){const o=b.closest('.absolute');if(o)o.style.visibility='hidden'}}const s=[...document.querySelectorAll('button')].find(b=>b.title===${JSON.stringify(T('canvas', 'controls.shortcutsTip'))});const o=s?.closest('.absolute');if(o)o.style.visibility='hidden';return 1})()`);
+    },
+    /**
      * Frames the parts with the given ids: pans their joint box to the middle of the canvas, zooms until it fills
      * `fill` of it (the app zooms 1.08 a notch), and pans again
      */
@@ -405,6 +438,43 @@ function helpers(session, lang) {
       else rmSync(dir, { recursive: true, force: true });
       console.log(`  ${lang}/${name}.gif ${(statSync(out).size / 1024 / 1024).toFixed(2)} MB, ${frames.length} screencast frames, ${steps} GIF frames`);
     },
+    /**
+     * A time-lapse GIF of something slow (a picture drawn over minutes): one screenshot of `clip` every `every`
+     * seconds until `until` (a page expression) holds or `maxSeconds` pass, played at `fps`, so the GIF runs
+     * every * fps times faster than the app; the last frame is held for `hold` seconds before the loop restarts.
+     * `start(h)` runs once the first frame is taken (the Run button and the like).
+     */
+    async timelapse(name, clip, { every = 1, fps = 10, until, maxSeconds = 120, hold = 2, start, width, colors = 128 } = {}) {
+      const dir = mkdtempSync(join(tmpdir(), `lds-showcase-${name}-`));
+      let n = 0;
+      const frame = async () => {
+        const r = await send('Page.captureScreenshot', { format: 'jpeg', quality: 92, clip: { ...clip, scale: 1 } });
+        if (!r.result?.data) throw new Error('captureScreenshot failed');
+        writeFileSync(join(dir, `f${String(n++).padStart(4, '0')}.jpg`), Buffer.from(r.result.data, 'base64'));
+      };
+      await frame();
+      if (start) await start(h);
+      const t0 = Date.now();
+      for (let i = 1; ; i++) {
+        const wait = t0 + i * every * 1000 - Date.now();
+        if (wait > 0) await sleep(wait);
+        await frame();
+        if ((until && (await ev(until))) || Date.now() - t0 > maxSeconds * 1000) break;
+      }
+      const real = (Date.now() - t0) / 1000;
+      // the held end: the last picture copied
+      const last = readFileSync(join(dir, `f${String(n - 1).padStart(4, '0')}.jpg`));
+      for (let i = 0; i < Math.round(hold * fps); i++) writeFileSync(join(dir, `f${String(n++).padStart(4, '0')}.jpg`), last);
+      width ??= Math.min(960, Math.round(clip.width));
+      width -= width % 2;
+      const out = join(OUT, `${name}.gif`);
+      const vf = `scale=${width}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=${colors}:stats_mode=full[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle`;
+      const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', join(dir, 'f%04d.jpg'), '-vf', vf, '-loop', '0', out], { encoding: 'utf8' });
+      if (r.status !== 0) throw new Error(`ffmpeg: ${r.stderr}`);
+      if (KEEP) console.log(`  frames kept in ${dir}`);
+      else rmSync(dir, { recursive: true, force: true });
+      console.log(`  ${lang}/${name}.gif ${(statSync(out).size / 1024 / 1024).toFixed(2)} MB, ${real.toFixed(0)} s in ${n} frames, ${(every * fps).toFixed(0)}x speed`);
+    },
   };
   return h;
 }
@@ -430,6 +500,6 @@ for (const lang of LANGS) {
       process.exitCode = 1;
     }
   }
-  session.close();
+  await session.close();
   await sleep(2000);
 }
