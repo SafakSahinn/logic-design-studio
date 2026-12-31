@@ -2,7 +2,7 @@
 
 [Türkçe özet](v6-hdl-to-gates.tr.md)
 
-Status: milestones M1 - M6 implemented (`src/gatesynth`, `src/presets/rv32i/hdlCore.ts`, `src/hdlGates`, 2026-12-29); M7: the samples done (`src/presets/rv32i/hdlSamples`) and released in 6.0.0; the user guide open. This document fixes the pipeline,
+Status: milestones M1 - M6 implemented (`src/gatesynth`, `src/presets/rv32i/hdlCore.ts`, `src/hdlGates`, 2026-12-29); M7: the samples done (`src/presets/rv32i/hdlSamples`) and released in 6.0.0; the user guide section "From HDL to gates" (chapter 9) written for 6.1. This document fixes the pipeline,
 the rules the generated circuits keep, the partitioning and layout, the editing model and the milestones of version 6.
 
 ## 1. Goal and scope

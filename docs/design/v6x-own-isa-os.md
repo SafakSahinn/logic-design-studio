@@ -3,7 +3,7 @@
 [Türkçe özet](v6x-own-isa-os.tr.md)
 
 Status: steps S1 - S7 done (2026-12-31): model, circuit, assembler, C compiler, both kernels and the window's
-sample picker, all tested; S8 (guide, release notes) open. Sections 2 - 7 describe the starting point and the design. This document fixes what the
+sample picker, all tested; S8: the guide chapter (en + tr) and the roadmap done, the release notes open. Sections 2 - 7 describe the starting point and the design. This document fixes what the
 own-ISA path (`src/ownIsa`) gains so that a small multitasking kernel runs on the LDS-16 sample processor:
 interrupts, a timer, traps, interrupt support in the C compiler and the kernel itself, in small steps.
 
