@@ -28,6 +28,10 @@ import enShared from '../../src/lessons/locales/en.json';
 import trShared from '../../src/lessons/locales/tr.json';
 import enSeries from '../../src/lessons/series/gatesToCpu/locales/en.json';
 import trSeries from '../../src/lessons/series/gatesToCpu/locales/tr.json';
+import enSeries4to9 from '../../src/lessons/series/gatesToCpu/locales/lessons4to9.en.json';
+import trSeries4to9 from '../../src/lessons/series/gatesToCpu/locales/lessons4to9.tr.json';
+import { BLOCK_REFERENCE_KEYS } from '../../src/lessons/series/gatesToCpu/blocks';
+import { finishLessons4to9, testLessons4to9 } from './lessons4to9';
 import type { CircuitComponentInstance as C, CircuitWire as W, CustomSubcircuit } from '../../src/types/circuit';
 import { phase6 } from './phase6';
 
@@ -69,8 +73,8 @@ function checkLocales(): void {
   for (const series of allSeries()) {
     const named = lessonKeys(series);
     // the reference IC names are read by the circuits module
-    for (const k of ['ref.halfAdder', 'ref.halfAdderDesc', 'ref.fullAdder', 'ref.fullAdderDesc']) named.add(k);
-    const files: Record<Language, Set<string>> = { en: new Set(flatKeys(enSeries)), tr: new Set(flatKeys(trSeries)) };
+    for (const k of ['ref.halfAdder', 'ref.halfAdderDesc', 'ref.fullAdder', 'ref.fullAdderDesc', ...BLOCK_REFERENCE_KEYS]) named.add(k);
+    const files: Record<Language, Set<string>> = { en: new Set([...flatKeys(enSeries), ...flatKeys(enSeries4to9)]), tr: new Set([...flatKeys(trSeries), ...flatKeys(trSeries4to9)]) };
     for (const lang of SUPPORTED_LANGUAGES) {
       for (const k of named) ok(files[lang].has(k), `${series.id}: key ${k} missing in ${lang}`);
       for (const k of files[lang]) ok(named.has(k), `${series.id}: key ${k} in ${lang} is not used`);
@@ -344,11 +348,17 @@ for (const lang of SUPPORTED_LANGUAGES) {
   const own = packageCanvas(ownWs.components, ownWs.wires, 'myHa', 'mine_');
   testLesson({ lesson: l2, before: () => [own], solution: () => fullAdderSolution(own), packages: true }, lang);
   testLesson({ lesson: l3, before: () => [], solution: () => fullAdderSolution2(), packages: true }, lang);
+  testLessons4to9(lang);
   void t;
 }
 namedFailures(l1, l2);
 // phase 6: book links, the author tool, lesson files, progress files (tests/lessons/phase6.ts)
 phase6(ok);
+{
+  const more = finishLessons4to9();
+  passes += more.passes;
+  failures += more.failures;
+}
 
 /** Lesson 3 on the reference full adder the starter brings */
 function fullAdderSolution2(): SolutionCircuit {
