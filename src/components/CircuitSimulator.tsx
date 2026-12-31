@@ -4772,15 +4772,30 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     setSelectedWireIds(sim.wires.filter((w) => newWireIds.has(w.id)).map((w) => w.id));
   };
 
+  // Text: its label is the (multi-line) text it shows, edited in the attribute panel's text box, which keeps the text's
+  // anchor where it is; the one-line rename dialog would move the text and flatten its lines
+  const focusTextBox = useCallback(() => {
+    setAttrPanelCollapsed(false);
+    setTimeout(() => {
+      const box = document.getElementById('attr-textText') as HTMLTextAreaElement | null;
+      box?.focus();
+      box?.select();
+    }, 50);
+  }, []);
+
   // Open Rename Modal
   const handleOpenRename = useCallback(() => {
     if (!selectedCompId) return;
     const comp = components.find((c) => c.id === selectedCompId);
     if (!comp) return;
+    if (comp.type === 'textLabel') {
+      focusTextBox();
+      return;
+    }
     setRenameModalCompId(selectedCompId);
     setRenameInputVal(comp.label || '');
     setRenameLabelPos(comp.state.labelPos || 'bottom');
-  }, [selectedCompId, components]);
+  }, [selectedCompId, components, focusTextBox]);
 
   // Double-click component handler: drill down to subcircuit sheet or open rename modal
   const handleComponentDoubleClick = useCallback(
@@ -4829,12 +4844,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       }
       // Text: double-click opens the attribute panel on its text box
       if (comp.type === 'textLabel') {
-        setAttrPanelCollapsed(false);
-        setTimeout(() => {
-          const box = document.getElementById('attr-textText') as HTMLTextAreaElement | null;
-          box?.focus();
-          box?.select();
-        }, 50);
+        focusTextBox();
         return;
       }
       // Telnet: double-click opens its terminal window (the label stays editable in the attribute panel)
@@ -4856,7 +4866,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       setRenameLabelPos(comp.state.labelPos || 'bottom');
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sheets, handleSwitchSheet, showToast, openTerminalWindow]
+    [sheets, handleSwitchSheet, showToast, openTerminalWindow, focusTextBox]
   );
 
   // Save Renamed Label & Position
@@ -4868,7 +4878,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         c.id === renameModalCompId
           ? {
               ...c,
-              label: renameInputVal.trim(),
+              // a part whose label is fixed (its HDL name) keeps it, as in the attribute panel
+              label: partFixedLabel(c.type) !== undefined ? c.label : renameInputVal.trim(),
               state: { ...c.state, labelPos: renameLabelPos },
             }
           : c
@@ -10750,6 +10761,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   if (e.key === 'Escape') setRenameModalCompId(null);
                 }}
                 autoFocus
+                readOnly={partFixedLabel(components.find((c) => c.id === renameModalCompId)?.type ?? '') !== undefined}
+                title={partFixedLabel(components.find((c) => c.id === renameModalCompId)?.type ?? '') !== undefined ? tc('attr.labelFixedTip') : undefined}
                 placeholder={tc('rename.placeholder')}
                 className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs font-mono focus:border-blue-500 focus:outline-none"
               />
