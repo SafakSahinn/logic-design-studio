@@ -1,0 +1,99 @@
+{
+  "series": {
+    "title": "Kapılardan RV32I'ya",
+    "summary": "Bir işlemcinin parçalarını kapı kapı kendin kur: her ders, sonrakinin kullanacağı bir entegreyle biter."
+  },
+  "ref": {
+    "halfAdder": "Yarım toplayıcı (başvuru)",
+    "halfAdderDesc": "Derslerin başvuru yarım toplayıcısı: S = A xor B, C = A and B.",
+    "fullAdder": "Tam toplayıcı (başvuru)",
+    "fullAdderDesc": "Derslerin başvuru tam toplayıcısı: iki yarım toplayıcı ve bir OR kapısı."
+  },
+  "forbid": {
+    "builtInAdder": "Bu derste toplayıcıyı kendin kuruyorsun: hazır toplayıcı parçasını kapılarla ya da kendi entegrelerinle değiştir.",
+    "flatLesson": "Bu ders tuvalde kapılarla kurulur, entegre kullanılmaz: entegreyi kaldır."
+  },
+  "halfAdder": {
+    "title": "Kapılardan yarım toplayıcı",
+    "summary": "İki biti bir XOR ve bir AND kapısıyla topla, doğruluk tablosunu denetle ve devreyi ilk entegren olarak paketle.",
+    "inputs": {
+      "text": "Yarım toplayıcı iki biti toplar. İki [part:switch] anahtar yerleştir, etiketlerini **A** ve **B** yap.",
+      "hint1": "Anahtarlar araç kutusunun Girişler grubunda.",
+      "hint2": "Anahtarı seç, etiketini özellikler panelinden yaz."
+    },
+    "outputs": {
+      "text": "Sonuç iki bitlik: toplam **S** ve elde **C**. İki [part:led] LED yerleştir, etiketlerini S ve C yap.",
+      "hint1": "LED'ler Çıkışlar grubunda."
+    },
+    "sum": {
+      "text": "Tabloyu kafanda doldur: A ile B'den yalnız biri 1 iken S 1 olur. Bu [part:xor] kapısıdır. A ve B'yi bir XOR kapısına, çıkışını S'ye bağla.",
+      "hint1": "Kontrolün gösterdiği satırı LED'inle karşılaştır: hangi giriş birleşimi yanlış?",
+      "hint2": "OR, A = B = 1 iken de 1 verir; toplam orada 0 olmalı.",
+      "hint3": "XOR kullan: girişleri farklıyken çıkışı 1'dir."
+    },
+    "carry": {
+      "text": "Elde C yalnız A ve B ikisi de 1 iken 1 olur: ikilikte 1 + 1 = 10. C için bir [part:and] kapısı kullan.",
+      "hint1": "A ve B birden çok kapıyı besleyebilir: aynı anahtardan ikinci bir tel çek.",
+      "hint2": "C dört satırın üçünde 0 olmalı."
+    },
+    "verify": {
+      "text": "Benzetimi çalıştır ve dört birleşimin hepsini dene. Sonra Analiz Suite satırından **Doğruluk Tablosu & Analiz**'i aç: dersin tablosuyla aynı dört satırı göstermeli. Bitince Kontrol'e bas.",
+      "learned": "Yarım toplayıcı: toplam için XOR, elde için AND."
+    },
+    "package": {
+      "text": "**Özel Entegre (IC) Paketleyici**'yi aç ve devreyi entegre olarak paketle. Anahtarlar A, B giriş uçları, LED'ler S, C çıkış uçları olur. Sonraki ders bu entegreyi kullanacak.",
+      "hint1": "Paketleyici Analiz Suite satırında; tuvaldeki devreyi paketler.",
+      "hint2": "Anahtarlar entegrenin giriş uçları, LED'ler çıkış uçları olur; etiketleri uç adları olur."
+    }
+  },
+  "fullAdder": {
+    "title": "İki yarım toplayıcıdan tam toplayıcı",
+    "summary": "Üç biti iki yarım toplayıcı entegren ve bir OR kapısıyla topla, sonra tam toplayıcıyı paketle.",
+    "firstHalf": {
+      "text": "Üç biti toplamak iki toplamadır. Yarım toplayıcı entegreni yerleştir (kitaplıkta **Özel Entegrelerim**) ve A ile B'yi ona bağla.",
+      "hint1": "Yarım toplayıcın araç kutusunda Özel Entegrelerim altında. 1. dersi atladıysan yerinde başvuru yarım toplayıcısı var."
+    },
+    "secondHalf": {
+      "text": "İkinci bir yarım toplayıcı, birincinin toplamına CIN'i ekler. Onun toplamı tam toplayıcının **S**'sidir: S LED'ine bağla.",
+      "hint1": "Girişlerden tek sayıda 1 varken S 1 olur.",
+      "hint2": "İkinci yarım toplayıcının girişleri, birincinin S'si ve CIN'dir."
+    },
+    "carryOut": {
+      "text": "Elde iki yarım toplayıcıdan birinden gelebilir, ikisinden birden asla. C çıkışlarını bir [part:or] kapısıyla **COUT**'ta birleştir.",
+      "hint1": "Neden ikisi birden değil? Birinci elde üretirse S'si 0'dır.",
+      "hint3": "COUT = birincinin C'si VEYA ikincinin C'si."
+    },
+    "useHalfAdders": {
+      "text": "Tam toplayıcının iki yarım toplayıcı entegrenden ve bir OR kapısından yapıldığını, başka mantık olmadığını kontrol et."
+    },
+    "package": {
+      "text": "Tam toplayıcıyı A, B, CIN, S ve COUT uçlarıyla entegre olarak paketle. 4 bitlik toplayıcı bunlardan dördünü kullanacak."
+    }
+  },
+  "adder4": {
+    "title": "4 bitlik dalgalı elde toplayıcısı",
+    "summary": "Dört tam toplayıcı entegresini eldeleriyle zincirle, yolları ayırıcılarla aç ve birleştir, dalgalanmanın neden yavaş olduğunu gör.",
+    "split": {
+      "text": "A ve B 4 bitlik yollardır. Tam toplayıcı tek bit alır; bu yüzden A'ya ve B'ye birer [part:splitter] koyarak 0-3 bitlerini ayır.",
+      "hint1": "Ayırıcının genişliğini 4, dal sayısını 4 yap (özellikler paneli).",
+      "hint2": "0. bit en anlamsız bittir: birinci tam toplayıcıya gider."
+    },
+    "bit0": {
+      "text": "0. bit için bir tam toplayıcı yerleştir: A0, B0 ve CIN girsin, S'si sonucun 0. bitine gitsin. COUT'unu sonraki adıma bırak.",
+      "hint1": "S 4 bit genişliğinde: bitleri ters yönde bir ayırıcıyla birleştir (dört uç tek yola)."
+    },
+    "ripple": {
+      "text": "1, 2 ve 3. bitler için tam toplayıcı ekle. Her birinin CIN'i, bir alttaki bitin COUT'udur: elde yukarı doğru **dalgalanır**. Sonuncunun COUT'u toplayıcının COUT'udur.",
+      "hint1": "Kontrolün gösterdiği satırı dene: S'nin ilk yanlış biti hangisi? Sorun ya o bitin tam toplayıcısında ya da ona giren eldededir.",
+      "hint2": "Sık hata: ayırıcıda 1. ve 2. bitlerin yer değiştirmesi.",
+      "hint3": "FA0.COUT → FA1.CIN, FA1.COUT → FA2.CIN, FA2.COUT → FA3.CIN, FA3.COUT → COUT."
+    },
+    "delay": {
+      "text": "Analiz Suite satırından **İstatistik & CMOS**'u aç: kritik yol her bitle uzar, çünkü 3. bit 0. bitten gelen eldeyi bekler. Zamanlamayı **parça gecikmeleri** yap, A = 1111, B = 0000 ayarla, sonra CIN'i değiştir ve S'nin bit bit oturmasını izle.",
+      "learned": "Dalgalı elde toplayıcısı zincir hâlinde n tam toplayıcıdır; gecikmesi n ile büyür."
+    },
+    "package": {
+      "text": "A[4], B[4], CIN, S[4], COUT uçlarıyla entegre olarak paketle. 4. ders onu toplayıcı-çıkarıcıya çevirecek."
+    }
+  }
+}

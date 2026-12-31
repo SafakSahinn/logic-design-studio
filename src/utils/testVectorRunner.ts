@@ -456,14 +456,17 @@ const testOptions = (options?: SimulationOptions): SimulationOptions | undefined
 /**
  * Run parsed rows on the circuit. Returns, for every row, the bits of every column after the row's step
  * (inputs as driven, outputs and clocks as read) and whether the circuit oscillated. `options` are the engine's
- * simulation options (the project's timing setting); without them the rows run in unit delay.
+ * simulation options (the project's timing setting); without them the rows run in unit delay. `reuseReset`: the
+ * circuit's settled reset state is worked out once and every reset starts from it (lesson checks: a reset run
+ * of the same parts gives the same state every time in unit delay without noise; half the time on a long table)
  */
 export function evaluateTestRows(
   components: CircuitComponentInstance[],
   wires: CircuitWire[],
   columns: TvSignal[],
   rows: TvRow[],
-  options?: SimulationOptions
+  options?: SimulationOptions,
+  reuseReset = false
 ): { actual: SignalValue[][]; oscillating: boolean; driveErrors: string[] }[] {
   const out: { actual: SignalValue[][]; oscillating: boolean; driveErrors: string[] }[] = [];
   options = testOptions(options);
@@ -472,6 +475,7 @@ export function evaluateTestRows(
   let curSet = -1;
   let curSeq = 0;
   let oscillating = false;
+  let settledReset: ReturnType<typeof simulateCircuit> | undefined;
   // the parts the ticks move (clocks, programmable generators)
   const clockIds = new Set(components.filter((c) => !!getPart(c.type)?.tick).map((c) => c.id));
   for (const row of rows) {
@@ -479,7 +483,8 @@ export function evaluateTestRows(
     curSet = row.set;
     curSeq = row.seq;
     if (reset) {
-      const sim = simulateCircuit(resetCircuitState(components), wires, undefined, options);
+      const sim = (reuseReset && settledReset) || simulateCircuit(resetCircuitState(components), wires, undefined, options);
+      if (reuseReset) settledReset = sim;
       comps = sim.components;
       curWires = sim.wires;
       oscillating = !!sim.oscillating;

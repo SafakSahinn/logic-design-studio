@@ -1,0 +1,38 @@
+{
+  "binder": {
+    "missing": "I cannot find {{role}}: place it, or label a part {{role}}.",
+    "missingSome": "I find {{found}} matching parts for {{roles}}: place the missing ones, or label them.",
+    "duplicate": "Several parts are labelled {{role}}: keep the label on one of them.",
+    "ambiguous": "I cannot tell which part is which of {{roles}}: label them.",
+    "width": "The part labelled \"{{label}}\" is {{width}} bit(s) wide; {{role}} must be {{expected}} bit(s) wide."
+  },
+  "partCount": {
+    "tooFew": "Too few parts of this kind: {{count}}, at least {{min}} needed.",
+    "tooMany": "Too many parts of this kind: {{count}}, at most {{max}} allowed."
+  },
+  "forbid": {
+    "found": "{{reason}}",
+    "foundInside": "{{reason}} (inside the IC \"{{inside}}\")"
+  },
+  "connected": {
+    "not": "{{from}} and {{to}} are not connected."
+  },
+  "floating": {
+    "inputs": "{{count}} input pin(s) have no driver: {{parts}}. A floating input can give the right answer by accident."
+  },
+  "conflict": {
+    "oscillation": "The circuit oscillates: it never settles.",
+    "error": "Two drivers fight on a wire (E value) at: {{parts}}."
+  },
+  "ic": {
+    "missing": "I cannot find your IC with the ports {{ports}} in the library. Package the circuit first.",
+    "ports": "The IC \"{{name}}\" does not have the ports {{ports}} (missing: {{missing}}).",
+    "notPure": "The IC \"{{name}}\" keeps state (a clock or memory inside); it must be combinational.",
+    "found": "Found your IC \"{{name}}\".",
+    "notUsed": "Place more instances of the IC \"{{name}}\": {{count}} on the canvas, {{min}} needed."
+  },
+  "truth": {
+    "wrongRow": "Wrong output in row {{row}} of {{rows}}:",
+    "oscillating": "The circuit oscillates in row {{row}} of {{rows}}:"
+  }
+}

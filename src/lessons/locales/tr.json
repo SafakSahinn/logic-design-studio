@@ -1,0 +1,38 @@
+{
+  "binder": {
+    "missing": "{{role}} bulunamadı: yerleştir ya da bir parçanın etiketini {{role}} yap.",
+    "missingSome": "{{roles}} için {{found}} uygun parça var: eksikleri yerleştir ya da etiketle.",
+    "duplicate": "Birden çok parçanın etiketi {{role}}: etiketi yalnız birinde bırak.",
+    "ambiguous": "{{roles}} için hangi parçanın hangisi olduğu anlaşılamıyor: etiketle.",
+    "width": "\"{{label}}\" etiketli parça {{width}} bit genişliğinde; {{role}} {{expected}} bit olmalı."
+  },
+  "partCount": {
+    "tooFew": "Bu türden parça az: {{count}} tane, en az {{min}} gerekli.",
+    "tooMany": "Bu türden parça çok: {{count}} tane, en çok {{max}} olabilir."
+  },
+  "forbid": {
+    "found": "{{reason}}",
+    "foundInside": "{{reason}} (\"{{inside}}\" entegresinin içinde)"
+  },
+  "connected": {
+    "not": "{{from}} ile {{to}} bağlı değil."
+  },
+  "floating": {
+    "inputs": "{{count}} giriş ucunu süren yok: {{parts}}. Boşta kalan giriş yanlışlıkla doğru sonuç verebilir."
+  },
+  "conflict": {
+    "oscillation": "Devre salınıyor: hiç oturmuyor.",
+    "error": "Bir telde iki sürücü çakışıyor (E değeri): {{parts}}."
+  },
+  "ic": {
+    "missing": "Kitaplıkta {{ports}} uçlu entegren bulunamadı. Önce devreyi paketle.",
+    "ports": "\"{{name}}\" entegresinin uçları {{ports}} değil (eksik: {{missing}}).",
+    "notPure": "\"{{name}}\" entegresi durum tutuyor (içinde saat ya da bellek var); kombinasyonel olmalı.",
+    "found": "Entegren \"{{name}}\" bulundu.",
+    "notUsed": "\"{{name}}\" entegresinden daha fazla yerleştir: tuvalde {{count}} tane, {{min}} gerekli."
+  },
+  "truth": {
+    "wrongRow": "{{rows}} satırın {{row}}. satırında çıkış yanlış:",
+    "oscillating": "{{rows}} satırın {{row}}. satırında devre salınıyor:"
+  }
+}

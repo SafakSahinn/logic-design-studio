@@ -1,0 +1,99 @@
+{
+  "series": {
+    "title": "From gates to RV32I",
+    "summary": "Build the parts of a processor yourself, gate by gate: each lesson ends with a chip the next one uses."
+  },
+  "ref": {
+    "halfAdder": "Half adder (reference)",
+    "halfAdderDesc": "The lessons' reference half adder: S = A xor B, C = A and B.",
+    "fullAdder": "Full adder (reference)",
+    "fullAdderDesc": "The lessons' reference full adder: two half adders and an OR gate."
+  },
+  "forbid": {
+    "builtInAdder": "This lesson builds the adder itself: replace the built-in adder part by gates or your own ICs.",
+    "flatLesson": "This lesson is built from gates on the canvas, without ICs: remove the IC."
+  },
+  "halfAdder": {
+    "title": "Half adder from gates",
+    "summary": "Add two bits with an XOR and an AND gate, check the truth table and package the circuit as your first chip.",
+    "inputs": {
+      "text": "A half adder adds two bits. Place two [part:switch] switches and label them **A** and **B**.",
+      "hint1": "Switches are in the Inputs group of the toolbox.",
+      "hint2": "Select a switch and type its label in the attributes panel."
+    },
+    "outputs": {
+      "text": "The result has two bits: the sum **S** and the carry **C**. Place two [part:led] LEDs and label them S and C.",
+      "hint1": "LEDs are in the Outputs group."
+    },
+    "sum": {
+      "text": "Fill in the table in your head: S is 1 when exactly one of A and B is 1. That is the [part:xor] gate. Wire A and B to an XOR gate and its output to S.",
+      "hint1": "Compare the row the check shows with your LED: which input combination is wrong?",
+      "hint2": "OR is 1 for A = B = 1 as well; the sum must be 0 there.",
+      "hint3": "Use XOR: its output is 1 when its inputs differ."
+    },
+    "carry": {
+      "text": "The carry C is 1 only when A and B are both 1: 1 + 1 = 10 in binary. Use an [part:and] gate for C.",
+      "hint1": "A and B can each feed several gates: draw a second wire from the same switch.",
+      "hint2": "C must be 0 in three of the four rows."
+    },
+    "verify": {
+      "text": "Run the simulation and try all four combinations. Then open **Truth Table & Analysis** in the Analysis Suite row: it should show the same four rows as the lesson's table. Press Check when you are done.",
+      "learned": "A half adder is XOR for the sum and AND for the carry."
+    },
+    "package": {
+      "text": "Open the **Custom IC Packager** and package the circuit as an IC. Its switches become the input pins A, B and its LEDs the output pins S, C. The next lesson builds on this chip.",
+      "hint1": "The packager is in the Analysis Suite row; it packages the circuit on the canvas.",
+      "hint2": "The switches become the IC's input pins and the LEDs its output pins; their labels become the pin names."
+    }
+  },
+  "fullAdder": {
+    "title": "Full adder from two half adders",
+    "summary": "Add three bits with two of your half adder chips and an OR gate, then package the full adder.",
+    "firstHalf": {
+      "text": "Adding three bits is two additions. Place your half adder chip (**My Custom ICs** in the library) and connect A and B to it.",
+      "hint1": "Your half adder is under My Custom ICs in the toolbox. If you skipped lesson 1, the reference half adder is there instead."
+    },
+    "secondHalf": {
+      "text": "A second half adder adds CIN to the first one's sum. Its sum is the full adder's **S**: wire it to the S LED.",
+      "hint1": "S is 1 when an odd number of the inputs are 1.",
+      "hint2": "The second half adder's inputs are the first one's S and CIN."
+    },
+    "carryOut": {
+      "text": "Either half adder may produce a carry, never both. Combine their C outputs with an [part:or] gate into **COUT**.",
+      "hint1": "Why never both? If the first one carries, its S is 0.",
+      "hint3": "COUT = C of the first OR C of the second."
+    },
+    "useHalfAdders": {
+      "text": "Check that the full adder is made of two of your half adders and one OR gate, with no other logic."
+    },
+    "package": {
+      "text": "Package the full adder (Custom IC Packager) with ports A, B, CIN, S and COUT. The 4-bit adder uses four of them."
+    }
+  },
+  "adder4": {
+    "title": "4-bit ripple-carry adder",
+    "summary": "Chain four full adder chips through their carries, open and join buses with splitters, and see why the ripple is slow.",
+    "split": {
+      "text": "A and B are 4-bit buses. A full adder takes single bits, so put a [part:splitter] on A and one on B to get bits 0 to 3.",
+      "hint1": "Set the splitter's width to 4 and its fan-out to 4 in the attributes panel.",
+      "hint2": "Bit 0 is the least significant bit: it goes to the first full adder."
+    },
+    "bit0": {
+      "text": "Place a full adder for bit 0: A0, B0 and CIN in, its S to bit 0 of the result. Leave its COUT for the next step.",
+      "hint1": "The result S is 4 bits wide: join bits with a splitter in the other direction (four ends into one bus)."
+    },
+    "ripple": {
+      "text": "Add full adders for bits 1, 2 and 3. Each one's CIN is the COUT of the bit below: the carry **ripples** up. The last COUT is the adder's COUT.",
+      "hint1": "Try the row the check shows: which bit of S is the first wrong one? Its full adder or the carry into it is the problem.",
+      "hint2": "A common mistake: bits 1 and 2 swapped on the splitter.",
+      "hint3": "FA0.COUT → FA1.CIN, FA1.COUT → FA2.CIN, FA2.COUT → FA3.CIN, FA3.COUT → COUT."
+    },
+    "delay": {
+      "text": "Open **Statistics & CMOS** in the Analysis Suite row: the critical path grows with every bit, because bit 3 waits for the carry from bit 0. Switch the timing to **part delays**, set A = 1111, B = 0000, then flip CIN and watch S settle bit by bit.",
+      "learned": "A ripple-carry adder is n full adders in a chain; its delay grows with n."
+    },
+    "package": {
+      "text": "Package it as an IC with ports A[4], B[4], CIN, S[4], COUT. Lesson 4 turns it into an adder-subtractor."
+    }
+  }
+}
