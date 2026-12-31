@@ -371,11 +371,13 @@ function helpers(session, lang) {
       if (!off) throw new Error('record: the CDP client has no event hook');
       await send('Page.startScreencast', { format: 'jpeg', quality: 92, everyNthFrame: 1 });
       const t0 = Date.now();
-      const job = during ? during(h) : null;
+      // the handler is attached at once, so an early failure is no unhandled rejection that ends the whole run
+      const job = during ? during(h).then(() => null, (e) => e) : null;
       while (Date.now() - t0 < seconds * 1000) await sleep(100);
       await send('Page.stopScreencast');
       off();
-      await job;
+      const failed = await job;
+      if (failed) throw failed;
       if (frames.length < 4) throw new Error(`record ${name}: only ${frames.length} frames`);
       // the frames on a steady grid of 1 / fps: each grid step takes the last frame painted before it
       const start = frames[0].t;
