@@ -8,6 +8,7 @@
     "targetRange": "Target too far away (offset {{min}} to {{max}})",
     "targetAlign": "The target offset must be a multiple of {{n}}",
     "grew": "The value {{value}} changed after the layout and no longer fits this many words",
-    "expr": "Cannot compute the expansion: {{detail}}"
+    "expr": "Cannot compute the expansion: {{detail}}",
+    "name": "\"{{name}}\" is not a name this operand takes; it takes {{names}}"
   }
 }

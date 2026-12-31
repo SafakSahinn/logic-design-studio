@@ -8,6 +8,7 @@
     "targetRange": "Hedef çok uzakta (uzaklık {{min}} ile {{max}} arası)",
     "targetAlign": "Hedef uzaklığı {{n}} sayısının katı olmalı",
     "grew": "{{value}} değeri yerleşimden sonra değişti ve artık bu kadar kelimeye sığmıyor",
-    "expr": "Açılım hesaplanamıyor: {{detail}}"
+    "expr": "Açılım hesaplanamıyor: {{detail}}",
+    "name": "\"{{name}}\" bu işlenen için geçerli bir ad değil; geçerli adlar: {{names}}"
   }
 }

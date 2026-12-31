@@ -405,7 +405,8 @@ export function assembleOwn(source: string, model: IsaModel, options: OwnAsmOpti
     const parts = splitOperands(st.args);
     const operands: AsmOperand[] = [];
     let bad = false;
-    for (const p of parts) {
+    const opcode = st.head!.text.toLowerCase();
+    for (const [index, p] of parts.entries()) {
       if (!p.length) {
         add(st.line, tokAt(st.head), 'asm.error.expectedValue', undefined, 'soc');
         bad = true;
@@ -414,6 +415,20 @@ export function assembleOwn(source: string, model: IsaModel, options: OwnAsmOpti
       if (p.length === 1 && p[0].kind === 'ident' && registers.has(p[0].text.toLowerCase())) {
         operands.push({ kind: 'reg', name: p[0].text.toLowerCase() });
         continue;
+      }
+      // a name that only this operand knows (a set operand's letters, a machine register "c3" / "epc"), else a symbol
+      if (p.length === 1 && p[0].kind === 'ident') {
+        const named = isa.namedOperand?.(opcode, p[0].text.toLowerCase(), index);
+        if (named !== undefined) {
+          operands.push({ kind: 'imm', value: named });
+          continue;
+        }
+        const notName = symbols.has(p[0].text) || equ.has(p[0].text) ? undefined : isa.namedOperandError?.(opcode, p[0].text, index);
+        if (notName) {
+          add(st.line, tokAt(p[0]), notName.key, notName.args, notName.ns);
+          bad = true;
+          break;
+        }
       }
       const n = p.length;
       // offset(base)
@@ -441,7 +456,7 @@ export function assembleOwn(source: string, model: IsaModel, options: OwnAsmOpti
       }
     }
     if (bad) continue;
-    const r = isa.encode({ opcode: st.head!.text.toLowerCase(), operands, address: item.address, size: item.bytes });
+    const r = isa.encode({ opcode, operands, address: item.address, size: item.bytes });
     if ('error' in r) {
       const at = r.error.operand !== undefined && parts[r.error.operand] ? span(parts[r.error.operand]) : tokAt(st.head);
       add(st.line, at, r.error.key, r.error.args, r.error.ns === 'soc' ? 'soc' : r.error.ns);

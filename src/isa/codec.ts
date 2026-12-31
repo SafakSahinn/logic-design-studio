@@ -22,6 +22,7 @@ const signExtend = (v: number, bits: number) => (bits >= 32 ? v | 0 : ((v << (32
 /** Range of values an operand type takes in a field: [min, max] */
 export function operandRange(type: OperandType, f: FieldInfo): [number, number] {
   if (type.kind === 'simm' || type.kind === 'pcrel') return [-(2 ** (f.width - 1)), 2 ** (f.width - 1) - 1];
+  if (type.kind === 'name') return [0, Math.min(type.set.count, 2 ** f.width) - 1];
   return [0, 2 ** f.width - 1];
 }
 
@@ -114,6 +115,8 @@ export function formatOperand(model: IsaModel, type: OperandType, v: number, pc:
       return model.registerNames[v] ?? `?${v}`;
     case 'hex':
       return '0x' + (v >>> 0).toString(16);
+    case 'name':
+      return type.set.display[v] ?? String(v);
     case 'pcrel':
       return '0x' + ((pc + v) >>> 0).toString(16).padStart(model.wordUnits === 1 ? Math.max(4, model.wordBits / 4) : 8, '0');
     case 'set': {
