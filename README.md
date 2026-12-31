@@ -151,7 +151,7 @@ Project highlights:
   * build with Vivado, Quartus or ISE, or with the open-source flows (Yosys, nextpnr for ECP5 and Xilinx 7-series);
   * program the board with openFPGALoader;
   * in the web version, Yosys and nextpnr-ecp5 run in the browser (WebAssembly).
-* **Verilog / VHDL to gates (desktop, 6.0):** *Expand to gates…* on an HDL part and *File → Import HDL as gates…*
+* **Verilog / VHDL to gates (desktop, 6.0):** *Expand to gates…* on an HDL part and *File → Import HDL as Gates…*
   turn a design into a tree of gate ICs, laid out and wired ([more below](#verilog-and-vhdl-turned-into-gates)).
 * **Your own instruction set (6.x):** describe an ISA in JSON, write assembly or a C subset for it; the LDS-16 example
   processor has interrupts, traps, a timer and a small preemptive OS
@@ -261,7 +261,7 @@ The chip is 717 gates and 240 D flip-flops. One vertex takes 103 clock cycles: e
 Version 6.0 (desktop only) turns a design written in Verilog or VHDL into a circuit of the same parts a hand-built
 gate-level chip uses: 1-bit gates, D flip-flops, splitters and library ICs.
 
-* **Expand to gates…** on a Verilog / VHDL Entity part, and **File → Import HDL as gates…** for a file. Verilog is
+* **Expand to gates…** on a Verilog / VHDL Entity part, and **File → Import HDL as Gates…** for a file. Verilog is
   read by yosys (the installed one or its WebAssembly build), VHDL by ghdl, which must be installed. The window
   shows each stage and its time, then a summary (ICs, gates, flip-flops, memories, levels).
 * The rules of the gate library hold: a clock or an asynchronous reset made by gates, an inferred latch, or what no

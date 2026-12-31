@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SafakSahinn/logic-design-studio/releases"><img src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-6.0.0-2563EB" alt="Sürüm 6.0.0"></a>
+  <a href="https://github.com/SafakSahinn/logic-design-studio/releases"><img src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-6.1.0-2563EB" alt="Sürüm 6.1.0"></a>
   <a href="#lisans"><img src="https://img.shields.io/badge/lisans-GPL--3.0--or--later-1E40AF" alt="Lisans: GPL-3.0-or-later"></a>
   <a href="#gereksinimler"><img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Web-60A5FA" alt="Platform: Windows x64 ve Web"></a>
   <a href="https://safaksahinn.github.io/logic-design-web/"><img src="https://img.shields.io/badge/web-yay%C4%B1nda-2563EB" alt="Web sürümü yayında"></a>
@@ -17,10 +17,18 @@
 
 # Logic Design Studio
 
+Tek bir kapıdan, düzenleyicinin kendi parçalarıyla kurulmuş işlemcilere, grafik yongalarına ve işletim
+sistemlerine, oradan da gerçek bir FPGA kartına uzanan bir sayısal mantık tasarım ve benzetim programı.
+
 * **İçindekiler**
+  * [Vitrin](#vitrin)
   * [Özellikler](#özellikler)
   * [Kendi işlemcin, C ile programlanır](#kendi-işlemcin-c-ile-programlanır)
-  * [Ekran görüntüleri](#ekran-görüntüleri)
+    * [Kapılara kadar işlemci ve bir 2B GPU](#kapılara-kadar-işlemci-ve-bir-2b-gpu)
+    * [Verilog ve VHDL'den kapılara](#verilog-ve-vhdlden-kapılara)
+    * [Kendi komut setin ve üstünde küçük bir işletim sistemi](#kendi-komut-setin-ve-üstünde-küçük-bir-işletim-sistemi)
+  * [Diğer ekran görüntüleri](#diğer-ekran-görüntüleri)
+  * [Sınırlar](#sınırlar)
   * [Gereksinimler](#gereksinimler)
   * **[İndirme](#i̇ndirme)**
     * [Masaüstü (Windows)](#masaüstü-windows)
@@ -30,6 +38,63 @@
     * [Testler](#testler)
     * [Proje yapısı](#proje-yapısı)
   * [Lisans](#lisans)
+
+---
+
+## Vitrin
+
+Aşağıdakilerin hepsi düzenleyicinin içinde, açıp yapıldığı parçalara kadar inebileceğin bir devre olarak çalışır.
+Görüntüler masaüstü uygulamasından alındı (`npm run showcase:shots`, açık tema, Türkçe arayüz).
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/img/tr/showcase-color-blocks.gif" alt="RV32I Oyun Konsolu'nun karo ve sprite yongasında çalışan renkli düşen bloklar oyunu Color Blocks"><br><sub><b>Color Blocks.</b> Tek çevrimli RV32I işlemcide çalışan bir C programı, konsolun genişleme yolundaki karo ve sprite grafik yongasını sürüyor: 7 renkli parça, NEXT, puan ve seviyeler. Bir kare 105 saat çevrimi; konsolun 4,2 kHz'inde saniyede 40 kare.</sub></td>
+    <td width="50%" valign="top"><img src="docs/img/tr/showcase-gate-cube.gif" alt="Kapı düzeyi 3B dönüşüm yongasının döndürdüğü, kapı düzeyi 2B GPU'nun doldurduğu küp"><br><sub><b>Mantık kapılarından iki yongayla bir küp.</b> Kapı düzeyi RV32I konsolunda <code>XFORM3D</code> (717 kapı, 240 D flip-flop, köşe başına 103 çevrim) köşeleri döndürüp izdüşürüyor, <code>GPU2D</code> (2.627 kapı, 489 D flip-flop) yüzleri üçgen olarak her çevrimde bir piksel dolduruyor. Çizimi yüz yüz görürsün.</sub></td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/img/tr/showcase-gpu2d.gif" alt="2B GPU örneği: kapı düzeyi GPU'nun çizdiği çizgiler, bir uzaylı sprite'ı ve üçgenler"><br><sub><b>2B GPU örneği.</b> Çizgiler (Bresenham), 8 × 8 sprite'lar ve üçgenler (kenar fonksiyonları); her biri CPU'dan tek bir yazmayla gidiyor (üçgen iki yazmayla). CPU, GPU ve ekran mantığının hepsi 1 bitlik kapılar ve D flip-flop'lar.</sub></td>
+    <td valign="top"><img src="docs/img/tr/showcase-shapes3d.gif" alt="Bir ROM'un sürdüğü 3B grafik yongası: üçgen, kare, piramit ve küp dönüyor"><br><sub><b>İşlemcisiz 3B grafik yongası.</b> Bir sayıcı 64 kare × 32 komutluk bir ROM'u adımlıyor; yonga bir üçgeni, bir kareyi, bir piramidi ve bir küpü kare başına 32 komutla döndürüp her kareyi gösteriyor.</sub></td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/img/tr/showcase-landscape.gif" alt="Karo ve sprite yongasında bulutlu, kayan karo manzara ve bir uçak sprite'ı"><br><sub><b>Kayan manzara.</b> <i>Karo ve Sprite</i> örneği: kara her karede bir piksel kayıyor, uçak sprite'ı ok düğmeleri ya da joystick ile uçuyor. CPU yalnız kaydırma yazmaçlarını, harita girişlerini ve bir sprite konumunu yazıyor; 256 × 240'lık resmi yonga oluşturuyor.</sub></td>
+    <td valign="top"><img src="docs/img/tr/showcase-bricks.gif" alt="RV32I Oyun Konsolu'nun 32 x 32 ekranında C++ ile yazılmış tuğla kırma oyunu Bricks"><br><sub><b>C++ ile Bricks.</b> Konsolun 32 × 32 ekranında bir top, bir raket ve bir tuğla duvarı; sınıflar, sanal fonksiyonlar, bir şablon ve lambda'larla yazıldı, kurulumla gelen clang ile RV32I için derlendi.</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/img/tr/showcase-own-isa-os.gif" alt="LDS-16 işlemci devresinde üç görevi çalıştıran kesintili çok görevli çekirdek: TTY satırları ve onaltılık haneler değişiyor" width="720">
+  <br><sub><b>Kendi işlemcimizde kesintili (preemptive) çok görevli bir işletim sistemi (6.x).</b> LDS-16, standart parçalardan çizilmiş, kendi komut setiyle 16 bitlik bir işlemci. C ve assembly ile yazılmış çekirdek örneği onu zamanlayıcı kesmesiyle üç görev arasında paylaştırıyor: A görevi alt onaltılık hanelerde sayıyor, B görevi üst hanelerde AA / 55 yakıp söndürüyor, C görevi satırlarını TTY'ye yazıyor. Bir görev geçişi en çok 259 saat çevrimi sürüyor; 1.000 çevrimlik tikte çekirdek zamanın yaklaşık %29'unu kullanıyor.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/img/tr/showcase-own-isa-window.png" alt="Kesintili çekirdeğin C kaynağı ve C derleyicisinin ürettiği LDS-16 assembly'siyle kendi işlemci penceresi" width="900">
+  <br><sub>Kendi işlemci penceresi: çekirdeğin C kaynağı ve eşleme güdümlü C derleyicisinin ondan ürettiği LDS-16 assembly'si; 898 kod ve 314 veri sözcüğüne derlendi.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/img/tr/showcase-linux.gif" alt="İşletim sistemi makinesi parçasında açılıp uname, cpuinfo ve bir aritmetik echo'ya cevap veren BusyBox kabuğuna ulaşan Linux 6.18" width="900">
+  <br><sub><b>İşletim sistemi makinesi parçasında gerçek Linux.</b> BusyBox'lı RV32 Linux 6.18, Sv32 sayfalamalı ve yerleşik SBI'lı bir RV32IMA makinede açılıp <code>uname -a</code> ve <code>/proc/cpuinfo</code> komutlarına cevap veren bir kabuğa ulaşıyor. Pencerede açılış yaklaşık 6 s sürüyor; bu kayıt iki kat hızda oynatılıyor. Çekirdek görüntüleri <code>scripts/linux</code> ile derlenir, programla gelmez.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/img/tr/showcase-debugger.png" alt="Çalışan tek çevrimli RV32I şablonunun yanında RV32I hata ayıklayıcı: sembollü disassembly, yazmaçlar ve bellek" width="900">
+  <br><sub><b>RV32I hata ayıklayıcı.</b> Tek çevrimli şablon için derlenmiş bir C programı bir durak noktasında durdu ve adım adım ilerletildi: programın sembolleriyle disassembly, değişenleri işaretli ABI adlı 32 yazmaç, çevrim sayacı ve bir bellek görünümü.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/img/tr/showcase-serv-gates.png" alt="Verilog ile yazılmış RV32I çekirdeği SERV, TTY'ye Fibonacci sayıları yazan kapı IC'lerinden bir devre olarak" width="900">
+  <br><sub><b>Verilog'dan kapılara (6.0).</b> Bit seri RV32I çekirdeği SERV, Verilog kaynağından okunup 48 IC'ye (647 kapı, 185 D flip-flop, yazmaç dosyası bir kütüphane RAM'inde) çevrildi ve konsolun tanıtım programını 5 kHz'de çalıştırıyor. Her IC kapılarına kadar açılır.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/img/screenshot-logo.png" alt="Piksel saati, 16 bitlik adres sayacı ve 64K x 12 ROM ile 320 x 80 RGB video ekranına Logic Design Studio logosunu çizen devre" width="900">
+  <br><sub>Logoyu gerçek bir devre çiziyor: piksel saati 16 bitlik adres sayacını ilerletiyor, 64K × 12 ROM resmi tutuyor, 320 × 80 RGB video ekranı onu piksel piksel boyuyor.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/img/screenshot-soc.png" alt="SoC veriyolunda bellek ve hesapladığı Mandelbrot kümesini gösteren VGA ekranıyla RV32IM işlemci" width="900">
+  <br><sub>RV32IM SoC: bir assembly programı Mandelbrot kümesini sabit noktalı aritmetikle hesaplayıp VGA çerçeve tamponuna yazıyor; solda yazmaç dosyası ve yürütme izi.</sub>
+</p>
 
 ---
 
@@ -88,7 +153,15 @@ benzetimini yapmak ve aynı tasarımı gerçek bir FPGA kartına aktarmak için 
   * Vivado, Quartus ya da ISE ile veya açık kaynak akışlarla (Yosys; ECP5 ve Xilinx 7 serisi için nextpnr) derleme;
   * kartı openFPGALoader ile programlama;
   * web sürümünde Yosys ve nextpnr-ecp5 tarayıcının içinde çalışır (WebAssembly).
-* **Araçlar:** sayı tabanı dönüştürücü, bellek hex düzenleyici, Telnet terminali.
+* **Verilog / VHDL'den kapılara (masaüstü, 6.0):** bir HDL parçasında *Kapılara genişlet…* ve *Dosya → HDL'yi Kapı Olarak
+  İçe Aktar…* bir tasarımı yerleştirilmiş ve kablolanmış bir kapı IC'leri ağacına çevirir
+  ([ayrıntılar aşağıda](#verilog-ve-vhdlden-kapılara)).
+* **Kendi komut setin (6.x):** bir komut setini JSON ile tanımla, onun için assembly ya da C alt kümesi yaz; LDS-16
+  örnek işlemcisinde kesmeler, tuzaklar (trap), bir zamanlayıcı ve küçük, kesintili bir işletim sistemi var
+  ([ayrıntılar aşağıda](#kendi-komut-setin-ve-üstünde-küçük-bir-işletim-sistemi)).
+* **İşletim sistemi makinesi:** çıplak programları, FreeRTOS ve Zephyr örneklerini çalıştıran, RV32 Linux'u kabuğa
+  kadar açan, GDB sunuculu, komut düzeyinde bir RV32 makine parçası (T ve V profilleri).
+* **Araçlar (Araçlar menüsü):** sayı tabanı dönüştürücü, bellek hex düzenleyici, Telnet terminali.
 * **Türkçe ve İngilizce arayüz.**
 
 ---
@@ -189,35 +262,63 @@ matrisi gönderir; yonga noktaları sıralı bir kaydır-topla çarpıcı ve sı
 de 2B GPU doldurur.
 Yonga 717 kapı ve 240 D flip-flop'tur. Bir köşe noktası 103 saat çevrimi sürer: paylaşılan tek bir toplayıcıyla eye = M v + T, ardından 32 × 32 ekrana perspektif bölmesi; fazla yakın ya da ekran dışı noktalar için bir OFF bayrağı vardır. `#include "xform3d.h"` ile `xform_rotate` (üç açıdan matris, C'de bir sinüs tablosu), `xform_translate`, `xform_vertex` ve `xform_depth` gelir; program penceresindeki *Kapı Küpü* örneği iki yongayla bir küp döndürür. Nasıl programlandığı ve blok blok nasıl kurulduğu: [docs/xform3d.tr.md](docs/xform3d.tr.md).
 
-### Kendi komut setin
+### Verilog ve VHDL'den kapılara
+
+6.0 sürümü (yalnız masaüstü), Verilog ya da VHDL ile yazılmış bir tasarımı elle kurulmuş kapı düzeyi bir yongayla aynı
+parçalardan oluşan bir devreye çevirir: 1 bitlik kapılar, D flip-flop'lar, ayırıcılar ve kütüphane IC'leri.
+
+* Bir Verilog / VHDL Entity parçasında **Kapılara genişlet…**, bir dosya için **Dosya → HDL'yi Kapı Olarak İçe Aktar…**.
+  Verilog'u yosys (kurulu olan ya da WebAssembly derlemesi), VHDL'yi kurulu olması gereken ghdl okur. Pencere her
+  aşamayı ve süresini, ardından bir özet gösterir (IC, kapı, flip-flop, bellek, seviye).
+* Kapı kütüphanesinin kuralları geçerlidir: kapılarla üretilmiş bir saat ya da asenkron reset, çıkarsanmış bir
+  mandal (latch) ya da hiçbir sentez aracının kabul etmediği şeyler (`#` gecikmeleri, `$display`, sınırsız
+  döngüler) HDL satırıyla birlikte hata olarak bildirilir.
+* Bellekler biçimleri uyduğunda kütüphane RAM'i, çift kapılı RAM ya da ROM olur, uymadığında flip-flop'lar.
+* Tek sayfaya sığmayan tasarımlar bir IC ağacı olur (sayfa başına en çok 70 parça ve 12 IC); girişler solda, çıkışlar
+  sağda, kapılar mantık seviyesine göre sütunlarda yerleşir. Sonuç her seferinde aynıdır, IC'ler düzenleyebileceğin
+  sıradan kütüphane IC'leridir; yeniden üretmek düzenlenmiş bir IC'yi değiştirmeden önce sorar.
+* Örnek olarak iki işlemci gelir: **Verilog'dan SERV** (48 IC, 647 kapı, 185 D flip-flop, konsolda 5 kHz) ve
+  **Verilog'dan PicoRV32** (232 IC, 4.052 kapı, 577 D flip-flop, 2 kHz). İkisi de bütün RV32I eş adımlı (lockstep)
+  programlarını her komut getirme, RAM yazma ve yazmaç komut seti benzeticisiyle aynı olacak şekilde çalıştırır.
+
+Sürüm notları: [docs/releases/6.0.0.md](docs/releases/6.0.0.md).
+
+### Kendi komut setin ve üstünde küçük bir işletim sistemi
 
 İşlemcinin RISC-V olması gerekmez. *Araçlar → Kendi işlemci programı…* (webde: araç çubuğundaki *ISA* düğmesi) kendi
 komut setini tanımlar ve onun için program derler; masaüstünde olduğu gibi tarayıcıda da çalışır:
 
-* **Komut seti:** JSON olarak biçimler, komutlar ve sözde komutlar; bayt ya da sözcük adresli;
-* **C eşlemesi:** C derleyicisinin işlemlerinin senin komutlarınla nasıl yazıldığı;
-* **Assembly** ya da **C** (alt küme: `int`, `unsigned`, `char`, işaretçiler, diziler ve fonksiyonlar). C derleyicisi
-  eşleme üzerinden assembly yazar, eşlemenin bıraktığı işlemler için çalışma zamanı yordamları ekler;
+* **Komut seti:** JSON olarak biçimler, komutlar ve sözde komutlar; bayt ya da sözcük adresli, adlandırılmış işlenen
+  kümeleriyle;
+* **C eşlemesi:** C derleyicisinin işlemlerinin senin komutlarınla nasıl yazıldığı; isteğe bağlı bir kesme bölümü
+  (giriş / çıkış) ve sistem işlemleriyle;
+* **Assembly**, **C** ya da **C + Assembly** (bir C dosyası ve bir assembly dosyası tek programa derlenir). C alt
+  kümesinde `int`, `unsigned`, `char`, işaretçiler, tek boyutlu diziler ve fonksiyonlar, `__interrupt` işleyicileri ve
+  `__ei`, `__di`, `__trap`, `__mfc`, `__mtc` yerleşik fonksiyonları var. Derleyici eşleme üzerinden assembly yazar,
+  eşlemenin bıraktığı işlemler için çalışma zamanı yordamları ekler, başka fonksiyon çağırmayan fonksiyonların
+  değişkenlerini yazmaçlarda tutar;
 * *Derle* listeyi ve üretilen assembly'yi gösterir; *Devreye yükle* programı hedef olarak etiketlenen belleklere
   koyar ve işlemcinin reset düğmesine basar.
 
-*LDS-16 İşlemci* hazır devresi hazır bir örnektir: 8 yazmaçlı, 4K sözcüklük komut ROM'u ve 32K sözcüklük veri RAM'i
-olan, kendi komut setiyle tek çevrimli 16 bitlik bir işlemci. Penceredeki *Örneği yükle* onun komut setini, eşlemesini
-ve programlarını doldurur. Proje devreyle birlikte kaydedilir.
+*LDS-16 İşlemci* hazır devresi hazır bir örnektir: standart parçalardan çizilmiş, 8 yazmaçlı, 4K sözcüklük komut ROM'u
+ve 32K sözcüklük veri RAM'i olan, tek çevrimli 16 bitlik bir işlemci. 6.x sürümleri ona şunları ekledi:
+
+* **kesmeler ve tuzaklar:** `eret`, `ei`, `di`, `trap`, `mfc`, `mtc` ve EPC, STATUS, CAUSE, IVEC makine yazmaçları;
+  bir kesmeye girmek tek saat çevrimi sürer; geçersiz bir komut tuzağa düşer;
+* bellek haritasında (0xFF04-0xFF06) her periyotta kesme üreten **bir zamanlayıcı**;
+* pencerenin örnek kutusunda **dört örnek:** assembly ile bir zamanlayıcı kesmesi ve üç çekirdek. İşbirlikçi
+  (cooperative) çekirdek görevleri `yield()` içinde değiştirir; kesintili (preemptive) çekirdek zamanlayıcı
+  kesmesiyle ve `trap` ile girer, görevin yazmaçlarını, EPC ve STATUS'u kısa bir assembly `kernel_entry` ile görevin
+  kendi yığıtına kaydeder ve C ile yazılmış bir zamanlayıcıyı (scheduler) çalıştırır: sıralı dağıtım (round robin),
+  tik cinsinden `sleep`, yığıt bekçileri (canary) ve bir boşta görevi. En uzun görev geçişi 259 saat çevrimi; 1.000
+  çevrimlik periyotta çekirdek zamanın yaklaşık %29'unu alır.
+
+Örnekler devrede komut düzeyindeki modelle eş adımlı çalışır (`npm run test:own-isa-circuit`); çekirdek testleri her
+geçişte yazmaçları, PC'yi ve kesme iznini denetler. Proje devreyle birlikte kaydedilir.
 
 ---
 
-## Ekran görüntüleri
-
-<p align="center">
-  <img src="docs/img/screenshot-logo.png" alt="Piksel saati, 16 bitlik adres sayacı ve 64K x 12 ROM ile 320 x 80 RGB video ekranına Logic Design Studio logosunu çizen devre" width="900">
-  <br><sub>Logoyu gerçek bir devre çiziyor: piksel saati 16 bitlik adres sayacını ilerletiyor, 64K × 12 ROM resmi tutuyor, 320 × 80 RGB video ekranı onu piksel piksel boyuyor.</sub>
-</p>
-
-<p align="center">
-  <img src="docs/img/screenshot-soc.png" alt="SoC veriyolunda bellek ve hesapladığı Mandelbrot kümesini gösteren VGA ekranıyla RV32IM işlemci" width="900">
-  <br><sub>RV32IM SoC: bir assembly programı Mandelbrot kümesini sabit noktalı aritmetikle hesaplayıp VGA çerçeve tamponuna yazıyor; solda yazmaç dosyası ve yürütme izi.</sub>
-</p>
+## Diğer ekran görüntüleri
 
 <p align="center">
   <img src="docs/img/screenshot-ttl-clock.png" alt="74192 sayıcılar, 7447 kod çözücüler, bir 7408 ve altı yedi parçalı göstergeden kurulmuş dijital saat" width="900">
@@ -233,6 +334,33 @@ ve programlarını doldurur. Proje devreyle birlikte kaydedilir.
   <img src="docs/img/screenshot-fpga.png" alt="TTL dijital saatin DE10-Lite kartının altı yedi parçalı göstergesine eşlendiği FPGA kart eşleme penceresi" width="900">
   <br><sub>FPGA akışı: TTL saat Verilog'a çevriliyor, altı göstergesi Terasic DE10-Lite kartının HEX0–HEX5 göstergelerine eşleniyor.</sub>
 </p>
+
+## Sınırlar
+
+Programın yapmadıkları ya da yavaş yaptıkları. Hızlar tek bir bilgisayarda ölçüldü, seninkinde farklı olacaktır.
+
+* **Kapı düzeyi tasarımlar yavaştır.** Kapı düzeyindeki RV32I konsolunun tamamı Yılan'ı uygulamada derlenmiş kapı
+  adasıyla yaklaşık 25 kHz'de çalıştırır (adasız, başsız 9,3 kHz); 2B GPU'lu ve 3B dönüşümlü konsol yaklaşık 16 kHz'de,
+  Verilog'dan SERV 5 kHz'de, PicoRV32 2 kHz'de çalışır. Kapı Küpü'nün üçgen üçgen çizildiğini görebilirsin. Linux açan
+  işletim sistemi makinesi bir devre değil, komut düzeyinde bir modeldir (yaklaşık 5-18 MIPS).
+* **Derlenmiş kapı adası deneyseldir** ve varsayılan olarak kapalıdır (*Ayarlar → Tercihler → Performans*).
+  Masaüstünde kurulumla gelen clang'a ihtiyaç duyar; yalnız *Hızlı* zamanlama kipini hızlandırır.
+* **Masaüstü: yalnız Windows** (Windows 10 / 11, x64). macOS ya da Linux derlemesi yok.
+* **Web sürümü 5.0'da kalıyor.** 6 (HDL'den kapılara) ve 6.x (LDS-16'nın kesmeleri, zamanlayıcısı ve çekirdekleri)
+  masaüstü sürümleridir; webde kendi işlemci penceresi 5.0'daki hâliyle durur. Tarayıcıda RV32I için C / C++
+  derleyicisi yoktur: başka yerde derlenmiş bir ELF yükle ya da assembly yaz.
+* **HDL'den kapılara** sentezlenebilir Verilog'u yosys ile okur; VHDL için ghdl kurulu olmalıdır. `#` gecikmeleri,
+  `$display`, sınırsız döngüler, kapılarla üretilmiş saatler ya da asenkron resetler ve çıkarsanmış mandallar olmaz.
+* **Kendi komut seti C derleyicisi bir alt kümedir:** `struct`, `union`, `enum`, `typedef`, `switch`, `goto`,
+  `float`, `double`, `long`, `short`, çok boyutlu diziler, fonksiyon işaretçisi üzerinden çağrı, değişken sayıda
+  argüman ve satır içi assembly yoktur (C + Assembly kipini kullan).
+* **Küçük ekranlar:** oyun konsolunun ekranı 16 renkli 32 × 32 piksel; karo ve sprite yongası 256 × 240 (ya da
+  256 × 192), VGA metin örneği 20 × 15 karakter verir.
+* **Linux** için çekirdek ve BusyBox görüntüleri `scripts/linux` (WSL) ile derlenmelidir; bunlar GPL ikilileridir ve
+  programla gelmez. İşletim sistemi makinesinde disk, ağ ya da ekran yoktur: bir 16550 seri konsol, bir RTC, GPIO
+  ve en çok 64 MB RAM.
+* **Üretici FPGA akışları** için Vivado, Quartus ya da ISE kurulu olmalıdır; tarayıcıda yalnız Yosys ve nextpnr-ecp5
+  çalışır.
 
 ---
 
@@ -251,7 +379,7 @@ ve programlarını doldurur. Proje devreyle birlikte kaydedilir.
 ### Masaüstü (Windows)
 
 [Releases](https://github.com/SafakSahinn/logic-design-studio/releases) sayfasından
-`Logic.Design.Studio-Kurulum-6.0.0.exe` dosyasını indirip kurulumu çalıştır.
+`Logic.Design.Studio-Kurulum-6.1.0.exe` dosyasını indirip kurulumu çalıştır.
 Kurulum dosyası C / C++ program penceresi için kırpılmış bir LLVM araç zinciri de (clang + ld.lld, yaklaşık 192 MB) getirir; ayrıca derleyici kurmak gerekmez. Önceki sürümler taşınabilir bir `.exe` ile geliyordu; 2.0.0 ile birlikte yalnız kurulum dosyası var.
 
 ### Web sürümü
@@ -290,11 +418,19 @@ npm run test:rv32i-debug        # hata ayıklayıcının durak noktalarını ve 
 npm run test:rv32i-games        # oyun konsolu, oyunlar ve kendin-kur iskeleti
 npm run test:v5-gpu2d           # kapı düzeyi 2B GPU'yu çevrim çevrim modeliyle karşılaştırır
 npm run test:v5-island-wasm     # derlenmiş kapı adasının WebAssembly derlemesi (masaüstü, kurulumla gelen clang)
-npm run test:own-isa            # kendi komut seti assembler'ı ve C alt küme derleyicisi
-npm run test:own-isa-circuit    # LDS-16 örnek programları LDS-16 devresinde
+npm run test:v5-xform3d         # kapı düzeyi 3B dönüşüm yongasını modeliyle karşılaştırır
+npm run test:v6-gates           # HDL'den kapılara: üretilen devreleri netlist benzeticisiyle her çevrimde karşılaştırır
+npm run test:v6-cpu             # Verilog'dan SERV ve PicoRV32'yi komut seti benzeticisiyle karşılaştırır
+npm run test:v6-samples         # programla gelen SERV / PicoRV32 IC'lerini yeniden üretip bayt bayt karşılaştırır
+npm run test:v6-ui              # Kapılara genişlet penceresi: yerleşim ve yeniden üretim
+npm run test:own-isa            # kendi komut seti assembler'ı, C alt küme derleyicisi, kesmeler ve modelde çekirdekler
+npm run test:own-isa-circuit    # LDS-16 örnek programları LDS-16 devresinde, eş adımlı
+npm run test:own-isa-gui        # masaüstü derlemesi: kendi işlemci penceresi ve çalışan kesintili çekirdek (npm run build sonrası)
+npm run test:linux-boot         # RV32 Linux işletim sistemi makinesinde kabuğa kadar açılır (build/linux görüntüleri gerekir)
 npm run test:preset-layout      # hazır devrelerde hiçbir parça ya da etiket üst üste binmez
 npm run test:gui-perf           # masaüstü derlemesi: oyunlar saniyede 30 ekran güncellemesi ve kare tutar (npm run build sonrası)
 npm run bench           # benzetim hızı ölçümü
+npm run showcase:shots  # README görüntüleri ve GIF'leri (npm run build sonrası; ffmpeg gerekir)
 npm run lint
 ```
 
@@ -331,3 +467,16 @@ Logic Design Studio, [GNU Genel Kamu Lisansı v3.0 ya da sonrası](LICENSE) ile 
 [Logisim-evolution](https://github.com/logisim-evolution/logisim-evolution) projesinden alınmıştır (GPL-3.0) ve onun
 kart dosyası biçimini kullanır. Bu dosyaların kaynakları ve bu proje için yazılan kartlar
 [`src/fpga/boards/NOTICE.md`](src/fpga/boards/NOTICE.md) dosyasında listelenmiştir.
+
+Programla gelen üçüncü taraf parçalar kendi lisanslarını korur:
+
+| Parça | Yer | Lisans |
+| --- | --- | --- |
+| SERV (Olof Kindgren), *Verilog'dan SERV* örneğinin Verilog'u | `src/presets/rv32i/hdlSamples` | ISC, [licenses/SERV-LICENSE.txt](licenses/SERV-LICENSE.txt) |
+| PicoRV32 (Claire Xenia Wolf), *Verilog'dan PicoRV32* örneğinin Verilog'u | `src/presets/rv32i/hdlSamples` | ISC, [licenses/PICORV32-LICENSE.txt](licenses/PICORV32-LICENSE.txt) |
+| LLVM (clang, ld.lld), masaüstü kurulumuyla gelir | `build/llvm` (depoda değil) | LLVM istisnalı Apache-2.0, [licenses/LLVM-LICENSE.TXT](licenses/LLVM-LICENSE.TXT) |
+| FreeRTOS çekirdeği, *FreeRTOS* örneği için | `toolchain/rv32i/freertos` | MIT, [LICENSE.md](toolchain/rv32i/freertos/LICENSE.md) |
+| LDS makineleri için Zephyr kart ve SoC dosyaları | `zephyr` | Apache-2.0 (SPDX başlıkları) |
+
+`toolchain/rv32i` içindeki, programlarına bağlanan çalışma zamanı dosyaları MIT lisanslıdır
+([toolchain/rv32i/LICENSE](toolchain/rv32i/LICENSE)); derlediğin programları istediğin gibi lisanslayabilirsin.
