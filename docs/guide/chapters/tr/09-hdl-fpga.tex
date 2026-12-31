@@ -45,10 +45,14 @@ açabilir, elle değiştirebilirsiniz.
   En üst IC geçerli sayfaya konur.
 \end{itemize}
 
-Pencere tasarımı Yosys ile sentezler (VHDL'yi kurulu olması gereken GHDL üzerinden), IC'leri arka planda kurar ve
+Pencere tasarımı Yosys ile sentezler (kurulu bir Yosys ya da ilk kullanımda yaklaşık 80~MB indirilen WebAssembly
+yapısı; VHDL için ayrıca kurulu bir GHDL gerekir), IC'leri arka planda kurar ve
 sayfalarını yerleştirir; bu sırada aşamayı ve geçen süreyi gösterir, \ui{İptal} işlemi durdurur. Özet kısmı kapıları,
 flip-flopları, bellekleri, IC'leri ve düzeylerini, en dolu sayfayı, mantık düzeylerini ve sentezin uyarılarını
 listeler. Ardından sonucun nereye gideceğini seçersiniz:
+
+\shot[0.8\linewidth]{hdl-gates}{SERV örneğinin Verilog parçasında, üretmeden önce \ui{Kapılara genişlet…} penceresi.}{hdl-gates}
+
 
 \begin{description}[leftmargin=1.2em,font=\bfseries\color{ldsbluedark}]
   \item[Yerine koy] üretilen IC parçanın yerini alır; her tel IC'nin aynı adlı bacağına taşınır;

@@ -2,6 +2,9 @@
 // a file img/<lang>/<name>.png. Texts are found through the app's own locale strings (h.T), so the same recipe runs
 // in both UI languages. The left component library is hidden (h.open) unless a picture is about it.
 
+/** The parts at the right end of the LDS-16 circuit: the TTY, the OUT digits and the timer registers */
+const LDS16_IO = '8 rows x 32|HEXOUT|DQ0enTIMER_';
+
 const MENU_CLIP = { x: 0, y: 0, width: 620, height: 640 };
 
 /** Sets a React-controlled input, textarea or select */
@@ -30,6 +33,16 @@ async function programSample(h, sample, compile) {
     await h.sleep(300);
   }
   await h.sleep(800);
+}
+
+/** Opens the own-processor window and loads one of its samples (asks first only when the texts were edited) */
+async function ownIsaSample(h, id) {
+  await toolsItem(h, 'data-own-isa-open-menu');
+  await h.sleep(600);
+  await setValue(h, '[data-own-isa="samples"]', id);
+  await h.sleep(600);
+  await h.ev(`document.querySelector('[data-own-isa="sample-replace"]')?.click()`);
+  await h.sleep(600);
 }
 
 /** The ALU of a processor preset opened on its own sheet, the whole sheet in view */
@@ -288,12 +301,57 @@ export const RECIPES = [
   preset('tilesprite', 'tilesprite_seaside_demo', 4000),
   preset('graphics3d', 'graphics3d_shapes_demo', 4000),
   preset('uart', 'terminal_uart_hello', 5000),
+  // chapter 12: the own-processor window on the preemptive kernel, the LDS-16 circuit, and the kernel running on it
   dialog('own-isa', 'own_isa_cpu', async (h) => {
-    await toolsItem(h, 'data-own-isa-open-menu');
-    await h.clickSel('[data-own-isa="sample"]');
-    await h.sleep(600);
+    await ownIsaSample(h, 'preemptKernel');
     await h.clickSel('[data-own-isa="build"]');
   }, 2500),
+  // (the parts off the screen are not drawn, so the close-up
+  // picks parts in view: the TTY, the OUT digits and the timer registers at the right end)
+  {
+    name: 'lds16',
+    async run(h) {
+      await h.open('own_isa_cpu', { fit: 0.95 });
+      await h.sleep(1500);
+      await h.shot('lds16');
+      await h.fit(0.75, 30, LDS16_IO);
+      await h.shot('lds16-detail', await h.canvasClip());
+    },
+  },
+  {
+    name: 'lds16-kernel',
+    async run(h) {
+      await h.open('own_isa_cpu', { fit: 0.95 });
+      await ownIsaSample(h, 'preemptKernel');
+      await h.clickSel('[data-own-isa="load"]');
+      await h.sleep(1500);
+      await h.clickSel('[data-own-isa="close"]');
+      await h.clickSel('[data-desktop-menu="sim"]');
+      await h.clickSel('[data-sim-timing="fast"]');
+      await h.key('Escape', 'Escape', 0, 27);
+      await setValue(h, '[data-toolbar-clock-more]', '100000');
+      await h.mouse(1000, 45); // an empty spot of the ribbon: closes a menu left open
+      // OUT and the TTY, close; task C writes a line every three ticks, so after a few seconds the TTY has several
+      await h.fit(0.75, 30, LDS16_IO);
+      await h.sleep(9000);
+      await h.shot('lds16-kernel', await h.canvasClip());
+    },
+  },
+  // chapter 9: the Expand to gates window on the SERV sample's Verilog part (before generating: that needs Yosys)
+  {
+    name: 'hdl-gates',
+    async run(h) {
+      await h.open('rv32i_hdl_serv', { fit: 0.9 });
+      await h.sleep(2000);
+      const p = (await h.parts()).find((q) => /^lds_servclk/.test(q.text));
+      if (!p) throw new Error('no SERV Verilog part');
+      await h.mouse(p.x, p.y);
+      await h.sleep(600);
+      await h.click(h.T('verilog', 'gates.button'));
+      await h.sleep(800);
+      await h.shotModal('hdl-gates');
+    },
+  },
   dialog('media', 'half_adder', (h) => toolsItem(h, 'data-media-convert-open-menu')),
   dialog('preferences', 'half_adder', async (h) => {
     await h.clickSel('[data-preferences-menu]');

@@ -40,6 +40,7 @@ const LOCALE_FILES = {
   terminal: 'src/terminal/locales',
   fpga: 'src/fpga/locales',
   media: 'src/mediaConvert/locales',
+  verilog: 'src/parts/verilogEntity/locales',
 };
 function localeOf(lang) {
   const all = {};
@@ -213,8 +214,12 @@ function helpers(session, lang) {
         const { k } = await h.boxes();
         // start at the side the view moves away from (under the Clear button or above the view controls), so the
         // whole drag stays inside the window
-        const x = dx > 0 ? k.x + 80 : k.x + k.w - 80;
-        const y = dy > 0 ? k.y + 90 : k.y + k.h - 140;
+        let x = dx > 0 ? k.x + 80 : k.x + k.w - 80;
+        let y = dy > 0 ? k.y + 90 : k.y + k.h - 140;
+        // a circuit that covers the whole canvas may have a part or a wire there, where a right-button press opens a
+        // menu instead of panning: the nearest free spot of the canvas on the same side
+        const free = await ev(`(()=>{const ok=(x,y)=>{const e=document.elementFromPoint(x,y);return !!e&&!!e.closest('svg.cursor-crosshair')&&!e.closest('g.cursor-grab')&&!['path','line','polyline','circle','text'].includes(e.tagName)};for(let r=0;r<=240;r+=12)for(const [ox,oy] of [[0,0],[r,0],[0,r],[r,r],[-r,0],[0,-r]]){const px=${x}+(${dx > 0 ? 1 : -1})*ox,py=${y}+(${dy > 0 ? 1 : -1})*oy;if(ok(px,py))return [px,py]}return null})()`);
+        if (Array.isArray(free)) [x, y] = free;
         dx = Math.max(-(k.w - 160), Math.min(k.w - 160, dx));
         dy = Math.max(-(k.h - 230), Math.min(k.h - 230, dy));
         await session.c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'right', buttons: 2, clickCount: 1 });
@@ -301,6 +306,6 @@ for (const lang of LANGS) {
   }
 }
 
-// smaller files for the repository and the PDFs (Python 3 with Pillow)
+// smaller files at full resolution for the repository and the PDFs (Python 3 with Pillow)
 const py = spawnSync(process.platform === 'win32' ? 'python' : 'python3', [join(HERE, 'compress.py'), ...LANGS.map((l) => join(IMG, l))], { stdio: 'inherit' });
-if (py.status !== 0) console.warn('compress.py did not run: the pictures stay full size');
+if (py.status !== 0) console.warn('compress.py did not run: the pictures stay uncompressed');

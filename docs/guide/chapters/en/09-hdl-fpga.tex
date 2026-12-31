@@ -42,10 +42,13 @@ There are two ways in:
   with an optional field for its parameters (Verilog) or generics (VHDL), and puts the top IC on the current sheet.
 \end{itemize}
 
-The window synthesizes the design with Yosys (VHDL through GHDL, which must be installed), builds the ICs in the
-background and lays out their sheets, showing the phase and the time; \ui{Cancel} stops it. The summary lists the
+The window synthesizes the design with Yosys (an installed one, or its WebAssembly build, a download of about 80~MB
+on first use; VHDL also needs GHDL installed), builds the ICs in the background and lays out their sheets, showing the phase and the time; \ui{Cancel} stops it. The summary lists the
 gates, flip-flops, memories, ICs and their levels, the fullest sheet, the logic levels and the warnings of the
 synthesis. Then choose where the result goes:
+
+\shot[0.8\linewidth]{hdl-gates}{\ui{Expand to gates…} on the Verilog part of the SERV sample, before generating.}{hdl-gates}
+
 
 \begin{description}[leftmargin=1.2em,font=\bfseries\color{ldsbluedark}]
   \item[Replace] the generated IC takes the part's place, each wire moving to the IC pin of the same name;

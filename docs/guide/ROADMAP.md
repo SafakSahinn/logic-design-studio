@@ -29,7 +29,8 @@ replace.
   language-free images in `img/common/`.
 - `tools/shots.mjs` drives the production desktop build (Electron on `dist/`, fresh profile, debugging port 9401,
   muted) over the Chrome DevTools protocol and writes every screenshot; `tools/compress.py` (Python 3 with Pillow)
-  then scales them to 1440 px and a 64-colour palette. `tools/build.mjs` runs xelatex for each edition until the
+  then stores them at their full 2x resolution (2880 px across the window) as an exact palette, a
+  checked 256-colour palette (PSNR 40 dB or more) or full colour, PNG-optimized. `tools/build.mjs` runs xelatex for each edition until the
   references settle. `npm run guide:shots` and `npm run guide:pdf` call them.
 - The built PDFs (`docs/guide/LDS-Kullanim-Kilavuzu.pdf`, `docs/guide/LDS-User-Guide.pdf`) are not committed: the
   build script makes them.
@@ -57,7 +58,8 @@ replace.
 8. **Sheets, subcircuits and your own ICs.** Several sheets, a sheet as a chip, the Custom IC Packager, the
    appearance editor, entering an IC, My Custom ICs.
 9. **HDL and FPGA.** Generating Verilog / VHDL and testbenches, parts described in HDL, the FPGA board map,
-   design-rule check, build flows (vendor and open source, the in-browser flow on the web).
+   design-rule check, build flows (vendor and open source, the in-browser flow on the web); v6: from HDL to gates
+   (Expand to gates, Import HDL as gates, placements, regeneration, the SERV and PicoRV32 samples).
 10. **The RV32I processor.** The template and its units, the memory map, the C / C++ program window (samples,
     compile and load, diagnostics, external editor), the debugger (breakpoints, steps, registers, memory), the
     terminal window.
@@ -66,17 +68,20 @@ replace.
     simulation worker, the v5 compiled gate island), replacing a unit with your own.
 11. **Games and devices.** The RV32I game console (Snake, Falling Blocks), the brick game in six steps, VGA, UART,
     tile & sprite video, the expansion bus, the v5 2D GPU from gates (pointers to the docs/*.md guides).
-12. **Build your own CPU.** The "Build Your Own CPU" skeleton and its pins, debugger roles for your own parts, your
-    own instruction set (the Own processor program window and the LDS-16 example).
+12. **Your own processor and an operating system on it.** The "Build Your Own CPU" skeleton and its pins, debugger
+    roles for your own parts; your own instruction set (the Own processor program window, the ISA as JSON, the C
+    mapping, assembly, C and C + assembly); the LDS-16 processor; 6.1: interrupts, machine registers and the timer,
+    interrupt handlers in C, the cooperative and the preemptive kernel samples with measured numbers.
 13. **Preferences, files and shortcuts.** The Preferences window (toolbox icons, theme, language, canvas pattern,
     component palette), project files (.json), autosave, export (PNG / SVG), keyboard shortcuts.
 
-Appendices: the RV32I memory map and `lds.h` functions; wire colour legend.
+Appendices: the RV32I memory map and `lds.h` functions; wire colour legend; the licences of the bundled third-party
+pieces.
 
 ## Screenshots
 
-All taken from the desktop (Electron) build at 1440 x 900 CSS pixels with device scale 2 (crisp in print), light
-theme unless noted, in both UI languages, with the component library hidden unless the picture is about it. File names (in `img/tr/` and `img/en/`):
+All taken from the desktop (Electron) build at 1440 x 900 CSS pixels with device scale 2, kept at that resolution (2880 px
+wide), light theme unless noted, in both UI languages, with the component library hidden unless the picture is about it. File names (in `img/tr/` and `img/en/`):
 
 | File | State |
 | --- | --- |
@@ -102,7 +107,9 @@ theme unless noted, in both UI languages, with the component library hidden unle
 | `gate-game.png`, `gate-inside.png` | `rv32i_gate_game` running Snake; the ALU of `rv32i_gate_template` opened |
 | `brick.png`, `vga.png`, `uart.png` | `rv32i_brick_6`, `vga_text_demo`, `terminal_uart_hello` |
 | `tilesprite.png`, `graphics3d.png`, `media.png`, `toolbox.png` | `tilesprite_seaside_demo`, `graphics3d_shapes_demo`, Media to memory, the open component library |
-| `skeleton.png`, `own-isa.png` | `rv32i_skeleton`, Own processor program window on `own_isa_cpu` |
+| `skeleton.png`, `own-isa.png` | `rv32i_skeleton`, Own processor program window on `own_isa_cpu` with the preemptive kernel built |
+| `lds16.png`, `lds16-detail.png`, `lds16-kernel.png` | `own_isa_cpu` whole and its right end (TTY, OUT, timer, machine registers); the preemptive kernel running on it |
+| `hdl-gates.png` | Expand to gates window on the Verilog part of `rv32i_hdl_serv` |
 | `preferences.png`, `shortcuts.png` | Preferences window, shortcuts guide |
 
 TikZ draws the language-free diagrams: the numbered window map overlay, the wire colour legend, the
