@@ -66,7 +66,8 @@ export function LessonCanvasMarks({ components }: { components: readonly Circuit
   const step = lesson.steps[session.stepIndex];
   if (!step) return null;
   const report = session.report?.stepId === step.id ? session.report : undefined;
-  const marks = lessonMarks(step, report, flashOn ? session.flash!.compIds : []);
+  // a quiet report (the step untouched yet) outlines no failure
+  const marks = lessonMarks(step, report && session.quiet && !report.passed ? { ...report, firstFailure: undefined } : report, flashOn ? session.flash!.compIds : []);
   if (!marks.length) return null;
   const byId = new Map(components.map((c) => [c.id, c]));
   return (

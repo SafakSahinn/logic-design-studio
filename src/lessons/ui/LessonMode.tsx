@@ -29,6 +29,11 @@ function shapeOf(components: readonly CircuitComponentInstance[], wires: readonl
   return JSON.stringify([components.map((c) => [c.id, c.type, c.label, c.x, c.y, c.rotation, c.inputs.length, c.outputs.length]), wires.map((w) => [w.id, w.fromPinId, w.toPinId])]);
 }
 
+/** What the student built, without where the parts sit: an edit of it ends a step's quiet start */
+function structureOf(components: readonly CircuitComponentInstance[], wires: readonly CircuitWire[]): string {
+  return JSON.stringify([components.map((c) => [c.id, c.type, c.label, c.inputs.length, c.outputs.length]), wires.map((w) => [w.fromPinId, w.toPinId])]);
+}
+
 /** Debounce of the check on edit */
 const EDIT_CHECK_MS = 300;
 
@@ -41,6 +46,8 @@ export function LessonMode({ host, dark, components, wires, activeSheetId, selec
   const hostRef = useRef(host);
   hostRef.current = host;
   const lastChecked = useRef<string | null>(null);
+  // the circuit as the shown step found it: until it changes (or Check is pressed) the step's failures stay hidden
+  const baseline = useRef<{ key: string; structure: string } | null>(null);
 
   // ?lesson=<id> (like ?preset=): opened once, after the simulator restored the saved session
   useEffect(() => {
@@ -83,7 +90,10 @@ export function LessonMode({ host, dark, components, wires, activeSheetId, selec
       const s = getLessonSession();
       const shape = shapeOf(components, wires);
       if (s.reportFull && s.report?.stepId === lesson.steps[s.stepIndex]?.id && lastChecked.current === shape) return;
-      checkStep(lesson, { components, wires, library }, false);
+      const key = `${lesson.id}|${s.stepIndex}`;
+      const structure = structureOf(components, wires);
+      if (baseline.current?.key !== key) baseline.current = { key, structure };
+      checkStep(lesson, { components, wires, library }, false, baseline.current.structure === structure);
       lastChecked.current = shape;
     }, EDIT_CHECK_MS);
     return () => clearTimeout(timer);

@@ -6,10 +6,10 @@ import { Check as CheckIcon, ChevronLeft, ChevronRight, CircleAlert, CircleCheck
 import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../types/circuit';
 import type { SignalValue } from '../../types/logic';
 import { applyRowToParts } from '../check/behaviour';
-import type { CheckResult, Counterexample, Finding } from '../check/report';
+import type { CheckResult, Counterexample, Finding, SeqTraceStep } from '../check/report';
 import { seriesOf } from '../registry';
 import { tl, ts } from '../text';
-import type { Lesson, Step } from '../types';
+import { stepRoles, type Lesson, type Step } from '../types';
 import { countHint, useLessonProgress } from '../progress/store';
 import type { LessonHost } from './host';
 import { checkStep, closeLesson, firstOpenStep, lessonTitle, nextLesson, orderedHints, restartLesson, showStep, startLesson } from './controller';
@@ -54,7 +54,9 @@ export function LessonPanel({ host, lesson, dark, components, wires, activeSheet
   const open = firstOpenStep(lesson);
   const onSheet = activeSheetId === session.sheetId;
   const report = session.report?.stepId === step.id ? session.report : undefined;
-  const failure = report?.firstFailure;
+  // the circuit as the step found it: no failure is shown until the student edits it or presses Check
+  const quiet = !!session.quiet && !!report && !report.passed;
+  const failure = quiet ? undefined : report?.firstFailure;
 
   const c = dark
     ? { panel: 'bg-slate-900 border-slate-700 text-slate-100', sub: 'text-slate-400', card: 'bg-slate-800/60 border-slate-700', btn: 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-600', line: 'border-slate-700' }
@@ -100,7 +102,7 @@ export function LessonPanel({ host, lesson, dark, components, wires, activeSheet
     );
   }
 
-  const roleRows = lesson.roles.map((r) => {
+  const roleRows = stepRoles(lesson, step).map((r) => {
     const b = report?.binding.bound.get(r.role);
     const decided = report?.decided[r.role];
     const inOpen = report?.binding.open.some((o) => o.roles.includes(r.role));
@@ -207,7 +209,7 @@ export function LessonPanel({ host, lesson, dark, components, wires, activeSheet
             {roleRows.map((r) => (
               <div key={r.role} data-lesson-role={r.role} className="flex items-center gap-1.5">
                 <span className="font-mono font-bold min-w-10 max-w-[50%] truncate shrink-0 pr-1" title={r.role}>{r.role}</span>
-                <span className={`flex-1 truncate ${r.found ? '' : dark ? 'text-amber-300' : 'text-amber-700'}`}>{report ? r.text : '…'}</span>
+                <span className={`flex-1 truncate ${r.found ? '' : quiet ? c.sub : dark ? 'text-amber-300' : 'text-amber-700'}`}>{report ? r.text : '…'}</span>
                 {r.ids.length > 0 && (
                   <button title={tl('ui.show')} onClick={() => flash(r.ids)} className={`p-0.5 rounded cursor-pointer ${dark ? 'hover:bg-slate-700' : 'hover:bg-slate-200'}`}>
                     <Eye className="w-3 h-3" />
@@ -298,8 +300,14 @@ export function LessonPanel({ host, lesson, dark, components, wires, activeSheet
           </div>
         )}
 
-        {/* results */}
-        {report && (
+        {/* results: a neutral line while the step is untouched */}
+        {quiet && (
+          <p data-lesson-not-yet className={`flex items-start gap-1.5 ${c.sub}`}>
+            <CircleDashed className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            {tl('ui.notYet')}
+          </p>
+        )}
+        {report && !quiet && (
           <div data-lesson-results className="space-y-1">
             {report.results.map((r, i) => (
               <ResultLine key={i} r={r} first={r === failure} dark={dark} text={findingText} onApply={onSheet ? (row) => host.setParts(applyRowToParts(components, row)) : undefined} />
@@ -362,10 +370,11 @@ function ResultLine({ r, first, dark, text, onApply }: { r: CheckResult; first: 
       <div className="flex items-start gap-1.5">
         {icon}
         <span className="font-semibold">{name}</span>
-        {r.rows !== undefined && r.status === 'pass' && <span className="text-slate-400">· {tl('ui.rows', { rows: r.rows })}</span>}
+        {r.rows !== undefined && r.status === 'pass' && <span className="text-slate-400">· {tl(r.check.kind === 'sequence' ? 'ui.seqSteps' : 'ui.rows', { rows: r.rows })}</span>}
       </div>
       {first && f && <p className="leading-relaxed">{text(f)}</p>}
-      {first && f?.row && <RowTable row={f.row} dark={dark} onApply={onApply} />}
+      {first && f?.row?.trace && <TraceTable trace={f.row.trace} dark={dark} />}
+      {first && f?.row && !f.row.trace && <RowTable row={f.row} dark={dark} onApply={onApply} />}
       {first && [...new Set(r.findings.slice(1).map(text))].filter((t) => !f || t !== text(f)).map((t) => <p key={t}>{t}</p>)}
     </div>
   );
@@ -414,3 +423,65 @@ function RowTable({ row, dark, onApply }: { row: Counterexample; dark: boolean; 
   );
 }
 
+
+/** A value in a sequence trace: a bit, a short bus in binary, a wide one in hex */
+const seqValue = (v: bigint | undefined, w: number) => (v === undefined ? '-' : w === 1 ? String(v) : w <= 8 ? bin(v, w) : hex(v, w));
+
+/**
+ * A sequence counterexample: the steps up to the wrong one, a row each (the inputs, the clock, then per output the
+ * expected value and, when it differs, what was read)
+ */
+function TraceTable({ trace, dark }: { trace: SeqTraceStep[]; dark: boolean }) {
+  const cell = `px-1 py-0.5 border ${dark ? 'border-slate-700' : 'border-slate-200'}`;
+  const head = trace[trace.length - 1];
+  const clockText = (t: SeqTraceStep) => (t.tick ? '↑' : t.clock === undefined ? '' : String(t.clock));
+  const hasClock = trace.some((t) => t.tick || t.clock !== undefined);
+  return (
+    <div className="overflow-x-auto">
+      <table data-lesson-trace className="border-collapse font-mono text-[11px]">
+        <thead>
+          <tr className={dark ? 'text-slate-400' : 'text-slate-500'}>
+            <th className={`${cell} text-left font-semibold`}>{tl('ui.traceStep')}</th>
+            {head.inputs.map((i) => (
+              <th key={`i${i.role}`} className={`${cell} text-left font-semibold`}>
+                {i.role}
+              </th>
+            ))}
+            {hasClock && (
+              <th className={`${cell} text-left font-semibold`} title={tl('ui.traceTick')}>
+                {tl('ui.traceClock')}
+              </th>
+            )}
+            {head.outputs.map((o) => (
+              <th key={`o${o.role}`} className={`${cell} text-left font-semibold`}>
+                {o.role}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {trace.map((t) => (
+            <tr key={t.step} data-lesson-trace-step={t.step} className={t === head ? 'font-bold' : ''}>
+              <td className={cell}>{t.step}</td>
+              {t.inputs.map((i) => (
+                <td key={`i${i.role}`} className={cell}>
+                  {seqValue(i.value, i.width)}
+                </td>
+              ))}
+              {hasClock && (
+                <td className={cell} title={t.tick ? tl('ui.traceTick') : undefined}>
+                  {clockText(t)}
+                </td>
+              )}
+              {t.outputs.map((o) => (
+                <td key={`o${o.role}`} className={`${cell} ${o.ok ? '' : dark ? 'text-rose-300' : 'text-rose-700'}`} title={o.ok ? undefined : `${tl('ui.rowExpected')} / ${tl('ui.rowGot')}`}>
+                  {o.value === undefined ? <span className="text-slate-400">{bitsText(o.actual, o.width)}</span> : o.ok ? seqValue(o.value, o.width) : `${seqValue(o.value, o.width)} / ${bitsText(o.actual, o.width)}`}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

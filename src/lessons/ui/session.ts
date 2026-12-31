@@ -18,6 +18,11 @@ export interface LessonSession {
   report?: StepReport;
   /** The report came from a full check (behavioural checks ran) */
   reportFull?: boolean;
+  /**
+   * The report is of the circuit as the step found it (the lesson just opened or the step just shown), not yet
+   * checked by the student: the panel shows a neutral "not done yet" instead of its failures
+   */
+  quiet?: boolean;
   /** Hints shown for the step shown */
   hintsShown: number;
   collapsed: boolean;

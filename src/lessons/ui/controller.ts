@@ -69,14 +69,15 @@ export function nextLesson(lesson: Lesson): Lesson | undefined {
 
 /**
  * Runs the shown step's checks on the workspace (all of them with `full`, else the structural ones and an auto
- * step's behaviour) and records a pass
+ * step's behaviour) and records a pass. `quiet`: a check on edit of the circuit as the step found it (its failures
+ * are not shown yet); a full check is never quiet.
  */
-export function checkStep(lesson: Lesson, ws: LessonWorkspace, full: boolean): void {
+export function checkStep(lesson: Lesson, ws: LessonWorkspace, full: boolean, quiet = false): void {
   const session = getLessonSession();
   const step = lesson.steps[session.stepIndex];
   if (!step) return;
   const report = runStep(lesson, step, ws, { behaviour: full, overrides: lessonProgress(lesson.id)?.bindings });
-  updateLessonSession({ report, reportFull: full || report.results.every((r) => r.status !== 'pending') });
+  updateLessonSession({ report, reportFull: full || report.results.every((r) => r.status !== 'pending'), quiet: !full && quiet });
   if (report.passed) {
     const i = session.stepIndex;
     const last = lesson.steps.every((s, k) => k === i || !!lessonProgress(lesson.id)?.steps[s.id]?.passedAt);
