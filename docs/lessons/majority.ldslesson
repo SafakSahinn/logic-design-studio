@@ -1,0 +1,84 @@
+{
+  "format": "ldslesson",
+  "v": 1,
+  "lesson": {
+    "id": "sample.majority",
+    "version": 1,
+    "titleKey": "title",
+    "summaryKey": "summary",
+    "minutes": 15,
+    "book": [{ "section": "3.5.2", "titleKey": "book.voting" }],
+    "starter": { "kind": "empty" },
+    "roles": [
+      { "role": "A", "dir": "in", "width": 1, "group": "ABC" },
+      { "role": "B", "dir": "in", "width": 1, "group": "ABC" },
+      { "role": "C", "dir": "in", "width": 1, "group": "ABC" },
+      { "role": "Y", "dir": "out", "width": 1, "aliases": ["OUT", "VOTE"] }
+    ],
+    "palette": {
+      "suggest": ["switch", "led", "and", "or"],
+      "forbid": [{ "part": "anyIc", "reasonKey": "forbid.flat" }]
+    },
+    "steps": [
+      {
+        "id": "signals",
+        "textKey": "signals.text",
+        "hints": [{ "key": "signals.hint1", "level": 1 }],
+        "highlight": [{ "kind": "toolbox", "part": "switch" }],
+        "checks": [{ "kind": "roles", "roles": ["A", "B", "C", "Y"] }]
+      },
+      {
+        "id": "vote",
+        "textKey": "vote.text",
+        "learnedKey": "vote.learned",
+        "hints": [
+          { "key": "vote.hint1", "level": 1, "when": "wrongOutput" },
+          { "key": "vote.hint2", "level": 2 },
+          { "key": "vote.hint3", "level": 3 }
+        ],
+        "highlight": [{ "kind": "toolbox", "part": "and" }, { "kind": "role", "role": "Y" }],
+        "checks": [
+          { "kind": "forbid" },
+          { "kind": "noFloatingInputs", "scope": "roles" },
+          { "kind": "vectors", "text": "A B C Y\n0 0 0 0\n0 0 1 0\n0 1 0 0\n0 1 1 1\n1 0 0 0\n1 0 1 1\n1 1 0 1\n1 1 1 1" }
+        ]
+      }
+    ]
+  },
+  "texts": {
+    "en": {
+      "title": "Majority of three",
+      "summary": "Three people vote yes or no; the light comes on when at least two say yes.",
+      "book": { "voting": "Example: a three-person voting system" },
+      "forbid": { "flat": "Build the majority from gates on the canvas, without ICs." },
+      "signals": {
+        "text": "Place three [part:switch] switches labelled **A**, **B** and **C** (the voters) and an [part:led] LED labelled **Y** (the result).",
+        "hint1": "Select a part and type its label in the attributes panel."
+      },
+      "vote": {
+        "text": "Y is 1 when at least two of A, B and C are 1. Build it with [part:and] and [part:or] gates, then press Check.",
+        "hint1": "Apply the row the check shows: which pair of voters said yes?",
+        "hint2": "Each pair of voters gives one AND gate: AB, AC and BC.",
+        "hint3": "Y = AB + AC + BC: three AND gates into one three-input OR.",
+        "learned": "The majority function is AB + AC + BC: one product term per pair."
+      }
+    },
+    "tr": {
+      "title": "Üçün çoğunluğu",
+      "summary": "Üç kişi evet ya da hayır oyu verir; en az ikisi evet derse ışık yanar.",
+      "book": { "voting": "Örnek: Üç Kişilik Oylama Sistemi" },
+      "forbid": { "flat": "Çoğunluk devresini tuvalde kapılarla, entegre kullanmadan kur." },
+      "signals": {
+        "text": "Etiketleri **A**, **B** ve **C** olan üç [part:switch] anahtar (oy verenler) ve etiketi **Y** olan bir [part:led] LED (sonuç) yerleştir.",
+        "hint1": "Parçayı seç, etiketini özellikler panelinden yaz."
+      },
+      "vote": {
+        "text": "A, B ve C'den en az ikisi 1 iken Y 1 olur. Bunu [part:and] ve [part:or] kapılarıyla kur, sonra Kontrol'e bas.",
+        "hint1": "Kontrolün gösterdiği satırı uygula: hangi iki kişi evet dedi?",
+        "hint2": "Her oy veren çifti bir AND kapısı verir: AB, AC ve BC.",
+        "hint3": "Y = AB + AC + BC: üç AND kapısı, üç girişli bir OR'a.",
+        "learned": "Çoğunluk fonksiyonu AB + AC + BC'dir: her çift için bir çarpım terimi."
+      }
+    }
+  }
+}

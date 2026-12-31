@@ -7,6 +7,7 @@
 // - an imported lesson joins the registry as the "Imported" series, its texts read in both languages, it is kept in
 //   localStorage, its own failing solution refuses the file, a built-in id is refused, removal takes it away;
 // - progress files: export / parse round trip, the teacher's table and its CSV, merging, damaged files refused.
+import { readFileSync } from 'node:fs';
 import i18n, { setLanguage } from '../../src/i18n';
 import { allSeries, getLesson, prepareStarter, runStep, type Lesson } from '../../src/lessons';
 import { LESSONS_NAMESPACE } from '../../src/lessons/ns';
@@ -164,6 +165,16 @@ function badFiles(ok: Ok, file: LessonFile): void {
   }
 }
 
+/** The sample lesson the user guide shows (docs/lessons/majority.ldslesson) */
+function sampleLesson(ok: Ok): void {
+  console.log('sample lesson file');
+  const r = parseLessonFile(readFileSync('docs/lessons/majority.ldslesson', 'utf8'));
+  ok(r.ok && r.warnings.length === 0, `docs/lessons/majority.ldslesson: ${r.ok ? r.warnings.map((w) => w.key).join(', ') : r.errors.map((e) => `${e.key} ${JSON.stringify(e.params)}`).join('; ')}`);
+  if (!r.ok) return;
+  const st = prepareStarter(r.lesson, { library: [] });
+  ok(!runStep(r.lesson, r.lesson.steps[0], { components: st.components, wires: st.wires, library: [] }, { behaviour: true }).passed, 'the sample lesson: the empty starter passes step 1');
+}
+
 function imported(ok: Ok, file: LessonFile): void {
   console.log('imported lessons');
   ok(!importedSeries(), 'no imported series before an import');
@@ -254,6 +265,7 @@ export function phase6(ok: Ok): void {
   const file = authorFile(ok);
   parsedLesson(ok, file);
   badFiles(ok, file);
+  sampleLesson(ok);
   imported(ok, file);
   progressFiles(ok);
 }
