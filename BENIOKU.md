@@ -46,6 +46,11 @@ sistemlerine, oradan da gerçek bir FPGA kartına uzanan bir sayısal mantık ta
 Aşağıdakilerin hepsi düzenleyicinin içinde, açıp yapıldığı parçalara kadar inebileceğin bir devre olarak çalışır.
 Görüntüler masaüstü uygulamasından alındı (`npm run showcase:shots`, açık tema, Türkçe arayüz).
 
+<p align="center">
+  <img src="docs/img/tr/showcase-logo.gif" alt="Piksel saati, 16 bitlik adres sayacı ve 64K x 12 ROM ile 320 x 80 RGB video ekranına Logic Design Studio logosunu çizen devre" width="900">
+  <br><sub><b>Logoyu gerçek bir devre çiziyor.</b> Piksel saati 16 bitlik adres sayacını ilerletiyor, 64K × 12 ROM resmi tutuyor, 320 × 80 RGB video ekranı onu piksel piksel boyuyor. Reset'ten başlayarak, piksel saati 10 kHz'deyken gerçek hızında kaydedildi (devrenin kendi 100 kHz'i 64K adresin hepsini bir saniyeden kısa sürede tarıyor).</sub>
+</p>
+
 <table>
   <tr>
     <td width="50%" valign="top"><img src="docs/img/tr/showcase-color-blocks.gif" alt="RV32I Oyun Konsolu'nun karo ve sprite yongasında çalışan renkli düşen bloklar oyunu Color Blocks"><br><sub><b>Color Blocks.</b> Tek çevrimli RV32I işlemcide çalışan bir C programı, konsolun genişleme yolundaki karo ve sprite grafik yongasını sürüyor: 7 renkli parça, NEXT, puan ve seviyeler. Bir kare 105 saat çevrimi; konsolun 4,2 kHz'inde saniyede 40 kare.</sub></td>
@@ -61,7 +66,11 @@ Görüntüler masaüstü uygulamasından alındı (`npm run showcase:shots`, aç
   </tr>
   <tr>
     <td valign="top"><img src="docs/img/tr/showcase-ball.gif" alt="Tüm Çipler örneği: karo ve sprite yongasında damalı bir zeminde seken top sprite'ı"><br><sub><b>Seken top.</b> <i>Tüm Çipler</i> örneği: tek bir C programı konsolun genişleme yolundaki üç yongayı birden sürüyor. Karo ve sprite yongası 8 × 8'lik top sprite'ını damalı bir karo zemin üstünde her karede bir adım ilerletip 256 × 240'lık resmin kenarlarından sektiriyor; aynı program bu sırada yonganın karelerini VGA metin ekranında sayıyor ve UART'ın Terminal'ine selam yazıyor.</sub></td>
-    <td></td>
+    <td valign="top"><img src="docs/img/tr/showcase-seaside.gif" alt="Karo ve hareketli nesne grafik işlemcisinin Deniz Kıyısı örneği: bulutlar, adalar, güneş, martılar, zıplayan bir balık ve yelkenli bir tekneyle kayan bir deniz kıyısı"><br><sub><b>İşlemcisiz deniz kıyısı.</b> Karo ve hareketli nesne grafik işlemcisinin görüntü belleğinde paletler, karolar, harita ve nesneler hazır; 4 bitlik bir adım sayacı ile çipin VBLANK'ıyla sayan 8 bitlik bir kare sayacı 4096 sözcüklük bir ROM'u adresliyor, ROM her kareye 16 yol yazması veriyor: kaydırma, iki martı, zıplayan balık ve tekne. Güneş arka planın arkasında, bu yüzden bulutlar önünden geçiyor; balığı da su gizliyor. 1000 Hz'de saniyede yaklaşık 30 kare.</sub></td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/img/tr/showcase-mandelbrot.gif" alt="SoC veriyolunda bellek ve hesapladığı Mandelbrot kümesini çizen VGA ekranıyla RV32IM işlemci"><br><sub><b>RV32IM SoC.</b> İşlemcinin kendi assembler'ıyla derlenip yüklenen bir assembly programı Mandelbrot kümesini sabit noktalı aritmetikle (Q4.12, en çok 20 yineleme) hesaplayıp 320 × 240'lık VGA çerçeve tamponuna yazıyor; solda yazmaç dosyası ve yürütme izi. Resim 100 kHz saatte yaklaşık 2-3 dakika sürüyor: burada 20 kat hızlı oynatılıyor.</sub></td>
+    <td valign="top"><img src="docs/img/tr/showcase-snake-gates.gif" alt="İşlemcisi mantık kapıları ve D flip-flop'lardan kurulmuş RV32I Oyun Konsolu'nda Snake"><br><sub><b>Kapılardan bir işlemcide Snake.</b> <i>Kapı Düzeyinde RV32I Oyun Konsolu</i>: işlemcinin sekiz birim yongasının hepsi 1 bitlik kapılar ve D flip-flop'lar, derlenmiş kapı adası çalıştırıyor. Burada saati 1 kHz'de, saniyede dört adım, ok düğmeleriyle bir betik yönlendiriyor; ada bu konsolu yaklaşık 25 kHz'de çalıştırıyor (<a href="#kapılara-kadar-işlemci-ve-bir-2b-gpu">hız tablosu</a>).</sub></td>
   </tr>
 </table>
 
@@ -88,16 +97,6 @@ Görüntüler masaüstü uygulamasından alındı (`npm run showcase:shots`, aç
 <p align="center">
   <img src="docs/img/tr/showcase-serv-gates.png" alt="Verilog ile yazılmış RV32I çekirdeği SERV, TTY'ye Fibonacci sayıları yazan kapı IC'lerinden bir devre olarak" width="900">
   <br><sub><b>Verilog'dan kapılara (6.0).</b> Bit seri RV32I çekirdeği SERV, Verilog kaynağından okunup 48 IC'ye (647 kapı, 185 D flip-flop, yazmaç dosyası bir kütüphane RAM'inde) çevrildi ve konsolun tanıtım programını 5 kHz'de çalıştırıyor. Her IC kapılarına kadar açılır.</sub>
-</p>
-
-<p align="center">
-  <img src="docs/img/screenshot-logo.png" alt="Piksel saati, 16 bitlik adres sayacı ve 64K x 12 ROM ile 320 x 80 RGB video ekranına Logic Design Studio logosunu çizen devre" width="900">
-  <br><sub>Logoyu gerçek bir devre çiziyor: piksel saati 16 bitlik adres sayacını ilerletiyor, 64K × 12 ROM resmi tutuyor, 320 × 80 RGB video ekranı onu piksel piksel boyuyor.</sub>
-</p>
-
-<p align="center">
-  <img src="docs/img/screenshot-soc.png" alt="SoC veriyolunda bellek ve hesapladığı Mandelbrot kümesini gösteren VGA ekranıyla RV32IM işlemci" width="900">
-  <br><sub>RV32IM SoC: bir assembly programı Mandelbrot kümesini sabit noktalı aritmetikle hesaplayıp VGA çerçeve tamponuna yazıyor; solda yazmaç dosyası ve yürütme izi.</sub>
 </p>
 
 ---
@@ -325,17 +324,17 @@ geçişte yazmaçları, PC'yi ve kesme iznini denetler. Proje devreyle birlikte 
 ## Diğer ekran görüntüleri
 
 <p align="center">
-  <img src="docs/img/screenshot-ttl-clock.png" alt="74192 sayıcılar, 7447 kod çözücüler, bir 7408 ve altı yedi parçalı göstergeden kurulmuş dijital saat" width="900">
-  <br><sub>Gerçek 7400 serisi çiplerden 24 saatlik dijital saat: altı 74192 BCD sayıcı, altı 7447 kod çözücü ve 6 ile 24 sıfırlamaları için bir 7408.</sub>
+  <img src="docs/img/tr/showcase-ttl-clock.gif" alt="74192 sayıcılar, 7447 kod çözücüler, bir 7408 ve altı yedi parçalı göstergeden kurulmuş, saniyeleri sayan dijital saat" width="900">
+  <br><sub>Gerçek 7400 serisi çiplerden 24 saatlik dijital saat: altı 74192 BCD sayıcı, altı 7447 kod çözücü ve 6 ile 24 sıfırlamaları için bir 7408, 1 Hz'de ilerliyor (kayıttan önce birkaç saniye 1 kHz'de çalıştırıldı).</sub>
 </p>
 
 <p align="center">
-  <img src="docs/img/screenshot-fsm.png" alt="Üç fazlı trafik ışığı ve çözülmüş flip-flop denklemleriyle sonlu durum makinesi tasarımcısı" width="900">
+  <img src="docs/img/tr/showcase-fsm.png" alt="Üç fazlı trafik ışığı ve çözülmüş flip-flop denklemleriyle sonlu durum makinesi tasarımcısı" width="900">
   <br><sub>FSM tasarımcısı: durum tablosu olarak bir trafik ışığı; D flip-flop ve çıkış denklemleri çözülüyor, devre tuvale çiziliyor.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/img/screenshot-fpga.png" alt="TTL dijital saatin DE10-Lite kartının altı yedi parçalı göstergesine eşlendiği FPGA kart eşleme penceresi" width="900">
+  <img src="docs/img/tr/showcase-fpga.png" alt="TTL dijital saatin DE10-Lite kartının altı yedi parçalı göstergesine eşlendiği FPGA kart eşleme penceresi" width="900">
   <br><sub>FPGA akışı: TTL saat Verilog'a çevriliyor, altı göstergesi Terasic DE10-Lite kartının HEX0–HEX5 göstergelerine eşleniyor.</sub>
 </p>
 

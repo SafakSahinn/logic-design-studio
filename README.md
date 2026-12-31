@@ -46,6 +46,11 @@ from the editor's own parts, and on to a real FPGA board.
 Everything below runs inside the editor as a circuit you can open, down to the parts it is made of. The pictures
 come from the desktop app (`npm run showcase:shots`, light theme).
 
+<p align="center">
+  <img src="docs/img/en/showcase-logo.gif" alt="A pixel clock, a 16-bit address counter and a 64K x 12 ROM drawing the Logic Design Studio logo on a 320 x 80 RGB video screen" width="900">
+  <br><sub><b>A real circuit draws the logo.</b> A pixel clock steps a 16-bit address counter, a 64K × 12 ROM holds the picture and a 320 × 80 RGB video screen paints it pixel by pixel. Recorded in real time from a Reset with the pixel clock at 10 kHz (the circuit's own 100 kHz sweeps all 64K addresses in under a second).</sub>
+</p>
+
 <table>
   <tr>
     <td width="50%" valign="top"><img src="docs/img/en/showcase-color-blocks.gif" alt="Color Blocks, a colour falling-blocks game, running on the tile and sprite chip of the RV32I Game Console"><br><sub><b>Color Blocks.</b> A C program on the single-cycle RV32I processor drives the tile and sprite graphics chip on the console's expansion bus: 7 coloured pieces, NEXT, score and levels. A frame is 105 clock cycles, 40 frames a second at the console's 4.2 kHz.</sub></td>
@@ -61,7 +66,11 @@ come from the desktop app (`npm run showcase:shots`, light theme).
   </tr>
   <tr>
     <td valign="top"><img src="docs/img/en/showcase-ball.gif" alt="The All Chips sample: a ball sprite bouncing over a checked floor on the tile and sprite chip"><br><sub><b>Bouncing ball.</b> The <i>All Chips</i> sample: one C program drives the three chips on the console's expansion bus at once. The tile and sprite chip moves an 8 × 8 ball sprite one step a frame over a checked floor of tiles and bounces it off the edges of the 256 × 240 picture, while the same program counts the chip's frames on the VGA text screen and greets on the UART's Terminal.</sub></td>
-    <td></td>
+    <td valign="top"><img src="docs/img/en/showcase-seaside.gif" alt="The Seaside example of the tile and sprite graphics processor: a scrolling seaside with clouds, islands, the sun, seagulls, a jumping fish and a sailing boat"><br><sub><b>Seaside, without a processor.</b> The tile and sprite graphics processor's video memory comes loaded with the palettes, tiles, map and sprites; a 4-bit step counter and an 8-bit frame counter (counting on the chip's VBLANK) address a 4096-word ROM that gives each frame 16 bus writes: the scroll, the two seagulls, the jumping fish and the boat. The sun is behind the background, so the clouds pass in front of it, and the fish is hidden by the water. About 30 frames a second at 1000 Hz.</sub></td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/img/en/showcase-mandelbrot.gif" alt="RV32IM processor on a SoC bus with memory and a VGA screen drawing the Mandelbrot set it computes"><br><sub><b>RV32IM SoC.</b> An assembly program, assembled and loaded by the processor's own assembler, computes the Mandelbrot set in fixed-point arithmetic (Q4.12, at most 20 iterations) and writes it to the 320 × 240 VGA frame buffer; register file and execution trace on the left. The picture takes about 2 to 3 minutes at the 100 kHz clock: played here at 20× speed.</sub></td>
+    <td valign="top"><img src="docs/img/en/showcase-snake-gates.gif" alt="Snake on the RV32I Game Console whose processor is built from logic gates and D flip-flops"><br><sub><b>Snake on a processor of gates.</b> The <i>RV32I Game Console at Gate Level</i>: all eight unit chips of the processor are 1-bit gates and D flip-flops, run by the compiled gate island. Here its clock is at 1 kHz, four steps a second, and a script steers with the arrow buttons; the island runs this console at about 25 kHz (<a href="#the-processor-down-to-gates-and-a-2d-gpu">speed table</a>).</sub></td>
   </tr>
 </table>
 
@@ -88,16 +97,6 @@ come from the desktop app (`npm run showcase:shots`, light theme).
 <p align="center">
   <img src="docs/img/en/showcase-serv-gates.png" alt="SERV, an RV32I core written in Verilog, as a circuit of gate ICs printing Fibonacci numbers on the TTY" width="900">
   <br><sub><b>Verilog to gates (6.0).</b> SERV, the bit-serial RV32I core, read from its Verilog and turned into 48 ICs (647 gates, 185 D flip-flops, its register file in a library RAM), runs the console's demo at 5 kHz. Every IC opens down to its gates.</sub>
-</p>
-
-<p align="center">
-  <img src="docs/img/screenshot-logo.png" alt="A pixel clock, a 16-bit address counter and a 64K x 12 ROM drawing the Logic Design Studio logo on a 320 x 80 RGB video screen" width="900">
-  <br><sub>A real circuit draws the logo: a pixel clock steps a 16-bit address counter, a 64K × 12 ROM holds the picture and a 320 × 80 RGB video screen paints it pixel by pixel.</sub>
-</p>
-
-<p align="center">
-  <img src="docs/img/screenshot-soc.png" alt="RV32IM processor on a SoC bus with memory and a VGA screen showing the Mandelbrot set it computed" width="900">
-  <br><sub>RV32IM SoC: an assembly program computes the Mandelbrot set in fixed-point arithmetic and writes it to the VGA frame buffer; register file and execution trace on the left.</sub>
 </p>
 
 ---
@@ -315,17 +314,17 @@ kernel tests check registers, PC and the interrupt enable at every switch. The p
 ## More screenshots
 
 <p align="center">
-  <img src="docs/img/screenshot-ttl-clock.png" alt="Digital clock built from 74192 counters, 7447 decoders, a 7408 and six seven-segment displays" width="900">
-  <br><sub>A 24-hour digital clock from real 7400-series chips: six 74192 BCD counters, six 7447 decoders and a 7408 for the 6 and 24 resets.</sub>
+  <img src="docs/img/en/showcase-ttl-clock.gif" alt="Digital clock built from 74192 counters, 7447 decoders, a 7408 and six seven-segment displays, counting the seconds" width="900">
+  <br><sub>A 24-hour digital clock from real 7400-series chips: six 74192 BCD counters, six 7447 decoders and a 7408 for the 6 and 24 resets, ticking at 1 Hz (run at 1 kHz for a few seconds before the recording).</sub>
 </p>
 
 <p align="center">
-  <img src="docs/img/screenshot-fsm.png" alt="Finite state machine designer with a three-phase traffic light and its solved flip-flop equations" width="900">
+  <img src="docs/img/en/showcase-fsm.png" alt="Finite state machine designer with a three-phase traffic light and its solved flip-flop equations" width="900">
   <br><sub>FSM designer: a traffic light as a state table; the D flip-flop and output equations are solved and the circuit is drawn on the canvas.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/img/screenshot-fpga.png" alt="FPGA board map with the TTL digital clock mapped on the six seven-segment displays of a DE10-Lite" width="900">
+  <img src="docs/img/en/showcase-fpga.png" alt="FPGA board map with the TTL digital clock mapped on the six seven-segment displays of a DE10-Lite" width="900">
   <br><sub>FPGA flow: the TTL clock goes to Verilog and its six displays are mapped on the HEX0–HEX5 displays of a Terasic DE10-Lite.</sub>
 </p>
 
