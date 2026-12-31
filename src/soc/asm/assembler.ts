@@ -649,6 +649,12 @@ export function assemble(source: string, isa: IsaAssembler): AsmResult {
         operands.push({ kind: 'imm', value: named });
         continue;
       }
+      const notName = op.length === 1 && op[0].kind === 'ident' && !symbols.has(op[0].text) ? isa.namedOperandError?.(opcode, op[0].text, index) : undefined;
+      if (notName) {
+        diag.add(st, op[0], notName.key, notName.args, notName.ns);
+        bad = true;
+        break;
+      }
       const n = op.length;
       if (n >= 3 && op[n - 3].text === openBracket && isRegister(op[n - 2]) && op[n - 1].text === closeBracket) {
         const offsetTokens = op.slice(0, n - 3);

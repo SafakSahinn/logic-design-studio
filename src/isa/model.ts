@@ -6,8 +6,13 @@
 // - formats: bit layouts from the most significant bit down, e.g. "imm[12] imm[10:5] rs2:5 rs1:5 funct3:3 imm[4:1]
 //   imm[11] opcode:7" (the RISC-V manual's notation; "name:w" is name[w-1:0]). Bits of a field that no segment
 //   holds must be 0 (the B/J offsets are even).
-// - operands: the kind of each field when it is an operand (reg, simm, uimm, hex, pcrel, set:letters), file-wide,
-//   per format or per instruction.
+// - operands: the kind of each field when it is an operand (reg, simm, uimm, hex, pcrel, set:letters, name:set),
+//   file-wide, per format or per instruction.
+// - names: named operand sets beside the registers, e.g. machine or control registers: { "creg": { "count": 8,
+//   "numberedPrefix": "c", "names": ["epc", "status"], "aliases": { "ie": 1 } } } (the same shape as "registers").
+//   A "name:creg" operand is a value field written as one of the set's names (c0..c7, epc, status, ie, any case) or
+//   as a constant number below "count"; the disassembler shows the display name ("names", else prefix + number). A
+//   bare identifier there must be a name or a symbol; anything else is an error that lists the names.
 // - instructions: name, format, fixed field values, syntax (one or more forms, e.g. "rd, imm(rs1)"), and fields the
 //   decoder ignores. A field that is neither fixed, an operand nor ignored is reserved: any value decodes, but the
 //   disassembler shows the word as ".word" because no assembly line gives it back.
@@ -36,6 +41,8 @@ export interface IsaFile {
     /** Extra names, e.g. { "fp": 8 } */
     aliases?: Record<string, number>;
   };
+  /** Named operand sets beside the registers (see the header), used by "name:<set>" operands */
+  names?: Record<string, IsaFileNameSet>;
   operands?: Record<string, string>;
   formats: Record<string, { layout: string; operands?: Record<string, string> }>;
   /** Relocation functions usable as %name(x) in assembly and in expansions, as expressions of x */
@@ -44,6 +51,17 @@ export interface IsaFile {
   pseudo?: IsaFilePseudo[];
   /** Disassembly style: the mnemonic is padded to this width before the operands (objdump: 7) */
   mnemonicPad?: number;
+}
+
+/** A set of names, as "registers": numbers 0..count-1 written by name */
+export interface IsaFileNameSet {
+  count: number;
+  /** Display name of each number, in number order (missing ones: prefix + number, or the number) */
+  names?: string[];
+  /** Numbered names "<prefix>0".."<prefix>n-1" the assembler also accepts, e.g. "c" */
+  numberedPrefix?: string;
+  /** Extra names, e.g. { "ie": 1 } */
+  aliases?: Record<string, number>;
 }
 
 export interface IsaFileInstruction {
@@ -81,7 +99,21 @@ export type OperandType =
   /** bit set written with letters, most significant first ("iorw"), or a number */
   | { kind: 'set'; letters: string }
   /** any 32-bit value, signed or unsigned (pseudo operands only); used as int32 */
-  | { kind: 'imm32' };
+  | { kind: 'imm32' }
+  /** a number of a named set (file "names"), written and shown by name */
+  | { kind: 'name'; set: NameSet };
+
+/** A compiled named operand set */
+export interface NameSet {
+  name: string;
+  count: number;
+  /** Display names by number */
+  display: string[];
+  /** Every accepted name (lower case) to its number */
+  index: Map<string, number>;
+  /** The accepted names for messages, e.g. "c0 - c7, epc, status" */
+  summary: string;
+}
 
 export interface Segment {
   field: string;
@@ -173,6 +205,8 @@ export interface IsaModel {
   registerNames: string[];
   /** Every accepted name (lower case) to its number */
   registerIndex: Map<string, number>;
+  /** Named operand sets by name */
+  nameSets: Map<string, NameSet>;
   functions: Map<string, Expr>;
   /** In file order: the decoder takes the first match */
   instructions: InstructionModel[];
@@ -191,11 +225,39 @@ export class IsaFileError extends Error {
 
 const mask = (bits: number) => (bits >= 32 ? 0xffffffff : (1 << bits) - 1) >>> 0;
 
-function parseType(text: string, where: string): OperandType {
+function parseType(text: string, where: string, sets: Map<string, NameSet>): OperandType {
   if (text === 'reg' || text === 'simm' || text === 'uimm' || text === 'hex' || text === 'pcrel' || text === 'imm32') return { kind: text };
   const m = /^set:([a-z]+)$/.exec(text);
   if (m) return { kind: 'set', letters: m[1] };
+  const n = /^name:([A-Za-z_][A-Za-z0-9_]*)$/.exec(text);
+  if (n) {
+    const set = sets.get(n[1]);
+    if (!set) throw new IsaFileError(where, `no name set "${n[1]}" (give it in "names")`);
+    return { kind: 'name', set };
+  }
   throw new IsaFileError(where, `unknown operand type "${text}"`);
+}
+
+/**
+ * Names of numbers 0..count-1 ("registers" or one of "names"): display names by number and every accepted name
+ * (lower case) to its number; `fallback` is the display prefix when neither names nor numberedPrefix give one.
+ */
+function nameTable(where: string, spec: { count: number; names?: string[]; numberedPrefix?: string; aliases?: Record<string, number> }, fallback: string) {
+  const prefix = spec.numberedPrefix ?? '';
+  const display = Array.from({ length: spec.count }, (_, i) => spec.names?.[i] ?? `${prefix || fallback}${i}`);
+  const index = new Map<string, number>();
+  const add = (name: string, n: number) => {
+    const k = name.toLowerCase();
+    if (index.has(k) && index.get(k) !== n) throw new IsaFileError(where, `"${name}" names two ${where === 'registers' ? 'registers' : 'numbers'}`);
+    index.set(k, n);
+  };
+  if (prefix) for (let i = 0; i < spec.count; i++) add(`${prefix}${i}`, i);
+  display.forEach((n, i) => add(n, i));
+  for (const [n, i] of Object.entries(spec.aliases ?? {})) {
+    if (!Number.isInteger(i) || i < 0 || i >= spec.count) throw new IsaFileError(`${where}.aliases.${n}`, where === 'registers' ? 'no such register' : `must be 0..${spec.count - 1}`);
+    add(n, i);
+  }
+  return { display, index, prefix };
 }
 
 function parseLayout(name: string, layout: string, wordBits: number): FormatModel {
@@ -310,21 +372,25 @@ export function compileIsa(file: IsaFile): IsaModel {
   // registers
   const r = file.registers;
   if (!r || !Number.isInteger(r.count) || r.count < 1 || r.count > 1024) throw new IsaFileError('registers.count', 'must be 1..1024');
-  const prefix = r.numberedPrefix ?? '';
-  const registerNames = Array.from({ length: r.count }, (_, i) => r.names?.[i] ?? `${prefix || 'r'}${i}`);
-  const registerIndex = new Map<string, number>();
-  const addReg = (name: string, n: number) => {
-    const k = name.toLowerCase();
-    if (registerIndex.has(k) && registerIndex.get(k) !== n) throw new IsaFileError('registers', `"${name}" names two registers`);
-    registerIndex.set(k, n);
-  };
-  if (prefix) for (let i = 0; i < r.count; i++) addReg(`${prefix}${i}`, i);
-  registerNames.forEach((n, i) => addReg(n, i));
-  for (const [n, i] of Object.entries(r.aliases ?? {})) {
-    if (!Number.isInteger(i) || i < 0 || i >= r.count) throw new IsaFileError(`registers.aliases.${n}`, 'no such register');
-    addReg(n, i);
-  }
+  const { display: registerNames, index: registerIndex } = nameTable('registers', r, 'r');
   const isRegister = (n: string) => registerIndex.has(n.toLowerCase());
+
+  // named operand sets
+  const nameSets = new Map<string, NameSet>();
+  for (const [setName, spec] of Object.entries(file.names ?? {})) {
+    const where = `names.${setName}`;
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(setName)) throw new IsaFileError(where, 'invalid name');
+    if (!spec || !Number.isInteger(spec.count) || spec.count < 1 || spec.count > 4096) throw new IsaFileError(`${where}.count`, 'must be 1..4096');
+    const { display, index, prefix } = nameTable(where, spec, '');
+    for (const k of index.keys()) {
+      if (registerIndex.has(k)) throw new IsaFileError(where, `"${k}" is also a register name`);
+      if (!/^[a-z_.$][a-z0-9_.$]*$/.test(k)) throw new IsaFileError(where, `"${k}" is not a name an operand can be`);
+    }
+    const numbered = (k: string) => prefix !== '' && k.startsWith(prefix.toLowerCase()) && /^[0-9]+$/.test(k.slice(prefix.length)) && String(Number(k.slice(prefix.length))) === k.slice(prefix.length);
+    const others = [...index.keys()].filter((k) => !numbered(k) && !/^[0-9]+$/.test(k));
+    const parts = prefix ? [spec.count === 1 ? `${prefix}0` : `${prefix}0 - ${prefix}${spec.count - 1}`, ...others] : others;
+    nameSets.set(setName, { name: setName, count: spec.count, display, index, summary: parts.join(', ') });
+  }
 
   // functions
   const functions = new Map<string, Expr>();
@@ -342,12 +408,12 @@ export function compileIsa(file: IsaFile): IsaModel {
 
   // formats and operand types
   const globalTypes = new Map<string, OperandType>();
-  for (const [n, t] of Object.entries(file.operands ?? {})) globalTypes.set(n, parseType(t, `operands.${n}`));
+  for (const [n, t] of Object.entries(file.operands ?? {})) globalTypes.set(n, parseType(t, `operands.${n}`, nameSets));
   const formats = new Map<string, { model: FormatModel; types: Map<string, OperandType> }>();
   for (const [n, f] of Object.entries(file.formats ?? {})) {
     const model = parseLayout(n, f.layout, wordBits);
     const types = new Map(globalTypes);
-    for (const [k, t] of Object.entries(f.operands ?? {})) types.set(k, parseType(t, `formats.${n}.operands.${k}`));
+    for (const [k, t] of Object.entries(f.operands ?? {})) types.set(k, parseType(t, `formats.${n}.operands.${k}`, nameSets));
     formats.set(n, { model, types });
   }
 
@@ -362,7 +428,7 @@ export function compileIsa(file: IsaFile): IsaModel {
     const fmt = formats.get(ins.format);
     if (!fmt) throw new IsaFileError(where, `unknown format "${ins.format}"`);
     const types = new Map(fmt.types);
-    for (const [k, t] of Object.entries(ins.operands ?? {})) types.set(k, parseType(t, `${where}.operands.${k}`));
+    for (const [k, t] of Object.entries(ins.operands ?? {})) types.set(k, parseType(t, `${where}.operands.${k}`, nameSets));
     const fixed = new Map<string, number>();
     let fixedMask = 0;
     let fixedBits = 0;
@@ -386,6 +452,12 @@ export function compileIsa(file: IsaFile): IsaModel {
           if (fixed.has(n)) throw new IsaFileError(where, `"${n}" is both fixed and an operand`);
           if (!types.has(n)) throw new IsaFileError(where, `"${n}" has no operand type`);
           operandFields.add(n);
+        }
+        const ty = types.get(t.name)!;
+        if (ty.kind === 'name') {
+          const f = fmt.model.fields.get(t.name)!;
+          if (ty.set.count > 2 ** f.width) throw new IsaFileError(where, `"${t.name}" holds ${2 ** f.width} values, the set "${ty.set.name}" has ${ty.set.count}`);
+          if (t.kind === 'mem') throw new IsaFileError(where, `"${t.name}" in "${form.text}" is a name, not an offset`);
         }
         if (t.kind === 'mem') {
           if (types.get(t.base)!.kind !== 'reg') throw new IsaFileError(where, `"${t.base}" in "${form.text}" must be a register`);
@@ -433,7 +505,7 @@ export function compileIsa(file: IsaFile): IsaModel {
     const rawVariants = p.variants ?? (p.expand ? [{ expand: p.expand }] : []);
     if (!rawVariants.length) throw new IsaFileError(where, 'needs "expand" or "variants"');
     const declared = new Map<string, OperandType>();
-    for (const [k, t] of Object.entries(p.operands ?? {})) declared.set(k, parseType(t, `${where}.operands.${k}`));
+    for (const [k, t] of Object.entries(p.operands ?? {})) declared.set(k, parseType(t, `${where}.operands.${k}`, nameSets));
     const own = new Set(form0.tokens.flatMap((t) => (t.kind === 'mem' ? [t.name, t.base] : [t.name])));
     const inferred = new Map<string, OperandType>(declared);
     /** A register in an expansion: one of the pseudo's names, or a register name of the file */
@@ -542,6 +614,7 @@ export function compileIsa(file: IsaFile): IsaModel {
     registerCount: r.count,
     registerNames,
     registerIndex,
+    nameSets,
     functions,
     instructions,
     pseudos,

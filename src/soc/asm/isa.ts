@@ -76,6 +76,11 @@ export interface IsaAssembler {
    * fence sets), if any; `index` is the 0-based operand number. Other positions resolve names as symbols.
    */
   namedOperand?(opcode: string, name: string, index: number): number | undefined;
+  /**
+   * The error for a bare name at an operand position that takes names only (an operand of a named set), when it is
+   * neither such a name nor a symbol; undefined where any symbol may go. `name` is as written.
+   */
+  namedOperandError?(opcode: string, name: string, index: number): AsmEncodeError | undefined;
   /** Encodes one instruction to exactly instructionSize(opcode) bytes */
   encode(instr: AsmInstruction): { bytes: number[] } | { error: AsmEncodeError };
   /** Decodes the instruction at `address` for the listing; null when it is not a valid instruction */

@@ -155,12 +155,17 @@ export function isaAssembler(model: IsaModel): IsaAssembler {
     return max;
   }
 
-  /** Set operands written as letters ("rw", "iorw") */
+  /** Set operands written as letters ("rw", "iorw") and operands of a named set ("c3", "epc") */
   function namedOperand(opcode: string, name: string, index: number): number | undefined {
     for (const c of byName.get(opcode.toLowerCase()) ?? []) {
       const t = formOf(c).tokens[index];
       if (!t || t.kind !== 'imm') continue;
       const ty = typesOf(c).get(t.name);
+      if (ty?.kind === 'name') {
+        const v = ty.set.index.get(name.toLowerCase());
+        if (v !== undefined) return v;
+        continue;
+      }
       if (ty?.kind !== 'set') continue;
       const pattern = new RegExp('^' + [...ty.letters].map((l) => `(${l}?)`).join('') + '$');
       const m = pattern.exec(name.toLowerCase());
@@ -170,6 +175,18 @@ export function isaAssembler(model: IsaModel): IsaAssembler {
       return v;
     }
     return undefined;
+  }
+
+  /** A bare name that is neither a name nor a symbol where an operand of a named set goes */
+  function namedOperandError(opcode: string, name: string, index: number): AsmEncodeError | undefined {
+    const sets = new Set<string>();
+    for (const c of byName.get(opcode.toLowerCase()) ?? []) {
+      const t = formOf(c).tokens[index];
+      const ty = t?.kind === 'imm' ? typesOf(c).get(t.name) : undefined;
+      if (ty?.kind === 'name') sets.add(ty.set.summary);
+    }
+    if (!sets.size) return undefined;
+    return { ns: ISA_NAMESPACE, key: 'asm.name', args: { name, names: [...sets].join(' | ') }, operand: index };
   }
 
   const nopList = byName.get('nop');
@@ -201,6 +218,7 @@ export function isaAssembler(model: IsaModel): IsaAssembler {
     instructionSize,
     functions,
     namedOperand,
+    namedOperandError,
     encode,
     disassemble(readByte, address) {
       let word = 0;
