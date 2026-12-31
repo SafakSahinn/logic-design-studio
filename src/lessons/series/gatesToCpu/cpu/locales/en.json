@@ -14,13 +14,13 @@
     "title": "The 32-bit ALU",
     "summary": "Build the RV32I processor's ALU from your own blocks: add, subtract, AND, OR, XOR, compare and shift two 32-bit numbers, chosen by a 4-bit operation code.",
     "add": {
-      "text": "The ALU of the RV32I CPU takes **A** and **B** (32 bits) and an operation code **ALUOP** (4 bits), and gives **Y** (32 bits). ALUOP 0 is ADD. Chain eight of your 4-bit adders (**My Custom ICs**): [part:splitter] splitters cut A and B into nibbles, the carry of each adder goes into the next, and a splitter joins the eight sums into Y.",
+      "text": "The ALU of the RV32I CPU takes **A** and **B** (32 bits) and an operation code **ALUOP** (4 bits), and gives **Y** (32 bits). ALUOP 0 is ADD. Chain eight of your 4-bit adders (**My Custom ICs**): splitters ([part:splitter]) cut A and B into nibbles, the carry of each adder goes into the next, and a splitter joins the eight sums into Y.",
       "hint1": "A 32-bit splitter with fan-out 8 gives the nibbles: bits 3:0, 7:4, ... 31:28.",
       "hint2": "Compare the row the check shows: if the low nibble is right and a higher one is wrong, a carry does not reach the next adder.",
       "hint3": "Adder 0: A[3:0], B[3:0], CIN = 0. Adder i: CIN = COUT of adder i - 1. Y = the eight S outputs joined, adder 0 at bits 3:0."
     },
     "sub": {
-      "text": "ALUOP 8 is SUB: A - B = A + (not B) + 1. Put [part:xor] gates between B and the adders, driven by a **SUB** signal, and feed SUB into the first carry. SUB is ALUOP bit 3 for now. Then add a [part:mux] on ALUOP that picks Y (input 0 ADD, input 8 SUB: both are the adder chain's sum).",
+      "text": "ALUOP 8 is SUB: A - B = A + (not B) + 1. Put XOR gates ([part:xor]) between B and the adders, driven by a **SUB** signal, and feed SUB into the first carry. SUB is ALUOP bit 3 for now. Then add a multiplexer ([part:multiplexer]) on ALUOP that picks Y (input 0 ADD, input 8 SUB: both are the adder chain's sum).",
       "hint1": "An XOR with one input at 1 inverts the other: B xor SUB is B when SUB = 0 and not B when SUB = 1.",
       "hint2": "If A - B comes out one too small, the +1 is missing: SUB must also be the carry into adder 0.",
       "hint3": "A 32-bit XOR gate takes B and SUB widened to 32 bits (a bit extender, sign mode, copies the bit into all 32)."
@@ -37,7 +37,7 @@
       "hint3": "SLTU = NOT COUT of the last adder. SLT = (A31 xor B31) ? A31 : S31. Widen the bit to 32 bits with zero extension."
     },
     "shift": {
-      "text": "SLL (ALUOP 1), SRL (5) and SRA (13) shift A by the low 5 bits of B. Use your shifter from the shifter lesson if you built one, or three [part:shifter] parts (logical left, logical right, arithmetic right).",
+      "text": "SLL (ALUOP 1), SRL (5) and SRA (13) shift A by the low 5 bits of B. Use your shifter from the shifter lesson if you built one, or three shifters ([part:shifter]) (logical left, logical right, arithmetic right).",
       "hint1": "Only B[4:0] is the shift amount: a splitter takes it.",
       "hint2": "SRA copies the sign bit in from the left; SRL shifts in zeros."
     },
@@ -73,18 +73,18 @@
     "title": "Your own peripheral on the bus",
     "summary": "Add an LED register and a counter to the RV32I processor's expansion bus, slot 0, from standard parts, and drive them from a program.",
     "leds": {
-      "text": "This is the RV32I template. Right of its expansion connector, place [part:tunnel] tunnels named **EXP_CLK**, **EXP_RST**, **EXP_CS0**, **EXP_WR**, **EXP_A** and **EXP_WD**. Add an 8-bit [part:register] labelled **LEDS**: D = EXP_WD bits 7:0, clock EXP_CLK, clear EXP_RST, enable = EXP_CS0 AND EXP_WR AND NOT EXP_A bit 0. Show it on an LED bar.",
+      "text": "This is the RV32I template. Right of its expansion connector, place tunnels ([part:tunnel]) named **EXP_CLK**, **EXP_RST**, **EXP_CS0**, **EXP_WR**, **EXP_A** and **EXP_WD**. Add an 8-bit register ([part:register]) labelled **LEDS**: D = EXP_WD bits 7:0, clock EXP_CLK, clear EXP_RST, enable = EXP_CS0 AND EXP_WR AND NOT EXP_A bit 0. Show it on an LED bar.",
       "hint1": "Label the register LEDS: the check reads it by its label after the test program.",
       "hint2": "The test program also stores to slot 0 register 1, to OUT and to slot 1: LEDS must keep 0x5A. Is the enable missing EXP_CS0, or NOT A[0]?",
       "hint3": "A splitter on EXP_A takes bit 0, one on EXP_WD bits 7:0. An AND gate with an inverted input makes CS0 AND WR AND NOT A0."
     },
     "readback": {
-      "text": "Let the program read LEDS back: a [part:bitExtender] (8 to 32 bits, zero) from the register's Q into a tunnel **EXP_Q0**. At the connector, **delete the constant 0** that drives EXP_Q0, or two drivers fight on it.",
+      "text": "Let the program read LEDS back: a bit extender ([part:bitExtender], 8 to 32 bits, zero) from the register's Q into a tunnel **EXP_Q0**. At the connector, **delete the constant 0** that drives EXP_Q0, or two drivers fight on it.",
       "hint1": "If OUT reads 0, the connector's constant 0 still drives EXP_Q0; if it reads ?, two drivers fight.",
       "hint2": "The CPU reads EXP_Q0 during the load in the same cycle: no clock in the read path."
     },
     "timer": {
-      "text": "Register 1 of the slot is **TIMER**: an 8-bit [part:counter] that counts every clock cycle (count = 1, up = 1, clock EXP_CLK, clear EXP_RST). A store loads it: load = EXP_CS0 AND EXP_WR AND EXP_A bit 0, D = EXP_WD bits 7:0. A [part:mux] on EXP_A bit 0 picks what a load reads: LEDS (0) or TIMER (1).",
+      "text": "Register 1 of the slot is **TIMER**: an 8-bit counter ([part:counter]) that counts every clock cycle (count = 1, up = 1, clock EXP_CLK, clear EXP_RST). A store loads it: load = EXP_CS0 AND EXP_WR AND EXP_A bit 0, D = EXP_WD bits 7:0. A multiplexer ([part:multiplexer]) on EXP_A bit 0 picks what a load reads: LEDS (0) or TIMER (1).",
       "hint1": "The multiplexer goes between the two Q outputs and the bit extender.",
       "hint2": "The program loads TIMER with 0 and reads it 6 instructions later: OUT shows TIMER in bits 15:8 and LEDS in bits 7:0.",
       "hint3": "If TIMER reads one too much or too little, check that the counter counts on EXP_CLK and loads with EXP_WR, not with a clock of its own."

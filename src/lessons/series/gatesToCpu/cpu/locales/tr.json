@@ -14,13 +14,13 @@
     "title": "32 bitlik ALU",
     "summary": "RV32I işlemcisinin ALU'sunu kendi bloklarından kur: 4 bitlik bir işlem koduyla seçilen toplama, çıkarma, AND, OR, XOR, karşılaştırma ve kaydırma, iki 32 bitlik sayı üzerinde.",
     "add": {
-      "text": "RV32I CPU'sunun ALU'su **A** ve **B**'yi (32 bit) ve bir **ALUOP** işlem kodunu (4 bit) alır, **Y**'yi (32 bit) verir. ALUOP 0, ADD'dir. Sekiz 4 bitlik toplayıcını (**Özel Entegrelerim**) zincirle: [part:splitter] ayırıcılar A ile B'yi dörtlü bit gruplarına böler, her toplayıcının eldesi bir sonrakine girer, bir ayırıcı da sekiz toplamı Y'de birleştirir.",
+      "text": "RV32I CPU'sunun ALU'su **A** ve **B**'yi (32 bit) ve bir **ALUOP** işlem kodunu (4 bit) alır, **Y**'yi (32 bit) verir. ALUOP 0, ADD'dir. Sekiz 4 bitlik toplayıcını (**Özel Entegrelerim**) zincirle: ayırıcılar ([part:splitter]) A ile B'yi dörtlü bit gruplarına böler, her toplayıcının eldesi bir sonrakine girer, bir ayırıcı da sekiz toplamı Y'de birleştirir.",
       "hint1": "Dal sayısı 8 olan 32 bitlik bir ayırıcı dörtlüleri verir: 3:0, 7:4, ... 31:28 bitleri.",
       "hint2": "Kontrolün gösterdiği satırı karşılaştır: alttaki dörtlü doğru, üsttekilerden biri yanlışsa bir elde sonraki toplayıcıya ulaşmıyordur.",
       "hint3": "Toplayıcı 0: A[3:0], B[3:0], CIN = 0. Toplayıcı i: CIN = toplayıcı i - 1'in COUT'u. Y = sekiz S çıkışının birleşimi, toplayıcı 0 3:0 bitlerinde."
     },
     "sub": {
-      "text": "ALUOP 8, SUB'dır: A - B = A + (B'nin tümleyeni) + 1. B ile toplayıcılar arasına bir **SUB** sinyalinin sürdüğü [part:xor] kapıları koy ve SUB'ı ilk eldeye de bağla. Şimdilik SUB, ALUOP'un 3. bitidir. Sonra ALUOP'la seçilen bir [part:mux] çoklayıcıyla Y'yi seç (0. giriş ADD, 8. giriş SUB: ikisi de toplayıcı zincirinin toplamıdır).",
+      "text": "ALUOP 8, SUB'dır: A - B = A + (B'nin tümleyeni) + 1. B ile toplayıcılar arasına bir **SUB** sinyalinin sürdüğü XOR kapıları ([part:xor]) koy ve SUB'ı ilk eldeye de bağla. Şimdilik SUB, ALUOP'un 3. bitidir. Sonra ALUOP'la seçilen bir çoklayıcıyla ([part:multiplexer]) Y'yi seç (0. giriş ADD, 8. giriş SUB: ikisi de toplayıcı zincirinin toplamıdır).",
       "hint1": "Bir girişi 1 olan XOR öteki girişi tersler: SUB = 0 iken B xor SUB = B, SUB = 1 iken B'nin tersidir.",
       "hint2": "A - B bir eksik çıkıyorsa +1 eksiktir: SUB, toplayıcı 0'ın elde girişine de girmeli.",
       "hint3": "32 bitlik bir XOR kapısı B'yi ve 32 bite genişletilmiş SUB'ı alır (işaret kipindeki bir bit genişletici biti 32 bitin hepsine kopyalar)."
@@ -37,7 +37,7 @@
       "hint3": "SLTU = son toplayıcının COUT'unun tersi. SLT = (A31 xor B31) ? A31 : S31. Biti sıfırla genişletmeyle 32 bite çıkar."
     },
     "shift": {
-      "text": "SLL (ALUOP 1), SRL (5) ve SRA (13), A'yı B'nin alttaki 5 bitiyle kaydırır. Kaydırıcı dersinde kurduysan kendi kaydırıcını, kurmadıysan üç [part:shifter] parçasını (mantıksal sola, mantıksal sağa, aritmetik sağa) kullan.",
+      "text": "SLL (ALUOP 1), SRL (5) ve SRA (13), A'yı B'nin alttaki 5 bitiyle kaydırır. Kaydırıcı dersinde kurduysan kendi kaydırıcını, kurmadıysan üç kaydırıcıyı ([part:shifter]) (mantıksal sola, mantıksal sağa, aritmetik sağa) kullan.",
       "hint1": "Kaydırma miktarı yalnız B[4:0]'dır: bir ayırıcı onu alır.",
       "hint2": "SRA soldan işaret bitini kopyalar; SRL sıfır sokar."
     },
@@ -73,18 +73,18 @@
     "title": "Yolda kendi çevre birimin",
     "summary": "RV32I işlemcisinin genişleme yoluna, 0. yuvaya standart parçalardan bir LED yazmacı ve bir sayaç ekle ve onları bir programla sür.",
     "leds": {
-      "text": "Bu, RV32I şablonudur. Genişleme konnektörünün sağına **EXP_CLK**, **EXP_RST**, **EXP_CS0**, **EXP_WR**, **EXP_A** ve **EXP_WD** adlı [part:tunnel] tüneller yerleştir. **LEDS** etiketli 8 bitlik bir [part:register] ekle: D = EXP_WD'nin 7:0 bitleri, saat EXP_CLK, temizleme EXP_RST, etkinleştirme = EXP_CS0 AND EXP_WR AND NOT EXP_A'nın 0. biti. Onu bir LED çubuğunda göster.",
+      "text": "Bu, RV32I şablonudur. Genişleme konnektörünün sağına **EXP_CLK**, **EXP_RST**, **EXP_CS0**, **EXP_WR**, **EXP_A** ve **EXP_WD** adlı tüneller ([part:tunnel]) yerleştir. **LEDS** etiketli 8 bitlik bir yazmaç ([part:register]) ekle: D = EXP_WD'nin 7:0 bitleri, saat EXP_CLK, temizleme EXP_RST, etkinleştirme = EXP_CS0 AND EXP_WR AND NOT EXP_A'nın 0. biti. Onu bir LED çubuğunda göster.",
       "hint1": "Yazmacın etiketini LEDS yap: kontrol, test programından sonra onu etiketinden okur.",
       "hint2": "Test programı yuvanın 1. yazmacına, OUT'a ve 1. yuvaya da yazar: LEDS 0x5A'yı korumalı. Etkinleştirmede EXP_CS0 mı, NOT A[0] mı eksik?",
       "hint3": "EXP_A'ya bir ayırıcı 0. biti, EXP_WD'ye bir ayırıcı 7:0 bitlerini alır. Bir girişi ters bir AND kapısı CS0 AND WR AND NOT A0'ı yapar."
     },
     "readback": {
-      "text": "Program LEDS'i geri okuyabilsin: yazmacın Q'sundan **EXP_Q0** adlı bir tünele bir [part:bitExtender] (8'den 32 bite, sıfırla). Konnektörde EXP_Q0'ı süren **sabit 0'ı sil**; yoksa hatta iki sürücü çakışır.",
+      "text": "Program LEDS'i geri okuyabilsin: yazmacın Q'sundan **EXP_Q0** adlı bir tünele bir bit genişletici ([part:bitExtender]; 8'den 32 bite, sıfırla). Konnektörde EXP_Q0'ı süren **sabit 0'ı sil**; yoksa hatta iki sürücü çakışır.",
       "hint1": "OUT 0 okuyorsa konnektörün sabit 0'ı hâlâ EXP_Q0'ı sürüyordur; ? okuyorsa iki sürücü çakışıyordur.",
       "hint2": "CPU, EXP_Q0'ı yükleme sırasında aynı çevrimde okur: okuma yolunda saat yoktur."
     },
     "timer": {
-      "text": "Yuvanın 1. yazmacı **TIMER**'dır: her saat çevriminde sayan 8 bitlik bir [part:counter] (say = 1, yukarı = 1, saat EXP_CLK, temizleme EXP_RST). Bir saklama onu yükler: yükle = EXP_CS0 AND EXP_WR AND EXP_A'nın 0. biti, D = EXP_WD'nin 7:0 bitleri. EXP_A'nın 0. bitiyle seçilen bir [part:mux] çoklayıcı yüklemenin ne okuyacağını seçer: LEDS (0) ya da TIMER (1).",
+      "text": "Yuvanın 1. yazmacı **TIMER**'dır: her saat çevriminde sayan 8 bitlik bir sayaç ([part:counter]; say = 1, yukarı = 1, saat EXP_CLK, temizleme EXP_RST). Bir saklama onu yükler: yükle = EXP_CS0 AND EXP_WR AND EXP_A'nın 0. biti, D = EXP_WD'nin 7:0 bitleri. EXP_A'nın 0. bitiyle seçilen bir çoklayıcı ([part:multiplexer]) yüklemenin ne okuyacağını seçer: LEDS (0) ya da TIMER (1).",
       "hint1": "Çoklayıcı, iki Q çıkışı ile bit genişletici arasına girer.",
       "hint2": "Program TIMER'ı 0 ile yükler ve 6 komut sonra okur: OUT, 15:8 bitlerinde TIMER'ı, 7:0 bitlerinde LEDS'i gösterir.",
       "hint3": "TIMER bir fazla ya da bir eksik okunuyorsa sayacın EXP_CLK ile saydığını ve kendi saatiyle değil EXP_WR ile yüklendiğini denetle."

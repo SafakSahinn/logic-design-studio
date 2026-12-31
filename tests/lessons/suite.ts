@@ -91,6 +91,12 @@ function checkLocales(): void {
     ok(!!own, `${series.id}: no locale files in the suite`);
     if (!own) continue;
     const files: Record<Language, Set<string>> = { en: new Set(own.en), tr: new Set(own.tr) };
+    // every [part:id] of a text names a part (an unknown id shows as written)
+    for (const lang of SUPPORTED_LANGUAGES)
+      for (const k of files[lang]) {
+        const text = i18n.t(`${series.namespace}:${k}`, { lng: lang });
+        for (const m of text.matchAll(/\[part:([A-Za-z0-9]+)\]/g)) ok(!!getPart(m[1]), `${series.id}: ${k} (${lang}) names no part: ${m[1]}`);
+      }
     for (const lang of SUPPORTED_LANGUAGES) {
       for (const k of named) ok(files[lang].has(k), `${series.id}: key ${k} missing in ${lang}`);
       for (const k of files[lang]) ok(named.has(k), `${series.id}: key ${k} in ${lang} is not used`);

@@ -7,19 +7,19 @@
     "title": "İşlemci ve bellek",
     "summary": "İşlemci entegresini HALTED'da duran bir saate, program için bir ROM'a ve verisi için bir RAM'e bağla; sonra G/Ç bölgesine yapılan bir yazma bir LED satırını yaksın.",
     "run": {
-      "text": "Sayfada 1. adımın parçaları var: saat (5 kHz), RESET, **CPU** entegresi, **IMEM** ROM'u ve **DMEM** RAM'i. **HALTED** etiketli 1 bitlik bir [part:register] ekle (D = 1, EN = CPU'nun halt'ı, CLR = RESET) ve **işlemci saatini** = saat VE DEĞİL HALTED yap. CPU'nun clk'sini işlemci saatine, rst'sini RESET'e, ROM'u da bağla: adres = iAddr'in 15:2 bitleri, veri iData'ya. Kontrol, işlemcinde başvuru işlemcisinin yanında küçük bir döngü çalıştırır; EBREAK HALTED'ı kurana kadar.",
+      "text": "Sayfada 1. adımın parçaları var: saat (5 kHz), RESET, **CPU** entegresi, **IMEM** ROM'u ve **DMEM** RAM'i. **HALTED** etiketli 1 bitlik bir yazmaç ([part:register]) ekle (D = 1, EN = CPU'nun halt'ı, CLR = RESET) ve **işlemci saatini** = saat VE DEĞİL HALTED yap. CPU'nun clk'sini işlemci saatine, rst'sini RESET'e, ROM'u da bağla: adres = iAddr'in 15:2 bitleri, veri iData'ya. Kontrol, işlemcinde başvuru işlemcisinin yanında küçük bir döngü çalıştırır; EBREAK HALTED'ı kurana kadar.",
       "hint1": "Kontrol parçaları etiketlerinden bulur: HALTED, RESET, IMEM ve DMEM etiketleri kalmalı.",
       "hint2": "Program hiç bitmiyorsa HALTED hiç 1 olmuyordur: EN'i CPU'nun halt ucu, D'si sabit 1 mi?",
       "hint3": "ROM sözcük tutar, PC bayt sayar: bir ayırıcı ROM'un adresi için iAddr'in 15:2 bitlerini (14 bit) alır."
     },
     "ram": {
-      "text": "Şimdi RAM: adres = dAddr'in 15:2 bitleri, veri girişi = dWrite, dört bayt izni = byteMask, saat = işlemci saati, OE = 1, veri çıkışı doğrudan dRead'e. Bir ayırıcı dAddr'in 31:28 bitlerini 4'ten 16'ya bir [part:decoder] kod çözücüye verir: **RAM yazma** = we VE 1. çıkış RAM'in WE'sine girer, **G/Ç yazma** = we VE 15. çıkış bir sonraki adım içindir. Test sözcük, yarım sözcük ve bayt yazıp okur; bir yazma da G/Ç bölgesine gider: RAM'i değiştirmemeli.",
+      "text": "Şimdi RAM: adres = dAddr'in 15:2 bitleri, veri girişi = dWrite, dört bayt izni = byteMask, saat = işlemci saati, OE = 1, veri çıkışı doğrudan dRead'e. Bir ayırıcı dAddr'in 31:28 bitlerini 4'ten 16'ya bir kod çözücüye ([part:decoder]) verir: **RAM yazma** = we VE 1. çıkış RAM'in WE'sine girer, **G/Ç yazma** = we VE 15. çıkış bir sonraki adım içindir. Test sözcük, yarım sözcük ve bayt yazıp okur; bir yazma da G/Ç bölgesine gider: RAM'i değiştirmemeli.",
       "hint1": "Kod çözücünün 1. çıkışı 0x1000_0000 ... 0x1FFF_FFFF adresleridir (RAM), 15. çıkışı 0xF000_0000 ... (G/Ç).",
       "hint2": "İleti yanlış değer okuyan ilk yüklemeyi söyler: yanlış bayt ya da yarım sözcük bayt izinleri demektir; G/Ç yazmasından sonra yanlış sözcük, RAM'in WE'sinin 1. çıkışla kapılanmadığı demektir.",
       "hint3": "RAM eşzamansız okur: yükleme sözcüğünü aynı çevrimde alır. Saati saatin kendisi değil, işlemci saatidir."
     },
     "ledrow": {
-      "text": "LED satırı için 10 bitlik bir [part:register] ekle: D = dWrite'ın 9:0 bitleri, EN = G/Ç yazma, saat işlemci saati, CLR RESET. Q'su **LED ROW** etiketli, 10 sütun, 1 satır ve satır girişli bir [part:dotMatrix] nokta matrisi sürer. Test 0xF000_0000'a 0x201 yazar (iki uçtaki nokta), sonra RAM'e 0x3FF yazar; bu satıra ulaşmamalı. Sonra *Tuğla 1: LED Satırı* örneğini yükle (**Araçlar > C / C++ programı…**) ve noktanın kaymasını izle.",
+      "text": "LED satırı için 10 bitlik bir yazmaç ([part:register]) ekle: D = dWrite'ın 9:0 bitleri, EN = G/Ç yazma, saat işlemci saati, CLR RESET. Q'su **LED ROW** etiketli, 10 sütun, 1 satır ve satır girişli bir nokta matrisi ([part:dotMatrix]) sürer. Test 0xF000_0000'a 0x201 yazar (iki uçtaki nokta), sonra RAM'e 0x3FF yazar; bu satıra ulaşmamalı. Sonra *Tuğla 1: LED Satırı* örneğini yükle (**Araçlar > C / C++ programı…**) ve noktanın kaymasını izle.",
       "learned": "İşlemci aygıtlarıyla yazmalar üzerinden konuşur: adres üzerindeki bir kod çözücü, bir yazmayı tek bir yazmacın yazma iznine çevirir.",
       "hint1": "Nokta matrisin etiketini LED ROW yap: kontrol onu etiketinden okur.",
       "hint2": "Satır 0x3FF gösteriyorsa RAM yazması da ona ulaşmıştır: EN'i we değil, G/Ç yazma (we VE kod çözücünün 15. çıkışı) olmalı."
@@ -29,13 +29,13 @@
     "title": "Oyun alanı",
     "summary": "10 x 20'lik bir nokta matrisin 20 satırının her birine bir yuva kod çözücüsü üzerinde kendi yazmacını ver; tek yazma bütün bir satırı çizsin.",
     "slots": {
-      "text": "LED satırını ve yazmacını kaldır. **Yuva kod çözücüsünü** ekle: bir ayırıcı dAddr'in 6:2 bitlerini, etkinleştirmesi G/Ç yazma olan 5'ten 32'ye bir [part:decoder] kod çözücüye verir. **ROW 0** ve **ROW 1** etiketli ilk iki 10 bitlik yazmacı ekle: D = dWrite'ın 9:0 bitleri, EN = kod çözücünün 0. ve 1. çıkışı, işlemci saati ve RESET. Test 0. ve 1. yuvaya, bir de RAM'e aynı alt adres bitleriyle yazar.",
+      "text": "LED satırını ve yazmacını kaldır. **Yuva kod çözücüsünü** ekle: bir ayırıcı dAddr'in 6:2 bitlerini, etkinleştirmesi G/Ç yazma olan 5'ten 32'ye bir kod çözücüye ([part:decoder]) verir. **ROW 0** ve **ROW 1** etiketli ilk iki 10 bitlik yazmacı ekle: D = dWrite'ın 9:0 bitleri, EN = kod çözücünün 0. ve 1. çıkışı, işlemci saati ve RESET. Test 0. ve 1. yuvaya, bir de RAM'e aynı alt adres bitleriyle yazar.",
       "hint1": "Yazmaçların etiketini ROW 0 ve ROW 1 yap (boşlukla): kontrol onları etiketlerinden okur.",
       "hint2": "ROW 0 RAM'in değerini gösteriyorsa yuva kod çözücüsü G/Ç yazmayla etkinleşmiyordur. 0. ve 1. satır yer değiştirmişse kod çözücünün çıkışlarını denetle.",
       "hint3": "n. yuva 0xF000_0000 + 4 n adresidir: sözcük adresinin 6:2 bitleri yuva numarasıdır."
     },
     "field": {
-      "text": "Öteki 18 yazmacı, **ROW 2** ... **ROW 19**'u kod çözücünün 2 ... 19. çıkışlarına, bir de **FIELD**'ı ekle: FIELD etiketli, 10 sütun, 20 satır ve satır girişli bir [part:dotMatrix]; r y girişi y. yazmacın Q'sunu alır. Bir satır sözcüğünde bit 9 en soldaki noktadır. Test her satırı farklı bir desenle doldurur. Sonra *Tuğla 2: Düşen Parça*'yı çalıştır.",
+      "text": "Öteki 18 yazmacı, **ROW 2** ... **ROW 19**'u kod çözücünün 2 ... 19. çıkışlarına, bir de **FIELD**'ı ekle: FIELD etiketli, 10 sütun, 20 satır ve satır girişli bir nokta matris ([part:dotMatrix]); r y girişi y. yazmacın Q'sunu alır. Bir satır sözcüğünde bit 9 en soldaki noktadır. Test her satırı farklı bir desenle doldurur. Sonra *Tuğla 2: Düşen Parça*'yı çalıştır.",
       "learned": "Satır başına bir yazmaç, tek yazmanın 10 nokta çizmesi demektir: düşen bir parça en çok 5 satırı değiştirir, yani bir kare en çok 5 yazma ister.",
       "hint1": "Bitmiş bir yazmacı telleriyle kopyala, sonra etiketini ve kod çözücü çıkışını değiştir.",
       "hint2": "İleti yanlış olan ilk satırı söyler: o satırın yazmaç çıkışını ve matris girişini denetle."
@@ -45,13 +45,13 @@
     "title": "Butonlar ve zaman",
     "summary": "Program altı butonu ve bir çevrim sayacını okuyabilsin: RAM ile G/Ç sözcükleri arasında iki çoklayıcılık bir okuma yolu.",
     "keys": {
-      "text": "**LEFT**, **RIGHT**, **ROTATE**, **DOWN**, **DROP** ve **START** etiketli altı [part:pushbutton] buton ekle; bir ayırıcıyla 6 bitlik bir yolda birleştir (LEFT bit 0) ve sıfırla genişleten bir [part:bitExtender] ile 32 bitlik **KEYS** sözcüğüne çıkar. Okuma yolu: seçmesi dAddr'in 2. biti olan bir [part:multiplexer] KEYS'i (0) ya da TIMER'ı (1, sonraki kısım) seçer; seçmesi kod çözücünün G/Ç çıkışı olan ikincisi RAM'in verisini (0) ya da birinciyi (1) seçer ve dRead'i besler. Test LEFT ve DROP'u basılı tutar, KEYS'i ROW 0'a, bir RAM sözcüğünü ROW 1'e okur.",
+      "text": "**LEFT**, **RIGHT**, **ROTATE**, **DOWN**, **DROP** ve **START** etiketli altı buton ([part:pushbutton]) ekle; bir ayırıcıyla 6 bitlik bir yolda birleştir (LEFT bit 0) ve sıfırla genişleten bir bit genişletici ([part:bitExtender]) ile 32 bitlik **KEYS** sözcüğüne çıkar. Okuma yolu: seçmesi dAddr'in 2. biti olan bir çoklayıcı ([part:multiplexer]) KEYS'i (0) ya da TIMER'ı (1, sonraki kısım) seçer; seçmesi kod çözücünün G/Ç çıkışı olan ikincisi RAM'in verisini (0) ya da birinciyi (1) seçer ve dRead'i besler. Test LEFT ve DROP'u basılı tutar, KEYS'i ROW 0'a, bir RAM sözcüğünü ROW 1'e okur.",
       "hint1": "Butonların etiketleri tam olarak LEFT ... START olmalı: kontrol LEFT ve DROP'u etiketlerinden basılı tutar.",
       "hint2": "ROW 0, 0x11 olmalı (LEFT bit 0, DROP bit 4). ROW 1 yanlışsa RAM'in verisi artık dRead'e ulaşmıyordur: ikinci çoklayıcının 0. girişi.",
       "hint3": "G/Ç seçmesi bölge kod çözücüsünün 15. çıkışıdır (yalnız yazma sırasında 1 olan G/Ç yazma değil)."
     },
     "timer": {
-      "text": "**TIMER** etiketli 32 bitlik bir [part:counter] ekle: saat işlemci saati, CLR RESET, say 1, yukarı 1, yükle 0; Q'su birinci çoklayıcının 1. girişine. Test TIMER'ı 4 komut arayla iki kez okur ve farkı ROW 0'a yazar. Sonra *Tuğla 3: Parçayı Oynat*'ı çalıştır ve butonlarla oyna.",
+      "text": "**TIMER** etiketli 32 bitlik bir sayaç ([part:counter]) ekle: saat işlemci saati, CLR RESET, say 1, yukarı 1, yükle 0; Q'su birinci çoklayıcının 1. girişine. Test TIMER'ı 4 komut arayla iki kez okur ve farkı ROW 0'a yazar. Sonra *Tuğla 3: Parçayı Oynat*'ı çalıştır ve butonlarla oyna.",
       "learned": "Bir çevrim sayacıyla program zamanı ölçer: saniyede 5000 çevrimde bir kare, sabit sayıda çevrimdir.",
       "hint1": "Sayacın etiketini TIMER yap.",
       "hint2": "Fark 4 olmalı: bir komut bir çevrim sürer. 0 ise sayaç işlemci saatiyle saymıyordur."
@@ -61,7 +61,7 @@
     "title": "Skor haneleri",
     "summary": "Yuva kod çözücüsünde dört sayı yazmacı; her biri onaltılık haneler için 4 bitlik gruplara bölünür, program onlara BCD yazar.",
     "score": {
-      "text": "24. yuvaya **SCORE** etiketli 24 bitlik bir [part:register] ekle: D = dWrite'ın 23:0 bitleri, EN = kod çözücünün 24. çıkışı, işlemci saati ve RESET. Bir ayırıcı Q'sunu altı 4 bitlik gruba böler, her grup bir [part:hexDigit] haneye girer. Test 0x123456 yazar: haneler 123456 gösterir.",
+      "text": "24. yuvaya **SCORE** etiketli 24 bitlik bir yazmaç ([part:register]) ekle: D = dWrite'ın 23:0 bitleri, EN = kod çözücünün 24. çıkışı, işlemci saati ve RESET. Bir ayırıcı Q'sunu altı 4 bitlik gruba böler, her grup bir onaltılık haneye ([part:hexDigit]) girer. Test 0x123456 yazar: haneler 123456 gösterir.",
       "hint1": "Yazmacın etiketini SCORE yap; altındaki haneler de aynı etiketi taşıyabilir.",
       "hint2": "SCORE için altı onaltılık hane gerekir: her 4 bite bir."
     },
@@ -76,11 +76,11 @@
     "title": "Ses",
     "summary": "5 bitlik bir SOUND yazmacı buzzer'ı sürer: bit 4 açar, 3:0 bitleri notayı seçer.",
     "register": {
-      "text": "28. yuvaya **SOUND** etiketli 5 bitlik bir [part:register] ekle (D = dWrite'ın 4:0 bitleri, EN = kod çözücünün 28. çıkışı, işlemci saati ve RESET). Test 0x17 yazar: açık, 7. nota.",
+      "text": "28. yuvaya **SOUND** etiketli 5 bitlik bir yazmaç ([part:register]) ekle (D = dWrite'ın 4:0 bitleri, EN = kod çözücünün 28. çıkışı, işlemci saati ve RESET). Test 0x17 yazar: açık, 7. nota.",
       "hint1": "Yazmacın etiketini SOUND yap."
     },
     "buzzer": {
-      "text": "SOUND'un Q'sunu bitlerine ayır: 0-3. bitler [part:buzzer]'ın N0-N3 nota girişlerine, 4. bit etkinleştirmesine. Notalar 0'dan (C4) 14'e (C6) gider. Sonra *Tuğla 5: Düğme Notaları*'nı çalıştır.",
+      "text": "SOUND'un Q'sunu bitlerine ayır: 0-3. bitler buzzer'ın ([part:buzzer]) N0-N3 nota girişlerine, 4. bit etkinleştirmesine. Notalar 0'dan (C4) 14'e (C6) gider. Sonra *Tuğla 5: Düğme Notaları*'nı çalıştır.",
       "learned": "Bir aygıt bir yazmacın bitleriyle sürülür: program bir sözcük yazar, teller her biti kendi ucuna taşır.",
       "hint1": "Kontrol buzzer'ın uçlarını okur: tek bir buzzer olmalı (etiketini BUZZER yap).",
       "hint2": "İleti yanlış olan ucu söyler: bit 4 etkinleştirme, bit 0 N0 nota girişidir."
@@ -90,7 +90,7 @@
     "title": "Tam oyun",
     "summary": "Sıradaki parça için 4 x 4'lük bir NEXT matrisi, sonra bütün oyun senin cihazında çalışır.",
     "next": {
-      "text": "20-23. yuvalara **NEXT 0** ... **NEXT 3** adlı dört 4 bitlik yazmaç ve **NEXT** etiketli, 4 sütun, 4 satır ve satır girişli bir [part:dotMatrix] ekle. Test üzerine bir halka çizer.",
+      "text": "20-23. yuvalara **NEXT 0** ... **NEXT 3** adlı dört 4 bitlik yazmaç ve **NEXT** etiketli, 4 sütun, 4 satır ve satır girişli bir nokta matris ([part:dotMatrix]) ekle. Test üzerine bir halka çizer.",
       "hint1": "Nokta matrisin etiketini NEXT yap.",
       "hint2": "İleti yanlış olan ilk satırı söyler: o satırın yazmacının kod çözücü çıkışını (20 + satır) denetle."
     },

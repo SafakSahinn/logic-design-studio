@@ -7,19 +7,19 @@
     "title": "Processor and memory",
     "summary": "Wire the processor IC to a clock that stops on HALTED, a ROM for the program and a RAM for its data, then let a store to the I/O region light a row of LEDs.",
     "run": {
-      "text": "The sheet has the parts of step 1: the clock (5 kHz), RESET, the **CPU** IC, the ROM **IMEM** and the RAM **DMEM**. Add a 1-bit [part:register] labelled **HALTED** (D = 1, EN = the CPU's halt, CLR = RESET) and make the **CPU clock** = clock AND NOT HALTED. Wire the CPU's clk to the CPU clock, rst to RESET, and the ROM: address = iAddr bits 15:2, data into iData. Check runs a small loop on your processor beside the reference processor, until EBREAK sets HALTED.",
+      "text": "The sheet has the parts of step 1: the clock (5 kHz), RESET, the **CPU** IC, the ROM **IMEM** and the RAM **DMEM**. Add a 1-bit register ([part:register]) labelled **HALTED** (D = 1, EN = the CPU's halt, CLR = RESET) and make the **CPU clock** = clock AND NOT HALTED. Wire the CPU's clk to the CPU clock, rst to RESET, and the ROM: address = iAddr bits 15:2, data into iData. Check runs a small loop on your processor beside the reference processor, until EBREAK sets HALTED.",
       "hint1": "Check finds the parts by their labels: HALTED, RESET, IMEM and DMEM must keep them.",
       "hint2": "If the program never ends, HALTED never becomes 1: is its EN the CPU's halt pin and its D a constant 1?",
       "hint3": "The ROM holds words, the PC counts bytes: a splitter takes iAddr bits 15:2 (14 bits) for the ROM's address."
     },
     "ram": {
-      "text": "Now the RAM: address = dAddr bits 15:2, data in = dWrite, the four byte enables = byteMask, clock = the CPU clock, OE = 1, its data out straight into dRead. A splitter takes dAddr bits 31:28 into a 4-to-16 [part:decoder]: **RAM write** = we AND output 1 goes into the RAM's WE, **I/O write** = we AND output 15 is for the next step. The test stores and loads words, halves and bytes, and one store goes to the I/O region: it must not change the RAM.",
+      "text": "Now the RAM: address = dAddr bits 15:2, data in = dWrite, the four byte enables = byteMask, clock = the CPU clock, OE = 1, its data out straight into dRead. A splitter takes dAddr bits 31:28 into a 4-to-16 decoder ([part:decoder]): **RAM write** = we AND output 1 goes into the RAM's WE, **I/O write** = we AND output 15 is for the next step. The test stores and loads words, halves and bytes, and one store goes to the I/O region: it must not change the RAM.",
       "hint1": "The decoder's output 1 is addresses 0x1000_0000 ... 0x1FFF_FFFF (the RAM), output 15 0xF000_0000 ... (the I/O).",
       "hint2": "The message names the first load that read a wrong value: a wrong byte or half means the byte enables; a wrong word after the I/O store means the RAM's WE is not gated by output 1.",
       "hint3": "The RAM reads asynchronously: a load gets its word in the same cycle. Its clock is the CPU clock, not the clock itself."
     },
     "ledrow": {
-      "text": "Add a 10-bit [part:register] for the LED row: D = dWrite bits 9:0, EN = I/O write, clock the CPU clock, CLR RESET. Its Q drives a [part:dotMatrix] labelled **LED ROW** with 10 columns, 1 row and row input. The test stores 0x201 to 0xF000_0000 (the two end dots) and then 0x3FF to the RAM, which must not reach the row. Then load the *Brick 1: LED Row* sample (**Tools > C / C++ program…**) and watch the dot move.",
+      "text": "Add a 10-bit register ([part:register]) for the LED row: D = dWrite bits 9:0, EN = I/O write, clock the CPU clock, CLR RESET. Its Q drives a dot matrix ([part:dotMatrix]) labelled **LED ROW** with 10 columns, 1 row and row input. The test stores 0x201 to 0xF000_0000 (the two end dots) and then 0x3FF to the RAM, which must not reach the row. Then load the *Brick 1: LED Row* sample (**Tools > C / C++ program…**) and watch the dot move.",
       "learned": "A processor talks to its devices through stores: a decoder on the address turns a store into the write enable of one register.",
       "hint1": "Label the dot matrix LED ROW: the check reads it by its label.",
       "hint2": "If the row shows 0x3FF, the RAM store also reached it: its EN must be I/O write (we AND decoder output 15), not we."
@@ -29,13 +29,13 @@
     "title": "The play field",
     "summary": "Give each of the 20 rows of a 10 x 20 dot matrix its own register on a slot decoder, so one store draws a whole row.",
     "slots": {
-      "text": "Remove the LED row and its register. Add the **slot decoder**: a splitter takes dAddr bits 6:2 into a 5-to-32 [part:decoder] whose enable is I/O write. Add the first two 10-bit registers, labelled **ROW 0** and **ROW 1**: D = dWrite bits 9:0, EN = decoder output 0 and 1, the CPU clock and RESET. The test stores to slots 0 and 1, and to the RAM at the same low address bits.",
+      "text": "Remove the LED row and its register. Add the **slot decoder**: a splitter takes dAddr bits 6:2 into a 5-to-32 decoder ([part:decoder]) whose enable is I/O write. Add the first two 10-bit registers, labelled **ROW 0** and **ROW 1**: D = dWrite bits 9:0, EN = decoder output 0 and 1, the CPU clock and RESET. The test stores to slots 0 and 1, and to the RAM at the same low address bits.",
       "hint1": "Label the registers ROW 0 and ROW 1 (with a space): the check reads them by their labels.",
       "hint2": "If ROW 0 shows the RAM's value, the slot decoder is not enabled by I/O write. If rows 0 and 1 are swapped, check the decoder's outputs.",
       "hint3": "Slot n is address 0xF000_0000 + 4 n: the word address bits 6:2 are the slot number."
     },
     "field": {
-      "text": "Add the other 18 registers, **ROW 2** ... **ROW 19**, on decoder outputs 2 ... 19, and the **FIELD**: a [part:dotMatrix] labelled FIELD with 10 columns, 20 rows and row input; input r y takes register y's Q. In a row word bit 9 is the left dot. The test fills every row with a different pattern. Then run *Brick 2: Falling Piece*.",
+      "text": "Add the other 18 registers, **ROW 2** ... **ROW 19**, on decoder outputs 2 ... 19, and the **FIELD**: a dot matrix ([part:dotMatrix]) labelled FIELD with 10 columns, 20 rows and row input; input r y takes register y's Q. In a row word bit 9 is the left dot. The test fills every row with a different pattern. Then run *Brick 2: Falling Piece*.",
       "learned": "One register per row means one store draws 10 dots: a falling piece changes at most 5 rows, so a frame needs at most 5 stores.",
       "hint1": "Copy a finished register with its wires, then change its label and its decoder output.",
       "hint2": "The message names the first row that is wrong: check that row's register output and its matrix input."
@@ -45,13 +45,13 @@
     "title": "Buttons and time",
     "summary": "Let the program read six buttons and a cycle counter: a read path of two multiplexers between the RAM and the I/O words.",
     "keys": {
-      "text": "Add six [part:pushbutton] buttons labelled **LEFT**, **RIGHT**, **ROTATE**, **DOWN**, **DROP** and **START**, joined by a splitter into a 6-bit bus (LEFT is bit 0) and widened by a zero [part:bitExtender] to the 32-bit **KEYS** word. The read path: a [part:multiplexer] with select = dAddr bit 2 picks KEYS (0) or TIMER (1, next part); a second one with select = the decoder's I/O output picks the RAM's data (0) or the first one (1) and feeds dRead. The test holds LEFT and DROP, reads KEYS into ROW 0 and a RAM word into ROW 1.",
+      "text": "Add six push buttons ([part:pushbutton]) labelled **LEFT**, **RIGHT**, **ROTATE**, **DOWN**, **DROP** and **START**, joined by a splitter into a 6-bit bus (LEFT is bit 0) and widened by a zero bit extender ([part:bitExtender]) to the 32-bit **KEYS** word. The read path: a multiplexer ([part:multiplexer]) with select = dAddr bit 2 picks KEYS (0) or TIMER (1, next part); a second one with select = the decoder's I/O output picks the RAM's data (0) or the first one (1) and feeds dRead. The test holds LEFT and DROP, reads KEYS into ROW 0 and a RAM word into ROW 1.",
       "hint1": "Label the buttons exactly LEFT ... START: the check holds LEFT and DROP by their labels.",
       "hint2": "ROW 0 must be 0x11 (LEFT bit 0, DROP bit 4). If ROW 1 is wrong, the RAM's data no longer reaches dRead: the second multiplexer's input 0.",
       "hint3": "The I/O select is the region decoder's output 15 (not I/O write, which is only 1 during a store)."
     },
     "timer": {
-      "text": "Add a 32-bit [part:counter] labelled **TIMER**: clock the CPU clock, CLR RESET, count 1, up 1, load 0, its Q into the first multiplexer's input 1. The test reads TIMER twice, 4 instructions apart, and stores the difference into ROW 0. Then run *Brick 3: Move a Piece* and play with the buttons.",
+      "text": "Add a 32-bit counter ([part:counter]) labelled **TIMER**: clock the CPU clock, CLR RESET, count 1, up 1, load 0, its Q into the first multiplexer's input 1. The test reads TIMER twice, 4 instructions apart, and stores the difference into ROW 0. Then run *Brick 3: Move a Piece* and play with the buttons.",
       "learned": "With a cycle counter the program measures time: at 5000 cycles a second, a frame is a fixed number of cycles.",
       "hint1": "Label the counter TIMER.",
       "hint2": "The difference must be 4: one instruction takes one cycle. If it is 0, the counter does not count on the CPU clock."
@@ -61,7 +61,7 @@
     "title": "Score digits",
     "summary": "Four number registers on the slot decoder, each cut into 4-bit groups for hex digits, written by the program in BCD.",
     "score": {
-      "text": "Add a 24-bit [part:register] labelled **SCORE** on slot 24: D = dWrite bits 23:0, EN = decoder output 24, the CPU clock and RESET. A splitter cuts its Q into six 4-bit groups, each into a [part:hexDigit]. The test writes 0x123456: the digits show 123456.",
+      "text": "Add a 24-bit register ([part:register]) labelled **SCORE** on slot 24: D = dWrite bits 23:0, EN = decoder output 24, the CPU clock and RESET. A splitter cuts its Q into six 4-bit groups, each into a hex digit ([part:hexDigit]). The test writes 0x123456: the digits show 123456.",
       "hint1": "Label the register SCORE; the digits under it may share the label.",
       "hint2": "Six hex digits are needed for SCORE: one per 4 bits."
     },
@@ -76,11 +76,11 @@
     "title": "Sound",
     "summary": "A 5-bit SOUND register drives the buzzer: bit 4 turns it on, bits 3:0 pick the note.",
     "register": {
-      "text": "Add a 5-bit [part:register] labelled **SOUND** on slot 28 (D = dWrite bits 4:0, EN = decoder output 28, the CPU clock and RESET). The test writes 0x17: on, note 7.",
+      "text": "Add a 5-bit register ([part:register]) labelled **SOUND** on slot 28 (D = dWrite bits 4:0, EN = decoder output 28, the CPU clock and RESET). The test writes 0x17: on, note 7.",
       "hint1": "Label the register SOUND."
     },
     "buzzer": {
-      "text": "Split SOUND's Q into its bits: bits 0-3 into the [part:buzzer]'s note inputs N0-N3, bit 4 into its enable. Notes go from 0 (C4) to 14 (C6). Then run *Brick 5: Button Notes*.",
+      "text": "Split SOUND's Q into its bits: bits 0-3 into the note inputs N0-N3 of the buzzer ([part:buzzer]), bit 4 into its enable. Notes go from 0 (C4) to 14 (C6). Then run *Brick 5: Button Notes*.",
       "learned": "A device is driven by bits in a register: the program writes a word, the wires carry each bit to its pin.",
       "hint1": "The check reads the buzzer's pins: there must be one buzzer (label it BUZZER).",
       "hint2": "The message names the pin that is wrong: bit 4 is the enable, bit 0 note input N0."
@@ -90,7 +90,7 @@
     "title": "The complete game",
     "summary": "A 4 x 4 NEXT matrix for the next piece, then the whole game runs on your device.",
     "next": {
-      "text": "Add four 4-bit registers **NEXT 0** ... **NEXT 3** on slots 20-23 and a [part:dotMatrix] labelled **NEXT** with 4 columns, 4 rows and row input. The test draws a ring on it.",
+      "text": "Add four 4-bit registers **NEXT 0** ... **NEXT 3** on slots 20-23 and a dot matrix ([part:dotMatrix]) labelled **NEXT** with 4 columns, 4 rows and row input. The test draws a ring on it.",
       "hint1": "Label the dot matrix NEXT.",
       "hint2": "The message names the first row that is wrong: check its register's decoder output (20 + the row)."
     },
