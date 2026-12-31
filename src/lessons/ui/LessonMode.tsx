@@ -91,7 +91,7 @@ export function LessonMode({ host, dark, components, wires, activeSheetId, selec
 
   return (
     <>
-      {session.listOpen && <LessonList host={host} dark={dark} />}
+      {session.listOpen && <LessonList host={host} dark={dark} components={components} wires={wires} library={library} />}
       {lesson && <LessonPanel host={host} lesson={lesson} dark={dark} components={components} wires={wires} activeSheetId={activeSheetId} library={library} />}
     </>
   );

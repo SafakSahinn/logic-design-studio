@@ -6,7 +6,8 @@
 //   the step checks (seen by the suite's own oracle, which drives the solution's parts by id) fails a check;
 // - the solution moved, rotated and relabelled to default labels still passes (layout and naming tolerance);
 // - named failures: OR for the sum gives the counterexample A=1 B=1 S expected 0 got 1; a built-in half adder fails
-//   with the builtInAdder reason; a flat full adder fails useHalfAdders.
+//   with the builtInAdder reason; a flat full adder fails useHalfAdders;
+// - phase 6 (phase6.ts): book links, the author tool, .ldslesson files, progress files.
 //
 // Bundled and run by run.mjs (npm run test:lessons).
 import '../fast-diff/det';
@@ -28,6 +29,7 @@ import trShared from '../../src/lessons/locales/tr.json';
 import enSeries from '../../src/lessons/series/gatesToCpu/locales/en.json';
 import trSeries from '../../src/lessons/series/gatesToCpu/locales/tr.json';
 import type { CircuitComponentInstance as C, CircuitWire as W, CustomSubcircuit } from '../../src/types/circuit';
+import { phase6 } from './phase6';
 
 let failures = 0;
 let passes = 0;
@@ -345,6 +347,8 @@ for (const lang of SUPPORTED_LANGUAGES) {
   void t;
 }
 namedFailures(l1, l2);
+// phase 6: book links, the author tool, lesson files, progress files (tests/lessons/phase6.ts)
+phase6(ok);
 
 /** Lesson 3 on the reference full adder the starter brings */
 function fullAdderSolution2(): SolutionCircuit {

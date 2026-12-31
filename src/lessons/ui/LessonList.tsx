@@ -7,9 +7,23 @@ import type { Lesson } from '../types';
 import type { LessonHost } from './host';
 import { lessonTitle, startLesson } from './controller';
 import { updateLessonSession } from './session';
+import { TeacherTools } from './TeacherTools';
+import { IMPORTED_SERIES_ID, removeImportedLesson, useImportedLessons } from '../imported/store';
+import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '../../types/circuit';
 
-export function LessonList({ host, dark }: { host: LessonHost; dark: boolean }) {
+export interface LessonListProps {
+  host: LessonHost;
+  dark: boolean;
+  /** The active sheet and the IC library, for the author tool */
+  components?: CircuitComponentInstance[];
+  wires?: CircuitWire[];
+  library?: readonly CustomSubcircuit[];
+}
+
+export function LessonList({ host, dark, components, wires, library }: LessonListProps) {
   const progress = useLessonProgress();
+  // the imported lessons join allSeries(): re-render when they change
+  useImportedLessons();
   const close = () => updateLessonSession({ listOpen: false });
   const status = (l: Lesson) => {
     const p = progress.lessons[l.id];
@@ -94,6 +108,17 @@ export function LessonList({ host, dark }: { host: LessonHost; dark: boolean }) 
                               {missing.length ? tl('ui.openAnyway') : tl('ui.start')}
                             </button>
                           )}
+                          {series.id === IMPORTED_SERIES_ID && (
+                            <button
+                              data-lesson-remove={l.id}
+                              className={btn(false)}
+                              onClick={() => {
+                                if (window.confirm(tl('teacher.removeConfirm', { title: lessonTitle(l) }))) removeImportedLesson(l.id);
+                              }}
+                            >
+                              {tl('teacher.remove')}
+                            </button>
+                          )}
                         </div>
                       </div>
                     </li>
@@ -103,6 +128,7 @@ export function LessonList({ host, dark }: { host: LessonHost; dark: boolean }) 
             </section>
           ))}
         </div>
+        <TeacherTools dark={dark} components={components} wires={wires} library={library} />
         <div className={`flex items-center justify-between gap-3 px-5 py-3 border-t ${dark ? 'border-slate-700' : 'border-slate-200'}`}>
           <label className="flex items-center gap-2 text-xs cursor-pointer" title={tl('ui.unlockAllTip')}>
             <input type="checkbox" checked={!!progress.unlockAll} onChange={(e) => setUnlockAll(e.target.checked)} />

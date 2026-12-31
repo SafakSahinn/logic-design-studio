@@ -29,6 +29,8 @@ export interface ProgressFile {
   lessons: Record<string, LessonProgress>;
   /** Teacher mode: every step open */
   unlockAll?: boolean;
+  /** The student's name for progress files (src/lessons/progress/exchange.ts) */
+  student?: string;
 }
 
 const STORAGE_KEY = 'lds.lessons.progress';
@@ -103,6 +105,16 @@ export function resetLessonProgress(lessonId: string): void {
 export function setUnlockAll(on: boolean): void {
   if (!!current.unlockAll === on) return;
   commit({ ...current, unlockAll: on || undefined });
+}
+
+export function setStudentName(name: string): void {
+  if ((current.student ?? '') === name) return;
+  commit({ ...current, student: name || undefined });
+}
+
+/** The whole progress replaced (a progress file merged in) */
+export function replaceProgress(next: ProgressFile): void {
+  commit(next);
 }
 
 export function subscribeProgress(listener: () => void): () => void {
