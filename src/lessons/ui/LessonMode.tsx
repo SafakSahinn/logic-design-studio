@@ -21,6 +21,14 @@ export interface LessonModeProps {
   library: readonly CustomSubcircuit[];
 }
 
+/**
+ * What a check depends on, without the parts' states: flipping a switch (or Apply this row) keeps a full Check's
+ * report and its counterexample
+ */
+function shapeOf(components: readonly CircuitComponentInstance[], wires: readonly CircuitWire[]): string {
+  return JSON.stringify([components.map((c) => [c.id, c.type, c.label, c.x, c.y, c.rotation, c.inputs.length, c.outputs.length]), wires.map((w) => [w.id, w.fromPinId, w.toPinId])]);
+}
+
 /** Debounce of the check on edit */
 const EDIT_CHECK_MS = 300;
 
@@ -32,7 +40,7 @@ export function LessonMode({ host, dark, components, wires, activeSheetId, selec
   const lesson = session.lessonId ? getLesson(session.lessonId) : undefined;
   const hostRef = useRef(host);
   hostRef.current = host;
-  const lastChecked = useRef<CircuitComponentInstance[] | null>(null);
+  const lastChecked = useRef<string | null>(null);
 
   // ?lesson=<id> (like ?preset=): opened once, after the simulator restored the saved session
   useEffect(() => {
@@ -62,7 +70,7 @@ export function LessonMode({ host, dark, components, wires, activeSheetId, selec
 
   // a full Check stands for the circuit it ran on (no quick check replaces its report)
   useEffect(() => {
-    if (session.reportFull) lastChecked.current = components;
+    if (session.reportFull) lastChecked.current = shapeOf(components, wires);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.report]);
 
@@ -73,9 +81,10 @@ export function LessonMode({ host, dark, components, wires, activeSheetId, selec
     if (!lesson || !onSheet) return;
     const timer = setTimeout(() => {
       const s = getLessonSession();
-      if (s.reportFull && s.report?.stepId === lesson.steps[s.stepIndex]?.id && lastChecked.current === components) return;
+      const shape = shapeOf(components, wires);
+      if (s.reportFull && s.report?.stepId === lesson.steps[s.stepIndex]?.id && lastChecked.current === shape) return;
       checkStep(lesson, { components, wires, library }, false);
-      lastChecked.current = components;
+      lastChecked.current = shape;
     }, EDIT_CHECK_MS);
     return () => clearTimeout(timer);
   }, [lesson, onSheet, components, wires, library, stepIndex]);

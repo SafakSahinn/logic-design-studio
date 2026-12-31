@@ -313,7 +313,7 @@ import { PREFERENCES_NAMESPACE, usePreference } from '../preferences';
 import { SimWorkerSession, noteInputRun, noteWholeEdit, savedLists, simWorkerAvailable } from '../simWorker/client';
 import { layWireGeometry, placeMovedParts } from '../utils/dragPlacement';
 import { PreferencesDialog } from '../preferences/ui/PreferencesDialog';
-import { LessonMode, openLessonList, type LessonHost } from '../lessons/ui';
+import { LessonCanvasMarks, LessonMode, LessonToolboxPulse, lessonFileRef, openLessonList, restoreLessonRef, subscribeLessonSession, type LessonHost } from '../lessons/ui';
 import { tl } from '../lessons/text';
 import type { IsaModel } from '../isa';
 import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, rv32iMemBytesOf, rv32iMemSizesOf, withLoadedPagesRestored, withRv32iImage, type Rv32iImageResult } from '../rv32iProgram/load';
@@ -1878,6 +1878,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           setRv32iProgram(parseRv32iProgram(data.rv32iProgram));
           setOwnIsaProject(parseOwnIsaProject(data.ownIsaProject));
           setRv32iBreakpoints(parseBreakpoints(data.rv32iBreakpoints));
+          restoreLessonRef(data.lesson);
           const sim = runSim(refreshedComps, repaired);
           setComponents(sim.components);
           setWires(sim.wires);
@@ -1987,7 +1988,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       // (the active sheet's entry in `sheets` is left empty: the restore gives it the canvas, components and wires; kept,
       // it doubled the session)
       const sheets = snap.sheets.map((sh) => (sh.id === snap.activeSheetId ? { ...sh, components: [], wires: [] } : sh));
-      const data = { ...snap, sheets, ...savedLists({ components: snap.components, wires: snap.wires }), fpgaMappings: fpga, timestamp: Date.now() };
+      const data = { ...snap, sheets, ...savedLists({ components: snap.components, wires: snap.wires }), fpgaMappings: fpga, lesson: lessonFileRef(), timestamp: Date.now() };
       const quota = (err: unknown) =>
         err instanceof DOMException && (err.name === 'QuotaExceededError' || err.name === 'NS_ERROR_DOM_QUOTA_REACHED');
       // A session holding a large IC tree (the v6 samples' cores: 34 MB with their ICs' inner state, 0.4 MB without)
@@ -2041,6 +2042,22 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const timer = setTimeout(writeAutosave, overdue ? 0 : 1200);
     return () => clearTimeout(timer);
   }, [components, wires, annotations, sheets, activeSheetId, fpgaMappings, simSettings, clockHz, rv32iProgram, ownIsaProject, rv32iBreakpoints, writeAutosave]);
+  // the open lesson and its step go into the autosave too (src/lessons/ui/session.ts)
+  useEffect(() => {
+    let last = JSON.stringify(lessonFileRef() ?? null);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const off = subscribeLessonSession(() => {
+      const now = JSON.stringify(lessonFileRef() ?? null);
+      if (now === last) return;
+      last = now;
+      clearTimeout(timer);
+      timer = setTimeout(writeAutosave, 1200);
+    });
+    return () => {
+      off();
+      clearTimeout(timer);
+    };
+  }, [writeAutosave]);
   useEffect(() => {
     const onHide = () => {
       if (document.visibilityState === 'hidden') writeAutosave();
@@ -3503,6 +3520,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       ownIsaProject: ownIsaProject ?? undefined,
       // The RV32I debugger's breakpoints (v2.0 C-5); left out when there are none
       rv32iBreakpoints: serializeBreakpoints(rv32iBreakpoints),
+      // The open lesson (src/lessons): its id, version, step and sheet; left out when none is open
+      lesson: lessonFileRef(),
       // The definitions live in this browser's storage only; ship them so the file opens anywhere
       subcircuits: collectUsedSubcircuits(updatedSheets.flatMap((s) => s.components)),
     };
@@ -3889,6 +3908,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
           setRv32iProgram(parseRv32iProgram(json.rv32iProgram));
           setOwnIsaProject(parseOwnIsaProject(json.ownIsaProject));
           setRv32iBreakpoints(parseBreakpoints(json.rv32iBreakpoints));
+          restoreLessonRef(json.lesson);
           const firstSheet = loadedSheets.find((s) => s.id === json.activeSheetId) || loadedSheets[0];
           setActiveSheetId(firstSheet.id);
           const sim = runSim(firstSheet.components, firstSheet.wires);
@@ -9493,8 +9513,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 className="pointer-events-none"
               />
             )}
+            <LessonCanvasMarks components={components} />
             </g>
           </svg>
+          <LessonToolboxPulse host={lessonHost} />
 
           {/* Centered Empty Canvas Watermark Overlay */}
           {components.length === 0 && wires.length === 0 && annotations.length === 0 && (

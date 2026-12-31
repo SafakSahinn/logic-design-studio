@@ -71,12 +71,15 @@ export function lessonFileRef(): LessonFileRef | undefined {
   return { id: lesson.id, version: lesson.version, step: lesson.steps[state.stepIndex]?.id ?? lesson.steps[0].id, sheetId: state.sheetId };
 }
 
-/** Reopens the panel from a project file / autosave entry (ignored when the lesson is unknown) */
+/** Reopens the panel from a project file / autosave entry (none or an unknown lesson: the panel closes) */
 export function restoreLessonRef(ref: unknown): void {
-  if (!ref || typeof ref !== 'object') return;
-  const r = ref as Partial<LessonFileRef>;
+  const r = (ref && typeof ref === 'object' ? ref : {}) as Partial<LessonFileRef>;
   const lesson = typeof r.id === 'string' ? getLesson(r.id) : undefined;
-  if (!lesson || typeof r.sheetId !== 'string') return;
+  if (!lesson || typeof r.sheetId !== 'string') {
+    // a project without a lesson closes the open one
+    if (state.lessonId) updateLessonSession({ lessonId: undefined, sheetId: undefined, report: undefined, picking: undefined, flash: undefined });
+    return;
+  }
   const at = lesson.steps.findIndex((s) => s.id === r.step);
   const fallback = lesson.steps.findIndex((s) => s.id === lessonProgress(lesson.id)?.current);
   updateLessonSession({ lessonId: lesson.id, sheetId: r.sheetId, stepIndex: Math.max(0, at >= 0 ? at : fallback), report: undefined, hintsShown: 0, picking: undefined });
