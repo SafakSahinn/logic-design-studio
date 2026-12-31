@@ -115,7 +115,7 @@
     "title": "Bir bitlik bellekten yazmaca",
     "summary": "İki NOR kapısıyla bir bit sakla, mandalı D flip-flop'a çevir, dördünden etkinleştirmeli ve sıfırlamalı 4 bitlik bir yazmaç kur.",
     "latch": {
-      "text": "Geri besleme bellek yapar. İki [part:nor] kapısı yerleştir ve çaprazla: her kapının çıkışı ötekinin bir girişine gitsin. **R** birinci kapının boş girişine, onun çıkışı **Q**; **S** ikincinin boş girişine. S = 1, Q'yu 1 yapar (kurma), R = 1 0 yapar (sıfırlama), ikisi de 0 iken mandal değerini **tutar**.",
+      "text": "Geri besleme bellek yapar. İki [part:nor] kapısı yerleştir ve çaprazla: her kapının çıkışı ötekinin bir girişine gitsin. **R** birinci kapının boş girişine, onun çıkışı **Q**; **S** ikincinin boş girişine. S = 1 iken Q 1 olur (kurma), R = 1 iken 0 olur (sıfırlama), ikisi de 0 iken mandal değerini **tutar**.",
       "hint1": "Her NOR kapısının iki girişi var: biri anahtardan, biri öteki kapının çıkışından.",
       "hint2": "Tablo adımları gösteriyor: S yeniden 0 olunca Q 1'de kalmalı. Q, S'yi izliyorsa geri besleme teli eksik.",
       "hint3": "Q = NOR(R, Q'), Q' = NOR(S, Q). İki anahtar birden 1 yasak: kontrol bunu hiç yapmaz."

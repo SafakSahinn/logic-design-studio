@@ -103,7 +103,7 @@ export const regFileLesson: Lesson = {
   summaryKey: 'regFile.summary',
   minutes: 35,
   requires: ['gatesToCpu.register'],
-  docs: [{ doc: 'guide', chapter: 12 }],
+  docs: [{ doc: 'guide', chapter: 11 }],
   starter: {
     kind: 'continue',
     fromLesson: 'gatesToCpu.register',

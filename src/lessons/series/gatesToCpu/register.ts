@@ -126,7 +126,7 @@ export const registerLesson: Lesson = {
   titleKey: 'register.title',
   summaryKey: 'register.summary',
   minutes: 40,
-  docs: [{ doc: 'guide', chapter: 9 }],
+  docs: [{ doc: 'guide', chapter: 7 }],
   starter: { kind: 'build', build: () => ioSheet(REGISTER_PREFIX, LATCH_IO.ins, LATCH_IO.outs) },
   roles: LATCH_PORTS,
   palette: { suggest: ['nor', 'and', 'not', 'multiplexer'], forbid },
