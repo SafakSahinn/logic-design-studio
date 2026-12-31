@@ -1,0 +1,153 @@
+# Color Snake: a snake game on the tile and sprite chip
+
+[Türkçe](color-snake.tr.md)
+
+Color Snake is a snake game in colour for the RV32I Game Console. The pictures come from the built-in tile and
+sprite graphics processor, attached to the console's expansion bus. The CPU never draws pixels. It writes colours,
+8 x 8 tile pictures, map entries and sprite positions, and the chip composes the 256 x 240 picture from them.
+
+The console also has a simple **Snake** sample (**Tools > C / C++ program… > Samples > Snake**). There the CPU draws
+every pixel of the console's own 32 x 32 screen, and the snake jumps a whole cell at a time. Color Snake is the same
+game with the picture made by the chip: the snake glides smoothly at 40 frames a second while the CPU writes only a
+few words a frame.
+
+* Preset: **Presets > Processor > Color Snake (RV32I + Tile & Sprite)**. The ROM already holds the game, so it
+  plays as soon as the preset opens.
+* Sample: **Tools > C / C++ program… > Samples > Color Snake**. Open it to read or change the game, then press
+  **Compile and load**.
+
+## Playing
+
+| Button | |
+| --- | --- |
+| A | start, and play again after GAME OVER |
+| LEFT / RIGHT / UP / DOWN | steer |
+| B | pause, and go on |
+
+The joystick works too: pushed past half way it counts as the arrow buttons.
+
+* Eat the red apples and keep off the walls and your own tail.
+* Each apple makes the snake 2 cells longer and gives as many points as the speed.
+* Every 5 apples the speed goes up, from 1 to 6: a cell takes 8 frames at speed 1 (5 cells a second) and 3 frames
+  at speed 6.
+* Two turns pressed quickly are both kept, one for each of the next two cells. A U-turn in two presses therefore
+  works even at speed 6. A turn straight back is ignored.
+* HIGH keeps the best score until RESET.
+
+## The circuit
+
+The preset is the same circuit as **Color Blocks** ([color-blocks.md](color-blocks.md), "The circuit"): the RV32I
+Game Console with the tile and sprite chip on slot 2 of its expansion bus, the clock at its own **4.2 kHz** and the
+chip's beam at "4 lines a clock". Only the program in the ROM differs. A game frame is 105 cycles, so 4.2 kHz gives
+40 frames a second, and the chip shows a new picture every 66 cycles, more often than the game's frames.
+
+The program reaches the chip's video memory (palettes, sprites, the tile map, the tile pictures) through two
+registers. **VADDR** holds an address in the video memory. Each store to **VDATA** writes a word there and moves
+VADDR on by 1, or by 32 when CTRL has INC32 set. The full register map is in
+[tile-sprite-registers.md](tile-sprite-registers.md).
+
+## The program, step by step
+
+Each step below is one part of the sample's `main.c`, in the order the file is written.
+
+### 1. Colours and tile pictures
+
+| Palette | What it holds |
+| --- | --- |
+| 0 | the screen: colour 0 (the backdrop) is the grass, then the dark band, white, the wall's three browns |
+| 1 | the snake (face, light edge, dark outline), the apple (red, shine, stem, leaf), the eyes |
+| 3 | yellow, for the headings |
+| 4 | palette 1 for the sprites, with the grass as colour 11 |
+
+Colour 0 of every palette is see-through, and colour 0 of palette 0 is the backdrop. The grass is therefore not a
+picture at all: an empty cell is the see-through tile 0, and the backdrop shows. The body tiles leave their corners
+see-through too.
+
+The body needs a straight piece across, a straight piece down and four turns. The program stores only two pictures,
+`BODY_H` and `TURN`. The straight piece down is `BODY_H` turned about its diagonal: `tile_transposed` writes pixel
+(x, y) from pixel (y, x) when the game starts. The turn is drawn opening to the right and down, and a map entry can
+flip a tile, so `TS_MAP_FLIP_H` and `TS_MAP_FLIP_V` give the other three turns. The head and the tail work the same
+way with the sprites' flips: one picture going right, its transposed copy going down, flipped for left and up.
+
+The font is 5 x 7 pixels, a byte a row. `setup_chip` expands each row into the chip's 4-bit pixels, the letter in
+colour 2 on the dark colour 1, and puts each character at the tile of its ASCII code: `'A'` is tile 65.
+
+### 2. The screen
+
+The field is 30 x 23 cells from column 1, row 4, inside a wall of brick tiles. One cell is one tile. `draw_screen`
+writes the parts that never change: the walls (the side walls with INC32 set, each store one row down), SCORE, HIGH,
+SPEED and the help line. `clear_field` fills the field's rows with grass with an unrolled loop of 8 stores a turn.
+
+### 3. The snake in the RAM
+
+* `taken[1024]`: 1 under a wall, the snake or outside the field, one byte a map cell. Starting from all 1 and
+  clearing the field makes the edge of the field a wall with no extra test.
+* `body[1024]`: the snake's cells as a ring, from the tail to the head. A cell is its map index, `row * 32 + col`,
+  so a step is one addition of `DELTA[d]` (1, 32, -1 or -32) and the cell is also its map address.
+
+### 4. The head and the tail are sprites
+
+The body is map tiles, but the head and the tail are sprites 0 and 1. This is what makes the snake move smoothly.
+A step (the snake going one cell on) changes only two map tiles:
+
+* the cell the head leaves becomes a body tile, straight or a turn (`body_entry`). The head sprite still covers it;
+* the cell the tail leaves becomes grass. The tail sprite still covers it.
+
+Then, over the frames of the step, the two sprites glide 8 pixels each: the head onto the next cell, the tail onto
+the cell after it. The cell the head glides into shows more and more of the head, the cell the tail leaves shows
+more and more grass, and every cell between them stays as it is. While the snake grows, the tail sprite does not
+move. The sprites cover what is under them with the grass colour 11, so a body tile under the tail sprite does not
+show through its see-through corners.
+
+### 5. A step
+
+`step` takes the next queued turn, if any. It frees the tail's cell first, so the head may take the cell the tail
+leaves, and then looks the new cell up in `taken`. A 1 there is the crash. Otherwise it writes the two map tiles,
+turns the sprites with `dress` (the tile and its flips) where the way changed, and on an apple adds 2 to `grow`,
+counts the points, and puts the next apple on a random free cell.
+
+### 6. A frame
+
+`next_frame` waits for the frame's time on the cycle counter (105 cycles), reads the buttons (`keys` held, `pressed`
+new this frame), moves the sound on and every 10 frames changes the apple's shine colour, one store to the palette.
+
+A step of `STEP_FRAMES[speed]` frames then spreads the 8 pixels over its frames. A frame adds 8 to `part` and
+takes the frames off it as often as it can: the number of times is that frame's pixels. After the last frame `part`
+is 0 again and the sprite is exactly on the cell. This is a division with no divide, and the pixel counts follow
+each other as evenly as they can (8 frames: 1 pixel each; 3 frames: 2, 3, 3).
+
+A sprite moves along one axis, so a frame writes only that word, X or Y: two stores a sprite (VADDR, then the word).
+Going left or up the pixels are subtracted, as `(n ^ neg) - neg`, where `neg` is -1 for left and up and 0 else.
+Writing it as `dx * n` instead would call the library's slow multiplication on every frame: RV32I has no multiply
+instruction. In the first version of the sample those four multiplications a frame made each frame about 130 cycles
+long, and the snake ran at 32 frames a second instead of 40.
+
+### 7. Numbers without division
+
+SCORE and HIGH are kept in BCD, one decimal digit in 4 bits. Adding is `bcd_add`, a few instructions with no
+division, and drawing a digit is `'0' + digit`. The score is also on the console's hex digits (OUT), where BCD shows
+as decimal.
+
+### 8. Sound
+
+A sound is a list of notes, 30 notes a second (`0x10 | note`, as the TONE register takes it), ending with 0. `play()`
+only picks the list, and `next_frame` plays the next note on 3 frames of every 4, so a sound never holds the game
+up. There are sounds for a turn, an apple, a new speed, the start, the pause and the game over.
+
+### 9. Title and game over
+
+The title draws the name, a small snake from the body tiles and an apple, and waits for A. When A is pressed, the
+cycle counter is mixed into the random seed, so every game puts its apples in different places. At GAME OVER the
+snake flashes grey 4 times (three palette words, written to palettes 1 and 4), HIGH takes the score if it is better,
+and A starts a new game.
+
+## Tests
+
+`npm run test:rv32i-games` plays the game on the compiled kernel (job `colorSnake`). It checks the title, a new game,
+the pacing (a cell every 8 frames, 840 cycles) and the glide (the head on every pixel between cells). A driver then
+steers the snake to 5 apples, a step ahead, as a player would: the score, the length and speed 2 (7 frames a cell).
+It also checks pause, the crash with GAME OVER and HIGH, a new game, the picture, and that the engine keeps the
+kernel's chip state. The job `colorSnakeImage` checks that the preset's ROM is the sample compiled now
+(`COLOR_SNAKE_IMAGE_UPDATE=1` rewrites `src/presets/rv32i/colorSnakeImage.ts`). It then plays the preset from its
+own ROM and checks that steering costs no time: a cell every 840 cycles. `npm run test:gui-perf colorSnake`
+measures the game in the desktop app.
