@@ -1,10 +1,10 @@
 {
   "ref": {
-    "alu32": "32 bitlik ALU (başvuru)",
-    "alu32Desc": "Derslerin başvuru RV32I ALU'su: A[32], B[32], ALUOP[4] -> Y[32]; sekiz 4 bitlik toplayıcı, kapılar ve 32 bitlik kaydırıcıdan.",
+    "alu32": "32 bitlik ALU (referans)",
+    "alu32Desc": "Derslerin referans RV32I ALU'su: A[32], B[32], ALUOP[4] -> Y[32]; sekiz 4 bitlik toplayıcı, kapılar ve 32 bitlik kaydırıcıdan.",
     "cpu": "RV32I CPU (ders)",
-    "shift32": "32 bitlik kaydırıcı (başvuru)",
-    "shift32Desc": "Derslerin başvuru 32 bitlik kaydırıcısı: RIGHT ve ARITH ile seçilen SLL, SRL ve SRA, SH[5] kadar."
+    "shift32": "32 bitlik kaydırıcı (referans)",
+    "shift32Desc": "Derslerin referans 32 bitlik kaydırıcısı: RIGHT ve ARITH ile seçilen SLL, SRL ve SRA, SH[5] kadar."
   },
   "forbid": {
     "builtInAlu": "Bu ders ALU'yu kendisi kurar: hazır ALU'yu kendi bloklarınla değiştir.",
@@ -37,7 +37,7 @@
       "hint3": "SLTU = son toplayıcının COUT'unun tersi. SLT = (A31 xor B31) ? A31 : S31. Biti sıfırla genişletmeyle 32 bite çıkar."
     },
     "shift": {
-      "text": "SLL (ALUOP 1), SRL (5) ve SRA (13), A'yı B'nin alttaki 5 bitiyle kaydırır. Namlu kaydırıcı dersindeki 32 bitlik kaydırıcını al (**Özel Entegrelerim**; kurmadıysan başvuru olanı): A'ya A, SH'ye B[4:0] girer. Üç koda ikilik tabanda bak: 0001, 0101, 1101. ALUOP'un 2. biti sağa, 3. biti aritmetik demektir; RIGHT ile ARITH'i onlar sürer, kaydırıcının Y'si de sonuç çoğullayıcısının 1, 5 ve 13. girişlerine gider.",
+      "text": "SLL (ALUOP 1), SRL (5) ve SRA (13), A'yı B'nin alttaki 5 bitiyle kaydırır. Namlu kaydırıcı dersindeki 32 bitlik kaydırıcını al (**Özel Entegrelerim**; kurmadıysan referans olanı): A'ya A, SH'ye B[4:0] girer. Üç koda ikilik tabanda bak: 0001, 0101, 1101. ALUOP'un 2. biti sağa, 3. biti aritmetik demektir; RIGHT ile ARITH'i onlar sürer, kaydırıcının Y'si de sonuç çoğullayıcısının 1, 5 ve 13. girişlerine gider.",
       "hint1": "Kaydırma miktarı yalnız B[4:0]'dır: bir ayırıcı onu alır.",
       "hint2": "SRA soldan işaret bitini kopyalar; SRL sıfır sokar.",
       "hint3": "RIGHT = ALUOP[2], ARITH = ALUOP[3]. ALUOP 1'de ikisi de 0'dır: sola kaydırma."
@@ -51,7 +51,7 @@
   },
   "attachAlu": {
     "title": "ALU'nu işlemciye tak",
-    "summary": "RV32I işlemci entegresini aç, ALU'sunu kendininkiyle değiştir ve başvuru işlemcisinin yanında, komut komut çalışan bir test programını çalıştır.",
+    "summary": "RV32I işlemci entegresini aç, ALU'sunu kendininkiyle değiştir ve referans işlemcinin yanında, komut komut çalışan bir test programını çalıştır.",
     "place": {
       "text": "Bu sayfada çalışan bir **CPU** entegresinin çevresinde RV32I işlemcisi var. CPU entegresine çift tıklayıp veri yolunu aç ve 32 bitlik ALU'nu **Özel Entegrelerim**'den alıp ALU etiketli entegrenin yanına yerleştir.",
       "hint1": "ALU, işlenen çoklayıcıları (ALU A, ALU B) ile geri yazma çoklayıcısı arasındadır.",
@@ -63,7 +63,7 @@
       "hint2": "Y üç yeri besler: geri yazma çoklayıcısını, PCU'yu (JALR hedefleri) ve LSU'yu (yükleme ve saklama adresleri)."
     },
     "run": {
-      "text": "Kontrol'e bas: bütün ALU komutlarını içeren bir test programı işlemcide, başvuru işlemcisi de yanında çalışır. Her komuttan sonra PC ve 32 yazmacın hepsi aynı olmalı. Sonra bir C örneği yükle (**Araçlar > C / C++ programı…**) ve işlemcinde çalıştır.",
+      "text": "Kontrol'e bas: bütün ALU komutlarını içeren bir test programı işlemcide, referans işlemci de yanında çalışır. Her komuttan sonra PC ve 32 yazmacın hepsi aynı olmalı. Sonra bir C örneği yükle (**Araçlar > C / C++ programı…**) ve işlemcinde çalıştır.",
       "learned": "İşlemcinin veri yolu, arayüzleri belli bloklardan oluşur: aynı uçlara sahip kendi bloğun yerine oturur.",
       "hint1": "İleti, yanlış giden ilk komutu ve yazmaçlarını söyler: bu değerleri ALU'nda dene (10. dersin sayfası).",
       "hint2": "Bütün sonuçlar yanlışsa ALUOP telini, yalnız anlık değerli biçimler (ADDI, SLTI) yanlışsa B'yi denetle.",

@@ -4,10 +4,10 @@
     "summary": "Bir işlemcinin parçalarını kapı kapı kendin kur: her ders, sonrakinin kullanacağı bir entegreyle biter."
   },
   "ref": {
-    "halfAdder": "Yarım toplayıcı (başvuru)",
-    "halfAdderDesc": "Derslerin başvuru yarım toplayıcısı: S = A xor B, C = A and B.",
-    "fullAdder": "Tam toplayıcı (başvuru)",
-    "fullAdderDesc": "Derslerin başvuru tam toplayıcısı: iki yarım toplayıcı ve bir OR kapısı."
+    "halfAdder": "Yarım toplayıcı (referans)",
+    "halfAdderDesc": "Derslerin referans yarım toplayıcısı: S = A xor B, C = A and B.",
+    "fullAdder": "Tam toplayıcı (referans)",
+    "fullAdderDesc": "Derslerin referans tam toplayıcısı: iki yarım toplayıcı ve bir OR kapısı."
   },
   "forbid": {
     "builtInAdder": "Bu derste toplayıcıyı kendin kuruyorsun: hazır toplayıcı parçasını kapılarla ya da kendi entegrelerinle değiştir.",
@@ -56,7 +56,7 @@
     "summary": "Üç biti iki yarım toplayıcı entegren ve bir OR kapısıyla topla, sonra tam toplayıcıyı paketle.",
     "firstHalf": {
       "text": "Üç biti toplamak iki toplamadır. Yarım toplayıcı entegreni yerleştir (kitaplıkta **Özel Entegrelerim**) ve A ile B'yi ona bağla.",
-      "hint1": "Yarım toplayıcın araç kutusunda Özel Entegrelerim altında. 1. dersi atladıysan yerinde başvuru yarım toplayıcısı var."
+      "hint1": "Yarım toplayıcın araç kutusunda Özel Entegrelerim altında. 1. dersi atladıysan yerinde referans yarım toplayıcı var."
     },
     "secondHalf": {
       "text": "İkinci bir yarım toplayıcı, birincinin toplamına CIN'i ekler. Onun toplamı tam toplayıcının **S**'sidir: S LED'ine bağla.",

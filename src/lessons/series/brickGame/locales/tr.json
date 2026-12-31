@@ -7,7 +7,7 @@
     "title": "İşlemci ve bellek",
     "summary": "İşlemci entegresini HALTED'da duran bir saate, program için bir ROM'a ve verisi için bir RAM'e bağla; sonra G/Ç bölgesine yapılan bir yazma bir LED satırını yaksın.",
     "run": {
-      "text": "Sayfada 1. adımın parçaları var: saat (5 kHz), RESET, **CPU** entegresi, **IMEM** ROM'u ve **DMEM** RAM'i. **HALTED** etiketli 1 bitlik bir [part:register] ekle (D = 1, EN = CPU'nun halt'ı, CLR = RESET) ve **işlemci saatini** = saat VE DEĞİL HALTED yap. CPU'nun clk'sini işlemci saatine, rst'sini RESET'e, ROM'u da bağla: adres = iAddr'in 15:2 bitleri, veri iData'ya. Kontrol, işlemcinde başvuru işlemcisinin yanında küçük bir döngü çalıştırır; EBREAK HALTED'ı kurana kadar.",
+      "text": "Sayfada 1. adımın parçaları var: saat (5 kHz), RESET, **CPU** entegresi, **IMEM** ROM'u ve **DMEM** RAM'i. **HALTED** etiketli 1 bitlik bir [part:register] ekle (D = 1, EN = CPU'nun halt'ı, CLR = RESET) ve **işlemci saatini** = saat VE DEĞİL HALTED yap. CPU'nun clk'sini işlemci saatine, rst'sini RESET'e, ROM'u da bağla: adres = iAddr'in 15:2 bitleri, veri iData'ya. Kontrol, işlemcinde referans işlemcinin yanında küçük bir döngü çalıştırır; EBREAK HALTED'ı kurana kadar.",
       "hint1": "Kontrol parçaları etiketlerinden bulur: HALTED, RESET, IMEM ve DMEM etiketleri kalmalı.",
       "hint2": "Program hiç bitmiyorsa HALTED hiç 1 olmuyordur: EN'i CPU'nun halt ucu, D'si sabit 1 mi?",
       "hint3": "ROM sözcük tutar, PC bayt sayar: bir ayırıcı ROM'un adresi için iAddr'in 15:2 bitlerini (14 bit) alır."
