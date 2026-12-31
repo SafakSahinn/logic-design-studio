@@ -59,6 +59,10 @@ Görüntüler masaüstü uygulamasından alındı (`npm run showcase:shots`, aç
     <td valign="top"><img src="docs/img/tr/showcase-landscape.gif" alt="Karo ve sprite yongasında bulutlu, kayan karo manzara ve bir uçak sprite'ı"><br><sub><b>Kayan manzara.</b> <i>Karo ve Sprite</i> örneği: kara her karede bir piksel kayıyor, uçak sprite'ı ok düğmeleri ya da joystick ile uçuyor. CPU yalnız kaydırma yazmaçlarını, harita girişlerini ve bir sprite konumunu yazıyor; 256 × 240'lık resmi yonga oluşturuyor.</sub></td>
     <td valign="top"><img src="docs/img/tr/showcase-bricks.gif" alt="RV32I Oyun Konsolu'nun 32 x 32 ekranında C++ ile yazılmış tuğla kırma oyunu Bricks"><br><sub><b>C++ ile Bricks.</b> Konsolun 32 × 32 ekranında bir top, bir raket ve bir tuğla duvarı; sınıflar, sanal fonksiyonlar, bir şablon ve lambda'larla yazıldı, kurulumla gelen clang ile RV32I için derlendi.</sub></td>
   </tr>
+  <tr>
+    <td valign="top"><img src="docs/img/tr/showcase-ball.gif" alt="Tüm Çipler örneği: karo ve sprite yongasında damalı bir zeminde seken top sprite'ı"><br><sub><b>Seken top.</b> <i>Tüm Çipler</i> örneği: tek bir C programı konsolun genişleme yolundaki üç yongayı birden sürüyor. Karo ve sprite yongası 8 × 8'lik top sprite'ını damalı bir karo zemin üstünde her karede bir adım ilerletip 256 × 240'lık resmin kenarlarından sektiriyor; aynı program bu sırada yonganın karelerini VGA metin ekranında sayıyor ve UART'ın Terminal'ine selam yazıyor.</sub></td>
+    <td></td>
+  </tr>
 </table>
 
 <p align="center">

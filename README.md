@@ -59,6 +59,10 @@ come from the desktop app (`npm run showcase:shots`, light theme).
     <td valign="top"><img src="docs/img/en/showcase-landscape.gif" alt="A scrolling landscape of tiles with clouds and a plane sprite on the tile and sprite chip"><br><sub><b>Scrolling landscape.</b> The <i>Tile &amp; Sprite</i> sample: the land scrolls a pixel a frame and the plane sprite flies with the arrow buttons or the joystick. The CPU only writes scroll registers, map entries and a sprite position; the chip composes the 256 × 240 picture.</sub></td>
     <td valign="top"><img src="docs/img/en/showcase-bricks.gif" alt="Bricks, a brick-breaking game written in C++, on the 32 x 32 screen of the RV32I Game Console"><br><sub><b>Bricks, in C++.</b> A ball, a paddle and a wall of bricks on the console's 32 × 32 screen, written with classes, virtual functions, a template and lambdas, compiled by the bundled clang for RV32I.</sub></td>
   </tr>
+  <tr>
+    <td valign="top"><img src="docs/img/en/showcase-ball.gif" alt="The All Chips sample: a ball sprite bouncing over a checked floor on the tile and sprite chip"><br><sub><b>Bouncing ball.</b> The <i>All Chips</i> sample: one C program drives the three chips on the console's expansion bus at once. The tile and sprite chip moves an 8 × 8 ball sprite one step a frame over a checked floor of tiles and bounces it off the edges of the 256 × 240 picture, while the same program counts the chip's frames on the VGA text screen and greets on the UART's Terminal.</sub></td>
+    <td></td>
+  </tr>
 </table>
 
 <p align="center">

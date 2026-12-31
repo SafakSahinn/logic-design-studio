@@ -149,6 +149,22 @@ export const SCENES = [
     },
   },
   {
+    // the bouncing ball: the All Chips sample, one program driving the three expansion-bus chips; the tile and sprite
+    // chip bounces a ball sprite over a checked floor, the VGA text screen counts the chip's frames, the Terminal
+    // shows the UART's greeting
+    name: 'showcase-ball',
+    async run(h) {
+      await h.open('rv32i_all_chips', { mode: 'video' });
+      await programSample(h, 'allChips');
+      const ids = ['rv_tilesprite'];
+      await h.frame(ids, 0.95);
+      await h.hideSelectionUi();
+      await waitColour(h, 'rv_tilesprite');
+      await h.sleep(1000);
+      await h.record('showcase-ball', await h.clipOf(ids, { left: 0.1, right: 0.1, top: 0.05, bottom: 0.1 }), { seconds: 8, fps: 12 });
+    },
+  },
+  {
     // Bricks, the C++ sample (classes, virtual functions, a template, lambdas) on the RV32I Game Console: the ball
     // served with A, the paddle moved with LEFT / RIGHT
     name: 'showcase-bricks',
