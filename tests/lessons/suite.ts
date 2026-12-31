@@ -32,6 +32,12 @@ import enSeries4to9 from '../../src/lessons/series/gatesToCpu/locales/lessons4to
 import trSeries4to9 from '../../src/lessons/series/gatesToCpu/locales/lessons4to9.tr.json';
 import { BLOCK_REFERENCE_KEYS } from '../../src/lessons/series/gatesToCpu/blocks';
 import { finishLessons4to9, testLessons4to9 } from './lessons4to9';
+import { CPU_LESSON_LOCALES } from '../../src/lessons/series/gatesToCpu/cpu';
+import enBrick from '../../src/lessons/series/brickGame/locales/en.json';
+import trBrick from '../../src/lessons/series/brickGame/locales/tr.json';
+import enUart from '../../src/lessons/series/uartGates/locales/en.json';
+import trUart from '../../src/lessons/series/uartGates/locales/tr.json';
+import { testProgramLessons } from './programLessons';
 import type { CircuitComponentInstance as C, CircuitWire as W, CustomSubcircuit } from '../../src/types/circuit';
 import { phase6 } from './phase6';
 
@@ -73,8 +79,18 @@ function checkLocales(): void {
   for (const series of allSeries()) {
     const named = lessonKeys(series);
     // the reference IC names are read by the circuits module
-    for (const k of ['ref.halfAdder', 'ref.halfAdderDesc', 'ref.fullAdder', 'ref.fullAdderDesc', ...BLOCK_REFERENCE_KEYS]) named.add(k);
-    const files: Record<Language, Set<string>> = { en: new Set([...flatKeys(enSeries), ...flatKeys(enSeries4to9)]), tr: new Set([...flatKeys(trSeries), ...flatKeys(trSeries4to9)]) };
+    const refs = ['ref.halfAdder', 'ref.halfAdderDesc', 'ref.fullAdder', 'ref.fullAdderDesc', ...BLOCK_REFERENCE_KEYS, 'ref.adder4', 'ref.adder4Desc', 'ref.alu32', 'ref.alu32Desc', 'ref.cpu'];
+    if (series.id === 'gatesToCpu') for (const k of refs) named.add(k);
+    // a series' texts: its locale files (lessons 4-9 and 10-12 of gatesToCpu have their own pairs, merged into the namespace)
+    const SERIES_FILES: Record<string, Record<Language, string[]>> = {
+      gatesToCpu: { en: [...flatKeys(enSeries), ...flatKeys(enSeries4to9), ...flatKeys(CPU_LESSON_LOCALES.en)], tr: [...flatKeys(trSeries), ...flatKeys(trSeries4to9), ...flatKeys(CPU_LESSON_LOCALES.tr)] },
+      brickGame: { en: flatKeys(enBrick), tr: flatKeys(trBrick) },
+      uartGates: { en: flatKeys(enUart), tr: flatKeys(trUart) },
+    };
+    const own = SERIES_FILES[series.id];
+    ok(!!own, `${series.id}: no locale files in the suite`);
+    if (!own) continue;
+    const files: Record<Language, Set<string>> = { en: new Set(own.en), tr: new Set(own.tr) };
     for (const lang of SUPPORTED_LANGUAGES) {
       for (const k of named) ok(files[lang].has(k), `${series.id}: key ${k} missing in ${lang}`);
       for (const k of files[lang]) ok(named.has(k), `${series.id}: key ${k} in ${lang} is not used`);
@@ -349,6 +365,7 @@ for (const lang of SUPPORTED_LANGUAGES) {
   testLesson({ lesson: l2, before: () => [own], solution: () => fullAdderSolution(own), packages: true }, lang);
   testLesson({ lesson: l3, before: () => [], solution: () => fullAdderSolution2(), packages: true }, lang);
   testLessons4to9(lang);
+  testProgramLessons(ok, describe, lang === 'en');
   void t;
 }
 namedFailures(l1, l2);
