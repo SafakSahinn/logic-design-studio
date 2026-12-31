@@ -302,15 +302,11 @@
       "onMap": "On the map"
     },
     "conv": {
-      "badge": "Number Conversion Lab",
-      "title": "Number Base & Arithmetic Converter",
-      "intro": "Convert instantly in both directions between binary, octal, decimal and hexadecimal; explore two's complement arithmetic and the IEEE 754 floating-point format.",
       "invalid": "Invalid",
       "outOfRange": "Out of range",
       "tabBase": "Base converter",
       "tabTwos": "Two's complement",
       "grayCode": "Gray code",
-      "baseTitle": "Multi-base converter (free input)",
       "inputBase": "Input base:",
       "base10": "Decimal (10)",
       "base2": "Binary (2)",
@@ -351,7 +347,11 @@
       "grayIntro": "The basic rule of Gray code: only one bit changes from each value to the next.",
       "colDec": "Decimal",
       "colBin": "Binary",
-      "bcdInvalid": "Invalid (error)"
+      "bcdInvalid": "Invalid (error)",
+      "copy": "Copy",
+      "bits": "{{bits}}-bit",
+      "sign1": "S (1b)",
+      "mant23": "Mantissa (23b)"
     }
   }
 }

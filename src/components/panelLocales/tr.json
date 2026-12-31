@@ -302,15 +302,11 @@
       "onMap": "Haritada"
     },
     "conv": {
-      "badge": "Sayısal Dönüşüm Laboratuvarı",
-      "title": "Sayı Tabanı & Aritmetik Dönüştürücü",
-      "intro": "İkili, sekizli, onlu ve onaltılı tabanlar arasında anlık çift yönlü dönüşüm yapın; 2'ye tümleyen aritmetiğini ve IEEE 754 kayan nokta formatını inceleyin.",
       "invalid": "Geçersiz",
       "outOfRange": "Aralık Dışı",
       "tabBase": "Taban Çevirici",
       "tabTwos": "2'ye Tümleyen",
       "grayCode": "Gray Kodu",
-      "baseTitle": "Çoklu Taban Çevirici (Serbest Giriş)",
       "inputBase": "Giriş Tabanı:",
       "base10": "Onlu (10)",
       "base2": "İkili (2)",
@@ -351,7 +347,11 @@
       "grayIntro": "Gray kodunun temel kuralı ardışık her adımda yalnızca tek bir bitin değişmesidir.",
       "colDec": "Onlu (Dec)",
       "colBin": "İkili (Binary)",
-      "bcdInvalid": "Geçersiz (Hata)"
+      "bcdInvalid": "Geçersiz (Hata)",
+      "copy": "Kopyala",
+      "bits": "{{bits}} bit",
+      "sign1": "S (1b)",
+      "mant23": "Mantis (23b)"
     }
   }
 }

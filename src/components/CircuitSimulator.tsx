@@ -6614,6 +6614,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   <span>{tc('menu.kmap')}</span>
                 </button>
                 <button
+                  data-number-converter-open-menu
                   onClick={() => {
                     setShowNumberConverterModal(true);
                     setActiveDesktopMenu(null);
@@ -6966,7 +6967,6 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     openPack: () => setShowSubcircuitModal(true),
     openDatasheets: () => setShowDatasheetModal(true),
     openKMap: () => setShowKMapModal(true),
-    openNumberConverter: () => setShowNumberConverterModal(true),
   };
   const renderDesktopRibbon = () => (
     <DesktopRibbon
@@ -7359,8 +7359,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <div className="p-6 overflow-y-auto flex-1">
-                <StandaloneNumberConverter />
+              <div className="px-5 py-4 overflow-y-auto flex-1">
+                <StandaloneNumberConverter isDark={isDark} />
               </div>
             </div>
           </div>
