@@ -5,10 +5,10 @@
 // HALTED, the machine registers (EPC, STATUS, CAUSE, IVEC) and the timer (PERIOD, COUNT, enable, pending) must agree;
 // at the end also DMEM and EXIT. No run may fall back to the engine. A short program runs a second time after RESET,
 // from the memory the first run left (withLoadedPagesRestored).
-// 6.x: hand-encoded programs with timer interrupts, traps and illegal instructions (lds16enc.ts), and a seeded fuzz:
-// all of IMEM random words, ordinary and system instructions (opcodes 12 - 14, every fn), random IVEC, PERIOD and
-// switches, compared every cycle; the fuzz counts what it exercised (interrupts taken, traps, ...) and fails when an
-// event never happened.
+// 6.x: the timer interrupt sample (texts.ts) for 300 000 cycles; hand-encoded programs with timer interrupts, traps
+// and illegal instructions (lds16enc.ts); and a seeded fuzz: all of IMEM random words, ordinary and system
+// instructions (opcodes 12 - 14, every fn), random IVEC, PERIOD and switches, compared every cycle; the fuzz counts
+// what it exercised (interrupts taken, traps, ...) and fails when an event never happened.
 // usage (by run.mjs): node circuit.js [all] [seeds=N]  (default: a shorter list of programs, 48 seeds)
 import '../fast-diff/det';
 import { createClockRunner, setKernelRuns, simulateCircuit } from '../../src/utils/circuitEngine';
@@ -23,6 +23,7 @@ import { lds16Circuit } from '../../src/ownIsa/sample/circuit';
 import { Lds16Cpu } from '../../src/ownIsa/sample/cpu';
 import { LDS16_CREG, LDS16_DMEM_ADDR_BITS, LDS16_IMEM_ADDR_BITS, LDS16_MMIO } from '../../src/ownIsa/sample/memoryMap';
 import { PROGRAMS } from './programs';
+import { LDS16_TIMER_ASM_TEXT } from '../../src/ownIsa/sample/texts';
 import { E, R, illegalWords } from './lds16enc';
 
 type C = CircuitComponentInstance;
@@ -205,8 +206,11 @@ const asWords = (text: readonly number[], data: readonly number[] = []) => ({ te
 
 // ---- the programs: [name, project]
 const sample = sampleOwnIsaProject();
-const cases: [string, OwnIsaProject][] = [
+/** A program that never halts runs `cycles` cycles and must show `minOut` on OUT by then */
+const cases: [string, OwnIsaProject, { cycles: number; minOut: number }?][] = [
   ['hello.s', { ...sample, source: 'asm' }],
+  // 6.x: the timer interrupt sample (PERIOD 500), 300 000 cycles: about 600 ticks
+  ['timer.s', { ...sample, source: 'asm', asm: LDS16_TIMER_ASM_TEXT }, { cycles: 300_000, minOut: 590 }],
   ['sample.c', sample],
   ...Object.entries(PROGRAMS)
     .filter(([n]) => all || ['recursion.c', 'chars.c', 'mmio.c', 'pressure.c'].includes(n))
@@ -217,7 +221,7 @@ setKernelRuns(true);
 let failed = 0;
 const now = () => Number(process.hrtime.bigint()) / 1e9;
 const started = now();
-for (const [name, project] of cases) {
+for (const [name, project, endless] of cases) {
   const errors: string[] = [];
   let note = '';
   try {
@@ -232,10 +236,12 @@ for (const [name, project] of cases) {
     for (const c of built.asm.chunks) (c.section === 'text' ? words.text : words.data).push([c.address, ...c.units]);
     const t0 = now();
     const isReset = (c: C) => isOwnReset(c, project);
-    const first = run(reset(components, circuit.wires, isReset), words, errors);
+    const first = run(reset(components, circuit.wires, isReset), words, errors, endless ? { maxCycles: endless.cycles, mustHalt: false } : {});
+    if (endless && !errors.length && (first.cpu.out < endless.minOut || first.cpu.halted)) errors.push(`the model: OUT ${first.cpu.out}, halted ${first.cpu.halted}`);
     const seconds = now() - t0;
     note = `${String(first.instructions).padStart(8)} cycles ${String(first.chars).padStart(5)} TTY characters  EXIT ${String(first.exit).padEnd(5)} ${seconds.toFixed(1).padStart(5)} s`;
-    if (!errors.length && first.instructions < RERUN_BELOW) {
+    if (endless) note += `  OUT ${first.cpu.out}`;
+    else if (!errors.length && first.instructions < RERUN_BELOW) {
       const again = run(reset(withLoadedPagesRestored(first.components), first.wires, isReset), words, errors);
       if (again.instructions !== first.instructions) errors.push(`after RESET: ${again.instructions} cycles, first ${first.instructions}`);
       note += '  + again after RESET';
