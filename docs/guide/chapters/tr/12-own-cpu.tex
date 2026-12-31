@@ -1,8 +1,10 @@
-\chapter{Kendi işlemcinizi kurun}
+\chapter{Kendi işlemciniz ve üzerinde bir işletim sistemi}
 \label{ch:own-cpu}
 
-Kılavuzun son basamağı, hazır işlemciyi kullanmak yerine kendi işlemcinizi kurmaktır. Program bunun için iki yol sunar:
-RV32I komut setini kendi veri yolunuzla gerçeklemek ya da bütünüyle kendi komut setinizi tanımlamak.
+Kılavuzun son basamağı, hazır işlemciyi kullanmak yerine kendi işlemcinizi kurmak ve sonra ona bir işletim sistemi
+vermektir. Program bunun için iki yol sunar: RV32I komut setini kendi veri yolunuzla gerçeklemek ya da bütünüyle kendi
+komut setinizi tanımlamak. İkinci yol, yazmaçlarına ve çoklayıcılarına kadar açıp inceleyebileceğiniz bir işlemcide
+çalışan küçük, çok görevli bir çekirdekle biter.
 
 \section{RV32I: Kendi İşlemcini Kur}
 
@@ -47,29 +49,398 @@ Hata ayıklayıcı kendi kurduğunuz bir işlemcide de çalışır. Bunun için 
 \end{itemize}
 
 \section{Kendi komut setiniz}
+\label{sec:own-isa}
 
-İşlemcinin RISC-V olması gerekmez. \menu{Araçlar}[Kendi işlemci programı…] penceresi (\ui{Kendi işlemcin: komut seti,
-assembly ve C}) kendi tasarladığınız bir komut setini tanımlar ve o komut seti için program üretir. Bu pencere web
-sürümünde de çalışır. Sekmeleri şunlardır:
+İşlemcinin RISC-V olması gerekmez. Komut seti, donanımla programlar arasındaki bir anlaşmadan ibarettir: hangi bit
+dizisi hangi işlem demektir. Bu anlaşmayı yazıya döktüğünüzde gerisini program sizin yerinize yapar: assembly kodunu bu
+bit dizilerine çevirir, C'yi bu assembly'ye derler ve sonucu devrenizin belleklerine yerleştirir.
+
+\menu{Araçlar}[Kendi işlemci programı…] \ui{Kendi işlemcin: komut seti, assembly ve C} penceresini açar. Pencere web
+sürümünde de çalışır (orada 6.1'in kesmeleri, zamanlayıcısı ve çekirdek örnekleri yoktur); içindeki her şey devreyle birlikte kaydedilir. Bölümleri şunlardır:
 
 \begin{description}[leftmargin=1.2em,font=\bfseries\color{ldsbluedark}]
-  \item[\ui{Komut seti}] komut biçimleri, komutlar ve sözde komutlar, JSON olarak; bayt ya da sözcük adresli.
+  \item[\ui{Örnekler…}] LDS-16 örnek işlemcisi (Bölüm~\ref{sec:lds16}) için dört hazır proje: \ui{LDS-16: C ve
+  Assembly}, \ui{Zamanlayıcı kesmesi (Assembly)}, \ui{Çekirdek 1: iş birlikçi} ve \ui{Çekirdek 2: kesintili
+  (preemptive)}. Metinleri değiştirmediğiniz sürece örnek onları sormadan yerine koyar; bir düzenlemeden sonra pencere
+  önce sorar.
+  \item[\ui{Komut seti}] JSON olarak komut seti: komut biçimleri, komutlar ve sözde komutlar.
   \item[\ui{C eşlemesi}] C derleyicisinin işlemlerinin sizin komutlarınızla nasıl yazılacağı.
-  \item[\ui{Assembly} ve \ui{C}] program kaynakları. C desteği bir alt kümedir: \code{int}, \code{unsigned},
-  \code{char}, göstericiler, diziler ve işlevler. Eşlemenin karşılamadığı işlemler için derleyici çalışma zamanı
-  yordamları ekler.
+  \item[\ui{Assembly} ve \ui{C}] program kaynakları.
+  \item[\ui{Program}] \ui{Derle} ve \ui{Devreye yükle} düğmelerinin hangi kaynağı kullanacağı: \ui{Assembly}, \ui{C}
+  ya da \ui{C + Assembly} (C programı ve, onun üretilen kodundan sonra, Assembly sekmesi; etiketleri ortaktır).
+  \item[Hedefler] kodun ve verinin gideceği belleklerin etiketleri (\ui{Kod belleği}, \ui{Veri belleği}), başlangıç
+  adresleri ve işlemcinin \ui{Sıfırlama düğmesi}'nin etiketi.
 \end{description}
 
-\ui{Derle} düğmesi dökümü ve üretilen assembly kodunu gösterir. \ui{Devreye yükle} programı hedef olarak etiketlenen
-belleklere (\ui{Kod belleği}, \ui{Veri belleği}) yazar ve işlemcinin \ui{Sıfırlama düğmesi}'ne basar.
+\ui{Derle} (\kbd{Ctrl}+\kbd{Enter}) \ui{Döküm}'ü (her sözcüğün adresi, içeriği ve kaynak satırı) ve C için \ui{Üretilen
+assembly} kodunu gösterir. Bulunan sorunlar düzenleyicilerin altında listelenir; birine tıklamak, sorunun bulunduğu
+sekmeyi ve satırı açar. \ui{Devreye yükle} programı derler, etiketli ROM / RAM parçalarına yazar ve sıfırlama düğmesine
+basar; işlemci yeni programa hemen başlar.
 
-\shot{own-isa}{LDS-16 örneği: komut seti, derlenmiş döküm ve hedef bellekler.}{own-isa}
+\shot{own-isa}{Kesintili çekirdek örneği derlenmiş olarak kendi işlemci penceresi: C sekmesi, üretilen assembly ve hedefler.}{own-isa}
 
-\ui{LDS-16 İşlemci (kendi komut seti)} devresi (\preset{own\_isa\_cpu}) çalışılmış bir örnektir: 8 yazmaçlı, 4K
-sözcüklük komut ROM'u ve 32K sözcüklük veri RAM'i olan tek çevrimli 16 bitlik bir işlemci. Penceredeki \ui{Örneği
-yükle} düğmesi bu işlemcinin komut setini, eşlemesini ve programlarını doldurur. Proje devreyle birlikte kaydedilir.
+\subsection{Komut setini JSON ile tanımlamak}
+
+\ui{Komut seti} sekmesi üç şey söyler: bir sözcüğün kaç bit olduğu ve belleğin nasıl adreslendiği, hangi yazmaçların
+bulunduğu ve her komutun bitlere nasıl yerleştiği. Bir biçim (format), en yüksek bitten aşağıya doğru alanların
+listesidir; bir komut bir biçim seçer, bazı alanlarını sabitler ve işlenenlerinin nasıl yazılacağını belirtir:
+
+\begin{lstlisting}
+"wordBits": 16, "addressUnit": "word",
+"registers": { "count": 8, "names": ["r0", ..., "r7"],
+               "aliases": { "zero": 0, "fp": 5, "lr": 6, "sp": 7 } },
+"formats": {
+  "R": { "layout": "op:4 rd:3 rs:3 rt:3 fn:3" },
+  "I": { "layout": "op:4 rd:3 rs:3 imm:6", "operands": { "imm": "simm" } },
+  "B": { "layout": "op:4 rs:3 off:9", "operands": { "off": "pcrel" } } },
+"instructions": [
+  { "name": "add",  "format": "R", "fixed": { "op": 0, "fn": 0 }, "syntax": "rd, rs, rt" },
+  { "name": "addi", "format": "I", "fixed": { "op": 1 }, "syntax": "rd, rs, imm" },
+  { "name": "bz",   "format": "B", "fixed": { "op": 7 }, "syntax": "rs, off" } ]
+\end{lstlisting}
+
+İşlenen türleri, çeviricinin (assembler) bir değeri nasıl denetleyip kodlayacağını söyler: \code{simm} alanına sığması
+gereken işaretli bir sayıdır, \code{pcrel} komuttan uzaklığa çevrilen bir etikettir, \code{hex} işaretsiz bir sayıdır.
+\emph{Sözde komutlar} başka komutlarla yazılır: \code{mov rd, rs} komutu \code{add rd, rs, r0} olur; \code{li} ise
+sayının büyüklüğüne göre iki açılımdan birini seçer (küçük bir sayı için tek bir \code{ldi}, 16 bitlik bir sayı için
+\code{lui} + \code{ori}). Adlandırılmış işlenen kümeleri makine yazmaçlarına ad verir:
+\code{"names": \{"creg": …\}} sayesinde \code{mfc r1, c0} yerine \code{mfc r1, epc} yazılabilir. Adresler baytları
+(\code{"byte"}) ya da LDS-16'daki gibi bütün sözcükleri (\code{"word"}) sayabilir.
+
+\subsection{C eşlemesi}
+
+C derleyicisi işlemciniz hakkında hiçbir şey bilmez. \ui{C eşlemesi} sekmesi bunu ona aynı JSON biçemiyle öğretir:
+
+\begin{itemize}
+  \item \code{intBits} (16 ya da 32) ve yazmaçların görevleri: ifadeler için \code{temps} (geçici yazmaçlar, en az
+  üç), dönüş değeri için \code{ret}, yığın işaretçisi \code{sp}, çerçeve işaretçisi \code{fp} ve bir yardımcı
+  \code{scratch} yazmacı;
+  \item \code{startup} ve \code{exit}: \code{main}'den önce ve \code{main} döndükten sonra çalışan satırlar;
+  \item \code{defines}: C programının kullanabileceği adlar, örneğin \code{TTY} ya da \code{TIMER\_CTRL};
+  \item \code{ops}: derleyicinin her işlemi için bir assembly kalıbı, örneğin
+  \code{"add": "add \{d\}, \{a\}, \{b\}"} ya da \code{"load": \{"asm": "lw \{d\}, \{imm\}(\{a\})", "imm": [-32, 31]\}}.
+  Verilen aralığın dışındaki bir uzaklık önce bir yazmaca alınır.
+\end{itemize}
+
+Yalnızca on işlem zorunludur (\code{li}, \code{mov}, \code{add}, \code{sub}, \code{load}, \code{store}, \code{jmp},
+\code{bz}, \code{call}, \code{ret}), bir de \code{slt} ya da \code{sltu}. Eşlemenin karşılamadığını derleyici bunlardan
+kurar: LDS-16'da çarpma, bölme ve kaydırma komutu yoktur; bu yüzden \code{*}, \code{/}, \code{\%}, \code{<<} ve
+\code{>>} işlemleri, derleyicinin programa eklediği küçük çalışma zamanı yordamlarına (\code{\_\_mul}, \code{\_\_divu},
+\code{\_\_shl} …) yapılan çağrılara dönüşür.
+
+\subsection{Assembly mi, C mi?}
+
+Assembly'de her komutu elle yazarsınız; C ise size işlevler, döngüler ve göstericiler verir, komutları derleyici seçer.
+Desteklenen C bir alt kümedir: \code{int}, \code{unsigned}, \code{char} (işaretsiz), göstericiler, tek boyutlu
+diziler, işlevler, ilk değerli genel değişkenler, \code{volatile}, parametresiz \code{\#define} ve \code{\#ifdef}.
+\code{struct}, \code{switch}, \code{long}, kayan noktalı sayılar ve işlev göstericisi üzerinden çağrı yoktur. Yazdığınız
+C'nin yanında \ui{Üretilen assembly} kodunu okuyun: bir C satırının kaça mal olduğunu görmenin en iyi yolu budur.
+
+Derleyici, başka işlev çağırmayan bir işlevin en çok kullandığı değerleri yazmaçlarda tutar, döngülerin koşulunu
+sonlarında sınar ve küçük sabitleri tek bir \code{addi} içine alır. Sabit test programlarında bu, LDS-16'da çalışan
+komut sayısını \%16 (RV32I eşlemesinde \%32) azalttı.
+
+\ui{C + Assembly} seçeneği, C'nin ulaşamadığı yerler içindir; örneğin yığın işaretçisini doğrudan değiştirmesi gereken
+kod. Assembly sekmesi üretilen kodun arkasına eklenir ve ikisi etiketlerini paylaşır: C'deki \code{yield} adı
+assembly'de \code{\_yield} etiketidir. Assembly yordamları C çağrı kuralına uyar (LDS-16'da: argümanlar yığında, sonuç
+\code{r1}'de, \code{r5} ve \code{r7} korunur, dönüş \code{jr r6} ile).
+
+\section{LDS-16 işlemcisi}
+\label{sec:lds16}
+
+\ui{İşlemci} kategorisindeki \ui{LDS-16 İşlemci (kendi komut seti)} devresi (\preset{own\_isa\_cpu}), programın
+standart parçalarıyla (yazmaçlar, toplayıcılar, çoklayıcılar, bir ROM ve bir RAM) kurulmuş, kendine özgü komut setli
+çalışılmış bir örnektir. Tek çevrimli, 16 bitlik bir işlemcidir: her saat çevriminde bir komut yürütür, komut ve veri
+bellekleri ayrıdır (Harvard mimarisi) ve her adreste 16 bitlik bütün bir sözcük bulunur.
+
+\begin{itemize}
+  \item sekiz yazmaç: \code{r0} … \code{r7}; \code{r0} her zaman 0'dır, \code{jal} dönüş adresini \code{r6}'ya yazar,
+  C de \code{r7}'yi yığın işaretçisi, \code{r5}'i çerçeve işaretçisi olarak kullanır;
+  \item 4K sözcüklük bir komut ROM'u (\code{IMEM}) ve 32K sözcüklük bir veri RAM'i (\code{DMEM});
+  \item 4 bitlik işlem kodlu 16 bitlik komutlar: ALU işlemleri, \code{addi}, \code{lw}, \code{sw}, \code{ldi},
+  \code{lui}, \code{ori}, \code{bz} ve \code{bnz} dallanmaları, \code{jmp}, \code{jal}, \code{jr}, \code{halt} ve
+  6.1 sürümünden beri Bölüm~\ref{sec:interrupts}'teki sistem komutları.
+\end{itemize}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Adres} & \ldshead{Ne}\\
+\midrule
+\code{0x0000}–\code{0x7FFF} & \code{DMEM}: veri ve yığın\\
+\code{0xFF00} & \code{TTY}: bir karakter yaz\\
+\code{0xFF01} & \code{OUT}: dört onaltılık basamak, geri okunabilir\\
+\code{0xFF02} & \code{EXIT}: çıkış kodunu yaz; işlemci durur\\
+\code{0xFF03} & \code{SWITCHES}: 8 anahtarı oku\\
+\code{0xFF04} & \code{TIMER\_PERIOD}: iki zamanlayıcı tıkı arasındaki saat çevrimi sayısı (0 zamanlayıcıyı durdurur)\\
+\code{0xFF05} & \code{TIMER\_COUNT}: sayaç (yalnız okunur)\\
+\code{0xFF06} & \code{TIMER\_CTRL}: bit 0 zamanlayıcının kesme üretmesine izin verir; bit 1 ``bekliyor'' bitini okur,
+ona 1 yazmak biti temizler\\
+\bottomrule
+\end{tabularx}
+\caption*{LDS-16'nın bellek haritası. 15. biti 1 olan her adres giriş / çıkıştır; 2:0 bitleri yazmacı seçer.}
+\end{table}
+
+\shotpair{lds16}{lds16-detail}{LDS-16 işlemcisi (\preset{own\_isa\_cpu}): solda bütün devre; sağda makine yazmaçları
+ve zamanlayıcı yakından.}{lds16}
+
+Aynı işlemci, programın kodunda komut düzeyinde bir model olarak da bulunur. Testler ikisini yan yana, saat çevrimi
+saat çevrimi çalıştırır ve her çevrimden sonra bütün yazmaçları karşılaştırır; bunu bütün örnekler ve rastgele
+programlar için yapar. Yani açtığınız devre, örneklerin yazıldığı işlemcinin ta kendisidir.
 
 \begin{tryit}
-LDS-16 komut setine yeni bir komut ekleyin (örneğin iki yazmacın büyüğünü seçen bir \code{max}), çözücüsünü devrede
-gerçekleyin ve bir assembly programında kullanın.
+LDS-16 komut setine yeni bir komut ekleyin (örneğin boştaki 14 numaralı işlem koduyla, iki yazmacın büyüğünü seçen bir
+\code{max}), çözücüsünü devrede gerçekleyin ve bir assembly programında kullanın.
 \end{tryit}
+
+\section{Kesmeler ve zamanlayıcı}
+\label{sec:interrupts}
+
+Şimdiye kadar dış dünyaya ne zaman bakacağına program kendisi karar veriyordu: anahtarları, o satıra geldiğinde
+okuyordu. \emph{Kesme} (interrupt) bunu tersine çevirir. Bir aygıt bir sinyal yükseltir; işlemci programı iki komut
+arasında durdurur, kısa bir \emph{kesme işleyicisi} çalıştırır ve sonra programa, hiçbir şey olmamış gibi, tam kaldığı
+yerden devam eder. Fark, kapıya her dakika bakmakla kapı zili takmak arasındaki farktır.
+
+\subsection{İşlemcinin yaptıkları}
+
+6.1 sürümünden beri LDS-16'da bunun için dört makine yazmacı ve altı sistem komutu vardır.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+\ldshead{Yazmaç} & \ldshead{Ad} & \ldshead{Tuttuğu}\\
+\midrule
+\code{c0} & \code{EPC} & geri dönülecek adres\\
+\code{c1} & \code{STATUS} & bit 0 IE: kesmeler açık; bit 1 PIE: son kesmeden önceki IE\\
+\code{c2} & \code{CAUSE} & neden: 1 zamanlayıcı, 2 \code{trap} komutu, 3 tanımsız komut (yalnız okunur)\\
+\code{c3} & \code{IVEC} & kesme işleyicisinin adresi; program yazar\\
+\bottomrule
+\end{tabularx}
+\caption*{LDS-16'nın makine yazmaçları.}
+\end{table}
+
+Kesmeler açıkken (IE = 1) zamanlayıcının bekleyen bir tıkı varsa, sonraki saat çevrimi hiçbir komut yürütmez. Bunun
+yerine aynı anda şunları yapar:
+
+\begin{center}
+\code{EPC = PC}, \quad \code{PIE = IE}, \quad \code{IE = 0}, \quad \code{CAUSE = 1}, \quad \code{PC = IVEC}.
+\end{center}
+
+İşleyici \code{eret} komutuyla biter; bu komut tersini yapar: \code{PC = EPC}, \code{IE = PIE}. İşleyicinin içinde IE
+0 olduğundan, ikinci bir kesme birincinin arasına giremez.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Komut} & \ldshead{Yaptığı}\\
+\midrule
+\code{eret} & kesmeden ya da tuzaktan dön: \code{PC = EPC}, \code{IE = PIE}\\
+\code{ei}, \code{di} & kesmeleri aç, kapat\\
+\code{trap} & işleyiciye bilerek gir (sistem çağrısı): \code{CAUSE = 2}, \code{EPC} = sonraki komut\\
+\code{mfc rd, cN} & \code{N} numaralı makine yazmacını \code{rd}'ye oku\\
+\code{mtc cN, rs} & \code{rs}'yi \code{N} numaralı makine yazmacına yaz\\
+\bottomrule
+\end{tabularx}
+\caption*{Sistem komutları (12 ve 13 numaralı işlem kodları).}
+\end{table}
+
+Tanımsız bir komut, kesmeler açıkken işleyiciye \code{CAUSE = 3} ile girer; kesmeler kapalıyken işlemciyi durdurur.
+Böylece bozuk bir program da görebileceğiniz bir yerde durur. Sıfırlamadan sonra kesmeler kapalıdır: 6.1'den önce
+yazılmış her program değişmeden çalışır.
+
+\subsection{Zamanlayıcı}
+
+Zamanlayıcı, işlemcinin yanındaki bir sayaçtır. \code{TIMER\_PERIOD}'a bir \code{P} sayısı yazın: sayaç saat
+çevrimlerini 0'dan saymaya başlar, her \code{P} çevrimde 0'a döner ve \emph{bekliyor} (pending) bitini 1 yapar.
+\code{TIMER\_CTRL}'nin 0. biti 1 ise bekliyor biti kesmeyi tetikler. Bit, işleyici \code{TIMER\_CTRL}'nin 1. bitine 1
+yazana kadar 1 kalır; bunu unutan bir işleyiciye \code{eret}'ten hemen sonra yeniden girilir.
+
+\subsection{Zamanlayıcı kesmesi örneği}
+
+\ui{Zamanlayıcı kesmesi (Assembly)} örneği, ana program çalışmaya devam ederken \code{OUT}'ta saniyeleri sayar. Ana
+program \code{IVEC}'i, periyodu ve denetim bitini ayarlar, kesmeleri \code{ei} ile açar, bir satır yazar ve sonra
+\code{r2}'yi hep \code{r1}'in iki katı tutan bir döngüye girer. İşleyici şöyledir:
+
+\begin{lstlisting}
+handler:
+        sw   r1, save_r1(r0)  ; henüz boş yazmaç yok: ikisini, taban olarak
+        sw   r2, save_r2(r0)  ; r0 (hep 0) kullanıp sabit sözcüklere sakla
+        mfc  r1, cause        ; neden buradayız?
+        ...                   ; zamanlayıcı değilse "unexpected"a git
+        lw   r1, seconds(r0)
+        addi r1, r1, 1
+        sw   r1, seconds(r0)
+        sw   r1, OUT_R0(r0)   ; saniyeleri göster
+        ldi  r1, 3
+        sw   r1, CTRL_R0(r0)  ; bekliyor bitini temizle, kesme açık kalsın
+        lw   r1, save_r1(r0)
+        lw   r2, save_r2(r0)
+        eret
+\end{lstlisting}
+
+Her işleyicinin ilk kuralı burada görülüyor: bir yazmacı ancak sakladıktan sonra değiştirebilir, çünkü kesilen program
+o yazmacı kullanmaya devam edecektir. İşleyici \code{r2}'yi unutsaydı, ana programdaki çift rastgele bir anda bozulurdu;
+bu, bulunması en zor türden bir hatadır.
+
+Saat parçası çalışma hızının her tıkında bir kez durum değiştirir; işlemci de iki tıkta bir çevrim yürütür: 1~kHz'lik
+çalışma hızında bu saniyede 500 çevrim demektir, \code{PERIOD = 500} bundandır. Başka bir hız için programdaki
+\code{PERIOD} değerini değiştirin (16 bite sığmalıdır).
+
+\subsection{C ile kesme işleyicileri}
+
+C derleyicisi işleyici de yazabilir. \code{\_\_interrupt} ile işaretlenen bir işlev, derleyicinin kullanabileceği her
+yazmacı saklar, sonunda geri yükler ve eşlemedeki \code{iret} işlemiyle (LDS-16'da \code{eret}) döner:
+
+\begin{lstlisting}[language={[ANSI]C}]
+volatile unsigned seconds;
+
+__interrupt void on_tick(void) {
+    seconds++;
+    *(volatile unsigned *)TIMER_CTRL = 3;   /* bekliyor bitini temizle */
+}
+
+int main(void) {
+    __mtc(3, on_tick);                      /* IVEC = işleyicinin adresi */
+    *(volatile unsigned *)TIMER_PERIOD = 500;
+    *(volatile unsigned *)TIMER_CTRL = 1;
+    __ei();
+    for (;;) *(volatile unsigned *)OUT = seconds;
+}
+\end{lstlisting}
+
+\code{\_\_ei()}, \code{\_\_di()}, \code{\_\_trap()}, \code{\_\_mfc(n)} ve \code{\_\_mtc(n, v)} yerleşik işlevleri
+sistem komutlarının karşılığıdır; değer olarak kullanılan bir işlev adı o işlevin adresidir. Eşleme bunları
+\code{interrupt} bölümünde ve \code{iret}, \code{ei}, \code{di}, \code{trap}, \code{mfc}, \code{mtc} işlemlerinde
+tanımlar; böylece başka bir komut seti de aynı olanakları kendi komutlarıyla sunabilir.
+
+\section{Küçük, çok görevli bir çekirdek}
+\label{sec:own-kernel}
+
+Bir kesme ve bir zamanlayıcıyla işlemci, \emph{görev} denen birkaç programı aynı anda çalıştırmak için gereken her şeye
+sahip olur. Aslında onları aynı anda çalıştırmaz: birini kısa bir süre çalıştırır, kenara koyar ve bir başkasına devam
+eder. Bunu yapan kod parçası, bir işletim sisteminin \emph{çekirdeğidir}.
+
+İşin püf noktası \emph{bağlam değiştirmedir} (context switch). Bir görevin devam etmek için gereken her şeyi
+yazmaçlarındadır: program sayacı, yığın işaretçisi ve üzerinde çalıştığı değerler. Çekirdek bunları belleğe kopyalayıp
+başka bir görevin kopyasını yüklerse, işlemci öbür göreve devam eder; daha sonra ilk görev kendi kopyasından, tam
+kaldığı yerden sürer ve aradaki duraklamayı hiç fark etmez. Her görevin kendi yığını vardır; böylece yerel değişkenleri
+ve dönüş adresleri olduğu yerde kalır.
+
+İki çekirdek örneği C ile yazılmıştır; yığın işaretçisine doğrudan dokunması gereken birkaç satır Assembly
+sekmesindedir (\ui{C + Assembly}). İkisinde de en çok dört görev ve her biri için 64 sözcüklük bir yığın, döngüsel
+sıralama (round robin: son çalışandan sonraki ilk hazır görev), \code{yield()}, \code{sleep(tık)}, bir tık sayacı, bir
+boşta görevi (hiçbir görev hazır değilken çalışan \code{main}'in kendisi) ve bir \emph{kanarya sözcüğü} bulunur.
+Kanarya, her yığının dibine yazılan bilinen bir sözcüktür; yalnızca yığın taştığında değişir, o zaman da çekirdek bir
+çıkış koduyla durur.
+
+\subsection{Çekirdek 1: iş birlikçi}
+
+\ui{Çekirdek 1: iş birlikçi} örneğinde bir görev işlemciyi ancak \code{yield()} ya da \code{sleep()} çağırarak
+bırakır. Bu durumda geçiş sıradan bir işlev çağrısıdır; yalnızca bir C işlevinin çağırana geri vermesi gerekenleri
+korumak yeter: \code{r5} ve \code{r6}'daki dönüş adresi. \code{yield} (Assembly) bu ikisini çalışan görevin yığınına
+iter, yığın işaretçisini C'deki \code{pick\_next} işlevine verir, \code{pick\_next}'in döndürdüğü yığında devam eder,
+orada \code{r5} ile \code{r6}'yı geri alır ve öbür göreve atlar. Hiç kesme kullanılmaz: çekirdek tıkları saymak için
+her geçişte zamanlayıcının bekliyor bitine bakar.
+
+Zayıf yanı, ikinci çekirdeğin de gerekçesidir: işlemciyi bırakmayan bir görev onu elinde tutar, öbür bütün görevler,
+saat de dahil, bekler. Örnekte her görev neredeyse her adımdan sonra işlemciyi bırakır; bu yüzden en çok 238 çevrim
+süren geçiş zamanın büyük kısmını alır: çevrimlerin \%71'i çekirdekte geçer.
+
+\subsection{Çekirdek 2: kesintili}
+
+\ui{Çekirdek 2: kesintili (preemptive)} örneğinde işlemciyi zamanlayıcı kesmesi alır; bir döngüde sayan ve işlemciyi
+hiç bırakmayan A görevinden de. Artık geçiş herhangi iki komutun arasında olabilir, bu yüzden her şey saklanmalıdır:
+Assembly'deki \code{kernel\_entry} yordamı (\code{IVEC}'teki adres) \code{r1} … \code{r6}, \code{EPC} ve
+\code{STATUS} yazmaçlarını görevin kendi yığınına 8 sözcüklük bir çerçeve olarak yazar, çekirdeğe ait bir yığına geçer
+ve C'deki \code{schedule()} işlevini çağırır. \code{schedule} eski görevin yığın işaretçisini saklar, tıkı sayar,
+zamanı gelen uyuyan görevleri uyandırır ve sıradaki görevin yığın işaretçisini döndürür; \code{kernel\_entry} o yığına
+geçer, görevin çerçevesini geri yükler ve \code{eret} ile göreve döner. \code{yield()} ve \code{sleep()} aynı yordama
+\code{trap} komutuyla girer.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+  \tikzset{st/.style={draw=ldsblue,rounded corners=3pt,fill=ldsbluebg,minimum height=0.9cm,align=center,text width=2.6cm}}
+  \node[st] (a) at (0,0) {A görevi\\çalışıyor};
+  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (e) at (3.6,0) {\code{kernel\_entry}\\çerçeveyi sakla};
+  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (s) at (7.2,0) {\code{schedule()}\\sıradakini seç};
+  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (r) at (10.8,0) {çerçevesini yükle\\\code{eret}};
+  \node[st] (b) at (10.8,-1.8) {B görevi\\çalışıyor};
+  \draw[-{Stealth},thick,ldsblue] (a) -- node[above,font=\footnotesize]{zamanlayıcı} (e);
+  \draw[-{Stealth},thick,ldsblue] (e) -- (s);
+  \draw[-{Stealth},thick,ldsblue] (s) -- (r);
+  \draw[-{Stealth},thick,ldsblue] (r) -- (b);
+\end{tikzpicture}
+\end{center}
+
+Kesintili bir çekirdeği iş birlikçi olandan neyin zorlaştırdığını iki ayrıntı gösterir:
+
+\begin{itemize}
+  \item \textbf{Ortak veri.} A görevi \code{OUT}'un düşük iki basamağına, B görevi yüksek iki basamağına yazar. Kendi
+  baytını değiştirmek için görev \code{OUT}'u okur, değiştirir ve geri yazar. Zamanlayıcı okuma ile yazmanın arasına
+  girseydi, öbür görevin yaptığı değişiklik eski değerle ezilirdi (yarış durumu, race condition). Bu yüzden
+  \code{out\_set} bu adımlar boyunca kesmeleri kapatır (\code{irq\_save()} … \code{irq\_restore()}); görevlerin
+  çağırdığı her çekirdek işlevi de öyle yapar.
+  \item \textbf{Hakkaniyet.} Bir başkası tıkın ortasında işlemciyi bıraktığı için içeri giren görev, sonraki tam tıkı
+  da alır. Bu kural olmasaydı bir görev hep tıkın yalnızca geri kalanını, belki tek bir komutluk süreyi alır ve hiçbir
+  iş bitiremezdi.
+\end{itemize}
+
+\subsection{Çekirdeği devrede çalıştırmak}
+
+\begin{enumerate}
+  \item Şablon galerisinden \ui{LDS-16 İşlemci (kendi komut seti)} devresini açın.
+  \item \menu{Araçlar}[Kendi işlemci programı…] penceresinde \ui{Örnekler…} listesinden \ui{Çekirdek 2: kesintili
+  (preemptive)} örneğini seçin. Program seçimi \ui{C + Assembly} olur.
+  \item \ui{Devreye yükle} düğmesine basın ve pencereyi kapatın.
+  \item \menu{Simülasyon} menüsünden \ui{Hızlı} zamanlama kipini ve bir saat hızı seçin, sonra çalıştırın.
+\end{enumerate}
+
+\code{OUT}'ta yüksek iki basamak \code{AA} ile \code{55} arasında değişir (B görevi, iki tıkta bir), düşük iki basamak
+sayar (A görevi); C görevi her üç tıkta TTY'ye bir satır yazar, sekiz satırdan sonra biter. 10~kHz çalışma hızında
+(saniyede 5\,000 çevrim, beş tık) olanları gözle izleyebilirsiniz; 100~kHz'de her şey on kat hızlı akar.
+
+\shot{lds16-kernel}{LDS-16 devresinde çalışan kesintili çekirdek: \code{OUT}'ta B görevinin \code{AA} / \code{55}
+deseni ve A görevinin sayması, TTY'de C görevinin satırları.}{lds16-kernel}
+
+\subsection{Ölçülen değerler}
+
+Testler kesintili örneği 1\,000 çevrimlik bir tıkla üç milyon çevrim boyunca çalıştırır:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Büyüklük} & \ldshead{Değer}\\
+\midrule
+bir görev geçişi & yaklaşık 190 çevrim, en çok 259\\
+çekirdekte geçen süre & çevrimlerin yaklaşık \%29'u\\
+çekirdeğe girişler & 3\,000\,000 çevrimde 4\,503\\
+en küçük yığın payı & 64 sözcükten 30'u (görev yığınları), 48'den 39'u (çekirdek yığını)\\
+uzun koşu & 20,9 milyon çevrim; 16 bitlik tık sayacı başa döner, B görevi 9\,404 kez yanıp söner\\
+\bottomrule
+\end{tabularx}
+\caption*{Kesintili çekirdek örneği, komut düzeyindeki modelde ölçülmüştür.}
+\end{table}
+
+Geçiş maliyeti, tık süresinin seçimini açıklar: her 1\,000 çevrimden 259'u alındığında görevlere işlemcinin yaklaşık
+\%70'i kalır. Daha kısa bir tık sistemi daha çabuk tepki verir yapar ama görevlere daha az zaman bırakır. Testler her
+geçişte her yazmacın, program sayacının ve kesme bitinin değişmeden geri geldiğini, çekirdek tablolarının tutarlı
+kaldığını, sürekli çalışan görevlerin \%5 içinde eşit pay aldığını denetler ve bağlam değiştirmenin bilerek bozulmuş
+dokuz sürümünü yakalar. Çekirdek örnekleri devrede de modelle adım adım birlikte çalıştırılır.
+
+\begin{tryit}
+C sekmesindeki \code{tick\_period} değerini 500 ve 3\,000 yapın ve A görevinin saymasını izleyin. Üç milyon çevrimde
+500'lük tıkla yaklaşık 9\,100'e, 1\,000'lik tıkla 22\,700'e, 3\,000'lik tıkla 31\,800'e kadar sayar: tık kısaldıkça
+işlemcinin daha büyük kısmı geçişlere gider. Sonra \code{out\_set} içinden \code{irq\_save} ile \code{irq\_restore}
+satırlarını silin. A görevi neredeyse iki kat hızlı sayar, ama ara sıra yüksek basamaklar B görevinin sıradaki
+turuna kadar önceki desene geri döner: yukarıda anlatılan yarış durumu, üç milyon çevrimde birkaç kez.
+\end{tryit}
+
+\begin{note}
+LDS-16'da bellek koruması ve kullanıcı / çekirdek kipleri yoktur: her görev her şeye dokunabilir. Bu çekirdek görevleri
+birbirinden korumak için değil, okunup değiştirilmek için yazılmıştır. Tam bir gerçek zamanlı işletim sistemi için
+RV32I şablonunda FreeRTOS çalışır (Bölüm~\ref{ch:rv32i}).
+\end{note}

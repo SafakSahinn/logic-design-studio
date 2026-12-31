@@ -1,8 +1,10 @@
-\chapter{Build your own processor}
+\chapter{Your own processor and an operating system on it}
 \label{ch:own-cpu}
 
-The last step of the guide is to build your own processor instead of using the ready one. The program offers two
-roads: implement the RV32I instruction set with your own datapath, or define an instruction set of your own.
+The last step of the guide is to build your own processor instead of using the ready one, and then to give it an
+operating system. The program offers two roads: implement the RV32I instruction set with your own datapath, or define
+an instruction set of your own. The second road ends at a small multitasking kernel that runs on a processor you can
+open down to its registers and multiplexers.
 
 \section{RV32I: Build Your Own CPU}
 
@@ -45,27 +47,394 @@ The debugger also works on a processor you build. There are two ways:
 \end{itemize}
 
 \section{Your own instruction set}
+\label{sec:own-isa}
 
-The processor does not have to be RISC-V. \menu{Tools}[Own processor program…] (\ui{Own processor: ISA, assembly and C})
-describes an instruction set of your own and builds programs for it. It works in the web edition as well. Its tabs:
+The processor does not have to be RISC-V. An instruction set is only an agreement between the hardware and the
+programs: which bit pattern means which operation. When you write that agreement down, the program can do the rest
+for you: turn assembly into those bit patterns, compile C into that assembly and put the result into your circuit's
+memories.
+
+\menu{Tools}[Own processor program…] opens the window \ui{Own processor: ISA, assembly and C}. It works in the web
+edition as well (there without the 6.1 interrupts, timer and kernel samples), and everything in it is saved with the
+circuit. Its parts are:
 
 \begin{description}[leftmargin=1.2em,font=\bfseries\color{ldsbluedark}]
-  \item[\ui{ISA}] formats, instructions and pseudo-instructions as JSON; byte- or word-addressed.
+  \item[\ui{Samples…}] four ready projects for the LDS-16 example processor (Section~\ref{sec:lds16}): \ui{LDS-16: C
+  and assembly}, \ui{Timer interrupt (assembly)}, \ui{Kernel 1: cooperative} and \ui{Kernel 2: preemptive}. A sample
+  replaces the texts without asking as long as you have not changed them; after an edit the window asks first.
+  \item[\ui{ISA}] the instruction set as JSON: formats, instructions and pseudo-instructions.
   \item[\ui{C mapping}] how the C compiler's operations are written in your instructions.
-  \item[\ui{Assembly} and \ui{C}] the program sources. The C is a subset: \code{int}, \code{unsigned}, \code{char},
-  pointers, arrays and functions. The compiler adds runtime routines for what the mapping leaves out.
+  \item[\ui{Assembly} and \ui{C}] the program sources.
+  \item[\ui{Program}] which source \ui{Build} and \ui{Load into circuit} use: \ui{Assembly}, \ui{C}, or \ui{C +
+  assembly} (the C program and, after its generated code, the assembly tab, sharing their labels).
+  \item[Targets] the labels of the memories the code and the data go to (\ui{Code memory}, \ui{Data memory}), their
+  start addresses, and the label of the processor's \ui{Reset button}.
 \end{description}
 
-\ui{Build} shows the listing and the generated assembly. \ui{Load into circuit} puts the program into the memories
-labelled as targets (\ui{Code memory}, \ui{Data memory}) and presses the processor's \ui{Reset button}.
+\ui{Build} (\kbd{Ctrl}+\kbd{Enter}) shows the \ui{Listing} (address, contents and source line of every word) and, for
+C, the \ui{Generated assembly}. A problem is listed under the editors; a click on it opens the tab and the line it is
+in. \ui{Load into circuit} builds the program, writes it into the labelled ROM / RAM parts and presses the reset button,
+so the processor starts the new program at once.
 
-\shot{own-isa}{The LDS-16 sample: the instruction set, the built listing and the target memories.}{own-isa}
+\shot{own-isa}{The own-processor window with the preemptive kernel sample built: the C tab, the generated assembly and the targets.}{own-isa}
 
-\ui{LDS-16 Processor (own instruction set)} (\preset{own\_isa\_cpu}) is a worked example: a single-cycle 16-bit
-processor with 8 registers, a 4K-word instruction ROM and a 32K-word data RAM. The window's \ui{Load sample} fills in
-its instruction set, mapping and programs. The project is saved with the circuit.
+\subsection{Describing an instruction set as JSON}
+
+The \ui{ISA} tab says three things: how wide a word is and how memory is addressed, which registers there are, and how
+every instruction is laid out in bits. A format is a list of fields from the highest bit down; an instruction picks a
+format, fixes some of its fields and says how its operands are written:
+
+\begin{lstlisting}
+"wordBits": 16, "addressUnit": "word",
+"registers": { "count": 8, "names": ["r0", ..., "r7"],
+               "aliases": { "zero": 0, "fp": 5, "lr": 6, "sp": 7 } },
+"formats": {
+  "R": { "layout": "op:4 rd:3 rs:3 rt:3 fn:3" },
+  "I": { "layout": "op:4 rd:3 rs:3 imm:6", "operands": { "imm": "simm" } },
+  "B": { "layout": "op:4 rs:3 off:9", "operands": { "off": "pcrel" } } },
+"instructions": [
+  { "name": "add",  "format": "R", "fixed": { "op": 0, "fn": 0 }, "syntax": "rd, rs, rt" },
+  { "name": "addi", "format": "I", "fixed": { "op": 1 }, "syntax": "rd, rs, imm" },
+  { "name": "bz",   "format": "B", "fixed": { "op": 7 }, "syntax": "rs, off" } ]
+\end{lstlisting}
+
+The operand types tell the assembler how to check and encode a value: \code{simm} is a signed number that must fit
+its field, \code{pcrel} is a label turned into a distance from the instruction, \code{hex} an unsigned one.
+\emph{Pseudo-instructions} are written as other instructions: \code{mov rd, rs} as \code{add rd, rs, r0}, and \code{li}
+picks one of two expansions by the size of the number (one \code{ldi} for a small one, \code{lui} + \code{ori} for a
+16-bit one). Named operand sets give machine registers their names: \code{"names": \{"creg": …\}} lets you write
+\code{mfc r1, epc} instead of \code{mfc r1, c0}. Addresses can count bytes (\code{"byte"}) or whole words
+(\code{"word"}, as LDS-16 does).
+
+\subsection{The C mapping}
+
+The C compiler knows nothing of your processor. The \ui{C mapping} tab teaches it, in the same JSON style:
+
+\begin{itemize}
+  \item \code{intBits} (16 or 32) and the register roles: \code{temps} for expressions (at least three), \code{ret}
+  for return values, \code{sp}, \code{fp} and a \code{scratch} register;
+  \item \code{startup} and \code{exit}: the lines that run before \code{main} and after it returns;
+  \item \code{defines}: names the C program can use, such as \code{TTY} or \code{TIMER\_CTRL};
+  \item \code{ops}: one assembly template per operation of the compiler, for example
+  \code{"add": "add \{d\}, \{a\}, \{b\}"} or \code{"load": \{"asm": "lw \{d\}, \{imm\}(\{a\})", "imm": [-32, 31]\}}.
+  An offset outside the given range is first put into a register.
+\end{itemize}
+
+Only ten operations are required (\code{li}, \code{mov}, \code{add}, \code{sub}, \code{load}, \code{store},
+\code{jmp}, \code{bz}, \code{call}, \code{ret}) plus \code{slt} or \code{sltu}. What the mapping leaves out the
+compiler builds from these: LDS-16 has no multiply, divide or shift instructions, so \code{*}, \code{/}, \code{\%},
+\code{<<} and \code{>>} become calls to small runtime routines (\code{\_\_mul}, \code{\_\_divu}, \code{\_\_shl} …)
+that the compiler adds to the program.
+
+\subsection{Assembly or C}
+
+Assembly gives you every instruction by hand; C gives you functions, loops and pointers and lets the compiler choose
+the instructions. The C is a subset: \code{int}, \code{unsigned}, \code{char} (unsigned), pointers, one-dimensional
+arrays, functions, globals with initial values, \code{volatile}, \code{\#define} without parameters and
+\code{\#ifdef}. It has no \code{struct}, \code{switch}, \code{long} or floating point, and no calls through function
+pointers. Read the \ui{Generated assembly} beside your C: it is the best way to see what a line of C costs.
+
+The compiler keeps the values a function uses most in registers when the function calls nothing else, tests loops at
+their bottom and takes small constants into one \code{addi}. On the fixed test programs this saved 16~\% of the
+instructions run on LDS-16 (32~\% on the RV32I mapping).
+
+\ui{C + assembly} is for the places where C cannot reach, such as code that must set the stack pointer itself. The
+assembly tab is appended after the generated code and both share their labels: a C name \code{yield} is the label
+\code{\_yield} in assembly, and assembly routines follow the C calling convention (on LDS-16: the arguments on the
+stack, the result in \code{r1}, \code{r5} and \code{r7} kept, return with \code{jr r6}).
+
+\section{The LDS-16 processor}
+\label{sec:lds16}
+
+\ui{LDS-16 Processor (own instruction set)} (\preset{own\_isa\_cpu}) in the \ui{Processor} category is a worked
+example of an instruction set of its own, built from the program's standard parts: registers, adders, multiplexers,
+a ROM and a RAM. It is a single-cycle 16-bit processor: one instruction per clock cycle, separate instruction and data
+memories (a Harvard design), and every address holds a whole 16-bit word.
+
+\begin{itemize}
+  \item eight registers \code{r0} … \code{r7}; \code{r0} is always 0, \code{jal} writes the return address to
+  \code{r6}, and C uses \code{r7} as the stack pointer and \code{r5} as the frame pointer;
+  \item a 4K-word instruction ROM (\code{IMEM}) and a 32K-word data RAM (\code{DMEM});
+  \item sixteen-bit instructions with a 4-bit operation code: ALU operations, \code{addi}, \code{lw}, \code{sw},
+  \code{ldi}, \code{lui}, \code{ori}, the branches \code{bz} and \code{bnz}, \code{jmp}, \code{jal}, \code{jr},
+  \code{halt}, and since version 6.1 the system instructions of Section~\ref{sec:interrupts}.
+\end{itemize}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Address} & \ldshead{What}\\
+\midrule
+\code{0x0000}–\code{0x7FFF} & \code{DMEM}: data and stack\\
+\code{0xFF00} & \code{TTY}: write a character\\
+\code{0xFF01} & \code{OUT}: four hex digits, read back\\
+\code{0xFF02} & \code{EXIT}: write the exit code; the processor halts\\
+\code{0xFF03} & \code{SWITCHES}: read the 8 switches\\
+\code{0xFF04} & \code{TIMER\_PERIOD}: clock cycles between two timer ticks (0 stops the timer)\\
+\code{0xFF05} & \code{TIMER\_COUNT}: the counter (read only)\\
+\code{0xFF06} & \code{TIMER\_CTRL}: bit 0 lets the timer interrupt; bit 1 reads ``pending'', writing 1 clears it\\
+\bottomrule
+\end{tabularx}
+\caption*{The memory map of LDS-16. Any address with bit 15 set is input / output; bits 2:0 pick the register.}
+\end{table}
+
+\shotpair{lds16}{lds16-detail}{The LDS-16 processor (\preset{own\_isa\_cpu}): the whole circuit on the left; the
+machine registers and the timer close up on the right.}{lds16}
+
+The same processor also exists as an instruction-level model in the program's code. The tests run both side by side,
+one clock cycle at a time, and compare every register after every cycle, for all the samples and for random
+programs; so the circuit you open is exactly the processor the samples were written for.
 
 \begin{tryit}
-Add a new instruction to the LDS-16 set (for example a \code{max} that picks the larger of two registers), implement
-its decoding in the circuit and use it in an assembly program.
+Add a new instruction to the LDS-16 set (for example a \code{max} that picks the larger of two registers, in the free
+operation code 14), implement its decoding in the circuit and use it in an assembly program.
 \end{tryit}
+
+\section{Interrupts and the timer}
+\label{sec:interrupts}
+
+So far a program decides on its own when it looks at the outside world: it reads the switches when it gets to that
+line. An \emph{interrupt} turns this around. A device raises a signal, and the processor stops the program between two
+instructions, runs a short \emph{handler} and then goes on exactly where it stopped, as if nothing had happened. It is
+the difference between checking the door every minute and having a doorbell.
+
+\subsection{What the processor does}
+
+Since version 6.1 LDS-16 has four machine registers and six system instructions for this.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}llL@{}}
+\toprule
+\ldshead{Register} & \ldshead{Name} & \ldshead{Holds}\\
+\midrule
+\code{c0} & \code{EPC} & the address to go back to\\
+\code{c1} & \code{STATUS} & bit 0 IE: interrupts enabled; bit 1 PIE: IE before the last interrupt\\
+\code{c2} & \code{CAUSE} & why: 1 timer, 2 \code{trap} instruction, 3 illegal instruction (read only)\\
+\code{c3} & \code{IVEC} & the address of the handler, set by the program\\
+\bottomrule
+\end{tabularx}
+\caption*{The machine registers of LDS-16.}
+\end{table}
+
+When interrupts are on (IE = 1) and the timer has a tick pending, the next clock cycle executes no instruction.
+Instead it does, all at once:
+
+\begin{center}
+\code{EPC = PC}, \quad \code{PIE = IE}, \quad \code{IE = 0}, \quad \code{CAUSE = 1}, \quad \code{PC = IVEC}.
+\end{center}
+
+The handler ends with \code{eret}, which does the reverse: \code{PC = EPC}, \code{IE = PIE}. Because IE is 0 inside
+the handler, a second interrupt cannot break into the first one.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Instruction} & \ldshead{What it does}\\
+\midrule
+\code{eret} & return from an interrupt or trap: \code{PC = EPC}, \code{IE = PIE}\\
+\code{ei}, \code{di} & interrupts on, off\\
+\code{trap} & enter the handler on purpose (a system call): \code{CAUSE = 2}, \code{EPC} = the next instruction\\
+\code{mfc rd, cN} & read machine register \code{N} into \code{rd}\\
+\code{mtc cN, rs} & write \code{rs} into machine register \code{N}\\
+\bottomrule
+\end{tabularx}
+\caption*{The system instructions (operation codes 12 and 13).}
+\end{table}
+
+An undefined instruction enters the handler with \code{CAUSE = 3} when interrupts are on, and halts the processor
+when they are off, so a broken program still stops where you can see it. After reset interrupts are off: every program
+written before version 6.1 runs unchanged.
+
+\subsection{The timer}
+
+The timer is a counter beside the processor. Write a number \code{P} to \code{TIMER\_PERIOD}: the counter then counts
+clock cycles from 0 and, every \code{P} cycles, wraps to 0 and sets its \emph{pending} bit. If bit 0 of
+\code{TIMER\_CTRL} is 1, pending raises the interrupt. The bit stays set until the handler writes 1 to bit 1 of
+\code{TIMER\_CTRL}; a handler that forgets this is entered again right after its \code{eret}.
+
+\subsection{The timer interrupt sample}
+
+\ui{Timer interrupt (assembly)} counts seconds on \code{OUT} while the main program keeps working. The main program
+sets \code{IVEC}, the period and the control bit, turns interrupts on with \code{ei}, prints a line and then loops,
+keeping \code{r2} always twice \code{r1}. The handler is:
+
+\begin{lstlisting}
+handler:
+        sw   r1, save_r1(r0)  ; no register is free yet: save two of them
+        sw   r2, save_r2(r0)  ; to fixed words, with r0 (always 0) as the base
+        mfc  r1, cause        ; why are we here?
+        ...                   ; not the timer: go to "unexpected"
+        lw   r1, seconds(r0)
+        addi r1, r1, 1
+        sw   r1, seconds(r0)
+        sw   r1, OUT_R0(r0)   ; show the seconds
+        ldi  r1, 3
+        sw   r1, CTRL_R0(r0)  ; clear pending, keep the interrupt on
+        lw   r1, save_r1(r0)
+        lw   r2, save_r2(r0)
+        eret
+\end{lstlisting}
+
+The first rule of every handler is visible here: it may change a register only after saving it, because the
+interrupted program will go on using that register. If the handler forgot \code{r2}, the main program's pair would
+break at a random moment, the hardest kind of error to find.
+
+The clock part toggles once per tick of the run rate, so the processor runs one cycle per two ticks: at a run rate of
+1~kHz that is 500 cycles a second, hence \code{PERIOD = 500}. For another rate change \code{PERIOD} in the program
+(it must fit 16 bits).
+
+\subsection{Interrupt handlers in C}
+
+The C compiler can write handlers too. A function marked \code{\_\_interrupt} saves every register the compiler may
+use, restores them at the end and returns with the mapping's \code{iret} (\code{eret} on LDS-16):
+
+\begin{lstlisting}[language={[ANSI]C}]
+volatile unsigned seconds;
+
+__interrupt void on_tick(void) {
+    seconds++;
+    *(volatile unsigned *)TIMER_CTRL = 3;   /* clear pending */
+}
+
+int main(void) {
+    __mtc(3, on_tick);                      /* IVEC = the handler's address */
+    *(volatile unsigned *)TIMER_PERIOD = 500;
+    *(volatile unsigned *)TIMER_CTRL = 1;
+    __ei();
+    for (;;) *(volatile unsigned *)OUT = seconds;
+}
+\end{lstlisting}
+
+The built-ins \code{\_\_ei()}, \code{\_\_di()}, \code{\_\_trap()}, \code{\_\_mfc(n)} and \code{\_\_mtc(n, v)} are the
+system instructions; a function's name used as a value is its address. The mapping describes them in its
+\code{interrupt} section and its \code{iret}, \code{ei}, \code{di}, \code{trap}, \code{mfc} and \code{mtc}
+operations, so another instruction set can offer the same features with its own instructions.
+
+\section{A small multitasking kernel}
+\label{sec:own-kernel}
+
+With an interrupt and a timer the processor has all it needs to run several programs, called \emph{tasks}, at the same
+time. It does not really run them at once: it runs one for a short while, puts it aside and continues another one.
+The piece of code that does this is the \emph{kernel} of an operating system.
+
+The trick is the \emph{context switch}. Everything a task needs to go on is in its registers: the program counter, the
+stack pointer and the values it is working with. If the kernel copies them to memory and loads another task's copy,
+the processor continues the other task; later the first one continues from its copy, exactly where it was, and never
+notices the pause. Each task has its own stack, so its local variables and return addresses stay where they were.
+
+The two kernel samples are written in C, with the few lines that must touch the stack pointer in the assembly tab
+(\ui{C + assembly}). Both have up to four tasks with a stack of 64 words each, round-robin scheduling (the next ready
+task after the one that ran last), \code{yield()}, \code{sleep(ticks)}, a tick counter, an idle task (\code{main}
+itself, when no task is ready) and a \emph{canary}: a known word at the bottom of every stack that only changes when
+the stack overflowed, in which case the kernel stops with an exit code.
+
+\subsection{Kernel 1: cooperative}
+
+In \ui{Kernel 1: cooperative} a task gives the processor away only by calling \code{yield()} or \code{sleep()}. The
+switch is then an ordinary function call, so it only has to keep what a C function must keep for its caller:
+\code{r5} and the return address in \code{r6}. \code{yield} (assembly) pushes these two on the running task's stack,
+hands the stack pointer to the C function \code{pick\_next}, continues on the stack \code{pick\_next} returns, pops
+\code{r5} and \code{r6} there and jumps into the other task. No interrupt is used at all: the kernel polls the timer's
+pending bit at every switch to count ticks.
+
+Its weakness is the reason for the second kernel: a task that does not yield keeps the processor, and every other task
+waits, the clock too. In the sample every task yields after almost every step, so the switch, 238 cycles at most,
+takes most of the time: 71~\% of the cycles go to the kernel.
+
+\subsection{Kernel 2: preemptive}
+
+In \ui{Kernel 2: preemptive} the timer interrupt takes the processor away, also from task A, which counts in a loop
+and never yields. A switch can now happen between any two instructions, so everything must be saved: the assembly
+routine \code{kernel\_entry} (the address in \code{IVEC}) stores \code{r1} … \code{r6}, \code{EPC} and \code{STATUS}
+as an 8-word frame on the task's own stack, moves to a stack of the kernel and calls the C function
+\code{schedule()}. \code{schedule} keeps the old task's stack pointer, counts the tick, wakes the sleeping tasks whose
+time has come and returns the stack pointer of the next task; \code{kernel\_entry} switches to it, restores that
+task's frame and returns into it with \code{eret}. \code{yield()} and \code{sleep()} enter the same routine with the
+\code{trap} instruction.
+
+\begin{center}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+  \tikzset{st/.style={draw=ldsblue,rounded corners=3pt,fill=ldsbluebg,minimum height=0.9cm,align=center,text width=2.6cm}}
+  \node[st] (a) at (0,0) {task A\\runs};
+  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (e) at (3.6,0) {\code{kernel\_entry}\\save the frame};
+  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (s) at (7.2,0) {\code{schedule()}\\pick the next task};
+  \node[st,fill=ldsnavy,text=white,draw=ldsnavy] (r) at (10.8,0) {restore its frame\\\code{eret}};
+  \node[st] (b) at (10.8,-1.8) {task B\\runs};
+  \draw[-{Stealth},thick,ldsblue] (a) -- node[above,font=\footnotesize]{timer} (e);
+  \draw[-{Stealth},thick,ldsblue] (e) -- (s);
+  \draw[-{Stealth},thick,ldsblue] (s) -- (r);
+  \draw[-{Stealth},thick,ldsblue] (r) -- (b);
+\end{tikzpicture}
+\end{center}
+
+Two details show what makes a preemptive kernel harder than a cooperative one:
+
+\begin{itemize}
+  \item \textbf{Shared data.} Task A writes the two low hex digits of \code{OUT}, task B the two high ones. To change
+  its byte a task reads \code{OUT}, changes it and writes it back. If the timer struck between the read and the write,
+  the other task's change would be overwritten with the old value. So \code{out\_set} turns interrupts off for those
+  steps (\code{irq\_save()} … \code{irq\_restore()}), and so does every task-side kernel function.
+  \item \textbf{Fairness.} A task that comes in when another one yielded part way into a tick keeps the processor for
+  the next whole tick as well. Without this rule a task could always get only the rest of a tick, as little as one
+  instruction, and never get anything done.
+\end{itemize}
+
+\subsection{Running the kernel on the circuit}
+
+\begin{enumerate}
+  \item Open \ui{LDS-16 Processor (own instruction set)} from the template gallery.
+  \item In \menu{Tools}[Own processor program…] choose \ui{Kernel 2: preemptive} under \ui{Samples…}. The program
+  choice switches to \ui{C + assembly}.
+  \item Press \ui{Load into circuit} and close the window.
+  \item Choose the \ui{Fast} timing mode and a clock rate (\menu{Simulation}), then run.
+\end{enumerate}
+
+On \code{OUT} the two high digits change between \code{AA} and \code{55} (task B, every two ticks) while the two
+low ones count (task A); task C writes a line on the TTY every three ticks, eight lines, and then ends. At a 10~kHz
+run rate (5\,000 cycles a second, five ticks) you can follow it by eye; at 100~kHz it runs ten times faster.
+
+\shot{lds16-kernel}{The preemptive kernel running on the LDS-16 circuit: task B's \code{AA} / \code{55} and task A's
+count on \code{OUT}, task C's lines on the TTY.}{lds16-kernel}
+
+\subsection{Measured}
+
+The tests run the preemptive sample with a tick of 1\,000 cycles for three million cycles:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Quantity} & \ldshead{Value}\\
+\midrule
+one task switch & about 190 cycles, 259 at most\\
+time spent in the kernel & about 29~\% of the cycles\\
+kernel entries & 4\,503 in 3\,000\,000 cycles\\
+smallest stack margin & 30 of 64 words (task stacks), 39 of 48 (kernel stack)\\
+long run & 20.9 million cycles, the 16-bit tick counter wraps around, task B blinks 9\,404 times\\
+\bottomrule
+\end{tabularx}
+\caption*{The preemptive kernel sample, measured on the instruction-level model.}
+\end{table}
+
+The switch cost explains the choice of the tick: with 259 cycles taken from every 1\,000, the tasks keep about 70~\%
+of the processor. A shorter tick makes the system answer faster but leaves the tasks less. The tests check at every
+switch that each register, the program counter and the interrupt bit come back unchanged, that the kernel's tables
+stay consistent, that busy tasks get equal shares within 5~\%, and they catch nine deliberately broken versions of
+the context switch. The kernel samples also run on the circuit in lockstep with the model.
+
+\begin{tryit}
+Change \code{tick\_period} in the C tab to 500 and to 3\,000 and watch task A's count. In three million cycles it
+counts to about 9\,100 with a tick of 500, 22\,700 with 1\,000 and 31\,800 with 3\,000: the shorter the tick, the more
+of the processor goes to switching. Then remove \code{irq\_save} and \code{irq\_restore} from \code{out\_set}. Task A
+counts almost twice as fast, but now and then the high digits fall back to the previous pattern until task B's next
+turn: the race described above, a few times in three million cycles.
+\end{tryit}
+
+\begin{note}
+LDS-16 has no memory protection and no user / kernel modes: every task may touch everything. The kernel is meant to be
+read and changed, not to protect tasks from each other. For a full real-time operating system, FreeRTOS runs on the
+RV32I template (Chapter~\ref{ch:rv32i}).
+\end{note}
