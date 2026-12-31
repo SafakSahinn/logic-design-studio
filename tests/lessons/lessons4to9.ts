@@ -17,6 +17,7 @@ import { getPart, isClockPart } from '../../src/parts';
 import i18n, { type Language } from '../../src/i18n';
 import { getLesson, prepareStarter, runStep, stepRoles, type Lesson, type StepReport } from '../../src/lessons';
 import { LESSONS_NAMESPACE } from '../../src/lessons/ns';
+import { parseLessonFile, type LessonFile } from '../../src/lessons/imported/format';
 import { truthRows } from '../../src/lessons/check/behaviour';
 import { isReferenceIc } from '../../src/lessons/check/workspace';
 import { ADDER4_REFERENCE_ID, ALU4_REFERENCE_ID, REG4_REFERENCE_ID } from '../../src/lessons/series/gatesToCpu/blocks';
@@ -375,7 +376,60 @@ export function testLessons4to9(lang: Language): void {
   );
 }
 
+/** A teacher's lesson file with a sequence check: the D flip-flop, its solution, and one broken file per rule */
+function sequenceFile(): void {
+  console.log('lesson file with a sequence check');
+  const sol = routed(dffSolution());
+  const steps = [
+    { set: { D: 0, CLK: 0 }, tick: true, expect: { Q: 0 } },
+    { set: { D: 1 }, expect: { Q: 0 } },
+    { tick: true, expect: { Q: 1 } },
+    { set: { D: '0b0', CLK: 1 }, expect: { Q: 1 } },
+    { set: { CLK: 0 }, tick: true, expect: { Q: '0' } },
+  ];
+  const file = {
+    format: 'ldslesson',
+    v: 1,
+    lesson: {
+      id: 'test.dff',
+      version: 1,
+      titleKey: 'title',
+      summaryKey: 'summary',
+      starter: { kind: 'empty' },
+      roles: [{ role: 'D', dir: 'in', width: 1 }, { role: 'CLK', dir: 'clock', width: 1 }, { role: 'Q', dir: 'out', width: 1 }],
+      steps: [{ id: 'ff', textKey: 'ff.text', hints: [{ key: 'ff.hint', level: 1, when: 'wrongSequence' }], checks: [{ kind: 'sequence', inputs: ['D'], clock: 'CLK', outputs: ['Q'], steps }] }],
+    },
+    texts: { en: { title: 'D flip-flop', summary: 'x', ff: { text: 'x', hint: 'x' } }, tr: { title: 'D flip-flop', summary: 'x', ff: { text: 'x', hint: 'x' } } },
+    solution: { components: sol.components, wires: sol.wires },
+  } as unknown as LessonFile;
+  const clone = () => JSON.parse(JSON.stringify(file)) as LessonFile & { lesson: { steps: { checks: Record<string, unknown>[] }[] } };
+  const r = parseLessonFile(clone());
+  ok(r.ok, `sequence file: parses (${r.ok ? '' : JSON.stringify(r.errors[0])})`);
+  if (r.ok) {
+    const check = r.lesson.steps[0].checks[0];
+    ok(check.kind === 'sequence' && check.steps[3].set?.D === 0n && check.steps[4].expect?.Q === 0n && check.clock === 'CLK', 'sequence file: values read as bigints, clock kept');
+    ok(runStep(r.lesson, r.lesson.steps[0], { ...sol, library: [] }, { behaviour: true }).passed, 'sequence file: the D flip-flop passes');
+    const latch = runStep(r.lesson, r.lesson.steps[0], { ...routed(dLatchSolution()), library: [] }, { behaviour: true });
+    ok(!latch.passed, `sequence file: a D latch fails (${describe(latch)})`);
+  }
+  const bad: [string, (f: ReturnType<typeof clone>) => void, string][] = [
+    ['no steps', (f) => (f.lesson.steps[0].checks[0].steps = []), 'imported.err.seqSteps'],
+    ['a value too wide', (f) => ((f.lesson.steps[0].checks[0].steps as { set?: Record<string, unknown> }[])[1].set = { D: 2 }), 'imported.err.seqValue'],
+    ['a bad value', (f) => ((f.lesson.steps[0].checks[0].steps as { set?: Record<string, unknown> }[])[1].set = { D: 'one' }), 'imported.err.seqValue'],
+    ['an output set', (f) => ((f.lesson.steps[0].checks[0].steps as { set?: Record<string, unknown> }[])[1].set = { Q: 1 }), 'imported.err.seqRole'],
+    ['tick not a boolean', (f) => ((f.lesson.steps[0].checks[0].steps as { tick?: unknown }[])[1].tick = 'yes'), 'imported.err.seqStep'],
+    ['an unknown output', (f) => (f.lesson.steps[0].checks[0].outputs = ['X']), 'imported.err.unknownRole'],
+  ];
+  for (const [name, mut, key] of bad) {
+    const f = clone();
+    mut(f);
+    const b = parseLessonFile(f);
+    ok(!b.ok && b.errors[0]?.key === key, `sequence file, ${name}: expected ${key}, got ${b.ok ? 'ok' : b.errors[0]?.key}`);
+  }
+}
+
 export function finishLessons4to9(): { passes: number; failures: number } {
   namedFailures();
+  sequenceFile();
   return { passes, failures };
 }

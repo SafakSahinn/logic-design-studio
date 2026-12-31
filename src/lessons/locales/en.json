@@ -78,7 +78,11 @@
       "vectorsWidth": "{{path}}: the column {{column}} is {{width}} bit(s) wide.",
       "vectorsInOut": "{{path}}: the test vectors need at least one input and one output column.",
       "vectorsCount": "{{path}}, line {{line}}: {{count}} values for {{columns}} columns.",
-      "vectorsValue": "{{path}}, line {{line}}, column {{column}}: {{message}}"
+      "vectorsValue": "{{path}}, line {{line}}, column {{column}}: {{message}}",
+      "seqSteps": "{{path}}: a sequence check needs a list of steps.",
+      "seqStep": "{{path}}: a step is { \"set\": {...}, \"tick\": true, \"expect\": {...} }, each part optional.",
+      "seqRole": "{{path}}: {{role}} cannot be used here (it can use: {{roles}}).",
+      "seqValue": "{{path}}: \"{{value}}\" is not a value of {{width}} bit(s) (a whole number, or a text in decimal, 0x hex or 0b binary)."
     }
   },
   "progressFile": {

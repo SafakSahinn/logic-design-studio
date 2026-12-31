@@ -138,7 +138,11 @@ Araç, en çok 12 giriş biti olan birleşik (kombinasyonel) devrelerden ders ya
 \end{lstlisting}
 
 \code{vectors} kontrolü, sütunları dersin sinyalleri olan bir test vektörü tablosudur (biçim
-Bölüm~\ref{ch:analysis}'da anlatılır). Başlangıç devresi boş, bir şablon ya da dosyada saklanan bir devre olabilir.
+Bölüm~\ref{ch:analysis}'da anlatılır). Saatli bir devre bunun yerine \code{sequence} kontrolüyle denetlenir:
+\code{inputs}, \code{outputs}, isteğe bağlı bir \code{clock} ve bir \code{steps} listesi; her adımda \code{set}
+(sürülecek değerler), \code{tick} (bir saat darbesi) ve \code{expect} (karşılaştırılacak çıkışlar) bulunur, örneğin
+\code{\{ "set": \{ "D": 1 \}, "tick": true, "expect": \{ "Q": 1 \} \}}. Adımlar sıfırlama durumundan başlayarak
+sırayla çalışır, yanlış bir adım kendinden önceki adımlarla birlikte gösterilir. Başlangıç devresi boş, bir şablon ya da dosyada saklanan bir devre olabilir.
 Yalnızca bir dilde yazılmış metinler öbür dilde de kullanılır.
 
 \subsection{Ders içe aktarmak}

@@ -12,7 +12,7 @@ import type { CircuitComponentInstance, CircuitWire, CustomSubcircuit } from '..
 import { COMPONENT_CATALOG, CIRCUIT_PRESETS } from '../../utils/circuitEngine';
 import { parseVectorValue } from '../../utils/testVectorRunner';
 import type { PartId } from '../../parts';
-import type { BookRef, Check, DocLink, FailureKind, HintSpec, IcSpec, Lesson, Palette, PartForbid, RolePin, RoleSpec, Starter, Step, Target } from '../types';
+import type { BookRef, Check, DocLink, FailureKind, HintSpec, IcSpec, Lesson, Palette, PartForbid, RolePin, RoleSpec, SeqStep, Starter, Step, Target } from '../types';
 
 export const LESSON_FILE_FORMAT = 'ldslesson';
 export const LESSON_FILE_VERSION = 1;
@@ -50,12 +50,12 @@ export type ParsedLessonFile =
   | { ok: false; errors: FileProblem[] };
 
 /** Check kinds a lesson file may use: the plain-data ones (truth needs a function) */
-export const FILE_CHECK_KINDS: readonly string[] = ['roles', 'partCount', 'forbid', 'connected', 'noFloatingInputs', 'noConflicts', 'icDefined', 'icUsed', 'vectors'];
+export const FILE_CHECK_KINDS: readonly string[] = ['roles', 'partCount', 'forbid', 'connected', 'noFloatingInputs', 'noConflicts', 'icDefined', 'icUsed', 'vectors', 'sequence'];
 
 /** Failure kinds a hint's `when` may name */
 export const FILE_FAILURE_KINDS: readonly FailureKind[] = [
   'roleMissing', 'roleAmbiguous', 'forbiddenPart', 'tooFewParts', 'tooManyParts', 'notConnected', 'floatingInput', 'conflict',
-  'oscillation', 'wrongOutput', 'icMissing', 'icPorts', 'icNotPure', 'icNotUsed',
+  'oscillation', 'wrongOutput', 'icMissing', 'icPorts', 'icNotPure', 'icNotUsed', 'wrongSequence',
 ];
 
 const MAX_ERRORS = 20;
@@ -326,8 +326,76 @@ function readCheck(v: unknown, path: string, c: Ctx): Check | undefined {
       readVectors(v.text, roles, `${path}.text`, p);
       return p.list.length > before ? undefined : { kind: 'vectors', text: v.text as string, ...(on ? { on } : {}) };
     }
+    case 'sequence':
+      return readSequence(v, path, c);
   }
   return undefined;
+}
+
+/** A value of a sequence step: a whole number from 0, or a text in decimal, 0x hex or 0b binary */
+function readSeqValue(v: unknown): bigint | undefined {
+  if (typeof v === 'number') return Number.isSafeInteger(v) && v >= 0 ? BigInt(v) : undefined;
+  if (!isStr(v)) return undefined;
+  const t = v.trim().replace(/_/g, '');
+  if (!/^(0x[0-9a-f]+|0b[01]+|[0-9]+)$/i.test(t)) return undefined;
+  return BigInt(t);
+}
+
+/**
+ * The `sequence` check: { kind, on?, inputs, outputs, clock?, steps: [{ set?, tick?, expect? }] }, the roles named as
+ * the subject has them (the lesson's roles, or the IC's ports), values as readSeqValue reads them
+ */
+function readSequence(v: Record<string, unknown>, path: string, c: Ctx): Check | undefined {
+  const { p } = c;
+  let roles: readonly RoleSpec[] = c.roles;
+  let on: Extract<Check, { kind: 'sequence' }>['on'];
+  if (v.on !== undefined) {
+    if (!isObj(v.on) || (v.on.kind !== 'canvas' && v.on.kind !== 'ic')) return void p.add('subject', `${path}.on`);
+    if (v.on.kind === 'ic') {
+      const spec = isStr(v.on.ic) ? c.ics.get(v.on.ic) : undefined;
+      if (!spec) return void p.add('unknownIc', `${path}.on.ic`, { ic: String(v.on.ic) });
+      roles = spec.ports;
+      on = { kind: 'ic', ic: spec.id };
+    } else on = { kind: 'canvas' };
+  }
+  const names = (list: unknown, at: string, need: boolean): string[] | undefined => {
+    if (list === undefined && !need) return [];
+    if (!Array.isArray(list) || (need && !list.length)) return void p.add('roleList', at);
+    for (const r of list) if (!isStr(r) || !roles.some((x) => x.role === r)) return void p.add('unknownRole', at, { role: String(r) });
+    return list as string[];
+  };
+  const inputs = names(v.inputs, `${path}.inputs`, false);
+  const outputs = names(v.outputs, `${path}.outputs`, true);
+  if (v.clock !== undefined && (!isStr(v.clock) || !roles.some((x) => x.role === v.clock))) return void p.add('unknownRole', `${path}.clock`, { role: String(v.clock) });
+  if (!inputs || !outputs) return undefined;
+  const clock = v.clock as string | undefined;
+  if (!Array.isArray(v.steps) || !v.steps.length) return void p.add('seqSteps', `${path}.steps`);
+  if (v.steps.length > MAX_ROWS) return void p.add('vectorsRows', `${path}.steps`, { max: MAX_ROWS });
+  const width = (role: string) => roles.find((x) => x.role === role)?.width ?? 1;
+  const before = p.list.length;
+  const values = (m: unknown, allowed: string[], at: string): Record<string, bigint> | undefined => {
+    if (m === undefined) return undefined;
+    if (!isObj(m)) return void p.add('seqStep', at);
+    const out: Record<string, bigint> = {};
+    for (const [role, raw] of Object.entries(m)) {
+      if (!allowed.includes(role)) return void p.add('seqRole', `${at}.${role}`, { role, roles: allowed.join(', ') });
+      const n = readSeqValue(raw);
+      const w = width(role);
+      if (n === undefined || n >= 1n << BigInt(w)) return void p.add('seqValue', `${at}.${role}`, { value: String(raw), width: w });
+      out[role] = n;
+    }
+    return out;
+  };
+  const steps: SeqStep[] = [];
+  v.steps.forEach((st, i) => {
+    const at = `${path}.steps[${i}]`;
+    if (!isObj(st) || (st.tick !== undefined && typeof st.tick !== 'boolean')) return p.add('seqStep', at);
+    const set = values(st.set, clock ? [...inputs, clock] : inputs, `${at}.set`);
+    const expect = values(st.expect, outputs, `${at}.expect`);
+    steps.push({ ...(set ? { set } : {}), ...(st.tick ? { tick: true } : {}), ...(expect ? { expect } : {}) });
+  });
+  if (p.list.length > before) return undefined;
+  return { kind: 'sequence', inputs, outputs, ...(clock ? { clock } : {}), steps, ...(on ? { on } : {}) };
 }
 
 function readTarget(v: unknown, path: string, c: Ctx): Target | undefined {

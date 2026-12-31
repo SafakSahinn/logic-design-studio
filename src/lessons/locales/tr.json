@@ -78,7 +78,11 @@
       "vectorsWidth": "{{path}}: {{column}} sütunu {{width}} bit genişliğinde.",
       "vectorsInOut": "{{path}}: test vektörlerinde en az bir giriş ve bir çıkış sütunu olmalı.",
       "vectorsCount": "{{path}}, {{line}}. satır: {{columns}} sütun için {{count}} değer.",
-      "vectorsValue": "{{path}}, {{line}}. satır, {{column}} sütunu: {{message}}"
+      "vectorsValue": "{{path}}, {{line}}. satır, {{column}} sütunu: {{message}}",
+      "seqSteps": "{{path}}: sıralı kontrolün bir adım listesi olmalı.",
+      "seqStep": "{{path}}: bir adım { \"set\": {...}, \"tick\": true, \"expect\": {...} } biçimindedir, her parçası isteğe bağlı.",
+      "seqRole": "{{path}}: {{role}} burada kullanılamaz (kullanılabilecekler: {{roles}}).",
+      "seqValue": "{{path}}: \"{{value}}\" {{width}} bitlik bir değer değil (tam sayı ya da onluk, 0x onaltılık veya 0b ikilik bir metin)."
     }
   },
   "progressFile": {

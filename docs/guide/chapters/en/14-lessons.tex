@@ -141,7 +141,11 @@ sample lesson \file{docs/lessons/majority.ldslesson} of the repository:
 \end{lstlisting}
 
 The \code{vectors} check is a test-vector table whose columns are the lesson's signals (Chapter~\ref{ch:analysis}
-describes the format). The starting circuit can be empty, a template, or a circuit stored in the file. Texts that are
+describes the format). A clocked circuit is checked with a \code{sequence} check instead: \code{inputs},
+\code{outputs}, an optional \code{clock} and a list of \code{steps}, each step with \code{set} (the values to drive),
+\code{tick} (a clock pulse) and \code{expect} (the outputs to compare), for example
+\code{\{ "set": \{ "D": 1 \}, "tick": true, "expect": \{ "Q": 1 \} \}}. The steps run in order from the reset state, and a
+wrong step is shown with the steps before it. The starting circuit can be empty, a template, or a circuit stored in the file. Texts that are
 written in one language only are used in the other one too.
 
 \subsection{Importing a lesson}
