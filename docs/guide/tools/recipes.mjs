@@ -1,6 +1,10 @@
 // The screenshots of the user guide: one recipe per picture. A recipe gets the page helpers of shots.mjs and leaves
 // a file img/<lang>/<name>.png. Texts are found through the app's own locale strings (h.T), so the same recipe runs
 // in both UI languages. The left component library is hidden (h.open) unless a picture is about it.
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /** The parts at the right end of the LDS-16 circuit: the TTY, the OUT digits and the timer registers */
 const LDS16_IO = '8 rows x 32|HEXOUT|DQ0enTIMER_';
@@ -112,6 +116,72 @@ const dialog = (name, id, open, wait = 800, whole = false) => ({
     }
   },
 });
+
+// ---- lesson mode (chapter "Lessons") ----------------------------------------------------------------------------
+
+const ROOT = new URL('../../..', import.meta.url);
+const SAMPLE_LESSON = fileURLToPath(new URL('docs/lessons/majority.ldslesson', ROOT));
+const LESSON_T0 = Date.UTC(2026, 11, 31, 8, 30, 0);
+
+/** Help > Lessons… */
+async function lessonList(h) {
+  await h.menu('menu.help');
+  await h.clickSel('[data-menu-lessons]');
+  await h.sleep(600);
+}
+
+/**
+ * The half adder lesson open at `step` on the half adder preset (an OR gate for the sum with `wrongSum`), the steps
+ * in `passed` passed: the preset saved as a project, changed, and given back to the page as its autosave
+ */
+async function halfAdderLessonAt(h, step, passed, wrongSum = false) {
+  await h.open('half_adder', { fit: false });
+  await h.keepDownloads();
+  await h.key('s', 'KeyS', 2, 83);
+  await h.sleep(1000);
+  const text = await h.ev(`window.__dl.length ? window.__dl[window.__dl.length - 1].text : ''`);
+  if (!text) throw new Error('the project was not saved');
+  const p = JSON.parse(text);
+  const sheetId = p.activeSheetId;
+  const sheet = p.sheets.find((x) => x.id === sheetId);
+  sheet.name = h.T('gatesToCpu', 'halfAdder.title');
+  if (wrongSum) for (const list of [p.components, sheet.components]) for (const c of list) if (c.id === 'gate_xor') Object.assign(c, { type: 'or', label: '' });
+  p.lesson = { id: 'gatesToCpu.halfAdder', version: 1, step, sheetId };
+  const steps = Object.fromEntries(passed.map((id, i) => [id, { passedAt: LESSON_T0 + i * 240000, hints: 0 }]));
+  const progress = { v: 1, lessons: { 'gatesToCpu.halfAdder': { version: 1, status: 'started', steps, current: step, sheetId } } };
+  await h.reload(`localStorage.setItem('logic_workspace_autosave', ${JSON.stringify(JSON.stringify(p))}); localStorage.setItem('lds.lessons.progress', ${JSON.stringify(JSON.stringify(progress))})`);
+  await h.sleep(800);
+}
+
+/** The lesson panel's box (CSS pixels), with a margin to the left */
+async function lessonPanelClip(h, height) {
+  const r = await h.ev(`(()=>{const b=document.querySelector('[data-lesson-panel]').getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height}})()`);
+  return { x: Math.round(r.x - 8), y: Math.round(r.y), width: Math.round(r.w + 8), height: Math.round(height ?? r.h) };
+}
+
+/** Two students' progress files, written to the temp folder in the language of the picture */
+function progressFixtures(h) {
+  const dir = mkdtempSync(join(tmpdir(), 'lds-guide-progress-'));
+  const title = (k) => h.T('gatesToCpu', `${k}.title`);
+  const lesson = (k, ids, passed, hints = {}) => ({
+    version: 1,
+    status: passed >= ids.length ? 'done' : 'started',
+    title: title(k),
+    stepOrder: ids,
+    steps: Object.fromEntries(ids.slice(0, Math.max(passed, 1)).map((id, i) => [id, { hints: hints[id] ?? 0, ...(i < passed ? { passedAt: LESSON_T0 + i * 300000 } : {}) }])),
+  });
+  const ha = ['inputs', 'outputs', 'sum', 'carry', 'verify', 'package'];
+  const fa = ['firstHalf', 'secondHalf', 'carryOut', 'useHalfAdders', 'package'];
+  const files = [
+    { student: 'Ayşe Yılmaz', lessons: { 'gatesToCpu.halfAdder': lesson('halfAdder', ha, 6, { sum: 1 }), 'gatesToCpu.fullAdder': lesson('fullAdder', fa, 2, { carryOut: 2 }) } },
+    { student: 'Mehmet Kaya', lessons: { 'gatesToCpu.halfAdder': lesson('halfAdder', ha, 3, { sum: 3 }) } },
+  ];
+  return files.map((f, i) => {
+    const path = join(dir, `student${i + 1}.ldsprogress`);
+    writeFileSync(path, JSON.stringify({ format: 'ldsprogress', v: 1, exportedAt: new Date(LESSON_T0).toISOString(), ...f }));
+    return path;
+  });
+}
 
 export const RECIPES = [
   {
@@ -358,4 +428,63 @@ export const RECIPES = [
     await h.click(h.T('prefs', 'menu.preferences'));
   }),
   dialog('shortcuts', 'half_adder', (h) => h.click(h.T('canvas', 'controls.shortcuts'))),
+  // chapter "Lessons": the lesson list, a failed check with its counterexample and hint, a passed step, the teacher
+  // tools with an imported lesson, its panel with the book link, and a class's progress table
+  { name: 'lesson-list', async run(h) { await h.open(); await lessonList(h); await h.shotModal('lesson-list'); } },
+  {
+    name: 'lesson-check',
+    async run(h) {
+      await halfAdderLessonAt(h, 'sum', ['inputs', 'outputs'], true);
+      await h.fit(0.6);
+      await h.clickSel('[data-lesson-check]');
+      await h.sleep(1500);
+      await h.clickSel('[data-lesson-hint]');
+      await h.mouse(700, 220); // an empty spot of the canvas: no hover outline
+      await h.sleep(600);
+      await h.shot('lesson-check');
+    },
+  },
+  {
+    name: 'lesson-passed',
+    async run(h) {
+      await halfAdderLessonAt(h, 'verify', ['inputs', 'outputs', 'sum', 'carry']);
+      await h.clickSel('[data-lesson-check]');
+      await h.sleep(1500);
+      await h.shot('lesson-passed', await lessonPanelClip(h));
+    },
+  },
+  {
+    name: 'lesson-teacher',
+    async run(h) {
+      await h.open();
+      await lessonList(h);
+      await h.clickSel('[data-lesson-teacher-toggle]');
+      await h.setFiles('[data-lesson-import-file]', [SAMPLE_LESSON]);
+      await h.ev(`(()=>{const e=document.querySelector('[data-lesson-list] .overflow-y-auto');e.scrollTop=e.scrollHeight;return 1})()`);
+      await h.sleep(500);
+      await h.shotModal('lesson-teacher');
+    },
+  },
+  {
+    name: 'lesson-imported',
+    async run(h) {
+      await h.open();
+      await lessonList(h);
+      await h.clickSel('[data-lesson-teacher-toggle]');
+      await h.setFiles('[data-lesson-import-file]', [SAMPLE_LESSON]);
+      await h.clickSel('[data-lesson-start="sample.majority"]');
+      await h.sleep(1200);
+      await h.shot('lesson-imported', await lessonPanelClip(h));
+    },
+  },
+  {
+    name: 'lesson-progress',
+    async run(h) {
+      await h.open();
+      await lessonList(h);
+      await h.clickSel('[data-lesson-teacher-toggle]');
+      await h.setFiles('[data-lesson-progress-file]', progressFixtures(h));
+      await h.shotModal('lesson-progress');
+    },
+  },
 ];

@@ -41,6 +41,8 @@ const LOCALE_FILES = {
   fpga: 'src/fpga/locales',
   media: 'src/mediaConvert/locales',
   verilog: 'src/parts/verilogEntity/locales',
+  lessons: 'src/lessons/locales',
+  gatesToCpu: 'src/lessons/series/gatesToCpu/locales',
 };
 function localeOf(lang) {
   const all = {};
@@ -121,6 +123,32 @@ function helpers(session, lang) {
       await sleep(1200);
       if (!toolbox) await h.hideToolbox();
       if (preset && fit) await h.fit(fit);
+    },
+    /**
+     * Runs `setup` (an expression: localStorage entries to start from, say), then reloads the page with the storage as
+     * it is then and written no more (h.open's rule: the session must not save itself over the picture's start)
+     */
+    async reload(setup = '1') {
+      await ev(`(()=>{${setup};Storage.prototype.setItem=function(){};location.reload();return 1})()`);
+      session.c.close();
+      await sleep(1500);
+      session.c = await connect('');
+      await waiter(session.c.ev)(ready, 30000);
+      await h.metrics();
+      await sleep(1500);
+      await h.hideToolbox();
+    },
+    /** Puts files (absolute paths) into the <input type="file"> the selector names, as picking them would */
+    async setFiles(selector, files) {
+      const doc = await session.c.send('DOM.getDocument', {});
+      const q = await session.c.send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector });
+      if (!q.result?.nodeId) throw new Error(`setFiles: no ${selector}`);
+      await session.c.send('DOM.setFileInputFiles', { nodeId: q.result.nodeId, files });
+      await sleep(1200);
+    },
+    /** Files the page saves (blob downloads) are kept in window.__dl instead of asking where to save them */
+    async keepDownloads() {
+      await ev(`(()=>{window.__dl=window.__dl||[];if(window.__dlKept)return 1;window.__dlKept=1;const orig=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){if(this.href.startsWith('blob:')){const name=this.download;fetch(this.href).then(r=>r.text()).then(t=>window.__dl.push({name,text:t}));return}return orig.call(this)};return 1})()`);
     },
     /** Clicks the first visible element (button by default) whose text contains `text` */
     async click(text, selector = 'button', nth = 0) {

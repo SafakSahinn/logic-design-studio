@@ -1,0 +1,164 @@
+\chapter{Lessons}
+\label{ch:lessons}
+
+A template shows a finished circuit; it cannot tell you whether \emph{your own} circuit is right. Lesson mode does.
+A lesson walks you through building a circuit yourself, one small step at a time, in the normal editor. Each step is
+checked on your circuit: by what it does (its truth table) and, where the lesson is about how it is built, by what
+it is made of. When a check fails you get a concrete reason and, on request, a hint; the solution is never pasted
+into the canvas. Every tool of the program stays available while a lesson is open.
+
+\section{The lesson series}
+
+The built-in lessons form the series \ui{From gates to RV32I}. Each lesson ends with a chip of your own that the next
+lesson uses: the half adder you package in the first lesson becomes part of the full adder of the second, the full
+adder part of the multi-bit adder, and so on towards the blocks of a processor. The series grows with new versions of
+the program; the lesson list always shows the lessons this version has. Teachers can add their own lessons to the
+list (Section~\ref{sec:lesson-teacher}).
+
+\section{Opening a lesson}
+
+\menu{Help}[Lessons…] opens the lesson list; the \ui{Lessons} button of the template gallery does the same. Each
+lesson shows its estimated time and its state: \ui{Not started}, the number of steps passed, or \ui{Done}.
+
+\shot[0.78\linewidth]{lesson-list}{The lesson list.}{lesson-list}
+
+\ui{Start} opens the lesson on a new sheet, so the work on your other sheets is never replaced. A lesson that builds
+on an earlier one notes which lesson to take first; this is only advice, and \ui{Open anyway} starts it all the same.
+When the earlier lesson's chip is not in your library, the lesson brings a reference chip instead and tells you so.
+A lesson you have started offers \ui{Continue} (back to its sheet and its step) and \ui{Start over} (a new sheet,
+the lesson's progress reset).
+
+\section{The lesson panel}
+
+The lesson panel is docked on the right edge of the canvas. It is not a dialog: you keep drawing, simulating and
+opening other windows while it is open.
+
+\shot{lesson-check}{A lesson step after a failed check. The sum S is drawn with an OR gate: the check shows the row
+A = 1, B = 1, where S should be 0 and is 1, and marks the wrong LED on the canvas. A hint is open.}{lesson-check}
+
+From top to bottom the panel shows:
+
+\begin{itemize}
+  \item \textbf{Header:} the series, the lesson and a dot for each step (green: passed, blue: the step shown).
+  Clicking the dot of a passed step shows that step again. The buttons on the right hide or show the highlights,
+  restart the lesson (the sheet back to the lesson's start, one undoable edit), fold the panel to a narrow strip, and
+  close the lesson.
+  \item \textbf{The step:} what to build. A part named in the text, such as \ldschip{XOR Gate}, is a button: it places
+  that part on the canvas.
+  \item \textbf{Signals:} the parts the lesson found for its signals (A, B, S, C, \dots). Parts are found by their
+  label, so label your switches and LEDs as the step says. The eye button outlines the part on the canvas; the
+  pointer button lets you pick the part yourself when the lesson cannot tell which one you mean.
+  \item \textbf{Check, Hint, Back, Next:} \ui{Check} runs every check of the step. \ui{Next} appears once the step
+  has passed.
+  \item \textbf{Results:} one line per check. The first failed check is open, with its reason.
+\end{itemize}
+
+\subsection{What is checked}
+
+The quick checks (the signals, the parts used, unconnected gate inputs) run by themselves while you edit. The truth
+table runs when you press \ui{Check}: every input row is tried, so a circuit that works for the row on your switches
+but not for another one does not pass. Where the parts sit, which way they are turned and what the gates are called do
+not matter. Some lessons are about how a circuit is built: the half adder lesson, for example, does not accept the
+ready-made \ui{Half Adder} part, and says so.
+
+\subsection{A failed check}
+
+A wrong output comes with the first row that shows it, in a small table of the inputs, the expected outputs and the
+outputs your circuit gave (Figure~\ref{fig:lesson-check}). The wrong output is also marked on the canvas. \ui{Apply
+this row} sets your input switches to that row's values (one undoable edit), so you can watch the wrong LED and probe
+the circuit yourself.
+
+\subsection{Hints}
+
+\ui{Hint} shows the step's hints one at a time, from a nudge to almost the answer. A hint for the failure you have
+just seen comes first. The number of hints you opened is kept with your progress; it is not a score, there is no
+score.
+
+\shotpair{lesson-passed}{lesson-imported}{Left: a passed step, with what the step taught. Right: a lesson imported
+from a teacher's file. The foot of the panel links to the user guide chapter and the book sections of the
+lesson.}{lesson-panels}
+
+\subsection{A passed step}
+
+A passed step turns its dot green and may add a line on what it taught. Steps open one after another: the next step
+opens when this one passes. A later edit that breaks a passed step does not lock anything; the step simply fails
+again when you check it. When the last step passes, the lesson is done and the panel offers the next lesson of the
+series.
+
+\section{Progress and resuming}
+
+Your progress (the steps passed, the hints opened) is kept on this computer. The open lesson and its step also travel
+with the project: the autosave and \menu{File}[Save Project] keep them, and opening the project file reopens the
+lesson panel on the lesson's sheet at the same step.
+
+For a demonstration, \ui{Unlock all steps (teacher mode)} at the foot of the lesson list opens every step of every
+lesson.
+
+\section{Reading on: the guide and the book}
+
+The foot of the lesson panel names the chapter of this guide the lesson belongs to, and the sections of the book
+\textit{Sıfırdan İşlemciye} (in Turkish) that explain its theory: binary addition for the adders, for instance, or
+XOR and the odd function. Clicking a book section opens the book in your web browser. As the book grows, more lessons
+link to it.
+
+\section{Lessons by a teacher}
+\label{sec:lesson-teacher}
+
+\ui{Teacher tools} at the foot of the lesson list open the tools for lesson files and progress files.
+
+\shot[0.78\linewidth]{lesson-teacher}{The teacher tools under the lesson list, after a lesson file was
+imported.}{lesson-teacher}
+
+\subsection{Making a lesson}
+
+A teacher's lesson is a \file{.ldslesson} file. The quickest way to one is to build the solution first:
+
+\begin{enumerate}
+  \item Build the circuit on a sheet. Label its inputs and outputs with short names (\code{A}, \code{B}, \code{Y}):
+  these become the lesson's signal names.
+  \item In \ui{Make a lesson}, type the lesson's title and press \ui{From this sheet…}. The file holds the inputs and
+  outputs as the starting circuit, every row of the sheet's truth table as the check, and a first draft of the texts
+  in English and Turkish.
+  \item Open the file in a text editor and rewrite the texts; add steps and hints as you like.
+\end{enumerate}
+
+The tool makes lessons of combinational circuits of up to 12 input bits. A file is JSON; this is the outline of the
+sample lesson \file{docs/lessons/majority.ldslesson} of the repository:
+
+\begin{lstlisting}
+{ "format": "ldslesson", "v": 1,
+  "lesson": {
+    "id": "sample.majority", "titleKey": "title",
+    "starter": { "kind": "empty" },
+    "roles": [ { "role": "A", "dir": "in", "width": 1 }, ...,
+               { "role": "Y", "dir": "out", "width": 1 } ],
+    "steps": [ { "id": "vote", "textKey": "vote.text",
+      "hints": [ { "key": "vote.hint1", "level": 1 } ],
+      "checks": [ { "kind": "vectors",
+                    "text": "A B C Y\n0 0 0 0\n..." } ] } ] },
+  "texts": { "en": { "title": "Majority of three", ... },
+             "tr": { ... } } }
+\end{lstlisting}
+
+The \code{vectors} check is a test-vector table whose columns are the lesson's signals (Chapter~\ref{ch:analysis}
+describes the format). The starting circuit can be empty, a template, or a circuit stored in the file. Texts that are
+written in one language only are used in the other one too.
+
+\subsection{Importing a lesson}
+
+\ui{Import lesson…} reads a \file{.ldslesson} file. A lesson that passes all the program's rules appears under
+\ui{Imported lessons} in the list and works like a built-in one, progress included; \ui{Remove} takes it away again.
+A file that breaks a rule is refused with the reason and its place in the file, for example
+\code{lesson.steps[1].checks[0].text: the column Q is not a role}. When the file holds the author's solution, as the files
+the tool makes do, the program also checks that the solution passes the lesson's steps.
+
+\subsection{Progress files}
+
+A student types their name under \ui{Your progress} and presses \ui{Export progress…}: the file
+(\file{.ldsprogress}) lists every lesson they have started, with the steps passed, the time each one passed and the
+hints opened. A teacher collects these files and opens them all at once with \ui{Open progress files…}.
+
+\shot[0.9\linewidth]{lesson-progress}{The progress files of two students in one table.}{lesson-progress}
+
+\ui{Save as CSV…} saves the table for a spreadsheet. When a single file is open, \ui{Merge into my progress} adds its
+passed steps to the progress on this computer, so a student can take their progress from one computer to another.

@@ -1,0 +1,162 @@
+\chapter{Dersler}
+\label{ch:lessons}
+
+Bir şablon bitmiş bir devreyi gösterir; \emph{sizin} devrenizin doğru olup olmadığını söyleyemez. Ders kipi bunu
+söyler. Bir ders, devreyi normal düzenleyicide adım adım kendiniz kurmanız için size yol gösterir. Her adım sizin
+devreniz üzerinde denetlenir: ne yaptığına (doğruluk tablosuna) ve dersin konusu devrenin nasıl kurulduğuysa neyden
+yapıldığına bakılır. Bir kontrol başarısız olunca somut bir gerekçe ve isterseniz bir ipucu alırsınız; çözüm hiçbir
+zaman tuvale yapıştırılmaz. Ders açıkken programın bütün araçları kullanılabilir kalır.
+
+\section{Ders serisi}
+
+Hazır dersler \ui{Kapılardan RV32I'ya} serisini oluşturur. Her ders, bir sonraki dersin kullandığı kendi
+entegrenizle biter: ilk derste paketlediğiniz yarım toplayıcı ikinci dersteki tam toplayıcının, tam toplayıcı çok bitli
+toplayıcının parçası olur ve seri böylece bir işlemcinin bloklarına doğru ilerler. Seri programın yeni sürümleriyle
+büyür; ders listesi her zaman bu sürümdeki dersleri gösterir. Öğretmenler listeye kendi derslerini ekleyebilir
+(Bölüm~\ref{sec:lesson-teacher}).
+
+\section{Bir dersi açmak}
+
+\menu{Yardım}[Dersler…] ders listesini açar; şablon galerisindeki \ui{Dersler} düğmesi de aynı işi yapar. Her ders
+tahmini süresini ve durumunu gösterir: \ui{Başlanmadı}, geçilen adım sayısı ya da \ui{Bitti}.
+
+\shot[0.78\linewidth]{lesson-list}{Ders listesi.}{lesson-list}
+
+\ui{Başla} dersi yeni bir sayfada açar; böylece diğer sayfalarınızdaki çalışma hiçbir zaman silinmez. Önceki bir derse
+dayanan ders, önce hangi dersin alınması gerektiğini yazar; bu yalnızca bir öneridir, \ui{Yine de aç} dersi yine
+başlatır. Önceki dersin entegresi kitaplığınızda yoksa ders onun yerine bir referans entegre getirir ve bunu size
+bildirir. Başlanmış bir ders \ui{Sürdür} (kendi sayfasına ve adımına dönüş) ve \ui{Baştan başla} (yeni bir sayfa,
+dersin ilerlemesi sıfırlanır) seçeneklerini sunar.
+
+\section{Ders paneli}
+
+Ders paneli tuvalin sağ kenarına yerleşir. Bir iletişim penceresi değildir: panel açıkken çizmeye, benzetim yapmaya ve
+başka pencereler açmaya devam edersiniz.
+
+\shot{lesson-check}{Başarısız bir kontrolden sonra bir ders adımı. S toplamı bir OR kapısıyla kurulmuş: kontrol, S'nin
+0 olması gerekirken 1 olduğu A = 1, B = 1 satırını gösteriyor ve yanlış LED'i tuvalde işaretliyor. Bir ipucu
+açık.}{lesson-check}
+
+Panel yukarıdan aşağıya şunları gösterir:
+
+\begin{itemize}
+  \item \textbf{Başlık:} seri, ders ve her adım için bir nokta (yeşil: geçildi, mavi: gösterilen adım). Geçilmiş bir
+  adımın noktasına tıklamak o adımı yeniden gösterir. Sağdaki düğmeler vurguları gizler ya da gösterir, dersi baştan
+  başlatır (sayfa dersin başlangıcına döner, geri alınabilir tek bir düzenleme), paneli dar bir şeride katlar ve dersi
+  kapatır.
+  \item \textbf{Adım:} ne kurulacağı. Metinde adı geçen bir parça bir düğmedir: o parçayı tuvale yerleştirir.
+  \item \textbf{Sinyaller:} dersin kendi sinyalleri (A, B, S, C, \dots) için bulduğu parçalar. Parçalar etiketlerinden
+  bulunur; bu yüzden anahtarlarınızı ve LED'lerinizi adımın söylediği gibi etiketleyin. Göz düğmesi parçayı tuvalde
+  çerçeveler; işaretçi düğmesi, ders hangi parçayı kastettiğinizi ayırt edemediğinde parçayı sizin seçmenizi sağlar.
+  \item \textbf{Kontrol, İpucu, Geri, Sonraki:} \ui{Kontrol} adımın bütün kontrollerini çalıştırır. \ui{Sonraki},
+  adım geçildikten sonra görünür.
+  \item \textbf{Sonuçlar:} her kontrol için bir satır. Başarısız olan ilk kontrol gerekçesiyle birlikte açık durur.
+\end{itemize}
+
+\subsection{Neler denetlenir}
+
+Hızlı kontroller (sinyaller, kullanılan parçalar, bağlanmamış kapı girişleri) siz düzenlerken kendiliğinden çalışır.
+Doğruluk tablosu \ui{Kontrol}'e bastığınızda çalışır: her giriş satırı denenir; böylece anahtarlarınızdaki satırda
+çalışıp başka bir satırda çalışmayan devre geçemez. Parçaların nerede durduğu, hangi yöne döndürüldüğü ve kapıların
+adı önemli değildir. Bazı derslerin konusu devrenin nasıl kurulduğudur: örneğin yarım toplayıcı dersi hazır yarım
+toplayıcı parçasını kabul etmez ve bunu açıkça söyler.
+
+\subsection{Başarısız bir kontrol}
+
+Yanlış bir çıkış, onu gösteren ilk satırla birlikte gelir: girişleri, beklenen çıkışları ve devrenizin verdiği
+çıkışları gösteren küçük bir tablo (Şekil~\ref{fig:lesson-check}). Yanlış çıkış tuvalde de işaretlenir. \ui{Bu
+satırı uygula} giriş anahtarlarınızı o satırın değerlerine getirir (geri alınabilir tek bir düzenleme); böylece yanlış
+LED'i kendi gözünüzle görür ve devreyi kendiniz inceleyebilirsiniz.
+
+\subsection{İpuçları}
+
+\ui{İpucu} adımın ipuçlarını birer birer gösterir: küçük bir yönlendirmeden neredeyse cevaba kadar. Az önce
+gördüğünüz hataya ait ipucu önce gelir. Açtığınız ipucu sayısı ilerlemenizle birlikte saklanır; bu bir puan değildir,
+puan yoktur.
+
+\shotpair{lesson-passed}{lesson-imported}{Solda: geçilmiş bir adım ve adımın öğrettiği. Sağda: bir öğretmenin
+dosyasından içe aktarılmış bir ders. Panelin altı, dersin kılavuz bölümüne ve kitap bölümlerine bağlantı
+verir.}{lesson-panels}
+
+\subsection{Geçilen bir adım}
+
+Geçilen adımın noktası yeşile döner; adım öğrettiği şeyi bir satırla ekleyebilir. Adımlar sırayla açılır: bu adım
+geçilince bir sonraki açılır. Geçilmiş bir adımı bozan sonraki bir düzenleme hiçbir şeyi kilitlemez; adım yalnızca
+yeniden denetlendiğinde başarısız olur. Son adım geçilince ders biter ve panel serinin bir sonraki dersini önerir.
+
+\section{İlerleme ve kaldığı yerden sürdürme}
+
+İlerlemeniz (geçilen adımlar, açılan ipuçları) bu bilgisayarda saklanır. Açık ders ve adımı projeyle de taşınır:
+otomatik kayıt ve \menu{Dosya}[Projeyi Kaydet] bunları saklar; proje dosyasını açmak ders panelini dersin
+sayfasında, aynı adımda yeniden açar.
+
+Bir gösteri için ders listesinin altındaki \ui{Bütün adımları aç (öğretmen kipi)} her dersin her adımını açar.
+
+\section{Okumaya devam: kılavuz ve kitap}
+
+Ders panelinin altı, dersin bu kılavuzdaki bölümünü ve dersin kuramını anlatan \textit{Sıfırdan İşlemciye} kitabının
+bölümlerini gösterir: toplayıcılar için ikili toplama, XOR ve tek sayı fonksiyonu gibi. Bir kitap bölümüne tıklamak
+kitabı web tarayıcınızda açar. Kitap büyüdükçe daha çok ders ona bağlanır.
+
+\section{Öğretmenin dersleri}
+\label{sec:lesson-teacher}
+
+Ders listesinin altındaki \ui{Öğretmen araçları}, ders dosyaları ve ilerleme dosyaları için araçları açar.
+
+\shot[0.78\linewidth]{lesson-teacher}{Bir ders dosyası içe aktarıldıktan sonra ders listesinin altındaki öğretmen
+araçları.}{lesson-teacher}
+
+\subsection{Ders yapmak}
+
+Bir öğretmenin dersi bir \file{.ldslesson} dosyasıdır. Bir derse en hızlı yol, önce çözümü kurmaktır:
+
+\begin{enumerate}
+  \item Devreyi bir sayfada kurun. Giriş ve çıkışlarını kısa adlarla etiketleyin (\code{A}, \code{B}, \code{Y}): bu
+  adlar dersin sinyal adları olur.
+  \item \ui{Ders yap} satırına dersin başlığını yazın ve \ui{Bu sayfadan…} düğmesine basın. Dosya, başlangıç devresi
+  olarak giriş ve çıkışları, kontrol olarak sayfanın doğruluk tablosunun her satırını ve İngilizce ile Türkçe
+  metinlerin ilk taslağını içerir.
+  \item Dosyayı bir metin düzenleyicide açın ve metinleri yeniden yazın; isterseniz adım ve ipucu ekleyin.
+\end{enumerate}
+
+Araç, en çok 12 giriş biti olan birleşik (kombinasyonel) devrelerden ders yapar. Dosya JSON biçimindedir; depodaki
+örnek ders \file{docs/lessons/majority.ldslesson} kabaca şöyledir:
+
+\begin{lstlisting}
+{ "format": "ldslesson", "v": 1,
+  "lesson": {
+    "id": "sample.majority", "titleKey": "title",
+    "starter": { "kind": "empty" },
+    "roles": [ { "role": "A", "dir": "in", "width": 1 }, ...,
+               { "role": "Y", "dir": "out", "width": 1 } ],
+    "steps": [ { "id": "vote", "textKey": "vote.text",
+      "hints": [ { "key": "vote.hint1", "level": 1 } ],
+      "checks": [ { "kind": "vectors",
+                    "text": "A B C Y\n0 0 0 0\n..." } ] } ] },
+  "texts": { "en": { "title": "Majority of three", ... },
+             "tr": { ... } } }
+\end{lstlisting}
+
+\code{vectors} kontrolü, sütunları dersin sinyalleri olan bir test vektörü tablosudur (biçim
+Bölüm~\ref{ch:analysis}'da anlatılır). Başlangıç devresi boş, bir şablon ya da dosyada saklanan bir devre olabilir.
+Yalnızca bir dilde yazılmış metinler öbür dilde de kullanılır.
+
+\subsection{Ders içe aktarmak}
+
+\ui{Ders içe aktar…} bir \file{.ldslesson} dosyasını okur. Programın bütün kurallarına uyan ders listede \ui{İçe
+aktarılan dersler} altında görünür ve ilerlemesi de dahil hazır bir ders gibi çalışır; \ui{Kaldır} onu yeniden
+kaldırır. Bir kuralı çiğneyen dosya, gerekçesi ve dosyadaki yeriyle birlikte reddedilir; örneğin
+\code{lesson.steps[1].checks[0].text: Q sütunu bir rol değil}. Dosya, aracın yaptığı dosyalar gibi yazarın çözümünü
+de içeriyorsa program çözümün dersin adımlarını geçtiğini de denetler.
+
+\subsection{İlerleme dosyaları}
+
+Öğrenci \ui{İlerlemen} satırına adını yazar ve \ui{İlerlemeyi dışa aktar…} düğmesine basar: dosya
+(\file{.ldsprogress}) öğrencinin başladığı her dersi, geçilen adımları, her adımın geçildiği zamanı ve açılan
+ipuçlarını listeler. Öğretmen bu dosyaları toplar ve \ui{İlerleme dosyalarını aç…} ile hepsini birden açar.
+
+\shot[0.9\linewidth]{lesson-progress}{İki öğrencinin ilerleme dosyaları tek bir tabloda.}{lesson-progress}
+
+\ui{CSV olarak kaydet…} tabloyu bir hesap tablosu için kaydeder. Tek bir dosya açıkken \ui{İlerlememe ekle}, dosyadaki
+geçilen adımları bu bilgisayardaki ilerlemeye ekler; böylece öğrenci ilerlemesini bir bilgisayardan ötekine
+taşıyabilir.
