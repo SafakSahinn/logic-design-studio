@@ -9,7 +9,7 @@ import { getLesson, prepareStarter, runStep, type Lesson, type StepReport } from
 import { isReferenceIc } from '../../src/lessons/check/workspace';
 import { parseLessonFile } from '../../src/lessons/imported/format';
 import { PERIPH_LEDS } from '../../src/lessons/series/gatesToCpu/cpu/programs';
-import { ADD4_REFERENCE_ID } from '../../src/lessons/series/gatesToCpu/cpu/circuits';
+import { ADD4_REFERENCE_ID, SHIFT32_REFERENCE_ID, referenceAdderChain, referenceShifter32 } from '../../src/lessons/series/gatesToCpu/cpu/circuits';
 import { alu32Solution, attachAluSolution, peripheralSolution } from '../../src/lessons/series/gatesToCpu/cpu/solutions';
 import { echoSolution, rxSolution, txSolution } from '../../src/lessons/series/uartGates/circuits';
 import { rv32iBrick } from '../../src/presets/rv32i/brick';
@@ -128,6 +128,7 @@ function runCase(c: ProgramCase, ok: Ok, describe: Describe, mutants: boolean): 
 // ---- the cases -----------------------------------------------------------------------------------------
 
 const add4Ref = () => getAllSubcircuits().find((d) => d.id === ADD4_REFERENCE_ID)!;
+const shift32Ref = () => getAllSubcircuits().find((d) => d.id === SHIFT32_REFERENCE_ID)!;
 /** The ALU of lesson 10 as the student packages it (the last one packaged) */
 const packagedAlu = () => [...getAllSubcircuits()].reverse().find((d) => d.id.startsWith('lsn_alu32_'))!;
 
@@ -138,13 +139,14 @@ function cpuCases(): ProgramCase[] {
   return [
     {
       lesson: 'gatesToCpu.alu32',
-      solution: () => alu32Solution(add4Ref()),
+      solution: () => alu32Solution(add4Ref(), shift32Ref()),
       packages: true,
       mutants: [
         { name: 'no +1 for SUB', step: 'sub', passes: 'add', make: noSubCarry },
         { name: 'OR for AND', step: 'logic', passes: 'sub', make: (ws) => patch(ws, byLabel(ws, 'AND', 'and'), (c) => ({ ...c, type: 'or' })) },
         { name: 'SLTU from the carry, not its inverse', step: 'compare', passes: 'logic', make: (ws) => { const inv = ws.components.find((c) => c.type === 'not' && ws.wires.some((w) => w.fromCompId === c.id && ws.components.find((x) => x.id === w.toCompId)?.type === 'bitExtender'))!; return patch(ws, inv, (c) => ({ ...c, type: 'buffer' })); } },
-        { name: 'SRL for SRA', step: 'shift', passes: 'compare', make: (ws) => patch(ws, byLabel(ws, 'SRA', 'shifter'), (c) => ({ ...c, state: { ...c.state, shiftType: 'lr' } })) },
+        { name: 'SRL for SRA', step: 'shift', passes: 'compare', make: (ws) => tie(ws, byLabel(ws, 'SHIFT32'), 'ARITH', 0) },
+        { name: 'shifts always left', step: 'shift', passes: 'compare', make: (ws) => tie(ws, byLabel(ws, 'SHIFT32'), 'RIGHT', 0) },
       ],
     },
     {
@@ -162,7 +164,7 @@ function cpuCases(): ProgramCase[] {
           make: (ws) => {
             // the student's ALU IC itself with the bug (same id: the CPU's instance takes the new contents)
             const own = packagedAlu();
-            saveCustomSubcircuits([{ ...packageCanvas(routed(noSubCarry(alu32Solution(add4Ref()))), 'badAlu'), id: own.id }]);
+            saveCustomSubcircuits([{ ...packageCanvas(routed(noSubCarry(alu32Solution(add4Ref(), shift32Ref()))), 'badAlu'), id: own.id }]);
             return ws;
           },
         },
@@ -274,10 +276,28 @@ function lessonFileChecks(ok: Ok, describe: Describe): void {
 }
 
 /** Runs every case; `mutants` in one language only (they do not depend on texts) */
+/** Lesson 10 brings both earlier ICs: each missing one is replaced by its reference, a student's own one is kept */
+function alu32StarterIcs(ok: Ok): void {
+  const lesson = getLesson('gatesToCpu.alu32') as Lesson;
+  const ids = (library: CustomSubcircuit[]) => {
+    const st = prepareStarter(lesson, { library });
+    return { add: st.addIcs.map((d) => d.id), fallback: st.usedFallback };
+  };
+  const chain = referenceAdderChain();
+  const own = (d: CustomSubcircuit, id: string): CustomSubcircuit => ({ ...d, id });
+  const none = ids([]);
+  ok(none.fallback && none.add.includes(ADD4_REFERENCE_ID) && none.add.includes(SHIFT32_REFERENCE_ID), `alu32 starter, empty library: ${JSON.stringify(none)}`);
+  const noShifter = ids([...chain.slice(0, 2), own(chain[2], 'mine_add4')]);
+  ok(noShifter.fallback && noShifter.add.join() === SHIFT32_REFERENCE_ID, `alu32 starter, own adder only: ${JSON.stringify(noShifter)}`);
+  const both = ids([...chain.slice(0, 2), own(chain[2], 'mine_add4'), own(referenceShifter32(), 'mine_shift32')]);
+  ok(!both.fallback && both.add.length === 0, `alu32 starter, own adder and shifter: ${JSON.stringify(both)}`);
+}
+
 export function testProgramLessons(ok: Ok, describe: Describe, mutants: boolean): void {
   const t = msNow();
   // the student's ICs of other lessons out of the way; lesson 11 finds lesson 10's packaged ALU
   deleteCustomSubcircuits(getAllSubcircuits().filter((d) => isReferenceIc(d.id) || d.id.startsWith('lsn_') || d.id.startsWith('mine_')).map((d) => d.id));
+  alu32StarterIcs(ok);
   for (const c of [...cpuCases(), ...brickCases(), ...uartCases()]) runCase(c, ok, describe, mutants);
   if (mutants) lessonFileChecks(ok, describe);
   console.log(`program lessons: ${msNow() - t} ms`);

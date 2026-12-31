@@ -1,10 +1,10 @@
 {
   "ref": {
-    "adder4": "4-bit adder (reference)",
-    "adder4Desc": "The lessons' reference 4-bit ripple-carry adder: four full adders.",
     "alu32": "32-bit ALU (reference)",
-    "alu32Desc": "The lessons' reference RV32I ALU: A[32], B[32], ALUOP[4] -> Y[32], from eight 4-bit adders, gates and shifters.",
-    "cpu": "RV32I CPU (lesson)"
+    "alu32Desc": "The lessons' reference RV32I ALU: A[32], B[32], ALUOP[4] -> Y[32], from eight 4-bit adders, gates and the 32-bit shifter.",
+    "cpu": "RV32I CPU (lesson)",
+    "shift32": "32-bit shifter (reference)",
+    "shift32Desc": "The lessons' reference 32-bit shifter: SLL, SRL and SRA by SH[5], chosen by RIGHT and ARITH."
   },
   "forbid": {
     "builtInAlu": "This lesson builds the ALU itself: replace the built-in ALU by your own blocks.",
@@ -12,7 +12,7 @@
   },
   "alu32": {
     "title": "The 32-bit ALU",
-    "summary": "Build the RV32I processor's ALU from your own blocks: add, subtract, AND, OR, XOR, compare and shift two 32-bit numbers, chosen by a 4-bit operation code.",
+    "summary": "Build the RV32I processor's ALU from your own blocks, the 4-bit adder and the 32-bit shifter: add, subtract, AND, OR, XOR, compare and shift two 32-bit numbers, chosen by a 4-bit operation code.",
     "add": {
       "text": "The ALU of the RV32I CPU takes **A** and **B** (32 bits) and an operation code **ALUOP** (4 bits), and gives **Y** (32 bits). ALUOP 0 is ADD. Chain eight of your 4-bit adders (**My Custom ICs**): [part:splitter] parts cut A and B into nibbles, the carry of each adder goes into the next, and a splitter joins the eight sums into Y.",
       "hint1": "A 32-bit splitter with fan-out 8 gives the nibbles: bits 3:0, 7:4, ... 31:28.",
@@ -37,9 +37,10 @@
       "hint3": "SLTU = NOT COUT of the last adder. SLT = (A31 xor B31) ? A31 : S31. Widen the bit to 32 bits with zero extension."
     },
     "shift": {
-      "text": "SLL (ALUOP 1), SRL (5) and SRA (13) shift A by the low 5 bits of B. Use your shifter from the shifter lesson if you built one, or three [part:shifter] parts (logical left, logical right, arithmetic right).",
+      "text": "SLL (ALUOP 1), SRL (5) and SRA (13) shift A by the low 5 bits of B. Take your 32-bit shifter of the barrel shifter lesson (**My Custom ICs**; the reference one if you have not built it): A into A, B[4:0] into SH. Look at the three codes in binary: 0001, 0101, 1101. ALUOP bit 2 says right and bit 3 says arithmetic, so they drive RIGHT and ARITH, and the shifter's Y goes on inputs 1, 5 and 13 of the result multiplexer.",
       "hint1": "Only B[4:0] is the shift amount: a splitter takes it.",
-      "hint2": "SRA copies the sign bit in from the left; SRL shifts in zeros."
+      "hint2": "SRA copies the sign bit in from the left; SRL shifts in zeros.",
+      "hint3": "RIGHT = ALUOP[2], ARITH = ALUOP[3]. With ALUOP 1 both are 0: a left shift."
     },
     "package": {
       "text": "Package the ALU as an IC with ports A[32], B[32], ALUOP[4] and Y[32]. Lesson 11 puts it into the RV32I processor in place of its own ALU.",

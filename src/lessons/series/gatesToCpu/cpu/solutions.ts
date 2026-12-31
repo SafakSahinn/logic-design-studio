@@ -5,9 +5,9 @@ import type { SolutionCircuit } from '../solutions';
 import { ALU32_PREFIX } from './alu32';
 import { ALU32_PORTS, aluSheet, buildAlu32, cpuSheet, lessonCpuIcs } from './circuits';
 
-/** Lesson 10: the ALU from eight 4-bit adders, gates, shifters and a multiplexer */
-export function alu32Solution(add4: CustomSubcircuit): SolutionCircuit {
-  const c = aluSheet(ALU32_PREFIX, (s, p) => s.link(buildAlu32(s, add4, p), p.y));
+/** Lesson 10: the ALU from eight 4-bit adders, gates, the 32-bit shifter and a multiplexer */
+export function alu32Solution(add4: CustomSubcircuit, shift32: CustomSubcircuit): SolutionCircuit {
+  const c = aluSheet(ALU32_PREFIX, (s, p) => s.link(buildAlu32(s, add4, shift32, p), p.y));
   const id = (x: string) => `${ALU32_PREFIX}_${x}`;
   return { ...c, roles: { A: [id('sw_a')], B: [id('sw_b')], ALUOP: [id('sw_op')], Y: [id('led_y')] } };
 }

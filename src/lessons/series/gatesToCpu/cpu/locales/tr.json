@@ -1,10 +1,10 @@
 {
   "ref": {
-    "adder4": "4 bitlik toplayıcı (başvuru)",
-    "adder4Desc": "Derslerin başvuru 4 bitlik dalgalı elde toplayıcısı: dört tam toplayıcı.",
     "alu32": "32 bitlik ALU (başvuru)",
-    "alu32Desc": "Derslerin başvuru RV32I ALU'su: A[32], B[32], ALUOP[4] -> Y[32]; sekiz 4 bitlik toplayıcı, kapılar ve kaydırıcılardan.",
-    "cpu": "RV32I CPU (ders)"
+    "alu32Desc": "Derslerin başvuru RV32I ALU'su: A[32], B[32], ALUOP[4] -> Y[32]; sekiz 4 bitlik toplayıcı, kapılar ve 32 bitlik kaydırıcıdan.",
+    "cpu": "RV32I CPU (ders)",
+    "shift32": "32 bitlik kaydırıcı (başvuru)",
+    "shift32Desc": "Derslerin başvuru 32 bitlik kaydırıcısı: RIGHT ve ARITH ile seçilen SLL, SRL ve SRA, SH[5] kadar."
   },
   "forbid": {
     "builtInAlu": "Bu ders ALU'yu kendisi kurar: hazır ALU'yu kendi bloklarınla değiştir.",
@@ -12,7 +12,7 @@
   },
   "alu32": {
     "title": "32 bitlik ALU",
-    "summary": "RV32I işlemcisinin ALU'sunu kendi bloklarından kur: 4 bitlik bir işlem koduyla seçilen toplama, çıkarma, AND, OR, XOR, karşılaştırma ve kaydırma, iki 32 bitlik sayı üzerinde.",
+    "summary": "RV32I işlemcisinin ALU'sunu kendi bloklarından, 4 bitlik toplayıcı ile 32 bitlik kaydırıcıdan kur: 4 bitlik bir işlem koduyla seçilen toplama, çıkarma, AND, OR, XOR, karşılaştırma ve kaydırma, iki 32 bitlik sayı üzerinde.",
     "add": {
       "text": "RV32I CPU'sunun ALU'su **A** ve **B**'yi (32 bit) ve bir **ALUOP** işlem kodunu (4 bit) alır, **Y**'yi (32 bit) verir. ALUOP 0, ADD'dir. Sekiz 4 bitlik toplayıcını (**Özel Entegrelerim**) zincirle: [part:splitter] parçaları A ile B'yi dörtlü bit gruplarına böler, her toplayıcının eldesi bir sonrakine girer, bir ayırıcı da sekiz toplamı Y'de birleştirir.",
       "hint1": "Dal sayısı 8 olan 32 bitlik bir ayırıcı dörtlüleri verir: 3:0, 7:4, ... 31:28 bitleri.",
@@ -37,9 +37,10 @@
       "hint3": "SLTU = son toplayıcının COUT'unun tersi. SLT = (A31 xor B31) ? A31 : S31. Biti sıfırla genişletmeyle 32 bite çıkar."
     },
     "shift": {
-      "text": "SLL (ALUOP 1), SRL (5) ve SRA (13), A'yı B'nin alttaki 5 bitiyle kaydırır. Kaydırıcı dersinde kurduysan kendi kaydırıcını, kurmadıysan üç [part:shifter] parçasını (mantıksal sola, mantıksal sağa, aritmetik sağa) kullan.",
+      "text": "SLL (ALUOP 1), SRL (5) ve SRA (13), A'yı B'nin alttaki 5 bitiyle kaydırır. Namlu kaydırıcı dersindeki 32 bitlik kaydırıcını al (**Özel Entegrelerim**; kurmadıysan başvuru olanı): A'ya A, SH'ye B[4:0] girer. Üç koda ikilik tabanda bak: 0001, 0101, 1101. ALUOP'un 2. biti sağa, 3. biti aritmetik demektir; RIGHT ile ARITH'i onlar sürer, kaydırıcının Y'si de sonuç çoğullayıcısının 1, 5 ve 13. girişlerine gider.",
       "hint1": "Kaydırma miktarı yalnız B[4:0]'dır: bir ayırıcı onu alır.",
-      "hint2": "SRA soldan işaret bitini kopyalar; SRL sıfır sokar."
+      "hint2": "SRA soldan işaret bitini kopyalar; SRL sıfır sokar.",
+      "hint3": "RIGHT = ALUOP[2], ARITH = ALUOP[3]. ALUOP 1'de ikisi de 0'dır: sola kaydırma."
     },
     "package": {
       "text": "ALU'yu A[32], B[32], ALUOP[4] ve Y[32] uçlarıyla entegre olarak paketle. 11. ders onu RV32I işlemcisine, kendi ALU'sunun yerine takacak.",

@@ -14,9 +14,12 @@ import { ts } from '../../../text';
 import type { RoleSpec, StarterCircuit } from '../../../types';
 import { SERIES_ID, SERIES_NAMESPACE, referenceFullAdder, referenceHalfAdder } from '../circuits';
 import { ADDER4_PORTS } from '../adder4';
-import { FULL_ADDER_PORTS } from '../fullAdder';
+import { ADDER4_REFERENCE_ID, referenceAdder4 } from '../blocks';
+import { SHIFTER32_PORTS } from '../shifter';
 
-export const ADD4_REFERENCE_ID = `${LESSON_REFERENCE_PREFIX}${SERIES_ID}_add4`;
+/** The reference 4-bit adder is lesson 3's (blocks.ts): one IC, one id */
+export const ADD4_REFERENCE_ID = ADDER4_REFERENCE_ID;
+export const SHIFT32_REFERENCE_ID = `${LESSON_REFERENCE_PREFIX}${SERIES_ID}_shift32`;
 export const ALU32_REFERENCE_ID = `${LESSON_REFERENCE_PREFIX}${SERIES_ID}_alu32`;
 /** The CPU of lesson 11: the RV32I CPU IC of "Build it yourself" with the template's units, under an id of its own */
 export const LESSON_CPU_IC_ID = `lesson_${SERIES_ID}_cpu_v1`;
@@ -63,34 +66,33 @@ export function aluResult(a: bigint, b: bigint, op: number): bigint | undefined 
   }
 }
 
-/** The reference 4-bit ripple-carry adder: four reference full adders */
-export function referenceAdder4(fa: CustomSubcircuit): CustomSubcircuit {
-  const s = new Sheet('lref_add4');
-  const a = s.input('A', 4);
-  const b = s.input('B', 4);
-  const cin = s.input('CIN');
+/**
+ * The reference 32-bit shifter (lesson 9's IC, ports SHIFTER32_PORTS): the built-in shifter parts for SLL, SRL and
+ * SRA, and a multiplexer on RIGHT and ARITH (RIGHT = 0 shifts left whatever ARITH is)
+ */
+export function referenceShifter32(): CustomSubcircuit {
+  const s = new Sheet('lref_shift32');
+  const a = s.input('A', 32);
+  const sh = s.input('SH', 5);
+  const right = s.input('RIGHT');
+  const arith = s.input('ARITH');
   s.col(1);
-  const bits = [[0, 0], [1, 1], [2, 2], [3, 3]] as const;
-  const as = s.slice(a, 4, bits);
-  const bs = s.slice(b, 4, bits);
-  let carry: Pin = cin;
-  const sums: Pin[] = [];
-  for (let i = 0; i < 4; i++) {
-    s.col(2 + (i % 2));
-    const f = placeIc(s, fa, FULL_ADDER_PORTS, `FA${i}`);
-    s.link(as[i], f('A'));
-    s.link(bs[i], f('B'));
-    s.link(carry, f('CIN'));
-    sums.push(f('S'));
-    carry = f('COUT');
-  }
-  s.col(4);
-  s.output('S', s.concat(sums.map((x) => [x, 1] as const)), 4);
-  s.output('COUT', carry);
-  return s.toSubcircuit(ADD4_REFERENCE_ID, ts(SERIES_NAMESPACE, 'ref.adder4'), 'ADD4-REF', ts(SERIES_NAMESPACE, 'ref.adder4Desc'), '#0f766e');
+  const shift = (type: 'll' | 'lr' | 'ar', label: string): Pin => {
+    const part = s.add('shifter', { label, configure: (c) => configureArith(c, { width: 32 }), state: { shiftType: type } });
+    s.link(a, [part, 'a']);
+    s.link(sh, [part, 'dist']);
+    return [part, 'out'];
+  };
+  const sll = shift('ll', 'SLL');
+  const srl = shift('lr', 'SRL');
+  const sra = shift('ar', 'SRA');
+  s.col(2);
+  const sel = s.concat([[right, 1], [arith, 1]], 'RIGHT, ARITH');
+  s.output('Y', s.mux(sel, 2, [sll, srl, sll, sra], 32, 'Y'), 32);
+  return s.toSubcircuit(SHIFT32_REFERENCE_ID, ts(SERIES_NAMESPACE, 'ref.shift32'), 'SHIFT32-REF', ts(SERIES_NAMESPACE, 'ref.shift32Desc'), '#0f766e');
 }
 
-/** The reference ICs lesson 10 falls back to: half adder, full adder, 4-bit adder */
+/** The reference ICs lesson 10 falls back to without the student's 4-bit adder: half adder, full adder, 4-bit adder */
 export function referenceAdderChain(): CustomSubcircuit[] {
   const ha = referenceHalfAdder();
   const fa = referenceFullAdder(ha);
@@ -134,10 +136,10 @@ export function aluSheet(prefix: string, build?: (s: Sheet, p: Alu32Pins) => voi
 /**
  * The 32-bit ALU from the series' blocks: eight 4-bit adders in a ripple chain make an adder-subtractor (B through
  * XOR with SUB, SUB into the first carry; SUB is on for SUB, SLT and SLTU), SLT and SLTU come from its sign, overflow
- * and carry (lesson 6), three shifters (lesson 9: here the built-in shifter parts), the bitwise gates, and a
- * multiplexer on ALUOP picks the result
+ * and carry (lesson 6), one 32-bit shifter (lesson 9: RIGHT = ALUOP bit 2, ARITH = ALUOP bit 3 give SLL 1, SRL 5,
+ * SRA 13), the bitwise gates, and a multiplexer on ALUOP picks the result
  */
-export function buildAlu32(s: Sheet, add4: CustomSubcircuit, p: Omit<Alu32Pins, 'y'>): Pin {
+export function buildAlu32(s: Sheet, add4: CustomSubcircuit, shift32: CustomSubcircuit, p: Omit<Alu32Pins, 'y'>): Pin {
   const [op1, op2, op3] = s.slice(p.op, 4, [[1, 1], [2, 2], [3, 3]], 'ALUOP bits');
   // SUB for ALUOP 8 (and 13, where the sum is not used), 2 and 3: op3 OR (op1 AND NOT op2)
   const sub = s.gate('or', [op3, s.gate('and', [op1, op2], 1, [1])], 1, [], 'SUB');
@@ -171,32 +173,29 @@ export function buildAlu32(s: Sheet, add4: CustomSubcircuit, p: Omit<Alu32Pins, 
   const sltu = s.extend(ltu, 1, 32, 'zero');
   s.col(6);
   const [shamt] = s.slice(p.b, 32, [[0, 4]], 'shamt');
-  const shift = (type: 'll' | 'lr' | 'ar', label: string): Pin => {
-    const sh = s.add('shifter', { label, configure: (c) => configureArith(c, { width: 32 }), state: { shiftType: type } });
-    s.link(p.a, [sh, 'a']);
-    s.link(shamt, [sh, 'dist']);
-    return [sh, 'out'];
-  };
-  const sll = shift('ll', 'SLL');
-  const srl = shift('lr', 'SRL');
-  const sra = shift('ar', 'SRA');
+  const shifter = placeIc(s, shift32, SHIFTER32_PORTS, 'SHIFT32');
+  s.link(p.a, shifter('A'));
+  s.link(shamt, shifter('SH'));
+  s.link(op2, shifter('RIGHT'));
+  s.link(op3, shifter('ARITH'));
+  const shifted = shifter('Y');
   const and = s.gate('and', [p.a, p.b], 32, [], 'AND');
   const or = s.gate('or', [p.a, p.b], 32, [], 'OR');
   const xor = s.gate('xor', [p.a, p.b], 32, [], 'XOR');
   s.col(7);
-  const ins: (Pin | undefined)[] = [sum, sll, slt, sltu, xor, srl, or, and, sum];
-  ins[ALU_OP.SRA] = sra;
+  const ins: (Pin | undefined)[] = [sum, shifted, slt, sltu, xor, shifted, or, and, sum];
+  ins[ALU_OP.SRA] = shifted;
   return s.mux(p.op, 4, ins, 32, 'result');
 }
 
 /** The reference 32-bit ALU IC (lesson 10's solution, packaged): lesson 11 falls back to it */
-export function referenceAlu32(add4: CustomSubcircuit): CustomSubcircuit {
+export function referenceAlu32(add4: CustomSubcircuit, shift32: CustomSubcircuit): CustomSubcircuit {
   const s = new Sheet('lref_alu32');
   const a = s.input('A', 32);
   const b = s.input('B', 32);
   const op = s.input('ALUOP', 4);
   s.col(1);
-  const y = buildAlu32(s, add4, { a, b, op });
+  const y = buildAlu32(s, add4, shift32, { a, b, op });
   s.output('Y', y, 32);
   return s.toSubcircuit(ALU32_REFERENCE_ID, ts(SERIES_NAMESPACE, 'ref.alu32'), 'ALU32-REF', ts(SERIES_NAMESPACE, 'ref.alu32Desc'), '#0f766e');
 }
@@ -204,7 +203,8 @@ export function referenceAlu32(add4: CustomSubcircuit): CustomSubcircuit {
 /** Lesson 11's fallback: the reference ALU and the blocks it is made of */
 export function referenceAluIcs(): CustomSubcircuit[] {
   const chain = referenceAdderChain();
-  return [...chain, referenceAlu32(chain[2])];
+  const shift32 = referenceShifter32();
+  return [...chain, shift32, referenceAlu32(chain[2], shift32)];
 }
 
 /**

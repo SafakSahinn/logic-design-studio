@@ -79,7 +79,7 @@ function checkLocales(): void {
   for (const series of allSeries()) {
     const named = lessonKeys(series);
     // the reference IC names are read by the circuits module
-    const refs = ['ref.halfAdder', 'ref.halfAdderDesc', 'ref.fullAdder', 'ref.fullAdderDesc', ...BLOCK_REFERENCE_KEYS, 'ref.adder4', 'ref.adder4Desc', 'ref.alu32', 'ref.alu32Desc', 'ref.cpu'];
+    const refs = ['ref.halfAdder', 'ref.halfAdderDesc', 'ref.fullAdder', 'ref.fullAdderDesc', ...BLOCK_REFERENCE_KEYS, 'ref.shift32', 'ref.shift32Desc', 'ref.alu32', 'ref.alu32Desc', 'ref.cpu'];
     if (series.id === 'gatesToCpu') for (const k of refs) named.add(k);
     // a series' texts: its locale files (lessons 4-9 and 10-12 of gatesToCpu have their own pairs, merged into the namespace)
     const SERIES_FILES: Record<string, Record<Language, string[]>> = {

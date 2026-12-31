@@ -1,11 +1,12 @@
 // Lesson 10 of "From gates to RV32I": the 32-bit ALU with the RV32I ALU's interface (src/presets/rv32i/units.ts),
-// A[32], B[32], ALUOP[4] -> Y[32], built from the student's own blocks: the 4-bit adder of lesson 3 (and the
-// adder-subtractor, flags and shifter of lessons 4-9 when the student has them). The ALU is found by its ports and
-// checked by behaviour on sampled rows with the RV32I corner values; the next lesson puts it into the CPU.
+// A[32], B[32], ALUOP[4] -> Y[32], built from the student's own blocks: the 4-bit adder of lesson 3 and the 32-bit
+// shifter of lesson 9 (the reference ones stand in for a missing one). The ALU is found by its ports and checked by
+// behaviour on sampled rows with the RV32I corner values; the next lesson puts it into the CPU.
 import { RV32I_IC_IDS } from '../../../../presets/rv32i/units';
 import type { Check, ExpectFn, Lesson, SampleSpec } from '../../../types';
 import { ADDER4_PORTS } from '../adder4';
-import { ALU32_PORTS, ALU_OP, aluResult, aluSheet, referenceAdderChain } from './circuits';
+import { SHIFTER32_PORTS } from '../shifter';
+import { ALU32_PORTS, ALU_OP, aluResult, aluSheet, referenceAdderChain, referenceShifter32 } from './circuits';
 
 export const ALU32_PREFIX = 'l10';
 
@@ -39,7 +40,7 @@ export const alu32Lesson: Lesson = {
   titleKey: 'alu32.title',
   summaryKey: 'alu32.summary',
   minutes: 60,
-  requires: ['gatesToCpu.adder4'],
+  requires: ['gatesToCpu.adder4', 'gatesToCpu.shifter'],
   docs: [{ doc: 'guide', chapter: 12 }],
   starter: {
     kind: 'continue',
@@ -47,11 +48,15 @@ export const alu32Lesson: Lesson = {
     ic: 'add4',
     build: () => aluSheet(ALU32_PREFIX),
     fallback: referenceAdderChain,
+    also: [{ fromLesson: 'gatesToCpu.shifter', ic: 'shift32', fallback: () => [referenceShifter32()] }],
   },
   roles: ALU32_PORTS,
-  ics: [{ id: 'add4', ports: ADDER4_PORTS, pure: true, reference: true }],
+  ics: [
+    { id: 'add4', ports: ADDER4_PORTS, pure: true, reference: true },
+    { id: 'shift32', ports: SHIFTER32_PORTS, reference: true },
+  ],
   palette: {
-    suggest: ['splitter', 'multiplexer', 'xor', 'shifter'],
+    suggest: ['splitter', 'multiplexer', 'xor', 'bitExtender'],
     forbid: [
       { part: 'alu', reasonKey: 'forbid.builtInAlu' },
       { ic: RV32I_IC_IDS.alu, reasonKey: 'forbid.builtInAlu' },
@@ -105,8 +110,9 @@ export const alu32Lesson: Lesson = {
       hints: [
         { key: 'alu32.shift.hint1', level: 1 },
         { key: 'alu32.shift.hint2', level: 2, when: 'wrongOutput' },
+        { key: 'alu32.shift.hint3', level: 3 },
       ],
-      highlight: [{ kind: 'toolbox', part: 'shifter' }],
+      highlight: [{ kind: 'toolboxIc', ic: 'shift32' }],
       checks: [{ kind: 'forbid' }, truthFor(ALL_OPS, 105)],
     },
     {
