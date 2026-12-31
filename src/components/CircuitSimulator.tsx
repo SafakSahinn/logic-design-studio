@@ -169,6 +169,7 @@ import {
   FilePlus,
   Save,
   Info,
+  GraduationCap,
   Zap,
   SlidersHorizontal,
   Timer,
@@ -312,6 +313,8 @@ import { PREFERENCES_NAMESPACE, usePreference } from '../preferences';
 import { SimWorkerSession, noteInputRun, noteWholeEdit, savedLists, simWorkerAvailable } from '../simWorker/client';
 import { layWireGeometry, placeMovedParts } from '../utils/dragPlacement';
 import { PreferencesDialog } from '../preferences/ui/PreferencesDialog';
+import { LessonMode, openLessonList, type LessonHost } from '../lessons/ui';
+import { tl } from '../lessons/text';
 import type { IsaModel } from '../isa';
 import { findRv32iTemplate, isRv32iReset, rv32iImageFromElf, rv32iMemBytesOf, rv32iMemSizesOf, withLoadedPagesRestored, withRv32iImage, type Rv32iImageResult } from '../rv32iProgram/load';
 import { RV32I_DEBUG_NAMESPACE, findDebugTarget, findPcProbe, findTrapProbes, hasRoleEntries, imemProgram, listReader, parseBreakpoints, probeWord, serializeBreakpoints, stepInstruction, templateProfiler, watchPc, withDebugRole, type BreakWatch, type DebugRole, type OutputReader } from '../rv32iDebug';
@@ -6930,6 +6933,19 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-800'
               }`}>
                 <button
+                  data-menu-lessons
+                  onClick={() => {
+                    openLessonList();
+                    setActiveDesktopMenu(null);
+                  }}
+                  className={`w-full text-left px-3 py-1.5 flex items-center gap-2 cursor-pointer transition-colors ${
+                    isDark ? 'hover:bg-blue-600 hover:text-white' : 'hover:bg-blue-50 hover:text-blue-700'
+                  }`}
+                >
+                  <GraduationCap className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>{tl('ui.menu')}</span>
+                </button>
+                <button
                   onClick={() => {
                     setShowAboutModal(true);
                     setActiveDesktopMenu(null);
@@ -6959,6 +6975,79 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
   // Render Desktop Ribbon Quick Toolbar (2-Tier Non-Scrolling Layout)
   // The ribbon: a memoized component (DesktopRibbon.tsx); its buttons call these through a ref
+  // Lesson mode's host (src/lessons/ui/host.ts): a stable object whose methods read the current render's state
+  const lessonHostImpl = useRef<LessonHost>(null!);
+  lessonHostImpl.current = {
+    openSheet: (name, starter) => {
+      if (starter.addIcs.length) {
+        saveCustomSubcircuits(starter.addIcs);
+        setCustomSubcircuits(getAllSubcircuits());
+      }
+      const newId = `sheet_${Date.now()}`;
+      sheetViewsRef.current.set(activeSheetId, { zoom, pan: panOffset });
+      const comps = starter.components.map(updatePinPositions);
+      const sim = runSim(comps, repairWires(starter.wires, comps));
+      setSheets((prev) => [
+        ...prev.map((s) => (s.id === activeSheetId ? { ...s, components, wires, annotations } : s)),
+        { id: newId, name, components: sim.components, wires: sim.wires, annotations: [] },
+      ]);
+      setActiveSheetId(newId);
+      setComponents(sim.components);
+      setWires(sim.wires);
+      setAnnotations([]);
+      setSelectedAnnotationId(null);
+      setHistoryStack([]);
+      setRedoStack([]);
+      setSelectedCompIds([]);
+      setSelectedWireIds([]);
+      setWiringFrom(null);
+      requestAnimationFrame(() => frameCircuit(sim.components, sim.wires));
+      return newId;
+    },
+    resetSheet: (starter) => {
+      if (starter.addIcs.length) {
+        saveCustomSubcircuits(starter.addIcs);
+        setCustomSubcircuits(getAllSubcircuits());
+      }
+      recordHistory();
+      setSelectedCompIds([]);
+      setSelectedWireIds([]);
+      commitCircuit(starter.components.map(updatePinPositions), starter.wires);
+    },
+    switchSheet: (id) => handleSwitchSheet(id),
+    hasSheet: (id) => id === activeSheetId || sheets.some((s) => s.id === id),
+    setParts: (next) => {
+      recordHistory();
+      const sim = runSim(next, wires);
+      setComponents(sim.components);
+      setWires(sim.wires);
+    },
+    addPart: (type) => handleAddComponent(type),
+    addIc: (id) => {
+      const def = getAllSubcircuits().find((d) => d.id === id);
+      if (def) handleAddSubcircuit(def);
+    },
+    revealToolbox: ({ part, ic }) => {
+      const group = ic ? 'subcircuits' : DESKTOP_TOOLBOX_GROUPS.find((g) => g.types.includes(part as ComponentType))?.id;
+      if (group) toolboxActions.current?.openGroup(group);
+    },
+    notify: (text) => showToast(text, 6000),
+  };
+  const lessonHost = useMemo<LessonHost>(
+    () => ({
+      openSheet: (...a) => lessonHostImpl.current.openSheet(...a),
+      resetSheet: (...a) => lessonHostImpl.current.resetSheet(...a),
+      switchSheet: (...a) => lessonHostImpl.current.switchSheet(...a),
+      hasSheet: (...a) => lessonHostImpl.current.hasSheet(...a),
+      setParts: (...a) => lessonHostImpl.current.setParts(...a),
+      addPart: (...a) => lessonHostImpl.current.addPart(...a),
+      addIc: (...a) => lessonHostImpl.current.addIc(...a),
+      revealToolbox: (...a) => lessonHostImpl.current.revealToolbox(...a),
+      notify: (...a) => lessonHostImpl.current.notify(...a),
+    }),
+    []
+  );
+
   const ribbonActions = useRef<DesktopRibbonActions>(null!);
   ribbonActions.current = {
     clearCanvas: () => handleClearCanvas(),
@@ -7157,6 +7246,18 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     </p>
                   </div>
                 </div>
+                <button
+                  data-gallery-lessons
+                  onClick={() => {
+                    setShowPresetsModal(false);
+                    openLessonList();
+                  }}
+                  title={tl('ui.galleryButtonTip')}
+                  className="ml-auto mr-2 px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors bg-emerald-600 hover:bg-emerald-500 text-white"
+                >
+                  <GraduationCap className="w-4 h-4" />
+                  {tl('ui.galleryButton')}
+                </button>
                 <button
                   onClick={() => setShowPresetsModal(false)}
                   className={`p-2 rounded-xl cursor-pointer transition-colors ${isDark ? 'hover:bg-slate-800 text-slate-400 hover:text-white' : 'hover:bg-slate-200 text-slate-500 hover:text-slate-900'}`}
@@ -10239,6 +10340,16 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
         </div>
         )}
         </div>
+        {/* Lesson mode (src/lessons): the panel docked on the right, the lesson list */}
+        <LessonMode
+          host={lessonHost}
+          dark={cadTheme === 'dark'}
+          components={components}
+          wires={wires}
+          activeSheetId={activeSheetId}
+          selectedIds={selectedCompIds}
+          library={customSubcircuits}
+        />
       </div>
 
       {/* Chronogram (timing diagram) panel */}

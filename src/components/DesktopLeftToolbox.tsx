@@ -212,6 +212,7 @@ export const DesktopLeftToolbox = memo(function DesktopLeftToolbox({ isDark, col
                         onDragStart={(e) => {
                           e.dataTransfer.setData('application/logic-component', type);
                         }}
+                        data-toolbox-part={type}
                         onClick={() => actions.current.addPart(type)}
                         className={`px-2 py-1 rounded-lg border transition-all cursor-pointer flex items-center justify-between group text-xs ${
                           isDark
@@ -275,6 +276,7 @@ export const DesktopLeftToolbox = memo(function DesktopLeftToolbox({ isDark, col
                 {subcircuits.map((sub) => (
                   <div
                     key={sub.id}
+                    data-toolbox-ic={sub.id}
                     onClick={() => actions.current.addSubcircuit(sub)}
                     className={`px-2 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center justify-between text-xs ${
                       isDark ? 'hover:bg-purple-600/30 text-slate-300 hover:text-purple-200' : 'hover:bg-purple-100 text-purple-900'
