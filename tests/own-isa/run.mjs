@@ -1,7 +1,8 @@
 // Runs one of the own-ISA test files (v2.0 step B), bundled with rolldown: compiler.ts (the C compiler against a
-// reference interpreter on LDS-16 and RV32I), asm.ts (assembler and load), circuit.ts (C programs on the LDS-16
-// circuit in lockstep with its instruction-level model). Exits with code 1 on any failure.
-// usage: node tests/own-isa/run.mjs <compiler | asm | circuit> [options]
+// reference interpreter on LDS-16 and RV32I), asm.ts (assembler and load), system.ts (the LDS-16 model's interrupts,
+// traps, machine registers and timer, 6.x), circuit.ts (programs on the LDS-16 circuit in lockstep with its
+// instruction-level model). Exits with code 1 on any failure.
+// usage: node tests/own-isa/run.mjs <compiler | asm | system | circuit> [options]
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
