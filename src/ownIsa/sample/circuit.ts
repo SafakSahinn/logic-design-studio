@@ -255,7 +255,8 @@ export function lds16Circuit(program: readonly number[] = [], data: readonly num
   };
 
   // ---- the timer (MMIO 0xFF04 - 0xFF06): every register changes at the clock edge from the values before it
-  s.col(15);
+  // (columns 16 and up: the TTY in column 13 is wider than a column)
+  s.col(16);
   const period = reg(LDS16_LABELS.timerPeriod, 'timer_period', 16);
   const count = reg(LDS16_LABELS.timerCount, 'timer_count', 16);
   const timerIe = reg(LDS16_LABELS.timerEnable, 'timer_ie', 1);
@@ -282,7 +283,7 @@ export function lds16Circuit(program: readonly number[] = [], data: readonly num
   for (const [i, p] of [periodQ, [count, 'q'] as Pin, ctrlRead, zero16].entries()) s.link(p, [mmioRead[0], `in${i + 4}`]);
 
   // ---- interrupts and traps: decode of opcodes 12 - 14, the machine registers, the handler entry
-  s.col(14);
+  s.col(17);
   const f = s.decoder(fn, 3, undefined, 'fn');
   const eret = s.gate('and', [o[12], f[0]], 1, [], 'eret');
   const eiDi = s.gate('and', [o[12], s.gate('or', [f[0], f[1], f[2]])], 1, [], 'eret / ei / di');
@@ -297,6 +298,7 @@ export function lds16Circuit(program: readonly number[] = [], data: readonly num
     [],
     'illegal',
   );
+  s.col(18);
   const epc = reg(LDS16_LABELS.epc, 'epc', 16);
   const status = reg(LDS16_LABELS.status, 'status', 2);
   const cause = reg(LDS16_LABELS.cause, 'cause', 2);
@@ -312,6 +314,7 @@ export function lds16Circuit(program: readonly number[] = [], data: readonly num
   const illegalTrap = s.gate('and', [illegal, ie, exec], 1, [], 'illegal trap');
   const enter = s.gate('or', [take, trapX, illegalTrap], 1, [], 'enter handler');
   const cw = s.decoder(rt, 3, s.gate('and', [mtc, exec]), 'mtc write');
+  s.col(19);
   // EPC = PC (interrupt, illegal) or PC + 1 (trap) on entry, rs on mtc c0
   clocked(epc, s.mux(enter, 1, [portA, s.mux(trapX, 1, [pcQ, pc1], 16, 'EPC on entry')], 16, 'EPC next'), s.gate('or', [enter, cw[0]]));
   // STATUS: on entry PIE = IE, IE = 0; eret IE = PIE, ei IE = 1, di IE = 0 (PIE kept); mtc c1 rs[1:0]
@@ -328,6 +331,7 @@ export function lds16Circuit(program: readonly number[] = [], data: readonly num
   // CAUSE: 1 timer, 2 trap, 3 illegal; written on entry only
   clocked(cause, s.mux(take, 1, [s.mux(trap, 1, [s.constant(3, 2), s.constant(2, 2)], 2), s.constant(1, 2)], 2, 'CAUSE next'), enter);
   clocked(ivec, portA, cw[3]);
+  s.col(20);
   const cregRead = s.mux(
     rt,
     3,
