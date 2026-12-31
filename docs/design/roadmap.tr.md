@@ -11,7 +11,7 @@ Her ana sürümün getirdikleri, sırada ne olduğu ve tasarım notlarının ner
 | 4 | İşletim sistemi / RTOS platformu: ayrıcalıklı RV32I, OS makinesi, Linux, FreeRTOS, Zephyr | bitti (4.0.0) | [v4-os-platform.tr.md](v4-os-platform.tr.md), [lds-m-profile.tr.md](lds-m-profile.tr.md), [v4-gate-priv.tr.md](v4-gate-priv.tr.md) |
 | 5 | Kapılardan grafik yongaları ve daha hızlı bir kapı düzeyi benzetimi | bitti (5.0.0) | [v5-gpu-2d.tr.md](v5-gpu-2d.tr.md), bu sayfa |
 | 6 | Verilog / VHDL'den otomatik olarak kapı devresi (hedef: bütün bir CPU; yalnız masaüstü, web 5'te kalır) | sırada | [v6-hdl-to-gates.tr.md](v6-hdl-to-gates.tr.md) (tasarım) |
-| 6.x | Kendi işlemcinde işletim sistemi: kendi komut mimarisi yoluna kesme, zamanlayıcı ve trap (LDS-16'da bugün yok), C derleyicisine kesme desteği, üzerinde küçük bir çok görevli çekirdek; RV32I'de Zephyr kapı düzeyinde, Linux OS makinesinde kalır | planlandı, 6. sürümün hemen ardından | |
+| 6.x | Kendi işlemcinde işletim sistemi: kendi komut mimarisi yoluna kesme, zamanlayıcı ve trap (LDS-16'da bugün yok), C derleyicisine kesme desteği, üzerinde küçük bir çok görevli çekirdek; RV32I'de Zephyr kapı düzeyinde, Linux OS makinesinde kalır | planlandı, 6. sürümün hemen ardından (tasarım) | [v6x-own-isa-os.tr.md](v6x-own-isa-os.tr.md) |
 | 6.x | Ders modu | planlandı, 6. sürümden sonra | [lesson-mode.tr.md](lesson-mode.tr.md) (yalnız tasarım) |
 
 ## 5. sürüm
