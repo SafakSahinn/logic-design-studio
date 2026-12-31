@@ -1,5 +1,5 @@
-// The series "From gates to RV32I" (docs/design/lesson-mode.md section 8): lessons 1-9 so far; each ends with an IC
-// a later one uses.
+// The series "From gates to RV32I" (docs/design/lesson-mode.md section 8): lessons 1-12; each ends with an IC
+// a later one uses (10-12 in cpu/, with their own locale files).
 import { registerNamespace } from '../../../i18n';
 import type { LessonSeries } from '../../types';
 import { adder4Lesson } from './adder4';
@@ -9,6 +9,7 @@ import { flagsLesson } from './flags';
 import { registerLesson } from './register';
 import { regFileLesson } from './regFile';
 import { shifterLesson } from './shifter';
+import { alu32Lesson, attachAluLesson, peripheralLesson } from './cpu';
 import { SERIES_ID, SERIES_NAMESPACE } from './circuits';
 import { fullAdderLesson } from './fullAdder';
 import { halfAdderLesson } from './halfAdder';
@@ -26,5 +27,5 @@ export const gatesToCpuSeries: LessonSeries = {
   namespace: SERIES_NAMESPACE,
   titleKey: 'series.title',
   summaryKey: 'series.summary',
-  lessons: [halfAdderLesson, fullAdderLesson, adder4Lesson, addSubLesson, aluLesson, flagsLesson, registerLesson, regFileLesson, shifterLesson],
+  lessons: [halfAdderLesson, fullAdderLesson, adder4Lesson, addSubLesson, aluLesson, flagsLesson, registerLesson, regFileLesson, shifterLesson, alu32Lesson, attachAluLesson, peripheralLesson],
 };
