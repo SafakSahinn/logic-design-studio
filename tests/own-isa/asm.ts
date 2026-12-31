@@ -5,7 +5,9 @@
 //   4. loading into ROM / RAM parts by label: one unit per word, four bytes per 32-bit word, big-endian lanes, and
 //      the load problems,
 //   5. the project model: reading, writing, the reducer and the limits,
-//   6. the own_isa_cpu preset, and the en / tr texts against the keys the sources use (run from the repo root).
+//   6. the own_isa_cpu preset, and the en / tr texts against the keys the sources use (run from the repo root),
+//   7. the 6.x system instructions (eret, ei, di, trap, mfc, mtc) and named operand sets: encodings, operand forms,
+//      errors, the round trip, and the timer interrupt sample run on the model.
 import '../fast-diff/det';
 import { CIRCUIT_PRESETS, createComponentInstance, configureRam } from '../../src/utils/circuitEngine';
 import en from '../../src/ownIsa/locales/en.json';
@@ -16,7 +18,9 @@ import { lds16SampleWords } from '../../src/ownIsa/sample/preset';
 import type { CircuitComponentInstance } from '../../src/types/circuit';
 import { MEM_PAGE_SIZE } from '../../src/parts/shared/ram';
 import { assemble } from '../../src/soc/asm/assembler';
-import { compileIsa, isaAssembler, rv32iModel, type IsaFile } from '../../src/isa';
+import { compileIsa, disassemble, isaAssembler, IsaFileError, rv32iModel, type IsaFile } from '../../src/isa';
+import isaEn from '../../src/isa/locales/en.json';
+import isaTr from '../../src/isa/locales/tr.json';
 import { assembleOwn } from '../../src/ownIsa/asm';
 import { buildOwnIsa, compileIsaText } from '../../src/ownIsa/build';
 import { planOwnLoad, withOwnLoad } from '../../src/ownIsa/load';
@@ -24,7 +28,8 @@ import {
   OWN_ISA_LIMITS, ownIsaProblems, ownIsaReducer, parseOwnIsaProject, sampleOwnIsaProject, serializeOwnIsaProject,
 } from '../../src/ownIsa/model';
 import { Lds16Cpu } from '../../src/ownIsa/sample/cpu';
-import { LDS16_ISA_TEXT } from '../../src/ownIsa/sample/texts';
+import { LDS16_ISA_TEXT, LDS16_TIMER_ASM_TEXT } from '../../src/ownIsa/sample/texts';
+import { LDS16_MMIO } from '../../src/ownIsa/sample/memoryMap';
 
 let failures = 0;
 let checks = 0;
@@ -247,6 +252,160 @@ const word = (c: CircuitComponentInstance, i: number) => c.state.memPages?.[Stri
   used.add('mapping.error.json');
   eq([...used].filter((k) => !ke.includes(k)), [], 'keys used but not in the texts');
   check(used.size > 80, `keys found in the sources: ${used.size}`);
+}
+
+// ---------- 7. system instructions, named operand sets, the timer sample
+{
+  const words = (src: string) => {
+    const r = assembleOwn(src, lds, { textBase: 0, dataBase: 0 });
+    check(r.ok, `assembles "${src}": ${JSON.stringify(r.diagnostics)}`);
+    return r.chunks.filter((c) => c.section === 'text').flatMap((c) => c.units);
+  };
+  // R layout op:4 rd:3 rs:3 rt:3 fn:3, worked out by hand
+  const cases: [string, number, string][] = [
+    ['eret', 0xc000, 'eret'],
+    ['ei', 0xc001, 'ei'],
+    ['di', 0xc002, 'di'],
+    ['trap', 0xc003, 'trap'],
+    ['mfc r1, c2', 0xd210, 'mfc   r1, cause'],
+    ['mfc r1, cause', 0xd210, 'mfc   r1, cause'],
+    ['MFC R1, CAUSE', 0xd210, 'mfc   r1, cause'],
+    ['mfc r7, ivec', 0xde18, 'mfc   r7, ivec'],
+    ['mfc r2, c7', 0xd438, 'mfc   r2, c7'],
+    ['mfc r3, c0', 0xd600, 'mfc   r3, epc'],
+    ['mfc r1, 3', 0xd218, 'mfc   r1, ivec'],
+    ['mtc c3, r1', 0xd059, 'mtc   ivec, r1'],
+    ['mtc epc, r5', 0xd141, 'mtc   epc, r5'],
+    ['mtc status, r2', 0xd089, 'mtc   status, r2'],
+    ['mtc c6, r7', 0xd1f1, 'mtc   c6, r7'],
+  ];
+  for (const [src, word, text] of cases) {
+    eq(words(`  ${src}`), [word], `encoding of ${src}`);
+    eq(disassemble(lds, word, 0), text, `disassembly of 0x${word.toString(16)}`);
+  }
+  // the C mapping's form "mfc {d}, c{imm}" and a symbol of a number where a machine register goes
+  eq(words('  .equ N, 1\n  mfc r4, c1\n  mfc r4, N\n  mtc N, r4\n  mtc c1, r4'), [0xd808, 0xd808, 0xd109, 0xd109], 'c1 and a .equ symbol of 1');
+  // labels named like machine registers stay usable elsewhere; in the operand the name wins
+  eq(words('epc: nop\n  jmp epc\n  mfc r1, epc'), [0x0000, 0x9000, 0xd200], 'label "epc" beside the name');
+  // ignored fields: any value decodes as the instruction (the hardware ignores them), the assembler writes 0
+  eq(disassemble(lds, 0xc000 | (5 << 9) | (3 << 6) | (7 << 3), 0), 'eret', 'eret with junk in rd, rs, rt');
+  eq(disassemble(lds, 0xd210 | (6 << 6), 0), 'mfc   r1, cause', 'mfc with junk in rs');
+  eq(disassemble(lds, 0xd059 | (2 << 9), 0), 'mtc   ivec, r1', 'mtc with junk in rd');
+  // illegal words do not disassemble
+  for (const w of [0xc004, 0xc007, 0xd002, 0xd007, 0xe000, 0xefff]) eq(disassemble(lds, w, 0), null, `illegal 0x${w.toString(16)}`);
+  // round trip over every legal op 12 / op 13 word: disassemble, assemble, the word with ignored fields cleared
+  {
+    let n = 0;
+    let bad = 0;
+    for (let w = 0xc000; w < 0xe000; w++) {
+      const op = w >>> 12;
+      const fn = w & 7;
+      if ((op === 12 && fn > 3) || (op === 13 && fn > 1)) continue;
+      const clear = op === 12 ? 0xf007 : fn === 0 ? 0xfe3f : 0xf1ff;
+      const text = disassemble(lds, w, 0);
+      const r = text === null ? null : assembleOwn(`  ${text}`, lds, { textBase: 0, dataBase: 0 });
+      n++;
+      if (!r?.ok || r.chunks[0]?.units[0] !== (w & clear)) bad++;
+    }
+    eq([n, bad], [4 * 512 + 2 * 512, 0], 'round trip of op 12 / 13 words');
+  }
+  // errors: line, column, key and namespace
+  const errors: [string, string, string, number][] = [
+    ['  mfc r1, c8', 'asm.name', 'isa', 10],
+    ['  mfc r1, foo', 'asm.name', 'isa', 10],
+    ['  mtc c10, r1', 'asm.name', 'isa', 6],
+    ['  mfc r1, 8', 'asm.range', 'isa', 10],
+    ['  mfc r1, -1', 'asm.range', 'isa', 10],
+    ['  mtc r1, r2', 'asm.operands', 'isa', 2],
+    ['  eret r1', 'asm.operands', 'isa', 2],
+    // a name means something only where its set goes; elsewhere it is a symbol like any other
+    ['  mfc c1, r2', 'asm.error.unknownSymbol', 'soc', 6],
+    ['  add r1, epc, r2', 'asm.error.unknownSymbol', 'soc', 10],
+    ['  jmp c8', 'asm.error.unknownSymbol', 'soc', 6],
+  ];
+  for (const [src, key, ns, col] of errors) {
+    const d = assembleOwn(src, lds, { textBase: 0, dataBase: 0 }).diagnostics[0];
+    check(!!d && d.key === key && d.ns === ns && d.line === 0 && d.col === col, `error "${src}": ${JSON.stringify(d)} want ${ns}:${key} at ${col}`);
+  }
+  eq(assembleOwn('  mfc r1, c8', lds, { textBase: 0, dataBase: 0 }).diagnostics[0]?.args, { name: 'c8', names: 'c0 - c7, epc, status, cause, ivec' }, 'asm.name lists the names');
+  // the SoC assembler takes the same path
+  {
+    const r = assemble('  mfc r1, cause\n  mfc r2, bogus', isaAssembler(lds));
+    const d = r.diagnostics[0];
+    check(!r.ok && r.diagnostics.length === 1 && d.key === 'asm.name' && d.ns === 'isa' && d.args?.name === 'bogus', `SoC assembler: ${JSON.stringify(r.diagnostics)}`);
+  }
+  for (const [n, loc] of [['en', isaEn], ['tr', isaTr]] as const) check(typeof (loc as { asm: Record<string, string> }).asm.name === 'string', `isa text asm.name (${n})`);
+  // ISA file errors of named sets
+  const file = JSON.parse(LDS16_ISA_TEXT) as IsaFile;
+  const fileError = (change: (f: IsaFile) => void, what: string) => {
+    const f = JSON.parse(JSON.stringify(file)) as IsaFile;
+    change(f);
+    try {
+      compileIsa(f);
+      check(false, `${what}: compiles`);
+    } catch (e) {
+      check(e instanceof IsaFileError, `${what}: ${String(e)}`);
+    }
+  };
+  fileError((f) => (f.names!.creg.aliases = { sp: 1 }), 'a name that is a register');
+  fileError((f) => (f.names!.creg.count = 9), 'more names than the 3-bit field holds');
+  fileError((f) => (f.names!.creg.aliases = { x: 8 }), 'alias outside the set');
+  fileError((f) => (f.names!.creg.aliases = { ivec: 1 }), 'one name for two numbers');
+  fileError((f) => (f.instructions.find((i) => i.name === 'mfc')!.operands = { rt: 'name:nope' }), 'unknown set');
+  fileError((f) => (f.names = { creg: { count: 0 } }), 'empty set');
+  // RV32I keeps its register names and has no sets
+  eq(rv32iModel().nameSets.size, 0, 'RV32I has no named sets');
+  eq(lds.nameSets.get('creg')?.display, ['epc', 'status', 'cause', 'ivec', 'c4', 'c5', 'c6', 'c7'], 'creg display names');
+
+  // the timer sample on the model
+  const b = buildOwnIsa({ ...sampleOwnIsaProject(), asm: LDS16_TIMER_ASM_TEXT, source: 'asm' });
+  check(b.ok, `timer sample builds: ${JSON.stringify(b.diagnostics)}`);
+  if (b.ok && b.asm) {
+    const asm = b.asm;
+    eq([asm.symbols.get('save_r1'), asm.symbols.get('save_r2'), asm.symbols.get('seconds')], [0, 1, 2], 'save area and seconds in DMEM 0..2');
+    eq(asm.listing.find((l) => l.source.includes('mtc  ivec, r1'))?.disasm, 'mtc   ivec, r1', 'listing of mtc');
+    eq(asm.listing.find((l) => l.source.includes('mfc  r1, cause'))?.disasm, 'mfc   r1, cause', 'listing of mfc');
+    eq(asm.listing.find((l) => /^\s+eret/.test(l.source))?.disasm, 'eret', 'listing of eret');
+    const cpu = new Lds16Cpu();
+    for (const c of asm.chunks) (c.section === 'text' ? cpu.imem : cpu.dmem).set(c.units, c.address);
+    const handler = asm.symbols.get('handler')!;
+    const spin = asm.symbols.get('spin')!;
+    eq(cpu.ivec, 0, 'IVEC 0 after reset');
+    while (cpu.timerPeriod === 0 && cpu.steps < 100) cpu.step();
+    const t0 = cpu.steps;
+    eq([cpu.timerPeriod, cpu.timerCount], [500, 0], 'PERIOD written, the count restarted');
+    eq(cpu.ivec, handler, 'IVEC = handler');
+    let entries = 0;
+    let pairs = 0;
+    let broken = 0;
+    const seen: number[] = [];
+    for (let k = 1; k <= 24; k++) {
+      const until = t0 + 500 * k + 250;
+      while (cpu.steps < until && !cpu.halted) {
+        const irq = cpu.irq;
+        cpu.step();
+        if (irq) {
+          entries++;
+          if (cpu.pc !== handler || cpu.cause !== 1 || cpu.status !== 2) broken++;
+        }
+        if (cpu.pc === spin && cpu.regs[1] !== 0) {
+          pairs++;
+          if (cpu.regs[2] !== ((2 * cpu.regs[1]) & 0xffff) || (cpu.status & 1) !== 1) broken++;
+        }
+      }
+      seen.push(cpu.out);
+    }
+    check(!cpu.halted, 'the timer sample keeps running');
+    eq(seen, Array.from({ length: 24 }, (_, i) => i + 1), 'OUT counts one per PERIOD cycles');
+    eq(entries, 24, 'one interrupt per PERIOD');
+    eq(cpu.dmem[2], 24, 'seconds in DMEM 2');
+    eq(broken, 0, 'interrupt entry state and the main program\'s r2 = 2 * r1');
+    check(pairs > 1000, `main program ran between the interrupts: ${pairs} rounds`);
+    eq(cpu.timerPending, 0, 'pending cleared by the handler');
+    eq(String.fromCharCode(...cpu.tty), 'Counting seconds on OUT\n', 'timer sample TTY');
+    eq(LDS16_MMIO.TIMER_CTRL - LDS16_MMIO.TIMER_PERIOD, 2, 'TIMER_CTRL = TIMER_PERIOD + 2 as the sample assumes');
+    eq([0xffe1 & 0x8007, 0xffe6 & 0x8007], [LDS16_MMIO.OUT & 0x8007, LDS16_MMIO.TIMER_CTRL & 0x8007], 'the r0-relative aliases of OUT and TIMER_CTRL');
+  }
 }
 
 console.log(`asm: ${checks} checks, ${failures ? `${failures} FAILURE(S)` : 'ok'}`);
