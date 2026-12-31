@@ -26,6 +26,7 @@ const KEEP_PIN_WIRES = { keepPinWires: true } as const;
  * storage's room (about 50 M characters on the desktop, shared with the IC library), above the gate-level presets'
  */
 const AUTOSAVE_IC_STATE_LIMIT = 20_000_000;
+import { version as APP_VERSION } from '../../package.json';
 import { addLegacyReports, emptyLegacyReport, legacyMemoryNote, upgradeLegacyCircuit } from '../utils/legacyMemory';
 import { hasVideoImages, projectReplacer, projectReplacerWithoutIcState, projectReplacerWithoutImages, projectReviver } from '../utils/projectCodec';
 import {
@@ -7401,7 +7402,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   </div>
                   <div>
                     <h3 className="font-bold text-lg">Logic Design Studio</h3>
-                    <p className="text-xs text-blue-600 font-mono">{tc('about.version')}</p>
+                    <p className="text-xs text-blue-600 font-mono">{tc('about.version', { version: APP_VERSION })}</p>
                   </div>
                 </div>
                 <button

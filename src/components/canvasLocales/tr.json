@@ -610,7 +610,7 @@
     "subtitle": "İkili (Bin), Onlu (Dec), Onaltılı (Hex) ve Sekizli (Oct) Taban Dönüşümü"
   },
   "about": {
-    "version": "v1.0.0 — Profesyonel Mantık CAD Simülatörü",
+    "version": "Sürüm {{version}}",
     "body": "Logic Design Studio; mantık kapıları, aritmetik birimler, çoklayıcılar, flip-floplar, bellek elemanları, K-Map çözücü, sayı taban dönüştürücü ve ses sentezleyicisi barındıran tam teşekküllü masaüstü EDA CAD ortamıdır.",
     "featSim": "⚡ Simülasyon: 32Hz & Turbo",
     "featKmap": "📊 K-Map Çözücü: 2-4 Değişken",
