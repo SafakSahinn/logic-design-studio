@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SafakSahinn/logic-design-studio/releases"><img src="https://img.shields.io/badge/version-6.0.0-2563EB" alt="Version 6.0.0"></a>
+  <a href="https://github.com/SafakSahinn/logic-design-studio/releases"><img src="https://img.shields.io/badge/version-6.1.0-2563EB" alt="Version 6.1.0"></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-1E40AF" alt="License: GPL-3.0-or-later"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Web-60A5FA" alt="Platform: Windows x64 and Web"></a>
   <a href="https://safaksahinn.github.io/logic-design-web/"><img src="https://img.shields.io/badge/web-live-2563EB" alt="Web version: live"></a>
@@ -17,10 +17,18 @@
 
 # Logic Design Studio
 
+A digital logic CAD and simulator, from a single gate to processors, graphics chips and operating systems built
+from the editor's own parts, and on to a real FPGA board.
+
 * **Table of contents**
+  * [Showcase](#showcase)
   * [Features](#features)
   * [Your own processor, programmed in C](#your-own-processor-programmed-in-c)
-  * [Screenshots](#screenshots)
+    * [The processor down to gates, and a 2D GPU](#the-processor-down-to-gates-and-a-2d-gpu)
+    * [Verilog and VHDL turned into gates](#verilog-and-vhdl-turned-into-gates)
+    * [Your own instruction set and a small OS on it](#your-own-instruction-set-and-a-small-os-on-it)
+  * [More screenshots](#more-screenshots)
+  * [Limits](#limits)
   * [Requirements](#requirements)
   * **[Download](#download)**
     * [Desktop (Windows)](#desktop-windows)
@@ -30,6 +38,63 @@
     * [Tests](#tests)
     * [Project layout](#project-layout)
   * [License](#license)
+
+---
+
+## Showcase
+
+Everything below runs inside the editor as a circuit you can open, down to the parts it is made of. The pictures
+come from the desktop app (`npm run showcase:shots`, light theme).
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/img/en/showcase-color-blocks.gif" alt="Color Blocks, a colour falling-blocks game, running on the tile and sprite chip of the RV32I Game Console"><br><sub><b>Color Blocks.</b> A C program on the single-cycle RV32I processor drives the tile and sprite graphics chip on the console's expansion bus: 7 coloured pieces, NEXT, score and levels. A frame is 105 clock cycles, 40 frames a second at the console's 4.2 kHz.</sub></td>
+    <td width="50%" valign="top"><img src="docs/img/en/showcase-gate-cube.gif" alt="A cube spun by the gate-level 3D transform chip and filled by the gate-level 2D GPU"><br><sub><b>A cube from two chips of logic gates.</b> On the gate-level RV32I console, <code>XFORM3D</code> (717 gates, 240 D flip-flops, 103 cycles a vertex) rotates and projects the corners and <code>GPU2D</code> (2,627 gates, 489 D flip-flops) fills the faces as triangles, one pixel a clock cycle. You see it draw face by face.</sub></td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/img/en/showcase-gpu2d.gif" alt="The 2D GPU sample: lines, an invader sprite and triangles drawn by the gate-level GPU"><br><sub><b>The 2D GPU sample.</b> Lines (Bresenham), 8 × 8 sprites and triangles (edge functions), each sent by one store from the CPU (a triangle by two). The CPU, the GPU and the screen logic are all 1-bit gates and D flip-flops.</sub></td>
+    <td valign="top"><img src="docs/img/en/showcase-shapes3d.gif" alt="The 3D graphics chip turning a triangle, a square, a pyramid and a cube, driven by a ROM"><br><sub><b>3D graphics chip without a processor.</b> A counter steps a ROM of 64 frames × 32 commands; the chip turns a triangle, a square, a pyramid and a cube, 32 commands a frame, and presents each frame.</sub></td>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/img/en/showcase-landscape.gif" alt="A scrolling landscape of tiles with clouds and a plane sprite on the tile and sprite chip"><br><sub><b>Scrolling landscape.</b> The <i>Tile &amp; Sprite</i> sample: the land scrolls a pixel a frame and the plane sprite flies with the arrow buttons or the joystick. The CPU only writes scroll registers, map entries and a sprite position; the chip composes the 256 × 240 picture.</sub></td>
+    <td valign="top"><img src="docs/img/en/showcase-bricks.gif" alt="Bricks, a brick-breaking game written in C++, on the 32 x 32 screen of the RV32I Game Console"><br><sub><b>Bricks, in C++.</b> A ball, a paddle and a wall of bricks on the console's 32 × 32 screen, written with classes, virtual functions, a template and lambdas, compiled by the bundled clang for RV32I.</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/img/en/showcase-own-isa-os.gif" alt="The preemptive multitasking kernel running three tasks on the LDS-16 processor circuit: TTY lines and hex digits change" width="720">
+  <br><sub><b>A preemptive multitasking OS on a processor of our own (6.x).</b> LDS-16 is a 16-bit processor with its own instruction set, drawn from standard parts. The kernel sample, in C and assembly, shares it between three tasks on the timer interrupt: task A counts on the low hex digits, task B blinks AA / 55 on the high ones, task C writes its lines on the TTY. A switch takes at most 259 clock cycles; at a tick of 1,000 cycles the kernel uses about 29 % of the time.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/img/en/showcase-own-isa-window.png" alt="The own-processor window with the C source of the preemptive kernel and the LDS-16 assembly the C compiler generated" width="900">
+  <br><sub>The own-processor window: the kernel's C source and the LDS-16 assembly the mapping-driven C compiler made from it, built to 898 code and 314 data words.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/img/en/showcase-linux.gif" alt="Linux 6.18 booting on the OS machine part to a BusyBox shell that answers uname, cpuinfo and an arithmetic echo" width="900">
+  <br><sub><b>Real Linux on the OS machine part.</b> RV32 Linux 6.18 with BusyBox boots on an RV32IMA machine with Sv32 paging and a built-in SBI, to a shell that answers <code>uname -a</code> and <code>/proc/cpuinfo</code>. In the window the boot takes about 6 s; this recording is played at twice its speed. The kernel images are built with <code>scripts/linux</code> and are not shipped.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/img/en/showcase-debugger.png" alt="The RV32I debugger beside the running single-cycle RV32I template: disassembly with symbols, registers and memory" width="900">
+  <br><sub><b>RV32I debugger.</b> A C program compiled for the single-cycle template, stopped at a breakpoint and stepped: disassembly with the program's symbols, the 32 registers by ABI name with the changed ones marked, the cycle counter and a memory view.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/img/en/showcase-serv-gates.png" alt="SERV, an RV32I core written in Verilog, as a circuit of gate ICs printing Fibonacci numbers on the TTY" width="900">
+  <br><sub><b>Verilog to gates (6.0).</b> SERV, the bit-serial RV32I core, read from its Verilog and turned into 48 ICs (647 gates, 185 D flip-flops, its register file in a library RAM), runs the console's demo at 5 kHz. Every IC opens down to its gates.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/img/screenshot-logo.png" alt="A pixel clock, a 16-bit address counter and a 64K x 12 ROM drawing the Logic Design Studio logo on a 320 x 80 RGB video screen" width="900">
+  <br><sub>A real circuit draws the logo: a pixel clock steps a 16-bit address counter, a 64K × 12 ROM holds the picture and a 320 × 80 RGB video screen paints it pixel by pixel.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/img/screenshot-soc.png" alt="RV32IM processor on a SoC bus with memory and a VGA screen showing the Mandelbrot set it computed" width="900">
+  <br><sub>RV32IM SoC: an assembly program computes the Mandelbrot set in fixed-point arithmetic and writes it to the VGA frame buffer; register file and execution trace on the left.</sub>
+</p>
 
 ---
 
@@ -86,7 +151,14 @@ Project highlights:
   * build with Vivado, Quartus or ISE, or with the open-source flows (Yosys, nextpnr for ECP5 and Xilinx 7-series);
   * program the board with openFPGALoader;
   * in the web version, Yosys and nextpnr-ecp5 run in the browser (WebAssembly).
-* **Tools:** number base converter, memory hex editor, Telnet terminal.
+* **Verilog / VHDL to gates (desktop, 6.0):** *Expand to gates…* on an HDL part and *File → Import HDL as gates…*
+  turn a design into a tree of gate ICs, laid out and wired ([more below](#verilog-and-vhdl-turned-into-gates)).
+* **Your own instruction set (6.x):** describe an ISA in JSON, write assembly or a C subset for it; the LDS-16 example
+  processor has interrupts, traps, a timer and a small preemptive OS
+  ([more below](#your-own-instruction-set-and-a-small-os-on-it)).
+* **OS machine:** an instruction-level RV32 machine part (profiles T and V) that runs bare programs, FreeRTOS and
+  Zephyr samples and boots RV32 Linux to a shell, with a GDB stub.
+* **Tools (Tools menu):** number base converter, memory hex editor, Telnet terminal.
 * **Interface in English and Turkish.**
 
 ---
@@ -184,35 +256,59 @@ matrix; the chip rotates and projects the points with a sequential shift-and-add
 and the 2D GPU fills the triangles.
 The chip is 717 gates and 240 D flip-flops. One vertex takes 103 clock cycles: eye = M v + T on one shared adder, then the perspective divide onto the 32 × 32 screen, with an OFF flag for points too near or off the screen. `#include "xform3d.h"` gives `xform_rotate` (the matrix from three angles, a sine table in C), `xform_translate`, `xform_vertex` and `xform_depth`; the program window's *Gate Cube* sample spins a cube with both chips. How to program it and how it is built: [docs/xform3d.md](docs/xform3d.md).
 
-### Your own instruction set
+### Verilog and VHDL turned into gates
+
+Version 6.0 (desktop only) turns a design written in Verilog or VHDL into a circuit of the same parts a hand-built
+gate-level chip uses: 1-bit gates, D flip-flops, splitters and library ICs.
+
+* **Expand to gates…** on a Verilog / VHDL Entity part, and **File → Import HDL as gates…** for a file. Verilog is
+  read by yosys (the installed one or its WebAssembly build), VHDL by ghdl, which must be installed. The window
+  shows each stage and its time, then a summary (ICs, gates, flip-flops, memories, levels).
+* The rules of the gate library hold: a clock or an asynchronous reset made by gates, an inferred latch, or what no
+  synthesis tool accepts (`#` delays, `$display`, unbounded loops) is an error with its HDL line.
+* Memories become a library RAM, a dual-port RAM or a ROM when their shape fits, otherwise flip-flops.
+* Designs too big for one sheet become a tree of ICs (at most 70 parts and 12 ICs a sheet), laid out with inputs
+  on the left, outputs on the right and gates in columns by logic level. The result is deterministic, and the ICs
+  are ordinary library ICs you can edit; generating again asks before it replaces an edited one.
+* Two CPUs come as examples: **SERV from Verilog** (48 ICs, 647 gates, 185 D flip-flops, 5 kHz in the console) and
+  **PicoRV32 from Verilog** (232 ICs, 4,052 gates, 577 D flip-flops, 2 kHz). Both run every RV32I lockstep program
+  with each fetch, RAM write and register the same as the instruction-set simulator.
+
+Release notes: [docs/releases/6.0.0.md](docs/releases/6.0.0.md).
+
+### Your own instruction set and a small OS on it
 
 The processor does not have to be RISC-V. *Tools → Own processor program…* (on the web: the *ISA* toolbar button)
 describes an instruction set of your own and builds programs for it, in the browser as well as on the desktop:
 
-* **ISA:** formats, instructions and pseudo-instructions as JSON, byte- or word-addressed;
-* **C mapping:** how the C compiler's operations are written in your instructions;
-* **Assembly** or **C** (a subset: `int`, `unsigned`, `char`, pointers, arrays and functions). The C compiler writes
-  assembly through the mapping and adds runtime routines for what the mapping leaves out;
+* **ISA:** formats, instructions and pseudo-instructions as JSON, byte- or word-addressed, with named operand sets;
+* **C mapping:** how the C compiler's operations are written in your instructions, with an optional interrupt
+  section (enter / leave) and system operations;
+* **Assembly**, **C** or **C + assembly** (a C file and an assembly file built into one program). The C subset has
+  `int`, `unsigned`, `char`, pointers, one-dimensional arrays and functions, `__interrupt` handlers and the
+  built-ins `__ei`, `__di`, `__trap`, `__mfc`, `__mtc`. The compiler writes assembly through the mapping, adds
+  runtime routines for what the mapping leaves out, and keeps the scalars of leaf functions in registers;
 * *Build* shows the listing and the generated assembly; *Load into circuit* puts the program into the memories
   labelled as targets and presses the processor's reset button.
 
 The *LDS-16 Processor* preset is a worked example: a single-cycle 16-bit processor with 8 registers, a 4K-word
-instruction ROM, a 32K-word data RAM and its own instruction set. The window's *Load sample* fills in its ISA,
-mapping and programs. The project is saved with the circuit.
+instruction ROM and a 32K-word data RAM, drawn from standard parts. Version 6.x gave it:
+
+* **interrupts and traps:** `eret`, `ei`, `di`, `trap`, `mfc`, `mtc` and the machine registers EPC, STATUS, CAUSE and
+  IVEC; taking an interrupt costs one clock cycle; an illegal instruction traps;
+* **a timer** on the memory map (0xFF04-0xFF06) that raises the interrupt every period;
+* **four samples** in the window's sample box: a timer interrupt in assembly, and three kernels. The cooperative
+  kernel switches tasks in `yield()`; the preemptive kernel enters on the timer interrupt and on `trap`, saves the
+  task's registers, EPC and STATUS on its own stack in a short assembly `kernel_entry` and runs a C scheduler:
+  round robin, `sleep` in ticks, stack canaries and an idle task. Its longest switch is 259 clock cycles, and at a
+  period of 1,000 cycles the kernel takes about 29 % of the time.
+
+The samples run on the circuit in lockstep with the instruction-level model (`npm run test:own-isa-circuit`), and the
+kernel tests check registers, PC and the interrupt enable at every switch. The project is saved with the circuit.
 
 ---
 
-## Screenshots
-
-<p align="center">
-  <img src="docs/img/screenshot-logo.png" alt="A pixel clock, a 16-bit address counter and a 64K x 12 ROM drawing the Logic Design Studio logo on a 320 x 80 RGB video screen" width="900">
-  <br><sub>A real circuit draws the logo: a pixel clock steps a 16-bit address counter, a 64K × 12 ROM holds the picture and a 320 × 80 RGB video screen paints it pixel by pixel.</sub>
-</p>
-
-<p align="center">
-  <img src="docs/img/screenshot-soc.png" alt="RV32IM processor on a SoC bus with memory and a VGA screen showing the Mandelbrot set it computed" width="900">
-  <br><sub>RV32IM SoC: an assembly program computes the Mandelbrot set in fixed-point arithmetic and writes it to the VGA frame buffer; register file and execution trace on the left.</sub>
-</p>
+## More screenshots
 
 <p align="center">
   <img src="docs/img/screenshot-ttl-clock.png" alt="Digital clock built from 74192 counters, 7447 decoders, a 7408 and six seven-segment displays" width="900">
@@ -231,6 +327,34 @@ mapping and programs. The project is saved with the circuit.
 
 ---
 
+## Limits
+
+What the program does not do, or does slowly. The speeds were measured on one machine and yours will differ.
+
+* **Gate-level designs are slow.** The whole RV32I console at gate level runs Snake at about 25 kHz in the app with
+  the compiled gate island (9.3 kHz headless without it), the console with the 2D GPU and the 3D transform at about
+  16 kHz, SERV from Verilog at 5 kHz and PicoRV32 at 2 kHz. You can watch the Gate Cube being drawn triangle by
+  triangle. The OS machine that boots Linux is an instruction-level model (about 5 to 18 MIPS), not a circuit.
+* **The compiled gate island is experimental** and off by default (*Settings → Preferences → Performance*). On the
+  desktop it needs the bundled clang; it only speeds up the *Fast* timing mode.
+* **Desktop: Windows only** (Windows 10 / 11, x64). There is no macOS or Linux build.
+* **The web edition stays at 5.0.** Version 6 (HDL to gates) and 6.x (interrupts, the timer and the kernels of
+  LDS-16) are desktop releases; the web has the own-ISA window as it was in 5.0. The browser has no C / C++
+  compiler for RV32I: load an ELF built elsewhere or write assembly.
+* **HDL to gates** reads synthesizable Verilog through yosys; VHDL needs ghdl installed. No `#` delays, `$display`
+  or unbounded loops, no clocks or asynchronous resets made by gates, no inferred latches.
+* **The own-ISA C compiler is a subset:** no `struct`, `union`, `enum`, `typedef`, `switch`, `goto`, `float`,
+  `double`, `long` or `short`, no multi-dimensional arrays, no calls through function pointers, no variable
+  arguments, no inline assembly (use the C + assembly mode).
+* **Small screens:** the game console's screen is 32 × 32 pixels in 16 colours; the tile and sprite chip gives
+  256 × 240 (or 256 × 192), the VGA text sample 20 × 15 characters.
+* **Linux** needs the kernel and BusyBox images built with `scripts/linux` (WSL); they are GPL binaries and are not
+  shipped. The OS machine has no disk, network or display: a 16550 serial console, an RTC, GPIO and up to 64 MB of
+  RAM.
+* **FPGA vendor flows** need Vivado, Quartus or ISE installed; only Yosys and nextpnr-ecp5 run in the browser.
+
+---
+
 ## Requirements
 
 | Edition | Needs |
@@ -245,7 +369,7 @@ mapping and programs. The project is saved with the circuit.
 
 ### Desktop (Windows)
 
-Download `Logic.Design.Studio-Kurulum-6.0.0.exe` from the
+Download `Logic.Design.Studio-Kurulum-6.1.0.exe` from the
 [Releases](https://github.com/SafakSahinn/logic-design-studio/releases) page and run the installer.
 The installer also ships a trimmed LLVM toolchain (clang + ld.lld, about 192 MB) for the C / C++ program window, so no separate compiler is needed. Earlier releases shipped a portable `.exe`; from 2.0.0 on there is only the installer.
 
@@ -285,11 +409,19 @@ npm run test:rv32i-debug        # debugger breakpoints and steps against the ref
 npm run test:rv32i-games        # the game console, the games and the build-it-yourself skeleton
 npm run test:v5-gpu2d           # the gate-level 2D GPU against its clock-by-clock model
 npm run test:v5-island-wasm     # the compiled gate island's WebAssembly build (desktop, bundled clang)
-npm run test:own-isa            # own-ISA assembler and C subset compiler
-npm run test:own-isa-circuit    # the LDS-16 sample programs on the LDS-16 circuit
+npm run test:v5-xform3d         # the gate-level 3D transform against its model
+npm run test:v6-gates           # HDL to gates: generated circuits against the netlist simulator, every cycle
+npm run test:v6-cpu             # SERV and PicoRV32 from Verilog against the instruction-set simulator
+npm run test:v6-samples         # the shipped SERV / PicoRV32 ICs generated again byte for byte
+npm run test:v6-ui              # the Expand to gates window: placement and regeneration
+npm run test:own-isa            # own-ISA assembler, C subset compiler, interrupts and the kernels on the model
+npm run test:own-isa-circuit    # the LDS-16 sample programs on the LDS-16 circuit, in lockstep
+npm run test:own-isa-gui        # desktop build: the own-processor window and the preemptive kernel running (after npm run build)
+npm run test:linux-boot         # RV32 Linux boots to a shell on the OS machine (needs the images in build/linux)
 npm run test:preset-layout      # no two parts or labels of an example circuit overlap
 npm run test:gui-perf           # desktop build: the games keep 30 screen updates and frames a second (after npm run build)
 npm run bench           # simulation speed benchmark
+npm run showcase:shots  # the README pictures and GIFs (after npm run build; needs ffmpeg)
 npm run lint
 ```
 
@@ -327,3 +459,16 @@ Most FPGA board definitions in `src/fpga/boards` come from
 [Logisim-evolution](https://github.com/logisim-evolution/logisim-evolution) (GPL-3.0) and use its board file
 format. Their sources and the boards written for this project are listed in
 [`src/fpga/boards/NOTICE.md`](src/fpga/boards/NOTICE.md).
+
+Third-party parts that come with the program keep their own licences:
+
+| Part | Where | Licence |
+| --- | --- | --- |
+| SERV (Olof Kindgren), the Verilog of the *SERV from Verilog* example | `src/presets/rv32i/hdlSamples` | ISC, [licenses/SERV-LICENSE.txt](licenses/SERV-LICENSE.txt) |
+| PicoRV32 (Claire Xenia Wolf), the Verilog of the *PicoRV32 from Verilog* example | `src/presets/rv32i/hdlSamples` | ISC, [licenses/PICORV32-LICENSE.txt](licenses/PICORV32-LICENSE.txt) |
+| LLVM (clang, ld.lld), bundled with the desktop installer | `build/llvm` (not in the repository) | Apache-2.0 with LLVM exceptions, [licenses/LLVM-LICENSE.TXT](licenses/LLVM-LICENSE.TXT) |
+| FreeRTOS kernel, for the *FreeRTOS* sample | `toolchain/rv32i/freertos` | MIT, [LICENSE.md](toolchain/rv32i/freertos/LICENSE.md) |
+| Zephyr board and SoC files for the LDS machines | `zephyr` | Apache-2.0 (SPDX headers) |
+
+The runtime files in `toolchain/rv32i` that are linked into your programs are under the MIT licence
+([toolchain/rv32i/LICENSE](toolchain/rv32i/LICENSE)), so programs you build are yours to license.
