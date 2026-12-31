@@ -86,9 +86,17 @@ export type Starter =
   /**
    * The student's own result of an earlier lesson: the earlier lesson's packaged IC (found by its ports, the
    * lesson's last `icDefined` check), on a sheet `build` makes. When the library has no such IC, `fallback` gives
-   * reference ICs to add (named "... (reference)"), and the progress notes that the student used them.
+   * reference ICs to add (named "... (reference)"), and the progress notes that the student used them. `also`: more
+   * ICs of earlier lessons, each found (or replaced by its fallback) the same way.
    */
-  | { kind: 'continue'; fromLesson: string; ic: string; build: () => StarterCircuit; fallback: () => CustomSubcircuit[]; ics?: () => CustomSubcircuit[] };
+  | { kind: 'continue'; fromLesson: string; ic: string; build: () => StarterCircuit; fallback: () => CustomSubcircuit[]; ics?: () => CustomSubcircuit[]; also?: ContinueIc[] };
+
+/** An IC of an earlier lesson a `continue` starter brings along */
+export interface ContinueIc {
+  fromLesson: string;
+  ic: string;
+  fallback: () => CustomSubcircuit[];
+}
 
 export interface RoleSpec {
   /** 'A' */

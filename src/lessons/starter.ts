@@ -38,13 +38,26 @@ export function prepareStarter(lesson: Lesson, ws: Pick<LessonWorkspace, 'librar
     }
     case 'continue': {
       const c = s.build();
-      const earlier = getLesson(s.fromLesson);
-      const spec = earlier ? icSpecOf(earlier, s.ic) : undefined;
-      const own = spec ? findIc({ components: c.components, wires: c.wires, library: ws.library }, { ...spec, reference: false }).match : undefined;
+      const ws2 = { components: c.components, wires: c.wires, library: ws.library };
+      const has = (fromLesson: string, ic: string): boolean => {
+        const earlier = getLesson(fromLesson);
+        const spec = earlier ? icSpecOf(earlier, ic) : undefined;
+        return !!spec && !!findIc(ws2, { ...spec, reference: false }).match;
+      };
       const have = new Set(libraryOf(ws).map((d) => d.id));
-      const always = (s.ics?.() ?? []).filter((d) => !have.has(d.id));
-      if (own) return { ...c, addIcs: always, usedFallback: false };
-      return { ...c, addIcs: [...s.fallback().filter((d) => !have.has(d.id)), ...always], usedFallback: true };
+      const add: CustomSubcircuit[] = [];
+      const bring = (defs: CustomSubcircuit[]) => {
+        for (const d of defs) {
+          if (have.has(d.id)) continue;
+          have.add(d.id);
+          add.push(d);
+        }
+      };
+      // the main IC, then the `also` ones: each missing one brings its fallback
+      const missing = [{ fromLesson: s.fromLesson, ic: s.ic, fallback: s.fallback }, ...(s.also ?? [])].filter((x) => !has(x.fromLesson, x.ic));
+      for (const x of missing) bring(x.fallback());
+      bring(s.ics?.() ?? []);
+      return { ...c, addIcs: add, usedFallback: missing.length > 0 };
     }
   }
 }
