@@ -10,12 +10,12 @@
     "title": "The transmitter",
     "summary": "Send the byte on 8 switches as one 8N1 frame at a button press: start bit 0, data bits 0 to 7, stop bit 1, 4 clock cycles each.",
     "timing": {
-      "text": "A frame is 10 bits, each held for **4 clock cycles**. Start with the timing. A 2-bit counter ([part:counter], the baud counter) counts 0 to 3; its carry C is 1 while it holds 3, so **TICK** = C AND BUSY is 1 for one cycle in four. **BUSY** is a J-K flip-flop ([part:flipFlopJK]): J = WR, K = DONE (later). **START** = WR AND Q' of BUSY loads the baud counter with 0 (LD = START, D = a constant 0). For now WR is the **SEND** button.",
+      "text": "A frame is 10 bits, each held for **4 clock cycles**. Start with the timing. A 2-bit [part:counter] (the baud counter) counts 0 to 3; its carry C is 1 while it holds 3, so **TICK** = C AND BUSY is 1 for one cycle in four. **BUSY** is a [part:flipFlopJK]: J = WR, K = DONE (later). **START** = WR AND Q' of BUSY loads the baud counter with 0 (LD = START, D = a constant 0). For now WR is the **SEND** button.",
       "hint1": "Place a counter (2 bits) and a J-K flip-flop: the check looks for them.",
       "hint2": "The counter's CT is BUSY: it counts only while a frame goes out."
     },
     "frame": {
-      "text": "The frame register: a shift register ([part:shiftRegister]) of 10 stages, 1 bit wide, parallel load on. Its OUT is stage 9, so load stage 9 with the start bit (GND), stages 8 ... 1 with data bits 0 ... 7 (a splitter opens **DIN**) and stage 0 with the stop bit (VCC); IN = VCC, SH = TICK, LD = START. A 4-bit **bit counter** with CT = TICK, loaded with 0 by START, counts the bits: at 9 (bits 3 and 0 both 1) the stop bit is on the line, and that TICK is **DONE**, BUSY's K.",
+      "text": "The frame register: a [part:shiftRegister] of 10 stages, 1 bit wide, parallel load on. Its OUT is stage 9, so load stage 9 with the start bit (GND), stages 8 ... 1 with data bits 0 ... 7 (a splitter opens **DIN**) and stage 0 with the stop bit (VCC); IN = VCC, SH = TICK, LD = START. A 4-bit **bit counter** with CT = TICK, loaded with 0 by START, counts the bits: at 9 (bits 3 and 0 both 1) the stop bit is on the line, and that TICK is **DONE**, BUSY's K.",
       "hint1": "Two counters now (baud and bits) and one shift register.",
       "hint2": "Stage 9 is the one that leaves first: the start bit goes there, d0 into stage 8."
     },
@@ -26,7 +26,7 @@
       "hint3": "TX = OUT OR (not BUSY): while idle the register's 0 does not reach the line."
     },
     "onePress": {
-      "text": "A real press holds the button for many clock cycles, and WR would start a new frame each time the last one ends. Make **one WR per press**: a D flip-flop ([part:flipFlopD]) keeps last cycle's button level, WR = button AND its Q'. The check holds SEND for 60 cycles, longer than a frame: one frame must go out, then the line rests.",
+      "text": "A real press holds the button for many clock cycles, and WR would start a new frame each time the last one ends. Make **one WR per press**: a [part:flipFlopD] keeps last cycle's button level, WR = button AND its Q'. The check holds SEND for 60 cycles, longer than a frame: one frame must go out, then the line rests.",
       "learned": "A serial transmitter is a shift register that a counter clocks once per bit time, with a flip-flop that says when a frame is in progress.",
       "hint1": "A second frame after the first means WR stays 1 while SEND is held: WR = SEND AND NOT (SEND one cycle ago).",
       "hint2": "The D flip-flop takes the button on D and the clock on its clock input; its Q' goes into the AND."
@@ -36,15 +36,15 @@
     "title": "The receiver",
     "summary": "Hear a frame on the line, sample each bit in its middle, and keep the byte in a register with an RXAV flag until it is read.",
     "detect": {
-      "text": "The Terminal's TX is the line into your receiver. A NOT gate ([part:not]) gives not RX. **BUSY** is a J-K flip-flop ([part:flipFlopJK]): J = not RX, K = END (later). **START** = not RX AND Q' of BUSY: the first 0 seen while idle. START loads a 2-bit baud counter with **2** (a constant 2): two edges later it holds 3, and **SAMPLE** = C AND BUSY falls in the middle of the start bit, then every 4 cycles in the middle of each bit.",
+      "text": "The Terminal's TX is the line into your receiver. A [part:not] gives not RX. **BUSY** is a [part:flipFlopJK]: J = not RX, K = END (later). **START** = not RX AND Q' of BUSY: the first 0 seen while idle. START loads a 2-bit baud counter with **2** (a constant 2): two edges later it holds 3, and **SAMPLE** = C AND BUSY falls in the middle of the start bit, then every 4 cycles in the middle of each bit.",
       "hint1": "Place the J-K flip-flop and the 2-bit counter: the check looks for them."
     },
     "shift": {
-      "text": "A shift register ([part:shiftRegister]) of 9 stages, 1 bit wide, parallel outputs on: IN = RX, SH = SAMPLE. A 4-bit counter, loaded with 0 by START, CT = SAMPLE, counts the samples: 0 the start bit, 1-8 the data bits, 9 the stop bit. **END** = SAMPLE AND (count = 9), BUSY's K.",
+      "text": "A [part:shiftRegister] of 9 stages, 1 bit wide, parallel outputs on: IN = RX, SH = SAMPLE. A 4-bit counter, loaded with 0 by START, CT = SAMPLE, counts the samples: 0 the start bit, 1-8 the data bits, 9 the stop bit. **END** = SAMPLE AND (count = 9), BUSY's K.",
       "hint1": "Two counters now (baud and samples) and one shift register."
     },
     "byte": {
-      "text": "On the END edge the stop bit has not shifted in yet: stage 0 holds d7 ... stage 7 holds d0. A splitter joins stages 7 ... 0 into an 8-bit bus (bit i from stage 7 - i) into an 8-bit register ([part:register]) with EN = END: its Q is **DOUT**. **RXAV** is a J-K flip-flop with J = END. Press Check: five frames are driven on the line; after each, DOUT must hold the byte and RXAV be on.",
+      "text": "On the END edge the stop bit has not shifted in yet: stage 0 holds d7 ... stage 7 holds d0. A splitter joins stages 7 ... 0 into an 8-bit bus (bit i from stage 7 - i) into an 8-bit [part:register] with EN = END: its Q is **DOUT**. **RXAV** is a J-K flip-flop with J = END. Press Check: five frames are driven on the line; after each, DOUT must hold the byte and RXAV be on.",
       "hint1": "DOUT holds the byte with its bits reversed: bit i of the bus comes from stage 7 - i.",
       "hint2": "DOUT is one bit off (shifted by one): the baud counter must be loaded with 2 so that SAMPLE lands in the middle of each bit, and END must come at count 9.",
       "hint3": "RXAV does not turn on: its J is END, its clock the circuit's clock."
@@ -59,7 +59,7 @@
     "title": "Echo",
     "summary": "Join your receiver and transmitter with one AND gate, so every byte typed comes straight back.",
     "loop": {
-      "text": "The sheet has a receiver and a transmitter like yours, not joined yet. Wire the receiver's **DOUT** register into the transmitter's DIN splitter. Add one AND gate ([part:and]): **ECHO** = RXAV AND READY (the transmitter's not BUSY), and wire ECHO to the receiver's RD and the transmitter's WR: a received byte is sent back on the edge it is read. Press Check: a byte is driven on the line and must come back.",
+      "text": "The sheet has a receiver and a transmitter like yours, not joined yet. Wire the receiver's **DOUT** register into the transmitter's DIN splitter. Add one [part:and]: **ECHO** = RXAV AND READY (the transmitter's not BUSY), and wire ECHO to the receiver's RD and the transmitter's WR: a received byte is sent back on the edge it is read. Press Check: a byte is driven on the line and must come back.",
       "hint1": "Nothing comes back: ECHO must drive the transmitter's WR (BUSY's J and START), and the receiver's DOUT its DIN.",
       "hint2": "The reply may only start after the byte is in: RXAV turns on after the stop bit's sample."
     },
