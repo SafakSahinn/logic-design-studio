@@ -4,6 +4,10 @@
 // the circuit, and its window, the GDB stub and the registers view read it synchronously (see
 // docs/design/os-machine.md for why not the simulation worker).
 //
+// The machines are kept per sheet (setMachineSheet): a part's machine is its sheet's and its component id's, so two
+// sheets holding the same id (an older file, a lesson's sheet, a part cut on one sheet and pasted on another) do not
+// share one machine, program and console. Only the shown sheet's machines run; another sheet's keep their state.
+//
 // A change of the profile or the ROM / RAM sizes builds a new machine (the program is loaded into it again); a change of the
 // timebase applies at once. A machine whose part left the circuit pauses (syncRun); it is dropped beyond CACHE_LIMIT.
 // In the Linux mode the payload (a kernel Image or an ELF) boots in S-mode under the built-in SBI with the part's
@@ -47,7 +51,11 @@ const PENDING_LIMIT = 128 * 1024;
 const NOTIFY_MS = 50;
 
 export interface MachineRuntime {
+  /** The map's key: the sheet and the component id (keyOf) */
   key: string;
+  /** The sheet the machine belongs to, and its part's component id */
+  sheet: string;
+  id: string;
   machine: OsMachine;
   runner: OsRunner;
   /** The console's screen (the window and the body draw it) */
@@ -77,6 +85,20 @@ export interface MachineRuntime {
 const runtimes = new Map<string, MachineRuntime>();
 const listeners = new Set<() => void>();
 let version = 0;
+/** The sheet the canvas shows: the part ids the hooks, windows and the worker name are this sheet's */
+let shownSheet = '';
+const keyOf = (id: string, sheet = shownSheet): string => `${sheet}\n${id}`;
+
+/**
+ * The canvas shows another sheet (CircuitSimulator, at the commit that shows it, before its simulation): the ids the
+ * part's hooks and windows name from now on are that sheet's parts. The bodies draw again at once
+ */
+export function setMachineSheet(sheet: string): void {
+  if (sheet === shownSheet) return;
+  shownSheet = sheet;
+  version++;
+  for (const l of listeners) l();
+}
 let notifyTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** The page's scheduler: a zero delay through a MessageChannel (setTimeout(0) is clamped to 4 ms when nested) */
@@ -173,10 +195,12 @@ setOsSnapshotHandler((taken) => {
 });
 
 // The input levels the worker's circuit gave a part between two snapshots, in order: each edge latches in the
-// machine (the port's pending bits, the PLIC's gateway) as on the page
+// machine (the port's pending bits, the PLIC's gateway) as on the page. They are the shown sheet's: the session shows
+// a snapshot only while the page's lists are the ones the worker runs, and a sheet shown anew is an edit first (a new
+// epoch, the older snapshots dropped)
 setOsEdgesHandler((edges) => {
   for (const id of Object.keys(edges)) {
-    const rt = runtimes.get(id);
+    const rt = runtimes.get(keyOf(id));
     const log = edges[id];
     if (rt) for (let i = 0; i + 2 < log.length; i += 3) applyPins(rt, { value: log[i], driven: log[i + 1] }, log[i + 2]);
   }
@@ -191,9 +215,9 @@ export function pinsTakenOnPage(rt: MachineRuntime, wired: boolean): void {
 // GPIO out of every machine, for a worker run (pinLink.ts)
 setOsPinOutsProvider(() => {
   const outs: OsPinOuts = {};
-  for (const [key, rt] of runtimes) {
-    const o = rt.machine.gpio?.outputs();
-    if (o) outs[key] = [o.value >>> 0, o.enable >>> 0];
+  for (const rt of runtimes.values()) {
+    const o = rt.sheet === shownSheet ? rt.machine.gpio?.outputs() : undefined;
+    if (o) outs[rt.id] = [o.value >>> 0, o.enable >>> 0];
   }
   return outs;
 });
@@ -262,16 +286,17 @@ function newRunner(rt: MachineRuntime, s: OsMachinePartState): OsRunner {
 /** The part's machine, made on first use, brought in line with the part's attributes */
 export function machineRuntime(comp: CircuitComponentInstance): MachineRuntime {
   const s = machineState(comp);
-  let rt = runtimes.get(comp.id);
+  const key = keyOf(comp.id);
+  let rt = runtimes.get(key);
   if (!rt) {
-    const holder = { key: comp.id, screen: termBlank(SCREEN_COLS, SCREEN_ROWS), image: null, programName: null, version: 0, config: configOf(s), pending: [], initrd: null, initrdName: null, dataFile: null, builtIn: null, pinsIn: '', outWired: false, pinsWait: 0 } as unknown as MachineRuntime;
+    const holder = { key, sheet: shownSheet, id: comp.id, screen: termBlank(SCREEN_COLS, SCREEN_ROWS), image: null, programName: null, version: 0, config: configOf(s), pending: [], initrd: null, initrdName: null, dataFile: null, builtIn: null, pinsIn: '', outWired: false, pinsWait: 0 } as unknown as MachineRuntime;
     holder.machine = build(holder, s);
     holder.runner = newRunner(holder, s);
     rt = holder;
-    runtimes.set(comp.id, rt);
+    runtimes.set(key, rt);
     applyPinsOf(rt, comp);
     const before = [...runtimes.values()];
-    trim(runtimes, (k) => k === comp.id, CACHE_LIMIT);
+    trim(runtimes, (k) => k === key, CACHE_LIMIT);
     for (const r of before)
       if (runtimes.get(r.key) !== r) {
         r.runner.dispose();
@@ -285,9 +310,9 @@ export function machineRuntime(comp: CircuitComponentInstance): MachineRuntime {
   return rt;
 }
 
-/** The part's machine when one exists (drawing) */
-export function peekMachine(key: string): MachineRuntime | undefined {
-  return runtimes.get(key);
+/** The machine of the part with this component id on the shown sheet, when one exists (drawing) */
+export function peekMachine(id: string): MachineRuntime | undefined {
+  return runtimes.get(keyOf(id));
 }
 
 function configure(rt: MachineRuntime, comp: CircuitComponentInstance, s: OsMachinePartState = machineState(comp)): void {
@@ -319,11 +344,16 @@ function configure(rt: MachineRuntime, comp: CircuitComponentInstance, s: OsMach
   }
 }
 
-/** Parts no longer in the circuit: their machines pause (they keep their state; Start goes on) */
+/**
+ * Parts no longer in the circuit, and the machines of the sheets not shown: they pause (they keep their state; Start
+ * goes on)
+ */
 export function syncMachines(comps: readonly CircuitComponentInstance[]): void {
-  const here = new Set(comps.map((c) => c.id));
+  const here = new Set<string>();
   for (const c of comps) {
-    const rt = runtimes.get(c.id);
+    const key = keyOf(c.id);
+    here.add(key);
+    const rt = runtimes.get(key);
     if (rt) configure(rt, c);
   }
   for (const [key, rt] of runtimes) if (!here.has(key) && (rt.runner.status === 'running' || rt.runner.status === 'waiting')) rt.runner.pause();
@@ -437,4 +467,5 @@ export function clearScreen(rt: MachineRuntime): void {
 export function resetMachineRuntimeForTests(): void {
   for (const rt of runtimes.values()) rt.runner.dispose();
   runtimes.clear();
+  shownSheet = '';
 }

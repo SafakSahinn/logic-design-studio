@@ -179,6 +179,12 @@ directly. Slices of 15 ms with rests keep the page at its frame rate. The model 
 takes its clock and scheduler from an `OsRunnerHost`, so a dedicated worker per machine is a later option (it would need
 the window, the registers and the GDB bytes over messages).
 
+**One machine per sheet and part** (`src/parts/osMachine/runtime.ts`): the page keeps the machines by the sheet and the
+component id, and the canvas says which sheet it shows (`setMachineSheet`) before its parts draw or simulate. Two sheets
+holding the same id (an older file, a lesson's sheet, a part cut on one sheet and pasted on another) are two machines,
+each with its program, data file and console. The shown sheet's machines run; another sheet's pause at the next
+simulation and keep their state, and GPIO out for a worker run is the shown sheet's.
+
 ## 6. The part
 
 - **Body** (420 x 330): the name, the map and sizes, the status line (running at n MIPS, asleep in WFI, paused, the

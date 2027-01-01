@@ -130,6 +130,13 @@ bağlı ve yalnız devrenin saati çalışırken devrenin bir kopyasını çalı
 çalışmasa da koşmalı. Penceresi, yazmaç görünümü ve eşzamanlı (senkron) GDB hedefi makineyi doğrudan okuyor. Model
 DOM'suz, saati ve zamanlayıcısı bir `OsRunnerHost`'tan geliyor; makine başına ayrı bir işçi sonraki bir seçenek.
 
+**Sayfa ve parça başına bir makine** (`src/parts/osMachine/runtime.ts`): sayfa, makineleri sayfa ve bileşen kimliğiyle
+tutuyor; tuval, parçaları çizilmeden ve benzetilmeden önce hangi sayfayı gösterdiğini bildiriyor (`setMachineSheet`).
+Aynı kimliği taşıyan iki sayfa (eski bir dosya, bir dersin sayfası, bir sayfada kesilip başkasına yapıştırılan bir
+parça) iki ayrı makine: her birinin kendi programı, veri dosyası ve konsolu var. Gösterilen sayfanın makineleri
+çalışıyor; başka bir sayfanınkiler bir sonraki benzetimde duraklayıp durumlarını koruyor, işçi çalışmasına giden GPIO
+çıkışı da gösterilen sayfanınki.
+
 ## 6. Parça
 
 - **Gövde** (420 x 330): ad, harita ve boyutlar, durum satırı (n MIPS'te çalışıyor, WFI'da uyuyor, duraklatıldı, çıkış

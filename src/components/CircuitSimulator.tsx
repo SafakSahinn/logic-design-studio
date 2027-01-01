@@ -193,6 +193,7 @@ import {
 } from '../parts';
 import { generateVerilogTestbench, generateVhdlTestbench } from '../utils/hdlTestbench';
 import { CLOCK_BUTTON_RATES, CLOCK_RATES, SOUND_MAX_HZ, formatHz, roughHz } from '../parts/clock/model';
+import { setMachineSheet } from '../parts/osMachine/runtime';
 import {
   getAllSubcircuits,
   deleteCustomSubcircuit,
@@ -666,6 +667,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     { id: 'sheet_1', name: tc('sheet.main'), components: [], wires: [], annotations: [] },
   ]);
   const [activeSheetId, setActiveSheetId] = useState<string>('sheet_1');
+  // the OS machines are kept per sheet: from the commit that shows a sheet on, the ids its parts name are that sheet's
+  // (before its simulation effects and the worker session's next frame, which see the same lists)
+  useLayoutEffect(() => setMachineSheet(activeSheetId), [activeSheetId]);
   const [editingSheetId, setEditingSheetId] = useState<string | null>(null);
   const [editingSheetName, setEditingSheetName] = useState<string>('');
 

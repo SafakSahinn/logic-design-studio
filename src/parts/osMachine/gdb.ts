@@ -40,8 +40,9 @@ function newStub(id: string, net: LdsGdb, s: Session): GdbStub | null {
       notifyMachines();
     },
     onEnd: (how) => {
-      const r = peekMachine(id)?.runner;
-      if (how === 'detach' && r && r.status === 'paused') r.start();
+      // (the machine the stub debugs, whichever sheet is shown now; its runner as it is now: a new profile makes another)
+      const r = rt.runner;
+      if (how === 'detach' && r.status === 'paused') r.start();
       notifyMachines();
     },
   });

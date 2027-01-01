@@ -19,6 +19,9 @@
 //  10. a machine made (its window opened) or built anew (a new profile) on a circuit that already holds its inputs:
 //      it takes the levels the part shows at once (the switches on GPIO 23:16, the button on IRQ0), on the page and
 //      during a worker run (where no snapshot would bring them again), without asking the canvas to simulate
+//  12. the machines are kept per sheet: the same component id on two sheets (an older file, a lesson's sheet, a cut
+//      and paste between sheets) is two machines, each with its program and console; the shown sheet's machines run,
+//      the others pause and keep their state; GPIO out for a worker run is the shown sheet's
 //  11. the latency of the pins (latency.ts, hand-assembled: no clang needed): with GPIO out wired back to GPIO in, the
 //      circuit sees every edge the program makes, and the circuit's answer reaches input_val within 2 loads, in
 //      normal and fast mode on the page and through the simulation worker; GPIO out not wired: the run does not wait
@@ -40,7 +43,7 @@ import { linuxTree } from '../../src/soc/osMachine/linuxBoot';
 import { buildProfileV, profileVDts, profileVDtb, fdtRead, fdtFind, fdtCells, fdtStrings } from '../../src/soc/profileV';
 import { CIRCUIT_PRESETS, createComponentInstance, simulateCircuit, updatePinPositions } from '../../src/utils/circuitEngine';
 import type { CircuitComponentInstance, CircuitPin, CircuitWire } from '../../src/types/circuit';
-import { loadElf, machineRuntime, resetMachineRuntimeForTests, syncMachines, type MachineRuntime } from '../../src/parts/osMachine/runtime';
+import { loadElf, machineRuntime, peekMachine, resetMachineRuntimeForTests, setMachineSheet, syncMachines, type MachineRuntime } from '../../src/parts/osMachine/runtime';
 import { withMachineState } from '../../src/parts/osMachine/model';
 import { upgradeLegacyCircuit } from '../../src/utils/legacyMemory';
 import { projectReviver } from '../../src/utils/projectCodec';
@@ -750,7 +753,40 @@ async function newMachineInWorkerRun(): Promise<void> {
   }
 }
 
+// ---------------------------------------------------------------- 12. the machines are kept per sheet
+
+function machinesPerSheet(): void {
+  const circuit = presetCircuit('');
+  if (!circuit) return;
+  resetMachineRuntimeForTests();
+  try {
+    const os = circuit.comps.find((c) => c.id === 'osg_os')!;
+    setMachineSheet('sheet_a');
+    const a = machineRuntime(os);
+    const loaded = loadElf(a, new Uint8Array(Buffer.from(OS_GPIO_ELF, 'base64')), 'a.elf');
+    a.runner.start();
+    a.pending.push(...Array.from('on sheet A', (ch) => ch.charCodeAt(0)));
+    check('per sheet: the machine on sheet A loads a program and runs', loaded.ok && a.programName === 'a.elf' && a.runner.status !== 'paused', `${loaded.message} ${a.runner.status}`);
+    // the same id on sheet B
+    setMachineSheet('sheet_b');
+    check('per sheet: sheet B shown, the id has no machine yet', peekMachine(os.id) === undefined);
+    const b = machineRuntime(os);
+    check('per sheet: sheet B\'s part gets a machine of its own: no program, its own console', b !== a && b.machine !== a.machine && b.programName === null && b.image === null && b.pending.length === 0 && b.sheet === 'sheet_b' && b.id === os.id, `${b.programName} ${b.pending.length}`);
+    syncMachines(circuit.comps);
+    check('per sheet: a run on sheet B pauses sheet A\'s machine, which keeps its program', a.runner.status === 'paused' && a.programName === 'a.elf', a.runner.status);
+    const outs = osPinOutsNow();
+    check('per sheet: GPIO out for a worker run names the shown sheet\'s part once', JSON.stringify(Object.keys(outs)) === JSON.stringify([os.id]), JSON.stringify(outs));
+    // back on sheet A
+    setMachineSheet('sheet_a');
+    check('per sheet: back on sheet A, its part finds its machine with its program and console', peekMachine(os.id) === a && machineRuntime(os) === a && a.programName === 'a.elf' && a.pending.length > 0);
+    check('per sheet: and sheet B\'s machine stays apart', peekMachine(os.id) !== b && b.programName === null);
+  } finally {
+    resetMachineRuntimeForTests();
+  }
+}
+
 newMachineOnPage();
+machinesPerSheet();
 await newMachineInWorkerRun();
 await gpioLatency(check);
 
