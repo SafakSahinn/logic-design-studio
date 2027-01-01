@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SafakSahinn/logic-design-studio/releases"><img src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-6.3.0-2563EB" alt="Sürüm 6.3.0"></a>
+  <a href="https://github.com/SafakSahinn/logic-design-studio/releases"><img src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-6.4.0-2563EB" alt="Sürüm 6.4.0"></a>
   <a href="#lisans"><img src="https://img.shields.io/badge/lisans-GPL--3.0--or--later-1E40AF" alt="Lisans: GPL-3.0-or-later"></a>
   <a href="#gereksinimler"><img src="https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Web-60A5FA" alt="Platform: Windows x64 ve Web"></a>
   <a href="https://safaksahinn.github.io/logic-design-web/"><img src="https://img.shields.io/badge/web-yay%C4%B1nda-2563EB" alt="Web sürümü yayında"></a>
@@ -408,7 +408,7 @@ Programın yapmadıkları ya da yavaş yaptıkları. Hızlar tek bir bilgisayard
 ### Masaüstü (Windows)
 
 [Releases](https://github.com/SafakSahinn/logic-design-studio/releases) sayfasından
-`Logic.Design.Studio-Kurulum-6.3.0.exe` dosyasını indirip kurulumu çalıştır.
+`Logic.Design.Studio-Kurulum-6.4.0.exe` dosyasını indirip kurulumu çalıştır.
 Kurulum dosyası C / C++ program penceresi için kırpılmış bir LLVM araç zinciri de (clang + ld.lld, yaklaşık 192 MB) getirir; ayrıca derleyici kurmak gerekmez. Önceki sürümler taşınabilir bir `.exe` ile geliyordu; 2.0.0 ile birlikte yalnız kurulum dosyası var.
 
 ### Web sürümü
