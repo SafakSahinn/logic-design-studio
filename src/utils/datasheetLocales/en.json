@@ -84,7 +84,6 @@
     "name": "4-Bit Arithmetic Logic Unit (ALU)",
     "category": "Arithmetic / ALU",
     "description": "The legendary chip at the heart of early processors. With the S0..S3 select inputs and the M pin (mode: 0 = arithmetic, 1 = logic) it performs 16 arithmetic operations (addition, subtraction, negation and more) and 16 logic operations (AND, OR, XOR, NOT and more).",
-    "simulatorNote": "A 4-bit parametric ALU is placed on the canvas: 8 operations (0 ADD, 1 SUB, 2 AND, 3 OR, 4 XOR, 5 NOR, 6 SLT, 7 pass B), the operation code enters on a single 3-bit pin, and it has Z N C V flags. It has no M, P, G or A=B pins and does not model the 32 functions of the 74HC181.",
     "pins": {
       "1": "B Data Bit 0",
       "2": "A Data Bit 0",
@@ -169,7 +168,7 @@
     ],
     "features": [
       "All 32 functions: 16 arithmetic and 16 logic operations",
-      "Look-ahead carry outputs (P and G pins for a 74HC182)",
+      "Look-ahead carry outputs (P' and G' pins for a 74HC182)",
       "A=B open-collector comparison output",
       "Cornerstone of the classic PDP-11 and early minicomputer architectures"
     ],
@@ -208,7 +207,7 @@
     ],
     "truthTableRows": [
       [
-        "A3 > B3 or MSB first",
+        "First differing bit from the MSB: A > B",
         "X",
         "X",
         "X",
@@ -217,7 +216,7 @@
         "0"
       ],
       [
-        "A3 < B3 or MSB first",
+        "First differing bit from the MSB: A < B",
         "X",
         "X",
         "X",
@@ -1099,7 +1098,7 @@
     ],
     "features": [
       "Easy expansion with 3 independent enable pins",
-      "High-speed Schottky CMOS architecture (~9ns delay)",
+      "High-speed silicon-gate CMOS (typical delay about 12 ns at 5 V)",
       "Data distribution as a 1-to-8 demultiplexer"
     ],
     "applicationNotes": "When the enables are met (E3=1, E1'=0, E2'=0), the Y pin of the A0..A2 address goes to 0; the other 7 pins stay at 1."
@@ -1113,7 +1112,7 @@
       "1": "BCD Data Input Bit 1",
       "2": "BCD Data Input Bit 2",
       "3": "Lamp Test Input (Active Low)",
-      "4": "Blanking Input / Ripple Blanking Output",
+      "4": "Blanking Input / Ripple Blanking Output (Active Low)",
       "5": "Ripple Blanking Input (Active Low)",
       "6": "BCD Data Input Bit 3 (MSB)",
       "7": "BCD Data Input Bit 0 (LSB)",

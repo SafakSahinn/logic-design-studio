@@ -84,7 +84,6 @@
     "name": "4-Bit Aritmetik Mantık Birimi (ALU)",
     "category": "Aritmetik / ALU",
     "description": "Bilgisayar işlemcilerinin kalbini oluşturan efsanevi entegre. S0..S3 seçici girişleri ve M (Mod: 0=Aritmetik, 1=Mantıksal) piniyle 16 farklı aritmetik (Toplama, Çıkarma, Negasyon vb.) ve 16 farklı mantıksal (AND, OR, XOR, NOT vb.) işlem gerçekleştirir.",
-    "simulatorNote": "Tuvale 4 bitlik parametrik ALU eklenir: 8 işlem (0 ADD, 1 SUB, 2 AND, 3 OR, 4 XOR, 5 NOR, 6 SLT, 7 B'yi geçir), işlem kodu 3 bitlik tek bacaktan girer, Z N C V bayrakları vardır. M, P, G ve A=B bacakları yoktur, 74HC181'in 32 fonksiyonunu modellemez.",
     "pins": {
       "1": "B Verisi Bit 0",
       "2": "A Verisi Bit 0",
@@ -169,7 +168,7 @@
     ],
     "features": [
       "Tam 32 fonksiyon: 16 aritmetik ve 16 mantıksal işlem",
-      "Look-Ahead Carry çıkışları (P ve G pinleri ile 74HC182 bağlantısı)",
+      "Look-Ahead Carry çıkışları (P' ve G' pinleri ile 74HC182 bağlantısı)",
       "A=B açık kollektör karşılaştırma çıkışı",
       "Klasik PDP-11 ve erken dönem minibilgisayar mimarilerinin temel taşı"
     ],
@@ -208,7 +207,7 @@
     ],
     "truthTableRows": [
       [
-        "A3 > B3 veya MSB öncelikli",
+        "MSB'den itibaren ilk farklı bit: A > B",
         "X",
         "X",
         "X",
@@ -217,7 +216,7 @@
         "0"
       ],
       [
-        "A3 < B3 veya MSB öncelikli",
+        "MSB'den itibaren ilk farklı bit: A < B",
         "X",
         "X",
         "X",
@@ -1099,7 +1098,7 @@
     ],
     "features": [
       "3 adet bağımsız yetkilendirme (Enable) pini ile kolay genişletme",
-      "Yüksek hızlı Schottky CMOS mimarisi (~9ns gecikme)",
+      "Yüksek hızlı silikon kapılı CMOS yapı (5 V'ta tipik gecikme yaklaşık 12 ns)",
       "1-to-8 Demultiplexer olarak veri dağıtımı"
     ],
     "applicationNotes": "Giriş yetkileri E3=1, E1'=0, E2'=0 sağlandığında A0..A2 adresine karşılık gelen Y pini 0 olur; diğer 7 pin 1 seviyesinde kalır."
@@ -1113,7 +1112,7 @@
       "1": "BCD Veri Girişi Bit 1",
       "2": "BCD Veri Girişi Bit 2",
       "3": "Lamba Test Girişi (Aktif 0)",
-      "4": "Karartma / Sıfır Bastırma Çıkışı",
+      "4": "Karartma Girişi / Sıfır Bastırma Çıkışı (Aktif 0)",
       "5": "Sıfır Bastırma Girişi (Aktif 0)",
       "6": "BCD Veri Girişi Bit 3 (MSB)",
       "7": "BCD Veri Girişi Bit 0 (LSB)",

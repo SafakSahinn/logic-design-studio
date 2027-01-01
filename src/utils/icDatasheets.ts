@@ -3,7 +3,7 @@
 // in datasheetLocales/{tr,en}.json (Aşama 7f-1b) and is read in the current UI language by localizedDatasheet().
 import { currentLanguage, type Language } from '../i18n';
 import type { CircuitComponentInstance, ComponentType } from '../types/circuit';
-import { configureArith, configureRam } from './circuitEngine';
+import { configureRam } from './circuitEngine';
 import en from './datasheetLocales/en.json';
 import tr from './datasheetLocales/tr.json';
 
@@ -114,8 +114,7 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
     code: '74HC181',
     packageType: '24-Pin DIP',
     pinCount: 24,
-    simulatorCompType: 'alu',
-    simulatorSetup: (c) => configureArith(c, { width: 4 }),
+    simulatorCompType: 'ttl74181',
     pins: [
       { pin: 1, label: 'B0', type: 'in' },
       { pin: 2, label: 'A0', type: 'in' },
@@ -131,9 +130,9 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
       { pin: 12, label: 'GND', type: 'pwr' },
       { pin: 13, label: 'F3', type: 'out' },
       { pin: 14, label: 'A=B', type: 'out' },
-      { pin: 15, label: 'P', type: 'out' },
+      { pin: 15, label: 'P\'', type: 'out' },
       { pin: 16, label: 'Cn+4', type: 'out' },
-      { pin: 17, label: 'G', type: 'out' },
+      { pin: 17, label: 'G\'', type: 'out' },
       { pin: 18, label: 'B3', type: 'in' },
       { pin: 19, label: 'A3', type: 'in' },
       { pin: 20, label: 'B2', type: 'in' },
@@ -451,7 +450,7 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
       { pin: 1, label: 'B', type: 'in' },
       { pin: 2, label: 'C', type: 'in' },
       { pin: 3, label: 'LT\'', type: 'ctrl' },
-      { pin: 4, label: 'BI/RBO\'', type: 'ctrl' },
+      { pin: 4, label: 'BI\'/RBO\'', type: 'ctrl' },
       { pin: 5, label: 'RBI\'', type: 'ctrl' },
       { pin: 6, label: 'D', type: 'in' },
       { pin: 7, label: 'A', type: 'in' },
