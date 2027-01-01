@@ -221,19 +221,29 @@ static FILE handles[8];
 static FILE sink = { 0, 0, 0, 3 };
 
 /*
- * Save games (*.dsg) live in RAM while the machine runs: Doom writes a save to temp.dsg, then removes the slot's file
- * and renames temp.dsg to it (G_DoSaveGame); the menu reads the slots' descriptions and a load reads one whole. They
- * last until the machine is reset (nothing in the circuit or on the host keeps them). The allocator never frees, so
- * a removed file keeps its buffer for the next file: the saves take at most a few buffers of a save's size. Other
+ * Save games (*.dsg) are worked on in RAM: Doom writes a save to temp.dsg, then removes the slot's file and renames
+ * temp.dsg to it (G_DoSaveGame); the menu reads the slots' descriptions and a load reads one whole. The RAM files are
+ * named by their base name (Doom's names carry its save folder, "./.savegame/"). The allocator never frees, so a
+ * removed file keeps its buffer for the next file: the saves take at most a few buffers of a save's size. Other
  * files written (the config) still go nowhere: read back, the config parser would wait for a scanf that never comes.
+ *
+ * The machine's save store (0x1000_4000, docs/design/os-machine-sound.md §5) makes them outlive the machine: before
+ * the first file operation the *.dsg files it holds are read into RAM files, and each change goes through to it (a
+ * write when the file is closed, a remove, a rename as a write and a remove). Without the store they last until the
+ * machine is reset, as before.
  */
 #define RAM_FILES 16
 static struct ram_file { char name[96]; uint8_t *buf; long size, cap; } ram_files[RAM_FILES];
+static const char *base_name(const char *name) {
+  const char *b = strrchr(name, '/');
+  return b ? b + 1 : name;
+}
 static int is_save(const char *name) {
   size_t n = strlen(name);
   return n > 4 && !strcasecmp(name + n - 4, ".dsg") && n < sizeof ram_files[0].name;
 }
 static int ram_find(const char *name) {
+  name = base_name(name);
   for (int i = 0; i < RAM_FILES; i++)
     if (ram_files[i].name[0] && !strcmp(ram_files[i].name, name)) return i;
   return -1;
@@ -245,6 +255,66 @@ static int ram_free(void) {
     if (!ram_files[i].name[0] && (best < 0 || ram_files[i].cap > ram_files[best].cap)) best = i;
   return best;
 }
+/* A RAM file's buffer of at least `size` bytes (grown as fwrite grows it); 0 when the heap is full */
+static int ram_reserve(struct ram_file *r, long size) {
+  if (size <= r->cap) return 1;
+  long cap = r->cap ? r->cap : 64 * 1024;
+  while (cap < size) cap *= 2;
+  uint8_t *b = realloc(r->buf, (size_t)cap);
+  if (!b) return 0;
+  r->buf = b;
+  r->cap = cap;
+  return 1;
+}
+
+/* ---- the save store: a request block, REQ, GO, RESULT */
+#define STORE_ID (*(volatile uint32_t *)0x10004000)
+#define STORE_REQ (*(volatile uint32_t *)0x10004004)
+#define STORE_GO (*(volatile uint32_t *)0x10004008)
+#define STORE_RESULT (*(volatile uint32_t *)0x1000400c)
+enum { STORE_LIST, STORE_READ, STORE_WRITE, STORE_REMOVE };
+static struct { uint32_t op, buffer, length, out; char name[64]; } store_block;
+static int store_state; /* 0: not looked at, 1: there, -1: no store */
+static uint32_t store_run(uint32_t op, const char *name, const void *buffer, uint32_t length) {
+  store_block.op = op;
+  store_block.buffer = (uint32_t)(uintptr_t)buffer;
+  store_block.length = length;
+  store_block.out = 0;
+  memset(store_block.name, 0, sizeof store_block.name);
+  if (name) strncpy(store_block.name, base_name(name), sizeof store_block.name - 1);
+  STORE_REQ = (uint32_t)(uintptr_t)&store_block;
+  STORE_GO = 1;
+  return STORE_RESULT;
+}
+/* Once, before the first file operation: the store's *.dsg files into RAM files */
+static void store_load(void) {
+  if (store_state) return;
+  store_state = STORE_ID == 0x4c445353u ? 1 : -1;
+  if (store_state < 0) return;
+  static uint8_t list[32 * 68];
+  if (store_run(STORE_LIST, 0, list, sizeof list) != 0) return;
+  for (uint32_t off = 0; off < store_block.out; off += 68) {
+    const char *name = (const char *)list + off;
+    uint32_t size = list[off + 64] | list[off + 65] << 8 | list[off + 66] << 16 | (uint32_t)list[off + 67] << 24;
+    int i;
+    if (!is_save(name) || ram_find(name) >= 0 || (i = ram_free()) < 0) continue;
+    struct ram_file *r = &ram_files[i];
+    if (!ram_reserve(r, (long)size) || store_run(STORE_READ, name, r->buf, (uint32_t)r->cap) != 0) continue;
+    strcpy(r->name, name);
+    r->size = (long)size;
+    printf("LDS save file %s: %ld bytes from the save store\n", r->name, r->size);
+  }
+}
+static void store_write(const struct ram_file *r) {
+  if (store_state > 0) {
+    uint32_t e = store_run(STORE_WRITE, r->name, r->buf, (uint32_t)r->size);
+    if (e) printf("LDS save store: %s not kept (error %u)\n", r->name, (unsigned)e);
+  }
+}
+static void store_remove(const char *name) {
+  if (store_state > 0) store_run(STORE_REMOVE, name, 0, 0);
+}
+
 static FILE *handle(FILE init) {
   for (int i = 0; i < 8; i++)
     if (!handles[i].kind) { handles[i] = init; return &handles[i]; }
@@ -258,6 +328,7 @@ FILE *fopen(const char *name, const char *mode) {
   if (mode[0] == 'r' && WAD_HEADER[0] == 0x4c445357u && !strcasecmp(base, "freedoom1.wad"))
     return handle((FILE){ WAD_DATA, (long)WAD_HEADER[1], 0, 1, 0, 0 });
   if (is_save(name)) {
+    store_load();
     int i = ram_find(name);
     if (mode[0] == 'r') {
       if (i < 0) { errno = ENOENT; return NULL; }
@@ -265,7 +336,7 @@ FILE *fopen(const char *name, const char *mode) {
     }
     if (mode[0] == 'w') {
       if (i < 0 && (i = ram_free()) < 0) { errno = ENOSPC; return NULL; }
-      strcpy(ram_files[i].name, name);
+      strcpy(ram_files[i].name, base_name(name));
       ram_files[i].size = 0;
       return handle((FILE){ 0, 0, 0, 4, i, 1 });
     }
@@ -275,7 +346,10 @@ FILE *fopen(const char *name, const char *mode) {
   return NULL;
 }
 int fclose(FILE *f) {
-  if (f->kind == 4 && f->wrote) printf("LDS save file %s: %ld bytes written\n", ram_files[f->slot].name, ram_files[f->slot].size);
+  if (f->kind == 4 && f->wrote) {
+    printf("LDS save file %s: %ld bytes written\n", ram_files[f->slot].name, ram_files[f->slot].size);
+    store_write(&ram_files[f->slot]);
+  }
   else if (f->kind == 4 && f->pos >= ram_files[f->slot].size) printf("LDS save file %s: %ld bytes read\n", ram_files[f->slot].name, f->pos);
   if (f->kind == 1 || f->kind == 4) f->kind = 0;
   return 0;
@@ -294,14 +368,7 @@ size_t fwrite(const void *p, size_t s, size_t n, FILE *f) {
   if (f->kind == 4 && f->wrote) {
     struct ram_file *r = &ram_files[f->slot];
     long end = f->pos + (long)(s * n);
-    if (end > r->cap) {
-      long cap = r->cap ? r->cap : 64 * 1024;
-      while (cap < end) cap *= 2;
-      uint8_t *b = realloc(r->buf, (size_t)cap);
-      if (!b) { errno = ENOSPC; return 0; }
-      r->buf = b;
-      r->cap = cap;
-    }
+    if (!ram_reserve(r, end)) { errno = ENOSPC; return 0; }
     if (f->pos > r->size) memset(r->buf + r->size, 0, (size_t)(f->pos - r->size));
     memcpy(r->buf + f->pos, p, s * n);
     f->pos = end;
@@ -339,18 +406,23 @@ int fputs(const char *s, FILE *f) { while (*s) fputc(*s++, f); return 0; }
 int putchar(int c) { uart_put((char)c); return c; }
 int puts(const char *s) { while (*s) uart_put(*s++); uart_put('\n'); return 0; }
 int remove(const char *n) {
+  if (is_save(n)) store_load();
   int i = is_save(n) ? ram_find(n) : -1;
   if (i < 0) { errno = ENOENT; return -1; }
+  store_remove(ram_files[i].name);
   ram_files[i].name[0] = 0; /* (its buffer stays for the next file) */
   ram_files[i].size = 0;
   return 0;
 }
 int rename(const char *a, const char *b) {
+  if (is_save(a)) store_load();
   int i = is_save(a) && is_save(b) ? ram_find(a) : -1;
   if (i < 0) { errno = ENOENT; return -1; }
   int j = ram_find(b);
   if (j >= 0 && j != i) remove(b);
-  strcpy(ram_files[i].name, b);
+  store_remove(ram_files[i].name);
+  strcpy(ram_files[i].name, base_name(b));
+  store_write(&ram_files[i]);
   return 0;
 }
 void setbuf(FILE *f, char *b) { (void)f; (void)b; }

@@ -3,7 +3,9 @@
 // "LDS snap N" lines name become PNGs. The RTC follows the instructions (INSTRUCTIONS_PER_MS), so a run is the same
 // on every host. Mode "keys": the game without -timedemo; keys typed on the title screen must open and walk the menu.
 // Mode "saves": a new game, saved to the first slot (F2, a name, Enter), walked on, then loaded back (F3): the save
-// file is written in RAM (libc.c) and read back whole, and the loaded view is the saved one, not the walked one.
+// file is written in RAM (libc.c) and read back whole, and the loaded view is the saved one, not the walked one. Then
+// the machine is reset: the save store (0x1000_4000) kept the slot's file, the port reads it back at start, and F3 on
+// the title screen loads the saved view again.
 // In every mode the host takes the sound output's frames at the RTC's clock, as the page's audio output would (an
 // underrun when the port is late). Mode "sound": the title screen is silent, the menu's keys make sounds, and a shot
 // fired in a new game is the pistol's lump (DSPISTOL) mixed at the game's volume, frame for frame.
@@ -26,7 +28,6 @@ const outDir = process.argv[5] ?? '.';
 const [, , , elfPath, wadPath] = process.argv;
 const image = programFromElf(readElf(new Uint8Array(readFileSync(elfPath)), { machine: EM_RISCV, littleEndian: true }));
 const m = new OsMachine({ profile: PROFILE_V, ramBytes: 64 * 1024 * 1024, timebaseHz: 0 });
-const ram = (m as unknown as { ram: { u8: Uint8Array; base: number } }).ram;
 const display = m.display;
 if (!display) throw new Error('profile V has no display');
 const rtc = (m.devices as readonly unknown[]).find((d): d is GoldfishRtc => d instanceof GoldfishRtc);
@@ -68,15 +69,13 @@ m.onOutput = (b) => {
 };
 const r = m.load(image);
 if (!r.ok) throw new Error(`load failed at 0x${r.address.toString(16)} (${r.reason})`);
+// the WAD as the machine's data file (machine.ts: at 0x8200_0000, its header at 0x81ff_fff0), put back at every reset
 const wad = readFileSync(wadPath);
-const hdr = 0x81fffff0 - ram.base;
-new DataView(ram.u8.buffer).setUint32(hdr, 0x4c445357, true);
-new DataView(ram.u8.buffer).setUint32(hdr + 4, wad.length, true);
-ram.u8.set(wad, 0x82000000 - ram.base);
+if (!m.setDataFile({ bytes: new Uint8Array(wad.buffer, wad.byteOffset, wad.length), name: 'freedoom1.wad' })) throw new Error('the WAD does not fit the RAM');
 
 // the keys test: the title screen, then Escape (the menu opens), Down (the skull moves to the next item), Enter
 // (Options, the item Down moved to). Times are the RTC's milliseconds; each shot is compared with the one before.
-type Step = { at: number; key?: number; down?: boolean; shot?: string };
+type Step = { at: number; key?: number; down?: boolean; shot?: string; reset?: true };
 /** A key pressed at `at` ms and let go `hold` ms later */
 const press = (at: number, key: number, hold = 80): Step[] => [{ at, key, down: true }, { at: at + hold, key, down: false }];
 const ENTER = 0x28, ESC = 0x29, UP = 0x52, F2 = 0x3b, F3 = 0x3c;
@@ -93,6 +92,11 @@ const SAVE_SCRIPT: Step[] = [
   ...press(9200, F3), ...press(9600, ENTER),
   // (after the screen wipe the load starts with)
   { at: 12500, shot: 'loaded' },
+  // a machine reset: the RTC and the times below start from 0 again
+  { at: 12600, reset: true },
+  { at: 2400, shot: 'title-again' },
+  ...press(2600, F3), ...press(3000, ENTER),
+  { at: 6500, shot: 'reloaded' },
 ];
 // the sound test: the title screen (no effects: silence), the menu opened and walked (its sounds), a new game, then
 // Ctrl (fire) once; the windows are the RTC's milliseconds the checks below read the frames of
@@ -174,6 +178,16 @@ for (;;) {
   if (keysMode) {
     while (step < KEY_SCRIPT.length && simMs() >= KEY_SCRIPT[step].at) {
       const s = KEY_SCRIPT[step++];
+      if (s.reset) {
+        m.reset();
+        if (m.core.runState !== 'running') m.core.toggleRun();
+        // (the sound starts over with the port)
+        audioStart = -1;
+        audioLen = 0;
+        firstFrame = -1;
+        console.log('[host] machine reset');
+        break;
+      }
       if (s.key !== undefined) {
         if (!m.keyEvent(s.key, s.down!)) throw new Error('the keyboard FIFO is full');
       } else if (s.shot) {
@@ -249,16 +263,23 @@ if (soundMode) {
   const differ = (a: string, b: string) => { const x = shots.get(a)!, y = shots.get(b)!; let d = 0; for (let i = 0; i < 320 * 168; i++) if (x[i * 4] !== y[i * 4] || x[i * 4 + 1] !== y[i * 4 + 1] || x[i * 4 + 2] !== y[i * 4 + 2]) d++; return d; };
   const written = lines.map((l) => /^LDS save file (\S+): (\d+) bytes written/.exec(l)).filter(Boolean) as RegExpExecArray[];
   const read = lines.map((l) => /^LDS save file (\S+): (\d+) bytes read/.exec(l)).filter(Boolean) as RegExpExecArray[];
+  const fromStore = lines.map((l) => /^LDS save file (\S+): (\d+) bytes from the save store/.exec(l)).filter(Boolean) as RegExpExecArray[];
+  const stored = [...m.saves!.files].map(([k, v]) => `${k} ${v.length}`);
+  const reloaded = differ('saved', 'reloaded');
   const size = written.length ? Number(written[written.length - 1][2]) : 0;
   const walked = differ('saved', 'walked'), loaded = differ('saved', 'loaded');
   console.log(`[host] save files: ${written.map((w) => `${w[1]} ${w[2]} written`).join(', ')}; ${read.map((r) => `${r[1]} ${r[2]} read`).join(', ')}`);
-  console.log(`[host] pixels of the view unlike the saved one: walked ${walked}, loaded ${loaded}`);
+  console.log(`[host] pixels of the view unlike the saved one: walked ${walked}, loaded ${loaded}, loaded after the reset ${reloaded}`);
+  console.log(`[host] the save store holds: ${stored.join(', ') || 'nothing'}; read back after the reset: ${fromStore.map((r) => `${r[1]} ${r[2]}`).join(', ') || 'nothing'}`);
   const checks: [string, boolean][] = [
     ['the new game starts (the view is no longer the title screen)', !same('title', 'game')],
     ['F2 and Enter write the save (temp.dsg, renamed to the slot\'s file)', written.length === 1 && /temp\.dsg$/.test(written[0][1]) && size > 1000],
     ['walking changes the view', walked > 2000],
     ['F3 and Enter read the slot\'s file back whole', read.some((r) => /doomsav0\.dsg$/.test(r[1]) && Number(r[2]) === size)],
     ['the loaded view is the saved one, not the walked one', loaded * 4 < walked],
+    ['the save store keeps the slot\'s file (and not temp.dsg)', stored.length === 1 && stored[0] === `doomsav0.dsg ${size}`],
+    ['after a reset the port reads it back from the store', fromStore.length === 1 && fromStore[0][1] === 'doomsav0.dsg' && Number(fromStore[0][2]) === size],
+    ['F3 on the title screen after the reset loads the saved view', !same('title-again', 'reloaded') && reloaded * 4 < walked],
   ];
   for (const [what, ok] of checks) console.log(`[host] ${ok ? 'ok  ' : 'FAIL'} ${what}`);
   process.exitCode = checks.every(([, ok]) => ok) ? 0 : 1;

@@ -33,6 +33,10 @@
 // Sound (profile V's sound output, sound.ts): while a machine of the shown sheet runs and its program has the output
 // on, a timer pumps its frames out at the page's audio clock every SOUND_PUMP_MS (between the slices); the window's
 // Mute and the app's sound switch drop them instead. The timer runs only while some machine runs or still has a pump.
+//
+// Saves (profile V's save store, saves.ts): a machine's store holds its program's saves (the built-in Doom's, or the
+// loaded ELF's by its file name), shared by every machine of that program and kept by the desktop app or IndexedDB.
+// Doom starts once they are loaded.
 import { EM_RISCV, ElfError, SOC_NAMESPACE, programFromElf, readElf, type ProgramImage } from '../../soc';
 import { DATA_FILE_ADDRESS, OsMachine, OsRunner, PROFILE_T, PROFILE_V, isInitramfs, type OsDataFile, type OsRunnerHost } from '../../soc/osMachine';
 import i18n from '../../i18n';
@@ -46,6 +50,7 @@ import { hex, t } from './text';
 import { osPinsChanged, osPinsLinked, osPinsSeq, setOsEdgesHandler, setOsPinOutsProvider, setOsSnapshotHandler, type OsPinOuts } from './pinLink';
 import { applyPins, applyPinsOf } from './inputs';
 import { pumpSound, soundPlan, type SoundPump, type SoundState } from './sound';
+import { persistChange, programSaves, resetSavesForTests, storeNameOf, subscribeSaves, type ProgramSaves } from './saves';
 
 export { setAppSoundMuted } from './sound';
 
@@ -95,6 +100,8 @@ export interface MachineRuntime {
   sound: SoundPump | null;
   /** What the sound does now (the window shows it) */
   soundState: SoundState;
+  /** The saves of the loaded program (the machine's save store holds them), null for none */
+  saves: ProgramSaves | null;
 }
 
 const runtimes = new Map<string, MachineRuntime>();
@@ -280,6 +287,9 @@ async function fetchDoom(rt: MachineRuntime, autorun: boolean): Promise<void> {
     }
     const l = loadElf(rt, elf.bytes, 'doom.elf');
     if (!l.ok) return builtInState(rt, 'error', l.message);
+    // (Doom reads its saves at start: they are in the store first)
+    await rt.saves?.loaded;
+    if (runtimes.get(rt.key) !== rt) return;
     builtInState(rt, 'ready');
     if (autorun) rt.runner.start();
   } catch (e) {
@@ -336,6 +346,24 @@ function dropSound(rt: MachineRuntime): void {
   rt.soundState = 'off';
 }
 
+// ---- saves
+
+/** The machine's save store takes the loaded program's saves (a program with no store name: a map of its own) */
+function attachSaves(rt: MachineRuntime): void {
+  const device = rt.machine.saves;
+  if (!device) return;
+  const store = rt.image ? storeNameOf(rt.programName, rt.builtIn !== null && rt.programName === 'doom.elf') : null;
+  const p = store ? programSaves(store) : null;
+  rt.saves = p;
+  device.attach(p ? p.files : new Map(), p ? (name, bytes) => persistChange(p, name, bytes) : null);
+}
+
+// (a program's saves changed: the windows show their lists again)
+subscribeSaves(() => {
+  for (const rt of runtimes.values()) if (rt.saves) rt.version++;
+  notifyMachines();
+});
+
 /** The window's Mute */
 export function setMachineMuted(rt: MachineRuntime, muted: boolean): void {
   rt.soundMuted = muted;
@@ -349,7 +377,7 @@ export function machineRuntime(comp: CircuitComponentInstance): MachineRuntime {
   const key = keyOf(comp.id);
   let rt = runtimes.get(key);
   if (!rt) {
-    const holder = { key, sheet: shownSheet, id: comp.id, screen: termBlank(SCREEN_COLS, SCREEN_ROWS), image: null, programName: null, version: 0, config: configOf(s), pending: [], initrd: null, initrdName: null, dataFile: null, builtIn: null, pinsIn: '', outWired: false, pinsWait: 0, soundMuted: false, sound: null, soundState: 'off' } as unknown as MachineRuntime;
+    const holder = { key, sheet: shownSheet, id: comp.id, screen: termBlank(SCREEN_COLS, SCREEN_ROWS), image: null, programName: null, version: 0, config: configOf(s), pending: [], initrd: null, initrdName: null, dataFile: null, builtIn: null, pinsIn: '', outWired: false, pinsWait: 0, soundMuted: false, sound: null, soundState: 'off', saves: null } as unknown as MachineRuntime;
     holder.machine = build(holder, s);
     holder.runner = newRunner(holder, s);
     rt = holder;
@@ -392,6 +420,7 @@ function configure(rt: MachineRuntime, comp: CircuitComponentInstance, s: OsMach
       rt.image = null;
       rt.programName = null;
     }
+    attachSaves(rt);
     rt.version++;
     notifyMachines();
   }
@@ -440,6 +469,7 @@ export function loadElf(rt: MachineRuntime, bytes: Uint8Array, name: string): Lo
   rt.runner.reset();
   rt.image = image;
   rt.programName = name;
+  attachSaves(rt);
   rt.version++;
   notifyMachines();
   return { ok: true, message: t('load.done', { name, bytes: r.bytes, entry: hex(image.entry) }) };
@@ -532,6 +562,7 @@ export function resetMachineRuntimeForTests(): void {
     dropSound(rt);
   }
   runtimes.clear();
+  resetSavesForTests();
   if (soundTimer !== null) clearInterval(soundTimer);
   soundTimer = null;
   shownSheet = '';

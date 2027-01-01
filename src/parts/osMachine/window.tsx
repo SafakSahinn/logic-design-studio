@@ -5,7 +5,8 @@
 // and machine CSRs, and the GDB server. Profile V adds a row for the mode and the RAM, and the Linux mode's boot
 // payload (linuxRow.tsx), and its display and keyboard (displayPanel.tsx: shown above the terminal by the Display
 // toggle, which starts on once the program has drawn something) and its sound output (the Sound button: the state,
-// and a click mutes or unmutes this machine; sound.ts); the Profile button opens the trace / profile window
+// and a click mutes or unmutes this machine; sound.ts) and its save store (savesRow.tsx: the program's saves, which
+// outlive the machine); the Profile button opens the trace / profile window
 // (src/trace) on the machine's core. Draggable by the title bar, resizable from the bottom-right corner.
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -21,6 +22,7 @@ import { TraceDialog } from '../../trace/ui/TraceDialog';
 import { DisplayPanel } from './displayPanel';
 import { GdbServerRow } from './gdbRow';
 import { LinuxRow } from './linuxRow';
+import { SavesRow } from './savesRow';
 import { TIMEBASES, machineName, machineState, type MachineCommand } from './model';
 import { clearScreen, loadElf, machineRuntime, setMachineMuted, machinesVersion, subscribeMachines, typeInto, type LoadOutcome, type MachineRuntime } from './runtime';
 import { NS, hex, statusLine, t, timebaseText } from './text';
@@ -285,6 +287,7 @@ export function OsMachineWindow({ comp, dark, apply, close }: PartDialogProps): 
         </label>
       </div>
       {s.profile === 'V' && <LinuxRow comp={comp} rt={rt} dark={dark} apply={apply} onOutcome={setOutcome} />}
+      {s.profile === 'V' && <SavesRow rt={rt} dark={dark} />}
       {outcome && (
         <div data-os-machine="notice" className={`px-3 pt-1 text-[11px] ${outcome.ok ? 'text-emerald-500' : 'text-red-500'}`}>
           {outcome.message}

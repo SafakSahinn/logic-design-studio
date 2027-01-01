@@ -12,7 +12,8 @@
 // rootfs.cpio.gz) boots to the BusyBox prompt in the window and answers `uname -a`; then 64 MB from the RAM box, the
 // initramfs cleared and the single-file Image-initramfs boots to the prompt (MemTotal, the year from the RTC). Then, with
 // npm run bundle:doom's build/doom-dist, the preset "OS machine: Doom" runs Doom in the window's display and takes Escape,
-// and its sound plays (the Sound button: frames flow at the audio clock; a click mutes and unmutes it) (screenshot os-machine-doom.png, or LDS_DOOM_SHOT). Prints what it saw as JSON; screenshots go to OUT_DIR
+// and its sound plays (the Sound button: frames flow at the audio clock; a click mutes and unmutes it), and a game saved
+// in it is in the user data folder and loads again after a reset (screenshot os-machine-doom.png, or LDS_DOOM_SHOT). Prints what it saw as JSON; screenshots go to OUT_DIR
 // (default: %TEMP%/lds-os-machine-gui).
 //   node tests/os-machine/gui.mjs [--port=9471]
 import { spawn, spawnSync } from 'node:child_process';
@@ -427,9 +428,60 @@ try {
     const unmuted = await wait(`${SB}?.dataset.soundState === 'playing' ? ${SB}.textContent : null`, 2000);
     out.doomSoundMute = [muted, unmuted];
     expect('doomSoundMute', !!muted && !!unmuted);
+
+    // saves that outlive the machine: from the open menu a new game (Enter three times), saved to the first slot
+    // (F2, Enter, "a", Enter); the window's Saves row lists it, the file is in the user data folder; a reset and
+    // Start boot Doom again; F3 makes it read the save store (at its first file operation) and Enter loads the slot
+    const KEYS = { Enter: ['Enter', 13], F2: ['F2', 113], F3: ['F3', 114], KeyA: ['a', 65] };
+    const tap = async (code, after = 600) => {
+      const [key, vk] = KEYS[code];
+      await ev(`${DC}.focus()`);
+      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code, key, windowsVirtualKeyCode: vk });
+      await sleep(120);
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', code, key, windowsVirtualKeyCode: vk });
+      await sleep(after);
+    };
+    const SV = `document.querySelector('${DW} [data-os-machine="saves"]')`;
+    out.doomSavesBefore = await ev(`${SV}?.dataset.savesFiles ?? null`);
+    expect('doomSavesRowShown', out.doomSavesBefore === '');
+    await tap('Enter');
+    await tap('Enter');
+    await tap('Enter', 4000);
+    await tap('F2', 1000);
+    await tap('Enter', 800);
+    await tap('KeyA', 400);
+    await tap('Enter', 500);
+    out.doomSaves = await wait(`(()=>{const f=${SV}?.dataset.savesFiles; return f && /doomsav0\\.dsg:\\d{4,}/.test(f) ? f : null})()`, 15000);
+    expect('doomSaveListed', !!out.doomSaves);
+    const savedFile = join(profile, 'doom-saves', 'doomsav0.dsg');
+    for (let i = 0; i < 20 && !existsSync(savedFile); i++) await sleep(250);
+    out.doomSaveOnDisk = existsSync(savedFile) ? readFileSync(savedFile).length : 0;
+    expect('doomSaveOnDisk', out.doomSaveOnDisk > 1000 && !!out.doomSaves && out.doomSaves.includes(`doomsav0.dsg:${out.doomSaveOnDisk}`) && !existsSync(join(profile, 'doom-saves', 'temp.dsg')));
+    await ev(`document.querySelector('${DW} [data-os-machine="reset"]').click()`);
+    await sleep(300);
+    await ev(`document.querySelector('${DW} [data-os-machine="toggle"]').click()`);
+    const SCR = `document.querySelector('${DW} [data-os-machine="screen"]')?.textContent ?? ''`;
+    await wait(`Number(${DC}?.dataset.presents ?? 0) > 10 || null`, 60000);
     await sleep(1500);
-    const png = await send('Page.captureScreenshot', { format: 'png' });
-    writeFileSync(process.env.LDS_DOOM_SHOT ?? join(process.env.OUT_DIR, 'os-machine-doom.png'), Buffer.from(png.result.data, 'base64'));
+    await tap('F3', 1000);
+    await tap('Enter', 500);
+    out.doomSaveReadBack = await wait(`(()=>{const m=/doomsav0\\.dsg: (\\d+) bytes from the save store/.exec(${SCR}); return m ? Number(m[1]) : null})()`, 20000);
+    expect('doomSaveReadBackAfterReset', out.doomSaveReadBack === out.doomSaveOnDisk);
+    out.doomSaveLoaded = await wait(`(()=>{const m=/doomsav0\\.dsg: (\\d+) bytes read/.exec(${SCR}); return m ? Number(m[1]) : null})()`, 20000);
+    expect('doomSaveLoadsAfterReset', out.doomSaveLoaded === out.doomSaveOnDisk);
+    const shotWithSaves = await send('Page.captureScreenshot', { format: 'png' });
+    // Clear asks once more: the first click only arms it, the second removes the files (the list and the folder)
+    const CL = `document.querySelector('${DW} [data-os-machine="saves-clear"]')`;
+    await ev(`${CL}.click()`);
+    await sleep(200);
+    const armed = await ev(`${CL}?.textContent`);
+    const kept = await ev(`${SV}?.dataset.savesFiles`);
+    await ev(`${CL}.click()`);
+    const cleared = await wait(`${SV}?.dataset.savesFiles === '' ? 1 : null`, 3000);
+    for (let i = 0; i < 20 && existsSync(savedFile); i++) await sleep(250);
+    out.doomSavesClear = { armed, kept, cleared, onDisk: existsSync(savedFile) };
+    expect('doomSavesClear', /Remove all/.test(armed ?? '') && kept === out.doomSaves && cleared === 1 && !existsSync(savedFile));
+    writeFileSync(process.env.LDS_DOOM_SHOT ?? join(process.env.OUT_DIR, 'os-machine-doom.png'), Buffer.from(shotWithSaves.result.data, 'base64'));
   } else out.doom = `SKIP: no Doom files in ${doomDir} (npm run bundle:doom)`;
   out.logs = logs.filter((l) => l.startsWith('EXC') || l.startsWith('error'));
   expect('noErrors', out.logs.length === 0);

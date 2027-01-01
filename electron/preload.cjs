@@ -116,6 +116,15 @@ contextBridge.exposeInMainWorld('ldsDoom', {
   available: () => ipcRenderer.invoke('lds-doom:available'),
 });
 
+// The OS machine's save store (src/parts/osMachine/saves.ts, electron/osSaves.cjs): a store's name, file names and
+// bytes cross; the main process checks the names and keeps the files under the user data folder.
+contextBridge.exposeInMainWorld('ldsSaves', {
+  list: (store) => ipcRenderer.invoke('lds-saves:list', String(store)),
+  write: (store, name, bytes) => ipcRenderer.invoke('lds-saves:write', String(store), String(name), bytes instanceof Uint8Array ? bytes : new Uint8Array(0)),
+  remove: (store, name) => ipcRenderer.invoke('lds-saves:remove', String(store), String(name)),
+  clear: (store) => ipcRenderer.invoke('lds-saves:clear', String(store)),
+});
+
 // Links that leave the app (a lesson's book section): see src/lessons/ui/openLink.ts. Only the URL crosses; the main
 // process opens https links in the system browser and refuses anything else.
 contextBridge.exposeInMainWorld('ldsShell', {

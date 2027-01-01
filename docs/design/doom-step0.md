@@ -69,7 +69,8 @@ numbers; it runs beside the model and is small next to 1.7 M interpreted instruc
 bundled clang and runs on the OS machine. `frames` (default 300) measured frames; `0` the whole demo (about 7 minutes);
 `nodraw` the game logic alone; `keys` a scripted key test on the title screen (Escape, Down, Enter reach the menu);
 `saves` a new game saved to the first slot (F2), walked on and loaded back (F3): the save is written and read back
-whole, and the loaded view is the saved one (os-machine-doom.md §6); `sound` a silent title screen, the menu's
+whole, and the loaded view is the saved one (os-machine-doom.md §6); then the machine is reset, the save store kept
+the slot's file, and F3 on the title screen loads it again; `sound` a silent title screen, the menu's
 sounds and a shot fired in a new game, which must be the pistol's lump at the game's volume frame for frame (the host
 takes the sound output's frames at the RTC's clock in every mode; os-machine-sound.md §3.1).
 Some of the frames the port presents are saved as PNG in `build/doom/frames/`.

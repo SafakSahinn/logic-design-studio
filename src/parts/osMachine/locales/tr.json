@@ -117,6 +117,15 @@
     "blocked": "Ses: sayfaya tıklayın",
     "playing": "Ses açık"
   },
+  "saves": {
+    "label": "Kayıtlar",
+    "title": "Programın kayıtları (\"{{store}}\" deposu): makinenin kayıt deposu (0x1000_4000) üzerinden uygulamanın kullanıcı verisi klasöründe (web sürümünde tarayıcının deposunda) tutulur; sıfırlama ya da uygulamayı kapatmak onları silmez",
+    "none": "henüz yok",
+    "error": "saklanamadı: {{message}}",
+    "clear": "Temizle",
+    "clearConfirm": "Hepsi silinsin mi?",
+    "clearTitle": "Bu programın bütün kayıtlarını siler (ikinci tıklama onaylar). Şu an çalışan program sıfırlanana dek RAM'deki kopyasını tutar"
+  },
   "editor": {
     "open": "Pencereyi aç",
     "openTitle": "Makinenin penceresi: terminal, program yükleme, çalıştırma denetimleri, yazmaçlar, GDB sunucusu"

@@ -10,6 +10,7 @@ import type { SifiveGpio } from '../sifiveGpio/sifiveGpio';
 import type { OsAudio } from './audio';
 import type { OsDisplay } from './display';
 import type { OsKeyboard } from './keyboard';
+import type { OsSaveStore } from './saveStore';
 
 /**
  * A memory-mapped device. The machine routes a load or store to the first device of its table whose range
@@ -63,6 +64,11 @@ export interface OsMachineContext {
   reboot(): void;
   /** The machine's time in seconds: MTIME over its rate (the instruction timebase counts at the profile's idleHz) */
   now(): number;
+  /**
+   * The RAM bytes [address, address + length) as a view a device may read and write (a hidden access: a device that
+   * works on a request block, as the save store); null when they are not all in RAM
+   */
+  memory(address: number, length: number): Uint8Array | null;
 }
 
 /**
@@ -111,6 +117,8 @@ export interface OsMemoryMap {
   keyboard?: OsKeyboard;
   /** The sound output (profile V, audio.ts), in the table too; its line is sampled as any irqLevel() device's */
   audio?: OsAudio;
+  /** The save store (profile V, saveStore.ts), in the table too */
+  saves?: OsSaveStore;
 }
 
 /** A memory map the machine can run (profile T, profile V) */

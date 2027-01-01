@@ -44,6 +44,7 @@ import type { OsDevice, OsMachineContext, OsProfile } from './device';
 import type { OsAudio } from './audio';
 import type { OsDisplay } from './display';
 import type { OsKeyboard } from './keyboard';
+import type { OsSaveStore } from './saveStore';
 import { PROFILE_T } from './profileT';
 import { BuiltinSbi } from './sbi';
 import { LINUX_DEFAULT_BOOTARGS, isElf, linuxBootLayout, linuxImageProgram, parseLinuxImage, type LinuxBootLayout, type LinuxImageError } from './linuxBoot';
@@ -130,6 +131,8 @@ export class OsMachine implements OsMachineContext {
   readonly keyboard: OsKeyboard | null;
   /** The sound output (profile V), null when the profile has none */
   readonly audio: OsAudio | null;
+  /** The save store (profile V), null when the profile has none */
+  readonly saves: OsSaveStore | null;
   /** Called when the GPIO port's outputs change (gpio.outputs()) */
   onPinsChange: (() => void) | null = null;
   /** A change of the GPIO port's outputs by the program ends the run batch after its instruction */
@@ -200,6 +203,7 @@ export class OsMachine implements OsMachineContext {
     this.display = map.display ?? null;
     this.keyboard = map.keyboard ?? null;
     this.audio = map.audio ?? null;
+    this.saves = map.saves ?? null;
     if (this.gpio)
       this.gpio.onOutputs = () => {
         // (the core stops after this instruction, as exit() does; run() makes it run on)
@@ -381,6 +385,12 @@ export class OsMachine implements OsMachineContext {
 
   now(): number {
     return this.timer.mtime / this.tickHz;
+  }
+
+  memory(address: number, length: number): Uint8Array | null {
+    const ram = this.ram;
+    const o = (address - ram.base) >>> 0;
+    return length >= 0 && o <= ram.size && length <= ram.size - o ? ram.u8.subarray(o, o + length) : null;
   }
 
   /** MTIME's rate: the real-time timebase, else the profile's nominal rate for instruction cycles */

@@ -2,8 +2,8 @@
 
 İngilizce sürüm: [os-machine-sound.md](os-machine-sound.md).
 
-Durum: **kullanıcı 2027-01-01'de önerildiği gibi onayladı (§7 dahil). 1. adım, ses efektleri, yapıldı** (§3.1 nasıl
-çıktığını ve plandan nerede ayrıldığını anlatıyor); sırada kayıt deposu (§5) ve müzik (§4) var. Belge,
+Durum: **kullanıcı 2027-01-01'de önerildiği gibi onayladı (§7 dahil). 1. ve 2. adımlar yapıldı: ses efektleri
+(§3.1) ve kayıt deposu (§5.1)**; ikisinde de nasıl çıktığı ve plandan nerede ayrıldığı yazıyor. Sırada müzik (§4) var. Belge,
 [os-machine-doom.tr.md](os-machine-doom.tr.md) §5'teki açık işlerden makineden dışarı bir yol isteyen ikisini
 karşılıyor: Doom'un sesi (efektler ve müzik) ile sıfırlamadan ya da uygulamayı kapatmaktan sonra da duran oyun
 kayıtları. İkisi de profil V'de OS makinesinin kendi yeni aygıtları; aygıt ağacında düğümleri yok, ekran ve klavye gibi
@@ -133,6 +133,30 @@ kullanıcı programın kaydettiklerini görüp silebiliyor.
 **Portta.** libc.c'nin RAM dosyaları çalışma kopyası olarak kalıyor: başlangıçta port depoyu listeleyip `*.dsg`
 dosyalarını RAM dosyalarına okuyor; yazmadan sonraki bir `fclose` ve bir `remove` / `rename` depoya da gidiyor. Doom,
 kayıtlarının bir sıfırlamadan ya da ertesi günden sonra hâlâ orada olması dışında hiçbir şey fark etmiyor.
+
+### 5.1 Yapıldığı gibi (2. adım)
+
+- **Aygıt** (`src/soc/osMachine/saveStore.ts`, `OsSaveStore`): istek bloğu 80 bayt: `op` (0 listele, 1 oku, 2 yaz,
+  3 sil), `buffer`, `length`, `out` (aygıt yazıyor: okumada dosyanın uzunluğu, arabellek küçük olsa da; listede
+  baytlar) ve +16'da ad (64 bayt, NUL ile biten). Liste ad sırasıyla 68 baytlık kayıtlar yazıyor (64 bayta NUL ile
+  doldurulmuş ad, ardından uzunluk). `RESULT`: 0 tamam, 1 böyle dosya yok, 2 dolu (32 dosya), 3 çok büyük (1 MB'tan
+  fazla), 4 arabellek küçük, 5 hatalı istek (blok ya da arabellek RAM'de değil, bilinmeyen işlem, deponun almadığı bir
+  ad). Ad 1 .. 63 baytlık yazdırılabilir ASCII; `/ \ : * ? " < > |` içermiyor ve `.` ile başlamıyor, böylece ana makine
+  onu aynı adlı bir dosya olarak tutabiliyor. Aygıt RAM'e makinenin yeni `OsMachineContext.memory`'si ile erişiyor.
+  Makineyi sıfırlamak dosyaları silmiyor; `GO`'ya gizli (hata ayıklayıcı) bir yazma hiçbir şey çalıştırmıyor.
+- **Dosyalar sayfanın** (`src/parts/osMachine/saves.ts`): aygıt, bir programın bütün makinelerinin paylaştığı bir
+  eşlem tutuyor (`attach`); eşlem arka uçtan bir kez yükleniyor ve her değişiklik sırayla, arka planda arka uca
+  gidiyor. Depo programın adını taşıyor: yerleşik Doom için `doom`, yoksa yüklenen ELF'in dosya adı. Masaüstü uygulaması
+  dosyaları `<userData>/<depo>-saves/` içinde tutuyor (`electron/osSaves.cjs`; iki adı da, Windows'un ayrılmış adları
+  dahil, yeniden denetliyor ve geçici bir dosya üzerinden yazıyor); web sürümü IndexedDB'de (`lds-os-saves`). Doom,
+  kayıtları yüklendikten sonra başlıyor.
+- **Port**: RAM dosyaları temel adlarıyla anılıyor (Doom'un adlarında `./.savegame/` var); ilk dosya işlemi depodaki
+  `*.dsg` dosyalarını RAM dosyalarına okuyor, bir yazma `fclose`'da depoya gidiyor, `remove` siliyor, `rename` yeni adı
+  yazıp eskisini siliyor.
+- **Pencere** (`savesRow.tsx`) programın kayıtlarını boyutlarıyla listeliyor; Temizle ikinci tıklamadan sonra hepsini
+  siliyor (çalışan program sıfırlanana dek RAM'deki kopyasını tutuyor).
+- Henüz sınanmadı: web sürümünün IndexedDB arka ucu (web sürümünde Doom yok; kullanıcının kendi programına hizmet
+  ediyor).
 
 ## 6. Testler (planlanan)
 

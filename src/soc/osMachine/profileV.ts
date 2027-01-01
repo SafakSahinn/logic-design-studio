@@ -11,13 +11,14 @@
 // long WFI sleep follows the host's clock at the board's 10 MHz (idleHz). The GPIO port (0xF000_2000, PLIC sources
 // 32..63) is the part's GPIO pins. The display (0x3000_0000, display.ts) and the keyboard (0x1000_2000 on PLIC source
 // 12, keyboard.ts) are the OS machine's own (Doom step 1), as is the sound output (0x1000_3000 on PLIC source 13,
-// audio.ts): no device tree node, a bare program finds them by address.
+// audio.ts) and the save store (0x1000_4000, saveStore.ts): no device tree node, a bare program finds them by address.
 import { buildProfileV, PROFILE_V_DEFAULT_CONFIG, PROFILE_V_MAX_RAM, PROFILE_V_RAM_BASE, PROFILE_V_TIMEBASE_HZ } from '../profileV';
 import { divisorFor, UART_LCR_DLAB, UART_LSR, UART_REG, type Uart16550 } from '../uart16550/uart16550';
 import type { OsProfile } from './device';
 import { OsAudio } from './audio';
 import { OsDisplay } from './display';
 import { OsKeyboard } from './keyboard';
+import { OsSaveStore } from './saveStore';
 
 const MB = 1024 * 1024;
 
@@ -52,6 +53,7 @@ export const PROFILE_V: OsProfile = {
     const display = new OsDisplay('os:display');
     const keyboard = new OsKeyboard('os:keyboard');
     const audio = new OsAudio('os:audio');
+    const saves = new OsSaveStore('os:saves', (address, length) => ctx.memory(address, length));
     v.finisher.onFinish = (e) => {
       if (e.kind === 'reset') ctx.reboot();
       else ctx.exit(e.code);
@@ -60,12 +62,13 @@ export const PROFILE_V: OsProfile = {
       timer: v.clint,
       plic: v.plic,
       // the RAM is the machine's: its descriptor (no slave) stays out of the table
-      devices: [...v.devices.flatMap((d) => (d.slave && d.kind !== 'ram' ? [d.slave] : [])), display, keyboard, audio],
+      devices: [...v.devices.flatMap((d) => (d.slave && d.kind !== 'ram' ? [d.slave] : [])), display, keyboard, audio, saves],
       resetVector: PROFILE_V_RAM_BASE,
       gpio: v.gpio ?? undefined,
       display,
       keyboard,
       audio,
+      saves,
       poll() {
         uart.sync();
         // an armed RTC alarm whose time has come

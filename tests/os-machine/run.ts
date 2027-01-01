@@ -11,7 +11,8 @@
 // plus the bus (fast RAM / ROM path, the device table, faults), the display and the keyboard at register level
 // (profile V's Doom step 1 devices: ID / palette / pixel widths / PRESENT and the RGBA frame; the FIFO, lost flag,
 // CTRL and hidUsageOf; the sound output's RATE, CTRL, FIFO room, underrun and half-full interrupt; all routed through
-// the machine), the runner (slices, pause, step, the gate) and the GDB stub on
+// the machine), the save store (list / read / write / remove through a request block, the limits and the errors, the
+// files kept across a reset and shared with the owner), the runner (slices, pause, step, the gate) and the GDB stub on
 // the machine (breakpoint, CSR read, continue to the end), and the data file (a file in memory at 0x8200_0000 with its
 // header, bare mode only). Prints SKIP for the C parts without clang.
 import { spawnSync } from 'node:child_process';
@@ -28,6 +29,7 @@ import { PROFILE_V } from '../../src/soc/osMachine/profileV';
 import { OS_DISPLAY_BASE, OS_DISPLAY_REG, OsDisplay } from '../../src/soc/osMachine/display';
 import { hidUsageOf, OS_KEYBOARD_BASE, OS_KEYBOARD_IRQ, OsKeyboard } from '../../src/soc/osMachine/keyboard';
 import { OS_AUDIO_BASE, OS_AUDIO_FIFO, OS_AUDIO_IRQ, OsAudio } from '../../src/soc/osMachine/audio';
+import { OS_SAVE_ERROR, OS_SAVE_MAX_BYTES, OS_SAVE_MAX_FILES, OS_SAVE_OP, OS_SAVE_RECORD_BYTES } from '../../src/soc/osMachine/saveStore';
 import { OsRunner, type OsRunnerHost } from '../../src/soc/osMachine/runner';
 import { osMachineGdbTarget } from '../../src/soc/osMachine/gdbTarget';
 import { GdbStub } from '../../src/gdb/stub';
@@ -336,6 +338,77 @@ function runUntil(m: OsMachine, until: () => boolean, max = 50_000_000): number 
   check('machine V: reset clears the display and the keyboard', m.display!.presents === 0 && m.display!.pixels[0] === 0 && m.keyboard!.pending === 0 && !m.keyboard!.irqLevel());
   const t = new OsMachine({});
   check('machine T: no display, no keyboard, no sound; keyEvent is false, takeAudio 0', t.display === null && t.keyboard === null && t.audio === null && !t.keyEvent(4, true) && t.takeAudio(new Uint32Array(4)) === 0);
+}
+
+// ---------------------------------------------------------------- 2b. the save store, without a program
+
+{
+  const m = new OsMachine({ profile: PROFILE_V, ramBytes: 4 << 20 });
+  const S = 0x10004000;
+  const BLOCK = 0x80001000, BUF = 0x80010000;
+  const word = (address: number, data?: number) => {
+    const t = new SocTransaction(data === undefined ? READ_TRANSACTION : WRITE_TRANSACTION, address, data ?? 0, WORD_ACCESS, 'test');
+    m.transact(t);
+    return t;
+  };
+  const ram = m.ram.u8;
+  const at = (a: number) => a - m.ram.base;
+  const dv = new DataView(ram.buffer);
+  /** A request: the block at BLOCK, REQ, GO; returns RESULT and the block's out word */
+  const req = (op: number, name: string, length = 0, buffer = BUF) => {
+    ram.fill(0, at(BLOCK), at(BLOCK) + 80);
+    dv.setUint32(at(BLOCK), op, true);
+    dv.setUint32(at(BLOCK) + 4, buffer, true);
+    dv.setUint32(at(BLOCK) + 8, length, true);
+    for (let i = 0; i < name.length; i++) ram[at(BLOCK) + 16 + i] = name.charCodeAt(i);
+    word(S + 4, BLOCK);
+    word(S + 8, 1);
+    return { result: word(S + 12).readData, out: dv.getUint32(at(BLOCK) + 12, true) };
+  };
+  const saves = m.saves!;
+  check('saves: ID "LDSS" at 0x1000_4000, REQ reads back, RESULT 0, no files', m.saves !== null && word(S).readData === 0x4c445353 && word(S).responder === 'os:saves' && (word(S + 4, 0x80000040), word(S + 4).readData === 0x80000040) && word(S + 12).readData === 0 && saves.files.size === 0);
+  const changes: string[] = [];
+  const owner = new Map<string, Uint8Array>();
+  saves.attach(owner, (name, bytes) => changes.push(`${name}:${bytes ? bytes.length : 'gone'}`));
+  for (let i = 0; i < 1000; i++) ram[at(BUF) + i] = (i * 7) & 0xff;
+  const w1 = req(OS_SAVE_OP.WRITE, 'doomsav0.dsg', 1000);
+  ram.fill(0, at(BUF), at(BUF) + 1000);
+  const w2 = req(OS_SAVE_OP.WRITE, 'b.dsg', 3);
+  check('saves: write stores a copy of the buffer in the owner\'s map and tells it', w1.result === 0 && w1.out === 1000 && w2.result === 0 && owner.get('doomsav0.dsg')?.[999] === ((999 * 7) & 0xff) && owner.get('b.dsg')?.length === 3 && changes.join(' ') === 'doomsav0.dsg:1000 b.dsg:3', changes.join(' '));
+  const r1 = req(OS_SAVE_OP.READ, 'doomsav0.dsg', 1000);
+  let same = r1.result === 0 && r1.out === 1000;
+  for (let i = 0; i < 1000; i++) same &&= ram[at(BUF) + i] === ((i * 7) & 0xff);
+  check('saves: read copies the file into the buffer, out its length', same, JSON.stringify(r1));
+  const small = req(OS_SAVE_OP.READ, 'doomsav0.dsg', 999);
+  const missing = req(OS_SAVE_OP.READ, 'nothere.dsg', 100);
+  check('saves: read into a smaller buffer is SMALL_BUFFER with the length in out; a missing file NOT_FOUND', small.result === OS_SAVE_ERROR.SMALL_BUFFER && small.out === 1000 && missing.result === OS_SAVE_ERROR.NOT_FOUND);
+  const list = req(OS_SAVE_OP.LIST, '', 2 * OS_SAVE_RECORD_BYTES);
+  const rec = (i: number) => String.fromCharCode(...ram.subarray(at(BUF) + i * 68, at(BUF) + i * 68 + 64)).replace(/\0.*$/s, '') + '=' + dv.getUint32(at(BUF) + i * 68 + 64, true);
+  const listSmall = req(OS_SAVE_OP.LIST, '', 100);
+  check('saves: list writes a record per file in name order (name padded to 64 bytes, then the length); a short buffer SMALL_BUFFER', list.result === 0 && list.out === 136 && rec(0) === 'b.dsg=3' && rec(1) === 'doomsav0.dsg=1000' && listSmall.result === OS_SAVE_ERROR.SMALL_BUFFER && listSmall.out === 136, `${rec(0)} ${rec(1)}`);
+  const bad = [req(OS_SAVE_OP.WRITE, '', 1), req(OS_SAVE_OP.WRITE, '../x', 1), req(OS_SAVE_OP.WRITE, '.hidden', 1), req(OS_SAVE_OP.WRITE, 'a:b', 1), req(OS_SAVE_OP.WRITE, 'x'.repeat(64), 1), req(9, 'a.dsg', 1), req(OS_SAVE_OP.WRITE, 'a.dsg', 16, 0x00001000), req(OS_SAVE_OP.WRITE, 'a.dsg', 8 << 20)];
+  word(S + 4, 0x00002000);
+  word(S + 8, 1);
+  const badBlock = word(S + 12).readData;
+  check('saves: bad names, an unknown op, a buffer or a block outside RAM are BAD_REQUEST; over 1 MB TOO_LARGE', bad.slice(0, 7).every((r) => r.result === OS_SAVE_ERROR.BAD_REQUEST) && bad[7].result === OS_SAVE_ERROR.TOO_LARGE && badBlock === OS_SAVE_ERROR.BAD_REQUEST && owner.size === 2, bad.map((r) => r.result).join(','));
+  const big = req(OS_SAVE_OP.WRITE, 'big.dsg', OS_SAVE_MAX_BYTES);
+  for (let i = owner.size; i < OS_SAVE_MAX_FILES; i++) req(OS_SAVE_OP.WRITE, `f${i}.dsg`, 1);
+  const full = req(OS_SAVE_OP.WRITE, 'one-more.dsg', 1);
+  const over = req(OS_SAVE_OP.WRITE, 'b.dsg', 5);
+  check('saves: 1 MB is allowed; a 33rd file is FULL, rewriting one of the 32 is not', big.result === 0 && full.result === OS_SAVE_ERROR.FULL && over.result === 0 && owner.size === OS_SAVE_MAX_FILES && owner.get('b.dsg')!.length === 5);
+  const rm = req(OS_SAVE_OP.REMOVE, 'b.dsg');
+  const rm2 = req(OS_SAVE_OP.REMOVE, 'b.dsg');
+  check('saves: remove deletes the file and tells the owner; again NOT_FOUND', rm.result === 0 && rm2.result === OS_SAVE_ERROR.NOT_FOUND && !owner.has('b.dsg') && changes[changes.length - 1] === 'b.dsg:gone');
+  const e = [new SocTransaction(READ_TRANSACTION, S, 0, BYTE_ACCESS, 'test')];
+  m.transact(e[0]);
+  const hidden = new SocTransaction(WRITE_TRANSACTION, S + 8, 1, WORD_ACCESS, 'debug');
+  hidden.hidden = true;
+  const before = saves.requests;
+  m.transact(hidden);
+  check('saves: a byte access is accessTypeNotSupported; a hidden GO runs nothing', e[0].error === SocBusError.accessTypeNotSupported && saves.requests === before);
+  m.reset();
+  check('saves: a machine reset keeps the files (REQ and RESULT start over)', owner.has('doomsav0.dsg') && saves.files === owner && word(S + 4).readData === 0 && word(S + 12).readData === 0);
+  check('machine T: no save store', new OsMachine({}).saves === null);
 }
 
 // ---------------------------------------------------------------- 3. the data file (a file in memory, bare mode)

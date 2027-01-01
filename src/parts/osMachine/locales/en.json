@@ -117,6 +117,15 @@
     "blocked": "Sound: click the page",
     "playing": "Sound on"
   },
+  "saves": {
+    "label": "Saves",
+    "title": "The program's saves (store \"{{store}}\"): kept through the machine's save store (0x1000_4000) in the app's user data folder (the web edition: the browser's storage), so a reset or closing the app keeps them",
+    "none": "none yet",
+    "error": "not kept: {{message}}",
+    "clear": "Clear",
+    "clearConfirm": "Remove all?",
+    "clearTitle": "Removes every save of this program (a second click confirms). A program running now keeps its copy in RAM until the reset"
+  },
   "editor": {
     "open": "Open window",
     "openTitle": "The machine's window: terminal, program loading, run controls, registers, GDB server"

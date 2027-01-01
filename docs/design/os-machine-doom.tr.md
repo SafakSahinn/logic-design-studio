@@ -64,13 +64,13 @@ Electron'un hızlandırıcısı da yok; ekran panelinin tuş işleyicisi olaylar
 - `npm run test:os-machine`: veri dosyası. `npm run measure:doom -- saves`: başsız olarak bir oyun kaydediliyor (F2)
   ve geri yükleniyor (F3). `node tests/os-machine/gui.mjs` (`npx vite build` sonrası): son adımda `build/doom-dist`
   varsa Doom hazır devresi, yoksa SKIP satırı.
-- Oyun kayıtları makine çalıştığı sürece duruyor, daha uzun değil. Portun C kitaplığı (`tests/doom-step0/libc.c`)
-  `*.dsg` dosyalarını RAM'de tutuyor: F2 `temp.dsg`'yi yazıyor, Doom yuvanın dosyasını silip `temp.dsg`'nin adını ona
-  çeviriyor, menüler yuvaların açıklamalarını okuyor, F3 birini tamamen okuyor (E1M1'in başında yaklaşık 60 KB; bellek
-  ayırıcı hiç serbest bırakmadığından silinen dosyanın arabelleği sonrakine kullanılıyor). Makineyi sıfırlamak, profili
-  değiştirmek ya da uygulamayı kapatmak kayıtları siler. Daha uzun saklamak makineden dışarı bir yol istiyor (profil
-  V'de bir depolama aygıtı ya da istek üzerine bir RAM bölgesini okuyan ana makine): ses aygıtıyla birlikte
-  önerildi: [os-machine-sound.tr.md](os-machine-sound.tr.md). Yazılan başka dosyalar (ayarlar) hâlâ hiçbir
+- Oyun kayıtları: portun C kitaplığı (`tests/doom-step0/libc.c`) `*.dsg` dosyalarıyla RAM'de çalışıyor: F2
+  `temp.dsg`'yi yazıyor, Doom yuvanın dosyasını silip `temp.dsg`'nin adını ona çeviriyor, menüler yuvaların
+  açıklamalarını okuyor, F3 birini tamamen okuyor (E1M1'in başında yaklaşık 60 KB; bellek ayırıcı hiç serbest
+  bırakmadığından silinen dosyanın arabelleği sonrakine kullanılıyor). Her değişiklik makinenin kayıt deposuna
+  (0x1000_4000) da gidiyor; uygulama depoyu kullanıcı verisi klasöründe (`doom-saves/`) tutuyor ve bir başlangıçtan
+  sonraki ilk dosya işlemi depodaki kayıtları geri okuyor. Böylece kayıtlar sıfırlamadan ve uygulamayı kapatmaktan
+  sonra da duruyor ([os-machine-sound.tr.md](os-machine-sound.tr.md) §5.1). Pencere onları listeliyor. Yazılan başka dosyalar (ayarlar) hâlâ hiçbir
   yere gitmiyor: geri okunsalar ayar ayrıştırıcısı C kitaplığında olmayan bir scanf'te dönüp dururdu.
-- Açık: efektler ses çıkışından (0x1000_3000) çalıyor, port onları kesmesinde karıştırıyor; müzik hâlâ sessiz (müzik
-  ve makineden uzun yaşayan kayıtlar: [os-machine-sound.tr.md](os-machine-sound.tr.md)); hazır devre pencereyi kendiliğinden açmıyor (çift tıklama gerekiyor).
+- Açık: efektler ses çıkışından (0x1000_3000) çalıyor, port onları kesmesinde karıştırıyor; müzik hâlâ sessiz (müzik:
+  [os-machine-sound.tr.md](os-machine-sound.tr.md)); hazır devre pencereyi kendiliğinden açmıyor (çift tıklama gerekiyor).

@@ -8,6 +8,7 @@ const { createGdbHub } = require('./gdbServer.cjs');
 const { createToolRunner } = require('./toolRunner.cjs');
 const { createRv32iCompiler } = require('./rv32iCompiler.cjs');
 const { createIslandWasmBuilder } = require('./islandWasm.cjs');
+const { createOsSaves } = require('./osSaves.cjs');
 const { createRv32iSources, findEditor, launchEditor } = require('./rv32iSources.cjs');
 const distHtml = path.join(__dirname, '../dist/index.html');
 const isDev = process.env.NODE_ENV === 'development' || (!app.isPackaged && !fs.existsSync(distHtml));
@@ -280,6 +281,15 @@ ipcMain.handle('lds-doom:read', async (e, name) => {
   }
 });
 ipcMain.handle('lds-doom:available', (e) => fromAppFrame(e) && DOOM_FILES.every((f) => fs.existsSync(path.join(doomDir(), f))));
+
+// The OS machine's save store (electron/osSaves.cjs): a program's saves in <userData>/<store>-saves/; the names are
+// checked there, only bytes and names cross.
+const osSaves = createOsSaves({ root: () => app.getPath('userData') });
+const savesRefused = { ok: false, reason: 'bad-request' };
+ipcMain.handle('lds-saves:list', (e, store) => (fromAppFrame(e) ? osSaves.list(store) : savesRefused));
+ipcMain.handle('lds-saves:write', (e, store, name, bytes) => (fromAppFrame(e) ? osSaves.write(store, name, bytes) : savesRefused));
+ipcMain.handle('lds-saves:remove', (e, store, name) => (fromAppFrame(e) ? osSaves.remove(store, name) : savesRefused));
+ipcMain.handle('lds-saves:clear', (e, store) => (fromAppFrame(e) ? osSaves.clear(store) : savesRefused));
 
 // v5 compiled gate islands: an island's generated C built to WebAssembly (electron/islandWasm.cjs). The page sends a
 // hex key and the C text only; the same clang as above, ld.lld -flavor wasm, a cache in userData/island-wasm. In

@@ -71,7 +71,8 @@ ve compiler-rt parçalarını `build/doom/` klasörüne indirir (git yok sayar, 
 Sonra paketteki clang ile derleyip OS makinesinde çalıştırır. `kare` (varsayılan 300) ölçülen kare sayısı; `0` bütün
 demo (yaklaşık 7 dakika); `nodraw` yalnız oyun mantığı; `keys` başlık ekranında betikli tuş denemesi (Escape, Aşağı,
 Enter menüye ulaşıyor); `saves` yeni bir oyun ilk yuvaya kaydediliyor (F2), biraz yürünüp geri yükleniyor (F3): kayıt
-yazılıp tamamen geri okunuyor ve yüklenen görüntü kaydedilen görüntü (os-machine-doom.tr.md §5); `sound` sessiz bir
+yazılıp tamamen geri okunuyor ve yüklenen görüntü kaydedilen görüntü (os-machine-doom.tr.md §5); ardından makine
+sıfırlanıyor, kayıt deposu yuvanın dosyasını tutmuş oluyor ve başlık ekranında F3 onu yeniden yüklüyor; `sound` sessiz bir
 başlık ekranı, menünün sesleri ve yeni bir oyunda atılan bir kurşun; kurşunun sesi, oyunun ses düzeyinde tabanca
 parçasıyla kare kare aynı olmalı (ana makine her kipte ses çıkışının karelerini RTC'nin saatiyle alıyor;
 os-machine-sound.tr.md §3.1). Portun gösterdiği karelerin bir kısmı `build/doom/frames/` içine PNG olarak kaydedilir.

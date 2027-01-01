@@ -2,8 +2,9 @@
 
 Turkish version: [os-machine-sound.tr.md](os-machine-sound.tr.md).
 
-Status: **approved by the user (2027-01-01) as proposed, §7 included. Step 1, the sound effects, is built** (§3.1
-says how it came out and where it differs from the plan); the save store (§5) and the music (§4) are next. It answers the two open items of
+Status: **approved by the user (2027-01-01) as proposed, §7 included. Steps 1 and 2 are built: the sound effects
+(§3.1) and the save store (§5.1)**, each with how it came out and where it differs from the plan; the music (§4) is
+next. It answers the two open items of
 [os-machine-doom.md](os-machine-doom.md) §6 that need a way out of the machine: Doom's sound (effects and music) and
 saved games that survive a reset or closing the app. Both are new devices of the OS machine's own on profile V, with no
 device tree node, found by address as the display and the keyboard are ([os-display-keyboard.md](os-display-keyboard.md)).
@@ -128,6 +129,29 @@ remove what the program saved.
 **In the port.** libc.c's RAM files stay the working copy: at start the port lists the store and reads the `*.dsg`
 files into RAM files; a `fclose` after a write and a `remove` / `rename` go through to the store. Doom does not notice
 anything but that its saves are still there after a reset or the next day.
+
+### 5.1 As built (step 2)
+
+- **The device** (`src/soc/osMachine/saveStore.ts`, `OsSaveStore`): the request block is 80 bytes: `op` (0 list,
+  1 read, 2 write, 3 remove), `buffer`, `length`, `out` (written by the device: a read's file length, also when the
+  buffer is too small; a list's bytes) and the name at +16 (64 bytes, NUL-terminated). A list writes 68-byte records in
+  name order (the name NUL-padded to 64 bytes, then the length). `RESULT`: 0 done, 1 no such file, 2 full (32 files),
+  3 too large (over 1 MB), 4 buffer too small, 5 bad request (the block or the buffer not in RAM, an unknown op, a name
+  the store does not take). A name is 1 .. 63 printable ASCII bytes, without `/ \ : * ? " < > |` and not starting with
+  `.`, so a host can keep it as a file of that name. The device reaches RAM through the machine's new
+  `OsMachineContext.memory`. A machine reset keeps the files; a hidden (debugger) write to `GO` runs nothing.
+- **The files are the page's** (`src/parts/osMachine/saves.ts`): the device holds a map that every machine of one
+  program shares (`attach`), loaded once from the backend, and each change goes to the backend in order in the
+  background. A store is named by the program: `doom` for the built-in Doom, else the loaded ELF's file name. The
+  desktop app keeps them in `<userData>/<store>-saves/` (`electron/osSaves.cjs`, which checks both names again, also
+  against Windows' reserved ones, and writes through a temporary file); the web edition in IndexedDB
+  (`lds-os-saves`). Doom starts once its saves are loaded.
+- **The port**: the RAM files are named by their base name (Doom's names carry `./.savegame/`); the first file
+  operation reads the store's `*.dsg` files into RAM files, a write goes through at `fclose`, a `remove` removes, a
+  `rename` writes the new name and removes the old one.
+- **The window** (`savesRow.tsx`) lists the program's saves with their sizes; Clear removes them all after a second
+  click (a running program keeps its RAM copy until the reset).
+- Not tested yet: the web edition's IndexedDB backend (the web edition has no Doom; it serves a user's own program).
 
 ## 6. Tests (planned)
 
