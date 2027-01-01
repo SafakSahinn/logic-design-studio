@@ -668,7 +668,7 @@
   "datasheet": {
     "title": "IC Datasheets & Pinout Diagrams",
     "subtitle": "Pin configurations and function tables of standard 74xx-series digital logic ICs",
-    "search": "Search ICs (e.g. 74HC283, ALU, RAM)...",
+    "search": "Search ICs (e.g. 7408, 74HC283, ALU, RAM)...",
     "addSimplified": "Add the Simplified Model to the Canvas",
     "add": "Add This IC to the Canvas",
     "differs": "The simulator part differs from the real chip:",

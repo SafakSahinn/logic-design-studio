@@ -1,8 +1,8 @@
 {
   "74hc283": {
-    "name": "4-Bit İkili Hızlı Elde Üretimli Tam Toplayıcı",
+    "name": "4 Bit İkili Tam Toplayıcı (Hızlı Elde)",
     "category": "Aritmetik / ALU",
-    "description": "İki adet 4-bitlik ikili sayıyı (A3..A0 ve B3..B0) ve giriş eldesini (C0) toplayarak 4-bit toplam (Σ3..Σ0) ve çıkış eldesi (C4) üreten yüksek hızlı CMOS toplayıcıdır. Look-ahead carry mimarisi ile gecikmeyi minimize eder.",
+    "description": "İki adet 4 bitlik ikili sayıyı (A3..A0 ve B3..B0) giriş eldesiyle (C0) toplayıp 4 bitlik toplamı (Σ3..Σ0) ve çıkış eldesini (C4) üreten yüksek hızlı bir CMOS toplayıcıdır. İçindeki ileri bakan elde üreteci gecikmeyi en aza indirir.",
     "pins": {
       "1": "Toplam Bit 1 Çıkışı",
       "2": "B Sayısı Bit 1 Girişi",
@@ -10,22 +10,22 @@
       "4": "Toplam Bit 0 Çıkışı",
       "5": "A Sayısı Bit 0 (LSB) Girişi",
       "6": "B Sayısı Bit 0 (LSB) Girişi",
-      "7": "Elde Girişi (Carry-In)",
-      "8": "Şase (0V)",
-      "9": "Elde Çıkışı (Carry-Out)",
+      "7": "Elde Girişi",
+      "8": "Şase (0 V)",
+      "9": "Elde Çıkışı",
       "10": "Toplam Bit 3 (MSB) Çıkışı",
       "11": "B Sayısı Bit 3 (MSB) Girişi",
       "12": "A Sayısı Bit 3 (MSB) Girişi",
       "13": "Toplam Bit 2 Çıkışı",
       "14": "A Sayısı Bit 2 Girişi",
       "15": "B Sayısı Bit 2 Girişi",
-      "16": "Besleme Gerilimi (+5V)"
+      "16": "Besleme Gerilimi (+5 V)"
     },
     "truthTableHeaders": [
-      "C0 (Cin)",
+      "C0 (Elde Girişi)",
       "A3..A0",
       "B3..B0",
-      "C4 (Cout)",
+      "C4 (Elde Çıkışı)",
       "Σ3..Σ0 (Toplam)"
     ],
     "truthTableRows": [
@@ -73,91 +73,91 @@
       ]
     ],
     "features": [
-      "Gelişmiş paralel hızlı elde (Look-Ahead Carry) mimarisi",
-      "Yüksek fan-out çıkışları (10 LSTTL yük sürebilme)",
-      "Geniş çalışma gerilimi (2V - 6V)",
-      "Çok katlı genişletilebilirlik: C4 çıkışı doğrudan bir sonraki katın C0 girişine bağlanabilir"
+      "Paralel ileri bakan elde yapısı",
+      "Güçlü çıkışlar (10 LSTTL yükü sürebilir)",
+      "Geniş çalışma gerilimi (2 V - 6 V)",
+      "Zincirlenebilir: C4 çıkışı doğrudan bir sonraki katın C0 girişine bağlanır"
     ],
-    "applicationNotes": "4-bitlik iki sayının toplamı 15 değerini aştığında C4 pini lojik 1 olur. Bu çıkış bir sonraki 74HC283 entegresinin C0 girişine bağlanarak 8-bit, 16-bit veya 32-bit toplayıcılar kolayca oluşturulabilir."
+    "applicationNotes": "İki 4 bitlik sayının toplamı 15'i aştığında C4 bacağı mantık 1 olur. Bu çıkış bir sonraki 74HC283 entegresinin C0 girişine bağlanarak 8, 16 ya da 32 bitlik toplayıcılar kolayca kurulur."
   },
   "74hc181": {
-    "name": "4-Bit Aritmetik Mantık Birimi (ALU)",
+    "name": "4 Bit Aritmetik Mantık Birimi (ALU)",
     "category": "Aritmetik / ALU",
-    "description": "Bilgisayar işlemcilerinin kalbini oluşturan efsanevi entegre. S0..S3 seçici girişleri ve M (Mod: 0=Aritmetik, 1=Mantıksal) piniyle 16 farklı aritmetik (Toplama, Çıkarma, Negasyon vb.) ve 16 farklı mantıksal (AND, OR, XOR, NOT vb.) işlem gerçekleştirir.",
+    "description": "İlk işlemcilerin kalbinde yer alan efsanevi entegre. S0..S3 seçme girişleri ve M bacağıyla (kip: 0 = aritmetik, 1 = mantık) 16 aritmetik işlem (toplama, çıkarma, olumsuzlama ve diğerleri) ve 16 mantık işlemi (VE, VEYA, ÖZEL VEYA, DEĞİL ve diğerleri) yapar.",
     "pins": {
       "1": "B Verisi Bit 0",
       "2": "A Verisi Bit 0",
-      "3": "İşlem Seçici Bit 3",
-      "4": "İşlem Seçici Bit 2",
-      "5": "İşlem Seçici Bit 1",
-      "6": "İşlem Seçici Bit 0",
-      "7": "Elde Girişi (Aktif Düşük)",
-      "8": "Mod (L: Aritmetik, H: Lojik)",
+      "3": "İşlem Seçme Bit 3",
+      "4": "İşlem Seçme Bit 2",
+      "5": "İşlem Seçme Bit 1",
+      "6": "İşlem Seçme Bit 0",
+      "7": "Elde Girişi (aktif-düşük)",
+      "8": "Kip (L: Aritmetik, H: Mantık)",
       "9": "Sonuç Bit 0",
       "10": "Sonuç Bit 1",
       "11": "Sonuç Bit 2",
-      "12": "Şase (0V)",
+      "12": "Şase (0 V)",
       "13": "Sonuç Bit 3",
-      "14": "Eşitlik Açık Kollektör Çıkışı",
-      "15": "Elde Yayılımı (Carry Propagate)",
+      "14": "Eşitlik Çıkışı (Açık Kollektör)",
+      "15": "Elde Yayma (aktif-düşük)",
       "16": "Elde Çıkışı",
-      "17": "Elde Üretimi (Carry Generate)",
+      "17": "Elde Üretme (aktif-düşük)",
       "18": "B Verisi Bit 3",
       "19": "A Verisi Bit 3",
       "20": "B Verisi Bit 2",
       "21": "A Verisi Bit 2",
       "22": "B Verisi Bit 1",
       "23": "A Verisi Bit 1",
-      "24": "Besleme Gerilimi (+5V)"
+      "24": "Besleme Gerilimi (+5 V)"
     },
     "truthTableHeaders": [
-      "M (Mod)",
+      "M (Kip)",
       "S3 S2 S1 S0",
-      "Fonksiyon (Aritmetik/Lojik)",
+      "İşlev (Aritmetik/Mantık)",
       "Açıklama"
     ],
     "truthTableRows": [
       [
         "H (1)",
         "0 0 0 0",
-        "F = NOT A",
-        "Bitwise Tersleme"
+        "F = A'",
+        "Bit Bit Tersleme"
       ],
       [
         "H (1)",
         "0 1 1 0",
-        "F = A XOR B",
-        "Dışlamalı VEYA"
+        "F = A ⊕ B",
+        "Özel VEYA"
       ],
       [
         "H (1)",
         "1 0 1 1",
-        "F = A AND B",
+        "F = A · B",
         "Mantıksal VE"
       ],
       [
         "H (1)",
         "1 1 1 0",
-        "F = A OR B",
+        "F = A + B",
         "Mantıksal VEYA"
       ],
       [
         "L (0)",
         "1 0 0 1",
-        "F = A PLUS B",
-        "İkili Toplama (Cn=1 için)"
+        "F = A ARTI B",
+        "İkili Toplama (Cn = 1 iken)"
       ],
       [
         "L (0)",
         "0 1 1 0",
-        "F = A MINUS B - 1",
+        "F = A EKSİ B EKSİ 1",
         "İkili Çıkarma"
       ],
       [
         "L (0)",
         "1 1 1 1",
-        "F = A MINUS 1",
-        "Azaltma (Decrement)"
+        "F = A EKSİ 1",
+        "Bir Azaltma"
       ],
       [
         "L (0)",
@@ -167,26 +167,26 @@
       ]
     ],
     "features": [
-      "Tam 32 fonksiyon: 16 aritmetik ve 16 mantıksal işlem",
-      "Look-Ahead Carry çıkışları (P' ve G' pinleri ile 74HC182 bağlantısı)",
-      "A=B açık kollektör karşılaştırma çıkışı",
-      "Klasik PDP-11 ve erken dönem minibilgisayar mimarilerinin temel taşı"
+      "32 işlevin tamamı: 16 aritmetik ve 16 mantık işlemi",
+      "İleri bakan elde çıkışları (74HC182 için P' ve G' bacakları)",
+      "A=B açık kollektörlü karşılaştırma çıkışı",
+      "Klasik PDP-11 ve ilk mini bilgisayar mimarilerinin temel taşı"
     ],
-    "applicationNotes": "M pini lojik 1 çekildiğinde dahili elde yayılımı bloke edilerek tüm işlemler bağımsız bit bazında mantıksal olarak icra edilir. M pini lojik 0 iken tam aritmetik toplama/çıkarma gerçekleşir."
+    "applicationNotes": "M bacağı mantık 1'e çekildiğinde iç elde yayılımı kesilir ve her bit kendi başına bir mantık işlemiyle hesaplanır. M mantık 0 iken tam aritmetik toplama/çıkarma yapılır."
   },
   "74hc85": {
-    "name": "4-Bit Büyüklük Karşılaştırıcısı (Magnitude Comparator)",
+    "name": "4 Bit Büyüklük Karşılaştırıcı",
     "category": "Karşılaştırıcı",
-    "description": "İki adet 4-bit ikili veya BCD kelimeyi (A3..A0 ile B3..B0) büyüklük açısından karşılaştırarak A>B, A<B veya A=B çıkışlarından birini lojik 1 yapar. Kaskat bağlama girişleriyle n-bit karşılaştırıcı oluşturulabilir.",
+    "description": "İki adet 4 bitlik ikili ya da BCD sözcüğü (A3..A0 ile B3..B0) büyüklükçe karşılaştırır ve A>B, A<B ya da A=B çıkışlarından birini mantık 1 yapar. Zincirleme girişleriyle n bitlik karşılaştırıcı kurulabilir.",
     "pins": {
       "1": "B Sayısı Bit 3 (MSB)",
-      "2": "Kaskat Girişi: A < B",
-      "3": "Kaskat Girişi: A = B",
-      "4": "Kaskat Girişi: A > B",
-      "5": "Çıkış: A, B den Büyük",
-      "6": "Çıkış: A, B ye Eşit",
-      "7": "Çıkış: A, B den Küçük",
-      "8": "Şase (0V)",
+      "2": "Zincirleme Girişi: A < B",
+      "3": "Zincirleme Girişi: A = B",
+      "4": "Zincirleme Girişi: A > B",
+      "5": "Çıkış: A, B'den Büyük",
+      "6": "Çıkış: A, B'ye Eşit",
+      "7": "Çıkış: A, B'den Küçük",
+      "8": "Şase (0 V)",
       "9": "B Sayısı Bit 0 (LSB)",
       "10": "A Sayısı Bit 0 (LSB)",
       "11": "B Sayısı Bit 1",
@@ -194,16 +194,16 @@
       "13": "A Sayısı Bit 2",
       "14": "B Sayısı Bit 2",
       "15": "A Sayısı Bit 3 (MSB)",
-      "16": "Besleme Gerilimi (+5V)"
+      "16": "Besleme Gerilimi (+5 V)"
     },
     "truthTableHeaders": [
-      "Durum (A vs B)",
+      "Durum (A ile B)",
       "I(A>B)",
       "I(A<B)",
       "I(A=B)",
-      "A>B Out",
-      "A<B Out",
-      "A=B Out"
+      "A>B Çıkışı",
+      "A<B Çıkışı",
+      "A=B Çıkışı"
     ],
     "truthTableRows": [
       [
@@ -253,16 +253,16 @@
       ]
     ],
     "features": [
-      "Genişletilebilir kaskat mimarisi (Tek entegre 4-bit, çift entegre 8-bit)",
-      "İkili (Binary) ve BCD formatları ile tam uyumlu",
+      "Zincirlenerek genişletilebilir (tek entegre 4 bit, iki entegre 8 bit)",
+      "İkili ve BCD sayılarla tam uyumlu",
       "Yüksek gürültü bağışıklığı ve düşük güç tüketimi"
     ],
-    "applicationNotes": "Tek başına kullanılırken I(A=B) pini lojik 1 (VCC), I(A>B) ve I(A<B) pinleri lojik 0 (GND) çekilmelidir."
+    "applicationNotes": "Tek başına kullanıldığında I(A=B) bacağı mantık 1'e (VCC), I(A>B) ve I(A<B) bacakları mantık 0'a (GND) bağlanmalıdır."
   },
   "74hc151": {
-    "name": "8-Girişli Veri Seçici / Çoklayıcı (Multiplexer)",
-    "category": "Seçici / Çoklayıcı",
-    "description": "8 farklı veri girişinden (D0..D7) birini, 3-bit adres seçici koduna (S2, S1, S0) göre seçerek Y çıkışına ve tersini W çıkışına ileten çok amaçlı veri yönlendiricidir.",
+    "name": "8 Girişli Veri Seçici / Çoklayıcı",
+    "category": "Veri Seçici / Çoklayıcı",
+    "description": "8 veri girişinden (D0..D7) birini 3 bitlik seçme koduna (S2, S1, S0) göre seçip Y çıkışına, tersini de W çıkışına ileten çok amaçlı bir veri yönlendiricidir.",
     "pins": {
       "1": "Veri Girişi 3",
       "2": "Veri Girişi 2",
@@ -270,19 +270,19 @@
       "4": "Veri Girişi 0",
       "5": "Seçilen Veri Çıkışı",
       "6": "Ters Veri Çıkışı (Y')",
-      "7": "Yetkilendirme (Aktif 0)",
-      "8": "Şase (0V)",
-      "9": "Adres Seçici Bit 2 (MSB)",
-      "10": "Adres Seçici Bit 1",
-      "11": "Adres Seçici Bit 0 (LSB)",
+      "7": "Etkinleştirme (aktif-düşük)",
+      "8": "Şase (0 V)",
+      "9": "Seçme Girişi Bit 2 (MSB)",
+      "10": "Seçme Girişi Bit 1",
+      "11": "Seçme Girişi Bit 0 (LSB)",
       "12": "Veri Girişi 7",
       "13": "Veri Girişi 6",
       "14": "Veri Girişi 5",
       "15": "Veri Girişi 4",
-      "16": "Besleme Gerilimi (+5V)"
+      "16": "Besleme Gerilimi (+5 V)"
     },
     "truthTableHeaders": [
-      "E' (Enable)",
+      "E' (Etkinleştirme)",
       "S2",
       "S1",
       "S0",
@@ -364,36 +364,36 @@
       ]
     ],
     "features": [
-      "Doğruluk tablolarını doğrudan donanımsal mantık fonksiyonuna çevirebilme",
-      "Eşzamanlı tamamlayıcı çıkışlar (Hem Y hem Y')",
-      "Aktif-düşük Strobe/Enable yetkilendirme pini"
+      "Doğruluk tablolarını doğrudan donanımda bir mantık işlevine çevirir",
+      "Eş zamanlı tümleyen çıkışlar (hem Y hem Y')",
+      "Aktif-düşük etkinleştirme bacağı"
     ],
-    "applicationNotes": "Herhangi bir 3 veya 4 değişkenli lojik fonksiyon, ek mantık kapısına ihtiyaç kalmaksızın tek bir 74HC151 multiplexer kullanılarak sentezlenebilir."
+    "applicationNotes": "3 ya da 4 değişkenli her mantık işlevi, ek mantık kapısı gerekmeden tek bir 74HC151 çoklayıcısıyla kurulabilir."
   },
   "74hc139": {
-    "name": "Çift 2-to-4 Hat Kod Çözücü / Çoklayıcı Dağıtıcı (Decoder/Demux)",
-    "category": "Kod Çözücü / Demux",
-    "description": "Tek pakette iki bağımsız 2-girişli 4-çıkışlı kod çözücü içerir. 2-bit ikili adres girişini 4 aktif-düşük çıkıştan birine dönüştürür. Bellek adres çözümleme (Chip Select) devrelerinde standarttır.",
+    "name": "Çift 2'den 4'e Kod Çözücü / Çoklayıcı Çözücü",
+    "category": "Kod Çözücü / Çoklayıcı Çözücü",
+    "description": "Tek kılıfta iki bağımsız 2 girişli, 4 çıkışlı kod çözücü vardır. 2 bitlik ikili adresi 4 aktif-düşük çıkıştan birine çevirir. Bellek adres çözme (entegre seçme) devrelerinde standarttır.",
     "pins": {
-      "1": "Bölüm 1 Yetkilendirme (Aktif 0)",
+      "1": "Bölüm 1 Etkinleştirme (aktif-düşük)",
       "2": "Bölüm 1 Adres Bit 0",
       "3": "Bölüm 1 Adres Bit 1",
       "4": "Bölüm 1 Çıkış 0",
       "5": "Bölüm 1 Çıkış 1",
       "6": "Bölüm 1 Çıkış 2",
       "7": "Bölüm 1 Çıkış 3",
-      "8": "Şase (0V)",
+      "8": "Şase (0 V)",
       "9": "Bölüm 2 Çıkış 3",
       "10": "Bölüm 2 Çıkış 2",
       "11": "Bölüm 2 Çıkış 1",
       "12": "Bölüm 2 Çıkış 0",
       "13": "Bölüm 2 Adres Bit 1",
       "14": "Bölüm 2 Adres Bit 0",
-      "15": "Bölüm 2 Yetkilendirme (Aktif 0)",
-      "16": "Besleme Gerilimi (+5V)"
+      "15": "Bölüm 2 Etkinleştirme (aktif-düşük)",
+      "16": "Besleme Gerilimi (+5 V)"
     },
     "truthTableHeaders": [
-      "E' (Enable)",
+      "E' (Etkinleştirme)",
       "A1",
       "A0",
       "Y0",
@@ -449,33 +449,33 @@
       ]
     ],
     "features": [
-      "İki tamamen bağımsız kod çözücü ünitesi",
-      "Aktif-düşük çıkışlar (Mikroişlemci CS/CE pinleri ile tam uyumlu)",
-      "1-to-4 Demultiplexer olarak kullanılabilme (E pini veri girişi yapılır)"
+      "Tamamen bağımsız iki kod çözücü birimi",
+      "Aktif-düşük çıkışlar (mikroişlemcilerin CS/CE bacaklarıyla tam uyumlu)",
+      "1'den 4'e çoklayıcı çözücü olarak kullanılabilir (E' bacağı veri girişi yapılır)"
     ],
-    "applicationNotes": "Enable pinine seri veri bağlanarak adres girişleri hangi hatta verinin gideceğini seçen bir 1-to-4 Demultiplexer elde edilir."
+    "applicationNotes": "Etkinleştirme bacağına seri veri bağlandığında adres girişleri verinin hangi hatta gideceğini seçer; böylece 1'den 4'e bir çoklayıcı çözücü elde edilir."
   },
   "74hc148": {
-    "name": "8-to-3 Hat Öncelikli Kodlayıcı (Priority Encoder)",
+    "name": "8'den 3'e Öncelikli Kodlayıcı",
     "category": "Kodlayıcı",
-    "description": "8 aktif-düşük giriş hattından en yüksek önceliğe sahip olanı (7 numaralı hattan başlayarak) tespit eder ve 3-bitlik ikili kod üretir. Donanım kesme (Interrupt controller) yapılarında kritiktir.",
+    "description": "8 aktif-düşük giriş hattından en yüksek öncelikli olanı (7 numaralı hattan başlayarak) bulur ve 3 bitlik ikili kodunu üretir. Donanım kesme denetleyicilerinde kritik bir yapı taşıdır.",
     "pins": {
       "1": "Giriş 4",
       "2": "Giriş 5",
       "3": "Giriş 6",
       "4": "Giriş 7 (En Yüksek Öncelik)",
-      "5": "Enable Input (Aktif 0)",
+      "5": "Etkinleştirme Girişi (aktif-düşük)",
       "6": "İkili Kod Çıkış 2 (MSB)",
       "7": "İkili Kod Çıkış 1",
-      "8": "Şase (0V)",
+      "8": "Şase (0 V)",
       "9": "İkili Kod Çıkış 0 (LSB)",
       "10": "Giriş 0 (En Düşük Öncelik)",
       "11": "Giriş 1",
       "12": "Giriş 2",
       "13": "Giriş 3",
-      "14": "Grup Sinyali (Bir giriş aktifse 0)",
-      "15": "Enable Output (Kaskat için)",
-      "16": "Besleme Gerilimi (+5V)"
+      "14": "Grup Sinyali (bir giriş etkinse 0)",
+      "15": "Etkinleştirme Çıkışı (zincirleme için)",
+      "16": "Besleme Gerilimi (+5 V)"
     },
     "truthTableHeaders": [
       "EI'",
@@ -525,7 +525,7 @@
       ],
       [
         "0 (L)",
-        "Tüm Girişler 1 (Boş)",
+        "Tüm girişler 1 (istek yok)",
         "1",
         "1",
         "1",
@@ -534,40 +534,40 @@
       ]
     ],
     "features": [
-      "Girişler arasında katı öncelik hiyerarşisi (I7 > I6 > ... > I0)",
-      "Kaskat bağlantı için Grup Sinyali (GS) ve Enable Output (EO)",
-      "Kesme öncelik kontrolü ve A/D flaş dönüştürücülerde temel bileşen"
+      "Girişler arasında katı öncelik sırası (I7 > I6 > ... > I0)",
+      "Zincirleme için grup sinyali (GS') ve etkinleştirme çıkışı (EO')",
+      "Kesme önceliği denetiminde ve flaş A/D dönüştürücülerde temel bileşen"
     ],
-    "applicationNotes": "EO çıkışı bir sonraki katın EI girişine bağlanarak 16, 32 veya 64 kanallı öncelik kodlayıcı kaskatları inşa edilebilir."
+    "applicationNotes": "EO' çıkışı bir sonraki katın EI' girişine bağlanarak 16, 32 ya da 64 kanallı öncelikli kodlayıcı zincirleri kurulabilir."
   },
   "74hc161": {
-    "name": "Senkron 4-Bit İkili Sayaç (Asenkron Sıfırlamalı)",
+    "name": "Senkron 4 Bit İkili Sayaç (Asenkron Sıfırlamalı)",
     "category": "Sayaç / Ardışıl",
-    "description": "Pozitif saat kenarında 0 dan 15 e kadar sayan senkron sayaçtır. Asenkron Master Reset (MR') ve paralel yükleme (SPE') pinleriyle istenen sayıdan başlatılabilir veya döngüsel modüllere (Mod-10, Mod-12) ayarlanabilir.",
+    "description": "Saatin yükselen kenarında 0'dan 15'e kadar sayan senkron bir sayaçtır. Asenkron ana sıfırlama (MR') ve paralel yükleme (SPE') bacaklarıyla istenen sayıdan başlatılabilir ya da döngüsel modlara (mod 10, mod 12) ayarlanabilir.",
     "pins": {
-      "1": "Asenkron Sıfırlama (Aktif 0)",
-      "2": "Saat Darbe Girişi (Yükselen Kenar)",
-      "3": "Paralel Yükleme Veri 0",
-      "4": "Paralel Yükleme Veri 1",
-      "5": "Paralel Yükleme Veri 2",
-      "6": "Paralel Yükleme Veri 3",
-      "7": "Sayma Yetkilendirme Paralel",
-      "8": "Şase (0V)",
-      "9": "Senkron Paralel Yükle (Aktif 0)",
-      "10": "Sayma Yetkilendirme Trickle",
+      "1": "Asenkron Sıfırlama (aktif-düşük)",
+      "2": "Saat Girişi (Yükselen Kenar)",
+      "3": "Paralel Yükleme Verisi 0",
+      "4": "Paralel Yükleme Verisi 1",
+      "5": "Paralel Yükleme Verisi 2",
+      "6": "Paralel Yükleme Verisi 3",
+      "7": "Sayma Etkinleştirme (Paralel)",
+      "8": "Şase (0 V)",
+      "9": "Senkron Paralel Yükleme (aktif-düşük)",
+      "10": "Sayma Etkinleştirme (Zincir)",
       "11": "Sayaç Çıkışı Bit 3 (MSB)",
       "12": "Sayaç Çıkışı Bit 2",
       "13": "Sayaç Çıkışı Bit 1",
       "14": "Sayaç Çıkışı Bit 0 (LSB)",
-      "15": "Terminal Count (Taşma: Q=15 iken 1)",
-      "16": "Besleme Gerilimi (+5V)"
+      "15": "Sayım Sonu (Q = 15 iken 1)",
+      "16": "Besleme Gerilimi (+5 V)"
     },
     "truthTableHeaders": [
       "MR'",
       "CLK",
       "SPE'",
       "CEP·CET",
-      "İşlem Modu",
+      "İşlem Kipi",
       "Çıkış Q3..Q0"
     ],
     "truthTableRows": [
@@ -584,7 +584,7 @@
         "↑",
         "0 (L)",
         "X",
-        "Paralel Yükle (Preset)",
+        "Paralel Yükleme",
         "D3 D2 D1 D0"
       ],
       [
@@ -592,7 +592,7 @@
         "↑",
         "1 (H)",
         "1 (H)",
-        "Yukarı Say (Count Up)",
+        "Yukarı Sayma",
         "Q + 1"
       ],
       [
@@ -600,43 +600,43 @@
         "↑",
         "1 (H)",
         "0 (L)",
-        "Duraklat (Hold)",
+        "Bekleme",
         "Q (Değişmez)"
       ]
     ],
     "features": [
-      "Tüm flip-floplar aynı saat darbesiyle tetiklendiğinden çıkışlar eşzamanlı değişir",
-      "Terminal Count (TC) pini ile gecikmesiz kaskat sayıcı bağlantısı",
-      "Yüksek frekanslarda bile glitche izin vermeyen senkron yapı"
+      "Bütün flip-floplar aynı saat darbesiyle tetiklendiğinden çıkışlar eş zamanlı değişir",
+      "Sayım sonu (TC) bacağıyla gecikmesiz sayaç zinciri",
+      "Yüksek frekanslarda bile çıkışlarda kısa süreli yanlış değerler oluşmayan senkron yapı"
     ],
-    "applicationNotes": "Q3..Q0 çıkışları 1111 (15) olduğunda ve CET lojik 1 olduğunda TC pini lojik 1 olur ve sonraki sayıcının CET girişini tetikler."
+    "applicationNotes": "Q3..Q0 çıkışları 1111 (15) ve CET mantık 1 olduğunda TC bacağı mantık 1 olur ve sonraki sayacın CET girişini sürer."
   },
   "74hc194": {
-    "name": "4-Bit Evrensel İki Yönlü Kaydırmalı Kaydedici (Shift Register)",
-    "category": "Ardışıl / Kaydedici",
-    "description": "Dört farklı çalışma modunu destekleyen üniversal kaydedici: Paralel yükleme, Sağa kaydırma, Sola kaydırma ve Veriyi koruma. İşlemcilerin veri transfer yollarında vazgeçilmezdir.",
+    "name": "4 Bit İki Yönlü Evrensel Kaydırmalı Yazmaç",
+    "category": "Ardışıl / Yazmaç",
+    "description": "Dört çalışma kipini destekleyen evrensel bir yazmaçtır: paralel yükleme, sağa kaydırma, sola kaydırma ve veriyi koruma. İşlemcilerin veri aktarım yollarında vazgeçilmezdir.",
     "pins": {
-      "1": "Asenkron Master Reset (Aktif 0)",
-      "2": "Seri Veri Girişi Sağa (Shift-Right)",
+      "1": "Asenkron Ana Sıfırlama (aktif-düşük)",
+      "2": "Sağa Kaydırma Seri Veri Girişi",
       "3": "Paralel Veri Girişi 0",
       "4": "Paralel Veri Girişi 1",
       "5": "Paralel Veri Girişi 2",
       "6": "Paralel Veri Girişi 3",
-      "7": "Seri Veri Girişi Sola (Shift-Left)",
-      "8": "Şase (0V)",
-      "9": "Mod Kontrol Bit 0",
-      "10": "Mod Kontrol Bit 1",
+      "7": "Sola Kaydırma Seri Veri Girişi",
+      "8": "Şase (0 V)",
+      "9": "Kip Seçme Bit 0",
+      "10": "Kip Seçme Bit 1",
       "11": "Saat Girişi (Yükselen Kenar)",
       "12": "Paralel Çıkış 3",
       "13": "Paralel Çıkış 2",
       "14": "Paralel Çıkış 1",
       "15": "Paralel Çıkış 0",
-      "16": "Besleme Gerilimi (+5V)"
+      "16": "Besleme Gerilimi (+5 V)"
     },
     "truthTableHeaders": [
       "S1",
       "S0",
-      "İşlem Modu",
+      "İşlem Kipi",
       "CLK",
       "Davranış"
     ],
@@ -644,53 +644,53 @@
       [
         "0",
         "0",
-        "Veriyi Koru (Hold)",
+        "Veriyi Koruma",
         "↑",
-        "Q0..Q3 durumu değişmez"
+        "Q0..Q3 değişmez"
       ],
       [
         "0",
         "1",
-        "Sağa Kaydır (Shift Right)",
+        "Sağa Kaydırma",
         "↑",
         "Q0=DSR, Q1=Q0, Q2=Q1, Q3=Q2"
       ],
       [
         "1",
         "0",
-        "Sola Kaydır (Shift Left)",
+        "Sola Kaydırma",
         "↑",
         "Q3=DSL, Q2=Q3, Q1=Q2, Q0=Q1"
       ],
       [
         "1",
         "1",
-        "Paralel Yükle (Load)",
+        "Paralel Yükleme",
         "↑",
         "Q0=D0, Q1=D1, Q2=D2, Q3=D3"
       ]
     ],
     "features": [
-      "Seri-Giriş/Paralel-Çıkış (SIPO) ve Paralel-Giriş/Seri-Çıkış (PISO) dönüşümü",
-      "İki yönlü (Sağ / Sol) kaydırma desteği",
+      "Seri girişten paralel çıkışa (SIPO) ve paralel girişten seri çıkışa (PISO) dönüşüm",
+      "İki yönlü (sağa / sola) kaydırma",
       "Asenkron doğrudan sıfırlama"
     ],
-    "applicationNotes": "S1 ve S0 pinleri kontrol sinyalleri olup ALU çarpan/bölen birimlerinde çarpma (sola kaydırma) ve bölme (sağa kaydırma) algoritmalarında kullanılır."
+    "applicationNotes": "S1 ve S0 bacakları çalışma kipini seçer; ALU'ların çarpma/bölme birimlerinde çarpma (sola kaydırma) ve bölme (sağa kaydırma) algoritmalarında kullanılır."
   },
   "74hc189": {
-    "name": "64-Bit (16x4) Yüksek Hızlı Statik RAM",
+    "name": "64 Bit (16x4) Yüksek Hızlı Statik RAM",
     "category": "Bellek / RAM",
-    "description": "4-bitlik 16 adresi adresleyebilen (16 kelime x 4 bit) ultra hızlı SRAM entegresidir. A0..A3 adres girişleri, D0..D3 veri girişleri ve ters Q0'..Q3' çıkışları bulunur. CS' (Chip Select) ve WE' (Write Enable) ile kontrol edilir.",
-    "simulatorNote": "Tuvale 16x4 RAM eklenir (4 bit adres, ayrı 4 bitlik veri girişi ve çıkışı). Saatli yazar (WE=1 iken CLK yükselen kenarında), anında okur; çıkışları ters değildir, OE aktif-yüksektir (OE = 0 iken çıkış yüzer, çipteki CS' gibi). Başlangıçta bellek sıfırdır.",
+    "description": "16 adresin her birinde 4 bit tutan (16 sözcük x 4 bit) çok hızlı bir SRAM entegresidir. A0..A3 adres girişleri, D0..D3 veri girişleri ve ters Q0'..Q3' çıkışları vardır. CS' (entegre seçme) ve WE' (yazma etkinleştirme) bacaklarıyla denetlenir.",
+    "simulatorNote": "Tuvale 16x4 RAM eklenir (4 bit adres, ayrı 4 bitlik veri girişi ve çıkışı). Saatle yazar (WE = 1 iken CLK'nin yükselen kenarında), anında okur; çıkışları ters değildir, OE aktif-yüksektir (OE = 0 iken çıkış boşta kalır, entegredeki CS' gibi). Bellek başlangıçta sıfırdır.",
     "pins": {
       "1": "Adres Girişi Bit 0",
-      "2": "Yonga Seçimi / Chip Select (Aktif 0)",
-      "3": "Yazma Yetkilendirme / Write Enable (Aktif 0)",
+      "2": "Entegre Seçme (aktif-düşük)",
+      "3": "Yazma Etkinleştirme (aktif-düşük)",
       "4": "Veri Girişi Bit 0",
       "5": "Veri Çıkışı Bit 0 (Ters)",
       "6": "Veri Girişi Bit 1",
       "7": "Veri Çıkışı Bit 1 (Ters)",
-      "8": "Şase (0V)",
+      "8": "Şase (0 V)",
       "9": "Veri Çıkışı Bit 2 (Ters)",
       "10": "Veri Girişi Bit 2",
       "11": "Veri Çıkışı Bit 3 (Ters)",
@@ -698,11 +698,11 @@
       "13": "Adres Girişi Bit 3 (MSB)",
       "14": "Adres Girişi Bit 2",
       "15": "Adres Girişi Bit 1",
-      "16": "Besleme Gerilimi (+5V)"
+      "16": "Besleme Gerilimi (+5 V)"
     },
     "truthTableHeaders": [
-      "CS' (Chip Select)",
-      "WE' (Write Enable)",
+      "CS' (Entegre Seçme)",
+      "WE' (Yazma Etkinleştirme)",
       "İşlem",
       "Çıkış Q0..Q3"
     ],
@@ -710,48 +710,48 @@
       [
         "0 (L)",
         "0 (L)",
-        "Yazma (Write D into RAM[Addr])",
-        "Yüksek Empedans (Hi-Z)"
+        "Yazma: D, RAM[Adres]'e yazılır",
+        "Yüksek empedans (boşta)"
       ],
       [
         "0 (L)",
         "1 (H)",
-        "Okuma (Read RAM[Addr])",
-        "Bellekteki Verinin Tersi"
+        "Okuma: RAM[Adres] okunur",
+        "Bellekteki verinin tersi"
       ],
       [
         "1 (H)",
         "X",
-        "Devre Dışı (Standby / Tri-State)",
-        "Yüksek Empedans (Hi-Z)"
+        "Devre dışı (bekleme)",
+        "Yüksek empedans (boşta)"
       ]
     ],
     "features": [
-      "Hızlı erişim süresi (Statik bellek hücreleri, yenileme devresi gerektirmez)",
-      "Basit arayüz (Ayrı veri girişleri ve çıkışları)",
-      "Mikroişlemci register dosya (Register File) tasarımlarında ideal"
+      "Hızlı erişim (statik bellek hücreleri tazeleme devresi gerektirmez)",
+      "Basit arayüz (ayrı veri girişleri ve çıkışları)",
+      "Mikroişlemci yazmaç dosyası tasarımları için ideal"
     ],
-    "applicationNotes": "Yazma saatsizdir: CS' ve WE' 0 olduğu sürece D girişleri seçili adrese yazılır, bu yüzden adres WE' 0 olmadan önce oturmalıdır. WE' 1 iken seçili adresteki verinin tersi Q' çıkışlarında hazır tutulur; düz veri için çıkışlara evirici eklenir."
+    "applicationNotes": "Yazma saatsizdir: CS' ve WE' 0 olduğu sürece D girişleri seçili adrese yazılır, bu yüzden adres WE' 0'a inmeden önce oturmalıdır. WE' 1 iken seçili adresteki verinin tersi Q' çıkışlarında hazır tutulur; düz veri için çıkışlara evirici eklenir."
   },
   "74hc74": {
-    "name": "Çift D-Tipi Yükselen Kenar Tetiklemeli Flip-Flop",
+    "name": "Çift D Tipi Yükselen Kenar Tetiklemeli Flip-Flop",
     "category": "Ardışıl / Flip-Flop",
-    "description": "Tek kılıfta iki bağımsız D flip-flop içerir. Her ünitenin asenkron Preset (PRE') ve Clear (CLR') girişleri mevcuttur. Saat sinyalinin pozitif kenarında D girişindeki lojik seviyeyi Q çıkışına aktarır.",
+    "description": "Tek kılıfta iki bağımsız D flip-flop vardır. Her birinin asenkron kurma (PRE') ve sıfırlama (CLR') girişleri bulunur. Saatin yükselen kenarında D girişindeki mantık seviyesini Q çıkışına aktarır.",
     "pins": {
-      "1": "Flip-Flop 1 Asenkron Sıfırlama",
+      "1": "Flip-Flop 1 Asenkron Sıfırlama (aktif-düşük)",
       "2": "Flip-Flop 1 Veri Girişi",
       "3": "Flip-Flop 1 Saat Girişi (↑)",
-      "4": "Flip-Flop 1 Asenkron Kurma",
+      "4": "Flip-Flop 1 Asenkron Kurma (aktif-düşük)",
       "5": "Flip-Flop 1 Çıkışı",
       "6": "Flip-Flop 1 Ters Çıkışı",
-      "7": "Şase (0V)",
+      "7": "Şase (0 V)",
       "8": "Flip-Flop 2 Ters Çıkışı",
       "9": "Flip-Flop 2 Çıkışı",
-      "10": "Flip-Flop 2 Asenkron Kurma",
+      "10": "Flip-Flop 2 Asenkron Kurma (aktif-düşük)",
       "11": "Flip-Flop 2 Saat Girişi (↑)",
       "12": "Flip-Flop 2 Veri Girişi",
-      "13": "Flip-Flop 2 Asenkron Sıfırlama",
-      "14": "Besleme Gerilimi (+5V)"
+      "13": "Flip-Flop 2 Asenkron Sıfırlama (aktif-düşük)",
+      "14": "Besleme Gerilimi (+5 V)"
     },
     "truthTableHeaders": [
       "PRE'",
@@ -807,35 +807,35 @@
         "1 (H)",
         "L/H",
         "X",
-        "Q0 (Koru)",
-        "Q0' (Koru)"
+        "Q0 (Korunur)",
+        "Q0' (Korunur)"
       ]
     ],
     "features": [
-      "Saat kenar tetiklemeli (Edge-triggered) güvenli çalışma",
-      "Asenkron PRE ve CLR girişleri saat darbesinden bağımsız önceliğe sahiptir",
-      "Frekans bölücü (Q' u D ye bağlayarak f/2 elde edilir)"
+      "Kenar tetiklemeli güvenli çalışma",
+      "Asenkron PRE' ve CLR' girişleri saatten bağımsız olarak önceliklidir",
+      "Frekans bölücü: Q' çıkışı D girişine bağlanınca f/2 elde edilir"
     ],
-    "applicationNotes": "Q' çıkışı D girişine geri beslendiğinde her saat darbesinde durum değiştirerek giriş saat frekansını tam yarıya (f/2) böler."
+    "applicationNotes": "Q' çıkışı D girişine geri bağlandığında flip-flop her saat darbesinde durum değiştirir ve saat frekansını tam yarıya (f/2) böler."
   },
   "74hc76": {
-    "name": "Çift J-K Flip-Flop (Preset ve Clear Girişli)",
+    "name": "Çift JK Flip-Flop (Kurma ve Sıfırlama Girişli)",
     "category": "Ardışıl / Flip-Flop",
-    "description": "Evrensel flip-flop mimarisi olan JK flip-flop, J ve K girişlerinin durumuna göre Tutma (00), Sıfırlama (01), Kurma (10) ve Durum Değiştirme / Toggle (11) işlemlerini icra eder.",
+    "description": "Evrensel flip-flop olan JK flip-flop, J ve K girişlerine göre tutma (00), sıfırlama (01), kurma (10) ve durum değiştirme (11) işlemlerini yapar.",
     "pins": {
       "1": "Flip-Flop 1 Saat Girişi",
-      "2": "Flip-Flop 1 Asenkron Kur",
-      "3": "Flip-Flop 1 Asenkron Sıfırla",
+      "2": "Flip-Flop 1 Asenkron Kurma (aktif-düşük)",
+      "3": "Flip-Flop 1 Asenkron Sıfırlama (aktif-düşük)",
       "4": "Flip-Flop 1 J Girişi",
-      "5": "Besleme Gerilimi (+5V)",
+      "5": "Besleme Gerilimi (+5 V)",
       "6": "Flip-Flop 2 Saat Girişi",
-      "7": "Flip-Flop 2 Asenkron Kur",
-      "8": "Flip-Flop 2 Asenkron Sıfırla",
+      "7": "Flip-Flop 2 Asenkron Kurma (aktif-düşük)",
+      "8": "Flip-Flop 2 Asenkron Sıfırlama (aktif-düşük)",
       "9": "Flip-Flop 2 J Girişi",
       "10": "Flip-Flop 2 Ters Çıkışı",
       "11": "Flip-Flop 2 Çıkışı",
       "12": "Flip-Flop 2 K Girişi",
-      "13": "Şase (0V)",
+      "13": "Şase (0 V)",
       "14": "Flip-Flop 1 Ters Çıkışı",
       "15": "Flip-Flop 1 Çıkışı",
       "16": "Flip-Flop 1 K Girişi"
@@ -853,41 +853,41 @@
         "0",
         "0",
         "Qn",
-        "Tut (No change)"
+        "Tutma (değişmez)"
       ],
       [
         "↓",
         "0",
         "1",
         "0",
-        "Sıfırla (Reset)"
+        "Sıfırlama"
       ],
       [
         "↓",
         "1",
         "0",
         "1",
-        "Kur (Set)"
+        "Kurma"
       ],
       [
         "↓",
         "1",
         "1",
         "Qn'",
-        "Tersle / Toggle (Durum Değiştir)"
+        "Tersleme (durum değiştirir)"
       ]
     ],
     "features": [
-      "J=1, K=1 iken kusursuz Toggle modu (Asenkron ikili sayıcıların temeli)",
-      "Bağımsız PRE ve CLR girişleri",
+      "J = 1, K = 1 iken kusursuz durum değiştirme (asenkron ikili sayaçların temeli)",
+      "Bağımsız PRE' ve CLR' girişleri",
       "Düşen kenar tetiklemeli (saat 1'den 0'a inerken)"
     ],
-    "applicationNotes": "J ve K pinleri lojik 1 çekildiğinde T (Toggle) flip-flop davranışı sergiler ve peş peşe bağlanarak ikili asenkron sayıcılar üretilir."
+    "applicationNotes": "J ve K bacakları mantık 1'e çekildiğinde flip-flop T (durum değiştiren) flip-flop gibi davranır; art arda bağlanarak asenkron ikili sayaçlar kurulur."
   },
   "74hc08": {
-    "name": "Dörtlü 2-Girişli VE Kapısı (Quad 2-Input AND Gate)",
+    "name": "Dörtlü 2 Girişli VE Kapısı",
     "category": "Temel Kapılar",
-    "description": "Tek pakette dört bağımsız 2-girişli VE (AND) kapısı sunar. Her iki giriş de lojik 1 olduğunda çıkış lojik 1 olur.",
+    "description": "Tek kılıfta dört bağımsız 2 girişli VE kapısı vardır. İki giriş de mantık 1 olduğunda çıkış mantık 1 olur.",
     "pins": {
       "1": "Kapı 1 Giriş A",
       "2": "Kapı 1 Giriş B",
@@ -895,14 +895,14 @@
       "4": "Kapı 2 Giriş A",
       "5": "Kapı 2 Giriş B",
       "6": "Kapı 2 Çıkış (A·B)",
-      "7": "Şase (0V)",
+      "7": "Şase (0 V)",
       "8": "Kapı 3 Çıkış (A·B)",
       "9": "Kapı 3 Giriş A",
       "10": "Kapı 3 Giriş B",
       "11": "Kapı 4 Çıkış (A·B)",
       "12": "Kapı 4 Giriş A",
       "13": "Kapı 4 Giriş B",
-      "14": "Besleme Gerilimi (+5V)"
+      "14": "Besleme Gerilimi (+5 V)"
     },
     "truthTableHeaders": [
       "A",
@@ -932,16 +932,16 @@
       ]
     ],
     "features": [
-      "Düşük gecikme süresi (~9ns)",
-      "Standard CMOS/TTL pin uyumu",
+      "Kısa yayılım gecikmesi (~9 ns)",
+      "Standart CMOS/TTL bacak yerleşimi",
       "Tamponlu çıkışlar"
     ],
-    "applicationNotes": "Adres kod çözücülerin ara kapılarında ve yetkilendirme (maskeleme) sinyallerinde yaygındır."
+    "applicationNotes": "Adres kod çözücülerin ara kapılarında ve etkinleştirme (maskeleme) sinyallerinde yaygın kullanılır."
   },
   "74hc86": {
-    "name": "Dörtlü 2-Girişli Dışlamalı VEYA Kapısı (Quad 2-Input XOR)",
+    "name": "Dörtlü 2 Girişli ÖZEL VEYA (XOR) Kapısı",
     "category": "Temel Kapılar",
-    "description": "Tek pakette dört bağımsız XOR kapısı sunar. Girişler birbirinden farklı olduğunda lojik 1, aynı olduğunda lojik 0 üretir. Eşlik (Parity) ve toplayıcı devrelerinin temelidir.",
+    "description": "Tek kılıfta dört bağımsız 2 girişli ÖZEL VEYA kapısı vardır. Girişler farklı olduğunda mantık 1, aynı olduğunda mantık 0 üretir. Eşlik ve toplayıcı devrelerinin temelidir.",
     "pins": {
       "1": "Kapı 1 Giriş A",
       "2": "Kapı 1 Giriş B",
@@ -949,14 +949,14 @@
       "4": "Kapı 2 Giriş A",
       "5": "Kapı 2 Giriş B",
       "6": "Kapı 2 Çıkış (A⊕B)",
-      "7": "Şase (0V)",
+      "7": "Şase (0 V)",
       "8": "Kapı 3 Çıkış (A⊕B)",
       "9": "Kapı 3 Giriş A",
       "10": "Kapı 3 Giriş B",
       "11": "Kapı 4 Çıkış (A⊕B)",
       "12": "Kapı 4 Giriş A",
       "13": "Kapı 4 Giriş B",
-      "14": "Besleme Gerilimi (+5V)"
+      "14": "Besleme Gerilimi (+5 V)"
     },
     "truthTableHeaders": [
       "A",
@@ -986,25 +986,25 @@
       ]
     ],
     "features": [
-      "Girişlerden biri 1 yapıldığında kontrollü evirici (inverter) gibi davranır",
-      "İkili toplayıcıların (Half Adder, Full Adder) toplam basamağını oluşturur",
-      "CRC ve Hamming hata düzeltme devrelerinde kritik"
+      "Girişlerden biri 1 yapıldığında denetimli evirici gibi davranır",
+      "İkili toplayıcıların (yarım ve tam toplayıcı) toplam basamağını oluşturur",
+      "CRC ve Hamming hata düzeltme devrelerinde kritiktir"
     ],
-    "applicationNotes": "B girişine kontrol biti bağlanırsa: Kontrol=0 iken Y=A (tampon), Kontrol=1 iken Y=A' (evirici) olarak programlanabilir."
+    "applicationNotes": "B girişine bir denetim biti bağlanırsa denetim = 0 iken Y = A (tampon), denetim = 1 iken Y = A' (evirici) olur."
   },
   "74hc138": {
-    "name": "3-to-8 Hat Kod Çözücü / Çözücü Dağıtıcı (Decoder/Demux)",
-    "category": "Kod Çözücü / Demux",
-    "description": "3-bit ikili adresi (A0..A2) 8 aktif-düşük çıkıştan birine dönüştürür. Bellek adresleme, I/O port seçimi ve minterm üretimi için endüstri standardıdır.",
+    "name": "3'ten 8'e Kod Çözücü / Çoklayıcı Çözücü",
+    "category": "Kod Çözücü / Çoklayıcı Çözücü",
+    "description": "3 bitlik ikili adresi (A0..A2) 8 aktif-düşük çıkıştan birine çevirir. Bellek adresleme, G/Ç portu seçimi ve minterm üretimi için endüstri standardıdır.",
     "pins": {
       "1": "Adres Girişi Bit 0",
       "2": "Adres Girişi Bit 1",
       "3": "Adres Girişi Bit 2",
-      "4": "Yetkilendirme 1 (Aktif 0)",
-      "5": "Yetkilendirme 2 (Aktif 0)",
-      "6": "Yetkilendirme 3 (Aktif 1)",
+      "4": "Etkinleştirme 1 (aktif-düşük)",
+      "5": "Etkinleştirme 2 (aktif-düşük)",
+      "6": "Etkinleştirme 3 (aktif-yüksek)",
       "7": "Çıkış 7 (m7)",
-      "8": "Şase (0V)",
+      "8": "Şase (0 V)",
       "9": "Çıkış 6 (m6)",
       "10": "Çıkış 5 (m5)",
       "11": "Çıkış 4 (m4)",
@@ -1012,7 +1012,7 @@
       "13": "Çıkış 2 (m2)",
       "14": "Çıkış 1 (m1)",
       "15": "Çıkış 0 (m0)",
-      "16": "Besleme Gerilimi (+5V)"
+      "16": "Besleme Gerilimi (+5 V)"
     },
     "truthTableHeaders": [
       "E3 · E2' · E1'",
@@ -1097,34 +1097,34 @@
       ]
     ],
     "features": [
-      "3 adet bağımsız yetkilendirme (Enable) pini ile kolay genişletme",
+      "Bağımsız 3 etkinleştirme bacağıyla kolay genişletme",
       "Yüksek hızlı silikon kapılı CMOS yapı (5 V'ta tipik gecikme yaklaşık 12 ns)",
-      "1-to-8 Demultiplexer olarak veri dağıtımı"
+      "1'den 8'e çoklayıcı çözücü olarak veri dağıtımı"
     ],
-    "applicationNotes": "Giriş yetkileri E3=1, E1'=0, E2'=0 sağlandığında A0..A2 adresine karşılık gelen Y pini 0 olur; diğer 7 pin 1 seviyesinde kalır."
+    "applicationNotes": "Etkinleştirme koşulları (E3 = 1, E1' = 0, E2' = 0) sağlandığında A0..A2 adresine karşılık gelen Y bacağı 0 olur; diğer 7 bacak 1'de kalır."
   },
   "74ls47": {
-    "name": "BCD to 7-Segment Kod Çözücü / LED Sürücü",
+    "name": "BCD'den 7 Parçalı Göstergeye Kod Çözücü / Sürücü",
     "category": "Kod Çözücü / Gösterge",
-    "description": "4-Bit BCD ikili girişini (A, B, C, D) ortak anotlu 7-segment LED göstergesini doğrudan sürmek üzere 7 çıkışa (a..g) dönüştürür. Açık kollektörlü yüksek akım çıkışları içerir.",
-    "simulatorNote": "Tuvale 7447 çipi eklenir: çıkışlar açık kollektörlü değil, doğrudan 0/1 sürer (ortak anotlu göstergeye direnç gerekmez). BI'/RBO' bacağında iç pull-up vardır.",
+    "description": "4 bitlik BCD girişini (A, B, C, D), ortak anotlu 7 parçalı LED göstergeyi doğrudan sürmek için 7 çıkışa (a..g) çevirir. Açık kollektörlü, yüksek akımlı çıkışları vardır.",
+    "simulatorNote": "Tuvale 7447 entegresi eklenir: çıkışlar açık kollektörlü değil, doğrudan 0/1 sürer (ortak anotlu göstergeye direnç gerekmez). BI'/RBO' bacağında iç pull-up direnci vardır.",
     "pins": {
       "1": "BCD Veri Girişi Bit 1",
       "2": "BCD Veri Girişi Bit 2",
-      "3": "Lamba Test Girişi (Aktif 0)",
-      "4": "Karartma Girişi / Sıfır Bastırma Çıkışı (Aktif 0)",
-      "5": "Sıfır Bastırma Girişi (Aktif 0)",
+      "3": "Lamba Test Girişi (aktif-düşük)",
+      "4": "Karartma Girişi / Sıfır Bastırma Çıkışı (aktif-düşük)",
+      "5": "Sıfır Bastırma Girişi (aktif-düşük)",
       "6": "BCD Veri Girişi Bit 3 (MSB)",
       "7": "BCD Veri Girişi Bit 0 (LSB)",
-      "8": "Şase (0V)",
-      "9": "Segment e Çıkışı",
-      "10": "Segment d Çıkışı",
-      "11": "Segment c Çıkışı",
-      "12": "Segment b Çıkışı",
-      "13": "Segment a Çıkışı",
-      "14": "Segment g Çıkışı",
-      "15": "Segment f Çıkışı",
-      "16": "Besleme Gerilimi (+5V)"
+      "8": "Şase (0 V)",
+      "9": "e Parçası Çıkışı",
+      "10": "d Parçası Çıkışı",
+      "11": "c Parçası Çıkışı",
+      "12": "b Parçası Çıkışı",
+      "13": "a Parçası Çıkışı",
+      "14": "g Parçası Çıkışı",
+      "15": "f Parçası Çıkışı",
+      "16": "Besleme Gerilimi (+5 V)"
     },
     "truthTableHeaders": [
       "D C B A (Sayı)",
@@ -1250,10 +1250,10 @@
       ]
     ],
     "features": [
-      "Açık kollektörlü 15V / 24mA yüksek akım sürücü çıkışları",
-      "Otomatik öndeki anlamsız sıfırları gizleme (Zero suppression / RBI)",
-      "Lamba test pini ile ekran sağlamlık kontrolü"
+      "Açık kollektörlü 15 V / 24 mA yüksek akımlı sürücü çıkışları",
+      "Baştaki anlamsız sıfırları otomatik gizleme (RBI' ile sıfır bastırma)",
+      "Lamba test bacağıyla göstergenin sağlamlık denetimi"
     ],
-    "applicationNotes": "Çıkışlar aktif-düşüktür: 0 olan segment yanar, bu yüzden ortak anotlu ekranla kullanılır. 6 ve 9 kuyruksuz gösterilir (6'da a, 9'da d sönük). LT' pini 0 yapıldığında tüm 7 segment aynı anda yanarak ekran test edilir. Normal çalışmada LT' ve RBI' pinleri lojik 1 (VCC) seviyesine çekilmelidir."
+    "applicationNotes": "Çıkışlar aktif-düşüktür: 0 olan parça yanar, bu yüzden ortak anotlu göstergeyle kullanılır. 6 ve 9 kuyruksuz gösterilir (6'da a, 9'da d sönük). LT' bacağı 0 yapıldığında 7 parçanın tümü birden yanar ve gösterge sınanır. Normal çalışmada LT' ve RBI' bacakları mantık 1'e (VCC) çekilmelidir."
   }
 }
