@@ -63,7 +63,7 @@ export function runOsProgram(check: OsProgramCheck, ws: LessonWorkspace): CheckR
   if (typeof image === 'string') return fail(check, 'programSetup', [{ key: image === 'badElf' ? 'program.osBadElf' : 'program.osNotLoaded', targets: [part.id] }]);
 
   const m = new OsMachine({ profile: PROFILE_V, ramBytes: RAM_BYTES, timebaseHz: 0 });
-  const rtc = m.devices.find((d): d is GoldfishRtc => d instanceof GoldfishRtc);
+  const rtc = (m.devices as readonly unknown[]).find((d): d is GoldfishRtc => d instanceof GoldfishRtc);
   const clock = () => Number(m.core.csr.instret) / OS_CHECK_INSTRUCTIONS_PER_MS;
   if (rtc) rtc.now = clock;
   const out: number[] = [];
