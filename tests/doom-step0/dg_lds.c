@@ -4,7 +4,7 @@
  * DG_DrawFrame counts instructions per frame with minstret; after MAXFRAMES frames it prints a summary and ends.
  * MAXFRAMES=0 (the app's build, scripts/bundle-doom.mjs): no frame limit, only the "LDS running" line every 500 frames.
  * Lines the harness (run.ts) reads: "LDS first frame after", "LDS frame N", "LDS snap N" (the PRESENT of frame N is
- * one to save), "LDS running", "LDS summary". */
+ * one to save), "LDS running", "LDS summary", "LDS settings". */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,6 +12,7 @@
 #include "doomgeneric.h"
 #include "doomkeys.h"
 #include "i_video.h"
+#include "m_config.h"
 
 /* the display: PRESENT shows the pixels through the palette; the palette takes words only */
 #define DISPLAY_BASE 0x30000000u
@@ -51,6 +52,72 @@ static uint32_t palette_shadow[256];
 static int palette_sent;
 
 void DG_Init(void) { rtc_base = lds_rtc_ns(); }
+
+/*
+ * The settings the menus change, kept in default.cfg (in Doom's "name value" lines). doomgeneric builds m_config.c
+ * without its file code (ORIGCODE is off), so M_LoadDefaults and M_SaveDefaults read and write nothing; the link wraps
+ * both (build.mjs: --wrap), and the wrappers below read and write this file. libc.c keeps *.cfg files in RAM and in
+ * the machine's save store, as the saves. Doom writes its settings only when it quits, and the machine is rarely quit
+ * (it is paused, reset or closed), so DG_DrawFrame looks at them once a second and writes the file when one changed.
+ * Only the app's build (INTERACTIVE) does this: the timedemo runs keep Doom's defaults.
+ */
+void __real_M_LoadDefaults(void);
+void __real_M_SaveDefaults(void);
+#if defined(INTERACTIVE)
+static char *const settings[] = { "mouse_sensitivity", "sfx_volume", "music_volume", "show_messages", "screenblocks", "detaillevel" };
+#define SETTINGS ((int)(sizeof settings / sizeof settings[0]))
+#define SETTINGS_FILE "default.cfg"
+static int settings_seen[SETTINGS];
+static uint32_t settings_at;
+static void settings_remember(void) {
+  for (int i = 0; i < SETTINGS; i++) settings_seen[i] = M_GetIntVariable(settings[i]);
+}
+static void settings_write(void) {
+  FILE *f = fopen(SETTINGS_FILE, "w");
+  if (!f) return;
+  for (int i = 0; i < SETTINGS; i++) fprintf(f, "%-30s%d\n", settings[i], M_GetIntVariable(settings[i]));
+  fclose(f);
+}
+#endif
+void __wrap_M_LoadDefaults(void) {
+  __real_M_LoadDefaults();
+#if defined(INTERACTIVE)
+  FILE *f = fopen(SETTINGS_FILE, "r");
+  if (f) {
+    char line[128], name[80], value[100];
+    while (fgets(line, sizeof line, f))
+      if (sscanf(line, "%79s %99[^\r\n]", name, value) == 2)
+        for (int i = 0; i < SETTINGS; i++)
+          if (!strcmp(name, settings[i])) M_SetVariable(settings[i], value);
+    fclose(f);
+  }
+  settings_remember();
+  printf("LDS settings %s:", f ? "read" : "default");
+  for (int i = 0; i < SETTINGS; i++) printf(" %s %d", settings[i], settings_seen[i]);
+  printf("\n");
+#endif
+}
+/* (Doom calls it when it quits) */
+void __wrap_M_SaveDefaults(void) {
+  __real_M_SaveDefaults();
+#if defined(INTERACTIVE)
+  settings_write();
+#endif
+}
+#if defined(INTERACTIVE)
+static void settings_check(void) {
+  uint32_t now = DG_GetTicksMs();
+  if (now - settings_at < 1000) return;
+  settings_at = now;
+  for (int i = 0; i < SETTINGS; i++)
+    if (M_GetIntVariable(settings[i]) != settings_seen[i]) {
+      settings_remember();
+      settings_write();
+      printf("LDS settings written\n");
+      return;
+    }
+}
+#endif
 
 /* DG_ScreenBuffer and colors to the display, then PRESENT */
 static void present(void) {
@@ -92,6 +159,9 @@ void DG_DrawFrame(void) {
   if (frames > 1 && frames % 500 == 0) printf("LDS running: %d frames, avg %u instructions per frame\n", frames - 1, (unsigned)(sum_frame / (frames - 1)));
   t_last = now;
   frames++;
+#if defined(INTERACTIVE)
+  settings_check();
+#endif
 #if MAXFRAMES > 0
   if (frames > MAXFRAMES) {
     int n = frames - 1;

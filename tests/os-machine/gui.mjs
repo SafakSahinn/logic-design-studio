@@ -433,8 +433,9 @@ try {
 
     // saves that outlive the machine: from the open menu a new game (Enter three times), saved to the first slot
     // (F2, Enter, "a", Enter); the window's Saves row lists it, the file is in the user data folder; a reset and
-    // Start boot Doom again; F3 makes it read the save store (at its first file operation) and Enter loads the slot
-    const KEYS = { Enter: ['Enter', 13], F2: ['F2', 113], F3: ['F3', 114], KeyA: ['a', 65] };
+    // Start boot Doom again; F3 makes it read the save store (at its first file operation) and Enter loads the slot.
+    // F8 before the reset turns the messages off: a setting, kept in default.cfg next to the saves, read at the start
+    const KEYS = { Enter: ['Enter', 13], F2: ['F2', 113], F3: ['F3', 114], F8: ['F8', 119], KeyA: ['a', 65] };
     const tap = async (code, after = 600) => {
       const [key, vk] = KEYS[code];
       await ev(`${DC}.focus()`);
@@ -459,6 +460,13 @@ try {
     for (let i = 0; i < 20 && !existsSync(savedFile); i++) await sleep(250);
     out.doomSaveOnDisk = existsSync(savedFile) ? readFileSync(savedFile).length : 0;
     expect('doomSaveOnDisk', out.doomSaveOnDisk > 1000 && !!out.doomSaves && out.doomSaves.includes(`doomsav0.dsg:${out.doomSaveOnDisk}`) && !existsSync(join(profile, 'doom-saves', 'temp.dsg')));
+    await tap('F8', 500);
+    const cfgFile = join(profile, 'doom-saves', 'default.cfg');
+    for (let i = 0; i < 20 && !existsSync(cfgFile); i++) await sleep(250);
+    out.doomSettingsOnDisk = existsSync(cfgFile) ? readFileSync(cfgFile, 'utf8') : null;
+    expect('doomSettingsOnDisk', /^show_messages +0$/m.test(out.doomSettingsOnDisk ?? ''));
+    out.doomSaves = await wait(`(()=>{const f=${SV}?.dataset.savesFiles; return f && /default\\.cfg:\\d+/.test(f) ? f : null})()`, 5000);
+    expect('doomSettingsListed', !!out.doomSaves);
     await ev(`document.querySelector('${DW} [data-os-machine="reset"]').click()`);
     await sleep(300);
     await ev(`document.querySelector('${DW} [data-os-machine="toggle"]').click()`);
@@ -471,6 +479,8 @@ try {
     expect('doomSaveReadBackAfterReset', out.doomSaveReadBack === out.doomSaveOnDisk);
     out.doomSaveLoaded = await wait(`(()=>{const m=/doomsav0\\.dsg: (\\d+) bytes read/.exec(${SCR}); return m ? Number(m[1]) : null})()`, 20000);
     expect('doomSaveLoadsAfterReset', out.doomSaveLoaded === out.doomSaveOnDisk);
+    out.doomSettingsRead = await ev(`(/LDS settings read:.{0,140}/.exec(${SCR}) ?? [null])[0]`);
+    expect('doomSettingsReadAfterReset', /show_messages 0/.test(out.doomSettingsRead ?? ''));
     const shotWithSaves = await send('Page.captureScreenshot', { format: 'png' });
     // Clear asks once more: the first click only arms it, the second removes the files (the list and the folder)
     const CL = `document.querySelector('${DW} [data-os-machine="saves-clear"]')`;
@@ -480,9 +490,9 @@ try {
     const kept = await ev(`${SV}?.dataset.savesFiles`);
     await ev(`${CL}.click()`);
     const cleared = await wait(`${SV}?.dataset.savesFiles === '' ? 1 : null`, 3000);
-    for (let i = 0; i < 20 && existsSync(savedFile); i++) await sleep(250);
-    out.doomSavesClear = { armed, kept, cleared, onDisk: existsSync(savedFile) };
-    expect('doomSavesClear', /Remove all/.test(armed ?? '') && kept === out.doomSaves && cleared === 1 && !existsSync(savedFile));
+    for (let i = 0; i < 20 && (existsSync(savedFile) || existsSync(cfgFile)); i++) await sleep(250);
+    out.doomSavesClear = { armed, kept, cleared, onDisk: existsSync(savedFile) || existsSync(cfgFile) };
+    expect('doomSavesClear', /Remove all/.test(armed ?? '') && kept === out.doomSaves && cleared === 1 && !out.doomSavesClear.onDisk);
     writeFileSync(process.env.LDS_DOOM_SHOT ?? join(process.env.OUT_DIR, 'os-machine-doom.png'), Buffer.from(shotWithSaves.result.data, 'base64'));
   } else out.doom = `SKIP: no Doom files in ${doomDir} (npm run bundle:doom)`;
   out.logs = logs.filter((l) => l.startsWith('EXC') || l.startsWith('error'));

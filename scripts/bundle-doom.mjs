@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { join, relative } from 'node:path';
-import { buildElf, COMPILER_RT_TAG, CRT0, DOOMGENERIC, fetchSources, findClang, FREEDOOM_VERSION, here, root, RT_HEADERS, RT_SOURCES, run, unzipEntry } from '../tests/doom-step0/build.mjs';
+import { buildElf, COMPILER_RT_TAG, CRT0, DOOMGENERIC, fetchSources, findClang, FREEDOOM_VERSION, here, LINK_WRAPS, root, RT_HEADERS, RT_SOURCES, run, unzipEntry } from '../tests/doom-step0/build.mjs';
 
 const OUT = join(root, 'build', 'doom-dist');
 
@@ -118,7 +118,8 @@ Building: in a Logic Design Studio checkout, "npm run bundle:llvm" (copies an in
         -DCMAP256 -DFEATURE_SOUND -c <each file>   (doomgeneric/doomgeneric/*.c of build.mjs's list and
         compiler-rt/*.c with -w, lds-platform/i_ldssound.c with -I doomgeneric/doomgeneric, lds-platform/dg_lds.c with -I doomgeneric/doomgeneric -DINTERACTIVE -DMAXFRAMES=0)
   clang --target=riscv32-unknown-elf -march=rv32im_zicsr_zifencei -mabi=ilp32 -nostdlib -fuse-ld=lld
-        -Wl,--gc-sections -T lds-platform/doom.ld <objects> -o doom.elf
+        -Wl,--gc-sections ${LINK_WRAPS.map((s) => `-Wl,--wrap=${s}`).join(' ')} -T lds-platform/doom.ld <objects> -o doom.elf
+  (the wraps send Doom's settings load and save to lds-platform/dg_lds.c)
 `;
 const sourceZip = zip([
   ...dgFiles.map((f) => ({ name: `doomgeneric/${f.name}`, data: f.data })),

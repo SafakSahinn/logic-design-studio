@@ -17,8 +17,8 @@ export const FREEDOOM_VERSION = '0.13.0';
 const FREEDOOM = `https://github.com/freedoom/freedoom/releases/download/v${FREEDOOM_VERSION}/freedoom-${FREEDOOM_VERSION}.zip`;
 export const COMPILER_RT_TAG = 'llvmorg-21.1.0';
 const COMPILER_RT = `https://raw.githubusercontent.com/llvm/llvm-project/${COMPILER_RT_TAG}/compiler-rt`;
-export const RT_SOURCES = ['addsf3.c', 'divsf3.c', 'mulsf3.c', 'extendsfdf2.c', 'fixdfsi.c', 'fixsfsi.c', 'fixunsdfsi.c', 'floatsidf.c', 'floatsisf.c', 'floatunsidf.c', 'comparedf2.c', 'muldf3.c', 'subdf3.c', 'adddf3.c', 'divdi3.c', 'udivdi3.c', 'udivmoddi4.c', 'fp_mode.c'];
-export const RT_HEADERS = ['fp_lib.h', 'fp_add_impl.inc', 'fp_mul_impl.inc', 'fp_div_impl.inc', 'fp_extend.h', 'fp_extend_impl.inc', 'fp_fixint_impl.inc', 'fp_fixuint_impl.inc', 'fp_compare_impl.inc', 'int_lib.h', 'int_types.h', 'int_endianness.h', 'int_util.h', 'int_math.h', 'fp_mode.h', 'int_div_impl.inc', 'int_to_fp.h', 'int_to_fp_impl.inc'];
+export const RT_SOURCES = ['addsf3.c', 'divsf3.c', 'mulsf3.c', 'extendsfdf2.c', 'fixdfsi.c', 'fixsfsi.c', 'fixunsdfsi.c', 'floatsidf.c', 'floatsisf.c', 'floatunsidf.c', 'comparedf2.c', 'muldf3.c', 'subdf3.c', 'adddf3.c', 'divdi3.c', 'udivdi3.c', 'udivmoddi4.c', 'fp_mode.c', 'truncdfsf2.c'];
+export const RT_HEADERS = ['fp_lib.h', 'fp_add_impl.inc', 'fp_mul_impl.inc', 'fp_div_impl.inc', 'fp_extend.h', 'fp_extend_impl.inc', 'fp_fixint_impl.inc', 'fp_fixuint_impl.inc', 'fp_compare_impl.inc', 'int_lib.h', 'int_types.h', 'int_endianness.h', 'int_util.h', 'int_math.h', 'fp_mode.h', 'int_div_impl.inc', 'int_to_fp.h', 'int_to_fp_impl.inc', 'fp_trunc.h', 'fp_trunc_impl.inc'];
 // doomgeneric's Makefile list without the X11 backend (dg_lds.c is the platform layer)
 export const DOOM_SOURCES = 'am_map doomdef doomstat dstrings d_event d_items d_iwad d_loop d_main d_mode d_net f_finale f_wipe g_game hu_lib hu_stuff info i_cdmus i_endoom i_joystick i_scale i_sound i_system i_timer memio mus2mid m_argv m_bbox m_cheat m_config m_controls m_fixed m_menu m_misc m_random p_ceilng p_doors p_enemy p_floor p_inter p_lights p_map p_maputl p_mobj p_plats p_pspr p_saveg p_setup p_sight p_spec p_switch p_telept p_tick p_user r_bsp r_data r_draw r_main r_plane r_segs r_sky r_things sha1 sounds statdump st_lib st_stuff s_sound tables v_video wi_stuff w_checksum w_file w_main w_wad z_zone w_file_stdc i_input i_video doomgeneric dummy'.split(' ');
 /** The runtime start file of the OS machine's profile V (MIT, toolchain/rv32i) */
@@ -103,6 +103,9 @@ function stale(src, obj, ownNewest) {
   return mtime(obj) < Math.max(mtime(src), ownNewest);
 }
 
+/** Doom's functions the link sends to the platform layer's __wrap_ ones (dg_lds.c: the settings file) */
+export const LINK_WRAPS = ['M_LoadDefaults', 'M_SaveDefaults'];
+
 /**
  * Builds doom-<variant>.elf in build/doom/ and returns its path. dgFlags: the -D flags of dg_lds.c (the platform
  * layer is compiled per variant, into dg_lds_<variant>.o; everything else is shared by every variant).
@@ -148,7 +151,7 @@ export async function buildElf(src, variant, dgFlags) {
   const objs = [...readdirSync(objDir).map((f) => join(objDir, f)).filter((f) => shared.has(f)), jobs[jobs.length - 1].obj];
   const elf = join(work, `doom-${variant}.elf`);
   if (todo.length || !existsSync(elf) || mtime(elf) < Math.max(...objs.map(mtime), own)) {
-    run(clang, [...target, '-nostdlib', '-fuse-ld=lld', '-Wl,--gc-sections', '-T', join(here, 'doom.ld'), ...objs, '-o', elf]);
+    run(clang, [...target, '-nostdlib', '-fuse-ld=lld', '-Wl,--gc-sections', ...LINK_WRAPS.map((s) => `-Wl,--wrap=${s}`), '-T', join(here, 'doom.ld'), ...objs, '-o', elf]);
   }
   return elf;
 }

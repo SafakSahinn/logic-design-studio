@@ -189,7 +189,8 @@ kayıtlarının bir sıfırlamadan ya da ertesi günden sonra hâlâ orada olmas
   kayıtları yüklendikten sonra başlıyor.
 - **Port**: RAM dosyaları temel adlarıyla anılıyor (Doom'un adlarında `./.savegame/` var); ilk dosya işlemi depodaki
   `*.dsg` dosyalarını RAM dosyalarına okuyor, bir yazma `fclose`'da depoya gidiyor, `remove` siliyor, `rename` yeni adı
-  yazıp eskisini siliyor.
+  yazıp eskisini siliyor. Ayar dosyası `default.cfg` de aynı yolla tutuluyor (6.4.0'dan sonra eklendi:
+  [os-machine-doom.tr.md](os-machine-doom.tr.md) §5).
 - **Pencere** (`savesRow.tsx`) programın kayıtlarını boyutlarıyla listeliyor; Temizle ikinci tıklamadan sonra hepsini
   siliyor (çalışan program sıfırlanana dek RAM'deki kopyasını tutuyor).
 - Henüz sınanmadı: web sürümünün IndexedDB arka ucu (web sürümünde Doom yok; kullanıcının kendi programına hizmet

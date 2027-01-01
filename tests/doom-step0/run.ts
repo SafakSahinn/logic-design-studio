@@ -5,7 +5,8 @@
 // Mode "saves": a new game, saved to the first slot (F2, a name, Enter), walked on, then loaded back (F3): the save
 // file is written in RAM (libc.c) and read back whole, and the loaded view is the saved one, not the walked one. Then
 // the machine is reset: the save store (0x1000_4000) kept the slot's file, the port reads it back at start, and F3 on
-// the title screen loads the saved view again.
+// the title screen loads the saved view again. Before the reset F8 turns the messages off: the port writes default.cfg
+// to the store, and after the reset it starts with the messages off.
 // In every mode the host takes the sound output's frames at the RTC's clock, as the page's audio output would (an
 // underrun when the port is late). Mode "sound": the title screen is silent, the menu's keys make sounds, and a shot
 // fired in a new game is the pistol's lump (DSPISTOL) mixed at the game's volume, frame for frame; the music: the
@@ -80,7 +81,7 @@ if (!m.setDataFile({ bytes: new Uint8Array(wad.buffer, wad.byteOffset, wad.lengt
 type Step = { at: number; key?: number; down?: boolean; shot?: string; reset?: true };
 /** A key pressed at `at` ms and let go `hold` ms later */
 const press = (at: number, key: number, hold = 80): Step[] => [{ at, key, down: true }, { at: at + hold, key, down: false }];
-const ENTER = 0x28, ESC = 0x29, UP = 0x52, F2 = 0x3b, F3 = 0x3c;
+const ENTER = 0x28, ESC = 0x29, UP = 0x52, F2 = 0x3b, F3 = 0x3c, F8 = 0x41;
 // the saves test: Escape, then Enter three times (New Game, the first episode, the default skill); in the game F2
 // opens the save menu, Enter takes the first slot, "ab" names it and Enter saves; Up held walks on; F3 and Enter load it
 const SAVE_SCRIPT: Step[] = [
@@ -94,8 +95,10 @@ const SAVE_SCRIPT: Step[] = [
   ...press(9200, F3), ...press(9600, ENTER),
   // (after the screen wipe the load starts with)
   { at: 12500, shot: 'loaded' },
+  // F8: the messages off (a setting: default.cfg is written within a second)
+  ...press(12600, F8),
   // a machine reset: the RTC and the times below start from 0 again
-  { at: 12600, reset: true },
+  { at: 14200, reset: true },
   { at: 2400, shot: 'title-again' },
   ...press(2600, F3), ...press(3000, ENTER),
   { at: 6500, shot: 'reloaded' },
@@ -288,10 +291,18 @@ if (soundMode) {
   const same = (a: string, b: string) => { const x = shots.get(a)!, y = shots.get(b)!; return x.every((v, i) => v === y[i]); };
   /** Pixels that differ between two shots, above the status bar (the view and the messages) */
   const differ = (a: string, b: string) => { const x = shots.get(a)!, y = shots.get(b)!; let d = 0; for (let i = 0; i < 320 * 168; i++) if (x[i * 4] !== y[i * 4] || x[i * 4 + 1] !== y[i * 4 + 1] || x[i * 4 + 2] !== y[i * 4 + 2]) d++; return d; };
-  const written = lines.map((l) => /^LDS save file (\S+): (\d+) bytes written/.exec(l)).filter(Boolean) as RegExpExecArray[];
-  const read = lines.map((l) => /^LDS save file (\S+): (\d+) bytes read/.exec(l)).filter(Boolean) as RegExpExecArray[];
-  const fromStore = lines.map((l) => /^LDS save file (\S+): (\d+) bytes from the save store/.exec(l)).filter(Boolean) as RegExpExecArray[];
-  const stored = [...m.saves!.files].map(([k, v]) => `${k} ${v.length}`);
+  const saveLines = (re: RegExp) => lines.map((l) => re.exec(l)).filter((r): r is RegExpExecArray => !!r && r[1].endsWith('.dsg'));
+  const written = saveLines(/^LDS save file (\S+): (\d+) bytes written/);
+  const read = saveLines(/^LDS save file (\S+): (\d+) bytes read/);
+  const fromStore = saveLines(/^LDS save file (\S+): (\d+) bytes from the save store/);
+  const stored = [...m.saves!.files].filter(([k]) => k.endsWith('.dsg')).map(([k, v]) => `${k} ${v.length}`);
+  // the settings: as the port started (before and after the reset), the file in the store
+  const settings = lines.map((l) => /^LDS settings (read|default):(.*)$/.exec(l)).filter(Boolean).map((r) => ({ from: r![1], values: r![2].trim() }));
+  const setting = (i: number, name: string) => Number(new RegExp(`\\b${name} (-?\\d+)`).exec(settings[i]?.values ?? '')?.[1] ?? NaN);
+  const cfg = m.saves!.files.get('default.cfg');
+  const cfgText = cfg ? new TextDecoder().decode(cfg) : '';
+  console.log(`[host] settings at the start: ${settings.map((s) => `${s.from}: ${s.values}`).join('; after the reset ')}`);
+  console.log(`[host] default.cfg in the store: ${cfg ? `${cfg.length} bytes, ${JSON.stringify(cfgText)}` : 'none'}`);
   const reloaded = differ('saved', 'reloaded');
   const size = written.length ? Number(written[written.length - 1][2]) : 0;
   const walked = differ('saved', 'walked'), loaded = differ('saved', 'loaded');
@@ -307,6 +318,9 @@ if (soundMode) {
     ['the save store keeps the slot\'s file (and not temp.dsg)', stored.length === 1 && stored[0] === `doomsav0.dsg ${size}`],
     ['after a reset the port reads it back from the store', fromStore.length === 1 && fromStore[0][1] === 'doomsav0.dsg' && Number(fromStore[0][2]) === size],
     ['F3 on the title screen after the reset loads the saved view', !same('title-again', 'reloaded') && reloaded * 4 < walked],
+    ['the first start has the default settings (messages on)', settings.length === 2 && settings[0].from === 'default' && setting(0, 'show_messages') === 1],
+    ['F8 writes default.cfg to the store, with the messages off', lines.filter((l) => l === 'LDS settings written').length === 1 && /^show_messages +0$/m.test(cfgText) && /^screenblocks +10$/m.test(cfgText)],
+    ['after the reset the port reads it back: the messages stay off, the rest as before', settings[1]?.from === 'read' && setting(1, 'show_messages') === 0 && settings[1].values === settings[0].values.replace('show_messages 1', 'show_messages 0')],
   ];
   for (const [what, ok] of checks) console.log(`[host] ${ok ? 'ok  ' : 'FAIL'} ${what}`);
   process.exitCode = checks.every(([, ok]) => ok) ? 0 : 1;

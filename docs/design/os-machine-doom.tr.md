@@ -4,7 +4,7 @@ Ayrıntılar İngilizce belgede: [os-machine-doom.md](os-machine-doom.md).
 
 Durum: Doom planının 2. adımı ([doom-step0.tr.md](doom-step0.tr.md) ve [os-display-keyboard.tr.md](os-display-keyboard.tr.md)
 sonrası). Doom masaüstü uygulamasında oynanabiliyor: **"İşletim Sistemi Makinesi: Doom"** hazır devresi (Örnek devreler,
-işlemci grubu) oyunu OS makinesinin penceresinde çalıştırıyor. Dosyalar [doom-bundle.tr.md](doom-bundle.tr.md)'den
+İşletim Sistemi ve Doom grubu) oyunu OS makinesinin penceresinde çalıştırıyor. Dosyalar [doom-bundle.tr.md](doom-bundle.tr.md)'den
 geliyor (`npm run bundle:doom`).
 
 ## 1. Hazır devre
@@ -62,7 +62,7 @@ Electron'un hızlandırıcısı da yok; ekran panelinin tuş işleyicisi olaylar
 ## 5. Testler ve açık işler
 
 - `npm run test:os-machine`: veri dosyası. `npm run measure:doom -- saves`: başsız olarak bir oyun kaydediliyor (F2)
-  ve geri yükleniyor (F3). `node tests/os-machine/gui.mjs` (`npx vite build` sonrası): son adımda `build/doom-dist`
+  ve geri yükleniyor (F3); bir ayar (F8, mesajlar kapalı) sıfırlamadan sonra `default.cfg`'de duruyor. `node tests/os-machine/gui.mjs` (`npx vite build` sonrası): son adımda `build/doom-dist`
   varsa Doom hazır devresi, yoksa SKIP satırı.
 - Oyun kayıtları: portun C kitaplığı (`tests/doom-step0/libc.c`) `*.dsg` dosyalarıyla RAM'de çalışıyor: F2
   `temp.dsg`'yi yazıyor, Doom yuvanın dosyasını silip `temp.dsg`'nin adını ona çeviriyor, menüler yuvaların
@@ -70,8 +70,18 @@ Electron'un hızlandırıcısı da yok; ekran panelinin tuş işleyicisi olaylar
   bırakmadığından silinen dosyanın arabelleği sonrakine kullanılıyor). Her değişiklik makinenin kayıt deposuna
   (0x1000_4000) da gidiyor; uygulama depoyu kullanıcı verisi klasöründe (`doom-saves/`) tutuyor ve bir başlangıçtan
   sonraki ilk dosya işlemi depodaki kayıtları geri okuyor. Böylece kayıtlar sıfırlamadan ve uygulamayı kapatmaktan
-  sonra da duruyor ([os-machine-sound.tr.md](os-machine-sound.tr.md) §5.1). Pencere onları listeliyor. Yazılan başka dosyalar (ayarlar) hâlâ hiçbir
-  yere gitmiyor: geri okunsalar ayar ayrıştırıcısı C kitaplığında olmayan bir scanf'te dönüp dururdu.
+  sonra da duruyor ([os-machine-sound.tr.md](os-machine-sound.tr.md) §5.1). Pencere onları listeliyor.
+- Ayarlar: doomgeneric `m_config.c`'yi dosya kodu olmadan derliyor (`ORIGCODE` kapalı), bu yüzden Doom'un kendi
+  `M_LoadDefaults` / `M_SaveDefaults` işlevleri hiçbir şey okuyup yazmıyor. Bağlama ikisini sarıyor (`build.mjs`,
+  `LINK_WRAPS`: `--wrap`; doomgeneric değiştirilmiyor). Platform katmanının sarmalayıcıları (`dg_lds.c`) menülerin
+  değiştirdiği altı ayarı (fare duyarlılığı, efekt ve müzik sesi, mesajlar, ekran boyutu, ayrıntı) Doom'un "ad değer"
+  satırlarıyla `default.cfg`'de tutuyor. Dosya başlangıçta `M_SetVariable` ile okunuyor. Doom çıkarken yazılıyor; makineden
+  nadiren çıkıldığı için bir menü ayarı değiştirdikten sonraki bir saniye içinde de yazılıyor (`DG_DrawFrame` saniyede
+  bir bakıyor). `libc.c` `*.cfg` dosyalarını kayıtlar gibi tutuyor (RAM, sonra kayıt deposu): pencerenin Kayıtlar
+  satırında `default.cfg` de görünüyor, Temizle ayarları da sıfırlıyor. C kitaplığına bir `sscanf` / `fscanf`
+  (tamsayılar, dizgiler, tarama kümeleri; `M_SetVariable` sayılarını bununla ayrıştırıyor) ve yazılan dosyaya `fputc`
+  eklendi. Derlemeye compiler-rt'nin `truncdfsf2.c`'si katıldı (`M_SetVariable` bir float ayarı kuruyor). Tuş atamaları ve
+  parlaklık (F11) tutulmuyor: tuşları hiçbir menü değiştirmiyor, doomgeneric de parlaklığı ayar olarak bağlamıyor.
 - Ses: efektler ses çıkışından (0x1000_3000) çalıyor, port onları kesmesinde karıştırıyor; müzik MIDI dosyası olarak
   teslim ediliyor ve sayfanın kendi sentezleyicisiyle çalıyor ([os-machine-sound.tr.md](os-machine-sound.tr.md) §4.1).
-- Açık: hazır devre pencereyi kendiliğinden açmıyor (çift tıklama gerekiyor).
+- Hazır devre makinenin penceresini kendisiyle birlikte açıyor (`CircuitPreset.openDialog`); çift tıklama yeniden açar.

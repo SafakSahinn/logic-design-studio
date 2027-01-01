@@ -4,7 +4,7 @@ Turkish summary: [os-machine-doom.tr.md](os-machine-doom.tr.md).
 
 Status: step 2 of the Doom plan, after [doom-step0.md](doom-step0.md) (the port, headless) and
 [os-display-keyboard.md](os-display-keyboard.md) (the display and the keyboard). Doom is playable in the desktop app:
-the preset **"OS machine: Doom"** (Example circuits, processor group) runs it in the OS machine's window. The files
+the preset **"OS machine: Doom"** (Example circuits, OS Machine & Doom group) runs it in the OS machine's window. The files
 come from [doom-bundle.md](doom-bundle.md) (`npm run bundle:doom`).
 
 ## 1. The preset
@@ -76,7 +76,8 @@ shortcuts see them. Nothing was added in `before-input-event`.
 ## 5. Tests
 
 - `npm run test:os-machine`: the data file (os-machine.md §10).
-- `npm run measure:doom -- saves`: a game saved (F2) and loaded back (F3), headless (§6).
+- `npm run measure:doom -- saves`: a game saved (F2) and loaded back (F3), headless, and a setting (F8, the messages
+  off) kept in `default.cfg` over a reset (§6).
 - `node tests/os-machine/gui.mjs` (after `npx vite build`): last step, with `build/doom-dist` (else a SKIP line): the
   preset opens, the machine runs, the Display panel is on with freedoom1.wad as the data file, frames come (PRESENTs
   from the canvas), the picture is not black, Escape on the focused canvas is taken and the frame changes. Its
@@ -87,13 +88,21 @@ shortcuts see them. Nothing was added in `before-input-event`.
 - Sound: the effects play through the sound output (0x1000_3000), mixed by the port in its interrupt; the music is
   handed over as a MIDI file and played by the page's own synthesizer ([os-machine-sound.md](os-machine-sound.md)
   §4.1).
-- The preset does not open the machine's window by itself: a double-click opens it (a preset has no way to name a
-  part window to open; that would be a small change in `CircuitPreset` and `openPreset`).
+- The preset opens the machine's window with it (`CircuitPreset.openDialog`); a double-click opens it again.
 - Saved games: the port's C library (`tests/doom-step0/libc.c`) works on the `*.dsg` files in RAM: F2 writes
   `temp.dsg`, Doom removes the slot's file and renames `temp.dsg` to it, the menus read the slots' descriptions and F3
   reads one whole (about 60 KB at the start of E1M1; a removed file's buffer serves the next one, as the allocator
   never frees). Each change goes through to the machine's save store (0x1000_4000), which the app keeps in its user
   data folder (`doom-saves/`), and the first file operation after a start reads the store's saves back, so they
   outlive a reset and closing the app ([os-machine-sound.md](os-machine-sound.md) §5.1). The window lists them.
-  Other written files (the config) still go nowhere: read back, the config parser would spin on a scanf the C library
-  does not have.
+- Settings: doomgeneric builds `m_config.c` without its file code (`ORIGCODE` is off), so Doom's own
+  `M_LoadDefaults` / `M_SaveDefaults` read and write nothing. The link wraps both (`build.mjs`, `LINK_WRAPS`:
+  `--wrap`, doomgeneric stays unmodified) and the platform layer's wrappers (`dg_lds.c`) keep the six settings the
+  menus change (mouse sensitivity, effects and music volume, messages, screen size, detail) in `default.cfg`, Doom's
+  "name value" lines: read at the start through `M_SetVariable`, written when Doom quits and, as the machine is seldom
+  quit, within a second of a menu changing one (`DG_DrawFrame` looks once a second). `libc.c` keeps `*.cfg` files as
+  it keeps the saves (RAM, then the save store), so the window's Saves row lists `default.cfg` too and Clear resets
+  the settings. The C library gained a `sscanf` / `fscanf` (integers, strings, scan sets; `M_SetVariable` parses its
+  numbers with it) and `fputc` into a written file; compiler-rt's `truncdfsf2.c` joined the build (`M_SetVariable`
+  sets a float setting). Key bindings and the gamma (F11) are not kept: no menu changes the keys, and doomgeneric
+  does not bind the gamma as a setting.

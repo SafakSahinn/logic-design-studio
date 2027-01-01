@@ -221,16 +221,17 @@ static FILE handles[8];
 static FILE sink = { 0, 0, 0, 3 };
 
 /*
- * Save games (*.dsg) are worked on in RAM: Doom writes a save to temp.dsg, then removes the slot's file and renames
- * temp.dsg to it (G_DoSaveGame); the menu reads the slots' descriptions and a load reads one whole. The RAM files are
+ * Save games (*.dsg) and the settings (*.cfg) are worked on in RAM. Doom writes a save to temp.dsg, then removes the
+ * slot's file and renames temp.dsg to it (G_DoSaveGame); the menu reads the slots' descriptions and a load reads one
+ * whole. The settings are default.cfg, read at start and written when a menu changes one (dg_lds.c). The RAM files are
  * named by their base name (Doom's names carry its save folder, "./.savegame/"). The allocator never frees, so a
- * removed file keeps its buffer for the next file: the saves take at most a few buffers of a save's size. Other
- * files written (the config) still go nowhere: read back, the config parser would wait for a scanf that never comes.
+ * removed file keeps its buffer for the next file: the files take at most a few buffers of a save's size. Other files
+ * written go nowhere.
  *
  * The machine's save store (0x1000_4000, docs/design/os-machine-sound.md §5) makes them outlive the machine: before
- * the first file operation the *.dsg files it holds are read into RAM files, and each change goes through to it (a
- * write when the file is closed, a remove, a rename as a write and a remove). Without the store they last until the
- * machine is reset, as before.
+ * the first file operation the *.dsg and *.cfg files it holds are read into RAM files, and each change goes through
+ * to it (a write when the file is closed, a remove, a rename as a write and a remove). Without the store they last
+ * until the machine is reset, as before.
  */
 #define RAM_FILES 16
 static struct ram_file { char name[96]; uint8_t *buf; long size, cap; } ram_files[RAM_FILES];
@@ -238,9 +239,10 @@ static const char *base_name(const char *name) {
   const char *b = strrchr(name, '/');
   return b ? b + 1 : name;
 }
+/* A save (*.dsg) or a settings file (*.cfg): kept in RAM and in the save store */
 static int is_save(const char *name) {
   size_t n = strlen(name);
-  return n > 4 && !strcasecmp(name + n - 4, ".dsg") && n < sizeof ram_files[0].name;
+  return n > 4 && (!strcasecmp(name + n - 4, ".dsg") || !strcasecmp(name + n - 4, ".cfg")) && n < sizeof ram_files[0].name;
 }
 static int ram_find(const char *name) {
   name = base_name(name);
@@ -286,7 +288,7 @@ static uint32_t store_run(uint32_t op, const char *name, const void *buffer, uin
   STORE_GO = 1;
   return STORE_RESULT;
 }
-/* Once, before the first file operation: the store's *.dsg files into RAM files */
+/* Once, before the first file operation: the store's *.dsg and *.cfg files into RAM files */
 static void store_load(void) {
   if (store_state) return;
   store_state = STORE_ID == 0x4c445353u ? 1 : -1;
@@ -401,7 +403,11 @@ char *fgets(char *s, int n, FILE *f) {
   s[i] = 0;
   return s;
 }
-int fputc(int c, FILE *f) { if (f->kind == 2) uart_put((char)c); return c; }
+int fputc(int c, FILE *f) {
+  if (f->kind == 2) uart_put((char)c);
+  else if (f->kind == 4) { char b = (char)c; if (!fwrite(&b, 1, 1, f)) return EOF; }
+  return c;
+}
 int fputs(const char *s, FILE *f) { while (*s) fputc(*s++, f); return 0; }
 int putchar(int c) { uart_put((char)c); return c; }
 int puts(const char *s) { while (*s) uart_put(*s++); uart_put('\n'); return 0; }
@@ -433,8 +439,110 @@ int isatty(int fd) { (void)fd; return 0; }
 int stat(const char *p, struct stat *s) { FILE *f = fopen(p, "r"); if (!f) return -1; s->st_size = f->size; s->st_mode = 0100000; fclose(f); return 0; }
 int mkdir(const char *p, mode_t m) { (void)p; (void)m; return 0; }
 int open(const char *p, int flags, ...) { (void)p; (void)flags; return -1; }
-int sscanf(const char *s, const char *fmt, ...) { (void)s; (void)fmt; return 0; }
-int fscanf(FILE *f, const char *fmt, ...) { (void)f; (void)fmt; return EOF; }
+
+/* ------------------------------------------------------------------ scanf */
+/*
+ * What Doom reads with it: the numbers of its settings (m_config.c's "%x" and "%i", m_misc.c's " 0x%x", " 0%o", " %d")
+ * and dg_lds.c's lines of default.cfg ("%79s %99[^\n]"). Conversions: d i u o x X, s, c, [set] (with ^ and a leading ]), n, % ; a width, * to
+ * skip, the size letters ignored (int and long are one size here). No floats: Doom reads those with atof.
+ */
+typedef struct { const char *s; FILE *f; int n; } in_t;
+static int in_get(in_t *in) {
+  int c = in->f ? fgetc(in->f) : *in->s ? (uint8_t)*in->s++ : EOF;
+  if (c != EOF) in->n++;
+  return c;
+}
+static void in_unget(in_t *in, int c) {
+  if (c == EOF) return;
+  in->n--;
+  if (in->f) ungetc(c, in->f); else in->s--;
+}
+static int digit_of(int c, int base) {
+  int d = isdigit(c) ? c - '0' : isalpha(c) ? tolower(c) - 'a' + 10 : 99;
+  return d < base ? d : -1;
+}
+static int vscan(in_t *in, const char *fmt, va_list ap) {
+  int got = 0, c = 0;
+/* a matching failure gives the conversions so far; an input failure before the first one gives EOF */
+#define SCAN_FAIL return c == EOF && !got ? EOF : got
+  for (; *fmt; fmt++) {
+    if (isspace((uint8_t)*fmt)) {
+      while ((c = in_get(in)) != EOF && isspace(c)) {}
+      in_unget(in, c);
+      continue;
+    }
+    if (*fmt != '%' || fmt[1] == '%') {
+      if (*fmt == '%') {
+        fmt++;
+        while ((c = in_get(in)) != EOF && isspace(c)) {}
+      } else c = in_get(in);
+      if (c != (uint8_t)*fmt) { in_unget(in, c); SCAN_FAIL; }
+      continue;
+    }
+    fmt++;
+    int skip = 0, width = 0;
+    if (*fmt == '*') { skip = 1; fmt++; }
+    while (isdigit((uint8_t)*fmt)) width = width * 10 + (*fmt++ - '0');
+    while (*fmt == 'l' || *fmt == 'h' || *fmt == 'z' || *fmt == 'j' || *fmt == 't') fmt++;
+    const char conv = *fmt;
+    if (!conv) break;
+    if (conv == 'n') { if (!skip) *va_arg(ap, int *) = in->n; continue; }
+    if (conv != 'c' && conv != '[') {
+      while ((c = in_get(in)) != EOF && isspace(c)) {}
+      in_unget(in, c);
+    }
+    if (conv == 's' || conv == 'c' || conv == '[') {
+      const char *set = 0;
+      size_t set_len = 0;
+      int negate = 0;
+      if (conv == '[') {
+        fmt++;
+        if (*fmt == '^') { negate = 1; fmt++; }
+        set = fmt;
+        if (*fmt == ']') fmt++;
+        while (*fmt && *fmt != ']') fmt++;
+        if (!*fmt) return got;
+        set_len = (size_t)(fmt - set);
+      }
+      if (!width) width = conv == 'c' ? 1 : 0x7fffffff;
+      char *out = skip ? 0 : va_arg(ap, char *);
+      int k = 0;
+      while (k < width && (c = in_get(in)) != EOF) {
+        int take = conv == 'c' || (conv == 's' ? !isspace(c) : (memchr(set, c, set_len) != 0) != negate);
+        if (!take) { in_unget(in, c); break; }
+        if (out) out[k] = (char)c;
+        k++;
+      }
+      if (!k) SCAN_FAIL;
+      if (out && conv != 'c') out[k] = 0;
+      if (out) got++;
+      continue;
+    }
+    int base = conv == 'd' || conv == 'u' ? 10 : conv == 'x' || conv == 'X' ? 16 : conv == 'o' ? 8 : conv == 'i' ? 0 : -1;
+    if (base < 0) return got;
+    if (!width) width = 0x7fffffff;
+    int k = 0, digits = 0, neg = 0;
+    unsigned long v = 0;
+    c = in_get(in);
+    if (k < width && (c == '-' || c == '+')) { neg = c == '-'; k++; c = in_get(in); }
+    if (k < width && c == '0' && (base == 0 || base == 16)) {
+      k++, digits++;
+      c = in_get(in);
+      if (k < width && (c == 'x' || c == 'X')) { k++; base = 16; c = in_get(in); }
+      else if (base == 0) base = 8;
+    }
+    if (base == 0) base = 10;
+    for (int d; k < width && c != EOF && (d = digit_of(c, base)) >= 0; k++, digits++, c = in_get(in)) v = v * (unsigned)base + (unsigned)d;
+    in_unget(in, c);
+    if (!digits) SCAN_FAIL;
+    if (!skip) { *va_arg(ap, int *) = (int)(neg ? 0 - v : v); got++; }
+  }
+#undef SCAN_FAIL
+  return got;
+}
+int vsscanf(const char *s, const char *fmt, va_list ap) { in_t in = { s, 0, 0 }; return vscan(&in, fmt, ap); }
+int sscanf(const char *s, const char *fmt, ...) { va_list ap; va_start(ap, fmt); int r = vsscanf(s, fmt, ap); va_end(ap); return r; }
+int fscanf(FILE *f, const char *fmt, ...) { va_list ap; va_start(ap, fmt); in_t in = { 0, f, 0 }; int r = vscan(&in, fmt, ap); va_end(ap); return r; }
 
 /* ------------------------------------------------------------------ printf */
 typedef struct { char *buf; size_t cap, len; FILE *f; } out_t;

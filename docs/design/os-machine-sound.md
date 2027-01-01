@@ -182,7 +182,8 @@ anything but that its saves are still there after a reset or the next day.
   (`lds-os-saves`). Doom starts once its saves are loaded.
 - **The port**: the RAM files are named by their base name (Doom's names carry `./.savegame/`); the first file
   operation reads the store's `*.dsg` files into RAM files, a write goes through at `fclose`, a `remove` removes, a
-  `rename` writes the new name and removes the old one.
+  `rename` writes the new name and removes the old one. The settings file `default.cfg` is kept the same way (added
+  after 6.4.0: [os-machine-doom.md](os-machine-doom.md) §6).
 - **The window** (`savesRow.tsx`) lists the program's saves with their sizes; Clear removes them all after a second
   click (a running program keeps its RAM copy until the reset).
 - Not tested yet: the web edition's IndexedDB backend (the web edition has no Doom; it serves a user's own program).
