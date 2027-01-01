@@ -679,6 +679,11 @@ export interface CircuitPreset {
    * a picture at all; without it the preset keeps the user's current timing.
    */
   timing?: 'unit' | 'timed' | 'fast';
+  /**
+   * The id of a part whose own window opens with the preset (the Doom machine's window, its display on); a part
+   * without a window of its own opens nothing
+   */
+  openDialog?: string;
 }
 
 // Truth-table output cell: '-' = don't care (output X or Z),

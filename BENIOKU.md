@@ -62,6 +62,10 @@ Görüntüler masaüstü uygulamasından alındı (`npm run showcase:shots`, aç
     <td valign="top"><img src="docs/img/tr/showcase-ball.gif" alt="Tüm Çipler örneği: karo ve sprite çipinde damalı bir zeminde seken top sprite'ı"><br><sub><b>Zıplayan top.</b> <i>Tüm Çipler</i> örneği: tek bir C programı yoldaki üç çipi birden sürer; top sprite'ı karo ekranında seker, VGA metni ve UART da çalışır.</sub></td>
   </tr>
   <tr>
+    <td valign="top"><img src="docs/img/tr/showcase-doom.gif" alt="İşletim sistemi makinesi parçasının ekranında oynayan Freedoom tanıtım demosu; Doom, makinenin RV32IMA işlemcisinde çalışıyor"><br><sub><b>İşletim sistemi makinesinde Doom.</b> Freedoom ile doomgeneric, V profilinin RV32IMA modelinde çalışır: kendine ait 320 × 200 paletli bir ekran ve bir klavye; uygulamada saniyede yaklaşık 13 kare.</sub></td>
+    <td valign="top"><img src="docs/img/tr/showcase-doom-window.png" alt="Doom makinesinin penceresi: freedoom1.wad'ın göründüğü Veri dosyası satırı ve oyunu gösteren Ekran paneli"><br><sub><b>Kendi WAD dosyanız.</b> Örnek, Freedoom'u makinenin RAM'ine veri dosyası olarak yükler; pencerenin Veri dosyası satırı başka bir IWAD da alır (örneğin asıl <code>doom1.wad</code>), Başlat'a basınca Doom onunla açılır.</sub></td>
+  </tr>
+  <tr>
     <td valign="top"><img src="docs/img/tr/showcase-gate-cube.gif" alt="Kapı düzeyi 3B dönüşüm çipinin döndürdüğü, kapı düzeyi 2B GPU'nun doldurduğu küp"><br><sub><b>İki kapı çipinden küp.</b> <code>XFORM3D</code> (717 kapı) köşeleri döndürüp izdüşürür, <code>GPU2D</code> (2.627 kapı) yüzleri doldurur; saat çevrimi başına bir piksel.</sub></td>
     <td valign="top"><img src="docs/img/tr/showcase-shapes3d.gif" alt="Bir ROM'un sürdüğü 3B grafik çipi: üçgen, kare, piramit ve küp dönüyor"><br><sub><b>İşlemcisiz 3B çip.</b> Bir sayaç 64 kare × 32 komutluk bir ROM'u adımlar; 3B grafik çipi bir üçgeni, bir kareyi, bir piramidi ve bir küpü döndürür.</sub></td>
   </tr>

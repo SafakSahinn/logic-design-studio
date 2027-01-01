@@ -628,6 +628,53 @@ export const SCENES = [
     },
   },
   {
+    // Doom (doomgeneric + Freedoom) on the OS machine, profile V: the preset "OS machine: Doom" fetches doom.elf and
+    // freedoom1.wad from npm run bundle:doom's build/doom-dist, starts by itself and opens the machine's window with
+    // the Display panel on; the GIF is the display canvas alone (no UI text: the same picture in both languages)
+    // during the attract demo, about 13 frames a second in the app
+    name: 'showcase-doom',
+    needs: ['build/doom-dist/doom.elf', 'build/doom-dist/freedoom1.wad'],
+    async run(h) {
+      await h.open('os_machine_doom', { mode: 'video' });
+      const DC = `document.querySelector('[data-os-machine-window="doom_os"] [data-os-machine="display-canvas"]')`;
+      await h.wait(`!!${DC}`, 30000);
+      // the title screen, then the first demo: wait until the demo has played a while
+      await h.wait(`Number(${DC}?.dataset.presents ?? 0) > 320`, 120000);
+      const r = await h.ev(`(()=>{const b=${DC}.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height}})()`);
+      const clip = { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.w), height: Math.round(r.h) };
+      await h.record('showcase-doom', clip, { seconds: 8, fps: 12, width: 640 });
+    },
+  },
+  {
+    // the Doom machine's window: the Data file row (the WAD in the RAM; another IWAD can be loaded there) and the
+    // Display panel, light theme
+    name: 'showcase-doom-window',
+    needs: ['build/doom-dist/doom.elf', 'build/doom-dist/freedoom1.wad'],
+    async run(h) {
+      await h.open('os_machine_doom');
+      const DW = `document.querySelector('[data-os-machine-window="doom_os"]')`;
+      const DC = `${DW}?.querySelector('[data-os-machine="display-canvas"]')`;
+      const box = async () => h.ev(`(()=>{const b=${DW}.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height}})()`);
+      await h.wait(`!!${DC}`, 30000);
+      // the window opens at the right edge, partly outside the page: dragged by its title bar until it fits
+      let r = await box();
+      const dx = Math.min(0, 1440 - 20 - (r.x + r.w));
+      if (dx < 0) {
+        const mouse = (type, x) => h.send('Input.dispatchMouseEvent', { type, x, y: r.y + 30, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+        await mouse('mousePressed', r.x + 60);
+        for (let k = 1; k <= 8; k++) await mouse('mouseMoved', r.x + 60 + (dx * k) / 8);
+        await mouse('mouseReleased', r.x + 60 + dx);
+        await h.sleep(400);
+        r = await box();
+      }
+      // the first demo (the title screen comes first, its frames the fastest)
+      await h.wait(`Number(${DC}?.dataset.presents ?? 0) > 320`, 120000);
+      await h.sleep(1500);
+      const clip = { x: Math.max(0, Math.round(r.x - 10)), y: Math.max(0, Math.round(r.y - 10)), width: Math.round(r.w + 20), height: Math.min(900 - Math.max(0, Math.round(r.y - 10)), Math.round(r.h + 20)) };
+      await h.shot('showcase-doom-window', clip);
+    },
+  },
+  {
     // v6: SERV, an RV32I core written in Verilog, as a circuit of gate ICs made by Expand to gates, running the
     // console's demo (Fibonacci numbers on the TTY); the Verilog Entity part beside it holds the source
     name: 'showcase-serv-gates',

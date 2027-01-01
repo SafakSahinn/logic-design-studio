@@ -5533,6 +5533,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     // The old circuit's notes would float over the preset (undo brings them back with the old circuit)
     setAnnotations([]);
     setSelectedAnnotationId(null);
+    // A preset may open one part's own window with it (the Doom machine's, its display on)
+    const dialogId = preset.openDialog;
+    if (dialogId && sim.components.some((c) => c.id === dialogId && getPart(c.type)?.dialog)) setPartDialogCompId(dialogId);
 
     // If preset is music or graphics, set appropriate clock tempo & auto-run
     const clkComp = preset.components.find((c) => c.type === 'clock');

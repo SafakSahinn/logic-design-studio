@@ -84,7 +84,9 @@ const profile = mkdtempSync(join(tmpdir(), 'lds-os-machine-profile-'));
 const env = { ...process.env };
 delete env.NODE_ENV;
 delete env.ELECTRON_RUN_AS_NODE;
-const app = spawn(req('electron'), [ROOT, `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--mute-audio', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'], { cwd: ROOT, env, stdio: 'ignore' });
+const app = spawn(req('electron'), [ROOT, `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--mute-audio', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+  // (the display canvases draw on requestAnimationFrame, which stops while other windows cover the app's)
+  '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows'], { cwd: ROOT, env, stdio: 'ignore' });
 const out = {};
 let failed = false;
 const expect = (name, ok) => {
@@ -357,9 +359,9 @@ try {
   } else out.linuxImages = `SKIP: no Linux images in ${linuxDir}`;
 
   // Doom (step 2; only with npm run bundle:doom's build/doom-dist): the preset "OS machine: Doom" opens (?preset=),
-  // its machine fetches doom.elf and freedoom1.wad through window.ldsDoom and starts by itself; its window opens with
-  // the Display panel on and the WAD as the data file; the game draws (not an all-black frame); Escape on the focused
-  // canvas reaches it (the frame changes, the game runs on)
+  // its machine fetches doom.elf and freedoom1.wad through window.ldsDoom and starts by itself; its window opens with the
+  // preset (no double-click), the Display panel on and the WAD as the data file; the game draws (not an all-black frame);
+  // Escape on the focused canvas reaches it (the frame changes, the game runs on)
   if (existsSync(join(doomDir, 'doom.elf')) && existsSync(join(doomDir, 'freedoom1.wad'))) {
     await ev(`document.querySelector('[data-os-machine-window] [data-os-machine="close"]')?.click()`);
     const origin0 = await ev(`performance.timeOrigin`);
@@ -371,12 +373,9 @@ try {
     expect('doomPageLoaded', (await ev(`performance.timeOrigin`)) !== origin0);
     out.doomBody = await wait(`(()=>{const s=${DB}?.textContent; return s && s.startsWith('Running') ? s : null})()`, 30000);
     expect('doomRuns', /^Running at [\d.]+ MIPS/.test(out.doomBody ?? ''));
-    const rd = JSON.parse(await ev(`JSON.stringify(${DB}.getBoundingClientRect())`));
-    for (const clickCount of [1, 2]) {
-      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: rd.x + rd.width / 2, y: rd.y + rd.height / 2 + 40, button: 'left', clickCount });
-      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rd.x + rd.width / 2, y: rd.y + rd.height / 2 + 40, button: 'left', clickCount });
-    }
+    // the preset opens the machine's window itself (openDialog): no double-click
     const DW = `[data-os-machine-window="doom_os"]`;
+    expect('doomWindowOpensWithPreset', await wait(`!!document.querySelector('${DW}')`, 5000));
     const DC = `document.querySelector('${DW} [data-os-machine="display-canvas"]')`;
     expect('doomDisplayOn', await wait(`document.querySelector('${DW} [data-os-machine="display-toggle"]')?.checked === true && !!${DC}`, 5000));
     out.doomDataFile = await ev(`document.querySelector('${DW} [data-os-machine="data-file"]')?.textContent`);
@@ -384,6 +383,11 @@ try {
     // (frames: the PRESENTs the canvas has shown; how fast depends on the computer and what else runs on it)
     out.doomPresents = await wait(`(()=>{const n=Number(${DC}?.dataset.presents ?? 0); return n > 20 ? n : null})()`, 90000);
     expect('doomPresents', out.doomPresents > 20);
+    if (!out.ok_doomPresents) {
+      out.doomStatus = await ev(`${DB}?.textContent`);
+      await shot('os-machine-doom-no-frames.png');
+      throw new Error('Doom shows no frames');
+    }
     const frame = `(()=>{const d=${DC}.getContext('2d').getImageData(0,0,320,200).data; let lit=0, h=0; for(let i=0;i<d.length;i+=4){ if(d[i]|d[i+1]|d[i+2]) lit++; h=(h*31+d[i]+d[i+1]*7+d[i+2]*13)|0; } return {lit, h}})()`;
     const f0 = await ev(frame);
     out.doomLitPixels = f0.lit;

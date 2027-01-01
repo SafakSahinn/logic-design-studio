@@ -3910,6 +3910,7 @@ const buildCircuitPresets = (): CircuitPreset[] => rawCircuitPresets().map((raw)
     ...(raw.subcircuits ? { subcircuits: raw.subcircuits } : {}),
     ...(raw.loadSubcircuits ? { loadSubcircuits: raw.loadSubcircuits } : {}),
     ...(raw.timing ? { timing: raw.timing } : {}),
+    ...(raw.openDialog ? { openDialog: raw.openDialog } : {}),
   };
 });
 
