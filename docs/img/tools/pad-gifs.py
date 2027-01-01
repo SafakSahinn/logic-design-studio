@@ -1,10 +1,11 @@
 """Fits the showcase table's GIFs into one frame size, so the cells of a README row line up.
 
 Each GIF is scaled down (never up) to fit 960 x 720 and centred on a canvas of that size, filled with the colour of
-its own top-left pixel (the light canvas grid), so nothing of the picture is cut. Run it after `npm run showcase:shots`;
+its own top-left pixel (the light canvas grid; the Doom GIFs, whose corners are the game or the window's
+surroundings, get the canvas colour of the others), so nothing of the picture is cut. Run it after `npm run showcase:shots`;
 it needs ffmpeg on PATH and Python with Pillow. A GIF that already has the size is left alone.
 
-    python docs/img/tools/pad-gifs.py [name ...]     (default: the twelve GIFs of the showcase table)
+    python docs/img/tools/pad-gifs.py [name ...]     (default: the fourteen GIFs of the showcase table)
 """
 import os
 import subprocess
@@ -15,14 +16,16 @@ from PIL import Image
 W, H = 960, 720
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMG = os.path.dirname(HERE)
-TABLE = ['color-snake', 'snake-gates', 'color-bricks', 'bricks', 'color-blocks', 'ball', 'gate-cube', 'shapes3d',
-         'landscape', 'seaside', 'mandelbrot', 'gpu2d']
+TABLE = ['color-snake', 'snake-gates', 'color-bricks', 'bricks', 'color-blocks', 'ball', 'doom', 'doom-window',
+         'gate-cube', 'shapes3d', 'landscape', 'seaside', 'mandelbrot', 'gpu2d']
+# the padding colour of a GIF whose top-left pixel is not the canvas: the light canvas of the other GIFs
+BG = {'doom': (247, 249, 251), 'doom-window': (247, 249, 251)}
 
 
-def pad(path):
+def pad(path, bg=None):
     with Image.open(path) as im:
         w, h = im.size
-        r, g, b = im.convert('RGB').getpixel((0, 0))
+        r, g, b = bg or im.convert('RGB').getpixel((0, 0))
     if (w, h) == (W, H):
         return False
     k = min(W / w, H / h, 1.0)
@@ -39,5 +42,5 @@ names = sys.argv[1:] or TABLE
 for lang in ('en', 'tr'):
     for n in names:
         p = os.path.join(IMG, lang, f'showcase-{n}.gif')
-        done = pad(p)
+        done = pad(p, BG.get(n))
         print(f'{lang}/showcase-{n}.gif {"padded" if done else "unchanged"} {os.path.getsize(p) / 1024 / 1024:.2f} MB')

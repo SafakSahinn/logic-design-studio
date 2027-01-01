@@ -677,18 +677,20 @@ export const SCENES = [
   },
   {
     // the Doom machine's window: the Data file row (the WAD in the RAM; another IWAD can be loaded there) and the
-    // Display panel, light theme
+    // Display panel, light theme. The preset starts Doom by itself: once it runs, Reset stops the machine at its entry,
+    // and the GIF shows Start pressed (the WAD put into the RAM again, Doom starting up) and the title screen and the
+    // first demo on the display
     name: 'showcase-doom-window',
     needs: ['build/doom-dist/doom.elf', 'build/doom-dist/freedoom1.wad'],
     async run(h) {
-      await h.open('os_machine_doom');
+      await h.open('os_machine_doom', { mode: 'video' });
       const DW = `document.querySelector('[data-os-machine-window="doom_os"]')`;
       const DC = `${DW}?.querySelector('[data-os-machine="display-canvas"]')`;
-      const box = async () => h.ev(`(()=>{const b=${DW}.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height}})()`);
+      const box = async (sel = DW) => h.ev(`(()=>{const b=${sel}.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height}})()`);
       await h.wait(`!!${DC}`, 30000);
       // the window opens at the right edge, partly outside the page: dragged by its title bar until it fits
       let r = await box();
-      const dx = Math.min(0, 1440 - 20 - (r.x + r.w));
+      const dx = Math.min(0, (await h.ev('innerWidth')) - 20 - (r.x + r.w));
       if (dx < 0) {
         const mouse = (type, x) => h.send('Input.dispatchMouseEvent', { type, x, y: r.y + 30, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
         await mouse('mousePressed', r.x + 60);
@@ -697,11 +699,28 @@ export const SCENES = [
         await h.sleep(400);
         r = await box();
       }
-      // the first demo (the title screen comes first, its frames the fastest)
-      await h.wait(`Number(${DC}?.dataset.presents ?? 0) > 320`, 120000);
+      // Doom has drawn a few frames: Reset, the machine waits at its entry with the WAD as its data file
+      await h.wait(`Number(${DC}?.dataset.presents ?? 0) > 20`, 120000);
+      await h.clickSel('[data-os-machine="reset"]');
       await h.sleep(1500);
-      const clip = { x: Math.max(0, Math.round(r.x - 10)), y: Math.max(0, Math.round(r.y - 10)), width: Math.round(r.w + 20), height: Math.min(900 - Math.max(0, Math.round(r.y - 10)), Math.round(r.h + 20)) };
-      await h.shot('showcase-doom-window', clip);
+      const start = await box(`${DW}.querySelector('[data-os-machine="toggle"]')`);
+      const sx = start.x + start.w / 2, sy = start.y + start.h / 2;
+      await h.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x + r.w / 2, y: r.y + r.h + 5 });
+      const clip = { x: Math.max(0, Math.round(r.x - 10)), y: Math.max(0, Math.round(r.y - 10)), width: Math.round(r.w + 20), height: Math.round(r.h + 20) };
+      await h.record('showcase-doom-window', clip, {
+        seconds: 12,
+        fps: 10,
+        colors: 128,
+        during: async (hh) => {
+          await hh.sleep(1200);
+          // the pointer onto Start (its hover colour), then a press
+          await hh.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: sx, y: sy });
+          await hh.sleep(500);
+          await hh.press(sx, sy, 150);
+          await hh.sleep(300);
+          await hh.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x + r.w / 2, y: r.y + r.h + 5 });
+        },
+      });
     },
   },
   {

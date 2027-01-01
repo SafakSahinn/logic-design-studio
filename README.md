@@ -63,7 +63,7 @@ come from the desktop app (`npm run showcase:shots`, light theme).
   </tr>
   <tr>
     <td valign="top"><img src="docs/img/en/showcase-doom.gif" alt="The Freedoom attract demo playing on the display of the OS machine part, Doom running on its RV32IMA processor"><br><sub><b>Doom on the OS machine.</b> doomgeneric with Freedoom on the RV32IMA model of profile V: a 320 × 200 palette display and a keyboard of its own, about 13 frames a second in the app.</sub></td>
-    <td valign="top"><img src="docs/img/en/showcase-doom-window.png" alt="The Doom machine's window: the Data file row with freedoom1.wad and the Display panel showing the game"><br><sub><b>Your own WAD.</b> The preset loads Freedoom into the machine's RAM as its data file; the window's Data file row takes another IWAD, such as the original <code>doom1.wad</code>, and Start runs Doom on it.</sub></td>
+    <td valign="top"><img src="docs/img/en/showcase-doom-window.gif" alt="The Doom machine's window: the Data file row with freedoom1.wad; Start is pressed and Doom starts up, its title screen and first demo on the Display panel"><br><sub><b>Your own WAD.</b> The preset loads Freedoom into the machine's RAM as its data file; the window's Data file row takes another IWAD, such as the original <code>doom1.wad</code>, and Start runs Doom on it.</sub></td>
   </tr>
   <tr>
     <td valign="top"><img src="docs/img/en/showcase-gate-cube.gif" alt="A cube spun by the gate-level 3D transform chip and filled by the gate-level 2D GPU"><br><sub><b>A cube from two gate chips.</b> <code>XFORM3D</code> (717 gates) rotates and projects the corners, <code>GPU2D</code> (2,627 gates) fills the faces, one pixel a clock cycle.</sub></td>
