@@ -534,7 +534,7 @@ export class OsMachine implements OsMachineContext {
     this.rom?.u8.fill(0);
     const f = this.dataFile;
     if (f && !this.sbi) {
-      const v = new DataView(this.ram.u8.buffer);
+      const v = new DataView(this.ram.u8.buffer, this.ram.u8.byteOffset, this.ram.u8.byteLength);
       v.setUint32(DATA_FILE_HEADER - this.ram.base, DATA_FILE_MAGIC, true);
       v.setUint32(DATA_FILE_HEADER - this.ram.base + 4, f.bytes.length, true);
       this.ram.u8.set(f.bytes, DATA_FILE_ADDRESS - this.ram.base);
