@@ -685,7 +685,9 @@
     "appNote": "Uygulama Notu:",
     "footerLead": "Toplam ",
     "footerTail": " Entegre Veri Kartı Kayıtlı",
-    "pin1Dot": "1 numaralı bacak yön işareti"
+    "pin1Dot": "1 numaralı bacak yön işareti",
+    "noMatch": "\"{{query}}\" ile eşleşen veri sayfası yok.",
+    "noMatchPane": "Entegre numarası (7408, 181), ad, kategori ya da bacak adıyla arayın."
   },
   "icMenu": {
     "editLook": "Görünümü düzenle…",

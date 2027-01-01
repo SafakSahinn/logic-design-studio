@@ -685,7 +685,9 @@
     "appNote": "Application Note:",
     "footerLead": "A total of ",
     "footerTail": " IC datasheets on record",
-    "pin1Dot": "Pin 1 orientation dot"
+    "pin1Dot": "Pin 1 orientation dot",
+    "noMatch": "No datasheet matches \"{{query}}\".",
+    "noMatchPane": "Search by chip number (7408, 181), name, category or pin."
   },
   "icMenu": {
     "editLook": "Edit appearance…",

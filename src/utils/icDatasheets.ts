@@ -63,6 +63,26 @@ export function localizedDatasheet(data: ICDatasheetData, language: Language = c
   return { ...data, ...text, pins: data.pins.map((p) => ({ ...p, desc: pins[String(p.pin)] ?? '' })) };
 }
 
+/** The chip number without the family letters: "74HC181" -> "74181", "74LS08" -> "7408" */
+export const chipNumber = (code: string): string => code.replace(/^(\d+)[A-Za-z]+(?=\d)/, '$1');
+
+/**
+ * Whether a datasheet matches a search: its code, its chip number (with or without the 74, so "74181", "181" and
+ * "74ls181" all find the 74HC181), name, category, description, pin labels and pin descriptions. Both sides are
+ * lower-cased by the rules of the UI language (Turkish I / ı).
+ */
+export function datasheetMatches(ds: ICDatasheet, query: string, language: Language = currentLanguage()): boolean {
+  const lower = (s: string) => s.toLocaleLowerCase(language);
+  const q = lower(query.trim());
+  if (!q) return true;
+  const number = chipNumber(ds.code);
+  const fields = [ds.code, number, ds.name, ds.category, ds.description, ...ds.pins.flatMap((p) => [p.label, p.desc])];
+  if (fields.some((f) => lower(f).includes(q))) return true;
+  // a code typed with another family ("74ls08") still finds the chip by its number
+  const typedNumber = chipNumber(q.replace(/\s+/g, ''));
+  return typedNumber !== q && /^\d+$/.test(typedNumber) && lower(number).includes(typedNumber);
+}
+
 export const IC_DATASHEETS: ICDatasheetData[] = [
   {
     id: '74hc283',

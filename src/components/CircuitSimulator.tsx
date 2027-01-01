@@ -149,7 +149,7 @@ import {
   SquareTerminal,
 } from 'lucide-react';
 import { analyzeCircuit, type CircuitAnalysisReport } from '../utils/circuitAnalyzer';
-import { IC_DATASHEETS, localizedDatasheet } from '../utils/icDatasheets';
+import { IC_DATASHEETS, datasheetMatches, localizedDatasheet } from '../utils/icDatasheets';
 
 // Locale keys for the gallery card category badge (the raw ids are internal).
 const PRESET_CATEGORY_LABEL_KEYS: Record<string, string> = {
@@ -863,6 +863,15 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [showDatasheetModal, setShowDatasheetModal] = useState<boolean>(false);
   const [selectedDatasheetId, setSelectedDatasheetId] = useState<string>('74hc283');
   const [datasheetSearch, setDatasheetSearch] = useState<string>('');
+  // Escape closes the datasheets window (the canvas shortcuts are off while it is open)
+  useEffect(() => {
+    if (!showDatasheetModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowDatasheetModal(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showDatasheetModal]);
 
   // Subcircuit / Custom IC Packaging Modal state
   const [showSubcircuitModal, setShowSubcircuitModal] = useState<boolean>(false);
@@ -925,8 +934,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const m = haltMessage(rv32iHalt);
     return { text: tRv32iProgram(m.key, m.params), tip: tRv32iProgram('halt.tip'), ok: rv32iHalt.cause === 'exit' && rv32iHalt.code === 0 };
   })();
+  // Set below, once every modal's state is declared
   const canvasCoveredRef = useRef(false);
-  canvasCoveredRef.current = showFpgaDialog || showHdlModal || showRv32iProgram || showOwnIsa || showMediaConvert;
   const [fpgaMappings, setFpgaMappings] = useState<Record<string, BoardMapping>>({});
   const { t: tFpga } = useTranslation('fpga');
 
@@ -1163,6 +1172,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   const [icMenu, setIcMenu] = useState<{ x: number; y: number; defId: string; compId?: string } | null>(null);
   // The debugger's role menu of a part that has no other context menu (v2.0 C-5)
   const [rv32iRoleMenu, setRv32iRoleMenu] = useState<{ x: number; y: number; compId: string } | null>(null);
+  // A modal window covers the canvas: the canvas's keyboard shortcuts (Delete, Ctrl+Z, Space, R, paste...) must not
+  // change the parts behind it. The floating windows (debugger, chronogram, terminals) leave the canvas usable.
+  canvasCoveredRef.current =
+    showFpgaDialog || showHdlModal || showRv32iProgram || showOwnIsa || showMediaConvert || showDatasheetModal ||
+    showPresetsModal || showKMapModal || showNumberConverterModal || showAboutModal || showTruthTable || showSynthesizer ||
+    showShortcutsModal || showSubcircuitModal || showTestbenchModal || showFsmModal || showStatsModal ||
+    showClearConfirmModal || showPreferences || showRv32iProfile || !!memEditorCompId || !!gatesRequest ||
+    !!appearanceEditDefId || !!renameModalCompId;
 
   /** The appearances of the subcircuits used by these parts */
   const usedAppearances = (comps: CircuitComponentInstance[]): Record<string, SubcircuitAppearance | undefined> => {
@@ -5157,7 +5174,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Global Keyboard shortcuts: Delete, Backspace, Ctrl+Z, Ctrl+Y, Escape, Ctrl+D, R
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // The FPGA map and the HDL window cover the canvas: its shortcuts must not change parts behind them
+      // A modal window (FPGA map, HDL, datasheets, ...) covers the canvas: its shortcuts must not change parts behind it
       if (canvasCoveredRef.current) return;
       const activeEl = document.activeElement;
       if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT')) {
@@ -5386,6 +5403,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     // Pasted text goes into a selected keyboard, newlines as 10, characters it does not take dropped; otherwise a
     // picture on the clipboard becomes an Image, else the copied parts are pasted
     const handlePaste = (e: ClipboardEvent) => {
+      if (canvasCoveredRef.current) return;
       const activeEl = document.activeElement;
       if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT')) return;
       const kbdId = shortcutActionsRef.current.selectedKeyboard();
@@ -11391,8 +11409,19 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       )}
 
       {/* IC Datasheets & Pinout Viewer Modal */}
-      {showDatasheetModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
+      {showDatasheetModal && (() => {
+        // The sheets that match the search; the right pane shows the selected one, or the first match when the
+        // selection is filtered out, or nothing when no sheet matches
+        const datasheetList = IC_DATASHEETS.map((d) => localizedDatasheet(d)).filter((ds) => datasheetMatches(ds, datasheetSearch));
+        const activeDatasheet = datasheetList.find((ds) => ds.id === selectedDatasheetId) ?? datasheetList[0];
+        return (
+        <div
+          data-datasheet-modal
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setShowDatasheetModal(false);
+          }}
+        >
           <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-5xl w-full h-[88vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Header */}
             <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
@@ -11414,6 +11443,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               </div>
               <button
                 onClick={() => setShowDatasheetModal(false)}
+                title={tc('dialog.close')}
+                aria-label={tc('dialog.close')}
                 className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-xl cursor-pointer transition-colors"
               >
                 <X className="w-5 h-5" />
@@ -11438,19 +11469,17 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-2 space-y-1">
-                  {IC_DATASHEETS.map((d) => localizedDatasheet(d)).filter((ds) => {
-                    if (!datasheetSearch.trim()) return true;
-                    const q = datasheetSearch.toLowerCase();
-                    return (
-                      ds.code.toLowerCase().includes(q) ||
-                      ds.name.toLowerCase().includes(q) ||
-                      ds.category.toLowerCase().includes(q)
-                    );
-                  }).map((ds) => {
-                    const isSelected = ds.id === selectedDatasheetId;
+                  {datasheetList.length === 0 && (
+                    <p data-datasheet-empty className="px-2 py-6 text-center text-xs text-slate-500">
+                      {tc('datasheet.noMatch', { query: datasheetSearch.trim() })}
+                    </p>
+                  )}
+                  {datasheetList.map((ds) => {
+                    const isSelected = ds.id === activeDatasheet?.id;
                     return (
                       <button
                         key={ds.id}
+                        data-datasheet-item={ds.id}
                         onClick={() => setSelectedDatasheetId(ds.id)}
                         className={`w-full text-left p-2.5 rounded-xl transition-all cursor-pointer border ${
                           isSelected
@@ -11491,9 +11520,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
 
               {/* Right IC Details View */}
               {(() => {
-                const activeDS = localizedDatasheet(
-                  IC_DATASHEETS.find((d) => d.id === selectedDatasheetId) || IC_DATASHEETS[0],
-                );
+                const activeDS = activeDatasheet;
+                if (!activeDS) {
+                  return (
+                    <div className="flex-1 flex items-center justify-center p-8 bg-white text-xs text-slate-400">
+                      {tc('datasheet.noMatchPane')}
+                    </div>
+                  );
+                }
                 const halfCount = Math.ceil(activeDS.pins.length / 2);
                 const leftPins = activeDS.pins.slice(0, halfCount);
                 // Right pins: in physical DIP ICs, pin N is top-right, down to N/2+1 at bottom-right
@@ -11620,7 +11654,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                               </p>
                             </div>
 
-                            <div className="w-2 h-2 rounded-full bg-slate-600 mt-2" title={tc('datasheet.pin1Dot')} />
+                            {/* Pin 1 mark: the top-left corner, next to pin 1 */}
+                            <div className="absolute top-2 left-2 w-2 h-2 rounded-full bg-slate-500" title={tc('datasheet.pin1Dot')} />
                           </div>
 
                           {/* Right Pin Rows */}
@@ -11753,7 +11788,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Subcircuit / Custom IC Packaging Modal */}
       {icMenu && (() => {
