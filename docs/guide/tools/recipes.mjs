@@ -423,10 +423,48 @@ export const RECIPES = [
     },
   },
   dialog('media', 'half_adder', (h) => toolsItem(h, 'data-media-convert-open-menu')),
+  // chapter "Settings": the Preferences window on its Top bar tools section (K-Map hidden by default)
   dialog('preferences', 'half_adder', async (h) => {
     await h.clickSel('[data-preferences-menu]');
     await h.click(h.T('prefs', 'menu.preferences'));
+    await h.clickSel('[data-preferences-section="toolbar"]');
   }),
+  // chapter "The OS machine": the Doom preset with the machine's window open and the game on the Display panel
+  // (needs build/doom-dist from npm run bundle:doom; the window opens with the preset, else a double-click opens it)
+  {
+    name: 'os-machine-doom',
+    async run(h) {
+      await h.open('os_machine_doom', { fit: 0.5 });
+      const W = '[data-os-machine-window]';
+      for (let i = 0; i < 20 && !(await h.ev(`!!document.querySelector('${W}')`)); i++) await h.sleep(250);
+      if (!(await h.ev(`!!document.querySelector('${W}')`))) {
+        const r = await h.ev(`(()=>{const e=document.querySelector('[data-comp-id="doom_os"]');if(!e)return null;const b=e.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()`);
+        if (!r) throw new Error('no Doom machine on the canvas');
+        await h.mouse(r.x, r.y, { clickCount: 1 });
+        await h.mouse(r.x, r.y, { clickCount: 2 });
+        await h.sleep(800);
+      }
+      const DC = `document.querySelector('${W} [data-os-machine="display-canvas"]')`;
+      if (!(await h.ev(`!!${DC}`))) await h.clickSel(`${W} [data-os-machine="display-toggle"]`);
+      let n = 0;
+      for (let t = 0; t < 120000 && n <= 60; t += 500) {
+        n = Number(await h.ev(`${DC}?.dataset.presents ?? 0`));
+        await h.sleep(500);
+      }
+      if (n <= 60) throw new Error(`Doom drew only ${n} frames`);
+      // the window opens by the part, partly past the right edge: drag its title bar to the top left first
+      const rect = `(()=>{const r=document.querySelector('${W}').getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}})()`;
+      const w0 = await h.ev(rect);
+      const sx = w0.x + 12, sy = w0.y + 16, tx = 40 + 12, ty = 60 + 16;
+      await h.ev(`(()=>{const e=document.querySelector('${W}');const o={bubbles:true,pointerId:1,isPrimary:true,button:0,buttons:1};const hd=document.elementFromPoint(${sx},${sy});hd.dispatchEvent(new PointerEvent('pointerdown',{...o,clientX:${sx},clientY:${sy}}));for(let i=1;i<=10;i++){const x=${sx}+(${tx}-${sx})*i/10,y=${sy}+(${ty}-${sy})*i/10;window.dispatchEvent(new PointerEvent('pointermove',{...o,clientX:x,clientY:y}));hd.dispatchEvent(new PointerEvent('pointermove',{...o,clientX:x,clientY:y}))}window.dispatchEvent(new PointerEvent('pointerup',{...o,buttons:0,clientX:${tx},clientY:${ty}}));hd.dispatchEvent(new PointerEvent('pointerup',{...o,buttons:0,clientX:${tx},clientY:${ty}}));return 1})()`);
+      await h.sleep(500);
+      await h.mouse(1430, 890);
+      await h.sleep(300);
+      const b = await h.ev(`(()=>{const e=document.querySelector('${W}');const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}})()`);
+      const m = 10, x = Math.max(0, b.x - m), y = Math.max(0, b.y - m);
+      await h.shot('os-machine-doom', { x, y, width: Math.min(1440 - x, b.w + 2 * m), height: Math.min(900 - y, b.h + 2 * m) });
+    },
+  },
   dialog('shortcuts', 'half_adder', (h) => h.click(h.T('canvas', 'controls.shortcuts'))),
   // chapter "Lessons": the lesson list, a failed check with its counterexample and hint, a passed step, the teacher
   // tools with an imported lesson, its panel with the book link, and a class's progress table
