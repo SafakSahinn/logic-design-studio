@@ -3,7 +3,7 @@
 [English](lesson-mode.md)
 
 Bu belge, ayrıntılı İngilizce tasarımın (`lesson-mode.md`) kısa Türkçe özetidir. Durum: 6.2.0'da uygulandı (11. bölümdeki
-1-6. fazlar), kod `src/lessons`'ta, testler `npm run test:lessons`. Bu belge işten önce neyin, nasıl yapılacağını
+1-6. fazlar), kod `src/lessons`'ta, testler `npm run test:lessons` ve tıklama testi `npm run test:lessons-gui`. Bu belge işten önce neyin, nasıl yapılacağını
 kararlaştırdı; kodun ayrıldığı yerlerde (örneğin ek `program` ve `serial` denetimleri) başvuru kodun kendisidir.
 
 ## Ne istiyoruz?
@@ -94,7 +94,11 @@ getiriyor (geri alınabilir bir düzenleme), öğrenci yanlış LED'i kendi göz
 Önce çözüm devresi, sonra ders modülü, sonra iki dilde metinler. Yeni `npm run test:lessons` paketi her ders için
 şunları denetliyor: anahtarlar iki dilde de var mı; başlangıç devresi ilk adımda kalıyor mu (boş geçen denetim
 olmasın); çözüm tüm adımları geçiyor mu; bozulmuş çözümler (tel silme, kapı değiştirme) kalıyor mu; parçaları
-taşınmış, döndürülmüş, etiketleri silinmiş çözüm hâlâ geçiyor mu.
+taşınmış, döndürülmüş, etiketleri silinmiş çözüm hâlâ geçiyor mu. `npm run test:lessons-gui` (`tests/lessons/gui.mjs`; `npm run build` ve clang
+gerekir) "Port nedir?" serisini masaüstü uygulamada bir öğrenci gibi baştan sona geçer: Yardım > Dersler…, her
+dersin çözümü Araçlar > C / C++ programı… penceresinde derlenir, OS makinesinin penceresinde yüklenip çalıştırılır,
+Denetle, Sonraki ders; yanlış program ve boş makine görünür bir iletiyle reddedilir, sonunda liste altı dersin
+hepsini bitmiş gösterir.
 
 ## Mevcut malzemenin dönüştürülmesi
 

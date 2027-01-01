@@ -2,7 +2,8 @@
 
 [Türkçe özet](lesson-mode.tr.md)
 
-Status: implemented in 6.2.0 (phases 1-6 of section 11), code in `src/lessons`, tests `npm run test:lessons`. This
+Status: implemented in 6.2.0 (phases 1-6 of section 11), code in `src/lessons`, tests `npm run test:lessons` and
+the click test `npm run test:lessons-gui` (section 6, step 5). This
 document fixed the data format, the checking model, the UI and the implementation plan before the work; where the
 code differs (for example the extra `program` and `serial` checks), the code and its comments are the reference.
 
@@ -495,7 +496,11 @@ table. That is a later phase.
      tolerance);
    - for `program` checks, the run finishes within its `cycles`.
 5. **Review in the app** in both languages (the panel has a language-independent layout, but long Turkish words
-   wrap differently).
+   wrap differently). `npm run test:lessons-gui` (`tests/lessons/gui.mjs`, needs `npm run build` and clang) takes the
+   series "What is a port?" end to end in the desktop app as a student does: Help > Lessons…, each lesson's sample
+   and reference solution compiled in Tools > C / C++ program…, loaded and run in the OS machine's window, Check,
+   Next lesson; a wrong program and an empty machine are rejected with a visible message, and the list ends with all
+   six lessons done.
 
 ## 7. Converting existing step presets and docs
 

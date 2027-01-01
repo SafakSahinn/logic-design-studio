@@ -62,6 +62,7 @@
     "test:riscv-arch-test": "node tests/riscv-arch-test/run.mjs",
     "test:riscv-arch-test:template": "node tests/riscv-arch-test/run-template.mjs",
     "test:lessons": "node tests/lessons/run.mjs",
+    "test:lessons-gui": "node tests/lessons/gui.mjs",
     "test:preset-layout": "node tests/preset-layout/run.mjs",
     "test:graphics3d": "node tests/graphics3d/run.mjs",
     "test:vga": "node tests/vga/run.mjs",
