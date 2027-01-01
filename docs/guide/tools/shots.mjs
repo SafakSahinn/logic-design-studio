@@ -199,7 +199,7 @@ function helpers(session, lang) {
     /** The box around every part on the canvas and the canvas box itself (CSS pixels) */
     async boxes() {
       const pick = h.fitPick ?? 'all';
-      return ev(`(()=>{const svg=document.querySelector('svg.cursor-crosshair');const k=svg.getBoundingClientRect();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;let gs=[...svg.querySelectorAll('g.cursor-grab')];const pick=${JSON.stringify(pick)};if(pick==='largest'){const a=(g)=>{const r=g.getBoundingClientRect();return r.width*r.height};gs=[gs.sort((p,q)=>a(q)-a(p))[0]]}else if(pick!=='all'){const m=gs.filter(g=>new RegExp(pick).test(g.textContent||''));if(m.length)gs=m}for(const g of gs){const r=g.getBoundingClientRect();if(!r.width)continue;x0=Math.min(x0,r.x);y0=Math.min(y0,r.y);x1=Math.max(x1,r.right);y1=Math.max(y1,r.bottom)}return {n:gs.length,k:{x:k.x,y:k.y,w:k.width,h:k.height},b:{x:x0,y:y0,w:x1-x0,h:y1-y0}}})()`);
+      return ev(`(()=>{const svg=document.querySelector('svg.w-full.h-full[class*="cursor-"]');const k=svg.getBoundingClientRect();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;let gs=[...svg.querySelectorAll('g.cursor-grab')];const pick=${JSON.stringify(pick)};if(pick==='largest'){const a=(g)=>{const r=g.getBoundingClientRect();return r.width*r.height};gs=[gs.sort((p,q)=>a(q)-a(p))[0]]}else if(pick!=='all'){const m=gs.filter(g=>new RegExp(pick).test(g.textContent||''));if(m.length)gs=m}for(const g of gs){const r=g.getBoundingClientRect();if(!r.width)continue;x0=Math.min(x0,r.x);y0=Math.min(y0,r.y);x1=Math.max(x1,r.right);y1=Math.max(y1,r.bottom)}return {n:gs.length,k:{x:k.x,y:k.y,w:k.width,h:k.height},b:{x:x0,y:y0,w:x1-x0,h:y1-y0}}})()`);
     },
     /** The canvas box (CSS pixels): a clip that leaves out the menus, the ribbon and the status bar */
     async canvasClip() {
@@ -246,7 +246,7 @@ function helpers(session, lang) {
         let y = dy > 0 ? k.y + 90 : k.y + k.h - 140;
         // a circuit that covers the whole canvas may have a part or a wire there, where a right-button press opens a
         // menu instead of panning: the nearest free spot of the canvas on the same side
-        const free = await ev(`(()=>{const ok=(x,y)=>{const e=document.elementFromPoint(x,y);return !!e&&!!e.closest('svg.cursor-crosshair')&&!e.closest('g.cursor-grab')&&!['path','line','polyline','circle','text'].includes(e.tagName)};for(let r=0;r<=240;r+=12)for(const [ox,oy] of [[0,0],[r,0],[0,r],[r,r],[-r,0],[0,-r]]){const px=${x}+(${dx > 0 ? 1 : -1})*ox,py=${y}+(${dy > 0 ? 1 : -1})*oy;if(ok(px,py))return [px,py]}return null})()`);
+        const free = await ev(`(()=>{const ok=(x,y)=>{const e=document.elementFromPoint(x,y);return !!e&&!!e.closest('svg.w-full.h-full[class*="cursor-"]')&&!e.closest('g.cursor-grab')&&!['path','line','polyline','circle','text'].includes(e.tagName)};for(let r=0;r<=240;r+=12)for(const [ox,oy] of [[0,0],[r,0],[0,r],[r,r],[-r,0],[0,-r]]){const px=${x}+(${dx > 0 ? 1 : -1})*ox,py=${y}+(${dy > 0 ? 1 : -1})*oy;if(ok(px,py))return [px,py]}return null})()`);
         if (Array.isArray(free)) [x, y] = free;
         // the drag ends inside the canvas, measured from the start point the free-spot search chose
         dx = Math.max(k.x + 80 - x, Math.min(k.x + k.w - 80 - x, dx));

@@ -251,7 +251,7 @@ export const RECIPES = [
       const x = await part(h, /^XOR/);
       await h.mouse(x.x, x.y);
       await h.sleep(800);
-      await h.shot('attributes', { x: 600, y: 170, width: 840, height: 360 });
+      await h.shot('attributes', { x: 600, y: 201, width: 840, height: 360 });
     },
   },
   {
