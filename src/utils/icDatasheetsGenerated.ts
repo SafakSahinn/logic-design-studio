@@ -52,8 +52,6 @@ export function generatedSheet(chipId: TtlChipId): ICDatasheetData {
   return {
     id: generatedSheetId(chipId),
     code: chipId,
-    packageType: `${chip.pins}-Pin DIP`,
-    pinCount: chip.pins,
     simulatorCompType: `ttl${chipId}` as ComponentType,
     ttlId: chipId,
     generated: true,

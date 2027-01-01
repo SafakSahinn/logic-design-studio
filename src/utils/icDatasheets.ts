@@ -1,7 +1,7 @@
-// IC datasheets of the datasheet window. This table holds only the data of the hand-written sheets (code, package, pin
-// labels and kinds, the part placed on the canvas); every text (name, category, description, pin descriptions, truth
-// table, features, notes) lives in datasheetLocales/{tr,en}.json (Aşama 7f-1b) and is read in the current UI language
-// by localizedDatasheet(). Every TTL chip of the library without a hand-written sheet gets a basic one made from the
+// IC datasheets of the datasheet window. This table holds only the data of the hand-written sheets (code, pin labels
+// and kinds, the part placed on the canvas; the DIP package follows from the pin count); every text (name, category,
+// description, pin descriptions, truth table, features, notes) lives in datasheetLocales/{tr,en}.json (Aşama 7f-1b)
+// and is read in the current UI language by localizedDatasheet(). Every TTL chip of the library without a hand-written sheet gets a basic one made from the
 // part itself (icDatasheetsGenerated.ts), so DATASHEETS covers the whole TTL_CHIP_IDS list.
 import { currentLanguage, type Language } from '../i18n';
 import type { CircuitComponentInstance, ComponentType } from '../types/circuit';
@@ -26,8 +26,6 @@ export interface ICPinData {
 export interface ICDatasheetData {
   id: string;
   code: string;
-  packageType: string;
-  pinCount: number;
   simulatorCompType?: ComponentType;
   /** Settings of the parametric part placed on the canvas (width, select bits, ...) */
   simulatorSetup?: (c: CircuitComponentInstance) => CircuitComponentInstance;
@@ -128,8 +126,6 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
   {
     id: '74hc283',
     code: '74HC283',
-    packageType: '16-Pin DIP',
-    pinCount: 16,
     simulatorCompType: 'ttl74283',
     pins: [
       { pin: 1, label: 'Σ1', type: 'out' },
@@ -153,8 +149,6 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
   {
     id: '74hc181',
     code: '74HC181',
-    packageType: '24-Pin DIP',
-    pinCount: 24,
     simulatorCompType: 'ttl74181',
     pins: [
       { pin: 1, label: 'B0', type: 'in' },
@@ -186,8 +180,6 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
   {
     id: '74hc85',
     code: '74HC85',
-    packageType: '16-Pin DIP',
-    pinCount: 16,
     simulatorCompType: 'ttl7485',
     pins: [
       { pin: 1, label: 'B3', type: 'in' },
@@ -211,8 +203,6 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
   {
     id: '74hc151',
     code: '74HC151',
-    packageType: '16-Pin DIP',
-    pinCount: 16,
     simulatorCompType: 'ttl74151',
     pins: [
       { pin: 1, label: 'D3', type: 'in' },
@@ -236,8 +226,6 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
   {
     id: '74hc139',
     code: '74HC139',
-    packageType: '16-Pin DIP',
-    pinCount: 16,
     simulatorCompType: 'ttl74139',
     pins: [
       { pin: 1, label: '1E\'', type: 'ctrl' },
@@ -261,8 +249,6 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
   {
     id: '74hc148',
     code: '74HC148',
-    packageType: '16-Pin DIP',
-    pinCount: 16,
     simulatorCompType: 'ttl74148',
     pins: [
       { pin: 1, label: 'I4\'', type: 'in' },
@@ -286,8 +272,6 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
   {
     id: '74hc161',
     code: '74HC161',
-    packageType: '16-Pin DIP',
-    pinCount: 16,
     simulatorCompType: 'ttl74161',
     pins: [
       { pin: 1, label: 'MR\'', type: 'ctrl' },
@@ -311,8 +295,6 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
   {
     id: '74hc194',
     code: '74HC194',
-    packageType: '16-Pin DIP',
-    pinCount: 16,
     simulatorCompType: 'ttl74194',
     pins: [
       { pin: 1, label: 'MR\'', type: 'ctrl' },
@@ -336,8 +318,6 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
   {
     id: '74hc189',
     code: '74HC189',
-    packageType: '16-Pin DIP',
-    pinCount: 16,
     simulatorCompType: 'ram',
     simulatorSetup: (c) => {
       const r = configureRam(c, { addrWidth: 4, dataWidth: 4, dataBus: 'controlled' });
@@ -365,8 +345,6 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
   {
     id: '74hc74',
     code: '74HC74',
-    packageType: '14-Pin DIP',
-    pinCount: 14,
     simulatorCompType: 'ttl7474',
     pins: [
       { pin: 1, label: '1CLR\'', type: 'ctrl' },
@@ -388,8 +366,6 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
   {
     id: '74hc76',
     code: '74HC76',
-    packageType: '16-Pin DIP',
-    pinCount: 16,
     simulatorCompType: 'ttl7476',
     pins: [
       { pin: 1, label: '1CLK', type: 'ctrl' },
@@ -413,8 +389,6 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
   {
     id: '74hc08',
     code: '74HC08',
-    packageType: '14-Pin DIP',
-    pinCount: 14,
     simulatorCompType: 'ttl7408',
     pins: [
       { pin: 1, label: '1A', type: 'in' },
@@ -436,8 +410,6 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
   {
     id: '74hc86',
     code: '74HC86',
-    packageType: '14-Pin DIP',
-    pinCount: 14,
     simulatorCompType: 'ttl7486',
     pins: [
       { pin: 1, label: '1A', type: 'in' },
@@ -459,8 +431,6 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
   {
     id: '74hc138',
     code: '74HC138',
-    packageType: '16-Pin DIP',
-    pinCount: 16,
     simulatorCompType: 'ttl74138',
     pins: [
       { pin: 1, label: 'A0', type: 'in' },
@@ -484,8 +454,6 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
   {
     id: '74ls47',
     code: '74LS47',
-    packageType: '16-Pin DIP',
-    pinCount: 16,
     simulatorCompType: 'ttl7447',
     pins: [
       { pin: 1, label: 'B', type: 'in' },

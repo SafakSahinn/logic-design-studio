@@ -686,8 +686,11 @@
     "truthTable": "Truth & Function Table",
     "features": "Key Hardware Features",
     "appNote": "Application Note:",
-    "footerLead": "A total of ",
-    "footerTail": " IC datasheets on record",
+    "footer": "A total of {{n}} IC datasheets on record",
+    "badge": "DIP pinouts",
+    "package": "{{pins}}-pin DIP",
+    "topView": "Top view",
+    "pinTip": "Pin {{pin}} ({{label}}): {{desc}}",
     "pin1Dot": "Pin 1 orientation dot",
     "noMatch": "No datasheet matches \"{{query}}\".",
     "noMatchPane": "Search by chip number (7408, 181), name, category or pin."

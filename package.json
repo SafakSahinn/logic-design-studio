@@ -88,6 +88,7 @@
     "licenses:collect": "node scripts/collect-licenses.mjs",
     "electron:build": "node scripts/bundle-llvm.mjs && node scripts/bundle-doom.mjs && tsc -b && vite build && node scripts/collect-licenses.mjs && electron-builder --win",
     "test:ic-contents": "node tests/ic-contents/unit.mjs",
+    "test:datasheets": "node tests/datasheets/unit.mjs",
     "test:keyboard-rebase": "node tests/keyboard-rebase/run.mjs"
   },
   "build": {

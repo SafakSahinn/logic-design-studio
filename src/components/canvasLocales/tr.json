@@ -686,8 +686,11 @@
     "truthTable": "Doğruluk ve İşlev Tablosu",
     "features": "Temel Donanım Özellikleri",
     "appNote": "Uygulama Notu:",
-    "footerLead": "Toplam ",
-    "footerTail": " veri sayfası kayıtlı",
+    "footer": "Toplam {{n}} veri sayfası kayıtlı",
+    "badge": "DIP bacak şemaları",
+    "package": "{{pins}} bacaklı DIP",
+    "topView": "Üstten görünüm",
+    "pinTip": "{{pin}}. bacak ({{label}}): {{desc}}",
     "pin1Dot": "1 numaralı bacak yön işareti",
     "noMatch": "\"{{query}}\" ile eşleşen veri sayfası yok.",
     "noMatchPane": "Entegre numarası (7408, 181), ad, kategori ya da bacak adıyla arayın."

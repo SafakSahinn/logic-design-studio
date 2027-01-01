@@ -80,8 +80,11 @@ would take in standard CMOS. \ui{Copy Report to Clipboard} copies the report as 
 \menu{Tools}[Number Systems \& Base Converter] opens a converter with four tabs: it converts numbers between
 binary, octal, decimal and hexadecimal (with the division-by-2 steps and the Gray code), adds two numbers in two's
 complement with an overflow check, splits a 32-bit IEEE 754 float into its sign, exponent and fraction bits, and lists
-the Gray and BCD codes of 0 to 15. The \ui{Datasheets} button opens datasheet cards of 74xx chips. Each card has the pinout, the
-pin functions, the truth table and an \ui{Add This IC to the Canvas} button. The program has 85 TTL chips with their
-real pinouts and propagation delays.
+the Gray and BCD codes of 0 to 15. The \ui{Datasheets} button (or \menu{Tools}[IC Datasheets (74xx)]) opens the
+datasheets: one for each of the program's 85 TTL chips, listed by toolbox group, plus the 74HC189 RAM. The search finds
+a chip by its number (7408, 181, 74ls08), its name or a pin name. Each sheet has the DIP pinout, the pin functions and
+an \ui{Add This IC to the Canvas} button. The hand-written sheets also have a truth table, features and an
+application note; the other chips get a basic sheet made from the part itself, with the truth table of one gate for
+the gate chips. The TTL chips have their real pinouts and propagation delays.
 
-\shotpair{base}{datasheet}{The base converter on the left, a 74xx datasheet card on the right.}{base-datasheet}
+\shotpair{base}{datasheet}{The base converter on the left, a 74xx datasheet on the right.}{base-datasheet}
