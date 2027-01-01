@@ -7,14 +7,18 @@ import type { Check, Lesson, OsKeyEvent, ProgramExpect, StarterCircuit } from '.
 
 export const SERIES_ID = 'portLesson';
 export const SERIES_NAMESPACE = `lesson.${SERIES_ID}`;
-/** The machine's component id on every lesson's sheet */
-export const PORT_MACHINE_ID = 'port_os';
+/**
+ * The machine's component id on lesson n's sheet: one of its own per lesson, because the OS machine's run-time side
+ * (the loaded program, the console) is kept per component id across sheets (parts/osMachine/runtime.ts), so a shared
+ * id would hand each new lesson the machine, program and console of the one before
+ */
+export const portMachineId = (n: number): string => `port${n}_os`;
 
 const MB = 1024 * 1024;
 
-/** One OS machine: profile V, bare M-mode, 16 MB of RAM, MTIME on the instruction timebase */
-export function portStarter(): StarterCircuit {
-  const sh = new Sheet('port');
+/** Lesson n's sheet: one OS machine, profile V, bare M-mode, 16 MB of RAM, MTIME on the instruction timebase */
+export function portStarter(n: number): StarterCircuit {
+  const sh = new Sheet(`port${n}`);
   sh.add('osMachine', {
     col: 0,
     id: 'os',
@@ -81,7 +85,7 @@ const lesson = (n: number, id: string, minutes: number, check: Check, extra: Par
   summaryKey: `${id}.summary`,
   minutes,
   ...(n > 1 ? { requires: [`${SERIES_ID}.${PORT_LESSON_IDS[n - 2]}`] } : {}),
-  starter: { kind: 'build', build: portStarter },
+  starter: { kind: 'build', build: () => portStarter(n) },
   roles: [],
   steps: [
     {
@@ -93,7 +97,7 @@ const lesson = (n: number, id: string, minutes: number, check: Check, extra: Par
         { key: `${id}.run.hint2`, level: 2, when: 'programResult' },
         { key: `${id}.run.hint3`, level: 3 },
       ],
-      highlight: [{ kind: 'starterPart', id: PORT_MACHINE_ID }],
+      highlight: [{ kind: 'starterPart', id: portMachineId(n) }],
       checks: [check],
     },
   ],
