@@ -1,0 +1,72 @@
+{
+  "series": {
+    "title": "What is a port?",
+    "summary": "Which parts of a program depend on the machine: a game talks to its platform through a few functions, and porting it means writing them. Six lessons on the OS machine: the platform functions, the display and its palette, the keyboard, time, the four functions of doomgeneric (the layer the Doom port of this app is written against), and where the time goes."
+  },
+  "platform": {
+    "title": "The platform layer",
+    "summary": "A game that knows nothing of the machine it runs on, and the one function that lets it print: the idea of a port.",
+    "run": {
+      "text": "A game does not drive the hardware itself. It calls a few functions of a **platform layer**, and only that layer knows the machine, the way a USB device driver is the only code that knows the chip behind it. Carrying the game to another machine (**porting** it) means writing that layer again; the game stays as it is. The sheet has an OS machine on profile V. Open **Tools > C / C++ program…** and load the sample **Port 1: The platform layer** (it brings its build target, Profile V). Its game prints its score through `plat_putc`, which does nothing yet. Write it: wait until bit 5 of the 16550's line status register (`UART[5]`) is 1 (the transmitter has room), then write the character into `UART[0]`. Compile, double-click the OS machine, load the **Program window's ELF**, start it and read the console. Check runs the program loaded into the machine on a fresh machine of its own.",
+      "learned": "The game is the same on every machine; a port is the small layer under it that turns its few requests (print a character) into this machine's registers.",
+      "hint1": "Check runs the program loaded into the OS machine: compile first, then load it in the machine's window with the Program window's ELF button.",
+      "hint2": "Nothing on the console means plat_putc never writes THR. Wrong characters: is the line set to 8 data bits (plat_init writes LCR = 3)?",
+      "hint3": "while (!(UART[5] & 0x20)) { } waits for room; UART[0] = (uint8_t)c; sends the character."
+    }
+  },
+  "draw": {
+    "title": "Drawing: palette, pixels, PRESENT",
+    "summary": "The game draws palette indices into its own memory; the platform copies the colours and the pixels to the display and shows the picture with PRESENT.",
+    "run": {
+      "text": "Profile V has a display at `0x3000_0000`: 320 × 200 pixels, one byte each, and each byte is an index into a **palette** of 256 colours (`0x00RRGGBB` words at offset `0x400`), as on the VGA cards of the 1990s and in Doom. An index is like a part number in a bill of materials: the picture names colour 2, the palette says what colour 2 is. The display shows a new picture only when the program writes **PRESENT** (offset `0xC`), like a camera that takes the photo when the scene is ready, so the window never catches a half-drawn frame. Load the sample **Port 2: Drawing**. The game draws a navy sky, a red line and a yellow box into its own array; `plat_draw_frame` copies the pixels but leaves out the palette and PRESENT. Add both. Check reads the colours of a few pixels of the picture shown at the end.",
+      "learned": "The game owns its picture and its colours; the port copies them into the device's format and says when a frame is complete. The copy is part of the price of a port (lesson 6 measures it).",
+      "hint1": "Compile and load the program again after each change: Check runs what the OS machine has loaded.",
+      "hint2": "All pixels black: the palette is still all zeros. No picture at all: PRESENT was never written.",
+      "hint3": "for (int i = 0; i < count; i++) DISPLAY_PALETTE[i] = palette[i]; after the copy: DISPLAY_PRESENT = 1;"
+    }
+  },
+  "input": {
+    "title": "Input: the translation table",
+    "summary": "The keyboard reports USB HID usages; the game has key codes of its own. Turning one into the other is the port's job.",
+    "run": {
+      "text": "The keyboard at `0x1000_2000` keeps its key-down and key-up events in a FIFO: a read of `DATA` takes the oldest (bit 31: an event is there, bit 8: down, bits 7:0: the key). The key is a **USB HID usage**, a standard number that says where the key is (A is `0x04`, Escape `0x29`, the Right arrow `0x4F`), not what the game does with it. The game has its own codes (LEFT, RIGHT, FIRE, QUIT), the way a datasheet pin name and the net name on your schematic differ: something must connect them, and on a port it is a **translation table**. Load the sample **Port 3: Input**. The event loop is there; fill in `key_of`: Left arrow and A are LEFT, Right arrow and D are RIGHT, Space and left Ctrl are FIRE, Escape is QUIT, everything else KEY_NONE (the loop skips it). Check presses twelve keys, one a millisecond, and compares the console.",
+      "learned": "A port translates the platform's events into the program's own: Doom's port (DG_GetKey) has the same table from HID usages to Doom's key codes.",
+      "hint1": "Check presses the keys itself; to try it by hand, click the OS machine's display and type.",
+      "hint2": "\"no quit key\" means Escape never reached the game as QUIT. A missing line: one of the usages is not in the table; F12 (0x45) must stay out of it.",
+      "hint3": "A switch (usage) with case 0x50: case 0x04: return KEY_LEFT; and so on; default: return KEY_NONE;"
+    }
+  },
+  "time": {
+    "title": "Time: milliseconds and a frame loop",
+    "summary": "The game counts milliseconds; the machine's clock counts nanoseconds. A frame loop waits for each frame's time.",
+    "run": {
+      "text": "A game runs at a fixed rate: Doom at 35 steps a second, this one at a frame every 20 ms. It asks the platform for the time in its own unit, milliseconds since start. Profile V has a **goldfish RTC** at `0x0010_1000` that gives nanoseconds as a 64-bit number (read the low word first: that read keeps the high word for the next). Load the sample **Port 4: Time**. Its `plat_ticks_ms` gives the time since start, but not in milliseconds, so the frame loop does not wait at all: a unit error, the same kind as a datasheet's µs read as ms. Fix it. Check runs the program on its own clock (the RTC gives 1 ms per 20,000 instructions, so the result is the same on every computer) and expects the ten frames to take 200 ms.",
+      "learned": "Time is a platform function too: the game says \"milliseconds\", the port turns the machine's clock into them. A wrong unit does not crash anything; it only makes the game run at the wrong speed.",
+      "hint1": "The console shows ms=<number> at the end; Check also reads its own clock when the program ends.",
+      "hint2": "A program that ends at 0 ms never waited: plat_ticks_ms grew a million times too fast.",
+      "hint3": "return (uint32_t)((rtc_ns() - start_ns) / 1000000u);"
+    }
+  },
+  "skeleton": {
+    "title": "The four functions of doomgeneric",
+    "summary": "doomgeneric asks a platform for DG_DrawFrame, DG_GetKey, DG_GetTicksMs and DG_SleepMs: write them for the OS machine, under a tiny game that stands in for Doom.",
+    "run": {
+      "text": "**doomgeneric** is a version of Doom made to be ported: the whole game talks to its platform through `DG_Init`, `DG_DrawFrame`, `DG_GetKey`, `DG_GetTicksMs` and `DG_SleepMs`, like a chip whose whole behaviour you reach through a handful of pins. This app's Doom runs on the OS machine through exactly these functions. Load the sample **Port 5: The four functions**. The game at the bottom is a stand-in for Doom: a green box the arrow keys move, 40 frames a second until Escape; it draws into `DG_ScreenBuffer` with the colours of `DG_Palette`. Write the platform layer with what you did in lessons 2 to 4: the frame to the display, the keys through a table (Right arrow `0x4F`, Left arrow `0x50`, Escape `0x29` to doomkeys.h's codes), milliseconds from the RTC, and a sleep that waits on the RTC. Check holds the Right arrow for the first 110 ms, presses Escape at 210 ms and expects 10 frames, the box at x = 120 and 250 ms.",
+      "learned": "That is the whole port of a game: five small functions. The Doom port of this app (tests/doom-step0/dg_lds.c) is the same code with Doom's full key table.",
+      "hint1": "Start from lessons 2, 3 and 4: the copy with PRESENT, the event loop with the table, the RTC in milliseconds.",
+      "hint2": "frames=100 with ms=0: DG_GetTicksMs does not count yet. x=100: the keys do not arrive (DG_GetKey). Wrong x: the table or the pressed flag (bit 8).",
+      "hint3": "DG_SleepMs: compute the RTC time to wait until (now + ms × 1,000,000 ns) and loop while rtc_ns() is below it."
+    }
+  },
+  "profile": {
+    "title": "Where the time goes",
+    "summary": "Count instructions with minstret around the copy to the display, and see how much of a frame the port costs.",
+    "run": {
+      "text": "A port costs time as well: every frame the pixels go from the game's buffer to the display, 16,000 word stores. Is that a lot? Measure before you optimise, as you would probe a circuit before redesigning it. The counter **minstret** counts the instructions the processor has retired (`csrr` reads it). Load the sample **Port 6: Where the time goes**: the port of lesson 5, where the main loop already adds the instructions of every `game_tick` to `tick_sum`. Measure the pixel copy in `DG_DrawFrame` the same way into `copy_sum`; the program prints the average copy, the average tick and the copy's share. Here the game does almost nothing, so the copy is most of a tick. In Doom the copy (eight words a loop turn, so fewer instructions a word) is about 39,000 instructions of a frame of about 2.4 million: about 1.6 %, not worth optimising.",
+      "learned": "Measure first: the same copy is most of the work of a tiny game and 1.6 % of Doom's frame. A port's cost only matters next to what the program does.",
+      "hint1": "The console shows copy=, tick= and share= at the end; copy=0 means copy_sum never grows.",
+      "hint2": "Read instret() into a variable just before the copy loop, and add instret() minus it to copy_sum just after.",
+      "hint3": "uint32_t t0 = instret(); ... the copy ... copy_sum += instret() - t0;"
+    }
+  }
+}

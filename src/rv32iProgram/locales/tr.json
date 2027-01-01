@@ -358,6 +358,32 @@
       "name": "Mini İşletim Sistemi ile İS makinesi bacakları",
       "description": "İS makinesi bacakları örneği işbirlikçi görevler olarak (lds_task.h, kesme yok): yürüyen ışık, IRQ 0 girişini PLIC'in bekleme bitinden izleyip basışları sayan bir görev ve anahtarları okuyan bir görev"
     },
-    "osGpioMark": "İS makinesi"
+    "osGpioMark": "İS makinesi",
+    "port1": {
+      "name": "Port 1: Platform katmanı",
+      "description": "\"Port nedir?\" 1. ders: yalnız plat_putc üzerinden yazan bir oyun; plat_putc'yi 16550 üzerinde yaz"
+    },
+    "port2": {
+      "name": "Port 2: Çizim",
+      "description": "2. ders: oyunun pikselleri ve paleti 0x3000_0000'daki ekrana, sonra PRESENT"
+    },
+    "port3": {
+      "name": "Port 3: Giriş",
+      "description": "3. ders: klavye olayları (USB HID kullanım kodları) bir çeviri tablosundan geçerek oyunun tuş kodlarına"
+    },
+    "port4": {
+      "name": "Port 4: Zaman",
+      "description": "4. ders: goldfish RTC'den milisaniyeler ve saniyede 50 karelik bir kare döngüsü"
+    },
+    "port5": {
+      "name": "Port 5: Dört fonksiyon",
+      "description": "5. ders: doomgeneric'in DG_DrawFrame, DG_GetKey, DG_GetTicksMs ve DG_SleepMs fonksiyonları, küçük bir vekil oyunun altında"
+    },
+    "port6": {
+      "name": "Port 6: Zaman nereye gidiyor",
+      "description": "6. ders: 5. dersin portu, işi minstret ile sayılmış: ekrana kopya bir karenin ne kadarını alıyor"
+    },
+    "loadedOsPort": "\"{{name}}\" örneği derleme hedefiyle (Profil V) birlikte yüklendi: derleyin, sonra derlenen ELF'i dersin İS makinesinin penceresinde yükleyin",
+    "osPortMark": "Port dersi"
   }
 }

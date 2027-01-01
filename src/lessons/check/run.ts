@@ -7,6 +7,7 @@ import { runTruth, runVectors, type RowRunResult } from './behaviour';
 import { runSequence } from './sequence';
 import { bindRoles, circuitCandidates, roleProblem, roleUsable, type Binding } from './binder';
 import { buildHarness, findIc, harnessRoles, icSpecOf } from './ics';
+import { runOsProgram } from './osProgram';
 import { runProgram } from './program';
 import { runSerial, serialRoles } from './serial';
 import type { CheckResult, StepReport } from './report';
@@ -79,7 +80,7 @@ function runStructural(check: Check, lesson: Lesson, step: Step, ws: LessonWorks
 }
 
 function runBehaviour(check: Extract<Check, { kind: 'truth' | 'vectors' | 'sequence' | 'program' | 'serial' }>, lesson: Lesson, step: Step, ws: LessonWorkspace, binding: Binding): RowRunResult {
-  if (check.kind === 'program') return { result: runProgram(check, ws), decided: {} };
+  if (check.kind === 'program') return { result: check.machine === 'os' ? runOsProgram(check, ws) : runProgram(check, ws), decided: {} };
   if (check.kind === 'serial') return { result: runSerial(check, ws, binding), decided: {} };
   let components = ws.components;
   let wires = ws.wires;

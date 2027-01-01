@@ -38,6 +38,9 @@ import trBrick from '../../src/lessons/series/brickGame/locales/tr.json';
 import enUart from '../../src/lessons/series/uartGates/locales/en.json';
 import trUart from '../../src/lessons/series/uartGates/locales/tr.json';
 import { testProgramLessons } from './programLessons';
+import { testPortLessons } from './portLessons';
+import enPort from '../../src/lessons/series/portLesson/locales/en.json';
+import trPort from '../../src/lessons/series/portLesson/locales/tr.json';
 import type { CircuitComponentInstance as C, CircuitWire as W, CustomSubcircuit } from '../../src/types/circuit';
 import { phase6 } from './phase6';
 
@@ -86,6 +89,7 @@ function checkLocales(): void {
       gatesToCpu: { en: [...flatKeys(enSeries), ...flatKeys(enSeries4to9), ...flatKeys(CPU_LESSON_LOCALES.en)], tr: [...flatKeys(trSeries), ...flatKeys(trSeries4to9), ...flatKeys(CPU_LESSON_LOCALES.tr)] },
       brickGame: { en: flatKeys(enBrick), tr: flatKeys(trBrick) },
       uartGates: { en: flatKeys(enUart), tr: flatKeys(trUart) },
+      portLesson: { en: flatKeys(enPort), tr: flatKeys(trPort) },
     };
     const own = SERIES_FILES[series.id];
     ok(!!own, `${series.id}: no locale files in the suite`);
@@ -375,6 +379,8 @@ for (const lang of SUPPORTED_LANGUAGES) {
   void t;
 }
 namedFailures(l1, l2);
+// the series "What is a port?": programs on the OS machine (tests/lessons/portLessons.ts)
+testPortLessons(ok, describe);
 // phase 6: book links, the author tool, lesson files, progress files (tests/lessons/phase6.ts)
 phase6(ok);
 {

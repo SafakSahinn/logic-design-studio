@@ -24,7 +24,8 @@ import { LessonRefBus } from './refBus';
 import type { LessonWorkspace } from './workspace';
 
 type C = CircuitComponentInstance;
-type ProgramCheck = Extract<Check, { kind: 'program' }>;
+/** The check on a CPU circuit (the OS machine's is check/osProgram.ts) */
+type ProgramCheck = Exclude<Extract<Check, { kind: 'program' }>, { machine: 'os' }>;
 
 const FAST = { timing: 'fast' } as const;
 export const hex8 = (v: number): string => `0x${(v >>> 0).toString(16).padStart(8, '0').replace(/^(.{4})/, '$1_')}`;
@@ -283,6 +284,12 @@ function expectation(check: Check, e: ProgramExpect, comps: readonly C[]): Check
       }
       return undefined;
     }
+    case 'exit':
+    case 'display':
+    case 'time':
+    case 'ttyValue':
+      // the OS machine's expectations (check/osProgram.ts)
+      return undefined;
     case 'tty': {
       const tty = comps.find((c) => c.type === 'tty' && norm(c.label) === RV32I_LABELS.tty) ?? comps.find((c) => c.type === 'tty');
       if (!tty) return fail(check, 'programSetup', [{ key: 'program.noPart', params: { label: RV32I_LABELS.tty } }]);

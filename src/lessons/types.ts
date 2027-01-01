@@ -219,7 +219,15 @@ export type Check =
    * CPU halts (`until: 'cycles'`: a program that never halts, a game, runs exactly `cycles`); `hold`: labels of
    * buttons / switches held on during the run
    */
-  | { kind: 'program'; program: ProgramRef; cycles: number; expect: ProgramExpect[]; hold?: string[]; until?: 'halt' | 'cycles' }
+  | { kind: 'program'; program: ProgramRef; cycles: number; expect: ProgramExpect[]; hold?: string[]; until?: 'halt' | 'cycles'; machine?: 'cpu' }
+  /**
+   * The same check on the OS machine of the canvas (check/osProgram.ts): the student's program (the one loaded into
+   * the machine, `program: { loaded: true }`) runs on a fresh copy of the machine (profile V, bare M-mode) for at most
+   * `cycles` instructions, until it ends through the test finisher. Time is the check's own: the goldfish RTC reads
+   * `instructions / OS_CHECK_INSTRUCTIONS_PER_MS` milliseconds, so every run is the same. `keys`: keyboard events
+   * pressed when that time comes. `tty` expectations compare the console (the 16550's output)
+   */
+  | { kind: 'program'; machine: 'os'; program: { loaded: true }; cycles: number; expect: ProgramExpect[]; keys?: readonly OsKeyEvent[] }
   /** A serial line (8N1, `bitCycles` clock cycles a bit) checked against the UART frame model (check/serial.ts) */
   | ({ kind: 'serial' } & SerialSpec);
 
@@ -248,7 +256,23 @@ export type ProgramExpect =
   /** The TTY's text, rows joined by newlines */
   | { kind: 'tty'; text: string }
   /** Every retired instruction matches the reference core (Rv32imCore): the PC and x1..x31 after each clock edge */
-  | { kind: 'lockstep' };
+  | { kind: 'lockstep' }
+  // ---- the OS machine only (machine: 'os')
+  /** The program's exit code (main's return value; a trap handler may end with a code of its own) */
+  | { kind: 'exit'; code: number }
+  /** The display: the number of PRESENT writes, and the colour (0xRRGGBB) of pixels of the picture shown at the end */
+  | { kind: 'display'; presents?: { min?: number; max?: number }; pixels?: readonly { x: number; y: number; rgb: number }[] }
+  /** The check's clock (milliseconds) when the program ended */
+  | { kind: 'time'; minMs: number; maxMs: number }
+  /** The console shows `name=<number>` (a decimal) with the number in [min, max] */
+  | { kind: 'ttyValue'; name: string; min: number; max: number };
+
+/** A key of a `program` check on the OS machine: a USB HID usage pressed (down) or released when the check's clock reaches `atMs` */
+export interface OsKeyEvent {
+  atMs: number;
+  usage: number;
+  down: boolean;
+}
 
 /**
  * A `serial` check (check/serial.ts): the circuit's UART from gates against the 8N1 frame model, `bitCycles` clock

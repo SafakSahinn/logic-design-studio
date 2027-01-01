@@ -334,6 +334,17 @@ The engine loads the program as the program window does (`rv32iProgram/load.ts`)
 diverged, with its disassembly: "after `sub x5, x6, x7` at 0x0000_0040, x5 = 0x0000_000A, expected 0xFFFF_FFF6".
 That message points straight at the student's ALU.
 
+**On the OS machine** (`machine: 'os'`, `src/lessons/check/osProgram.ts`; the series "What is a port?",
+`src/lessons/series/portLesson`): here the program is the student's and the machine is fixed. The check takes the
+program loaded into the sheet's OS machine (its run-time machine, else the part's built-in ELF), runs it on a fresh
+profile V machine in bare M-mode for at most `cycles` instructions until it ends through the test finisher, and
+compares the exit code, the console (`tty`: the 16550's output), `ttyValue` (a `name=<number>` line in a range), the
+display (`display`: PRESENT count, pixel colours of the shown picture) and the check's clock at the end (`time`). The
+clock is the check's own: the goldfish RTC reads instructions / 20,000 ms, so a run is deterministic; `keys` are USB
+HID key events pressed when that clock reaches their time. The starter programs are samples of the program window
+(`port1` … `port6`, build target `v`); `tests/lessons/portLessons.ts` compiles each starter and solution with the
+desktop build rules and checks that the solution passes and the starter fails on its result.
+
 ### 4.7 Hints
 
 - Hints are graded (level 1 nudge, 2 concept, 3 almost the answer) and shown one at a time on request.

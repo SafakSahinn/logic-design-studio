@@ -1,0 +1,72 @@
+{
+  "series": {
+    "title": "Port nedir?",
+    "summary": "Bir programın hangi kısımları makineye bağlıdır: bir oyun platformuyla birkaç fonksiyon üzerinden konuşur, onu başka makineye taşımak bu fonksiyonları yazmaktır. İS makinesinde altı ders: platform fonksiyonları, ekran ve paleti, klavye, zaman, doomgeneric'in dört fonksiyonu (bu uygulamadaki Doom portunun yazıldığı katman) ve zamanın nereye gittiği."
+  },
+  "platform": {
+    "title": "Platform katmanı",
+    "summary": "Üzerinde çalıştığı makineden hiç haberi olmayan bir oyun ve ona yazı yazdıran tek fonksiyon: portun fikri.",
+    "run": {
+      "text": "Bir oyun donanımı kendisi sürmez. Bir **platform katmanının** birkaç fonksiyonunu çağırır ve makineyi yalnız bu katman bilir; tıpkı arkasındaki yongayı bilen tek kodun USB aygıt sürücüsü olması gibi. Oyunu başka bir makineye taşımak (**portlamak**) bu katmanı yeniden yazmak demektir; oyun olduğu gibi kalır. Sayfada profil V'de bir İS makinesi var. **Araçlar > C / C++ programı…** penceresini aç ve **Port 1: Platform katmanı** örneğini yükle (derleme hedefini, Profil V'yi, kendisi getirir). Oyunu skorunu `plat_putc` üzerinden yazar, ama bu fonksiyon henüz bir şey yapmıyor. Onu yaz: 16550'nin hat durum yazmacının (`UART[5]`) 5. biti 1 olana kadar bekle (vericide yer var), sonra karakteri `UART[0]`'a yaz. Derle, İS makinesine çift tıkla, **Program penceresinin ELF'i** ile yükle, başlat ve konsolu oku. Kontrol, makineye yüklenen programı kendine ait yeni bir makinede çalıştırır.",
+      "learned": "Oyun her makinede aynıdır; port, onun altındaki ve birkaç isteğini (bir karakter yaz) bu makinenin yazmaçlarına çeviren küçük katmandır.",
+      "hint1": "Kontrol, İS makinesine yüklü programı çalıştırır: önce derle, sonra makinenin penceresinde Program penceresinin ELF'i düğmesiyle yükle.",
+      "hint2": "Konsolda hiçbir şey yoksa plat_putc THR'ye hiç yazmıyor demektir. Karakterler bozuksa: hat 8 veri bitine ayarlı mı (plat_init LCR = 3 yazar)?",
+      "hint3": "while (!(UART[5] & 0x20)) { } yer açılmasını bekler; UART[0] = (uint8_t)c; karakteri gönderir."
+    }
+  },
+  "draw": {
+    "title": "Çizim: palet, pikseller, PRESENT",
+    "summary": "Oyun palet indislerini kendi belleğine çizer; platform renkleri ve pikselleri ekrana kopyalar, resmi PRESENT ile gösterir.",
+    "run": {
+      "text": "profil V'de `0x3000_0000` adresinde bir ekran var: 320 × 200 piksel, her biri bir bayt, ve her bayt 256 renklik bir **paletin** indisidir (`0x400` adresinden başlayan `0x00RRGGBB` sözcükleri); 1990'ların VGA kartlarında ve Doom'da olduğu gibi. İndis, malzeme listesindeki parça numarası gibidir: resim 2 numaralı rengi söyler, palet 2 numaranın hangi renk olduğunu. Ekran yeni bir resmi ancak program **PRESENT**'e (`0xC`) yazınca gösterir; sahne hazır olunca deklanşöre basan bir fotoğrafçı gibi. Böylece pencere yarım çizilmiş bir kareyi hiç yakalamaz. **Port 2: Çizim** örneğini yükle. Oyun kendi dizisine lacivert bir gökyüzü, kırmızı bir çizgi ve sarı bir kutu çizer; `plat_draw_frame` pikselleri kopyalıyor ama paleti ve PRESENT'i atlıyor. İkisini de ekle. Kontrol, sonda gösterilen resmin birkaç pikselinin rengini okur.",
+      "learned": "Resim de renkler de oyunundur; port onları aygıtın biçimine kopyalar ve karenin ne zaman bittiğini söyler. Bu kopya portun bedelinin bir parçasıdır (6. ders onu ölçer).",
+      "hint1": "Her değişiklikten sonra programı yeniden derle ve yükle: Kontrol, İS makinesinin yüklediğini çalıştırır.",
+      "hint2": "Bütün pikseller siyahsa palet hâlâ sıfırlarla dolu. Hiç resim yoksa PRESENT'e hiç yazılmamış.",
+      "hint3": "for (int i = 0; i < count; i++) DISPLAY_PALETTE[i] = palette[i]; kopyadan sonra: DISPLAY_PRESENT = 1;"
+    }
+  },
+  "input": {
+    "title": "Giriş: çeviri tablosu",
+    "summary": "Klavye USB HID kullanım kodlarını bildirir; oyunun kendi tuş kodları vardır. Birini ötekine çevirmek portun işidir.",
+    "run": {
+      "text": "`0x1000_2000` adresindeki klavye, tuşa basma ve bırakma olaylarını bir FIFO'da tutar: `DATA` okuması en eskisini alır (31. bit: bir olay var, 8. bit: basıldı, 7:0 bitleri: tuş). Tuş bir **USB HID kullanım kodudur**: tuşun nerede olduğunu söyleyen standart bir sayı (A `0x04`, Escape `0x29`, Sağ ok `0x4F`); oyunun onunla ne yaptığını söylemez. Oyunun kendi kodları var (LEFT, RIGHT, FIRE, QUIT); tıpkı veri sayfasındaki bacak adıyla şemandaki ağ adının farklı olması gibi. Bir şeyin ikisini bağlaması gerekir, portta bu bir **çeviri tablosudur**. **Port 3: Giriş** örneğini yükle. Olay döngüsü hazır; `key_of`'u doldur: Sol ok ve A LEFT, Sağ ok ve D RIGHT, Boşluk ve sol Ctrl FIRE, Escape QUIT, geri kalan her şey KEY_NONE (döngü onları atlar). Kontrol milisaniyede bir olmak üzere on iki tuşa basar ve konsolu karşılaştırır.",
+      "learned": "Port, platformun olaylarını programın kendi olaylarına çevirir: Doom'un portunda (DG_GetKey) HID kullanım kodlarından Doom'un tuş kodlarına aynı tablo var.",
+      "hint1": "Tuşlara kontrol kendisi basar; elle denemek için İS makinesinin ekranına tıkla ve yaz.",
+      "hint2": "\"no quit key\", Escape'in oyuna hiç QUIT olarak ulaşmadığını söyler. Eksik bir satır: kullanım kodlarından biri tabloda yok; F12 (0x45) tabloya girmemeli.",
+      "hint3": "case 0x50: case 0x04: return KEY_LEFT; gibi satırlarla bir switch (usage); default: return KEY_NONE;"
+    }
+  },
+  "time": {
+    "title": "Zaman: milisaniyeler ve kare döngüsü",
+    "summary": "Oyun milisaniye sayar; makinenin saati nanosaniye. Kare döngüsü her karenin zamanını bekler.",
+    "run": {
+      "text": "Bir oyun sabit bir hızda çalışır: Doom saniyede 35 adım, bu oyun 20 ms'de bir kare. Zamanı platformdan kendi biriminde, başlangıçtan beri geçen milisaniye olarak ister. profil V'de `0x0010_1000` adresinde nanosaniyeyi 64 bitlik bir sayı olarak veren bir **goldfish RTC** var (önce alt sözcüğü oku: bu okuma, üst sözcüğü bir sonraki okuma için tutar). **Port 4: Zaman** örneğini yükle. `plat_ticks_ms` başlangıçtan beri geçen zamanı veriyor ama milisaniye olarak değil; bu yüzden kare döngüsü hiç beklemiyor. Bu bir birim hatası; veri sayfasındaki µs'yi ms diye okumakla aynı türden. Düzelt. Kontrol programı kendi saatiyle çalıştırır (RTC 20.000 komutta 1 ms verir; sonuç her bilgisayarda aynıdır) ve on karenin 200 ms sürmesini bekler.",
+      "learned": "Zaman da bir platform fonksiyonudur: oyun \"milisaniye\" der, port makinenin saatini buna çevirir. Yanlış birim hiçbir şeyi çökertmez; yalnız oyunu yanlış hızda çalıştırır.",
+      "hint1": "Konsol sonda ms=<sayı> gösterir; Kontrol, program bittiğinde kendi saatini de okur.",
+      "hint2": "0 ms'de biten bir program hiç beklememiştir: plat_ticks_ms bir milyon kat hızlı artıyor.",
+      "hint3": "return (uint32_t)((rtc_ns() - start_ns) / 1000000u);"
+    }
+  },
+  "skeleton": {
+    "title": "doomgeneric'in dört fonksiyonu",
+    "summary": "doomgeneric bir platformdan DG_DrawFrame, DG_GetKey, DG_GetTicksMs ve DG_SleepMs ister: bunları, Doom'un yerini tutan küçük bir oyunun altında İS makinesi için yaz.",
+    "run": {
+      "text": "**doomgeneric**, Doom'un taşınmak için hazırlanmış bir sürümüdür: bütün oyun platformuyla `DG_Init`, `DG_DrawFrame`, `DG_GetKey`, `DG_GetTicksMs` ve `DG_SleepMs` üzerinden konuşur; bütün davranışına bir avuç bacaktan ulaşılan bir yonga gibi. Bu uygulamadaki Doom, İS makinesinde tam olarak bu fonksiyonlarla çalışır. **Port 5: Dört fonksiyon** örneğini yükle. Alttaki oyun Doom'un yerini tutar: ok tuşlarıyla hareket eden yeşil bir kutu, Escape'e kadar saniyede 40 kare; `DG_ScreenBuffer`'a `DG_Palette`'in renkleriyle çizer. Platform katmanını 2-4. derslerde yaptıklarınla yaz: kare ekrana, tuşlar bir tablodan geçerek (Sağ ok `0x4F`, Sol ok `0x50`, Escape `0x29`, doomkeys.h'nin kodlarına), RTC'den milisaniye ve RTC'yi bekleyen bir uyku. Kontrol ilk 110 ms boyunca Sağ oku basılı tutar, 210. ms'de Escape'e basar; 10 kare, x = 120'de bir kutu ve 250 ms bekler.",
+      "learned": "Bir oyunun bütün portu bu kadar: beş küçük fonksiyon. Bu uygulamanın Doom portu (tests/doom-step0/dg_lds.c) Doom'un tam tuş tablosuyla aynı koddur.",
+      "hint1": "2., 3. ve 4. derslerden başla: PRESENT'li kopya, tablolu olay döngüsü, milisaniye cinsinden RTC.",
+      "hint2": "frames=100 ve ms=0: DG_GetTicksMs henüz saymıyor. x=100: tuşlar gelmiyor (DG_GetKey). Yanlış x: tablo ya da basıldı biti (8. bit).",
+      "hint3": "DG_SleepMs: beklenecek RTC zamanını hesapla (şimdi + ms × 1.000.000 ns), rtc_ns() onun altındayken döngüde kal."
+    }
+  },
+  "profile": {
+    "title": "Zaman nereye gidiyor",
+    "summary": "Ekrana kopyanın çevresinde minstret ile komut say ve portun bir karenin ne kadarına mal olduğunu gör.",
+    "run": {
+      "text": "Bir port zaman da harcar: her karede pikseller oyunun arabelleğinden ekrana gider, 16.000 sözcük yazması. Bu çok mu? İyileştirmeden önce ölç; bir devreyi yeniden tasarlamadan önce ölçüm ucuyla baktığın gibi. **minstret** sayacı işlemcinin tamamladığı komutları sayar (`csrr` onu okur). **Port 6: Zaman nereye gidiyor** örneğini yükle: 5. dersin portu; ana döngü her `game_tick`'in komutlarını `tick_sum`'a zaten ekliyor. `DG_DrawFrame`'deki piksel kopyasını aynı yolla `copy_sum`'a ölç; program ortalama kopyayı, ortalama adımı ve kopyanın payını yazar. Burada oyun neredeyse hiçbir şey yapmadığı için kopya bir adımın çoğunu tutar. Doom'da kopya (döngünün her turunda sekiz sözcük, bu yüzden sözcük başına daha az komut) yaklaşık 2,4 milyon komutluk bir karenin yaklaşık 39.000 komutudur: yaklaşık %1,6, iyileştirmeye değmez.",
+      "learned": "Önce ölç: aynı kopya küçük bir oyunun işinin çoğu, Doom'un karesinin ise %1,6'sıdır. Portun bedeli ancak programın yaptığı işin yanında anlam kazanır.",
+      "hint1": "Konsol sonda copy=, tick= ve share= gösterir; copy=0, copy_sum'ın hiç artmadığını söyler.",
+      "hint2": "Kopya döngüsünün hemen önünde instret()'i bir değişkene oku, hemen ardından instret() eksi onu copy_sum'a ekle.",
+      "hint3": "uint32_t t0 = instret(); ... kopya ... copy_sum += instret() - t0;"
+    }
+  }
+}

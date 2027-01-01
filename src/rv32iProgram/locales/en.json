@@ -358,6 +358,32 @@
       "name": "OS machine pins with the Mini RTOS",
       "description": "The OS machine pins sample as cooperative tasks (lds_task.h, no interrupts): the running light, a task that watches IRQ input 0 through the PLIC's pending bit and counts the presses, a task that reads the switches"
     },
-    "osGpioMark": "OS machine"
+    "osGpioMark": "OS machine",
+    "port1": {
+      "name": "Port 1: The platform layer",
+      "description": "Lesson \"What is a port?\" 1: a game that prints only through plat_putc; write plat_putc on the 16550"
+    },
+    "port2": {
+      "name": "Port 2: Drawing",
+      "description": "Lesson 2: the game's pixels and palette to the display at 0x3000_0000, then PRESENT"
+    },
+    "port3": {
+      "name": "Port 3: Input",
+      "description": "Lesson 3: keyboard events (USB HID usages) through a translation table to the game's key codes"
+    },
+    "port4": {
+      "name": "Port 4: Time",
+      "description": "Lesson 4: milliseconds from the goldfish RTC and a frame loop at 50 frames a second"
+    },
+    "port5": {
+      "name": "Port 5: The four functions",
+      "description": "Lesson 5: DG_DrawFrame, DG_GetKey, DG_GetTicksMs and DG_SleepMs of doomgeneric under a tiny stand-in game"
+    },
+    "port6": {
+      "name": "Port 6: Where the time goes",
+      "description": "Lesson 6: the port of lesson 5 with its work counted by minstret: how much of a frame the copy to the display takes"
+    },
+    "loadedOsPort": "Loaded the sample \"{{name}}\" and its build target (Profile V): compile it, then load the compiled ELF in the window of the lesson's OS machine",
+    "osPortMark": "Port lesson"
   }
 }

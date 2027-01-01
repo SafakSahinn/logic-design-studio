@@ -3,10 +3,11 @@ import './text';
 import { brickGameSeries } from './series/brickGame';
 import { gatesToCpuSeries } from './series/gatesToCpu';
 import { importedSeries } from './imported/store';
+import { portLessonSeries } from './series/portLesson';
 import { uartGatesSeries } from './series/uartGates';
 import type { Lesson, LessonSeries } from './types';
 
-const SERIES: readonly LessonSeries[] = [gatesToCpuSeries, brickGameSeries, uartGatesSeries];
+const SERIES: readonly LessonSeries[] = [gatesToCpuSeries, brickGameSeries, uartGatesSeries, portLessonSeries];
 
 export function allSeries(): readonly LessonSeries[] {
   const imported = importedSeries();

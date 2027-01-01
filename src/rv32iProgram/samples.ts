@@ -35,6 +35,7 @@ import { BRICK1_C, BRICK2_C, BRICK3_C, BRICK4_C, BRICK5_C } from './samples/bric
 import { FIBONACCI_C, HELLO_C, SWITCHES_C } from './samples/small';
 import { OS_GPIO_C } from './samples/osGpio';
 import { OS_GPIO_FREERTOS_C, OS_GPIO_MINI_RTOS_C } from './samples/osGpioRtos';
+import { PORT_PROGRAMS } from '../lessons/series/portLesson/programs';
 
 export type Rv32iSamplePreset =
   | 'rv32i_template'
@@ -52,6 +53,8 @@ export type Rv32iSamplePreset =
   | 'rv32i_priv_uart'
   | 'rv32i_rom'
   | 'os_machine_gpio'
+  /** The OS machine of the lesson series "What is a port?" (profile V, bare): not a preset, the lesson's sheet */
+  | 'os_machine_port'
   | `rv32i_brick_${number}`;
 
 export interface Rv32iSample {
@@ -101,6 +104,7 @@ export function samplePresetKeys(s: Rv32iSample): { loaded: string; mark: string
   if (s.preset === 'rv32i_priv_uart') return { loaded: 'samples.loadedPrivUart', mark: 'samples.privUartMark' };
   if (s.preset === 'rv32i_rom') return { loaded: 'samples.loadedRom', mark: 'samples.romMark' };
   if (s.preset === 'os_machine_gpio') return { loaded: 'samples.loadedOsGpio', mark: 'samples.osGpioMark' };
+  if (s.preset === 'os_machine_port') return { loaded: 'samples.loadedOsPort', mark: 'samples.osPortMark' };
   if (s.preset.startsWith('rv32i_brick_')) return { loaded: 'samples.loadedBrick', mark: 'samples.brickMark' };
   return { loaded: 'samples.loaded', mark: '' };
 }
@@ -146,6 +150,8 @@ export const RV32I_SAMPLES: readonly Rv32iSample[] = [
   sample('gateCube', 'rv32i_gate_gpu2d', GATE_CUBE_C),
   // The Brick Game build: a program for each step's preset, with the device's header
   ...[BRICK1_C, BRICK2_C, BRICK3_C, BRICK4_C, BRICK5_C, BRICK6_C].map((text, i) => brickSample(i + 1, text)),
+  // The starters of the lesson series "What is a port?" (src/lessons/series/portLesson), for its OS machine (profile V)
+  ...PORT_PROGRAMS.map((p, i) => sample(`port${i + 1}`, 'os_machine_port', p.starter, 'main.c', 'v')),
 ];
 
 export const rv32iSample = (id: string): Rv32iSample | undefined => RV32I_SAMPLES.find((s) => s.id === id);
