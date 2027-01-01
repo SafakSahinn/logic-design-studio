@@ -11,17 +11,31 @@ type Picture = string[];
 const at = (f: (x: number, y: number) => string): Picture =>
   Array.from({ length: 16 }, (_, y) => Array.from({ length: 16 }, (_, x) => f(x, y)).join(''));
 
-/** The body going across, row by row: 3 the dark outline, 2 the light edge, 1 its face, 0 the grass */
-const band = (y: number): string => (y < 2 || y > 13 ? '0' : y === 2 || y === 13 ? '3' : y < 5 ? '2' : '1');
-const spots = (spotsAt: number[][], f: (x: number, y: number) => string) => (x: number, y: number) =>
-  spotsAt.some(([sx, sy]) => sx === x && sy === y) ? '3' : f(x, y);
 const over = (pixels: Record<string, number[][]>, f: (x: number, y: number) => string) => (x: number, y: number) => {
   for (const [c, list] of Object.entries(pixels)) if (list.some(([px, py]) => px === x && py === y)) return c;
   return f(x, y);
 };
 const centre = (v: number) => v + 0.5;
 
-/** The pictures, across or opening right and down; the program makes the others by flipping them */
+/**
+ * A square block of the snake, from (x0, y0) to (x1, y1), its corners cut off by `cut` pixels (top-left, top-right,
+ * bottom-left, bottom-right): 3 its dark outline, 2 the light edge along its top and left, 1 its face; `outside`
+ * elsewhere (0 the grass in the map, b in a sprite)
+ */
+function block(x0: number, y0: number, x1: number, y1: number, cut: number[], outside: string) {
+  const inside = (x: number, y: number) =>
+    x >= x0 && x <= x1 && y >= y0 && y <= y1 &&
+    x - x0 + (y - y0) >= cut[0] && x1 - x + (y - y0) >= cut[1] && x - x0 + (y1 - y) >= cut[2] && x1 - x + (y1 - y) >= cut[3];
+  const edge = (x: number, y: number) => !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1);
+  return (x: number, y: number) => {
+    if (!inside(x, y)) return outside;
+    if (edge(x, y)) return '3';
+    return edge(x - 1, y) || edge(x, y - 1) ? '2' : '1';
+  };
+}
+
+/** The pictures, across or opening right and down; the program makes the others by flipping them. The snake is a
+    row of square blocks with a little grass between them, in the style of the old monochrome phone games. */
 const PICTURES: Record<string, Picture> = {
   // red 4 with a shine 5 (it flickers: its colour changes), the stem 6 and a leaf 7
   APPLE: at(
@@ -29,37 +43,25 @@ const PICTURES: Record<string, Picture> = {
       Math.hypot(centre(x) - 8, centre(y) - 9) <= 5.5 ? '4' : '0',
     ),
   ),
-  BODY_H: at(spots([[3, 6], [11, 6], [7, 9], [15, 9]], (_x, y) => band(y))),
-  // a quarter ring round the bottom-right corner: the body's rows bent round it
-  TURN: at(
-    spots([[9, 9]], (x, y) => {
-      const row = Math.floor(16 - Math.hypot(16 - centre(x), 16 - centre(y)));
-      return row < 0 ? '0' : band(row);
-    }),
-  ),
-  // sprites, with the grass b round them so they cover what is under them. The head going right: the body, then a
-  // round nose with two eyes (8 white, 9 the pupil) and a forked tongue
+  // a block of the body: 1 pixel of grass at each end, so the blocks stand apart (transposed for the way down)
+  BODY_H: at(block(1, 2, 14, 13, [1, 1, 1, 1], '0')),
+  // a turn: a block that lines up with the one across on its right and the one down below it, the corner away from
+  // both rounded
+  TURN: at(block(2, 2, 14, 14, [5, 1, 1, 1], '0')),
+  // sprites, with the grass b round them so they cover what is under them. The head going right: a bigger block
+  // with its front corners rounded, two eyes (8 white, 9 the pupil) and the tongue
   HEAD_H: at(
     over(
       {
-        '8': [[10, 4], [11, 4], [10, 5], [10, 11], [11, 11], [10, 10]],
-        '9': [[11, 5], [11, 10]],
-        '4': [[14, 7], [14, 8], [15, 6], [15, 9]],
+        '9': [[10, 4], [10, 11]],
+        '8': [[9, 3], [10, 3], [9, 4], [9, 11], [9, 12], [10, 12]],
+        '4': [[15, 7], [15, 8]],
       },
-      (x, y) => {
-        if (x < 8) return band(y) === '0' ? 'b' : band(y);
-        const r = Math.hypot(centre(x) - 8, centre(y) - 8);
-        return r > 6 ? 'b' : r > 5 ? '3' : y === 3 || y === 4 ? '2' : '1';
-      },
+      block(1, 1, 14, 14, [1, 4, 1, 4], 'b'),
     ),
   ),
-  // the tail going right: the body on the right half, narrowing to a tip on the left
-  TAIL_H: at((x, y) => {
-    if (x >= 8) return band(y) === '0' ? 'b' : band(y);
-    const half = 0.5 + 0.625 * (x + 1);
-    const d = Math.abs(centre(y) - 8);
-    return d > half ? 'b' : d > half - 1 ? '3' : y === 3 || y === 4 ? '2' : '1';
-  }),
+  // the tail going right: a smaller block, its tip to the left
+  TAIL_H: at(block(3, 4, 14, 11, [3, 1, 3, 1], 'b')),
 };
 
 /** A picture turned a quarter about its top-left to bottom-right diagonal: the way down from the way across */
