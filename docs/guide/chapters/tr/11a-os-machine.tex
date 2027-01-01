@@ -1,0 +1,253 @@
+\chapter{İşletim sistemi makinesi, ekranı ve Doom}
+\label{ch:os-machine}
+
+Önceki bölümlerin işlemcileri devrenin saatiyle, her seferinde bir çevrim çalışır; böylece her işareti izleyebilirsiniz.
+\ui{İşletim sistemi makinesi} parçası öbür uçtur: tek bir parçada eksiksiz bir RISC-V bilgisayarı (işlemci, ROM, RAM,
+makine zamanlayıcısı, kesme denetleyicisi ve kendi terminaline bağlı bir UART). Devrenin saatini beklemez, saniyede
+milyonlarca komut çalıştırır. İşletim sistemleri ve büyük programlar için düşünülmüştür. Bu bölüm önce parçayı, sonra
+profil V'deki ekranını ve klavyesini, diski olmayan bir programa okuyacağı bir dosya veren veri dosyasını ve en
+sonunda bu üçünü birden kullanan oyunu, Doom'u anlatır.
+
+\section{Parça ve penceresi}
+
+Bileşen kütüphanesinin arama kutusuna \code{İşletim sistemi} yazıp parçayı yerleştirin. \ui{Bellek haritası}
+özelliği \ui{Profil T}'yi (RV32I şablonunun bellek haritası) ya da \ui{Profil V}'yi (QEMU'nun \code{virt} kartına
+benzeyen, RAM'i \code{0x8000\_0000}'da ve 16550 UART'ı \code{0x1000\_0000}'da olan bir harita) seçer. Bu bölümdeki
+ekran, klavye ve veri dosyası yalnız profil V'de vardır. \ui{RAM} özelliği bellek boyutunu belirler.
+
+Penceresini açmak için parçaya çift tıklayın (ya da özelliklerindeki \ui{Pencereyi aç} düğmesini kullanın). Tuval
+yanında kullanılabilir kalır. Pencerede terminal, \ui{Başlat}, \ui{Duraklat}, \ui{Adım} ve \ui{Sıfırla} düğmeleri,
+\ui{Zaman tabanı}, MIPS cinsinden hız ve yazmaçlar bulunur. \ui{ELF yükle…} bir programı dosyadan yükler;
+\ui{Program penceresinin ELF'i} ise \menu{Araçlar}[C / C++ programı…] penceresinin en son derlediği programı yükler.
+Profil V'deki İS makinesi için programı \ui{Profil V (RV32IMA)} hedefiyle derleyin.
+
+\section{Ekran ve klavye}
+\label{sec:os-display}
+
+Makinenin profil V'de, programın adresleriyle bulduğu iki aygıtı vardır: 256 renkli paletiyle 320\,×\,200'lük bir
+ekran ve her tuşun basılışını ve bırakılışını bildiren bir klavye. Resim biçimi, 1990'ların pek çok PC oyununun
+çizdiği biçimdir (VGA kip 13h): piksel başına bir bayt, ve bu bayt bir renk değil, paletteki bir sıra numarasıdır.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lllL@{}}
+\toprule
+\ldshead{Aygıt} & \ldshead{Taban} & \ldshead{Boyut} & \ldshead{Kesme}\\
+\midrule
+Ekran & \code{0x3000\_0000} & \code{0x2\_0000} & yok\\
+Klavye & \code{0x1000\_2000} & \code{0x1000} & PLIC kaynağı 12\\
+\bottomrule
+\end{tabularx}
+\caption*{Profil V'nin bellek haritasında ekran ve klavye.}
+\end{table}
+
+\subsection{Ekranın yazmaçları}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Uzaklık} & \ldshead{Yazmaç}\\
+\midrule
+\code{0x0000} & \code{ID}: \code{0x4C44\_5346} (``LDSF'') okunur\\
+\code{0x0004}, \code{0x0008} & \code{WIDTH} (320) ve \code{HEIGHT} (200), yalnız okunur\\
+\code{0x000C} & \code{PRESENT}: yazmak resmi gösterir; okumak sıfırlamadan beri kaç kez yazıldığını verir\\
+\code{0x0400} & \code{PALETTE[256]}: renk başına bir sözcük, \code{0x00RRGGBB}\\
+\code{0x1\_0000} & \code{PIXELS[64000]}: satır satır resim, bayt başına bir palet numarası\\
+\bottomrule
+\end{tabularx}
+\caption*{Ekranın yazmaçları. Pikseller bayt, yarım sözcük ve sözcük erişimi kabul eder; yazmaçlar ve palet yalnız
+bütün sözcük.}
+\end{table}
+
+\paragraph{PRESENT neden var?} Makine kısa zaman dilimleriyle çalışır, pencere de aralarda çizer; bu yüzden yarısı
+çizilmiş bir resme denk gelebilirdi. \code{PRESENT}'e yazmak, pikselleri o anda paletten geçirip pencerenin gösterdiği
+kareye aktarır; pencere yalnız bu kareyi gösterir. Önce resmin tamamını çizin, sonra \code{PRESENT}'e yazın: ekranda
+hiçbir zaman yarım kalmış bir kare görünmez. Program sıfırlamadan sonra \code{PRESENT}'e ilk kez yazana kadar pencere
+canlı pikselleri gösterir; böylece ona hiç yazmayan bir program da bir şey gösterir.
+
+\subsection{Klavyenin yazmaçları}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Uzaklık} & \ldshead{Yazmaç}\\
+\midrule
+\code{0x00} & \code{DATA}: okumak en eski olayı alır; bit 31 = olay var, bit 8 = 1 basıldı, 0 bırakıldı, bit 7:0 tuş;
+bekleyen olay yoksa 0\\
+\code{0x04} & \code{STATUS}: bit 5:0 bekleyen olay sayısı; bit 8 kuyruk dolu olduğu için bir olay kayboldu (okumak
+temizler)\\
+\code{0x08} & \code{CTRL}: bit 0 klavyenin kesme üretmesine izin verir\\
+\bottomrule
+\end{tabularx}
+\caption*{Klavyenin yazmaçları (yalnız sözcük erişimi). Kuyruk 32 olay tutar.}
+\end{table}
+
+\code{CTRL}'nin 0. biti kurulu ve bekleyen bir olay varken kesme hattı yüksektir. Tuş numaraları tek bir programın
+kodları değil, standart USB klavye kodlarıdır (HID kullanım numaraları): \code{0x04} … \code{0x1D} A … Z,
+\code{0x1E} … \code{0x27} 1 … 9 ve 0, \code{0x28} Enter, \code{0x29} Escape, \code{0x2C} Boşluk, \code{0x4F} …
+\code{0x52} oklar (sağ, sol, aşağı, yukarı), \code{0xE0} … \code{0xE7} de Ctrl, Shift, Alt ve Windows tuşlarıdır
+(önce soldakiler). Kod, tuşun üzerinde ne yazdığını değil, nerede durduğunu söyler: hangi klavye düzeni olursa olsun,
+W'nin yerindeki tuş W'dir. Bu kodları programın beklediği kodlara çevirmek programın kendi işidir.
+
+\subsection{Ekran paneli}
+
+Profil V'de makinenin penceresinde, ekranı terminalin üstünde gösteren bir \ui{Ekran} düğmesi vardır; program çizmeye
+başlayınca panel kendiliğinden açılır. Resim tam sayı katıyla büyütülür (pencerenin izin verdiği kadar 2×, 3× …),
+böylece pikseller keskin kareler olarak kalır.
+
+\begin{itemize}
+  \item \textbf{Yazmak için ekrana tıklayın.} Ekran odaktayken her tuşun basılışı ve bırakılışı makinenin klavyesine
+  gider; programın kendi kısayolları bu tuşları görmez. Otomatik tekrar yoktur: program bir tuşun ne kadar basılı
+  tutulduğunu görür.
+  \item \textbf{Durmak için ekranın dışına tıklayın.} Ekran odağı kaybedince hâlâ basılı tutulan bütün tuşlar
+  bırakılmış sayılır; böylece programda hiçbir tuş basılı kalmaz.
+\end{itemize}
+
+\subsection{İlk resim}
+
+Aşağıdaki program paleti griden bir geçişle doldurur, soldan sağa bir renk geçişi çizer, resmi gösterir ve Escape'e
+basılana kadar bekler:
+
+\begin{lstlisting}[language={[ANSI]C}]
+#include <stdint.h>
+#define DISPLAY_PRESENT (*(volatile uint32_t *)0x3000000cu)
+#define DISPLAY_PALETTE ((volatile uint32_t *)0x30000400u)
+#define DISPLAY_PIXELS  ((volatile uint8_t *)0x30010000u)
+#define KBD_DATA        (*(volatile uint32_t *)0x10002000u)
+
+int main(void) {
+  for (int i = 0; i < 256; i++)
+    DISPLAY_PALETTE[i] = (uint32_t)i * 0x010101u; /* siyah .. beyaz */
+  for (int y = 0; y < 200; y++)
+    for (int x = 0; x < 320; x++)
+      DISPLAY_PIXELS[y * 320 + x] = (uint8_t)(x * 256 / 320);
+  DISPLAY_PRESENT = 1;                 /* resim tamam */
+  for (;;) {
+    uint32_t ev = KBD_DATA;            /* en eski tuş olayı, yoksa 0 */
+    if ((ev & 0x80000000u) && (ev & 0x100) && (ev & 0xff) == 0x29)
+      return 0;                        /* Escape'e basıldı */
+  }
+}
+\end{lstlisting}
+
+\begin{tryit}
+Programı \menu{Araçlar}[C / C++ programı…] penceresinde \ui{Profil V (RV32IMA)} hedefiyle derleyin. Bir İS
+makinesini profil V'ye alın, penceresini açın, \ui{Program penceresinin ELF'i} ile programı yükleyin ve \ui{Başlat}'a
+basın. Sonra yalnız paleti değiştirin (örneğin kırmızı bir geçiş için \code{i << 16}): pikseller aynı baytlar olarak
+kalır, ama bütün resmin rengi değişir.
+\end{tryit}
+
+\section{Veri dosyası}
+\label{sec:os-datafile}
+
+İşletim sistemi olmadan çalışan bir programın dosya okuyacağı bir diski yoktur. İS makinesi bunun yerine onun için
+bellekte bir dosya tutabilir. Makine her sıfırlamada dosyanın baytlarını RAM'e, \code{0x8200\_0000} adresine yazar;
+hemen altına da küçük bir başlık koyar:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Adres} & \ldshead{Sözcük}\\
+\midrule
+\code{0x81FF\_FFF0} & \code{0x4C44\_5357} (``LDSW''): bir dosya var; başka her değer dosya yok demektir\\
+\code{0x81FF\_FFF4} & dosyanın bayt cinsinden uzunluğu\\
+\code{0x8200\_0000} & dosyanın kendisi\\
+\bottomrule
+\end{tabularx}
+\caption*{Profil V'nin RAM'inde veri dosyası.}
+\end{table}
+
+Program dosyayı sıradan bir bellek gibi okur: başlık sözcüğüne bakar, uzunluğu alır ve baytları \code{0x8200\_0000}'dan
+okur. İçine yazabilir de, ama değişen yalnız kendi kopyasıdır; bir sonraki sıfırlama dosyayı yüklendiği haline geri
+getirir. Veri dosyası kullanan bir program kendi yığınını ve öbeğini \code{0x81FF\_FFF0}'ın altında tutar.
+
+Penceredeki \ui{Veri dosyası} satırı o anki dosyayı ve boyutunu gösterir. \ui{Dosya yükle…} bir dosya seçer,
+\ui{Kaldır} onu kaldırır; ikisi de makineyi sıfırlar ve duraklatılmış bırakır, yani yeniden \ui{Başlat}'a basın.
+
+\begin{note}
+Dosya RAM'de \code{0x8200\_0000}'ın üstüne sığmalıdır: 64 MB RAM ile en çok 32 MB; daha küçük bir RAM'de, profil T'de
+ve Linux kipinde veri dosyası yoktur (Linux'a onun yerine bir initramfs verin). Dosya program açık kaldıkça saklanır,
+ama devre dosyasına kaydedilmez: kaydedilmiş bir devreyi açtıktan sonra dosyayı yeniden yükleyin.
+\end{note}
+
+\section{Doom}
+\label{sec:doom}
+
+Doom (1993), yazmaçlarına kadar anladığınız bir bilgisayar için iyi bir sınavdır: bu makine var olmadan çok önce
+yazılmış, on binlerce satırlık gerçek bir program; ama tek ihtiyacı bir ekran, bir klavye, bir saat ve oyun verisidir.
+İS makinesi onu \emph{doomgeneric} ile çalıştırır. doomgeneric, platformuyla birkaç fonksiyon üzerinden konuşan bir
+Doom sürümüdür; uygulamanın yaptığı iş, bu fonksiyonları profil V'nin ekranı, klavyesi ve saati için yazmaktır.
+
+\subsection{Oynamak}
+
+\begin{enumerate}
+  \item Şablon galerisinin \ui{İşlemci} kategorisinden \ui{İşletim Sistemi Makinesi: Doom} devresini
+  (\preset{os\_machine\_doom}) açın. Devrede 64 MB RAM'li, profil V'de bir İS makinesi vardır.
+  \item Makine Doom'u ve oyun verisini uygulamadan yükleyip kendiliğinden başlatır; bu sırada durum satırında
+  \ui{Doom uygulamadan yükleniyor…} yazar, sonra oyunun tanıtım gösterisi oynar.
+  \item Penceresini açmak için makineye çift tıklayın. \ui{Ekran} paneli oyunu gösterir. Resme tıklayıp oynayın.
+\end{enumerate}
+
+% TODO(shot): Doom devresi, makinenin penceresi açık, Ekran paneli oyunu gösteriyor
+% (img/tr/os-machine-doom.png, img/en/os-machine-doom.png); tools/recipes.mjs'e bir tarif ekleyip npm run guide:shots çalıştırın.
+\shot{os-machine-doom}{İS makinesinin penceresinde Doom: terminalin üstünde Ekran paneli.}{os-machine-doom}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{4.6cm}L@{}}
+\toprule
+\ldshead{Tuş} & \ldshead{İş}\\
+\midrule
+\kbd{↑} \kbd{↓} \kbd{←} \kbd{→} & İleri ve geri yürü, dön\\
+\kbd{Ctrl} & Ateş et\\
+\kbd{Boşluk} & Kullan: kapı aç, düğmeye bas\\
+\kbd{Shift} (basılı) & Koş\\
+\kbd{Alt} (basılı) + \kbd{←} / \kbd{→} & Yana adım at\\
+\kbd{1} … \kbd{7} & Silah seç\\
+\kbd{Tab} & Haritayı göster ya da gizle\\
+\kbd{Esc} & Menüyü aç ya da kapat\\
+\kbd{Enter}, oklar & Menüde seç\\
+\bottomrule
+\end{tabularx}
+\caption*{Ekran paneli odaktayken Doom'un tuşları.}
+\end{table}
+
+Oyun \emph{Freedoom} 0.13.0 (\file{freedoom1.wad}) ile gelir: kendi bölümleri, canavarları ve resimleri olan, her Doom
+motoruyla çalışmak üzere hazırlanmış özgür bir oyun verisi. Özgün paylaşılan sürüm bölümünü oynamak için kendi
+\file{doom1.wad} dosyanızı kullanın: penceredeki \ui{Veri dosyası} satırının \ui{Dosya yükle…} düğmesi onu alır ve
+makine bu dosyayla sıfırlanır (\ui{Başlat}'a basın). Program veri dosyasında ne varsa onu açar. \file{doom1.wad} özgür
+yazılım değildir, bu yüzden uygulama onu hiçbir zaman içermez.
+
+\begin{caution}
+Doom yalnız masaüstü uygulamasıyla gelir. Web sürümünde durum satırı bunu söyler; parça yine de sizin yüklediğiniz bir
+ELF'i ve veri dosyasını çalıştırır. Oyunun henüz sesi yoktur, kaydedilen oyun da saklanmaz.
+\end{caution}
+
+\subsection{Hız}
+
+Doom zamanını gerçek saatten tutar: oyun, makinenin hızı ne olursa olsun saniyede olağan 35 adımıyla ilerler; yavaş
+bir makine oyunu ağır çekimde oynatmaz, daha az resim çizer. Bir resim Doom'a ortalama 1,7 milyon komuta mal olur.
+Geliştirme bilgisayarında makine masaüstü uygulamasında saniyede yaklaşık 30 milyon komut çalıştırır; bu da saniyede
+ortalama 13 ile 15 arası resim eder. Çok canavarlı kalabalık sahnelerde bu 8 ile 10'a düşer, sakin sahnelerde 20'yi
+geçer. Gerçek hız bilgisayarınıza ve o sırada başka ne yaptığına bağlıdır.
+
+\subsection{Nasıl hazırlanır?}
+
+Doom programı ve verisi elle hazırlanmaz: \code{npm run bundle:doom} doomgeneric'in sabit bir sürümünü ve Freedoom
+0.13.0'ı indirir, Doom'u uygulamanın kendi C derleyicisiyle profil V için derler, programı ve oyun verisini kurulum
+paketinin alacağı yere koyar. Kurulum paketinin derlemesi bunu kendiliğinden çalıştırır.
+
+doomgeneric, GPL (sürüm 2 ya da sonrası) lisanslı özgür bir yazılımdır ve uygulamanın kendi GPL 3 lisansıyla dağıtılır.
+Uygulamanın platform katmanı ve derleme komutlarıyla birlikte eksiksiz kaynak kodu, kurulumda programın yanındadır
+(\file{resources/doom/doomgeneric-source.zip}); Doom'un, Freedoom'un ve derleyici çalışma zamanı kitaplığının lisans
+metinleri \file{resources/doom/LICENSES}'ta, uygulamanın ve öbür parçalarının lisansları \file{resources/licenses}'ta
+bulunur.
+
+\begin{tryit}
+1993'te DOS için yazılmış bir oyun hiç tanımadığı bir işlemcide nasıl çalışır hale gelir? \ui{Port nedir?} ders serisi
+(Bölüm~\ref{ch:lessons}) bunu İS makinesinde altı dersle yanıtlar: platform fonksiyonlarını (konsol, ekran ve paleti,
+klavye, zaman) kendiniz yazarsınız ve bu bölümdeki Doom'un üzerine kurulduğu dört fonksiyonla bitirirsiniz.
+\end{tryit}

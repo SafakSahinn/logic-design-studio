@@ -1,0 +1,254 @@
+\chapter{The OS machine, its display and Doom}
+\label{ch:os-machine}
+
+The processors of the earlier chapters run on the circuit's clock, one cycle at a time, so you can watch every signal.
+The \ui{OS machine} part is the other end: a whole RISC-V computer in one part (processor, ROM, RAM, machine timer,
+interrupt controller and a UART with a terminal of its own) that does not wait for the circuit's clock and runs
+millions of instructions a second. It is meant for operating systems and larger programs. This chapter introduces the
+part, then the display and the keyboard it has on profile V, the data file that gives a program without a disk a file
+to read, and finally Doom, the game that uses all three.
+
+\section{The part and its window}
+
+Type \code{OS machine} in the search box of the component library and place the part. Its attribute \ui{Memory map}
+chooses \ui{Profile T} (the memory map of the RV32I template) or \ui{Profile V} (a map like QEMU's \code{virt} board,
+with the RAM at \code{0x8000\_0000} and a 16550 UART at \code{0x1000\_0000}). The display, the keyboard and the data
+file of this chapter are on profile V only. The \ui{RAM} attribute sets the memory size.
+
+Double-click the part (or use \ui{Open window} in its attributes) to open its window. The canvas stays usable beside
+it. The window has the terminal, \ui{Start}, \ui{Pause}, \ui{Step} and \ui{Reset}, the \ui{Timebase}, the speed in
+MIPS and the registers. \ui{Load ELF…} loads a program from a file; \ui{Program window's ELF} loads the one the
+\menu{Tools}[C / C++ program…] window compiled last. For the OS machine on profile V, compile with the target
+\ui{Profile V (RV32IMA)}.
+
+\section{Display and keyboard}
+\label{sec:os-display}
+
+On profile V the machine has two devices that a program finds by their addresses: a 320\,×\,200 display with a
+256-colour palette, and a keyboard that reports every key going down and up. The picture format is the one many PC
+games of the 1990s drew in (VGA mode 13h): one byte per pixel, and the byte is not a colour but an index into the
+palette.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lllL@{}}
+\toprule
+\ldshead{Device} & \ldshead{Base} & \ldshead{Size} & \ldshead{Interrupt}\\
+\midrule
+Display & \code{0x3000\_0000} & \code{0x2\_0000} & none\\
+Keyboard & \code{0x1000\_2000} & \code{0x1000} & PLIC source 12\\
+\bottomrule
+\end{tabularx}
+\caption*{The display and the keyboard in the memory map of profile V.}
+\end{table}
+
+\subsection{The display registers}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Offset} & \ldshead{Register}\\
+\midrule
+\code{0x0000} & \code{ID}: reads \code{0x4C44\_5346} (``LDSF'')\\
+\code{0x0004}, \code{0x0008} & \code{WIDTH} (320) and \code{HEIGHT} (200), read only\\
+\code{0x000C} & \code{PRESENT}: a write shows the picture; a read gives the number of writes since reset\\
+\code{0x0400} & \code{PALETTE[256]}: one word per colour, \code{0x00RRGGBB}\\
+\code{0x1\_0000} & \code{PIXELS[64000]}: the picture row by row, one palette index per byte\\
+\bottomrule
+\end{tabularx}
+\caption*{The display registers. The pixels take byte, half-word and word accesses; the registers and the palette only
+whole words.}
+\end{table}
+
+\paragraph{Why PRESENT.} The machine runs in short time slices and the window draws between them, so it could catch
+a picture half drawn. A write to \code{PRESENT} takes the pixels through the palette into the frame the window shows,
+at that moment; the window shows only that frame. Draw the whole picture first, then write \code{PRESENT}, and the
+screen never shows a half-finished frame. Until a program writes \code{PRESENT} for the first time after a reset, the
+window shows the live pixels, so a program that never writes it still shows something.
+
+\subsection{The keyboard registers}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Offset} & \ldshead{Register}\\
+\midrule
+\code{0x00} & \code{DATA}: a read takes the oldest event; bit 31 = an event, bit 8 = 1 down, 0 up, bits 7:0 the key;
+0 when no event waits\\
+\code{0x04} & \code{STATUS}: bits 5:0 the number of events waiting; bit 8 an event was lost because the queue was full
+(a read clears it)\\
+\code{0x08} & \code{CTRL}: bit 0 lets the keyboard interrupt\\
+\bottomrule
+\end{tabularx}
+\caption*{The keyboard registers (word accesses only). The queue holds 32 events.}
+\end{table}
+
+The interrupt line is high while \code{CTRL} bit 0 is set and an event waits. The key numbers are the standard USB
+keyboard codes (HID usage IDs), not the codes of any one program: \code{0x04} … \code{0x1D} are A … Z, \code{0x1E}
+… \code{0x27} are 1 … 9 and 0, \code{0x28} Enter, \code{0x29} Escape, \code{0x2C} Space, \code{0x4F} … \code{0x52}
+the arrows (right, left, down, up) and \code{0xE0} … \code{0xE7} the Ctrl, Shift, Alt and Windows keys (left ones
+first). The code says where the key is, not what is printed on it: on any keyboard layout, the key in the place of W
+is W. Turning these codes into what a program expects is the program's own job.
+
+\subsection{The Display panel}
+
+On profile V the machine's window has a \ui{Display} button that shows the display above the terminal; it turns on by
+itself as soon as the program draws. The picture is enlarged by a whole number (2×, 3× …, as far as the window
+allows), so the pixels stay sharp squares.
+
+\begin{itemize}
+  \item \textbf{Click the screen to type.} While it has the focus, every key goes down and up on the machine's
+  keyboard, and the program's own shortcuts do not see it. There is no auto-repeat: the program sees how long a key
+  is held.
+  \item \textbf{Click outside the screen to stop.} When the screen loses the focus, every key still held is
+  released, so no key stays stuck down in the program.
+\end{itemize}
+
+\subsection{A first picture}
+
+This program fills the palette with a grey ramp, draws a gradient from left to right, shows it and then waits until
+Escape is pressed:
+
+\begin{lstlisting}[language={[ANSI]C}]
+#include <stdint.h>
+#define DISPLAY_PRESENT (*(volatile uint32_t *)0x3000000cu)
+#define DISPLAY_PALETTE ((volatile uint32_t *)0x30000400u)
+#define DISPLAY_PIXELS  ((volatile uint8_t *)0x30010000u)
+#define KBD_DATA        (*(volatile uint32_t *)0x10002000u)
+
+int main(void) {
+  for (int i = 0; i < 256; i++)
+    DISPLAY_PALETTE[i] = (uint32_t)i * 0x010101u; /* black .. white */
+  for (int y = 0; y < 200; y++)
+    for (int x = 0; x < 320; x++)
+      DISPLAY_PIXELS[y * 320 + x] = (uint8_t)(x * 256 / 320);
+  DISPLAY_PRESENT = 1;                 /* the picture is complete */
+  for (;;) {
+    uint32_t ev = KBD_DATA;            /* the oldest key event, 0 if none */
+    if ((ev & 0x80000000u) && (ev & 0x100) && (ev & 0xff) == 0x29)
+      return 0;                        /* Escape went down */
+  }
+}
+\end{lstlisting}
+
+\begin{tryit}
+Compile the program in \menu{Tools}[C / C++ program…] with the target \ui{Profile V (RV32IMA)}. Set an OS machine to
+profile V, open its window, load the \ui{Program window's ELF} and press \ui{Start}. Then change only the palette
+(for example \code{i << 16} for a red ramp): the pixels stay the same bytes, yet the whole picture changes colour.
+\end{tryit}
+
+\section{Data file}
+\label{sec:os-datafile}
+
+A program without an operating system has no disk to read files from. The OS machine can hold one file for it
+instead, in memory. At every reset the machine writes the file's bytes into the RAM at \code{0x8200\_0000} and, just
+below it, a small header:
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Address} & \ldshead{Word}\\
+\midrule
+\code{0x81FF\_FFF0} & \code{0x4C44\_5357} (``LDSW''): a file is there; any other value means no file\\
+\code{0x81FF\_FFF4} & the length of the file in bytes\\
+\code{0x8200\_0000} & the file itself\\
+\bottomrule
+\end{tabularx}
+\caption*{The data file in the RAM of profile V.}
+\end{table}
+
+The program reads the file as ordinary memory: it checks the header word, takes the length and reads the bytes from
+\code{0x8200\_0000}. It may also write into them, but only its copy changes; the next reset brings back the file as it
+was loaded. A program that uses a data file keeps its own heap and stack below \code{0x81FF\_FFF0}.
+
+The window's \ui{Data file} row shows the current file and its size. \ui{Load file…} chooses a file, \ui{Clear} removes
+it; both reset the machine and leave it paused, so press \ui{Start} again.
+
+\begin{note}
+The file must fit in the RAM above \code{0x8200\_0000}: with 64 MB of RAM that is up to 32 MB; with a smaller RAM,
+on profile T and in the Linux mode there is no data file (give Linux an initramfs instead). The file is kept while
+the program is open but is not saved into the circuit file: after opening a saved circuit, load it again.
+\end{note}
+
+\section{Doom}
+\label{sec:doom}
+
+Doom (1993) is a good test for a computer you understand down to its registers: a real program of tens of thousands of
+lines, written long before this machine existed, that needs only a screen, a keyboard, a clock and its game data.
+The OS machine runs it through \emph{doomgeneric}, a version of Doom that talks to its platform through a few
+functions; the app's part of the work is those functions, written for the display, the keyboard and the clock of
+profile V.
+
+\subsection{Playing}
+
+\begin{enumerate}
+  \item Open \ui{OS machine: Doom} (\preset{os\_machine\_doom}) from the \ui{Processor} category of the template
+  gallery. The circuit has one OS machine on profile V with 64 MB of RAM.
+  \item The machine loads Doom and its game data from the app and starts it by itself; the status line says
+  \ui{Loading Doom from the app…} meanwhile, then the game's demo plays.
+  \item Double-click the machine to open its window. The \ui{Display} panel shows the game. Click the picture and
+  play.
+\end{enumerate}
+
+% TODO(shot): the Doom preset with the machine's window open, the Display panel showing the game
+% (img/en/os-machine-doom.png, img/tr/os-machine-doom.png); add a recipe to tools/recipes.mjs and run npm run guide:shots.
+\shot{os-machine-doom}{Doom in the OS machine's window: the Display panel above the terminal.}{os-machine-doom}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{4.6cm}L@{}}
+\toprule
+\ldshead{Key} & \ldshead{Action}\\
+\midrule
+\kbd{↑} \kbd{↓} \kbd{←} \kbd{→} & Walk forward and back, turn\\
+\kbd{Ctrl} & Fire\\
+\kbd{Space} & Use: open doors, press switches\\
+\kbd{Shift} (held) & Run\\
+\kbd{Alt} (held) + \kbd{←} / \kbd{→} & Step sideways (strafe)\\
+\kbd{1} … \kbd{7} & Choose a weapon\\
+\kbd{Tab} & Show or hide the map\\
+\kbd{Esc} & Open or close the menu\\
+\kbd{Enter}, arrows & Choose in the menu\\
+\bottomrule
+\end{tabularx}
+\caption*{Doom's keys while the Display panel has the focus.}
+\end{table}
+
+The game comes with \emph{Freedoom} 0.13.0 (\file{freedoom1.wad}), free game data with its own levels, monsters and
+pictures, made to run with any Doom engine. To play the original shareware episode, use your own \file{doom1.wad}:
+\ui{Load file…} in the window's \ui{Data file} row takes it, and the machine resets with it (press \ui{Start}). The
+program opens whatever the data file holds. \file{doom1.wad} is not free software, so the app never includes it.
+
+\begin{caution}
+Doom comes only with the desktop app. In the web edition the status line says so, and the part still runs an ELF
+and a data file you load yourself. The game has no sound yet, and a saved game is not kept.
+\end{caution}
+
+\subsection{Speed}
+
+Doom keeps its time by the real clock: the game runs at its normal 35 steps a second whatever the machine's speed, and
+a slower machine draws fewer pictures instead of playing in slow motion. One picture costs Doom about 1.7 million
+instructions on average. On the development computer the machine runs about 30 million instructions a second in the
+desktop app, which gives about 13 to 15 pictures a second on average; busy scenes with many monsters fall to about 8
+to 10, quiet ones go above 20. The real speed depends on your computer and on what else it is doing.
+
+\subsection{How it is built}
+
+The Doom program and its data are not made by hand: \code{npm run bundle:doom} fetches doomgeneric at a fixed
+version and Freedoom 0.13.0, compiles Doom with the app's own C compiler for profile V, and puts the program and the
+game data where the installer picks them up. The installer build runs it by itself.
+
+doomgeneric is free software under the GPL (version 2 or later) and is shipped under the app's own GPL 3 licence.
+Its complete source, with the app's platform layer and the build commands, is in the installation beside the program
+(\file{resources/doom/doomgeneric-source.zip}); the licence texts of Doom, Freedoom and the compiler runtime are in
+\file{resources/doom/LICENSES}, and those of the app and its other parts in \file{resources/licenses}.
+
+\begin{tryit}
+How does a game written for DOS in 1993 come to run on a processor it never knew? The lesson series \ui{What is a
+port?} (Chapter~\ref{ch:lessons}) answers it in six lessons on the OS machine: you write the platform functions
+yourself (the console, the display and its palette, the keyboard, the time) and end with the four functions the Doom
+of this chapter is built on.
+\end{tryit}

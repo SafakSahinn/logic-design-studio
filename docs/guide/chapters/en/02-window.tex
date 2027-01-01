@@ -27,8 +27,9 @@ window in turn. The numbers in Figure~\ref{fig:window-map} match the list below.
   and pauses the simulation; \ui{Step}; the \ui{Clock} rate and the \ui{More} list for higher rates. At the right end
   are the \ui{PNG} and \ui{SVG} export buttons and the theme button.
   \item \textbf{Analysis Suite:} the \ui{Truth Table}, \ui{Boolean Synthesis}, \ui{Oscilloscope}, \ui{Design FSM},
-  \ui{Testbench}, \ui{Hex Memory}, \ui{HDL \& FPGA}, \ui{Statistics \& CMOS}, \ui{Package IC}, \ui{Datasheets}
-  and \ui{K-Map} tools, described from Chapter~\ref{ch:analysis} on.
+  \ui{Testbench}, \ui{Hex Memory}, \ui{HDL \& FPGA}, \ui{Statistics \& CMOS}, \ui{Package IC} and \ui{Datasheets}
+  tools, described from Chapter~\ref{ch:analysis} on. Which tools this row shows is your choice
+  (Section~\ref{sec:ribbon-tools}); \ui{K-Map} is hidden by default and waits in the \ui{Tools} menu.
   \item \textbf{Component Library:} every part, in groups. The \ui{Example Circuits} group at the top lists the
   example circuits. Type a name such as \code{AND} or \code{MUX} in the search box to find a part.
   \item \textbf{Sheets:} a project can have several sheets. \ui{Main Circuit} is the first one; \ui{New Sheet} opens
@@ -59,7 +60,8 @@ The library takes room. \kbd{Ctrl}+\kbd{B} folds it to a strip of icons and back
 \shotpair{menu-file}{menu-tools}{The \ui{File} menu on the left, the \ui{Tools} menu on the right.}{menus}
 
 The \ui{File} menu opens, saves and exports projects; \ui{Circuit Templates...} is here too. The \ui{Tools} menu
-gathers the analysis tools and the processor tools: \ui{C / C++ program…}, \ui{Own processor program…},
+gathers the analysis tools, including \ui{Karnaugh Map (K-Map Solver)} and every tool hidden from the ribbon, and the
+processor tools: \ui{C / C++ program…}, \ui{Own processor program…},
 \ui{Media to memory…}, \ui{Terminal window}, \ui{RV32I debugger…} and \ui{FPGA board map}. The \ui{Simulation} menu
 is described in Chapter~\ref{ch:simulation}, the \ui{Settings} menu in Chapter~\ref{ch:settings}.
 

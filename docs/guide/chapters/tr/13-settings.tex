@@ -3,7 +3,8 @@
 
 \section{Tercihler penceresi}
 
-\menu{Ayarlar}[Tercihler…] programın görünüşünü ayarlar. \ui{Görüntü} bölümünde şu seçenekler vardır:
+\menu{Ayarlar}[Tercihler…] programın görünüşünü ve çalışmasını ayarlar. Bölümleri solda listelenir: \ui{Görüntü},
+\ui{Üst şerit araçları} ve \ui{Performans}. \ui{Görüntü} bölümünde şu seçenekler vardır:
 
 \begin{itemize}
   \item \ui{Araç kutusu simgeleri}: sol bileşen paletindeki grup simgelerinin çizgi (\ui{Çizgi}) ya da renkli
@@ -16,6 +17,18 @@
 \end{itemize}
 
 \shot[0.8\linewidth]{preferences}{Tercihler penceresi.}{preferences}
+
+\subsection{Üst şerit araçları}
+\label{sec:ribbon-tools}
+
+\ui{Üst şerit araçları} bölümü, şeridin alt sırasında (analiz araçlarının sırası, Bölüm~\ref{ch:analysis}) hangi araç
+düğmelerinin görüneceğini seçer. Bütün araçları şeritteki sırayla ve iki grubu halinde, her birinin yanında bir onay
+kutusuyla listeler: \ui{Analiz} (\ui{Doğruluk Tablosu} … \ui{İstatistik \& CMOS}) ve \ui{Entegre kütüphanesi}
+(\ui{IC Paketle}, \ui{Datasheets}, \ui{K-Map}). Bir kutunun işaretini kaldırmak düğmeyi şeritten çıkarır; değişiklik
+hemen görünür ve hatırlanır. \ui{Varsayılana dön} ilk seçime döner: \ui{K-Map} dışındaki bütün araçlar görünür.
+
+Gizlenen bir araç kaybolmaz: şeritteki her araç \ui{Araçlar} menüsünde de vardır, düğmeyi gizlemek yalnız şeritte yer
+açar. \ui{K-Map} menüde \menu{Araçlar}[Karnaugh Haritası (K-Map Solver)] olarak durur.
 
 \section{Dosyalar}
 

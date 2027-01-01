@@ -3,7 +3,8 @@
 
 \section{The Preferences window}
 
-\menu{Settings}[Preferences…] sets how the program looks. The \ui{Display} section has:
+\menu{Settings}[Preferences…] sets how the program looks and runs. Its sections are listed on the left:
+\ui{Display}, \ui{Top bar tools} and \ui{Performance}. The \ui{Display} section has:
 
 \begin{itemize}
   \item \ui{Toolbox icons}: the group icons of the left palette as outlines (\ui{Line}) or in colour (\ui{Glossy});
@@ -15,6 +16,18 @@
 \end{itemize}
 
 \shot[0.8\linewidth]{preferences}{The Preferences window.}{preferences}
+
+\subsection{Top bar tools}
+\label{sec:ribbon-tools}
+
+The \ui{Top bar tools} section chooses which tool buttons the lower row of the ribbon shows (the row of
+Chapter~\ref{ch:analysis}'s tools). It lists every tool with a checkbox, in the ribbon's order and in its two groups,
+\ui{Analysis} (\ui{Truth Table} … \ui{Statistics \& CMOS}) and \ui{IC library} (\ui{Package IC}, \ui{Datasheets},
+\ui{K-Map}). Clear a checkbox to take the button off the bar; the change shows at once and is remembered.
+\ui{Restore default} brings back the original choice: every tool shown except \ui{K-Map}.
+
+A hidden tool is not gone: every tool of the ribbon is also in the \ui{Tools} menu, so hiding a button only frees room
+on the bar. \ui{K-Map} is in the menu as \menu{Tools}[Karnaugh Map (K-Map Solver)].
 
 \section{Files}
 
