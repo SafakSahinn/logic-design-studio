@@ -3,7 +3,9 @@
 // machine at once; the input line sends a line with CR, as the Terminal part's Enter), the run controls, program
 // loading (an ELF file, or the last program the program window compiled), the timebase, the speed, the registers
 // and machine CSRs, and the GDB server. Profile V adds a row for the mode and the RAM, and the Linux mode's boot
-// payload (linuxRow.tsx); the Profile button opens the trace / profile window (src/trace) on the machine's core. Draggable by the title bar, resizable from the bottom-right corner.
+// payload (linuxRow.tsx), and its display and keyboard (displayPanel.tsx: shown above the terminal by the Display
+// toggle, which starts on once the program has drawn something); the Profile button opens the trace / profile window
+// (src/trace) on the machine's core. Draggable by the title bar, resizable from the bottom-right corner.
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -15,6 +17,7 @@ import { lastCompiledElf, onLastCompiledElf } from '../../rv32iProgram/lastElf';
 import type { PartDialogProps } from '../registry';
 import { rv32imTraceSource, traceSessionFor } from '../../trace/session';
 import { TraceDialog } from '../../trace/ui/TraceDialog';
+import { DisplayPanel } from './displayPanel';
 import { GdbServerRow } from './gdbRow';
 import { LinuxRow } from './linuxRow';
 import { TIMEBASES, machineName, machineState, type MachineCommand } from './model';
@@ -34,6 +37,9 @@ const S_CSRS: [string, number][] = [
   ['satp', CSR_NAMES.satp],
 ];
 const PRIVILEGE = ['U', 'S', '?', 'M'];
+/** The window size the display panel asks for when it opens (the display at 2× beside the registers, a short terminal below it), as the screen allows */
+const DISPLAY_WINDOW_W = 920;
+const DISPLAY_WINDOW_H = 800;
 const CSRS: [string, number][] = [
   ['mstatus', CSR_NAMES.mstatus],
   ['mie', CSR_NAMES.mie],
@@ -101,6 +107,21 @@ export function OsMachineWindow({ comp, dark, apply, close }: PartDialogProps): 
     places.set(comp.id, place);
   }, [comp.id, place]);
   const [showRegs, setShowRegs] = useState(true);
+  // the Display toggle: null follows the program (on once it has drawn: a PRESENT, or a palette set), the user's choice
+  // holds while the window is open
+  const [displayChoice, setDisplayChoice] = useState<boolean | null>(null);
+  const display = rt.machine.display;
+  const drawn = !!display && (display.presents > 0 || display.palette.some((c) => c !== 0));
+  const showDisplay = !!display && (displayChoice ?? drawn);
+  // (the first time the display shows, the window grows to make room for it)
+  const [grown, setGrown] = useState(false);
+  if (showDisplay && !grown) {
+    setGrown(true);
+    setPlace((p) => {
+      const w = Math.max(p.w, Math.min(DISPLAY_WINDOW_W, window.innerWidth - 16));
+      return { ...p, w, x: Math.max(8, Math.min(p.x, window.innerWidth - w - 8)), h: Math.max(p.h, Math.min(DISPLAY_WINDOW_H, window.innerHeight - p.y - 8)) };
+    });
+  }
   const [traceOpen, setTraceOpen] = useState(false);
   const [line, setLine] = useState('');
   const [outcome, setOutcome] = useState<LoadOutcome | null>(null);
@@ -237,6 +258,11 @@ export function OsMachineWindow({ comp, dark, apply, close }: PartDialogProps): 
         <button type="button" className={btn} onClick={() => clearScreen(rt)} title={t('window.clearTitle')}>
           <Eraser size={13} />
         </button>
+        {display && (
+          <label className={`inline-flex items-center gap-1 ${sub} cursor-pointer`} title={t('display.toggleTitle')}>
+            <input type="checkbox" data-os-machine="display-toggle" checked={showDisplay} onChange={(e) => setDisplayChoice(e.target.checked)} /> {t('display.toggle')}
+          </label>
+        )}
         <label className={`inline-flex items-center gap-1 ${sub} cursor-pointer`}>
           <input type="checkbox" checked={showRegs} onChange={(e) => setShowRegs(e.target.checked)} /> {t('window.registers')}
         </label>
@@ -249,35 +275,38 @@ export function OsMachineWindow({ comp, dark, apply, close }: PartDialogProps): 
       )}
 
       <div className="flex-1 min-h-0 flex gap-2 px-3 py-2">
-        <div
-          ref={scrollRef}
-          data-os-machine="screen"
-          className="flex-1 min-w-0 overflow-auto rounded-lg px-2 py-1.5 font-mono text-[12.5px] leading-[1.3] whitespace-pre select-text"
-          style={{ background: BG, color: FG }}
-          onClick={() => {
-            if (!window.getSelection()?.toString()) keysRef.current?.focus();
-          }}
-        >
+        <div className="flex-1 min-w-0 flex flex-col gap-2">
+          {showDisplay && <DisplayPanel rt={rt} dark={dark} />}
           <div
-            ref={keysRef}
-            tabIndex={0}
-            className="outline-none"
-            title={t('window.screenTip')}
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'v')) return;
-              const b = keyToBytes(e, 'cr');
-              if (!b) return;
-              e.preventDefault();
-              send(b);
-            }}
-            onPaste={(e) => {
-              e.preventDefault();
-              send(textToBytes(e.clipboardData.getData('text'), 'cr'));
+            ref={scrollRef}
+            data-os-machine="screen"
+            className="flex-1 min-h-0 min-w-0 overflow-auto rounded-lg px-2 py-1.5 font-mono text-[12.5px] leading-[1.3] whitespace-pre select-text"
+            style={{ background: BG, color: FG }}
+            onClick={() => {
+              if (!window.getSelection()?.toString()) keysRef.current?.focus();
             }}
           >
-            {lines.map((l, i) => (
-              <LineHtml key={i} line={l} fg={FG} bg={BG} cursorAt={i === cursorLine && !screen.hide ? screen.cx : -1} />
-            ))}
+            <div
+              ref={keysRef}
+              tabIndex={0}
+              className="outline-none"
+              title={t('window.screenTip')}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'v')) return;
+                const b = keyToBytes(e, 'cr');
+                if (!b) return;
+                e.preventDefault();
+                send(b);
+              }}
+              onPaste={(e) => {
+                e.preventDefault();
+                send(textToBytes(e.clipboardData.getData('text'), 'cr'));
+              }}
+            >
+              {lines.map((l, i) => (
+                <LineHtml key={i} line={l} fg={FG} bg={BG} cursorAt={i === cursorLine && !screen.hide ? screen.cx : -1} />
+              ))}
+            </div>
           </div>
         </div>
         {showRegs && (

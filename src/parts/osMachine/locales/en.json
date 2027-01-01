@@ -103,6 +103,13 @@
     "profile": "Profile",
     "profileTitle": "Trace and profile the machine: the hottest functions, the trap log, the last instructions, exports"
   },
+  "display": {
+    "toggle": "Display",
+    "toggleTitle": "Show the machine's 320 × 200 display (0x3000_0000) above the terminal, with its keyboard; it turns on by itself once the program draws",
+    "tip": "The machine's display. Click it and type: every key goes down and up on the machine's keyboard (0x1000_2000, PLIC source 12); click elsewhere to stop",
+    "hint": "Click the screen to type into the keyboard",
+    "hintFocused": "Keys go to the machine's keyboard; click outside the screen to stop"
+  },
   "editor": {
     "open": "Open window",
     "openTitle": "The machine's window: terminal, program loading, run controls, registers, GDB server"

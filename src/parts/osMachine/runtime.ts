@@ -347,6 +347,18 @@ export function typeInto(rt: MachineRuntime, bytes: readonly number[]): void {
   notifyMachines();
 }
 
+/**
+ * A key went down or up on the machine's keyboard (profile V; a USB HID usage ID, hidUsageOf): a machine asleep in
+ * WFI wakes to take the interrupt. Without a keyboard nothing happens
+ */
+export function keyInto(rt: MachineRuntime, usage: number, down: boolean): void {
+  if (!rt.machine.keyboard || usage === 0) return;
+  rt.machine.keyEvent(usage, down);
+  rt.runner.wake();
+  rt.version++;
+  notifyMachines();
+}
+
 /** Clears the console's screen (not the program's state) */
 export function clearScreen(rt: MachineRuntime): void {
   rt.pending = [];

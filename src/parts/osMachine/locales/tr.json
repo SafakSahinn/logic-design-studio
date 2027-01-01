@@ -103,6 +103,13 @@
     "profile": "Profil",
     "profileTitle": "Makinenin izini ve profilini çıkarın: en sıcak işlevler, tuzak kaydı, son komutlar, dışa aktarmalar"
   },
+  "display": {
+    "toggle": "Ekran",
+    "toggleTitle": "Makinenin 320 × 200 ekranını (0x3000_0000) klavyesiyle birlikte terminalin üstünde gösterir; program çizmeye başlayınca kendiliğinden açılır",
+    "tip": "Makinenin ekranı. Tıklayıp yazın: her tuşun basılışı ve bırakılışı makinenin klavyesine gider (0x1000_2000, PLIC kaynağı 12); durmak için başka bir yere tıklayın",
+    "hint": "Klavyeye yazmak için ekrana tıklayın",
+    "hintFocused": "Tuşlar makinenin klavyesine gidiyor; durmak için ekranın dışına tıklayın"
+  },
   "editor": {
     "open": "Pencereyi aç",
     "openTitle": "Makinenin penceresi: terminal, program yükleme, çalıştırma denetimleri, yazmaçlar, GDB sunucusu"

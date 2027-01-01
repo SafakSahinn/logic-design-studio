@@ -5,7 +5,9 @@
 // and on the body's screen; a line typed into the input line is answered; the status line gives the exit code; the
 // registers show the end. Then speed.c runs for 4 s and the window's speed readout is reported. The page must log no
 // exception. Then the second part, a profile-V machine, runs tests/profile-v/uart.c: the 16550 greets, a typed line
-// reaches it through the RX interrupt and the finisher ends it with code 0. Then the same part in the Linux mode boots
+// reaches it through the RX interrupt and the finisher ends it with code 0. Then display_v.c
+// draws: the Display toggle comes on, the canvas shows its frame, and keys pressed on the focused canvas reach the program's
+// keyboard interrupt. Then the same part in the Linux mode boots
 // tests/sbi's S-mode kernel, which ends through SBI SRST with code 0, and the Profile button opens the trace window. Last, with E2's images in build/linux, the real Linux (Image +
 // rootfs.cpio.gz) boots to the BusyBox prompt in the window and answers `uname -a`; then 64 MB from the RAM box, the
 // initramfs cleared and the single-file Image-initramfs boots to the prompt (MemTotal, the year from the RTC). Prints what it saw as JSON; screenshots go to OUT_DIR
@@ -62,6 +64,10 @@ const uartElf = join(work, 'uart-v.elf');
 const common = cc.readBuild(join(ROOT, 'toolchain', 'rv32i')).common;
 const ur = spawnSync(clang, [...common, '-march=rv32im_zicsr_zifencei', '-mno-relax', '-O2', '-T', join(ROOT, 'toolchain', 'rv32i', 'lds-v.ld'), join(ROOT, 'toolchain', 'rv32i', 'crt0-v.S'), join(pv, 'uart.c'), '-o', uartElf], { encoding: 'utf8' });
 if (ur.status !== 0) throw new Error(ur.stderr);
+// display_v.c for the profile-V machine's display and keyboard
+const displayElf = join(work, 'display-v.elf');
+const dr = spawnSync(clang, [...common, '-march=rv32im_zicsr_zifencei', '-mno-relax', '-O2', '-T', join(ROOT, 'toolchain', 'rv32i', 'lds-v.ld'), join(ROOT, 'toolchain', 'rv32i', 'crt0-v.S'), join(HERE, 'programs', 'display_v.c'), '-o', displayElf], { encoding: 'utf8' });
+if (dr.status !== 0) throw new Error(dr.stderr);
 // tests/sbi's S-mode mini kernel for the Linux mode
 const skElf = join(work, 'skernel.elf');
 const sk = spawnSync(clang, [...common, '-march=rv32ima_zicsr_zifencei', '-O2', '-T', join(ROOT, 'toolchain', 'rv32i', 'lds-v.ld'), join(ROOT, 'tests', 'sbi', 'programs', 'skernel_start.S'), join(ROOT, 'tests', 'sbi', 'programs', 'skernel.c'), '-o', skElf], { encoding: 'utf8' });
@@ -209,6 +215,44 @@ try {
   out.statusV = await wait(`(()=>{const s=document.querySelector('${W} [data-os-machine="status"]')?.textContent; return s && s.startsWith('The program ended') ? s : null})()`, 5000);
   expect('exitV', out.statusV === 'The program ended with exit code 0');
   await shot('os-machine-profile-v.png');
+
+  // the display and the keyboard (Doom step 1): display_v.c paints its pattern and PRESENTs; the Display toggle comes
+  // on by itself and the canvas shows the frame; a click on the canvas gives it the focus, and keys pressed there reach
+  // the program through the keyboard's interrupt (an auto-repeat key-down is left out), which prints them and ends
+  out.displayToggleBefore = await ev(`document.querySelector('${W} [data-os-machine="display-toggle"]')?.checked`);
+  expect('displayOffBeforeDrawing', out.displayToggleBefore === false && !(await ev(`!!document.querySelector('${W} [data-os-machine="display"]')`)));
+  await send('DOM.setFileInputFiles', { nodeId: inputV.result.nodeId, files: [displayElf] });
+  await wait(`document.querySelector('${W} [data-os-machine="notice"]')?.textContent.startsWith('display-v.elf')`, 5000);
+  await ev(`document.querySelector('${W} [data-os-machine="toggle"]').click()`);
+  expect('displayReady', await wait(`(${screenV}).includes('ready')`, 5000));
+  expect('displayOn', await wait(`document.querySelector('${W} [data-os-machine="display-toggle"]')?.checked === true && !!document.querySelector('${W} [data-os-machine="display-canvas"]')`, 5000));
+  const canvasQ = `document.querySelector('${W} [data-os-machine="display-canvas"]')`;
+  // pixel (1, 0): palette index 3 = R 3, G 252, B 3 ^ 0x5A; pixel (0, 0) keeps index 0 (written after the PRESENT)
+  out.displayPixels = await wait(`(()=>{const d=${canvasQ}.getContext('2d').getImageData(0,0,2,1).data; return d[4]===3 ? [...d].join(',') : null})()`, 3000);
+  expect('displayFrame', out.displayPixels === '0,255,90,255,3,252,89,255');
+  out.displaySize = await ev(`(()=>{const r=${canvasQ}.getBoundingClientRect(); return r.width + 'x' + r.height})()`);
+  // (the window grows to make room for the display at 2× in this 1500 × 900 viewport)
+  expect('displayScaled', out.displaySize === '640x400');
+  const cr2 = JSON.parse(await ev(`JSON.stringify(${canvasQ}.getBoundingClientRect())`));
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cr2.x + 40, y: cr2.y + 40, button: 'left', clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cr2.x + 40, y: cr2.y + 40, button: 'left', clickCount: 1 });
+  expect('displayFocus', await wait(`document.activeElement === ${canvasQ}`, 2000));
+  const key = (type, code, key, vk, autoRepeat = false) => send('Input.dispatchKeyEvent', { type, code, key, windowsVirtualKeyCode: vk, autoRepeat });
+  await key('keyDown', 'KeyA', 'a', 65);
+  await key('keyDown', 'KeyA', 'a', 65, true);
+  await key('keyUp', 'KeyA', 'a', 65);
+  await key('keyDown', 'ArrowUp', 'ArrowUp', 38);
+  await key('keyDown', 'Space', ' ', 32);
+  await shot('os-machine-display.png');
+  await key('keyUp', 'ArrowUp', 'ArrowUp', 38);
+  await key('keyUp', 'Space', ' ', 32);
+  out.displayKeys = await wait(`(()=>{const m=/d04 \\S+ \\S+ \\S+ \\S+ \\S+/.exec(${screenV}); return m ? m[0] : null})()`, 5000);
+  expect('displayKeys', out.displayKeys === 'd04 u04 d52 d2c u52 u2c');
+  out.statusDisplay = await wait(`(()=>{const s=document.querySelector('${W} [data-os-machine="status"]')?.textContent; return s && s.startsWith('The program ended') ? s : null})()`, 5000);
+  expect('displayExit', out.statusDisplay === 'The program ended with exit code 0');
+  // the user's choice holds: off hides the panel
+  await ev(`document.querySelector('${W} [data-os-machine="display-toggle"]').click()`);
+  expect('displayToggleOff', await wait(`!document.querySelector('${W} [data-os-machine="display"]')`, 2000));
 
   // the Linux mode: the mode box, the kernel button, the bootargs field; tests/sbi's S-mode kernel boots under the
   // built-in SBI and shuts down through SRST; the Profile button opens the trace window
