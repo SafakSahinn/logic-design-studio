@@ -8,7 +8,8 @@
 // the title screen loads the saved view again.
 // In every mode the host takes the sound output's frames at the RTC's clock, as the page's audio output would (an
 // underrun when the port is late). Mode "sound": the title screen is silent, the menu's keys make sounds, and a shot
-// fired in a new game is the pistol's lump (DSPISTOL) mixed at the game's volume, frame for frame.
+// fired in a new game is the pistol's lump (DSPISTOL) mixed at the game's volume, frame for frame; the music: the
+// title's song is handed over as a MIDI file to play once, the level's to loop, and both read as MIDI.
 // Bundled by run.mjs. usage: node run.mjs <repo> <doom.elf> <wad> <frames dir> [timedemo | keys | saves | sound]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
@@ -17,6 +18,7 @@ import { programFromElf } from '../../src/soc/program';
 import { OsMachine } from '../../src/soc/osMachine/machine';
 import { PROFILE_V } from '../../src/soc/osMachine/profileV';
 import { GoldfishRtc } from '../../src/soc/profileV/goldfishRtc';
+import { parseMidi } from '../../src/parts/osMachine/midi';
 
 /** The RTC's clock in the headless run: this many instructions make a millisecond (15 MIPS, step 0's nominal speed) */
 const INSTRUCTIONS_PER_MS = 15_000;
@@ -102,6 +104,7 @@ const SAVE_SCRIPT: Step[] = [
 // Ctrl (fire) once; the windows are the RTC's milliseconds the checks below read the frames of
 const CTRL = 0xe0;
 const SOUND_SCRIPT: Step[] = [
+  { at: 2400, shot: 'title-music' },
   ...press(2600, ESC), ...press(3000, ENTER), ...press(3400, ENTER), ...press(3800, ENTER),
   { at: 5200, shot: 'game' },
   ...press(6000, CTRL, 100),
@@ -119,6 +122,8 @@ const KEY_SCRIPT: Step[] = soundMode ? SOUND_SCRIPT : savesMode ? SAVE_SCRIPT : 
   { at: 4200, shot: 'options' },
 ];
 const shots = new Map<string, Uint8ClampedArray>();
+/** The song the sound output had at each shot */
+const songs = new Map<string, { seq: number; bytes: Uint8Array | null; loop: boolean; paused: boolean; volume: number }>();
 let step = 0;
 
 // the sound output, taken at the RTC's clock from the moment the port turns it on: frames[i] is the frame played at
@@ -193,6 +198,7 @@ for (;;) {
       } else if (s.shot) {
         if (display.presents === 0) throw new Error(`nothing shown by ${s.at} ms`);
         shots.set(s.shot, display.frame.slice());
+        songs.set(s.shot, { ...audio.music });
         savePng(`keys-${s.shot}`, display.frame);
         console.log(`[host] ${s.shot} at ${s.at} ms: PRESENT ${display.presents}`);
       }
@@ -214,6 +220,26 @@ if (timed) {
   console.log(`[host] whole demo: ${tics} tics, ${Math.round((n - start) / tics)} instructions per ${nodraw ? 'tic (game logic, no drawing)' : 'frame (one tic + drawing)'}`);
 }
 console.log(`[host] sound: ${audioLen} frames at ${audio.rate} Hz from ${audioStart < 0 ? '-' : audioStart.toFixed(0)} ms, ${audio.queued} queued by the port, ${audioMissing} missing (underrun)`);
+/** The music's checks: the title's song once, the level's looping, both MIDI files the host's reader takes */
+function musicChecks(): [string, boolean][] {
+  const read = (shot: string) => {
+    const s = songs.get(shot);
+    if (!s?.bytes) return null;
+    try {
+      const song = parseMidi(s.bytes);
+      return { ...s, notes: song.events.filter((e) => e.type === 'on').length, seconds: song.duration };
+    } catch (e) {
+      return { ...s, notes: -1, seconds: 0, error: String(e) };
+    }
+  };
+  const title = read('title-music'), level = read('game');
+  const say = (x: ReturnType<typeof read>) => (x ? `${x.bytes!.length} bytes, ${x.loop ? 'looping' : 'once'}, ${x.notes} notes, ${x.seconds.toFixed(1)} s, volume ${x.volume}` : 'none');
+  console.log(`[host] music: title ${say(title)}; level ${say(level)}`);
+  return [
+    ['the title\'s song is handed over as a MIDI file to play once', !!title && !title.loop && title.notes > 20 && title.volume > 0],
+    ['the level\'s song replaces it, looping, a MIDI file too', !!level && level.loop && level.notes > 100 && level.seq !== title?.seq],
+  ];
+}
 if (soundMode) {
   const same = (a: string, b: string) => { const x = shots.get(a)!, y = shots.get(b)!; return x.every((v, i) => v === y[i]); };
   // DSPISTOL from the WAD's directory: the samples after DMX's 16 padding bytes, as the port plays them
@@ -253,6 +279,7 @@ if (soundMode) {
     ['the menu\'s keys make sounds', peaks.menu > 1000],
     ['the new game starts, quiet before the shot', !same('game', 'fired') && peaks.quiet === 0],
     ['Ctrl fires: the pistol\'s lump at the game\'s volume (left 63, right 64), frame for frame', start >= 0 && mismatch === 0],
+    ...musicChecks(),
     ['the port keeps the FIFO filled once the game runs (under 1 % of the frames missing after the first frame)', missingAfter < (audioLen - firstFrame) / 100],
   ];
   for (const [what, ok] of checks) console.log(`[host] ${ok ? 'ok  ' : 'FAIL'} ${what}`);

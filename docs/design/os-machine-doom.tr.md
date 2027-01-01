@@ -72,5 +72,6 @@ Electron'un hızlandırıcısı da yok; ekran panelinin tuş işleyicisi olaylar
   sonraki ilk dosya işlemi depodaki kayıtları geri okuyor. Böylece kayıtlar sıfırlamadan ve uygulamayı kapatmaktan
   sonra da duruyor ([os-machine-sound.tr.md](os-machine-sound.tr.md) §5.1). Pencere onları listeliyor. Yazılan başka dosyalar (ayarlar) hâlâ hiçbir
   yere gitmiyor: geri okunsalar ayar ayrıştırıcısı C kitaplığında olmayan bir scanf'te dönüp dururdu.
-- Açık: efektler ses çıkışından (0x1000_3000) çalıyor, port onları kesmesinde karıştırıyor; müzik hâlâ sessiz (müzik:
-  [os-machine-sound.tr.md](os-machine-sound.tr.md)); hazır devre pencereyi kendiliğinden açmıyor (çift tıklama gerekiyor).
+- Ses: efektler ses çıkışından (0x1000_3000) çalıyor, port onları kesmesinde karıştırıyor; müzik MIDI dosyası olarak
+  teslim ediliyor ve sayfanın kendi sentezleyicisiyle çalıyor ([os-machine-sound.tr.md](os-machine-sound.tr.md) §4.1).
+- Açık: hazır devre pencereyi kendiliğinden açmıyor (çift tıklama gerekiyor).

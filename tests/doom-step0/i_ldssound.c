@@ -15,12 +15,16 @@
  * is doing. An effect then starts 93-139 ms after the game asks for it. The game's changes to the channels are made
  * with interrupts off: the handler reads the same channels.
  *
- * The music module is a silent stub in this step (music comes later, os-machine-sound.md §4). */
+ * The music module (os-machine-sound.md §4) turns a song (a MUS lump, D_*) into a Standard MIDI File with
+ * doomgeneric's mus2mid and hands it to the same device (MUSIC_ADDR / MUSIC_LEN, then MUSIC_CTRL); the host plays it
+ * with a synthesizer of its own, so the music costs the machine nothing while it plays. */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include "doomtype.h"
 #include "i_sound.h"
+#include "memio.h"
+#include "mus2mid.h"
 #include "w_wad.h"
 #include "z_zone.h"
 
@@ -242,27 +246,111 @@ sound_module_t DG_sound_module = {
   LDS_PrecacheSounds,
 };
 
-/* ---- music: silent in this step */
-static boolean M_Init(void) { return true; }
-static void M_Nothing(void) {}
-static void M_SetVolume(int volume) { (void)volume; }
-static void *M_Register(void *data, int len) { (void)data; (void)len; return NULL; }
-static void M_Unregister(void *handle) { (void)handle; }
-static void M_Play(void *handle, boolean looping) { (void)handle; (void)looping; }
-static boolean M_IsPlaying(void) { return false; }
+/* ---- music */
+#define MUSIC_ADDR (*(volatile uint32_t *)(AUDIO_BASE + 0x20))
+#define MUSIC_LEN (*(volatile uint32_t *)(AUDIO_BASE + 0x24))
+#define MUSIC_CTRL (*(volatile uint32_t *)(AUDIO_BASE + 0x28))
+#define MUSIC_VOLUME (*(volatile uint32_t *)(AUDIO_BASE + 0x2c))
+
+/* a registered song: the MIDI file (in the memory file that holds it) */
+typedef struct {
+  MEMFILE *mem; /* NULL: the song was a MIDI file already, `data` is the WAD's */
+  const void *data;
+  size_t len;
+} lds_song_t;
+
+static boolean music_ready;
+
+static boolean M_Init(void) {
+  music_ready = AUDIO_ID == 0x4c445341u;
+  if (music_ready) MUSIC_VOLUME = 127;
+  return music_ready;
+}
+
+static void M_Shutdown(void) {
+  if (music_ready) MUSIC_CTRL = 0;
+}
+
+/* Doom's music volume is 0 .. 127 already */
+static void M_SetVolume(int volume) {
+  if (music_ready) MUSIC_VOLUME = (uint32_t)(volume < 0 ? 0 : volume > 127 ? 127 : volume);
+}
+
+static void M_Pause(void) {
+  if (music_ready) MUSIC_CTRL = 3;
+}
+
+static void M_Resume(void) {
+  if (music_ready) MUSIC_CTRL = 4;
+}
+
+/* A MUS lump becomes a MIDI file here, once per song (a MIDI lump is handed over as it is) */
+static void *M_Register(void *data, int len) {
+  if (!music_ready || len < 4) return NULL;
+  lds_song_t *s = Z_Malloc(sizeof *s, PU_STATIC, 0);
+  if (!memcmp(data, "MThd", 4)) {
+    s->mem = NULL;
+    s->data = data;
+    s->len = (size_t)len;
+    return s;
+  }
+  MEMFILE *in = mem_fopen_read(data, (size_t)len), *out = mem_fopen_write();
+  /* (mus2mid returns true on an error) */
+  boolean bad = mus2mid(in, out);
+  mem_fclose(in);
+  if (bad) {
+    mem_fclose(out);
+    Z_Free(s);
+    return NULL;
+  }
+  void *buf;
+  size_t n;
+  mem_get_buf(out, &buf, &n);
+  s->mem = out;
+  s->data = buf;
+  s->len = n;
+  printf("LDS music: a song of %d bytes as MIDI, %u bytes\n", len, (unsigned)n);
+  return s;
+}
+
+static void M_Unregister(void *handle) {
+  lds_song_t *s = handle;
+  if (!s) return;
+  if (s->mem) mem_fclose(s->mem);
+  Z_Free(s);
+}
+
+/* The device copies the file at the MUSIC_CTRL write: the song can go after it */
+static void M_Play(void *handle, boolean looping) {
+  const lds_song_t *s = handle;
+  if (!music_ready || !s) return;
+  MUSIC_ADDR = (uint32_t)(uintptr_t)s->data;
+  MUSIC_LEN = (uint32_t)s->len;
+  MUSIC_CTRL = looping ? 2 : 1;
+}
+
+static void M_Stop(void) {
+  if (music_ready) MUSIC_CTRL = 0;
+}
+
+static boolean M_IsPlaying(void) {
+  return music_ready && (MUSIC_CTRL & 3) != 0;
+}
+
+static void M_Poll(void) {}
 
 music_module_t DG_music_module = {
   sound_devices,
   sizeof sound_devices / sizeof sound_devices[0],
   M_Init,
-  M_Nothing,
+  M_Shutdown,
   M_SetVolume,
-  M_Nothing,
-  M_Nothing,
+  M_Pause,
+  M_Resume,
   M_Register,
   M_Unregister,
   M_Play,
-  M_Nothing,
+  M_Stop,
   M_IsPlaying,
-  M_Nothing,
+  M_Poll,
 };

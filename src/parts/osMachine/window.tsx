@@ -269,6 +269,7 @@ export function OsMachineWindow({ comp, dark, apply, close }: PartDialogProps): 
             data-sound-state={rt.soundState}
             data-sound-frames={rt.sound?.frames ?? 0}
             data-sound-missing={rt.sound?.missing ?? 0}
+            data-music-notes={rt.music?.notes ?? 0}
             className={btn}
             onClick={() => setMachineMuted(rt, !rt.soundMuted)}
             title={t('sound.title')}

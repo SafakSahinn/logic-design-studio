@@ -11,10 +11,20 @@
 //                FIFO did not have while on; cleared by this read)
 //   0x10 DATA    write: queues one frame, left in bits 15:0, right in bits 31:16 (signed); dropped when the FIFO is
 //                full; reads 0
-// Other offsets read 0 and ignore writes. Word accesses only; a hidden (debugger) read of STATUS changes nothing.
+// The music (§4): the program hands over a Standard MIDI File in its RAM and the host plays it with a synthesizer of
+// its own; the song costs the machine nothing while it plays.
+//   0x20 MUSIC_ADDR    read / write: the MIDI file's address in RAM
+//   0x24 MUSIC_LEN     read / write: its length in bytes (at most OS_AUDIO_MUSIC_MAX)
+//   0x28 MUSIC_CTRL    write: 1 play once, 2 play looping (the device copies the file out of RAM now, with hidden
+//                      reads), 0 stop, 3 pause, 4 resume; read: 0 / 1 / 2 as the song plays (0 also when the file was
+//                      not in RAM or too long), bit 8 = paused
+//   0x2C MUSIC_VOLUME  read / write: 0 .. 127 (a write outside is clamped), 127 after reset
+// Other offsets read 0 and ignore writes. Word accesses only; a hidden (debugger) read of STATUS or write of
+// MUSIC_CTRL changes nothing.
 import type { SocSlave } from '../bus/bus';
 import { SocBusError, WORD_ACCESS, type SocTransaction } from '../bus/transaction';
 import type { OsDevice } from './device';
+import type { OsMemoryView } from './saveStore';
 
 export const OS_AUDIO_BASE = 0x10003000;
 export const OS_AUDIO_SIZE = 0x1000;
@@ -24,7 +34,23 @@ export const OS_AUDIO_ID = 0x4c445341;
 export const OS_AUDIO_DEFAULT_RATE = 11025;
 export const OS_AUDIO_MIN_RATE = 8000;
 export const OS_AUDIO_MAX_RATE = 48000;
-export const OS_AUDIO_REG = { ID: 0x00, RATE: 0x04, CTRL: 0x08, STATUS: 0x0c, DATA: 0x10 } as const;
+export const OS_AUDIO_REG = { ID: 0x00, RATE: 0x04, CTRL: 0x08, STATUS: 0x0c, DATA: 0x10, MUSIC_ADDR: 0x20, MUSIC_LEN: 0x24, MUSIC_CTRL: 0x28, MUSIC_VOLUME: 0x2c } as const;
+export const OS_AUDIO_MUSIC = { STOP: 0, ONCE: 1, LOOP: 2, PAUSE: 3, RESUME: 4 } as const;
+export const OS_AUDIO_MUSIC_PAUSED = 0x100;
+/** The longest MIDI file the device takes (Doom's songs become 2-40 KB) */
+export const OS_AUDIO_MUSIC_MAX = 512 * 1024;
+
+/** The song the program asked for, as the host plays it */
+export interface OsMusic {
+  /** Bumped on every play, stop and reset: the host starts over when it changes */
+  seq: number;
+  /** The MIDI file (a copy), null: no song */
+  bytes: Uint8Array | null;
+  loop: boolean;
+  paused: boolean;
+  /** 0 .. 127 */
+  volume: number;
+}
 export const OS_AUDIO_CTRL_ON = 1;
 export const OS_AUDIO_CTRL_IRQ = 2;
 export const OS_AUDIO_UNDERRUN = 0x10000;
@@ -45,9 +71,16 @@ export class OsAudio implements SocSlave, OsDevice {
   queued = 0;
   /** Frames the host took since reset */
   taken = 0;
+  private readonly memory: OsMemoryView | null;
+  private musicAddr = 0;
+  private musicLen = 0;
+  /** The song now (the host reads it) */
+  readonly music: OsMusic = { seq: 0, bytes: null, loop: false, paused: false, volume: 127 };
 
-  constructor(key: string, base = OS_AUDIO_BASE, irqSource = OS_AUDIO_IRQ) {
+  /** memory: the machine's RAM for the music's hidden copy (none: every song is "not in RAM") */
+  constructor(key: string, memory: OsMemoryView | null = null, base = OS_AUDIO_BASE, irqSource = OS_AUDIO_IRQ) {
     this.key = key;
+    this.memory = memory;
     this.base = base >>> 0;
     this.irqSource = irqSource;
   }
@@ -73,6 +106,29 @@ export class OsAudio implements SocSlave, OsDevice {
     this.underrun = false;
     this.queued = 0;
     this.taken = 0;
+    this.musicAddr = 0;
+    this.musicLen = 0;
+    const m = this.music;
+    m.seq++;
+    m.bytes = null;
+    m.loop = m.paused = false;
+    m.volume = 127;
+  }
+
+  /** A MUSIC_CTRL write */
+  private musicCommand(v: number): void {
+    const m = this.music;
+    if (v === OS_AUDIO_MUSIC.PAUSE || v === OS_AUDIO_MUSIC.RESUME) {
+      if (m.bytes) m.paused = v === OS_AUDIO_MUSIC.PAUSE;
+      return;
+    }
+    if (v !== OS_AUDIO_MUSIC.STOP && v !== OS_AUDIO_MUSIC.ONCE && v !== OS_AUDIO_MUSIC.LOOP) return;
+    m.seq++;
+    m.paused = false;
+    m.loop = v === OS_AUDIO_MUSIC.LOOP;
+    const view = v !== OS_AUDIO_MUSIC.STOP && this.musicLen > 0 && this.musicLen <= OS_AUDIO_MUSIC_MAX ? this.memory?.(this.musicAddr, this.musicLen) : null;
+    m.bytes = view ? view.slice() : null;
+    if (!m.bytes) m.loop = false;
   }
 
   /** CTRL.0: the program wants its frames played */
@@ -127,6 +183,18 @@ export class OsAudio implements SocSlave, OsDevice {
             this.count = 0;
           }
           break;
+        case OS_AUDIO_REG.MUSIC_ADDR:
+          this.musicAddr = v;
+          break;
+        case OS_AUDIO_REG.MUSIC_LEN:
+          this.musicLen = v;
+          break;
+        case OS_AUDIO_REG.MUSIC_CTRL:
+          if (!t.hidden) this.musicCommand(v);
+          break;
+        case OS_AUDIO_REG.MUSIC_VOLUME:
+          this.music.volume = Math.min(127, v);
+          break;
         case OS_AUDIO_REG.DATA:
           if (this.count < OS_AUDIO_FIFO) {
             this.fifo[(this.head + this.count) % OS_AUDIO_FIFO] = v;
@@ -146,6 +214,20 @@ export class OsAudio implements SocSlave, OsDevice {
         return;
       case OS_AUDIO_REG.CTRL:
         t.readData = this.ctrl;
+        return;
+      case OS_AUDIO_REG.MUSIC_ADDR:
+        t.readData = this.musicAddr;
+        return;
+      case OS_AUDIO_REG.MUSIC_LEN:
+        t.readData = this.musicLen;
+        return;
+      case OS_AUDIO_REG.MUSIC_CTRL: {
+        const m = this.music;
+        t.readData = (m.bytes ? (m.loop ? OS_AUDIO_MUSIC.LOOP : OS_AUDIO_MUSIC.ONCE) : 0) | (m.paused ? OS_AUDIO_MUSIC_PAUSED : 0);
+        return;
+      }
+      case OS_AUDIO_REG.MUSIC_VOLUME:
+        t.readData = this.music.volume;
         return;
       case OS_AUDIO_REG.STATUS:
         t.readData = ((OS_AUDIO_FIFO - this.count) | (this.underrun ? OS_AUDIO_UNDERRUN : 0)) >>> 0;

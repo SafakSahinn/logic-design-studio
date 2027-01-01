@@ -11,7 +11,7 @@
 // plus the bus (fast RAM / ROM path, the device table, faults), the display and the keyboard at register level
 // (profile V's Doom step 1 devices: ID / palette / pixel widths / PRESENT and the RGBA frame; the FIFO, lost flag,
 // CTRL and hidUsageOf; the sound output's RATE, CTRL, FIFO room, underrun and half-full interrupt; all routed through
-// the machine), the save store (list / read / write / remove through a request block, the limits and the errors, the
+// the machine; the music registers' hidden copy of a MIDI file, and the MIDI reader), the save store (list / read / write / remove through a request block, the limits and the errors, the
 // files kept across a reset and shared with the owner), the runner (slices, pause, step, the gate) and the GDB stub on
 // the machine (breakpoint, CSR read, continue to the end), and the data file (a file in memory at 0x8200_0000 with its
 // header, bare mode only). Prints SKIP for the C parts without clang.
@@ -29,6 +29,7 @@ import { PROFILE_V } from '../../src/soc/osMachine/profileV';
 import { OS_DISPLAY_BASE, OS_DISPLAY_REG, OsDisplay } from '../../src/soc/osMachine/display';
 import { hidUsageOf, OS_KEYBOARD_BASE, OS_KEYBOARD_IRQ, OsKeyboard } from '../../src/soc/osMachine/keyboard';
 import { OS_AUDIO_BASE, OS_AUDIO_FIFO, OS_AUDIO_IRQ, OsAudio } from '../../src/soc/osMachine/audio';
+import { parseMidi } from '../../src/parts/osMachine/midi';
 import { OS_SAVE_ERROR, OS_SAVE_MAX_BYTES, OS_SAVE_MAX_FILES, OS_SAVE_OP, OS_SAVE_RECORD_BYTES } from '../../src/soc/osMachine/saveStore';
 import { OsRunner, type OsRunnerHost } from '../../src/soc/osMachine/runner';
 import { osMachineGdbTarget } from '../../src/soc/osMachine/gdbTarget';
@@ -334,10 +335,75 @@ function runUntil(m: OsMachine, until: () => boolean, max = 50_000_000): number 
   const buf = new Uint32Array(16);
   const took = m.takeAudio(buf, 1);
   check('machine V: the sound output at 0x1000_3000 on PLIC source 13; more than half full no request; takeAudio drains it to half and the line raises it', m.audio !== null && aid.readData === 0x4c445341 && aid.responder === 'os:audio' && halfIrq && took === 1 && buf[0] === 0 && m.audio.irqLevel() && m.plic.isPending(OS_AUDIO_IRQ));
+  // the music: a MIDI file in RAM handed over, copied at the MUSIC_CTRL write
+  const song = Uint8Array.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0, 96, 0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, 4, 0, 0xff, 0x2f, 0]);
+  m.ram.u8.set(song, 0x100);
+  const seq0 = m.audio!.music.seq;
+  mtx(WRITE_TRANSACTION, 0x10003020, 0x80000100);
+  mtx(WRITE_TRANSACTION, 0x10003024, song.length);
+  mtx(WRITE_TRANSACTION, 0x10003028, 2);
+  m.ram.u8[0x100] = 0; // (the copy was made at the write)
+  const mu = m.audio!.music;
+  const copied = mu.bytes !== null && mu.bytes.length === song.length && mu.bytes[0] === 0x4d && mu.loop && mu.seq === seq0 + 1;
+  const ctrlLoop = mtx(READ_TRANSACTION, 0x10003028).readData;
+  mtx(WRITE_TRANSACTION, 0x10003028, 3);
+  const paused = mtx(READ_TRANSACTION, 0x10003028).readData;
+  mtx(WRITE_TRANSACTION, 0x10003028, 4);
+  const resumed = mtx(READ_TRANSACTION, 0x10003028).readData;
+  check('machine V: music: MUSIC_CTRL 2 copies the MIDI file out of RAM (looping, a new seq); 3 pauses, 4 resumes', copied && ctrlLoop === 2 && paused === 0x102 && resumed === 2 && mu.seq === seq0 + 1, `${copied} ${ctrlLoop} ${paused.toString(16)} ${resumed}`);
+  mtx(WRITE_TRANSACTION, 0x10003028, 1);
+  const once = mtx(READ_TRANSACTION, 0x10003028).readData === 1 && !mu.loop && mu.seq === seq0 + 2;
+  mtx(WRITE_TRANSACTION, 0x10003028, 0);
+  const stopped = mu.bytes === null && mtx(READ_TRANSACTION, 0x10003028).readData === 0 && mu.seq === seq0 + 3;
+  mtx(WRITE_TRANSACTION, 0x10003020, 0x00001000);
+  mtx(WRITE_TRANSACTION, 0x10003028, 2);
+  const outside = mu.bytes === null && mtx(READ_TRANSACTION, 0x10003028).readData === 0;
+  mtx(WRITE_TRANSACTION, 0x10003020, 0x80000100);
+  mtx(WRITE_TRANSACTION, 0x10003024, 600 * 1024);
+  mtx(WRITE_TRANSACTION, 0x10003028, 2);
+  const tooLong = mu.bytes === null;
+  check('machine V: music: 1 plays once, 0 stops; a file outside RAM or over 512 KB plays nothing', once && stopped && outside && tooLong, `${once} ${stopped} ${outside} ${tooLong}`);
+  mtx(WRITE_TRANSACTION, 0x1000302c, 300);
+  const volMax = mtx(READ_TRANSACTION, 0x1000302c).readData;
+  mtx(WRITE_TRANSACTION, 0x1000302c, 40);
+  const hiddenCtrl = new SocTransaction(WRITE_TRANSACTION, 0x10003028, 2, WORD_ACCESS, 'debug');
+  hiddenCtrl.hidden = true;
+  mtx(WRITE_TRANSACTION, 0x10003024, song.length);
+  const seqBefore = mu.seq;
+  m.transact(hiddenCtrl);
+  check('machine V: music: MUSIC_VOLUME clamps to 127; a hidden MUSIC_CTRL write plays nothing', volMax === 127 && mu.volume === 40 && mu.seq === seqBefore && mu.bytes === null);
+  mtx(WRITE_TRANSACTION, 0x10003028, 2);
   m.reset();
+  check('machine V: reset stops the music (a new seq), volume 127, MUSIC_ADDR / LEN 0', mu.bytes === null && mu.seq === seqBefore + 2 && mu.volume === 127 && mtx(READ_TRANSACTION, 0x10003020).readData === 0 && mtx(READ_TRANSACTION, 0x10003024).readData === 0);
   check('machine V: reset clears the display and the keyboard', m.display!.presents === 0 && m.display!.pixels[0] === 0 && m.keyboard!.pending === 0 && !m.keyboard!.irqLevel());
   const t = new OsMachine({});
   check('machine T: no display, no keyboard, no sound; keyEvent is false, takeAudio 0', t.display === null && t.keyboard === null && t.audio === null && !t.keyEvent(4, true) && t.takeAudio(new Uint32Array(4)) === 0);
+}
+
+// ---------------------------------------------------------------- 2a. the MIDI reader (the music's host side)
+
+{
+  const vlq = (n: number) => (n < 128 ? [n] : [0x80 | (n >> 7), n & 0x7f]);
+  const track = (body: number[]) => [0x4d, 0x54, 0x72, 0x6b, 0, 0, (body.length >> 8) & 0xff, body.length & 0xff, ...body];
+  // format 1, 96 ticks a quarter: track 0 the tempo (120 bpm, then 60 bpm at tick 192); track 1 a program change,
+  // two notes in running status (the second note's off as an on with velocity 0), a controller and a pitch bend
+  const t0 = track([0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20, ...vlq(192), 0xff, 0x51, 3, 0x0f, 0x42, 0x40, 0, 0xff, 0x2f, 0]);
+  const t1 = track([0, 0xc3, 30, 0, 0x93, 60, 100, ...vlq(96), 60, 0, 0, 64, 90, ...vlq(192), 64, 0, 0, 0xb3, 7, 80, 0, 0xe3, 0, 0x50, 0, 0xff, 0x2f, 0]);
+  const file = Uint8Array.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 2, 0, 96, ...t0, ...t1]);
+  const s = parseMidi(file);
+  const got = s.events.map((e) => `${e.time.toFixed(3)} ${e.type}${'key' in e ? ` ${e.key}` : ''}${'program' in e ? ` ${e.program}` : ''}${'value' in e ? ` ${e.value}` : ''}`).join(', ');
+  // tick 96 = 0.5 s; tick 192 = 1.0 s; tick 288 at 60 bpm = 2.0 s
+  const want = '0.000 program 30, 0.000 on 60, 0.500 off 60, 0.500 on 64, 2.000 off 64, 2.000 control 80, 2.000 bend 2048';
+  check('midi: format 1, the tempo map across tracks, running status, velocity 0 as off, controllers and bend', got === want && s.tempos === 2 && s.duration === 2 && s.events.every((e) => e.ch === 3), got);
+  let threw = 0;
+  for (const bad of [Uint8Array.from([1, 2, 3]), Uint8Array.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0xe7, 0x28])]) {
+    try {
+      parseMidi(bad);
+    } catch {
+      threw++;
+    }
+  }
+  check('midi: not a MIDI file, SMPTE time: refused', threw === 2);
 }
 
 // ---------------------------------------------------------------- 2b. the save store, without a program

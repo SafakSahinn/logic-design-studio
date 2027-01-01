@@ -12,7 +12,12 @@
 // While the sound is muted (the window's Mute, or the app's sound switch) or the browser has not let the context start
 // (its autoplay rule: it starts on the first click or key on the page), the frames are still taken, at the wall
 // clock, and dropped: the program sees the same device either way.
+//
+// The music (MachineMusic): the song the program handed to the device (OsAudio.music) is read once per play command
+// and played by midiSynth.ts on the same context; it stops while the sound is off or muted and goes on from there.
 import type { OsMachine } from '../../soc/osMachine';
+import { parseMidi } from './midi';
+import { MidiSynth } from './midiSynth';
 
 /** How far ahead of the audio clock the frames are taken (the worklet's cushion) */
 const LEAD_MS = 80;
@@ -151,6 +156,60 @@ export class SoundPump {
     this.node?.disconnect();
     this.gain?.disconnect();
     this.node = null;
+    this.gain = null;
+  }
+}
+
+/** A machine's music: its synthesizer, following the device's song */
+export class MachineMusic {
+  private synth: MidiSynth | null = null;
+  private gain: GainNode | null = null;
+  private seq = -1;
+  private volume = -1;
+
+  /** Notes the song has started (a test reads it) */
+  get notes(): number {
+    return this.synth?.notes ?? 0;
+  }
+
+  /** Follows the device's song; it plays only while the plan is 'playing' */
+  sync(m: OsMachine, plan: SoundState): void {
+    const music = m.audio?.music;
+    if (plan !== 'playing' || !music || !ctx) {
+      this.synth?.stop();
+      return;
+    }
+    if (!this.synth) {
+      this.gain = ctx.createGain();
+      this.gain.gain.value = GAIN;
+      this.gain.connect(ctx.destination);
+      this.synth = new MidiSynth(ctx, this.gain);
+    }
+    if (music.seq !== this.seq) {
+      this.seq = music.seq;
+      let song = null;
+      try {
+        song = music.bytes ? parseMidi(music.bytes) : null;
+      } catch {
+        // (a file the reader cannot follow plays nothing)
+      }
+      this.synth.setSong(song, music.loop);
+    }
+    if (music.volume !== this.volume) {
+      this.volume = music.volume;
+      this.synth.setVolume(music.volume);
+    }
+    if (music.paused) this.synth.stop();
+    else {
+      this.synth.play();
+      this.synth.pump();
+    }
+  }
+
+  dispose(): void {
+    this.synth?.dispose();
+    this.gain?.disconnect();
+    this.synth = null;
     this.gain = null;
   }
 }

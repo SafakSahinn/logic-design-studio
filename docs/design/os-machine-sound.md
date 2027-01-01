@@ -1,10 +1,10 @@
-# OS machine: sound, and saves that outlive the machine (design; step 1 built)
+# OS machine: sound, and saves that outlive the machine (design; built)
 
 Turkish version: [os-machine-sound.tr.md](os-machine-sound.tr.md).
 
-Status: **approved by the user (2027-01-01) as proposed, §7 included. Steps 1 and 2 are built: the sound effects
-(§3.1) and the save store (§5.1)**, each with how it came out and where it differs from the plan; the music (§4) is
-next. It answers the two open items of
+Status: **approved by the user (2027-01-01) as proposed, §7 included. All three steps are built: the sound effects
+(§3.1), the save store (§5.1) and the music (§4.1)**, each with how it came out and where it differs from the plan. It
+answers the two open items of
 [os-machine-doom.md](os-machine-doom.md) §6 that need a way out of the machine: Doom's sound (effects and music) and
 saved games that survive a reset or closing the app. Both are new devices of the OS machine's own on profile V, with no
 device tree node, found by address as the display and the keyboard are ([os-display-keyboard.md](os-display-keyboard.md)).
@@ -104,6 +104,37 @@ controller 7 volume and 10 pan, pitch bend, channel 10 drums) and plays each pro
 (square, saw, triangle, a short noise burst for the drums), with an envelope. It will not sound like an OPL2 or a
 General MIDI module, but the tunes are recognizable and it costs the machine nothing. The synthesizer is our own code:
 no sound font or third-party bank is bundled.
+
+### 4.1 As built (step 3)
+
+- **Device.** `OsAudio` (`src/soc/osMachine/audio.ts`) has the four registers at `0x20` .. `0x2C`: `MUSIC_ADDR`,
+  `MUSIC_LEN` (at most 512 KB), `MUSIC_CTRL` (write 1 once, 2 looping, 0 stop, 3 pause, 4 resume; read 0 / 1 / 2 as the
+  song plays, bit 8 paused) and `MUSIC_VOLUME` (0 .. 127, clamped). The play write copies the file out of RAM then, with
+  the machine's `memory()` view (no bus traffic); a file outside RAM or too long plays nothing (the read gives 0). The
+  song is `audio.music` {seq, bytes, loop, paused, volume}: `seq` is bumped on every play, stop and reset, so the host
+  starts over when it changes. A hidden `MUSIC_CTRL` write does nothing; reset stops the song.
+- **Port.** The music module sits in `i_ldssound.c` next to the effects (not its own `i_ldsmusic.c`: they share the
+  device's address and the sound device list). `RegisterSong` turns a MUS lump into a MIDI file with doomgeneric's
+  `mus2mid` (added to `build.mjs`'s list) and keeps the memory file; a lump that is a MIDI file already is handed over as
+  it is. Freedoom's 41 songs are all MIDI files, so with the bundled WAD `mus2mid` runs only for another WAD's MUS
+  songs. `PlaySong` writes the address, the length and 1 or 2; Doom's music volume (0 .. 127) goes to `MUSIC_VOLUME`.
+- **Host.** `src/parts/osMachine/midi.ts` reads the file (format 0 / 1, ticks per quarter note, the tempo map of any
+  track, running status, note on with velocity 0 as off; sysex and other meta events skipped; SMPTE time and format 2
+  refused). `midiSynth.ts` plays it on the sound output's AudioContext: a voice shape per General MIDI family of eight
+  programs (pianos and guitars a plucked decay, organs and reeds a held square, strings and pads a slow attack, basses
+  a triangle an octave down), channel 10 a kit of noise bursts through filters (snares, hats, cymbals, toms) and a
+  falling sine for the kicks; controllers 7, 10, 11, 120 / 123, pitch bend ±2 semitones; at most 40 voices (the oldest
+  goes). It schedules 150 ms ahead on every 10 ms sound tick. `MachineMusic` (`sound.ts`) follows the device: a new
+  `seq` reads the song again, the volume follows, and while the sound is off, muted or blocked, or the song paused, the
+  synthesizer stops and later goes on where it was. It is made with the machine's first song, so a machine that plays
+  none makes no nodes.
+- **Tests.** `test:os-machine`: the registers (copy at the write, loop / once / stop, pause and resume, a file outside
+  RAM or over 512 KB, the volume clamp, a hidden write, reset) and the MIDI reader (format 1 with a tempo change in
+  another track, running status, velocity 0, a controller, a bend; a bad file and SMPTE time refused).
+  `measure:doom -- sound`: the title's song is handed over to play once (2,792 bytes, 174 notes, 7.0 s) and the
+  level's replaces it, looping (50,124 bytes, 5,483 notes, 130.6 s), both read by `midi.ts`. The GUI test: in the
+  window, with Doom on its title screen, the synthesizer starts notes (about 50 a second). How it sounds is for the ear:
+  no test judges that.
 
 ## 5. Save store device (`0x1000_4000`)
 

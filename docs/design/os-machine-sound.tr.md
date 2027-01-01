@@ -1,9 +1,9 @@
-# OS makinesi: ses ve makineden uzun yaşayan kayıtlar (tasarım; 1. adım yapıldı)
+# OS makinesi: ses ve makineden uzun yaşayan kayıtlar (tasarım; yapıldı)
 
 İngilizce sürüm: [os-machine-sound.md](os-machine-sound.md).
 
-Durum: **kullanıcı 2027-01-01'de önerildiği gibi onayladı (§7 dahil). 1. ve 2. adımlar yapıldı: ses efektleri
-(§3.1) ve kayıt deposu (§5.1)**; ikisinde de nasıl çıktığı ve plandan nerede ayrıldığı yazıyor. Sırada müzik (§4) var. Belge,
+Durum: **kullanıcı 2027-01-01'de önerildiği gibi onayladı (§7 dahil). Üç adımın üçü de yapıldı: ses efektleri
+(§3.1), kayıt deposu (§5.1) ve müzik (§4.1)**; her birinde nasıl çıktığı ve plandan nerede ayrıldığı yazıyor. Belge,
 [os-machine-doom.tr.md](os-machine-doom.tr.md) §5'teki açık işlerden makineden dışarı bir yol isteyen ikisini
 karşılıyor: Doom'un sesi (efektler ve müzik) ile sıfırlamadan ya da uygulamayı kapatmaktan sonra da duran oyun
 kayıtları. İkisi de profil V'de OS makinesinin kendi yeni aygıtları; aygıt ağacında düğümleri yok, ekran ve klavye gibi
@@ -107,6 +107,40 @@ açma / kapama, program değişimi, denetleyici 7 ses düzeyi ve 10 yan (pan), p
 programı birkaç ses biçiminden biriyle (kare, testere, üçgen, davullar için kısa bir gürültü patlaması), bir zarfla
 çalıyor. Bir OPL2 ya da General MIDI modülü gibi duyulmayacak ama ezgiler tanınır ve makineye hiçbir maliyeti yok.
 Sentezleyici bizim kodumuz: hiçbir ses fontu ya da üçüncü taraf çalgı bankası paketlenmiyor.
+
+### 4.1 Yapıldığı gibi (3. adım)
+
+- **Aygıt.** `OsAudio` (`src/soc/osMachine/audio.ts`) `0x20` .. `0x2C`'de dört yazmaç taşıyor: `MUSIC_ADDR`,
+  `MUSIC_LEN` (en çok 512 KB), `MUSIC_CTRL` (yazma: 1 bir kez, 2 döngülü, 0 dur, 3 duraklat, 4 sürdür; okuma: şarkı
+  çalarken 0 / 1 / 2, bit 8 duraklatılmış) ve `MUSIC_VOLUME` (0 .. 127, sınırlanıyor). Çalma yazması dosyayı o anda,
+  makinenin `memory()` görünümüyle RAM'den kopyalıyor (veriyolu trafiği yok); RAM dışındaki ya da fazla uzun bir dosya
+  hiçbir şey çalmıyor (okuma 0 veriyor). Şarkı `audio.music` {seq, bytes, loop, paused, volume}: `seq` her çalma,
+  durdurma ve sıfırlamada artıyor, böylece ana makine değiştiğinde baştan başlıyor. Gizli bir `MUSIC_CTRL` yazması bir
+  şey yapmıyor; sıfırlama şarkıyı durduruyor.
+- **Port.** Müzik modülü efektlerin yanında, `i_ldssound.c`'de (ayrı bir `i_ldsmusic.c` değil: aygıtın adresini ve ses
+  aygıtı listesini paylaşıyorlar). `RegisterSong` bir MUS lump'ını doomgeneric'in `mus2mid`'iyle MIDI dosyasına
+  çeviriyor (`build.mjs` listesine eklendi) ve bellek dosyasını tutuyor; zaten MIDI olan bir lump olduğu gibi teslim
+  ediliyor. Freedoom'un 41 şarkısının hepsi MIDI dosyası, yani paketlenen WAD'la `mus2mid` yalnız başka bir WAD'ın MUS
+  şarkılarında çalışıyor. `PlaySong` adresi, uzunluğu ve 1 ya da 2'yi yazıyor; Doom'un müzik ses düzeyi (0 .. 127)
+  `MUSIC_VOLUME`'a gidiyor.
+- **Ana makine.** `src/parts/osMachine/midi.ts` dosyayı okuyor (biçim 0 / 1, çeyrek nota başına tık, herhangi bir
+  izdeki tempo haritası, süren durum (running status), hızı 0 olan nota açmayı kapama sayma; sysex ve öbür meta olaylar
+  atlanıyor; SMPTE zamanı ve biçim 2 reddediliyor). `midiSynth.ts` onu ses çıkışının AudioContext'inde çalıyor:
+  General MIDI'nin sekizli program ailelerinin her biri için bir ses biçimi (piyanolar ve gitarlar çekilmiş tel gibi
+  sönen, orglar ve kamışlılar tutulan bir kare, yaylılar ve pad'ler yavaş başlayan, baslar bir oktav aşağıda üçgen),
+  kanal 10 süzgeçten geçen gürültü patlamalarından bir davul takımı (trampetler, hi-hat'ler, ziller, tomlar) ve kick'ler
+  için düşen bir sinüs; denetleyiciler 7, 10, 11, 120 / 123, ±2 yarım ton perde bükme; en çok 40 ses (en eskisi
+  gidiyor). Her 10 ms'lik ses tikinde 150 ms ilerisini zamanlıyor. `MachineMusic` (`sound.ts`) aygıtı izliyor: yeni bir
+  `seq` şarkıyı yeniden okuyor, ses düzeyi izleniyor; ses kapalı, susturulmuş ya da engelliyken, ya da şarkı
+  duraklatılmışken sentezleyici duruyor ve sonra kaldığı yerden sürüyor. Makinenin ilk şarkısıyla kuruluyor, yani hiç
+  şarkı çalmayan bir makine hiç düğüm yapmıyor.
+- **Testler.** `test:os-machine`: yazmaçlar (yazmada kopya, döngü / bir kez / dur, duraklat ve sürdür, RAM dışında ya
+  da 512 KB'tan uzun dosya, ses düzeyi sınırı, gizli yazma, sıfırlama) ve MIDI okuyucu (başka bir izde tempo
+  değişimiyle biçim 1, süren durum, hız 0, bir denetleyici, bir bükme; bozuk dosya ve SMPTE zamanı reddediliyor).
+  `measure:doom -- sound`: başlığın şarkısı bir kez çalınmak üzere teslim ediliyor (2.792 bayt, 174 nota, 7,0 s),
+  seviyeninki onun yerini döngülü alıyor (50.124 bayt, 5.483 nota, 130,6 s); ikisini de `midi.ts` okuyor. GUI testi:
+  pencerede, Doom başlık ekranındayken sentezleyici nota başlatıyor (saniyede 50 kadar). Nasıl duyulduğu kulağa kalmış:
+  onu hiçbir test yargılamıyor.
 
 ## 5. Kayıt deposu aygıtı (`0x1000_4000`)
 

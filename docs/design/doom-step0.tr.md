@@ -74,7 +74,7 @@ Enter menüye ulaşıyor); `saves` yeni bir oyun ilk yuvaya kaydediliyor (F2), b
 yazılıp tamamen geri okunuyor ve yüklenen görüntü kaydedilen görüntü (os-machine-doom.tr.md §5); ardından makine
 sıfırlanıyor, kayıt deposu yuvanın dosyasını tutmuş oluyor ve başlık ekranında F3 onu yeniden yüklüyor; `sound` sessiz bir
 başlık ekranı, menünün sesleri ve yeni bir oyunda atılan bir kurşun; kurşunun sesi, oyunun ses düzeyinde tabanca
-parçasıyla kare kare aynı olmalı (ana makine her kipte ses çıkışının karelerini RTC'nin saatiyle alıyor;
+parçasıyla kare kare aynı olmalı; başlığın ve seviyenin şarkıları da MIDI dosyası olarak teslim edilmeli (ana makine her kipte ses çıkışının karelerini RTC'nin saatiyle alıyor;
 os-machine-sound.tr.md §3.1). Portun gösterdiği karelerin bir kısmı `build/doom/frames/` içine PNG olarak kaydedilir.
 
 Adım 1'den beri ([os-display-keyboard.tr.md](os-display-keyboard.tr.md)) port ekrana çiziyor (PRESENT), klavyeyi

@@ -19,7 +19,7 @@ Hızlı çekirdeğin profil V aygıt takımı (`lds-m-profile.tr.md` §7, QEMU `
 | Kesme girişleri (OS makinesinin IRQ0-7 pinleri) | - | - | `OsMachine.setIrqInputs` | PLIC kaynakları 24..31 |
 | Ekran (OS makinesinin kendi aygıtı, aygıt ağacında yok) | `0x3000_0000` | `0x2_0000` | `OsDisplay` | - |
 | Klavye (OS makinesinin kendi aygıtı, aygıt ağacında yok) | `0x1000_2000` | `0x1000` | `OsKeyboard` | PLIC kaynağı 12 |
-| Ses çıkışı (OS makinesinin kendi aygıtı, aygıt ağacında yok) | `0x1000_3000` | `0x1000` | `OsAudio` ([os-machine-sound.tr.md](os-machine-sound.tr.md)) | PLIC kaynağı 13 (FIFO en çok yarı dolu) |
+| Ses çıkışı (OS makinesinin kendi aygıtı, aygıt ağacında yok) | `0x1000_3000` | `0x1000` | `OsAudio` ([os-machine-sound.tr.md](os-machine-sound.tr.md)) | PLIC kaynağı 13 (FIFO en çok yarı dolu); müzik yazmaçları `0x20` .. `0x2C`'de (§4.1) |
 | Kayıt deposu (OS makinesinin kendi aygıtı, aygıt ağacında yok) | `0x1000_4000` | `0x1000` | `OsSaveStore` ([os-machine-sound.tr.md](os-machine-sound.tr.md) §5) | - |
 | RAM | `0x8000_0000` | ayarlanır, en çok 64 MB | `FlatRam` | - |
 

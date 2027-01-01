@@ -85,7 +85,8 @@ shortcuts see them. Nothing was added in `before-input-event`.
 ## 6. Open
 
 - Sound: the effects play through the sound output (0x1000_3000), mixed by the port in its interrupt; the music is
-  still silent. Music: [os-machine-sound.md](os-machine-sound.md).
+  handed over as a MIDI file and played by the page's own synthesizer ([os-machine-sound.md](os-machine-sound.md)
+  §4.1).
 - The preset does not open the machine's window by itself: a double-click opens it (a preset has no way to name a
   part window to open; that would be a small change in `CircuitPreset` and `openPreset`).
 - Saved games: the port's C library (`tests/doom-step0/libc.c`) works on the `*.dsg` files in RAM: F2 writes

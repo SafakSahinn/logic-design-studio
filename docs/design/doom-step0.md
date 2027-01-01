@@ -71,7 +71,8 @@ bundled clang and runs on the OS machine. `frames` (default 300) measured frames
 `saves` a new game saved to the first slot (F2), walked on and loaded back (F3): the save is written and read back
 whole, and the loaded view is the saved one (os-machine-doom.md §6); then the machine is reset, the save store kept
 the slot's file, and F3 on the title screen loads it again; `sound` a silent title screen, the menu's
-sounds and a shot fired in a new game, which must be the pistol's lump at the game's volume frame for frame (the host
+sounds and a shot fired in a new game, which must be the pistol's lump at the game's volume frame for frame, and the
+title's and the level's songs handed over as MIDI files (the host
 takes the sound output's frames at the RTC's clock in every mode; os-machine-sound.md §3.1).
 Some of the frames the port presents are saved as PNG in `build/doom/frames/`.
 

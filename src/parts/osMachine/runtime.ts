@@ -49,7 +49,7 @@ import { doomBridge, type BuiltInState } from './builtIn';
 import { hex, t } from './text';
 import { osPinsChanged, osPinsLinked, osPinsSeq, setOsEdgesHandler, setOsPinOutsProvider, setOsSnapshotHandler, type OsPinOuts } from './pinLink';
 import { applyPins, applyPinsOf } from './inputs';
-import { pumpSound, soundPlan, type SoundPump, type SoundState } from './sound';
+import { MachineMusic, pumpSound, soundPlan, type SoundPump, type SoundState } from './sound';
 import { persistChange, programSaves, resetSavesForTests, storeNameOf, subscribeSaves, type ProgramSaves } from './saves';
 
 export { setAppSoundMuted } from './sound';
@@ -100,6 +100,8 @@ export interface MachineRuntime {
   sound: SoundPump | null;
   /** What the sound does now (the window shows it) */
   soundState: SoundState;
+  /** The music's synthesizer, made with the machine's first song */
+  music: MachineMusic | null;
   /** The saves of the loaded program (the machine's save store holds them), null for none */
   saves: ProgramSaves | null;
 }
@@ -325,6 +327,7 @@ function soundTick(): void {
     const running = rt.sheet === shownSheet && isRunning(rt);
     const plan = soundPlan(rt.machine, running, rt.soundMuted);
     rt.sound = pumpSound(rt.machine, rt.sound, plan);
+    if (rt.machine.audio && (rt.music || (plan === 'playing' && rt.machine.audio.music.bytes))) (rt.music ??= new MachineMusic()).sync(rt.machine, plan);
     // (a program asleep in WFI waiting for room in the FIFO: the half-full interrupt wakes it)
     if (rt.runner.status === 'waiting' && rt.machine.audio?.irqLevel()) rt.runner.wake();
     if (plan !== rt.soundState) {
@@ -343,6 +346,8 @@ function soundTick(): void {
 function dropSound(rt: MachineRuntime): void {
   rt.sound?.dispose();
   rt.sound = null;
+  rt.music?.dispose();
+  rt.music = null;
   rt.soundState = 'off';
 }
 
@@ -377,7 +382,7 @@ export function machineRuntime(comp: CircuitComponentInstance): MachineRuntime {
   const key = keyOf(comp.id);
   let rt = runtimes.get(key);
   if (!rt) {
-    const holder = { key, sheet: shownSheet, id: comp.id, screen: termBlank(SCREEN_COLS, SCREEN_ROWS), image: null, programName: null, version: 0, config: configOf(s), pending: [], initrd: null, initrdName: null, dataFile: null, builtIn: null, pinsIn: '', outWired: false, pinsWait: 0, soundMuted: false, sound: null, soundState: 'off', saves: null } as unknown as MachineRuntime;
+    const holder = { key, sheet: shownSheet, id: comp.id, screen: termBlank(SCREEN_COLS, SCREEN_ROWS), image: null, programName: null, version: 0, config: configOf(s), pending: [], initrd: null, initrdName: null, dataFile: null, builtIn: null, pinsIn: '', outWired: false, pinsWait: 0, soundMuted: false, sound: null, soundState: 'off', music: null, saves: null } as unknown as MachineRuntime;
     holder.machine = build(holder, s);
     holder.runner = newRunner(holder, s);
     rt = holder;

@@ -414,7 +414,7 @@ try {
     // the sound (muted by --mute-audio at the output only): the port turned the sound output on, the page plays its
     // frames at the audio clock; the window's Sound button mutes this machine and unmutes it again
     const SB = `document.querySelector('${DW} [data-os-machine="sound"]')`;
-    const soundNow = `(()=>{const b=${SB}; return b ? { state: b.dataset.soundState, frames: Number(b.dataset.soundFrames), missing: Number(b.dataset.soundMissing), text: b.textContent } : null})()`;
+    const soundNow = `(()=>{const b=${SB}; return b ? { state: b.dataset.soundState, frames: Number(b.dataset.soundFrames), missing: Number(b.dataset.soundMissing), notes: Number(b.dataset.musicNotes), text: b.textContent } : null})()`;
     const s0 = await wait(`(()=>{const s=${soundNow}; return s && s.state === 'playing' && s.frames > 0 ? s : null})()`, 10000);
     await sleep(2000);
     const s1 = await ev(soundNow);
@@ -422,6 +422,8 @@ try {
     expect('doomSoundPlays', s0?.state === 'playing' && s1?.state === 'playing' && s1.frames - s0.frames > 22050);
     // (a gap now and then is the machine being slower than the audio clock; most of the frames must be there)
     expect('doomSoundFed', s1 && s1.missing < s1.frames / 10);
+    // the music: the title's song, handed over by the port, plays through the page's synthesizer
+    expect('doomMusicPlays', s1?.notes > 20);
     await ev(`${SB}.click()`);
     const muted = await wait(`${SB}?.dataset.soundState === 'muted' ? ${SB}.textContent : null`, 2000);
     await ev(`${SB}.click()`);

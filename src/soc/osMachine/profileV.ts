@@ -52,7 +52,7 @@ export const PROFILE_V: OsProfile = {
     uart.setClock(() => ctx.now());
     const display = new OsDisplay('os:display');
     const keyboard = new OsKeyboard('os:keyboard');
-    const audio = new OsAudio('os:audio');
+    const audio = new OsAudio('os:audio', (address, length) => ctx.memory(address, length));
     const saves = new OsSaveStore('os:saves', (address, length) => ctx.memory(address, length));
     v.finisher.onFinish = (e) => {
       if (e.kind === 'reset') ctx.reboot();
