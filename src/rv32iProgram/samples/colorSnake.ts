@@ -15,7 +15,6 @@ const over = (pixels: Record<string, number[][]>, f: (x: number, y: number) => s
   for (const [c, list] of Object.entries(pixels)) if (list.some(([px, py]) => px === x && py === y)) return c;
   return f(x, y);
 };
-const centre = (v: number) => v + 0.5;
 
 /**
  * A square block of the snake, from (x0, y0) to (x1, y1), its corners cut off by `cut` pixels (top-left, top-right,
@@ -37,12 +36,26 @@ function block(x0: number, y0: number, x1: number, y1: number, cut: number[], ou
 /** The pictures, across or opening right and down; the program makes the others by flipping them. The snake is a
     row of square blocks with a little grass between them, in the style of the old monochrome phone games. */
 const PICTURES: Record<string, Picture> = {
-  // red 4 with a shine 5 (it flickers: its colour changes), the stem 6 and a leaf 7
-  APPLE: at(
-    over({ '6': [[8, 1], [8, 2], [8, 3]], '7': [[9, 2], [10, 1], [11, 1], [10, 2]], '5': [[5, 6], [5, 7], [6, 6]] }, (x, y) =>
-      Math.hypot(centre(x) - 8, centre(y) - 9) <= 5.5 ? '4' : '0',
-    ),
-  ),
+  // the apple, drawn by hand: red 4 with a dark red outline c and a shade d to the bottom right, a white glint 8 in
+  // the shine 5 (it flickers: its colour changes), a dimple at the top, the stem 6 and a leaf 7 with a dark line 3
+  APPLE: [
+    '................',
+    '........6..3333.',
+    '........6.377773',
+    '........6.3333..',
+    '....ccc6.ccc....',
+    '...c54cccc44c...',
+    '..c5884444444c..',
+    '..c5884444444c..',
+    '..c4554444444c..',
+    '..c4444444444c..',
+    '..c444444444dc..',
+    '..c44444444ddc..',
+    '...c44444dddc...',
+    '....c4dddddc....',
+    '.....cccccc.....',
+    '................',
+  ].map((r) => r.replace(/\./g, '0')),
   // a block of the body: 1 pixel of grass at each end, so the blocks stand apart (transposed for the way down)
   BODY_H: at(block(1, 2, 14, 13, [1, 1, 1, 1], '0')),
   // a turn: a block that lines up with the one across on its right and the one down below it, the corner away from
@@ -188,7 +201,7 @@ static const unsigned short CELLS[8][4] = {
    palette 1 with the grass as colour 11, so the sprites cover what is under them. */
 #define GRASS 0x284
 static const unsigned short SCREEN_COLOURS[16] = {GRASS, 0x112, 0xFFF, 0xA64, 0xD97, 0x532};
-static const unsigned short SNAKE_COLOURS[16] = {0, 0x9D3, 0xDF7, 0x251, 0xE22, 0xFBB, 0x742, 0x4C2, 0xFFF, 0x111, GRASS, GRASS};
+static const unsigned short SNAKE_COLOURS[16] = {0, 0x9D3, 0xDF7, 0x251, 0xE22, 0xFBB, 0x742, 0x4C2, 0xFFF, 0x111, GRASS, GRASS, 0x711, 0xA11};
 static const unsigned short HEADINGS[16] = {0, 0x112, 0xFD3};
 /* the snake's three colours as GAME OVER flashes them */
 static const unsigned short GREY_SNAKE[3] = {0x999, 0xCCC, 0x444};

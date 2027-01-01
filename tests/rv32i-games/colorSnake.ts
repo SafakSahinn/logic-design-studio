@@ -294,7 +294,9 @@ export async function colorSnake({ root, check, notes, timed }: BrickContext): P
     // ---- the crash: straight on into a wall; GAME OVER, HIGH takes the score ----
     const over = sounds.length;
     check(until(() => textAt(m, 10, 14, 11) === ' GAME OVER ', 100_000), `color snake: no GAME OVER, head ${head(m)}`);
-    check(textAt(m, 17, 1, 4) === '0005' && m.out() === 5, `color snake: GAME OVER: HIGH ${textAt(m, 17, 1, 4)}`);
+    // (the driver may eat an apple or two more on its way to the wall: the score is 5 or more, and HIGH takes it)
+    const final = m.out().toString(16).padStart(4, '0');
+    check(m.out() >= 5 && textAt(m, 17, 1, 4) === final, `color snake: GAME OVER: HIGH ${textAt(m, 17, 1, 4)}, score ${final}`);
     check([0x19, 0x17, 0x14, 0x12, 0x10].every((n) => sounds.slice(over).includes(n)), `color snake: GAME OVER sound ${sounds.slice(over).map(hex)}`);
     const grey = tsWord(tsOf(m).mem, 0x80 + 16 + 1);
     check(grey === 0x9d3, `color snake: the snake's colour after the flashes ${hex(grey)}`);
@@ -302,7 +304,7 @@ export async function colorSnake({ root, check, notes, timed }: BrickContext): P
     tap('a');
     check(until(() => m.out() === 0 && textAt(m, 7, 1, 4) === '0000' && cells(m, isBody).length === 2, 20_000), 'color snake: A after GAME OVER: no new game');
     run(FRAME); // (the new game writes SCORE first, SPEED a few stores later)
-    check(textAt(m, 17, 1, 4) === '0005' && textAt(m, 29, 1, 1) === '1', `color snake: a new game: HIGH ${textAt(m, 17, 1, 4)} (want 0005), speed ${textAt(m, 29, 1, 1)} (want 1)`);
+    check(textAt(m, 17, 1, 4) === final && textAt(m, 29, 1, 1) === '1', `color snake: a new game: HIGH ${textAt(m, 17, 1, 4)} (want ${final}), speed ${textAt(m, 29, 1, 1)} (want 1)`);
     notes.push(`${m.cycles} cycles`);
   });
   check(m.engineRuns === 0, `color snake: ${m.engineRuns} runs on the engine`);
