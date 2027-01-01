@@ -55,6 +55,7 @@
     "test:linux-boot": "node tests/linux-boot/run.mjs",
     "test:profile-v": "node tests/profile-v/run.mjs",
     "test:zephyr": "node tests/zephyr/run.mjs",
+    "measure:doom": "node tests/doom-step0/run.mjs",
     "test:trace": "node tests/trace/run.mjs",
     "test:rv32i-web-cc": "node tests/rv32i-web-cc/run.mjs",
     "test:riscv-tests": "node tests/riscv-tests/run.mjs",
