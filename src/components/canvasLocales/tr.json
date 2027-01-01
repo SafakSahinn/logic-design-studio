@@ -611,13 +611,13 @@
   },
   "about": {
     "version": "Sürüm {{version}}",
-    "body": "Logic Design Studio; mantık kapıları, aritmetik birimler, çoklayıcılar, flip-floplar, bellek elemanları, K-Map çözücü, sayı taban dönüştürücü ve ses sentezleyicisi barındıran tam teşekküllü masaüstü EDA CAD ortamıdır.",
-    "featSim": "⚡ Simülasyon: 32Hz & Turbo",
-    "featKmap": "📊 K-Map Çözücü: 2-4 Değişken",
-    "featBases": "🔢 Sayı Dönüşümü: 4 Taban",
-    "featSound": "🎵 Chiptune: 8-Bit Ses",
-    "featScope": "📈 Osiloskop: Zamanlama Analizi",
-    "featIc": "🧩 Alt Devre: IC Paketleme"
+    "body": "Logic Design Studio bir sayısal mantık tasarım ve simülasyon programıdır: tek bir kapıdan, düzenleyicinin kendi parçalarıyla kurulmuş işlemcilere, grafik çiplerine ve işletim sistemlerine, oradan da gerçek bir FPGA kartına.",
+    "featSim": "⚡ Simülasyon: 3 zamanlama modu",
+    "featCpu": "🧠 İşlemciler: C / C++ ile RV32I",
+    "featParts": "🧩 Kitaplık: 193 parça, 85 TTL çipi",
+    "featHdl": "🔁 HDL: Verilog / VHDL'den kapılara",
+    "featFpga": "🔌 FPGA: 34 kart",
+    "featLessons": "🎓 Ders modu: 21 ders"
   },
   "statsModal": {
     "title": "Devre İstatistikleri & CMOS Transistör Analizi",

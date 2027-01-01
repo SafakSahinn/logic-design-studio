@@ -7541,11 +7541,11 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   isDark ? 'bg-slate-950/80 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'
                 }`}>
                   <div>{tc('about.featSim')}</div>
-                  <div>{tc('about.featKmap')}</div>
-                  <div>{tc('about.featBases')}</div>
-                  <div>{tc('about.featSound')}</div>
-                  <div>{tc('about.featScope')}</div>
-                  <div>{tc('about.featIc')}</div>
+                  <div>{tc('about.featCpu')}</div>
+                  <div>{tc('about.featParts')}</div>
+                  <div>{tc('about.featHdl')}</div>
+                  <div>{tc('about.featFpga')}</div>
+                  <div>{tc('about.featLessons')}</div>
                 </div>
               </div>
               <div className={`p-4 border-t flex justify-end ${isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
