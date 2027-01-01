@@ -25,7 +25,13 @@ const env = { ...process.env };
 delete env.NODE_ENV; // the production build in dist/
 delete env.ELECTRON_RUN_AS_NODE;
 const electronExe = createRequire(import.meta.url)('electron');
-const app = spawn(electronExe, [ROOT, `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--mute-audio'], { cwd: ROOT, env, stdio: 'ignore' });
+// (a window covered by another, or minimized, keeps its timers and animation frames: the clicks wait for renders)
+const app = spawn(
+  electronExe,
+  [ROOT, `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--mute-audio', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+    '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows'],
+  { cwd: ROOT, env, stdio: 'ignore' },
+);
 const out = {};
 /** A toolbox icon in the left palette (the window's previews carry the same attribute) */
 const TOOLBOX_ICON = `'[data-toolbox-icon]:not([data-preferences="dialog"] *)'`;
