@@ -5,8 +5,8 @@
 \ui{İşletim sistemi makinesi} parçası öbür uçtur: tek bir parçada eksiksiz bir RISC-V bilgisayarı (işlemci, ROM, RAM,
 makine zamanlayıcısı, kesme denetleyicisi ve kendi terminaline bağlı bir UART). Devrenin saatini beklemez, saniyede
 milyonlarca komut çalıştırır. İşletim sistemleri ve büyük programlar için düşünülmüştür. Bu bölüm önce parçayı, sonra
-profil V'deki ekranını ve klavyesini, diski olmayan bir programa okuyacağı bir dosya veren veri dosyasını ve en
-sonunda bu üçünü birden kullanan oyunu, Doom'u anlatır.
+profil V'deki ekranını ve klavyesini, ses çıkışını ve kayıt deposunu, diski olmayan bir programa okuyacağı bir dosya
+veren veri dosyasını ve en sonunda bunların hepsini kullanan oyunu, Doom'u anlatır.
 
 \section{Parça ve penceresi}
 
@@ -139,6 +139,144 @@ basın. Sonra yalnız paleti değiştirin (örneğin kırmızı bir geçiş içi
 kalır, ama bütün resmin rengi değişir.
 \end{tryit}
 
+\section{Ses ve kayıtlar}
+\label{sec:os-sound}
+
+Profil V'nin iki aygıtı daha bir oyunu tamamlar: programın hesapladığı sesi çalan, yanında bir müzik çalıcısı da olan
+bir ses çıkışı ve makine sıfırlandığında da uygulama kapandığında da dosyaları saklayan bir kayıt deposu.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lllL@{}}
+\toprule
+\ldshead{Aygıt} & \ldshead{Taban} & \ldshead{Boyut} & \ldshead{Kesme}\\
+\midrule
+Ses çıkışı & \code{0x1000\_3000} & \code{0x1000} & PLIC kaynağı 13\\
+Kayıt deposu & \code{0x1000\_4000} & \code{0x1000} & yok\\
+\bottomrule
+\end{tabularx}
+\caption*{Profil V'nin bellek haritasında ses çıkışı ve kayıt deposu. İkisi de yalnız sözcük erişimi kabul eder.}
+\end{table}
+
+\subsection{Ses çıkışı}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Uzaklık} & \ldshead{Yazmaç}\\
+\midrule
+\code{0x00} & \code{ID}: \code{0x4C44\_5341} (``LDSA'') okunur\\
+\code{0x04} & \code{RATE}: saniyedeki çerçeve sayısı, 8\,000 … 48\,000 (dışındaki bir değer sınıra çekilir); sıfırlamadan
+sonra 11\,025\\
+\code{0x08} & \code{CTRL}: bit 0 sesi açar; bit 1 kesmenin çerçeve istemesine izin verir\\
+\code{0x0C} & \code{STATUS}: bit 15:0 kuyruktaki boş çerçeve sayısı; bit 16 bir boşalma (underrun) oldu (okumak
+temizler)\\
+\code{0x10} & \code{DATA}: yazmak kuyruğa bir çerçeve ekler; sol örnek bit 15:0'da, sağ örnek bit 31:16'da (işaretli
+16 bit); kuyruk doluysa atılır\\
+\bottomrule
+\end{tabularx}
+\caption*{Ses çıkışının yazmaçları. Kuyruk 4\,096 çerçeve tutar.}
+\end{table}
+
+\paragraph{Hızı kim belirler?} Makine her komutta bir örnek çalmaz: program bir kuyruğu doldurur, uygulama da
+çerçeveleri bilgisayarın gerçek ses çıkışının istediği hızda alır. Bu yüzden program kuyruğu dolu tutar:
+\code{STATUS} yer olduğunu söyledikçe çerçeve yazar. Geride kalırsa kuyruk boşalır, uygulama sessizlik çalar ve boşalma
+bitini kurar: ses kesik kesik gelir ama hiçbir zaman yavaşlamaz. Yetişmenin kolay yolu kesmedir: \code{CTRL}'nin 1.
+biti kuruluyken kuyruk en çok yarıya kadar doluysa PLIC kaynağı 13 yüksektir ve kesme işleyicisi kuyruğu doldurur.
+\code{CTRL}'nin 0. bitini kapatmak kuyrukta bekleyen çerçeveleri atar.
+
+\subsection{Müzik}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Uzaklık} & \ldshead{Yazmaç}\\
+\midrule
+\code{0x20}, \code{0x24} & \code{MUSIC\_ADDR}, \code{MUSIC\_LEN}: RAM'deki bir MIDI dosyası (en çok 512 KB)\\
+\code{0x28} & \code{MUSIC\_CTRL}: 1 yazmak şarkıyı bir kez çalar, 2 döngüyle çalar, 0 durdurur, 3 duraklatır, 4
+sürdürür; okumak 0 (durmuş), 1 ya da 2 verir, bit 8 duraklatılmış\\
+\code{0x2C} & \code{MUSIC\_VOLUME}: 0 … 127\\
+\bottomrule
+\end{tabularx}
+\caption*{Ses çıkışının müzik yazmaçları.}
+\end{table}
+
+Müzik isteyen bir program onu örnek örnek karıştırmaz. RAM'e standart bir MIDI dosyası (biçim 0 ya da 1) koyar,
+adresini ve uzunluğunu yazar, sonra \code{MUSIC\_CTRL}'ye 1 ya da 2 yazar. Aygıt dosyayı bu yazma anında kopyalar,
+böylece program belleği yeniden kullanabilir. Uygulama şarkıyı kendi küçük sentezleyicisiyle çalar: her çalgı ailesi
+için bir ses biçimi (tıngırdayan piyano ve gitarlar, sürüp giden orglar, yavaşça yükselen yaylılar, bir oktav alçak
+baslar) ve 10. kanalda gürültü patlamalarından yapılmış davullar. 1990'ların bir ses kartı gibi çalmaz, ama ezgiler
+tanınır ve müzik makineye tek bir komut bile harcatmaz. Bir kez çalan şarkı bittikten sonra \code{MUSIC\_CTRL} 0
+okunur; sıfırlama müziği durdurur.
+
+\subsection{Ses düğmesi}
+
+Penceredeki ses düğmesi makinenin sesinin ne yaptığını gösterir; tıklamak bu makinenin sesini kısar ya da açar:
+
+\begin{itemize}
+  \item \ui{Ses kapalı}: program ses çıkışını açmamıştır (\code{CTRL}'nin 0. biti).
+  \item \ui{Ses açık}: ses çalıyor. Bir tıklama onu \ui{Sessiz} yapar: çerçeveler yine aynı hızda alınır ve atılır,
+  böylece program iki durumda da aynı aygıtı görür.
+  \item \ui{Ses: sayfaya tıklayın}: sayfa henüz ses çalamıyor olabilir. Tarayıcı bir sayfanın sesini ancak o sayfada bir
+  tıklama ya da tuş basışından sonra başlatır; pencerede herhangi bir yere tıklayın.
+\end{itemize}
+
+Tuval çubuğundaki \ui{Ses} düğmesi (kapalıyken \ui{Sessiz}) sesli uyarıcıyı ve ton üretecini kıstığı gibi İS makinesinin
+sesini de kısar.
+
+\subsection{Kayıt deposu}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Uzaklık} & \ldshead{Yazmaç}\\
+\midrule
+\code{0x00} & \code{ID}: \code{0x4C44\_5353} (``LDSS'') okunur\\
+\code{0x04} & \code{REQ}: RAM'deki bir istek bloğunun adresi (sözcük hizalı)\\
+\code{0x08} & \code{GO}: yazmak isteği çalıştırır\\
+\code{0x0C} & \code{RESULT}: 0 tamam; 1 böyle bir dosya yok, 2 dolu (32 dosya), 3 çok büyük (1 MB'tan fazla), 4
+arabellek küçük, 5 hatalı istek\\
+\bottomrule
+\end{tabularx}
+\caption*{Kayıt deposunun yazmaçları.}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Uzaklık} & \ldshead{Sözcük}\\
+\midrule
+\code{+0} & \code{op}: 0 listele, 1 oku, 2 yaz, 3 sil\\
+\code{+4}, \code{+8} & \code{buffer}, \code{length}: yazılacak veri ya da okunacak yer\\
+\code{+12} & \code{out}, depo yazar: okunan dosyanın uzunluğu (arabellek küçük olsa da), listenin bayt sayısı\\
+\code{+16} & dosyanın adı, 64 bayt, sıfır baytıyla biter\\
+\bottomrule
+\end{tabularx}
+\caption*{Bir istek bloğu (80 bayt).}
+\end{table}
+
+Program bir istek bloğu hazırlar, adresini \code{REQ}'ye yazar, \code{GO}'ya yazar ve \code{RESULT}'u okur: depo isteği
+hemen, iki komutun arasında çalıştırır. Listeleme her dosya için ad sırasıyla 68 baytlık bir kayıt yazar: 64 bayta
+sıfır baytlarıyla tamamlanmış ad, ardından uzunluk. Ad 1 ile 63 arasında yazdırılabilir ASCII karakterdir ve
+\code{/ \textbackslash{} : * ? " < > |} içermez; noktayla başlayamaz, noktayla ya da boşlukla bitemez ve Windows'un
+kendine ayırdığı bir aygıt adı (\code{con}, \code{nul}, \code{com1} gibi) olamaz. Hatalı bir ad, RAM'in dışındaki bir
+blok ya da arabellek ve bilinmeyen bir \code{op} 5 verir.
+
+Dosyalar devreye değil programa aittir: yerleşik Doom'un deposunun adı \code{doom}'dur, sizin yüklediğiniz bir program
+ELF dosyasının adıyla anılır; böylece aynı programı çalıştıran her makine aynı dosyaları görür. Masaüstü uygulaması
+onları kullanıcı verisi klasöründe (\file{doom-saves} gibi), web sürümü tarayıcının deposunda tutar. Makineyi
+sıfırlamak onları silmez.
+
+\subsection{Kayıtlar satırı}
+
+Penceredeki \ui{Kayıtlar} satırı programın dosyalarını boyutlarıyla listeler (ilkinden önce \ui{henüz yok} yazar).
+\ui{Temizle} hepsini siler: ilk tıklama yalnız \ui{Hepsi silinsin mi?} diye sorar, ikincisi siler. O anda çalışan bir
+program, bir sonraki sıfırlamaya dek RAM'deki kendi kopyasını tutar.
+
 \section{Veri dosyası}
 \label{sec:os-datafile}
 
@@ -188,10 +326,11 @@ Doom sürümüdür; uygulamanın yaptığı iş, bu fonksiyonları profil V'nin 
   (\preset{os\_machine\_doom}) açın. Devrede 64 MB RAM'li, profil V'de bir İS makinesi vardır.
   \item Makine Doom'u ve oyun verisini uygulamadan yükleyip kendiliğinden başlatır; bu sırada durum satırında
   \ui{Doom uygulamadan yükleniyor…} yazar, sonra oyunun tanıtım gösterisi oynar.
-  \item Penceresini açmak için makineye çift tıklayın. \ui{Ekran} paneli oyunu gösterir. Resme tıklayıp oynayın.
+  \item Makinenin penceresi devreyle birlikte açılır (makineye çift tıklamak onu yeniden açar). \ui{Ekran} paneli
+  oyunu gösterir. Resme tıklayıp oynayın.
 \end{enumerate}
 
-\shot{os-machine-doom}{İS makinesinin penceresinde Doom: terminalin üstünde Ekran paneli.}{os-machine-doom}
+\shot{os-machine-doom}{İS makinesinin penceresinde Doom: üstte ses düğmesi ve Kayıtlar satırı, terminalin üstünde Ekran paneli.}{os-machine-doom}
 
 \begin{table}[H]
 \centering\small
@@ -219,9 +358,19 @@ motoruyla çalışmak üzere hazırlanmış özgür bir oyun verisi. Özgün pay
 makine bu dosyayla sıfırlanır (\ui{Başlat}'a basın). Program veri dosyasında ne varsa onu açar. \file{doom1.wad} özgür
 yazılım değildir, bu yüzden uygulama onu hiçbir zaman içermez.
 
+\subsection{Ses, kayıtlar ve ayarlar}
+
+Doom, ses çıkışını ve kayıt deposunu kullanır (Bölüm~\ref{sec:os-sound}). Efektleri ses çıkışından çalar; oyun onları ses kesmesinde
+saniyede 22\,050 çerçeveyle karıştırır. Şarkıları MIDI dosyaları olarak müzik yazmaçlarına gider (Freedoom'un şarkıları
+zaten MIDI dosyasıdır). Özgününde olduğu gibi \kbd{F2} oyunu kaydeder, \kbd{F3} yükler; kayıtlar kayıt deposuna gider,
+sıfırlamadan sonra da ertesi gün de oradadır. Menülerin değiştirdiği ayarlar (efekt ve müzik sesi, mesajlar, ekran
+boyutu, ayrıntı ve fare duyarlılığı) da aynı yolla, bir değişiklikten sonraki bir saniye içinde \file{default.cfg}
+dosyasında saklanır. \ui{Kayıtlar} satırı bu dosyaları listeler; \ui{Temizle} kayıtları siler ve ayarları
+varsayılanlarına döndürür.
+
 \begin{caution}
 Doom yalnız masaüstü uygulamasıyla gelir. Web sürümünde durum satırı bunu söyler; parça yine de sizin yüklediğiniz bir
-ELF'i ve veri dosyasını çalıştırır. Oyunun henüz sesi yoktur, kaydedilen oyun da saklanmaz.
+ELF'i ve veri dosyasını çalıştırır.
 \end{caution}
 
 \subsection{Hız}

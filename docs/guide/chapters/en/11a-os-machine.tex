@@ -5,8 +5,8 @@ The processors of the earlier chapters run on the circuit's clock, one cycle at 
 The \ui{OS machine} part is the other end: a whole RISC-V computer in one part (processor, ROM, RAM, machine timer,
 interrupt controller and a UART with a terminal of its own) that does not wait for the circuit's clock and runs
 millions of instructions a second. It is meant for operating systems and larger programs. This chapter introduces the
-part, then the display and the keyboard it has on profile V, the data file that gives a program without a disk a file
-to read, and finally Doom, the game that uses all three.
+part, then the display and the keyboard it has on profile V, its sound output and its save store, the data file that
+gives a program without a disk a file to read, and finally Doom, the game that uses them all.
 
 \section{The part and its window}
 
@@ -139,6 +139,143 @@ profile V, open its window, load the \ui{Program window's ELF} and press \ui{Sta
 (for example \code{i << 16} for a red ramp): the pixels stay the same bytes, yet the whole picture changes colour.
 \end{tryit}
 
+\section{Sound and saves}
+\label{sec:os-sound}
+
+Two more devices of profile V make a game complete: a sound output that plays what the program computes, with a music
+player beside it, and a save store that keeps files when the machine is reset and when the app is closed.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lllL@{}}
+\toprule
+\ldshead{Device} & \ldshead{Base} & \ldshead{Size} & \ldshead{Interrupt}\\
+\midrule
+Sound output & \code{0x1000\_3000} & \code{0x1000} & PLIC source 13\\
+Save store & \code{0x1000\_4000} & \code{0x1000} & none\\
+\bottomrule
+\end{tabularx}
+\caption*{The sound output and the save store in the memory map of profile V. Both take word accesses only.}
+\end{table}
+
+\subsection{The sound output}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Offset} & \ldshead{Register}\\
+\midrule
+\code{0x00} & \code{ID}: reads \code{0x4C44\_5341} (``LDSA'')\\
+\code{0x04} & \code{RATE}: frames a second, 8\,000 … 48\,000 (a value outside is clamped); 11\,025 after reset\\
+\code{0x08} & \code{CTRL}: bit 0 the sound on; bit 1 lets the interrupt ask for frames\\
+\code{0x0C} & \code{STATUS}: bits 15:0 the free frames in the queue; bit 16 an underrun happened (a read clears it)\\
+\code{0x10} & \code{DATA}: a write queues one frame, the left sample in bits 15:0, the right one in bits 31:16 (signed
+16-bit); dropped when the queue is full\\
+\bottomrule
+\end{tabularx}
+\caption*{The sound output's registers. The queue holds 4\,096 frames.}
+\end{table}
+
+\paragraph{Who sets the pace.} The machine does not play one sample per instruction: the program fills a queue, and the
+app takes the frames out at the rate the computer's real sound output needs them. So the program keeps the queue
+filled: it writes frames while \code{STATUS} reports room. When it falls behind, the queue runs dry, the app plays
+silence and sets the underrun bit: the sound breaks up, but it never slows down. The easy way to keep up is the
+interrupt: with \code{CTRL} bit 1 set, PLIC source 13 is high while the queue is at most half full, and the handler
+tops it up. Turning \code{CTRL} bit 0 off drops the frames still queued.
+
+\subsection{Music}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Offset} & \ldshead{Register}\\
+\midrule
+\code{0x20}, \code{0x24} & \code{MUSIC\_ADDR}, \code{MUSIC\_LEN}: a MIDI file in RAM (at most 512 KB)\\
+\code{0x28} & \code{MUSIC\_CTRL}: a write of 1 plays the song once, 2 plays it looping, 0 stops, 3 pauses, 4 goes on; a
+read gives 0 (stopped), 1 or 2, bit 8 paused\\
+\code{0x2C} & \code{MUSIC\_VOLUME}: 0 … 127\\
+\bottomrule
+\end{tabularx}
+\caption*{The music registers of the sound output.}
+\end{table}
+
+A program that wants music does not mix it sample by sample. It puts a standard MIDI file (format 0 or 1) in RAM,
+writes its address and length, then 1 or 2 to \code{MUSIC\_CTRL}. At that write the device copies the file, so the
+program may use the memory again. The app plays the song with its own small synthesizer: a voice shape for each family
+of instruments (plucked pianos and guitars, held organs, slowly rising strings, basses an octave lower) and drums made
+of noise bursts on channel 10. It does not sound like a sound card of the 1990s, but the tunes are recognisable, and
+the music costs the machine no instructions. After a song played once has ended, \code{MUSIC\_CTRL} reads 0; a reset
+stops the music.
+
+\subsection{The Sound button}
+
+The window's sound button shows what the machine's sound is doing, and a click mutes or unmutes this machine:
+
+\begin{itemize}
+  \item \ui{Sound off}: the program has not turned the sound output on (\code{CTRL} bit 0).
+  \item \ui{Sound on}: it plays. A click makes it \ui{Muted}: the frames are still taken at the same pace and
+  dropped, so the program sees the same device either way.
+  \item \ui{Sound: click the page}: the page may not play sound yet. A browser lets a page start its sound only after
+  a click or a key press in it, so click anywhere in the window.
+\end{itemize}
+
+The \ui{Sound} button of the canvas bar (\ui{Muted} when it is off) mutes the OS machine as well, as it mutes the
+buzzer and the tone generator.
+
+\subsection{The save store}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Offset} & \ldshead{Register}\\
+\midrule
+\code{0x00} & \code{ID}: reads \code{0x4C44\_5353} (``LDSS'')\\
+\code{0x04} & \code{REQ}: the address of a request block in RAM (word-aligned)\\
+\code{0x08} & \code{GO}: a write runs the request\\
+\code{0x0C} & \code{RESULT}: 0 done; 1 no such file, 2 full (32 files), 3 too large (over 1 MB), 4 the buffer is too
+small, 5 a bad request\\
+\bottomrule
+\end{tabularx}
+\caption*{The save store's registers.}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+\ldshead{Offset} & \ldshead{Word}\\
+\midrule
+\code{+0} & \code{op}: 0 list, 1 read, 2 write, 3 remove\\
+\code{+4}, \code{+8} & \code{buffer}, \code{length}: the data to write, or the room to read into\\
+\code{+12} & \code{out}, written by the store: a read's file length (also when the buffer is too small), a list's
+number of bytes\\
+\code{+16} & the file's name, 64 bytes, ending with a zero byte\\
+\bottomrule
+\end{tabularx}
+\caption*{A request block (80 bytes).}
+\end{table}
+
+The program builds a request block, writes its address to \code{REQ}, writes \code{GO} and reads \code{RESULT}: the
+store runs the request at once, between two instructions. A list writes one 68-byte record per file, in name order:
+the name padded with zero bytes to 64 bytes, then the length. A name is 1 to 63 printable ASCII characters without
+\code{/ \textbackslash{} : * ? " < > |}; it may not start with a dot, end with a dot or a space, or be a device name
+that Windows keeps for itself (\code{con}, \code{nul}, \code{com1} and so on). A bad name, a block or buffer outside
+the RAM and an unknown \code{op} give 5.
+
+The files belong to the program, not to the circuit: the built-in Doom's store is called \code{doom}, and a program
+you load is named by its ELF file's name, so every machine running the same program sees the same files. The desktop
+app keeps them in its user data folder (\file{doom-saves} and so on), the web edition in the browser's storage. A
+machine reset keeps them.
+
+\subsection{The Saves row}
+
+The window's \ui{Saves} row lists the program's files with their sizes (\ui{none yet} before the first one).
+\ui{Clear} removes them all: the first click only asks \ui{Remove all?}, the second one removes. A program running at
+that moment keeps its own copy in RAM until the next reset.
+
 \section{Data file}
 \label{sec:os-datafile}
 
@@ -189,11 +326,11 @@ profile V.
   gallery. The circuit has one OS machine on profile V with 64 MB of RAM.
   \item The machine loads Doom and its game data from the app and starts it by itself; the status line says
   \ui{Loading Doom from the app…} meanwhile, then the game's demo plays.
-  \item Double-click the machine to open its window. The \ui{Display} panel shows the game. Click the picture and
-  play.
+  \item The machine's window opens with the circuit (a double-click on the machine opens it again). The
+  \ui{Display} panel shows the game. Click the picture and play.
 \end{enumerate}
 
-\shot{os-machine-doom}{Doom in the OS machine's window: the Display panel above the terminal.}{os-machine-doom}
+\shot{os-machine-doom}{Doom in the OS machine's window: the sound button and the Saves row at the top, the Display panel above the terminal.}{os-machine-doom}
 
 \begin{table}[H]
 \centering\small
@@ -220,9 +357,19 @@ pictures, made to run with any Doom engine. To play the original shareware episo
 \ui{Load file…} in the window's \ui{Data file} row takes it, and the machine resets with it (press \ui{Start}). The
 program opens whatever the data file holds. \file{doom1.wad} is not free software, so the app never includes it.
 
+\subsection{Sound, saves and settings}
+
+Doom uses the devices of Section~\ref{sec:os-sound}. Its effects play through the sound output, mixed by the game in
+the sound interrupt at 22\,050 frames a second; its songs go to the music registers as MIDI files (Freedoom's songs
+are MIDI files already). \kbd{F2} saves the game and \kbd{F3} loads it, as in the original, and the saves go into the
+save store: they are still there after a reset or the next day. The settings the menus change (the effects and music
+volume, the messages, the screen size, the detail and the mouse sensitivity) are kept the same way, in
+\file{default.cfg}, within a second of a change. The \ui{Saves} row lists these files; \ui{Clear} removes the saves
+and brings the settings back to their defaults.
+
 \begin{caution}
 Doom comes only with the desktop app. In the web edition the status line says so, and the part still runs an ELF
-and a data file you load yourself. The game has no sound yet, and a saved game is not kept.
+and a data file you load yourself.
 \end{caution}
 
 \subsection{Speed}
