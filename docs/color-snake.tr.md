@@ -3,7 +3,7 @@
 [English](color-snake.md)
 
 Renkli Yılan, RV32I Oyun Konsolu için renkli bir yılan oyunudur. Resimleri, konsolun genişleme yoluna bağlı
-yerleşik karo ve sprite grafik işlemcisi üretir. CPU hiçbir zaman piksel çizmez. Renkleri, 8 x 8 karo resimlerini,
+yerleşik karo ve sprite grafik işlemcisi üretir. CPU hiçbir zaman piksel çizmez. Renkleri, karo resimlerini,
 harita girdilerini ve sprite konumlarını yazar; 256 x 240 resmi çip bunlardan kendisi oluşturur.
 
 Konsolda basit bir **Yılan** örneği de vardır (**Araçlar > C / C++ programı… > Örnekler > Yılan**). Orada konsolun
@@ -58,51 +58,64 @@ Aşağıdaki her adım, örneğin `main.c` dosyasının bir bölümüdür; dosya
 | 4 | sprite'lar için 1. palet; 11. renk çim |
 
 Her paletin 0. rengi saydamdır; 0. paletin 0. rengi arka plandır. Bu yüzden çim bir resim bile değildir: boş hücre
-saydam 0. karodur ve arka plan görünür. Gövde karolarının köşeleri de saydamdır.
+saydam 0. karodur ve arka plan görünür. Gövde resimlerinin kenarları da saydamdır.
 
-Gövdenin yatay düz bir parçaya, dikey düz bir parçaya ve dört dönüşe ihtiyacı vardır. Program yalnız iki resim
-saklar: `BODY_H` ve `TURN`. Dikey düz parça, `BODY_H`'nin köşegeni etrafında çevrilmiş halidir: oyun başlarken
-`tile_transposed`, (x, y) pikselini (y, x) pikselinden yazar. Dönüş sağa ve aşağı açılacak şekilde çizilmiştir;
-harita girdisi bir karoyu ters çevirebildiği için `TS_MAP_FLIP_H` ve `TS_MAP_FLIP_V` diğer üç dönüşü verir. Baş ve
-kuyruk da sprite'ların çevirme bitleriyle aynı şekilde çalışır: sağa giden bir resim, aşağı giden çevrik kopyası,
-sola ve yukarı için ters çevrilmiş halleri.
+Oyunun bir hücresi 16 x 16 pikseldir, bu yüzden her resmi çipin 4 karosudur (her biri 8 x 8 piksel). Karolar sol
+üst, sol alt, sağ üst, sağ alt sırasıyla saklanır. Bu sıra sprite'lara uyar: 8 x 16'lık bir sprite (ATTR'nin TALL
+biti) bir karoyu ve onun altına bir sonrakini gösterir; böylece resmin sol yarısı ilk karosu, sağ yarısı üçüncü
+karosudur. `main.c` her resmi 64 karo kelimesi olarak tutar; resim, üstündeki bir açıklamada piksel başına bir
+onaltılık haneyle çizilidir. `setup_chip` her birini tek bir `ts_write` ile kopyalar.
+
+Gövdenin yatay düz bir parçaya, dikey düz bir parçaya ve dört dönüşe ihtiyacı vardır. Resimler `BODY_H`, onun
+köşegen etrafında çevrilmiş kopyası `BODY_V` ((x, y) pikseli (y, x) pikselinden) ve sağa ve aşağı açılan tek bir
+`TURN`'dür. Harita girdisi bir karoyu ters çevirebildiği için `TS_MAP_FLIP_H` ve `TS_MAP_FLIP_V` diğer üç dönüşü
+verir. Bütün bir hücreyi çevirmek için karoları da yer değiştirir: yatay çevrildiğinde sol sütun sağdaki karoları
+gösterir. `CELLS[kind]` tablosu her hücre türünün (çim, elma, yatay, dikey, dört dönüş) 4 harita girdisini tutar;
+bunları derleyici hesaplar. Baş ve kuyruk da sprite'ların çevirme bitleriyle aynı şekilde çalışır: sağa giden bir
+resim, aşağı giden çevrilmiş kopyası, sola ve yukarı için ters çevrilmiş halleri.
 
 Yazı tipi 5 x 7 pikseldir, satır başına bir bayt. `setup_chip` her satırı çipin 4 bitlik piksellerine açar (harf 2.
 renkte, koyu 1. rengin üstünde) ve her karakteri ASCII kodunun karosuna koyar: `'A'` 65. karodur.
 
 ### 2. Ekran
 
-Alan, 1. sütun 4. satırdan başlayan 30 x 23 hücredir ve tuğla karolarından bir duvarla çevrilidir. Bir hücre bir
-karodur. `draw_screen` hiç değişmeyen kısımları yazar: duvarlar (yan duvarlar INC32 açıkken, her yazma bir satır
-aşağı), SCORE, HIGH, SPEED ve yardım satırı. `clear_field` alanın satırlarını, tur başına 8 yazmalık açılmış bir
-döngüyle çime boyar.
+Alan, 1. karo sütunu 4. satırdan başlayan 15 x 11 hücredir ve bir karo kalınlığında tuğla duvarla çevrilidir. Bir
+hücre 2 x 2 karodur; `put_cell` bir hücreyi ikişer yazmalık iki satırda yazar: sol üst karosunun harita adresi, iki
+girdi, bir satır aşağının adresi, diğer iki girdi. `draw_screen` hiç değişmeyen kısımları yazar: duvarlar (yan
+duvarlar INC32 açıkken, her yazma bir satır aşağı), SCORE, HIGH, SPEED ve yardım satırı. `clear_field` alanın
+satırlarını tur başına 8 yazmalık açılmış bir döngüyle çime boyar, sonra yan duvarları yeniden yazar.
 
 ### 3. RAM'deki yılan
 
-* `taken[1024]`: duvarın, yılanın altında ya da alanın dışında 1, harita hücresi başına bir bayt. Hepsini 1 yapıp
-  alanı temizlemek, alanın kenarını ek bir denetim olmadan duvar yapar.
-* `body[1024]`: yılanın hücreleri, kuyruktan başa bir halka olarak. Bir hücre harita dizinidir, `satır * 32 +
-  sütun`; böylece bir adım tek bir `DELTA[d]` toplamasıdır (1, 32, -1 ya da -32) ve hücre aynı zamanda harita
-  adresidir.
+* Bir hücrenin numarası `satır * 16 + sütun`'dur: alanın satırları 1-11, sütunları 0-14'tür; böylece bir adım tek
+  bir `DELTA[d]` toplamasıdır (1, 16, -1 ya da -16). Alanın çevresindeki numaralar (0. satır, 12-15. satırlar ve
+  15. sütun) alanda değildir. 0. sütundan sola atılan adım bir üst satırın 15. sütununa düşer, o da dışarıdadır;
+  bu yüzden kenar ek bir denetim istemez.
+* `taken[256]`: yılanın altında ve alanın dışındaki her numara için 1, hücre başına bir bayt. Hepsini 1 yapıp alanı
+  temizlemek dışarıyı duvar yapar.
+* `body[256]`: yılanın hücreleri, kuyruktan başa bir halka olarak.
+* Bir hücrenin harita adresi ve sprite konumu numarasından yalnız kaydırma ve toplamayla çıkar (`cell_addr`,
+  `cell_x`, `cell_y`): çarpma yok.
 
 ### 4. Baş ve kuyruk sprite'tır
 
-Gövde harita karolarıdır, ama baş ve kuyruk 0. ve 1. sprite'lardır. Yılanı akıcı yapan budur. Bir adım (yılanın bir
-hücre ilerlemesi) yalnız iki harita karosunu değiştirir:
+Gövde harita karolarıdır, ama baş ve kuyruk sprite'tır. Bir sprite en fazla 8 x 16 pikseldir, bu yüzden her biri
+bir çifttir: 0. ve 1. sprite'lar başın sol ve sağ yarısı, 2. ve 3. sprite'lar kuyruğunkiler. Yılanı akıcı yapan
+budur. Bir adım (yılanın bir hücre ilerlemesi) haritanın yalnız iki hücresini değiştirir:
 
-* başın terk ettiği hücre bir gövde karosu olur, düz ya da dönüş (`body_entry`). Baş sprite'ı hâlâ onu örter;
-* kuyruğun terk ettiği hücre çim olur. Kuyruk sprite'ı hâlâ onu örter.
+* başın terk ettiği hücre gövde olur, düz ya da dönüş (`body_kind`). Baş sprite'ları hâlâ onu örter;
+* kuyruğun terk ettiği hücre çim olur. Kuyruk sprite'ları hâlâ onu örter.
 
-Ardından adımın kareleri boyunca iki sprite 8'er piksel kayar: baş bir sonraki hücreye, kuyruk ondan sonraki
+Ardından adımın kareleri boyunca sprite çiftleri 16'şar piksel kayar: baş bir sonraki hücreye, kuyruk ondan sonraki
 hücreye. Başın kaydığı hücre başı giderek daha çok gösterir, kuyruğun terk ettiği hücre giderek daha çok çim
-gösterir; aradaki her hücre olduğu gibi kalır. Yılan büyürken kuyruk sprite'ı hareket etmez. Sprite'lar altlarındaki
-şeyi 11. renk olan çimle örter; böylece kuyruk sprite'ının altındaki gövde karosu saydam köşelerinden görünmez.
+gösterir; aradaki her hücre olduğu gibi kalır. Yılan büyürken kuyruk sprite'ları hareket etmez. Sprite'lar altlarındaki
+şeyi 11. renk olan çimle örter; böylece kuyruk sprite'larının altındaki gövde hücresi saydam kenarlarından görünmez.
 
 ### 5. Bir adım
 
 `step`, sırada bekleyen bir dönüş varsa onu alır. Önce kuyruğun hücresini boşaltır, böylece baş kuyruğun terk
-ettiği hücreye girebilir; sonra yeni hücreye `taken` içinde bakar. Orada 1 varsa çarpışmadır. Yoksa iki harita
-karosunu yazar, yön değiştiyse sprite'ları `dress` ile çevirir (karo ve çevirme bitleri); elmada `grow`'a 2 ekler,
+ettiği hücreye girebilir; sonra yeni hücreye `taken` içinde bakar. Orada 1 varsa çarpışmadır. Yoksa iki hücreyi
+yazar, yön değiştiyse sprite'ları `dress` ile çevirir (karolar ve çevirme bitleri); elmada `grow`'a 2 ekler,
 puanı sayar ve bir sonraki elmayı rastgele boş bir hücreye koyar.
 
 ### 6. Bir kare
@@ -111,13 +124,14 @@ puanı sayar ve bir sonraki elmayı rastgele boş bir hücreye koyar.
 `pressed` bu karede yeni basılanlar), sesi ilerletir ve her 10 karede elmanın parlaklık rengini değiştirir; palete tek
 bir yazma.
 
-`STEP_FRAMES[speed]` karelik bir adım, 8 pikseli kendi karelerine dağıtır. Bir kare `part`'a 8 ekler ve kare
+`STEP_FRAMES[speed]` karelik bir adım, 16 pikseli kendi karelerine dağıtır. Bir kare `part`'a 16 ekler ve kare
 sayısını ondan çıkarabildiği kadar çıkarır; kaç kez çıkardığı o karenin piksel sayısıdır. Son kareden sonra `part`
-yeniden 0'dır ve sprite tam olarak hücrenin üstündedir. Bu, bölme komutu olmadan bir bölmedir ve piksel sayıları
-olabildiğince düzgün sıralanır (8 kare: birer piksel; 3 kare: 2, 3, 3).
+yeniden 0'dır ve sprite'lar tam olarak hücrenin üstündedir. Bu, bölme komutu olmadan bir bölmedir ve piksel sayıları
+olabildiğince düzgün sıralanır (8 kare: ikişer piksel; 3 kare: 5, 5, 6).
 
 Bir sprite tek eksende hareket eder, bu yüzden bir kare yalnız o kelimeyi, X'i ya da Y'yi yazar: sprite başına iki
-yazma (VADDR, sonra kelime). Sola ya da yukarı giderken pikseller çıkarılır: `(n ^ neg) - neg`; burada `neg` sol ve
+yazma (VADDR, sonra kelime), çift başına dört. Sağ sprite'ın X'i soldakinin 8 fazlasıdır; aşağı giderken ikisi aynı
+Y'yi alır. Sola ya da yukarı giderken pikseller çıkarılır: `(n ^ neg) - neg`; burada `neg` sol ve
 yukarı için -1, diğerleri için 0'dır. Bunu `dx * n` diye yazmak her karede kütüphanenin yavaş çarpmasını çağırırdı:
 RV32I'nin çarpma komutu yoktur. Örneğin ilk sürümünde karedeki bu dört çarpma her kareyi yaklaşık 130 çevrim
 uzatıyor, yılan 40 yerine saniyede 32 karede çalışıyordu.
@@ -135,14 +149,14 @@ hiç bekletmez. Dönüş, elma, yeni hız, başlangıç, duraklatma ve oyun sonu
 
 ### 9. Başlık ve oyun sonu
 
-Başlık adı, gövde karolarından küçük bir yılanı ve bir elmayı çizer ve A'yı bekler. A'ya basıldığında çevrim sayacı
+Başlık adı, gövde hücrelerinden küçük bir yılanı ve bir elmayı çizer ve A'yı bekler. A'ya basıldığında çevrim sayacı
 rastgele tohuma karıştırılır; böylece her oyun elmalarını farklı yerlere koyar. GAME OVER'da yılan 4 kez gri yanıp
 söner (1. ve 4. paletlere yazılan üç palet kelimesi), skor daha iyiyse HIGH onu alır ve A yeni bir oyun başlatır.
 
 ## Testler
 
 `npm run test:rv32i-games` oyunu derlenmiş çekirdekte oynar (`colorSnake` işi). Başlığı, yeni bir oyunu, temposunu
-(her 8 karede bir hücre, 840 çevrim) ve kaymayı (başın iki hücre arasındaki her pikselde görünmesini) denetler.
+(her 8 karede bir hücre, 840 çevrim) ve kaymayı (başın iki hücre arasında karede 2 piksel ilerlemesini) denetler.
 Ardından bir sürücü, bir oyuncunun yapacağı gibi bir adım önceden yönlendirerek yılanı 5 elmaya götürür: skor,
 uzunluk ve hız 2 (hücre başına 7 kare). Duraklatmayı, GAME OVER ve HIGH ile çarpışmayı, yeni bir oyunu, resmi ve
 motorun çekirdeğin çip durumunu koruduğunu da denetler. `colorSnakeImage` işi, hazır devrenin ROM'unun örneğin şu

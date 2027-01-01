@@ -1,6 +1,101 @@
 // Color Snake (samples.ts): a snake game in colour for the RV32I Game Console with the tile and sprite chip (the
 // "Color Snake" preset, src/presets/rv32i/colorSnake.ts). Kept as text; tests/rv32i-games compiles and plays it on
 // the circuit (colorSnake.ts there), tests/gui-perf measures it in the desktop app.
+//
+// A cell of the game is 16 x 16 pixels: 4 tiles of the chip. Its pictures are drawn here as pixel art (one hex digit
+// a pixel, see PICTURES) and go into the C text below as the chip's tile words, so the program only copies them.
+
+/** A picture of 16 x 16 pixels: 16 rows of 16 hex digits (the colour numbers of the snake's palette) */
+type Picture = string[];
+
+const at = (f: (x: number, y: number) => string): Picture =>
+  Array.from({ length: 16 }, (_, y) => Array.from({ length: 16 }, (_, x) => f(x, y)).join(''));
+
+/** The body going across, row by row: 3 the dark outline, 2 the light edge, 1 its face, 0 the grass */
+const band = (y: number): string => (y < 2 || y > 13 ? '0' : y === 2 || y === 13 ? '3' : y < 5 ? '2' : '1');
+const spots = (spotsAt: number[][], f: (x: number, y: number) => string) => (x: number, y: number) =>
+  spotsAt.some(([sx, sy]) => sx === x && sy === y) ? '3' : f(x, y);
+const over = (pixels: Record<string, number[][]>, f: (x: number, y: number) => string) => (x: number, y: number) => {
+  for (const [c, list] of Object.entries(pixels)) if (list.some(([px, py]) => px === x && py === y)) return c;
+  return f(x, y);
+};
+const centre = (v: number) => v + 0.5;
+
+/** The pictures, across or opening right and down; the program makes the others by flipping them */
+const PICTURES: Record<string, Picture> = {
+  // red 4 with a shine 5 (it flickers: its colour changes), the stem 6 and a leaf 7
+  APPLE: at(
+    over({ '6': [[8, 1], [8, 2], [8, 3]], '7': [[9, 2], [10, 1], [11, 1], [10, 2]], '5': [[5, 6], [5, 7], [6, 6]] }, (x, y) =>
+      Math.hypot(centre(x) - 8, centre(y) - 9) <= 5.5 ? '4' : '0',
+    ),
+  ),
+  BODY_H: at(spots([[3, 6], [11, 6], [7, 9], [15, 9]], (_x, y) => band(y))),
+  // a quarter ring round the bottom-right corner: the body's rows bent round it
+  TURN: at(
+    spots([[9, 9]], (x, y) => {
+      const row = Math.floor(16 - Math.hypot(16 - centre(x), 16 - centre(y)));
+      return row < 0 ? '0' : band(row);
+    }),
+  ),
+  // sprites, with the grass b round them so they cover what is under them. The head going right: the body, then a
+  // round nose with two eyes (8 white, 9 the pupil) and a forked tongue
+  HEAD_H: at(
+    over(
+      {
+        '8': [[10, 4], [11, 4], [10, 5], [10, 11], [11, 11], [10, 10]],
+        '9': [[11, 5], [11, 10]],
+        '4': [[14, 7], [14, 8], [15, 6], [15, 9]],
+      },
+      (x, y) => {
+        if (x < 8) return band(y) === '0' ? 'b' : band(y);
+        const r = Math.hypot(centre(x) - 8, centre(y) - 8);
+        return r > 6 ? 'b' : r > 5 ? '3' : y === 3 || y === 4 ? '2' : '1';
+      },
+    ),
+  ),
+  // the tail going right: the body on the right half, narrowing to a tip on the left
+  TAIL_H: at((x, y) => {
+    if (x >= 8) return band(y) === '0' ? 'b' : band(y);
+    const half = 0.5 + 0.625 * (x + 1);
+    const d = Math.abs(centre(y) - 8);
+    return d > half ? 'b' : d > half - 1 ? '3' : y === 3 || y === 4 ? '2' : '1';
+  }),
+};
+
+/** A picture turned a quarter about its top-left to bottom-right diagonal: the way down from the way across */
+const transposed = (p: Picture): Picture => at((x, y) => p[x][y]);
+
+/**
+ * The chip's tile words of a picture: its 4 tiles top-left, bottom-left, top-right, bottom-right (so an 8 x 16 sprite
+ * takes the left or the right half), each 8 rows of 2 words
+ */
+function tileWords(p: Picture): number[] {
+  const words: number[] = [];
+  for (const [qx, qy] of [[0, 0], [0, 1], [1, 0], [1, 1]])
+    for (let y = 0; y < 8; y++)
+      for (let w = 0; w < 2; w++) words.push(parseInt(p[8 * qy + y].slice(8 * qx + 4 * w, 8 * qx + 4 * w + 4), 16));
+  return words;
+}
+
+/** A C array of the picture's tile words, with the picture as a comment (show: the art drawn above it) */
+function cArray(name: string, p: Picture, show: boolean): string {
+  const w = tileWords(p).map((v) => '0x' + v.toString(16).padStart(4, '0'));
+  const rows = Array.from({ length: 8 }, (_, i) => '    ' + w.slice(8 * i, 8 * i + 8).join(', ') + ',');
+  const art = show ? `/* ${name}\n${p.map((r) => '     ' + r.replace(/0/g, '.')).join('\n')} */\n` : '';
+  return `${art}static const unsigned short ${name}[64] = {\n${rows.join('\n')}\n};`;
+}
+
+const TILE_ARRAYS = [
+  cArray('APPLE', PICTURES.APPLE, true),
+  cArray('BODY_H', PICTURES.BODY_H, true),
+  cArray('BODY_V', transposed(PICTURES.BODY_H), false),
+  cArray('TURN', PICTURES.TURN, true),
+  cArray('HEAD_H', PICTURES.HEAD_H, true),
+  cArray('HEAD_V', transposed(PICTURES.HEAD_H), false),
+  cArray('TAIL_H', PICTURES.TAIL_H, true),
+  cArray('TAIL_V', transposed(PICTURES.TAIL_H), false),
+].join('\n');
+
 export const COLOR_SNAKE_C = String.raw`// Color Snake: a snake game on the tile and sprite chip of the RV32I Game Console.
 //
 //   A            start, and play again after GAME OVER
@@ -12,17 +107,18 @@ export const COLOR_SNAKE_C = String.raw`// Color Snake: a snake game on the tile
 //   many points as the speed; every 5 apples the speed goes up (1-6). HIGH keeps the best score until RESET.
 //
 // How it draws
-//   The chip composes the picture by itself from a tile map (32 x 32 tiles of 8 x 8 pixels) and sprites. The grass,
-//   the walls, the text, the apple and the snake's body are tiles of the map; the head and the tail are 2 sprites.
-//   The sprites glide a pixel or two each frame from one cell to the next, so the snake moves smoothly although its
-//   body moves a whole cell at a time: a step writes the cell the head leaves as a body tile (under the head sprite)
-//   and the cell the tail leaves as grass (under the tail sprite). The program writes the chip through two ports:
+//   The chip composes the picture by itself from a tile map (32 x 32 tiles of 8 x 8 pixels) and sprites. A cell of
+//   the field is 16 x 16 pixels, 2 x 2 tiles of the map. The grass, the walls, the text, the apple and the snake's
+//   body are tiles of the map; the head and the tail are sprites, two 8 x 16 sprites each (a left and a right half).
+//   The sprites glide two pixels or more each frame from one cell to the next, so the snake moves smoothly although
+//   its body moves a whole cell at a time: a step writes the cell the head leaves as body (under the head sprites)
+//   and the cell the tail leaves as grass (under the tail sprites). The program writes the chip through two ports:
 //   VADDR (an address in the chip's video memory) and VDATA (a word there; VADDR then steps on).
 //
 // Timing
 //   The game runs in frames of FRAME_CYCLES clock cycles: 105 cycles at the preset's 4.2 kHz clock is 40 frames a
 //   second. A step (one cell) takes STEP_FRAMES[speed] frames: 8 frames, 5 cells a second, at speed 1. A frame
-//   between steps only moves the two sprites; the step frame also writes 2 map tiles and the sprites' tiles.
+//   between steps only moves the sprites; the step frame also writes 2 cells and the sprites' tiles.
 #include "tilesprite.h"
 
 #define FRAME_CYCLES 105 /* 4.2 kHz / 40: 40 frames a second (the tests too: they check the pacing) */
@@ -38,36 +134,52 @@ static const unsigned char STEP_FRAMES[7] = {0, 8, 7, 6, 5, 4, 3};
 
 /* ---- the screen: 32 x 30 tiles of 8 x 8 pixels ------------------------------------------------------------ */
 
-/* The field: walls round columns 1-30, rows 4-26; a cell is a map tile, numbered row * 32 + column */
-#define FIELD_COL 1
-#define FIELD_ROW 4
-#define FIELD_W 30
-#define FIELD_H 23
-#define START_ROW 15 /* a new snake: 3 cells from column 6, going right */
-#define START_COL 6
+/* The field: 15 x 11 cells of 2 x 2 tiles, from tile column 1, row 4, inside walls one tile thick (columns 0 and
+   31, rows 3 and 26). A cell is numbered row * 16 + column, its rows 1-11 and its columns 0-14: the numbers round
+   the field (row 0, rows 12-15, column 15) are walls, so a step out of the field always meets one. */
+#define FIELD_W 15
+#define FIELD_H 11
+#define CELL(col, row) (16 * (row) + (col))
+#define START_CELL CELL(2, 6) /* a new snake: 3 cells from here, going right */
 
-/* Tiles. A text character is the tile of its ASCII code ('A' is tile 65), so a string goes to the map as it is. */
+/* The map address of a cell's top-left tile: column 1 + 2 * col, row 4 + 2 * (row - 1) */
+static unsigned int cell_addr(unsigned int cell) { return 0x441u + ((cell & 0xf0u) << 2) + ((cell & 15u) << 1); }
+/* The screen position of a cell's top-left pixel (the sprites) */
+static int cell_x(unsigned int cell) { return 8 + (int)((cell & 15u) << 4); }
+static int cell_y(unsigned int cell) { return 16 + (int)(cell & 0xf0u); }
+
+/* Tiles. A text character is the tile of its ASCII code ('A' is tile 65), so a string goes to the map as it is.
+   A cell picture takes 4 tiles from its number on: top-left, bottom-left, top-right, bottom-right. */
 enum {
   T_GRASS = 0,  /* see-through: the backdrop is the grass */
   T_PANEL = 1,  /* the dark band above and below the field */
   T_WALL = 2,
-  T_APPLE = 3,
-  T_BODY_H = 4, /* the body: straight across, straight down, and a turn (flipped for the other three) */
-  T_BODY_V = 5,
-  T_TURN = 6,
-  T_HEAD_H = 7, /* sprites: the head and the tail going right (flipped: left), going down (flipped: up) */
-  T_HEAD_V = 8,
-  T_TAIL_H = 9,
-  T_TAIL_V = 10,
-  T_SPACE = ' '
+  T_SPACE = ' ',
+  T_APPLE = 128,
+  T_BODY_H = 132, /* the body: straight across, straight down, and a turn (flipped for the other three) */
+  T_BODY_V = 136,
+  T_TURN = 140,
+  T_HEAD_H = 144, /* sprites: the head and the tail going right (flipped: left), going down (flipped: up) */
+  T_HEAD_V = 148,
+  T_TAIL_H = 152,
+  T_TAIL_V = 156
 };
-#define S_HEAD 0 /* sprite numbers */
-#define S_TAIL 1
+#define S_HEAD 0 /* sprite numbers: the head's left and right halves, then the tail's */
+#define S_TAIL 2
 
 /* Directions: right, down, left, up; the opposite of d is d ^ 2 */
 enum { RIGHT, DOWN, LEFT, UP };
-static const signed char DELTA[4] = {1, 32, -1, -32};
+static const signed char DELTA[4] = {1, 16, -1, -16};
 #define SNAKE_PAL 0x100u /* palette 1 in a map entry (TS_ENTRY(t, 1)) */
+
+/* The 4 map entries of a cell (top-left, top-right, bottom-left, bottom-right) for each kind of cell: a picture in
+   palette 1, flipped horizontally (fh) and vertically (fv). A flip swaps the cell's tiles and flips each one. */
+#define Q(t, qx, qy, fh, fv) (SNAKE_PAL | ((t) + (((qx) ^ (fh)) << 1) + ((qy) ^ (fv))) | ((fh) ? TS_MAP_FLIP_H : 0) | ((fv) ? TS_MAP_FLIP_V : 0))
+#define CELL_OF(t, fh, fv) {Q(t, 0, 0, fh, fv), Q(t, 1, 0, fh, fv), Q(t, 0, 1, fh, fv), Q(t, 1, 1, fh, fv)}
+enum { K_GRASS, K_APPLE, K_BODY_H, K_BODY_V, K_TURN }; /* the turn: + 1 flipped horizontally, + 2 vertically */
+static const unsigned short CELLS[8][4] = {
+    {T_GRASS, T_GRASS, T_GRASS, T_GRASS}, CELL_OF(T_APPLE, 0, 0),  CELL_OF(T_BODY_H, 0, 0), CELL_OF(T_BODY_V, 0, 0),
+    CELL_OF(T_TURN, 0, 0),                CELL_OF(T_TURN, 1, 0),   CELL_OF(T_TURN, 0, 1),   CELL_OF(T_TURN, 1, 1)};
 
 /* Palettes, 12-bit 0x0RGB; colour 0 of a palette is see-through (palette 0 colour 0 is the backdrop: the grass).
    Background palette 0: the screen; 1: the snake and the apple; 3: headings. Sprite palette 4 (sprite palette 0) is
@@ -79,23 +191,17 @@ static const unsigned short HEADINGS[16] = {0, 0x112, 0xFD3};
 /* the snake's three colours as GAME OVER flashes them */
 static const unsigned short GREY_SNAKE[3] = {0x999, 0xCCC, 0x444};
 
-/* Tile pictures: one hex digit a pixel, two words a row. Body: 1 its face, 2 the light edge, 3 the dark outline. */
+/* Tile pictures of 8 x 8 pixels: one hex digit a pixel, two words a row */
 static const unsigned short PANEL[16] = {0x1111, 0x1111, 0x1111, 0x1111, 0x1111, 0x1111, 0x1111, 0x1111,
                                          0x1111, 0x1111, 0x1111, 0x1111, 0x1111, 0x1111, 0x1111, 0x1111};
 static const unsigned short WALL[16] = {0x4445, 0x4444, 0x3335, 0x3333, 0x3335, 0x3333, 0x5555, 0x5555,
                                         0x4444, 0x4445, 0x3333, 0x3335, 0x3333, 0x3335, 0x5555, 0x5555};
-static const unsigned short APPLE[16] = {0x0000, 0x6770, 0x0006, 0x7700, 0x0446, 0x4400, 0x4554, 0x4440,
-                                         0x4544, 0x4440, 0x4444, 0x4440, 0x0444, 0x4400, 0x0040, 0x4000};
-static const unsigned short BODY_H[16] = {0x0000, 0x0000, 0x3333, 0x3333, 0x2222, 0x2222, 0x1111, 0x1111,
-                                          0x1131, 0x1113, 0x1111, 0x1111, 0x3333, 0x3333, 0x0000, 0x0000};
-/* a turn that opens to the right and down */
-static const unsigned short TURN[16] = {0x0000, 0x0000, 0x0033, 0x3333, 0x0322, 0x2222, 0x0321, 0x1111,
-                                        0x0321, 0x1111, 0x0321, 0x1111, 0x0321, 0x1113, 0x0321, 0x1130};
-/* sprites, with the grass (b) round them: the head and the tail going right */
-static const unsigned short HEAD_H[16] = {0xbbb3, 0x33bb, 0x3332, 0x223b, 0x2222, 0x8923, 0x1111, 0x1113,
-                                          0x1111, 0x1113, 0x1111, 0x8913, 0x3331, 0x113b, 0xbbb3, 0x33bb};
-static const unsigned short TAIL_H[16] = {0xbbbb, 0xbbbb, 0xbbbb, 0x3333, 0xbb33, 0x2222, 0xb311, 0x1111,
-                                          0xb311, 0x1111, 0xbb33, 0x1111, 0xbbbb, 0x3333, 0xbbbb, 0xbbbb};
+
+/* Cell pictures of 16 x 16 pixels, in the palette of the snake: 1 the body's face, 2 its light edge, 3 its dark
+   outline, 4 red, 5 the apple's shine, 6 brown, 7 the leaf, 8 white, 9 black, b the grass (sprites only). Each is
+   its 4 tiles' words (top-left, bottom-left, top-right, bottom-right), drawn as a picture above it ('.' see-through).
+   The straight-down pictures are the across ones turned a quarter about the top-left to bottom-right diagonal. */
+${TILE_ARRAYS}
 
 /* The font: 5 x 7 pixels in an 8 x 8 tile, a byte a row (bit 7 the left pixel) */
 static const char FONT_CHARS[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -168,19 +274,16 @@ static void fill8(unsigned int addr, unsigned int value, unsigned int n8) {
   }
 }
 
-/* A picture turned a quarter about its top-left to bottom-right diagonal (pixel x, y from pixel y, x): the
-   straight-down tiles from the straight-across ones */
-static void tile_transposed(unsigned int t, const unsigned short rows[16]) {
-  TS_VADDR = TS_PATTERN_ADDR(t);
-  for (int y = 0; y < 8; y++) {
-    unsigned int w[2] = {0, 0};
-    for (int x = 0; x < 8; x++) {
-      unsigned int px = (rows[2 * x + (y >> 2)] >> (12 - 4 * (y & 3))) & 15u;
-      w[x >> 2] |= px << (12 - 4 * (x & 3));
-    }
-    TS_VDATA = w[0];
-    TS_VDATA = w[1];
-  }
+/* A cell of the field as one kind of cell: its 2 x 2 map entries, 2 rows of 2 */
+static void put_cell(unsigned int cell, unsigned int kind) {
+  const unsigned short *e = CELLS[kind];
+  unsigned int a = cell_addr(cell);
+  TS_VADDR = a;
+  TS_VDATA = e[0];
+  TS_VDATA = e[1];
+  TS_VADDR = a + 32u;
+  TS_VDATA = e[2];
+  TS_VDATA = e[3];
 }
 
 /* The video memory: palettes, tiles, an empty map and no sprites (it keeps its words through RESET) */
@@ -194,15 +297,15 @@ static void setup_chip(void) {
   ts_fill(TS_PATTERN_ADDR(T_GRASS), 0, 16);
   ts_tile(T_PANEL, PANEL);
   ts_tile(T_WALL, WALL);
-  ts_tile(T_APPLE, APPLE);
-  ts_tile(T_BODY_H, BODY_H);
-  tile_transposed(T_BODY_V, BODY_H);
-  ts_tile(T_TURN, TURN);
-  ts_tile(T_HEAD_H, HEAD_H);
-  tile_transposed(T_HEAD_V, HEAD_H);
-  ts_tile(T_TAIL_H, TAIL_H);
-  tile_transposed(T_TAIL_V, TAIL_H);
   ts_tile(T_SPACE, PANEL);
+  ts_write(TS_PATTERN_ADDR(T_APPLE), APPLE, 64);
+  ts_write(TS_PATTERN_ADDR(T_BODY_H), BODY_H, 64);
+  ts_write(TS_PATTERN_ADDR(T_BODY_V), BODY_V, 64);
+  ts_write(TS_PATTERN_ADDR(T_TURN), TURN, 64);
+  ts_write(TS_PATTERN_ADDR(T_HEAD_H), HEAD_H, 64);
+  ts_write(TS_PATTERN_ADDR(T_HEAD_V), HEAD_V, 64);
+  ts_write(TS_PATTERN_ADDR(T_TAIL_H), TAIL_H, 64);
+  ts_write(TS_PATTERN_ADDR(T_TAIL_V), TAIL_V, 64);
   for (unsigned int i = 0; i < sizeof FONT_CHARS - 1; i++) {
     TS_VADDR = TS_PATTERN_ADDR((unsigned char)FONT_CHARS[i]);
     for (int r = 0; r < 7; r++) {
@@ -215,36 +318,38 @@ static void setup_chip(void) {
   fill8(TS_MAP_ADDR(0, 0), T_PANEL, 32u * 30u / 8u);
 }
 
+/* The walls left and right of the field: tile columns 0 and 31 */
+static void side_walls(void) {
+  TS_CTRL = TS_CTRL_BG | TS_CTRL_SPRITES | TS_CTRL_VBLANK_PIN | TS_CTRL_INC32; /* down the columns */
+  ts_fill(TS_MAP_ADDR(0, 4), T_WALL, 2 * FIELD_H);
+  ts_fill(TS_MAP_ADDR(31, 4), T_WALL, 2 * FIELD_H);
+  TS_CTRL = TS_CTRL_BG | TS_CTRL_SPRITES | TS_CTRL_VBLANK_PIN;
+}
+
 /* The parts of the screen that stay: the walls and the headings */
 static void draw_screen(void) {
-  fill8(TS_MAP_ADDR(0, FIELD_ROW - 1), T_WALL, 32u / 8u);
-  fill8(TS_MAP_ADDR(0, FIELD_ROW + FIELD_H), T_WALL, 32u / 8u);
-  TS_CTRL = TS_CTRL_BG | TS_CTRL_SPRITES | TS_CTRL_VBLANK_PIN | TS_CTRL_INC32; /* down the columns */
-  ts_fill(TS_MAP_ADDR(FIELD_COL - 1, FIELD_ROW), T_WALL, FIELD_H);
-  ts_fill(TS_MAP_ADDR(FIELD_COL + FIELD_W, FIELD_ROW), T_WALL, FIELD_H);
-  TS_CTRL = TS_CTRL_BG | TS_CTRL_SPRITES | TS_CTRL_VBLANK_PIN;
+  fill8(TS_MAP_ADDR(0, 3), T_WALL, 32u / 8u);
+  fill8(TS_MAP_ADDR(0, 26), T_WALL, 32u / 8u);
+  side_walls();
   text(1, 1, "SCORE", 3);
   text(12, 1, "HIGH", 3);
   text(23, 1, "SPEED", 3);
   text(1, 28, "ARROWS STEER  B PAUSE", 0);
 }
 
-/* The field's cells as grass (the map rows are written whole, then the walls again) */
+/* The field's cells as grass (its 22 tile rows are written whole, then the side walls again) */
 static void clear_field(void) {
-  fill8(TS_MAP_ADDR(0, FIELD_ROW), T_GRASS, 32u * FIELD_H / 8u);
-  TS_CTRL = TS_CTRL_BG | TS_CTRL_SPRITES | TS_CTRL_VBLANK_PIN | TS_CTRL_INC32;
-  ts_fill(TS_MAP_ADDR(FIELD_COL - 1, FIELD_ROW), T_WALL, FIELD_H);
-  ts_fill(TS_MAP_ADDR(FIELD_COL + FIELD_W, FIELD_ROW), T_WALL, FIELD_H);
-  TS_CTRL = TS_CTRL_BG | TS_CTRL_SPRITES | TS_CTRL_VBLANK_PIN;
+  fill8(TS_MAP_ADDR(0, 4), T_GRASS, 32u * 2u * FIELD_H / 8u);
+  side_walls();
 }
 
 /* ---- the game's state (in the RAM) ---------------------------------------------------------------------- */
 
-static unsigned char taken[32 * 32];  /* 1 under a wall, the snake or outside the field */
-static unsigned short body[32 * 32];  /* the snake's cells, a ring from the tail to the head */
-static unsigned int head, tail;       /* ring positions of the head's and the tail's cells */
+static unsigned char taken[256];  /* 1 under a wall or the snake, and for the numbers round the field */
+static unsigned char body[256];   /* the snake's cells, a ring from the tail to the head */
+static unsigned int head, tail;   /* ring positions of the head's and the tail's cells */
 static unsigned int head_dir, tail_dir;
-static int head_xy[2], tail_xy[2];         /* the two sprites' X and Y in pixels */
+static int head_xy[2], tail_xy[2];         /* the left sprites' X and Y in pixels (the right ones are 8 further) */
 static unsigned int queue[2], queued;      /* turns pressed, not yet taken (a step takes one) */
 static unsigned int grow, apple, apples, speed;
 static unsigned int score, high; /* BCD */
@@ -253,9 +358,6 @@ static unsigned int keys, pressed; /* the buttons held this frame, and those new
 static unsigned char joystick_keys[256]; /* the buttons the joystick's X and Y (INPUT bits 15:8) stand for */
 static unsigned int frame_at;      /* the cycle the next frame starts at */
 static unsigned int glint;         /* frames to the apple's next shine change */
-
-static unsigned int col_of(unsigned int cell) { return cell & 31u; }
-static unsigned int row_of(unsigned int cell) { return cell >> 5; }
 
 /* ---- sound: 30 notes a second, a note on 3 frames of every 4 ---------------------------------------------- */
 
@@ -285,10 +387,11 @@ static void sound_step(void) {
   }
 }
 
-/* One frame: wait for its time, read the buttons, move the sound on a note, let the apple shine. A frame that ran a
-   little late keeps the schedule; one that ran a whole frame late starts the schedule again from now. */
+/* One frame: wait for its time, read the buttons, move the sound on a note, let the apple shine. A frame that ran
+   late keeps the schedule: a long step frame (a turn, an apple) is made up by the short frames after it. Only a wait
+   of more than 4 frames (a new game being drawn) starts the schedule again from now. */
 static void next_frame(void) {
-  if ((int)(cycles() - frame_at) > FRAME_CYCLES) frame_at = cycles();
+  if ((int)(cycles() - frame_at) > 4 * FRAME_CYCLES) frame_at = cycles();
   wait_until(frame_at);
   frame_at += FRAME_CYCLES;
   unsigned int raw = LDS_INPUT; /* read_input() of lds.h, its joystick rules in a table */
@@ -317,39 +420,59 @@ static unsigned int random_bits(void) {
 
 /* ---- the snake ------------------------------------------------------------------------------------------------ */
 
-/* The map entry of the body cell the snake goes through from direction din to direction dout */
-static unsigned int body_entry(unsigned int din, unsigned int dout) {
-  if (din == dout) return SNAKE_PAL | (din & 1 ? T_BODY_V : T_BODY_H);
+/* The kind of the body cell the snake goes through from direction din to direction dout */
+static unsigned int body_kind(unsigned int din, unsigned int dout) {
+  if (din == dout) return din & 1 ? K_BODY_V : K_BODY_H;
   /* the turn opens to the cell it came from (din ^ 2) and to the one it goes to (dout): right and down unflipped */
-  unsigned int from = din ^ 2u, e = SNAKE_PAL | T_TURN;
-  if (from == LEFT || dout == LEFT) e |= TS_MAP_FLIP_H;
-  if (from == UP || dout == UP) e |= TS_MAP_FLIP_V;
-  return e;
+  unsigned int from = din ^ 2u, k = K_TURN;
+  if (from == LEFT || dout == LEFT) k += 1;
+  if (from == UP || dout == UP) k += 2;
+  return k;
 }
 
-/* A sprite's tile and ATTR going in direction d: the picture going right or down, flipped for left or up */
-static void dress(unsigned int sprite, unsigned int tile_h, unsigned int d) {
+/* A sprite pair at xy (the left half there, the right one 8 pixels on) showing the picture tile_h going in direction
+   d: the picture going right or down, flipped for left or up. Flipped horizontally, the left sprite shows the
+   picture's right half. One VADDR store, then TILE, ATTR of the left sprite, X, Y, TILE, ATTR of the right one. */
+static void dress(unsigned int pair, const int xy[2], unsigned int tile_h, unsigned int d) {
   static const unsigned char FLIP[4] = {0, 0, TS_ATTR_FLIP_H, TS_ATTR_FLIP_V};
-  TS_VADDR = TS_SPRITE_ADDR(sprite) + 2u;
-  TS_VDATA = tile_h + (d & 1u);
-  TS_VDATA = TS_ATTR_SHOW | FLIP[d];
+  unsigned int t = tile_h + ((d & 1u) << 2), attr = TS_ATTR_SHOW | TS_ATTR_TALL | FLIP[d];
+  unsigned int swap = d == LEFT ? 2u : 0u;
+  TS_VADDR = TS_SPRITE_ADDR(pair) + 2u;
+  TS_VDATA = t + swap;
+  TS_VDATA = attr;
+  TS_VDATA = (unsigned int)(xy[0] + 8);
+  TS_VDATA = (unsigned int)xy[1];
+  TS_VDATA = t + (swap ^ 2u);
+  TS_VDATA = attr;
+}
+
+/* A sprite pair moved to xy */
+static void place(unsigned int pair, const int xy[2]) {
+  ts_sprite_move(pair, xy[0], xy[1]);
+  ts_sprite_move(pair + 1, xy[0] + 8, xy[1]);
 }
 
 static void hide_sprites(void) {
-  ts_poke(TS_SPRITE_ADDR(S_HEAD) + 3u, 0);
-  ts_poke(TS_SPRITE_ADDR(S_TAIL) + 3u, 0);
+  TS_VADDR = TS_SPRITE_ADDR(0) + 3u;
+  TS_VDATA = 0;
+  TS_VADDR = TS_SPRITE_ADDR(1) + 3u;
+  TS_VDATA = 0;
+  TS_VADDR = TS_SPRITE_ADDR(2) + 3u;
+  TS_VDATA = 0;
+  TS_VADDR = TS_SPRITE_ADDR(3) + 3u;
+  TS_VDATA = 0;
 }
 
 /* The direction from cell a to its neighbour b */
 static unsigned int dir_to(unsigned int a, unsigned int b) {
   int d = (int)b - (int)a;
-  return d == 1 ? RIGHT : d == 32 ? DOWN : d == -1 ? LEFT : UP;
+  return d == 1 ? RIGHT : d == 16 ? DOWN : d == -1 ? LEFT : UP;
 }
 
 static void place_apple(void) {
-  do apple = random_bits() & 1023u;
+  do apple = random_bits() & 255u;
   while (taken[apple]);
-  ts_map(col_of(apple), row_of(apple), TS_ENTRY(T_APPLE, 1));
+  put_cell(apple, K_APPLE);
 }
 
 /* ---- numbers without division ---------------------------------------------------------------------------------- */
@@ -375,25 +498,25 @@ static void show_speed(void) { digits(29, 1, speed, 1); }
 static void new_game(void) {
   clear_field();
   memset(taken, 1, sizeof taken);
-  for (unsigned int y = 0; y < FIELD_H; y++) memset(&taken[32 * (FIELD_ROW + y) + FIELD_COL], 0, FIELD_W);
-  unsigned int c = 32u * START_ROW + START_COL;
+  for (unsigned int row = 1; row <= FIELD_H; row++) memset(&taken[CELL(0, row)], 0, FIELD_W);
+  unsigned int c = START_CELL;
   tail = 0;
   head = 2;
   for (unsigned int k = 0; k < 3; k++) {
-    body[k] = (unsigned short)(c + k);
+    body[k] = (unsigned char)(c + k);
     taken[c + k] = 1;
   }
-  /* every cell of the snake but the head's is a body tile: the tail sprite covers its own */
-  ts_map(START_COL, START_ROW, SNAKE_PAL | T_BODY_H);
-  ts_map(START_COL + 1, START_ROW, SNAKE_PAL | T_BODY_H);
+  /* every cell of the snake but the head's is body: the tail sprites cover their own */
+  put_cell(c, K_BODY_H);
+  put_cell(c + 1, K_BODY_H);
   head_dir = tail_dir = RIGHT;
-  head_xy[0] = 8 * (START_COL + 2);
-  tail_xy[0] = 8 * START_COL;
-  head_xy[1] = tail_xy[1] = 8 * START_ROW;
-  ts_sprite_move(S_HEAD, head_xy[0], head_xy[1]);
-  ts_sprite_move(S_TAIL, tail_xy[0], tail_xy[1]);
-  dress(S_HEAD, T_HEAD_H, RIGHT);
-  dress(S_TAIL, T_TAIL_H, RIGHT);
+  head_xy[0] = cell_x(c + 2);
+  tail_xy[0] = cell_x(c);
+  head_xy[1] = tail_xy[1] = cell_y(c);
+  dress(S_HEAD, head_xy, T_HEAD_H, RIGHT);
+  dress(S_TAIL, tail_xy, T_TAIL_H, RIGHT);
+  place(S_HEAD, head_xy);
+  place(S_TAIL, tail_xy);
   queued = 0;
   grow = 0;
   apples = 0;
@@ -425,25 +548,25 @@ static int step(void) {
     queued--;
     play(TURN_SOUND);
   }
-  unsigned int from = body[head], to = from + (unsigned int)(int)DELTA[d];
+  unsigned int from = body[head], to = (from + (unsigned int)(int)DELTA[d]) & 255u;
   unsigned int moving_tail = !grow;
   if (moving_tail) taken[body[tail]] = 0; /* the tail moves on first, so the head may take the cell it leaves */
   else grow--;
   if (taken[to]) return 0;
-  /* the head: the cell it leaves becomes body (under the head sprite), the sprite turns to its new way */
-  ts_map(col_of(from), row_of(from), body_entry(head_dir, d));
-  head = (head + 1) & 1023u;
-  body[head] = (unsigned short)to;
+  /* the head: the cell it leaves becomes body (under the head sprites), the sprites turn to the new way */
+  put_cell(from, body_kind(head_dir, d));
+  head = (head + 1) & 255u;
+  body[head] = (unsigned char)to;
   taken[to] = 1;
-  if (d != head_dir) dress(S_HEAD, T_HEAD_H, d);
+  if (d != head_dir) dress(S_HEAD, head_xy, T_HEAD_H, d);
   head_dir = d;
-  /* the tail: the cell it leaves becomes grass (under the tail sprite), the sprite turns to its next cell */
+  /* the tail: the cell it leaves becomes grass (under the tail sprites), the sprites turn to its next cell */
   if (moving_tail) {
     unsigned int t = body[tail];
-    ts_map(col_of(t), row_of(t), T_GRASS);
-    tail = (tail + 1) & 1023u;
+    put_cell(t, K_GRASS);
+    tail = (tail + 1) & 255u;
     unsigned int td = dir_to(t, body[tail]);
-    if (td != tail_dir) dress(S_TAIL, T_TAIL_H, td);
+    if (td != tail_dir) dress(S_TAIL, tail_xy, T_TAIL_H, td);
     tail_dir = td;
   }
   if (to == apple) {
@@ -473,35 +596,60 @@ static void pause_game(void) {
   text(25, 28, "     ", 0);
 }
 
+/* The pixels each frame of a step glides, by speed: 16 pixels spread over STEP_FRAMES[speed] frames as evenly as
+   they go (8 frames: 2 each; 3 frames: 5, 5, 6). main fills it once, so a frame only looks its number up. */
+static unsigned char glide[MAX_SPEED + 1][8];
+
+static void fill_glide(void) {
+  for (unsigned int s = 1; s <= MAX_SPEED; s++) {
+    unsigned int frames = STEP_FRAMES[s], part = 0;
+    for (unsigned int f = 0; f < frames; f++) {
+      unsigned int n = 0;
+      for (part += 16; part >= frames; part -= frames) n++; /* a division with no divide */
+      glide[s][f] = (unsigned char)n;
+    }
+  }
+}
+
 /* One game, from the start to the crash */
 static void play_game(void) {
   for (;;) {
     /* a step at the start of each cell: the tail moves too unless the snake grows */
     int tail_moves = !grow;
     if (!step()) return;
-    /* then the frames of the step: each sprite glides 8 pixels along one axis (X going across, Y going down),
-       spread over the frames without a division, and a frame writes only that axis (2 stores a sprite). Going left
-       or up the pixels are taken off: n ^ -1 - -1 is -n, with no multiply (RV32I has none: it would be a slow call). */
-    unsigned int frames = STEP_FRAMES[speed], part = 0;
+    /* then the frames of the step: each sprite pair glides 16 pixels along one axis (X going across, Y going down),
+       and a frame writes only that axis: 4 stores a pair, the right sprite's X 8 more. The positions stay in local
+       variables (the CPU's registers) during the step. Going left or up the pixels are taken off: n ^ -1 - -1 is -n,
+       with no multiply (RV32I has none: it would be a slow call). */
+    const unsigned char *px = glide[speed];
+    unsigned int frames = STEP_FRAMES[speed];
     unsigned int ha = head_dir & 1u, ta = tail_dir & 1u;
+    unsigned int h0 = TS_SPRITE_ADDR(S_HEAD) + ha, h1 = h0 + 4u, t0 = TS_SPRITE_ADDR(S_TAIL) + ta, t1 = t0 + 4u;
     int hneg = head_dir >= LEFT ? -1 : 0, tneg = tail_dir >= LEFT ? -1 : 0;
+    int hright = ha ? 0 : 8, tright = ta ? 0 : 8; /* the right sprite: 8 further across, at the same Y */
+    int hv = head_xy[ha], tv = tail_xy[ta];
     for (unsigned int f = 0; f < frames; f++) {
       next_frame();
       if (pressed) {
         if (pressed & BTN_B) pause_game();
         if (pressed & (BTN_LEFT | BTN_RIGHT | BTN_UP | BTN_DOWN)) queue_turn();
       }
-      int n = 0;
-      for (part += 8; part >= frames; part -= frames) n++;
-      head_xy[ha] += (n ^ hneg) - hneg;
-      TS_VADDR = TS_SPRITE_ADDR(S_HEAD) + ha;
-      TS_VDATA = (unsigned int)head_xy[ha];
+      int n = px[f];
+      hv += (n ^ hneg) - hneg;
+      TS_VADDR = h0;
+      TS_VDATA = (unsigned int)hv;
+      TS_VADDR = h1;
+      TS_VDATA = (unsigned int)(hv + hright);
       if (tail_moves) {
-        tail_xy[ta] += (n ^ tneg) - tneg;
-        TS_VADDR = TS_SPRITE_ADDR(S_TAIL) + ta;
-        TS_VDATA = (unsigned int)tail_xy[ta];
+        tv += (n ^ tneg) - tneg;
+        TS_VADDR = t0;
+        TS_VDATA = (unsigned int)tv;
+        TS_VADDR = t1;
+        TS_VDATA = (unsigned int)(tv + tright);
       }
     }
+    head_xy[ha] = hv;
+    tail_xy[ta] = tv;
   }
 }
 
@@ -525,19 +673,23 @@ static void game_over(void) {
   hide_sprites();
 }
 
-/* The title in the field: the name, an apple and a snake drawn with the body tiles; A begins */
+/* The title in the field: the name, an apple and a snake drawn with the body cells; A begins */
 static void title(void) {
+  static const int TAIL_AT[2] = {8 + 16 * 5, 16 + 16 * 5}, HEAD_AT[2] = {8 + 16 * 9, 16 + 16 * 7};
   clear_field();
-  text(10, 9, "COLOR SNAKE", 3);
-  text(12, 17, "PRESS A", 0);
-  /* the tail at column 10, the body to column 14, a turn down, the head at row 14 going down to the apple */
-  TS_VADDR = TS_MAP_ADDR(11, 12);
-  for (int i = 0; i < 3; i++) TS_VDATA = SNAKE_PAL | T_BODY_H;
-  TS_VDATA = body_entry(RIGHT, DOWN);
-  ts_map(14, 13, SNAKE_PAL | T_BODY_V);
-  ts_map(14, 15, TS_ENTRY(T_APPLE, 1));
-  ts_sprite(S_TAIL, 8 * 10, 8 * 12, T_TAIL_H, TS_ATTR_SHOW);
-  ts_sprite(S_HEAD, 8 * 14, 8 * 14, T_HEAD_V, TS_ATTR_SHOW);
+  text(10, 8, "COLOR SNAKE", 3);
+  text(12, 22, "PRESS A", 0);
+  /* the tail at column 5 of row 5, the body to column 9, a turn down, the head at row 7 going down to the apple */
+  put_cell(CELL(6, 5), K_BODY_H);
+  put_cell(CELL(7, 5), K_BODY_H);
+  put_cell(CELL(8, 5), K_BODY_H);
+  put_cell(CELL(9, 5), body_kind(RIGHT, DOWN));
+  put_cell(CELL(9, 6), K_BODY_V);
+  put_cell(CELL(9, 8), K_APPLE);
+  dress(S_TAIL, TAIL_AT, T_TAIL_H, RIGHT);
+  place(S_TAIL, TAIL_AT);
+  dress(S_HEAD, HEAD_AT, T_HEAD_H, DOWN);
+  place(S_HEAD, HEAD_AT);
   do next_frame();
   while (!(pressed & BTN_A));
   seed ^= cycles(); /* when A was pressed makes each game's apples different */
@@ -554,6 +706,7 @@ int main(void) {
     if (jy >= 11) k |= BTN_DOWN;
     joystick_keys[v] = (unsigned char)k;
   }
+  fill_glide();
   stop_tone();
   setup_chip();
   draw_screen();

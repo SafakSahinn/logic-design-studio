@@ -703,7 +703,7 @@
     },
     "rv32i_color_snake": {
       "name": "Renkli Yılan (RV32I + Karo ve Sprite)",
-      "description": "RV32I Oyun Konsolunda renkli bir yılan oyunu, \"Renkli Bloklar\" ile aynı devrede: karo ve sprite grafik işlemcisi genişleme yolunun 2. yuvasında, saat kendi 4,2 kHz hızında, çipin taraması her saatte 4 satır. Çim, duvarlar, elmalar, yazılar ve yılanın gövdesi çipin haritasındaki karolardır; baş ve kuyruk her karede bir iki piksel kayan 2 sprite'tır, böylece CPU karede yalnız birkaç kelime yazarken yılan saniyede 40 karede (kare başına 105 çevrim) akıcı hareket eder. ROM, \"Renkli Yılan\" örneğinin derlenmiş halini taşıyor, oyun hemen oynanır: A başlatır, oklar yönlendirir, B duraklatır.",
+      "description": "RV32I Oyun Konsolunda renkli bir yılan oyunu, \"Renkli Bloklar\" ile aynı devrede: karo ve sprite grafik işlemcisi genişleme yolunun 2. yuvasında, saat kendi 4,2 kHz hızında, çipin taraması her saatte 4 satır. Çim, duvarlar, elmalar, yazılar ve yılanın gövdesi çipin haritasındaki karolardır; bir hücre 16 x 16 pikseldir; baş ve kuyruk her karede birkaç piksel kayan sprite'lardır (her biri iki 8 x 16 yarım), böylece CPU karede yalnız birkaç kelime yazarken yılan saniyede 40 karede (kare başına 105 çevrim) akıcı hareket eder. ROM, \"Renkli Yılan\" örneğinin derlenmiş halini taşıyor, oyun hemen oynanır: A başlatır, oklar yönlendirir, B duraklatır.",
       "labels": {}
     },
     "own_isa_cpu": {
