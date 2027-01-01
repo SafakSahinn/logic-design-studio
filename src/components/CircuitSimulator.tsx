@@ -6648,6 +6648,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 </button>
                 <div className={`h-[1px] my-1 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`} />
                 <button
+                  data-kmap-open-menu
                   onClick={() => {
                     setShowKMapModal(true);
                     setActiveDesktopMenu(null);
@@ -7473,8 +7474,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <div className="p-6 overflow-y-auto flex-1">
-                <StandaloneKMapSolver />
+              <div className="px-5 py-4 overflow-y-auto flex-1">
+                <StandaloneKMapSolver isDark={isDark} />
               </div>
             </div>
           </div>
