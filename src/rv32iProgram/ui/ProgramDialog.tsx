@@ -932,7 +932,7 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
               </button>
               <select
                 {...hook('samples')}
-                className={`rounded-lg border px-1 py-1 text-xs font-semibold cursor-pointer disabled:opacity-40 ${c.btn}`}
+                className={`w-full min-w-0 rounded-lg border px-1 py-1 text-xs font-semibold cursor-pointer disabled:opacity-40 ${c.btn}`}
                 value={shownSample}
                 disabled={busy}
                 title={t('samples.title')}
