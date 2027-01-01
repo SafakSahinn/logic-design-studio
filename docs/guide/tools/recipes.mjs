@@ -59,8 +59,9 @@ async function aluInside(h, id, name, appFrame = false) {
   await h.mouse(alu.x, alu.y, { clickCount: 1 });
   await h.mouse(alu.x, alu.y, { clickCount: 2 });
   await h.sleep(1500);
-  // the chip opens on a sheet of its own: switch to that tab when the view stayed on the main circuit
-  await h.ev(`(()=>{const b=[...document.querySelectorAll('button,div[role=tab],span')].filter(e=>e.offsetParent!==null&&/ALU/.test(e.textContent||'')&&e.getBoundingClientRect().y<140&&e.getBoundingClientRect().y>100).pop();b?.click();return !!b})()`);
+  // the chip opens on a sheet of its own: switch to that tab when the view stayed on the main circuit (the sheet
+  // tabs sit below the ribbon, whose tool row may wrap onto a second line)
+  await h.ev(`(()=>{const b=[...document.querySelectorAll('button,div[role=tab],span')].filter(e=>e.offsetParent!==null&&/ALU/.test(e.textContent||'')&&e.getBoundingClientRect().y<175&&e.getBoundingClientRect().y>100).pop();b?.click();return !!b})()`);
   await h.sleep(1500);
   await h.key('Escape', 'Escape', 0, 27);
   if (!appFrame) {
