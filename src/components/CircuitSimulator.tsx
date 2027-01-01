@@ -7540,12 +7540,21 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <div className={`grid grid-cols-2 gap-2.5 p-3 rounded-2xl border font-mono text-[11px] ${
                   isDark ? 'bg-slate-950/80 border-slate-800 text-slate-300' : 'bg-slate-50 border-slate-200 text-slate-700'
                 }`}>
-                  <div>{tc('about.featSim')}</div>
-                  <div>{tc('about.featCpu')}</div>
-                  <div>{tc('about.featParts')}</div>
-                  <div>{tc('about.featHdl')}</div>
-                  <div>{tc('about.featFpga')}</div>
-                  <div>{tc('about.featLessons')}</div>
+                  {(
+                    [
+                      ['simulation', 'about.featSim'],
+                      ['soc', 'about.featCpu'],
+                      ['ttl', 'about.featParts'],
+                      ['hdl', 'about.featHdl'],
+                      ['fpga', 'about.featFpga'],
+                      ['lessons', 'about.featLessons'],
+                    ] as const
+                  ).map(([icon, key]) => (
+                    <div key={key} className="flex items-center gap-2">
+                      <ToolboxIcon id={icon} className="w-4 h-4 shrink-0" />
+                      <span>{tc(key)}</span>
+                    </div>
+                  ))}
                 </div>
               </div>
               <div className={`p-4 border-t flex justify-end ${isDark ? 'bg-slate-950/60 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>

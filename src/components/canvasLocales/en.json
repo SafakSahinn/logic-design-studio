@@ -612,12 +612,12 @@
   "about": {
     "version": "Version {{version}}",
     "body": "Logic Design Studio is a digital logic CAD and simulator: from a single gate to processors, graphics chips and operating systems built from the editor's own parts, and on to a real FPGA board.",
-    "featSim": "⚡ Simulation: 3 timing modes",
-    "featCpu": "🧠 Processors: RV32I in C / C++",
-    "featParts": "🧩 Library: 193 parts, 85 TTL chips",
-    "featHdl": "🔁 HDL: Verilog / VHDL to gates",
-    "featFpga": "🔌 FPGA: 34 boards",
-    "featLessons": "🎓 Lesson mode: 21 lessons"
+    "featSim": "Simulation: 3 timing modes",
+    "featCpu": "Processors: RV32I in C / C++",
+    "featParts": "Library: 193 parts, 85 TTL chips",
+    "featHdl": "HDL: Verilog / VHDL to gates",
+    "featFpga": "FPGA: 34 boards",
+    "featLessons": "Lesson mode: 21 lessons"
   },
   "statsModal": {
     "title": "Circuit Statistics & CMOS Transistor Analysis",

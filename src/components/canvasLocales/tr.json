@@ -612,12 +612,12 @@
   "about": {
     "version": "Sürüm {{version}}",
     "body": "Logic Design Studio bir sayısal mantık tasarım ve simülasyon programıdır: tek bir kapıdan, düzenleyicinin kendi parçalarıyla kurulmuş işlemcilere, grafik çiplerine ve işletim sistemlerine, oradan da gerçek bir FPGA kartına.",
-    "featSim": "⚡ Simülasyon: 3 zamanlama modu",
-    "featCpu": "🧠 İşlemciler: C / C++ ile RV32I",
-    "featParts": "🧩 Kitaplık: 193 parça, 85 TTL çipi",
-    "featHdl": "🔁 HDL: Verilog / VHDL'den kapılara",
-    "featFpga": "🔌 FPGA: 34 kart",
-    "featLessons": "🎓 Ders modu: 21 ders"
+    "featSim": "Simülasyon: 3 zamanlama modu",
+    "featCpu": "İşlemciler: C / C++ ile RV32I",
+    "featParts": "Kitaplık: 193 parça, 85 TTL çipi",
+    "featHdl": "HDL: Verilog / VHDL'den kapılara",
+    "featFpga": "FPGA: 34 kart",
+    "featLessons": "Ders modu: 21 ders"
   },
   "statsModal": {
     "title": "Devre İstatistikleri & CMOS Transistör Analizi",

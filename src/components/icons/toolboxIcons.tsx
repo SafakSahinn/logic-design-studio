@@ -5,7 +5,8 @@
  *   the hover/selection text colours;
  * - glossy: fixed colours in the emoji style (gradient body, top highlight, dark outline), readable on both themes.
  * The user picks the set in Settings > Preferences > Display (the toolboxIconStyle preference, glossy by default).
- * The example circuits gallery uses the same sets for its category filters (examples, bus and gatelevel are its own).
+ * The example circuits gallery uses the same sets for its category filters (examples, bus and gatelevel are its own),
+ * and so does the About window's feature list (simulation, fpga and lessons are its own).
  */
 import { useId, type ReactNode } from 'react';
 import { usePreference, type ToolboxIconStyle } from '../../preferences/store';
@@ -128,6 +129,31 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9Z" />
       <polyline points="4,7.5 12,12 20,7.5" />
       <line x1="12" y1="12" x2="12" y2="21" />
+    </>
+  ),
+  // About window, simulation: a clock waveform (a square pulse train)
+  simulation: (
+    <>
+      <polyline points="2,17 5,17 5,7 10,7 10,17 14,17 14,7 19,7 19,17 22,17" />
+    </>
+  ),
+  // About window, FPGA boards: a circuit board with a chip in the middle and its four mounting holes
+  fpga: (
+    <>
+      <rect x="2.5" y="4.5" width="19" height="15" rx="2" />
+      <rect x="8.5" y="8.5" width="7" height="7" rx="1" />
+      <circle cx="5.5" cy="7.5" r="0.9" />
+      <circle cx="18.5" cy="7.5" r="0.9" />
+      <circle cx="5.5" cy="16.5" r="0.9" />
+      <circle cx="18.5" cy="16.5" r="0.9" />
+    </>
+  ),
+  // About window, lesson mode: a graduation cap with its tassel
+  lessons: (
+    <>
+      <path d="M2 9.5l10-4.5 10 4.5-10 4.5Z" />
+      <path d="M6 11.3v4.2c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.2" />
+      <polyline points="22,9.5 22,15" />
     </>
   ),
   // Example circuits gallery, "all" filter: a grid of four tiles
@@ -519,6 +545,77 @@ const GLOSSY_ICONS: Record<string, (p: string) => ReactNode> = {
       <path d="M4.8 7.8L12 12l7.2-4.2M12 12v8.5" stroke="#FFFFFF" strokeOpacity="0.5" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" />
       <path d="M12 2.5L20.2 7.25v9.5L12 21.5l-8.2-4.75v-9.5Z" stroke="#2E1065" strokeWidth="1.2" strokeLinejoin="round" />
       <path d="M3.8 7.25L12 12l8.2-4.75M12 12v9.5" stroke="#2E1065" strokeOpacity="0.55" strokeWidth="0.9" strokeLinejoin="round" />
+    </>
+  ),
+  simulation: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}wave`} x1="2" y1="7" x2="22" y2="17" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#BBF7D0" />
+          <stop offset="50%" stopColor="#22C55E" />
+          <stop offset="100%" stopColor="#15803D" />
+        </linearGradient>
+      </defs>
+      <polyline points="2.5,17 5,17 5,7 10,7 10,17 14,17 14,7 19,7 19,17 21.5,17" stroke="#0F172A" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+      <polyline points="2.5,17 5,17 5,7 10,7 10,17 14,17 14,7 19,7 19,17 21.5,17" stroke={`url(#${p}wave)`} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+      <g stroke="#FFFFFF" strokeOpacity="0.65" strokeWidth="0.65" strokeLinecap="round">
+        <line x1="5.8" y1="6.6" x2="9.2" y2="6.6" />
+        <line x1="14.8" y1="6.6" x2="18.2" y2="6.6" />
+      </g>
+    </>
+  ),
+  fpga: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}board`} x1="2" y1="4" x2="22" y2="20" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#6EE7B7" />
+          <stop offset="50%" stopColor="#059669" />
+          <stop offset="100%" stopColor="#065F46" />
+        </linearGradient>
+        <linearGradient id={`${p}chip`} x1="8" y1="8" x2="16" y2="16" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#64748B" />
+          <stop offset="100%" stopColor="#0F172A" />
+        </linearGradient>
+        <linearGradient id={`${p}pad`} x1="2" y1="4" x2="22" y2="20" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FEF08A" />
+          <stop offset="100%" stopColor="#D97706" />
+        </linearGradient>
+      </defs>
+      <rect x="2.2" y="4.2" width="19.6" height="15.6" rx="2" fill={`url(#${p}board)`} stroke="#0F172A" strokeWidth="1.2" />
+      <rect x="3.6" y="5.4" width="16.8" height="1.3" rx="0.65" fill="#FFFFFF" fillOpacity="0.35" />
+      <g fill={`url(#${p}pad)`} stroke="#0F172A" strokeWidth="0.6">
+        <circle cx="5.3" cy="8" r="1.1" />
+        <circle cx="18.7" cy="8" r="1.1" />
+        <circle cx="5.3" cy="16.4" r="1.1" />
+        <circle cx="18.7" cy="16.4" r="1.1" />
+      </g>
+      <rect x="8.4" y="8.4" width="7.2" height="7.2" rx="1" fill={`url(#${p}chip)`} stroke="#0F172A" strokeWidth="1" />
+      <rect x="9.4" y="9.3" width="5.2" height="1.1" rx="0.55" fill="#FFFFFF" fillOpacity="0.45" />
+    </>
+  ),
+  lessons: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}cap`} x1="2" y1="5" x2="22" y2="14" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#93C5FD" />
+          <stop offset="50%" stopColor="#3B82F6" />
+          <stop offset="100%" stopColor="#1E3A8A" />
+        </linearGradient>
+        <linearGradient id={`${p}band`} x1="6" y1="11" x2="18" y2="19" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#60A5FA" />
+          <stop offset="100%" stopColor="#1E40AF" />
+        </linearGradient>
+        <linearGradient id={`${p}tassel`} x1="21" y1="9" x2="23" y2="16" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FEF08A" />
+          <stop offset="100%" stopColor="#D97706" />
+        </linearGradient>
+      </defs>
+      <path d="M6 11.3v4.2c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.2" fill={`url(#${p}band)`} stroke="#0F172A" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M2 9.5l10-4.5 10 4.5-10 4.5Z" fill={`url(#${p}cap)`} stroke="#0F172A" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M5.5 9.2l6.5-2.9" stroke="#FFFFFF" strokeOpacity="0.7" strokeWidth="0.9" strokeLinecap="round" />
+      <line x1="21.6" y1="9.8" x2="21.6" y2="15" stroke="#0F172A" strokeWidth="2.6" strokeLinecap="round" />
+      <line x1="21.6" y1="9.8" x2="21.6" y2="15" stroke={`url(#${p}tassel)`} strokeWidth="1.3" strokeLinecap="round" />
+      <circle cx="21.6" cy="15.6" r="1.2" fill={`url(#${p}tassel)`} stroke="#0F172A" strokeWidth="0.7" />
     </>
   ),
   examples: (p) => (
