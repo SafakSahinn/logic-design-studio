@@ -191,14 +191,24 @@ async function colorSnakeAutopilot(h) {
 
 /**
  * A Color Bricks autopilot in the page (src/rv32iProgram/samples/colorBricks.ts): every 25 ms it finds the ball (its
- * light grey) and the paddle (its colours in pixel rows 208-215) on the chip's screen and holds LEFT or RIGHT until
- * the paddle's middle is under the ball, a little off it (a new offset after each bounce, so the ball goes different
- * ways). A pulses now and then: it serves a ball that sits on the paddle. Stopped by window.__pilotStop()
+ * light grey) and the paddle (its aqua in pixel rows 208-215) on the chip's screen. As soon as the ball heads down it
+ * works out where the ball will reach the paddle's row (a straight line fitted to its track since its last turn,
+ * reflected off the side walls) and holds LEFT or RIGHT, one steady move, until the paddle's middle is there, a little
+ * off it (an offset picked once a descent, so the ball goes different ways). Hysteresis keeps it from turning back or
+ * twitching: the aim is set once the ball has come down 12 pixels and changes only when the forecast moves 6 pixels, a
+ * move starts only 10 pixels off the aim and ends a paddle step (4 pixels) before it, for the frame the button takes to
+ * let go; while the ball rises the paddle waits. A pulses now and then: it serves a ball that sits on the paddle.
+ * Stopped by window.__pilotStop(); the paddle's middle each look is in window.__pilotLog
  */
 async function colorBricksAutopilot(h) {
   await h.ev(`(()=>{${TILE_PILOT}
-    let held=null,lastY=-1,aim=6,n=0;
+    // (the ball's centre: the field is x 8-248 and the ball 6 pixels wide; it meets the paddle with its centre at y 205)
+    const L=11,R=245,LAND=205,START=10,STOP=4,AIM_MOVE=6;
+    let held=null,n=0,hist=[],down=false,aim=6,target=null,seed=7;
+    const rnd=()=>(seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff;
+    const log=window.__pilotLog=[];
     const hold=(id)=>{if(held===id)return;if(held)btn(held,'mouseup');held=id;if(id)btn(id,'mousedown')};
+    const reflect=(x)=>{const w=R-L;let u=(x-L)%(2*w);if(u<0)u+=2*w;return L+(u>w?2*w-u:u)};
     const t=setInterval(()=>{
       const d=scr.getContext('2d').getImageData(0,0,256,240).data;
       let bx=0,by=0,bn=0,p0=256,p1=-1;
@@ -208,13 +218,33 @@ async function colorBricksAutopilot(h) {
         else if(y>=208&&(is(d,i,0x7EE)||is(d,i,0x2BB)||is(d,i,0x177))){if(x<p0)p0=x;if(x>p1)p1=x}
       }
       if(++n%60===0)press('rv_btn_a');
-      if(!bn||p1<0){hold(null);return}
+      if(!bn||p1<0){hold(null);hist=[];down=false;target=null;return}
       bx/=bn;by/=bn;
-      // the ball going up again after a bounce: a new offset, the paddle's left or right part under it
-      if(lastY>=0&&by<lastY-0.5&&lastY>180)aim=(Math.random()<0.5?-1:1)*(4+Math.random()*8);
-      lastY=by;
-      const off=bx+aim-(p0+p1)/2;
-      hold(off<-3?'rv_btn_left':off>3?'rv_btn_right':null);
+      const mid=(p0+p1)/2;
+      log.push([Math.round(performance.now()),mid,held==='rv_btn_left'?-1:held==='rv_btn_right'?1:0]);
+      // the ball's track since its last turn (a wall, a brick, the paddle): a step against the track's way starts it
+      // afresh. The ball moves on a straight line between turns, so the longer the track, the surer the forecast
+      const last=hist[hist.length-1];
+      if(!last||last.x!==bx||last.y!==by){
+        if(last){const f=hist[0];const against=(a,b)=>Math.abs(a)>=1&&Math.abs(b)>=1&&Math.sign(a)!==Math.sign(b);if(against(by-last.y,last.y-f.y)||against(bx-last.x,last.x-f.x))hist=[last]}
+        hist.push({x:bx,y:by});
+        if(hist.length>80)hist.shift();
+      }
+      const dy=hist.length?hist[hist.length-1].y-hist[0].y:0;
+      if(hist.length>=6&&dy>=12&&by<LAND){
+        // heading down (12 pixels of track first, for a sure first forecast): a new offset once a descent, then the aim
+        // follows the forecast, x = a + b y fitted
+        if(!down){down=true;aim=(rnd()<0.5?-1:1)*(4+rnd()*8);target=null}
+        let sy=0,sx=0,syy=0,sxy=0;const m=hist.length;
+        for(const q of hist){sy+=q.y;sx+=q.x;syy+=q.y*q.y;sxy+=q.x*q.y}
+        const b=(m*sxy-sx*sy)/(m*syy-sy*sy),a=(sx-b*sy)/m;
+        const want=Math.max(8+16,Math.min(248-16,reflect(a+b*LAND)+aim));
+        if(target===null||Math.abs(want-target)>AIM_MOVE)target=want;
+      }else if(dy<=-4)down=false;
+      if(target===null){hold(null);return}
+      const off=target-mid;
+      if(held==='rv_btn_right'?off<=STOP:held==='rv_btn_left'?off>=-STOP:false)hold(null);
+      else if(!held&&Math.abs(off)>START)hold(off>0?'rv_btn_right':'rv_btn_left');
     },25);
     window.__pilotStop=()=>{clearInterval(t);hold(null)};
     return 1})()`);
