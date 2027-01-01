@@ -668,7 +668,7 @@
     },
     "os_machine_doom": {
       "name": "İşletim Sistemi Makinesi: Doom",
-      "description": "İşletim sistemi makinesinde Doom (doomgeneric uyarlaması, özgür Freedoom oyun verisiyle): profil V, yalın M kipi, 64 MB RAM. Program ve freedoom1.wad masaüstü uygulamasıyla gelir; makine kurulurken bunları yükler ve Doom kendiliğinden başlayıp makinenin 320 × 200 ekranına çizer. Penceresi için makineye çift tıklayın: Ekran paneli oyunu gösterir; ona tıklayıp klavyeyle oynayın (yürümek için oklar, ateş için Ctrl, kapı açmak için Boşluk, menülerde Enter ve Escape). Pencerenin Veri dosyası satırı başka bir IWAD da alır (paylaşılan sürümün doom1.wad dosyası gibi). Web sürümünde Doom dosyaları yoktur: orada ELF ve veri dosyasını kendiniz yükleyin.",
+      "description": "İşletim sistemi makinesinde Doom (doomgeneric uyarlaması, özgür Freedoom oyun verisiyle): profil V, yalın M kipi, 64 MB RAM. Program ve freedoom1.wad masaüstü uygulamasıyla gelir; makine kurulurken bunları yükler ve Doom kendiliğinden başlayıp makinenin 320 × 200 ekranına çizer. Makinenin penceresi hazır devreyle birlikte açılır (kapatırsanız makineye çift tıklayınca yeniden açılır): Ekran paneli oyunu gösterir; ona tıklayıp klavyeyle oynayın (yürümek için oklar, ateş için Ctrl, kapı açmak için Boşluk, menülerde Enter ve Escape). Pencerenin Veri dosyası satırı başka bir IWAD da alır (paylaşılan sürümün doom1.wad dosyası gibi). Web sürümünde Doom dosyaları yoktur: orada ELF ve veri dosyasını kendiniz yükleyin.",
       "labels": {
         "doom_os": "Doom makinesi"
       }

@@ -668,7 +668,7 @@
     },
     "os_machine_doom": {
       "name": "OS machine: Doom",
-      "description": "Doom (the doomgeneric port, with the free Freedoom game data) on the OS machine: profile V, bare M-mode, 64 MB of RAM. The desktop app brings the program and freedoom1.wad; the machine loads them when it is made and Doom starts by itself, drawing on the machine's 320 × 200 display. Double-click the machine for its window: the Display panel shows the game; click it, then play with the keyboard (arrows to move, Ctrl to fire, Space to open, Enter and Escape in the menus). The window's Data file row takes another IWAD, such as the shareware doom1.wad. The web edition has no Doom files: there, load an ELF and a data file yourself.",
+      "description": "Doom (the doomgeneric port, with the free Freedoom game data) on the OS machine: profile V, bare M-mode, 64 MB of RAM. The desktop app brings the program and freedoom1.wad; the machine loads them when it is made and Doom starts by itself, drawing on the machine's 320 × 200 display. The machine's window opens with the preset (double-click the machine to open it again): the Display panel shows the game; click it, then play with the keyboard (arrows to move, Ctrl to fire, Space to open, Enter and Escape in the menus). The window's Data file row takes another IWAD, such as the shareware doom1.wad. The web edition has no Doom files: there, load an ELF and a data file yourself.",
       "labels": {
         "doom_os": "Doom machine"
       }

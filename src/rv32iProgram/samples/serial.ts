@@ -1,7 +1,7 @@
 // The serial terminal sample (samples.ts): hello, an echo and a tiny command line on the UART of the "RV32I + UART
 // Terminal" preset (src/presets/rv32i/uartConsole.ts), through uart.h.
 export const SERIAL_C = String.raw`// Serial Terminal: a greeting, then a tiny command line on the UART. Type on the TERMINAL part (click its screen
-// first) or in its window (double-click it). Needs the "RV32I + UART Terminal" circuit (Presets, Processor).
+// first) or in its window (double-click it). Needs the "RV32I + UART Terminal" circuit (Presets, Processors).
 // uart.h sends putchar, print and printf to the UART and reads the keys with uart_gets / getchar.
 #include "uart.h"
 

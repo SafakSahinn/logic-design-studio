@@ -3,7 +3,7 @@
 // console's joystick or buttons.
 export const TILE_SPRITE_C = String.raw`// Tile & Sprite: a landscape of tiles that scrolls by itself, clouds and hills, and a little plane you fly with
 // the joystick or the arrow buttons (A flies faster). The chip draws the picture; the program only sets it up once
-// and then moves the scroll and one sprite each frame. Needs the "RV32I + Tile & Sprite" circuit (Presets, Processor).
+// and then moves the scroll and one sprite each frame. Needs the "RV32I + Tile & Sprite" circuit (Presets, Processors).
 #include "tilesprite.h"
 
 // Colours, 0x0RGB. Background palette 0: colour 0 is the backdrop (the sky)

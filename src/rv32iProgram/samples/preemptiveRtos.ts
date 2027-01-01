@@ -6,7 +6,7 @@
 export const PREEMPTIVE_RTOS_C = String.raw`// Preemptive RTOS: the timer interrupt shares the processor (lds_preempt.h). Two "spinner" tasks count in loops that
 // never yield, a shell answers on the UART (type on the TERMINAL part: click its screen first), and a task blinks 88
 // on the left two digits of OUT. The right four digits show the first spinner's counter going on.
-// Needs the "RV32I + CSR / Interrupts + UART Terminal" circuit (Presets, Processor) and build target t (the sample
+// Needs the "RV32I + CSR / Interrupts + UART Terminal" circuit (Presets, Processors) and build target t (the sample
 // sets it). Try: help, ps, count, pair, mutex off, pair, mutex on, nice 2 2, ps, nice 2 1.
 //
 // Every LDS_PREEMPT_TICK (2000) instruction cycles the machine timer interrupts whatever runs. The trap handler in

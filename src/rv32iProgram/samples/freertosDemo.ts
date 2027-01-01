@@ -5,7 +5,7 @@
 // (preemptiveRtos.ts) on the circuit.
 export const FREERTOS_DEMO_C = String.raw`// FreeRTOS on the RV32I template: the real FreeRTOS-Kernel (V11.1.0, MIT license), built with this program by build
 // target t-freertos (the sample sets it; toolchain/rv32i/freertos has the kernel and its configuration).
-// Needs the "RV32I + CSR / Interrupts + UART Terminal" circuit (Presets, Processor). The Terminal shows it all.
+// Needs the "RV32I + CSR / Interrupts + UART Terminal" circuit (Presets, Processors). The Terminal shows it all.
 //
 //   producer  priority 2  puts a number into a queue every half second
 //   consumer  priority 3  takes them out and adds them up; every 8th it lists the tasks

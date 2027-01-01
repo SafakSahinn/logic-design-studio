@@ -2,7 +2,7 @@
 // (src/presets/rv32i/vgaTextConsole.ts), through vga_text.h: a title, a counter, the switches and a menu worked with
 // the game console's buttons.
 export const VGA_TEXT_C = String.raw`// VGA Text: a 20 x 15 text screen on a VGA monitor. A title, a counter, the switches in binary and a menu:
-// UP / DOWN (or the joystick) choose, A runs the choice. Needs the "RV32I + VGA Text" circuit (Presets, Processor).
+// UP / DOWN (or the joystick) choose, A runs the choice. Needs the "RV32I + VGA Text" circuit (Presets, Processors).
 // Only cells that change are written: one store a character.
 #include "vga_text.h"
 

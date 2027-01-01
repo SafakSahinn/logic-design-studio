@@ -5,7 +5,7 @@
 export const MINI_RTOS_C = String.raw`// Mini RTOS: a cooperative scheduler (lds_task.h) runs five tasks on the RV32I template. A shell on the UART
 // (type on the TERMINAL part: click its screen first, or double-click it for its window), a counter on the right
 // four digits of OUT, a blinking pair of digits on the left, the seconds in between, and a search for prime numbers.
-// Needs the "RV32I + UART Terminal" circuit (Presets, Processor). Try: help, ps, kill 2, ps, start count, uptime.
+// Needs the "RV32I + UART Terminal" circuit (Presets, Processors). Try: help, ps, kill 2, ps, start count, uptime.
 //
 // Each task gives the processor up by itself: task_yield(), task_sleep_ms() or waiting for the UART. The shell's
 // output and input wait by yielding (tput, tgetc below), so a long listing does not stop the other tasks.

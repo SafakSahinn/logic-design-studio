@@ -4,7 +4,7 @@
 export const ALL_CHIPS_C = String.raw`// All Chips: the UART, the VGA text controller and the tile and sprite chip on one console. The Terminal greets
 // you and what you type there shows on the VGA text screen too; the tile and sprite chip bounces a ball over a
 // checked floor; the VGA screen counts the chip's frames. Needs the "RV32I Console + All Chips" circuit (Presets,
-// Processor). Each chip has slots of its own on the expansion bus, so the three headers work side by side.
+// Processors). Each chip has slots of its own on the expansion bus, so the three headers work side by side.
 #include "uart.h" // first: printf and getchar go to the UART
 #include "vga_text.h"
 #include "tilesprite.h"

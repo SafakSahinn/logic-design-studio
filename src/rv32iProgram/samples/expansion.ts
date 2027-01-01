@@ -1,7 +1,7 @@
 // The expansion bus sample (samples.ts): drives the example peripheral of the "RV32I Expansion Bus Example" preset
 // (src/presets/rv32i/expansionDemo.ts) in slot 0 of the expansion connector.
 export const EXPANSION_C = String.raw`// Expansion Bus: talks to a peripheral built from standard parts (the EXP DEMO IC) on slot 0 of the
-// expansion connector. Needs the "RV32I Expansion Bus Example" circuit (Presets, Processor).
+// expansion connector. Needs the "RV32I Expansion Bus Example" circuit (Presets, Processors).
 //   slot 0, register 0 (0xF000_1000): LEDS   write bits 7:0 to the LED bar, read them back
 //   slot 0, register 1 (0xF000_1004): TIMER  an 8-bit counter of clock cycles; a write loads it
 #include "lds.h"

@@ -11,8 +11,8 @@
 
 export const OS_GPIO_FREERTOS_C = String.raw`// OS machine pins with FreeRTOS: the "OS machine pins" sample as FreeRTOS tasks. A running light on 8 LEDs, its
 // speed from 8 switches, a button that counts on 2 hex digits.
-// Needs the "OS machine: LEDs, switches and a button" circuit (Presets, Processor) with the machine's timebase at
-// 1 MHz. Build target t-m-freertos (the sample sets it); load the ELF in the OS machine's window.
+// Needs the "OS machine: LEDs, switches and a button" circuit (Presets, OS Machine & Doom) with the machine's
+// timebase at 1 MHz. Build target t-m-freertos (the sample sets it); load the ELF in the OS machine's window.
 //
 //   blink   priority 1  steps the light, (switches + 1) x 25 ms a step (vTaskDelayUntil)
 //   input   priority 3  waits on a queue for the interrupts' sources: the button counts, the switches set the speed
@@ -139,8 +139,8 @@ int main(void) {
 
 export const OS_GPIO_MINI_RTOS_C = String.raw`// OS machine pins with the Mini RTOS: the "OS machine pins" sample as cooperative tasks (lds_task.h). A running
 // light on 8 LEDs, its speed from 8 switches, a button that counts on 2 hex digits.
-// Needs the "OS machine: LEDs, switches and a button" circuit (Presets, Processor) with the machine's timebase at
-// 1 MHz. Build target t-m (the sample sets it); load the ELF in the OS machine's window.
+// Needs the "OS machine: LEDs, switches and a button" circuit (Presets, OS Machine & Doom) with the machine's
+// timebase at 1 MHz. Build target t-m (the sample sets it); load the ELF in the OS machine's window.
 //
 //   blink     steps the light, (switches + 1) x 25 ms a step (task_sleep_until)
 //   button    waits for a press, counts it on the digits, waits for the release

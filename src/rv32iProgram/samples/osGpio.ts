@@ -3,8 +3,8 @@
 // light on the LEDs paced by the machine timer, its speed from the switches (a GPIO edge interrupt on every change),
 // and the button on IRQ input 0 counting presses on the hex display. tests/os-gpio runs it on the preset's circuit.
 export const OS_GPIO_C = String.raw`// OS machine pins: a running light on 8 LEDs, its speed from 8 switches, a button that counts on 2 hex digits.
-// Needs the "OS machine: LEDs, switches and a button" circuit (Presets, Processor) with the machine's timebase at
-// 1 MHz (its built-in program is this one). Build target t-m; load the ELF in the OS machine's window.
+// Needs the "OS machine: LEDs, switches and a button" circuit (Presets, OS Machine & Doom) with the machine's
+// timebase at 1 MHz (its built-in program is this one). Build target t-m; load the ELF in the OS machine's window.
 //
 // The GPIO port (lds_gpio.h, SiFive GPIO0-compatible at 0xF000_2000): pins 7:0 drive the LEDs, pins 15:8 the hex
 // display, pins 23:16 read the switches. Interrupts go through the PLIC: a switch that changes interrupts on
