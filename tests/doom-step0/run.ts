@@ -2,7 +2,9 @@
 // 0x8200_0000 with a header (magic, length) at 0x81ff_fff0. dg_lds.c draws on the machine's display; the frames its
 // "LDS snap N" lines name become PNGs. The RTC follows the instructions (INSTRUCTIONS_PER_MS), so a run is the same
 // on every host. Mode "keys": the game without -timedemo; keys typed on the title screen must open and walk the menu.
-// Bundled by run.mjs. usage: node run.mjs <repo> <doom.elf> <wad> <frames dir> [timedemo | keys]
+// Mode "saves": a new game, saved to the first slot (F2, a name, Enter), walked on, then loaded back (F3): the save
+// file is written in RAM (libc.c) and read back whole, and the loaded view is the saved one, not the walked one.
+// Bundled by run.mjs. usage: node run.mjs <repo> <doom.elf> <wad> <frames dir> [timedemo | keys | saves]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { EM_RISCV, readElf } from '../../src/soc/elf/reader';
@@ -13,7 +15,8 @@ import { GoldfishRtc } from '../../src/soc/profileV/goldfishRtc';
 
 /** The RTC's clock in the headless run: this many instructions make a millisecond (15 MIPS, step 0's nominal speed) */
 const INSTRUCTIONS_PER_MS = 15_000;
-const keysMode = process.argv[6] === 'keys';
+const savesMode = process.argv[6] === 'saves';
+const keysMode = process.argv[6] === 'keys' || savesMode;
 const outDir = process.argv[5] ?? '.';
 
 const [, , , elfPath, wadPath] = process.argv;
@@ -70,7 +73,24 @@ ram.u8.set(wad, 0x82000000 - ram.base);
 // the keys test: the title screen, then Escape (the menu opens), Down (the skull moves to the next item), Enter
 // (Options, the item Down moved to). Times are the RTC's milliseconds; each shot is compared with the one before.
 type Step = { at: number; key?: number; down?: boolean; shot?: string };
-const KEY_SCRIPT: Step[] = [
+/** A key pressed at `at` ms and let go `hold` ms later */
+const press = (at: number, key: number, hold = 80): Step[] => [{ at, key, down: true }, { at: at + hold, key, down: false }];
+const ENTER = 0x28, ESC = 0x29, UP = 0x52, F2 = 0x3b, F3 = 0x3c;
+// the saves test: Escape, then Enter three times (New Game, the first episode, the default skill); in the game F2
+// opens the save menu, Enter takes the first slot, "ab" names it and Enter saves; Up held walks on; F3 and Enter load it
+const SAVE_SCRIPT: Step[] = [
+  { at: 2400, shot: 'title' },
+  ...press(2600, ESC), ...press(3000, ENTER), ...press(3400, ENTER), ...press(3800, ENTER),
+  { at: 5000, shot: 'game' },
+  ...press(5200, F2), ...press(5600, ENTER), ...press(5900, 0x04), ...press(6100, 0x05), ...press(6400, ENTER),
+  { at: 7000, shot: 'saved' },
+  ...press(7200, UP, 1500),
+  { at: 9000, shot: 'walked' },
+  ...press(9200, F3), ...press(9600, ENTER),
+  // (after the screen wipe the load starts with)
+  { at: 12500, shot: 'loaded' },
+];
+const KEY_SCRIPT: Step[] = savesMode ? SAVE_SCRIPT : [
   { at: 2400, shot: 'title-a' },
   { at: 2500, shot: 'title-b' },
   { at: 2600, key: 0x29, down: true }, { at: 2700, key: 0x29, down: false },
@@ -119,7 +139,26 @@ if (timed) {
   const start = nodraw ? at(/^LDS init done at (\d+)/) : at(/^LDS first frame after (\d+)/);
   console.log(`[host] whole demo: ${tics} tics, ${Math.round((n - start) / tics)} instructions per ${nodraw ? 'tic (game logic, no drawing)' : 'frame (one tic + drawing)'}`);
 }
-if (keysMode) {
+if (savesMode) {
+  const same = (a: string, b: string) => { const x = shots.get(a)!, y = shots.get(b)!; return x.every((v, i) => v === y[i]); };
+  /** Pixels that differ between two shots, above the status bar (the view and the messages) */
+  const differ = (a: string, b: string) => { const x = shots.get(a)!, y = shots.get(b)!; let d = 0; for (let i = 0; i < 320 * 168; i++) if (x[i * 4] !== y[i * 4] || x[i * 4 + 1] !== y[i * 4 + 1] || x[i * 4 + 2] !== y[i * 4 + 2]) d++; return d; };
+  const written = lines.map((l) => /^LDS save file (\S+): (\d+) bytes written/.exec(l)).filter(Boolean) as RegExpExecArray[];
+  const read = lines.map((l) => /^LDS save file (\S+): (\d+) bytes read/.exec(l)).filter(Boolean) as RegExpExecArray[];
+  const size = written.length ? Number(written[written.length - 1][2]) : 0;
+  const walked = differ('saved', 'walked'), loaded = differ('saved', 'loaded');
+  console.log(`[host] save files: ${written.map((w) => `${w[1]} ${w[2]} written`).join(', ')}; ${read.map((r) => `${r[1]} ${r[2]} read`).join(', ')}`);
+  console.log(`[host] pixels of the view unlike the saved one: walked ${walked}, loaded ${loaded}`);
+  const checks: [string, boolean][] = [
+    ['the new game starts (the view is no longer the title screen)', !same('title', 'game')],
+    ['F2 and Enter write the save (temp.dsg, renamed to the slot\'s file)', written.length === 1 && /temp\.dsg$/.test(written[0][1]) && size > 1000],
+    ['walking changes the view', walked > 2000],
+    ['F3 and Enter read the slot\'s file back whole', read.some((r) => /doomsav0\.dsg$/.test(r[1]) && Number(r[2]) === size)],
+    ['the loaded view is the saved one, not the walked one', loaded * 4 < walked],
+  ];
+  for (const [what, ok] of checks) console.log(`[host] ${ok ? 'ok  ' : 'FAIL'} ${what}`);
+  process.exitCode = checks.every(([, ok]) => ok) ? 0 : 1;
+} else if (keysMode) {
   const same = (a: string, b: string) => { const x = shots.get(a)!, y = shots.get(b)!; return x.every((v, i) => v === y[i]); };
   const checks: [string, boolean][] = [
     ['the title screen stays as it is with no key', same('title-a', 'title-b')],

@@ -76,6 +76,7 @@ shortcuts see them. Nothing was added in `before-input-event`.
 ## 5. Tests
 
 - `npm run test:os-machine`: the data file (os-machine.md §10).
+- `npm run measure:doom -- saves`: a game saved (F2) and loaded back (F3), headless (§6).
 - `node tests/os-machine/gui.mjs` (after `npx vite build`): last step, with `build/doom-dist` (else a SKIP line): the
   preset opens, the machine runs, the Display panel is on with freedoom1.wad as the data file, frames come (PRESENTs
   from the canvas), the picture is not black, Escape on the focused canvas is taken and the frame changes. Its
@@ -86,4 +87,11 @@ shortcuts see them. Nothing was added in `before-input-event`.
 - Sound: Doom's sound and music are not driven (no audio device yet).
 - The preset does not open the machine's window by itself: a double-click opens it (a preset has no way to name a
   part window to open; that would be a small change in `CircuitPreset` and `openPreset`).
-- Saving and loading games: the port's file calls only read the data file; a save goes nowhere.
+- Saved games last while the machine runs, not longer. The port's C library (`tests/doom-step0/libc.c`) keeps the
+  `*.dsg` files in RAM: F2 writes `temp.dsg`, Doom removes the slot's file and renames `temp.dsg` to it, the menus read
+  the slots' descriptions and F3 reads one whole (about 60 KB at the start of E1M1; a removed file's buffer serves the
+  next one, as the allocator never frees). A reset of the machine, a new profile or closing the app loses them.
+  Keeping them beyond that needs a way out of the machine (a storage device on profile V, or the host reading a RAM
+  area on request): to be designed with the sound device, whose audio output needs a new device on profile V too.
+  Other written files (the config) still go nowhere: read back, the config parser would spin on a scanf the C library
+  does not have.

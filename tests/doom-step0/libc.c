@@ -211,27 +211,78 @@ double pow(double x, double y) {
 }
 
 /* ------------------------------------------------------------------ files */
-struct lds_file { const uint8_t *data; long size, pos; int kind; }; /* kind 1: the WAD, 2: console, 3: sink */
+/* kind 1: the WAD, 2: console, 3: sink, 4: a save file in RAM (slot: its ram_files entry, wrote: opened to write) */
+struct lds_file { const uint8_t *data; long size, pos; int kind, slot, wrote; };
 static FILE con_out = { 0, 0, 0, 2 }, con_in = { 0, 0, 0, 3 };
 FILE *stdout = &con_out, *stderr = &con_out, *stdin = &con_in;
 #define WAD_HEADER ((volatile uint32_t *)0x81fffff0)   /* magic, length: written by the harness */
 #define WAD_DATA ((const uint8_t *)0x82000000)
-static FILE wad_files[4];
+static FILE handles[8];
 static FILE sink = { 0, 0, 0, 3 };
+
+/*
+ * Save games (*.dsg) live in RAM while the machine runs: Doom writes a save to temp.dsg, then removes the slot's file
+ * and renames temp.dsg to it (G_DoSaveGame); the menu reads the slots' descriptions and a load reads one whole. They
+ * last until the machine is reset (nothing in the circuit or on the host keeps them). The allocator never frees, so
+ * a removed file keeps its buffer for the next file: the saves take at most a few buffers of a save's size. Other
+ * files written (the config) still go nowhere: read back, the config parser would wait for a scanf that never comes.
+ */
+#define RAM_FILES 16
+static struct ram_file { char name[96]; uint8_t *buf; long size, cap; } ram_files[RAM_FILES];
+static int is_save(const char *name) {
+  size_t n = strlen(name);
+  return n > 4 && !strcasecmp(name + n - 4, ".dsg") && n < sizeof ram_files[0].name;
+}
+static int ram_find(const char *name) {
+  for (int i = 0; i < RAM_FILES; i++)
+    if (ram_files[i].name[0] && !strcmp(ram_files[i].name, name)) return i;
+  return -1;
+}
+/* A free entry, the one with the largest buffer first; -1 when all hold files */
+static int ram_free(void) {
+  int best = -1;
+  for (int i = 0; i < RAM_FILES; i++)
+    if (!ram_files[i].name[0] && (best < 0 || ram_files[i].cap > ram_files[best].cap)) best = i;
+  return best;
+}
+static FILE *handle(FILE init) {
+  for (int i = 0; i < 8; i++)
+    if (!handles[i].kind) { handles[i] = init; return &handles[i]; }
+  errno = EMFILE;
+  return NULL;
+}
+
 FILE *fopen(const char *name, const char *mode) {
   const char *base = strrchr(name, '/');
   base = base ? base + 1 : name;
-  if (mode[0] == 'r' && WAD_HEADER[0] == 0x4c445357u && !strcasecmp(base, "freedoom1.wad")) {
-    for (int i = 0; i < 4; i++)
-      if (!wad_files[i].kind) { wad_files[i] = (FILE){ WAD_DATA, (long)WAD_HEADER[1], 0, 1 }; return &wad_files[i]; }
+  if (mode[0] == 'r' && WAD_HEADER[0] == 0x4c445357u && !strcasecmp(base, "freedoom1.wad"))
+    return handle((FILE){ WAD_DATA, (long)WAD_HEADER[1], 0, 1, 0, 0 });
+  if (is_save(name)) {
+    int i = ram_find(name);
+    if (mode[0] == 'r') {
+      if (i < 0) { errno = ENOENT; return NULL; }
+      return handle((FILE){ 0, ram_files[i].size, 0, 4, i, 0 });
+    }
+    if (mode[0] == 'w') {
+      if (i < 0 && (i = ram_free()) < 0) { errno = ENOSPC; return NULL; }
+      strcpy(ram_files[i].name, name);
+      ram_files[i].size = 0;
+      return handle((FILE){ 0, 0, 0, 4, i, 1 });
+    }
   }
-  if (mode[0] == 'w' || mode[0] == 'a') return &sink; /* config / savegames go nowhere */
+  if (mode[0] == 'w' || mode[0] == 'a') return &sink; /* the config and other files go nowhere */
   errno = ENOENT;
   return NULL;
 }
-int fclose(FILE *f) { if (f->kind == 1) f->kind = 0; return 0; }
+int fclose(FILE *f) {
+  if (f->kind == 4 && f->wrote) printf("LDS save file %s: %ld bytes written\n", ram_files[f->slot].name, ram_files[f->slot].size);
+  else if (f->kind == 4 && f->pos >= ram_files[f->slot].size) printf("LDS save file %s: %ld bytes read\n", ram_files[f->slot].name, f->pos);
+  if (f->kind == 1 || f->kind == 4) f->kind = 0;
+  return 0;
+}
 size_t fread(void *p, size_t s, size_t n, FILE *f) {
-  if (f->kind != 1 || s == 0) return 0;
+  if (f->kind == 4) f->data = ram_files[f->slot].buf, f->size = ram_files[f->slot].size;
+  if ((f->kind != 1 && f->kind != 4) || s == 0) return 0;
   long want = (long)(s * n), left = f->size - f->pos;
   if (want > left) want = left - left % (long)s;
   memcpy(p, f->data + f->pos, (size_t)want);
@@ -240,9 +291,27 @@ size_t fread(void *p, size_t s, size_t n, FILE *f) {
 }
 size_t fwrite(const void *p, size_t s, size_t n, FILE *f) {
   if (f->kind == 2) { const char *c = p; for (size_t i = 0; i < s * n; i++) uart_put(c[i]); }
+  if (f->kind == 4 && f->wrote) {
+    struct ram_file *r = &ram_files[f->slot];
+    long end = f->pos + (long)(s * n);
+    if (end > r->cap) {
+      long cap = r->cap ? r->cap : 64 * 1024;
+      while (cap < end) cap *= 2;
+      uint8_t *b = realloc(r->buf, (size_t)cap);
+      if (!b) { errno = ENOSPC; return 0; }
+      r->buf = b;
+      r->cap = cap;
+    }
+    if (f->pos > r->size) memset(r->buf + r->size, 0, (size_t)(f->pos - r->size));
+    memcpy(r->buf + f->pos, p, s * n);
+    f->pos = end;
+    if (end > r->size) r->size = end;
+    f->size = r->size;
+  }
   return n;
 }
 int fseek(FILE *f, long off, int whence) {
+  if (f->kind == 4) f->size = ram_files[f->slot].size;
   long np = whence == SEEK_SET ? off : whence == SEEK_CUR ? f->pos + off : f->size + off;
   if (np < 0) return -1;
   f->pos = np;
@@ -250,8 +319,12 @@ int fseek(FILE *f, long off, int whence) {
 }
 long ftell(FILE *f) { return f->pos; }
 int fflush(FILE *f) { (void)f; return 0; }
-int feof(FILE *f) { return f->pos >= f->size; }
-int fgetc(FILE *f) { if (f->kind != 1 || f->pos >= f->size) return EOF; return f->data[f->pos++]; }
+int feof(FILE *f) { if (f->kind == 4) f->size = ram_files[f->slot].size; return f->pos >= f->size; }
+int fgetc(FILE *f) {
+  if (f->kind == 4) f->data = ram_files[f->slot].buf, f->size = ram_files[f->slot].size;
+  if ((f->kind != 1 && f->kind != 4) || f->pos >= f->size) return EOF;
+  return f->data[f->pos++];
+}
 int getc(FILE *f) { return fgetc(f); }
 int ungetc(int c, FILE *f) { if (f->pos > 0) f->pos--; return c; }
 char *fgets(char *s, int n, FILE *f) {
@@ -265,12 +338,25 @@ int fputc(int c, FILE *f) { if (f->kind == 2) uart_put((char)c); return c; }
 int fputs(const char *s, FILE *f) { while (*s) fputc(*s++, f); return 0; }
 int putchar(int c) { uart_put((char)c); return c; }
 int puts(const char *s) { while (*s) uart_put(*s++); uart_put('\n'); return 0; }
-int remove(const char *n) { (void)n; return -1; }
-int rename(const char *a, const char *b) { (void)a; (void)b; return -1; }
+int remove(const char *n) {
+  int i = is_save(n) ? ram_find(n) : -1;
+  if (i < 0) { errno = ENOENT; return -1; }
+  ram_files[i].name[0] = 0; /* (its buffer stays for the next file) */
+  ram_files[i].size = 0;
+  return 0;
+}
+int rename(const char *a, const char *b) {
+  int i = is_save(a) && is_save(b) ? ram_find(a) : -1;
+  if (i < 0) { errno = ENOENT; return -1; }
+  int j = ram_find(b);
+  if (j >= 0 && j != i) remove(b);
+  strcpy(ram_files[i].name, b);
+  return 0;
+}
 void setbuf(FILE *f, char *b) { (void)f; (void)b; }
 int setvbuf(FILE *f, char *b, int m, size_t s) { (void)f; (void)b; (void)m; (void)s; return 0; }
 int access(const char *p, int m) { (void)m; FILE *f = fopen(p, "r"); if (!f) return -1; fclose(f); return 0; }
-int unlink(const char *p) { (void)p; return -1; }
+int unlink(const char *p) { return remove(p); }
 int isatty(int fd) { (void)fd; return 0; }
 int stat(const char *p, struct stat *s) { FILE *f = fopen(p, "r"); if (!f) return -1; s->st_size = f->size; s->st_mode = 0100000; fclose(f); return 0; }
 int mkdir(const char *p, mode_t m) { (void)p; (void)m; return 0; }

@@ -61,6 +61,15 @@ Electron'un hızlandırıcısı da yok; ekran panelinin tuş işleyicisi olaylar
 
 ## 5. Testler ve açık işler
 
-- `npm run test:os-machine`: veri dosyası. `node tests/os-machine/gui.mjs` (`npx vite build` sonrası): son adımda
-  `build/doom-dist` varsa Doom hazır devresi, yoksa SKIP satırı.
-- Açık: ses yok; hazır devre pencereyi kendiliğinden açmıyor (çift tıklama gerekiyor); oyun kaydı bir yere yazılmıyor.
+- `npm run test:os-machine`: veri dosyası. `npm run measure:doom -- saves`: başsız olarak bir oyun kaydediliyor (F2)
+  ve geri yükleniyor (F3). `node tests/os-machine/gui.mjs` (`npx vite build` sonrası): son adımda `build/doom-dist`
+  varsa Doom hazır devresi, yoksa SKIP satırı.
+- Oyun kayıtları makine çalıştığı sürece duruyor, daha uzun değil. Portun C kitaplığı (`tests/doom-step0/libc.c`)
+  `*.dsg` dosyalarını RAM'de tutuyor: F2 `temp.dsg`'yi yazıyor, Doom yuvanın dosyasını silip `temp.dsg`'nin adını ona
+  çeviriyor, menüler yuvaların açıklamalarını okuyor, F3 birini tamamen okuyor (E1M1'in başında yaklaşık 60 KB; bellek
+  ayırıcı hiç serbest bırakmadığından silinen dosyanın arabelleği sonrakine kullanılıyor). Makineyi sıfırlamak, profili
+  değiştirmek ya da uygulamayı kapatmak kayıtları siler. Daha uzun saklamak makineden dışarı bir yol istiyor (profil
+  V'de bir depolama aygıtı ya da istek üzerine bir RAM bölgesini okuyan ana makine): ses aygıtıyla birlikte
+  tasarlanacak, çünkü ses çıkışı da profil V'de yeni bir aygıt istiyor. Yazılan başka dosyalar (ayarlar) hâlâ hiçbir
+  yere gitmiyor: geri okunsalar ayar ayrıştırıcısı C kitaplığında olmayan bir scanf'te dönüp dururdu.
+- Açık: ses yok; hazır devre pencereyi kendiliğinden açmıyor (çift tıklama gerekiyor).

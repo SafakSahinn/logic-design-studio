@@ -67,7 +67,9 @@ numbers; it runs beside the model and is small next to 1.7 M interpreted instruc
 `npm run measure:doom -- [frames | 0 | nodraw]`: the first run fetches doomgeneric at the pinned commit, Freedoom
 0.13.0 and the compiler-rt builtins into `build/doom/` (gitignored, nothing third-party is committed), builds with the
 bundled clang and runs on the OS machine. `frames` (default 300) measured frames; `0` the whole demo (about 7 minutes);
-`nodraw` the game logic alone; `keys` a scripted key test on the title screen (Escape, Down, Enter reach the menu).
+`nodraw` the game logic alone; `keys` a scripted key test on the title screen (Escape, Down, Enter reach the menu);
+`saves` a new game saved to the first slot (F2), walked on and loaded back (F3): the save is written and read back
+whole, and the loaded view is the saved one (os-machine-doom.md §6).
 Some of the frames the port presents are saved as PNG in `build/doom/frames/`.
 
 Since step 1 ([os-display-keyboard.md](os-display-keyboard.md)) the port draws on the display (PRESENT), reads the

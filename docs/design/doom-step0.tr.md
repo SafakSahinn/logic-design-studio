@@ -70,7 +70,8 @@ yok. Bu iş modelin yanında çalışıyor ve yorumlanan 1,7 M komutun yanında 
 ve compiler-rt parçalarını `build/doom/` klasörüne indirir (git yok sayar, üçüncü taraf hiçbir şey commit'lenmez).
 Sonra paketteki clang ile derleyip OS makinesinde çalıştırır. `kare` (varsayılan 300) ölçülen kare sayısı; `0` bütün
 demo (yaklaşık 7 dakika); `nodraw` yalnız oyun mantığı; `keys` başlık ekranında betikli tuş denemesi (Escape, Aşağı,
-Enter menüye ulaşıyor). Portun gösterdiği karelerin bir kısmı `build/doom/frames/` içine PNG olarak kaydedilir.
+Enter menüye ulaşıyor); `saves` yeni bir oyun ilk yuvaya kaydediliyor (F2), biraz yürünüp geri yükleniyor (F3): kayıt
+yazılıp tamamen geri okunuyor ve yüklenen görüntü kaydedilen görüntü (os-machine-doom.tr.md §5). Portun gösterdiği karelerin bir kısmı `build/doom/frames/` içine PNG olarak kaydedilir.
 
 Adım 1'den beri ([os-display-keyboard.tr.md](os-display-keyboard.tr.md)) port ekrana çiziyor (PRESENT), klavyeyi
 okuyor ve zamanı goldfish RTC'den alıyor; ölçüm düzeneği RTC'nin saatini milisaniyede 15.000 komuta bağlıyor, böylece
