@@ -325,7 +325,9 @@ export function ProgramDialog(props: ProgramDialogProps): ReactNode {
       if (r.ok && r.elf) setLastCompiledElf(r.elf, elfFileName(props.circuitName));
       setCompiled(Object.fromEntries(now.files.map((f) => [f.name, f.text])));
       const done = summary(r);
-      const loaded = r.ok && r.elf && canLoad && loadAfterCompile ? loadElf(r.elf) : null;
+      // (a profile V program is linked at 0x8000_0000 for the OS machine, which loads it in its own window: the
+      // template's ROM and RAM can never take it, so it is not tried after every compile)
+      const loaded = r.ok && r.elf && canLoad && loadAfterCompile && now.target !== 'v' ? loadElf(r.elf) : null;
       setNotice(loaded ? { tone: loaded.tone === 'ok' ? (done?.tone ?? 'ok') : loaded.tone, text: `${done?.text ?? ''} · ${loaded.text}` } : done);
     } catch (err) {
       setNotice({ tone: 'err', text: t('compile.failed', { message: err instanceof Error ? err.message : String(err) }) });
