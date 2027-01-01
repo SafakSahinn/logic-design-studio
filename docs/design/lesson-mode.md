@@ -321,11 +321,18 @@ with the role names. The harness is never shown; it exists only for the check. T
 The last lessons of the series put the student's blocks into the RV32I CPU. Their check is a program run:
 
 ```ts
-type ProgramRef = { sample: string } | { asm: string };      // rv32iProgram samples, or inline assembly
+type ProgramRef = { asm: string }                            // inline assembly, assembled when the check runs
+  | { words: () => { rom: readonly number[]; ram?: readonly number[] } };   // or ready words
 type ProgramExpect =
-  | { kind: 'register'; label: string; value: number }        // e.g. the OUT register ends at 0x2A
+  | { kind: 'register'; label: string; value: number; mask?: number; pin?: string; part?: PartId } // e.g. OUT ends at 0x2A
+  | { kind: 'matrix'; label: string; rows: readonly number[] }   // a dot matrix's row words, top first
   | { kind: 'tty'; text: string }
-  | { kind: 'lockstep' };                                     // every retired instruction matches Rv32imCore
+  | { kind: 'lockstep' }                                        // every retired instruction matches Rv32imCore
+  // the OS machine only (machine: 'os')
+  | { kind: 'exit'; code: number }
+  | { kind: 'display'; presents?: { min?: number; max?: number }; pixels?: readonly { x: number; y: number; rgb: number }[] }
+  | { kind: 'time'; minMs: number; maxMs: number }
+  | { kind: 'ttyValue'; name: string; min: number; max: number };
 ```
 
 The engine loads the program as the program window does (`rv32iProgram/load.ts`), runs the circuit for at most

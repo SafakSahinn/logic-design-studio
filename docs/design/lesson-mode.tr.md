@@ -51,6 +51,21 @@ Hedef kitle öğrenciler, laboratuvar hazırlayan öğretmenler ve ders yazanlar
    çalıştırılıyor; referans çekirdekle adım adım karşılaştırılıp ilk sapan komut gösteriliyor ("0x40'taki `sub`
    sonrası x5 yanlış").
 
+   **OS makinesinde** (`machine: 'os'`, `src/lessons/check/osProgram.ts`; "Port nedir?" serisi,
+   `src/lessons/series/portLesson`): burada program öğrencinin, makine sabit. Denetim, sayfadaki OS makinesine
+   yüklenmiş programı alıyor (parçanın çalışma zamanındaki makinesi, yoksa parçanın yerleşik ELF'i), onu yeni bir
+   profil V makinesinde yalın M kipinde (16 MB RAM, komut sayan zaman tabanı) en çok `cycles` komut boyunca, program
+   test bitiricisi (test finisher) üzerinden sonlanana kadar çalıştırıyor ve şunları karşılaştırıyor: çıkış kodu,
+   konsol (`tty`: 16550'nin çıktısı), `ttyValue` (konsolda bir aralıktaki `ad=<sayı>` satırı), ekran (`display`:
+   PRESENT sayısı, gösterilen resmin piksel renkleri) ve bitişte denetimin saati (`time`). Saat denetimin kendisine
+   ait: goldfish RTC, geçen komut sayısı / 20.000 ms okuyor, böylece her çalıştırma aynı sonucu veriyor; `keys`, bu
+   saat belirtilen zamana gelince basılan USB HID tuş olaylarıdır. Sayfada hiç OS makinesi yoksa, birden çok varsa,
+   makine profil V değilse ya da Linux kipindeyse, program yüklenmemişse denetim kurulum hatası veriyor; 100-199
+   arası bir çıkış kodu tuzak (trap) olarak, nedeniyle birlikte gösteriliyor. Başlangıç programları program
+   penceresinin örnekleri (`port1` … `port6`, derleme hedefi `v`); `tests/lessons/portLessons.ts` her başlangıç
+   programını ve çözümü masaüstü derleme kurallarıyla derliyor, çözümün geçtiğini, başlangıç programının ise sonucunda
+   (kurulumda değil) kaldığını denetliyor.
+
 İlk yanlış satır karşı örnek olarak gösteriliyor; "Bu satırı uygula" düğmesi öğrencinin anahtarlarını o değerlere
 getiriyor (geri alınabilir bir düzenleme), öğrenci yanlış LED'i kendi gözüyle görüyor.
 

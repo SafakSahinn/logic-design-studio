@@ -8,7 +8,7 @@ Her ana sürümün getirdikleri, sırada ne olduğu ve tasarım notlarının ner
 | Sürüm | Konu | Durum | Tasarım notları |
 | --- | --- | --- | --- |
 | 3 | Kapı düzeyinde RV32I işlemci | bitti | [v3-gate-level-rv32i.tr.md](v3-gate-level-rv32i.tr.md) |
-| 4 | İşletim sistemi / RTOS platformu: ayrıcalıklı RV32I, OS makinesi, Linux, FreeRTOS, Zephyr | bitti (4.0.0) | [v4-os-platform.tr.md](v4-os-platform.tr.md), [lds-m-profile.tr.md](lds-m-profile.tr.md), [v4-gate-priv.tr.md](v4-gate-priv.tr.md) |
+| 4 | İşletim sistemi / RTOS platformu: ayrıcalıklı RV32I, OS makinesi, Linux, FreeRTOS, Zephyr | bitti (4.0.0) | [v4-os-platform.tr.md](v4-os-platform.tr.md), [lds-m-profile.tr.md](lds-m-profile.tr.md), [v4-gate-priv.tr.md](v4-gate-priv.tr.md), [os-machine.tr.md](os-machine.tr.md) |
 | 5 | Kapılardan grafik yongaları ve daha hızlı bir kapı düzeyi benzetimi | bitti (5.0.0) | [v5-gpu-2d.tr.md](v5-gpu-2d.tr.md), bu sayfa |
 | 6 | Verilog / VHDL'den otomatik olarak kapı devresi (örnek olarak SERV ve PicoRV32; yalnız masaüstü, web 5'te kalır) | bitti (6.0.0) | [v6-hdl-to-gates.tr.md](v6-hdl-to-gates.tr.md) |
 | 6.1 | Kendi işlemcinde işletim sistemi: kendi komut mimarisi yoluna (LDS-16) kesme, zamanlayıcı ve trap, C derleyicisine kesme işleyicileri ve C + assembly derlemesi, üzerinde iş birlikçi ve kesintili iki çok görevli çekirdek (kullanım kılavuzu, bölüm 12); RV32I'de Zephyr kapı düzeyinde, Linux OS makinesinde kalır | bitti (6.1.0) | [v6x-own-isa-os.tr.md](v6x-own-isa-os.tr.md) |

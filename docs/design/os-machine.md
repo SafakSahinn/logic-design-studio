@@ -1,5 +1,7 @@
 # The OS machine (v4 phase C, track C1)
 
+Turkish summary: [os-machine.tr.md](os-machine.tr.md).
+
 Status: implemented for profile T and profile V. Background: [v4-os-platform.md](v4-os-platform.md) §3.1, the profile:
 [lds-m-profile.md](lds-m-profile.md) (§1 decision 2: the fast-core platform is a new part; the RV32IM part stays the
 teaching part; wiring the machine to other parts comes later).
