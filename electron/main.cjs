@@ -265,6 +265,22 @@ ipcMain.handle('lds-cc:compile', (e, req) =>
 );
 ipcMain.handle('lds-cc:cancel', (e, runId) => (fromAppFrame(e) ? compiler.cancel(String(runId)) : false));
 
+// Doom on the OS machine (Doom step 2; docs/design/os-machine-doom.md): the page reads the bundled doom.elf and
+// freedoom1.wad, nothing else (the name is checked against the list, no path crosses). Packaged they sit in the app's
+// resources (doom/), in development in build/doom-dist (npm run bundle:doom).
+const DOOM_FILES = ['doom.elf', 'freedoom1.wad'];
+const doomDir = () => (app.isPackaged ? path.join(process.resourcesPath, 'doom') : path.resolve(__dirname, '..', 'build', 'doom-dist'));
+ipcMain.handle('lds-doom:read', async (e, name) => {
+  if (!fromAppFrame(e) || !DOOM_FILES.includes(name)) return { ok: false, reason: 'bad-request' };
+  try {
+    const bytes = await fs.promises.readFile(path.join(doomDir(), name));
+    return { ok: true, bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length) };
+  } catch {
+    return { ok: false, reason: 'missing' };
+  }
+});
+ipcMain.handle('lds-doom:available', (e) => fromAppFrame(e) && DOOM_FILES.every((f) => fs.existsSync(path.join(doomDir(), f))));
+
 // v5 compiled gate islands: an island's generated C built to WebAssembly (electron/islandWasm.cjs). The page sends a
 // hex key and the C text only; the same clang as above, ld.lld -flavor wasm, a cache in userData/island-wasm. In
 // development the repo's build/llvm/bin is searched first.

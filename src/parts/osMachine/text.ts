@@ -28,6 +28,9 @@ export function statusLine(rt: MachineRuntime | undefined): { text: string; erro
   if (!rt) return { text: t('status.off'), error: false };
   const { machine: m, runner } = rt;
   const pc = hex(m.core.pc);
+  // a built-in program the desktop app ships, not (yet) loaded
+  const b = rt.builtIn;
+  if (b && b.state !== 'ready' && !rt.image) return { text: t(`builtIn.${b.state}`, { message: b.message ?? '' }), error: b.state !== 'loading' };
   if (!rt.image && runner.status === 'paused') return { text: t('status.noProgram'), error: false };
   switch (runner.status) {
     case 'running':

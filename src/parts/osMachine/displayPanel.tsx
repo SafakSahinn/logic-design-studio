@@ -33,8 +33,9 @@ export function DisplayPanel({ rt, dark }: { rt: MachineRuntime; dark: boolean }
 
   // the redraw loop
   useEffect(() => {
-    const ctx = canvasRef.current?.getContext('2d');
-    if (!ctx) return;
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
     const buf = new Uint8ClampedArray(OS_DISPLAY_WIDTH * OS_DISPLAY_HEIGHT * 4);
     const image = new ImageData(buf, OS_DISPLAY_WIDTH, OS_DISPLAY_HEIGHT);
     let shown: unknown = null;
@@ -48,6 +49,8 @@ export function DisplayPanel({ rt, dark }: { rt: MachineRuntime; dark: boolean }
       shownVersion = d.version;
       d.render(buf);
       ctx.putImageData(image, 0, 0);
+      // (the PRESENT count the canvas shows: a test reads the frame rate from it)
+      canvas.dataset.presents = String(d.presents);
     };
     draw();
     return () => cancelAnimationFrame(frame);

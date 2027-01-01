@@ -19,7 +19,7 @@ export function OsMachineBody({ comp, ctx }: { comp: CircuitComponentInstance; c
   const [, tick] = useReducer((n: number) => n + 1, 0);
   const rt = peekMachine(comp.id);
   const running = rt?.runner.status === 'running';
-  const builtIn = !rt && machineState(comp).elf !== undefined;
+  const builtIn = !rt && (machineState(comp).elf !== undefined || machineState(comp).builtIn !== undefined);
   useEffect(() => {
     if (!builtIn) return;
     machineRuntime(comp);

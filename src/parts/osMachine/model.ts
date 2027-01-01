@@ -1,7 +1,8 @@
 // The OS machine part's state (comp.state.part, JSON-safe): the memory map profile, the ROM and RAM sizes, the
 // timebase of MTIME, and profile V's mode (bare M-mode, or Linux: S / U modes, Sv32 and the built-in SBI) with the
 // Linux mode's bootargs, and a built-in program a preset brings (an ELF that loads, and may start, when the machine is
-// made). The machine itself (core, memories, devices, the loaded program, the terminal) lives in the run-time object
+// made; or a program the desktop app ships, builtIn: 'doom', fetched with its data file when the machine is made, so
+// the circuit file stays small). The machine itself (core, memories, devices, the loaded program, the terminal) lives in the run-time object
 // of runtime.ts, keyed by the component id. Geometry of the body and its pins (track O: the GPIO port and the IRQ
 // inputs, along the bottom edge).
 import type { CircuitComponentInstance } from '../../types/circuit';
@@ -80,7 +81,24 @@ export interface OsMachinePartState {
   elfName?: string;
   /** The built-in program starts by itself once loaded */
   autorun?: boolean;
+  /**
+   * A program the desktop app ships (BUILT_INS) instead of an ELF in the circuit: fetched with its data file when the
+   * machine is made, then started (profile V, bare); undefined: none
+   */
+  builtIn?: string;
 }
+
+/** The programs the desktop app ships (electron/main.cjs lds-doom:read) */
+export const BUILT_INS: readonly string[] = ['doom'];
+/**
+ * The share of the time the runner takes (OsRunner.duty): the default, and Doom's. Doom runs every slice back to back,
+ * with only a zero-delay yield between them (the page still draws and takes input in between): measured in the app,
+ * 30 MIPS instead of 24 and about a quarter more frames a second (os-machine-doom.md "Speed"). A duty between the two
+ * gains nothing: a rest under about 4 ms is a nested setTimeout, which the browser makes 4 ms long
+ */
+export const DEFAULT_DUTY = 0.8;
+export const DOOM_DUTY = 1;
+export const runDuty = (s: OsMachinePartState): number => (s.builtIn === 'doom' ? DOOM_DUTY : DEFAULT_DUTY);
 
 const pick = (v: unknown, list: readonly number[], fallback: number): number => (typeof v === 'number' && list.includes(v) ? v : fallback);
 
@@ -95,6 +113,7 @@ export function machineState(comp: CircuitComponentInstance): OsMachinePartState
     mode: profile === 'V' && s?.mode === 'linux' ? 'linux' : 'bare',
     bootargs: typeof s?.bootargs === 'string' && s.bootargs !== OLD_DEFAULT_BOOTARGS ? s.bootargs.slice(0, BOOTARGS_MAX) : DEFAULT_BOOTARGS,
     ...(typeof s?.elf === 'string' && s.elf ? { elf: s.elf, elfName: typeof s.elfName === 'string' ? s.elfName : 'program.elf', autorun: s.autorun === true } : {}),
+    ...(profile === 'V' && typeof s?.builtIn === 'string' && BUILT_INS.includes(s.builtIn) ? { builtIn: s.builtIn, autorun: s.autorun === true } : {}),
   };
 }
 

@@ -109,6 +109,13 @@ contextBridge.exposeInMainWorld('ldsSrc', {
   onChanged: listen('lds-src:changed', (cb, p) => cb(p)),
 });
 
+// Doom on the OS machine (Doom step 2): see src/parts/osMachine/builtIn.ts and electron/main.cjs. Only a file name
+// from the main process's list crosses; the bytes come back.
+contextBridge.exposeInMainWorld('ldsDoom', {
+  read: (name) => ipcRenderer.invoke('lds-doom:read', String(name)),
+  available: () => ipcRenderer.invoke('lds-doom:available'),
+});
+
 // Links that leave the app (a lesson's book section): see src/lessons/ui/openLink.ts. Only the URL crosses; the main
 // process opens https links in the system browser and refuses anything else.
 contextBridge.exposeInMainWorld('ldsShell', {

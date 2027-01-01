@@ -146,5 +146,26 @@
       "size": "Image başlığındaki image_size dosyadan küçük",
       "elf": "ELF dosyası bir RV32 yürütülebilir dosyası olarak okunamıyor"
     }
+  },
+  "dataFile": {
+    "label": "Veri dosyası",
+    "title": "Makinenin her sıfırlamada RAM'ine koyduğu dosya, diski olmayan bir program için: baytları 0x8200_0000'da, hemen altında 0x81FF_FFF0'da bir başlık (0x4C445357 sözcüğü, sonra uzunluk). Doom WAD dosyasını oradan okur",
+    "none": "yok",
+    "info": "{{name}}, {{size}}",
+    "load": "Dosya yükle…",
+    "loadTitle": "Veri dosyasını seçin (Doom için freedoom1.wad ya da doom1.wad gibi bir IWAD); makine sıfırlanır, duraklatılmış kalır",
+    "clear": "Kaldır",
+    "clearTitle": "Veri dosyasını kaldır (makine sıfırlanır, duraklatılmış kalır)",
+    "set": "Veri dosyası {{name}}: {{bytes}} bayt, {{address}} adresinde; makine sıfırlandı",
+    "cleared": "Veri dosyası yok",
+    "tooLarge": "Dosya ({{bytes}} bayt) sığmıyor: bu RAM'de 0x8200_0000'dan sonra {{room}} baytlık yer var (64 MB RAM seçin)",
+    "linux": "Linux kipi veri dosyası almaz (Linux'a bir initramfs verin)",
+    "notInRam": "Makinede değil: seçilen RAM için fazla büyük (daha büyük bir RAM seçin)"
+  },
+  "builtIn": {
+    "loading": "Doom uygulamadan yükleniyor…",
+    "web": "Doom yalnızca masaüstü uygulamasıyla gelir (Windows için Logic Design Studio); web sürümünde ELF ve veri dosyasını kendiniz yükleyin",
+    "missing": "Doom dosyaları bu derlemede yok (geliştirmede: npm run bundle:doom çalıştırın)",
+    "error": "Doom yüklenemedi: {{message}}"
   }
 }

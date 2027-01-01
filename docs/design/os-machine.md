@@ -439,3 +439,29 @@ Tests: `npm run test:os-gpio` (the port's registers, the IRQ path on T and V, th
 profiles, the WFI wake, the preset run through its circuit, a machine saved before the pins opened and run, the two RTOS
 samples on the preset, the preset with a clock run by the simulation worker in a worker thread while the machine
 runs on the main thread, and the latency bounds above).
+
+## 10. A file in memory (the data file; Doom step 2)
+
+A bare program has no disk. The machine can hold one file for it instead (`OsMachine.setDataFile({ bytes, name })`,
+the window's **Data file** row in profile V's bare mode): every reset writes the file's bytes into the RAM at
+`DATA_FILE_ADDRESS` = `0x8200_0000` and, just below, a header at `DATA_FILE_HEADER` = `0x81FF_FFF0`:
+
+| Address | Word |
+| --- | --- |
+| `0x81FF_FFF0` | `DATA_FILE_MAGIC` = `0x4C44_5357` ("LDSW" as a little-endian word); anything else: no file |
+| `0x81FF_FFF4` | the file's length in bytes |
+| `0x8200_0000` | the file |
+
+- The program reads the file as memory (the Doom port's `fopen` of its WAD hands out a `FILE` over it); a store into it
+  changes the copy until the next reset. The program's own chunks are written after the file, so an image that
+  overlaps the area wins; a program that uses the file keeps its heap and stack out of `0x81FF_FFF0` and above.
+- The RAM must reach the header and the whole file: 32 MB at most with 64 MB of RAM, none with 16 MB or in profile T
+  (RAM at `0x1000_0000`). `setDataFile` returns false (nothing changes) when it does not fit; the Linux mode refuses
+  it (Linux takes an initramfs).
+- The part keeps the file in its run-time object (as the initramfs: not in the circuit file) and gives it to every
+  machine built anew; one built with a smaller RAM does not hold it, and the row says so. Loading or clearing it resets
+  the machine, paused.
+- Tests: `npm run test:os-machine` (placement, the header, a reset and a program load keep it, too large and the
+  Linux mode refused, cleared).
+
+The preset "OS machine: Doom" uses it for freedoom1.wad: [os-machine-doom.md](os-machine-doom.md).

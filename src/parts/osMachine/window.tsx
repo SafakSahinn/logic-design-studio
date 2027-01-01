@@ -109,7 +109,8 @@ export function OsMachineWindow({ comp, dark, apply, close }: PartDialogProps): 
   const [showRegs, setShowRegs] = useState(true);
   // the Display toggle: null follows the program (on once it has drawn: a PRESENT, or a palette set), the user's choice
   // holds while the window is open
-  const [displayChoice, setDisplayChoice] = useState<boolean | null>(null);
+  // (a built-in program that draws, Doom, starts with it on)
+  const [displayChoice, setDisplayChoice] = useState<boolean | null>(s.builtIn ? true : null);
   const display = rt.machine.display;
   const drawn = !!display && (display.presents > 0 || display.palette.some((c) => c !== 0));
   const showDisplay = !!display && (displayChoice ?? drawn);

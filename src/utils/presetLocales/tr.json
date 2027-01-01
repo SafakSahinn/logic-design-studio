@@ -666,6 +666,13 @@
         "osg_lo": "Basma (birler)"
       }
     },
+    "os_machine_doom": {
+      "name": "İşletim Sistemi Makinesi: Doom",
+      "description": "İşletim sistemi makinesinde Doom (doomgeneric uyarlaması, özgür Freedoom oyun verisiyle): profil V, yalın M kipi, 64 MB RAM. Program ve freedoom1.wad masaüstü uygulamasıyla gelir; makine kurulurken bunları yükler ve Doom kendiliğinden başlayıp makinenin 320 × 200 ekranına çizer. Penceresi için makineye çift tıklayın: Ekran paneli oyunu gösterir; ona tıklayıp klavyeyle oynayın (yürümek için oklar, ateş için Ctrl, kapı açmak için Boşluk, menülerde Enter ve Escape). Pencerenin Veri dosyası satırı başka bir IWAD da alır (paylaşılan sürümün doom1.wad dosyası gibi). Web sürümünde Doom dosyaları yoktur: orada ELF ve veri dosyasını kendiniz yükleyin.",
+      "labels": {
+        "doom_os": "Doom makinesi"
+      }
+    },
     "rv32i_brick_1": {
       "name": "Tuğla Oyunu 1/6: İşlemci ve Bellek",
       "description": "Klasik el tipi tuğla oyununu sıfırdan kurmanın 1. adımı. RV32I işlemci IC'si, 64 KB program ROM'u (IMEM) ve 64 KB veri RAM'i (DMEM, 0x1000_0000). Adres bitleri 31:28 üzerindeki 4'ten 16'ya kod çözücü bölgeyi seçer: çıkış 1 RAM, çıkış 15 G/Ç (0xF000_0000). G/Ç bölgesine yapılan her yazma, 10 noktalık bir satırda görünen tek bir 10 bitlik yazmacı yazar. Cihaz saati kendi 5 kHz hızında çalışır. ROM, \"Tuğla 1: LED Satırı\" örneğinin derlenmiş halini zaten taşıyor; okumak ya da değiştirmek için C / C++ program penceresinde açın. Kılavuz: docs/brick-game.tr.md.",

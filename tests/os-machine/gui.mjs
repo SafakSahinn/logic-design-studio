@@ -10,7 +10,9 @@
 // keyboard interrupt. Then the same part in the Linux mode boots
 // tests/sbi's S-mode kernel, which ends through SBI SRST with code 0, and the Profile button opens the trace window. Last, with E2's images in build/linux, the real Linux (Image +
 // rootfs.cpio.gz) boots to the BusyBox prompt in the window and answers `uname -a`; then 64 MB from the RAM box, the
-// initramfs cleared and the single-file Image-initramfs boots to the prompt (MemTotal, the year from the RTC). Prints what it saw as JSON; screenshots go to OUT_DIR
+// initramfs cleared and the single-file Image-initramfs boots to the prompt (MemTotal, the year from the RTC). Then, with
+// npm run bundle:doom's build/doom-dist, the preset "OS machine: Doom" runs Doom in the window's display and takes Escape
+// (screenshot os-machine-doom.png, or LDS_DOOM_SHOT). Prints what it saw as JSON; screenshots go to OUT_DIR
 // (default: %TEMP%/lds-os-machine-gui).
 //   node tests/os-machine/gui.mjs [--port=9471]
 import { spawn, spawnSync } from 'node:child_process';
@@ -34,6 +36,8 @@ if (!existsSync(join(ROOT, 'dist/index.html'))) {
 
 // E2's Linux images for the real-Linux step (skipped without them)
 const linuxDir = process.env.LDS_LINUX_DIR ?? join(ROOT, 'build', 'linux');
+// npm run bundle:doom's files for the Doom step (skipped without them)
+const doomDir = process.env.LDS_DOOM_DIR ?? join(ROOT, 'build', 'doom-dist');
 const work = mkdtempSync(join(tmpdir(), 'lds-os-machine-gui-'));
 const req = createRequire(join(ROOT, 'package.json'));
 // the session's part, and hello.c's ELF
@@ -351,6 +355,61 @@ try {
       await ev(`document.querySelector('${W} [data-os-machine="toggle"]').click()`);
     }
   } else out.linuxImages = `SKIP: no Linux images in ${linuxDir}`;
+
+  // Doom (step 2; only with npm run bundle:doom's build/doom-dist): the preset "OS machine: Doom" opens (?preset=),
+  // its machine fetches doom.elf and freedoom1.wad through window.ldsDoom and starts by itself; its window opens with
+  // the Display panel on and the WAD as the data file; the game draws (not an all-black frame); Escape on the focused
+  // canvas reaches it (the frame changes, the game runs on)
+  if (existsSync(join(doomDir, 'doom.elf')) && existsSync(join(doomDir, 'freedoom1.wad'))) {
+    await ev(`document.querySelector('[data-os-machine-window] [data-os-machine="close"]')?.click()`);
+    const origin0 = await ev(`performance.timeOrigin`);
+    const base = await ev(`location.href.split('?')[0].split('#')[0]`);
+    await ev(`(location.href = ${JSON.stringify(`${base}?preset=os_machine_doom`)}, 1)`);
+    await sleep(2500);
+    await wait(`document.readyState === 'complete'`, 30000);
+    const DB = `document.querySelector('[data-comp-id="doom_os"] [data-os-machine-body="status"]')`;
+    expect('doomPageLoaded', (await ev(`performance.timeOrigin`)) !== origin0);
+    out.doomBody = await wait(`(()=>{const s=${DB}?.textContent; return s && s.startsWith('Running') ? s : null})()`, 30000);
+    expect('doomRuns', /^Running at [\d.]+ MIPS/.test(out.doomBody ?? ''));
+    const rd = JSON.parse(await ev(`JSON.stringify(${DB}.getBoundingClientRect())`));
+    for (const clickCount of [1, 2]) {
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: rd.x + rd.width / 2, y: rd.y + rd.height / 2 + 40, button: 'left', clickCount });
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rd.x + rd.width / 2, y: rd.y + rd.height / 2 + 40, button: 'left', clickCount });
+    }
+    const DW = `[data-os-machine-window="doom_os"]`;
+    const DC = `document.querySelector('${DW} [data-os-machine="display-canvas"]')`;
+    expect('doomDisplayOn', await wait(`document.querySelector('${DW} [data-os-machine="display-toggle"]')?.checked === true && !!${DC}`, 5000));
+    out.doomDataFile = await ev(`document.querySelector('${DW} [data-os-machine="data-file"]')?.textContent`);
+    expect('doomDataFile', /^freedoom1\.wad, [\d.]+ MB$/.test(out.doomDataFile ?? ''));
+    // (frames: the PRESENTs the canvas has shown; how fast depends on the computer and what else runs on it)
+    out.doomPresents = await wait(`(()=>{const n=Number(${DC}?.dataset.presents ?? 0); return n > 20 ? n : null})()`, 90000);
+    expect('doomPresents', out.doomPresents > 20);
+    const frame = `(()=>{const d=${DC}.getContext('2d').getImageData(0,0,320,200).data; let lit=0, h=0; for(let i=0;i<d.length;i+=4){ if(d[i]|d[i+1]|d[i+2]) lit++; h=(h*31+d[i]+d[i+1]*7+d[i+2]*13)|0; } return {lit, h}})()`;
+    const f0 = await ev(frame);
+    out.doomLitPixels = f0.lit;
+    expect('doomNotBlack', f0.lit > 320 * 200 * 0.2);
+    // Escape on the focused canvas: the menu (the frame changes, more frames come)
+    const dc = JSON.parse(await ev(`JSON.stringify(${DC}.getBoundingClientRect())`));
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: dc.x + 60, y: dc.y + 60, button: 'left', clickCount: 1 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: dc.x + 60, y: dc.y + 60, button: 'left', clickCount: 1 });
+    expect('doomFocus', await wait(`document.activeElement === ${DC}`, 2000));
+    const p0 = Number(await ev(`${DC}.dataset.presents`));
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', code: 'Escape', key: 'Escape', windowsVirtualKeyCode: 27 });
+    await sleep(150);
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Escape', key: 'Escape', windowsVirtualKeyCode: 27 });
+    let f1 = f0;
+    let p1 = p0;
+    for (let i = 0; i < 40 && (f1.h === f0.h || p1 < p0 + 3); i++) {
+      await sleep(250);
+      f1 = await ev(frame);
+      p1 = Number(await ev(`${DC}.dataset.presents`));
+    }
+    expect('doomEscape', f1.h !== f0.h && p1 >= p0 + 3);
+    out.doomSpeed = await ev(`document.querySelector('${DW} [data-os-machine="speed"]')?.textContent`);
+    await sleep(1500);
+    const png = await send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(process.env.LDS_DOOM_SHOT ?? join(process.env.OUT_DIR, 'os-machine-doom.png'), Buffer.from(png.result.data, 'base64'));
+  } else out.doom = `SKIP: no Doom files in ${doomDir} (npm run bundle:doom)`;
   out.logs = logs.filter((l) => l.startsWith('EXC') || l.startsWith('error'));
   expect('noErrors', out.logs.length === 0);
   c.close();

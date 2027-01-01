@@ -146,5 +146,26 @@
       "size": "The Image header gives an image_size smaller than the file",
       "elf": "The ELF file cannot be read as an RV32 executable"
     }
+  },
+  "dataFile": {
+    "label": "Data file",
+    "title": "A file the machine puts into its RAM at every reset, for a program without a disk: its bytes at 0x8200_0000, below them at 0x81FF_FFF0 a header (the word 0x4C445357, then the length). Doom reads its WAD from there",
+    "none": "none",
+    "info": "{{name}}, {{size}}",
+    "load": "Load file…",
+    "loadTitle": "Choose the data file (Doom: an IWAD such as freedoom1.wad or doom1.wad); the machine resets, paused",
+    "clear": "Clear",
+    "clearTitle": "Remove the data file (the machine resets, paused)",
+    "set": "Data file {{name}}: {{bytes}} bytes at {{address}}; the machine was reset",
+    "cleared": "No data file",
+    "tooLarge": "The file ({{bytes}} bytes) does not fit: this RAM has room for {{room}} bytes from 0x8200_0000 (choose 64 MB of RAM)",
+    "linux": "The Linux mode takes no data file (give Linux an initramfs)",
+    "notInRam": "Not in the machine: too large for the RAM chosen (choose a larger RAM)"
+  },
+  "builtIn": {
+    "loading": "Loading Doom from the app…",
+    "web": "Doom comes only with the desktop app (Logic Design Studio for Windows); in the web edition load an ELF and a data file yourself",
+    "missing": "Doom's files are not in this build (in development: run npm run bundle:doom)",
+    "error": "Doom could not be loaded: {{message}}"
   }
 }

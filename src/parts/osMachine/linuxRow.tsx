@@ -1,15 +1,19 @@
 // The OS machine window's profile V row: the mode (bare M-mode, or Linux: S / U modes, Sv32, the built-in SBI) and
 // the RAM size, and in the Linux mode the boot payload: a kernel Image (or an ELF payload), an initramfs, the
-// bootargs of the device tree.
+// bootargs of the device tree; in the bare mode the data file (a file the machine puts into its RAM at 0x8200_0000 at
+// every reset, for a program without a disk: Doom's WAD).
 import { useRef, useState, type ReactNode } from 'react';
-import { FileArchive, FileUp, X } from 'lucide-react';
+import { FileArchive, FileUp, HardDrive, X } from 'lucide-react';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { BOOTARGS_MAX, MODES, RAM_SIZES, isLinux, machineState, sizeText, type MachineCommand } from './model';
-import { loadKernel, setInitrd, type LoadOutcome, type MachineRuntime } from './runtime';
+import { loadKernel, setDataFile, setInitrd, type LoadOutcome, type MachineRuntime } from './runtime';
 import { t } from './text';
 
 /** A kernel Image of a few tens of MB at most (the RAM is 64 MB at most) */
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
+
+/** "27.3 MB", "12 KB" */
+const fileSize = (n: number): string => (n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
 
 export interface LinuxRowProps {
   comp: CircuitComponentInstance;
@@ -32,6 +36,10 @@ export function LinuxRow({ comp, rt, dark, apply, onOutcome }: LinuxRowProps): R
   const linux = isLinux(s);
   const kernelRef = useRef<HTMLInputElement>(null);
   const initrdRef = useRef<HTMLInputElement>(null);
+  const dataRef = useRef<HTMLInputElement>(null);
+  const data = rt.dataFile;
+  // (kept in the runtime, but too large for the RAM chosen since: the machine does not hold it)
+  const dataOut = !!data && rt.machine.dataFile !== data;
   // the bootargs being edited (null: the part's own)
   const [draft, setDraft] = useState<string | null>(null);
   const args = draft ?? s.bootargs;
@@ -77,6 +85,26 @@ export function LinuxRow({ comp, rt, dark, apply, onOutcome }: LinuxRowProps): R
           ))}
         </select>
       </label>
+      {!linux && (
+        <>
+          <span className={`mx-1 h-4 border-l ${dark ? 'border-slate-700' : 'border-slate-300'}`} />
+          <span className={`inline-flex items-center gap-1 ${sub}`} title={t('dataFile.title')}>
+            <HardDrive size={13} /> {t('dataFile.label')}
+          </span>
+          <span data-os-machine="data-file" className={`font-mono text-[11px] ${dataOut ? 'text-red-500' : ''}`} title={dataOut ? t('dataFile.notInRam') : undefined}>
+            {data ? t('dataFile.info', { name: data.name, size: fileSize(data.bytes.length) }) : t('dataFile.none')}
+          </span>
+          <button type="button" data-os-machine="data-load" className={btn} onClick={() => dataRef.current?.click()} title={t('dataFile.loadTitle')}>
+            <FileUp size={13} /> {t('dataFile.load')}
+          </button>
+          {data && (
+            <button type="button" data-os-machine="data-clear" className={btn} onClick={() => onOutcome(setDataFile(rt, null, null))} title={t('dataFile.clearTitle')}>
+              <X size={13} /> {t('dataFile.clear')}
+            </button>
+          )}
+          <input ref={dataRef} type="file" data-os-machine="data-input" className="hidden" onChange={pick((b, n) => setDataFile(rt, b, n))} />
+        </>
+      )}
       {linux && (
         <>
           <span className={`mx-1 h-4 border-l ${dark ? 'border-slate-700' : 'border-slate-300'}`} />

@@ -15,20 +15,25 @@
 // the worker instead (pinLink.ts). A machine made or built anew takes the levels the part's input pins already show
 // (inputs.ts): nothing else would hand them over until the circuit is simulated again or a worker snapshot changes
 // them. A part with a built-in program (a preset's ELF) loads it when
-// its machine is made, and starts it when the part says so.
+// its machine is made, and starts it when the part says so; a part with builtIn 'doom' fetches the ELF and its WAD
+// from the desktop app (builtIn.ts) instead, sets the WAD as the data file and starts Doom.
+//
+// The data file (bare mode, machine.ts): a file the machine puts into its RAM at every reset (0x8200_0000, a header
+// below it), kept here as the initramfs is (not in the circuit file), and given to every machine built anew.
 //
 // Pin sync (OsRunner.pinSync; os-machine.md §9 "Latency"): while the part's GPIO out is wired (as the last
 // simulation on the page found it), a change of the outputs ends the machine's slice and the machine waits until the
 // circuit has taken them: on the page, the next simulation of the part (pinsTakenOnPage); during a worker run, the
 // first snapshot whose circuit took the post that carried them (pinLink.ts); at most PIN_WAIT_MS.
 import { EM_RISCV, ElfError, SOC_NAMESPACE, programFromElf, readElf, type ProgramImage } from '../../soc';
-import { OsMachine, OsRunner, PROFILE_T, PROFILE_V, isInitramfs, type OsRunnerHost } from '../../soc/osMachine';
+import { DATA_FILE_ADDRESS, OsMachine, OsRunner, PROFILE_T, PROFILE_V, isInitramfs, type OsDataFile, type OsRunnerHost } from '../../soc/osMachine';
 import i18n from '../../i18n';
 import { termBlank, termFeed, type TermOptions, type TermScreen } from '../../terminal/screen';
 import type { CircuitComponentInstance } from '../../types/circuit';
 import { requestSimulation } from '../registry';
 import { trim } from '../shared/socRuntime';
-import { SCREEN_COLS, SCREEN_ROWS, isLinux, machineState, type OsMachinePartState } from './model';
+import { SCREEN_COLS, SCREEN_ROWS, isLinux, machineState, runDuty, type OsMachinePartState } from './model';
+import { doomBridge, type BuiltInState } from './builtIn';
 import { hex, t } from './text';
 import { osPinsChanged, osPinsLinked, osPinsSeq, setOsEdgesHandler, setOsPinOutsProvider, setOsSnapshotHandler, type OsPinOuts } from './pinLink';
 import { applyPins, applyPinsOf } from './inputs';
@@ -57,6 +62,10 @@ export interface MachineRuntime {
   /** The Linux mode's initramfs and its file name */
   initrd: Uint8Array | null;
   initrdName: string | null;
+  /** The bare mode's data file (the machine holds it too when it fits its RAM) */
+  dataFile: OsDataFile | null;
+  /** A built-in program the desktop app ships (builtIn 'doom'): how its fetch went, null for none */
+  builtIn: { state: BuiltInState; message?: string } | null;
   /** The pins' inputs as last handed to the machine (pins.ts), '' before the first */
   pinsIn: string;
   /** GPIO out is wired, as the last simulation of the part on the page found it (pin sync) */
@@ -122,10 +131,12 @@ export const machinesVersion = (): number => version;
 
 const configOf = (s: OsMachinePartState) => `${s.profile}:${s.romBytes}:${s.ramBytes}:${isLinux(s) ? 'linux' : 'bare'}`;
 
-function build(rt: Pick<MachineRuntime, 'pending' | 'initrd'>, s: OsMachinePartState): OsMachine {
+function build(rt: Pick<MachineRuntime, 'pending' | 'initrd' | 'dataFile'>, s: OsMachinePartState): OsMachine {
   const linux = isLinux(s);
   const m = new OsMachine({ profile: s.profile === 'V' ? PROFILE_V : PROFILE_T, romBytes: s.romBytes, ramBytes: s.ramBytes, timebaseHz: s.timebaseHz, linux });
   if (linux) m.setBoot({ bootargs: s.bootargs, initrd: rt.initrd });
+  // (a data file too large for this RAM stays in the runtime, not in the machine: the window says so)
+  else if (rt.dataFile) m.setDataFile(rt.dataFile);
   m.onOutput = (b) => {
     rt.pending.push(b);
     if (rt.pending.length > PENDING_LIMIT) rt.pending.splice(0, rt.pending.length - PENDING_LIMIT / 2);
@@ -191,6 +202,10 @@ const fromBase64 = (text: string): Uint8Array => Uint8Array.from(atob(text), (c)
 
 /** A part's built-in program (a preset's ELF): loaded into its new machine, started when the part says so */
 function loadBuiltIn(rt: MachineRuntime, s: OsMachinePartState): void {
+  if (s.builtIn === 'doom') {
+    void fetchDoom(rt, s.autorun === true);
+    return;
+  }
   if (!s.elf) return;
   let bytes: Uint8Array;
   try {
@@ -201,8 +216,40 @@ function loadBuiltIn(rt: MachineRuntime, s: OsMachinePartState): void {
   if (loadElf(rt, bytes, s.elfName ?? 'program.elf').ok && s.autorun) rt.runner.start();
 }
 
-function newRunner(rt: MachineRuntime): OsRunner {
-  const r = new OsRunner(rt.machine, pageHost);
+const builtInState = (rt: MachineRuntime, state: BuiltInState, message?: string): void => {
+  rt.builtIn = { state, message };
+  rt.version++;
+  notifyMachines();
+};
+
+/**
+ * Doom from the desktop app: its ELF and freedoom1.wad, the WAD as the data file (unless the user has set one of
+ * their own meanwhile), then Doom starts. The web edition and a build without the files say why not
+ */
+async function fetchDoom(rt: MachineRuntime, autorun: boolean): Promise<void> {
+  const bridge = doomBridge();
+  if (!bridge) return builtInState(rt, 'web');
+  builtInState(rt, 'loading');
+  try {
+    const [elf, wad] = await Promise.all([bridge.read('doom.elf'), bridge.read('freedoom1.wad')]);
+    // (the part left the circuit and its machine was dropped meanwhile)
+    if (runtimes.get(rt.key) !== rt) return;
+    if (!elf.ok || !wad.ok) return builtInState(rt, 'missing');
+    if (!rt.dataFile) {
+      const d = setDataFile(rt, wad.bytes, 'freedoom1.wad');
+      if (!d.ok) return builtInState(rt, 'error', d.message);
+    }
+    const l = loadElf(rt, elf.bytes, 'doom.elf');
+    if (!l.ok) return builtInState(rt, 'error', l.message);
+    builtInState(rt, 'ready');
+    if (autorun) rt.runner.start();
+  } catch (e) {
+    if (runtimes.get(rt.key) === rt) builtInState(rt, 'error', e instanceof Error ? e.message : String(e));
+  }
+}
+
+function newRunner(rt: MachineRuntime, s: OsMachinePartState): OsRunner {
+  const r = new OsRunner(rt.machine, pageHost, { duty: runDuty(s) });
   r.pinSync = () => rt.outWired;
   rt.pinsWait = 0;
   r.onChange = () => {
@@ -217,9 +264,9 @@ export function machineRuntime(comp: CircuitComponentInstance): MachineRuntime {
   const s = machineState(comp);
   let rt = runtimes.get(comp.id);
   if (!rt) {
-    const holder = { key: comp.id, screen: termBlank(SCREEN_COLS, SCREEN_ROWS), image: null, programName: null, version: 0, config: configOf(s), pending: [], initrd: null, initrdName: null, pinsIn: '', outWired: false, pinsWait: 0 } as unknown as MachineRuntime;
+    const holder = { key: comp.id, screen: termBlank(SCREEN_COLS, SCREEN_ROWS), image: null, programName: null, version: 0, config: configOf(s), pending: [], initrd: null, initrdName: null, dataFile: null, builtIn: null, pinsIn: '', outWired: false, pinsWait: 0 } as unknown as MachineRuntime;
     holder.machine = build(holder, s);
-    holder.runner = newRunner(holder);
+    holder.runner = newRunner(holder, s);
     rt = holder;
     runtimes.set(comp.id, rt);
     applyPinsOf(rt, comp);
@@ -249,7 +296,7 @@ function configure(rt: MachineRuntime, comp: CircuitComponentInstance, s: OsMach
     rt.runner.dispose();
     rt.config = config;
     rt.machine = build(rt, s);
-    rt.runner = newRunner(rt);
+    rt.runner = newRunner(rt, s);
     rt.pinsIn = '';
     applyPinsOf(rt, comp);
     // (a new machine: its port drives nothing yet)
@@ -337,6 +384,25 @@ export function setInitrd(rt: MachineRuntime, bytes: Uint8Array | null, name: st
   rt.initrd = bytes;
   rt.initrdName = bytes ? name : null;
   return { ok: true, message: bytes ? t('linux.initrdSet', { name, bytes: bytes.length }) : t('linux.initrdCleared') };
+}
+
+/**
+ * The bare mode: sets (or with null clears) the data file the machine puts into its RAM at every reset
+ * (DATA_FILE_ADDRESS); the machine resets, paused
+ */
+export function setDataFile(rt: MachineRuntime, bytes: Uint8Array | null, name: string | null): LoadOutcome {
+  const file = bytes ? { bytes, name: name ?? 'data.bin' } : null;
+  rt.runner.pause();
+  if (!rt.machine.setDataFile(file)) {
+    const m = rt.machine;
+    const room = Math.max(0, m.ram.base + m.ram.size - DATA_FILE_ADDRESS);
+    return { ok: false, message: m.sbi ? t('dataFile.linux') : t('dataFile.tooLarge', { bytes: bytes?.length ?? 0, room }) };
+  }
+  rt.runner.reset();
+  rt.dataFile = file;
+  rt.version++;
+  notifyMachines();
+  return { ok: true, message: file ? t('dataFile.set', { name: file.name, bytes: file.bytes.length, address: hex(DATA_FILE_ADDRESS) }) : t('dataFile.cleared') };
 }
 
 /** Bytes typed into the console */

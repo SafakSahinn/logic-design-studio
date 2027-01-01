@@ -91,6 +91,7 @@ import { configureG3d } from '../parts/graphics3d/model';
 import { g3dDemoProgram } from '../parts/graphics3d/demo';
 import { vgaTestPatternPreset, vgaTextDemoPreset, vgaTextGatesPreset, vgaTimingGatesPreset } from '../presets/vga';
 import { OS_MACHINE_GPIO_PRESET_ID, osMachineGpioPreset } from '../presets/osMachine/gpioDemo';
+import { OS_MACHINE_DOOM_PRESET_ID, osMachineDoomPreset } from '../presets/osMachine/doom';
 import { frameLatchPreset } from '../presets/frameLatch';
 import { terminalEchoPreset, terminalHelloPreset, uartGatesEchoPreset, uartGatesRxPreset, uartGatesTxPreset } from '../parts/terminal/demo';
 import { configureTs } from '../parts/tileSprite/model';
@@ -3817,6 +3818,8 @@ export const rawCircuitPresets = (): RawPreset[] => [
   // v4 track O: the OS machine wired to LEDs, switches, a button and two hex digits through its pins, running its
   // built-in sample (it runs on its own; the circuit has no clock)
   { id: OS_MACHINE_GPIO_PRESET_ID, category: 'processor', ...osMachineGpioPreset() },
+  // Doom step 2: Doom on the OS machine (profile V), its ELF and WAD fetched from the desktop app when the machine is made
+  { id: OS_MACHINE_DOOM_PRESET_ID, category: 'processor', ...osMachineDoomPreset() },
   // The Brick Game device, built in six steps (a classic monochrome handheld: 10 x 20 dot field, digits, buttons)
   ...Array.from({ length: BRICK_STEPS }, (_, i) => ({ id: brickPresetId(i + 1), category: 'processor' as const, timing: 'fast' as const, ...rv32iBrick(i + 1, undefined, undefined, BRICK_IMAGES[i]) })),
   // A colour falling-blocks game on the tile and sprite chip of the game console, at its own 5 kHz clock

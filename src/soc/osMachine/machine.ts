@@ -19,6 +19,14 @@
 // payload (a kernel Image or an ELF) in S-mode with a device tree made for this machine (linuxBoot.ts) at the top of
 // the RAM and the initramfs, if one is set, below it: a0 = 0 (the hart id), a1 = the device tree's address.
 //
+// The data file (os-machine.md "A file in memory"): a bare program has no disk, so the owner may hand the machine one
+// file (setDataFile). Every reset in the bare mode writes its bytes into the RAM at DATA_FILE_ADDRESS (0x8200_0000)
+// and a header at DATA_FILE_HEADER (0x81FF_FFF0, just below): word 0 DATA_FILE_MAGIC ("LDSW" read as a little-endian
+// word, 0x4C44_5357), word 1 the file's length in bytes. A program finds the file there (a magic that is not
+// DATA_FILE_MAGIC: no file) and reads it as memory; a store into it changes the copy until the next reset. The RAM
+// must reach DATA_FILE_ADDRESS + the length (profile V with 64 MB: 32 MB at most); the Linux mode does not take one
+// (it has its initramfs).
+//
 // Pins (track O, os-machine.md §9): the profile's GPIO port (gpio) and the external IRQ inputs (PLIC sources
 // LDS_EXT_IRQ_BASE..). The owner sets their inputs between run batches (setGpioInputs, setIrqInputs) and hears of a
 // change of the port's outputs (onPinsChange). With yieldOnPins set (OsRunner's pin sync, os-machine.md §9 "Latency")
@@ -62,6 +70,19 @@ export interface OsBootConfig {
   bootargs: string;
   /** An initramfs (cpio, gzip-compressed or not), null for none */
   initrd: Uint8Array | null;
+}
+
+/** Where a data file's bytes go in the RAM (the bare mode) */
+export const DATA_FILE_ADDRESS = 0x8200_0000;
+/** Where its header goes: word 0 DATA_FILE_MAGIC, word 1 the length in bytes */
+export const DATA_FILE_HEADER = 0x81ff_fff0;
+/** The header's magic ("LDSW" as a little-endian word) */
+export const DATA_FILE_MAGIC = 0x4c44_5357;
+
+/** A file in memory for a bare program (setDataFile) */
+export interface OsDataFile {
+  bytes: Uint8Array;
+  name: string;
 }
 
 const PAGE = 4096;
@@ -116,6 +137,8 @@ export class OsMachine implements OsMachineContext {
   private irqInputs = 0;
   /** The Linux mode's boot configuration (applies at the next load / reset) */
   boot: OsBootConfig = { bootargs: LINUX_DEFAULT_BOOTARGS, initrd: null };
+  /** The data file every reset puts into the RAM (the bare mode), null for none */
+  dataFile: OsDataFile | null = null;
   /** Where the last boot put the device tree and the initramfs (Linux mode with a payload), else null */
   bootLayout: LinuxBootLayout | null = null;
   private readonly consoleIn: (() => number) | null;
@@ -471,6 +494,23 @@ export class OsMachine implements OsMachineContext {
     return true;
   }
 
+  /** Whether a data file of `length` bytes fits: the bare mode, and the RAM holds the header and the whole file */
+  dataFileFits(length: number): boolean {
+    const end = this.ram.base + this.ram.size;
+    return !this.sbi && DATA_FILE_HEADER >= this.ram.base && DATA_FILE_ADDRESS + length <= end;
+  }
+
+  /**
+   * Sets (or with null clears) the data file; the machine resets, so the RAM holds it at once. False: the Linux mode,
+   * or it does not fit in the RAM (nothing changes)
+   */
+  setDataFile(file: OsDataFile | null): boolean {
+    if (file && !this.dataFileFits(file.bytes.length)) return false;
+    this.dataFile = file;
+    this.reset();
+    return true;
+  }
+
   private layoutFor(image: ProgramImage): LinuxBootLayout | null {
     let end = this.ram.base;
     for (const ch of image.chunks) end = Math.max(end, ch.address + ch.data.length + ch.zeroFill);
@@ -492,6 +532,13 @@ export class OsMachine implements OsMachineContext {
   private writeImage(): void {
     this.ram.u8.fill(0);
     this.rom?.u8.fill(0);
+    const f = this.dataFile;
+    if (f && !this.sbi) {
+      const v = new DataView(this.ram.u8.buffer);
+      v.setUint32(DATA_FILE_HEADER - this.ram.base, DATA_FILE_MAGIC, true);
+      v.setUint32(DATA_FILE_HEADER - this.ram.base + 4, f.bytes.length, true);
+      this.ram.u8.set(f.bytes, DATA_FILE_ADDRESS - this.ram.base);
+    }
     if (!this.program) return;
     for (const ch of this.program.chunks) {
       const m = this.regionOf(ch.address, ch.address + ch.data.length + ch.zeroFill)!;

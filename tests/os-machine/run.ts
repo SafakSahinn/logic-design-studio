@@ -11,7 +11,8 @@
 // plus the bus (fast RAM / ROM path, the device table, faults), the display and the keyboard at register level
 // (profile V's Doom step 1 devices: ID / palette / pixel widths / PRESENT and the RGBA frame; the FIFO, lost flag,
 // CTRL and hidUsageOf; both routed through the machine), the runner (slices, pause, step, the gate) and the GDB stub on
-// the machine (breakpoint, CSR read, continue to the end). Prints SKIP for the C parts without clang.
+// the machine (breakpoint, CSR read, continue to the end), and the data file (a file in memory at 0x8200_0000 with its
+// header, bare mode only). Prints SKIP for the C parts without clang.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -21,7 +22,7 @@ import { BYTE_ACCESS, HALF_WORD_ACCESS, READ_TRANSACTION, SocBusError, SocTransa
 import { EM_RISCV, readElf } from '../../src/soc/elf/reader';
 import { programFromElf, type ProgramImage } from '../../src/soc/program';
 import { Rv32imCore } from '../../src/soc/rv32im/cpu';
-import { OsMachine } from '../../src/soc/osMachine/machine';
+import { DATA_FILE_ADDRESS, DATA_FILE_HEADER, DATA_FILE_MAGIC, OsMachine } from '../../src/soc/osMachine/machine';
 import { PROFILE_V } from '../../src/soc/osMachine/profileV';
 import { OS_DISPLAY_BASE, OS_DISPLAY_REG, OsDisplay } from '../../src/soc/osMachine/display';
 import { hidUsageOf, OS_KEYBOARD_BASE, OS_KEYBOARD_IRQ, OsKeyboard } from '../../src/soc/osMachine/keyboard';
@@ -272,6 +273,40 @@ function runUntil(m: OsMachine, until: () => boolean, max = 50_000_000): number 
   check('machine V: reset clears the display and the keyboard', m.display!.presents === 0 && m.display!.pixels[0] === 0 && m.keyboard!.pending === 0 && !m.keyboard!.irqLevel());
   const t = new OsMachine({});
   check('machine T: no display, no keyboard; keyEvent is false', t.display === null && t.keyboard === null && !t.keyEvent(4, true));
+}
+
+// ---------------------------------------------------------------- 3. the data file (a file in memory, bare mode)
+
+{
+  const MB = 1024 * 1024;
+  const m = new OsMachine({ profile: PROFILE_V, ramBytes: 64 * MB, timebaseHz: 0 });
+  const word = (a: number) => new DataView(m.ram.u8.buffer).getUint32(a - m.ram.base, true);
+  const bytes = Uint8Array.from({ length: 5000 }, (_, i) => (i * 7 + 3) & 0xff);
+  const ok = m.setDataFile({ bytes, name: 'test.wad' });
+  const at = DATA_FILE_ADDRESS - m.ram.base;
+  const placed = () => m.ram.u8.subarray(at, at + bytes.length).every((b, i) => b === bytes[i]);
+  check('data file: placed at 0x8200_0000 at once', ok && m.dataFile?.name === 'test.wad' && placed());
+  check('data file: the header at 0x81FF_FFF0 (magic 0x4C445357, the length)', DATA_FILE_HEADER === 0x81fffff0 && word(DATA_FILE_HEADER) === DATA_FILE_MAGIC && DATA_FILE_MAGIC === 0x4c445357 && word(DATA_FILE_HEADER + 4) === bytes.length, `${word(DATA_FILE_HEADER).toString(16)} ${word(DATA_FILE_HEADER + 4)}`);
+  // a store into it changes the copy; a reset writes it again, as a program load does
+  m.ram.u8[at] ^= 0xff;
+  m.reset();
+  check('data file: a reset writes it again', placed() && word(DATA_FILE_HEADER) === DATA_FILE_MAGIC);
+  const image: ProgramImage = { entry: 0x80000000, chunks: [{ address: 0x80000000, data: Uint8Array.of(0x6f, 0, 0, 0), zeroFill: 0 }], sections: [], symbols: [] } as unknown as ProgramImage;
+  const loaded = m.load(image);
+  check('data file: survives a program load (beside the program)', loaded.ok && placed() && m.ram.u8[0] === 0x6f && m.dataFile?.bytes === bytes);
+  // the largest that fits 64 MB: up to the top of the RAM; one byte more is refused and the old file stays
+  const room = m.ram.base + m.ram.size - DATA_FILE_ADDRESS;
+  check('data file: too large for the RAM is refused, the old one stays', room === 32 * MB && !m.setDataFile({ bytes: new Uint8Array(room + 1), name: 'big' }) && m.dataFile?.name === 'test.wad' && placed());
+  check('data file: exactly to the top of the RAM fits', m.dataFileFits(room) && !m.dataFileFits(room + 1));
+  check('data file: cleared, no header', m.setDataFile(null) && m.dataFile === null && word(DATA_FILE_HEADER) === 0 && m.ram.u8[at] === 0);
+  const small = new OsMachine({ profile: PROFILE_V, ramBytes: 16 * MB, timebaseHz: 0 });
+  check('data file: a 16 MB RAM does not reach 0x8200_0000', !small.setDataFile({ bytes: Uint8Array.of(1), name: 'x' }) && small.dataFile === null);
+  const t = new OsMachine({});
+  check('data file: profile T (RAM at 0x1000_0000) refuses it', !t.setDataFile({ bytes: Uint8Array.of(1), name: 'x' }));
+  const linux = new OsMachine({ profile: PROFILE_V, ramBytes: 64 * MB, timebaseHz: 10_000_000, linux: true });
+  linux.dataFile = { bytes: Uint8Array.of(1, 2, 3), name: 'forced' };
+  linux.reset();
+  check('data file: the Linux mode refuses it, and a reset there writes no header', !linux.setDataFile({ bytes: Uint8Array.of(1), name: 'x' }) && new DataView(linux.ram.u8.buffer).getUint32(DATA_FILE_HEADER - linux.ram.base, true) === 0);
 }
 
 // ---------------------------------------------------------------- the C programs
