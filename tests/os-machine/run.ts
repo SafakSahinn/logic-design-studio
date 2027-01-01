@@ -386,11 +386,11 @@ function runUntil(m: OsMachine, until: () => boolean, max = 50_000_000): number 
   const rec = (i: number) => String.fromCharCode(...ram.subarray(at(BUF) + i * 68, at(BUF) + i * 68 + 64)).replace(/\0.*$/s, '') + '=' + dv.getUint32(at(BUF) + i * 68 + 64, true);
   const listSmall = req(OS_SAVE_OP.LIST, '', 100);
   check('saves: list writes a record per file in name order (name padded to 64 bytes, then the length); a short buffer SMALL_BUFFER', list.result === 0 && list.out === 136 && rec(0) === 'b.dsg=3' && rec(1) === 'doomsav0.dsg=1000' && listSmall.result === OS_SAVE_ERROR.SMALL_BUFFER && listSmall.out === 136, `${rec(0)} ${rec(1)}`);
-  const bad = [req(OS_SAVE_OP.WRITE, '', 1), req(OS_SAVE_OP.WRITE, '../x', 1), req(OS_SAVE_OP.WRITE, '.hidden', 1), req(OS_SAVE_OP.WRITE, 'a:b', 1), req(OS_SAVE_OP.WRITE, 'x'.repeat(64), 1), req(9, 'a.dsg', 1), req(OS_SAVE_OP.WRITE, 'a.dsg', 16, 0x00001000), req(OS_SAVE_OP.WRITE, 'a.dsg', 8 << 20)];
+  const bad = [req(OS_SAVE_OP.WRITE, '', 1), req(OS_SAVE_OP.WRITE, '../x', 1), req(OS_SAVE_OP.WRITE, '.hidden', 1), req(OS_SAVE_OP.WRITE, 'a:b', 1), req(OS_SAVE_OP.WRITE, 'x'.repeat(64), 1), req(OS_SAVE_OP.WRITE, 'a.dsg.', 1), req(OS_SAVE_OP.WRITE, 'a.dsg ', 1), req(OS_SAVE_OP.WRITE, 'con.sav', 1), req(OS_SAVE_OP.WRITE, 'COM1', 1), req(9, 'a.dsg', 1), req(OS_SAVE_OP.WRITE, 'a.dsg', 16, 0x00001000), req(OS_SAVE_OP.WRITE, 'a.dsg', 8 << 20)];
   word(S + 4, 0x00002000);
   word(S + 8, 1);
   const badBlock = word(S + 12).readData;
-  check('saves: bad names, an unknown op, a buffer or a block outside RAM are BAD_REQUEST; over 1 MB TOO_LARGE', bad.slice(0, 7).every((r) => r.result === OS_SAVE_ERROR.BAD_REQUEST) && bad[7].result === OS_SAVE_ERROR.TOO_LARGE && badBlock === OS_SAVE_ERROR.BAD_REQUEST && owner.size === 2, bad.map((r) => r.result).join(','));
+  check('saves: bad names (a path, a leading or trailing dot, a trailing space, a reserved device name), an unknown op, a buffer or a block outside RAM are BAD_REQUEST; over 1 MB TOO_LARGE', bad.slice(0, 11).every((r) => r.result === OS_SAVE_ERROR.BAD_REQUEST) && bad[11].result === OS_SAVE_ERROR.TOO_LARGE && badBlock === OS_SAVE_ERROR.BAD_REQUEST && owner.size === 2, bad.map((r) => r.result).join(','));
   const big = req(OS_SAVE_OP.WRITE, 'big.dsg', OS_SAVE_MAX_BYTES);
   for (let i = owner.size; i < OS_SAVE_MAX_FILES; i++) req(OS_SAVE_OP.WRITE, `f${i}.dsg`, 1);
   const full = req(OS_SAVE_OP.WRITE, 'one-more.dsg', 1);

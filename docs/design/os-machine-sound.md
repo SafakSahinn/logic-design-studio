@@ -137,8 +137,9 @@ anything but that its saves are still there after a reset or the next day.
   buffer is too small; a list's bytes) and the name at +16 (64 bytes, NUL-terminated). A list writes 68-byte records in
   name order (the name NUL-padded to 64 bytes, then the length). `RESULT`: 0 done, 1 no such file, 2 full (32 files),
   3 too large (over 1 MB), 4 buffer too small, 5 bad request (the block or the buffer not in RAM, an unknown op, a name
-  the store does not take). A name is 1 .. 63 printable ASCII bytes, without `/ \ : * ? " < > |` and not starting with
-  `.`, so a host can keep it as a file of that name. The device reaches RAM through the machine's new
+  the store does not take). A name is 1 .. 63 printable ASCII bytes, without `/ \ : * ? " < > |`, not starting with `.`,
+  not ending with `.` or a space and not a reserved device name of Windows (`con`, `nul`, `com1` and so on, with any
+  extension), so a host can keep it as a file of that name; the desktop's check is the same. The device reaches RAM through the machine's new
   `OsMachineContext.memory`. A machine reset keeps the files; a hidden (debugger) write to `GO` runs nothing.
 - **The files are the page's** (`src/parts/osMachine/saves.ts`): the device holds a map that every machine of one
   program shares (`attach`), loaded once from the backend, and each change goes to the backend in order in the

@@ -141,8 +141,9 @@ kayıtlarının bir sıfırlamadan ya da ertesi günden sonra hâlâ orada olmas
   baytlar) ve +16'da ad (64 bayt, NUL ile biten). Liste ad sırasıyla 68 baytlık kayıtlar yazıyor (64 bayta NUL ile
   doldurulmuş ad, ardından uzunluk). `RESULT`: 0 tamam, 1 böyle dosya yok, 2 dolu (32 dosya), 3 çok büyük (1 MB'tan
   fazla), 4 arabellek küçük, 5 hatalı istek (blok ya da arabellek RAM'de değil, bilinmeyen işlem, deponun almadığı bir
-  ad). Ad 1 .. 63 baytlık yazdırılabilir ASCII; `/ \ : * ? " < > |` içermiyor ve `.` ile başlamıyor, böylece ana makine
-  onu aynı adlı bir dosya olarak tutabiliyor. Aygıt RAM'e makinenin yeni `OsMachineContext.memory`'si ile erişiyor.
+  ad). Ad 1 .. 63 baytlık yazdırılabilir ASCII; `/ \ : * ? " < > |` içermiyor, `.` ile başlamıyor, `.` ya da boşlukla
+  bitmiyor ve Windows'un ayrılmış aygıt adlarından biri değil (`con`, `nul`, `com1` gibi, uzantısı ne olursa olsun);
+  böylece ana makine onu aynı adlı bir dosya olarak tutabiliyor; masaüstünün denetimi de aynı. Aygıt RAM'e makinenin yeni `OsMachineContext.memory`'si ile erişiyor.
   Makineyi sıfırlamak dosyaları silmiyor; `GO`'ya gizli (hata ayıklayıcı) bir yazma hiçbir şey çalıştırmıyor.
 - **Dosyalar sayfanın** (`src/parts/osMachine/saves.ts`): aygıt, bir programın bütün makinelerinin paylaştığı bir
   eşlem tutuyor (`attach`); eşlem arka uçtan bir kez yükleniyor ve her değişiklik sırayla, arka planda arka uca

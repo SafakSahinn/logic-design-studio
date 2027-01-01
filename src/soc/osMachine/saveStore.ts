@@ -12,8 +12,9 @@
 //   +8  length  the buffer's bytes (list, read: its room; write: the file's length)
 //   +12 out     written by the device: list, the bytes of the records; read, the file's length (also when the buffer
 //               is too small for it)
-//   +16 name    the file's name, NUL-terminated, 1 .. 63 bytes of printable ASCII, no / \ : * ? " < > | and not
-//               starting with '.' (so a host can keep it as a file of that name)
+//   +16 name    the file's name, NUL-terminated, 1 .. 63 bytes of printable ASCII, no / \ : * ? " < > |, not
+//               starting with '.', not ending with '.' or a space, and not a reserved device name of Windows (con,
+//               prn, aux, nul, com0-9, lpt0-9, with any extension): so a host can keep it as a file of that name
 // A list writes one OS_SAVE_RECORD_BYTES record per file, in name order: the name NUL-padded to 64 bytes, then the
 // file's length. Limits: OS_SAVE_MAX_FILES files, OS_SAVE_MAX_BYTES each.
 //
@@ -50,9 +51,15 @@ export const OS_SAVE_MAX_BYTES = 1 << 20;
 /** The RAM bytes [address, address + length) for a hidden access, null when they are not all in RAM */
 export type OsMemoryView = (address: number, length: number) => Uint8Array | null;
 
-/** Whether the store takes this file name */
+/** Whether the store takes this file name (the same rule as electron/osSaves.cjs, which keeps the files on disk) */
 export function saveNameOk(name: string): boolean {
-  return /^[\x20-\x7e]{1,63}$/.test(name) && !/[/\\:*?"<>|]/.test(name) && !name.startsWith('.');
+  return (
+    /^[\x20-\x7e]{1,63}$/.test(name) &&
+    !/[/\\:*?"<>|]/.test(name) &&
+    !name.startsWith('.') &&
+    !/[. ]$/.test(name) &&
+    !/^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i.test(name.split('.')[0])
+  );
 }
 
 export class OsSaveStore implements SocSlave, OsDevice {

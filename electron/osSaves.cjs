@@ -12,7 +12,7 @@ const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
 
 /** A store's name: a program's (its ELF file name, or "doom") */
 const storeOk = (s) => typeof s === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(s) && !RESERVED.test(s.split('.')[0]) && !/\.$/.test(s);
-/** A file's name, as saveNameOk in saveStore.ts, and one Windows can keep */
+/** A file's name: the same rule as saveNameOk in src/soc/osMachine/saveStore.ts (the device refuses what this would) */
 const nameOk = (n) =>
   typeof n === 'string' && /^[\x20-\x7e]{1,63}$/.test(n) && !/[/\\:*?"<>|]/.test(n) && !n.startsWith('.') && !/[. ]$/.test(n) && !RESERVED.test(n.split('.')[0]);
 
