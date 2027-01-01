@@ -36,8 +36,8 @@ yakalayabilirdi. PRESENT yazıldığı anda pikseller paletten geçirilip göste
 onu gösterir. Hiç PRESENT yazmayan program için, sıfırlamadan sonraki ilk PRESENT'e kadar pencere canlı pikselleri
 gösterir.
 
-**Neden RAM'den doğrudan tarama değil de kopya.** Gerçek bir VGA kartının da kendi belleği var; kopya Doom'a kare
-başına yaklaşık 16.000 sözcük yazmasına mal oluyor, ortalama karenin 1,78 milyon komutunun yaklaşık %3'ü.
+**Neden RAM'den doğrudan tarama değil de kopya.** Gerçek bir VGA kartının da kendi belleği var; kopya (16.000 sözcük
+yazması) Doom'a kare başına yaklaşık 39.000 komuta mal oluyor, yaklaşık %1,6 (ölçüldü, doom-step0.tr.md §5).
 
 ## 3. Klavye
 

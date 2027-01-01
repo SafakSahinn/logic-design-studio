@@ -67,7 +67,13 @@ numbers; it runs beside the model and is small next to 1.7 M interpreted instruc
 `npm run measure:doom -- [frames | 0 | nodraw]`: the first run fetches doomgeneric at the pinned commit, Freedoom
 0.13.0 and the compiler-rt builtins into `build/doom/` (gitignored, nothing third-party is committed), builds with the
 bundled clang and runs on the OS machine. `frames` (default 300) measured frames; `0` the whole demo (about 7 minutes);
-`nodraw` the game logic alone. The frames copied out are saved as PNG in `build/doom/frames/`.
+`nodraw` the game logic alone; `keys` a scripted key test on the title screen (Escape, Down, Enter reach the menu).
+Some of the frames the port presents are saved as PNG in `build/doom/frames/`.
+
+Since step 1 ([os-display-keyboard.md](os-display-keyboard.md)) the port draws on the display (PRESENT), reads the
+keyboard and takes its time from the goldfish RTC; the harness sets the RTC's clock to 15,000 instructions a
+millisecond, so a run stays deterministic. The copy to the display adds about 39,000 instructions a frame (300
+frames of demo1: average 2,443,727 before, 2,482,623 after), about 1.6 %.
 
 ## 6. Verdict
 

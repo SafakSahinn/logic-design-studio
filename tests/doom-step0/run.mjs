@@ -1,10 +1,12 @@
-// Doom step 0 (docs/design/doom-step0.md): doomgeneric built for RV32IM with the bundled clang, run headless on the OS
-// machine (profile V, bare M-mode, 64 MB RAM, instruction timebase) with Freedoom's freedoom1.wad placed in RAM, under
-// -timedemo. Prints the instructions per frame (minstret around DG_DrawFrame) and the model's speed on this host;
-// saves a few frames as PNG. Nothing third-party is committed: the first run fetches doomgeneric (pinned commit),
+// Doom step 0 / 1 (docs/design/doom-step0.md): doomgeneric built for RV32IM with the bundled clang, run headless on the
+// OS machine (profile V, bare M-mode, 64 MB RAM, instruction timebase) with Freedoom's freedoom1.wad placed in RAM, under
+// -timedemo. The port (dg_lds.c) draws on the machine's display, reads its keyboard and its RTC. Prints the
+// instructions per frame (minstret around DG_DrawFrame) and the model's speed on this host; saves a few shown frames
+// as PNG. Nothing third-party is committed: the first run fetches doomgeneric (pinned commit),
 // Freedoom 0.13.0 and the compiler-rt builtins the program needs (soft float, 64-bit division) into build/doom/.
 // usage: npm run measure:doom -- [frames]   frames: measured frames (default 300); 0 = the whole demo
 //        npm run measure:doom -- nodraw     the whole demo with -nodraw: the game logic alone, per tic
+//        npm run measure:doom -- keys       no timedemo: keys typed on the title screen must open and walk the menu
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
@@ -25,8 +27,9 @@ const DOOM_SOURCES = 'am_map doomdef doomstat dstrings d_event d_items d_iwad d_
 
 const arg = process.argv[2] ?? '300';
 const nodraw = arg === 'nodraw';
-const frames = nodraw ? 0 : Number(arg);
-if (!nodraw && !(Number.isInteger(frames) && frames >= 0)) throw new Error(`usage: [frames | nodraw], got ${arg}`);
+const keys = arg === 'keys';
+const frames = nodraw || keys ? 0 : Number(arg);
+if (!nodraw && !keys && !(Number.isInteger(frames) && frames >= 0)) throw new Error(`usage: [frames | nodraw | keys], got ${arg}`);
 
 function run(cmd, args, opts = {}) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', ...opts });
@@ -105,9 +108,9 @@ await Promise.all(
     }
   }),
 );
-const variant = nodraw ? 'nodraw' : `f${frames}`;
+const variant = nodraw ? 'nodraw' : keys ? 'keys' : `f${frames}`;
 const dgObj = join(objDir, `dg_lds_${variant}.o`);
-run(clang, [...cflags, '-Wall', '-Werror', '-I', join(dg, 'doomgeneric'), `-DMAXFRAMES=${frames || 1000000}`, ...(nodraw ? ['-DNODRAW'] : []), '-c', join(here, 'dg_lds.c'), '-o', dgObj]);
+run(clang, [...cflags, '-Wall', '-Werror', '-I', join(dg, 'doomgeneric'), `-DMAXFRAMES=${frames || 1000000}`, ...(nodraw ? ['-DNODRAW'] : []), ...(keys ? ['-DINTERACTIVE'] : []), '-c', join(here, 'dg_lds.c'), '-o', dgObj]);
 const objs = readdirSync(objDir).filter((f) => f.endsWith('.o') && !f.startsWith('dg_lds_')).map((f) => join(objDir, f));
 const elf = join(work, `doom-${variant}.elf`);
 run(clang, [...target, '-nostdlib', '-fuse-ld=lld', '-Wl,--gc-sections', '-T', join(here, 'doom.ld'), ...objs, dgObj, '-o', elf]);
@@ -117,6 +120,6 @@ const bundle = join(work, 'run.mjs');
 await build({ input: join(here, 'run.ts'), platform: 'node', external: [/^node:/], output: { file: bundle, format: 'esm' }, logLevel: 'warn' });
 const out = join(work, 'frames');
 mkdirSync(out, { recursive: true });
-const r = spawnSync(process.execPath, [bundle, root, elf, wad, out], { stdio: 'inherit' });
+const r = spawnSync(process.execPath, [bundle, root, elf, wad, out, keys ? 'keys' : 'timedemo'], { stdio: 'inherit' });
 console.log(`frames saved in ${out}`);
 process.exitCode = r.status ?? 1;

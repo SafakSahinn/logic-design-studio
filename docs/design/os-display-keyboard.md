@@ -38,8 +38,8 @@ drawn. A PRESENT write composes the pixels through the palette into the shown fr
 only that. A program that never writes PRESENT still shows something: until the first PRESENT after a reset the window
 shows the live pixels. A hidden access (the debugger, the loader) has no side effect.
 
-**Why a copy and not a scan-out from RAM.** A real VGA card has its own memory too; the copy costs Doom about
-16,000 word stores a frame, about 3 % of the 1.78 M instructions of an average frame (doom-step0.md §3).
+**Why a copy and not a scan-out from RAM.** A real VGA card has its own memory too; the copy (16,000 word stores)
+costs Doom about 39,000 instructions a frame, about 1.6 % (measured, doom-step0.md §5).
 
 ## 3. Keyboard
 

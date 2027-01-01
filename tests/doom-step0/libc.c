@@ -364,14 +364,15 @@ void _exit(int code) __attribute__((noreturn));
 void abort(void) { puts("abort"); _exit(99); }
 int atexit(void (*fn)(void)) { (void)fn; return 0; }
 void lds_assert_fail(const char *e, const char *f, int l) { printf("assert %s at %s:%d\n", e, f, l); _exit(98); }
-#define MTIME_LO (*(volatile uint32_t *)0x0200bff8)
-#define MTIME_HI (*(volatile uint32_t *)0x0200bffc)
-uint64_t lds_mtime(void) {
-  uint32_t hi, lo;
-  do { hi = MTIME_HI; lo = MTIME_LO; } while (hi != MTIME_HI);
+/* the goldfish RTC of profile V: nanoseconds since 1970; reading TIME_LOW latches TIME_HIGH */
+#define RTC_TIME_LOW (*(volatile uint32_t *)0x00101000)
+#define RTC_TIME_HIGH (*(volatile uint32_t *)0x00101004)
+uint64_t lds_rtc_ns(void) {
+  uint32_t lo = RTC_TIME_LOW;
+  uint32_t hi = RTC_TIME_HIGH;
   return ((uint64_t)hi << 32) | lo;
 }
-int gettimeofday(struct timeval *tv, void *tz) { (void)tz; uint64_t us = lds_mtime() / 15; tv->tv_sec = (long)(us / 1000000); tv->tv_usec = (long)(us % 1000000); return 0; }
+int gettimeofday(struct timeval *tv, void *tz) { (void)tz; uint64_t us = lds_rtc_ns() / 1000; tv->tv_sec = (long)(us / 1000000); tv->tv_usec = (long)(us % 1000000); return 0; }
 unsigned sleep(unsigned s) { (void)s; return 0; }
 int usleep(unsigned us) { (void)us; return 0; }
 void trap_c(unsigned mcause) { printf("trap mcause=%x\n", mcause); _exit(97); }

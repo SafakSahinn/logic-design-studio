@@ -69,7 +69,13 @@ yok. Bu iş modelin yanında çalışıyor ve yorumlanan 1,7 M komutun yanında 
 `npm run measure:doom -- [kare | 0 | nodraw]`. İlk çalıştırma doomgeneric'i sabitlenmiş commit'te, Freedoom 0.13.0'ı
 ve compiler-rt parçalarını `build/doom/` klasörüne indirir (git yok sayar, üçüncü taraf hiçbir şey commit'lenmez).
 Sonra paketteki clang ile derleyip OS makinesinde çalıştırır. `kare` (varsayılan 300) ölçülen kare sayısı; `0` bütün
-demo (yaklaşık 7 dakika); `nodraw` yalnız oyun mantığı. Alınan kareler `build/doom/frames/` içine PNG olarak kaydedilir.
+demo (yaklaşık 7 dakika); `nodraw` yalnız oyun mantığı; `keys` başlık ekranında betikli tuş denemesi (Escape, Aşağı,
+Enter menüye ulaşıyor). Portun gösterdiği karelerin bir kısmı `build/doom/frames/` içine PNG olarak kaydedilir.
+
+Adım 1'den beri ([os-display-keyboard.tr.md](os-display-keyboard.tr.md)) port ekrana çiziyor (PRESENT), klavyeyi
+okuyor ve zamanı goldfish RTC'den alıyor; ölçüm düzeneği RTC'nin saatini milisaniyede 15.000 komuta bağlıyor, böylece
+çalıştırma tekrarlanabilir kalıyor. Ekrana kopya kare başına yaklaşık 39.000 komut ekliyor (demo1'in 300 karesi: önce
+ortalama 2.443.727, sonra 2.482.623), yaklaşık %1,6.
 
 ## 6. Karar önerisi
 
