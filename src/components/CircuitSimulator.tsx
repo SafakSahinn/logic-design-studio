@@ -149,7 +149,7 @@ import {
   SquareTerminal,
 } from 'lucide-react';
 import { analyzeCircuit, type CircuitAnalysisReport } from '../utils/circuitAnalyzer';
-import { IC_DATASHEETS, datasheetMatches, localizedDatasheet } from '../utils/icDatasheets';
+import { DATASHEETS, DATASHEET_GROUPS, datasheetGroup, datasheetGroupTitle, datasheetMatches, localizedDatasheet } from '../utils/icDatasheets';
 
 // Locale keys for the gallery card category badge (the raw ids are internal).
 const PRESET_CATEGORY_LABEL_KEYS: Record<string, string> = {
@@ -11412,7 +11412,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
       {showDatasheetModal && (() => {
         // The sheets that match the search; the right pane shows the selected one, or the first match when the
         // selection is filtered out, or nothing when no sheet matches
-        const datasheetList = IC_DATASHEETS.map((d) => localizedDatasheet(d)).filter((ds) => datasheetMatches(ds, datasheetSearch));
+        const datasheetList = DATASHEETS.map((d) => localizedDatasheet(d)).filter((ds) => datasheetMatches(ds, datasheetSearch));
         const activeDatasheet = datasheetList.find((ds) => ds.id === selectedDatasheetId) ?? datasheetList[0];
         return (
         <div
@@ -11468,51 +11468,68 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   </div>
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-2 space-y-1">
+                <div className="flex-1 overflow-y-auto px-2 pb-2">
                   {datasheetList.length === 0 && (
                     <p data-datasheet-empty className="px-2 py-6 text-center text-xs text-slate-500">
                       {tc('datasheet.noMatch', { query: datasheetSearch.trim() })}
                     </p>
                   )}
-                  {datasheetList.map((ds) => {
-                    const isSelected = ds.id === activeDatasheet?.id;
+                  {DATASHEET_GROUPS.map((group) => {
+                    const inGroup = datasheetList.filter((ds) => datasheetGroup(ds) === group);
+                    if (inGroup.length === 0) return null;
+                    const groupTitle = datasheetGroupTitle(group);
                     return (
-                      <button
-                        key={ds.id}
-                        data-datasheet-item={ds.id}
-                        onClick={() => setSelectedDatasheetId(ds.id)}
-                        className={`w-full text-left p-2.5 rounded-xl transition-all cursor-pointer border ${
-                          isSelected
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                            : 'bg-white text-slate-700 hover:bg-slate-100 border-slate-200/80'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-1">
-                          <span
-                            className={`font-mono font-extrabold text-xs px-2 py-0.5 rounded-md ${
-                              isSelected
-                                ? 'bg-indigo-700/60 text-white'
-                                : 'bg-slate-100 text-slate-800'
-                            }`}
-                          >
-                            {ds.code}
-                          </span>
-                          <span
-                            className={`text-[10px] font-semibold ${
-                              isSelected ? 'text-indigo-200' : 'text-slate-400'
-                            }`}
-                          >
-                            {ds.category}
-                          </span>
+                      <div key={group} data-datasheet-group={group}>
+                        <div className="sticky top-0 z-10 -mx-2 px-3 pt-2.5 pb-1.5 bg-slate-50/95 backdrop-blur-xs text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
+                          <span>{groupTitle}</span>
+                          <span className="font-mono font-semibold">{inGroup.length}</span>
                         </div>
-                        <p
-                          className={`text-[11px] line-clamp-1 font-medium ${
-                            isSelected ? 'text-indigo-100' : 'text-slate-600'
-                          }`}
-                        >
-                          {ds.name}
-                        </p>
-                      </button>
+                        <div className="space-y-1">
+                          {inGroup.map((ds) => {
+                            const isSelected = ds.id === activeDatasheet?.id;
+                            return (
+                              <button
+                                key={ds.id}
+                                data-datasheet-item={ds.id}
+                                onClick={() => setSelectedDatasheetId(ds.id)}
+                                className={`w-full text-left p-2.5 rounded-xl transition-all cursor-pointer border ${
+                                  isSelected
+                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                    : 'bg-white text-slate-700 hover:bg-slate-100 border-slate-200/80'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between mb-1 gap-2">
+                                  <span
+                                    className={`font-mono font-extrabold text-xs px-2 py-0.5 rounded-md ${
+                                      isSelected
+                                        ? 'bg-indigo-700/60 text-white'
+                                        : 'bg-slate-100 text-slate-800'
+                                    }`}
+                                  >
+                                    {ds.code}
+                                  </span>
+                                  {ds.category !== groupTitle && (
+                                    <span
+                                      className={`text-[10px] font-semibold truncate ${
+                                        isSelected ? 'text-indigo-200' : 'text-slate-400'
+                                      }`}
+                                    >
+                                      {ds.category}
+                                    </span>
+                                  )}
+                                </div>
+                                <p
+                                  className={`text-[11px] line-clamp-1 font-medium ${
+                                    isSelected ? 'text-indigo-100' : 'text-slate-600'
+                                  }`}
+                                >
+                                  {ds.name}
+                                </p>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
@@ -11604,6 +11621,16 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                           <span className="flex items-center gap-1">
                             <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block" /> {tc('datasheet.legendPower')}
                           </span>
+                          {activeDS.pins.some((p) => p.type === 'io') && (
+                            <span className="flex items-center gap-1">
+                              <span className="w-2.5 h-2.5 rounded-full bg-violet-500 inline-block" /> {tc('datasheet.legendIo')}
+                            </span>
+                          )}
+                          {activeDS.pins.some((p) => p.type === 'nc') && (
+                            <span className="flex items-center gap-1">
+                              <span className="w-2.5 h-2.5 rounded-full bg-slate-300 inline-block" /> {tc('datasheet.legendNc')}
+                            </span>
+                          )}
                         </div>
                       </div>
 
@@ -11620,6 +11647,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                                   ? 'bg-blue-50 text-blue-700 border-blue-300'
                                   : p.type === 'ctrl'
                                   ? 'bg-amber-50 text-amber-700 border-amber-300'
+                                  : p.type === 'io'
+                                  ? 'bg-violet-50 text-violet-700 border-violet-300'
+                                  : p.type === 'nc'
+                                  ? 'bg-slate-50 text-slate-400 border-slate-300 border-dashed'
                                   : 'bg-red-50 text-red-700 border-red-300';
                               return (
                                 <div key={p.pin} className="flex items-center gap-1.5 sm:gap-2 h-7" title={`Pin ${p.pin} (${p.label}): ${p.desc}`}>
@@ -11668,6 +11699,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                                   ? 'bg-blue-50 text-blue-700 border-blue-300'
                                   : p.type === 'ctrl'
                                   ? 'bg-amber-50 text-amber-700 border-amber-300'
+                                  : p.type === 'io'
+                                  ? 'bg-violet-50 text-violet-700 border-violet-300'
+                                  : p.type === 'nc'
+                                  ? 'bg-slate-50 text-slate-400 border-slate-300 border-dashed'
                                   : 'bg-red-50 text-red-700 border-red-300';
                               return (
                                 <div key={p.pin} className="flex items-center gap-1.5 sm:gap-2 h-7" title={`Pin ${p.pin} (${p.label}): ${p.desc}`}>
@@ -11717,6 +11752,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                     </div>
 
                     {/* Truth Table / Function Table */}
+                    {activeDS.truthTableRows.length > 0 && (
                     <div>
                       <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-2">
                         {tc('datasheet.truthTable')}
@@ -11746,8 +11782,10 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                         </table>
                       </div>
                     </div>
+                    )}
 
                     {/* Key Features */}
+                    {activeDS.features.length > 0 && (
                     <div>
                       <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-2">
                         {tc('datasheet.features')}
@@ -11764,11 +11802,14 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                         ))}
                       </div>
                     </div>
+                    )}
 
-                    {/* Application Notes */}
-                    <div className="p-4 bg-indigo-50/70 border border-indigo-200/80 rounded-2xl text-xs text-indigo-900 leading-relaxed">
-                      💡 <strong>{tc('datasheet.appNote')}</strong> {activeDS.applicationNotes}
-                    </div>
+                    {/* Application Notes (a generated sheet: where it comes from) */}
+                    {activeDS.applicationNotes && (
+                      <div className="p-4 bg-indigo-50/70 border border-indigo-200/80 rounded-2xl text-xs text-indigo-900 leading-relaxed">
+                        💡 <strong>{activeDS.generated ? tc('datasheet.basicSheet') : tc('datasheet.appNote')}</strong> {activeDS.applicationNotes}
+                      </div>
+                    )}
                   </div>
                 );
               })()}
@@ -11777,7 +11818,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
             {/* Footer */}
             <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
               <span className="text-xs text-slate-500">
-                {tc('datasheet.footerLead')}<strong>{IC_DATASHEETS.length}</strong>{tc('datasheet.footerTail')}
+                {tc('datasheet.footerLead')}<strong>{DATASHEETS.length}</strong>{tc('datasheet.footerTail')}
               </span>
               <button
                 onClick={() => setShowDatasheetModal(false)}

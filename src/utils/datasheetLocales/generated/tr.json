@@ -1,0 +1,27 @@
+{
+  "pin": {
+    "in": "{{name}} girişi",
+    "ctrl": "{{name}} denetim girişi",
+    "out": "{{name}} çıkışı",
+    "outOc": "{{name}} çıkışı (açık kollektör)",
+    "io": "{{name}} giriş/çıkışı",
+    "activeLow": " (aktif-düşük)",
+    "vcc": "Besleme Gerilimi (+5 V)",
+    "gnd": "Şase (0 V)",
+    "nc": "Boş (bağlı değil)",
+    "timing": "{{name}}: dış R / C için zamanlama bacağı, mantık bacağı değil"
+  },
+  "feature": {
+    "package": "{{pins}} bacaklı DIP kılıf: VCC {{vcc}}. bacakta, GND {{gnd}}. bacakta",
+    "openCollector": "Açık kollektörlü çıkışlar: yalnız 0'a çeker, 1 için pull-up direnci gerekir",
+    "triState": "Üç durumlu çıkışlar: etkin değilken boşta (Z) kalır",
+    "inout": "{{pins}} çift yönlü bacak",
+    "sequential": "Ardışıl: durumunu saklar (açılışta tümü 0)",
+    "unused": "Boş bacaklar: {{pins}}",
+    "timing": "Darbe genişliğini dış R ve C belirler (parçanın özelliklerinden ayarlanır)"
+  },
+  "note": "simülatördeki parçadan üretilmiştir. Bacak yerleşimi, bacak adları ve yönleri ile açıklama tuvale eklenen parçanınkilerle aynıdır.",
+  "group": {
+    "memory": "Bellek"
+  }
+}

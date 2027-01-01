@@ -1,0 +1,27 @@
+{
+  "pin": {
+    "in": "Input {{name}}",
+    "ctrl": "Control input {{name}}",
+    "out": "Output {{name}}",
+    "outOc": "Output {{name}} (open collector)",
+    "io": "Input/output {{name}}",
+    "activeLow": " (active low)",
+    "vcc": "Supply Voltage (+5V)",
+    "gnd": "Ground (0V)",
+    "nc": "Not connected",
+    "timing": "{{name}}: timing pin for the external R / C, not a logic pin"
+  },
+  "feature": {
+    "package": "{{pins}}-pin DIP package: VCC on pin {{vcc}}, GND on pin {{gnd}}",
+    "openCollector": "Open-collector outputs: they only pull low; a 1 needs a pull-up resistor",
+    "triState": "Tri-state outputs: they float (Z) while disabled",
+    "inout": "{{pins}} bidirectional pins",
+    "sequential": "Sequential: it keeps its state (all 0 at power-up)",
+    "unused": "Not connected pins: {{pins}}",
+    "timing": "The pulse width is set by the external R and C (in the part's attributes)"
+  },
+  "note": "made from the simulator part. The pinout, the pin names and directions and the description are exactly those of the part placed on the canvas.",
+  "group": {
+    "memory": "Memory"
+  }
+}

@@ -1,16 +1,26 @@
-// IC datasheets of the datasheet window. This table holds only the data (code, package, pin labels and kinds, the part
-// placed on the canvas); every text (name, category, description, pin descriptions, truth table, features, notes) lives
-// in datasheetLocales/{tr,en}.json (Aşama 7f-1b) and is read in the current UI language by localizedDatasheet().
+// IC datasheets of the datasheet window. This table holds only the data of the hand-written sheets (code, package, pin
+// labels and kinds, the part placed on the canvas); every text (name, category, description, pin descriptions, truth
+// table, features, notes) lives in datasheetLocales/{tr,en}.json (Aşama 7f-1b) and is read in the current UI language
+// by localizedDatasheet(). Every TTL chip of the library without a hand-written sheet gets a basic one made from the
+// part itself (icDatasheetsGenerated.ts), so DATASHEETS covers the whole TTL_CHIP_IDS list.
 import { currentLanguage, type Language } from '../i18n';
 import type { CircuitComponentInstance, ComponentType } from '../types/circuit';
+import { TTL_CHIPS, TTL_GROUPS, type TtlGroup } from '../parts/ttl/chips';
+import { TTL_CHIP_IDS, type TtlChipId } from '../parts/ttl/ids';
+import ttlEn from '../parts/ttl/locales/en.json';
+import ttlTr from '../parts/ttl/locales/tr.json';
 import { configureRam } from './circuitEngine';
 import en from './datasheetLocales/en.json';
 import tr from './datasheetLocales/tr.json';
+import genEn from './datasheetLocales/generated/en.json';
+import genTr from './datasheetLocales/generated/tr.json';
+import { generatedSheet, generatedText } from './icDatasheetsGenerated';
 
 export interface ICPinData {
   pin: number;
   label: string;
-  type: 'in' | 'out' | 'pwr' | 'ctrl';
+  /** in / out / control input / power; io = bidirectional, nc = not connected (or a non-logic timing pin) */
+  type: 'in' | 'out' | 'pwr' | 'ctrl' | 'io' | 'nc';
 }
 
 export interface ICDatasheetData {
@@ -21,6 +31,10 @@ export interface ICDatasheetData {
   simulatorCompType?: ComponentType;
   /** Settings of the parametric part placed on the canvas (width, select bits, ...) */
   simulatorSetup?: (c: CircuitComponentInstance) => CircuitComponentInstance;
+  /** The TTL chip of the library the sheet describes (generated sheets; a hand-written one is found by its part) */
+  ttlId?: TtlChipId;
+  /** A basic sheet made from the part (icDatasheetsGenerated.ts) */
+  generated?: boolean;
   pins: ICPinData[];
 }
 
@@ -52,6 +66,8 @@ const TEXTS: Record<Language, Record<string, ICDatasheetText>> = { en, tr };
 
 /** Texts of a datasheet in the given language (the current UI language by default) */
 export function datasheetText(id: string, language: Language = currentLanguage()): ICDatasheetText {
+  const sheet = DATASHEET_BY_ID.get(id);
+  if (sheet?.generated && sheet.ttlId) return generatedText(sheet.ttlId, language);
   const text = TEXTS[language][id];
   if (!text) throw new Error(`No ${language} texts for datasheet ${id}`);
   return text;
@@ -83,6 +99,31 @@ export function datasheetMatches(ds: ICDatasheet, query: string, language: Langu
   return typedNumber !== q && /^\d+$/.test(typedNumber) && lower(number).includes(typedNumber);
 }
 
+/** The list groups of the datasheet window: the TTL toolbox groups, then memory (74HC189) */
+export type DatasheetGroup = TtlGroup | 'memory';
+export const DATASHEET_GROUPS: DatasheetGroup[] = [...TTL_GROUPS, 'memory'];
+
+/** Title of a list group in one language ("Gates", "Decoders / Multiplexers", ...) */
+export function datasheetGroupTitle(group: DatasheetGroup, language: Language = currentLanguage()): string {
+  if (group === 'memory') return (language === 'tr' ? genTr : genEn).group.memory;
+  return (language === 'tr' ? ttlTr : ttlEn).group[group].replace(/^TTL:\s*/, '');
+}
+
+/** The TTL chip a sheet describes: its own ttlId, or the TTL part a hand-written sheet places */
+export function datasheetTtlId(data: ICDatasheetData): TtlChipId | undefined {
+  if (data.ttlId) return data.ttlId;
+  const t = data.simulatorCompType ?? '';
+  const id = t.startsWith('ttl') ? t.slice(3) : '';
+  return (TTL_CHIP_IDS as readonly string[]).includes(id) ? (id as TtlChipId) : undefined;
+}
+
+/** The list group of a sheet */
+export function datasheetGroup(data: ICDatasheetData): DatasheetGroup {
+  const ttlId = datasheetTtlId(data);
+  return ttlId ? TTL_CHIPS[ttlId].group : 'memory';
+}
+
+/** The hand-written sheets (richer than the generated ones: truth tables, features, application notes) */
 export const IC_DATASHEETS: ICDatasheetData[] = [
   {
     id: '74hc283',
@@ -466,3 +507,17 @@ export const IC_DATASHEETS: ICDatasheetData[] = [
     ],
   },
 ];
+
+/**
+ * Every datasheet of the window: the hand-written sheets and a generated one for each other TTL chip, by list group
+ * and then by chip number (7400, 7402, ..., 74181, 744017)
+ */
+export const DATASHEETS: ICDatasheetData[] = (() => {
+  const covered = new Set(IC_DATASHEETS.map(datasheetTtlId).filter((id) => id));
+  const all = [...IC_DATASHEETS, ...TTL_CHIP_IDS.filter((id) => !covered.has(id)).map(generatedSheet)];
+  const order = (d: ICDatasheetData) => DATASHEET_GROUPS.indexOf(datasheetGroup(d));
+  const num = (d: ICDatasheetData) => parseInt(chipNumber(d.code).replace(/^74/, ''), 10);
+  return all.sort((a, b) => order(a) - order(b) || num(a) - num(b));
+})();
+
+const DATASHEET_BY_ID = new Map(DATASHEETS.map((d) => [d.id, d]));
