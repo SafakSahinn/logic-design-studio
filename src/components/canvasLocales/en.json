@@ -376,14 +376,7 @@
     "hidePresets": "Hide presets",
     "showPresets": "Browse & load presets",
     "filterAll": "All",
-    "filterMusic": "🎵 Music, Keyboard & GPU",
-    "filterArithmetic": "Adders & ALU",
-    "filterBasic": "Basics & MUX",
-    "filterSequential": "Sequential & Memory (RAM)",
-    "filterBus": "Buses & Displays",
-    "presetSearch": "Search presets... (e.g. RAM, adder, counter)",
-    "filterProcessor": "Processors",
-    "filterGateLevel": "v3 gate level (preview)"
+    "presetSearch": "Search presets... (e.g. RAM, adder, counter)"
   },
   "webbar": {
     "tableShort": "Table",
@@ -613,17 +606,21 @@
     "title": "Circuit Presets & Example Library",
     "count": "{{presets}} circuits",
     "subtitle": "Combinational logic, memory elements, processor architecture and retro sound/graphics hardware",
+    "catBasic": "Gates & Decoders",
+    "catArithmetic": "Arithmetic",
     "catSequential": "Sequential / Memory",
-    "catBasic": "Basic Gates",
-    "catBus": "Bus / MUX",
-    "catMedia": "Retro Media / GPU",
+    "catBus": "Multi-bit Buses",
+    "catMedia": "Sound & Video",
+    "catSerial": "Keyboard, UART & Terminal",
+    "catProcessor": "Processors",
+    "catGames": "Games",
+    "catOsMachine": "OS Machine & Doom",
+    "catGateLevel": "Gate Level & Verilog",
     "search": "Search presets...",
     "parts": "{{parts}} parts",
     "wires": "{{wires}} wires",
     "load": "Load onto Canvas",
-    "footer": "Loading a preset saves the current work to the history (Ctrl+Z brings it back).",
-    "catProcessor": "Processor",
-    "catGateLevel": "v3 (gate level, preview)"
+    "footer": "Loading a preset saves the current work to the history (Ctrl+Z brings it back)."
   },
   "kmap": {
     "title": "Karnaugh Map (K-Map) Solver",

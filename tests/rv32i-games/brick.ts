@@ -67,7 +67,7 @@ function fingerprint(m: Machine, step: number, cycles: number): string {
 export async function brickSteps({ root, check, notes, timed }: BrickContext): Promise<void> {
   for (let step = 1; step <= BRICK_STEPS; step++) {
     const p = CIRCUIT_PRESETS.find((x) => x.id === brickPresetId(step));
-    check(!!p && p.category === 'processor' && !!p.name && p.name !== p.id, `brick step ${step}: no preset`);
+    check(!!p && p.category === 'games' && !!p.name && p.name !== p.id, `brick step ${step}: no preset`);
     const circuit = rv32iBrick(step);
     check(!('code' in findRv32iTemplate(circuit.components)), `brick step ${step}: the loader does not find IMEM / DMEM`);
     const sample = rv32iSample(`brick${step}`);

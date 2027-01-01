@@ -111,7 +111,7 @@ function presetChecks(check: BrickContext['check']): void {
   }
   check(!/tetr/i.test(s?.files.map((f) => f.text).join('') ?? ''), 'color blocks: a trademarked name in the sample');
   const p = CIRCUIT_PRESETS.find((x) => x.id === COLOR_BLOCKS_PRESET_ID);
-  check(!!p && p.category === 'processor' && p.timing === 'fast' && !!p.name && p.name !== p.id, 'color blocks: no preset');
+  check(!!p && p.category === 'games' && p.timing === 'fast' && !!p.name && p.name !== p.id, 'color blocks: no preset');
   const c = rv32iColorBlocksConsole();
   check(c.components.find((x) => x.id === 'rv_clk')?.state.clockRateHz === COLOR_BLOCKS.clockHz, 'color blocks: the clock is not at its own 4.2 kHz');
   const ts = c.components.find((x) => x.id === 'rv_tilesprite');

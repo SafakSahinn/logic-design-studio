@@ -5,7 +5,8 @@
  *   the hover/selection text colours;
  * - glossy: fixed colours in the emoji style (gradient body, top highlight, dark outline), readable on both themes.
  * The user picks the set in Settings > Preferences > Display (the toolboxIconStyle preference, glossy by default).
- * The example circuits gallery uses the same sets for its category filters (examples, bus and gatelevel are its own),
+ * The example circuits gallery uses the same sets for its category filters (examples, bus, terminal, games, osmachine and
+ * gatelevel are its own),
  * and so does the About window's feature list (simulation, fpga and lessons are its own).
  */
 import { useId, type ReactNode } from 'react';
@@ -180,6 +181,34 @@ const ICONS: Record<string, ReactNode> = {
       <circle cx="10" cy="10" r="7" />
       <line x1="15" y1="15" x2="21" y2="21" />
       <path d="M7 7.5h2.5a2.5 2.5 0 0 1 0 5H7Z" />
+    </>
+  ),
+  // Example circuits gallery, keyboard / UART / terminal filter: a terminal window with its prompt
+  terminal: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <polyline points="7,10 10,12.5 7,15" />
+      <line x1="12" y1="15.5" x2="17" y2="15.5" />
+    </>
+  ),
+  // Example circuits gallery, games filter: a gamepad with its cross and two buttons
+  games: (
+    <>
+      <path d="M7 7h10a5 5 0 0 1 4.8 6.4l-1.2 4.2a2.5 2.5 0 0 1-4.3 1L14.5 16h-5l-1.8 2.6a2.5 2.5 0 0 1-4.3-1l-1.2-4.2A5 5 0 0 1 7 7Z" />
+      <line x1="7.5" y1="10.2" x2="7.5" y2="13.8" />
+      <line x1="5.7" y1="12" x2="9.3" y2="12" />
+      <circle cx="16" cy="10.8" r="0.9" />
+      <circle cx="18" cy="13" r="0.9" />
+    </>
+  ),
+  // Example circuits gallery, OS machine filter: a monitor showing a window, on its stand
+  osmachine: (
+    <>
+      <rect x="3" y="4" width="18" height="12" rx="1.5" />
+      <rect x="6.5" y="7" width="11" height="6" rx="0.8" />
+      <line x1="6.5" y1="9" x2="17.5" y2="9" />
+      <line x1="12" y1="16" x2="12" y2="19.5" />
+      <line x1="8" y1="20" x2="16" y2="20" />
     </>
   ),
 };
@@ -691,6 +720,61 @@ const GLOSSY_ICONS: Record<string, (p: string) => ReactNode> = {
       <circle cx="10" cy="10" r="7" stroke={`url(#${p}rim)`} strokeWidth="1.8" />
       <path d="M7 7.5h2.5a2.5 2.5 0 0 1 0 5H7Z" fill={`url(#${p}gate)`} stroke="#1E3A8A" strokeWidth="1" strokeLinejoin="round" />
       <path d="M5.6 7.4a5 5 0 0 1 3-2.6" stroke="#FFFFFF" strokeOpacity="0.8" strokeWidth="1" strokeLinecap="round" />
+    </>
+  ),
+  terminal: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}body`} x1="3" y1="5" x2="21" y2="19" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#64748B" />
+          <stop offset="55%" stopColor="#334155" />
+          <stop offset="100%" stopColor="#0F172A" />
+        </linearGradient>
+      </defs>
+      <rect x="2.5" y="4.5" width="19" height="15" rx="2.4" fill={`url(#${p}body)`} stroke="#020617" strokeWidth="1.2" />
+      <rect x="3.9" y="5.6" width="16.2" height="1.4" rx="0.7" fill="#FFFFFF" fillOpacity="0.3" />
+      <polyline points="6.8,10 9.8,12.5 6.8,15" stroke="#4ADE80" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <line x1="12" y1="15.5" x2="17.2" y2="15.5" stroke="#4ADE80" strokeWidth="1.9" strokeLinecap="round" />
+    </>
+  ),
+  games: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}body`} x1="2" y1="7" x2="22" y2="19" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FDE68A" />
+          <stop offset="50%" stopColor="#F59E0B" />
+          <stop offset="100%" stopColor="#B45309" />
+        </linearGradient>
+      </defs>
+      <path d="M7 7h10a5 5 0 0 1 4.8 6.4l-1.2 4.2a2.5 2.5 0 0 1-4.3 1L14.5 16h-5l-1.8 2.6a2.5 2.5 0 0 1-4.3-1l-1.2-4.2A5 5 0 0 1 7 7Z" fill={`url(#${p}body)`} stroke="#78350F" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M7.5 8.2h9" stroke="#FFFFFF" strokeOpacity="0.6" strokeWidth="0.9" strokeLinecap="round" />
+      <g stroke="#1F2937" strokeWidth="1.9" strokeLinecap="round">
+        <line x1="7.5" y1="10.2" x2="7.5" y2="13.8" />
+        <line x1="5.7" y1="12" x2="9.3" y2="12" />
+      </g>
+      <circle cx="16" cy="10.8" r="1.2" fill="#EF4444" stroke="#7F1D1D" strokeWidth="0.7" />
+      <circle cx="18" cy="13" r="1.2" fill="#3B82F6" stroke="#1E3A8A" strokeWidth="0.7" />
+    </>
+  ),
+  osmachine: (p) => (
+    <>
+      <defs>
+        <linearGradient id={`${p}frame`} x1="3" y1="4" x2="21" y2="16" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#CBD5E1" />
+          <stop offset="55%" stopColor="#64748B" />
+          <stop offset="100%" stopColor="#334155" />
+        </linearGradient>
+        <linearGradient id={`${p}screen`} x1="5" y1="5.5" x2="19" y2="14.5" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FCA5A5" />
+          <stop offset="50%" stopColor="#DC2626" />
+          <stop offset="100%" stopColor="#7F1D1D" />
+        </linearGradient>
+      </defs>
+      <path d="M12 16v3.5M8 20h8" stroke="#1E293B" strokeWidth="2.2" strokeLinecap="round" />
+      <rect x="2.5" y="3.5" width="19" height="13" rx="1.8" fill={`url(#${p}frame)`} stroke="#0F172A" strokeWidth="1.2" />
+      <rect x="4.6" y="5.6" width="14.8" height="8.8" rx="0.8" fill={`url(#${p}screen)`} stroke="#0F172A" strokeWidth="0.8" />
+      <rect x="4.6" y="5.6" width="14.8" height="2" rx="0.8" fill="#FFFFFF" fillOpacity="0.45" />
+      <rect x="3.8" y="4.3" width="16.4" height="0.9" rx="0.45" fill="#FFFFFF" fillOpacity="0.4" />
     </>
   ),
 };

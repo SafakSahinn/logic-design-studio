@@ -92,6 +92,7 @@ import { g3dDemoProgram } from '../parts/graphics3d/demo';
 import { vgaTestPatternPreset, vgaTextDemoPreset, vgaTextGatesPreset, vgaTimingGatesPreset } from '../presets/vga';
 import { OS_MACHINE_GPIO_PRESET_ID, osMachineGpioPreset } from '../presets/osMachine/gpioDemo';
 import { OS_MACHINE_DOOM_PRESET_ID, osMachineDoomPreset } from '../presets/osMachine/doom';
+import { presetCategoryRank } from '../presets/categories';
 import { frameLatchPreset } from '../presets/frameLatch';
 import { terminalEchoPreset, terminalHelloPreset, uartGatesEchoPreset, uartGatesRxPreset, uartGatesTxPreset } from '../parts/terminal/demo';
 import { configureTs } from '../parts/tileSprite/model';
@@ -3066,7 +3067,7 @@ function decoder2to4Preset(): RawPreset {
   leds.forEach((l, i) => link(dec, pk(dec, `out${i}`), l, l.inputs[0]));
   return {
     id: 'decoder_demo',
-    category: 'bus',
+    category: 'basic',
     components: [en, a, dec, ...leds],
     wires,
   };
@@ -3081,7 +3082,7 @@ function hexDisplayPreset(): RawPreset {
   link(v, v.outputs[0], p, p.inputs[0]);
   return {
     id: 'hex_display_demo',
-    category: 'bus',
+    category: 'basic',
     components: [v, p, hex],
     wires,
   };
@@ -3311,7 +3312,7 @@ function sap1Preset(): RawPreset {
   link(gnd, gnd.outputs[0], alu, pk(alu, 'cin'));
   return {
     id: 'sap1_micro_cpu_demo',
-    category: 'sequential',
+    category: 'processor',
     components: [clk, rst, pc, ram, we, vcc, regA, regEn, disp, alu, zero, op, gnd],
     wires,
   };
@@ -3413,7 +3414,7 @@ function asciiKeyboardPreset(): RawPreset {
   link(clr, clr.outputs[0], tty, pk(tty, 'clr'));
   return {
     id: 'ascii_keyboard_terminal',
-    category: 'music_graphics',
+    category: 'serial',
     components: [kbd, clk, clr, av, tty],
     wires,
   };
@@ -3797,7 +3798,7 @@ export const rawCircuitPresets = (): RawPreset[] => [
   // The RV32I processor template (v2.0 C-2): eight unit ICs, ROM, RAM, MMIO, running the demo program
   { id: 'rv32i_template', category: 'processor', ...rv32iTemplate() },
   // Its game variant (v2.0 D: screen, joystick, buttons, buzzer) and the "build it yourself" circuit (C-6)
-  { id: 'rv32i_game', category: 'processor', ...rv32iGame() },
+  { id: 'rv32i_game', category: 'games', ...rv32iGame() },
   { id: 'rv32i_skeleton', category: 'processor', ...rv32iSkeleton() },
   // The expansion bus with an example peripheral of the user's kind (an IC of standard parts) on slot 0
   { id: 'rv32i_expansion', category: 'processor', ...rv32iExpansionDemo() },
@@ -3817,17 +3818,17 @@ export const rawCircuitPresets = (): RawPreset[] => [
   { id: 'rv32i_priv_uart_rom', category: 'processor', timing: 'fast', ...withProgramImage(rv32iPrivUartRomConsole(), PERIPH_IMAGES.serial) },
   // v4 track O: the OS machine wired to LEDs, switches, a button and two hex digits through its pins, running its
   // built-in sample (it runs on its own; the circuit has no clock)
-  { id: OS_MACHINE_GPIO_PRESET_ID, category: 'processor', ...osMachineGpioPreset() },
+  { id: OS_MACHINE_GPIO_PRESET_ID, category: 'os_machine', ...osMachineGpioPreset() },
   // Doom step 2: Doom on the OS machine (profile V), its ELF and WAD fetched from the desktop app when the machine is made
-  { id: OS_MACHINE_DOOM_PRESET_ID, category: 'processor', ...osMachineDoomPreset() },
+  { id: OS_MACHINE_DOOM_PRESET_ID, category: 'os_machine', ...osMachineDoomPreset() },
   // The Brick Game device, built in six steps (a classic monochrome handheld: 10 x 20 dot field, digits, buttons)
-  ...Array.from({ length: BRICK_STEPS }, (_, i) => ({ id: brickPresetId(i + 1), category: 'processor' as const, timing: 'fast' as const, ...rv32iBrick(i + 1, undefined, undefined, BRICK_IMAGES[i]) })),
+  ...Array.from({ length: BRICK_STEPS }, (_, i) => ({ id: brickPresetId(i + 1), category: 'games' as const, timing: 'fast' as const, ...rv32iBrick(i + 1, undefined, undefined, BRICK_IMAGES[i]) })),
   // A colour falling-blocks game on the tile and sprite chip of the game console, at its own 5 kHz clock
-  { id: COLOR_BLOCKS_PRESET_ID, category: 'processor', timing: 'fast', ...rv32iColorBlocks(COLOR_BLOCKS_IMAGE) },
+  { id: COLOR_BLOCKS_PRESET_ID, category: 'games', timing: 'fast', ...rv32iColorBlocks(COLOR_BLOCKS_IMAGE) },
   // A snake game in colour on the same console: the head and the tail are sprites that glide from cell to cell
-  { id: COLOR_SNAKE_PRESET_ID, category: 'processor', timing: 'fast', ...rv32iColorSnake(COLOR_SNAKE_IMAGE) },
+  { id: COLOR_SNAKE_PRESET_ID, category: 'games', timing: 'fast', ...rv32iColorSnake(COLOR_SNAKE_IMAGE) },
   // A brick-breaking game in colour on the same console: the ball and the paddle are sprites
-  { id: COLOR_BRICKS_PRESET_ID, category: 'processor', timing: 'fast', ...rv32iColorBricks(COLOR_BRICKS_IMAGE) },
+  { id: COLOR_BRICKS_PRESET_ID, category: 'games', timing: 'fast', ...rv32iColorBricks(COLOR_BRICKS_IMAGE) },
   // v3 preview: the template and the game console with every unit IC at gate level, the gate-level ALU alone, the gate
   // library
   { id: RV32I_GATE_TEMPLATE_PRESET_ID, category: 'gate_level', timing: 'fast', ...rv32iGateTemplate() },
@@ -3861,11 +3862,11 @@ export const rawCircuitPresets = (): RawPreset[] => [
   { id: 'frame_latch_tearing', category: 'music_graphics', timing: 'fast', ...frameLatchPreset(false) },
   { id: 'frame_latch_vsync', category: 'music_graphics', timing: 'fast', ...frameLatchPreset(true) },
   // UART and Terminal (serial monitor), and a UART built from standard parts in three steps
-  { id: 'terminal_uart_hello', category: 'music_graphics', ...terminalHelloPreset() },
-  { id: 'terminal_uart_echo', category: 'music_graphics', ...terminalEchoPreset() },
-  { id: 'uart_gates_tx', category: 'music_graphics', ...uartGatesTxPreset() },
-  { id: 'uart_gates_rx', category: 'music_graphics', ...uartGatesRxPreset() },
-  { id: 'uart_gates_echo', category: 'music_graphics', ...uartGatesEchoPreset() },
+  { id: 'terminal_uart_hello', category: 'serial', ...terminalHelloPreset() },
+  { id: 'terminal_uart_echo', category: 'serial', ...terminalEchoPreset() },
+  { id: 'uart_gates_tx', category: 'serial', ...uartGatesTxPreset() },
+  { id: 'uart_gates_rx', category: 'serial', ...uartGatesRxPreset() },
+  { id: 'uart_gates_echo', category: 'serial', ...uartGatesEchoPreset() },
   tileSpritePreset(),
   { id: 'tilesprite_ref_step1', category: 'music_graphics', timing: 'fast', ...tsRefPreset(1) },
   { id: 'tilesprite_ref_step2', category: 'music_graphics', timing: 'fast', ...tsRefPreset(2) },
@@ -3880,7 +3881,10 @@ export const rawCircuitPresets = (): RawPreset[] => [
  * The presets with their name, description and part labels in the current UI language (utils/presetLocales). The
  * parts are made once per language; a preset already on the canvas keeps the language it was loaded in.
  */
-const buildCircuitPresets = (): CircuitPreset[] => rawCircuitPresets().map((raw) => {
+// In the gallery's category order (sort keeps the list's own order within a category)
+const buildCircuitPresets = (): CircuitPreset[] => rawCircuitPresets()
+  .sort((a, b) => presetCategoryRank(a.category) - presetCategoryRank(b.category))
+  .map((raw) => {
   const parts = new Map<Language, CircuitComponentInstance[]>();
   // routed when first read: all presets' routing took about 3 s of every start (2026-12-25), and a preset that opens
   // is routed again with its parts snapped anyway

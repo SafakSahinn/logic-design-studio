@@ -943,7 +943,8 @@ async function layout() {
     for (const n of names) check(t.components.some((c) => c.type === 'tunnel' && c.label === n), `${name}: no connector tunnel ${n}`);
   for (const id of ['rv32i_template', 'rv32i_game', 'rv32i_skeleton', 'rv32i_expansion', 'rv32i_uart', 'rv32i_vga_text', 'rv32i_tilesprite', 'rv32i_all_chips', 'rv32i_color_blocks', 'rv32i_color_snake', 'rv32i_color_bricks']) {
     const p = CIRCUIT_PRESETS.find((x) => x.id === id);
-    check(!!p && p.category === 'processor' && !!p.name && p.name !== id, `preset ${id}: missing or without a name`);
+    const group = id === 'rv32i_game' || id.startsWith('rv32i_color_') ? 'games' : 'processor';
+    check(!!p && p.category === group && !!p.name && p.name !== id, `preset ${id}: missing, without a name or not in the ${group} group`);
   }
   notes.push(`${circuits.map(([n, t]) => `${n} ${t.components.length} parts`).join(', ')}`);
 }

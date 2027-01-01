@@ -178,7 +178,7 @@ function presetChecks(check: BrickContext['check']): void {
     check(!!p?.name && !!p.description, `color snake: no ${lang} preset texts`);
   }
   const p = CIRCUIT_PRESETS.find((x) => x.id === COLOR_SNAKE_PRESET_ID);
-  check(!!p && p.category === 'processor' && p.timing === 'fast' && !!p.name && p.name !== p.id, 'color snake: no preset');
+  check(!!p && p.category === 'games' && p.timing === 'fast' && !!p.name && p.name !== p.id, 'color snake: no preset');
   const c = rv32iColorSnakeConsole();
   check(c.components.find((x) => x.id === 'rv_clk')?.state.clockRateHz === COLOR_SNAKE.clockHz, 'color snake: the clock is not at its own 6 kHz');
   const ts = c.components.find((x) => x.id === 'rv_tilesprite');

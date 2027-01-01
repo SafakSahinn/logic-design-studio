@@ -113,7 +113,7 @@ unsigned int t = MY_TIMER;    /* bir LW: EXP_CS0 = EXP_RD = 1, EXP_A = 1, EXP_Q0
 
 ## 5. Örnek: LED + Sayaç
 
-Hazır örnek devreleri aç (İşlemci kategorisi) ve **RV32I Genişleme Yolu Örneği**'ni yükle. 0. yuvada yalnız standart
+Hazır örnek devreleri aç (İşlemciler kategorisi) ve **RV32I Genişleme Yolu Örneği**'ni yükle. 0. yuvada yalnız standart
 parçalardan yapılmış **EXP DEMO** IC'si (*Genişleme Örneği: LED + Sayaç*) bulunur:
 
 | Yazmaç | Adres | Yazma | Okuma |
@@ -212,7 +212,7 @@ olarak. Üçü de derlenmiş çekirdekte aynı sonucu verir, motor da hazır dev
 
 Yerleşik UART, VGA metin denetleyicisi ve karo ve sprite grafik işlemcisi de kendi çevre birimin gibi bağlanır:
 konnektörün adlarını taşıyan tüneller, üst sayfada birkaç kapı, ayırıcı ve genişletici; gizli hiçbir şey yok. Her
-birinin, C örneği ROM'da derlenmiş olarak açılan bir hazır devresi (İşlemci kategorisi) ve `toolchain/rv32i` içinde bir
+birinin, C örneği ROM'da derlenmiş olarak açılan bir hazır devresi (İşlemciler kategorisi) ve `toolchain/rv32i` içinde bir
 başlık dosyası var. Üçü farklı yuvaları kullanır; hepsi aynı işlemciyi paylaşabilir: **RV32I Konsol + Tüm Çipler**
 hazır devresinde üçü birden oyun konsolundadır, her biri kendi hazır devresindeki gibi bağlanmıştır.
 

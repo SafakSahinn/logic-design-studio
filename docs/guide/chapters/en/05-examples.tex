@@ -7,8 +7,10 @@ are working examples and starting points for your own designs.
 \section{The template gallery}
 
 \menu{File}[Circuit Templates...] (or \menu{Tools}[Circuit Templates]) opens the gallery. Its circuits are sorted into
-categories: \ui{Basic Gates}, \ui{Arithmetic}, \ui{Bus / MUX}, \ui{Sequential / Memory}, \ui{Retro Media / GPU} and
-\ui{Processor}. The search box at the top searches by name. Each card has a short description and the numbers of
+categories, from single gates up to what runs on a processor: \ui{Gates \& Decoders}, \ui{Arithmetic},
+\ui{Sequential / Memory}, \ui{Multi-bit Buses}, \ui{Sound \& Video}, \ui{Keyboard, UART \& Terminal},
+\ui{Processors}, \ui{Games}, \ui{OS Machine \& Doom} and \ui{Gate Level \& Verilog}. \ui{All} lists every circuit in
+this order. The search box at the top searches by name. Each card has a short description and the numbers of
 parts and wires; \ui{Load onto Canvas} opens the circuit.
 
 \shot{presets}{The \ui{Circuit Presets \& Example Library} window.}{presets}
@@ -45,10 +47,14 @@ circuit directly with a \file{?tab=circuit-simulator\&preset=<id>} link.
 \preset{chiptune\_music\_box} & 8-bit music box\\
 \multicolumn{2}{@{}l}{\textbf{\color{ldsblue}Processors}}\\
 \preset{sap1\_micro\_cpu\_demo} & SAP-1 simple CPU\\
-\preset{rv32i\_template}, \preset{rv32i\_game} & RV32I processor and the RV32I game console\\
+\preset{rv32i\_template} & RV32I processor\\
 \preset{rv32i\_skeleton} & RV32I: Build Your Own CPU\\
-\preset{rv32i\_brick\_1} … \preset{rv32i\_brick\_6} & the brick game in six steps\\
 \preset{own\_isa\_cpu} & LDS-16 processor (own instruction set)\\
+\multicolumn{2}{@{}l}{\textbf{\color{ldsblue}Games}}\\
+\preset{rv32i\_game} & the RV32I game console\\
+\preset{rv32i\_brick\_1} … \preset{rv32i\_brick\_6} & the brick game in six steps\\
+\multicolumn{2}{@{}l}{\textbf{\color{ldsblue}OS machine}}\\
+\preset{os\_machine\_gpio}, \preset{os\_machine\_doom} & the OS machine with LEDs and switches; Doom\\
 \bottomrule
 \end{tabularx}
 \caption*{Frequently used example circuits.}

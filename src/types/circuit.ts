@@ -1,5 +1,6 @@
 import type { Radix, SignalValue } from './logic';
 import type { PartId } from '../parts/ids';
+import type { PresetCategory } from '../presets/categories';
 
 export type ComponentCategory = 'inputs' | 'gates' | 'outputs' | 'combinational' | 'arithmetic' | 'sequential' | 'ttl' | 'custom';
 
@@ -657,7 +658,7 @@ export interface CircuitWire {
 export interface CircuitPreset {
   id: string;
   name: string;
-  category?: 'basic' | 'arithmetic' | 'sequential' | 'bus' | 'music_graphics' | 'processor' | 'gate_level';
+  category?: PresetCategory;
   description: string;
   components: CircuitComponentInstance[];
   /** The routed wires; made the first time they are read (routing every preset's took seconds at startup) */

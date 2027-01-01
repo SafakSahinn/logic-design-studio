@@ -452,7 +452,7 @@ async function preset(): Promise<string> {
   } else check('preset: its built-in ELF is the sample "OS machine pins" compiled now (OS_GPIO_ELF_UPDATE=1 writes it)', OS_GPIO_ELF === fresh);
 
   const p = CIRCUIT_PRESETS.find((x) => x.id === OS_MACHINE_GPIO_PRESET_ID);
-  check('preset: listed, in the processor group', p?.category === 'processor');
+  check('preset: listed, in the OS machine group', p?.category === 'os_machine');
   const circuit = presetCircuit(fresh);
   if (!circuit) return fresh;
   const { comps, wires } = circuit;

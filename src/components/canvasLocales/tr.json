@@ -376,14 +376,7 @@
     "hidePresets": "Şablonları Gizle",
     "showPresets": "Şablonları İncele & Yükle",
     "filterAll": "Tümü",
-    "filterMusic": "🎵 Müzik, Klavye & GPU",
-    "filterArithmetic": "Toplayıcı & ALU",
-    "filterBasic": "Temel & MUX",
-    "filterSequential": "Ardışıl & Bellek (RAM)",
-    "filterBus": "Veri Yolu & Gösterge",
-    "presetSearch": "Şablon ara... (Örn: RAM, toplayıcı, sayaç)",
-    "filterProcessor": "İşlemciler",
-    "filterGateLevel": "v3 kapı düzeyi (önizleme)"
+    "presetSearch": "Şablon ara... (Örn: RAM, toplayıcı, sayaç)"
   },
   "webbar": {
     "tableShort": "Tablo",
@@ -613,17 +606,21 @@
     "title": "Hazır Devre Şablonları & Örnek Kütüphanesi",
     "count": "{{presets}} Devre",
     "subtitle": "Kombinasyonel mantık, bellek elemanları, işlemci mimarisi ve retro ses/grafik donanımları",
+    "catBasic": "Kapılar ve Kod Çözücüler",
+    "catArithmetic": "Aritmetik",
     "catSequential": "Ardışıl / Bellek",
-    "catBasic": "Temel Kapılar",
-    "catBus": "Veri Yolu / MUX",
-    "catMedia": "Retro Medya / GPU",
+    "catBus": "Çok Bitli Veri Yolları",
+    "catMedia": "Ses ve Görüntü",
+    "catSerial": "Klavye, UART ve Terminal",
+    "catProcessor": "İşlemciler",
+    "catGames": "Oyunlar",
+    "catOsMachine": "İşletim Sistemi ve Doom",
+    "catGateLevel": "Kapı Düzeyi ve Verilog",
     "search": "Devre şablonu ara...",
     "parts": "{{parts}} eleman",
     "wires": "{{wires}} tel",
     "load": "Tuvale Yükle",
-    "footer": "Bir şablon yüklendiğinde mevcut çalışma geçmişe kaydedilir (Ctrl+Z ile geri alınabilir).",
-    "catProcessor": "İşlemci",
-    "catGateLevel": "v3 (kapı düzeyi, önizleme)"
+    "footer": "Bir şablon yüklendiğinde mevcut çalışma geçmişe kaydedilir (Ctrl+Z ile geri alınabilir)."
   },
   "kmap": {
     "title": "Karnaugh Haritası (K-Map) Çözücü",

@@ -7,8 +7,10 @@ devreler hem çalışır örnek hem de kendi tasarımlarınız için başlangı�
 \section{Şablon galerisi}
 
 \menu{Dosya}[Hazır Devre Şablonları…] (ya da \menu{Araçlar}[Hazır Devre Şablonları]) galeriyi açar. Galeride
-devreler kategorilere ayrılmıştır: \ui{Temel Kapılar}, \ui{Aritmetik}, \ui{Veri Yolu / MUX}, \ui{Ardışıl / Bellek},
-\ui{Retro Medya / GPU} ve \ui{İşlemci}. Üstteki arama kutusu adla arama yapar. Her kartta devrenin kısa açıklaması, eleman ve tel sayısı
+devreler, tek kapılardan işlemcide çalışan programlara doğru kategorilere ayrılmıştır: \ui{Kapılar ve Kod Çözücüler},
+\ui{Aritmetik}, \ui{Ardışıl / Bellek}, \ui{Çok Bitli Veri Yolları}, \ui{Ses ve Görüntü}, \ui{Klavye, UART ve Terminal},
+\ui{İşlemciler}, \ui{Oyunlar}, \ui{İşletim Sistemi ve Doom} ve \ui{Kapı Düzeyi ve Verilog}. \ui{Tümü} bütün devreleri bu
+sırayla listeler. Üstteki arama kutusu adla arama yapar. Her kartta devrenin kısa açıklaması, eleman ve tel sayısı
 yazar; \ui{Tuvale Yükle} düğmesi devreyi açar.
 
 \shot{presets}{\ui{Hazır Devre Şablonları \& Örnek Kütüphanesi} penceresi.}{presets}
@@ -45,10 +47,14 @@ Aşağıdaki tablo kılavuzda sık geçen örnekleri ve kimliklerini toplar. Kim
 \preset{chiptune\_music\_box} & 8 bitlik müzik kutusu\\
 \multicolumn{2}{@{}l}{\textbf{\color{ldsblue}İşlemciler}}\\
 \preset{sap1\_micro\_cpu\_demo} & SAP-1 basit işlemci\\
-\preset{rv32i\_template}, \preset{rv32i\_game} & RV32I işlemci ve RV32I oyun konsolu\\
+\preset{rv32i\_template} & RV32I işlemci\\
 \preset{rv32i\_skeleton} & RV32I: Kendi İşlemcini Kur\\
-\preset{rv32i\_brick\_1} … \preset{rv32i\_brick\_6} & Altı adımda tuğla oyunu\\
 \preset{own\_isa\_cpu} & LDS-16 işlemci (kendi komut seti)\\
+\multicolumn{2}{@{}l}{\textbf{\color{ldsblue}Oyunlar}}\\
+\preset{rv32i\_game} & RV32I oyun konsolu\\
+\preset{rv32i\_brick\_1} … \preset{rv32i\_brick\_6} & Altı adımda tuğla oyunu\\
+\multicolumn{2}{@{}l}{\textbf{\color{ldsblue}İşletim sistemi makinesi}}\\
+\preset{os\_machine\_gpio}, \preset{os\_machine\_doom} & LED'ler ve anahtarlarla işletim sistemi makinesi; Doom\\
 \bottomrule
 \end{tabularx}
 \caption*{Sık kullanılan hazır devreler.}

@@ -175,7 +175,7 @@ Project highlights:
 
 ## Your own processor, programmed in C
 
-The **RV32I template** (*Processor* category of the circuit presets) is a complete single-cycle RISC-V processor drawn
+The **RV32I template** (*Processors* category of the circuit presets) is a complete single-cycle RISC-V processor drawn
 with the editor's standard parts: a PC unit, a decoder, an immediate generator, a 31 × 32-bit register file, an ALU,
 a branch unit, load / store alignment, a 64 KB instruction ROM (`IMEM`), a 64 KB data RAM (`DMEM`) and memory-mapped
 I/O. Every unit is an IC you can open, study and replace with your own design. It runs one instruction per clock
@@ -233,7 +233,7 @@ the template.
 
 ### The processor down to gates, and a 2D GPU
 
-The gate-level presets (category *v3 (gate level, preview)*) rebuild the template's eight unit chips from 1-bit gates, D
+The gate-level presets (category *Gate Level & Verilog*) rebuild the template's eight unit chips from 1-bit gates, D
 flip-flops and splitters only: *RV32I Processor at Gate Level*, *RV32I Game Console at Gate Level* and the
 privileged variants with CSRs and interrupts. Open any unit and go down level by level to the gates. The program
 window and its samples work with them as with the template.

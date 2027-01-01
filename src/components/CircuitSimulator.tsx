@@ -150,17 +150,8 @@ import {
 } from 'lucide-react';
 import { analyzeCircuit, type CircuitAnalysisReport } from '../utils/circuitAnalyzer';
 import DatasheetModal from './datasheets/DatasheetModal';
+import { PRESET_CATEGORIES, presetCategoryInfo, type PresetCategory } from '../presets/categories';
 
-// Locale keys for the gallery card category badge (the raw ids are internal).
-const PRESET_CATEGORY_LABEL_KEYS: Record<string, string> = {
-  arithmetic: 'webcat.arithmetic',
-  sequential: 'gallery.catSequential',
-  basic: 'gallery.catBasic',
-  bus: 'gallery.catBus',
-  music_graphics: 'gallery.catMedia',
-  processor: 'gallery.catProcessor',
-  gate_level: 'gallery.catGateLevel',
-};
 import { StandaloneKMapSolver } from './StandaloneKMapSolver';
 import { StandaloneNumberConverter } from './StandaloneNumberConverter';
 import {
@@ -1075,7 +1066,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
   // Preset Shelf Filter & Collapsible State
   const [isPresetsExpanded, setIsPresetsExpanded] = useState<boolean>(false);
   const [presetSearchQuery, setPresetSearchQuery] = useState<string>('');
-  const [presetFilter, setPresetFilter] = useState<'all' | 'arithmetic' | 'basic' | 'sequential' | 'bus' | 'music_graphics' | 'processor' | 'gate_level'>('all');
+  const [presetFilter, setPresetFilter] = useState<'all' | PresetCategory>('all');
 
   // Grid Snap State (10px grid snapping toggle)
   const [snapToGrid, setSnapToGrid] = useState<boolean>(true);
@@ -5550,9 +5541,9 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
     const dialogId = preset.openDialog;
     if (dialogId && sim.components.some((c) => c.id === dialogId && getPart(c.type)?.dialog)) setPartDialogCompId(dialogId);
 
-    // If preset is music or graphics, set appropriate clock tempo & auto-run
+    // A sound, video or serial example runs at its clock's rate as it opens
     const clkComp = preset.components.find((c) => c.type === 'clock');
-    if (preset.category === 'music_graphics' || presetId.includes('chiptune')) {
+    if (preset.category === 'music_graphics' || preset.category === 'serial' || presetId.includes('chiptune')) {
       const targetHz = clkComp?.state?.frequencyHz || 4;
       setClockHz(targetHz);
       setIsRunning(true);
@@ -7372,13 +7363,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                   <div className="flex flex-wrap gap-1.5 w-full sm:w-auto">
                     {[
                       { id: 'all', label: tc('web.filterAll'), icon: 'examples' },
-                      { id: 'arithmetic', label: tc('webcat.arithmetic'), icon: 'arithmetic' },
-                      { id: 'sequential', label: tc('gallery.catSequential'), icon: 'memory' },
-                      { id: 'basic', label: tc('gallery.catBasic'), icon: 'gates' },
-                      { id: 'bus', label: tc('gallery.catBus'), icon: 'bus' },
-                      { id: 'music_graphics', label: tc('gallery.catMedia'), icon: 'displays' },
-                      { id: 'processor', label: tc('gallery.catProcessor'), icon: 'soc' },
-                      { id: 'gate_level', label: tc('gallery.catGateLevel'), icon: 'gatelevel' },
+                      ...PRESET_CATEGORIES.map((c) => ({ id: c.id, label: tc(c.labelKey), icon: c.icon })),
                     ].map((cat) => {
                       const isActive = presetFilterCat === cat.id;
                       const count = cat.id === 'all'
@@ -7460,22 +7445,8 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                       >
                         <div className="space-y-2">
                           <div className="flex items-center justify-between">
-                            <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold ${
-                              preset.category === 'arithmetic'
-                                ? 'bg-blue-500/15 text-blue-500'
-                                : preset.category === 'sequential'
-                                ? 'bg-purple-500/15 text-purple-500'
-                                : preset.category === 'music_graphics'
-                                ? 'bg-pink-500/15 text-pink-500'
-                                : preset.category === 'bus'
-                                ? 'bg-indigo-500/15 text-indigo-500'
-                                : preset.category === 'processor'
-                                ? 'bg-orange-500/15 text-orange-500'
-                                : preset.category === 'gate_level'
-                                ? 'bg-teal-500/15 text-teal-500'
-                                : 'bg-emerald-500/15 text-emerald-500'
-                            }`}>
-                              {tc(PRESET_CATEGORY_LABEL_KEYS[preset.category || 'basic'] ?? 'gallery.catBasic')}
+                            <span className={`text-[10px] px-2 py-0.5 rounded-md font-bold ${presetCategoryInfo(preset.category).badge}`}>
+                              {tc(presetCategoryInfo(preset.category).labelKey)}
                             </span>
                             <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
                               <span>{tc('gallery.parts', { parts: preset.components.length })}</span>
@@ -7718,13 +7689,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
                 <div className="flex items-center gap-1 bg-white p-1 rounded-xl text-xs font-semibold border border-slate-200 flex-wrap">
                   {[
                     { id: 'all' as const, label: tc('web.filterAll') },
-                    { id: 'music_graphics' as const, label: tc('web.filterMusic') },
-                    { id: 'arithmetic' as const, label: tc('web.filterArithmetic') },
-                    { id: 'basic' as const, label: tc('web.filterBasic') },
-                    { id: 'sequential' as const, label: tc('web.filterSequential') },
-                    { id: 'bus' as const, label: tc('web.filterBus') },
-                    { id: 'processor' as const, label: tc('web.filterProcessor') },
-                    { id: 'gate_level' as const, label: tc('web.filterGateLevel') },
+                    ...PRESET_CATEGORIES.map((c) => ({ id: c.id, label: tc(c.labelKey) })),
                   ].map((f) => (
                     <button
                       key={f.id}
@@ -7765,7 +7730,7 @@ export const LogicCircuitSimulator: React.FC<LogicCircuitSimulatorProps> = ({ de
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 max-h-[280px] overflow-y-auto p-1">
                 {CIRCUIT_PRESETS
                   .filter((p) => {
-                    const matchesCategory = presetFilter === 'all' || p.category === presetFilter;
+                    const matchesCategory = presetFilter === 'all' || (p.category ?? 'basic') === presetFilter;
                     const matchesSearch =
                       !presetSearchQuery.trim() ||
                       p.name.toLowerCase().includes(presetSearchQuery.toLowerCase()) ||

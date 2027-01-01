@@ -111,7 +111,7 @@ The CPU's load unit then picks the byte or the halfword.
 
 ## 5. The example: LEDs + Timer
 
-Open the example circuits (category Processor) and load **RV32I Expansion Bus Example**. Slot 0 holds the **EXP DEMO** IC (*Expansion Demo: LEDs +
+Open the example circuits (category Processors) and load **RV32I Expansion Bus Example**. Slot 0 holds the **EXP DEMO** IC (*Expansion Demo: LEDs +
 Timer*), which is made only of standard parts:
 
 | Register | Address | Write | Read |
@@ -210,7 +210,7 @@ same result on the compiled kernel, and the engine gives the kernel's result for
 
 The built-in UART, VGA text controller and tile and sprite graphics processor are attached the same way as your own
 peripheral: tunnels with the connector's names, a few gates, splitters and extenders on the top sheet, and nothing
-hidden. Each has an example circuit (category Processor) that opens with its C sample already compiled in the ROM,
+hidden. Each has an example circuit (category Processors) that opens with its C sample already compiled in the ROM,
 and a header in `toolchain/rv32i`. The three use different slots, so all of them can share one CPU: the **RV32I
 Console + All Chips** preset has the three on the game console at once, each wired as in its own preset.
 

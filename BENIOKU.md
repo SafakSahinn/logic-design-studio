@@ -178,7 +178,7 @@ benzetimini yapmak ve aynı tasarımı gerçek bir FPGA kartına aktarmak için 
 
 ## Kendi işlemcin, C ile programlanır
 
-**RV32I şablonu** (hazır devrelerin *İşlemci* kategorisinde), düzenleyicinin standart parçalarıyla çizilmiş eksiksiz,
+**RV32I şablonu** (hazır devrelerin *İşlemciler* kategorisinde), düzenleyicinin standart parçalarıyla çizilmiş eksiksiz,
 tek çevrimli bir RISC-V işlemcidir: PC birimi, komut çözücü, sabit üreteci, 31 × 32 bitlik yazmaç dosyası, ALU, dal
 birimi, yükleme / saklama hizalayıcısı, 64 KB'lık komut ROM'u (`IMEM`), 64 KB'lık veri RAM'i (`DMEM`) ve bellek
 eşlemeli G/Ç. Her birim açıp inceleyebileceğin, kendi tasarımınla değiştirebileceğin bir IC'dir. Her saat çevriminde
@@ -239,7 +239,7 @@ ayıklayıcı bununla da şablondaki gibi çalışır.
 
 ### Kapılara kadar işlemci ve bir 2B GPU
 
-Kapı düzeyi hazır devreleri (*v3 (kapı düzeyi, önizleme)* kategorisi), şablonun sekiz birim yongasını yalnız 1 bitlik
+Kapı düzeyi hazır devreleri (*Kapı Düzeyi ve Verilog* kategorisi), şablonun sekiz birim yongasını yalnız 1 bitlik
 kapılar, D flip-flop'lar ve ayırıcılarla yeniden kurar: *Kapı Düzeyinde RV32I İşlemci*, *Kapı Düzeyinde RV32I Oyun
 Konsolu* ve CSR'li, kesmeli ayrıcalıklı sürümler. Herhangi bir birimi açıp kapılara kadar seviye seviye inebilirsin.
 Program penceresi ve örnekleri bunlarla da şablondaki gibi çalışır.
