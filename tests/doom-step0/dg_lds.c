@@ -2,6 +2,7 @@
 /* doomgeneric platform layer for the OS machine (profile V, bare M-mode), Doom step 1: frames go to the display
  * (0x3000_0000), keys come from the keyboard (0x1000_2000), time from the goldfish RTC (0x0010_1000).
  * DG_DrawFrame counts instructions per frame with minstret; after MAXFRAMES frames it prints a summary and ends.
+ * MAXFRAMES=0 (the app's build, scripts/bundle-doom.mjs): no frame limit, only the "LDS running" line every 500 frames.
  * Lines the harness (run.ts) reads: "LDS first frame after", "LDS frame N", "LDS snap N" (the PRESENT of frame N is
  * one to save), "LDS running", "LDS summary". */
 #include <stdint.h>
@@ -78,21 +79,27 @@ void DG_DrawFrame(void) {
     sum_frame += d;
     if (d < min_frame) min_frame = d;
     if (d > max_frame) max_frame = d;
+#if MAXFRAMES > 0
     if (frames % 25 == 0) printf("LDS frame %d: %u instructions\n", frames, (unsigned)d);
+#endif
   }
   /* a cheap picture checksum so a broken render shows */
   for (int i = 0; i < DOOMGENERIC_RESX * DOOMGENERIC_RESY; i += 97) checksum = checksum * 31 + DG_ScreenBuffer[i];
   present();
+#if MAXFRAMES > 0
   if (frames == 100 || frames == 200 || frames == 300 || frames == 1000 || frames == 2000) printf("LDS snap %d\n", frames);
+#endif
   if (frames > 1 && frames % 500 == 0) printf("LDS running: %d frames, avg %u instructions per frame\n", frames - 1, (unsigned)(sum_frame / (frames - 1)));
   t_last = now;
   frames++;
+#if MAXFRAMES > 0
   if (frames > MAXFRAMES) {
     int n = frames - 1;
     printf("LDS summary: %d frames, avg %u, min %u, max %u instructions per frame, heap %u bytes, checksum %x\n",
            n, (unsigned)(sum_frame / n), (unsigned)min_frame, (unsigned)max_frame, (unsigned)lds_heap_used(), (unsigned)checksum);
     exit(0);
   }
+#endif
 }
 
 /* milliseconds since DG_Init on the RTC */

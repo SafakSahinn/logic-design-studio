@@ -81,7 +81,8 @@
     "fetch:web-clang": "node scripts/fetch-web-clang.mjs",
     "electron:dev": "electron .",
     "bundle:llvm": "node scripts/bundle-llvm.mjs",
-    "electron:build": "node scripts/bundle-llvm.mjs && tsc -b && vite build && electron-builder --win",
+    "bundle:doom": "node scripts/bundle-doom.mjs",
+    "electron:build": "node scripts/bundle-llvm.mjs && node scripts/bundle-doom.mjs && tsc -b && vite build && electron-builder --win",
     "test:ic-contents": "node tests/ic-contents/unit.mjs",
     "test:keyboard-rebase": "node tests/keyboard-rebase/run.mjs"
   },
@@ -104,6 +105,14 @@
       {
         "from": "toolchain/rv32i",
         "to": "toolchain/rv32i"
+      },
+      {
+        "from": "build/doom-dist",
+        "to": "doom"
+      },
+      {
+        "from": "licenses",
+        "to": "licenses"
       }
     ],
     "win": {

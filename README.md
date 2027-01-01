@@ -492,9 +492,13 @@ Third-party parts that come with the program keep their own licences:
 | --- | --- | --- |
 | SERV (Olof Kindgren), the Verilog of the *SERV from Verilog* example | `src/presets/rv32i/hdlSamples` | ISC, [licenses/SERV-LICENSE.txt](licenses/SERV-LICENSE.txt) |
 | PicoRV32 (Claire Xenia Wolf), the Verilog of the *PicoRV32 from Verilog* example | `src/presets/rv32i/hdlSamples` | ISC, [licenses/PICORV32-LICENSE.txt](licenses/PICORV32-LICENSE.txt) |
-| LLVM (clang, ld.lld), bundled with the desktop installer | `build/llvm` (not in the repository) | Apache-2.0 with LLVM exceptions, [licenses/LLVM-LICENSE.TXT](licenses/LLVM-LICENSE.TXT) |
+| LLVM (clang, ld.lld), bundled with the desktop installer | `build/llvm` (not in the repository) | Apache-2.0 with LLVM exceptions, [licenses/LLVM-LICENSE.TXT](licenses/LLVM-LICENSE.TXT); the zlib, zstd and libxml2 linked into it: [Zlib](licenses/ZLIB-LICENSE.txt), [BSD-3-Clause](licenses/ZSTD-LICENSE.txt), [MIT](licenses/LIBXML2-LICENSE.txt) |
+| Doom for the OS machine: doomgeneric (pinned commit) with its corresponding source, the compiler-rt builtins, Freedoom 0.13.0 `freedoom1.wad`, bundled with the desktop installer | `build/doom-dist` (`npm run bundle:doom`, not in the repository) | GPL-2.0-or-later (used under GPL-3.0-or-later), Apache-2.0 with LLVM exceptions, BSD-3-Clause; notices in the bundle's `LICENSES/` |
 | FreeRTOS kernel, for the *FreeRTOS* sample | `toolchain/rv32i/freertos` | MIT, [LICENSE.md](toolchain/rv32i/freertos/LICENSE.md) |
 | Zephyr board and SoC files for the LDS machines | `zephyr` | Apache-2.0 (SPDX headers) |
 
 The runtime files in `toolchain/rv32i` that are linked into your programs are under the MIT licence
 ([toolchain/rv32i/LICENSE](toolchain/rv32i/LICENSE)), so programs you build are yours to license.
+
+[licenses/THIRD-PARTY.md](licenses/THIRD-PARTY.md) lists everything the desktop installer ships and its licence; the
+`licenses` folder ships with the installer. id Software's shareware `doom1.wad` is not free software and is never bundled.

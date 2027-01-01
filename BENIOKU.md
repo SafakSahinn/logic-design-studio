@@ -500,9 +500,13 @@ Programla gelen üçüncü taraf parçalar kendi lisanslarını korur:
 | --- | --- | --- |
 | SERV (Olof Kindgren), *Verilog'dan SERV* örneğinin Verilog'u | `src/presets/rv32i/hdlSamples` | ISC, [licenses/SERV-LICENSE.txt](licenses/SERV-LICENSE.txt) |
 | PicoRV32 (Claire Xenia Wolf), *Verilog'dan PicoRV32* örneğinin Verilog'u | `src/presets/rv32i/hdlSamples` | ISC, [licenses/PICORV32-LICENSE.txt](licenses/PICORV32-LICENSE.txt) |
-| LLVM (clang, ld.lld), masaüstü kurulumuyla gelir | `build/llvm` (depoda değil) | LLVM istisnalı Apache-2.0, [licenses/LLVM-LICENSE.TXT](licenses/LLVM-LICENSE.TXT) |
+| LLVM (clang, ld.lld), masaüstü kurulumuyla gelir | `build/llvm` (depoda değil) | LLVM istisnalı Apache-2.0, [licenses/LLVM-LICENSE.TXT](licenses/LLVM-LICENSE.TXT); içine bağlı zlib, zstd ve libxml2: [Zlib](licenses/ZLIB-LICENSE.txt), [BSD-3-Clause](licenses/ZSTD-LICENSE.txt), [MIT](licenses/LIBXML2-LICENSE.txt) |
+| OS makinesi için Doom: doomgeneric (sabitlenmiş commit) ve karşılık gelen kaynağı, compiler-rt yerleşik işlevleri, Freedoom 0.13.0 `freedoom1.wad`, masaüstü kurulumuyla gelir | `build/doom-dist` (`npm run bundle:doom`, depoda değil) | GPL-2.0-or-later (GPL-3.0-or-later olarak kullanılır), LLVM istisnalı Apache-2.0, BSD-3-Clause; bildirimler paketin `LICENSES/` klasöründe |
 | FreeRTOS çekirdeği, *FreeRTOS* örneği için | `toolchain/rv32i/freertos` | MIT, [LICENSE.md](toolchain/rv32i/freertos/LICENSE.md) |
 | LDS makineleri için Zephyr kart ve SoC dosyaları | `zephyr` | Apache-2.0 (SPDX başlıkları) |
 
 `toolchain/rv32i` içindeki, programlarına bağlanan çalışma zamanı dosyaları MIT lisanslıdır
 ([toolchain/rv32i/LICENSE](toolchain/rv32i/LICENSE)); derlediğin programları istediğin gibi lisanslayabilirsin.
+
+[licenses/THIRD-PARTY.md](licenses/THIRD-PARTY.md) masaüstü kurulumunun içindeki her şeyi ve lisansını listeler;
+`licenses` klasörü kurulumla birlikte gelir. id Software'in paylaşımlı sürüm `doom1.wad` dosyası özgür yazılım değildir ve hiçbir zaman pakete konmaz.
